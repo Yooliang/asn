@@ -1,0 +1,120 @@
+//! ASN 用的名字（effective）↔ 視窗現名（raw）的對照表（#2498 PR-3b-1）。
+//!
+//! 它是「名字的一個存放處」（副本）：正本是 Claude 的 sessions 檔，這份只由橋每輪重掃之後經
+//! `Core::replace_name_map` 整份換掉，別處不寫。查不到一律原樣回傳，不猜。
+//! 名單顯示開關（[`super::name_gate::display_effective`]）關著時，表一定是空的，所有查詢原樣回傳（行為與以前相同）。
+//! 只存兩個名字不同的視窗；名字相同的不用存。
+use super::name_gate::{effective, is_compliant, same_name};
+use super::roster::Window;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NameMap {
+    /// (ASN 用的名字, 視窗現名)；兩者一定不同
+    pairs: Vec<(String, String)>,
+}
+
+impl NameMap {
+    /// 整份換成這一輪算出的對照（唯一的寫入口，只給 `Core::replace_name_map` 用）
+    pub(super) fn replace(&mut self, pairs: Vec<(String, String)>) {
+        self.pairs = pairs;
+    }
+
+    /// 送進視窗用的名字：`name` 是某個視窗在 ASN 裡的名字就回它的現名，否則原樣
+    pub fn raw_of(&self, name: &str) -> String {
+        self.pairs.iter().find(|(e, _)| same_name(e, name)).map_or_else(|| name.to_string(), |(_, r)| r.clone())
+    }
+
+    /// worker／CLI 回報的視窗現名換回 ASN 用的名字，否則原樣
+    pub fn effective_of_raw(&self, raw: &str) -> String {
+        self.pairs.iter().find(|(_, r)| same_name(r, raw)).map_or_else(|| raw.to_string(), |(e, _)| e.clone())
+    }
+
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.pairs.is_empty()
+    }
+}
+
+/// 這一輪的 Claude 視窗 → 對照表內容。`last_good` 問「這個視窗最後一個合規名」。
+/// - 開關關著：回空表
+/// - 現名＝ASN 用的名字：不放
+/// - 兩個以上視窗算出同一個名字（含別的視窗現名剛好等於它）：這些視窗都不對映，維持照現名（撞名由既有的重名守門處理）
+pub fn pairs_for(windows: &[Window], last_good: impl Fn(&Window) -> Option<String>, display_effective: bool) -> Vec<(String, String)> {
+    if !display_effective {
+        return Vec::new();
+    }
+    let names: Vec<String> = windows
+        .iter()
+        .map(|w| {
+            let good = if is_compliant(&w.name) { None } else { last_good(w) };
+            effective(&w.name, good.as_deref()).name
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (i, w) in windows.iter().enumerate() {
+        if same_name(&names[i], &w.name) {
+            continue;
+        }
+        let clash = names.iter().enumerate().any(|(j, n)| j != i && same_name(n, &names[i]));
+        if !clash {
+            out.push((names[i].clone(), w.name.clone()));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn win(name: &str, pid: u32) -> Window {
+        Window::claude(name, None, "", pid, 0, None)
+    }
+
+    #[test]
+    fn 開關關著_表是空的_查詢原樣回傳() {
+        let ws = [win("my partner", 1)];
+        let pairs = pairs_for(&ws, |_| Some("T-甲".into()), false);
+        assert!(pairs.is_empty());
+        let mut m = NameMap::default();
+        m.replace(pairs);
+        assert_eq!(m.raw_of("T-甲"), "T-甲");
+        assert_eq!(m.effective_of_raw("my partner"), "my partner");
+    }
+
+    #[test]
+    fn 開關開著_不合規沿用舊名_來回對得上() {
+        let ws = [win("my partner", 1), win("T-乙", 2)];
+        let mut m = NameMap::default();
+        m.replace(pairs_for(&ws, |w| (w.pid == 1).then(|| "T-甲".to_string()), true));
+        assert_eq!(m.raw_of("T-甲"), "my partner");
+        assert_eq!(m.effective_of_raw("my partner"), "T-甲");
+        assert_eq!(m.raw_of("T-乙"), "T-乙", "合規的不對映");
+        assert_eq!(m.raw_of("不認得"), "不認得");
+    }
+
+    #[test]
+    fn 沒有舊名可沿用_照現名_不放進表() {
+        let ws = [win("my partner", 1)];
+        assert!(pairs_for(&ws, |_| None, true).is_empty());
+    }
+
+    #[test]
+    fn 兩個視窗對到同一個名字_都不對映() {
+        let ws = [win("my partner", 1), win("other one", 2)];
+        assert!(pairs_for(&ws, |_| Some("T-甲".into()), true).is_empty());
+        // 一個視窗的舊名剛好是另一個視窗的現名
+        let ws = [win("my partner", 1), win("T-甲", 2)];
+        assert!(pairs_for(&ws, |w| (w.pid == 1).then(|| "T-甲".to_string()), true).is_empty());
+    }
+
+    #[test]
+    fn 全形空格與半形空格視為同一個名字() {
+        let mut m = NameMap::default();
+        m.replace(vec![("T-甲".into(), "my partner".into())]);
+        assert_eq!(m.effective_of_raw("my\u{3000}partner"), "T-甲");
+        let mut m2 = NameMap::default();
+        m2.replace(vec![("T-甲".into(), "my\u{3000}partner".into())]);
+        assert_eq!(m2.effective_of_raw("my partner"), "T-甲");
+    }
+}

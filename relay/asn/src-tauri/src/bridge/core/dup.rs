@@ -5,7 +5,7 @@ use crate::bridge::dup_session::{self, Hold};
 impl Core {
     /// 名單上這個名字的 Claude 視窗有幾個（名單只收活著的程序，殘檔不算）
     fn claude_count(&self, name: &str) -> usize {
-        self.roster.iter().filter(|w| w.name == name && w.engine == "claude").count()
+        self.roster.iter().filter(|w| same_name(&w.name, name) && w.engine == "claude").count()
     }
 
     /// 回 Some(結果)＝這封信在這裡處理完（handle_mail_raw 直接回傳它）；None＝照常往下轉交

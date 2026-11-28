@@ -10,6 +10,7 @@ use super::launcher::{Launched, Launcher};
 use super::partner_ops::{CommandJob, PartnerOps};
 use super::notice_route;
 use super::slash;
+use super::name_gate::same_name;
 use super::mail::{self, unaddressed_receipt, unaddressed_window_note, mail_head, parse_send_head, strip_reply_head, wants_reply, Mail, SendHead};
 use super::pending::{self, LastReq, Pending, RoomRef, State};
 use super::rooms::{self, Cursors, Held, HeldStore};
@@ -42,6 +43,7 @@ mod outbox;
 mod rename;
 mod roster_notice;
 mod name_notice;
+mod names;
 
 /// 後台節點信箱一次最多回幾封（與 asn_relay_inbox 的 limit 一致）
 const INBOX_PAGE: usize = 50;
@@ -421,6 +423,10 @@ pub struct Core {
     pub engines: Option<Arc<EngineSet>>,
     /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
+    /// ASN 用的名字 ↔ 視窗現名的對照（#2498 3b-1）；只由 `replace_name_map` 寫，讀不到照原名
+    name_map: super::name_map::NameMap,
+    /// 名單顯示開關（正式值固定來自 `name_gate::display_effective`，測試可注入）；關著時 `name_map` 是空的
+    show_effective: bool,
     corr: CorrLog,
     /// 視窗名 → 夥伴 ID（#109；每次回報名單時向後端對一次，只放記憶體）
     partners: BTreeMap<String, String>,
@@ -661,7 +667,7 @@ impl Core {
         let mut c = Core {
             cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
-            last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], corr,
+            last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), show_effective: super::name_gate::display_effective(), corr,
             partners: BTreeMap::new(), partner_off: false, partner_warned: false, partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
             wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull: HashSet::new(), self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)),
         };
@@ -1176,14 +1182,14 @@ impl Core {
     }
 
     fn forwardable(&self, name: &str) -> bool {
-        self.roster.iter().any(|w| w.name == name) || (self.cfg.extra_allow.iter().any(|n| n == name) && self.online_names().contains(name))
+        self.roster.iter().any(|w| same_name(&w.name, name)) || (self.cfg.extra_allow.iter().any(|n| n == name) && self.online_names().contains(name))
     }
     /// 這個名字的視窗是用比 ASN 高的權限開的（收發室 worker 轉不進去）。名單上沒有或讀不到層級＝false（照舊）
     fn is_elevated(&self, name: &str) -> bool {
         self.agent_of(name).is_some_and(|w| w.elevated)
     }
     fn agent_of(&self, name: &str) -> Option<&Window> {
-        self.roster.iter().find(|w| w.name == name)
+        self.roster.iter().find(|w| same_name(&w.name, name))
     }
     /// 信上的收件名換成名單上的名字（Aegis 成員代號、內建通道工作者改名前的舊名）。
     /// 名單上現在就有這個名字的視窗或夥伴（Claude 視窗、pi、其他引擎都算）時一律照原名送給它，舊名對照不能蓋過活的同名視窗（#266）
@@ -1390,6 +1396,8 @@ impl Core {
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;
             self.claude_roster = l;
+            // #2498 3b-1：先重算名字對照表，後面的改名通知、送達都用得到這一輪的對照
+            self.refresh_name_map();
             // #2475：正本（sessions 檔）這一輪讀到了：跟上一輪比對同一個視窗的名字，改名了就把副本一起對齊
             // （讀不到的那一輪不會走到這裡，副本不動）
             self.sync_renames(now).await;
@@ -1401,7 +1409,7 @@ impl Core {
         // 本人接進收發室的視窗（只能自己收信）：登記還有效（程序在、建立時間對得上）才列；和既有視窗同名的不列
         let created = self.created.clone();
         for e in crate::self_windows::live(&self.self_pull_dir(), &|p| created(p)) {
-            if !list.iter().any(|w| w.name == e.name) {
+            if !list.iter().any(|w| same_name(&w.name, &e.name)) {
                 list.push(Window::self_pull(&e, now));
             }
         }
@@ -1794,6 +1802,10 @@ impl Core {
     /// 登記一封要交給 worker 的信（hook 與 SENT 比對用），回傳要送進 worker 的指令。
     /// 原文替換生效時：全文存內文檔、指令只帶一行佔位；內文檔寫不進去就退回舊做法（整封交給 worker）
     fn register_forward(&mut self, id: &str, to: &str, text: &str) -> String {
+        // 送進視窗那一刻 `to` 一定是視窗現名（raw）：worker 的 SendMessage 靠它找視窗，hook 與 SENT 核對也比它。
+        // 呼叫端（deliver_raw、各重送）傳的、fwd_text 存的都是 ASN 用的名字；每次登記取當下的 raw，視窗中途改名也對
+        let to = self.raw_of(to);
+        let to = to.as_str();
         if self.exact_active() {
             // 重登記同一封（重送）：上一次的已套用紀錄作廢，不然這次 hook 失效時會讀到舊紀錄而假成功
             super::forward_gate::remove_applied(&self.cfg.work_dir, id);
@@ -2146,7 +2158,11 @@ impl Core {
                         }
                         WorkerEvent::AuthFailed => self.on_worker_auth_failed().await,
                         WorkerEvent::DeliveryProblem { kind, recipient } => self.on_delivery_problem(kind, &recipient).await,
-                        WorkerEvent::Misrouted { id, expected, actual } => self.on_misrouted(&id, &expected, &actual).await,
+                        // worker 回報的收件名是視窗現名（raw）：入口先對回 ASN 用的名字，之後全用後者（#2498 3b-1）
+                        WorkerEvent::Misrouted { id, expected, actual } => {
+                            let (expected, actual) = (self.effective_of_raw(&expected), self.effective_of_raw(&actual));
+                            self.on_misrouted(&id, &expected, &actual).await
+                        }
                         WorkerEvent::Quota { resets_at, kind } => {
                             if self.cfg.respond.is_some() {
                                 // 自動回信模式不參與扣住：worker 自己回答，沒有「轉交中」可扣，照原本的等回覆逾時流程
@@ -2159,7 +2175,11 @@ impl Core {
                             self.quota_release("worker replied"); // 自動回信模式：worker 真的回答了＝額度恢復，下次用完再通知
                             self.quota_ep = None;
                             // 自動回信：worker 只扮一個視窗，名字以設定為準（不信模型寫的 from）
-                            let from = self.cfg.respond.clone().unwrap_or(from);
+                            // 否則 from 是視窗現名（raw）：對回 ASN 用的名字，pending、通知、額度桶都以後者為鍵
+                            let from = match self.cfg.respond.clone() {
+                                Some(me) => me,
+                                None => self.effective_of_raw(&from),
+                            };
                             self.on_reply(&from, &text, None).await
                         }
                     }
@@ -2440,7 +2460,7 @@ impl Core {
             }
         }
         // 候選：這個視窗的、已轉交完成的信。還在等的優先；沒有才輪到已通知過「沒回」仍保留的（遲到的回覆，先進先出）
-        let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| self.pending[i].target == from && self.pending[i].state != State::Forwarding).collect();
+        let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| same_name(&self.pending[i].target, from) && self.pending[i].state != State::Forwarding).collect();
         let active: Vec<usize> = cands.iter().copied().filter(|&i| self.pending[i].state != State::Notified).collect();
         let by_id = mail_id.as_ref().and_then(|m| cands.iter().copied().find(|&i| &self.pending[i].id == m));
         let pick = by_id
