@@ -135,6 +135,33 @@ async fn _2498_開著時改成含空格的名字_當下通知一次_各表照搬
     assert_eq!(r.h.core.log.count(RULE), 2);
 }
 
+/// 改名被擋（撞名）時，改名偵測每一輪都會回報同一筆：同一個名字只講一次，不能每輪重發
+#[tokio::test]
+async fn _2498_改名被撞名擋下_每輪偵測到同一筆_不合規的名字只講一次() {
+    let mut r = rig(&[(5000, "T-甲", SID_A), (5001, "my partner", SID_B)], &[]).await;
+    r.rename_in_file(5000, "my partner", SID_A);
+    for i in 1..=3u64 {
+        r.h.core.refresh_roster(T0 + i * 1_000).await;
+    }
+    assert!(r.calls().is_empty(), "撞名：終端清單不動（確認每輪真的是被擋下的同一筆）");
+    assert_eq!(r.h.core.log.count(RULE), 1, "三輪只講一次");
+    assert_eq!(r.tips(RULE), 1, "視窗只收到一次");
+}
+
+/// 名字改好（合規）之後就忘掉；之後同一個名字再被改壞，可以再講一次
+#[tokio::test]
+async fn _2498_改好之後忘掉_同一個壞名字再出現_可再講一次() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
+    r.rename_in_file(5000, "my partner", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.h.core.log.count(RULE), 1);
+    r.rename_in_file(5000, "T-乙", SID_A);
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    r.rename_in_file(5000, "my partner", SID_A);
+    r.h.core.refresh_roster(T0 + 3_000).await;
+    assert_eq!(r.h.core.log.count(RULE), 2, "同一個名字改好後又壞：再講一次");
+}
+
 #[tokio::test]
 async fn _2498_合規的改名不通知() {
     let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;

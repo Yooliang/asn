@@ -7,10 +7,10 @@
 //! - 不合規、有最後一個合規的名字 → 沿用那個舊名，標成「名字待改」；
 //! - 不合規、沒有舊名可沿用 → 還是照舊用 raw 對外（不讓使用者現在寄得到的視窗突然消失），標成「名字待改」。
 //!
-//! 本張（3a）只把規則（[`is_compliant`]）與最後合規名的來源接到「改名當下的通知」；名單顯示、內部各表、送達改用 `name` 是 3b／3c。
+//! 3a 把規則（[`is_compliant`]）與最後合規名的來源接到「改名當下的通知」；3b-1 接上送達（`name_map.rs` 的對照表）與「同一個名字」的判斷（[`same_name`]）；
+//! 名單顯示、內部各表改用 `name` 要等 [`display_effective`] 打開（最後一張）；接回是 3c。
 //! 純函式、不讀檔、不寫 log。
-/// 為什麼「名字待改」（3a 只有單元測試用到；名單顯示與送達改用 `effective` 是 3b，所以先放行未使用的警告）
-#[allow(dead_code)]
+/// 為什麼「名字待改」
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pending {
     /// 名字合規，沒有待改
@@ -19,7 +19,6 @@ pub enum Pending {
     NotAsnRule,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Effective {
     /// ASN 實際用的名字
@@ -36,8 +35,26 @@ pub fn is_compliant(name: &str) -> bool {
     crate::launch::config::valid_partner_name(name)
 }
 
+/// 名單顯示、各表與寄信用的名字，要不要改用 [`effective`] 給的名字（#2498 最後一張小 PR 才打開；現在一律照原名）。
+/// 關著時 `name_map` 的對照表是空的：ASN 用的名字就是視窗現名，行為與以前相同
+pub const fn display_effective() -> bool {
+    false
+}
+
+/// 「同一個名字」只有這一份判斷：撞名判斷、送達比對、回報對回都用它，不要自己寫 `==`。
+/// 目前只認已實測確認的一條：全形空格（U+3000）與半形空格視為相同；大小寫、前後空白、全形半形英數字等待實測結果再加，不要先猜
+pub fn same_name(a: &str, b: &str) -> bool {
+    fn canon(s: &str) -> std::borrow::Cow<'_, str> {
+        if s.contains('\u{3000}') {
+            std::borrow::Cow::Owned(s.replace('\u{3000}', " "))
+        } else {
+            std::borrow::Cow::Borrowed(s)
+        }
+    }
+    canon(a) == canon(b)
+}
+
 /// 視窗現名 `raw` 與最後一個合規的名字 `last_good`（沒有就 None）→ ASN 實際用的名字
-#[allow(dead_code)]
 pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
     let make = |name: &str, pending, from_last_good| Effective { name: name.to_string(), raw: raw.to_string(), pending, from_last_good };
     if is_compliant(raw) {
@@ -75,6 +92,28 @@ mod tests {
         let long = format!("my partner {}", "長".repeat(59));
         assert_eq!(effective(&long, None).name, long);
         assert_eq!(effective(&long, Some("T-甲")).name, "T-甲");
+    }
+
+    #[test]
+    fn 同一個名字_全形空格與半形空格相同() {
+        assert!(same_name("甲 乙", "甲\u{3000}乙"));
+        assert!(same_name("甲\u{3000}乙", "甲 乙"));
+        assert!(same_name("T-甲", "T-甲"));
+        assert!(!same_name("T-甲", "T-乙"));
+    }
+
+    /// 目前的規則：只有全形／半形空格。其他差異等西川實測結果出來再加，這裡寫明「現在不相同」，加規則時要連這支一起改
+    #[test]
+    fn 同一個名字_其他差異目前不算相同_等實測() {
+        assert!(!same_name("Abc", "abc"), "大小寫：未實測");
+        assert!(!same_name("甲 ", "甲"), "結尾空白：未實測");
+        assert!(!same_name(" 甲", "甲"), "前導空白：未實測");
+        assert!(!same_name("ＡＢ", "AB"), "全形英數字：未實測");
+    }
+
+    #[test]
+    fn 名單顯示切換預設關著() {
+        assert!(!display_effective());
     }
 
     #[test]
