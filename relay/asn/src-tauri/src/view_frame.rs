@@ -74,6 +74,29 @@ pub fn open_frame(key: &SessionKey, session_id: &str, wire: &str) -> Result<(u64
     Ok((seq, plain.to_vec()))
 }
 
+/// 結束訊號的頻道事件名（#2518）。畫面幀走 `frame`；舊版收的一端只認 `frame`，看到這個事件一律略過，所以舊手機不會壞
+pub const END_NOTICE_EVENT: &str = "end";
+/// 結束原因代碼長度上限（只放固定的短代碼，不放任何畫面內容或內部細節）
+const END_CODE_MAX: usize = 32;
+
+#[derive(Serialize, Deserialize)]
+struct EndNotice {
+    end: String,
+}
+
+/// 加密一則結束訊號（T→D，和畫面幀同一把金鑰、同一個序號空間）。代碼不合格式就不送
+pub fn seal_end(key: &SessionKey, session_id: &str, seq: u64, code: &str) -> Result<String, String> {
+    if !end_code_ok(code) {
+        return Err("結束代碼不對".to_string());
+    }
+    let plain = serde_json::to_vec(&EndNotice { end: code.to_string() }).map_err(|_| "格式不對".to_string())?;
+    seal_frame(key, session_id, seq, &plain)
+}
+
+fn end_code_ok(code: &str) -> bool {
+    !code.is_empty() && code.len() <= END_CODE_MAX && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+}
+
 /// D 收到一幅的結果
 #[derive(Debug, PartialEq)]
 pub enum Received {
@@ -95,6 +118,20 @@ pub struct DReceiver {
 impl DReceiver {
     pub fn new(key: SessionKey, session_id: &str) -> Self {
         DReceiver { key, session_id: session_id.to_string(), last_seq: 0, bad: 0 }
+    }
+
+    /// 收一則結束訊號：解得開、序號比收過的新、代碼格式對才算，回結束原因代碼；其他一律 None（不影響畫面幀的壞幀計數）
+    pub fn receive_end(&mut self, wire: &str) -> Option<String> {
+        let (seq, plain) = open_frame(&self.key, &self.session_id, wire).ok()?;
+        if seq <= self.last_seq {
+            return None;
+        }
+        let n: EndNotice = serde_json::from_slice(&plain).ok()?;
+        if !end_code_ok(&n.end) {
+            return None;
+        }
+        self.last_seq = seq;
+        Some(n.end)
     }
 
     pub fn receive(&mut self, wire: &str) -> Received {
@@ -144,6 +181,29 @@ mod tests {
         assert!(open_frame(&b, "s1", &B64.encode(&raw)).is_err());
         assert!(open_frame(&b, "s1", "壞的").is_err());
         assert!(open_frame(&b, "s1", "AAAA").is_err());
+    }
+
+    #[test]
+    fn 結束訊號_同金鑰才收得下_代碼要合格_重放和舊序號不算_不影響壞幀計數() {
+        let (a, b) = pair();
+        let mut r = DReceiver::new(b, "s1");
+        let enc = |seq, text: &str| seal_frame(&a, "s1", seq, &serde_json::to_vec(&frame(text)).unwrap()).unwrap();
+        assert!(matches!(r.receive(&enc(5, "好")), Received::Frame(5, _)));
+        let w = seal_end(&a, "s1", 6, "read_failed").unwrap();
+        assert_eq!(r.receive_end(&w).as_deref(), Some("read_failed"));
+        assert_eq!(r.receive_end(&w), None, "重放");
+        assert_eq!(r.receive_end(&seal_end(&a, "s1", 3, "read_failed").unwrap()), None, "舊序號");
+        assert_eq!(r.receive_end(&seal_end(&test_key(8), "s1", 9, "read_failed").unwrap()), None, "別的金鑰");
+        assert_eq!(r.receive_end(&seal_end(&a, "s2", 9, "read_failed").unwrap()), None, "別的 session");
+        assert_eq!(r.receive_end("壞的"), None);
+        assert!(seal_end(&a, "s1", 9, "Read Failed").is_err() && seal_end(&a, "s1", 9, "").is_err() && seal_end(&a, "s1", 9, &"a".repeat(40)).is_err(), "代碼只能是短的小寫加底線");
+        // 畫面幀的格式不是結束訊號
+        assert_eq!(r.receive_end(&enc(10, "x")), None);
+        // 結束訊號收不下，不會讓壞幀計數增加
+        for _ in 0..BAD_FRAMES_END + 2 {
+            r.receive_end("壞的");
+        }
+        assert!(matches!(r.receive(&enc(11, "好")), Received::Frame(11, _)));
     }
 
     #[test]

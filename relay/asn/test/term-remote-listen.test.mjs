@@ -111,6 +111,24 @@ test('電腦版（barInline false）：狀態事件跟著等待→正在看走�
   assert.equal(seen.at(-1), null, '卸載後發 null')
 })
 
+test('#2518 等那台回應時收到結束原因（那台讀不到畫面）：不再停在等待，畫面講白話並給「再看一次」', async () => {
+  const f = fakeApi()
+  const v = mount(f)
+  try {
+  for (let i = 0; i < 40 && v.st.phase.value !== 'waiting'; i++) await f.release()
+  assert.equal(v.st.phase.value, 'waiting', '已發起、還沒有畫面：停在等那台回應')
+  assert.equal(v.st.stateView.value.title, '正在連到那台……')
+  const text = '那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次'   // Rust 端 view_remote::end_text("read_failed")
+  f.rh.fire(END_EVENT, { id: '別的觀看', text: '不該動' })
+  assert.equal(v.st.phase.value, 'waiting', '別的觀看的結束不影響這一格')
+  f.rh.fire(END_EVENT, { id: 'v1', text })
+  assert.equal(v.st.phase.value, 'ended', '收到結束原因就停止等待')
+  assert.equal(v.st.stateView.value.title, text, '畫面講的是那句白話')
+  assert.match(v.st.stateView.value.hint, /再看一次/, '告訴本人下一步（按鈕在同一格）')
+  assert.doesNotMatch(v.st.stateView.value.title, /read_failed|[a-z]+_[a-z_]+/, '不出現英文代碼')
+  } finally { v.unmount() }   // 失敗時也要收掉，不然到期提醒的計時器讓測試行程掛著
+})
+
 test('手機（barInline 預設 true）：不發 status 事件，也不在卸載時發', async () => {
   const f = fakeApi(), seen = []
   const v = mount(f, { barInline: true }, name => { seen.push(name) })
