@@ -107,3 +107,58 @@ Deno.test("t2506 守門：log 裡不出現名字原文（只有節點、筆數�
   }
   assert(lines.some((l) => l.includes("dropped") && l.includes("node-a") && l.includes("bad_name")));
 });
+
+// 改之前（origin/main 的 relay/index.ts）的處理：名字全合規時，
+//   db.rpc("asn_relay_mux_resume_notice", { p_node: me.id, p_count, p_resumed, p_failed })，p_failed 是原陣列原樣；
+//   回 200 { ok: true, notify: data?.notify ?? "skipped" }；bell_topics 去重、濾掉空字串與非字串；
+//   沒有任何額外的 log。下面把那些期望值寫死，逐字比對（含鍵的順序與有沒有多出 dropped）。
+Deno.test("t2506 沒有壞名字：呼叫資料庫的參數與回應，跟改之前的處理逐字相同", async () => {
+  const exact64 = "名".repeat(64);
+  const cases: { input: unknown; reply: unknown; args: string; body: string; bells: string[] }[] = [
+    {
+      input: { count: 3, resumed: 1, failed: ["甲", "乙"] },
+      reply: { ok: true, notify: "sent", bell_topics: ["a", "b", "a", "", 5] },
+      args: '{"p_node":"node-a","p_count":3,"p_resumed":1,"p_failed":["甲","乙"]}',
+      body: '{"ok":true,"notify":"sent"}',
+      bells: ["a", "b"],
+    },
+    {
+      input: { count: 2, resumed: 2, failed: [] },
+      reply: { ok: true, notify: "rate_limited" },
+      args: '{"p_node":"node-a","p_count":2,"p_resumed":2,"p_failed":[]}',
+      body: '{"ok":true,"notify":"rate_limited"}',
+      bells: [],
+    },
+    {
+      input: { count: 1, resumed: 0, failed: [exact64] },
+      reply: { ok: true },
+      args: JSON.stringify({ p_node: "node-a", p_count: 1, p_resumed: 0, p_failed: [exact64] }),
+      body: '{"ok":true,"notify":"skipped"}',
+      bells: [],
+    },
+    {
+      input: { count: 100, resumed: 99, failed: ["丙"] },
+      reply: { ok: true, notify: "failed", bell_topics: "not-array" },
+      args: '{"p_node":"node-a","p_count":100,"p_resumed":99,"p_failed":["丙"]}',
+      body: '{"ok":true,"notify":"failed"}',
+      bells: [],
+    },
+  ];
+  const quiet = { info: console.info, warn: console.warn };
+  const infoLines: unknown[][] = [];
+  console.info = (...a: unknown[]) => { infoLines.push(a); };
+  console.warn = () => {};
+  try {
+    for (const c of cases) {
+      const f = fakeRpc(c.reply);
+      const r = await handleMuxResumeNotice({ rpc: f.rpc }, me, c.input);
+      assertEquals(r.status, 200);
+      assertEquals(JSON.stringify(r.body), c.body);
+      assertEquals(r.bellTopics, c.bells);
+      assertEquals(f.calls.length, 1);
+      assertEquals(f.calls[0].fn, "asn_relay_mux_resume_notice");
+      assertEquals(JSON.stringify(f.calls[0].args), c.args);
+    }
+  } finally { Object.assign(console, quiet); }
+  assertEquals(infoLines.length, 0, "沒有壞名字就不該多出 dropped 的 log");
+});
