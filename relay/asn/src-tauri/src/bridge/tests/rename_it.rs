@@ -33,7 +33,7 @@ async fn rig(windows: &[(u32, &str, &str)]) -> Rig {
     let c3 = calls.clone();
     core.set_relabel(Arc::new(move |o, n| {
         c3.lock().unwrap().push((o.to_string(), n.to_string()));
-        1
+        crate::launch::term::Relabel::Done { rows: 1 }
     }));
     core.refresh_roster(T0).await;
     Rig { h: H { core, fr, sink, work, sessions }, calls, created }

@@ -22,7 +22,7 @@ pub(super) fn show_name(name: &str) -> String {
 
 impl Core {
     /// 使用者看得到的一行：bridge.log 一定寫，桌面版另寫 ui.log
-    fn tell_user(&self, line: &str) {
+    pub(super) fn tell_user(&self, line: &str) {
         self.log.line(line);
         #[cfg(feature = "gui")]
         {
@@ -71,7 +71,8 @@ impl Core {
         };
         self.roster_dropped_told.retain(|n| names.contains(n));
         for name in names {
-            if self.roster_dropped_told.insert(name.clone()) {
+            // 電腦端已經因為太長而沒上傳、也講過的那一筆（舊後台不會回，保險）不重複講
+            if self.roster_dropped_told.insert(name.clone()) && !self.is_name_withheld(&name) {
                 self.tell_bad_name(&name, "dropped by server");
             }
         }

@@ -2332,16 +2332,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 夥伴改名後同步終端對照表（#2471）：把夥伴視窗列（kind 非空）裡名字是 `old` 的標題改成 `ASN:{編號} {new}`、
     /// 同步分頁標題、存檔。暫時接不回的列（parked）只改存檔的標題。回傳改了幾列。
     /// 分頁標題設不成（窗格不在、指令失敗）仍然改表，原因記 log，不靜默。
-    pub fn relabel_partner(&self, old: &str, new: &str) -> usize {
+    pub fn relabel_partner(&self, old: &str, new: &str) -> Relabel {
         let new = match normalize_title(new) {
             Ok(n) => n,
             Err(e) => {
                 elog!("夥伴改名同步終端：新名字不合規則，不改對照表（{old} → {new}）：{e}");
-                return 0;
+                // 原因是白話、不含名字原文，呼叫端可以直接放進通知
+                return Relabel::Rejected(e);
             }
         };
         if old == new {
-            return 0;
+            return Relabel::Same;
         }
         let live: Vec<(String, u64, PathBuf)> = {
             let g = self.inner.lock().unwrap();
@@ -2352,7 +2353,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             g.parked.iter().filter(|t| !t.kind.is_empty() && partner_label(&t.id, &t.title) == Some(old)).count()
         };
         if live.is_empty() && parked_n == 0 {
-            return 0;
+            return Relabel::NoRows;
         }
         let mut done = 0;
         for (id, pane_id, sock) in &live {
@@ -2377,7 +2378,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if let Err(e) = self.persist() {
             elog!("夥伴改名同步終端：對照表存不了（{old} → {new}）：{e}");
         }
-        done
+        Relabel::Done { rows: done }
     }
 
     // reclaim（重開後認回先前的視窗）與暫時接不回的列的重試：見 term_reclaim.rs
@@ -4376,15 +4377,39 @@ pub(crate) fn partner_by_session(sid: &str) -> Option<super::stuck_resume::Partn
 }
 
 /// 夥伴改名後同步終端對照表（見 TermService::relabel_partner）；沒有畫面的建置、測試＝空動作（回 0）
-pub(crate) fn relabel_partner(old: &str, new: &str) -> usize {
+pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
     #[cfg(all(feature = "gui", not(test)))]
     {
-        GLOBAL.get().map(|t| t.relabel_partner(old, new)).unwrap_or(0)
+        GLOBAL.get().map(|t| t.relabel_partner(old, new)).unwrap_or(Relabel::NoRows)
     }
     #[cfg(not(all(feature = "gui", not(test))))]
     {
         let _ = (old, new);
-        0
+        Relabel::NoRows
+    }
+}
+
+/// 夥伴改名同步終端對照表的結果（#2498）：呼叫端分得出「做完了」「沒有對應的列」「新舊一樣」「新名字被拒」，
+/// 不再只拿到一個 0
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Relabel {
+    /// 改了這麼多列（含暫時接不回的列）
+    Done { rows: usize },
+    /// 終端對照表裡沒有叫舊名的夥伴列（沒有畫面的建置也是這個）
+    NoRows,
+    /// 新舊名字一樣，沒有動
+    Same,
+    /// 新名字不合終端標題的規則，對照表沒動；內容是白話原因（不含名字原文）
+    Rejected(String),
+}
+
+impl Relabel {
+    /// 改了幾列（其他結果都是 0）
+    pub fn rows(&self) -> usize {
+        match self {
+            Relabel::Done { rows } => *rows,
+            _ => 0,
+        }
     }
 }
 
@@ -7497,7 +7522,7 @@ mod tests {
             let id = open_partner(&rig);
             assert_eq!(rig.svc.partner_term_id("小乙").unwrap(), id);
             let before = count_cmd(&rig.runner, "set-tab-title");
-            assert_eq!(rig.svc.relabel_partner("小乙", "小丙"), 1);
+            assert_eq!(rig.svc.relabel_partner("小乙", "小丙"), Relabel::Done { rows: 1 });
             assert_eq!(rig.svc.partner_term_id("小丙").unwrap(), id, "新名找得到那一列");
             assert!(rig.svc.partner_term_id("小乙").is_err(), "舊名找不到");
             assert_eq!(count_cmd(&rig.runner, "set-tab-title"), before + 1, "分頁標題也同步");
@@ -7506,7 +7531,8 @@ mod tests {
             let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
             assert_eq!(stored["terms"][0]["title"], format!("ASN:{id} 小丙"), "存檔寫的是新名");
             // 找不到舊名＝沒改任何列
-            assert_eq!(rig.svc.relabel_partner("小乙", "小丁"), 0);
+            assert_eq!(rig.svc.relabel_partner("小乙", "小丁"), Relabel::NoRows);
+            assert_eq!(rig.svc.relabel_partner("小丙", "小丙"), Relabel::Same, "新舊一樣");
             // 重啟接回：窗格的分頁標題是新名
             *rig.runner.inner.list_json.borrow_mut() = one_pane(&format!("asn-{id}"), &format!("ASN:{id} 小丙"), 9, 0);
             let mut svc2 = restarted(&rig, true);
@@ -7516,13 +7542,37 @@ mod tests {
             assert!(svc2.partner_term_id("小乙").is_err());
         }
 
+        /// #2498：新名字不合終端標題規則 → 回 Rejected（帶白話原因、不含名字原文），對照表沒動；不再和「沒有對應的列」混成同一個 0
+        #[test]
+        fn _2498_改名同步被拒_把原因回給呼叫端_對照表不動() {
+            let (rig, _) = mux_rig();
+            let id = open_partner(&rig);
+            let too_long = "長".repeat(MAX_TITLE_CHARS + 1);
+            match rig.svc.relabel_partner("小乙", &too_long) {
+                Relabel::Rejected(why) => assert!(why.contains("最多") && !why.contains(&too_long), "原因要白話、不含名字原文：{why}"),
+                other => panic!("要回 Rejected：{other:?}"),
+            }
+            assert!(matches!(rig.svc.relabel_partner("小乙", "a\tb"), Relabel::Rejected(_)), "含控制字元也被拒");
+            assert_eq!(rig.svc.partner_term_id("小乙").unwrap(), id, "被拒不能動對照表");
+        }
+
+        /// #2498：ASN 認得的名字（最多 40 字、不含空白與控制字元）一定過終端標題規則，出口之後只餵合規名就不會被拒
+        #[test]
+        fn _2498_合規名一定過終端標題規則() {
+            assert!(MAX_TITLE_CHARS >= 40);
+            for n in ["T-甲", &"長".repeat(40), &"a".repeat(40)] {
+                assert!(crate::bridge::name_gate::is_compliant(n));
+                assert!(normalize_title(n).is_ok(), "{n}");
+            }
+        }
+
         /// #2471：pi 開的終端列（kind 空、標題只有 ASN:{編號}）不會被夥伴改名誤改
         #[test]
         fn _2471_夥伴改名_pi_的終端列沒有名字_不會被誤改() {
             let (rig, _) = mux_rig();
             let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &BTreeMap::new()).unwrap();
             for old in ["小皮", "", "pi"] {
-                assert_eq!(rig.svc.relabel_partner(old, "小丙"), 0, "舊名 {old:?}");
+                assert_eq!(rig.svc.relabel_partner(old, "小丙"), Relabel::NoRows, "舊名 {old:?}");
             }
             let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
             assert_eq!(stored["terms"][0]["title"], format!("ASN:{id}"), "pi 列的標題不變");
@@ -7534,7 +7584,7 @@ mod tests {
         #[test]
         fn 守門_夥伴改名的全域出口在正式建置接到終端服務() {
             let src = include_str!("term.rs").replace("\r\n", "\n");
-            let start = src.find("pub(crate) fn relabel_partner(old: &str, new: &str) -> usize {").expect("有全域 relabel_partner");
+            let start = src.find("pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {").expect("有全域 relabel_partner");
             let body = &src[start..];
             let body = &body[..body.find("\n}\n").unwrap()];
             let real = &body[body.find("#[cfg(all(feature = \"gui\", not(test)))]").unwrap()..body.find("#[cfg(not(all(feature = \"gui\", not(test))))]").unwrap()];
@@ -7547,7 +7597,7 @@ mod tests {
             let (rig, _) = mux_rig();
             let id = open_partner(&rig);
             *rig.runner.inner.fail_substr.borrow_mut() = Some("set-tab-title".into());
-            assert_eq!(rig.svc.relabel_partner("小乙", "小丙"), 1, "分頁標題沒設成，表照改");
+            assert_eq!(rig.svc.relabel_partner("小乙", "小丙"), Relabel::Done { rows: 1 }, "分頁標題沒設成，表照改");
             *rig.runner.inner.fail_substr.borrow_mut() = None;
             // 窗格的分頁標題還是舊名
             *rig.runner.inner.list_json.borrow_mut() = one_pane(&format!("asn-{id}"), &format!("ASN:{id} 小乙"), 9, 0);
@@ -7575,7 +7625,7 @@ mod tests {
             let svc2 = restarted(&rig, true);
             svc2.reclaim().unwrap();
             assert_eq!(svc2.partner_term_id("小乙"), Err("這位夥伴不是 ASN 開的視窗，這裡看不到畫面".to_string()), "還沒接回");
-            assert_eq!(svc2.relabel_partner("小乙", "小丙"), 1, "parked 列只改存檔標題");
+            assert_eq!(svc2.relabel_partner("小乙", "小丙"), Relabel::Done { rows: 1 }, "parked 列只改存檔標題");
             // 之後開關打開、窗格的分頁標題還是舊名
             *rig.runner.inner.list_json.borrow_mut() = one_pane(&format!("asn-{id}"), &format!("ASN:{id} 小乙"), 9, 0);
             let mut svc3 = restarted(&rig, true);

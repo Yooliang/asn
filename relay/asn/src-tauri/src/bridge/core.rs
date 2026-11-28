@@ -41,6 +41,7 @@ mod wait_notice;
 mod outbox;
 mod rename;
 mod roster_notice;
+mod name_notice;
 
 /// 後台節點信箱一次最多回幾封（與 asn_relay_inbox 的 limit 一致）
 const INBOX_PAGE: usize = 50;
@@ -581,7 +582,16 @@ pub struct Core {
     /// 改名被擋下、已經告訴過本人的（舊名, 新名）：同一組只說一次
     rename_told: std::collections::BTreeSet<(String, String)>,
     /// 夥伴改名後同步終端對照表的出口（正式＝launch::term::relabel_partner；測試換成會記錄的假函式）
-    relabel: Arc<dyn Fn(&str, &str) -> usize + Send + Sync>,
+    relabel: Arc<dyn Fn(&str, &str) -> crate::launch::term::Relabel + Send + Sync>,
+    /// #2498：名字超過後台上限、沒有舊名可退而不上傳的視窗名（原名）；已經講過的不重複講，名字改好（不在這裡了）才忘掉
+    name_withheld: HashSet<String>,
+    /// #2498：「名字太長又沒舊名就不上傳」的開關，正式版預設關（電腦端沒有持久保存「對話編號→夥伴編號」，
+    /// 判斷不出後台是否從沒認得這段對話，不傳會讓後台以為夥伴離開；見 core/name_notice.rs）。關著＝全部照傳，行為同 #2503
+    withhold_long_names: bool,
+    /// #2498：開著時被改成不合 ASN 命名規則的名字，已經講過的（原名）；視窗不在了或名字改好才忘掉
+    name_rule_told: HashSet<String>,
+    /// #2498：終端清單沒跟上改名（被拒）、已經講過的（舊名, 新名）
+    relabel_told: std::collections::BTreeSet<(String, String)>,
 }
 
 /// 自動回信模式：交辦後這段時間內，就算 worker 這一輪的結果已回來，仍視為忙碌（它可能正接著處理排隊中的下一則）
@@ -652,7 +662,7 @@ impl Core {
         outbox.apply_tomb(now, &mut outbox_logs);
         let corr = CorrLog::new(cfg.handoff_dir.clone());
         let mut c = Core {
-            cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_clip_told: HashSet::new(),roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
+            cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_clip_told: HashSet::new(), name_withheld: HashSet::new(), withhold_long_names: false, name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], corr,
             partners: BTreeMap::new(), partner_off: false, partner_warned: false, own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
@@ -1443,7 +1453,10 @@ impl Core {
         }
         // 在忙也算活躍（E4）：這一輪忙碌的視窗記成現在；名單上沒有的名字不保留
         self.active = roster::active_marks(&self.active, &self.roster, now);
-        let body = roster::with_active(roster::roster_body_with_procs(&self.roster, asn.as_deref(), launcher, &procs), &self.active);
+        // #2498：名字超過後台上限、又沒有舊名可退的那一筆電腦端不上傳（內部名單不動）；其餘名字照傳，讓後台知道有東西被丟
+        self.note_name_issues();
+        let upload = self.upload_roster();
+        let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &self.active);
         // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
         let mut body = roster::with_legacy_env(body, (self.legacy_src)());
         // 平台與「不開放遠端開新視窗」的原因：兩鍵一起送（後台每次整列覆寫）；開放時原因送 null 才會清掉舊值。launcher 欄維持 null 的語意不變
@@ -1513,7 +1526,8 @@ impl Core {
             return;
         }
         self.note_sync_dups();
-        match self.relay.api("partner_sync", Some(roster::partner_body(&self.roster, asn))).await {
+        let upload = self.upload_roster();
+        match self.relay.api("partner_sync", Some(roster::partner_body(&upload, asn))).await {
             Ok(v) => {
                 self.partner_warned = false;
                 self.partners = roster::parse_partners(&v);
