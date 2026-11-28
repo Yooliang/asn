@@ -927,7 +927,7 @@ async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>, ask: rela
     let h = handle.clone();
     let login = tokio::task::spawn_blocking(move || {
         let _lock = lock;
-        let sp = agent_setup::proc::RealSpawner { pid_file: Some(identity::relay_home().join("setup").join("device_login.pid")) };
+        let sp = agent_setup::proc::RealSpawner { pid_file: Some(identity::relay_home().join("setup").join("device_login.pid")), env: vec![] };
         agent_setup::device_login::run_device_login(eng.as_ref(), &sp, &show, &lim, &|step| wins::progress_emit(&h, dr::step_json(step)))
     });
     // 讀到的網址＋代碼（已加密）放回後台，其他錯誤最多試 3 次。
