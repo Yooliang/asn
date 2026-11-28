@@ -974,6 +974,29 @@ async fn 名單上傳_畫面按重試_馬上重傳一次_連按只觸發一次_�
 }
 
 #[tokio::test]
+async fn 名單上傳_名單沒變_一般輪詢不重傳_但按重試一定重傳() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().roster_fail_n = 100;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
+    let health = core.roster_health();
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 180_000).await;
+    assert!(health.failing(), "連續失敗滿三分鐘，橫幅出現");
+    let before = fr.rosters().len();
+    // 名單內容沒變、剛傳過：一般輪詢的節流會擋掉（對照組，證明下面的重傳不是靠輪詢）
+    let pushed = core.watch_local(T0 + 180_000 + 60_000).await;
+    assert!(!pushed, "名單沒變：一般輪詢不重傳");
+    assert_eq!(fr.rosters().len(), before, "一般輪詢沒有送出名單");
+    // 按重試：不看節流，後台假 relay 真的又收到一次名單
+    assert!(health.request_retry());
+    core.roster_retry_tick(T0 + 180_000 + 61_000).await;
+    assert_eq!(fr.rosters().len(), before + 1, "名單沒變也照傳");
+}
+
+#[tokio::test]
 async fn 名單上傳_重試失敗也算做完_橫幅留著() {
     let fr = FakeRelay::start();
     fr.st.lock().unwrap().roster_fail_n = 100;
