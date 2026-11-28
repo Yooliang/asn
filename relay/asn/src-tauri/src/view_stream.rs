@@ -6,7 +6,7 @@
 //! - **紀錄不能有畫面：** 只記長度和次數，有守門測試。
 #![cfg_attr(not(test), allow(dead_code))]
 use crate::term_frame::filter_frame;
-pub use crate::view_frame::{open_frame, seal_frame, DReceiver, Frame, Received, BAD_FRAMES_END, MAX_FRAME_BYTES};
+pub use crate::view_frame::{open_frame, seal_end, seal_frame, DReceiver, Frame, Received, BAD_FRAMES_END, MAX_FRAME_BYTES};
 use crate::view_handshake::{Session, SessionKey};
 
 pub const FRAME_EVERY_MS: u64 = 2_000;
@@ -109,6 +109,44 @@ pub trait TPort {
     fn keys_dropped(&mut self) -> Option<u64> {
         None
     }
+    /// 結束前把原因告訴看的那一台（#2518）：`wire` 是加密過的結束訊號。送不出去只會被記錄，不影響結束。
+    /// 預設不送（沒有頻道的傳輸、測試用的假傳輸）
+    fn send_end(&mut self, _wire: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// 結束原因代碼（只放固定的短代碼，D 端換成白話）。手機已經不在的（viewer_gone、send_lost）不用送
+pub const END_READ_FAILED: &str = "read_failed";
+pub const END_SEAL_FAILED: &str = "seal_failed";
+pub const END_CTL_LOST: &str = "ctl_lost";
+pub const END_NOT_ALLOWED: &str = "not_allowed";
+pub const END_SESSION_GONE: &str = "session_gone";
+pub const END_EXPIRED: &str = "expired";
+pub const END_TARGET_ENDED: &str = "target_ended";
+
+impl End {
+    /// 打字的工作階段結束時告訴 D 的原因代碼；其他結束原因在 pump 裡各自送
+    fn input_notice(self) -> Option<&'static str> {
+        match self {
+            End::InputIdle => Some("input_idle"),
+            End::InputStopped => Some("input_stopped"),
+            End::HeldPrompt => Some(HELD_PROMPT),
+            _ => None,
+        }
+    }
+}
+
+/// 結束前告訴 D 一聲。失敗（加密或傳輸）只記一行，不帶內容，不影響原本的結束
+fn tell_end(port: &mut impl TPort, s: &Session, key: &SessionKey, seq: u64, code: &str) {
+    match seal_end(key, &s.id, seq + 1, code) {
+        Ok(wire) => {
+            if port.send_end(&wire).is_err() {
+                port.log(&format!("view {}: end notice not sent code={code}", s.id));
+            }
+        }
+        Err(_) => port.log(&format!("view {}: end notice not sealed code={code}", s.id)),
+    }
 }
 
 /// T 傳畫面，跑到該停為止。金鑰在這裡被消耗，回來就沒了。一定會收掉「正在被看」
@@ -140,21 +178,25 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
         let now = port.now_ms();
         if port.stop_requested() {
             finish(&mut |l| port.log(l), "target_ended", sent, bytes);
+            tell_end(port, s, key, seq, END_TARGET_ENDED);
             return End::TargetEnded;
         }
         if now >= expires_ms {
             finish(&mut |l| port.log(l), "expired", sent, bytes);
+            tell_end(port, s, key, seq, END_EXPIRED);
             return End::Expired;
         }
         if last_ctl.is_none_or(|t| now.saturating_sub(t) >= CTL_EVERY_MS) {
             last_ctl = Some(now);
             if !port.allowed() {
                 finish(&mut |l| port.log(l), "not_allowed", sent, bytes);
+                tell_end(port, s, key, seq, END_NOT_ALLOWED);
                 return End::NotAllowed;
             }
             match port.ctl() {
                 Ok(Ctl::Gone) => {
                     finish(&mut |l| port.log(l), "gone", sent, bytes);
+                    tell_end(port, s, key, seq, END_SESSION_GONE);
                     return End::Gone;
                 }
                 Ok(Ctl::Active { viewer_stale: true, .. }) => {
@@ -168,6 +210,7 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
                 }
                 Err(_) if now.saturating_sub(ctl_ok_at) > LOST_AFTER_MS => {
                     finish(&mut |l| port.log(l), "ctl_lost", sent, bytes);
+                    tell_end(port, s, key, seq, END_CTL_LOST);
                     return End::Failed;
                 }
                 Err(_) => {}
@@ -179,6 +222,9 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
                 Ok(a) => a,
                 Err(e) => {
                     finish(&mut |l| port.log(l), "input_ended", sent, bytes);
+                    if let Some(code) = e.input_notice() {
+                        tell_end(port, s, key, seq, code);
+                    }
                     return e;
                 }
             }
@@ -191,6 +237,7 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
                 Ok(f) => Frame { text: filter_frame(&f.text), ack, keys_dropped: port.keys_dropped(), ..f },
                 Err(_) => {
                     finish(&mut |l| port.log(l), "read_failed", sent, bytes);
+                    tell_end(port, s, key, seq, END_READ_FAILED);
                     return End::Failed;
                 }
             };
@@ -204,6 +251,7 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
                         Ok(w) => w,
                         Err(_) => {
                             finish(&mut |l| port.log(l), "seal_failed", sent, bytes);
+                            tell_end(port, s, key, seq, END_SEAL_FAILED);
                             return End::Failed;
                         }
                     };
@@ -386,6 +434,9 @@ mod tests {
         disallow_at_ms: Option<u64>,
         logs: Vec<String>,
         reads: u32,
+        /// 結束前送給 D 的結束訊號（#2518）
+        ends: Vec<String>,
+        end_err: bool,
     }
 
     fn fake() -> Fake {
@@ -446,9 +497,113 @@ mod tests {
         fn log(&mut self, line: &str) {
             self.logs.push(line.to_string());
         }
+        fn send_end(&mut self, wire: &str) -> Result<(), String> {
+            if self.end_err {
+                return Err("斷線".into());
+            }
+            self.ends.push(wire.to_string());
+            Ok(())
+        }
     }
 
-    fn pair() -> (SessionKey, SessionKey) {
+    /// D 那邊讀結束訊號：回原因代碼
+    fn end_code(f: &Fake, b: SessionKey) -> Option<String> {
+        assert_eq!(f.ends.len(), 1, "結束只告訴 D 一次");
+        DReceiver::new(b, "s1").receive_end(&f.ends[0])
+    }
+
+    #[test]
+    fn 讀不到窗格而結束_結束原因送給手機_2518() {
+        let (a, b) = pair();
+        let mut f = Fake { frames: vec![Err(SECRET.into())], ..fake() };
+        assert_eq!(run_t(&session(), a, &mut f), End::Failed);
+        assert_eq!(end_code(&f, b).as_deref(), Some("read_failed"));
+        assert!(f.logs.iter().any(|l| l.contains("end read_failed")), "原本的紀錄照舊");
+        assert!(f.ends.iter().all(|w| !w.contains(SECRET)), "結束訊號不帶畫面");
+    }
+
+    #[test]
+    fn 結束訊號的序號比送過的畫面新_d_收得下來_2518() {
+        let (a, b) = pair();
+        // 先正常送幾幅，再讀不到
+        let mut f = Fake { frames: vec![Ok(frame("甲")), Ok(frame("乙")), Err("x".into())], ..fake() };
+        run_t(&session(), a, &mut f);
+        let mut r = DReceiver::new(b, "s1");
+        for w in &f.sent {
+            assert!(matches!(r.receive(w), Received::Frame(..)));
+        }
+        assert_eq!(r.receive_end(&f.ends[0]).as_deref(), Some("read_failed"));
+        assert_eq!(r.receive_end(&f.ends[0]), None, "重放不算");
+    }
+
+    #[test]
+    fn 其他結束原因也送_手機已經不在的不送_2518() {
+        // 控制面連不上太久
+        let (a, b) = pair();
+        let mut f = Fake { ctl: vec![Ok(Ctl::Active { paused: false, viewer_stale: false }), Err("斷線".into()), Err("斷線".into()), Err("斷線".into()), Err("斷線".into()), Err("斷線".into()), Err("斷線".into()), Err("斷線".into())], ..fake() };
+        assert_eq!(run_t(&session(), a, &mut f), End::Failed);
+        assert_eq!(end_code(&f, b).as_deref(), Some("ctl_lost"));
+        // 本機關掉允許
+        let (a, b) = pair();
+        let mut f = Fake { disallow_at_ms: Some(START_MS), ..fake() };
+        run_t(&session(), a, &mut f);
+        assert_eq!(end_code(&f, b).as_deref(), Some("not_allowed"));
+        // 控制面沒有這筆
+        let (a, b) = pair();
+        let mut f = Fake { ctl: vec![Ok(Ctl::Gone)], ..fake() };
+        run_t(&session(), a, &mut f);
+        assert_eq!(end_code(&f, b).as_deref(), Some("session_gone"));
+        // 本人在這台按結束、到期
+        let (a, b) = pair();
+        let mut f = Fake { stop_at_ms: Some(START_MS + 1), ..fake() };
+        run_t(&session(), a, &mut f);
+        assert_eq!(end_code(&f, b).as_deref(), Some("target_ended"));
+        let (a, b) = pair();
+        let mut f = fake();
+        run_t(&session(), a, &mut f);
+        assert_eq!(end_code(&f, b).as_deref(), Some("expired"));
+        // 手機已經不在、傳不出去：沒人收，不送
+        let (a, _) = pair();
+        let mut f = Fake { ctl: vec![Ok(Ctl::Active { paused: false, viewer_stale: true })], ..fake() };
+        run_t(&session(), a, &mut f);
+        assert!(f.ends.is_empty(), "viewer_gone 不送");
+        let (a, _) = pair();
+        let mut f = Fake { send_err: true, ..fake() };
+        run_t(&session(), a, &mut f);
+        assert!(f.ends.is_empty(), "send_lost 不送");
+    }
+
+    #[test]
+    fn 結束訊號送不出去_原本的結束和紀錄不受影響_2518() {
+        let (a, _) = pair();
+        let mut f = Fake { frames: vec![Err(SECRET.into())], end_err: true, ..fake() };
+        assert_eq!(run_t(&session(), a, &mut f), End::Failed, "照樣結束");
+        assert!(f.ends.is_empty());
+        assert!(f.logs.iter().any(|l| l.contains("end read_failed")), "結束紀錄照舊");
+        assert!(f.logs.iter().any(|l| l.contains("end notice not sent")), "送不出去記一行");
+        assert!(f.logs.iter().all(|l| !l.contains(SECRET) && !l.contains("斷線")), "紀錄不帶內容");
+        assert_eq!(f.calls.last().unwrap(), "watching=false", "照樣收掉正在被看");
+    }
+
+    #[test]
+    fn 打字結束的原因也送_2518() {
+        assert_eq!(End::InputIdle.input_notice(), Some("input_idle"));
+        assert_eq!(End::InputStopped.input_notice(), Some("input_stopped"));
+        assert_eq!(End::HeldPrompt.input_notice(), Some(HELD_PROMPT));
+        assert_eq!(End::Failed.input_notice(), None);
+    }
+
+    #[test]
+    fn 守門_被看的那台用專用事件送結束訊號_舊手機只認_frame_不會壞_2518() {
+        let lib = include_str!("lib.rs");
+        let port = lib.split("impl view_stream::TPort for LiveTPort {").nth(1).expect("有 LiveTPort").split("\n}").next().unwrap();
+        let send_end = port.split("fn send_end(").nth(1).expect("LiveTPort 有 send_end").split("\n    }").next().unwrap();
+        assert!(send_end.contains("view_frame::END_NOTICE_EVENT") && !send_end.contains("\"frame\""), "結束訊號不走 frame 事件");
+        assert_eq!(crate::view_frame::END_NOTICE_EVENT, "end");
+        assert!(crate::view_remote::frame_wire("end", &serde_json::json!({ "w": "x" })).is_none(), "舊式只認 frame 的一端略過它");
+    }
+
+    fn pair()-> (SessionKey, SessionKey) {
         (test_key(7), test_key(7))
     }
 
