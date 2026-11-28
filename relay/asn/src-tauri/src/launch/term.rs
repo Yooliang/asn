@@ -2333,17 +2333,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 同步分頁標題、存檔。暫時接不回的列（parked）只改存檔的標題。回傳改了幾列。
     /// 分頁標題設不成（窗格不在、指令失敗）仍然改表，原因記 log，不靜默。
     pub fn relabel_partner(&self, old: &str, new: &str) -> Relabel {
-        let new = match normalize_title(new) {
-            Ok(n) => n,
-            Err(e) => {
-                elog!("夥伴改名同步終端：新名字不合規則，不改對照表（{old} → {new}）：{e}");
-                // 原因是白話、不含名字原文，呼叫端可以直接放進通知
-                return Relabel::Rejected(e);
-            }
-        };
-        if old == new {
-            return Relabel::Same;
-        }
+        // 先看有沒有對應的終端列：手開、不在終端清單的視窗沒有列，不管新名字是什麼都回 NoRows（沒有什麼要同步，也就不會被拒）
         let live: Vec<(String, u64, PathBuf)> = {
             let g = self.inner.lock().unwrap();
             g.sessions.iter().filter(|s| !s.kind.is_empty() && partner_label(&s.id, &s.title) == Some(old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
@@ -2354,6 +2344,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         if live.is_empty() && parked_n == 0 {
             return Relabel::NoRows;
+        }
+        let new = match normalize_title(new) {
+            Ok(n) => n,
+            Err(e) => {
+                elog!("夥伴改名同步終端：新名字不合規則，不改對照表（{old} → {new}）：{e}");
+                // 原因是白話、不含名字原文，呼叫端可以直接放進通知
+                return Relabel::Rejected(e);
+            }
+        };
+        if old == new {
+            return Relabel::Same;
         }
         let mut done = 0;
         for (id, pane_id, sock) in &live {
@@ -7553,6 +7554,8 @@ mod tests {
                 other => panic!("要回 Rejected：{other:?}"),
             }
             assert!(matches!(rig.svc.relabel_partner("小乙", "a\tb"), Relabel::Rejected(_)), "含控制字元也被拒");
+            // 不在終端清單的視窗（手開的）沒有對應的列：新名字再長也回 NoRows，不回 Rejected
+            assert_eq!(rig.svc.relabel_partner("手開的視窗", &too_long), Relabel::NoRows);
             assert_eq!(rig.svc.partner_term_id("小乙").unwrap(), id, "被拒不能動對照表");
         }
 

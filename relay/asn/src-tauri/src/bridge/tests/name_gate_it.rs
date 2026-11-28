@@ -25,11 +25,6 @@ struct Rig {
 
 /// windows＝(程序編號, 名字, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號），模擬重開 ASN 前記過的
 async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)]) -> Rig {
-    rig_with(windows, seed, true).await
-}
-
-/// withhold＝「名字太長又沒舊名就不上傳」的開關（正式版預設關，測試預設開來驗那條路）
-async fn rig_with(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], withhold: bool) -> Rig {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
@@ -46,7 +41,6 @@ async fn rig_with(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], withhold
     }
     let sink = Arc::new(FakeSink::default());
     let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), T0);
-    core.set_withhold_long_names(withhold);
     let created: Arc<Mutex<HashMap<u32, u64>>> = Arc::new(Mutex::new(windows.iter().map(|(p, _, _)| (*p, 1000 + *p as u64)).collect()));
     core.set_created(Arc::new(move |p| created.lock().unwrap().get(&p).copied()));
     let calls: Calls = Arc::new(Mutex::new(Vec::new()));
@@ -80,32 +74,14 @@ impl Rig {
     }
 }
 
-const TOO_LONG: &str = "改名之前其他設備看不到它";
+const TOO_LONG: &str = "改名之前其他設備看不到它"; // 不上傳那一版的通知句，這次不做，測試確認不會出現
 const RULE: &str = "不合 ASN 的命名規則";
 
+/// 「名字太長又沒舊名就不上傳」這次不做（沒有持久保存的「對話編號→夥伴編號」，判斷不出後台是否認得它）：超長名字照傳，後台丟了才由 dropped 那支講
 #[tokio::test]
-async fn _2498_冷啟動_70字沒有舊名_不上傳_通知一次_視窗也收到() {
+async fn _2498_冷啟動_70字沒有舊名也照傳_不另外講_由後台_dropped_那支講() {
     let long = long70();
-    let mut r = rig(&[(5000, "T-乙", SID_B), (5001, &long, SID_A)], &[]).await;
-    let posted = r.last_posted();
-    assert!(posted.contains(&"T-乙".to_string()), "其他夥伴照傳：{posted:?}");
-    assert!(!posted.contains(&long), "沒有舊名可退、又超過 60 字：不上傳");
-    assert_eq!(r.h.core.log.count(TOO_LONG), 1, "使用者畫面講一次");
-    assert_eq!(r.tips("改名之前其他設備看不到你"), 1, "那個視窗自己也收到");
-    assert!(r.h.core.roster.iter().any(|w| w.name == long), "內部名單不動（信照樣轉得進去）");
-    r.h.core.refresh_roster(T0 + 1).await;
-    r.h.core.refresh_roster(T0 + 2).await;
-    assert_eq!(r.h.core.log.count(TOO_LONG), 1, "同名不重複講");
-    assert_eq!(r.tips("改名之前其他設備看不到你"), 1);
-    assert!(!r.last_posted().contains(&long));
-    assert_eq!(r.h.core.log.count("太長"), 1, "沒有走後台 dropped 那支，不會講第二次：{}", r.h.core.log.count("太長"));
-}
-
-/// 正式版開關預設關：沒有持久保存「對話編號→夥伴編號」，判斷不出後台是否從沒認得它，所以超長名字也照傳（行為同 #2503），不另外講
-#[tokio::test]
-async fn _2498_開關關著_70字沒有舊名也照傳_不講_由後台_dropped_那支講() {
-    let long = long70();
-    let mut r = rig_with(&[(5001, &long, SID_A)], &[], false).await;
+    let mut r = rig(&[(5001, &long, SID_A)], &[]).await;
     assert!(r.last_posted().contains(&long), "照傳");
     assert_eq!(r.h.core.log.count(TOO_LONG), 0);
     assert_eq!(r.tips("/rename"), 0);
@@ -181,6 +157,22 @@ async fn _2498_終端清單沒跟上改名_原因進通知_同一組只講一次
     assert!(r.h.core.known_entry("T-乙").is_some(), "known 照舊照搬（3b 才改）");
     r.h.core.refresh_roster(T0 + 2_000).await;
     assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 1);
+}
+
+/// 同一次改名，新名既不合 ASN 命名規則（45 字）、終端標題規則又拒：視窗只收到「不合命名規則」那一則，不另收「終端清單沒跟著改」
+#[tokio::test]
+async fn _2498_新名不合命名規則又被終端拒_同一件事只講一次() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
+    *r.reject.lock().unwrap() = Some("標題最多 40 個字".into());
+    let n45 = "長".repeat(45);
+    r.rename_in_file(5000, &n45, SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.h.core.log.count("relabel rejected"), 1, "原因仍進 log");
+    assert_eq!(r.tips(RULE), 1, "收到不合命名規則那則");
+    assert_eq!(r.tips("終端清單沒有跟著改"), 0, "不再另發終端那則");
+    assert_eq!(r.tips("/rename"), 1, "視窗總共只收到一則");
+    assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 0);
+    assert_eq!(r.h.core.log.count(RULE), 1);
 }
 
 #[test]

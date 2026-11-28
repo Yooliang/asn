@@ -133,13 +133,12 @@ impl Core {
         let changes = detect_renames(&self.rename_prev, &cur);
         for ch in &changes {
             // #2498：新名字不合 ASN 的命名規則就當下講一次白話（不管這次改名照不照搬；搬不搬的行為是 3b 的事）
-            let good = cur.iter().find(|s| s.pid == ch.pid).and_then(|s| s.good.clone());
             match ch.verdict {
                 Verdict::Go => self.apply_rename(&ch.old, &ch.new, ch.pid).await,
                 Verdict::Unsure => self.log.line(&format!("rename seen pid={} {} -> {}: process start time unknown, cannot prove it is the same window; copies left alone", ch.pid, ch.old, ch.new)),
                 Verdict::Collision | Verdict::Chained => self.rename_blocked(ch),
             }
-            self.note_bad_rename(&ch.new, good.as_deref());
+            self.note_bad_rename(&ch.new);
         }
         self.forget_fixed_names();
         // 已經不在被擋狀態的組合忘掉（之後同一組再被擋要再說一次）

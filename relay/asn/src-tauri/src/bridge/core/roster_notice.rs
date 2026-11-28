@@ -71,8 +71,7 @@ impl Core {
         };
         self.roster_dropped_told.retain(|n| names.contains(n));
         for name in names {
-            // 電腦端已經因為太長而沒上傳、也講過的那一筆（舊後台不會回，保險）不重複講
-            if self.roster_dropped_told.insert(name.clone()) && !self.is_name_withheld(&name) {
+            if self.roster_dropped_told.insert(name.clone()) {
                 self.tell_bad_name(&name, "dropped by server");
             }
         }

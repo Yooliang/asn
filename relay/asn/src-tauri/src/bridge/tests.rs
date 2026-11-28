@@ -827,7 +827,7 @@ fn posted_names(fr: &FakeRelay, idx: usize) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn 名單上傳_名字照傳_只有超過後台上限又沒舊名的那一筆不傳_通知只講一次_改好後再壞可再講() {
+async fn 名單上傳_名字全部照傳_不自己濾_被後台丟掉的才通知_只講一次_改好後再壞可再講() {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
@@ -837,34 +837,25 @@ async fn 名單上傳_名字照傳_只有超過後台上限又沒舊名的那一
     put_session(sessions.path(), 5003, "my partner", "idle", T0);
     put_session(sessions.path(), 5004, "under_score", "idle", T0);
     let (mut core, log, sink) = core_with_sink(&fr, work.path(), sessions.path());
-    core.set_withhold_long_names(true); // 正式版預設關（沒有持久保存的判斷依據），這裡驗開著的那條路
     core.refresh_roster(T0).await;
     let names = posted_names(&fr, 0);
-    for n in ["T-甲", "my partner", "under_score"] {
-        assert!(names.contains(&n.to_string()), "沒超過後台上限的名字照傳（含空格、底線）：{n}");
+    for n in ["T-甲", long.as_str(), "my partner", "under_score"] {
+        assert!(names.contains(&n.to_string()), "電腦端不自己濾，全部照傳：{n}");
     }
-    assert!(!names.contains(&long), "70 字又沒有舊名可退：電腦端不上傳");
-    // #2498 PR-3a：那一筆通知一次（畫面只顯示前 20 字加刪節號），視窗本身也收到；同名不重複
-    assert_eq!(log.count(BAD_NOTICE), 1);
-    assert_eq!(log.count("改名之前其他設備看不到它"), 1);
-    assert_eq!(log.count(&format!("「{}…」", "長".repeat(20))), 1, "名字畫面截成前 20 字加刪節號");
-    assert_eq!(rename_tips(&sink), 1);
+    assert_eq!(log.count(BAD_NOTICE), 0, "後台沒回 dropped 就不通知");
+    assert_eq!(rename_tips(&sink), 0);
+    // 後台回 dropped：通知一次（畫面只顯示前 20 字加刪節號），同名不重複
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
     core.refresh_roster(T0 + 1).await;
     core.refresh_roster(T0 + 2).await;
-    assert_eq!(log.count(BAD_NOTICE), 1, "同名不重複講");
-    assert!(!posted_names(&fr, 2).contains(&long), "之後每輪都不傳");
-    // 後台就算回 dropped 這一筆（舊用戶端留下的）也不再講第二次
-    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
-    core.refresh_roster(T0 + 3).await;
     assert_eq!(log.count(BAD_NOTICE), 1);
+    assert_eq!(log.count(&format!("「{}…」", "長".repeat(20))), 1, "名字畫面截成前 20 字加刪節號");
     assert_eq!(rename_tips(&sink), 1);
+    // 後台這一輪沒再丟（名字改好了）→ 之後再被丟才會再講
     fr.st.lock().unwrap().roster_resp = None;
-    // 名字改好 → 上傳；之後再壞才會再講
-    put_session(sessions.path(), 5002, "T-丙", "idle", T0);
+    core.refresh_roster(T0 + 3).await;
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
     core.refresh_roster(T0 + 4).await;
-    assert!(posted_names(&fr, 4).contains(&"T-丙".to_string()));
-    put_session(sessions.path(), 5002, &long, "idle", T0);
-    core.refresh_roster(T0 + 5).await;
     assert_eq!(log.count(BAD_NOTICE), 2);
     // 記憶體名單（轉信用）不動
     assert!(core.roster.iter().any(|w| w.name == long));
