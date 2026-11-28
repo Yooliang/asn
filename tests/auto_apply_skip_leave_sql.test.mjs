@@ -153,6 +153,34 @@ test('實跑：回復腳本換回舊行為（兩參數；離開照常；三參�
   await assert.rejects(() => apply(db, NEW, true))
 })
 
+// 正式庫現況：相容函式 irori_relay_room_auto_apply（sql、轉呼叫 asn_ 版）取自改名 migration 原文
+const renameSrc = read('../supabase/migrations/20261023040000_asn_relay_rename.sql')
+const compatFn = fnOf(renameSrc, 'irori_relay_room_auto_apply')
+const callCompat = async db => (await db.query(`select public.irori_relay_room_auto_apply('H', $1::jsonb) r`, [JSON.stringify(NEW)])).rows[0].r
+const bootCompat = async apply => {
+  const db = await boot(false) // 改之前的 asn_ 兩參數函式
+  await db.exec(compatFn)
+  if (apply) await db.exec(mig)
+  return db
+}
+
+test('實跑：相容函式 irori_relay_room_auto_apply 在 drop 舊簽名時不受影響，套用前後、回復後呼叫結果都與改之前相同', { skip }, async () => {
+  assert.match(compatFn, /select public\.asn_relay_room_auto_apply\(p_node, p_joins\)/)
+  const was = await bootCompat(false)
+  const expected = await callCompat(was)
+  assert.deepEqual(expected, { added: 2, left: 2 })
+  const db = await bootCompat(true) // 套用 migration（drop 舊簽名）不因相依失敗
+  const exists = async () => (await db.query(`select count(*)::int n from pg_proc where proname = 'irori_relay_room_auto_apply'`)).rows[0].n
+  assert.equal(await exists(), 1, 'migration 沒有把相容函式一起刪掉')
+  assert.deepEqual(await callCompat(db), expected)
+  assert.deepEqual(await dump(db), await dump(was))
+  await db.exec(down) // 回復
+  assert.equal(await exists(), 1)
+  const db2 = await bootCompat(true)
+  await db2.exec(down)
+  assert.deepEqual(await callCompat(db2), expected)
+})
+
 const privs = async (db, sig) => (await db.query(
   `select r, has_function_privilege(r, $1, 'execute') ok from unnest(array['service_role','anon','authenticated']) r`, [sig])).rows
   .reduce((o, x) => ({ ...o, [x.r]: x.ok }), {})
