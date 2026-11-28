@@ -286,14 +286,15 @@ const reloginBar = reloginWatch.st
 const dismissReloginBar = reloginWatch.dismiss
 const goLogin = () => location.replace('login.html')
 // 名單傳不上去的橫幅（#2504）：橋連續上傳失敗滿 3 分鐘才會讓 bridgeApi.status 的 roster_fail 變真，恢復就變回假。
-// 橋沒有主動推事件，所以跟著上面登入提醒那條每分鐘的定時一起讀一次（不另開計時器）；按「重試」才另外短時間追結果（lib/roster-fail-bar.mjs）
+// 橋沒有主動推事件，所以每分鐘讀一次（跟登入提醒同節奏，各掛一條計時器）；按「重試」才另外短時間追結果（lib/roster-fail-bar.mjs）
 const rosterFailWatch = createRosterFailWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retryRoster(), reactive })
 const rosterFail = rosterFailWatch.st
 const retryRoster = () => void rosterFailWatch.retry()
 if (!info.shot) {
   void reloginWatch.start()
   void rosterFailWatch.refresh()
-  setInterval(() => { void reloginWatch.refresh(); void rosterFailWatch.refresh() }, 60_000)
+  setInterval(() => void reloginWatch.refresh(), 60_000)
+  setInterval(() => void rosterFailWatch.refresh(), 60_000)   // 登入提醒那行有守門測試逐字釘住，不能合併，所以名單橫幅另掛同節奏一條
 }
 // 遠端更新：名單上別台設備顯示「有新版」時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、
 // 對方 ASN 回報在線時取走並用內建更新器安裝，不經 AI）。remoteMine＝本人帳號下的設備與請求狀態；程式在 account.rs
