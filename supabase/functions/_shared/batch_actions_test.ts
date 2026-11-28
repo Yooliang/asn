@@ -82,7 +82,7 @@ Deno.test("守門：夥伴編號同步與名單都已經是「只丟壞的那一
 });
 
 Deno.test("守門：設備回報類（有 action）還是整批拒絕的，說明要標「整批拒絕，待改」並附單號", () => {
-  const pending = BATCH_SITES.filter((s) => s.action && s.rule === "whole_batch" && ["acct_report", "read_sync", "usage_report", "mux_resume_notice"].includes(s.action));
-  assert(pending.length === 4, `應有 4 列待改，實際 ${pending.length}`);
+  // 改好一個就把那列改成 drop_one，這裡自動不再要求它；新增的整批拒絕設備回報也要附單號
+  const pending = BATCH_SITES.filter((s) => s.rule === "whole_batch" && ["acct_report", "read_sync", "usage_report", "mux_resume_notice"].includes(s.action ?? ""));
   for (const s of pending) assert(/^整批拒絕，待改 #\d+：/.test(s.note), `${s.action} 的說明要以「整批拒絕，待改 #單號：」開頭，實際：${s.note}`);
 });
