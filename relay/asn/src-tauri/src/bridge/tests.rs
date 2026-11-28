@@ -29,6 +29,8 @@ struct FState {
     rosters: Vec<Value>,
     /// 接下來 N 次 roster 回 503（模擬後台不通；請求內容仍記進 rosters）
     roster_fail_n: usize,
+    /// roster 成功時的回應內容；None＝`{"ok":true}`（測後台回 `dropped` 用，#2498）
+    roster_resp: Option<Value>,
     fail_inbox: usize,
     /// 已 ack 的信下次 inbox 仍回傳（模擬 ack 沒生效，測去重）
     sticky: bool,
@@ -353,7 +355,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 s.roster_fail_n -= 1;
                 (503, json!({"error": "down"}))
             } else {
-                (200, json!({"ok": true}))
+                (200, s.roster_resp.clone().unwrap_or_else(|| json!({"ok": true})))
             }
         }
         "partner_sync" => {
@@ -750,6 +752,199 @@ async fn 名單回報失敗只記一次_不影響後續() {
     assert_eq!(log.count("roster post failed"), 1);
     assert!(core.roster_ok, "名單讀到了就算 ok，即使回報失敗");
     let _ = fr;
+}
+
+// ---- 名單：一筆名字不合規則不拖累整份（#2498）-------------------------------------------------------
+
+const BAD_NOTICE: &str = "的名字太長（超過 60 字）";
+const POST_FAIL_NOTICE: &str = "夥伴名單上傳失敗";
+
+/// 自己握著 log 的 Core（new_core 不給 log），讓測試數通知出現幾次
+fn core_with_log(fr: &FakeRelay, work: &std::path::Path, sessions: &std::path::Path) -> (Core, Arc<BridgeLog>) {
+    let (c, log, _) = core_with_sink(fr, work, sessions);
+    (c, log)
+}
+
+fn core_with_sink(fr: &FakeRelay, work: &std::path::Path, sessions: &std::path::Path) -> (Core, Arc<BridgeLog>, Arc<FakeSink>) {
+    let relay = Arc::new(Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(|p| p < 90_000);
+    let log = Arc::new(BridgeLog::new(None));
+    let sink = Arc::new(FakeSink::default());
+    let mut c = Core::new(cfg(work, sessions), relay, sink.clone(), NONCE, log.clone(), alive, T0);
+    c.set_created(Arc::new(|_| None));
+    c.set_elevated_check(Arc::new(|_| false));
+    (c, log, sink)
+}
+
+fn rename_tips(sink: &FakeSink) -> usize {
+    sink.said.lock().unwrap().iter().filter(|t| t.contains("/rename")).count()
+}
+
+#[tokio::test]
+async fn 名單上傳_後台丟掉的長名字那個視窗自己收到一則提醒_只收一次_含空格與被截到80字的() {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    // 70 字且含空格：用名字找得到視窗、也送得進去
+    let long = format!("my partner {}", "長".repeat(59));
+    assert_eq!(long.chars().count(), 70);
+    put_session(sessions.path(), 5003, &long, "idle", T0);
+    // 100 字：後台回的 dropped 只有前 80 字，用「開頭相同」找
+    let huge = format!("big partner {}", "巨".repeat(88));
+    assert_eq!(huge.chars().count(), 100);
+    put_session(sessions.path(), 5004, &huge, "idle", T0);
+    put_session(sessions.path(), 5005, "my partner", "idle", T0); // 有空格但不超過 60 字：後台不丟、不提醒
+    let head80: String = huge.chars().take(80).collect();
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone(), head80]}));
+    let (mut core, _log, sink) = core_with_sink(&fr, work.path(), sessions.path());
+    core.refresh_roster(T0).await;
+    assert_eq!(rename_tips(&sink), 2, "只有被後台丟掉的兩個視窗收到");
+    let said = sink.said.lock().unwrap().clone();
+    assert!(said.iter().any(|t| t.contains(&long) && t.contains("太長")), "70 字含空格的視窗收到");
+    assert!(said.iter().any(|t| t.contains(&huge) && t.contains("太長")), "被截到 80 字的名字也找得到那個視窗");
+    drop(said);
+    core.refresh_roster(T0 + 1).await;
+    assert_eq!(rename_tips(&sink), 2, "同名不重複講");
+}
+
+#[tokio::test]
+async fn 名單上傳_後台丟掉的名字找得到視窗才告訴那個視窗() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": ["T-甲", "沒這個視窗"]}));
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    let (mut core, log, sink) = core_with_sink(&fr, work.path(), sessions.path());
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 1).await;
+    assert_eq!(rename_tips(&sink), 1, "找得到的視窗收一次");
+    assert_eq!(log.count(BAD_NOTICE), 2, "兩個名字各進 log 一次");
+}
+
+fn posted_names(fr: &FakeRelay, idx: usize) -> Vec<String> {
+    fr.rosters()[idx]["agents"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_string()).collect()
+}
+
+#[tokio::test]
+async fn 名單上傳_名字全部照傳_不自己濾_被後台丟掉的才通知_只講一次_改好後再壞可再講() {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let long = "長".repeat(70);
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    put_session(sessions.path(), 5002, &long, "idle", T0);
+    put_session(sessions.path(), 5003, "my partner", "idle", T0);
+    put_session(sessions.path(), 5004, "under_score", "idle", T0);
+    let (mut core, log, sink) = core_with_sink(&fr, work.path(), sessions.path());
+    core.refresh_roster(T0).await;
+    let names = posted_names(&fr, 0);
+    for n in ["T-甲", long.as_str(), "my partner", "under_score"] {
+        assert!(names.contains(&n.to_string()), "電腦端不自己濾，全部照傳：{n}");
+    }
+    assert_eq!(log.count(BAD_NOTICE), 0, "後台沒回 dropped 就不通知");
+    assert_eq!(rename_tips(&sink), 0);
+    // 後台回 dropped：通知一次（畫面只顯示前 20 字加刪節號），同名不重複
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
+    core.refresh_roster(T0 + 1).await;
+    core.refresh_roster(T0 + 2).await;
+    assert_eq!(log.count(BAD_NOTICE), 1);
+    assert_eq!(log.count(&format!("「{}…」", "長".repeat(20))), 1, "名字畫面截成前 20 字加刪節號");
+    assert_eq!(rename_tips(&sink), 1);
+    // 後台這一輪沒再丟（名字改好了）→ 之後再被丟才會再講
+    fr.st.lock().unwrap().roster_resp = None;
+    core.refresh_roster(T0 + 3).await;
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
+    core.refresh_roster(T0 + 4).await;
+    assert_eq!(log.count(BAD_NOTICE), 2);
+    // 記憶體名單（轉信用）不動
+    assert!(core.roster.iter().any(|w| w.name == long));
+}
+
+#[tokio::test]
+async fn 名單上傳_資料夾標籤超過後台上限就截斷再傳_夥伴不丟() {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let cwd = format!("D:\\{}", "目".repeat(100));
+    std::fs::write(sessions.path().join("5001.json"), json!({"pid": 5001, "name": "T-甲", "cwd": cwd, "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": T0}).to_string()).unwrap();
+    let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 1).await;
+    let agents = fr.rosters()[0]["agents"].as_array().unwrap().clone();
+    let a = agents.iter().find(|a| a["name"] == "T-甲").expect("夥伴不能因為標籤太長被丟掉");
+    assert_eq!(a["cwd_label"].as_str().unwrap().chars().count(), 80);
+    assert_eq!(log.count("roster field clipped before upload: cwd_label"), 1, "同一個欄位只記一次");
+    assert_eq!(log.count(BAD_NOTICE), 0, "截斷不通知使用者");
+}
+
+#[tokio::test]
+async fn 名單上傳_名字全部合規就不通知() {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    put_session(sessions.path(), 5002, "T-乙", "idle", T0);
+    let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
+    core.refresh_roster(T0).await;
+    let names = posted_names(&fr, 0);
+    assert!(names.contains(&"T-甲".to_string()) && names.contains(&"T-乙".to_string()), "{names:?}");
+    assert_eq!(log.count(BAD_NOTICE), 0);
+}
+
+#[tokio::test]
+async fn 名單上傳_連續失敗滿三分鐘通知一次_成功後重置() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().roster_fail_n = 100;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 60_000).await;
+    core.refresh_roster(T0 + 179_999).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 0, "未滿三分鐘不講");
+    core.refresh_roster(T0 + 180_000).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 1);
+    core.refresh_roster(T0 + 300_000).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 1, "持續失敗不重複講");
+    assert_eq!(log.count("roster post failed"), 1, "原文照舊進 log 一次");
+    fr.st.lock().unwrap().roster_fail_n = 0;
+    core.refresh_roster(T0 + 400_000).await;
+    fr.st.lock().unwrap().roster_fail_n = 100;
+    core.refresh_roster(T0 + 500_000).await;
+    core.refresh_roster(T0 + 680_000).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 2, "成功過一次之後重新計時，再失敗滿三分鐘可再講");
+}
+
+#[tokio::test]
+async fn 名單上傳_後台回_dropped_走同一個通知_沒有或格式錯就略過() {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
+    // 沒有 dropped
+    core.refresh_roster(T0).await;
+    assert_eq!(log.count(BAD_NOTICE), 0);
+    // 有 dropped：講一次，同名不重複
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": ["某名字"]}));
+    core.refresh_roster(T0 + 1).await;
+    assert_eq!(log.count(BAD_NOTICE), 1);
+    assert_eq!(log.count("「某名字」"), 1);
+    core.refresh_roster(T0 + 2).await;
+    assert_eq!(log.count(BAD_NOTICE), 1);
+    // 元素是物件、有字串 name 也算（另一個名字，再講一次）
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [{"name": "甲", "len": 70, "reason": "too_long"}]}));
+    core.refresh_roster(T0 + 3).await;
+    assert_eq!(log.count(BAD_NOTICE), 2);
+    // 空陣列、沒有鍵、格式錯（不是陣列／元素不是字串也沒有 name）：不出錯、不通知
+    for bad in [json!({"ok": true}), json!({"dropped": []}), json!({"dropped": "某名字"}), json!({"dropped": [1, {"a": 1}, null]}), json!({"dropped": {"x": 1}}), json!([1, 2]), json!("x")] {
+        fr.st.lock().unwrap().roster_resp = Some(bad);
+        core.refresh_roster(T0 + 4).await;
+    }
+    assert_eq!(log.count(BAD_NOTICE), 2);
+    assert_eq!(log.count("roster post failed"), 0);
 }
 
 // ---- 收信轉交、ack ---------------------------------------------------------------------------------
