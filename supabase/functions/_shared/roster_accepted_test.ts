@@ -79,6 +79,7 @@ function fake() {
   return { deps, calls };
 }
 const applied = (calls: { fn: string }[]) => calls.some((c) => c.fn === "asn_relay_room_auto_apply");
+const applyArgs = (calls: { fn: string; args: Record<string, unknown> }[]) => calls.find((c) => c.fn === "asn_relay_room_auto_apply")?.args;
 
 async function runGroupSync(raw: Array<Record<string, unknown>>, dropped: string[], count: number) {
   const agents = normalizeRosterAgents(raw, "H");
@@ -96,12 +97,14 @@ Deno.test("全部不合規：A、B 仍是成員、已讀位置不變（沒有改
   assertEquals(calls.length, 0);
 });
 
-Deno.test("部分不合規：A 合規、B 不合規，A、B 都仍是成員、已讀位置不變（不呼叫自動套用＝沒有離開）", async () => {
+// #2501：部分不合規那一輪照常呼叫自動套用（合規的新視窗要入群），但帶 p_skip_leave: true（資料庫端不做離開、不動已讀位置）
+Deno.test("部分不合規：A 合規、B 不合規，自動套用照常呼叫但帶 p_skip_leave: true（A、B 都不會被標離開）", async () => {
   const { plan, calls } = await runGroupSync([{ name: "A" }, { name: LONG.replace("x", "B") }], ["B"], 1);
   assertEquals(plan.skip, false);
   assertEquals(plan.windows, ["A"]);
   assertEquals(plan.skipLeave, true);
-  assertEquals(applied(calls), false);
+  assertEquals(applied(calls), true);
+  assertEquals(applyArgs(calls), { p_node: "H", p_joins: [{ room: "g", name: "A" }], p_skip_leave: true });
 });
 
 Deno.test("夥伴改名後新名太長被丟：舊名 OLD 仍是成員、已讀位置不變、沒有改名（有帶或沒帶 renamed_from）", async () => {
@@ -110,7 +113,7 @@ Deno.test("夥伴改名後新名太長被丟：舊名 OLD 仍是成員、已讀�
     const { plan, calls } = await runGroupSync([{ name: "A" }, tooLong], ["N".repeat(61)], 1);
     assertEquals(plan.renames, [], "新名被丟掉的那筆不拿去改名");
     assertEquals(plan.windows, ["A"]);
-    assertEquals(applied(calls), false, "沒有離開，OLD 仍在群組");
+    assertEquals(applyArgs(calls)?.p_skip_leave, true, "帶 p_skip_leave＝沒有離開，OLD 仍在群組");
   }
   // 新名被收下的改名照做
   const { plan } = await runGroupSync([{ name: "N", renamed_from: "OLD" }, { name: LONG }], [LONG.slice(0, 80)], 1);
@@ -128,16 +131,19 @@ Deno.test("沒丟任何一筆、或上傳空陣列：行為與改之前逐字相
   assertEquals(applied(empty.calls), true, "真的清空名單，離開照常");
 });
 
-Deno.test("syncNodeAuto：skipLeave 沒帶時與以前一樣（取規則、套用）；帶了就完全不碰資料庫", async () => {
+Deno.test("syncNodeAuto：skipLeave 沒帶時參數與以前一樣（沒有 p_skip_leave）；帶了照常呼叫、多帶 p_skip_leave: true", async () => {
   const a = fake();
   await syncNodeAuto(a.deps, "H", ["A"]);
   assertEquals(a.calls.map((c) => c.fn), ["asn_relay_room_auto_rules", "asn_relay_room_auto_apply"]);
+  assertEquals(applyArgs(a.calls), { p_node: "H", p_joins: [{ room: "g", name: "A" }] });
   const b = fake();
   await syncNodeAuto(b.deps, "H", ["A"], { skipLeave: false });
-  assertEquals(b.calls.length, 2);
+  assertEquals(b.calls.map((c) => c.fn), ["asn_relay_room_auto_rules", "asn_relay_room_auto_apply"]);
+  assertEquals(applyArgs(b.calls), { p_node: "H", p_joins: [{ room: "g", name: "A" }] });
   const c = fake();
   await syncNodeAuto(c.deps, "H", ["A"], { skipLeave: true });
-  assertEquals(c.calls.length, 0);
+  assertEquals(c.calls.map((x) => x.fn), ["asn_relay_room_auto_rules", "asn_relay_room_auto_apply"]);
+  assertEquals(applyArgs(c.calls), { p_node: "H", p_joins: [{ room: "g", name: "A" }], p_skip_leave: true });
 });
 
 Deno.test("relay/index.ts：群組同步全交給 planRosterGroupSync，skip 時整段不做，skipLeave 傳給 syncNodeAuto", () => {
