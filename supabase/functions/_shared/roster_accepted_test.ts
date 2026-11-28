@@ -149,3 +149,19 @@ Deno.test("relay/index.ts：群組同步全交給 planRosterGroupSync，skip 時
   assert(blk.indexOf("plan.renames") > guard && blk.indexOf("syncNodeAuto(roomDeps(), me.id, plan.windows, { skipLeave: plan.skipLeave })") > guard);
   assert(!blk.includes("renamesFromRoster(b.agents") && !/syncNodeAuto\(roomDeps\(\), me\.id, agents\.map/.test(blk));
 });
+
+Deno.test("relay/index.ts：有丟條目時留一行 log（節點、筆數、原因代碼），不帶名字原文", () => {
+  const start = index.indexOf("const dropped = rosterDropped(data)");
+  const blk = index.slice(start, index.indexOf("dropped.length ? { ok: true, count: data.count, dropped }"));
+  const line = blk.split("\n").find((l) => l.includes('console.warn("roster_dropped"'));
+  assert(line, "要有 roster_dropped 這行 log");
+  // 這行 log 在 dropped.length 的條件裡（同一行 if，且在 plan 算好之後）
+  assert(/^\s*if \(dropped\.length > 0\) console\.warn\(/.test(line!), "log 要受 dropped.length 條件控制");
+  assert(blk.indexOf(line!) > blk.indexOf("const plan = planRosterGroupSync("));
+  // 引數只有節點代號、筆數與原因代碼
+  const args = line!.slice(line!.indexOf("console.warn("));
+  assert(args.includes("me.id") && args.includes("dropped.length") && args.includes('"all_dropped"') && args.includes('"partial_dropped"'));
+  // 引數不直接帶 dropped 陣列（會把名字原文寫進 log）
+  assert(!/dropped[),\]]/.test(args), "log 引數不能直接帶 dropped 陣列");
+  assert(!/\b(agents|b\.agents|name)\b/.test(args), "log 引數不能帶視窗名單或名字");
+});

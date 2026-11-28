@@ -418,6 +418,8 @@ async function handle(req: Request): Promise<Response> {
     const dropped = rosterDropped(data);
     // 全部不合規（資料庫保留舊名單、count 0）：群組那邊什麼都不做；部分不合規：只用資料庫會收下的條目改名，而且這一輪不做自動離開（不把人移出群組、不動已讀位置），下次全部合規再照常
     const plan = planRosterGroupSync(b.agents, agents, dropped, data.count, me.id);
+    // 有丟條目的那一輪留一行 log（只記節點、筆數、跳過原因代碼；絕不記名字原文）。dropped 最多回 20 筆，所以 dropped_shown 是「顯示出來的筆數」
+    if (dropped.length > 0) console.warn("roster_dropped", me.id, { dropped_shown: dropped.length, shown_max: 20, group_sync: plan.skip ? "all_dropped" : "partial_dropped" });
     if (!plan.skip) {
       for (const rn of plan.renames) await applyWindowRename(me.id, rn.from, rn.to);
       // 視窗名單更新後：符合群組「自動收入」開頭字串的視窗自動入群，消失的標為離開（不是 AI 加人，是比對 roster）
