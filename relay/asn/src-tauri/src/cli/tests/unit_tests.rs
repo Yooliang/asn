@@ -301,5 +301,8 @@ fn whoami_同時顯示換過的名字與視窗現名() {
     put_named_session(&f, RAW, SID, None);
     put_names_file(&f, RAW, "T-甲", SID);
     let (_, out, _) = go(&f.env, &["send", "--whoami"], "");
-    assert!(out.contains("name=T-甲（視窗現名：my partner）"), "{out}");
+    assert!(out.contains("（視窗現名：my partner）"), "{out}");
+    // 判定行的格式是代貼端解析的契約（tools/release/post_pending_rules.mjs 的 `name=(.+)$`）：行尾就是名字，不能接別的字
+    let judged = out.lines().find(|l| l.starts_with("判定（行程鏈）：")).expect("有判定行");
+    assert!(judged.ends_with(" name=T-甲"), "{judged}");
 }

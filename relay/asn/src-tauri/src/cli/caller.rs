@@ -312,11 +312,19 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
         io.outln(&format!("  pid={} {}{}", c.pid, c.name, c.session.as_ref().map(|s| format!("  <== session「{s}」")).unwrap_or_default()));
     }
     let show = |c: &Option<Caller>| match c {
-        Some(c) => format!("pid={} name={}{}", c.pid, if c.name.is_empty() { "(無名)" } else { &c.name }, c.raw.as_ref().map(|r| format!("（視窗現名：{r}）")).unwrap_or_default()),
+        Some(c) => format!("pid={} name={}", c.pid, if c.name.is_empty() { "(無名)" } else { &c.name }),
         None => "無".into(),
     };
+    // 判定行的格式是代貼端解析的契約（tools/release/post_pending_rules.mjs），視窗現名另起一行，不接在判定行後面
+    let raw_line = |c: &Option<Caller>| c.as_ref().and_then(|c| c.raw.as_ref()).map(|r| format!("  （視窗現名：{r}）"));
     io.outln(&format!("判定（行程鏈）：{}", show(&ev.via_chain)));
+    if let Some(l) = raw_line(&ev.via_chain) {
+        io.outln(&l);
+    }
     io.outln(&format!("判定（環境變數備援）：{}", show(&ev.via_env)));
+    if let Some(l) = raw_line(&ev.via_env) {
+        io.outln(&l);
+    }
     io.outln("~/.claude/sessions：");
     if let Ok(rd) = std::fs::read_dir(&env.sessions_dir) {
         let mut pids: Vec<u32> = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".json")).and_then(|s| s.parse().ok())).collect();
