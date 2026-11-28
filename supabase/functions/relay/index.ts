@@ -14,8 +14,8 @@ import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
-import { normalizeRosterAgents, rosterBellTopics } from "../_shared/roster.ts";
-import { parseWindowRename, renamesFromRoster } from "../_shared/window_rename.ts";
+import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
+import { parseWindowRename } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra } from "../_shared/inbox_hold.ts";
 import { parseMisrouteNotice } from "../_shared/misroute_notice.ts";
@@ -414,10 +414,18 @@ async function handle(req: Request): Promise<Response> {
       }
     }
     // 名單裡視窗帶 renamed_from（改名前的名字）：先把群組成員改名，再做自動入群（否則新名會被當成新視窗、舊名被標離開）
-    for (const rn of renamesFromRoster(b.agents, me.id)) await applyWindowRename(me.id, rn.from, rn.to);
-    // 視窗名單更新後：符合群組「自動收入」開頭字串的視窗自動入群，消失的標為離開（不是 AI 加人，是比對 roster）
-    await syncNodeAuto(roomDeps(), me.id, agents.map((a: { name: unknown }) => a.name).filter((n: unknown): n is string => typeof n === "string"));
-    return json(200, { ok: true, count: data.count });
+    // #2498：資料庫丟掉的不合規條目（只丟那一筆、其餘照收）；有丟才多一個 dropped 鍵，沒丟的回應與以前相同，舊版用戶端只讀 ok／count
+    const dropped = rosterDropped(data);
+    // 全部不合規（資料庫保留舊名單、count 0）：群組那邊什麼都不做；部分不合規：只用資料庫會收下的條目改名，而且這一輪不做自動離開（不把人移出群組、不動已讀位置），下次全部合規再照常
+    const plan = planRosterGroupSync(b.agents, agents, dropped, data.count, me.id);
+    // 有丟條目的那一輪留一行 log（只記節點、筆數、跳過原因代碼；絕不記名字原文）。dropped 最多回 20 筆，所以 dropped_shown 是「顯示出來的筆數」
+    if (dropped.length > 0) console.warn("roster_dropped", me.id, { dropped_shown: dropped.length, shown_max: 20, group_sync: plan.skip ? "all_dropped" : "partial_dropped" });
+    if (!plan.skip) {
+      for (const rn of plan.renames) await applyWindowRename(me.id, rn.from, rn.to);
+      // 視窗名單更新後：符合群組「自動收入」開頭字串的視窗自動入群，消失的標為離開（不是 AI 加人，是比對 roster）
+      await syncNodeAuto(roomDeps(), me.id, plan.windows, { skipLeave: plan.skipLeave });
+    }
+    return json(200, dropped.length ? { ok: true, count: data.count, dropped } : { ok: true, count: data.count });
   }
   // 視窗改名（#229）：用戶端明說 from→to，同節點在群組裡的成員記錄跟著改名。節點只取自金鑰；舊後台沒有這個動作＝用戶端收 404 靜默略過
   if (action === "window_rename" && req.method === "POST") {

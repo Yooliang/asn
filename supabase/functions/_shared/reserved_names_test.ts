@@ -76,7 +76,7 @@ Deno.test("帳號名稱（群組裡本人發言用的名字）、雲端代理名
 
 Deno.test("守門：relay/index.ts 與舊 irori-relay 把金鑰決定的節點代號交給名字檢查", async () => {
   const idx = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
-  for (const s of ["normalizeRosterAgents(b.agents, me.id)", "renamesFromRoster(b.agents, me.id)", "parseWindowRename(b?.from, b?.to, me.id)", "parseSelfName(b?.name, me.id)", "parseAsnPresence(await req.json().catch(() => null), me.id)"]) {
+  for (const s of ["normalizeRosterAgents(b.agents, me.id)", "planRosterGroupSync(b.agents, agents, dropped, data.count, me.id)", "parseWindowRename(b?.from, b?.to, me.id)", "parseSelfName(b?.name, me.id)", "parseAsnPresence(await req.json().catch(() => null), me.id)"]) {
     assertEquals(idx.includes(s), true, s);
   }
   const old = await Deno.readTextFile(new URL("../irori-relay/index.ts", import.meta.url));

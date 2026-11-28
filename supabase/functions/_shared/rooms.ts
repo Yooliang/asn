@@ -482,7 +482,10 @@ export function matchAutoJoins(rules: { room: string; prefixes: string[] }[], wi
 }
 
 // 套用某節點目前的視窗名單：符合的自動入群；原本自動入群、視窗已消失的標為離開（資料庫端處理）。出錯只記 log，不影響呼叫端
-export async function syncNodeAuto(deps: RoomDeps, node: string, windows: string[]): Promise<void> {
+// skipLeave（#2498，名單這一輪有丟掉不合規條目時）：不做這次套用，群組成員與已讀位置都不動，下次全部合規時再照常處理。
+// 資料庫的 asn_relay_room_auto_apply 是「加入＋離開」一次做完、沒有只加入的選項，所以這輪連自動加入也一併延後（不碰 SQL 的取捨）。預設不帶＝行為與以前完全相同
+export async function syncNodeAuto(deps: RoomDeps, node: string, windows: string[], opts: { skipLeave?: boolean } = {}): Promise<void> {
+  if (opts.skipLeave) return;
   try {
     const rules = await deps.rpc("asn_relay_room_auto_rules", { p_node: node });
     if (rules.error) throw rules.error;

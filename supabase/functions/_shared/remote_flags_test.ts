@@ -27,7 +27,7 @@ Deno.test("relay/index.ts：roster 收兩個開關，節點取自金鑰（me.id�
   assert(i > 0, "roster 要呼叫 asn_relay_set_remote_flags");
   const call = src.slice(i, src.indexOf("\n", i));
   assert(call.includes("p_node: me.id") && !/\bb\??\.(node|id)\b/.test(call), call);
-  assert(i > src.indexOf('action === "roster"') && i < src.indexOf('return json(200, { ok: true, count: data.count })'), "在 roster 動作裡、名單回成功之前");
+  assert(i > src.indexOf('action === "roster"') && i < src.indexOf("const dropped = rosterDropped(data)"), "在 roster 動作裡、名單回成功之前");
   assert(src.includes("sanitizeRemoteFlags(b)"));
   const block = src.slice(src.indexOf("const rf = sanitizeRemoteFlags(b)"), i);
   assert(!block.includes("return json"), "這一段失敗不影響名單");
