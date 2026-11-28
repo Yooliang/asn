@@ -45,13 +45,30 @@ test('靜態：驗的規則沒放寬——名單層級（陣列、100 筆）不�
   assert.ok(f.includes("left(c.v->>'name', 80)"))
 })
 
-test('靜態：規則 1～4 與後半段（從同一個節點一次一個起）與原文逐字相同', () => {
-  const tail = f => {
+test('靜態：規則 1～4 的邏輯行（從同一個節點一次一個起）照原文，只換掉記舊名的兩個 insert', () => {
+  const lines = f => {
     const s = fnOf(f, 'asn_relay_partner_sync_core')
     const end = ["return jsonb_build_object('partners', v_out);", "v_result := jsonb_build_object('partners', v_out);"].map(e => s.indexOf(e)).find(i => i > 0)
-    return norm(s.slice(s.indexOf('-- 同一個節點的同步一次一個'), end))
+    return s.slice(s.indexOf('-- 同一個節點的同步一次一個'), end).split('\n').map(l => norm(l).replace(/,$/, '')).filter(l => l && !l.startsWith('--'))
   }
-  assert.equal(tail(mig), tail(liveBase))
+  const replaced = l => l.startsWith('insert into relay.partner_names') // 原本直接插的那兩行，改成先更新、沒有才插（去重）
+  const mine = lines(mig)
+  let at = 0
+  for (const l of lines(liveBase)) {
+    if (replaced(l)) continue
+    const i = mine.indexOf(l, at)
+    assert.ok(i >= 0, `原文這一行在新函式裡不見了（或順序變了）：${l}`)
+    at = i + 1
+  }
+})
+
+test('靜態：佔位與去重都在——讓出現名發生在處理收下條目之前；記舊名前先更新同一筆', () => {
+  const f = fnOf(mig, 'asn_relay_partner_sync_core')
+  assert.ok(f.indexOf('p.current_session = any (v_released)') > 0 && f.indexOf('p.current_session = any (v_released)') < f.indexOf('for w in'))
+  assert.ok(f.includes("a.v->>'released' = 'true'"))
+  assert.ok(f.includes("c.reason <> 'released'"), 'released 標記不算 dropped')
+  assert.ok(f.includes('update relay.partner_names n set renamed_at = now()'))
+  assert.ok(f.includes('update relay.partner_names set renamed_at = now() where partner_id = v_pid and name = v_p.current_name;'))
 })
 
 test('靜態：回復腳本的函式與原文逐字相同', () => {
@@ -139,6 +156,83 @@ test('實跑：名單層級的檢查照舊——不是陣列、超過 100 筆整
   assert.deepEqual(await sync(db, { name: 'A' }), { error: 'bad_request' })
   assert.deepEqual(await sync(db, Array.from({ length: 101 }, (_, i) => ({ name: 'n' + i }))), { error: 'bad_request' })
   assert.deepEqual((await db.query(`select public.asn_relay_partner_sync_core('沒有', '[]'::jsonb) r`)).rows[0].r, { error: 'not_found' })
+})
+
+// ---- #2507 二審：被丟掉那位的身分要佔著位子，同名新視窗不能接走它的編號 ----
+// Edge 對被丟的條目（帶合規對話編號的）多送 { released: true, session_id }，這裡照 Edge 送出的樣子寫
+const S1 = 'sess-0001-aaaa', S2 = 'sess-0002-bbbb', S3 = 'sess-0003-cccc'
+const rel = sid => ({ released: true, session_id: sid })
+const idOf = (r, name) => r.partners.find(p => p.name === name)?.partner_id
+const oldNames = async db => (await db.query('select partner_id, name from relay.partner_names order by partner_id, name')).rows
+
+test('實跑 ①：西川情境——被丟 → 新視窗用舊名 → 原本那位改回合規名：兩個視窗最後編號不同，重複上傳舊名紀錄不增加', { skip }, async () => {
+  const db = await boot()
+  const r0 = await sync(db, [{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
+  const id1 = idOf(r0, '甲'), id2 = idOf(r0, '乙')
+  // 甲（S1）改成超長被丟，新視窗（S3）取名「甲」
+  const r1 = await sync(db, [{ name: '乙', session_id: S2 }, { name: '甲', session_id: S3 }, rel(S1)])
+  assert.equal(r1.dropped, undefined, 'released 標記不算 dropped')
+  const id3 = idOf(r1, '甲')
+  assert.notEqual(id3, id1, '新視窗不能接走被丟那位的編號')
+  assert.equal(idOf(r1, '乙'), id2)
+  // 被丟期間重複上傳 10 次：舊名紀錄不增加
+  const before = (await oldNames(db)).length
+  for (let i = 0; i < 10; i++) await sync(db, [{ name: '乙', session_id: S2 }, { name: '甲', session_id: S3 }, rel(S1)])
+  assert.equal((await oldNames(db)).length, before, '被丟期間重複上傳，舊名紀錄不增加')
+  // 原本那位改成合規名「甲三」：認回自己的編號；新視窗維持自己的
+  const all = [{ name: '甲三', session_id: S1 }, { name: '乙', session_id: S2 }, { name: '甲', session_id: S3 }]
+  const r2 = await sync(db, all)
+  assert.equal(idOf(r2, '甲三'), id1)
+  assert.equal(idOf(r2, '甲'), id3)
+  assert.notEqual(idOf(r2, '甲三'), idOf(r2, '甲'))
+  const after = (await oldNames(db)).length
+  for (let i = 0; i < 10; i++) {
+    const r = await sync(db, all)
+    assert.equal(idOf(r, '甲三'), id1)
+    assert.equal(idOf(r, '甲'), id3)
+  }
+  assert.equal((await oldNames(db)).length, after, '回來之後重複上傳，舊名紀錄不增加')
+})
+
+test('實跑 ②：被丟期間沒有新視窗用舊名，原本那位改回來：編號不變，舊名只記一筆', { skip }, async () => {
+  const db = await boot()
+  const id1 = idOf(await sync(db, [{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }]), '甲')
+  for (let i = 0; i < 5; i++) await sync(db, [{ name: '乙', session_id: S2 }, rel(S1)])
+  assert.deepEqual(await oldNames(db), [{ partner_id: id1, name: '甲' }], '讓出現名記一筆舊名，重複上傳不再記')
+  const back = await sync(db, [{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
+  assert.equal(idOf(back, '甲'), id1, '改回原名，編號不變')
+  const other = await sync(db, [{ name: '丙', session_id: S1 }, { name: '乙', session_id: S2 }])
+  assert.equal(idOf(other, '丙'), id1, '改成別的合規名也認回原編號')
+  assert.equal((await db.query('select count(*)::int c from relay.partners')).rows[0].c, 2, '沒有多出夥伴')
+})
+
+test('實跑 ③：被丟的條目沒帶對話編號——照現行做法（不處理，也不多送 released）', { skip }, async () => {
+  const db = await boot()
+  const id1 = idOf(await sync(db, [{ name: '甲', session_id: S1 }]), '甲')
+  const r = await sync(db, [{ name: LONG }, { name: '甲', session_id: S3 }])
+  assert.deepEqual(r.dropped, [LONG.slice(0, 80)])
+  assert.equal(idOf(r, '甲'), id1, '沒有對話編號就不知道是誰，同名照舊視為同一位（現行做法）')
+})
+
+test('實跑 ③b：released 的編號沒有夥伴在用、或這一輪收下的條目也用同一個編號：什麼都不讓出', { skip }, async () => {
+  const db = await boot()
+  const id1 = idOf(await sync(db, [{ name: '甲', session_id: S1 }]), '甲')
+  const r = await sync(db, [{ name: '甲', session_id: S1 }, rel(S1), rel(S2)])
+  assert.equal(idOf(r, '甲'), id1)
+  assert.deepEqual(await oldNames(db), [], '沒有讓出、沒有記舊名')
+})
+
+test('實跑 ④：舊名紀錄去重——兩位夥伴名字來回換 10 輪，紀錄不隨上傳增加（改之前每輪多 2 筆）', { skip }, async () => {
+  const swap = async db => {
+    await sync(db, [{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
+    for (let i = 0; i < 10; i++) {
+      await sync(db, [{ name: '乙', session_id: S1 }, { name: '甲', session_id: S2 }])
+      await sync(db, [{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
+    }
+    return (await oldNames(db)).length
+  }
+  assert.ok(await swap(await boot()) <= 4, '兩位各兩個名字，最多 4 筆')
+  assert.ok(await swap(await boot(false)) > 20, '改之前就會一直累積（確認這個測試抓得到問題）')
 })
 
 test('實跑：回復腳本把函式換回舊行為（有壞的一筆整份被拒）', { skip }, async () => {

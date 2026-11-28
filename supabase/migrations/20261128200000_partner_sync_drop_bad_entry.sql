@@ -8,6 +8,14 @@
 --   dropped 是字串陣列＝被丟掉那幾筆的原始名字：最多 20 筆（依原順序，超過的不放）、每筆截到 80 字（不是字串或沒帶名字＝空字串）。
 --   舊版用戶端只讀 partners，多一個鍵會被忽略。
 -- 全部不合規：不讀不寫夥伴表，回成功 { partners: [], dropped: [...] }。
+-- 被丟掉那位的身分要「佔著位子」（二審 #2507）：被丟的條目若帶合規的對話編號，Edge 會多送一筆 { released: true, session_id }（不帶名字，也不算 dropped）。
+--   資料庫在處理收下的條目之前，先讓目前正在用那個對話編號的夥伴把現名讓出來（current_name 清空、舊名記一筆）。
+--   選「讓出現名、同名新視窗另外建新夥伴」而不是「這一輪跳過同名新視窗」：跳過會讓新視窗整段時間沒有編號，而且被丟的那位什麼時候改回合規名不一定；
+--   讓出現名之後，原本那位改成任何合規名都照對話編號認回原編號，新視窗保有自己的編號，兩邊不會共用。沒帶對話編號的被丟條目照原做法（不處理）。
+--   這一輪的收下條目裡若也有同一個對話編號，不讓出（同一個對話以收下的為準）。
+-- 舊名紀錄去重（改名記舊名時）：同一位夥伴的同一個舊名已經有紀錄，就把那筆的時間更新成現在（轉寄期 7 天從最近一次算起），不再多插一筆。
+--   改之前就有這個問題：兩個名字來回換（例如兩位夥伴互換名字、或同名搶位）時，每次上傳都多記兩筆，資料留 90 天，不會自己停。
+--   舊資料不動（不刪已經重複的歷史紀錄）。
 -- 授權、SECURITY DEFINER、search_path 都不動（create or replace 不改既有的 execute 授權）。
 -- 回復：supabase/sql/rollback/20261128200000_partner_sync_drop_bad_entry_down.sql（換回原文）。
 -- 部署順序：migration → Edge（Edge 自己也先丟壞的那筆，兩邊規則相同；提早上任何一步都不會壞）。
@@ -28,6 +36,7 @@ declare
   v_p relay.partners%rowtype;
   v_out jsonb := '[]'::jsonb;
   v_dropped jsonb := '[]'::jsonb;
+  v_released text[] := array[]::text[];
   v_result jsonb;
 begin
   if not exists (select 1 from relay.nodes where id = p_node and status = 'active') then
@@ -38,10 +47,13 @@ begin
   end if;
   -- #2505：名字不合規則的那一筆只丟那一筆（規則與改之前相同），其餘照收；之後的處理都只看收下來的 p_windows
   select coalesce(jsonb_agg(c.v order by c.ord) filter (where c.reason is null), '[]'::jsonb),
-         coalesce(jsonb_agg(case when jsonb_typeof(c.v->'name') = 'string' then left(c.v->>'name', 80) else '' end order by c.ord) filter (where c.reason is not null), '[]'::jsonb)
-    into p_windows, v_dropped
+         coalesce(jsonb_agg(case when jsonb_typeof(c.v->'name') = 'string' then left(c.v->>'name', 80) else '' end order by c.ord) filter (where c.reason is not null and c.reason <> 'released'), '[]'::jsonb),
+         coalesce(array_agg(distinct c.v->>'session_id') filter (where c.reason is not null and jsonb_typeof(c.v) = 'object'
+                    and jsonb_typeof(c.v->'session_id') = 'string' and (c.v->>'session_id') ~ '^[A-Za-z0-9_-]{8,80}$'), array[]::text[])
+    into p_windows, v_dropped, v_released
     from (select a.v, a.ord,
-                 case when jsonb_typeof(a.v) <> 'object' then 'not_object'
+                 case when jsonb_typeof(a.v) = 'object' and a.v->>'released' = 'true' then 'released'
+                      when jsonb_typeof(a.v) <> 'object' then 'not_object'
                       when jsonb_typeof(a.v->'name') is distinct from 'string' then 'bad_name'
                       when char_length(a.v->>'name') not between 1 and 60 then 'bad_length'
                       when (a.v->>'name') ~ '[[:cntrl:]]' then 'control_char'
@@ -54,6 +66,27 @@ begin
   -- 同一個節點的同步一次一個（避免兩次回報互相搶著建夥伴）
   perform pg_advisory_xact_lock(hashtext('partner_sync:' || p_node));
   select tenant_id into v_tenant from relay.nodes where id = p_node;
+
+  -- 被丟掉那幾位（帶合規對話編號的）佔著位子：讓出現名（記成舊名），同名的新視窗才不會被當成「同名＝同一位」接走它的編號。
+  -- 這一輪收下的條目裡也有的對話編號不讓出；沒有夥伴正在用的對話編號（新的或沒記錄的）什麼都不做。重複上傳時現名已經是空的，不會再記
+  select coalesce(array_agg(r), array[]::text[]) into v_released from unnest(v_released) r
+    where not exists (select 1 from jsonb_array_elements(p_windows) a where a->>'session_id' = r);
+  if array_length(v_released, 1) is not null then
+    with tgt as (
+      select p.partner_id, p.current_name as old_name from relay.partners p
+        where p.node = p_node and p.current_name is not null and p.current_session = any (v_released)
+        for update of p),
+    upd as (
+      update relay.partners p set current_name = null, updated_at = now()
+        from tgt where p.partner_id = tgt.partner_id
+        returning tgt.partner_id, tgt.old_name),
+    bump as (
+      update relay.partner_names n set renamed_at = now()
+        from upd where n.partner_id = upd.partner_id and n.name = upd.old_name
+        returning n.partner_id)
+    insert into relay.partner_names (partner_id, name)
+      select u.partner_id, u.old_name from upd u where u.partner_id not in (select partner_id from bump);
+  end if;
 
   -- 規則 4：同名（或同 session）出現兩次的視窗不處理
   select coalesce(array_agg(s.n), array[]::text[]) into v_dup_names from (
@@ -85,13 +118,21 @@ begin
       select * into v_p from relay.partners where partner_id = v_pid for update;
       if v_p.current_name is distinct from w.name then
         -- 這個名字若還掛在另一位夥伴身上（對方已經換 session 離開了），讓出來並記成對方的舊名
+        -- 舊名紀錄去重：已經有同一位的同一個舊名就更新時間，不再多插一筆
         with d as (
           update relay.partners set current_name = null, updated_at = now()
             where node = p_node and current_name = w.name and partner_id <> v_pid
-            returning partner_id)
-        insert into relay.partner_names (partner_id, name) select partner_id, w.name from d;
+            returning partner_id),
+        bump as (
+          update relay.partner_names n set renamed_at = now()
+            from d where n.partner_id = d.partner_id and n.name = w.name
+            returning n.partner_id)
+        insert into relay.partner_names (partner_id, name) select d.partner_id, w.name from d where d.partner_id not in (select partner_id from bump);
         if v_p.current_name is not null then
-          insert into relay.partner_names (partner_id, name) values (v_pid, v_p.current_name);
+          update relay.partner_names set renamed_at = now() where partner_id = v_pid and name = v_p.current_name;
+          if not found then
+            insert into relay.partner_names (partner_id, name) values (v_pid, v_p.current_name);
+          end if;
         end if;
         update relay.partners set current_name = w.name, updated_at = now() where partner_id = v_pid;
       end if;

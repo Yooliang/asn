@@ -13,9 +13,24 @@ const rec = (id: string, name: string | null, session: string | null, extra: Par
 Deno.test("parsePartnerSync：整理名單；壞的 session／引擎／模型只當沒帶", () => {
   assertEquals(
     parsePartnerSync({ windows: [{ name: "甲", session_id: S1, engine: "claude", model: " opus " }, { name: "乙", session_id: "!!", engine: "Bad", model: "" }] }),
-    { windows: [{ name: "甲", session_id: S1, engine: "claude", model: "opus" }, { name: "乙", session_id: null, engine: null, model: null }], dropped: [] },
+    { windows: [{ name: "甲", session_id: S1, engine: "claude", model: "opus" }, { name: "乙", session_id: null, engine: null, model: null }], dropped: [], released: [] },
   );
-  assertEquals(parsePartnerSync({ windows: [] }), { windows: [], dropped: [] });
+  assertEquals(parsePartnerSync({ windows: [] }), { windows: [], dropped: [], released: [] });
+});
+
+Deno.test("parsePartnerSync（#2507）：被丟的條目帶合規對話編號才記 released；不帶／格式不對／收下的條目也用同一個編號都不記", () => {
+  const r = parsePartnerSync({ windows: [
+    { name: "字".repeat(61), session_id: S1 }, // 被丟、有編號 → 記
+    { name: "", session_id: S1 }, // 同編號只記一次
+    { name: "a\nb", session_id: "!!" }, // 編號格式不對 → 不記
+    { name: "", session_id: 5 }, // 不是字串 → 不記
+    { name: "" }, // 沒帶 → 不記
+    { name: 7, session_id: S2 }, // 名字不是字串但編號合規 → 記
+    { name: "好", session_id: "sess-0003-cccc" },
+    { name: "", session_id: "sess-0003-cccc" }, // 同一個編號收下的條目也有 → 以收下的為準，不讓出
+  ] })!;
+  assertEquals(r.released.sort(), [S1, S2].sort());
+  assertEquals(r.windows.map((w) => w.name), ["好"]);
 });
 
 Deno.test("parsePartnerSync：不是陣列或超過 100 筆整份拒絕；多餘欄位丟掉（不收節點）", () => {
@@ -72,6 +87,13 @@ Deno.test("handlePartnerSync（#2505）：一筆名字壞＝只丟那一筆、�
   const withDb: RpcFn = () => Promise.resolve({ data: { partners: [], dropped: ["x".repeat(200), 3, "乙"] }, error: null });
   const r2 = await handlePartnerSync({ rpc: withDb }, { id: "T" }, { windows: [{ name: "甲" }] });
   assertEquals(r2.body, { ok: true, partners: [], dropped: ["x".repeat(80), "乙"] });
+  // #2507：被丟條目的對話編號帶給資料庫（只帶編號、不帶名字），不影響回應的 dropped 格式
+  const rel = await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "甲", session_id: S1 }, { name: "字".repeat(61), session_id: S2 }] });
+  assertEquals(calls[calls.length - 1].p_windows, [{ name: "甲", session_id: S1, engine: null, model: null }, { released: true, session_id: S2 }]);
+  assertEquals((rel.body as { dropped: string[] }).dropped, ["字".repeat(61)]);
+  // 沒有被丟的條目帶編號：送出的內容與以前一樣（沒有 released 項）
+  await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "甲", session_id: S1 }, { name: "" }] });
+  assertEquals(calls[calls.length - 1].p_windows, [{ name: "甲", session_id: S1, engine: null, model: null }]);
   // 全部壞：照樣呼叫（空名單）並回成功
   const all = await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "" }] });
   assertEquals(all.status, 200);
