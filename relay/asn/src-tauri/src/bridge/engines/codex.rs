@@ -464,6 +464,7 @@ impl Inner {
                     hidden: None,
                     kind: None,
                     elevated: false,
+                    partner_id: None,
                 },
                 CW { thread_id: id.clone(), path: th.get("path").and_then(Value::as_str).map(String::from) },
             ));

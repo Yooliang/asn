@@ -22,6 +22,7 @@ pub mod mail;
 pub mod notice_route;
 pub mod orphans;
 pub mod partner_ops;
+pub mod partner_store;
 pub mod pending;
 pub mod procscan;
 pub mod roster;

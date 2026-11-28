@@ -1,0 +1,192 @@
+//! 「對話編號 → 夥伴編號」的持久保存（#2479 步驟 0，地基）。
+//!
+//! 夥伴編號由後台 partner_sync 判斷（同一段對話就是同一位夥伴）。電腦端原本只把回來的結果放在記憶體
+//! （`Core.partners`，以視窗名為鍵），重開 ASN 就沒了，也不認得改名。這裡另存一份以「對話編號」為鍵的對照，
+//! 名字只是顯示用途、不進這張表。這一張只多存一份可靠的對照，既有以名字為鍵的行為完全不動；
+//! 後面各步驟把別的表換成編號時才讀它。
+//!
+//! 規則：
+//! - 檔案 `partner-sessions.json` 在橋工作目錄，格式 `{"version":1,"sessions":{"<對話編號>":{"partner_id":"p_…","seen":毫秒}}}`。
+//! - **只有 [`PartnerStore::save_if_dirty`] 寫檔**（走 `settings::atomic::write`）；資料只從 [`PartnerStore::record`] 進來，
+//!   而 record 只由 partner_sync 成功回應之後呼叫。
+//! - 讀不到、壞檔、版本不認得、單筆格式不對：一律當作沒有（單筆壞只略過那一筆），原因由 [`LoadNote`] 交給呼叫端記 log，
+//!   不猜、不影響信件送達。版本不認得（較新的版本寫的）時這次不覆寫那個檔，免得降版再升版時資料被洗掉。
+//! - 清理：一筆的「最後看到」超過 [`KEEP_MS`]（30 天）移除，最多 [`MAX_SESSIONS`] 筆（超過就移掉最久沒看到的）。
+//!   載入與每次 record 都會清。後台改判（同一段對話換了夥伴編號）時以後台最新的為準。
+//! - 「最後看到」每次 partner_sync 都在記憶體更新，但只有新增、內容變了、或距上次寫檔滿 [`REFRESH_SAVE_MS`] 才寫檔。
+use super::roster::{valid_partner_id, valid_session_id, Window};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// 檔名（在橋工作目錄）
+pub const PARTNER_SESSIONS_FILE: &str = "partner-sessions.json";
+const VERSION: u64 = 1;
+/// 一筆最久留多久（毫秒）：對話消失這麼久之後才移除
+pub const KEEP_MS: u64 = 30 * 24 * 3_600_000;
+/// 最多留幾筆
+pub const MAX_SESSIONS: usize = 500;
+/// 內容沒變時，「最後看到」至少隔這麼久才寫回檔案一次
+pub const REFRESH_SAVE_MS: u64 = 3_600_000;
+
+/// 載入時發生的事（給呼叫端寫 log；沒有就是 None）
+#[derive(Debug, PartialEq, Eq)]
+pub enum LoadNote {
+    /// 壞檔（不是合法的 JSON 或結構不對），當作沒有
+    Bad,
+    /// 版本不認得（較新版寫的），當作沒有，且這次不覆寫
+    UnknownVersion(u64),
+    /// 有幾筆格式不對被略過
+    SkippedEntries(usize),
+}
+
+#[derive(Debug, Default)]
+pub struct PartnerStore {
+    /// 對話編號 → （夥伴編號, 最後看到的時間）
+    map: BTreeMap<String, (String, u64)>,
+    dirty: bool,
+    saved_at: u64,
+    /// 檔案是較新版本寫的：只用記憶體，不覆寫
+    locked: bool,
+    /// 寫檔失敗只回報第一次，免得每輪洗 log
+    save_warned: bool,
+}
+
+impl PartnerStore {
+    /// 讀檔。沒有檔案是正常的（不回 note）；其餘不能用的情況回 note，內容一律當作沒有
+    pub fn load(file: &Path, now: u64) -> (PartnerStore, Option<LoadNote>) {
+        let mut s = PartnerStore { saved_at: now, ..Default::default() };
+        let text = match std::fs::read_to_string(file) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (s, None),
+            Err(_) => return (s, Some(LoadNote::Bad)),
+        };
+        let Ok(v) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { return (s, Some(LoadNote::Bad)) };
+        let Some(ver) = v.get("version").and_then(Value::as_u64) else { return (s, Some(LoadNote::Bad)) };
+        if ver != VERSION {
+            s.locked = true;
+            return (s, Some(LoadNote::UnknownVersion(ver)));
+        }
+        let Some(obj) = v.get("sessions").and_then(Value::as_object) else { return (s, Some(LoadNote::Bad)) };
+        let mut skipped = 0;
+        for (sid, e) in obj {
+            let pid = e.get("partner_id").and_then(Value::as_str);
+            let seen = e.get("seen").and_then(Value::as_u64);
+            match (pid, seen) {
+                (Some(p), Some(t)) if valid_session_id(sid) && valid_partner_id(p) => {
+                    s.map.insert(sid.clone(), (p.to_string(), t));
+                }
+                _ => skipped += 1,
+            }
+        }
+        let before = s.map.len();
+        s.prune(now);
+        if s.map.len() != before {
+            s.dirty = true;
+        }
+        (s, (skipped > 0).then_some(LoadNote::SkippedEntries(skipped)))
+    }
+
+    /// 這段對話對應的夥伴編號
+    pub fn get(&self, session_id: &str) -> Option<&str> {
+        self.map.get(session_id).map(|(p, _)| p.as_str())
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    /// 記一筆（partner_sync 成功回應之後）。格式不對的對話編號或夥伴編號不收。回傳這一筆的對照是否有新增或改變
+    pub fn record(&mut self, session_id: &str, partner_id: &str, now: u64) -> bool {
+        if !valid_session_id(session_id) || !valid_partner_id(partner_id) {
+            return false;
+        }
+        let changed = match self.map.get_mut(session_id) {
+            Some(e) if e.0 == partner_id => {
+                e.1 = now;
+                false
+            }
+            Some(e) => {
+                *e = (partner_id.to_string(), now);
+                true
+            }
+            None => {
+                self.map.insert(session_id.to_string(), (partner_id.to_string(), now));
+                true
+            }
+        };
+        if changed {
+            self.dirty = true;
+        }
+        self.prune(now);
+        changed
+    }
+
+    /// 清理：太久沒看到的移除；超過上限移掉最久沒看到的
+    fn prune(&mut self, now: u64) {
+        self.map.retain(|_, (_, seen)| now.saturating_sub(*seen) < KEEP_MS);
+        while self.map.len() > MAX_SESSIONS {
+            let oldest = self.map.iter().min_by_key(|(_, (_, s))| *s).map(|(k, _)| k.clone());
+            match oldest {
+                Some(k) => {
+                    self.map.remove(&k);
+                    self.dirty = true;
+                }
+                None => break,
+            }
+        }
+    }
+
+    /// 把存檔裡的夥伴編號補到視窗上（只補還沒有的；沒有對話編號的視窗不動）
+    pub fn fill(&self, windows: &mut [Window]) {
+        for w in windows.iter_mut().filter(|w| w.partner_id.is_none()) {
+            if let Some(p) = w.session_id.as_deref().and_then(|s| self.get(s)) {
+                w.partner_id = Some(p.to_string());
+            }
+        }
+    }
+
+    /// 唯一寫檔的地方。有變動、或距上次寫檔滿 [`REFRESH_SAVE_MS`] 才寫。
+    /// 寫不進去只回第一次的錯誤文字（呼叫端記 log），記憶體照常用
+    pub fn save_if_dirty(&mut self, file: &Path, now: u64) -> Option<String> {
+        if self.locked || (!self.dirty && (self.map.is_empty() || now.saturating_sub(self.saved_at) < REFRESH_SAVE_MS)) {
+            return None;
+        }
+        let sessions: serde_json::Map<String, Value> = self.map.iter().map(|(k, (p, t))| (k.clone(), json!({ "partner_id": p, "seen": t }))).collect();
+        let body = json!({ "version": VERSION, "sessions": sessions });
+        match crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE) {
+            Ok(()) => {
+                self.dirty = false;
+                self.saved_at = now;
+                self.save_warned = false;
+                None
+            }
+            Err(e) => {
+                if self.save_warned {
+                    None
+                } else {
+                    self.save_warned = true;
+                    Some(e.to_string())
+                }
+            }
+        }
+    }
+}
+
+/// 從這一輪名單與 partner_sync 的回應（視窗名 → 夥伴編號）算出「對話編號 → 夥伴編號」。
+/// 同名出現兩次的視窗不收（後台那一批會整個跳過，名字對不到唯一一個視窗，不猜）
+pub fn pairs_from(windows: &[Window], by_name: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+    for w in windows {
+        *count.entry(w.name.as_str()).or_default() += 1;
+    }
+    windows
+        .iter()
+        .filter(|w| count.get(w.name.as_str()) == Some(&1))
+        .filter_map(|w| Some((w.session_id.clone()?, by_name.get(&w.name)?.clone())))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
