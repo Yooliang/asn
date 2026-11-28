@@ -425,6 +425,8 @@ pub struct Core {
     claude_roster: Vec<Window>,
     /// ASN 用的名字 ↔ 視窗現名的對照（#2498 3b-1）；只由 `replace_name_map` 寫，讀不到照原名
     name_map: super::name_map::NameMap,
+    /// 名字對照檔上一次寫失敗的原因（#2498 3b-2）；同一個原因只記一次 log，寫成功就清掉
+    name_files_err: Option<String>,
     /// 名單顯示開關（正式值固定來自 `name_gate::display_effective`，測試可注入）；關著時 `name_map` 是空的
     show_effective: bool,
     corr: CorrLog,
@@ -670,7 +672,7 @@ impl Core {
         let mut c = Core {
             cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
-            last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), show_effective: super::name_gate::display_effective(), corr,
+            last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
             partners: BTreeMap::new(), partner_store: Default::default(), partner_off: false, partner_warned: false, partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
             wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull: HashSet::new(), self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)),
         };
@@ -1186,7 +1188,7 @@ impl Core {
     }
 
     fn forwardable(&self, name: &str) -> bool {
-        self.roster.iter().any(|w| same_name(&w.name, name)) || (self.cfg.extra_allow.iter().any(|n| n == name) && self.online_names().contains(name))
+        self.roster.iter().any(|w| same_name(&w.name, name)) || (self.cfg.extra_allow.iter().any(|n| same_name(n, name)) && self.online_names().iter().any(|n| same_name(n, name)))
     }
     /// 這個名字的視窗是用比 ASN 高的權限開的（收發室 worker 轉不進去）。名單上沒有或讀不到層級＝false（照舊）
     fn is_elevated(&self, name: &str) -> bool {
@@ -1912,7 +1914,15 @@ impl Core {
 
     /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
     /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
-    pub async fn handle_mail_raw(&mut self, m: Mail, raw: Option<Value>) -> Option<String> {
+    pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
+        // #2498 3b-2：舊版 asn-cli 或別台的信寫的收件人可能是視窗現名（raw）；名單上找不到、但對得回某個視窗的 ASN 用的名字，就當成寄給它
+        if let Some(to) = m.to_agent.clone().filter(|t| !self.forwardable(t)) {
+            let eff = self.effective_of_raw(&to);
+            if eff != to && self.forwardable(&eff) {
+                self.log.line(&format!("id={} to={to} is a window's own name: treated as {eff}", m.id));
+                m.to_agent = Some(eff);
+            }
+        }
         if let Some(to) = m.to_agent.clone() {
             // 寄給 ASN 自己視窗的信：留給 ASN 自己的畫面收（不轉交、不 ack）
             if self.relay.active_names().contains(&to) {

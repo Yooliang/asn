@@ -15,6 +15,7 @@ pub mod launcher;
 pub mod compact;
 pub mod lock;
 pub mod name_gate;
+pub mod name_files;
 pub mod name_map;
 pub mod login_alert;
 pub mod wait_alert;

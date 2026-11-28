@@ -243,3 +243,98 @@ async fn 開關關著_對照表是空的_行為照舊() {
     assert_eq!(n.len(), 1);
     assert!(n[0].contains(&format!("你寄給 {RAW} 的")), "{}", n[0]);
 }
+
+// ---- #2498 3b-2：對照檔、入口別名、失敗通知署名 ----
+
+fn names_file(h: &H, pid: u32) -> Option<Value> {
+    serde_json::from_str(&std::fs::read_to_string(h.work.path().join("names").join(format!("{pid}.json"))).ok()?).ok()
+}
+
+#[tokio::test]
+async fn 對照檔_寫現名與asn用的名字_合規的視窗沒有檔_改成合規就刪() {
+    let mut h = standard().await;
+    let v = names_file(&h, 5000).expect("現名不是 ASN 用的名字的視窗有一份對照檔");
+    assert_eq!((v["pid"].as_u64(), v["sessionId"].as_str(), v["raw"].as_str(), v["effective"].as_str()), (Some(5000), Some(SID_A), Some(RAW), Some("T-甲")));
+    assert!(names_file(&h, 5001).is_none(), "合規的視窗沒有檔");
+    // 使用者把它改成合規的名字：表裡沒有它了，檔要跟著刪
+    put_session_with_id(h.sessions.path(), 5000, "T-丙", SID_A);
+    h.core.refresh_roster(T0 + 1_000).await;
+    assert!(names_file(&h, 5000).is_none(), "名字回到一致，檔就刪");
+}
+
+#[tokio::test]
+async fn 對照檔_視窗不見了就刪() {
+    let mut h = standard().await;
+    assert!(names_file(&h, 5000).is_some());
+    std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+    h.core.refresh_roster(T0 + 1_000).await;
+    assert!(names_file(&h, 5000).is_none());
+}
+
+#[tokio::test]
+async fn 對照檔_開關關著不寫_殘檔清掉() {
+    let mut h = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], false).await;
+    assert!(!h.work.path().join("names").exists(), "關著從頭到尾不建資料夾");
+    // 殘檔（例如上一版留下的）：下一輪重掃就清掉
+    std::fs::create_dir_all(h.work.path().join("names")).unwrap();
+    std::fs::write(h.work.path().join("names").join("5000.json"), json!({"pid": 5000, "sessionId": SID_A, "raw": RAW, "effective": "T-甲"}).to_string()).unwrap();
+    h.core.refresh_roster(T0 + 1_000).await;
+    assert!(names_file(&h, 5000).is_none());
+}
+
+#[tokio::test]
+async fn 對照檔_收發室自動回信用的名字來自設定_不會被寫進去() {
+    let mut h = standard().await;
+    h.core.cfg.respond = Some("T-回信員".into());
+    h.core.refresh_roster(T0 + 1_000).await;
+    let names: Vec<String> = std::fs::read_dir(h.work.path().join("names")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    assert_eq!(names, vec!["5000.json".to_string()], "只有名單上對映過的 Claude 視窗有檔");
+}
+
+#[tokio::test]
+async fn 對照檔_寫失敗_不影響送達_只記一次_log() {
+    let mut h = standard().await;
+    // names 變成一個檔案：資料夾建不起來
+    std::fs::remove_dir_all(h.work.path().join("names")).unwrap();
+    std::fs::write(h.work.path().join("names"), "x").unwrap();
+    h.core.refresh_roster(T0 + 1_000).await;
+    h.core.refresh_roster(T0 + 2_000).await;
+    h.core.test_show_effective_names();
+    assert_eq!(h.core.log.count("name files not written"), 1, "同一個原因只記一次");
+    h.fr.put(mail(1, json!({"to_agent": "T-甲"})));
+    h.core.pull("test", T0 + 2_001).await;
+    assert!(forwards_of(&h.said(), &uid(1))[0].contains(&format!("to={RAW}]")), "照常送達");
+}
+
+#[tokio::test]
+async fn 入口別名_信上寫的是視窗現名_當成寄給它的_asn_用的名字() {
+    let mut h = standard().await;
+    h.fr.put(mail(1, json!({"to_agent": RAW})));
+    h.core.pull("test", T0 + 1).await;
+    let fw = forwards_of(&h.said(), &uid(1));
+    assert_eq!(fw.len(), 1, "不退回「找不到」：{:?}", h.said());
+    assert!(fw[0].contains(&format!("to={RAW}]")));
+    assert!(h.core.log.has(&format!("to={RAW} is a window's own name: treated as T-甲")));
+    assert!(bodies(&h, "找不到名叫").is_empty());
+    send_to(&mut h.core, &uid(1), RAW, "toolu_1", T0 + 2).await;
+    assert_eq!(h.fr.acked(), vec![uid(1)]);
+}
+
+#[tokio::test]
+async fn 入口別名_對照表沒有的名字照舊退回_不亂猜() {
+    let mut h = standard().await;
+    h.fr.put(mail(1, json!({"to_agent": "不存在的視窗"})));
+    h.core.pull("test", T0 + 1).await;
+    assert!(!bodies(&h, "找不到名叫「不存在的視窗」").is_empty());
+    assert!(!h.core.log.has("is a window's own name"));
+}
+
+#[tokio::test]
+async fn 轉交失敗通知_署名是_asn_用的名字_不是視窗現名() {
+    let mut h = standard().await;
+    h.fr.put(mail(1, json!({"to_agent": "T-甲"})));
+    h.core.pull("test", T0 + 1).await;
+    h.core.on_fail(&uid(1), "測試用失敗").await;
+    let from: Vec<String> = h.fr.sent().iter().filter(|s| s["body"].as_str().is_some_and(|b| b.contains("測試用失敗"))).filter_map(|s| s["from_agent"].as_str().map(String::from)).collect();
+    assert_eq!(from, vec!["T-甲".to_string()], "{:?}", h.fr.sent());
+}

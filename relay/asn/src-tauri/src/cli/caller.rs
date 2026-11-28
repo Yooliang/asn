@@ -5,6 +5,8 @@
 //!    對上某個還活著的 session 的 messagingSocketPath。獨立啟動的程式沒有這個環境變數。
 use super::env::{Env, ProcTable};
 use super::{Fail, R};
+use crate::bridge::name_files;
+use crate::bridge::name_gate::{is_compliant, same_name};
 use crate::relay::Relay;
 use serde_json::Value;
 use std::path::Path;
@@ -12,7 +14,38 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Caller {
     pub pid: u32,
+    /// ASN 用的名字：寄件人、收件人、額度桶、寄信標記一律用它
     pub name: String,
+    /// 視窗現名：只有「換成 ASN 用的名字」時才有值（#2498 3b-2），--whoami 顯示用
+    pub raw: Option<String>,
+}
+
+impl Caller {
+    /// 這個名字指的是呼叫者自己（ASN 用的名字或視窗現名都算；「同一個名字」只有 `same_name` 一份判斷）
+    pub fn is_me(&self, name: &str) -> bool {
+        same_name(&self.name, name) || self.raw.as_deref().is_some_and(|r| same_name(r, name))
+    }
+}
+
+/// Claude 視窗的呼叫者：名字以橋寫的對照檔為準（讀不到、對不上一律用視窗現名，不猜）。
+/// 要全部成立才換：對照檔的程序編號與這個視窗相同、對照檔記的現名與 sessions 檔現在的名字是同一個名字（防過期）、
+/// 對話編號一致、ASN 用的名字合規（`name_gate::is_compliant`）
+fn claude_caller(env: &Env, pid: u32, s: &Value) -> Caller {
+    let raw = session_name(s);
+    match mapped_name(env, pid, s, &raw) {
+        Some(effective) => Caller { pid, name: effective, raw: Some(raw) },
+        None => Caller { pid, name: raw, raw: None },
+    }
+}
+
+fn mapped_name(env: &Env, pid: u32, s: &Value, raw: &str) -> Option<String> {
+    if raw.is_empty() {
+        return None;
+    }
+    let work_dir = identity(env, false).ok()?.work_dir;
+    let e = name_files::read(&work_dir, pid)?;
+    let sid = s.get("sessionId").and_then(Value::as_str).unwrap_or("");
+    (same_name(&e.raw, raw) && e.session_id == sid && is_compliant(&e.effective) && !same_name(&e.effective, raw)).then_some(e.effective)
 }
 
 #[derive(Debug, Default, Clone)]
@@ -103,12 +136,12 @@ pub fn inspect(env: &Env) -> Evidence {
             // 本人接進收發室的視窗（各家轉接層第 2 步）：pid 和程序建立時間都對上登記才算
             if let Some(e) = crate::self_windows::find_pid(&self_dir, pid, &|p| started(p)).filter(|e| !name_in_use_by_live_window(env, &e.name)) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（接進收發室的視窗）", e.name)) });
-                ev.via_chain = Some(Caller { pid, name: e.name });
+                ev.via_chain = Some(Caller { pid, name: e.name, raw: None });
                 break;
             }
             if let Some(name) = pi_window_name(&env.relay_home.join("pi-windows"), pid) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(name.clone()) });
-                ev.via_chain = Some(Caller { pid, name });
+                ev.via_chain = Some(Caller { pid, name, raw: None });
                 break;
             }
             let raw = read_session(&env.sessions_dir, pid);
@@ -124,7 +157,7 @@ pub fn inspect(env: &Env) -> Evidence {
                 },
             });
             if let Some(s) = s {
-                ev.via_chain = Some(Caller { pid, name: session_name(&s) });
+                ev.via_chain = Some(claude_caller(env, pid, &s));
                 break;
             }
             match table.get(&pid) {
@@ -144,7 +177,7 @@ pub fn inspect(env: &Env) -> Evidence {
             for pid in pids {
                 if let Some(s) = read_session(&env.sessions_dir, pid) {
                     if s.get("messagingSocketPath").and_then(Value::as_str) == Some(ev.env_socket.as_str()) && (env.alive)(pid) && session_is_current(env, pid) {
-                        ev.via_env = Some(Caller { pid, name: session_name(&s) });
+                        ev.via_env = Some(claude_caller(env, pid, &s));
                         break;
                     }
                 }
@@ -171,7 +204,7 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        return Ok(Caller { pid: env.self_pid, name });
+        return Ok(Caller { pid: env.self_pid, name, raw: None });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
     Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：加 --whoami 看父行程鏈與 session 對照")))
@@ -279,7 +312,7 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
         io.outln(&format!("  pid={} {}{}", c.pid, c.name, c.session.as_ref().map(|s| format!("  <== session「{s}」")).unwrap_or_default()));
     }
     let show = |c: &Option<Caller>| match c {
-        Some(c) => format!("pid={} name={}", c.pid, if c.name.is_empty() { "(無名)" } else { &c.name }),
+        Some(c) => format!("pid={} name={}{}", c.pid, if c.name.is_empty() { "(無名)" } else { &c.name }, c.raw.as_ref().map(|r| format!("（視窗現名：{r}）")).unwrap_or_default()),
         None => "無".into(),
     };
     io.outln(&format!("判定（行程鏈）：{}", show(&ev.via_chain)));
