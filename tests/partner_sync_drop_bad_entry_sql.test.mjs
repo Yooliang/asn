@@ -222,6 +222,21 @@ test('實跑 ③b：released 的編號沒有夥伴在用、或這一輪收下的
   assert.deepEqual(await oldNames(db), [], '沒有讓出、沒有記舊名')
 })
 
+test('實跑 ③c：讓出現名只動本機節點——另一台電腦有同一個對話編號的夥伴，不會被讓名', { skip }, async () => {
+  const db = await boot()
+  await db.exec(`insert into relay.nodes values ('N2', gen_random_uuid(), 'active')`)
+  const syncOn = async (node, ws) => (await db.query('select public.asn_relay_partner_sync_core($1, $2::jsonb) r', [node, JSON.stringify(ws)])).rows[0].r
+  // 兩台電腦各有一位夥伴，剛好用同一個對話編號
+  const idN1 = idOf(await syncOn('N1', [{ name: '甲', session_id: S1 }]), '甲')
+  const idN2 = idOf(await syncOn('N2', [{ name: '乙', session_id: S1 }]), '乙')
+  // N1 上傳時那位被丟（released S1）：只讓出 N1 自己那位的現名
+  await syncOn('N1', [rel(S1)])
+  const cur = async node => (await db.query('select current_name from relay.partners where node = $1', [node])).rows.map(x => x.current_name)
+  assert.deepEqual(await cur('N2'), ['乙'], '另一台電腦的夥伴現名不變')
+  assert.deepEqual(await oldNames(db), [{ partner_id: idN1, name: '甲' }], '只有本機那位記了舊名')
+  assert.notEqual(idN1, idN2)
+})
+
 test('實跑 ④：舊名紀錄去重——兩位夥伴名字來回換 10 輪，紀錄不隨上傳增加（改之前每輪多 2 筆）', { skip }, async () => {
   const swap = async db => {
     await sync(db, [{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
