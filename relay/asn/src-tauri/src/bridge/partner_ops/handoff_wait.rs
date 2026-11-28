@@ -109,8 +109,9 @@ pub(crate) struct HandingGuard<'a> {
 }
 
 impl<'a> HandingGuard<'a> {
-    pub(crate) fn new(set: &'a Mutex<HashSet<String>>, name: &str) -> Self {
-        let key = name.to_lowercase();
+    /// `key`＝`PartnerOps::lock_key` 給的鍵（與「同一個視窗一次一件」同一把，現名或 ASN 用的名字叫都對得上）；不在這裡另外轉換
+    pub(crate) fn new(set: &'a Mutex<HashSet<String>>, key: &str) -> Self {
+        let key = key.to_string();
         set.lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(key.clone());
@@ -129,7 +130,7 @@ impl Drop for HandingGuard<'_> {
 
 impl PartnerOps {
     /// 這個視窗正在處理上一個操作時，新來的操作能不能照樣做：只有「換班正在等前任寫交接」＋「本人按關閉」放行（卡死時的出口）。
-    /// `key`＝小寫的視窗名
+    /// `key`＝`lock_key` 給的鍵（小寫、現名與 ASN 用的名字同一把）
     pub(crate) fn close_allowed_during_handoff(&self, op: &str, key: &str) -> bool {
         op == "close"
             && self

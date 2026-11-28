@@ -1866,6 +1866,8 @@ fn _2493_名字不合規則就不用_存檔名也不合規則_喚醒不開() {
     let cfg = launch_cfg(&[&r.work]);
     let err = resume_argv(&cfg, &r.projects, None, "含 空格", SID).unwrap_err();
     assert!(err.contains("不合 ASN 的命名規則") && !err.contains("含 空格"), "{err}");
+    // 視窗已經關了：不是「請先把視窗改名」，而是講到電腦前自己接回再改名（#2498 Q1）
+    assert_eq!(err, crate::launch::resume_name::CLOSED_NAME_RULE_TEXT);
 }
 
 /// 上線要同時比對話編號：同名但編號不同的視窗不算接回成功
@@ -3270,6 +3272,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
 mod dup;
 mod compact;
 mod names;
+mod resume_names;
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

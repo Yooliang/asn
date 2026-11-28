@@ -233,8 +233,9 @@ mod tests {
 
     /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少（3b-3 的限制就是 `==` 漏掉對照表）。
     /// 新的比對請走 `window_is`／`claude_name_taken`／`live_hits`。清單裡的每一處理由：
-    /// pi 的登記檔（現名對現名）、reopen 收舊 pid 與等新視窗（現名對現名，逐字才對）、
-    /// 喚醒的「已在線上」與「現名與手機給的名字是否不同」（3c-2 要改問對照表，改完清單同步減）
+    /// pi 的登記檔（現名對現名）、reopen 收舊 pid 與等新視窗（現名對現名，逐字才對，註解已寫明）、
+    /// 兩處「新名字和現在一樣」（新名字一定先過規則）。3c-2 已把喚醒的「已在線上」改問 `window_is`、
+    /// 「現名與手機給的名字是否不同」改問 `same_name`，這兩條從清單拿掉
     #[test]
     fn 守門_遠端操作比對名字只准經對照表() {
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
@@ -252,8 +253,6 @@ mod tests {
             ("bridge/partner_ops.rs == t.name", 1),
             ("bridge/partner_ops.rs == new_name", 1),
             ("bridge/partner_ops.rs != Some(new_name)", 1),
-            ("bridge/partner_ops.rs == Some(name)", 1),
-            ("bridge/partner_ops.rs != op.name", 1),
         ]);
         assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_is／claude_name_taken");
     }
@@ -289,6 +288,38 @@ mod tests {
         let got = counts(&["replace_name_map(", "name_map.replace(", "set_names("]);
         let want = expect(&[("bridge/core/names.rs", 4), ("bridge/partner_ops.rs", 1), ("bridge/partner_ops/compact.rs", 1)]);
         assert_eq!(got, want, "對照表的寫入處變了：只准 core/names.rs 的 replace_name_map 寫，partner_ops 只收 set_names 的快照");
+    }
+
+    /// G8（#2498 3c-2）：「同一個視窗一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵只准經 `lock_key`，
+    /// 現名與 ASN 用的名字才是同一把鎖；#1908「換班等待中按關閉」的出口靠兩邊鍵相同
+    #[test]
+    fn 守門_互斥鍵只經_lock_key() {
+        let lock_key = fn_body("bridge/partner_ops.rs", "fn lock_key(");
+        assert!(lock_key.contains("effective_of_raw("), "lock_key 要先經對照表換成 ASN 用的名字");
+        assert!(fn_body("bridge/partner_ops.rs", "fn take_turn(").contains("self.lock_key("), "搶操作位的鍵要問 lock_key");
+        assert!(fn_body("bridge/partner_ops.rs", "fn command_blocking(").contains("self.lock_key("), "斜線指令與一般操作共用同一份 inflight，鍵也要問 lock_key");
+        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &self.lock_key("), "換班等待的鍵要問 lock_key");
+        assert!(fn_body("bridge/partner_ops.rs", "fn begin(").contains("take_turn("), "begin 搶位只經 take_turn");
+        // 寫入口只有這幾處：自己 insert／HandingGuard::new 都不准另外出現
+        assert!(fn_body("bridge/partner_ops/dup.rs", "fn close_dup(").contains("self.lock_key("), "信件來的關掉重複視窗也共用同一份 inflight，鍵要問 lock_key");
+        // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
+        let ops_inflight: BTreeMap<String, usize> = counts(&["inflight.lock().unwrap().insert("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
+        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops.rs", 2), ("bridge/partner_ops/dup.rs", 1)]), "PartnerOps 的 inflight 寫入處變了（take_turn、command_blocking、close_dup）");
+        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops.rs", 1)]));
+        // 鍵不准再直接拿手機給的名字轉小寫
+        for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
+            let body = fn_body(file, sig);
+            assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：請問 lock_key");
+        }
+    }
+
+    /// G9（#2498 3c-2）：喚醒的同名檢查問對照表，不自己拿 `==` 比現名（開關打開後手機給的是 ASN 用的名字）
+    #[test]
+    fn 守門_喚醒的同名檢查問對照表() {
+        let body = fn_body("bridge/partner_ops.rs", "fn resume(&self, op: &Op)");
+        assert!(body.contains("names.window_is("), "「已在線上」要問 window_is");
+        assert!(body.contains("names.effective_of_raw("), "撞名清單要把 ASN 用的名字也放進去");
+        assert!(body.contains("ensure_name_free("), "開窗前的撞名檢查要留著");
     }
 
     /// 守門自己的前提：掃得到本體、掃得到整個 src，且 fn_body 真的切得出本體（避免空集合恆真）

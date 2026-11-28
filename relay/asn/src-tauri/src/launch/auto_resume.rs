@@ -44,7 +44,8 @@ const NOT_SEEN: &str = "視窗開了，但一直沒看到它上線，可能停�
 const NOT_SEEN_SHOWN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面。它原本是隱藏的，已經把它的視窗顯示出來，請到它的視窗看一下";
 const NOT_SEEN_HIDDEN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面，而且它是隱藏的，沒能自動顯示。請在夥伴名單按它的「前台」；名單沒有它的話，請重開 ASN，或關掉它再手動喚醒";
 const NO_SESSION: &str = "沒有記到原本的對話編號，請手動喚醒";
-const BAD_NAME: &str = "視窗名不能用，請手動喚醒";
+/// 名字不合規則、視窗又已經關了：接回維持拒絕，但要講使用者能做的事（#2498 Q1；與手機喚醒同一句）
+const BAD_NAME: &str = super::resume_name::CLOSED_NAME_RULE_TEXT;
 const NO_LOGIN: &str = "12 小時內沒有重新登入 Claude，沒有接回";
 const NO_MEMORY: &str = "12 小時內空記憶體一直不夠，沒有接回";
 
@@ -434,7 +435,7 @@ pub fn resumed_args(command: &str, profile_args: &[String], session: &str, perm:
     // 要放進參數的名字一定要過規則；連存檔名都不合規則就不接回（白話原因，不放名字原文）
     if !crate::bridge::name_gate::is_compliant(&rn.name) {
         elog!("[接回] 存檔名不合規則，不接回：對話 {session}");
-        return Err(super::resume_name::NAME_RULE_TEXT.to_string());
+        return Err(super::resume_name::CLOSED_NAME_RULE_TEXT.to_string());
     }
     let mut kept: Vec<String> = Vec::new();
     let mut it = profile_args.iter();
@@ -1345,6 +1346,20 @@ mod tests {
         assert_eq!(st.failed.len(), 2);
     }
 
+    /// #2498 Q1：存檔名不合規則、視窗已經關了：維持不接回，失敗原因要講使用者能做的事（到電腦前自己接回再改名），不放名字原文
+    #[test]
+    fn _2498_存檔名不合規則_開機接回列失敗_講到電腦前自己接回再改名() {
+        let f = Fake::new();
+        let mut bad = entry("含 空格");
+        bad.facts.session = SID_2493.into();
+        let st = run(vec![bad], &f);
+        assert!(f.launched.borrow().is_empty(), "不開任何視窗");
+        assert_eq!(st.failed.len(), 1);
+        let why = &st.failed[0].reason;
+        assert_eq!(why, super::super::resume_name::CLOSED_NAME_RULE_TEXT);
+        assert!(why.contains("那台電腦") && why.contains("/rename") && !why.contains("含 空格"), "{why}");
+    }
+
     #[test]
     fn 權限旗標只留認得的() {
         assert_eq!(perm_args_from_cmdline(r#""C:\claude.exe" --dangerously-skip-permissions -n 擁有者 --resume abc"#), [BYPASS_FLAG]);
@@ -1482,6 +1497,7 @@ mod tests {
         bad.name = "含 空格".into();
         let err = crate::launch::local::plan_resumed_window(&config, Some(&projects), &bad.name, &bad.facts.cwd, &bad.facts.session, &bad.facts.perm).err().expect("不能接回");
         assert!(err.contains("不合 ASN 的命名規則") && !err.contains("含 空格"), "{err}");
+        assert_eq!(err, super::super::resume_name::CLOSED_NAME_RULE_TEXT, "視窗已經關了：講到電腦前自己接回再改名（#2498 Q1）");
     }
 
     /// 開機接回同一類：存檔舊名、對話現名「新名」，另一段對話的活視窗正叫「新名」→ 開之前就擋下（白話原因），不開第二個
