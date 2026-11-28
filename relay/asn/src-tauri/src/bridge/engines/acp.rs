@@ -419,6 +419,7 @@ impl AcpEngine {
             hidden: None,
             kind: None,
             elevated: false,
+            partner_id: None,
         }
     }
 

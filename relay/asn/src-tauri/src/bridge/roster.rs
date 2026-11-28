@@ -37,6 +37,9 @@ pub struct Window {
     pub kind: Option<String>,
     /// 這個視窗是用比 ASN 更高的權限（系統管理員）開的：收發室 worker 轉不進去（Windows）；讀不到層級、非 Windows 都是 false。名單帶 elevated:true 只在 true 時
     pub elevated: bool,
+    /// 夥伴編號（#2479 步驟 0）：由 `partner_store`（對話編號 → 夥伴編號的存檔）依 session_id 補上，沒有對話編號或後台還沒認得就是 None。
+    /// 只在電腦端用，不進上傳給後台的名單與 partner_sync 內容（舊後台、舊用戶端不受影響）
+    pub partner_id: Option<String>,
 }
 
 impl Window {
@@ -60,6 +63,7 @@ impl Window {
             hidden: None,
             kind: Some(crate::self_windows::KIND.into()),
             elevated: false,
+            partner_id: None,
         }
     }
     pub fn is_self_pull(&self) -> bool {
@@ -71,7 +75,7 @@ impl Window {
     }
     /// Claude 視窗（由 ~/.claude/sessions 讀出）
     pub fn claude(name: &str, status: Option<String>, cwd: &str, pid: u32, updated_at: u64, session_id: Option<String>) -> Window {
-        Window { name: name.into(), status, cwd: cwd.into(), pid, updated_at, session_id, engine: "claude".into(), engine_label: None, no_fallback: false, cwd_label_override: None, detail: None, context_pct: None, mod_loaded: false, model: None, hidden: None, kind: None, elevated: false }
+        Window { name: name.into(), status, cwd: cwd.into(), pid, updated_at, session_id, engine: "claude".into(), engine_label: None, no_fallback: false, cwd_label_override: None, detail: None, context_pct: None, mod_loaded: false, model: None, hidden: None, kind: None, elevated: false, partner_id: None }
     }
     pub fn cwd_label(&self) -> String {
         if let Some(l) = &self.cwd_label_override {
@@ -619,7 +623,7 @@ pub fn partner_sync_dups(windows: &[Window]) -> Vec<SyncDup> {
     let mut out: Vec<SyncDup> = Vec::new();
     let mut by_sid: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for w in windows {
-        if let Some(s) = w.session_id.as_deref().filter(|s| (8..=80).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) {
+        if let Some(s) = w.session_id.as_deref().filter(|s| valid_session_id(s)) {
             by_sid.entry(s).or_default().push(w.name.clone());
         }
     }
@@ -639,6 +643,11 @@ pub fn partner_sync_dups(windows: &[Window]) -> Vec<SyncDup> {
     }
     out.sort_by(|a, b| a.key.cmp(&b.key));
     out
+}
+
+/// 對話編號的格式（與後端的檢查一樣）：8～80 字，英數、`-`、`_`
+pub fn valid_session_id(s: &str) -> bool {
+    (8..=80).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// 夥伴 ID 的格式（與後端 partners_id_check 同）：p_ 加 20 個小寫十六進位字元
