@@ -1,0 +1,51 @@
+//! 名字對照表的接線（#2498 PR-3b-1）：每輪重掃 sessions 檔之後重算 `name_map`，送進視窗用 [`Core::raw_of`]，
+//! worker／CLI 回報的視窗現名換回來用 [`Core::effective_of_raw`]。判斷與資料結構在 `bridge/name_map.rs`。
+//! 名單顯示開關（`name_gate::display_effective`）關著時表是空的，兩個查詢都原樣回傳。
+use super::*;
+use crate::bridge::name_map::pairs_for;
+
+impl Core {
+    /// 用這一輪讀到的 Claude 視窗（現名）重算對照表。最後合規名的來源與改名通知同一份（`prior_good`）
+    pub(super) fn refresh_name_map(&mut self) {
+        let created = self.created.clone();
+        let pairs = pairs_for(&self.claude_roster, |w| self.prior_good(w.pid, created(w.pid), w.session_id.as_deref()), self.show_effective);
+        self.replace_name_map(pairs);
+    }
+
+    /// 對照表的唯一寫入口（別處不准直接寫 `name_map`）
+    pub(super) fn replace_name_map(&mut self, pairs: Vec<(String, String)>) {
+        self.name_map.replace(pairs);
+    }
+
+    /// 送進視窗那一刻用的名字（視窗現名）；對照表沒有就原樣
+    pub(super) fn raw_of(&self, name: &str) -> String {
+        self.name_map.raw_of(name)
+    }
+
+    /// worker／CLI 回報的收件名或寄件名（視窗現名）→ ASN 用的名字；對照表沒有就原樣
+    pub(super) fn effective_of_raw(&self, raw: &str) -> String {
+        self.name_map.effective_of_raw(raw)
+    }
+
+    /// 測試用：把名單開關打開（正式值固定關著，見 `name_gate::display_effective`）
+    #[cfg(test)]
+    pub fn set_show_effective(&mut self, on: bool) {
+        self.show_effective = on;
+    }
+
+    /// 測試用：對照表是不是空的
+    #[cfg(test)]
+    pub fn name_map_is_empty(&self) -> bool {
+        self.name_map.is_empty()
+    }
+
+    /// 測試用：模擬最後一張 PR 的「名單顯示 effective」：把名單上 Claude 視窗的名字換成 ASN 用的名字。
+    /// 要在 `refresh_roster` 之後呼叫
+    #[cfg(test)]
+    pub fn test_show_effective_names(&mut self) {
+        let map = self.name_map.clone();
+        for w in self.roster.iter_mut().filter(|w| w.engine == "claude") {
+            w.name = map.effective_of_raw(&w.name);
+        }
+    }
+}

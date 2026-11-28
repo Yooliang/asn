@@ -32,7 +32,9 @@ impl Core {
         }
         self.log.line(&format!("window renamed to a name outside the ASN rule: len={} shown={:?}", new.chars().count(), show_name(new)));
         self.tell_user(&format!("[ASN] 夥伴的名字「{}」不合 ASN 的命名規則（只用中文字、英文字母、數字和連字號，最多 40 字，第一個字不能是連字號），請在那個視窗用 /rename 改名。", show_name(new)));
-        self.tell_window(new, &format!("（收發室）你的名字「{}」不合 ASN 的命名規則（只用中文字、英文字母、數字和連字號，最多 40 字，第一個字不能是連字號），請在這個視窗用 /rename 改名。（這是系統通知，不用回覆。）", show_name(new)));
+        // 視窗在名單上叫什麼（ASN 用的名字）才找得到它；對照表沒有就是現名
+        let to = self.effective_of_raw(new);
+        self.tell_window(&to, &format!("（收發室）你的名字「{}」不合 ASN 的命名規則（只用中文字、英文字母、數字和連字號，最多 40 字，第一個字不能是連字號），請在這個視窗用 /rename 改名。（這是系統通知，不用回覆。）", show_name(new)));
     }
 
     /// 名字改好（或視窗不在了）的就忘掉，之後再被改壞可再講

@@ -14,6 +14,8 @@ const HELD_OPEN_TTL_MS: u64 = 86_400_000;
 #[derive(Clone)]
 pub(super) struct Forwarded {
     target: String,
+    /// 轉交那一刻送進視窗用的名字（視窗現名）；CLI 回報的收件人是它，不是 `target`（#2498 3b-1）
+    raw_target: String,
     origin: Origin,
     /// 群組訊息：通知貼回群組
     room: Option<RoomRef>,
@@ -23,8 +25,11 @@ pub(super) struct Forwarded {
 }
 
 impl Forwarded {
+    /// `recipient` 是 CLI 回報的收件人原文（視窗現名）。跟寄件人指定的名字或轉交那一刻送進去的現名任一對上就算
+    /// （轉交之後視窗改名、對照表換了，也還對得回去）
     fn is_for(&self, recipient: &str) -> bool {
-        self.target.trim_start_matches('@').eq_ignore_ascii_case(recipient)
+        let t = self.target.trim_start_matches('@');
+        t.eq_ignore_ascii_case(recipient) || same_name(t, recipient) || self.raw_target.eq_ignore_ascii_case(recipient) || same_name(&self.raw_target, recipient)
     }
 }
 
@@ -34,7 +39,8 @@ impl Core {
             self.recent_forwards.remove(0);
         }
         let is_notice = self.bounce_notices.contains(&p.id);
-        self.recent_forwards.push(Forwarded { target: p.target.clone(), origin: Origin::of(p), room: p.room.clone(), is_notice, at: self.now });
+        let raw_target = self.raw_of(p.target.trim_start_matches('@'));
+        self.recent_forwards.push(Forwarded { target: p.target.clone(), raw_target, origin: Origin::of(p), room: p.room.clone(), is_notice, at: self.now });
     }
 
     /// 時間窗內最新一封還沒通知過的
@@ -53,6 +59,7 @@ impl Core {
     pub(super) async fn on_delivery_problem(&mut self, kind: &str, recipient: &str) {
         let now = self.now;
         self.held_open.retain(|f| now.saturating_sub(f.at) <= HELD_OPEN_TTL_MS);
+        // CLI 回報的收件人是視窗現名：用轉交時記下的現名對回那封信（#2498 3b-1）
         let hit = match kind {
             "released" => self.take_held(recipient),
             // 收發室重開過就沒有卡住中的紀錄，退回時間窗
@@ -80,10 +87,12 @@ impl Core {
             self.room_delivery_notice(room, &f.target, kind).await;
             return;
         }
+        // 通知寫寄件人當初指定的那個名字（ASN 用的名字）；CLI 回報的是視窗現名，不能照抄
+        let shown = f.target.trim_start_matches('@');
         let text = match kind {
-            "denied" => format!("你寄給 {recipient} 的這封信可能被對方視窗的使用者拒絕了，沒有送進去。收發室不會重送。"),
-            "refused" => format!("你寄給 {recipient} 的這封信可能沒送進去：對方視窗目前不接受其他視窗的信。收發室不會重送。"),
-            _ => format!("你寄給 {recipient} 的這封信可能卡在對方視窗的確認框，對方還沒看到。需要有人在那台電腦上按確認；收發室不會重送。"),
+            "denied" => format!("你寄給 {shown} 的這封信可能被對方視窗的使用者拒絕了，沒有送進去。收發室不會重送。"),
+            "refused" => format!("你寄給 {shown} 的這封信可能沒送進去：對方視窗目前不接受其他視窗的信。收發室不會重送。"),
+            _ => format!("你寄給 {shown} 的這封信可能卡在對方視窗的確認框，對方還沒看到。需要有人在那台電腦上按確認；收發室不會重送。"),
         };
         self.send_back(&f.origin, &text, None, Some(false)).await;
     }
