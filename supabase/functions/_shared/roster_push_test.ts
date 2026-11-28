@@ -26,6 +26,7 @@ Deno.test("名單推播 migration：只用 asn_relay_ 名稱、判斷有變、2 
 Deno.test("relay Edge Function：名單回報成功後才敲門鈴，且在回應之前", () => {
   const i = index.indexOf('db.rpc("asn_relay_roster"');
   const j = index.indexOf("rosterBellTopics(data)");
-  const k = index.indexOf("return json(200, { ok: true, count: data.count })");
+  // #2498：回應多帶 dropped（有丟才帶）；沒丟時仍是 { ok: true, count } 原樣
+  const k = index.indexOf("{ ok: true, count: data.count, dropped } : { ok: true, count: data.count })");
   assert(i > 0 && j > i && k > j);
 });

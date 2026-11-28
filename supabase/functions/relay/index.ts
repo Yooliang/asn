@@ -14,7 +14,7 @@ import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
-import { normalizeRosterAgents, rosterBellTopics } from "../_shared/roster.ts";
+import { normalizeRosterAgents, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
 import { parseWindowRename, renamesFromRoster } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra } from "../_shared/inbox_hold.ts";
@@ -417,7 +417,9 @@ async function handle(req: Request): Promise<Response> {
     for (const rn of renamesFromRoster(b.agents, me.id)) await applyWindowRename(me.id, rn.from, rn.to);
     // 視窗名單更新後：符合群組「自動收入」開頭字串的視窗自動入群，消失的標為離開（不是 AI 加人，是比對 roster）
     await syncNodeAuto(roomDeps(), me.id, agents.map((a: { name: unknown }) => a.name).filter((n: unknown): n is string => typeof n === "string"));
-    return json(200, { ok: true, count: data.count });
+    // #2498：資料庫丟掉的不合規條目（只丟那一筆、其餘照收）；有丟才多一個 dropped 鍵，沒丟的回應與以前相同，舊版用戶端只讀 ok／count
+    const dropped = rosterDropped(data);
+    return json(200, dropped.length ? { ok: true, count: data.count, dropped } : { ok: true, count: data.count });
   }
   // 視窗改名（#229）：用戶端明說 from→to，同節點在群組裡的成員記錄跟著改名。節點只取自金鑰；舊後台沒有這個動作＝用戶端收 404 靜默略過
   if (action === "window_rename" && req.method === "POST") {

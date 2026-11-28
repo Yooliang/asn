@@ -15,6 +15,20 @@ export function rosterBellTopics(data: unknown): string[] {
   return [...new Set(l.filter((t): t is string => typeof t === "string" && t.length > 0 && t.length <= 100))].slice(0, 20);
 }
 
+/** #2498：資料庫丟掉的不合規名單條目（dropped）：只在有丟時才有；整理成最多 100 筆 { name, name_len, reason }，name 最多 80 字。沒有或格式不對＝空（回應就不帶這個鍵） */
+export function rosterDropped(data: unknown): Array<{ name: string | null; name_len: number | null; reason: string }> {
+  const l = (data as { dropped?: unknown } | null)?.dropped;
+  if (!Array.isArray(l)) return [];
+  return l.slice(0, 100).filter((d) => d && typeof d === "object" && typeof (d as { reason?: unknown }).reason === "string").map((d) => {
+    const x = d as { name?: unknown; name_len?: unknown; reason: string };
+    return {
+      name: typeof x.name === "string" ? [...x.name].slice(0, 80).join("") : null,
+      name_len: typeof x.name_len === "number" && Number.isFinite(x.name_len) ? x.name_len : null,
+      reason: x.reason.slice(0, 40),
+    };
+  });
+}
+
 // 上下文已用百分比：只收 0～100 的有限數字（四捨五入成整數），其餘＝null，不因此拒絕整份名單
 export function contextPct(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null;
@@ -37,7 +51,7 @@ export function normalizeRosterAgents(agents: Array<Record<string, unknown>>, no
     // 條目種類（window＝AI 視窗；service 等）／能不能收信／背後的模型：舊版沒帶或壞值＝window／true／null
     kind: typeof a?.kind === "string" && ENGINE_RE.test(a.kind) ? a.kind : "window",
     receivable: typeof a?.receivable === "boolean" ? a.receivable : true,
-    model: typeof a?.model === "string" && a.model.trim() ? [...a.model.trim()].slice(0, MODEL_MAX).join("") : null,
+    model: typeof a?.model === "string" && a.model.trim() ? [...a.model.trim()].slice(0, MODEL_MAX).join("") : null,
     // 這個視窗目前是不是隱藏的（選填，只收布林；沒有視窗或舊版橋沒帶＝null）。前景／背景只代表視窗隱藏與否，與 ACP 通道無關
     hidden: typeof a?.hidden === "boolean" ? a.hidden : null,
     // 0.2 E2（#397）：橋回報的最後收信／忙碌時間（毫秒）：只收正整數；舊版橋沒帶或壞值＝null（資料庫只寫進夥伴的最後活動時間，未來的時間當現在）
