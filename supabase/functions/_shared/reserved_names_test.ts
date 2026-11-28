@@ -43,7 +43,8 @@ Deno.test("名單回報：保留名字的視窗不收進名單，其他視窗照
 
 Deno.test("夥伴同步與接班：保留名字的視窗不收；接班的新名字是保留的回 null", () => {
   const ws = parsePartnerSync({ windows: [{ name: "小乙" }, { name: "ASN 通知" }, { name: "H-收發室" }, { name: "登入通知收發室" }] }, "H");
-  assertEquals(ws?.map((w) => w.name), ["小乙", "H-收發室"]);
+  assertEquals(ws?.windows.map((w) => w.name), ["小乙", "H-收發室"]);
+  assertEquals(ws?.dropped, [], "保留的寄件名不收，但不算 dropped（既有行為）");
   const ok = { predecessor: "p_" + "0".repeat(20), node: "H", name: "小乙" };
   assertEquals(parseSucceed(ok)?.name, "小乙");
   assertEquals(parseSucceed({ ...ok, name: "ASN 通知" }), null);

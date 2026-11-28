@@ -24,18 +24,34 @@ export interface PartnerWindow {
   model: string | null;
 }
 
-/** 整理橋送來的名單；格式不對的名字整份拒絕（回 null），session／引擎／模型格式不對只當沒帶 */
-export function parsePartnerSync(b: unknown, nodeId: string | null = null): PartnerWindow[] | null {
+/** 被丟掉的名字最多回幾筆、每筆最多幾字（與資料庫 asn_relay_partner_sync_core 的 dropped 相同） */
+export const DROPPED_MAX = 20;
+export const DROPPED_NAME_MAX = 80;
+
+/**
+ * 整理橋送來的名單（#2505）：名單本身不是陣列或超過 100 筆＝整份拒絕（回 null）；
+ * 某一筆的名字不合規則（不是物件、名字不是字串、長度不在 1～60、含控制字元）＝只丟那一筆、其餘照收，被丟的原始名字記在 dropped（截 80 字、不是字串＝空字串）。
+ * 被丟的那一筆若帶合規的對話編號（session_id），記在 released：資料庫要讓正在用這個對話編號的夥伴先讓出現名，
+ * 同名的新視窗才不會被當成「同名＝同一位」接走它的編號（#2507 二審）。不帶或格式不對＝不記。
+ * session／引擎／模型格式不對只當沒帶。保留的寄件名不收但不算 dropped（既有行為）
+ */
+export function parsePartnerSync(b: unknown, nodeId: string | null = null): { windows: PartnerWindow[]; dropped: string[]; released: string[] } | null {
   if (!b || typeof b !== "object") return null;
   const ws = (b as Record<string, unknown>).windows;
   if (!Array.isArray(ws) || ws.length > WINDOWS_MAX) return null;
   const out: PartnerWindow[] = [];
+  const dropped: string[] = [];
+  const released = new Set<string>();
+  const drop = (name: unknown, o?: Record<string, unknown>) => {
+    if (dropped.length < DROPPED_MAX) dropped.push(typeof name === "string" ? [...name].slice(0, DROPPED_NAME_MAX).join("") : "");
+    if (o && typeof o.session_id === "string" && SESSION_RE.test(o.session_id)) released.add(o.session_id);
+  };
   for (const w of ws) {
-    if (!w || typeof w !== "object") return null;
+    if (!w || typeof w !== "object" || Array.isArray(w)) { drop(null); continue; }
     const o = w as Record<string, unknown>;
-    if (typeof o.name !== "string") return null;
+    if (typeof o.name !== "string") { drop(o.name, o); continue; }
     const len = Array.from(o.name).length;
-    if (len < 1 || len > NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(o.name)) return null;
+    if (len < 1 || len > NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(o.name)) { drop(o.name, o); continue; }
     if (isReservedSender(o.name, nodeId)) continue; // 寄件名保留字檢查（見 reserved_sender.ts）：保留的名字不收，其他視窗照常
     const model = typeof o.model === "string" ? o.model.trim().slice(0, MODEL_MAX) : "";
     out.push({
@@ -45,7 +61,16 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): Part
       model: model === "" ? null : model,
     });
   }
-  return out;
+  // 收下的條目裡也有的對話編號以收下的為準，不讓出
+  const kept = new Set(out.map((w) => w.session_id));
+  return { windows: out, dropped, released: [...released].filter((s) => !kept.has(s)) };
+}
+
+/** 資料庫回的 dropped（字串陣列）整理：非字串略過、最多 20 筆、每筆 80 字；沒有或格式不對＝空 */
+function dbDropped(data: unknown): string[] {
+  const l = (data as { dropped?: unknown } | null)?.dropped;
+  if (!Array.isArray(l)) return [];
+  return l.filter((d): d is string => typeof d === "string").slice(0, DROPPED_MAX).map((d) => [...d].slice(0, DROPPED_NAME_MAX).join(""));
 }
 
 /** 資料庫還沒套用這支函式（PostgREST 找不到函式／Postgres 42883）：當作後端不支援，對外是 404（橋會靜默停用） */
@@ -61,9 +86,12 @@ export async function handlePartnerSync(
   me: { id: string },
   body: unknown,
 ): Promise<{ status: number; body: unknown }> {
-  const windows = parsePartnerSync(body, me.id);
-  if (windows === null) return { status: 400, body: { error: "bad_request" } };
-  const { data, error } = await deps.rpc("asn_relay_partner_sync", { p_node: me.id, p_windows: windows });
+  const parsed = parsePartnerSync(body, me.id);
+  if (parsed === null) return { status: 400, body: { error: "bad_request" } };
+  const { windows, released } = parsed;
+  // 被丟條目的對話編號（只有編號，不帶名字）一併交給資料庫讓出現名；沒有就送跟以前一樣的內容。名單上限 100 筆：每個輸入條目最多變成一筆，不會超過
+  const p_windows = released.length ? [...windows, ...released.map((session_id) => ({ released: true, session_id }))] : windows;
+  const { data, error } = await deps.rpc("asn_relay_partner_sync", { p_node: me.id, p_windows });
   if (error) {
     if (rpcMissing(error)) return { status: 404, body: { error: "not_found" } };
     console.error(error);
@@ -72,7 +100,10 @@ export async function handlePartnerSync(
   const d = data as { error?: string; partners?: unknown } | null;
   if (d?.error === "not_found") return { status: 404, body: { error: "not_found" } };
   if (d?.error) return { status: 400, body: { error: d.error } };
-  return { status: 200, body: { ok: true, partners: Array.isArray(d?.partners) ? d!.partners : [] } };
+  // #2505：有丟才多一個 dropped 鍵（Edge 先丟的加上資料庫又丟的；Edge 的規則與資料庫相同，正常情況資料庫不會再丟）；沒丟的回應與以前相同，舊版用戶端只讀 ok／partners
+  const dropped = [...parsed.dropped, ...dbDropped(d)].slice(0, DROPPED_MAX);
+  const partners = Array.isArray(d?.partners) ? d!.partners : [];
+  return { status: 200, body: dropped.length ? { ok: true, partners, dropped } : { ok: true, partners } };
 }
 
 // ---- 第二期（#153）：指定接班、列出可被接班的夥伴。兩個動作都要本人簽章（x-asn-user）：節點金鑰 AI 視窗也拿得到，

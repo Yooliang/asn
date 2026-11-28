@@ -13,18 +13,43 @@ const rec = (id: string, name: string | null, session: string | null, extra: Par
 Deno.test("parsePartnerSync：整理名單；壞的 session／引擎／模型只當沒帶", () => {
   assertEquals(
     parsePartnerSync({ windows: [{ name: "甲", session_id: S1, engine: "claude", model: " opus " }, { name: "乙", session_id: "!!", engine: "Bad", model: "" }] }),
-    [{ name: "甲", session_id: S1, engine: "claude", model: "opus" }, { name: "乙", session_id: null, engine: null, model: null }],
+    { windows: [{ name: "甲", session_id: S1, engine: "claude", model: "opus" }, { name: "乙", session_id: null, engine: null, model: null }], dropped: [], released: [] },
   );
-  assertEquals(parsePartnerSync({ windows: [] }), []);
+  assertEquals(parsePartnerSync({ windows: [] }), { windows: [], dropped: [], released: [] });
 });
 
-Deno.test("parsePartnerSync：名字不合格或不是陣列整份拒絕；多餘欄位丟掉（不收節點）", () => {
-  for (const b of [null, "x", {}, { windows: "x" }, { windows: [null] }, { windows: [{}] }, { windows: [{ name: "" }] },
-    { windows: [{ name: "字".repeat(61) }] }, { windows: [{ name: "a\nb" }] }, { windows: [{ name: 5 }] }]) {
-    assertEquals(parsePartnerSync(b), null, JSON.stringify(b));
-  }
+Deno.test("parsePartnerSync（#2507）：被丟的條目帶合規對話編號才記 released；不帶／格式不對／收下的條目也用同一個編號都不記", () => {
+  const r = parsePartnerSync({ windows: [
+    { name: "字".repeat(61), session_id: S1 }, // 被丟、有編號 → 記
+    { name: "", session_id: S1 }, // 同編號只記一次
+    { name: "a\nb", session_id: "!!" }, // 編號格式不對 → 不記
+    { name: "", session_id: 5 }, // 不是字串 → 不記
+    { name: "" }, // 沒帶 → 不記
+    { name: 7, session_id: S2 }, // 名字不是字串但編號合規 → 記
+    { name: "好", session_id: "sess-0003-cccc" },
+    { name: "", session_id: "sess-0003-cccc" }, // 同一個編號收下的條目也有 → 以收下的為準，不讓出
+  ] })!;
+  assertEquals(r.released.sort(), [S1, S2].sort());
+  assertEquals(r.windows.map((w) => w.name), ["好"]);
+});
+
+Deno.test("parsePartnerSync：不是陣列或超過 100 筆整份拒絕；多餘欄位丟掉（不收節點）", () => {
+  for (const b of [null, "x", {}, { windows: "x" }]) assertEquals(parsePartnerSync(b), null, JSON.stringify(b));
   assertEquals(parsePartnerSync({ windows: Array.from({ length: 101 }, (_, i) => ({ name: "n" + i })) }), null);
-  assertEquals(Object.keys(parsePartnerSync({ windows: [{ name: "甲", node: "別人", partner_id: "p_x" }] })![0]).sort(), ["engine", "model", "name", "session_id"]);
+  assertEquals(Object.keys(parsePartnerSync({ windows: [{ name: "甲", node: "別人", partner_id: "p_x" }] })!.windows[0]).sort(), ["engine", "model", "name", "session_id"]);
+});
+
+Deno.test("parsePartnerSync（#2505）：名字不合格的那一筆只丟那一筆、其餘照收，dropped 記原始名字", () => {
+  const long = "字".repeat(61);
+  const r = parsePartnerSync({ windows: [null, { name: "好1" }, {}, { name: "" }, { name: long }, { name: "a\nb" }, { name: 5 }, ["x"], { name: "好2" }] })!;
+  assertEquals(r.windows.map((w) => w.name), ["好1", "好2"]);
+  assertEquals(r.dropped, ["", "", "", long.slice(0, 61), "a\nb", "", ""]);
+  // 邊界：60 字收下、61 字丟；dropped 每筆截 80 字、最多 20 筆
+  assertEquals(parsePartnerSync({ windows: [{ name: "字".repeat(60) }] })!.dropped, []);
+  const big = parsePartnerSync({ windows: [{ name: "好" }, ...Array.from({ length: 30 }, (_, i) => ({ name: "z".repeat(100) + i }))] })!;
+  assertEquals(big.windows.length, 1);
+  assertEquals(big.dropped.length, 20);
+  assertEquals(big.dropped[0].length, 80);
 });
 
 Deno.test("handlePartnerSync：節點取自 me.id；成功回 partners；格式錯 400 且不打資料庫", async () => {
@@ -40,9 +65,39 @@ Deno.test("handlePartnerSync：節點取自 me.id；成功回 partners；格式�
   assertEquals(calls[0][0], "asn_relay_partner_sync");
   assertEquals(calls[0][1].p_node, "T");
   assertEquals(calls[0][1].p_windows, [{ name: "甲", session_id: S1, engine: null, model: null }]);
-  const bad = await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "" }] });
+  const bad = await handlePartnerSync({ rpc }, { id: "T" }, { windows: "x" });
   assertEquals(bad.status, 400);
   assertEquals(calls.length, 1);
+});
+
+Deno.test("handlePartnerSync（#2505）：一筆名字壞＝只丟那一筆、其餘照送、照回成功並帶 dropped；沒丟就不帶這個鍵", async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const rpc: RpcFn = (_fn, args) => {
+    calls.push(args);
+    return Promise.resolve({ data: { partners: [{ name: "甲", partner_id: "p_" + "a".repeat(20) }] }, error: null });
+  };
+  const r = await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "甲", session_id: S1 }, { name: "" }, { name: "字".repeat(61) }] });
+  assertEquals(r.status, 200);
+  assertEquals(r.body, { ok: true, partners: [{ name: "甲", partner_id: "p_" + "a".repeat(20) }], dropped: ["", "字".repeat(61)] });
+  assertEquals(calls[0].p_windows, [{ name: "甲", session_id: S1, engine: null, model: null }]);
+  // 沒丟：回應與以前逐字相同
+  const ok = await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "甲" }] });
+  assertEquals(JSON.stringify(ok.body), JSON.stringify({ ok: true, partners: [{ name: "甲", partner_id: "p_" + "a".repeat(20) }] }));
+  // 資料庫自己也丟了（新資料庫配舊規則的保險）：dropped 一併帶出，截長
+  const withDb: RpcFn = () => Promise.resolve({ data: { partners: [], dropped: ["x".repeat(200), 3, "乙"] }, error: null });
+  const r2 = await handlePartnerSync({ rpc: withDb }, { id: "T" }, { windows: [{ name: "甲" }] });
+  assertEquals(r2.body, { ok: true, partners: [], dropped: ["x".repeat(80), "乙"] });
+  // #2507：被丟條目的對話編號帶給資料庫（只帶編號、不帶名字），不影響回應的 dropped 格式
+  const rel = await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "甲", session_id: S1 }, { name: "字".repeat(61), session_id: S2 }] });
+  assertEquals(calls[calls.length - 1].p_windows, [{ name: "甲", session_id: S1, engine: null, model: null }, { released: true, session_id: S2 }]);
+  assertEquals((rel.body as { dropped: string[] }).dropped, ["字".repeat(61)]);
+  // 沒有被丟的條目帶編號：送出的內容與以前一樣（沒有 released 項）
+  await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "甲", session_id: S1 }, { name: "" }] });
+  assertEquals(calls[calls.length - 1].p_windows, [{ name: "甲", session_id: S1, engine: null, model: null }]);
+  // 全部壞：照樣呼叫（空名單）並回成功
+  const all = await handlePartnerSync({ rpc }, { id: "T" }, { windows: [{ name: "" }] });
+  assertEquals(all.status, 200);
+  assertEquals(calls[calls.length - 1].p_windows, []);
 });
 
 Deno.test("handlePartnerSync：資料庫還沒套用 migration＝404（橋靜默停用）；其他錯 500；函式回錯照轉", async () => {
