@@ -40,6 +40,7 @@ mod archive_sync;
 mod wait_notice;
 mod outbox;
 mod rename;
+mod roster_notice;
 
 /// 後台節點信箱一次最多回幾封（與 asn_relay_inbox 的 limit 一致）
 const INBOX_PAGE: usize = 50;
@@ -360,6 +361,13 @@ pub struct Core {
     pub roster: Vec<Window>,
     pub roster_ok: bool,
     roster_warned: bool,
+    /// 已經告訴過使用者「名字不合規則、不上傳」的視窗名；名字不在名單了就移除，再壞才會再講（core/roster_notice.rs）
+    roster_bad_told: HashSet<String>,
+    /// 後台回應 `dropped` 列出、已經講過的名字
+    roster_dropped_told: HashSet<String>,
+    /// 名單上傳從什麼時候開始連續失敗（毫秒）、是否已告訴使用者
+    roster_fail_since: Option<u64>,
+    roster_fail_told: bool,
     seen: HashSet<String>,
     /// ack 失敗、等著補的信（見 core/ack_retry.rs）；下次補的時間、目前的間隔
     ack_retry: Vec<String>,
@@ -644,7 +652,7 @@ impl Core {
         outbox.apply_tomb(now, &mut outbox_logs);
         let corr = CorrLog::new(cfg.handoff_dir.clone());
         let mut c = Core {
-            cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, seen: HashSet::new(), pending: vec![],
+            cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_bad_told: HashSet::new(), roster_dropped_told: HashSet::new(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], corr,
             partners: BTreeMap::new(), partner_off: false, partner_warned: false, own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
@@ -1468,9 +1476,13 @@ impl Core {
                 body["inbox_hold_capped"] = json!(true);
             }
         }
+        // 名字不合規則的視窗不會進上傳內容（roster_body_with_procs 濾掉）；這裡告訴使用者，同名只講一次
+        self.note_roster_names();
         match self.relay.api("roster", Some(body)).await {
-            Ok(_) => {
+            Ok(resp) => {
                 self.roster_warned = false;
+                self.note_roster_post(true, now);
+                self.note_roster_dropped(&resp);
                 if flags.is_some() {
                     self.remote_flags_sent = flags;
                 }
@@ -1487,6 +1499,8 @@ impl Core {
                     self.log.line(&format!("roster post failed: {e} (will keep trying quietly)"));
                     self.roster_warned = true;
                 }
+                // 不只記一次 log：連續失敗滿 3 分鐘要讓使用者知道（原文已在上面的 log）
+                self.note_roster_post(false, now);
             }
         }
         self.sync_partners(asn.as_deref()).await;

@@ -458,6 +458,17 @@ pub fn apply_elevated(windows: &mut [Window], elevated: &dyn Fn(u32) -> bool) {
     }
 }
 
+/// 名單裡名字不合 ASN 命名規則（`valid_partner_name`）、因此不會上傳的名字（去重、保持原順序）
+pub fn rejected_names(windows: &[Window]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in windows.iter().filter(|w| !crate::launch::config::valid_partner_name(&w.name)) {
+        if !out.contains(&w.name) {
+            out.push(w.name.clone());
+        }
+    }
+    out
+}
+
 /// roster 動作的請求內容。asn_window＝ASN 自己的視窗名（也列進名單，別台看得到這台的 ASN；engine 標 asn）。
 /// launcher＝遠端開視窗的摘要（profile 名與標籤、cwd 白名單、上限；不含指令），沒有可用設定送 null，仲介就清掉。
 pub fn roster_body(windows: &[Window], asn_window: Option<&str>, launcher: Value) -> Value {
@@ -466,8 +477,11 @@ pub fn roster_body(windows: &[Window], asn_window: Option<&str>, launcher: Value
 
 /// 同 roster_body，另附本機掃到的執行中代理（僅顯示：`kind:"process"`、`receivable:false`）；名字與既有條目相同的略過，不干擾視窗
 pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, launcher: Value, procs: &[super::procscan::ProcAgent]) -> Value {
+    // 名字不合 ASN 命名規則的那一筆不上傳、其餘照傳：後台只要有一筆名字長度不對就整份拒收（#2498）。
+    // 只管上傳這份；轉信用的記憶體名單不動
     let mut agents: Vec<Value> = windows
         .iter()
+        .filter(|w| crate::launch::config::valid_partner_name(&w.name))
         .map(|w| {
             let mut o = json!({ "name": w.name, "status": w.status, "cwd_label": w.cwd_label(), "engine": w.label() });
             if let Some(d) = &w.detail {
