@@ -1,7 +1,7 @@
 // #2498 PR-2 migration 20261128100000_roster_drop_bad_entry.sql：名單裡有一筆不合規則，只丟那一筆、其餘照收，回應多列 dropped（字串陣列＝被丟掉的名字，最多 20 筆、每筆 80 字；沒丟就不帶這個鍵）。
 // 1. 靜態：驗的規則一個字沒改（60／20／80 與四種檢查都還在）；授權屬性不動；回復腳本是上一版（20261117200000）原文；舊版用戶端只讀 ok／count（守門）。
 // 2. 實跑（pglite；沒裝略過）：一筆超長＋兩筆正常 → 兩筆寫進去、dropped 列出那一筆、整體成功；全部正常 → 回應與改之前逐字相同（沒有 dropped）；
-//    全部不合規 → 回成功、名單清空、dropped 列全部；舊 A、B 新傳 A 與超長 B → 只剩 A；dropped 截斷與上限；回復腳本換回舊行為。
+//    全部不合規 → 回成功、不動現有名單（count 0、changed false）、dropped 列全部；舊 A、B 新傳 A 與超長 B → 只剩 A；dropped 截斷與上限；回復腳本換回舊行為。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -141,13 +141,32 @@ test('實跑：dropped 每筆最多 80 字、最多 20 筆，不讓回應撐大�
   assert.ok(JSON.stringify(r).length < 2500)
 })
 
-test('實跑：全部都不合規（名單非空、一筆收不進）→ 回成功、名單清空、dropped 列出全部；與只丟壞的同一套邏輯', { skip }, async () => {
+test('實跑：全部都不合規（名單非空、一筆收不進）→ 不動現有名單，回成功 count 0／changed false／dropped 列出全部', { skip }, async () => {
   const db = await boot()
   await roster(db, [{ name: '原有的' }])
   const r = await roster(db, [{ name: LONG }, { name: '' }])
-  assert.deepEqual([r.error, r.count, r.changed], [undefined, 0, true])
-  assert.deepEqual(r.dropped, [LONG.slice(0, 80), ''])
-  assert.deepEqual(await names(db), [])
+  assert.deepEqual(r, { count: 0, changed: false, bell_topics: [], dropped: [LONG.slice(0, 80), ''] })
+  assert.deepEqual(await names(db), ['原有的'])
+})
+
+// 兩種情況的差異釘住：部分不合規＝被丟的人消失；全部不合規＝舊名單原封不動
+test('實跑：舊 A、B；上傳 A 合規＋B 不合規 → 只剩 A，dropped=[B]', { skip }, async () => {
+  const db = await boot()
+  await roster(db, [{ name: 'A' }, { name: 'B' }])
+  const r = await roster(db, [{ name: 'A' }, { name: 'B'.repeat(61) }])
+  assert.deepEqual(await names(db), ['A'])
+  assert.deepEqual(r.dropped, ['B'.repeat(61)])
+})
+
+test('實跑：舊 A、B；上傳 B、C 都不合規 → A、B 原封不動，dropped=[B, C]，count 0，changed false', { skip }, async () => {
+  const db = await boot()
+  await roster(db, [{ name: 'A', status: 'busy' }, { name: 'B' }])
+  const before = (await db.query('select * from relay.roster order by name')).rows
+  const r = await roster(db, [{ name: 'B'.repeat(61) }, { name: 'C'.repeat(61) }])
+  assert.deepEqual(await names(db), ['A', 'B'])
+  assert.deepEqual((await db.query('select * from relay.roster order by name')).rows, before)
+  assert.deepEqual([r.count, r.changed, r.bell_topics], [0, false, []])
+  assert.deepEqual(r.dropped, ['B'.repeat(61).slice(0, 80), 'C'.repeat(61).slice(0, 80)])
 })
 
 // asn真 要求釘住：這支函式本來就是先刪整份名單再重寫，被丟掉那一筆對應的夥伴會從名單消失

@@ -5,8 +5,9 @@
 -- 回應：照原本成功格式 { count, changed, bell_topics }，不變；有丟東西時才多一個頂層鍵 dropped（沒丟任何一筆就完全不帶這個鍵，成功回應與改之前逐字相同）。
 --   dropped 是字串陣列＝被丟掉那幾筆的原始名字：最多 20 筆（超過的不放、不另加欄位）、每筆截到 80 字（不是字串或沒帶名字＝空字串）。
 --   舊版用戶端只讀 count／changed／bell_topics，多一個鍵會被忽略。
--- 被丟掉的那一筆：這支函式本來就是先刪整份名單再重寫，所以它對應的夥伴會從名單上消失（其餘各筆照常）。
--- 整份都不合規（名單非空、一筆都收不進去）：和「只丟壞的」同一套邏輯——回成功、名單清空、dropped 列出全部（最多 20 筆）。
+-- 部分不合規（至少收下一筆）：這支函式本來就是先刪整份名單再重寫，所以被丟掉那一筆對應的夥伴會從名單上消失（其餘各筆照常）。
+-- 全部不合規（名單非空、一筆都收不進去）：不動資料庫裡現有的名單，回成功 { count:0, changed:false, bell_topics:[], dropped:[…] }。
+--   理由：整台電腦的夥伴消失正是這張要修的問題，所以全部不合規時保留舊名單；部分消失則由電腦端用白話告訴使用者。
 --   空陣列 [] 照舊是合法名單（清空）。
 -- 授權、SECURITY DEFINER、search_path 都不動（create or replace 不改既有的 execute 授權）。
 -- 回復：supabase/sql/rollback/20261128100000_roster_drop_bad_entry_down.sql（換回 20261117200000 的原文）。
@@ -48,6 +49,13 @@ begin
                       when char_length(coalesce(a.v->>'cwd_label', '')) > 80 then 'cwd_label_too_long'
                  end as reason
             from jsonb_array_elements(p_agents) with ordinality as a(v, ord)) c;
+  -- dropped 最多 20 筆（依原順序）
+  select coalesce(jsonb_agg(d.x order by d.o), '[]'::jsonb) into v_dropped
+    from (select e.x, e.o from jsonb_array_elements(v_dropped) with ordinality as e(x, o) order by e.o limit 20) d;
+  -- 全部不合規（名單非空、一筆都收不下）：不動資料庫裡現有的名單，回成功＋dropped；空陣列 [] 不在此列，照舊清空
+  if jsonb_array_length(p_agents) = 0 and jsonb_array_length(v_dropped) > 0 then
+    return jsonb_build_object('count', 0, 'changed', false, 'bell_topics', '[]'::jsonb, 'dropped', v_dropped);
+  end if;
   select coalesce(jsonb_agg(jsonb_build_array(r.name, coalesce(r.status, ''), coalesce(r.detail, '')) order by r.name), '[]'::jsonb)
     into v_old from relay.roster r where r.node = p_node;
   delete from relay.roster where node = p_node;
@@ -90,7 +98,7 @@ begin
   end if;
   v_out := jsonb_build_object('count', v_n, 'changed', v_changed, 'bell_topics', v_topics);
   if jsonb_array_length(v_dropped) > 0 then
-    v_out := v_out || jsonb_build_object('dropped', (select jsonb_agg(d.x) from (select x from jsonb_array_elements(v_dropped) with ordinality as e(x, o) order by o limit 20) d));
+    v_out := v_out || jsonb_build_object('dropped', v_dropped);
   end if;
   return v_out;
 end;
