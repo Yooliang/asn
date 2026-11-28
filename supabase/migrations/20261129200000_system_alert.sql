@@ -10,7 +10,7 @@
 --      前綴「〔系統告警〕設備名：」由本函式寫進內文；設備名取節點表的名字，最多 40 字。「程式：」只留檔名（取最後一個 / 或 \ 之後）。
 --      「時間：」是本函式寫入時的後台時刻（台北時間，到分鐘），不收呼叫端的時間。
 --      設備名、程式、訊號、細節先過 relay.alert_clean：
---      控制字元（含換行、tab）、雙向文字控制字元（U+202A–202E、U+2066–2069，另含 U+200E、U+200F、U+061C）、行分隔字元與〔〕換成空白，連續空白併成一個，依欄位長度截斷。
+--      控制字元（含換行、tab）、雙向文字控制字元（U+202A–202E、U+2066–2069，另含 U+200E、U+200F、U+061C）、零寬字元（U+200B–200D、U+2060、U+FEFF）、行分隔字元與〔〕換成空白，連續空白併成一個，依欄位長度截斷。
 --      組好的內文超過 500 字回 bad_body。
 --   4. 限流（自己數 sys_topic 有值的列，不沿用發言的計數）：每節點每小時 12 則（rate_limited）、每群組每小時 30 則（room_rate_limited）；advisory lock 串行。
 -- 這則訊息沿用系統訊息的既有行為：不叫醒 AI、不算已讀人數、不算未讀（asn_relay_group_list 排除 system），不推播。
@@ -41,7 +41,7 @@ create or replace function relay.alert_clean(p_text text, p_max integer)
  set search_path to ''
 as $function$
   select nullif(btrim(left(btrim(regexp_replace(regexp_replace(coalesce(p_text, ''),
-    E'[\\u0001-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069〔〕]', ' ', 'g'),
+    E'[\\u0001-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u200b-\\u200d\\u2060\\ufeff\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069〔〕]', ' ', 'g'),
     E'\\s+', ' ', 'g')), p_max)), '');
 $function$;
 revoke all on function relay.alert_clean(text, integer) from public, anon, authenticated;
@@ -56,14 +56,14 @@ as $function$
   select case p_code
     when 'post_failed' then '自動發佈沒能把結果貼到群組'
     when 'already_running' then '自動發佈已有另一份在執行，這一輪沒有跑'
-    when 'bad_state' then '自動發佈的狀態檔壞了，需要人處理'
+    when 'bad_state' then '自動發佈的狀態檔讀不出來，需要人處理'
     when 'gh_failed' then '自動發佈呼叫 GitHub 失敗'
     when 'prep_failed' then '自動發佈的發版前準備失敗'
-    when 'pending_bad' then '自動發佈的待處理記錄壞了，需要人處理'
+    when 'pending_bad' then '自動發佈的待處理記錄讀不出來，需要人處理'
     when 'pending_write_failed' then '自動發佈寫不進待處理記錄'
     when 'daemon_stopped' then '自動發佈的常駐程式停了'
     when 'daemon_dead' then '自動發佈的常駐程式沒有心跳，已視為停止運作'
-    when 'daemon_start_failed' then '自動發佈的常駐程式拉不起來'
+    when 'daemon_start_failed' then '自動發佈的常駐程式啟動不了'
     when 'daemon_startup_failed' then '自動發佈的常駐程式啟動後沒有正常運作'
   end;
 $function$;

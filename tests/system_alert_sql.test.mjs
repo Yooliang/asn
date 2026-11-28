@@ -113,11 +113,12 @@ const readAs = (db, { node, room, signed }) =>
   rpc(db, 'asn_relay_group_read', { p_node: node, p_agent: null, p_room: room, p_since: null, p_limit: 200, p_owner: false, p_tail: true, p_mark: false, p_signed_user: signed })
 const ch = (...cps) => cps.map(c => String.fromCodePoint(c)).join('')
 // 內文裡不該留下的字元：換行、控制字元、雙向文字控制字元、行分隔字元、〔〕（只有開頭的前綴那一組例外）
-const BAD_RANGES = [[0x00, 0x1f], [0x7f, 0x9f], [0x61c, 0x61c], [0x200e, 0x200f], [0x2028, 0x2029], [0x202a, 0x202e], [0x2066, 0x2069]]
+const BAD_RANGES = [[0x00, 0x1f], [0x7f, 0x9f], [0x61c, 0x61c], [0x200b, 0x200f], [0x2028, 0x2029], [0x2060, 0x2060], [0xfeff, 0xfeff], [0x202a, 0x202e], [0x2066, 0x2069]]
 const BAD_CHARS = new RegExp('[' + BAD_RANGES.map(([a, b]) => String.fromCodePoint(a) === '\0' ? '\\u0000-\\u001f' : `\\u{${a.toString(16)}}-\\u{${b.toString(16)}}`).join('') + ']', 'u')
 const DANGEROUS = [
   ['換行', 0x0a], ['歸位', 0x0d], ['tab', 0x09], ['控制字元 0x01', 0x01], ['刪除字元 0x7f', 0x7f], ['控制字元 0x85', 0x85],
   ['行分隔 U+2028', 0x2028], ['段分隔 U+2029', 0x2029], ['U+200E', 0x200e], ['U+200F', 0x200f], ['U+061C', 0x61c],
+  ['零寬 U+200B', 0x200b], ['零寬 U+200C', 0x200c], ['零寬 U+200D', 0x200d], ['零寬 U+2060', 0x2060], ['零寬 U+FEFF', 0xfeff],
   ...[0x202a, 0x202b, 0x202c, 0x202d, 0x202e].map(c => [`雙向 U+${c.toString(16).toUpperCase()}`, c]),
   ...[0x2066, 0x2067, 0x2068, 0x2069].map(c => [`雙向 U+${c.toString(16).toUpperCase()}`, c]),
 ]
@@ -361,6 +362,9 @@ async function scnNodeLimit(db) {
   assert.deepEqual(await alert(db, { room }), { error: 'rate_limited' })
   assert.deepEqual(await alert(db, { room: room2 }), { error: 'rate_limited' }, '跨群組合計')
   assert.equal((await alertRows(db, room)).length + (await alertRows(db, room2)).length, 12)
+  // 限流數的欄位（from_member）與寫入的寄件值同為節點鍵
+  const senders = [...await alertRows(db, room), ...await alertRows(db, room2)].map(x => x.from_member)
+  assert.deepEqual(senders, Array(12).fill(W1))
   assert.equal((await alert(db, { node: W3, room })).ok, true, '別的節點不受影響')
   await db.exec(`update relay.room_messages set at = now() - interval '2 hours' where sys_topic is not null and from_member = '${W1}'`)
   assert.equal((await alert(db, { room })).ok, true, '超過一小時的不算')
@@ -467,6 +471,9 @@ const mutants = [
   ['不清 U+202A–202E', scnDangerousChars, cut('\\\\u202a-\\\\u202e', '')],
   ['不清 U+2066–2069', scnDangerousChars, cut('\\\\u2066-\\\\u2069', '')],
   ['不清 U+200E、U+200F、U+061C', scnDangerousChars, cut('\\\\u061c\\\\u200e\\\\u200f', '')],
+  ['不清零寬字元 U+200B–200D', scnDangerousChars, cut('\\\\u200b-\\\\u200d', '')],
+  ['不清 U+2060', scnDangerousChars, cut('\\\\u2060', '')],
+  ['不清 U+FEFF', scnDangerousChars, cut('\\\\ufeff', '')],
   ['不併空白', scnDangerousChars, cut("E'\\\\s+', ' ', 'g'", "E'q{99}', ' ', 'g'")],
   ['不清〔〕（前綴可被偽造）', scnPrefixFixed, cut('\\\\u2066-\\\\u2069〔〕]', '\\\\u2066-\\\\u2069]')],
   ['訊號欄位不清理', scnDangerousChars, cut('relay.alert_clean(p_signal, 60)', 'p_signal')],
