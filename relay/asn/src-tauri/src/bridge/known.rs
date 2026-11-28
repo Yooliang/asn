@@ -180,6 +180,19 @@ impl Known {
         }
     }
 
+    /// 同一段對話（對話編號 `session`）在存檔裡最後一個合規的名字：同對話的列裡挑最後看到的、名字合 ASN 規則的那一列
+    /// （#2498，出口 `name_gate` 的冷啟動來源）。對話編號空、或沒有合規的列＝None
+    pub fn last_good_for(&self, session: &str) -> Option<String> {
+        if session.is_empty() {
+            return None;
+        }
+        self.names
+            .iter()
+            .filter(|(n, _)| super::name_gate::is_compliant(n) && self.facts.get(*n).is_some_and(|f| f.session == session))
+            .max_by_key(|(_, (_, seen))| *seen)
+            .map(|(n, _)| n.clone())
+    }
+
     /// 所有認得的名字與接回資料（沒有資料的是空的）
     pub fn entries(&self) -> Vec<KnownEntry> {
         self.names.iter().map(|(n, (e, seen))| KnownEntry { name: n.clone(), engine: e.clone(), facts: self.facts.get(n).cloned().unwrap_or_default(), seen: *seen }).collect()

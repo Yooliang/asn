@@ -22,7 +22,7 @@ pub(super) fn show_name(name: &str) -> String {
 
 impl Core {
     /// 使用者看得到的一行：bridge.log 一定寫，桌面版另寫 ui.log
-    fn tell_user(&self, line: &str) {
+    pub(super) fn tell_user(&self, line: &str) {
         self.log.line(line);
         #[cfg(feature = "gui")]
         {
