@@ -18,11 +18,6 @@ pub(crate) enum Source {
     Rejected,
 }
 
-/// 名字能不能放進啟動參數、視窗名：只認既有的夥伴名字規則（唯一一份，不另寫）
-pub(crate) fn usable_name(name: &str) -> bool {
-    super::config::valid_partner_name(name)
-}
-
 /// 視窗現在的名字不合規則、因此不能重開時給使用者看的白話（不放名字原文）
 pub(crate) const NAME_RULE_TEXT: &str = "這個視窗的名字不合 ASN 的命名規則，請先把它改成只用中文字、英文字母、數字和連字號（-）、最多 40 字、第一個字不能是連字號，再試一次";
 
@@ -90,7 +85,7 @@ pub(crate) fn resume_name(projects_root: &Path, session: &str, cwd: Option<&str>
         return fallback(Source::Unreadable);
     };
     match super::resume::last_title(&path).map(|(n, _)| n).filter(|n| !n.trim().is_empty()) {
-        Some(current) if !usable_name(&current) => {
+        Some(current) if !crate::bridge::name_gate::is_compliant(&current) => {
             // 不寫現名原文。刻意帶 -n <存檔名>：把不合規則的名字改回 ASN 認得的名字
             elog!("[接回] 現名不合規則，接回時改回存檔名：對話 {session}");
             ResumeName { name: stored.to_string(), pass_n: true, source: Source::Rejected }
@@ -124,7 +119,7 @@ pub(crate) fn projects_root_real() -> Option<PathBuf> {
 /// `--remote-control <值>` 的值一律換成 name。其餘參數原樣。只有接回路徑用（開新夥伴不經這裡）
 /// 組參數這一步再驗一次：名字不合規則就不放進 `-n`（整組拿掉）、`--remote-control` 保留原值，並記一行 log（不寫名字原文）
 pub(crate) fn apply_to_args(args: &[String], rn: &ResumeName) -> Vec<String> {
-    let ok = usable_name(&rn.name);
+    let ok = crate::bridge::name_gate::is_compliant(&rn.name);
     if !ok {
         elog!("[接回] 名字不合規則，不放進啟動參數");
     }
@@ -232,8 +227,9 @@ mod tests {
     /// 提示文字不能比實際規則寬：照規則實際允許的字元與長度寫
     #[test]
     fn 名字不合規則就不用_提示文字照規則寫() {
-        assert!(usable_name("中文abc-123") && usable_name(&"長".repeat(40)));
-        assert!(!usable_name(&"長".repeat(41)) && !usable_name("-開頭") && !usable_name("底_線") && !usable_name("含 空格"));
+        use crate::bridge::name_gate::is_compliant;
+        assert!(is_compliant("中文abc-123") && is_compliant(&"長".repeat(40)));
+        assert!(!is_compliant(&"長".repeat(41)) && !is_compliant("-開頭") && !is_compliant("底_線") && !is_compliant("含 空格"));
         for must in ["中文字", "英文字母", "數字", "連字號", "最多 40 字", "第一個字不能是連字號"] {
             assert!(NAME_RULE_TEXT.contains(must), "{must}");
         }

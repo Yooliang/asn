@@ -1371,7 +1371,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 只看對照表，不叫 wezterm（聊天頁一打開就問，要快），只回是或否（不回、不記窗格編號或路徑）；
     /// 名字不合夥伴名規則、更新前開的（第 1 階段自己的視窗）、終端面板開的、沒開 mux 模式都回 false
     pub fn partner_in_service(&self, name: &str) -> bool {
-        if !self.use_mux || !super::config::valid_partner_name(name) {
+        if !self.use_mux || !crate::bridge::name_gate::is_compliant(name) {
             return false;
         }
         let g = self.inner.lock().unwrap();

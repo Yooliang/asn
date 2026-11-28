@@ -177,7 +177,7 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、名�
   const term = read('src-tauri', 'src', 'launch', 'term.rs')
   const body = term.split('pub fn partner_in_service(&self, name: &str) -> bool {')[1]?.split('\n    }\n')[0]
   assert.ok(body, '找不到 partner_in_service')
-  assert.match(body, /super::config::valid_partner_name\(name\)/, '名字照夥伴名規則驗')
+  assert.match(body, /crate::bridge::name_gate::is_compliant\(name\)/, '名字照夥伴名規則驗（問名字出口）')
   for (const bad of ['wez(', 'pane_exit', 'pane_id', '.sock', 'persist', 'elog', 'println', 'dir()']) {
     assert.ok(!body.includes(bad), `不叫 wezterm、不回不記窗格編號或路徑：${bad}`)
   }

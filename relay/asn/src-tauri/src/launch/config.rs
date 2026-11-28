@@ -16,6 +16,8 @@ pub fn launcher_config_path() -> PathBuf {
         .unwrap_or_else(|| relay_home().join("launcher.json"))
 }
 
+/// 夥伴名字規則的本體。正式碼不准直接呼叫它，一律問 `bridge::name_gate::is_compliant`（唯一出口，#2498 3c-1）；
+/// 守門：`bridge/name_gate.rs` 的 `守門_名字規則只有一個出口`
 pub fn valid_partner_name(name: &str) -> bool {
     if name.is_empty() || name.chars().count() > 40 {
         return false;
@@ -173,7 +175,7 @@ pub struct LaunchReq<'a> {
 }
 
 pub fn check_launch(config: &LaunchConfig, req: &mut LaunchReq<'_>, recent: &[u64], now_ms: u64) -> Result<(), String> {
-    if !valid_partner_name(req.name) {
+    if !crate::bridge::name_gate::is_compliant(req.name) {
         return Err("視窗名格式不對".into());
     }
     let prof = config.profiles.get(req.profile).ok_or_else(|| format!("沒有這個啟動設定：{}", req.profile))?;
