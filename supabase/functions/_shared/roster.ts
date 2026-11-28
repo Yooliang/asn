@@ -22,6 +22,21 @@ export function rosterDropped(data: unknown): string[] {
   return l.filter((d): d is string => typeof d === "string").slice(0, 20).map((d) => [...d].slice(0, 80).join(""));
 }
 
+/** #2498：只留資料庫真的收下的名單條目。名字截到 80 字（同 rosterDropped）後在 dropped 裡＝被丟掉；沒有 dropped＝原樣全部留下。名字不是字串的條目不會被丟掉（資料庫的丟棄只針對字串名） */
+export function acceptedRosterAgents<T>(agents: T[], dropped: string[]): T[] {
+  if (dropped.length === 0) return agents;
+  const gone = new Set(dropped);
+  return agents.filter((a) => {
+    const n = (a as { name?: unknown } | null)?.name;
+    return typeof n !== "string" || !gone.has([...n].slice(0, 80).join(""));
+  });
+}
+
+/** #2498：全部不合規＝上傳名單不是空的、資料庫有丟東西、而且一筆都沒收下（count 0，資料庫保留舊名單）。這時不能拿上傳的名字去改名或自動入群 */
+export function rosterAllDropped(uploaded: number, dropped: string[], count: unknown): boolean {
+  return uploaded > 0 && dropped.length > 0 && count === 0;
+}
+
 // 上下文已用百分比：只收 0～100 的有限數字（四捨五入成整數），其餘＝null，不因此拒絕整份名單
 export function contextPct(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null;
