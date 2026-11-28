@@ -2844,6 +2844,19 @@ mod slash_it {
         assert!(h.core.log.has("slash_command"), "寫了 log");
     }
 
+    /// #2498 3b-3：名單上是 ASN 用的名字（T-戊），視窗現名是 T-乙。本人從手機寄 /指令給 T-戊，橋要靠 Core 給 PartnerOps 的對照快照找到那個視窗
+    #[tokio::test]
+    async fn 名單用_asn_用的名字_斜線指令找得到視窗_控制檔寫在它的對話編號() {
+        let mut h = rig(10_000).await;
+        with_mod(&h, "sid-b");
+        h.core.test_replace_name_map(vec![("T-戊".to_string(), "T-乙".to_string())]);
+        h.core.test_show_effective_names();
+        h.fr.put(owner(1, "/compact", "T-戊"));
+        h.core.pull("test", T0).await;
+        assert!(until(|| control_file(&h, "sid-b").is_some()).await, "T-戊 找得到現名 T-乙 的視窗，寫了控制檔：{:?}", h.said());
+        assert!(h.said().is_empty(), "指令不當文字投遞：{:?}", h.said());
+    }
+
     /// #472：外掛寫狀態檔時橋剛好讀到寫到一半（空檔），不能當成外掛沒了；一直是壞檔才算
     #[tokio::test]
     async fn 狀態檔讀到寫到一半_先等下一輪_外掛回報照常成功() {

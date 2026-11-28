@@ -446,6 +446,9 @@ pub(crate) struct PartnerOps {
     dirs: OpsDirs,
     /// (視窗名, pid) 是收發室視窗或 ASN 自己的視窗就回 true
     protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync>,
+    /// 名字對照表的快照（副本）：只由 Core 每輪重算之後經 `set_names` 整份換掉（#2498 3b-3）。
+    /// 手機傳來的是名單上的名字（開關打開後是 ASN 用的名字），找視窗時靠它對回現名；空表＝照現名比
+    names: Mutex<super::name_map::NameMap>,
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<HashSet<String>>,
@@ -477,6 +480,7 @@ impl PartnerOps {
             env,
             dirs,
             protect,
+            names: Mutex::new(Default::default()),
             off: AtomicBool::new(false),
             warned: AtomicBool::new(false),
             seen: Mutex::new(HashSet::new()),
@@ -487,6 +491,46 @@ impl PartnerOps {
             grok_home: Mutex::new(None),
             closed: Mutex::new(Vec::new()),
             compact: Mutex::new(Default::default()),
+        })
+    }
+
+    /// 換上這一輪的名字對照（唯一的寫入口；只給 `Core::replace_name_map` 與 `Core::set_partner_ops` 用）
+    pub(crate) fn set_names(&self, m: super::name_map::NameMap) {
+        *self.names.lock().unwrap_or_else(|e| e.into_inner()) = m;
+    }
+
+    fn names(&self) -> super::name_map::NameMap {
+        self.names.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 這台電腦活著的互動式 Claude 視窗裡，現名或 ASN 用的名字對得上 `name` 的：(pid, sessionId, 現名)。
+    /// 找目標（`find_target`、`command_target`）共用。
+    /// 只用 sessions 檔找，現名一定是檔裡的值（不是手機傳來的字串）
+    fn live_hits(&self, name: &str) -> Vec<(u32, String, String)> {
+        let os = self.env.os();
+        let table = os.processes();
+        let names = self.names();
+        console::read_sessions(&self.dirs.sessions)
+            .iter()
+            .filter(|s| s.get("name").and_then(Value::as_str).is_some_and(|raw| names.window_is(raw, name)))
+            .filter(|s| s.get("kind").and_then(Value::as_str).map(|k| k == "interactive").unwrap_or(true))
+            .filter(|s| self.session_live(s, &table))
+            .filter_map(|s| {
+                let pid = u32::try_from(s.get("pid").and_then(Value::as_u64)?).ok()?;
+                Some((pid, s.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string(), s.get("name").and_then(Value::as_str)?.to_string()))
+            })
+            .filter(|(p, _, _)| *p != 0 && os.alive(*p))
+            .collect()
+    }
+
+    /// 這個名字（現名或 ASN 用的名字）現在有沒有活著的 Claude 視窗（只看程序活著，不看 kind／session_live，與舊的撞名檢查一致）。
+    /// `except_pid`：不算這一個視窗（改名時目標自己的 ASN 用的名字不能擋住自己）
+    fn claude_name_taken(&self, name: &str, except_pid: Option<u32>) -> bool {
+        let os = self.env.os();
+        let names = self.names();
+        console::read_sessions(&self.dirs.sessions).iter().any(|s| {
+            let pid = s.get("pid").and_then(Value::as_u64);
+            s.get("name").and_then(Value::as_str).is_some_and(|raw| names.window_is(raw, name)) && pid.is_some_and(|p| p != 0 && except_pid.map_or(true, |e| u64::from(e) != p) && os.alive(p as u32))
         })
     }
 
@@ -547,8 +591,7 @@ impl PartnerOps {
         if (self.protect)(&op.name, 0) {
             return failed(PROTECTED);
         }
-        let os = self.env.os();
-        if console::read_sessions(&self.dirs.sessions).iter().any(|s| s.get("name").and_then(Value::as_str) == Some(op.name.as_str()) && s.get("pid").and_then(Value::as_u64).map(|p| p != 0 && os.alive(p as u32)).unwrap_or(false)) {
+        if self.claude_name_taken(&op.name, None) {
             return failed("有同名的 Claude 視窗，無法確定是哪一個，請先在電腦上處理");
         }
         match op.op.as_str() {
@@ -640,7 +683,13 @@ impl PartnerOps {
     fn name_taken_ci(&self, name: &str) -> bool {
         let os = self.env.os();
         let same = |n: Option<&str>| n.is_some_and(|n| n.eq_ignore_ascii_case(name));
-        let claude = console::read_sessions(&self.dirs.sessions).iter().any(|s| same(s.get("name").and_then(Value::as_str)) && s.get("pid").and_then(Value::as_u64).map(|p| os.alive(p as u32)).unwrap_or(false));
+        // 現名或 ASN 用的名字任一撞到都算（不分大小寫那一路照舊，另外加上「同一個名字」的判斷）
+        let names = self.names();
+        let claude = console::read_sessions(&self.dirs.sessions).iter().any(|s| {
+            let raw = s.get("name").and_then(Value::as_str);
+            (same(raw) || same(raw.map(|r| names.effective_of_raw(r)).as_deref()) || raw.is_some_and(|r| names.window_is(r, name)))
+                && s.get("pid").and_then(Value::as_u64).map(|p| os.alive(p as u32)).unwrap_or(false)
+        });
         let pi_dir = super::engines::pi::windows_dir(&self.env.pi_home());
         let pi = super::engines::pi::read_windows(&pi_dir, self.env.now_ms(), |p| os.alive(p)).iter().any(|w| same(Some(w.name.as_str())));
         // 等本人按確認的夥伴視窗（還沒有 sessions 檔）也占著名字（#1636）
@@ -658,9 +707,10 @@ impl PartnerOps {
     /// 保留這個呼叫是為了日後 pi 的列帶名字時兩條路一致。
     /// pi 正在忙時改名會排隊、照樣回成功：一排上隊就同步，因為 ASN 已回報改名成功、名單也是新名，對照表跟著換才對得上。
     /// 已知窗口：pi 這一輪還沒做完就當掉或被關掉時，排隊的改名沒做成，pi 留著舊名、對照表卻已是新名（要不要處理見 #2475）
-    fn relabel_if_ok(&self, op: &Op, r: OpResult) -> OpResult {
+    /// `old` 是改名前視窗真正的名字（現名）；手機傳來的名字可能是 ASN 用的名字，不能拿去對終端對照表（3b-3）
+    fn relabel_if_ok(&self, op: &Op, old: &str, r: OpResult) -> OpResult {
         if r.status == "ok" {
-            self.env.relabel_terminal(&op.name, &op.new_name);
+            self.env.relabel_terminal(old, &op.new_name);
         }
         r
     }
@@ -672,7 +722,7 @@ impl PartnerOps {
         }
         if op.op == "rename" {
             let r = self.rename_pi(op);
-            return self.relabel_if_ok(op, r);
+            return self.relabel_if_ok(op, &op.name, r);
         }
         if op.op != "model" {
             return failed("pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放");
@@ -703,7 +753,7 @@ impl PartnerOps {
             return failed(CONSENT_OFF);
         }
         let os = self.env.os();
-        let claude_taken = console::read_sessions(&self.dirs.sessions).iter().any(|s| s.get("name").and_then(Value::as_str) == Some(new) && s.get("pid").and_then(Value::as_u64).map(|p| os.alive(p as u32)).unwrap_or(false));
+        let claude_taken = self.claude_name_taken(new, None);
         let pi_taken = super::engines::pi_control::window_session_id(&self.env.pi_home(), new, self.env.now_ms(), |p| os.alive(p)).is_some();
         let acp_taken = self.acp_admin().is_some_and(|a| a.has_worker(new));
         if claude_taken || pi_taken || acp_taken {
@@ -843,7 +893,7 @@ impl PartnerOps {
     /// 這台電腦上有沒有這個名字的視窗（Claude 視窗、pi 視窗、內建通道工作者）
     fn name_taken_here(&self, name: &str) -> bool {
         let os = self.env.os();
-        let claude = console::read_sessions(&self.dirs.sessions).iter().any(|s| s.get("name").and_then(Value::as_str) == Some(name) && s.get("pid").and_then(Value::as_u64).map(|p| os.alive(p as u32)).unwrap_or(false));
+        let claude = self.claude_name_taken(name, None);
         let pi = super::engines::pi_control::window_session_id(&self.env.pi_home(), name, self.env.now_ms(), |p| os.alive(p)).is_some();
         claude || pi || self.acp_admin().is_some_and(|a| a.has_worker(name)) || crate::launch::awaiting::real_holds_name(name, false)
     }
@@ -1047,8 +1097,9 @@ impl PartnerOps {
             "info" => self.info(&target),
             "close" => self.close(&target),
             "rename" => {
+                let old = target.name.clone();
                 let r = self.rename(op, target);
-                self.relabel_if_ok(op, r)
+                self.relabel_if_ok(op, &old, r)
             }
             "model" => self.model(op, target),
             _ => self.handover(op, target),
@@ -1057,24 +1108,20 @@ impl PartnerOps {
 
     /// 守門 1、2、5：只靠 sessions/<pid>.json 的名字找出唯一一個活著的互動式視窗，再用「名字＋sessionId＋pid」重新確認。
     /// 命令列只在確認過的 pid 上讀（看是不是 claude、取啟動參數），絕不拿來找程序。
+    ///
+    /// `name` 是手機傳來的名字：視窗現名或 ASN 用的名字任一對上都找得到（#2498 3b-3）；找到之後交給保護名單與 `switch::resolve`
+    /// 的一律是 sessions 檔裡的**現名**（`resolve` 會拿名字再確認一次）。目標名字合不合 ASN 的命名規則不擋（改名是離開「名字待改」的正路），
+    /// 它只拿來比對，不會被拿去組指令或參數
     fn find_target(&self, name: &str) -> Result<switch::Target, String> {
         let os = self.env.os();
-        let table = os.processes();
-        let sessions = console::read_sessions(&self.dirs.sessions);
-        let hits: Vec<(u32, String)> = sessions
-            .iter()
-            .filter(|s| s.get("name").and_then(Value::as_str) == Some(name))
-            .filter(|s| s.get("kind").and_then(Value::as_str).map(|k| k == "interactive").unwrap_or(true))
-            .filter(|s| self.session_live(s, &table))
-            .filter_map(|s| Some((u32::try_from(s.get("pid").and_then(Value::as_u64)?).ok()?, s.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string())))
-            .filter(|(p, _)| *p != 0 && os.alive(*p))
-            .collect();
-        if hits.iter().any(|(p, _)| (self.protect)(name, *p)) || (self.protect)(name, 0) {
+        let hits = self.live_hits(name);
+        // 保護名單比的是視窗現名（收發室與 ASN 視窗的名字就是它們的 sessions 現名）；手機給的名字也一併擋，只會多擋、不會少擋
+        if hits.iter().any(|(p, _, raw)| (self.protect)(raw, *p) || (self.protect)(name, *p)) || (self.protect)(name, 0) {
             return Err(PROTECTED.into());
         }
         match hits.len() {
             0 => Err("找不到這個夥伴的 Claude 視窗（可能已經關了）".into()),
-            1 => switch::resolve(os, &self.dirs.sessions, name, Some((hits[0].0, &hits[0].1))),
+            1 => switch::resolve(os, &self.dirs.sessions, &hits[0].2, Some((hits[0].0, &hits[0].1))),
             _ => Err("有不只一個同名的視窗，無法確定是哪一個，請先在電腦上處理".into()),
         }
     }
@@ -1252,17 +1299,8 @@ impl PartnerOps {
     /// 這個視窗現在能不能收 /指令：只有「名單上唯一一個活著的互動式 Claude 視窗，而且有有效的外掛狀態檔」才回它的 sessionId。
     /// 收發室視窗與 ASN 自己的視窗一律不行。
     pub(crate) fn command_target(&self, name: &str) -> Option<String> {
-        let os = self.env.os();
-        let table = os.processes();
-        let hits: Vec<(u32, String)> = console::read_sessions(&self.dirs.sessions)
-            .iter()
-            .filter(|s| s.get("name").and_then(Value::as_str) == Some(name))
-            .filter(|s| s.get("kind").and_then(Value::as_str).map(|k| k == "interactive").unwrap_or(true))
-            .filter(|s| self.session_live(s, &table))
-            .filter_map(|s| Some((u32::try_from(s.get("pid").and_then(Value::as_u64)?).ok()?, s.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string())))
-            .filter(|(p, _)| *p != 0 && os.alive(*p))
-            .collect();
-        if hits.len() != 1 || (self.protect)(name, hits[0].0) || (self.protect)(name, 0) {
+        let hits = self.live_hits(name);
+        if hits.len() != 1 || (self.protect)(&hits[0].2, hits[0].0) || (self.protect)(name, hits[0].0) || (self.protect)(name, 0) {
             return None;
         }
         let sid = hits[0].1.clone();
@@ -1533,8 +1571,8 @@ impl PartnerOps {
         if new == t.name {
             return failed("新名字和目前的一樣");
         }
-        let taken = console::read_sessions(&self.dirs.sessions).iter().any(|s| s.get("name").and_then(Value::as_str) == Some(new) && s.get("pid").and_then(Value::as_u64).map(|p| self.env.os().alive(p as u32)).unwrap_or(false));
-        if taken {
+        // 現名或 ASN 用的名字撞到別的活視窗都不行；目標自己的 ASN 用的名字不算（改成它正是離開「名字待改」的做法）
+        if self.claude_name_taken(new, Some(t.pid)) {
             return failed(format!("已經有叫「{}」的視窗", clean(new, 40)));
         }
         if !self.env.allow_remote() {
