@@ -65,6 +65,8 @@ impl Want {
 #[derive(Default)]
 pub struct RemoteViews {
     open: Mutex<HashMap<String, Want>>,
+    /// 那台傳來的結束原因代碼（#2518）。回報迴圈結束時讀它，畫面就能講白話
+    ends: Mutex<HashMap<String, String>>,
 }
 
 impl RemoteViews {
@@ -88,8 +90,23 @@ impl RemoteViews {
             }
         }
     }
+    /// 那台說它結束了（原因代碼）：記下來並讓回報迴圈馬上收。本人已經按結束的、不在登記裡的不理（不蓋掉本人的結束）
+    pub fn set_end(&self, id: &str, code: &str) {
+        let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(v) = open.get_mut(id) {
+            if *v != Want::Ended {
+                *v = Want::Ended;
+                self.ends.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), code.to_string());
+            }
+        }
+    }
+    /// 取走那台傳來的結束原因代碼（沒有就是 None）
+    pub fn take_end(&self, id: &str) -> Option<String> {
+        self.ends.lock().unwrap_or_else(|e| e.into_inner()).remove(id)
+    }
     pub fn remove(&self, id: &str) {
         self.open.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        self.ends.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
     }
 }
 
@@ -145,7 +162,13 @@ pub fn end_text(reason: &str) -> &'static str {
         "expired" => "時間到了，要再看請再按一次",
         "viewer_ended" | "ended" => "已經結束",
         "bad_frames" => "收到的畫面一直解不開，已經結束",
-        "input_stalled" => "網路不穩，打字已經停止，最後幾個字可能沒送到",
+        "input_stalled" | "input_stopped" => "網路不穩，打字已經停止，最後幾個字可能沒送到",
+        "read_failed" => "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次",
+        "seal_failed" => "那台電腦這次沒能把畫面傳過來，請稍後再看一次；一直這樣的話，請重新啟動那台的 ASN",
+        "ctl_lost" => "那台電腦連不上伺服器，已經停止傳畫面，等它連上網路後再看一次",
+        "not_allowed" => "那台電腦剛剛關掉了允許別台查看，這次觀看已經結束",
+        "session_gone" => "那台電腦找不到這次觀看，已經結束，請再看一次",
+        "input_idle" => "太久沒有打字，這次已經結束",
         _ => "這次觀看結束了",
     }
 }
@@ -156,6 +179,14 @@ pub fn frame_wire(event: &str, payload: &serde_json::Value) -> Option<String> {
         return None;
     }
     payload.get("w").and_then(serde_json::Value::as_str).map(str::to_string)
+}
+
+/// 那台傳來的結束訊號（#2518）：事件名要對、解得開、序號比收過的新，才回結束原因代碼；舊版電腦不會送，收不到就照舊靠後台回報
+pub fn receive_end(rx: &mut DReceiver, event: &str, payload: &serde_json::Value) -> Option<String> {
+    if event != crate::view_frame::END_NOTICE_EVENT {
+        return None;
+    }
+    rx.receive_end(payload.get("w").and_then(serde_json::Value::as_str)?)
 }
 
 /// 解出來的畫面交給畫面前要做的事：解密、擋重放、再過濾（DReceiver），回要顯示的畫面或要結束
@@ -224,6 +255,60 @@ mod tests {
         assert_eq!(end_text("input_off"), "這台沒有開啟遠端打字（到那台的「設定 → 視窗與系統匣」，打開「允許遠端在這台打字」）");
         assert_ne!(end_text("input_off"), end_text("rejected"), "沒開啟遠端打字要有自己的一句話");
         assert!(end_text("held_prompt").starts_with("對方畫面出現需要本人確認的框，這次觀看和遠端輸入都已經結束"));
+    }
+
+    #[test]
+    fn 那台說它結束了_記下原因_畫面講白話_本人先按結束的不被蓋掉_2518() {
+        let v = RemoteViews::default();
+        v.add("s1").unwrap();
+        v.set_end("s1", "read_failed");
+        assert_eq!(v.want("s1"), Want::Ended, "回報迴圈下一秒就收");
+        assert_eq!(v.take_end("s1").as_deref(), Some("read_failed"));
+        assert_eq!(v.take_end("s1"), None);
+        v.add("s2").unwrap();
+        v.set("s2", Want::Ended);
+        v.set_end("s2", "read_failed");
+        assert_eq!(v.take_end("s2"), None, "本人先按結束：不蓋掉");
+        v.set_end("沒有", "read_failed");
+        assert_eq!(v.take_end("沒有"), None);
+        v.add("s3").unwrap();
+        v.set_end("s3", "expired");
+        v.remove("s3");
+        assert_eq!(v.take_end("s3"), None);
+        // 白話：不帶英文代碼，要說發生什麼、可以怎麼做
+        assert_eq!(end_text("read_failed"), "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次");
+        for code in ["read_failed", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "input_idle", "input_stopped"] {
+            let t = end_text(code);
+            assert_ne!(t, end_text("沒有這個代碼"), "{code} 要有自己的一句話");
+            assert!(!t.contains('_') && t.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{t}");
+        }
+    }
+
+    #[test]
+    fn 收結束訊號_只認_end_事件_金鑰對得上才算_2518() {
+        use crate::view_handshake::test_key;
+        let a = test_key(7);
+        let mut rx = DReceiver::new(test_key(7), "s1");
+        let w = crate::view_frame::seal_end(&a, "s1", 4, "read_failed").unwrap();
+        assert_eq!(receive_end(&mut rx, "frame", &json!({ "w": w })), None, "frame 事件不是結束訊號");
+        assert_eq!(receive_end(&mut rx, "end", &json!({ "x": w })), None);
+        assert_eq!(receive_end(&mut rx, "end", &json!({ "w": "亂寫的" })), None);
+        assert_eq!(receive_end(&mut rx, "end", &json!({ "w": w })).as_deref(), Some("read_failed"));
+        let forged = crate::view_frame::seal_end(&test_key(9), "s1", 9, "read_failed").unwrap();
+        assert_eq!(receive_end(&mut rx, "end", &json!({ "w": forged })), None, "別人偽造的不算");
+    }
+
+    #[test]
+    fn 守門_電腦和手機兩條背景都收結束訊號_結束時優先用那台說的原因_2518() {
+        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let d = include_str!("view_d.rs").replace("\r\n", "\n");
+        let desk = lib.split("\nfn start_remote_view(").nth(1).expect("有 start_remote_view").split("\n}\n").next().unwrap();
+        let phone = d.split("async fn run_view<").nth(1).expect("有 run_view").split("\n#[cfg(test)]").next().unwrap();
+        for (name, body) in [("電腦", desk), ("手機", phone)] {
+            assert!(body.contains("view_remote::receive_end("), "{name}：要收結束訊號");
+            assert!(body.contains(".set_end(&id2"), "{name}：收到要記下原因並收掉");
+            assert!(body.contains("views.take_end(&id)") && body.contains("peer_end.unwrap_or(reason)"), "{name}：結束時用那台說的原因");
+        }
     }
 
     #[test]

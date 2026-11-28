@@ -294,6 +294,11 @@ async fn run_view<B: ViewBackend, S: ViewSink>(b: Arc<B>, sink: Arc<S>, views: A
                         let (sink2, views2, id2, seen) = (sink.clone(), views.clone(), id.clone(), frames_seen.clone());
                         crate::rt::spawn(crate::bell::run_channel(url.clone(), topic.clone(), send.is_some(), send, async move { let _ = stop.await; }, move |ev| {
                             let crate::bell::Event::Broadcast { event, payload } = ev else { return };
+                            // 那台先說它結束了（#2518）：記下原因讓回報迴圈馬上收，畫面講白話，不用等下一次回報
+                            if let Some(code) = view_remote::receive_end(&mut rx, event, payload) {
+                                views2.set_end(&id2, &code);
+                                return;
+                            }
                             let Some(w) = view_remote::frame_wire(event, payload) else { return };
                             match view_remote::receive(&mut rx, &w) {
                                 view_remote::Show::Frame(f) => {
@@ -344,8 +349,10 @@ async fn run_view<B: ViewBackend, S: ViewSink>(b: Arc<B>, sink: Arc<S>, views: A
     }
     drop(stop_tx.take());
     let frames = frames_seen.load(std::sync::atomic::Ordering::Relaxed);
+    let peer_end = views.take_end(&id);
     views.remove(&id);
-    let reason = if stalled { "input_stalled".to_string() } else { reason };
+    // 那台自己說的結束原因，比後台籠統的「failed」準；打字網路不穩另有說法
+    let reason = if stalled { "input_stalled".to_string() } else { peer_end.unwrap_or(reason) };
     sink.emit(END_EVENT, json!({ "id": id, "text": view_remote::end_text(&reason) }));
     sink.log(format!("{} info [ASN] remote-view end reason={reason} frames={frames}", iso_secs(crate::auth::now_ms() as i64)));
     // 握手沒走完就結束：兩端的原因都在這一行（被拒絕、到期、本人取消、失敗），沒有另一行的話看不出握手停在哪

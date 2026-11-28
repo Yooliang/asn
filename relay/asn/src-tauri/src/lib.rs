@@ -1559,6 +1559,10 @@ impl view_stream::TPort for LiveTPort {
         let Some(tx) = &self.out else { return view_stream::NoTransport.send(wire) };
         tauri::async_runtime::block_on(bell::send_via(tx, "frame", serde_json::json!({ "w": wire })))
     }
+    fn send_end(&mut self, wire: &str) -> Result<(), String> {
+        let Some(tx) = &self.out else { return view_stream::NoTransport.send(wire) };
+        tauri::async_runtime::block_on(bell::send_via(tx, view_frame::END_NOTICE_EVENT, serde_json::json!({ "w": wire })))
+    }
     fn stop_requested(&mut self) -> bool {
         self.stop.load(std::sync::atomic::Ordering::SeqCst)
     }
@@ -1978,6 +1982,11 @@ fn start_remote_view(app: AppHandle, label: String, relay: Arc<Relay>, data_dir:
                             let (app2, label2, views2, id2, seen) = (app.clone(), label.clone(), views.clone(), id.clone(), frames_seen.clone());
                             tauri::async_runtime::spawn(bell::run_channel(url.clone(), topic.clone(), send.is_some(), send, async move { let _ = stop.await; }, move |e| {
                                 let bell::Event::Broadcast { event, payload } = e else { return };
+                                // 那台先說它結束了（#2518）：記下原因讓回報迴圈馬上收，畫面講白話
+                                if let Some(code) = view_remote::receive_end(&mut rx, event, payload) {
+                                    views2.set_end(&id2, &code);
+                                    return;
+                                }
                                 let Some(w) = view_remote::frame_wire(event, payload) else { return };
                                 match view_remote::receive(&mut rx, &w) {
                                     view_remote::Show::Frame(f) => {
@@ -2027,9 +2036,10 @@ fn start_remote_view(app: AppHandle, label: String, relay: Arc<Relay>, data_dir:
         }
         drop(stop_rx.take());
         let frames = frames_seen.load(std::sync::atomic::Ordering::Relaxed);
+        let peer_end = views.take_end(&id);
         views.remove(&id);
-        // 打字的送出端停掉時是網路不穩：最後幾個字可能沒送到，要說清楚
-        let reason = if inputs.remove(&id) { "input_stalled".to_string() } else { reason };
+        // 打字的送出端停掉時是網路不穩：最後幾個字可能沒送到，要說清楚；否則那台自己說的結束原因比後台籠統的原因準（#2518）
+        let reason = if inputs.remove(&id) { "input_stalled".to_string() } else { peer_end.unwrap_or(reason) };
         let _ = app.emit_to(label.as_str(), "term-view-remote-end", serde_json::json!({ "id": id, "text": view_remote::end_text(&reason) }));
         let _ = ui_log::append(&app.state::<App>().work_dir, &[format!("{} info [ASN] remote-view end reason={reason} frames={frames}", quota_core::iso_secs(auth::now_ms() as i64))]);
         // 握手沒走完就結束：兩端的原因都在這一行（被拒絕、到期、本人取消、失敗）（#1700）
