@@ -458,12 +458,26 @@ pub fn apply_elevated(windows: &mut [Window], elevated: &dyn Fn(u32) -> bool) {
     }
 }
 
-/// 名單裡名字不合 ASN 命名規則（`valid_partner_name`）、因此不會上傳的名字（去重、保持原順序）
-pub fn rejected_names(windows: &[Window]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for w in windows.iter().filter(|w| !crate::launch::config::valid_partner_name(&w.name)) {
-        if !out.contains(&w.name) {
-            out.push(w.name.clone());
+/// 後台 `asn_relay_roster` 逐筆檢查的上限（supabase/migrations 的最新定義；守門測試 `roster-limits-2498.test.mjs` 讀 migration 比對，兩邊要一起改）。
+/// 長度都是字元數（Postgres char_length），不是位元組
+pub const ROSTER_NAME_MAX: usize = 60;
+pub const ROSTER_STATUS_MAX: usize = 20;
+pub const ROSTER_CWD_LABEL_MAX: usize = 80;
+
+/// 截到最多 max 個字元
+fn clip_chars(s: &str, max: usize) -> String {
+    s.chars().take(max).collect()
+}
+
+/// 上傳時被截斷的欄位（視窗名, 欄位名）：status 超過 20 字、cwd_label 超過 80 字
+pub fn clipped_fields(windows: &[Window]) -> Vec<(String, &'static str)> {
+    let mut out = Vec::new();
+    for w in windows {
+        if w.status.as_deref().is_some_and(|s| s.chars().count() > ROSTER_STATUS_MAX) {
+            out.push((w.name.clone(), "status"));
+        }
+        if w.cwd_label().chars().count() > ROSTER_CWD_LABEL_MAX {
+            out.push((w.name.clone(), "cwd_label"));
         }
     }
     out
@@ -477,13 +491,13 @@ pub fn roster_body(windows: &[Window], asn_window: Option<&str>, launcher: Value
 
 /// 同 roster_body，另附本機掃到的執行中代理（僅顯示：`kind:"process"`、`receivable:false`）；名字與既有條目相同的略過，不干擾視窗
 pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, launcher: Value, procs: &[super::procscan::ProcAgent]) -> Value {
-    // 名字不合 ASN 命名規則的那一筆不上傳、其餘照傳：後台只要有一筆名字長度不對就整份拒收（#2498）。
-    // 只管上傳這份；轉信用的記憶體名單不動
+    // #2498：名字不在這裡濾，全部照傳——後台逐筆只丟不合規的那一筆並回 dropped；電腦端先濾掉的話後台不知道有東西被丟，會誤做自動離開。
+    // status、cwd_label 是 ASN 自己產的：超過後台上限就截斷到上限再傳，不因此丟掉夥伴
     let mut agents: Vec<Value> = windows
         .iter()
-        .filter(|w| crate::launch::config::valid_partner_name(&w.name))
         .map(|w| {
-            let mut o = json!({ "name": w.name, "status": w.status, "cwd_label": w.cwd_label(), "engine": w.label() });
+            let status = w.status.as_deref().map(|s| clip_chars(s, ROSTER_STATUS_MAX));
+            let mut o = json!({ "name": w.name, "status": status, "cwd_label": clip_chars(&w.cwd_label(), ROSTER_CWD_LABEL_MAX), "engine": w.label() });
             if let Some(d) = &w.detail {
                 o["detail"] = json!(d); // 可選欄位：舊後台會丟掉，舊用戶端看不到也不壞
             }

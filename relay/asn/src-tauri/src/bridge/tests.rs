@@ -756,7 +756,7 @@ async fn 名單回報失敗只記一次_不影響後續() {
 
 // ---- 名單：一筆名字不合規則不拖累整份（#2498）-------------------------------------------------------
 
-const BAD_NOTICE: &str = "不合 ASN 的命名規則";
+const BAD_NOTICE: &str = "的名字太長（超過 60 字）";
 const POST_FAIL_NOTICE: &str = "夥伴名單上傳失敗";
 
 /// 自己握著 log 的 Core（new_core 不給 log），讓測試數通知出現幾次
@@ -781,18 +781,31 @@ fn rename_tips(sink: &FakeSink) -> usize {
 }
 
 #[tokio::test]
-async fn 名單上傳_被濾掉的名字那個視窗自己收到一則提醒_只收一次() {
+async fn 名單上傳_後台丟掉的長名字那個視窗自己收到一則提醒_只收一次_含空格與被截到80字的() {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
     put_session(sessions.path(), 5001, "T-甲", "idle", T0);
-    put_session(sessions.path(), 5003, "has space", "idle", T0);
+    // 70 字且含空格：用名字找得到視窗、也送得進去
+    let long = format!("my partner {}", "長".repeat(59));
+    assert_eq!(long.chars().count(), 70);
+    put_session(sessions.path(), 5003, &long, "idle", T0);
+    // 100 字：後台回的 dropped 只有前 80 字，用「開頭相同」找
+    let huge = format!("big partner {}", "巨".repeat(88));
+    assert_eq!(huge.chars().count(), 100);
+    put_session(sessions.path(), 5004, &huge, "idle", T0);
+    put_session(sessions.path(), 5005, "my partner", "idle", T0); // 有空格但不超過 60 字：後台不丟、不提醒
+    let head80: String = huge.chars().take(80).collect();
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone(), head80]}));
     let (mut core, _log, sink) = core_with_sink(&fr, work.path(), sessions.path());
     core.refresh_roster(T0).await;
-    assert_eq!(rename_tips(&sink), 1, "只有名字不合規則的那個視窗收到");
-    assert!(sink.said.lock().unwrap().iter().any(|t| t.contains("has space") && t.contains("命名規則")));
+    assert_eq!(rename_tips(&sink), 2, "只有被後台丟掉的兩個視窗收到");
+    let said = sink.said.lock().unwrap().clone();
+    assert!(said.iter().any(|t| t.contains(&long) && t.contains("太長")), "70 字含空格的視窗收到");
+    assert!(said.iter().any(|t| t.contains(&huge) && t.contains("太長")), "被截到 80 字的名字也找得到那個視窗");
+    drop(said);
     core.refresh_roster(T0 + 1).await;
-    assert_eq!(rename_tips(&sink), 1, "同名不重複講");
+    assert_eq!(rename_tips(&sink), 2, "同名不重複講");
 }
 
 #[tokio::test]
@@ -814,36 +827,55 @@ fn posted_names(fr: &FakeRelay, idx: usize) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn 名單上傳_名字不合規則的那筆不上傳_其餘照傳_通知只講一次_改好後再壞可再講() {
+async fn 名單上傳_名字全部照傳_不自己濾_被後台丟掉的才通知_只講一次_改好後再壞可再講() {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
     let long = "長".repeat(70);
     put_session(sessions.path(), 5001, "T-甲", "idle", T0);
-    put_session(sessions.path(), 5002, "T-乙", "idle", T0);
-    put_session(sessions.path(), 5003, &long, "idle", T0);
-    put_session(sessions.path(), 5004, "has space", "idle", T0);
-    put_session(sessions.path(), 5005, "under_score", "idle", T0);
-    put_session(sessions.path(), 5006, "-lead", "idle", T0);
-    let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
+    put_session(sessions.path(), 5002, &long, "idle", T0);
+    put_session(sessions.path(), 5003, "my partner", "idle", T0);
+    put_session(sessions.path(), 5004, "under_score", "idle", T0);
+    let (mut core, log, sink) = core_with_sink(&fr, work.path(), sessions.path());
     core.refresh_roster(T0).await;
     let names = posted_names(&fr, 0);
-    assert!(names.contains(&"T-甲".to_string()) && names.contains(&"T-乙".to_string()), "{names:?}");
-    for bad in [long.as_str(), "has space", "under_score", "-lead"] {
-        assert!(!names.contains(&bad.to_string()), "不合規則的名字不該上傳：{bad}");
+    for n in ["T-甲", long.as_str(), "my partner", "under_score"] {
+        assert!(names.contains(&n.to_string()), "電腦端不自己濾，全部照傳：{n}");
     }
-    assert_eq!(log.count(BAD_NOTICE), 4, "四筆各講一次");
-    assert!(log.count("「長長長長長長長長長長長長長長長長長長長長…」") == 1, "長名字畫面截成前 20 字加刪節號");
+    assert_eq!(log.count(BAD_NOTICE), 0, "後台沒回 dropped 就不通知");
+    assert_eq!(rename_tips(&sink), 0);
+    // 後台回 dropped：通知一次（畫面只顯示前 20 字加刪節號），同名不重複
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
+    core.refresh_roster(T0 + 1).await;
+    core.refresh_roster(T0 + 2).await;
+    assert_eq!(log.count(BAD_NOTICE), 1);
+    assert_eq!(log.count(&format!("「{}…」", "長".repeat(20))), 1, "名字畫面截成前 20 字加刪節號");
+    assert_eq!(rename_tips(&sink), 1);
+    // 後台這一輪沒再丟（名字改好了）→ 之後再被丟才會再講
+    fr.st.lock().unwrap().roster_resp = None;
+    core.refresh_roster(T0 + 3).await;
+    fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
+    core.refresh_roster(T0 + 4).await;
+    assert_eq!(log.count(BAD_NOTICE), 2);
     // 記憶體名單（轉信用）不動
     assert!(core.roster.iter().any(|w| w.name == long));
+}
+
+#[tokio::test]
+async fn 名單上傳_資料夾標籤超過後台上限就截斷再傳_夥伴不丟() {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let cwd = format!("D:\\{}", "目".repeat(100));
+    std::fs::write(sessions.path().join("5001.json"), json!({"pid": 5001, "name": "T-甲", "cwd": cwd, "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": T0}).to_string()).unwrap();
+    let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
+    core.refresh_roster(T0).await;
     core.refresh_roster(T0 + 1).await;
-    assert_eq!(log.count(BAD_NOTICE), 4, "同名不重複講");
-    // 改好（視窗不見／名字合規）→ 再壞才會再講
-    std::fs::remove_file(sessions.path().join("5004.json")).unwrap();
-    core.refresh_roster(T0 + 2).await;
-    put_session(sessions.path(), 5004, "has space", "idle", T0);
-    core.refresh_roster(T0 + 3).await;
-    assert_eq!(log.count(BAD_NOTICE), 5);
+    let agents = fr.rosters()[0]["agents"].as_array().unwrap().clone();
+    let a = agents.iter().find(|a| a["name"] == "T-甲").expect("夥伴不能因為標籤太長被丟掉");
+    assert_eq!(a["cwd_label"].as_str().unwrap().chars().count(), 80);
+    assert_eq!(log.count("roster field clipped before upload: cwd_label"), 1, "同一個欄位只記一次");
+    assert_eq!(log.count(BAD_NOTICE), 0, "截斷不通知使用者");
 }
 
 #[tokio::test]
