@@ -76,7 +76,8 @@ Deno.test("守門：夥伴編號同步與名單都已經是「只丟壞的那一
   const rule = (action: string) => BATCH_SITES.filter((s) => s.action === action).map((s) => s.rule);
   assert(rule("partner_sync").every((r) => r === "drop_one") && rule("partner_sync").length > 0);
   assert(rule("roster").includes("drop_one"));
-  for (const a of ["acct_report", "read_sync", "usage_report", "mux_resume_notice"]) {
+  assert(rule("mux_resume_notice").every((r) => r === "drop_one") && rule("mux_resume_notice").length > 0, "mux_resume_notice 已改成只丟壞的那一個名字（#2506）");
+  for (const a of ["acct_report", "read_sync", "usage_report"]) {
     assert(rule(a).includes("whole_batch"), `${a} 目前整批拒絕，要照實登記（另開單改，改完再改成 drop_one）`);
   }
 });

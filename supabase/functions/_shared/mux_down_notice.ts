@@ -19,15 +19,63 @@ const NAME_MAX = 64;
 
 export type MuxResumeNotice = { count: number; resumed: number; failed: string[] };
 
+// 嚴格版：任何一個名字不合規就整份回 null（舊行為；Edge 實際用的是下面的 parseMuxResumeNoticeKeepGood，壞名字只丟那一個）
 export function parseMuxResumeNotice(body: unknown): MuxResumeNotice | null {
+  const r = parseMuxResumeNoticeKeepGood(body);
+  return r && r.dropped.length === 0 ? r.notice : null;
+}
+
+/** 被丟掉的名字最多回幾筆、每筆最多幾字（與 roster、partner_sync 的 dropped 相同） */
+export const DROPPED_MAX = 20;
+export const DROPPED_NAME_MAX = 80;
+
+/**
+ * 接回結果（#2506）：整份層級的檢查照舊（不是物件、人數不合、failed 不是陣列或超過上限、人數對不上）＝整份拒絕（回 null）；
+ * failed 裡某個名字不合規（不是字串、空的、超過 64 字）＝只丟那一個名字、其餘照收。
+ * 人數對得上是用原本的筆數算的，所以被丟的名字在 failed 裡以空字串占位：筆數不變、資料庫函式那邊的人數檢查照過，
+ * 它清名字時本來就會把空的丟掉，所以通知裡不會出現占位。dropped 記被丟的原始名字（截 80 字、最多 20 筆、不是字串＝空字串）
+ */
+export function parseMuxResumeNoticeKeepGood(body: unknown): { notice: MuxResumeNotice; dropped: string[] } | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;
   if (typeof b.count !== "number" || !Number.isInteger(b.count) || b.count < 1 || b.count > COUNT_MAX) return null;
   if (typeof b.resumed !== "number" || !Number.isInteger(b.resumed) || b.resumed < 0 || b.resumed > b.count) return null;
   if (!Array.isArray(b.failed) || b.failed.length > COUNT_MAX) return null;
-  if (!b.failed.every((n) => typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX)) return null;
   if (b.resumed + b.failed.length !== b.count) return null;
-  return { count: b.count, resumed: b.resumed, failed: b.failed as string[] };
+  const dropped: string[] = [];
+  const failed = b.failed.map((n) => {
+    if (typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX) return n;
+    if (dropped.length < DROPPED_MAX) dropped.push(typeof n === "string" ? [...n].slice(0, DROPPED_NAME_MAX).join("") : "");
+    return "";
+  });
+  return { notice: { count: b.count, resumed: b.resumed, failed }, dropped };
+}
+
+export type MuxResumeDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
+
+/**
+ * 動作 mux_resume_notice 的處理（#2506）：整份格式不對回 400；名字壞的只丟那一個，其餘照原本流程交給資料庫函式寄通知。
+ * 名字全壞也照寄：人數與接回數仍然有效，通知會寫「斷了幾位、沒接回幾位」（沒有名字可列），使用者至少知道有夥伴接回失敗。
+ * log 只記節點、筆數和原因代碼，不記名字。回應有丟才多一個 dropped；bellTopics 交給呼叫端響鈴
+ */
+export async function handleMuxResumeNotice(
+  deps: MuxResumeDeps,
+  me: { id: string },
+  body: unknown,
+): Promise<{ status: number; body: unknown; bellTopics: string[] }> {
+  const parsed = parseMuxResumeNoticeKeepGood(body);
+  if (!parsed) return { status: 400, body: { error: "bad_request" }, bellTopics: [] };
+  const { notice: p, dropped } = parsed;
+  if (dropped.length) console.info("mux_resume_notice dropped", me.id, dropped.length, "bad_name");
+  const { data, error } = await deps.rpc("asn_relay_mux_resume_notice", { p_node: me.id, p_count: p.count, p_resumed: p.resumed, p_failed: p.failed });
+  if (error) { console.error("mux_resume_notice rpc failed", me.id, (error as { code?: unknown } | null)?.code ?? "unknown"); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
+  const d = data as { error?: string; notify?: string; bell_topics?: unknown } | null;
+  if (d?.error === "forbidden") return { status: 403, body: { error: "forbidden" }, bellTopics: [] };
+  if (d?.error) return { status: 400, body: { error: d.error }, bellTopics: [] };
+  if (d?.notify === "failed" || d?.notify === "rate_limited") console.warn("mux_resume_notice notify", me.id, d.notify);
+  const bellTopics = [...new Set<string>((Array.isArray(d?.bell_topics) ? d!.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))];
+  const ok = { ok: true, notify: d?.notify ?? "skipped" };
+  return { status: 200, body: dropped.length ? { ...ok, dropped } : ok, bellTopics };
 }
 
 // 壓縮次數到了的交接通知（20261120200000_compact_notice.sql，#1852）：只收視窗名、壓縮次數、結果種類、額度原因與剩餘百分比。
