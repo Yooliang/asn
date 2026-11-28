@@ -372,6 +372,11 @@ pub fn inbox_action(exclude: &[String]) -> String {
 pub fn set_name_unsupported(err: &str) -> bool {
     err.contains("HTTP 404") || err.contains("HTTP 400")
 }
+/// 夥伴編號同步（partner_sync）：只有後台真的沒有這個動作（404）才停用。400 是這一批的內容被擋，
+/// 不代表後台不支援（#2505：以前把 400 也當不支援，一個壞名字就讓整個工作階段永遠沒有夥伴編號），記 log、下一輪照常重試
+pub fn partner_sync_unsupported(err: &str) -> bool {
+    err.contains("HTTP 404")
+}
 
 pub const PRESENCE_PSM_MAX: usize = 80;
 /// 回報的狀態只有這四個（offline＝關閉或使用者選「顯示為離線」，後端刪掉那一列）；不認得的當線上
@@ -2528,6 +2533,14 @@ b", "at": 5 }] }), json!({ "marks": [{ "at": 5 }] })] {
         assert!(set_name_unsupported("set_name HTTP 400 bad_request"));
         assert!(!set_name_unsupported("set_name HTTP 500 internal"));
         assert!(!set_name_unsupported("set_name 連線失敗：timeout"));
+    }
+
+    #[test]
+    fn 夥伴編號同步_只有_404_算後台不支援_400_不算() {
+        assert!(partner_sync_unsupported("partner_sync HTTP 404 not_found"));
+        assert!(!partner_sync_unsupported("partner_sync HTTP 400 bad_request"));
+        assert!(!partner_sync_unsupported("partner_sync HTTP 500 internal"));
+        assert!(!partner_sync_unsupported("partner_sync 連線失敗：timeout"));
     }
 
     #[test]

@@ -45,6 +45,8 @@ struct FState {
     partner_posts: Vec<Value>,
     partner_resp: Option<Value>,
     partner_fail: bool,
+    /// partner_sync 回 400（這一批內容被後台擋下；#2505：不能當成「後台不支援」）
+    partner_bad: bool,
     /// 節點信箱一次最多回幾封（0＝不限；真後台是 50，由舊到新）
     inbox_page: usize,
     /// 新後台：認得 inbox 的 exclude 參數，不回寄給這些視窗名的信（舊後台＝false，參數被忽略）
@@ -360,6 +362,8 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.partner_posts.push(body);
             if s.partner_fail {
                 (500, json!({"error": "internal"}))
+            } else if s.partner_bad {
+                (400, json!({"error": "bad_request"}))
             } else {
                 match s.partner_resp.clone() {
                     Some(r) => (200, r),
@@ -2230,6 +2234,51 @@ async fn 夥伴_id_暫時失敗_500_只記一次_下一輪再試_好了就接上
     }
     core.refresh_roster(T0 + 2).await;
     assert_eq!(core.partner_id("T-乙"), Some(PID_B));
+}
+
+#[tokio::test]
+async fn 夥伴_id_後台回_400_不算不支援_下一輪照常再送_好了就接上() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().partner_bad = true;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session_with_id(sessions.path(), 5001, "T-乙", "sess-0001-aaaa");
+    let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 1).await;
+    core.refresh_roster(T0 + 2).await;
+    assert_eq!(fr.st.lock().unwrap().partner_posts.len(), 3, "400 不停用：每一輪都照常再送");
+    assert_eq!(core.log.count("partner_sync not supported"), 0, "400 不是後台不支援");
+    assert_eq!(core.log.count("partner_sync failed"), 1, "失敗只記一次");
+    assert_eq!(core.partner_id("T-乙"), None);
+    assert_eq!(fr.rosters().len(), 3, "名單照常回報");
+    {
+        let mut s = fr.st.lock().unwrap();
+        s.partner_bad = false;
+        s.partner_resp = Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": PID_B}]}));
+    }
+    core.refresh_roster(T0 + 3).await;
+    assert_eq!(core.partner_id("T-乙"), Some(PID_B), "後台好了就接上，沒有被永久停用");
+}
+
+#[tokio::test]
+async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不記_夥伴照收() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": PID_B}], "dropped": ["壞名字"]}));
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session_with_id(sessions.path(), 5001, "T-乙", "sess-0001-aaaa");
+    let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 1).await;
+    assert_eq!(core.partner_id("T-乙"), Some(PID_B), "沒被丟的照樣拿到夥伴編號");
+    assert_eq!(core.log.count("partner_sync dropped"), 1, "同一份只記一次");
+    fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": PID_B}]}));
+    core.refresh_roster(T0 + 2).await;
+    assert_eq!(core.log.count("partner_sync dropped"), 1, "沒丟就不記");
+    fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": PID_B}], "dropped": ["壞名字"]}));
+    core.refresh_roster(T0 + 3).await;
+    assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
 mod ack_it;

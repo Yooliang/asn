@@ -618,6 +618,11 @@ pub fn valid_partner_id(s: &str) -> bool {
     s.len() == 22 && s.starts_with("p_") && s[2..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// partner_sync 回應裡的 `dropped`（後台沒收下的視窗名，字串陣列）；沒有或格式不對＝空，非字串略過（#2505）
+pub fn parse_dropped(resp: &Value) -> Vec<String> {
+    resp.get("dropped").and_then(Value::as_array).into_iter().flatten().filter_map(|d| d.as_str().map(str::to_string)).collect()
+}
+
 /// partner_sync 的回應 `{ok, partners:[{name, partner_id}]}` → 視窗名對夥伴 ID；格式不對的項目略過
 pub fn parse_partners(resp: &Value) -> BTreeMap<String, String> {
     let mut m = BTreeMap::new();
@@ -634,6 +639,13 @@ pub fn parse_partners(resp: &Value) -> BTreeMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partner_sync_回應的_dropped_只收字串_沒有或壞格式就是空() {
+        assert!(parse_dropped(&json!({"ok": true, "partners": []})).is_empty());
+        assert!(parse_dropped(&json!({"dropped": "x"})).is_empty());
+        assert_eq!(parse_dropped(&json!({"dropped": ["甲", 3, null, "", "乙"]})), vec!["甲".to_string(), "".to_string(), "乙".to_string()]);
+    }
 
     #[test]
     fn 名單頂層帶_used_legacy_env_而且是陣列() {
