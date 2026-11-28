@@ -82,12 +82,31 @@ impl Core {
         if ok {
             self.roster_fail_since = None;
             self.roster_fail_told = false;
+            self.roster_health.set_failing(false); // 恢復了：畫面的橫幅收掉
             return;
         }
         let since = *self.roster_fail_since.get_or_insert(now);
-        if !self.roster_fail_told && now.saturating_sub(since) >= ROSTER_FAIL_TELL_MS {
-            self.roster_fail_told = true;
-            self.tell_user("[ASN] 這台的夥伴名單上傳失敗，手機和別台可能暫時看不到這台的夥伴；ASN 會繼續自動重試。");
+        if now.saturating_sub(since) >= ROSTER_FAIL_TELL_MS {
+            self.roster_health.set_failing(true); // 畫面橫幅（#2504）：失敗持續期間一直為真，只講一次的是 log
+            if !self.roster_fail_told {
+                self.roster_fail_told = true;
+                self.tell_user("[ASN] 這台的夥伴名單上傳失敗，手機和別台可能暫時看不到這台的夥伴；ASN 會繼續自動重試。");
+            }
         }
+    }
+
+    /// 給管理端／畫面共用的名單上傳健康狀態（#2504）
+    pub fn roster_health(&self) -> Arc<crate::bridge::roster_health::RosterHealth> {
+        self.roster_health.clone()
+    }
+
+    /// 畫面按了「重試」：馬上重傳一次名單（同一時間只跑一次，連按由 `request_retry` 擋掉）；做完不管成敗都放開按鈕
+    pub(in crate::bridge) async fn roster_retry_tick(&mut self, now: u64) {
+        if !self.roster_health.take_retry() {
+            return;
+        }
+        self.log.line("roster retry requested from the screen");
+        self.refresh_roster(now).await;
+        self.roster_health.finish_retry();
     }
 }

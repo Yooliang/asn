@@ -922,6 +922,76 @@ async fn 名單上傳_連續失敗滿三分鐘通知一次_成功後重置() {
 }
 
 #[tokio::test]
+async fn 名單上傳_畫面的失敗旗標_滿三分鐘才成立_成功就收掉_持續失敗仍成立() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().roster_fail_n = 100;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
+    let health = core.roster_health();
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 179_999).await;
+    assert!(!health.failing(), "未滿三分鐘畫面不出現");
+    core.refresh_roster(T0 + 180_000).await;
+    assert!(health.failing(), "滿三分鐘畫面出現");
+    core.refresh_roster(T0 + 300_000).await;
+    assert!(health.failing(), "持續失敗期間橫幅一直在（log 只講一次，畫面不是）");
+    fr.st.lock().unwrap().roster_fail_n = 0;
+    core.refresh_roster(T0 + 400_000).await;
+    assert!(!health.failing(), "恢復成功就收掉");
+    fr.st.lock().unwrap().roster_fail_n = 100;
+    core.refresh_roster(T0 + 500_000).await;
+    assert!(!health.failing(), "恢復後重新計時，未滿三分鐘不出現");
+    core.refresh_roster(T0 + 680_000).await;
+    assert!(health.failing(), "再失敗滿三分鐘可再出現");
+}
+
+#[tokio::test]
+async fn 名單上傳_畫面按重試_馬上重傳一次_連按只觸發一次_做完恢復可按() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().roster_fail_n = 100;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
+    let health = core.roster_health();
+    core.roster_retry_tick(T0).await;
+    assert_eq!(fr.rosters().len(), 0, "沒按重試就不重傳");
+    assert!(health.request_retry(), "第一次按：收下");
+    assert!(health.retrying(), "進行中（畫面按鈕變灰寫重試中）");
+    assert!(!health.request_retry() && !health.request_retry(), "連按：不再收下");
+    core.roster_retry_tick(T0).await;
+    assert_eq!(fr.rosters().len(), 1, "連按三次只重傳一次");
+    assert!(!health.retrying(), "做完（這次仍失敗）按鈕恢復可按");
+    core.roster_retry_tick(T0 + 1_000).await;
+    assert_eq!(fr.rosters().len(), 1, "要求已經處理過，下一輪 tick 不會再傳");
+    assert!(health.request_retry(), "做完後可以再按");
+    fr.st.lock().unwrap().roster_fail_n = 0;
+    core.roster_retry_tick(T0 + 2_000).await;
+    assert_eq!(fr.rosters().len(), 2);
+    assert!(!health.failing() && !health.retrying(), "重試成功：橫幅收掉、按鈕恢復");
+}
+
+#[tokio::test]
+async fn 名單上傳_重試失敗也算做完_橫幅留著() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().roster_fail_n = 100;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5001, "T-甲", "idle", T0);
+    let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
+    let health = core.roster_health();
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 180_000).await;
+    assert!(health.failing());
+    assert!(health.request_retry());
+    core.roster_retry_tick(T0 + 200_000).await;
+    assert!(health.failing(), "重試仍失敗：橫幅還在");
+    assert!(!health.retrying(), "但按鈕恢復可按");
+}
+
+#[tokio::test]
 async fn 名單上傳_後台回_dropped_走同一個通知_沒有或格式錯就略過() {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
