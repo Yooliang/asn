@@ -14,8 +14,8 @@ import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
-import { acceptedRosterAgents, normalizeRosterAgents, rosterAllDropped, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
-import { parseWindowRename, renamesFromRoster } from "../_shared/window_rename.ts";
+import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
+import { parseWindowRename } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra } from "../_shared/inbox_hold.ts";
 import { parseMisrouteNotice } from "../_shared/misroute_notice.ts";
@@ -416,11 +416,12 @@ async function handle(req: Request): Promise<Response> {
     // 名單裡視窗帶 renamed_from（改名前的名字）：先把群組成員改名，再做自動入群（否則新名會被當成新視窗、舊名被標離開）
     // #2498：資料庫丟掉的不合規條目（只丟那一筆、其餘照收）；有丟才多一個 dropped 鍵，沒丟的回應與以前相同，舊版用戶端只讀 ok／count
     const dropped = rosterDropped(data);
-    // 全部不合規（資料庫保留舊名單、count 0）：不改名也不自動入群，否則會把這台在群組裡的夥伴全標成離開；部分不合規：改名與自動入群只用資料庫收下的條目
-    if (!rosterAllDropped(agents.length, dropped, data.count)) {
-      for (const rn of renamesFromRoster(acceptedRosterAgents(b.agents, dropped), me.id)) await applyWindowRename(me.id, rn.from, rn.to);
+    // 全部不合規（資料庫保留舊名單、count 0）：群組那邊什麼都不做；部分不合規：只用資料庫會收下的條目改名，而且這一輪不做自動離開（不把人移出群組、不動已讀位置），下次全部合規再照常
+    const plan = planRosterGroupSync(b.agents, agents, dropped, data.count, me.id);
+    if (!plan.skip) {
+      for (const rn of plan.renames) await applyWindowRename(me.id, rn.from, rn.to);
       // 視窗名單更新後：符合群組「自動收入」開頭字串的視窗自動入群，消失的標為離開（不是 AI 加人，是比對 roster）
-      await syncNodeAuto(roomDeps(), me.id, acceptedRosterAgents(agents, dropped).map((a: { name: unknown }) => a.name).filter((n: unknown): n is string => typeof n === "string"));
+      await syncNodeAuto(roomDeps(), me.id, plan.windows, { skipLeave: plan.skipLeave });
     }
     return json(200, dropped.length ? { ok: true, count: data.count, dropped } : { ok: true, count: data.count });
   }

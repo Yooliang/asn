@@ -1,49 +1,151 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { acceptedRosterAgents, rosterAllDropped } from "./roster.ts";
+import { acceptedRosterAgents, planRosterGroupSync, ROSTER_CWD_LABEL_MAX, ROSTER_NAME_MAX, ROSTER_STATUS_MAX, rosterAllDropped, rosterEntryAccepted, normalizeRosterAgents } from "./roster.ts";
+import { type RoomDeps, syncNodeAuto } from "./rooms.ts";
 
-// #2498：資料庫丟掉不合規條目後，Edge 的改名與自動入群只能用資料庫收下的條目
+// #2498：資料庫丟掉不合規條目後，Edge 的群組同步（改名、自動入群／離開）怎麼做
 const A = { name: "甲" }, B = { name: "乙" }, C = { name: "丙" };
+const LONG = "x".repeat(ROSTER_NAME_MAX + 1);
+const sql = Deno.readTextFileSync(new URL("../../migrations/20261128100000_roster_drop_bad_entry.sql", import.meta.url));
+const index = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url));
 
-Deno.test("acceptedRosterAgents：全收下（沒有 dropped）＝原樣", () => {
-  const l = [A, B, C];
-  assertEquals(acceptedRosterAgents(l, []), [A, B, C]);
+Deno.test("守門：TS 逐筆規則的上限數字與判斷方式，跟 migration 原文一致（任一邊改了另一邊沒改就紅）", () => {
+  const num = (re: RegExp) => { const m = sql.match(re); assert(m, String(re)); return Number(m![1]); };
+  assertEquals(num(/char_length\(a\.v->>'name'\) > (\d+) then 'too_long'/), ROSTER_NAME_MAX);
+  assertEquals(num(/char_length\(coalesce\(a\.v->>'status', ''\)\) > (\d+) then 'status_too_long'/), ROSTER_STATUS_MAX);
+  assertEquals(num(/char_length\(coalesce\(a\.v->>'cwd_label', ''\)\) > (\d+) then 'cwd_label_too_long'/), ROSTER_CWD_LABEL_MAX);
+  // 判斷方式：是物件、name 要是字串、長度至少 1、不 trim（SQL 沒有 btrim／trim）
+  for (const s of ["jsonb_typeof(a.v) <> 'object'", "jsonb_typeof(a.v->'name') is distinct from 'string'", "char_length(a.v->>'name') = 0"]) assert(sql.includes(s), s);
+  const rules = sql.slice(sql.indexOf("case when jsonb_typeof(a.v) <> 'object'"), sql.indexOf("end as reason"));
+  assert(!/trim/i.test(rules), "逐筆規則不 trim");
+  // 名單上限 100 筆照舊整份拒絕（Edge 不處理）
+  assert(sql.includes("jsonb_array_length(p_agents) > 100"));
 });
 
-Deno.test("acceptedRosterAgents：部分丟＝只留收下的", () => {
-  assertEquals(acceptedRosterAgents([A, B, C], ["乙"]), [A, C]);
+Deno.test("rosterEntryAccepted：四項逐筆規則（含邊界）", () => {
+  assertEquals(rosterEntryAccepted(null), false);
+  assertEquals(rosterEntryAccepted("甲"), false);
+  assertEquals(rosterEntryAccepted([]), false);
+  assertEquals(rosterEntryAccepted({}), false);
+  assertEquals(rosterEntryAccepted({ name: 5 }), false);
+  assertEquals(rosterEntryAccepted({ name: "" }), false);
+  assertEquals(rosterEntryAccepted({ name: " " }), true, "不 trim：只有空白算 1 字");
+  assertEquals(rosterEntryAccepted({ name: "字".repeat(60) }), true);
+  assertEquals(rosterEntryAccepted({ name: "字".repeat(61) }), false);
+  assertEquals(rosterEntryAccepted({ name: "😀".repeat(60) }), true, "以字元數算，不是 UTF-16 長度");
+  assertEquals(rosterEntryAccepted({ name: "a", status: "s".repeat(20) }), true);
+  assertEquals(rosterEntryAccepted({ name: "a", status: "s".repeat(21) }), false);
+  assertEquals(rosterEntryAccepted({ name: "a", status: null }), true);
+  assertEquals(rosterEntryAccepted({ name: "a", cwd_label: "c".repeat(80) }), true);
+  assertEquals(rosterEntryAccepted({ name: "a", cwd_label: "c".repeat(81) }), false);
 });
 
-Deno.test("acceptedRosterAgents：全部丟＝空；名字超過 80 字照 80 字比對", () => {
-  assertEquals(acceptedRosterAgents([A, B], ["甲", "乙"]), []);
-  const long = { name: "x".repeat(200) };
-  assertEquals(acceptedRosterAgents([long, A], ["x".repeat(80)]), [A]);
+Deno.test("acceptedRosterAgents：全收下、部分丟、全部丟、空陣列", () => {
+  assertEquals(acceptedRosterAgents([A, B, C]), [A, B, C]);
+  assertEquals(acceptedRosterAgents([A, { name: LONG }, C]), [A, C]);
+  assertEquals(acceptedRosterAgents([{ name: LONG }, { name: "" }]), []);
+  assertEquals(acceptedRosterAgents([]), []);
 });
 
-Deno.test("acceptedRosterAgents：空陣列＝空；名字不是字串的條目不被當成丟掉", () => {
-  assertEquals(acceptedRosterAgents([], ["甲"]), []);
-  const odd = { name: 5 };
-  assertEquals(acceptedRosterAgents([odd, A], ["甲"]), [odd]);
+Deno.test("丟掉超過 20 筆（資料庫的 dropped 只回 20 筆）：25 筆不合規＋2 筆合規，改名與自動入群只用那 2 筆", () => {
+  const bad = Array.from({ length: 25 }, (_, i) => ({ name: LONG + i, renamed_from: "OLD" + i }));
+  const good = [{ name: "好1", renamed_from: "舊1" }, { name: "好2" }];
+  const raw = [...bad, ...good];
+  const dropped = Array.from({ length: 20 }, (_, i) => LONG.slice(0, 80) + i); // 資料庫只回 20 筆
+  const plan = planRosterGroupSync(raw, raw, dropped, 2, "H");
+  assertEquals(plan.renames, [{ from: "舊1", to: "好1" }]);
+  assertEquals(plan.windows, ["好1", "好2"]);
+  assertEquals(plan.skip, false);
+  assertEquals(plan.skipLeave, true);
 });
 
 Deno.test("rosterAllDropped：只有「上傳不空、有丟、count 0」才算全部不合規", () => {
   assertEquals(rosterAllDropped(2, ["a", "b"], 0), true);
-  assertEquals(rosterAllDropped(0, [], 0), false); // 使用者真的清空名單
-  assertEquals(rosterAllDropped(2, ["a"], 1), false); // 部分丟
-  assertEquals(rosterAllDropped(2, [], 2), false); // 沒丟
-  assertEquals(rosterAllDropped(2, [], 0), false); // 舊資料庫沒有 dropped：行為與以前相同
+  assertEquals(rosterAllDropped(0, [], 0), false);
+  assertEquals(rosterAllDropped(2, ["a"], 1), false);
+  assertEquals(rosterAllDropped(2, [], 2), false);
 });
 
-Deno.test("relay/index.ts：全部不合規跳過改名與自動入群；部分不合規只傳收下的", async () => {
-  const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
-  const start = src.indexOf("const dropped = rosterDropped(data)");
-  const end = src.indexOf("dropped.length ? { ok: true, count: data.count, dropped }");
-  assert(start > 0 && end > start);
-  const blk = src.slice(start, end);
-  const guard = blk.indexOf("if (!rosterAllDropped(agents.length, dropped, data.count))");
-  assert(guard > 0, "全部不合規時要跳過");
-  const rename = blk.indexOf("renamesFromRoster(acceptedRosterAgents(b.agents, dropped), me.id)");
-  const auto = blk.indexOf("syncNodeAuto(roomDeps(), me.id, acceptedRosterAgents(agents, dropped)");
-  assert(rename > guard && auto > guard, "改名與自動入群都在 guard 裡、都只用收下的條目");
-  assert(!blk.includes("renamesFromRoster(b.agents"), "不能再用上傳的全部名字改名");
-  assert(!/syncNodeAuto\(roomDeps\(\), me\.id, agents\.map/.test(blk), "不能再用上傳的全部名字自動入群");
+// 假的收發室依賴：只記有沒有呼叫套用（離開與已讀位置都由 asn_relay_room_auto_apply 在資料庫端動）
+function fake() {
+  const calls: { fn: string; args: Record<string, unknown> }[] = [];
+  const deps: RoomDeps = {
+    rpc: (fn, args) => {
+      calls.push({ fn, args });
+      return Promise.resolve({ data: fn === "asn_relay_room_auto_rules" ? [{ room: "g", prefixes: [""].concat(["A", "B", "N"]) }] : {}, error: null });
+    },
+    ring: () => Promise.resolve(),
+    rosterHas: () => Promise.resolve(true),
+  };
+  return { deps, calls };
+}
+const applied = (calls: { fn: string }[]) => calls.some((c) => c.fn === "asn_relay_room_auto_apply");
+
+async function runGroupSync(raw: Array<Record<string, unknown>>, dropped: string[], count: number) {
+  const agents = normalizeRosterAgents(raw, "H");
+  const plan = planRosterGroupSync(raw, agents, dropped, count, "H");
+  const { deps, calls } = fake();
+  if (!plan.skip) await syncNodeAuto(deps, "H", plan.windows, { skipLeave: plan.skipLeave });
+  return { plan, calls };
+}
+
+Deno.test("全部不合規：A、B 仍是成員、已讀位置不變（沒有改名、沒有呼叫自動套用）", async () => {
+  const raw = [{ name: "A" + LONG, renamed_from: "A" }, { name: "" , renamed_from: "B" }];
+  const { plan, calls } = await runGroupSync(raw, ["A" + LONG.slice(0, 79), ""], 0);
+  assertEquals(plan.skip, true);
+  assertEquals(plan.renames, []);
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("部分不合規：A 合規、B 不合規，A、B 都仍是成員、已讀位置不變（不呼叫自動套用＝沒有離開）", async () => {
+  const { plan, calls } = await runGroupSync([{ name: "A" }, { name: LONG.replace("x", "B") }], ["B"], 1);
+  assertEquals(plan.skip, false);
+  assertEquals(plan.windows, ["A"]);
+  assertEquals(plan.skipLeave, true);
+  assertEquals(applied(calls), false);
+});
+
+Deno.test("夥伴改名後新名太長被丟：舊名 OLD 仍是成員、已讀位置不變、沒有改名（有帶或沒帶 renamed_from）", async () => {
+  for (const withFrom of [true, false]) {
+    const tooLong = { name: "N".repeat(61), ...(withFrom ? { renamed_from: "OLD" } : {}) };
+    const { plan, calls } = await runGroupSync([{ name: "A" }, tooLong], ["N".repeat(61)], 1);
+    assertEquals(plan.renames, [], "新名被丟掉的那筆不拿去改名");
+    assertEquals(plan.windows, ["A"]);
+    assertEquals(applied(calls), false, "沒有離開，OLD 仍在群組");
+  }
+  // 新名被收下的改名照做
+  const { plan } = await runGroupSync([{ name: "N", renamed_from: "OLD" }, { name: LONG }], [LONG.slice(0, 80)], 1);
+  assertEquals(plan.renames, [{ from: "OLD", to: "N" }]);
+});
+
+Deno.test("沒丟任何一筆、或上傳空陣列：行為與改之前逐字相同（全部名字、離開照常）", async () => {
+  const raw = [{ name: "A", renamed_from: "OLD" }, { name: "B" }];
+  const { plan, calls } = await runGroupSync(raw, [], 2);
+  assertEquals(plan, { skip: false, renames: [{ from: "OLD", to: "A" }], windows: ["A", "B"], skipLeave: false });
+  assertEquals(applied(calls), true);
+  const empty = await runGroupSync([], [], 0);
+  assertEquals(empty.plan.skip, false);
+  assertEquals(empty.plan.skipLeave, false);
+  assertEquals(applied(empty.calls), true, "真的清空名單，離開照常");
+});
+
+Deno.test("syncNodeAuto：skipLeave 沒帶時與以前一樣（取規則、套用）；帶了就完全不碰資料庫", async () => {
+  const a = fake();
+  await syncNodeAuto(a.deps, "H", ["A"]);
+  assertEquals(a.calls.map((c) => c.fn), ["asn_relay_room_auto_rules", "asn_relay_room_auto_apply"]);
+  const b = fake();
+  await syncNodeAuto(b.deps, "H", ["A"], { skipLeave: false });
+  assertEquals(b.calls.length, 2);
+  const c = fake();
+  await syncNodeAuto(c.deps, "H", ["A"], { skipLeave: true });
+  assertEquals(c.calls.length, 0);
+});
+
+Deno.test("relay/index.ts：群組同步全交給 planRosterGroupSync，skip 時整段不做，skipLeave 傳給 syncNodeAuto", () => {
+  const start = index.indexOf("const dropped = rosterDropped(data)");
+  const blk = index.slice(start, index.indexOf("dropped.length ? { ok: true, count: data.count, dropped }"));
+  const plan = blk.indexOf("planRosterGroupSync(b.agents, agents, dropped, data.count, me.id)");
+  const guard = blk.indexOf("if (!plan.skip)");
+  assert(plan > 0 && guard > plan);
+  assert(blk.indexOf("plan.renames") > guard && blk.indexOf("syncNodeAuto(roomDeps(), me.id, plan.windows, { skipLeave: plan.skipLeave })") > guard);
+  assert(!blk.includes("renamesFromRoster(b.agents") && !/syncNodeAuto\(roomDeps\(\), me\.id, agents\.map/.test(blk));
 });

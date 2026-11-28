@@ -3,6 +3,7 @@
 // 不因此拒絕整份名單；detail（選填，最多 80 字）同理；資料庫那邊也有同樣的格式檢查（supabase/sql/19_roster_engine.sql）。
 
 import { isReservedSender } from "./reserved_sender.ts";
+import { renamesFromRoster, type WindowRename } from "./window_rename.ts";
 export type RosterAgent = { name: unknown; status: unknown; cwd_label: unknown; engine: string | null; detail: string | null; context_pct: number | null; mod_loaded: boolean | null; kind: string; receivable: boolean; model: string | null; hidden: boolean | null; active_at: number | null; elevated: true | null };
 
 export const DETAIL_MAX = 80;
@@ -22,19 +23,60 @@ export function rosterDropped(data: unknown): string[] {
   return l.filter((d): d is string => typeof d === "string").slice(0, 20).map((d) => [...d].slice(0, 80).join(""));
 }
 
-/** #2498：只留資料庫真的收下的名單條目。名字截到 80 字（同 rosterDropped）後在 dropped 裡＝被丟掉；沒有 dropped＝原樣全部留下。名字不是字串的條目不會被丟掉（資料庫的丟棄只針對字串名） */
-export function acceptedRosterAgents<T>(agents: T[], dropped: string[]): T[] {
-  if (dropped.length === 0) return agents;
-  const gone = new Set(dropped);
-  return agents.filter((a) => {
-    const n = (a as { name?: unknown } | null)?.name;
-    return typeof n !== "string" || !gone.has([...n].slice(0, 80).join(""));
-  });
+// #2498：資料庫逐筆檢查的上限，照抄 supabase/migrations/20261128100000_roster_drop_bad_entry.sql（有守門測試比對，兩邊要一起改）
+export const ROSTER_NAME_MAX = 60;
+export const ROSTER_STATUS_MAX = 20;
+export const ROSTER_CWD_LABEL_MAX = 80;
+
+// 資料庫 ->> 取出的文字長度（char_length＝字元數）：字串＝本身；沒帶或 null＝空；數字／布林＝文字；物件／陣列＝jsonb 的文字輸出（逗號與冒號後有空白）
+function jsonbText(v: unknown): string {
+  if (v === undefined || v === null) return "";
+  if (typeof v === "string") return v;
+  return jsonbRender(v);
+}
+function jsonbRender(v: unknown): string {
+  if (Array.isArray(v)) return "[" + v.map(jsonbRender).join(", ") + "]";
+  if (v !== null && typeof v === "object") return "{" + Object.entries(v).map(([k, x]) => JSON.stringify(k) + ": " + jsonbRender(x)).join(", ") + "}";
+  return JSON.stringify(v) ?? "null";
+}
+
+/** #2498：這一筆名單條目資料庫會不會收下（逐筆規則照抄 asn_relay_roster）：是物件、name 是 1～60 字的字串、status 至多 20 字、cwd_label 至多 80 字。不靠 dropped（dropped 最多只有 20 筆） */
+export function rosterEntryAccepted(entry: unknown): boolean {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return false;
+  const e = entry as Record<string, unknown>;
+  if (typeof e.name !== "string") return false;
+  const n = [...e.name].length;
+  if (n === 0 || n > ROSTER_NAME_MAX) return false;
+  if ([...jsonbText(e.status)].length > ROSTER_STATUS_MAX) return false;
+  if ([...jsonbText(e.cwd_label)].length > ROSTER_CWD_LABEL_MAX) return false;
+  return true;
+}
+
+/** 只留資料庫會收下的條目 */
+export function acceptedRosterAgents<T>(agents: T[]): T[] {
+  return agents.filter(rosterEntryAccepted);
 }
 
 /** #2498：全部不合規＝上傳名單不是空的、資料庫有丟東西、而且一筆都沒收下（count 0，資料庫保留舊名單）。這時不能拿上傳的名字去改名或自動入群 */
 export function rosterAllDropped(uploaded: number, dropped: string[], count: unknown): boolean {
   return uploaded > 0 && dropped.length > 0 && count === 0;
+}
+
+export type RosterGroupSync = { skip: boolean; renames: WindowRename[]; windows: string[]; skipLeave: boolean };
+
+/**
+ * #2498：名單回報後，群組那一邊（改名、自動入群／離開）該做什麼。
+ * - 沒丟任何一筆：與改之前逐字相同（全部名字改名與自動入群，離開照常）。
+ * - 全部不合規（上傳不空、dropped 有值、count 0；資料庫保留舊名單）：什麼都不做。
+ * - 部分不合規（dropped 有值）：只用資料庫會收下的條目改名與自動入群；這一輪不做自動離開（skipLeave），下次全部合規再照常處理。
+ * - 上傳空陣列 []：照舊（真的清空，離開照常）。
+ * rawAgents＝上傳的原始名單；agents＝normalizeRosterAgents 之後的名單。
+ */
+export function planRosterGroupSync(rawAgents: Array<Record<string, unknown>>, agents: Array<{ name: unknown }>, dropped: string[], count: unknown, nodeId: string | null): RosterGroupSync {
+  const names = (l: Array<{ name: unknown }>) => l.map((a) => a.name).filter((n: unknown): n is string => typeof n === "string");
+  if (dropped.length === 0) return { skip: false, renames: renamesFromRoster(rawAgents, nodeId), windows: names(agents), skipLeave: false };
+  if (rosterAllDropped(agents.length, dropped, count)) return { skip: true, renames: [], windows: [], skipLeave: true };
+  return { skip: false, renames: renamesFromRoster(acceptedRosterAgents(rawAgents), nodeId), windows: names(acceptedRosterAgents(agents)), skipLeave: true };
 }
 
 // 上下文已用百分比：只收 0～100 的有限數字（四捨五入成整數），其餘＝null，不因此拒絕整份名單
