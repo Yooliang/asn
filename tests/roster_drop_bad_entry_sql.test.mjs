@@ -1,7 +1,7 @@
-// #2498 PR-2 migration 20261128100000_roster_drop_bad_entry.sql：名單裡有一筆不合規則，只丟那一筆、其餘照收，回應多列 dropped。
+// #2498 PR-2 migration 20261128100000_roster_drop_bad_entry.sql：名單裡有一筆不合規則，只丟那一筆、其餘照收，回應多列 dropped（字串陣列＝被丟掉的名字，最多 20 筆、每筆 80 字；沒丟就不帶這個鍵）。
 // 1. 靜態：驗的規則一個字沒改（60／20／80 與四種檢查都還在）；授權屬性不動；回復腳本是上一版（20261117200000）原文；舊版用戶端只讀 ok／count（守門）。
 // 2. 實跑（pglite；沒裝略過）：一筆超長＋兩筆正常 → 兩筆寫進去、dropped 列出那一筆、整體成功；全部正常 → 回應與改之前逐字相同（沒有 dropped）；
-//    全部不合規 → 不動現有名單、回 count 0 與 dropped；各種壞法的 reason；dropped 裡的名字截斷；回復腳本換回舊行為。
+//    全部不合規 → 回成功、名單清空、dropped 列全部；舊 A、B 新傳 A 與超長 B → 只剩 A；dropped 截斷與上限；回復腳本換回舊行為。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -91,7 +91,7 @@ test('實跑：一筆超長名字＋兩筆正常 → 兩筆寫進去、dropped �
   assert.equal(r.count, 2)
   assert.equal(r.changed, true)
   assert.deepEqual(await names(db), ['乙', '甲'])
-  assert.deepEqual(r.dropped, [{ name: LONG, name_len: 61, reason: 'too_long' }])
+  assert.deepEqual(r.dropped, [LONG])
 })
 
 test('實跑：這份名單在改之前的定義上整份被拒（拿掉修正會紅）', { skip }, async () => {
@@ -119,7 +119,7 @@ test('實跑：空陣列照舊是合法名單（清空），回應沒有 dropped
   assert.deepEqual(await names(db), [])
 })
 
-test('實跑：各種壞法各自丟那一筆，reason 對得上；其餘照收；active_at 只算收下來的', { skip }, async () => {
+test('實跑：各種壞法各自丟那一筆、其餘照收', { skip }, async () => {
   const db = await boot()
   const r = await roster(db, [
     { name: '好的' }, 'str', null, { status: 'x' }, { name: 5 }, { name: '' },
@@ -128,25 +128,37 @@ test('實跑：各種壞法各自丟那一筆，reason 對得上；其餘照收�
   ])
   assert.equal(r.count, 3)
   assert.deepEqual(new Set(await names(db)), new Set(['好的', '邊界', 'y'.repeat(60)]))
-  assert.deepEqual(r.dropped.map(d => d.reason), ['not_object', 'not_object', 'bad_name', 'bad_name', 'empty', 'too_long', 'status_too_long', 'cwd_label_too_long'])
-  assert.deepEqual(r.dropped.map(d => d.name), [null, null, null, null, '', LONG.slice(0, 80), 'S', 'C'])
+  // 每個壞法各丟一筆（名字不是字串或沒帶＝空字串；超長的截到 80 字）
+  assert.deepEqual(r.dropped, ['', '', '', '5', '', LONG.slice(0, 80), 'S', 'C'])
 })
 
-test('實跑：dropped 裡的名字只回前 80 字加原長度，不讓超長字串撐大回應', { skip }, async () => {
+test('實跑：dropped 每筆最多 80 字、最多 20 筆，不讓回應撐大；沒有第 21 筆以後', { skip }, async () => {
   const db = await boot()
-  const r = await roster(db, [{ name: '好' }, { name: 'z'.repeat(100000) }])
-  assert.equal(r.dropped[0].name.length, 80)
-  assert.equal(r.dropped[0].name_len, 100000)
-  assert.ok(JSON.stringify(r).length < 400)
+  const r = await roster(db, [{ name: '好' }, { name: 'z'.repeat(100000) }, ...Array.from({ length: 29 }, (_, i) => ({ name: 'q'.repeat(100 + i) }))])
+  assert.equal(r.count, 1)
+  assert.equal(r.dropped.length, 20)
+  assert.ok(r.dropped.every(n => n.length === 80))
+  assert.ok(JSON.stringify(r).length < 2500)
 })
 
-test('實跑：全部都不合規（名單非空、一筆收不進）→ 現有名單不動，回 count 0、changed false、dropped 列全部；不當成錯誤', { skip }, async () => {
+test('實跑：全部都不合規（名單非空、一筆收不進）→ 回成功、名單清空、dropped 列出全部；與只丟壞的同一套邏輯', { skip }, async () => {
   const db = await boot()
   await roster(db, [{ name: '原有的' }])
   const r = await roster(db, [{ name: LONG }, { name: '' }])
-  assert.deepEqual([r.error, r.count, r.changed, r.bell_topics], [undefined, 0, false, []])
-  assert.deepEqual(r.dropped.map(d => d.reason), ['too_long', 'empty'])
-  assert.deepEqual(await names(db), ['原有的'])
+  assert.deepEqual([r.error, r.count, r.changed], [undefined, 0, true])
+  assert.deepEqual(r.dropped, [LONG.slice(0, 80), ''])
+  assert.deepEqual(await names(db), [])
+})
+
+// asn真 要求釘住：這支函式本來就是先刪整份名單再重寫，被丟掉那一筆對應的夥伴會從名單消失
+test('實跑：舊名單有 A、B，新上傳 A（合規）和 B（名字超長）→ 名單只剩 A，B 出現在 dropped', { skip }, async () => {
+  const db = await boot()
+  await roster(db, [{ name: 'A' }, { name: 'B' }])
+  assert.deepEqual(await names(db), ['A', 'B'])
+  const r = await roster(db, [{ name: 'A' }, { name: 'B'.repeat(61) }])
+  assert.deepEqual(await names(db), ['A'])
+  assert.deepEqual(r.dropped, ['B'.repeat(61)])
+  assert.equal(r.count, 1)
 })
 
 test('實跑：名單層級的檢查照舊——不是陣列、超過 100 筆整份 bad_request；節點沒權限照舊 forbidden', { skip }, async () => {

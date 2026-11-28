@@ -15,18 +15,11 @@ export function rosterBellTopics(data: unknown): string[] {
   return [...new Set(l.filter((t): t is string => typeof t === "string" && t.length > 0 && t.length <= 100))].slice(0, 20);
 }
 
-/** #2498：資料庫丟掉的不合規名單條目（dropped）：只在有丟時才有；整理成最多 100 筆 { name, name_len, reason }，name 最多 80 字。沒有或格式不對＝空（回應就不帶這個鍵） */
-export function rosterDropped(data: unknown): Array<{ name: string | null; name_len: number | null; reason: string }> {
+/** #2498：資料庫丟掉的不合規名單條目（dropped）：字串陣列＝被丟掉那幾筆的原始名字，最多 20 筆、每筆最多 80 字。沒有或格式不對＝空（回應就不帶這個鍵） */
+export function rosterDropped(data: unknown): string[] {
   const l = (data as { dropped?: unknown } | null)?.dropped;
   if (!Array.isArray(l)) return [];
-  return l.slice(0, 100).filter((d) => d && typeof d === "object" && typeof (d as { reason?: unknown }).reason === "string").map((d) => {
-    const x = d as { name?: unknown; name_len?: unknown; reason: string };
-    return {
-      name: typeof x.name === "string" ? [...x.name].slice(0, 80).join("") : null,
-      name_len: typeof x.name_len === "number" && Number.isFinite(x.name_len) ? x.name_len : null,
-      reason: x.reason.slice(0, 40),
-    };
-  });
+  return l.filter((d): d is string => typeof d === "string").slice(0, 20).map((d) => [...d].slice(0, 80).join(""));
 }
 
 // 上下文已用百分比：只收 0～100 的有限數字（四捨五入成整數），其餘＝null，不因此拒絕整份名單

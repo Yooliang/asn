@@ -7,15 +7,12 @@ Deno.test("rosterDropped：沒有、舊資料庫、壞格式＝空", () => {
   assertEquals(rosterDropped({ count: 1 }), []);
   assertEquals(rosterDropped({ dropped: "x" }), []);
   assertEquals(rosterDropped({ dropped: [] }), []);
-  assertEquals(rosterDropped({ dropped: [null, 3, "s", {}, { reason: 5 }] }), []);
+  assertEquals(rosterDropped({ dropped: [null, 3, {}, ["x"]] }), []);
 });
 
-Deno.test("rosterDropped：保留 name／name_len／reason，名字最多 80 字、最多 100 筆", () => {
-  assertEquals(rosterDropped({ dropped: [{ name: "甲", name_len: 61, reason: "too_long" }, { name: null, name_len: null, reason: "bad_name" }] }), [
-    { name: "甲", name_len: 61, reason: "too_long" },
-    { name: null, name_len: null, reason: "bad_name" },
-  ]);
-  const big = rosterDropped({ dropped: Array.from({ length: 150 }, () => ({ name: "z".repeat(500), name_len: 500, reason: "too_long" })) });
-  assertEquals(big.length, 100);
-  assertEquals(big[0].name?.length, 80);
+Deno.test("rosterDropped：字串陣列，最多 20 筆、每筆 80 字，非字串略過", () => {
+  assertEquals(rosterDropped({ dropped: ["甲", "", 3, null, "乙"] }), ["甲", "", "乙"]);
+  const big = rosterDropped({ dropped: Array.from({ length: 30 }, () => "z".repeat(500)) });
+  assertEquals(big.length, 20);
+  assertEquals(big[0].length, 80);
 });
