@@ -46,16 +46,17 @@ fn has_required_params(url: &str) -> bool {
 pub const LOGIN_ENV: [(&str, &str); 1] = [("CLAUDE_CODE_FULL_SIGN_IN_LINK", "1")];
 
 /// 縮短版登入網址的保險（#2517）：萬一環境變數沒生效。只收 `claude.ai` 本身（不含子網域）、路徑正好是 `/oauth/authorize`、
-/// 查詢字串只有網址安全字元而且夠長（縮短版含 43 字的 code_challenge，短於這個多半是被截斷）
-const SHORT_LINK_MIN_QUERY: usize = 43;
+/// 開頭段夠長（縮短版＝短代號＋43 字的 code_challenge，至少 44 字；短於這個多半是被截斷）
+const SHORT_LINK_MIN_QUERY: usize = 44;
 
 fn is_short_sign_in_link(url: &str) -> bool {
     let Some(q) = url.strip_prefix("https://claude.ai/oauth/authorize?") else { return false };
     // 縮短版的開頭是一段沒有「名稱=」的代號（後面才可能接 &login_hint=…）；開頭就是「名稱=」的是完整版的寫法，參數不齊就照舊不收
-    let head = q.split('&').next().unwrap_or("");
+    // 字元集照 2.1.332 的程式（西川讀程式字串確認）：開頭段只有英數與 - _；第一個 & 之後是 URLSearchParams 的輸出，另有 . * + % & =
+    let (head, tail) = q.split_once('&').unwrap_or((q, ""));
     head.len() >= SHORT_LINK_MIN_QUERY
-        && !head.contains('=')
-        && q.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~' | '&' | '=' | '%'))
+        && head.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        && tail.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '*' | '+' | '%' | '&' | '='))
 }
 
 /// 一行輸出裡的第一個登入網址（去掉結尾的標點與括號）；第一個 https 不是官方網域、或參數不齊（可能被截斷）就整行不要，不去挑後面的
@@ -301,6 +302,12 @@ mod tests {
         let short = format!("https://claude.ai/oauth/authorize?AbCd12{}", "x".repeat(43));
         assert_eq!(url_in_line(&short).as_deref(), Some(short.as_str()));
         assert!(url_in_line(&format!("{short}&login_hint=a%40b.c")).is_some());
+        // 尾段是 URLSearchParams 的輸出：空白會變 +，也可能有 *
+        assert!(url_in_line(&format!("{short}&scope=a+b*c&login_hint=x")).is_some());
+        // 剛好 43 字（少了短代號）不收
+        assert_eq!(url_in_line(&format!("https://claude.ai/oauth/authorize?{}", "x".repeat(43))), None);
+        // 開頭段不能有 . ~ % 等字元
+        assert_eq!(url_in_line(&format!("https://claude.ai/oauth/authorize?{}.x", "x".repeat(50))), None);
         // 縮短版的保險不放到別的網域、別的路徑，也不收太短（可能被截斷）或有怪字元的
         for bad in [
             format!("https://claude.com/oauth/authorize?{}", "x".repeat(50)),
