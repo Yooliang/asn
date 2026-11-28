@@ -44,7 +44,7 @@ export function normalizeRosterAgents(agents: Array<Record<string, unknown>>, no
     // 條目種類（window＝AI 視窗；service 等）／能不能收信／背後的模型：舊版沒帶或壞值＝window／true／null
     kind: typeof a?.kind === "string" && ENGINE_RE.test(a.kind) ? a.kind : "window",
     receivable: typeof a?.receivable === "boolean" ? a.receivable : true,
-    model: typeof a?.model === "string" && a.model.trim() ? [...a.model.trim()].slice(0, MODEL_MAX).join("") : null,
+    model: typeof a?.model === "string" && a.model.trim() ? [...a.model.trim()].slice(0, MODEL_MAX).join("") : null,
     // 這個視窗目前是不是隱藏的（選填，只收布林；沒有視窗或舊版橋沒帶＝null）。前景／背景只代表視窗隱藏與否，與 ACP 通道無關
     hidden: typeof a?.hidden === "boolean" ? a.hidden : null,
     // 0.2 E2（#397）：橋回報的最後收信／忙碌時間（毫秒）：只收正整數；舊版橋沒帶或壞值＝null（資料庫只寫進夥伴的最後活動時間，未來的時間當現在）
