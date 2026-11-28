@@ -440,6 +440,7 @@ export const bridgeApi = {
   setAutoResume: on => invoke('bridge_set_auto_resume', { on }),
   setCompactHandoff: (on, n) => invoke('bridge_set_compact_handoff', { on, n }),
   setTermServer: on => invoke('bridge_set_term_server', { on }),
+  retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),
