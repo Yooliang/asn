@@ -152,3 +152,19 @@ test('實跑：回復腳本換回舊行為（兩參數；離開照常；三參�
   assert.deepEqual(await apply(db, NEW), { added: 2, left: 2 })
   await assert.rejects(() => apply(db, NEW, true))
 })
+
+const privs = async (db, sig) => (await db.query(
+  `select r, has_function_privilege(r, $1, 'execute') ok from unnest(array['service_role','anon','authenticated']) r`, [sig])).rows
+  .reduce((o, x) => ({ ...o, [x.r]: x.ok }), {})
+
+test('實跑：授權只給 service_role（新函式與回復後的舊函式），且 security definer、search_path 為空', { skip }, async () => {
+  const db = await boot()
+  assert.deepEqual(await privs(db, 'public.asn_relay_room_auto_apply(text, jsonb, boolean)'), { service_role: true, anon: false, authenticated: false })
+  const p = (await db.query(`select prosecdef, proconfig from pg_proc where proname = 'asn_relay_room_auto_apply'`)).rows[0]
+  assert.equal(p.prosecdef, true)
+  assert.deepEqual(p.proconfig, ['search_path=""'])
+  await db.exec(down)
+  assert.deepEqual(await privs(db, 'public.asn_relay_room_auto_apply(text, jsonb)'), { service_role: true, anon: false, authenticated: false })
+  const q = (await db.query(`select prosecdef, proconfig, pronargs from pg_proc where proname = 'asn_relay_room_auto_apply'`)).rows
+  assert.deepEqual(q, [{ prosecdef: true, proconfig: ['search_path=""'], pronargs: 2 }])
+})
