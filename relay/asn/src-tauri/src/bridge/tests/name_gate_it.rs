@@ -1,0 +1,193 @@
+//! #2498 PR-3a：「ASN 實際用哪個名字」的出口接到名單上傳與通知。
+//! 這張只動三件事：①超過後台上限又沒有舊名可退的那一筆不上傳；②開著時被改成不合 ASN 命名規則的名字，當下通知；
+//! ③改名後終端清單沒跟上（Relabel::Rejected）要把原因講出來。名單顯示、各表與送達用的名字不變（3b）。
+use super::*;
+use crate::bridge::known::{Known, WindowFacts, KNOWN_FILE};
+use crate::launch::term::Relabel;
+use std::collections::HashMap;
+
+type Calls = Arc<Mutex<Vec<(String, String)>>>;
+
+const SID_A: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const SID_B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+/// 外觀寫死：後台上限 60 字，這個 70 字、含空格
+fn long70() -> String {
+    let n = format!("my partner {}", "長".repeat(59));
+    assert_eq!(n.chars().count(), 70);
+    n
+}
+
+struct Rig {
+    h: H,
+    calls: Calls,
+    reject: Arc<Mutex<Option<String>>>,
+}
+
+/// windows＝(程序編號, 名字, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號），模擬重開 ASN 前記過的
+async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)]) -> Rig {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    if !seed.is_empty() {
+        let mut k = Known::default();
+        for (n, sid) in seed {
+            k.touch(n, "claude", T0);
+            k.set_facts(n, WindowFacts { session: sid.to_string(), cwd: "D:\\x".into(), ..Default::default() });
+        }
+        k.save_if_dirty(&work.path().join(KNOWN_FILE), T0).unwrap();
+    }
+    for (pid, name, sid) in windows {
+        put_session_with_id(sessions.path(), *pid, name, sid);
+    }
+    let sink = Arc::new(FakeSink::default());
+    let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), T0);
+    let created: Arc<Mutex<HashMap<u32, u64>>> = Arc::new(Mutex::new(windows.iter().map(|(p, _, _)| (*p, 1000 + *p as u64)).collect()));
+    core.set_created(Arc::new(move |p| created.lock().unwrap().get(&p).copied()));
+    let calls: Calls = Arc::new(Mutex::new(Vec::new()));
+    let reject: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let (c2, r2) = (calls.clone(), reject.clone());
+    core.set_relabel(Arc::new(move |o, n| {
+        c2.lock().unwrap().push((o.to_string(), n.to_string()));
+        match r2.lock().unwrap().clone() {
+            Some(why) => Relabel::Rejected(why),
+            None => Relabel::Done { rows: 1 },
+        }
+    }));
+    core.refresh_roster(T0).await;
+    Rig { h: H { core, fr, sink, work, sessions }, calls, reject }
+}
+
+impl Rig {
+    fn rename_in_file(&self, pid: u32, name: &str, sid: &str) {
+        put_session_with_id(self.h.sessions.path(), pid, name, sid);
+    }
+    fn calls(&self) -> Vec<(String, String)> {
+        self.calls.lock().unwrap().clone()
+    }
+    /// 最近一次名單上傳的名字
+    fn last_posted(&self) -> Vec<String> {
+        let rosters = self.h.fr.rosters();
+        rosters.last().unwrap()["agents"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_string()).collect()
+    }
+    fn tips(&self, needle: &str) -> usize {
+        self.h.said().iter().filter(|t| t.contains(needle)).count()
+    }
+}
+
+const TOO_LONG: &str = "改名之前其他設備看不到它"; // 不上傳那一版的通知句，這次不做，測試確認不會出現
+const RULE: &str = "不合 ASN 的命名規則";
+
+/// 「名字太長又沒舊名就不上傳」這次不做（沒有持久保存的「對話編號→夥伴編號」，判斷不出後台是否認得它）：超長名字照傳，後台丟了才由 dropped 那支講
+#[tokio::test]
+async fn _2498_冷啟動_70字沒有舊名也照傳_不另外講_由後台_dropped_那支講() {
+    let long = long70();
+    let mut r = rig(&[(5001, &long, SID_A)], &[]).await;
+    assert!(r.last_posted().contains(&long), "照傳");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0);
+    assert_eq!(r.tips("/rename"), 0);
+    r.h.fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
+    r.h.core.refresh_roster(T0 + 1).await;
+    assert_eq!(r.h.core.log.count("手機和別台暫時看不到這位"), 1, "後台丟掉才講（#2503 原本的那句）");
+    assert_eq!(r.tips("/rename"), 1);
+}
+
+#[tokio::test]
+async fn _2498_冷啟動_70字但同一段對話有舊名_照傳_行為同_2503() {
+    let long = long70();
+    let r = rig(&[(5001, &long, SID_A)], &[("T-甲", SID_A)]).await;
+    assert!(r.last_posted().contains(&long), "有最後合規名：照傳，讓後台判斷、後台丟了再用 dropped 講");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0);
+    assert_eq!(r.tips("改名之前其他設備看不到"), 0);
+}
+
+#[tokio::test]
+async fn _2498_開著時改成70字_有舊名_照傳_搬名字的行為不變_只講一次規則() {
+    let long = long70();
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
+    r.rename_in_file(5000, &long, SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(r.last_posted().contains(&long), "有舊名：照傳");
+    assert_eq!(r.calls(), vec![("T-甲".to_string(), long.clone())], "各表照舊照搬（3b 才改）");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0, "有舊名不是「看不到它」那一種");
+    assert_eq!(r.h.core.log.count(RULE), 1);
+}
+
+#[tokio::test]
+async fn _2498_開著時改成含空格的名字_當下通知一次_各表照搬_改好再壞可再講() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
+    r.rename_in_file(5000, "my partner", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.calls(), vec![("T-甲".to_string(), "my partner".to_string())], "照搬，行為不變");
+    assert!(r.h.core.known_entry("my partner").is_some() && r.h.core.known_entry("T-甲").is_none());
+    assert_eq!(r.h.core.log.count(RULE), 1, "使用者畫面講一次");
+    assert_eq!(r.tips(RULE), 1, "視窗收到一次");
+    assert!(r.tips("/rename") >= 1);
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    assert_eq!(r.h.core.log.count(RULE), 1, "同名不重複");
+    // 改成合規：照搬、不通知
+    r.rename_in_file(5000, "T-乙", SID_A);
+    r.h.core.refresh_roster(T0 + 3_000).await;
+    assert_eq!(r.calls().len(), 2);
+    assert_eq!(r.h.core.log.count(RULE), 1);
+    // 再壞：再講一次
+    r.rename_in_file(5000, "my partner 2", SID_A);
+    r.h.core.refresh_roster(T0 + 4_000).await;
+    assert_eq!(r.h.core.log.count(RULE), 2);
+}
+
+#[tokio::test]
+async fn _2498_合規的改名不通知() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
+    r.rename_in_file(5000, "T-乙", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.calls().len(), 1);
+    assert_eq!(r.h.core.log.count(RULE), 0);
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0);
+}
+
+#[tokio::test]
+async fn _2498_終端清單沒跟上改名_原因進通知_同一組只講一次_known照舊照搬() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
+    *r.reject.lock().unwrap() = Some("標題最多 40 個字".into());
+    r.rename_in_file(5000, "T-乙", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.h.core.log.count("終端清單沒有跟著改：標題最多 40 個字"), 1, "原因帶進通知");
+    assert_eq!(r.h.core.log.count("relabel rejected"), 1, "原因也進 log");
+    assert_eq!(r.tips("終端清單沒有跟著改：標題最多 40 個字"), 1, "視窗收到");
+    assert!(r.h.core.known_entry("T-乙").is_some(), "known 照舊照搬（3b 才改）");
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 1);
+}
+
+/// 同一次改名，新名既不合 ASN 命名規則（45 字）、終端標題規則又拒：視窗只收到「不合命名規則」那一則，不另收「終端清單沒跟著改」
+#[tokio::test]
+async fn _2498_新名不合命名規則又被終端拒_同一件事只講一次() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
+    *r.reject.lock().unwrap() = Some("標題最多 40 個字".into());
+    let n45 = "長".repeat(45);
+    r.rename_in_file(5000, &n45, SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.h.core.log.count("relabel rejected"), 1, "原因仍進 log");
+    assert_eq!(r.tips(RULE), 1, "收到不合命名規則那則");
+    assert_eq!(r.tips("終端清單沒有跟著改"), 0, "不再另發終端那則");
+    assert_eq!(r.tips("/rename"), 1, "視窗總共只收到一則");
+    assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 0);
+    assert_eq!(r.h.core.log.count(RULE), 1);
+}
+
+#[test]
+fn _2498_同對話最後一個合規名_挑最新的一列_不合規的列不算() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut k = Known::default();
+    let facts = |sid: &str| WindowFacts { session: sid.into(), cwd: "D:\\x".into(), ..Default::default() };
+    for (n, at, sid) in [("T-舊", 100u64, SID_A), ("T-新", 200, SID_A), ("my partner", 300, SID_A), ("T-別段", 400, SID_B)] {
+        k.touch(n, "claude", at);
+        k.set_facts(n, facts(sid));
+    }
+    k.save_if_dirty(&dir.path().join(KNOWN_FILE), 500).unwrap();
+    let back = Known::load(&dir.path().join(KNOWN_FILE), 500);
+    assert_eq!(back.last_good_for(SID_A).as_deref(), Some("T-新"), "最新且合規的那一列");
+    assert_eq!(back.last_good_for(SID_B).as_deref(), Some("T-別段"));
+    assert_eq!(back.last_good_for("cccccccc-cccc-4ccc-8ccc-cccccccccccc"), None);
+    assert_eq!(back.last_good_for(""), None, "沒有對話編號不猜");
+}

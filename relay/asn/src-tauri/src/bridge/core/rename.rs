@@ -9,6 +9,7 @@
 //! 同一個視窗換了對話（/clear、接續別段，sessionId 變了）：只看名字——名字變了就當成改名、名字沒變就不動
 //! （終端那一列、known 那一列跟的是視窗，不是對話；對話編號變了由 known 的事實每輪重記，認回查不到舊對話會退回存檔標題）。
 use super::*;
+use crate::launch::term::Relabel;
 use std::collections::BTreeSet;
 
 /// 這一輪沒在名單裡的視窗，最多記住這麼久（毫秒）；期間它回來而且名字變了，仍能比對出改名
@@ -22,6 +23,8 @@ pub(super) struct Seen {
     pub created: Option<u64>,
     pub session_id: Option<String>,
     pub name: String,
+    /// 這個視窗最後一個合規（ASN 命名規則）的名字：現名合規就是現名；不合規沿用上一輪記的、或同對話存檔裡的；都沒有＝None（#2498，見 bridge/name_gate.rs）
+    pub good: Option<String>,
     /// 這一輪名單裡沒有它（讀不到對話檔、名字讀成空的、程序剛結束）：第一次不見的時間；在名單上＝None
     pub absent_since: Option<u64>,
 }
@@ -121,16 +124,23 @@ impl Core {
             .claude_roster
             .iter()
             .filter(|w| w.engine == "claude")
-            .map(|w| Seen { pid: w.pid, created: created(w.pid), session_id: w.session_id.clone(), name: w.name.clone(), absent_since: None })
+            .map(|w| {
+                let created = created(w.pid);
+                let good = if crate::bridge::name_gate::is_compliant(&w.name) { Some(w.name.clone()) } else { self.prior_good(w.pid, created, w.session_id.as_deref()) };
+                Seen { pid: w.pid, created, session_id: w.session_id.clone(), name: w.name.clone(), good, absent_since: None }
+            })
             .collect();
         let changes = detect_renames(&self.rename_prev, &cur);
         for ch in &changes {
+            // #2498：新名字不合 ASN 的命名規則就當下講一次白話（不管這次改名照不照搬；搬不搬的行為是 3b 的事）
             match ch.verdict {
                 Verdict::Go => self.apply_rename(&ch.old, &ch.new, ch.pid).await,
                 Verdict::Unsure => self.log.line(&format!("rename seen pid={} {} -> {}: process start time unknown, cannot prove it is the same window; copies left alone", ch.pid, ch.old, ch.new)),
                 Verdict::Collision | Verdict::Chained => self.rename_blocked(ch),
             }
+            self.note_bad_rename(&ch.new);
         }
+        self.forget_fixed_names();
         // 已經不在被擋狀態的組合忘掉（之後同一組再被擋要再說一次）
         let still: BTreeSet<(String, String)> = changes.iter().filter(|c| matches!(c.verdict, Verdict::Collision | Verdict::Chained)).map(|c| (c.old.clone(), c.new.clone())).collect();
         self.rename_told.retain(|k| still.contains(k));
@@ -146,7 +156,10 @@ impl Core {
     async fn apply_rename(&mut self, old: &str, new: &str, pid: u32) {
         let f = self.relabel.clone();
         let (o, n) = (old.to_string(), new.to_string());
-        let rows = tokio::task::spawn_blocking(move || f(&o, &n)).await.unwrap_or(0);
+        let result = tokio::task::spawn_blocking(move || f(&o, &n)).await.unwrap_or(Relabel::NoRows);
+        let rows = result.rows();
+        // 終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log 並講一次，不再只寫 stderr
+        self.note_relabel_result(old, new, &result);
         let moved = self.known.rename(old, new);
         self.move_name_tables(old, new);
         self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, known-windows moved={moved}"));
@@ -234,7 +247,7 @@ pub(in crate::bridge) struct NameTables {
 
 #[cfg(test)]
 impl Core {
-    pub(in crate::bridge) fn set_relabel(&mut self, f: Arc<dyn Fn(&str, &str) -> usize + Send + Sync>) {
+    pub(in crate::bridge) fn set_relabel(&mut self, f: Arc<dyn Fn(&str, &str) -> Relabel + Send + Sync>) {
         self.relabel = f;
     }
 
@@ -297,7 +310,7 @@ mod tests {
     use super::*;
 
     fn seen(pid: u32, created: Option<u64>, sid: &str, name: &str) -> Seen {
-        Seen { pid, created, session_id: Some(sid.into()), name: name.into(), absent_since: None }
+        Seen { pid, created, session_id: Some(sid.into()), name: name.into(), good: None, absent_since: None }
     }
 
     #[test]
