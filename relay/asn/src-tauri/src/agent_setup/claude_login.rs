@@ -41,12 +41,30 @@ fn has_required_params(url: &str) -> bool {
     REQUIRED_PARAMS.iter().all(|k| q.split('&').any(|kv| kv.split('=').next() == Some(*k) && kv.len() > k.len() + 1))
 }
 
+/// 啟動登入時帶的環境變數（#2517）：Claude Code 2.1.332 起預設印「縮短版」登入網址
+/// （`https://claude.ai/oauth/authorize?<代號>`，沒有 client_id 等參數名稱），帶這個變數才印完整網址。舊版 Claude 會忽略它
+pub const LOGIN_ENV: [(&str, &str); 1] = [("CLAUDE_CODE_FULL_SIGN_IN_LINK", "1")];
+
+/// 縮短版登入網址的保險（#2517）：萬一環境變數沒生效。只收 `claude.ai` 本身（不含子網域）、路徑正好是 `/oauth/authorize`、
+/// 開頭段夠長（縮短版＝短代號＋43 字的 code_challenge，至少 44 字；短於這個多半是被截斷）
+const SHORT_LINK_MIN_QUERY: usize = 44;
+
+fn is_short_sign_in_link(url: &str) -> bool {
+    let Some(q) = url.strip_prefix("https://claude.ai/oauth/authorize?") else { return false };
+    // 縮短版的開頭是一段沒有「名稱=」的代號（後面才可能接 &login_hint=…）；開頭就是「名稱=」的是完整版的寫法，參數不齊就照舊不收
+    // 字元集照 2.1.332 的程式（西川讀程式字串確認）：開頭段只有英數與 - _；第一個 & 之後是 URLSearchParams 的輸出，另有 . * + % & =
+    let (head, tail) = q.split_once('&').unwrap_or((q, ""));
+    head.len() >= SHORT_LINK_MIN_QUERY
+        && head.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        && tail.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '*' | '+' | '%' | '&' | '='))
+}
+
 /// 一行輸出裡的第一個登入網址（去掉結尾的標點與括號）；第一個 https 不是官方網域、或參數不齊（可能被截斷）就整行不要，不去挑後面的
 pub fn url_in_line(line: &str) -> Option<String> {
     let start = line.find("https://")?;
     let tok: String = line[start..].chars().take_while(|c| !c.is_whitespace()).collect();
     let tok = tok.trim_end_matches(['.', ',', ')', ']', '>', '"', '\'', ';']).to_string();
-    (host_allowed(&tok) && has_required_params(&tok)).then_some(tok)
+    (host_allowed(&tok) && (has_required_params(&tok) || is_short_sign_in_link(&tok))).then_some(tok)
 }
 
 /// 取一個短命令的輸出與結束碼；真的環境走 `run_capture`，測試用假的
@@ -170,7 +188,7 @@ pub fn login_here(phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
         elog!("已結束上次留下的登入程序");
     }
     let eng = ClaudeLogin { exe, runner: &RealCapture };
-    let sp = RealSpawner { pid_file: Some(pid_file) };
+    let sp = RealSpawner { pid_file: Some(pid_file), env: LOGIN_ENV.to_vec() };
     super::login::run_login(&eng, &sp, phone, &Limits::default(), report)
 }
 
@@ -263,6 +281,44 @@ mod tests {
         assert!(url_in_line("https://claude.ai/o?code_challenge=H&state=S&client_id=C&redirect_uri=R&x=1").is_some());
         // 值裡有 key 名稱不算
         assert_eq!(url_in_line("https://claude.ai/o?x=client_id&y=redirect_uri&z=state&w=code_challenge"), None);
+    }
+
+    #[test]
+    fn _2517_啟動登入時帶印完整網址的環境變數() {
+        assert_eq!(LOGIN_ENV, [("CLAUDE_CODE_FULL_SIGN_IN_LINK", "1")]);
+        // 正式的登入入口要把它交給啟動程序
+        let body = crate::settings::src_scan::prod_source(include_str!("claude_login.rs"));
+        let here = &body[body.find("pub fn login_here").expect("有 login_here")..];
+        assert!(here.contains("env: LOGIN_ENV.to_vec()"), "login_here 啟動登入時要帶 LOGIN_ENV");
+        let proc = crate::settings::src_scan::prod_source(include_str!("proc.rs"));
+        assert!(proc.contains(".envs(self.env.iter().copied())"), "RealSpawner 要把 env 交給子程序");
+    }
+
+    #[test]
+    fn _2517_完整版照收_縮短版只在_claude_ai_授權頁且夠長才收() {
+        // 2.1.332 帶了環境變數後印的完整版（假值）
+        assert!(url_in_line("https://claude.com/cai/oauth/authorize?code=true&client_id=C&response_type=code&redirect_uri=R&scope=S&code_challenge=H&code_challenge_method=S256&state=ST").is_some());
+        // 縮短版（假值：代號＋43 字）：保險，環境變數沒生效時也認得
+        let short = format!("https://claude.ai/oauth/authorize?AbCd12{}", "x".repeat(43));
+        assert_eq!(url_in_line(&short).as_deref(), Some(short.as_str()));
+        assert!(url_in_line(&format!("{short}&login_hint=a%40b.c")).is_some());
+        // 尾段是 URLSearchParams 的輸出：空白會變 +，也可能有 *
+        assert!(url_in_line(&format!("{short}&scope=a+b*c&login_hint=x")).is_some());
+        // 剛好 43 字（少了短代號）不收
+        assert_eq!(url_in_line(&format!("https://claude.ai/oauth/authorize?{}", "x".repeat(43))), None);
+        // 開頭段不能有 . ~ % 等字元
+        assert_eq!(url_in_line(&format!("https://claude.ai/oauth/authorize?{}.x", "x".repeat(50))), None);
+        // 縮短版的保險不放到別的網域、別的路徑，也不收太短（可能被截斷）或有怪字元的
+        for bad in [
+            format!("https://claude.com/oauth/authorize?{}", "x".repeat(50)),
+            format!("https://www.claude.ai/oauth/authorize?{}", "x".repeat(50)),
+            format!("https://claude.ai/oauth/authorizeX?{}", "x".repeat(50)),
+            format!("https://claude.ai/settings?{}", "x".repeat(50)),
+            "https://claude.ai/oauth/authorize?short".to_string(),
+            format!("https://claude.ai/oauth/authorize?{}<x>", "x".repeat(50)),
+        ] {
+            assert_eq!(url_in_line(&bad), None, "{bad}");
+        }
     }
 
     struct FakeCapture {

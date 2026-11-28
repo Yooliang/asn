@@ -78,6 +78,8 @@ pub fn strip_ansi(s: &str) -> String {
 pub struct RealSpawner {
     /// 記錄子程序編號與建立時間的檔案（None＝不記）
     pub pid_file: Option<PathBuf>,
+    /// 額外帶給子程序的環境變數（例如 Claude 登入要印完整網址，#2517）
+    pub env: Vec<(&'static str, &'static str)>,
 }
 
 impl Spawner for RealSpawner {
@@ -85,6 +87,7 @@ impl Spawner for RealSpawner {
         let mut child = Command::new(exe)
             .no_window()
             .args(args)
+            .envs(self.env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -332,7 +335,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn 真的子程序能讀輸出_寫輸入_等結束() {
-        let sp = RealSpawner { pid_file: None };
+        let sp = RealSpawner { pid_file: None, env: vec![] };
         // set /p 讀一行標準輸入
         let mut p = sp.spawn(Path::new("cmd.exe"), &["/V:ON", "/Q", "/C", "echo first& echo second& set /p X=& echo got:!X!"]).unwrap();
         let mut seen = vec![];
@@ -395,7 +398,7 @@ mod tests {
     fn 真的子程序逾時能殺掉整棵() {
         let d = tempfile::tempdir().unwrap();
         let pidf = d.path().join("login.pid");
-        let sp = RealSpawner { pid_file: Some(pidf.clone()) };
+        let sp = RealSpawner { pid_file: Some(pidf.clone()), env: vec![] };
         let mut p = sp.spawn(Path::new("cmd.exe"), &["/Q", "/C", "ping -n 30 127.0.0.1 >nul"]).unwrap();
         assert!(pidf.exists(), "啟動時記下編號");
         assert_eq!(p.wait(Duration::from_millis(300)), None, "還在跑");
