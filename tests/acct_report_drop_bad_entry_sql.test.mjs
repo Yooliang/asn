@@ -208,6 +208,33 @@ test('實跑：原因代碼逐一（not_object、bad_vendor、bad_email、bad_pl
   assert.equal((await ros(db, [{ ...A, sub_state: 'expired' }])).dropped_reasons[0], 'bad_sub_state')
 })
 
+// 一審提的疑點：email 檢查函式回 null 時，舊版（not null → null → 放行）與新版（coalesce → 丟掉）會不一樣。
+// 實測：asn_relay_acct_email_ok 的第一個條件是 p_email is not null，null／缺欄位時整串 and 回 false（不是 null），
+// 所以不存在「回 null」的輸入；舊版這些列整份被拒、新版只丟那一列（bad_email），兩邊判斷一致，coalesce 只是保險。
+test('實跑：email 檢查函式不會回 null（缺欄位、null、空字串、非字串都回 false）；舊版同樣判不合規、新版只丟那一列', { skip }, async () => {
+  const before = await setup('prev'), after = await setup()
+  for (const db of [before, after]) {
+    for (const v of ['null', `''`, `'a@b'`, `'A@b.test'`]) {
+      const x = (await db.query(`select public.asn_relay_acct_email_ok(${v}::text) r, public.asn_relay_acct_email_ok(${v}::text) is null n`)).rows[0]
+      assert.equal(x.n, false, `${v} 不回 null`)
+    }
+    const x = (await db.query(`select public.asn_relay_acct_email_ok(null) r, public.asn_relay_acct_email_ok(null) is null n`)).rows[0]
+    assert.deepEqual(x, { r: false, n: false })
+  }
+  const noEmail = { vendor: 'claude', plan: 'max' }
+  const rows = [noEmail, { ...A, email: null }, { ...A, email: '' }, { ...A, email: 5 }, { ...A, email: true }, { ...A, email: {} }]
+  for (const bad of rows) {
+    // 舊版：不是放行，是整份 bad_request（名單寫入也一樣）
+    assert.deepEqual(await rep(before, [A, bad]), { error: 'bad_request' }, JSON.stringify(bad))
+    assert.deepEqual(await ros(before, [A, bad]), { error: 'bad_request' }, JSON.stringify(bad))
+    assert.equal(await stored(before), undefined)
+    // 新版：只丟那一列、原因 bad_email、其餘照收
+    const r = await rep(after, [A, bad]), o = await ros(after, [A, bad])
+    for (const z of [r, o]) { assert.equal(z.ok, true); assert.equal(z.count, 1); assert.deepEqual(z.dropped_reasons, ['bad_email']) }
+  }
+  assert.deepEqual((await stored(after)).map(x => x.email), ['a@x.test'])
+})
+
 test('實跑：dropped 識別清掉控制字元、截 80 字；20 筆全壞時最多列 20 筆', { skip }, async () => {
   const db = await setup()
   const r = await rep(db, [{ vendor: 'claude', email: `a\nb${'x'.repeat(100)}` }, ...Array.from({ length: 19 }, (_, i) => ({ vendor: 'bad', email: `e${i}@x.test` }))])
