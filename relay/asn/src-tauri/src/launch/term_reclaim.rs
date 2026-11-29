@@ -121,6 +121,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let mut lists: BTreeMap<PathBuf, Result<Vec<wezterm::PaneInfo>, String>> = BTreeMap::new();
         for term in file.terms {
             if restored.iter().any(|s| s.id == term.id) || parked.iter().any(|s| s.id == term.id) {
+                view_log(&format!("終端對照表：{}從對照表移除（編號 {}）：存檔裡同一個編號出現第二次", row_label(&term), term.id));
                 continue;
             }
             match self.reclaim_row(&w, &dir, &term, None, Instant::now(), &mut lists) {
@@ -142,7 +143,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 }
                 Row::Parked => parked.push(term),
                 Row::Gone { why, exited } => {
-                    view_log(&format!("終端對照表：{}已不在終端服務裡，從對照表移除：{why}", row_label(&term)));
+                    view_log(&format!("終端對照表：{}已不在終端服務裡，從對照表移除：{why}（編號 {}）", row_label(&term), term.id));
                     exited_now.extend(exited);
                 }
             }
@@ -240,7 +241,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                         g.parked.remove(pos);
                         g.parked_info.remove(&term.id);
                         g.exited.extend(exited);
-                        lines.push(format!("終端對照表：{}已不在終端服務裡，從對照表移除：{why}", row_label(&term)));
+                        lines.push(format!("終端對照表：{}已不在終端服務裡，從對照表移除：{why}（編號 {}）", row_label(&term), term.id));
                     }
                 }
             }

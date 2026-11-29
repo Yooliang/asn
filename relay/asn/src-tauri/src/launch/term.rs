@@ -883,10 +883,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         let dir = self.dir()?;
         self.wez(&dir).stop(&window)?;
-        {
+        let removed = {
             let mut g = self.inner.lock().unwrap();
+            let removed = doomed_rows(&g.sessions, |x| x == id);
             g.sessions.retain(|s| s.id != id);
-        }
+            removed
+        };
+        log_rows_removed(&removed, "收到關閉要求，承載它的視窗已收掉");
         self.persist()
     }
 
@@ -991,10 +994,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         if let Err(e) = self.persist() {
             let _ = w.stop(&win);
-            {
+            let removed = {
                 let mut g = self.inner.lock().unwrap();
+                let removed = doomed_rows(&g.sessions, |x| x == id);
                 g.sessions.retain(|s| s.id != id);
-            }
+                removed
+            };
+            log_rows_removed(&removed, "開視窗後對照表寫入失敗，撤回剛登記的列");
             let _ = self.persist();
             return Err(Started(format!("終端已啟動但對照表寫入失敗，已嘗試結束視窗：{e}")));
         }
@@ -1170,10 +1176,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             });
         }
         if let Err(e) = self.persist() {
-            {
+            let removed = {
                 let mut g = self.inner.lock().unwrap();
+                let removed = doomed_rows(&g.sessions, |x| x == id);
                 g.sessions.retain(|s| s.id != id);
-            }
+                removed
+            };
+            log_rows_removed(&removed, "開窗格後對照表寫入失敗，撤回剛登記的列");
             let _ = self.persist();
             return Err(close_pane(format!("終端已啟動但對照表寫入失敗，已嘗試關閉窗格：{e}")));
         }
@@ -1436,8 +1445,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     fn stop_p(&self, id: &str, partner_ok: bool) -> Result<(), String> {
         if self.is_adopted_id(id)? {
-            let mut g = self.inner.lock().unwrap();
-            g.adopted.retain(|s| s.id != id);
+            let removed = {
+                let mut g = self.inner.lock().unwrap();
+                let before = g.adopted.len();
+                g.adopted.retain(|s| s.id != id);
+                before != g.adopted.len()
+            };
+            if removed {
+                elog!("終端對照表：拿掉一列接手的窗格（編號 {id}），原因：收到關閉要求，不再接手（窗格本身不關）");
+            }
             return Ok(());
         }
         let snap = match self.snapshot_p(id, partner_ok).and_then(|s| if s.adopted.is_some() { Err("沒有這個終端（只能操作這次由 ASN 開啟的）".to_string()) } else { Ok(s) }) {
@@ -1461,10 +1477,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         } else {
             w.stop(&snap.window)?;
         }
-        {
+        let removed = {
             let mut g = self.inner.lock().unwrap();
+            let removed = doomed_rows(&g.sessions, |x| x == id);
             g.sessions.retain(|s| s.id != id);
-        }
+            removed
+        };
+        log_rows_removed(&removed, "收到關閉要求，窗格或視窗已關掉（或原本就不在了）");
         self.forget_meta(&snap.window.sock, snap.pane_id);
         // 窗格都沒了，看它的 GUI 也一起收（只收自己起的那一個，見 unview）
         let _ = self.unview(id);
@@ -2073,7 +2092,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 for (id, pane, sock, nonce) in hits {
                     if w.pane_exit(&sock, pane, nonce.as_deref()).is_some() {
                         let _ = w.kill_pane(&sock, pane);
-                        self.inner.lock().unwrap().sessions.retain(|s| s.id != id);
+                        let removed = {
+                            let mut g = self.inner.lock().unwrap();
+                            let removed = doomed_rows(&g.sessions, |x| x == id);
+                            g.sessions.retain(|s| s.id != id);
+                            removed
+                        };
+                        log_rows_removed(&removed, "找同名夥伴時發現窗格裡的程式已經結束，收掉窗格");
                         let _ = self.persist();
                     } else {
                         live.push(id);
@@ -2691,10 +2716,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if live.is_some_and(|(pid, at)| pid == snap.window.gui_pid && Some(at) == snap.window.started_ms) {
             return Ok(());
         }
-        {
+        let removed = {
             let mut g = self.inner.lock().unwrap();
+            let removed = doomed_rows(&g.sessions, |x| x == snap.id);
             g.sessions.retain(|s| s.id != snap.id);
-        }
+            removed
+        };
+        log_rows_removed(&removed, if live.is_none() { "操作前核對時查不到活著的終端服務" } else { "操作前核對時終端服務跟開窗格時記的不是同一個" });
         let _ = self.persist();
         self.rows_removed(std::slice::from_ref(&snap.id), "核對時服務已換掉，拿掉對照表的列");
         Err(MUX_GONE.into())
@@ -2711,10 +2739,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !window_gone(self.runner.alive(pid), snap.window.started_ms, self.runner.started_ms(pid)) {
             return Ok(());
         }
-        {
+        let (removed, adopted_removed) = {
             let mut g = self.inner.lock().unwrap();
+            let removed = doomed_rows(&g.sessions, |x| x == snap.id);
             g.sessions.retain(|s| s.id != snap.id);
+            let before = g.adopted.len();
             g.adopted.retain(|s| s.id != snap.id);
+            (removed, before != g.adopted.len())
+        };
+        log_rows_removed(&removed, "操作前核對時視窗的程序已經結束，或程序編號已被別的程序使用");
+        if adopted_removed {
+            elog!("終端對照表：拿掉一列接手的窗格（編號 {}），原因：操作前核對時視窗的程序已經結束，或程序編號已被別的程序使用", snap.id);
         }
         let _ = self.persist();
         Err(WINDOW_GONE.into())
@@ -3007,6 +3042,26 @@ fn mux_base_env() -> BTreeMap<String, String> {
 /// 分頁標題 `ASN:{編號} {名字}` 裡的名字（沒有名字＝None）
 fn partner_label<'a>(id: &str, title: &'a str) -> Option<&'a str> {
     title.strip_prefix("ASN:")?.strip_prefix(id)?.strip_prefix(' ').filter(|l| !l.is_empty())
+}
+
+/// 快要從對照表拿掉的列在紀錄裡的寫法（#2578），要在拿掉之前取：終端編號，夥伴列（kind 非空）再帶夥伴名。
+/// 終端面板開的列，標題是使用者打的字，不記
+fn doomed_rows(sessions: &[Session], hit: impl Fn(&str) -> bool) -> Vec<String> {
+    sessions
+        .iter()
+        .filter(|s| hit(s.id.as_str()))
+        .map(|s| match partner_label(&s.id, &s.title).filter(|_| !s.kind.is_empty()) {
+            Some(name) => format!("編號 {}，夥伴「{name}」", s.id),
+            None => format!("編號 {}", s.id),
+        })
+        .collect()
+}
+
+/// 對照表的列拿掉了（#2578）：一列寫一行進 ui.log（經 `elog!`）；實際上沒有拿掉任何列就不寫。放掉 `inner` 的鎖之後才呼叫
+fn log_rows_removed(rows: &[String], why: &str) {
+    for row in rows {
+        elog!("終端對照表：拿掉一列（{row}），原因：{why}");
+    }
 }
 
 fn viewer_rows(viewers: &[Viewer]) -> Vec<(String, u32, u64, bool)> {
