@@ -11,6 +11,9 @@ pub struct RosterHealth {
     retry_req: AtomicBool,
 }
 
+/// 系統告警代寄的狀態（#2440）：同一種機制（失敗旗標、畫面按「重試」、橋端取走要求），不另寫第二份
+pub type SysAlertHealth = RosterHealth;
+
 impl RosterHealth {
     pub fn failing(&self) -> bool {
         self.failing.load(Ordering::SeqCst)

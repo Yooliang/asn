@@ -1620,6 +1620,12 @@ pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
     Ok(b)
 }
 
+/// 系統告警（#2440）的請求內容：只放行 room、code、signal、program、detail 五個欄位（後台也只看這五個）。
+/// 沒有的欄位送 null；不收時間（時間由後台寫入時決定），也不收告警檔的任何原文
+pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: &str, detail: Option<&str>) -> Value {
+    json!({ "room": room, "code": code, "signal": signal, "program": program, "detail": detail })
+}
+
 /// 真人群組動作的名稱（與後台 _shared/groups.ts 的 GROUP_ACTIONS 同一組）
 pub const GROUP_ACTIONS: [&str; 12] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",

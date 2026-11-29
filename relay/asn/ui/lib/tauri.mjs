@@ -441,6 +441,7 @@ export const bridgeApi = {
   setCompactHandoff: (on, n) => invoke('bridge_set_compact_handoff', { on, n }),
   setTermServer: on => invoke('bridge_set_term_server', { on }),
   retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
+  retrySysAlert: () => invoke('bridge_retry_sys_alert'),   // 主畫面橫幅「系統告警寄不出去」的重試：橋馬上把寄不出去的告警再寄一次，回傳新的狀態（#2440）
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),

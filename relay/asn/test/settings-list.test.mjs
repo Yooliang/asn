@@ -330,7 +330,7 @@ const withoutToken = (text, tok) => {
 
 test('#1853 存檔欄位：標準答案取得到（Rust 具名 Doc、asn-me.json、localStorage 都有東西）', () => {
   const f = T.files
-  assert.deepEqual(f.bridge.length, 13)
+  assert.deepEqual(f.bridge.length, 15)   // 含 #2440 的 sys_alert_room、sys_alert_file
   assert.deepEqual(f.voice, ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'])
   assert.ok(f.me.includes('autoAddClaude') && f.me.includes('navTab') && f.me.includes('pendingDeviceName'))
   assert.deepEqual([...f.local], [...LOCAL_KEYS])
