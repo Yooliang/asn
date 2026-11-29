@@ -22,6 +22,7 @@ import { AsnAboutPanel } from '../parts/about-panel.mjs'
 import { AsnNotifyPanel, notifyItems } from '../parts/notify-panel.mjs'
 import { AsnLookPanel, lookItems } from '../parts/look-panel.mjs'
 import { LOOK_CUSTOM } from './look-info.mjs'
+import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../parts/update-panel.mjs'
 import { capsDesktop } from '../shells/caps-desktop.mjs'
 import { ATTRS_DESKTOP } from '../shells/platform-attrs.mjs'
 import { NO_QUOTA_TEXT, planLabel } from './account-quota.mjs'
@@ -47,7 +48,7 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, DeviceIdentity, TaskTree },
+  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, DeviceIdentity, TaskTree },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false } },
   emits: ['act', 'avatar-file'],
   setup(props, { emit }) {
@@ -135,6 +136,7 @@ export const SettingsPanel = {
     }
     const act = (op, value) => emit('act', op, value)
     const about = computed(() => aboutView({ deviceName: props.st.deviceName }))
+    const updateList = updateItems(capsDesktop), updateLayout = ATTRS_DESKTOP.layout   // 「更新」頁的項目（shellSelfUpdate；電腦一定是自己安裝）與版面
     const notifyList = notifyItems(capsDesktop), notifyLayout = ATTRS_DESKTOP.layout   // 「提醒與聲音」頁的項目（由電腦的能力表算出）與版面
     const lookList = lookItems(capsDesktop, LOOK_CUSTOM.desktop), lookLayout = ATTRS_DESKTOP.layout   // 「外觀」頁的項目（由電腦的能力表與設定值清單的平台欄算出）與版面
     const aboutLayout = ATTRS_DESKTOP.layout, aboutLogViewer = ABOUT_LOG_VIEWER.desktop   // 「關於」頁版面與「記錄」卡（有沒有看設定值清單 open-ui-log 那一列）
@@ -209,7 +211,7 @@ export const SettingsPanel = {
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
     return { LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deviceFp, IDENTITY_TEXT, ACTION_TEXT, canShowBackRow, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountCardKey, accountStatusOf, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, accountInUseOf, loginLostOf, SUB_LAPSED_TEXT, loginNotices, reloginHere, LOGIN_LOST_TEXT, busyNow, pressDev, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT,
-      fileEl, act, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
+      fileEl, act, updateList, updateLayout, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, vendorIcon: vendorIconSvg, NO_QUOTA_TEXT, planLabel, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout,
@@ -602,24 +604,8 @@ export const SettingsPanel = {
         </section>
       </template>
       <template v-if="catKey === 'update'">
-        <section class="set-card upd-card" aria-label="更新">
-          <label class="chk"><input type="checkbox" :checked="st.autoCheck" @change="act('autoCheck', $event.target.checked)" aria-label="自動檢查更新" /><span>自動檢查更新</span></label>
-          <div class="upd-row">
-            <asn-button @click="act('check-update')" :disabled="st.upd.checking || st.upd.installing">立即檢查</asn-button>
-            <div class="upd-status" :class="'tone-' + st.upd.status.tone" role="status">
-              <b>{{ st.upd.status.head }}</b>
-              <small v-for="(l, i) in st.upd.status.lines" :key="i">{{ l }}</small>
-            </div>
-          </div>
-        </section>
-        <section class="chlog" aria-label="版本更新記錄">
-          <b>版本更新記錄</b>
-          <p v-if="st.logNote" class="chlog-none" role="status">{{ st.logNote }}<asn-button level="text" v-if="st.logRetry" @click="act('releases-retry')">重試</asn-button></p>
-          <article v-for="e in (st.log || [])" :key="e.version" class="chlog-item" :class="e.tag">
-            <header><span class="chlog-ver">{{ e.version }}</span><span v-if="e.tag === 'current'" class="chlog-tag">目前版本</span><span v-else-if="e.tag === 'update'" class="chlog-tag upd">可更新</span><time v-if="e.date">{{ e.date }}</time></header>
-            <ul><li v-for="(l, i) in e.lines" :key="i">{{ l }}</li></ul>
-          </article>
-        </section>
+        <asn-update-panel :items="updateList" :layout="updateLayout" :auto-check="st.autoCheck" :checking="st.upd.checking" :busy="st.upd.installing" :status="st.upd.status" @toggle="on => act('autoCheck', on)" @check="act('check-update')"></asn-update-panel>
+        <asn-release-log :log="st.log || []" :note="st.logNote" :retry="!!st.logRetry" :layout="updateLayout" @retry="act('releases-retry')"></asn-release-log>
       </template>
       <template v-if="catKey === 'launch'">
         <div class="launch-set">

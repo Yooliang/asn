@@ -6,6 +6,8 @@ import fs from 'node:fs'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { accountMenuItems } from '../ui/lib/quota-readers.mjs'
 import { AsnAboutPanel } from '../ui/parts/about-panel.mjs'
+import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../ui/parts/update-panel.mjs'
+import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
 import { aboutView } from '../ui/lib/about-info.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { mountComponent } from './helpers/render.mjs'
@@ -23,7 +25,9 @@ const aboutSplit = aboutPanel.slice(aboutPanel.indexOf('<template v-if="!stack">
 const aboutStack = aboutPanel.slice(aboutPanel.indexOf('<template v-else>'))
 const notifyPanel = read('../ui/parts/notify-panel.mjs')   // 「提醒與聲音」（#1763 C4）也搬進共用元件：目前整頁只有勾選、沒有按鈕，按鈕總數不變（下限不動），只掃舊 class 與裸 button
 const lookPanel = read('../ui/parts/look-panel.mjs')   // 「外觀」（#1763 C3）也搬進共用元件：整頁只有單選與下拉、沒有按鈕，按鈕總數不變，只掃舊 class 與裸 button
-const panelAll = `${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」元件（電腦版面）
+const updatePanel = read('../ui/parts/update-panel.mjs')   // 「更新」與版本記錄（#1763 C2）也搬進共用元件：電腦版面那一段（<template v-if="!stack"> 與 <section v-if="!stack"）
+const updateSplit = updatePanel.slice(updatePanel.indexOf('<template v-if="!stack">'), updatePanel.indexOf('<template v-else>')) + updatePanel.slice(updatePanel.indexOf('<section v-if="!stack"'), updatePanel.indexOf('<div v-else class="m-card'))
+const panelAll = `${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」元件（電腦版面）
 
 test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出現，全部走共用按鈕', () => {
   assert.ok(aboutSplit.includes('<asn-button') && aboutStack.includes('m-row-btn'), '前提：切得到「關於」元件的兩段（電腦、手機）')
@@ -36,7 +40,13 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   let aboutBtns
   try { aboutBtns = m.findAll('button.asn-btn').length; assert.equal(m.findAll('button').length, aboutBtns, '「關於」畫出的按鈕全是共用按鈕（asn-btn）') } finally { m.unmount() }
   assert.equal(aboutBtns, 5)
-  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length
+  // 「更新」搬進 AsnUpdatePanel／AsnReleaseLog（#1763 C2）：原本 settings-panel 裡的 2 顆（立即檢查、版本記錄的重試）同樣改算真的畫出幾顆，門檻 57 不放寬
+  const mu = mountComponent(AsnUpdatePanel, { items: updateItems(capsDesktop), layout: 'split', status: { tone: 'ok', head: 'x', lines: [] } })
+  const ml = mountComponent(AsnReleaseLog, { log: [], note: 'x', retry: true, layout: 'split' })
+  let updBtns
+  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns, '「更新」畫出的按鈕全是共用按鈕') } finally { mu.unmount(); ml.unmount() }
+  assert.equal(updBtns, 2)
+  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns
   // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
   // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
   assert.ok(inPanel + aboutBtns >= 57, `原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)

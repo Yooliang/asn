@@ -114,8 +114,11 @@ test('發版參數', () => {
 
 test('接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', () => {
   const html = read('ui/list.html'), panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js'), rs = read('src-tauri/src/lib.rs'), up = read('src-tauri/src/updater.rs')
-  assert.match(panel, /:checked="st\.autoCheck"[^>]*aria-label="自動檢查更新"/)   // 設定聊天窗的開關，改了經樞紐 applySetting 寫回 autoCheck
-  assert.match(panel, /act\('check-update'\)"[^>]*>立即檢查</)
+  // 「更新」搬進共用元件 AsnUpdatePanel（#1763 C2）：開關與立即檢查的畫面在 parts/update-panel.mjs，設定頁只接線（改了經樞紐 applySetting 寫回 autoCheck）
+  const upPanel = read('ui/parts/update-panel.mjs')
+  assert.match(upPanel, /:checked="autoCheck" @change="\$emit\('toggle', \$event\.target\.checked\)" aria-label="自動檢查更新"/)
+  assert.match(upPanel, /@click="\$emit\('check'\)"[^>]*>立即檢查</)
+  assert.match(panel, /<asn-update-panel [^>]*:auto-check="st\.autoCheck"[^>]*@toggle="on => act\('autoCheck', on\)" @check="act\('check-update'\)"/)
   assert.match(js, /case 'autoCheck': autoCheck\.value = value === true/)
   assert.match(js, /case 'check-update': await checkUpdate\(true\)/)
   assert.match(html, /@click\.stop="installUpdate"/, '只有按「更新」才安裝')
