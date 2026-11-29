@@ -1,11 +1,14 @@
 //! 夥伴卡在要人處理的框上太久（todo-next-162）：什麼時候該通知本人。只有判斷，不碰檔案、不連後台。
 //! 通知過的紀錄存檔（WAIT_FILE）：ASN 重開後同一次等待不再寄一封。檔案壞了就當沒有，頂多多寄一封。
+//! 紀錄的鍵是對話編號（沒有才退回視窗名，見 alert_key），所以改名不影響；舊檔（鍵是視窗名）讀得進來並對回編號。
 //! 訊號是 Claude session 檔的 status（見 roster::read_session_wait），不靠讀畫面、不分終端機。
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// 通知紀錄的檔名（在機器資料夾）。只有視窗名和時間
+use super::alert_key;
+
+/// 通知紀錄的檔名（在機器資料夾）。只有對話編號（或視窗名）和時間
 pub const WAIT_FILE: &str = "wait-alerts.json";
 /// 重開後這段時間內視窗可能還沒回到名單：紀錄先留著，不當成沒在等了
 const RELOAD_KEEP_MS: u64 = 5 * 60_000;
@@ -34,24 +37,33 @@ pub fn kind_of(waiting_for: Option<&str>) -> &'static str {
     }
 }
 
+impl Waiting {
+    /// 「已通知過」記錄的鍵：有對話編號用編號（改名不影響），沒有才用名字
+    fn alert_key(&self) -> String {
+        alert_key::of(&self.name, self.session_id.as_deref())
+    }
+}
+
 #[derive(Default)]
 pub struct WaitAlerts {
-    /// 名字 → （這次等待的 since, 開始算的時間）
+    /// 鍵（對話編號，沒有才用名字，見 alert_key）→ （這次等待的 since, 開始算的時間）
     seen: HashMap<String, (u64, u64)>,
-    /// 名字 → 已經通知過的那次等待的 since
+    /// 鍵 → 已經通知過的那次等待的 since
     told: HashMap<String, u64>,
-    /// 名字 → 上次通知的時間
+    /// 鍵 → 上次通知的時間
     last_sent: HashMap<String, u64>,
     /// 讀檔後到這個時間之前，`told` 不因為視窗不在名單上就拿掉
     keep_until: u64,
 }
 
 impl WaitAlerts {
-    /// 讀上次存的紀錄。沒有檔案或壞了就是空的
+    /// 讀上次存的紀錄。沒有檔案或壞了就是空的。舊檔（沒有版本欄，鍵是視窗名）照用：鍵當名字，
+    /// 之後看到那個名字的視窗有對話編號時就換成編號鍵（`due` 裡的 upgrade）
     pub fn load(file: &Path, now: u64) -> WaitAlerts {
         let mut a = WaitAlerts { keep_until: now + RELOAD_KEEP_MS, ..Default::default() };
         let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return a };
-        let map = |k: &str| -> HashMap<String, u64> { v.get(k).and_then(Value::as_object).into_iter().flatten().filter_map(|(n, x)| Some((n.clone(), x.as_u64()?))).collect() };
+        let version = v.get("version").and_then(Value::as_u64);
+        let map = |k: &str| -> HashMap<String, u64> { v.get(k).and_then(Value::as_object).into_iter().flatten().filter_map(|(n, x)| Some((alert_key::from_file(version, n), x.as_u64()?))).collect() };
         a.told = map("told");
         a.last_sent = map("last_sent");
         a.last_sent.retain(|_, t| now.saturating_sub(*t) < SAME_WINDOW_GAP_MS);
@@ -59,12 +71,19 @@ impl WaitAlerts {
     }
 
     pub fn save(&self, file: &Path) -> Result<(), String> {
-        crate::settings::atomic::write(file, json!({ "told": self.told, "last_sent": self.last_sent }).to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
+        let body = json!({ "version": alert_key::FILE_VERSION, "told": self.told, "last_sent": self.last_sent });
+        crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
     }
 
     /// `waiting`＝這一輪正在等的視窗（不在裡面＝沒在等了）。回傳該通知的
     pub fn due(&mut self, now: u64, waiting: &[Waiting]) -> Vec<Waiting> {
-        let here = |n: &String| waiting.iter().any(|w| w.name == *n);
+        // 舊檔以名字為鍵的紀錄，能對回對話編號的先對回（要在清理之前，免得被當成不在名單上）
+        for w in waiting {
+            alert_key::upgrade(&mut self.told, &w.name, w.session_id.as_deref());
+            alert_key::upgrade(&mut self.last_sent, &w.name, w.session_id.as_deref());
+        }
+        let here_keys: Vec<String> = waiting.iter().map(Waiting::alert_key).collect();
+        let here = |k: &String| here_keys.contains(k);
         self.seen.retain(|n, _| here(n));
         if now >= self.keep_until {
             self.told.retain(|n, _| here(n));
@@ -72,17 +91,18 @@ impl WaitAlerts {
         self.last_sent.retain(|_, t| now.saturating_sub(*t) < SAME_WINDOW_GAP_MS);
         let mut out = Vec::new();
         for w in waiting {
+            let wk = w.alert_key();
             let start_of = |since: u64| if since > 0 && since <= now { since } else { now };
-            let told = self.told.get(&w.name).copied();
-            let (key, started) = match self.seen.get(&w.name).copied() {
+            let told = self.told.get(&wk).copied();
+            let (key, started) = match self.seen.get(&wk).copied() {
                 None => (w.since, start_of(w.since)),
                 Some((k, s)) if k == w.since => (k, s),
                 // 通知過之後 since 變了＝答完又跳下一個框，重新算；還沒通知過就接著算，換框不能把人晾著
                 Some(_) if told.is_some() => (w.since, start_of(w.since)),
                 Some((_, s)) => (w.since, s),
             };
-            self.seen.insert(w.name.clone(), (key, started));
-            if told == Some(key) || now.saturating_sub(started) < WAIT_AFTER_MS || self.last_sent.contains_key(&w.name) {
+            self.seen.insert(wk.clone(), (key, started));
+            if told == Some(key) || now.saturating_sub(started) < WAIT_AFTER_MS || self.last_sent.contains_key(&wk) {
                 continue;
             }
             out.push(w.clone());
@@ -92,8 +112,8 @@ impl WaitAlerts {
 
     /// 後台收到了：這次等待不再通知
     pub fn mark_sent(&mut self, w: &Waiting, now: u64) {
-        self.told.insert(w.name.clone(), w.since);
-        self.last_sent.insert(w.name.clone(), now);
+        self.told.insert(w.alert_key(), w.since);
+        self.last_sent.insert(w.alert_key(), now);
     }
 }
 
@@ -141,6 +161,63 @@ mod tests {
         assert!(due(&mut h, s3 + WAIT_AFTER_MS, &[w("乙", s3)]).is_empty());
         std::fs::write(&f, "壞").unwrap();
         assert_eq!(due(&mut WaitAlerts::load(&f, now), now, &[w("丙", T)]), ["丙"]);
+    }
+
+    fn ws(name: &str, sid: Option<&str>, since: u64) -> Waiting {
+        Waiting { name: name.into(), session_id: sid.map(String::from), waiting_for: Some("permission prompt".into()), since }
+    }
+    const S1: &str = "sess-0001-aaaa";
+
+    #[test]
+    fn _2479_新格式讀寫_鍵是對話編號_帶版本() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(WAIT_FILE);
+        let mut a = WaitAlerts::load(&f, T);
+        let now = T + WAIT_AFTER_MS;
+        assert_eq!(a.due(now, &[ws("甲", Some(S1), T)]).len(), 1);
+        a.mark_sent(&ws("甲", Some(S1), T), now);
+        a.save(&f).unwrap();
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["version"], json!(2));
+        assert_eq!(v["told"][format!("s:{S1}")], json!(T));
+        assert!(v["told"].get("甲").is_none() && v["told"].get("n:甲").is_none(), "有編號就不存名字：{v}");
+        let later = T + SAME_WINDOW_GAP_MS + WAIT_AFTER_MS;
+        let mut b = WaitAlerts::load(&f, later);
+        assert!(b.due(later, &[ws("甲", Some(S1), T)]).is_empty(), "讀回後同一次等待不重寄");
+    }
+
+    #[test]
+    fn _2479_舊格式讀入_對得回編號就對回_寫回用新格式() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(WAIT_FILE);
+        std::fs::write(&f, json!({ "told": { "甲": T, "乙": T }, "last_sent": { "甲": T + WAIT_AFTER_MS } }).to_string()).unwrap();
+        let later = T + SAME_WINDOW_GAP_MS + WAIT_AFTER_MS;
+        let mut a = WaitAlerts::load(&f, later);
+        // 甲有對話編號：對回，同一次等待不重寄；乙沒有編號：照名字，也不重寄
+        assert!(a.due(later, &[ws("甲", Some(S1), T), ws("乙", None, T)]).is_empty());
+        a.save(&f).unwrap();
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["version"], json!(2));
+        assert_eq!(v["told"][format!("s:{S1}")], json!(T), "甲換成編號鍵");
+        assert!(v["told"].get("n:甲").is_none());
+        assert_eq!(v["told"]["n:乙"], json!(T), "沒有編號的留名字鍵");
+    }
+
+    #[test]
+    fn _2479_改名後同一段對話不重複通知_沒有對話編號才退回名字() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(WAIT_FILE);
+        let now = T + WAIT_AFTER_MS;
+        let mut a = WaitAlerts::load(&f, T);
+        for w in a.due(now, &[ws("舊名", Some(S1), T), ws("舊名二", None, T)]) {
+            a.mark_sent(&w, now);
+        }
+        a.save(&f).unwrap();
+        // 重開加改名，過了同視窗間隔，同一次等待
+        let later = T + SAME_WINDOW_GAP_MS + WAIT_AFTER_MS;
+        let mut b = WaitAlerts::load(&f, later);
+        let due: Vec<String> = b.due(later, &[ws("新名", Some(S1), T), ws("新名二", None, T)]).into_iter().map(|w| w.name).collect();
+        assert_eq!(due, ["新名二"], "有編號的延續；沒有編號的改名後多通知一次（可接受）");
     }
 
     #[test]
