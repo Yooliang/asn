@@ -18,6 +18,10 @@ pub(crate) struct CompactState {
     tracker: Tracker,
     progress: HashMap<String, Progress>,
     last_ms: u64,
+    /// sid → 這個視窗被當成「用自訂設定資料夾」的來源代碼（#2409，只給 log 用，不影響判斷）
+    custom_why: HashMap<String, String>,
+    /// sid → 這一輪判成讀不到額度的原因代碼（#2409，只給 log 用）
+    reasons: HashMap<String, String>,
 }
 
 /// 本機發起用的環境：除了「允許其他設備」這一關回 true（本機自己不算別台設備），其餘全部轉給原本的環境；
@@ -139,8 +143,13 @@ impl PartnerOps {
                     // 視窗是不是可能用自訂設定資料夾：ASN 讀不到別的程序在 Windows 上的環境變數，所以保守——任何來源看得到就當讀不到
                     let mut chain = vec![pid];
                     chain.extend(switch::ancestors(&table, pid).into_iter().take(6));
-                    let cmds: Vec<String> = chain.iter().filter_map(|p| os.cmdline(*p)).collect();
-                    let custom = compact::window_custom_config(compact::custom_config_dir(), &cmds, window_environ(pid).as_deref());
+                    let cmds: Vec<(usize, String)> = chain.iter().enumerate().filter_map(|(i, p)| os.cmdline(*p).map(|c| (i, c))).collect();
+                    let why = compact::window_custom_reason(compact::custom_config_dir(), cmds.iter().map(|(i, c)| (*i, c.as_str())), window_environ(pid).as_deref());
+                    let custom = why.is_some();
+                    match why {
+                        Some(w) => st.custom_why.insert(sid.to_string(), w),
+                        None => st.custom_why.remove(sid),
+                    };
                     wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, 40), clean(&e.to_string(), 80))),
@@ -148,6 +157,7 @@ impl PartnerOps {
         }
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
         st.progress.retain(|k, _| live.contains(k.as_str()));
+        st.custom_why.retain(|k, _| live.contains(k.as_str()));
         wins
     }
 
@@ -166,8 +176,16 @@ impl PartnerOps {
         let acts = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
             // 額度只在有視窗到次數時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒
-            let quota = if wins.iter().any(|w| w.count >= n) { compact::quota_now(now as i64) } else { compact::Quota::Unknown };
+            let (quota, quota_why) = if wins.iter().any(|w| w.count >= n) { compact::quota_now(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
+            // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
+            st.reasons.clear();
+            for w in wins.iter().filter(|w| w.count >= n) {
+                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
+                if let Some(r) = why {
+                    st.reasons.insert(w.sid.clone(), r);
+                }
+            }
             for m in &manual {
                 if !wins.iter().any(|w| w.name == *m) {
                     me.log.line(&format!("compact: 按了「交接」但找不到視窗「{}」", clean(m, 40)));
@@ -219,8 +237,10 @@ impl PartnerOps {
 
     /// 寄通知信給本人（後台 compact_notice）。舊後台（404）、參數不合（400）、節點停用（403）、寄送失敗都只記 log，不擋交接
     async fn send_compact_mail(&self, act: &Act) {
-        let Act::Mail { name, count, kind, .. } = act else { return };
+        let Act::Mail { sid, name, count, kind } = act else { return };
         let (k, reason, pct) = compact::mail_fields(kind);
+        // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
+        let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
         let mut body = json!({ "window": clean(name, 40), "count": count, "kind": k });
         if let Some(r) = reason {
             body["reason"] = json!(r);
@@ -229,8 +249,8 @@ impl PartnerOps {
             body["pct"] = json!(p);
         }
         match self.relay.api_status("compact_notice", body).await {
-            Ok((200, v)) => self.log.line(&format!("compact-notice window={} kind={k} notify={}", clean(name, 40), v.get("notify").and_then(Value::as_str).unwrap_or(""))),
-            Ok((status, _)) => self.log.line(&format!("compact-notice: 後台回 {status}，只記 log window={} kind={k}", clean(name, 40))),
+            Ok((200, v)) => self.log.line(&compact::notice_line(&clean(name, 40), k, v.get("notify").and_then(Value::as_str).unwrap_or(""), why.as_deref())),
+            Ok((status, _)) => self.log.line(&format!("compact-notice: 後台回 {status}，只記 log window={} kind={k}{}", clean(name, 40), why.as_deref().map(|r| format!(" reason={r}")).unwrap_or_default())),
             Err(e) => self.log.line(&format!("compact-notice failed: {}", clean(&e, 120))),
         }
     }
