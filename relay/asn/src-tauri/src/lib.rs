@@ -3515,6 +3515,9 @@ pub fn run() {
     #[cfg(desktop)]
     let term_data_dir = data_dir.clone();
     // 自帶終端的服務：畫面命令（State）與開新夥伴（經 pi）、名單切前後景（全域）用同一份對照表（#475）
+    // #2498 H2：重開認回時要把視窗現名換成 ASN 用的名字，換算查「這段對話最後一個合規名」，要先告訴終端服務 known-windows.json 在哪
+    #[cfg(desktop)]
+    launch::term::set_known_file(work_dir.join(bridge::known::KNOWN_FILE));
     #[cfg(desktop)]
     let terms = Arc::new(launch::term::live(&term_data_dir));
     #[cfg(desktop)]

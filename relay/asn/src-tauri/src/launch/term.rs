@@ -542,6 +542,40 @@ fn default_session_names() -> SessionNames {
     })
 }
 
+/// 把「對話現在的名字（視窗現名）」換成 ASN 用的名字的函式（#2498 H2）。參數：對話編號、視窗現名。
+/// 終端對照表的標題一律記 ASN 用的名字，認回時也要換成同一個名字，標題才跟名單上的名字對得起來
+pub(crate) type AsnNameOf = std::sync::Arc<dyn Fn(&str, &str) -> String + Send + Sync>;
+
+/// bridge 工作資料夾裡 known-windows.json 的位置（啟動時由 lib.rs 在開終端服務之前登記；沒登記＝查不到舊名）
+static KNOWN_FILE_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// 登記 known-windows.json 的位置，認回時換算 ASN 用的名字要查「這段對話最後一個合規名」
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) fn set_known_file(path: PathBuf) {
+    let _ = KNOWN_FILE_PATH.set(path);
+}
+
+/// 正式：名單顯示開關關著＝原樣（不讀任何檔）；打開時走唯一出口 `name_gate::effective`，最後合規名的來源與 `Core`
+/// 一樣（`Known::last_good_for`）。現名本來就合規時不讀檔。測試一律原樣
+fn default_asn_name_of() -> AsnNameOf {
+    std::sync::Arc::new(|sid, raw| {
+        #[cfg(not(test))]
+        {
+            use crate::bridge::name_gate::{display_effective, effective, is_compliant};
+            if !display_effective() || is_compliant(raw) {
+                return raw.to_string();
+            }
+            let good = KNOWN_FILE_PATH.get().and_then(|f| crate::bridge::known::Known::load(f, crate::heartbeat::now_ms()).last_good_for(sid));
+            effective(raw, good.as_deref()).name
+        }
+        #[cfg(test)]
+        {
+            let _ = sid;
+            raw.to_string()
+        }
+    })
+}
+
 /// 自己開過的終端。只認這張表裡的編號，呼叫端給的其他編號一律拒絕。
 pub struct TermService<R, F> {
     source: Source,
@@ -565,6 +599,8 @@ pub struct TermService<R, F> {
     /// 對話編號 → 這段對話現在的名字（#2475：名字的正本是 Claude 的 sessions 檔）。認回時以它為準；
     /// 正式讀本機的 sessions 檔，測試換成假的（見 `set_session_names`）
     session_names: SessionNames,
+    /// 視窗現名 → ASN 用的名字（#2498 H2）。認回時標題寫 ASN 用的名字；開關關著＝原樣
+    asn_name_of: AsnNameOf,
     /// mux 的檔案放在這底下的 ASN\m（正式＝%LOCALAPPDATA%；測試注入暫存資料夾）
     mux_base: Option<PathBuf>,
     inner: Mutex<Inner>,
@@ -594,6 +630,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             hold_config: false,
             partner_shell: default_partner_shell(),
             session_names: default_session_names(),
+            asn_name_of: default_asn_name_of(),
             mux_base: super::mux::default_base(),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
@@ -632,6 +669,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             hold_config: false,
             partner_shell: default_partner_shell(),
             session_names: default_session_names(),
+            asn_name_of: default_asn_name_of(),
             mux_base: super::mux::default_base(),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
@@ -671,6 +709,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             hold_config: false,
             partner_shell: default_partner_shell(),
             session_names: default_session_names(),
+            asn_name_of: default_asn_name_of(),
             mux_base: super::mux::default_base(),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
@@ -717,6 +756,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     #[cfg(test)]
     pub(crate) fn set_session_names(&mut self, f: SessionNames) {
         self.session_names = f;
+    }
+
+    /// 換掉「現名換 ASN 用的名字」的算法（測試用，模擬名單顯示打開）
+    #[cfg(test)]
+    pub(crate) fn set_asn_name_of(&mut self, f: AsnNameOf) {
+        self.asn_name_of = f;
     }
 
     #[cfg(test)]
@@ -2405,6 +2450,21 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             elog!("夥伴改名同步終端：對照表存不了（{old} → {new}）：{e}");
         }
         Relabel::Done { rows: done }
+    }
+
+    /// 對照表裡所有夥伴列（kind 非空，含暫時接不回的 parked 列）標題上的名字，去掉重複、保持出現順序。
+    /// 給「標題對齊」用（#2498 H2 D2）：呼叫端逐個換成 ASN 用的名字，不同就 `relabel_partner`。只讀記憶體
+    pub fn partner_title_names(&self) -> Vec<String> {
+        let g = self.inner.lock().unwrap();
+        let mut out: Vec<String> = Vec::new();
+        let live = g.sessions.iter().filter(|s| !s.kind.is_empty()).filter_map(|s| partner_label(&s.id, &s.title));
+        let parked = g.parked.iter().filter(|t| !t.kind.is_empty()).filter_map(|t| partner_label(&t.id, &t.title));
+        for n in live.chain(parked) {
+            if !out.iter().any(|o| o == n) {
+                out.push(n.to_string());
+            }
+        }
+        out
     }
 
     // reclaim（重開後認回先前的視窗）與暫時接不回的列的重試：見 term_reclaim.rs
@@ -4443,6 +4503,18 @@ pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
     {
         let _ = (old, new);
         Relabel::NoRows
+    }
+}
+
+/// 對照表裡所有夥伴列標題上的名字（見 TermService::partner_title_names）；沒有畫面的建置、測試＝空
+pub(crate) fn partner_title_names() -> Vec<String> {
+    #[cfg(all(feature = "gui", not(test)))]
+    {
+        GLOBAL.get().map(|t| t.partner_title_names()).unwrap_or_default()
+    }
+    #[cfg(not(all(feature = "gui", not(test))))]
+    {
+        Vec::new()
     }
 }
 
@@ -7773,6 +7845,21 @@ mod tests {
             assert_eq!(src.matches("\n            session_names: default_session_names(),\n").count(), 3, "三個建構式都要接上");
         }
 
+        /// #2498 H2：認回換 ASN 用的名字的正式算法：關著原樣、打開走唯一出口 `effective`（最後合規名同 Core 的 `Known::last_good_for`）；
+        /// 三個建構式都接上，認回正式碼經它換算（測試版一律原樣，行為測試看不到，所以釘原始碼）
+        #[test]
+        fn 守門_認回的_asn_名換算接上唯一出口() {
+            let src = include_str!("term.rs").replace("\r\n", "\n");
+            let start = src.find("fn default_asn_name_of() -> AsnNameOf {").expect("有 default_asn_name_of");
+            let body = &src[start..];
+            let body = &body[..body.find("\n}\n").unwrap()];
+            let real = &body[body.find("#[cfg(not(test))]").unwrap()..body.find("#[cfg(test)]").unwrap()];
+            assert!(real.contains("display_effective()") && real.contains("effective(raw, good.as_deref())") && real.contains(".last_good_for(sid)"), "正式建置走 effective：{real}");
+            assert_eq!(src.matches("\n            asn_name_of: default_asn_name_of(),\n").count(), 3, "三個建構式都要接上");
+            let reclaim = include_str!("term_reclaim.rs").replace("\r\n", "\n");
+            assert!(reclaim.contains("(self.asn_name_of)(&s, &n)"), "認回要經換算");
+        }
+
         /// #2475：不是夥伴視窗的列（pi 等，kind 空）沒有名字可言，不去名單查
         #[test]
         fn _2475_認回_沒有種類的列不查現名() {
@@ -7785,6 +7872,98 @@ mod tests {
             svc2.reclaim().unwrap();
             let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
             assert_eq!(stored["terms"][0]["title"], format!("ASN:{id}"), "pi 列的標題不變");
+        }
+
+        /// #2498 H2（B4）：打開名單顯示之後，重開認回用對話現名換出的 ASN 用的名字寫回標題，不是現名。
+        /// 視窗現名「my partner」不合 ASN 規則，ASN 用的名字是「T-甲」；拿掉認回時的換算，標題會被寫回現名，名單上的名字就找不到它
+        #[test]
+        fn _2498_h2_認回用_asn_名寫標題_不是現名() {
+            let (rig, _) = mux_rig();
+            let id = open_partner(&rig);
+            *rig.runner.inner.list_json.borrow_mut() = one_pane(&format!("asn-{id}"), &format!("ASN:{id} 小乙"), 9, 0);
+            let mut svc2 = restarted(&rig, true);
+            svc2.set_hold_config(true);
+            svc2.set_session_names(std::sync::Arc::new(|| vec![("sid-1".to_string(), "my partner".to_string())]));
+            svc2.set_asn_name_of(std::sync::Arc::new(|sid, raw| if sid == "sid-1" && raw == "my partner" { "T-甲".to_string() } else { raw.to_string() }));
+            svc2.reclaim().unwrap();
+            assert_eq!(svc2.partner_term_id("T-甲"), Ok(id.clone()), "認回後標題是 ASN 用的名字");
+            assert!(svc2.partner_term_id("my partner").is_err() && svc2.partner_term_id("小乙").is_err());
+            let titles: Vec<Vec<String>> = rig.runner.args().into_iter().filter(|a| a.iter().any(|x| x == "set-tab-title")).collect();
+            assert_eq!(titles.last().unwrap().last().unwrap(), &format!("ASN:{id} T-甲"), "分頁標題補設成 ASN 用的名字");
+            let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
+            assert_eq!(stored["terms"][0]["title"], format!("ASN:{id} T-甲"), "存檔標題也是 ASN 用的名字");
+        }
+
+        /// #2498 H2（B4）：「多視窗同對話不套用」照舊（換算之後也一樣，不改成別窗的名字）；開關關著（換算原樣）行為不變
+        #[test]
+        fn _2498_h2_認回_同一段對話兩個視窗仍不套用_換算原樣時照舊() {
+            let (rig, _) = mux_rig();
+            let id = open_partner(&rig);
+            *rig.runner.inner.list_json.borrow_mut() = one_pane(&format!("asn-{id}"), &format!("ASN:{id} 小乙"), 9, 0);
+            let mut svc2 = restarted(&rig, true);
+            svc2.set_hold_config(true);
+            svc2.set_session_names(std::sync::Arc::new(|| vec![("sid-1".to_string(), "my partner".to_string()), ("sid-1".to_string(), "別窗".to_string())]));
+            svc2.set_asn_name_of(std::sync::Arc::new(|_, raw| if raw == "my partner" { "T-甲".to_string() } else { raw.to_string() }));
+            svc2.reclaim().unwrap();
+            assert_eq!(svc2.partner_term_id("小乙"), Ok(id.clone()), "同一段對話兩個視窗：照存檔標題");
+            assert!(svc2.partner_term_id("T-甲").is_err());
+            // 預設（換算原樣）：現名直接寫回，與 #2475 一樣
+            let (rig2, _) = mux_rig();
+            let id2 = open_partner(&rig2);
+            *rig2.runner.inner.list_json.borrow_mut() = one_pane(&format!("asn-{id2}"), &format!("ASN:{id2} 小乙"), 9, 0);
+            let mut svc3 = restarted(&rig2, true);
+            svc3.set_hold_config(true);
+            svc3.set_session_names(std::sync::Arc::new(|| vec![("sid-1".to_string(), "my partner".to_string())]));
+            svc3.reclaim().unwrap();
+            assert_eq!(svc3.partner_term_id("my partner"), Ok(id2), "換算原樣＝現名");
+        }
+
+        /// #2498 H2（B3）：打開名單顯示之後，現名≠ASN 用的名字的視窗，標題對齊成 ASN 用的名字，
+        /// 聊天頁終端鈕（在不在服務裡）、看畫面（名字換終端編號）、詳情（終端狀態）、mux 查找都找得到、狀態是 Ok。
+        /// 沒對齊（標題還是現名）時全部找不到——這就是 B2／D2 不做會出的無訊號失敗
+        #[test]
+        fn _2498_h2_b3_標題對齊成_asn_名_終端鈕看畫面詳情都找得到() {
+            use crate::launch::term::term_state::TermState;
+            let (rig, _) = mux_rig();
+            let id = open_partner(&rig);
+            // 今天的樣子：標題記的是視窗現名（不合 ASN 規則）
+            assert_eq!(rig.svc.relabel_partner("小乙", "my partner"), Relabel::Done { rows: 1 });
+            assert_eq!(rig.svc.partner_title_names(), vec!["my partner".to_string()]);
+            // 名單上顯示的是 ASN 用的名字「T-甲」：沒對齊時哪裡都找不到
+            assert!(rig.svc.partner_term_id("T-甲").is_err());
+            assert!(!rig.svc.partner_in_service("T-甲"));
+            assert_eq!(rig.svc.partner_term_state("T-甲").state, TermState::Gone);
+            assert_eq!(rig.svc.partner_term_state_for_info("T-甲").state, TermState::Gone);
+            // 標題對齊（Core 的 D2 就是對每個標題名呼叫這個出口）
+            let asn_of = |n: &str| if n == "my partner" { "T-甲".to_string() } else { n.to_string() };
+            for title in rig.svc.partner_title_names() {
+                assert_eq!(rig.svc.relabel_partner(&title, &asn_of(&title)), Relabel::Done { rows: 1 });
+            }
+            assert_eq!(rig.svc.partner_term_id("T-甲"), Ok(id.clone()), "看畫面");
+            assert!(rig.svc.partner_in_service("T-甲"), "聊天頁終端鈕");
+            assert_eq!(rig.svc.partner_term_state("T-甲"), crate::launch::term::term_state::TermStateInfo { state: TermState::Ok, reason: String::new() }, "詳情");
+            assert_eq!(rig.svc.partner_term_state_for_info("T-甲").state, TermState::Ok, "詳情（含開關）");
+            assert_eq!(rig.svc.current_partner_ids("T-甲"), vec![id.clone()]);
+            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "T-甲"), Some(id.clone()));
+            // 之後每輪冪等：標題已經是 ASN 用的名字，換算結果相同，Core 不會再呼叫
+            assert_eq!(rig.svc.partner_title_names(), vec!["T-甲".to_string()]);
+            assert_eq!(asn_of("T-甲"), "T-甲");
+        }
+
+        /// #2498 H2（D2）：暫時接不回（parked）的夥伴列也在標題名單裡，對齊只改存檔；之後認回仍是 ASN 用的名字
+        #[test]
+        fn _2498_h2_d2_parked_列也列進標題名單_只改存檔() {
+            let (rig, _) = mux_rig();
+            let id = open_partner(&rig);
+            let svc2 = restarted(&rig, true);
+            svc2.reclaim().unwrap();
+            assert_eq!(svc2.partner_title_names(), vec!["小乙".to_string()], "開關關著留在 parked 的列也要列出來");
+            let before = count_cmd(&rig.runner, "set-tab-title");
+            assert_eq!(svc2.relabel_partner("小乙", "T-甲"), Relabel::Done { rows: 1 });
+            assert_eq!(count_cmd(&rig.runner, "set-tab-title"), before, "parked 列沒有窗格可設，只改存檔");
+            let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
+            assert_eq!(stored["terms"][0]["title"], format!("ASN:{id} T-甲"));
+            assert_eq!(svc2.partner_title_names(), vec!["T-甲".to_string()]);
         }
 
         #[test]
