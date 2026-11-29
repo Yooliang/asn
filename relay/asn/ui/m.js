@@ -96,8 +96,8 @@ import { TEXT as KNOWN_TEXT, NAME_MAX, errorText as knownErrorText, renameErrorT
 import { FP_SHOW_POLL_MS, FP_SHOW_TEXT, createFpShowFlow, newFpShowState } from './lib/fp-show.mjs'
 import { CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, CLOUD_TEXT, COPY_NOTE as CLOUD_COPY_NOTE, INVITE_NOTE as CLOUD_INVITE_NOTE, POLL_MS as CLOUD_POLL_MS, createMobileCloud } from './lib/mobile-cloud.mjs'
 import { buildLogView } from './lib/changelog.mjs'
-import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, openPlayStore, playNewText as playNewTextOf, playUpdateVersion, playUpdateView } from './lib/play-update.mjs'
-import { RETRY_LABEL, createReleasesRefresher, initialReleases, loadReleases, releasesNote, releasesStale, stampReleases } from './lib/releases.mjs'
+import { openPlayStore, playUpdateVersion, playUpdateView } from './lib/play-update.mjs'
+import { createReleasesRefresher, initialReleases, loadReleases, releasesNote, releasesStale, stampReleases } from './lib/releases.mjs'
 import { vendorIconSvg } from './lib/vendor-icons.mjs'
 import { ROOM_GROUP_KEY, ROOM_GROUP_LABEL, ROOM_POLL_MS, ROOM_EMPTY_HINT, ROOM_EMPTY_TEXT, ROOM_LOAD_FAIL_TEXT, isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from './lib/mobile-rooms.mjs'
 import { GroupSheet } from './lib/group-sheet.mjs'
@@ -111,6 +111,7 @@ import { AsnAboutPanel } from './parts/about-panel.mjs'
 import { AsnNotifyPanel, notifyItems } from './parts/notify-panel.mjs'
 import { AsnLookPanel, lookItems } from './parts/look-panel.mjs'
 import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from './lib/look-info.mjs'
+import { AsnReleaseLog, AsnUpdatePanel, updateItems } from './parts/update-panel.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, phoneGuide, phoneGuideList } from './lib/mobile-guides.mjs'
 import { ACCT_SETTING_KEYS, mobileSettingRows, mobileSettingTitle } from './lib/mobile-settings.mjs'
 import { PAGE_TAB, FOURTH_KEEP_MS, LEAVE_ASK_TEXT, acctPage, fourthExpired, fourthMsLeft, guidePage, launchPage, needsLeaveAsk, pageIcon, settingPage } from './lib/mobile-fourth.mjs'
@@ -814,7 +815,6 @@ const app = createApp({
     const relLog = computed(() => buildLogView({ entries: rel.entries, current: info.version, available: null }))
     const relNote = computed(() => releasesNote(rel))
     const playView = computed(() => (upd.enabled ? { kind: 'unknown' } : playUpdateView(rel, info.version)))
-    const playNewText = computed(() => (playView.value.kind === 'new' ? playNewTextOf(playView.value.version) : ''))
     const rowHasDot = key => key === 'update' && playNewVersion.value !== ''
     const openPlay = () => { void openPlayStore(url => openLink(url)) }   // 既有的 open_link（手機走系統 Intent；Android 會用 Play App 開這個 https 網址）
     watch(() => upd.enabled, en => { if (en === false) void relRefresh.run() }, { immediate: true })   // 不能自己更新的版本：啟動就讀版本紀錄，紅點才有依據
@@ -853,6 +853,9 @@ const app = createApp({
     // 「外觀」頁：項目由手機的能力表與 LOOK_CUSTOM.mobile（設定值清單：自訂選項手機「無（未做）」，所以只有外觀三選一）算出；選外觀直接寫 prefs.skin。
     // 對話窗固定的三個值（頭像模式、文字底色、工具列位置）原本寫死在 m.html，現在取自 MOBILE_FIXED_LOOK（值照舊）
     const lookList = lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout = ATTRS_ANDROID.layout, setSkin = k => { prefs.skin = k }, fixedLook = MOBILE_FIXED_LOOK
+    // 「更新」頁：項目由手機的能力表（shellSelfUpdate）算出；Play 安裝的版本不能自己更新（外殼的 selfUpdateEnabled＝upd.enabled，執行時才知道），所以 selfInstall 跟著它變
+    const updateList = computed(() => updateItems(capsAndroid, { selfInstall: !!upd.enabled })), updateLayout = ATTRS_ANDROID.layout
+    const setAutoUpdate = on => { prefs.autoUpdate = on }
     const aboutLayout = ATTRS_ANDROID.layout, aboutLogViewer = ABOUT_LOG_VIEWER.mobile   // 「關於」頁版面與「記錄」卡（手機沒有，見設定值清單 open-ui-log 那一列）
     // 官網、隱私權政策開瀏覽器（openAboutLink）；版本紀錄＝「更新」頁（openSetting('update')）、使用指引＝指引頁（openGuides），都在 App 內；事件在 m.html 的 asn-about-panel 上接
     const openGuides = () => askBeforeLeave(guidePage(), () => fourthNav.openPage(guidePage()))
@@ -1868,7 +1871,7 @@ const app = createApp({
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
       friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, sendAttachTo, loadOlder, refreshAll,
       cloud, cloudSt, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
-      settingRows, settingCat, settingTitle, openSetting, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, RETRY_LABEL, playView, playNewText, rowHasDot, openPlay, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
+      settingRows, settingCat, settingTitle, openSetting, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, setAutoUpdate, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
     }
   },
 })
@@ -1888,6 +1891,8 @@ app.component('asn-relogin-drawer', AsnReloginDrawer)
 app.component('AsnAboutPanel', AsnAboutPanel)
 app.component('AsnNotifyPanel', AsnNotifyPanel)
 app.component('AsnLookPanel', AsnLookPanel)
+app.component('AsnUpdatePanel', AsnUpdatePanel)
+app.component('AsnReleaseLog', AsnReleaseLog)
 for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
 app.mount('#app')
 // 根元素（#app）自己的屬性不在 Vue 編譯的樣板裡，:class 綁不上去；登入畫面的背景類別在這裡手動切

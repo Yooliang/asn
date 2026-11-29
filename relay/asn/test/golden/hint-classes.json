@@ -13,7 +13,7 @@
   "call-end-note": ["ui/lib/chatpane.mjs","ui/mobile.css"],
   "call-note": ["ui/lib/call-view.mjs","ui/style.css"],
   "call-status": ["ui/lib/call-view.mjs"],
-  "chlog-none": ["ui/lib/settings-panel.mjs"],
+  "chlog-none": ["ui/parts/update-panel.mjs"],
   "cmp-warn": ["ui/lib/task-tree-view.mjs","ui/style.css"],
   "dl": ["ui/list.html"],
   "dragging": ["ui/m.js"],
@@ -62,7 +62,7 @@
   "m-guide-note": ["ui/m.html","ui/mobile.css"],
   "m-hint": ["ui/m.html","ui/mobile.css"],
   "m-hold-tip": ["ui/m.html","ui/mobile.css"],
-  "m-note": ["ui/m.html","ui/mobile.css"],
+  "m-note": ["ui/m.html","ui/mobile.css","ui/parts/update-panel.mjs"],
   "m-notice": ["ui/m.html"],
   "m-notice-go": ["ui/m.html","ui/mobile.css"],
   "m-notice-go-tx": ["ui/m.html","ui/mobile.css"],
@@ -131,13 +131,13 @@
   "toast": ["ui/skin-common.css","ui/style.css","ui/toast.html"],
   "toast-body": ["ui/style.css","ui/toast.html"],
   "toast-page": ["ui/setup-progress.html","ui/style.css","ui/toast.html"],
-  "tone-err": ["ui/style.css"],
+  "tone-err": ["ui/parts/update-panel.css","ui/style.css"],
   "tone-warn": ["ui/list.html","ui/style.css"],
   "ttab-notice": ["ui/line.css"],
   "typing": ["ui/lib/chatpane.mjs"],
   "typing-warn": ["ui/style.css"],
   "upd-bar": ["ui/lib/relogin-bar.mjs","ui/list.html"],
-  "upd-status": ["ui/lib/settings-panel.mjs"],
+  "upd-status": ["ui/parts/update-panel.mjs"],
   "viewed-bar": ["ui/list.html"],
   "viewed-bar-input": ["ui/list.html"],
   "voice-install": ["ui/lib/chatpane.mjs"],
@@ -145,6 +145,10 @@
   "warn": ["ui/lib/chatpane.mjs","ui/lib/settings-panel.mjs","ui/m.html","ui/mobile.css","ui/style.css"]
  },
  "moved": {
-  "m-err（ui/parts/notify-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"}
+  "chlog-none（ui/parts/update-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/lib/settings-panel.mjs"},
+  "m-err（ui/parts/notify-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"},
+  "m-note（ui/parts/update-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"},
+  "tone-err（ui/parts/update-panel.css）": {"note":"搬家帶進共用元件、待換","from":"ui/style.css"},
+  "upd-status（ui/parts/update-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/lib/settings-panel.mjs"}
  }
 }

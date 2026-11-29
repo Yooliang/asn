@@ -59,7 +59,10 @@ test('開 Play：直接開 https 網址；失敗回 false', async () => {
 })
 test('畫面接線：更新頁、設定列、分頁紅點', () => {
   const html = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
-  assert.match(html, /到 Play 商店更新|PLAY_BUTTON_LABEL/)
+  // 更新頁搬進共用元件 AsnUpdatePanel（#1763 C2）：畫面在 parts/update-panel.mjs，殼只接線（Play 的狀態與開商店）
+  const panel = fs.readFileSync(new URL('../ui/parts/update-panel.mjs', import.meta.url), 'utf8')
+  assert.match(panel, /PLAY_BUTTON_LABEL/)
+  assert.match(html, /<asn-update-panel [^>]*:play="playView"[^>]*@open-play="openPlay"/)
   assert.match(html, /rowHasDot\(r\.key\)/)
 })
 test('設定列表「更新」列摘要：跟更新頁同一個判斷（有新版／已是最新／讀不到維持原句），自動更新版不變', async () => {

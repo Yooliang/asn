@@ -116,8 +116,8 @@ const before = (a, b) => Boolean(a.compareDocumentPosition(b) & 4)   // DOCUMENT
 
 test('更新頁：一張卡片——勾選框與文字同一個 label、下一行立即檢查＋狀態、最後才是更新記錄', async () => {
   await withMount('update', state(), (m) => {
-    const card = m.find('section.set-card.upd-card')
-    assert.ok(card, '更新頁是一張 set-card upd-card')
+    const card = m.find('section.set-card.asn-update-card')   // 更新頁搬進共用元件 AsnUpdatePanel（#1763 C2），專屬 class 由 upd-card 改名 asn-update-card
+    assert.ok(card, '更新頁是一張 set-card asn-update-card')
     const label = m.find('label.chk', card)
     assert.ok(label, '勾選框在卡片裡')
     const box = m.find('input[type=checkbox]', label)
