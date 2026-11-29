@@ -1446,8 +1446,11 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
     }
     Ok(b)
 }
-/// 已讀同步的內容：只留 marks（最多 100 筆，每筆 key 3～140 字且無控制字元、at 為正整數毫秒）；格式不對在打後台之前就回錯
-pub fn build_read_sync_body(raw: &Value) -> Result<Value, String> {
+/// 已讀同步的內容：只留 marks（最多 100 筆，每筆 key 3～140 字且無控制字元、at 為正整數毫秒）。
+/// #2511：壞的那一筆只丟那一筆、其餘照送（以前壞一筆整份 Err，同一批每輪重送都失敗，已讀同步會一直卡住）。
+/// 名單本身不是陣列、超過 100 筆才整份回錯（在打後台之前）。回「留下的 marks」與「被丟掉那幾筆的原因代碼」（依原順序；不含鍵的原文）：
+/// not_object（不是物件）、bad_key（鍵缺少、不是字串、長度不對、含控制字元）、bad_at（位置缺少、不是正整數或超出範圍）；與後台同一組。
+pub fn split_read_sync_marks(raw: &Value) -> Result<(Vec<Value>, Vec<&'static str>), String> {
     let list = match raw.get("marks") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(a)) => a.clone(),
@@ -1457,14 +1460,36 @@ pub fn build_read_sync_body(raw: &Value) -> Result<Value, String> {
         return Err("一次最多同步 100 筆已讀".into());
     }
     let mut out = Vec::new();
+    let mut dropped = Vec::new();
     for m in &list {
+        if !m.is_object() {
+            dropped.push("not_object");
+            continue;
+        }
         let key = m.get("key").and_then(Value::as_str).unwrap_or("");
         let n = key.chars().count();
         if !(3..=140).contains(&n) || key.chars().any(|c| c.is_control()) {
-            return Err("已讀記錄的鍵不對".into());
+            dropped.push("bad_key");
+            continue;
         }
-        let at = m.get("at").and_then(Value::as_u64).filter(|a| *a > 0 && *a <= 4_102_444_800_000).ok_or("已讀位置不對")?;
+        let Some(at) = m.get("at").and_then(Value::as_u64).filter(|a| *a > 0 && *a <= 4_102_444_800_000) else {
+            dropped.push("bad_at");
+            continue;
+        };
         out.push(json!({ "key": key, "at": at }));
+    }
+    Ok((out, dropped))
+}
+/// 已讀同步要送的內容（壞的那幾筆已丟掉）；有丟就寫一行記錄：丟了幾筆與各原因的筆數，不寫鍵的原文
+pub fn build_read_sync_body(raw: &Value) -> Result<Value, String> {
+    let (out, dropped) = split_read_sync_marks(raw)?;
+    if !dropped.is_empty() {
+        let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+        for r in &dropped {
+            *counts.entry(r).or_insert(0) += 1;
+        }
+        let detail = counts.iter().map(|(r, n)| format!("{r}={n}")).collect::<Vec<_>>().join(",");
+        elog!("read_sync dropped {} bad marks ({detail}), sending the other {}", dropped.len(), out.len());
     }
     Ok(json!({ "marks": out }))
 }
@@ -2379,12 +2404,33 @@ b", "op": "close" }),
     fn 已讀同步_內容整理_壞格式在打後台前擋下() {
         assert_eq!(build_read_sync_body(&json!({})).unwrap(), json!({ "marks": [] }));
         assert_eq!(build_read_sync_body(&json!({ "marks": [{ "key": "p_0123456789abcdef0123", "at": 1700000000000u64, "x": 1 }] })).unwrap(), json!({ "marks": [{ "key": "p_0123456789abcdef0123", "at": 1700000000000u64 }] }));
-        for bad in [json!({ "marks": "x" }), json!({ "marks": [{ "key": "ab", "at": 5 }] }), json!({ "marks": [{ "key": "abc", "at": 0 }] }), json!({ "marks": [{ "key": "abc", "at": -1 }] }), json!({ "marks": [{ "key": "abc", "at": 1.5 }] }), json!({ "marks": [{ "key": "a
-b", "at": 5 }] }), json!({ "marks": [{ "at": 5 }] })] {
-            assert!(build_read_sync_body(&bad).is_err(), "{bad}");
-        }
+        // 名單層級照舊整份回錯
+        assert!(build_read_sync_body(&json!({ "marks": "x" })).is_err());
         let many: Vec<Value> = (0..101).map(|i| json!({ "key": format!("n:H/{i}"), "at": 5 })).collect();
         assert!(build_read_sync_body(&json!({ "marks": many })).is_err());
+    }
+
+    #[test]
+    fn 已讀同步_壞的那一筆只丟那一筆_其餘照送_原因代碼逐一() {
+        let good = json!({ "key": "n:H/a", "at": 5 });
+        let cases = [
+            (json!(null), "not_object"), (json!("x"), "not_object"), (json!([1]), "not_object"),
+            (json!({ "key": "ab", "at": 5 }), "bad_key"), (json!({ "key": "a\nb", "at": 5 }), "bad_key"), (json!({ "key": "a\u{7f}b", "at": 5 }), "bad_key"),
+            (json!({ "key": "x".repeat(141), "at": 5 }), "bad_key"), (json!({ "key": 5, "at": 5 }), "bad_key"), (json!({ "at": 5 }), "bad_key"),
+            (json!({ "key": "abc", "at": 0 }), "bad_at"), (json!({ "key": "abc", "at": -1 }), "bad_at"), (json!({ "key": "abc", "at": 1.5 }), "bad_at"),
+            (json!({ "key": "abc", "at": "5" }), "bad_at"), (json!({ "key": "abc", "at": 4_102_444_800_001u64 }), "bad_at"), (json!({ "key": "abc" }), "bad_at"),
+        ];
+        for (bad, reason) in cases {
+            let raw = json!({ "marks": [good.clone(), bad.clone(), { "key": "n:H/b", "at": 6 }] });
+            let (kept, dropped) = split_read_sync_marks(&raw).unwrap();
+            assert_eq!(kept, vec![good.clone(), json!({ "key": "n:H/b", "at": 6 })], "{bad}");
+            assert_eq!(dropped, vec![reason], "{bad}");
+            assert_eq!(build_read_sync_body(&raw).unwrap(), json!({ "marks": [good.clone(), { "key": "n:H/b", "at": 6 }] }), "{bad}");
+        }
+        // 全壞：送空陣列（後台只取回），不是 Err
+        assert_eq!(build_read_sync_body(&json!({ "marks": [{ "key": "ab", "at": 5 }, null] })).unwrap(), json!({ "marks": [] }));
+        let (_, d) = split_read_sync_marks(&json!({ "marks": [{ "key": "ab", "at": 5 }, null] })).unwrap();
+        assert_eq!(d, vec!["bad_key", "not_object"]);
     }
 
     #[tokio::test]
