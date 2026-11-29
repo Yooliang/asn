@@ -1,0 +1,302 @@
+//! #2498 H1：橋內以名字為鍵的各張表（搬表）、等待／登入通知、群組成員、改名擋下的通知，打開名單顯示之後用的名字。
+//! 名單顯示開關正式值固定關著；這裡用 `set_show_effective` 打開，名單走正式的 `refresh_roster`（不事後改寫名單）。
+//! 視窗現名「my partner」，ASN 用的名字「T-甲」（從存檔查到的最後一個合規名）。每一項都另有「開關關著、行為不變」的對照。
+use super::rooms_launch::{rmsg, room, set_rooms};
+use super::*;
+use crate::bridge::known::{Known, WindowFacts, KNOWN_FILE};
+use crate::bridge::login_alert::LoginWin;
+use crate::launch::term::Relabel;
+use std::collections::HashMap;
+
+type Calls = Arc<Mutex<Vec<(String, String)>>>;
+
+const SID_A: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const SID_B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const RAW: &str = "my partner";
+const W: u64 = crate::bridge::wait_alert::WAIT_AFTER_MS;
+
+struct Rig {
+    h: H,
+    calls: Calls,
+}
+
+/// windows＝(程序編號, 現名, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號）；on＝名單顯示開關
+async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], on: bool) -> Rig {
+    let fr = FakeRelay::start();
+    // 後台認得 partner_sync（回空清單）：不然第一輪就會被當成「後台沒這個動作」而停用，B8 要的「同步成功過」就不會發生
+    fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": []}));
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    if !seed.is_empty() {
+        let mut k = Known::default();
+        for (n, sid) in seed {
+            k.touch(n, "claude", T0);
+            k.set_facts(n, WindowFacts { session: sid.to_string(), cwd: "D:\\x".into(), ..Default::default() });
+        }
+        k.save_if_dirty(&work.path().join(KNOWN_FILE), T0).unwrap();
+    }
+    for (pid, name, sid) in windows {
+        put_session_with_id(sessions.path(), *pid, name, sid);
+    }
+    let sink = Arc::new(FakeSink::default());
+    let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), T0);
+    let created: Arc<Mutex<HashMap<u32, u64>>> = Arc::new(Mutex::new(windows.iter().map(|(p, _, _)| (*p, 1000 + *p as u64)).collect()));
+    core.set_created(Arc::new(move |p| created.lock().unwrap().get(&p).copied()));
+    let calls: Calls = Arc::new(Mutex::new(Vec::new()));
+    let c2 = calls.clone();
+    core.set_relabel(Arc::new(move |o, n| {
+        c2.lock().unwrap().push((o.to_string(), n.to_string()));
+        Relabel::Done { rows: 1 }
+    }));
+    core.set_show_effective(on);
+    core.refresh_roster(T0).await;
+    Rig { h: H { core, fr, sink, work, sessions }, calls }
+}
+
+impl Rig {
+    fn rename_in_file(&self, pid: u32, name: &str, sid: &str) {
+        put_session_with_id(self.h.sessions.path(), pid, name, sid);
+    }
+    fn calls(&self) -> Vec<(String, String)> {
+        self.calls.lock().unwrap().clone()
+    }
+    fn last_posted(&self) -> Vec<String> {
+        let rosters = self.h.fr.rosters();
+        rosters.last().unwrap()["agents"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_string()).collect()
+    }
+    /// 送進視窗、含「你的名字改成」的通知
+    fn told(&self) -> Vec<String> {
+        self.h.said().into_iter().filter(|t| t.contains("你的名字改成")).collect()
+    }
+}
+
+fn pair(a: &str, b: &str) -> (String, String) {
+    (a.to_string(), b.to_string())
+}
+
+// ---- B1：改名搬表 ------------------------------------------------------------------------------
+
+/// 現名不合規（ASN 用 T-甲）→ 改成合規的 T-乙：各表的鍵從 T-甲 搬到 T-乙（不是從現名「my partner」搬）
+#[tokio::test]
+async fn h1_b1_不合規改成合規_各表從_asn_名搬到新名() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    assert!(r.h.core.known_entry("T-甲").is_some(), "前提：打開後 known 的鍵是 ASN 用的名字");
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.h.core.plant_name_tables("T-甲", T0);
+    r.rename_in_file(5000, "T-乙", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.calls(), vec![pair(RAW, "T-乙")], "終端對照表仍用現名（終端標題是 H2 的事）");
+    let t = r.h.core.name_tables();
+    assert_eq!(t.known, ["T-乙"], "{t:?}");
+    assert_eq!(t.probed, ["T-乙"], "{t:?}");
+    assert_eq!(t.active, ["T-乙"], "{t:?}");
+    assert_eq!(t.last_requester, ["T-乙"], "{t:?}");
+    assert_eq!(t.pending_targets, ["T-乙:Waiting", "T-甲:Forwarding"], "等回覆的信改收件名；轉交中的不動：{t:?}");
+    assert!(!t.seen_run.contains(&"T-甲".to_string()), "{t:?}");
+    assert!(t.missing.is_empty() && t.awaiting.is_empty() && t.partners.is_empty(), "{t:?}");
+}
+
+/// 合規的 T-丙 改成不合規的名字、沒有別的舊名：ASN 用的名字沿用 T-丙，沒變 → 各表不搬；終端對照表照樣用現名
+#[tokio::test]
+async fn h1_b1_合規改成不合規_asn_名沒變_各表不動() {
+    let mut r = rig(&[(5000, "T-丙", SID_A)], &[], true).await;
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.h.core.plant_name_tables("T-丙", T0);
+    r.rename_in_file(5000, "bad name", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.calls(), vec![pair("T-丙", "bad name")], "終端對照表照現名對齊");
+    let t = r.h.core.name_tables();
+    assert_eq!(t.known, ["T-丙"], "{t:?}");
+    assert_eq!(t.probed, ["T-丙"], "{t:?}");
+    assert_eq!(t.active, ["T-丙"], "{t:?}");
+    assert_eq!(t.last_requester, ["T-丙"], "{t:?}");
+    assert_eq!(t.pending_targets, ["T-丙:Forwarding", "T-丙:Waiting"], "{t:?}");
+    assert_eq!(r.last_posted().iter().filter(|n| n.as_str() == "T-丙").count(), 1, "名單上還是 T-丙");
+    assert!(r.h.core.log.has("name-keyed copies kept"), "log 記一行：ASN 用的名字沒變、表沒搬");
+}
+
+/// 沒有舊名可沿用：ASN 用的名字就是現名，全形與半形空格互改仍要搬（逐字比對，不用「同一個名字」的判斷）
+#[tokio::test]
+async fn h1_b1_沒有舊名_全形半形空格互改_仍搬() {
+    let half = "甲 乙";
+    let full = "甲\u{3000}乙";
+    let mut r = rig(&[(5000, half, SID_A)], &[], true).await;
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.h.core.plant_name_tables(half, T0);
+    r.rename_in_file(5000, full, SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    let t = r.h.core.name_tables();
+    assert_eq!(t.known, [full], "{t:?}");
+    assert_eq!(t.last_requester, [full], "{t:?}");
+    assert!(t.pending_targets.contains(&format!("{full}:Waiting")), "{t:?}");
+}
+
+/// 開關關著：各表的鍵就是現名，照現名搬（行為與以前完全一樣）——合規→不合規、不合規→合規各一次
+#[tokio::test]
+async fn h1_b1_開關關著_各表照現名搬_行為不變() {
+    let mut r = rig(&[(5000, "T-丙", SID_A)], &[("T-丙", SID_A)], false).await;
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.h.core.plant_name_tables("T-丙", T0);
+    r.rename_in_file(5000, "bad name", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    let t = r.h.core.name_tables();
+    assert_eq!(t.known, ["bad name"], "{t:?}");
+    assert_eq!(t.last_requester, ["bad name"], "{t:?}");
+    assert_eq!(t.pending_targets, ["T-丙:Forwarding", "bad name:Waiting"], "{t:?}");
+    assert!(!r.h.core.log.has("name-keyed copies kept"));
+    r.h.core.plant_name_tables("bad name", T0 + 1_000);
+    r.rename_in_file(5000, "T-丁", SID_A);
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    let t = r.h.core.name_tables();
+    assert_eq!(t.known, ["T-丁"], "{t:?}");
+    assert_eq!(t.last_requester, ["T-丁"], "{t:?}");
+}
+
+// ---- B6：改名被擋下的通知 ----------------------------------------------------------------------
+
+/// 兩個視窗接力改名、其中一個被擋（接力）：通知寄給名單上的名字（T-甲，不是現名）；
+/// 文字裡「改成」的是使用者剛打的現名，「還是顯示」的是 ASN 用的名字
+async fn chained_rig(on: bool) -> Rig {
+    let mut r = rig(&[(5000, "my old", SID_A), (5001, RAW, SID_B)], &[("T-甲", SID_A), ("T-乙", SID_B)], on).await;
+    r.rename_in_file(5001, "T-丁", SID_B);
+    r.rename_in_file(5000, RAW, SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    r
+}
+
+#[tokio::test]
+async fn h1_b6_改名被擋_寄給名單上的名字_文字用現名與_asn_名() {
+    let r = chained_rig(true).await;
+    let told = r.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains(&format!("你的名字改成「{RAW}」了")), "「改成」是使用者剛打的現名：{}", told[0]);
+    assert!(told[0].contains("還是顯示「T-甲」") && !told[0].contains("my old"), "「還是顯示」是 ASN 用的名字：{}", told[0]);
+    assert!(told[0].contains(&format!("to={RAW}]")), "送進視窗仍用現名：{}", told[0]);
+    assert!(r.h.core.notice_told("T-甲"), "通知記在名單上的名字底下（視窗回這則通知時才認得出來）");
+    assert!(!r.h.core.notice_told(RAW));
+}
+
+#[tokio::test]
+async fn h1_b6_開關關著_通知照舊用現名() {
+    let r = chained_rig(false).await;
+    let told = r.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains(&format!("你的名字改成「{RAW}」了")) && told[0].contains("還是顯示「my old」"), "{}", told[0]);
+    assert!(r.h.core.notice_told(RAW) && !r.h.core.notice_told("T-甲"));
+}
+
+// ---- B5：等待／登入通知 ------------------------------------------------------------------------
+
+fn put_waiting(dir: &std::path::Path, pid: u32, name: &str, sid: &str, since: u64) {
+    let v = json!({"pid": pid, "sessionId": sid, "cwd": "D:\\x", "startedAt": since, "version": "2.1.318", "peerProtocol": 1, "kind": "interactive", "entrypoint": "cli",
+        "name": name, "nameSource": "cli", "updatedAt": since, "status": "waiting", "waitingFor": "permission prompt", "statusUpdatedAt": since});
+    std::fs::write(dir.join(format!("{pid}.json")), v.to_string()).unwrap();
+}
+
+async fn wait_window_for(on: bool) -> String {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], on).await;
+    r.h.core.cfg.wait_alert = true;
+    put_waiting(r.h.sessions.path(), 5000, RAW, SID_A, T0);
+    r.h.core.refresh_roster(T0 + W).await;
+    r.h.core.wait_notice_tick(T0 + W).await;
+    let n = r.h.fr.wait_notices();
+    assert_eq!(n.len(), 1, "{n:?}");
+    n[0]["window"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn h1_b5_等待通知的視窗名_和名單同名() {
+    assert_eq!(wait_window_for(true).await, "T-甲");
+}
+
+#[tokio::test]
+async fn h1_b5_開關關著_等待通知仍用現名() {
+    assert_eq!(wait_window_for(false).await, RAW);
+}
+
+/// 登入通知：終端標題上的名字不管是現名或 ASN 用的名字，都要找得到對話編號，上傳用名單上的名字
+#[tokio::test]
+async fn h1_b5_登入通知_現名或_asn_名都找得到對話編號() {
+    let r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let want = vec![LoginWin::new("T-甲", Some(SID_A))];
+    assert_eq!(r.h.core.login_wins(&[RAW.to_string()]), want, "標題是現名（今天的樣子）");
+    assert_eq!(r.h.core.login_wins(&["T-甲".to_string()]), want, "標題是 ASN 用的名字（H2 之後）");
+}
+
+#[tokio::test]
+async fn h1_b5_開關關著_登入通知照現名() {
+    let r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], false).await;
+    assert_eq!(r.h.core.login_wins(&[RAW.to_string()]), vec![LoginWin::new(RAW, Some(SID_A))]);
+}
+
+// ---- B7：群組成員 ------------------------------------------------------------------------------
+
+/// 這一則群組訊息被轉交給哪個視窗（轉交指令裡的收件視窗）
+fn room_targets(said: &[String]) -> Vec<String> {
+    said.iter().filter(|t| t.starts_with("[BRIDGE-FORWARD") && t.contains("[群組")).map(|t| t.lines().next().unwrap().split("to=").nth(1).unwrap().trim_end_matches(']').to_string()).collect()
+}
+
+async fn room_to(member: &str, on: bool) -> (Vec<String>, Vec<Value>, Value) {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], on).await;
+    let who = member.split('~').nth(1).unwrap();
+    set_rooms(&r.h, vec![room(vec![rmsg(2, json!({"forMe": {who: true}}))], json!([{"member": member, "read_seq": 1}]))]);
+    r.h.core.pull("test", T0 + 1).await;
+    let reads = r.h.fr.st.lock().unwrap().room_reads.clone();
+    let cursor: Value = serde_json::from_str(&std::fs::read_to_string(r.h.work.path().join("rooms-cursor.json")).unwrap_or_else(|_| "{}".into())).unwrap();
+    (room_targets(&r.h.said()), reads, cursor)
+}
+
+/// 後台成員字串存的是打開前的現名（T~my partner）：先換成名單上的名字再找視窗，才找得到；送進視窗用現名
+#[tokio::test]
+async fn h1_b7_群組成員存的是現名_打開後找得到視窗() {
+    let (to, reads, cursor) = room_to("T~my partner", true).await;
+    assert_eq!(to, [RAW], "轉交給現名「my partner」那個視窗");
+    assert!(reads.iter().any(|r| r["as_agent"] == RAW), "對後台讀群組仍用成員字串裡的名字（後台認的是它）：{reads:?}");
+    assert_eq!(cursor["R1|T~my partner"].as_u64(), Some(2), "游標與重補的鍵都是成員字串，不受名字換算影響：{cursor}");
+}
+
+/// 後台成員字串存的就是 ASN 用的名字（T~T-甲）：本來就找得到，換算不能弄壞它
+#[tokio::test]
+async fn h1_b7_群組成員存的是_asn_名_仍找得到視窗() {
+    let (to, reads, _) = room_to("T~T-甲", true).await;
+    assert_eq!(to, [RAW]);
+    assert!(reads.iter().any(|r| r["as_agent"] == "T-甲"));
+}
+
+#[tokio::test]
+async fn h1_b7_開關關著_群組照現名轉交() {
+    let (to, reads, cursor) = room_to("T~my partner", false).await;
+    assert_eq!(to, [RAW]);
+    assert!(reads.iter().any(|r| r["as_agent"] == RAW));
+    assert_eq!(cursor["R1|T~my partner"].as_u64(), Some(2));
+}
+
+// ---- B8：名單上傳扣下的名字 --------------------------------------------------------------------
+
+const TOO_LONG: &str = "改名之前其他設備看不到它";
+
+fn long70() -> String {
+    format!("my partner {}", "長".repeat(59))
+}
+
+/// 名字太長、沒有舊名：扣下的名字和名單上的名字是同一種（打開後也是），這一筆不上傳、其他照傳
+#[tokio::test]
+async fn h1_b8_打開後_超長沒舊名那筆不上傳_有舊名的用_asn_名照傳() {
+    let long = long70();
+    let mut r = rig(&[(5000, &long, SID_A), (5001, RAW, SID_B)], &[("T-乙", SID_B)], true).await;
+    r.h.core.refresh_roster(T0 + 1_000).await; // 第一輪同步成功之後才會扣
+    let posted = r.last_posted();
+    assert!(!posted.contains(&long), "超長又沒有舊名的那筆不上傳：{posted:?}");
+    assert!(posted.contains(&"T-乙".to_string()) && !posted.contains(&RAW.to_string()), "有舊名的那筆用 ASN 用的名字照傳：{posted:?}");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 1);
+}
+
+/// 開關關著：同樣的名單，有舊名的那筆照現名上傳
+#[tokio::test]
+async fn h1_b8_開關關著_上傳與扣下都照現名() {
+    let long = long70();
+    let mut r = rig(&[(5000, &long, SID_A), (5001, RAW, SID_B)], &[("T-乙", SID_B)], false).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    let posted = r.last_posted();
+    assert!(!posted.contains(&long) && posted.contains(&RAW.to_string()), "{posted:?}");
+}

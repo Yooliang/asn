@@ -2723,6 +2723,7 @@ mod awaiting_it;
 mod rename_it;
 mod name_gate_it;
 mod name_map_it;
+mod name_tables_it;
 mod partner_store_it;
 
 
