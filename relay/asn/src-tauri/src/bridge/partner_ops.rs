@@ -554,12 +554,6 @@ impl PartnerOps {
         WindowIdent { key: name_key.clone(), name_key, raw: None }
     }
 
-    /// 測試用：視窗身分的鍵
-    #[cfg(test)]
-    fn lock_key(&self, name: &str) -> String {
-        self.window_ident(name).key
-    }
-
     /// 佔「這個視窗的操作位」：身分鍵與名字鍵，兩把任何一把已經有人佔著就搶不到（一把都不佔）；搶到兩把一起佔。
     /// 所有 `inflight` 的寫入都只在這裡（守門：`name_gate.rs` 的 G8）
     fn claim(&self, id: &WindowIdent) -> bool {
@@ -587,14 +581,6 @@ impl PartnerOps {
     /// 退路用的名字鍵（唯一拿名字當鍵的地方）
     fn name_key(&self, name: &str) -> String {
         format!("n:{}", self.names().effective_of_raw(name).to_lowercase())
-    }
-
-    /// 測試用：直接用手機給的名字搶位
-    #[cfg(test)]
-    fn take_turn(&self, name: &str, op: &str) -> (String, Turn) {
-        let id = self.window_ident(name);
-        let turn = self.take_turn_with(&id, op);
-        (id.key, turn)
     }
 
     /// 搶這個視窗的操作位；結果是 `Turn::First` 時做完要 `release`
@@ -1117,15 +1103,8 @@ impl PartnerOps {
             // 同一個視窗同時只處理一個操作（鍵是找到的視窗身分，改名、對照表換了都是同一把）。
             // 換班正在等前任寫交接時，本人按「關閉」放行（卡死的出口，#1908）；其他操作照舊一次一件。
             // 視窗身分在這裡一次算好：做完（視窗可能已經關了）記關閉名字用的現名也從它來
-            // 找視窗要讀 sessions 檔與程序表，放到 blocking 執行緒做，不卡住非同步排程
-            let (m1, n1) = (me.clone(), op.name.clone());
-            let id = match tokio::task::spawn_blocking(move || m1.window_ident(&n1)).await {
-                Ok(id) => id,
-                Err(e) => {
-                    me.finish(&op, failed(format!("背景工作失敗：{e}")), None).await;
-                    return;
-                }
-            };
+            // 找視窗（讀 sessions 檔與程序表）與搶位在同一步、不 await：拿到操作的順序就是搶位的順序
+            let id = me.window_ident(&op.name);
             let turn = me.take_turn_with(&id, &op.op);
             if turn == Turn::Busy {
                 let r = failed("這個視窗正在處理上一個操作，請稍後再試");

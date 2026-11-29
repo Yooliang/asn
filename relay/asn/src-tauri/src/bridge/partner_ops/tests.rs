@@ -9,6 +9,21 @@ use std::sync::atomic::AtomicUsize;
 
 const NOW: u64 = 1_800_000_000_000;
 
+// 測試用的入口放在這裡，不放進 partner_ops.rs：原始碼守門以檔案裡第一個 `#[cfg(test)]` 切出正式碼
+impl PartnerOps {
+    /// 視窗身分的鍵
+    fn lock_key(&self, name: &str) -> String {
+        self.window_ident(name).key
+    }
+
+    /// 直接用手機給的名字搶位
+    fn take_turn(&self, name: &str, op: &str) -> (String, Turn) {
+        let id = self.window_ident(name);
+        let turn = self.take_turn_with(&id, op);
+        (id.key, turn)
+    }
+}
+
 fn p(pid: u32, ppid: u32, name: &str) -> Proc {
     Proc { pid, ppid, name: name.into() }
 }
