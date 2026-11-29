@@ -283,9 +283,9 @@ test('#1860H 接線：list.js 與 m.js 都用同一個 createReplaceFlow／syncA
   assert.match(src('m.html'), /data-replace/); assert.match(src('m.html'), /noticeGo/)
   assert.match(src('lib/settings-panel.mjs'), /data-replace/); assert.match(src('list.html'), /goNotice\(noticeSelRow\.go\)/)
   assert.match(src('list.js'), /case 'replace-do'/); assert.match(src('list.js'), /case 'replace-keep'/)
-  // 卡片放在清單前面：設備頁模板裡卡片區塊在 <ul … aria-label="設備"> 之前
-  const m = src('m.html'); assert.ok(m.indexOf('data-replace') < m.indexOf('aria-label="設備"'))
-  const p = src('lib/settings-panel.mjs'); assert.ok(p.indexOf('data-replace') < p.indexOf('aria-label="設備"'))
+  // 卡片放在清單前面：設備頁模板裡卡片區塊在設備列表（#1763 C7a 起是 <asn-device-list>，裡面才有 <ul aria-label="設備">）之前
+  const m = src('m.html'); assert.ok(m.indexOf('<asn-device-list') > 0 && m.indexOf('data-replace') < m.indexOf('<asn-device-list'))
+  const p = src('lib/settings-panel.mjs'); assert.ok(p.indexOf('<asn-device-list') > 0 && p.indexOf('data-replace') < p.indexOf('<asn-device-list'))
 })
 
 test('#1860H 出口的命令都在 Rust 兩份指令清單裡', () => {

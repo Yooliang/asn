@@ -229,6 +229,21 @@ test('#2425 搬家（紅）：新 class、孤兒註記、偷刪既有註記', ()
   assert.deepEqual(evaluateMoves({ baseGolden: had, headGolden: G({ 'm-err': ['ui/m.html'] }), baseUses: total(hadFiles), headUses: { 'm-err': 24 }, baseByFile: hadFiles, headByFile: { 'm-err': { 'ui/m.html': 24 } } }), EMPTY, '換成共用元件、那一列連註記一起清掉：綠')
   assert.equal(move({ baseFiles: {}, headFiles: {} }).usesGrew.length, 1, '讀不到用處數時不放行')
 })
+// #1763 C7a：電腦與手機兩邊的設備列合進同一個元件，同一個 class 的來源有兩個檔；from 可以寫成陣列，減少量加總
+test('#2425 搬家（來源兩個檔）：減少量加總夠就綠；加總不夠、來源不是記著的檔、重複寫同一個檔都紅', () => {
+  const A = 'ui/lib/a.mjs', B = 'ui/m.html'
+  const base = G({ warn: [A, B] })
+  const baseFiles = { warn: { [A]: 2, [B]: 2 } }
+  const key = 'warn（ui/parts/p.mjs）'
+  const run = (from, headFiles = { warn: { 'ui/parts/p.mjs': 4 } }, headKeys = ['ui/parts/p.mjs']) =>
+    move({ base, baseFiles, headFiles, head: G({ warn: headKeys }, { [key]: { note: MOVE_NOTE, from } }) })
+  assert.deepEqual(run([A, B]), EMPTY, '兩個來源各減少 2、合計 4＝新增 4：綠')
+  assert.equal(run(B).badSource.length, 1, '只寫一個來源（減少 2 少於新增 4）：紅')
+  assert.equal(run([A, B], { warn: { 'ui/parts/p.mjs': 5 } }).badSource.length, 1, '新增 5 比兩個來源合計減少 4 還多：紅')
+  assert.equal(run([A, 'ui/not-recorded.mjs']).badSource.length, 1, '來源不是 base 上記著的檔：紅')
+  assert.deepEqual(run([B, B]).noFrom, [key], '同一個檔寫兩次：紅')
+  assert.deepEqual(run([]).noFrom, [key], '空陣列：紅')
+})
 test('#2425 接線：用假的 base／head 提交內容走一遍「掃描 → evaluateMoves」，C4 形狀綠；把用處數接錯就紅', () => {
   const html = n => Array.from({ length: n }, () => '<i class="m-err">x</i>').join('\n')
   const baseScan = scanSources([{ rel: 'ui/m.html', text: html(25) }, { rel: 'ui/mobile.css', text: '.m-err{color:red}' }])
