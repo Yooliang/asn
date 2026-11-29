@@ -900,6 +900,45 @@ async fn 登入失效_重開後扣住原因還在_新寄件人收到登入失效
 }
 
 #[tokio::test]
+async fn 登入失效扣信_開始就叫醒帳號回報一次_持續不重複_額度扣信不叫_解除後再扣再叫() {
+    const TQ: u64 = T0 + 214 * 86_400_000;
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let woke = Arc::new(AtomicU64::new(0));
+    let w2 = woke.clone();
+    h.core.wake_report = Some(Arc::new(move || {
+        w2.fetch_add(1, Ordering::SeqCst);
+    }));
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", TQ).await;
+    h.core.on_worker_line(auth_line(), TQ + 1000).await;
+    assert_eq!(woke.load(Ordering::SeqCst), 1, "登入失效的扣信一開始就叫醒帳號回報");
+    // 試送又失敗：同一段扣信持續，不再叫
+    h.core.tick(TQ + 301_000).await;
+    h.core.on_worker_line(auth_line(), TQ + 302_000).await;
+    assert_eq!(woke.load(Ordering::SeqCst), 1, "同一段扣信不重複叫醒");
+    // 試送成功：解除；之後再一次登入失效的扣信＝新的一段，再叫一次
+    worker_ok(&mut h.core, &uid(1), TQ + 303_000).await;
+    assert_eq!(h.core.inbox_hold_until(), None, "已解除");
+    h.fr.put(mail(2, json!({})));
+    h.core.pull("test", TQ + 400_000).await;
+    h.core.on_worker_line(auth_line(), TQ + 401_000).await;
+    assert_eq!(woke.load(Ordering::SeqCst), 2, "解除後再次因登入失效扣信：再叫醒一次");
+
+    // 額度用完的扣信不叫醒
+    let mut q = harness(&[("T-乙", "idle")]).await;
+    let woke_q = Arc::new(AtomicU64::new(0));
+    let wq = woke_q.clone();
+    q.core.wake_report = Some(Arc::new(move || {
+        wq.fetch_add(1, Ordering::SeqCst);
+    }));
+    q.fr.put(mail(1, json!({})));
+    q.core.pull("test", TQ).await;
+    q.core.on_worker_line(quota_line(TQ / 1000 + 3 * 3600), TQ + 1000).await;
+    assert!(q.core.inbox_hold_until().is_some(), "額度扣信確實開始了");
+    assert_eq!(woke_q.load(Ordering::SeqCst), 0, "額度用完的扣信不叫醒帳號回報");
+}
+
+#[tokio::test]
 async fn 通知_有設備名第一行加前綴_代夥伴寄的與沒拿到設備名的不加() {
     // 沒拿到設備名（假後台沒有 list，查不到）：內文不變、也不退回電腦名稱
     let mut h = harness(&[("T-乙", "idle")]).await;
