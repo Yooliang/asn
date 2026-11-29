@@ -25,9 +25,29 @@ struct Rig {
 
 /// windows＝(程序編號, 名字, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號），模擬重開 ASN 前記過的
 async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)]) -> Rig {
+    rig_ps(windows, seed, &[], None, false).await
+}
+
+/// 同 rig，另外：`known_sids`＝夥伴存檔（partner-sessions.json）裡先記著後台認得的對話編號；`store_text`＝直接把這段文字寫成那個存檔（模擬壞檔）；
+/// `sync_ok`＝後台的 partner_sync 會成功（回空的夥伴清單）；false＝後台沒這個動作，這次啟動不會有同步成功過
+async fn rig_ps(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], known_sids: &[&str], store_text: Option<&str>, sync_ok: bool) -> Rig {
     let fr = FakeRelay::start();
+    if sync_ok {
+        fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": []}));
+    }
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
+    let store_file = work.path().join(crate::bridge::partner_store::PARTNER_SESSIONS_FILE);
+    if !known_sids.is_empty() {
+        let mut ps = crate::bridge::partner_store::PartnerStore::default();
+        for sid in known_sids {
+            assert!(ps.record(sid, PID_B, T0), "前提：存檔收得下這筆");
+        }
+        assert!(ps.save_if_dirty(&store_file, T0).is_none());
+    }
+    if let Some(t) = store_text {
+        std::fs::write(&store_file, t).unwrap();
+    }
     if !seed.is_empty() {
         let mut k = Known::default();
         for (n, sid) in seed {
@@ -77,18 +97,93 @@ impl Rig {
 const TOO_LONG: &str = "改名之前其他設備看不到它"; // 不上傳那一版的通知句，這次不做，測試確認不會出現
 const RULE: &str = "不合 ASN 的命名規則";
 
-/// 「名字太長又沒舊名就不上傳」這次不做（沒有持久保存的「對話編號→夥伴編號」，判斷不出後台是否認得它）：超長名字照傳，後台丟了才由 dropped 那支講
+/// #2544：名字太長、沒有舊名、後台從沒認得這段對話（夥伴存檔裡沒有）→ 這一筆不上傳，其餘照傳；畫面一則、那個視窗一則，只講一次，log 不寫名字原文
 #[tokio::test]
-async fn _2498_冷啟動_70字沒有舊名也照傳_不另外講_由後台_dropped_那支講() {
+async fn _2544_後台從沒認得_70字沒有舊名_不上傳且只講一次_其他視窗照傳() {
     let long = long70();
-    let mut r = rig(&[(5001, &long, SID_A)], &[]).await;
-    assert!(r.last_posted().contains(&long), "照傳");
+    let mut r = rig_ps(&[(5001, &long, SID_A), (5002, "T-乙", SID_B)], &[], &[], None, true).await;
+    // 第一輪：這次啟動還沒有同步成功過（名單上傳在同步之前），存檔空的不能當「後台沒認得過」→ 照傳、不通知
+    assert!(r.last_posted().contains(&long), "還沒同步成功過：照傳");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0);
+    assert_eq!(r.tips("/rename"), 0);
+    // 同步成功一次之後、存檔仍沒有這段對話：扣下並通知
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(!r.last_posted().contains(&long), "這一筆不上傳");
+    assert!(r.last_posted().contains(&"T-乙".to_string()), "名單其他照傳");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 1, "畫面講一次");
+    assert_eq!(r.tips("改名之前其他設備看不到你"), 1, "那個視窗收到一則");
+    assert_eq!(r.tips("/rename"), 1);
+    assert_eq!(r.h.core.log.count(&long), 0, "log 不寫名字原文");
+    // 之後每輪照樣不傳、不重複講
+    for i in 2..=3u64 {
+        r.h.core.refresh_roster(T0 + i * 1_000).await;
+        assert!(!r.last_posted().contains(&long));
+    }
+    assert_eq!(r.h.core.log.count(TOO_LONG), 1);
+    assert_eq!(r.tips("/rename"), 1);
+    assert_eq!(r.h.core.log.count("手機和別台暫時看不到這位"), 0, "沒傳就沒有後台的 dropped 那一則，同一件事只講一次");
+}
+
+/// 後台認得過這段對話（存檔裡有夥伴編號）：照傳，交給後台 #2500 只丟那一筆，由 dropped 那支講（不另外講）
+#[tokio::test]
+async fn _2544_後台認得過_70字沒有舊名_照傳_由後台_dropped_那支講() {
+    let long = long70();
+    let mut r = rig_ps(&[(5001, &long, SID_A)], &[], &[SID_A], None, true).await;
+    r.h.core.refresh_roster(T0 + 1_000).await; // 同步成功過一次之後仍然照傳
+    assert!(r.last_posted().contains(&long), "認得過：照傳（不傳會被當成離開）");
     assert_eq!(r.h.core.log.count(TOO_LONG), 0);
     assert_eq!(r.tips("/rename"), 0);
     r.h.fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
-    r.h.core.refresh_roster(T0 + 1).await;
+    r.h.core.refresh_roster(T0 + 2_000).await;
     assert_eq!(r.h.core.log.count("手機和別台暫時看不到這位"), 1, "後台丟掉才講（#2503 原本的那句）");
     assert_eq!(r.tips("/rename"), 1);
+}
+
+/// 沒超過上限（45 字，不合規但不到 60）：照傳
+#[tokio::test]
+async fn _2544_沒超過上限_沒舊名也照傳() {
+    let n45 = "長".repeat(45);
+    let mut r = rig_ps(&[(5001, &n45, SID_A)], &[], &[], None, true).await;
+    r.h.core.refresh_roster(T0 + 1_000).await; // 同步成功過之後
+    assert!(r.last_posted().contains(&n45));
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0);
+}
+
+/// 夥伴存檔壞掉（讀不到）：不猜，照現行照傳
+#[tokio::test]
+async fn _2544_存檔壞檔_不猜_照傳() {
+    let long = long70();
+    let mut r = rig_ps(&[(5001, &long, SID_A)], &[], &[], Some("壞掉了{"), true).await;
+    r.h.core.refresh_roster(T0 + 1_000).await; // 同步成功過之後存檔仍判斷不了
+    assert!(r.last_posted().contains(&long), "存檔讀不到：不能說後台沒認得過，照傳");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0);
+    assert_eq!(r.tips("/rename"), 0);
+}
+
+/// 這次啟動一直沒有同步成功過（後台沒這個動作）：存檔沒有這段對話也不能說後台沒認得過，每輪都照傳、不通知
+#[tokio::test]
+async fn _2544_重開後還沒同步成功過_存檔沒有這段對話_照傳不通知() {
+    let long = long70();
+    let mut r = rig_ps(&[(5001, &long, SID_A)], &[], &[], None, false).await;
+    for i in 1..=2u64 {
+        r.h.core.refresh_roster(T0 + i * 1_000).await;
+        assert!(r.last_posted().contains(&long), "還沒同步成功過：照傳");
+    }
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0);
+    assert_eq!(r.tips("/rename"), 0);
+}
+
+/// 改好名字之後不再擋
+#[tokio::test]
+async fn _2544_改好之後不再擋() {
+    let long = long70();
+    let mut r = rig_ps(&[(5001, &long, SID_A)], &[], &[], None, true).await;
+    r.h.core.refresh_roster(T0 + 500).await;
+    assert!(!r.last_posted().contains(&long));
+    r.rename_in_file(5001, "T-甲", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(r.last_posted().contains(&"T-甲".to_string()), "改好：照傳");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 1, "沒有再講");
 }
 
 #[tokio::test]

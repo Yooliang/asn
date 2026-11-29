@@ -50,11 +50,22 @@ pub struct PartnerStore {
     locked: bool,
     /// 寫檔失敗只回報第一次，免得每輪洗 log
     save_warned: bool,
+    /// 載入時讀不到、壞檔、版本不認得或有略過的筆：這份存檔「沒有」某段對話不能當成後台沒認得過
+    unreadable: bool,
+    /// 這次啟動以來 partner_sync 成功過（只放記憶體、不存檔）：在這之前存檔可能是空的或缺新視窗，「沒有」不代表後台沒認得過
+    synced: bool,
 }
 
 impl PartnerStore {
     /// 讀檔。沒有檔案是正常的（不回 note）；其餘不能用的情況回 note，內容一律當作沒有
     pub fn load(file: &Path, now: u64) -> (PartnerStore, Option<LoadNote>) {
+        let (mut s, note) = Self::load_inner(file, now);
+        // 讀不到、壞檔、版本不認得、有幾筆被略過：「裡面沒有」不代表後台沒認得過（#2544），不能拿來判斷
+        s.unreadable = note.is_some();
+        (s, note)
+    }
+
+    fn load_inner(file: &Path, now: u64) -> (PartnerStore, Option<LoadNote>) {
         let mut s = PartnerStore { saved_at: now, ..Default::default() };
         let text = match std::fs::read_to_string(file) {
             Ok(t) => t,
@@ -92,6 +103,21 @@ impl PartnerStore {
         self.map.get(session_id).map(|(p, _)| p.as_str())
     }
 
+    /// partner_sync 成功了一次（即使這一輪沒有任何新對照）：之後 [`Self::backend_knew`] 才照存檔回答（#2544）
+    pub fn mark_synced(&mut self) {
+        self.synced = true;
+    }
+
+    /// 後台是不是認得過這段對話：存檔載入有問題（讀不到、壞檔、版本不認得、有略過的筆），
+    /// 或這次啟動以來還沒有任何一次 partner_sync 成功時回 None（不猜），
+    /// 否則 `Some(存檔裡有沒有這段對話的夥伴編號)`（#2544）
+    pub fn backend_knew(&self, session_id: &str) -> Option<bool> {
+        if self.unreadable || !self.synced {
+            return None;
+        }
+        Some(self.map.contains_key(session_id))
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.map.len()
@@ -99,6 +125,7 @@ impl PartnerStore {
 
     /// 記一筆（partner_sync 成功回應之後）。格式不對的對話編號或夥伴編號不收。回傳這一筆的對照是否有新增或改變
     pub fn record(&mut self, session_id: &str, partner_id: &str, now: u64) -> bool {
+        self.synced = true; // record 只在 partner_sync 成功回應之後呼叫
         if !valid_session_id(session_id) || !valid_partner_id(partner_id) {
             return false;
         }
