@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="kit.css">
 <link rel="stylesheet" href="mobile.css">
 <link rel="stylesheet" href="parts/about-panel.css">
+<link rel="stylesheet" href="parts/relogin-drawer.css">
 <link rel="stylesheet" href="group.css">
 <link rel="stylesheet" href="skin-common.css">
 <link rel="stylesheet" href="modern.css">
@@ -291,7 +292,7 @@
                         <span class="m-dv-qmeta" v-if="!acctLoginLostOf(v.key, a) && !a.subLapsed && (a.quota.fiveNote || a.quota.meta)"><span class="m-dv-old" v-if="a.quota.fiveNote">{{ a.quota.fiveNote }}</span><span v-if="a.quota.meta">{{ a.quota.meta }}</span></span>
                       </span>
                       <!-- 設備列：一台一列。左邊設備名（讀這筆額度的那台後面加小標籤「額度回報」），原因寫在設備名下方；右邊的鈕固定靠右、同一欄、同尺寸（和電腦版同一份規則） -->
-                      <span class="m-dv-devs" v-if="acctDevRows(v.key, a).length" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + a.account"><template v-for="b in acctDevRows(v.key, a)" :key="b.node"><span class="m-dv-devrow"><span class="m-dv-devname"><span class="m-dv-devn">{{ b.label }}<span class="m-dv-plan m-dv-devread" v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}</span></span><small class="m-fine" v-if="b.reason">{{ b.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="b.state === 'relogin'" :disabled="acctReloginHere(b.node)" @click="acctReloginPress(b)">{{ LOGIN_LOST_TEXT.button }}</button><button type="button" v-else-if="b.state !== 'expired'" :class="['m-dv-dev', b.look]" :disabled="b.state !== 'switch'" @click="acctDevPress(b, a)">{{ DEVICE_ROW_TEXT[b.state] }}</button></span><span :class="['m-dv-devres', acctRowResult(v.key, a, b.node).phase]" role="status" v-if="acctRowResult(v.key, a, b.node)">{{ acctRowResult(v.key, a, b.node).text }}</span><div class="m-dv-confirm m-dv-devconfirm" role="alertdialog" v-if="b.state === 'relogin' && acctReloginHere(b.node) && setupSt.stage === 'confirm'"><b>{{ RELOGIN_TEXT.confirmTitle(b.label) }}</b><p>{{ RELOGIN_TEXT.confirmBody }}</p><p class="m-fine">{{ RELOGIN_TEXT.confirmNeed }}</p><div class="m-dv-sbtns"><button type="button" class="m-btn" @click="setupNo">{{ SETUP_TEXT.no }}</button><button type="button" class="m-btn" @click="setupYes">{{ RELOGIN_TEXT.yes }}</button></div></div><div class="m-dv-prog m-dv-devconfirm" :class="{ fail: setupSt.stage === 'done' && !setupSt.ok }" :role="setupSt.stage === 'done' && !setupSt.ok ? 'alert' : 'status'" aria-live="polite" v-else-if="b.state === 'relogin' && acctReloginHere(b.node)"><p class="m-fine" v-if="setupSt.lead">{{ setupSt.lead }}</p><b :class="{ ok: setupSt.stage === 'done' && setupSt.ok, bad: setupSt.stage === 'done' && !setupSt.ok }">{{ setupSt.text }}</b><div class="m-dv-sbtns" v-if="setupSt.stage === 'done'"><button type="button" class="m-btn" @click="setupClose">{{ SETUP_TEXT.close }}</button></div></div></template></span>
+                      <span class="m-dv-devs" v-if="acctDevRows(v.key, a).length" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + a.account"><template v-for="b in acctDevRows(v.key, a)" :key="b.node"><span class="m-dv-devrow" :class="{ lost: b.state === 'relogin' || b.state === 'expired' }"><span class="m-dv-devname"><span class="m-dv-devn">{{ b.label }}<span class="m-dv-plan m-dv-devread" v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}</span></span><small class="m-fine" v-if="b.reason">{{ b.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="b.state === 'relogin'" @click="acctReloginPress(b, a.account)">{{ LOGIN_LOST_TEXT.button }}</button><button type="button" v-else-if="b.state !== 'expired'" :class="['m-dv-dev', b.look]" :disabled="b.state !== 'switch'" @click="acctDevPress(b, a)">{{ DEVICE_ROW_TEXT[b.state] }}</button></span><span :class="['m-dv-devres', acctRowResult(v.key, a, b.node).phase]" role="status" v-if="acctRowResult(v.key, a, b.node)">{{ acctRowResult(v.key, a, b.node).text }}</span></template></span>
                     </li>
                   </ul>
                 </div>
@@ -390,6 +391,8 @@
                   <p class="m-err" v-if="kp.error" role="alert">{{ kp.error }}</p>
                   <p class="m-err" v-if="vp.note && vp.noteOwn" role="alert">{{ vp.note }}</p>
                 </div>
+                <!-- 這台的 Claude 登入失效（#2557）：整列標黃，按鈕開重新登入抽屜；通知的「去重新登入」帶到這一頁 -->
+                <div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost"><span class="m-dv-devname"><span class="m-dv-devn">Claude</span><small class="m-fine">{{ acctCurLost.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="acctCurLost.relogin" @click="acctReloginPress({ state: 'relogin', node: acctCur.key }, acctCurLost.account)">{{ LOGIN_LOST_TEXT.button }}</button></div>
                 <!-- 新電腦引導卡與它開出來的確認／進度（只在別台、沒有夥伴視窗的電腦詳情出現）。帳號清單與帳號操作不在這裡，只在設定的「帳號」頁（#1860） -->
                 <template v-if="guideNode || (setupSt.node === acctCur.key && setupSt.stage !== 'idle') || (loginSt.node === acctCur.key && loginSt.stage !== 'idle')">
                 <p class="m-err" v-if="guideNode && acctRep && acctRep.msg" role="alert">{{ acctRep.msg }}</p>
@@ -398,11 +401,11 @@
                 <div class="m-dv-body" :class="{ off: !acctCur.online }">
                       <div class="m-dv-vb">
                         <div class="m-dv-setup" v-if="setupSt.node === acctCur.key && setupSt.stage !== 'idle'">
-                          <div class="m-dv-confirm" role="alertdialog" :aria-label="(setupSt.mode === 'relogin' ? RELOGIN_TEXT : SETUP_TEXT).confirmTitle(acctCur.label)" v-if="setupSt.stage === 'confirm'">
-                            <b>{{ (setupSt.mode === 'relogin' ? RELOGIN_TEXT : SETUP_TEXT).confirmTitle(acctCur.label) }}</b>
-                            <p>{{ (setupSt.mode === 'relogin' ? RELOGIN_TEXT : SETUP_TEXT).confirmBody }}</p>
-                            <p class="m-fine">{{ (setupSt.mode === 'relogin' ? RELOGIN_TEXT : SETUP_TEXT).confirmNeed }}</p>
-                            <div class="m-dv-sbtns"><button type="button" class="m-btn" @click="setupYes">{{ (setupSt.mode === 'relogin' ? RELOGIN_TEXT : SETUP_TEXT).yes }}</button><button type="button" class="m-btn" @click="setupNo">{{ SETUP_TEXT.no }}</button></div>
+                          <div class="m-dv-confirm" role="alertdialog" :aria-label="SETUP_TEXT.confirmTitle(acctCur.label)" v-if="setupSt.stage === 'confirm'">
+                            <b>{{ SETUP_TEXT.confirmTitle(acctCur.label) }}</b>
+                            <p>{{ SETUP_TEXT.confirmBody }}</p>
+                            <p class="m-fine">{{ SETUP_TEXT.confirmNeed }}</p>
+                            <div class="m-dv-sbtns"><button type="button" class="m-btn" @click="setupYes">{{ SETUP_TEXT.yes }}</button><button type="button" class="m-btn" @click="setupNo">{{ SETUP_TEXT.no }}</button></div>
                           </div>
                           <div class="m-dv-prog" :class="{ fail: setupSt.stage === 'done' && !setupSt.ok }" :role="setupSt.stage === 'done' && !setupSt.ok ? 'alert' : 'status'" :aria-live="setupSt.stage === 'done' && !setupSt.ok ? 'assertive' : 'polite'" v-else>
                             <p class="m-fine" v-if="setupSt.lead">{{ setupSt.lead }}</p>
@@ -742,6 +745,8 @@
       </section>
     </div>
 
+    <!-- 重新登入 Claude 的專屬抽屜（#2557） -->
+    <asn-relogin-drawer :flow="reloginDrawer"></asn-relogin-drawer>
     <!-- 別台電腦／雲端代理要密碼（#26 第二期）：底部浮層，樣式沿用「⋯」選單。哪台電腦由後台查出，程式與用途是對方自報（標示出來）；密碼在手機上加密才送出 -->
     <div class="m-ops" v-if="nav.sheet === 'secret' && sec.cur" @click.self="laterSecret">
       <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="SECRET_TEXT.title">

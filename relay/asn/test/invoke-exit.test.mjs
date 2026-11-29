@@ -282,7 +282,7 @@ test('m.js 第二批：已搬的指令不再直接 invoke、走具名出口；�
   const moved = ['setup_remote_status', 'setup_remote_request', 'setup_device_request', 'setup_device_fetch', 'setup_device_cancel', 'startup_info', 'set_presence', 'set_foreground',
     'invite_pending', 'open_link', 'site_releases', 'android_launchers', 'android_launch', 'android_push_register', 'android_push_unregister', 'android_update_check', 'android_update_download']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
-  for (const api of ["mobileSetupApi.remoteRequest(node, setupSt.mode === 'relogin')", 'mobileSetupApi.deviceRequest(node, vendor)', 'mobileSetupApi.deviceFetch(rid)', 'mobileSetupApi.deviceCancel(loginSt.rid)',
+  for (const api of ['mobileSetupApi.remoteRequest(node, false)', 'mobileSetupApi.deviceRequest(node, vendor)', 'mobileSetupApi.deviceFetch(rid)', 'mobileSetupApi.deviceCancel(loginSt.rid)',
     "mobileStateApi.presence(me.status, me.psm ?? '')", 'mobileStateApi.foreground(fg)', 'mobileStateApi.invitePending()', 'shellApi.startupInfo()', 'mobileSiteApi.releases(f)',
     'mobileLaunchApi.launchers()', 'mobileLaunchApi.launchers([t.id])', 'mobileLaunchApi.launch(body)', 'mobilePushApi.register(token)', 'mobilePushApi.unregister()',
     'mobileUpdateApi.check(updArgs())', 'mobileUpdateApi.download(updArgs())']) assert.ok(s.includes(api), api)

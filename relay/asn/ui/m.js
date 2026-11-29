@@ -34,6 +34,8 @@ import { LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, PI_REMOTE_VERSION_NOTE, modelUsedOf,
 import { autoRunFor, loggedOutFromStates, vendorStatesOf } from './lib/auto-run.mjs'
 import { OnboardCard } from './lib/onboard-card.mjs'
 import { UI_KIT } from './lib/ui-kit.mjs'
+import { createReloginDrawer } from './lib/relogin-drawer.mjs'
+import { AsnReloginDrawer } from './parts/relogin-drawer.mjs'
 import { showResult } from './lib/ui-kit.mjs'
 import { MOBILE_PHASE_TEXT, createMobileCall } from './lib/mobile-call.mjs'
 import { createPushSync, pushSettingView } from './lib/mobile-push.mjs'
@@ -56,10 +58,10 @@ import { offlineView } from './lib/group-offline.mjs'
 import { OP_LABEL, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, opFormError, dialogEngine, partnerEngine, piModelChoices, sharedWhy } from './lib/partner-ops.mjs'
 import { cleanPiModels } from './lib/pi-models.mjs'
 import { accountCardKey, accountStatusOf } from './lib/device-account-lines.mjs'
-import { DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, accountDeviceRows, accountInUse, accountLoginLost, loginLostNotices, fetchRoster, ROSTER_POLL_MS, ROSTER_TEXT, usedOnText } from './lib/account-roster.mjs'
+import { DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, accountDeviceRows, accountInUse, accountLoginLost, deviceLoginLost, loginLostNotices, fetchRoster, ROSTER_POLL_MS, ROSTER_TEXT, usedOnText } from './lib/account-roster.mjs'
 import { PLAN_UNKNOWN, planLabel } from './lib/account-quota.mjs'
 import { CURRENT_FAILED_ARIA, CURRENT_LABEL, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL } from './lib/claude-accounts.mjs'
-import { POLL_MS as SETUP_POLL_MS, SETUP_TEXT, RELOGIN_TEXT, setupErrorText, setupStateOf, setupStep, setupLeadOf } from './lib/mobile-setup.mjs'
+import { POLL_MS as SETUP_POLL_MS, SETUP_TEXT, setupErrorText, setupStateOf, setupStep, setupLeadOf } from './lib/mobile-setup.mjs'
 import { LOGIN_TEXT, POLL_MS as LOGIN_POLL_MS, VENDORS as LOGIN_VENDORS, fetchView, loginErrorText, requestView, secondsLeft } from './lib/mobile-device-login.mjs'
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from './lib/cloud-memory.mjs'
 import { GUIDE_TEXT, GUIDE_VENDORS, guideRows, guideVisible, guideReshowVisible, loadGuideHidden, saveGuideHidden } from './lib/new-computer-guide.mjs'
@@ -1070,15 +1072,15 @@ const app = createApp({
     // 帳號卡片的設備列（#2111 ②）：一台一列，列的狀態由共用的 accountDeviceRows 決定（電腦同一個函式；手機只有 Claude 能切換）；切換進行中的那台顯示「切換中…」
     const acctDevRows = (vendor, a) => accountDeviceRows(acctDevs.value, vendor, a?.account, a?.usedOn, { vendors: ['claude'], switchingNode: acctSw.phase === 'run' ? acctSw.node : switchBusyNode(acctRowSwitch, vendor, a?.account, acctDevs.value.map(d => d.key)) })
     const acctInUseOf = (vendor, a) => accountInUse(acctDevRows(vendor, a), a?.current)
-    // 登入失效（#1960）：和電腦同一組函式（account-roster.mjs）；「重新登入」走手機既有的 setupAsk(…, 'relogin')，確認與進度在那一列下方原位顯示
+    // 登入失效（#1960）：和電腦同一組函式（account-roster.mjs）；「重新登入」開專屬抽屜（#2557，lib/relogin-drawer.mjs）
     const acctLoginLostOf = (vendor, a) => accountLoginLost(acctDevRows(vendor, a))
     const acctLoginNotices = computed(() => loginLostNotices(acctMy.value?.vendors ?? [], acctDevRows))
     // 還沒登入 Codex 的別台電腦（那台回報「可以從手機替它登入」）：帳號頁列出，按下去開確認（確認與進度在那台的詳情裡原位顯示）
     const acctLoginTargets = computed(() => acctDevs.value.filter(d => !d.self && !d.phone && d.online && d.cloud !== true)
       .flatMap(d => [...d.vendors, ...d.missing].filter(v => Object.hasOwn(LOGIN_VENDORS, v.key) && v.login?.kind === 'remote').map(v => ({ node: d.key, label: d.label, vendor: v.key }))))
     const acctLoginPress = t => { loginAsk(t.node, t.vendor); openAcctInfo(t.node) }
-    const acctReloginPress = b => { if (b.state === 'relogin' && !acctReloginHere(b.node)) setupAsk(b.node, 'relogin') }
-    const acctReloginHere = node => setupSt.mode === 'relogin' && setupSt.node === node && setupSt.stage !== 'idle'
+    const acctReloginPress = (b, account = '') => { if (b.state === 'relogin') openRelogin(b.node, account) }
+    const acctCurLost = computed(() => deviceLoginLost(acctCur.value))
     // 按帳號卡設備列的「切換」（#2111 ③）：不跳框、不進確認頁，那一列顯示「切換中…」，結果在那一列下方原位顯示；成功後重讀帳號列表，卡片頂端與設備列一起變。
     // 流程與文字和電腦同一份（switch-result.mjs）；對方電腦預設仍會要使用者按「同意」才換
     const acctRowSwitch = reactive({})
@@ -1099,18 +1101,32 @@ const app = createApp({
     }
     const acctRowResult = (vendor, a, node) => switchResultOf(acctRowSwitch, switchRowKey(vendor, a?.account, node))
     // 從手機替電腦安裝並登入 Claude Code（#650 F）：按鈕 → 確認 → 送出 → 每 5 秒查狀態 → 結果。真正的安裝在電腦上做，這裡只下指令與看狀態
-    // mode：'install'＝安裝並登入、'relogin'＝重新登入（#1512 C；送的是同一個要求，只差按鈕與確認字）
-    const setupSt = reactive({ node: '', mode: 'install', stage: 'idle', since: 0, saw: false, reached: false, fails: 0, lead: '', text: '', note: '', ok: false, msg: '' })
+    // 只管「安裝並登入」；重新登入走下面的專屬抽屜（#2557）
+    const setupSt = reactive({ node: '', stage: 'idle', since: 0, saw: false, reached: false, fails: 0, lead: '', text: '', note: '', ok: false, msg: '' })
     let setupTimer = null
     const setupStop = () => { clearInterval(setupTimer); setupTimer = null }
-    const setupReset = () => { setupStop(); Object.assign(setupSt, { node: '', mode: 'install', stage: 'idle', since: 0, saw: false, reached: false, fails: 0, lead: '', text: '', note: '', ok: false, msg: '' }) }
+    const setupReset = () => { setupStop(); Object.assign(setupSt, { node: '', stage: 'idle', since: 0, saw: false, reached: false, fails: 0, lead: '', text: '', note: '', ok: false, msg: '' }) }
     // 失敗的結果一定要看得到：用 role="alert" 顯示，並把設備卡捲到看得見的地方（結果在畫面外，本人會以為沒事）
-    const setupShowFailure = () => { void Vue.nextTick(() => document.querySelector('.m-dv-setup .m-dv-prog, .m-dv-devconfirm.m-dv-prog')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })) }
+    const setupShowFailure = () => { void Vue.nextTick(() => document.querySelector('.m-dv-setup .m-dv-prog')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })) }
     const setupFinish = (text, ok, note = '') => {
       setupStop(); Object.assign(setupSt, { stage: 'done', ok, text, note }); if (!ok) setupShowFailure()
-      if (ok && setupSt.mode === 'relogin') { void loadRoster(); void loadAcct(setupSt.node, true) }   // 登入好了：重讀帳號列表與那台的回報，帳號頁的「登入已失效」提示與標籤一起消失（#1960）
     }
-    const setupAsk = (node, mode = 'install') => { setupReset(); Object.assign(setupSt, { node, mode: mode === 'relogin' ? 'relogin' : 'install', stage: 'confirm' }) }
+    const setupAsk = node => { setupReset(); Object.assign(setupSt, { node, stage: 'confirm' }) }
+    // 重新登入不走原位確認：帳號頁、設備細部頁、新電腦引導卡都開同一個抽屜（#2557）
+    const reloginDrawer = createReloginDrawer({
+      setupApi: mobileSetupApi, askApi: mobileAskApi, reactive, notify: notifyResult,
+      openPage: url => openLoginPage(url, SECRET_TEXT.openFail),
+      readClipboard: () => navigator.clipboard.readText(),
+      onDone: node => { void loadRoster(); void loadAcct(node, true) },   // 帳號頁的「登入已失效」提示跟著消失（#1960）
+    })
+    // 抽屜佔一筆瀏覽記錄：系統返回鍵退掉那一筆＝按左下那一顆；抽屜自己關掉時把那一筆退掉
+    const openRelogin = (node, account = '') => {
+      if (nav.sheet) return
+      void reloginDrawer.open(node, acctDevs.value.find(d => d.key === node)?.label || pqDeviceName(node) || node, account)
+      go({ tab: nav.tab, sheet: 'relogin' })
+    }
+    watch(() => nav.sheet, s => { if (s !== 'relogin') void reloginDrawer.dismiss() })
+    watch(() => reloginDrawer.state.active, on => { if (!on && nav.sheet === 'relogin') history.back() })
     const setupNo = () => { if (setupSt.stage === 'confirm') setupReset() }
     const setupPoll = async () => {
       const node = setupSt.node
@@ -1130,7 +1146,7 @@ const app = createApp({
       setupSt.stage = 'sending'; setupSt.msg = ''; setupSt.text = SETUP_TEXT.sending
       let sent = null
       try {
-        sent = await mobileSetupApi.remoteRequest(node, setupSt.mode === 'relogin')
+        sent = await mobileSetupApi.remoteRequest(node, false)
       } catch (e) {
         if (setupSt.node !== node) return
         return setupFinish(setupErrorText(e), false)
@@ -1174,7 +1190,7 @@ const app = createApp({
     const guideHintView = computed(() => {
       if (guideHint.value.text) return guideHint.value
       // 要求安裝被拒、過期、沒人接手：說到那台電腦的哪裡打開開關
-      if (setupSt.node === guideNode.value?.key && setupSt.mode === 'install' && setupSt.stage === 'done' && !setupSt.ok) return { key: 'claude', text: GUIDE_TEXT.installSwitch }
+      if (setupSt.node === guideNode.value?.key && setupSt.stage === 'done' && !setupSt.ok) return { key: 'claude', text: GUIDE_TEXT.installSwitch }
       return null
     })
     const setGuideHidden = v => { guideHidden.value = v === true; saveGuideHidden(guideHidden.value) }
@@ -1193,7 +1209,7 @@ const app = createApp({
         return
       }
       if (row.action === 'login') {
-        if (row.key === 'claude') setupAsk(d.key, 'relogin')
+        if (row.key === 'claude') openRelogin(d.key)
         else if (row.key === 'codex') loginAsk(d.key, 'codex')
         return
       }
@@ -1528,7 +1544,7 @@ const app = createApp({
       if (sec.busy || sec.cur || nav.sheet || !acct.value.signed_in || document.visibilityState !== 'visible') return
       let list
       try { list = secretList(await mobileAskApi.secretPending()) } catch { return /* 出口已留警告記錄，下一輪再查 */ }
-      const next = secretNext(list, secDismissed)
+      const next = secretNext(list.filter(r => !reloginDrawer.claims(r)), secDismissed)   // 重新登入抽屜管的那一筆不另外跳密碼框（#2557）
       if (!next || nav.sheet) return
       Object.assign(sec, { cur: next, secret: '', error: '', busy: false, left: next.secondsLeft, openErr: '' })
       clearInterval(secTimer)
@@ -1547,10 +1563,10 @@ const app = createApp({
     }
     const laterSecret = () => { if (sec.cur) secDismissed.add(sec.cur.id); history.back() }
     watch(() => nav.sheet, s => { if (s !== 'secret' && sec.cur) secClose() })
-    document.addEventListener('visibilitychange', () => { void checkSecrets() })
+    document.addEventListener('visibilitychange', () => { void reloginDrawer.tick(); void reloginDrawer.poll(); void checkSecrets() })
     setInterval(() => { void checkSecrets() }, SECRET_POLL_MS)
     // #2038 PR-5：沒登入時 core 是 null（原本的 listen 不需要 core）；沒登入時 Rust 不會響門鈴，不訂閱沒有差別
-    core?.hub.on('relay-bell', () => { void checkSecrets() })
+    core?.hub.on('relay-bell', () => { void reloginDrawer.poll(); void checkSecrets() })
     // ---------- 手機回答權限框（#853）：電腦上的夥伴在問權限，跳出全文和選項，按一個就送那個數字
     // 全文只給本人看（不寫儲存、不進紀錄、不放系統通知）；沒登入或後台還沒部署就靜默略過；門鈴沒有內容
     const pq = reactive({ cur: null, armed: false, busy: false, error: '', waiting: false, result: null })
@@ -1846,7 +1862,7 @@ const app = createApp({
       KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,
       avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl, onPhotoViewer, headTerm, toggleHeadTerm, headWake, chatOffline, lineChat, offlineOpen, toggleOffline, closeOffline, chatLog, opsItems, opsRows, opsView, opsAcp, opsAcpNote, opsAcpReading, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, ops, opsText, opsTitle, opsModels, opsModelNote, opsIsPi, opsPiNote, opsPiChoices, opsBanner, openOps, pickOp, submitOp, retryInfo, OP_PROGRESS_TEXT, holdRun, releaseRun, setArchived, photoApi, emo, groupHeading, statusNote,
       GUIDE_TEXT, guideNode, guideOn, guideReshow, guideRowList, guideHintView, setGuideHidden, guideAct, guideSite,
-      SUB_LAPSED_TEXT, setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, RELOGIN_TEXT, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctSwitchOn, acctCanSwitchTo, ACCT_TABS, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctLoginTargets, acctLoginPress, accountCardKey, accountStatusOf, acctInUseOf, acctLoginLostOf, acctLoginNotices, acctReloginHere, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, openAcctDevice, gripDown, gripMove, gripUp, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, acctView, acctConfirm, ACCT_TEXT, acctTitle, acctHead, vendorIconSvg, acctKeys, openAcct, startAcctSwitch, acctBackToPick, submitAcct, planLabel, PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
+      SUB_LAPSED_TEXT, setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctSwitchOn, acctCanSwitchTo, ACCT_TABS, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctLoginTargets, acctLoginPress, accountCardKey, accountStatusOf, acctInUseOf, acctLoginLostOf, acctLoginNotices, acctReloginHere, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, openAcctDevice, gripDown, gripMove, gripUp, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, acctView, acctConfirm, ACCT_TEXT, acctTitle, acctHead, vendorIconSvg, acctKeys, openAcct, startAcctSwitch, acctBackToPick, submitAcct, planLabel, PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
       lch, lchData, lchDevices, lchElig, lchFormErr, lchChoices, lchVendors, lchRow, lchAuto, lchPi, lchModel, reloadLchModels, pickLaunchVendor, PI_REMOTE_VERSION_NOTE, lchStep2, lchTitle, lchCanNext, nextLaunch, closeLaunch, openLaunch, pickLaunchDevice, submitLaunch, openLaunched,
       openMember, pickOffline, topGroups, rowPressOf, opsClickGuard, isChatPinned, opsTargetId, opsPinLabel, pickPin, unreadRows, unreadShown, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, plusOpen, pickPlus, rooms, roomRows, roomsNote, roomsErr, roomsLoaded, refreshRooms, roomNote, openRoom, ROOM_GROUP_KEY, ROOM_GROUP_LABEL, roomEmptyText, groupFlow, groupItems, pickGroup, chatCards, decideCard, guides, guideOpen, openGuides, openGuide, about, openAboutLink, aboutLayout, aboutLogViewer, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB,
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
@@ -1868,6 +1884,7 @@ app.component('fp-mark', FpMark)
 app.component('device-identity', DeviceIdentity)
 app.component('ptr-zone', PtrZone)
 app.component('relogin-bar', ReloginBar)
+app.component('asn-relogin-drawer', AsnReloginDrawer)
 app.component('AsnAboutPanel', AsnAboutPanel)
 app.component('AsnNotifyPanel', AsnNotifyPanel)
 app.component('AsnLookPanel', AsnLookPanel)

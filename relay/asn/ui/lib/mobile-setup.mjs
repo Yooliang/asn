@@ -33,13 +33,12 @@ export const SETUP_TEXT = Object.freeze({
   already: '這台電腦已經有一個進行中的要求',
 })
 
-// 從手機要別台「重新登入 Claude」（#1512 C、#1592）：送的是同一種要求，加上 mode 'relogin'。
+// 別台「重新登入 Claude」（#1512 C、#1592）：送的是同一種要求，加上 mode 'relogin'。手機走專屬抽屜（#2557，relogin-drawer.mjs），下面的確認字是電腦版在用。
 // 重新登入不受「允許從手機安裝並登入」限制，那台電腦改確認是本人（登入著同一個 ASN 帳號）；它只重新登入，不會安裝或更新任何東西，
 // 所以 Claude Code 要先裝好。要不要真的重新登入由那台電腦決定：看起來登入正常、本機也沒有失效的證據，就只回報不需要重新登入
 export const RELOGIN_TEXT = Object.freeze({
   button: '重新登入 Claude',
   confirmTitle: label => `要讓「${label}」重新登入 Claude 嗎？`,
-  confirmBody: '這台電腦回報 Claude 的登入失效了。確認後，那台電腦會把登入網址送到這支手機，由你在手機上打開網址、貼回授權碼。如果那台目前登入正常，會告訴你不需要重新登入。',
   confirmNeed: '那台電腦要開著 ASN、登入著同一個 ASN 帳號，而且已經裝好 Claude Code（重新登入不會替它安裝）；你在電腦前也可以隨時取消。',
   yes: '確認重新登入',
 })

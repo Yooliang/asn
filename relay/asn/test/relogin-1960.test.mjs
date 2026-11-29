@@ -7,7 +7,7 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { LOGIN_LOST_TEXT, accountDeviceRows, accountLoginLost, loginLostNotices, rosterView } from '../ui/lib/account-roster.mjs'
+import { LOGIN_LOST_TEXT, accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, rosterView } from '../ui/lib/account-roster.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-22T12:00:00Z')
@@ -42,7 +42,7 @@ const rowsHtml = html => html.split(/(?=<span class="dv-devrow)/).slice(1)
 
 test('#1960 失效那台那一列是「重新登入」（可以按），其他列不是', () => {
   const r = rows(failedHere())
-  assert.deepEqual(r.map(x => [x.node, x.state, x.reason, x.relogin ?? '']), [['H', 'relogin', '登入已失效', 'local'], ['W', 'switch', '', '']])
+  assert.deepEqual(r.map(x => [x.node, x.state, x.reason, x.relogin ?? '']), [['H', 'relogin', LOGIN_LOST_TEXT.row, 'local'], ['W', 'switch', '', '']])
   assert.equal(accountLoginLost(r), true)
   assert.equal(accountLoginLost(rows([dev('H', '30家用', [claude([acc(MAIL, true)])], { self: true })])), false)
 })
@@ -96,10 +96,10 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
   ])
   for (const t of ['dv-lostnotes', 'dv-lost"', 'st-relogin', '額度暫時看不到', '登入已失效']) assert.ok(!html.includes(t), `不應再有：${t}`)
   assert.ok(html.includes('剩 80%'))
-  // 完成後要重讀列表：電腦的流程有 onDone，手機的 setupFinish 重讀列表與那台的回報
+  // 完成後要重讀列表：電腦的流程有 onDone，手機的重新登入抽屜（#2557）onDone 重讀列表與那台的回報
   assert.match(read('ui/lib/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
   assert.match(read('ui/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
-  assert.match(read('ui/m.js'), /if \(ok && setupSt\.mode === 'relogin'\) \{ void loadRoster\(\); void loadAcct\(setupSt\.node, true\) \}/)
+  assert.match(read('ui/m.js'), /onDone: node => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
 })
 
 test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式、同一份文字，鈕用黃色變數、不寫死色碼', () => {
@@ -109,5 +109,28 @@ test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式�
   assert.match(css, /\.m-dv-dev\.relogin\{background:var\(--kit-relogin-bg\)/)
   assert.match(kit, /--kit-relogin-bg/)
   assert.ok(!css.split(String.fromCharCode(10)).filter(l => l.includes('.relogin') || l.includes('m-dv-lost')).some(l => /#[0-9a-f]{3,6}/i.test(l)), '黃色與警告色的色碼只在 kit.css 的變數裡')
-  assert.deepEqual([LOGIN_LOST_TEXT.row, LOGIN_LOST_TEXT.tag, LOGIN_LOST_TEXT.quota, LOGIN_LOST_TEXT.button], ['登入已失效', '登入已失效', '額度暫時看不到', '重新登入'])
+  assert.deepEqual([LOGIN_LOST_TEXT.row, LOGIN_LOST_TEXT.tag, LOGIN_LOST_TEXT.quota, LOGIN_LOST_TEXT.button], ['登入已失效，信先扣著', '登入已失效', '額度暫時看不到', '重新登入'])
+})
+
+test('#2557 設備細部頁那一列：失效才有；能遠端重新登入就帶帳號給按鈕，做不到就寫到那台登入', () => {
+  const [, w] = failedThere()
+  assert.deepEqual(deviceLoginLost(w), { relogin: true, reason: LOGIN_LOST_TEXT.row, account: MAIL })
+  assert.deepEqual(deviceLoginLost(failedThere(null)[1]), { relogin: false, reason: LOGIN_LOST_TEXT.rowElsewhere, account: MAIL })
+  assert.deepEqual(deviceLoginLost(dev('W', '工作機', [claude([], { relogin: { kind: 'remote' } })])), { relogin: true, reason: LOGIN_LOST_TEXT.row, account: '' })
+  assert.equal(deviceLoginLost(failedThere()[0]), null)
+  assert.equal(deviceLoginLost(null), null)
+})
+
+test('#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', () => {
+  const m = read('ui/m.js'), mh = read('ui/m.html'), css = read('ui/mobile.css')
+  assert.match(mh, /<span class="m-dv-devrow" :class="\{ lost: b\.state === 'relogin' \|\| b\.state === 'expired' \}">/)
+  assert.match(mh, /<div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost">/)
+  assert.match(css, /\.m-dv-devrow\.lost\{[^}]*var\(--kit-relogin-line\)[^}]*var\(--kit-relogin-bg\)/)
+  assert.match(mh, /<asn-relogin-drawer :flow="reloginDrawer"><\/asn-relogin-drawer>/)
+  assert.match(mh, /<link rel="stylesheet" href="parts\/relogin-drawer\.css">/)
+  assert.match(m, /app\.component\('asn-relogin-drawer', AsnReloginDrawer\)/)
+  assert.match(m, /secretNext\(list\.filter\(r => !reloginDrawer\.claims\(r\)\), secDismissed\)/)
+  assert.match(m, /go\(\{ tab: nav\.tab, sheet: 'relogin' \}\)/)
+  assert.match(m, /watch\(\(\) => nav\.sheet, s => \{ if \(s !== 'relogin'\) void reloginDrawer\.dismiss\(\) \}\)/)
+  assert.match(m, /if \(!on && nav\.sheet === 'relogin'\) history\.back\(\)/)
 })

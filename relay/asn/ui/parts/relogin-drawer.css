@@ -1,0 +1,25 @@
+/* 手機「重新登入」抽屜（ui/parts/relogin-drawer.mjs，#2557）。底層浮層沿用 mobile.css 的 .m-ops／.m-ops-panel，顏色沿用各外觀的變數。
+   版面照設計稿：每一步同高、最下方三顆等寬按鈕固定不動；中間放不下時只有中間捲動。 */
+.m-ops-panel.m-rl{box-sizing:border-box;height:min(600px,92dvh);max-height:92dvh;overflow:hidden;gap:16px;padding:12px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0}
+.m-rl-grip{flex:none;align-self:center;width:44px;height:5px;border-radius:3px;background:var(--line)}
+.m-rl-steps{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.m-rl-steps i{height:5px;border-radius:3px;background:var(--line)}
+.m-rl-steps i.on{background:var(--accent)}
+.m-rl-steps i.bad{background:var(--kit-warn)}
+.m-rl-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;gap:14px;text-align:center}
+.m-rl-body > *{flex:none}
+.m-rl-main{margin:0;font-size:18px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.m-rl-main.big{font-size:20px;font-weight:700}
+.m-rl-sub{margin:0;font-size:14px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.m-rl-body .asn-btn.m-rl-big{min-height:60px;width:100%;font-size:18px;font-weight:700}
+.m-rl-field{display:flex;flex-direction:column;gap:10px;text-align:left}
+.m-rl-field .m-ops-input{box-sizing:border-box;min-height:54px}
+.m-rl-body .asn-btn.m-rl-paste{min-height:48px;width:100%;font-size:16px}
+.m-rl-spin{align-self:center;width:40px;height:40px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:m-rl-turn 1s linear infinite}
+@keyframes m-rl-turn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.m-rl-spin{animation:none}}
+.m-rl-mark{align-self:center;display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;font-size:30px;font-weight:700;color:#fff}
+.m-rl-mark.ok{background:var(--accent)}
+.m-rl-mark.bad{background:var(--kit-warn)}
+.m-rl-btns{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.m-rl-btns .asn-btn{box-sizing:border-box;width:100%;min-width:0;min-height:50px;justify-content:center;font-size:16px}

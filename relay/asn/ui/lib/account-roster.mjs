@@ -293,7 +293,7 @@ export const deviceRowOffline = (d, v) => d?.self !== true && (d?.online === fal
 /** 登入失效（#1960，電腦、手機同一份）：設備列、卡片頂端標籤、額度區、名單上方提示的字都在這裡 */
 export const LOGIN_LOST_TEXT = Object.freeze({
   button: '重新登入',
-  row: '登入已失效',
+  row: '登入已失效，信先扣著',
   rowElsewhere: '登入已失效，到那台重新登入',   // 現在沒辦法從這裡替那台重新登入（離線、ASN 沒開）：不放鈕，講清楚去哪做
   tag: '登入已失效',
   quota: '額度暫時看不到',
@@ -368,6 +368,16 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     rows.push({ node: d.key, label, self: d.self === true, current, state, look: rowLook(state), reason: busy ? '' : st.reason })
   }
   return rows   // 順序＝「設備」頁的順序（這台第一，其餘照設備頁），每張帳號卡一致；使用中的不再排前面（#2111 ⑥）
+}
+
+/** 設備細部頁那一列（#2557）：這台的 Claude 登入失效時給 { relogin, reason, account }，沒失效是 null。能不能從這裡重新登入看設備樹算好的入口 */
+export function deviceLoginLost(device) {
+  const v = (device?.vendors ?? []).find(x => x.key === 'claude')
+  const lost = (v?.accounts ?? []).filter(a => a?.loginFailed === true)
+  const relogin = v?.relogin?.kind === 'remote'
+  if (!relogin && !lost.length) return null
+  const account = String((lost.find(a => a.current) ?? lost[0])?.email ?? '')
+  return { relogin, reason: relogin ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, account }
 }
 
 /** 這個帳號有沒有哪一台登入失效（卡片頂端標籤、額度區改寫「額度暫時看不到」都看這一個） */
