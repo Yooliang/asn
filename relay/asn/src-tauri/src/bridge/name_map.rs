@@ -29,6 +29,12 @@ impl NameMap {
         self.pairs.iter().find(|(_, r)| same_name(r, raw)).map_or_else(|| raw.to_string(), |(e, _)| e.clone())
     }
 
+    /// 手機（或任何入口）給的名字 `name`，指的是不是現名為 `raw` 的這個視窗：現名對上，或它在 ASN 裡的名字對上都算。
+    /// 遠端操作找目標、撞名檢查都問這一個（3b-3），不要各處自己比
+    pub fn window_is(&self, raw: &str, name: &str) -> bool {
+        same_name(raw, name) || same_name(&self.effective_of_raw(raw), name)
+    }
+
     #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.pairs.is_empty()
@@ -106,6 +112,16 @@ mod tests {
         // 一個視窗的舊名剛好是另一個視窗的現名
         let ws = [win("my partner", 1), win("T-甲", 2)];
         assert!(pairs_for(&ws, |w| (w.pid == 1).then(|| "T-甲".to_string()), true).is_empty());
+    }
+
+    #[test]
+    fn 遠端操作問的是哪個視窗_現名或_asn_用的名字任一對上_空表只比現名() {
+        let mut m = NameMap::default();
+        assert!(m.window_is("my partner", "my partner") && !m.window_is("my partner", "T-甲"));
+        m.replace(vec![("T-甲".into(), "my partner".into())]);
+        assert!(m.window_is("my partner", "T-甲") && m.window_is("my partner", "my partner"));
+        assert!(m.window_is("my partner", "my\u{3000}partner"), "同名判斷與別處一致");
+        assert!(!m.window_is("T-乙", "T-甲") && !m.window_is("other", "T-甲"));
     }
 
     #[test]

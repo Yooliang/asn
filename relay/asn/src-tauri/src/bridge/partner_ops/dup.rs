@@ -9,9 +9,11 @@ impl PartnerOps {
     pub(crate) fn dup_windows(&self, name: &str) -> Vec<DupWin> {
         let os = self.env.os();
         let table = os.processes();
+        // 與 core/dup.rs 的 claude_count 同一種判斷：現名或 ASN 用的名字對得上都算（3b-3）
+        let names = self.names();
         let live: Vec<(u32, String, u64)> = console::read_sessions(&self.dirs.sessions)
             .iter()
-            .filter(|s| s.get("name").and_then(Value::as_str) == Some(name))
+            .filter(|s| s.get("name").and_then(Value::as_str).is_some_and(|raw| names.window_is(raw, name)))
             .filter(|s| s.get("kind").and_then(Value::as_str).map(|k| k == "interactive").unwrap_or(true))
             .filter(|s| self.session_live(s, &table))
             .filter_map(|s| {
@@ -56,10 +58,12 @@ impl PartnerOps {
         let Some(w) = wins.iter().find(|w| w.pid == pid) else {
             return (false, "找不到這個視窗，可能已經關了".into());
         };
-        if (self.protect)(name, pid) {
+        // 交給保護名單與 resolve 的是視窗現名（sessions 檔裡的值）；`name` 可能是 ASN 用的名字
+        let raw = self.session_rec(pid).and_then(|s| s.get("name").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| name.to_string());
+        if (self.protect)(&raw, pid) || (self.protect)(name, pid) {
             return (false, PROTECTED.into());
         }
-        let t = match switch::resolve(self.env.os(), &self.dirs.sessions, name, Some((pid, &w.session_id))) {
+        let t = match switch::resolve(self.env.os(), &self.dirs.sessions, &raw, Some((pid, &w.session_id))) {
             Ok(t) => t,
             Err(e) => return (false, format!("沒關掉：{e}")),
         };
