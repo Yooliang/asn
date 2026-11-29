@@ -109,7 +109,7 @@ test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式�
   assert.match(css, /\.m-dv-dev\.relogin\{background:var\(--kit-relogin-bg\)/)
   assert.match(kit, /--kit-relogin-bg/)
   assert.ok(!css.split(String.fromCharCode(10)).filter(l => l.includes('.relogin') || l.includes('m-dv-lost')).some(l => /#[0-9a-f]{3,6}/i.test(l)), '黃色與警告色的色碼只在 kit.css 的變數裡')
-  assert.deepEqual([LOGIN_LOST_TEXT.row, LOGIN_LOST_TEXT.tag, LOGIN_LOST_TEXT.quota, LOGIN_LOST_TEXT.button], ['登入已失效，信先扣著', '登入已失效', '額度暫時看不到', '重新登入'])
+  assert.deepEqual([LOGIN_LOST_TEXT.row, LOGIN_LOST_TEXT.tag, LOGIN_LOST_TEXT.quota, LOGIN_LOST_TEXT.button], ['登入已失效', '登入已失效', '額度暫時看不到', '重新登入'])
 })
 
 test('#2557 設備細部頁那一列：失效才有；能遠端重新登入就帶帳號給按鈕，做不到就寫到那台登入', () => {

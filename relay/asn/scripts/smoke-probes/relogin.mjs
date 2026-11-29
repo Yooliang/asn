@@ -48,7 +48,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   if (!relogin) return { ok: false, why: '那台回報 Claude 登入失效，帳號頁卻沒有「重新登入」鈕' };
   if (relogin.textContent.trim() !== '重新登入') return { ok: false, why: '按鈕的字不對：' + relogin.textContent };
   const row = relogin.closest('.m-dv-devrow');
-  if (!row.classList.contains('lost') || getComputedStyle(row).borderTopWidth === '0px' || !row.textContent.includes('登入已失效，信先扣著')) return { ok: false, why: '失效那一列沒有整列標黃、寫明信先扣著：' + row.textContent };
+  if (!row.classList.contains('lost') || getComputedStyle(row).borderTopWidth === '0px' || !row.textContent.includes('登入已失效') || row.textContent.includes('扣著')) return { ok: false, why: '失效那一列要整列標黃、只寫登入已失效（扣不扣信不一定）：' + row.textContent };
   if ([...document.querySelectorAll('.m-dv-my .m-btn, .m-dv-my button')].filter(vis).some(b => b.textContent.includes('安裝並登入'))) return { ok: false, why: '安裝入口的總開關關著，不該出現「從手機安裝並登入」' };
   await tap(relogin);
   const first = await stepIs('prepare', 30) || drawer();

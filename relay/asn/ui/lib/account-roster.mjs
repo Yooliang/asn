@@ -293,7 +293,7 @@ export const deviceRowOffline = (d, v) => d?.self !== true && (d?.online === fal
 /** 登入失效（#1960，電腦、手機同一份）：設備列、卡片頂端標籤、額度區、名單上方提示的字都在這裡 */
 export const LOGIN_LOST_TEXT = Object.freeze({
   button: '重新登入',
-  row: '登入已失效，信先扣著',
+  row: '登入已失效',
   rowElsewhere: '登入已失效，到那台重新登入',   // 現在沒辦法從這裡替那台重新登入（離線、ASN 沒開）：不放鈕，講清楚去哪做
   tag: '登入已失效',
   quota: '額度暫時看不到',
