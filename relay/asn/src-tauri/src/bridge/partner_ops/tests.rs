@@ -9,6 +9,21 @@ use std::sync::atomic::AtomicUsize;
 
 const NOW: u64 = 1_800_000_000_000;
 
+// 測試用的入口放在這裡，不放進 partner_ops.rs：原始碼守門以檔案裡第一個 `#[cfg(test)]` 切出正式碼
+impl PartnerOps {
+    /// 視窗身分的鍵
+    fn lock_key(&self, name: &str) -> String {
+        self.window_ident(name).key
+    }
+
+    /// 直接用手機給的名字搶位
+    fn take_turn(&self, name: &str, op: &str) -> (String, Turn) {
+        let id = self.window_ident(name);
+        let turn = self.take_turn_with(&id, op);
+        (id.key, turn)
+    }
+}
+
 fn p(pid: u32, ppid: u32, name: &str) -> Proc {
     Proc { pid, ppid, name: name.into() }
 }
@@ -621,15 +636,15 @@ fn 關閉成功才記下視窗名字_給收發室從認得的夥伴拿掉_失敗
     let r = rig(Opt::default());
     let res = r.run("close", json!({}));
     assert_eq!(res.status, "ok", "{}", res.detail);
-    r.ops.note_closed(&mk_op("close", json!({})), &res);
-    r.ops.note_closed(&mk_op("close", json!({})), &res);
+    r.ops.note_closed(&mk_op("close", json!({})), &res, None);
+    r.ops.note_closed(&mk_op("close", json!({})), &res, None);
     assert_eq!(r.ops.take_closed(), vec!["目標".to_string()], "同一個名字只記一次");
     assert!(r.ops.take_closed().is_empty(), "取走就清掉");
-    r.ops.note_closed(&mk_op("close", json!({})), &failed("關不掉"));
-    r.ops.note_closed(&mk_op("rename", json!({ "new_name": "新名" })), &ok("", None));
-    r.ops.note_closed(&mk_op("info", json!({})), &ok("", None));
+    r.ops.note_closed(&mk_op("close", json!({})), &failed("關不掉"), None);
+    r.ops.note_closed(&mk_op("rename", json!({ "new_name": "新名" })), &ok("", None), None);
+    r.ops.note_closed(&mk_op("info", json!({})), &ok("", None), None);
     assert!(r.ops.take_closed().is_empty());
-    r.ops.note_closed(&mk_op("remove", json!({})), &ok("", None));
+    r.ops.note_closed(&mk_op("remove", json!({})), &ok("", None), None);
     assert_eq!(r.ops.take_closed(), vec!["目標".to_string()], "移除夥伴也算關掉");
 }
 
@@ -1147,12 +1162,14 @@ fn 換班接手_等待中收到本人按的關閉_等待收手_回報失敗_不�
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     let ops = r.ops.clone();
+    let key = r.ops.lock_key("目標");
+    let key2 = key.clone();
     let closed = Arc::new(Mutex::new(None::<OpResult>));
     let c2 = closed.clone();
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
         let mut slot = c2.lock().unwrap();
         if slot.is_none() {
-            assert!(ops.close_allowed_during_handoff("close", "目標"), "等待中才放行");
+            assert!(ops.close_allowed_during_handoff("close", &key2), "等待中才放行");
             *slot = Some(ops.execute(&mk_op("close", json!({ "id": "op-close" }))));
         }
     }));
@@ -1163,7 +1180,7 @@ fn 換班接手_等待中收到本人按的關閉_等待收手_回報失敗_不�
     assert_eq!(res.status, "failed", "{}", res.detail);
     assert!(res.detail.contains("被關掉") && res.detail.contains("沒有開新視窗"), "{}", res.detail);
     assert!(r.launched().is_empty(), "不開新視窗");
-    assert!(!r.ops.close_allowed_during_handoff("close", "目標"), "收手後不再放行");
+    assert!(!r.ops.close_allowed_during_handoff("close", &key), "收手後不再放行");
 }
 
 #[test]
@@ -1271,11 +1288,12 @@ fn 換班接手_等待中放行本人按關閉_換班結束後恢復一次一件
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     let ops = r.ops.clone();
+    let (k_target, k_other) = (r.ops.lock_key("目標"), r.ops.lock_key("別人"));
     let seen = Arc::new(Mutex::new(Vec::new()));
     let s2 = seen.clone();
     let told = r.env.told_path.clone();
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
-        s2.lock().unwrap().push((ops.close_allowed_during_handoff("close", "目標"), ops.close_allowed_during_handoff("rename", "目標"), ops.close_allowed_during_handoff("close", "別人")));
+        s2.lock().unwrap().push((ops.close_allowed_during_handoff("close", &k_target), ops.close_allowed_during_handoff("rename", &k_target), ops.close_allowed_during_handoff("close", &k_other)));
         if let Some(p) = told.lock().unwrap().clone() {
             std::fs::create_dir_all(Path::new(&p).parent().unwrap()).unwrap();
             std::fs::write(&p, "# 交接\nx").unwrap();
@@ -1285,7 +1303,7 @@ fn 換班接手_等待中放行本人按關閉_換班結束後恢復一次一件
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert!(!seen.lock().unwrap().is_empty(), "等待期間至少輪詢過一次");
     assert!(seen.lock().unwrap().iter().all(|x| *x == (true, false, false)), "等待中只放行這個視窗的關閉：{:?}", seen.lock().unwrap());
-    assert!(!r.ops.close_allowed_during_handoff("close", "目標"), "換班結束後不再放行");
+    assert!(!r.ops.close_allowed_during_handoff("close", &r.ops.lock_key("目標")), "換班結束後不再放行");
 }
 
 #[test]
@@ -3273,6 +3291,7 @@ mod dup;
 mod compact;
 mod names;
 mod resume_names;
+mod lock_identity;
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了
