@@ -114,6 +114,7 @@ import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from './lib/look-info.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from './parts/update-panel.mjs'
 import { AsnProfilePanel } from './parts/profile-panel.mjs'
 import { AsnCloudPanel } from './parts/cloud-panel.mjs'
+import { AsnDeviceList } from './parts/device-list.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, phoneGuide, phoneGuideList } from './lib/mobile-guides.mjs'
 import { ACCT_SETTING_KEYS, mobileSettingRows, mobileSettingTitle } from './lib/mobile-settings.mjs'
 import { PAGE_TAB, FOURTH_KEEP_MS, LEAVE_ASK_TEXT, acctPage, fourthExpired, fourthMsLeft, guidePage, launchPage, needsLeaveAsk, pageIcon, settingPage } from './lib/mobile-fourth.mjs'
@@ -976,6 +977,10 @@ const app = createApp({
     const joined = computed(() => joinKnown(acctAllDevs.value, kp.list))
     const removedBlock = computed(() => removedDevices(acctAllDevs.value, kp.list))
     const acctRowLine = d => deviceRowLine(d)
+    // 設備列表元件（parts/device-list.mjs，#1763 C7a）要的版面與兩個小函式：指紋小圖示（不含本機）與「已擋下」
+    const deviceListLayout = ATTRS_ANDROID.layout
+    const acctRowFp = d => (!d.self ? phoneFpMark(joined.value.byNode[d.key]) || null : null)
+    const acctRowBlocked = d => Boolean(joined.value.byNode[d.key] && joined.value.byNode[d.key].blocked)
     const curKnown = computed(() => (acctCur.value ? joined.value.byNode[acctCur.value.key] ?? null : null))
     const showHiddenDevice = key => { devPrefs.deviceShown = showDevice(devPrefs.deviceShown, key) }
     // 細部頁：只有 page 是 detail 且那台還在列表裡才有（被移除或消失就退回列表）
@@ -1874,7 +1879,7 @@ const app = createApp({
       openMember, pickOffline, topGroups, rowPressOf, opsClickGuard, isChatPinned, opsTargetId, opsPinLabel, pickPin, unreadRows, unreadShown, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, plusOpen, pickPlus, rooms, roomRows, roomsNote, roomsErr, roomsLoaded, refreshRooms, roomNote, openRoom, ROOM_GROUP_KEY, ROOM_GROUP_LABEL, roomEmptyText, groupFlow, groupItems, pickGroup, chatCards, decideCard, guides, guideOpen, openGuides, openGuide, about, openAboutLink, aboutLayout, aboutLogViewer, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB,
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
       friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, sendAttachTo, loadOlder, refreshAll,
-      cloud, cloudSt, cloudLayout, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
+      deviceListLayout, acctRowFp, acctRowBlocked, cloud, cloudSt, cloudLayout, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
       settingRows, settingCat, settingTitle, openSetting, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, profileLayout, setAutoUpdate, avBusy, avMsg, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
     }
   },
@@ -1898,6 +1903,7 @@ app.component('AsnLookPanel', AsnLookPanel)
 app.component('AsnUpdatePanel', AsnUpdatePanel)
 app.component('AsnProfilePanel', AsnProfilePanel)
 app.component('AsnCloudPanel', AsnCloudPanel)
+app.component('AsnDeviceList', AsnDeviceList)
 app.component('AsnReleaseLog', AsnReleaseLog)
 for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
 app.mount('#app')

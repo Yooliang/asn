@@ -60,7 +60,9 @@ test('指紋圖形放在線條圖示裡（同一份給現代外觀與復古 Aero
 
 test('接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件；沒有舊膠囊與狀態行的死碼', () => {
   const sp = read('ui/lib/settings-panel.mjs')
-  assert.match(sp, /<fp-mark v-if="d\.phone && !d\.self" :kind="deskFpMark\(/)
+  // 設備列搬進 AsnDeviceRow（#1763 C7a）：殼只替手機（不含本機）算 deskFpMark，元件畫 <fp-mark>
+  assert.match(sp, /const deskRowFp = d => \(d\.phone && !d\.self \? deskFpMark\(/)
+  assert.match(read('ui/parts/device-list.mjs'), /<fp-mark v-if="fp" :kind="fp\.kind" :label="fp\.label">/)
   assert.match(sp, /components: \{[^}]*FpMark/)
   assert.doesNotMatch(sp, /class="dv-line"|dv-tag fp/, '列上不放狀態那一行與指紋膠囊')
   assert.match(read('ui/m.js'), /app\.component\('fp-mark', FpMark\)/)
@@ -70,7 +72,8 @@ test('接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件�
 
 // #2158 改：#1499 的「沒回報」標籤拿掉（在線又沒回報會讓人誤會）；列上只剩連續讀不到時的「讀不到帳號資料」警告標籤（沿用 warn 樣式）
 test('列上不再有「沒回報」標籤與提示；只有連續讀不到時才有警告標籤（#2158）', async () => {
-  for (const [f, cls] of [['ui/m.html', 'm-dv-tag warn noreport'], ['ui/lib/settings-panel.mjs', 'dv-tag warn noreport']]) {
+  // 設備列搬進 AsnDeviceRow（#1763 C7a）：兩個版面的標籤都在元件裡；殼（m.html、settings-panel）不再有
+  for (const [f, cls] of [['ui/parts/device-list.mjs', 'm-dv-tag warn noreport'], ['ui/parts/device-list.mjs', 'dv-tag warn noreport']]) {
     const src = read(f)
     assert.ok(src.includes(`<span class="${cls}" v-if="d.reportTag">{{ d.reportTag }}</span>`), f)
     assert.doesNotMatch(src, /noReportTag|noReportTip|d\.noReport\b/, f)

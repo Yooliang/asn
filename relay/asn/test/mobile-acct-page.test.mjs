@@ -9,6 +9,7 @@ import { tabLabel } from '../ui/lib/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../ui/lib/mobile-fourth.mjs'
 import { pageTitle } from '../ui/lib/mobile-nav.mjs'
 import { nodeTail } from '../ui/lib/device-identity.mjs'
+import { AsnDeviceRow } from '../ui/parts/device-list.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const S = 'aaaaaaaa-0000-4000-8000-000000000001', W = 'bbbbbbbb-0000-4000-8000-000000000002', P = 'cccccccc-0000-4000-8000-000000000003', E = 'dddddddd-0000-4000-8000-000000000004'
@@ -83,8 +84,11 @@ test('Claude 的確認畫面資料：只取 Claude 帳號交給既有的 acctShe
 test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未回報、離線偏灰、整台空狀態；設備列表與排序見 device-list-page.test.mjs', () => {
   const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = read('ui', 'm.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
-  assert.match(pane, /v-for="d in acctDevs"[\s\S]*?class="m-dv-detail"/, '先是設備列表')
-  assert.match(pane, /m-dv-dot/)
+  // 設備列表搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：殼傳 acctDevs，列的畫面（詳情鈕、圓點）在元件的手機版面
+  assert.match(pane, /<asn-device-list[^>]*:devs="acctDevs"/, '先是設備列表')
+  const rowStack = AsnDeviceRow.template.slice(AsnDeviceRow.template.indexOf('<li v-else'))
+  assert.match(rowStack, /class="m-dv-detail"/)
+  assert.match(rowStack, /m-dv-dot/)
   assert.doesNotMatch(pane, /v-for="v in acctCur\.vendors"/, '#1860：細部頁沒有廠商卡片')
   assert.match(pane, /vendorIconSvg\(v\.key\)/)
   assert.match(pane, /v-for="a in v\.accounts"/)   // 帳號頁的卡片

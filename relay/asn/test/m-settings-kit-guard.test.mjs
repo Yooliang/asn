@@ -110,3 +110,18 @@ test('#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', () => {
   assert.ok(MJS.indexOf('Object.entries(UI_KIT)') < MJS.indexOf("app.mount('#app')"), '註冊要在 mount 之前')
   assert.match(HTML, /<link rel="stylesheet" href="kit\.css">/)
 })
+
+// 「設備列表」搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：設備與帳號頁（kind === 'acct'）本來就不在上面算的「設定頁」那一段（SET），所以門檻 18 不變、不用放寬。
+// 這一段另外守：手機版面的三顆共用按鈕（詳情、恢復、忘記）、沒有舊 m-btn；排序把手本來就是裸 button（m-dv-grip，要自己擋瀏覽器捲動），不是共用按鈕，不算。
+test('#2105 手機設備列表（AsnDeviceList／AsnDeviceRow 的手機版面）：共用按鈕 3 顆、沒有 m-btn；忘記是危險鈕；m.js 註冊元件', () => {
+  const dl = read('../ui/parts/device-list.mjs')
+  const row = dl.slice(dl.indexOf('<li v-else'), dl.indexOf('</li>', dl.indexOf('<li v-else')))
+  const list = dl.slice(dl.lastIndexOf('<template v-else>'))
+  const src = `${row}\n${list}`
+  assert.ok(row.includes('m-dv-row') && list.includes('m-dv-removed'), '前提：切得到手機版面')
+  assert.equal(buttons(src).length, 3, '詳情、恢復、忘記')
+  assert.ok(!/\bm-btn\b/.test(src), '手機設備列表沒有舊 m-btn')
+  assert.match(find("$emit('forget', r)", src).attrs, /state="danger"/)
+  for (const click of ["$emit('open', d.key)", "$emit('restore', r)"]) assert.ok(!/state="danger"/.test(find(click, src).attrs), `${click} 不該是危險鈕`)
+  assert.match(MJS, /app\.component\('AsnDeviceList', AsnDeviceList\)/)
+})

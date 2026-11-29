@@ -24,6 +24,7 @@ import { AsnLookPanel, lookItems } from '../parts/look-panel.mjs'
 import { LOOK_CUSTOM } from './look-info.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../parts/update-panel.mjs'
 import { AsnProfilePanel } from '../parts/profile-panel.mjs'
+import { AsnDeviceList } from '../parts/device-list.mjs'
 import { capsDesktop } from '../shells/caps-desktop.mjs'
 import { ATTRS_DESKTOP } from '../shells/platform-attrs.mjs'
 import { NO_QUOTA_TEXT, planLabel } from './account-quota.mjs'
@@ -49,7 +50,7 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, DeviceIdentity, TaskTree },
+  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, DeviceIdentity, TaskTree },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false } },
   emits: ['act', 'avatar-file'],
   setup(props, { emit }) {
@@ -136,7 +137,8 @@ export const SettingsPanel = {
     }
     const act = (op, value) => emit('act', op, value)
     const about = computed(() => aboutView({ deviceName: props.st.deviceName }))
-    const profileLayout = ATTRS_DESKTOP.layout   // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
+    const deviceListLayout = ATTRS_DESKTOP.layout   // 「設備列表」版面（電腦是 split，排序用 HTML5 拖放；畫面在 parts/device-list.mjs，行為仍在上面的 dragStart／dragOver／drop／gripKey）
+    const profileLayout = ATTRS_DESKTOP.layout  // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
     const updateList = updateItems(capsDesktop), updateLayout = ATTRS_DESKTOP.layout   // 「更新」頁的項目（shellSelfUpdate；電腦一定是自己安裝）與版面
     const notifyList = notifyItems(capsDesktop), notifyLayout = ATTRS_DESKTOP.layout   // 「提醒與聲音」頁的項目（由電腦的能力表算出）與版面
     const lookList = lookItems(capsDesktop, LOOK_CUSTOM.desktop), lookLayout = ATTRS_DESKTOP.layout   // 「外觀」頁的項目（由電腦的能力表與設定值清單的平台欄算出）與版面
@@ -195,6 +197,9 @@ export const SettingsPanel = {
     // 被擋下的這台（指紋對不上）：詳情最上面出提示與「重新認這台」；正常的設備什麼都不出
     const curBlocked = computed(() => isBlockedPeer(curKnown.value))
     const blockedKey = key => isBlockedPeer(joined.value.byNode[key])   // 清單列上標「已擋下」
+    // 設備列表元件（AsnDeviceList）要的兩個小函式：指紋小圖示（只有手機列、不含本機）與「已擋下」
+    const deskRowFp = d => (d.phone && !d.self ? deskFpMark(joined.value.byNode[d.key], joined.value.byNode[d.key] && shortFp(joined.value.byNode[d.key].fingerprint)) : null)
+    const deskRowBlocked = d => blockedKey(d.key)
     // 指紋：本機看自己的、別台看認得的紀錄；都沒有就不顯示這一列（沒有可以做的事）
     const deviceFp = computed(() => (curDev.value?.self && props.st.known && props.st.known.ownFp ? groupFp(props.st.known.ownFp) : curKnown.value ? groupFp(curKnown.value.fingerprint) : ''))
     // 忘記前先確認：誤按會讓那台下次連線要重新確認指紋
@@ -210,7 +215,7 @@ export const SettingsPanel = {
       mmOpen.value = false
     }
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
-    return { LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deviceFp, IDENTITY_TEXT, ACTION_TEXT, canShowBackRow, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
+    return { LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceFp, IDENTITY_TEXT, ACTION_TEXT, canShowBackRow, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountCardKey, accountStatusOf, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, accountInUseOf, loginLostOf, SUB_LAPSED_TEXT, loginNotices, reloginHere, LOGIN_LOST_TEXT, busyNow, pressDev, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, vendorIcon: vendorIconSvg, NO_QUOTA_TEXT, planLabel, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
@@ -357,25 +362,9 @@ export const SettingsPanel = {
             </section>
             <p class="dv-replace-note" role="status" v-if="rp.note">{{ rp.note }}</p>
             <p class="dv-replace-err" role="alert" v-if="rp.error">{{ rp.error }}</p>
-            <small v-if="!devs.length">{{ DEVICE_TEXT.empty }}</small>
-            <ul class="dv-list" aria-label="設備" v-else>
-              <li v-for="d in devs" :key="d.key" :data-dev="d.key" :class="['dv-row', { hid: d.hidden, off: !d.online, dragging: dragKey === d.key, 'drop-before': overKey === d.key && !overAfter, 'drop-after': overKey === d.key && overAfter }]" @dragover="dragOver(d.key, $event)" @drop="drop(d.key, $event)">
-                <asn-button level="text" class="dv-grip" v-if="!d.self" draggable="true" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @dragstart="dragStart(d.key, $event)" @dragend="clearDrag" @keydown="gripKey(d.key, $event)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></asn-button>
-                <span class="dv-grip-gap" v-else aria-hidden="true"></span>
-                <span class="dv-row-go"><span class="dv-name">{{ d.label }}</span><span class="dv-tag hid" v-if="d.hidden">{{ DEVICE_TEXT.hiddenTag }}</span><span class="dv-tag warn noreport" v-if="d.reportTag">{{ d.reportTag }}</span><span class="dv-tag warn blocked" v-if="blockedKey(d.key)">{{ KNOWN.blockedTag }}</span><fp-mark v-if="d.phone && !d.self" :kind="deskFpMark(joined.byNode[d.key], joined.byNode[d.key] && shortFp(joined.byNode[d.key].fingerprint)).kind" :label="deskFpMark(joined.byNode[d.key], joined.byNode[d.key] && shortFp(joined.byNode[d.key].fingerprint)).label"></fp-mark><small class="dv-sub">{{ rowLine(d) }}</small></span>
-                <asn-button fixed :aria-label="DEVICE_TEXT.detailLabel(d.label)" @click.stop="openInfo(d.key)">{{ DEVICE_TEXT.detail }}</asn-button>
-              </li>
-            </ul>
-            <details class="dv-removed" v-if="removed.count">
-              <summary>{{ DEVICE_TEXT.removedTitle(removed.count) }}</summary>
-              <ul class="dv-removed-list">
-                <li class="dv-removed-row" v-for="r in removed.items" :key="r.key" :data-removed="r.key">
-                  <span class="dv-row-go"><span class="dv-name">{{ r.label }}</span><small class="dv-sub" v-if="r.firstSeen">{{ DEVICE_TEXT.firstConnected(r.firstSeen) }}</small></span>
-                  <asn-button fixed v-if="r.kind === 'restore'" @click="act('device-restore', r.key)">{{ DEVICE_TEXT.restore }}</asn-button>
-                  <asn-button fixed v-else state="danger" :disabled="st.known.busy" @click="forget.ask(r.peer)">{{ DEVICE_TEXT.forget }}</asn-button>
-                </li>
-              </ul>
-            </details>
+            <!-- 畫面在共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a）；排序、恢復、忘記的行為仍在這個檔 -->
+            <asn-device-list :layout="deviceListLayout":devs="devs" :drag="{ key: dragKey, over: overKey, after: overAfter }" :removed="removed" :row-line="rowLine" :fp-of="deskRowFp" :blocked-of="deskRowBlocked" :blocked-text="KNOWN.blockedTag" :forget-busy="Boolean(st.known && st.known.busy)"
+              @open="openInfo" @drag-start="dragStart" @drag-over="dragOver" @drag-drop="drop" @drag-end="clearDrag" @grip-key="gripKey" @restore="r => act('device-restore', r.key)" @forget="r => forget.ask(r.peer)"></asn-device-list>
           </template>
           <section class="dv-dev" v-else :aria-label="curDev.identity.title">
             <div class="dv-dev-h">

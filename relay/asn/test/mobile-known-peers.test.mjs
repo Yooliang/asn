@@ -218,7 +218,7 @@ test('m.html：設備頁最上面沒有「這支手機的名字」改名區塊�
   const html = read('../ui/m.html')
   const pane = html.slice(html.indexOf("acctSw.tab === 'devices'"))
   assert.ok(!html.includes('m-dv-own') && !html.includes('ownNameLabel'))
-  assert.ok(pane.indexOf('class="m-dv-list"') > 0)
+  assert.ok(pane.indexOf('<asn-device-list') > 0 && read('../ui/parts/device-list.mjs').includes('class="m-dv-list"'), '設備列表（畫面在 AsnDeviceList，#1763 C7a）')
   assert.equal(TEXT.ownNameLabel, undefined)
   assert.doesNotMatch(read('../ui/m.js'), /selfDev/)
   assert.match(html, /@click="devRenameStart\(acctCur\)">\{\{ ACTION_TEXT\.rename \}\}/, '自己那一列的詳情裡有改名')
@@ -226,17 +226,21 @@ test('m.html：設備頁最上面沒有「這支手機的名字」改名區塊�
 
 test('m.html：設備列只有一顆「詳情」（沒有上移、下移、帳號）；有認得紀錄的電腦標指紋圖示', () => {
   const html = read('../ui/m.html')
-  const row = html.slice(html.indexOf('<li v-for="d in acctDevs"'), html.indexOf('</li>', html.indexOf('<li v-for="d in acctDevs"')))
+  // 設備列搬進 AsnDeviceRow 的手機版面（#1763 C7a）
+  const dl = read('../ui/parts/device-list.mjs')
+  const row = dl.slice(dl.indexOf('<li v-else'), dl.indexOf('</li>', dl.indexOf('<li v-else')))
   assert.equal((row.match(/<button /g) ?? []).length, 1, '只有排序把手一顆原生按鈕')
   assert.equal((row.match(/<asn-button/g) ?? []).length, 1)
   assert.match(row, /\{\{ DEVICE_TEXT\.detail \}\}<\/asn-button>/)
   assert.doesNotMatch(row, /acctMove|moveUp|moveDown|openAcctDevice/)
   assert.match(row, /class="m-dv-grip"/, '排序把手還在')
   // #1499：「已確認／未確認」的膠囊換成指紋小圖示（彩色／灰色），說明寫在 aria-label 與滑過、長按的提示
-  assert.match(row, /<fp-mark v-if="!d\.self && phoneFpMark\(joined\.byNode\[d\.key\]\)" :kind="phoneFpMark\(joined\.byNode\[d\.key\]\)\.kind" :label="phoneFpMark\(joined\.byNode\[d\.key\]\)\.label"><\/fp-mark>/)
+  assert.match(row, /<fp-mark v-if="fp" :kind="fp\.kind" :label="fp\.label"><\/fp-mark>/)
+  assert.match(read('../ui/m.js'), /const acctRowFp = d => \(!d\.self \? phoneFpMark\(joined\.value\.byNode\[d\.key\]\) \|\| null : null\)/, '本機不畫、有紀錄的電腦才畫（原條件 !d.self && phoneFpMark(...)）')
+  assert.match(html, /:fp-of="acctRowFp"/)
   assert.doesNotMatch(row, /tagConfirmed|tagUnconfirmed|m-dv-line|stateLine/, '列上不放膠囊與狀態那一行')
   assert.doesNotMatch(row, /fpShow|\.fp\b/, '列上不顯示指紋')
-  assert.match(html, /v-if="removedBlock\.count"/)
+  assert.match(html, /:removed="removedBlock"/); assert.match(dl, /v-if="removed\.count"/)
 })
 
 test('m.html：詳情——指紋只有確認過的才畫；沒確認只有「還沒確認」與確認按鈕；沒紀錄的電腦說還沒連線過；沒有常駐的忘記；不走 v-html', () => {
@@ -258,12 +262,14 @@ test('m.html：詳情——指紋只有確認過的才畫；沒確認只有「�
   assert.doesNotMatch(info, /forgetKnown\(/, '詳情裡沒有常駐的「忘記這台」（#1860 C）')
   assert.match(info, /acctCanRemove/, '隱藏與永久移除也在詳情')
   assert.match(info, /<template v-if="!acctCur\.self && curKnown">/, '手機自己沒有可顯示的指紋命令，不顯示')
-  const old = html.slice(html.indexOf('class="m-dv-removed"'), html.indexOf('</details>', html.indexOf('class="m-dv-removed"')))
+  const dl = read('../ui/parts/device-list.mjs')   // 「已移除的設備」搬進 AsnDeviceList 的手機版面（#1763 C7a）
+  const old = dl.slice(dl.indexOf('class="m-dv-removed"'), dl.indexOf('</details>', dl.indexOf('class="m-dv-removed"')))
   assert.doesNotMatch(old, /v-html/)
   assert.match(old, /<b>\{\{ r\.label \}\}<\/b>/)
   assert.doesNotMatch(old, /fpShow|fingerprint/, '已移除的設備只寫名稱和第一次連線的日期，不寫指紋')
   assert.doesNotMatch(old, /confirmKnown/, '只剩紀錄的只能忘記')
-  assert.match(old, /@click="forgetKnown\(r\.key\)">\{\{ DEVICE_TEXT\.forget \}\}/)
+  assert.match(old, /@click="\$emit\('forget', r\)">\{\{ DEVICE_TEXT\.forget \}\}/)
+  assert.match(html, /@forget="r => forgetKnown\(r\.key\)"/, '殼把忘記接到原本的 forgetKnown')
   assert.doesNotMatch(html, /settingCat === 'known'/)
 })
 

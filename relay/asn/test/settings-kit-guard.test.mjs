@@ -7,6 +7,7 @@ import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { accountMenuItems } from '../ui/lib/quota-readers.mjs'
 import { AsnAboutPanel } from '../ui/parts/about-panel.mjs'
 import { AsnProfilePanel } from '../ui/parts/profile-panel.mjs'
+import { AsnDeviceList } from '../ui/parts/device-list.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../ui/parts/update-panel.mjs'
 import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
 import { aboutView } from '../ui/lib/about-info.mjs'
@@ -30,7 +31,11 @@ const updatePanel = read('../ui/parts/update-panel.mjs')   // 「更新」與版
 const updateSplit = updatePanel.slice(updatePanel.indexOf('<template v-if="!stack">'), updatePanel.indexOf('<template v-else>')) + updatePanel.slice(updatePanel.indexOf('<section v-if="!stack"'), updatePanel.indexOf('<div v-else class="m-card'))
 const profilePanel = read('../ui/parts/profile-panel.mjs')   // 「個人」（#1763 C5）也搬進共用元件：電腦版面那一段（<template v-if="!stack"> 到 <template v-else>），內有大頭貼的 2 顆按鈕；登入與登出在 login-panel.mjs（沒搬）
 const profileSplit = profilePanel.slice(profilePanel.indexOf('<template v-if="!stack">'), profilePanel.indexOf('<template v-else>'))
-const panelAll = `${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」元件（電腦版面）
+const deviceListPart = read('../ui/parts/device-list.mjs')   // 「設備列表」（#1763 C7a）：電腦版面那一段（<template v-if="!stack"> 到 <template v-else>），含列元件的電腦那一份
+const deviceListSplit = deviceListPart.slice(deviceListPart.indexOf('<li v-if="!stack"'), deviceListPart.indexOf('<li v-else')) + deviceListPart.slice(deviceListPart.lastIndexOf('<template v-if="!stack">'), deviceListPart.lastIndexOf('<template v-else>'))
+const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
+const DEV_REMOVED = { count: 2, items: [{ key: 'R1', label: '可恢復', kind: 'restore' }, { key: 'R2', label: '只剩紀錄', kind: 'forget', peer: {} }] }
+const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」元件（電腦版面）
 
 test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出現，全部走共用按鈕', () => {
   assert.ok(aboutSplit.includes('<asn-button') && aboutStack.includes('m-row-btn'), '前提：切得到「關於」元件的兩段（電腦、手機）')
@@ -54,7 +59,12 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   let profBtns
   try { profBtns = mpf.findAll('button.asn-btn').length; assert.equal(mpf.findAll('button').length, profBtns, '「個人」畫出的按鈕全是共用按鈕') } finally { mpf.unmount() }
   assert.equal(profBtns, 2)
-  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns
+  // 「設備列表」搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：原本 settings-panel 裡的 4 顆（把手、詳情、恢復、忘記）同樣改算真的畫出幾顆；門檻 57 不放寬
+  const mdl = mountComponent(AsnDeviceList, { layout: 'split', devs: [DEV_ROW], removed: DEV_REMOVED })
+  let devBtns
+  try { devBtns = mdl.findAll('button.asn-btn').length; assert.equal(mdl.findAll('button').length, devBtns, '「設備列表」畫出的按鈕全是共用按鈕') } finally { mdl.unmount() }
+  assert.equal(devBtns, 4)
+  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns
   // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
   // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
   assert.ok(inPanel + aboutBtns >= 57, `原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
@@ -173,7 +183,11 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
   // 工作管理員的「停止」鈕搬到共用的樹元件（#1860 F），在那個檔裡也要是危險鈕
   const treeTag = [...read('../ui/lib/task-tree-view.mjs').matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes("'tm-ask'"))
   assert.match(treeTag ?? '', /state="danger"/, '停止鈕要是危險鈕')
-  const must = ['quota-mm-remove', 'forget.ask(r.peer)', 'forget.askReaccept(curKnown)', 'askRemove = true', 'tm-confirm', 'forget.yes']
+  // 設備列表的「忘記」鈕搬進 AsnDeviceList（#1763 C7a）：改看元件裡的電腦版面，仍是危險鈕；殼把它接到 forget.ask(r.peer)
+  const forgetTag = [...deviceListSplit.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes("$emit('forget', r)"))
+  assert.match(forgetTag ?? '', /state="danger"/, '設備列表的忘記鈕要是危險鈕')
+  assert.match(panel, /@forget="r => forget\.ask\(r\.peer\)"/, '殼把元件的忘記接到 forget.ask(r.peer)')
+  const must = ['quota-mm-remove', 'forget.askReaccept(curKnown)', 'askRemove = true', 'tm-confirm', 'forget.yes']
   for (const h of must) {
     const tag = [...panel.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
     assert.ok(tag, `找得到按鈕：${h}`)

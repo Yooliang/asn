@@ -195,11 +195,15 @@ export function evaluateMoves({ baseGolden, headGolden, baseUses, headUses, base
     for (const f of partsAdded) {
       const key = moveKey(k, f); const e = hm[key]
       if (e?.note !== MOVE_NOTE) { out.missingNote.push(key); continue }
-      if (typeof e.from !== 'string' || !e.from) { out.noFrom.push(key); continue }
+      // from 可以是一個檔（字串），也可以是幾個檔（陣列，#1763 C7a：電腦與手機兩邊的設備列合進同一個元件，來源有兩個檔）；幾個來源的減少量加總要不少於新增量
+      const froms = Array.isArray(e.from) ? e.from : [e.from]
+      if (froms.length === 0 || froms.some(x => typeof x !== 'string' || !x) || new Set(froms).size !== froms.length) { out.noFrom.push(key); continue }
       const gain = fileUse(headByFile, k, f) - fileUse(baseByFile, k, f)
-      const drop = fileUse(baseByFile, k, e.from) - fileUse(headByFile, k, e.from)
-      if (!bc[k].includes(e.from) || e.from === f) out.badSource.push(`${key}（來源 ${e.from} 不是 base 上這個 class 記著的檔）`)
-      else if (drop < gain) out.badSource.push(`${key}（來源 ${e.from} 減少 ${drop} 處，少於新增的 ${gain} 處）`)
+      const badFrom = froms.find(x => !bc[k].includes(x) || x === f)
+      const drop = froms.reduce((s, x) => s + fileUse(baseByFile, k, x) - fileUse(headByFile, k, x), 0)
+      const fromText = froms.join('、')
+      if (badFrom) out.badSource.push(`${key}（來源 ${badFrom} 不是 base 上這個 class 記著的檔）`)
+      else if (drop < gain) out.badSource.push(`${key}（來源 ${fromText} 減少 ${drop} 處，少於新增的 ${gain} 處）`)
     }
   }
   for (const [key, e] of Object.entries(hm)) {
