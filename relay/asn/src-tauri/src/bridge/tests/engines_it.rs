@@ -2602,9 +2602,12 @@ async fn 單號1670_補送成功後存檔清掉_重啟不寫任何東西() {
     room_for(&h, vec![(2, &format!("請處理這件事
 @@UP502_FIRST 2 {}", mark.display()))]);
     h.core.pull_rooms(now()).await;
-    tick_wait(&mut h, "排了補送", |_| file.exists()).await;
+    // 「排了補送」看曾經發生過的紀錄，不看存檔此刻在不在：補送間隔很短時，存檔寫了又在兩次檢查之間被清掉，
+    // 只看檔案會錯過（#2573：CI 偶發「等不到：排了補送」）
+    tick_wait(&mut h, "排了補送", |h| file.exists() || h.core.log.recent().iter().any(|l| l.contains("upstream-retry scheduled"))).await;
     tick_wait(&mut h, "補送成功", |h| room_bodies(h).iter().any(|b| b.contains("收到："))).await;
     tick_wait(&mut h, "存檔清掉", |_| !file.exists()).await;
+    assert!(h.core.log.recent().iter().any(|l| l.contains("upstream-retry resent")), "要真的走過補送：{}", h.core.log.recent().join("\n"));
     h.restart().await;
     assert!(!ui_log_text(&h).contains("在等補送"), "{}", ui_log_text(&h));
     assert!(!h.core.log.recent().iter().any(|l| l.contains("在等補送")));
