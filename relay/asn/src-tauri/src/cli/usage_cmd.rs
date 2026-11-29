@@ -3,6 +3,7 @@
 //!   asn-cli usage report --file <hourly.json>
 //!   asn-cli usage report --input-tokens N --cache-read-tokens N --cache-creation-tokens N --output-tokens N --tasks-ok N --tasks-failed N --rounds N [--hour <ISO整點>]
 //!   asn-cli usage list [--since <ISO>]
+//! 檔案裡某一筆格式壞（#2512）只丟那一筆、其餘照送，並在標準錯誤講一行筆數與原因代碼；全部都壞才不送、結束碼 1。
 //! 檔案可為單一物件或陣列（一次最多 48 筆）；欄位 hour／input_tokens／cache_read_tokens／cache_creation_tokens／output_tokens／tasks_ok／tasks_failed／rounds，
 //! 檔裡的 node 欄位會被忽略（節點一律是金鑰所屬的自己）。旗標模式沒給的計數算 0，hour 預設為目前 UTC 整點；同一小時重報＝覆寫。
 //! 只印後台回的結果（report 印 {"ok":true,"saved":N}、list 印 {"rows":[...]}），絕不印金鑰。
@@ -90,11 +91,11 @@ fn is_count(v: &Value) -> bool {
     v.as_u64().map(|n| n < 1_000_000_000_000_000).unwrap_or(false)
 }
 
-/// 檢查一筆並只留約定欄位（node 等多餘欄位丟掉）
-pub fn clean_row(v: &Value, idx: usize) -> R<Value> {
-    let bad = |why: String| Fail::new(1, format!("第 {} 筆：{why}", idx + 1));
-    let o = v.as_object().ok_or_else(|| bad("要是物件".into()))?;
-    let hour = o.get("hour").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 40).ok_or_else(|| bad("hour 要是 ISO 整點時間字串".into()))?;
+/// 檢查一筆並只留約定欄位（node 等多餘欄位丟掉）。壞的回原因代碼（與後台同一組、同一個判斷順序）：
+/// not_object（不是物件）、bad_hour（hour 缺少、不是字串、空或過長）、bad_count（七個計數欄位任一個缺少或不是 0 以上的整數）
+pub fn classify_row(v: &Value) -> Result<Value, &'static str> {
+    let o = v.as_object().ok_or("not_object")?;
+    let hour = o.get("hour").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 40).ok_or("bad_hour")?;
     let mut out = Map::new();
     out.insert("hour".into(), json!(hour));
     for f in FIELDS {
@@ -102,15 +103,34 @@ pub fn clean_row(v: &Value, idx: usize) -> R<Value> {
             Some(x) if is_count(x) => {
                 out.insert(f.into(), x.clone());
             }
-            Some(_) => return Err(bad(format!("{f} 要是 0 以上的整數"))),
-            None => return Err(bad(format!("缺少 {f}"))),
+            _ => return Err("bad_count"),
         }
     }
     Ok(Value::Object(out))
 }
 
-/// 檔案內容 → 資料列（單一物件或陣列）
-pub fn rows_from_json(text: &str) -> R<Vec<Value>> {
+/// 旗標模式那一筆：壞了就整個不送（只有一筆，沒有「其餘」可送），結束碼 1
+pub fn clean_row(v: &Value, idx: usize) -> R<Value> {
+    classify_row(v).map_err(|why| {
+        let text = match why {
+            "not_object" => "要是物件",
+            "bad_hour" => "hour 要是 ISO 整點時間字串",
+            _ => "七個計數都要是 0 以上的整數",
+        };
+        Fail::new(1, format!("第 {} 筆：{text}", idx + 1))
+    })
+}
+
+/// 檔案整理後的結果：收下的列，加上被丟掉那幾筆的原因代碼（依原順序，不含欄位原文）
+#[derive(Debug, PartialEq)]
+pub struct Cleaned {
+    pub rows: Vec<Value>,
+    pub dropped: Vec<&'static str>,
+}
+
+/// 檔案內容 → 資料列（單一物件或陣列）。#2512：壞的那一筆只丟那一筆、其餘照送；
+/// 不是 JSON、不是物件或陣列、空、超過 48 筆才整份退回
+pub fn rows_from_json(text: &str) -> R<Cleaned> {
     let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| Fail::new(1, format!("檔案不是正確的 JSON：{e}")))?;
     let list = match v {
         Value::Array(a) => a,
@@ -120,7 +140,31 @@ pub fn rows_from_json(text: &str) -> R<Vec<Value>> {
     if list.is_empty() || list.len() > MAX_ROWS {
         return Err(Fail::new(1, format!("一次要 1～{MAX_ROWS} 筆，這個檔有 {} 筆", list.len())));
     }
-    list.iter().enumerate().map(|(i, r)| clean_row(r, i)).collect()
+    let mut c = Cleaned { rows: vec![], dropped: vec![] };
+    for r in &list {
+        match classify_row(r) {
+            Ok(row) => c.rows.push(row),
+            Err(why) => c.dropped.push(why),
+        }
+    }
+    Ok(c)
+}
+
+/// 被丟掉的那幾筆講一行白話（筆數與原因代碼的計數，不含任何欄位原文）
+pub fn dropped_line(dropped: &[&'static str]) -> String {
+    format!("有 {} 筆格式不對，沒有送出（{}）；其餘照送", dropped.len(), dropped_detail(dropped))
+}
+
+/// 原因代碼的計數，依第一次出現的順序，例如「bad_count 2、bad_hour 1」
+pub fn dropped_detail(dropped: &[&'static str]) -> String {
+    let mut counts: Vec<(&str, usize)> = vec![];
+    for d in dropped {
+        match counts.iter_mut().find(|(k, _)| k == d) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((d, 1)),
+        }
+    }
+    counts.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join("、")
 }
 
 pub fn row_from_flags(a: &ReportArgs, now_ms: u64) -> Value {
@@ -155,7 +199,15 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             let rows = match &a.file {
                 Some(p) => {
                     let text = std::fs::read_to_string(p).map_err(|e| Fail::new(1, format!("讀不到 {p}：{e}")))?;
-                    rows_from_json(&text)?
+                    let c = rows_from_json(&text)?;
+                    if c.rows.is_empty() {
+                        // 全部都壞：沒有東西可送，不打後台
+                        return Err(Fail::new(1, format!("檔案裡 {} 筆格式都不對，沒有東西可送（{}）", c.dropped.len(), dropped_detail(&c.dropped))));
+                    }
+                    if !c.dropped.is_empty() {
+                        io.errln(&dropped_line(&c.dropped));
+                    }
+                    c.rows
                 }
                 None => vec![clean_row(&row_from_flags(&a, now_ms()), 0)?],
             };
