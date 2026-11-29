@@ -36,6 +36,37 @@ async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], on: bool) -> 
     H { core, fr, sink, work, sessions }
 }
 
+/// #2498 前置條件第 8 項：名字對照檔的來源確認，橋端寫的啟動時間與命令列端（asn-cli）查的啟動時間必須是同一個值。
+/// 用真的橋（不換掉 `created`）與真的命令列環境，對同一個程序各算一次：單位（毫秒）、來源都要一致，否則命令列端永遠對不上
+#[tokio::test]
+async fn 橋端與命令列端算同一個程序的啟動時間_單位與來源一致() {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let relay = Arc::new(Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(|p| p < 90_000);
+    // 不呼叫 set_created：用正式的預設值
+    let core = Core::new(cfg(work.path(), sessions.path()), relay, Arc::new(FakeSink::default()), NONCE, Arc::new(BridgeLog::new(None)), alive, T0);
+    let pid = std::process::id();
+    let cli_started = crate::cli::env::real_started();
+    let (bridge_side, cli_side) = (core.test_created_ms(pid), cli_started(pid));
+    assert!(bridge_side.is_some(), "這台機器上查得到自己的啟動時間");
+    assert_eq!(bridge_side, cli_side, "橋端 created 與命令列端 env.started 要相等");
+    assert_eq!(core.test_bridge_stamp(), crate::bridge::name_files::Bridge { pid, started: bridge_side.unwrap() });
+}
+
+/// 橋重掃之後寫的對照檔帶著來源欄位：橋自己的程序編號與啟動時間、視窗程序的啟動時間（用同一個 `created` 算）
+#[tokio::test]
+async fn 橋寫的對照檔帶來源欄位() {
+    let mut h = standard().await;
+    h.core.set_created(Arc::new(|p| Some(1_000_000 + u64::from(p))));
+    h.core.refresh_roster(T0 + 1_000).await;
+    let e = crate::bridge::name_files::read(h.work.path(), 5000).expect("現名與 ASN 用的名字不同的視窗有對照檔");
+    let me = std::process::id();
+    assert_eq!((e.bridge_pid, e.bridge_started, e.window_started), (me, 1_000_000 + u64::from(me), 1_005_000));
+    assert!(crate::bridge::name_files::read(h.work.path(), 5001).is_none(), "現名就是 ASN 用的名字的不寫");
+}
+
 /// 一個視窗（現名 my partner、舊名 T-甲）加一個合規的 T-乙
 async fn standard() -> H {
     rig(&[(5000, RAW, SID_A), (5001, "T-乙", SID_B)], &[("T-甲", SID_A)], true).await

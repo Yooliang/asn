@@ -204,8 +204,32 @@ fn put_named_session(f: &Fx, name: &str, sid: &str, socket: Option<&str>) {
 }
 
 fn put_names_file(f: &Fx, raw: &str, effective: &str, sid: &str) {
-    let e = crate::bridge::name_files::Entry { pid: CLAUDE_PID, session_id: sid.into(), raw: raw.into(), effective: effective.into() };
-    crate::bridge::name_files::sync(&f.work(), &[e]).unwrap();
+    put_names_file_with(f, CLAUDE_PID, raw, effective, sid, |e| e);
+}
+
+/// 用橋真正的寫入口（`sync`）寫一份「來源都對得上」的對照檔；`tweak` 可以改欄位（模擬舊格式、橋已換人等）
+fn put_names_file_with(f: &Fx, pid: u32, raw: &str, effective: &str, sid: &str, tweak: impl FnOnce(crate::bridge::name_files::Entry) -> crate::bridge::name_files::Entry) {
+    let e = crate::bridge::name_files::Entry { pid, session_id: sid.into(), raw: raw.into(), effective: effective.into(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST };
+    let mut all = crate::bridge::name_files::all(&f.work()).unwrap().into_iter().filter(|o| o.pid != pid).collect::<Vec<_>>();
+    all.push(tweak(e));
+    crate::bridge::name_files::sync(&f.work(), &all).unwrap();
+}
+
+/// 呼叫者判斷的結果（不經 log）
+fn decision(f: &Fx) -> super::super::caller::Mapped {
+    let s = super::super::caller::read_session(&f.env.sessions_dir, CLAUDE_PID).unwrap();
+    super::super::caller::decide_name(&f.env, CLAUDE_PID, &s, RAW)
+}
+
+/// 另一個活著的 Claude 視窗（程序編號 pid，現名 name）
+fn put_other_window(f: &Fx, pid: u32, name: &str) {
+    let s = json!({"pid": pid, "kind": "interactive", "entrypoint": "cli", "name": name, "sessionId": format!("cccccccc-cccc-4ccc-8ccc-{pid:012}")});
+    std::fs::write(f.env.sessions_dir.join(format!("{pid}.json")), s.to_string()).unwrap();
+}
+
+fn mapped_ok(f: &Fx) -> bool {
+    use super::super::caller::find_caller;
+    find_caller(&f.env, "寄信").unwrap().name == "T-甲"
 }
 
 #[test]
@@ -352,4 +376,208 @@ fn whoami_同時顯示換過的名字與視窗現名() {
     // 判定行的格式是代貼端解析的契約（tools/release/post_pending_rules.mjs 的 `name=(.+)$`）：行尾就是名字，不能接別的字
     let judged = out.lines().find(|l| l.starts_with("判定（行程鏈）：")).expect("有判定行");
     assert!(judged.ends_with(" name=T-甲"), "{judged}");
+}
+
+// ---- #2498 前置條件第 8 項：對照檔的來源與新鮮度確認、換名前確認名字沒被別的視窗佔用 ----
+
+use super::super::caller::Mapped;
+
+/// 開關打開、sessions 與對照檔都放好、來源欄位全部對得上的標準情境
+fn ready() -> Fx {
+    let mut f = fx("http://127.0.0.1:1", Some(RAW));
+    f.env.show_effective = true;
+    put_named_session(&f, RAW, SID, None);
+    put_names_file(&f, RAW, "T-甲", SID);
+    f
+}
+
+/// 把 `alive` 換成「視窗照旗標、橋與 `dead` 裡的程序已死」
+fn kill(f: &mut Fx, dead: &'static [u32]) {
+    let flag = f.window_alive.clone();
+    f.env.alive = Arc::new(move |p| if p == CLAUDE_PID { flag.load(Ordering::SeqCst) } else { p != 999_999 && !dead.contains(&p) });
+}
+
+#[test]
+fn 對照檔_全都對得上_仍然換名() {
+    let f = ready();
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+    assert!(mapped_ok(&f));
+}
+
+#[test]
+fn 對照檔_橋已經不在_用現名() {
+    // 橋的程序已經結束（殘留的檔）
+    let mut f = ready();
+    kill(&mut f, &[BRIDGE_PID]);
+    assert_eq!(decision(&f), Mapped::Current);
+    assert!(!mapped_ok(&f));
+    // 橋的程序編號被別的程式用走（啟動時間不同）
+    let mut f = ready();
+    f.env.started = Arc::new(|p| match p {
+        BRIDGE_PID => Some(BRIDGE_ST + 5_000),
+        CLAUDE_PID => Some(WIN_ST),
+        _ => None,
+    });
+    assert_eq!(decision(&f), Mapped::Current);
+    // 橋的啟動時間查不到
+    let mut f = ready();
+    f.env.started = Arc::new(|p| (p == CLAUDE_PID).then_some(WIN_ST));
+    assert_eq!(decision(&f), Mapped::Current);
+}
+
+#[test]
+fn 對照檔_視窗程序啟動時間對不上_用現名() {
+    // 視窗編號被別的程式重用：sessions 檔與對話編號都沒變，只有程序啟動時間不同
+    let mut f = ready();
+    f.env.started = Arc::new(|p| match p {
+        BRIDGE_PID => Some(BRIDGE_ST),
+        CLAUDE_PID => Some(WIN_ST + 60_000),
+        _ => None,
+    });
+    assert_eq!(decision(&f), Mapped::Current);
+    assert!(!mapped_ok(&f));
+    // 視窗的啟動時間查不到
+    f.env.started = Arc::new(|p| (p == BRIDGE_PID).then_some(BRIDGE_ST));
+    assert_eq!(decision(&f), Mapped::Current);
+}
+
+#[test]
+fn 對照檔_缺來源欄位_用現名() {
+    type E = crate::bridge::name_files::Entry;
+    let cases: [(&str, fn(E) -> E); 3] = [
+        ("橋的程序編號是 0", |e| E { bridge_pid: 0, ..e }),
+        ("橋的啟動時間是 0", |e| E { bridge_started: 0, ..e }),
+        ("視窗的啟動時間是 0", |e| E { window_started: 0, ..e }),
+    ];
+    for (what, tweak) in cases {
+        let f = ready();
+        put_names_file_with(&f, CLAUDE_PID, RAW, "T-甲", SID, tweak);
+        assert_eq!(decision(&f), Mapped::Current, "{what}");
+    }
+    // 舊格式的檔（只有 pid／sessionId／raw／effective）
+    let f = ready();
+    std::fs::write(f.work().join("names").join(format!("{CLAUDE_PID}.json")), json!({"pid": CLAUDE_PID, "sessionId": SID, "raw": RAW, "effective": "T-甲"}).to_string()).unwrap();
+    assert_eq!(decision(&f), Mapped::Current);
+    assert!(!mapped_ok(&f));
+}
+
+#[test]
+fn 對照檔_平台的程序建立時間不能用_一律用現名() {
+    // Linux 的啟動時間只到秒、其他平台查不到：正式環境對這些平台關掉確認
+    let mut f = ready();
+    f.env.started_confirm = false;
+    assert_eq!(decision(&f), Mapped::Current, "即使每一項都對得上，不支援的平台也用現名");
+    assert!(!mapped_ok(&f));
+    // 正式值：只有 Windows 打開
+    assert_eq!(crate::cli::env::started_confirm_supported(), cfg!(windows));
+}
+
+#[test]
+fn 撞名_別的活視窗現名等於_asn_用的名字_用現名() {
+    let f = ready();
+    put_other_window(&f, 9200, "T-甲");
+    assert_eq!(decision(&f), Mapped::Taken);
+    assert!(!mapped_ok(&f), "寄件人退回現名");
+    // 那個視窗已結束：不算
+    let mut f = ready();
+    put_other_window(&f, 9200, "T-甲");
+    kill(&mut f, &[9200]);
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+    // 那個編號已經不是 claude：不算
+    let mut f = ready();
+    put_other_window(&f, 9200, "T-甲");
+    f.env.is_claude = Arc::new(|p| p != 9200);
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+    // 名字不同：不算
+    let f = ready();
+    put_other_window(&f, 9200, "T-乙");
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+}
+
+#[test]
+fn 撞名_別的視窗的對照檔裡_asn_用的名字相同且還活著_用現名() {
+    // 兩輪之間才改名的視窗：sessions 檔現名還沒變成 T-甲，但橋寫的對照檔已經把它對成 T-甲
+    let f = ready();
+    put_names_file_with(&f, 9200, "other partner", "T-甲", "cccccccc-cccc-4ccc-8ccc-000000009200", |e| e);
+    assert_eq!(decision(&f), Mapped::Taken);
+    assert!(!mapped_ok(&f));
+    // 舊格式的檔（沒有來源欄位）也算：保守，寧可用現名
+    std::fs::write(f.work().join("names").join("9200.json"), json!({"pid": 9200, "sessionId": "x", "raw": "other partner", "effective": "T-甲"}).to_string()).unwrap();
+    assert_eq!(decision(&f), Mapped::Taken);
+}
+
+#[test]
+fn 撞名_別的視窗已死或已不是_claude_不算_仍換名() {
+    let mut f = ready();
+    put_names_file_with(&f, 9200, "other partner", "T-甲", "x", |e| e);
+    kill(&mut f, &[9200]);
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()), "程序已結束");
+    let mut f = ready();
+    put_names_file_with(&f, 9200, "other partner", "T-甲", "x", |e| e);
+    f.env.is_claude = Arc::new(|p| p != 9200);
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()), "編號已被別的程式用走");
+    // 別的視窗的對照檔是別的名字：不算
+    let f = ready();
+    put_names_file_with(&f, 9200, "other partner", "T-乙", "x", |e| e);
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+}
+
+#[test]
+fn 撞名_只有自己的對照檔_不算被佔用() {
+    // 以程序編號排除自己：自己的檔裡就是 T-甲
+    let f = ready();
+    assert_eq!(crate::bridge::name_files::all(&f.work()).unwrap().len(), 1);
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+}
+
+#[test]
+fn 撞名_pi_視窗登記同名_用現名() {
+    let f = ready();
+    let d = f.rh().join("pi-windows");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": " T-甲 ", "pid": 9500, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    assert_eq!(decision(&f), Mapped::Taken);
+    assert!(!mapped_ok(&f));
+    // 那個 pi 已經結束：不算
+    let mut f2 = ready();
+    let d2 = f2.rh().join("pi-windows");
+    std::fs::create_dir_all(&d2).unwrap();
+    std::fs::write(d2.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "T-甲", "pid": 9500, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    kill(&mut f2, &[9500]);
+    assert_eq!(decision(&f2), Mapped::Use("T-甲".into()));
+}
+
+#[test]
+fn 撞名_判斷不了_用現名() {
+    let f = ready();
+    let s = super::super::caller::read_session(&f.env.sessions_dir, CLAUDE_PID).unwrap();
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()), "原本判得出來");
+    // 讀不了 sessions 資料夾（指到一個不存在的位置）：不能當成「沒有別人在用」
+    let mut env = f.env.clone();
+    env.sessions_dir = f.home.join("不存在的資料夾");
+    assert_eq!(super::super::caller::decide_name(&env, CLAUDE_PID, &s, RAW), Mapped::Taken);
+}
+
+#[test]
+fn 退回現名的各條路徑_寄信照樣送出() {
+    let b = backend(200);
+    let scenarios: Vec<(&str, Box<dyn Fn(&mut Fx)>)> = vec![
+        ("橋已不在", Box::new(|f| kill(f, &[BRIDGE_PID]))),
+        ("視窗啟動時間對不上", Box::new(|f| f.env.started = Arc::new(|_| Some(1)))),
+        ("舊格式", Box::new(|f| put_names_file_with(f, CLAUDE_PID, RAW, "T-甲", SID, |e| crate::bridge::name_files::Entry { bridge_pid: 0, ..e }))),
+        ("平台不支援", Box::new(|f| f.env.started_confirm = false)),
+        ("名字被佔用", Box::new(|f| put_other_window(f, 9200, "T-甲"))),
+    ];
+    for (what, setup) in scenarios {
+        let mut f = ready();
+        // 假後端的網址換成這一輪的
+        f.env.relay_url = Some(b.url());
+        setup(&mut f);
+        let before = b.of("send").len();
+        let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
+        assert_eq!(c, 0, "{what}：{err}");
+        let sent = b.of("send");
+        assert_eq!(sent.len(), before + 1, "{what}：有送出");
+        assert_eq!(sent[before].json()["from_agent"], RAW, "{what}：寄件人是現名");
+    }
 }

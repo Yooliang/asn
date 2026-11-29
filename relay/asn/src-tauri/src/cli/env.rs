@@ -36,6 +36,9 @@ pub struct Env {
     pub is_claude: Arc<dyn Fn(u32) -> bool + Send + Sync>,
     /// 程序建立時間（毫秒）；查不到＝None。用來核對「接進收發室的視窗」登記的程序還是不是同一個
     pub started: Arc<dyn Fn(u32) -> Option<u64> + Send + Sync>,
+    /// 這個平台的程序建立時間夠準，可以拿來確認名字對照檔的來源與新鮮度（正式值見 [`started_confirm_supported`]）；
+    /// 不行就一律用視窗現名
+    pub started_confirm: bool,
     /// recv --watch 的輪詢間隔（ASN_RECV_POLL_MS）
     pub poll_ms: u64,
     /// asn secret request 等本人確認時的輪詢間隔（正式固定 2 秒，測試縮短）
@@ -76,6 +79,17 @@ pub fn unattended_enabled(raw: Option<&str>, inbox_dir_exists: bool, is_windows:
     on && inbox_dir_exists && !is_windows
 }
 
+/// 程序建立時間能不能拿來確認名字對照檔：Windows 是毫秒精度；Linux 只到秒（同一秒內重用編號分不出來），
+/// 其他平台查不到，所以只有 Windows 算數，其餘一律用視窗現名
+pub const fn started_confirm_supported() -> bool {
+    cfg!(windows)
+}
+
+/// 命令列端查「程序建立時間」的正式函式（`Env::from_process` 用；測試用它核對與橋端同一個來源、同一個單位）
+pub(crate) fn real_started() -> Arc<dyn Fn(u32) -> Option<u64> + Send + Sync> {
+    Arc::new(crate::heartbeat::process_started_ms)
+}
+
 impl Env {
     pub fn from_process() -> Env {
         let home = crate::identity::home_dir();
@@ -98,7 +112,8 @@ impl Env {
             procs: Arc::new(super::caller::process_table),
             alive: Arc::new(crate::heartbeat::pid_alive),
             is_claude: Arc::new(crate::launch::live_process::real_is_claude),
-            started: Arc::new(crate::heartbeat::process_started_ms),
+            started: real_started(),
+            started_confirm: started_confirm_supported(),
             poll_ms: num("ASN_RECV_POLL_MS", 120_000),
             secret_poll_ms: 2_000,
             heartbeat_ms: crate::heartbeat::heartbeat_ms(),

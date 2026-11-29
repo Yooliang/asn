@@ -331,6 +331,28 @@ mod tests {
         assert!(body.contains("ensure_name_free("), "開窗前的撞名檢查要留著");
     }
 
+    /// G10（#2498 前置條件第 8 項）：asn-cli 換名前要做來源與新鮮度確認、確認名字沒被別的視窗佔用；對照檔只有橋經 `name_files::sync` 這一個入口寫
+    #[test]
+    fn 守門_換名前的來源確認與撞名確認() {
+        let decide = fn_body("cli/caller.rs", "pub(super) fn decide_name(");
+        assert!(decide.contains("source_confirmed("), "換名前要先做來源與新鮮度確認");
+        assert!(decide.contains("name_taken_elsewhere("), "換名前要確認名字沒被別的視窗佔用");
+        let source = fn_body("cli/caller.rs", "fn source_confirmed(");
+        for need in ["env.started)(", "env.alive)(", "started_confirm", "window_started", "bridge_started"] {
+            assert!(source.contains(need), "來源確認要核對 {need}");
+        }
+        let taken = fn_body("cli/caller.rs", "fn name_taken_elsewhere(");
+        assert!(taken.contains("name_in_use_by_live_window("), "撞名確認重用既有的出口，不另寫一份");
+        assert!(taken.contains("name_files::all("), "撞名確認要掃別的視窗的對照檔");
+        let in_use = fn_body("cli/caller.rs", "fn name_in_use_by_live_window(");
+        assert!(in_use.contains("same_name("), "「同名」只有 same_name 一份判斷");
+        assert!(!in_use.contains("== name"), "不准自己拿 == 比名字");
+        assert!(fn_body("cli/caller.rs", "fn mapped_name(").contains("elog!("), "撞名時要留一行 log");
+        // 橋寫對照檔只有一個入口
+        assert_eq!(counts(&["name_files::sync("]), expect(&[("bridge/core/names.rs", 1)]), "對照檔的寫入口只准 core/names.rs 經 name_files::sync");
+        assert!(fn_body("bridge/name_files.rs", "pub fn sync(").contains("FILE_OPTS"), "對照檔要用只有本人可讀寫的寫法");
+    }
+
     /// 守門自己的前提：掃得到本體、掃得到整個 src，且 fn_body 真的切得出本體（避免空集合恆真）
     #[test]
     fn 守門_前提成立() {
