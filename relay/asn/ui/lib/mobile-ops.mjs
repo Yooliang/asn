@@ -36,6 +36,9 @@ export const MODEL_NOTE = '這幾個是 Claude 的別名，會自動指向最新
 // 改名完成後，對話分頁要跳到新名字（同一位夥伴）。回新的 id；不是改名或沒完成就回空字串
 export const renamedChatId = (friend, op, input, view) => (op === 'rename' && view?.phase === 'done' ? friendId(friend.node, String(input?.newName ?? '').trim()) : '')
 
+// 名單上同一位夥伴換了名字（core 的 'renamed'）：最後聊天對象若正是舊名那位，就換成新名（#2498 H3）；不是就原樣
+export const movedLastChat = (lastChat, from, to) => (normalizeLastChat(lastChat) && lastChat === from && normalizeLastChat(to) ? to : lastChat)
+
 // 對話頁頂端的進度要綁在下指令的那位夥伴（#928）：runs＝{ [夥伴位址]: { op, view } }，位址是 friend.id（節點/視窗名），
 // 兩台電腦的同名夥伴不會互蓋；同時有好幾位在跑時各自保留。全部回新物件，不改原本的。
 const runKey = id => (typeof id === 'string' && id.length > 0 ? id : '')

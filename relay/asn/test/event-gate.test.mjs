@@ -40,7 +40,7 @@ const readDir = (sub) => {
 export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
 
 const TABLE = new Set([...rustEventNames(), ...jsEventNames()])
-const INTERNAL = new Set(['state', 'log', 'notify', 'avatars'])   // AsnCore 內部事件（core.on），不是 Rust 也不是視窗之間的事件
+const INTERNAL = new Set(['state', 'log', 'notify', 'avatars', 'renamed'])   // AsnCore 內部事件（core.on），不是 Rust 也不是視窗之間的事件
 
 // ---------- G1～G3 偵測器 ----------
 const importsOf = (s, mod) => [...s.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"][^'"]*\/(?:tauri|host)\.mjs['"]/g)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]))

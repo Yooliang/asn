@@ -462,6 +462,7 @@ const avOf = f => avatarSrc(f, { avatars: avatars.value })
 const meAv = computed(() => selfAvatarSrc({ selfNode: info.node, windowName: info.window_name, avatars: avatars.value }))
 
 core.on('state', sync)
+core.on('renamed',({ from, to }) => { chatPins.value = renamedPinId(chatPins.value, from, to) })   // 名單上同一位夥伴換了名字：釘選跟著搬（#2498 H3）
 core.on('log', pushLog)
 // 重抓群組列表，並更新開著的群組對話的新訊息與待主持人確認的卡片
 const cardGate = createCardGate({ counter: roomPollCounter })

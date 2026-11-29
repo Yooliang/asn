@@ -272,6 +272,7 @@ export class AsnCore {
   #mergeRenamed(live) {
     const byPid = new Map(live.filter(l => l.partnerId).map(l => [l.partnerId, l]))
     let changed = false
+    const moves = []
     for (const old of [...this.friends.values()]) {
       const l = old.partnerId && byPid.get(old.partnerId)
       if (!l || l.id === old.id) continue
@@ -292,9 +293,12 @@ export class AsnCore {
       this.historyAt.delete(old.id)
       this.olderDone.delete(old.id); this.olderExtra.delete(old.id)
       this.friends.set(to.id, to)
+      moves.push({ from: old.id, to: to.id })
       changed = true
     }
     if (changed) this.#scheduleSave()
+    // 同一位夥伴換了名字（使用者改名、打開名單顯示 ASN 用的名字等）：釘選、最後聊天對象這類以名字為鍵、存在畫面端的資料要跟著搬（#2498 H3）
+    for (const m of moves) this.emit('renamed', m)
   }
 
   // ---------- 設備大頭貼 ----------
