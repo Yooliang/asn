@@ -2706,7 +2706,7 @@ impl Core {
         }
         // 收發室 worker 額度還沒重置：群組訊息不即時通知，先扣住（存檔，游標照常前進），重置後再轉交
         if self.quota_active(self.now) {
-            let w = self.canonical_target("room", &rooms::member_window(member));
+            let w = self.member_target("room", member);
             let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
             if target.is_empty() || self.via_worker(&target) {
                 return self.quota_hold_room(room, member, msg).await;
@@ -2720,7 +2720,7 @@ impl Core {
             }
         }
         // 收發室 worker 一輪只交一封：這一輪還沒結束就先留著（游標不前進，下一次拉信再來，順序不變）
-        let w = self.canonical_target("room", &rooms::member_window(member));
+        let w = self.member_target("room", member);
         let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
         if !target.is_empty() && self.via_worker(&target) && !self.is_respond(&target) && self.fwd_busy(&format!("room #{}", json_u64(msg.get("seq")))) {
             return false;
@@ -2818,7 +2818,7 @@ impl Core {
             if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
                 self.log.line(&format!("rooms held save failed: {e}"));
             }
-        } else if h.fails + 1 >= 120 && !self.awaiting_return(&self.canonical_target("held", &rooms::member_window(&h.member))) {
+        } else if h.fails + 1 >= 120 && !self.awaiting_return(&self.member_target("held", &h.member)) {
             self.drop_held(h, "gave up after repeated failures");
             if h.held_at > 0 {
                 expired.push(h.clone()); // 額度扣住的項目被放棄：改發群組摘要，不無聲丟掉
@@ -2836,7 +2836,7 @@ impl Core {
         let seq = json_u64(msg.get("seq"));
         let late = self.late_from.take();
         // 成員代號（slug）也認：換成名單上的名字（Aegis；其他引擎原樣）
-        let window = self.canonical_target(&format!("room:{seq}"), &rooms::member_window(member));
+        let window = self.member_target(&format!("room:{seq}"), member);
         let mut note = String::new();
         let target;
         if window.is_empty() {
@@ -2869,7 +2869,9 @@ impl Core {
             return true;
         }
         let mut p = Pending::new(&id, "", "", &target, self.now, false);
-        p.room = Some(RoomRef { id: room_id.clone(), seq, window: window.clone(), member: member.to_string() });
+        // RoomRef.window 之後拿去對後台讀群組（as_agent）：留後台成員字串裡的名字（和以前同一個值），不是名單上的名字
+        let backend_window = self.canonical_target(&format!("room:{seq}"), &rooms::member_window(member));
+        p.room = Some(RoomRef { id: room_id.clone(), seq, window: backend_window, member: member.to_string() });
         self.room_trig.insert(id.clone(), RoomTrig { name: room_name.clone(), from: msg.get("from").and_then(Value::as_str).unwrap_or("").to_string() });
         self.pending.push(p);
         self.persist();

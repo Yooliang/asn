@@ -353,6 +353,21 @@ mod tests {
         assert!(fn_body("bridge/name_files.rs", "pub fn sync(").contains("FILE_OPTS"), "對照檔要用只有本人可讀寫的寫法");
     }
 
+    /// G11（#2498 H1）：以名字當鍵的表（known、pending、last_requester 等）換名時的鍵只准經 `Core::table_key`（由 `rename_keys` 呼叫），
+    /// 搬表只准在 `apply_rename`；群組成員找視窗只准經 `Core::member_target`。直接 `rooms::member_window(` 的只剩對後台讀群組用的
+    /// 成員原字串（`as_agent`／後台認的名字，刻意不換），清單只准變少
+    #[test]
+    fn 守門_名字當鍵的表與群組成員只經換算出口() {
+        assert!(fn_body("bridge/core/rename.rs", "fn rename_keys(").contains("self.table_key("), "換名的鍵要經 table_key");
+        assert!(fn_body("bridge/core/names.rs", "fn table_key(").contains("effective("), "table_key 要經 effective 算 ASN 用的名字");
+        assert!(fn_body("bridge/core/names.rs", "fn member_target(").contains("effective_of_raw("), "member_target 要先換成名單上的名字");
+        assert_eq!(counts(&["known.rename("]), expect(&[("bridge/core/rename.rs", 1)]), "known 的搬鍵只准在 apply_rename");
+        assert_eq!(counts(&["move_name_tables("]), expect(&[("bridge/core/rename.rs", 2)]), "搬表只准在 apply_rename（呼叫一處＋定義一處）");
+        let raw_member = counts(&["rooms::member_window("]);
+        let want = expect(&[("bridge/core.rs", 4), ("bridge/core/names.rs", 1), ("bridge/core/quota.rs", 1)]);
+        assert_eq!(raw_member, want, "直接取群組成員原字串的地方變了：找視窗請改用 member_target；只准變少（剩下的是對後台讀群組的 as_agent）");
+    }
+
     /// 守門自己的前提：掃得到本體、掃得到整個 src，且 fn_body 真的切得出本體（避免空集合恆真）
     #[test]
     fn 守門_前提成立() {

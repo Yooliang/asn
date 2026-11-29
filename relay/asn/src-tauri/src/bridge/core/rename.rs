@@ -135,9 +135,12 @@ impl Core {
         for ch in &changes {
             // #2498：新名字不合 ASN 的命名規則就當下講一次白話（不管這次改名照不照搬；搬不搬的行為是 3b 的事）
             match ch.verdict {
-                Verdict::Go => self.apply_rename(&ch.old, &ch.new, ch.pid).await,
+                Verdict::Go => {
+                    let (old_key, new_key) = self.rename_keys(ch, &cur);
+                    self.apply_rename(&ch.old, &ch.new, ch.pid, &old_key, &new_key).await
+                }
                 Verdict::Unsure => self.log.line(&format!("rename seen pid={} {} -> {}: process start time unknown, cannot prove it is the same window; copies left alone", ch.pid, ch.old, ch.new)),
-                Verdict::Collision | Verdict::Chained => self.rename_blocked(ch),
+                Verdict::Collision | Verdict::Chained => self.rename_blocked(ch, &cur),
             }
             self.note_bad_rename(&ch.new);
         }
@@ -154,16 +157,31 @@ impl Core {
 
     /// 改名照做：出口對齊終端對照表，再搬 known 與各張以名字為鍵的記憶體表。
     /// 注意：這裡沒有持任何鎖呼叫出口（出口自己會拿終端服務的鎖），出口放背景執行緒跑（它會下 wezterm 指令）
-    async fn apply_rename(&mut self, old: &str, new: &str, pid: u32) {
+    /// `old`／`new` 是視窗現名（終端對照表、偵測都用現名）；`old_key`／`new_key` 是各張表現在用的名字（名單顯示開著時是
+    /// ASN 用的名字，關著時就是現名）。ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）就不搬表，鍵本來就是對的
+    async fn apply_rename(&mut self, old: &str, new: &str, pid: u32, old_key: &str, new_key: &str) {
         let f = self.relabel.clone();
         let (o, n) = (old.to_string(), new.to_string());
         let result = tokio::task::spawn_blocking(move || f(&o, &n)).await.unwrap_or(Relabel::NoRows);
         let rows = result.rows();
         // 終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log 並講一次，不再只寫 stderr
         self.note_relabel_result(old, new, &result);
-        let moved = self.known.rename(old, new);
-        self.move_name_tables(old, new);
+        // 逐字比對：沒有舊名可沿用時 ASN 用的名字就是現名，全形半形空格互改仍要搬
+        if old_key == new_key {
+            self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, name-keyed copies kept (the name ASN uses did not change)"));
+            return;
+        }
+        let moved = self.known.rename(old_key, new_key);
+        self.move_name_tables(old_key, new_key);
         self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, known-windows moved={moved}"));
+    }
+
+    /// 一次改名裡各張表用的名字（舊, 新）：名單顯示開著時是 `effective(現名, 最後合規名)`，關著時就是現名。
+    /// 舊名用上一輪記的最後合規名，新名用這一輪的（`Seen.good`）
+    fn rename_keys(&self, ch: &Change, cur: &[Seen]) -> (String, String) {
+        let prev_good = self.rename_prev.iter().find(|p| p.pid == ch.pid).and_then(|p| p.good.clone());
+        let cur_good = cur.iter().find(|c| c.pid == ch.pid).and_then(|c| c.good.clone());
+        (self.table_key(&ch.old, prev_good.as_deref()), self.table_key(&ch.new, cur_good.as_deref()))
     }
 
     /// 以名字為鍵的記憶體表：搬還是清（決定與理由見 PR 說明的小表）
@@ -205,7 +223,7 @@ impl Core {
         }
     }
 
-    fn rename_blocked(&mut self, ch: &Change) {
+    fn rename_blocked(&mut self, ch: &Change, cur: &[Seen]) {
         if !self.rename_told.insert((ch.old.clone(), ch.new.clone())) {
             return;
         }
@@ -216,7 +234,10 @@ impl Core {
         let holders: Vec<u32> = self.claude_roster.iter().filter(|w| w.name == ch.new).map(|w| w.pid).collect();
         if holders == [ch.pid] {
             self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table and known-windows left alone, window told", ch.pid, ch.old, ch.new));
-            self.tell_window(&ch.new, &blocked_text(&ch.old, &ch.new, ch.verdict));
+            // 寄給視窗在名單上的名字（ASN 用的名字）；文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上的名字（ASN 用的名字）
+            let (old_shown, _) = self.rename_keys(ch, cur);
+            let to = self.effective_of_raw(&ch.new);
+            self.tell_window(&to, &blocked_text(&old_shown, &ch.new, ch.verdict));
         } else {
             self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name; terminal table and known-windows left alone", ch.pid, ch.old, ch.new, holders.len()));
             #[cfg(feature = "gui")]
@@ -299,6 +320,11 @@ impl Core {
             last_requester: sorted(self.last_requester.keys().cloned().collect()),
             pending_targets: sorted(self.pending.iter().map(|p| format!("{}:{:?}", p.target, p.state)).collect()),
         }
+    }
+
+    /// 通知信寄給這個名字了嗎（記在 `notice_windows`，視窗回這則通知時用它認出「這不是給任何人的回覆」）
+    pub(in crate::bridge) fn notice_told(&self, name: &str) -> bool {
+        self.notice_windows.contains_key(name)
     }
 
     pub(in crate::bridge) fn just_closed_has(&self, name: &str) -> bool {
