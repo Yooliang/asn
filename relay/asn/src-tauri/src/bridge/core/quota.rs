@@ -86,6 +86,14 @@ impl Core {
         None
     }
 
+    /// 叫醒帳號回報的預設做法：走既有出口 claude_login::wake_report（只有電腦版才有，測試不用）
+    pub(super) fn default_wake_report() -> Option<Arc<dyn Fn() + Send + Sync>> {
+        #[cfg(all(feature = "gui", desktop, not(test)))]
+        return Some(Arc::new(crate::claude_login::wake_report));
+        #[allow(unreachable_code)]
+        None
+    }
+
     /// 收發室 worker 自己的 Claude 登入失效（todo-next-197）：照額度用完的做法扣住——這輪交辦的信放回去、不 ack、不再一封一封試，
     /// 寄件人同一段失效期間只通知一次；恢復靠每小時試送最舊的一封，或偵測到重新登入就提早試送，worker 能工作就依序重送。
     /// 同時記進登入失效偵測，讓本人收到通知（worker 明確回報的登入失效一筆就算，見 login_watch 的 WorkerAuth；試送成功就告訴偵測它好了）。自動回信模式沒有「轉交中」可扣，照原本的逾時流程
@@ -112,7 +120,18 @@ impl Core {
         if !was_holding {
             self.hold_since = now;
         }
+        // 這一刻才變成「登入失效的扣住」（新開始，或從額度扣住轉成登入失效）：叫醒帳號回報一次；同一段扣住持續不重複叫。叫醒不影響扣住本身
+        let auth_started = auth && !(was_holding && self.hold_auth);
         self.hold_auth = auth;
+        if auth_started {
+            match &self.wake_report {
+                Some(wake) => {
+                    wake();
+                    self.log.line("worker login failure: woke the account report");
+                }
+                None => self.log.line("worker login failure: no account report to wake (not a desktop build)"),
+            }
+        }
         let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
         // 暫停時間只會延長：扣住期間試送又撞額度（時間不明）不能把已知的重置時間縮短，也不能先清掉
         self.quota_until = self.quota_until.max(until);
