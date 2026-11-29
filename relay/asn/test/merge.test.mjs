@@ -170,7 +170,7 @@ test('工具列位置：預設在輸入框上方；只有 top／bottom，壞值�
 })
 
 // 守門：對話區元件真的用了這些純函式決定版面；樞紐有接上設定與分頁（拿掉就紅）
-test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 switchMode／chatShown 並存三個設定', () => {
+test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 switchMode／chatShown 並存三個設定', async () => {
   const pane = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
   assert.ok(pane.includes('paneClasses({ dpMode: props.dpMode, bubble: props.bubble, collapsed: props.dpCollapsed, toolbar: props.toolbar })'))
   assert.ok(pane.includes('msgLayout(k, { dpMode: props.dpMode, bubble: props.bubble })'))
@@ -209,7 +209,11 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   const html = fs.readFileSync(path.join(UI, 'list.html'), 'utf8')
   // 外觀設定的下拉在設定聊天窗的元件裡（整合模式的分頁與分離視窗共用），改了都經樞紐的 applySetting
   const setPanel = fs.readFileSync(path.join(UI, 'lib', 'settings-panel.mjs'), 'utf8')
-  for (const k of ["act('dpMode'", "act('bubble'", "act('toolbar'", "act('mode'"]) assert.ok(setPanel.includes(k), `settings-panel.mjs 缺 ${k}`)
+  // 外觀的下拉搬進共用元件 AsnLookPanel（#1763 C3）：選單的 op 名是項目的 key，殼用 act(p.key, p.value) 轉送；原本比對四個 act('…' 字面值，改成確認殼有接 @pick，且電腦傳給元件的項目含這四個 key
+  assert.ok(setPanel.includes('@pick="p => act(p.key, p.value)"'), 'settings-panel.mjs 缺把外觀選單接到 act 的 @pick')
+  const { lookItems } = await import('../ui/parts/look-panel.mjs'), { LOOK_CUSTOM } = await import('../ui/lib/look-info.mjs'), { capsDesktop } = await import('../ui/shells/caps-desktop.mjs')
+  const lookKeys = lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key)
+  for (const k of ['dpMode', 'bubble', 'toolbar', 'mode']) assert.ok(lookKeys.includes(k), `電腦的外觀項目缺 ${k}`)
   for (const k of ["case 'dpMode': ui.dpMode = normalizeDpMode(value)", "case 'bubble': ui.bubble = normalizeBubble(value)", "case 'mode': await setMode(value)"]) assert.ok(hub.includes(k), `list.js 缺 ${k}`)
   assert.ok(html.includes('isChatTabPinned'))
 })
