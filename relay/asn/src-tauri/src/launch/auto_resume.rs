@@ -16,6 +16,26 @@ pub(crate) fn already_live(os: &dyn super::switch::Os, sessions: &[Value], name_
     name_live || !super::live_process::session_holders(os, &os.processes(), sessions, session, None).is_empty()
 }
 
+/// 同名視窗還活著（#2498 Q4）：活視窗 `live`（現名，對話編號）裡，現名與 `name` 是同一個名字就算；
+/// 名單顯示開關打開時（`show_effective`），再把「ASN 用的名字」也算進去：視窗現名不合規則時 ASN 沿用最後合規名，
+/// 那個名字在名單上就是它，接回一位同名的夥伴會開出兩個 ASN 用的名字相同的視窗。
+/// ASN 用的名字的算法與 `Core` 一致（`name_gate::effective`，最後合規名問 `last_good`＝`Known::last_good_for`，冷啟動時兩邊同一個來源）。
+/// 同一段對話（`session`）自己的視窗不用 ASN 用的名字比（本來就由對話編號的判斷擋下）；沒有對話編號、沒有記錄時只用現名。
+/// 開關關著時完全不查 `last_good`，行為與只比現名相同。比名字一律用 `name_gate::same_name`
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) fn name_live_in(live: &[(String, Option<String>)], name: &str, session: &str, show_effective: bool, last_good: impl Fn(&str) -> Option<String>) -> bool {
+    use crate::bridge::name_gate::{effective, same_name};
+    live.iter().any(|(raw, sid)| {
+        if same_name(raw, name) {
+            return true;
+        }
+        match sid.as_deref() {
+            Some(s) if show_effective && s != session => same_name(&effective(raw, last_good(s).as_deref()).name, name),
+            _ => false,
+        }
+    })
+}
+
 /// 接回結果，畫面讀（在資料資料夾）
 pub const STATUS_FILE: &str = "auto-resume.json";
 /// 使用者自己結束 ASN 時留的記號（在機器資料夾）：之後才重開機，就不知道視窗還是不是開著，不接回
@@ -348,7 +368,7 @@ fn after_mux(work_dir: &Path, data_dir: &Path, names: &[String], resume: bool, w
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
     let entries = crash_entries(names, known.entries(), known.archived_names());
     let pre_skipped = archived_skips(names, known.archived_names());
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), opened: Default::default(), cause: why.cause, native: Default::default(), used: Default::default(), pre_skipped };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), opened: Default::default(), cause: why.cause, native: Default::default(), used: Default::default(), pre_skipped };
     resume_entries_why(work_dir, entries, resume, why, &deps, || RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
 }
 
@@ -522,6 +542,8 @@ pub fn probe_window(pid: u32) -> (bool, Vec<String>) {
 #[cfg(feature = "gui")]
 struct RealDeps {
     data_dir: std::path::PathBuf,
+    /// 橋工作資料夾：同名檢查要讀認得的夥伴存檔（known-windows.json）算 ASN 用的名字
+    work_dir: std::path::PathBuf,
     sessions: std::path::PathBuf,
     /// 開出來的視窗的程序編號（名字 → pid），隱藏視窗沒上線時要靠它把視窗顯示出來
     opened: std::sync::Mutex<std::collections::HashMap<String, u32>>,
@@ -584,9 +606,12 @@ impl RealDeps {
     }
 
     /// 同名視窗還活著（名字的判斷維持原樣，用心跳的存活規則）
-    fn live_name(&self, name: &str) -> bool {
-        let live = crate::bridge::roster::read_sessions_with(&self.sessions, crate::heartbeat::session_alive, 0, "").unwrap_or_default();
-        live.iter().any(|w| w.name == name)
+    fn live_name(&self, name: &str, session: &str) -> bool {
+        let live: Vec<(String, Option<String>)> = crate::bridge::roster::read_sessions_with(&self.sessions, crate::heartbeat::session_alive, 0, "").unwrap_or_default().into_iter().map(|w| (w.name, w.session_id)).collect();
+        let show = crate::bridge::name_gate::display_effective();
+        // 開關關著就不讀存檔；讀不到存檔（Known::load 回空）＝沒有記錄，只比現名
+        let known = show.then(|| crate::bridge::known::Known::load(&self.work_dir.join(crate::bridge::known::KNOWN_FILE), crate::heartbeat::now_ms()));
+        name_live_in(&live, name, session, show, |s| known.as_ref().and_then(|k| k.last_good_for(s)))
     }
 }
 
@@ -612,7 +637,7 @@ impl Deps for RealDeps {
     }
     fn live(&self, name: &str, session: &str) -> bool {
         // 對話編號改用共用判斷（session 記錄＋命令列帶 --resume 的程序，手開、被改過名字的視窗也算）；名字維持原判斷
-        already_live(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), self.live_name(name), session)
+        already_live(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), self.live_name(name, session), session)
     }
     fn unclaim(&self, e: &KnownEntry) {
         release_for(&self.used, e);
@@ -678,7 +703,7 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
     if entries.is_empty() {
         return;
     }
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), opened: Default::default(), cause: "", native: Default::default(), used: Default::default(), pre_skipped: Vec::new() };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), opened: Default::default(), cause: "", native: Default::default(), used: Default::default(), pre_skipped: Vec::new() };
     let log_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-auto-resume".into()).spawn(move || {
         deps.sleep(START_DELAY_MS);
@@ -1547,6 +1572,102 @@ mod tests {
         release_for(&used, &e);
         assert!(crate::launch::opening::claim(sid, "新名"), "解除後再登記得到（用舊名解除就會留著登記）");
         crate::launch::opening::release(sid, "新名");
+    }
+
+    // ---- #2498 Q4：開機接回的同名檢查要把「ASN 用的名字」算進去 ----
+
+    const SID_OTHER: &str = "cccccccc-3333-4333-8333-cccccccccccc";
+
+    /// 真的存一份 known-windows.json 再讀回來：對話 `sid` 最後合規的名字是 `good`（時間 100）
+    fn known_with(good: &str, sid: &str) -> (tempfile::TempDir, crate::bridge::known::Known) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut k = crate::bridge::known::Known::default();
+        k.touch(good, "claude", 100);
+        k.set_facts(good, WindowFacts { session: sid.into(), cwd: "D:/w".into(), asn_opened: true, ..Default::default() });
+        let f = dir.path().join(crate::bridge::known::KNOWN_FILE);
+        k.save_if_dirty(&f, 200).unwrap();
+        let back = crate::bridge::known::Known::load(&f, 200);
+        (dir, back)
+    }
+
+    fn win(name: &str, sid: &str) -> Vec<(String, Option<String>)> {
+        vec![(name.to_string(), Some(sid.to_string()))]
+    }
+
+    /// 活視窗現名不合規則、ASN 用的名字是「甲」：接回存檔名「甲」的夥伴要判同名（拿掉 ASN 用的名字那段就紅）
+    #[test]
+    fn _2498_q4_現名不合規_asn_用的名字是甲_接回甲判同名() {
+        let (_d, k) = known_with("甲", SID_OTHER);
+        let live = win("含 空格 的 名字", SID_OTHER);
+        assert!(name_live_in(&live, "甲", SID_2493, true, |s| k.last_good_for(s)), "ASN 用的名字撞上了");
+        // 判同名之後走 run 既有的路徑（跳過、記成「已經開著」，不新增原因），見 已經開著的不重開_也不算接回
+    }
+
+    /// 開關關著：不算第二個名字，行為與只比現名相同（就算存檔有記錄也不看）
+    #[test]
+    fn _2498_q4_開關關著_只比現名_行為不變() {
+        let (_d, k) = known_with("甲", SID_OTHER);
+        let called = std::cell::Cell::new(false);
+        let live = win("含 空格 的 名字", SID_OTHER);
+        assert!(!name_live_in(&live, "甲", SID_2493, false, |s| {
+            called.set(true);
+            k.last_good_for(s)
+        }));
+        assert!(!called.get(), "開關關著連存檔都不查");
+        // 正式值固定關著：真實環境的檢查走的就是這一條
+        assert!(!crate::bridge::name_gate::display_effective());
+    }
+
+    /// 同一段對話自己的視窗不用 ASN 用的名字比（由對話編號的判斷擋，不算撞名）
+    #[test]
+    fn _2498_q4_同一段對話自己的視窗不算撞名() {
+        let (_d, k) = known_with("甲", SID_2493);
+        let live = win("含 空格 的 名字", SID_2493);
+        assert!(!name_live_in(&live, "甲", SID_2493, true, |s| k.last_good_for(s)));
+        // 但別段對話的同一個視窗就算
+        assert!(name_live_in(&win("含 空格 的 名字", SID_2493), "甲", SID_OTHER, true, |s| k.last_good_for(s)));
+    }
+
+    /// 現名本身就是「甲」：照舊判同名（開關開著關著都一樣，自己對話的視窗也一樣照舊）
+    #[test]
+    fn _2498_q4_現名就是甲_照舊判同名() {
+        for show in [false, true] {
+            assert!(name_live_in(&win("甲", SID_OTHER), "甲", SID_2493, show, |_| None));
+            assert!(name_live_in(&win("甲", SID_2493), "甲", SID_2493, show, |_| None));
+            assert!(!name_live_in(&win("乙", SID_OTHER), "甲", SID_2493, show, |_| None));
+        }
+    }
+
+    /// 比名字照 same_name：全形空格與半形空格視為相同
+    #[test]
+    fn _2498_q4_全形與半形空格照_same_name() {
+        assert!(name_live_in(&win("甲\u{3000}乙", SID_OTHER), "甲 乙", SID_2493, false, |_| None));
+        assert!(name_live_in(&win("甲 乙", SID_OTHER), "甲\u{3000}乙", SID_2493, true, |_| None));
+        // 空格不合 ASN 的命名規則，ASN 用的名字不會有空格，所以第二個名字那一邊只會是合規名，照 same_name 比
+        assert!(name_live_in(&win("壞!名", SID_OTHER), "甲", SID_2493, true, |_| Some("甲".to_string())));
+    }
+
+    /// 存檔讀不到、沒有記錄、視窗沒有對話編號：只比現名，不會讓接回失敗
+    #[test]
+    fn _2498_q4_存檔讀不到_只比現名() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = crate::bridge::known::Known::load(&dir.path().join("沒有這個檔"), 1);
+        assert!(!name_live_in(&win("含 空格", SID_OTHER), "甲", SID_2493, true, |s| missing.last_good_for(s)));
+        let bad = dir.path().join(crate::bridge::known::KNOWN_FILE);
+        std::fs::write(&bad, "不是 json").unwrap();
+        let broken = crate::bridge::known::Known::load(&bad, 1);
+        assert!(!name_live_in(&win("含 空格", SID_OTHER), "甲", SID_2493, true, |s| broken.last_good_for(s)));
+        assert!(!name_live_in(&[("含 空格".to_string(), None)], "甲", SID_2493, true, |_| Some("甲".to_string())), "沒有對話編號不猜");
+        assert!(name_live_in(&[("甲".to_string(), None)], "甲", SID_2493, true, |_| None), "現名照比");
+    }
+
+    /// 接線守門：RealDeps 的同名檢查走 name_live_in，開關問 name_gate 的出口
+    #[test]
+    fn 守門_接回的同名檢查算進_asn_用的名字() {
+        let auto = crate::settings::src_scan::prod_source(include_str!("auto_resume.rs"));
+        let seg = auto.split("fn live_name(").nth(1).unwrap().split("\n    }\n").next().unwrap().to_string();
+        assert!(seg.contains("name_live_in(") && seg.contains("display_effective()") && seg.contains("last_good_for("), "{seg}");
+        assert!(!seg.contains("w.name =="), "不准自己寫 == 比名字");
     }
 
     /// 接線守門（拿掉任何一處呼叫要紅）：三條接回路都問 resume_name 出口，不再自己拿存檔名組 -n
