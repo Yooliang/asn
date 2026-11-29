@@ -13,15 +13,15 @@ export const ROSTER_FAIL_ACTION_BUSY = '重試中…'
 export const RETRY_POLLS = 15
 export const STEP_MS = 1000
 
-const failOf = s => s?.roster_fail === true
-const retryingOf = s => s?.roster_retrying === true
-
 /**
  * 橫幅的狀態與觸發。
  * status：() => Promise<橋狀態>；retry：() => Promise<橋狀態>（要求橋馬上重傳一次）；delay：(ms) => Promise（測試可換）
+ * failKey／retryingKey：橋狀態裡哪兩個欄位代表「失敗中」「重試進行中」（預設是名單上傳的；系統告警橫幅〔#2440〕換成自己的兩個欄位，同一套機制不另寫一份）
  * 取不到狀態（舊版後端、橋沒在跑）就不顯示，不吵人。
  */
-export function createRosterFailWatch({ status, retry, reactive = x => x, delay = ms => new Promise(r => setTimeout(r, ms)) }) {
+export function createRosterFailWatch({ status, retry, reactive = x => x, delay = ms => new Promise(r => setTimeout(r, ms)), failKey = 'roster_fail', retryingKey = 'roster_retrying' }) {
+  const failOf = s => s?.[failKey] === true
+  const retryingOf = s => s?.[retryingKey] === true
   const st = reactive({ show: false, retrying: false })
   const apply = s => { st.show = failOf(s) }
   async function refresh() {

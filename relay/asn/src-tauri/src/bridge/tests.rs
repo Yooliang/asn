@@ -102,6 +102,9 @@ struct FState {
     send_truncate: bool,
     /// 寄信請求收到後先等這麼久（毫秒）才回，模擬半通的網路（#1249 第 6 條）
     send_delay_ms: u64,
+    /// 系統告警（system_alert，#2440）收到的每一次請求；sys_alert_script 依序回（狀態碼, 錯誤碼），用完了就回 200
+    sys_alerts: Vec<Value>,
+    sys_alert_script: std::collections::VecDeque<(u16, String)>,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -338,6 +341,13 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 (s.misroute_status, json!({"error": "x"}))
             } else {
                 (200, json!({"ok": true, "notify": "sent"}))
+            }
+        }
+        "system_alert" => {
+            s.sys_alerts.push(body);
+            match s.sys_alert_script.pop_front() {
+                Some((c, e)) if c != 200 => (c, json!({"error": e})),
+                _ => (200, json!({"ok": true, "seq": 7})),
             }
         }
         "outbox_bad_notice" => {
@@ -2572,6 +2582,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
 mod ack_it;
 mod drain_it;
 mod outbox_it;
+mod sys_alert_it;
 mod reply_fail_it;
 mod aegis_it;
 mod engines_it;
