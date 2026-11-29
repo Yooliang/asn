@@ -1,15 +1,11 @@
 {
-  "version": "0.2.109",
-  "notes": "- 修正：從手機替電腦重新登入 Claude 時，認得新版 Claude 的登入網址\n- 修正：重啟或喚醒接回時，不會再把夥伴的名字改回舊名\n- 修正：名字不合規則的夥伴，接回時會改回原本的名字\n- 修正：有一位夥伴的名字太長（超過 60 字）時，不會再讓這台電腦的所有夥伴從手機上消失；只有那一位暫時不會出現，並會在那位夥伴的視窗裡提醒改名\n- 修正：夥伴名字太長時，不會再讓這台電腦的夥伴編號同步整個停掉\n- 修正：在視窗裡把夥伴改成不合規則的名字時，畫面和那個視窗會當下提醒；改標題被拒時也會講出原因",
-  "pub_date": "2026-11-28T21:24:45.136Z",
+  "version": "0.2.110",
+  "notes": "- 修正：用手機看另一台電腦的畫面時，如果那台讀不到畫面而中斷，手機會說明原因，不會再一直停在「等那台電腦回應」\n- 修正：這台電腦的夥伴名單一直傳不上去時，電腦版主畫面上方會出現提醒，也可以直接按「重試」\n- 改善：夥伴讀群組前面的訊息時，系統寫的訊息（例如有人加入群組）會特別標出來，不會跟一般發言混在一起",
+  "pub_date": "2026-11-29T05:40:54.132Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9WSmt0Z0JSYlZESlc5U2UzS0tKM0RYemEwKzdGVFc1RWVGeE9MWXc3QnpnSXZZL3U4anVRVFc2UGdYc25TVEZjNm1hNkl0eTJDZ25aMTlzNmhTb3dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTAxMDg0CWZpbGU6QVNOXzAuMi4xMDlfeDY0LXNldHVwLmV4ZQpJUlFRRmpOckJqaTRoRTEyWm92bnhrdXM0TWU0ZFljcUx1YVFPdHg3bWVjd0drejR3emttZVV4dFpaVmNmeTNFYU9QbG9HNVh0WHp2dTQvVHJqWUVBUT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.109_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjZveTNxZUM2dXgwdFU3YUNwdmpzYmJ5dzFMcUtuR1FIeHRJcmdqNVZ4SVdXVjNNNnBJMDFEQ0VPZU1nWjJ1NVhNRnFsdXhVMmVZQ21Dd1pBOEV1S3dJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTAxNzEyCWZpbGU6QVNOXzAuMi4xMDlfYW1kNjQuQXBwSW1hZ2UKOFlCTGI2MTRTbnNoNWZvMENLN0svZU9Db3BVeTMxcDZvbTkwOFNkOFJ2dnRHdENQTVU5ZXdMUWFBbUxpZnNwa2hHSmlPZlpwZmJIOUg4VlhwdTh2Q3c9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.109_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjcwVFI2RVpuRnB6b1hrUmd5eWx6aW5CaDVQbDhjdEgzSzlveWpjUWxKWDErYkNMMzE2Y3dhZ0xlMURVZEM5U1ZzUjNWWUJ4QlNwYUhjR0o3eG0ydkFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTMwODUzCWZpbGU6QVNOXzAuMi4xMTBfeDY0LXNldHVwLmV4ZQpsMW1VeWpQNmtsd2RuUElTL0wzc0k5WnFtVlROZTNDcGkyaTRYUExuaGJSKzZuS043UzZxSUVSRFdYaDF1bWtib0FGbjNNSVlXdDFvUzZJSmJtTmtBUT09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.2.110_x64-setup.exe"
     }
   }
 }
