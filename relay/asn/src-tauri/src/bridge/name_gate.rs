@@ -294,22 +294,31 @@ mod tests {
     /// 現名與 ASN 用的名字才是同一把鎖；#1908「換班等待中按關閉」的出口靠兩邊鍵相同
     #[test]
     fn 守門_互斥鍵只經_lock_key() {
-        let lock_key = fn_body("bridge/partner_ops.rs", "fn lock_key(");
-        assert!(lock_key.contains("effective_of_raw("), "lock_key 要先經對照表換成 ASN 用的名字");
-        assert!(fn_body("bridge/partner_ops.rs", "fn take_turn(").contains("self.lock_key("), "搶操作位的鍵要問 lock_key");
-        assert!(fn_body("bridge/partner_ops.rs", "fn command_blocking(").contains("self.lock_key("), "斜線指令與一般操作共用同一份 inflight，鍵也要問 lock_key");
-        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &self.lock_key("), "換班等待的鍵要問 lock_key");
-        assert!(fn_body("bridge/partner_ops.rs", "fn begin(").contains("take_turn("), "begin 搶位只經 take_turn");
-        // 寫入口只有這幾處：自己 insert／HandingGuard::new 都不准另外出現
-        assert!(fn_body("bridge/partner_ops/dup.rs", "fn close_dup(").contains("self.lock_key("), "信件來的關掉重複視窗也共用同一份 inflight，鍵要問 lock_key");
+        // 鍵是「找到的視窗身分」（對話編號、程序編號），不是名字對照表的快照（#2498 第 10 項）：名字只在找不到視窗時當退路
+        let ident = fn_body("bridge/partner_ops.rs", "fn window_ident(");
+        assert!(ident.contains("self.live_hits(") && ident.contains("identity_key("), "window_ident 要用找到的視窗算身分鍵");
+        assert!(ident.contains("self.name_key("), "找不到視窗才退回名字鍵");
+        assert!(fn_body("bridge/partner_ops.rs", "fn lock_key_of(").contains("identity_key("), "已有目標視窗時也用同一種身分鍵");
+        let name_key = fn_body("bridge/partner_ops.rs", "fn name_key(");
+        assert!(name_key.contains("effective_of_raw("), "退路的名字鍵要經對照表換成 ASN 用的名字");
+        let claim = fn_body("bridge/partner_ops.rs", "fn claim(");
+        assert!(claim.contains("id.key") && claim.contains("id.name_key"), "搶位要身分鍵與名字鍵一起看、一起佔");
+        assert!(fn_body("bridge/partner_ops.rs", "fn take_turn_with(").contains("self.claim("), "一般操作搶位只經 claim");
+        assert!(fn_body("bridge/partner_ops.rs", "fn command_blocking(").contains("self.window_ident(") && fn_body("bridge/partner_ops.rs", "fn command_blocking(").contains("self.claim("), "斜線指令與一般操作共用同一份 inflight，一樣先算視窗身分再 claim");
+        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &self.lock_key_of("), "換班等待的鍵要問 lock_key_of（與搶位同一種身分）");
+        let begin = fn_body("bridge/partner_ops.rs", "fn begin(");
+        assert!(begin.contains("window_ident(") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 先算視窗身分再搶位，做完 release");
+        // 寫入口只有這幾處：自己動 inflight／HandingGuard::new 都不准另外出現
+        let close_dup = fn_body("bridge/partner_ops/dup.rs", "fn close_dup(");
+        assert!(close_dup.contains("self.window_ident(") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight");
         // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
-        let ops_inflight: BTreeMap<String, usize> = counts(&["inflight.lock().unwrap().insert("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
-        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops.rs", 2), ("bridge/partner_ops/dup.rs", 1)]), "PartnerOps 的 inflight 寫入處變了（take_turn、command_blocking、close_dup）");
+        let ops_inflight: BTreeMap<String, usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
+        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
         assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops.rs", 1)]));
         // 鍵不准再直接拿手機給的名字轉小寫
         for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
             let body = fn_body(file, sig);
-            assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：請問 lock_key");
+            assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：請問 window_ident");
         }
     }
 

@@ -41,13 +41,13 @@ impl PartnerOps {
 
     /// 關掉同名視窗中指定的那一個。回（成功與否, 給寄件人看的短句）
     pub(crate) fn close_dup(&self, name: &str, pid: u32) -> (bool, String) {
-        // 與一般操作、斜線指令同一把鎖：現名或 ASN 用的名字叫都一樣（#2498 3c-2，鍵只經 lock_key）
-        let key = self.lock_key(name);
-        if !self.inflight.lock().unwrap().insert(key.clone()) {
+        // 與一般操作、斜線指令同一把鎖：視窗身分相同就是同一把（#2498 第 10 項，鍵只經 window_ident／claim）
+        let id = self.window_ident(name);
+        if !self.claim(&id) {
             return (false, "這個視窗正在處理上一個操作，請稍後再試".into());
         }
         let r = self.close_dup_turn(name, pid);
-        self.inflight.lock().unwrap().remove(&key);
+        self.release(&id);
         r
     }
 
