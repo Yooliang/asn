@@ -338,12 +338,13 @@ mod tests {
         assert!(decide.contains("source_confirmed("), "換名前要先做來源與新鮮度確認");
         assert!(decide.contains("name_taken_elsewhere("), "換名前要確認名字沒被別的視窗佔用");
         let source = fn_body("cli/caller.rs", "fn source_confirmed(");
-        for need in ["env.started)(", "env.alive)(", "started_confirm", "window_started", "bridge_started"] {
+        for need in ["env.started)(", "env.alive)(", "env.is_asn)(", "started_confirm", "window_started", "bridge_started"] {
             assert!(source.contains(need), "來源確認要核對 {need}");
         }
         let taken = fn_body("cli/caller.rs", "fn name_taken_elsewhere(");
         assert!(taken.contains("name_in_use_by_live_window("), "撞名確認重用既有的出口，不另寫一份");
-        assert!(taken.contains("name_files::all("), "撞名確認要掃別的視窗的對照檔");
+        assert!(taken.contains("name_files::scan("), "撞名確認要掃別的視窗的對照檔（含讀不懂的份數）");
+        assert!(taken.contains("pi_windows_unreadable("), "撞名確認要看 pi 登記資料夾讀不讀得懂");
         let in_use = fn_body("cli/caller.rs", "fn name_in_use_by_live_window(");
         assert!(in_use.contains("same_name("), "「同名」只有 same_name 一份判斷");
         assert!(!in_use.contains("== name"), "不准自己拿 == 比名字");
