@@ -20,6 +20,7 @@ import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra } from "../_shared/inbox_hold.ts";
 import { parseMisrouteNotice } from "../_shared/misroute_notice.ts";
 import { handleBridgeNotice } from "../_shared/bridge_notice.ts";
+import { handleSystemAlert } from "../_shared/system_alert.ts";
 import { parseWaitingNotice } from "../_shared/waiting_notice.ts";
 import { handleMuxResumeNotice, parseCompactNotice, parseMuxDownNotice } from "../_shared/mux_down_notice.ts";
 import { parseNodeMismatchNotice } from "../_shared/node_mismatch_notice.ts";
@@ -452,6 +453,11 @@ async function handle(req: Request): Promise<Response> {
   // 橋自己寄的通知（#848 PR-D）：後台以「ASN 通知」回覆寄給這台的那封信；收件人與寄件名由資料庫決定，跨帳號回 409 由橋照舊寄
   if (action === "bridge_notice" && req.method === "POST") {
     const r = await handleBridgeNotice({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
+    return json(r.status, r.body);
+  }
+  // 系統告警（#2449）：節點往自己擁有者的群組寫一則灰色系統訊息；句子、前綴、清理與限流由資料庫決定，節點一律是金鑰所屬的 me.id
+  if (action === "system_alert" && req.method === "POST") {
+    const r = await handleSystemAlert({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
     return json(r.status, r.body);
   }
   // 核對轉交對象：收發室把信轉交錯了視窗，後台寄固定內文的通知給這個節點的擁有者（節點一律是金鑰所屬的 me.id）。失敗只記 warn，不影響轉交
