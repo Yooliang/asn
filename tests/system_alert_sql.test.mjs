@@ -35,7 +35,7 @@ test('靜態：在交易內、不刪資料、只授權後台角色、時間戳�
   assert.match(code, /grant execute on function public\.asn_relay_system_alert\([^)]*\) to service_role;/)
   assert.doesNotMatch(code, /asn_relay_send_notice|notice:/, '不走通知信')
   assert.ok(MIG > '20261129100000_auto_apply_skip_leave.sql', '時間戳比最新的 migration 新')
-  assert.equal(files.filter(f => f >= MIG).join(), MIG, '這支是最新的一支')
+  assert.ok(files.includes(MIG), '這支在 migrations 裡') // 不寫死「我是最新的一支」：會被下一張 migration 撞壞（開發紀律六.4）
   assert.ok(fs.existsSync(DOWN), '有回復檔')
 })
 

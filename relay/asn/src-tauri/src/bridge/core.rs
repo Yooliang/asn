@@ -1507,6 +1507,10 @@ impl Core {
             if hold.is_some() {
                 body["inbox_hold_count"] = json!(self.quota_held_total());
             }
+            // 扣信種類（登入失效 auth／額度 quota）：跟著暫停值一起附，暫停開始那一包後台才寄得出對的通知；沒暫停不帶
+            if let Some(k) = self.inbox_hold_kind() {
+                body["inbox_hold_kind"] = json!(k);
+            }
             if cap_due {
                 body["inbox_hold_capped"] = json!(true);
             }
