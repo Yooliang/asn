@@ -9,6 +9,7 @@
 //   noreply  電腦一直沒接手：超過 90 秒才顯示「這台電腦沒有回應」
 //   （等待時間用「注入腳本把這個頁面的 Date.now 往前推」縮短，只在探測自己的頁面生效；點擊都是真的，正式程式沒有任何可改等待時間的入口）
 //   healthy  電腦回報目前登入正常：顯示「不需要重新登入」
+//   done     重新登入成功：成功畫面寫那台的 Claude 可以正常用了，不提扣信
 //   already  後台說已經有進行中的要求：第 1 步明說
 // 探測原始碼是字串，裡面不寫反斜線
 
@@ -120,8 +121,14 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   } else if (KIND === 'healthy') {
     const d = await stepIs('ok', 100);
     if (!d || !d.textContent.includes('不需要重新登入') || !d.textContent.includes('這台電腦的 Claude 目前登入正常，不需要重新登入')) return { ok: false, why: '電腦回報登入正常，抽屜沒有說不需要重新登入：' + drawer()?.textContent };
-    if (d.textContent.includes('扣著的信開始送出')) return { ok: false, why: '沒有重新登入就不該說扣著的信開始送出' };
+    if (d.textContent.includes('扣著') || d.textContent.includes('可以正常用了')) return { ok: false, why: '沒有重新登入就不該說重新登入成功的話：' + d.textContent };
     if (bottom() !== '(取消) (上一步) 完成') return { ok: false, why: '完成畫面的按鈕：' + bottom() };
+  } else if (KIND === 'done') {
+    const d = await stepIs('ok', 100);
+    if (!d || !d.textContent.includes('登入好了') || !d.textContent.includes('那台的 Claude 可以正常用了')) return { ok: false, why: '成功畫面的字不對：' + drawer()?.textContent };
+    if (d.textContent.includes('扣著')) return { ok: false, why: '成功畫面不提扣信（不一定在扣）：' + d.textContent };
+    if (bottom() !== '(取消) (上一步) 完成') return { ok: false, why: '完成畫面的按鈕：' + bottom() };
+    if (same('成功畫面')) return { ok: false, why: same('成功畫面') };
   } else if (KIND === 'already') {
     if (!(await wait(() => drawer() && drawer().textContent.includes('這台電腦已經有一個進行中的要求'), 80))) return { ok: false, why: '後台說已經有進行中的要求，抽屜沒有明說：' + drawer()?.textContent };
   }
@@ -139,12 +146,14 @@ const CASES = [
   { name: 'm-relogin-noreply', kind: 'noreply', shot: 'm-relogin-noreply.png' },
   { name: 'm-relogin-healthy', kind: 'healthy', shot: 'm-relogin-healthy.png' },
   { name: 'm-relogin-already', kind: 'already', shot: 'm-relogin-already.png' },
+  { name: 'm-relogin-done', kind: 'done', shot: 'm-relogin-done.png' },
 ]
 
 // 電腦（Q）對這次要求的回報；沒有就是一直沒接手
 const statusOf = kind => {
   const at = new Date().toISOString()
   if (kind === 'failed') return { nodes: [{ id: 'Q', setup: { state: 'failed', detail: NOT_INSTALLED, replaced: null, at } }] }
+  if (kind === 'done') return { nodes: [{ id: 'Q', setup: { state: 'done', detail: 'Claude Code 2.1.0 已安裝並登入', replaced: null, at } }] }
   if (kind === 'healthy') return { nodes: [{ id: 'Q', setup: { state: 'done', detail: LOGIN_OK, replaced: null, at } }] }
   if (kind === 'already') return { nodes: [{ id: 'Q', setup: { state: 'taken', detail: null, replaced: null, at } }] }
   return { nodes: [] }

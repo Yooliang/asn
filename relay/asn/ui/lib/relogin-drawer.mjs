@@ -32,7 +32,7 @@ export const DRAWER_TEXT = Object.freeze({
   signing: label => `${label} 登入中`,
   signingNote: '授權碼已送出、收不回來；結果出來會提示你',
   ok: '登入好了',
-  okNote: '扣著的信開始送出',
+  okNote: '那台的 Claude 可以正常用了',
   healthy: '不需要重新登入',
   fail: '沒登入成功',
   wrongCode: '授權碼不對，請重新開登入頁',

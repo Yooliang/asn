@@ -344,7 +344,7 @@ test('#2557 畫面：七種畫面的字與三顆按鈕', async () => {
     ['open', ['用 someone@example.com 登入', '開啟登入頁', 'claude.com ・ 核對碼 c156-67ee ・ 剩 8:43'], '取消 (上一步) 下一步'],
     ['code', ['貼上授權碼', DRAWER_TEXT.codeHint, '從剪貼簿貼上', '剩 8:43', 'type="password"'], '取消 上一步 下一步'],
     ['signing', ['家用 登入中', DRAWER_TEXT.signingNote], '先關掉 (上一步) (下一步)'],
-    ['ok', ['登入好了', '扣著的信開始送出'], '(取消) (上一步) 完成'],
+    ['ok', ['登入好了', '那台的 Claude 可以正常用了'], '(取消) (上一步) 完成'],
     ['fail', ['沒登入成功', '授權碼無效或已過期'], '取消 (上一步) 重來'],
   ]
   for (const [step, texts, buttons] of cases) {
@@ -354,7 +354,8 @@ test('#2557 畫面：七種畫面的字與三顆按鈕', async () => {
     assert.equal((html.match(/<i class="[^"]*\bon\b/g) ?? []).length, { prepare: 1, open: 2, code: 3 }[step] ?? 4, step)
   }
   const healthy = await draw({ ...base, step: 'ok', healthy: true })
-  assert.ok(healthy.includes('不需要重新登入') && !healthy.includes('扣著的信開始送出'))
+  assert.ok(healthy.includes('不需要重新登入') && !healthy.includes(DRAWER_TEXT.okNote))
+  assert.ok(!(await draw({ ...base, step: 'ok' })).includes('扣著'), '扣不扣信不一定，成功畫面不提')
   assert.equal(await draw({ ...base, active: false }), '<!---->')
 })
 
