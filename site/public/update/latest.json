@@ -1,15 +1,11 @@
 {
-  "version": "0.2.110",
-  "notes": "- 修正：用手機看另一台電腦的畫面時，如果那台讀不到畫面而中斷，手機會說明原因，不會再一直停在「等那台電腦回應」\n- 修正：這台電腦的夥伴名單一直傳不上去時，電腦版主畫面上方會出現提醒，也可以直接按「重試」\n- 改善：夥伴讀群組前面的訊息時，系統寫的訊息（例如有人加入群組）會特別標出來，不會跟一般發言混在一起",
-  "pub_date": "2026-11-29T05:40:54.132Z",
+  "version": "0.2.111",
+  "notes": "- 改善：「Claude 登入失效」「夥伴要重新登入」「信先扣住」這幾則通知，點下去會直接帶到那台電腦，可以在那裡重新登入\n- 改善：電腦因為 Claude 登入失效而先扣住信時，會馬上更新帳號狀態，手機不用再等幾分鐘才看到要重新登入",
+  "pub_date": "2026-11-29T08:25:25.515Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjcwVFI2RVpuRnB6b1hrUmd5eWx6aW5CaDVQbDhjdEgzSzlveWpjUWxKWDErYkNMMzE2Y3dhZ0xlMURVZEM5U1ZzUjNWWUJ4QlNwYUhjR0o3eG0ydkFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTMwODUzCWZpbGU6QVNOXzAuMi4xMTBfeDY0LXNldHVwLmV4ZQpsMW1VeWpQNmtsd2RuUElTL0wzc0k5WnFtVlROZTNDcGkyaTRYUExuaGJSKzZuS043UzZxSUVSRFdYaDF1bWtib0FGbjNNSVlXdDFvUzZJSmJtTmtBUT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.110_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjkxZFlvL2lueXFIK0JJMG9NTjZWbWtHM21lUmFKRm9UTFhtb0htMkRnbG1ET05sam5uZEpBbm8rMG13NW1RYzhScjhzdFhNZ1gwTTdhS2hXbDZUeVFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTMxNDM2CWZpbGU6QVNOXzAuMi4xMTBfYW1kNjQuQXBwSW1hZ2UKLzhxcVFQWWVvUlFoYnN0bGEvQlphVmpJOEtjalVaZnFOYUwwc0lNNzV4WjU4dXRQeWJmYjBEdFZvZWxuTjJoRk95b0NMdzQ0RmJjU2pxM2hrUTRUQ2c9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.110_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNNU2U5Z09WY3Y2WjBYRGRhQ0I5KzYxaXovU2FyaXNOaEdka1FocHY1ZkpvdkpDWEVSQ3VSUGdLTXVxc1dCQjVrRExSdHVZSlRSMzhwV2xWSUhkQncwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTQwNzI1CWZpbGU6QVNOXzAuMi4xMTFfeDY0LXNldHVwLmV4ZQpyWWx0c2VMclFURm93M2lhRzI0ZWpoenpGVzFxVWFZNWdWS3M3U25FQW5QZm4zRGltS1AwZDNRUC9jWVM4VmhWU1dwZzY4dDV5SzNRU3NXOCtsZHRCUT09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.2.111_x64-setup.exe"
     }
   }
 }
