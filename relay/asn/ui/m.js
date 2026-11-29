@@ -112,13 +112,14 @@ import { AsnNotifyPanel, notifyItems } from './parts/notify-panel.mjs'
 import { AsnLookPanel, lookItems } from './parts/look-panel.mjs'
 import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from './lib/look-info.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from './parts/update-panel.mjs'
+import { AsnProfilePanel } from './parts/profile-panel.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, phoneGuide, phoneGuideList } from './lib/mobile-guides.mjs'
 import { ACCT_SETTING_KEYS, mobileSettingRows, mobileSettingTitle } from './lib/mobile-settings.mjs'
 import { PAGE_TAB, FOURTH_KEEP_MS, LEAVE_ASK_TEXT, acctPage, fourthExpired, fourthMsLeft, guidePage, launchPage, needsLeaveAsk, pageIcon, settingPage } from './lib/mobile-fourth.mjs'
 import { createLeaveAsk, createMobileNav, pageTitle } from './lib/mobile-nav.mjs'
 import { alignDeviceName, followSelfRename } from './lib/device-rename.mjs'
 import { renameDevice, setDeviceNameOnboard, syncPendingDeviceName } from './lib/device-rename.mjs'
-import { checkAiWakeLimit, AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from './lib/ai-wake-limit.mjs'
+import { checkAiWakeLimit } from './lib/ai-wake-limit.mjs'
 import { GuideDoc } from './lib/guide-doc.mjs'
 import { loginUnsealedNote } from './lib/mobile-login-seal.mjs'
 
@@ -855,6 +856,7 @@ const app = createApp({
     const lookList = lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout = ATTRS_ANDROID.layout, setSkin = k => { prefs.skin = k }, fixedLook = MOBILE_FIXED_LOOK
     // 「更新」頁：項目由手機的能力表（shellSelfUpdate）算出；Play 安裝的版本不能自己更新（外殼的 selfUpdateEnabled＝upd.enabled，執行時才知道），所以 selfInstall 跟著它變
     const updateList = computed(() => updateItems(capsAndroid, { selfInstall: !!upd.enabled })), updateLayout = ATTRS_ANDROID.layout
+    const profileLayout = ATTRS_ANDROID.layout   // 「個人」頁版面（手機是 stack；大頭貼選檔後的流程仍在 pickAvatar，元件只畫畫面）
     const setAutoUpdate = on => { prefs.autoUpdate = on }
     const aboutLayout = ATTRS_ANDROID.layout, aboutLogViewer = ABOUT_LOG_VIEWER.mobile   // 「關於」頁版面與「記錄」卡（手機沒有，見設定值清單 open-ui-log 那一列）
     // 官網、隱私權政策開瀏覽器（openAboutLink）；版本紀錄＝「更新」頁（openSetting('update')）、使用指引＝指引頁（openGuides），都在 App 內；事件在 m.html 的 asn-about-panel 上接
@@ -1794,7 +1796,7 @@ const app = createApp({
     }
 
     // 「我」：大頭貼（裁成正方形縮成 96×96 上傳）。設備名稱不在這裡改（#1803）：只有設備頁一個改名入口，這裡一行連結帶過去
-    const avBusy = ref(false), avMsg = ref(''), avFile = ref(null)
+    const avBusy = ref(false), avMsg = ref('')
     const selfHasUpload = computed(() => isAvatarDataUrl(avatars.value[info.node]))
     const say = t => { avMsg.value = t; setTimeout(() => { if (avMsg.value === t) avMsg.value = '' }, 6000) }
     const avApi = { toDataUrl: avatarFromFile, setAvatar: v => core.setSelfAvatar(v) }
@@ -1853,7 +1855,7 @@ const app = createApp({
       eventHub: core?.hub ?? null,   // 終端畫面的事件走這座（#2038 PR-6）；沒登入時 core 是 null，但終端元件只在登入後的對話頁才渲染
       itemIcon, isDangerItem, tabIcon, tabIconOf,
       mobileRemoteViewApi, mobileRemoteInputApi, selfNode: computed(() => info.node),   // 看別台電腦夥伴的終端（案 A：對話頁「訊息／終端」切換）、在下方輸入框打字（#1378）；發起先過生物辨識，不能用電腦版的 remoteViewApi／remoteInputApi
-      onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, sealNote, nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake, AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE,
+      onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, sealNote, nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake,
       screen, fatal, login, loginNote, PROVIDERS, canStart, startLogin, cancelLogin, reloginBar, dismissReloginBar, goLogin, backFromLogin,
       upd, updText: computed(() => bannerText(upd)), updButton: computed(() => buttonLabel(upd)), startUpdate, checkUpdate, sideloadLast: sideloadLastText(bridge),
       pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, closePage, myName, meForChat, lastOf,
@@ -1871,7 +1873,7 @@ const app = createApp({
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
       friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, sendAttachTo, loadOlder, refreshAll,
       cloud, cloudSt, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
-      settingRows, settingCat, settingTitle, openSetting, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, setAutoUpdate, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
+      settingRows, settingCat, settingTitle, openSetting, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, profileLayout, setAutoUpdate, avBusy, avMsg, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
     }
   },
 })
@@ -1892,6 +1894,7 @@ app.component('AsnAboutPanel', AsnAboutPanel)
 app.component('AsnNotifyPanel', AsnNotifyPanel)
 app.component('AsnLookPanel', AsnLookPanel)
 app.component('AsnUpdatePanel', AsnUpdatePanel)
+app.component('AsnProfilePanel', AsnProfilePanel)
 app.component('AsnReleaseLog', AsnReleaseLog)
 for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
 app.mount('#app')

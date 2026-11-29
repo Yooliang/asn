@@ -25,7 +25,9 @@ test('電腦版、手機版設定頁與外殼指令都接上同一個設定', ()
   assert.match(login, /checkAiWakeLimit/); assert.match(login, /authApi\.setAiWakeLimit/); assert.match(login, /authApi\.getAiWakeLimit/)
   assert.match(login, /AI_WAKE_LIMIT_LABEL/)
   assert.match(mjs, /checkAiWakeLimit/); assert.match(mjs, /authApi\.setAiWakeLimit/); assert.match(mjs, /authApi\.getAiWakeLimit/)
-  assert.match(mhtml, /AI_WAKE_LIMIT_LABEL[\s\S]{0,200}v-model="wakeDraft"/)
+  // 手機的輸入框改由共用元件 AsnProfilePanel 畫（#1763 C5）：元件放字、數字框，殼把 wakeDraft、commitWake 接進去
+  assert.match(read('../ui/parts/profile-panel.mjs'), /AI_WAKE_LIMIT_LABEL[\s\S]{0,200}v-model="wakeModel"[^>]*@change="\$emit\('commit-wake'\)"/)
+  assert.match(mhtml, /<asn-profile-panel[^>]*v-model:wake-draft="wakeDraft"[^>]*@commit-wake="commitWake"/)
   assert.match(tauri, /'auth_ai_wake_limit_get'/); assert.match(tauri, /'auth_ai_wake_limit_set'/)
   // 兩份指令清單（桌面、安卓）都要註冊
   assert.equal(lib.split('account::auth_ai_wake_limit_get').length - 1, 2); assert.equal(lib.split('account::auth_ai_wake_limit_set').length - 1, 2)
