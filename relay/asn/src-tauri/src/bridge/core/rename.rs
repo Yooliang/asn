@@ -57,6 +57,7 @@ pub(super) fn detect_renames(prev: &[Seen], cur: &[Seen]) -> Vec<Change> {
     let mut out = Vec::new();
     for c in cur {
         let Some(p) = prev.iter().find(|p| p.pid == c.pid) else { continue };
+        // 刻意逐字比對，不用 same_name：全形與半形空格互改也要當成改名（測試：偵測改名逐字比對_全形與半形空格互改分得出來）
         if p.name == c.name {
             continue;
         }
@@ -318,6 +319,19 @@ mod tests {
         let prev = vec![seen(1, Some(10), "s1", "甲"), seen(2, Some(20), "s2", "乙")];
         let cur = vec![seen(1, Some(10), "s1", "丙"), seen(2, Some(20), "s2", "乙"), seen(3, Some(30), "s3", "新")];
         assert_eq!(detect_renames(&prev, &cur), vec![Change { pid: 1, old: "甲".into(), new: "丙".into(), verdict: Verdict::Go }]);
+    }
+
+    /// 偵測改名刻意用逐字比對（不用 `name_gate::same_name`）：全形空格與半形空格互改，終端標題、known 的鍵都是逐字的，
+    /// 得當成改名搬過去（#2498 雲端裁決 Q2）。改成 same_name 就會漏掉這種改名而紅
+    #[test]
+    fn 偵測改名逐字比對_全形與半形空格互改分得出來() {
+        let prev = vec![seen(1, Some(10), "s1", "甲 乙")];
+        let to_full = detect_renames(&prev, &[seen(1, Some(10), "s1", "甲\u{3000}乙")]);
+        assert_eq!(to_full, vec![Change { pid: 1, old: "甲 乙".into(), new: "甲\u{3000}乙".into(), verdict: Verdict::Go }], "半形改全形：算改名");
+        let prev_full = vec![seen(1, Some(10), "s1", "甲\u{3000}乙")];
+        let to_half = detect_renames(&prev_full, &[seen(1, Some(10), "s1", "甲 乙")]);
+        assert_eq!(to_half.len(), 1, "全形改半形：算改名");
+        assert!(crate::bridge::name_gate::same_name("甲 乙", "甲\u{3000}乙"), "前提：同名判斷會把兩者當同一個，所以這裡不能用它");
     }
 
     /// 條件 1：同一個視窗換了對話（/clear、接續別段，sessionId 變了）的決定——

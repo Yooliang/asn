@@ -19,7 +19,8 @@ use super::core::BridgeLog;
 use super::corrlog::{CorrLog, Dir, Entry};
 use super::engines::acp_admin::AcpAdmin;
 use super::roster;
-use crate::launch::config::{canonical_launch_cwd, check_launch, valid_partner_name, LaunchConfig, LaunchReq};
+use crate::bridge::name_gate::{is_compliant, same_name};
+use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
 use crate::launch::console;
 use crate::launch::switch::{self, Os, Plan, Proc, SwitchRunReq, Timing};
 use crate::relay::Relay;
@@ -656,7 +657,7 @@ impl PartnerOps {
     /// 內建通道工作者之間（含名冊裡沒開起來的）的撞名、能不能改（設定檔裡的、沒對話的、已停止的）由工作者管理入口判斷
     fn rename_acp(&self, op: &Op, acp: &dyn AcpAdmin) -> OpResult {
         let new = op.new_name.trim();
-        if !valid_partner_name(new) {
+        if !is_compliant(new) {
             return failed(super::engines::acp_admin::BAD_NAME);
         }
         if new.eq_ignore_ascii_case(&op.name) {
@@ -743,10 +744,10 @@ impl PartnerOps {
     /// 實際改名由 pi 的 ASN 擴充做（pi.setSessionName＋記一筆「ASN 改過名」，重開後還在）；擴充太舊回「請更新擴充」
     fn rename_pi(&self, op: &Op) -> OpResult {
         let new = op.new_name.trim();
-        if !valid_partner_name(new) {
+        if !is_compliant(new) {
             return failed("新名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭");
         }
-        if new == op.name {
+        if same_name(new, &op.name) {
             return failed("新名字和現在的一樣");
         }
         if !self.env.allow_remote() {
@@ -833,7 +834,7 @@ impl PartnerOps {
         };
         // 名字與資料夾：照開新夥伴的檢查（白名單、名字規則、每小時上限）；同台已有同名的就拒絕
         let name = if op.new_name.trim().is_empty() { pa::default_name(&found.cwd) } else { op.new_name.trim().to_string() };
-        if !valid_partner_name(&name) {
+        if !is_compliant(&name) {
             return failed("新名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭");
         }
         let config = match self.env.launch_config() {
@@ -1565,10 +1566,10 @@ impl PartnerOps {
 
     fn rename(&self, op: &Op, t: switch::Target) -> OpResult {
         let new = op.new_name.as_str();
-        if !valid_partner_name(new) {
+        if !is_compliant(new) {
             return failed("新名字不合規則");
         }
-        if new == t.name {
+        if same_name(new, &t.name) {
             return failed("新名字和目前的一樣");
         }
         // 現名或 ASN 用的名字撞到別的活視窗都不行；目標自己的 ASN 用的名字不算（改成它正是離開「名字待改」的做法）
@@ -1635,7 +1636,7 @@ impl PartnerOps {
         if !roster::valid_sid(sid) {
             return failed("這位夥伴沒有可接回的對話編號，只能開新的夥伴");
         }
-        if !valid_partner_name(name) {
+        if !is_compliant(name) {
             return failed("視窗名格式不對，無法喚醒");
         }
         if (self.protect)(name, 0) {
@@ -1845,7 +1846,7 @@ impl PartnerOps {
     /// → 關掉前任（沿用既有安全規則）→ 同名開新 session（不帶 --resume），第一句話指向前任對話紀錄與交接檔
     fn handover(&self, op: &Op, t: switch::Target) -> OpResult {
         // 入口檢查：視窗現在的名字不合規則就不換班（還沒請前任寫交接、也沒動任何視窗）；不放名字原文，原因寫 log
-        if !crate::launch::resume_name::usable_name(&t.name) {
+        if !is_compliant(&t.name) {
             self.log.line(&format!("partner_op handover refused: window name is not valid, session={}", t.session_id));
             return failed(crate::launch::resume_name::NAME_RULE_TEXT);
         }
@@ -1970,7 +1971,7 @@ pub(crate) fn resume_argv(cfg: &LaunchConfig, projects: &Path, cwd: Option<&str>
     let id = crate::launch::auto_resume::claude_profile(cfg).ok_or_else(|| "這台電腦沒有可用的 Claude 啟動設定".to_string())?;
     let rn = crate::launch::resume_name::resume_name(projects, sid, cwd, name);
     // 換 {name} 與組參數前再驗一次：放進參數的名字一定要過規則；存檔名也不合規則就不開（白話原因，不放名字原文）
-    if !crate::launch::resume_name::usable_name(&rn.name) {
+    if !is_compliant(&rn.name) {
         return Err(crate::launch::resume_name::NAME_RULE_TEXT.to_string());
     }
     let req = crate::launch::config::LaunchReq { profile: &id, name: &rn.name, cwd: cwd.unwrap_or_default().to_string() };

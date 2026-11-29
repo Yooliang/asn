@@ -35,7 +35,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 這位夥伴的終端狀態。名字不合夥伴名規則、沒開共用終端模式、對照表裡沒有它：確定不在
     pub fn partner_term_state(&self, name: &str) -> TermStateInfo {
         let gone = |why: &str| TermStateInfo { state: TermState::Gone, reason: why.to_string() };
-        if !self.use_mux || !crate::launch::config::valid_partner_name(name) {
+        if !self.use_mux || !crate::bridge::name_gate::is_compliant(name) {
             return gone("不在共用終端服務裡");
         }
         let g = self.inner.lock().unwrap();

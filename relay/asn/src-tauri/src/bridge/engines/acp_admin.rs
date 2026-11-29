@@ -130,7 +130,7 @@ impl AcpAdminImpl {
 
     /// 改名前的檢查（握著工作者清單時呼叫，什麼都不動）：回 (在清單裡的位置, 從哪份名冊來)
     fn rename_check(&self, ws: &[(String, WorkerHandle)], name: &str, new_name: &str) -> Result<(usize, Roster), String> {
-        if !crate::launch::config::valid_partner_name(new_name) {
+        if !crate::bridge::name_gate::is_compliant(new_name) {
             return Err(BAD_NAME.into());
         }
         if new_name.eq_ignore_ascii_case(name) {
