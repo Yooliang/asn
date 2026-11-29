@@ -33,7 +33,7 @@ impl Core {
                 // 終端標題上的名字可能是現名也可能是 ASN 用的名字：用現名（或它對到的 ASN 用的名字）找對話編號，
                 // 上傳與記錄用 ASN 用的名字（和名單同名）
                 let shown = self.effective_of_raw(n);
-                let mut same = self.claude_roster.iter().filter(|w| w.name == *n || self.effective_of_raw(&w.name) == shown);
+                let mut same = self.claude_roster.iter().filter(|w| same_name(&w.name, n) || same_name(&self.effective_of_raw(&w.name), &shown));
                 let sid = match (same.next(), same.next()) {
                     (Some(w), None) => w.session_id.as_deref(),
                     _ => None,
