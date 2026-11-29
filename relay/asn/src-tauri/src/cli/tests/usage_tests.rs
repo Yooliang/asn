@@ -1,6 +1,6 @@
 //! `asn-cli usage report／list`：本機假後端（127.0.0.1）；只確認送出的內容與輸出，金鑰不得出現在輸出。
 use super::*;
-use crate::cli::usage_cmd::{hour_floor_iso, parse_report, row_from_flags, rows_from_json};
+use crate::cli::usage_cmd::{dropped_detail, hour_floor_iso, parse_report, row_from_flags, rows_from_json};
 use std::sync::Mutex;
 
 fn v(a: &[&str]) -> Vec<String> {
@@ -44,15 +44,15 @@ fn 檔案_單一物件或陣列都收_多餘欄位丟掉() {
     let mut one = good("2026-10-24T11:00:00Z");
     one["node"] = json!("別人");
     one["evil"] = json!(1);
-    let rows = rows_from_json(&one.to_string()).unwrap();
-    assert_eq!(rows, vec![good("2026-10-24T11:00:00Z")]);
+    let c = rows_from_json(&one.to_string()).unwrap();
+    assert_eq!(c.rows, vec![good("2026-10-24T11:00:00Z")]);
+    assert!(c.dropped.is_empty());
     let arr = json!([good("2026-10-24T10:00:00Z"), good("2026-10-24T11:00:00Z")]).to_string();
-    assert_eq!(rows_from_json(&arr).unwrap().len(), 2);
-    assert_eq!(rows_from_json(&format!("\u{feff}{}", one)).unwrap().len(), 1, "容許 BOM");
+    assert_eq!(rows_from_json(&arr).unwrap().rows.len(), 2);
+    assert_eq!(rows_from_json(&format!("\u{feff}{}", one)).unwrap().rows.len(), 1, "容許 BOM");
 }
 
-#[test]
-fn 檔案_內容不對_結束碼_1() {
+fn bad_rows() -> Vec<(Value, &'static str)> {
     let mut neg = good("2026-10-24T11:00:00Z");
     neg["rounds"] = json!(-1);
     let mut frac = good("2026-10-24T11:00:00Z");
@@ -61,10 +61,57 @@ fn 檔案_內容不對_結束碼_1() {
     lack.as_object_mut().unwrap().remove("output_tokens");
     let mut nohour = good("2026-10-24T11:00:00Z");
     nohour.as_object_mut().unwrap().remove("hour");
+    vec![(neg, "bad_count"), (frac, "bad_count"), (lack, "bad_count"), (nohour, "bad_hour"), (json!(null), "not_object"), (json!("x"), "not_object")]
+}
+
+#[test]
+fn 檔案_一筆壞只丟那一筆_其餘照收_原因代碼依原順序() {
+    for (bad, why) in bad_rows() {
+        let text = json!([good("2026-10-24T10:00:00Z"), bad.clone(), good("2026-10-24T11:00:00Z")]).to_string();
+        let c = rows_from_json(&text).unwrap();
+        assert_eq!(c.rows, vec![good("2026-10-24T10:00:00Z"), good("2026-10-24T11:00:00Z")], "{bad}");
+        assert_eq!(c.dropped, vec![why], "{bad}");
+    }
+    let all = json!([null, {"hour": "x"}, good("2026-10-24T10:00:00Z")]).to_string();
+    let c = rows_from_json(&all).unwrap();
+    assert_eq!((c.rows.len(), c.dropped.clone()), (1, vec!["not_object", "bad_count"]));
+    assert_eq!(dropped_detail(&["bad_count", "bad_hour", "bad_count"]), "bad_count 2、bad_hour 1");
+}
+
+#[test]
+fn 檔案_名單層級不對_結束碼_1() {
     let too_many = Value::Array((0..49).map(|_| good("2026-10-24T11:00:00Z")).collect());
-    for bad in [neg.to_string(), frac.to_string(), lack.to_string(), nohour.to_string(), too_many.to_string(), "[]".into(), "not json".into(), "3".into()] {
+    for bad in [too_many.to_string(), "[]".into(), "not json".into(), "3".into()] {
         assert_eq!(rows_from_json(&bad).unwrap_err().code, 1, "{bad}");
     }
+}
+
+#[test]
+fn report_檔案_一筆壞_其餘照送_講一行筆數與原因_不印原文() {
+    let (fake, got) = server(200);
+    let f = fx(&fake.url(), None);
+    let p = f.home.join("mixed.json");
+    let mut bad = good("2026-10-24T11:00:00Z");
+    bad["rounds"] = json!(-777);
+    std::fs::write(&p, json!([good("2026-10-24T09:00:00Z"), bad, good("2026-10-24T10:00:00Z")]).to_string()).unwrap();
+    let (c, out, err) = go(&f.env, &["usage", "report", "--file", p.to_str().unwrap()], "");
+    assert_eq!(c, 0, "{err}");
+    assert_eq!(serde_json::from_str::<Value>(out.trim()).unwrap(), json!({"ok": true, "saved": 2}));
+    assert_eq!(got.lock().unwrap().len(), 2);
+    assert!(err.contains("1 筆") && err.contains("bad_count 1"), "{err}");
+    assert!(!err.contains("777") && !err.contains(KEY));
+}
+
+#[test]
+fn report_檔案_全部都壞_結束碼_1_不打後台() {
+    let (fake, _) = server(200);
+    let f = fx(&fake.url(), None);
+    let p = f.home.join("allbad.json");
+    std::fs::write(&p, json!([null, {"hour": "x"}]).to_string()).unwrap();
+    let (c, out, err) = go(&f.env, &["usage", "report", "--file", p.to_str().unwrap()], "");
+    assert_eq!((c, out.as_str()), (1, ""));
+    assert!(err.contains("2 筆") && err.contains("not_object 1") && err.contains("bad_count 1"), "{err}");
+    assert_eq!(fake.count(), 0);
 }
 
 #[test]
