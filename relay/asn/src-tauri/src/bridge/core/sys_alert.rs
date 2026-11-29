@@ -6,11 +6,11 @@
 //!
 //! 規則：
 //! - 沒設群組（`bridge.json` 的 `sys_alert_room` 空白或格式不對）就完全不讀告警檔、不寄、不記 log（這台沒打算用）。
-//! - 只讀告警檔裡的 `status`、`firstAt`、`reason`（物件的鍵當類別）。`message`、`ref`、`refs` 不讀、不寄、不進 log。
+//! - 只讀告警檔裡的 `status`、`firstAt`、`reason`（物件的鍵當類別）。`reason` 只用來認停機訊號，不當去重依據；`message`、`ref`、`refs` 不讀、不寄、不進 log。
 //! - 告警檔的類別（連字號）轉後台代碼（底線）只走 [`CODE_TABLE`] 這張固定的 11 列對照表，不在表上的不寄、只記 log（不記原文）。
-//! - 一件事＝類別＋原因＋`firstAt`；同一件事只寄一則，狀態存工作資料夾的 `sys-alert-sent.json`（走 `settings::atomic::write`），
+//! - 一件事＝類別＋`firstAt`（告警檔在原因變了或恢復後再發生時會換新的 `firstAt`）；同一件事只寄一則，狀態存工作資料夾的 `sys-alert-sent.json`（走 `settings::atomic::write`），
 //!   重開 ASN 不重寄。已恢復的告警不補寄，只寫 log（登記表只有問題句，把已經好了的事貼出去，群組會以為它現在是壞的）。
-//! - 失敗：暫時性（連線、5xx、404）照 1 分、5 分、15 分、1 小時退避，之後每小時一次，從第一次嘗試起超過 24 小時放棄；
+//! - 失敗：暫時性（連線、5xx、404、408、425）照 1 分、5 分、15 分、1 小時退避，之後每小時一次，從第一次嘗試起超過 24 小時放棄；
 //!   429 等到下一個整點；403、unknown_code、bad_* 這類不重試。放棄與不重試的都記 log 並讓主畫面橫幅出現。
 //!   本機另外限速：任何一小時最多送 6 則。
 use super::*;
@@ -95,9 +95,9 @@ fn taipei_hm(ms: u64) -> String {
     format!("{} {}", iso.get(5..10).unwrap_or(""), iso.get(11..16).unwrap_or(""))
 }
 
-/// 原因只存短雜湊（不存告警原文）
-fn reason_key(reason: &str) -> String {
-    Sha1::digest(reason.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect()
+/// 暫時性的 HTTP 狀態：404（後台還沒上動作）、408、425、5xx 退避重試；其餘 4xx 不重試
+fn is_transient_status(s: u16) -> bool {
+    matches!(s, 404 | 408 | 425) || s >= 500
 }
 
 fn backoff_ms(tries: u32) -> u64 {
@@ -147,7 +147,6 @@ impl St {
 /// 一類告警目前記著的那一件事
 #[derive(Clone, Debug)]
 pub struct Item {
-    reason_key: String,
     first_at: String,
     first_ms: u64,
     state: St,
@@ -164,7 +163,7 @@ pub struct Item {
 impl Item {
     fn to_json(&self) -> Value {
         json!({
-            "reason_key": self.reason_key, "first_at": self.first_at, "first_ms": self.first_ms, "state": self.state.name(),
+            "first_at": self.first_at, "first_ms": self.first_ms, "state": self.state.name(),
             "signal": self.signal, "tries": self.tries, "next_try_at": self.next_try_at, "first_try_at": self.first_try_at,
             "sent_at": self.sent_at, "room": self.room, "cleared": self.cleared,
         })
@@ -173,7 +172,6 @@ impl Item {
         let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
         let n = |k: &str| v.get(k).and_then(Value::as_u64);
         Some(Item {
-            reason_key: s("reason_key")?,
             first_at: s("first_at")?,
             first_ms: n("first_ms")?,
             state: St::parse(&s("state")?)?,
@@ -359,7 +357,12 @@ impl Core {
     fn sa_read(&mut self, now: u64, path: &Path, force: bool) {
         let meta = match std::fs::symlink_metadata(path) {
             Ok(m) => m,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return, // 沒有告警檔＝沒事
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // 告警檔被刪掉＝沒有告警：跟「已經不是 active」同一段收尾（還沒寄的停止重試、橫幅收掉）
+                self.sys_alert.last_sig = None;
+                self.sa_close_absent(&HashSet::new());
+                return;
+            }
             Err(e) => {
                 self.sa_once("meta", &format!("system alert: 告警檔讀不到（{:?}）", e.kind()));
                 return;
@@ -411,11 +414,15 @@ impl Core {
                         live.insert(key.clone());
                     }
                 }
-                Some("resolved") => self.sa_note_resolved(key, code, first_at, reason),
+                Some("resolved") => self.sa_note_resolved(key, code, first_at),
                 _ => self.sa_once(&format!("status:{key}:{first_at}"), &format!("system alert: {code} 的 status 不認得，略過")),
             }
         }
-        // 檔案裡已經不是同一件事的 active：還沒寄的算已恢復（不補寄），放棄／被拒的橫幅收掉
+        self.sa_close_absent(&live);
+    }
+
+    /// 檔案裡已經不是同一件事的 active（或告警檔已被刪掉）：還沒寄的算已恢復（不補寄），放棄／被拒的橫幅收掉
+    fn sa_close_absent(&mut self, live: &HashSet<String>) {
         for (k, it) in self.sys_alert.items.iter_mut() {
             if live.contains(k) {
                 continue;
@@ -441,10 +448,9 @@ impl Core {
             self.sa_once(&format!("badtime:{key}"), &format!("system alert: {code} 的 firstAt 讀不懂，略過"));
             return false;
         };
-        let rk = reason_key(reason);
         if let Some(it) = self.sys_alert.items.get(key) {
-            if it.reason_key == rk && it.first_at == first_at {
-                return true; // 同一件事：累計次數不重寄
+            if it.first_at == first_at {
+                return true; // 同一件事（類別＋firstAt）：累計次數、原因文字改了都不重寄
             }
         }
         if now.saturating_sub(first_ms) > WINDOW_MS {
@@ -452,15 +458,15 @@ impl Core {
             return false;
         }
         let signal = (code == "daemon_stopped" && SIGNALS.contains(&reason)).then(|| reason.to_string());
-        self.sys_alert.items.insert(key.to_string(), Item { reason_key: rk, first_at: first_at.to_string(), first_ms, state: St::Pending, signal, tries: 0, next_try_at: now, first_try_at: 0, sent_at: 0, room: String::new(), cleared: false });
+        self.sys_alert.items.insert(key.to_string(), Item { first_at: first_at.to_string(), first_ms, state: St::Pending, signal, tries: 0, next_try_at: now, first_try_at: 0, sent_at: 0, room: String::new(), cleared: false });
         self.sys_alert.dirty = true;
         self.log.line(&format!("system alert: new alert queued code={code}"));
         true
     }
 
     /// 一筆已恢復的告警：只寫 log，不寄
-    fn sa_note_resolved(&mut self, key: &str, code: &str, first_at: &str, reason: &str) {
-        let same = self.sys_alert.items.get(key).is_some_and(|i| i.first_at == first_at && i.reason_key == reason_key(reason));
+    fn sa_note_resolved(&mut self, key: &str, code: &str, first_at: &str) {
+        let same = self.sys_alert.items.get(key).is_some_and(|i| i.first_at == first_at);
         if same {
             return; // 這件事記著的狀態由「不再是 active」那一段統一處理
         }
@@ -525,6 +531,7 @@ impl Core {
                         i.sent_at = now;
                         i.room = room.to_string();
                     }
+                    self.sa_save(); // 每收到一次 200 就存，中途被關掉重開也不會重寄
                     let seq = v.get("seq").and_then(Value::as_u64).map(|n| n.to_string()).unwrap_or_default();
                     self.log.line(&format!("system alert: sent code={code} room={room} seq={seq}"));
                 }
@@ -538,8 +545,8 @@ impl Core {
                     self.log.line(&format!("system alert: rate limited code={code} error={}: wait until the next hour", err_code(&v)));
                     break;
                 }
-                Ok((s, v)) if s == 404 || s >= 500 => {
-                    // 404＝後台還沒上這個動作，當暫時性（部署順序是後台先、用戶端後）
+                Ok((s, v)) if is_transient_status(s) => {
+                    // 404＝後台還沒上這個動作，當暫時性（部署順序是後台先、用戶端後）；408、425 也是「晚點再試」
                     self.sa_transient(&key, code, now, &format!("HTTP {s} {}", err_code(&v)));
                     break;
                 }
