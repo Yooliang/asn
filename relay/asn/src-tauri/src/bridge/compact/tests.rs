@@ -266,6 +266,64 @@ fn 一輪最多自動交接一個視窗_其餘達標的留到下一輪() {
     assert_eq!((handovers(&a), a.len()), (0, 2), "{a:?}");
 }
 
+// ---------- #2409 第 2 步：額度資料沒有 5 小時窗，只看每週 ----------
+
+/// 只有每週窗的額度讀數（five_hour 是 null 的帳號）：整份 read_at 與每週窗自己的 read_at 都是 `read_ms`（同一次讀到）
+fn weekly_only_view(week: f64, read_ms: i64) -> Value {
+    let t = crate::quota_core::iso_secs(read_ms);
+    json!({ "email": "a@x.test", "status": "ok", "read_at": t, "windows": [{ "name": "weekly", "left_pct": week, "read_at": t }] })
+}
+
+#[test]
+fn 只有每週窗且資料夠新_壓縮三次就自動交接_不寄讀不到的信() {
+    let v = weekly_only_view(55.0, NOW - 60_000);
+    let (q, why) = quota_with_reason(&v, None, None, NOW);
+    assert_eq!(q, Quota::WeeklyOnly { week: 55.0 });
+    assert_eq!(why.as_deref(), Some("no_five_hour_window_weekly_only"));
+    let mut t = Tracker::default();
+    let a = run(&mut t, &[win("s1", "a", 3)], true, 3, &q, &[]);
+    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: true, pct5: None }], "{a:?}");
+    assert!(!a.iter().any(|x| matches!(x, Act::Mail { .. })), "不能寄讀不到的信");
+    // 門檻跟原本一樣：每週剩 20% 以上才自動交接，不夠就是額度不夠的提醒（不是讀不到）
+    assert_eq!(judge(true, &Quota::WeeklyOnly { week: 20.0 }), Ok(None));
+    assert_eq!(judge(true, &Quota::WeeklyOnly { week: 19.9 }), Err(Why::Quota { which: "每週", pct: 19 }));
+    assert_eq!(judge(false, &q), Err(Why::Off), "設定沒勾就只提醒");
+    // 交接成功後寄「已自動交接」信，沒有 5 小時剩餘就不帶
+    assert!(matches!(t.finish("s1", true), Some(Act::Mail { kind: MailKind::Auto { pct5: None }, .. })));
+}
+
+#[test]
+fn 只有每週窗但資料過期_照樣讀不到() {
+    let v = weekly_only_view(55.0, NOW - 31 * 60_000);
+    assert_eq!(quota_with_reason(&v, None, None, NOW), (Quota::Unknown, Some("stale:31m".to_string())));
+    let mut t = Tracker::default();
+    let a = run(&mut t, &[win("s1", "a", 3)], true, 3, &quota_from_view(&v, false, NOW), &[]);
+    assert!(matches!(&a[0], Act::Mail { kind: MailKind::Remind(Why::Unknown), .. }), "{a:?}");
+    assert_eq!(handovers(&a), 0);
+    // 沒有讀取時間也一樣
+    let mut no_time = weekly_only_view(55.0, NOW);
+    no_time.as_object_mut().unwrap().remove("read_at");
+    assert_eq!(quota_with_reason(&no_time, None, None, NOW).0, Quota::Unknown);
+}
+
+#[test]
+fn 只有每週窗但不是同一次讀到_或五小時窗在清單裡_不走只看每週() {
+    // 每週窗自己的讀取時間比整份舊（不是同一次讀到）
+    let mut v = weekly_only_view(55.0, NOW);
+    v["windows"][0]["read_at"] = json!(crate::quota_core::iso_secs(NOW - 10 * 60_000));
+    assert_eq!(quota_with_reason(&v, None, None, NOW), (Quota::Unknown, Some("missing_window:five_hour".to_string())));
+    // 每週窗沒有自己的讀取時間
+    let mut v = weekly_only_view(55.0, NOW);
+    v["windows"][0].as_object_mut().unwrap().remove("read_at");
+    assert_eq!(quota_with_reason(&v, None, None, NOW).0, Quota::Unknown);
+    // 清單裡有 five_hour 這個窗、但數字讀不出來：不是「沒有這個窗」
+    let mut v = weekly_only_view(55.0, NOW);
+    v["windows"].as_array_mut().unwrap().push(json!({ "name": "five_hour", "left_pct": "abc", "read_at": crate::quota_core::iso_secs(NOW) }));
+    assert_eq!(quota_with_reason(&v, None, None, NOW), (Quota::Unknown, Some("missing_window:five_hour".to_string())));
+    // 自訂設定資料夾照樣優先當讀不到
+    assert_eq!(quota_with_reason(&weekly_only_view(55.0, NOW), Some("custom_config_dir"), None, NOW).0, Quota::Unknown);
+}
+
 // ---------- #2409 第 1 步：讀不到額度的原因代碼（只記代碼，判斷不變） ----------
 
 fn why(v: &Value, custom: Option<&str>, view_why: Option<&str>, now: i64) -> String {

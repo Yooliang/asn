@@ -546,6 +546,24 @@ fn 有這個窗但讀不懂_不能當成沒有這個窗_null_才是沒有_略超
     }
 }
 
+/// #2409 第 2 步：從真的讀一輪（假伺服器）一路走到壓縮提醒的額度判斷。
+/// five_hour 是 null＝沒有這個窗，只看每週；區塊在但讀不出數字＝讀不到，不能走只看每週
+#[test]
+fn 壓縮提醒的額度判斷_五小時窗是_null_才只看每週_區塊在但讀不懂照樣讀不到() {
+    use crate::bridge::compact::{quota_with_reason, Quota};
+    let week = json!({ "utilization": 20, "resets_at": "2026-10-30T00:00:00Z" });
+    let judged = |five: Value| {
+        let h = home("a@x.test", NOW + 3_600_000);
+        let f = serve(profile_ok("a@x.test"), usage_with(five, week.clone()));
+        let st = round(h.path(), &f).unwrap().0;
+        quota_with_reason(&st.view(), None, None, NOW)
+    };
+    assert_eq!(judged(Value::Null), (Quota::WeeklyOnly { week: 80.0 }, Some("no_five_hour_window_weekly_only".to_string())));
+    for bad in [json!({ "utilization": "abc" }), json!({ "utilization": null }), json!({ "resets_at": "2026-10-24T14:00:00Z" }), json!({ "utilization": 130 })] {
+        assert_eq!(judged(bad.clone()), (Quota::Unknown, Some("view_not_ok".to_string())), "{bad}");
+    }
+}
+
 #[test]
 fn log_同一個原因連續發生只記一次_原因改變或恢復後才再記() {
     let _g = GUARD.lock().unwrap_or_else(|e| e.into_inner());
