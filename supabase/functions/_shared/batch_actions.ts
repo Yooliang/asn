@@ -35,7 +35,7 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(b.accounts)", times: 1, action: "acct_report", label: "帳號回報", rule: "drop_one", note: "名單本身不是陣列或超過 20 筆才整份拒絕；某個帳號的 vendor／email／plan／旗標格式壞只丟那一個，回 dropped 與 dropped_reasons（#2510；Edge 與資料庫的 asn_relay_acct_report、asn_relay_acct_roster_report 都是）" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(ids)", times: 1, action: null, label: "解析資料庫回的 dropped", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(v)", times: 1, action: "acct_report", label: "帳號額度視窗", rule: "drop_one", note: "壞的那一窗略過，其餘留下" },
-  { file: "_shared/read_sync.ts", expr: "!Array.isArray(raw)", times: 1, action: "read_sync", label: "已讀位置", rule: "whole_batch", note: "整批拒絕，待改 #2511：任何一筆 key／at 格式壞，整批不寫（資料庫註解：先全部檢查再寫）" },
+  { file: "_shared/read_sync.ts", expr: "!Array.isArray(raw)", times: 1, action: "read_sync", label: "已讀位置", rule: "drop_one", note: "名單本身不是陣列或超過 100 筆才整份拒絕；某一筆的 key／at 格式壞只丟那一筆，其餘照收，回 dropped（筆數）與 dropped_reasons（#2511；Edge 與資料庫的 asn_relay_read_sync 都是）" },
   { file: "_shared/usage.ts", expr: "!Array.isArray(raw)", times: 1, action: "usage_report", label: "每小時用量", rule: "whole_batch", note: "整批拒絕，待改 #2512：任何一列時段／數字格式壞，整批不寫" },
   { file: "_shared/mux_down_notice.ts", expr: "!Array.isArray(b.failed)", times: 1, action: "mux_resume_notice", label: "沒接回的夥伴名單", rule: "drop_one", note: "名單不是陣列、超過 100 筆或人數對不上才整則拒絕；名字空、過長或不是字串的只丟那一個（在名單裡以空字串占位、資料庫清名字時會略過），其餘照收並回 dropped（#2506、PR #2515）" },
   { file: "_shared/report.ts", expr: "!Array.isArray(b.nodes)", times: 1, action: "report_get", label: "要查的節點", rule: "read_only", note: "只讀取，任一節點代號格式不對就整批拒絕" },
