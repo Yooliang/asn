@@ -1,15 +1,11 @@
 {
-  "version": "0.2.114",
-  "notes": "- 修正：asn-cli 回報用量時，檔案裡有一筆格式壞掉，不會再整份送不出去",
-  "pub_date": "2026-11-29T18:06:02.867Z",
+  "version": "0.2.115",
+  "notes": "- 修正：視窗壓縮到門檻後，不會自動交接給新視窗的問題（有些帳號的用量資料沒有 5 小時的數字，以前一律被當成讀不到；現在改成只看每週額度，剩 20% 以上就照常交接）",
+  "pub_date": "2026-11-29T22:30:01.505Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybnc3ZFNOVng0NmR1WEtHM2hiYmxQN3Z1WXJ4c2h2U002V1Q3UzdWcktVcU5jVzRyYnhDKzRabFQraVM2clNSZzRLZENjTkR5SWtjR3ZYQzM1Ykh5NEFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTc1NTYyCWZpbGU6QVNOXzAuMi4xMTRfeDY0LXNldHVwLmV4ZQpCdjk4UFhXNDQ5NnA0bzFwejFxL1JydHQrVU4vVW8rOEc3Njg4R014Nk9RMGwreFlXc2xqSkFuWjBVT2REYTNnNzZOeUhQZDlta0NtZllFVXduNGNCZz09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.114_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi8xU0FCdlFOQ0JTWXdlS2NoSUVZeXV2d0RyNlo0UWJnS0doY0ljTWFMY2NoSzJBRUM5OFZ5UEVXcUhPdGN4ZzB4STF6NjhoL3hKaWlHcWRFMytXbUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTc2MTQ5CWZpbGU6QVNOXzAuMi4xMTRfYW1kNjQuQXBwSW1hZ2UKOHYwL3NZQTlSTGV0VDNUWVJIM0I4NjZMd3A2dkwxY1hqZmR1QTU2SDhseUorNm5uU2lSS3ZRdFZQTWJsQzJrQmI0Z2ZWY2pNNzhzNFI1eVVvZlVHRGc9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.114_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybjk1bDg2c1F3UTRwM1QxR3dxdXZFMGxscnd2MW5JOTdhTmRRUlA5cmNhd0F3eHFjNlpzekJpczBtLzFpYUdLcHZBTjVlNUlIQ0NXSVZDbGRDYlZWQ2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTkxNDAxCWZpbGU6QVNOXzAuMi4xMTVfeDY0LXNldHVwLmV4ZQo4bW01ZjNobWZNV3JHMlpRTDdibjcxNU9DNVA5RzJzaHkrWUNCazRvRkFkbkMveWZtUzZ4eHk2N25iTkp1Z3ZseU1vSWhEY0hiTWkwdVphVSsrdkpEUT09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.2.115_x64-setup.exe"
     }
   }
 }
