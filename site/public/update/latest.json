@@ -1,15 +1,11 @@
 {
-  "version": "0.2.111",
-  "notes": "- 改善：「Claude 登入失效」「夥伴要重新登入」「信先扣住」這幾則通知，點下去會直接帶到那台電腦，可以在那裡重新登入\n- 改善：電腦因為 Claude 登入失效而先扣住信時，會馬上更新帳號狀態，手機不用再等幾分鐘才看到要重新登入",
-  "pub_date": "2026-11-29T08:25:25.515Z",
+  "version": "0.2.112",
+  "notes": "- 修正：手機上重新登入時「開啟登入頁」按不下去\n- 修正：電腦因為 Claude 登入失效而先扣住信時，通知會寫明要到那台電腦重新登入，不再寫成額度用完",
+  "pub_date": "2026-11-29T10:04:00.199Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNNU2U5Z09WY3Y2WjBYRGRhQ0I5KzYxaXovU2FyaXNOaEdka1FocHY1ZkpvdkpDWEVSQ3VSUGdLTXVxc1dCQjVrRExSdHVZSlRSMzhwV2xWSUhkQncwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTQwNzI1CWZpbGU6QVNOXzAuMi4xMTFfeDY0LXNldHVwLmV4ZQpyWWx0c2VMclFURm93M2lhRzI0ZWpoenpGVzFxVWFZNWdWS3M3U25FQW5QZm4zRGltS1AwZDNRUC9jWVM4VmhWU1dwZzY4dDV5SzNRU3NXOCtsZHRCUT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.111_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjRnQnNVckFUdVhkdXVBcjh3QnZoUkMwN1NIbGtoMHhYNUgxbDd4MWw4aVRyRFV5RWQ1Uno2VnJuNzNmdGR4bnloZ010REpEQzFXaDhQdDQ1dGpCbmdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTQxMjgxCWZpbGU6QVNOXzAuMi4xMTFfYW1kNjQuQXBwSW1hZ2UKdGlBc2JjRGJhZGVQRXFBa0lpbU5PWUZMdjUwY0NPNTFEWGhzWXE0Ry92Y0grWnpNMGxWOGNXNEFBdThlaitVVWFvSzZaUll4dmF5Mm1qR0FxSndCQ3c9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.111_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjlSa0pkTUNReXNBQTNaNmVlVnBrTnJnQ3BEYytWRU1JMUJ0dzdES1RRKzJHdjF2SjV3eWRPa3BoWWdLT2RVdzFkUC9wei9YTHdYZ1VJeXVNOFIycWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTQ2NjM5CWZpbGU6QVNOXzAuMi4xMTJfeDY0LXNldHVwLmV4ZQpsRlo5VWdKTklpUndrT2pPcS8yZytvL3JkSk8yendSTnBLNU9yZTBHNEhsMmloblNZSm9VdnM3Y0poQkVvTU8zWTZuUnFrbGJNK0xFN3lhMXA4eElCZz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.2.112_x64-setup.exe"
     }
   }
 }
