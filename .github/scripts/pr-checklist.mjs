@@ -1,4 +1,4 @@
-// PR 範本檢查（#1805）：PR 說明裡三項必填檢查沒勾、或沒附說明就紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
+// PR 範本檢查（#1805）：PR 說明裡四項必填檢查（第四項「新增的共用東西」可以只填「無」）沒勾、或沒附說明就紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
 // 另外兩項由機器主動發現、不等人申報（紀律 一.2、二.6、六.3）：
 //  - 只改一邊畫面：只動到手機或電腦其中一邊的頁面與樣式檔（腳本檔不算），PR 說明要有一行「只改一邊：原因」。
 //  - 復發：標題是修正、修的那張單在目標分支上已經修過並且發過版，就照「復發」標籤處理，復發單號要寫機器比對到的那一張；確定不是，寫一行「不是復發：原因」。
@@ -8,11 +8,15 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-/** 三項必填檢查：key＝範本裡那句問題的關鍵字（用來在 PR 說明找那一行），label＝報錯用的名字 */
+/**
+ * 四項必填檢查：key＝範本裡那句問題的關鍵字（用來在 PR 說明找那一行），label＝報錯用的名字。
+ * allowNone＝說明可以只寫「無」（沒有新增的共用東西）：這一項是申報有沒有新增，不是要人寫一段話（紀律 六.1、六.15）。
+ */
 export const ITEMS = [
   { id: 'both', key: '手機和電腦一起改了嗎', label: '手機和電腦一起改了嗎' },
   { id: 'real', key: '測試用的是真資料或真路徑嗎', label: '測試用的是真資料或真路徑嗎' },
   { id: 'regress', key: '舊程式會紅」的回歸測試嗎', label: '有「舊程式會紅」的回歸測試嗎' },
+  { id: 'reuse', key: '新增的共用東西嗎', label: '新增的共用東西嗎', allowNone: true },
 ]
 export const EXEMPT_LABEL = '免檢查表'
 export const RECUR_LABEL = '復發'
@@ -33,7 +37,10 @@ export function descOk(desc) {
   return core.length >= MIN_DESC
 }
 
-/** 從 PR 說明取出三項的勾選狀態與說明。回 [{ id, label, found, checked, desc, ok, why }] */
+/** 說明只寫「無」（前後的括號、引號、句點不算）：只有 allowNone 的項目收 */
+export const isNone = desc => /^[\s（(「『"']*無[\s）)」』"'。.]*$/.test(String(desc ?? ''))
+
+/** 從 PR 說明取出各必填項的勾選狀態與說明。回 [{ id, label, found, checked, desc, ok, why }] */
 export function parseChecklist(body) {
   const lines = stripComments(body).split(/\r?\n/)
   return ITEMS.map(it => {
@@ -50,8 +57,9 @@ export function parseChecklist(body) {
       rest.push(lines[j])
     }
     const desc = [first, ...rest].join(' ').replace(/\*+/g, '').trim()
-    const ok = checked && descOk(desc)
-    const why = !checked ? '沒有勾' : !descOk(desc) ? '沒有寫說明（或還是範本的「…」）' : ''
+    const written = descOk(desc) || (it.allowNone === true && isNone(desc))
+    const ok = checked && written
+    const why = !checked ? '沒有勾' : !written ? (it.allowNone ? '沒有填（沒有新增就寫「無」，有就逐項列出並寫為什麼不用現成的；或還是範本的「…」）' : '沒有寫說明（或還是範本的「…」）') : ''
     return { id: it.id, label: it.label, found: true, checked, desc, ok, why }
   })
 }
@@ -354,7 +362,7 @@ function main() {
   }
   const labels = (pr.labels ?? []).map(l => l.name)
   const res = evaluate({ title: pr.title, number: pr.number, body: pr.body, headRef: pr.head?.ref ?? '', labels, files, added, baseTitles })
-  const md = ['## PR 範本檢查', '', ...res.lines, '', res.pass ? '通過。' : '**沒通過**：到 PR 說明把三項必填檢查勾起來並寫說明，其他紅的項目照那一項寫的做法處理（範本見 .github/pull_request_template.md）；只改文件／CI 的 PR 可加標籤「免檢查表」。', ''].join('\n')
+  const md = ['## PR 範本檢查', '', ...res.lines, '', res.pass ? '通過。' : '**沒通過**：到 PR 說明把四項必填檢查勾起來並寫說明，其他紅的項目照那一項寫的做法處理（範本見 .github/pull_request_template.md）；只改文件／CI 的 PR 可加標籤「免檢查表」。', ''].join('\n')
   console.log(md)
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
   for (const e of res.errors) console.log(`::error::${e}`)
