@@ -93,19 +93,20 @@ fn 喚醒_名字不合規_視窗已關_維持拒絕_提示講到電腦前自己�
 fn 互斥鍵_同一個視窗用現名或_asn_用的名字叫_是同一把鎖_空表時各是各的() {
     let r = wake_rig();
     let (k1, t1) = r.ops.take_turn(ASN, "rename");
-    assert_eq!((k1.as_str(), t1), ("t-甲", Turn::First));
+    assert_eq!((k1.as_str(), t1), ("s:sid-220", Turn::First), "鍵是找到的視窗的對話編號，不是名字");
     let (k2, t2) = r.ops.take_turn(RAW, "model");
-    assert_eq!((k2.as_str(), t2), ("t-甲", Turn::Busy), "同一個視窗，用現名叫也要排隊");
+    assert_eq!((k2.as_str(), t2), ("s:sid-220", Turn::Busy), "同一個視窗，用現名叫也要排隊");
     assert_eq!(r.ops.take_turn("T-甲", "close").1, Turn::Busy, "沒在換班等待，關閉也要排隊（大小寫不分）");
     assert_eq!(r.ops.take_turn("別人", "model").1, Turn::First, "別的視窗不受影響");
     // 放掉之後別的叫法也搶得到
-    r.ops.inflight.lock().unwrap().remove(&k1);
+    r.ops.release(&r.ops.window_ident(ASN));
     assert_eq!(r.ops.take_turn(RAW, "model").1, Turn::First);
-    // 空表（開關關著）：與以前相同，鍵就是名字本身，兩個叫法各是各的
+    // 空表（開關關著）：對不上任何視窗的名字各是各的（退回名字鍵）；對得上視窗的名字鍵就是它的身分
     let r2 = rig(Opt::default());
     assert_eq!(r2.ops.take_turn(ASN, "rename").1, Turn::First);
     assert_eq!(r2.ops.take_turn(RAW, "rename").1, Turn::First);
-    assert_eq!(r2.ops.lock_key("目標"), "目標");
+    assert_eq!(r2.ops.lock_key("目標"), "s:sid-220");
+    assert_eq!(r2.ops.lock_key("沒這個視窗"), "n:沒這個視窗");
 }
 
 #[test]
