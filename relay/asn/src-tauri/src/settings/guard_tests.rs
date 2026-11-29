@@ -42,7 +42,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/partner_ops.rs", 2),         // 讀 Claude 的 sessions/<pid>.json 與外掛狀態檔、寫外掛要讀的 control 檔（外部程式要讀的檔）
     ("bridge/roster.rs", 1),              // 讀 Claude 的 sessions/<pid>.json 與外掛狀態檔（唯讀）
     ("claude_mod.rs", 2),                 // 讀自家外掛包的 plugin.json（隨安裝包、唯讀）；第 2 處是 MARKER_FILE claude-mod.json：外掛安裝標記（#2232 B 常數追蹤新增，狀態）
-    ("cli/caller.rs", 1),                 // 讀 Claude 的 sessions/<pid>.json 找呼叫者（唯讀）
+    ("cli/caller.rs", 2),                 // 讀 Claude 的 sessions/<pid>.json 找呼叫者（唯讀）；第 2 處是 NOTE_FILE cli-name-notes.json：「判斷不了、先用現名」的原因多久印一次的時間記錄（狀態，#2498 H4；寫入走 atomic::write(STATE)）
     ("codex_accounts.rs", 1),             // 讀 Codex 的 auth.json（外部程式的憑證，唯讀）
     ("launch/cwds.rs", 1),                // 讀 ~/.claude.json 的 projects 當候選（唯讀；launch-prefs.json 本身走共用層，計數仍是 0）
     ("launch/pi.rs", 1),                  // 讀 pi 的 settings.json 看有沒有裝擴充（唯讀）

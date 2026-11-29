@@ -809,9 +809,12 @@ impl PartnerOps {
     /// pi 正在忙時改名會排隊、照樣回成功：一排上隊就同步，因為 ASN 已回報改名成功、名單也是新名，對照表跟著換才對得上。
     /// 已知窗口：pi 這一輪還沒做完就當掉或被關掉時，排隊的改名沒做成，pi 留著舊名、對照表卻已是新名（要不要處理見 #2475）
     /// `old` 是改名前視窗真正的名字（現名）；手機傳來的名字可能是 ASN 用的名字，不能拿去對終端對照表（3b-3）
+    /// #2498 H4：終端標題記的是 ASN 用的名字（H2），所以舊名換成 ASN 用的名字（`effective_of_raw`，與橋的 `apply_rename` 同一個換算）；
+    /// 新名字一定先過命名規則（合規名的 ASN 用的名字就是它自己）。對照表是空的（開關關著）時舊名原樣，行為與以前相同
     fn relabel_if_ok(&self, op: &Op, old: &str, r: OpResult) -> OpResult {
         if r.status == "ok" {
-            self.env.relabel_terminal(old, &op.new_name);
+            let old_title = self.names().effective_of_raw(old);
+            self.env.relabel_terminal(&old_title, &op.new_name);
         }
         r
     }

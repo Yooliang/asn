@@ -165,7 +165,22 @@ fn 遠端改名_目標現名不合規也找得到_外掛路_控制檔只有新�
     let c: Value = serde_json::from_str(&text).unwrap();
     assert_eq!((c["op"].as_str(), c["arg"].as_str()), (Some("rename"), Some("新名字")));
     assert!(!text.contains(ASN) && !text.contains(RAW), "目標名字不進指令：{text}");
-    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![(RAW.to_string(), "新名字".to_string())], "終端對照表要用視窗現名去對，不是手機傳來的名字");
+    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![(ASN.to_string(), "新名字".to_string())], "#2498 H4：終端標題記的是 ASN 用的名字，要用它去對，不是視窗現名、也不是手機傳來的名字");
+}
+
+#[test]
+fn h4_遠端改名_對照表是空的_終端對照表照舊用現名() {
+    let r = name_rig(Opt { mod_wait: 5000, ..Opt::default() });
+    r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW - 10, "state": "idle" }));
+    let (control, status) = (r.control.join("sid-220.json"), r.status.join("sid-220.json"));
+    *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+        let c: Value = serde_json::from_str(&std::fs::read_to_string(&control).unwrap()).unwrap();
+        std::fs::write(&status, json!({ "sessionId": "sid-220", "at": NOW, "state": "idle", "control": { "id": c["id"], "ok": true, "detail": "已改名" } }).to_string()).unwrap();
+    }));
+    r.ops.set_names(NameMap::default());
+    let res = r.run("rename", json!({ "name": RAW, "new_name": "新名字" }));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![(RAW.to_string(), "新名字".to_string())], "開關關著＝空表：行為與以前相同");
 }
 
 #[test]

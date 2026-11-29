@@ -1612,8 +1612,8 @@ mod tests {
             k.last_good_for(s)
         }));
         assert!(!called.get(), "開關關著連存檔都不查");
-        // 正式值固定關著：真實環境的檢查走的就是這一條
-        assert!(!crate::bridge::name_gate::display_effective());
+        // #2498 H4：正式值已打開（`display_effective()` 是 true），這條只是開關關回去時的對照；真實環境走的是開著那一條
+        assert!(crate::bridge::name_gate::display_effective());
     }
 
     /// 同一段對話自己的視窗不用 ASN 用的名字比（由對話編號的判斷擋，不算撞名）

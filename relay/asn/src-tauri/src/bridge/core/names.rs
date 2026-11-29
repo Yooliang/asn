@@ -11,7 +11,64 @@ impl Core {
         let created = self.created.clone();
         let pairs = pairs_for(&self.claude_roster, |w| self.prior_good(w.pid, created(w.pid), w.session_id.as_deref()), self.show_effective);
         self.replace_name_map(pairs);
+        self.migrate_name_keys();
         self.write_name_files();
+    }
+
+    /// #2498 H4（D1）舊資料遷移：打開名單顯示之前存的名字當鍵的資料，鍵是視窗現名；打開之後是 ASN 用的名字。
+    /// 每輪重算完對照表之後，對這一輪每個「現名≠ASN 用的名字」的視窗，把以現名為鍵的舊資料接到 ASN 用的名字上：
+    /// 認得的夥伴（known）、等回覆的信的收件名（pending.target）、最後寄信給它的人（last_requester）。冪等：搬完舊鍵就沒了，下一輪不動。
+    /// ASN 用的名字那邊已經有資料時不覆蓋（known 同一段對話的重複列拿掉，其餘留著），同一組只記一行 log。
+    /// 不搬：群組補轉交（room_redo）的鍵與編號都是後台給的成員字串（連游標、群組回信身分都用它，與名單上的名字無關，見 H1 的 B7）；
+    /// 轉交中（Forwarding）的信不搬，原因同 `move_name_tables`。開關關著什麼都不做。名字的換算一律問 `effective_of_raw`
+    pub(super) fn migrate_name_keys(&mut self) {
+        if !self.show_effective {
+            return;
+        }
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for w in self.claude_roster.iter().filter(|w| w.engine == "claude") {
+            let e = self.effective_of_raw(&w.name);
+            if e != w.name && !pairs.iter().any(|(_, r)| *r == w.name) {
+                pairs.push((e, w.name.clone()));
+            }
+        }
+        let mut changed = false;
+        for (e, r) in pairs {
+            let told = |s: &mut Self| s.migrate_told.insert((r.clone(), e.clone()));
+            match self.known.adopt_name(&r, &e) {
+                crate::bridge::known::Adopt::Moved => self.log.line("name keys: known-windows entry moved to the name ASN uses (one window)"),
+                crate::bridge::known::Adopt::Merged => self.log.line("name keys: duplicate known-windows entry of the same conversation dropped, the entry under the name ASN uses is kept"),
+                crate::bridge::known::Adopt::Kept => {
+                    if told(self) {
+                        self.log.line("name keys: known-windows entry kept as is, the name ASN uses already has an entry of another conversation");
+                    }
+                }
+                crate::bridge::known::Adopt::Nothing => {}
+            }
+            let mut moved = 0;
+            for p in self.pending.iter_mut().filter(|p| p.target == r && p.state != State::Forwarding) {
+                p.target = e.clone();
+                moved += 1;
+            }
+            if moved > 0 {
+                changed = true;
+                self.log.line(&format!("name keys: {moved} pending mail target(s) moved to the name ASN uses"));
+            }
+            if self.last_requester.contains_key(&r) {
+                if self.last_requester.contains_key(&e) {
+                    if told(self) {
+                        self.log.line("name keys: last requester kept as is, the name ASN uses already has one");
+                    }
+                } else if let Some(v) = self.last_requester.remove(&r) {
+                    self.last_requester.insert(e.clone(), v);
+                    changed = true;
+                    self.log.line("name keys: last requester moved to the name ASN uses");
+                }
+            }
+        }
+        if changed {
+            self.persist();
+        }
     }
 
     /// 把這一輪的對照寫成給視窗裡 asn-cli 讀的對照檔（唯一的寫入口在 `name_files::sync`）。

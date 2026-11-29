@@ -8,7 +8,7 @@
 //! - 不合規、沒有舊名可沿用 → 還是照舊用 raw 對外（不讓使用者現在寄得到的視窗突然消失），標成「名字待改」。
 //!
 //! 3a 把規則（[`is_compliant`]）與最後合規名的來源接到「改名當下的通知」；3b-1 接上送達（`name_map.rs` 的對照表）與「同一個名字」的判斷（[`same_name`]）；
-//! 名單顯示、內部各表改用 `name` 要等 [`display_effective`] 打開（最後一張）；接回是 3c。
+//! 名單顯示、內部各表改用 `name` 由 [`display_effective`] 決定（H4 已打開）；接回是 3c。
 //! 純函式、不讀檔、不寫 log。
 /// 為什麼「名字待改」
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,10 +36,10 @@ pub fn is_compliant(name: &str) -> bool {
     crate::launch::config::valid_partner_name(name)
 }
 
-/// 名單顯示、各表與寄信用的名字，要不要改用 [`effective`] 給的名字（#2498 最後一張小 PR 才打開；現在一律照原名）。
-/// 關著時 `name_map` 的對照表是空的：ASN 用的名字就是視窗現名，行為與以前相同
+/// 名單顯示、各表與寄信用的名字，要不要改用 [`effective`] 給的名字（#2498 H4 打開：現在一律用 ASN 用的名字）。
+/// 關著時 `name_map` 的對照表是空的：ASN 用的名字就是視窗現名；測試用 `set_show_effective(false)` 可以關回來對照
 pub const fn display_effective() -> bool {
-    false
+    true
 }
 
 /// 「同一個名字」只有這一份判斷：撞名判斷、送達比對、回報對回都用它，不要自己寫 `==`。
@@ -139,8 +139,8 @@ mod tests {
     }
 
     #[test]
-    fn 名單顯示切換預設關著() {
-        assert!(!display_effective());
+    fn 名單顯示切換預設開著() {
+        assert!(display_effective(), "#2498 H4：正式值是開著的；要關回去請改這裡並連同遷移一起評估");
     }
 
     #[test]

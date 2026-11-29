@@ -304,11 +304,21 @@ fn 橋寫對照檔的資料夾與_asn_cli_讀的資料夾是同一個() {
 #[test]
 fn 呼叫者_開關關著時不讀對照檔_放了完全對得上的檔也用現名() {
     use super::super::caller::find_caller;
-    let f = fx("http://127.0.0.1:1", Some(RAW));
+    let mut f = fx("http://127.0.0.1:1", Some(RAW));
+    // #2498 H4：正式值已打開，關回去的對照要明講關著（拿掉 show_effective 的判斷這支會紅）
+    f.env.show_effective = false;
     put_named_session(&f, RAW, SID, None);
     put_names_file(&f, RAW, "T-甲", SID);
     let c = find_caller(&f.env, "寄信").unwrap();
     assert_eq!((c.name.as_str(), c.raw), (RAW, None));
+    // 同一份對照檔、開關開著就會換名（確認上面是開關擋的，不是檔不對）
+    f.env.show_effective = true;
+    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, "T-甲");
+}
+
+#[test]
+fn 正式值是開著的_命令列環境預設讀對照檔() {
+    assert!(fx("http://127.0.0.1:1", Some(RAW)).env.show_effective, "#2498 H4：asn-cli 的開關正式值來自 name_gate::display_effective()，已打開");
 }
 
 #[test]
@@ -667,4 +677,51 @@ fn 退回現名的各條路徑_寄信照樣送出() {
         assert_eq!(sent.len(), before + 1, "{what}：有送出");
         assert_eq!(sent[before].json()["from_agent"], RAW, "{what}：寄件人是現名");
     }
+}
+
+// ---- #2498 H4：「判斷不了、先用現名」的原因行同一個原因一小時內只印一次 ----
+
+#[test]
+fn h4_原因行_同一個原因時間窗內只印一次_換原因與過了時間窗才再印() {
+    use super::super::caller::note_due;
+    let d = tempfile::tempdir().unwrap();
+    let gap = 3_600_000u64;
+    let t0 = 1_700_000_000_000u64;
+    assert!(note_due(d.path(), "a", t0), "第一次要印");
+    assert!(!note_due(d.path(), "a", t0 + 1), "同一個原因馬上又來：不印（每寄一封信都是新程序，所以要記在檔裡）");
+    assert!(!note_due(d.path(), "a", t0 + gap - 1), "時間窗內都不印");
+    assert!(note_due(d.path(), "b", t0 + 2), "換一個原因：要印");
+    assert!(!note_due(d.path(), "a", t0 + 3), "換原因不會讓 a 再印一次");
+    assert!(note_due(d.path(), "a", t0 + gap), "過了時間窗：再印一次，問題還在就看得到");
+    // 檔壞了：當作該印，並自己修好
+    std::fs::write(d.path().join("cli-name-notes.json"), "不是 json").unwrap();
+    assert!(note_due(d.path(), "a", t0 + gap + 1), "讀不懂：寧可多印");
+    assert!(!note_due(d.path(), "a", t0 + gap + 2), "上一步已重寫：不再印");
+    // 時鐘被調回去：記著的時間比現在還晚，不算數（不會永遠不印）
+    assert!(note_due(d.path(), "a", t0), "記的時間在未來：視為沒記過");
+}
+
+#[test]
+fn h4_原因行_判斷不了時的各條路徑_都經同一個節流出口() {
+    use super::super::caller::decide_name;
+    // 接線：pi 登記資料夾讀不懂 → 決定用現名，並在機器資料夾留下原因記錄（拿掉 note_reason 的呼叫這支會紅）
+    let f = ready();
+    std::fs::write(f.rh().join("pi-windows"), "x").unwrap();
+    let s = super::super::caller::read_session(&f.env.sessions_dir, CLAUDE_PID).unwrap();
+    assert_eq!(decide_name(&f.env, CLAUDE_PID, &s, RAW), Mapped::Taken);
+    let text = std::fs::read_to_string(f.work().join("cli-name-notes.json")).unwrap();
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert!(v.get("pi-windows-unreadable").and_then(Value::as_u64).is_some(), "{text}");
+    assert!(!text.contains(RAW) && !text.contains("T-甲"), "記錄裡不放名字：{text}");
+    // 第二次同一個原因：記錄裡的時間不被改寫（沒有再印一次）
+    let before = v["pi-windows-unreadable"].as_u64().unwrap();
+    assert_eq!(decide_name(&f.env, CLAUDE_PID, &s, RAW), Mapped::Taken);
+    let v2: Value = serde_json::from_str(&std::fs::read_to_string(f.work().join("cli-name-notes.json")).unwrap()).unwrap();
+    assert_eq!(v2["pi-windows-unreadable"].as_u64(), Some(before));
+    // 四條原因都走節流出口：正式碼裡 name_taken_elsewhere 不再直接 elog
+    let src = crate::settings::src_scan::prod_source(include_str!("../caller.rs")).replace("\r\n", "\n");
+    let at = src.find("fn name_taken_elsewhere(").unwrap();
+    let body = &src[at..at + src[at..].find("\n}\n").unwrap()];
+    assert!(!body.contains("elog!("), "name_taken_elsewhere 不准直接印原因行，請走 note_reason：{body}");
+    assert_eq!(body.matches("note_reason(").count(), 4, "四條原因");
 }

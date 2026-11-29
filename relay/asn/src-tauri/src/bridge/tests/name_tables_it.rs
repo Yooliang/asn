@@ -231,6 +231,96 @@ async fn h2_d2_被拒_只記一行_log() {
     assert_eq!(r.h.core.log.count("term titles not aligned"), 1);
 }
 
+/// #2498 H4（#2593 二審）：標題一直被終端拒絕的那一組（標題名, ASN 用的名字），記過 log 之後每輪直接跳過，不再下終端指令
+#[tokio::test]
+async fn h4_d2_一直被拒的標題_記過一次之後每輪跳過_不再下終端指令() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let calls = r.calls.clone();
+    r.h.core.set_relabel(Arc::new(move |o, n| {
+        calls.lock().unwrap().push((o.to_string(), n.to_string()));
+        Relabel::Rejected("標題最多 80 個字".into())
+    }));
+    let shared = Arc::new(Mutex::new(vec![RAW.to_string()]));
+    fake_titles(&mut r, &shared);
+    for i in 1..=4u64 {
+        r.h.core.refresh_roster(T0 + i * 500).await;
+    }
+    assert_eq!(r.calls(), vec![pair(RAW, "T-甲")], "同一組只下一次終端指令（拿掉跳過的判斷，每輪都會再下）");
+    assert_eq!(r.h.core.log.count("term titles not aligned"), 1);
+}
+
+// ---- H4：打開名單顯示後的一次性舊資料遷移（D1）----
+
+/// 打開之前存的樣子：known 有兩列同一段對話（舊的合規名 T-甲、現名 my partner），等回覆的信、最後寄件人的鍵是現名，群組補轉交的鍵是後台的成員字串。
+/// 開關先關著跑完第一輪（模擬舊版存下來的資料），回傳時還沒打開
+async fn before_opening() -> Rig {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], false).await;
+    r.h.core.plant_name_tables(RAW, T0);
+    r.h.core.plant_room_redo("R1|T~my partner");
+    let t = r.h.core.name_tables();
+    assert_eq!(t.known, ["T-甲", RAW], "前提：打開之前 known 有現名那一列：{t:?}");
+    assert_eq!(t.last_requester, [RAW]);
+    r
+}
+
+/// 打開後第一輪：舊鍵是現名的 known／pending／last_requester 都搬成 ASN 用的名字；第二輪不動；開機接回不會再對現名那列報「名字不合規」
+#[tokio::test]
+async fn h4_d1_打開後第一輪_舊鍵搬成_asn_名_第二輪不動_接回不再有現名那列() {
+    let mut r = before_opening().await;
+    // 打開之前：接回名單裡有不合規的名字（會被 run 報「名字不合規，沒接回」的假失敗）
+    assert!(r.h.core.known_all().iter().any(|e| !crate::bridge::name_gate::is_compliant(&e.name)));
+    r.h.core.set_show_effective(true);
+    r.h.core.refresh_roster(T0 + 500).await;
+    let t1 = r.h.core.name_tables();
+    assert_eq!(t1.known, ["T-甲"], "現名那列同一段對話的重複，拿掉；T-甲 那列不動：{t1:?}");
+    assert_eq!(t1.last_requester, ["T-甲"], "{t1:?}");
+    assert_eq!(t1.pending_targets, ["T-甲:Waiting", "my partner:Forwarding"], "等回覆的信改收件名；轉交中的不動（同改名時的規則）：{t1:?}");
+    let pending_json = std::fs::read_to_string(r.h.work.path().join("pending.json")).unwrap();
+    assert!(pending_json.contains("\"target\":\"T-甲\""), "存檔也改了，下次重開不會又是現名：{pending_json}");
+    assert_eq!(r.h.core.room_redo_keys(), ["R1|T~my partner"], "群組補轉交的鍵是後台的成員字串，與游標同一份，不搬");
+    // 開機接回：接回名單（假設都是 ASN 開的）只剩合規名，沒有現名那列
+    let entries: Vec<_> = r.h.core.known_all().into_iter().map(|mut e| {
+        e.facts.asn_opened = true;
+        e
+    }).collect();
+    let picked = crate::launch::auto_resume::pick(entries, Some(1_000_000), Some(9_000_000), true, false, &std::collections::BTreeSet::new());
+    assert_eq!(picked.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["T-甲"], "接回的是 ASN 用的名字，不會對現名報名字不合規");
+    let logged = r.h.core.log.count("name keys:");
+    assert!(logged >= 2, "每一種搬移記一行：{logged}");
+    // 第二輪、第三輪：什麼都不動，也不再記 log
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    r.h.core.refresh_roster(T0 + 1_500).await;
+    assert_eq!(r.h.core.name_tables(), t1);
+    assert_eq!(r.h.core.log.count("name keys:"), logged);
+}
+
+/// 開關關著什麼都不搬（拿掉開關判斷，這支會紅）
+#[tokio::test]
+async fn h4_d1_開關關著_舊鍵原樣() {
+    let mut r = before_opening().await;
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    let t = r.h.core.name_tables();
+    assert_eq!(t.known, ["T-甲", RAW], "{t:?}");
+    assert_eq!(t.last_requester, [RAW]);
+    assert_eq!(t.pending_targets, ["my partner:Forwarding", "my partner:Waiting"], "{t:?}");
+    assert_eq!(r.h.core.log.count("name keys:"), 0);
+}
+
+/// ASN 用的名字那邊已經有最後寄件人：不覆蓋，現名那筆也留著，同一件事只記一行
+#[tokio::test]
+async fn h4_d1_asn_名那邊已有最後寄件人_不覆蓋_只記一行() {
+    let mut r = before_opening().await;
+    r.h.core.last_requester.insert("T-甲".into(), crate::bridge::pending::LastReq { from_node: "W".into(), from_agent: "W-別人".into(), mail_id: "keep".into(), t: T0 });
+    r.h.core.set_show_effective(true);
+    for i in 1..=3u64 {
+        r.h.core.refresh_roster(T0 + i * 500).await;
+    }
+    assert_eq!(r.h.core.last_requester.get("T-甲").map(|l| l.mail_id.as_str()), Some("keep"), "不覆蓋");
+    assert!(r.h.core.last_requester.contains_key(RAW), "現名那筆不丟");
+    assert_eq!(r.h.core.log.count("last requester kept as is"), 1, "三輪只記一行");
+}
+
 // ---- B6：改名被擋下的通知 ----------------------------------------------------------------------
 
 /// 兩個視窗接力改名、其中一個被擋（接力）：通知寄給名單上的名字（T-甲，不是現名）；

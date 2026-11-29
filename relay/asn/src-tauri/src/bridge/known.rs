@@ -43,6 +43,19 @@ pub struct KnownEntry {
 /// 第一次開機就登入的話第二次就不接回）；校時造成的誤判最多多接一次，已開著的視窗會跳過，所以寧可窄
 pub const BOOT_TOLERANCE_MS: u64 = 60_000;
 
+/// [`Known::adopt_name`] 的結果
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Adopt {
+    /// 沒有舊列，什麼都沒做
+    Nothing,
+    /// 舊列整列搬到新名
+    Moved,
+    /// 新名那列已有同一段對話：舊列（重複）拿掉，新名那列不動
+    Merged,
+    /// 新名那列已存在、對話不同或看不出來：兩列都不動
+    Kept,
+}
+
 #[derive(Default, Debug)]
 pub struct Known {
     /// 名字 → （引擎, 最後看到的時間）
@@ -138,6 +151,36 @@ impl Known {
             self.dirty = true;
         }
         changed
+    }
+
+    /// #2498 H4（D1）：打開名單顯示之前存的列是用視窗現名 `old` 當鍵，之後 ASN 用的名字是 `new`；把舊列接到新名上。冪等（舊列不在了就什麼都不做）。
+    /// - 新名還沒有列：整列搬過去（同 [`Known::rename`]）；
+    /// - 新名已經有列、而且兩列記的是同一段對話：新名那列不動（不覆蓋），舊列是同一段對話的重複，拿掉（最後看到的時間取較晚的）；
+    /// - 新名已經有列、但對話不同或看不出來：兩列都不動，由呼叫端記 log
+    pub fn adopt_name(&mut self, old: &str, new: &str) -> Adopt {
+        if old == new || old.is_empty() || new.is_empty() {
+            return Adopt::Nothing;
+        }
+        if !self.names.contains_key(old) {
+            return if self.archived.contains(old) && self.rename(old, new) { Adopt::Moved } else { Adopt::Nothing };
+        }
+        if !self.names.contains_key(new) {
+            self.rename(old, new);
+            return Adopt::Moved;
+        }
+        let session_of = |k: &Known, n: &str| k.facts.get(n).map(|f| f.session.clone()).filter(|s| !s.is_empty());
+        match (session_of(self, old), session_of(self, new)) {
+            (Some(a), Some(b)) if a == b => {
+                let old_seen = self.names.get(old).map_or(0, |e| e.1);
+                if let Some(e) = self.names.get_mut(new) {
+                    e.1 = e.1.max(old_seen);
+                }
+                self.forget(old);
+                self.dirty = true;
+                Adopt::Merged
+            }
+            _ => Adopt::Kept,
+        }
     }
 
     /// 記下接回要用的資料；有變才存檔
@@ -514,6 +557,43 @@ mod tests {
         assert!(a.archived_names().contains("丁") && !a.archived_names().contains("丙"));
         a.touch("丁", "claude", 2000);
         assert!(!a.contains("丁"), "封存的改名後仍不記回");
+    }
+
+    /// #2498 H4（D1）：舊鍵（現名）接到 ASN 用的名字上：沒有新名那列＝整列搬；新名那列同一段對話＝重複拿掉、新名那列不動；
+    /// 新名那列是別段對話或看不出來＝都不動；舊列不在＝什麼都不做（冪等）
+    #[test]
+    fn h4_舊鍵接到_asn_名_四種結果() {
+        let facts = |s: &str, cwd: &str| WindowFacts { session: s.into(), cwd: cwd.into(), ..Default::default() };
+        // 沒有新名那列：整列搬
+        let mut k = Known::default();
+        k.touch("my partner", "claude", 5000);
+        k.set_facts("my partner", facts("s1", "D:/現"));
+        assert_eq!(k.adopt_name("my partner", "T-甲"), Adopt::Moved);
+        assert!(!k.contains("my partner") && k.contains("T-甲"));
+        assert_eq!(k.entries()[0].facts, facts("s1", "D:/現"));
+        assert_eq!(k.adopt_name("my partner", "T-甲"), Adopt::Nothing, "冪等：舊列已不在");
+        // 新名那列同一段對話：新名那列不動（資料夾不被覆蓋），舊列拿掉，最後看到的時間取較晚
+        let mut k = Known::default();
+        k.touch("my partner", "claude", 9000);
+        k.set_facts("my partner", facts("s1", "D:/現"));
+        k.touch("T-甲", "claude", 1000);
+        k.set_facts("T-甲", facts("s1", "D:/舊"));
+        assert_eq!(k.adopt_name("my partner", "T-甲"), Adopt::Merged);
+        let e = k.entries();
+        assert_eq!((e.len(), e[0].name.as_str(), e[0].seen, e[0].facts.cwd.as_str()), (1, "T-甲", 9000, "D:/舊"), "不覆蓋新名那列的事實");
+        // 新名那列是別段對話、或沒有對話編號：兩列都不動
+        let mut k = Known::default();
+        k.touch("my partner", "claude", 9000);
+        k.set_facts("my partner", facts("s1", "D:/現"));
+        k.touch("T-甲", "claude", 1000);
+        k.set_facts("T-甲", facts("s2", "D:/別人"));
+        assert_eq!(k.adopt_name("my partner", "T-甲"), Adopt::Kept);
+        assert!(k.contains("my partner") && k.contains("T-甲"));
+        let mut k = Known::default();
+        k.touch("my partner", "claude", 9000);
+        k.touch("T-甲", "claude", 1000);
+        assert_eq!(k.adopt_name("my partner", "T-甲"), Adopt::Kept, "看不出是同一段對話就不猜");
+        assert_eq!(k.adopt_name("甲", "甲"), Adopt::Nothing);
     }
 
     #[test]

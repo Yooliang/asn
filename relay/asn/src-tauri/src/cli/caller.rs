@@ -107,26 +107,55 @@ fn source_confirmed(env: &Env, e: &name_files::Entry, pid: u32) -> bool {
 /// pi 登記資料夾存在卻讀不了或裡面有讀不懂的檔；資料夾還沒建不算
 fn name_taken_elsewhere(env: &Env, work_dir: &Path, self_pid: u32, name: &str) -> bool {
     if std::fs::read_dir(&env.sessions_dir).is_err() {
-        elog!("[ASN] 視窗登記資料夾讀不了，先用現名");
+        note_reason(work_dir, "sessions-unreadable", "[ASN] 視窗登記資料夾讀不了，先用現名");
         return true;
     }
     if name_in_use_by_live_window(env, name, Some(self_pid)) {
         return true;
     }
     if pi_windows_unreadable(&env.relay_home.join("pi-windows")) {
-        elog!("[ASN] pi 視窗登記資料夾讀不懂，先用現名");
+        note_reason(work_dir, "pi-windows-unreadable", "[ASN] pi 視窗登記資料夾讀不懂，先用現名");
         return true;
     }
     match name_files::scan(work_dir) {
         Err(_) => {
-            elog!("[ASN] 對照檔資料夾讀不了，先用現名");
+            note_reason(work_dir, "names-dir-unreadable", "[ASN] 對照檔資料夾讀不了，先用現名");
             true
         }
         Ok(scan) if scan.unreadable > 0 => {
-            elog!("[ASN] 對照檔資料夾有 {} 份讀不懂的檔，先用現名", scan.unreadable);
+            // 份數不放進「原因」：同一個原因只算一種，份數變了不當成新原因
+            note_reason(work_dir, "names-files-unreadable", &format!("[ASN] 對照檔資料夾有 {} 份讀不懂的檔，先用現名", scan.unreadable));
             true
         }
         Ok(scan) => scan.entries.iter().any(|o| o.pid != self_pid && same_name(&o.effective, name) && (env.alive)(o.pid) && session_is_current(env, o.pid)),
+    }
+}
+
+/// 同一個原因多久內只印一次（毫秒）。asn-cli 每寄一封信就是一個新程序，記憶體裡記不住，所以記在機器資料夾的一個小檔裡
+const NOTE_GAP_MS: u64 = 3_600_000;
+const NOTE_FILE: &str = "cli-name-notes.json";
+
+/// 這個原因現在該不該印：同一個原因 `NOTE_GAP_MS` 內印過就不再印；該印時順便記下時間。
+/// 檔讀不懂、寫不進去都當作該印（寧可多印也不吞掉，也不會因為寫不進去而卡住寄信）；兩個程序同時判斷最多多印一次，不加鎖。
+/// 只記時間與原因代碼，不放名字
+pub(super) fn note_due(work_dir: &Path, reason: &str, now_ms: u64) -> bool {
+    let file = work_dir.join(NOTE_FILE);
+    let mut notes: serde_json::Map<String, Value> = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+    // 只留時間窗內的（檔不會長大）；時間比現在還晚的（時鐘被調回）不算數
+    notes.retain(|_, t| t.as_u64().is_some_and(|t| t <= now_ms && now_ms - t < NOTE_GAP_MS));
+    if notes.contains_key(reason) {
+        return false;
+    }
+    notes.insert(reason.to_string(), Value::from(now_ms));
+    // 寫不進去：只是下次還會印，不影響寄信
+    let _ = crate::settings::atomic::write(&file, Value::Object(notes).to_string().as_bytes(), crate::settings::atomic::STATE);
+    true
+}
+
+/// 「判斷不了、先用現名」的原因：同一個原因一小時內只印一次到 stderr
+fn note_reason(work_dir: &Path, reason: &str, text: &str) {
+    if note_due(work_dir, reason, crate::heartbeat::now_ms()) {
+        elog!("{text}");
     }
 }
 

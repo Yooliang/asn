@@ -208,6 +208,10 @@ impl Core {
             if asn == title {
                 continue;
             }
+            // 這一組（標題名, ASN 用的名字）之前被終端拒絕過、已經記過 log：直接跳過，不要每輪再下一次終端指令（#2593 二審）
+            if self.relabel_told.contains(&(title.clone(), asn.clone())) {
+                continue;
+            }
             let result = self.relabel_titles(&title, &asn).await;
             if let Relabel::Rejected(why) = &result {
                 // 標題規則比 ASN 的名字規則寬，合規名一定過；理論上才會走到這裡。不通知，同一組只記一行 log
@@ -343,6 +347,22 @@ impl Core {
 
     pub(in crate::bridge) fn mark_just_closed(&mut self, name: &str, now: u64) {
         self.just_closed.mark(name, now);
+    }
+
+    /// 種一筆群組補轉交（`room_redo`，鍵是「房號|成員字串」）
+    pub(in crate::bridge) fn plant_room_redo(&mut self, key: &str) {
+        self.room_redo.insert(key.to_string(), (5, std::iter::once("redo-id".to_string()).collect()));
+    }
+
+    pub(in crate::bridge) fn room_redo_keys(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.room_redo.keys().cloned().collect();
+        v.sort();
+        v
+    }
+
+    /// 認得的夥伴整份（接回要用的那份）
+    pub(in crate::bridge) fn known_all(&self) -> Vec<super::super::known::KnownEntry> {
+        self.known.entries()
     }
 
     pub(in crate::bridge) fn known_entry(&self, name: &str) -> Option<super::super::known::KnownEntry> {
