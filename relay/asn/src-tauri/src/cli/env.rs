@@ -39,6 +39,9 @@ pub struct Env {
     /// 這個平台的程序建立時間夠準，可以拿來確認名字對照檔的來源與新鮮度（正式值見 [`started_confirm_supported`]）；
     /// 不行就一律用視窗現名
     pub started_confirm: bool,
+    /// 這個 pid 的執行檔是不是 asn（`Some(true)`）；不是＝`Some(false)`、查不到＝`None`。
+    /// 名字對照檔裡記的橋，要確實是 asn 的程序才算數（兩種不是都用視窗現名）
+    pub is_asn: Arc<dyn Fn(u32) -> Option<bool> + Send + Sync>,
     /// recv --watch 的輪詢間隔（ASN_RECV_POLL_MS）
     pub poll_ms: u64,
     /// asn secret request 等本人確認時的輪詢間隔（正式固定 2 秒，測試縮短）
@@ -114,6 +117,7 @@ impl Env {
             is_claude: Arc::new(crate::launch::live_process::real_is_claude),
             started: real_started(),
             started_confirm: started_confirm_supported(),
+            is_asn: Arc::new(crate::heartbeat::is_asn_process),
             poll_ms: num("ASN_RECV_POLL_MS", 120_000),
             secret_poll_ms: 2_000,
             heartbeat_ms: crate::heartbeat::heartbeat_ms(),

@@ -90,6 +90,8 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
             _ => None,
         }),
         started_confirm: true,
+        // 只有橋是 asn 的程序（其他程序＝不是）
+        is_asn: Arc::new(|p| Some(p == BRIDGE_PID)),
         poll_ms: 120_000,
         secret_poll_ms: 20,
         heartbeat_ms: 30_000,

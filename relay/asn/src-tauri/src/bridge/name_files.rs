@@ -147,9 +147,28 @@ pub fn sync(work_dir: &Path, entries: &[Entry]) -> Result<(), String> {
     }
 }
 
-/// 讀入口：這個程序編號的對照檔；沒有、讀不到、壞檔、內容的程序編號對不上都是 None
+/// 對照檔大小上限（位元組）：正常的檔只有幾百位元組，超過就當讀不懂
+pub const MAX_FILE_BYTES: u64 = 64 * 1024;
+
+/// 讀對照檔的文字：只讀一般檔案，不跟符號連結、超過 [`MAX_FILE_BYTES`] 不讀；任何一項不合都回 None
+pub(crate) fn read_text_limited(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+        return None;
+    }
+    // 檢查之後檔案才變大也不多讀：最多讀上限加一個位元組，多出來就是太大
+    let mut buf = Vec::new();
+    std::fs::File::open(path).ok()?.take(MAX_FILE_BYTES + 1).read_to_end(&mut buf).ok()?;
+    if buf.len() as u64 > MAX_FILE_BYTES {
+        return None;
+    }
+    String::from_utf8(buf).ok()
+}
+
+/// 讀入口：這個程序編號的對照檔；沒有、讀不到、壞檔、符號連結、超過大小上限、內容的程序編號對不上都是 None
 pub fn read(work_dir: &Path, pid: u32) -> Option<Entry> {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(file(work_dir, pid)).ok()?).ok()?;
+    let v: Value = serde_json::from_str(&read_text_limited(&file(work_dir, pid))?).ok()?;
     if v.get("pid").and_then(Value::as_u64) != Some(u64::from(pid)) {
         return None;
     }
@@ -167,21 +186,53 @@ pub fn read(work_dir: &Path, pid: u32) -> Option<Entry> {
     })
 }
 
-/// 這個資料夾裡所有讀得懂的對照檔（程序編號, 內容）；資料夾不存在＝空，讀不了資料夾＝Err（呼叫端當作判斷不了）
-pub fn all(work_dir: &Path) -> Result<Vec<Entry>, std::io::Error> {
+/// 掃資料夾的結果：讀得懂的檔，加上「檔名是 <程序編號>.json 卻讀不懂」的份數
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scan {
+    pub entries: Vec<Entry>,
+    /// 讀不懂的份數（壞檔、欄位型別不對、符號連結、超過大小上限、檔名與內容的程序編號不同）
+    pub unreadable: usize,
+}
+
+/// 掃這個資料夾：資料夾不存在＝空，讀不了資料夾（或其中一項讀不了）＝Err（呼叫端當作判斷不了）。
+/// 只看檔名是 `<程序編號>.json` 的項目；讀不懂的不丟掉，記進 `unreadable` 讓呼叫端知道
+pub fn scan(work_dir: &Path) -> Result<Scan, std::io::Error> {
     let rd = match std::fs::read_dir(dir(work_dir)) {
         Ok(rd) => rd,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Scan::default()),
         Err(e) => return Err(e),
     };
-    let mut out = Vec::new();
-    for f in rd.flatten() {
+    let mut out = Scan::default();
+    for f in rd {
+        let f = f?;
         let name = f.file_name().to_string_lossy().to_string();
         if let Some(pid) = name.strip_suffix(".json").and_then(|s| s.parse::<u32>().ok()) {
-            out.extend(read(work_dir, pid));
+            match read(work_dir, pid) {
+                Some(e) => out.entries.push(e),
+                None => out.unreadable += 1,
+            }
         }
     }
     Ok(out)
+}
+
+/// 這個資料夾裡所有讀得懂的對照檔；資料夾不存在＝空，讀不了資料夾＝Err。讀不懂的檔只是不列，要知道有幾份讀不懂用 [`scan`]
+pub fn all(work_dir: &Path) -> Result<Vec<Entry>, std::io::Error> {
+    scan(work_dir).map(|s| s.entries)
+}
+
+/// 工作資料夾不在使用者家目錄底下嗎（兩邊任一邊是空的＝確認不了，不提醒）。
+/// 對照檔放在多人共用的位置時，別的使用者也寫得進去，所以建議放在家目錄內
+pub fn work_dir_outside_home(work_dir: &Path, home: &Path) -> bool {
+    !work_dir.as_os_str().is_empty() && !home.as_os_str().is_empty() && !work_dir.starts_with(home)
+}
+
+/// 橋啟動時呼叫：工作資料夾不在使用者家目錄底下就記一行 log（只記 log，不改行為）
+pub fn log_if_work_dir_outside_home(work_dir: &Path) {
+    let home = crate::identity::home_dir();
+    if work_dir_outside_home(work_dir, &home) {
+        elog!("[ASN] 工作資料夾不在使用者家目錄底下：{}，建議放在家目錄內", work_dir.display());
+    }
 }
 
 #[cfg(test)]
@@ -291,6 +342,79 @@ mod tests {
         assert!(read(d.path(), 8).is_none(), "檔名與內容的 pid 不同");
         std::fs::write(d.path().join(DIR).join("10.json"), json!({"pid": 10, "raw": "a b"}).to_string()).unwrap();
         assert!(read(d.path(), 10).is_none(), "少欄位");
+    }
+
+    /// 建符號連結；這個環境建不起來（例如 Windows 沒有權限）回 false，呼叫端跳過那一段
+    fn try_symlink(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        let r = std::os::unix::fs::symlink(target, link);
+        #[cfg(windows)]
+        let r = std::os::windows::fs::symlink_file(target, link);
+        #[cfg(not(any(unix, windows)))]
+        let r: std::io::Result<()> = Err(std::io::Error::other("不支援"));
+        r.is_ok()
+    }
+
+    /// 內容合法、補空白補到剛好 `total` 位元組的對照檔文字
+    fn padded(pid: u32, total: usize) -> String {
+        let base = json!({"pid": pid, "sessionId": "s", "raw": "a b", "effective": "T-甲"}).to_string();
+        assert!(base.len() <= total);
+        format!("{base}{}", " ".repeat(total - base.len()))
+    }
+
+    #[test]
+    fn 對照檔超過大小上限讀不懂_剛好在上限內讀得懂() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join(DIR)).unwrap();
+        let max = MAX_FILE_BYTES as usize;
+        std::fs::write(d.path().join(DIR).join("5.json"), padded(5, max)).unwrap();
+        assert!(read(d.path(), 5).is_some(), "剛好等於上限還讀得懂");
+        std::fs::write(d.path().join(DIR).join("6.json"), padded(6, max + 1)).unwrap();
+        assert!(read(d.path(), 6).is_none(), "多一個位元組就讀不懂");
+        std::fs::write(d.path().join(DIR).join("7.json"), padded(7, max * 4)).unwrap();
+        assert!(read(d.path(), 7).is_none());
+        let s = scan(d.path()).unwrap();
+        assert_eq!((s.entries.len(), s.unreadable), (1, 2), "太大的算讀不懂");
+    }
+
+    #[test]
+    fn 對照檔是符號連結讀不懂_不跟連結() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join(DIR)).unwrap();
+        // 連結指到的檔本身內容完全合法
+        let real = d.path().join("real.json");
+        std::fs::write(&real, padded(5, 200)).unwrap();
+        if !try_symlink(&real, &d.path().join(DIR).join("5.json")) {
+            eprintln!("這個環境建不了符號連結（Windows 要開發人員模式或系統管理員權限），跳過；Linux CI 會跑");
+            return;
+        }
+        assert!(read(d.path(), 5).is_none(), "不跟符號連結");
+        let s = scan(d.path()).unwrap();
+        assert_eq!((s.entries.len(), s.unreadable), (0, 1));
+    }
+
+    #[test]
+    fn scan_算出讀不懂的份數_不是程序編號的檔名不算_沒有資料夾是空() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(scan(d.path()).unwrap(), Scan::default(), "資料夾還沒建不算讀不懂");
+        sync(d.path(), &[entry(5)]).unwrap();
+        std::fs::write(d.path().join(DIR).join("7.json"), "壞掉").unwrap();
+        std::fs::write(d.path().join(DIR).join("8.json"), json!({"pid": 8, "raw": 3, "effective": "T-甲"}).to_string()).unwrap();
+        std::fs::write(d.path().join(DIR).join("x.json"), "壞掉").unwrap();
+        let s = scan(d.path()).unwrap();
+        assert_eq!((s.entries.iter().map(|e| e.pid).collect::<Vec<_>>(), s.unreadable), (vec![5], 2), "壞檔與欄位型別錯各算一份，x.json 不是對照檔");
+        // all 照舊只列讀得懂的
+        assert_eq!(all(d.path()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn 工作資料夾不在家目錄底下才提醒() {
+        let home = Path::new("/home/u");
+        assert!(!work_dir_outside_home(Path::new("/home/u/.asn/machine-T"), home), "在家目錄內不提醒");
+        assert!(work_dir_outside_home(Path::new("/srv/shared/asn/machine-T"), home), "共用位置要提醒");
+        assert!(work_dir_outside_home(Path::new("/home/u2/.asn"), home), "只是名字開頭相同不算在家目錄內");
+        assert!(!work_dir_outside_home(Path::new(""), home), "工作資料夾是空的確認不了，不提醒");
+        assert!(!work_dir_outside_home(Path::new("/srv/x"), Path::new("")), "家目錄查不到確認不了，不提醒");
     }
 
     #[test]

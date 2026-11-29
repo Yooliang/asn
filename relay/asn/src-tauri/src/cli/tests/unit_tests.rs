@@ -559,6 +559,91 @@ fn 撞名_判斷不了_用現名() {
 }
 
 #[test]
+fn 對照檔_橋的程序不是_asn_或查不到_用現名() {
+    // 橋的編號被別的程式用走（啟動時間偏偏一樣也不行）：不是 asn 的執行檔
+    let mut f = ready();
+    f.env.is_asn = Arc::new(|_| Some(false));
+    assert_eq!(decision(&f), Mapped::Current);
+    assert!(!mapped_ok(&f));
+    // 查不到
+    let mut f = ready();
+    f.env.is_asn = Arc::new(|_| None);
+    assert_eq!(decision(&f), Mapped::Current);
+    assert!(!mapped_ok(&f));
+    // 是 asn：照常換名
+    let mut f = ready();
+    f.env.is_asn = Arc::new(|p| Some(p == BRIDGE_PID));
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+}
+
+/// 別的視窗位置上放一份讀不懂的對照檔（內容 `text`）
+fn put_raw_names_file(f: &Fx, pid: u32, text: &str) {
+    std::fs::write(f.work().join("names").join(format!("{pid}.json")), text).unwrap();
+}
+
+#[test]
+fn 撞名_對照檔資料夾裡有讀不懂的檔_判斷不了_用現名() {
+    let f = ready();
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()), "原本判得出來");
+    // 壞檔
+    put_raw_names_file(&f, 9200, "不是 json");
+    assert_eq!(decision(&f), Mapped::Taken);
+    assert!(!mapped_ok(&f));
+    // 欄位型別錯
+    put_raw_names_file(&f, 9200, &json!({"pid": 9200, "sessionId": "x", "raw": 5, "effective": ["T-乙"]}).to_string());
+    assert_eq!(decision(&f), Mapped::Taken);
+    // 超過大小上限
+    let big = json!({"pid": 9200, "sessionId": "x", "raw": "other partner", "effective": "T-乙", "pad": "x".repeat(70_000)}).to_string();
+    put_raw_names_file(&f, 9200, &big);
+    assert_eq!(decision(&f), Mapped::Taken);
+    // 換成讀得懂、名字不同的檔：恢復
+    put_names_file_with(&f, 9200, "other partner", "T-乙", "x", |e| e);
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+}
+
+#[test]
+fn 撞名_對照檔資料夾還沒建_不算佔用() {
+    // 沒有別人的檔（只有自己的）時照舊換名；資料夾不存在時 asn-cli 本來就讀不到自己的檔，這裡確認不算讀不懂
+    let f = ready();
+    let s = crate::bridge::name_files::scan(&f.work()).unwrap();
+    assert_eq!((s.entries.len(), s.unreadable), (1, 0));
+    let other = tempfile::tempdir().unwrap();
+    assert_eq!(crate::bridge::name_files::scan(other.path()).unwrap(), Default::default());
+}
+
+#[test]
+fn 撞名_pi_登記資料夾存在卻讀不懂_判斷不了_用現名() {
+    // 空資料夾：沒有 pi 視窗，照舊換名
+    let f = ready();
+    let d = f.rh().join("pi-windows");
+    std::fs::create_dir_all(&d).unwrap();
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+    // 其中一份讀不懂
+    std::fs::write(d.join("s1.json"), "不是 json").unwrap();
+    assert_eq!(decision(&f), Mapped::Taken);
+    assert!(!mapped_ok(&f));
+    // 讀得懂、名字不同：恢復
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-別人", "pid": 9500, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+    // 不是 .json 的檔不管
+    std::fs::write(d.join("note.txt"), "隨便").unwrap();
+    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+    // pi-windows 存在卻不是資料夾（讀不了）
+    let f2 = ready();
+    std::fs::write(f2.rh().join("pi-windows"), "x").unwrap();
+    assert_eq!(decision(&f2), Mapped::Taken);
+}
+
+#[test]
+fn 對照檔_自己的檔超過大小上限_用現名() {
+    let f = ready();
+    let big = json!({"pid": CLAUDE_PID, "sessionId": SID, "raw": RAW, "effective": "T-甲", "bridgePid": BRIDGE_PID, "bridgeStarted": BRIDGE_ST, "windowStarted": WIN_ST, "pad": "x".repeat(70_000)}).to_string();
+    put_raw_names_file(&f, CLAUDE_PID, &big);
+    assert_eq!(decision(&f), Mapped::Current);
+    assert!(!mapped_ok(&f));
+}
+
+#[test]
 fn 退回現名的各條路徑_寄信照樣送出() {
     let b = backend(200);
     let scenarios: Vec<(&str, Box<dyn Fn(&mut Fx)>)> = vec![
@@ -566,6 +651,8 @@ fn 退回現名的各條路徑_寄信照樣送出() {
         ("視窗啟動時間對不上", Box::new(|f| f.env.started = Arc::new(|_| Some(1)))),
         ("舊格式", Box::new(|f| put_names_file_with(f, CLAUDE_PID, RAW, "T-甲", SID, |e| crate::bridge::name_files::Entry { bridge_pid: 0, ..e }))),
         ("平台不支援", Box::new(|f| f.env.started_confirm = false)),
+        ("橋不是 asn 的程序", Box::new(|f| f.env.is_asn = Arc::new(|_| Some(false)))),
+        ("對照檔資料夾有讀不懂的檔", Box::new(|f| put_raw_names_file(f, 9200, "不是 json"))),
         ("名字被佔用", Box::new(|f| put_other_window(f, 9200, "T-甲"))),
     ];
     for (what, setup) in scenarios {
