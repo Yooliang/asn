@@ -90,6 +90,7 @@ export const TEXT = {
   fpNote: '若請求端畫面也顯示同一組核對碼，才表示是同一個請求。',
   linkLabel: '登入頁的網域',
   openLink: '開啟登入頁',
+  openFail: '開不了登入頁，請再按一次；還是不行請告訴我們。',
   linkLead: '這台電腦正在登入。請先開啟登入頁、完成授權，再把頁面上顯示的授權碼貼到下面。',
   codeLabel: '授權碼',
   inputLabel: '密碼',

@@ -680,7 +680,7 @@ export const SettingsPanel = {
           <section class="set-card" aria-label="pi 與 ASN 互通" v-if="st.piSetup">
             <b>{{ st.piSetup.title }}</b>
             <small v-for="(l, i) in st.piSetup.lines" :key="i">{{ l }}</small>
-            <small v-if="st.piSetup.docUrl"><a :href="st.piSetup.docUrl" target="_blank" rel="noopener">{{ st.piSetup.docLabel }}</a></small>
+            <small v-if="st.piSetup.docUrl"><a :href="st.piSetup.docUrl" @click.prevent="act('open-link', st.piSetup.docUrl)">{{ st.piSetup.docLabel }}</a></small>
             <small v-if="st.piSetup.consent">{{ st.piSetup.consent }}</small>
             <div class="upd-row">
               <asn-button level="primary" v-if="st.piSetup.showAsk" :disabled="st.piSetup.busy" @click="act('pi-setup-ask')">{{ st.piSetup.askLabel }}</asn-button>

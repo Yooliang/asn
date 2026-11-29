@@ -4,7 +4,7 @@ import { blockContextMenu } from './lib/nomenu.mjs'
 import { OnboardCard } from './lib/onboard-card.mjs'
 import { ConnectStep } from './lib/connect-tools.mjs'
 import { ONBOARD_STORE, TEXT, markOnboarded, planOnboarding } from './lib/onboard.mjs'
-import { RESIZE_DIRS, authApi, claudeModApi, ctl, initFrame, invoke, makeAgentSetupApi, resizeFrom, shellApi, store, transport } from './lib/tauri.mjs'
+import { RESIZE_DIRS, authApi, claudeModApi, ctl, initFrame, invoke, linkApi, makeAgentSetupApi, resizeFrom, shellApi, store, transport } from './lib/tauri.mjs'
 import { onboardErrorText } from './lib/plain-errors.mjs'
 import { setDeviceNameOnboard } from './lib/device-rename.mjs'
 import { installUiLog } from './lib/ui-log.mjs'
@@ -32,6 +32,7 @@ const app = createApp({
       piInstall: () => transport.piSetupInstall(),
       modInstall: () => claudeModApi.check(),
       piLogin: () => makeAgentSetupApi().cliLogin('pi'),
+      openLink: url => linkApi.openLink(url),
     }
     const finish = async () => {
       try { await markOnboarded(flag); location.replace('list.html') } catch (e) { steps.value = []; connect.value = false; failed.value = onboardErrorText(e) }

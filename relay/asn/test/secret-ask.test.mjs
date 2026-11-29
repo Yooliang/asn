@@ -125,7 +125,7 @@ test('清單：有附官方登入網址的留下網址與網域；附了不官�
 test('畫面：有網址才顯示網域與「開啟登入頁」；連結只用驗過的網址、新分頁開啟、不帶來源', () => {
   const html = read('../ui/m.html')
   const panel = html.slice(html.indexOf("nav.sheet === 'secret'"), html.indexOf('SECRET_TEXT.later'))
-  assert.match(panel, /<a v-if="sec\.cur\.link" class="m-btn m-btn-big" :href="sec\.cur\.link" target="_blank" rel="noopener noreferrer">\{\{ SECRET_TEXT\.openLink \}\}<\/a>/)
+  assert.match(panel, /<button type="button" v-if="sec\.cur\.link" class="m-btn m-btn-big" @click="secOpenPage">\{\{ SECRET_TEXT\.openLink \}\}<\/button>/)   // 手機 WebView 不認 target=_blank，改由 secOpenPage 走 openLink
   assert.match(panel, /<dd v-if="sec\.cur\.link">\{\{ sec\.cur\.linkHost \}\}<\/dd>/)
   assert.doesNotMatch(panel, /\{\{ sec\.cur\.link \}\}/, '畫面不直接印出整串網址（只顯示網域）')
   assert.equal(TEXT.openLink, '開啟登入頁')

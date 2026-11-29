@@ -287,7 +287,7 @@ test('m.js 第二批：已搬的指令不再直接 invoke、走具名出口；�
     'mobileLaunchApi.launchers()', 'mobileLaunchApi.launchers([t.id])', 'mobileLaunchApi.launch(body)', 'mobilePushApi.register(token)', 'mobilePushApi.unregister()',
     'mobileUpdateApi.check(updArgs())', 'mobileUpdateApi.download(updArgs())']) assert.ok(s.includes(api), api)
   assert.equal((s.match(/mobileSetupApi\.remoteStatus\(\)/g) ?? []).length, 2)
-  assert.equal((s.match(/openLink\(/g) ?? []).length, 3)   // 三處開連結（Play 商店、關於頁、官網）都走 openLink
+  assert.equal((s.match(/openLink\(/g) ?? []).length, 4)   // 四處開連結（Play 商店、關於頁、官網、登入頁）都走 openLink
   // 只剩帳號那 4 處（另一張處理）
   const left = [...s.matchAll(/(?<![\w.$])invoke\('(\w+)'/g)].map(x => x[1])
   assert.deepEqual(left, [])   // ⑬ 起帳號那 4 處也搬走了
