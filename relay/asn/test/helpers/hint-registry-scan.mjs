@@ -6,7 +6,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { scanUi } from './hint-classes-scan.mjs'
-import { stripComments } from './rust-guard.mjs'
 
 // ── 不帶關鍵字的 class ──
 // 名稱以 - 分隔的片段等於這幾個字（可帶數字結尾，例如 typing2），或是 m-banner 開頭的一族
@@ -71,11 +70,89 @@ export const stripKotlin = text => text.replace(/\/\*[\s\S]*?\*\//g, m => m.repl
 // 測試區塊的起點：#[cfg(test)] 後面（中間可夾別的屬性）接著 `mod 名字 {`，也就是檔內的測試模組本體。
 // 只用第一個 #[cfg(test)] 切會出事：lib.rs 第 27 行是 `#[cfg(test)] mod test_guard;`（只是掛一個測試用的檔），
 // 照字面切會把 lib.rs 整個正式碼丟掉，裡面的原生對話框就掃不到。所以跳過「單行掛檔」與單一項目，從測試模組本體切
-const TEST_MOD = /#\[cfg\(test\)\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/
-/** 一段 Rust 原始碼的正式碼：去掉第一個測試模組本體之後的部分，再去註解 */
+const TEST_MOD = /#\[cfg\(test\)\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/g
+const blank = s => s.replace(/[^\n]/g, ' ')
+
+// 掃一遍 Rust 原始碼，回傳等長的字串：註解（// 與可巢狀的 /* */）換成空白；strings=true 時字串內容（一般字串、
+// r"…"／r#"…"# 原始字串）與字元字面（'{'、'\n'、'\u{41}'）的內容也換成空白，用來配對大括號。換行一律保留。
+// 生命週期標記 'a 不是字元字面（後面沒有收尾的 '），照原樣保留
+function maskRust(text, strings) {
+  const raw = /b?r(#*)"/y
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    const n = text[i + 1]
+    if (c === '/' && n === '/') {
+      const j = text.indexOf('\n', i)
+      const end = j < 0 ? text.length : j
+      out += blank(text.slice(i, end)); i = end
+    } else if (c === '/' && n === '*') {
+      let depth = 0
+      let j = i
+      do {
+        if (text[j] === '/' && text[j + 1] === '*') { depth++; j += 2 }
+        else if (text[j] === '*' && text[j + 1] === '/') { depth--; j += 2 }
+        else j++
+      } while (depth > 0 && j < text.length)
+      out += blank(text.slice(i, j)); i = j
+    } else if (c === '"' || ((c === 'r' || c === 'b') && !/\w/.test(text[i - 1] ?? ' ') && (raw.lastIndex = i, raw.test(text)) )) {
+      // 字串：原始字串用 r#*" 開頭、"#* 收尾；一般字串遇 \ 跳兩格
+      let open, close, j
+      if (c === '"') {
+        open = '"'; close = null; j = i + 1
+        while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1
+        j = Math.min(j + 1, text.length)
+      } else {
+        open = text.slice(i, raw.lastIndex); close = '"' + open.slice(open.indexOf('r') + 1, -1)
+        const at = text.indexOf(close, raw.lastIndex)
+        j = at < 0 ? text.length : at + close.length
+      }
+      const piece = text.slice(i, j)
+      if (!strings) out += piece
+      else {
+        const head = open.length
+        const tail = close ? (piece.endsWith(close) ? close.length : 0) : (piece.length > 1 && piece.endsWith('"') ? 1 : 0)
+        out += piece.slice(0, head) + blank(piece.slice(head, piece.length - tail)) + piece.slice(piece.length - tail)
+      }
+      i = j
+    } else if (c === "'") {
+      // 字元字面：'x'、'\n'、'\u{41}'；找不到收尾的 ' 就是生命週期
+      let len = 0
+      if (n === '\\') {
+        const j = text.indexOf("'", i + 3)
+        if (j > 0 && j - i <= 12) len = j - i + 1
+      } else if (n !== undefined && n !== '\n' && text[i + 2] === "'") len = 3
+      if (len > 0) { out += strings ? "'" + ' '.repeat(len - 2) + "'" : text.slice(i, i + len); i += len }
+      else { out += c; i++ }
+    } else { out += c; i++ }
+  }
+  return out
+}
+
+/**
+ * 一段 Rust 原始碼的正式碼：去註解，並只挖掉每一個 #[cfg(test)] mod 名字 { … } 的本體（用大括號配對找結尾），
+ * 測試模組前後的正式碼都留著。挖掉的部分換成空白、保留換行，行號不變方便除錯。
+ * 找模組與配對都在「字串與註解已清空」的對照版上做，字串、註解、字元字面裡的 { } 不會影響配對
+ */
 export const rustProd = text => {
-  const m = TEST_MOD.exec(text)
-  return stripComments(m ? text.slice(0, m.index) : text)
+  const clean = maskRust(text, false)
+  const shape = maskRust(text, true)
+  let out = ''
+  let pos = 0
+  TEST_MOD.lastIndex = 0
+  for (let m = TEST_MOD.exec(shape); m; m = TEST_MOD.exec(shape)) {
+    let depth = 0
+    let end = shape.length
+    for (let k = m.index + m[0].length - 1; k < shape.length; k++) {
+      if (shape[k] === '{') depth++
+      else if (shape[k] === '}' && --depth === 0) { end = k + 1; break }
+    }
+    out += clean.slice(pos, m.index) + blank(clean.slice(m.index, end))
+    pos = end
+    TEST_MOD.lastIndex = end
+  }
+  return out + clean.slice(pos)
 }
 
 /** 計一段文字裡 re 出現幾次 */

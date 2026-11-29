@@ -179,6 +179,26 @@ test('#2425 偵測是真的：Rust 原生呼叫點只掃正式碼（測試模組
   assert.equal(countMatches(stripKotlin('val p = BiometricPrompt(a, e, cb)\nval i = km.createConfirmDeviceCredentialIntent(t, d)\nprivate var q: BiometricPrompt? = null'), NATIVE_KINDS['kotlin-biometric'].re), 2)
 })
 
+test('#2425 偵測是真的：測試模組後面的正式碼要算（account.rs、fail_notice.rs、term.rs 的形狀），模組裡的不算', () => {
+  const dlg = NATIVE_KINDS['rust-dialog'].re
+  const src = 'fn a(){ app.dialog(); }\n#[cfg(test)]\nmod tests {\n  fn t(){ app.dialog(); }\n}\nfn after(){ app.dialog(); }\n'
+  assert.equal(countMatches(rustProd(src), dlg), 2, '前面一處加後面一處；模組裡那處不算')
+})
+
+test('#2425 偵測是真的：檔裡有兩個測試模組時兩個都不算，夾在中間與後面的正式碼都算', () => {
+  const dlg = NATIVE_KINDS['rust-dialog'].re
+  const src = '#[cfg(test)]\nmod t1 { fn x(){ app.dialog(); } }\nfn mid(){ app.dialog(); }\n#[cfg(test)]\n#[allow(dead_code)]\nmod t2 { fn y(){ app.dialog(); } }\nfn tail(){ app.dialog(); }\n'
+  assert.equal(countMatches(rustProd(src), dlg), 2, '中間一處與最後一處')
+  assert.equal(rustProd(src).split('\n').length, src.split('\n').length, '行數不變')
+})
+
+test('#2425 偵測是真的：測試模組裡的字串、註解、字元字面含 { } 時大括號配對不會錯', () => {
+  const dlg = NATIVE_KINDS['rust-dialog'].re
+  const body = 'let a = "}}"; let b = \'}\'; let c = \'{\'; let d = r#"} " {"#; // }\n /* { */ fn f<\'a>(x: &\'a str){ app.dialog(); }'
+  const src = 'fn first(){ app.dialog(); }\n#[cfg(test)]\nmod tests {\n  fn t(){ ' + body + ' }\n}\nfn after(){ app.dialog(); }\n'
+  assert.equal(countMatches(rustProd(src), dlg), 2, '模組裡的 } { 不能讓模組提早結束，也不能讓它吃掉後面的正式碼')
+})
+
 test('#2425 比對邏輯：基準多、少各抓得到；清單多一列、少一列各抓得到', () => {
   const b = flattenSites({ kinds: 27, oldClasses: 142, classKinds: { sys: { classes: ['sys'], uses: 3 } }, native: { 'rust-dialog': { 'presence.rs': 1 } } })
   const same = flattenSites({ kinds: 27, oldClasses: 142, classKinds: { sys: { classes: ['sys'], uses: 3 } }, native: { 'rust-dialog': { 'presence.rs': 1 } } })
