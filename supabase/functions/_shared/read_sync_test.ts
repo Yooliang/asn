@@ -30,22 +30,57 @@ Deno.test("沒有本人簽章：401，完全不打資料庫", async () => {
 });
 
 Deno.test("parseReadSync：可省略／空陣列；多餘欄位丟掉；壞格式在進資料庫前擋下", () => {
-  assertEquals(parseReadSync(null), { marks: [] });
-  assertEquals(parseReadSync({}), { marks: [] });
-  assertEquals(parseReadSync({ marks: [{ key: "n:H/a", at: 1700000000000.9, extra: 1 }] }), { marks: [{ key: "n:H/a", at: 1700000000000 }] });
+  assertEquals(parseReadSync(null), { marks: [], dropped: [] });
+  assertEquals(parseReadSync({}), { marks: [], dropped: [] });
+  assertEquals(parseReadSync({ marks: [{ key: "n:H/a", at: 1700000000000.9, extra: 1 }] }), { marks: [{ key: "n:H/a", at: 1700000000000 }], dropped: [] });
+  // 名單層級照舊整份拒（壞的單筆改成只丟那一筆，見下一支測試）
   for (const bad of [
-    [], "x", { marks: "x" }, { marks: [null] }, { marks: [[]] },
-    { marks: [{ key: "ab", at: 5 }] },
-    { marks: [{ key: "x".repeat(141), at: 5 }] },
-    { marks: [{ key: "a\nb", at: 5 }] },
-    { marks: [{ key: "abc", at: 0 }] },
-    { marks: [{ key: "abc", at: -1 }] },
-    { marks: [{ key: "abc", at: "5" }] },
-    { marks: [{ key: "abc", at: 4102444800001 }] },
-    { marks: [{ key: "abc" }] },
+    [], "x", { marks: "x" },
     { marks: Array.from({ length: READ_SYNC_MAX_MARKS + 1 }, (_, i) => ({ key: `n:H/${i}`, at: 5 })) },
   ]) assertEquals(parseReadSync(bad as never), { error: "bad_request" }, JSON.stringify(bad).slice(0, 80));
   assertEquals((parseReadSync({ marks: Array.from({ length: READ_SYNC_MAX_MARKS }, (_, i) => ({ key: `n:H/${i}`, at: 5 })) }) as { marks: unknown[] }).marks.length, READ_SYNC_MAX_MARKS);
+});
+
+Deno.test("parseReadSync：壞的那一筆只丟那一筆（#2511），原因代碼逐一，好的照收", () => {
+  const good = { key: "n:H/a", at: 5 };
+  const cases: [unknown, string][] = [
+    [null, "not_object"], [[], "not_object"], ["x", "not_object"],
+    [{ key: "ab", at: 5 }, "bad_key"], [{ key: "x".repeat(141), at: 5 }, "bad_key"], [{ key: "a\nb", at: 5 }, "bad_key"],
+    [{ key: "a\u007fb", at: 5 }, "bad_key"], [{ key: 5, at: 5 }, "bad_key"], [{ at: 5 }, "bad_key"],
+    [{ key: "abc", at: 0 }, "bad_at"], [{ key: "abc", at: -1 }, "bad_at"], [{ key: "abc", at: "5" }, "bad_at"],
+    [{ key: "abc", at: 4102444800001 }, "bad_at"], [{ key: "abc" }, "bad_at"], [{ key: "abc", at: Infinity }, "bad_at"],
+  ];
+  for (const [bad, reason] of cases) {
+    assertEquals(parseReadSync({ marks: [good, bad, { key: "n:H/b", at: 6 }] }), { marks: [good, { key: "n:H/b", at: 6 }], dropped: [reason] }, JSON.stringify(bad));
+  }
+  assertEquals(parseReadSync({ marks: [null, { key: "abc", at: 0 }] }), { marks: [], dropped: ["not_object", "bad_at"] }, "全壞：收下的是空的");
+});
+
+Deno.test("有丟：Edge 與資料庫的 dropped 合併回傳；沒丟時回應逐字相同；全壞仍打資料庫取回已存的；log 不含鍵", async () => {
+  const warns: unknown[][] = [];
+  const orig = console.warn;
+  console.warn = (...a: unknown[]) => { warns.push(a); };
+  try {
+    const clean = await requestReadSync(fakeDeps().deps, "P", { marks: [{ key: "k1x", at: 5 }] }, USER);
+    assertEquals(clean.body, { ok: true, marks: { k1x: 5 } });
+    assertEquals(warns, []);
+    const f = fakeDeps(() => ({ data: { ok: true, marks: { k1x: 5 }, dropped: 1, dropped_reasons: ["bad_at"] } }));
+    const r = await requestReadSync(f.deps, "P", { marks: [{ key: "k1x", at: 5 }, { key: "secretkey\nx", at: 5 }] }, USER);
+    assertEquals(r.status, 200);
+    assertEquals(r.body, { ok: true, marks: { k1x: 5 }, dropped: 2, dropped_reasons: ["bad_key", "bad_at"] });
+    assertEquals(f.calls[0].args.p_marks, [{ key: "k1x", at: 5 }], "壞的那一筆沒送進資料庫");
+    assertEquals(warns.length, 1);
+    assert(!JSON.stringify(warns).includes("secretkey") && !JSON.stringify(warns).includes("k1x"), "log 不含鍵的原文");
+    assertEquals(warns[0][2], { dropped_total: 2, reasons: { bad_key: 1, bad_at: 1 } });
+    const all = fakeDeps(() => ({ data: { ok: true, marks: { old: 9 } } }));
+    const x = await requestReadSync(all.deps, "P", { marks: [{ key: "a", at: 5 }] }, USER);
+    assertEquals(x.body, { ok: true, marks: { old: 9 }, dropped: 1, dropped_reasons: ["bad_key"] });
+    assertEquals(all.calls[0].args.p_marks, []);
+    const odd = await requestReadSync(fakeDeps(() => ({ data: { ok: true, dropped: "x", dropped_reasons: 5 } })).deps, "P", {}, USER);
+    assertEquals(odd.body, { ok: true, marks: {} });
+  } finally {
+    console.warn = orig;
+  }
 });
 
 Deno.test("帶簽章呼叫資料庫函式（用 asn_relay_ 新名），回整個帳號的已讀位置，不敲門鈴", async () => {
