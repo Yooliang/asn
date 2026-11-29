@@ -32,6 +32,15 @@ impl Core {
     /// 對照表的唯一寫入口（別處不准直接寫 `name_map`）
     pub(super) fn replace_name_map(&mut self, pairs: Vec<(String, String)>) {
         self.name_map.replace(pairs);
+        self.publish_names();
+    }
+
+    /// 把目前的對照表給遠端操作（`PartnerOps`）一份快照，它找視窗時用來對回現名（3b-3）。
+    /// 只在 `replace_name_map` 與接上 `PartnerOps` 時呼叫；沒接上就什麼都不做
+    pub(super) fn publish_names(&self) {
+        if let Some(po) = &self.partner_ops {
+            po.set_names(self.name_map.clone());
+        }
     }
 
     /// 送進視窗那一刻用的名字（視窗現名）；對照表沒有就原樣
@@ -48,6 +57,12 @@ impl Core {
     #[cfg(test)]
     pub fn set_show_effective(&mut self, on: bool) {
         self.show_effective = on;
+    }
+
+    /// 測試用：直接指定對照（ASN 用的名字, 現名），走正式的 `replace_name_map`（會一併給 `PartnerOps` 快照）
+    #[cfg(test)]
+    pub fn test_replace_name_map(&mut self, pairs: Vec<(String, String)>) {
+        self.replace_name_map(pairs);
     }
 
     /// 測試用：對照表是不是空的
