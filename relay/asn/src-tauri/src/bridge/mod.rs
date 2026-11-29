@@ -26,6 +26,7 @@ pub mod partner_store;
 pub mod pending;
 pub mod procscan;
 pub mod roster;
+pub mod roster_health;
 pub mod slash;
 pub mod rooms;
 pub mod worker;
@@ -175,6 +176,8 @@ pub struct Running {
     pub log: Arc<BridgeLog>,
     /// 主迴圈（收信、送回信、ack 都在裡面依序處理）結束了：正常跑完、被 abort、panic 都會設（由 [`LoopDone`] 的 drop 設）
     loop_done: Arc<std::sync::atomic::AtomicBool>,
+    /// 名單上傳的健康狀態（#2504）：和橋（Core）共用同一個，設定頁／主畫面的橫幅從這裡讀
+    roster_health: Arc<roster_health::RosterHealth>,
 }
 
 /// 主迴圈任務結束時（不管怎麼結束）把旗標設起來，給 [`Running::drain`] 等
@@ -345,6 +348,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     if let Some(e) = &engine_set {
         core.set_engines(e.clone());
     }
+    let roster_health = core.roster_health();
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done_guard = LoopDone(loop_done.clone());
@@ -377,7 +381,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         }
         None => log.line("no anon key: doorbell off, polling only"),
     }
-    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done })
+    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health })
 }
 
 fn now() -> u64 {
@@ -478,6 +482,10 @@ pub struct Status {
     pub remote_input: bool,
     /// 設定：沒指定收件人的信交給哪個視窗（空＝交給本人）
     pub unaddressed_to: String,
+    /// 名單上傳已連續失敗滿 3 分鐘（主畫面上方的橫幅依這個顯示；成功一次就回 false）。橋沒在跑＝false
+    pub roster_fail: bool,
+    /// 按了「重試」、重傳還在進行中（橫幅上的按鈕變灰寫「重試中…」）
+    pub roster_retrying: bool,
     pub error: Option<String>,
 }
 
@@ -520,7 +528,20 @@ impl Manager {
         let s = read_settings(&self.data_dir);
         let g = self.inner.lock().unwrap();
         let fetch = term_fetch_status();
-        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, error: g.error.clone() }
+        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), error: g.error.clone() }
+    }
+
+    /// 主畫面橫幅的「重試」（#2504）：要求橋馬上重傳一次名單。橋沒在跑、或上一次重傳還沒做完就什麼都不做；
+    /// 結果（成功橫幅收掉、仍失敗按鈕恢復）從 `status()` 看
+    pub fn retry_roster(&self) -> Result<Status, String> {
+        let health = self.inner.lock().unwrap().running.as_ref().map(|r| r.roster_health.clone());
+        match health {
+            Some(h) => {
+                let _ = h.request_retry(); // false＝上一次重傳還在進行，不多觸發
+                Ok(self.status())
+            }
+            None => Err("收發信功能目前沒有在運作，沒辦法重試".into()),
+        }
     }
 
     fn try_start(&self) {
