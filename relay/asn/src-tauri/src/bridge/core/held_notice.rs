@@ -39,7 +39,10 @@ impl Core {
             self.recent_forwards.remove(0);
         }
         let is_notice = self.bounce_notices.contains(&p.id);
-        let raw_target = self.raw_of(p.target.trim_start_matches('@'));
+        // 取登記轉交那一次實際送進視窗的現名（parser 記的），不在這裡再查一次對照表：
+        // 登記與這裡之間視窗若改了名、對照表換了，再查會取到別的名字，CLI 回報的收件人就對不回來。
+        // parser 沒有這個編號（重開之後、不經 worker 的引擎）才退回現查
+        let raw_target = self.parser.sent_to(&p.id).map(|r| r.trim_start_matches('@').to_string()).unwrap_or_else(|| self.raw_of(p.target.trim_start_matches('@')));
         self.recent_forwards.push(Forwarded { target: p.target.clone(), raw_target, origin: Origin::of(p), room: p.room.clone(), is_notice, at: self.now });
     }
 
