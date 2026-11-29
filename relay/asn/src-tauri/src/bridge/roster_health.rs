@@ -14,6 +14,9 @@ pub struct RosterHealth {
 /// 系統告警代寄的狀態（#2440）：同一種機制（失敗旗標、畫面按「重試」、橋端取走要求），不另寫第二份
 pub type SysAlertHealth = RosterHealth;
 
+/// 夥伴資料同步連續失敗的狀態（#2559）：同一種機制，不另寫第二份
+pub type PartnerSyncHealth = RosterHealth;
+
 impl RosterHealth {
     pub fn failing(&self) -> bool {
         self.failing.load(Ordering::SeqCst)

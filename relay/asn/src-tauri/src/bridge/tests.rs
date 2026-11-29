@@ -2543,6 +2543,117 @@ async fn 夥伴_id_暫時失敗_500_只記一次_下一輪再試_好了就接上
     assert_eq!(core.partner_id("T-乙"), Some(PID_B));
 }
 
+const PARTNER_FAIL_LOG: &str = "partner_sync still failing";
+const PARTNER_OK_LOG: &str = "partner_sync recovered";
+const HALF_HOUR: u64 = 1_800_000;
+
+#[tokio::test]
+async fn 夥伴_id_連續失敗_未滿三十分鐘不出現_滿了出現且log一次_持續不重複_恢復收掉並記已恢復() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().partner_fail = true;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session_with_id(sessions.path(), 5001, "T-乙", "sess-0001-aaaa");
+    let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
+    let health = core.partner_health();
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + HALF_HOUR - 1).await;
+    assert!(!health.failing(), "未滿 30 分鐘畫面不出現");
+    assert_eq!(core.log.count(PARTNER_FAIL_LOG), 0, "未滿門檻不再記 log");
+    core.refresh_roster(T0 + HALF_HOUR).await;
+    assert!(health.failing(), "滿 30 分鐘畫面出現");
+    assert_eq!(core.log.count(PARTNER_FAIL_LOG), 1);
+    core.refresh_roster(T0 + HALF_HOUR + 60_000).await;
+    core.refresh_roster(T0 + 2 * HALF_HOUR).await;
+    assert!(health.failing(), "持續失敗橫幅一直在");
+    assert_eq!(core.log.count(PARTNER_FAIL_LOG), 1, "持續失敗不重複刷 log");
+    assert_eq!(core.log.count("partner_sync failed"), 1, "第一次失敗的原文照舊只記一次");
+    let hit = core.log.recent().into_iter().find(|l| l.contains(PARTNER_FAIL_LOG)).unwrap();
+    assert!(hit.contains("3 tries") && hit.contains("HTTP 500"), "含失敗次數與最後狀態：{hit}");
+    assert!(!hit.contains("T-乙") && !hit.contains("sess-0001"), "不含名字與對話編號：{hit}");
+    assert_eq!(core.log.count(PARTNER_OK_LOG), 0);
+    {
+        let mut s = fr.st.lock().unwrap();
+        s.partner_fail = false;
+        s.partner_resp = Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": PID_B}]}));
+    }
+    core.refresh_roster(T0 + 2 * HALF_HOUR + 1).await;
+    assert!(!health.failing(), "恢復就收掉");
+    assert_eq!(core.log.count(PARTNER_OK_LOG), 1, "記一行已恢復");
+    core.refresh_roster(T0 + 2 * HALF_HOUR + 2).await;
+    assert_eq!(core.log.count(PARTNER_OK_LOG), 1, "已恢復只記一次");
+}
+
+#[tokio::test]
+async fn 夥伴_id_短暫失敗後恢復_沒講過就不記已恢復() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().partner_fail = true;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session_with_id(sessions.path(), 5001, "T-乙", "sess-0001-aaaa");
+    let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
+    core.refresh_roster(T0).await;
+    {
+        let mut s = fr.st.lock().unwrap();
+        s.partner_fail = false;
+        s.partner_resp = Some(json!({"ok": true, "partners": []}));
+    }
+    core.refresh_roster(T0 + 60_000).await;
+    assert_eq!(core.log.count(PARTNER_OK_LOG), 0);
+    // 之後再失敗要重新計時，不沿用舊的起點
+    fr.st.lock().unwrap().partner_fail = true;
+    core.refresh_roster(T0 + HALF_HOUR + 60_000).await;
+    assert!(!core.partner_health().failing(), "恢復後重新計時");
+}
+
+#[tokio::test]
+async fn 夥伴_id_後台不支援_404_不出橫幅() {
+    let fr = FakeRelay::start(); // partner_resp 沒設定＝404
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session_with_id(sessions.path(), 5001, "T-乙", "sess-0001-aaaa");
+    let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 2 * HALF_HOUR).await;
+    assert!(!core.partner_health().failing());
+    assert_eq!(core.log.count(PARTNER_FAIL_LOG), 0);
+    assert_eq!(core.log.count("partner_sync not supported"), 1, "既有的停用行為不變");
+}
+
+#[tokio::test]
+async fn 夥伴_id_畫面按重試_馬上同步一次_連按只觸發一次_做完恢復可按() {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().partner_fail = true;
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session_with_id(sessions.path(), 5001, "T-乙", "sess-0001-aaaa");
+    let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
+    let health = core.partner_health();
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + HALF_HOUR).await;
+    assert!(health.failing());
+    let before = fr.st.lock().unwrap().partner_posts.len();
+    core.partner_retry_tick(T0 + HALF_HOUR + 1).await;
+    assert_eq!(fr.st.lock().unwrap().partner_posts.len(), before, "沒按重試就不多送");
+    assert!(health.request_retry(), "第一次按：收下");
+    assert!(health.retrying());
+    assert!(!health.request_retry() && !health.request_retry(), "連按：不再收下");
+    core.partner_retry_tick(T0 + HALF_HOUR + 2).await;
+    assert_eq!(fr.st.lock().unwrap().partner_posts.len(), before + 1, "連按三次只同步一次");
+    assert!(!health.retrying(), "做完（仍失敗）按鈕恢復可按");
+    assert!(health.failing(), "仍失敗：橫幅還在");
+    core.partner_retry_tick(T0 + HALF_HOUR + 3).await;
+    assert_eq!(fr.st.lock().unwrap().partner_posts.len(), before + 1, "要求處理過了，下一輪不再送");
+    {
+        let mut s = fr.st.lock().unwrap();
+        s.partner_fail = false;
+        s.partner_resp = Some(json!({"ok": true, "partners": []}));
+    }
+    assert!(health.request_retry());
+    core.partner_retry_tick(T0 + HALF_HOUR + 4).await;
+    assert!(!health.failing() && !health.retrying(), "重試成功：橫幅收掉、按鈕恢復");
+}
+
 #[tokio::test]
 async fn 夥伴_id_後台回_400_不算不支援_下一輪照常再送_好了就接上() {
     let fr = FakeRelay::start();
