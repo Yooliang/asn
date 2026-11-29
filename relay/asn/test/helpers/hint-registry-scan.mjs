@@ -1,0 +1,155 @@
+// 提示種類清單守門（#2425 擴大）的掃描：給 test/hint-registry.test.mjs 用。
+// 現有守門（hint-classes）只看名字帶 note／hint／err…的 class，擋不到 .sys、.typing、.unread、.dlg、獨立 toast 視窗、
+// Rust 的原生對話框與系統匣提示、Kotlin 的系統通知與生物辨識。這裡把這些「不帶關鍵字」的類型掃出來，
+// 每一類記呼叫點／class 數，跟 docs/提示清單.md 與 test/golden/hint-registry.json 對。
+// 掃 class 的部分重用 hint-classes-scan.mjs 的掃描器（只換名稱規則），不另寫一份。
+import fs from 'node:fs'
+import path from 'node:path'
+import { scanUi } from './hint-classes-scan.mjs'
+import { stripComments } from './rust-guard.mjs'
+
+// ── 不帶關鍵字的 class ──
+// 名稱以 - 分隔的片段等於這幾個字（可帶數字結尾，例如 typing2），或是 m-banner 開頭的一族
+export const EXTRA_CLASS_KEYS = Object.freeze({
+  sys: /(?:^|-)sys\d*(?:$|-)/,
+  typing: /(?:^|-)typing\d*(?:$|-)/,
+  unread: /(?:^|-)unread\d*(?:$|-)/,
+  dlg: /(?:^|-)dlg\d*(?:$|-)/,
+  'm-banner': /(?:^|-)m-banner\d*(?:$|-)/,
+})
+export const EXTRA_RE = { test: n => Object.values(EXTRA_CLASS_KEYS).some(r => r.test(n)) }
+export const keyOfClass = n => Object.keys(EXTRA_CLASS_KEYS).find(k => EXTRA_CLASS_KEYS[k].test(n))
+
+/** 掃 ui：{ 種類代號: { classes: [排序後的 class], uses: 總用處數 } }；只看名稱，不管 role */
+export function scanExtraClasses(asnRoot) {
+  const scan = scanUi(asnRoot, { re: EXTRA_RE, roleAny: false })
+  const out = Object.fromEntries(Object.keys(EXTRA_CLASS_KEYS).map(k => [k, { classes: [], uses: 0 }]))
+  for (const n of scan.classes.keys()) {
+    const e = out[keyOfClass(n)]
+    e.classes.push(n)
+    e.uses += scan.uses.get(n)
+  }
+  for (const e of Object.values(out)) e.classes.sort()
+  return out
+}
+
+/** ui 底下所有 html／js／mjs／css 的內文（找共用元件名、樣式檔用；略過 vendor） */
+export function readUiTexts(asnRoot) {
+  const files = walkFiles(path.join(asnRoot, 'ui'), n => /\.(html|js|mjs|css)$/.test(n), ['vendor', 'node_modules'])
+  return files.map(f => ({ rel: 'ui/' + slash(path.relative(path.join(asnRoot, 'ui'), f)), text: fs.readFileSync(f, 'utf8') }))
+}
+
+// ── 原生呼叫點（Rust、Kotlin）──
+// 每一類：在哪些檔、各幾處。比對前先去掉註解；Rust 只看第一個 #[cfg(test)] 之前的正式碼
+export const NATIVE_KINDS = Object.freeze({
+  'rust-dialog': { lang: 'rust', re: /\.dialog\(\)|\brfd::|\bMessageDialog::new/g },
+  'rust-notification': { lang: 'rust', re: /\bNotificationExt\b|\btauri_plugin_notification\b|\bnotify_rust\b|\bNotification::new\b|\.notification\(\)/g },
+  'rust-tray-tooltip': { lang: 'rust', re: /\.tooltip\(|\bset_tooltip\(/g },
+  'rust-toast-window': { lang: 'rust', re: /toast\.html/g },
+  'rust-shake': { lang: 'rust', re: /\bfn shake\b/g },
+  'kotlin-notification': { lang: 'kotlin', re: /\bNotificationCompat\.Builder\s*\(|\.notify\s*\(/g },
+  'kotlin-biometric': { lang: 'kotlin', re: /\bBiometricPrompt\s*\(|\bcreateConfirmDeviceCredentialIntent\b/g },
+  'kotlin-vibrate': { lang: 'kotlin', re: /\.vibrate\s*\(/g },
+})
+
+function walkFiles(dir, keep, skipDirs = ['tests', 'build']) {
+  if (!fs.existsSync(dir)) return []
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) return skipDirs.includes(e.name) ? [] : walkFiles(p, keep, skipDirs)
+    return keep(e.name) ? [p] : []
+  })
+}
+// 測試檔不算（同 通知種類.md 表二的慣例）
+const isRustTestFile = name => name === 'tests.rs' || name.endsWith('_tests.rs') || name.startsWith('tests_')
+const slash = p => p.split(path.sep).join('/')
+const KT_DIRS = ['main', 'play', 'sideload']
+
+/** 去掉 Kotlin 的註解與 import 行 */
+export const stripKotlin = text => text.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/^\s*\/\/.*$/gm, '').replace(/^\s*import\s.*$/gm, '')
+
+// 測試區塊的起點：#[cfg(test)] 後面（中間可夾別的屬性）接著 `mod 名字 {`，也就是檔內的測試模組本體。
+// 只用第一個 #[cfg(test)] 切會出事：lib.rs 第 27 行是 `#[cfg(test)] mod test_guard;`（只是掛一個測試用的檔），
+// 照字面切會把 lib.rs 整個正式碼丟掉，裡面的原生對話框就掃不到。所以跳過「單行掛檔」與單一項目，從測試模組本體切
+const TEST_MOD = /#\[cfg\(test\)\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/
+/** 一段 Rust 原始碼的正式碼：去掉第一個測試模組本體之後的部分，再去註解 */
+export const rustProd = text => {
+  const m = TEST_MOD.exec(text)
+  return stripComments(m ? text.slice(0, m.index) : text)
+}
+
+/** 計一段文字裡 re 出現幾次 */
+export const countMatches = (text, re) => [...text.matchAll(re)].length
+
+/**
+ * 掃 relay/asn/src-tauri：{ 種類: { 檔: 處數 } }。Rust 的檔名是相對 src-tauri/src 的路徑（例如 wins.rs、askpass/dialog.rs），
+ * Kotlin 的檔名只留檔名（例如 AsnPush.kt）。處數是 0 的檔不記。
+ */
+export function scanNative(asnRoot) {
+  const rs = path.join(asnRoot, 'src-tauri', 'src')
+  const ktRoot = path.join(asnRoot, 'src-tauri', 'gen', 'android', 'app', 'src')
+  const rustFiles = walkFiles(rs, n => n.endsWith('.rs') && !isRustTestFile(n)).map(f => ({ name: slash(path.relative(rs, f)), text: rustProd(fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n')) }))
+  const ktFiles = KT_DIRS.flatMap(d => walkFiles(path.join(ktRoot, d), n => n.endsWith('.kt'))).map(f => ({ name: path.basename(f), text: stripKotlin(fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n')) }))
+  const out = {}
+  for (const [kind, { lang, re }] of Object.entries(NATIVE_KINDS)) {
+    out[kind] = {}
+    for (const f of lang === 'rust' ? rustFiles : ktFiles) {
+      const c = countMatches(f.text, re)
+      if (c > 0) out[kind][f.name] = (out[kind][f.name] ?? 0) + c
+    }
+  }
+  return { sites: out, rustFiles: rustFiles.length, ktFiles: ktFiles.length }
+}
+
+// ── docs/提示清單.md ──
+export const REGISTRY_HEADER = ['種類', '平台', '位置', '元件', '狀態']
+export const PLATFORMS = ['電腦', '手機', '電腦、手機']
+export const STATES = ['已搬', '部分', '未搬', '原生']
+export const POSITIONS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', '規範外']
+
+const cells = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
+
+/** 解析清單：{ tables, rows: [{ line, kind, platform, position, component, state, tokens }] }。tokens＝元件欄裡反引號包的字 */
+export function parseRegistry(md) {
+  const lines = String(md).replace(/\r\n/g, '\n').split('\n')
+  const heads = lines.map((l, i) => (l.trim().startsWith('|') && cells(l).join('\u0000') === REGISTRY_HEADER.join('\u0000') ? i : -1)).filter(i => i >= 0)
+  if (heads.length !== 1) return { tables: heads.length, rows: [] }
+  const rows = []
+  for (let i = heads[0] + 2; i < lines.length && lines[i].trim().startsWith('|'); i++) {
+    const c = cells(lines[i])
+    rows.push({ line: i + 1, kind: c[0] ?? '', platform: c[1] ?? '', position: c[2] ?? '', component: c[3] ?? '', state: c[4] ?? '', n: c.length, tokens: [...(c[3] ?? '').matchAll(/`([^`]+)`/g)].map(m => m[1]) })
+  }
+  return { tables: 1, rows }
+}
+
+/**
+ * 清單格式與位置的檢查，回傳問題字串陣列（空＝過）。
+ * 位置可以寫 A～G 的一個或幾個（用「／」連接），或「規範外」
+ */
+export function checkRegistryFormat(parsed) {
+  const errs = []
+  if (parsed.tables !== 1) return [`找不到表頭是「${REGISTRY_HEADER.join('｜')}」的表，或不只一張（找到 ${parsed.tables} 張）`]
+  const seen = new Map()
+  for (const r of parsed.rows) {
+    const where = `第 ${r.line} 行「${r.kind}」`
+    if (r.n !== REGISTRY_HEADER.length) { errs.push(`${where}有 ${r.n} 欄，要正好 ${REGISTRY_HEADER.length} 欄`); continue }
+    if (!r.kind) errs.push(`${where}的種類是空的`)
+    if (seen.has(r.kind)) errs.push(`${where}和第 ${seen.get(r.kind)} 行種類重複`)
+    else seen.set(r.kind, r.line)
+    if (!PLATFORMS.includes(r.platform)) errs.push(`${where}的平台「${r.platform}」只能是：${PLATFORMS.join('、')}`)
+    if (!(r.position === '規範外' || r.position.split('／').every(p => POSITIONS.slice(0, 7).includes(p)))) errs.push(`${where}的位置「${r.position}」只能是 A～G（可用／連接）或「規範外」`)
+    if (!STATES.includes(r.state)) errs.push(`${where}的狀態「${r.state}」只能是：${STATES.join('、')}`)
+    if (r.tokens.length === 0) errs.push(`${where}的元件欄沒有用反引號寫出程式裡的錨點（class、元件名或檔名）`)
+  }
+  return errs
+}
+
+/**
+ * 錨點分三種：
+ *  .xxx          class：是下面三個來源之一就算找得到——不帶關鍵字的分類（.sys 等，含 EXTRA 的種類代號或實際 class）、
+ *                提示類 class 基準檔、ui 的樣式檔
+ *  AsnXxx        共用元件：ui 底下某個檔的內文出現這個名字
+ *  其他（檔名）   ui/ 開頭是 relay/asn 底下的檔；*.rs 是 src-tauri/src 底下；*.kt 是 Android 的 java 底下。
+ *                Rust／Kotlin 的檔名若是某個原生類的呼叫點，用呼叫點判斷；否則看檔存在
+ */
+export const tokenKind = t => (t.startsWith('.') ? 'class' : /^Asn[A-Z]\w*$/.test(t) ? 'component' : 'file')
