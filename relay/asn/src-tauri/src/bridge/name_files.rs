@@ -151,7 +151,7 @@ pub fn sync(work_dir: &Path, entries: &[Entry]) -> Result<(), String> {
 pub const MAX_FILE_BYTES: u64 = 64 * 1024;
 
 /// 讀對照檔的文字：只讀一般檔案，不跟符號連結、超過 [`MAX_FILE_BYTES`] 不讀；任何一項不合都回 None
-fn read_text_limited(path: &Path) -> Option<String> {
+pub(crate) fn read_text_limited(path: &Path) -> Option<String> {
     use std::io::Read;
     let meta = std::fs::symlink_metadata(path).ok()?;
     if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > MAX_FILE_BYTES {

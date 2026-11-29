@@ -107,17 +107,26 @@ fn source_confirmed(env: &Env, e: &name_files::Entry, pid: u32) -> bool {
 /// pi 登記資料夾存在卻讀不了或裡面有讀不懂的檔；資料夾還沒建不算
 fn name_taken_elsewhere(env: &Env, work_dir: &Path, self_pid: u32, name: &str) -> bool {
     if std::fs::read_dir(&env.sessions_dir).is_err() {
+        elog!("[ASN] 視窗登記資料夾讀不了，先用現名");
         return true;
     }
     if name_in_use_by_live_window(env, name, Some(self_pid)) {
         return true;
     }
     if pi_windows_unreadable(&env.relay_home.join("pi-windows")) {
+        elog!("[ASN] pi 視窗登記資料夾讀不懂，先用現名");
         return true;
     }
     match name_files::scan(work_dir) {
-        Err(_) => true,
-        Ok(scan) => scan.unreadable > 0 || scan.entries.iter().any(|o| o.pid != self_pid && same_name(&o.effective, name) && (env.alive)(o.pid) && session_is_current(env, o.pid)),
+        Err(_) => {
+            elog!("[ASN] 對照檔資料夾讀不了，先用現名");
+            true
+        }
+        Ok(scan) if scan.unreadable > 0 => {
+            elog!("[ASN] 對照檔資料夾有 {} 份讀不懂的檔，先用現名", scan.unreadable);
+            true
+        }
+        Ok(scan) => scan.entries.iter().any(|o| o.pid != self_pid && same_name(&o.effective, name) && (env.alive)(o.pid) && session_is_current(env, o.pid)),
     }
 }
 
@@ -133,7 +142,7 @@ fn pi_windows_unreadable(dir: &Path) -> bool {
         if p.extension().and_then(|x| x.to_str()) != Some("json") {
             continue;
         }
-        if std::fs::read_to_string(&p).ok().and_then(|raw| serde_json::from_str::<Value>(&raw).ok()).is_none() {
+        if name_files::read_text_limited(&p).and_then(|raw| serde_json::from_str::<Value>(&raw).ok()).is_none() {
             return true;
         }
     }
@@ -433,5 +442,26 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
     match identity(env, false) {
         Ok(i) => io.outln(&format!("機器節點判定：{}", i.node)),
         Err(e) => io.outln(&format!("機器節點判定失敗：{}", e.msg)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 內容合法、補空白補到剛好 `total` 位元組的 json 文字
+    fn padded(total: usize) -> String {
+        let base = serde_json::json!({"pid": 5}).to_string();
+        format!("{base}{}", " ".repeat(total - base.len()))
+    }
+
+    #[test]
+    fn pi登記檔超過大小上限就當讀不懂() {
+        let max = name_files::MAX_FILE_BYTES as usize;
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("5.json"), padded(max)).unwrap();
+        assert!(!pi_windows_unreadable(d.path()), "剛好在上限內讀得懂");
+        std::fs::write(d.path().join("6.json"), padded(max + 1)).unwrap();
+        assert!(pi_windows_unreadable(d.path()), "超過上限要回 true（判斷不了）");
     }
 }
