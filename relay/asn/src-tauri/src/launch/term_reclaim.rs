@@ -262,7 +262,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return None;
         }
         let sid = term.session_id.as_deref().filter(|s| !s.is_empty())?;
-        let all = (self.session_names)();
+        // #2498 H2：全部換成 ASN 用的名字再比（標題一律記 ASN 用的名字；開關關著＝現名，原樣）
+        // 讀成空白的名字照舊原樣（讀失敗不等於改名，不能因為換算而變成一個有名字的列）
+        let all: Vec<(String, String)> = (self.session_names)()
+            .into_iter()
+            .map(|(s, n)| {
+                let asn = if n.trim().is_empty() { n } else { (self.asn_name_of)(&s, &n) };
+                (s, asn)
+            })
+            .collect();
         let mut hit = all.iter().filter(|(s, _)| s == sid);
         let (_, name) = hit.next()?;
         // 同一段對話在名單上有兩個以上視窗：分不出哪一個是這一列的視窗，不拿對話決定名字，退回存檔標題

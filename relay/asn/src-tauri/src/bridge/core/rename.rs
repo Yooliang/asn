@@ -153,6 +153,8 @@ impl Core {
             self.log.line(&format!("rename watch: window pid={} ({}) is not in this round's roster (session file unreadable, empty name, or it ended); copies left alone", g.pid, g.name));
         }
         self.rename_prev = next;
+        // #2498 H2：改名都對齊完了，再把還掛著現名的標題一次對齊成 ASN 用的名字（開關關著什麼都不做）
+        self.align_term_titles().await;
     }
 
     /// 改名照做：出口對齊終端對照表，再搬 known 與各張以名字為鍵的記憶體表。
@@ -160,12 +162,22 @@ impl Core {
     /// `old`／`new` 是視窗現名（終端對照表、偵測都用現名）；`old_key`／`new_key` 是各張表現在用的名字（名單顯示開著時是
     /// ASN 用的名字，關著時就是現名）。ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）就不搬表，鍵本來就是對的
     async fn apply_rename(&mut self, old: &str, new: &str, pid: u32, old_key: &str, new_key: &str) {
-        let f = self.relabel.clone();
-        let (o, n) = (old.to_string(), new.to_string());
-        let result = tokio::task::spawn_blocking(move || f(&o, &n)).await.unwrap_or(Relabel::NoRows);
+        // #2498 H2（B2）：終端標題一律記 ASN 用的名字（`old_key`／`new_key`，開關關著時就是現名，行為與以前相同）。
+        // ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）：標題本來就是對的，不呼叫
+        let result = if old_key == new_key {
+            Relabel::Same
+        } else {
+            let first = self.relabel_titles(old_key, new_key).await;
+            // 標題還沒對齊成 ASN 用的名字（打開名單顯示的第一輪、剛好同一輪改名）：舊的現名還掛在標題上，再用現名找一次
+            if first == Relabel::NoRows && old != old_key {
+                self.relabel_titles(old, new_key).await
+            } else {
+                first
+            }
+        };
         let rows = result.rows();
         // 終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log 並講一次，不再只寫 stderr
-        self.note_relabel_result(old, new, &result);
+        self.note_relabel_result(old_key, new_key, &result);
         // 逐字比對：沒有舊名可沿用時 ASN 用的名字就是現名，全形半形空格互改仍要搬
         if old_key == new_key {
             self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, name-keyed copies kept (the name ASN uses did not change)"));
@@ -174,6 +186,38 @@ impl Core {
         let moved = self.known.rename(old_key, new_key);
         self.move_name_tables(old_key, new_key);
         self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, known-windows moved={moved}"));
+    }
+
+    /// 呼叫終端對照表的出口（放背景執行緒，它會下 wezterm 指令）
+    async fn relabel_titles(&self, from: &str, to: &str) -> Relabel {
+        let f = self.relabel.clone();
+        let (o, n) = (from.to_string(), to.to_string());
+        tokio::task::spawn_blocking(move || f(&o, &n)).await.unwrap_or(Relabel::NoRows)
+    }
+
+    /// #2498 H2（D2）：標題對齊。終端對照表（sessions 與 parked 的夥伴列）標題上的名字，打開名單顯示之前存的是視窗現名；
+    /// 打開之後標題一律記 ASN 用的名字，所以每輪（接在改名對齊之後）把還掛著現名的標題換成 ASN 用的名字，
+    /// 之後每輪冪等：標題已經是 ASN 用的名字（或換算結果相同）就什麼都不做。
+    /// 開關關著＝ASN 用的名字就是現名，連對照表都不讀。parked 列的標題由出口只改存檔
+    pub(super) async fn align_term_titles(&mut self) {
+        if !self.show_effective {
+            return;
+        }
+        for title in (self.title_names)() {
+            let asn = self.effective_of_raw(&title);
+            if asn == title {
+                continue;
+            }
+            let result = self.relabel_titles(&title, &asn).await;
+            if let Relabel::Rejected(why) = &result {
+                // 標題規則比 ASN 的名字規則寬，合規名一定過；理論上才會走到這裡。不通知，同一組只記一行 log
+                if self.relabel_told.insert((title.clone(), asn.clone())) {
+                    self.log.line(&format!("term titles not aligned: {} -> {}: {why}", super::roster_notice::show_name(&title), super::roster_notice::show_name(&asn)));
+                }
+            } else if let Relabel::Done { rows } = result {
+                self.log.line(&format!("term titles aligned to the name ASN uses: rows={rows}"));
+            }
+        }
     }
 
     /// 一次改名裡各張表用的名字（舊, 新）：名單顯示開著時是 `effective(現名, 最後合規名)`，關著時就是現名。
@@ -271,6 +315,11 @@ pub(in crate::bridge) struct NameTables {
 impl Core {
     pub(in crate::bridge) fn set_relabel(&mut self, f: Arc<dyn Fn(&str, &str) -> Relabel + Send + Sync>) {
         self.relabel = f;
+    }
+
+    /// 換掉「終端對照表裡夥伴列標題上的名字」的來源（測試用；正式＝`launch::term::partner_title_names`）
+    pub(in crate::bridge) fn set_title_names(&mut self, f: Arc<dyn Fn() -> Vec<String> + Send + Sync>) {
+        self.title_names = f;
     }
 
     /// 在各張以名字為鍵的表裡都種一筆這個名字（測試用，驗改名後各表是搬還是清）

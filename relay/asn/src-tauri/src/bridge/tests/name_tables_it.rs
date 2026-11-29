@@ -85,7 +85,7 @@ async fn h1_b1_不合規改成合規_各表從_asn_名搬到新名() {
     r.h.core.plant_name_tables("T-甲", T0);
     r.rename_in_file(5000, "T-乙", SID_A);
     r.h.core.refresh_roster(T0 + 1_000).await;
-    assert_eq!(r.calls(), vec![pair(RAW, "T-乙")], "終端對照表仍用現名（終端標題是 H2 的事）");
+    assert_eq!(r.calls(), vec![pair("T-甲", "T-乙")], "終端標題記 ASN 用的名字（H2）：從 T-甲 換成 T-乙，不是現名「my partner」");
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-乙"], "{t:?}");
     assert_eq!(t.probed, ["T-乙"], "{t:?}");
@@ -96,7 +96,7 @@ async fn h1_b1_不合規改成合規_各表從_asn_名搬到新名() {
     assert!(t.missing.is_empty() && t.awaiting.is_empty() && t.partners.is_empty(), "{t:?}");
 }
 
-/// 合規的 T-丙 改成不合規的名字、沒有別的舊名：ASN 用的名字沿用 T-丙，沒變 → 各表不搬；終端對照表照樣用現名
+/// 合規的 T-丙 改成不合規的名字、沒有別的舊名：ASN 用的名字沿用 T-丙，沒變 → 各表不搬；終端標題也不動（H2：ASN 名沒變就不呼叫）
 #[tokio::test]
 async fn h1_b1_合規改成不合規_asn_名沒變_各表不動() {
     let mut r = rig(&[(5000, "T-丙", SID_A)], &[], true).await;
@@ -104,7 +104,7 @@ async fn h1_b1_合規改成不合規_asn_名沒變_各表不動() {
     r.h.core.plant_name_tables("T-丙", T0);
     r.rename_in_file(5000, "bad name", SID_A);
     r.h.core.refresh_roster(T0 + 1_000).await;
-    assert_eq!(r.calls(), vec![pair("T-丙", "bad name")], "終端對照表照現名對齊");
+    assert!(r.calls().is_empty(), "ASN 用的名字沒變，標題本來就是對的，不呼叫終端出口：{:?}", r.calls());
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-丙"], "{t:?}");
     assert_eq!(t.probed, ["T-丙"], "{t:?}");
@@ -150,6 +150,85 @@ async fn h1_b1_開關關著_各表照現名搬_行為不變() {
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-丁"], "{t:?}");
     assert_eq!(t.last_requester, ["T-丁"], "{t:?}");
+}
+
+// ---- H2：終端標題記 ASN 用的名字（B2）與一次性標題對齊（D2）-------------------------------------
+
+/// 讓這個核心的終端標題名單來源回傳 `shared` 的內容，並數它被讀了幾次
+fn fake_titles(r: &mut Rig, shared: &Arc<Mutex<Vec<String>>>) -> Arc<std::sync::atomic::AtomicUsize> {
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (s, n) = (shared.clone(), reads.clone());
+    r.h.core.set_title_names(Arc::new(move || {
+        n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        s.lock().unwrap().clone()
+    }));
+    reads
+}
+
+/// B2：開關關著，改名照現名呼叫終端出口（行為與以前一樣）
+#[tokio::test]
+async fn h2_b2_開關關著_終端標題照現名() {
+    let mut r = rig(&[(5000, "T-丙", SID_A)], &[("T-丙", SID_A)], false).await;
+    r.rename_in_file(5000, "bad name", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.calls(), vec![pair("T-丙", "bad name")]);
+}
+
+/// B2：標題還掛著舊的現名（打開名單顯示之後第一輪、剛好同一輪改名，D2 還沒對齊）：先用 ASN 用的名字找，找不到再用現名找一次，新名一律是 ASN 用的名字
+#[tokio::test]
+async fn h2_b2_標題還是舊現名_退一步用現名找_新名仍是_asn_名() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let calls = r.calls.clone();
+    r.h.core.set_relabel(Arc::new(move |o, n| {
+        calls.lock().unwrap().push((o.to_string(), n.to_string()));
+        if o == "T-甲" {
+            Relabel::NoRows
+        } else {
+            Relabel::Done { rows: 1 }
+        }
+    }));
+    r.rename_in_file(5000, "T-乙", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.calls(), vec![pair("T-甲", "T-乙"), pair(RAW, "T-乙")]);
+}
+
+/// D2：打開後第一輪，標題上還是現名的列換成 ASN 用的名字；已經是 ASN 用的名字的、沒有對應視窗的（別人）不動；之後每輪冪等
+#[tokio::test]
+async fn h2_d2_標題對齊成_asn_名_之後每輪冪等() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let shared = Arc::new(Mutex::new(vec![RAW.to_string(), "T-乙".to_string(), "別人".to_string()]));
+    fake_titles(&mut r, &shared);
+    r.h.core.refresh_roster(T0 + 500).await;
+    assert_eq!(r.calls(), vec![pair(RAW, "T-甲")], "只對齊現名≠ASN 名的那一列");
+    // 終端出口做完之後，標題名單變成 ASN 用的名字
+    *shared.lock().unwrap() = vec!["T-甲".to_string(), "T-乙".to_string(), "別人".to_string()];
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    r.h.core.refresh_roster(T0 + 1_500).await;
+    assert_eq!(r.calls(), vec![pair(RAW, "T-甲")], "之後每輪什麼都不做");
+}
+
+/// D2：開關關著 ASN 用的名字就是現名，什麼都不做（連標題名單都不讀）
+#[tokio::test]
+async fn h2_d2_開關關著_什麼都不做() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], false).await;
+    let shared = Arc::new(Mutex::new(vec![RAW.to_string(), "T-甲".to_string()]));
+    let reads = fake_titles(&mut r, &shared);
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(r.calls().is_empty(), "{:?}", r.calls());
+    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+/// D2：新名被終端標題規則拒絕（理論上才會發生）：不通知、同一組只記一行 log，每輪不重複
+#[tokio::test]
+async fn h2_d2_被拒_只記一行_log() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    r.h.core.set_relabel(Arc::new(|_, _| Relabel::Rejected("標題最多 80 個字".into())));
+    let shared = Arc::new(Mutex::new(vec![RAW.to_string()]));
+    fake_titles(&mut r, &shared);
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(r.h.core.log.count("term titles not aligned"), 1);
 }
 
 // ---- B6：改名被擋下的通知 ----------------------------------------------------------------------
