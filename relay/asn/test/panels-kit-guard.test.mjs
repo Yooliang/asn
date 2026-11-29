@@ -7,12 +7,17 @@ import fs from 'node:fs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LOGIN = read('../ui/lib/login-panel.mjs')
-const CLOUD = read('../ui/lib/cloud-invite.mjs')
+// #1763 C6：雲端邀請面板的畫面搬進共用元件 parts/cloud-panel.mjs（電腦 split、手機 stack 兩份樣板）；lib/cloud-invite.mjs 只剩邏輯與註冊
+const CLOUD_LOGIC = read('../ui/lib/cloud-invite.mjs')
+const CLOUD_PANEL = read('../ui/parts/cloud-panel.mjs')
+const STACK_AT = CLOUD_PANEL.indexOf('<div v-else class="m-card m-form m-cloud')
+const CLOUD = CLOUD_PANEL.slice(0, STACK_AT)        // 電腦（split）樣板：原本這支測試掃的那一份
+const CLOUD_STACK = CLOUD_PANEL.slice(STACK_AT)     // 手機（stack）樣板：同樣的規矩一併守
 const CHAT = read('../ui/lib/chatpane.mjs')
 // 聊天窗只管語音辨識下載那一區（其餘按鈕不在這一張範圍）
 const VOICE = CHAT.slice(CHAT.indexOf('class="voice-install"'), CHAT.indexOf('class="reply-bar"'))
 
-const SCOPES = { '登入面板': LOGIN, '雲端邀請面板': CLOUD, '語音辨識下載': VOICE }
+const SCOPES = { '登入面板': LOGIN, '雲端邀請面板（電腦）': CLOUD, '雲端邀請面板（手機）': CLOUD_STACK, '語音辨識下載': VOICE }
 
 /** 取出所有共用按鈕：{ text, attrs, at } */
 const buttons = src => [...src.matchAll(/<asn-button([^>]*)>([\s\S]*?)<\/asn-button>/g)].map(m => ({ attrs: m[1], text: m[2], at: m.index }))
@@ -33,21 +38,21 @@ test('#2105 三處不再有舊按鈕 class、不再有裸 <button>', () => {
 
 test('#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', () => {
   assert.equal((LOGIN.match(/components: \{ \.\.\.UI_KIT \}/g) || []).length, 2, '登入與登出兩個面板')
-  assert.match(CLOUD, /components: \{ \.\.\.UI_KIT \}/)
+  assert.match(CLOUD_PANEL, /components: \{ AsnButton, AsnActions \}/, '共用元件自己註冊按鈕與動作列')
+  assert.match(CLOUD_LOGIC, /components: \{ AsnCloudPanel \}/, '雲端邀請面板註冊共用元件')
   assert.match(CHAT, /components: \{ \.\.\.UI_KIT,/)
 })
 
 test('#2105 成對的確認：取消在左、確定在右，確定是主要鈕，放在動作列裡', () => {
-  const pairs = [
-    ['雲端邀請：建立', CLOUD, 'form = false', 'create'],
-    ['雲端邀請：核准', CLOUD, 'approveForm = false', 'approve'],
-    ['雲端邀請：改名儲存', CLOUD, 'cancelRename', 'rename'],
-    ['語音辨識下載', VOICE, 'voice.dismissInstall()', 'voice.installStt()'],
-  ]
+  const pairs = []
+  for (const [side, src] of [['電腦', CLOUD], ['手機', CLOUD_STACK]]) {
+    pairs.push([`雲端邀請（${side}）：建立`, src, "$emit('cancel-form')", "$emit('create')"], [`雲端邀請（${side}）：核准`, src, "$emit('cancel-approve')", "$emit('approve')"], [`雲端邀請（${side}）：改名儲存`, src, "$emit('cancel-rename')", "$emit('rename')"])
+  }
+  pairs.push(['語音辨識下載', VOICE, 'voice.dismissInstall()', 'voice.installStt()'])
   for (const [name, src, no, yes] of pairs) {
     const n = find(src, no), y = find(src, yes)
     assert.ok(n.at < y.at, `${name}：取消要在確定左邊`)
-    assert.match(n.text, /^取消$/, `${name}：取消字樣`)
+    assert.match(n.text, /^(取消|\{\{ text\.cancel \}\})$/, `${name}：取消字樣（手機的字取自 CLOUD_TEXT.cancel＝取消）`)
     assert.ok(!/level="primary"/.test(n.attrs), `${name}：取消不是主要鈕`)
     assert.match(y.attrs, /level="primary"/, `${name}：確定是主要鈕`)
     const between = src.slice(n.at, y.at)
@@ -62,12 +67,13 @@ test('#2105 成對的確認：取消在左、確定在右，確定是主要鈕�
 
 test('#2105 登出、撤銷、結束是危險鈕；取消與一般動作不是', () => {
   for (const click of ['ask', 'logout(false)', 'logout(true)']) assert.match(find(LOGIN, click).attrs, /state="danger"/, `登出類：${click}`)
-  assert.match(find(CLOUD, 'revoke(r.id)').attrs, /state="danger"/, '撤銷')
-  for (const [src, click, nth] of [[LOGIN, 'cancel', 0], [LOGIN, 'cancel', 1], [CLOUD, 'openRename(r)'], [CLOUD, 'create'], [VOICE, 'voice.dismissInstall()']]) {
+  for (const src of [CLOUD, CLOUD_STACK]) assert.match(find(src, "$emit('revoke', r.id)").attrs, /state="danger"/, '撤銷')
+  for (const [src, click, nth] of [[LOGIN, 'cancel', 0], [LOGIN, 'cancel', 1], [CLOUD, "$emit('open-rename', r.id)"], [CLOUD, "$emit('create')"], [CLOUD_STACK, "$emit('open-rename', r.id)"], [CLOUD_STACK, "$emit('create')"], [VOICE, 'voice.dismissInstall()']]) {
     assert.ok(!/state="danger"/.test(find(src, click, nth).attrs), `${click} 不該是危險鈕`)
   }
   // 文字沒被改
-  assert.equal(find(CLOUD, 'revoke(r.id)').text, "{{ confirmId === r.id ? '確認撤銷' : '撤銷' }}")
+  assert.equal(find(CLOUD, "$emit('revoke', r.id)").text, "{{ st.confirmId === r.id ? '確認撤銷' : '撤銷' }}")
+  assert.equal(find(CLOUD_STACK, "$emit('revoke', r.id)").text, '{{ st.confirmId === r.id ? text.revokeSure : text.revoke }}')
   assert.equal(find(LOGIN, 'ask').text, '登出')
 })
 
