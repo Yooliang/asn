@@ -105,6 +105,8 @@ struct FState {
     /// 系統告警（system_alert，#2440）收到的每一次請求；sys_alert_script 依序回（狀態碼, 錯誤碼），用完了就回 200
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
+    /// 不為 0：第 N 次（含）以後的 system_alert 請求先卡 3 秒才回（模擬送到一半程式被關掉）
+    sys_alert_stall_from: usize,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -167,7 +169,14 @@ fn handle_conn(mut c: std::net::TcpStream, st: Arc<Mutex<FState>>) {
         let close = st.lock().unwrap().close_each || head.to_lowercase().lines().any(|l| l.trim() == "connection: close");
         let (code, out, action) = route(&st, &head, body);
         let text = out.to_string();
-        let delay = if action == "send" { st.lock().unwrap().send_delay_ms } else { 0 };
+        let delay = if action == "send" {
+            st.lock().unwrap().send_delay_ms
+        } else if action == "system_alert" {
+            let g = st.lock().unwrap();
+            if g.sys_alert_stall_from != 0 && g.sys_alerts.len() >= g.sys_alert_stall_from { 3_000 } else { 0 }
+        } else {
+            0
+        };
         if delay > 0 {
             std::thread::sleep(std::time::Duration::from_millis(delay));
         }

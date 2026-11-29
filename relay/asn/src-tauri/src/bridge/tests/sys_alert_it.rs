@@ -398,6 +398,116 @@ async fn 群組拿掉後橫幅收掉_重試要求也不會卡住() {
     assert!(!h.failing() && !h.retrying(), "沒設群組的那台不顯示");
 }
 
+// ---- #2440 後續小項 ----
+
+#[tokio::test]
+async fn 回_408_與_425_當暫時性_退避後再試_其他_4xx_不重試() {
+    for code in [408u16, 425] {
+        let mut r = rig("room_1").await;
+        script(&r, &[(code, "try_later")]);
+        write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 1_000, "active", 1) }));
+        r.h.core.tick(T0).await;
+        r.h.core.tick(T0 + 30_000).await;
+        assert_eq!(reqs(&r).len(), 1, "{code}：一分鐘內不再試");
+        r.h.core.tick(T0 + 61_000).await;
+        assert_eq!(reqs(&r).len(), 2, "{code}：退避後再試");
+        assert_eq!(state_of(&r, "daemon-dead"), Some("sent"), "{code}");
+        assert!(!r.h.core.sys_alert_health().failing());
+    }
+    for code in [401u16, 410, 422] {
+        let mut r = rig("room_1").await;
+        script(&r, &[(code, "nope")]);
+        write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 1_000, "active", 1) }));
+        r.h.core.tick(T0).await;
+        r.h.core.tick(T0 + 2 * HOUR).await;
+        assert_eq!(reqs(&r).len(), 1, "{code} 不重試");
+        assert_eq!(state_of(&r, "daemon-dead"), Some("rejected"), "{code}");
+    }
+}
+
+#[tokio::test]
+async fn 告警檔被刪掉_還沒寄的停止重試_當作恢復() {
+    let mut r = rig("room_1").await;
+    script(&r, &[(503, "gateway")]);
+    write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 1_000, "active", 1) }));
+    r.h.core.tick(T0).await;
+    assert_eq!(state_of(&r, "daemon-dead"), Some("pending"));
+    std::fs::remove_file(&r.alert).unwrap();
+    r.h.core.tick(T0 + 31_000).await;
+    assert_eq!(state_of(&r, "daemon-dead"), Some("recovered"), "檔案不見＝沒有告警，不補寄");
+    r.h.core.tick(T0 + 2 * HOUR).await;
+    assert_eq!(reqs(&r).len(), 1, "不再重試");
+}
+
+#[tokio::test]
+async fn 告警檔被刪掉_放棄或被拒的橫幅收掉() {
+    let mut r = rig("room_1").await;
+    script(&r, &[(403, "forbidden")]);
+    write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 1_000, "active", 1) }));
+    r.h.core.tick(T0).await;
+    assert!(r.h.core.sys_alert_health().failing());
+    std::fs::remove_file(&r.alert).unwrap();
+    r.h.core.tick(T0 + 31_000).await;
+    assert!(!r.h.core.sys_alert_health().failing(), "檔案被刪掉：橫幅不用按重試就收掉");
+}
+
+#[tokio::test]
+async fn 告警檔讀不到但不是被刪掉_照舊不收橫幅() {
+    let mut r = rig("room_1").await;
+    script(&r, &[(403, "forbidden")]);
+    write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 1_000, "active", 1) }));
+    r.h.core.tick(T0).await;
+    std::fs::remove_file(&r.alert).unwrap();
+    std::fs::create_dir(&r.alert).unwrap(); // 同名的資料夾：不是一般檔案
+    r.h.core.tick(T0 + 31_000).await;
+    assert!(r.h.core.sys_alert_health().failing(), "不是 NotFound：不當成沒有告警");
+    assert_eq!(state_of(&r, "daemon-dead"), Some("rejected"));
+    std::fs::remove_dir(&r.alert).unwrap();
+    std::fs::write(&r.alert, "{壞掉").unwrap();
+    r.h.core.tick(T0 + 62_000).await;
+    assert!(r.h.core.sys_alert_health().failing(), "壞檔也照舊");
+}
+
+#[tokio::test]
+async fn 寄成功就立刻存檔_中途被關掉重開不重寄() {
+    let mut r = rig("room_1").await;
+    write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 1_000, "active", 1), "post-failed": entry("x", T0 - 1_000, "active", 1) }));
+    r.h.fr.st.lock().unwrap().sys_alert_stall_from = 2; // 第二封卡住，模擬寄到一半程式被關掉
+    let cut = tokio::time::timeout(std::time::Duration::from_millis(700), r.h.core.tick(T0)).await;
+    assert!(cut.is_err(), "第二封還在等回應時被打斷");
+    let saved = std::fs::read_to_string(r.h.work.path().join(SENT_FILE)).expect("第一封收到 200 就該存檔");
+    assert!(saved.contains("\"sent\""), "{saved}");
+    r.h.fr.st.lock().unwrap().sys_alert_stall_from = 0;
+    let mut c2 = new_core(&r.h.fr, r.h.work.path(), r.h.sessions.path(), Arc::new(FakeSink::default()), T0 + 5_000);
+    c2.cfg.data_dir = Some(r.dd.path().to_path_buf());
+    c2.tick(T0 + 10_000).await;
+    let codes: Vec<String> = reqs(&r).iter().map(|q| q["code"].as_str().unwrap_or("").to_string()).collect();
+    assert_eq!(codes.iter().filter(|c| *c == "daemon_dead").count(), 1, "已經寄成功的不重寄：{codes:?}");
+}
+
+#[tokio::test]
+async fn 原因文字改了但_first_at_沒變_不重寄_舊版去重檔也讀得進來() {
+    let mut r = rig("room_1").await;
+    write_alerts(&r.alert, json!({ "prep-failed": entry("git fetch 失敗", T0 - 60_000, "active", 1) }));
+    r.h.core.tick(T0).await;
+    write_alerts(&r.alert, json!({ "prep-failed": entry("切到 origin/main 失敗 12345 C:\\tmp\\abc", T0 - 60_000, "active", 2) }));
+    r.h.core.tick(T0 + 31_000).await;
+    assert_eq!(reqs(&r).len(), 1, "同一個 firstAt：原因文字變了不算新的一件");
+    // 新的 firstAt（告警檔因原因改變或恢復後再發生而換新）才是新的一件
+    write_alerts(&r.alert, json!({ "prep-failed": entry("別的原因", T0 + 40_000, "active", 1) }));
+    r.h.core.tick(T0 + 62_000).await;
+    assert_eq!(reqs(&r).len(), 2);
+    // 舊版寫的去重檔（有 reason_key 欄位）照樣讀得進來
+    let legacy = json!({ "v": 1, "items": { "daemon-dead": { "reason_key": "0123456789ab", "first_at": iso(T0 - 1_000), "first_ms": T0 - 1_000, "state": "sent", "tries": 0, "next_try_at": 0, "first_try_at": T0, "sent_at": T0, "room": "room_1", "cleared": false } } });
+    let r2 = rig("room_1").await;
+    std::fs::write(r2.h.work.path().join(SENT_FILE), legacy.to_string()).unwrap();
+    write_alerts(&r2.alert, json!({ "daemon-dead": entry("x", T0 - 1_000, "active", 1) }));
+    let mut c = new_core(&r2.h.fr, r2.h.work.path(), r2.h.sessions.path(), Arc::new(FakeSink::default()), T0);
+    c.cfg.data_dir = Some(r2.dd.path().to_path_buf());
+    c.tick(T0 + 5_000).await;
+    assert!(reqs(&r2).is_empty(), "舊版去重檔記著已寄：不重寄");
+}
+
 // ---- 守門 ----
 
 fn repo_root() -> PathBuf {
