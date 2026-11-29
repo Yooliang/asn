@@ -9,8 +9,9 @@
 //! - 檔案 `partner-sessions.json` 在橋工作目錄，格式 `{"version":1,"sessions":{"<對話編號>":{"partner_id":"p_…","seen":毫秒}}}`。
 //! - **只有 [`PartnerStore::save_if_dirty`] 寫檔**（走 `settings::atomic::write`）；資料只從 [`PartnerStore::record`] 進來，
 //!   而 record 只由 partner_sync 成功回應之後呼叫。
-//! - 讀不到、壞檔、版本不認得、單筆格式不對：一律當作沒有（單筆壞只略過那一筆），原因由 [`LoadNote`] 交給呼叫端記 log，
+//! - 壞檔、版本不認得、單筆格式不對：一律當作沒有（單筆壞只略過那一筆），原因由 [`LoadNote`] 交給呼叫端記 log，
 //!   不猜、不影響信件送達。版本不認得（較新的版本寫的）時這次不覆寫那個檔，免得降版再升版時資料被洗掉。
+//! - 檔案在但暫時讀不到（被占用、權限）不是壞檔：這一輪只用記憶體、不寫檔，之後每次 partner_sync 再讀（[`PartnerStore::retry_load`]），讀到了才併入。
 //! - 清理：一筆的「最後看到」超過 [`KEEP_MS`]（30 天）移除，最多 [`MAX_SESSIONS`] 筆（超過就移掉最久沒看到的）。
 //!   載入與每次 record 都會清。後台改判（同一段對話換了夥伴編號）時以後台最新的為準。
 //! - 「最後看到」每次 partner_sync 都在記憶體更新，但只有新增、內容變了、或距上次寫檔滿 [`REFRESH_SAVE_MS`] 才寫檔。
@@ -36,6 +37,8 @@ pub enum LoadNote {
     Bad,
     /// 版本不認得（較新版寫的），當作沒有，且這次不覆寫
     UnknownVersion(u64),
+    /// 檔案在，但這一刻讀不到（被占用、權限等暫時的錯）：這一輪只用記憶體、不覆寫檔，下一輪再讀（不是壞檔）
+    Unreadable(String),
     /// 有幾筆格式不對被略過
     SkippedEntries(usize),
 }
@@ -54,6 +57,8 @@ pub struct PartnerStore {
     unreadable: bool,
     /// 這次啟動以來 partner_sync 成功過（只放記憶體、不存檔）：在這之前存檔可能是空的或缺新視窗，「沒有」不代表後台沒認得過
     synced: bool,
+    /// 載入時遇到暫時讀不到：檔案裡可能有好資料，在重讀成功之前不寫檔（寫了就把它洗掉）
+    read_failed: bool,
 }
 
 impl PartnerStore {
@@ -62,7 +67,29 @@ impl PartnerStore {
         let (mut s, note) = Self::load_inner(file, now);
         // 讀不到、壞檔、版本不認得、有幾筆被略過：「裡面沒有」不代表後台沒認得過（#2544），不能拿來判斷
         s.unreadable = note.is_some();
+        s.read_failed = matches!(note, Some(LoadNote::Unreadable(_)));
         (s, note)
+    }
+
+    /// 上一次是暫時讀不到時，再讀一次：讀得到就把檔裡的併進來（記憶體裡後台剛回的優先），回這次重讀的 note；
+    /// 沒有這個狀況就什麼都不做（回 None）。仍然讀不到就維持原狀、不重複回報
+    pub fn retry_load(&mut self, file: &Path, now: u64) -> Option<LoadNote> {
+        if !self.read_failed {
+            return None;
+        }
+        let (disk, note) = Self::load_inner(file, now);
+        if matches!(note, Some(LoadNote::Unreadable(_))) {
+            return None;
+        }
+        for (sid, (pid, seen)) in disk.map {
+            self.map.entry(sid).or_insert((pid, seen));
+        }
+        self.read_failed = false;
+        self.locked = self.locked || disk.locked;
+        self.unreadable = note.is_some();
+        self.dirty = true;
+        self.prune(now);
+        note
     }
 
     fn load_inner(file: &Path, now: u64) -> (PartnerStore, Option<LoadNote>) {
@@ -70,7 +97,9 @@ impl PartnerStore {
         let text = match std::fs::read_to_string(file) {
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (s, None),
-            Err(_) => return (s, Some(LoadNote::Bad)),
+            // 內容不是合法文字＝壞檔；其餘（被占用、權限…）是暫時讀不到，不能當壞檔
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return (s, Some(LoadNote::Bad)),
+            Err(e) => return (s, Some(LoadNote::Unreadable(e.to_string()))),
         };
         let Ok(v) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { return (s, Some(LoadNote::Bad)) };
         let Some(ver) = v.get("version").and_then(Value::as_u64) else { return (s, Some(LoadNote::Bad)) };
@@ -165,9 +194,9 @@ impl PartnerStore {
         }
     }
 
-    /// 把存檔裡的夥伴編號補到視窗上（只補還沒有的；沒有對話編號的視窗不動）
+    /// 把存檔裡的夥伴編號放到視窗上（存檔有值就覆寫，後台改判時名單上的舊編號要跟著換；存檔沒有、或沒有對話編號的視窗不動）
     pub fn fill(&self, windows: &mut [Window]) {
-        for w in windows.iter_mut().filter(|w| w.partner_id.is_none()) {
+        for w in windows.iter_mut() {
             if let Some(p) = w.session_id.as_deref().and_then(|s| self.get(s)) {
                 w.partner_id = Some(p.to_string());
             }
@@ -177,7 +206,7 @@ impl PartnerStore {
     /// 唯一寫檔的地方。有變動、或距上次寫檔滿 [`REFRESH_SAVE_MS`] 才寫。
     /// 寫不進去只回第一次的錯誤文字（呼叫端記 log），記憶體照常用
     pub fn save_if_dirty(&mut self, file: &Path, now: u64) -> Option<String> {
-        if self.locked || (!self.dirty && (self.map.is_empty() || now.saturating_sub(self.saved_at) < REFRESH_SAVE_MS)) {
+        if self.locked || self.read_failed || (!self.dirty && (self.map.is_empty() || now.saturating_sub(self.saved_at) < REFRESH_SAVE_MS)) {
             return None;
         }
         let sessions: serde_json::Map<String, Value> = self.map.iter().map(|(k, (p, t))| (k.clone(), json!({ "partner_id": p, "seen": t }))).collect();

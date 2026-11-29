@@ -1,6 +1,6 @@
 //! 夥伴視窗停在登入逾時畫面（#1792）：通知本人手機。走 waiting_notice（kind=login，後台寫固定內文），
 //! 也不吃 ASN_WAIT_ALERT 開關。失敗只記 log，隔一分鐘再試。
-use super::super::login_alert::{login_window_text, LOGIN_FILE};
+use super::super::login_alert::{login_window_text, LoginWin, LOGIN_FILE};
 use super::*;
 
 const RETRY_MS: u64 = 60_000;
@@ -21,12 +21,28 @@ impl Core {
         if self.cfg.respond.is_some() || now < self.login_retry_at {
             return;
         }
-        let names = Self::login_windows();
-        self.login_notice_send(now, &names).await;
+        let wins = self.login_wins(&Self::login_windows());
+        self.login_notice_send(now, &wins).await;
     }
 
-    pub(super) async fn login_notice_send(&mut self, now: u64, names: &[String]) {
-        for name in self.login_alerts.due(now, names) {
+    /// 視窗名配上對話編號（名單上這個名字只有一扇、而且有對話編號才配；同名兩扇不猜，退回名字）
+    fn login_wins(&self, names: &[String]) -> Vec<LoginWin> {
+        names
+            .iter()
+            .map(|n| {
+                let mut same = self.claude_roster.iter().filter(|w| w.name == *n);
+                let sid = match (same.next(), same.next()) {
+                    (Some(w), None) => w.session_id.as_deref(),
+                    _ => None,
+                };
+                LoginWin::new(n, sid)
+            })
+            .collect()
+    }
+
+    pub(super) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
+        for win in self.login_alerts.due(now, wins) {
+            let name = win.name.clone();
             let body = json!({ "window": login_window_text(&name), "kind": "login", "detail": Value::Null, "tool": Value::Null });
             match self.relay.api("waiting_notice", Some(body)).await {
                 Ok(v) => {
@@ -35,7 +51,7 @@ impl Core {
                     match notify {
                         // 後台查不到擁有者：再試也寄不到，這次停住到此為止
                         "sent" | "skipped" => {
-                            self.login_alerts.mark_sent(&name, now);
+                            self.login_alerts.mark_sent(&win, now);
                             if let Err(e) = self.login_alerts.save(&self.cfg.work_dir.join(LOGIN_FILE)) {
                                 self.log.line(&format!("login-alert: save failed: {e}"));
                             }

@@ -181,7 +181,7 @@ fn 後台改判以後台為準() {
 }
 
 #[test]
-fn 補到視窗上_只補沒有的_沒有對話編號的不動() {
+fn 補到視窗上_存檔有值就覆寫_沒有對話編號或存檔沒有的不動() {
     let mut s = PartnerStore::default();
     s.record(SID_A, PID_A, T0);
     let mut ws = vec![win("甲", Some(SID_A)), win("乙", None), win("丙", Some(SID_B)), win("丁", Some(SID_A))];
@@ -190,7 +190,46 @@ fn 補到視窗上_只補沒有的_沒有對話編號的不動() {
     assert_eq!(ws[0].partner_id.as_deref(), Some(PID_A));
     assert_eq!(ws[1].partner_id, None);
     assert_eq!(ws[2].partner_id, None, "存檔沒有的對話就是沒有，不猜");
-    assert_eq!(ws[3].partner_id.as_deref(), Some(PID_B), "已經有的不覆蓋");
+    assert_eq!(ws[3].partner_id.as_deref(), Some(PID_A), "名單上的舊編號以存檔為準，後台改判後要跟著換");
+    let mut keep = vec![win("戊", Some(SID_B))];
+    keep[0].partner_id = Some(PID_B.into());
+    s.fill(&mut keep);
+    assert_eq!(keep[0].partner_id.as_deref(), Some(PID_B), "存檔沒有的不動、不清掉");
+}
+
+#[test]
+fn 暫時讀不到不是壞檔_這一輪只用記憶體不覆寫_下一輪讀到再併入() {
+    let d = tempfile::tempdir().unwrap();
+    // 檔案路徑上放一個資料夾：讀它會出錯，但不是「不存在」也不是內容壞
+    std::fs::create_dir(file_in(&d)).unwrap();
+    let (mut s, note) = PartnerStore::load(&file_in(&d), T0);
+    assert!(matches!(note, Some(LoadNote::Unreadable(_))), "{note:?}");
+    s.record(SID_A, PID_A, T0);
+    assert_eq!(s.save_if_dirty(&file_in(&d), T0 + 10 * REFRESH_SAVE_MS), None, "暫時讀不到時不寫檔");
+    assert!(file_in(&d).is_dir(), "沒有被覆寫");
+    assert_eq!(s.retry_load(&file_in(&d), T0 + 1), None, "還讀不到：維持原狀、不重複回報");
+    // 之後檔案可讀了，裡面有別的對話
+    std::fs::remove_dir(file_in(&d)).unwrap();
+    let body = json!({"version": 1, "sessions": {SID_B: {"partner_id": PID_B, "seen": T0}, SID_A: {"partner_id": PID_B, "seen": T0}}});
+    std::fs::write(file_in(&d), body.to_string()).unwrap();
+    assert_eq!(s.retry_load(&file_in(&d), T0 + 2), None);
+    assert_eq!(s.get(SID_B), Some(PID_B), "檔裡的併進來");
+    assert_eq!(s.get(SID_A), Some(PID_A), "記憶體裡後台剛回的優先");
+    assert_eq!(s.save_if_dirty(&file_in(&d), T0 + 3), None);
+    let back = PartnerStore::load(&file_in(&d), T0 + 4).0;
+    assert_eq!((back.get(SID_A), back.get(SID_B)), (Some(PID_A), Some(PID_B)));
+    assert_eq!(s.retry_load(&file_in(&d), T0 + 5), None, "已讀成功就不再重讀");
+}
+
+#[test]
+fn 內容壞掉照現行_當作沒有並可覆寫() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(file_in(&d), [0xffu8, 0xfe, 0x00, 0x9f]).unwrap();
+    let (mut s, note) = PartnerStore::load(&file_in(&d), T0);
+    assert_eq!(note, Some(LoadNote::Bad), "不是合法文字＝壞檔，不是暫時讀不到");
+    s.record(SID_A, PID_A, T0);
+    assert_eq!(s.save_if_dirty(&file_in(&d), T0), None);
+    assert_eq!(PartnerStore::load(&file_in(&d), T0).0.get(SID_A), Some(PID_A));
 }
 
 #[test]
