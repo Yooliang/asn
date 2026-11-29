@@ -471,72 +471,8 @@
                 </template>
                 <template v-else-if="settingCat === 'cloud'">
                   <!-- 雲端代理（#756）：邀請雲端代理、金鑰只顯示一次、清單與撤銷、核准無畫面主機。沒登入不能用 -->
-                  <div class="m-card m-form m-cloud" :aria-label="CLOUD_TEXT.title">
-                    <p class="m-note" v-if="cloudSt.signedIn === false">{{ CLOUD_TEXT.needLogin }}</p>
-                    <p class="m-note" v-else-if="cloudSt.signedIn === null">{{ cloudSt.msg || CLOUD_TEXT.loading }}</p>
-                    <template v-else>
-                      <div class="m-cloud-created" v-if="cloudSt.stage === 'created' && cloudSt.created">
-                        <b>{{ CLOUD_TEXT.created(cloudSt.created.name) }}</b>
-                        <p class="m-cloud-step">{{ CLOUD_TEXT.step1 }}</p>
-                        <input class="set-input m-cloud-key" readonly :type="cloudSt.reveal ? 'text' : 'password'" :value="cloudSt.created.key" aria-label="金鑰" autocomplete="off" autocapitalize="off" spellcheck="false">
-                        <div class="m-cloud-btns">
-                          <asn-button @click="cloudSt.reveal = !cloudSt.reveal">{{ cloudSt.reveal ? CLOUD_TEXT.hide : CLOUD_TEXT.show }}</asn-button>
-                          <asn-button @click="cloud.copyKey">{{ cloudSt.copiedKey ? CLOUD_TEXT.copiedKey : CLOUD_TEXT.copyKey }}</asn-button>
-                        </div>
-                        <p class="m-fine">{{ CLOUD_COPY_NOTE }}</p>
-                        <p class="m-fine">{{ CLOUD_TEXT.clipNote }}</p>
-                        <p class="m-fine" v-if="cloudSt.clipNote" role="status">{{ cloudSt.clipNote }}</p>
-                        <p class="m-cloud-step">{{ CLOUD_TEXT.step2 }}</p>
-                        <div class="m-cloud-btns"><asn-button @click="cloud.copyInvite">{{ cloudSt.copiedInvite ? CLOUD_TEXT.copiedInvite : CLOUD_TEXT.copyInvite }}</asn-button></div>
-                        <p class="m-fine">{{ CLOUD_INVITE_NOTE }}</p>
-                        <p class="m-cloud-step">{{ CLOUD_TEXT.step3 }}</p>
-                        <p class="m-fine" role="status">{{ cloud.justJoined() ? CLOUD_TEXT.joined(cloudSt.created.name) : CLOUD_TEXT.waiting }}</p>
-                        <div class="m-cloud-btns"><asn-button level="primary" @click="cloud.done">{{ CLOUD_TEXT.done }}</asn-button></div>
-                      </div>
-                      <div class="m-cloud-form" v-else-if="cloudSt.stage === 'form'">
-                        <label>{{ CLOUD_TEXT.nameLabel }}<input class="set-input" v-model="cloudSt.name" maxlength="40" enterkeyhint="done" :aria-label="CLOUD_TEXT.nameLabel" @keydown.enter.prevent="cloud.create"></label>
-                        <p class="m-fine">{{ CLOUD_TEXT.nameHint }}</p>
-                        <asn-actions>
-                          <asn-button :disabled="cloudSt.busy" @click="cloud.cancelForm">{{ CLOUD_TEXT.cancel }}</asn-button>
-                          <asn-button level="primary" :disabled="cloudSt.busy" @click="cloud.create">{{ CLOUD_TEXT.create }}</asn-button>
-                        </asn-actions>
-                      </div>
-                      <template v-else>
-                        <div class="m-cloud-btns"><asn-button :disabled="cloudSt.busy" @click="cloud.openForm()">{{ CLOUD_TEXT.invite }}</asn-button></div>
-                        <div class="m-cloud-form" v-if="cloudSt.approveForm">
-                          <b>{{ CLOUD_TEXT.approveTitle }}</b>
-                          <label>{{ CLOUD_TEXT.approveCode }}<input class="set-input" v-model="cloudSt.code" maxlength="12" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" :aria-label="CLOUD_TEXT.approveCode"></label>
-                          <label>{{ CLOUD_TEXT.approveName }}<input class="set-input" v-model="cloudSt.hostName" maxlength="40" :aria-label="CLOUD_TEXT.approveName"></label>
-                          <label>{{ CLOUD_TEXT.approveId }}<input class="set-input" v-model="cloudSt.hostId" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" :aria-label="CLOUD_TEXT.approveId"></label>
-                          <asn-actions>
-                            <asn-button :disabled="cloudSt.busy" @click="cloud.cancelApprove">{{ CLOUD_TEXT.cancel }}</asn-button>
-                            <asn-button level="primary" :disabled="cloudSt.busy" @click="cloud.approve">{{ CLOUD_TEXT.approveGo }}</asn-button>
-                          </asn-actions>
-                        </div>
-                        <div class="m-cloud-btns" v-else><asn-button :disabled="cloudSt.busy" @click="cloud.openApprove">{{ CLOUD_TEXT.approveBtn }}</asn-button></div>
-                        <p class="m-fine" v-if="cloudSt.approved" role="status">{{ cloudSt.approved }}</p>
-                        <ul class="m-cloud-list" v-if="cloudSt.rows.length" :aria-label="CLOUD_TEXT.title">
-                          <li v-for="r in cloudSt.rows" :key="r.id">
-                            <span class="m-cloud-tx"><b>{{ r.name }}<em v-if="r.state === 'online'">在線</em></b><small :title="r.title">{{ r.status }}</small></span>
-                            <asn-button :disabled="cloudSt.busy" @click="cloud.openRename(r.id)">{{ CLOUD_TEXT.rename }}</asn-button>
-                            <asn-button state="danger" :disabled="cloudSt.busy" @click="cloud.revoke(r.id)">{{ cloudSt.confirmId === r.id ? CLOUD_TEXT.revokeSure : CLOUD_TEXT.revoke }}</asn-button>
-                          </li>
-                        </ul>
-                        <p class="m-fine" v-else>{{ CLOUD_TEXT.empty }}</p>
-                        <div class="m-cloud-form" v-if="cloudSt.renameId">
-                          <label>{{ CLOUD_TEXT.rename }}<input class="set-input" v-model="cloudSt.renameName" maxlength="40" enterkeyhint="done" :aria-label="CLOUD_TEXT.rename" @keydown.enter.prevent="cloud.rename"></label>
-                          <p class="m-fine">{{ CLOUD_TEXT.renameNote }}</p>
-                          <asn-actions>
-                            <asn-button :disabled="cloudSt.busy" @click="cloud.cancelRename">{{ CLOUD_TEXT.cancel }}</asn-button>
-                            <asn-button level="primary" :disabled="cloudSt.busy" @click="cloud.rename">{{ CLOUD_TEXT.renameSave }}</asn-button>
-                          </asn-actions>
-                        </div>
-                        <p class="m-fine" v-if="cloudSt.confirmId">{{ CLOUD_TEXT.revokeNote }}</p>
-                        <p class="m-fine">{{ CLOUD_TEXT.lostKey }}</p>
-                      </template>
-                    </template>
-                    <p class="m-err" v-if="cloudSt.msg" role="status">{{ cloudSt.msg }}</p>
-                  </div>
+                  <!-- 畫面在共用元件 AsnCloudPanel（#1763 C6）；行為（建立、剪貼簿 60 秒清除、離開前詢問、撤銷二次確認）仍在 lib/mobile-cloud.mjs -->
+                  <asn-cloud-panel :layout="cloudLayout" :st="cloudSt" :joined="cloud.justJoined()" :text="CLOUD_TEXT" :copy-note="CLOUD_COPY_NOTE" :invite-note="CLOUD_INVITE_NOTE" @open-form="cloud.openForm()" @cancel-form="cloud.cancelForm" @create="cloud.create" @copy-key="cloud.copyKey" @copy-invite="cloud.copyInvite" @done="cloud.done" @revoke="cloud.revoke" @open-rename="cloud.openRename" @cancel-rename="cloud.cancelRename" @rename="cloud.rename" @open-approve="cloud.openApprove" @cancel-approve="cloud.cancelApprove" @approve="cloud.approve"></asn-cloud-panel>
                 </template>
                 <template v-else-if="settingCat === 'look'">
                       <!-- 外觀（0.2.18）：復古 Aero／現代二選一，同一份畫面只換樣式與圖示；選了馬上換，不用重開 -->

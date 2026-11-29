@@ -79,7 +79,7 @@ test('第一次讀取就失敗：畫面看得到原因，不是一直「讀取�
   await ui.load()
   assert.equal(ui.state.signedIn, null)
   assert.match(ui.state.msg, /連不上後台/)
-  assert.match(read('ui/m.html'), /cloudSt\.signedIn === null">\{\{ cloudSt\.msg \|\| CLOUD_TEXT\.loading \}\}/)
+  assert.match(read('ui/parts/cloud-panel.mjs'), /st\.signedIn === null">\{\{ st\.msg \|\| text\.loading \}\}/)   // 畫面搬進共用元件（#1763 C6）
 })
 
 test('清剪貼簿失敗不能沒聲音：畫面提醒用別的內容蓋掉，狀態留著，回到前景再試', async () => {
@@ -315,7 +315,8 @@ test('接線守門：手機的指令清單有這四個指令、頁面接上、�
   assert.match(js, /else if \(old === 'cloud'\)[\s\S]{0,120}cloud\.leave\(\)/, '離開這一頁金鑰與剪貼簿都清掉')
   assert.match(js, /visibilitychange'.*cloud\.onVisible\(\)/)
   assert.match(html, /v-else-if="settingCat === 'cloud'"/)
-  assert.match(html, /:type="cloudSt\.reveal \? 'text' : 'password'"/, '金鑰預設遮住')
+  assert.match(read('ui/parts/cloud-panel.mjs'), /:type="st\.reveal \? 'text' : 'password'"/, '金鑰預設遮住（畫面在共用元件，#1763 C6）')
+  assert.match(html, /<asn-cloud-panel :layout="cloudLayout" :st="cloudSt"/, '手機用共用元件，狀態就是 createMobileCloud 的 state')
   assert.ok(!html.includes('localStorage') && !js.includes("store('cloud"), '金鑰不寫任何儲存')
   const cloud = phoneGuideList().find(g => g.key === 'cloud')
   assert.doesNotMatch(cloud.note, /手機不能做/)

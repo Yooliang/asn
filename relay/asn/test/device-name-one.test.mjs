@@ -178,7 +178,7 @@ test('#1803 守門：電腦版左上角的設備名只顯示不能改（list.htm
   assert.match(html, /nick-ro/, '左上角改成只顯示')
   assert.doesNotMatch(js, /commitNick|nickText/, '電腦版沒有第二個改名入口')
   // 全 ui：能編輯設備名的 v-model 只剩設備頁的改名框（手機 dn.text、電腦設定頁 renameText）
-  for (const f of uiFiles('ui').filter(x => /\.(html|mjs|js)$/.test(x) && !x.endsWith('cloud-invite.mjs') && !x.endsWith('onboard-card.mjs') && !x.endsWith('settings-panel.mjs'))) {   // settings-panel 的改名框就是那唯一的入口    // 雲端代理的改名（cloud_agent_rename）是另一個功能；首次引導取名字走同一條 renameDevice，只出現一次，不算第二個入口
+  for (const f of uiFiles('ui').filter(x => /\.(html|mjs|js)$/.test(x) && !x.endsWith('cloud-invite.mjs') && !x.endsWith('cloud-panel.mjs') && !x.endsWith('onboard-card.mjs') && !x.endsWith('settings-panel.mjs'))) {   // settings-panel 的改名框就是那唯一的入口    // 雲端代理的改名（cloud_agent_rename）是另一個功能；首次引導取名字走同一條 renameDevice，只出現一次，不算第二個入口
     const s = read(f).replace(/\/\/.*$/gm, '')
     for (const mm of s.matchAll(/v-model="([^"]*)"[^>]*(?:aria-label|class)="[^"]*(?:設備名|設備的名字|nick-input)/g)) assert.fail(`${f} 還有可編輯的設備名欄位：${mm[1]}`)
   }

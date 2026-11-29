@@ -75,6 +75,8 @@ test('設定「雲端代理」自己一類，跟手機一樣；設備、帳號�
 
 test('守門：金鑰只在元件記憶體——不寫 localStorage／檔案／記錄，也不放進給代理的說明', () => {
   const js = read('ui/lib/cloud-invite.mjs').split(String.fromCharCode(10)).filter(l => !l.trim().startsWith('//')).join(String.fromCharCode(10))   // 註解不算
+  const panel = read('ui/parts/cloud-panel.mjs').split(String.fromCharCode(10)).filter(l => !l.trim().startsWith('//')).join(String.fromCharCode(10))   // 畫面搬進共用元件（#1763 C6）：兩個檔都不准有
+  for (const banned of ['localStorage', 'sessionStorage', 'indexedDB', 'console.', 'store_save', 'store(', 'navigator.clipboard', 'invoke(']) assert.ok(!panel.includes(banned), `共用元件不該出現 ${banned}（它只畫、不存、不碰剪貼簿）`)
   for (const banned of ['localStorage', 'sessionStorage', 'indexedDB', 'console.', 'store_save', 'store(']) assert.ok(!js.includes(banned), `不該出現 ${banned}`)
   assert.match(js, /onUnmounted\(.*created\.value = null/, '離開畫面就丟掉金鑰')
   assert.match(js, /const done = \(\) => \{ created\.value = null/, '按完成就丟掉金鑰')
@@ -110,14 +112,14 @@ test('核准無畫面主機：前端指令有登錄、走登入憑證、畫面�
   assert.match(rs, /pub async fn cloud_agent_approve\(/)
   assert.ok(rs.includes('"device_code_approve"'))
   const js = read('ui/lib/cloud-invite.mjs')
-  assert.ok(js.includes('輸入短碼核准主機') && js.includes('cloudApi.approve('))
+  assert.ok(read('ui/parts/cloud-panel.mjs').includes('輸入短碼核准主機') && js.includes('@open-approve="openApprove"') && js.includes('cloudApi.approve('))   // 畫面在共用元件（#1763 C6），接線在這個檔
   const ap = js.slice(js.indexOf('const approve = async'), js.indexOf('const justJoined'))
   assert.ok(!/\.key\b/.test(ap), '核准流程不碰金鑰')
 })
 
 test('改名：電腦版有入口、走 cloudApi.rename、名字不合格不送、Rust 端有指令', () => {
   const js = read('ui/lib/cloud-invite.mjs')
-  assert.ok(js.includes('cloudApi.rename(') && js.includes('@click="openRename(r)"'))
+  assert.ok(js.includes('cloudApi.rename(') && js.includes('@open-rename="openRename"') && read('ui/parts/cloud-panel.mjs').includes("$emit('open-rename', r.id)"))   // 畫面在共用元件（#1763 C6）
   const rn = js.slice(js.indexOf('const rename = async'), js.indexOf('// 核准無畫面主機'))
   assert.ok(rn.indexOf("if (!n)") < rn.indexOf('cloudApi.rename('), '先檢查名字才送')
   assert.ok(!/\.key\b/.test(rn), '改名流程不碰金鑰')
