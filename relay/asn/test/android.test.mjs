@@ -202,7 +202,7 @@ test('手機頁面：不載電腦端的樣式與腳本；觸控目標有放大�
   assert.doesNotMatch(html, /class="m-(me|av-big)"[^>]*>\s*<span class="dp/, '按鈕裡的大頭貼不用 .dp 相框（手機上會被撐滿或縮成一條綠線）')
   assert.doesNotMatch(html, /class="dp (xl|lg)/, '手機頁面不放電腦版的大尺寸相框')
   assert.match(html, /<img class="m-pic"[^>]*width="44" height="44"/)
-  assert.match(html, /<img class="m-pic m-pic-lg"[^>]*width="112" height="112"/)
+  assert.match(read('ui', 'parts', 'profile-panel.mjs'), /<img class="m-pic m-pic-lg"[^>]*width="112" height="112"/)   // 「我」的大頭貼改由共用元件 AsnProfilePanel 畫（#1763 C5）
   assert.doesNotMatch(css, /^\.m-av[\s,{:.]/m, '.m-av 是 ChatPane 訊息頭像的類別，不能拿來改')
   const lg = /\.m-pic-lg\{[^}]*\}/.exec(css)[0]
   assert.ok(Number(/max-width:(\d+)px/.exec(lg)[1]) <= 120, '「我」的大頭貼上限 120px')
@@ -346,7 +346,8 @@ test('四個大分頁：夥伴／對話／設定／通知（#1429），橫向翻
 
 test('名字兩層、頭像圓角方形：我的名字（帳號層、唯讀）與這台設備的名稱分開；對話與「我」頂端用帳號名；.m-pic 不是圓形', () => {
   const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = read('ui', 'm.js')
-  assert.match(html, /<label>我的名字<input[^>]*v-model="nameDraft"[^>]*@change="commitName"/, '「我的名字」可改（#166：走後台 account_name）')
+  assert.match(read('ui', 'parts', 'profile-panel.mjs'), /<label>我的名字<input[^>]*v-model="nameModel"[^>]*@change="\$emit\('commit-name'\)"/, '「我的名字」可改（#166：走後台 account_name；輸入框在共用元件，改完送 commit-name）')
+  assert.match(html, /<asn-profile-panel[^>]*v-model:name-draft="nameDraft"[^>]*@commit-name="commitName"/, '手機殼把名字輸入接到 nameDraft、commit-name 接到 commitName')
   assert.doesNotMatch(html.replace(/<input[^>]*m-cloud-key[^>]*>/, ''), /readonly/, '不再唯讀（雲端代理金鑰顯示欄本來就只能看，不算）')
   assert.match(js, /authApi\.setAccountName\(c\.name\)/, '改名字走帳號名稱指令')
   assert.doesNotMatch(html, /<label>這台設備的名稱<input/, '個人頁不再有設備名稱輸入欄（#1803：只在設備頁改）')
@@ -354,7 +355,8 @@ test('名字兩層、頭像圓角方形：我的名字（帳號層、唯讀）�
   assert.doesNotMatch(html, /暱稱（也是對外的名字）/)
   assert.match(html, /<chat-pane v-if="chatFriend" :friend="chatFriend" :me="meForChat"/, '對話裡自己的名字用帳號名')
   assert.match(js, /meForChat = computed\(\(\) => \(\{ \.\.\.me, nick: myName\.value \}\)\)/)
-  assert.match(html, /<p class="m-who">\{\{ myName \}\}<\/p>/, '「我」分頁頂端顯示帳號名')
+  assert.match(read('ui', 'parts', 'profile-panel.mjs'), /<p class="m-who">\{\{ name \}\}<\/p>/, '「我」分頁頂端顯示帳號名（元件的 name，殼傳 myName）')
+  assert.match(html, /<asn-profile-panel[^>]*:name="myName"/)
   assert.match(html, /<div class="m-title">\{\{ myName \}\}<\/div>/, '夥伴頁頂端用帳號名')
   const rs = read('src-tauri', 'src', 'account.rs')
   assert.match(rs, /owner_name: owner_name_of\(&v\)/, '帳號名字來自 account_bootstrap 的 tenant.owner_name')

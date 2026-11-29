@@ -119,7 +119,10 @@ test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同�
   assert.match(html, /點一下換大頭貼/)
   assert.match(html, /@contextmenu\.prevent/)   // 右鍵小選單
   assert.equal(html.match(/ref="avFile"/g).length, 1, '只有一個檔案輸入')
-  assert.match(panel, /選擇圖片…/)   // 設定聊天窗的大頭貼區保留（它有自己的檔案輸入，把選到的檔案交給樞紐）
+  // 設定聊天窗的大頭貼區保留（它有自己的檔案輸入，把選到的檔案交給樞紐）；畫面搬進共用元件 AsnProfilePanel（#1763 C5），選檔後仍由設定頁的 pickFile 交出 avatar-file
+  assert.match(read('ui/parts/profile-panel.mjs'), /選擇圖片…/)
+  assert.match(panel, /@pick-avatar="pickFile"/)
+  assert.match(panel, /emit\('avatar-file', f\)/)
   assert.match(js, /uploadAvatarFile\(file, avApi\)/)
   assert.match(js, /removeAvatarUpload\(avApi\)/)
 })

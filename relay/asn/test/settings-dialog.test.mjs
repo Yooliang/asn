@@ -306,12 +306,17 @@ test('守門：手機設定頁——分類列表在上、使用指引在列表�
   assert.ok(!list.includes('doLogout') && !list.includes('m-logout') && !list.includes('登出'), '#1093：設定列表不再有登出鈕')
   const detail = html.slice(b, html.indexOf('</section>', b))
   // 登出鈕在「個人」內頁（settingCat === 'me' 那一塊）最下面、自成一塊；其他分類頁沒有
+  // 「個人」頁改由共用元件 AsnProfilePanel 畫（#1763 C5）：登出鈕與名字、帳號的先後順序看元件的手機版面（stack），殼只負責把 doLogout 接給元件
   const me = detail.slice(detail.indexOf("settingCat === 'me'"), detail.indexOf("settingCat === 'notify'"))
-  const outAt = me.indexOf('@click="doLogout">登出</asn-button>')
-  assert.ok(outAt > me.indexOf('個人訊息<input') && me.slice(me.lastIndexOf('</div>', outAt) , outAt).includes('class="m-logout"'), '登出在個人內頁的最後、自成一塊')
-  assert.equal((html.match(/@click="doLogout"/g) || []).length, 1, '整頁只有一顆登出鈕')
-  const nameAt = detail.indexOf('我的名字<input'), acctAt = detail.indexOf('{{ accountText }}')
-  assert.ok(nameAt > 0 && acctAt > nameAt && detail.slice(nameAt, acctAt).indexOf('m-card') < 0, '帳號文字緊接在我的名字之後、同一張卡')
+  assert.ok(me.includes('<asn-profile-panel') && me.includes('@logout="doLogout"'), '手機殼把 doLogout 接給個人元件')
+  const comp = fs.readFileSync(new URL('../ui/parts/profile-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const stackPart = comp.slice(comp.indexOf('<template v-else>'))
+  const outAt = stackPart.indexOf(`@click="$emit('logout')">登出</asn-button>`)
+  assert.ok(outAt > stackPart.indexOf('個人訊息<input') && stackPart.slice(stackPart.lastIndexOf('</div>', outAt), outAt).includes('class="m-logout"'), '登出在個人內頁的最後、自成一塊')
+  assert.equal((html.match(/doLogout/g) || []).length, 1, '手機整頁只有一處接登出（沒有直接放登出鈕）')
+  assert.equal((comp.match(/>登出<\/asn-button>/g) || []).length, 1, '元件的手機版面只有一顆登出鈕')
+  const nameAt = stackPart.indexOf('我的名字<input'), acctAt = stackPart.indexOf('{{ accountText }}')
+  assert.ok(nameAt > 0 && acctAt > nameAt && stackPart.slice(nameAt, acctAt).indexOf('m-card') < 0, '帳號文字緊接在我的名字之後、同一張卡')
   const updAt = detail.indexOf('<asn-update-panel'), verAt = detail.indexOf(':version="info.version"')   // 版本號改由共用元件 AsnAboutPanel 畫（#1763 C1），手機把 info.version 傳進去
   assert.ok(updAt > 0 && verAt > updAt && verAt > detail.indexOf("settingCat === 'about'"), '檢查更新（共用元件 AsnUpdatePanel，「檢查更新」字樣在元件裡）在「更新」頁、版本號在「關於」頁')
   assert.match(fs.readFileSync(new URL('../ui/mobile.css', import.meta.url), 'utf8'), /\.m-logout\{[^}]*margin-top:(2[4-9]|[3-9]\d)px/)

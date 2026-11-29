@@ -185,7 +185,8 @@ test('#1803 守門：電腦版左上角的設備名只顯示不能改（list.htm
   assert.doesNotMatch(m, /'這支手機'/, '手機個人頁不能寫死第二份「這支手機」文案，要用共用常數')
   assert.doesNotMatch(m, /selfDevName/, '手機個人頁不再顯示設備名稱（#1855）')
   // 手機與電腦的「個人」頁都不准出現設備名稱的欄位或按鈕：文字標籤只准出現在設備頁（手機 .m-dv 區、電腦設定「設備」頁）與首次引導
-  const personalM = m.slice(m.indexOf('我的名字'), m.indexOf('m-logout'))
+  const profileSrc = read('ui/parts/profile-panel.mjs')   // 手機「個人」頁的畫面在共用元件 AsnProfilePanel（#1763 C5）
+  const personalM = profileSrc.slice(profileSrc.indexOf('我的名字'), profileSrc.indexOf('m-logout'))
   assert.ok(personalM.length > 200, '找得到手機個人頁那一段')
   assert.doesNotMatch(personalM, /設備名稱|設備的名字|這台設備的名稱/, '手機個人頁不能有設備名稱')
   // 電腦版沒有「個人」設定頁（帳號名稱在左上角與登入面板）；也不能有「到設備頁改名」連結或第二處設備名稱說明
