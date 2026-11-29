@@ -57,6 +57,7 @@
     <relogin-bar variant="desk" :show="reloginBar.show" @login="goLogin" @dismiss="dismissReloginBar"></relogin-bar>
     <roster-fail-bar :show="rosterFail.show" :retrying="rosterFail.retrying" @retry="retryRoster"></roster-fail-bar>
     <sys-alert-bar :show="sysAlert.show" :retrying="sysAlert.retrying" @retry="retrySysAlert"></sys-alert-bar>
+    <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" @retry="retryPartnerSync"></partner-sync-bar>
     <div class="upd-bar" v-if="upd.phase !== 'idle'" role="status" :class="{ failed: upd.phase === 'failed', dl: upd.phase === 'installing' }">
       <span class="upd-text" v-if="upd.phase === 'available'">{{ updateNoticeText(upd.info) }}</span>
       <!-- 下載中（#1526）：直角進度條，依百分比往右填滿，文字（%、MB）疊在上面；左右和下方那排分頁對齊（樣式在 style.css 與各外觀） -->

@@ -41,6 +41,7 @@ mod archive_sync;
 mod wait_notice;
 mod outbox;
 mod rename;
+mod partner_notice;
 mod roster_notice;
 pub mod sys_alert;
 mod name_notice;
@@ -376,6 +377,9 @@ pub struct Core {
     roster_fail_told: bool,
     /// 名單上傳的健康狀態（#2504）：給畫面的橫幅讀；和管理端（Manager）共用同一個
     roster_health: Arc<super::roster_health::RosterHealth>,
+    /// 夥伴資料同步連續失敗的累計與畫面橫幅旗標（#2559，見 core/partner_notice.rs）
+    partner_fail: partner_notice::PartnerFail,
+    partner_health: Arc<super::roster_health::PartnerSyncHealth>,
     /// 自動發佈系統告警代寄的狀態（#2440，見 core/sys_alert.rs）
     sys_alert: sys_alert::SysAlertState,
     seen: HashSet<String>,
@@ -682,7 +686,7 @@ impl Core {
             cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_withheld_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_health: Arc::default(), sys_alert: Default::default(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
-            partners: BTreeMap::new(), partner_store: Default::default(), partner_off: false, partner_warned: false, partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
+            partners: BTreeMap::new(), partner_store: Default::default(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
             wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull: HashSet::new(), self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)),
         };
         c.restore();
@@ -1542,13 +1546,13 @@ impl Core {
                 self.note_roster_post(false, now);
             }
         }
-        self.sync_partners(asn.as_deref()).await;
+        self.sync_partners(asn.as_deref(), now).await;
     }
 
     /// 夥伴 ID（#109）：把名字與 session 交給後台判斷是哪位夥伴，回來的 ID 只存記憶體，並讓往來記錄檔頭帶上。
     /// 後台沒有這個動作（只有 404）就靜默停用、一切照舊；400 與其他失敗只記一次 log，下一輪再試（#2505）。
     /// 後台只丟名字有問題的那一筆、其餘照收，回應帶 dropped 時記一行 log。
-    async fn sync_partners(&mut self, asn: Option<&str>) {
+    async fn sync_partners(&mut self, asn: Option<&str>, now: u64) {
         if self.partner_off {
             return;
         }
@@ -1556,6 +1560,7 @@ impl Core {
         match self.relay.api("partner_sync", Some(roster::partner_body(&self.roster, asn))).await {
             Ok(v) => {
                 self.partner_warned = false;
+                self.note_partner_ok();
                 self.note_partner_dropped(roster::parse_dropped(&v));
                 self.partners = roster::parse_partners(&v);
                 self.record_partner_sessions();
@@ -1566,6 +1571,7 @@ impl Core {
             }
             Err(e) if crate::relay::partner_sync_unsupported(&e) => {
                 self.partner_off = true;
+                self.note_partner_unsupported();
                 self.log.line("partner_sync not supported by backend (carrying on without partner ids)");
             }
             Err(e) => {
@@ -1573,6 +1579,8 @@ impl Core {
                     self.log.line(&format!("partner_sync failed: {e} (will keep trying quietly)"));
                     self.partner_warned = true;
                 }
+                // 不只記一次 log：連續失敗滿 30 分鐘再講一次並出畫面橫幅（#2559）
+                self.note_partner_fail(&e, now);
             }
         }
     }
@@ -3035,6 +3043,7 @@ impl Core {
         }
         self.prune_inflight();
         self.roster_retry_tick(now).await;
+        self.partner_retry_tick(now).await;
         self.release_held(now).await;
         self.quota_tick(now).await;
         self.flush_owner_receipts(now).await;

@@ -197,6 +197,8 @@ pub struct Running {
     roster_health: Arc<roster_health::RosterHealth>,
     /// 系統告警代寄寄不出去的狀態（#2440）：主畫面橫幅從這裡讀（和名單橫幅同一種機制）
     sys_alert_health: Arc<roster_health::SysAlertHealth>,
+    /// 夥伴資料同步連續失敗的狀態（#2559）：主畫面橫幅從這裡讀（同一種機制）
+    partner_health: Arc<roster_health::PartnerSyncHealth>,
 }
 
 /// 主迴圈任務結束時（不管怎麼結束）把旗標設起來，給 [`Running::drain`] 等
@@ -369,6 +371,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     }
     let roster_health = core.roster_health();
     let sys_alert_health = core.sys_alert_health();
+    let partner_health = core.partner_health();
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done_guard = LoopDone(loop_done.clone());
@@ -401,7 +404,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         }
         None => log.line("no anon key: doorbell off, polling only"),
     }
-    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health })
+    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health })
 }
 
 fn now() -> u64 {
@@ -510,6 +513,10 @@ pub struct Status {
     pub sys_alert_fail: bool,
     /// 按了「重試」、重寄還沒做完
     pub sys_alert_retrying: bool,
+    /// 夥伴資料同步已連續失敗滿 30 分鐘（主畫面橫幅依這個顯示；成功一次就回 false，#2559）。橋沒在跑＝false
+    pub partner_sync_fail: bool,
+    /// 按了「重試」、重新同步還在進行中
+    pub partner_sync_retrying: bool,
     pub error: Option<String>,
 }
 
@@ -552,7 +559,7 @@ impl Manager {
         let s = read_settings(&self.data_dir);
         let g = self.inner.lock().unwrap();
         let fetch = term_fetch_status();
-        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), error: g.error.clone() }
+        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), error: g.error.clone() }
     }
 
     /// 主畫面橫幅的「重試」（#2504）：要求橋馬上重傳一次名單。橋沒在跑、或上一次重傳還沒做完就什麼都不做；
@@ -572,6 +579,19 @@ impl Manager {
     /// 橋沒在跑、或上一次重寄還沒做完就什麼都不做；結果從 `status()` 看
     pub fn retry_sys_alert(&self) -> Result<Status, String> {
         let health = self.inner.lock().unwrap().running.as_ref().map(|r| r.sys_alert_health.clone());
+        match health {
+            Some(h) => {
+                let _ = h.request_retry(); // false＝上一次還在進行，不多觸發
+                Ok(self.status())
+            }
+            None => Err("收發信功能目前沒有在運作，沒辦法重試".into()),
+        }
+    }
+
+    /// 主畫面橫幅「夥伴資料同步不上」的「重試」（#2559）：要求橋馬上再同步一次。
+    /// 橋沒在跑、或上一次還沒做完就什麼都不做；結果從 `status()` 看
+    pub fn retry_partner_sync(&self) -> Result<Status, String> {
+        let health = self.inner.lock().unwrap().running.as_ref().map(|r| r.partner_health.clone());
         match health {
             Some(h) => {
                 let _ = h.request_retry(); // false＝上一次還在進行，不多觸發
