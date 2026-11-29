@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../ui/parts/update-panel.mjs'
+import { AsnProfilePanel } from '../ui/parts/profile-panel.mjs'
 import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { mountComponent } from './helpers/render.mjs'
 
@@ -32,12 +33,17 @@ const mountedUpdateButtons = () => {
     + count(AsnReleaseLog, { log: [], note: 'x', retry: true, layout: 'stack' })
 }
 
+// 「個人」頁搬進共用元件（#1763 C5）：m.html 裡原本的 1 顆按鈕（登出）現在在 parts/profile-panel.mjs 的手機版面；
+// 大頭貼那兩顆（換大頭貼、改回自動產生）本來就是原生 <button>（m-av-big、m-link），不是共用按鈕，不算。
+const mountedProfileButtons = () => { const m = mountComponent(AsnProfilePanel, { layout: 'stack', hasUpload: true }); try { return m.findAll('button.asn-btn').length } finally { m.unmount() } }
+
 test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <button class="m-btn">', () => {
   assert.ok(A > 0 && B > A && SET.length > 3000, '有取到設定頁那一段')
   assert.ok(!/\bm-btn\b/.test(SET), '設定頁還有舊 m-btn')
-  const moved = mountedUpdateButtons()
+  const moved = mountedUpdateButtons(), profile = mountedProfileButtons()
   assert.equal(moved, 3, '「更新」元件真的畫出 3 顆共用按鈕（搬家前 m.html 裡就是 3 顆）')
-  assert.ok(buttons(SET).length + moved >= EXPECTED_BUTTONS, `共用按鈕至少 ${EXPECTED_BUTTONS} 顆（m.html ${buttons(SET).length} 顆＋更新元件 ${moved} 顆）`)
+  assert.equal(profile, 1, '「個人」元件的手機版面真的畫出 1 顆共用按鈕（登出；搬家前 m.html 裡就是 1 顆）')
+  assert.ok(buttons(SET).length + moved + profile >= EXPECTED_BUTTONS, `共用按鈕至少 ${EXPECTED_BUTTONS} 顆（m.html ${buttons(SET).length} 顆＋更新元件 ${moved} 顆＋個人元件 ${profile} 顆）`)
 })
 
 test('#2105 手機設定頁：雲端邀請三組確認，取消在左、主要在右，同一個動作列', () => {
@@ -54,10 +60,21 @@ test('#2105 手機設定頁：雲端邀請三組確認，取消在左、主要�
 })
 
 test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文字沒被改', () => {
-  assert.match(find('doLogout').attrs, /state="danger"/)
+  // 登出鈕搬進 AsnProfilePanel（#1763 C5）：改成真的掛載看畫出來的鈕是危險鈕、文字是「登出」、按了送 logout、登出中變灰；殼把 doLogout 接給 logout
+  const mp = mountComponent(AsnProfilePanel, { layout: 'stack' })
+  try {
+    const out = mp.findAll('button.asn-btn')[0]
+    assert.ok(out.className.includes('st-danger'), '登出是危險鈕')
+    assert.equal(out.textContent.trim(), '登出')
+    assert.equal(out.disabled, false)
+  } finally { mp.unmount() }
+  const ml = mountComponent(AsnProfilePanel, { layout: 'stack', loggingOut: true })
+  try { assert.equal(ml.findAll('button.asn-btn')[0].disabled, true, '登出中變灰') } finally { ml.unmount() }
+  const ptag = HTML.match(/<asn-profile-panel\s[^>]*>/)?.[0] ?? ''
+  assert.match(ptag, /:logging-out="loggingOut"/)
+  assert.match(ptag, /@logout="doLogout"/)
   assert.match(find('cloud.revoke(r.id)').attrs, /state="danger"/)
   for (const click of ['cloud.openRename(r.id)', 'cloud.create', 'cloud.cancelForm']) assert.ok(!/state="danger"/.test(find(click).attrs), `${click} 不該是危險鈕`)
-  assert.equal(find('doLogout').text, '登出')
   assert.equal(find('cloud.revoke(r.id)').text, '{{ cloudSt.confirmId === r.id ? CLOUD_TEXT.revokeSure : CLOUD_TEXT.revoke }}')
 })
 

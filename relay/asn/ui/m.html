@@ -467,28 +467,7 @@
               </header>
               <div class="m-sheet-body m-set-detail">
                 <template v-if="settingCat === 'me'">
-                      <input ref="avFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden @change="pickAvatar">
-                      <div class="m-card m-card-av">
-                        <button class="m-av-big" type="button" :disabled="avBusy" aria-label="換大頭貼" @click="avFile.click()"><img class="m-pic m-pic-lg" :class="'st-' + me.status" :src="meAv" alt="" width="112" height="112"></button>
-                        <p class="m-who">{{ myName }}</p>
-                        <p class="m-hint">點一下換大頭貼</p>
-                        <button class="m-link" type="button" v-if="selfHasUpload" :disabled="avBusy" @click="removeAvatar">改回自動產生</button>
-                        <p class="m-note" v-if="avMsg" role="status">{{ avMsg }}</p>
-                      </div>
-                      <div class="m-card m-form">
-                        <label>我的名字<input class="set-input" v-model="nameDraft" maxlength="40" enterkeyhint="done" @change="commitName" @keydown.enter="$event.target.blur()"><small class="m-fine">帳號的名字，所有設備共用，改了每台設備都會跟著變。</small></label>
-                        <p class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</p>
-                        <label v-if="acct.signed_in">{{ AI_WAKE_LIMIT_LABEL }}<input class="set-input" type="number" inputmode="numeric" min="0" max="200" step="1" v-model="wakeDraft" enterkeyhint="done" @change="commitWake" @keydown.enter="$event.target.blur()"><small class="m-fine">{{ AI_WAKE_LIMIT_NOTE }}</small></label>
-                        <p class="m-err" v-if="wakeErr" role="alert">{{ wakeErr }}</p>
-                        <p class="m-acct">{{ accountText }}</p>
-                        <p class="m-fine" v-if="sealNote">{{ sealNote }}</p>
-                        <label>狀態<select class="set-sel" v-model="me.status"><option v-for="(label, key) in MY_STATUS" :key="key" :value="key">{{ label }}</option></select></label>
-                        <label>個人訊息<input class="set-input" v-model="me.psm" maxlength="60" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"></label>
-                      </div>
-                      <!-- 登出在「個人」內頁最下面（#1093：不放在設定列表） -->
-                      <div class="m-logout">
-                        <asn-button state="danger" :disabled="loggingOut" @click="doLogout">登出</asn-button>
-                      </div>
+                  <asn-profile-panel :layout="profileLayout" :me-av="meAv" :status="me.status" :av-busy="avBusy" :has-upload="selfHasUpload" :av-msg="avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="!!acct.signed_in" :account-text="accountText" :seal-note="sealNote" v-model:status-value="me.status" :status-options="MY_STATUS" v-model:psm="me.psm" :logging-out="loggingOut" @pick-avatar="pickAvatar" @remove-avatar="removeAvatar" @commit-name="commitName" @commit-wake="commitWake" @logout="doLogout"></asn-profile-panel>
                 </template>
                 <template v-else-if="settingCat === 'cloud'">
                   <!-- 雲端代理（#756）：邀請雲端代理、金鑰只顯示一次、清單與撤銷、核准無畫面主機。沒登入不能用 -->

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { NOW_PLAYING_PREFIX, normalizeNowPlaying, nowPlayingLine } from '../ui/lib/now-playing.mjs'
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { AsnProfilePanel } from '../ui/parts/profile-panel.mjs'
 import { catSummary } from '../ui/lib/settings-cats.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
@@ -24,10 +25,12 @@ test('自己名單頭那一行：沒在聽不顯示，控制字元與方向字�
 
 test('設定頁：個人分類有「顯示正在聽的歌」開關，預設未勾；指令在清單裡', () => {
   assert.ok(SETTING_OPS.includes('now-playing'))
-  const t = SettingsPanel.template
+  // 「個人」頁改由共用元件 AsnProfilePanel 畫（#1763 C5）：開關在元件的電腦版面（送 now-playing 事件），設定頁把事件接成 act('now-playing', 勾選值)
+  const t = AsnProfilePanel.template
   assert.match(t, /顯示正在聽的歌/)
-  assert.match(t, /act\('now-playing', \$event\.target\.checked\)/)
-  assert.match(t, /:checked="st\.nowPlaying\?\.on === true"/, '沒有狀態時視為未勾')
+  assert.match(t, /\$emit\('now-playing', \$event\.target\.checked\)/)
+  assert.match(t, /:checked="nowPlaying"/)
+  assert.match(SettingsPanel.template, /:now-playing="st\.nowPlaying\?\.on === true"[^>]*@now-playing="on => act\('now-playing', on\)"/, '沒有狀態時視為未勾；勾選值原樣交給 act')
   assert.equal(catSummary('me', { hasUpload: false }), '自動產生的大頭貼')
   assert.equal(catSummary('me', { hasUpload: false, nowPlayingOn: true }), '自動產生的大頭貼、顯示正在聽的歌')
 })

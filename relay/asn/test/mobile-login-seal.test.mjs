@@ -22,8 +22,11 @@ test('登入資料沒加密：只有回 false 才顯示固定的一句話', asyn
 
 test('設定頁：提醒只用文字節點顯示，只在有字時出現；命令只登記在手機清單', () => {
   const html = read('ui', 'm.html')
-  assert.match(html, /<p class="m-fine" v-if="sealNote">\{\{ sealNote \}\}<\/p>/)
-  assert.doesNotMatch(html, /v-html="sealNote"/)
+  // 「個人」頁畫面搬進共用元件 AsnProfilePanel（#1763 C5）：提醒的畫法在元件，殼把 sealNote 傳進去
+  const comp = read('ui', 'parts', 'profile-panel.mjs')
+  assert.match(comp, /<p class="m-fine" v-if="sealNote">\{\{ sealNote \}\}<\/p>/)
+  assert.doesNotMatch(comp + html, /v-html="sealNote"/)
+  assert.match(html, /<asn-profile-panel[^>]*:seal-note="sealNote"/)
   const js = read('ui', 'm.js')
   assert.match(js, /loginUnsealedNote\(invoke\)/)
   const lib = read('src-tauri', 'src', 'lib.rs')

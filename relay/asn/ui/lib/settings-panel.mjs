@@ -23,6 +23,7 @@ import { AsnNotifyPanel, notifyItems } from '../parts/notify-panel.mjs'
 import { AsnLookPanel, lookItems } from '../parts/look-panel.mjs'
 import { LOOK_CUSTOM } from './look-info.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../parts/update-panel.mjs'
+import { AsnProfilePanel } from '../parts/profile-panel.mjs'
 import { capsDesktop } from '../shells/caps-desktop.mjs'
 import { ATTRS_DESKTOP } from '../shells/platform-attrs.mjs'
 import { NO_QUOTA_TEXT, planLabel } from './account-quota.mjs'
@@ -48,12 +49,11 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, DeviceIdentity, TaskTree },
+  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, DeviceIdentity, TaskTree },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false } },
   emits: ['act', 'avatar-file'],
   setup(props, { emit }) {
     const { ref, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
-    const fileEl = ref(null)
     // 舊的分類鍵（accounts）併進 devices
     const cat = computed(() => normalizeCatKey(props.catKey))
     const catIcon = catByKey('devices').icon
@@ -136,6 +136,7 @@ export const SettingsPanel = {
     }
     const act = (op, value) => emit('act', op, value)
     const about = computed(() => aboutView({ deviceName: props.st.deviceName }))
+    const profileLayout = ATTRS_DESKTOP.layout   // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
     const updateList = updateItems(capsDesktop), updateLayout = ATTRS_DESKTOP.layout   // 「更新」頁的項目（shellSelfUpdate；電腦一定是自己安裝）與版面
     const notifyList = notifyItems(capsDesktop), notifyLayout = ATTRS_DESKTOP.layout   // 「提醒與聲音」頁的項目（由電腦的能力表算出）與版面
     const lookList = lookItems(capsDesktop, LOOK_CUSTOM.desktop), lookLayout = ATTRS_DESKTOP.layout   // 「外觀」頁的項目（由電腦的能力表與設定值清單的平台欄算出）與版面
@@ -211,7 +212,7 @@ export const SettingsPanel = {
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
     return { LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deviceFp, IDENTITY_TEXT, ACTION_TEXT, canShowBackRow, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountCardKey, accountStatusOf, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, accountInUseOf, loginLostOf, SUB_LAPSED_TEXT, loginNotices, reloginHere, LOGIN_LOST_TEXT, busyNow, pressDev, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT,
-      fileEl, act, updateList, updateLayout, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
+      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, vendorIcon: vendorIconSvg, NO_QUOTA_TEXT, planLabel, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout,
@@ -220,29 +221,10 @@ export const SettingsPanel = {
   },
   template: `<div class="list settings panel-set">
       <h2 :class="['panel-h', 'panel-h-tabbed']" v-if="title && !(catKey === 'devices' && curDev)">{{ title }}</h2>
-      <template v-if="catKey === 'me'">
-        <login-panel></login-panel>
-        <div class="av-set">
-          <b>大頭貼</b>
-          <input ref="fileEl" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden @change="pickFile">
-          <div class="av-row">
-            <div class="dp" :class="'st-' + st.status"><span><img :src="meAv" alt="我的大頭貼"></span></div>
-            <div class="av-btns">
-              <asn-button @click="fileEl.click()" :disabled="st.avBusy">選擇圖片…</asn-button>
-              <asn-button @click="act('avatar-remove')" :disabled="st.avBusy || !st.hasUpload">移除，改回自動產生</asn-button>
-            </div>
-          </div>
-          <small role="status">{{ st.avMsg || (st.hasUpload ? '目前用的是這台設備上傳的大頭貼。' : '目前用的是自動產生的大頭貼。') }}</small>
-        </div>
-      </template>
-      <template v-if="catKey === 'me'">
-        <div class="np-set">
-          <b>正在聽的歌</b>
-          <label class="chk"><input type="checkbox" :checked="st.nowPlaying?.on === true" @change="act('now-playing', $event.target.checked)" aria-label="顯示正在聽的歌" /><span>顯示正在聽的歌</span></label>
-          <small>開啟後，好友會在你的狀態看到「♪ 正在聽：歌名 - 歌手」。只送歌名與歌手，播放中才顯示，暫停就不顯示；預設關閉。</small>
-        </div>
-        <logout-panel></logout-panel>
-      </template>
+      <asn-profile-panel v-if="catKey === 'me'" :layout="profileLayout" :me-av="meAv" :status="st.status" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :now-playing="st.nowPlaying?.on === true" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @now-playing="on => act('now-playing', on)">
+        <template #login><login-panel></login-panel></template>
+        <template #logout><logout-panel></logout-panel></template>
+      </asn-profile-panel>
       <asn-notify-panel v-if="catKey === 'notify'" :items="notifyList" :values="st.notify" :layout="notifyLayout" @toggle="p => act('notify', p)"></asn-notify-panel>
       <template v-if="catKey === 'voice'">
         <div class="voice-set">
