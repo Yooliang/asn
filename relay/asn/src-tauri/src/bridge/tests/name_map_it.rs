@@ -1,5 +1,6 @@
 //! #2498 PR-3b-1：名字對照表與送達。名單顯示開關正式值固定關著（`name_gate::display_effective`）；這裡用測試用的注入
-//! （`set_show_effective`＋`test_show_effective_names`）模擬開關打開之後的樣子：視窗現名是「my partner」，ASN 用的名字是「T-甲」。
+//! （`set_show_effective`）把開關打開，名單走正式的 `refresh_roster`（`display_claude_roster`）算出 ASN 用的名字，不再事後改寫名單：
+//! 視窗現名是「my partner」，ASN 用的名字是「T-甲」。
 //! 驗：送進視窗用現名、worker 的回報（誤送、扣住、回信）對回 ASN 用的名字、兩個視窗算出同名不對映、全形空格視為同名。
 use super::*;
 use crate::bridge::forward_gate;
@@ -32,7 +33,6 @@ async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], on: bool) -> 
     core.set_relabel(Arc::new(|_, _| crate::launch::term::Relabel::NoRows));
     core.set_show_effective(on);
     core.refresh_roster(T0).await;
-    core.test_show_effective_names();
     H { core, fr, sink, work, sessions }
 }
 
@@ -119,7 +119,6 @@ async fn 冷啟動_現名不合規_從存檔查到舊名_名單用舊名_送進�
 async fn 第二輪重掃_同一個視窗仍對映得上() {
     let mut h = standard().await;
     h.core.refresh_roster(T0 + 1_000).await;
-    h.core.test_show_effective_names();
     h.fr.put(mail(1, json!({"to_agent": "T-甲"})));
     h.core.pull("test", T0 + 1_001).await;
     assert!(forwards_of(&h.said(), &uid(1))[0].contains(&format!("to={RAW}]")));
@@ -189,7 +188,6 @@ async fn 扣住通知_轉交之後視窗改了名_仍對得回那封信() {
     send_to(&mut h.core, &uid(1), RAW, "toolu_1", T0 + 2).await;
     put_session_with_id(h.sessions.path(), 5000, "T-丙", SID_A);
     h.core.refresh_roster(T0 + 1_000).await;
-    h.core.test_show_effective_names();
     h.core.on_worker_line(held_line(RAW), T0 + 1_001).await;
     let n = bodies(&h, "可能卡在");
     assert_eq!(n.len(), 1, "{n:?}");
@@ -202,12 +200,54 @@ async fn 改名不合規的通知_視窗現名回的回覆_對得上那則通知
     let mut h = standard().await;
     put_session_with_id(h.sessions.path(), 5000, "my other", SID_A);
     h.core.refresh_roster(T0 + 1_000).await;
-    h.core.test_show_effective_names();
     let tip = h.said().into_iter().find(|t| t.contains("不合 ASN 的命名規則")).expect("視窗收到通知");
     assert!(tip.contains("to=my other]"), "送進視窗用現名：{tip}");
     h.core.on_worker_line(res(&reply_block("my other", "好的我會改")), T0 + 1_002).await;
     assert!(h.core.log.has("answer to a bridge notice"), "當成回通知的話丟掉");
     assert!(bodies(&h, "好的我會改").is_empty(), "沒有轉給任何人");
+}
+
+/// #2498 前置條件 4（b）：扣住通知對回用的現名，是「登記轉交那一次實際送進視窗的現名」。
+/// 登記之後、worker 回報已轉交之前對照表被換掉（視窗剛好改了名）：不能在回報那一刻再查一次，不然記成別的名字，CLI 回報的收件人對不回來
+#[tokio::test]
+async fn _2498_扣住通知_登記轉交之後對照表被換掉_仍對得回那封信() {
+    let mut h = standard().await;
+    h.fr.put(mail(1, json!({"to_agent": "T-甲"})));
+    h.core.pull("test", T0 + 1).await;
+    assert!(forwards_of(&h.said(), &uid(1))[0].contains(&format!("to={RAW}]")), "登記時送進視窗用現名");
+    // 登記與「worker 說已轉交」之間，對照表被換成別的（這個視窗這一刻不在表裡）
+    h.core.test_replace_name_map(vec![]);
+    send_to(&mut h.core, &uid(1), RAW, "toolu_1", T0 + 2).await;
+    h.core.on_worker_line(held_line(RAW), T0 + 3).await;
+    let n = bodies(&h, "可能卡在");
+    assert_eq!(n.len(), 1, "對得回寄件人：{n:?}");
+    assert!(n[0].contains("你寄給 T-甲 的"), "{}", n[0]);
+}
+
+/// #2498 前置條件 4（a）：自動回信的名字來自設定，不進對照表、不經 `raw_of`。就算某個真視窗的 ASN 用的名字剛好同名，
+/// 交給 worker 的轉交抬頭仍寫設定的名字，不能換成那個視窗的現名
+#[tokio::test]
+async fn _2498_自動回信的名字不經對照表_同名的視窗現名不會換進抬頭() {
+    let mut h = standard().await;
+    assert!(!h.core.name_map_is_empty());
+    h.core.cfg.respond = Some("T-甲".into());
+    h.core.refresh_roster(T0 + 1_000).await;
+    h.fr.put(mail(1, json!({"to_agent": "T-甲"})));
+    h.core.pull("test", T0 + 1_001).await;
+    let fw = forwards_of(&h.said(), &uid(1));
+    assert_eq!(fw.len(), 1, "{:?}", h.said());
+    assert!(fw[0].contains("to=T-甲]") && !fw[0].contains(RAW), "抬頭寫設定的名字，不是真視窗的現名：{}", fw[0]);
+}
+
+/// #2498 前置條件 4（c）：名單走正式的 `refresh_roster` 算出名字，不是事後改寫。開關開著顯示 ASN 用的名字，
+/// 關著照舊顯示視窗現名（同一份視窗、同一份存檔）
+#[tokio::test]
+async fn _2498_名單走正式路徑_開著顯示_asn_用的名字_關著顯示現名() {
+    let on = standard().await;
+    let names = |h: &H| h.core.roster_names();
+    assert_eq!(names(&on), vec!["T-乙".to_string(), "T-甲".to_string()], "開著：現名不合規的顯示舊名");
+    let off = rig(&[(5000, RAW, SID_A), (5001, "T-乙", SID_B)], &[("T-甲", SID_A)], false).await;
+    assert_eq!(names(&off), vec!["T-乙".to_string(), RAW.to_string()], "關著：和以前一樣顯示現名");
 }
 
 #[tokio::test]
@@ -330,7 +370,6 @@ async fn 對照檔_寫失敗_不影響送達_只記一次_log() {
     std::fs::write(h.work.path().join("names"), "x").unwrap();
     h.core.refresh_roster(T0 + 1_000).await;
     h.core.refresh_roster(T0 + 2_000).await;
-    h.core.test_show_effective_names();
     assert_eq!(h.core.log.count("name files not written"), 1, "同一個原因只記一次");
     h.fr.put(mail(1, json!({"to_agent": "T-甲"})));
     h.core.pull("test", T0 + 2_001).await;

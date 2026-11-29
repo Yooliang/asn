@@ -2980,8 +2980,14 @@ mod slash_it {
     async fn 名單用_asn_用的名字_斜線指令找得到視窗_控制檔寫在它的對話編號() {
         let mut h = rig(10_000).await;
         with_mod(&h, "sid-b");
-        h.core.test_replace_name_map(vec![("T-戊".to_string(), "T-乙".to_string())]);
-        h.core.test_show_effective_names();
+        // 走正式的名單路徑：視窗現名換成不合規的 my partner，存檔裡記過它的舊名 T-戊，開關打開後 refresh_roster 自己算出對照
+        std::fs::write(h.sessions.path().join("5000.json"), json!({"pid": 5000, "sessionId": "sid-b", "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100}).to_string()).unwrap();
+        h.core.test_seed_last_good("T-戊", "sid-b");
+        h.core.set_show_effective(true);
+        h.core.refresh_roster(T0 + 1).await;
+        assert_eq!(h.core.roster_names(), vec!["T-丙".to_string(), "T-戊".to_string()], "名單用 ASN 用的名字");
+        // 改成不合規的名字，收發室會對那個視窗講一次「名字不合規則」的通知（正式路徑本來就會），和這支要驗的指令無關：清掉再看
+        h.sink.said.lock().unwrap().clear();
         h.fr.put(owner(1, "/compact", "T-戊"));
         h.core.pull("test", T0).await;
         assert!(until(|| control_file(&h, "sid-b").is_some()).await, "T-戊 找得到現名 T-乙 的視窗，寫了控制檔：{:?}", h.said());

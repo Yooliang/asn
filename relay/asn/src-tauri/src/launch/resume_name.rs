@@ -48,6 +48,29 @@ pub(crate) fn live_windows_real() -> Vec<(String, Option<String>)> {
     Vec::new()
 }
 
+/// 開窗前的撞名檢查用：把活視窗的名字「看成」要用的名字 `name`（#2498 前置條件 4）。
+/// 開關（`show_effective`，正式值 `name_gate::display_effective()`）關著：原樣回傳，只比視窗現名，不讀存檔（`last_good_for` 不會被呼叫）。
+/// 開著：視窗的現名，或它在 ASN 裡用的名字（`name_gate::effective(現名, 這段對話最後一個合規名)`）有任何一個與 `name`
+/// 是同一個名字（`same_name`），這個視窗就算佔著它，名字換成 `name` 讓後面的 `ensure_name_free` 認得；對話編號不動，
+/// 同一段對話自己的視窗照樣不算別人。現名合規時不查存檔。純函式
+pub(crate) fn live_seen_as(live: Vec<(String, Option<String>)>, name: &str, show_effective: bool, last_good_for: impl Fn(&str) -> Option<String>) -> Vec<(String, Option<String>)> {
+    use crate::bridge::name_gate::{effective, is_compliant, same_name};
+    if !show_effective {
+        return live;
+    }
+    live.into_iter()
+        .map(|(n, sid)| {
+            let good = if is_compliant(&n) { None } else { sid.as_deref().and_then(&last_good_for) };
+            let asn = effective(&n, good.as_deref()).name;
+            if same_name(&n, name) || same_name(&asn, name) {
+                (name.to_string(), sid)
+            } else {
+                (n, sid)
+            }
+        })
+        .collect()
+}
+
 /// 接回前查一次：要用的名字被別段對話的活視窗佔著就回白話錯誤（原因也記 log），不開第二個同名視窗
 pub(crate) fn ensure_name_free(live: &[(String, Option<String>)], name: &str, session: &str) -> Result<(), String> {
     if name_held_by_other(live, name, session) {
@@ -294,5 +317,48 @@ mod tests {
         assert_eq!(apply_to_args(&a, &rn), s(&["--dangerously-skip-permissions", "-n", "存檔名", "--remote-control", "存檔名", "--model", "opus"]));
         // 沒有值的 --remote-control 不亂補
         assert_eq!(apply_to_args(&s(&["--remote-control", "--model", "x"]), &rn), s(&["--remote-control", "--model", "x"]));
+    }
+
+    const SID_A: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const SID_B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+    fn win(n: &str, sid: &str) -> Vec<(String, Option<String>)> {
+        vec![(n.to_string(), Some(sid.to_string()))]
+    }
+
+    /// 開關開著：現名不合規的活視窗，ASN 用的名字（沿用舊名）也算佔著；拿掉 `live_seen_as` 的換算這裡會紅
+    #[test]
+    fn _2498_開窗前撞名_開關開著_活視窗的_asn_用的名字也算佔用() {
+        let lg = |sid: &str| (sid == SID_A).then(|| "T-甲".to_string());
+        let live = live_seen_as(win("my partner", SID_A), "T-甲", true, lg);
+        let err = ensure_name_free(&live, "T-甲", SID_B).unwrap_err();
+        assert!(err.contains("已經有另一個視窗叫「T-甲」"), "{err}");
+        // 同一段對話自己的視窗不算別人
+        assert!(ensure_name_free(&live_seen_as(win("my partner", SID_A), "T-甲", true, lg), "T-甲", SID_A).is_ok());
+        // 舊名對不上的不算（這個視窗的舊名是 T-丙）
+        assert!(ensure_name_free(&live_seen_as(win("my partner", SID_A), "T-甲", true, |_| Some("T-丙".to_string())), "T-甲", SID_B).is_ok());
+        // 現名本身同名也算（全形空格與半形空格視為同名）
+        assert!(ensure_name_free(&live_seen_as(win("甲\u{3000}乙", SID_A), "甲 乙", true, |_| None), "甲 乙", SID_B).is_err());
+    }
+
+    /// 開關關著：原樣只比現名，不讀存檔（查舊名的函式一被呼叫就 panic）；現名合規的視窗開著時也不查存檔
+    #[test]
+    fn _2498_開窗前撞名_開關關著只比現名_不讀存檔() {
+        let boom = |_: &str| -> Option<String> { panic!("開關關著或現名合規，不該讀存檔") };
+        let live = live_seen_as(win("my partner", SID_A), "T-甲", false, boom);
+        assert_eq!(live, win("my partner", SID_A), "原樣回傳");
+        assert!(ensure_name_free(&live, "T-甲", SID_B).is_ok(), "關著：ASN 用的名字不算佔用");
+        assert!(ensure_name_free(&live_seen_as(win("T-甲", SID_A), "T-甲", false, boom), "T-甲", SID_B).is_err(), "關著：現名同名照舊擋");
+        assert_eq!(live_seen_as(win("T-乙", SID_A), "T-甲", true, boom), win("T-乙", SID_A), "開著但現名合規：不查存檔，不同名照舊");
+    }
+
+    /// 接線守門：開窗前的撞名檢查一定經 `live_seen_as`，開關問 `display_effective()`（存檔只在開著時讀）
+    #[test]
+    fn _2498_守門_開窗前撞名檢查經過同一個換算() {
+        let local = crate::settings::src_scan::prod_source(include_str!("local.rs")).replace("\r\n", "\n");
+        let start = local.split("pub fn start_resumed_window(").nth(1).expect("找得到 start_resumed_window").split("\n}\n").next().unwrap().to_string();
+        let (a, b, c) = (start.find("display_effective()"), start.find("live_seen_as("), start.find("ensure_name_free("));
+        assert!(matches!((a, b, c), (Some(a), Some(b), Some(c)) if a < b && b < c), "要先問開關、換算，才查撞名：{start}");
+        assert!(start.contains("show.then("), "存檔只在開關開著時才讀");
     }
 }

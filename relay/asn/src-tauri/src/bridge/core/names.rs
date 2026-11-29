@@ -55,6 +55,18 @@ impl Core {
         self.name_map.effective_of_raw(raw)
     }
 
+    /// 名單上 Claude 視窗要顯示的名字：開關關著原樣（現名）；開著把對照表裡的視窗換成 ASN 用的名字。
+    /// `refresh_roster` 組名單只走這一處；`claude_roster`（正本讀進來的現名）不動，改名偵測、對照表、找實際視窗都還是看現名
+    pub(super) fn display_claude_roster(&self) -> Vec<Window> {
+        let mut list = self.claude_roster.clone();
+        if self.show_effective {
+            for w in list.iter_mut() {
+                w.name = self.name_map.effective_of_raw(&w.name);
+            }
+        }
+        list
+    }
+
     /// 測試用：把名單開關打開（正式值固定關著，見 `name_gate::display_effective`）
     #[cfg(test)]
     pub fn set_show_effective(&mut self, on: bool) {
@@ -85,13 +97,19 @@ impl Core {
         self.name_map.is_empty()
     }
 
-    /// 測試用：模擬最後一張 PR 的「名單顯示 effective」：把名單上 Claude 視窗的名字換成 ASN 用的名字。
-    /// 要在 `refresh_roster` 之後呼叫
+    /// 測試用：名單上 Claude 視窗現在顯示的名字（排序後）
     #[cfg(test)]
-    pub fn test_show_effective_names(&mut self) {
-        let map = self.name_map.clone();
-        for w in self.roster.iter_mut().filter(|w| w.engine == "claude") {
-            w.name = map.effective_of_raw(&w.name);
-        }
+    pub fn roster_names(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.roster.iter().filter(|w| w.engine == "claude").map(|w| w.name.clone()).collect();
+        v.sort();
+        v
+    }
+
+    /// 測試用：事先記一個「這段對話最後一個合規的名字」（模擬重開 ASN 前記過的存檔），之後的 `refresh_roster` 才算得出舊名。
+    /// 名單上的名字不再有測試專用的改寫：開關用 `set_show_effective(true)` 打開，名單走正式的 `refresh_roster`
+    #[cfg(test)]
+    pub fn test_seed_last_good(&mut self, name: &str, session: &str) {
+        self.known.touch(name, "claude", self.now);
+        self.known.set_facts(name, crate::bridge::known::WindowFacts { session: session.to_string(), cwd: "D:\\x".into(), ..Default::default() });
     }
 }

@@ -433,6 +433,11 @@ impl Parser {
     fn expected_of(&self, id: &str) -> Option<String> {
         self.inflight.iter().find(|(x, _)| x == id).map(|(_, t)| t.clone()).or_else(|| self.recent.iter().rev().find(|(x, _)| x == id).map(|(_, t)| t.clone()))
     }
+    /// 這個編號當初實際送進視窗用的收件名（視窗現名，登記那一刻 `register_forward` 取的 raw）；進行中或剛結束的才有。
+    /// 轉交成功之後記「扣住通知對回用的現名」（`held_notice::note_forwarded`）問這一個，不再自己重算一次對照（#2498 3b-1 的時間窗）
+    pub fn sent_to(&self, id: &str) -> Option<String> {
+        self.expected_of(id)
+    }
     #[cfg(test)]
     pub fn inflight_len(&self) -> usize {
         self.inflight.len()

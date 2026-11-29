@@ -24,16 +24,14 @@ pub(crate) fn already_live(os: &dyn super::switch::Os, sessions: &[Value], name_
 /// 開關關著時完全不查 `last_good`，行為與只比現名相同。比名字一律用 `name_gate::same_name`
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub(crate) fn name_live_in(live: &[(String, Option<String>)], name: &str, session: &str, show_effective: bool, last_good: impl Fn(&str) -> Option<String>) -> bool {
-    use crate::bridge::name_gate::{effective, same_name};
-    live.iter().any(|(raw, sid)| {
-        if same_name(raw, name) {
-            return true;
-        }
-        match sid.as_deref() {
-            Some(s) if show_effective && s != session => same_name(&effective(raw, last_good(s).as_deref()).name, name),
-            _ => false,
-        }
-    })
+    use crate::bridge::name_gate::same_name;
+    // 現名同名：不論是不是同一段對話都算（既有規則）
+    if live.iter().any(|(raw, _)| same_name(raw, name)) {
+        return true;
+    }
+    // ASN 用的名字：與開窗前的撞名檢查共用同一個換算（resume_name::live_seen_as），只看別段對話的視窗
+    let others: Vec<(String, Option<String>)> = live.iter().filter(|(_, sid)| sid.as_deref() != Some(session)).cloned().collect();
+    super::resume_name::live_seen_as(others, name, show_effective, last_good).iter().any(|(n, _)| n == name)
 }
 
 /// 接回結果，畫面讀（在資料資料夾）
@@ -542,7 +540,7 @@ pub fn probe_window(pid: u32) -> (bool, Vec<String>) {
 #[cfg(feature = "gui")]
 struct RealDeps {
     data_dir: std::path::PathBuf,
-    /// 橋工作資料夾：同名檢查要讀認得的夥伴存檔（known-windows.json）算 ASN 用的名字
+    /// 橋工作資料夾：開機接回與開窗前的同名檢查，在名單顯示開關打開後要讀 known-windows.json 算活視窗的 ASN 用的名字（關著不讀）
     work_dir: std::path::PathBuf,
     sessions: std::path::PathBuf,
     /// 開出來的視窗的程序編號（名字 → pid），隱藏視窗沒上線時要靠它把視窗顯示出來
@@ -650,7 +648,7 @@ impl Deps for RealDeps {
         // 一般使用者從畫面選的資料夾記在本機同意清單（launch-prefs.json），不在 launcher.json；併進來才接得回來
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();
-        let (pid, used) = super::local::start_resumed_window(&config, &e.name, &e.facts.cwd, &e.facts.session, &e.facts.perm, e.facts.hidden)?;
+        let (pid, used) = super::local::start_resumed_window(&config, &self.work_dir, &e.name, &e.facts.cwd, &e.facts.session, &e.facts.perm, e.facts.hidden)?;
         if used != e.name {
             // 存檔裡的名字還是舊的：視窗上線後橋會照現名登記進存檔（同一段對話以最新那列為準，#2475）；這裡不另寫存檔，免得和橋互蓋
             elog!("[接回] 存檔名與實際用的名字不同：對話 {}、存檔名 {}、實際 {}", e.facts.session, e.name, used);
@@ -1668,6 +1666,10 @@ mod tests {
         let seg = auto.split("fn live_name(").nth(1).unwrap().split("\n    }\n").next().unwrap().to_string();
         assert!(seg.contains("name_live_in(") && seg.contains("display_effective()") && seg.contains("last_good_for("), "{seg}");
         assert!(!seg.contains("w.name =="), "不准自己寫 == 比名字");
+        // ASN 用的名字的換算只有一份：開機接回與開窗前的撞名檢查共用 resume_name::live_seen_as，不准在這裡再算一次 effective
+        let f = auto.split("pub(crate) fn name_live_in(").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
+        assert!(f.contains("resume_name::live_seen_as("), "name_live_in 要經 live_seen_as：{f}");
+        assert!(!f.contains("effective("), "name_live_in 不准自己算 effective（第二份算法）：{f}");
     }
 
     /// 接線守門（拿掉任何一處呼叫要紅）：三條接回路都問 resume_name 出口，不再自己拿存檔名組 -n
