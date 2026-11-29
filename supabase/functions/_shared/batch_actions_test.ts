@@ -79,9 +79,7 @@ Deno.test("守門：夥伴編號同步與名單都已經是「只丟壞的那一
   assert(rule("mux_resume_notice").every((r) => r === "drop_one") && rule("mux_resume_notice").length > 0, "mux_resume_notice 已改成只丟壞的那一個名字（#2506）");
   assert(rule("acct_report").every((r) => r === "drop_one") && rule("acct_report").length > 0, "acct_report 已改成只丟壞的那一個帳號（#2510）");
   assert(rule("read_sync").includes("drop_one") && !rule("read_sync").includes("whole_batch"), "read_sync 已改成只丟壞的那一筆（#2511）");
-  for (const a of ["usage_report"]) {
-    assert(rule(a).includes("whole_batch"), `${a} 目前整批拒絕，要照實登記（另開單改，改完再改成 drop_one）`);
-  }
+  assert(rule("usage_report").includes("drop_one") && !rule("usage_report").includes("whole_batch"), "usage_report 已改成只丟壞的那一列（#2512）");
 });
 
 Deno.test("守門：設備回報類（有 action）還是整批拒絕的，說明要標「整批拒絕，待改」並附單號", () => {
