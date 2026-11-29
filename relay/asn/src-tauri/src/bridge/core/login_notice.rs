@@ -26,16 +26,19 @@ impl Core {
     }
 
     /// 視窗名配上對話編號（名單上這個名字只有一扇、而且有對話編號才配；同名兩扇不猜，退回名字）
-    fn login_wins(&self, names: &[String]) -> Vec<LoginWin> {
+    pub(in crate::bridge) fn login_wins(&self, names: &[String]) -> Vec<LoginWin> {
         names
             .iter()
             .map(|n| {
-                let mut same = self.claude_roster.iter().filter(|w| w.name == *n);
+                // 終端標題上的名字可能是現名也可能是 ASN 用的名字：用現名（或它對到的 ASN 用的名字）找對話編號，
+                // 上傳與記錄用 ASN 用的名字（和名單同名）
+                let shown = self.effective_of_raw(n);
+                let mut same = self.claude_roster.iter().filter(|w| w.name == *n || self.effective_of_raw(&w.name) == shown);
                 let sid = match (same.next(), same.next()) {
                     (Some(w), None) => w.session_id.as_deref(),
                     _ => None,
                 };
-                LoginWin::new(n, sid)
+                LoginWin::new(&shown, sid)
             })
             .collect()
     }

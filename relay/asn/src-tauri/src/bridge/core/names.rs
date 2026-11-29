@@ -55,6 +55,26 @@ impl Core {
         self.name_map.effective_of_raw(raw)
     }
 
+    /// 群組成員（後台存的 `節點~名字`）要交給哪個視窗：成員名先換成 ASN 用的名字（成員字串打開前存的是現名），再找名單上的視窗。
+    /// 沒有對應視窗的成員（節點本身的成員）回空字串。只用在「找視窗」；對後台讀訊息的 `as_agent` 仍用成員字串裡原本的名字（後台認的是它）
+    pub(super) fn member_target(&self, id: &str, member: &str) -> String {
+        let window = rooms::member_window(member);
+        if window.is_empty() {
+            return window;
+        }
+        self.canonical_target(id, &self.effective_of_raw(&window))
+    }
+
+    /// 以名字為鍵的各張表現在用的名字：名單顯示開關關著＝視窗現名；開著＝ASN 用的名字（`effective`，`good` 是最後一個合規名）。
+    /// 和 `display_claude_roster` 同一個規則，鍵與名單上的名字才對得起來
+    pub(super) fn table_key(&self, raw: &str, good: Option<&str>) -> String {
+        if self.show_effective {
+            crate::bridge::name_gate::effective(raw, good).name
+        } else {
+            raw.to_string()
+        }
+    }
+
     /// 名單上 Claude 視窗要顯示的名字：開關關著原樣（現名）；開著把對照表裡的視窗換成 ASN 用的名字。
     /// `refresh_roster` 組名單只走這一處；`claude_roster`（正本讀進來的現名）不動，改名偵測、對照表、找實際視窗都還是看現名
     pub(super) fn display_claude_roster(&self) -> Vec<Window> {

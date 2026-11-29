@@ -16,7 +16,8 @@ impl Core {
             let Some(s) = roster::read_session_wait(&self.cfg.sessions_dir, w.pid) else { continue };
             missing_fields |= s.status.is_none() || s.since == 0;
             if s.status.as_deref() == Some("waiting") {
-                waiting.push(Waiting { name: w.name.clone(), session_id: w.session_id.clone(), waiting_for: s.waiting_for, since: s.since });
+                // 上傳給後台、通知本人手機的視窗名要和名單上的同名：用 ASN 用的名字（開關關著時就是現名）
+                waiting.push(Waiting { name: self.effective_of_raw(&w.name), session_id: w.session_id.clone(), waiting_for: s.waiting_for, since: s.since });
             }
         }
         if missing_fields {

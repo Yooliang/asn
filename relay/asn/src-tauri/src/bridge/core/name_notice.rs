@@ -28,11 +28,13 @@ impl Core {
     pub(super) fn roster_withheld_names(&mut self) -> HashSet<String> {
         let created = self.created.clone();
         let mut out: HashSet<String> = HashSet::new();
-        for w in self.roster.iter().filter(|w| w.engine == "claude") {
+        // 判斷看視窗現名（名字太長是現名的事、舊名才是退路）；回傳的集合用名單上的名字（ASN 用的名字，關著時就是現名），
+        // 和 `refresh_roster` 的上傳過濾比的是同一種名字（#2498 H1／B8）
+        for w in self.claude_roster.iter().filter(|w| w.engine == "claude") {
             let Some(sid) = w.session_id.as_deref() else { continue };
             let good = self.prior_good(w.pid, created(w.pid), Some(sid));
             if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.partner_store.backend_knew(sid)) {
-                out.insert(w.name.clone());
+                out.insert(self.effective_of_raw(&w.name));
             }
         }
         self.roster_withheld_told.retain(|n| out.contains(n));
@@ -42,7 +44,8 @@ impl Core {
         for name in fresh {
             self.log.line(&format!("roster entry withheld before upload: len={} shown={:?} (over backend limit, no usable old name, backend never knew this session)", name.chars().count(), show_name(&name)));
             self.tell_user(&format!("[ASN] 夥伴「{}」的名字太長（超過 {max} 字），改名之前其他設備看不到它；請在那個視窗用 /rename 改短。", show_name(&name)));
-            let to = self.effective_of_raw(&name);
+            // 集合裡已經是名單上的名字（ASN 用的名字），直接寄給它
+            let to = name.clone();
             self.tell_window(&to, &format!("（收發室）你這個視窗的名字太長（超過 {max} 字），改名之前其他設備看不到你；請在這個視窗用 /rename 改短。（這是系統通知，不用回覆。）"));
         }
         out
@@ -82,6 +85,7 @@ impl Core {
             return;
         }
         self.tell_user(&format!("[ASN] 夥伴「{}」改名之後，終端清單沒有跟著改：{why}。", show_name(new)));
-        self.tell_window(new, &format!("（收發室）你的名字改了，但終端清單沒有跟著改：{why}。請在這個視窗用 /rename 改成別的名字。（這是系統通知，不用回覆。）"));
+        let to = self.effective_of_raw(new);
+        self.tell_window(&to, &format!("（收發室）你的名字改了，但終端清單沒有跟著改：{why}。請在這個視窗用 /rename 改成別的名字。（這是系統通知，不用回覆。）"));
     }
 }

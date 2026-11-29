@@ -191,7 +191,7 @@ impl Core {
 
     /// 排隊中的群組訊息的收件視窗是不是要經過收發室 worker（額度扣住時，其他引擎的視窗不受影響）
     pub(super) fn room_item_via_worker(&self, h: &Held) -> bool {
-        let w = self.canonical_target(&format!("room:{}", h.room_id), &rooms::member_window(&h.member));
+        let w = self.member_target(&format!("room:{}", h.room_id), &h.member);
         let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
         target.is_empty() || self.via_worker(&target)
     }
@@ -285,7 +285,7 @@ impl Core {
             e.3 = e.3.max(h.seq);
         }
         for ((room_id, member), (name, n, lo, hi)) in groups {
-            let mut window = self.canonical_target(&format!("room:{room_id}"), &rooms::member_window(&member));
+            let mut window = self.member_target(&format!("room:{room_id}"), &member);
             if window.is_empty() {
                 window = self.unaddressed_window().unwrap_or_default();
             }
@@ -440,8 +440,10 @@ impl Core {
     /// Sent 比額度事件晚到、而那封是群組訊息（已排進 HeldStore）：其實已經轉交成功，從清單拿掉並開始等回覆，恢復後不再轉交一次
     pub(super) fn quota_sent_after_hold_room(&mut self, id: &str) {
         let Some(h) = self.held.items().iter().find(|h| h.held_at > 0 && rooms::room_uuid(&h.room_id, h.seq, &h.member) == id).cloned() else { return };
+        // RoomRef.window 留後台成員字串裡的名字（之後對後台讀群組用）；收件視窗用名單上的名字
         let window = rooms::member_window(&h.member);
-        let target = if window.is_empty() { self.unaddressed_window().unwrap_or_default() } else { self.canonical_target(&format!("room:{}", h.seq), &window) };
+        let to = self.member_target(&format!("room:{}", h.seq), &h.member);
+        let target = if to.is_empty() { self.unaddressed_window().unwrap_or_default() } else { to };
         if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
             self.log.line(&format!("rooms held save failed: {e}"));
             return;
