@@ -1575,14 +1575,20 @@ impl Core {
 
     /// 啟動時讀「對話編號 → 夥伴編號」的存檔；讀不到或壞檔當作沒有，只記 log，不影響收信
     fn load_partner_store(&mut self, now: u64) {
-        use super::partner_store::{LoadNote, PartnerStore, PARTNER_SESSIONS_FILE};
+        use super::partner_store::{PartnerStore, PARTNER_SESSIONS_FILE};
         let (store, note) = PartnerStore::load(&self.cfg.work_dir.join(PARTNER_SESSIONS_FILE), now);
         self.partner_store = store;
+        self.log_partner_store_note(note);
+    }
+
+    fn log_partner_store_note(&mut self, note: Option<super::partner_store::LoadNote>) {
+        use super::partner_store::LoadNote;
         match note {
             None => {}
             Some(LoadNote::Bad) => self.log.line("partner store unreadable: starting empty"),
             Some(LoadNote::UnknownVersion(v)) => self.log.line(&format!("partner store has unknown version {v}: not used, not overwritten")),
             Some(LoadNote::SkippedEntries(n)) => self.log.line(&format!("partner store: skipped {n} malformed entr(ies)")),
+            Some(LoadNote::Unreadable(e)) => self.log.line(&format!("partner store temporarily unreadable ({e}): memory only, not overwriting, will retry")),
         }
     }
 
@@ -1590,6 +1596,8 @@ impl Core {
     /// 寫檔失敗只記一次 log（夥伴編號仍在記憶體裡可用）
     fn record_partner_sessions(&mut self) {
         let now = self.now;
+        let retried = self.partner_store.retry_load(&self.cfg.work_dir.join(super::partner_store::PARTNER_SESSIONS_FILE), now);
+        self.log_partner_store_note(retried);
         self.partner_store.mark_synced(); // 這一輪同步成功了：存檔從現在起可以拿來判斷後台認得過沒有（#2544）
         for (sid, pid) in super::partner_store::pairs_from(&self.roster, &self.partners) {
             if let Some(old) = self.partner_store.get(&sid).filter(|o| *o != pid) {
