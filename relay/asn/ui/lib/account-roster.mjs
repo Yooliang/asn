@@ -370,6 +370,16 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
   return rows   // 順序＝「設備」頁的順序（這台第一，其餘照設備頁），每張帳號卡一致；使用中的不再排前面（#2111 ⑥）
 }
 
+/** 設備細部頁那一列（#2557）：這台的 Claude 登入失效時給 { relogin, reason, account }，沒失效是 null。能不能從這裡重新登入看設備樹算好的入口 */
+export function deviceLoginLost(device) {
+  const v = (device?.vendors ?? []).find(x => x.key === 'claude')
+  const lost = (v?.accounts ?? []).filter(a => a?.loginFailed === true)
+  const relogin = v?.relogin?.kind === 'remote'
+  if (!relogin && !lost.length) return null
+  const account = String((lost.find(a => a.current) ?? lost[0])?.email ?? '')
+  return { relogin, reason: relogin ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, account }
+}
+
 /** 這個帳號有沒有哪一台登入失效（卡片頂端標籤、額度區改寫「額度暫時看不到」都看這一個） */
 export const accountLoginLost = rows => Array.isArray(rows) && rows.some(r => r?.loginFailed === true)
 

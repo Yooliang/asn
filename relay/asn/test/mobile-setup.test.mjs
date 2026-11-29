@@ -61,13 +61,16 @@ test('每 5 秒查一次', () => {
   assert.equal(POLL_MS, 5000)
 })
 
-test('#1860 設備詳情沒有帳號區之後：手機的「安裝並登入」「重新登入」入口只剩兩處——新電腦引導卡（詳情）與帳號頁設備列的重新登入鈕；都只進確認', () => {
+test('#1860／#2557 手機的入口：「安裝並登入」只進確認；「重新登入」（引導卡、帳號頁設備列、設備細部頁那一列）都開同一個抽屜', () => {
   const html = read('ui/m.html')
   assert.ok(!html.includes('showSetupButton') && !html.includes('showReloginButton'), '詳情裡的按鈕判斷拿掉了')
   assert.equal((html.match(/setupAsk\(/g) ?? []).length, 0, '畫面樣板不直接開確認')
   const js = read('ui/m.js')
-  assert.ok(js.includes("setupAsk(d.key, 'relogin')") && js.includes('setupAsk(d.key)'), '新電腦引導卡的動作')
-  assert.ok(js.includes("setupAsk(b.node, 'relogin')"), '帳號頁設備列的重新登入')
+  assert.ok(js.includes('openRelogin(d.key)') && js.includes('setupAsk(d.key)'), '新電腦引導卡的動作')
+  assert.ok(js.includes("if (b.state === 'relogin') openRelogin(b.node, account)"), '帳號頁設備列的重新登入')
+  assert.match(html, /@click="acctReloginPress\(b, a\.account\)"/)
+  assert.match(html, /@click="acctReloginPress\(\{ state: 'relogin', node: acctCur\.key \}, acctCurLost\.account\)"/)
+  assert.doesNotMatch(js, /setupAsk\([^)]*relogin/, '沒有第二條重新登入的路')
 })
 
 test('重新登入 Claude（#1512 C）：只看那台回報登入失效，不受安裝入口的總開關影響；這只是入口，放不放行由那台電腦決定', async () => {
@@ -77,9 +80,6 @@ test('重新登入 Claude（#1512 C）：只看那台回報登入失效，不受
   assert.deepEqual(reloginAction(base), { kind: 'remote' })
   for (const [k, v] of [['isSelf', true], ['phone', true], ['online', false], ['asnOnline', false], ['vendor', 'codex']]) assert.equal(reloginAction({ ...base, [k]: v }), null, k)
   for (const s of Object.values(STATE).filter(s => s !== STATE.LOGIN_FAILED)) assert.equal(reloginAction({ ...base, state: s }), null, s)
-  // #1592：確認字和實際會發生的事一致——送登入網址到這支手機；那台登入正常就只回報不需要重新登入
-  assert.match(RELOGIN_TEXT.confirmBody, /那台電腦會把登入網址送到這支手機/)
-  assert.match(RELOGIN_TEXT.confirmBody, /如果那台目前登入正常，會告訴你不需要重新登入/)
   // 重新登入不受安裝開關限制：不再要求那台打開「允許從手機替這台安裝並登入」，改成同一個帳號、而且已經裝好
   assert.doesNotMatch(RELOGIN_TEXT.confirmNeed, /允許從手機/)
   assert.match(RELOGIN_TEXT.confirmNeed, /登入著同一個 ASN 帳號/)
@@ -148,14 +148,14 @@ test('後台回已經有進行中的要求：明說，再顯示它的狀態', ()
   for (const r of [{ ok: true, already: false }, { ok: true }, null, undefined, { already: 'true' }]) assert.equal(setupLeadOf(r), '', JSON.stringify(r))
 })
 
-test('失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；重新登入才帶 mode；進行中的說明在畫面上', () => {
+test('失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', () => {
   const js = read('ui/m.js'), html = read('ui/m.html')
   assert.match(html, /:role="setupSt\.stage === 'done' && !setupSt\.ok \? 'alert' : 'status'"/)
   assert.match(html, /<p class="m-fine" v-if="setupSt\.lead">\{\{ setupSt\.lead \}\}<\/p>/)
   const fin = js.slice(js.indexOf('const setupShowFailure'), js.indexOf('const setupNo'))
   assert.ok(fin.includes('scrollIntoView') && fin.includes('if (!ok) setupShowFailure()'), '失敗才捲動')
   const yes = js.slice(js.indexOf('const setupYes'), js.indexOf('const setupClose'))
-  assert.ok(yes.includes("mobileSetupApi.remoteRequest(node, setupSt.mode === 'relogin')") && read('ui/lib/tauri.mjs').includes("call('setup_remote_request', relogin === true ? { node, mode: 'relogin' } : { node })"), '安裝的呼叫維持原樣，只有重新登入多帶 mode（指令名與形狀在出口，#2106 ⑪）')
+  assert.ok(yes.includes('mobileSetupApi.remoteRequest(node, false)') && read('ui/lib/tauri.mjs').includes("call('setup_remote_request', relogin === true ? { node, mode: 'relogin' } : { node })"), '安裝的呼叫維持原樣，只有重新登入多帶 mode（指令名與形狀在出口，#2106 ⑪）')
   assert.ok(yes.includes('return setupFinish(setupErrorText(e), false)'), '送不出去也是醒目的失敗')
   const poll = js.slice(js.indexOf('const setupPoll'), js.indexOf('const setupYes'))
   assert.ok(!poll.includes('catch { return }'), '輪詢出錯不再靜默吞掉')
@@ -164,11 +164,11 @@ test('失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看�
 
 test('接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', () => {
   const js = read('ui/m.js'), html = read('ui/m.html'), lib = read('src-tauri/src/lib.rs'), acct = read('src-tauri/src/account.rs')
-  assert.match(js, /const setupAsk = \(node, mode = 'install'\) => \{ setupReset\(\); Object\.assign\(setupSt, \{ node, mode: mode === 'relogin' \? 'relogin' : 'install', stage: 'confirm' \}\) \}/, '按鈕只進確認，不送出')
+  assert.match(js, /const setupAsk = node => \{ setupReset\(\); Object\.assign\(setupSt, \{ node, stage: 'confirm' \}\) \}/, '按鈕只進確認，不送出')
   const calls = js.match(/mobileSetupApi\.remoteRequest\(/g) ?? []
   assert.equal(calls.length, 1, '只有一處送出')
   const yes = js.slice(js.indexOf('const setupYes'), js.indexOf('const setupClose'))
-  assert.ok(yes.includes("if (setupSt.stage !== 'confirm') return") && yes.includes("mobileSetupApi.remoteRequest(node, setupSt.mode === 'relogin')"), '送出只在確認階段')
+  assert.ok(yes.includes("if (setupSt.stage !== 'confirm') return") && yes.includes('mobileSetupApi.remoteRequest(node, false)'), '送出只在確認階段')
   assert.match(js, /setInterval\(\(\) => void setupPoll\(\), SETUP_POLL_MS\)/)
   assert.match(js, /acctToken\+\+; acctEpoch\+\+; setupReset\(\)/, '離開設備頁就停止輪詢')
   assert.match(html, /role="alertdialog"/)
