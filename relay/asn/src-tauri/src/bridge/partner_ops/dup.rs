@@ -41,7 +41,8 @@ impl PartnerOps {
 
     /// 關掉同名視窗中指定的那一個。回（成功與否, 給寄件人看的短句）
     pub(crate) fn close_dup(&self, name: &str, pid: u32) -> (bool, String) {
-        let key = name.to_lowercase();
+        // 與一般操作、斜線指令同一把鎖：現名或 ASN 用的名字叫都一樣（#2498 3c-2，鍵只經 lock_key）
+        let key = self.lock_key(name);
         if !self.inflight.lock().unwrap().insert(key.clone()) {
             return (false, "這個視窗正在處理上一個操作，請稍後再試".into());
         }

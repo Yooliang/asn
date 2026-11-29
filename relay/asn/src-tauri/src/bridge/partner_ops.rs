@@ -453,8 +453,9 @@ pub(crate) struct PartnerOps {
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<HashSet<String>>,
+    /// 正在處理操作的視窗（鍵是 `lock_key`，現名與 ASN 用的名字同一把）
     inflight: Mutex<HashSet<String>>,
-    /// 正在等前任寫交接的視窗（小寫名字）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
+    /// 正在等前任寫交接的視窗（鍵是 `lock_key`）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
     handing: Mutex<HashSet<String>>,
     /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
     cmds: Mutex<std::collections::HashMap<String, bool>>,
@@ -470,6 +471,17 @@ pub(crate) struct PartnerOps {
 
 /// 記著還沒被收發室取走的關閉名字最多幾個（收發室不在時不會無限長大）
 const CLOSED_MAX: usize = 200;
+
+/// 同一個視窗同時只處理一個操作：這一次輪到了沒有（#2498 3c-2）
+#[derive(Debug, PartialEq, Eq)]
+enum Turn {
+    /// 輪到了，做完要放掉
+    First,
+    /// 前面還有一件，但換班正在等前任寫交接、這次是本人按的「關閉」：放行（#1908）；不佔位，也不用放掉
+    CloseDuringHandoff,
+    /// 前面還有一件，請稍後再試
+    Busy,
+}
 
 impl PartnerOps {
     pub(crate) fn new(relay: Arc<Relay>, log: Arc<BridgeLog>, handoff_dir: PathBuf, env: Arc<dyn OpsEnv>, dirs: OpsDirs, protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync>) -> Arc<PartnerOps> {
@@ -502,6 +514,27 @@ impl PartnerOps {
 
     fn names(&self) -> super::name_map::NameMap {
         self.names.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 「同一個視窗一次一件」與「換班等前任」共用的鍵（小寫）：同一個視窗不管用現名還是 ASN 用的名字叫它，都是同一把鎖（#2498 3c-2）。
+    /// 純字串、不讀檔：手機傳來的名字先經對照表換成 ASN 用的名字；對照表是空的（開關關著）就是名字本身。
+    /// `inflight`、`handing` 的鍵一律從這裡拿，不准自己 `to_lowercase()`（守門：`name_gate.rs` 的 G8）
+    fn lock_key(&self, name: &str) -> String {
+        self.names().effective_of_raw(name).to_lowercase()
+    }
+
+    /// 搶這個視窗的操作位。回 (鍵, 結果)；結果是 `Turn::First` 時做完要把鍵從 `inflight` 拿掉
+    fn take_turn(&self, name: &str, op: &str) -> (String, Turn) {
+        let key = self.lock_key(name);
+        let first = self.inflight.lock().unwrap().insert(key.clone());
+        let turn = if first {
+            Turn::First
+        } else if self.close_allowed_during_handoff(op, &key) {
+            Turn::CloseDuringHandoff
+        } else {
+            Turn::Busy
+        };
+        (key, turn)
     }
 
     /// 這台電腦活著的互動式 Claude 視窗裡，現名或 ASN 用的名字對得上 `name` 的：(pid, sessionId, 現名)。
@@ -1007,19 +1040,17 @@ impl PartnerOps {
         }
         let me = self.clone();
         tokio::spawn(async move {
-            // 同一個視窗同時只處理一個操作
-            let key = op.name.to_lowercase();
-            let first = me.inflight.lock().unwrap().insert(key.clone());
+            // 同一個視窗同時只處理一個操作（鍵用現名或 ASN 用的名字叫都一樣）。
             // 換班正在等前任寫交接時，本人按「關閉」放行（卡死的出口，#1908）；其他操作照舊一次一件
-            let may_close_now = !first && me.close_allowed_during_handoff(&op.op, &key);
-            if !first && !may_close_now {
+            let (key, turn) = me.take_turn(&op.name, &op.op);
+            if turn == Turn::Busy {
                 let r = failed("這個視窗正在處理上一個操作，請稍後再試");
                 me.finish(&op, r).await;
                 return;
             }
             let (m2, o2) = (me.clone(), op.clone());
             let r = tokio::task::spawn_blocking(move || m2.execute(&o2)).await.unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
-            if first {
+            if turn == Turn::First {
                 me.inflight.lock().unwrap().remove(&key);
             }
             me.finish(&op, r).await;
@@ -1353,7 +1384,7 @@ impl PartnerOps {
     /// 等同一個視窗前面的操作做完（控制檔一次只放一筆），再寫控制檔、等外掛回報。回要寄給寄件人的內文
     fn command_blocking(&self, job: &CommandJob, sid: &str) -> (bool, String) {
         let cmd = format!("/{}", job.command);
-        let key = job.window.to_lowercase();
+        let key = self.lock_key(&job.window);
         let got_turn = switch::wait_until(self.env.os(), self.env.mod_wait_ms(), 500, || self.inflight.lock().unwrap().insert(key.clone()));
         if !got_turn {
             return (false, format!("等了 {} 視窗還在忙，沒執行 {cmd}", wait_text(self.env.mod_wait_ms())));
@@ -1493,6 +1524,8 @@ impl PartnerOps {
             Ok(p) => p,
             Err(e) => return failed(e),
         };
+        // 這裡的 `==` 刻意不換成問對照表（#2498 3c-2）：兩邊都是 sessions 檔裡的現名（`t.name` 來自 `switch::resolve` 讀 sessions 檔，
+        // `new_name` 是我們自己放進命令列的名字），要的是「逐字相同」；換成 `same_name` 只會把全形空格與半形空格不同的名字誤當同一個
         let old_pids: HashSet<u32> = console::read_sessions(&self.dirs.sessions)
             .iter()
             .filter(|s| matches!(s.get("name").and_then(Value::as_str), Some(n) if n == t.name || n == new_name))
@@ -1521,6 +1554,7 @@ impl PartnerOps {
         let mut found: Option<(u32, String)> = None;
         let appeared = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || {
             for s in console::read_sessions(&self.dirs.sessions) {
+                // 等新視窗：現名對我們放進命令列的名字，逐字比（理由同上，不問對照表）
                 if s.get("name").and_then(Value::as_str) != Some(new_name) || s.get("kind").and_then(Value::as_str).map(|k| k != "interactive").unwrap_or(false) {
                     continue;
                 }
@@ -1637,16 +1671,20 @@ impl PartnerOps {
             return failed("這位夥伴沒有可接回的對話編號，只能開新的夥伴");
         }
         if !is_compliant(name) {
-            return failed("視窗名格式不對，無法喚醒");
+            // 視窗已經關了，ASN 沒辦法替它改名：維持拒絕，但要講使用者能做的事（#2498 Q1）。不放名字原文
+            self.log.line(&format!("resume refused: session={sid}, closed partner name is not valid (len={})", name.chars().count()));
+            return failed(crate::launch::resume_name::CLOSED_NAME_RULE_TEXT);
         }
         if (self.protect)(name, 0) {
             return failed(PROTECTED);
         }
         // 2. 已經有活著的視窗同名，或用同一個 sessionId：不能再開（兩個視窗寫同一段對話會互相覆蓋）
+        // 「同名」＝現名或 ASN 用的名字任一對上（手機名單給的是 ASN 用的名字；#2498 3c-2），問對照表，不自己比 ==
         let os = self.env.os();
         let sessions = console::read_sessions(&self.dirs.sessions);
         let table = os.processes();
-        if sessions.iter().any(|s| self.session_live(s, &table) && s.get("name").and_then(Value::as_str) == Some(name)) {
+        let names = self.names();
+        if sessions.iter().any(|s| self.session_live(s, &table) && s.get("name").and_then(Value::as_str).is_some_and(|raw| names.window_is(raw, name))) {
             return failed("這位夥伴已經在線上");
         }
         // 同一段對話：共用判斷（手開、被改過名字的視窗也算），回傳是哪個視窗
@@ -1702,14 +1740,21 @@ impl PartnerOps {
         // 之後登記、等上線、回報都用出口回的名字（對話現名優先；手機名單送來的 name 可能是舊名）
         let name = rn.name.as_str();
         // 現名可能和手機送來的舊名不同：用現名再查一次，被另一段對話的活視窗用著（或是受保護的名字）就不開，不能開出第二個同名視窗
-        if name != op.name.as_str() && (self.protect)(name, 0) {
+        if !same_name(name, op.name.as_str()) && (self.protect)(name, 0) {
             self.log.line(&format!("resume refused: session={sid}, current name is protected"));
             return failed(PROTECTED);
         }
+        // 活著的視窗（名字，對話編號）：每個視窗放現名，ASN 用的名字不同時也放一筆（同一個對話編號，不算別人）。
+        // 快照只用來「多擋」：現場讀到的現名照舊都在清單裡，不會因為快照過期而放行
         let live: Vec<(String, Option<String>)> = sessions
             .iter()
             .filter(|s| self.session_live(s, &table))
-            .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.get("sessionId").and_then(Value::as_str).map(str::to_string))))
+            .filter_map(|s| {
+                let raw = s.get("name")?.as_str()?.to_string();
+                let win_sid = s.get("sessionId").and_then(Value::as_str).map(str::to_string);
+                Some((names.effective_of_raw(&raw), raw, win_sid))
+            })
+            .flat_map(|(eff, raw, win_sid)| if eff == raw { vec![(raw, win_sid)] } else { vec![(raw, win_sid.clone()), (eff, win_sid)] })
             .collect();
         if let Err(why) = crate::launch::resume_name::ensure_name_free(&live, name, sid) {
             self.log.line(&format!("resume refused: session={sid}, name {name} is held by a live window of another session"));
@@ -1867,7 +1912,7 @@ impl PartnerOps {
         // 1. 請前任寫交接，等檔案出現且大小穩定
         // #1908：交接檔寫完之前不關舊視窗。請求送不進去、等不到、等的時候視窗被關了，都直接回報失敗，舊視窗原樣留著
         self.stage(op, "handoff");
-        let _handing = handoff_wait::HandingGuard::new(&self.handing, &t.name);
+        let _handing = handoff_wait::HandingGuard::new(&self.handing, &self.lock_key(&t.name));
         if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(&path)) {
             self.log.line(&format!("partner_op handover: cannot ask {} to write handoff: {}", clean(&t.name, 40), clean(&e, 120)));
             return failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）"));
@@ -1972,7 +2017,8 @@ pub(crate) fn resume_argv(cfg: &LaunchConfig, projects: &Path, cwd: Option<&str>
     let rn = crate::launch::resume_name::resume_name(projects, sid, cwd, name);
     // 換 {name} 與組參數前再驗一次：放進參數的名字一定要過規則；存檔名也不合規則就不開（白話原因，不放名字原文）
     if !is_compliant(&rn.name) {
-        return Err(crate::launch::resume_name::NAME_RULE_TEXT.to_string());
+        // 喚醒的視窗已經關了：不是「請先把視窗改名」，要講到電腦前接回再改名（#2498 Q1）
+        return Err(crate::launch::resume_name::CLOSED_NAME_RULE_TEXT.to_string());
     }
     let req = crate::launch::config::LaunchReq { profile: &id, name: &rn.name, cwd: cwd.unwrap_or_default().to_string() };
     let (command, args, _) = crate::launch::config::build_spawn_spec(cfg, &req)?;

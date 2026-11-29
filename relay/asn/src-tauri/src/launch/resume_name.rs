@@ -21,6 +21,12 @@ pub(crate) enum Source {
 /// 視窗現在的名字不合規則、因此不能重開時給使用者看的白話（不放名字原文）
 pub(crate) const NAME_RULE_TEXT: &str = "這個視窗的名字不合 ASN 的命名規則，請先把它改成只用中文字、英文字母、數字和連字號（-）、最多 40 字、第一個字不能是連字號，再試一次";
 
+/// 夥伴的視窗已經關了、名字（現名與存檔名）又都不合規則時給使用者看的白話（#2498 Q1，不放名字原文）。
+/// 接回維持拒絕：視窗不在了，ASN 沒辦法替它改名，也不自動換一個名字（會改到使用者對話的名字，另案）。
+/// 所以要講使用者能做的事：到那台電腦用 Claude 自己接回這段對話、改名，之後就能從名單喚醒。
+/// 手機喚醒與重開機後的自動接回共用這一句
+pub(crate) const CLOSED_NAME_RULE_TEXT: &str = "這位夥伴的名字不合 ASN 的命名規則，視窗又已經關了，ASN 沒辦法替它改名。請到那台電腦用 Claude 自己接回這段對話，在視窗裡用 /rename 改成只用中文字、英文字母、數字和連字號（-）、最多 40 字、第一個字不能是連字號的名字，改好之後就能從名單喚醒";
+
 /// 要用的名字被別的活視窗佔著（同名、但不是同一段對話）。`live`＝目前活著的視窗（名字，對話編號）
 pub(crate) fn name_held_by_other(live: &[(String, Option<String>)], name: &str, session: &str) -> bool {
     live.iter().any(|(n, sid)| n == name && sid.as_deref() != Some(session))
@@ -85,7 +91,10 @@ pub(crate) fn resume_name(projects_root: &Path, session: &str, cwd: Option<&str>
         return fallback(Source::Unreadable);
     };
     match super::resume::last_title(&path).map(|(n, _)| n).filter(|n| !n.trim().is_empty()) {
-        Some(current) if !crate::bridge::name_gate::is_compliant(&current) => {
+        // 現名合不合規、不合時用哪個名字，一律問名字出口 `effective`（#2498 3c-2；結果與以前逐項相同）：
+        // 名字待改（現名不合規則）→ 不用現名，名字用存檔名並帶 -n，接回時把對話的名字改回存檔名（#2497 的例外）。
+        // 存檔名也不合規則時名字仍是存檔名：後面組參數、開窗前的保險層都會再驗一次並擋下，不會進命令列
+        Some(current) if crate::bridge::name_gate::effective(&current, Some(stored)).pending != crate::bridge::name_gate::Pending::None => {
             // 不寫現名原文。刻意帶 -n <存檔名>：把不合規則的名字改回 ASN 認得的名字
             elog!("[接回] 現名不合規則，接回時改回存檔名：對話 {session}");
             ResumeName { name: stored.to_string(), pass_n: true, source: Source::Rejected }
@@ -222,6 +231,32 @@ mod tests {
             let r = resume_name(d.path(), SID, Some("/w/p"), "存檔名");
             assert_eq!(r, ResumeName { name: "存檔名".into(), pass_n: true, source: Source::Rejected }, "{bad}");
         }
+    }
+
+    /// 3c-2：現名與存檔名都不合規則（名字待改又沒有舊名可退）：名字仍是存檔名、帶 -n、來源是 Rejected（與改問 `effective` 之前逐項相同），
+    /// 之後組參數與開窗前的保險層會擋下，不會進命令列
+    #[test]
+    fn 名字不合規則就不用_現名與存檔名都不合規_名字仍是存檔名_保險層擋下() {
+        for (bad_cur, bad_stored) in [("含 空格", "也 不行"), ("-開頭", "底_線"), ("含 空格", "")] {
+            let d = tempfile::tempdir().unwrap();
+            mk_transcript(d.path(), "/w/p", SID, &[bad_cur]);
+            let r = resume_name(d.path(), SID, Some("/w/p"), bad_stored);
+            assert_eq!(r, ResumeName { name: bad_stored.into(), pass_n: true, source: Source::Rejected }, "{bad_cur}／{bad_stored}");
+            // 保險層：不合規的名字不進參數，--remote-control 保留舊值
+            let out = apply_to_args(&s(&["-n", "原名", "--remote-control", "原名"]), &r);
+            assert!(!out.iter().any(|x| x == "-n" || x == bad_stored && !bad_stored.is_empty()), "{out:?}");
+            assert!(out.windows(2).any(|w| w[0] == "--remote-control" && w[1] == "原名"), "{out:?}");
+        }
+    }
+
+    /// Q1：視窗已經關了、名字又不合規則時的提示要講使用者能做的事，而且不能把使用者引去做做不到的事
+    #[test]
+    fn 視窗已關名字不合規則_提示講到電腦前自己接回再改名() {
+        for must in ["不合 ASN 的命名規則", "已經關了", "沒辦法替它改名", "那台電腦", "自己接回這段對話", "/rename", "中文字", "英文字母", "數字", "連字號", "最多 40 字", "第一個字不能是連字號", "從名單喚醒"] {
+            assert!(CLOSED_NAME_RULE_TEXT.contains(must), "{must}");
+        }
+        // 視窗關了，不是「請先把視窗改名再試一次」；也不放名字原文可放的位置（沒有佔位符）
+        assert!(!CLOSED_NAME_RULE_TEXT.contains("再試一次") && !CLOSED_NAME_RULE_TEXT.contains("{}") && !CLOSED_NAME_RULE_TEXT.contains("一般字元") && !CLOSED_NAME_RULE_TEXT.contains("底線"));
     }
 
     /// 提示文字不能比實際規則寬：照規則實際允許的字元與長度寫
