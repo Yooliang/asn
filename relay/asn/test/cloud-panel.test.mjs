@@ -54,6 +54,7 @@ async function phoneShell(opts) {
   const written = []
   const js = read('../ui/m.js')
   assert.equal(/\bcloudLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 cloudLayout 要取自 ATTRS_ANDROID')
+  let held = () => 'unset'   // 殼的狀態裡還留著的金鑰物件（手機：createMobileCloud 的 state.created）
   const Host = {
     components: { AsnCloudPanel },
     setup() {
@@ -61,13 +62,14 @@ async function phoneShell(opts) {
       const cloud = createMobileCloud({ api: { list: () => be.invoke('cloud_agent_list'), create: name => be.invoke('cloud_agent_create', { name }), revoke: node => be.invoke('cloud_agent_revoke', { node }), rename: (node, name) => be.invoke('cloud_agent_rename', { node, name }), approve: (code, name, nodeId) => be.invoke('cloud_agent_approve', { code, name, nodeId }) },
         status: () => be.invoke('auth_status'), clip: { write: async t => { written.push(t) } }, reactive })
       void cloud.load()
+      held = () => cloud.state.created
       return { cloud, cloudSt: cloud.state, cloudLayout: ATTRS_ANDROID.layout, CLOUD_TEXT, CLOUD_COPY_NOTE: COPY_NOTE, CLOUD_INVITE_NOTE: INVITE_NOTE }
     },
     template: `<div>${TAG}</asn-cloud-panel></div>`,
   }
   const m = mountComponent(Host)
   await settle()
-  return { m, be, written, root: '.m-cloud', layoutClass: 'is-stack', other: '.is-split', done: () => m.unmount() }
+  return { m, be, written, held: () => held(), root: '.m-cloud', layoutClass: 'is-stack', other: '.is-split', done: () => m.unmount() }
 }
 const SHELLS = [['電腦', desktopShell, { revoke: 'ok' }], ['手機', phoneShell, { revoke: 'ok' }]]
 const click = async (m, text, nth = 0) => {
@@ -116,6 +118,7 @@ for (const [name, mk] of SHELLS) {
       await click(s.m, '隱藏'); assert.equal(keyInput(s.m).type, 'password')
       await click(s.m, '完成（關掉後看不到金鑰）')
       assert.equal(keyInput(s.m), null, '按完成就丟：欄位消失')
+      if (s.held) assert.equal(s.held(), null, '按完成就丟：手機殼的狀態裡也不再留著金鑰（不只是畫面藏起來）')
       assert.ok(!s.m.container.innerHTML.includes(FAKE_KEY), '完成後畫面裡完全找不到金鑰')
       assert.ok(!s.m.container.textContent.includes('已建立'))
       // 沒有任何路徑能再看到同一把金鑰：清單與按鈕都不含它
