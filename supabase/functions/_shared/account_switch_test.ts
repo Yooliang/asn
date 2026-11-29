@@ -258,6 +258,30 @@ Deno.test("acct_report（#2510）：一筆壞＋兩筆好 → 兩筆照寫、回
   assertEquals(empty.calls.length, 2);
 });
 
+Deno.test("acct_report（#2510 二審）：舊廠牌送來有東西卻全壞＋好的 gemini → 跳過舊寫入（asn_accounts 不動）、帳號列表只寫 gemini、回應帶 dropped", async () => {
+  const gem = { vendor: "gemini", email: "g@x.test", plan: "", current: false };
+  const bad = fakeDeps(() => ({ ok: true, count: 1 }));
+  const r = await handleAcctAction(bad.deps, { id: "W" }, "acct_report", { accounts: [{ vendor: "claude", email: "壞掉" }, gem] });
+  assertEquals(r, { status: 200, body: { ok: true, count: 1, dropped: ["claude/壞掉"], dropped_reasons: ["bad_email"] } });
+  assertEquals(bad.calls.map((c) => c.fn), ["asn_relay_acct_roster_report"], "不呼叫 asn_relay_acct_report");
+  assertEquals(bad.calls[0].args.p_accounts, [gem]);
+});
+
+Deno.test("acct_report（#2510 二審）：舊廠牌本來就沒送（這台真的沒有）＋好的 gemini → 照舊呼叫、照舊寫空", async () => {
+  const gem = { vendor: "gemini", email: "g@x.test", plan: "", current: false };
+  const t = fakeDeps(() => ({ ok: true, count: 0 }));
+  await handleAcctAction(t.deps, { id: "W" }, "acct_report", { accounts: [gem] });
+  assertEquals(t.calls.map((c) => c.fn), ["asn_relay_acct_report", "asn_relay_acct_roster_report"]);
+  assertEquals(t.calls[0].args.p_accounts, []);
+});
+
+Deno.test("acct_report（#2510 二審）：存著 A、B，新回報 A 好 B 壞 → 兩支寫入都只收 A（有意：清單是這次收下的整份覆寫，B 這一輪消失，下一份好的回報就回來）", async () => {
+  const a = { vendor: "claude", email: "a@x.test", plan: "max", current: true };
+  const t = fakeDeps(() => ({ ok: true, count: 1 }));
+  await handleAcctAction(t.deps, { id: "W" }, "acct_report", { accounts: [a, { vendor: "claude", email: "B壞掉" }] });
+  assertEquals(t.calls.map((c) => [c.fn, c.args.p_accounts]), [["asn_relay_acct_report", [a]], ["asn_relay_acct_roster_report", [a]]]);
+});
+
 Deno.test("acct_roster：後台回的 sub_state 原樣傳給用戶端", async () => {
   const data = { now: "2026-11-22T00:00:00Z", accounts: [{ vendor: "claude", account: "a@x.test", nodes: [{ node: "W", sub_state: "lapsed" }] }] };
   const { deps } = fakeDeps(() => data);

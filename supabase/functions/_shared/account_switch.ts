@@ -279,7 +279,10 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     }
     // 舊的 asn_relay_acct_report 照舊（不帶 windows、拿掉 gemini，交給它的內容跟以前一模一樣）；gemini 只寫帳號列表
     const legacy = accounts.filter((a) => LEGACY_VENDORS.has(a.vendor) && !a.extra).map(({ windows: _w, ...rest }) => rest);
-    const r = await call(deps, "asn_relay_acct_report", { p_node: me.id, p_accounts: legacy });
+    // 送來的舊廠牌（claude、codex、grok）有東西、卻一筆不剩（全壞）：跳過舊的寫入，不然會把這台已存的清單整份寫成空的；帳號列表照常寫收下的
+    const sentLegacy = params.accounts.some((a: Json) => a && typeof a === "object" && !Array.isArray(a) && LEGACY_VENDORS.has(a.vendor) && !a.extra);
+    const skipLegacy = sentLegacy && legacy.length === 0;
+    const r = skipLegacy ? { data: {} as Json } : await call(deps, "asn_relay_acct_report", { p_node: me.id, p_accounts: legacy });
     if (isReply(r)) return r;
     const rosterDropped = await rosterReport(deps, me.id, accounts);
     const dropped = [...parsed.dropped, ...dbDropped(r.data), ...rosterDropped].slice(0, DROPPED_MAX);
