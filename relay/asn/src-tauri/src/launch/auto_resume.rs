@@ -1667,6 +1667,7 @@ mod tests {
         assert!(seg.contains("name_live_in(") && seg.contains("display_effective()") && seg.contains("last_good_for("), "{seg}");
         assert!(!seg.contains("w.name =="), "不准自己寫 == 比名字");
         // ASN 用的名字的換算只有一份：開機接回與開窗前的撞名檢查共用 resume_name::live_seen_as，不准在這裡再算一次 effective
+        let auto = auto.replace("\r\n", "\n");
         let f = auto.split("pub(crate) fn name_live_in(").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
         assert!(f.contains("resume_name::live_seen_as("), "name_live_in 要經 live_seen_as：{f}");
         assert!(!f.contains("effective("), "name_live_in 不准自己算 effective（第二份算法）：{f}");
