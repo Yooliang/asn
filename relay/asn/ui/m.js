@@ -839,6 +839,10 @@ const app = createApp({
     // 設備與帳號（#268）開的是名單設備卡「選項」的同一頁（先看設備列表），其他分類開該分類的內頁；浮層開著時不開（lib/mobile-nav.mjs 擋）
     const openSetting = key => { if (ACCT_SETTING_KEYS.includes(key)) void openAcct({ tab: key }); else askBeforeLeave(settingPage(key), () => fourthNav.openPage(settingPage(key))) }
     const about = computed(() => aboutView({ deviceName: info.window_name }))
+    // 登入頁（含授權網址）交給系統開；成功回空字串，失敗回要給人看的白話。log 只記原因、網址一律遮掉（登入網址與代碼不進 log）
+    const openLoginPage = async (url, failText) => {
+      try { await openLink(url); return '' } catch (e) { console.info('[ASN] 開啟登入頁失敗', String(e?.message ?? e).split(url).join('（網址略）')); return failText }
+    }
     const openAboutLink = url => { if (isAboutUrl(url)) openLink(url)?.catch(e => console.info('[ASN] 開啟連結失敗', String(e?.message ?? e))) }   // 交給系統瀏覽器（Rust 端 open_link 只放行 http／https）
     const notifyList = notifyItems(capsAndroid), notifyLayout = ATTRS_ANDROID.layout   // 「提醒與聲音」頁的項目（由手機的能力表算出）與版面；prefs.vibrate*、推播開關的接線留在這裡（元件只發事件）
     const setNotifyPref = ({ key, on }) => { prefs[key] = on === true }
@@ -1192,12 +1196,19 @@ const app = createApp({
     }
     // 從手機替電腦登入裝置碼型 CLI（#933 PR-5b，先做 Codex）：按鈕 → 確認 → 送出（這支手機的設備金鑰簽）→ 每 3 秒取一次 →
     // 拿到就顯示「給哪台、哪一家」、開啟登入頁、代碼與倒數（不給複製）→ 之後照狀態顯示結果。網址與代碼只在顯示階段放在這裡，離開、進背景、到期就清
-    const loginSt = reactive({ node: '', vendor: '', stage: 'idle', rid: '', text: '', ok: false, url: '', code: '', exp: 0, name: '', left: 0 })
+    const loginSt = reactive({ node: '', vendor: '', stage: 'idle', rid: '', text: '', ok: false, url: '', code: '', exp: 0, name: '', left: 0, openErr: '' })
     let loginTimer = null
     // 停止這一輪：連 Rust 那邊記著的一次性私鑰也丟掉（離開、進背景、到期、出錯、按關閉都走這裡）
     const loginStop = () => { clearInterval(loginTimer); loginTimer = null; if (loginSt.rid) void mobileSetupApi.deviceCancel(loginSt.rid).catch(() => { /* 出口已留警告記錄；這輪已停，私鑰最後由 Rust 端過期清掉 */ }) }
     const loginWipe = () => { Object.assign(loginSt, { url: '', code: '', exp: 0, left: 0 }) }
-    const loginReset = () => { loginStop(); loginWipe(); Object.assign(loginSt, { node: '', vendor: '', stage: 'idle', rid: '', text: '', ok: false, name: '' }) }
+    // 「開啟登入頁」：交給系統開（手機的 WebView 不認 target=_blank）；開不了就講白話、按鈕留著可再按
+    const loginOpenPage = async () => {
+      const url = loginSt.url
+      if (!url) return
+      loginSt.openErr = ''
+      loginSt.openErr = await openLoginPage(url, LOGIN_TEXT.openFail)
+    }
+    const loginReset = () => { loginStop(); loginWipe(); Object.assign(loginSt, { node: '', vendor: '', stage: 'idle', rid: '', text: '', ok: false, name: '', openErr: '' }) }
     const loginEnd = (text, good = false) => { loginStop(); loginWipe(); Object.assign(loginSt, { stage: 'done', text, ok: good }) }
     const loginAsk = (node, vendor) => { if (!Object.hasOwn(LOGIN_VENDORS, vendor)) return; loginReset(); Object.assign(loginSt, { node, vendor, stage: 'confirm' }) }
     const loginNo = () => { if (loginSt.stage === 'confirm') loginReset() }
@@ -1218,7 +1229,7 @@ const app = createApp({
       try { r = await mobileSetupApi.deviceFetch(rid) } catch { return }   // 查不到這一輪就下一輪再查
       if (loginSt.rid !== rid || loginSt.stage !== 'waiting') return
       const v = fetchView(r, loginSt.vendor)
-      if (v.stage === 'show') { Object.assign(loginSt, { stage: 'show', url: v.url, code: v.code, exp: v.exp, name: v.name, left: secondsLeft(v.exp) }); return }
+      if (v.stage === 'show') { Object.assign(loginSt, { stage: 'show', url: v.url, code: v.code, exp: v.exp, name: v.name, left: secondsLeft(v.exp), openErr: '' }); return }
       if (v.stage === 'done') return loginEnd(v.text, v.ok)
       loginSt.text = v.text
     }
@@ -1496,18 +1507,25 @@ const app = createApp({
     const releaseRun = () => { const f = chatFriend.value; if (f) opRunner.release(f.id) }
     // ---------- 別台電腦／雲端代理要密碼（#26 第二期）：跳出確認面板，本人輸入後在 Rust 端加密才送出 ----------
     // 查清單、取公鑰、加密、送回全在 Rust 端（android_secret_*）；這裡只顯示說明與收輸入。沒登入或後台還沒部署就靜默略過
-    const sec = reactive({ cur: null, secret: '', error: '', busy: false, left: 0 })
+    const sec = reactive({ cur: null, secret: '', error: '', busy: false, left: 0, openErr: '' })
     const secDismissed = new Set()
     let secTimer = 0
     const secCountdown = computed(() => secretCountdown(sec.left))
-    const secClose = () => { clearInterval(secTimer); sec.secret = ''; sec.cur = null; sec.busy = false }
+    const secClose = () => { clearInterval(secTimer); sec.secret = ''; sec.cur = null; sec.busy = false; sec.openErr = '' }
+    // 「開啟登入頁」：交給系統開（手機的 WebView 不認 target=_blank）；開不了就講白話、按鈕留著可再按
+    const secOpenPage = async () => {
+      const url = sec.cur?.link
+      if (!url) return
+      sec.openErr = ''
+      sec.openErr = await openLoginPage(url, SECRET_TEXT.openFail)
+    }
     async function checkSecrets() {
       if (sec.busy || sec.cur || nav.sheet || !acct.value.signed_in || document.visibilityState !== 'visible') return
       let list
       try { list = secretList(await mobileAskApi.secretPending()) } catch { return /* 出口已留警告記錄，下一輪再查 */ }
       const next = secretNext(list, secDismissed)
       if (!next || nav.sheet) return
-      Object.assign(sec, { cur: next, secret: '', error: '', busy: false, left: next.secondsLeft })
+      Object.assign(sec, { cur: next, secret: '', error: '', busy: false, left: next.secondsLeft, openErr: '' })
       clearInterval(secTimer)
       secTimer = setInterval(() => { if (sec.left > 0) sec.left -= 1; else { secDismissed.add(sec.cur?.id); history.back() } }, 1000)
       go(secretNav())
@@ -1817,7 +1835,7 @@ const app = createApp({
       pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, closePage, myName, meForChat, lastOf,
       pushView: computed(() => pushSettingView(pushSt.state, prefs.push)), notifyList, notifyLayout, setNotifyPref, setPush: on => { prefs.push = on === true; if (on === true) push?.enable(); else void push?.disable() },
       listTimeText, nav, me, prefs, conn, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
-      sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret,
+      sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret, secOpenPage, loginOpenPage,
       pq, PERMREQ_TEXT, permSegs, permOpts, permRisk, permTrunc, permHold, permPress, permHoldStart, permHoldKey, permReqTitle, permShownTitle, permHeld, HELD_HINT, decidePermReq, laterPermReq,
       tq, TERMREQ_TEXT, tqCountdown, decideTermReq, laterTermReq,
       KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,

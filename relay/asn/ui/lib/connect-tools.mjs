@@ -14,6 +14,7 @@ export const CONNECT_TEXT = {
   piDesc: '讓你自己開的 pi 也能從名單收發信。',
   piMissing: '沒偵測到 pi，裝好後可以到設定開啟互通',
   piDoc: 'pi 的官方說明',
+  openFail: '開不了說明頁，請再按一次；還是不行請告訴我們。',
   piLogin: '登入 pi',
   piLoginNote: '請在打開的視窗輸入 /login，ASN 不會看到你的登入資料',
   modTitle: 'Claude 外掛',
@@ -79,14 +80,19 @@ export const ConnectStep = {
       try { await props.api.piLogin(); loginMsg.value = CONNECT_TEXT.piLoginNote } catch (e) { loginMsg.value = `沒有成功：${String(e?.message ?? e)}` }
     }
     const resultOf = key => results.value?.find(r => r.key === key)
-    return { T: CONNECT_TEXT, PI_DOC_URL, piDetected, busy, results, choice, submit, login, loginMsg, resultOf, enter: () => emit('done') }
+    // 官方說明交給系統瀏覽器開（webview 不認 target=_blank）；開不了就講白話
+    const openDoc = async () => {
+      loginMsg.value = ''
+      try { await props.api.openLink(PI_DOC_URL) } catch (e) { loginMsg.value = CONNECT_TEXT.openFail; console.info('[ASN] 開啟 pi 說明失敗', String(e?.message ?? e)) }
+    }
+    return { T: CONNECT_TEXT, PI_DOC_URL, openDoc,piDetected, busy, results, choice, submit, login, loginMsg, resultOf, enter: () => emit('done') }
   },
   template: `<div class="onboard-form connect-step">
       <b>{{ T.head }}</b>
       <p class="login-sub onboard-hint">{{ T.hint }}</p>
       <label class="connect-card" :class="{ off: !piDetected }"><input type="checkbox" v-model="choice.pi" :disabled="busy || !!results || !piDetected"><span><b>{{ T.piTitle }}</b>
         <small v-if="piDetected">{{ T.piDesc }}</small>
-        <small v-else>{{ T.piMissing }}（<a :href="PI_DOC_URL" target="_blank" rel="noopener">{{ T.piDoc }}</a>）</small>
+        <small v-else>{{ T.piMissing }}（<a :href="PI_DOC_URL" @click.prevent="openDoc">{{ T.piDoc }}</a>）</small>
         <button class="aero-btn" type="button" v-if="piDetected" @click.prevent="login">{{ T.piLogin }}</button>
         <small v-if="loginMsg">{{ loginMsg }}</small>
         <small v-if="resultOf('pi')" :class="{ 'login-err': !resultOf('pi').ok }">{{ resultOf('pi').text }}</small></span></label>

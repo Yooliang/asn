@@ -32,6 +32,7 @@ export const LOGIN_TEXT = Object.freeze({
   already: '這台電腦已經有一個安裝或登入正在進行，這次沒有送出。等它結束再試。',
   forWhom: (label, name) => `這是給「${label}」的 ${name} 登入`,
   open: '開啟登入頁',
+  openFail: '開不了登入頁，請再按一次；還是不行請告訴我們。',
   howTo: '在登入頁輸入下面的代碼並核准。代碼請用看的輸入，這裡不提供複製。',
   left: s => `剩下 ${Math.floor(s / 60)} 分 ${String(s % 60).padStart(2, '0')} 秒`,
   expired: '要求或代碼已經過期，請重新發起。',
