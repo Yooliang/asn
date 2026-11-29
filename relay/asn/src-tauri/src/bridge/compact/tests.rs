@@ -265,3 +265,86 @@ fn 一輪最多自動交接一個視窗_其餘達標的留到下一輪() {
     let a = run(&mut t, &wins, true, 3, &Quota::Unknown, &[]);
     assert_eq!((handovers(&a), a.len()), (0, 2), "{a:?}");
 }
+
+// ---------- #2409 第 1 步：讀不到額度的原因代碼（只記代碼，判斷不變） ----------
+
+fn why(v: &Value, custom: Option<&str>, view_why: Option<&str>, now: i64) -> String {
+    quota_with_reason(v, custom, view_why, now).1.unwrap_or_default()
+}
+
+#[test]
+fn 原因代碼_每一種讀不到各有自己的代碼() {
+    assert_eq!(why(&view("ok", 90.0, 90.0, NOW), Some("custom_config_dir:asn_env"), None, NOW), "custom_config_dir:asn_env");
+    assert_eq!(why(&view("unavailable", 62.0, 55.0, NOW), None, None, NOW), "view_not_ok");
+    assert_eq!(why(&view("login_expired", 62.0, 55.0, NOW), None, None, NOW), "view_not_ok");
+    // 讀數屬於別的帳號／還沒讀過／沒登入：由 state_view_why 給代碼，狀態不是 ok 時採用
+    let none = json!({ "status": "none", "windows": [] });
+    assert_eq!(why(&none, None, Some("account_mismatch"), NOW), "account_mismatch");
+    assert_eq!(why(&none, None, Some("never_read"), NOW), "never_read");
+    assert_eq!(why(&none, None, Some("no_login"), NOW), "no_login");
+    assert_eq!(why(&none, None, None, NOW), "view_not_ok", "沒給代碼時退回通用的");
+    assert_eq!(why(&view("ok", 62.0, 55.0, NOW - 31 * 60_000), None, None, NOW), "stale:31m");
+    let no_time = json!({ "status": "ok", "windows": [] });
+    assert_eq!(why(&no_time, None, None, NOW), "stale");
+    let t = crate::quota_core::iso_secs(NOW);
+    let only_five = json!({ "status": "ok", "read_at": t, "windows": [{ "name": "five_hour", "left_pct": 62.0 }] });
+    assert_eq!(why(&only_five, None, None, NOW), "missing_window:weekly");
+    let only_week = json!({ "status": "ok", "read_at": t, "windows": [{ "name": "weekly", "left_pct": 62.0 }] });
+    assert_eq!(why(&only_week, None, None, NOW), "missing_window:five_hour");
+    let neither = json!({ "status": "ok", "read_at": t, "windows": [] });
+    assert_eq!(why(&neither, None, None, NOW), "missing_window:five_hour+weekly");
+    // 讀得到就沒有原因
+    assert_eq!(quota_with_reason(&view("ok", 62.0, 55.0, NOW), None, None, NOW), (Quota::Known { five: 62.0, week: 55.0 }, None));
+}
+
+#[test]
+fn 原因代碼_不改判斷_額度結果和舊函式逐項相同() {
+    let t = crate::quota_core::iso_secs(NOW);
+    let cases = vec![
+        view("ok", 62.0, 55.0, NOW),
+        view("unavailable", 62.0, 55.0, NOW),
+        view("ok", 62.0, 55.0, NOW - 31 * 60_000),
+        view("ok", 62.0, 55.0, NOW + 10 * 60_000),
+        json!({ "status": "ok", "read_at": t, "windows": [{ "name": "five_hour", "left_pct": 62.0 }] }),
+        json!({ "status": "none", "windows": [] }),
+    ];
+    for v in &cases {
+        for custom in [false, true] {
+            let new = quota_with_reason(v, custom.then_some("custom_config_dir"), Some("never_read"), NOW).0;
+            assert_eq!(quota_from_view(v, custom, NOW), new, "{v} custom={custom}");
+        }
+    }
+}
+
+#[test]
+fn 原因代碼_視窗自訂設定資料夾只記來源和層數() {
+    assert_eq!(window_custom_reason(true, [(0, "claude.exe")], None).as_deref(), Some("custom_config_dir:asn_env"));
+    assert_eq!(window_custom_reason(false, [(0, "cmd /c set CLAUDE_CONFIG_DIR=X&& claude")], None).as_deref(), Some("custom_config_dir:window_cmd"));
+    assert_eq!(window_custom_reason(false, [(0, "claude.exe"), (1, "pwsh"), (3, "cmd /c set CLAUDE_CONFIG_DIR=X&& claude")], None).as_deref(), Some("custom_config_dir:parent_3"));
+    assert_eq!(window_custom_reason(false, [(0, "claude.exe")], Some(b"CLAUDE_CONFIG_DIR=/a\0")).as_deref(), Some("custom_config_dir:window_environ"));
+    assert_eq!(window_custom_reason(false, [(0, "claude.exe")], None), None);
+}
+
+#[test]
+fn 守門_log_那一行不含_email_路徑_命令列() {
+    // 帶假的 email、假的路徑與命令列走完每一條原因，再組出 log 那一行
+    let secret_cmd = "cmd /c set CLAUDE_CONFIG_DIR=D:\\secret\\dir&& claude --token sk-fake-123";
+    let leaky_view = json!({ "email": "leak@fake.test", "status": "none", "read_at": null, "windows": [], "path": "C:\\Users\\leak\\.claude.json" });
+    let mut reasons = vec![
+        window_custom_reason(false, [(0, "claude.exe"), (2, secret_cmd)], Some(b"HOME=/home/leak\0")).unwrap(),
+        window_custom_reason(false, [], Some(b"CLAUDE_CONFIG_DIR=/home/leak/.c\0")).unwrap(),
+        why(&leaky_view, None, Some("account_mismatch"), NOW),
+        why(&leaky_view, None, None, NOW),
+        why(&view("ok", 1.0, 1.0, NOW - 99 * 60_000), None, None, NOW),
+    ];
+    reasons.push(why(&json!({ "email": "leak@fake.test", "status": "ok", "read_at": crate::quota_core::iso_secs(NOW), "windows": [] }), None, None, NOW));
+    for r in reasons {
+        let line = notice_line("小悠", "remind_unknown", "sent", Some(&r));
+        for bad in ["@", "leak", "secret", "fake", "sk-", "\\", "/", "CLAUDE_CONFIG_DIR", "claude --", ".json"] {
+            assert!(!line.contains(bad), "log 行不該含「{bad}」：{line}");
+        }
+        assert!(line.starts_with("compact-notice window=小悠 kind=remind_unknown notify=sent reason="), "{line}");
+    }
+    // 沒有原因時和原本那一行逐字相同
+    assert_eq!(notice_line("小悠", "remind_unknown", "sent", None), "compact-notice window=小悠 kind=remind_unknown notify=sent");
+}
