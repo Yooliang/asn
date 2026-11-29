@@ -15,6 +15,7 @@ import { deviceTabs } from '../ui/lib/tabs.mjs'
 import { pageTabs } from '../ui/lib/dims.mjs'
 import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { AsnDeviceList, AsnDeviceRow } from '../ui/parts/device-list.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const F = (node, device, nick, status = 'online', extra = {}) => ({ id: `${node}/${nick}`, node, device, nick, status, unread: 0, archived: false, kind: 'pc', engine: 'claude', ...extra })
@@ -161,14 +162,19 @@ test('沒有上移／下移：順序只用把手拖曳；把手聚焦後上下�
   assert.ok(!html.includes('上移') && !html.includes('下移') && !html.includes('設備順序'))
   const t = SettingsPanel.template
   assert.ok(!t.includes("dir: -1 })\">") && !t.includes('DEVICE_TEXT.moveUp'))
-  assert.match(t, /@keydown="gripKey\(d\.key, \$event\)"/)
+  // 畫面搬進 AsnDeviceRow（#1763 C7a）：元件把鍵盤事件原封送出，殼接到原本的 gripKey
+  assert.match(AsnDeviceRow.template, /@keydown="\$emit\('grip-key', d\.key, \$event\)"/)
+  assert.match(t, /@grip-key="gripKey"/)
   assert.match(read('ui/lib/settings-panel.mjs'), /act\('device-move', \{ node: key, dir: ev\.key === 'ArrowUp' \? -1 : 1 \}\)/)
 })
 
 test('滑鼠拖放與整列點擊：整列 @click 進細部頁（按鈕區不觸發）、dragstart／dragover／drop 送 device-reorder', () => {
   const t = SettingsPanel.template
-  assert.ok(!t.includes('onRow') && !/<li[^>]*dv-row[^>]*@click=/.test(t), '整列不再能點，只有按鈕動作')
-  assert.match(t, /@dragstart="dragStart\(d\.key, \$event\)"/); assert.match(t, /@drop="drop\(d\.key, \$event\)"/)
+  const rowT = AsnDeviceRow.template
+  assert.ok(!t.includes('onRow') && !/<li[^>]*dv-row[^>]*@click=/.test(t) && !/<li[^>]*dv-row[^>]*@click=/.test(rowT), '整列不再能點，只有按鈕動作')
+  // 畫面搬進 AsnDeviceRow（#1763 C7a）：元件把原生的 dragstart／drop 原封送出，殼接到原本的 dragStart／drop
+  assert.match(rowT, /@dragstart="\$emit\('drag-start', d\.key, \$event\)"/); assert.match(rowT, /@drop="\$emit\('drag-drop', d\.key, \$event\)"/); assert.match(rowT, /@dragover="\$emit\('drag-over', d\.key, \$event\)"/)
+  assert.match(t, /@drag-start="dragStart"/); assert.match(t, /@drag-drop="drop"/); assert.match(t, /@drag-over="dragOver"/); assert.match(t, /@drag-end="clearDrag"/)
   assert.match(read('ui/lib/settings-panel.mjs'), /act\('device-reorder', \{ drag: dragKey\.value, target: key, after: overKey\.value === key && overAfter\.value \}\)/)
   assert.ok(SETTING_OPS.includes('device-reorder') && read('ui/list.js').includes("case 'device-reorder'"))
 })
@@ -256,17 +262,26 @@ test('深色模式：新樣式只用主題變數，紅色的「永久移除」�
 // ---------- 手機「選項」頁 ----------
 test('手機列表：每列右邊直接一顆「詳情」（不展開、沒有上移／下移，#1860），左邊保留排序把手（不拖時不影響捲動）', () => {
   const html = read('ui/m.html'), css = read('ui/mobile.css')
-  const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
-  assert.match(pane, /v-for="d in acctDevs"[\s\S]*?class="m-dv-row"/)
+  const shellPane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
+  // 畫面搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：列的手機版面（stack）在元件裡，殼只接事件；兩處一起掃
+  const rowStack = AsnDeviceRow.template.slice(AsnDeviceRow.template.indexOf('<li v-else'))
+  const listStack = AsnDeviceList.template.slice(AsnDeviceList.template.indexOf('<template v-else>'))
+  assert.ok(rowStack.includes('class="m-dv-row"') && listStack.includes('m-dv-list'), '前提：切得到元件的手機版面')
+  const pane = `${shellPane}\n${listStack}\n${rowStack}`
+  assert.match(shellPane, /<asn-device-list :layout="deviceListLayout" :devs="acctDevs"/)
+  assert.match(rowStack, /class="m-dv-row"/)
   // 資訊區只是文字，不是按鈕；詳情是每列右邊固定的一顆（#1860）
   assert.doesNotMatch(pane, /class="m-dv-go"|devRowTap|devSel|m-dv-rowbtns/, '不再點一列才展開按鈕')
   assert.doesNotMatch(pane, /DEVICE_TEXT\.moveUp|KNOWN_TEXT\.moveUp|acctMove\(d\.key/, '沒有上移／下移')
-  assert.match(pane, /<asn-button fixed class="m-dv-detail" :aria-label="DEVICE_TEXT\.detailLabel\(d\.label\)" @click="openAcctInfo\(d\.key\)">\{\{ DEVICE_TEXT\.detail \}\}<\/asn-button>/)
+  assert.match(rowStack, /<asn-button fixed class="m-dv-detail" :aria-label="DEVICE_TEXT\.detailLabel\(d\.label\)" @click="\$emit\('open', d\.key\)">\{\{ DEVICE_TEXT\.detail \}\}<\/asn-button>/)
+  assert.match(shellPane, /@open="openAcctInfo"/)
   assert.doesNotMatch(pane, /class="m-dv-own"|KNOWN_TEXT\.ownNameLabel/, '列表最上面沒有「這支手機的名字」改名區塊')
-  assert.match(pane, /class="m-dv-grip"[^>]*v-if="!d\.self"/, '本機沒有把手＝固定第一列不可拖')
-  assert.match(pane, /@pointerdown="gripDown\(d\.key, \$event\)"[^>]*@pointermove="gripMove"[^>]*@pointerup="gripUp"[^>]*@pointercancel="gripUp"/)
-  assert.match(pane, /@keydown="gripKey\(d\.key, \$event\)"/, '把手聚焦後上下鍵也能移動')
-  assert.match(pane, /DEVICE_TEXT\.hiddenTag/); assert.match(pane, /\bhid: d\.hidden\b/)
+  assert.match(rowStack, /class="m-dv-grip"[^>]*v-if="!d\.self"/, '本機沒有把手＝固定第一列不可拖')
+  assert.match(rowStack, /@pointerdown="\$emit\('grip-down', d\.key, \$event\)"[^>]*@pointermove="\$emit\('grip-move', \$event\)"[^>]*@pointerup="\$emit\('grip-up', \$event\)"[^>]*@pointercancel="\$emit\('grip-up', \$event\)"/)
+  assert.match(shellPane, /@grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp"/)
+  assert.match(rowStack, /@keydown="\$emit\('grip-key', d\.key, \$event\)"/, '把手聚焦後上下鍵也能移動')
+  assert.match(shellPane, /@grip-key="gripKey"/)
+  assert.match(pane, /DEVICE_TEXT\.hiddenTag/); assert.match(AsnDeviceRow.setup.toString(), /hid: props\.d\.hidden/)
   assert.match(/\.m-dv-row\{([^}]*)\}/.exec(css)[1], /min-height:\s*56px/)
   assert.match(/\.m-dv-grip\{([^}]*)\}/.exec(css)[1], /touch-action:\s*none/, '只有把手擋住瀏覽器捲動，其餘地方照常捲動')
   assert.match(/\.m-dv-grip\{([^}]*)\}/.exec(css)[1], /width:\s*4\dpx/)
@@ -301,7 +316,11 @@ test('手機被隱藏設備：細部頁兩個動作；永久移除走獨立的�
   assert.match(js, /removeDevice\(devPrefs\.deviceRemoved, acctCur\.value\.key, \{ selfNode: info\.node \}\)/)
   assert.match(js, /restoreDevice\(devPrefs\.deviceRemoved, key\)/)
   assert.match(js, /DEVICE_TEXT\.confirmRemove\(acctCur\.value\?\.identity\?\.title\)/)
-  assert.match(pane, /v-if="removedBlock\.count"[\s\S]*?DEVICE_TEXT\.removedTitle\(removedBlock\.count\)[\s\S]*?acctRestore\(r\.key\)[\s\S]*?forgetKnown\(r\.key\)/)
+  // 「已移除的設備」搬進 AsnDeviceList（#1763 C7a）：元件的手機版面送 restore／forget，殼接到原本的 acctRestore／forgetKnown
+  const listStack = AsnDeviceList.template.slice(AsnDeviceList.template.indexOf('<template v-else>'))
+  assert.match(listStack, /v-if="removed\.count"[\s\S]*?DEVICE_TEXT\.removedTitle\(removed\.count\)[\s\S]*?\$emit\('restore', r\)[\s\S]*?\$emit\('forget', r\)/)
+  assert.match(pane, /:removed="removedBlock"/)
+  assert.match(pane, /@restore="r => acctRestore\(r\.key\)" @forget="r => forgetKnown\(r\.key\)"/)
 })
 
 test('手機自動解除與存檔：活過來就解除、舊存檔相容、被移除的設備不再有「選項」入口', () => {

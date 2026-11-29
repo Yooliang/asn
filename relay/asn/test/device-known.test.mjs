@@ -52,12 +52,16 @@ test('shortFp：前 8 字，4 個一組', () => {
 
 test('守門：設備列表每列只有 1 顆按鈕「詳情」（沒有上移／下移／帳號），電腦版畫面沒有「已確認／未確認」', () => {
   const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const li = panel.slice(panel.indexOf('<li v-for="d in devs"'), panel.indexOf('</li>', panel.indexOf('<li v-for="d in devs"')))
+  // 設備列搬進 AsnDeviceRow 的電腦版面（#1763 C7a）；指紋小圖示的判斷在殼的 deskRowFp
+  const dl = fs.readFileSync(new URL('../ui/parts/device-list.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const li = dl.slice(dl.indexOf('<li v-if="!stack"'), dl.indexOf('</li>', dl.indexOf('<li v-if="!stack"')))
+  assert.ok(li.length > 300, '前提：切得到電腦版面的列')
   const btns = [...li.matchAll(/<asn-button[\s\S]*?<\/asn-button>/g)].map(m => m[0].replace(/<[^>]+>/g, '').replace(/\{\{\s*DEVICE_TEXT\.(\w+)\s*\}\}/, '$1'))
   assert.deepEqual(btns.filter(Boolean), ['detail'], '除了排序把手（沒有文字），只有「詳情」')
   assert.ok(!li.includes('moveUp') && !li.includes('moveDown'))
   assert.doesNotMatch(panel, /已確認|未確認/)
-  assert.ok(li.includes('shortFp(joined.byNode[d.key].fingerprint)') && li.includes('d.phone'))
+  assert.ok(panel.includes('shortFp(joined.value.byNode[d.key].fingerprint)') && panel.includes('d.phone && !d.self'), '殼只替手機（不含本機）算指紋小圖示')
+  assert.ok(li.includes('<fp-mark v-if="fp"'))
 })
 
 test('守門：檔案裡沒有看不見的字元（零寬、雙向）直接寫進來', () => {

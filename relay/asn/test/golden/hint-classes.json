@@ -62,7 +62,7 @@
   "m-guide-note": ["ui/m.html","ui/mobile.css"],
   "m-hint": ["ui/mobile.css","ui/parts/profile-panel.mjs"],
   "m-hold-tip": ["ui/m.html","ui/mobile.css"],
-  "m-note": ["ui/m.html","ui/mobile.css","ui/parts/cloud-panel.mjs","ui/parts/profile-panel.mjs","ui/parts/update-panel.mjs"],
+  "m-note": ["ui/m.html","ui/mobile.css","ui/parts/cloud-panel.mjs","ui/parts/device-list.mjs","ui/parts/profile-panel.mjs","ui/parts/update-panel.mjs"],
   "m-notice": ["ui/m.html"],
   "m-notice-go": ["ui/m.html","ui/mobile.css"],
   "m-notice-go-tx": ["ui/m.html","ui/mobile.css"],
@@ -142,7 +142,7 @@
   "viewed-bar-input": ["ui/list.html"],
   "voice-install": ["ui/lib/chatpane.mjs"],
   "voice-note": ["ui/style.css"],
-  "warn": ["ui/lib/chatpane.mjs","ui/lib/settings-panel.mjs","ui/m.html","ui/mobile.css","ui/style.css"]
+  "warn": ["ui/lib/chatpane.mjs","ui/mobile.css","ui/parts/device-list.mjs","ui/style.css"]
  },
  "moved": {
   "chlog-none（ui/parts/update-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/lib/settings-panel.mjs"},
@@ -152,9 +152,11 @@
   "m-fine（ui/parts/cloud-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"},
   "m-hint（ui/parts/profile-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"},
   "m-note（ui/parts/cloud-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"},
+  "m-note（ui/parts/device-list.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"},
   "m-note（ui/parts/profile-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"},
   "m-note（ui/parts/update-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/m.html"},
   "tone-err（ui/parts/update-panel.css）": {"note":"搬家帶進共用元件、待換","from":"ui/style.css"},
-  "upd-status（ui/parts/update-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/lib/settings-panel.mjs"}
+  "upd-status（ui/parts/update-panel.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/lib/settings-panel.mjs"},
+  "warn（ui/parts/device-list.mjs）": {"note":"搬家帶進共用元件、待換","from":["ui/lib/settings-panel.mjs","ui/m.html"]}
  }
 }
