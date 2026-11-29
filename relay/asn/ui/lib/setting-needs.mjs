@@ -134,6 +134,7 @@ export const ITEM_NEEDS = build(
   group(['hostAgents'], 'file.agent-setup-prefs.remote_allow_install'),
   group(['hostAgents'], 'file.pi-auto.auto', 'file.pi-auto.done'),
   group(['bridge'], 'file.bridge.enabled'),
+  group(['bridge'], 'file.bridge.sys_alert_room', 'file.bridge.sys_alert_file'),
   group(['hostAgents'], 'file.launch-prefs.recentCwd', 'file.launch-prefs.showAdvanced'),
 )
 

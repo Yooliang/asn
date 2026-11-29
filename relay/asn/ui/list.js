@@ -67,6 +67,7 @@ import { RESIZE_DIRS, authApi, autostartApi, bindRustEvents, deviceReplaceApi, b
 import { installUiLog } from './lib/ui-log.mjs'
 import { createStateLog } from './lib/state-log.mjs'
 import { RosterFailBar, createRosterFailWatch } from './lib/roster-fail-bar.mjs'
+import { SysAlertBar, createSysAlertWatch } from './lib/sys-alert-bar.mjs'
 import { ReloginBar, ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, createReloginWatch, roomsNoteText } from './lib/relogin-bar.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, injectPendingGroups, modelUiRow, pendingFriend, resolvePending } from './lib/partner.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from './lib/pi-setup.mjs'
@@ -290,11 +291,17 @@ const goLogin = () => location.replace('login.html')
 const rosterFailWatch = createRosterFailWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retryRoster(), reactive })
 const rosterFail = rosterFailWatch.st
 const retryRoster = () => void rosterFailWatch.retry()
+// 自動發佈的告警沒能送到群組的橫幅（#2440）：只有設了群組、而且寄不出去（後台不接受或試了 24 小時放棄）的那台電腦才會看到；做法同上
+const sysAlertWatch = createSysAlertWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retrySysAlert(), reactive })
+const sysAlert = sysAlertWatch.st
+const retrySysAlert = () => void sysAlertWatch.retry()
 if (!info.shot) {
   void reloginWatch.start()
   void rosterFailWatch.refresh()
+  void sysAlertWatch.refresh()
   setInterval(() => void reloginWatch.refresh(), 60_000)
   setInterval(() => void rosterFailWatch.refresh(), 60_000)   // 登入提醒那行有守門測試逐字釘住，不能合併，所以名單橫幅另掛同節奏一條
+  setInterval(() => void sysAlertWatch.refresh(), 60_000)   // 同上，系統告警橫幅另掛一條
 }
 // 遠端更新：名單上別台設備顯示「有新版」時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、
 // 對方 ASN 回報在線時取走並用內建更新器安裝，不經 AI）。remoteMine＝本人帳號下的設備與請求狀態；程式在 account.rs
@@ -2362,7 +2369,7 @@ const app = createApp({
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, NOTICE_TAB, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice, noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, DEVICE_CONFIRM_NOTE, DEVICE_CLOSE_NOTE, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate, updateNoticeText, progressText, progressPct,
-      reloginBar, dismissReloginBar, goLogin, rosterFail, retryRoster, roomsNote, refreshRooms,
+      reloginBar, dismissReloginBar, goLogin, rosterFail, retryRoster, sysAlert, retrySysAlert, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
       contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
       openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, sendTo: sendMsg, nudgeTo, sendAttachTo, loadOlder, photoApi, shotApi, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
@@ -2407,6 +2414,7 @@ app.component('guide-doc', GuideDoc)
 app.component('line-icon', LineIcon)
 app.component('settings-panel', SettingsPanel)
 app.component('relogin-bar', ReloginBar)
+app.component('sys-alert-bar', SysAlertBar)   // 自動發佈的告警沒能送到群組的橫幅（#2440）
 app.component('roster-fail-bar', RosterFailBar)   // 名單傳不上去的橫幅（#2504）
 const root = app.mount('#app')
 

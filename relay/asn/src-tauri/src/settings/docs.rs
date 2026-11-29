@@ -352,6 +352,12 @@ mod launch_bridge {
         pub compact_handoff_off: bool,
         #[serde(deserialize_with = "lenient_n")]
         pub compact_handoff_n: u32,
+        /// 系統告警代寄（#2440）：要寄到哪個群組；空白＝不代寄（也完全不讀告警檔）
+        #[serde(deserialize_with = "lenient_trimmed", skip_serializing_if = "String::is_empty")]
+        pub sys_alert_room: String,
+        /// 系統告警代寄（#2440）：告警檔位置；空白＝預設位置
+        #[serde(deserialize_with = "lenient_trimmed", skip_serializing_if = "String::is_empty")]
+        pub sys_alert_file: String,
         #[serde(flatten)]
         pub extra: Map<String, Value>,
     }
@@ -372,6 +378,8 @@ mod launch_bridge {
                 remote_input_off: false,
                 compact_handoff_off: false,
                 compact_handoff_n: default_n(),
+                sys_alert_room: String::new(),
+                sys_alert_file: String::new(),
                 extra: Map::new(),
             }
         }
@@ -389,6 +397,8 @@ mod launch_bridge {
         }
         fn normalize(&mut self) {
             self.unaddressed_to = self.unaddressed_to.trim().to_string();
+            self.sys_alert_room = self.sys_alert_room.trim().to_string();
+            self.sys_alert_file = self.sys_alert_file.trim().to_string();
             self.compact_handoff_n = clamp_n(Some(i64::from(self.compact_handoff_n)));
         }
     }
