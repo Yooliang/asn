@@ -17,7 +17,7 @@ import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shar
 import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
 import { parseWindowRename } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
-import { sanitizeInboxHold, sanitizeInboxHoldExtra } from "../_shared/inbox_hold.ts";
+import { sanitizeInboxHold, sanitizeInboxHoldExtra, sanitizeInboxHoldKind } from "../_shared/inbox_hold.ts";
 import { parseMisrouteNotice } from "../_shared/misroute_notice.ts";
 import { handleBridgeNotice } from "../_shared/bridge_notice.ts";
 import { handleSystemAlert } from "../_shared/system_alert.ts";
@@ -407,7 +407,9 @@ async function handle(req: Request): Promise<Response> {
       if (hold !== undefined) {
         // 暫停從沒有變成未來時間時，資料庫函式會寄一封通知給這個節點的擁有者（設備名由資料庫讀 relay.nodes.name，扣住筆數由電腦端帶）；回傳的門鈴主題敲一下
         const x = sanitizeInboxHoldExtra(b);
-        const { data: hd, error: he } = await db.rpc("asn_relay_set_inbox_hold", { p_node: me.id, p_until: hold, p_held: x.held, p_capped: x.capped });
+        // 登入失效的扣信才多帶 p_kind（額度與舊版電腦端不帶：舊資料庫的四參數函式照樣接得住，部署順序即使反了額度路徑也不壞）
+        const kind = sanitizeInboxHoldKind(b.inbox_hold_kind);
+        const { data: hd, error: he } = await db.rpc("asn_relay_set_inbox_hold", { p_node: me.id, p_until: hold, p_held: x.held, p_capped: x.capped, ...(kind ? { p_kind: kind } : {}) });
         if (he) console.warn("set_inbox_hold", me.id, he.message ?? he);
         else if (hd?.error) console.warn("set_inbox_hold", me.id, hd.error);
         else if (hd?.notify === "failed" || hd?.notify === "rate_limited") console.warn("set_inbox_hold notify", me.id, hd.notify);

@@ -6,6 +6,11 @@ export function sanitizeInboxHold(v: unknown): string | null | undefined {
   return new Date(v).toISOString();
 }
 
+// 扣信種類（roster 動作的選填欄位 inbox_hold_kind）：只認 "auth"（收發室登入失效）；沒帶（舊版電腦端）、"quota" 或看不懂的值都回 null＝照舊當額度用完。
+export function sanitizeInboxHoldKind(v: unknown): "auth" | null {
+  return v === "auth" ? "auth" : null;
+}
+
 // 暫停開始時後台寄給擁有者的通知要用的附帶欄位：扣住筆數（0～99999）、是否超過上限。設備名由資料庫讀 relay.nodes.name，不收電腦端傳來的。
 export function sanitizeInboxHoldExtra(b: Record<string, unknown>): { held: number; capped: boolean } {
   const n = b.inbox_hold_count;
