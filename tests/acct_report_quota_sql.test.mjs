@@ -15,7 +15,17 @@ const base = read('20261021040000_asn_account_switch.sql').replace(/irori_relay_
 test('靜態：編號排在最新 migration 之後，只動報告函式與額度工具，只授權 service_role', () => {
   const files = fs.readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter(f => f.endsWith('.sql')).sort()
   assert.ok('20261024200000_acct_report_quota.sql' > '20261024190000_group_read_receipts.sql')
-  assert.equal(files.filter(f => f > '20261024200000_acct_report_quota.sql' && f.includes('acct_report')).length, 0)
+  // 原本守的是「額度那段邏輯不會被後來重新定義 asn_relay_acct_report 的 migration 蓋掉」（原寫法是：不准有更新的、檔名含 acct_report 的 migration）。
+  // #2510 要正當地再改一次這支函式，所以守門改成直接檢查結果：之後每個重新定義它的 migration 都要保留額度呼叫、名單層級的 20 筆上限與授權。
+  const redefs = files.filter(f => f > '20261024200000_acct_report_quota.sql' &&
+    /create or replace function public\.asn_relay_acct_report\(/i.test(fs.readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')))
+  assert.ok(redefs.length >= 1, '至少有一個後來的定義（#2510 等）；沒有的話這條守門失去對象')
+  for (const f of redefs) {
+    const t = fs.readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+    assert.match(t, /case when v_row->>'vendor' = 'claude' then public\.asn_relay_acct_quota\(v_row\)/, `${f} 不能丟掉額度呼叫`)
+    assert.ok(t.includes('jsonb_array_length(p_accounts) > 20'), `${f} 名單 20 筆上限還在`)
+    assert.match(t, /grant execute on function public\.asn_relay_acct_report\(text, jsonb\) to service_role;/, `${f} 授權還在`)
+  }
   assert.deepEqual([...mig.matchAll(/create or replace function public\.(\w+)\(/g)].map(m => m[1]), ['asn_relay_acct_quota', 'asn_relay_acct_report'])
   assert.doesNotMatch(mig, /irori_relay_|grant execute[^;]*to (anon|authenticated|public)/)
   assert.doesNotMatch(mig, /token|credential|secret|password/i)
