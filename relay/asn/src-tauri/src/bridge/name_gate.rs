@@ -30,7 +30,8 @@ pub struct Effective {
     pub from_last_good: bool,
 }
 
-/// ASN 認得的名字規則：只有這一份（入口驗證 `valid_partner_name` 也是它）
+/// ASN 認得的名字規則：判斷夥伴名字合不合規，正式碼只准問這一個（本體留在 `launch/config.rs`，只有這裡呼叫它；
+/// 守門：本檔測試 `守門_名字規則只有一個出口`）
 pub fn is_compliant(name: &str) -> bool {
     crate::launch::config::valid_partner_name(name)
 }
@@ -121,5 +122,153 @@ mod tests {
         for n in ["T-甲", "-甲", "a b", "a_b", "", &"長".repeat(41), &"長".repeat(40)] {
             assert_eq!(is_compliant(n), crate::launch::config::valid_partner_name(n), "{n:?}");
         }
+    }
+
+    // ---- 守門（#2498 PR-3c-1）：名字規則只有一個出口 ----
+    // 全 src 正式碼掃描（`settings::src_scan::prod_files`：去掉 #[cfg(test)] 項目與外部測試檔，並檢查掃到的檔數不會假綠），
+    // 再去掉註解（註解裡寫到字樣不算）。「還沒收斂」的清單只准變少：實際比清單多紅、比清單少也紅（要同步改清單）。
+    use std::collections::BTreeMap;
+
+    fn prod_sources() -> Vec<(String, String)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        crate::settings::src_scan::prod_files(&root).into_iter().map(|(rel, prod)| (rel, crate::settings::src_scan::strip_comments(&prod))).collect()
+    }
+
+    /// 每個檔裡 `pats` 任一字樣出現的總次數（0 次的檔不列）
+    fn counts(pats: &[&str]) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for (rel, prod) in prod_sources() {
+            let n: usize = pats.iter().map(|p| prod.matches(p).count()).sum();
+            if n > 0 {
+                out.insert(rel, n);
+            }
+        }
+        out
+    }
+
+    fn expect(list: &[(&str, usize)]) -> BTreeMap<String, usize> {
+        list.iter().map(|(f, n)| (f.to_string(), *n)).collect()
+    }
+
+    /// 函式本體（從簽名往後第一個 `{` 起，數到配對的 `}`）。找不到就 panic，不會悄悄變綠
+    fn fn_body(file: &str, sig: &str) -> String {
+        let (_, src) = prod_sources().into_iter().find(|(r, _)| r == file).unwrap_or_else(|| panic!("找不到檔 {file}"));
+        let at = src.find(sig).unwrap_or_else(|| panic!("{file} 找不到 {sig}"));
+        let rest = &src[at..];
+        let open = rest.find('{').unwrap_or_else(|| panic!("{sig} 沒有本體"));
+        let mut depth = 0usize;
+        for (i, c) in rest[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return rest[open..open + i + 1].to_string();
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("{sig} 的大括號沒有配對");
+    }
+
+    /// G1：判斷夥伴名字合不合規，正式碼只問 `is_compliant`。本體 `valid_partner_name` 只在定義處（launch/config.rs）與這個出口各出現一次；
+    /// 舊別名 `usable_name` 不准再有。
+    #[test]
+    fn 守門_名字規則只有一個出口() {
+        assert_eq!(counts(&["valid_partner_name"]), expect(&[("launch/config.rs", 1), ("bridge/name_gate.rs", 1)]), "有人直接呼叫規則本體：請改問 name_gate::is_compliant");
+        assert!(counts(&["usable_name"]).is_empty(), "舊別名 usable_name 已刪除，不准再寫：{:?}", counts(&["usable_name"]));
+    }
+
+    /// G2：規則本體的特徵（中文字範圍）不准在新的檔案再抄一份（Rust 端）。清單只准變少；
+    /// 清單裡除了本體（config.rs）都是「還沒收斂的副本」，已記在 docs/唯一出口.md
+    #[test]
+    fn 守門_規則本體不再抄第二份() {
+        let want = expect(&[
+            ("launch/config.rs", 2),
+            ("bridge/engines/acp_config.rs", 1),
+            ("bridge/engines/grok_adopt.rs", 1),
+            ("bridge/engines/pi_adopt.rs", 1),
+            ("relay.rs", 1),
+        ]);
+        assert_eq!(counts(&["'\\u{4e00}'..='\\u{9fff}'"]), want, "名字規則本體的副本變了：只准變少，要新增請改問 is_compliant；變少請同步改這份清單與 docs/唯一出口.md");
+    }
+
+    /// G3：遠端操作找目標（`find_target`、`live_hits`、`command_target`）不准被命名規則擋住——改名是離開「名字待改」的正路（擁有者裁決二）
+    #[test]
+    fn 守門_找目標不受命名規則擋() {
+        for sig in ["fn find_target(", "fn live_hits(", "fn command_target("] {
+            let body = fn_body("bridge/partner_ops.rs", sig);
+            for bad in ["is_compliant", "valid_partner_name"] {
+                assert!(!body.contains(bad), "{sig} 不准問命名規則（{bad}）：改名目標不受規則擋");
+            }
+        }
+    }
+
+    /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少（3b-3 的限制就是 `==` 漏掉對照表）。
+    /// 新的比對請走 `window_is`／`claude_name_taken`／`live_hits`。清單裡的每一處理由：
+    /// pi 的登記檔（現名對現名）、reopen 收舊 pid 與等新視窗（現名對現名，逐字才對）、
+    /// 喚醒的「已在線上」與「現名與手機給的名字是否不同」（3c-2 要改問對照表，改完清單同步減）
+    #[test]
+    fn 守門_遠端操作比對名字只准經對照表() {
+        let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
+        let mut got = BTreeMap::new();
+        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| r == "bridge/partner_ops.rs" || r.starts_with("bridge/partner_ops/")) {
+            for p in pats {
+                let n = prod.matches(p).count();
+                if n > 0 {
+                    got.insert(format!("{rel} {p}"), n);
+                }
+            }
+        }
+        let want = expect(&[
+            ("bridge/partner_ops.rs == op.name", 1),
+            ("bridge/partner_ops.rs == t.name", 1),
+            ("bridge/partner_ops.rs == new_name", 1),
+            ("bridge/partner_ops.rs != Some(new_name)", 1),
+            ("bridge/partner_ops.rs == Some(name)", 1),
+            ("bridge/partner_ops.rs != op.name", 1),
+        ]);
+        assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_is／claude_name_taken");
+    }
+
+    /// G5：`-n`、`--name`、`--remote-control` 字面（組命令列參數）出現的檔與次數，只准變少。
+    /// 拼 `-n` 的唯一出口是 switch.rs 的 rewrite_args_named 與 resume_name.rs；其他檔是讀參數、比對或測試用字串（見 docs/唯一出口.md）
+    #[test]
+    fn 守門_n字面只准減少() {
+        let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
+        // 前四個檔是唯一出口列 59 登記的；後三個是這次掃出來的，各 1 處：dup_session 只是讀參數看有沒有 --remote-control；forward_selftest 與 worker 是自己啟動 headless 工作者時用固定名字，不是夥伴接回
+        let want = expect(&[
+            ("launch/switch.rs", 6),
+            ("launch/resume_name.rs", 5),
+            ("launch/profiles.rs", 2),
+            ("launch/live_process.rs", 2),
+            ("bridge/dup_session.rs", 1),
+            ("bridge/forward_selftest.rs", 1),
+            ("bridge/worker.rs", 1),
+        ]);
+        assert_eq!(got, want, "「-n」字面的出現處變了：只准變少，要新增請走 rewrite_args_named／resume_name；變少請同步改這份清單");
+    }
+
+    /// G6：重組參數的兩個保險層本體必須自己再驗一次名字（不能因為「出口已經判過」就拿掉）
+    #[test]
+    fn 守門_保險層自己再驗一次名字() {
+        assert!(fn_body("launch/switch.rs", "pub(crate) fn rewrite_args_named(").contains("is_compliant("), "rewrite_args_named 要自己驗名字");
+        assert!(fn_body("launch/resume_name.rs", "pub(crate) fn apply_to_args(").contains("is_compliant("), "apply_to_args 要自己驗名字");
+    }
+
+    /// G7：名字對照表只有一個寫入口：`Core::replace_name_map`（core/names.rs）整份換，再經 `set_names` 給 `PartnerOps` 的副本
+    #[test]
+    fn 守門_對照表只有一個寫入口() {
+        let got = counts(&["replace_name_map(", "name_map.replace(", "set_names("]);
+        let want = expect(&[("bridge/core/names.rs", 4), ("bridge/partner_ops.rs", 1), ("bridge/partner_ops/compact.rs", 1)]);
+        assert_eq!(got, want, "對照表的寫入處變了：只准 core/names.rs 的 replace_name_map 寫，partner_ops 只收 set_names 的快照");
+    }
+
+    /// 守門自己的前提：掃得到本體、掃得到整個 src，且 fn_body 真的切得出本體（避免空集合恆真）
+    #[test]
+    fn 守門_前提成立() {
+        assert!(prod_sources().len() >= 300);
+        assert!(fn_body("bridge/name_gate.rs", "pub fn is_compliant(").contains("valid_partner_name"));
     }
 }

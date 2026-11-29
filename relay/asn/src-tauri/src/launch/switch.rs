@@ -209,7 +209,7 @@ pub(crate) fn rewrite_args_named(args: &[String], session_id: Option<&str>, name
     let plen = program_len(args).min(args.len());
     let rest = &args[plen..];
     // 保險層：名字不合規則就不帶 -n（入口另有檢查，這裡擋住漏網的呼叫）
-    let name_ok = name.is_empty() || super::resume_name::usable_name(name);
+    let name_ok = name.is_empty() || crate::bridge::name_gate::is_compliant(name);
     if !name_ok {
         elog!("[重組參數] 名字不合規則，不帶 -n，--remote-control 保留舊值");
     }
@@ -223,7 +223,7 @@ pub(crate) fn rewrite_args_named(args: &[String], session_id: Option<&str>, name
             break;
         }
         // 名字不合規則就不放進 --remote-control（保留舊值）
-        if !name.is_empty() && super::resume_name::usable_name(name) {
+        if !name.is_empty() && crate::bridge::name_gate::is_compliant(name) {
             // 位置不動，只把值換成目前的名字
             if a == "--remote-control" {
                 kept.extend(["--remote-control".to_string(), name.to_string()]);
@@ -735,7 +735,7 @@ pub(crate) fn run_with(os: &dyn Os, dir: &Path, req: &SwitchRunReq, launch: &dyn
         return fail("check", format!("工作資料夾不存在：{}", target.cwd), "", false);
     }
     // 入口檢查：視窗現在的名字不合規則就不重開（不放名字原文，原因寫 log）
-    if !super::resume_name::usable_name(&target.name) {
+    if !crate::bridge::name_gate::is_compliant(&target.name) {
         elog!("[換模型] 視窗名字不合規則，不重開：對話 {}", target.session_id);
         return fail("check", super::resume_name::NAME_RULE_TEXT, "", false);
     }
