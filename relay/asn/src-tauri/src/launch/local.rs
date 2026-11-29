@@ -299,11 +299,15 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
 ///
 /// 回 (視窗 PID, 實際用的名字)：名字問 `resume_name` 出口（對話現名優先，#2493），可能和 `name`（存檔名）不同；
 /// 視窗標題、「正在開」登記、等上線都要用回的名字
-pub fn start_resumed_window(config: &super::config::LaunchConfig, name: &str, cwd: &str, session: &str, perm: &[String], hidden: bool) -> Result<(u32, String), String> {
+pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Path, name: &str, cwd: &str, session: &str, perm: &[String], hidden: bool) -> Result<(u32, String), String> {
     let plan = plan_resumed_window(config, None, name, cwd, session, perm)?;
     let used = plan.rn.name.clone();
-    // 現名可能和存檔名不同：開之前用現名再查一次，被另一段對話的活視窗用著就不開第二個同名視窗
-    super::resume_name::ensure_name_free(&super::resume_name::live_windows_real(), &used, session)?;
+    // 現名可能和存檔名不同：開之前用現名再查一次，被另一段對話的活視窗用著就不開第二個同名視窗。
+    // 名單顯示開關打開之後，活視窗的 ASN 用的名字也算佔用（`live_seen_as`；存檔 `work_dir` 只在開關開著時才讀，關著只比現名）
+    let show = crate::bridge::name_gate::display_effective();
+    let known = show.then(|| crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), crate::heartbeat::now_ms()));
+    let live = super::resume_name::live_seen_as(super::resume_name::live_windows_real(), &used, show, |sid| known.as_ref().and_then(|k| k.last_good_for(sid)));
+    super::resume_name::ensure_name_free(&live, &used, session)?;
     let req = &plan;
     super::pretrust::ensure_claude_cwd_trusted("claude", &req.cwd);
     // 別條路（本人喚醒、開機接回、終端服務中斷接回）剛開了同一位、還沒上線：不開第二個。開失敗要解除，不然本人之後手動喚醒會被擋
