@@ -51,7 +51,7 @@ export const AsnReloginDrawer = {
         </template>
       </div>
       <div class="m-rl-btns">
-        <asn-button v-for="b in buttons" :key="b.key" :class="'m-rl-' + b.key" :level="b.key === 'next' ? 'primary' : 'secondary'" :disabled="!b.on" @click="flow.press(b.key)">{{ b.text }}</asn-button>
+        <asn-button v-for="b in buttons" :key="b.key" :class="'m-rl-' + b.key" :level="b.key === 'next' && b.on ? 'primary' : 'secondary'" :disabled="!b.on" @click="flow.press(b.key)">{{ b.text }}</asn-button>
       </div>
     </section>
   </div>`,

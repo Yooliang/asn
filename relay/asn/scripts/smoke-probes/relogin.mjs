@@ -1,31 +1,36 @@
-// 冒煙探測「手機重新登入 Claude 檢查」（probe.relogin，#1512 C、#1592）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 那台電腦回報 Claude 登入失效時，設定的「帳號」頁：帳號卡標「登入已失效」、名單上方有提示、那台電腦的列有黃色「重新登入」鈕（安裝入口的總開關關著也有；設備詳情已沒有帳號，#1860）；
-// 按了只進確認（確認字寫明登入網址送到這支手機、登入正常會告訴你不需要重新登入），按「確認重新登入」才送出要求
-// （同一個 setup_remote_request，帶那台的節點與 mode: relogin）。另一台沒回報失效的：沒有這顆。全部用真的點擊（__smokeInput）。
+// 冒煙探測「手機重新登入 Claude 檢查」（probe.relogin，#1512 C、#1592、#2557）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+// 那台電腦回報 Claude 登入失效時，設定的「帳號」頁：帳號卡標「登入已失效」、名單上方有提示、那台電腦的列整列標黃、有黃色「重新登入」鈕（安裝入口的總開關關著也有；設備詳情已沒有帳號，#1860）；
+// 按了開專屬抽屜並送出要求（同一個 setup_remote_request，帶那台的節點與 mode: relogin）。抽屜每一步同高、最下方三顆等寬按鈕。
+// 另一台沒回報失效的：沒有這顆。全部用真的點擊（__smokeInput）。
 // 情境（probe.relogin 的值）：
-//   base     送出的要求帶對的欄位，不亂帶
-//   failed   電腦回報失敗（沒安裝 Claude Code）：結果用 role="alert"、加框、捲到看得見，寫出原因與下一步
-//   wait     電腦還沒來取（它跟著 60 秒一次的在線回報才來取）：送出 25 秒時還要說「等這台電腦來取」，不能說沒有回應
-//   noreply  電腦一直沒接手：超過 90 秒才顯示「這台電腦沒有回應」並結束
+//   base     走完一趟：登入頁到了→貼授權碼→送出（帶對的欄位）→「先關掉」；不另外跳「有程式在向你要密碼」
+//   failed   電腦回報失敗（沒安裝 Claude Code）：失敗畫面寫原因與下一步，「上一步」灰、有「重來」
+//   wait     電腦還沒來取（它跟著 60 秒一次的在線回報才來取）：送出 25 秒時還在第 1 步；系統返回鍵關掉抽屜、留在帳號頁
+//   noreply  電腦一直沒接手：超過 90 秒才顯示「這台電腦沒有回應」
 //   （等待時間用「注入腳本把這個頁面的 Date.now 往前推」縮短，只在探測自己的頁面生效；點擊都是真的，正式程式沒有任何可改等待時間的入口）
-//   healthy  電腦回報目前登入正常：顯示「不需要重新登入」，不是警示
-//   already  後台說已經有進行中的要求：明說，再顯示它的狀態
+//   healthy  電腦回報目前登入正常：顯示「不需要重新登入」
+//   already  後台說已經有進行中的要求：第 1 步明說
 // 探測原始碼是字串，裡面不寫反斜線
 
 export const NOT_INSTALLED = '這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」'
 export const LOGIN_OK = '這台電腦的 Claude 目前登入正常，不需要重新登入'
+const REQUEST = { id: '11111111-1111-4111-8111-111111111111', node_name: '辦公室', program: 'Claude Code 登入', purpose: '示範', fingerprint: 'c156-67ee', link: 'https://claude.com/cai/oauth/authorize?code=true', link_host: 'claude.com', seconds_left: 523 }
 
 export const reloginProbeSource = (kind = 'base') => `(async () => {
   const KIND = ${JSON.stringify(kind)};
+  const REQUEST = ${JSON.stringify(REQUEST)};
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
   const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
   const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 400) };
   const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); await real({ click: at(el) }) };
   const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const sent = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'setup_remote_request');
-  const prog = () => [...document.querySelectorAll('.m-dv-prog.m-dv-devconfirm')].find(vis);
-  const inView = el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight };
+  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  const drawer = () => [...document.querySelectorAll('.m-rl')].find(vis);
+  const stepIs = (step, n) => wait(() => { const d = drawer(); return d && d.dataset.step === step ? d : null }, n);
+  const buttons = () => [...drawer().querySelectorAll('.m-rl-btns button')];
+  const bottom = () => buttons().map(b => b.disabled ? '(' + b.textContent.trim() + ')' : b.textContent.trim()).join(' ');
+  const shape = () => { const d = drawer().getBoundingClientRect(); const w = buttons().map(b => Math.round(b.getBoundingClientRect().width)); return { h: Math.round(d.height), w, y: Math.round(buttons()[0].getBoundingClientRect().top), inside: buttons().every(b => { const r = b.getBoundingClientRect(); return r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth }) } };
   // #1860：設備詳情沒有帳號了，重新登入改從設定的「帳號」頁進：帳號卡上標「登入已失效」，辦公室那一列有黃色「重新登入」鈕
   const btn = await wait(() => [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && b.textContent.includes('帳號')));
   if (!btn) return { ok: false, why: '找不到設定裡的「帳號」' };
@@ -42,66 +47,83 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   const relogin = await wait(() => [...document.querySelectorAll('.m-dv-my .m-dv-dev.relogin')].find(vis), 200);   // 帳號回報讀回來才有入口：全套並行跑時比較慢，多等一點
   if (!relogin) return { ok: false, why: '那台回報 Claude 登入失效，帳號頁卻沒有「重新登入」鈕' };
   if (relogin.textContent.trim() !== '重新登入') return { ok: false, why: '按鈕的字不對：' + relogin.textContent };
+  const row = relogin.closest('.m-dv-devrow');
+  if (!row.classList.contains('lost') || getComputedStyle(row).borderTopWidth === '0px' || !row.textContent.includes('登入已失效，信先扣著')) return { ok: false, why: '失效那一列沒有整列標黃、寫明信先扣著：' + row.textContent };
   if ([...document.querySelectorAll('.m-dv-my .m-btn, .m-dv-my button')].filter(vis).some(b => b.textContent.includes('安裝並登入'))) return { ok: false, why: '安裝入口的總開關關著，不該出現「從手機安裝並登入」' };
   await tap(relogin);
-  const dlg = await wait(() => [...document.querySelectorAll('.m-dv-confirm')].find(vis));
-  if (!dlg) return { ok: false, why: '按了沒有進確認' };
-  if (sent().length) return { ok: false, why: '按鈕不能直接送出，要先確認' };
-  const dt = dlg.textContent;
-  if (!dt.includes('重新登入 Claude 嗎') || !dt.includes('那台電腦會把登入網址送到這支手機') || !dt.includes('如果那台目前登入正常，會告訴你不需要重新登入')) return { ok: false, why: '確認字沒寫清楚（要寫登入網址送到這支手機、登入正常會告訴你不需要重新登入）：' + dt.slice(0, 120) };
-  if (dt.includes('允許從手機替這台安裝並登入')) return { ok: false, why: '重新登入不受安裝開關限制，確認字不該要求打開它' };
-  const yes = [...dlg.querySelectorAll('.m-btn')].find(b => b.textContent.trim() === '確認重新登入');
-  if (!yes) return { ok: false, why: '找不到「確認重新登入」' };
-  await tap(yes);
-  if (!(await wait(() => sent().length === 1))) return { ok: false, why: '按了確認沒有送出要求（或送了不只一次）：' + sent().length };
-  const args = sent()[0][1] || {};
+  const first = await stepIs('prepare', 30) || drawer();
+  if (!first) return { ok: false, why: '按了沒有開重新登入抽屜' };
+  if (!(await wait(() => calls('setup_remote_request').length === 1))) return { ok: false, why: '開抽屜沒有送出要求（或送了不只一次）：' + calls('setup_remote_request').length };
+  const args = calls('setup_remote_request')[0][1] || {};
   if (JSON.stringify(Object.keys(args).sort()) !== JSON.stringify(['mode', 'node']) || args.node !== 'Q' || args.mode !== 'relogin') return { ok: false, why: '要求只帶那台的節點與 mode: relogin，不帶別的：' + JSON.stringify(args) };
-  if (KIND === 'failed') {
-    const p = await wait(() => { const e = prog(); return e && e.getAttribute('role') === 'alert' ? e : null }, 80);
-    if (!p) return { ok: false, why: '電腦回報失敗，手機沒有出現 role=alert 的結果：' + (prog()?.outerHTML ?? '沒有結果區').slice(0, 160) };
-    if (!p.textContent.includes('這台電腦還沒安裝 Claude Code') || !p.textContent.includes('打開「允許從手機安裝並登入」')) return { ok: false, why: '失敗的原因與下一步沒寫出來：' + p.textContent };
-    if (!p.classList.contains('fail') || getComputedStyle(p).borderTopWidth === '0px') return { ok: false, why: '失敗的結果沒有加框，不夠醒目' };
-    await sleep(900);
-    if (!inView(p)) return { ok: false, why: '失敗的結果不在看得見的地方' };
+  if (!drawer().textContent.includes('辦公室 重新登入 Claude')) return { ok: false, why: '抽屜標題不對：' + drawer().textContent.slice(0, 60) };
+  const base = shape();
+  if (!base.inside || new Set(base.w).size > 2 || Math.max(...base.w) - Math.min(...base.w) > 1) return { ok: false, why: '三顆按鈕要等寬、都在畫面內：' + JSON.stringify(base) };
+  const same = label => { const s = shape(); return Math.abs(s.h - base.h) <= 1 && Math.abs(s.y - base.y) <= 1 ? '' : label + '：抽屜高度或按鈕位置跟第 1 步不一樣 ' + JSON.stringify([base, s]) };
+  if (KIND === 'base') {
+    if (bottom() !== '取消 (上一步) (下一步)') return { ok: false, why: '第 1 步的按鈕：' + bottom() };
+    globalThis.__smokeOverride = { android_secret_pending: { requests: [REQUEST] } };
+    if (!(await stepIs('open', 100))) return { ok: false, why: '登入頁到了沒有自動到第 2 步：' + drawer()?.textContent };
+    if (bottom() !== '取消 (上一步) 下一步') return { ok: false, why: '第 2 步的按鈕：' + bottom() };
+    const t = drawer().textContent;
+    if (!t.includes('開啟登入頁') || !t.includes('claude.com') || !t.includes('c156-67ee') || !t.includes('剩 ')) return { ok: false, why: '第 2 步少了開啟登入頁或「網域・核對碼・剩餘時間」：' + t };
+    if (same('第 2 步')) return { ok: false, why: same('第 2 步') };
+    await tap(buttons()[2]);
+    if (!(await stepIs('code'))) return { ok: false, why: '下一步沒有到貼授權碼' };
+    if (bottom() !== '取消 上一步 下一步') return { ok: false, why: '第 3 步的按鈕：' + bottom() };
+    if (same('第 3 步')) return { ok: false, why: same('第 3 步') };
+    const input = drawer().querySelector('input');
+    if (!input || input.type !== 'password' || !drawer().textContent.includes('從剪貼簿貼上')) return { ok: false, why: '第 3 步少了輸入框或「從剪貼簿貼上」' };
+    input.value = 'SMOKE-CODE'; input.dispatchEvent(new Event('input'));
+    await sleep(100);
+    await tap(buttons()[2]);
+    if (!(await stepIs('signing'))) return { ok: false, why: '送出後沒有到第 4 步：' + drawer()?.textContent };
+    const sentCode = calls('android_secret_reply');
+    if (sentCode.length !== 1 || sentCode[0][1].id !== REQUEST.id || sentCode[0][1].secret !== 'SMOKE-CODE') return { ok: false, why: '授權碼沒有照實送出一次' };
+    if (bottom() !== '先關掉 (上一步) (下一步)') return { ok: false, why: '第 4 步的按鈕：' + bottom() };
+    if (same('第 4 步')) return { ok: false, why: same('第 4 步') };
+    if ([...document.querySelectorAll('.m-ops-h')].some(h => vis(h) && h.textContent.includes('有程式在向你要密碼'))) return { ok: false, why: '抽屜管的請求又跳了一般的密碼框' };
+    await tap(buttons()[0]);
+    if (!(await wait(() => !drawer()))) return { ok: false, why: '「先關掉」沒有關掉抽屜' };
+    if (calls('android_secret_reply').length !== 1) return { ok: false, why: '「先關掉」不該回絕請求' };
+    // 截圖要留抽屜：再開一次，會接回進行中的第 4 步
+    await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .m-dv-dev.relogin')].find(vis)));
+    if (!(await stepIs('signing'))) return { ok: false, why: '再按「重新登入」沒有接回進行中的那一步' };
+  } else if (KIND === 'failed') {
+    if (!(await stepIs('fail', 100))) return { ok: false, why: '電腦回報失敗，抽屜沒有到失敗畫面：' + drawer()?.textContent };
+    const t = drawer().textContent;
+    if (!t.includes('沒登入成功') || !t.includes('這台電腦還沒安裝 Claude Code') || !t.includes('打開「允許從手機安裝並登入」')) return { ok: false, why: '失敗的原因與下一步沒寫出來：' + t };
+    if (bottom() !== '取消 (上一步) 重來') return { ok: false, why: '失敗畫面的按鈕：' + bottom() };
+    if (same('失敗畫面')) return { ok: false, why: same('失敗畫面') };
   } else if (KIND === 'noreply') {
-    const waiting = await wait(() => prog(), 30);
-    if (!waiting || waiting.getAttribute('role') !== 'status' || !waiting.textContent.includes('要求已送出')) return { ok: false, why: '剛送出時應該是等電腦接手的狀態（role=status）：' + (waiting?.textContent ?? '沒有結果區') };
-    await sleep(4000);   // 查狀態每 5 秒一次：這時剛好等到下一輪之前，調快時鐘後馬上就會查到
-    if (!prog() || prog().getAttribute('role') !== 'status') return { ok: false, why: '還沒到 90 秒就不該結束：' + (prog()?.textContent ?? '') };
-    // 調快時鐘 91 秒（不真的等）：下一輪查狀態（每 5 秒）就該看到「沒有回應」
+    await sleep(4000);
+    if (!(await stepIs('prepare', 5))) return { ok: false, why: '還沒到 90 秒就不該結束：' + drawer()?.textContent };
+    // 調快時鐘 91 秒（不真的等）：下一輪查狀態就該看到「沒有回應」
     const realNow = Date.now.bind(Date);
     Date.now = () => realNow() + 91000;
-    // 先把畫面捲到最上面，結果出來後要自己捲回看得見的地方
-    for (let e = prog(); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1) e.scrollTop = 0;
-    const p = await wait(() => { const e = prog(); return e && e.getAttribute('role') === 'alert' ? e : null }, 100);
+    const d = await stepIs('fail', 80);
     Date.now = realNow;
-    if (!p) return { ok: false, why: '送出超過 90 秒電腦都沒接手，手機沒有說沒有回應：' + (prog()?.textContent ?? '沒有結果區') };
-    if (!p.textContent.includes('這台電腦沒有回應，請確認它的 ASN 開著，稍後再試')) return { ok: false, why: '沒有回應的說明不對：' + p.textContent };
-    await sleep(900);
-    if (!inView(p)) return { ok: false, why: '失敗的結果不在看得見的地方' };
-    if (![...p.querySelectorAll('.m-btn')].some(b => b.textContent.trim() === '關閉')) return { ok: false, why: '結束後要有「關閉」' };
+    if (!d) return { ok: false, why: '送出超過 90 秒電腦都沒接手，抽屜沒有說沒有回應：' + drawer()?.textContent };
+    if (!d.textContent.includes('這台電腦沒有回應，請確認它的 ASN 開著，稍後再試')) return { ok: false, why: '沒有回應的說明不對：' + d.textContent };
   } else if (KIND === 'wait') {
-    const waiting = await wait(() => prog(), 30);
-    if (!waiting) return { ok: false, why: '送出後沒有結果區' };
-    await sleep(4000);
-    // 調快時鐘 25 秒：電腦還沒來取是正常的（它每 60 秒才回報一次），不能說沒有回應
     const realNow = Date.now.bind(Date);
     Date.now = () => realNow() + 25000;
-    await sleep(2500);   // 等下一輪查狀態（每 5 秒）跑過
+    await sleep(3500);   // 等下一輪查狀態跑過
     Date.now = realNow;
-    const p = prog();
-    if (!p || p.getAttribute('role') !== 'status' || !p.textContent.includes('等這台電腦來取（最多約 1 分鐘）')) return { ok: false, why: '送出 25 秒時應該還在等電腦來取，不該結束或說沒有回應：' + (p?.textContent ?? '沒有結果區') };
-    if (p.textContent.includes('沒有回應')) return { ok: false, why: '送出才 25 秒就說沒有回應' };
+    const d = drawer();
+    if (!d || d.dataset.step !== 'prepare' || !d.textContent.includes('約 1 分鐘')) return { ok: false, why: '送出 25 秒時應該還在等電腦：' + (d?.textContent ?? '沒有抽屜') };
+    history.back();   // 系統返回鍵
+    if (!(await wait(() => !drawer()))) return { ok: false, why: '返回鍵沒有關掉抽屜' };
+    if (![...document.querySelectorAll('.m-dv-my')].some(vis)) return { ok: false, why: '返回鍵應該只關抽屜、留在帳號頁' };
+    await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .m-dv-dev.relogin')].find(vis)));
+    if (!(await stepIs('prepare'))) return { ok: false, why: '關掉後再按沒有重新開抽屜' };
   } else if (KIND === 'healthy') {
-    const p = await wait(() => { const e = prog(); return e && e.textContent.includes('不需要重新登入') ? e : null }, 80);
-    if (!p) return { ok: false, why: '電腦回報登入正常，手機沒有說不需要重新登入：' + (prog()?.textContent ?? '沒有結果區') };
-    if (p.getAttribute('role') === 'alert' || p.classList.contains('fail')) return { ok: false, why: '登入正常不是失敗，不該用警示顯示' };
-    if (!p.querySelector('b.ok')) return { ok: false, why: '登入正常應該用成功的樣式' };
-    if (!p.textContent.includes('這台電腦的 Claude 目前登入正常，不需要重新登入')) return { ok: false, why: '文字不對：' + p.textContent };
+    const d = await stepIs('ok', 100);
+    if (!d || !d.textContent.includes('不需要重新登入') || !d.textContent.includes('這台電腦的 Claude 目前登入正常，不需要重新登入')) return { ok: false, why: '電腦回報登入正常，抽屜沒有說不需要重新登入：' + drawer()?.textContent };
+    if (d.textContent.includes('扣著的信開始送出')) return { ok: false, why: '沒有重新登入就不該說扣著的信開始送出' };
+    if (bottom() !== '(取消) (上一步) 完成') return { ok: false, why: '完成畫面的按鈕：' + bottom() };
   } else if (KIND === 'already') {
-    const p = await wait(() => { const e = prog(); return e && e.textContent.includes('這台電腦已經有一個進行中的要求') ? e : null }, 80);
-    if (!p) return { ok: false, why: '後台說已經有進行中的要求，手機沒有明說：' + (prog()?.textContent ?? '沒有結果區') };
-    if (!(await wait(() => prog() && prog().textContent.includes('已接手'), 80))) return { ok: false, why: '明說之後還要顯示它的狀態（已接手）：' + prog().textContent };
+    if (!(await wait(() => drawer() && drawer().textContent.includes('這台電腦已經有一個進行中的要求'), 80))) return { ok: false, why: '後台說已經有進行中的要求，抽屜沒有明說：' + drawer()?.textContent };
   }
   if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
   return { ok: true, why: '' };
@@ -145,6 +167,6 @@ export default {
     const reportedAt = new Date(Math.floor((Date.now() - 5 * 60_000) / 60_000) * 60_000).toISOString()
     const kind = typeof scenario.state.relogin === 'string' ? scenario.state.relogin : 'base'
     const request = kind === 'already' ? { ok: true, already: true, state: 'taken' } : { ok: true }
-    return { android_acct_list: { ...list, values: { ...list.values, Q: { ...q, reported_at: reportedAt, accounts } } }, setup_remote_request: request, setup_remote_status: statusOf(kind) }
+    return { android_acct_list: { ...list, values: { ...list.values, Q: { ...q, reported_at: reportedAt, accounts } } }, setup_remote_request: request, setup_remote_status: statusOf(kind), android_secret_pending: { requests: [] }, android_secret_reply: { ok: true } }
   },
 }

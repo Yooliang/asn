@@ -133,4 +133,5 @@ test('#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它�
   assert.match(m, /go\(\{ tab: nav\.tab, sheet: 'relogin' \}\)/)
   assert.match(m, /watch\(\(\) => nav\.sheet, s => \{ if \(s !== 'relogin'\) void reloginDrawer\.dismiss\(\) \}\)/)
   assert.match(m, /if \(!on && nav\.sheet === 'relogin'\) history\.back\(\)/)
+  assert.doesNotMatch(m, /acctReloginHere|RELOGIN_TEXT/, '拿掉的名稱不能留在 setup 的回傳裡（整頁會掛不起來）')
 })
