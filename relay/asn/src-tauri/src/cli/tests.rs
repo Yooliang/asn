@@ -89,6 +89,7 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
         unattended: false,
         inbox_name: None,
         cmd_prefix: Some("/x/asn-cli".into()),
+        show_effective: crate::bridge::name_gate::display_effective(),
     };
     Fx { _d: d, home, env, window_alive: flag }
 }

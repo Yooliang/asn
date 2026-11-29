@@ -186,7 +186,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 let v = rl.api(&format!("inbox&agent={q}"), None).await?;
                 let mut ids: Vec<String> = vec![];
                 for m in v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default() {
-                    if m.get("to_agent").and_then(Value::as_str) != Some(me.name.as_str()) {
+                    if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| crate::bridge::name_gate::same_name(t, &me.name)) {
                         continue; // 後端已過濾；這裡再擋一次，不是寄給本視窗的絕不印、不 ack
                     }
                     let Some(mid) = m.get("id").and_then(Value::as_str).map(String::from) else { continue };

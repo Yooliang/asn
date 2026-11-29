@@ -2,6 +2,7 @@
 //! worker／CLI 回報的視窗現名換回來用 [`Core::effective_of_raw`]。判斷與資料結構在 `bridge/name_map.rs`。
 //! 名單顯示開關（`name_gate::display_effective`）關著時表是空的，兩個查詢都原樣回傳。
 use super::*;
+use crate::bridge::name_files;
 use crate::bridge::name_map::pairs_for;
 
 impl Core {
@@ -10,6 +11,22 @@ impl Core {
         let created = self.created.clone();
         let pairs = pairs_for(&self.claude_roster, |w| self.prior_good(w.pid, created(w.pid), w.session_id.as_deref()), self.show_effective);
         self.replace_name_map(pairs);
+        self.write_name_files();
+    }
+
+    /// 把這一輪的對照寫成給視窗裡 asn-cli 讀的對照檔（唯一的寫入口在 `name_files::sync`）。
+    /// 開關關著、表是空的：entries 是空的，殘檔會被清掉。寫失敗只記 log（同一個原因記一次），不影響送達
+    fn write_name_files(&mut self) {
+        let entries = name_files::entries_for(&self.claude_roster, &self.name_map);
+        match name_files::sync(&self.cfg.work_dir, &entries) {
+            Ok(()) => self.name_files_err = None,
+            Err(e) => {
+                if self.name_files_err.as_deref() != Some(e.as_str()) {
+                    self.log.line(&format!("name files not written (windows keep using their own names): {e}"));
+                }
+                self.name_files_err = Some(e);
+            }
+        }
     }
 
     /// 對照表的唯一寫入口（別處不准直接寫 `name_map`）

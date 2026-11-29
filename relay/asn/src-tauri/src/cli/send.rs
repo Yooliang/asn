@@ -213,7 +213,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let id = identity(env, true)?;
     let me = find_caller(env, "寄信")?; // 先認人，再計次、再寄
     // 同節點可以寄（例如寄給本機的 ASN）：信經後端回到本機橋，照一般信轉交。只擋「寄給自己這個視窗」
-    if to_node == id.node && to_agent == me.name {
+    if to_node == id.node && !to_agent.is_empty() && me.is_me(&to_agent) {
         return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
     }
     let now = crate::heartbeat::now_ms();
@@ -261,7 +261,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                         Fail::new(4, window_fallback_error(&e, &to_node, &id.node, &c))
                     }
                 })?;
-                if w == me.name {
+                if me.is_me(&w) {
                     return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
                 }
                 (to_node, to_agent) = (id.node.clone(), w);
