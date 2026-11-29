@@ -74,7 +74,8 @@ export function checkAlive(opts, deps) {
   const notify = (cause, reason, message) => {
     const first = !alreadyAlerted(opts, deps, cause)
     alerts.raise(cause, reason, message)
-    if (first) deps.log(`巡檢告警（${cause}／${reason}）：${message}`)  }
+    if (first) deps.log(`巡檢告警（${cause}／${reason}）：${message}`)
+  }
 
   const markerPath = restartMarkerPathOf(opts)
   const hasMarker = () => deps.exists(markerPath)
