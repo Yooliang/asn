@@ -3,10 +3,10 @@
 // 防線分三層：
 //   1. 啟動時不掛主控台（auto_publish.mjs 的 startDaemon），收不到關閉事件；
 //   2. 仍收到結束訊號時，先寫 daemon-stopped 告警再結束；
-//   3. 被 /F 強砍時程式來不及寫任何東西，靠排程每 10 分鐘跑 --check-alive：pid 不在或心跳過期就寫告警、貼群組並重啟。
-// 告警與群組文案一律是固定句，不放任何子程序或檔案裡的原文。
+//   3. 被 /F 強砍時程式來不及寫任何東西，靠排程每 10 分鐘跑 --check-alive：pid 不在或心跳過期就寫告警並重啟。
+// 群組通知由 ASN 電腦版讀告警檔代寄（#2440），這裡不貼群組。告警文案一律是固定句，不放任何子程序或檔案裡的原文。
 import path from 'node:path'
-import { makeAlerts, alertPathOf, pidFileOf, parseLock, atomicWrite, makePost } from './auto_publish.mjs'
+import { makeAlerts, alertPathOf, pidFileOf, parseLock, atomicWrite } from './auto_publish.mjs'
 import { STALE_MS } from './auto_publish_core.mjs'
 
 export const HEARTBEAT_FILE = 'auto-publish.heartbeat'
@@ -70,15 +70,11 @@ function publishInFlight(opts, deps) {
 //          restarted（沒在跑，已告警並重新啟動）、start-failed（沒在跑，重啟失敗）
 export function checkAlive(opts, deps) {
   const alerts = makeAlerts(opts, deps)
-  const post = makePost(opts, deps, alerts)
+  // 巡檢只寫告警檔與 log；群組通知由 ASN 電腦版讀告警檔代寄（#2440），這裡不再自己貼群組
   const notify = (cause, reason, message) => {
     const first = !alreadyAlerted(opts, deps, cause)
     alerts.raise(cause, reason, message)
-    if (first) {
-      // 巡檢不在 Claude 視窗底下，asn-cli 可能寄不出；寄不出就把原文寫進 log（告警檔也已記）。不另寫 post-failed：它的固定句是叫人跑 --post-pending，而這種訊息不在待貼佇列裡
-      if (!post(message, { noAlert: true })) deps.log(`巡檢的群組通知沒貼成，原文：${message}`)
-    }
-  }
+    if (first) deps.log(`巡檢告警（${cause}／${reason}）：${message}`)  }
 
   const markerPath = restartMarkerPathOf(opts)
   const hasMarker = () => deps.exists(markerPath)
@@ -106,7 +102,13 @@ export function checkAlive(opts, deps) {
     return { code: 0, outcome: 'stuck', msg: STUCK_MESSAGE }
   }
 
-  notify('daemon-dead', 'not-running', DEAD_MESSAGE)
+  // daemon-stopped 還是 active＝上一次是收到結束訊號才停的，那一筆告警已經代表這次停機；
+  // 不再另寫 daemon-dead，免得同一次停機通知兩則（#2440）。被 /F 強砍沒有 daemon-stopped，照舊由 daemon-dead 負責
+  if (readJson(deps, alertPathOf(opts))?.alerts?.['daemon-stopped']?.status === 'active') {
+    deps.log('巡檢：常駐程式不在，但 daemon-stopped 告警仍有效（上一次是收到結束訊號而停），不另寫 daemon-dead')
+  } else {
+    notify('daemon-dead', 'not-running', DEAD_MESSAGE)
+  }
   // 上一次巡檢重啟過、之後一直沒看到它活著（標記還在），這次又不在：重啟沒有成功，升成 daemon-start-failed
   const retry = hasMarker()
   if (retry) {
