@@ -472,7 +472,33 @@ pub fn decide(taken: &mut HashMap<String, (String, Instant)>, id: &str, allowed:
 pub async fn report(relay: &Relay, list: &[AccountInfo], codex: Option<&CodexLogin>, claude_windows: &HashMap<String, Vec<Value>>, grok: &[crate::grok_accounts::GrokAccount], codex_windows: &[Value], gemini: &[Value], login_failed: bool, sub: (Option<String>, Sub), log: &impl Fn(String)) -> Result<Value, String> {
     let extras = crate::quota_readers::report_extras(crate::heartbeat::now_ms() as i64);
     let attempts = with_reader_rows(with_sub_state(with_login_failed(report_attempts(list, codex, claude_windows, grok, codex_windows, gemini), login_failed), sub.0.as_deref(), sub.1), &extras);
-    send_attempts(attempts, |body| relay.api("acct_report", Some(body)), log).await
+    let r = send_attempts(attempts, |body| relay.api("acct_report", Some(body)), log).await;
+    // 後台把壞的帳號丟掉、其餘照收（#2510）：回的還是成功，只記一行 log（筆數與原因代碼），不當失敗、不停用回報，下一輪照常
+    if let Ok(v) = &r {
+        if let Some(line) = dropped_line(v) {
+            log(line);
+        }
+    }
+    r
+}
+
+/// 後台回應裡 `dropped`（被丟掉的帳號）有東西時的一行 log：只寫筆數與原因代碼，**不寫** email 或廠牌原文（#2510）。
+/// 原因代碼只收小寫英文字母與底線、最多 24 字，其餘一律記成 `other`（後台是外來資料，不信它）。沒有被丟的回 None。
+pub fn dropped_line(resp: &Value) -> Option<String> {
+    let n = resp["dropped"].as_array().map_or(0, |a| a.len());
+    if n == 0 {
+        return None;
+    }
+    let mut counts: Vec<(String, usize)> = vec![];
+    for i in 0..n {
+        let code = resp["dropped_reasons"][i].as_str().filter(|c| !c.is_empty() && c.len() <= 24 && c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')).unwrap_or("other");
+        match counts.iter_mut().find(|(c, _)| c == code) {
+            Some((_, k)) => *k += 1,
+            None => counts.push((code.to_string(), 1)),
+        }
+    }
+    let why: Vec<String> = counts.into_iter().map(|(c, k)| format!("{c}×{k}")).collect();
+    Some(format!("帳號回報有 {n} 筆被後台略過（原因：{}），其餘照常收下", why.join("、")))
 }
 
 /// 定時回報：失敗也繼續，下一輪再試。紀錄在 tick 裡留
@@ -814,6 +840,52 @@ mod tests {
         assert_eq!(l.line(&ok).unwrap(), "帳號回報恢復（之前連續失敗 13 次）");
         assert_eq!(l.line(&ok), None);
         assert!(l.line(&bad).unwrap().contains("連續第 1 次"), "恢復後重新算");
+    }
+
+    #[test]
+    fn 後台丟掉壞帳號_只記一行筆數與原因代碼_不寫帳號原文() {
+        assert_eq!(dropped_line(&json!({ "ok": true, "count": 2 })), None, "沒丟就不記");
+        assert_eq!(dropped_line(&json!({ "ok": true, "dropped": [], "dropped_reasons": [] })), None);
+        let l = dropped_line(&json!({ "ok": true, "count": 2, "dropped": ["claude/secret@x.test", "openai/o@x.test", ""], "dropped_reasons": ["bad_email", "bad_vendor", "bad_email"] })).unwrap();
+        assert_eq!(l, "帳號回報有 3 筆被後台略過（原因：bad_email×2、bad_vendor×1），其餘照常收下");
+        assert!(!l.contains("secret") && !l.contains("x.test") && !l.contains("claude"), "不寫原文：{l}");
+        // 舊後台沒有 dropped_reasons、或帶了怪值：記成 other，不把後台給的字串原樣寫進 log
+        let o = dropped_line(&json!({ "dropped": ["a", "b"], "dropped_reasons": ["BAD EMAIL\nx", 5] })).unwrap();
+        assert_eq!(o, "帳號回報有 2 筆被後台略過（原因：other×2），其餘照常收下");
+    }
+
+    #[tokio::test]
+    async fn 收到_dropped_或錯誤_都不停用回報_下一輪照常() {
+        // 成功但有 dropped：send_attempts 只送一次、回成功（不當失敗、不退一步重送）
+        let sent = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let s2 = sent.clone();
+        let attempts = vec![json!({ "accounts": [{ "vendor": "claude" }, { "vendor": "gemini" }] }), json!({ "accounts": [{ "vendor": "claude" }] })];
+        let r = send_attempts(
+            attempts,
+            move |_| {
+                s2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async { Ok::<Value, String>(json!({ "ok": true, "count": 1, "dropped": ["gemini/x"], "dropped_reasons": ["bad_email"] })) }
+            },
+            |_| panic!("成功不該有退一步的 log"),
+        )
+        .await;
+        assert!(r.is_ok());
+        assert_eq!(sent.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // 回報紀錄：成功（含有 dropped）不算失敗、不累計連續失敗
+        let mut l = ReportLog::new();
+        assert_eq!(l.line(&r), None);
+        // 迴圈：每一輪不管回成功（有 dropped）或 400 都繼續跑下一輪（沒有任何「永久停用」的旗標）
+        let n = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let n2 = n.clone();
+        let tick = move || {
+            let k = n2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async move {
+                if k % 2 == 0 { Ok(json!({ "ok": true, "dropped": ["x"] })) } else { Err("acct_report HTTP 400 bad_request".to_string()) }
+            }
+        };
+        let run = report_loop(std::time::Duration::from_millis(1), std::time::Duration::from_millis(1), tick);
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(500), run).await;
+        assert!(n.load(std::sync::atomic::Ordering::SeqCst) >= 4, "有 dropped 與 400 之後都還在跑");
     }
 
     #[tokio::test]

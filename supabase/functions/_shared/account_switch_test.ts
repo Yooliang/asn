@@ -1,6 +1,6 @@
 // 執行：cd supabase/functions && deno test -A _shared/
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { ACCT_ACTIONS, type AcctDeps, cleanEmail, handleAcctAction, parseReport, parseSwitch, parseUsableAt } from "./account_switch.ts";
+import { ACCT_ACTIONS, type AcctDeps, cleanEmail, handleAcctAction, parseReport, parseReportEntries, parseSwitch, parseUsableAt } from "./account_switch.ts";
 
 type Call = { fn: string; args: Record<string, unknown> };
 function fakeDeps(answer: (c: Call) => unknown = () => ({ id: "11111111-1111-1111-1111-111111111111", bell_topic: "bell-W" })) {
@@ -37,11 +37,35 @@ Deno.test("parseReport：每筆只留四個欄位，權杖類的多餘欄位丟�
   assertEquals(parseReport({ accounts: [{ vendor: "grok", email: "G@x.test", plan: "", current: true, refresh_token: "SECRET" }] }), [{ vendor: "grok", email: "g@x.test", plan: "", current: true }]);
   assertEquals(parseReport({ accounts: [{ vendor: "codex", email: "C@x.test", plan: "plus", current: true, id_token: "SECRET" }] }), [{ vendor: "codex", email: "c@x.test", plan: "plus", current: true }]);
   assertEquals(parseReport({ accounts: [] }), []);
-  for (const bad of [null, {}, { accounts: "x" }, { accounts: [{ vendor: "openai", email: "a@x.test" }] }, { accounts: [{ vendor: "claude", email: "bad" }] },
-    { accounts: [{ vendor: "claude", email: "a@x.test", plan: 5 }] }, { accounts: [{ vendor: "claude", email: "a@x.test", plan: "x\n" }] },
-    { accounts: [{ vendor: "claude", email: "a@x.test", current: "yes" }] }, { accounts: Array.from({ length: 21 }, () => ({ vendor: "claude", email: "a@x.test" })) }]) {
+  // 名單本身不對才整份退回（#2510）
+  for (const bad of [null, {}, { accounts: "x" }, { accounts: Array.from({ length: 21 }, () => ({ vendor: "claude", email: "a@x.test" })) }]) {
     assertEquals(parseReport(bad), null, JSON.stringify(bad));
   }
+});
+
+Deno.test("parseReportEntries：壞的那一筆只丟那一筆，其餘照收；dropped 帶識別與原因代碼，最多 20 筆、每筆 80 字（#2510）", () => {
+  const ok = { vendor: "claude", email: "ok@x.test", plan: "max", current: true };
+  const cases: [unknown, string][] = [
+    [{ vendor: "openai", email: "a@x.test" }, "bad_vendor"], [{ vendor: "claude", email: "bad" }, "bad_email"],
+    [{ vendor: "claude", email: "a@x.test", plan: 5 }, "bad_plan"], [{ vendor: "claude", email: "a@x.test", plan: "x\n" }, "bad_plan"],
+    [{ vendor: "claude", email: "a@x.test", current: "yes" }, "bad_flag"], [{ vendor: "claude", email: "a@x.test", login_failed: "yes" }, "bad_flag"],
+    [{ vendor: "claude", email: "a@x.test", sub_state: "expired" }, "bad_sub_state"], [null, "not_object"], ["x", "not_object"], [[1], "not_object"],
+  ];
+  for (const [bad, reason] of cases) {
+    const r = parseReportEntries({ accounts: [ok, bad, { ...ok, email: "two@x.test" }] });
+    assertEquals(r?.accounts.map((a) => a.email), ["ok@x.test", "two@x.test"], JSON.stringify(bad));
+    assertEquals(r?.dropped.map((d) => d.reason), [reason], JSON.stringify(bad));
+    assertEquals(r?.dropped_total, 1);
+  }
+  // 識別：廠牌/email，清掉控制字元、截 80 字；不是物件回空字串
+  const long = parseReportEntries({ accounts: [{ vendor: "claude", email: `a\nb${"x".repeat(100)}@y.test` }, 7] });
+  assertEquals(long?.dropped.map((d) => [...d.id].length), [80, 0]);
+  assert(!long?.dropped[0].id.includes("\n"));
+  // 全好 → 沒有 dropped
+  assertEquals(parseReportEntries({ accounts: [ok] })?.dropped, []);
+  // 筆數上限：總共 20 筆都壞，dropped 最多留 20（名單上限 20，所以用總數檢查），dropped_total 照實
+  const all = parseReportEntries({ accounts: Array.from({ length: 20 }, (_, i) => ({ vendor: "claude", email: `bad${i}` })) });
+  assertEquals([all?.accounts.length, all?.dropped.length, all?.dropped_total], [0, 20, 20]);
 });
 
 Deno.test("parseReport：login_failed／login_incomplete 收布林、不帶當 false（不輸出）、型別不合整份退回", () => {
@@ -52,8 +76,8 @@ Deno.test("parseReport：login_failed／login_incomplete 收布林、不帶當 f
     { vendor: "claude", email: "c@x.test", plan: "", current: false },
   ]);
   for (const bad of ["yes", 1, "true", {}]) {
-    assertEquals(parseReport({ accounts: [{ vendor: "claude", email: "a@x.test", login_failed: bad }] }), null);
-    assertEquals(parseReport({ accounts: [{ vendor: "claude", email: "a@x.test", login_incomplete: bad }] }), null);
+    assertEquals(parseReport({ accounts: [{ vendor: "claude", email: "a@x.test", login_failed: bad }] }), [], "壞的那一筆丟掉（#2510）");
+    assertEquals(parseReport({ accounts: [{ vendor: "claude", email: "a@x.test", login_incomplete: bad }] }), []);
   }
 });
 
@@ -92,8 +116,8 @@ Deno.test("acct_report：節點取自金鑰（body 指定的節點被忽略）",
   const acc = [{ vendor: "claude", email: "a@x.test", plan: "max", current: true }];
   assertEquals(calls, [{ fn: "asn_relay_acct_report", args: { p_node: "W", p_accounts: acc } }, { fn: "asn_relay_acct_roster_report", args: { p_node: "W", p_accounts: acc } }]);
   const bad = fakeDeps();
-  assertEquals((await handleAcctAction(bad.deps, { id: "W" }, "acct_report", { accounts: [{ vendor: "claude", email: "x" }] })).status, 400);
-  assertEquals(bad.calls, [], "格式不對不碰資料庫");
+  assertEquals((await handleAcctAction(bad.deps, { id: "W" }, "acct_report", { accounts: "x" })).status, 400);
+  assertEquals(bad.calls, [], "名單格式不對不碰資料庫");
 });
 
 Deno.test("acct_switch：actor 由金鑰決定；通過就敲對方門鈴、回指令編號", async () => {
@@ -195,7 +219,7 @@ Deno.test("parseReport：sub_state 只收 active／lapsed／unknown、不帶或 
     { vendor: "claude", email: "e@x.test", plan: "", current: false },
   ]);
   for (const bad of [true, 1, "Lapsed", "expired", "", {}, ["lapsed"]]) {
-    assertEquals(parseReport({ accounts: [{ vendor: "claude", email: "a@x.test", sub_state: bad }] }), null, JSON.stringify(bad));
+    assertEquals(parseReport({ accounts: [{ vendor: "claude", email: "a@x.test", sub_state: bad }] }), [], JSON.stringify(bad));
   }
 });
 
@@ -205,9 +229,33 @@ Deno.test("acct_report：sub_state 會原樣交給兩支寫入函式（白名單
   const r = await handleAcctAction(deps, { id: "W" }, "acct_report", { accounts: acc });
   assertEquals(r.status, 200);
   assertEquals(calls, [{ fn: "asn_relay_acct_report", args: { p_node: "W", p_accounts: acc } }, { fn: "asn_relay_acct_roster_report", args: { p_node: "W", p_accounts: acc } }]);
+  // #2510：型別不對的那一筆丟掉；名單非空但全丟光＝不碰資料庫（不然會把這台已存的清單清空）、回成功並列出被丟的
   const bad = fakeDeps();
-  assertEquals((await handleAcctAction(bad.deps, { id: "W" }, "acct_report", { accounts: [{ vendor: "claude", email: "a@x.test", sub_state: "expired" }] })).status, 400);
+  const br = await handleAcctAction(bad.deps, { id: "W" }, "acct_report", { accounts: [{ vendor: "claude", email: "a@x.test", sub_state: "expired" }] });
+  assertEquals(br, { status: 200, body: { ok: true, count: 0, dropped: ["claude/a@x.test"], dropped_reasons: ["bad_sub_state"] } });
   assertEquals(bad.calls, []);
+});
+
+Deno.test("acct_report（#2510）：一筆壞＋兩筆好 → 兩筆照寫、回成功並帶 dropped；全好 → 回應與以前逐字相同；名單不是陣列／超過 20 筆才 400", async () => {
+  const good = [{ vendor: "claude", email: "a@x.test", plan: "max", current: true }, { vendor: "codex", email: "c@x.test", plan: "", current: false }];
+  const mixed = fakeDeps(() => ({ ok: true, count: 2 }));
+  const r = await handleAcctAction(mixed.deps, { id: "W" }, "acct_report", { accounts: [good[0], { vendor: "claude", email: "壞掉" }, good[1]] });
+  assertEquals(r, { status: 200, body: { ok: true, count: 2, dropped: ["claude/壞掉"], dropped_reasons: ["bad_email"] } });
+  assertEquals(mixed.calls.map((c) => c.args.p_accounts), [good, good], "兩支寫入函式都只收到好的");
+  const clean = fakeDeps(() => ({ ok: true, count: 2 }));
+  assertEquals((await handleAcctAction(clean.deps, { id: "W" }, "acct_report", { accounts: good })).body, { ok: true, count: 2 });
+  // 資料庫（新版）又丟掉的也併進 dropped；舊版資料庫沒有這兩個鍵＝沒影響
+  const db = fakeDeps((c) => (c.fn === "asn_relay_acct_report" ? { ok: true, count: 1, dropped: ["claude/x@y"], dropped_reasons: ["bad_plan"] } : { ok: true, skipped: [] }));
+  assertEquals((await handleAcctAction(db.deps, { id: "W" }, "acct_report", { accounts: good })).body, { ok: true, count: 1, dropped: ["claude/x@y"], dropped_reasons: ["bad_plan"] });
+  const none = fakeDeps();
+  for (const b of [null, {}, { accounts: "x" }, { accounts: Array.from({ length: 21 }, () => good[0]) }]) {
+    assertEquals((await handleAcctAction(none.deps, { id: "W" }, "acct_report", b)).status, 400, JSON.stringify(b));
+  }
+  assertEquals(none.calls, []);
+  // 空名單 [] 照舊視為「這台現在沒有帳號」，照舊寫入
+  const empty = fakeDeps(() => ({ ok: true, count: 0 }));
+  assertEquals((await handleAcctAction(empty.deps, { id: "W" }, "acct_report", { accounts: [] })).body, { ok: true, count: 0 });
+  assertEquals(empty.calls.length, 2);
 });
 
 Deno.test("acct_roster：後台回的 sub_state 原樣傳給用戶端", async () => {
