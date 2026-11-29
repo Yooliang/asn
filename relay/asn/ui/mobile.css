@@ -461,12 +461,7 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-set-detail{padding:0;gap:0;background:var(--panel-soft)}
 .m-set-detail > .m-card:first-child{align-items:stretch}
 .m-set-detail > .m-card-av{align-items:center}
-.m-rel{gap:8px}
-.m-rel-item{border-top:1px solid var(--line);padding-top:6px;text-align:left}
-.m-rel-item header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.m-rel-ver{font-weight:600}
-.m-rel-tag,.m-rel-date{font-size:12px;color:var(--muted)}
-.m-rel-item ul{margin:4px 0 0;padding-left:18px;font-size:13px}
+/* 版本更新記錄的規則已搬到 parts/update-panel.css（#1763 C2） */
 .m-dv-setup{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .m-dv-confirm,.m-dv-prog{display:flex;flex-direction:column;gap:6px}
 /* 手機替電腦登入（#933）：代碼只用看的（不能選取、複製），等寬大字 */
