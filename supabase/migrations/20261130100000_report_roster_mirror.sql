@@ -1,14 +1,14 @@
 -- #2161 2d-2：視窗名單回報（roster）由後台鏡寫進回報匯流排（只做後台；用戶端、relay 函式、畫面都不改，沒有任何讀端改讀新表）。
 -- 內容：
 --   1. relay.report_kinds 登記 kind「roster」。enabled=false：asn_relay_report／asn_relay_report_get 還不收也不給讀；
---      鏡寫是函式內直接寫表，不受它影響。用戶端改走 report 時才打開，打開前要跟舊路徑的檢查和大小上限對齊。
+--      鏡寫是函式內直接寫表，不受它影響。用戶端改走 report 時才打開，打開前要跟舊路徑的檢查對齊。
 --   2. asn_relay_roster 以 20261128100000_roster_drop_bad_entry.sql 的版本整支重寫，簽章、回傳值、授權、原有判斷與寫入不變，
 --      只在門鈴區塊之後、組回傳值之前多寫一列 relay.reports (node, 'roster')，內容取自寫完後的 relay.roster。
 --      沒權限、bad_request、非空名單整批被丟掉這三種提早返回不鏡寫；空陣列（清空）會鏡寫成空名單。
 --      鏡寫包在自己的子交易：失敗只記資料庫警告（節點代號與 sqlstate），舊表寫入與回傳值照舊。
 --      鏡寫不經 asn_relay_report：不做頻率限制、不計入 relay.report_rate、不敲門鈴。
 --      舊名包裝 irori_relay_roster 不動（它呼叫 asn_relay_roster，一樣會鏡寫）。
--- 已知限制：鎖等待以外原因造成的語句逾時仍會讓整支取消；不回填，各台下一次回報前新表沒有列。
+-- 不回填：套用後、各台下一次回報前新表沒有列。已知限制見 asn#2161 本文的 2d-2 規格。
 -- 回復：supabase/sql/rollback/20261130100000_report_roster_mirror_down.sql
 begin;
 
