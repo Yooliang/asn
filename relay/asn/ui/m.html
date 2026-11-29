@@ -420,7 +420,8 @@
                           </div>
                           <div class="m-dv-login" role="region" :aria-label="LOGIN_TEXT.forWhom(loginSt.name || acctCur.label, LOGIN_VENDORS[loginSt.vendor])" v-else-if="loginSt.stage === 'show'">
                             <b>{{ LOGIN_TEXT.forWhom(loginSt.name || acctCur.label, LOGIN_VENDORS[loginSt.vendor]) }}</b>
-                            <a class="m-btn m-btn-big" :href="loginSt.url" target="_blank" rel="noopener noreferrer">{{ LOGIN_TEXT.open }}</a>
+                            <button type="button" class="m-btn m-btn-big" @click="loginOpenPage">{{ LOGIN_TEXT.open }}</button>
+                            <p class="m-err" v-if="loginSt.openErr" role="alert">{{ loginSt.openErr }}</p>
                             <p class="m-fine">{{ LOGIN_TEXT.howTo }}</p>
                             <p class="m-dv-code" translate="no">{{ loginSt.code }}</p>
                             <p class="m-fine" aria-live="polite">{{ LOGIN_TEXT.left(loginSt.left) }}</p>
@@ -758,7 +759,8 @@
           <dt>{{ SECRET_TEXT.fpLabel }}</dt><dd>{{ sec.cur.fingerprint }}</dd>
         </dl>
         <p class="m-note">{{ SECRET_TEXT.fpNote }}　{{ secCountdown }}</p>
-        <a v-if="sec.cur.link" class="m-btn m-btn-big" :href="sec.cur.link" target="_blank" rel="noopener noreferrer">{{ SECRET_TEXT.openLink }}</a>
+        <button type="button" v-if="sec.cur.link" class="m-btn m-btn-big" @click="secOpenPage">{{ SECRET_TEXT.openLink }}</button>
+        <p class="m-err" v-if="sec.openErr" role="alert">{{ sec.openErr }}</p>
         <label class="m-field">{{ sec.cur.link ? SECRET_TEXT.codeLabel : SECRET_TEXT.inputLabel }}<input class="set-input m-ops-input" type="password" v-model="sec.secret" autocomplete="off" autocapitalize="off" spellcheck="false" :disabled="sec.busy" @keydown.enter.prevent="answerSecret(false)"></label>
         <p class="m-err" v-if="sec.error" role="alert">{{ sec.error }}</p>
         <button type="button" class="m-btn m-btn-big" :disabled="sec.busy" @click="answerSecret(false)">{{ SECRET_TEXT.ok }}</button>
