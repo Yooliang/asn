@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
-import { parseArgs, ALERT_CAUSES, realDeps, runDaemon, runMain, isAutoPublishCmdline } from '../../../tools/release/auto_publish.mjs'
+import { parseArgs, makeAlerts, ALERT_CAUSES, realDeps, runDaemon, runMain, isAutoPublishCmdline } from '../../../tools/release/auto_publish.mjs'
 import { startViaWmi, buildCommandLine, WMI_ENV_CMDLINE, WMI_ENV_CWD } from '../../../tools/release/auto_publish_start.mjs'
 import { checkAlive, handleStopSignal, installStopHandlers, writeHeartbeat, heartbeatPathOf, HEARTBEAT_STALE_MS, DEAD_MESSAGE, STUCK_MESSAGE, STOP_SIGNALS } from '../../../tools/release/auto_publish_alive.mjs'
 import { env, STATE, ALERT, alertOf, lk, T0, opts, seededState } from './helpers/auto-publish-env.mjs'
@@ -93,7 +93,7 @@ test('巡檢：pid 檔指到的程序不在 → 寫 daemon-dead 告警、貼群�
   assert.equal(a.status, 'active')
   assert.equal(a.reason, 'not-running')
   assert.equal(a.message, DEAD_MESSAGE)
-  assert.deepEqual(e.calls.posts, [DEAD_MESSAGE])
+  assert.deepEqual(e.calls.posts, [], '巡檢不自己貼群組，由電腦版讀告警檔代寄（#2440）')
   assert.equal(e.starts.length, 1)
   assert.equal(e.starts[0].state, STATE)
 })
@@ -118,7 +118,7 @@ test('巡檢：pid 在但心跳超過 10 分鐘 → 寫告警、貼群組，但�
   const a = alertOf(e).alerts['daemon-dead']
   assert.equal(a.reason, 'heartbeat-stale')
   assert.equal(a.message, STUCK_MESSAGE)
-  assert.deepEqual(e.calls.posts, [STUCK_MESSAGE])
+  assert.deepEqual(e.calls.posts, [])
   assert.equal(e.starts.length, 0)
 })
 
@@ -150,9 +150,9 @@ test('巡檢：同一原因連續巡檢不重複貼群組，告警次數累加�
   const e = aliveEnv({ alive: [] })
   checkAlive(opts, e.deps)
   checkAlive(opts, e.deps)
-  // 沒在跑只貼一則；第二次仍沒在跑是「連續兩次起不來」，另升成 daemon-start-failed 貼一則
-  assert.equal(e.calls.posts.length, 2)
-  assert.equal(e.calls.posts[0], DEAD_MESSAGE)
+  // 第二次仍沒在跑是「連續兩次起不來」，另升成 daemon-start-failed；兩者都只寫告警檔，不貼群組
+  assert.equal(e.calls.posts.length, 0)
+  assert.equal(alertOf(e).alerts['daemon-start-failed'].status, 'active')
   assert.equal(alertOf(e).alerts['daemon-dead'].count, 2)
   // 程式被拉起來、心跳也新鮮了
   e.deps.pidAlive = (p) => p === 7000
@@ -161,21 +161,72 @@ test('巡檢：同一原因連續巡檢不重複貼群組，告警次數累加�
   assert.equal(alertOf(e).alerts['daemon-dead'].status, 'resolved')
 })
 
-test('巡檢：群組寄不出去 → 原文寫 log、告警照寫、仍然重啟，不丟例外', () => {
+test('巡檢：告警只寫檔與 log，完全不呼叫 asn-cli（群組由電腦版代寄，#2440）；仍然重啟', () => {
   const e = aliveEnv({ alive: [] })
-  e.deps.asnCli = () => ({ status: 2, stdout: '', stderr: '拒絕：找不到呼叫者所屬的 Claude 視窗' })
+  let cliCalls = 0
+  e.deps.asnCli = () => { cliCalls++; return { status: 0, stdout: '', stderr: '' } }
   const r = checkAlive(opts, e.deps)
   assert.equal(r.outcome, 'restarted')
-  assert.ok(e.calls.logs.some((l) => l.includes(DEAD_MESSAGE) && l.includes('原文')), '寄不出時要把原文寫進 log')
+  assert.equal(cliCalls, 0, '巡檢不能自己貼群組')
+  assert.ok(e.calls.logs.some((l) => l.includes(DEAD_MESSAGE)), '告警原文要進 log')
   assert.equal(alertOf(e).alerts['daemon-dead'].status, 'active')
-  assert.equal(alertOf(e).alerts['post-failed'], undefined, '不借用 post-failed（它叫人跑 --post-pending，但這則不在佇列裡）')
+  assert.equal(alertOf(e).alerts['post-failed'], undefined)
 })
 
-test('巡檢：沒有 --room 只寫 log 與告警，不貼群組', () => {
+test('巡檢：有 --room 或沒有 --room 結果相同，都不貼群組', () => {
   const e = aliveEnv({ alive: [] })
   checkAlive({ ...opts, room: null }, e.deps)
   assert.equal(e.calls.posts.length, 0)
   assert.equal(alertOf(e).alerts['daemon-dead'].status, 'active')
+})
+
+test('巡檢：daemon-stopped 仍是 active（收到結束訊號停的）→ 不另寫 daemon-dead，仍然重啟', () => {
+  const e = aliveEnv({ alive: [] })
+  handleStopSignal('SIGTERM', opts, e.deps, { exit() {} })
+  const r = checkAlive(opts, e.deps)
+  assert.equal(r.outcome, 'restarted')
+  assert.equal(e.starts.length, 1, '照舊拉起來')
+  assert.equal(alertOf(e).alerts['daemon-dead'], undefined, '同一次停機不能再多一筆 daemon-dead')
+  assert.equal(alertOf(e).alerts['daemon-stopped'].status, 'active')
+})
+
+test('巡檢：daemon-stopped 已恢復（resolved）後又沒在跑 → 照舊寫 daemon-dead', () => {
+  const e = aliveEnv({ alive: [] })
+  handleStopSignal('SIGTERM', opts, e.deps, { exit() {} })
+  makeAlerts(opts, e.deps).resolve('daemon-stopped')
+  checkAlive(opts, e.deps)
+  assert.equal(alertOf(e).alerts['daemon-dead'].reason, 'not-running')
+})
+
+test('巡檢：daemon-stopped active 時重啟失敗 → 仍寫 daemon-start-failed（只省掉 daemon-dead）', () => {
+  const e = aliveEnv({ alive: [], startThrows: true })
+  handleStopSignal('SIGTERM', opts, e.deps, { exit() {} })
+  checkAlive(opts, e.deps)
+  assert.equal(alertOf(e).alerts['daemon-dead'], undefined)
+  assert.equal(alertOf(e).alerts['daemon-start-failed'].status, 'active')
+})
+
+test('常駐程式站穩後把 daemon-stopped 標成已恢復，再次同訊號停機是新的一件（firstAt 變新）', async () => {
+  const e = env()
+  handleStopSignal('SIGTERM', opts, e.deps, { exit() {} })
+  const first = alertOf(e).alerts['daemon-stopped'].firstAt
+  e.clock.t += 60_000
+  await runDaemon({ ...opts, interval: 120, once: false }, e.deps, { proc: new EventEmitter(), rounds: 1, sleep: async () => {} })
+  assert.equal(alertOf(e).alerts['daemon-stopped'].status, 'resolved')
+  e.clock.t += 60_000
+  handleStopSignal('SIGTERM', opts, e.deps, { exit() {} })
+  const again = alertOf(e).alerts['daemon-stopped']
+  assert.equal(again.status, 'active')
+  assert.equal(again.count, 1)
+  assert.notEqual(again.firstAt, first)
+})
+
+test('拿不到單例鎖（已有另一支在跑）時，不動 daemon-stopped', async () => {
+  const e = env({ files: { [PID_FILE]: lk(7000) }, alive: [7000] })
+  e.deps.isAutoPublish = () => true
+  handleStopSignal('SIGTERM', opts, e.deps, { exit() {} })
+  await runDaemon({ ...opts, interval: 120, once: false }, e.deps, { proc: new EventEmitter(), rounds: 1 })
+  assert.equal(alertOf(e).alerts['daemon-stopped'].status, 'active')
 })
 
 test('巡檢：重啟失敗 → 另記 daemon-start-failed 告警（也貼群組）並回非 0', () => {
@@ -185,37 +236,39 @@ test('巡檢：重啟失敗 → 另記 daemon-start-failed 告警（也貼群組
   assert.equal(r.code, 1)
   assert.equal(alertOf(e).alerts['daemon-start-failed'].reason, 'start-failed')
   assert.equal(alertOf(e).alerts['daemon-dead'].reason, 'not-running', '起不來不能把原本的告警原因蓋掉')
-  assert.equal(e.calls.posts.length, 2, '沒在跑一則、起不來一則')
+  assert.equal(e.calls.posts.length, 0)
 })
 
-test('巡檢：起不來而且連續巡檢 4 次 → 群組各只貼一次（共 2 則），告警次數累加', () => {
+test('巡檢：起不來而且連續巡檢 4 次 → 不貼群組，告警次數累加', () => {
   const e = aliveEnv({ alive: [], startThrows: true })
   for (let i = 0; i < 4; i++) { checkAlive(opts, e.deps); e.clock.t += 10 * 60_000 }
-  assert.equal(e.calls.posts.length, 2)
+  assert.equal(e.calls.posts.length, 0)
   assert.equal(alertOf(e).alerts['daemon-start-failed'].count, 4)
 })
 
-test('巡檢：卡住與沒在跑交替出現 → 同一類別只貼一次群組', () => {
+test('巡檢：卡住與沒在跑交替出現 → 同一類別 log 只記一次、不貼群組', () => {
   const e = aliveEnv({ alive: [7000], hb: T0 - HEARTBEAT_STALE_MS - 1000 })
   checkAlive(opts, e.deps) // stuck
   e.deps.pidAlive = () => false
   checkAlive(opts, e.deps) // not-running
   e.deps.pidAlive = (p) => p === 7000
   checkAlive(opts, e.deps) // stuck
-  assert.equal(e.calls.posts.length, 1)
+  assert.equal(e.calls.posts.length, 0)
+  assert.equal(e.calls.logs.filter((l) => l.startsWith('巡檢告警（daemon-dead')).length, 1)
 })
 
-test('巡檢：恢復正常後再出事才會重新貼群組', () => {
+test('巡檢：恢復正常後再出事，告警重新記一次 log（仍不貼群組）', () => {
   const e = aliveEnv({ alive: [], startThrows: true })
   checkAlive(opts, e.deps)
-  assert.equal(e.calls.posts.length, 2)
+  assert.equal(e.calls.posts.length, 0)
   e.deps.pidAlive = (p) => p === 7000
   e.fsMap.set(HB, String(T0))
   assert.equal(checkAlive(opts, e.deps).outcome, 'alive')
   assert.equal(alertOf(e).alerts['daemon-start-failed'].status, 'resolved')
   e.deps.pidAlive = () => false
   checkAlive(opts, e.deps)
-  assert.equal(e.calls.posts.length, 4)
+  assert.equal(e.calls.posts.length, 0)
+  assert.equal(e.calls.logs.filter((l) => l.startsWith('巡檢告警（daemon-start-failed')).length, 2, '恢復後再出事是新的一件')
 })
 
 test('巡檢：心跳時間在未來 → 無效，當成不正常（不算新鮮）', () => {
@@ -368,7 +421,7 @@ test('巡檢：啟動後幾秒內新程序就不在了 → 立刻 daemon-start-f
   assert.equal(r.outcome, 'start-failed')
   assert.equal(r.code, 1)
   assert.equal(alertOf(e).alerts['daemon-start-failed'].status, 'active')
-  assert.equal(e.calls.posts.length, 2)
+  assert.equal(e.calls.posts.length, 0)
 })
 
 test('巡檢：啟動後新程序還活著 → restarted，並留下「剛重啟」標記', () => {
@@ -384,9 +437,9 @@ test('巡檢：上一次重啟過、這次仍然沒在跑 → 升成 daemon-star
   assert.equal(alertOf(e).alerts['daemon-start-failed'], undefined, '第一次只是重啟')
   checkAlive(opts, e.deps)
   assert.equal(alertOf(e).alerts['daemon-start-failed'].status, 'active')
-  assert.equal(e.calls.posts.length, 2)
+  assert.equal(e.calls.posts.length, 0)
   checkAlive(opts, e.deps)
-  assert.equal(e.calls.posts.length, 2, '第三次不重貼')
+  assert.equal(e.calls.logs.filter((l) => l.startsWith('巡檢告警（daemon-start-failed')).length, 1, '第三次不重複記')
   e.deps.pidAlive = (p) => p === 7000
   e.fsMap.set(PID_FILE, lk(7000))
   e.fsMap.set(HB, String(T0))

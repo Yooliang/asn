@@ -754,7 +754,10 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   if (!opts.once) {
     inst = claimInstance(opts, deps)
     if (!inst.got) return { code: 3 }
-    makeAlerts(opts, deps).resolve('daemon-startup-failed')
+    const startAlerts = makeAlerts(opts, deps)
+    startAlerts.resolve('daemon-startup-failed')
+    startAlerts.resolve('daemon-stopped')
+    // 新程序站穩＝上一次收到結束訊號而停的事已經過去；標成恢復，下一次同訊號停機才是新的一件（#2440）
     if (inst.tookOver) deps.log(`發現殘留的 pid 檔（pid ${inst.tookOver} 已不在或不是自動發佈），已接手`)
     proc.on('exit', () => releaseInstance(opts, deps, inst.content))
     // 收到結束訊號：先寫 daemon-stopped 告警再結束（#2436）
