@@ -211,7 +211,8 @@ fn put_names_file(f: &Fx, raw: &str, effective: &str, sid: &str) {
 #[test]
 fn 呼叫者_有對照檔且對得上_用_asn_用的名字_保留視窗現名() {
     use super::super::caller::find_caller;
-    let f = fx("http://127.0.0.1:1", Some(RAW));
+    let mut f = fx("http://127.0.0.1:1", Some(RAW));
+    f.env.show_effective = true;
     put_named_session(&f, RAW, SID, None);
     put_names_file(&f, RAW, "T-甲", SID);
     let c = find_caller(&f.env, "寄信").unwrap();
@@ -228,7 +229,8 @@ fn 呼叫者_有對照檔且對得上_用_asn_用的名字_保留視窗現名() 
 #[test]
 fn 呼叫者_對照檔不在或對不上_照現況用視窗現名_不猜() {
     use super::super::caller::find_caller;
-    let f = fx("http://127.0.0.1:1", Some(RAW));
+    let mut f = fx("http://127.0.0.1:1", Some(RAW));
+    f.env.show_effective = true;
     put_named_session(&f, RAW, SID, None);
     // 檔不在
     let c = find_caller(&f.env, "寄信").unwrap();
@@ -255,17 +257,61 @@ fn 呼叫者_對照檔不在或對不上_照現況用視窗現名_不猜() {
 #[test]
 fn 呼叫者_全形空格與半形空格的現名視為同一個_對照檔仍有效() {
     use super::super::caller::find_caller;
-    let f = fx("http://127.0.0.1:1", Some(RAW));
+    let mut f = fx("http://127.0.0.1:1", Some(RAW));
+    f.env.show_effective = true;
     put_named_session(&f, "my\u{3000}partner", SID, None);
     put_names_file(&f, RAW, "T-甲", SID);
     assert_eq!(find_caller(&f.env, "寄信").unwrap().name, "T-甲");
 }
 
 #[test]
+fn 橋寫對照檔的資料夾與_asn_cli_讀的資料夾是同一個() {
+    use super::super::caller::identity;
+    let f = fx("http://127.0.0.1:1", Some(RAW));
+    let cli_dir = identity(&f.env, false).unwrap().work_dir;
+    // 橋（lib.rs 啟動時算 work_dir 再交給 Config::from_env）與 asn-cli 都是 identity::work_dir(relay_home, node)
+    let bridge_dir = crate::bridge::core::Config::from_env("T", crate::identity::work_dir(&f.env.relay_home, "T")).work_dir;
+    assert_eq!(cli_dir, bridge_dir);
+    // 橋寫（name_files::sync）的檔，asn-cli 那個資料夾讀得到
+    put_names_file(&f, RAW, "T-甲", SID);
+    assert!(crate::bridge::name_files::read(&cli_dir, CLAUDE_PID).is_some());
+}
+
+#[test]
+fn 呼叫者_開關關著時不讀對照檔_放了完全對得上的檔也用現名() {
+    use super::super::caller::find_caller;
+    let f = fx("http://127.0.0.1:1", Some(RAW));
+    put_named_session(&f, RAW, SID, None);
+    put_names_file(&f, RAW, "T-甲", SID);
+    let c = find_caller(&f.env, "寄信").unwrap();
+    assert_eq!((c.name.as_str(), c.raw), (RAW, None));
+}
+
+#[test]
+fn 呼叫者_任一邊的對話編號是空的_用現名_不算對上() {
+    use super::super::caller::find_caller;
+    let mut f = fx("http://127.0.0.1:1", Some(RAW));
+    f.env.show_effective = true;
+    // 兩邊都沒有對話編號
+    put_named_session(&f, RAW, "", None);
+    put_names_file(&f, RAW, "T-甲", "");
+    let c = find_caller(&f.env, "寄信").unwrap();
+    assert_eq!((c.name.as_str(), c.raw), (RAW, None), "兩邊都空");
+    // 只有 sessions 檔空
+    put_names_file(&f, RAW, "T-甲", SID);
+    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, RAW, "sessions 檔空");
+    // 只有對照檔空
+    put_named_session(&f, RAW, SID, None);
+    put_names_file(&f, RAW, "T-甲", "");
+    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, RAW, "對照檔空");
+}
+
+#[test]
 fn 寄信_寄件人額度桶與寄信記號都用換過的名字_寄給自己的檢查兩個名字都擋() {
     use crate::bridge::core::sent_mark_name;
     let b = backend(200);
-    let f = fx(&b.url(), Some(RAW));
+    let mut f = fx(&b.url(), Some(RAW));
+    f.env.show_effective = true;
     put_named_session(&f, RAW, SID, None);
     put_names_file(&f, RAW, "T-甲", SID);
     let (c, out, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
@@ -297,7 +343,8 @@ fn 寄信_沒有對照檔_照現況用現名() {
 #[test]
 fn whoami_同時顯示換過的名字與視窗現名() {
     let b = backend(200);
-    let f = fx(&b.url(), Some(RAW));
+    let mut f = fx(&b.url(), Some(RAW));
+    f.env.show_effective = true;
     put_named_session(&f, RAW, SID, None);
     put_names_file(&f, RAW, "T-甲", SID);
     let (_, out, _) = go(&f.env, &["send", "--whoami"], "");

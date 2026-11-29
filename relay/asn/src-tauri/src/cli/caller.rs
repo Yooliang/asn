@@ -39,12 +39,17 @@ fn claude_caller(env: &Env, pid: u32, s: &Value) -> Caller {
 }
 
 fn mapped_name(env: &Env, pid: u32, s: &Value, raw: &str) -> Option<String> {
-    if raw.is_empty() {
+    // 名單顯示開關關著時不讀對照檔，直接用現名（`env.show_effective` 正式值來自 `name_gate::display_effective()`）
+    if !env.show_effective || raw.is_empty() {
         return None;
     }
     let work_dir = identity(env, false).ok()?.work_dir;
     let e = name_files::read(&work_dir, pid)?;
     let sid = s.get("sessionId").and_then(Value::as_str).unwrap_or("");
+    // 兩邊的對話編號都要有值才算對上（任一邊是空的就用現名）
+    if sid.is_empty() || e.session_id.is_empty() {
+        return None;
+    }
     (same_name(&e.raw, raw) && e.session_id == sid && is_compliant(&e.effective) && !same_name(&e.effective, raw)).then_some(e.effective)
 }
 

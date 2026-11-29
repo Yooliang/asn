@@ -54,6 +54,8 @@ pub struct Env {
     pub inbox_name: Option<String>,
     /// 指令前綴（附件下載、群組翻頁提示用）；None＝用 [`crate::cli::cmd_prefix`]
     pub cmd_prefix: Option<String>,
+    /// 名單顯示開關（正式值固定是 `name_gate::display_effective()`）；關著時 asn-cli 不讀名字對照檔
+    pub show_effective: bool,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -106,6 +108,7 @@ impl Env {
             unattended: unattended_enabled(var("ASN_CLI_UNATTENDED").as_deref(), crate::inbox_mode::inbox_dir(&home_info_primary).is_dir(), cfg!(windows)),
             inbox_name: var("ASN_INBOX_NAME").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             cmd_prefix: None,
+            show_effective: crate::bridge::name_gate::display_effective(),
         }
     }
 
