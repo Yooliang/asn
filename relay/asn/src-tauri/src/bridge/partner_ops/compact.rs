@@ -179,10 +179,14 @@ impl PartnerOps {
             let (quota, quota_why) = if wins.iter().any(|w| w.count >= n) { compact::quota_now(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
             // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
-            st.reasons.clear();
+            let prev = std::mem::take(&mut st.reasons);
             for w in wins.iter().filter(|w| w.count >= n) {
                 let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
                 if let Some(r) = why {
+                    // 額度資料沒有 5 小時窗、改只看每週：每個視窗記一次，讓人分得出走的是哪條路（只有代碼，不含帳號）
+                    if r == compact::REASON_WEEKLY_ONLY && prev.get(&w.sid) != Some(&r) {
+                        me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, 40)));
+                    }
                     st.reasons.insert(w.sid.clone(), r);
                 }
             }

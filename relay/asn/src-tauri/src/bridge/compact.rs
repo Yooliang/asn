@@ -20,6 +20,8 @@ pub const N_DEFAULT: u32 = 3;
 pub const QUOTA_MIN_PCT: f64 = 20.0;
 /// 額度讀數超過這麼久沒更新就當讀不到（毫秒）
 pub const QUOTA_STALE_MS: i64 = 30 * 60_000;
+/// 額度資料沒有 5 小時窗、只看每週時，log 記的原因代碼（#2409 第 2 步）
+pub const REASON_WEEKLY_ONLY: &str = "no_five_hour_window_weekly_only";
 /// 已交接過的 session 記多少個（記憶體內，防止名單閃一下又出現時重複觸發）
 const DONE_MAX: usize = 200;
 
@@ -96,6 +98,8 @@ impl Progress {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Quota {
     Known { five: f64, week: f64 },
+    /// 這個帳號的額度資料沒有 5 小時窗（用量回應裡 five_hour 是 null，見 `claude_quota::query_usage`），而且這份資料夠新：只看每週（#2409 第 2 步）
+    WeeklyOnly { week: f64 },
     /// 讀不到、過期、登入失效、這個視窗用自訂設定資料夾：一律當不確定
     Unknown,
 }
@@ -134,7 +138,8 @@ pub fn window_custom_reason<'a>(asn_env: bool, cmdlines: impl IntoIterator<Item 
 }
 
 /// 設備頁用的那份額度讀數（`claude_quota::state_view`）→ 判斷用的額度。
-/// 只有「剛讀到（ok）、兩個窗都有數字、讀取時間在 30 分鐘內」而且視窗沒用自訂設定資料夾，才算 Known
+/// 只有「剛讀到（ok）、兩個窗都有數字、讀取時間在 30 分鐘內」而且視窗沒用自訂設定資料夾，才算 Known；
+/// 額度窗清單裡完全沒有 5 小時窗、每週窗是同一次讀到的、而且整份資料一樣夠新，算 WeeklyOnly（只看每週）
 pub fn quota_from_view(v: &Value, custom_config: bool, now_ms: i64) -> Quota {
     quota_with_reason(v, custom_config.then_some("custom_config_dir"), None, now_ms).0
 }
@@ -142,7 +147,8 @@ pub fn quota_from_view(v: &Value, custom_config: bool, now_ms: i64) -> Quota {
 /// 同 `quota_from_view`，另外回判成 Unknown 的原因代碼（#2409，只給 log 用；判斷本身一步不差）。
 /// 代碼都是固定文字加數字：`custom_config_dir…`（`custom` 帶進來的）、`view_not_ok`、`account_mismatch`／`no_login`／`never_read`
 /// （`view_why`，來自 `claude_quota::state_view_why`，只在讀取狀態不是 ok 時採用）、`stale:<分鐘>m`、`stale`（沒有讀取時間或在未來）、
-/// `missing_window:five_hour`／`weekly`／兩個用 `+` 連起來。絕不含 email、路徑、命令列
+/// `missing_window:five_hour`／`weekly`／兩個用 `+` 連起來。絕不含 email、路徑、命令列。
+/// 走「只看每週」那條路時回 `(WeeklyOnly, Some(no_five_hour_window_weekly_only))`：第二項只是讓 log 分得出走哪條路，不代表讀不到
 pub fn quota_with_reason(v: &Value, custom: Option<&str>, view_why: Option<&str>, now_ms: i64) -> (Quota, Option<String>) {
     let no = |r: String| (Quota::Unknown, Some(r));
     if let Some(c) = custom {
@@ -160,8 +166,17 @@ pub fn quota_with_reason(v: &Value, custom: Option<&str>, view_why: Option<&str>
         });
     }
     let left = |name: &str| v.get("windows").and_then(Value::as_array).and_then(|w| w.iter().find(|x| x.get("name").and_then(Value::as_str) == Some(name))).and_then(|x| x.get("left_pct")).and_then(Value::as_f64).filter(|p| p.is_finite() && (0.0..=100.0).contains(p));
+    let has = |name: &str| v.get("windows").and_then(Value::as_array).is_some_and(|w| w.iter().any(|x| x.get("name").and_then(Value::as_str) == Some(name)));
+    // 「沒有 5 小時窗」要同時成立：額度窗清單裡完全沒有 five_hour（區塊在但讀不出數字的，讀取那一邊已經判成讀不到，
+    // 就算有漏網也因為清單裡有那個名字而不走這條）；每週窗有數字，而且是跟這份資料「同一次讀到」的（窗自己的 read_at 等於整份的 read_at）。
+    // 整份資料夠不夠新，上面 `fresh` 已經用跟原本一樣的規則判過
+    let weekly_same_read = || {
+        let week_read = v.get("windows").and_then(Value::as_array).and_then(|w| w.iter().find(|x| x.get("name").and_then(Value::as_str) == Some("weekly"))).and_then(|x| x.get("read_at")).and_then(Value::as_str).and_then(crate::quota_core::parse_iso_secs);
+        week_read.is_some() && week_read == read
+    };
     match (left("five_hour"), left("weekly")) {
         (Some(five), Some(week)) => (Quota::Known { five, week }, None),
+        (None, Some(week)) if !has("five_hour") && weekly_same_read() => (Quota::WeeklyOnly { week }, Some(REASON_WEEKLY_ONLY.to_string())),
         (five, week) => no(format!("missing_window:{}", match (five.is_none(), week.is_none()) { (true, true) => "five_hour+weekly", (true, false) => "five_hour", _ => "weekly" })),
     }
 }
@@ -250,6 +265,14 @@ pub fn judge(enabled: bool, quota: &Quota) -> Result<Option<u32>, Why> {
     }
     match quota {
         Quota::Unknown => Err(Why::Unknown),
+        // 沒有 5 小時窗：每週的門檻跟原本一樣（剩 20% 以上才自動交接）
+        Quota::WeeklyOnly { week } => {
+            if *week < QUOTA_MIN_PCT {
+                Err(Why::Quota { which: "每週", pct: pct(*week) })
+            } else {
+                Ok(None)
+            }
+        }
         Quota::Known { five, week } => {
             if *five < QUOTA_MIN_PCT {
                 Err(Why::Quota { which: "5 小時", pct: pct(*five) })
