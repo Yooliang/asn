@@ -554,6 +554,68 @@ async fn 收信暫停時間回報給後台_扣住時送一次值_恢復時送一
     assert_eq!(hold_posts(&h), vec![Value::Null, json!(UNTIL), Value::Null]);
 }
 #[tokio::test]
+async fn 扣信種類_額度用完帶quota_沒扣信不帶_值沒變不重複附() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    // 啟動第一包（清舊值）沒有扣信：不帶種類
+    assert!(hold_bodies(&h)[0].get("inbox_hold_kind").is_none(), "沒扣信不帶種類");
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", TQ).await;
+    h.core.on_worker_line(quota_line(RESETS_S), TQ + 1000).await;
+    assert_eq!(h.core.inbox_hold_kind(), Some("quota"));
+    h.core.tick(TQ + 5000).await;
+    h.core.tick(TQ + 10_000).await;
+    h.core.tick(TQ + HOUR).await;
+    let bodies = hold_bodies(&h);
+    assert_eq!(bodies.len(), 2, "值沒變不重複附：{bodies:?}");
+    assert_eq!(bodies[1]["inbox_hold_kind"], json!("quota"));
+    // 恢復：送空值，不帶種類
+    h.core.tick(TQ + 1000 + HOUR).await;
+    worker_ok(&mut h.core, &uid(1), TQ + 2000 + HOUR).await;
+    h.core.tick(TQ + 5000 + HOUR).await;
+    h.core.tick(TQ + 10_000 + HOUR).await;
+    assert_eq!(h.core.inbox_hold_kind(), None);
+    let bodies = hold_bodies(&h);
+    assert_eq!(bodies.len(), 3);
+    assert!(bodies[2]["inbox_hold_until"].is_null() && bodies[2].get("inbox_hold_kind").is_none(), "恢復那包不帶種類");
+}
+#[tokio::test]
+async fn 扣信種類_收發室登入失效帶auth_額度之後再登入失效也帶對() {
+    const TQ: u64 = T0 + 212 * 86_400_000;
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.cfg.one_per_turn = true;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", TQ).await;
+    h.core.on_worker_line(auth_line(), TQ + 1000).await;
+    assert_eq!(h.core.inbox_hold_kind(), Some("auth"));
+    h.core.tick(TQ + 5000).await;
+    h.core.tick(TQ + 10_000).await;
+    let bodies = hold_bodies(&h);
+    assert_eq!(bodies.len(), 2, "登入失效的扣信也只送一次值：{bodies:?}");
+    assert_eq!(bodies[1]["inbox_hold_kind"], json!("auth"));
+    assert!(bodies[1]["inbox_hold_until"].as_u64().is_some());
+    // 試送好了：恢復那包不帶種類
+    let probe = TQ + 1000 + 300_000;
+    h.core.tick(probe).await;
+    worker_ok(&mut h.core, &uid(1), probe + 1000).await;
+    h.core.tick(probe + 5000).await;
+    h.core.tick(probe + 10_000).await;
+    assert_eq!(h.core.inbox_hold_kind(), None);
+    let bodies = hold_bodies(&h);
+    // 試送時暫停時間會往後延一次（值有變就再附一包，種類照樣是 auth）；最後一包是恢復：空值、不帶種類
+    let brief: Vec<String> = bodies.iter().map(|b| format!("{}|{}", b["inbox_hold_until"], b.get("inbox_hold_kind").map(|k| k.to_string()).unwrap_or_default())).collect();
+    let n = bodies.len();
+    assert!(n >= 3, "{brief:?}");
+    assert!(bodies[1..n - 1].iter().all(|b| b["inbox_hold_kind"] == json!("auth")), "{brief:?}");
+    assert!(bodies[n - 1]["inbox_hold_until"].is_null() && bodies[n - 1].get("inbox_hold_kind").is_none(), "{brief:?}");
+    // 同一台下一次是額度用完：種類換回 quota
+    h.fr.put(mail(2, json!({})));
+    h.core.pull("test", probe + 20_000).await;
+    h.core.on_worker_line(quota_line((probe / 1000) + 3 * 3600), probe + 21_000).await;
+    h.core.tick(probe + 30_000).await;
+    h.core.tick(probe + 40_000).await;
+    assert_eq!(hold_bodies(&h).last().unwrap()["inbox_hold_kind"], json!("quota"));
+}
+#[tokio::test]
 async fn 額度重置時間存檔_重啟後還沒到就繼續扣住_只試送一封_範圍不對當作沒有() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({})));

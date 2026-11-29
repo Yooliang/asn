@@ -18,6 +18,12 @@ impl Core {
         (self.quota_until > 0).then_some(self.quota_until)
     }
 
+    /// 扣信的種類，名單回報帶給後台（inbox_hold_kind）讓通知寫對原因：登入失效是 "auth"，額度用完是 "quota"；沒有暫停回 None（不帶）。
+    /// 舊後台不認得這個欄位會直接丟掉，不壞
+    pub fn inbox_hold_kind(&self) -> Option<&'static str> {
+        self.inbox_hold_until().map(|_| if self.hold_auth { "auth" } else { "quota" })
+    }
+
     /// 超過上限的旗標還沒報給後台（暫停進行中、有超過上限、還沒報過）
     pub(super) fn hold_cap_due(&self) -> bool {
         self.inbox_hold_until().is_some() && !self.cap_sent && self.quota_ep.as_ref().is_some_and(|e| e.capped)
