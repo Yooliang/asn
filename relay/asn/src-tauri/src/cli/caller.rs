@@ -38,19 +38,81 @@ fn claude_caller(env: &Env, pid: u32, s: &Value) -> Caller {
     }
 }
 
+/// 換名的判斷結果
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Mapped {
+    /// 用 ASN 用的名字
+    Use(String),
+    /// 用現名（開關關著、沒檔、對不上、來源確認不了……全部都是這個，不寫 log）
+    Current,
+    /// 對照檔本身都對，但 ASN 用的名字已有別的視窗在用（或判斷不了）：用現名，寫一行 log
+    Taken,
+}
+
 fn mapped_name(env: &Env, pid: u32, s: &Value, raw: &str) -> Option<String> {
+    match decide_name(env, pid, s, raw) {
+        Mapped::Use(n) => Some(n),
+        Mapped::Current => None,
+        Mapped::Taken => {
+            // 不寫名字原文；寄信照現名走，不受影響
+            elog!("[ASN] 名字對照不套用：ASN 用的名字已有別的視窗在用或無法確認（本視窗 pid {pid}），這個視窗照現名寄信");
+            None
+        }
+    }
+}
+
+pub(super) fn decide_name(env: &Env, pid: u32, s: &Value, raw: &str) -> Mapped {
     // 名單顯示開關關著時不讀對照檔，直接用現名（`env.show_effective` 正式值來自 `name_gate::display_effective()`）
     if !env.show_effective || raw.is_empty() {
-        return None;
+        return Mapped::Current;
     }
-    let work_dir = identity(env, false).ok()?.work_dir;
-    let e = name_files::read(&work_dir, pid)?;
+    let Ok(id) = identity(env, false) else { return Mapped::Current };
+    let work_dir = id.work_dir;
+    let Some(e) = name_files::read(&work_dir, pid) else { return Mapped::Current };
     let sid = s.get("sessionId").and_then(Value::as_str).unwrap_or("");
     // 兩邊的對話編號都要有值才算對上（任一邊是空的就用現名）
     if sid.is_empty() || e.session_id.is_empty() {
-        return None;
+        return Mapped::Current;
     }
-    (same_name(&e.raw, raw) && e.session_id == sid && is_compliant(&e.effective) && !same_name(&e.effective, raw)).then_some(e.effective)
+    if !(same_name(&e.raw, raw) && e.session_id == sid && is_compliant(&e.effective) && !same_name(&e.effective, raw)) {
+        return Mapped::Current;
+    }
+    // 來源與新鮮度確認：寫檔的橋還在、視窗程序沒被重用；缺欄位、對不上、查不到一律用現名
+    if !source_confirmed(env, &e, pid) {
+        return Mapped::Current;
+    }
+    // 換名前確認 ASN 用的名字沒被別的活視窗佔用（橋兩次重掃之間才改名或新開的視窗、pi 視窗橋看不到）
+    if name_taken_elsewhere(env, &work_dir, pid, &e.effective) {
+        return Mapped::Taken;
+    }
+    Mapped::Use(e.effective)
+}
+
+/// 對照檔帶的來源欄位要全部對得上：平台的程序建立時間可用、欄位都有值、橋的程序還活著而且啟動時間相同、
+/// 這個視窗程序的啟動時間相同。任何一項缺或不同（含查不到）都回 false
+fn source_confirmed(env: &Env, e: &name_files::Entry, pid: u32) -> bool {
+    env.started_confirm
+        && e.bridge_pid != 0
+        && e.bridge_started != 0
+        && e.window_started != 0
+        && (env.alive)(e.bridge_pid)
+        && (env.started)(e.bridge_pid) == Some(e.bridge_started)
+        && (env.started)(pid) == Some(e.window_started)
+}
+
+/// 這個名字有沒有被「別的」活視窗佔用：Claude 視窗與 pi 視窗的現名（`name_in_use_by_live_window`），
+/// 加上別的活 Claude 視窗的對照檔裡 ASN 用的名字。以程序編號排除自己；資料夾讀不了＝判斷不了＝當作被佔用
+fn name_taken_elsewhere(env: &Env, work_dir: &Path, self_pid: u32, name: &str) -> bool {
+    if std::fs::read_dir(&env.sessions_dir).is_err() {
+        return true;
+    }
+    if name_in_use_by_live_window(env, name, Some(self_pid)) {
+        return true;
+    }
+    match name_files::all(work_dir) {
+        Err(_) => true,
+        Ok(others) => others.iter().any(|o| o.pid != self_pid && same_name(&o.effective, name) && (env.alive)(o.pid) && session_is_current(env, o.pid)),
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -108,18 +170,20 @@ fn pi_window_name(dir: &Path, pid: u32) -> Option<String> {
     None
 }
 
-/// 這個名字現在是不是某個活著的 Claude 視窗或 pi 視窗在用（和名單那邊「同名不列」一致：既有的視窗優先）
-fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
+/// 這個名字現在是不是某個活著的 Claude 視窗或 pi 視窗在用（和名單那邊「同名不列」一致：既有的視窗優先）。
+/// `except_pid`：不算這個程序編號的視窗（換名時排除自己）；「同名」只用 `same_name`
+fn name_in_use_by_live_window(env: &Env, name: &str, except_pid: Option<u32>) -> bool {
     let claude = std::fs::read_dir(&env.sessions_dir).into_iter().flatten().flatten().any(|e| {
         let Some(pid) = e.file_name().to_str().and_then(|n| n.strip_suffix(".json")).and_then(|s| s.parse::<u32>().ok()) else { return false };
-        read_session(&env.sessions_dir, pid).is_some_and(|s| session_name(&s) == name && (env.alive)(pid) && session_is_current(env, pid))
+        Some(pid) != except_pid && read_session(&env.sessions_dir, pid).is_some_and(|s| same_name(&session_name(&s), name) && (env.alive)(pid) && session_is_current(env, pid))
     });
     claude
         || std::fs::read_dir(env.relay_home.join("pi-windows")).into_iter().flatten().flatten().any(|e| {
             let Some(v) = std::fs::read_to_string(e.path()).ok().and_then(|raw| serde_json::from_str::<Value>(&raw).ok()) else { return false };
+            let pi_pid = v.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok());
             v.get("engine").and_then(Value::as_str) == Some("pi")
-                && v.get("name").and_then(Value::as_str).map(str::trim) == Some(name)
-                && v.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()).is_some_and(|p| (env.alive)(p))
+                && v.get("name").and_then(Value::as_str).map(str::trim).is_some_and(|n| same_name(n, name))
+                && pi_pid.is_some_and(|p| Some(p) != except_pid && (env.alive)(p))
         })
 }
 
@@ -139,7 +203,7 @@ pub fn inspect(env: &Env) -> Evidence {
         let started = env.started.clone();
         while pid != 0 && hops < 40 {
             // 本人接進收發室的視窗（各家轉接層第 2 步）：pid 和程序建立時間都對上登記才算
-            if let Some(e) = crate::self_windows::find_pid(&self_dir, pid, &|p| started(p)).filter(|e| !name_in_use_by_live_window(env, &e.name)) {
+            if let Some(e) = crate::self_windows::find_pid(&self_dir, pid, &|p| started(p)).filter(|e| !name_in_use_by_live_window(env, &e.name, None)) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（接進收發室的視窗）", e.name)) });
                 ev.via_chain = Some(Caller { pid, name: e.name, raw: None });
                 break;

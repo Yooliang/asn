@@ -17,7 +17,9 @@ impl Core {
     /// 把這一輪的對照寫成給視窗裡 asn-cli 讀的對照檔（唯一的寫入口在 `name_files::sync`）。
     /// 開關關著、表是空的：entries 是空的，殘檔會被清掉。寫失敗只記 log（同一個原因記一次），不影響送達
     fn write_name_files(&mut self) {
-        let entries = name_files::entries_for(&self.claude_roster, &self.name_map);
+        let created = self.created.clone();
+        let bridge = name_files::Bridge::this_process(&*created);
+        let entries = name_files::entries_for(&self.claude_roster, &self.name_map, bridge, &*created);
         match name_files::sync(&self.cfg.work_dir, &entries) {
             Ok(()) => self.name_files_err = None,
             Err(e) => {
@@ -63,6 +65,18 @@ impl Core {
     #[cfg(test)]
     pub fn test_replace_name_map(&mut self, pairs: Vec<(String, String)>) {
         self.replace_name_map(pairs);
+    }
+
+    /// 測試用：橋用來算「某個程序的啟動時間」的那個函式（正式值是 `heartbeat::process_started_ms`）
+    #[cfg(test)]
+    pub fn test_created_ms(&self, pid: u32) -> Option<u64> {
+        (self.created)(pid)
+    }
+
+    /// 測試用：橋寫對照檔時帶的「自己」的程序編號與啟動時間
+    #[cfg(test)]
+    pub fn test_bridge_stamp(&self) -> name_files::Bridge {
+        name_files::Bridge::this_process(&*self.created)
     }
 
     /// 測試用：對照表是不是空的

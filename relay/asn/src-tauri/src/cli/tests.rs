@@ -26,6 +26,10 @@ mod usage_tests;
 pub const SELF_PID: u32 = 9001;
 pub const BASH_PID: u32 = 9002;
 pub const CLAUDE_PID: u32 = 9003;
+/// 測試用的「寫對照檔的橋」：程序編號與啟動時間；視窗（CLAUDE_PID）的啟動時間
+pub const BRIDGE_PID: u32 = 9100;
+pub const BRIDGE_ST: u64 = 1_700_000_000_000;
+pub const WIN_ST: u64 = 1_700_000_100_000;
 pub const KEY: &str = "fake-machine-key";
 pub const NEW_ID: &str = "aaaaaaaa-0000-0000-0000-000000000009";
 
@@ -79,7 +83,13 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
         procs: Arc::new(move || Ok(table.clone())),
         alive: Arc::new(move |p| if p == CLAUDE_PID { f2.load(Ordering::SeqCst) } else { p != 999_999 }),
         is_claude: Arc::new(|_| true),
-        started: Arc::new(|_| None),
+        // 只有橋與視窗查得到啟動時間（其他程序＝None），名字對照檔的來源確認用得到
+        started: Arc::new(|p| match p {
+            BRIDGE_PID => Some(BRIDGE_ST),
+            CLAUDE_PID => Some(WIN_ST),
+            _ => None,
+        }),
+        started_confirm: true,
         poll_ms: 120_000,
         secret_poll_ms: 20,
         heartbeat_ms: 30_000,

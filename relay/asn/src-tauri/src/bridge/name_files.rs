@@ -8,7 +8,10 @@
 //! - 只由橋經 [`sync`] 這一個函式寫（寫入口）、`cli/caller.rs` 經 [`read`] 讀（讀入口），別處不寫；
 //! - 一個視窗一份檔：視窗不在了或名字回到一致，下一輪就刪；開關關著時整個資料夾清掉，不留殘檔；
 //! - 讀不到、壞檔、現名或對話編號對不上，一律當沒有（asn-cli 照現況用現名），不猜；
-//! - 寫失敗不影響送達，由呼叫端記 log。
+//! - 寫失敗不影響送達，由呼叫端記 log；
+//! - 來源與新鮮度確認：檔裡帶「寫檔的橋的程序編號與啟動時間」「視窗程序的啟動時間」，asn-cli 核對橋還在、視窗程序沒被別的程式重用；
+//!   缺欄位（舊格式）、對不上或查不到都用現名；
+//! - 資料夾與檔案只給本機使用者讀寫（Unix 0700／0600；Windows 沿用使用者資料夾的權限）。
 use super::name_gate::same_name;
 use super::name_map::NameMap;
 use super::roster::Window;
@@ -26,6 +29,28 @@ pub struct Entry {
     pub raw: String,
     /// ASN 用的名字
     pub effective: String,
+    /// 寫這份檔的橋的程序編號；0＝沒有（舊格式的檔）
+    pub bridge_pid: u32,
+    /// 寫檔的橋的程序啟動時間（毫秒）；0＝沒有或查不到
+    pub bridge_started: u64,
+    /// 這個視窗程序的啟動時間（毫秒）；0＝沒有或查不到
+    pub window_started: u64,
+}
+
+/// 寫對照檔的橋自己：程序編號與啟動時間（asn-cli 讀檔時核對橋還在、還是同一個）
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bridge {
+    pub pid: u32,
+    /// 查不到＝0
+    pub started: u64,
+}
+
+impl Bridge {
+    /// 現在這個程序；啟動時間用橋自己的 `created`（和視窗的啟動時間同一個來源、同一個單位）
+    pub fn this_process(created: &dyn Fn(u32) -> Option<u64>) -> Bridge {
+        let pid = std::process::id();
+        Bridge { pid, started: created(pid).unwrap_or(0) }
+    }
 }
 
 fn dir(work_dir: &Path) -> PathBuf {
@@ -37,32 +62,69 @@ fn file(work_dir: &Path, pid: u32) -> PathBuf {
 }
 
 fn body(e: &Entry) -> String {
-    json!({"pid": e.pid, "sessionId": e.session_id, "raw": e.raw, "effective": e.effective}).to_string()
+    json!({
+        "pid": e.pid, "sessionId": e.session_id, "raw": e.raw, "effective": e.effective,
+        "bridgePid": e.bridge_pid, "bridgeStarted": e.bridge_started, "windowStarted": e.window_started,
+    })
+    .to_string()
 }
 
-/// 這一輪的 Claude 視窗 ＋ 對照表 → 要寫的對照檔內容（現名與 ASN 用的名字相同的不寫）
-pub fn entries_for(windows: &[Window], map: &NameMap) -> Vec<Entry> {
+/// 這一輪的 Claude 視窗 ＋ 對照表 → 要寫的對照檔內容（現名與 ASN 用的名字相同的不寫）。
+/// `bridge` 是寫檔的橋；`created` 查視窗程序的啟動時間（查不到記 0）
+pub fn entries_for(windows: &[Window], map: &NameMap, bridge: Bridge, created: &dyn Fn(u32) -> Option<u64>) -> Vec<Entry> {
     windows
         .iter()
         .filter(|w| w.engine == "claude")
         .filter_map(|w| {
             let eff = map.effective_of_raw(&w.name);
-            (!same_name(&eff, &w.name)).then(|| Entry { pid: w.pid, session_id: w.session_id.clone().unwrap_or_default(), raw: w.name.clone(), effective: eff })
+            (!same_name(&eff, &w.name)).then(|| Entry {
+                pid: w.pid,
+                session_id: w.session_id.clone().unwrap_or_default(),
+                raw: w.name.clone(),
+                effective: eff,
+                bridge_pid: bridge.pid,
+                bridge_started: bridge.started,
+                window_started: created(w.pid).unwrap_or(0),
+            })
         })
         .collect()
+}
+
+/// 對照檔只給本機使用者讀寫：檔案走 `private`（Unix 0600）；資料夾 Unix 0700，Windows 沿用使用者資料夾的權限
+const FILE_OPTS: crate::settings::atomic::Opts = crate::settings::atomic::Opts { fsync: false, private: true, create_dirs: true };
+
+fn private_dir(d: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d)?;
+        if std::fs::metadata(d)?.permissions().mode() & 0o777 != 0o700 {
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(d)
+    }
 }
 
 /// 寫入口：讓資料夾裡的對照檔剛好等於 `entries`（內容沒變的不重寫、多的刪掉）。
 /// 資料夾不存在而且沒有要寫的就什麼都不做。回傳錯誤字串（全部試完才回，一份失敗不擋其他份）
 pub fn sync(work_dir: &Path, entries: &[Entry]) -> Result<(), String> {
     let mut errs: Vec<String> = Vec::new();
+    if !entries.is_empty() {
+        if let Err(err) = private_dir(&dir(work_dir)) {
+            return Err(format!("{}：{err}", dir(work_dir).display()));
+        }
+    }
     for e in entries {
         let path = file(work_dir, e.pid);
         let want = body(e);
         if std::fs::read_to_string(&path).is_ok_and(|have| have == want) {
             continue;
         }
-        if let Err(err) = crate::settings::atomic::write(&path, want.as_bytes(), crate::settings::atomic::STATE) {
+        if let Err(err) = crate::settings::atomic::write(&path, want.as_bytes(), FILE_OPTS) {
             errs.push(format!("{}：{err}", path.display()));
         }
     }
@@ -92,7 +154,34 @@ pub fn read(work_dir: &Path, pid: u32) -> Option<Entry> {
         return None;
     }
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
-    Some(Entry { pid, session_id: s("sessionId").unwrap_or_default(), raw: s("raw")?, effective: s("effective")? })
+    // 來源欄位：舊格式的檔沒有，一律記 0（讀的一方當作確認不了）
+    let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
+    Some(Entry {
+        pid,
+        session_id: s("sessionId").unwrap_or_default(),
+        raw: s("raw")?,
+        effective: s("effective")?,
+        bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0),
+        bridge_started: n("bridgeStarted"),
+        window_started: n("windowStarted"),
+    })
+}
+
+/// 這個資料夾裡所有讀得懂的對照檔（程序編號, 內容）；資料夾不存在＝空，讀不了資料夾＝Err（呼叫端當作判斷不了）
+pub fn all(work_dir: &Path) -> Result<Vec<Entry>, std::io::Error> {
+    let rd = match std::fs::read_dir(dir(work_dir)) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let mut out = Vec::new();
+    for f in rd.flatten() {
+        let name = f.file_name().to_string_lossy().to_string();
+        if let Some(pid) = name.strip_suffix(".json").and_then(|s| s.parse::<u32>().ok()) {
+            out.extend(read(work_dir, pid));
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -100,7 +189,72 @@ mod tests {
     use super::*;
 
     fn entry(pid: u32) -> Entry {
-        Entry { pid, session_id: "sid".into(), raw: "my partner".into(), effective: "T-甲".into() }
+        Entry { pid, session_id: "sid".into(), raw: "my partner".into(), effective: "T-甲".into(), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000 }
+    }
+
+    #[test]
+    fn 舊格式的檔讀得回來_來源欄位都是零() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join(DIR)).unwrap();
+        std::fs::write(d.path().join(DIR).join("5.json"), json!({"pid": 5, "sessionId": "sid", "raw": "my partner", "effective": "T-甲"}).to_string()).unwrap();
+        let e = read(d.path(), 5).unwrap();
+        assert_eq!((e.bridge_pid, e.bridge_started, e.window_started), (0, 0, 0), "沒有來源欄位＝確認不了");
+        // 欄位型別不對也當沒有
+        std::fs::write(d.path().join(DIR).join("6.json"), json!({"pid": 6, "raw": "a b", "effective": "T-甲", "bridgePid": "x", "bridgeStarted": -1, "windowStarted": 1.5}).to_string()).unwrap();
+        let e = read(d.path(), 6).unwrap();
+        assert_eq!((e.bridge_pid, e.bridge_started, e.window_started), (0, 0, 0));
+    }
+
+    #[test]
+    fn 寫了讀得回來_新欄位往返相等_內容裡有來源欄位() {
+        let d = tempfile::tempdir().unwrap();
+        sync(d.path(), &[entry(5)]).unwrap();
+        let text = std::fs::read_to_string(d.path().join(DIR).join("5.json")).unwrap();
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!((v["bridgePid"].as_u64(), v["bridgeStarted"].as_u64(), v["windowStarted"].as_u64()), (Some(77), Some(1_700_000_000_000), Some(1_700_000_100_000)));
+        assert_eq!(read(d.path(), 5), Some(entry(5)));
+    }
+
+    #[test]
+    fn all_只列讀得懂的檔_沒有資料夾是空_資料夾讀不了是錯誤() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(all(d.path()).unwrap(), vec![]);
+        sync(d.path(), &[entry(5), entry(6)]).unwrap();
+        std::fs::write(d.path().join(DIR).join("7.json"), "壞掉").unwrap();
+        std::fs::write(d.path().join(DIR).join("x.json"), "{}").unwrap();
+        let mut pids: Vec<u32> = all(d.path()).unwrap().iter().map(|e| e.pid).collect();
+        pids.sort_unstable();
+        assert_eq!(pids, vec![5, 6]);
+        // names 是個檔案：讀不了資料夾，不能當成「沒有別人」
+        let d2 = tempfile::tempdir().unwrap();
+        std::fs::write(d2.path().join(DIR), "x").unwrap();
+        assert!(all(d2.path()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn 資料夾與檔案只有本人可讀寫() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        // 先有一個權限太鬆的資料夾：寫的時候收緊
+        std::fs::create_dir_all(d.path().join(DIR)).unwrap();
+        std::fs::set_permissions(d.path().join(DIR), std::fs::Permissions::from_mode(0o755)).unwrap();
+        sync(d.path(), &[entry(5)]).unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&d.path().join(DIR)), 0o700);
+        assert_eq!(mode(&d.path().join(DIR).join("5.json")), 0o600);
+        // 全新建的資料夾也一樣
+        let d2 = tempfile::tempdir().unwrap();
+        sync(d2.path(), &[entry(6)]).unwrap();
+        assert_eq!(mode(&d2.path().join(DIR)), 0o700);
+        assert_eq!(mode(&d2.path().join(DIR).join("6.json")), 0o600);
+    }
+
+    #[test]
+    fn 橋自己的程序編號與啟動時間用橋的_created_算() {
+        let b = Bridge::this_process(&|p| (p == std::process::id()).then_some(42));
+        assert_eq!(b, Bridge { pid: std::process::id(), started: 42 });
+        assert_eq!(Bridge::this_process(&|_| None).started, 0, "查不到記 0＝讀的一方確認不了");
     }
 
     #[test]
@@ -152,7 +306,9 @@ mod tests {
         let mut m = NameMap::default();
         m.replace(vec![("T-甲".into(), "my partner".into())]);
         let ws = [Window::claude("my partner", None, "", 1, 0, Some("s1".into())), Window::claude("T-乙", None, "", 2, 0, None)];
-        let es = entries_for(&ws, &m);
-        assert_eq!(es, vec![Entry { pid: 1, session_id: "s1".into(), raw: "my partner".into(), effective: "T-甲".into() }]);
+        let es = entries_for(&ws, &m, Bridge { pid: 77, started: 5 }, &|p| (p == 1).then_some(9));
+        assert_eq!(es, vec![Entry { pid: 1, session_id: "s1".into(), raw: "my partner".into(), effective: "T-甲".into(), bridge_pid: 77, bridge_started: 5, window_started: 9 }]);
+        // 視窗啟動時間查不到記 0
+        assert_eq!(entries_for(&ws, &m, Bridge { pid: 77, started: 5 }, &|_| None)[0].window_started, 0);
     }
 }
