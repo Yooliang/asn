@@ -357,11 +357,22 @@ pub fn kick() {
 
 /// 畫面看的狀態：記著的那一筆要是屬於現在登入的帳號才算數，否則（剛換帳號、還沒查）回「還沒讀」
 pub fn state_view(home: &Path) -> Value {
+    state_view_why(home).0
+}
+
+/// 同 `state_view`，另外回「這份讀數為什麼是空的」的代碼（#2409，只給 log 用）：
+/// 沒登入 `no_login`、記憶體那筆屬於別的帳號 `account_mismatch`、根本還沒讀過 `never_read`；讀數屬於現在帳號回 None。
+/// 代碼是固定文字，不含 email
+pub fn state_view_why(home: &Path) -> (Value, Option<&'static str>) {
     let email = claude_accounts::current_email(home);
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner()).clone();
     match st {
-        Some(s) if email.is_some() && s.email == email => s.view(),
-        _ => State::none(email).view(),
+        Some(s) if email.is_some() && s.email == email => (s.view(), None),
+        Some(_) => {
+            let why = if email.is_none() { "no_login" } else { "account_mismatch" };
+            (State::none(email).view(), Some(why))
+        }
+        None => (State::none(email).view(), Some("never_read")),
     }
 }
 

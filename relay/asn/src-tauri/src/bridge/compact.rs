@@ -118,23 +118,51 @@ pub fn environ_has_custom_config(bytes: &[u8]) -> bool {
 /// 這個視窗是不是可能用自訂設定資料夾。ASN 讀不到別的程序在 Windows 上的環境變數，所以保守：任何一個來源看得到就算——
 /// ASN 自己的環境（ASN 開的視窗繼承它）、視窗與它外殼的命令列、Linux 上視窗自己的環境
 pub fn window_custom_config(asn_env: bool, cmdlines: &[String], environ: Option<&[u8]>) -> bool {
-    asn_env || cmdlines.iter().any(|c| mentions_custom_config(c)) || environ.is_some_and(environ_has_custom_config)
+    window_custom_reason(asn_env, cmdlines.iter().enumerate().map(|(i, c)| (i, c.as_str())), environ).is_some()
+}
+
+/// 同上，但回「哪一個來源命中」的代碼（#2409，只給 log 用；只有層數，不含命令列內容）。
+/// `cmdlines` 是（層數, 命令列），0＝視窗程序自己、1＝它的父程序、依此類推
+pub fn window_custom_reason<'a>(asn_env: bool, cmdlines: impl IntoIterator<Item = (usize, &'a str)>, environ: Option<&[u8]>) -> Option<String> {
+    if asn_env {
+        return Some("custom_config_dir:asn_env".into());
+    }
+    if let Some((layer, _)) = cmdlines.into_iter().find(|(_, c)| mentions_custom_config(c)) {
+        return Some(if layer == 0 { "custom_config_dir:window_cmd".into() } else { format!("custom_config_dir:parent_{layer}") });
+    }
+    environ.is_some_and(environ_has_custom_config).then(|| "custom_config_dir:window_environ".into())
 }
 
 /// 設備頁用的那份額度讀數（`claude_quota::state_view`）→ 判斷用的額度。
 /// 只有「剛讀到（ok）、兩個窗都有數字、讀取時間在 30 分鐘內」而且視窗沒用自訂設定資料夾，才算 Known
 pub fn quota_from_view(v: &Value, custom_config: bool, now_ms: i64) -> Quota {
-    if custom_config || v.get("status").and_then(Value::as_str) != Some("ok") {
-        return Quota::Unknown;
+    quota_with_reason(v, custom_config.then_some("custom_config_dir"), None, now_ms).0
+}
+
+/// 同 `quota_from_view`，另外回判成 Unknown 的原因代碼（#2409，只給 log 用；判斷本身一步不差）。
+/// 代碼都是固定文字加數字：`custom_config_dir…`（`custom` 帶進來的）、`view_not_ok`、`account_mismatch`／`no_login`／`never_read`
+/// （`view_why`，來自 `claude_quota::state_view_why`，只在讀取狀態不是 ok 時採用）、`stale:<分鐘>m`、`stale`（沒有讀取時間或在未來）、
+/// `missing_window:five_hour`／`weekly`／兩個用 `+` 連起來。絕不含 email、路徑、命令列
+pub fn quota_with_reason(v: &Value, custom: Option<&str>, view_why: Option<&str>, now_ms: i64) -> (Quota, Option<String>) {
+    let no = |r: String| (Quota::Unknown, Some(r));
+    if let Some(c) = custom {
+        return no(c.to_string());
     }
-    let fresh = v.get("read_at").and_then(Value::as_str).and_then(crate::quota_core::parse_iso_secs).is_some_and(|t| now_ms - t <= QUOTA_STALE_MS && t <= now_ms + 5 * 60_000);
+    if v.get("status").and_then(Value::as_str) != Some("ok") {
+        return no(view_why.unwrap_or("view_not_ok").to_string());
+    }
+    let read = v.get("read_at").and_then(Value::as_str).and_then(crate::quota_core::parse_iso_secs);
+    let fresh = read.is_some_and(|t| now_ms - t <= QUOTA_STALE_MS && t <= now_ms + 5 * 60_000);
     if !fresh {
-        return Quota::Unknown;
+        return no(match read {
+            Some(t) if now_ms - t > QUOTA_STALE_MS => format!("stale:{}m", (now_ms - t) / 60_000),
+            _ => "stale".to_string(),
+        });
     }
     let left = |name: &str| v.get("windows").and_then(Value::as_array).and_then(|w| w.iter().find(|x| x.get("name").and_then(Value::as_str) == Some(name))).and_then(|x| x.get("left_pct")).and_then(Value::as_f64).filter(|p| p.is_finite() && (0.0..=100.0).contains(p));
     match (left("five_hour"), left("weekly")) {
-        (Some(five), Some(week)) => Quota::Known { five, week },
-        _ => Quota::Unknown,
+        (Some(five), Some(week)) => (Quota::Known { five, week }, None),
+        (five, week) => no(format!("missing_window:{}", match (five.is_none(), week.is_none()) { (true, true) => "five_hour+weekly", (true, false) => "five_hour", _ => "weekly" })),
     }
 }
 
@@ -376,9 +404,16 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
 }
 
 /// 這一刻的額度：設備頁那份「目前登入帳號」的讀數（讀不到、過期、自訂設定資料夾都是 Unknown）
-pub fn quota_now(now_ms: i64) -> Quota {
+pub fn quota_now(now_ms: i64) -> (Quota, Option<String>) {
     let home = crate::claude_accounts::claude_home();
-    quota_from_view(&crate::claude_quota::state_view(&home), custom_config_dir(), now_ms)
+    let (view, why) = crate::claude_quota::state_view_why(&home);
+    quota_with_reason(&view, custom_config_dir().then_some("custom_config_dir:asn_env"), why, now_ms)
+}
+
+/// 寄信後寫進 bridge.log 的那一行（#2409）：多一個 `reason=` 欄位放判成讀不到的原因代碼；沒有原因就和原本逐字相同
+pub fn notice_line(name: &str, kind: &str, notify: &str, reason: Option<&str>) -> String {
+    let tail = reason.map(|r| format!(" reason={r}")).unwrap_or_default();
+    format!("compact-notice window={name} kind={kind} notify={notify}{tail}")
 }
 
 #[cfg(test)]
