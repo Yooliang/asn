@@ -1,15 +1,11 @@
 {
-  "version": "0.2.113",
-  "notes": "- 新功能：手機上「重新登入 Claude」改成一個專屬的抽屜，從等電腦準備、開登入頁、貼授權碼到登入完成，一步一步帶著走；帳號頁、設備頁和新電腦引導卡都從這裡進\n- 新功能：這台電腦的夥伴資料超過 30 分鐘都同步不上時，電腦版主畫面上方會出現提醒，也可以直接按「重試」\n- 修正：已讀同步不會再被一筆壞資料卡住",
-  "pub_date": "2026-11-29T12:58:05.172Z",
+  "version": "0.2.114",
+  "notes": "- 修正：asn-cli 回報用量時，檔案裡有一筆格式壞掉，不會再整份送不出去",
+  "pub_date": "2026-11-29T18:06:02.867Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjJ0UkhzL1ZQYmJYMTc5WElCSHlLejFHejdIZlVNTmtSN0J4Nnk0TlVyVFJxVGRrZnRmTUF0TE9raFdkTFIyQWxCaDNsNXhKSEZzcVU3V0VLbTk0NUF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU3MDg0CWZpbGU6QVNOXzAuMi4xMTNfeDY0LXNldHVwLmV4ZQo2QWQxcXpET2pZOU5WS3ozZVQ2L1I1eVlNQTRKTlFLN3BtWFp6T1R0L1hINUpqUGxOekpTSmVMRmVLdFJicXo0MzVOR3BCSEQ1TUIxU2ZVajhHQ3NBUT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.113_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjBtUllsaHg3Zm5WbW5tK3RZRDUveHRJc3ZEOElSRDBaTUhRY2tqWk5DcUhoYkx1bi94ZlBWMkdkMkNYZUhtb3dmTllabzNlNEJyaWZVbXZqNTE2SUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU3Njg2CWZpbGU6QVNOXzAuMi4xMTNfYW1kNjQuQXBwSW1hZ2UKSW9pYlJwS09tSldtelF4dFI5U1E3TnJuM1Y5Q0lHYUhIRWZJOWtZZlBFRlhJdTV5cnVEN1Z1SHkzUGlPbW5GM2E1Y0lndGNhMnVQN1ZVbm9ya1FoQXc9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.113_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybnc3ZFNOVng0NmR1WEtHM2hiYmxQN3Z1WXJ4c2h2U002V1Q3UzdWcktVcU5jVzRyYnhDKzRabFQraVM2clNSZzRLZENjTkR5SWtjR3ZYQzM1Ykh5NEFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTc1NTYyCWZpbGU6QVNOXzAuMi4xMTRfeDY0LXNldHVwLmV4ZQpCdjk4UFhXNDQ5NnA0bzFwejFxL1JydHQrVU4vVW8rOEc3Njg4R014Nk9RMGwreFlXc2xqSkFuWjBVT2REYTNnNzZOeUhQZDlta0NtZllFVXduNGNCZz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.2.114_x64-setup.exe"
     }
   }
 }
