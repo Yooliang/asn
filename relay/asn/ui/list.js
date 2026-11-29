@@ -1281,7 +1281,8 @@ function markNoticeOne(key) {
   else noticeView.opened = opened
 }
 // 通知上的「查看設備」等去處按鈕（#1860 H；去哪由 notice.mjs 的 noticeGoOf 決定，手機同一份規則）：新設備通知 → 設定 → 設備
-const goNotice = go => { if (go?.page === 'devices') return openPanel('setting', 'devices') }
+// 登入失效、夥伴要重新登入、額度（page＝acct）：電腦版的「設備與帳號」就是設定的設備頁，各台電腦的「重新登入」都在那一頁
+const goNotice = go => { if (go?.page === 'devices' || go?.page === 'acct') return openPanel('setting', 'devices') }
 async function openNoticeRow(key) {
   noticeView.sel = key
   if (ui.mode === 'merged') {

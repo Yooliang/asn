@@ -111,12 +111,23 @@ const TOPIC_CAT = {
   view: 'security', term_view: 'security', device_key: 'security', node_mismatch: 'security',
   new_device: 'security',   // 有一台新設備連上了（#1860 H）：和別台設備的安全事件同一類，點開能直接到設備頁看卡片
 }
-// 點了這類通知要帶使用者去哪（電腦與手機同一份規則）：目前只有「新設備」＝設定 → 設備（卡片在清單最上面）
-export const NOTICE_GO = { new_device: { page: 'devices', label: '查看設備' } }
-export function noticeGoOf(kind) {
+// 點了這類通知要帶使用者去哪（電腦與手機同一份規則）：
+// 「新設備」＝設定 → 設備（卡片在清單最上面）；
+// 登入失效、夥伴要重新登入、額度（扣信）＝「設備與帳號 → 那台電腦」（那裡有「重新登入」）：要知道是哪一台才帶得去（needNode），對不到那台就只顯示文字
+export const NOTICE_GO = {
+  new_device: { page: 'devices', label: '查看設備' },
+  login: { page: 'acct', label: '去重新登入', needNode: true },
+  waiting_login: { page: 'acct', label: '去重新登入', needNode: true },
+  quota: { page: 'acct', label: '查看那台電腦', needNode: true },
+}
+export function noticeGoOf(kind, node = '') {
   if (!isNoticeKind(kind)) return null
   const topic = kind.slice(NOTICE_KIND_PREFIX.length)
-  return Object.prototype.hasOwnProperty.call(NOTICE_GO, topic) ? NOTICE_GO[topic] : null
+  if (!Object.prototype.hasOwnProperty.call(NOTICE_GO, topic)) return null
+  const { needNode, ...go } = NOTICE_GO[topic]
+  if (!needNode) return go
+  const n = typeof node === 'string' ? node.trim() : ''
+  return n ? { ...go, node: n } : null
 }
 export function noticeCategory(kind) {
   if (!isNoticeKind(kind)) return 'other'
@@ -149,7 +160,7 @@ export function noticeRows(log, { unread = 0, opened = [], hideDev = [] } = {}) 
     const { title, summary } = noticeLines(m.text)
     return {
       key, title, summary, text: String(m.text ?? ''), rest: noticeRest(m.text), t: Number(m.t) || 0, dev: devOf(m),
-      cat: noticeCategory(m.kind), go: noticeGoOf(m.kind), unread: pos < n && !seen.has(key),
+      cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node), unread: pos < n && !seen.has(key),
     }
   })
 }
