@@ -85,6 +85,32 @@ fn 版本不認得_當作沒有_而且不覆寫那個檔() {
 }
 
 #[test]
+fn _2544_後台認得過沒有_存檔可信才回答_讀不到壞檔版本不認得有略過都回不知道() {
+    let d = tempfile::tempdir().unwrap();
+    // 沒有檔案是正常的：存檔可信，沒有就是「後台沒認得過」
+    let (mut s, note) = PartnerStore::load(&file_in(&d), T0);
+    assert_eq!(note, None);
+    assert_eq!(s.backend_knew(SID_A), None, "這次啟動還沒同步成功過：存檔可能缺，不猜");
+    s.mark_synced();
+    assert_eq!(s.backend_knew(SID_A), Some(false));
+    s.record(SID_A, PID_A, T0);
+    assert_eq!(s.backend_knew(SID_A), Some(true));
+    // record 本身也算同步成功過
+    let (mut s2, _) = PartnerStore::load(&file_in(&d), T0);
+    assert_eq!(s2.backend_knew(SID_B), None);
+    s2.record(SID_A, PID_A, T0);
+    assert_eq!(s2.backend_knew(SID_B), Some(false));
+    // 不能用的存檔：不猜
+    for bad in ["不是 json{".to_string(), json!({"version": 2, "sessions": {}}).to_string(), json!({"version": 1, "sessions": {SID_B: 7}}).to_string()] {
+        std::fs::write(file_in(&d), &bad).unwrap();
+        let (mut s, note) = PartnerStore::load(&file_in(&d), T0);
+        assert!(note.is_some(), "{bad}");
+        s.mark_synced();
+        assert_eq!(s.backend_knew(SID_A), None, "{bad}");
+    }
+}
+
+#[test]
 fn 單筆格式不對只略過那一筆() {
     let d = tempfile::tempdir().unwrap();
     let body = json!({"version": 1, "sessions": {

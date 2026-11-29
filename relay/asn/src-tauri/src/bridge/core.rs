@@ -367,6 +367,8 @@ pub struct Core {
     roster_warned: bool,
     /// 後台回應 `dropped` 列出、已經講過的名字
     roster_dropped_told: HashSet<String>,
+    /// 名單上傳前自己扣下（名字太長、沒舊名、後台從沒認得）、已經講過的名字（#2544）
+    roster_withheld_told: HashSet<String>,
     /// 已記過 log 的「上傳時被截斷的欄位」（欄位＋視窗名）
     roster_clip_told: HashSet<String>,
     /// 名單上傳從什麼時候開始連續失敗（毫秒）、是否已告訴使用者
@@ -675,7 +677,7 @@ impl Core {
         outbox.apply_tomb(now, &mut outbox_logs);
         let corr = CorrLog::new(cfg.handoff_dir.clone());
         let mut c = Core {
-            cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_health: Arc::default(), sys_alert: Default::default(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
+            cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_withheld_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_health: Arc::default(), sys_alert: Default::default(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
             partners: BTreeMap::new(), partner_store: Default::default(), partner_off: false, partner_warned: false, partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
@@ -1471,7 +1473,10 @@ impl Core {
         }
         // 在忙也算活躍（E4）：這一輪忙碌的視窗記成現在；名單上沒有的名字不保留
         self.active = roster::active_marks(&self.active, &self.roster, now);
-        let body = roster::with_active(roster::roster_body_with_procs(&self.roster, asn.as_deref(), launcher, &procs), &self.active);
+        // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
+        let withheld = self.roster_withheld_names();
+        let upload: Vec<Window> = self.roster.iter().filter(|w| !(w.engine == "claude" && withheld.contains(&w.name))).cloned().collect();
+        let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &self.active);
         // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
         let mut body = roster::with_legacy_env(body, (self.legacy_src)());
         // 平台與「不開放遠端開新視窗」的原因：兩鍵一起送（後台每次整列覆寫）；開放時原因送 null 才會清掉舊值。launcher 欄維持 null 的語意不變
@@ -1583,6 +1588,7 @@ impl Core {
     /// 寫檔失敗只記一次 log（夥伴編號仍在記憶體裡可用）
     fn record_partner_sessions(&mut self) {
         let now = self.now;
+        self.partner_store.mark_synced(); // 這一輪同步成功了：存檔從現在起可以拿來判斷後台認得過沒有（#2544）
         for (sid, pid) in super::partner_store::pairs_from(&self.roster, &self.partners) {
             if let Some(old) = self.partner_store.get(&sid).filter(|o| *o != pid) {
                 self.log.line(&format!("partner store: backend re-assigned a session ({old} -> {pid})"));

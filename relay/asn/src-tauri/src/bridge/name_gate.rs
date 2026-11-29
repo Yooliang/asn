@@ -67,6 +67,19 @@ pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
     }
 }
 
+/// 名單上傳前，這個視窗這一筆要不要先扣下不傳（#2544）。三個條件同時成立才扣：
+/// ①現名超過後台名字上限（`roster::ROSTER_NAME_MAX`）；②沒有合規的舊名可用（[`effective`] 判成「待改」且不是沿用舊名）；
+/// ③後台從沒認得這段對話（`backend_knew == Some(false)`）。
+/// `backend_knew` 是 None（存檔讀不到、壞檔、沒有對話編號）就不猜，照傳；後台認得過的照傳，交給後台只丟那一筆（#2500），免得被當成離開。
+/// 純函式，判斷只有這一份，名單上傳與通知都問它
+pub fn withhold_from_roster(raw: &str, last_good: Option<&str>, backend_knew: Option<bool>) -> bool {
+    if backend_knew != Some(false) || raw.chars().count() <= super::roster::ROSTER_NAME_MAX {
+        return false;
+    }
+    let e = effective(raw, last_good);
+    e.pending == Pending::NotAsnRule && !e.from_last_good
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,6 +123,19 @@ mod tests {
         assert!(!same_name("甲 ", "甲"), "結尾空白：未實測");
         assert!(!same_name(" 甲", "甲"), "前導空白：未實測");
         assert!(!same_name("ＡＢ", "AB"), "全形英數字：未實測");
+    }
+
+    #[test]
+    fn _2544_名單上傳扣下一筆_三個條件缺一不扣() {
+        let long = "長".repeat(61);
+        assert!(withhold_from_roster(&long, None, Some(false)), "超長、沒舊名、後台從沒認得：扣");
+        assert!(!withhold_from_roster(&long, None, Some(true)), "後台認得過：不扣");
+        assert!(!withhold_from_roster(&long, None, None), "判斷不了（存檔壞、沒有對話編號）：不猜，不扣");
+        assert!(!withhold_from_roster(&long, Some("T-甲"), Some(false)), "有合規舊名：不扣");
+        assert!(withhold_from_roster(&long, Some("also bad"), Some(false)), "舊名本身不合規則：當沒有");
+        assert!(!withhold_from_roster(&"長".repeat(60), None, Some(false)), "剛好 60 字：不超過");
+        assert!(!withhold_from_roster(&"長".repeat(45), None, Some(false)), "不合規但沒超過上限：不扣");
+        assert!(!withhold_from_roster("T-甲", None, Some(false)), "合規：不扣");
     }
 
     #[test]
