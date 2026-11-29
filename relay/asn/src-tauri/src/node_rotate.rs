@@ -523,7 +523,7 @@ mod tests {
     /// 一台已加密存好舊金鑰的手機
     fn phone() -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
-        assert!(secret_file::write_node_key(&d.path().join(format!("{NODE}.key")), NODE, OLD, Some(&Fake)));
+        assert!(secret_file::write_node_key(&d.path().join(format!("{NODE}.key")), NODE, OLD, Some(&Fake)).unwrap());
         d
     }
     fn key_file(d: &Path) -> String {

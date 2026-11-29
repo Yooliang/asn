@@ -144,9 +144,9 @@ pub fn save_key(dir: &Path, id: &str, key: &str) -> Result<(), String> {
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("建不了資料夾：{e}"))?;
     let f = dir.join(format!("{id}.key"));
-    // 手機：金鑰庫加密、原子寫入（secret_file.rs）；沒有金鑰庫或加密失敗才走原本的明文寫法
+    // 手機：金鑰庫加密、原子寫入（secret_file.rs），加密失敗就回錯誤、不寫檔；沒有金鑰庫的系統才走原本的寫法
     let aead = crate::secret_file::platform_aead();
-    let sealed = crate::secret_file::write_node_key(&f, id, key, aead.as_deref());
+    let sealed = crate::secret_file::write_node_key(&f, id, key, aead.as_deref())?;
     let back = if sealed {
         crate::secret_file::read_node_key(&f, id, aead.as_deref()).map_err(|_| "金鑰存完讀不回來".to_string())?
     } else {

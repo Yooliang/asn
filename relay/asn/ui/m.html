@@ -440,7 +440,7 @@
               </header>
               <div class="m-sheet-body m-set-detail">
                 <template v-if="settingCat === 'me'">
-                  <asn-profile-panel :layout="profileLayout" :me-av="meAv" :status="me.status" :av-busy="avBusy" :has-upload="selfHasUpload" :av-msg="avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="!!acct.signed_in" :account-text="accountText" :seal-note="sealNote" v-model:status-value="me.status" :status-options="MY_STATUS" v-model:psm="me.psm" :logging-out="loggingOut" @pick-avatar="pickAvatar" @remove-avatar="removeAvatar" @commit-name="commitName" @commit-wake="commitWake" @logout="doLogout"></asn-profile-panel>
+                  <asn-profile-panel :layout="profileLayout" :me-av="meAv" :status="me.status" :av-busy="avBusy" :has-upload="selfHasUpload" :av-msg="avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="!!acct.signed_in" :account-text="accountText" v-model:status-value="me.status" :status-options="MY_STATUS" v-model:psm="me.psm" :logging-out="loggingOut" @pick-avatar="pickAvatar" @remove-avatar="removeAvatar" @commit-name="commitName" @commit-wake="commitWake" @logout="doLogout"></asn-profile-panel>
                 </template>
                 <template v-else-if="settingCat === 'cloud'">
                   <!-- 雲端代理（#756）：邀請雲端代理、金鑰只顯示一次、清單與撤銷、核准無畫面主機。沒登入不能用 -->

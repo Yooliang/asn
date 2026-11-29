@@ -1818,6 +1818,37 @@ mod tests {
         assert!(log.lock().unwrap().join("|").contains("重試後成功"));
     }
 
+    /// 手機的登入存檔（加密壞掉時）：和電腦版一樣，新憑證留在記憶體（pending）、資料夾裡不多出任何檔
+    #[tokio::test]
+    async fn 手機登入存檔_加密失敗_新憑證留在記憶體_不寫檔() {
+        use crate::android_keywrap::Aead;
+        struct Xor(Arc<AtomicBool>);
+        impl Aead for Xor {
+            fn seal(&self, _aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
+                if self.0.load(Ordering::SeqCst) {
+                    return Err("加密".into());
+                }
+                Ok(plain.iter().map(|b| b ^ 0x5a).collect())
+            }
+            fn open(&self, _aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, String> {
+                Ok(sealed.iter().map(|b| b ^ 0x5a).collect())
+            }
+        }
+        let d = tempfile::tempdir().unwrap();
+        let broken = Arc::new(AtomicBool::new(false));
+        let store = crate::secret_file::SealedLoginStore { path: d.path().join("login.bin"), aead: Box::new(Xor(broken.clone())) };
+        store.save(&StoredLogin { refresh_token: "RT1".into(), email: None }).unwrap();
+        let before = std::fs::read(d.path().join("login.bin")).unwrap();
+        broken.store(true, Ordering::SeqCst);
+        let a = AuthState::new(Box::new(store));
+        let (p, h) = fake_seq(vec![(0, "200 OK", RENEWED)]);
+        assert_eq!(a.access_token(&reqwest::Client::new(), &base(p), "A").await.unwrap(), "AT2", "存檔失敗也要拿到新憑證");
+        let _ = h.join();
+        assert_eq!(a.pending().unwrap().refresh_token, "RT2", "新的留在記憶體，和電腦版一樣");
+        assert_eq!(std::fs::read(d.path().join("login.bin")).unwrap(), before, "沒有寫檔：原本的檔原封不動");
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "資料夾裡沒有多出任何檔案");
+    }
+
     #[test]
     fn 新規則的記錄不含憑證() {
         let src = include_str!("auth.rs");
