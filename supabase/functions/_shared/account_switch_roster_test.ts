@@ -109,8 +109,8 @@ Deno.test("parseReport：gemini 放行；只留 five_hour、weekly 兩窗；不�
   assertEquals(r, [{ ...G, windows: [{ name: "five_hour", left_pct: 98, resets_at: RESET, read_at: AT }, { name: "weekly", left_pct: 30, resets_at: null, read_at: AT }] }]);
   assert(!JSON.stringify(r).includes("C:/x") && !JSON.stringify(r).includes("session"));
   assertEquals(parseReport({ accounts: [{ ...G, windows: [{ name: "w60", left_pct: 5, read_at: AT }] }] }), [G], "清完不剩就不帶 windows");
-  assertEquals(parseReport({ accounts: [{ ...G, email: "壞掉" }] }), null);
-  assertEquals(parseReport({ accounts: [{ vendor: "openai", email: "a@x.test" }] }), null, "其他廠牌照舊整份退回");
+  assertEquals(parseReport({ accounts: [{ ...G, email: "壞掉" }] }), [], "壞的那一筆丟掉（#2510）");
+  assertEquals(parseReport({ accounts: [{ vendor: "openai", email: "a@x.test" }, G] }), [G], "其他廠牌只丟那一筆，gemini 照收");
 });
 
 Deno.test("acct_report：gemini 不交給舊函式（不然整份退回），新的 roster_report 照帶", async () => {
