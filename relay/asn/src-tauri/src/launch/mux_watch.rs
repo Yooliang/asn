@@ -7,6 +7,7 @@
 //! - **一次事故接一次**；十分鐘內又掛，只通知（把名字與原因列出來），不再接，不能循環。
 //! 不算掛掉：ASN 自己停／收空的 mux（留記號）、使用者關單一窗格（mux 還活著）、重開機（交給 #788）。
 //! 只掉一輪的偵測不算（連續兩輪都看不到才算，查程序偶爾會暫時失敗）。ASN 關著期間掛掉的，下次啟動時對照狀態檔補報。
+//! 夥伴程式以當掉類結束碼結束（#2578 S0，見 [`crash_exit_code`]）不算「自己結束」：走同一套事故流程（接回或通知本人）。
 #![cfg(desktop)]
 
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,36 @@ pub const STATE_FRESH_MS: u64 = 120_000;
 pub const CAUSE: &str = "共用的終端服務中斷了";
 /// 十分鐘內又中斷時，每位夥伴的失敗原因
 pub const COOLDOWN_REASON: &str = "終端服務十分鐘內又中斷了，這次沒有自動接回，請手動喚醒";
+
+/// 夥伴窗格的結束碼是不是「當掉類」（#2578 S0）：`0xC0000000`～`0xCFFFFFFF`（`0xC000013A` 除外），或 `0x40010004`。
+/// 其他（含 0、1、-1、`0xC000013A`）照舊當自己結束
+pub fn crash_exit_code(code: i32) -> bool {
+    let c = code as u32;
+    ((0xC000_0000..=0xCFFF_FFFF).contains(&c) && c != 0xC000_013A) || c == 0x4001_0004
+}
+
+/// 夥伴結束寫進 ui.log 的那一行（純函式）：編號、結束碼（十進位與十六進位）、判成哪一種。不放畫面內容。
+/// `record_only`＝這條路只記結束碼、行為不變（找同名夥伴時收到死窗格）
+pub fn partner_exit_line(id: &str, code: i32, record_only: bool) -> String {
+    let kind = match (crash_exit_code(code), record_only) {
+        (false, _) => "自己結束",
+        (true, false) => "當掉",
+        (true, true) => "當掉類（這條路只記錄，照舊收掉）",
+    };
+    format!("終端：夥伴程式的結束碼（編號 {id}）：{code}（0x{:08X}），判成{kind}", code as u32)
+}
+
+/// 事故原因裡「夥伴當掉」那一句（純函式）：結束碼用十六進位，相同的只寫一次
+pub fn crash_reason(crashed: &[(String, i32)]) -> String {
+    let mut codes: Vec<String> = Vec::new();
+    for (_, code) in crashed {
+        let text = format!("0x{:08X}", *code as u32);
+        if !codes.contains(&text) {
+            codes.push(text);
+        }
+    }
+    format!("夥伴程式異常結束（結束碼 {}）", codes.join("、"))
+}
 
 /// 這一輪看到的 mux 現況
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -65,6 +96,9 @@ struct Seen {
 pub struct Watch {
     seen: Option<Seen>,
     pub last_resume_at: Option<u64>,
+    /// 上次因為「只有夥伴當掉」而接回的時間（#2578 S0）：自己的十分鐘額度，不占服務中斷的
+    #[serde(default)]
+    pub last_crash_resume_at: Option<u64>,
     /// 存檔時的開機時間：開機時間變了＝重開機，夥伴不見了是 #788 的事，不重複接
     #[serde(default)]
     boot: Option<u64>,
@@ -133,6 +167,67 @@ impl Watch {
             self.lost.retain(|l| l != n);
             if let Some(s) = self.seen.as_mut() {
                 s.partners.retain(|p| p != n);
+            }
+        }
+    }
+
+    /// 手上有沒有紀錄（看著的服務，或還沒接回的名字）。要在這一輪改任何東西之前問（#2578 S0：沒有紀錄的當掉不接回）
+    pub fn has_record(&self) -> bool {
+        self.seen.is_some() || !self.lost.is_empty()
+    }
+
+    /// 當掉的夥伴在 `tick` 之前先擱一邊（#2578 S0）：同名只留一筆，從上一輪名單與「已結束」拿掉。回要併進事故的那幾位
+    pub fn set_aside_crashed(&mut self, crashed: &[(String, i32)]) -> Vec<(String, i32)> {
+        let mut held: Vec<(String, i32)> = Vec::new();
+        for (n, code) in crashed {
+            if held.iter().any(|(h, _)| h == n) {
+                continue;
+            }
+            self.exited.retain(|(e, _)| e != n);
+            if let Some(s) = self.seen.as_mut() {
+                s.partners.retain(|p| p != n);
+            }
+            held.push((n.clone(), *code));
+        }
+        held
+    }
+
+    /// `tick` 之後、存檔之前併入當掉的夥伴（#2578 S0）。回（事故, 是不是只有當掉）：
+    /// - 名字加進還沒接回的名單，寄給它們的信先留著
+    /// - 同一輪有服務事故就合成一次：服務事故已決定接回就沿用、不再查額度；服務事故名單原本是空的（當掉的先拿掉了）要重算
+    /// - 只有當掉：用自己的接回額度（十分鐘一次），不占服務中斷的
+    pub fn merge_crashed(&mut self, service: Option<Incident>, crashed: &[(String, i32)], now: u64) -> Option<(Incident, bool)> {
+        if crashed.is_empty() {
+            return service.map(|inc| (inc, false));
+        }
+        let names: Vec<String> = crashed.iter().map(|(n, _)| n.clone()).collect();
+        for n in &names {
+            if !self.lost.contains(n) {
+                self.lost.push(n.clone());
+            }
+        }
+        self.lost_at = now;
+        match service {
+            Some(mut inc) => {
+                if !inc.resume && inc.partners.is_empty() {
+                    inc.resume = self.resume_quota_ok(now);
+                    if inc.resume {
+                        self.last_resume_at = Some(now);
+                    }
+                }
+                for n in names {
+                    if !inc.partners.contains(&n) {
+                        inc.partners.push(n);
+                    }
+                }
+                Some((inc, false))
+            }
+            None => {
+                let resume = self.last_crash_resume_at.is_none_or(|t| now.saturating_sub(t) >= RESUME_GAP_MS);
+                if resume {
+                    self.last_crash_resume_at = Some(now);
+                }
+                Some((Incident { partners: names, resume }, true))
             }
         }
     }
@@ -847,7 +942,7 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
             }
             let now = crate::heartbeat::now_ms();
             let ctx = super::mux_round::Round { state_file: &file, work_dir: &work_dir, uptime_secs: started.elapsed().as_secs() };
-            super::mux_round::run_round_stuck(&mut w, &mut tracker, &mut guard, &o, &terms.take_exited(), now, &ctx, &sink);
+            super::mux_round::run_round_stuck(&mut w, &mut tracker, &mut guard, &o, &terms.take_exited(), &terms.take_crashed(), now, &ctx, &sink);
         }
     });
     if let Err(e) = spawned {
@@ -1313,6 +1408,41 @@ mod tests {
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
         std::fs::File::options().write(true).open(&f).unwrap().set_modified(old).unwrap();
         assert!(pending_names(&f, 2_000).is_empty());
+    }
+
+    /// #2578 S0：哪些結束碼算當掉
+    #[test]
+    fn _2578_當掉類結束碼的範圍() {
+        for c in [0xC000_0000u32, 0xC000_0005, 0xC000_00FD, 0xC000_0409, 0xCFFF_FFFF, 0x4001_0004] {
+            assert!(crash_exit_code(c as i32), "0x{c:08X} 是當掉類");
+        }
+        for c in [0u32, 1, 259, 0x4001_0003, 0x4001_0005, 0xBFFF_FFFF, 0xC000_013A, 0xD000_0000, 0xFFFF_FFFF] {
+            assert!(!crash_exit_code(c as i32), "0x{c:08X} 照舊當自己結束");
+        }
+    }
+
+    /// #2578 S0：ui.log 那一行要有編號、十進位與十六進位的結束碼、判成哪一種
+    #[test]
+    fn _2578_結束碼那一行_十進位與十六進位() {
+        let crash = partner_exit_line("7", -1_073_740_791, false);
+        assert_eq!(crash, "終端：夥伴程式的結束碼（編號 7）：-1073740791（0xC0000409），判成當掉");
+        assert_eq!(partner_exit_line("7", 0, false), "終端：夥伴程式的結束碼（編號 7）：0（0x00000000），判成自己結束");
+        assert!(partner_exit_line("8", -1, false).contains("-1（0xFFFFFFFF），判成自己結束"));
+        assert!(partner_exit_line("9", -1_073_740_791, true).contains("判成當掉類（這條路只記錄，照舊收掉）"));
+        assert_eq!(partner_exit_line("9", 1, true), partner_exit_line("9", 1, false), "不是當掉類的兩條路寫法一樣");
+        let two = [("甲".to_string(), -1_073_740_791), ("乙".to_string(), -1_073_740_791), ("丙".to_string(), 0x4001_0004)];
+        assert_eq!(crash_reason(&two), "夥伴程式異常結束（結束碼 0xC0000409、0x40010004）");
+    }
+
+    /// #2578 S0：舊版寫的狀態檔沒有當掉接回的時間欄，照樣讀得進
+    #[test]
+    fn _2578_舊狀態檔沒有當掉接回欄_照樣讀得進() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(STATE_FILE);
+        std::fs::write(&f, r#"{"seen":{"mux":[100,20000000],"partners":["甲"],"at":0},"last_resume_at":7,"lost":[],"lost_at":0,"exited":[]}"#).unwrap();
+        let w = Watch::load(&f, None);
+        assert_eq!((w.last_resume_at, w.last_crash_resume_at), (Some(7), None));
+        assert!(w.seen_mux_is(M1));
     }
 
     #[test]
