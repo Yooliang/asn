@@ -10,7 +10,8 @@ use std::collections::HashMap;
 pub const PARTNER_DIRECTORY_FILE: &str = "partner-directory.json";
 
 /// 目錄檔的外層；每位夥伴要存哪些欄位，接上寫檔時才定。
-/// 接上讀檔時，別名要逐筆經 `State::set_alias` 放進目錄（檔裡寫成環也不會進去）
+/// 接上讀檔時，別名要逐筆經 `State::load_alias` 放進目錄：沒成環的鏈怎麼排結果都一樣，會繞成環的那一筆不放。
+/// 不用 `State::set_alias`：它是給新判定的，會拿掉目標的出邊
 #[derive(Default, Serialize, Deserialize)]
 #[serde(from = "RawDirectoryFile")]
 pub(super) struct DirectoryFile {

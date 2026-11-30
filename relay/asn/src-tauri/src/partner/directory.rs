@@ -27,16 +27,26 @@ pub(super) struct Row {
 pub(super) struct State {
     /// 鍵一律是正名代號（與 `partner.id` 相同）：寫入口記別名時要把舊鍵那一列搬到新鍵
     pub(super) rows: HashMap<PartnerId, Row>,
-    /// 舊代號 → 新代號（暫時代號升級、後台改判）。只經 [`State::set_alias`] 寫，永遠不成環
+    /// 舊代號 → 新代號（暫時代號升級、後台改判）。只經 [`State::set_alias`]（新判定）與
+    /// [`State::load_alias`]（讀檔）寫，永遠不成環
     aliases: HashMap<PartnerId, PartnerId>,
 }
 
 impl State {
-    /// 記一筆新判定 `old → new`，寫別名只有這一支：先拿掉目標的出邊（新判定說它現在是正名），再記上去，
+    /// 記一筆新判定 `old → new`，新判定一律走這一支：先拿掉目標的出邊（新判定說它現在是正名），再記上去，
     /// 所以環不會存在。舊、新相同就只做第一步。這裡只管別名表，列的搬移（見 `rows`）由之後的寫入口做
     pub(super) fn set_alias(&mut self, old: &PartnerId, new: &PartnerId) {
         self.aliases.remove(new);
         if old != new {
+            self.aliases.insert(old.clone(), new.clone());
+        }
+    }
+
+    /// 讀檔專用：檔裡每一筆都是已經定案的結果、讀出來的順序不固定，所以不拿掉任何出邊
+    /// （`set_alias` 遇到 `b → c` 先放、`a → b` 後放會弄丟前一筆）；會繞成環的那一筆不放。
+    /// 前提：從沒有別名的目錄開始放、舊代號不重複
+    pub(super) fn load_alias(&mut self, old: &PartnerId, new: &PartnerId) {
+        if self.canon(new) != *old {
             self.aliases.insert(old.clone(), new.clone());
         }
     }

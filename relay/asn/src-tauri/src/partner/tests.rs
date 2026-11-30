@@ -240,6 +240,29 @@ fn _2479_t02_別名不成環() {
     assert_eq!(ends(), [p(5), p(6), p(5)]);
 }
 
+/// 照給的順序用讀檔寫法放別名，回傳 5、6、7 三個代號各換到哪一位
+fn load(order: &[(u8, u8)]) -> [PartnerId; 3] {
+    let dir = directory();
+    for (old, new) in order {
+        dir.state.write().unwrap().load_alias(&p(*old), &p(*new));
+    }
+    [dir.canon(&p(5)), dir.canon(&p(6)), dir.canon(&p(7))]
+}
+
+#[test]
+fn _2479_t02_讀別名鏈_下游先放() {
+    assert_eq!(load(&[(6, 7), (5, 6)]), [p(7), p(7), p(7)]);
+    // 檔裡繞成環的那一筆不放，原本的鏈不動
+    assert_eq!(load(&[(6, 7), (5, 6), (7, 5)]), [p(7), p(7), p(7)]);
+}
+
+#[test]
+fn _2479_t02_讀別名鏈_上游先放() {
+    assert_eq!(load(&[(5, 6), (6, 7)]), [p(7), p(7), p(7)]);
+    // 檔裡繞成環的那一筆不放，原本的鏈不動
+    assert_eq!(load(&[(5, 6), (6, 7), (7, 5)]), [p(7), p(7), p(7)]);
+}
+
 #[test]
 fn _2479_t02_打字入口三態() {
     let dir = directory();
