@@ -75,11 +75,19 @@ Deno.test("ack 的 ids 格式：非 uuid、超過 100 個、不是陣列都 400"
   assertEquals(calls.length, 0);
 });
 
-// 守門：隔離的真正執行者是 SQL；兩支函式的現行定義都必須用 to_agent = p_agent 精確比對（拿掉就紅）
-Deno.test("現行 SQL：inbox 與 ack 都有 to_node = p_node 且 to_agent = p_agent，且不碰 to_agent is null", async () => {
+// 守門：隔離的真正執行者是 SQL；兩支函式的現行定義都必須限定呼叫節點，且沒帶夥伴編號時用 to_agent = p_agent 精確比對、
+// 帶編號時只走 relay.mail_of_partner，編號要先核對屬於呼叫節點（拿掉任一項就紅）
+Deno.test("現行 SQL：inbox 與 ack 都限定 to_node = p_node，名字精確比對 to_agent = p_agent、編號只走 mail_of_partner，且不碰 to_agent is null", async () => {
   for (const suffix of ["inbox_agent", "ack_agent"]) {
-    const body = (await latestFunction(suffix)).split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
-    assert(/to_node = p_node and (m\.)?to_agent = p_agent/.test(body), `${suffix} 缺 to_node = p_node and to_agent = p_agent`);
+    const body = (await latestFunction(suffix)).split("\n").map((l) => l.replace(/--.*$/, "")).join("\n").replace(/\s+/g, " ");
+    assert(
+      /where m\.to_node = p_node and (m\.id = any\(p_ids\) and )?m\.acked_at is null and case when p_partner_id is null then m\.to_agent = p_agent else relay\.mail_of_partner\(m\.to_node, m\.to_agent, m\.to_partner_id, p_partner_id\) end/.test(body),
+      `${suffix} 缺 to_node = p_node 與名字／編號的比對條件`,
+    );
+    assert(
+      body.includes("elsif not exists (select 1 from relay.partners p where p.partner_id = p_partner_id and p.node = p_node) then"),
+      `${suffix} 缺編號屬於呼叫節點的核對`,
+    );
     assert(!/to_agent is null|coalesce\((m\.)?to_agent|or (m\.)?to_agent/i.test(body), `${suffix} 不可放行 to_agent 為空`);
   }
 });
