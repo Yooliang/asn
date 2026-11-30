@@ -64,7 +64,7 @@ async fn 事故過了十分鐘還沒通知成功就放棄() {
     assert!(mux_watch::read_notice(&dir).is_none());
 }
 
-use crate::launch::mux_watch::{Observed, Watch, STATE_FILE};
+use crate::launch::mux_watch::{write_state, Observed, Watch, STATE_FILE};
 
 const M1: (u32, u64) = (100, 1_000);
 const M2: (u32, u64) = (200, 2_000);
@@ -79,7 +79,7 @@ async fn 共用終端服務剛掛_監看還沒下結論_信先留著不退回_�
     // 監看最近一輪還看到 T-丙 在共用終端服務裡
     let mut w = Watch::default();
     w.tick(&obs(Some(M1), &["T-丙"]), now());
-    w.save(&h.core.cfg.work_dir.join(STATE_FILE));
+    write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     // 終端服務掛了：T-丙 的視窗不見
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     h.core.refresh_roster(T0 + 5_000).await;
@@ -103,7 +103,7 @@ async fn 確定中斷了才跟寄件人說服務中斷() {
     let mut w = Watch::default();
     w.tick(&obs(Some(M1), &["T-丙"]), now());
     assert!(w.tick(&obs(Some(M2), &[]), now() + 30_000).is_some());
-    w.save(&h.core.cfg.work_dir.join(STATE_FILE));
+    write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     h.core.refresh_roster(T0 + 5_000).await;
     h.core.mux_notice_tick(T0 + 10_000).await;
@@ -120,7 +120,7 @@ async fn 夥伴自己結束_下一輪監看就不在名單上_信馬上退回找
     let file = h.core.cfg.work_dir.join(STATE_FILE);
     let mut w = Watch::default();
     w.tick(&obs(Some(M1), &["T-乙", "T-丙"]), now());
-    w.save(&file);
+    write_state(&file, &mut w, now());
     // T-丙 自己 /exit：視窗不見；寄來的信先留著，但不說服務中斷
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     h.core.refresh_roster(T0 + 5_000).await;
@@ -131,7 +131,7 @@ async fn 夥伴自己結束_下一輪監看就不在名單上_信馬上退回找
     assert!(notice_bodies(&h).iter().all(|b| !b.contains("中斷")), "{:?}", notice_bodies(&h));
     // 下一輪監看收掉已結束的窗格：同一個服務、名單上沒有 T-丙
     assert!(w.tick(&obs(Some(M1), &["T-乙"]), now() + 30_000).is_none(), "不是事故");
-    w.save(&file);
+    write_state(&file, &mut w, now());
     h.core.mux_notice_tick(T0 + 40_000).await;
     h.core.pull("test", T0 + 41_000).await;
     assert!(notice_bodies(&h).iter().any(|b| b.contains("T-丙") && b.contains("找不到")), "退回找不到：{:?}", notice_bodies(&h));
@@ -147,7 +147,7 @@ async fn 收發室重開前在線_但它是自己結束的_信馬上退回找不
     restart_with_known(&mut h, &["T-乙", "T-丙"], T0 + 1_000).await;
     let mut w = Watch::default();
     w.note_exited(&["T-丙".to_string()], now());
-    w.save(&h.core.cfg.work_dir.join(STATE_FILE));
+    write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     h.core.refresh_roster(T0 + 5_000).await;
     h.core.mux_notice_tick(T0 + 10_000).await;
     h.fr.put(mail(1, json!({"to_agent": "T-丙"})));
@@ -171,7 +171,7 @@ async fn 收發室剛開好就有信_那時還不知道它自己結束了_不先
     // 幾秒後監看寫出名單、收發室讀到
     let mut w = Watch::default();
     w.note_exited(&["T-丙".to_string()], now());
-    w.save(&h.core.cfg.work_dir.join(STATE_FILE));
+    write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     h.core.mux_notice_tick(T0 + 6_000).await;
     h.core.pull("test", T0 + 8_000).await;
     let notes = notice_bodies(&h);
@@ -200,7 +200,7 @@ async fn 事故後還沒接回來的夥伴_消失超過五分鐘也不會被忘�
     w.tick(&obs(Some(M1), &["T-丙"]), now());
     // 換成新的終端服務、夥伴都不在：事故，記成還沒接回來
     assert!(w.tick(&obs(Some(M2), &[]), now() + 30_000).is_some());
-    w.save(&h.core.cfg.work_dir.join(STATE_FILE));
+    write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     h.core.refresh_roster(T0 + 5_000).await;
     h.core.mux_notice_tick(T0 + 6_000).await;

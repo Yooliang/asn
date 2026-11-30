@@ -22,7 +22,7 @@ pub const STATE_FILE: &str = "mux-resume.json";
 /// 畫面與紀錄用的原因（一個字都不要改，測試比對）
 /// 事故後「還沒接回來」的夥伴，寄給它們的信先留著的最久時間（和重開機後等接回一樣 12 小時）
 pub const LOST_KEEP_MS: u64 = 12 * 3_600_000;
-/// 狀態檔超過這麼久沒更新，就當監看沒在跑，不拿「還看得到的夥伴」當依據
+/// 監看超過這麼久沒寫狀態檔（看 `watch_at`，不看檔案時間），就當監看沒在跑，不拿「還看得到的夥伴」當依據
 pub const STATE_FRESH_MS: u64 = 120_000;
 pub const CAUSE: &str = "共用的終端服務中斷了";
 /// 十分鐘內又中斷時，每位夥伴的失敗原因
@@ -65,6 +65,8 @@ pub struct Observed {
     pub live: Option<(u32, u64)>,
     /// 共用 mux 裡的夥伴名字
     pub partners: Vec<String>,
+    /// 共用 mux 裡「暫時接不回」（parked）的列上的夥伴名字（#2578 P1a-1）。不併進 `partners`；監看只寫進狀態檔，判斷不讀
+    pub parked: Vec<String>,
     /// ASN 上一次自己停 mux 的記號：（程序編號, 毫秒）
     pub stopped: Option<(u32, u64)>,
     /// 終端服務記錄檔（pid 檔）裡記的（程序編號, 建立時間）；沒有記錄檔就是 None（#1887）。
@@ -88,6 +90,9 @@ pub struct Incident {
 struct Seen {
     mux: (u32, u64),
     partners: Vec<String>,
+    /// 同 [`Observed::parked`]（#2578 P1a-1）：只寫下來，判斷邏輯不讀。舊檔沒有這欄＝空的；空的不寫出
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    parked: Vec<String>,
     /// 記下的時間：ASN 的停止記號晚於這個才算「我們收的」
     at: u64,
 }
@@ -110,6 +115,10 @@ pub struct Watch {
     /// 確定自己結束的夥伴（名字, 記下的時間）。寄給它們的信馬上退回，不當成還沒接回
     #[serde(default)]
     exited: Vec<(String, u64)>,
+    /// 監看最後一次寫狀態檔的時間（牆上時間、毫秒），只由 [`write_state`] 蓋（#2578 P1a-1）。
+    /// 新鮮與否、啟動紀錄的年齡都看它；沒有這一欄（舊版寫的檔）＝不算新鮮
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    watch_at: Option<u64>,
     /// 上一輪就看不到 mux（還沒下結論）
     #[serde(skip)]
     suspect: bool,
@@ -137,25 +146,28 @@ impl Watch {
         w
     }
 
+    /// 監看上次寫狀態檔距今幾秒（啟動紀錄用，`load` 之後問）：看 `watch_at`，不看檔案時間（#2578 P1a-1）。
+    /// 外層 None＝沒有狀態檔；內層 None＝有檔但沒有監看寫入時間（舊版寫的，或內容看不懂）
+    pub fn written_age(&self, file: &Path, now_ms: u64) -> Option<Option<u64>> {
+        file.exists().then(|| self.watch_at.map(|at| now_ms.saturating_sub(at) / 1000))
+    }
+
     /// 啟動時讀到的上次狀態（#1837）：寫進 mux.log，下次「新 ASN 沒接上舊狀態」才有依據。
-    /// 只記程序編號與數量、存檔離現在多久，不記夥伴名字。`file_age_secs`＝狀態檔最後寫入距今幾秒（沒有檔案是 None）
+    /// 只記程序編號與數量、監看寫入離現在多久，不記夥伴名字。`file_age_secs` 是 [`Self::written_age`] 的結果
     /// 夥伴幾位、還沒接回幾位，讀終端對照表（sessions＋parked，`counts`＝（已登記, 暫時接不回））那一份，
     /// 不再讀這份監看檔自己記的名單（兩邊會不一致）；監看檔只提供記著的終端服務程序與已結束的數量
-    pub fn startup_line(&self, file_age_secs: Option<u64>, counts: (usize, usize)) -> String {
-        let age = file_age_secs.map_or("沒有狀態檔".to_string(), |s| format!("狀態檔 {s} 秒前寫入"));
+    pub fn startup_line(&self, file_age_secs: Option<Option<u64>>, counts: (usize, usize)) -> String {
+        let age = match file_age_secs {
+            None => "沒有狀態檔".to_string(),
+            Some(None) => "狀態檔沒有監看寫入時間".to_string(),
+            Some(Some(s)) => format!("狀態檔 {s} 秒前寫入"),
+        };
         let seen = match &self.seen {
             Some(s) => format!("記著的終端服務=程序 {}", s.mux.0),
             None if self.dropped_by_reboot => "記著的終端服務=無（開機時間變了，已丟掉，交給開機接回）".to_string(),
             None => "記著的終端服務=無".to_string(),
         };
         format!("ASN 啟動，讀到上次監看狀態：{seen}，夥伴 {} 位，還沒接回 {} 位，已結束 {} 位，{age}", counts.0 + counts.1, counts.1, self.exited.len())
-    }
-
-    pub fn save(&self, file: &Path) {
-        if let Ok(t) = serde_json::to_string(self) {
-            // 監看狀態（看過哪些、斷了哪些），掉了下一輪重建：純狀態
-            let _ = crate::settings::atomic::write(file, t.as_bytes(), crate::settings::atomic::STATE);
-        }
     }
 
     /// 看一輪。有事故就回（同一次事故只回一次）
@@ -269,7 +281,7 @@ impl Watch {
         let prev = self.seen.clone();
         // 這一輪看到的：mux 活著就記，裡面沒有夥伴也記（11-10 30家用：服務崩潰後一直沒有任何訊號）。
         // 沒有夥伴的那種事故不接回，只寫紀錄、發一次通知；正常結束（結束碼 0）由呼叫端略過
-        let current = o.live.map(|mux| Seen { mux, partners: o.partners.clone(), at: now });
+        let current = o.live.map(|mux| Seen { mux, partners: o.partners.clone(), parked: o.parked.clone(), at: now });
         let Some(p) = prev else {
             self.suspect = false;
             self.seen = current;
@@ -321,6 +333,15 @@ impl Watch {
     }
 }
 
+/// 寫監看狀態檔，全專案只有這一支（#2578 P1a-1，唯一出口）。`watch_at` 一律蓋成 `now_ms`（牆上時間、毫秒）
+pub fn write_state(file: &Path, watch: &mut Watch, now_ms: u64) {
+    watch.watch_at = Some(now_ms);
+    if let Ok(t) = serde_json::to_string(&*watch) {
+        // 監看狀態（看過哪些、斷了哪些），掉了下一輪重建：純狀態
+        let _ = crate::settings::atomic::write(file, t.as_bytes(), crate::settings::atomic::STATE);
+    }
+}
+
 /// 橋接核心要知道的名字：這些夥伴現在名單上沒有，但很可能只是共用的終端服務掛了、正在（或等著）接回，
 /// 寄給它們的信先留著、不退回，也先別當成本人關掉而忘掉。
 /// 包含：①事故後還沒接回來的（最久 12 小時）；②監看最近一輪還看到、現在可能剛掛的（狀態檔很新才算；
@@ -345,7 +366,8 @@ pub fn pending_split(file: &Path, now_ms: u64) -> (Vec<String>, Vec<String>) {
     let Some(w) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Watch>(&t).ok()) else { return (Vec::new(), Vec::new()) };
     let lost: Vec<String> = if w.lost_at > 0 && now_ms.saturating_sub(w.lost_at) <= LOST_KEEP_MS { w.lost.clone() } else { Vec::new() };
     let mut names: Vec<String> = Vec::new();
-    let fresh = std::fs::metadata(file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e.as_millis() as u64 <= STATE_FRESH_MS);
+    // 取差的絕對值：時鐘倒退不會永遠新鮮，監看剛寫完也不會瞬間變舊。沒有 `watch_at` 就不算新鮮
+    let fresh = w.watch_at.is_some_and(|at| now_ms.abs_diff(at) <= STATE_FRESH_MS);
     if fresh {
         if let Some(s) = &w.seen {
             names.extend(s.partners.iter().filter(|n| !lost.contains(n)).cloned());
@@ -878,7 +900,7 @@ impl super::mux_round::Sink for RealSink {
 
 /// 把啟動時讀到的上次狀態寫進程式紀錄與 mux.log
 #[cfg(feature = "gui")]
-fn log_startup_state(w: &Watch, file_age_secs: Option<u64>, counts: (usize, usize)) {
+fn log_startup_state(w: &Watch, file_age_secs: Option<Option<u64>>, counts: (usize, usize)) {
     let line = w.startup_line(file_age_secs, counts);
     elog!("{line}");
     if let Some(base) = super::mux::default_base() {
@@ -896,8 +918,8 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
     let (work_dir, data_dir) = (work_dir.to_path_buf(), data_dir.to_path_buf());
     let spawned = std::thread::Builder::new().name("asn-mux-watch".into()).spawn(move || {
         let file = work_dir.join(STATE_FILE);
-        let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs());
         let mut w = Watch::load(&file, super::auto_resume::boot_ms(crate::heartbeat::now_ms()));
+        let age = w.written_age(&file, crate::heartbeat::now_ms());
         // 啟動時讀到的上次狀態留一行（#1837）：之後查「新 ASN 有沒有接上舊狀態」有依據
         log_startup_state(&w, age, terms.partner_term_counts());
         let mut first = true;
@@ -1033,7 +1055,7 @@ mod tests {
                 assert_eq!(inc.partners, ["asn西川"]);
                 reports += 1;
             }
-            w.save(&f);
+            write_state(&f, &mut w, t);
             t += TICK_MS;
         }
         assert_eq!(reports, 1, "新 ASN 起來之前，舊 ASN 就該報出這一次");
@@ -1052,13 +1074,15 @@ mod tests {
         let f = d.path().join(STATE_FILE);
         let mut w = Watch::default();
         w.tick(&obs(Some(M1), &["機密夥伴名", "乙"]), 0);
-        w.save(&f);
+        write_state(&f, &mut w, 0);
         // 夥伴數與還沒接回數讀終端對照表（已登記 2、暫時接不回 1），不是監看檔自己記的名單（那份記了 2 位、沒有還沒接回）
-        let line = Watch::load(&f, None).startup_line(Some(42), (2, 1));
+        let line = Watch::load(&f, None).startup_line(Some(Some(42)), (2, 1));
         assert!(line.contains(&format!("程序 {}", M1.0)), "{line}");
         assert!(line.contains("夥伴 3 位，還沒接回 1 位") && line.contains("42 秒前"), "{line}");
         assert!(!line.contains("機密夥伴名"), "不記名字：{line}");
         assert!(Watch::default().startup_line(None, (0, 0)).contains("無") && Watch::default().startup_line(None, (0, 0)).contains("沒有狀態檔"));
+        let no_time = Watch::default().startup_line(Some(None), (0, 0));
+        assert!(no_time.contains("狀態檔沒有監看寫入時間") && !no_time.contains("沒有狀態檔"), "{no_time}");
     }
 
     /// #1837：重開機丟掉狀態的情況，紀錄要講得出來
@@ -1068,10 +1092,10 @@ mod tests {
         let f = d.path().join(STATE_FILE);
         let mut w = Watch::load(&f, Some(5_000_000));
         w.tick(&obs(Some(M1), &["甲"]), 0);
-        w.save(&f);
-        let line = Watch::load(&f, Some(9_999_999)).startup_line(Some(1), (0, 0));
+        write_state(&f, &mut w, 0);
+        let line = Watch::load(&f, Some(9_999_999)).startup_line(Some(Some(1)), (0, 0));
         assert!(line.contains("開機時間變了"), "{line}");
-        let same = Watch::load(&f, Some(5_000_100)).startup_line(Some(1), (0, 0));
+        let same = Watch::load(&f, Some(5_000_100)).startup_line(Some(Some(1)), (0, 0));
         assert!(same.contains(&format!("程序 {}", M1.0)) && !same.contains("開機時間變了"), "{same}");
     }
 
@@ -1267,7 +1291,7 @@ mod tests {
         let f = d.path().join(STATE_FILE);
         let mut w = Watch::load(&f, Some(5_000_000));
         w.tick(&obs(Some(M1), &["甲", "乙"]), 1_000);
-        w.save(&f);
+        write_state(&f, &mut w, 1_000);
         // ASN 關掉、mux 掛了、ASN 又開（開機時間沒變）：第一輪對照狀態檔發現 mux 不見
         let mut again = Watch::load(&f, Some(5_000_100));
         assert_eq!(again.tick(&obs(None, &[]), 900_000), None, "先懷疑一輪");
@@ -1323,7 +1347,7 @@ mod tests {
         let f = d.path().join(STATE_FILE);
         let mut w = Watch::default();
         w.tick(&obs(Some(M1), &["甲"]), 0);
-        w.save(&f);
+        write_state(&f, &mut w, 0);
         assert!(f.exists());
         note_user_quit(d.path());
         assert!(!f.exists());
@@ -1356,7 +1380,7 @@ mod tests {
         let mut w = Watch::load(&f, Some(1_000_000));
         w.tick(&obs(Some(M1), &["甲"]), 1_000);
         w.tick(&obs(Some(M2), &[]), 1_000 + TICK_MS);
-        w.save(&f);
+        write_state(&f, &mut w, 1_000 + TICK_MS);
         assert_eq!(Watch::load(&f, Some(1_000_000)).lost, ["甲"]);
         assert!(Watch::load(&f, Some(1_000_000 + 10 * 3_600_000)).lost.is_empty());
     }
@@ -1368,7 +1392,7 @@ mod tests {
         let mut w = Watch::default();
         w.tick(&obs(Some(M1), &["甲", "乙"]), 1_000);
         w.note_exited(&["乙".to_string()], 1_500);
-        w.save(&f);
+        write_state(&f, &mut w, 1_500);
         assert_eq!(pending_names(&f, 2_000), ["甲"], "乙確定結束了");
         assert_eq!(exited_names(&f, 2_000), ["乙"]);
         // 服務真的中斷：只接回甲
@@ -1376,12 +1400,12 @@ mod tests {
         assert_eq!(inc.partners, ["甲"]);
         // 同名的又開起來了
         w.tick(&obs(Some(M2), &["乙"]), 1_000 + 2 * TICK_MS);
-        w.save(&f);
+        write_state(&f, &mut w, 1_000 + 2 * TICK_MS);
         assert!(exited_names(&f, 1_000 + 2 * TICK_MS).is_empty());
         // 記太久的不算
         let mut w2 = Watch::default();
         w2.note_exited(&["丙".to_string()], 1_000);
-        w2.save(&f);
+        write_state(&f, &mut w2, 1_000);
         assert!(exited_names(&f, 1_000 + LOST_KEEP_MS + 1).is_empty());
     }
 
@@ -1392,22 +1416,138 @@ mod tests {
         assert!(pending_names(&f, 5_000).is_empty());
         let mut w = Watch::default();
         w.tick(&obs(Some(M1), &["甲", "乙"]), 1_000);
-        w.save(&f);
+        write_state(&f, &mut w, 1_000);
         assert_eq!(pending_names(&f, 2_000), ["乙", "甲"], "最近還看得到的（可能剛掛）");
         assert!(pending_split(&f, 2_000).0.is_empty(), "還沒確定中斷");
         w.tick(&obs(Some(M2), &[]), 1_000 + TICK_MS);
-        w.save(&f);
+        write_state(&f, &mut w, 1_000 + TICK_MS);
         assert_eq!(pending_names(&f, 1_000 + TICK_MS), ["乙", "甲"], "事故後還沒接回來的");
         let (lost, recent) = pending_split(&f, 1_000 + TICK_MS);
         assert_eq!((lost.len(), recent.len()), (2, 0), "事故後的才算確定中斷");
         assert!(pending_names(&f, 1_000 + TICK_MS + LOST_KEEP_MS + 1).is_empty(), "過 12 小時不留");
-        // 狀態檔很久沒更新：監看沒在跑，不拿「還看得到的夥伴」當依據
+        // 監看很久沒寫狀態檔：監看沒在跑，不拿「還看得到的夥伴」當依據
         let mut w2 = Watch::default();
         w2.tick(&obs(Some(M1), &["丙"]), 1_000);
-        w2.save(&f);
-        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
-        std::fs::File::options().write(true).open(&f).unwrap().set_modified(old).unwrap();
-        assert!(pending_names(&f, 2_000).is_empty());
+        write_state(&f, &mut w2, 1_000);
+        assert!(pending_names(&f, 1_000 + 600_000).is_empty());
+    }
+
+    /// 把檔案時間往前調（用來證明判斷不看它）
+    fn age_file(f: &Path, secs: u64) {
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+        std::fs::File::options().write(true).open(f).unwrap().set_modified(old).unwrap();
+    }
+
+    /// 舊版寫的狀態檔：沒有 `watch_at`、沒有 `seen.parked`
+    const OLD_STATE: &str = r#"{"seen":{"mux":[100,20000000],"partners":["甲"],"at":0},"last_resume_at":7,"lost":["乙"],"lost_at":1000,"exited":[]}"#;
+
+    #[test]
+    fn _2578_p1_新鮮看寫入時間_不看檔案時間_兩個方向() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(STATE_FILE);
+        let now = 10_000_000u64;
+        let mut w = Watch::default();
+        w.tick(&obs(Some(M1), &["丙"]), now);
+        // 檔案時間舊、寫入時間新＝新鮮
+        write_state(&f, &mut w, now);
+        age_file(&f, 600);
+        assert_eq!(pending_split(&f, now), (vec![], vec!["丙".to_string()]));
+        // 檔案時間新（剛寫完）、寫入時間舊＝不新鮮
+        write_state(&f, &mut w, now - 600_000);
+        assert!(pending_split(&f, now).1.is_empty());
+        // 邊界與時鐘倒退：差多少看絕對值
+        write_state(&f, &mut w, now);
+        for (at, fresh) in [(now + STATE_FRESH_MS, true), (now + STATE_FRESH_MS + 1, false), (now - STATE_FRESH_MS, true), (now - STATE_FRESH_MS - 1, false)] {
+            assert_eq!(!pending_split(&f, at).1.is_empty(), fresh, "現在時刻 {at}");
+        }
+    }
+
+    #[test]
+    fn _2578_p1_沒有寫入時間不算新鮮_監看寫過一次就有() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(STATE_FILE);
+        std::fs::write(&f, OLD_STATE).unwrap();
+        // 現在時刻給很小的值：缺這一欄如果被當成 0，就會變成新鮮
+        assert_eq!(pending_split(&f, 2_000), (vec!["乙".to_string()], vec![]), "檔案剛寫的也不算；還沒接回的照舊讀得到");
+        let mut w = Watch::load(&f, None);
+        write_state(&f, &mut w, 2_000);
+        assert_eq!(pending_split(&f, 2_000).1, ["甲"]);
+    }
+
+    #[test]
+    fn _2578_p1_啟動紀錄年齡看寫入時間_分得出沒有檔與沒有時間() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(STATE_FILE);
+        let none = Watch::load(&f, None);
+        assert_eq!(none.written_age(&f, 5_000), None, "沒有狀態檔");
+        // 舊版寫的：有檔、沒有監看寫入時間
+        std::fs::write(&f, OLD_STATE).unwrap();
+        let old = Watch::load(&f, None);
+        assert_eq!(old.written_age(&f, 5_000), Some(None));
+        // 檔案時間是十分鐘前，監看寫入是 42 秒前：照監看寫入算
+        let mut w = Watch::default();
+        write_state(&f, &mut w, 1_000_000);
+        age_file(&f, 600);
+        let loaded = Watch::load(&f, None);
+        let age = loaded.written_age(&f, 1_042_000);
+        assert_eq!(age, Some(Some(42)));
+        assert!(loaded.startup_line(age, (0, 0)).contains("狀態檔 42 秒前寫入"));
+        // 接線：啟動紀錄的年齡在 load 之後用它算，監看正式碼不再讀檔案時間
+        let src = crate::settings::src_scan::prod_source(include_str!("mux_watch.rs").replace("\r\n", "\n"));
+        let load = src.find("let mut w = Watch::load(&file, ").expect("啟動讀狀態檔");
+        let age = src.find("let age = w.written_age(&file, crate::heartbeat::now_ms());").expect("啟動紀錄年齡");
+        assert!(load < age);
+        assert!(!src.contains(concat!("modified", "()")), "不看檔案時間");
+    }
+
+    #[test]
+    fn _2578_p1_parked_寫進狀態檔_事故名單照舊() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(STATE_FILE);
+        let with_parked = |name: &str| Observed { parked: vec![name.to_string()], ..obs(Some(M1), &["甲"]) };
+        let saved = || serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let mut w = Watch::default();
+        w.tick(&with_parked("丁"), 0);
+        write_state(&f, &mut w, 0);
+        assert_eq!(saved()["seen"]["parked"], serde_json::json!(["丁"]));
+        // 同一個服務的下一輪照這一輪看到的更新
+        w.tick(&with_parked("戊"), TICK_MS);
+        write_state(&f, &mut w, TICK_MS);
+        assert_eq!((saved()["seen"]["parked"].clone(), saved()["seen"]["partners"].clone()), (serde_json::json!(["戊"]), serde_json::json!(["甲"])));
+        assert_eq!(pending_split(&f, TICK_MS).1, ["甲"], "收發室的名單不含 parked");
+        // 重開讀回來後換了服務：事故與接回的名單只看原本那份
+        let mut again = Watch::load(&f, None);
+        assert_eq!(again.seen.as_ref().map(|s| s.parked.clone()), Some(vec!["戊".to_string()]));
+        let inc = again.tick(&obs(Some(M2), &[]), 2 * TICK_MS).expect("換服務算事故");
+        assert_eq!(inc.partners, ["甲"]);
+        assert_eq!(again.lost, ["甲"]);
+        // 空的不寫出
+        write_state(&f, &mut again, 2 * TICK_MS);
+        assert!(saved()["seen"].is_object() && saved()["seen"].get("parked").is_none(), "{}", saved());
+    }
+
+    /// 監看狀態檔只有一支寫檔函式：別處只能讀它，寫一律走 `write_state`
+    #[test]
+    fn _2578_p1_守門_監看狀態檔只有一支寫檔函式() {
+        use crate::settings::src_scan::{prod_files, strip_comments};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let files: Vec<(String, String)> = prod_files(&root).into_iter().map(|(rel, prod)| (rel, strip_comments(&prod))).collect();
+        let having = |needle: &str| -> Vec<String> { files.iter().filter(|(_, p)| p.contains(needle)).map(|(r, _)| r.clone()).collect() };
+        let prod = |rel: &str| files.iter().find(|(r, _)| r == rel).map(|(_, p)| p.as_str()).expect("掃得到這支檔");
+        // 檔名只宣告在這一支；別的檔要用常數，用到的只有收發室（只讀）
+        assert_eq!(having("mux-resume.json"), ["launch/mux_watch.rs"]);
+        assert_eq!(having("mux_watch::STATE_FILE"), ["bridge/core/mux_notice.rs"]);
+        let reader = prod("bridge/core/mux_notice.rs");
+        assert!(!reader.contains("atomic::write") && !reader.contains("fs::write"), "收發室只讀");
+        let watch = prod("launch/mux_watch.rs");
+        assert!(!watch.contains("fn save("), "舊的存檔方法不能加回來");
+        assert_eq!(watch.matches("atomic::write(file, ").count(), 1);
+        let body = watch.split("pub fn write_state(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(body.contains("watch.watch_at = Some(now_ms);") && body.contains("atomic::write(file, "), "{body}");
+        // 一輪裡拿到狀態檔路徑只用來交給它
+        let round = prod("launch/mux_round.rs");
+        assert_eq!(round.matches("ctx.state_file").count(), 3);
+        assert_eq!(round.matches("write_state(ctx.state_file, w, now)").count(), 3);
     }
 
     /// #2578 S0：哪些結束碼算當掉
@@ -1531,13 +1671,13 @@ mod tests {
     fn 記著的終端服務是重開機前的_新起的終端服務不算事故_同一次開機換掉才算() {
         let mut w = Watch { boot: Some(1_000_000), ..Default::default() };
         // 重開機前記下的 mux（建立時間早於這次開機）：開機時間沒能讓 load 丟掉它
-        w.seen = Some(Seen { mux: (10, 500_000), partners: vec!["甲".into(), "乙".into()], at: 600_000 });
+        w.seen = Some(Seen { mux: (10, 500_000), partners: vec!["甲".into(), "乙".into()], at: 600_000, ..Default::default() });
         let fresh = Observed { live: Some((20, 1_100_000)), partners: vec![], stopped: None, ..Default::default() };
         assert_eq!(w.tick(&fresh, 1_200_000), None, "新起的 mux 不是這次開機的事故，交給開機接回");
         assert!(w.lost.is_empty(), "也不算還沒接回");
         assert_eq!(w.seen.as_ref().map(|s| s.mux), Some((20, 1_100_000)), "改記新的");
         // 這次開機的 mux 之後被換掉，才是真的事故
-        w.seen = Some(Seen { mux: (20, 1_100_000), partners: vec!["丙".into()], at: 1_150_000 });
+        w.seen = Some(Seen { mux: (20, 1_100_000), partners: vec!["丙".into()], at: 1_150_000, ..Default::default() });
         let newer = Observed { live: Some((30, 1_300_000)), partners: vec![], stopped: None, ..Default::default() };
         let inc = w.tick(&newer, 1_400_000).expect("同一次開機換掉 mux 要算事故");
         assert_eq!(inc.partners, ["丙"]);
@@ -1546,7 +1686,7 @@ mod tests {
     #[test]
     fn 開機時間讀不到_照原本的判斷() {
         let mut w = Watch::default();
-        w.seen = Some(Seen { mux: (10, 500_000), partners: vec!["甲".into()], at: 600_000 });
+        w.seen = Some(Seen { mux: (10, 500_000), partners: vec!["甲".into()], at: 600_000, ..Default::default() });
         let fresh = Observed { live: Some((20, 1_100_000)), partners: vec![], stopped: None, ..Default::default() };
         assert!(w.tick(&fresh, 1_200_000).is_some(), "沒有開機時間就不能斷定是重開機前的紀錄");
     }

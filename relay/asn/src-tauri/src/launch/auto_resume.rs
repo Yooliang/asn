@@ -801,12 +801,12 @@ mod tests {
     #[cfg(feature = "gui")]
     #[test]
     fn _1860f_重啟的接回_不改冷卻紀錄() {
-        use super::super::mux_watch::{Watch, STATE_FILE};
+        use super::super::mux_watch::{write_state, Watch, STATE_FILE};
         let (work, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let file = work.path().join(STATE_FILE);
         let mut w = Watch::default();
         w.last_resume_at = Some(7);
-        w.save(&file);
+        write_state(&file, &mut w, 1);
         let before = std::fs::read_to_string(&file).unwrap();
         // 名單是空的：不會真的開任何視窗，但整條 after_mux_restart 照走
         after_mux_restart(work.path(), data.path(), &[]);
