@@ -1,0 +1,26 @@
+{
+ "note": "#2479 名字當鍵的現有寫法（規則 → 檔 → 處數）。只准減少；見 test/name-key-guard.test.mjs",
+ "rules": {
+  "R2": {
+   "supabase/functions/_shared/account_switch.ts": 1,
+   "supabase/functions/_shared/partners.ts": 4,
+   "supabase/functions/_shared/reserved_sender.ts": 1
+  },
+  "R7": {
+   "supabase/functions/_shared/account_me.ts": 1,
+   "supabase/functions/_shared/agent_inbox.ts": 2,
+   "supabase/functions/_shared/groups.ts": 3,
+   "supabase/functions/_shared/last_active.ts": 1,
+   "supabase/functions/_shared/launch.ts": 1,
+   "supabase/functions/_shared/partner_ops.ts": 3,
+   "supabase/functions/_shared/partners.ts": 1,
+   "supabase/functions/_shared/perm_request.ts": 1,
+   "supabase/functions/_shared/relay_ops.ts": 2,
+   "supabase/functions/_shared/rooms.ts": 9,
+   "supabase/functions/_shared/term_view_ctl.ts": 1,
+   "supabase/functions/relay/index.ts": 7,
+   "supabase/migrations/20261130500000_roster_partner_id.sql": 11,
+   "supabase/migrations/20261130600000_partner_ops_partner_id.sql": 12
+  }
+ }
+}
