@@ -5,13 +5,11 @@
 use super::{Merge, Saved, SavedPartner};
 use crate::bridge::roster::valid_session_id;
 use crate::partner::bind::DirectoryNote;
-use crate::partner::directory::{same_proc_ref, Row, State};
+use crate::partner::directory::{same_proc_ref, Row, State, PROC_TOLERANCE_MS};
 use crate::partner::id::{DisplayName, PartnerId, RawName, SessionId};
 use crate::partner::record::{Engine, Partner, Presence, ProcRef, TermId};
 use std::collections::HashSet;
 
-/// 比程序建立時間的容許差，和 `directory.rs` 同一條規則
-const PROC_TOLERANCE_MS: u64 = if cfg!(target_os = "linux") { 2_000 } else { 0 };
 /// 事件上限，和 `bind.rs` 同一條規則
 const MAX_NOTES: usize = 200;
 

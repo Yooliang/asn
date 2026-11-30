@@ -321,9 +321,9 @@ fn _2479_c1_丟掉過的對話換世代與重開後仍算認得過() {
 #[test]
 fn _2479_c1_只改名也重寫目錄檔() {
     let b = Bench::new();
-    let named = |name: &str| {
+    let named = |text: &str| {
         let mut o = obs(Some(S1), Some(1));
-        o.name = SourceName::from(name.to_string());
+        o.name = SourceName::from(text.to_string());
         o
     };
     let id = b.one(10, named("舊名")).to_string();
