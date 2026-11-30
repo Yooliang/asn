@@ -5,6 +5,8 @@
 // 掃 class 的部分重用 hint-classes-scan.mjs 的掃描器（只換名稱規則），不另寫一份。
 import fs from 'node:fs'
 import path from 'node:path'
+import os from 'node:os'
+import { execFileSync } from 'node:child_process'
 import { scanUi } from './hint-classes-scan.mjs'
 
 // ── 不帶關鍵字的 class ──
@@ -49,6 +51,14 @@ export const NATIVE_KINDS = Object.freeze({
   'kotlin-notification': { lang: 'kotlin', re: /\bNotificationCompat\.Builder\s*\(|\.notify\s*\(/g },
   'kotlin-biometric': { lang: 'kotlin', re: /\bBiometricPrompt\s*\(|\bcreateConfirmDeviceCredentialIntent\b/g },
   'kotlin-vibrate': { lang: 'kotlin', re: /\.vibrate\s*\(/g },
+  // 手機的權限詢問（麥克風 CallVoice.kt、相機 FingerprintScanActivity.kt、通知 AsnPush.kt）：requestPermissions 或 RequestPermission 契約
+  'kotlin-permission': { lang: 'kotlin', re: /\brequestPermissions\s*\(|\bActivityResultContracts\.RequestPermission\b/g },
+  // 手機掃 QR 的畫面：宣告一個 *ScanActivity（FingerprintScanActivity.kt）
+  'kotlin-qr-scan': { lang: 'kotlin', re: /\bclass\s+\w*ScanActivity\b/g },
+  // 手機自我更新的「允許安裝未知來源」設定頁跳轉（只有 sideload 版有，SelfUpdate.kt）
+  'kotlin-unknown-source': { lang: 'kotlin', re: /\bACTION_MANAGE_UNKNOWN_APP_SOURCES\b|\bACTION_REQUEST_INSTALL_PACKAGES\b/g },
+  // 電腦的 askpass 密碼／確認視窗（askpass/dialog.rs 開 askpass.html）
+  'rust-askpass-window': { lang: 'rust', re: /WebviewUrl::App\([^"]*"askpass\.html/g },
 })
 
 function walkFiles(dir, keep, skipDirs = ['tests', 'build']) {
@@ -176,6 +186,18 @@ export function scanNative(asnRoot) {
     }
   }
   return { sites: out, rustFiles: rustFiles.length, ktFiles: ktFiles.length }
+}
+
+/**
+ * 把 PR base 上掃描會看的那幾個資料夾（ui、Rust 與 Kotlin 原始碼）用 git archive 解到暫存資料夾，回傳 { root, cleanup }。
+ * root 的形狀跟 relay/asn 一樣，所以現成的 scanUi／scanExtraClasses／scanNative 直接拿來掃 base，不另寫一份。
+ */
+export function extractBase(repoDir, ref) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hint-base-'))
+  const paths = ['relay/asn/ui', 'relay/asn/src-tauri/src', 'relay/asn/src-tauri/gen/android/app/src']
+  const tar = execFileSync('git', ['archive', '--format=tar', ref, '--', ...paths], { cwd: repoDir, maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'ignore'] })
+  execFileSync('tar', ['-xf', '-', '-C', tmp], { input: tar, stdio: ['pipe', 'ignore', 'ignore'] })
+  return { root: path.join(tmp, 'relay', 'asn'), cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) }
 }
 
 // ── docs/提示清單.md ──
