@@ -804,6 +804,9 @@ impl Manager {
         if let Some(r) = r {
             r.stop();
         }
+        // 橋真的停了：畫面不該留著舊對映（H4b）。重啟（`drain_for_relaunch`、`resume_after_failed_relaunch`）不走這裡，
+        // 表留著，新橋換上後第一輪整份換掉，所以重啟到第一輪之間不會閃「離線」
+        self.names.invalidate();
     }
 
     /// ASN 結束時：只關自己啟動的 worker

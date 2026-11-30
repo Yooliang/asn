@@ -164,7 +164,8 @@ impl super::console_resolve::ConsoleOs for RealConsoleOs {
 fn mux_target(req: &PartnerConsoleReq) -> Option<(u32, String)> {
     use super::console_resolve::{resolve_pid, Ask};
     let src = load_sources(req);
-    let ask = Ask { engine: &req.engine, name: &req.name, kind: req.kind.as_deref().unwrap_or(""), pid: req.pid };
+    // 找程序比 sessions 的現名；下面比終端標題用 req.name（ASN 用的名字）
+    let ask = Ask { engine: &req.engine, name: req.session_name(), kind: req.kind.as_deref().unwrap_or(""), pid: req.pid };
     let pid = resolve_pid(&ask, &src, &win::pid_alive).ok()?;
     let mux = super::switch::mux_ancestor(&super::switch::winapi::process_table(), pid, &|p| crate::heartbeat::process_started_ms(p))?;
     Some((pid, super::term::mux_partner_in(mux, &req.name)?))
@@ -195,7 +196,7 @@ pub(crate) fn resolve_live_partner(engine: &str, name: &str, src: &super::consol
 pub(crate) fn live_partner_pid(engine: &str, name: &str) -> Option<u32> {
     #[cfg(windows)]
     {
-        let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: None, kind: None, pid: None };
+        let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: None, kind: None, pid: None, session_name: None };
         let src = load_sources(&req);
         resolve_live_partner(engine, name, &src, &win::pid_alive, &super::live_process::real_is_claude)
     }
@@ -210,7 +211,7 @@ pub(crate) fn live_partner_pid(engine: &str, name: &str) -> Option<u32> {
 /// 有開出來的程序編號就用它找（找視窗前一定會再和本機的程序掃描結果比對）；回有沒有顯示成功
 pub(crate) fn show_partner_window(engine: &str, name: &str, pid: Option<u32>) -> bool {
     // 先走和名單「前台」同一條（共用終端服務的窗格、已經上線的視窗）；還沒上線的視窗名單找不到它，再用開窗時的程序編號直接找它的主控台視窗
-    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), kind: None, pid: None };
+    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), kind: None, pid: None, session_name: None };
     if set_console_visible(&req, true).ok().and_then(|v| v.get("ok").and_then(Value::as_bool)).unwrap_or(false) {
         return true;
     }
@@ -235,7 +236,7 @@ fn show_console_of_pid(pid: u32) -> bool {
 
 /// 把已在跑的同名夥伴切到前景（和夥伴清單的「前台」同一條：mux 開畫面、傳統主控台顯示視窗）。回傳 `{ok, reason?}`
 pub(crate) fn bring_partner_to_front(engine: &str, name: &str) -> Value {
-    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), kind: None, pid: None };
+    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), kind: None, pid: None, session_name: None };
     set_console_visible(&req, true).unwrap_or_else(|e| json!({ "ok": false, "reason": e }))
 }
 
@@ -266,7 +267,7 @@ fn query_console(req: &PartnerConsoleReq) -> Result<ConsoleQuery, String> {
             });
         }
         let src = load_sources(req);
-        let ask = Ask { engine: &req.engine, name: &req.name, kind: req.kind.as_deref().unwrap_or(""), pid: req.pid };
+        let ask = Ask { engine: &req.engine, name: req.session_name(), kind: req.kind.as_deref().unwrap_or(""), pid: req.pid };
         let pid = match resolve_pid(&ask, &src, &win::pid_alive) {
             Ok(p) => p,
             Err(reason) => return Ok(ConsoleQuery::no(&reason, None)),
@@ -767,7 +768,7 @@ mod tests {
 
     #[test]
     fn 空名字_回說明_不當成找不到() {
-        let q = query_console(&PartnerConsoleReq { engine: "claude".into(), name: String::new(), visible: None, kind: None, pid: None }).unwrap();
+        let q = query_console(&PartnerConsoleReq { engine: "claude".into(), name: String::new(), visible: None, kind: None, pid: None, session_name: None }).unwrap();
         assert!(!q.ok);
     }
 

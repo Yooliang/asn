@@ -288,8 +288,9 @@ mod tests {
     /// 這支只是第二道：第一道是型別——`SharedNames::write` 只開放給 `bridge::core`（core/shared_names.rs），別處編譯不過
     #[test]
     fn 守門_對照表只有一個寫入口() {
-        let got = counts(&["replace_name_map(", "name_map.write(", "names.write(", "names_arc().write("]);
-        let want = expect(&[("bridge/core/names.rs", 4)]);
+        // H4b：寫入要帶世代（`write_for`），橋真的停了由 `Manager::stop` 清空（`invalidate`，mod.rs 一處）
+        let got = counts(&["replace_name_map(", "name_map.write(", "name_map.write_for(", "names.write(", "names_arc().write(", "names.invalidate("]);
+        let want = expect(&[("bridge/core/names.rs", 4), ("bridge/mod.rs", 1)]);
         assert_eq!(got, want, "對照表的寫入處變了：只准 core/names.rs 的 replace_name_map 寫；其他地方只讀共用的那一份");
     }
 

@@ -1079,7 +1079,9 @@ async fn local_windows(m: State<'_, bridge::Manager>) -> Result<Value, String> {
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn partner_repo(name: String) -> Result<Option<String>, String> {
+async fn partner_repo(m: State<'_, bridge::Manager>, name: String) -> Result<Option<String>, String> {
+    // 入口換成現名（H4b）：lookup 拿它比本機視窗清單（現名）
+    let name = bridge::name_map::raw_name(&m.names(), &name);
     tokio::task::spawn_blocking(move || partner_repo::lookup(&name)).await.map_err(|e| e.to_string())
 }
 
@@ -1169,42 +1171,49 @@ async fn task_manager_restart_mux(app: State<'_, App>, terms: State<'_, Arc<laun
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn partner_console_query(req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    launch::partner_console_query(req).await
+async fn partner_console_query(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
+    // 入口把兩個名字都算好（H4b）：比 sessions 用現名（session_name），比終端標題仍用 req.name（ASN 用的名字）
+    let raw = bridge::name_map::raw_name(&m.names(), &req.name);
+    launch::partner_console_query(req.with_session_name(raw)).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn partner_console_set(req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    launch::partner_console_set(req).await
+async fn partner_console_set(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
+    let raw = bridge::name_map::raw_name(&m.names(), &req.name);
+    launch::partner_console_set(req.with_session_name(raw)).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn subagents_query(req: launch::SubagentsReq) -> Result<Value, String> {
+async fn subagents_query(m: State<'_, bridge::Manager>, req: launch::SubagentsReq) -> Result<Value, String> {
+    let req = launch::SubagentsReq { name: bridge::name_map::raw_name(&m.names(), &req.name) };
     launch::subagents_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn tasks_query(req: launch::TasksReq) -> Result<Value, String> {
+async fn tasks_query(m: State<'_, bridge::Manager>, req: launch::TasksReq) -> Result<Value, String> {
+    let req = launch::TasksReq { name: bridge::name_map::raw_name(&m.names(), &req.name) };
     launch::tasks_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn model_switch_query(req: launch::SwitchQueryReq) -> Result<Value, String> {
+async fn model_switch_query(m: State<'_, bridge::Manager>, req: launch::SwitchQueryReq) -> Result<Value, String> {
+    let req = launch::SwitchQueryReq { name: bridge::name_map::raw_name(&m.names(), &req.name) };
     launch::model_switch_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn model_switch_run(req: launch::SwitchRunReq) -> Result<Value, String> {
+async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch::SwitchRunReq) -> Result<Value, String> {
+    let req = launch::SwitchRunReq { name: bridge::name_map::raw_name(&m.names(), &req.name), ..req };
     launch::model_switch_run(req).await
 }
 
@@ -3278,8 +3287,9 @@ fn bridge_set_compact_handoff(m: State<'_, bridge::Manager>, on: bool, n: u32) -
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-fn compact_handoff_request(name: String) {
-    bridge::compact::request_manual(&name);
+fn compact_handoff_request(m: State<'_, bridge::Manager>, name: String) {
+    // 入口換成現名（H4b）：巡檢拿它比 sessions 掃出來的視窗現名
+    bridge::compact::request_manual(&bridge::name_map::raw_name(&m.names(), &name));
 }
 
 /// 打開／關閉「權限框傳到手機」（#853）
