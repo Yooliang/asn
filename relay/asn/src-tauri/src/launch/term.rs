@@ -1960,19 +1960,30 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if due && live.is_some() {
             self.inner.lock().unwrap().last_sweep = Some(now);
         }
-        let partners: Vec<String> = {
+        // 兩份名單在同一把鎖裡取：列在背景重試時從 parked 搬進 sessions，不會剛好兩邊都漏掉
+        let (partners, waiting_names): (Vec<String>, Vec<String>) = {
             let g = self.inner.lock().unwrap();
             // 現行的 mux 還活著時只算屬於它的夥伴（換掉的舊 mux 留下的列不算）；同名只留一位
             let mut seen = std::collections::BTreeSet::new();
-            g.sessions
+            let in_table: Vec<String> = g
+                .sessions
                 .iter()
                 .filter(|s| s.window.mux && !s.kind.is_empty())
                 .filter(|s| live.map_or(true, |(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b)))
                 .filter_map(|s| partner_label(&s.id, &s.title).map(String::from))
                 .filter(|n| seen.insert(n.clone()))
-                .collect()
+                .collect();
+            // 暫時接不回的列（#2578 P1a-1）：條件同上，另外帶給監看，不併進上面那份
+            let waiting: std::collections::BTreeSet<String> = g
+                .parked
+                .iter()
+                .filter(|t| t.mux && !t.kind.is_empty())
+                .filter(|t| live.map_or(true, |(p, b)| t.pid == p && t.started_ms == Some(b)))
+                .filter_map(|t| partner_label(&t.id, &t.title).map(String::from))
+                .collect();
+            (in_table, waiting.into_iter().collect())
         };
-        Some(super::mux_watch::Observed { live, partners, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
+        Some(super::mux_watch::Observed { live, partners, parked: waiting_names, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
     }
 
     /// 卡死處置（#1897 ④）：心跳停了、程序還在時，確認後結束記錄的那個終端服務並清檔。九步與取消條件見 `mux::stuck`

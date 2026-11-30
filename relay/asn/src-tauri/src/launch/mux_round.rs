@@ -6,7 +6,7 @@
 
 use super::mux::Disposal;
 use super::mux_heartbeat::Hb;
-use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, queue_notice, Incident, Observed, ProcHandle, Tracker, Watch};
+use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, queue_notice, write_state, Incident, Observed, ProcHandle, Tracker, Watch};
 use std::path::Path;
 
 /// 卡死處置取消或失敗之後，這段時間內不再重判同一個終端服務（#1897 ④）
@@ -140,7 +140,7 @@ fn round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[String], 
     let service = w.tick(o, now);
     // 併入要早於下面「空名單且正常結束不算事故」的判斷
     let merged = w.merge_crashed(service, &held, now);
-    w.save(ctx.state_file);
+    write_state(ctx.state_file, w, now);
     if let Some(why) = w.take_swallowed() {
         sink.record(&why);
     }
@@ -183,7 +183,7 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
     let _ = tracker.take_reason();
     if !w.seen_mux_is(mux) {
         let merged = w.merge_crashed(None, &held, now);
-        w.save(ctx.state_file);
+        write_state(ctx.state_file, w, now);
         let tail = if merged.is_some() { "服務這邊不算事故（當掉的夥伴另外處理）" } else { "不算事故、沒有接回" };
         sink.record(&format!("終端服務卡住（心跳停了超過 {secs} 秒），已結束；ASN 沒有它的記錄，{tail}"));
         let (inc, _) = merged?;
@@ -193,7 +193,7 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
     let gone = Observed { live: None, record: None, stopped: None, ..o.clone() };
     let service = w.tick_gone(&gone, now);
     let merged = w.merge_crashed(service, &held, now);
-    w.save(ctx.state_file);
+    write_state(ctx.state_file, w, now);
     if let Some(why) = w.take_swallowed() {
         sink.record(&why);
     }
