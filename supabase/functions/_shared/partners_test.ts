@@ -161,6 +161,43 @@ Deno.test("resolvePartner：目前名字優先；7 天內的舊名也解析得�
   assertEquals(resolvePartner([p1, p3], "甲", now), "p3"); // 兩個舊名都在轉寄期：最近改的優先
 });
 
+Deno.test("#2479 B2 partner_id：格式對的原樣帶給資料庫；格式錯、型別錯、沒帶就沒有這個鍵，視窗照收、不算 dropped", async () => {
+  const PID = "p_" + "a".repeat(20);
+  const windows = [
+    { name: "甲", partner_id: PID },
+    { name: "乙", partner_id: "t_" + "a".repeat(20) },
+    { name: "丙", partner_id: "p_" + "A".repeat(20) },
+    { name: "丁", partner_id: 7 },
+    { name: "戊", partner_id: null },
+    { name: "己" },
+  ];
+  const calls: Record<string, unknown>[] = [];
+  const rpc: RpcFn = (_fn, args) => { calls.push(args); return Promise.resolve({ data: { partners: [] }, error: null }); };
+  const r = await handlePartnerSync({ rpc }, { id: "H" }, { windows });
+  assertEquals(r, { status: 200, body: { ok: true, partners: [] } });
+  const sent = calls[0].p_windows as Record<string, unknown>[];
+  assertEquals(sent.map((w) => w.name), ["甲", "乙", "丙", "丁", "戊", "己"]);
+  assertEquals(sent[0].partner_id, PID);
+  for (const w of sent.slice(1)) assertEquals("partner_id" in w, false, String(w.name));
+});
+
+Deno.test("#2479 B2 沒帶 partner_id：送給資料庫的內容與以前完全相同", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const rpc: RpcFn = (_fn, args) => { calls.push(args); return Promise.resolve({ data: { partners: [] }, error: null }); };
+  await handlePartnerSync({ rpc }, { id: "H" }, { windows: [{ name: "甲", session_id: "sess-0001-aaaa", engine: "claude" }] });
+  assertEquals(JSON.stringify(calls[0]), JSON.stringify({ p_node: "H", p_windows: [{ name: "甲", session_id: "sess-0001-aaaa", engine: "claude", model: null }] }));
+});
+
+Deno.test("#2479 B2 decidePartner：宣告的夥伴優先於 session 與名字；不在名單裡的宣告照原規則；別人宣告走的不用 session 拿", () => {
+  const rec = (id: string, name: string, session: string | null): PartnerRec => ({ id, name, session, sessions: session ? [session] : [], oldNames: [] });
+  const list = [rec("p1", "甲", "S1"), rec("p2", "乙", "S2")];
+  assertEquals(decidePartner(list, { name: "乙", session: "S2", partnerId: "p1" }), { kind: "rename", id: "p1", from: "甲" });
+  assertEquals(decidePartner(list, { name: "甲", session: "S9", partnerId: "p1" }), { kind: "handoff", id: "p1", from: "S1" });
+  assertEquals(decidePartner(list, { name: "甲", session: null, partnerId: "p1" }), { kind: "same" });
+  assertEquals(decidePartner(list, { name: "丙", session: "S2", partnerId: "p9" }), { kind: "rename", id: "p2", from: "乙" });
+  assertEquals(decidePartner(list, { name: "丙", session: "S1" }, false, ["p1"]), { kind: "new" });
+});
+
 Deno.test("relay/index.ts：partner_sync 排在金鑰驗證之後，節點取自金鑰（me），不收 body 的節點", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const auth = src.indexOf("const me = nodes[0]");
