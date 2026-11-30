@@ -10,6 +10,9 @@ export const AUTH_LOST_EVENT = 'auth-signed-out'
 /** 這台是電腦或手機：只換「這台電腦」的稱呼，其餘文字兩邊一模一樣 */
 export const reloginBarText = device => (device === 'phone' ? RELOGIN_BAR_TEXT.replace('這台電腦', '這支手機') : RELOGIN_BAR_TEXT)
 
+/** 換到新憑證卻存不下來時，視窗頂端說的一句話（電腦與手機同一句；後台狀態的 login_not_saved 為真時顯示） */
+export const LOGIN_NOT_SAVED_TEXT = '這次登入沒能保存，下次開啟需要重新登入'
+
 /** 群組清單原本的位置：登入失效、只列得出這台能看到的群組時說的一句話（電腦與手機同一句） */
 export const ROOMS_NEED_LOGIN_TEXT = '需要重新登入才看得到所有群組。'
 /** 群組清單原位的說明：讀不到就說讀不到，沒帶簽章（登入失效）就說要重新登入；都正常回空字串（畫面不多出任何東西） */
@@ -32,7 +35,7 @@ export const looksLikeLoginLost = msg => /\b401\b|登入已過期|請重新登�
  * 不取得登入狀態時（取不到）就不顯示，不吵人。
  */
 export function createReloginWatch({ status, hub = null, canSkipLogin, reactive = x => x, onSignedIn = () => {} }) {
-  const st = reactive({ show: false })
+  const st = reactive({ show: false, notSaved: false })   // notSaved：這次登入沒存下來（後台狀態的 login_not_saved）
   let unsub = null
   let dismissed = false
   let wasSignedIn = null
@@ -43,6 +46,7 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
     try {
       if (force) troubled = true
       const s = await status()
+      st.notSaved = s?.login_not_saved === true
       const nowIn = s?.signed_in === true
       if (nowIn && wasSignedIn === false) troubled = false   // 重新登入了
       if (nowIn && !troubled) dismissed = false
@@ -50,7 +54,7 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
       if (s?.signed_in === true || s?.signed_in === false) wasSignedIn = nowIn
       const known = s?.signed_in === true ? true : s?.signed_in === false ? false : null
       st.show = showReloginBar(canSkipLogin() === true, troubled ? false : known, dismissed)
-    } catch { st.show = false }
+    } catch { st.show = false; st.notSaved = false }
     return st.show
   }
   const dismiss = () => { dismissed = true; st.show = false }

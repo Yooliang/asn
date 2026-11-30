@@ -191,6 +191,7 @@ pub fn write_node_files_with(relay_home: &Path, node: &str, key: &str, restrict:
     let kf = relay_home.join(format!("{node}.key"));
     let cleanup = |m: String| {
         let _ = std::fs::remove_file(&kf);
+        crate::secret_file::forget_held(&kf);   // 檔案沒了，記憶體裡這個檔的副本也要一起清，不然會讀到舊的
         Err(m)
     };
     if crate::secret_file::write_node_key(&kf, node, key, aead)? {
