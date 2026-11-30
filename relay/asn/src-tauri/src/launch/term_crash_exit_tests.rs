@@ -86,7 +86,8 @@ fn both_panes() -> String {
 /// 開第二個夥伴視窗（窗格 10）
 fn open_second(rig: &Rig, name: &str) {
     *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
-    let args: Vec<String> = vec!["-n".into(), name.into(), "--resume".into(), "sid-2".into()];
+    // 對照表標題的名字取自第一個參數（`spec_for` 的視窗名），啟動參數不用帶名字
+    let args: Vec<String> = vec!["--resume".into(), "sid-2".into()];
     let env: BTreeMap<String, String> = [("PATH".to_string(), "C:/bin".to_string())].into();
     let spec = crate::launch::win_term::spec_for(name, "C:/bin/claude.exe", &args, false, env);
     rig.svc.start_window(Path::new(&rig.cwd), &spec).unwrap();
