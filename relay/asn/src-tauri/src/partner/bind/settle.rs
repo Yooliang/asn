@@ -155,6 +155,12 @@ impl State {
         for (got, (id, step)) in kept.iter().zip(bound) {
             let Some(session) = got.session.clone() else { continue };
             let owner = match self.stored(&session) {
+                // 接替宣告把這個視窗改給目標：後台記的這一段要當場改記，不然下一輪照對話又綁回舊代號
+                // （後台的判定來得比下一輪晚，而且本機對應指著舊代號時它也不改記）。暫時代號不進後台那一份
+                Some(former) if *step == BY_SUCCESSOR && former != *id && !id.is_temporary() => {
+                    self.store.record(&session.to_string(), &id.to_string(), now);
+                    id.clone()
+                }
                 Some(backend) => backend,
                 None if *step != BY_SUCCESSOR && self.local(&session).is_some_and(|p| p != *id && taken.contains(&p)) => continue,
                 None => id.clone(),

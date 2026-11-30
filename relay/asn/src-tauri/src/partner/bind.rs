@@ -3,12 +3,17 @@
 //! 絕不用名字、不用名單順序決勝。整批分輪，一步做完才做下一步，一個代號一輪最多給一筆；查到的代號先換成正名：
 //! 0 接替宣告 → 1 對話（後台記的優先）→ 2 程序 → 3 終端（引擎相同）→ 4 引擎的穩定鍵 → 5 發暫時代號。
 //! 認完由 `bind/settle.rs` 落地（含事件、對話與列的清理），最後在這裡清別名。這裡不讀寫任何檔。
+//! 後台判定的寫入口與查詢在 `bind/verdict.rs`。
 mod notes;
 mod settle;
 #[cfg(test)]
 mod tests;
+mod verdict;
 
 pub use notes::{DirectoryNote, SuccessorKey};
+// 還沒人呼叫：接上之後拿掉這一行
+#[allow(unused_imports)]
+pub use verdict::Declared;
 
 use super::directory::{same_proc_ref, PartnerDirectory, Row, State, PROC_TOLERANCE_MS};
 use super::id::{PartnerId, SessionId};

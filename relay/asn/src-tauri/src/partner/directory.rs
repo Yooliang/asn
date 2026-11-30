@@ -12,6 +12,7 @@
 //! - 沿用世代號（`gen`），一輪整份換上；世代過期回 `None`（不是空清單），什麼都不改。
 //! - 回傳依輸入順序：第 i 個代號就是第 i 筆觀察綁到的那一位。
 //! - 要守住下面 [`State`] 的規則。
+//! - 後台的判定從另一個寫入口進來：`bind/verdict.rs` 的 `apply_backend`（同樣要權杖、比世代）。
 //! - 鎖順序一律「存檔鎖 → 狀態鎖」；持狀態鎖時不得去拿存檔鎖。
 use super::id::{PartnerId, RawName, SessionId};
 use super::record::{Partner, ProcRef, TermId};
