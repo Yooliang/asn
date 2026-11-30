@@ -324,6 +324,8 @@ test('#2479 去註解：字串、樣板字串、正規式字面裡的 // 與 /* 
   for (const open of ['"a--b"', '"a/*b"', '$t$ -- x $t$', '$t$ /* x $t$']) assert.ok(stripSqlComments(`select ${open}, p_name`).includes('p_name'), open)
   assert.ok(!stripSqlComments('as $$ -- p_agent\n select 1 $$').includes('p_agent'), '函式本體裡的註解照樣去掉')
   assert.equal(sqlDefinitions(`select "x create function relay.f(p_name text)";\n`, 'relay.f').length, 0, '雙引號裡寫的定義不算')
+  const quoted = `select 1 as "create function relay.f() as $x$ '";\ncreate function relay.g() returns void language sql as $$ select 1 $$;\nselect 1 as "$x$";\n`
+  assert.equal(sqlDefinitions(quoted, 'relay.f').length, 0, '雙引號裡有撇號時，撇號前的內容一樣清掉')
   assert.equal(sqlDefinitions('create function relay.f("p_name" text) returns void language sql as $$ select 1 $$;', 'relay.f')[0].params[0].type, 'text')
   const html = stripHtmlComments('<!-- a.name === b --><p :t="f.agent === c">don\'t</p><script>// d.name\nf()</script>')
   assert.ok(html.includes('f.agent === c') && html.includes('f()') && !html.includes('a.name') && !html.includes('d.name'))

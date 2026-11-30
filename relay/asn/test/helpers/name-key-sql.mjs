@@ -11,7 +11,7 @@ const PLAIN_IDENTIFIER = /^"[A-Za-z_]\w*"$/
 /** 字串、$tag$ 與雙引號裡的內容換成空白（引號與標籤留著，長度、換行不變）。找函式定義只看這一份：寫在引號裡的定義不算 */
 export const sqlShape = code => code.replace(QUOTED, (s, tag) => {
   if (PLAIN_IDENTIFIER.test(s)) return s
-  const head = tag ? tag.length : s.indexOf("'") + 1
+  const head = tag ? tag.length : s[0] === '"' ? 1 : s.indexOf("'") + 1
   const tail = tag ? tag.length : 1
   return s.slice(0, head) + blank(s.slice(head, -tail)) + s.slice(-tail)
 })
