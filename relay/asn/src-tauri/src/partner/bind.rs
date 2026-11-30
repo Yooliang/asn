@@ -10,7 +10,7 @@ mod tests;
 
 pub use notes::{DirectoryNote, SuccessorKey};
 
-use super::directory::{same_proc_ref, PartnerDirectory, Row, State};
+use super::directory::{same_proc_ref, PartnerDirectory, Row, State, PROC_TOLERANCE_MS};
 use super::id::{PartnerId, SessionId};
 use super::record::{Observation, ProcRef};
 use crate::bridge::core::DirectoryToken;
@@ -18,8 +18,6 @@ use crate::bridge::roster::valid_session_id;
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLockWriteGuard;
 
-/// 比程序建立時間的容許差（毫秒），和 `directory.rs` 同一條規則
-const PROC_TOLERANCE_MS: u64 = if cfg!(target_os = "linux") { 2_000 } else { 0 };
 const MAX_NOTES: usize = 200;
 // 認人的步驟
 const BY_SUCCESSOR: u8 = 0;
@@ -242,21 +240,21 @@ impl State {
     /// 步驟 0：宣告的鍵對上，而且本輪沒有別筆認得出目標才採用；否則留到過期
     fn step_successor(&mut self, obs: &[Observation], round: &mut Round) {
         for entry in std::mem::take(&mut self.successors) {
-            let target = self.canon(&entry.1);
-            let hit = round.open().filter(|&i| key_hits(&entry.0, &obs[i])).min_by_key(|&i| self.rank(&obs[i], &target));
+            let heir = self.canon(&entry.1);
+            let hit = round.open().filter(|&i| key_hits(&entry.0, &obs[i])).min_by_key(|&i| self.rank(&obs[i], &heir));
             match hit {
-                Some(i) if !round.taken.contains(&target) && !self.others_know(obs, round, i, &target) => {
+                Some(i) if !round.taken.contains(&heir) && !self.others_know(obs, round, i, &heir) => {
                     // 這個視窗原本是哪一位：記著它程序的那一列，沒有才看它這段對話。
                     // 只有暫時代號、而且沒有別的視窗認得它，才整位併過去；後台給的代號只改綁
                     let former = self
                         .key_owner(BY_PROCESS, &obs[i], &HashSet::new())
                         .or_else(|| obs[i].session.as_ref().and_then(|s| self.session_owner(s)))
-                        .filter(|old| *old != target && old.is_temporary())
+                        .filter(|old| *old != heir && old.is_temporary())
                         .filter(|old| !round.taken.contains(old) && !self.others_know(obs, &*round, i, old));
                     if let Some(old) = former {
-                        self.alias(&old, &target);
+                        self.alias(&old, &heir);
                     }
-                    round.bind(i, target, BY_SUCCESSOR);
+                    round.bind(i, heir, BY_SUCCESSOR);
                 }
                 _ => self.successors.push(entry),
             }

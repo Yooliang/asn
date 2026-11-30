@@ -1,14 +1,11 @@
 //! 認完之後落地（#2479 C1b）：別名搬列、每把鍵只掛一列、寫列與對話對應、記事件、清對話與列。
 //! 別名的清理不在這裡（呼叫處只准 `bind.rs` 一處）。
-use super::{key_hits, order_key, DirectoryNote, Round, Settle, BY_SUCCESSOR, MINTED, PROC_TOLERANCE_MS};
-use crate::partner::directory::{same_proc_ref, Row, State};
+use super::{key_hits, order_key, DirectoryNote, Round, Settle, BY_SUCCESSOR, MINTED};
+use crate::partner::directory::{same_proc_ref, Row, State, PROC_TOLERANCE_MS};
 use crate::partner::id::{DisplayName, PartnerId, RawName, SessionId};
 use crate::partner::record::{Engine, Observation, Partner, Presence};
-use crate::partner::sessions::{KEEP_MS, MAX_SESSIONS};
+use crate::partner::sessions::{KEEP_MS, MAX_SESSIONS, PER_PARTNER};
 use std::collections::{HashMap, HashSet};
-
-/// 每位最多記幾段對話，和 `sessions.rs` 同一條規則
-const PER_PARTNER: usize = 50;
 
 impl Settle for State {
     fn settle(&mut self, obs: &[Observation], bound: &[(PartnerId, u8)], round: &Round, now: u64) {

@@ -30,8 +30,8 @@ const VERSION: u64 = 1;
 pub const KEEP_MS: u64 = 180 * 24 * 3_600_000;
 /// 最多留幾筆
 pub const MAX_SESSIONS: usize = 5000;
-/// 同一位最多留幾段，和 `bind/settle.rs` 同一條規則
-const PER_PARTNER: usize = 50;
+/// 同一位最多留幾段（本機的對話對應也照這個數）
+pub(super) const PER_PARTNER: usize = 50;
 /// 內容沒變時，「最後看到」至少隔這麼久才寫回檔案一次
 pub const REFRESH_SAVE_MS: u64 = 3_600_000;
 

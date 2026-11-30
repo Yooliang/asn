@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 
 /// 比程序建立時間的容許差（毫秒）：Linux 讀到的只準到秒
-const PROC_TOLERANCE_MS: u64 = if cfg!(target_os = "linux") { 2_000 } else { 0 };
+pub(super) const PROC_TOLERANCE_MS: u64 = if cfg!(target_os = "linux") { 2_000 } else { 0 };
 
 /// 同一個程序＝程序編號相同，而且建立時間相同（差距在容許值內）
 pub(super) fn same_proc_ref(a: ProcRef, b: ProcRef, tolerance_ms: u64) -> bool {

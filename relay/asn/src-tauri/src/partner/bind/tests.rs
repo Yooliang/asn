@@ -41,7 +41,7 @@ trait With: Sized {
     fn with_term(self, term: &str) -> Self;
     fn with_worker(self, worker: &str) -> Self;
     fn with_engine(self, engine: &str) -> Self;
-    fn with_name(self, name: &str) -> Self;
+    fn with_name(self, shown: &str) -> Self;
 }
 
 impl With for Observation {
@@ -68,8 +68,8 @@ impl With for Observation {
         self.engine = Engine(engine.into());
         self
     }
-    fn with_name(mut self, name: &str) -> Self {
-        self.name = SourceName::from(name.to_string());
+    fn with_name(mut self, shown: &str) -> Self {
+        self.name = SourceName::from(shown.to_string());
         self
     }
 }
@@ -298,6 +298,16 @@ fn _2479_c1_引擎鍵分引擎() {
     let other = dir.one(20, obs().with_worker("w").with_engine("codex"));
     assert_ne!(other, id);
     assert_eq!(dir.one(30, obs().with_worker("w")), id);
+}
+
+#[test]
+fn _2479_c1_終端優先於引擎鍵() {
+    let dir = Dir::new();
+    let ids = dir.go(10, vec![obs().with_term("t"), obs().with_worker("w")]);
+    assert_ne!(ids[0], ids[1], "前提：兩位");
+    dir.notes();
+    assert_eq!(dir.one(20, obs().with_term("t").with_worker("w")), ids[0], "終端認一位、引擎鍵認另一位：聽終端");
+    assert_eq!(dir.notes(), [DirectoryNote::Switched { from: ids[1].clone(), to: ids[0].clone(), by: 3 }]);
 }
 
 #[test]
