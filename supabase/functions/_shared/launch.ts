@@ -1,6 +1,6 @@
 // 遠端開 Claude 視窗（#64，規劃見 docs/relay/LAUNCHER.md）共用邏輯：relay（節點金鑰）與帳號擁有者登入的路徑共用。
 // 最後一道關在資料庫函式 asn_relay_launch（見 supabase/migrations/；owner 限定、名稱、profile、cwd 白名單、重名、每小時上限）；
-// 這裡負責：輸入整理與第一層格式檢查、節點動作的分派、錯誤碼對應。機器橋執行前還會再驗一次（relay/machine/launcher.mjs）。
+// 這裡負責：輸入整理與第一層格式檢查、節點動作的分派、錯誤碼對應。機器橋執行前還會再驗一次（relay/asn/src-tauri/src/bridge/launcher.rs）。
 
 // deno-lint-ignore no-explicit-any
 type Json = any;

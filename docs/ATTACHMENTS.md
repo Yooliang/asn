@@ -100,9 +100,9 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
   - 帳號隔離：`attach-cache/.owner` 記著帳號的雜湊（不留 email 原文）。每次用快取前先對，換人登入、登入過期被登出都會整個清空；下載途中帳號換了就不寫回。登出、登入指令也直接清空。
   - 同一個行程內讀寫排隊（一把鎖），暫存檔名帶隨機尾碼；先寫暫存檔再改名。連結、junction 一律不跟著走。Linux／macOS 資料夾 0700、檔案 0600。
   - 前端在記憶體記住最近看過的 5 張（`shownPhotos`），同一個畫面再點同一張不必再跨到 Rust。登入、登出、Rust 發 `attach-cache-cleared` 事件時清掉（電腦版每個視窗各自清）。
-- **Claude 視窗（收發室橋轉交）**：橋把信轉給視窗時，在內文後面加一行 `〔照片〕檔名（image/webp，183 KB，1536×2048）下載：node "…/attach.mjs" --id <編號>`，與內文一起放在既有的外部資料區塊內（`<<<MAIL … MAIL>>>`）。`recv.mjs` 的 JSON 行同樣把這行附在 `body` 後面，並多一個 `attachments` 欄位。
-- **雲端代理**：`inbox.mjs` 顯示同樣的一行，`attach.mjs` 下載；`inbox.jsonl` 保存原始的 `attachments`（不含縮圖）。
-- 下載腳本（`relay/machine/attach.mjs`、`relay/cloud-agent/attach.mjs`）：`--id <編號> [--out <路徑>]`，向 `attach_url` 換網址再下載，預設存到工作資料夾的 `attachments/`，檔案權限 600，不覆蓋既有檔案，下載後檢查大小與 webp 檔頭，印出本機路徑。網址只接受與收發室同一主機。
+- **Claude 視窗（收發室橋轉交）**：橋把信轉給視窗時，在內文後面加一行 `〔照片〕檔名（image/webp，183 KB，1536×2048）下載：<asn-cli 完整路徑> attach --id <編號>`，與內文一起放在既有的外部資料區塊內（`<<<MAIL … MAIL>>>`）。`asn-cli recv` 的 JSON 行同樣把這行附在 `body` 後面，並多一個 `attachments` 欄位。
+- **雲端代理**：照官網技能產生的看信腳本顯示附件、用它的下載腳本下載；`inbox.jsonl` 保存原始的 `attachments`（不含縮圖）。
+- 下載指令（`asn-cli attach`）：`--id <編號> [--out <路徑>]`，向 `attach_url` 換網址再下載，預設存到工作資料夾的 `attachments/`，檔案權限 600，不覆蓋既有檔案，下載後檢查大小與 webp 檔頭，印出本機路徑。網址只接受與收發室同一主機。
 - 檔名與其他欄位來自寄件人，視為外部資料：進替代文字、提示行前一律清掉控制字元、換行與括號；附件編號必須是 uuid 才會組進指令。
 
 ## 相容與風險
@@ -119,7 +119,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 
 - `POST send` 寄出後，後台把這次請求帶的附件裡還沒綁的綁到那封信，再核對「實際綁在那封信上」的有哪些（SQL `asn_relay_attach_missing`，只讀；看結果、不看這次綁了幾筆）。第一次寄與「同一個 client_id 重複送來」（含兩個請求同時在跑）走同一個流程，所以第一次綁到一半斷線時，重試會把剩下的補上。
 - 全部到齊：回 `{id}`，與以前相同。有缺：仍回 **200** `{id, attachments_missing: [附件編號…]}`（信已經寄出，回 4xx 會讓客戶端以為沒寄、換新的 client_id 重寄，內文就重複了）。回的編號都是寄件人自己上傳的那幾個。
-- 新客戶端（asn-cli／`send.mjs`、ASN 視窗寄照片）拿編號對回自己上傳時的檔名，顯示「信已寄出，但 a.pdf、b.webp 沒附上，請再寄一次這兩個附件」。asn-cli 與 `send.mjs` 印到 stderr 並以結束碼 **5** 結束（信已寄出，**不要重寄整封信**，只再寄缺的附件）；ASN 視窗照常顯示「我」那封信（不放沒附上的照片），下面再加一行寫缺哪個。群組發言（`room_post`）與橋轉交的回信不在這個範圍。
+- 新客戶端（asn-cli、ASN 視窗寄照片）拿編號對回自己上傳時的檔名，顯示「信已寄出，但 a.pdf、b.webp 沒附上，請再寄一次這兩個附件」。asn-cli 印到 stderr 並以結束碼 **5** 結束（信已寄出，**不要重寄整封信**，只再寄缺的附件）；ASN 視窗照常顯示「我」那封信（不放沒附上的照片），下面再加一行寫缺哪個。群組發言（`room_post`）與橋轉交的回信不在這個範圍。
 - **舊客戶端照舊沒有任何提示**（它們不看這個欄位）；後台還沒套用 migration `20261112000000_attach_missing.sql` 時，後台退回舊行為（不提示缺件、信照寄）；舊後台不回這個欄位，新客戶端也照舊不提示。
 - 一封信寄出後不能再加附件，所以不提供「補傳」：缺的附件只能再寄一封。
 
@@ -128,6 +128,6 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 1. 套用 migration `20261020000500_attachments.sql`（做法見 `BACKEND.md`，不用 `db push`）。
 2. 部署函式 `relay`（`npx supabase functions deploy relay --project-ref etccgmkrosbzpltudlgt`）。
 3. 冒煙：用假金鑰呼叫 `?action=attach_url&id=00000000-0000-0000-0000-000000000000` 應回 401。
-4. 發新版 ASN 與收發室橋、雲端代理腳本。
+4. 發新版 ASN。
 5. 選用：排每日 `attach_sweep`（例如 owner 節點的排程工作呼叫一次）。
 6. 官網隱私權政策（已改檔）另行部署。

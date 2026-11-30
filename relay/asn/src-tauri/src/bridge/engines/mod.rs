@@ -1,5 +1,5 @@
 //! 內建橋的其他引擎（第五段）：ACP 背景工作者（Gemini 等）與 Codex 視窗。設計見 docs/design/BRIDGE-ENGINES.md。
-//! 對應舊 Node 橋的轉接器介面（relay/machine/engines/，README「轉接器介面」）：列名單、轉交一封信、
+//! 轉接器介面：列名單、轉交一封信、
 //! 非同步回報「已轉交／失敗／回覆」。Claude 引擎仍走原本的收發室 worker（worker.rs），不在這裡。
 //! 所有引擎的子程序都是無視窗、乾淨環境（ACP 用白名單、Codex 用過濾清單），PID 記進 engine.pids，ASN 結束或下次啟動時只關記下的 PID。
 pub mod acp;

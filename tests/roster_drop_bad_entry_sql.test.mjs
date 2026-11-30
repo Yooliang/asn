@@ -1,5 +1,5 @@
 // #2498 PR-2 migration 20261128100000_roster_drop_bad_entry.sql：名單裡有一筆不合規則，只丟那一筆、其餘照收，回應多列 dropped（字串陣列＝被丟掉的名字，最多 20 筆、每筆 80 字；沒丟就不帶這個鍵）。
-// 1. 靜態：驗的規則一個字沒改（60／20／80 與四種檢查都還在）；授權屬性不動；回復腳本是上一版（20261117200000）原文；舊版用戶端只讀 ok／count（守門）。
+// 1. 靜態：驗的規則一個字沒改（60／20／80 與四種檢查都還在）；授權屬性不動；回復腳本是上一版（20261117200000）原文；用戶端不讀名單回應的欄位（守門）。
 // 2. 實跑（pglite；沒裝略過）：一筆超長＋兩筆正常 → 兩筆寫進去、dropped 列出那一筆、整體成功；全部正常 → 回應與改之前逐字相同（沒有 dropped）；
 //    全部不合規 → 回成功、不動現有名單（count 0、changed false）、dropped 列全部；舊 A、B 新傳 A 與超長 B → 只剩 A；dropped 截斷與上限；回復腳本換回舊行為。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
@@ -48,13 +48,7 @@ test('靜態：回復腳本的函式與上一版（20261117200000）原文逐字
   assert.match(code(down), /^commit;$/m)
 })
 
-test('守門：舊版用戶端不讀名單回應的欄位，後台多一個 dropped 不會讓它壞（Node 機器橋兩處、電腦端 Rust 一處）', () => {
-  // Node 機器橋：api('roster', …) 是單獨一句 await，回傳值不接收、不讀
-  for (const f of ['../relay/machine/bridge.mjs', '../relay/machine/bridge-aegis.mjs']) {
-    const lines = read(f).split('\n').filter(l => /api\('roster'/.test(l))
-    assert.ok(lines.length >= 1, f)
-    for (const l of lines) assert.match(l.trim(), /^await api\('roster'/, `${f} 有人接收名單回應：${l.trim()}`)
-  }
+test('守門：用戶端不讀名單回應的欄位，後台多一個 dropped 不會讓它壞（電腦端 Rust）', () => {
   // 電腦端：api.call("roster", …) 成功分支是 Ok(_)，不解析內容
   const rs = read('../relay/asn/src-tauri/src/inbox_mode.rs')
   const i = rs.indexOf('api.call("roster"')

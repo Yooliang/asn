@@ -1,6 +1,5 @@
 //! 第二段（群組、附件、孤兒、舊橋退出後接手）與第三段（遠端開視窗）的整合測試。
-//! 對應 relay/machine/test 的 rooms.test.mjs、launcher.test.mjs、attach.test.mjs（橋端）、bridges.test.mjs（附件提示）。
-//! 同樣只連 127.0.0.1 的假後端、假 worker、假視窗程式；工作資料夾都是暫存資料夾，不碰真的 bridge.pid。
+//! 只連 127.0.0.1 的假後端、假 worker、假視窗程式；工作資料夾都是暫存資料夾，不碰真的 bridge.pid。
 use super::*;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};

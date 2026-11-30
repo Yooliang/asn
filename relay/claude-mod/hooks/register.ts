@@ -14,7 +14,7 @@ export const register: Register = (on, options) => {
   let track: ReplyTrack | undefined
   let replied = false
   let stopSeen: StopLike | undefined
-  const cfg = () => ({ asnCliPath: str('asn_cli_path'), sendMjsPath: str('send_mjs_path'), nodePath: str('node_path') })
+  const cfg = () => ({ asnCliPath: str('asn_cli_path') })
 
   on('session.start', async ($, e, next) => {
     st.sessionStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })

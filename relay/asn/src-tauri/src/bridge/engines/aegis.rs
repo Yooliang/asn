@@ -1,5 +1,5 @@
 //! Aegis 引擎：把「寄給 Aegis 主機上某位成員」的信轉成一次 `POST <aegis>/api/v1/agent-chat/ask`，答案寄回給寄件人。
-//! 對應 relay/machine/bridge-aegis.mjs（Node 版 Aegis 橋）與 relay/machine/nudge.mjs；讓 `asn-bridge run --engine-only` 在 Aegis 主機上取代 Node 版。
+//! 在 Aegis 主機上以 `asn-bridge run --engine-only` 執行。下面註解提到的「Node 版」是已從程式庫刪除的舊實作，行為沿用它。
 //! 沒有子程序、不開 claude -p：只對 Aegis 的本機 HTTP 介面（預設 http://127.0.0.1:8899）發問。
 //!
 //! 與其他引擎的差別（核心看 [`Engine::ack_after_reply`]）：
@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-// ---- 震動拆分（與 relay/machine/nudge.mjs 同一套規則；向量在 relay/shared/test-vectors/aegis-bridge.json，兩邊逐字相同）----
+// ---- 震動拆分（向量在 relay/shared/test-vectors/aegis-bridge.json）----
 
 const NUDGE_HINT: &str = "對方在呼叫你：先回一個震動（寄一封內文只有「（你的名字 傳送了一個震動）」的信）。再想一下有沒有需要向對方報告的事——目前進度、卡住的地方、等對方決定的事；有的話另外寄一封簡短的信，沒有就只回震動。";
 const LEGACY_NUDGE_HINT: &str = "想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。";

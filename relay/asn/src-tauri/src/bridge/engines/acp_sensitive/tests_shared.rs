@@ -1,6 +1,6 @@
-//! 與 Linux 版（relay/machine 的 acp-sensitive*.mjs）共用的清單與測試向量（#2356 PR-2）。
-//! 清單與參數只存在 relay/shared/sensitive-roots.json（Node 版直接讀）：這裡逐項比對，Rust 的常數跟共用檔不一致，測試就紅。
-//! 向量在 relay/shared/test-vectors/sensitive-read.json，兩邊逐筆比同一份期望。測試只用暫存資料夾裡的假家目錄與假 ASN 資料夾。
+//! 清單檔與測試向量（#2356 PR-2）。
+//! 清單與參數寫在 relay/shared/sensitive-roots.json：這裡逐項比對，Rust 的常數跟清單檔不一致，測試就紅。
+//! 向量在 relay/shared/test-vectors/sensitive-read.json，逐筆比期望。測試只用暫存資料夾裡的假家目錄與假 ASN 資料夾。
 use super::fragments::{fragments, prose_candidates, LEAD, MAX_HITS, MAX_STARTS, TRAIL, TRIM};
 use super::*;
 use crate::bridge::engines::acp_policy::{category_of_agy_tool, is_registered_agy_tool, AGY_EXEC, AGY_INTERNAL, AGY_NET, AGY_READ, AGY_WRITE};

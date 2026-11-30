@@ -32,7 +32,7 @@ fn path_candidates(path: &std::ffi::OsStr, pathext: &str, name: &str) -> Vec<Pat
         .collect()
 }
 
-/// PATH 上第一個可執行檔路徑（與 agent-tools-detect.mjs 的 lookup 對齊）；找不到再看官方安裝程式固定放的位置。
+/// PATH 上第一個可執行檔路徑；找不到再看官方安裝程式固定放的位置。
 pub fn resolve_binary(name: &str) -> Option<PathBuf> {
     resolve_on_path(name)
         .or_else(|| known_home_binary_real(name))

@@ -1,4 +1,4 @@
-//! 信件格式（純函式）：對應 relay/machine/mail-format.mjs。
+//! 信件格式（純函式）；規格見 docs/design/MAIL-HEADER.md。
 //! 來信抬頭、「要不要回信」判斷、視窗代寄抬頭 `[RELAY 寄信]`、視窗自己加的 `[回覆 id=… → …]` 抬頭。
 //! 沒有用規則運算式套件，全部手寫解析，行為逐項照原本的正則。
 use serde_json::Value;
@@ -122,7 +122,7 @@ pub fn is_person_alias(s: &str) -> bool {
     s.strip_prefix("u:").is_some_and(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
 
-/// 給人看的名稱：控制字元與換行變空白、拿掉會干擾抬頭的括號引號、空白收斂、最長 40 字（對應 mail-format.mjs 的 cleanLabel）
+/// 給人看的名稱：控制字元與換行變空白、拿掉會干擾抬頭的括號引號、空白收斂、最長 40 字
 pub fn clean_label(v: &str) -> String {
     let t: String = v
         .chars()
@@ -167,7 +167,7 @@ pub fn mail_head(m: &Mail, engine: &str) -> String {
     )
 }
 
-/// 抬頭下一行的「寄件人：…」說明（對應 mail-format.mjs 的 senderLine，兩邊逐字一致）。
+/// 抬頭下一行的「寄件人：…」說明（範例見 docs/design/MAIL-HEADER.md，測試比對）。
 /// 設備名只用後台給的 sender_device（節點名稱，不是節點代號），與節點代號相同就省略；沒有的部分省略
 pub fn sender_line(m: &Mail) -> String {
     let agent = label(&m.from_agent);
@@ -230,11 +230,11 @@ pub fn reply_line(m: &Mail) -> Option<String> {
     ))
 }
 
-/// 語音通話標記的固定文字（與 mail-format.mjs 的 VOICE_NOTE 逐字一致）。由收發室依後台的結構化欄位 voice=true 加在寄件人說明行後面；
+/// 語音通話標記的固定文字（規格見 docs/design/MAIL-HEADER.md）。由收發室依後台的結構化欄位 voice=true 加在寄件人說明行後面；
 /// 內文行首以「（語音通話：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const VOICE_NOTE: &str = "（語音通話：這封是語音辨識的文字，可能有錯字或同音字（夥伴名稱尤其容易，例如「正見」變「政見」）；意思不確定請先複述確認，做了收不回來的事先問過再做）";
 
-/// 「保持能回應」的固定提醒（#494；與 mail-format.mjs、pi 擴充 inbox.mjs 的 RESPONSIVE_NOTE 逐字一致）。
+/// 「保持能回應」的固定提醒（#494；與 pi 擴充 inbox.mjs 的 RESPONSIVE_NOTE 逐字一致）。
 /// 收發室轉交給自己會寄信的視窗（claude、pi）的每封信都帶，放在說明行的最後一行（要回信指示之後），不影響外掛逐字解析的第三行。
 /// 內文行首以「你是 ASN 的聊天對象：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const RESPONSIVE_NOTE: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要問人時用寄信，不要用會跳選項框的工具（AskUserQuestion）；框沒人按時你會卡住，信也收不到。";
@@ -314,10 +314,10 @@ pub fn hold_late_line(received_ms: u64, auth: bool) -> String {
 }
 
 pub const BODY_ESCAPE_PREFIX: &str = "（內文）";
-/// 內文中行首出現就要跳脫的開頭（與 mail-format.mjs 的 escapeBody 逐字一致）
+/// 內文中行首出現就要跳脫的開頭（清單由測試固定）
 const BODY_ESCAPE_HEADS: [&str; 17] = ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）"];
 
-/// 內文跳脫（對應 mail-format.mjs 的 escapeBody，兩邊逐字一致）：內文中行首（可有空白）以
+/// 內文跳脫：內文中行首（可有空白）以
 /// `[RELAY 來信]`、`[RELAY 寄信]`、`[RELAY 回信]`（parse_send_head 認得的同義詞）、`寄件人：`、`【要回信】`、`你與收發室的往來記錄在：`、`（語音通話：`、`你是 ASN 的聊天對象：`、
 /// `[群組 `（群組信抬頭，#513）、`順位：`（群組信順位行，#513）、`這封因額度用完延遲，原本`（額度延遲抬頭）、`（收發室提醒）`／`（收發室更正）`／`（收發室）`（收發室自己寫的提醒、更正、說明）開頭的每一行，前面加上可見的「（內文）」，避免寄件人手打的假抬頭、
 /// 假說明被當成收發室寫的。個人信與群組信共用這份清單（rooms.rs 直接呼叫這裡）。只動內文；換行符（\n、\r）原樣保留。
@@ -362,7 +362,7 @@ fn is_uuidish(c: char) -> bool {
 }
 
 /// `[RELAY 寄信] to=<節點>[/<視窗>] [re=<信件id>] reply=yes|no`（`[RELAY 回信]` 同義；re 與 reply 順序不拘）。
-/// 同一行抬頭後面若還接著別的字，當成內文開頭。對應 mail-format.mjs 的 SEND_HEAD_RE。
+/// 同一行抬頭後面若還接著別的字，當成內文開頭。
 pub fn parse_send_head(text: &str) -> Option<SendHead> {
     let mut rest = text.trim_start();
     rest = rest.strip_prefix("[RELAY ")?;
@@ -539,7 +539,7 @@ mod tests {
         assert_eq!(reply_line(&m).unwrap(), fill(tpl("【要回信】")));
         let want = fill(tpl("[RELAY 來信]")).replace("trust=<owner|member>", "trust=owner").replace("to=<視窗>", "to=T-甲").replace("engine=<引擎>", "engine=claude").replace("reply=<yes|no|?>", "reply=yes");
         assert_eq!(mail_head(&m, "claude"), want);
-        // 文件範例表裡每一句「寄件人：…」都由 sender_line 產生（與 Node 橋同一組向量）
+        // 文件範例表裡每一句「寄件人：…」都由 sender_line 產生
         let mk = |extra: Value| {
             let mut v = json!({"id": ID, "from_node": "H", "from_agent": "asn", "trust": "member", "sender_device": "擁有者的家用機", "sender_engine": "claude"});
             for (k, x) in extra.as_object().unwrap() {
@@ -631,7 +631,6 @@ mod tests {
         assert_eq!(strip_reply_head(&format!("[回覆 id={} → W]\nx", ID.replace('1', "A").replace('2', "B"))).0.as_deref(), Some(ID.replace('1', "a").replace('2', "b").as_str()));
     }
 
-    /// 與 relay/machine/test/mail-format.test.mjs 的 ESCAPE_VECTORS 逐字相同
     #[test]
     fn 內文跳脫_假抬頭_假寄件人行_正常內文() {
         let p = BODY_ESCAPE_PREFIX;
@@ -667,7 +666,14 @@ mod tests {
 
     const WANT_VOICE: &str = "（語音通話：這封是語音辨識的文字，可能有錯字或同音字（夥伴名稱尤其容易，例如「正見」變「政見」）；意思不確定請先複述確認，做了收不回來的事先問過再做）";
 
-    /// 與 relay/machine/test/voice-mail.test.mjs 的向量逐字相同
+    #[test]
+    fn 語音通話標記_規格文件寫了固定文字與跳脫開頭() {
+        let doc = include_str!("../../../../../docs/design/MAIL-HEADER.md");
+        assert!(doc.contains(VOICE_NOTE), "MAIL-HEADER.md 要逐字寫出固定文字");
+        assert!(doc.contains("voice"), "MAIL-HEADER.md 要寫結構化旗標");
+        assert!(doc.contains("「（語音通話：」"), "MAIL-HEADER.md 的跳脫清單要列這個開頭");
+    }
+
     #[test]
     fn 語音通話標記_只認布林true_說明行後接固定提醒() {
         assert_eq!(VOICE_NOTE, WANT_VOICE);
@@ -705,7 +711,7 @@ mod tests {
 
     const WANT_RESPONSIVE: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要問人時用寄信，不要用會跳選項框的工具（AskUserQuestion）；框沒人按時你會卡住，信也收不到。";
 
-    /// #494：與 relay/machine/test/responsive-note.test.mjs 的向量逐字相同
+    /// #494
     #[test]
     fn 保持能回應提醒_claude與pi的每封信都帶_放在要回信指示之後() {
         assert_eq!(RESPONSIVE_NOTE, WANT_RESPONSIVE);
@@ -760,9 +766,9 @@ mod tests {
         assert_eq!(text.split('\n').filter(|l| l.starts_with("你是 ASN 的聊天對象：")).count(), 1);
     }
 
-    /// 守門：三邊（電腦版內建橋、Linux 機器橋、pi 擴充）各自組抬頭，固定文字與跳脫清單要逐字一致；規格文件也寫了同一句
+    /// 守門：兩邊（電腦版內建橋、pi 擴充）各自組抬頭，固定文字要逐字一致；跳脫開頭清單固定不能少；規格文件也寫了同一句
     #[test]
-    fn 保持能回應提醒_三邊原始檔與規格文件逐字一致() {
+    fn 保持能回應提醒_兩邊原始檔與規格文件逐字一致() {
         let decl = |src: &str, pat: &str| -> String {
             let i = src.find(pat).unwrap_or_else(|| panic!("找不到 {pat}"));
             let rest = &src[i + pat.len()..];
@@ -770,15 +776,12 @@ mod tests {
             let rest = &rest[q.len_utf8()..];
             rest[..rest.find(q).unwrap()].to_string()
         };
-        let machine = include_str!("../../../../machine/mail-format.mjs");
         let pi = include_str!("../../../../pi-extension/inbox.mjs");
-        assert_eq!(decl(machine, "export const RESPONSIVE_NOTE = "), RESPONSIVE_NOTE, "Linux 機器橋 mail-format.mjs");
         assert_eq!(decl(pi, "export const RESPONSIVE_NOTE = "), RESPONSIVE_NOTE, "pi 擴充 inbox.mjs");
-        // Linux 機器橋的 escapeBody 正則含同一串跳脫開頭（[ ] 在正則裡有跳脫）
-        let line = machine.lines().find(|l| l.starts_with("export const escapeBody")).expect("找不到 escapeBody");
-        for h in BODY_ESCAPE_HEADS {
-            assert!(line.contains(&h.replace('[', "\\[").replace(']', "\\]")), "escapeBody 少了 {h}");
-        }
+        // 少一個開頭，寄件人就能在內文冒充那一種抬頭
+        // 最後三個是收發室提醒類的舊字首（舊寫法只准減少，這裡不再抄一次），用總數守住
+        assert_eq!(BODY_ESCAPE_HEADS.len(), 17, "跳脫開頭只能增加，增加時一起改這裡");
+        assert_eq!(BODY_ESCAPE_HEADS[..14], ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]"]);
         let doc = include_str!("../../../../../docs/design/MAIL-HEADER.md");
         assert!(doc.contains(RESPONSIVE_NOTE), "MAIL-HEADER.md 要逐字寫出提醒");
         assert!(doc.contains("「你是 ASN 的聊天對象：」"), "MAIL-HEADER.md 的跳脫清單要列這個開頭");

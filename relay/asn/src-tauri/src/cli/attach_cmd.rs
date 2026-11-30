@@ -1,4 +1,4 @@
-//! `asn attach`：下載收到的附件（照片）到本機（對應 relay/machine/attach.mjs 與 attach-download.mjs）。
+//! `asn attach`：下載收到的附件（照片）到本機。
 //!   asn attach --id <附件編號> [--out <路徑>]
 //! 向收發室換一次短效下載網址，再把檔案存到本機路徑並印出 `saved <路徑>`。
 //! 預設存到 ~/.asn/machine-<節點>/attachments/<編號前 8 碼>-<檔名>；不覆蓋既有檔案（--out 指到已存在的檔案會拒絕）。

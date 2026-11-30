@@ -1,7 +1,7 @@
 //! 無視窗橋（asn-bridge）的主體：沒有 Tauri、沒有視窗，只跑內建收發室核心（收信、門鈴、名單回報、各引擎）。
 //! 設計見 docs/design/LINUX-HEADLESS.md。執行檔 `src/bin/asn_bridge.rs` 只是呼叫這裡的 [`main_with`]。
 //!
-//! 資料夾：`ASN_HOME`（舊名 `IRORI_HOME`）→ `~/.asn` → 舊的 `~/.irori-relay`，規則與 `relay/machine/home.mjs` 相同（寫在 `home.rs`）。
+//! 資料夾：`ASN_HOME`（舊名 `IRORI_HOME`）→ `~/.asn` → 舊的 `~/.irori-relay`（規則寫在 `home.rs`）。
 //! 金鑰、節點代號、anon 金鑰的讀法與電腦版同一份（`identity.rs`）：環境變數優先，其次資料夾裡的檔案；金鑰絕不進 log。
 //! 結束碼：0 正常結束、2 設定錯誤（找不到金鑰等）、3 另一個收信者在跑（單元檔用 `RestartPreventExitStatus=3 2` 不重啟）。
 

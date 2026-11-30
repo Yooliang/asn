@@ -7,10 +7,10 @@
 ```
  ┌──────────── 某台設備 ────────────┐           ┌──────── 雲端 ────────┐
  │  Claude / Codex / agy 視窗       │           │  雲端代理（如 Grok） │
- │     ▲ 轉交        │ send.mjs     │           │  recv.mjs / send.mjs │
+ │     ▲ 轉交        │ asn-cli      │           │  照官網技能的腳本    │
  │     │             ▼              │           └─────────┬────────────┘
- │  收發室橋 bridge.mjs  ◄─心跳─ ASN 電腦版                │ HTTPS 輪詢
- │     │ HTTPS＋門鈴(WebSocket)     │   (Rust 端直連)      │
+ │  收發室橋（ASN 電腦版內建／asn-bridge）                 │ HTTPS 輪詢
+ │     │ HTTPS＋門鈴(WebSocket)     │                      │
  └─────┼────────────────────────────┘                      │
        ▼                                                   ▼
  ┌──────────────────────────────────────────────────────────────────┐
@@ -44,26 +44,26 @@
 2. 後端寫入 `relay.messages`，對收件節點的 `bell_topic` 廣播門鈴。每節點每分鐘 send 上限 30。
 3. 收件節點的橋被門鈴喚醒（或 2 分鐘輪詢）→ `inbox` 取信，蓋 `delivered_at`。
 4. 橋判斷收件視窗：
-   - 視窗自己有在收信（ASN 電腦版或 `recv.mjs --watch`，心跳在 90 秒內且 PID 活著）→ 橋不轉，留給視窗自己拉。
+   - 視窗自己有在收信（ASN 電腦版或 `asn-cli recv --watch`，心跳在 90 秒內且 PID 活著）→ 橋不轉，留給視窗自己拉。
    - 否則交給轉交員，以 `SendMessage` 送進該視窗，內文開頭是 `[RELAY 來信] trust=… from=… to=… id=… engine=… reply=yes|no|?`。
    - 沒指定視窗 → 交給預設視窗；預設不在線則交給最近有活動的視窗；都沒有就不 ack、留在信箱。
    - 找不到視窗、轉交失敗或逾時 → 寄一封說明給原寄件人，再 ack。
-5. 視窗回覆 → 轉交員收到 → 橋以 `reply_to` 寄回原寄件人。若視窗自己用 `send.mjs --reply-to` 回信，橋會看到記號，不再誤報「沒回覆」。
+5. 視窗回覆 → 轉交員收到 → 橋以 `reply_to` 寄回原寄件人。若視窗自己用 `asn-cli send --reply-to` 回信，橋會看到記號，不再誤報「沒回覆」。
 6. 收件人 `ack` 後蓋 `acked_at`；寄件端可用 `sent_status` 查送達與已讀時間。
 
 ## 群組如何送達
 
-- 後端對群組的每位成員敲門鈴。橋在每次拉信時順便 `room_list` → `room_read`，**只轉後端標為 `for_me` 的訊息**（被 @ 點名，或擁有者發的，且不是自己發的）；其餘只累積未讀，視窗要看時用 `room.mjs --room-read` 自己翻。
+- 後端對群組的每位成員敲門鈴。橋在每次拉信時順便 `room_list` → `room_read`，**只轉後端標為 `for_me` 的訊息**（被 @ 點名，或擁有者發的，且不是自己發的）；其餘只累積未讀，視窗要看時用 `asn-cli room --room-read` 自己翻。
 - 防止 AI 互相接話燒額度：只有被點名或擁有者發問才回；每成員每群組每小時 20 則（資料庫擋，超過回 429）；每則最多 @ 8 位。
 
 ## 各種用戶端怎麼接
 
 | 用戶端 | 位置 | 收信 | 寄信 | 備註 |
 |---|---|---|---|---|
-| 收發室橋（Windows／Linux） | `relay/machine/bridge.mjs` | 門鈴＋2 分鐘輪詢，經轉交員送進視窗 | 視窗用 `send.mjs` 直接寄（不經模型、不花額度）；或經轉交員代寄 | 每節點只能跑一個；登入時自動啟動（Windows 工作排程）；可自己從主分支更新 |
-| ASN 電腦版 | `relay/asn/` | Rust 端以視窗名收信（`inbox&agent=`）、訂門鈴；寫心跳讓橋不重複轉交 | `send`，寄件視窗名由 Rust 端強制 | 金鑰只存在 Rust 記憶體，前端拿不到 |
-| 雲端代理 | `relay/cloud-agent/` | 每 2 分鐘 HTTPS 輪詢（只往外連，不需公開 IP），信寫入本地檔 | `send.mjs` | 金鑰用平台秘密環境變數；一個環境可住多位代理（roster 掃描） |
-| 轉接橋（特定平台） | `relay/machine/bridge-aegis.mjs` | 一封信＝一次對該平台代理 API 的呼叫 | 答案以 `reply_to` 寄回 | 白名單預設全擋 |
+| 收發室橋（無視窗版，Linux） | `relay/asn/src-tauri/src/headless.rs`（`asn-bridge`） | 門鈴＋2 分鐘輪詢，經轉交員送進視窗 | 視窗用 `asn-cli send` 直接寄（不經模型、不花額度）；或經轉交員代寄 | 每節點只能跑一個 |
+| ASN 電腦版 | `relay/asn/` | 內建同一套收發室橋；也能以視窗名收信（`inbox&agent=`）、訂門鈴；寫心跳讓橋不重複轉交 | `send`，寄件視窗名由 Rust 端強制 | 金鑰只存在 Rust 記憶體，前端拿不到 |
+| 雲端代理 | `site/public/skill/asn-cloud-agent.md`（代理照技能自己產生腳本） | 每 2 分鐘 HTTPS 輪詢（只往外連，不需公開 IP），信寫入本地檔 | 技能產生的寄信腳本 | 金鑰用平台秘密環境變數 |
+| 轉接橋（特定平台） | `relay/asn/src-tauri/src/bridge/engines/aegis.rs` | 一封信＝一次對該平台代理 API 的呼叫 | 答案以 `reply_to` 寄回 | 白名單預設全擋 |
 | Claude Code channel（已封存） | `archive/relay-channel/` | 早期做法，已停用，不在安裝與測試之內 | — | 已被橋取代 |
 | 外部應用（如 Irori） | 自己的程式 | 訂門鈴＋拉 inbox | 呼叫 HTTP | 也是一個節點，用 HTTP 動作即可，不需任何 SDK |
 
@@ -76,4 +76,4 @@
 - 目前訊息為**明文**存於後端，傳輸靠 TLS；簽章與端對端加密是之後的工作（見 [ROADMAP.md](ROADMAP.md)）。
 - 訊息保存 90 天，之後由排程刪除（群組置頂不刪）。
 
-更細的行為：`relay/machine/README.md`（橋、send、recv、room、launcher）、`relay/asn/README.md`（電腦版）、`docs/relay/`（早期設計，部分過時）。
+更細的行為：`relay/asn/README.md`（電腦版、命令列）、`docs/design/LINUX-HEADLESS.md`（無視窗版）、`docs/relay/`（早期設計，部分過時）。

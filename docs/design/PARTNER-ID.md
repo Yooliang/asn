@@ -10,7 +10,7 @@ AI 夥伴現在以「節點／視窗名」為識別，但視窗名會改、sessi
   - 動作 `partner_sync`（Edge Function relay）→ 資料庫函式 `irori_relay_partner_sync(p_node, p_windows)`：節點取自金鑰；一次最多 100 個視窗；同一節點的同步用 advisory lock 串起來；可重複執行（同一份名單報兩次沒有任何變化）。
   - `messages.to_partner_id`／`from_partner_id`（可空）：寄信的 insert trigger 依「節點＋名字」解析並記下，寄信函式本身一行沒改，誰收到信完全不變。解析失敗不擋寄信。
 - **內建橋（Rust）**：每次回報視窗名單後呼叫 `partner_sync`（名字、session 編號取自 `~/.claude/sessions/<pid>.json` 的 `sessionId`、引擎），回來的對照只放記憶體；往來記錄（#107）檔名仍是視窗名，檔案第一行寫 `# 夥伴 ID：p_…｜目前名字：…`，輪替不會弄丟。
-- **相容**：後台沒有這個動作（404／400，或函式還沒套用）→ 橋靜默停用到下次啟動、只記一次 log，其餘一切照舊；舊版橋不呼叫＝沒有夥伴記錄、信上的夥伴欄位為空；節點橋（Node）與雲端代理不受影響。
+- **相容**：後台沒有這個動作（404／400，或函式還沒套用）→ 橋靜默停用到下次啟動、只記一次 log，其餘一切照舊；舊版橋不呼叫＝沒有夥伴記錄、信上的夥伴欄位為空；雲端代理與還裝著舊 Node 橋的機器不受影響。
 
 ## 判斷規則（每次回報名單時套用）
 
@@ -89,7 +89,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 
 | 情形 | 行為 |
 | --- | --- |
-| 舊 Node 橋（工作機還在用）、雲端代理、沒有夥伴 ID 的節點 | 不呼叫 `partner_sync`，沒有夥伴列：轉寄條件第 1 點不成立，信完全照舊；它們的檔案與程式碼沒有 `partner_succeed`／`partner_list`（守門測試：Node 端檢查檔案內容、Rust 端檢查 `bridge/`、`cli/`、`bin/` 原始碼） |
+| 還裝著舊 Node 橋的機器（程式已從程式庫刪除）、雲端代理、沒有夥伴 ID 的節點 | 不呼叫 `partner_sync`，沒有夥伴列：轉寄條件第 1 點不成立，信完全照舊；它們不呼叫 `partner_succeed`／`partner_list`（守門測試檢查 Rust 的 `bridge/`、`cli/`、`bin/` 原始碼） |
 | 舊版 ASN（不送 `partner_id`、不認 `partner_id` 鍵） | 往來記錄照舊用名字比對；名單多一個鍵被略過；沒有接班介面 |
 | 新版 ASN 配還沒套 migration／沒部署的後台 | `partner_sync`、`partner_list`、`partner_succeed` 都是 404：橋靜默停用（第一期已有）、接班選項不顯示；往來記錄的 `partner_id` 被 Edge Function 退回不帶重呼叫（或舊 Edge Function 直接忽略多的欄位） |
 | 舊 Edge Function 配新 migration | 舊函式呼叫五個參數的 `asn_chat_history`，新函式第六個參數有預設值，行為不變；`irori_relay_list` 多一個鍵 |
@@ -115,7 +115,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 - 暫時代號 `t_` 只在本機有效：不當收件地址、不能跨設備。後台替名單補上 `p_` 之後，本機記這筆別名。
 - 後台改判（`p_a` → `p_b`）：沒有任何開著的視窗仍持有 `p_a` 時才記全域別名，否則只改綁那一段對話。
 - 名字只當顯示，要經代號查到。畫面照舊只顯示名字；代號會出現在命令列的查詢結果，寄信的收件人也可以直接寫代號。
-- 欄位名：JSON 與資料庫用 `partner_id`（信件是 `to_partner_id`、`from_partner_id`），畫面程式與前端呼叫後端的參數用 `partnerId`。和 Node 版共用的 `pending.json` 另加可選欄位 `target_id`（見下面「舊資料」）。
+- 欄位名：JSON 與資料庫用 `partner_id`（信件是 `to_partner_id`、`from_partner_id`），畫面程式與前端呼叫後端的參數用 `partnerId`。`pending.json` 另加可選欄位 `target_id`（見下面「舊資料」）。
 - 型別、目錄與電腦版的名字入口預定放在 `relay/asn/src-tauri/src/partner/`（尚未建立）。
 
 ### 對話編號只當本機佐證
@@ -163,7 +163,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 - 電腦端以名字為鍵的舊持久檔：不寫轉換、不寫相容讀取、不雙寫。新格式用新檔名；舊檔留在原地，不讀也不刪。
 - 新檔遇到版本不認得、壞檔、暫時讀不到，沿用 `partner_store` 的三種分法處理。
 - **不包含後台與線上資料**：任何刪列、刪欄、改鍵、轉換都要先問擁有者。第一版只加欄位與參數，舊列原樣放著。
-- Node 版還在的期間，兩邊共用的 `pending.json`、`rooms-cursor.json` 格式與版本不換，只加可選欄位 `target_id`（寫出時同時寫 `target`）。
+- `pending.json`、`rooms-cursor.json` 的格式與版本不換（回退到舊版時讀得懂）；`pending.json` 只加可選欄位 `target_id`（寫出時同時寫 `target`）。
 
 照原則忽略的舊資料（升級當下的後果是讀程式推論的，實機驗證時要確認）：
 
@@ -186,7 +186,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 | `partner-sessions.json` | 鍵是對話編號 | 照讀 |
 | `pending.json` 的信件清單 | 鍵是信件編號；丟掉後，等回覆的信回不到寄件人 | 照讀，`target` 當寄信位址解析；以名字為鍵、沒有 `target_id` 的 `lastRequester` 忽略 |
 | `reply-outbox.json` | 裡面是還沒寄出的回信，名字是寄信位址 | 照讀 |
-| `rooms-cursor.json`、`rooms-held.json`、補轉交清單 | 鍵是後台給的成員字串；丟掉可能重複處理或漏掉群組點名（推論） | 後台群組加好代號、Node 版刪除之前，格式不動 |
+| `rooms-cursor.json`、`rooms-held.json`、補轉交清單 | 鍵是後台給的成員字串；丟掉可能重複處理或漏掉群組點名（推論） | 後台群組加好代號之前，格式不動 |
 | `acp-partners.json`、`acp-workers.json`、`acp-adopted.json`、`acp-models.json` | 是使用者建立的夥伴與設定；忽略等於那些夥伴消失 | 建議唯一的例外轉換：一次性補代號；不同意就在發版說明寫明要重建 |
 
 回退：第一版反轉併回主線的那個合併提交、發新版；舊版讀回留在原地的舊檔（內容停在升級當下），第一版期間的新紀錄舊版看不到。後台每支 migration 附回復檔。
@@ -199,7 +199,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 2. 後台加欄位與收代號（向下相容，先部署）。
 3. 整合分支 `integ/partner-id`：夥伴目錄先做完並凍結接口，再分線改送達與群組、終端與接回、遠端操作／引擎／命令列、畫面與手機。
 4. **第一版**：電腦端的程式邏輯改認代號，整合分支實機驗證後一次併回主線、發版。
-5. **第二版**：後台拿掉名字參數、刪除 Node 版、守門基準歸零、發版。
+5. **第二版**：後台拿掉名字參數、守門基準歸零、發版。
 
 完成定義（四項全部達成才算完）：
 
@@ -208,7 +208,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 3. 守門的舊清單（基準）歸零：只剩核准入口與逐條寫了理由的非夥伴名清單。
 4. 改名實機驗證通過、併進主線、發版。
 
-分兩版是因為舊版 App 與舊節點還在送名字、Node 版還不能刪，第 2、3 項沒辦法在第一版全部達成。**兩版都發完才算完成，不准停在第一版。**
+分兩版是因為舊版 App 與舊節點（包含還裝著舊 Node 版的機器）還在送名字，第 2、3 項沒辦法在第一版全部達成。**兩版都發完才算完成，不准停在第一版。**
 
 ### #2623 不單獨併
 

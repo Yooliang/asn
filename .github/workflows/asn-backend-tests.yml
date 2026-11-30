@@ -1,4 +1,4 @@
-name: ASN 後端與機器橋測試
+name: ASN 後端測試
 
 # 和 asn-linux-build.yml 分開：這些測試不連 Rust，約兩分鐘跑完。
 # 每張 PR 都跑、不篩路徑：有跨資料夾的守門（例如 legacy_env 會讀 envc.rs），用路徑篩選就會漏（#685）。
@@ -57,12 +57,10 @@ jobs:
       - name: Edge Function 型別檢查（deno check）
         run: deno check */index.ts
 
-  relay-machine:
+  # 官網雲端代理技能（site/public/skill/）：版本一致、不含機密，並把文件裡的參考實作抽出來對假後端跑一遍
+  cloud-skill-doc:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: relay/machine
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -70,24 +68,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: 機器橋測試（node）
-        run: node --test --test-force-exit --test-timeout=120000 test/*.test.mjs
-
-  relay-cloud-agent:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: relay/cloud-agent
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-
-      - name: 雲端代理測試（node）
-        run: node --test --test-force-exit --test-timeout=120000 test/*.test.mjs
+      - name: 雲端代理技能守門
+        run: node --test --test-force-exit --test-timeout=120000 tests/skill_doc.test.mjs
 
   # #1841：公開 repo 不准出現擁有者的稱呼（開發紀律七之一第 3 條）。掃全部追蹤的文字檔，約 2 秒；
   # 每張 PR 都跑（含只改文件的），所以放在這支不篩路徑的 workflow

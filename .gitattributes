@@ -1,14 +1,5 @@
 *.bat text eol=crlf
 
-# relay/machine 的程式會在 Linux（Aegis 主機）上跑：一律 LF
-relay/machine/**/*.mjs text eol=lf
-relay/machine/*.service text eol=lf
-relay/machine/package.json text eol=lf
-relay/machine/README.md text eol=lf
-
-# relay/cloud-agent 在雲端 Linux 上跑：程式與 .sh 一律 LF
-relay/cloud-agent/** text eol=lf
-
 # 官網的雲端代理技能說明：version.json 記的是 LF 版的雜湊，在 Windows 部署也要一致
 site/public/skill/*.md text eol=lf
 site/public/skill/*.json text eol=lf

@@ -84,14 +84,3 @@ test('守門（Rust）：quota.rs／held_notice.rs／misroute.rs 的通知文字
   }
   assert.deepEqual(bad, [])
 })
-
-test('守門（Node 橋）：bridge.mjs 給 sendBack 的系統通知不以「[收發室]」開頭；acp-worker.mjs 的錯誤說明不含「這台」', () => {
-  const src = fs.readFileSync(path.join(ROOT, '..', 'machine', 'bridge.mjs'), 'utf8')
-  const calls = [...src.matchAll(/await sendBack\(([^\n]*)\)/g)].map(m => m[1])
-  assert.ok(calls.length >= 3)
-  assert.deepEqual(calls.filter(c => /[`'"]\[收發室\]/.test(c)), [])
-  const acp = fs.readFileSync(path.join(ROOT, '..', 'machine', 'engines', 'acp-worker.mjs'), 'utf8')
-  const lines = acp.split('\n').filter(l => /需要登入|請登入|終端機執行 agy/.test(l))
-  assert.ok(lines.length >= 2)
-  assert.deepEqual(lines.filter(l => l.includes('這台')), [])
-})

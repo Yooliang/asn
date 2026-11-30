@@ -1,5 +1,5 @@
-//! 回覆對應表持久化：對應 relay/machine/pending-store.mjs，檔案格式相同（WORK_DIR/pending.json），
-//! 所以舊 Node 橋與內建橋換手時，對應表接得上。只存轉回覆需要的最小欄位，不存信件內文。
+//! 回覆對應表持久化（WORK_DIR/pending.json）：格式沿用舊 Node 橋，
+//! 所以裝過舊版的電腦換手時，對應表接得上。只存轉回覆需要的最小欄位，不存信件內文。
 //! 檔案損毀或欄位怪異時安全忽略（回傳空狀態）。
 use serde_json::{json, Map, Value};
 use std::path::Path;

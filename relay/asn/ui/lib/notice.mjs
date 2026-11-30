@@ -1,5 +1,5 @@
 import { LEGACY_UNNAMED } from './device-known.mjs'
-// 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與 Node 橋有各自一份同規則的實作，改動要一起改）。
+// 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與後台有各自一份同規則的實作，改動要一起改）。
 // 純函式，node 與瀏覽器都能跑。
 
 export const NOTICE_SENDER = 'ASN 通知'          // 後台與橋寄系統通知的固定寄件人

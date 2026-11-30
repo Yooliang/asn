@@ -222,7 +222,7 @@ pub fn missing_attachment_names(names: &[String], ids: &[String], reply: &Value)
     out
 }
 
-/// 給人看的一句話（信已寄出，不要重寄整封信）；沒缺回 None。文案與 relay/machine/attach-upload.mjs 的 missingAttachmentsMessage 一致
+/// 給人看的一句話（信已寄出，不要重寄整封信）；沒缺回 None。
 pub fn missing_attachments_message(names: &[String]) -> Option<String> {
     let which = match names.len() {
         0 => return None,

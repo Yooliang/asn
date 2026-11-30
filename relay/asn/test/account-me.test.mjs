@@ -4,9 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnCore } from '../ui/lib/core.mjs'
 import { cleanRow, entriesOf, historyUnsupported, mergeHistory } from '../ui/lib/history.mjs'
-import { startFakeRelay, U, FAKE_KEY } from './fake-relay.mjs'
-import { createCore } from '../../machine/relay-core.mjs'
-import { httpTransport, memStore } from './helpers.mjs'
+import { startFakeRelay, U } from './fake-relay.mjs'
+import { httpTransport, memStore, relayApi } from './helpers.mjs'
 
 const NAME = 'T-ASN'
 const row = (n, dir, body, at, extra = {}) => ({ id: U(n), ids: [U(n)], dir, body, created_at: at, reply_to: null, delivered_at: null, acked_at: null, ...extra })
@@ -64,10 +63,10 @@ const roster = (asn = []) => [
 async function setup(opts = {}) {
   const relay = await startFakeRelay({ node: 'T', members: roster(opts.asn) })
   const base = httpTransport(relay.url, NAME)
-  const c = createCore({ baseUrl: relay.url, key: FAKE_KEY, anonKey: '', log: () => {}, workDir: '' })
+  const api = relayApi(relay.url)
   const sent = []
   const transport = { ...base, send: p => { sent.push(p); return base.send(p) } }
-  if (!opts.noHistory) transport.history = (node, agent) => c.api('chat_history', { method: 'POST', body: { node, agent } })
+  if (!opts.noHistory) transport.history = (node, agent) => api('chat_history', { method: 'POST', body: { node, agent } })
   const clock = { t: 1_000_000 }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, pollMs: 60_000, rosterMs: 60_000, now: () => clock.t, log: () => {} })
   return { relay, core, sent, clock }
@@ -153,16 +152,6 @@ test('扇出回信：記錄的 id 用群組代表；收到後順手補看別台�
   await core.pull()
   assert.equal(relay.reqs.filter(r => r.action === 'chat_history').length, 1, '一般來信不多問')
   await core.stop(); await relay.close()
-})
-
-test('守門：往來記錄與以人寄出只在 ASN 視窗的前端（core／tauri 傳輸）出現，AI 用的 CLI／橋沒有', () => {
-  const root = new URL('../../', import.meta.url)
-  for (const f of ['machine/send.mjs', 'machine/recv.mjs', 'machine/bridge.mjs', 'machine/relay-core.mjs', 'cloud-agent/agent.mjs']) {
-    const p = new URL(f, root)
-    if (!fs.existsSync(p)) continue
-    const t = fs.readFileSync(p, 'utf8')
-    assert.ok(!t.includes('as_person') && !t.includes('chat_history'), `${f} 不該碰以人寄出／往來記錄`)
-  }
 })
 
 // ---------- 多設備修正：同 fanout_id 只顯示一次、別台設備寄的標「從 …」 ----------

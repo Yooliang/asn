@@ -1,0 +1,96 @@
+// 官網雲端代理技能守門（skill_doc.test.mjs）用的本機假 relay（只在記憶體，只聽 127.0.0.1；行為照 supabase/functions/irori-relay/index.ts）。
+// 比 relay/asn/test/fake-relay.mjs 多了 register、節點信箱（不帶 agent 的 inbox／ack）、roster（可設成 403）。
+import http from 'node:http'
+
+export const U = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
+export const FAKE_KEY = 'fake-grok-node-key'
+export const INVITE = 'good-invite-code'
+export const ISSUED_KEY = 'issued-secret-key-for-test'
+
+export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck = null, inboxFailRemaining = 0, members = null, roomListStatus = 200 } = {}) {
+  const defaultMembers = [
+    { id: node, name: node, online: true, presence: 'live', agents: [] },
+    { id: 'W', name: '工作', online: false, presence: 'idle', agents: [] },
+  ]
+  const st = { mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, url: '', port: 0 }
+  let inboxFailsLeft = inboxFailRemaining
+  const readBody = req => new Promise(r => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => r(b ? JSON.parse(b) : null)) })
+  const srv = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://x'), action = u.searchParams.get('action')
+    const body = await readBody(req)
+    st.reqs.push({ action, method: req.method, key: req.headers['x-relay-key'], body })
+    const out = (code, obj) => {
+      res.writeHead(code, { 'content-type': 'application/json', connection: 'close' })
+      res.end(JSON.stringify(obj))
+    }
+    if (action === 'register') {
+      st.registerBody = body
+      if (body?.invite !== INVITE) return out(403, { error: 'invalid_invite' })
+      if (body.id === 'taken') return out(409, { error: 'id_taken' })
+      return out(200, { id: body.id, key: ISSUED_KEY, bell_topic: 'bell-x' })
+    }
+    const k = req.headers['x-relay-key']
+    if (k !== FAKE_KEY && k !== ISSUED_KEY) return out(401, { error: 'unauthorized' })
+    if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test' })
+    if (action === 'list') return out(200, { members: st.members })
+    if (action === 'inbox') {
+      if (inboxFailsLeft > 0) { inboxFailsLeft--; return out(500, { error: 'server_error' }) }
+      return out(200, { messages: st.mails.filter(m => !m.acked) })
+    }
+    if (action === 'ack') {
+      st.acks.push(body.ids)
+      onAck?.(body.ids)
+      for (const m of st.mails) if (body.ids.includes(m.id)) m.acked = true
+      return out(200, { acked: body.ids.length })
+    }
+    // 群組：st.rooms＝[{id,name,mine:[{member}]}]、st.roomMsgs[房號]＝訊息（seq 遞增）；room_read 一律帶 since（照後端：不帶會推進已讀）
+    if (action === 'room_list') {
+      if (st.roomListStatus !== 200) return out(st.roomListStatus, { error: 'forbidden' })
+      return out(200, { rooms: st.rooms.map(r => ({ ...r, last_seq: (st.roomMsgs[r.id] ?? []).at(-1)?.seq ?? 0, last_body: (st.roomMsgs[r.id] ?? []).at(-1)?.body, last_from_name: (st.roomMsgs[r.id] ?? []).at(-1)?.from_name })) })
+    }
+    if (action === 'room_read') {
+      if (st.roomReadStatus !== 200) return out(st.roomReadStatus, { error: 'server_error' })
+      const room = u.searchParams.get('room'), since = Number(u.searchParams.get('since')), limit = Number(u.searchParams.get('limit') || 50)
+      if (!st.rooms.some(r => r.id === room)) return out(403, { error: 'not_member' })
+      const all = st.roomMsgs[room] ?? []
+      return out(200, { messages: all.filter(m => m.seq > since).slice(0, limit), last_seq: all.at(-1)?.seq ?? 0 })
+    }
+    if (action === 'room_post') {
+      if (st.roomPostStatus !== 200) return out(st.roomPostStatus, { error: 'rate_limited' })
+      if (!st.rooms.some(r => r.id === body?.room)) return out(403, { error: 'not_member' })
+      if (typeof body?.body !== 'string' || !body.body) return out(400, { error: 'bad_body' })
+      const seq = (st.roomMsgs[body.room].at(-1)?.seq ?? 0) + 1
+      st.posts.push(body)
+      st.roomMsgs[body.room].push({ seq, from: body.from_agent ? `${node}~${body.from_agent}` : node, from_name: body.from_agent ?? node, trust: 'member', at: '2026-10-25T09:00:00Z', body: body.body, for_me: false })
+      return out(200, { seq, mentions: [] })
+    }
+    if (action === 'roster') {
+      st.rosters.push(body)
+      if (st.rosterStatus !== 200) return out(st.rosterStatus, { error: 'forbidden' })
+      return out(200, { ok: true, count: body.agents.length })
+    }
+    if (action === 'send') {
+      if (typeof body?.to_node !== 'string' || typeof body?.body !== 'string') return out(400, { error: 'bad_request' })
+      st.sent.push(body)
+      return out(200, { id: U(900 + st.sent.length) })
+    }
+    out(404, { error: 'not_found' })
+  })
+  await new Promise(r => srv.listen(0, '127.0.0.1', r))
+  st.port = srv.address().port
+  st.url = `http://127.0.0.1:${st.port}/relay`
+  st.close = () => new Promise(r => { srv.closeAllConnections?.(); srv.close(r) })
+  st.mail = (n, extra = {}) => {
+    const m = { id: U(n), from_node: 'W', from_agent: 'W-政策', to_node: node, to_agent: 'Grok', body: `信${n}`, reply_to: null, created_at: '2026-10-20T08:00:00Z', trust: 'member', expects_reply: true, acked: false, ...extra }
+    st.mails.push(m)
+    return m
+  }
+  st.room = (id, members = [node], name = `群組${id}`) => { st.rooms.push({ id, name, mine: members.map(member => ({ member })) }); st.roomMsgs[id] ??= []; return id }
+  st.roomMsg = (id, extra = {}) => {
+    const list = st.roomMsgs[id], seq = (list.at(-1)?.seq ?? 0) + 1
+    const m = { seq, from: 'W~W-政策', from_name: 'W-政策', trust: 'member', at: '2026-10-25T08:00:00Z', body: `群組訊息${seq}`, for_me: false, ...extra }
+    list.push(m)
+    return m
+  }
+  return st
+}

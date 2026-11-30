@@ -370,7 +370,7 @@ pub fn sensitive_write(paths: &[String], user_home: &Path, base: &Path) -> bool 
 
 const MASK: &str = "［已遮蔽］";
 
-/// 共用的遮蔽規則（Node 端 acp-policy.mjs 用同一份）：依序套用，每一步都是子字串比對。
+/// 遮蔽規則：依序套用，每一步都是子字串比對。
 /// 值的寫法：整段引號、或到空白／引號／& # , ; ) 為止。
 fn redact_rules() -> &'static [(regex::Regex, &'static str)] {
     static RULES: std::sync::OnceLock<Vec<(regex::Regex, &'static str)>> = std::sync::OnceLock::new();
@@ -862,10 +862,10 @@ mod tests {
         assert_eq!(decide(&p, &Req { category: "write".into(), paths: vec!["/shared/x".into()], ..Default::default() }, cwd).0, Verdict::Ask);
     }
 
-    // 遮蔽規則的共用表格：Node 端（relay/machine/test/acp-policy.test.mjs）讀同一份檔
+    // 遮蔽規則的案例表格
     #[test]
     fn 遮蔽規則_共用表格() {
-        let table: Value = serde_json::from_str(include_str!("../../../../../machine/test/redact-cases.json")).unwrap();
+        let table: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/redact-cases.json")).unwrap();
         let cases = table["cases"].as_array().unwrap();
         assert!(cases.len() > 20);
         for c in cases {

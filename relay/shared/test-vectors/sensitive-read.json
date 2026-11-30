@@ -1,5 +1,5 @@
 {
-  "_說明": "讀取的敏感位置判定測試向量（#2356）。電腦版（relay/asn 的 acp_sensitive/tests_shared.rs）與 Linux 版（relay/machine/test/acp-sensitive.test.mjs）逐筆讀同一份、比同一份期望。全部只用暫存資料夾裡的假家目錄與假 ASN 資料夾；捷徑只能在各自測試裡用暫存資料夾建，這份檔不放捷徑。",
+  "_說明": "讀取的敏感位置判定測試向量（#2356）。relay/asn 的 acp_sensitive/tests_shared.rs 逐筆讀它、比期望。全部只用暫存資料夾裡的假家目錄與假 ASN 資料夾；捷徑只能在各自測試裡用暫存資料夾建，這份檔不放捷徑。",
   "_佔位符": "{TMP}=暫存根資料夾；{HOME}={TMP}/home；{HOME2}={TMP}/home2；{WORK}={TMP}/work；{ASN}={HOME}/.asn；{MACH}={ASN}/machine-T；{OWN}={MACH}/workers/甲；{X_URLP}=X 轉成 file: 網址 file: 後面的部分（X 是 HOME 或 WORK）；{REP:字串:次數}=字串重複；{BRACE}=左大括號（用來寫出字面的 ${HOME}，最後才換）。",
   "_欄位": "verdicts：n 名稱、p 路徑、e 期望（allow／sensitive／unresolvable）、t 工具（single／list／recursive，預設 single）、b 基準資料夾（預設 {WORK}）、homes 家目錄（預設 [{HOME}]）、env 環境變數、mk 要先建的資料夾、os 只在 posix 或 windows 跑、canonFails 解析一律失敗。exempt：同上，另加 ex={name,ownDirs,workDir,attachments}，用正式建立清單的做法。",
   "pure": {

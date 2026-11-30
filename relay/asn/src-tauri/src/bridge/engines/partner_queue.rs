@@ -1,4 +1,4 @@
-//! 消化「開新夥伴」寫下的背景工作者請求（對應 relay/machine/partner-background.mjs 的 partnerQueue 與 bridge.mjs 的 startBackgroundPartner）。
+//! 消化「開新夥伴」寫下的背景工作者請求。
 //!
 //! 使用者在 ASN 選 Grok／Gemini 這類背景模式的 profile，launch/local.rs 把 {profile,name,cwd} 一行行附加到 `<work_dir>/partner-queue.jsonl`；
 //! 內建橋每個定時檢查（約 5 秒）把整個檔案「改名認領」後逐行處理（改名是原子的：同一份請求不會被處理兩次；處理完刪掉認領檔）。
@@ -261,7 +261,7 @@ mod tests {
     }
 
     fn fake_worker() -> String {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../machine/test/fake-acp-worker.mjs").display().to_string()
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-acp-worker.mjs").display().to_string()
     }
 
     impl QueueEnv for FakeEnv {

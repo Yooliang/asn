@@ -27,9 +27,8 @@ pi install <ASN 原始碼>/relay/pi-extension
 | 環境變數 | `asn.config.json` 欄位 | 說明 |
 | --- | --- | --- |
 | `ASN_CLI_PATH` | `asnCliPath` | `asn-cli` 完整路徑。Windows 預設 `%LOCALAPPDATA%\ASN\asn-cli.exe`。**優先使用** |
-| 舊設定（`ASN_SEND_MJS`、`ASN_NODE_PATH`，檔案欄位 `sendMjsPath`、`nodePath`） | | Node 版寄信指令正在退場，**請不要再設**；Linux／VM 請改裝 Rust 無視窗版 `asn-bridge`（安裝依 `docs/design/LINUX-HEADLESS.md`），再把 `ASN_CLI_PATH` 指到它旁邊的 `asn-cli`。保留只是讓已經設過的人暫時還能寄信，之後會拿掉 |
 
-Linux 沒有預設 asn-cli，要設 `ASN_CLI_PATH`；沒設，`asn_send` 回「尚未設定」而不寄信。
+Linux 沒有預設 asn-cli，要設 `ASN_CLI_PATH`；沒設，`asn_send` 回「尚未設定」而不寄信。Linux／VM 請裝 Rust 無視窗版 `asn-bridge`（安裝依 `docs/design/LINUX-HEADLESS.md`），再把 `ASN_CLI_PATH` 指到它旁邊的 `asn-cli`。
 
 ## 第一期做了什麼
 

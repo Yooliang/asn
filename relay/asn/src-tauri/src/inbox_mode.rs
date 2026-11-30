@@ -1,5 +1,5 @@
 //! 收件匣模式（`asn-bridge run --inbox`）：給 Linux 上 `claude -p` 這類「自己會呼叫 asn-cli」的代理收信用。
-//! 對應 `relay/cloud-agent/recv.mjs`＋`inbox.mjs`（行為與檔案格式盡量一致）：
+//! 行為：
 //! - 不啟動 claude worker、不需要 Aegis；收信（Realtime 門鈴＋每 2 分鐘補拉）。
 //! - 每封信「先 append 到 `<資料夾>/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗就不 ack，信留在收發室信箱，下一輪再試。
 //! - 以信件 id 去重；重啟時從 `inbox.jsonl` 重建（所以 ack 失敗、重啟後再收到同一封，不會重複寫入，只會補 ack）。
@@ -95,7 +95,7 @@ impl InboxStore {
     }
 }
 
-/// 存進 inbox.jsonl 的一筆（欄位與 recv.mjs 的 recordOf 相同；附件只存編號、檔名、型別、大小、尺寸，不存縮圖）
+/// 存進 inbox.jsonl 的一筆（附件只存編號、檔名、型別、大小、尺寸，不存縮圖）
 pub fn record_of(m: &Value, received_at: &str) -> Value {
     let get = |k: &str| m.get(k).cloned().unwrap_or(Value::Null);
     let mut r = json!({
