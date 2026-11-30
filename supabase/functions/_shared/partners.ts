@@ -1,6 +1,7 @@
 // 夥伴 ID（#109 第一期）：ASN 內建橋回報視窗名單時，順便送來「名字＋session」，後端判斷是哪位夥伴並回傳夥伴 ID。
 // 動作 partner_sync：節點取自金鑰（me.id），body 不收節點。規則在資料庫函式 asn_relay_partner_sync：
 //   同 session 改名＝同一位；同名換 session＝同一位（記交接）；名字與 session 都換＝新夥伴；同台兩個同名＝不處理。
+//   #2479 B2：視窗可以多帶 partner_id 宣告自己是哪位夥伴；資料庫認得（是這台的、整批只宣告一次）就以它為準，否則照上面的規則。
 // 這個檔案做：格式整理（先擋掉、少打一次資料庫）、錯誤對應、以及規則的純函式版（decidePartner，測試用來釘住規則，
 // 與 SQL 逐項對照；SQL 本身另有 tests/partner_id_pglite.test.mjs 實跑）。
 import type { AuthUser } from "./account.ts";
@@ -22,6 +23,8 @@ export interface PartnerWindow {
   session_id: string | null;
   engine: string | null;
   model: string | null;
+  /** #2479 B2：視窗宣告的夥伴編號（選填）。沒帶或格式不對就沒有這個鍵；屬不屬於呼叫節點、有沒有重複由資料庫判斷 */
+  partner_id?: string;
 }
 
 /** 被丟掉的名字最多回幾筆、每筆最多幾字（與資料庫 asn_relay_partner_sync_core 的 dropped 相同） */
@@ -33,7 +36,7 @@ export const DROPPED_NAME_MAX = 80;
  * 某一筆的名字不合規則（不是物件、名字不是字串、長度不在 1～60、含控制字元）＝只丟那一筆、其餘照收，被丟的原始名字記在 dropped（截 80 字、不是字串＝空字串）。
  * 被丟的那一筆若帶合規的對話編號（session_id），記在 released：資料庫要讓正在用這個對話編號的夥伴先讓出現名，
  * 同名的新視窗才不會被當成「同名＝同一位」接走它的編號（#2507 二審）。不帶或格式不對＝不記。
- * session／引擎／模型格式不對只當沒帶。保留的寄件名不收但不算 dropped（既有行為）
+ * session／引擎／模型／夥伴編號格式不對只當沒帶。保留的寄件名不收但不算 dropped（既有行為）
  */
 export function parsePartnerSync(b: unknown, nodeId: string | null = null): { windows: PartnerWindow[]; dropped: string[]; released: string[] } | null {
   if (!b || typeof b !== "object") return null;
@@ -59,6 +62,7 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
       session_id: typeof o.session_id === "string" && SESSION_RE.test(o.session_id) ? o.session_id : null,
       engine: typeof o.engine === "string" && ENGINE_RE.test(o.engine) ? o.engine : null,
       model: model === "" ? null : model,
+      ...(typeof o.partner_id === "string" && PARTNER_ID_RE.test(o.partner_id) ? { partner_id: o.partner_id } : {}),
     });
   }
   // 收下的條目裡也有的對話編號以收下的為準，不讓出
@@ -193,17 +197,23 @@ export type Decision =
   | { kind: "new" }
   | { kind: "blocked" };
 
-/** 一個視窗（name、session）對上同一節點現有夥伴，依 #109 規則判斷；dupName＝同台同時有兩個同名 */
+/**
+ * 一個視窗（name、session）對上同一節點現有夥伴，依 #109 規則判斷；dupName＝同台同時有兩個同名。
+ * partners 是這個節點的夥伴；w.partnerId＝視窗宣告的夥伴編號（#2479 B2），在裡面就以它為準。
+ * claimed＝同一批裡認得的宣告（整批只宣告一次的）：沒宣告的視窗不用 session 拿走它們。
+ */
 export function decidePartner(
   partners: PartnerRec[],
-  w: { name: string; session: string | null },
+  w: { name: string; session: string | null; partnerId?: string },
   dupName = false,
+  claimed: readonly string[] = [],
 ): Decision {
   if (dupName) return { kind: "blocked" };
-  const bySession = w.session ? partners.find((p) => p.sessions.includes(w.session!)) : undefined;
-  if (bySession) {
-    if (bySession.name !== w.name) return { kind: "rename", id: bySession.id, from: bySession.name };
-    return bySession.session !== w.session ? { kind: "handoff", id: bySession.id, from: bySession.session } : { kind: "same" };
+  const declared = w.partnerId ? partners.find((p) => p.id === w.partnerId) : undefined;
+  const matched = declared ?? (w.session ? partners.find((p) => p.sessions.includes(w.session!) && !claimed.includes(p.id)) : undefined);
+  if (matched) {
+    if (matched.name !== w.name) return { kind: "rename", id: matched.id, from: matched.name };
+    return w.session && matched.session !== w.session ? { kind: "handoff", id: matched.id, from: matched.session } : { kind: "same" };
   }
   const byName = partners.find((p) => p.name === w.name);
   if (byName) {
