@@ -788,49 +788,93 @@ mod tests {
         assert!(std::fs::read(d.path().join("login.bin")).unwrap().starts_with(PREFIX), "下次升級成功");
     }
 
-    /// 跑一次「加密失敗、移除舊檔」，在「檔已刪、還沒放進記憶體」的瞬間讓另一個執行緒做 `act`
-    fn load_with_interleaved(d: &Path, act: impl FnOnce(SealedLoginStore) + Send) -> SealedLoginStore {
+    /// 兩支時序測試共用的排隊鎖：每支一開始就拿、整支跑完才放，不會互相干擾（測試專用，和正式的鎖無關）
+    static TIMING_QUEUE: Mutex<()> = Mutex::new(());
+
+    fn timing_queue() -> MutexGuard<'static, ()> {
+        TIMING_QUEUE.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// 一輪時序的結果。序號從 1 開始遞增，0 表示沒記到
+    struct Interleaved {
+        st: SealedLoginStore,
+        /// 另一條執行緒的動作（登出或存新值）在「檔已刪、還沒放進記憶體」的空檔裡就做完了嗎
+        done_in_hook: bool,
+        /// 空檔結束（接著就是放進記憶體）時的序號
+        hook_end_at: usize,
+        /// 另一條執行緒的動作完成時的序號
+        act_done_at: usize,
+        /// 這一輪載入的結果是不是「已登入」
+        loaded_login: bool,
+    }
+
+    /// 跑一次「加密失敗、移除舊檔」。在「檔已刪、還沒放進記憶體」的空檔裡，通知另一條執行緒做 `act`，
+    /// 再等它做完的訊號（最多 2 秒，只是上限）：鎖握得住，它被擋著、等到逾時；鎖提早放掉，它馬上做完、訊號立刻到
+    fn load_with_interleaved(d: &Path, act: impl FnOnce(SealedLoginStore) + Send) -> Interleaved {
         let broken = Strict::default();
         broken.fail_seal.store(true, Ordering::SeqCst);
         std::fs::write(d.join("login.bin"), encode_login(&login())).unwrap();
         let st = store(d, &broken);
         let other = store(d, &Strict::default());
+        let tick = AtomicUsize::new(1);
+        let hook_end_at = AtomicUsize::new(0);
+        let act_done_at = AtomicUsize::new(0);
         let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
-        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<()>();
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let done_in_hook = AtomicBool::new(false);
+        let mut loaded_login = false;
+        let (tick_r, act_done_r) = (&tick, &act_done_at);
         std::thread::scope(|s| {
             s.spawn(move || {
                 go_rx.recv().unwrap();
-                ready_tx.send(()).unwrap();   // 告訴對方「我要動手了」，下一步就是搶鎖
                 act(other);
+                act_done_r.store(tick_r.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst);
+                let _ = done_tx.send(());
             });
-            // 用通知對齊、不靠時間：另一邊說要動手之後，這一邊確認鎖還握在自己手上（沒放）；
-            // 鎖一直握到這一輪做完，另一邊的登出、存新值才進得來，結果就只有一種
             let hold = || {
                 go_tx.send(()).unwrap();
-                ready_rx.recv().unwrap();
-                assert!(matches!(SECRET_LOCK.try_lock(), Err(std::sync::TryLockError::WouldBlock)), "刪檔到放進記憶體之間，鎖不能放");
+                done_in_hook.store(done_rx.recv_timeout(std::time::Duration::from_secs(2)).is_ok(), Ordering::SeqCst);
+                hook_end_at.store(tick.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst);
             };
-            assert!(st.load_hooked(&|| {}, &hold).unwrap().unwrap() == login());
+            loaded_login = st.load_hooked(&|| {}, &hold).unwrap().map(|l| l == login()).unwrap_or(false);
         });
-        st
+        Interleaved {
+            st,
+            done_in_hook: done_in_hook.load(Ordering::SeqCst),
+            hook_end_at: hook_end_at.load(Ordering::SeqCst),
+            act_done_at: act_done_at.load(Ordering::SeqCst),
+            loaded_login,
+        }
+    }
+
+    /// 兩支共同的判斷：空檔裡另一條的動作被擋住、要等這一輪放掉鎖之後才做完
+    fn assert_blocked_until_after_hold(r: &Interleaved) {
+        assert!(r.loaded_login, "這一輪載入應該讀得到登入資料");
+        assert!(!r.done_in_hook, "刪檔到放進記憶體之間，另一條的動作不該做得進來（鎖被放掉了）");
+        assert!(r.hook_end_at != 0 && r.act_done_at != 0, "序號沒記到");
+        assert!(r.hook_end_at < r.act_done_at, "順序不對：另一條的動作比放進記憶體還早完成（鎖被放掉了）");
     }
 
     #[test]
     fn 登入資料_移除舊檔的途中登出_結果仍是已登出() {
+        let _q = timing_queue();
         let d = tempfile::tempdir().unwrap();
-        let st = load_with_interleaved(d.path(), |o| o.clear().unwrap());
-        assert!(st.load().unwrap().is_none(), "登出插在中間：不能又被放回記憶體");
-        assert!(held_get(&st.path).is_none());
+        let r = load_with_interleaved(d.path(), |o| o.clear().unwrap());
+        assert_blocked_until_after_hold(&r);
+        assert!(held_get(&r.st.path).is_none(), "登出插在中間：記憶體裡不能又被放回舊值");
+        assert!(r.st.load().unwrap().is_none(), "最後應該是已登出，卻又讀到登入資料");
     }
 
     #[test]
     fn 登入資料_移除舊檔的途中存了新的_舊值不會又被塞回記憶體() {
+        let _q = timing_queue();
         let d = tempfile::tempdir().unwrap();
         let newer = StoredLogin { refresh_token: "NEWER-TOKEN".into(), email: None };
         let n2 = newer.clone();
-        let st = load_with_interleaved(d.path(), move |o| o.save(&n2).unwrap());
-        assert!(held_get(&st.path).is_none(), "新的存好之後，記憶體裡不能還有舊值");
-        assert!(st.load().unwrap().unwrap() == newer);
+        let r = load_with_interleaved(d.path(), move |o| o.save(&n2).unwrap());
+        assert_blocked_until_after_hold(&r);
+        assert!(held_get(&r.st.path).is_none(), "新的存好之後，記憶體裡不能還有舊值");
+        assert!(r.st.load().unwrap().unwrap() == newer, "最後應該讀到新存的內容");
     }
 
     #[test]
