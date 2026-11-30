@@ -456,7 +456,7 @@ pub struct Core {
     partners: BTreeMap<String, String>,
     /// 對話編號 → 夥伴編號（#2479 步驟 0）：持久保存，重開還在；partner_sync 成功時記、名單上的視窗從這裡補夥伴編號。
     /// 既有以名字為鍵的 `partners` 行為不動，這張只多存一份可靠的對照
-    partner_store: super::partner_store::PartnerStore,
+    partner_store: crate::partner::sessions::PartnerStore,
     /// 後台還沒支援夥伴 ID（只有 404；400 是這一批被擋，不算不支援，#2505）：靜默停止，直到下次啟動
     partner_off: bool,
     partner_warned: bool,
@@ -1601,14 +1601,14 @@ impl Core {
 
     /// 啟動時讀「對話編號 → 夥伴編號」的存檔；讀不到或壞檔當作沒有，只記 log，不影響收信
     fn load_partner_store(&mut self, now: u64) {
-        use super::partner_store::{PartnerStore, PARTNER_SESSIONS_FILE};
+        use crate::partner::sessions::{PartnerStore, PARTNER_SESSIONS_FILE};
         let (store, note) = PartnerStore::load(&self.cfg.work_dir.join(PARTNER_SESSIONS_FILE), now);
         self.partner_store = store;
         self.log_partner_store_note(note);
     }
 
-    fn log_partner_store_note(&mut self, note: Option<super::partner_store::LoadNote>) {
-        use super::partner_store::LoadNote;
+    fn log_partner_store_note(&mut self, note: Option<crate::partner::sessions::LoadNote>) {
+        use crate::partner::sessions::LoadNote;
         match note {
             None => {}
             Some(LoadNote::Bad) => self.log.line("partner store unreadable: starting empty"),
@@ -1622,17 +1622,17 @@ impl Core {
     /// 寫檔失敗只記一次 log（夥伴編號仍在記憶體裡可用）
     fn record_partner_sessions(&mut self) {
         let now = self.now;
-        let retried = self.partner_store.retry_load(&self.cfg.work_dir.join(super::partner_store::PARTNER_SESSIONS_FILE), now);
+        let retried = self.partner_store.retry_load(&self.cfg.work_dir.join(crate::partner::sessions::PARTNER_SESSIONS_FILE), now);
         self.log_partner_store_note(retried);
         self.partner_store.mark_synced(); // 這一輪同步成功了：存檔從現在起可以拿來判斷後台認得過沒有（#2544）
-        for (sid, pid) in super::partner_store::pairs_from(&self.roster, &self.partners) {
+        for (sid, pid) in crate::partner::sessions::pairs_from(&self.roster, &self.partners) {
             if let Some(old) = self.partner_store.get(&sid).filter(|o| *o != pid) {
                 self.log.line(&format!("partner store: backend re-assigned a session ({old} -> {pid})"));
             }
             self.partner_store.record(&sid, &pid, now);
         }
         self.partner_store.fill(&mut self.roster);
-        if let Some(e) = self.partner_store.save_if_dirty(&self.cfg.work_dir.join(super::partner_store::PARTNER_SESSIONS_FILE), now) {
+        if let Some(e) = self.partner_store.save_if_dirty(&self.cfg.work_dir.join(crate::partner::sessions::PARTNER_SESSIONS_FILE), now) {
             self.log.line(&format!("partner store save failed: {e} (kept in memory)"));
         }
     }

@@ -37,9 +37,9 @@ async fn rig_ps(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], known_sids
     }
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
-    let store_file = work.path().join(crate::bridge::partner_store::PARTNER_SESSIONS_FILE);
+    let store_file = work.path().join(crate::partner::sessions::PARTNER_SESSIONS_FILE);
     if !known_sids.is_empty() {
-        let mut ps = crate::bridge::partner_store::PartnerStore::default();
+        let mut ps = crate::partner::sessions::PartnerStore::default();
         for sid in known_sids {
             assert!(ps.record(sid, PID_B, T0), "前提：存檔收得下這筆");
         }

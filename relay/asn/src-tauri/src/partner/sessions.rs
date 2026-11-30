@@ -15,7 +15,9 @@
 //! - 清理：一筆的「最後看到」超過 [`KEEP_MS`]（30 天）移除，最多 [`MAX_SESSIONS`] 筆（超過就移掉最久沒看到的）。
 //!   載入與每次 record 都會清。後台改判（同一段對話換了夥伴編號）時以後台最新的為準。
 //! - 「最後看到」每次 partner_sync 都在記憶體更新，但只有新增、內容變了、或距上次寫檔滿 [`REFRESH_SAVE_MS`] 才寫檔。
-use super::roster::{valid_partner_id, valid_session_id, Window};
+//!
+//! 原 `bridge::partner_store`；本檔取代先前「併入 `partner/store.rs`」的做法。
+use crate::bridge::roster::{valid_partner_id, valid_session_id, Window};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -37,7 +37,7 @@ pub struct Window {
     pub kind: Option<String>,
     /// 這個視窗是用比 ASN 更高的權限（系統管理員）開的：收發室 worker 轉不進去（Windows）；讀不到層級、非 Windows 都是 false。名單帶 elevated:true 只在 true 時
     pub elevated: bool,
-    /// 夥伴編號（#2479 步驟 0）：由 `partner_store`（對話編號 → 夥伴編號的存檔）依 session_id 補上，沒有對話編號或後台還沒認得就是 None。
+    /// 夥伴編號（#2479 步驟 0）：由 `partner::sessions`（對話編號 → 夥伴編號的存檔）依 session_id 補上，沒有對話編號或後台還沒認得就是 None。
     /// 只在電腦端用，不進上傳給後台的名單與 partner_sync 內容（舊後台、舊用戶端不受影響）
     pub partner_id: Option<String>,
 }

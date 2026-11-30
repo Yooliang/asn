@@ -1,6 +1,6 @@
 //! 目錄的持久化：目前只有檔名與外層型別，**不讀寫任何檔**。
 //!
-//! 以對話編號為鍵的 `partner-sessions.json` 沿用、格式不變，現在仍由 `bridge::partner_store` 讀寫，之後併進這裡。
+//! 以對話編號為鍵的 `partner-sessions.json` 沿用、格式不變，由 `partner::sessions` 讀寫。
 //! 鍵一律是代號；舊的、以名字為鍵的檔不搬資料。
 use super::id::PartnerId;
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,7 @@ pub(super) struct DirectoryFile {
     pub(super) version: u32,
     /// 舊代號 → 新代號
     pub(super) aliases: HashMap<PartnerId, PartnerId>,
-    /// 讀檔時略過幾筆壞別名（不寫進檔）：接上讀檔時照 `partner_store` 記一行 log
+    /// 讀檔時略過幾筆壞別名（不寫進檔）：接上讀檔時照 `partner::sessions` 記一行 log
     #[serde(skip_serializing)]
     pub(super) skipped: usize,
 }
