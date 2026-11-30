@@ -243,7 +243,6 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 | `unaddressed_to` | 設定回到空值，要重選一次 |
 | 自收信登記、設定裡的 `old_names` | 視窗要重新登記；ASN 自己剛改過的舊名停止代收 |
 | 畫面存的好友、往來記錄、釘選、最後聊天對象（舊鍵是節點/名字） | 本機聊天畫面清空（後台歷史能補回多少掛在 F1 查，小悠，Z1 前，結果寫進發版說明），要重新釘選；手機是同一套程式，會一起清（等擁有者確認） |
-| `wezterm-terms.json` | 升級當下開著、由 ASN 開的終端認不回來，ASN 裡看不到也操作不到，要在終端裡自己收尾後重開 |
 | `acp-partners.json`、`acp-workers.json`、`acp-adopted.json`、`acp-models.json` | 「開新夥伴」開出與接手進來的內建通道夥伴升級後不再出現，要重建或重新接手；切換過的模型回到設定值；手寫設定的工作者從新對話開始 |
 
 發版說明要寫明：內建通道夥伴升級後要重建。
@@ -252,6 +251,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 
 | 舊資料 | 原因 | 做法 |
 | --- | --- | --- |
+| `wezterm-terms.json` | 鍵是終端編號；忽略會讓開著的終端認不回來 | 照讀，只加 `partner_id` |
 | `partner-sessions.json` | 鍵是對話編號 | 照讀 |
 | `pending.json` 的信件清單 | 鍵是信件編號；丟掉後，等回覆的信回不到寄件人 | 照讀，`target` 當寄信位址解析；以名字為鍵、沒有 `target_id` 的 `lastRequester` 忽略 |
 | `reply-outbox.json` | 裡面是還沒寄出的回信，名字是寄信位址 | 照讀 |
