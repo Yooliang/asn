@@ -7,6 +7,7 @@
 //  - entries.json：核准的名字入口（資料檔，允許值寫死在 helpers/name-key-entries.mjs）、SQL 切點、R8 呼叫登記。
 //  - redefine.json：函式重定義與呼叫既有函式的放行（helpers/name-key-redefine.mjs）；moves.json：搬檔、拆檔放行（helpers/name-key-moves.mjs）。
 //  - 和 PR base 比（ASN_HINT_BASE 機制，見 helpers/pr-base.mjs）：基準與清單每一筆都不能比 base 多；base 還沒有這個資料夾就略過。
+//    base 的值取基準與 base 上那個檔實際命中較小的一個（helpers/name-key-base.mjs，測試在 name-key-base.test.mjs）。
 //    切點以內、但 base 上沒有的 migration 一樣要掃。
 //  - ASN_GOLDEN_UPDATE=1：只把基準改小；整個資料夾一份區塊基準都沒有時（第一次建立）才照掃描結果寫出。
 //  - ASN_NAME_KEY_REPORT=R2（或 R2:core、all）：印出命中的行，查問題用。
@@ -24,6 +25,7 @@ import {
   applyNotPartner, checkNotPartner, countBlock, diffRules, overMessage, underMessage, shrinkRules, shrinkNotPartner,
   rulesGrowth, grownRows, growthMessage, notPartnerGrowth, serializeBlock, serializeNotPartner, applyPending, pendingGrowth, lagging,
 } from './helpers/name-key-compare.mjs'
+import { growthSinceBase } from './helpers/name-key-base.mjs'
 import { ALLOWED_ENTRIES, checkEntries, entriesChanges, callRows, diffCalls } from './helpers/name-key-entries.mjs'
 import { applyAllowances, definitionsOf } from './helpers/name-key-redefine.mjs'
 import { callParamHits } from './helpers/name-key-calls.mjs'
@@ -140,13 +142,18 @@ test('#2479 和 PR base 比：基準與清單只准減少、入口值與切點�
   // 資料夾在 base 上有、某一份沒有：當成空的，新檔裡的每一筆一樣要比
   const at = (name, empty) => (existsAt(REPO, ref, `${DIR_GIT}/${name}`) ? JSON.parse(showAt(REPO, ref, `${DIR_GIT}/${name}`)) : empty)
   const baseEntries = at('entries.json', entries)
-  const baseBlocks = Object.fromEntries(BLOCKS.map(b => [b, at(`${b}.json`, { rules: {} })]))
-  const rows = BLOCKS.flatMap(b => grownRows(baseBlocks[b].rules, baseline[b].rules, baseEntries.pending).map(r => ({ ...r, block: b })))
-  const baseHits = file => (existsAt(REPO, ref, file) ? scanSources([{ file, text: showAt(REPO, ref, file) }], baseEntries).hits : [])
-  const grew = excuseMoves(rows, moves.entries, { baseBlocks, headBlocks: baseline, headHits: rest, baseHits })
+  const { grew, listed, files } = growthSinceBase({
+    repo: REPO, ref,
+    base: {
+      blocks: Object.fromEntries(BLOCKS.map(b => [b, at(`${b}.json`, { rules: {} })])), entries: baseEntries,
+      notPartner: at('not-partner.json', { entries: [] }).entries, redefine: at('redefine.json', { entries: [] }).entries,
+    },
+    head: { blocks: baseline, notPartner: notPartner.entries, moves: moves.entries, hits: rest },
+  })
+  t.diagnostic(`和 ${ref} 比：重算 base 實際命中的檔 ${files.length} 個`)
   assert.deepEqual(grew.map(r => `${r.block}.json ${growthMessage(r)}${r.why ? `（搬檔清單：${r.why}）` : ''}`), [],
-    '區塊基準只准減少。搬檔、拆檔要在 test/name-key-baseline/moves.json 登記 from、to、reason；其他請改用代號')
-  assert.deepEqual(notPartnerGrowth(at('not-partner.json', { entries: [] }).entries, notPartner.entries), [], 'not-partner.json 只准減少')
+    '區塊基準只准減少（base 的值取基準與 base 實際命中較小的一個）。搬檔、拆檔要在 test/name-key-baseline/moves.json 登記 from、to、reason；其他請改用代號')
+  assert.deepEqual(listed, [], 'not-partner.json 只准減少（base 的值取清單與 base 實際命中較小的一個）')
   assert.deepEqual(pendingGrowth(baseEntries.pending, entries.pending), [], 'entries.json 的 pending 只准減少')
   assert.deepEqual(entriesChanges(baseEntries, entries), [], 'entries.json 裡 base 已有的值不准換')
   assert.equal(entries.migrationCutoff, baseEntries.migrationCutoff, 'SQL 切點不准改（往後移就等於不掃新的 migration）')

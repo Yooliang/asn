@@ -147,6 +147,27 @@ function judgeCalls(group, hits, context) {
   return { results, lag }
 }
 
+// 一條登記蓋得到的命中（不看區塊基準）：migration 是函式範圍裡的，呼叫是直接傳給那支函式的參數
+function coveredBy(e, source, hits, context) {
+  if (isMigration(e.file)) return hits.filter(h => within(definitionsOf(codeOf(source), e.fn).map(d => d.range))(h.index))
+  const params = existingParams(e, context)
+  if (!params) return []
+  return sourcesOf(e.file, source.text).flatMap(p => callParamHits(p.code, { file: e.file, fn: e.fn, params }, hits))
+}
+
+/**
+ * 清單登記放行的那幾處（每條最多 count 處，格式不符的條目不算）。和 PR base 比時，base 上的這些命中不算進實際處數。
+ * context：{ sources: 這批命中的來源, migrations, cutoff }
+ */
+export function registeredHits(entries, hits, context) {
+  return entries.filter((e, i) => !shapeErrors(e, i, entries).length).reduce((taken, e) => {
+    const source = context.sources.find(s => s.file === e.file)
+    if (!source) return taken
+    const own = hits.filter(h => h.rule === 'R7' && h.file === e.file && !taken.has(h))
+    return new Set([...taken, ...coveredBy(e, source, own, context).slice(-e.count)])
+  }, new Set())
+}
+
 const message = (e, m) => `redefine.json ${e.file}（${e.fn}）：${m}`
 
 /**

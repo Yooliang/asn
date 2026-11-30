@@ -2,7 +2,8 @@
 // 認得的寫法：
 //  - 名字當引數：x.rpc("名字", {…})、rpc(db, "名字", {…})、call(deps, "名字", {…})，以及個別檔案自己包的那一層（FILE_CALLERS）
 //  - 字串裡的 SQL：select schema.名字(p_x => …)
-import { closingParen, enclosingParen } from './name-key-parens.mjs'
+// 物件的鍵要寫在直接傳進呼叫的物件裡：運算式回呼、展開、三元可以；區塊本體、先存變數不算。
+import { closingParen, enclosingParen, enclosingBraces } from './name-key-parens.mjs'
 
 const CALLERS = Object.freeze(['rpc', 'call'])
 const FILE_CALLERS = Object.freeze({ 'supabase/functions/_shared/groups.ts': Object.freeze(['run']) })
@@ -24,6 +25,14 @@ function directlyIn(code, open, index) {
     if (isCallParen(code, p)) return false
   }
   return false
+}
+
+// 物件字面值的左大括號前面只准是這些：( , : [ ? && || ?? ...（其他像 =>、)、=、>、識別字都不算直接傳）
+const LITERAL_BEFORE = /(?:[(,:[?]|&&|\|\||\.\.\.)$/
+// open 這次呼叫到 index 之間，每一層包住 index 的 { 都是直接寫在引數裡的物件
+function inArgumentLiteral(shape, open, index) {
+  const braces = enclosingBraces(shape, open, index)
+  return braces.length > 0 && braces.every(b => LITERAL_BEFORE.test(shape.slice(0, b).trimEnd()))
 }
 
 const around = (code, index, length) => [code.slice(0, index).trimEnd(), code.slice(index + length).trimStart()]
@@ -70,7 +79,7 @@ export function callParamHits(code, { file, fn, params }, hits) {
   return hits.filter(({ index }) => {
     const key = /^p_\w+/.exec(code.slice(index))?.[0]
     if (!key || !params.includes(key.toLowerCase())) return false
-    return (isObjectKey(shape, index, key) && asArgument.some(open => inRange(shape, open, index))) ||
+    return (isObjectKey(shape, index, key) && asArgument.some(open => inRange(shape, open, index) && inArgumentLiteral(shape, open, index))) ||
       (isSqlNamed(code, index, key) && inSql.some(open => inRange(code, open, index)))
   })
 }
