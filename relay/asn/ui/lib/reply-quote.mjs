@@ -7,7 +7,7 @@ import { PARTNER_NAME_MAX } from './partner-name.mjs'
 
 export const QUOTE_PREFIX = '↩ 回覆 '
 export const EXCERPT_MAX = 40
-const QUOTE_RE = /^↩ 回覆 ([^：\n]{1,60})：([^\n]*)(?:\n|$)/
+const QUOTE_RE = new RegExp(`^↩ 回覆 ([^：\\n]{1,${PARTNER_NAME_MAX}})：([^\\n]*)(?:\\n|$)`)
 
 // 拆出第一行的引用：{ quote: { author, excerpt } | null, body }
 export function splitQuote(text) {

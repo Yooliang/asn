@@ -46,7 +46,7 @@ const SPOTS = {
   [`${UI}/lib/partner-ops-ui.mjs`]: [/v-model="form\.newName"/, /要改成什麼名字|改成什麼名字？/],
   [`${UI}/lib/mobile-launch.mjs`]: [/^export const NAME_RE\b/, /^export const NAME_RULE_ERR/, /NAME_RE\.test\(/, /^\s*bad_name:/],
   [`${UI}/lib/partner-ops.mjs`]: [/NAME_RE\.test\(/, /^\s*bad_name:/],
-  [`${UI}/lib/reply-quote.mjs`]: [/^const cleanAuthor/],
+  [`${UI}/lib/reply-quote.mjs`]: [/^const cleanAuthor/, /^const QUOTE_RE/],
   [`${EDGE}/launch.ts`]: [/^export const LAUNCH_NAME_RE/, /^\s*bad_name:/],
   [`${EDGE}/partner_ops.ts`]: [/^\s*bad_name:/],
   [`${EDGE}/rooms.ts`]: [/const name = rest\.slice\(0,/],
