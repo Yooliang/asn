@@ -72,7 +72,7 @@ fn _2479_c1_claim_generation_重設同步旗標() {
     {
         let mut st = dir.state();
         st.store.record(S1, &p(9).to_string(), 10);
-        st.loaded = (true, true);
+        st.loaded = LoadState { complete: true, directory_file_missing: true };
         st.set_alias(&t(7), &p(9));
     }
     assert_eq!(dir.state().store.backend_knew(S1), Some(true), "前提：同步過");
@@ -81,6 +81,6 @@ fn _2479_c1_claim_generation_重設同步旗標() {
     let st = dir.state();
     assert_eq!(st.store.backend_knew(S1), None);
     assert_eq!(st.store.get(S1), None, "下次載入重讀");
-    assert_eq!(st.loaded, (false, false));
+    assert!(!st.loaded.complete && !st.loaded.directory_file_missing);
     assert_eq!((st.rows.len(), st.sessions.len(), st.workers.len(), st.aliases().len()), (1, 1, 1, 1), "目錄本身留著");
 }

@@ -90,11 +90,11 @@ fn _2479_c1_接替_t記別名_p只改綁() {
 
 #[test]
 fn _2479_c1_發t時判定new_任一條件不成立不記() {
-    let marked = |loaded: (bool, bool), synced: bool, o: Observation| {
+    let marked = |(complete, directory_file_missing): (bool, bool), synced: bool, o: Observation| {
         let dir = Dir::new();
         {
             let mut st = dir.state();
-            st.loaded = loaded;
+            st.loaded = LoadState { complete, directory_file_missing };
             if synced {
                 st.store.mark_synced();
             }
@@ -111,7 +111,7 @@ fn _2479_c1_發t時判定new_任一條件不成立不記() {
     assert!(marked((true, true), true, keyed()), "第一次跑但同步成功過");
     // 有接替宣告在等這個視窗
     let (dir, target) = with_target();
-    dir.state().loaded = (true, false);
+    dir.state().loaded = LoadState { complete: true, directory_file_missing: false };
     assert!(dir.expect(SuccessorKey::Process(proc(2)), &target, 999));
     let got = dir.go(20, vec![obs().with_session(S9).with_pid(9), obs().with_pid(2)]);
     assert!(got[0] == target && got[1] != target, "前提：宣告還在等");
@@ -119,7 +119,7 @@ fn _2479_c1_發t時判定new_任一條件不成立不記() {
     // 只在發代號當下判定
     let dir = Dir::new();
     let id = dir.one(10, keyed());
-    dir.state().loaded = (true, false);
+    dir.state().loaded = LoadState { complete: true, directory_file_missing: false };
     assert_eq!(dir.one(20, keyed()), id, "前提：同一位");
     assert!(!dir.state().confirmed_new.contains(&id));
 }

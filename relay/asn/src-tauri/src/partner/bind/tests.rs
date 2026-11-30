@@ -5,6 +5,7 @@ mod generation;
 mod successor;
 
 use super::*;
+use crate::partner::directory::LoadState;
 use crate::partner::id::SourceName;
 use crate::partner::record::{Engine, Partner, Presence, TermId};
 
@@ -156,21 +157,6 @@ fn _2479_c1_清對話後同一程序是同一位_舊對話仍指他() {
 }
 
 #[test]
-fn _2479_c1_多開同段對話後原視窗清對話_身分不被搶() {
-    let dir = Dir::new();
-    let first = dir.one(10, obs().with_session(S1).with_pid(1));
-    let both = dir.go(20, vec![obs().with_session(S1).with_pid(2), obs().with_session(S1).with_pid(1)]);
-    assert_eq!(both[1], first, "前提：原視窗保住");
-    let second = both[0].clone();
-    assert_ne!(second, first);
-    for now in [30, 40] {
-        let after = dir.go(now, vec![obs().with_session(S2).with_pid(1), obs().with_session(S1).with_pid(2)]);
-        assert_eq!(after, [first.clone(), second.clone()]);
-        assert_eq!(dir.owner(S1), Some(first.clone()), "舊對話仍指原位");
-    }
-}
-
-#[test]
 fn _2479_c1_原程序改接別位_身分才讓出_互換不卡死() {
     let start = || {
         let dir = Dir::new();
@@ -193,8 +179,11 @@ fn _2479_c1_原程序改接別位_身分才讓出_互換不卡死() {
     assert!(!ids.contains(&chain[2]), "第三個另發代號");
 }
 
+/// 「撞同一位時上輪程序相同者勝」和「原程序保留」守同一件事，所以併成一支。
+/// 前一條單獨拿掉不會紅：這幾段都在步驟 1 認人，照五項排序先贏的若不是原程序那一筆，原程序保留會擋下它、
+/// 重算後仍由原程序那一筆拿到；兩條一起拿掉，第一段才紅。原程序保留單獨拿掉，最後一段（原視窗換了對話）會紅。
 #[test]
-fn _2479_c1_同段對話兩視窗_上輪保住_與順序無關() {
+fn _2479_c1_同段對話兩視窗_上輪程序保住_清對話也不被搶_與順序無關() {
     for flip in [false, true] {
         let run = |first: u32, second: u32| {
             let dir = Dir::new();
@@ -211,6 +200,18 @@ fn _2479_c1_同段對話兩視窗_上輪保住_與順序無關() {
         };
         assert_eq!(run(20, 10), 20, "上輪程序相同的保住，即使另一筆排序在前");
         assert_eq!(run(30, 25), 25, "兩筆都是新的：照五項排序，不看名單順序");
+    }
+    // 原視窗換了對話（只剩程序認得出它）：還開著舊對話的另一個視窗搶不走原身分
+    let dir = Dir::new();
+    let first = dir.one(10, obs().with_session(S1).with_pid(1));
+    let both = dir.go(20, vec![obs().with_session(S1).with_pid(2), obs().with_session(S1).with_pid(1)]);
+    assert_eq!(both[1], first, "前提：原視窗保住");
+    let second = both[0].clone();
+    assert_ne!(second, first);
+    for now in [30, 40] {
+        let after = dir.go(now, vec![obs().with_session(S2).with_pid(1), obs().with_session(S1).with_pid(2)]);
+        assert_eq!(after, [first.clone(), second.clone()]);
+        assert_eq!(dir.owner(S1), Some(first.clone()), "舊對話仍指原位");
     }
 }
 

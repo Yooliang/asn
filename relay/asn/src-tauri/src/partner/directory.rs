@@ -32,6 +32,16 @@ pub(super) struct Row {
     pub(super) raw: RawName,
 }
 
+/// 兩個存檔這一世代讀得怎樣；預設是不完整
+#[cfg(desktop)]
+#[derive(Default)]
+pub(super) struct LoadState {
+    /// 兩個存檔都完整讀到
+    pub(super) complete: bool,
+    /// 目錄檔原本不存在
+    pub(super) directory_file_missing: bool,
+}
+
 #[derive(Default)]
 pub(super) struct State {
     /// 鍵一律是正名代號（與 `partner.id` 相同）：寫入口記別名時要把舊鍵那一列搬到新鍵
@@ -57,9 +67,9 @@ pub(super) struct State {
     /// 發代號當下就確定是新的那幾位
     #[cfg(desktop)]
     pub(super) confirmed_new: std::collections::HashSet<PartnerId>,
-    /// 載入狀態：（兩個存檔都完整讀到, 目錄檔原本不存在）。預設是不完整
+    /// 載入狀態
     #[cfg(desktop)]
-    pub(super) loaded: (bool, bool),
+    pub(super) loaded: LoadState,
     /// 還沒被取走的事件
     #[cfg(desktop)]
     pub(super) notes: std::collections::VecDeque<super::bind::DirectoryNote>,

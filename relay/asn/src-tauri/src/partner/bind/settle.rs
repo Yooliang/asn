@@ -171,9 +171,8 @@ impl State {
 
     /// 發代號當下能不能確定是新的一位：存檔完整、不是「第一次跑又還沒同步成功過」、沒有接替宣告在等這個視窗
     fn surely_new(&self, o: &Observation) -> bool {
-        let (complete, no_file) = self.loaded;
-        let first_run = no_file && self.store.backend_knew("").is_none();
-        complete && !first_run && !self.successors.iter().any(|(key, _, _)| key_hits(key, o))
+        let first_run = self.loaded.directory_file_missing && self.store.backend_knew("").is_none();
+        self.loaded.complete && !first_run && !self.successors.iter().any(|(key, _, _)| key_hits(key, o))
     }
 
     /// 新發的代號：記事件、判定是不是確定新的。沒拿到任何鍵的不記事件（每輪都會重發）
