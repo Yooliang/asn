@@ -81,7 +81,7 @@
    "relay/asn/src-tauri/src/bridge/name_gate.rs": 2,
    "relay/asn/src-tauri/src/bridge/name_map.rs": 3,
    "relay/asn/src-tauri/src/bridge/pending.rs": 2,
-   "relay/asn/src-tauri/src/bridge/roster.rs": 6,
+   "relay/asn/src-tauri/src/bridge/roster.rs": 8,
    "relay/asn/src-tauri/src/bridge/worker.rs": 4,
    "relay/asn/src-tauri/src/cloud_invite.rs": 5,
    "relay/asn/src-tauri/src/flags/mod.rs": 1,
