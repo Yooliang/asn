@@ -6,12 +6,36 @@ use crate::bridge::name_files;
 use crate::bridge::name_map::pairs_for;
 
 impl Core {
-    /// 用這一輪讀到的 Claude 視窗（現名）重算對照表。最後合規名的來源與改名通知同一份（`prior_good`）
-    pub(super) fn refresh_name_map(&mut self) {
-        let created = self.created.clone();
-        let pairs = pairs_for(&self.claude_roster, |w| self.prior_good(w.pid, created(w.pid), w.session_id.as_deref()), self.show_effective);
-        self.replace_name_map(pairs);
+    /// 這一輪的本機視窗清單（不排除任何視窗，見 `roster::read_local_all`）。監看與名單回報每一輪各只呼叫一次：
+    /// 快照、名單、對照表都出自這一份，兩次讀檔之間的改名或寫到一半的檔不會讓它們對不起來（#2498 H4c）。
+    /// `mark_elevated` 為假就不查系統管理員標記
+    pub(super) fn read_local_round(&self, mark_elevated: bool, now: u64) -> Option<Vec<Window>> {
+        let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
+        roster::read_local_all(&self.cfg.sessions_dir, &self.cfg.status_dir, |p, _| alive(p) && is_claude(p), &|p| mark_elevated && (self.elevated_check)(p), now)
+    }
+
+    /// 用這一輪讀到的 Claude 視窗（`claude_roster`，現名）重算對照表，連同本機視窗清單快照（`all`＝同一次讀到的整份）。
+    /// 最後合規名的來源與改名通知同一份（`prior_good`）
+    pub(super) fn refresh_name_map(&mut self, all: Vec<Window>) {
+        self.recompute_names(&self.claude_roster.clone(), all);
         self.write_name_files();
+    }
+
+    /// 監看每一輪（名單開關打開時）：`windows` 是 `all` 拿掉收發室的那些，重算對照表並換上新的快照（#2498 H4c）。
+    /// 對照檔（給 asn-cli）仍只在 `refresh_roster` 寫
+    pub(super) fn refresh_local_snapshot(&mut self, windows: &[Window], all: Vec<Window>) {
+        if !self.show_effective {
+            return;
+        }
+        self.recompute_names(windows, all);
+    }
+
+    /// 對照表用 `windows`、快照用 `all`（兩者出自同一次讀取）；名單顯示開關關著＝不留快照（`local_windows` 照舊自己讀）
+    fn recompute_names(&mut self, windows: &[Window], all: Vec<Window>) {
+        let created = self.created.clone();
+        let pairs = pairs_for(windows, |w| self.prior_good(w.pid, created(w.pid), w.session_id.as_deref()), self.show_effective);
+        let snapshot = self.show_effective.then_some(all);
+        self.replace_name_map(pairs, snapshot);
     }
 
     /// 把這一輪的對照寫成給視窗裡 asn-cli 讀的對照檔（唯一的寫入口在 `name_files::sync`）。
@@ -31,10 +55,11 @@ impl Core {
         }
     }
 
-    /// 對照表的唯一寫入口（別處不准直接寫 `name_map`）。表是 Core、`PartnerOps`、`Manager` 共用的同一份，寫完大家馬上讀到，不用另外通知
-    pub(super) fn replace_name_map(&mut self, pairs: Vec<(String, String)>) {
+    /// 對照表與本機視窗清單快照的唯一寫入口（別處不准直接寫 `name_map`）。表是 Core、`PartnerOps`、`Manager` 共用的同一份，寫完大家馬上讀到，不用另外通知。
+    /// 快照的時間戳在這裡蓋（真實時鐘，`local_windows` 拿它判斷過不過期）
+    pub(super) fn replace_name_map(&mut self, pairs: Vec<(String, String)>, snapshot: Option<Vec<Window>>) {
         match self.name_map.write_for(self.name_gen) {
-            Some(mut g) => g.replace(pairs),
+            Some(mut g) => g.replace_with(pairs, snapshot.map(|w| (w, crate::heartbeat::now_ms()))),
             // 新橋已經換上共用表，這是舊橋收尾時的寫入：丟掉，不能蓋掉新橋的對照
             None => self.log.line("name map write from an older bridge dropped"),
         }
@@ -45,13 +70,13 @@ impl Core {
     /// 清空的話，第一輪之前本機視窗清單（`local_windows`）拿不到換算，畫面會閃一下「離線」（#2498 H4b）。
     /// 留著不會留下錯的對映：對照表只是（ASN 用的名字, 現名）的副本，查詢時要現名真的對上才換，
     /// 視窗現名對不上的對映不會被用到；最多是第一輪之前慢一拍。開關關著時照舊清空（表一定是空的，所有查詢原樣回傳）。
+    /// 上一個橋的本機視窗清單快照一律清掉（H4c）：第一輪之前 `local_windows` 退回直接讀。
     /// 沒呼叫就是自己的一份（測試與沒有 `Manager` 的執行方式）
     pub fn share_names(&mut self, shared: crate::bridge::name_map::SharedNames) {
         self.name_gen = shared.claim();
         self.name_map = shared;
-        if !self.show_effective {
-            self.replace_name_map(Vec::new());
-        }
+        let kept = if self.show_effective { crate::bridge::name_map::read_names(&self.name_map).pairs() } else { Vec::new() };
+        self.replace_name_map(kept, None);
         if let Some(po) = &self.partner_ops {
             po.share_names(self.name_map.clone());
         }
@@ -113,7 +138,7 @@ impl Core {
     /// 測試用：直接指定對照（ASN 用的名字, 現名），走正式的 `replace_name_map`（`PartnerOps` 與 `Manager` 讀同一份，立刻看得到）
     #[cfg(test)]
     pub fn test_replace_name_map(&mut self, pairs: Vec<(String, String)>) {
-        self.replace_name_map(pairs);
+        self.replace_name_map(pairs, None);
     }
 
     /// 測試用：橋用來算「某個程序的啟動時間」的那個函式（正式值是 `heartbeat::process_started_ms`）
