@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
   DESKTOP_UI, ITEMS, MOBILE_UI, ONE_SIDED_SCOPE, addedLines, autoRecurrence, changedFiles, declared, descOk, evaluate, exemption, historyLines,
-  isDocOrCi, isFixTitle, isReleaseTitle, isTestPath, oneSided, oneSidedCheck, parseChecklist, recurrence, recurrenceHits, scanRecurrences, stripComments, ticketNumbers, uiSide,
+  isDocOrCi, isFixTitle, isNone, isReleaseTitle, isTestPath, oneSided, oneSidedCheck, parseChecklist, recurrence, recurrenceHits, scanRecurrences, stripComments, ticketNumbers, uiSide,
 } from '../../../.github/scripts/pr-checklist.mjs'
 
 const root = new URL('../../../', import.meta.url)
@@ -25,14 +25,15 @@ const FILLED = `## 說明
 - [x] **手機和電腦一起改了嗎？** 說明：兩邊共用同一個元件，手機和電腦一起改了
 - [x] **測試用的是真資料或真路徑嗎？** 說明：用 30家用資料庫裡實際存的啟動設定當輸入
 - [x] **有「舊程式會紅」的回歸測試嗎？** 測試名稱：launcher-term-rows.test.mjs 的「真資料」那條，還原驗證會紅
+- [x] **有新增的共用東西嗎？** 說明：無
 
 ## 復發單號
 （沒有）
 `
 
-test('範本本身：三項都在、都沒勾，直接送出會紅（不能留預設就過）', () => {
+test('範本本身：四項都在、都沒勾，直接送出會紅（不能留預設就過）', () => {
   const r = parseChecklist(TEMPLATE)
-  assert.equal(r.length, 3)
+  assert.equal(r.length, 4)
   for (const it of r) { assert.equal(it.found, true, it.label); assert.equal(it.checked, false, it.label); assert.equal(it.ok, false) }
   assert.equal(evaluate({ title: 'x', body: TEMPLATE, headRef: 'fix/x', labels: [], files: ['relay/asn/ui/list.js'] }).pass, false)
 })
@@ -53,9 +54,9 @@ test('範本上方的 HTML 註解不算數；註解裡的勾選與說明不會�
   assert.equal(parseChecklist(body).filter(r => r.ok).length, 0)
 })
 
-test('三項都勾且寫了說明：通過', () => {
+test('四項都勾且寫了說明：通過', () => {
   const r = parseChecklist(FILLED)
-  assert.deepEqual(r.map(x => x.ok), [true, true, true])
+  assert.deepEqual(r.map(x => x.ok), [true, true, true, true])
   assert.equal(evaluate({ title: 'x', body: FILLED, headRef: 'fix/x', labels: [], files: ['relay/asn/ui/list.js'] }).pass, true)
 })
 
@@ -79,6 +80,78 @@ test('說明可以接在後面縮排的幾行；到下一個勾選項為止', ()
   assert.equal(descOk('…'), false)
   assert.equal(descOk('（）'), false)
   assert.equal(descOk('只改電腦：手機沒有這個選項'), true)
+})
+
+// ---------- 第四項必填：新增的共用東西（紀律 六.1、六.15） ----------
+const REUSE_LINE = '- [x] **有新增的共用東西嗎？** 說明：無'
+const withReuse = line => FILLED.replace(REUSE_LINE, line)
+const reuseErrors = r => r.errors.filter(e => e.includes('新增的共用東西嗎'))
+
+test('新增的共用東西：欄位整個沒填（只勾、說明空白）→ 紅，訊息講明沒有新增就寫「無」', () => {
+  const res = evaluate({ title: 'x', body: withReuse('- [x] **有新增的共用東西嗎？** 說明：'), headRef: 'fix/x', labels: [], files: ['relay/asn/ui/list.js'] })
+  assert.equal(res.pass, false)
+  assert.equal(reuseErrors(res).length, 1, res.errors.join('；'))
+  assert.match(reuseErrors(res)[0], /沒有新增就寫「無」/)
+  // 整項被刪掉也紅；沒勾也紅
+  const gone = evaluate({ title: 'x', body: FILLED.split('\n').filter(l => l !== REUSE_LINE).join('\n'), headRef: 'fix/x', labels: [], files: ['a.js'] })
+  assert.equal(gone.pass, false)
+  assert.match(reuseErrors(gone)[0], /找不到這一項/)
+  const unchecked = evaluate({ title: 'x', body: withReuse(REUSE_LINE.replace('[x]', '[ ]')), headRef: 'fix/x', labels: [], files: ['a.js'] })
+  assert.match(reuseErrors(unchecked)[0], /沒有勾/)
+})
+
+test('新增的共用東西：只留範本提示字（「…」開頭）→ 紅；範本本身直接送出也紅', () => {
+  const hint = withReuse('- [x] **有新增的共用東西嗎？** 說明：…（沒有新增就填「無」；有就逐項列出）')
+  const res = evaluate({ title: 'x', body: hint, headRef: 'fix/x', labels: [], files: ['a.js'] })
+  assert.equal(res.pass, false)
+  assert.equal(reuseErrors(res).length, 1, res.errors.join('；'))
+  assert.equal(parseChecklist(TEMPLATE).find(x => x.id === 'reuse').ok, false)
+  // 範本那一行勾起來、提示字原封不動：還是沒填
+  const ticked = TEMPLATE_FILLED_REUSE_HINT()
+  assert.equal(parseChecklist(ticked).find(x => x.id === 'reuse').ok, false)
+})
+function TEMPLATE_FILLED_REUSE_HINT() {
+  return TEMPLATE.replace(/^- \[ \] (\*\*手機和電腦.+?\*\*) 說明：….*$/m, '- [x] $1 說明：這一項已經照實寫了完整的說明')
+    .replace(/^- \[ \] (\*\*測試用的.+?\*\*) 說明：….*$/m, '- [x] $1 說明：這一項已經照實寫了完整的說明')
+    .replace(/^- \[ \] (\*\*有「舊程式會紅」.+?\*\*) 測試名稱：….*$/m, '- [x] $1 測試名稱：這一項已經照實寫了完整的說明')
+    .replace('- [ ] **有新增的共用東西嗎？**', '- [x] **有新增的共用東西嗎？**')
+}
+
+test('新增的共用東西：填「無」→ 過（全形括號、句點、引號包著也收；別的短字不收）', () => {
+  for (const d of ['無', '無。', '「無」', '（無）', ' 無 ']) {
+    const r = evaluate({ title: 'x', body: withReuse(`- [x] **有新增的共用東西嗎？** 說明：${d}`), headRef: 'fix/x', labels: [], files: ['relay/asn/ui/list.js'] })
+    assert.equal(r.pass, true, `${d}：${r.errors.join('；')}`)
+  }
+  for (const d of ['沒有', '有', '無法']) {
+    assert.equal(parseChecklist(withReuse(`- [x] **有新增的共用東西嗎？** 說明：${d}`)).find(x => x.id === 'reuse').ok, false, d)
+  }
+  assert.equal(isNone('無'), true)
+  assert.equal(isNone('…'), false)
+  // 其他三項不因此放寬：「無」不能當成回歸測試的名稱
+  assert.equal(parseChecklist(FILLED.replace('測試名稱：launcher-term-rows.test.mjs 的「真資料」那條，還原驗證會紅', '測試名稱：無')).find(x => x.id === 'regress').ok, false)
+})
+
+test('新增的共用東西：逐項列出（元件、為什麼不用現成的）→ 過；可以接在後面縮排的幾行', () => {
+  const one = withReuse('- [x] **有新增的共用東西嗎？** 說明：新增設定項元件 SettingRow，現成的 SettingToggle 只有開關、沒有下拉，不能用')
+  assert.equal(evaluate({ title: 'x', body: one, headRef: 'fix/x', labels: [], files: ['relay/asn/ui/list.js'] }).pass, true)
+  const multi = withReuse('- [x] **有新增的共用東西嗎？** 說明：\n  1. 提示位置：設定頁頂端橫幅，畫面規範 C 格放不下兩行\n  2. 共用函式 formatQuota：唯一出口表上沒有額度的格式化')
+  const r = evaluate({ title: 'x', body: multi, headRef: 'fix/x', labels: [], files: ['relay/asn/ui/list.js'] })
+  assert.equal(r.pass, true, r.errors.join('；'))
+})
+
+test('新增的共用東西：tmp: 開頭的臨時 CI 載具豁免，欄位空白也過', () => {
+  const blank = withReuse('- [ ] **有新增的共用東西嗎？** 說明：…')
+  assert.equal(evaluate({ title: 'tmp: CI for #2498', body: blank, headRef: 'tmp/x', labels: [], files: ['relay/asn/ui/list.js'] }).pass, true)
+  assert.equal(evaluate({ title: 'tmp: CI for #2498', body: '', headRef: 'tmp/x', labels: [], files: ['relay/asn/ui/list.js'] }).pass, true)
+  // 對照：同一份內容、標題不是 tmp: 就紅
+  assert.equal(evaluate({ title: 'x', body: blank, headRef: 'fix/x', labels: [], files: ['relay/asn/ui/list.js'] }).pass, false)
+})
+
+test('範本的第四項問句與檢查程式的關鍵字一致，而且範本教人填「無」', () => {
+  const it = ITEMS.find(x => x.id === 'reuse')
+  assert.ok(it && it.allowNone === true)
+  assert.ok(TEMPLATE.includes(it.key), `範本找不到「${it.key}」`)
+  assert.match(TEMPLATE, /沒有新增就填「無」/)
 })
 
 test('豁免：臨時 CI 載具（tmp:）與 release 分支自動豁免', () => {
@@ -310,7 +383,7 @@ test('只改一邊：豁免沿用既有的（臨時 CI 載具、release 分支�
 const TEMPLATE_FILLED = TEMPLATE.replace(/^- \[ \] (\*\*.+?\*\*) (說明|測試名稱)：….*$/gm, '- [x] $1 $2：這一項已經照實寫了完整的說明')
 
 test('範本原文不算已經申報：範本裡教人怎麼寫的那幾句，不會被當成「只改一邊」「不是復發」「復發單號」', () => {
-  assert.deepEqual(parseChecklist(TEMPLATE_FILLED).map(x => x.ok), [true, true, true])
+  assert.deepEqual(parseChecklist(TEMPLATE_FILLED).map(x => x.ok), [true, true, true, true])
   assert.equal(declared(TEMPLATE, '只改一邊').found, false)
   assert.equal(declared(TEMPLATE, '不是復發').found, false)
   assert.equal(recurrence({ labels: ['復發'], body: TEMPLATE }).ok, false)
