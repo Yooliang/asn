@@ -1,4 +1,4 @@
-//! #2479 T02：代號型別與目錄接口骨架。目錄還沒有寫入口，這裡直接把列放進內部狀態。
+//! #2479 T02：代號型別與目錄接口骨架。只測查詢，這裡直接把列放進內部狀態（寫入口的測試在 `bind/tests.rs`）。
 use super::directory::{PartnerDirectory, Row};
 use super::id::{DisplayName, PartnerId, RawName, SessionId, SourceName};
 use super::record::{Engine, Observation, Partner, PartnerMap, Presence, ProcRef, TermId};
@@ -31,9 +31,9 @@ fn t(n: u8) -> PartnerId {
     format!("t_{n:020x}").parse().unwrap()
 }
 
-/// 空目錄。正式程式只能用 `PartnerDirectory::new` 拿權杖建
+/// 空目錄：和正式程式一樣拿權杖建
 fn directory() -> PartnerDirectory {
-    PartnerDirectory { state: Default::default() }
+    PartnerDirectory::new(&DirectoryToken::for_test())
 }
 
 fn add(dir: &PartnerDirectory, id: &PartnerId, raw: &str, display: &str) {
