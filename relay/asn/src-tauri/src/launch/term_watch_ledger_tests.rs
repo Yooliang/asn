@@ -1,5 +1,5 @@
 // #2578 P1b-1：關夥伴前記關閉意圖、沒關掉撤銷。測試用 term.rs 的假 cli 執行器，不碰真的 WezTerm。
-// 這支檔案由 term.rs 用 include! 放進 mux_mode::close_intent（所以不能有 //! 內層註解）
+// 這支檔案由 term.rs 用 include! 放進 mux_mode::ledger_events（所以不能有 //! 內層註解）
 
 use super::*;
 use crate::launch::switch::{close_session, Os, Proc, Timing};

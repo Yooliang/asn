@@ -7404,9 +7404,9 @@ mod tests {
             include!("term_crash_exit_tests.rs");
         }
 
-        /// #2578 P1b-1：關夥伴前記關閉意圖、沒關掉撤銷（測試放在 launch/term_close_intent_tests.rs）
-        mod close_intent {
-            include!("term_close_intent_tests.rs");
+        /// #2578 P1b：監看依據事件的寫入點，目前是關閉意圖與撤銷（測試放在 launch/term_watch_ledger_tests.rs）
+        mod ledger_events {
+            include!("term_watch_ledger_tests.rs");
         }
 
         /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
