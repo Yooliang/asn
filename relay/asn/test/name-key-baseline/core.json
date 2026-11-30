@@ -59,7 +59,7 @@
    "relay/asn/src-tauri/src/android.rs": 3,
    "relay/asn/src-tauri/src/bridge/alert_key.rs": 4,
    "relay/asn/src-tauri/src/bridge/compact.rs": 2,
-   "relay/asn/src-tauri/src/bridge/core.rs": 29,
+   "relay/asn/src-tauri/src/bridge/core.rs": 30,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/dev_prefix.rs": 2,
    "relay/asn/src-tauri/src/bridge/core/dup.rs": 3,

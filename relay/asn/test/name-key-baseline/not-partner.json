@@ -54,7 +54,6 @@
   {"rule":"R2","file":"relay/asn/src-tauri/src/settings/migrate.rs","text":"*n != keep_name","count":1,"reason":"檔名"},
   {"rule":"R2","file":"relay/asn/ui/lib/annotator.mjs","text":"e.target === capEl.value","count":1,"reason":"瀏覽器事件的目標元素"},
   {"rule":"R2","file":"relay/asn/ui/lib/settings-panel.mjs","text":"props.st.relogin.target === node","count":1,"reason":"重新登入的目標設備代號"},
-  {"rule":"R2","file":"relay/asn/ui/m.js","text":"e.target === e.currentTarget","count":1,"reason":"瀏覽器事件的目標元素"},
   {"rule":"R2","file":"relay/asn/ui/m.js","text":"if (target !== idx.value)","count":1,"reason":"分頁索引"},
   {"rule":"R2","file":"relay/claude-mod/hooks/register.ts","text":"e.tool_name !== 'AskUserQuestion'","count":1,"reason":"工具名"},
   {"rule":"R2","file":"tools/release/setup_ci_secrets.mjs","text":"r.target === 'tag'","count":1,"reason":"版本庫規則套用的對象類型"},

@@ -2,7 +2,7 @@
 // 擋常見寫法；正規式看不出來的寫法由一審看。
 // 規則 R1～R7 見 helpers/name-key-rules.mjs；R8 是名字入口的呼叫處登記（測試裡的呼叫免登記）。
 //  - 基準分區放在 test/name-key-baseline/<區塊>.json（區塊：core、launch、ops-cli、ui、supabase、tests）：
-//    多了紅、少了沒同步改也紅，只准減少。推 main 那一輪「少了」只警告，PR 上照舊要同步。
+//    多了紅、少了沒同步改也紅，只准減少。推 main 那一輪「少了」只警告（非夥伴名清單、R8 登記、redefine.json 的呼叫條目同樣），PR 上照舊要同步。
 //  - not-partner.json：不是夥伴名的命中（程序、工具、設備名），逐條寫理由，只准減少；程式裡的註記不能豁免。
 //  - entries.json：核准的名字入口（資料檔，允許值寫死在 helpers/name-key-entries.mjs）、SQL 切點、R8 呼叫登記。
 //  - redefine.json：函式重定義與呼叫既有函式的放行（helpers/name-key-redefine.mjs）；moves.json：搬檔、拆檔放行（helpers/name-key-moves.mjs）。
@@ -16,15 +16,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveBaseRef, existsAt, showAt, isMainPush } from './helpers/pr-base.mjs'
-import { RULE_IDS, sqlFunctionRanges } from './helpers/name-key-rules.mjs'
+import { RULE_IDS } from './helpers/name-key-rules.mjs'
+import { sqlFunctionRanges, sqlDefinitions, signatureOf } from './helpers/name-key-sql.mjs'
 import { stripSlashComments, stripSqlComments, stripHtmlComments } from './helpers/name-key-strip.mjs'
-import { BLOCKS, MIGRATIONS, EXEMPT_OLD_MIGRATION, blockOf, isScanned, scanSources, readRepo, readMigrations, migrationsAt } from './helpers/name-key-scan.mjs'
+import { BLOCKS, MIGRATIONS, EXEMPT_OLD_MIGRATION, blockOf, isScanned, sourcesOf, scanSources, readRepo, readMigrations, migrationsAt } from './helpers/name-key-scan.mjs'
 import {
   applyNotPartner, checkNotPartner, countBlock, diffRules, overMessage, underMessage, shrinkRules, shrinkNotPartner,
   rulesGrowth, grownRows, growthMessage, notPartnerGrowth, serializeBlock, serializeNotPartner, applyPending, pendingGrowth, lagging,
 } from './helpers/name-key-compare.mjs'
 import { ALLOWED_ENTRIES, checkEntries, entriesChanges, callRows, diffCalls } from './helpers/name-key-entries.mjs'
-import { applyAllowances, callRanges, definitionOf } from './helpers/name-key-redefine.mjs'
+import { applyAllowances, definitionsOf } from './helpers/name-key-redefine.mjs'
+import { callParamHits } from './helpers/name-key-calls.mjs'
 import { checkMoves, excuseMoves } from './helpers/name-key-moves.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -46,7 +48,7 @@ const scan = scanSources(sources, entries, { baseMigrations })
 const named = applyNotPartner(scan.hits, notPartner.entries)
 const stale = named.stale
 const readBaseline = () => Object.fromEntries(BLOCKS.map(b => [b, hasFile(`${b}.json`) ? readJson(`${b}.json`) : { rules: {} }]))
-const { rest, errors: allowanceErrors } = applyAllowances(redefine.entries, named.rest,
+const { rest, errors: allowanceErrors, lag: allowanceLag } = applyAllowances(redefine.entries, named.rest,
   { migrations: readMigrations(REPO), sources, cutoff: entries.migrationCutoff, baseline: readBaseline() })
 
 // 「少了」：PR 與本機紅，推 main 只警告
@@ -114,9 +116,10 @@ test('#2479 非夥伴名清單：每條有理由、而且都還用得到', t => 
   reportLagging(t, stale, '清單比程式多：把處數改小或整條刪掉（ASN_GOLDEN_UPDATE=1 會代刪）')
 })
 
-test('#2479 放行清單：redefine.json 每一條都符合條件、moves.json 格式正確', () => {
+test('#2479 放行清單：redefine.json 每一條都符合條件、moves.json 格式正確', t => {
   assert.deepEqual(allowanceErrors, [], `放行條件見 redefine.json 的 note；超出條件的請改用代號，或寄領隊另核`)
   assert.deepEqual(checkMoves(moves.entries), [])
+  reportLagging(t, allowanceLag, 'redefine.json 登記的呼叫處數比程式多：把 count 改小或整條刪掉')
 })
 
 test('#2479 入口名單資料檔：只有兩類入口、值在允許清單內、切點是版本號', () => {
@@ -222,6 +225,56 @@ test('#2479 R7：入口名單列的 SQL 函式本體放行，同一檔別的函�
   assert.equal(count('R7', 'supabase/migrations/20990102000000_new.sql', sql), 3)
   assert.equal(count('R7', 'supabase/migrations/20990102000000_new.sql', sql, allow), 1)
   assert.equal(sqlFunctionRanges(sql, ['relay.partner_resolve']).length, 1)
+})
+
+const NEWER = 'supabase/migrations/20990102000000_new.sql'
+const ENTRY_SQL = { ...FAKE, sql: { functions: ['relay.partner_resolve'] } }
+
+test('#2479 SQL 函式範圍：字串裡寫的定義不算，下一支函式照抓', () => {
+  const next = "create function public.other(p_name text) returns text language sql as $$ select p_name $$;\n"
+  for (const quoted of ["select 'create function relay.partner_resolve(';\n", "select E'it\\'s create function relay.partner_resolve(';\n", "select $q$ create function relay.partner_resolve(a text) as $x$ $q$;\n",
+    "create function public.first() returns text language sql as $$ select 'create function relay.partner_resolve(' $$;\n"]) {
+    assert.deepEqual(sqlFunctionRanges(quoted + next, ['relay.partner_resolve']), [], quoted)
+    assert.equal(count('R7', NEWER, quoted + next, ENTRY_SQL), 2, quoted)
+  }
+})
+
+test('#2479 SQL 函式範圍：只認這個敘述自己的 as $tag$；沒有就是空範圍', () => {
+  const next = 'create function public.other(p_name text) returns text language sql as $$ select p_name $$;\n'
+  for (const own of ["create function relay.partner_resolve(p_name text) returns text language sql as 'select p_name';\n",
+    'create function relay.partner_resolve(p_name text) returns text language sql return p_name;\n',
+    'create function relay.partner_resolve(p_name text) returns text language sql\n']) {
+    const ranges = sqlFunctionRanges(own + next, ['relay.partner_resolve'])
+    assert.deepEqual(ranges.map(([a, b]) => b - a), [0], own)
+    assert.equal(count('R7', NEWER, own + next, ENTRY_SQL), count('R7', NEWER, own + next), own)
+  }
+  const tagged = "create function relay.partner_resolve(p_name text default ';') returns text language sql set search_path to '' as $fn$ select $q$;$q$ || p_name; $fn$;\n"
+  const [[from, to]] = sqlFunctionRanges(tagged + next, ['relay.partner_resolve'])
+  assert.equal(tagged.slice(from, to), tagged.trim().slice(0, -1))
+})
+
+test('#2479 SQL 函式範圍：版本庫裡每一支寫在行首的函式定義都取得到範圍（含現在的 relay.partner_resolve）', () => {
+  const codes = readMigrations(REPO).map(m => ({ file: m.file, code: sourcesOf(m.file, m.text)[0].code }))
+  const empty = codes.flatMap(({ file, code }) => [...code.matchAll(/^create\s+(?:or\s+replace\s+)?function\s+([a-z_]+\.\w+)\s*\(/gim)]
+    .filter(m => !sqlFunctionRanges(code, [m[1]]).some(([a, b]) => a === m.index && b > a)).map(m => `${file} ${m[1]}`))
+  assert.deepEqual(empty, [])
+  const { code } = codes.find(c => c.file === `${MIGRATIONS}20261130500000_roster_partner_id.sql`)
+  const ranges = sqlFunctionRanges(code, ['relay.partner_resolve'])
+  assert.equal(ranges.length, 1)
+  const body = code.slice(...ranges[0])
+  assert.ok(body.startsWith('create or replace function relay.partner_resolve(') && body.endsWith('$function$') && body.includes('p.current_name = p_name'))
+  assert.ok(!body.includes('mail_of_partner'))
+  assert.deepEqual(entries.sql.functions, ['relay.partner_resolve'])
+  assert.equal(scan.hits.filter(h => h.file.endsWith('_roster_partner_id.sql') && h.index >= ranges[0][0] && h.index < ranges[0][1]).length, 0)
+})
+
+test('#2479 SQL 參數簽名：型別別名同一種寫法、預設值與長度不算、out 不計', () => {
+  const sig = params => signatureOf(sqlDefinitions(sqlFn('relay.f', params, 'select 1'), 'relay.f')[0].params)
+  assert.equal(sig("p_a int, p_b varchar(10) default 'a,b', p_c timestamptz = now(), p_d text[]"), 'integer, character varying, timestamp with time zone, text[]')
+  assert.equal(sig('integer, character varying, timestamp(3) with time zone, text []'), 'integer, character varying, timestamp with time zone, text[]')
+  assert.equal(sig('in p_a text, out p_b text, inout p_c uuid, p_d numeric(10,2)'), 'text, uuid, numeric')
+  assert.equal(sig(''), '')
+  assert.notEqual(sig('p_name text'), sig('p_name uuid'))
 })
 
 test('#2479 R8：呼叫處抓得到、宣告不算；沒登記、登記多於實際都紅；入口檔本身不掃', () => {
@@ -399,6 +452,25 @@ test('#2479 R2 寫死排除：全域 window、錯誤類別名、目錄項目名'
   assert.equal(rs('R2', 'fn a(){ if p.file_name() == Some(name) || x.name == e.file_name() {} }'), 0)
 })
 
+test('#2479 R2：事件的 target 對 currentTarget 排除；全域 window 只在畫面與官網資料夾排除', () => {
+  for (const line of ['e.target === e.currentTarget', 'ev.currentTarget !== ev.target', 'e?.target == e?.currentTarget']) assert.equal(js('R2', `if (${line}) f()`), 0, line)
+  for (const line of ['e.target === other.currentTarget', 'e.target === me', 'e.target === e.currentTarget.owner', 'p.target === e.currentTarget']) assert.equal(js('R2', `if (${line}) f()`), 1, line)
+  assert.equal(rs('R2', 'fn a(){ if e.target == e.current_target {} }'), 1)
+  const line = 'if (e.source === window) f()'
+  for (const file of ['relay/asn/ui/m.js', 'relay/asn/ui/lib/x.mjs', 'site/app.js']) assert.equal(count('R2', file, line), 0, file)
+  for (const file of ['relay/pi-extension/x.mjs', 'relay/claude-mod/hooks/x.ts', 'supabase/functions/_shared/x.ts', 'tools/release/x.mjs']) assert.equal(count('R2', file, line), 1, file)
+})
+
+test('#2479 詞表：from_window、p_partner_agent、p_src_agent、find_by_agent 各規則抓得到', () => {
+  assert.equal(rs('R2', 'fn a(){ if from_window == x {} }'), 1)
+  assert.equal(rs('R5', 'fn a(from_window: &str) {}'), 1)
+  assert.equal(js('R6', 'const k = `${node}/${from_window}`'), 1)
+  assert.equal(count('R7', 'supabase/functions/relay/index.ts', 'rpc("x", { p_partner_agent: a, p_src_agent: b })'), 2)
+  assert.equal(rs('R3', 'let a = find_by_agent(x); let b = rows.find_by_agent;'), 2)
+  assert.equal(js('R3', 'const t = "find_by_agent"'), 0)
+  assert.deepEqual(definitionsOf(sqlFn('relay.f', 'p_partner_agent text, p_src_agent text, from_window text', 'select 1'), 'relay.f')[0].names.length, 3)
+})
+
 test('#2479 R5：詞表同 R2；impl Into<String>、Arc<str> 也算；file_name 不算', () => {
   const t = "fn a(to_agent: &str, from_agent: String, exclude_name: Option<&str>) {}\nfn b(agentName: impl Into<String>, nick: Arc<str>, target: std::sync::Arc<str>, window: Option<Arc<str>>) {}"
   assert.equal(rs('R5', t), 7)
@@ -437,16 +509,40 @@ const FN = 'relay.partner_x'
 const NEW = `${MIGRATIONS}20990102000000_new.sql`
 const PREV = { file: `${MIGRATIONS}20980101000000_first.sql`, text: sqlFn(FN, 'p_node text, p_name text', 'select 1 where lower(name) = lower(p_name)') }
 const ENTRY = { file: NEW, fn: FN, count: 2, reason: '假資料', task: 'E2' }
-// next 是新 migration 的內容；回傳 { errors, rest }
+// next 是新 migration 的內容；回傳 { errors, rest, lag }
 const allow = (next, { entry = ENTRY, older = [PREV], extra = [], baseline = {}, file = NEW } = {}) => {
   const sources = [{ file, text: next }]
   const { hits } = scanSources(sources, FAKE, { baseMigrations: new Set() })
-  return applyAllowances([entry, ...extra], hits, { migrations: [...older, ...(file === NEW ? sources : [])], sources, cutoff: CUT, baseline })
+  return applyAllowances([entry, ...extra].filter(Boolean), hits, { migrations: [...older, ...(file === NEW ? sources : [])], sources, cutoff: CUT, baseline })
 }
 const SAME = sqlFn(FN, 'p_node text, p_name text', 'select p_name')
+const CLEAN = { errors: [], rest: [], lag: [] }
 
 test('#2479 重定義放行：條件都符合時，命中不計、沒有錯誤', () => {
-  assert.deepEqual(allow(SAME), { errors: [], rest: [] })
+  assert.deepEqual(allow(SAME), CLEAN)
+})
+
+test('#2479 重定義放行：一支 migration 動兩支函式，各一條、各算各的、合起來蓋住全部', () => {
+  const other = sqlFn('relay.partner_y', 'p_agent text', 'select p_agent, p_agent')
+  const older = [PREV, { file: `${MIGRATIONS}20980201000000_y.sql`, text: other }]
+  const second = { ...ENTRY, fn: 'relay.partner_y', count: 3 }
+  assert.deepEqual(allow(SAME + other, { older, extra: [second] }), CLEAN)
+  const wrong = allow(SAME + other, { older, entry: { ...ENTRY, count: 3 }, extra: [{ ...second, count: 2 }] })
+  assert.equal(wrong.errors.filter(e => e.includes('要相等')).length, 2, '合起來相等、各自不相等一樣紅')
+  assert.equal(wrong.rest.length, 5)
+  const unlisted = allow(SAME + other, { older })
+  assert.ok(unlisted.errors.some(e => e.includes('之外')) && unlisted.rest.length === 5, '少登記一支')
+})
+
+test('#2479 重定義放行：簽名含型別要和前一版相同，新的多載不算', () => {
+  for (const params of ['p_node text, p_name uuid', 'p_node uuid, p_name text', 'p_node text, p_name text, p_flag boolean default false', 'p_name text']) {
+    const { errors, rest } = allow(sqlFn(FN, params, 'select 1'), { entry: { ...ENTRY, count: 1 } })
+    assert.ok(errors.some(e => e.includes('新的多載')), `${params}：${errors.join('；')}`)
+    assert.ok(rest.length > 0, params)
+  }
+  const both = allow(SAME + sqlFn(FN, 'p_node text, p_name uuid', 'select 1'), { entry: { ...ENTRY, count: 3 } })
+  assert.ok(both.errors.some(e => e.includes('新的多載')), '同一支裡多帶一份多載')
+  assert.deepEqual(allow(sqlFn(FN, 'p_node text, p_name varchar', 'select p_name'), { older: [{ ...PREV, text: sqlFn(FN, 'p_node text, p_name character varying', 'select p_name') }] }), CLEAN)
 })
 
 test('#2479 重定義放行：每個條件各自不符合時紅，而且命中照算', () => {
@@ -461,7 +557,7 @@ test('#2479 重定義放行：每個條件各自不符合時紅，而且命中�
   rejected('不在舊簽名', sqlFn(FN, 'p_node text, p_agent text', 'select 1'), { entry: { ...ENTRY, count: 1 } })
   rejected('超過前一版', sqlFn(FN, 'p_node text, p_name text', 'select p_name, p_name, p_name'), { entry: { ...ENTRY, count: 4 } })
   rejected('沒有定義', sqlFn('relay.other', 'p_name text', 'select 1'), { entry: { ...ENTRY, count: 1 } })
-  rejected('一個檔只能有一條', SAME, { entry: ENTRY, extra: [ENTRY], older: [] })
+  rejected('只能有一條', SAME, { entry: ENTRY, extra: [ENTRY], older: [] })
   rejected('理由', SAME, { entry: { ...ENTRY, reason: '' } })
   rejected('移除任務', SAME, { entry: { ...ENTRY, task: '' } })
   rejected('大於切點', SAME, { entry: { ...ENTRY, file: OLD }, file: OLD, older: [PREV, { file: OLD, text: SAME }] })
@@ -469,9 +565,9 @@ test('#2479 重定義放行：每個條件各自不符合時紅，而且命中�
 
 test('#2479 重定義放行：前一版取版本號最接近的那一支', () => {
   const later = { file: `${MIGRATIONS}20980601000000_second.sql`, text: sqlFn(FN, 'p_node text', 'select 1') }
-  assert.ok(allow(SAME, { older: [later, PREV] }).errors.some(e => e.includes('不在舊簽名')))
-  assert.deepEqual(definitionOf(PREV.text, FN).params, ['p_name'])
-  assert.deepEqual(definitionOf(sqlFn(FN, 'in p_to_agent text, p_n numeric(10,2) default 0, text', 'select 1'), FN).params, ['p_to_agent'])
+  assert.ok(allow(SAME, { older: [later, PREV] }).errors.some(e => e.includes('新的多載')))
+  assert.deepEqual(definitionsOf(PREV.text, FN).map(d => [d.params, d.names]), [[['p_node', 'p_name'], ['p_name text']]])
+  assert.deepEqual(definitionsOf(sqlFn(FN, 'in p_to_agent text, p_n numeric(10,2) default 0, text', 'select 1'), FN)[0].names, ['p_to_agent text'])
 })
 
 const EDGE = 'supabase/functions/_shared/x.ts'
@@ -480,22 +576,62 @@ const edgeEntry = { ...ENTRY, file: EDGE, count: 1 }
 const edge = (text, options = {}) => allow(text, { file: EDGE, entry: edgeEntry, ...options })
 
 test('#2479 呼叫放行（Edge、SQL 測試）：多出來的命中在呼叫既有函式的範圍裡才放行', () => {
-  assert.deepEqual(edge(CALL), { errors: [], rest: [] })
+  assert.deepEqual(edge(CALL), CLEAN)
   const kept = edge(`rpc("y", { p_agent: a });\n${CALL}`, { baseline: { supabase: { rules: { R7: { [EDGE]: 1 } } } } })
-  assert.deepEqual([kept.errors, kept.rest.map(h => h.line)], [[], [1]])
-  assert.ok(edge('rpc("y", { p_name: a });').errors.some(e => e.includes('不足')), '呼叫別的函式')
-  assert.ok(edge(`${CALL}rpc("y", { p_name: a });`).errors.some(e => e.includes('要相等')), '處數不相等')
+  assert.deepEqual([kept.errors, kept.lag, kept.rest.map(h => h.line)], [[], [], [1]])
+  const more = text => { const r = edge(text); assert.ok(r.errors.some(e => e.includes('不在登記的呼叫參數裡')), text); assert.ok(r.rest.length > 0, text) }
+  more('rpc("y", { p_name: a });')                                  // 呼叫別的函式
+  more(`${CALL}rpc("y", { p_name: a });`)                           // 比登記的多
+  more(`${CALL}${CALL}`)                                            // 同一支呼叫超過 count
+  more('log("partner_x", db.rpc("brand_new", { p_name: a }));')     // 名字是外層別的呼叫的引數
   assert.ok(edge(CALL, { older: [] }).errors.some(e => e.includes('不是既有的函式')))
   assert.ok(edge(CALL, { older: [{ ...PREV, file: NEW }] }).errors.some(e => e.includes('不是既有的函式')), '切點之後才定義的不算既有')
   assert.ok(edge(CALL, { entry: { ...edgeEntry, file: 'relay/asn/ui/lib/x.mjs' } }).errors.some(e => e.includes('只能是')))
 })
 
-test('#2479 呼叫範圍：rpc 與 call 的名字引數、字串裡的 SQL 呼叫；清單裡的名字字串不算呼叫', () => {
-  const covers = (code, at) => callRanges(code, FN).some(([a, b]) => code.indexOf(at) > a && code.indexOf(at) < b)
-  assert.ok(covers('db.rpc("partner_x", { p_name: a })', 'p_name'))
-  assert.ok(covers('q(`select relay.partner_x(p_name => 1)`)', 'p_name'))
-  assert.ok(covers('call(deps, "partner_x", { note: ")", p_name: a })', 'p_name'))
-  assert.ok(!covers('serve(() => { const f = "partner_x"; rpc("y", { p_name: a }) })', 'p_name'))
+test('#2479 呼叫放行：同一個檔呼叫兩支函式，各一條、處數合起來等於比基準多的處數', () => {
+  const older = [PREV, { file: `${MIGRATIONS}20980201000000_y.sql`, text: sqlFn('relay.partner_y', 'p_agent text', 'select 1') }]
+  const second = { ...edgeEntry, fn: 'relay.partner_y', count: 2 }
+  const text = `${CALL}rpc("partner_y", { p_agent: a });\nrpc("partner_y", { p_agent: b });\n`
+  assert.deepEqual(edge(text, { older, extra: [second] }), CLEAN)
+  const swapped = edge(text, { older, entry: { ...edgeEntry, count: 2 }, extra: [{ ...second, count: 1 }] })
+  assert.ok(swapped.errors.length > 0 && swapped.rest.length === 3, '合起來相等、各自對不上一樣紅')
+  assert.ok(edge(text, { older }).errors.length > 0, '少登記一支')
+})
+
+test('#2479 呼叫放行：比登記的少是 lag（推 main 只警告、PR 照紅），多出來的是錯誤', () => {
+  const two = { ...edgeEntry, count: 2 }
+  const fewer = edge(CALL, { entry: two })
+  assert.deepEqual([fewer.errors, fewer.rest], [[], []])
+  assert.equal(fewer.lag.length, 1)
+  assert.deepEqual(lagging(fewer.lag, true).fail, [])
+  assert.equal(lagging(fewer.lag, false).fail.length, 1)
+  assert.equal(edge('const a = 1;', { entry: two }).lag.length, 1, '整個呼叫拿掉了')
+  const shrunk = edge(CALL, { baseline: { supabase: { rules: { R7: { [EDGE]: 1 } } } } })
+  assert.deepEqual([shrunk.errors, shrunk.lag.length, shrunk.rest.length], [[], 1, 1], '比基準多的處數少了')
+  const more = edge(`${CALL}${CALL}${CALL}`, { entry: two })
+  assert.deepEqual([more.errors.length > 0, more.lag, more.rest.length], [true, [], 3])
+  assert.ok(allow(SAME, { entry: { ...ENTRY, count: 3 } }).errors.length > 0, 'migration 的處數不符照舊是錯誤')
+})
+
+const owned = (code, { file = EDGE, params = ['p_name'] } = {}) =>
+  callParamHits(code, { file, fn: FN, params }, [{ index: code.indexOf('p_name') }]).length
+
+test('#2479 呼叫參數：直接傳給 rpc、call、字串裡 SQL 呼叫的 p_* 鍵才算', () => {
+  for (const code of ['db.rpc("partner_x", { p_name: a })', 'rpc("public.partner_x", { p_name })', 'rpc(db, \'partner_x\', { p_node: n, p_name: a })',
+    'call(deps, "partner_x", { note: ")", p_name: a })', 'call(deps, signHeader, "partner_x", (u) => ({ p_name: u }))',
+    'deps.rpc("partner_x", { ...base, ...(k ? { p_name: a } : {}) })', 'rpc("partner_x", { p_node: await f(x), p_name: a })',
+    'q(`select relay.partner_x(p_name => 1)`)', "q('select public.partner_x(p_node => f($1), p_name := $2)')"]) assert.equal(owned(code), 1, code)
+  assert.equal(owned('run("partner_x", { p_name: a })', { file: 'supabase/functions/_shared/groups.ts' }), 1)
+})
+
+test('#2479 呼叫參數：巢狀的另一個呼叫、別的呼叫端、簽名外的鍵、不是鍵的寫法都不算', () => {
+  for (const code of ['serve(() => { const f = "partner_x"; rpc("y", { p_name: a }) })', 'log("partner_x", db.rpc("brand_new", { p_name: a }))',
+    'call("partner_x", db.rpc("brand_new", { p_name: a }))', 'rpc("partner_x", { p_node: rpc("brand_new", { p_name: a }) })',
+    'rpc("partner_x", other({ p_name: a }))', 'rpc(wrap("partner_x"), { p_name: a })', 'emit("partner_x", { p_name: a })', 'run("partner_x", { p_name: a })',
+    'recall("partner_x", { p_name: a })', 'rpc("partner_x", { x: p_name })', 'rpc("partner_x", p_name)', 'rpc("partner_x_v2", { p_name: a })',
+    'partner_x(p_name => 1)', 'q(`select relay.partner_x(lower(p_name => 1))`)', 'q(`select relay.other(p_name => 1)`)']) assert.equal(owned(code), 0, code)
+  assert.equal(owned('rpc("partner_x", { p_name: a })', { params: ['p_node'] }), 0, '鍵不在簽名內')
 })
 
 test('#2479 搬檔、拆檔：來源減少量夠、新增行在 base 來源檔找得到才放行', () => {

@@ -2,8 +2,8 @@
 // 規則目的：認人一律拿夥伴代號比對、當鍵；名字只在核准的入口換成代號。
 // 名字詞表在 name-key-words.mjs（各規則共用）；R2 在 name-key-r2.mjs。
 import { rustShape } from './hint-registry-scan.mjs'
-import { NAME_WORD } from './name-key-words.mjs'
-import { findR2 } from './name-key-r2.mjs'
+import { NAME_WORD, P_PARAMS, LOOKUP_ENDINGS } from './name-key-words.mjs'
+import { findR2, isPageFile } from './name-key-r2.mjs'
 import { paramRange } from './name-key-parens.mjs'
 
 const at = (code, re) => [...code.matchAll(re)].map(m => m.index)
@@ -15,7 +15,7 @@ const R1 = /(?<!\bfn\s+)\bsame_name\s*\(/g
 // ── R3：用名字找東西的函式與表 ──
 const R3 = [
   /\b\w+_named\s*(?:::<[^>\n]*>)?\s*\(/g,
-  /(?<!["'`])\b\w*by_name\b(?!["'`])/g,
+  new RegExp(`(?<!["'\`])\\b\\w*(?:${LOOKUP_ENDINGS.join('|')})\\b(?!["'\`])`, 'g'),
   /\bpick_\w*\s*(?:<[^>\n]*>)?\([^)\n]*\bname\b/g,
   /\b[a-z$_][\w$]*(?:Named|ByName)\s*\(/g,
   /\bpick[A-Z]\w*\s*\([^)\n]*\b(?:name|\w+Name)\b/g,
@@ -80,26 +80,12 @@ const findR6 = code => unique([...friendIdByName(code), ...R6.flatMap(re => [...
 
 // ── R7：後台（切點之後或 base 沒有的 migration、Edge 函式）用名字認人 ──
 const R7 = [
-  /\bp_(?:name|agent|window_name|window|to_agent|from_agent|new_name|target)\b/g,
+  new RegExp(`\\bp_(?:${P_PARAMS.join('|')})\\b`, 'g'),
   /\b(?:current_name|to_agent)[ \t]*=(?![=>])/g,
   /\blower\(\s*(?:\w+\.)*(?:name|current_name)\s*\)\s*=(?![=>])/gi,
   /\.eq\(\s*(["'`])(?:current_name|to_agent)\1/g,
 ]
 export const findR7 = code => unique(R7.flatMap(re => at(code, re)))
-
-/** 入口函式在 SQL 檔裡的範圍（create … function 名字( … $$ 本體 $$），裡面的比對放行 */
-export function sqlFunctionRanges(code, names) {
-  return names.flatMap(name => {
-    const head = new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+${name.replace(/\./g, '\\.')}\\s*\\(`, 'gi')
-    return [...code.matchAll(head)].map(m => {
-      const open = /\$\w*\$/g
-      open.lastIndex = m.index
-      const tag = open.exec(code)
-      const close = tag ? code.indexOf(tag[0], tag.index + tag[0].length) : -1
-      return [m.index, close < 0 ? m.index : close + tag[0].length]
-    })
-  })
-}
 
 export const ADVICE = '改用代號：認人一律拿夥伴代號（partner_id）比對、當鍵；名字只在兩類入口（使用者打字、寄信位址）換成代號。' +
   '指的不是夥伴名（程序、工具、設備名）時，把欄位或變數改成講得出它是什麼的名字；not-partner.json 只准減少，程式裡的註記不能豁免。\n' +
@@ -108,12 +94,13 @@ export const ADVICE = '改用代號：認人一律拿夥伴代號（partner_id�
 
 const isEdge = f => f.startsWith('supabase/functions/')
 const isBridgeLaunchCli = f => /^relay\/asn\/src-tauri\/src\/(?:bridge|launch|cli)\//.test(f)
-const findR2Ui = code => findR2(code, { dom: true })
+const findR2Plain = code => findR2(code)
+const findR2Dom = (code, file) => findR2(code, { dom: true, page: isPageFile(file) })
 
-/** lang：rs、js（含 ts）、html、sql、kt。find 依語言分；applies 再依路徑限縮 */
+/** lang：rs、js（含 ts）、html、sql、kt。find 依語言分，收 (程式碼, 檔案路徑)；applies 再依路徑限縮 */
 export const RULES = Object.freeze([
   { id: 'R1', title: 'same_name( 呼叫', find: { rs: c => at(c, R1) } },
-  { id: 'R2', title: '拿名字比對（.name ==、.agent ===、eq_ignore_ascii_case 這類）', find: { rs: findR2, js: findR2Ui, html: findR2Ui, kt: findR2 } },
+  { id: 'R2', title: '拿名字比對（.name ==、.agent ===、eq_ignore_ascii_case 這類）', find: { rs: findR2Plain, js: findR2Dom, html: findR2Dom, kt: findR2Plain } },
   { id: 'R3', title: '用名字找東西的函式或表（*_named、by_name、pick_*(…name）', find: { rs: findR3, js: findR3, html: findR3, kt: findR3 } },
   { id: 'R4', title: '以字串當鍵的表（bridge、launch、cli）', find: { rs: c => at(c, R4) }, applies: isBridgeLaunchCli },
   { id: 'R5', title: '參數用字串收夥伴名字（name、agent、target、*_name、*_agent 這類）', find: { rs: findR5Rust, kt: findR5Kotlin } },

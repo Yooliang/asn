@@ -1,125 +1,147 @@
 // 名字當鍵守門（#2479）的函式重定義放行清單（name-key-baseline/redefine.json）。全是純函式，條件全由機器檢查。
-// 兩種條目同一個格式 { file, fn: "schema.函式", count, reason, task: "E2" }：
+// 兩種條目同一個格式 { file, fn: "schema.函式", count, reason, task: "E2" }，一個檔的同一支函式一條：
 //  - migration：重新定義切點以前就存在、參數帶名字的函式。
-//  - Edge 函式與 SQL 測試：多出來的命中只能是呼叫既有函式。
-import { findR7, sqlFunctionRanges } from './name-key-rules.mjs'
+//  - Edge 函式與 SQL 測試：多出來的命中只能是呼叫既有函式時傳的參數（判斷見 name-key-calls.mjs）。
+import { findR7 } from './name-key-rules.mjs'
+import { sqlDefinitions, signatureOf } from './name-key-sql.mjs'
+import { callParamHits } from './name-key-calls.mjs'
 import { isNameParam } from './name-key-words.mjs'
 import { MIGRATIONS, sourcesOf, versionOf } from './name-key-scan.mjs'
-import { closingParen, enclosingParen } from './name-key-parens.mjs'
 
 export const REMOVE_TASK = 'E2'
 const isMigration = f => f.startsWith(MIGRATIONS) && f.endsWith('.sql')
 const isCaller = f => /^supabase\/functions\/.+\.ts$/.test(f) || /^tests\/\w+_sql\.test\.mjs$/.test(f)
 const within = ranges => index => ranges.some(([a, b]) => index >= a && index < b)
+const codeOf = source => sourcesOf(source.file, source.text)[0].code
 
 const shapeErrors = (e, i, all) => [
   !(e.file && /^[a-z_]+\.\w+$/.test(e.fn ?? '')) && '要寫 file，fn 要寫成「schema.函式」',
   !(Number.isInteger(e.count) && e.count >= 1) && 'count 要是正整數',
   !(e.reason && e.reason.trim().length >= 2) && '要寫 reason（理由）',
   e.task !== REMOVE_TASK && `task 要寫移除任務 ${REMOVE_TASK}`,
-  all.findIndex(o => o.file === e.file) !== i && '一個檔只能有一條',
+  all.findIndex(o => o.file === e.file && o.fn === e.fn) !== i && '一個檔的同一支函式只能有一條',
   !(isMigration(e.file ?? '') || isCaller(e.file ?? '')) && 'file 只能是 migration、supabase/functions 底下的 .ts、或 tests/ 的 *_sql.test.mjs',
 ].filter(Boolean)
 
-// 參數清單裡的名字類參數：照最外層的逗號切，跳過 in／out；只有型別、沒有名字的不算
-function nameParams(code, start) {
-  const open = code.indexOf('(', start)
-  const body = code.slice(open + 1, closingParen(code, open))
-  const parts = []
-  let depth = 0
-  let from = 0
-  for (let i = 0; i <= body.length; i++) {
-    if (body[i] === '(') depth++
-    else if (body[i] === ')') depth--
-    else if (i === body.length || (body[i] === ',' && depth === 0)) { parts.push(body.slice(from, i)); from = i + 1 }
-  }
-  return parts.map(p => p.trim().split(/\s+/).filter(w => !/^(?:in|out|inout|variadic)$/i.test(w)))
-    .filter(words => words.length > 1 && isNameParam(words[0])).map(words => words[0].toLowerCase())
+/** 一個 SQL 檔裡函式 fn 的每一份定義：範圍、簽名、參數名、名字類參數（名字加型別）、本體範圍內的 R7 命中數 */
+export function definitionsOf(code, fn) {
+  const found = sqlDefinitions(code, fn)
+  const r7 = found.length ? findR7(code) : []
+  return found.map(({ range, params }) => ({
+    range,
+    signature: signatureOf(params),
+    params: params.filter(p => p.name).map(p => p.name),
+    names: params.filter(p => p.name && isNameParam(p.name)).map(p => `${p.name} ${p.type}`),
+    hits: r7.filter(within([range])).length,
+  }))
 }
 
-/** 一個 migration 裡某函式的定義：名字類參數、本體範圍內的 R7 命中數；沒定義回 null */
-export function definitionOf(code, fn) {
-  const ranges = sqlFunctionRanges(code, [fn])
-  if (!ranges.length) return null
-  const inside = within(ranges)
-  return { ranges, params: [...new Set(ranges.flatMap(([a]) => nameParams(code, a)))], hits: findR7(code).filter(inside).length }
-}
-
-/** 版本號小於 before 的 migration 裡，最後一次定義 fn 的那一版；沒有回 null */
+/** 版本號小於 before 的 migration 裡，最後定義 fn 的那一支：{ file, defs }；沒有回 null */
 export function previousDefinition(migrations, fn, before) {
   const older = migrations.filter(m => versionOf(m.file) < before).sort((a, b) => versionOf(a.file).localeCompare(versionOf(b.file)))
   for (let i = older.length - 1; i >= 0; i--) {
-    const found = definitionOf(sourcesOf(older[i].file, older[i].text)[0].code, fn)
-    if (found) return { file: older[i].file, ...found }
+    const defs = definitionsOf(codeOf(older[i]), fn)
+    if (defs.length) return { file: older[i].file, defs }
   }
   return null
 }
 
-// migration：命中全在該函式內、更早已有該函式、名字類參數是舊簽名的子集、命中數不超過前一版
-function redefinition(e, hits, { migrations, cutoff }) {
+// 新的一份定義對前一版：簽名（含型別）要相同、名字類參數不多出來、命中數不超過
+function compareDefinition(now, prev) {
+  const old = prev.defs.find(d => d.signature === now.signature)
+  if (!old) return [`簽名 (${now.signature}) 和前一版（${prev.file}）不同：新的多載不算重定義`]
+  const added = now.names.filter(n => !old.names.includes(n))
+  return [
+    added.length > 0 && `名字類參數 ${added.join('、')} 不在舊簽名（${prev.file}）裡`,
+    now.hits > old.hits && `新定義命中 ${now.hits} 處，超過前一版（${prev.file}）的 ${old.hits} 處`,
+  ].filter(Boolean)
+}
+
+// migration 的一條：更早已有該函式、這支函式裡的命中數等於 count、每一份定義都符合前一版
+function redefinition(e, hits, own, { migrations, cutoff }) {
   if (versionOf(e.file) <= cutoff) return { errors: [`migration 版本號要大於切點 ${cutoff}`] }
-  const own = migrations.find(m => m.file === e.file)
   if (!own) return { errors: ['找不到這個 migration'] }
-  const now = definitionOf(sourcesOf(own.file, own.text)[0].code, e.fn)
-  if (!now) return { errors: [`這個檔沒有定義 ${e.fn}`] }
+  const now = definitionsOf(codeOf(own), e.fn)
+  if (!now.length) return { errors: [`這個檔沒有定義 ${e.fn}`] }
   const prev = previousDefinition(migrations, e.fn, versionOf(e.file))
   if (!prev) return { errors: [`更早的 migration 沒有 ${e.fn}：只能重新定義已經存在的函式`] }
-  const inside = within(now.ranges)
-  const outside = hits.filter(h => !inside(h.index))
-  const added = now.params.filter(p => !prev.params.includes(p))
+  const inside = hits.filter(h => within(now.map(d => d.range))(h.index))
   const errors = [
-    hits.length !== e.count && `count 寫 ${e.count}，這個檔實際命中 ${hits.length} 處，要相等`,
-    outside.length > 0 && `有命中在 ${e.fn} 之外（第 ${outside.map(h => h.line).join('、')} 行）`,
-    added.length > 0 && `名字類參數 ${added.join('、')} 不在舊簽名（${prev.file}）裡`,
-    now.hits > prev.hits && `新定義命中 ${now.hits} 處，超過前一版（${prev.file}）的 ${prev.hits} 處`,
+    inside.length !== e.count && `count 寫 ${e.count}，${e.fn} 裡實際命中 ${inside.length} 處，要相等`,
+    ...now.flatMap(d => compareDefinition(d, prev)),
   ].filter(Boolean)
-  return { errors, allowed: errors.length ? [] : hits }
+  return { errors, allowed: errors.length ? [] : inside }
 }
 
-// 字串內容換成空白：配括號時字串裡的括號不算
-const blankStrings = code => code.replace(/(["'])(?:\\.|(?!\1)[^\\\n])*\1/g, s => s[0] + ' '.repeat(s.length - 2) + s[0])
-
-/** 呼叫 fn 的範圍：rpc("名字", …) 這類（包住名字字串的那一層括號），以及字串裡的 SQL「名字(…)」 */
-export function callRanges(code, fn) {
-  const [schema, name] = fn.split('.')
-  const shape = blankStrings(code)
-  // 名字字串要直接是呼叫的引數：和左括號之間不能隔著大括號、中括號或分號
-  const asArgument = at => { const open = enclosingParen(shape, at); return open >= 0 && !/[{}[\];]/.test(shape.slice(open + 1, at)) ? open : -1 }
-  const literal = [...code.matchAll(new RegExp(`(["'\`])(?:public\\.)?${name}\\1`, 'g'))].map(m => asArgument(m.index))
-  const sql =[...code.matchAll(new RegExp(`(?<![\\w.])(?:(?:${schema}|public)\\.)?${name}\\s*\\(`, 'g'))].map(m => m.index + m[0].length - 1)
-  return [...literal.map(open => [open, closingParen(shape, open)]), ...sql.map(open => [open, closingParen(code, open)])]
-    .filter(([a, b]) => a >= 0 && b > a)
+// 同一支 migration 的各條合起來要蓋住它的每一處命中；有沒蓋到的，這個檔的條目全部不放行
+function judgeMigration(group, hits, context) {
+  const own = context.migrations.find(m => m.file === group[0].file)
+  const ranges = own ? group.flatMap(e => definitionsOf(codeOf(own), e.fn).map(d => d.range)) : []
+  const outside = own ? hits.filter(h => !within(ranges)(h.index)) : []
+  const missed = outside.length ? [`有命中在 ${group.map(e => e.fn).join('、')} 之外（第 ${outside.map(h => h.line).join('、')} 行）`] : []
+  const results = group.map(e => {
+    const r = redefinition(e, hits, own, context)
+    return { e, errors: [...r.errors, ...missed], allowed: missed.length ? [] : r.allowed }
+  })
+  return { results, lag: [] }
 }
 
-// Edge、SQL 測試：fn 是切點以前就有的函式；比基準多的處數剛好是 count，而且呼叫它的範圍裡至少有這麼多處
-function callAllowance(e, hits, { migrations, cutoff, baseline, sources }) {
-  const existed = migrations.some(m => versionOf(m.file) <= cutoff && definitionOf(sourcesOf(m.file, m.text)[0].code, e.fn))
-  if (!existed) return { errors: [`${e.fn} 不是既有的函式（切點 ${cutoff} 以前的 migration 沒有定義它）`] }
-  const own = sources.find(s => s.file === e.file)
-  if (!own) return { errors: ['掃描範圍裡沒有這個檔'] }
-  const base = Object.values(baseline).reduce((n, b) => n + (b.rules?.R7?.[e.file] ?? 0), 0)
-  const ranges = sourcesOf(own.file, own.text).flatMap(p => callRanges(p.code, e.fn))
-  const inside = hits.filter(h => within(ranges)(h.index))
-  const errors = [
-    hits.length - base !== e.count && `count 寫 ${e.count}，這個檔實際比基準多 ${hits.length - base} 處，要相等`,
-    inside.length < e.count && `呼叫 ${e.fn} 的範圍裡只有 ${inside.length} 處命中，不足 ${e.count} 處`,
-  ].filter(Boolean)
-  return { errors, allowed: errors.length ? [] : inside.slice(inside.length - e.count) }
+// 切點以前最後定義 fn 的那一版的參數名；沒定義過回 null
+function existingParams(e, { migrations, cutoff }) {
+  const prev = previousDefinition(migrations.filter(m => versionOf(m.file) <= cutoff), e.fn, '~')
+  return prev && prev.defs.flatMap(d => d.params)
+}
+
+// 比基準多的處數依序分給各條：每條最多 count 處，而且只能拿呼叫自己那支函式的命中
+function allot(claims, extra) {
+  return claims.reduce(({ left, taken }, { e, mine }) => {
+    const n = Math.min(e.count, mine.length, left)
+    return { left: left - n, taken: [...taken, { e, allowed: mine.slice(mine.length - n) }] }
+  }, { left: extra, taken: [] })
 }
 
 /**
+ * Edge、SQL 測試的一個檔：各條處數加起來解釋得了「比基準多的處數」。
+ * 多出來的（沒有一條解釋得了）是錯誤；比登記的少是 lag（別的改動合併後會自然發生，推 main 只警告）
+ */
+function judgeCalls(group, hits, context) {
+  const { file } = group[0]
+  const own = context.sources.find(s => s.file === file)
+  const claims = group.map(e => {
+    const params = existingParams(e, context)
+    if (!params) return { e, mine: [], errors: [`${e.fn} 不是既有的函式（切點 ${context.cutoff} 以前的 migration 沒有定義它）`] }
+    return { e, errors: [], mine: own ? sourcesOf(file, own.text).flatMap(p => callParamHits(p.code, { file, fn: e.fn, params }, hits)) : [] }
+  })
+  const base = Object.values(context.baseline).reduce((n, b) => n + (b.rules?.R7?.[file] ?? 0), 0)
+  const extra = Math.max(0, hits.length - base)
+  const { left, taken } = allot(claims, extra)
+  const more = left > 0 ? [`這個檔比基準多 ${extra} 處，有 ${left} 處不在登記的呼叫參數裡（或超過 count）`] : []
+  const failed = more.length > 0 || claims.some(c => c.errors.length > 0)
+  const results = claims.map(({ e, errors }, i) => ({ e, errors: [...errors, ...more], allowed: failed ? [] : taken[i].allowed }))
+  const lag = failed ? [] : taken.filter(t => t.allowed.length < t.e.count)
+    .map(t => `redefine.json ${file}（${t.e.fn}）：count 寫 ${t.e.count}，實際只比基準多 ${t.allowed.length} 處`)
+  return { results, lag }
+}
+
+const message = (e, m) => `redefine.json ${e.file}（${e.fn}）：${m}`
+
+/**
  * 套用清單。context：{ migrations: 全部 migration [{ file, text }], sources: 掃描的來源, cutoff, baseline: 各區基準 }
- * 回傳 { rest: 沒被放行的命中, errors: 清單的問題（有問題的條目不放行任何命中） }
+ * 回傳 { rest: 沒被放行的命中, errors: 清單的問題（有問題的條目不放行任何命中）, lag: 比登記的少 }
  */
 export function applyAllowances(entries, hits, context) {
-  const results = entries.map((e, i) => {
-    const shape = shapeErrors(e, i, entries)
-    if (shape.length) return { e, errors: shape }
-    const own = hits.filter(h => h.rule === 'R7' && h.file === e.file)
-    const check = isMigration(e.file) ? redefinition : callAllowance
-    return { e, ...check(e, own, context) }
+  const checked = entries.map((e, i) => ({ e, errors: shapeErrors(e, i, entries) }))
+  const valid = checked.filter(c => !c.errors.length).map(c => c.e)
+  const judged = [...new Set(valid.map(e => e.file))].map(file => {
+    const group = valid.filter(e => e.file === file)
+    const own = hits.filter(h => h.rule === 'R7' && h.file === file)
+    return (isMigration(file) ? judgeMigration : judgeCalls)(group, own, context)
   })
+  const results = [...checked.filter(c => c.errors.length), ...judged.flatMap(j => j.results)]
   const allowed = new Set(results.flatMap(r => r.allowed ?? []))
-  const errors = results.flatMap(r => r.errors.map(m => `redefine.json ${r.e.file}（${r.e.fn}）：${m}`))
-  return { rest: hits.filter(h => !allowed.has(h)), errors }
+  return {
+    rest: hits.filter(h => !allowed.has(h)),
+    errors: results.flatMap(r => r.errors.map(m => message(r.e, m))),
+    lag: judged.flatMap(j => j.lag),
+  }
 }

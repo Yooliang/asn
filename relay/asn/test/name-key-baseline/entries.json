@@ -1,5 +1,5 @@
 {
- "note": "#2479 名字入口名單（資料檔）。認人一律用代號；只有列在這裡的檔或函式准拿名字比對、換成代號。目前三處都還沒建立，所以是空的；建好後只改這份名單。每個地方最多一個。",
+ "note": "#2479 名字入口名單（資料檔）。認人一律用代號；只有列在這裡的檔或函式准拿名字比對、換成代號。電腦版與畫面兩處還沒建立，所以是空的；建好後只改這份名單。每個地方最多一個。",
  "kinds": {
   "typed": "使用者打字：@名字、who、開新夥伴、改名撞名檢查、手寫設定",
   "address": "寄信位址：asn-cli 與夥伴寄信的收件人"
@@ -18,8 +18,8 @@
   "functions": []
  },
  "sql": {
-  "planned": "後台：資料庫函式 relay.partner_resolve（目前定義在切點之前的 migration；改由它集中換代號、要重新定義時列進 functions）",
-  "functions": []
+  "planned": "後台：資料庫函式 relay.partner_resolve（目前的定義在 supabase/migrations/20261130500000_roster_partner_id.sql）",
+  "functions": ["relay.partner_resolve"]
  },
  "callsNote": "resolve_typed／resolve_address／畫面端入口函式的呼叫處登記：{ \"file\": 路徑, \"fn\": 函式名, \"count\": 處數, \"kind\": \"typed 或 address\", \"why\": 理由 }",
  "calls": []

@@ -5,7 +5,8 @@ import path from 'node:path'
 import { gitAt } from './pr-base.mjs'
 import { rustProd, rustNoComments, isRustTestFile } from './hint-registry-scan.mjs'
 import { stripSlashComments, stripSqlComments, stripHtmlComments } from './name-key-strip.mjs'
-import { RULES, findEntryCalls, sqlFunctionRanges } from './name-key-rules.mjs'
+import { RULES, findEntryCalls } from './name-key-rules.mjs'
+import { sqlFunctionRanges } from './name-key-sql.mjs'
 
 export const BLOCKS = Object.freeze(['core', 'launch', 'ops-cli', 'ui', 'supabase', 'tests'])
 export const MIGRATIONS = 'supabase/migrations/'
@@ -92,7 +93,7 @@ function hitsIn(file, lang, { block, code }, entries) {
   const allowed = lang === 'sql' ? sqlFunctionRanges(code, entries.sql?.functions ?? []) : []
   const inEntry = (rule, index) => rule === 'R7' && allowed.some(([a, b]) => index >= a && index < b)
   return RULES.filter(r => r.find[lang] && (!r.applies || r.applies(file, lang))).flatMap(rule =>
-    rule.find[lang](code).filter(index => !inEntry(rule.id, index)).map(index => ({ rule: rule.id, block, file, index, ...where(index) })))
+    rule.find[lang](code, file).filter(index => !inEntry(rule.id, index)).map(index => ({ rule: rule.id, block, file, index, ...where(index) })))
 }
 function callsIn(file, lang, { block, code }, entries) {
   const where = lineFinder(code)

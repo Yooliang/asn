@@ -286,6 +286,7 @@
    "tests/web_sessions_sql.test.mjs": 2
   },
   "R7": {
+   "supabase/functions/_shared/account_me_test.ts": 1,
    "supabase/functions/_shared/account_test.ts": 1,
    "supabase/functions/_shared/agent_inbox_test.ts": 19,
    "supabase/functions/_shared/cloud_invite_test.ts": 2,
