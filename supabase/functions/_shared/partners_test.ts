@@ -198,6 +198,68 @@ Deno.test("#2479 B2 decidePartner：宣告的夥伴優先於 session 與名字�
   assertEquals(decidePartner(list, { name: "丙", session: "S1" }, false, ["p1"]), { kind: "new" });
 });
 
+const B7_PID = "p_" + "a".repeat(20);
+
+Deno.test("#2479 B7 沒有任何一筆帶 seq：new_partner 不看也不轉（亂填也照收），輸出與以前相同、沒有 seq 鍵", () => {
+  const r = parsePartnerSync({ windows: [
+    { name: "甲", new_partner: "亂填" },
+    { name: "乙", new_partner: true, partner_id: B7_PID },
+    { name: "丙", new_partner: true },
+  ] })!;
+  assertEquals(r.dropped, []);
+  assertEquals(r.windows.map((w) => Object.keys(w).sort().join()), [
+    "engine,model,name,session_id", "engine,model,name,partner_id,session_id", "engine,model,name,session_id",
+  ]);
+});
+
+Deno.test("#2479 B7 序號跟著那一筆：前面的筆被丟掉、保留名被跳過，其餘的 seq 不重編；三態原樣轉", () => {
+  const r = parsePartnerSync({ windows: [
+    { seq: 0, name: "" },
+    { seq: 1, name: "甲", partner_id: B7_PID, new_partner: false },
+    { seq: 2, name: "ASN 通知" },
+    { seq: 3, name: "乙", new_partner: true },
+    { seq: 99, name: "丙" },
+    { seq: 7, name: "丁", new_partner: true, partner_id: "p_x" },
+  ] }, "H")!;
+  assertEquals(r.windows.map((w) => [w.seq, w.name, w.partner_id ?? null, w.new_partner ?? null]), [
+    [1, "甲", B7_PID, null], [3, "乙", null, true], [99, "丙", null, null], [7, "丁", null, true],
+  ]);
+  assertEquals("new_partner" in r.windows[0], false);
+  assertEquals(r.dropped, [""]);
+});
+
+Deno.test("#2479 B7 新做法的序號或三態格式不對：只丟那一筆、不讓出名字；名字壞的照舊讓出", () => {
+  const bad: Record<string, unknown>[] = [
+    {}, { seq: "1" }, { seq: null }, { seq: -1 }, { seq: 100 }, { seq: 1.5 },
+    { seq: 1, new_partner: "true" }, { seq: 1, new_partner: 1 }, { seq: 1, new_partner: null },
+    { seq: 1, new_partner: true, partner_id: B7_PID },
+  ];
+  for (const extra of bad) {
+    const r = parsePartnerSync({ windows: [{ seq: 0, name: "好" }, { name: "壞", session_id: S1, ...extra }] })!;
+    assertEquals([r.windows.map((w) => w.seq), r.dropped, r.released], [[0], ["壞"], []], JSON.stringify(extra));
+  }
+  const named = parsePartnerSync({ windows: [{ seq: 0, name: "好" }, { seq: 1, name: "", session_id: S2 }] })!;
+  assertEquals(named.released, [S2]);
+});
+
+Deno.test("#2479 B7 handlePartnerSync：seq、new_partner 帶給資料庫，回應的 seq 原樣帶回", async () => {
+  const partners = [{ name: "甲", partner_id: B7_PID, seq: 1 }];
+  const calls: Record<string, unknown>[] = [];
+  const rpc: RpcFn = (_fn, args) => { calls.push(args); return Promise.resolve({ data: { partners }, error: null }); };
+  const r = await handlePartnerSync({ rpc }, { id: "H" }, { windows: [{ seq: 1, name: "甲", new_partner: true }] });
+  assertEquals(r, { status: 200, body: { ok: true, partners } });
+  assertEquals(calls[0].p_windows, [{ name: "甲", session_id: null, engine: null, model: null, seq: 1, new_partner: true }]);
+});
+
+Deno.test("#2479 B7 decidePartner：帶 seq 時名字相同不算同一位；宣告與 session 照舊認得", () => {
+  const list = [rec("p1", "甲", S1)];
+  assertEquals(decidePartner(list, { name: "甲", session: S2, seq: 0 }), { kind: "new" });
+  assertEquals(decidePartner(list, { name: "甲", session: null, seq: 0 }), { kind: "new" });
+  assertEquals(decidePartner(list, { name: "甲", session: S2, partnerId: "p9", seq: 0 }), { kind: "new" });
+  assertEquals(decidePartner(list, { name: "乙", session: S1, seq: 0 }), { kind: "rename", id: "p1", from: "甲" });
+  assertEquals(decidePartner(list, { name: "甲", session: S2, partnerId: "p1", seq: 0 }), { kind: "handoff", id: "p1", from: S1 });
+});
+
 Deno.test("relay/index.ts：partner_sync 排在金鑰驗證之後，節點取自金鑰（me），不收 body 的節點", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const auth = src.indexOf("const me = nodes[0]");

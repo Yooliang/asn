@@ -2,6 +2,8 @@
 // 動作 partner_sync：節點取自金鑰（me.id），body 不收節點。規則在資料庫函式 asn_relay_partner_sync：
 //   同 session 改名＝同一位；同名換 session＝同一位（記交接）；名字與 session 都換＝新夥伴；同台兩個同名＝不處理。
 //   #2479 B2：視窗可以多帶 partner_id 宣告自己是哪位夥伴；資料庫認得（是這台的、整批只宣告一次）就以它為準，否則照上面的規則。
+//   #2479 B7：視窗可以多帶 seq（送出陣列的位置），回應 partners[] 原樣帶回；名單裡有一筆帶 seq＝新做法：不用名字認既有的夥伴
+//   （只認宣告與 session，認不到發新編號），可多帶 new_partner: true 表示確定是新夥伴。不帶 seq 的名單行為不變。
 // 這個檔案做：格式整理（先擋掉、少打一次資料庫）、錯誤對應、以及規則的純函式版（decidePartner，測試用來釘住規則，
 // 與 SQL 逐項對照；SQL 本身另有 tests/partner_id_pglite.test.mjs 實跑）。
 import type { AuthUser } from "./account.ts";
@@ -15,6 +17,8 @@ export const ENGINE_RE = /^[a-z][a-z0-9_-]{0,19}$/;
 export const NAME_MAX = 60;
 export const MODEL_MAX = 60;
 export const WINDOWS_MAX = 100;
+/** #2479 B7：seq 是送出陣列的位置，最大值 */
+export const SEQ_MAX = WINDOWS_MAX - 1;
 /** 舊名轉寄期（天），與資料庫 relay.partner_resolve 同 */
 export const RENAME_FORWARD_DAYS = 7;
 
@@ -25,6 +29,10 @@ export interface PartnerWindow {
   model: string | null;
   /** #2479 B2：視窗宣告的夥伴編號（選填）。沒帶或格式不對就沒有這個鍵；屬不屬於呼叫節點、有沒有重複由資料庫判斷 */
   partner_id?: string;
+  /** #2479 B7：送出陣列的位置；只有新做法的名單才有，回應原樣帶回 */
+  seq?: number;
+  /** #2479 B7：確定是新夥伴；只有新做法、而且是 true 時才有這個鍵 */
+  new_partner?: true;
 }
 
 /** 被丟掉的名字最多回幾筆、每筆最多幾字（與資料庫 asn_relay_partner_sync_core 的 dropped 相同） */
@@ -37,6 +45,8 @@ export const DROPPED_NAME_MAX = 80;
  * 被丟的那一筆若帶合規的對話編號（session_id），記在 released：資料庫要讓正在用這個對話編號的夥伴先讓出現名，
  * 同名的新視窗才不會被當成「同名＝同一位」接走它的編號（#2507 二審）。不帶或格式不對＝不記。
  * session／引擎／模型／夥伴編號格式不對只當沒帶。保留的寄件名不收但不算 dropped（既有行為）
+ * #2479 B7：名單裡（過濾之前）有一筆帶 seq 鍵＝新做法，序號與三態格式不對的那一筆只丟那一筆、不記 released（規則見 badSeqOrState，
+ * 與資料庫相同）。不是新做法時 new_partner 不看、不轉給資料庫
  */
 export function parsePartnerSync(b: unknown, nodeId: string | null = null): { windows: PartnerWindow[]; dropped: string[]; released: string[] } | null {
   if (!b || typeof b !== "object") return null;
@@ -49,6 +59,7 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
     if (dropped.length < DROPPED_MAX) dropped.push(typeof name === "string" ? [...name].slice(0, DROPPED_NAME_MAX).join("") : "");
     if (o && typeof o.session_id === "string" && SESSION_RE.test(o.session_id)) released.add(o.session_id);
   };
+  const strict = ws.some((w) => typeof w === "object" && w !== null && "seq" in w);
   for (const w of ws) {
     if (!w || typeof w !== "object" || Array.isArray(w)) { drop(null); continue; }
     const o = w as Record<string, unknown>;
@@ -56,6 +67,7 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
     const len = Array.from(o.name).length;
     if (len < 1 || len > NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(o.name)) { drop(o.name, o); continue; }
     if (isReservedSender(o.name, nodeId)) continue; // 寄件名保留字檢查（見 reserved_sender.ts）：保留的名字不收，其他視窗照常
+    if (strict && badSeqOrState(o)) { drop(o.name); continue; } // 不把整筆交給 drop：這種錯不讓出名字
     const model = typeof o.model === "string" ? o.model.trim().slice(0, MODEL_MAX) : "";
     out.push({
       name: o.name,
@@ -63,11 +75,21 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
       engine: typeof o.engine === "string" && ENGINE_RE.test(o.engine) ? o.engine : null,
       model: model === "" ? null : model,
       ...(typeof o.partner_id === "string" && PARTNER_ID_RE.test(o.partner_id) ? { partner_id: o.partner_id } : {}),
+      ...(strict ? { seq: o.seq as number } : {}),
+      ...(strict && o.new_partner === true ? { new_partner: true as const } : {}),
     });
   }
   // 收下的條目裡也有的對話編號以收下的為準，不讓出
   const kept = new Set(out.map((w) => w.session_id));
   return { windows: out, dropped, released: [...released].filter((s) => !kept.has(s)) };
+}
+
+/** #2479 B7 新做法一筆的格式不對：seq 缺或不是 0～SEQ_MAX 的整數；new_partner 不是布林；new_partner 是 true 又帶合格的 partner_id */
+function badSeqOrState(o: Record<string, unknown>): boolean {
+  if (typeof o.seq !== "number" || !Number.isInteger(o.seq) || o.seq < 0 || o.seq > SEQ_MAX) return true;
+  if (!("new_partner" in o)) return false;
+  if (typeof o.new_partner !== "boolean") return true;
+  return o.new_partner && typeof o.partner_id === "string" && PARTNER_ID_RE.test(o.partner_id);
 }
 
 /** 資料庫回的 dropped（字串陣列）整理：非字串略過、最多 20 筆、每筆 80 字；沒有或格式不對＝空 */
@@ -207,10 +229,11 @@ export type Decision =
  * 一個視窗（name、session）對上同一節點現有夥伴，依 #109 規則判斷；dupName＝同台同時有兩個同名。
  * partners 是這個節點的夥伴；w.partnerId＝視窗宣告的夥伴編號（#2479 B2），在裡面就以它為準。
  * claimed＝同一批裡認得的宣告（整批只宣告一次的）：沒宣告的視窗不用 session 拿走它們。
+ * w.seq 有值＝新做法（#2479 B7）：宣告與 session 都認不到就是新夥伴，不看名字。
  */
 export function decidePartner(
   partners: PartnerRec[],
-  w: { name: string; session: string | null; partnerId?: string },
+  w: { name: string; session: string | null; partnerId?: string; seq?: number },
   dupName = false,
   claimed: readonly string[] = [],
 ): Decision {
@@ -221,7 +244,7 @@ export function decidePartner(
     if (matched.name !== w.name) return { kind: "rename", id: matched.id, from: matched.name };
     return w.session && matched.session !== w.session ? { kind: "handoff", id: matched.id, from: matched.session } : { kind: "same" };
   }
-  const byName = partners.find((p) => p.name === w.name);
+  const byName = w.seq === undefined ? partners.find((p) => p.name === w.name) : undefined;
   if (byName) {
     if (w.session && byName.session !== w.session) return { kind: "handoff", id: byName.id, from: byName.session };
     return { kind: "same" };
