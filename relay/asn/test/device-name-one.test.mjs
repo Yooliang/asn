@@ -93,7 +93,9 @@ test('#1803 守門：全 repo 只有設備頁一個改名入口（ui 沒有 set_
   assert.doesNotMatch(js, /commitNick/, '手機個人頁的改名函式要拿掉')
   assert.doesNotMatch(html, /到設備頁改名|goDeviceRename|selfDevName/, '個人頁沒有設備名稱那一列，也沒有帶去設備頁的連結（#1855）')
   assert.doesNotMatch(js, /goDeviceRename|selfDevName|renameAfterOpen/, '手機個人頁的設備名稱函式要拿掉（#1855）')
-  assert.ok([...html.matchAll(/v-model="dn\.text"/g)].length >= 1 && !/v-model="(me\.nick|nickDraft)"/.test(html), '手機設備名輸入欄只有設備頁的改名表單（共用 dn 這一份狀態）')
+  // 改名表單的輸入框搬進 AsnDeviceDetail（#1763 C7b-1）：手機殼用 v-model:name-model 把 dn.text 接進元件，輸入欄在元件裡（v-model="renameText"），仍只有這一個
+  assert.ok([...html.matchAll(/v-model:name-model="dn\.text"/g)].length === 1 && !/v-model="(me\.nick|nickDraft)"/.test(html), '手機設備名輸入欄只有設備頁的改名表單（共用 dn 這一份狀態）')
+  assert.equal([...read('ui/parts/device-detail.mjs').matchAll(/<input[^>]*v-model="renameText"/g)].length, 2, '元件裡改名的輸入框只有電腦、手機各一個（同一份 renameText）')
   // 叫改名命令的地方只有 device-rename.mjs 一個檔案
   for (const f of files) {
     if (f.endsWith('device-rename.mjs')) continue
@@ -178,7 +180,7 @@ test('#1803 守門：電腦版左上角的設備名只顯示不能改（list.htm
   assert.match(html, /nick-ro/, '左上角改成只顯示')
   assert.doesNotMatch(js, /commitNick|nickText/, '電腦版沒有第二個改名入口')
   // 全 ui：能編輯設備名的 v-model 只剩設備頁的改名框（手機 dn.text、電腦設定頁 renameText）
-  for (const f of uiFiles('ui').filter(x => /\.(html|mjs|js)$/.test(x) && !x.endsWith('cloud-invite.mjs') && !x.endsWith('cloud-panel.mjs') && !x.endsWith('onboard-card.mjs') && !x.endsWith('settings-panel.mjs'))) {   // settings-panel 的改名框就是那唯一的入口    // 雲端代理的改名（cloud_agent_rename）是另一個功能；首次引導取名字走同一條 renameDevice，只出現一次，不算第二個入口
+  for (const f of uiFiles('ui').filter(x => /\.(html|mjs|js)$/.test(x) && !x.endsWith('cloud-invite.mjs') && !x.endsWith('cloud-panel.mjs') && !x.endsWith('onboard-card.mjs') && !x.endsWith('settings-panel.mjs') && !x.endsWith('device-detail.mjs'))) {   // 設備詳情元件（#1763 C7b-1，原本在 settings-panel）的改名框就是那唯一的入口    // 雲端代理的改名（cloud_agent_rename）是另一個功能；首次引導取名字走同一條 renameDevice，只出現一次，不算第二個入口
     const s = read(f).replace(/\/\/.*$/gm, '')
     for (const mm of s.matchAll(/v-model="([^"]*)"[^>]*(?:aria-label|class)="[^"]*(?:設備名|設備的名字|nick-input)/g)) assert.fail(`${f} 還有可編輯的設備名欄位：${mm[1]}`)
   }

@@ -192,18 +192,25 @@ test('出題帶本機記的名字：有欄位（可為空字串）就用它，�
 
 test('m.html：改名表單只用文字節點與輸入框（不走 v-html）；走新的改名流程；沒名字顯示 label；浮層標題用本機名字', () => {
   const html = read('../ui/m.html')
-  const info = html.slice(html.indexOf('class="m-dv-info"'), html.indexOf('<!-- 新電腦引導卡'))
-  for (const part of [info]) {
+  // 改名表單搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：殼用 v-model:name-model 與 props 傳進狀態與字，元件畫輸入框與按鈕、按鈕只送事件，殼接到原本的 devRename*
+  const shell = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<!-- 新電腦引導卡'))
+  const comp = read('../ui/parts/device-detail.mjs'); const stackPart = comp.slice(comp.indexOf('<section class="m-dv-node"'))
+  for (const part of [shell, stackPart]) {
     assert.ok(part.length > 200)
     assert.doesNotMatch(part, /v-html/)
-    assert.match(part, /v-model="dn\.text"/)
-    assert.match(part, /:maxlength="NAME_MAX"/)
-    assert.match(part, /\{\{ KNOWN_TEXT\.renameHint \}\}/)
-    assert.match(part, /\{\{ dnHint \}\}/, '輸入時即時提示')
-    assert.match(part, /@click="devRenameCancel">\{\{ KNOWN_TEXT\.renameCancel \}\}/)
-    assert.match(part, /\{\{ KNOWN_TEXT\.renameSave \}\}/)
-    assert.match(part, /\{\{ dn\.err \}\}/, '後台的錯誤顯示出來')
   }
+  assert.match(shell, /v-model:name-model="dn\.text"/)
+  assert.match(shell, /hint: KNOWN_TEXT\.renameHint/)
+  assert.match(shell, /:name-hint="dnHint"/, '輸入時即時提示')
+  assert.match(shell, /@rename-cancel="devRenameCancel"/)
+  assert.match(shell, /save: KNOWN_TEXT\.renameSave, cancel: KNOWN_TEXT\.renameCancel/)
+  assert.match(shell, /:name-err="dn\.err"/, '後台的錯誤顯示出來')
+  assert.match(stackPart, /:maxlength="NAME_MAX"/)
+  assert.match(stackPart, /\{\{ renameTexts\.hint \}\}/)
+  assert.match(stackPart, /\{\{ nameHint \}\}/, '輸入時即時提示')
+  assert.match(stackPart, /@click="\$emit\('rename-cancel'\)">\{\{ renameTexts\.cancel \}\}/)
+  assert.match(stackPart, /\{\{ renameTexts\.save \}\}/)
+  assert.match(stackPart, /\{\{ nameErr \}\}/, '後台的錯誤顯示出來')
   const js = read('../ui/m.js')
   assert.match(js, /await knownPeers\.rename\(node, dn\.text\)/)
   assert.doesNotMatch(js, /knownPeers\.rename\(node, kp\.editText\)|renameStart\(p\)|kp\.editText/, '舊的只記在手機的改名不在了')
@@ -221,7 +228,8 @@ test('m.html：設備頁最上面沒有「這支手機的名字」改名區塊�
   assert.ok(pane.indexOf('<asn-device-list') > 0 && read('../ui/parts/device-list.mjs').includes('class="m-dv-list"'), '設備列表（畫面在 AsnDeviceList，#1763 C7a）')
   assert.equal(TEXT.ownNameLabel, undefined)
   assert.doesNotMatch(read('../ui/m.js'), /selfDev/)
-  assert.match(html, /@click="devRenameStart\(acctCur\)">\{\{ ACTION_TEXT\.rename \}\}/, '自己那一列的詳情裡有改名')
+  assert.match(html, /@rename-start="devRenameStart\(acctCur\)"/, '自己那一列的詳情裡有改名（按鈕在 AsnDeviceDetail，#1763 C7b-1，殼接到 devRenameStart）')
+  assert.match(read('../ui/parts/device-detail.mjs'), /@click="\$emit\('rename-start'\)">\{\{ ACTION_TEXT\.rename \}\}/)
 })
 
 test('m.html：設備列只有一顆「詳情」（沒有上移、下移、帳號）；有認得紀錄的電腦標指紋圖示', () => {
@@ -245,8 +253,9 @@ test('m.html：設備列只有一顆「詳情」（沒有上移、下移、帳�
 
 test('m.html：詳情——指紋只有確認過的才畫；沒確認只有「還沒確認」與確認按鈕；沒紀錄的電腦說還沒連線過；沒有常駐的忘記；不走 v-html', () => {
   const html = read('../ui/m.html')
-  const info = html.slice(html.indexOf('class="m-dv-info"'), html.indexOf('<!-- 新電腦引導卡'))
-  assert.doesNotMatch(info, /v-html/)
+  const info = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<!-- 新電腦引導卡'))   // 殼裡留下的指紋列等插槽內容（C7b-2）；身份與動作區在 AsnDeviceDetail（#1763 C7b-1）
+  const comp = read('../ui/parts/device-detail.mjs'); const stackPart = comp.slice(comp.indexOf('<section class="m-dv-node"'))
+  assert.doesNotMatch(info + stackPart, /v-html/)
   const fpRefs = [...info.matchAll(/fpShow/g)].length
   assert.equal(fpRefs, 2, '指紋只出現在「已確認」那一段（判斷＋顯示）')
   const confirmedBranch = /v-if="curKnown\.confirmed"[\s\S]*?<\/p>/.exec(info)[0]
@@ -254,13 +263,13 @@ test('m.html：詳情——指紋只有確認過的才畫；沒確認只有「�
   const unconfirmedBranch = /v-else><fp-mark[\s\S]*?<\/p>/.exec(info)[0]
   assert.doesNotMatch(unconfirmedBranch, /fpShow|fingerprint/, '沒確認的不顯示也不碰指紋（只有灰色的指紋圖示）')
   assert.match(unconfirmedBranch, /<fp-mark kind="unconfirmed"/)
-  assert.match(info, /<device-identity :identity="acctCur\.identity" :note="acctCur\.reportNote \? acctCur\.reportNote\.text : ''" :busy="Boolean\(acctCur\.reportNote && acctCur\.reportNote\.busy\)"><\/device-identity>/, '回報狀態那一行在詳情（#2158 改：讀取中／讀不到），由共用的辨認區元件顯示')
+  assert.match(stackPart, /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)"><\/device-identity>/, '回報狀態那一行在詳情（#2158 改：讀取中／讀不到），由共用的辨認區元件顯示')
   assert.match(unconfirmedBranch, /v-if="!curKnown\.confirmed"[^>]*@click="confirmKnown\(curKnown\)">\{\{ KNOWN_TEXT\.confirmButton \}\}/, '確認按鈕只在沒確認時出現')
   assert.equal((info.match(/confirmKnown\(/g) ?? []).length, 1)
   assert.doesNotMatch(info, /neverSeen/, '#1829 沒紀錄的電腦不再寫「還沒連線過」')
   assert.match(info, /\{\{ KNOWN_TEXT\.firstSeen\(curKnown\.firstSeen\) \}\}/)
   assert.doesNotMatch(info, /forgetKnown\(/, '詳情裡沒有常駐的「忘記這台」（#1860 C）')
-  assert.match(info, /acctCanRemove/, '隱藏與永久移除也在詳情')
+  assert.match(stackPart, /curCanRemove/, '隱藏與永久移除也在詳情'); assert.match(html, /@remove-ask="acctAskRemove"/)
   assert.match(info, /<template v-if="!acctCur\.self && curKnown">/, '手機自己沒有可顯示的指紋命令，不顯示')
   const dl = read('../ui/parts/device-list.mjs')   // 「已移除的設備」搬進 AsnDeviceList 的手機版面（#1763 C7a）
   const old = dl.slice(dl.indexOf('class="m-dv-removed"'), dl.indexOf('</details>', dl.indexOf('class="m-dv-removed"')))
@@ -493,7 +502,7 @@ test('m.html：選方法的浮層只用文字節點；掃描是主要按鈕、�
 test('詳情的確認：只有還沒確認的才有「確認」按鈕，按下去走和提示條同一個開浮層的入口', () => {
   assert.equal(TEXT.confirmButton, '確認')
   const html = read('../ui/m.html')
-  const info = html.slice(html.indexOf('class="m-dv-info"'), html.indexOf('<!-- 新電腦引導卡'))
+  const info = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<!-- 新電腦引導卡'))   // 指紋列與確認鈕留在殼的插槽（C7b-2）
   assert.match(info, /v-if="!curKnown\.confirmed"[^>]*@click="confirmKnown\(curKnown\)">\{\{ KNOWN_TEXT\.confirmButton \}\}/, '未確認者才有確認按鈕')
   assert.equal((info.match(/confirmKnown\(curKnown\)/g) ?? []).length, 1)
   assert.doesNotMatch(html.slice(html.indexOf('class="m-dv-removed"'), html.indexOf('</details>', html.indexOf('class="m-dv-removed"'))), /confirmKnown/)
@@ -561,7 +570,8 @@ test('設定頁確認的就是正在看的那台：成功後原本對象一併�
   assert.equal(run('B').confirmed, false)
   const html = read('../ui/m.html')
   assert.match(html, /v-if="chatFriend && vp\.note && !vp\.noteOwn"/, '終端提示條不顯示設定頁的提示')
-  assert.match(html, /v-if="vp\.note && vp\.noteOwn" role="alert"/, '設定頁只顯示自己的提示')
+  assert.match(html, /:note="vp\.noteOwn \? vp\.note : ''"/, '設定頁只顯示自己的提示（殼只在 noteOwn 時才把提示傳給詳情元件）')
+  assert.match(read('../ui/parts/device-detail.mjs'), /<p class="m-err" v-if="note" role="alert">\{\{ note \}\}<\/p>/)
 })
 
 test('#1393 審查：改名沒拿到成功回覆要顯示失敗、名單沒讀到不全歸舊紀錄、提示字改新位置、像指紋的名字當未命名', async () => {

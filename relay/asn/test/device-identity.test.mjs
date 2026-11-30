@@ -109,15 +109,19 @@ test('#1829 名字空白時，改名框預設是空的，不把「未命名設�
 
 test('#1829 手機與電腦共用同一份：元件、文字、資料都從 device-identity／同一條資料路徑來', () => {
   const m = read('../ui/m.html'), mjs = read('../ui/m.js'), list = read('../ui/list.js')
-  assert.match(m, /<device-identity :identity="acctCur\.identity"/)
-  assert.match(read('../ui/lib/settings-panel.mjs'), /<device-identity :identity="curDev\.identity"/)
+  // 辨認區（device-identity）兩邊都由共用的 AsnDeviceDetail 畫（#1763 C7b-1）：電腦、手機兩個版面各一處，同一個元件、同一份 dev.identity
+  const detail = read('../ui/parts/device-detail.mjs')
+  assert.equal((detail.match(/<device-identity :identity="dev\.identity"/g) ?? []).length, 2, '電腦、手機兩個版面都用辨認區元件')
+  assert.match(m, /<asn-device-detail[^>]*:dev="acctCur"/)
+  assert.match(read('../ui/lib/settings-panel.mjs'), /<asn-device-detail[^>]*:dev="curDev"/)
   assert.match(mjs, /app\.component\('device-identity', DeviceIdentity\)/)
   for (const src of [mjs, list]) assert.match(src, /nodeFacts: nodeFacts\.value/, '兩邊都把名單的時間欄位餵給設備樹')
   for (const src of [mjs, list]) assert.match(src, /nodeFacts\.value = s\.nodeFacts \?\? \{\}/)
   assert.match(read('../ui/lib/core.mjs'), /this\.nodeFacts = nodeFactsOf\(members\)/)
   // 兄弟副本：「還沒連線過」這句整個畫面檔裡都不再出現
   for (const f of ['../ui/m.html', '../ui/m.js', '../ui/list.js', '../ui/lib/settings-panel.mjs', '../ui/lib/mobile-known-peers.mjs']) assert.ok(!read(f).includes('還沒連線過'), f)
-  assert.match(m, /:disabled="!acctCanRemove" @click="acctAskRemove"/, '手機的移除在線時也變灰')
+  assert.match(detail, /:disabled="!curCanRemove" @click="\$emit\('remove-ask'\)"/, '手機的移除在線時也變灰（兩個版面都是元件裡同一個 curCanRemove）')
+  assert.match(m, /@remove-ask="acctAskRemove"/)
 })
 
 test('#1829 辨認資料在畫面上只用文字插值（不走 innerHTML）', () => {
@@ -126,10 +130,11 @@ test('#1829 辨認資料在畫面上只用文字插值（不走 innerHTML）', (
 })
 
 test('#1829 動作區沒有拿掉原有功能；「永久移除」兩邊同一種外框紅字', () => {
-  const m = read('../ui/m.html')
-  assert.match(m, /<button type="button" class="m-dv-refresh" v-if="acctCanShowBack" @click="acctShowBack">\{\{ DEVICE_TEXT\.showBack \}\}/)
-  assert.match(m, /class="m-dv-refresh m-dv-danger" v-if="!acctCur\.self" :disabled="!acctCanRemove" @click="acctAskRemove">\{\{ DEVICE_TEXT\.remove \}\}/)
-  assert.match(read('../ui/lib/settings-panel.mjs'), /<asn-button state="danger" v-if="!askRemove"/)
+  const m = read('../ui/m.html'), d = read('../ui/parts/device-detail.mjs')   // 動作區搬進 AsnDeviceDetail（#1763 C7b-1）
+  assert.match(d, /<button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="\$emit\('show-back'\)">\{\{ DEVICE_TEXT\.showBack \}\}/)
+  assert.match(d, /class="m-dv-refresh m-dv-danger" v-if="!dev\.self" :disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">\{\{ DEVICE_TEXT\.remove \}\}/)
+  assert.match(m, /@show-back="acctShowBack" @remove-ask="acctAskRemove"/)
+  assert.match(d, /<asn-button state="danger" v-if="!askRemove"/)
 })
 
 test('#1829 「顯示回名單」電腦和手機同一個條件（只看已隱藏）：同一組設備資料實際跑兩邊，結果相同', async () => {
@@ -143,7 +148,8 @@ test('#1829 「顯示回名單」電腦和手機同一個條件（只看已隱�
     assert.equal(phone, want, `手機：${name}`)
   }
   assert.match(read('../ui/m.js'), /const acctCanShowBack = computed\(\(\) => canShowBackRow\(acctCur\.value\)\)/)
-  assert.match(read('../ui/lib/settings-panel.mjs'), /v-if="canShowBackRow\(curDev\) && !askRemove"/)
+  assert.match(read('../ui/parts/device-detail.mjs'), /v-if="curCanShowBack && !askRemove"/)   // 電腦版在元件裡（#1763 C7b-1），和手機版同一個 canShowBackRow
+  assert.match(read('../ui/parts/device-detail.mjs'), /const curCanShowBack = computed\(\(\) => canShowBackRow\(props\.dev\)\)/)
 })
 
 test('#1829 名字空白的線索全畫面同一個函式：設備列表、頁籤、群組分組、通知寄件者、詳情標題寫的一樣', () => {

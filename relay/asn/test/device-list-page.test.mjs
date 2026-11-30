@@ -185,7 +185,7 @@ test('進入細部頁（dev 指到那台）：頂部「‹ 返回」＋詳情（
   assert.match(html, /<h3 class="dv-name">工作機<\/h3>/)
   assert.ok(!html.includes('dv-vendor') && !html.includes('W@b.c'), '帳號只在設定的「帳號」頁')
   assert.ok(!html.includes('class="dv-list"'))
-  assert.ok(SettingsPanel.template.includes('@click="backToList"'))
+  assert.ok(read('ui/parts/device-detail.mjs').includes(`@click="$emit('back')"`) && SettingsPanel.template.includes('@back="backToList"'), '返回鈕在 AsnDeviceDetail（#1763 C7b-1），殼接到 backToList')
   assert.ok(!html.includes('顯示回名單'), '沒隱藏的設備沒有「顯示回名單」')
   assert.ok(!(await render({ dev: 'H' })).includes('永久移除'), '本機沒有隱藏／移除動作')
   assert.ok((await render({ dev: 'zzz' })).includes('class="dv-list"'), '認不得的鍵退回列表')
@@ -209,7 +209,8 @@ test('永久移除要二次確認：確認區寫明對話與帳號資料不會�
   const src = read('ui/lib/settings-panel.mjs')
   assert.match(src, /act\('device-remove', k\)/)
   assert.ok(!/@click="act\('device-remove'/.test(SettingsPanel.template), '永久移除不能一鍵直達，必須經過確認')
-  assert.match(SettingsPanel.template, /@click="askRemove = true"/)
+  assert.match(SettingsPanel.template, /@remove-ask="askRemove = true"/)   // 永久移除鈕在 AsnDeviceDetail（#1763 C7b-1），按下只送 remove-ask，殼才把 askRemove 設成 true
+  assert.match(read('ui/parts/device-detail.mjs'), /@click="\$emit\('remove-ask'\)"/)
   assert.ok(SETTING_OPS.includes('device-remove') && read('ui/list.js').includes("case 'device-remove'"))
 })
 
@@ -237,7 +238,7 @@ test('電腦版設備列也標「雲端」（和手機同一個 deviceKindLabel�
   assert.match(detail, /class="dv-tag kind">雲端</)
   // 資料真的帶 kindLabel：設備樹用 deviceKindLabel 算（雲端節點判斷見 device-kind-label.test.mjs）
   assert.match(read('ui/lib/device-tree.mjs'), /kindLabel: deviceKindLabel\(/)
-  assert.match(SettingsPanel.template, /\{\{ curDev\.kindLabel \|\| curDev\.kind \}\}/)
+  assert.match(read('ui/parts/device-detail.mjs'), /\{\{ dev\.kindLabel \|\| dev\.kind \}\}/)   // 詳情標頭搬進 AsnDeviceDetail（#1763 C7b-1）
 })
 
 test('樞紐：永久移除／恢復寫入 deviceRemoved（本機不可）、活過來自動解除、三處列表都帶 removed', () => {
@@ -308,7 +309,11 @@ test('手機細部頁：標題列返回鍵先回列表（頁內不再另放「�
 test('手機被隱藏設備：細部頁兩個動作；永久移除走獨立的確認畫面（rm）；確認字與電腦版相同；恢復', () => {
   const html = read('ui/m.html'), js = read('ui/m.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
-  assert.match(pane, /v-if="acctCanShowBack"[\s\S]*?acctShowBack[\s\S]*?DEVICE_TEXT\.showBack[\s\S]*?:disabled="!acctCanRemove" @click="acctAskRemove[\s\S]*?DEVICE_TEXT\.remove/)
+  // 顯示回來／永久移除兩顆搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：條件與順序照舊（顯示回來在前、移除在後），殼接到原本的 acctShowBack／acctAskRemove
+  const detailStack = read('ui/parts/device-detail.mjs'); const stackPart = detailStack.slice(detailStack.indexOf('<section class="m-dv-node"'))
+  assert.match(stackPart, /v-if="curCanShowBack" @click="\$emit\('show-back'\)">\{\{ DEVICE_TEXT\.showBack \}\}[\s\S]*?:disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">\{\{ DEVICE_TEXT\.remove \}\}/)
+  assert.match(pane, /@show-back="acctShowBack" @remove-ask="acctAskRemove"/)
+  assert.match(js, /const acctCanRemove = computed\(\(\) => canRemoveRow\(acctCur\.value\)\)/)
   assert.match(pane, /acctSw\.phase === 'rm'[\s\S]*?acctRemoveText[\s\S]*?acctRemoveNow[\s\S]*?DEVICE_TEXT\.removeYes[\s\S]*?DEVICE_TEXT\.cancel/)
   assert.ok(!/@click="acctRemoveNow"/.test(pane.split("phase === 'rm'")[0]), '確認畫面之前沒有直接移除的入口')
   assert.match(js, /acctAskRemove = \(\) => \{ if \(acctSw\.phase === 'pick' && acctCanRemove\.value\) acctSw\.phase = 'rm' \}/)

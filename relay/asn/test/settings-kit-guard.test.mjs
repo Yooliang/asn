@@ -33,9 +33,14 @@ const profilePanel = read('../ui/parts/profile-panel.mjs')   // 「個人」（#
 const profileSplit = profilePanel.slice(profilePanel.indexOf('<template v-if="!stack">'), profilePanel.indexOf('<template v-else>'))
 const deviceListPart = read('../ui/parts/device-list.mjs')   // 「設備列表」（#1763 C7a）：電腦版面那一段（<template v-if="!stack"> 到 <template v-else>），含列元件的電腦那一份
 const deviceListSplit = deviceListPart.slice(deviceListPart.indexOf('<li v-if="!stack"'), deviceListPart.indexOf('<li v-else')) + deviceListPart.slice(deviceListPart.lastIndexOf('<template v-if="!stack">'), deviceListPart.lastIndexOf('<template v-else>'))
+const detailPart = read('../ui/parts/device-detail.mjs')   // 「設備詳情」（#1763 C7b-1）：電腦版面那一段（<section class="dv-dev" v-if="!stack" 到 <section class="m-dv-node"），按鈕一顆沒少，只是從 settings-panel 搬進元件
+const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="dv-dev" v-if="!stack"'), detailPart.indexOf('<section class="m-dv-node"'))// 「換新電腦」卡片（#1763 C7b-1，AsnDeviceReplace 和詳情元件同一個檔）：電腦版面那一段（<template v-if="!stack"> 到它後面的 <template v-else>），2 顆
+const replaceStart = detailPart.indexOf('<template v-if="!stack">')
+const deviceReplaceSplit = detailPart.slice(replaceStart, detailPart.indexOf('<template v-else>', replaceStart))
+assert.ok(replaceStart > detailPart.indexOf('<section class="m-dv-node"') && deviceReplaceSplit.includes('dv-replace'), '前提：切得到「換新電腦」電腦版面那一段')
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
 const DEV_REMOVED = { count: 2, items: [{ key: 'R1', label: '可恢復', kind: 'restore' }, { key: 'R2', label: '只剩紀錄', kind: 'forget', peer: {} }] }
-const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」元件（電腦版面）
+const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」元件（電腦版面）
 
 test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出現，全部走共用按鈕', () => {
   assert.ok(aboutSplit.includes('<asn-button') && aboutStack.includes('m-row-btn'), '前提：切得到「關於」元件的兩段（電腦、手機）')
@@ -64,7 +69,11 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   let devBtns
   try { devBtns = mdl.findAll('button.asn-btn').length; assert.equal(mdl.findAll('button').length, devBtns, '「設備列表」畫出的按鈕全是共用按鈕') } finally { mdl.unmount() }
   assert.equal(devBtns, 4)
-  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns
+  // 「設備詳情」「換新電腦」搬進 AsnDeviceDetail／AsnDeviceReplace（#1763 C7b-1）：兩段的 <asn-button 字樣一個一個照舊（沒有 v-for 併寫法），
+  // 原本在 settings-panel 的 12 顆（詳情 10 顆：返回 1、額度讀取器 4、改名／顯示回來／移除 5，換新電腦 2）只是換地方算，門檻 57 不放寬
+  const moved = ((deviceDetailSplit + deviceReplaceSplit).match(/<asn-button[\s>]/g) ?? []).length
+  assert.equal(moved, 12, '詳情與換新電腦電腦版面共 12 顆共用按鈕（搬家前後同數）')
+  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved
   // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
   // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
   assert.ok(inPanel + aboutBtns >= 57, `原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
@@ -187,9 +196,11 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
   const forgetTag = [...deviceListSplit.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes("$emit('forget', r)"))
   assert.match(forgetTag ?? '', /state="danger"/, '設備列表的忘記鈕要是危險鈕')
   assert.match(panel, /@forget="r => forget\.ask\(r\.peer\)"/, '殼把元件的忘記接到 forget.ask(r.peer)')
-  const must = ['quota-mm-remove', 'forget.askReaccept(curKnown)', 'askRemove = true', 'tm-confirm', 'forget.yes']
+  // 設備詳情搬進 AsnDeviceDetail（#1763 C7b-1）：「永久移除」「移除額度帳號」鈕改看元件的電腦版面；殼把元件的 remove-ask 接到 askRemove = true
+  assert.match(panel, /@remove-ask="askRemove = true"/, '殼把元件的 remove-ask 接到 askRemove = true')
+  const must = ['quota-mm-remove', 'forget.askReaccept(curKnown)', "$emit('remove-ask')", 'tm-confirm', 'forget.yes']
   for (const h of must) {
-    const tag = [...panel.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
+    const tag = [...`${panel}\n${deviceDetailSplit}`.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
     assert.ok(tag, `找得到按鈕：${h}`)
     assert.match(tag, /state="danger"/, `${h} 要是危險鈕：${tag}`)
   }
@@ -197,8 +208,8 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
   assert.equal(accountMenuItems(true).find(i => i.key === 'unshare').danger, true)
   assert.ok(/:danger="shareConfirmOf\(/.test(panel), '撤銷的原位確認是危險確認')
   // 反向：取消、一般動作不是危險鈕
-  for (const h of ["act('tm-cancel')", "act('pi-setup-remove')", "act('relogin-no')", 'renameCancel']) {
-    const tag = [...panel.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
+  for (const h of ["act('tm-cancel')", "act('pi-setup-remove')", "act('relogin-no')", "$emit('rename-cancel')"]) {
+    const tag = [...`${panel}\n${deviceDetailSplit}`.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
     assert.ok(tag && !/state="danger"/.test(tag), `${h} 不是危險鈕`)
   }
 })
