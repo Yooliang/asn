@@ -33,7 +33,7 @@ impl Core {
 
     /// 對照表的唯一寫入口（別處不准直接寫 `name_map`）。表是 Core、`PartnerOps`、`Manager` 共用的同一份，寫完大家馬上讀到，不用另外通知
     pub(super) fn replace_name_map(&mut self, pairs: Vec<(String, String)>) {
-        self.name_map.write().unwrap_or_else(|e| e.into_inner()).replace(pairs);
+        self.name_map.write().replace(pairs);
     }
 
     /// 改用 `Manager` 持有的那一份對照表（橋啟動時、接上 `PartnerOps` 之前呼叫）。換上去先清空，等第一輪重算：
@@ -46,7 +46,8 @@ impl Core {
         }
     }
 
-    /// 目前這份對照表（共用的同一個 Arc，不是副本）
+    /// 測試用：目前這份對照表（共用的同一份，不是副本）
+    #[cfg(test)]
     pub fn shared_names(&self) -> crate::bridge::name_map::SharedNames {
         self.name_map.clone()
     }
@@ -84,14 +85,12 @@ impl Core {
     /// 名單上 Claude 視窗要顯示的名字：開關關著原樣（現名）；開著把對照表裡的視窗換成 ASN 用的名字。
     /// `refresh_roster` 組名單只走這一處；`claude_roster`（正本讀進來的現名）不動，改名偵測、對照表、找實際視窗都還是看現名
     pub(super) fn display_claude_roster(&self) -> Vec<Window> {
-        let mut list = self.claude_roster.clone();
+        let list = self.claude_roster.clone();
         if self.show_effective {
-            let map = crate::bridge::name_map::read_names(&self.name_map);
-            for w in list.iter_mut() {
-                w.name = map.effective_of_raw(&w.name);
-            }
+            crate::bridge::name_map::read_names(&self.name_map).effective_windows(list)
+        } else {
+            list
         }
-        list
     }
 
     /// 測試用：把名單開關打開（正式值固定關著，見 `name_gate::display_effective`）

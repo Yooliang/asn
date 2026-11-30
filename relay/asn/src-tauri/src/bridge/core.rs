@@ -46,6 +46,8 @@ mod roster_notice;
 pub mod sys_alert;
 mod name_notice;
 mod names;
+mod shared_names;
+pub use shared_names::SharedNames;
 
 /// 後台節點信箱一次最多回幾封（與 asn_relay_inbox 的 limit 一致）
 const INBOX_PAGE: usize = 50;

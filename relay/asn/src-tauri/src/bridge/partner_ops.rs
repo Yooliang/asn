@@ -2152,6 +2152,6 @@ mod tests;
 #[cfg(test)]
 impl PartnerOps {
     pub(crate) fn set_names(&self, m: super::name_map::NameMap) {
-        *self.names_arc().write().unwrap_or_else(|e| e.into_inner()) = m;
+        *self.names_arc().test_write() = m;
     }
 }

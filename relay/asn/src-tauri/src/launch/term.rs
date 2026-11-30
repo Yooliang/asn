@@ -3922,12 +3922,42 @@ pub(crate) fn set_shared_names(n: crate::bridge::name_map::SharedNames) {
     let _ = SHARED_NAMES.set(n);
 }
 
-/// 拿著共用的名字對照表做一件事（沒登記就給空表）。鎖只在 `f` 裡持有，`f` 不要做慢的事
+/// 拿著共用的名字對照表做一件事。鎖只在 `f` 裡持有，`f` 不要做慢的事。
+/// 沒登記＝接線漏了（lib.rs 沒呼叫 `set_shared_names`）：測試版直接 panic；正式版退回「用現名比對」（空表），並記一行 log（只記一次，不靜默）
 #[cfg(feature = "gui")]
-fn with_names<R>(f: impl FnOnce(&crate::bridge::name_map::NameMap) -> R) -> R {
+pub(crate) fn with_names<R>(f: impl FnOnce(&crate::bridge::name_map::NameMap) -> R) -> R {
     match SHARED_NAMES.get() {
         Some(n) => f(&crate::bridge::name_map::read_names(n)),
-        None => f(&crate::bridge::name_map::NameMap::default()),
+        None => {
+            names_not_registered();
+            f(&crate::bridge::name_map::NameMap::default())
+        }
+    }
+}
+
+/// 視窗現名 → ASN 用的名字（共用對照表；沒有畫面的建置沒有對照表，原樣）。
+/// 給 `switch::RealOs::mux_session_of` 用：終端對照表的標題記的是 ASN 用的名字
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn effective_name_of(raw: &str) -> String {
+    #[cfg(feature = "gui")]
+    {
+        with_names(|names| names.effective_of_raw(raw))
+    }
+    #[cfg(not(feature = "gui"))]
+    {
+        raw.to_string()
+    }
+}
+
+#[cfg(feature = "gui")]
+fn names_not_registered() {
+    const WHY: &str = "共用的名字對照表還沒登記（set_shared_names 沒被呼叫）：視窗名改用現名比對，名單顯示開關打開後手機看到的名字會對不上";
+    if cfg!(test) {
+        panic!("{WHY}");
+    }
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        elog!("[名字對照表] {WHY}");
     }
 }
 

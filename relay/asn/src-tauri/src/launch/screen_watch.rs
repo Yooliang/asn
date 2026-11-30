@@ -109,7 +109,7 @@ pub fn match_sessions(partners: &[(String, String)], sessions: &[(String, String
 /// 終端對照表的標題記的是 ASN 用的名字（H2），拿現名去比就對不上；`match_sessions` 吃的 sessions 一律先走這裡。
 /// 沒有對話編號的視窗不列；對照表是空的（名單顯示開關關著）時名字原樣
 pub fn sessions_by_asn(live: Vec<crate::bridge::roster::Window>, names: &crate::bridge::name_map::NameMap) -> Vec<(String, String)> {
-    live.into_iter().filter_map(|w| w.session_id.map(|sid| (names.effective_of_raw(&w.name), sid))).collect()
+    names.effective_windows(live).into_iter().filter_map(|w| w.session_id.map(|sid| (w.name, sid))).collect()
 }
 
 /// 這個名字現在活著的 Claude 程序：只有一份才回，不是一份就 None。`name` 是現名或 ASN 用的名字都找得到（H4a）：

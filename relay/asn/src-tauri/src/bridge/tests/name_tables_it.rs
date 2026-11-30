@@ -390,7 +390,7 @@ async fn h4a_對照表只有一份_橋與遠端操作讀同一個() {
     assert!(r.h.core.name_map_is_empty(), "換上共用的那一份時清空，不帶上一個橋留下的對照");
     let ops = crate::bridge::partner_ops::PartnerOps::system(r.h.core.relay.clone(), r.h.core.log.clone(), r.h.work.path().to_path_buf(), r.h.work.path().join("handoff"), r.h.sessions.path().to_path_buf(), r.h.core.cfg.status_dir.clone(), "T-收發室".into(), Arc::new(|| 0));
     r.h.core.set_partner_ops(ops.clone());
-    assert!(Arc::ptr_eq(&r.h.core.shared_names(), &mgr.names()) && Arc::ptr_eq(&ops.names_arc(), &mgr.names()), "三邊同一個 Arc，不是副本");
+    assert!(r.h.core.shared_names().same_table(&mgr.names()) && ops.names_arc().same_table(&mgr.names()), "三邊同一份，不是副本");
     r.h.core.refresh_roster(T0 + 500).await;
     assert_eq!(crate::bridge::name_map::read_names(&mgr.names()).effective_of_raw(RAW), "T-甲", "Core 寫的，Manager 馬上讀得到");
     assert_eq!(crate::bridge::name_map::read_names(&ops.names_arc()).effective_of_raw(RAW), "T-甲", "遠端操作也是");
@@ -442,11 +442,71 @@ async fn h4a_開關關著_找活著的視窗只認現名() {
 #[tokio::test]
 async fn h4a_工作管理員_視窗名換成_asn_名() {
     let on = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
-    let shown: Vec<String> = crate::launch::taskmgr::named_by_asn(live_windows(&on), &crate::bridge::name_map::read_names(&names_of(&on))).into_iter().map(|w| w.name).collect();
+    let shown: Vec<String> = crate::launch::taskmgr::claude_named(Some(live_windows(&on)), &names_of(&on)).unwrap().into_iter().map(|w| w.name).collect();
     assert_eq!(shown, ["T-甲"]);
     let off = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], false).await;
-    let shown: Vec<String> = crate::launch::taskmgr::named_by_asn(live_windows(&off), &crate::bridge::name_map::read_names(&names_of(&off))).into_iter().map(|w| w.name).collect();
+    let shown: Vec<String> = crate::launch::taskmgr::claude_named(Some(live_windows(&off)), &names_of(&off)).unwrap().into_iter().map(|w| w.name).collect();
     assert_eq!(shown, [RAW], "開關關著原樣");
+    // 讀不到視窗名單照舊回錯，不當成沒有程式
+    assert!(crate::launch::taskmgr::claude_named(None, &names_of(&off)).is_err());
+}
+
+/// 沒登記共用對照表就查名字：測試版直接 panic（接線漏了不能悄悄退回現名）；正式版是記一行 log（`names_not_registered`）
+#[cfg(feature = "gui")]
+#[test]
+#[should_panic(expected = "還沒登記")]
+fn h4a_沒登記共用對照表就查名字_測試版直接_panic() {
+    crate::launch::term::with_names(|_| ());
+}
+
+/// 不靠 Tauri 也能守的接線：呼叫處改回現名、或拿掉登記，這幾支就紅（行為測試只蓋得到換算本身）
+#[test]
+fn h4a_接線_登記共用對照表與各呼叫處都用換算() {
+    let src = |f: &str| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(f);
+        std::fs::read_to_string(root).unwrap().replace("\r\n", "\n")
+    };
+    // 取頂層函式的本體文字：從簽名到第一個獨佔一行的 `}`
+    let chunk = |text: &str, sig: &str| -> String {
+        let at = text.find(sig).unwrap_or_else(|| panic!("找不到 {sig}"));
+        let rest = &text[at..];
+        rest[..rest.find("\n}\n").unwrap_or_else(|| panic!("{sig} 找不到結尾"))].to_string()
+    };
+    let lib = src("lib.rs");
+    // 登記：建好 Manager 之後、同一個 Manager 的對照表，整個 lib.rs 只能一次
+    let mgr_at = lib.find("bridge::Manager::new(").expect("lib.rs 要建 Manager");
+    let reg = "launch::term::set_shared_names(bridge_mgr.names())";
+    assert_eq!(lib.matches(reg).count(), 1, "lib.rs 要登記一次共用的名字對照表（沒登記，讀畫面監看與找視窗會退回現名）");
+    assert!(lib.find(reg).unwrap() > mgr_at, "登記要在建好 Manager 之後");
+    assert!(!lib.lines().any(|l| l.trim_start().starts_with("//") && l.contains(reg)), "登記被註解掉了");
+    // 本機視窗清單：經 Manager 的對照表、走 local_view
+    let lw = chunk(&lib, "async fn local_windows(");
+    assert!(lw.contains("m.names()") && lw.contains("local_view(") && lw.contains("read_names("), "local_windows 要用共用對照表換名字：{lw}");
+    // 工作管理員：把共用對照表傳進 collect
+    let tm = chunk(&lib, "async fn task_manager_list(");
+    assert!(tm.contains("m.names()") && tm.contains("collect(") && tm.contains("&names)"), "task_manager_list 要把共用對照表傳給 collect：{tm}");
+    let collect = chunk(&src("launch/taskmgr.rs"), "pub(crate) fn collect(");
+    assert!(collect.contains("claude_named(claude_read, names)"), "collect 的視窗名單要經 claude_named 換算：{collect}");
+    // 讀畫面監看、找活著的視窗
+    let term = src("launch/term.rs");
+    let live = chunk(&term, "fn live_session_named(");
+    assert!(live.contains("with_names(") && live.contains("live_pid_named("), "live_session_named 要經共用對照表比對：{live}");
+    let watch = chunk(&term, "pub fn start_screen_watch(");
+    assert!(watch.contains("with_names(") && watch.contains("sessions_by_asn("), "讀畫面監看的 sessions 要換成 ASN 名：{watch}");
+    // 切換／關閉找窗格：RealOs 要走 mux_session_by_asn
+    let sw = src("launch/switch.rs");
+    let at = sw.find("fn mux_session_of(&self, pid: u32) -> Option<String> {\n        // 名字從").expect("RealOs::mux_session_of");
+    let body = &sw[at..sw[at..].find("\n    }\n").map(|i| at + i).unwrap()];
+    assert!(body.contains("mux_session_by_asn(") && body.contains("effective_name_of"), "RealOs::mux_session_of 要先把現名換成 ASN 名：{body}");
+}
+
+/// 型別保證只有橋能寫（不靠字串比對）：對外只有 read；寫入把手 `write` 只開放給 `bridge::core`
+#[test]
+fn h4a_共用對照表_對外只讀_寫入只開給橋的核心() {
+    let s = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/bridge/core/shared_names.rs")).unwrap().replace("\r\n", "\n");
+    assert!(s.contains("pub(in crate::bridge::core) fn write("), "write 只准開給 bridge::core");
+    assert!(!s.lines().any(|l| l.contains("fn write(") && l.trim_start().starts_with("pub fn")), "write 不准是公開的");
+    assert!(s.contains("#[cfg(test)]\n    pub(crate) fn test_write("), "測試用的寫入口只在測試建置");
 }
 
 // ---- B8：名單上傳扣下的名字 --------------------------------------------------------------------

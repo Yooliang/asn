@@ -284,7 +284,8 @@ mod tests {
 
     /// G7：名字對照表只有一個寫入口：`Core::replace_name_map`（core/names.rs）整份換。
     /// 表是 Core、`PartnerOps`、`Manager` 共用的同一份（H4a），沒有副本，所以只有 core/names.rs 出現「寫鎖」；
-    /// 別處（partner_ops、lib.rs 的本機視窗清單）只讀，partner_ops 只准 `share_names` 換成 Core 那一份
+    /// 別處（partner_ops、lib.rs 的本機視窗清單）只讀，partner_ops 只准 `share_names` 換成 Core 那一份。
+    /// 這支只是第二道：第一道是型別——`SharedNames::write` 只開放給 `bridge::core`（core/shared_names.rs），別處編譯不過
     #[test]
     fn 守門_對照表只有一個寫入口() {
         let got = counts(&["replace_name_map(", "name_map.write(", "names.write(", "names_arc().write("]);

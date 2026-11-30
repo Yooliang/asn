@@ -6,10 +6,10 @@
 //! 只存兩個名字不同的視窗；名字相同的不用存。
 use super::name_gate::{effective, is_compliant, same_name};
 use super::roster::Window;
-use std::sync::{Arc, RwLock};
 
-/// 對照表只有一份：`Core`、`PartnerOps`、`Manager`（本機視窗清單）拿同一個 Arc 讀；寫入只在 `core/names.rs` 的 `replace_name_map`（#2498 H4a）
-pub type SharedNames = Arc<RwLock<NameMap>>;
+/// 對照表只有一份：`Core`、`PartnerOps`、`Manager`（本機視窗清單）拿同一個把手讀；寫入只在 `core/names.rs` 的 `replace_name_map`，
+/// 由型別保證（對外只有 `read`，`write` 只開放給 `bridge::core`，見 `core/shared_names.rs`）（#2498 H4a）
+pub use super::core::SharedNames;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NameMap {
@@ -39,21 +39,38 @@ impl NameMap {
         same_name(raw, name) || same_name(&self.effective_of_raw(raw), name)
     }
 
+    /// 每個視窗的名字換成 ASN 用的名字（視窗現名 → 名單上的名字），其餘欄位不動；對照表是空的就原樣。
+    /// 「清單裡每個視窗套一次 effective_of_raw」這條規則只有這一份：名單顯示、本機視窗清單、讀畫面監看、工作管理員都走它（#2498 H4a）
+    pub fn effective_windows(&self, list: Vec<Window>) -> Vec<Window> {
+        list.into_iter()
+            .map(|mut w| {
+                w.name = self.effective_of_raw(&w.name);
+                w
+            })
+            .collect()
+    }
+
     #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.pairs.is_empty()
+    }
+
+    /// 測試用：直接給（ASN 用的名字, 視窗現名）的對照
+    #[cfg(test)]
+    pub fn for_test(pairs: &[(&str, &str)]) -> NameMap {
+        NameMap { pairs: pairs.iter().map(|(e, r)| (e.to_string(), r.to_string())).collect() }
     }
 }
 
 /// 「本機視窗清單」（`local_windows` 命令）回給畫面的內容：每一筆的名字換成 ASN 用的名字（名單上的名字，前端拿它去比對）。
 /// 畫面只認一個鍵；對照表是空的（名單顯示開關關著）時名字原樣，行為與以前相同（#2498 H4a）
 pub fn local_view(list: &[Window], map: &NameMap) -> serde_json::Value {
-    serde_json::Value::Array(list.iter().map(|w| serde_json::json!({ "name": map.effective_of_raw(&w.name), "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect())
+    serde_json::Value::Array(map.effective_windows(list.to_vec()).iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect())
 }
 
 /// 讀共用對照表（鎖壞了照樣讀：對照表只是名字的副本，寧可讀到舊的也不要讓畫面讀不到）
 pub fn read_names(n: &SharedNames) -> std::sync::RwLockReadGuard<'_, NameMap> {
-    n.read().unwrap_or_else(|e| e.into_inner())
+    n.read()
 }
 
 /// 這一輪的 Claude 視窗 → 對照表內容。`last_good` 問「這個視窗最後一個合規名」。
