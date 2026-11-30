@@ -12,8 +12,13 @@ export const BLOCKS = Object.freeze(['core', 'launch', 'ops-cli', 'ui', 'supabas
 export const MIGRATIONS = 'supabase/migrations/'
 const ROOTS = ['relay', 'supabase', 'tools', 'site', 'tests', '.github', 'cloudflare', 'archive']
 const LANG = Object.freeze({ '.rs': 'rs', '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js', '.html': 'html', '.sql': 'sql', '.kt': 'kt' })
-// 守門自己的檔：裡面滿是拿來驗規則的假程式碼
-const SELF = /^relay\/asn\/test\/(?:name-key-guard\.test\.mjs|helpers\/name-key-[\w-]+\.mjs)$/
+// 守門自己的檔：裡面滿是拿來驗規則的假程式碼。逐一列名，新增守門檔要加在這裡
+const SELF_HELPERS = ['base', 'calls', 'compare', 'entries', 'moves', 'parens', 'r2', 'redefine', 'rules', 'scan', 'sql', 'strip', 'words']
+const SELF = new Set([
+  'relay/asn/test/name-key-guard.test.mjs',
+  'relay/asn/test/name-key-base.test.mjs',
+  ...SELF_HELPERS.map(n => `relay/asn/test/helpers/name-key-${n}.mjs`),
+])
 // supabase/sql 是舊後台已套用的編號 SQL 與回復檔：歷史，不掃（回復檔本來就是把舊定義放回去）
 const SKIP = /(?:^|\/)(?:vendor|node_modules)\/|\.min\.js$|^supabase\/sql\//
 
@@ -48,7 +53,7 @@ const isNewMigration = (f, cutoff, baseMigrations) => versionOf(f) > cutoff ||
 /** 要不要掃：副檔名認得、不是守門自己或第三方檔；SQL 只掃新的 migration */
 export function isScanned(f, cutoff, baseMigrations = null) {
   const lang = langOf(f)
-  if (!lang || SKIP.test(f) || SELF.test(f) || ARCHIVED.some(p => f.startsWith(p))) return false
+  if (!lang || SKIP.test(f) || SELF.has(f) || ARCHIVED.some(p => f.startsWith(p))) return false
   if (lang === 'sql') return f.startsWith(MIGRATIONS) && isNewMigration(f, cutoff, baseMigrations)
   return true
 }
