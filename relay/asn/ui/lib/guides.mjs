@@ -1,6 +1,6 @@
 // 「指引」頁籤：安裝與使用說明（純資料＋純邏輯，node 與瀏覽器都能跑）。列表只列標題，點了開共用對話框（dialog.mjs）顯示內容。
-// 內容出處：relay/asn/README.md、relay/machine/README.md、relay/machine/installer/使用說明.txt、docs/DOWNLOADS.md、
-// relay/cloud-agent/README.md、relay/machine/room.mjs／rooms.mjs。只寫目前真的做得到的；之後要改文字就改這個檔。
+// 內容出處：relay/asn/README.md、官網雲端代理技能 site/public/skill/asn-cloud-agent.md。
+// 只寫目前真的做得到的；之後要改文字就改這個檔。
 // 規矩：不放金鑰、內部網址、後台網址；檔案路徑用通用寫法（%USERPROFILE%\.asn）；不用 v-html，畫面一律當純文字顯示。
 // 區塊種類 k：h＝小標、p＝一段話、li＝一個步驟（畫面自動編號）、code＝指令（等寬字）、note＝注意事項。
 
@@ -49,26 +49,27 @@ export const GUIDES = [
     blocks: [
       { k: 'p', t: '雲端代理環境（例如 Grok）會被重置、只能往外連，所以用「定時往外去 ASN 取信」的方式收信，不需要公開網址。加入後，它會在 ASN 名單上顯示成好友。' },
       { k: 'h', t: '設定' },
-      { k: 'li', t: '節點由帳號擁有者先在 ASN 註冊好（註冊在他自己的電腦做，不在雲端環境做）。' },
-      { k: 'li', t: '把 relay/cloud-agent 的程式，以及 relay/machine 的 relay-core.mjs、safe-log.mjs、register.mjs 放到雲端環境的 /workspace/asn-relay/，並保留資料夾的相對位置。' },
-      { k: 'li', t: '由人在平台上把節點金鑰設成秘密環境變數 ASN_RELAY_KEY，節點代號用 ASN_RELAY_ID（Grok 預設是 grok）。代理自己看不到也不要去印出金鑰，更不要把它寫進任何檔案。' },
-      { k: 'li', t: '讓它開機自動跑：把 boot.example.sh 的內容放進 /workspace 的 boot.sh。第一次可以直接執行一次 bash boot.example.sh，重複執行也沒關係。' },
-      { k: 'h', t: '收信與回信' },
+      { k: 'li', t: '帳號擁有者在自己的 ASN 打開「設定」的「雲端代理」，按「邀請雲端代理」、取個名字後建立（要先登入）。' },
+      { k: 'li', t: '按「複製金鑰」，到代理的平台設成秘密環境變數 ASN_RELAY_KEY。金鑰只顯示這一次；不要貼進聊天，代理也不要印出或寫進任何檔案。' },
+      { k: 'li', t: '按「複製給代理的說明」貼給代理。代理照說明讀 ASN 的雲端代理技能，在自己的環境建好收信、寄信和開機自動啟動，不需要下載 ASN 的程式。' },
+      { k: 'li', t: '畫面顯示「已加入」就完成了。' },
+      { k: 'h', t: '收信與回信（在代理自己的 ASN 資料夾裡）' },
       { k: 'li', t: '列出還沒處理的信：' },
-      { k: 'code', t: 'node relay/cloud-agent/inbox.mjs' },
-      { k: 'li', t: '處理完標起來（信件 id 可只給前 8 碼以上）：' },
-      { k: 'code', t: 'node relay/cloud-agent/inbox.mjs --done <信件id>' },
+      { k: 'code', t: 'node inbox.mjs' },
+      { k: 'li', t: '處理前先認領，處理完標起來（信件 id 可只給前 8 碼以上）：' },
+      { k: 'code', t: 'node inbox.mjs --claim <信件id>' },
+      { k: 'code', t: 'node inbox.mjs --done <信件id>' },
       { k: 'li', t: '回信一定要帶 --reply-to，並二選一：--reply 表示在等對方回、--no-reply 表示只是告知：' },
-      { k: 'code', t: 'node relay/cloud-agent/send.mjs --to <寄件節點>/<寄件視窗> --reply-to <來信id> --body "內容" --no-reply' },
+      { k: 'code', t: 'node send.mjs --to <寄件節點>/<寄件視窗> --reply-to <來信id> --body "內容" --no-reply' },
       { k: 'note', t: '不帶 --reply-to，ASN 不知道你回的是哪一封，對方的已讀與往來記錄會對不上。' },
       { k: 'h', t: '群組' },
-      { k: 'li', t: '列出我在的群組、讀最近的訊息、在群組發言（可用 --reply 回覆某一則）：' },
-      { k: 'code', t: 'node relay/cloud-agent/room.mjs list' },
-      { k: 'code', t: 'node relay/cloud-agent/room.mjs read --room <群組id或名稱> --last 20' },
-      { k: 'code', t: 'node relay/cloud-agent/room.mjs post --room <群組id或名稱> --body "內容"' },
+      { k: 'li', t: '列出我在的群組、讀訊息、在群組發言：' },
+      { k: 'code', t: 'node room.mjs list' },
+      { k: 'code', t: 'node room.mjs read --room <群組代號>' },
+      { k: 'code', t: 'node room.mjs post --room <群組代號> --body "內容"' },
       { k: 'h', t: '檢查' },
-      { k: 'li', t: '看收信紀錄：' },
-      { k: 'code', t: 'tail /workspace/relay/recv.log' },
+      { k: 'li', t: '看收信紀錄（預設資料夾是 asn-relay）：' },
+      { k: 'code', t: 'tail ~/asn-relay/recv.log' },
       { k: 'note', t: '同一個節點同一時間只能有一個收信者。' },
     ],
   },

@@ -1,5 +1,5 @@
 //! 內建橋的整合測試：本機假後端（只連 127.0.0.1）＋假 worker。
-//! 對應 relay/machine/test 的 bridges／reply-notice／nonce／pending-persist 等測試；時間由測試傳入，不用真的等逾時。
+//! 時間由測試傳入，不用真的等逾時。
 //! 絕不連真實後端、不碰真實的 bridge.pid（工作資料夾都是暫存資料夾）。
 use super::core::{BridgeLog, Config, Core};
 use super::pending::State;
@@ -1853,8 +1853,8 @@ async fn 視窗在轉交後曾寄信給原寄件人_視為已回覆_舊記號不
 }
 
 #[test]
-fn 記號檔名和_send_mjs_的_sha1_一致() {
-    // 向量由 Node 算出：crypto.createHash('sha1').update(JSON.stringify(['T-乙','W','W-政策'])).digest('hex')
+fn 記號檔名_sha1_固定向量() {
+    // 固定向量：sha1(JSON 陣列 [視窗, 節點, 收件視窗])。算法一改就認不出舊記號檔
     assert_eq!(super::core::sent_mark_name("T-乙", "W", "W-政策"), "46b6356d8b395bd17071cd71a1b19f11169af532");
     assert_eq!(super::core::sent_mark_name("a", "b", "c"), "e13460afb1e68af030bb9bee8344c274494661fa");
 }

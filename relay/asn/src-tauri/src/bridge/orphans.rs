@@ -1,4 +1,4 @@
-//! 孤兒清理：對應 relay/machine/self-update.mjs 的 `orphansOf`／`killTree` 與 bridge.mjs 開頭的 `bridge.last` 流程。
+//! 孤兒清理（`bridge.last` 流程）。
 //! 橋被硬砍（工作管理員、當機、斷電）時，它開的收發室 worker（`claude -p`）不會跟著結束，
 //! 新的橋起來後兩組會同時收信。橋把自己的 pid 記在 `bridge.last`（正常結束也不刪），下次啟動時：
 //! 上一個橋已經不在了，父程序還是它的程序就是孤兒，連同子孫一起結束。

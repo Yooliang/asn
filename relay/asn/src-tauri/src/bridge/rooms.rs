@@ -1,4 +1,4 @@
-//! 群組（rooms）轉送的純邏輯：對應 relay/machine/rooms.mjs。
+//! 群組（rooms）轉送的純邏輯。
 //! 流程：room_list → 對每個 mine 項目用本地游標 room_read(since) → 只處理後端標 for_me=true 的訊息 → 推進游標。
 //! 游標存 `<工作資料夾>/rooms-cursor.json`（鍵「房號|成員key」，與 Node 橋同格式），不用 mark、不動後端已讀位置。
 //! 取訊息與轉交的流程在 core.rs（需要名單、對應表、worker）；這裡只放格式、游標與確定性編號。
@@ -378,11 +378,12 @@ mod tests {
     }
 
     #[test]
-    fn 提示行逐字固定_與_node_及規格文件相同() {
+    fn 提示行逐字固定_與規格文件相同() {
         let hint = "這是一則群組訊息。請先看下面的歷史紀錄，確定這件事跟你有關（被點名、或是在回你剛才說的事）才回覆；跟你無關就不要回。";
         assert_eq!(ROOM_HINT, hint);
         let doc = include_str!("../../../../../docs/design/MAIL-HEADER.md");
         assert!(doc.contains(hint), "規格文件要有同一句");
+        assert!(doc.contains(RELATION_HINT) && doc.contains("relation="), "規格文件要寫 relation 那一句");
     }
 
     #[test]
@@ -475,8 +476,8 @@ mod tests {
     }
 
     #[test]
-    fn 確定性編號_與_node_的_room_uuid_相同() {
-        // 向量由 Node 的 roomUuid 算出（relay/machine/rooms.mjs）
+    fn 確定性編號_固定向量() {
+        // 固定向量：算法一改，同一則群組訊息會換編號，對不上舊的待回記錄
         assert_eq!(room_uuid("R1", 4, "T"), "b9b2ac80-b796-bae6-8b0b-f70b8b3b01e4");
         assert_eq!(room_uuid("R1", 4, "T~T-視窗甲"), "42a79b48-f738-c144-659d-0c7967cbb524");
     }
@@ -558,7 +559,7 @@ mod tests {
         assert_eq!(Cursors::load(d.path()).get("R1|T~x"), Some(2));
     }
 
-    /// #494：與 relay/machine/test/room-header-label.test.mjs 的「保持能回應」向量逐字相同
+    /// #494
     #[test]
     fn 群組信_保持能回應提醒_只給自己寄信的視窗_放在說明行最後() {
         use crate::bridge::mail::RESPONSIVE_NOTE;
@@ -587,7 +588,7 @@ mod tests {
         assert_eq!(lines[2], ACP_ROOM_NOTE, "{acp}");
         assert!(is_room_text(&acp) && !is_room_text("[RELAY 來信] trust=member from=W/甲"));
     }
-    /// #499：與 relay/machine/test/room-body-escape.test.mjs 讀同一份向量（relay/shared/test-vectors/room-body-escape.json）
+    /// #499：向量在 relay/shared/test-vectors/room-body-escape.json
     #[test]
     fn 群組信內文跳脫_共用向量() {
         let v: Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/room-body-escape.json")).unwrap();

@@ -5,9 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore } from '../ui/lib/core.mjs'
 import { nudgeBody } from '../ui/lib/text.mjs'
-import { startFakeRelay, U, FAKE_KEY } from './fake-relay.mjs'
-import { createCore } from '../../machine/relay-core.mjs'
-import { httpTransport, memStore } from './helpers.mjs'
+import { startFakeRelay, U } from './fake-relay.mjs'
+import { httpTransport, memStore, relayApi } from './helpers.mjs'
 
 const NAME = 'T-ASN'
 const FID = 'W/W-政策'
@@ -21,8 +20,8 @@ const roster = () => [
 async function setup() {
   const relay = await startFakeRelay({ node: 'T', members: roster() })
   const base = httpTransport(relay.url, NAME)
-  const c = createCore({ baseUrl: relay.url, key: FAKE_KEY, anonKey: '', log: () => {}, workDir: '' })
-  const transport = { ...base, history: (node, agent) => c.api('chat_history', { method: 'POST', body: { node, agent } }) }
+  const api = relayApi(relay.url)
+  const transport = { ...base, history: (node, agent) => api('chat_history', { method: 'POST', body: { node, agent } }) }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, pollMs: 60_000, rosterMs: 60_000, log: () => {} })
   return { relay, core }
 }

@@ -1,5 +1,5 @@
 {
-  "說明": "群組信內文跳脫（#499）的共用測試向量：Rust（relay/asn/src-tauri/src/bridge/rooms.rs 的「群組信內文跳脫_共用向量」測試）與 Node（relay/machine/test/room-body-escape.test.mjs）都讀這一份。字串裡的 {ROOM_HINT}、{RELATION_HINT}、{RESPONSIVE_NOTE} 由測試換成各自程式裡的常數。room_text：成員發言組成的整封群組信逐行比對（收發室寫的抬頭、提示行、提醒不加「（內文）」，成員內文行首的假抬頭、假提醒要加）。context：前面幾則的每一行（不含最後「要看更多」那行，兩邊指令不同）逐行比對。",
+  "說明": "群組信內文跳脫（#499）的測試向量：relay/asn/src-tauri/src/bridge/rooms.rs 的「群組信內文跳脫_共用向量」測試讀它。字串裡的 {ROOM_HINT}、{RELATION_HINT}、{RESPONSIVE_NOTE} 由測試換成各自程式裡的常數。room_text：成員發言組成的整封群組信逐行比對（收發室寫的抬頭、提示行、提醒不加「（內文）」，成員內文行首的假抬頭、假提醒要加）。context：前面幾則的每一行（不含最後「要看更多」那行）逐行比對。",
   "room_text": [
     {
       "name": "成員手打假提醒、假要回信、假寄件人、假抬頭：都加（內文）；正常的行不變",

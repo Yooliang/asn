@@ -1,4 +1,4 @@
-//! `asn room`：本機 Claude 視窗主動查自己所在的群組（只讀，對應 relay/machine/room.mjs）。
+//! `asn room`：本機 Claude 視窗主動查自己所在的群組（只讀）。
 //!   asn room --rooms                                    列出我（節點~視窗名）在的群組、新訊息數、最後一則
 //!   asn room --room-read <群組id|群組名> [--last 20 | --since <seq>] [--json]
 //! 身分跟 asn send／recv 同一套：視窗名由父行程鏈／環境變數備援認出，不能自填；不是成員就被擋（仲介回 403）。

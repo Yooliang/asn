@@ -4,7 +4,7 @@ import { applyLegacyEnv, LEGACY_ENV_MAX, LEGACY_ENV_NAMES, LEGACY_ENV_RE, saniti
 const root = new URL("../../../", import.meta.url);
 const read = (p: string) => Deno.readTextFile(new URL(p, root)).then((s) => s.replace(/\r\n/g, "\n"));
 
-// 取出某個常數宣告到行首的「]」之間的內容（三個對照表都是單層陣列；Rust 結尾是「];」、JS 沒有分號）
+// 取出某個常數宣告到行首的「]」之間的內容（對照表是單層陣列，結尾是「];」）
 function block(src: string, start: RegExp): string {
   const m = start.exec(src);
   assert(m, "找不到宣告：" + start);
@@ -14,23 +14,12 @@ function block(src: string, start: RegExp): string {
   return rest.slice(0, end).split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
 }
 
-async function sourceUnion(): Promise<{ rust: string[]; machine: string[]; cloud: string[] }> {
+Deno.test("守門：電腦版相容對照表（envc.rs PAIRS）的每個舊名都在白名單裡", async () => {
   const rust = [...block(await read("relay/asn/src-tauri/src/envc.rs"), /pub const PAIRS[^=]*=\s*&\[/)
     .matchAll(/\(\s*"ASN_[A-Z0-9_]+"\s*,\s*"(IRORI_[A-Z0-9_]+)"\s*\)/g)].map((m) => m[1]);
-  const machine = [...block(await read("relay/machine/env-compat.mjs"), /export const RENAMED\s*=\s*\[/)
-    .matchAll(/'([A-Z0-9_]+)'/g)].map((m) => `IRORI_${m[1]}`);
-  const cloud = [...block(await read("relay/cloud-agent/env-compat.mjs"), /export const ENV_RENAME_PAIRS\s*=\s*\[/)
-    .matchAll(/\[\s*'ASN_[A-Z0-9_]+'\s*,\s*'(IRORI_[A-Z0-9_]+)'\s*\]/g)].map((m) => m[1]);
-  return { rust, machine, cloud };
-}
-
-Deno.test("守門：舊名白名單＝三邊相容對照表（envc.rs PAIRS、machine RENAMED、cloud-agent ENV_RENAME_PAIRS）舊名的聯集", async () => {
-  const { rust, machine, cloud } = await sourceUnion();
   assert(rust.length > 50, "電腦版對照表應該掃得到五十個以上：" + rust.length);
-  assert(machine.length > 40, "機器橋對照表應該掃得到四十個以上：" + machine.length);
-  assert(cloud.length > 20, "雲端代理對照表應該掃得到二十個以上：" + cloud.length);
-  const union = [...new Set([...rust, ...machine, ...cloud])].sort();
-  assertEquals([...LEGACY_ENV_NAMES], union, "legacy_env.ts 的白名單要跟三邊對照表的舊名聯集一致（新增改名時要一起補）");
+  const missing = rust.filter((n) => !LEGACY_ENV_NAMES.includes(n));
+  assertEquals(missing, [], "envc.rs 新增改名時，legacy_env.ts 的白名單要一起補");
   assert(LEGACY_ENV_NAMES.includes("IRORI_AEGIS_URL"), "Aegis 橋的舊名要在白名單裡");
 });
 

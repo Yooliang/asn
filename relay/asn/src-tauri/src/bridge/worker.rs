@@ -1,5 +1,5 @@
 //! 收發室 worker：常駐的 `claude -p`（stream-json），只開 ListAgents／SendMessage／ToolSearch 三個工具。
-//! 對應 relay/machine/engines/claude.mjs：系統提示、BRIDGE-FORWARD 區塊（每次啟動隨機 nonce）、
+//! 內容：系統提示、BRIDGE-FORWARD 區塊（每次啟動隨機 nonce）、
 //! SENT／FAIL／REPLY 輸出解析、「SendMessage 真的成功但漏寫 SENT」的補救、假 nonce 時重啟。
 //! 子程序一律無視窗（nowin），PID 記進 mailbox.pid，ASN 結束時只關這個記下的 PID。
 use crate::nowin::NoWindow;

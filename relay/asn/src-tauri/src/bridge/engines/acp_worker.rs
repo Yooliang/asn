@@ -236,7 +236,7 @@ pub fn redirect_note(path: &str, cwd: &std::path::Path) -> String {
 /// agy 能寫檔時的補充（#2351）：它自己的對話資料夾（brain 底下各段，含之前幾段留下的文件）也可以存、可以改，只有 .system_generated 不行
 const AGY_DOCS_NOTE: &str = "你自己的對話資料夾（~/.gemini/antigravity-cli/brain/ 底下各段對話的資料夾，包括之前幾段留下的文件）也可以存、可以改；裡面的 .system_generated 不要碰。";
 
-/// 開場說明裡「可以讀什麼」那一句：Linux 版（relay/machine 的 acp-worker.mjs）逐字相同，存在 relay/shared/sensitive-roots.json，兩邊測試都比對
+/// 開場說明裡「可以讀什麼」那一句：同一句寫在 relay/shared/sensitive-roots.json，測試比對
 pub(super) const READ_OK: &str = "讀取這台電腦上的檔（登入資料、金鑰、各工具的設定等敏感檔除外）";
 
 pub fn preamble_for(cfg: &WorkerCfg) -> String {

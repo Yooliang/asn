@@ -1,5 +1,5 @@
 //! 命令列測試（本機假後端 127.0.0.1，不碰真實後端與真實金鑰）。
-//! 由 relay/machine/test 的 send／send-attach／recv／room／attach 測試改寫：同樣的情境、同樣的斷言，只是不再需要 Node。
+//! 涵蓋 send／send-attach／recv／room／attach。
 use super::env::{Env, ProcTable};
 use super::testsupport::{Fake, Req, Resp};
 use super::{run, Io};

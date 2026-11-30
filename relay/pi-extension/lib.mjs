@@ -12,18 +12,16 @@ export function mentionsPersonSignature(text) {
 
 /**
  * 解析設定。優先序：env > 設定檔物件 > 預設。
- * env: ASN_CLI_PATH、ASN_SEND_MJS、ASN_NODE_PATH；fileConfig: { asnCliPath, sendMjsPath, nodePath }。
- * Windows 預設 %LOCALAPPDATA%\ASN\asn-cli.exe；其他平台沒有預設 asn-cli，要設 send.mjs。
+ * env: ASN_CLI_PATH；fileConfig: { asnCliPath }。
+ * Windows 預設 %LOCALAPPDATA%\ASN\asn-cli.exe；其他平台沒有預設 asn-cli，要設 ASN_CLI_PATH。
  */
 export function resolveConfig(env = {}, fileConfig = {}, platform = process.platform) {
   const pick = (a, b) => (a && String(a).trim()) || (b && String(b).trim()) || ''
   let asnCliPath = pick(env.ASN_CLI_PATH, fileConfig.asnCliPath)
-  const sendMjsPath = pick(env.ASN_SEND_MJS, fileConfig.sendMjsPath)
-  const nodePath = pick(env.ASN_NODE_PATH, fileConfig.nodePath) || 'node'
-  if (!asnCliPath && !sendMjsPath && platform === 'win32' && env.LOCALAPPDATA) {
+  if (!asnCliPath && platform === 'win32' && env.LOCALAPPDATA) {
     asnCliPath = path.win32.join(env.LOCALAPPDATA, 'ASN', 'asn-cli.exe')
   }
-  return { asnCliPath, sendMjsPath, nodePath }
+  return { asnCliPath }
 }
 
 /** @returns {{argv: string[]} | {error: string}} argv[0] 是執行檔，其餘是參數。 */
@@ -34,13 +32,9 @@ export function buildSendArgv(i, c) {
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
   if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
-  const mjs = (c.sendMjsPath ?? '').trim()
-  let head
-  if (cli) head = [cli, 'send']
-  else if (mjs) head = [(c.nodePath ?? '').trim() || 'node', mjs]
-  else return { error: '尚未設定 asn-cli 路徑或 send.mjs 路徑（環境變數 ASN_CLI_PATH／ASN_SEND_MJS）' }
+  if (!cli) return { error: '尚未設定 asn-cli 路徑（環境變數 ASN_CLI_PATH）' }
 
-  const argv = [...head]
+  const argv = [cli, 'send']
   if (to) argv.push('--to', to)
   else argv.push('--room', room)
   argv.push('--body', String(i.body))

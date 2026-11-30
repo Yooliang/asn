@@ -1,4 +1,4 @@
-//! 收發室橋的核心狀態機：對應 relay/machine/bridge.mjs（只做 Claude 引擎；含信件、群組轉送、遠端開視窗的接口）。
+//! 收發室橋的核心狀態機（含信件、群組轉送、遠端開視窗的接口）。
 //! 所有時間都由呼叫端傳入（毫秒），測試可以不用真的等待逾時。核心一次只被一個任務使用（見 mod.rs 的 run 迴圈）。
 //! 對後端只透過 [`Relay`]（HTTP），對 worker 只透過 [`WorkerSink`]，所以測試可用本機假後端與假 worker。
 use super::attach;
@@ -667,7 +667,7 @@ fn new_uuid() -> String {
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
-/// send.mjs 寫的「曾寄信給某節點／視窗」記號檔名（sha1 of JSON 陣列），兩邊必須一致
+/// 寄信指令（cli/send.rs）寫、橋讀的「曾寄信給某節點／視窗」記號檔名（sha1 of JSON 陣列）；算法有固定向量測試
 pub fn sent_mark_name(from_window: &str, to_node: &str, to_agent: &str) -> String {
     let j = serde_json::to_string(&[from_window, to_node, to_agent]).unwrap_or_default();
     Sha1::digest(j.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()

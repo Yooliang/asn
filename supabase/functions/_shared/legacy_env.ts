@@ -1,16 +1,14 @@
 // F4（#423）：用戶端在名單回報（roster）頂層附 used_legacy_env＝這個節點／橋啟動時「靠舊名才拿到設定」的環境變數名字（只有名字，不含值）。
 // 給 F1 舊名使用報表看哪些節點還在用 IRORI_*，決定相容層什麼時候能拿掉。
-// 過濾：每個名字要符合 IRORI_ 開頭的格式、而且在舊名白名單（三邊相容對照表的聯集）裡，其他丟掉；排序去重、最多 64 個。
+// 過濾：每個名字要符合 IRORI_ 開頭的格式、而且在舊名白名單裡，其他丟掉；排序去重、最多 64 個。
 // 欄位不是陣列就當沒帶（不寫）；舊版用戶端不送這個欄位＝不寫，資料庫裡維持 null（＝從沒回報過）。
 // 資料庫（asn_relay_set_legacy_env）會再檢查一次格式與上限；白名單只在這裡。
 
 export const LEGACY_ENV_RE = /^IRORI_[A-Z0-9_]{1,64}$/;
 export const LEGACY_ENV_MAX = 64;
 
-// 舊名白名單＝三邊相容對照表舊名的聯集（守門測試 legacy_env_test.ts 會讀三個原始檔比對，新增改名時要一起補）：
-//  - 電腦版（含 Linux 無頭版）：relay/asn/src-tauri/src/envc.rs 的 PAIRS
-//  - Linux 機器橋（含 Aegis 橋）：relay/machine/env-compat.mjs 的 RENAMED（舊名＝IRORI_ 加上清單裡的名字）
-//  - 雲端代理：relay/cloud-agent/env-compat.mjs 的 ENV_RENAME_PAIRS
+// 舊名白名單：要包含電腦版（含 Linux 無頭版）relay/asn/src-tauri/src/envc.rs 的 PAIRS 全部舊名
+// （守門測試 legacy_env_test.ts 讀原始檔比對，新增改名時要一起補）。其餘名字是已刪除的舊程式用過的，還在跑舊版的節點仍會回報。
 export const LEGACY_ENV_NAMES: readonly string[] = [
   "IRORI_AEGIS_ALLOW",
   "IRORI_AEGIS_DEFAULT",

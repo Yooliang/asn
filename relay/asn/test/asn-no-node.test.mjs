@@ -1,4 +1,4 @@
-// 守門：ASN Tauri 端不得再 spawn Node 或依賴 relay/machine 腳本路徑。
+// 守門：ASN Tauri 端不得再 spawn Node，也不得依賴已刪除的 Node 版橋腳本。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

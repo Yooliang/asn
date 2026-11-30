@@ -1,5 +1,7 @@
 # 多引擎轉接：Gemini、Grok、pi，以及 ACP／AgentAPI 值不值得用
 
+> 2026-11-30：本文寫的是當時的 Node 版橋（`relay/machine/`），程式已從程式庫刪除（#2614）。現在的引擎在 `relay/asn/src-tauri/src/bridge/engines/`；下文的路徑與指令是歷史記錄，不能照做。
+
 > 2026-10-04 調研與原型。環境：Windows 11 原生、`agy 1.2.4`、`gemini 0.52.0`（舊版）、`codex-cli 0.154.0`、`claude 2.1.288`、`pi 0.84.4`、`grok`（社群版 `@vibe-kit/grok-cli 0.0.34`）。
 > 程式：`relay/machine/engines/acp-client.mjs`（最小 ACP 用戶端，無 npm 依賴）、`relay/machine/tools-acp-probe.mjs`（手動檢查）、`relay/machine/test/acp-client.test.mjs`＋`fake-acp-agent.mjs`（4 個測試，不碰真的 AI）。
 > 轉接器介面見 `relay/machine/README.md`「轉接器介面」；Codex 那一份見 `docs/archive/CODEX-ENGINE.md`。
@@ -316,7 +318,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 > 以下是**使用者**在那台電腦做的事；這次實作沒有重啟任何橋、沒有部署。
 
 1. **先確認 agy 本身能用**：終端機執行 `agy --version`，再 `agy -p "只回 PONG"` 要回 PONG（沒登入就先照 9.4 登入）。
-2. **放設定檔**：複製 `relay/machine/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。
+2. **放設定檔**：複製 `relay/shared/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。
 3. **載入轉接器**：橋要用 `ASN_ENGINES=claude,acp` 啟動。用排程／手動啟動的話：`run-bridge.ps1 -NodeId <ID> -Engines claude,acp`（新增的 `-Engines` 參數）；或在使用者環境變數設 `ASN_ENGINES`。**重啟橋才會生效**（橋有單一執行個體鎖，先正常關掉舊的再開）。
 4. **看 log**：`%USERPROFILE%\.asn\machine-<ID>\bridge.log`，搜尋 `acp:`。啟動時會有 `acp: 工作者 Gemini 啟動（protocol=agy-stream cwd=… 權限 read=allow write=deny …）`；設定有問題會有 `acp: 設定有問題，已跳過：…`／`設定提醒：…`。之後每封信有 `handed id=… to=Gemini`、`[Gemini] …` 行（權限請求、等授權、狀態變化、失敗原因都在這裡）。對話的 session id 存在 `machine-<ID>\acp-workers.json`（刪掉＝下次從新對話開始）。
 5. **確認名單**：幾十秒內，手機 Irori Chat「聯絡人」那台電腦底下出現 `Gemini`（頭像右下有 ✦ 角標；要先部署 9.6 的前後端，沒部署時它會被當成 Claude 視窗顯示，功能照常）。

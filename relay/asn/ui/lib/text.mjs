@@ -96,7 +96,7 @@ export function hueOf(id) {
 // 畫面不准再輸出它：沒名字一律用 unnamedClue 的寫法「電腦（X7K2）」「手機（X7K2）」（device-identity.mjs）
 export const UNNAMED_DEVICE = '未命名設備'
 
-// 收發室寄來的「等了一陣子仍沒收到回覆」提醒信（relay/machine/bridge.mjs noticeNoReply）：不是對話訊息。
+// 收發室寄來的「等了一陣子仍沒收到回覆」提醒信（橋寄的）：不是對話訊息。
 // 回傳 null（不是這類信）或 { mins }（mins＝內文寫的等待分鐘數，沒寫＝0，例如對方視窗已關閉）。
 export function noReplyNoticeOf(m) {
   const body = String(m?.body ?? '')

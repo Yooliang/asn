@@ -5,7 +5,6 @@ import { execFile } from 'node:child_process'
 import { buildSendArgv, guardAsnSendInput, guardBash, mentionsPersonSignature, resolveConfig, runSend } from '../lib.mjs'
 
 const CLI = { asnCliPath: 'C:/ASN/asn-cli.exe' }
-const MJS = { sendMjsPath: '/r/relay/machine/send.mjs', nodePath: 'node' }
 
 test('argv：--reply／--no-reply／--reply-to／--room', () => {
   assert.deepEqual(buildSendArgv({ to: 'W/W-政策', body: 'hi', expects_reply: true }, CLI), {
@@ -16,9 +15,6 @@ test('argv：--reply／--no-reply／--reply-to／--room', () => {
   })
   assert.deepEqual(buildSendArgv({ room: 'r1', body: 'hi' }, CLI), {
     argv: ['C:/ASN/asn-cli.exe', 'send', '--room', 'r1', '--body', 'hi'],
-  })
-  assert.deepEqual(buildSendArgv({ to: 'PC1', body: 'hi', expects_reply: true }, MJS), {
-    argv: ['node', '/r/relay/machine/send.mjs', '--to', 'PC1', '--body', 'hi', '--reply'],
   })
 })
 
@@ -45,20 +41,22 @@ test('設定：env 優先、Windows 預設 LOCALAPPDATA、Linux 無預設', () =
   assert.equal(resolveConfig({ LOCALAPPDATA: 'C:\\U\\AppData\\Local' }, {}, 'win32').asnCliPath, 'C:\\U\\AppData\\Local\\ASN\\asn-cli.exe')
   assert.equal(resolveConfig({ ASN_CLI_PATH: 'D:/a.exe', LOCALAPPDATA: 'C:\\x' }, { asnCliPath: 'E:/b.exe' }, 'win32').asnCliPath, 'D:/a.exe')
   assert.equal(resolveConfig({}, { asnCliPath: 'E:/b.exe' }, 'linux').asnCliPath, 'E:/b.exe')
-  // 設了 send.mjs 就不套 Windows 預設 asn-cli
-  assert.equal(resolveConfig({ ASN_SEND_MJS: '/r/send.mjs', LOCALAPPDATA: 'C:\\x' }, {}, 'win32').asnCliPath, '')
   const lx = resolveConfig({}, {}, 'linux')
   assert.equal(lx.asnCliPath, '')
-  assert.equal(lx.nodePath, 'node')
   assert.ok('error' in buildSendArgv({ to: 'X', body: 'hi', expects_reply: true }, lx))
-  assert.deepEqual(buildSendArgv({ room: 'r', body: 'hi' }, resolveConfig({ ASN_SEND_MJS: '/r/relay/machine/send.mjs' }, {}, 'linux')), {
-    argv: ['node', '/r/relay/machine/send.mjs', '--room', 'r', '--body', 'hi'],
-  })
+})
+
+test('設定：舊的 Node 版寄信設定不再有作用', () => {
+  const old = { ASN_SEND_MJS: '/r/send.mjs', ASN_NODE_PATH: '/r/node' }
+  const file = { sendMjsPath: '/r/send.mjs', nodePath: '/r/node' }
+  assert.deepEqual(resolveConfig(old, file, 'linux'), { asnCliPath: '' })
+  assert.equal(resolveConfig({ ...old, LOCALAPPDATA: 'C:\\x' }, file, 'win32').asnCliPath, 'C:\\x\\ASN\\asn-cli.exe')
+  assert.match(buildSendArgv({ room: 'r', body: 'hi' }, resolveConfig(old, file, 'linux')).error, /ASN_CLI_PATH/)
 })
 
 test('bash 守門：--to 沒旗標擋、有旗標與 --room 放行', () => {
   const need = '請加 --reply 或 --no-reply，或改用 asn_send 工具'
-  assert.equal(guardBash('node relay/machine/send.mjs --to PC1 --body hi'), need)
+  assert.equal(guardBash('node scripts/send.mjs --to PC1 --body hi'), need)
   assert.equal(guardBash('asn send --to PC1 --body hi'), need)
   assert.equal(guardBash('"C:/ASN/asn-cli.exe" send --to PC1 --reply-to abc --body hi'), need)
   assert.equal(guardBash('node send.mjs --to PC1 --body hi --reply'), undefined)

@@ -1,5 +1,5 @@
 //! 收發室 HTTP 客戶端。節點金鑰只存在這個結構裡（x-relay-key 標頭），不進 log、不傳前端。
-//! 協定照 relay/machine/relay-core.mjs 的 api()，寄信欄位照 send.mjs／supabase/functions/relay/index.ts 的 send。
+//! 協定與寄信欄位照 supabase/functions/relay/index.ts。
 use serde_json::{json, Map, Value};
 use crate::names::{prune, OldName};
 use std::collections::HashMap;
@@ -1155,7 +1155,7 @@ impl Relay {
 
     pub async fn send(&self, payload: &Value) -> Result<Value, String> {
         let b = build_send_body(payload, &self.window_name())?;
-        // 後端不擋同節點寄信；與本機視窗聊天是這個程式的主要用途，所以放行（send.mjs 也放行同節點，只擋寄給自己這個視窗）
+        // 後端不擋同節點寄信；與本機視窗聊天是這個程式的主要用途，所以放行（asn-cli 也放行同節點，只擋寄給自己這個視窗）
         self.api("send", Some(without_person(b))).await
     }
     /// ASN 視窗裡人打的字：帶登入憑證（有的話）讓後台標成本人（trust=owner）。沒有憑證＝和 send 完全一樣

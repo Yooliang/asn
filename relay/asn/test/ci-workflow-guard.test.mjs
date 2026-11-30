@@ -234,7 +234,7 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   assert.ok(splitJobProblems(viaRust('        working-directory: relay/asn/src-tauri\n', '        working-directory: relay/asn/src-tauri\n        if: always()\n')).some(p => /不准有 if:/.test(p)), 'keyring 步驟加 if:')
 })
 
-// #2370 Node 測試會讀到幾乎整個 repo 的檔（relay/machine、tools、site、supabase、docs…），用 paths 清單挑著跑一定會漏（#2360 只改手冊、main 紅了沒人知道）。
+// #2370 Node 測試會讀到幾乎整個 repo 的檔（relay、tools、site、supabase、docs…），用 paths 清單挑著跑一定會漏（#2360 只改手冊、main 紅了沒人知道）。
 // 所以另有一支只跑 Node 測試的 workflow：每張 PR、每次推 main 都跑，不准篩路徑。
 const NODE_WF = 'asn-node-tests.yml'
 const nodeTestsProblems = src => {

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "與 issue #23 開新視窗偵測共用；Rust（agent_tools/catalog.rs）與 relay/shared/agent-tools.mjs 必須一致。install.kind：verified＝ASN 自己下載、比對雜湊、驗數位簽章後安裝（只有這種能一鍵安裝）；manual＝請使用者到官網安裝，ASN 只偵測。不放任何安裝腳本網址（#933：不執行下載來的腳本）。",
+  "comment": "issue #23 開新視窗偵測用的工具清單，Rust（agent_tools/catalog.rs）編譯時載入。install.kind：verified＝ASN 自己下載、比對雜湊、驗數位簽章後安裝（只有這種能一鍵安裝）；manual＝請使用者到官網安裝，ASN 只偵測。不放任何安裝腳本網址（#933：不執行下載來的腳本）。",
   "tools": [
     {
       "id": "claude",
