@@ -7,6 +7,6 @@
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：多收夥伴編號；只帶名字的呼叫照收", "task": "E2" },
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_set_partner_avatar", "count": 6, "reason": "重定義：多收夥伴編號；只帶名字的呼叫經 relay.partner_resolve 換成編號", "task": "E2" },
   { "file": "supabase/migrations/20261130800000_partner_sync_seq_states.sql", "fn": "public.asn_relay_partner_sync_core", "count": 5, "reason": "同步函式收序號與三態；名字比對沿用前一版，處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261130760000_partner_name_60.sql", "fn": "public.asn_relay_launch_name_ok", "count": 3, "reason": "重定義：名字規則上限 40 改 60；前一版是固定改名檔從 irori_relay_launch_name_ok 改名來的", "task": "E2" }
+  { "file": "supabase/migrations/20261130810000_partner_name_60.sql", "fn": "public.asn_relay_launch_name_ok", "count": 3, "reason": "重定義：名字規則上限 40 改 60；前一版是固定改名檔從 irori_relay_launch_name_ok 改名來的", "task": "E2" }
  ]
 }

@@ -5,7 +5,7 @@
 --   名單、夥伴紀錄、舊名紀錄本來就是 60，不用動。ASN 自己的暱稱、設備名、帳號名的 40 是別的規則，不動。
 -- 部署順序：先本 migration、再 relay 函式（Edge）。反過來的話 41～60 字的名字會通過 Edge、被資料庫擋成 bad_name。
 --   舊版電腦端收到 41～60 字的改名或開夥伴要求，會用自己的 40 字規則回失敗（白話原因），不會壞。
--- 回復：supabase/sql/rollback/20261130760000_partner_name_60_down.sql
+-- 回復：supabase/sql/rollback/20261130810000_partner_name_60_down.sql
 begin;
 
 create or replace function public.asn_relay_launch_name_ok(p_name text)

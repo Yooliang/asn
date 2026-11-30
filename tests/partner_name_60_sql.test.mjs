@@ -1,4 +1,4 @@
-// 夥伴名字上限放寬到 60（#2479 T05）：20261130760000_partner_name_60.sql
+// 夥伴名字上限放寬到 60（#2479 T05）：20261130810000_partner_name_60.sql
 // 靜態：只改兩道限制、不刪列不轉資料。實跑（pglite，沒裝就略過）：套 repo 真實 migration 整鏈到本張為止。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 closeAtEnd()
-const F = '20261130760000_partner_name_60.sql'
+const F = '20261130810000_partner_name_60.sql'
 const DIR = new URL('../supabase/migrations/', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r+\n/g, '\n')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
@@ -15,7 +15,7 @@ const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
 const code = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n')
 
 test('靜態：兩邊都在交易內；不刪列、不轉資料、不改權限', () => {
-  assert.equal(files.filter(f => f.startsWith('20261130760000_')).length, 1, '版本號沒撞')
+  assert.equal(files.filter(f => f.startsWith('20261130810000_')).length, 1, '版本號沒撞')
   for (const sql of [mig, down]) {
     assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
     assert.doesNotMatch(code(sql), /drop table|drop column|drop function|truncate|delete from|update relay|insert into|grant |revoke /i)
