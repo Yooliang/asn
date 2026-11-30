@@ -52,15 +52,17 @@ test('#1860H 畫面字串不含節點代號與 email（節點只留在 id／sel 
   for (const code of [NEW_NODE, OLD1, OLD2]) assert.ok(!shown.includes(code), `畫面字串不能含 ${code}`)
   assert.ok(!/@/.test(shown))
   // 模板不畫代號：兩個畫面的卡片區塊裡都沒有 {{ …node }}
-  for (const f of ['m.html', 'lib/settings-panel.mjs']) {
-    const s = src(f); const i = s.indexOf('data-replace'); assert.ok(i > 0, `${f} 有卡片`)
-    const block = s.slice(i, s.indexOf('</section>', i))
-    assert.doesNotMatch(block, /\{\{\s*[\w.]*\b(node|sel|old)\s*\}\}/, `${f} 卡片不畫代號`)
+  // 卡片畫面搬進共用元件 AsnDeviceReplace（#1763 C7b-1，和詳情元件同在 parts/device-detail.mjs）：電腦（split）、手機（stack）兩份卡片
+  const parts = src('parts/device-detail.mjs').split('data-replace="c.id"').slice(1)
+  assert.equal(parts.length, 2, '元件有電腦、手機兩份卡片')
+  for (const part of parts) {
+    const block = part.slice(0, part.indexOf('</section>'))
+    assert.doesNotMatch(block, /\{\{\s*[\w.]*\b(node|sel|old)\s*\}\}/, '卡片不畫代號')
   }
 })
 
 test('#1860H 文案只有一份：畫面檔裡沒有自己寫一次', () => {
-  for (const f of ['m.html', 'm.js', 'list.js', 'list.html', 'lib/settings-panel.mjs']) {
+  for (const f of ['m.html', 'm.js', 'list.js', 'list.html', 'lib/settings-panel.mjs', 'parts/device-detail.mjs']) {
     const s = src(f).replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '')   // 註解不算
     for (const phrase of ['不是，兩台都留', '第一次連上', '有一台新的', '會移到「已移除的設備」']) assert.ok(!s.includes(phrase), `${f} 不該自己寫「${phrase}」`)
   }
@@ -280,12 +282,14 @@ test('#1860H 接線：list.js 與 m.js 都用同一個 createReplaceFlow／syncA
     assert.match(s, /deviceReplaceApi/, f); assert.match(s, /replaceFlow\.load\(\)/, f); assert.match(s, /goNotice/, f)
     assert.doesNotMatch(s.replace(/\/\/.*$/gm, ''), /invoke\('relay_device_replace/, f + ' 要走出口')
   }
-  assert.match(src('m.html'), /data-replace/); assert.match(src('m.html'), /noticeGo/)
-  assert.match(src('lib/settings-panel.mjs'), /data-replace/); assert.match(src('list.html'), /goNotice\(noticeSelRow\.go\)/)
+  assert.match(src('parts/device-detail.mjs'), /data-replace/); assert.match(src('m.html'), /noticeGo/)   // 卡片畫面在 AsnDeviceReplace（#1763 C7b-1），兩個殼都掛它
+  assert.match(src('m.html'), /<asn-device-replace\b[^>]*:cards="replaceCards"[^>]*@pick="replacePick" @keep="replaceKeep" @replace="replaceDo"/)
+  assert.match(src('lib/settings-panel.mjs'), /<asn-device-replace\b[^>]*:cards="rp\.cards"[^>]*@pick="\(id, old\) => act\('replace-pick'/); assert.match(src('list.html'), /goNotice\(noticeSelRow\.go\)/)
   assert.match(src('list.js'), /case 'replace-do'/); assert.match(src('list.js'), /case 'replace-keep'/)
   // 卡片放在清單前面：設備頁模板裡卡片區塊在設備列表（#1763 C7a 起是 <asn-device-list>，裡面才有 <ul aria-label="設備">）之前
-  const m = src('m.html'); assert.ok(m.indexOf('<asn-device-list') > 0 && m.indexOf('data-replace') < m.indexOf('<asn-device-list'))
-  const p = src('lib/settings-panel.mjs'); assert.ok(p.indexOf('<asn-device-list') > 0 && p.indexOf('data-replace') < p.indexOf('<asn-device-list'))
+  // 卡片區塊現在是 <asn-device-replace>（#1763 C7b-1）：兩個殼都要排在 <asn-device-list> 之前
+  const m = src('m.html'); assert.ok(m.indexOf('<asn-device-list') > 0 && m.indexOf('<asn-device-replace') > 0 && m.indexOf('<asn-device-replace') < m.indexOf('<asn-device-list'))
+  const p = src('lib/settings-panel.mjs'); assert.ok(p.indexOf('<asn-device-list') > 0 && p.indexOf('<asn-device-replace') > 0 && p.indexOf('<asn-device-replace') < p.indexOf('<asn-device-list'))
 })
 
 test('#1860H 出口的命令都在 Rust 兩份指令清單裡', () => {

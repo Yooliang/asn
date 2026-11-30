@@ -165,6 +165,7 @@ test('#1853 SETTING_OPS 跟元件原始碼實際送出的指令一致（含 tm-*
   const src = f => readFile(f) ?? assert.fail(`缺 ${f}`)
   const sent = new Set([
     ...scanOpLiterals(src('ui/lib/settings-panel.mjs')),
+    ...scanOpLiterals(src('ui/parts/device-detail.mjs')),   // 設備詳情搬進共用元件（#1763 C7b-1）：額度讀取器、允許切換帳號、允許替手機登入的指令由元件送出（emit act），殼 @act="act" 接回
     ...scanOpLiterals(src('ui/lib/task-tree-view.mjs')),
     ...scanOpLiterals(src('ui/lib/quota-readers.mjs'), { opProps: true }),   // 帳號卡「⋯」選單的項目是 { op: '…' } 物件
     // 「外觀」頁搬進共用元件 AsnLookPanel（#1763 C3）：選單的 op 名就是項目的 key，殼用 act(p.key, p.value) 轉送（test/look-panel.test.mjs 守著那一行）。

@@ -29,8 +29,8 @@ test('joinKnown：列的 key＝紀錄的 node；不在畫面列表裡的（含�
 })
 
 test('「允許替這台登入」：是手機、或已經勾過（不論是不是手機）都要顯示，勾過的一定取消得掉', () => {
-  const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
-  assert.match(panel, /<template v-if="curDev\.phone \|\| curKnown\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="curKnown\.loginOk"/)
+  const part = fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8')   // 詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1）
+  assert.match(part, /<template v-if="dev\.phone \|\| known\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="known\.loginOk"/)
 })
 
 test('改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', () => {
@@ -70,8 +70,8 @@ test('守門：檔案裡沒有看不見的字元（零寬、雙向）直接寫�
 })
 
 test('詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', () => {
-  const src = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
-  assert.match(src, /act\('known-login-ok', \{ node: curKnown\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = curKnown\.loginOk"/)
+  const src = fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8')   // 詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1）；殼用 @act="act" 接回
+  assert.match(src, /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = known\.loginOk"/)
   assert.doesNotMatch(src, /known-input-no-ask|inputNoAsk/, '打字不再問本人（#1745），那顆勾選框已經拿掉')
   assert.doesNotMatch(src, /act\('known-login-ok', \{[^}]*\}\)"/, '每一顆允許登入的勾選框都要還原')
 })

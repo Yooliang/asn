@@ -82,7 +82,9 @@ test('接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、�
   assert.match(html, /v-for="t in ACCT_TABS"/)
   assert.match(html, /v-if="acctSw\.tab === 'accounts' && acctMy"/, '我的帳號只在帳號分頁')
   assert.match(html, /<template v-if="acctSw\.tab === 'devices'">/, '設備列表只在設備分頁')
-  assert.match(html, /<device-identity :identity="acctCur\.identity" :note="acctCur\.reportNote \? acctCur\.reportNote\.text : ''" :busy="Boolean\(acctCur\.reportNote && acctCur\.reportNote\.busy\)">/, '回報狀態那一行在詳情（#2158 改：不再是「還沒收到這台的回報」，改成讀取中／讀不到）')
+  // 辨認區搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：元件吃 :dev="acctCur"
+  assert.match(read('ui/parts/device-detail.mjs'), /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)">/, '回報狀態那一行在詳情（#2158 改：不再是「還沒收到這台的回報」，改成讀取中／讀不到）')
+  assert.match(html, /<asn-device-detail[^>]*:dev="acctCur"/)
   // 帳號卡片的設備按鈕（原本的「用在：」一行和「切換到…」按鈕合在一起）：按了走原本的切換流程，使用中的按了不做事
   assert.match(html, /v-for="b in acctDevRows\(v\.key, a\)"/)
   assert.match(html, /:disabled="b\.state !== 'switch'" @click="acctDevPress\(b, a\)"/, '不是「切換」的都不能按')

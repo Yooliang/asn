@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { QUOTA_TEXT, createQuotaReaders, normalizeReaders, quotaReadersView, shareKey, vendorSections } from '../ui/lib/quota-readers.mjs'
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { AsnDeviceDetail } from '../ui/parts/device-detail.mjs'
 import { rosterQuota, rosterView } from '../ui/lib/account-roster.mjs'
 
 const SECRET = 'test-key-value'
@@ -144,14 +145,16 @@ test('畫面文字：agy 帳號判斷、key 不再顯示、代碼只顯示一次
 test('設定頁：指令都在清單；key 欄位是密碼欄且只綁元件內部；樞紐接得住', () => {
   const ops = ['quota-source', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close']
   const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
-  const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
+  // 設定指令的畫面一部分搬進 AsnDeviceDetail（#1763 C7b-1）：兩個檔一起看
+  const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
   for (const op of ops) {
     assert.ok(SETTING_OPS.includes(op), op)
     assert.ok(panel.includes(`act('${op}'`), `${op} 元件`)
     assert.ok(list.includes(`case '${op}':`), `${op} 樞紐`)
   }
-  assert.match(SettingsPanel.template, /type="password"[^>]*autocomplete="off"/)
-  assert.doesNotMatch(SettingsPanel.template.replaceAll('st.quotaReaders.code.key', '').replaceAll('st.quotaReaders.shareMsg.key', ''), /st\.quotaReaders\.[a-zA-Z.]*key\b/i, '快照裡沒有 MiniMax key')
+  const both = SettingsPanel.template + AsnDeviceDetail.template
+  assert.match(AsnDeviceDetail.template, /type="password"[^>]*autocomplete="off"/)
+  assert.doesNotMatch(both.replaceAll('st.quotaReaders.code.key', '').replaceAll('st.quotaReaders.shareMsg.key', ''), /(?:st\.quotaReaders|\bquota)\.[a-zA-Z.]*key\b/i, '快照裡沒有 MiniMax key')
 })
 
 test('電腦版註冊了四個設定指令與兩個代碼指令', () => {
@@ -226,15 +229,15 @@ test('帳號頁的服務區段（#2111 ④）：有帳號的照原順序；只�
 })
 
 test('設定頁（#2111 ④）：沒有額外帳號的人，「這台讀額度」裡看不到「讀 Claude 額外帳號」那一列（開關與說明都要有額外帳號才出現）', () => {
-  const t = SettingsPanel.template
-  assert.match(t, /<li class="dv-qrow" data-reader="claude" v-if="st\.quotaReaders\.extraDirs\.length">/)
-  assert.match(t, /<input class="dv-qsw" type="checkbox" :checked="st\.quotaReaders\.extra"/)
+  const t = AsnDeviceDetail.template   // 讀額度各列搬進 AsnDeviceDetail（#1763 C7b-1）
+  assert.match(t, /<li class="dv-qrow" data-reader="claude" v-if="quota\.extraDirs\.length">/)
+  assert.match(t, /<input class="dv-qsw" type="checkbox" :checked="quota\.extra"/)
 })
 
 test('自動換新的風險：按「確認打開」之前一定看得到（在按鈕之前）；平常收在可展開的說明裡', () => {
   assert.equal(QUOTA_TEXT.refreshRisk, '這是非公開的登入方式，可能隨時失效，也可能不符合服務條款；失效時要重新登入。')
-  const t = SettingsPanel.template
-  const confirm = t.indexOf(`<template v-if="st.quotaReaders.confirm === 'refresh'">`)
+  const t = AsnDeviceDetail.template   // 讀額度各列搬進 AsnDeviceDetail（#1763 C7b-1）
+  const confirm = t.indexOf(`<template v-if="quota.confirm === 'refresh'">`)
   const risk = t.indexOf('QUOTA_TEXT.refreshRisk', confirm)
   const button = t.indexOf("act('quota-refresh'")
   assert.ok(confirm > 0 && confirm < risk && risk < button, '確認打開的當下，風險在按鈕之前')
@@ -243,8 +246,8 @@ test('自動換新的風險：按「確認打開」之前一定看得到（在�
 })
 
 test('登入過期的原因：後端組好完整一句，設定頁原樣畫出，額外帳號那行不再重複加資料夾名（#1184）', () => {
-  assert.match(SettingsPanel.template, /v-for="d in st\.quotaReaders\.extraDirs\.filter\(x => x\.status\)" :key="d\.name">\{\{ d\.status \}\}</)
-  assert.doesNotMatch(SettingsPanel.template, /\{\{ d\.name \}\}：/)
+  assert.match(AsnDeviceDetail.template, /v-for="d in quota\.extraDirs\.filter\(x => x\.status\)" :key="d\.name">\{\{ d\.status \}\}</)
+  assert.doesNotMatch(AsnDeviceDetail.template, /\{\{ d\.name \}\}：/)
   const r = normalizeReaders({ ...off, extra_claude_dirs: [{ name: 'a', status: 'Claude（a）登入已過期，請重新登入這個帳號' }] })
   assert.deepEqual(r.extraDirs, [{ name: 'a', status: 'Claude（a）登入已過期，請重新登入這個帳號' }])
   const g = normalizeReaders({ ...off, status: { grok: 'Grok 登入已過期，請在這台開一次 Grok 或重新登入', agy: 'Gemini 登入已過期，請在這台開一次 agy 或重新登入' } })
@@ -253,7 +256,7 @@ test('登入過期的原因：後端組好完整一句，設定頁原樣畫出�
 })
 
 test('設定頁：Gemini 那一項不再有開關，只留固定的一句說明（輪詢目前不會記到任何帳號，開關先藏起來、設定與程式保留）', () => {
-  const t = SettingsPanel.template
+  const t = AsnDeviceDetail.template   // 讀額度各列搬進 AsnDeviceDetail（#1763 C7b-1）
   assert.ok(!t.includes("source: 'agy'"), 'agy 的開關藏起來了')
   assert.match(t, /QUOTA_TEXT\.agyShort/)
   assert.equal(QUOTA_TEXT.agyShort, '要開著 Gemini 視窗才會更新。')

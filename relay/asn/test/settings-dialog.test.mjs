@@ -185,7 +185,11 @@ test('設定表單：認不得的類別不顯示任何表單項目', async () =>
 })
 
 test('守門：元件送出的每個指令，樞紐的 applySetting 都接得住；元件裡 act 的每個 op 都在清單裡', async () => {
-  const comp = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
+  const shell = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
+  // 設備詳情搬進共用元件 AsnDeviceDetail（#1763 C7b-1）：額度讀取器、允許切換帳號、允許替手機登入的 act 在元件裡，殼用 @act="act" 接回同一個 act
+  const detail = fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
+  assert.match(shell, /<asn-device-detail[^>]*@act="act"/, '設定頁把設備詳情元件的 act 接到同一個 act')
+  const comp = shell + '\n' + detail
   // 工作管理員的樹（#1860 F）是設定頁的子元件，它往外送的 op 也經 settings-panel 的 act 交給樞紐
   const tree = fs.readFileSync(new URL('../ui/lib/task-tree-view.mjs', import.meta.url), 'utf8')
   assert.match(comp, /<task-tree[^>]*@act="act"/, '設定頁把樹的 act 接到同一個 act')
