@@ -146,6 +146,31 @@ test('序號跟著那一筆：濾掉壞列、同名與同一段對話整組跳�
   for (const p of r.partners) assert.equal(await nameOf(db, p.partner_id), p.name, `序號 ${p.seq}`)
 })
 
+test('新做法回應每列都有 seq：丟掉、跳過、讓出名字混在同一批，沒回的列整列不出現', { skip }, async () => {
+  const db = await boot()
+  const A = first(await sync(db, [old('原本', 9)]))
+  const batch = [
+    old('沒帶序號', 10), old('沒帶序號也沒對話'), { ...old('原本', 9), partner_id: A },
+    { seq: '1', name: '序號是字串' }, { seq: null, name: '序號是空值' }, { seq: 100, name: '序號超界' },
+    e(2, '三態不是布林', null, { new_partner: 'true' }), e(3, '三態互斥', null, { new_partner: true, partner_id: A }),
+    e(4, ''), e(5, '字'.repeat(61), 11), 7, { seq: 6 },
+    { released: true, session_id: S(12) },
+    e(20, '重', 2), e(21, '重', 3), e(22, '同段甲', 4), e(23, '同段乙', 4),
+    e(30, '收下', 5), e(31, '收下沒對話'), e(32, '收下宣告', null, { partner_id: A }),
+  ]
+  // 第一次發新編號、第二次同一批重送（帶對話的用對話認回）
+  for (const round of [1, 2]) {
+    const r = await sync(db, batch)
+    assert.ok(r.partners.every(p => Number.isInteger(p.seq)), `第 ${round} 次：${JSON.stringify(r.partners)}`)
+    assert.deepEqual(r.partners.map(p => p.seq).sort((a, b) => a - b), [30, 31, 32], `第 ${round} 次`)
+    assert.ok(r.dropped.length > 0, '前提：真的有列被丟掉')
+  }
+  // 唯一帶 seq 的那筆被丟掉，其餘沒帶：仍是新做法，一列都不回
+  for (const only of [e(0, ''), { seq: 'x', name: '壞' }]) {
+    assert.deepEqual((await sync(db, [only, old('原本', 9), old('另一位')])).partners, [], JSON.stringify(only))
+  }
+})
+
 test('帶 seq：沒宣告、確定是新的、宣告後台不認得的編號，都不用名字認舊夥伴', { skip }, async () => {
   const cases = [
     ['兩欄都沒有', {}], ['確定是新的', { new_partner: true }], ['new_partner 是 false', { new_partner: false }],

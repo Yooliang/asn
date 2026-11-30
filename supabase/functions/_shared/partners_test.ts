@@ -251,6 +251,30 @@ Deno.test("#2479 B7 handlePartnerSync：seq、new_partner 帶給資料庫，回�
   assertEquals(calls[0].p_windows, [{ name: "甲", session_id: null, engine: null, model: null, seq: 1, new_partner: true }]);
 });
 
+Deno.test("#2479 B7 新做法回應每列都有 seq：混合批次送給資料庫的列都帶序號，回應不補列、不掉 seq", async () => {
+  const windows = [
+    { name: "沒帶序號", session_id: S1 }, { seq: "1", name: "序號是字串" }, { seq: 2, name: "" },
+    { seq: 3, name: "ASN 通知" }, { name: "H-收發室" }, null, { seq: 4, name: "三態壞", new_partner: 1 },
+    { seq: 5, name: "字".repeat(61), session_id: S2 }, { seq: 8, name: "收下甲" }, { seq: 9, name: "收下乙", new_partner: true },
+  ];
+  const calls: Record<string, unknown>[] = [];
+  // 假資料庫：收到的每一列（讓出名字的標記除外）照樣回一列，帶什麼 seq 回什麼
+  const rpc: RpcFn = (_fn, args) => {
+    calls.push(args);
+    const got = (args.p_windows as Record<string, unknown>[]).filter((w) => !w.released);
+    return Promise.resolve({ data: { partners: got.map((w) => ({ name: w.name, partner_id: B7_PID, seq: w.seq })) }, error: null });
+  };
+  const r = await handlePartnerSync({ rpc }, { id: "H" }, { windows });
+  const body = r.body as { partners: Record<string, unknown>[]; dropped: string[] };
+  const sent = calls[0].p_windows as Record<string, unknown>[];
+  assertEquals(sent.filter((w) => !w.released).map((w) => w.seq), [8, 9]);
+  assertEquals(body.partners.map((p) => p.seq), [8, 9]);
+  assertEquals(body.dropped.length > 0, true);
+  // 唯一帶 seq 的那筆被丟掉：其餘沒帶序號的也不送
+  await handlePartnerSync({ rpc }, { id: "H" }, { windows: [{ seq: 0, name: "" }, { name: "甲" }] });
+  assertEquals(calls[1].p_windows, []);
+});
+
 Deno.test("#2479 B7 decidePartner：帶 seq 時名字相同不算同一位；宣告與 session 照舊認得", () => {
   const list = [rec("p1", "甲", S1)];
   assertEquals(decidePartner(list, { name: "甲", session: S2, seq: 0 }), { kind: "new" });
