@@ -11,11 +11,11 @@
 --  5. 處理順序：認得的宣告 → 帶的對話在這台有紀錄的 → 去重鑰匙已發過的 → 其餘；同組照送來的順序。
 --     同一輪裡舊視窗改名、新視窗用它的舊名時，舊的先改名，不論送來的先後。
 --  6. 清理對話紀錄時，宣告者自己那段已結束的紀錄重開。
---  7. new_key（用戶端的暫時代號）只當去重鑰匙，不是身分、不當收件地址；只在 new_partner 是 true 的列上有作用。
---     回應沒收到而重送時：同一段對話照第 3 點認回；對話認不到（含沒有對話編號）而這台已經用同一把鑰匙發過，
---     回那一位、不另發。靠鑰匙認回的那一位，這一列的名字掛在別位身上時不改名、不讓任何人讓出名字。
+--  7. new_key（用戶端的暫時代號）只當去重鑰匙，不是身分、不當收件地址；有沒有帶 new_partner 都一樣。
+--     先認宣告、再認對話，兩者都認不到（含沒有對話編號）而這台已經用同一把鑰匙發過，回那一位、不另發
+--     （回應沒收到而重送靠這個）。靠鑰匙認回的那一位，這一列的名字掛在別位身上時不改名、不讓任何人讓出名字。
 --     本批已被別列認走的那一位不再用鑰匙給第二列。鑰匙只在發新編號時存下，同一台一把鑰匙只屬於一位。
---     同一批兩列（new_partner 是 true）帶同一把鑰匙：整組跳過。
+--     同一批裡宣告與對話都認不到的列有兩列帶同一把鑰匙：那幾列整組跳過；認得到宣告或對話的列照認到的處理。
 -- 整份名單沒有任何一筆帶 seq 的呼叫，行為與上一版（20261130500000）相同（new_partner、new_key 不看）。
 -- 同名或同一段對話出現兩次的視窗照舊整組跳過（回應裡沒有它們的 seq，其他筆的 seq 不受影響）。
 -- 結構只加可空欄位與部分唯一索引，套用時不轉換、不刪任何既有資料列。security definer、search_path 照原函式，權限沿用（create or replace）。
@@ -118,10 +118,6 @@ begin
   select coalesce(array_agg(s.n), array[]::text[]) into v_dup_sess from (
     select a->>'session_id' as n from jsonb_array_elements(p_windows) a
     where (a->>'session_id') ~ '^[A-Za-z0-9_-]{8,80}$' group by 1 having count(*) > 1) s;
-  -- #2479 B7：確定是新的列裡，同一把去重鑰匙出現兩次的也整組不處理
-  select coalesce(array_agg(s.k), array[]::text[]) into v_dup_keys from (
-    select a->>'new_key' as k from jsonb_array_elements(p_windows) a
-    where v_strict and a->>'new_partner' = 'true' and a->>'new_key' is not null group by 1 having count(*) > 1) s;
 
   -- #2479 B2：認得的宣告。只認格式正確、整批只宣告一次、宣告它的視窗沒被規則 4 跳過、而且是呼叫節點夥伴的編號；其餘當沒宣告
   select coalesce(array_agg(c.pid), array[]::text[]) into v_claimed from (
@@ -132,6 +128,14 @@ begin
          and bool_and(not ((a->>'name') = any(v_dup_names)) and not coalesce((a->>'session_id') = any(v_dup_sess), false))) c
     where exists (select 1 from relay.partners p where p.partner_id = c.pid and p.node = p_node);
 
+  -- #2479 B7：宣告與對話都認不到、得靠去重鑰匙的列裡，同一把鑰匙出現兩次以上的
+  select coalesce(array_agg(d.k), array[]::text[]) into v_dup_keys from (
+    select a->>'new_key' as k from jsonb_array_elements(p_windows) a
+    where v_strict and a->>'new_key' is not null and not coalesce((a->>'partner_id') = any(v_claimed), false)
+      and not exists (select 1 from relay.partner_sessions s join relay.partners p on p.partner_id = s.partner_id
+        where s.session_id = a->>'session_id' and p.node = p_node and p.partner_id <> all (v_claimed))
+    group by 1 having count(*) > 1) d;
+
   for w in
     select a->>'name' as name,
            case when (a->>'session_id') ~ '^[A-Za-z0-9_-]{8,80}$' then a->>'session_id' end as sess,
@@ -139,7 +143,7 @@ begin
            left(nullif(btrim(coalesce(a->>'model', '')), ''), 60) as model,
            case when (a->>'partner_id') = any(v_claimed) then a->>'partner_id' end as claim,
            a->'seq' as seq,
-           case when v_strict and a->>'new_partner' = 'true' then a->>'new_key' end as new_key
+           case when v_strict then a->>'new_key' end as new_key
     from jsonb_array_elements(p_windows) with ordinality as t(a, ord)
     -- 有認得宣告的先處理（它們的名字先定下來，沒宣告的才不會依名字接走）。
     -- #2479 B7 新做法接著處理對話在這台有紀錄的，再來是去重鑰匙已發過的（它們的改名先記下，新編號才拿名字；
@@ -147,12 +151,11 @@ begin
     order by coalesce((a->>'partner_id') = any(v_claimed), false) desc,
              (v_strict and exists (select 1 from relay.partner_sessions s join relay.partners p on p.partner_id = s.partner_id
                 where s.session_id = a->>'session_id' and p.node = p_node and p.partner_id <> all (v_claimed))) desc,
-             coalesce(v_strict and a->>'new_partner' = 'true' and exists (select 1 from relay.partners p
-                where p.node = p_node and p.new_key = a->>'new_key' and p.partner_id <> all (v_claimed)), false) desc,
+             (v_strict and exists (select 1 from relay.partners p
+                where p.node = p_node and p.new_key = a->>'new_key' and p.partner_id <> all (v_claimed))) desc,
              ord
   loop
-    if w.name = any(v_dup_names) or (w.sess is not null and w.sess = any(v_dup_sess))
-       or (w.new_key is not null and w.new_key = any(v_dup_keys)) then
+    if w.name = any(v_dup_names) or (w.sess is not null and w.sess = any(v_dup_sess)) then
       continue;
     end if;
     -- 規則 0：認得的宣告就是這位夥伴
@@ -166,9 +169,13 @@ begin
         -- 同節點有多位記著這段對話時：還沒結束的優先，其次結束時間最近的（最後持有的那位），再來才看更新時間
         order by s.ended_at desc nulls first, p.updated_at desc, p.partner_id limit 1;
     end if;
-    -- #2479 B7：確定是新的、對話認不到：這台已經用同一把去重鑰匙發過就是那一位（本批已被認走的不算）
+    -- #2479 B7：宣告與對話都認不到：這台已經用同一把去重鑰匙發過就是那一位（本批已被認走的不算）
     v_again := false;
     if v_pid is null and w.new_key is not null then
+      -- 同一批好幾列都得靠同一把鑰匙：分不出是哪一列，整組不處理
+      if w.new_key = any(v_dup_keys) then
+        continue;
+      end if;
       select p.partner_id into v_pid from relay.partners p
         where p.node = p_node and p.new_key = w.new_key and p.partner_id <> all (v_claimed || v_used);
       v_again := v_pid is not null;

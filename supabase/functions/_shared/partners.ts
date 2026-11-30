@@ -4,7 +4,8 @@
 //   #2479 B2：視窗可以多帶 partner_id 宣告自己是哪位夥伴；資料庫認得（是這台的、整批只宣告一次）就以它為準，否則照上面的規則。
 //   #2479 B7：視窗可以多帶 seq（送出陣列的位置），回應 partners[] 原樣帶回；名單裡有一筆帶 seq＝新做法：不用名字認既有的夥伴
 //   （只認宣告與 session，認不到發新編號），可多帶 new_partner: true 表示確定是新夥伴。不帶 seq 的名單行為不變。
-//   new_key（用戶端的暫時代號）只當去重鑰匙：new_partner: true 的列重送時，資料庫認出同一把鑰匙就回同一位，不另發。
+//   new_key（用戶端的暫時代號）只當去重鑰匙：宣告與 session 都認不到的列重送時，資料庫認出同一把鑰匙就回同一位，不另發
+//   （有沒有帶 new_partner 都一樣）。
 // 這個檔案做：格式整理（先擋掉、少打一次資料庫）、錯誤對應、以及規則的純函式版（decidePartner，測試用來釘住規則，
 // 與 SQL 逐項對照；SQL 本身另有 tests/partner_id_pglite.test.mjs 實跑）。
 import type { AuthUser } from "./account.ts";
