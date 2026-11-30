@@ -1,6 +1,7 @@
 //! 讀回來的存檔併進記憶體（#2479 C1d）。這裡不碰檔。
 //!
-//! 順序：別名 → 缺的列／對話／穩定鍵／「確定新的」 → 本機發的暫時代號讓給檔案。記憶體裡已經有的一律不蓋。
+//! 順序：別名 → 缺的列／對話／穩定鍵／「確定新的」 → 本機發的暫時代號讓給檔案。記憶體裡已經有的一律不蓋；
+//! 丟掉或改記過的對話兩邊取聯集。
 use super::{Merge, Saved, SavedPartner};
 use crate::bridge::roster::valid_session_id;
 use crate::partner::bind::DirectoryNote;
@@ -60,6 +61,7 @@ impl Merge for State {
             let id = self.canon(code);
             self.sessions.entry(session.clone()).or_insert((id, *seen));
         }
+        self.store.overridden.append(&mut saved.overridden);
         for temporary in &mine {
             self.converge(&saved, temporary, &mut added);
         }

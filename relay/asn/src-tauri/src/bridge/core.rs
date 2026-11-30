@@ -1623,7 +1623,7 @@ impl Core {
     fn record_partner_sessions(&mut self) {
         let now = self.now;
         let retried = self.partner_store.retry_load(&self.cfg.work_dir.join(crate::partner::sessions::PARTNER_SESSIONS_FILE), now);
-        self.log_partner_store_note(retried);
+        self.log_partner_store_note(retried.into());
         self.partner_store.mark_synced(); // 這一輪同步成功了：存檔從現在起可以拿來判斷後台認得過沒有（#2544）
         for (sid, pid) in crate::partner::sessions::pairs_from(&self.roster, &self.partners) {
             if let Some(old) = self.partner_store.get(&sid).filter(|o| *o != pid) {

@@ -231,6 +231,94 @@ fn _2479_c1_接替時對話檔讀不到_重讀與換世代後仍指接班目標(
 }
 
 #[test]
+fn _2479_c1_另讀成功後緊接重讀失敗_下次再試_不算讀完整() {
+    let b = Bench::unloaded();
+    let file = b.path(SESS);
+    std::fs::create_dir(&file).unwrap();
+    assert!(matches!(b.load(10).as_slice(), [(SESS, LoadNote::Unreadable(_))]), "前提");
+    std::fs::remove_dir(&file).unwrap();
+    b.put(SESS, &sessions_json(&[(S1, &p(1))]));
+    assert_eq!(PartnerStore::load(&file, 20).1, None, "前提：另讀成功");
+    // 重讀那一刻又讀不到
+    let said = b.state().read_files(b.work.path(), 20, || {
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+    });
+    assert!(said.is_empty(), "{said:?}");
+    assert!(!b.state().loaded.complete);
+    assert_eq!(b.stored(S1), None);
+    std::fs::remove_dir(&file).unwrap();
+    b.put(SESS, &sessions_json(&[(S1, &p(1))]));
+    assert!(b.load(30).is_empty());
+    assert!(b.state().loaded.complete, "下一次讀到了");
+    assert_eq!(b.stored(S1), Some(p(1).to_string()));
+}
+
+// 查不到程序建立時間的平台寫不出 `writer`，讀的人一律當離線
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn _2479_c1_目錄檔寫在線狀態與寫入者_寫入者不在讀回離線() {
+    let a = Bench::new();
+    let waiting = || {
+        let mut o = obs(None, Some(2));
+        o.presence = Presence::AwaitingConfirm;
+        o
+    };
+    let ids = a.go(10, vec![obs(None, Some(1)), waiting(), obs(None, Some(3))]);
+    a.go(20, vec![obs(None, Some(1)), waiting()]);
+    assert_eq!(a.save(30), None);
+    let saved = a.saved(DIR);
+    let me = std::process::id();
+    let started = running_since(me).expect("前提：查得到自己的建立時間");
+    assert_eq!(saved["writer"], json!({ "pid": me, "started_ms": started }));
+    let written: Vec<Value> = ids.iter().map(|id| saved["partners"][id.to_string()]["presence"].clone()).collect();
+    assert_eq!(written, [json!("online"), json!("awaiting"), json!("offline")]);
+    let real: Vec<Presence> = ids.iter().map(|id| trusted_presence(&saved, id, running_since)).collect();
+    assert_eq!(real, [Presence::Online, Presence::AwaitingConfirm, Presence::Offline { last_seen: 20 }]);
+    let offline = [30, 30, 20].map(|last_seen| Presence::Offline { last_seen });
+    let read = |file: &Value, running: Option<u64>| -> Vec<Presence> { ids.iter().map(|id| trusted_presence(file, id, |_| running)).collect() };
+    assert_eq!(read(&saved, None), offline, "寫入者死掉");
+    assert_eq!(read(&saved, Some(started + 60_000)), offline, "程序編號被別的程序拿去用");
+    let mut unsigned = saved.clone();
+    unsigned.as_object_mut().unwrap().remove("writer");
+    assert_eq!(read(&unsigned, Some(started)), offline, "沒寫是誰寫的");
+    let mut bare = saved.clone();
+    for id in &ids {
+        bare["partners"][id.to_string()].as_object_mut().unwrap().remove("presence");
+    }
+    assert_eq!(read(&bare, Some(started)), offline, "缺欄當離線");
+    // 橋自己讀回來一律離線，寫入者還活著也一樣
+    let b = Bench::at(a.work);
+    assert!(b.load(40).is_empty());
+    for id in &ids {
+        assert!(matches!(b.row(id).presence, Presence::Offline { .. }));
+    }
+}
+
+#[test]
+fn _2479_c1_丟掉過的對話換世代與重開後仍算認得過() {
+    let knew = |b: &Bench, now: u64| {
+        assert!(b.d.apply_backend(&b.token, b.gen, &[], now).is_some(), "前提：同步過");
+        (b.d.backend_knew(&sid(S1)), b.d.backend_knew(&sid(S2)))
+    };
+    let mut b = Bench::new();
+    b.backend(S1, &p(1));
+    b.state().store.forget(S1);
+    assert_eq!(knew(&b, 10), (Some(true), Some(false)), "前提");
+    // 還沒存檔就換世代
+    b.claim();
+    assert!(b.load(20).is_empty());
+    assert_eq!(knew(&b, 20), (Some(true), Some(false)));
+    assert!(!b.state().dirty, "前提：只有這一欄多了");
+    assert_eq!(b.save(30), None);
+    assert_eq!(b.saved(DIR)["overridden"], json!([S1]));
+    // 重開
+    let c = Bench::at(b.work);
+    assert!(c.load(40).is_empty());
+    assert_eq!(knew(&c, 40), (Some(true), Some(false)));
+}
+
+#[test]
 fn _2479_c1_只改名也重寫目錄檔() {
     let b = Bench::new();
     let named = |name: &str| {

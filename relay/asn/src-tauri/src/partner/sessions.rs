@@ -48,6 +48,25 @@ pub enum LoadNote {
     SkippedEntries(usize),
 }
 
+/// [`PartnerStore::retry_load`] 的結果：讀成了和仍讀不到要分得開（兩種都可能沒有要記的事）
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Reread {
+    /// 讀成了、併進記憶體了（本來就不用重讀也算）；帶這次要記的事
+    Done(Option<LoadNote>),
+    /// 仍讀不到：維持原狀、不重複回報，下次再試
+    StillUnreadable,
+}
+
+/// 呼叫端只記 log 時用：仍讀不到沒有新的事要記
+impl From<Reread> for Option<LoadNote> {
+    fn from(result: Reread) -> Self {
+        match result {
+            Reread::Done(note) => note,
+            Reread::StillUnreadable => None,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct PartnerStore {
     /// 對話編號 → （夥伴編號, 最後看到的時間）
@@ -64,8 +83,9 @@ pub struct PartnerStore {
     synced: bool,
     /// 載入時遇到暫時讀不到：檔案裡可能有好資料，在重讀成功之前不寫檔（寫了就把它洗掉）
     read_failed: bool,
-    /// 被改記成別位、或被本機丟掉過的對話（只放記憶體、不存檔）：之後就算不在表裡，也不能回答「後台沒認得過」
-    overridden: BTreeSet<String>,
+    /// 被改記成別位、或被本機丟掉過的對話：之後就算不在表裡，也不能回答「後台沒認得過」。
+    /// 對話檔不存它；目錄換世代時留著，並由目錄檔存讀（所以放寬給 `partner` 底下用）
+    pub(super) overridden: BTreeSet<String>,
 }
 
 impl PartnerStore {
@@ -79,14 +99,14 @@ impl PartnerStore {
     }
 
     /// 上一次是暫時讀不到時，再讀一次：讀得到就把檔裡的併進來（記憶體裡後台剛回的優先），回這次重讀的 note；
-    /// 沒有這個狀況就什麼都不做（回 None）。仍然讀不到就維持原狀、不重複回報
-    pub fn retry_load(&mut self, file: &Path, now: u64) -> Option<LoadNote> {
+    /// 沒有這個狀況就什麼都不做（回 [`Reread::Done`]、沒有 note）。仍然讀不到就維持原狀、回 [`Reread::StillUnreadable`]
+    pub fn retry_load(&mut self, file: &Path, now: u64) -> Reread {
         if !self.read_failed {
-            return None;
+            return Reread::Done(None);
         }
         let (disk, note) = Self::load_inner(file, now);
         if matches!(note, Some(LoadNote::Unreadable(_))) {
-            return None;
+            return Reread::StillUnreadable;
         }
         for (sid, (pid, seen)) in disk.map {
             self.map.entry(sid).or_insert((pid, seen));
@@ -96,7 +116,7 @@ impl PartnerStore {
         self.unreadable = note.is_some();
         self.dirty = true;
         self.prune(now);
-        note
+        Reread::Done(note)
     }
 
     fn load_inner(file: &Path, now: u64) -> (PartnerStore, Option<LoadNote>) {

@@ -210,18 +210,18 @@ fn 暫時讀不到不是壞檔_這一輪只用記憶體不覆寫_下一輪讀到
     s.record(SID_A, PID_A, T0);
     assert_eq!(s.save_if_dirty(&file_in(&d), T0 + 10 * REFRESH_SAVE_MS), None, "暫時讀不到時不寫檔");
     assert!(file_in(&d).is_dir(), "沒有被覆寫");
-    assert_eq!(s.retry_load(&file_in(&d), T0 + 1), None, "還讀不到：維持原狀、不重複回報");
+    assert_eq!(s.retry_load(&file_in(&d), T0 + 1), Reread::StillUnreadable, "還讀不到：維持原狀、不重複回報");
     // 之後檔案可讀了，裡面有別的對話
     std::fs::remove_dir(file_in(&d)).unwrap();
     let body = json!({"version": 1, "sessions": {SID_B: {"partner_id": PID_B, "seen": T0}, SID_A: {"partner_id": PID_B, "seen": T0}}});
     std::fs::write(file_in(&d), body.to_string()).unwrap();
-    assert_eq!(s.retry_load(&file_in(&d), T0 + 2), None);
+    assert_eq!(s.retry_load(&file_in(&d), T0 + 2), Reread::Done(None));
     assert_eq!(s.get(SID_B), Some(PID_B), "檔裡的併進來");
     assert_eq!(s.get(SID_A), Some(PID_A), "記憶體裡後台剛回的優先");
     assert_eq!(s.save_if_dirty(&file_in(&d), T0 + 3), None);
     let back = PartnerStore::load(&file_in(&d), T0 + 4).0;
     assert_eq!((back.get(SID_A), back.get(SID_B)), (Some(PID_A), Some(PID_B)));
-    assert_eq!(s.retry_load(&file_in(&d), T0 + 5), None, "已讀成功就不再重讀");
+    assert_eq!(s.retry_load(&file_in(&d), T0 + 5), Reread::Done(None), "已讀成功就不再重讀");
 }
 
 #[test]

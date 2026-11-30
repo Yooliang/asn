@@ -1,7 +1,9 @@
 //! 目錄的持久化：`partner-directory.json` 唯一的讀寫出口，以及兩個存檔的載入與寫檔順序（#2479 C1d）。
 //!
-//! - 目錄檔放在橋工作目錄：`version`、`aliases`、`partners`（以代號為鍵）、`sessions`（以對話編號為鍵）。
+//! - 目錄檔放在橋工作目錄：`version`、`aliases`、`partners`（以代號為鍵）、`sessions`（以對話編號為鍵）、
+//!   `overridden`（丟掉或改記過的對話）、`writer`（寫檔的 ASN 程序）。
 //!   鍵一律是代號；舊的、以名字為鍵的檔不搬資料。名字只存顯示名與現名，讀回來一律離線。
+//! - 每位夥伴的 `presence` 是給只看不寫的讀者的，能不能信看 `writer`（[`trusted_presence`]）。
 //! - 以對話編號為鍵的 `partner-sessions.json` 沿用、格式不變，讀寫仍是 `partner::sessions` 那一支。
 //! - 先 [`PartnerDirectory::load`] 再寫：本世代沒讀過，目錄不收觀察與判定、不寫檔。
 //! - 讀檔三分法比照 `partner::sessions`：沒有檔是正常的；壞檔當沒有、可覆寫；版本不認得不覆寫；
@@ -14,17 +16,17 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 #[cfg(desktop)]
 use super::{
-    directory::{PartnerDirectory, State},
+    directory::{same_proc_ref, PartnerDirectory, State, PROC_TOLERANCE_MS},
     id::SessionId,
-    record::Presence,
-    sessions::{LoadNote, PartnerStore, PARTNER_SESSIONS_FILE, REFRESH_SAVE_MS},
+    record::{Presence, ProcRef},
+    sessions::{LoadNote, PartnerStore, Reread, PARTNER_SESSIONS_FILE, REFRESH_SAVE_MS},
 };
 #[cfg(desktop)]
 use crate::bridge::{core::DirectoryToken, roster::valid_session_id};
 #[cfg(desktop)]
 use serde_json::{json, Map, Value};
 #[cfg(desktop)]
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 #[cfg(desktop)]
 mod merge;
@@ -90,6 +92,17 @@ struct SavedPartner {
     seen: u64,
     #[serde(default)]
     confirmed_new: bool,
+    /// 寫檔那一刻在不在：`online`／`awaiting`／`offline`
+    #[serde(default)]
+    presence: String,
+}
+
+/// 寫這份檔的 ASN 程序
+#[cfg(desktop)]
+#[derive(Serialize, Deserialize)]
+struct Writer {
+    pid: u32,
+    started_ms: u64,
 }
 
 /// 檔裡的一段對話
@@ -108,6 +121,8 @@ struct Saved {
     partners: Vec<(PartnerId, SavedPartner)>,
     /// （對話, 代號, 最後看到）
     sessions: Vec<(SessionId, PartnerId, u64)>,
+    /// 丟掉或改記過的對話
+    overridden: BTreeSet<String>,
 }
 
 /// 本世代兩個存檔讀寫到哪裡
@@ -130,6 +145,8 @@ pub(super) struct Disk {
     sessions_unread: bool,
     /// 對話檔讀完整了
     sessions_whole: bool,
+    /// 目錄檔裡丟掉或改記過的對話有幾段：記憶體只增不減，變多就該寫
+    overridden: usize,
 }
 
 /// 讀回來的東西併進記憶體（實作在 `store/merge.rs`）
@@ -153,7 +170,7 @@ impl PartnerDirectory {
             let _ = self.ingest(token, gen, Vec::new(), now);
             return Vec::new();
         }
-        state.read_files(work_dir, now)
+        state.read_files(work_dir, now, || {})
     }
 
     /// 兩個存檔該寫的寫回去。寫不進去回錯誤文字（每個檔只回第一次，兩個併成一句）。
@@ -192,8 +209,8 @@ impl PartnerDirectory {
 
 #[cfg(desktop)]
 impl State {
-    /// 讀兩個檔併進記憶體，記下這一世代讀得怎樣
-    fn read_files(&mut self, work_dir: &Path, now: u64) -> Vec<(&'static str, LoadNote)> {
+    /// 讀兩個檔併進記憶體，記下這一世代讀得怎樣。`retrying` 在重讀對話檔前叫一次（測試用來讓檔案這一刻又讀不到）
+    fn read_files(&mut self, work_dir: &Path, now: u64, retrying: impl FnOnce()) -> Vec<(&'static str, LoadNote)> {
         let mut notes = Vec::new();
         // 讀檔之前記憶體裡認得的對話
         let held: Vec<(SessionId, PartnerId)> = self.sessions.iter().map(|(s, (p, _))| (s.clone(), self.canon(p))).collect();
@@ -204,19 +221,22 @@ impl State {
         let file = work_dir.join(PARTNER_SESSIONS_FILE);
         let mut sessions_read = false;
         if first {
-            let (store, note) = PartnerStore::load(&file, now);
+            let (mut store, note) = PartnerStore::load(&file, now);
+            store.overridden.append(&mut self.store.overridden);
             self.store = store;
             disk.sessions_unread = matches!(note, Some(LoadNote::Unreadable(_)));
             disk.sessions_whole = note.is_none();
             sessions_read = true;
             notes.extend(note.map(|n| (PARTNER_SESSIONS_FILE, n)));
-        } else if disk.sessions_unread && !matches!(PartnerStore::load(&file, now).1, Some(LoadNote::Unreadable(_))) {
-            // `retry_load` 讀成功和還是讀不到都可能回 None，所以先另讀一次確認讀得到了
-            let note = self.store.retry_load(&file, now);
-            disk.sessions_unread = false;
-            disk.sessions_whole = note.is_none();
-            sessions_read = true;
-            notes.extend(note.map(|n| (PARTNER_SESSIONS_FILE, n)));
+        } else if disk.sessions_unread {
+            retrying();
+            // 仍讀不到：狀態不動，下次 `load` 再試
+            if let Reread::Done(note) = self.store.retry_load(&file, now) {
+                disk.sessions_unread = false;
+                disk.sessions_whole = note.is_none();
+                sessions_read = true;
+                notes.extend(note.map(|n| (PARTNER_SESSIONS_FILE, n)));
+            }
         }
         if disk.reread {
             let (found, saved, note) = read_directory(&work_dir.join(PARTNER_DIRECTORY_FILE));
@@ -228,6 +248,7 @@ impl State {
             if first || !disk.reread {
                 notes.extend(note.map(|n| (PARTNER_DIRECTORY_FILE, n)));
             }
+            disk.overridden = saved.overridden.len();
             self.merge(saved);
         }
         if sessions_read {
@@ -241,8 +262,9 @@ impl State {
     /// 目錄檔該寫就回內容並清掉「有變動」（不碰檔）
     fn take_directory(&mut self, now: u64) -> Option<String> {
         let disk = self.disk.as_ref()?;
-        let empty = self.rows.is_empty() && self.aliases().is_empty() && self.sessions.is_empty();
-        let due = self.dirty || (!empty && now.saturating_sub(disk.saved_at) >= REFRESH_SAVE_MS);
+        let overridden = self.store.overridden.len();
+        let empty = self.rows.is_empty() && self.aliases().is_empty() && self.sessions.is_empty() && overridden == 0;
+        let due = self.dirty || overridden > disk.overridden || (!empty && now.saturating_sub(disk.saved_at) >= REFRESH_SAVE_MS);
         if disk.locked || disk.reread || (empty && !disk.has_file) || !due {
             return None;
         }
@@ -266,13 +288,25 @@ impl State {
                         _ => now,
                     },
                     confirmed_new: self.confirmed_new.contains(id),
+                    presence: match p.presence {
+                        Presence::Online => "online",
+                        Presence::AwaitingConfirm => "awaiting",
+                        Presence::Offline { .. } => "offline",
+                    }
+                    .into(),
                 };
                 (id.to_string(), json!(saved))
             })
             .collect();
         let sessions: Map<String, Value> = self.sessions.iter().map(|(s, (p, seen))| (s.to_string(), json!(SavedSession { partner_id: self.canon(p), seen: *seen }))).collect();
-        let body = json!({ "version": VERSION, "aliases": self.aliases(), "partners": partners, "sessions": sessions }).to_string();
+        let pid = std::process::id();
+        // 查不到自己的建立時間就寫空的：讀的人當寫檔者不在
+        let writer = running_since(pid).map(|started_ms| Writer { pid, started_ms });
+        let body = json!({ "version": VERSION, "writer": writer, "aliases": self.aliases(), "partners": partners, "sessions": sessions, "overridden": self.store.overridden }).to_string();
         self.dirty = false;
+        if let Some(disk) = self.disk.as_mut() {
+            disk.overridden = overridden;
+        }
         Some(body)
     }
 
@@ -293,6 +327,27 @@ impl State {
                 first.then(|| e.to_string())
             }
         }
+    }
+}
+
+/// 這個程序還活著的話，回它的建立時間
+#[cfg(desktop)]
+fn running_since(pid: u32) -> Option<u64> {
+    crate::heartbeat::process_started_ms(pid).filter(|_| crate::heartbeat::pid_alive(pid))
+}
+
+/// 只看不寫的讀者能不能信目錄檔裡這一位的在線狀態：寫檔的程序（`writer`）還活著、建立時間也相符才信；
+/// 其餘（缺欄、認不得的字、寫檔者不在）一律離線。橋自己讀檔不用它：`merge` 讀回一律離線
+#[cfg(desktop)]
+fn trusted_presence(file: &Value, id: &PartnerId, running: impl Fn(u32) -> Option<u64>) -> Presence {
+    let entry = &file["partners"][id.to_string()];
+    let live = Writer::deserialize(&file["writer"]).is_ok_and(|w| {
+        running(w.pid).is_some_and(|started| same_proc_ref(ProcRef(w.pid, w.started_ms), ProcRef(w.pid, started), PROC_TOLERANCE_MS))
+    });
+    match entry["presence"].as_str() {
+        Some("online") if live => Presence::Online,
+        Some("awaiting") if live => Presence::AwaitingConfirm,
+        _ => Presence::Offline { last_seen: entry["seen"].as_u64().unwrap_or(0) },
     }
 }
 
@@ -324,7 +379,12 @@ fn parse(text: &str) -> (Saved, Option<LoadNote>) {
         Some(found) => found.as_object().cloned(),
         None => Some(Map::new()),
     };
-    let (Some(partners), Some(sessions)) = (section("partners"), section("sessions")) else { return bad() };
+    // 同上，這一欄是陣列
+    let dropped = match value.get("overridden") {
+        Some(found) => found.as_array().cloned(),
+        None => Some(Vec::new()),
+    };
+    let (Some(partners), Some(sessions), Some(dropped)) = (section("partners"), section("sessions"), dropped) else { return bad() };
     let Ok(outer) = serde_json::from_value::<DirectoryFile>(value) else { return bad() };
     let mut skipped = outer.skipped;
     let mut saved = Saved { aliases: outer.aliases, ..Default::default() };
@@ -338,6 +398,14 @@ fn parse(text: &str) -> (Saved, Option<LoadNote>) {
         match (key.parse::<SessionId>(), serde_json::from_value::<SavedSession>(entry)) {
             (Ok(session), Ok(s)) if valid_session_id(&key) => saved.sessions.push((session, s.partner_id, s.seen)),
             _ => skipped += 1,
+        }
+    }
+    for entry in dropped {
+        match entry.as_str().filter(|s| valid_session_id(s)) {
+            Some(session) => {
+                saved.overridden.insert(session.to_string());
+            }
+            None => skipped += 1,
         }
     }
     (saved, (skipped > 0).then_some(LoadNote::SkippedEntries(skipped)))

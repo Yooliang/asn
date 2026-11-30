@@ -146,12 +146,15 @@ pub struct PartnerDirectory {
 /// 世代：橋接手時領一個新的，停掉時作廢
 #[cfg(desktop)]
 impl PartnerDirectory {
-    /// 領新世代（舊世代從此寫不進來）。後台記得的那一份與載入狀態歸零（要重新 `load`）；列、別名、對話、穩定鍵留著
+    /// 領新世代（舊世代從此寫不進來）。後台記得的那一份與載入狀態歸零（要重新 `load`）；列、別名、對話、穩定鍵、
+    /// 丟掉或改記過哪些對話留著
     pub fn claim_generation(&self, _token: &crate::bridge::core::DirectoryToken) -> u64 {
         let _save = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
         state.generation += 1;
+        let overridden = std::mem::take(&mut state.store.overridden);
         state.store = Default::default();
+        state.store.overridden = overridden;
         state.loaded = Default::default();
         state.disk = None;
         state.generation
