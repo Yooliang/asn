@@ -1904,6 +1904,41 @@ async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_�
     assert!(h.bodies()[1].contains("[第4輪]"), "{}", h.bodies()[1]);
 }
 
+/// #2479：固定編號鍵在接手時產生（不沿用底設定的），改名與重啟沿用，帳本記同一個；移除後再接手是新值
+#[tokio::test]
+async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再接手是新值() {
+    let state = tempfile::tempdir().unwrap();
+    std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
+    let st = state.path().display().to_string();
+    let mut base = grok_base();
+    base["worker_id"] = json!("base-key");
+    let mut h = eh(Some(json!([base])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
+    let admin = h.set.acp_admin().unwrap();
+    let cwd = h.work.path().join("專案");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let cwd = cwd.display().to_string();
+    let name = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap()["name"].as_str().unwrap().to_string();
+    wait_pid(&admin, &name, |_| true).await;
+    let id_of = |h: &EH| read_json(h, "acp-adopted.json")["adopted"][0]["worker_id"].as_str().unwrap_or_default().to_string();
+    let first = id_of(&h);
+    assert!(first.len() == 20 && first.chars().all(|c| c.is_ascii_hexdigit()), "{first}");
+    assert_eq!(read_json(&h, "acp-workers.json")["workers"][&name]["worker_id"], json!(first), "帳本記同一個");
+    rename_blocking(&admin, &name, "小葛").await.unwrap();
+    wait_pid(&admin, "小葛", |_| true).await;
+    assert_eq!(id_of(&h), first, "改名沿用");
+    assert_eq!(read_json(&h, "acp-workers.json")["workers"]["小葛"]["worker_id"], json!(first));
+    h.restart().await;
+    let admin = h.set.acp_admin().unwrap();
+    wait_pid(&admin, "小葛", |_| true).await;
+    assert_eq!(id_of(&h), first, "重啟不換");
+    assert_eq!(read_json(&h, "acp-workers.json")["workers"]["小葛"]["worker_id"], json!(first), "重啟建回來用名冊裡的，不是底設定的、也不是新的");
+    remove_blocking(&admin, "小葛").await.unwrap();
+    let again = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap();
+    assert_eq!(again["already"], json!(false));
+    assert_ne!(id_of(&h), first, "移除後再接手是新的一位");
+    h.set.stop();
+}
+
 /// #2351：升級前就接手的 Grok，帳本沒有開場說明的指紋；重開 ASN 接回同一段對話後，要重送一次開場說明（舊對話裡可能還寫著唯讀）
 #[tokio::test]
 async fn acp_接手的_grok_舊帳本沒有指紋_重啟後重送開場說明_之後不再送() {

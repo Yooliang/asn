@@ -135,15 +135,29 @@ pub fn preamble_fingerprint(text: &str) -> String {
     format!("{h:016x}")
 }
 
-/// 帳本的一筆：對話編號、協定、指令，加上「上次送出的開場說明的指紋」（舊帳本沒有這欄＝空字串＝缺）
-type Entry = (String, String, String, String);
+/// 帳本的一筆。「上次送出的開場說明的指紋」與固定編號鍵，舊帳本沒有這欄＝空字串
+#[derive(Clone)]
+struct Entry {
+    session_id: String,
+    protocol: String,
+    command: String,
+    preamble_fp: String,
+    worker_id: String,
+}
 
-/// 每個工作者的 session id 存 WORK_DIR/acp-workers.json（重啟後 resume 同一段對話）。指令或協定換了就不沿用。
+impl Entry {
+    /// 這一筆可以給這個設定沿用嗎：協定、指令、固定編號鍵都相同。同名另開的是另一位（編號鍵不同），不接回舊對話（#2479）
+    fn fits(&self, cfg: &WorkerCfg) -> bool {
+        self.protocol == cfg.protocol && self.command == cfg.command && self.worker_id == cfg.worker_id
+    }
+}
+
+/// 每個工作者的 session id 存 WORK_DIR/acp-workers.json（重啟後 resume 同一段對話）。指令、協定或固定編號鍵換了就不沿用。
 /// 每筆另存 `preamble_fp`（#2351）：上次成功送出的開場說明全文的指紋；接回舊對話時，指紋缺或跟這次要送的不同就重送開場說明，
-/// 免得舊對話裡還留著「你目前是唯讀的」之類過時的說明。檔案版本不變：多一個欄位，舊版用戶端讀檔時不認得就略過
+/// 免得舊對話裡還留著「你目前是唯讀的」之類過時的說明。檔案版本不變：多出來的欄位，舊版用戶端讀檔時不認得就略過
 pub struct Store {
     file: std::path::PathBuf,
-    state: Mutex<HashMap<String, Entry>>, // name -> (session_id, protocol, command, preamble_fp)
+    state: Mutex<HashMap<String, Entry>>, // name -> 帳本的一筆
     log: Log,
 }
 impl Store {
@@ -154,7 +168,7 @@ impl Store {
                 Ok(v) => {
                     for (k, s) in v.get("workers").and_then(|w| w.as_object()).into_iter().flatten() {
                         let g = |f: &str| s.get(f).and_then(|x| x.as_str()).unwrap_or("").to_string();
-                        state.insert(k.clone(), (g("session_id"), g("protocol"), g("command"), g("preamble_fp")));
+                        state.insert(k.clone(), Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp"), worker_id: g("worker_id") });
                     }
                 }
                 Err(e) => log(format!("acp-workers.json 讀不了，當作沒有：{e}")),
@@ -165,33 +179,24 @@ impl Store {
         Arc::new(Store { file, state: Mutex::new(state), log })
     }
     pub fn get(&self, cfg: &WorkerCfg) -> String {
-        match self.state.lock().unwrap().get(&cfg.name) {
-            Some((id, p, c, _)) if *p == cfg.protocol && *c == cfg.command => id.clone(),
-            _ => String::new(),
-        }
+        self.state.lock().unwrap().get(&cfg.name).filter(|e| e.fits(cfg)).map(|e| e.session_id.clone()).unwrap_or_default()
     }
-    /// 上次成功送出的開場說明的指紋；沒有這一筆、指令或協定換了、舊帳本沒這欄，都是空字串（＝缺）
+    /// 上次成功送出的開場說明的指紋；沒有這一筆、指令、協定或固定編號鍵換了、舊帳本沒這欄，都是空字串（＝缺）
     pub fn preamble_fp(&self, cfg: &WorkerCfg) -> String {
-        match self.state.lock().unwrap().get(&cfg.name) {
-            Some((_, p, c, fp)) if *p == cfg.protocol && *c == cfg.command => fp.clone(),
-            _ => String::new(),
-        }
+        self.state.lock().unwrap().get(&cfg.name).filter(|e| e.fits(cfg)).map(|e| e.preamble_fp.clone()).unwrap_or_default()
     }
-    /// 記對話編號。編號沒變（同協定、同指令）就保留指紋；換了新對話，指紋清空（新對話還沒收過開場說明）
+    /// 記對話編號。編號沒變（同協定、同指令、同固定編號鍵）就保留指紋；換了新對話，指紋清空（新對話還沒收過開場說明）
     pub fn set(&self, cfg: &WorkerCfg, id: &str) {
         let mut g = self.state.lock().unwrap();
-        let fp = match g.get(&cfg.name) {
-            Some((old, p, c, fp)) if old == id && *p == cfg.protocol && *c == cfg.command => fp.clone(),
-            _ => String::new(),
-        };
-        g.insert(cfg.name.clone(), (id.to_string(), cfg.protocol.clone(), cfg.command.clone(), fp));
+        let fp = g.get(&cfg.name).filter(|e| e.session_id == id && e.fits(cfg)).map(|e| e.preamble_fp.clone()).unwrap_or_default();
+        g.insert(cfg.name.clone(), Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp, worker_id: cfg.worker_id.clone() });
         self.persist(&g);
     }
     /// 開場說明成功送出後記下指紋。這個工作者在帳本裡沒有對話編號（沒有這一筆）就不記
     pub fn set_preamble_fp(&self, cfg: &WorkerCfg, fp: &str) {
         let mut g = self.state.lock().unwrap();
-        if let Some(e) = g.get_mut(&cfg.name).filter(|e| e.1 == cfg.protocol && e.2 == cfg.command && e.3 != fp) {
-            e.3 = fp.to_string();
+        if let Some(e) = g.get_mut(&cfg.name).filter(|e| e.fits(cfg) && e.preamble_fp != fp) {
+            e.preamble_fp = fp.to_string();
             self.persist(&g);
         }
     }
@@ -203,7 +208,7 @@ impl Store {
     fn write(&self, g: &HashMap<String, Entry>) -> std::io::Result<()> {
         let workers: serde_json::Map<String, serde_json::Value> = g
             .iter()
-            .map(|(k, (i, p, c, fp))| (k.clone(), serde_json::json!({ "session_id": i, "protocol": p, "command": c, "preamble_fp": fp, "updated": now_ms() })))
+            .map(|(k, e)| (k.clone(), serde_json::json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "worker_id": e.worker_id, "updated": now_ms() })))
             .collect();
         let text = serde_json::json!({ "version": 1, "workers": workers }).to_string();
         crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::STATE)

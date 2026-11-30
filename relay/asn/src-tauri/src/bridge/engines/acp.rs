@@ -8,7 +8,7 @@ use super::acp_config::{load_workers_config, WorkerCfg};
 use super::acp_policy::{describe_acp_request, WorkerError};
 use super::acp_worker::{Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit};
 use super::rpc::RpcError;
-use super::{acp_clean_env, BoxFut, Engine, EngineCtx, EngineEvent};
+use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent};
 use crate::bridge::mail::{head_reply, wants_reply};
 use crate::bridge::roster::Window;
 use serde_json::Value;
@@ -379,13 +379,19 @@ impl AcpEngine {
                     continue;
                 }
             };
-            let r = pq::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| {
-                let cwd = cfg.cwd.display().to_string();
-                self.add_partner(cfg, req.model.is_some()).map(|_| cwd)
+            let r = pq::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|mut cfg| {
+                // 開新夥伴＝新建：這裡才給固定編號鍵（#2479）。build_cfg 也用在重啟建回與接手的底，不在那裡給
+                cfg.worker_id = new_worker_id();
+                let made = (cfg.cwd.display().to_string(), cfg.worker_id.clone());
+                self.add_partner(cfg, req.model.is_some()).map(|_| made)
             });
             match r {
-                Ok(cwd) => {
-                    pq::remember(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &req.name, &req.profile, &cwd);
+                Ok((cwd, worker_id)) => {
+                    if let Err(e) = pq::remember(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &req.name, &req.profile, &cwd, &worker_id) {
+                        self.ctx.log(format!("acp: partner roster not saved, this worker will not survive a restart: {e}"));
+                        // 手機等端看到的是白話；原因原文在上面那一行 log
+                        pq::record_failure(&self.ctx.work_dir, &req.name, &req.profile, "夥伴開起來了，但沒能存進名冊，重開 ASN 後它不會回來；重開後請再開一次。原因記在那台電腦的記錄裡");
+                    }
                     changed = true;
                 }
                 Err(e) => {
@@ -508,10 +514,11 @@ impl Engine for AcpEngine {
             self.ctx.log(line);
         }
         // 開新夥伴開出過的背景工作者：重啟後依 profile 重建（重驗授權與指令；現在不成立的留在名冊裡、記 log、不啟動）
-        for (name, profile, cwd) in super::partner_queue::read_partners(&self.ctx.work_dir.join(super::partner_queue::PARTNERS_FILE)) {
+        for (name, profile, cwd, worker_id) in super::partner_queue::read_partners(&self.ctx.work_dir.join(super::partner_queue::PARTNERS_FILE)) {
             let req = super::partner_queue::Req { profile, name: name.clone(), cwd, model: None };
             let env = self.queue_env.lock().unwrap().clone();
-            match super::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| self.add_partner(cfg, false)) {
+            // 固定編號鍵沿用名冊裡記的（舊筆沒有就是空的，不補）
+            match super::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| self.add_partner(WorkerCfg { worker_id, ..cfg }, false)) {
                 Ok(()) => {}
                 Err(e) => self.ctx.log(format!("acp: 重啟後沒能建回背景工作者「{name}」：{e}")),
             }
@@ -522,7 +529,7 @@ impl Engine for AcpEngine {
         }
         // 接手過的專屬工作者（使用者在終端機開的 grok 的對話）：重啟後建回來，對話編號已在帳本裡
         {
-            for (name, sid, cwd) in super::acp_admin::read_adopted(&self.ctx.work_dir.join(ADOPTED_FILE)) {
+            for (name, sid, cwd, worker_id) in super::acp_admin::read_adopted(&self.ctx.work_dir.join(ADOPTED_FILE)) {
                 if self.workers.lock().unwrap().iter().any(|(n, _)| *n == name) {
                     continue;
                 }
@@ -541,13 +548,25 @@ impl Engine for AcpEngine {
                         }
                     }
                 };
-                let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, &cwd));
+                // 重啟建回來的不是新夥伴：固定編號鍵換回名冊裡記的（舊筆沒有就是空的，不補）；要在記帳本之前
+                let cfg = Arc::new(WorkerCfg { worker_id, ..super::grok_adopt::adopted_cfg(&base, &name, &cwd) });
                 store.set(&cfg, &sid);
                 let w = self.make_worker(cfg, store.clone());
                 self.workers.lock().unwrap().push((name.clone(), w.clone()));
                 w.start();
                 self.ctx.log(format!("acp: 接手的專屬工作者 {name} 啟動（載入原本的對話）"));
             }
+        }
+        // 固定編號鍵撞值（#2479；多半是手抄設定）：哪一份都不改寫，只記一行
+        let (mut seen, mut shared) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+        for (_, w) in self.workers.lock().unwrap().iter() {
+            let id = w.cfg().worker_id.clone();
+            if !id.is_empty() && !seen.insert(id.clone()) {
+                shared.insert(id);
+            }
+        }
+        if !shared.is_empty() {
+            self.ctx.log(format!("acp: {} worker_id value(s) shared by more than one worker (files left unchanged)", shared.len()));
         }
     }
 

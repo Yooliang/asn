@@ -166,6 +166,15 @@ pub fn cleanup_orphans(work_dir: &Path, self_pid: u32, table: &HashMap<u32, u32>
     logs
 }
 
+// ---- 內建通道夥伴的固定編號鍵 --------------------------------------------------------------------
+
+/// 新建內建通道夥伴時給的固定編號鍵（#2479）：20 個十六進位字元亂數，不由名字推導。只在新建那一刻呼叫（開新夥伴、接手）
+fn new_worker_id() -> String {
+    let mut b = [0u8; 10];
+    getrandom::fill(&mut b).expect("系統亂數不可用");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
 // ---- 子程序環境 ---------------------------------------------------------------------------------
 
 /// ACP agent 的子程序環境：白名單，不繼承任何金鑰（*_API_KEY、*_TOKEN、*SECRET* 一律不帶）。
@@ -411,6 +420,13 @@ mod tests {
 
     fn kv(v: &[(&str, &str)]) -> Vec<(String, String)> {
         v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    #[test]
+    fn _2479_c2_新的固定編號是二十個十六進位字元_兩次不同() {
+        let (a, b) = (new_worker_id(), new_worker_id());
+        assert!([&a, &b].iter().all(|x| x.len() == 20 && x.chars().all(|c| c.is_ascii_hexdigit())), "{a} {b}");
+        assert_ne!(a, b);
     }
 
     #[test]
