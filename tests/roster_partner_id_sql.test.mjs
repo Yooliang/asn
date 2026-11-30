@@ -36,7 +36,7 @@ test('靜態：回復檔改回去的四支函式逐字＝上一版', () => {
   }
 })
 
-test('靜態：兩邊都在交易內；函式都是 security definer 加空 search_path；只加欄位、不刪列、不轉換資料', () => {
+test('靜態：兩邊都在交易內；函式都是 security definer 加空 search_path；結構只加欄位、套用時不刪列不轉換資料', () => {
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m) }
   const heads = [...code(mig).matchAll(/create or replace function [\s\S]*?\bas \$function\$/gi)].map(m => m[0])
   assert.equal(heads.length, 7)
@@ -165,7 +165,7 @@ test('舊名在 7 天轉寄期內，名單列不會因此拿到改名那位的�
   assert.equal(await one(db, `relay.partner_resolve($1, '甲', true)`, [PC]), null)
 })
 
-test('名單回應以存下來的值為準；沒存值的舊列照目前名字現查；別台或不存在的編號當作沒有', { skip }, async () => {
+test('名單回應：存的值相符才採用；沒值、過期、別台或不存在的值照目前名字現查', { skip }, async () => {
   const db = await boot()
   await partner(db, P(1), PC, '甲')
   await partner(db, P(2), PC, '乙')
@@ -176,15 +176,133 @@ test('名單回應以存下來的值為準；沒存值的舊列照目前名字�
   const set = (name, id) => db.query(`update relay.roster set partner_id = $3 where node = $1 and name = $2`, [PC, name, id])
   await set('甲', null)
   assert.deepEqual(await listed(db), { 甲: P(1), 乙: P(2) }, '舊列沒有值：現查')
-  await set('甲', P(2))
-  const a = (await member(db)).agents.find(x => x.name === '甲')
-  assert.equal(a.partner_id, P(2), '以存下來的值為準')
-  assert.ok(a.last_active_at && a.avatar_updated_at && a.archived, '最後活動、頭像、封存跟著同一個編號')
-  for (const bad of [P(3), P(99)]) {
-    await set('甲', bad)
+  // 存的是這台另一位夥伴（過期）、別台的、不存在的：都照目前名字現查；最後活動、頭像、封存跟著現查到的那位
+  for (const stale of [P(2), P(3), P(99)]) {
+    await set('甲', stale)
     const x = (await member(db)).agents.find(y => y.name === '甲')
-    assert.deepEqual([x.partner_id, x.last_active_at, x.avatar_updated_at, x.archived], [null, null, null, false], bad)
+    assert.deepEqual([x.partner_id, x.last_active_at, x.avatar_updated_at, x.archived], [P(1), null, null, false], stale)
   }
+  const b = (await member(db)).agents.find(x => x.name === '乙')
+  assert.equal(b.partner_id, P(2))
+  assert.ok(b.last_active_at && b.avatar_updated_at && b.archived, '最後活動、頭像、封存跟著同一個編號')
+})
+
+test('改名或指定接班後名單列還存著舊值（重算沒碰到那一列）：回應仍是現在的夥伴', { skip }, async () => {
+  const db = await boot()
+  await roster(db, ['甲', '乙'])
+  await roster(db, ['甲'], BRIDGE)
+  const r = await sync(db, [w('甲', 1), w('乙', 2)])
+  const [A, B] = [idOf(r, '甲'), idOf(r, '乙')]
+  // 拿掉重算用的 trigger，讓存的值停在變動之前
+  await db.exec('drop trigger partners_refresh_roster on relay.partners')
+  await sync(db, [w('乙', 1), w('甲', 2)])
+  assert.deepEqual(await stored(db), { 甲: A, 乙: B }, '存的值是舊的')
+  assert.deepEqual(await listed(db), { 甲: B, 乙: A })
+  // 改名走掉、名字沒人用：舊值不再回
+  await sync(db, [w('丙', 1), w('甲', 2)])
+  assert.deepEqual(await listed(db), { 甲: B, 乙: null })
+  // 離線列同一套
+  await db.query(`update relay.roster set seen_at = now() - interval '1 hour' where node = $1`, [PC])
+  assert.equal((await member(db)).offline_agents.length, 2)
+  assert.deepEqual(await listed(db), { 甲: B, 乙: null })
+  // 指定接班：新視窗併進前任後，列上存的仍是被併掉的編號
+  await partner(db, P(1), PC, '前任')
+  await roster(db, ['新窗'])
+  const fresh = idOf(await sync(db, [w('新窗', 9)]), '新窗')
+  await db.query(`update relay.roster set partner_id = $2 where node = $1 and name = '新窗'`, [PC, fresh])
+  assert.equal((await one(db, `public.asn_relay_partner_succeed($1::uuid, $2, $3, $4, $5)`, [U1, PC, P(1), PC, '新窗'])).ok, true)
+  assert.deepEqual(await stored(db), { 新窗: fresh })
+  assert.deepEqual(await listed(db), { 新窗: P(1) })
+})
+
+// 喚醒用的節點狀態：開放遠端開視窗、節點在線
+const openLauncher = db => db.query(`update relay.nodes set launcher = '{}'::jsonb, last_seen_at = now() where id = $1`, [PC])
+// 依名字接回（喚醒）：回傳拒絕原因，或這次要接回的 session
+const resume = async (db, name) => {
+  const r = await one(db, `public.asn_relay_partner_op($1, $2::uuid, $1, $3, 'resume', null, null, null)`, [PC, U1, name])
+  if (r.error) return r.error
+  return (await rows(db, `select session_id from relay.partner_ops where id = $1`, [r.id]))[0].session_id
+}
+const holders = async (db, s) => ({
+  current: (await rows(db, `select partner_id from relay.partners where node = $1 and current_session = $2 order by 1`, [PC, S(s)])).map(r => r.partner_id),
+  history: (await rows(db, `select s.partner_id from relay.partner_sessions s join relay.partners p using (partner_id) where p.node = $1 and s.session_id = $2 order by 1`, [PC, S(s)])).map(r => r.partner_id),
+})
+// A 的對話是 1、B 的對話是 2（B 也用過 3）；之後一個視窗帶著 B 的目前對話宣告自己是 A，B 不在這一批
+async function takeover(db) {
+  const r = await sync(db, [w('甲', 1), w('乙', 3)])
+  const [A, B] = [idOf(r, '甲'), idOf(r, '乙')]
+  await sync(db, [w('甲', 1), w('乙', 2)])
+  await sync(db, [w('丙', 2, A)])
+  return { A, B }
+}
+
+test('宣告帶走一段對話：只剩宣告的那位持有；原持有者的目前對話清空、這段紀錄拿掉，其他紀錄保留', { skip }, async () => {
+  const db = await boot()
+  const { A, B } = await takeover(db)
+  assert.deepEqual(await holders(db, 2), { current: [A], history: [A] })
+  assert.deepEqual(await rows(db, `select current_name, current_session from relay.partners where partner_id = $1`, [B]), [{ current_name: '乙', current_session: null }])
+  assert.deepEqual((await holders(db, 3)).history, [B])
+})
+
+test('宣告帶走一段對話之後，依名字接回原持有者不會拿到那段對話', { skip }, async () => {
+  const db = await boot()
+  await takeover(db)
+  await openLauncher(db)
+  assert.equal(await resume(db, '乙'), 'no_session')
+  assert.equal(await resume(db, '丙'), S(2))
+  // 舊名（7 天內）依名字接回：拿到的是改名那位現在的對話
+  await db.query(`update relay.partner_ops set status = 'failed'`)
+  assert.equal(await resume(db, '甲'), S(2))
+})
+
+test('宣告帶走一段對話之後，沒宣告的同步仍認給宣告的那位（原持有者更新時間較新也一樣）', { skip }, async () => {
+  const db = await boot()
+  const { A, B } = await takeover(db)
+  await db.query(`update relay.partners set updated_at = now() + interval '1 hour' where partner_id = $1`, [B])
+  assert.equal(idOf(await sync(db, [w('丁', 2)]), '丁'), A)
+  assert.equal(await nameOf(db, B), '乙')
+})
+
+test('宣告帶走一段對話之後，這段對話回報 released：只有宣告的那位讓出名字', { skip }, async () => {
+  const db = await boot()
+  const { A, B } = await takeover(db)
+  await sync(db, [{ released: true, session_id: S(2) }])
+  assert.deepEqual([await nameOf(db, A), await nameOf(db, B)], [null, '乙'])
+})
+
+test('同一批裡宣告的夥伴沒帶對話、別的視窗帶著它的對話：對話歸那個視窗的夥伴，只剩一位持有', { skip }, async () => {
+  const db = await boot()
+  const A = idOf(await sync(db, [w('甲', 1)]), '甲')
+  const r = await sync(db, [w('甲', null, A), w('乙', 1)])
+  const other = idOf(r, '乙')
+  assert.notEqual(other, A)
+  assert.deepEqual(await holders(db, 1), { current: [other], history: [other] })
+})
+
+test('沒有任何認得的宣告時不做清理：兩位都記著同一段對話的舊資料原樣保留', { skip }, async () => {
+  const run = async db => {
+    await partner(db, P(1), PC, '甲')
+    await partner(db, P(2), PC, '乙')
+    for (const id of [P(1), P(2)]) {
+      await db.query(`update relay.partners set current_session = $2 where partner_id = $1`, [id, S(1)])
+      await db.query(`insert into relay.partner_sessions(partner_id, session_id) values ($1, $2)`, [id, S(1)])
+    }
+    await sync(db, [w('甲', 1)])
+    await sync(db, [w('甲', 1, P(99))]) // 不認的宣告也一樣
+    return holders(db, 1)
+  }
+  const before = await run(await boot(f => f < F))
+  assert.deepEqual(before, { current: [P(1), P(2)], history: [P(1), P(2)] })
+  assert.deepEqual(await run(await boot()), before)
+})
+
+test('宣告造成改名加換對話：群組成員跟著改成新名字（成員鍵、顯示名）', { skip }, async () => {
+  const db = await boot()
+  const A = idOf(await sync(db, [w('甲', 1)]), '甲')
+  await db.query(`insert into relay.rooms(id, tenant_id, name, created_by) values ('room1', $1, '群', $2)`, [T1, `${PH}~sender`])
+  await db.query(`insert into relay.room_members(room_id, member, display_name, role) values ('room1', $1, '甲', 'member')`, [`${PC}~甲`])
+  assert.equal(idOf(await sync(db, [w('乙', 2, A)]), '乙'), A)
+  assert.deepEqual(await rows(db, `select member, display_name from relay.room_members where room_id = 'room1'`), [{ member: `${PC}~乙`, display_name: '乙' }])
 })
 
 test('指定接班與刪除夥伴之後，名單列跟著更新', { skip }, async () => {

@@ -5,10 +5,12 @@
 -- 順序：要退到更早的版本時，本檔最先跑，再跑 20261130300000、20261129500000、20261123120000 的回復檔。
 --   之後的 migration 若用到 relay.roster.partner_id 或三個參數的 partner_resolve，先回復那幾支。relay 函式不必先換（舊函式忽略多的欄位）。
 -- 拿掉的欄位只放算得出來的值（名單下一次回報就是新的一份）；其他資料不動。
+-- 本張生效期間帶宣告的同步拿掉的對話紀錄、清空的目前對話不會復原。
 begin;
 
-drop trigger if exists partners_refresh_roster on relay.partners;
+-- 先鎖名單表、再鎖夥伴表（和名單回報同一個順序）
 drop trigger if exists roster_fill_partner on relay.roster;
+drop trigger if exists partners_refresh_roster on relay.partners;
 drop function if exists relay.partners_refresh_roster();
 drop function if exists relay.roster_refresh_partners(text);
 drop function if exists relay.roster_fill_partner();

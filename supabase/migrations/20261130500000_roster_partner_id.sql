@@ -4,14 +4,17 @@
 --     先刪舊簽章再建新簽章（直接建會變成同名兩支、兩個參數的呼叫分不出要叫哪一支）。名字換夥伴編號仍只有這一支。
 --  3. 名單列的夥伴編號由資料庫填：寫入名單列時（trigger）與夥伴資料新增、刪除、改名、換節點時（trigger）各算一次，只認目前的名字。
 --     夥伴資料裡沒有這個名字的列是空的。後者重算時跳過別的交易鎖著的列（不互等），那幾列由名單下一次回報算出。
---  4. asn_relay_list 的 partner_id（與跟著它的最後活動時間、頭像時間、封存旗標）以名單列存的值為準；
---     沒有存值的列照原本的目前名字規則現查。存的編號不是這台節點的夥伴就當作沒有。其餘照上一版（20261123120000）。
+--  4. asn_relay_list 的 partner_id（與跟著它的最後活動時間、頭像時間、封存旗標）：名單列存的值只在那位夥伴是這台節點的、
+--     而且目前名字就是這一列的名字時採用；其餘（沒存值、存的值過期或不屬於這台）照目前名字現查。其餘照上一版（20261123120000）。
 --  5. asn_relay_partner_sync_core 的每個視窗可以多帶 partner_id（宣告這個視窗是哪位夥伴）。
 --     只認：格式正確、是呼叫節點的夥伴、這一批裡只有一個視窗宣告它、那個視窗沒有因為同名或同一段對話重複而被跳過。
 --     其餘情形當作沒宣告（那一筆照原本的 session、名字規則處理，不丟掉、整批照收）。
---     認的視窗先處理；沒宣告的視窗不會用 session 拿走別人宣告的夥伴。沒有任何視窗宣告時，行為與上一版（20261129500000）相同。
+--     認的視窗先處理；沒宣告的視窗不會用 session 拿走別人宣告的夥伴。
+--     這一批有認得的宣告時，每個處理到的視窗帶的對話只留在它那位夥伴身上：同節點其他夥伴的這段對話紀錄（partner_sessions）刪掉、
+--     目前對話是它的清空。沒有任何認得的宣告時，行為與上一版（20261129500000）相同。
 --  6. relay.mail_of_partner：信上沒記收件夥伴、而收件名或要比的夥伴編號是空的，直接回 false、不查名字。結果與上一版相同。
--- 只加欄位、參數、函式與 trigger：不改主鍵、不刪列刪欄、不轉換既有資料。security definer、search_path、權限照原函式。
+-- 結構只加欄位、參數、函式與 trigger：不改主鍵、不刪欄、套用時不轉換、不刪任何既有資料（第 5 點的清理只在之後帶宣告的同步發生）。
+-- security definer、search_path、權限照原函式。
 -- 部署順序：先本 migration、再 relay 函式。舊 relay 函式不轉 partner_id，行為與現在相同。
 -- 回復：supabase/sql/rollback/20261130500000_roster_partner_id_down.sql（要在 20261130300000 的回復檔之前跑）
 begin;
@@ -76,9 +79,12 @@ create or replace function relay.roster_refresh_partners(p_node text)
  security definer
  set search_path to ''
 as $function$
+  -- 先鎖並算好（materialized：這一段只跑一次），再更新
+  with x as materialized (
+    select s.ctid as row_id, relay.partner_resolve(s.node, s.name, true) as pid
+      from relay.roster s where s.node = p_node for update skip locked)
   update relay.roster r set partner_id = x.pid
-    from (select s.ctid as row_id, relay.partner_resolve(s.node, s.name, true) as pid
-            from relay.roster s where s.node = p_node for update skip locked) x
+    from x
     where r.ctid = x.row_id and r.node = p_node and r.partner_id is distinct from x.pid;
 $function$;
 revoke all on function relay.roster_refresh_partners(text) from public, anon, authenticated;
@@ -143,7 +149,9 @@ AS $function$
                                    or a.key = pt.partner_id))) order by r.name)
       from relay.roster r
       left join lateral (select p.partner_id, p.last_active_at, p.avatar, p.avatar_updated_at from relay.partners p
-                           where p.partner_id = coalesce(r.partner_id, relay.partner_resolve(r.node, r.name, true)) and p.node = n.id) pt on true
+                           where p.node = n.id and p.partner_id = coalesce(
+                             (select s.partner_id from relay.partners s where s.partner_id = r.partner_id and s.node = n.id and s.current_name = r.name),
+                             relay.partner_resolve(r.node, r.name, true))) pt on true
       where r.node = n.id and r.seen_at > now() - relay.online_window()
     ), '[]'::jsonb),
     'offline_agents', coalesce((
@@ -158,7 +166,9 @@ AS $function$
                                    or a.key = pt.partner_id))) order by r.name)
       from relay.roster r
       left join lateral (select p.partner_id, p.last_active_at, p.avatar, p.avatar_updated_at from relay.partners p
-                           where p.partner_id = coalesce(r.partner_id, relay.partner_resolve(r.node, r.name, true)) and p.node = n.id) pt on true
+                           where p.node = n.id and p.partner_id = coalesce(
+                             (select s.partner_id from relay.partners s where s.partner_id = r.partner_id and s.node = n.id and s.current_name = r.name),
+                             relay.partner_resolve(r.node, r.name, true))) pt on true
       where r.node = n.id and r.seen_at <= now() - relay.online_window() and r.seen_at > now() - interval '30 days'
     ), '[]'::jsonb),
     'asn', coalesce((
@@ -334,6 +344,16 @@ begin
         where s.partner_id = v_pid and s.ended_at is not null and s.session_id not in (
           select s2.session_id from relay.partner_sessions s2 where s2.partner_id = v_pid
           order by s2.started_at desc, s2.session_id limit 50);
+    end if;
+
+    -- #2479 B2：這一批有認得的宣告時，一段對話只留在這一位身上（宣告可以讓視窗落到原本沒記著這段對話的夥伴）。
+    -- 同節點其他夥伴的這段紀錄刪掉：規則 1 不看 ended_at，只標結束之後仍可能依更新時間認回去。
+    -- 他們的目前對話若是這段也清掉（喚醒用的是這一欄）。不碰 updated_at。沒有任何認得的宣告時不做
+    if w.sess is not null and cardinality(v_claimed) > 0 then
+      delete from relay.partner_sessions s using relay.partners p
+        where s.partner_id = p.partner_id and p.node = p_node and s.session_id = w.sess and p.partner_id <> v_pid;
+      update relay.partners set current_session = null
+        where node = p_node and current_session = w.sess and partner_id <> v_pid;
     end if;
 
     -- 引擎與模型有帶且不同才更新；其餘只在超過 1 分鐘沒動時碰一下 updated_at（重複回報不產生寫入）
