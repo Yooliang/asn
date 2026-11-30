@@ -289,9 +289,12 @@ mod tests {
     #[test]
     fn 守門_對照表只有一個寫入口() {
         // H4b：寫入要帶世代（`write_for`），橋真的停了由 `Manager::stop` 清空（`invalidate`，mod.rs 一處）
-        let got = counts(&["replace_name_map(", "name_map.write(", "name_map.write_for(", "names.write(", "names_arc().write(", "names.invalidate("]);
+        let got = counts(&["replace_name_map(", "name_map.write(", "name_map.write_for(", "names.write(", "names_arc().write(", ".invalidate("]);
         let want = expect(&[("bridge/core/names.rs", 4), ("bridge/mod.rs", 1)]);
         assert_eq!(got, want, "對照表的寫入處變了：只准 core/names.rs 的 replace_name_map 寫；其他地方只讀共用的那一份");
+        // 世代只有 Core 換上共用表時領（`.claim(` 在 bridge 內只准 core/names.rs 一處；別的 claim 是別的東西：搶位、開窗登記、型號查詢）
+        let claims: BTreeMap<String, usize> = counts(&[".claim("]).into_iter().filter(|(f, _)| f == "bridge/mod.rs" || f.starts_with("bridge/core")).collect();
+        assert_eq!(claims, expect(&[("bridge/core/names.rs", 1)]), "領世代（claim）的地方變了：只准 Core::share_names 一處");
     }
 
     /// G8（#2498 3c-2）：「同一個視窗一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵只准經 `lock_key`，
@@ -371,6 +374,181 @@ mod tests {
         let raw_member = counts(&["rooms::member_window("]);
         let want = expect(&[("bridge/core.rs", 4), ("bridge/core/names.rs", 1), ("bridge/core/quota.rs", 1)]);
         assert_eq!(raw_member, want, "直接取群組成員原字串的地方變了：找視窗請改用 member_target；只准變少（剩下的是對後台讀群組的 as_agent）");
+    }
+
+    /// 一個 `#[tauri::command]`：命令名、參數（名字, 型別）、本體
+    struct Cmd {
+        name: String,
+        params: Vec<(String, String)>,
+        body: String,
+    }
+
+    /// 掃出 lib.rs 正式碼裡每個 `#[tauri::command]` 之後的第一個 fn（中間的 `#[allow]` 等屬性不影響）
+    fn tauri_commands(src: &str) -> Vec<Cmd> {
+        let mut out = Vec::new();
+        let mut from = 0;
+        while let Some(i) = src[from..].find("#[tauri::command]") {
+            let start = from + i + "#[tauri::command]".len();
+            from = start;
+            let rest = &src[start..];
+            let at = rest.find("fn ").expect("#[tauri::command] 後面找不到 fn");
+            let after = &rest[at + 3..];
+            let name: String = after.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            let open = after.find('(').expect("命令沒有參數括號");
+            let mut depth = 0i32;
+            let mut close = None;
+            for (k, c) in after[open..].char_indices() {
+                match c {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            close = Some(open + k);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let close = close.unwrap_or_else(|| panic!("{name} 的參數括號沒有配對"));
+            // 參數：最外層的逗號切開（型別裡的 <>、()、[] 不切）
+            let (mut parts, mut cur, mut d) = (Vec::new(), String::new(), 0i32);
+            for c in after[open + 1..close].chars() {
+                match c {
+                    '<' | '(' | '[' => d += 1,
+                    '>' | ')' | ']' => d -= 1,
+                    _ => {}
+                }
+                if c == ',' && d == 0 {
+                    parts.push(std::mem::take(&mut cur));
+                } else {
+                    cur.push(c);
+                }
+            }
+            parts.push(cur);
+            let params = parts
+                .iter()
+                .filter(|p| !p.trim().is_empty())
+                .map(|p| {
+                    let (n, t) = p.split_once(':').unwrap_or_else(|| panic!("{name} 的參數看不懂：{p}"));
+                    (n.trim().to_string(), t.trim().to_string())
+                })
+                .collect();
+            let b0 = close + after[close..].find('{').unwrap_or_else(|| panic!("{name} 沒有本體"));
+            let mut depth = 0usize;
+            let mut end = None;
+            for (k, c) in after[b0..].char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = Some(b0 + k + 1);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let end = end.unwrap_or_else(|| panic!("{name} 的大括號沒有配對"));
+            out.push(Cmd { name, params, body: after[b0..end].to_string() });
+        }
+        out
+    }
+
+    /// 判斷規則：參數「帶夥伴名字」＝ ① 參數名是 `name`／`partner`／`agent`／`predecessor`／`window`，型別含 `String`
+    /// （`tauri::WebviewWindow`、`State<…>`、`AppHandle` 這類框架物件不算）；或 ② 型別名以 `Req` 結尾（請求結構，裡面可能有 name 欄位）。
+    /// `Value` 型別的 `body`／`payload` 不掃（送去後台的原始內容，名字一律是名單上的名字）
+    fn carries_partner_name(ident: &str, ty: &str) -> bool {
+        let t = ty.replace(' ', "");
+        if t.contains("State<") || t.contains("WebviewWindow") || t.contains("AppHandle") {
+            return false;
+        }
+        (["name", "partner", "agent", "predecessor", "window"].contains(&ident) && t.contains("String")) || t.rsplit("::").next().is_some_and(|l| l.ends_with("Req"))
+    }
+
+    /// G12（#2498 H4b）：前端命令入口的夥伴名字都要登記——要換成現名，或不換並寫理由。
+    /// 掃 lib.rs 所有 `#[tauri::command]`，參數帶夥伴名字的（規則見 `carries_partner_name`）一定要在下面兩份表之一，
+    /// 新增命令漏了登記就紅；登記的命令必須真的存在、真的帶名字（不留過期項）；
+    /// 要換的本體要有指定的字樣（`raw_name(`，主控台請求再加 `.with_session_name(`），不換的本體不准呼叫 `raw_name(`
+    #[test]
+    fn 守門_前端命令的夥伴名字都登記了要換或不換() {
+        // 要換：下游拿名字去比 sessions 檔的現名。(命令, 本體必須出現的字樣)
+        const CONVERT: &[(&str, &[&str])] = &[
+            ("partner_repo", &["raw_name("]),
+            ("subagents_query", &["raw_name("]),
+            ("tasks_query", &["raw_name("]),
+            ("partner_console_query", &["raw_name(", ".with_session_name("]),
+            ("partner_console_set", &["raw_name(", ".with_session_name("]),
+            ("model_switch_query", &["raw_name("]),
+            ("model_switch_run", &["raw_name("]),
+            ("compact_handoff_request", &["raw_name("]),
+        ];
+        // 不換：(命令, 理由)。理由要寫「下游比的是什麼」或「根本不是夥伴視窗的名字」
+        const KEEP: &[(&str, &str)] = &[
+            ("partner_launch_local", "開新夥伴，名字是新名字；同名檢查在 live_partner_pid／bring_partner_to_front 內經共用對照表換算（現名、ASN 用的名字任一個相同都算）"),
+            ("partner_permission_prompt", "內部找活視窗已由 live_pid_named 兩種名字都認"),
+            ("partner_permission_choose", "內部找活視窗已由 live_pid_named 兩種名字都認"),
+            ("term_view_open", "比的是終端對照表的標題，標題記的是 ASN 用的名字"),
+            ("term_view_active", "比的是終端對照表的標題，標題記的是 ASN 用的名字"),
+            ("term_view_available", "比的是終端對照表的標題，標題記的是 ASN 用的名字"),
+            ("term_view_state", "比的是終端對照表的標題，標題記的是 ASN 用的名字"),
+            ("term_view_remote_start", "送去別台，對方用 ASN 用的名字"),
+            ("bridge_set_unaddressed_to", "存的是名單上的名字，不比 sessions"),
+            ("term_stop", "awaiting_name 是還沒上線、等人按確認的視窗，沒有 sessions 檔可比，比的是視窗標題上的名字"),
+            ("term_start", "請求只有啟動設定名與資料夾，沒有夥伴名字"),
+            ("term_send", "用終端編號找，沒有夥伴名字"),
+            ("term_read", "用終端編號找，沒有夥伴名字"),
+            ("term_status", "用終端編號找，沒有夥伴名字"),
+            ("term_rename", "用終端編號找，title 是分頁標題不是夥伴名字"),
+            ("term_answer", "用終端編號找，沒有夥伴名字"),
+            ("term_remote_offer_send", "用終端編號找，沒有夥伴名字"),
+            ("term_remote_offer_answer", "用終端編號找，沒有夥伴名字"),
+            ("term_adopt", "用程序編號與窗格編號找，沒有夥伴名字"),
+            ("term_adopt_unlock", "用終端編號找，沒有夥伴名字"),
+            ("relay_partner_avatar", "收的是夥伴編號（p_ 開頭），不是視窗名字"),
+            ("relay_room_read", "agent 是後台群組讀取用的名單上的名字，不比 sessions"),
+            ("device_rename", "改的是這台裝置的名字，不是夥伴視窗"),
+            ("relay_attachment_save", "name 是附件存檔的檔名，不是夥伴名字"),
+        ];
+        // 另外三項的命令名拆開寫：別的守門（relay.rs 掃 bridge 資料夾、term.rs 掃全 src）禁止這幾個字串出現在別的檔，
+        // 照那邊的慣例用 concat 拼，免得這份登記表自己命中它們
+        let split = |a: &str, b: &str| [a, b].concat();
+        let extra: [(String, &str); 3] = [
+            (split("partner_permission_", "answer"), "內部找活視窗已由 live_pid_named 兩種名字都認"),
+            (split("relay_partner_", "succeed"), "接班關係存在後台，用的是名單上的名字"),
+            (split("relay_chat_", "history"), "agent 是後台聊天記錄用的名單上的名字，不比 sessions"),
+        ];
+        let keep: Vec<(String, &str)> = KEEP.iter().map(|(n, w)| (n.to_string(), *w)).chain(extra).collect();
+        let (_, lib) = prod_sources().into_iter().find(|(r, _)| r == "lib.rs").expect("掃不到 lib.rs");
+        let cmds = tauri_commands(&lib);
+        assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
+        let by_name = |n: &str| cmds.iter().find(|c| c.name == n);
+        let bearing: Vec<&Cmd> = cmds.iter().filter(|c| c.params.iter().any(|(i, t)| carries_partner_name(i, t))).collect();
+        let convert_has = |n: &str| CONVERT.iter().any(|(c, _)| *c == n);
+        let keep_has = |n: &str| keep.iter().any(|(c, _)| c == n);
+        // 1. 帶夥伴名字的命令一定要登記
+        let missing: Vec<&str> = bearing.iter().map(|c| c.name.as_str()).filter(|n| !convert_has(n) && !keep_has(n)).collect();
+        assert!(missing.is_empty(), "這些命令的參數帶夥伴名字，卻沒登記要換或不換（先問下游比的是現名還是標題：現名就在入口 raw_name，否則寫進 KEEP 並說明理由）：{missing:?}");
+        // 2. 不能同時在兩份表；登記的要真的存在、真的帶名字
+        for (n, _) in CONVERT {
+            assert!(!keep_has(n), "{n} 同時在要換與不換兩份表");
+        }
+        for n in CONVERT.iter().map(|(c, _)| *c).chain(keep.iter().map(|(c, _)| c.as_str())) {
+            let c = by_name(n).unwrap_or_else(|| panic!("登記的命令 {n} 在 lib.rs 找不到（改名或刪掉了？請同步改登記表）"));
+            assert!(c.params.iter().any(|(i, t)| carries_partner_name(i, t)), "登記的命令 {n} 沒有帶夥伴名字的參數（過期的登記請刪掉）");
+        }
+        // 3. 要換的本體真的換了；不換的沒換、而且有理由
+        for (n, need) in CONVERT {
+            let body = &by_name(n).unwrap().body;
+            for s in *need {
+                assert!(body.contains(s), "{n} 入口要有 {s}（名字在入口先換成現名）");
+            }
+        }
+        for (n, why) in &keep {
+            assert!(!why.trim().is_empty(), "{n} 不換要寫理由");
+            assert!(!by_name(n).unwrap().body.contains("raw_name("), "{n} 不換：{why}；本體卻呼叫了 raw_name(");
+        }
     }
 
     /// 守門自己的前提：掃得到本體、掃得到整個 src，且 fn_body 真的切得出本體（避免空集合恆真）

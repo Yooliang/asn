@@ -506,6 +506,7 @@ fn h4a_共用對照表_對外只讀_寫入只開給橋的核心() {
     let s = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/bridge/core/shared_names.rs")).unwrap().replace("\r\n", "\n");
     assert!(s.contains("pub(in crate::bridge::core) fn write_for("), "寫入把手 write_for 只准開給 bridge::core");
     assert!(s.contains("pub(in crate::bridge) fn invalidate("), "invalidate 只准開給 bridge（Manager::stop）");
+    assert!(s.contains("pub(in crate::bridge::core) fn claim("), "claim 只准開給 bridge::core（Core::share_names）");
     assert!(!s.lines().any(|l| (l.contains("fn write_for(") || l.contains("fn invalidate(") || l.contains("fn claim(")) && l.trim_start().starts_with("pub fn")), "寫入相關的方法不准是公開的");
     assert!(s.contains("#[cfg(test)]\n    pub(crate) fn test_write("), "測試用的寫入口只在測試建置");
 }
@@ -572,21 +573,16 @@ fn h4b_開關關著_主控台請求照原名() {
     assert_eq!(resolve_pid(&Ask { engine: &req.engine, name: req.session_name(), kind: "", pid: None }, &src, &|_| true), Ok(5000));
 }
 
-/// 入口守門：這幾個命令一開頭就要經 `raw_name` 換成現名；比終端標題或後台名單名字的命令不能換
+/// `session_name` 只由入口記，不從前端收：JSON 帶了 `session_name` 也要被忽略（拿掉 `#[serde(skip)]` 會紅），
+/// 否則前端可以自己塞現名，繞過入口的換算。內部呼叫與前端沒帶時 `session_name()` 退回 `name`
 #[test]
-fn h4b_命令入口_要換的都換了_不能換的沒換() {
-    let src = include_str!("../../lib.rs");
-    let body = |f: &str| -> &str {
-        let head = format!("fn {f}(");
-        let i = src.find(&head).unwrap_or_else(|| panic!("找不到命令 {f}"));
-        &src[i..i + src[i..].find("\n}").unwrap()]
-    };
-    for f in ["partner_repo", "subagents_query", "tasks_query", "partner_console_query", "partner_console_set", "model_switch_query", "model_switch_run", "compact_handoff_request"] {
-        assert!(body(f).contains("raw_name("), "{f} 入口要先換成現名");
-    }
-    for f in ["term_view_active", "term_view_available", "term_view_state", "relay_partner_avatar", "term_view_remote_start", "bridge_set_unaddressed_to"] {
-        assert!(!body(f).contains("raw_name("), "{f} 比的是終端標題或後台名單的名字，不能換成現名");
-    }
+fn h4b_前端帶的_session_name_不收() {
+    use crate::launch::PartnerConsoleReq;
+    let req: PartnerConsoleReq = serde_json::from_value(json!({ "engine": "claude", "name": "T-甲", "session_name": "別人的視窗現名" })).unwrap();
+    assert_eq!(req.session_name, None, "前端塞進來的 session_name 要被忽略");
+    assert_eq!(req.session_name(), "T-甲", "沒記現名就用 name");
+    let out = serde_json::to_value(req.with_session_name(RAW.into())).unwrap();
+    assert!(out.get("session_name").is_none(), "也不寫出去");
 }
 
 /// 橋重啟（開關打開）：換上 Manager 那份共用表時不清空，第一輪重算之前本機視窗清單仍回 ASN 用的名字，畫面不會閃「離線」

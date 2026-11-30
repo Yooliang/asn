@@ -22,8 +22,10 @@ impl SharedNames {
         self.map.read().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// 領一個新世代（`Core` 換上這份表時呼叫）；之前領的世代從此寫不進來
+    /// 領一個新世代（`Core` 換上這份表時呼叫）；之前領的世代從此寫不進來。
+    /// 遞增在寫鎖裡做（和 `write_for`、`invalidate` 同一把）：正在寫的舊 `Core` 寫完才輪到遞增，不會出現「世代剛比對過、新世代才遞增」的空檔
     pub(in crate::bridge::core) fn claim(&self) -> u64 {
+        let _g = self.map.write().unwrap_or_else(|e| e.into_inner());
         self.generation.fetch_add(1, Ordering::SeqCst) + 1
     }
 
@@ -51,5 +53,37 @@ impl SharedNames {
     #[cfg(test)]
     pub(crate) fn test_write(&self) -> RwLockWriteGuard<'_, NameMap> {
         self.map.write().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// `claim` 的遞增在寫鎖裡：正在寫的人（持著寫鎖）還沒寫完，新世代不會先冒出來。
+    /// 若遞增搬到鎖外，新世代在舊寫入者持鎖時就生效，這支會紅
+    #[test]
+    fn h4b_claim_在寫鎖裡遞增_持著寫鎖時領不到新世代() {
+        let s = SharedNames::default();
+        let g0 = s.claim();
+        let held = s.test_write();
+        let s2 = s.clone();
+        let t = std::thread::spawn(move || s2.claim());
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(s.generation.load(Ordering::SeqCst), g0, "寫鎖還被持著：claim 要等，世代不能先遞增");
+        drop(held);
+        assert_eq!(t.join().unwrap(), g0 + 1, "鎖放掉之後才領到新世代");
+    }
+
+    #[test]
+    fn h4b_舊世代寫不進來_目前世代寫得進來() {
+        let s = SharedNames::default();
+        let old = s.claim();
+        let new = s.claim();
+        assert!(s.write_for(old).is_none(), "世代比目前舊：丟掉");
+        assert!(s.write_for(new).is_some());
+        s.invalidate();
+        assert!(s.write_for(new).is_none(), "invalidate 之後所有領過的世代都寫不進來");
     }
 }
