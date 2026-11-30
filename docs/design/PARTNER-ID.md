@@ -224,6 +224,16 @@ Node 版程式已從主線刪除（#2614），不在上面的順序裡。
 - 不要：`migrate_name_keys`、`adopt_name`。
 - 代價：「名字不合規的視窗顯示 ASN 用的名字」要到發版才上線。
 
+### 後台收夥伴編號：看畫面、權限框、等待與交接通知、頭像
+
+migration `20261130740000_term_perm_notice_partner_id.sql`。五個動作（`term_view_start`、`perm_req_create`、`waiting_notice`、`compact_notice`、`set_partner_avatar`）多收選填的 `partner_id`；沒帶照舊只用名字。
+
+- 帶了：以編號為準。格式不對回 `bad_request`；不是這台節點、同租戶、目前有名字的夥伴回 `not_found`；不退回用名字。
+- 權限框、兩支通知、頭像：名字可以不帶，帶了也不看；通知內文裡的名字是那位夥伴目前的名字。
+- 看畫面：視窗名簽在兩端的握手裡，仍必填，而且要經 `relay.partner_resolve` 換到同一個編號，對不上回 `not_found`。
+- `relay.term_views`、`relay.perm_requests` 記下編號（只帶名字時用目前的名字換，換不到是空的）；領取與列出的回應多回 `partner_id`。
+- 部署順序：migration → relay 函式。
+
 ## 測試
 
 - Edge Function：`cd supabase/functions && deno test -A _shared/partners_test.ts`（格式整理、錯誤對應、動作排在金鑰驗證之後且節點取自金鑰、規則的純函式版與解析）。

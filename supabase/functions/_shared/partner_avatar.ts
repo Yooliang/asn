@@ -2,22 +2,26 @@
 // 規則與 relay.nodes 的設備頭像相同（_shared/avatar.ts 的 checkAvatar：只收 png／webp、圖檔 ≤ 32 KB、全長 ≤ 48000 字、檔頭對得上），
 // 資料庫函式與資料表的 check 再各擋一次。節點代號一律取自已驗證的金鑰（呼叫端給），body 裡不接受指定節點。
 import { checkAvatar } from "./avatar.ts";
+import { optionalPartnerId } from "./partners.ts";
 
 export const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
 export const AGENT_MAX_CHARS = 100;
 
-export type SetRequest = { ok: true; agent: string; avatar: string | null } | { ok: false; error: string };
+/** agent：有帶 partner_id 時可以是 null（資料庫只看編號）；partner_id：選填，沒帶就沒有這個鍵 */
+export type SetRequest = { ok: true; agent: string | null; avatar: string | null; partner_id?: string } | { ok: false; error: string };
 
 export function parseSetPartnerAvatar(b: unknown): SetRequest {
   if (!b || typeof b !== "object" || Array.isArray(b)) return { ok: false, error: "bad_request" };
   const o = b as Record<string, unknown>;
-  const agent = o.agent;
+  const partner = optionalPartnerId(o.partner_id);
+  if (partner === false) return { ok: false, error: "bad_request" };
   // deno-lint-ignore no-control-regex
-  if (typeof agent !== "string" || agent.length < 1 || agent.length > AGENT_MAX_CHARS || /[\u0000-\u001f\u007f]/.test(agent)) return { ok: false, error: "bad_request" };
+  const agent = typeof o.agent === "string" && o.agent.length >= 1 && o.agent.length <= AGENT_MAX_CHARS && !/[\u0000-\u001f\u007f]/.test(o.agent) ? o.agent : null;
+  if (agent === null && !partner) return { ok: false, error: "bad_request" };
   if (!("avatar" in o)) return { ok: false, error: "bad_request" };
   const c = checkAvatar(o.avatar);
   if (!c.ok) return { ok: false, error: c.error };
-  return { ok: true, agent, avatar: c.avatar };
+  return { ok: true, agent, avatar: c.avatar, ...(partner ? { partner_id: partner } : {}) };
 }
 
 // asn_relay_set_partner_avatar 的回覆 → { status, body }
