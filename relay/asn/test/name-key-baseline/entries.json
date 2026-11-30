@@ -7,10 +7,7 @@
  "migrationCutoffNote": "版本號大於它的 migration 一律掃；切點以內、但 PR base 上沒有的 migration 也掃。唯一例外是守門上線時進行中的 #2660（20261130300000_inbox_partner_id.sql）。",
  "migrationCutoff": "20261130300000",
  "pendingNote": "守門上線時進行中的 PR 合併後會出現的處數：{ pr, rule, file, count, why }。現在的處數剛好等於 count 也算和基準一致。只准減少；併進基準後刪掉。",
- "pending": [
-  { "pr": 2660, "rule": "R7", "file": "supabase/functions/_shared/agent_inbox.ts", "count": 2, "why": "三次資料庫呼叫改成共用一組參數，少一處" },
-  { "pr": 2660, "rule": "R7", "file": "supabase/functions/_shared/agent_inbox_test.ts", "count": 21, "why": "舊呼叫參數不變的回歸斷言多六處" }
- ],
+ "pending": [],
  "rust": {
   "planned": "電腦版：relay/asn/src-tauri/src/partner/resolve.rs（尚未建立）",
   "files": []
