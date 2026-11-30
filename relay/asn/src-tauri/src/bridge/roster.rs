@@ -40,6 +40,8 @@ pub struct Window {
     /// 夥伴編號（#2479 步驟 0）：由 `partner::sessions`（對話編號 → 夥伴編號的存檔）依 session_id 補上，沒有對話編號或後台還沒認得就是 None。
     /// 只在電腦端用，不進上傳給後台的名單與 partner_sync 內容（舊後台、舊用戶端不受影響）
     pub partner_id: Option<String>,
+    /// 畫面上能不能「移除」（#2479）：只有缺固定編號鍵、寫在 agents.json 的舊筆是 false；沒帶＝true，名單只在 false 時帶 removable
+    pub removable: bool,
 }
 
 impl Window {
@@ -64,6 +66,7 @@ impl Window {
             kind: Some(crate::self_windows::KIND.into()),
             elevated: false,
             partner_id: None,
+            removable: true,
         }
     }
     pub fn is_self_pull(&self) -> bool {
@@ -75,7 +78,7 @@ impl Window {
     }
     /// Claude 視窗（由 ~/.claude/sessions 讀出）
     pub fn claude(name: &str, status: Option<String>, cwd: &str, pid: u32, updated_at: u64, session_id: Option<String>) -> Window {
-        Window { name: name.into(), status, cwd: cwd.into(), pid, updated_at, session_id, engine: "claude".into(), engine_label: None, no_fallback: false, cwd_label_override: None, detail: None, context_pct: None, mod_loaded: false, model: None, hidden: None, kind: None, elevated: false, partner_id: None }
+        Window { name: name.into(), status, cwd: cwd.into(), pid, updated_at, session_id, engine: "claude".into(), engine_label: None, no_fallback: false, cwd_label_override: None, detail: None, context_pct: None, mod_loaded: false, model: None, hidden: None, kind: None, elevated: false, partner_id: None, removable: true }
     }
     pub fn cwd_label(&self) -> String {
         if let Some(l) = &self.cwd_label_override {
@@ -540,6 +543,9 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
             }
             if let Some(k) = &w.kind {
                 o["kind"] = json!(k); // 只能自己收信的視窗（selfpull）；後台收任意小寫種類，仍是可收信的條目
+            }
+            if !w.removable {
+                o["removable"] = json!(false); // 可選欄位：畫面上移除不了（寫在 agents.json 的舊筆）；舊後台會丟掉，舊用戶端略過
             }
             o
         })

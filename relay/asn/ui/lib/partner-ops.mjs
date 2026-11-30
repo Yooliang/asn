@@ -56,6 +56,8 @@ export const REASON = {
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
   removeOnlyAcp: '「移除」只用在 ASN 內建通道的工作者；一般視窗請用「關閉視窗」，不用的夥伴可以封存',
 }
+// 寫在那台電腦 agents.json 的舊筆（名單帶 removable:false，#2479）。照領隊定的原句、比 20 字長，不放進 REASON；partner-menu.mjs 讓它整句顯示不截斷
+export const IN_CONFIG_FILE_WHY = '這一筆寫在 agents.json，請改那個檔'
 // 背景工作者（ACP）用不到的項目的說明
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
@@ -244,7 +246,8 @@ function itemReason(key, friend, engine, offline, ctx) {
     return gateReason(key, friend, ctx)
   }
   if (engine === 'acp') {
-    // 缺固定編號、沒載入的舊筆（#2479）：只有「移除」有作用；寫在那台電腦設定檔裡的，按了由電腦端回怎麼改
+    // 缺固定編號、沒載入的舊筆（#2479）：寫在那台 agents.json 的整排都不能按（含「移除」）；其他的只有「移除」有作用
+    if (friend.status === 'needs_rebuild' && friend.removable === false) return IN_CONFIG_FILE_WHY
     if (friend.status === 'needs_rebuild' && key !== 'remove') return '要重新建立：先「移除」再開新夥伴'
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
     if (offline) return `這個內建通道的工作者已離線，現在不能「${label}」`

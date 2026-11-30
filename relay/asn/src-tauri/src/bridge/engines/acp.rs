@@ -426,6 +426,7 @@ impl AcpEngine {
             kind: None,
             elevated: false,
             partner_id: None,
+            removable: true,
         }
     }
 

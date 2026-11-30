@@ -136,17 +136,21 @@ pub(super) fn unloaded_windows(loaded: &[(String, WorkerHandle)], agents_file: &
     let config = super::acp_config::load_workers_config(agents_file, work_dir).workers.into_iter()
         .filter(|c| c.worker_id.is_empty())
         .map(|c| (c.name, c.roster_engine, c.cwd.to_string_lossy().to_string(), Some(c.label)));
-    let partners = super::partner_queue::read_partners(partners_file).into_iter()
+    let partners = super::partner_queue::read_partners(partners_file);
+    let adopted = read_adopted(adopted_file);
+    let partner_rows = partners.iter()
         .filter(|p| p.3.is_empty())
-        .map(|(name, profile, cwd, _)| (name, super::partner_queue::protocol_and_roster(&profile).1.to_string(), cwd, None));
-    let adopted = read_adopted(adopted_file).into_iter()
+        .map(|(name, profile, cwd, _)| (name.clone(), super::partner_queue::protocol_and_roster(profile).1.to_string(), cwd.clone(), None));
+    let adopted_rows = adopted.iter()
         .filter(|a| a.3.is_empty())
-        .map(|(name, _, cwd, _)| (name, "grok".to_string(), cwd, None));
+        .map(|(name, _, cwd, _)| (name.clone(), "grok".to_string(), cwd.clone(), None));
     let mut out: Vec<Window> = vec![];
-    for (name, engine, cwd, label) in config.chain(partners).chain(adopted) {
+    for (name, engine, cwd, label) in config.chain(partner_rows).chain(adopted_rows) {
         if loaded.iter().any(|(n, _)| n.eq_ignore_ascii_case(&name)) || out.iter().any(|w| w.name.eq_ignore_ascii_case(&name)) {
             continue;
         }
+        // 能移除的只有名冊裡有缺鍵那一筆的（remove_unloaded 刪的就是它）；只寫在 agents.json 的不能
+        let (in_partners, in_adopted) = stale_in(&partners, &adopted, &name);
         out.push(Window {
             name,
             status: Some("needs_rebuild".into()),
@@ -166,9 +170,18 @@ pub(super) fn unloaded_windows(loaded: &[(String, WorkerHandle)], agents_file: &
             kind: None,
             elevated: false,
             partner_id: None,
+            removable: in_partners || in_adopted,
         });
     }
     out
+}
+
+/// 這個名字缺固定編號鍵的舊筆在哪份名冊裡：(「開新夥伴」名冊, 接手名冊)。兩邊都沒有＝只寫在 agents.json
+fn stale_in(partners: &[(String, String, String, String)], adopted: &[(String, String, String, String)], name: &str) -> (bool, bool) {
+    (
+        partners.iter().any(|(n, _, _, id)| id.is_empty() && n.eq_ignore_ascii_case(name)),
+        adopted.iter().any(|(n, _, _, id)| id.is_empty() && n == name),
+    )
 }
 
 /// 對沒載入的舊筆下移除以外的指令時的說明
@@ -296,8 +309,7 @@ impl AcpAdminImpl {
         if !self.unloaded().iter().any(|w| w.name == name) {
             return Err("找不到這個工作者".into());
         }
-        let in_partners = super::partner_queue::read_partners(&self.partners_file).iter().any(|(n, _, _, id)| id.is_empty() && n.eq_ignore_ascii_case(name));
-        let in_adopted = read_adopted(&self.adopted_file).iter().any(|(n, _, _, id)| id.is_empty() && n == name);
+        let (in_partners, in_adopted) = stale_in(&super::partner_queue::read_partners(&self.partners_file), &read_adopted(&self.adopted_file), name);
         if !in_partners && !in_adopted {
             return Err("這位寫在這台電腦的設定檔裡，缺固定編號，不能從這裡移除；請在電腦上照範本補上，再重開 ASN".into());
         }

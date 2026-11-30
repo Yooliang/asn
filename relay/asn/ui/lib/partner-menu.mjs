@@ -2,7 +2,7 @@
 // 能不能按、為什麼變灰照舊由 partner-ops.mjs（menuItems）與 archive.mjs（封存）判斷；這裡只決定「這個入口放哪幾項、什麼順序、
 // 用不到的藏起來還是變灰、說明寫長句還是 20 字內」。各入口只負責畫出來。
 // 「把這台電腦上開著的終端納入管理」不是夥伴自己的操作，不在任何夥伴選單裡（#1557 搬到工作管理員，task-manager.mjs）。
-import { REASON, CLOSED_REASONS } from './partner-ops.mjs'
+import { REASON, CLOSED_REASONS, IN_CONFIG_FILE_WHY } from './partner-ops.mjs'
 import { manageItems } from './archive.mjs'
 import { phoneOpApplies, phoneOpsRows } from './mobile-ops.mjs'
 
@@ -18,6 +18,7 @@ const BRIEF = new Map([
   [REASON.otherEngine, '這個引擎暫不開放管理'],
   [REASON.restartOnlyAcp, '只用在內建通道的工作者'],
   [REASON.removeOnlyAcp, '只用在內建通道的工作者'],
+  [IN_CONFIG_FILE_WHY, IN_CONFIG_FILE_WHY],   // 整句顯示：截掉後半就看不到要改哪個檔
 ])
 const BRIEF_RE = [
   [/^這是這台電腦上自己開的/, '自己開的程式，只能顯示'],

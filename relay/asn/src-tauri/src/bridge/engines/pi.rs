@@ -82,6 +82,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         kind: None,
         elevated: false,
         partner_id: None,
+        removable: true,
     })
 }
 

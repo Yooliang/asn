@@ -1649,6 +1649,12 @@ mod tests {
         let got: Vec<(String, Option<String>, String)> = eng.unloaded().iter().map(|w| (w.name.clone(), w.status.clone(), w.label().to_string())).collect();
         let row = |n: &str, e: &str| (n.to_string(), Some("needs_rebuild".to_string()), e.to_string());
         assert_eq!(got, vec![row("手寫舊", "gemini"), row("開的舊", "grok"), row("接手舊", "grok")]);
+        // 只寫在 agents.json 的移除不了；名單上傳只替這一筆帶 removable:false
+        let unloaded = eng.unloaded();
+        assert_eq!(unloaded.iter().map(|w| w.removable).collect::<Vec<_>>(), vec![false, true, true]);
+        let body = crate::bridge::roster::roster_body(&unloaded, None, Value::Null);
+        let sent: Vec<Option<&Value>> = body["agents"].as_array().unwrap().iter().map(|a| a.get("removable")).collect();
+        assert_eq!(sent, vec![Some(&json!(false)), None, None], "{body}");
         for (f, t) in &files {
             assert_eq!(&std::fs::read_to_string(work.path().join(f)).unwrap(), t, "{f} 原樣");
         }

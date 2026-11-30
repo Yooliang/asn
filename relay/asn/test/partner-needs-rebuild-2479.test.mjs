@@ -2,7 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildFriends } from '../ui/lib/roster.mjs'
+import { buildFriends, mergeFriends } from '../ui/lib/roster.mjs'
+import { MENU_SURFACES, buildPartnerMenu } from '../ui/lib/partner-menu.mjs'
 import { friendStatusText, announcesLogin } from '../ui/lib/partner-status.mjs'
 import { warnKind } from '../ui/lib/head-tone.mjs'
 import { nameplateView, barSlots, callBlock } from '../ui/lib/actionbar.mjs'
@@ -45,6 +46,26 @@ test('_2479_c2_舊筆的移除照舊要那台電腦開放遠端管理', () => {
   const remove = menuItems(friendOf('needs_rebuild'), closed).find(i => i.key === 'remove')
   assert.equal(remove?.ok, false)
   assert.match(remove.reason, /沒有開放遠端管理/)
+})
+
+test('_2479_c2_寫在agents_json的舊筆移除反灰_整句說明不截斷_電腦與手機一樣', () => {
+  const row = removable => ({ name: '小格', status: 'needs_rebuild', engine: 'gemini', ...(removable === undefined ? {} : { removable }) })
+  const one = removable => buildFriends([{ id: 'T', name: '甲機', agents: [row(removable)] }], { selfNode: 'X', selfName: 'X-ASN' })[0]
+  assert.equal(menuItems(one(undefined), ready).find(i => i.key === 'remove')?.ok, true, '前提：名單沒帶 removable 的舊筆可以移除')
+  const f = one(false)
+  const why = '這一筆寫在 agents.json，請改那個檔'
+  const items = menuItems(f, ready)
+  assert.deepEqual(items.filter(i => i.ok).map(i => i.key), [])
+  assert.deepEqual([...new Set(items.map(i => i.reason))], [why])
+  for (const surface of MENU_SURFACES) {
+    const menu = buildPartnerMenu(f, ready, surface)
+    const remove = menu.find(i => i.key === 'p:remove' || i.key === 'remove')
+    assert.equal(remove?.ok, false, surface)
+    assert.equal(remove.reason, why, surface)
+  }
+  // 記住的舊值不能蓋掉新名單：補上固定編號、改進名冊後又能移除
+  const merged = mergeFriends([f], [one(undefined)]).find(x => x.id === f.id)
+  assert.equal(merged?.removable, true)
 })
 
 test('_2479_c2_舊筆不能通話_大按鈕列只剩管理可按', () => {
