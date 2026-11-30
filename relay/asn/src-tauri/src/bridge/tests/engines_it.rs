@@ -1910,7 +1910,12 @@ async fn _2479_c2_舊筆上名單提示重建_不做夥伴同步_寄給它的信
     let mut old = worker("舊的", "acp", json!({}));
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old.clone()])), &[], "acp", &[]).await;
     roster_now(&mut h).await;
-    assert!(h.set.windows().iter().any(|w| w.name == "舊的"), "前提：有編號時照常載入，重開前認得它");
+    let loaded = |h: &EH| -> Vec<String> {
+        let mut all: Vec<String> = h.set.windows().iter().map(|w| w.name.clone()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(loaded(&h), vec!["Gemini".to_string(), "舊的".to_string()], "前提：有編號時照常載入，重開前認得它");
     // 拿掉編號再重開（升級前的設定）
     old.as_object_mut().unwrap().remove("worker_id");
     let text = json!({ "workers": [worker("Gemini", "acp", json!({})), old] }).to_string();
@@ -1918,10 +1923,11 @@ async fn _2479_c2_舊筆上名單提示重建_不做夥伴同步_寄給它的信
     let before = h.fr.st.lock().unwrap().partner_posts.len();
     h.restart().await;
     roster_now(&mut h).await;
-    assert!(h.set.windows().iter().all(|w| w.name != "舊的"), "沒有載入");
+    assert_eq!(loaded(&h), vec!["Gemini".to_string()], "沒有載入");
     assert_eq!(h.set.unloaded().iter().map(|w| w.name.clone()).collect::<Vec<_>>(), vec!["舊的".to_string()]);
     let agents = h.last_roster()["agents"].as_array().unwrap().clone();
-    assert!(agents.iter().any(|a| a["name"] == "舊的" && a["status"] == "needs_rebuild" && a["engine"] == "gemini"), "{agents:?}");
+    let rebuild: Vec<(Value, Value)> = agents.iter().filter(|a| a["status"] == "needs_rebuild").map(|a| (a["name"].clone(), a["engine"].clone())).collect();
+    assert_eq!(rebuild, vec![(json!("舊的"), json!("gemini"))], "{agents:?}");
     let posts = h.fr.st.lock().unwrap().partner_posts[before..].to_vec();
     assert!(!posts.is_empty() && posts.iter().all(|p| !p.to_string().contains("舊的")), "{posts:?}");
     h.put_pull(to_agent(1, "舊的", "在嗎")).await;

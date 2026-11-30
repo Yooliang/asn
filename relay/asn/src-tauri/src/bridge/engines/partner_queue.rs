@@ -1597,8 +1597,10 @@ mod tests {
         std::fs::write(&file, adopted.to_string()).unwrap();
         let (eng, seen, _) = id_engine(work.path(), &env);
         wait_for(|| seen.lock().unwrap().len() >= 2).await;
-        let got: HashMap<String, String> = seen.lock().unwrap().iter().cloned().collect();
-        assert_eq!((got["Grok"].as_str(), got["接手甲"].as_str(), got.contains_key("接手舊")), ("base-key", "adopted-key", false));
+        let mut got = seen.lock().unwrap().clone();
+        got.sort();
+        got.dedup();
+        assert_eq!(got, vec![("Grok".to_string(), "base-key".to_string()), ("接手甲".to_string(), "adopted-key".to_string())]);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), adopted.to_string(), "接手名冊不改寫");
         eng.stop();
     }
@@ -1607,8 +1609,13 @@ mod tests {
     async fn _2479_c2_固定編號撞值不改寫設定_只記一行提醒() {
         let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let env = env_for(cwd.path());
-        let w = |name: &str, id: &str| json!({ "name": name, "engine": "acp", "command": "x", "worker_id": id });
-        let text = json!({ "workers": [w("甲", "same-key"), w("乙", "same-key"), w("丙", "same-key"), w("丁", ""), w("戊", "")] }).to_string();
+        let text = json!({ "workers": [
+            { "name": "甲", "engine": "acp", "command": "x", "worker_id": "same-key" },
+            { "name": "乙", "engine": "acp", "command": "x", "worker_id": "same-key" },
+            { "name": "丙", "engine": "acp", "command": "x", "worker_id": "same-key" },
+            { "name": "丁", "engine": "acp", "command": "x", "worker_id": "" },
+            { "name": "戊", "engine": "acp", "command": "x", "worker_id": "" },
+        ] }).to_string();
         let file = work.path().join("agents.json");
         std::fs::write(&file, &text).unwrap();
         let (eng, seen, logs) = id_engine(work.path(), &env);
