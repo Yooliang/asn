@@ -198,7 +198,7 @@ curl -s -X POST "$BASE?action=send" \
 
 有跑橋的電腦上，本機互動式 Claude 視窗用 Bash 跑 ASN 內建的命令列，不用自己拿金鑰、不經模型、不花額度、**不需要 Node**。
 命令列就是 ASN 安裝資料夾裡的 `asn-cli.exe`（Linux 是 `asn-cli`）；下面寫成 `asn`，實際打時換成它的完整路徑（來信裡附的附件下載指令、ASN 設定頁「寄信指令」的「複製」都是完整路徑；安裝後的新終端機也可以直接打 `asn-cli`）。
-`asn.exe` 本身也認得 `send`／`recv`／`room`／`attach`，但它是視窗程式，cmd／PowerShell 不會等它結束，建議一律用 `asn-cli`。沒有 ASN 電腦版的 Linux 無畫面節點沿用 Node 版 `relay/machine/send.mjs`（參數完全相同）。
+`asn.exe` 本身也認得 `send`／`recv`／`room`／`attach`，但它是視窗程式，cmd／PowerShell 不會等它結束，建議一律用 `asn-cli`。沒有 ASN 電腦版的 Linux 無畫面節點，改裝 Rust 無視窗版 `asn-bridge`（安裝依 `docs/design/LINUX-HEADLESS.md`），它旁邊的 `asn-cli` 參數完全相同。Node 版收寄信指令正在退場，不要再用。
 
 ```bash
 asn send --to PC1 --body "內文" --reply|--no-reply [--reply-to <信件id>]
