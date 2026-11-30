@@ -126,6 +126,22 @@ test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceRepla
   assert.match(MJS, /app\.component\('AsnDeviceReplace', AsnDeviceReplace\)/)
 })
 
+// 「被擋下的提示」「指紋列」搬進 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a）：同樣在設備與帳號頁（不在 SET 那一段），門檻 18 不變。
+// 手機版面的按鈕本來就是 #2105 還沒換的裸 m-btn（樣子不准變，跟著元件一起搬）：被擋下 3 顆（重新認這台；確認中的取消、確定，兩條路只會出現一組）、指紋列 1 顆（確認），沒有共用按鈕。
+test('#2105 手機被擋下與指紋列（AsnPeerBlocked／AsnPeerFingerprint 的手機版面）：裸按鈕數量照搬（3＋1）、沒有共用按鈕；m.js 註冊元件、m.html 不再自己刻', () => {
+  const src = read('../ui/parts/known-peers.mjs')
+  const blockedStack = src.slice(src.indexOf('<div class="m-dv-block"'), src.indexOf('export const AsnPeerFingerprint'))
+  const fpPart = src.slice(src.indexOf('export const AsnPeerFingerprint'), src.indexOf('export const AsnForgetConfirm'))
+  assert.ok(blockedStack.includes('m-dv-confirm') && fpPart.includes('m-dv-fprow'), '前提：切得到手機版面')
+  const raw = s => (s.match(/<button[\s>]/g) ?? []).length
+  assert.equal(raw(blockedStack), 3, '重新認這台、確認中的取消與確定')
+  assert.equal(raw(fpPart), 1, '確認指紋')
+  assert.equal(buttons(blockedStack).length + buttons(fpPart).length, 0, '手機版面沒有共用按鈕（#2105 另案換）')
+  assert.match(MJS, /app\.component\('AsnPeerBlocked', AsnPeerBlocked\)/)
+  assert.match(MJS, /app\.component\('AsnPeerFingerprint', AsnPeerFingerprint\)/)
+  assert.equal((HTML.match(/m-dv-block|m-dv-fprow/g) ?? []).length, 0, 'm.html 不再自己刻被擋下與指紋列的樣板')
+})
+
 // 「設備列表」搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：設備與帳號頁（kind === 'acct'）本來就不在上面算的「設定頁」那一段（SET），所以門檻 18 不變、不用放寬。
 // 這一段另外守：手機版面的三顆共用按鈕（詳情、恢復、忘記）、沒有舊 m-btn；排序把手本來就是裸 button（m-dv-grip，要自己擋瀏覽器捲動），不是共用按鈕，不算。
 test('#2105 手機設備列表（AsnDeviceList／AsnDeviceRow 的手機版面）：共用按鈕 3 顆、沒有 m-btn；忘記是危險鈕；m.js 註冊元件', () => {
