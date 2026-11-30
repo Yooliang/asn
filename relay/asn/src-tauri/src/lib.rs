@@ -1051,7 +1051,8 @@ async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) -> Result<Opt
     }
 }
 
-/// 本機視窗的即時狀態（不經後台）：讀 ~/.claude/sessions 與外掛狀態檔，給名單上「這台電腦」的夥伴蓋過後台的舊值。
+/// 本機視窗的即時狀態（不經後台），給名單上「這台電腦」的夥伴蓋過後台的舊值。名單顯示開關打開且橋在跑時回橋這一輪算好的快照
+/// （和名字對照表同一輪，#2498 H4c）；沒有快照或超過 5 秒沒換新就自己讀 ~/.claude/sessions 與外掛狀態檔。
 /// 只回名字、狀態、說明、上下文百分比；讀不到就回錯誤（前端照舊用後台的名單，不把讀失敗當成視窗都關了）。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -1060,18 +1061,21 @@ async fn local_windows(m: State<'_, bridge::Manager>) -> Result<Value, String> {
     // 名字換成 ASN 用的名字：和名單上的名字同一個鍵，前端才比得上（#2498 H4a）。讀橋共用的那份對照表，不留副本
     let names = m.names();
     let home = identity::home_dir();
-    let list = tokio::task::spawn_blocking(move || {
-        let mut l = bridge::roster::read_local_with(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), heartbeat::session_alive, 0, "", heartbeat::now_ms())?;
-        // 標出比 ASN 高權限（系統管理員身分開的）的視窗：名單上顯示「收不到信」
-        bridge::roster::apply_elevated(&mut l, &*launch::integrity::real_checker());
-        Some(l)
+    let (view, note) = tokio::task::spawn_blocking(move || {
+        bridge::name_map::local_windows_with(&names, heartbeat::now_ms(), || {
+            // 和橋的快照同一支讀法；比 ASN 高權限（系統管理員身分開的）的視窗會標出來：名單上顯示「收不到信」
+            bridge::roster::read_local_all(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
+        })
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    match note {
+        Some(bridge::name_map::FallbackNote::Started) => elog!("本機視窗清單：橋的快照超過 5 秒沒換新，暫時改回直接讀"),
+        Some(bridge::name_map::FallbackNote::Recovered) => elog!("本機視窗清單：橋的快照恢復換新，改回讀快照"),
+        None => {}
+    }
     // 讀不到要明說（回錯誤）：前端把「本機沒有這個視窗」當成已關閉，不能把讀失敗當成空清單
-    .ok_or_else(|| "讀不到本機視窗清單".to_string())?;
-    let view = bridge::name_map::local_view(&list, &bridge::name_map::read_names(&names));
-    Ok(view)
+    view.ok_or_else(|| "讀不到本機視窗清單".to_string())
 }
 
 /// 訊息裡單獨的「#編號」要連到哪個 GitHub 倉庫（#1776）：給視窗名，回「擁有者/倉庫」；讀不到就回 null（前端當普通文字）。

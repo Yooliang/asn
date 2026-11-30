@@ -93,6 +93,7 @@ export class AsnCore {
     }
     Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs })
     this.localSeen = new Set()   // 本機現讀曾經看到過的視窗名（之後不見＝剛關掉，見 overlayLocal）
+    this.localUnlisted = new Set()   // 上一次本機現讀裡名單上沒有的名字（同一個名字只催一次重拉）
     this.cwdOf = new Map()   // 好友 id → 資料夾標籤（後台名單給的），本機現讀狀態時用來重組個人訊息
     // 門鈴響、回到前景時立刻重拉名單；1 秒內多次合併成一次
     this.refreshRosterSoon = coalesced(() => this.refreshRoster(), soonGapMs)
@@ -198,7 +199,7 @@ export class AsnCore {
     const next = new Map()
     for (const m of merged) {
       const old = this.friends.get(m.id)
-      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...(old ?? {}), ...m, contextPct: m.contextPct ?? null, modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })   // 上下文用量每輪以名單為準，不沿用舊值
+      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...(old ?? {}), ...m, backendStatus: m.status, contextPct: m.contextPct ?? null, modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })   // 上下文用量每輪以名單為準，不沿用舊值。backendStatus＝名單給的原值（overlayLocal 看它決定要不要蓋；不存檔）
       next.set(m.id, f)
       if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) {   // 只有從離線或要重新登入、變成真的能用才發；轉成要重新登入、額度用完、狀態不明不發
         queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: '已經登入', sound: 'login', toast: true }))
@@ -226,10 +227,23 @@ export class AsnCore {
     let locals
     try { locals = await this.transport.localWindows() } catch { return }
     const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
-    for (const w of Array.isArray(locals) ? locals : []) if (w && typeof w.name === 'string' && w.name) this.localSeen.add(w.name)
+    const names = (Array.isArray(locals) ? locals : []).map(w => w?.name).filter(n => typeof n === 'string' && n)
+    for (const n of names) this.localSeen.add(n)
+    this.#noteUnlisted(names, quiet)
     if (!next) return
     this.friends = next
     if (!quiet) this.emit('state')
+  }
+
+  // 本機出現名單上沒有的名字（剛開的視窗、剛改的名字）：馬上重拉名單，不等下一輪。同一個名字只催一次
+  // （有些本機視窗本來就不上名單，每 2 秒催一次會一直拉）；剛拉完名單那一次（quiet）只記下，不催。
+  // 「名單上有」只算名單給的值不是離線的列：離線的歷史列（名單已經沒有它）不算，用舊名重開才會催
+  #noteUnlisted(names, justPulled) {
+    const listed = new Set([...this.friends.values()].filter(f => f.node === this.selfNode && (f.backendStatus ?? f.status) !== 'offline').map(f => f.agent ?? f.nick))
+    const unlisted = names.filter(n => !listed.has(n))
+    const fresh = unlisted.some(n => !this.localUnlisted.has(n))
+    this.localUnlisted = new Set(unlisted)
+    if (fresh && !justPulled) this.refreshRosterSoon()
   }
 
   // 寄件節點是不是同一個帳號的（只在信上沒有 from_owner 時用，也就是舊後台）：名單（後台只列同租戶的節點）有這個節點，或就是本機。

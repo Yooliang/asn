@@ -11,16 +11,59 @@ use super::roster::Window;
 /// 由型別保證（對外只有 `read`，`write` 只開放給 `bridge::core`，見 `core/shared_names.rs`）（#2498 H4a）
 pub use super::core::SharedNames;
 
+/// 本機視窗清單的快照超過這麼久沒換新，`local_windows` 就退回直接讀 sessions 檔（#2498 H4c）。
+/// 橋的監看每秒換一次，5 秒是留給主迴圈偶爾被網路呼叫占住的餘裕
+pub const SNAPSHOT_FRESH_MS: u64 = 5_000;
+
+/// 橋這一輪算好的本機視窗清單（視窗現名，沒換成 ASN 用的名字）和算好的時間。
+/// 和對照表出自同一次讀檔，放在同一把鎖、同一個世代號底下一次換上，所以兩者一定是同一輪（#2498 H4c）
+#[derive(Clone, Debug, PartialEq)]
+struct Snapshot {
+    windows: Vec<Window>,
+    at_ms: u64,
+}
+impl Eq for Snapshot {}
+
+/// 讀快照的結果：沒有（開關關著、橋沒在跑、剛換橋、這輪讀不到）／過期／新鮮（已換成 ASN 用的名字的畫面內容）
+#[derive(Clone, Debug, PartialEq)]
+pub enum SnapshotState {
+    Absent,
+    Stale,
+    Fresh(serde_json::Value),
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NameMap {
     /// (ASN 用的名字, 視窗現名)；兩者一定不同
     pairs: Vec<(String, String)>,
+    /// 橋這一輪的本機視窗清單快照；名單顯示開關關著時永遠是 None
+    snapshot: Option<Snapshot>,
 }
 
 impl NameMap {
-    /// 整份換成這一輪算出的對照（唯一的寫入口，只給 `Core::replace_name_map` 用）
-    pub(super) fn replace(&mut self, pairs: Vec<(String, String)>) {
+    /// 整份換成這一輪算出的對照與快照（唯一的寫入口，只給 `Core::replace_name_map` 用）。`snapshot`＝(視窗清單, 算好的時間)
+    pub(super) fn replace_with(&mut self, pairs: Vec<(String, String)>, snapshot: Option<(Vec<Window>, u64)>) {
         self.pairs = pairs;
+        self.snapshot = snapshot.map(|(windows, at_ms)| Snapshot { windows, at_ms });
+    }
+
+    /// 只換對照、不帶快照（快照清成 None）：清空（`SharedNames::invalidate`）與測試用
+    pub(super) fn replace(&mut self, pairs: Vec<(String, String)>) {
+        self.replace_with(pairs, None);
+    }
+
+    /// 目前的對照內容（換橋時要原樣留著、只清快照用）
+    pub(super) fn pairs(&self) -> Vec<(String, String)> {
+        self.pairs.clone()
+    }
+
+    /// 現在的快照狀態；新鮮就直接用同一把鎖裡的對照表換成畫面內容，不會讀到跟快照不同輪的對照
+    pub fn snapshot_view(&self, now_ms: u64) -> SnapshotState {
+        match &self.snapshot {
+            None => SnapshotState::Absent,
+            Some(s) if now_ms.saturating_sub(s.at_ms) > SNAPSHOT_FRESH_MS => SnapshotState::Stale,
+            Some(s) => SnapshotState::Fresh(local_view(&s.windows, self)),
+        }
     }
 
     /// 送進視窗用的名字：`name` 是某個視窗在 ASN 裡的名字就回它的現名，否則原樣
@@ -58,7 +101,7 @@ impl NameMap {
     /// 測試用：直接給（ASN 用的名字, 視窗現名）的對照
     #[cfg(test)]
     pub fn for_test(pairs: &[(&str, &str)]) -> NameMap {
-        NameMap { pairs: pairs.iter().map(|(e, r)| (e.to_string(), r.to_string())).collect() }
+        NameMap { pairs: pairs.iter().map(|(e, r)| (e.to_string(), r.to_string())).collect(), snapshot: None }
     }
 }
 
@@ -66,6 +109,31 @@ impl NameMap {
 /// 畫面只認一個鍵；對照表是空的（名單顯示開關關著）時名字原樣，行為與以前相同（#2498 H4a）
 pub fn local_view(list: &[Window], map: &NameMap) -> serde_json::Value {
     serde_json::Value::Array(map.effective_windows(list.to_vec()).iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect())
+}
+
+/// 本機視窗清單這次的來源剛換了（只在換的那一刻回報一次，呼叫端記一行 log）
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FallbackNote {
+    /// 快照超過 [`SNAPSHOT_FRESH_MS`] 沒換新，開始改回直接讀
+    Started,
+    /// 快照恢復新鮮，改回讀快照
+    Recovered,
+}
+
+/// `local_windows` 命令的本體（#2498 H4c）：有新鮮快照就回快照；沒有或過期就 `direct` 直接讀 sessions 檔再查共用對照表。
+/// 直接讀橋的監看之前，改名那一瞬間會讀到新現名、查到舊對照表，名單上的那位會被前端當成剛關掉。
+/// 第一個回傳值 None＝直接讀也讀不到
+pub fn local_windows_with(names: &SharedNames, now_ms: u64, direct: impl FnOnce() -> Option<Vec<Window>>) -> (Option<serde_json::Value>, Option<FallbackNote>) {
+    // 讀鎖只在這一行裡持有：直接讀檔不能占著鎖
+    let state = read_names(names).snapshot_view(now_ms);
+    let note = match state {
+        SnapshotState::Fresh(view) => return (Some(view), names.mark_fallback(false).then_some(FallbackNote::Recovered)),
+        SnapshotState::Stale => names.mark_fallback(true).then_some(FallbackNote::Started),
+        // 沒有快照不是過期（開關關著、橋沒在跑）：不記
+        SnapshotState::Absent => None,
+    };
+    let view = direct().map(|list| local_view(&list, &read_names(names)));
+    (view, note)
 }
 
 /// 前端命令入口的名字換算（#2498 H4b）：畫面傳來的是 ASN 用的名字，要拿去比 sessions 檔的現名之前，
@@ -136,6 +204,15 @@ mod tests {
         assert_eq!(m.effective_of_raw("my partner"), "T-甲");
         assert_eq!(m.raw_of("T-乙"), "T-乙", "合規的不對映");
         assert_eq!(m.raw_of("不認得"), "不認得");
+    }
+
+    #[test]
+    fn h4c_快照過期門檻_剛好5秒仍算新鮮_多1毫秒就過期() {
+        let mut m = NameMap::default();
+        m.replace_with(Vec::new(), Some((vec![win("T-甲", 1)], 1_000)));
+        assert_eq!(SNAPSHOT_FRESH_MS, 5_000);
+        assert!(matches!(m.snapshot_view(6_000), SnapshotState::Fresh(_)), "剛好 5 秒");
+        assert_eq!(m.snapshot_view(6_001), SnapshotState::Stale, "5 秒多 1 毫秒");
     }
 
     #[test]

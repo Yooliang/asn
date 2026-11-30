@@ -7,16 +7,23 @@
 //! 世代號（#2498 H4b）：橋重啟時舊的 `Core` 可能在新橋換上之後又寫一次舊的對照。每個 `Core` 換上這份表時
 //! `claim` 一個新世代，寫入要帶自己的世代，不是目前世代的寫入直接丟掉（比對與寫入在同一把寫鎖裡，不會被插隊）。
 use crate::bridge::name_map::NameMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 #[derive(Clone, Debug, Default)]
 pub struct SharedNames {
     map: Arc<RwLock<NameMap>>,
     generation: Arc<AtomicU64>,
+    /// 本機視窗清單目前是不是因為快照過期而退回直接讀（只用來讓 log 在轉換的那一刻記一次，#2498 H4c）
+    fallback: Arc<AtomicBool>,
 }
 
 impl SharedNames {
+    /// 記下本機視窗清單現在是否退回直接讀；回傳跟上一次不同（剛退回或剛恢復）。不碰對照表
+    pub(crate) fn mark_fallback(&self, fell_back: bool) -> bool {
+        self.fallback.swap(fell_back, Ordering::SeqCst) != fell_back
+    }
+
     /// 讀（鎖壞了照樣讀：對照表只是名字的副本，寧可讀到舊的也不要讓畫面讀不到）
     pub fn read(&self) -> RwLockReadGuard<'_, NameMap> {
         self.map.read().unwrap_or_else(|e| e.into_inner())

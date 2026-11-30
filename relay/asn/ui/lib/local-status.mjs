@@ -5,6 +5,7 @@ import { psmOf, statusOf } from './roster.mjs'
 /**
  * 把本機現讀的狀態蓋到 friends 上，回傳新的 Map；沒有任何變動回 null（呼叫端就不用重畫）。
  * 只動：節點是自己、後台名單上在線（不是離線）、本機也找得到同名視窗的好友的 status／psm／contextPct。
+ * 「後台名單上」看 backendStatus（名單給的原值），不看蓋過之後的 status：本機誤判離線只改 status，下一次本機讀到它就回來。
  * cwdOf：好友 id → 資料夾標籤（後台名單給的），用來重組個人訊息；沒有就只剩說明。
  * seenBefore：本機之前讀到過的視窗名（Set）。名單還說它在線、本機也曾經讀到它、這次卻不見了＝視窗剛關掉，
  * 立刻轉離線，不等後台下一輪名單（關閉／換班接手後不留殘影）。只處理引擎是 claude 的視窗（本機現讀的只有 Claude 視窗，
@@ -17,10 +18,10 @@ export function overlayLocal(friends, selfNode, locals, cwdOf = new Map(), seenB
   for (const w of locals) if (w && typeof w.name === 'string' && w.name) byName.set(w.name, w)
   let next = null
   for (const [id, f] of friends) {
-    if (f.node !== selfNode || f.status === 'offline' || f.panel) continue
+    if (f.node !== selfNode || (f.backendStatus ?? f.status) === 'offline' || f.panel) continue
     const w = byName.get(f.agent ?? f.nick)
     if (!w) {
-      if (f.engine === 'claude' && seenBefore?.has(f.agent ?? f.nick)) {
+      if (f.status !== 'offline' && f.engine === 'claude' && seenBefore?.has(f.agent ?? f.nick)) {   // 已經標過離線的不重複換（免得每 2 秒重畫一次）
         next ??= new Map(friends)
         next.set(id, { ...f, status: 'offline', contextPct: null, modLoaded: null })
       }

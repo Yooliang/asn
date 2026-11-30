@@ -364,13 +364,23 @@ pub fn read_sessions_with(dir: &Path, alive: impl Fn(u32, u64) -> bool, exclude_
         let Some(w) = parse_session(&v) else { continue };
         let started = v.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
         // 檔名的 pid 要和內容一致（identity.mjs 的 readSession 同），而且程序還活著、還是當初那個程序
-        if w.pid != file_pid || !alive(w.pid, started) || w.pid == exclude_pid || w.name == exclude_name {
+        if w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
             continue;
         }
         out.push(w);
     }
     out.sort_by(|a, b| a.name.cmp(&b.name).then(a.pid.cmp(&b.pid)));
     Some(out)
+}
+
+/// 是不是要排除的那個視窗（收發室）：程序編號或名字任一對上
+fn is_excluded(w: &Window, exclude_pid: u32, exclude_name: &str) -> bool {
+    w.pid == exclude_pid || w.name == exclude_name
+}
+
+/// 從「不排除任何視窗」讀到的清單裡拿掉收發室，回新的一份；結果和讀的時候就帶排除條件相同（#2498 H4c）
+pub fn without_excluded(list: &[Window], exclude_pid: u32, exclude_name: &str) -> Vec<Window> {
+    list.iter().filter(|w| !is_excluded(w, exclude_pid, exclude_name)).cloned().collect()
 }
 
 /// 名單「有意義的變化」指紋：名字、狀態、說明三項（上下文百分比、at 心跳、pid 不算）。
@@ -426,6 +436,14 @@ pub fn read_local(sessions_dir: &Path, status_dir: &Path, alive: impl Fn(u32) ->
 pub fn read_local_with(sessions_dir: &Path, status_dir: &Path, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str, now_ms: u64) -> Option<Vec<Window>> {
     let mut l = read_sessions_with(sessions_dir, alive, exclude_pid, exclude_name)?;
     apply_mod_status(&mut l, status_dir, now_ms);
+    Some(l)
+}
+
+/// 本機視窗清單（`local_windows` 回給畫面的那份，橋的快照也是它）：不排除任何視窗、帶外掛狀態與系統管理員標記。
+/// 橋的監看與名單回報每一輪只讀這一次：快照用整份，名單與對照表用同一份經 [`without_excluded`] 拿掉收發室（#2498 H4c）
+pub fn read_local_all(sessions_dir: &Path, status_dir: &Path, alive: impl Fn(u32, u64) -> bool, elevated: &dyn Fn(u32) -> bool, now_ms: u64) -> Option<Vec<Window>> {
+    let mut l = read_local_with(sessions_dir, status_dir, alive, 0, "", now_ms)?;
+    apply_elevated(&mut l, elevated);
     Some(l)
 }
 

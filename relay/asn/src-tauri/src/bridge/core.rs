@@ -1388,11 +1388,14 @@ impl Core {
             self.remote_flags_fails = 0;
             return true;
         }
-        let (alive, claude) = (self.alive.clone(), self.claude_check.clone());
-        let Some(l) = roster::read_local_with(&self.cfg.sessions_dir, &self.cfg.status_dir, |p, _| alive(p) && claude(p), self.sink.pid(), &self.cfg.mailbox_name, now) else {
+        // #2498 H4c：只讀這一次。指紋與對照表用拿掉收發室的，快照用整份。系統管理員標記只有快照用得到，開關關著不查
+        let Some(all) = self.read_local_round(self.show_effective, now) else {
             return false;
         };
+        let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
         let fp = roster::local_fingerprint(&l);
+        // 本機視窗清單快照每輪換新（不受下面回報名單的防抖限制），對照表同一輪重算
+        self.refresh_local_snapshot(&l, all);
         if !roster::push_due(&fp, self.roster_fp.as_deref(), now, self.roster_at, self.cfg.watch_gap_ms) {
             return false;
         }
@@ -1407,16 +1410,14 @@ impl Core {
 
     pub async fn refresh_roster(&mut self, now: u64) {
         self.now = now;
-        let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
-        let claude = roster::read_sessions_with(&self.cfg.sessions_dir, |p, _| alive(p) && is_claude(p), self.sink.pid(), &self.cfg.mailbox_name);
+        let all = self.read_local_round(true, now);
         let engine_ok = self.engines.as_ref().map(|e| e.has_result()).unwrap_or(false);
         // Claude 讀不到、其他引擎也還沒有任何結果：名單不動（和以前一樣）
-        if claude.is_none() && !engine_ok && self.cfg.respond.is_none() {
+        if all.is_none() && !engine_ok && self.cfg.respond.is_none() {
             return;
         }
-        if let Some(mut l) = claude {
-            roster::apply_mod_status(&mut l, &self.cfg.status_dir, now);
-            roster::apply_elevated(&mut l, &*self.elevated_check);
+        if let Some(all) = all {
+            let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
             let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
             roster::cleanup_mod_status(&self.cfg.status_dir, &live, now);
             roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, now);
@@ -1424,7 +1425,7 @@ impl Core {
             self.roster_at = now;
             self.claude_roster = l;
             // #2498 3b-1：先重算名字對照表，後面的改名通知、送達都用得到這一輪的對照
-            self.refresh_name_map();
+            self.refresh_name_map(all);
             // #2475：正本（sessions 檔）這一輪讀到了：跟上一輪比對同一個視窗的名字，改名了就把副本一起對齊
             // （讀不到的那一輪不會走到這裡，副本不動）
             self.sync_renames(now).await;
