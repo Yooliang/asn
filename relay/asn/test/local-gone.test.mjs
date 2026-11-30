@@ -28,7 +28,7 @@ test('overlayLocal：本機曾經讀到、這次不見的視窗（名單還說�
   assert.equal(overlayLocal(m, 'T', [], new Map(), new Set()), null, '從沒讀到過任何視窗＝照舊')
 })
 
-test('核心：關閉視窗後，本機一讀不到它就轉離線（不等後台）；讀失敗不算關閉；同名重開又回線上', async () => {
+test('核心：關閉視窗後，本機一讀不到它就轉離線（不等後台）；讀失敗不算關閉；同名重開又回線上', async t => {
   const mem = [{ id: 'T', agents: [{ name: 'T-ASN', status: 'idle' }, { name: '甲', status: 'idle', engine: 'claude' }, { name: '乙', status: 'idle', engine: 'claude' }] }]
   let local = [{ name: '甲', status: 'idle' }, { name: '乙', status: 'idle' }]
   const transport = {
@@ -36,6 +36,7 @@ test('核心：關閉視窗後，本機一讀不到它就轉離線（不等後�
     localWindows: async () => { if (local === 'fail') throw new Error('讀不到'); return local },
   }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: 'T-ASN', localMs: 0 })
+  t.after(() => core.stop())   // 中途斷言失敗也要停掉計時器，測試行程才收得掉
   await core.start()
   const get = id => core.snapshot().friends.find(f => f.id === id)
   assert.equal(get('T/甲').status, 'online')
@@ -46,8 +47,52 @@ test('核心：關閉視窗後，本機一讀不到它就轉離線（不等後�
   await core.refreshLocal()
   assert.equal(get('T/甲').status, 'offline')
   assert.equal(get('T/乙').status, 'online')
+  let redraws = 0
+  core.on('state', () => redraws++)
+  await core.refreshLocal()
+  assert.equal(redraws, 0, '已經標成離線的，下一次本機讀不到不再重畫')
   local = [{ name: '甲', status: 'idle' }, { name: '乙', status: 'idle' }]
-  await core.refreshRoster()
+  await core.refreshLocal()   // 只靠本機現讀，不重拉名單
   assert.equal(get('T/甲').status, 'online')
-  await core.stop()
+})
+
+test('overlayLocal：看名單給的 backendStatus 決定要不要蓋；名單說離線的不蓋，本機誤判離線（backendStatus 仍在線）的蓋回來', () => {
+  const m = new Map([
+    fr('T/甲', 'T', 'offline', { engine: 'claude', backendStatus: 'offline' }),
+    fr('T/乙', 'T', 'online', { engine: 'claude', backendStatus: 'offline' }),
+    fr('T/丙', 'T', 'offline', { engine: 'claude', backendStatus: 'online' }),
+  ])
+  const locals = ['甲', '乙', '丙'].map(name => ({ name, status: 'busy' }))
+  const next = overlayLocal(m, 'T', locals, new Map(), new Set())
+  assert.equal(next.get('T/甲').status, 'offline')
+  assert.equal(next.get('T/乙').status, 'online', 'backendStatus 是離線：本機的值不覆寫')
+  assert.equal(next.get('T/丙').status, 'busy')
+  assert.equal(next.get('T/丙').backendStatus, 'online')
+})
+
+test('核心：本機出現名單上沒有的名字就催一次重拉名單；同一個名字不重複催；剛拉完名單那次不催', async t => {
+  const mem = [{ id: 'T', agents: [{ name: 'T-ASN', status: 'idle' }, { name: '甲', status: 'idle', engine: 'claude' }] }]
+  let local = [{ name: '甲', status: 'idle' }]
+  const transport = { list: async () => ({ members: mem }), inbox: async () => ({ messages: [] }), ack: async () => ({}), localWindows: async () => local }
+  const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: 'T-ASN', localMs: 0 })
+  t.after(() => core.stop())
+  await core.start()
+  let soon = 0
+  core.refreshRosterSoon = () => { soon++ }
+  await core.refreshLocal()
+  assert.equal(soon, 0, '名單上有的不催')
+  local = [...local, { name: '丁', status: 'idle' }]
+  await core.refreshLocal()
+  assert.equal(soon, 1)
+  await core.refreshLocal()
+  assert.equal(soon, 1, '同一個名字不每 2 秒催一次')
+  local = [...local, { name: '戊', status: 'idle' }]
+  await core.refreshRoster()
+  await core.refreshLocal()
+  assert.equal(soon, 1, '剛拉過名單還是沒有：不催')
+  local = [{ name: '甲', status: 'idle' }]
+  await core.refreshLocal()
+  local = [...local, { name: '丁', status: 'idle' }]
+  await core.refreshLocal()
+  assert.equal(soon, 2, '不見之後再出現算新的')
 })

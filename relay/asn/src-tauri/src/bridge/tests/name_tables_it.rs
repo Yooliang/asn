@@ -479,9 +479,13 @@ fn h4a_接線_登記共用對照表與各呼叫處都用換算() {
     assert_eq!(lib.matches(reg).count(), 1, "lib.rs 要登記一次共用的名字對照表（沒登記，讀畫面監看與找視窗會退回現名）");
     assert!(lib.find(reg).unwrap() > mgr_at, "登記要在建好 Manager 之後");
     assert!(!lib.lines().any(|l| l.trim_start().starts_with("//") && l.contains(reg)), "登記被註解掉了");
-    // 本機視窗清單：經 Manager 的對照表、走 local_view
+    // 本機視窗清單：經 Manager 的對照表、走 local_windows_with（H4c：快照或直接讀，兩條路都經 local_view 用共用對照表換名字）
     let lw = chunk(&lib, "async fn local_windows(");
-    assert!(lw.contains("m.names()") && lw.contains("local_view(") && lw.contains("read_names("), "local_windows 要用共用對照表換名字：{lw}");
+    assert!(lw.contains("m.names()") && lw.contains("local_windows_with(&names,"), "local_windows 要用共用對照表換名字：{lw}");
+    let map = src("bridge/name_map.rs");
+    let with = chunk(&map, "pub fn local_windows_with(");
+    assert!(with.contains("snapshot_view(") && with.contains("local_view(&list, &read_names(names))"), "直接讀的那條路要查共用對照表換名字：{with}");
+    assert!(map.contains("SnapshotState::Fresh(local_view(&s.windows, self))"), "快照那條路要用同一把鎖裡的對照表換名字");
     // 工作管理員：把共用對照表傳進 collect
     let tm = chunk(&lib, "async fn task_manager_list(");
     assert!(tm.contains("m.names()") && tm.contains("collect(") && tm.contains("&names)"), "task_manager_list 要把共用對照表傳給 collect：{tm}");
@@ -656,6 +660,122 @@ async fn h4b_找活著的視窗_空表時全形空格不當成相同() {
     let names = crate::bridge::name_map::read_names(&names);
     assert_eq!(live_pid_named(&live, &names, "my partner"), Some(5000));
     assert_eq!(live_pid_named(&live, &names, "my\u{3000}partner"), None, "行為與以前相同：逐字比，不把全形空格當同名");
+}
+
+// ---- H4c：本機視窗清單讀橋這一輪的快照（跟對照表同一輪） ----------------------------------------------
+
+use crate::bridge::name_map::{local_windows_with, read_names, FallbackNote, SnapshotState};
+
+/// `local_windows` 命令的本體：直接讀的那條路讀這個 rig 的 sessions 檔
+fn local_list(r: &Rig, names: &crate::bridge::name_map::SharedNames, now_ms: u64) -> (Value, Option<FallbackNote>) {
+    let (view, note) = local_windows_with(names, now_ms, || Some(live_windows(r)));
+    (view.expect("讀得到"), note)
+}
+
+fn real_now() -> u64 {
+    crate::heartbeat::now_ms()
+}
+
+fn snapshot_of(names: &crate::bridge::name_map::SharedNames) -> SnapshotState {
+    read_names(names).snapshot_view(real_now())
+}
+
+/// 改名成不合規、橋還沒輪到重算的空檔：本機清單仍回 ASN 用的名字，和名單上傳的是同一個鍵（以前回現名，前端把這位標成離線）
+#[tokio::test]
+async fn h4c_改名空檔_本機清單仍是_asn_名() {
+    let r = rig(&[(5000, "T-甲", SID_A)], &[("T-甲", SID_A)], true).await;
+    r.rename_in_file(5000, RAW, SID_A);
+    let (view, note) = local_list(&r, &names_of(&r), real_now());
+    assert_eq!(view[0]["name"], "T-甲", "{view}");
+    assert!(r.last_posted().contains(&"T-甲".to_string()), "名單上的是同一個鍵：{:?}", r.last_posted());
+    assert_eq!(note, None);
+}
+
+#[tokio::test]
+async fn h4c_開關關著_本機清單照舊直接讀() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[("T-甲", SID_A)], false).await;
+    let names = names_of(&r);
+    assert_eq!(snapshot_of(&names), SnapshotState::Absent, "開關關著：名單回報不寫快照");
+    r.rename_in_file(5000, RAW, SID_A);
+    let direct = crate::bridge::name_map::local_view(&live_windows(&r), &read_names(&names));
+    let (view, note) = local_list(&r, &names, real_now());
+    assert_eq!(view, direct, "和直接讀完全相同");
+    assert_eq!((view[0]["name"].as_str(), note), (Some(RAW), None));
+    // 監看那一輪也不寫快照、不碰對照表
+    r.h.core.test_replace_name_map(vec![pair("留著", "看有沒有被改")]);
+    r.h.core.watch_local(T0 + 10).await;
+    assert_eq!(snapshot_of(&names), SnapshotState::Absent);
+    assert_eq!(read_names(&names).effective_of_raw("看有沒有被改"), "留著", "開關關著監看不寫對照表");
+}
+
+#[tokio::test]
+async fn h4c_快照過期_退回直接讀_只記一次() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[("T-甲", SID_A)], true).await;
+    let names = names_of(&r);
+    r.rename_in_file(5000, RAW, SID_A);
+    let (view, note) = local_list(&r, &names, real_now() + 3_000);
+    assert_eq!((view[0]["name"].as_str(), note), (Some("T-甲"), None), "5 秒內用快照");
+    let (view, note) = local_list(&r, &names, real_now() + 6_000);
+    assert_eq!((view[0]["name"].as_str(), note), (Some(RAW), Some(FallbackNote::Started)), "超過 5 秒：直接讀再查表（這時表還是舊的）");
+    for _ in 0..3 {
+        assert_eq!(local_list(&r, &names, real_now() + 6_000).1, None, "退回期間不重複記");
+    }
+    r.h.core.refresh_roster(T0 + 500).await;
+    let (view, note) = local_list(&r, &names, real_now());
+    assert_eq!((view[0]["name"].as_str(), note), (Some("T-甲"), Some(FallbackNote::Recovered)));
+    assert_eq!(local_list(&r, &names, real_now()).1, None, "恢復也只記一次");
+    // 直接讀也讀不到：回 None（命令回錯誤），不當成空清單
+    assert_eq!(local_windows_with(&names, real_now() + 6_000, || None).0, None);
+}
+
+/// 監看一輪（還在回報名單的防抖間隔內、不重拉名單）之後，快照裡的狀態、上下文、系統管理員標記都是新的
+#[tokio::test]
+async fn h4c_watch_local_每秒換快照() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[("T-甲", SID_A)], true).await;
+    let names = names_of(&r);
+    let (view, _) = local_list(&r, &names, real_now());
+    assert_eq!((view[0]["status"].as_str(), view[0]["context_pct"].as_u64(), view[0]["elevated"].as_bool()), (Some("idle"), None, Some(false)));
+    std::fs::create_dir_all(&r.h.core.cfg.status_dir).unwrap();
+    std::fs::write(r.h.core.cfg.status_dir.join(format!("{SID_A}.json")), json!({"sessionId": SID_A, "state": "busy", "at": T0 + 10, "context": {"percent": 42}}).to_string()).unwrap();
+    r.h.core.set_elevated_check(Arc::new(|_| true));
+    let posted = r.h.fr.rosters().len();
+    assert!(!r.h.core.watch_local(T0 + 10).await);
+    assert_eq!(r.h.fr.rosters().len(), posted, "這一輪沒有回報名單：快照是監看自己換的");
+    // 不給直接讀：值只能來自快照
+    let view = local_windows_with(&names, real_now(), || None).0.expect("快照");
+    assert_eq!((view[0]["status"].as_str(), view[0]["context_pct"].as_u64(), view[0]["elevated"].as_bool()), (Some("busy"), Some(42), Some(true)), "{view}");
+}
+
+/// 監看換快照時對照表同一輪重算：改成不合規名之後、名單還沒重拉，本機清單就回 ASN 用的名字
+#[tokio::test]
+async fn h4c_watch_local_對照表同一輪換上() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[("T-甲", SID_A)], true).await;
+    let names = names_of(&r);
+    r.rename_in_file(5000, RAW, SID_A);
+    let posted = r.h.fr.rosters().len();
+    assert!(!r.h.core.watch_local(T0 + 10).await);
+    assert_eq!(r.h.fr.rosters().len(), posted);
+    assert_eq!(read_names(&names).effective_of_raw(RAW), "T-甲", "對照表跟著這一輪換");
+    let view = local_windows_with(&names, real_now(), || None).0.expect("快照");
+    assert_eq!(view[0]["name"], "T-甲", "{view}");
+}
+
+/// 新橋換上共用表：上一個橋的快照清掉（對照照 H4b 留著）；橋停了也清掉
+#[tokio::test]
+async fn h4c_新橋接手_快照清空() {
+    let mut old = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let mut new = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let mgr = crate::bridge::Manager::new(None, None, "T".into(), new.h.work.path().to_path_buf(), new.h.work.path().to_path_buf());
+    old.h.core.share_names(mgr.names());
+    old.h.core.refresh_roster(T0 + 500).await;
+    assert!(matches!(snapshot_of(&mgr.names()), SnapshotState::Fresh(_)));
+    new.h.core.share_names(mgr.names());
+    assert_eq!(snapshot_of(&mgr.names()), SnapshotState::Absent, "第一輪之前一律直接讀");
+    assert_eq!(read_names(&mgr.names()).effective_of_raw(RAW), "T-甲", "對照留著");
+    new.h.core.refresh_roster(T0 + 600).await;
+    assert!(matches!(snapshot_of(&mgr.names()), SnapshotState::Fresh(_)));
+    mgr.stop();
+    assert_eq!(snapshot_of(&mgr.names()), SnapshotState::Absent, "橋停了不留快照");
 }
 
 // ---- B8：名單上傳扣下的名字 --------------------------------------------------------------------

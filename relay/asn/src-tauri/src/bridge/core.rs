@@ -1393,6 +1393,8 @@ impl Core {
             return false;
         };
         let fp = roster::local_fingerprint(&l);
+        // #2498 H4c：本機視窗清單快照每輪換新（不受下面回報名單的防抖限制），對照表同一輪重算
+        self.refresh_local_snapshot(l, now);
         if !roster::push_due(&fp, self.roster_fp.as_deref(), now, self.roster_at, self.cfg.watch_gap_ms) {
             return false;
         }
