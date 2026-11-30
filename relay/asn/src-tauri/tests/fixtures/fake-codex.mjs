@@ -77,7 +77,7 @@ if (argv[0] === '--version') {
   locked(() => {
   const st = load()
   const key = flag('--thread')
-  const t = st.threads.find(x => x.id === key || x.name === key)
+  const t = st.threads.find(x => [x.id, x.name].includes(key))
   if (!t) { console.error(`Error: No active session found matching '${key}'.`); process.exit(1) }
   // 真的 codex（clap）：內文若以 -- 開頭，分開寫（--message TEXT）會被當旗標而失敗；連寫（--message=TEXT）才安全
   if (argv.includes('--message')) { console.error(`error: a value is required for '--message <TEXT>' but none was supplied`); process.exit(2) }

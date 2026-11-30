@@ -286,17 +286,18 @@
 
 ### 2-A 建立試跑節點與金鑰（金鑰不經過對話與 log）
 
-兩個動作需要人：(1) 開邀請碼（需要有開邀請權限的節點金鑰，例如帳號擁有者那台電腦的金鑰；後台 `invite` 動作，邀請碼 15 分鐘有效、只能用一次，後端只存雜湊）；(2) 把邀請碼交給 Aegis 去註冊。登入本人簽章（ASN 電腦版設定頁「新增無畫面主機」）是另一條路，但它由後台自動取代號（`n` 開頭加亂碼），不能指定 `aegis-rs`，只當備案。
+用 `asn-bridge login`（裝置授權登入，見後面「裝置授權登入與名單新欄位」一節）。需要帳號擁有者做的只有一個動作：在已登入的 ASN 核准主機印出的短碼。金鑰由主機自己領取、直接寫檔。
 
-正規流程（金鑰由 Aegis 自己產生、直接寫檔，從不離開 Aegis）：
+流程：
 
-1. 擁有者在有開邀請權限金鑰的電腦上，用管道把邀請碼直接送進 Aegis，邀請碼不印在畫面、不貼進對話：開邀請碼的小程式讀本機金鑰檔、呼叫 `?action=invite`、只把 `invite` 欄位寫到標準輸出，接上 `gcloud compute ssh aegis-tokyo --zone asia-northeast1-a --tunnel-through-iap --command "<第 2 步>"` 的標準輸入。（`relay/machine/tools-provision.mjs` 是同類寫法的參考，但它會在本機註冊；此處要改成只開邀請碼並送出。）
-2. Aegis 上執行（邀請碼從標準輸入讀進環境變數，不進命令列、不進 shell 歷史）：
-   `umask 077; mkdir -p /home/cwen0708/.asn-rs; ASN_HOME=/home/cwen0708/.asn-rs ASN_INVITE="$(cat)" /opt/node22/bin/node /home/cwen0708/asn/relay/machine/register.mjs --id aegis-rs --name "Aegis（試跑）" --machine aegis-tokyo --kind other --set-node`
-   `register.mjs` 只輸出一行不含金鑰的 JSON；金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key` 並設為 600（寫完讀回比對）。若回 `bad_id_prefix`，代號要加上回報的前綴（`register.mjs --suggest`）；回 `id_taken` 換名。
-3. 確認：`ASN_HOME=/home/cwen0708/.asn-rs node register.mjs --check --id aegis-rs`（只回 ok 與節點資訊）；`ls -l /home/cwen0708/.asn-rs` 應見 `aegis-rs.key` 為 `-rw-------`、資料夾 700。
-4. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）用同樣流程在「跑對照腳本的那台電腦」註冊，金鑰存在該電腦的 `~/.asn/asn-tester.key`。
-5. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
+1. 先讓 Aegis 上有執行檔：照 2-B 跑一次部署腳本。缺金鑰時它會停在檢查那一步，資料夾 `/home/cwen0708/.asn-rs`（權限 700）已建好，成品留在 `/tmp/asn-bridge.new`；在 Aegis 上 `chmod 755 /tmp/asn-bridge.new`。
+2. Aegis 上以服務使用者執行：
+   `sudo -u cwen0708 /tmp/asn-bridge.new login --home /home/cwen0708/.asn-rs`
+   它會印出網址與短碼，然後等待核准（15 分鐘內有效）。
+3. 擁有者打開網址（或在 ASN 電腦版「設定 → 帳號 → 雲端代理」按「輸入短碼核准主機」），確認短碼一致，名字填「Aegis（試跑）」，節點代號指定 `aegis-rs`（網頁在「進階：指定節點代號」）。代號被拒（已有人用、開頭不符）時換一個，之後部署腳本加 `--node <代號>`、對照腳本加 `--b <代號>`，單元與下文的 `aegis-rs` 一併換掉。
+4. 確認：金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key`（寫完讀回比對，不顯示）；`sudo ls -l /home/cwen0708/.asn-rs` 應見它是 `-rw-------`。
+5. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）在「跑對照腳本的那台電腦」用同樣方式建立：`cargo run --manifest-path relay/asn/src-tauri/Cargo.toml --no-default-features --bin asn-bridge -- login`，核准時指定代號 `asn-tester`；金鑰存在該電腦的 `~/.asn/asn-tester.key`。
+6. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
 
 ### 2-B 部署與對照
 
@@ -315,7 +316,14 @@
 
 ### 2-D 退路
 
-停掉試跑：`sudo systemctl disable --now asn-bridge-shadow`。Node 版從頭到尾沒被動過，不需任何還原。要徹底清掉：刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`，並請帳號擁有者讓 `aegis-rs` 節點離開名單（`register.mjs --leave`，金鑰立即作廢）。
+停掉試跑：`sudo systemctl disable --now asn-bridge-shadow`。Node 版從頭到尾沒被動過，不需任何還原。
+
+要徹底清掉時，順序是先離開名單、再刪檔（離開要用到金鑰檔）：
+
+1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [web/relay/SKILL.md](../../web/relay/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
+   `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=leave"'`
+   回 `{"ok":true}` 才往下做。
+2. 刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`。
 
 ### 2-E 切換程序
 

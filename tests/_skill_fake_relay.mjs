@@ -61,7 +61,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
       if (typeof body?.body !== 'string' || !body.body) return out(400, { error: 'bad_body' })
       const seq = (st.roomMsgs[body.room].at(-1)?.seq ?? 0) + 1
       st.posts.push(body)
-      st.roomMsgs[body.room].push({ seq, from: body.from_agent ? `${node}~${body.from_agent}` : node, from_name: body.from_agent ?? node, trust: 'member', at: '2026-10-25T09:00:00Z', body: body.body, for_me: false })
+      st.roomMsgs[body.room].push({ seq, from: body.from_agent ? [node, body.from_agent].join('~') : node, from_name: body.from_agent ?? node, trust: 'member', at: '2026-10-25T09:00:00Z', body: body.body, for_me: false })
       return out(200, { seq, mentions: [] })
     }
     if (action === 'roster') {

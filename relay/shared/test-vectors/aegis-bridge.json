@@ -1,5 +1,5 @@
 {
- "說明": "Aegis 引擎的測試向量（bridge/tests/aegis_it.rs、engines/aegis.rs 的測試讀它）。每封信都會被 ack（寄回成功才 ack）。replies 的 body 逐字比對；沒寫 from_agent 就不比。mail 的 expects_reply 可覆蓋 config.mail（寄件人明說不需回覆也照問照回）。no_default＝白名單沒有預設成員時，沒指定收件人的信要得到「請指定成員」清單。rooms＝群組訊息：視窗寫成員代號或中文名都要問到同一位成員，並以中文名貼回群組。 env_config＝設定讀取：新名 ASN_AEGIS_* 優先、舊名 IRORI_AEGIS_* 照認、新名空白就退回舊名、兩個都沒有（或都是空字串）用預設值；ALLOW 逗號分隔去空白，SELF／DEFAULT 去頭尾空白，URL 去尾端斜線。",
+ "說明": "Aegis 引擎的測試向量（bridge/tests/aegis_it.rs、engines/aegis.rs 的測試讀它；nudge_split 另由畫面端 relay/asn/test/logic.test.mjs 讀）。每封信都會被 ack（寄回成功才 ack）。replies 的 body 逐字比對；沒寫 from_agent 就不比。mail 的 expects_reply 可覆蓋 config.mail（寄件人明說不需回覆也照問照回）。no_default＝白名單沒有預設成員時，沒指定收件人的信要得到「請指定成員」清單。rooms＝群組訊息：視窗寫成員代號或中文名都要問到同一位成員，並以中文名貼回群組。 env_config＝設定讀取：新名 ASN_AEGIS_* 優先、舊名 IRORI_AEGIS_* 照認、新名空白就退回舊名、兩個都沒有（或都是空字串）用預設值；ALLOW 逗號分隔去空白，SELF／DEFAULT 去頭尾空白，URL 去尾端斜線。",
  "config": {
   "allow": "alpha,flaky,busy,ghost,weird,xiao-liang,aegis,xi-xu",
   "retry_ms": 100,
