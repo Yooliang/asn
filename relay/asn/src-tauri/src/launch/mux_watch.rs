@@ -119,6 +119,9 @@ pub struct Watch {
     /// 新鮮與否、啟動紀錄的年齡都看它；沒有這一欄（舊版寫的檔）＝不算新鮮
     #[serde(default, skip_serializing_if = "Option::is_none")]
     watch_at: Option<u64>,
+    /// 上一次 [`write_state`] 寫失敗了（只在記憶體）：寫失敗與恢復各只記一次紀錄
+    #[serde(skip)]
+    write_failing: bool,
     /// 上一輪就看不到 mux（還沒下結論）
     #[serde(skip)]
     suspect: bool,
@@ -333,13 +336,28 @@ impl Watch {
     }
 }
 
-/// 寫監看狀態檔，全專案只有這一支（#2578 P1a-1，唯一出口）。`watch_at` 一律蓋成 `now_ms`（牆上時間、毫秒）
-pub fn write_state(file: &Path, watch: &mut Watch, now_ms: u64) {
+/// 寫監看狀態檔，全專案只有這一支（#2578 P1a-1，唯一出口）。`watch_at` 一律蓋成 `now_ms`（牆上時間、毫秒）。
+/// 每輪都會呼叫，所以寫失敗只在「成功→失敗」那一次記一行、恢復時再記一行。紀錄只放錯誤種類與系統代碼，不放路徑與內容。
+/// 回這一次記下的那一行（沒記就是 None）
+pub fn write_state(file: &Path, watch: &mut Watch, now_ms: u64) -> Option<String> {
     watch.watch_at = Some(now_ms);
-    if let Ok(t) = serde_json::to_string(&*watch) {
+    let failed: Option<String> = match serde_json::to_string(&*watch) {
         // 監看狀態（看過哪些、斷了哪些），掉了下一輪重建：純狀態
-        let _ = crate::settings::atomic::write(file, t.as_bytes(), crate::settings::atomic::STATE);
+        Ok(t) => crate::settings::atomic::write(file, t.as_bytes(), crate::settings::atomic::STATE)
+            .err()
+            .map(|e| format!("{:?}，系統代碼 {}", e.kind(), e.raw_os_error().map_or_else(|| "無".to_string(), |c| c.to_string()))),
+        Err(e) => Some(format!("內容轉不成文字（{:?}）", e.classify())),
+    };
+    let was_failing = std::mem::replace(&mut watch.write_failing, failed.is_some());
+    let line = match failed {
+        Some(why) if !was_failing => Some(format!("監看狀態檔寫不進去：{why}（恢復前不重複記）")),
+        None if was_failing => Some("監看狀態檔已恢復寫入".to_string()),
+        _ => None,
+    };
+    if let Some(l) = &line {
+        elog!("{l}");
     }
+    line
 }
 
 /// 橋接核心要知道的名字：這些夥伴現在名單上沒有，但很可能只是共用的終端服務掛了、正在（或等著）接回，
@@ -1524,6 +1542,36 @@ mod tests {
         // 空的不寫出
         write_state(&f, &mut again, 2 * TICK_MS);
         assert!(saved()["seen"].is_object() && saved()["seen"].get("parked").is_none(), "{}", saved());
+    }
+
+    /// 寫不進去只在變壞的那一次記一行、恢復時再記一行；記的內容沒有夥伴名與路徑
+    #[test]
+    fn _2578_p1_狀態檔寫不進去記一次_連續失敗不重複_恢復再記一次() {
+        let d = tempfile::tempdir().unwrap();
+        // 上一層是一般檔案：建不出資料夾，一定寫不進去
+        let blocker = d.path().join("blocker");
+        std::fs::write(&blocker, "x").unwrap();
+        let f = blocker.join(STATE_FILE);
+        let mut w = Watch::default();
+        w.tick(&obs(Some(M1), &["機密夥伴名"]), 0);
+        let first = write_state(&f, &mut w, 0).expect("第一次寫不進去要記");
+        assert!(!f.exists(), "前提：真的沒寫進去");
+        assert!(first.contains("寫不進去") && first.contains("系統代碼"), "{first}");
+        assert!(!first.contains("機密夥伴名") && !first.contains("blocker") && !first.contains(STATE_FILE), "只放原因：{first}");
+        assert_eq!(write_state(&f, &mut w, TICK_MS), None, "連續失敗不重複記");
+        assert_eq!(write_state(&f, &mut w, 2 * TICK_MS), None);
+        std::fs::remove_file(&blocker).unwrap();
+        let back = write_state(&f, &mut w, 3 * TICK_MS).expect("恢復要記");
+        assert!(f.exists() && back.contains("已恢復"), "{back}");
+        assert_eq!(write_state(&f, &mut w, 4 * TICK_MS), None, "正常寫入不記");
+        // 又壞了：再記一次
+        std::fs::remove_dir_all(&blocker).unwrap();
+        std::fs::write(&blocker, "x").unwrap();
+        assert!(write_state(&f, &mut w, 5 * TICK_MS).is_some_and(|l| l.contains("寫不進去")));
+        // 回傳的那一行確實寫進紀錄
+        let src = crate::settings::src_scan::prod_source(include_str!("mux_watch.rs").replace("\r\n", "\n"));
+        let body = src.split("pub fn write_state(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(body.contains("if let Some(l) = &line {") && body.contains("elog!(\"{l}\");"), "{body}");
     }
 
     /// 監看狀態檔只有一支寫檔函式：別處只能讀它，寫一律走 `write_state`
