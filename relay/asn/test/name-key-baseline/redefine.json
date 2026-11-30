@@ -5,6 +5,7 @@
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_perm_req_create", "count": 2, "reason": "重定義：多收夥伴編號；只帶視窗名的呼叫照收", "task": "E2" },
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：多收夥伴編號；只帶名字的呼叫照收", "task": "E2" },
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：多收夥伴編號；只帶名字的呼叫照收", "task": "E2" },
-  { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_set_partner_avatar", "count": 6, "reason": "重定義：多收夥伴編號；只帶名字的呼叫經 relay.partner_resolve 換成編號", "task": "E2" }
+  { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_set_partner_avatar", "count": 6, "reason": "重定義：多收夥伴編號；只帶名字的呼叫經 relay.partner_resolve 換成編號", "task": "E2" },
+  { "file": "supabase/migrations/20261130800000_partner_sync_seq_states.sql", "fn": "public.asn_relay_partner_sync_core", "count": 5, "reason": "同步函式收序號與三態；名字比對沿用前一版，處數不增加", "task": "E2" }
  ]
 }
