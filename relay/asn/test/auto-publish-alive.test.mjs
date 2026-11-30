@@ -6,7 +6,7 @@ import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import { parseArgs, makeAlerts, ALERT_CAUSES, realDeps, runDaemon, runMain, isAutoPublishCmdline } from '../../../tools/release/auto_publish.mjs'
-import { startViaWmi, buildCommandLine, WMI_ENV_CMDLINE, WMI_ENV_CWD } from '../../../tools/release/auto_publish_start.mjs'
+import { startViaWmi, buildCommandLine, WMI_START_SCRIPT, WMI_ENV_CMDLINE, WMI_ENV_CWD } from '../../../tools/release/auto_publish_start.mjs'
 import { checkAlive, handleStopSignal, installStopHandlers, writeHeartbeat, heartbeatPathOf, HEARTBEAT_STALE_MS, DEAD_MESSAGE, STUCK_MESSAGE, STOP_SIGNALS } from '../../../tools/release/auto_publish_alive.mjs'
 import { env, STATE, ALERT, alertOf, lk, T0, opts, seededState } from './helpers/auto-publish-env.mjs'
 
@@ -329,6 +329,12 @@ test('startDaemon：Windows 用 WMI Win32_Process.Create 啟動，命令列、�
   assert.ok(!cmdline.includes('--check-alive'), '常駐程式本體不能帶 --check-alive')
   assert.equal(calls[0].o.env[WMI_ENV_CWD], path.resolve('/repo'))
   assert.equal(calls[0].o.windowsHide, true)
+})
+
+test('WMI_START_SCRIPT：Create 帶 ShowWindow=0 的 ProcessStartupInformation，常駐程式不開可見視窗；不外包 conhost（pid 要是 node 的）', () => {
+  assert.match(WMI_START_SCRIPT, /New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @\{ ShowWindow = \[uint16\]0 \}/)
+  assert.match(WMI_START_SCRIPT, /Create -Arguments @\{[^}]*ProcessStartupInformation = \$si/)
+  assert.ok(!/conhost/i.test(WMI_START_SCRIPT), '外包 conhost 會讓回傳 pid 不是 node 的')
 })
 
 test('startViaWmi：WMI 回非 0 或沒有 pid → 丟例外；buildCommandLine 每個參數加引號', () => {

@@ -677,8 +677,8 @@ export function realDeps(opts, repoRoot = REPO_ROOT, inject = {}) {
       } catch { return null }
     },
     pidAlive: (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } },
-    // 以 WMI Win32_Process.Create 啟動常駐程式本體（#2436）：沒有主控台、不開視窗，而且不在工作排程的 job object 裡，
-    // 排程結束巡檢那次執行時不會被一起收掉（做法與理由見 auto_publish_start.mjs）。回新程序 pid，失敗丟例外。
+    // 以 WMI Win32_Process.Create 啟動常駐程式本體（#2436）：不在工作排程的 job object 裡，
+    // 排程結束巡檢那次執行時不會被一起收掉；主控台視窗用 ShowWindow=0 藏起來（做法與理由見 auto_publish_start.mjs）。回新程序 pid，失敗丟例外。
     startDaemon: (o) => {
       const args = [fileURLToPath(import.meta.url), '--state', o.state, '--interval', String(o.interval)]
       if (o.room) args.push('--room', o.room)
