@@ -11,7 +11,10 @@ import { spawn } from 'node:child_process'
 import { isUtf8 } from 'node:buffer'
 import { cleanEnv } from './acp-client.mjs'
 import { classifyFailure, WorkerError } from './acp-errors.mjs'
-import { describeAgyTool, isRegisteredAgyTool, redact } from './acp-policy.mjs'
+import { agyUserHome } from './acp-brain.mjs'
+import { describeAgyTool, isRegisteredAgyTool, redact, sensitiveWrite } from './acp-policy.mjs'
+
+const violationError = v => new WorkerError('violation', v.reason, { summary: v.summary, redirect: v.redirect ?? null })
 
 // cfg.args 放最前面（可放額外旗標；測試時放假 agy 的腳本路徑），後面才是這個驅動需要的旗標
 export function agyArgs({ cfg, sessionId, fullAccess }) {
@@ -90,7 +93,9 @@ export function createAgyDriver({ cfg, env, log, sessionId = '', fullAccess = fa
     }
     const verdict = guard.checkTool({ ...info, state: s.state, firstSight: first })
     if (verdict && verdict.ok === false) {
-      cur.violation = { reason: verdict.reason, summary: info.summary }
+      // 寫到不能寫、但不是放登入資料或金鑰的地方：上層接回同一段對話請它改寫到工作資料夾；敏感位置與其他種類的違規照舊整輪中止（Rust 端 acp_agy.rs 同）
+      const redirect = info.category === 'write' && info.paths.length && !sensitiveWrite(info.paths, agyUserHome(env), cfg.cwd) ? info.paths.join('、') : null
+      cur.violation = { reason: verdict.reason, summary: info.summary, redirect }
       log(`policy violation: ${info.summary} (${verdict.reason}) → kill agy`)
       kill('violation')
     }
@@ -98,7 +103,7 @@ export function createAgyDriver({ cfg, env, log, sessionId = '', fullAccess = fa
 
   function onResult(r) {
     if (r.conversation_id) sid = r.conversation_id
-    if (cur.violation) return finish('reject', new WorkerError('violation', cur.violation.reason, { summary: cur.violation.summary }))
+    if (cur.violation) return finish('reject', violationError(cur.violation))
     const denied = [...cur.denied]
     for (const d of r.denied_actions ?? []) if (!denied.length) denied.push({ category: d.action === 'command' ? 'execute' : 'other', summary: redact(String(d.display_name ?? d.action ?? '')) })
     if (String(r.status ?? '').toUpperCase() === 'SUCCESS') return finish('resolve', { text: String(r.response ?? ''), denied, sessionId: sid, usage: r.usage ?? null })
@@ -148,7 +153,7 @@ export function createAgyDriver({ cfg, env, log, sessionId = '', fullAccess = fa
           if (proc === p) proc = null
           const tail = stderrTail.join(' | ')
           if (cur) {
-            if (killedBy === 'violation' && cur.violation) finish('reject', new WorkerError('violation', cur.violation.reason, { summary: cur.violation.summary }))
+            if (killedBy === 'violation' && cur.violation) finish('reject', violationError(cur.violation))
             else if (killedBy === 'timeout') finish('reject', new WorkerError('timeout', '逾時'))
             else if (killedBy === 'stop') finish('reject', new WorkerError('stopped', '工作者被停止'))
             else finish('reject', new WorkerError(classifyFailure(tail) ?? 'crash', `行程結束了（code=${code ?? signal}）${tail ? '：' + tail : ''}`))

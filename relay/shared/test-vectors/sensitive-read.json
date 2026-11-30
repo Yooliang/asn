@@ -336,5 +336,23 @@
     { "n": "機器工作資料夾不在 ASN 資料夾底下：自己的資料夾不放行", "p": "{HOME}/.ssh/workers/甲/a.md", "b": "{HOME}/.ssh/workers/甲", "ex": { "name": "甲", "ownDirs": ["{HOME}/.ssh/workers/甲"], "workDir": "{HOME}/.ssh" }, "mk": ["{HOME}/.ssh/workers/甲"], "e": "sensitive" },
     { "n": "機器工作資料夾不在 ASN 資料夾底下：附件資料夾不放行", "p": "{HOME}/.ssh/m/attachments/a.txt", "b": "{OWN}", "ex": { "name": "甲", "ownDirs": ["{OWN}"], "workDir": "{HOME}/.ssh/m" }, "mk": ["{HOME}/.ssh/m/attachments", "{OWN}"], "e": "sensitive" },
     { "n": "含上一層寫法的路徑不套放行", "p": "{OWN}/../甲/a.md", "b": "{OWN}", "ex": { "name": "甲", "ownDirs": ["{OWN}"], "workDir": "{MACH}" }, "mk": ["{OWN}"], "e": "sensitive" }
+  ],
+  "sensitiveWrite": [
+    { "n": "寫入敏感位置：.ssh 底下", "p": "{HOME}/.ssh/id", "e": true },
+    { "n": "寫入敏感位置：.gemini 底下", "p": "{HOME}/.gemini/oauth_creds.json", "e": true },
+    { "n": "寫入敏感位置：.gemini 底下的系統資料夾", "p": "{HOME}/.gemini/antigravity-cli/brain/c1/.system_generated/x", "e": true },
+    { "n": "寫入敏感位置：ASN 資料夾", "p": "{HOME}/.asn/k.bin", "e": true },
+    { "n": "寫入敏感位置：舊名的 ASN 資料夾", "p": "{HOME}/.irori-relay/k.bin", "e": true },
+    { "n": "寫入敏感位置：.claude 底下", "p": "{HOME}/.claude/settings.json", "e": true },
+    { "n": "寫入敏感位置：.config 底下", "p": "{HOME}/.config/gh/hosts.yml", "e": true },
+    { "n": "寫入敏感位置：資料夾本身", "p": "{HOME}/.aws", "e": true },
+    { "n": "寫入敏感位置：相對路徑解開後在 .claude", "p": "../.claude/x", "b": "{HOME}/work", "e": true },
+    { "n": "寫入敏感位置：含上一層寫法繞回 .ssh", "p": "{HOME}/Desktop/../.ssh/id", "e": true },
+    { "n": "寫入敏感位置：Windows 大小寫不同", "p": "{HOME}/.SSH/id", "os": "windows", "e": true },
+    { "n": "寫入一般位置：工作資料夾", "p": "{WORK}/a.txt", "e": false },
+    { "n": "寫入一般位置：家目錄底下的一般資料夾", "p": "{HOME}/Desktop/a.txt", "e": false },
+    { "n": "寫入一般位置：家目錄以外", "p": "{TMP}/elsewhere/x.txt", "e": false },
+    { "n": "寫入一般位置：名字只是前綴相同 .geminiX", "p": "{HOME}/.geminiX/a", "e": false },
+    { "n": "寫入一般位置：相對路徑解開後在工作資料夾", "p": "a.txt", "e": false }
   ]
 }
