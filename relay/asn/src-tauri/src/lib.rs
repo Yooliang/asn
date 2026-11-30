@@ -1056,7 +1056,9 @@ async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) -> Result<Opt
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn local_windows() -> Result<Value, String> {
+async fn local_windows(m: State<'_, bridge::Manager>) -> Result<Value, String> {
+    // 名字換成 ASN 用的名字：和名單上的名字同一個鍵，前端才比得上（#2498 H4a）。讀橋共用的那份對照表，不留副本
+    let names = m.names();
     let home = identity::home_dir();
     let list = tokio::task::spawn_blocking(move || {
         let mut l = bridge::roster::read_local_with(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), heartbeat::session_alive, 0, "", heartbeat::now_ms())?;
@@ -1068,7 +1070,8 @@ async fn local_windows() -> Result<Value, String> {
     .map_err(|e| e.to_string())?
     // 讀不到要明說（回錯誤）：前端把「本機沒有這個視窗」當成已關閉，不能把讀失敗當成空清單
     .ok_or_else(|| "讀不到本機視窗清單".to_string())?;
-    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect()))
+    let view = bridge::name_map::local_view(&list, &bridge::name_map::read_names(&names));
+    Ok(view)
 }
 
 /// 訊息裡單獨的「#編號」要連到哪個 GitHub 倉庫（#1776）：給視窗名，回「擁有者/倉庫」；讀不到就回 null（前端當普通文字）。
@@ -1084,14 +1087,16 @@ async fn partner_repo(name: String) -> Result<Option<String>, String> {
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn task_manager_list(app: State<'_, App>, terms: State<'_, Arc<launch::term::LiveTerms>>) -> Result<Value, String> {
+async fn task_manager_list(app: State<'_, App>, terms: State<'_, Arc<launch::term::LiveTerms>>, m: State<'_, bridge::Manager>) -> Result<Value, String> {
     let (work_dir, data_dir, node) = (app.work_dir.clone(), app.data_dir.clone(), app.node.clone());
+    // 視窗名換成 ASN 用的名字（和名單、認得的名字同一個鍵，#2498 H4a）：讀橋共用的對照表，不留副本
+    let names = m.names();
     let asn_window = app.relay.as_ref().map(|r| r.window_name()).unwrap_or_default();
     let term_rows: Vec<launch::taskmgr::TermIn> = terms.list().into_iter().map(|t| launch::taskmgr::TermIn { id: t.id, profile: t.profile, pid: t.pid, started_ms: t.started_ms, cwd: t.cwd, adopted: t.adopted }).collect();
     // 對照表裡的夥伴視窗：只用來找「卡在接回中」的（判斷全在 taskmgr::build）
     let partners = terms.partner_rows();
     let mux_expected = terms.mux_expected();
-    tokio::task::spawn_blocking(move || launch::taskmgr::collect(&work_dir, &data_dir, &node, &asn_window, term_rows, partners, mux_expected)).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || launch::taskmgr::collect(&work_dir, &data_dir, &node, &asn_window, term_rows, partners, mux_expected, &names)).await.map_err(|e| e.to_string())?
 }
 
 /// 工作管理員的「重啟 ASN」（#1860 F）：走共用的重新啟動（#2204）。成功回 Ok（本頁隨後會斷線，ASN 回來後重新載入）；
@@ -3603,6 +3608,9 @@ pub fn run() {
     }
     #[cfg(desktop)]
     let bridge_mgr = bridge::Manager::new(relay_obj.clone(), anon_url.clone(), node.clone(), work_dir.clone(), bridge_data_dir);
+    // 讀畫面監看與找視窗用同一份名字對照表（只讀；#2498 H4a）
+    #[cfg(desktop)]
+    launch::term::set_shared_names(bridge_mgr.names());
     #[cfg(not(desktop))]
     drop(bridge_data_dir);
 

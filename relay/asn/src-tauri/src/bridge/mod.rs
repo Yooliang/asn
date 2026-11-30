@@ -267,6 +267,11 @@ pub fn start(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>) -> Result
 
 /// 同 [`start`]，launch_env 有值就接上遠端開視窗（第三段）
 pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>) -> Result<Running, StartError> {
+    start_shared(cfg, relay, anon_url, launch_env, None)
+}
+
+/// 同 [`start_with`]；`names` 有值就讓橋的名字對照表用這一份（`Manager` 持有、本機視窗清單讀同一份，#2498 H4a），沒有就橋自己一份
+pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>, names: Option<name_map::SharedNames>) -> Result<Running, StartError> {
     let lock = lock::BridgeLock::acquire(&cfg.work_dir, std::process::id(), lock::holder_alive(&cfg.work_dir)).map_err(|e| match e {
         lock::LockError::HeldBy(p) => StartError::HeldBy(p),
         lock::LockError::Io(m) => StartError::Other(format!("拿不到收信鎖：{m}")),
@@ -312,6 +317,10 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let wake = Arc::new(Notify::new());
     let shutdown = Arc::new(Notify::new());
     let mut core = Core::new(cfg.clone(), relay.clone(), sink, &nonce, log.clone(), alive.clone(), crate::heartbeat::now_ms());
+    // 對照表換成 Manager 持有的那一份（要在接上 PartnerOps 之前，它才跟著讀同一份）
+    if let Some(n) = names {
+        core.share_names(n);
+    }
     // 遠端開視窗：視窗名單（本機 session ＋ ASN 自己的視窗名）給「不重名」與「等它出現」用
     let launched_rx = launch_env.map(|env| {
         let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());
@@ -527,6 +536,9 @@ pub struct Manager {
     work_dir: PathBuf,
     data_dir: PathBuf,
     inner: Mutex<Inner>,
+    /// 名字對照表（ASN 用的名字 ↔ 視窗現名）：橋每次啟動都用這一份，所以橋重啟也不會換掉；本機視窗清單（`local_windows`）只讀它。
+    /// 寫入只在橋裡的 `Core::replace_name_map`
+    names: name_map::SharedNames,
     /// 測試用：換掉遠端開視窗的環境（假設定、假視窗程式）與調整橋設定（假 claude）
     launch_env: Option<Arc<dyn LaunchEnv>>,
     tweak: Mutex<Option<Box<dyn Fn(&mut Config) + Send>>>,
@@ -541,7 +553,12 @@ struct Inner {
 
 impl Manager {
     pub fn new(relay: Option<Arc<Relay>>, anon_url: Option<String>, node: String, work_dir: PathBuf, data_dir: PathBuf) -> Manager {
-        Manager { relay, anon_url, node, work_dir, data_dir, inner: Mutex::new(Inner::default()), launch_env: None, tweak: Mutex::new(None) }
+        Manager { relay, anon_url, node, work_dir, data_dir, inner: Mutex::new(Inner::default()), names: Default::default(), launch_env: None, tweak: Mutex::new(None) }
+    }
+
+    /// 共用的名字對照表（Arc，不是副本）：讀它來把視窗現名換成 ASN 用的名字
+    pub fn names(&self) -> name_map::SharedNames {
+        self.names.clone()
     }
 
     fn legacy(&self) -> bool {
@@ -617,7 +634,7 @@ impl Manager {
             f(&mut cfg);
         }
         let env: Arc<dyn LaunchEnv> = self.launch_env.clone().unwrap_or_else(|| Arc::new(launcher::SystemEnv::new(self.data_dir.clone())));
-        match start_with(cfg, relay, self.anon_url.clone(), Some(env)) {
+        match start_shared(cfg, relay, self.anon_url.clone(), Some(env), Some(self.names.clone())) {
             Ok(r) => {
                 g.running = Some(r);
                 if let Some(rl) = &self.relay {

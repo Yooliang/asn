@@ -41,6 +41,67 @@ fn 找目標_現名與_asn_用的名字都找得到_交給下游的是現名_沒
     assert!(r.ops.find_target(RAW).is_ok());
 }
 
+/// H4a：詳情的終端狀態拿 ASN 用的名字去查（終端對照表標題記的是它）。現名「my partner」不合規，拿現名查一定是「確定不在」
+#[cfg(desktop)]
+#[test]
+fn h4a_詳情的終端狀態_用_asn_名查_現名不合規也是已登記() {
+    use crate::launch::term::{set_test_term_state, set_test_term_title, TermState};
+    let r = name_rig(Opt::default());
+    set_test_term_state(Some(TermState::Ok));
+    set_test_term_title(Some(ASN));
+    let v = r.run("info", json!({ "name": ASN })).result.unwrap();
+    assert_eq!(v["term_state"], "ok", "拿現名查會回 gone：{v}");
+    set_test_term_state(None);
+    set_test_term_title(None);
+}
+
+#[cfg(desktop)]
+#[test]
+fn h4a_開關關著_詳情的終端狀態照現名查_行為不變() {
+    use crate::launch::term::{set_test_term_state, set_test_term_title, TermState};
+    // 對照表是空的、視窗現名本來就是 T-甲：照現名查
+    let r = rig(Opt::default());
+    write_session(&r.sessions, 220, "sid-220", ASN, "idle", r.work.to_str().unwrap());
+    set_test_term_state(Some(TermState::Ok));
+    set_test_term_title(Some(ASN));
+    let v = r.run("info", json!({ "name": ASN })).result.unwrap();
+    assert_eq!(v["term_state"], "ok");
+    // 標題不是這個名字就查不到（照舊；在終端服務裡才放終端列）
+    put_in_mux(&r, false);
+    set_test_term_title(Some("別的標題"));
+    let v = r.run("info", json!({ "name": ASN })).result.unwrap();
+    assert_eq!(v["term_state"], "gone");
+    set_test_term_state(None);
+    set_test_term_title(None);
+}
+
+/// H4a：工作管理員的「關閉」是靠名字的：前端拿名單上的名字（ASN 用的名字）找到那一位、寄 close 給收發室，
+/// 到 PartnerOps 入口才換回現名（find_target）；關的時候共用終端裡的窗格要靠「現名→ASN 名」才找得到（終端標題記 ASN 名）。
+/// 現名「my partner」不合規：名字沒換算就會關不掉、或程式結束了窗格還留著
+#[test]
+fn h4a_關閉_現名不合規_用_asn_名也關得掉_終端窗格一併收掉() {
+    let r = name_rig(Opt::default());
+    r.os().mux_titled.lock().unwrap().insert(220, (RAW.into(), "7".into(), ASN.into()));
+    *r.os().mux_names.lock().unwrap() = map_of(&[(ASN, RAW)]);
+    let res = r.run("close", json!({ "name": ASN }));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(res.detail, "已關閉視窗", "認得是 ASN 開的窗格，不說終端機分頁會留下");
+    assert!(r.terminated().contains(&220), "{:?}", r.terminated());
+    assert_eq!(*r.os().mux_stopped.lock().unwrap(), vec!["7".to_string()], "終端裡的窗格也收掉了");
+}
+
+#[test]
+fn h4a_開關關著_關閉照現名_行為不變() {
+    // 對照表是空的、現名本來就是 T-甲、標題也是 T-甲：照舊關得掉、窗格收掉
+    let r = rig(Opt::default());
+    write_session(&r.sessions, 220, "sid-220", ASN, "idle", r.work.to_str().unwrap());
+    r.os().mux_titled.lock().unwrap().insert(220, (ASN.into(), "7".into(), ASN.into()));
+    let res = r.run("close", json!({ "name": ASN }));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert!(r.terminated().contains(&220));
+    assert_eq!(*r.os().mux_stopped.lock().unwrap(), vec!["7".to_string()]);
+}
+
 #[test]
 fn 換模型_用_asn_用的名字_找得到_重開的參數沒有手機傳來的名字() {
     // 現名合規、但 ASN 用的名字不同（對照表是這樣給的）：用 ASN 用的名字換模型，找得到，重開用 sessions 檔裡的現名
