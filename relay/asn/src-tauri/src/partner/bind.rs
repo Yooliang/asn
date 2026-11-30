@@ -80,9 +80,11 @@ impl PartnerDirectory {
         Some(state)
     }
 
-    /// 寫進一輪觀察（整份名單）。回傳第 i 個＝第 i 筆綁到的代號；世代過期回 None
+    /// 寫進一輪觀察（整份名單）。回傳第 i 個＝第 i 筆綁到的代號；世代過期、或本世代還沒 `load` 回 None
     pub fn ingest(&self, _token: &DirectoryToken, gen: u64, obs: Vec<Observation>, now: u64) -> Option<Vec<PartnerId>> {
         let mut state = self.current(gen)?;
+        // 先讀再寫：沒讀過就寫，存檔裡認得的夥伴會被當成新的
+        state.disk.as_ref()?;
         Some(state.bind_round(obs, now))
     }
 
@@ -261,6 +263,8 @@ impl State {
                     if let Some(old) = former {
                         self.alias(&old, &heir);
                     }
+                    // 指定的接班目標算判定過：重讀存檔時它的對話不讓給舊紀錄
+                    self.set_alias(&heir, &heir);
                     round.bind(i, heir, BY_SUCCESSOR);
                 }
                 _ => self.successors.push(entry),

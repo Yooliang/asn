@@ -87,7 +87,15 @@ impl Dir {
         let token = DirectoryToken::for_test();
         let d = PartnerDirectory::new(&token);
         let gen = d.claim_generation(&token);
-        Dir { d, token, gen }
+        let dir = Dir { d, token, gen };
+        dir.load(gen);
+        dir
+    }
+    /// 本世代要先 load 才寫得進去：讀一個空資料夾。載入狀態照舊歸零，要不要「完整」由各測試自己設
+    fn load(&self, gen: u64) {
+        let work = tempfile::tempdir().unwrap();
+        assert!(self.d.load(&self.token, gen, work.path(), 0).is_empty(), "前提：空資料夾沒有要記的事");
+        self.state().loaded = Default::default();
     }
     fn go(&self, now: u64, round: Vec<Observation>) -> Vec<PartnerId> {
         self.d.ingest(&self.token, self.gen, round, now).expect("目前世代寫得進來")

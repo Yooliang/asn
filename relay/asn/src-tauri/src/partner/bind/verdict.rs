@@ -41,9 +41,10 @@ fn row_hits(key: &SuccessorKey, p: &Partner) -> bool {
 
 impl PartnerDirectory {
     /// 套用後台的判定（整批；空批次也算同步成功一次）。
-    /// 回傳第 i 個＝第 i 筆套完後那個視窗的代號（不採用的回原代號）；世代過期回 None
+    /// 回傳第 i 個＝第 i 筆套完後那個視窗的代號（不採用的回原代號）；世代過期、或本世代還沒 `load` 回 None
     pub fn apply_backend(&self, _token: &DirectoryToken, gen: u64, verdicts: &[(PartnerId, PartnerId)], now: u64) -> Option<Vec<PartnerId>> {
         let mut state = self.current(gen)?;
+        state.disk.as_ref()?;
         Some(state.judge(verdicts, now))
     }
 

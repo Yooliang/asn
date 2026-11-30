@@ -2,21 +2,21 @@
 //!
 //! 還沒接線：建目錄要拿 `bridge::core` 的權杖（`DirectoryToken`），正式程式還沒有任何地方建它。
 //!
-//! 觀察的寫入口在 `bind.rs`，世代的領取與作廢在本檔：
+//! 觀察的寫入口在 `bind.rs`，世代的領取與作廢在本檔，讀寫存檔在 `store.rs`（領了世代要先 `load` 才收寫入）：
 //!
 //! ```text
 //! fn ingest(&self, token: &DirectoryToken, gen: u64, obs: Vec<Observation>, now: u64) -> Option<Vec<PartnerId>>
 //! ```
 //!
 //! - 權杖只有 `bridge::core` 建得出來，所以只有它寫得進來。
-//! - 沿用世代號（`gen`），一輪整份換上；世代過期回 `None`（不是空清單），什麼都不改。
+//! - 沿用世代號（`gen`），一輪整份換上；世代過期、或本世代還沒 `load`，回 `None`（不是空清單），什麼都不改。
 //! - 回傳依輸入順序：第 i 個代號就是第 i 筆觀察綁到的那一位。
 //! - 要守住下面 [`State`] 的規則。
 //! - 後台的判定從另一個寫入口進來：`bind/verdict.rs` 的 `apply_backend`（同樣要權杖、比世代）。
 //! - 鎖順序一律「存檔鎖 → 狀態鎖」；持狀態鎖時不得去拿存檔鎖。
 use super::id::{PartnerId, RawName, SessionId};
 use super::record::{Partner, ProcRef, TermId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 
 /// 比程序建立時間的容許差（毫秒）：Linux 讀到的只準到秒
@@ -77,6 +77,11 @@ pub(super) struct State {
     /// 要存的內容變了
     #[cfg(desktop)]
     pub(super) dirty: bool,
+    /// 兩個存檔讀寫到哪裡；`None`＝本世代還沒 `load`，這段期間不收觀察與判定、不寫檔
+    #[cfg(desktop)]
+    pub(super) disk: Option<super::store::Disk>,
+    /// [`State::set_alias`] 判定過的目標（含指向自己）：讀檔不放回它的出邊；暫時代號在這裡面就不再讓給存檔
+    pub(super) settled: HashSet<PartnerId>,
 }
 
 impl State {
@@ -96,16 +101,18 @@ impl State {
     /// 所以環不會存在。舊、新相同就只做第一步。這裡只管別名表，列的搬移（見 `rows`）由寫入口做
     pub(super) fn set_alias(&mut self, old: &PartnerId, new: &PartnerId) {
         self.aliases.remove(new);
+        self.settled.insert(new.clone());
         if old != new {
             self.aliases.insert(old.clone(), new.clone());
         }
     }
 
     /// 讀檔專用：檔裡每一筆都是已經定案的結果、讀出來的順序不固定，所以不拿掉任何出邊
-    /// （`set_alias` 遇到 `b → c` 先放、`a → b` 後放會弄丟前一筆）；會繞成環的那一筆不放。
-    /// 前提：從沒有別名的目錄開始放、舊代號不重複
+    /// （`set_alias` 遇到 `b → c` 先放、`a → b` 後放會弄丟前一筆）。
+    /// 記憶體比檔案新，這幾種不放：舊代號已經有出邊、被 `set_alias` 判定過（`settled`）、在 `rows` 有列，或會繞成環
     pub(super) fn load_alias(&mut self, old: &PartnerId, new: &PartnerId) {
-        if self.canon(new) != *old {
+        let taken = self.aliases.contains_key(old) || self.settled.contains(old) || self.rows.contains_key(old);
+        if !taken && self.canon(new) != *old {
             self.aliases.insert(old.clone(), new.clone());
         }
     }
@@ -131,21 +138,22 @@ impl State {
 #[derive(Clone)]
 pub struct PartnerDirectory {
     pub(super) state: Arc<RwLock<State>>,
-    /// 存檔鎖：換世代和寫檔不能交錯
+    /// 存檔鎖：換世代和寫檔、兩次寫檔之間不能交錯。放寬只給 `store.rs` 拿鎖，拿著它不代表可以改 [`State`]
     #[cfg(desktop)]
-    save_lock: Arc<std::sync::Mutex<()>>,
+    pub(super) save_lock: Arc<std::sync::Mutex<()>>,
 }
 
 /// 世代：橋接手時領一個新的，停掉時作廢
 #[cfg(desktop)]
 impl PartnerDirectory {
-    /// 領新世代（舊世代從此寫不進來）。後台記得的那一份與載入狀態歸零；列、別名、對話、穩定鍵留著
+    /// 領新世代（舊世代從此寫不進來）。後台記得的那一份與載入狀態歸零（要重新 `load`）；列、別名、對話、穩定鍵留著
     pub fn claim_generation(&self, _token: &crate::bridge::core::DirectoryToken) -> u64 {
         let _save = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
         state.generation += 1;
         state.store = Default::default();
         state.loaded = Default::default();
+        state.disk = None;
         state.generation
     }
 

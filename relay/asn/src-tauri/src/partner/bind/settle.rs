@@ -140,6 +140,8 @@ impl State {
     /// 本輪看到的列寫上；沒看到的轉離線（時間只記轉離線那一次）
     fn write_rows(&mut self, obs: &[Observation], kept: &[Observation], bound: &[(PartnerId, u8)], now: u64) {
         for ((seen, got), (id, _)) in obs.iter().zip(kept).zip(bound) {
+            // 只改名也要存：顯示名與現名寫在目錄檔裡（這裡比的是同一列前後有沒有變，不拿名字認人）
+            let renamed = self.rows.get(id).is_some_and(|r| r.partner.display.to_string() != seen.name.text() || r.raw.to_string() != seen.name.text());
             let old = self.rows.get(id).map(|r| &r.partner);
             // 觀察沒帶的鍵保留原值；帶了但沒拿到就是沒有
             let session = if seen.session.is_some() { got.session.clone() } else { old.and_then(|p| p.session.clone()) };
@@ -147,7 +149,7 @@ impl State {
             let terminal = if seen.terminal.is_some() { got.terminal.clone() } else { old.and_then(|p| p.terminal.clone()) };
             let partner = Partner { id: id.clone(), display: DisplayName::new(seen.name.text()), engine: seen.engine.clone(), presence: seen.presence, session, process, terminal };
             let unchanged = old.is_some_and(|p| (p.presence, &p.engine, &p.session, p.process, &p.terminal) == (partner.presence, &partner.engine, &partner.session, partner.process, &partner.terminal));
-            if !unchanged {
+            if renamed || !unchanged {
                 self.dirty = true;
             }
             self.rows.insert(id.clone(), Row { partner, raw: RawName::new(seen.name.text()) });

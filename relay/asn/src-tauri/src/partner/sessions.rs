@@ -7,8 +7,8 @@
 //!
 //! 規則：
 //! - 檔案 `partner-sessions.json` 在橋工作目錄，格式 `{"version":1,"sessions":{"<對話編號>":{"partner_id":"p_…","seen":毫秒}}}`。
-//! - **只有 [`PartnerStore::save_if_dirty`] 寫檔**（走 `settings::atomic::write`）；資料只從 [`PartnerStore::record`] 進來，
-//!   而 record 只由 partner_sync 成功回應之後呼叫。
+//! - **只有 [`PartnerStore::write_save`] 寫檔**（走 `settings::atomic::write`；[`PartnerStore::save_if_dirty`] 與目錄存檔都經它）；
+//!   後台的資料只從 [`PartnerStore::record`] 進來，而 record 只由 partner_sync 成功回應之後呼叫。
 //! - 壞檔、版本不認得、單筆格式不對：一律當作沒有（單筆壞只略過那一筆），原因由 [`LoadNote`] 交給呼叫端記 log，
 //!   不猜、不影響信件送達。版本不認得（較新的版本寫的）時這次不覆寫那個檔，免得降版再升版時資料被洗掉。
 //! - 檔案在但暫時讀不到（被占用、權限）不是壞檔：這一輪只用記憶體、不寫檔，之後每次 partner_sync 再讀（[`PartnerStore::retry_load`]），讀到了才併入。
@@ -246,22 +246,39 @@ impl PartnerStore {
         }
     }
 
-    /// 唯一寫檔的地方。有變動、或距上次寫檔滿 [`REFRESH_SAVE_MS`] 才寫。
+    /// 組內容、寫檔、回填結果一次做完（三步見下面三支）。有變動、或距上次寫檔滿 [`REFRESH_SAVE_MS`] 才寫。
     /// 寫不進去只回第一次的錯誤文字（呼叫端記 log），記憶體照常用
     pub fn save_if_dirty(&mut self, file: &Path, now: u64) -> Option<String> {
+        let body = self.take_save(now)?;
+        let result = Self::write_save(file, &body);
+        self.finish_save(result, now)
+    }
+
+    /// 該寫就回要寫的內容並清掉「有變動」（不碰檔）；回了內容，寫完一定要交給 [`Self::finish_save`]
+    pub fn take_save(&mut self, now: u64) -> Option<String> {
         if self.locked || self.read_failed || (!self.dirty && (self.map.is_empty() || now.saturating_sub(self.saved_at) < REFRESH_SAVE_MS)) {
             return None;
         }
         let sessions: serde_json::Map<String, Value> = self.map.iter().map(|(k, (p, t))| (k.clone(), json!({ "partner_id": p, "seen": t }))).collect();
-        let body = json!({ "version": VERSION, "sessions": sessions });
-        match crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE) {
+        self.dirty = false;
+        Some(json!({ "version": VERSION, "sessions": sessions }).to_string())
+    }
+
+    /// 唯一寫檔的地方（不碰記憶體，呼叫時不必持有任何鎖住這一份的鎖）
+    pub fn write_save(file: &Path, body: &str) -> std::io::Result<()> {
+        crate::settings::atomic::write(file, body.as_bytes(), crate::settings::atomic::STATE)
+    }
+
+    /// 回填寫檔結果：成功記下時間；失敗把「有變動」放回去，錯誤文字只回第一次
+    pub fn finish_save(&mut self, result: std::io::Result<()>, now: u64) -> Option<String> {
+        match result {
             Ok(()) => {
-                self.dirty = false;
                 self.saved_at = now;
                 self.save_warned = false;
                 None
             }
             Err(e) => {
+                self.dirty = true;
                 if self.save_warned {
                     None
                 } else {

@@ -11,6 +11,8 @@ fn _2479_c1_舊世代寫不進來_invalidate後列離線() {
     let ids = dir.go(10, vec![obs().with_pid(1), waiting]);
     let now_gen = dir.d.claim_generation(&dir.token);
     assert!(now_gen > old, "前提：換過世代");
+    // 新世代讀過了：下面的 None 都是世代擋的，不是還沒 load
+    dir.load(now_gen);
     // 舊世代：三個寫入口各自什麼都不改
     assert_eq!(dir.d.ingest(&dir.token, old, vec![obs().with_pid(2)], 20), None);
     assert_eq!(dir.d.list().len(), 2);
