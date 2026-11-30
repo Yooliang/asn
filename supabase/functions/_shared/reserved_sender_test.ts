@@ -102,16 +102,15 @@ Deno.test("群組動作：as_agent／from_agent 是保留名字回 400 bad_agent
   assertEquals(ok.status === 400 && (ok.body as { error: string }).error === "bad_agent", false, "自己的橋名不被保留字擋");
 });
 
-// 入口都有接上（relay/index.ts 與舊的 irori-relay 是 Deno.serve，沒辦法單元測，用原始碼守門）
+// 入口都有接上（relay/index.ts 是 Deno.serve，沒辦法單元測，用原始碼守門）
 Deno.test("守門：send 入口都在寫入前先做檢查", async () => {
-  for (const file of ["../relay/index.ts", "../irori-relay/index.ts"]) {
-    const src = await Deno.readTextFile(new URL(file, import.meta.url));
-    const start = src.indexOf('action === "send" && req.method === "POST"');
-    const guard = src.indexOf("badSenderName(b.from_agent, me.id)", start);
-    const write = Math.min(...['rpc("asn_relay_send', 'rpc("irori_relay_send', "sendWithPerson(", "sendWithClientId("].map((k) => { const i = src.indexOf(k, start); return i < 0 ? Infinity : i; }));
-    assertEquals(start > 0 && guard > start && guard < write, true, file);
-    assertEquals(src.includes("v.slice(0, 100)"), true, file + "：截斷長度要和檢查用的一樣（100）");
-  }
+  const file = "../relay/index.ts";
+  const src = await Deno.readTextFile(new URL(file, import.meta.url));
+  const start = src.indexOf('action === "send" && req.method === "POST"');
+  const guard = src.indexOf("badSenderName(b.from_agent, me.id)", start);
+  const write = Math.min(...['rpc("asn_relay_send', "sendWithPerson(", "sendWithClientId("].map((k) => { const i = src.indexOf(k, start); return i < 0 ? Infinity : i; }));
+  assertEquals(start > 0 && guard > start && Number.isFinite(write) && guard < write, true, file);
+  assertEquals(src.includes("v.slice(0, 100)"), true, file + "：截斷長度要和檢查用的一樣（100）");
   const ops = await Deno.readTextFile(new URL("./relay_ops.ts", import.meta.url));
   assertEquals(ops.includes("badSenderName(b.from_agent, who.node)"), true);
   assertEquals(ops.includes("v.slice(0, 100)"), true);

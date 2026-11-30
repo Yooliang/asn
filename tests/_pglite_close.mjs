@@ -8,7 +8,7 @@
 // 2. track()／closeAtEnd()：把開的資料庫登記起來，每項測試跑完就關掉（整支跑完再保險關一次）。
 //    為什麼要關：沒 close 的 PGlite 每個實例都留著一個約 10 秒才到期的計時器，測試本身幾秒跑完，node 程序卻要多等 10 秒左右才退出（#1379）。
 //    為什麼每項測試完就關、不等整支跑完（#1383）：每個實例約佔 100～200MB，整支跑完才關的話一支測試檔可以吃到 5GB 以上。
-//    要跨測試共用的資料庫（例如 tenants_sql 的「已上線」資料庫）用 keepUntilEnd(db) 標起來，整支跑完才關。
+//    要跨測試共用的資料庫用 keepUntilEnd(db) 標起來，整支跑完才關。
 //    為什麼由各檔本體呼叫 closeAtEnd()：node:test 的 afterEach／after 要在測試檔本體（不是被 import 的模組載入當下）掛，才會套到該檔的測試。
 import { after, afterEach } from 'node:test'
 import fs from 'node:fs'

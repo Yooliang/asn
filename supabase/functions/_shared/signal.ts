@@ -7,7 +7,7 @@
 // - 兩個 secret 都沒設（IRORI_FIREBASE_DB_URL、IRORI_FIREBASE_SA）→ 整個功能關閉，行為跟沒有這支檔案一樣。
 // - 前端零金鑰：讀取靠 RTDB Rules 公開讀「不可猜的路徑」，寫入只有這裡（服務帳戶身分，不受 Rules 限制）。
 //
-// irori-api 與 irori-relay 共用。純函式與可注入的 deps 讓測試不必打網路。
+// relay 使用。純函式與可注入的 deps 讓測試不必打網路。
 
 export const SCOPE = "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email";
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -255,15 +255,15 @@ export async function contentPath(owner: string, keyId: number, cfg: Config): Pr
   return "c/" + hex(await crypto.subtle.sign("HMAC", key, enc.encode(`irori-signal-c:${owner}:${keyId}`))).slice(0, 32);
 }
 
-// 仲介來信門鈴的節點 b/<32 碼>：sha256("irori-bell:" + 門鈴頻道名) 前 32 碼。頻道名本身是 irori-relay 發的隨機字串（不可猜）。
-// irori-relay 的 ring 與 irori-api 的 /updates 都用這支算，兩邊一定一致
+// 仲介來信門鈴的節點 b/<32 碼>：sha256("irori-bell:" + 門鈴頻道名) 前 32 碼。頻道名本身是仲介發的隨機字串（不可猜）。
+// relay 的 ring 與讀這個節點的前端都照這支的算法，兩邊要一致
 export async function bellPath(topic: string): Promise<string> {
   return "b/" + (await sha256Hex("irori-bell:" + topic)).slice(0, 32);
 }
 
 export const urlOf = (cfg: Config, path: string) => `${cfg.dbUrl}/${path}.json`;
 
-// irori-relay 每次敲門鈴時一併呼叫：寫 b/<hash> ＝ { at }（不帶任何內容）
+// relay 每次敲門鈴時一併呼叫：寫 b/<hash> ＝ { at }（不帶任何內容）
 export async function putBell(topic: string, deps: Deps = realDeps): Promise<boolean> {
   if (!deps.config()) return false;
   return await put(await bellPath(topic), { at: deps.now() }, deps);

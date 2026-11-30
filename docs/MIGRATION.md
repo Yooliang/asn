@@ -9,7 +9,7 @@
 | 3 | 新 Supabase 專案 `asn` 建好 schema、函式、排程，部署 `relay` 函式（PR #2） | 完成 |
 | 4 | 從舊後台複製資料到新後台（PR #2，筆數見下） | 完成；切換時再用 `tools/migrate/sync_relay_delta.py` 補同步 |
 | 5 | 切換各用戶端到新後台 | 2026-10-21 完成（#7）：各設備收發室橋與雲端代理已在新後台，切換後補同步 0 筆遺漏；Irori 自己的節點交給 Irori repo 處理 |
-| 6 | 整理：移除 `irori-relay` 函式與 `supabase/sql/`、改 `web/relay/SKILL.md` 與測試中的舊網址 | **尚未**（舊後台保留中，停用前先確認 Irori 也切完） |
+| 6 | 整理：移除 `irori-relay` 函式與 `supabase/sql/`、改 `web/relay/SKILL.md` 與測試中的舊網址 | 部分完成：repo 裡的 `irori-relay` 與舊編號 SQL 已刪（#2479 D8；`supabase/sql/rollback/` 保留）。舊後台本身保留中，停用前先確認 Irori 也切完 |
 
 ### 資料複製筆數（舊 → 新）
 

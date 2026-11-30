@@ -33,7 +33,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 | `supabase/migrations/` | 新後台的 migration（Supabase CLI 格式） | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/relay/` | 新後台的 Edge Function | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/_shared/` | 函式共用邏輯與單元測試 | [BACKEND.md](BACKEND.md) |
-| `supabase/functions/irori-relay/`、`supabase/sql/` | 舊後台用的函式與 SQL，切換完成後整理或移除 | [MIGRATION.md](MIGRATION.md) |
+| `supabase/sql/rollback/` | migration 的回復檔 | [BACKEND.md](BACKEND.md) |
 | `tools/migrate/` | 舊後台到新後台的資料複製腳本 | [MIGRATION.md](MIGRATION.md) |
 | `tools/release/` | 收發室安裝包打包 | `docs/DOWNLOADS.md` |
 | `site/` | 官網（純靜態） | `site/README.md` |
@@ -50,7 +50,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 
 ## 下一步（建議順序）
 
-1. 搬家收尾：舊後台停用前先確認 Irori 也已切換，再移除 `supabase/functions/irori-relay/`、`supabase/sql/`（[MIGRATION.md](MIGRATION.md)）。
+1. 搬家收尾：舊後台停用前先確認 Irori 也已切換（舊後台的程式碼已從 repo 刪除，[MIGRATION.md](MIGRATION.md)）。
 2. 登入與認領：帳號對應設備（[AUTH.md](AUTH.md)）。
 3. 開源後續（[README](../README.md) 的「開源狀態」）。
 4. 其餘設計方向見 [ROADMAP.md](ROADMAP.md)。

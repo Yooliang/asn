@@ -1,11 +1,12 @@
 // 執行：SUPABASE_URL=http://x SUPABASE_SERVICE_ROLE_KEY=x deno test -A supabase/functions/
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { type AgentInboxDeps, handleAgentInbox, parseAgentName } from "./agent_inbox.ts";
+import { latestFunction } from "./migration_function_test.ts";
 
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 type Row = { id: string; to_node: string; to_agent: string | null; acked: boolean };
 
-// 照 08_agent_inbox.sql 的語意做的記憶體假資料庫（to_node 與 to_agent 精確相等；null 不等於任何字串）
+// 照資料庫 asn_relay_inbox_agent／asn_relay_ack_agent 的語意做的記憶體假資料庫（to_node 與 to_agent 精確相等；null 不等於任何字串）
 function fakeDb(rows: Row[]) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const deps: AgentInboxDeps = {
@@ -74,18 +75,20 @@ Deno.test("ack 的 ids 格式：非 uuid、超過 100 個、不是陣列都 400"
   assertEquals(calls.length, 0);
 });
 
-// 守門：隔離的真正執行者是 SQL；SQL 檔裡兩支函式都必須用 to_agent = p_agent 精確比對（拿掉就紅）
-Deno.test("08_agent_inbox.sql：inbox 與 ack 都有 to_node = p_node 且 to_agent = p_agent，且不碰 to_agent is null", async () => {
-  const sql = await Deno.readTextFile(new URL("../../sql/08_agent_inbox.sql", import.meta.url));
-  const fn = (name: string) => {
-    const i = sql.indexOf(`function public.${name}(`);
-    assert(i >= 0, name);
-    return sql.slice(i, sql.indexOf("$$;", sql.indexOf("as $$", i)));
-  };
-  for (const name of ["irori_relay_inbox_agent", "irori_relay_ack_agent"]) {
-    const body = fn(name);
-    assert(/to_node = p_node and (m\.)?to_agent = p_agent/.test(body), `${name} 缺 to_node = p_node and to_agent = p_agent`);
-    assert(!/to_agent is null|coalesce\(to_agent|or to_agent/i.test(body), `${name} 不可放行 to_agent 為空`);
+// 守門：隔離的真正執行者是 SQL；兩支函式的現行定義都必須限定呼叫節點，且沒帶夥伴編號時用 to_agent = p_agent 精確比對、
+// 帶編號時只走 relay.mail_of_partner，編號要先核對屬於呼叫節點（拿掉任一項就紅）
+Deno.test("現行 SQL：inbox 與 ack 都限定 to_node = p_node，名字精確比對 to_agent = p_agent、編號只走 mail_of_partner，且不碰 to_agent is null", async () => {
+  for (const suffix of ["inbox_agent", "ack_agent"]) {
+    const body = (await latestFunction(suffix)).split("\n").map((l) => l.replace(/--.*$/, "")).join("\n").replace(/\s+/g, " ");
+    assert(
+      /where m\.to_node = p_node and (m\.id = any\(p_ids\) and )?m\.acked_at is null and case when p_partner_id is null then m\.to_agent = p_agent else relay\.mail_of_partner\(m\.to_node, m\.to_agent, m\.to_partner_id, p_partner_id\) end/.test(body),
+      `${suffix} 缺 to_node = p_node 與名字／編號的比對條件`,
+    );
+    assert(
+      body.includes("elsif not exists (select 1 from relay.partners p where p.partner_id = p_partner_id and p.node = p_node) then"),
+      `${suffix} 缺編號屬於呼叫節點的核對`,
+    );
+    assert(!/to_agent is null|coalesce\((m\.)?to_agent|or (m\.)?to_agent/i.test(body), `${suffix} 不可放行 to_agent 為空`);
   }
 });
 

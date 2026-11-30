@@ -1,5 +1,5 @@
 // 本機假 relay（測試與 --shot 驅動用）：只在記憶體裡，不碰真實後端。
-// 行為照 supabase/functions/irori-relay/index.ts：x-relay-key 標頭、list／inbox&agent／ack&agent／send／whoami。
+// 行為照 supabase/functions/relay/index.ts：x-relay-key 標頭、list／inbox&agent／ack&agent／send／whoami。
 import http from 'node:http'
 
 export const U = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`

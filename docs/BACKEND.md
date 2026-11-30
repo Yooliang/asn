@@ -12,8 +12,7 @@ supabase/
   functions/
     relay/index.ts            Edge Function（所有 HTTP 動作）
     _shared/*.ts              共用邏輯＋單元測試（房間、信箱、名單、啟動器、頭像、訊號、是否回信）
-    irori-relay/index.ts      舊後台用的函式，切換完成後移除
-  sql/                        舊後台用的編號 SQL，切換完成後移除（rollback/ 是對應回復檔）
+  sql/rollback/               migration 的回復檔
   provision_*.py              手動建立節點／邀請碼的備援腳本
 ```
 

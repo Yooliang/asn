@@ -1,5 +1,5 @@
 //! 收發室 HTTP 客戶端。節點金鑰只存在這個結構裡（x-relay-key 標頭），不進 log、不傳前端。
-//! 協定照 relay/machine/relay-core.mjs 的 api()，寄信欄位照 send.mjs／irori-relay/index.ts 的 send。
+//! 協定照 relay/machine/relay-core.mjs 的 api()，寄信欄位照 send.mjs／supabase/functions/relay/index.ts 的 send。
 use serde_json::{json, Map, Value};
 use crate::names::{prune, OldName};
 use std::collections::HashMap;
