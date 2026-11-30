@@ -18,6 +18,10 @@ export function resolveBaseRef(cwd, env = process.env) {
   return { ref: 'origin/main' }
 }
 
+/** 是不是「推 main」那一輪：GitHub 的 push 事件、分支是 main、而且沒有 PR 的 base。本機與手動觸發都不算 */
+export const isMainPush = (env = process.env) => !(env.ASN_HINT_BASE || '').trim() &&
+  env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF === 'refs/heads/main'
+
 // repoPath 是從 repo 根目錄算的。ls-tree 的路徑預設相對於 cwd，一定要 --full-tree，
 // 否則輸出永遠空白＝永遠當成「第一次加入」略過（#2428 二審抓到）。git 本身出錯會丟例外＝紅
 export const existsAt = (cwd, ref, repoPath) => gitAt(cwd, ['ls-tree', '--full-tree', ref, '--', repoPath]).trim() !== ''

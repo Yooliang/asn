@@ -1,38 +1,16 @@
 // 名字當鍵守門（#2479）的規則 R1～R8。每條規則是純函式：給「去掉註解的程式碼」，回傳命中的位置清單。
 // 規則目的：認人一律拿夥伴代號比對、當鍵；名字只在核准的入口換成代號。
+// 名字詞表在 name-key-words.mjs（各規則共用）；R2 在 name-key-r2.mjs。
 import { rustShape } from './hint-registry-scan.mjs'
+import { NAME_WORD } from './name-key-words.mjs'
+import { findR2 } from './name-key-r2.mjs'
+import { paramRange } from './name-key-parens.mjs'
 
 const at = (code, re) => [...code.matchAll(re)].map(m => m.index)
+const unique = list => [...new Set(list)].sort((a, b) => a - b)
 
 // ── R1：same_name( 呼叫（宣告那一行不算）──
 const R1 = /(?<!\bfn\s+)\bsame_name\s*\(/g
-
-// ── R2：拿名字比對 ──
-const NAMES = '(?:name|agent|window|partner|new_name|old_name|newName|oldName|window_name|windowName|to_agent|from_agent|current_name)'
-// 比對前後允許的「不改變它是名字」的呼叫；.len() 之類不在內，比的就不是名字了
-const KEEP = '(?:\\??\\.(?:as_str|as_deref|as_ref|trim|to_lowercase|to_string|clone|toLowerCase|toUpperCase|normalize)\\([^()\\n]*\\))*'
-const OP = '(?<![<>=!])(===|!==|==|!=)'
-// 左邊是名字：x.name ==、agent !==、x["window"] ==
-const R2_LEFT = new RegExp(`(?<![\\w$])${NAMES}(?![\\w$])(?:["']\\s*\\])?(?:\\(\\))?${KEEP}\\s*${OP}`, 'dg')
-// 右邊是名字：== name、!= w.name、== Some(name)
-const R2_RIGHT = new RegExp(`${OP}\\s*(?:Some\\(\\s*)?(?:[&*]\\s*)*(?:[A-Za-z_$][\\w$]*(?:\\(\\))?\\??\\.)*${NAMES}(?![\\w$])(?:\\(\\))?${KEEP}(?![ \\t]*(?:[(\\[]|\\??\\.|::))`, 'dg')
-const FILE_EXT = '(?:exe|dll|rs|json|jsonl|md|mjs|js|ts|toml|ps1|sh|log|txt|yml|html|css|png|sql|kt|py)'
-// 另一邊是這些就不是「拿名字找人」：空值、真假值、帶副檔名的字面（程序名、檔名）
-const NOT_A_PERSON_AFTER = new RegExp(`^\\s*(?:Some\\(\\s*)?(?:""|''|null\\b|undefined\\b|None\\b|true\\b|false\\b|(["'\`])(?:(?!\\1)[^\\n])*\\.${FILE_EXT}\\1)`)
-const NOT_A_PERSON_BEFORE = new RegExp(`(?:\\btypeof\\s+[\\w$.?\\[\\]()'"]*|(["'\`])[^"'\`\\n]*\\.${FILE_EXT}\\1)\\s*$`)
-
-function findR2(code) {
-  const hits = new Set()
-  for (const re of [R2_LEFT, R2_RIGHT]) {
-    for (const m of code.matchAll(re)) {
-      const [opStart, opEnd] = m.indices[1]
-      const before = code.slice(code.lastIndexOf('\n', opStart) + 1, opStart)
-      const after = code.slice(opEnd, opEnd + 200)
-      if (!NOT_A_PERSON_BEFORE.test(before) && !NOT_A_PERSON_AFTER.test(after)) hits.add(opStart)
-    }
-  }
-  return [...hits].sort((a, b) => a - b)
-}
 
 // ── R3：用名字找東西的函式與表 ──
 const R3 = [
@@ -42,71 +20,72 @@ const R3 = [
   /\b[a-z$_][\w$]*(?:Named|ByName)\s*\(/g,
   /\bpick[A-Z]\w*\s*\([^)\n]*\b(?:name|\w+Name)\b/g,
 ]
-const findR3 = code => [...new Set(R3.flatMap(re => at(code, re)))].sort((a, b) => a - b)
+const findR3 = code => unique(R3.flatMap(re => at(code, re)))
 
 // ── R4：以字串當鍵的表（bridge、launch、cli）──
 const R4 = /\b(?:HashMap|BTreeMap|HashSet|BTreeSet)\s*(?:::)?\s*<\s*(?:\(\s*)?(?:std::string::)?String\b/g
 
 // ── R5：參數用字串收夥伴名字 ──
-const R5_RUST = /(?<![\w.:])(?:name|partner|target|window|agent)\s*:\s*(?:&\s*(?:'\w+\s+)?(?:mut\s+)?)?(?:Option\s*<\s*(?:&\s*(?:'\w+\s+)?)?)?(?:str|String)\b/g
-const R5_KOTLIN = /(?<![\w.])(?:name|partner|target|window|agent)\s*:\s*String\b/g
+const REF = "(?:&\\s*(?:'\\w+\\s+)?(?:mut\\s+)?)?"
+const TEXT = '(?:std::string::)?(?:str|String)\\b'
+const RUST_TEXT = [
+  TEXT,
+  `impl\\s+(?:Into|AsRef)\\s*<\\s*${REF}(?:str|String)\\s*>`,
+  `(?:std::(?:sync|rc|boxed)::)?(?:Arc|Rc|Box)\\s*<\\s*(?:str|String)\\s*>`,
+  `(?:std::borrow::)?Cow\\s*<\\s*'\\w+\\s*,\\s*str\\s*>`,
+].join('|')
+const R5_RUST = new RegExp(`(?<![\\w.:])${NAME_WORD}\\s*:\\s*${REF}(?:Option\\s*<\\s*${REF})?(?:${RUST_TEXT})`, 'g')
+const R5_KOTLIN = new RegExp(`(?<![\\w.])${NAME_WORD}\\s*:\\s*String\\b`, 'g')
 
-// 從 from 起找參數列的左括號（跳過泛型 <…> 裡的括號），回傳 [開, 關] 位置；沒有就 null
-function paramRange(shape, from) {
-  let angle = 0
-  let i = from
-  for (; i < shape.length; i++) {
-    const c = shape[i]
-    if (c === '(' && angle === 0) break
-    if (c === '<') angle++
-    else if (c === '>' && shape[i - 1] !== '-') angle--
-    else if (c === '{' || c === ';') return null
-  }
-  let depth = 0
-  for (let j = i; j < shape.length; j++) {
-    if (shape[j] === '(') depth++
-    else if (shape[j] === ')' && --depth === 0) return [i, j]
-  }
-  return null
-}
 const within = (shape, start, end, re) => at(shape.slice(start, end), re).map(i => i + start)
 
 function findR5Rust(code) {
   const shape = rustShape(code)   // 字串內容清掉：字串裡的假函式簽名不算
-  const hits = new Set()
+  const hits = []
   for (const m of shape.matchAll(/\bfn\s+(?:r#)?\w+/g)) {
     const range = paramRange(shape, m.index + m[0].length)
-    if (range) for (const i of within(shape, range[0], range[1], R5_RUST)) hits.add(i)
+    if (range) hits.push(...within(shape, range[0], range[1], R5_RUST))
   }
   // 閉包參數 |name: &str|
-  for (const m of shape.matchAll(/\|[^|{}\n;]*:[^|{}\n;]*\|/g)) for (const i of within(shape, m.index, m.index + m[0].length, R5_RUST)) hits.add(i)
-  return [...hits].sort((a, b) => a - b)
+  for (const m of shape.matchAll(/\|[^|{}\n;]*:[^|{}\n;]*\|/g)) hits.push(...within(shape, m.index, m.index + m[0].length, R5_RUST))
+  return unique(hits)
 }
 function findR5Kotlin(code) {
-  const hits = new Set()
+  const hits = []
   for (const m of code.matchAll(/\bfun\b[^({=\n]*(?=\()/g)) {
     const range = paramRange(code, m.index + m[0].length)
-    if (range) for (const i of within(code, range[0], range[1], R5_KOTLIN)) hits.add(i)
+    if (range) hits.push(...within(code, range[0], range[1], R5_KOTLIN))
   }
-  return [...hits].sort((a, b) => a - b)
+  return unique(hits)
 }
 
 // ── R6：前端用名字組鍵 ──
+// 名字類的字：詞表，加上 ownerAgent、newName 這類結尾
+const PERSON = `(?<![\\w$])(?:${NAME_WORD}|\\w*(?:Agent|Name))(?![\\w$])`
 const R6 = [
-  /(?<![\w$])n:\$\{[^{}\n]*\}\//g,
-  /\$\{[^{}\n]*\}~\$\{/g,
-  /\$\{[^{}\n]*node[^{}\n]*\}\$\{SEP\}\$\{/g,
+  /(?<![\w$])n:(\$\{[^{}\n]*\})\//dg,
+  /(\$\{[^{}\n]*\})~\$\{/dg,
+  /(\$\{[^{}\n]*node[^{}\n]*\})\$\{SEP\}\$\{/dg,
+  // 「節點/名字」組鍵
+  new RegExp(`(\\$\\{[^{}\\n]*(?:node|Node|NODE)[^{}\\n]*\\})\\/\\$\\{[^{}\\n]*${PERSON}[^{}\\n]*\\}`, 'dg'),
 ]
-// friendId(…) 的參數裡有 agent／name（含 newName 這類）就算；參數裡再包幾層括號都看得到
-const nameArg = /\b\w*(?:[Aa]gent|[Nn]ame)\b/
+// friendId(…) 的參數裡有名字類的字就算；參數裡再包幾層括號都看得到
+const nameArg = new RegExp(PERSON)
 const friendIdByName = code => at(code, /\bfriendId\(/g).filter(i => {
   const range = paramRange(code, i + 'friendId'.length)
   return range && nameArg.test(code.slice(range[0], range[1]))
 })
-const findR6 = code => [...new Set([...friendIdByName(code), ...R6.flatMap(re => at(code, re))])].sort((a, b) => a - b)
+// 位置一律取第一個 ${：同一個樣板被兩個樣式比中只算一次
+const findR6 = code => unique([...friendIdByName(code), ...R6.flatMap(re => [...code.matchAll(re)].map(m => m.indices[1][0]))])
 
-// ── R7：後台（切點之後的 migration、Edge 函式）用名字認人 ──
-const R7 = /\bp_(?:name|agent|window_name)\b|\b(?:current_name|to_agent)[ \t]*=(?![=>])/g
+// ── R7：後台（切點之後或 base 沒有的 migration、Edge 函式）用名字認人 ──
+const R7 = [
+  /\bp_(?:name|agent|window_name|window|to_agent|from_agent|new_name|target)\b/g,
+  /\b(?:current_name|to_agent)[ \t]*=(?![=>])/g,
+  /\blower\(\s*(?:\w+\.)*(?:name|current_name)\s*\)\s*=(?![=>])/gi,
+  /\.eq\(\s*(["'`])(?:current_name|to_agent)\1/g,
+]
+export const findR7 = code => unique(R7.flatMap(re => at(code, re)))
 
 /** 入口函式在 SQL 檔裡的範圍（create … function 名字( … $$ 本體 $$），裡面的比對放行 */
 export function sqlFunctionRanges(code, names) {
@@ -123,20 +102,23 @@ export function sqlFunctionRanges(code, names) {
 }
 
 export const ADVICE = '改用代號：認人一律拿夥伴代號（partner_id）比對、當鍵；名字只在兩類入口（使用者打字、寄信位址）換成代號。' +
-  '指的不是夥伴名（程序、工具、設備名）時，把欄位或變數改成講得出它是什麼的名字；not-partner.json 只准減少，程式裡的註記不能豁免。'
+  '指的不是夥伴名（程序、工具、設備名）時，把欄位或變數改成講得出它是什麼的名字；not-partner.json 只准減少，程式裡的註記不能豁免。\n' +
+  '可以登記放行的兩種情形（格式寫在各檔的 note）：後台函式重定義或呼叫既有函式 → test/name-key-baseline/redefine.json；' +
+  '搬檔、拆檔 → test/name-key-baseline/moves.json，並手動把新路徑寫進區塊基準、舊路徑改小。'
 
 const isEdge = f => f.startsWith('supabase/functions/')
 const isBridgeLaunchCli = f => /^relay\/asn\/src-tauri\/src\/(?:bridge|launch|cli)\//.test(f)
+const findR2Ui = code => findR2(code, { dom: true })
 
 /** lang：rs、js（含 ts）、html、sql、kt。find 依語言分；applies 再依路徑限縮 */
 export const RULES = Object.freeze([
   { id: 'R1', title: 'same_name( 呼叫', find: { rs: c => at(c, R1) } },
-  { id: 'R2', title: '拿名字比對（.name ==、.agent ===、window == 這類）', find: { rs: findR2, js: findR2, html: findR2, kt: findR2 } },
+  { id: 'R2', title: '拿名字比對（.name ==、.agent ===、eq_ignore_ascii_case 這類）', find: { rs: findR2, js: findR2Ui, html: findR2Ui, kt: findR2 } },
   { id: 'R3', title: '用名字找東西的函式或表（*_named、by_name、pick_*(…name）', find: { rs: findR3, js: findR3, html: findR3, kt: findR3 } },
   { id: 'R4', title: '以字串當鍵的表（bridge、launch、cli）', find: { rs: c => at(c, R4) }, applies: isBridgeLaunchCli },
-  { id: 'R5', title: '參數用字串收夥伴名字（name／partner／target／window／agent）', find: { rs: findR5Rust, kt: findR5Kotlin } },
+  { id: 'R5', title: '參數用字串收夥伴名字（name、agent、target、*_name、*_agent 這類）', find: { rs: findR5Rust, kt: findR5Kotlin } },
   { id: 'R6', title: '前端用名字組鍵', find: { js: findR6, html: findR6 } },
-  { id: 'R7', title: '後台用名字認人（p_name／p_agent／p_window_name、current_name =、to_agent =）', find: { sql: c => at(c, R7), js: c => at(c, R7) }, applies: (f, lang) => lang === 'sql' || isEdge(f) },
+  { id: 'R7', title: '後台用名字認人（p_name／p_agent／p_target 這類參數、current_name =、to_agent =、lower(name) =）', find: { sql: findR7, js: findR7 }, applies: (f, lang) => lang === 'sql' || isEdge(f) },
 ])
 export const RULE_IDS = RULES.map(r => r.id)
 

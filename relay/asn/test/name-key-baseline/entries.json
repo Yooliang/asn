@@ -4,7 +4,7 @@
   "typed": "使用者打字：@名字、who、開新夥伴、改名撞名檢查、手寫設定",
   "address": "寄信位址：asn-cli 與夥伴寄信的收件人"
  },
- "migrationCutoffNote": "版本號大於它的 migration 才掃。20261130300000 是守門上線時進行中的 #2660（B1 收信函式），算在切點以內。",
+ "migrationCutoffNote": "版本號大於它的 migration 一律掃；切點以內、但 PR base 上沒有的 migration 也掃。唯一例外是守門上線時進行中的 #2660（20261130300000_inbox_partner_id.sql）。",
  "migrationCutoff": "20261130300000",
  "pendingNote": "守門上線時進行中的 PR 合併後會出現的處數：{ pr, rule, file, count, why }。現在的處數剛好等於 count 也算和基準一致。只准減少；併進基準後刪掉。",
  "pending": [
@@ -16,7 +16,7 @@
   "files": []
  },
  "js": {
-  "planned": "畫面：relay/asn/ui/lib 底下一個檔（檔名未定、尚未建立）；functions 填它換代號的函式名，之後呼叫處要登記在 calls",
+  "planned": "畫面：relay/asn/ui/lib/partner-id.mjs（尚未建立）；functions 填它換代號的函式名，之後呼叫處要登記在 calls",
   "files": [],
   "functions": []
  },

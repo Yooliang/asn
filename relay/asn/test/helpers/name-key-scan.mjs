@@ -36,14 +36,26 @@ export function blockOf(f) {
 }
 
 export const langOf = f => LANG[path.posix.extname(f)]
-/** 要不要掃：副檔名認得、不是守門自己或第三方檔；SQL 只掃版本號（檔名前 14 碼）大於切點的 migration */
-export function isScanned(f, cutoff) {
+
+// 版本號在切點以內、守門上線時進行中的那一支（#2660）：base 上還沒有它時也不掃
+export const EXEMPT_OLD_MIGRATION = `${MIGRATIONS}20261130300000_inbox_partner_id.sql`
+export const versionOf = f => path.posix.basename(f).slice(0, 14)
+// 版本號大於切點的一律掃；切點以內的只要 base 上沒有（新加的檔）也掃。baseMigrations 是 null＝拿不到 base
+const isNewMigration = (f, cutoff, baseMigrations) => versionOf(f) > cutoff ||
+  Boolean(baseMigrations && !baseMigrations.has(f) && f !== EXEMPT_OLD_MIGRATION)
+
+/** 要不要掃：副檔名認得、不是守門自己或第三方檔；SQL 只掃新的 migration */
+export function isScanned(f, cutoff, baseMigrations = null) {
   const lang = langOf(f)
   // 退場資料夾整個不掃（領隊 11-30：馬上要刪，不建基準）；退場區塊保留空基準，刪除那張一起拿掉
   if (!lang || SKIP.test(f) || SELF.test(f) || RETIRING.some(p => f.startsWith(p))) return false
-  if (lang === 'sql') return f.startsWith(MIGRATIONS) && path.posix.basename(f).slice(0, 14) > cutoff
+  if (lang === 'sql') return f.startsWith(MIGRATIONS) && isNewMigration(f, cutoff, baseMigrations)
   return true
 }
+
+/** 某個提交上的 migration 路徑清單 */
+export const migrationsAt = (repoDir, ref) =>
+  new Set(gitAt(repoDir, ['ls-tree', '--full-tree', '-r', '-z', '--name-only', ref, '--', MIGRATIONS]).split('\0').filter(Boolean))
 
 /** 一個檔拆成 [{ block, code }]：Rust 正式檔分成正式碼與測試模組兩份，其他整檔一份 */
 export function sourcesOf(file, raw) {
@@ -75,42 +87,51 @@ const lineFinder = code => {
   }
 }
 
+// 一段程式（一個區塊）裡的規則命中；index 是在這段程式裡的位置
+function hitsIn(file, lang, { block, code }, entries) {
+  const where = lineFinder(code)
+  const allowed = lang === 'sql' ? sqlFunctionRanges(code, entries.sql?.functions ?? []) : []
+  const inEntry = (rule, index) => rule === 'R7' && allowed.some(([a, b]) => index >= a && index < b)
+  return RULES.filter(r => r.find[lang] && (!r.applies || r.applies(file, lang))).flatMap(rule =>
+    rule.find[lang](code).filter(index => !inEntry(rule.id, index)).map(index => ({ rule: rule.id, block, file, index, ...where(index) })))
+}
+function callsIn(file, lang, { block, code }, entries) {
+  const where = lineFinder(code)
+  return findEntryCalls(code, lang, entries.js?.functions).map(({ fn, index }) => ({ fn, file, block, ...where(index) }))
+}
+
 /**
- * 掃一批來源 [{ file: 從 repo 根算的路徑, text }]。entries 是入口名單資料檔。
- * 回傳 { files: 各語言掃了幾個檔, hits: [{ rule, block, file, line, text }], calls: [{ fn, file, line, text }] }
+ * 掃一批來源 [{ file: 從 repo 根算的路徑, text }]。entries 是入口名單資料檔；baseMigrations 見 isScanned。
+ * 回傳 { files: 各語言掃了幾個檔, hits: [{ rule, block, file, index, line, text }], calls: [{ fn, file, block, line, text }] }
  * 入口檔（資料檔列的）准比名字：R1～R7 與呼叫登記都不算它；SQL 入口函式本體裡的 R7 放行。
  */
-export function scanSources(sources, entries) {
+export function scanSources(sources, entries, { baseMigrations = null } = {}) {
   const entryFiles = new Set([...(entries.rust?.files ?? []), ...(entries.js?.files ?? [])])
   const files = {}
   const hits = []
   const calls = []
   for (const { file, text } of sources) {
-    if (!isScanned(file, entries.migrationCutoff) || entryFiles.has(file)) continue
+    if (!isScanned(file, entries.migrationCutoff, baseMigrations) || entryFiles.has(file)) continue
     const lang = langOf(file)
     files[lang] = (files[lang] ?? 0) + 1
-    for (const { block, code } of sourcesOf(file, text)) {
-      const where = lineFinder(code)
-      const allowed = lang === 'sql' ? sqlFunctionRanges(code, entries.sql?.functions ?? []) : []
-      for (const rule of RULES) {
-        const find = rule.find[lang]
-        if (!find || (rule.applies && !rule.applies(file, lang))) continue
-        for (const index of find(code)) {
-          if (rule.id === 'R7' && allowed.some(([a, b]) => index >= a && index < b)) continue
-          hits.push({ rule: rule.id, block, file, ...where(index) })
-        }
-      }
-      for (const { fn, index } of findEntryCalls(code, lang, entries.js?.functions)) calls.push({ fn, file, ...where(index) })
+    for (const part of sourcesOf(file, text)) {
+      hits.push(...hitsIn(file, lang, part, entries))
+      calls.push(...callsIn(file, lang, part, entries))
     }
   }
   return { files, hits, calls }
 }
 
-/** 工作樹裡要掃的檔：版控內的加上還沒加進版控、但沒被忽略的新檔 */
-export function readRepo(repoDir, entries) {
-  const listed = gitAt(repoDir, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...ROOTS]).split('\0')
-  return [...new Set(listed)].filter(f => f && isScanned(f, entries.migrationCutoff)).sort().flatMap(file => {
-    try { return [{ file, text: fs.readFileSync(path.join(repoDir, file), 'utf8') }] }
-    catch (e) { if (e.code === 'ENOENT') return []; throw e }   // 版控裡還列著、工作樹已刪掉的檔
-  })
-}
+// 版控內的加上還沒加進版控、但沒被忽略的新檔
+const listFiles = (repoDir, roots) => [...new Set(gitAt(repoDir, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...roots]).split('\0'))].filter(Boolean).sort()
+const readFiles = (repoDir, files) => files.flatMap(file => {
+  try { return [{ file, text: fs.readFileSync(path.join(repoDir, file), 'utf8') }] }
+  catch (e) { if (e.code === 'ENOENT') return []; throw e }   // 版控裡還列著、工作樹已刪掉的檔
+})
+
+/** 工作樹裡要掃的檔 */
+export const readRepo = (repoDir, entries, { baseMigrations = null } = {}) =>
+  readFiles(repoDir, listFiles(repoDir, ROOTS).filter(f => isScanned(f, entries.migrationCutoff, baseMigrations)))
+
+/** 工作樹裡全部的 migration（重定義清單要拿舊版本比） */
+export const readMigrations = repoDir => readFiles(repoDir, listFiles(repoDir, [MIGRATIONS]).filter(f => f.endsWith('.sql')))

@@ -17,14 +17,16 @@
    "relay/asn/ui/onboard.js": 1
   },
   "R6": {
+   "relay/asn/ui/lib/avatar.mjs": 1,
    "relay/asn/ui/lib/core.mjs": 1,
    "relay/asn/ui/lib/groups.mjs": 1,
    "relay/asn/ui/lib/mobile-ops.mjs": 1,
    "relay/asn/ui/lib/mobile-rooms.mjs": 1,
-   "relay/asn/ui/lib/partner.mjs": 1,
+   "relay/asn/ui/lib/partner.mjs": 2,
    "relay/asn/ui/lib/read-sync.mjs": 1,
-   "relay/asn/ui/lib/roster.mjs": 2,
+   "relay/asn/ui/lib/roster.mjs": 3,
    "relay/asn/ui/lib/routing.mjs": 1,
+   "relay/asn/ui/lib/task-manager.mjs": 1,
    "relay/asn/ui/list.js": 3,
    "relay/asn/ui/m.js": 1
   }
