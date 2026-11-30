@@ -242,3 +242,11 @@ fn _2578_p1_守門_記與撤銷時沒有拿著_inner() {
     let stop = body("fn stop_p(");
     assert!(stop.contains("let listed = self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id);\n            if listed {\n                self.cancel_closing(ticket);"), "撤銷的寫法變了");
 }
+
+/// mux 的列在 `verify_mux` 裡就先呼叫過一次 `dir()`；要只讓第二次出錯，得在兩次之間換掉終端程式的位置，假環境沒有那個掛鉤，所以看原始碼
+#[test]
+fn _2578_p1_守門_dir_失敗要撤銷() {
+    let term = include_str!("term.rs").replace("\r\n", "\n");
+    let stop = term.split("\n    fn stop_p(").nth(1).expect("stop_p").split("\n    }\n").next().unwrap();
+    assert!(stop.contains("let dir = self.dir().inspect_err(|_| keep_open())?;"), "找不到終端程式時要撤銷關閉意圖");
+}
