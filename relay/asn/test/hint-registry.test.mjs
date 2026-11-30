@@ -13,9 +13,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { scanUi, scanSources } from './helpers/hint-classes-scan.mjs'
+import { resolveBaseRef, existsAt, showAt } from './helpers/pr-base.mjs'
 import {
   EXTRA_CLASS_KEYS, EXTRA_RE, NATIVE_KINDS, scanExtraClasses, scanNative, readUiTexts, parseRegistry, checkRegistryFormat,
   tokenKind, rustProd, countMatches, stripKotlin, REGISTRY_HEADER, extractBase,
@@ -155,23 +155,14 @@ test('#2425 原生提示（Rust 對話框、系統通知、系統匣、獨立 to
 })
 
 // ── 和 PR 的 base 比：基準檔只准往下降（手改基準偷加會紅）。base 上還沒有這個檔時略過 ──
-const gitAt = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
 test('#2425 基準檔只准往下降：每個數字都不能比 PR base（或本機 origin/main）上的基準大（該處還沒有基準檔時略過）', t => {
-  const ok = args => { try { gitAt(args); return true } catch { return false } }
-  const base = (process.env.ASN_HINT_BASE || '').trim()
-  let ref
-  if (base) {
-    assert.ok(ok(['cat-file', '-e', `${base}^{commit}`]), `抓不到 PR 的 base（${base}）：請確認 asn-node-tests.yml 有「取得 PR 的 base」那一步`)
-    ref = base
-  } else {
-    if (!ok(['rev-parse', '--verify', '--quiet', 'origin/main'])) { t.skip('沒有指定 PR 的 base，本機也沒有 origin/main'); return }
-    ref = 'origin/main'
-  }
-  if (gitAt(['ls-tree', '--full-tree', ref, '--', GOLDEN_GIT]).trim() === '') { t.skip(`${ref} 上還沒有 hint-registry 基準檔（第一次加入）`); return }
-  const main = JSON.parse(gitAt(['show', `${ref}:${GOLDEN_GIT}`]))
+  const { ref, skip } = resolveBaseRef(root)
+  if (skip) { t.skip(skip); return }
+  if (!existsAt(root, ref, GOLDEN_GIT)) { t.skip(`${ref} 上還沒有 hint-registry 基準檔（第一次加入）`); return }
+  const main = JSON.parse(showAt(root, ref, GOLDEN_GIT))
   // 補登記不算變多：清單新增的列、錨點在 base 的程式裡本來就找得到的，種類數扣掉；程式新增的種類（base 找不到錨點）照算
   let baseDoc = ''
-  try { baseDoc = gitAt(['show', `${ref}:${DOC_GIT}`]).replace(/\r\n/g, '\n') } catch { /* base 沒有清單：全部新列都要靠錨點證明 */ }
+  try { baseDoc = showAt(root, ref, DOC_GIT).replace(/\r\n/g, '\n') } catch { /* base 沒有清單：全部新列都要靠錨點證明 */ }
   const b = extractBase(REPO, ref)
   let backfilled; let baseNativeSites
   try {
