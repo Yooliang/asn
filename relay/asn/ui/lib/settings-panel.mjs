@@ -24,6 +24,7 @@ import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../parts/update-pane
 import { AsnProfilePanel } from '../parts/profile-panel.mjs'
 import { AsnDeviceList } from '../parts/device-list.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../parts/device-detail.mjs'
+import { AsnPeerBlocked, AsnForgetConfirm } from '../parts/known-peers.mjs'
 import { capsDesktop } from '../shells/caps-desktop.mjs'
 import { ATTRS_DESKTOP } from '../shells/platform-attrs.mjs'
 import { NO_QUOTA_TEXT, planLabel } from './account-quota.mjs'
@@ -49,7 +50,7 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnDeviceDetail, AsnDeviceReplace, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, TaskTree },
+  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, TaskTree },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false } },
   emits: ['act', 'avatar-file'],
   setup(props, { emit }) {
@@ -137,7 +138,8 @@ export const SettingsPanel = {
     const act = (op, value) => emit('act', op, value)
     const about = computed(() => aboutView({ deviceName: props.st.deviceName }))
     const deviceListLayout = ATTRS_DESKTOP.layout   // 「設備列表」版面（電腦是 split，排序用 HTML5 拖放；畫面在 parts/device-list.mjs，行為仍在上面的 dragStart／dragOver／drop／gripKey）
-    const deviceDetailLayout = ATTRS_DESKTOP.layout   // 「設備詳情」「換新電腦」卡片的版面（電腦是 split；畫面在 parts/device-detail.mjs、parts/device-replace.mjs，行為仍在這個檔）
+    const peerBlockedLayout = ATTRS_DESKTOP.layout   // 「被擋下的提示」的版面（電腦是 split；畫面在 parts/known-peers.mjs，行為仍在這個檔）
+    const deviceDetailLayout = ATTRS_DESKTOP.layout  // 「設備詳情」「換新電腦」卡片的版面（電腦是 split；畫面在 parts/device-detail.mjs、parts/device-replace.mjs，行為仍在這個檔）
     const profileLayout = ATTRS_DESKTOP.layout  // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
     const updateList = updateItems(capsDesktop), updateLayout = ATTRS_DESKTOP.layout   // 「更新」頁的項目（shellSelfUpdate；電腦一定是自己安裝）與版面
     const notifyList = notifyItems(capsDesktop), notifyLayout = ATTRS_DESKTOP.layout   // 「提醒與聲音」頁的項目（由電腦的能力表算出）與版面
@@ -215,7 +217,7 @@ export const SettingsPanel = {
       mmOpen.value = false
     }
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
-    return { LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
+    return { peerBlockedLayout, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountCardKey, accountStatusOf, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, accountInUseOf, loginLostOf, SUB_LAPSED_TEXT, loginNotices, reloginHere, LOGIN_LOST_TEXT, busyNow, pressDev, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, vendorIcon: vendorIconSvg, NO_QUOTA_TEXT, planLabel, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
@@ -360,10 +362,7 @@ export const SettingsPanel = {
             :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-fail="(st.known && st.known.renameError) || ''" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
             @back="backToList" @act="act" @rename-start="renameStart" @rename-save="renameSave" @rename-cancel="renameCancel" @show-back="act('device-show', curDev.key)" @remove-ask="askRemove = true" @remove-yes="removeNow" @remove-no="askRemove = false" @mm-add="addMinimax">
             <template #before>
-            <div class="dv-block" role="alert" v-if="curBlocked && curKnown">
-              <p class="pair-warn">{{ KNOWN.reacceptNotice(curDev.identity.title) }}</p>
-              <asn-actions class="dv-card-act"><asn-button state="danger" class="dv-reaccept" :disabled="st.known.busy" @click="forget.askReaccept(curKnown)">{{ KNOWN.reaccept }}</asn-button></asn-actions>
-            </div>
+            <asn-peer-blocked v-if="curBlocked && curKnown" :layout="peerBlockedLayout" :notice="KNOWN.reacceptNotice(curDev.identity.title)" :reaccept="KNOWN.reaccept" :busy="st.known.busy" @ask="forget.askReaccept(curKnown)"></asn-peer-blocked>
             <div class="dv-tabs" role="group" aria-label="這台設備的內容">
               <asn-button class="dv-tasks" v-if="curDev.self && st.taskMgr" :aria-pressed="view === 'tasks'" @click="setView('tasks')">{{ TM.entry }}</asn-button>
               <asn-button :aria-pressed="view === 'info'" @click="setView('info')">詳情</asn-button>
@@ -558,12 +557,6 @@ export const SettingsPanel = {
       <template v-if="catKey === 'about'">
         <asn-about-panel :about="about" :version="st.version" :layout="aboutLayout" :show-log-viewer="aboutLogViewer" :log-msg="st.uiLogMsg" @open-link="url => act('open-link', url)" @open-update="act('open-update')" @open-guide="act('open-guide')" @open-log="act('open-ui-log')"></asn-about-panel>
       </template>
-      <asn-dialog v-if="forgetBox" :title="forgetBox.title" initial-focus=".forget-cancel" @close="forget.no">
-        <p class="launch-notice-body">{{ forgetBox.text }}</p>
-        <asn-actions class="partner-actions">
-          <asn-button class="forget-cancel" @click="forget.no">{{ KNOWN.forgetCancel }}</asn-button>
-          <asn-button state="danger" @click="forget.yes">{{ forgetBox.yes }}</asn-button>
-        </asn-actions>
-      </asn-dialog>
+      <asn-forget-confirm v-if="forgetBox" :box="forgetBox" :cancel="KNOWN.forgetCancel" @yes="forget.yes" @no="forget.no"></asn-forget-confirm>
     </div>`,
 }

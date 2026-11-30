@@ -318,26 +318,16 @@
               <p class="m-fine m-dv-foot" v-if="acctSw.tab === 'accounts'">{{ ACCT_TEXT.quotaNote }}</p>
             </template>
             <template v-else-if="acctSw.phase === 'pick'">
-              <!-- 設備詳情的身份與改名／顯示回來／移除：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；被擋下的提示與重新接受、指紋列、登入失效列、新電腦引導卡與安裝／登入的確認進度（C7b-2）仍在這個檔，用插槽放回原位 -->
+              <!-- 設備詳情的身份與改名／顯示回來／移除：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；被擋下的提示與重新接受、指紋列的畫面在共用元件 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a，行為仍在 m.js）；登入失效列、新電腦引導卡與安裝／登入的確認進度仍在這個檔，用插槽放回原位 -->
               <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :note="vp.noteOwn ? vp.note : ''"
                 @rename-start="devRenameStart(acctCur)" @rename-save="devRenameSave" @rename-cancel="devRenameCancel" @show-back="acctShowBack" @remove-ask="acctAskRemove">
                 <template #block>
                 <!-- 被擋下的這台（指紋對不上）：最上面提示＋「重新認這台」（原位確認）；正常的設備什麼都不出（#1860） -->
-                <div class="m-dv-block" role="alert" v-if="curKnown && curKnown.blocked">
-                  <p class="m-err">{{ KNOWN_TEXT.reacceptNotice(acctCur.identity.title) }}</p>
-                  <div class="m-dv-confirm" role="alertdialog" v-if="reaccept === curKnown.node">
-                    <p>{{ KNOWN_TEXT.reacceptConfirm(acctCur.identity.title) }}</p>
-                    <div class="m-dv-sbtns"><button type="button" class="m-btn" @click="reacceptNo">{{ KNOWN_TEXT.cancel }}</button><button type="button" class="m-btn m-dv-danger" :disabled="kp.busy" @click="reacceptYes">{{ KNOWN_TEXT.reacceptYes }}</button></div>
-                  </div>
-                  <button type="button" class="m-btn m-dv-danger" v-else :disabled="kp.busy" @click="reacceptAsk(curKnown.node)">{{ KNOWN_TEXT.reaccept }}</button>
-                </div>
+                <asn-peer-blocked v-if="curKnown && curKnown.blocked" :layout="peerBlockedLayout" :notice="KNOWN_TEXT.reacceptNotice(acctCur.identity.title)" :confirming="reaccept === curKnown.node" :confirm-text="KNOWN_TEXT.reacceptConfirm(acctCur.identity.title)" :cancel="KNOWN_TEXT.cancel" :yes="KNOWN_TEXT.reacceptYes" :reaccept="KNOWN_TEXT.reaccept" :busy="kp.busy"
+                  @ask="reacceptAsk(curKnown.node)" @no="reacceptNo" @yes="reacceptYes"></asn-peer-blocked>
                 </template>
                 <template #fp>
-                  <template v-if="!acctCur.self && curKnown">
-                    <p class="m-dv-fprow" v-if="curKnown.confirmed"><fp-mark kind="confirmed" :label="phoneFpMark(curKnown).label"></fp-mark><span>{{ phoneFpMark(curKnown).label }}</span><template v-if="curKnown.fpShow"> <code class="m-dv-fp" :aria-label="KNOWN_TEXT.fpLabel">{{ curKnown.fpShow }}</code></template></p>
-                    <p class="m-dv-fprow" v-else><fp-mark kind="unconfirmed" :label="phoneFpMark(curKnown).label"></fp-mark><span>{{ phoneFpMark(curKnown).label }}</span> <button class="m-btn" type="button" v-if="!curKnown.confirmed" :disabled="kp.busy || vp.busy" @click="confirmKnown(curKnown)">{{ KNOWN_TEXT.confirmButton }}</button></p>
-                    <p class="m-fine" v-if="curKnown.firstSeen">{{ KNOWN_TEXT.firstSeen(curKnown.firstSeen) }}</p>
-                  </template>
+                  <asn-peer-fingerprint v-if="!acctCur.self && curKnown" :known="curKnown" :caps="caps" :busy="kp.busy || vp.busy" :texts="KNOWN_TEXT" @confirm="confirmKnown(curKnown)"></asn-peer-fingerprint>
                 </template>
                 <template #after>
                 <!-- 這台的 Claude 登入失效（#2557）：整列標黃，按鈕開重新登入抽屜；通知的「去重新登入」帶到這一頁 -->
