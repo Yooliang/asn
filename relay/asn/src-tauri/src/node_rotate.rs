@@ -300,6 +300,7 @@ fn complete<D: Deps>(d: &D, p: &Paths, node: &str, aead: &dyn Aead) -> Outcome {
             return Outcome::Retry(d.now_ms() + delay_after(1));
         }
         secret_file::sync_parent(&p.key);
+        secret_file::forget_held(&p.key);   // 換成新金鑰了：記憶體裡這個檔的舊副本不能再被讀到
     }
     // 換名之後的收尾失敗也不要緊：重啟時「只有狀態檔、沒有 .key.new」會補完
     let _ = finish_marker(p);
@@ -523,7 +524,7 @@ mod tests {
     /// 一台已加密存好舊金鑰的手機
     fn phone() -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
-        assert!(secret_file::write_node_key(&d.path().join(format!("{NODE}.key")), NODE, OLD, Some(&Fake)));
+        assert!(secret_file::write_node_key(&d.path().join(format!("{NODE}.key")), NODE, OLD, Some(&Fake)).unwrap());
         d
     }
     fn key_file(d: &Path) -> String {
@@ -569,6 +570,15 @@ mod tests {
         // 之後不再換
         assert_eq!(run_once(&s, d.path(), NODE).await, Outcome::Skipped(Skip::AlreadyDone));
         assert_eq!(s.rotate_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn 換好新金鑰後_記憶體裡這個檔的舊副本清掉() {
+        let d = phone();
+        let kf = d.path().join(format!("{NODE}.key"));
+        secret_file::held_put(&kf, OLD.as_bytes());
+        assert_eq!(run(&Sim::new(), d.path(), NODE).await, Outcome::Done);
+        assert!(secret_file::held_get(&kf).is_none(), "換名之後不能再讀到舊的");
     }
 
     #[test]

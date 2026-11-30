@@ -86,7 +86,7 @@ test('電腦版面（split）：大頭貼 → 正在聽的歌，登入與登出�
 })
 
 test('手機版面（stack）：大頭貼卡 → 表單卡（名字、上限、帳號、狀態、個人訊息）→ 登出；字照搬家前', () => {
-  const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: true, avMsg: '好了', nameErr: '名字不能是空的', wakeErr: '請輸入 0 到 200 的整數', sealNote: '登入資料暫時沒有加密保存，下次開啟會再試' })
+  const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: true, avMsg: '好了', nameErr: '名字不能是空的', wakeErr: '請輸入 0 到 200 的整數' })
   try {
     const top = [...m.container.children].map(e => e.className || e.tagName.toLowerCase())
     assert.deepEqual(top.filter(x => /m-card|m-logout/.test(x)), ['m-card m-card-av', 'm-card m-form', 'm-logout'])
@@ -98,7 +98,7 @@ test('手機版面（stack）：大頭貼卡 → 表單卡（名字、上限、�
     assert.equal(m.find('.m-pic-lg').getAttribute('width'), '112')
     const labels = m.findAll('.m-form > label').map(l => l.firstChild.textContent)
     assert.deepEqual(labels, ['我的名字', AI_WAKE_LIMIT_LABEL, '狀態', '個人訊息'])
-    assert.deepEqual(m.findAll('.m-form > p').map(p => p.className + ':' + p.textContent), ['m-err:名字不能是空的', 'm-err:請輸入 0 到 200 的整數', 'm-acct:已登入：a@example.com', 'm-fine:登入資料暫時沒有加密保存，下次開啟會再試'])
+    assert.deepEqual(m.findAll('.m-form > p').map(p => p.className + ':' + p.textContent), ['m-err:名字不能是空的', 'm-err:請輸入 0 到 200 的整數', 'm-acct:已登入：a@example.com'])
     assert.deepEqual(m.findAll('.m-form p.m-err').map(p => p.getAttribute('role')), ['alert', 'alert'])
     assert.equal(m.findAll('.m-form small.m-fine')[1].textContent, AI_WAKE_LIMIT_NOTE)
     assert.deepEqual(m.findAll('.m-form select option').map(o => o.textContent), ['線上', '忙碌'])
@@ -245,7 +245,7 @@ function hostFor() {
       const acct = ref({ signed_in: true })
       const nameDraft = ref('小明'), wakeDraft = ref('20')
       const fn = name => (...a) => { log.push([name, ...a.map(x => (x && x.type) || x)]) }
-      return { me, acct, nameDraft, wakeDraft, profileLayout: ATTRS_ANDROID.layout, meAv: 'data:x', avBusy: false, selfHasUpload: true, avMsg: '', myName: '小明', nameErr: '', wakeErr: '', accountText: '已登入：a@example.com', sealNote: '', MY_STATUS: { online: '線上', busy: '忙碌' }, loggingOut: false,
+      return { me, acct, nameDraft, wakeDraft, profileLayout: ATTRS_ANDROID.layout, meAv: 'data:x', avBusy: false, selfHasUpload: true, avMsg: '', myName: '小明', nameErr: '', wakeErr: '', accountText: '已登入：a@example.com', MY_STATUS: { online: '線上', busy: '忙碌' }, loggingOut: false,
         pickAvatar: fn('pickAvatar'), removeAvatar: fn('removeAvatar'), commitName: fn('commitName'), commitWake: fn('commitWake'), doLogout: fn('doLogout') }
     },
     template: `<div>${TAG}</asn-profile-panel></div>`,
@@ -290,7 +290,7 @@ test('殼裡的接線（手機）：換大頭貼、改回自動產生、名字�
 })
 
 test('手機殼的標籤：屬性一個都沒少（登出中變灰、名字錯誤、上限錯誤、登入狀態、提醒、狀態、個人訊息）', () => {
-  for (const a of [':logging-out="loggingOut"', ':name-err="nameErr"', ':wake-err="wakeErr"', ':signed-in="!!acct.signed_in"', ':seal-note="sealNote"', 'v-model:status-value="me.status"', 'v-model:psm="me.psm"', ':status-options="MY_STATUS"', ':account-text="accountText"', ':has-upload="selfHasUpload"', ':av-busy="avBusy"', ':av-msg="avMsg"']) assert.ok(TAG.includes(a), `標籤缺 ${a}`)
+  for (const a of [':logging-out="loggingOut"', ':name-err="nameErr"', ':wake-err="wakeErr"', ':signed-in="!!acct.signed_in"', 'v-model:status-value="me.status"', 'v-model:psm="me.psm"', ':status-options="MY_STATUS"', ':account-text="accountText"', ':has-upload="selfHasUpload"', ':av-busy="avBusy"', ':av-msg="avMsg"']) assert.ok(TAG.includes(a), `標籤缺 ${a}`)
 })
 
 // ---- 舊畫面已拿掉 ----

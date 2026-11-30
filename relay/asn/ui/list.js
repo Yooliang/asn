@@ -39,7 +39,7 @@ import { ChatPane } from './lib/chatpane.mjs'
 import { errorText as knownError, normalizeView as knownView } from './lib/known-peers.mjs'
 import { TermView } from './lib/term-view.mjs'
 import { ActionBar } from './lib/actionbar.mjs'
-import { AsnNote, AsnToast, showResult } from './lib/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnToast, showResult } from './lib/ui-kit.mjs'
 import { AsnAvatar } from './lib/avatar-badge.mjs'
 import { GroupSheet } from './lib/group-sheet.mjs'
 import { createGroupFlow } from './lib/group-flow.mjs'
@@ -69,7 +69,7 @@ import { createStateLog } from './lib/state-log.mjs'
 import { RosterFailBar, createRosterFailWatch } from './lib/roster-fail-bar.mjs'
 import { SysAlertBar, createSysAlertWatch } from './lib/sys-alert-bar.mjs'
 import { PartnerSyncBar, createPartnerSyncWatch } from './lib/partner-sync-bar.mjs'
-import { ReloginBar, ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, createReloginWatch, roomsNoteText } from './lib/relogin-bar.mjs'
+import { ReloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS,ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, createReloginWatch, roomsNoteText } from './lib/relogin-bar.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, injectPendingGroups, modelUiRow, pendingFriend, resolvePending } from './lib/partner.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from './lib/pi-setup.mjs'
 import { CONNECT_TEXT, PI_DOC_URL } from './lib/connect-tools.mjs'
@@ -286,6 +286,7 @@ let onSignedIn = () => {}   // 設備與帳號那段接上
 const reloginWatch = createReloginWatch({ status: () => authApi.status(), canSkipLogin: () => info.can_skip_login === true, reactive, onSignedIn: () => onSignedIn() })
 const reloginBar = reloginWatch.st
 const dismissReloginBar = reloginWatch.dismiss
+const dismissNotSaved = reloginWatch.dismissNotSaved
 const goLogin = () => location.replace('login.html')
 // 名單傳不上去的橫幅（#2504）：橋連續上傳失敗滿 3 分鐘才會讓 bridgeApi.status 的 roster_fail 變真，恢復就變回假。
 // 橋沒有主動推事件，所以每分鐘讀一次（跟登入提醒同節奏，各掛一條計時器）；按「重試」才另外短時間追結果（lib/roster-fail-bar.mjs）
@@ -2378,7 +2379,7 @@ const app = createApp({
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, NOTICE_TAB, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice, noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, DEVICE_CONFIRM_NOTE, DEVICE_CLOSE_NOTE, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate, updateNoticeText, progressText, progressPct,
-      reloginBar, dismissReloginBar, goLogin, rosterFail, retryRoster, sysAlert, retrySysAlert, partnerSync, retryPartnerSync, roomsNote, refreshRooms,
+      reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, rosterFail, retryRoster, sysAlert, retrySysAlert, partnerSync, retryPartnerSync, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
       contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
       openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, sendTo: sendMsg, nudgeTo, sendAttachTo, loadOlder, photoApi, shotApi, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
@@ -2411,7 +2412,8 @@ app.component('chat-pane', ChatPane)
 app.component('term-view', TermView)
 app.component('action-bar', ActionBar)
 app.component('AsnToast', AsnToast)   // 結果提示（封存結果、釘選滿）：頁面根部掛一個，呼叫端用 showResult
-app.component('AsnNote', AsnNote)     // 一般說明（info 灰字）：開新夥伴第 2 頁 Codex 型號清單的說明（#2353）
+app.component('asn-button', AsnButton)   // 共用按鈕：「這次登入沒能保存」橫幅的兩個動作用
+app.component('AsnNote', AsnNote)    // 一般說明（info 灰字）：開新夥伴第 2 頁 Codex 型號清單的說明（#2353）
 app.component('group-sheet', GroupSheet)
 app.component('asn-dialog', AsnDialog)
 app.component('asn-avatar', AsnAvatar)

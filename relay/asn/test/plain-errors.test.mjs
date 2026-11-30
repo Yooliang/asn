@@ -13,7 +13,7 @@ const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const read = f => fs.readFileSync(UI + f, 'utf8').replace(/\r\n/g, '\n')
 
 // 已清理檔案：搬完一張就加進來
-export const CLEANED = ['lib/voice-ui.mjs', 'lib/room-hub.mjs', 'lib/mobile-known-peers.mjs', 'lib/agent-install.mjs', 'lib/mobile-remote-view.mjs', 'shot.js', 'onboard.js', 'login.js', 'lib/relogin-flow.mjs', 'askpass.js', 'setup-progress.js', 'toast.js', 'lib/device-rename.mjs', 'lib/term-chat.mjs', 'lib/view-log.mjs', 'lib/groups.mjs', 'lib/login-panel.mjs', 'lib/mobile-login-seal.mjs', 'lib/usage.mjs', 'lib/ui-log.mjs', 'lib/claude-accounts.mjs', 'lib/quota-readers.mjs', 'lib/account-roster.mjs']
+export const CLEANED = ['lib/voice-ui.mjs', 'lib/room-hub.mjs', 'lib/mobile-known-peers.mjs', 'lib/agent-install.mjs', 'lib/mobile-remote-view.mjs', 'shot.js', 'onboard.js', 'login.js', 'lib/relogin-flow.mjs', 'askpass.js', 'setup-progress.js', 'toast.js', 'lib/device-rename.mjs', 'lib/term-chat.mjs', 'lib/view-log.mjs', 'lib/groups.mjs', 'lib/login-panel.mjs', 'lib/usage.mjs', 'lib/ui-log.mjs', 'lib/claude-accounts.mjs', 'lib/quota-readers.mjs', 'lib/account-roster.mjs']
 
 // 沒有任何內容（連註解都沒有）的空 catch：catch { }、catch (e) { }、.catch(() => { })、.catch(e => { })
 export const EMPTY_CATCH = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}|\.catch\(\s*(?:\([^)]*\)|\w+)\s*=>\s*\{\s*\}\s*\)/g
@@ -144,14 +144,13 @@ test('小檔的出口：指令名與參數形狀不變', async () => {
   await m.makeDeviceNameApi(call).rename(true, 'N', '名'); await m.makeDeviceNameApi(call).rename(false, 'N', '名'); await m.makeDeviceNameApi(call).align()
   await m.makeLogViewApi(call).openUiLog(); await m.makeLogViewApi(call).openMachineLogDir()
   await m.makeGroupActApi(call).act('group_leave', { room: 'R' })
-  await m.makeLoginSealApi(call).sealed()
   await m.makeUsageApi(call).summary(-480)
   await m.makeUiLogApi(call).send(['a'])
   assert.deepEqual(calls, [
     ['android_known_rename', { node: 'N', name: '名' }], ['device_rename', { node: 'N', name: '名' }], ['device_name_align', undefined],
     ['open_ui_log', undefined], ['open_machine_log_dir', undefined],
     ['relay_group', { action: 'group_leave', body: { room: 'R' } }],
-    ['android_login_sealed', undefined], ['usage_summary', { tzOffsetMin: -480 }], ['ui_log', { lines: ['a'] }],
+    ['usage_summary', { tzOffsetMin: -480 }], ['ui_log', { lines: ['a'] }],
   ])
   // 沒有 Tauri 時（node）固定出口物件還在、不會一載入就丟錯
   for (const k of ['askpassApi', 'setupProgressApi', 'toastApi', 'autostartApi']) assert.equal(typeof m[k], 'object', k)

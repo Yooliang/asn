@@ -17,6 +17,15 @@ pub const ALIAS: &str = "asn_device_key_wrap";
 /// 包裝金鑰確定不在金鑰庫裡了
 pub const KEY_LOST: &str = "手機金鑰庫裡找不到這台的包裝金鑰";
 
+/// 加密失敗時只回報「失敗在哪一步」（固定的詞，不帶任何值）：log 與畫面都只認這幾個
+pub const STEP_NOT_READY: &str = "金鑰庫還沒準備好";
+pub const STEP_KEYSTORE: &str = "取得金鑰庫";
+pub const STEP_CREATE_KEY: &str = "建立金鑰";
+pub const STEP_GET_KEY: &str = "取得金鑰";
+pub const STEP_INIT: &str = "加密初始化";
+pub const STEP_SEAL: &str = "加密";
+pub const SEAL_STEPS: [&str; 6] = [STEP_NOT_READY, STEP_KEYSTORE, STEP_CREATE_KEY, STEP_GET_KEY, STEP_INIT, STEP_SEAL];
+
 /// 金鑰庫的加解密：包裝金鑰不出金鑰庫。輸出自己帶 nonce
 pub trait Aead: Send + Sync {
     fn seal(&self, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, String>;
@@ -68,7 +77,7 @@ pub fn android_aead() -> Box<dyn Aead> {
 /// 真的金鑰庫：用 JNI 呼叫 java.security.KeyStore／javax.crypto.Cipher（系統類別，任何執行緒都找得到）
 #[cfg(target_os = "android")]
 mod jni_backend {
-    use super::{Aead, ALIAS, KEY_LOST};
+    use super::{Aead, ALIAS, KEY_LOST, STEP_CREATE_KEY, STEP_GET_KEY, STEP_INIT, STEP_KEYSTORE, STEP_NOT_READY, STEP_SEAL};
     use jni::errors::Result as JResult;
     use jni::objects::{JByteArray, JObject, JValue};
     use jni::{JNIEnv, JavaVM};
@@ -98,6 +107,26 @@ mod jni_backend {
                     let _ = env.exception_clear();
                 }
                 Err(format!("手機金鑰庫操作失敗：{e}"))
+            }
+        }
+    }
+
+    /// 同 [`run`]，但失敗只回「哪一步」的固定詞，不帶任何例外內容（加密用）
+    fn run_steps<T>(f: impl FnOnce(&mut JNIEnv<'_>) -> Result<T, &'static str>) -> Result<T, String> {
+        let ctx = ndk_context::android_context();
+        if ctx.vm().is_null() {
+            return Err(STEP_NOT_READY.to_string());
+        }
+        // SAFETY: ndk_context 由應用程式啟動時填入，vm 指標在整個程序存活期間有效
+        let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }.map_err(|_| STEP_NOT_READY.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|_| STEP_NOT_READY.to_string())?;
+        match f(&mut env) {
+            Ok(v) => Ok(v),
+            Err(step) => {
+                if env.exception_check().unwrap_or(false) {
+                    let _ = env.exception_clear();
+                }
+                Err(step.to_string())
             }
         }
     }
@@ -153,6 +182,17 @@ mod jni_backend {
         env.call_static_method("javax/crypto/Cipher", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[JValue::Object(&t)])?.l()
     }
 
+    /// 加密初始化：建 Cipher、帶入金鑰與 AAD，回 (Cipher, nonce)
+    fn init_encrypt<'a>(env: &mut JNIEnv<'a>, key: &JObject<'a>, aad: &[u8]) -> JResult<(JObject<'a>, Vec<u8>)> {
+        let c = cipher(env)?;
+        env.call_method(&c, "init", "(ILjava/security/Key;)V", &[JValue::Int(ENCRYPT), JValue::Object(key)])?;
+        let a = env.byte_array_from_slice(aad)?;
+        env.call_method(&c, "updateAAD", "([B)V", &[JValue::Object(&a)])?;
+        let iv_obj = env.call_method(&c, "getIV", "()[B", &[])?.l()?;
+        let iv = env.convert_byte_array(JByteArray::from(iv_obj))?;
+        Ok((c, iv))
+    }
+
     fn do_final(env: &mut JNIEnv<'_>, c: &JObject<'_>, input: &[u8]) -> JResult<Vec<u8>> {
         let inp = env.byte_array_from_slice(input)?;
         let out = env.call_method(c, "doFinal", "([B)[B", &[JValue::Object(&inp)])?.l()?;
@@ -162,19 +202,15 @@ mod jni_backend {
     impl Aead for KeystoreAead {
         /// 輸出：nonce（12 位元組）＋密文
         fn seal(&self, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
-            run(|env| {
-                let ks = keystore(env)?;
-                if !has_alias(env, &ks)? {
-                    generate(env)?;
+            // 失敗只回「哪一步」的固定詞（不帶例外內容）
+            run_steps(|env| {
+                let ks = keystore(env).map_err(|_| STEP_KEYSTORE)?;
+                if !has_alias(env, &ks).map_err(|_| STEP_KEYSTORE)? {
+                    generate(env).map_err(|_| STEP_CREATE_KEY)?;
                 }
-                let key = get_key(env, &ks)?;
-                let c = cipher(env)?;
-                env.call_method(&c, "init", "(ILjava/security/Key;)V", &[JValue::Int(ENCRYPT), JValue::Object(&key)])?;
-                let a = env.byte_array_from_slice(aad)?;
-                env.call_method(&c, "updateAAD", "([B)V", &[JValue::Object(&a)])?;
-                let iv_obj = env.call_method(&c, "getIV", "()[B", &[])?.l()?;
-                let mut out = env.convert_byte_array(JByteArray::from(iv_obj))?;
-                out.extend(do_final(env, &c, plain)?);
+                let key = get_key(env, &ks).map_err(|_| STEP_GET_KEY)?;
+                let (c, mut out) = init_encrypt(env, &key, aad).map_err(|_| STEP_INIT)?;
+                out.extend(do_final(env, &c, plain).map_err(|_| STEP_SEAL)?);
                 Ok(out)
             })
         }

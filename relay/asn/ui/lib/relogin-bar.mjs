@@ -10,6 +10,11 @@ export const AUTH_LOST_EVENT = 'auth-signed-out'
 /** 這台是電腦或手機：只換「這台電腦」的稱呼，其餘文字兩邊一模一樣 */
 export const reloginBarText = device => (device === 'phone' ? RELOGIN_BAR_TEXT.replace('這台電腦', '這支手機') : RELOGIN_BAR_TEXT)
 
+/** 換到新憑證卻存不下來時，視窗頂端說的一句話（電腦與手機同一句；後台狀態的 login_not_saved 為真時顯示） */
+export const LOGIN_NOT_SAVED_TEXT = '這次登入沒能保存，下次開啟需要重新登入'
+export const LOGIN_NOT_SAVED_ACTION = '重新登入'
+export const LOGIN_NOT_SAVED_DISMISS = RELOGIN_BAR_DISMISS
+
 /** 群組清單原本的位置：登入失效、只列得出這台能看到的群組時說的一句話（電腦與手機同一句） */
 export const ROOMS_NEED_LOGIN_TEXT = '需要重新登入才看得到所有群組。'
 /** 群組清單原位的說明：讀不到就說讀不到，沒帶簽章（登入失效）就說要重新登入；都正常回空字串（畫面不多出任何東西） */
@@ -32,9 +37,14 @@ export const looksLikeLoginLost = msg => /\b401\b|登入已過期|請重新登�
  * 不取得登入狀態時（取不到）就不顯示，不吵人。
  */
 export function createReloginWatch({ status, hub = null, canSkipLogin, reactive = x => x, onSignedIn = () => {} }) {
-  const st = reactive({ show: false })
+  // notSaved：後台狀態的 login_not_saved（這次登入沒存下來）；notSavedShow：真的要顯示的那一條。
+  // 兩條橫幅同時成立時只顯示一條：「需要重新登入」成立（不管有沒有按過知道了）就藏起來這則；
+  // 這則按「知道了」只在這次啟動期間不再顯示，狀態只放在記憶體，下次開 App 狀態還在就會再出現。
+  const st = reactive({ show: false, notSaved: false, notSavedShow: false })
   let unsub = null
   let dismissed = false
+  let notSavedDismissed = false
+  let reloginApplies = false
   let wasSignedIn = null
   // 「登入有問題」：後台回報登入失效、事件、401 時成立。登入檔還在（signed_in 仍是 true）時也要維持，
   // 例行檢查不能把提示收起來；只有真的成功換到憑證（群組列表回 signed:true）或重新登入才解除（#1764 B 審查）
@@ -43,23 +53,30 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
     try {
       if (force) troubled = true
       const s = await status()
+      st.notSaved = s?.login_not_saved === true
       const nowIn = s?.signed_in === true
       if (nowIn && wasSignedIn === false) troubled = false   // 重新登入了
       if (nowIn && !troubled) dismissed = false
       if (nowIn && wasSignedIn === false) onSignedIn()   // 從未登入變成已登入
       if (s?.signed_in === true || s?.signed_in === false) wasSignedIn = nowIn
       const known = s?.signed_in === true ? true : s?.signed_in === false ? false : null
-      st.show = showReloginBar(canSkipLogin() === true, troubled ? false : known, dismissed)
-    } catch { st.show = false }
+      const hasNode = canSkipLogin() === true
+      reloginApplies = showReloginBar(hasNode, troubled ? false : known, false)
+      st.show = showReloginBar(hasNode, troubled ? false : known, dismissed)
+      syncNotSaved()
+    } catch { st.show = false; st.notSaved = false; reloginApplies = false; syncNotSaved() }
     return st.show
   }
+  function syncNotSaved() { st.notSavedShow = st.notSaved === true && !reloginApplies && !notSavedDismissed }
   const dismiss = () => { dismissed = true; st.show = false }
+  const dismissNotSaved = () => { notSavedDismissed = true; syncNotSaved() }
   // 清掉登入的事件：這是「剛掉」，之前按過「知道了」也要再提醒一次
   const onLost = () => { dismissed = false; return refresh({ force: true }) }
   return {
     st,
     refresh,
     dismiss,
+    dismissNotSaved,
     onLost,
     /** 群組列表回來了：登入已失效就立刻再查一次 */
     noteRooms: r => {
