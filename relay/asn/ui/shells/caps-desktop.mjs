@@ -18,4 +18,7 @@ export const capsDesktop = Object.freeze({
   desktopToast: true,     // 電腦通知：右下角通知和提示音
   quotaReader: true,      // 讀額度：這台電腦替各帳號讀額度、產生查詢代碼
   taskManager: true,      // 工作管理員：管理這台電腦上 ASN 開的程式與終端服務
+  biometric: false,       // 本人確認用生物辨識：只有安卓外殼（mobile-confirm.mjs 沒有 AsnAndroid 就一律回 cancel）；電腦的忘記確認是一般確認框，不是生物辨識
+  qrShow: true,           // 顯示指紋 QR Code：電腦的核對視窗（panel.js 用 fp-qr.mjs 的 FpQrCanvas，資料來自 tauri.mjs 的 ownFingerprintQr）
+  qrScan: false,          // 掃 QR：電腦沒有相機掃描的程式（只有安卓外殼的 scanFingerprint）
 })

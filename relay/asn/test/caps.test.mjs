@@ -9,9 +9,11 @@ import { capsWeb } from '../ui/shells/caps-web.mjs'
 import { CAT_NEEDS, ITEM_NEEDS, catsFor, isRegistered, missingCatNeeds, settingNeeds } from '../ui/lib/setting-needs.mjs'
 import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile-settings.mjs'
+import { confirmViewer, confirmWithToken, scanFingerprint } from '../ui/lib/mobile-confirm.mjs'
+import { normalizeQr } from '../ui/lib/fp-qr.mjs'
 
 // 11-26 依調查員審查定案，之後不改（#1853 會引用）
-const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager']
+const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'qrScan']
 const catKeys = SETTING_CATS.map(c => c.key)
 const src = f => readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
 
@@ -77,4 +79,45 @@ test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 12 類�
   assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'cloud', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
   assert.deepEqual(catsFor(capsDesktop, catKeys), catKeys)
   assert.deepEqual(catsFor(capsWeb, catKeys).filter(k => settingNeeds(`cat.${k}`).length), [], '網頁沒有任何能力，需要能力的類別都不該出現')
+})
+
+// #2627：biometric／qrShow／qrScan 每個殼的值，以及值的依據（現有程式真的做得到、或真的沒有）
+const FP = 'a'.repeat(64)
+const fakeWin = (methods) => {
+  const calls = []
+  const bridge = {}
+  const win = { AsnAndroid: bridge }
+  for (const m of methods) bridge[m] = (id) => { calls.push(m); win.__asnConfirmViewer(id, 'ok') }
+  return { win, calls }
+}
+const QR21 = { size: 21, rows: Array.from({ length: 21 }, () => '0'.repeat(21)) }
+
+test('biometric／qrShow／qrScan 三項在三個殼的值', () => {
+  assert.deepEqual([capsAndroid.biometric, capsAndroid.qrShow, capsAndroid.qrScan], [true, false, true])
+  assert.deepEqual([capsDesktop.biometric, capsDesktop.qrShow, capsDesktop.qrScan], [false, true, false])
+  assert.deepEqual([capsWeb.biometric, capsWeb.qrShow, capsWeb.qrScan], [false, false, false])
+})
+
+test('手機 biometric／qrScan 為 true 的依據：外殼有這幾個方法時，現有函式真的呼叫到外殼並回 ok', async () => {
+  const { win, calls } = fakeWin(['confirmViewer', 'confirmWithToken', 'scanFingerprint'])
+  assert.equal(await confirmViewer(win), 'ok')
+  assert.equal(await confirmWithToken(FP, win), 'ok')
+  assert.equal(await scanFingerprint(FP, win), 'ok')
+  assert.deepEqual(calls, ['confirmViewer', 'confirmWithToken', 'scanFingerprint'])
+  assert.equal(capsAndroid.biometric && capsAndroid.qrScan, true)
+})
+
+test('電腦與網頁 biometric／qrScan 為 false 的依據：沒有安卓外殼時一律 cancel，不可能通過', async () => {
+  assert.equal(await confirmViewer({}), 'cancel')
+  assert.equal(await confirmWithToken(FP, {}), 'cancel')
+  assert.equal(await scanFingerprint(FP, {}), 'cancel')
+  for (const c of [capsDesktop, capsWeb]) assert.equal(c.biometric || c.qrScan, false)
+})
+
+test('qrShow 的依據：畫 QR 的資料驗證在，只有電腦的 panel.js 用，手機 m.js 不畫 QR', () => {
+  assert.ok(normalizeQr(QR21), '合規的格子要能通過驗證')
+  assert.match(src('panel.js'), /from '\.\/lib\/fp-qr\.mjs'/)
+  assert.doesNotMatch(src('m.js'), /fp-qr\.mjs/)
+  assert.doesNotMatch(src('list.js'), /fp-qr\.mjs/)
+  assert.deepEqual([capsDesktop.qrShow, capsAndroid.qrShow, capsWeb.qrShow], [true, false, false])
 })
