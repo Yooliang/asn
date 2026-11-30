@@ -165,7 +165,13 @@ impl PartnerStore {
     /// 記一筆（partner_sync 成功回應之後）。格式不對的對話編號或夥伴編號不收。回傳這一筆的對照是否有新增或改變
     pub fn record(&mut self, session_id: &str, partner_id: &str, now: u64) -> bool {
         self.synced = true; // record 只在 partner_sync 成功回應之後呼叫
-        if !valid_session_id(session_id) || !valid_partner_id(partner_id) {
+        self.record_local(session_id, partner_id, now)
+    }
+
+    /// 本機自己改記一筆：只動本機對話表，不算同步成功（[`Self::backend_knew`] 的前提不變）。
+    /// 收的格式與回傳值同 [`Self::record`]
+    pub fn record_local(&mut self, session_id: &str, partner_id: &str, now: u64) -> bool {
+        if!valid_session_id(session_id) || !valid_partner_id(partner_id) {
             return false;
         }
         let changed = match self.map.get_mut(session_id) {
@@ -187,6 +193,13 @@ impl PartnerStore {
         }
         self.prune(now);
         changed
+    }
+
+    /// 丟掉本機對話表裡這一段的推斷；不碰後台、不碰別段
+    pub fn forget(&mut self, session_id: &str) {
+        if self.map.remove(session_id).is_some() {
+            self.dirty = true;
+        }
     }
 
     /// 清理：太久沒看到的移除；同一位超過段數上限、整份超過上限，都移掉最久沒看到的
