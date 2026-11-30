@@ -75,6 +75,8 @@ fn _2479_t02_代號只認兩種格式() {
 fn _2479_t02_名字型別沒有可當鍵或比對的實作() {
     not_impl!(DisplayName: PartialEq, PartialEq<str>, PartialEq<String>, Eq, PartialOrd, Ord, std::hash::Hash, std::borrow::Borrow<str>, std::ops::Deref, AsRef<str>, Into<String>);
     not_impl!(RawName: PartialEq, PartialEq<str>, PartialEq<String>, Eq, PartialOrd, Ord, std::hash::Hash, std::borrow::Borrow<str>, std::ops::Deref, AsRef<str>, Into<String>);
+    not_impl!(&'static DisplayName: Into<String>);
+    not_impl!(&'static RawName: Into<String>);
     // 欄位私有
     let src = source(include_str!("id.rs"));
     for decl in ["pub struct PartnerId(Arc<str>);", "pub struct DisplayName(Arc<str>);", "pub struct RawName(String);", "pub struct SourceName(String);"] {
