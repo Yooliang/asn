@@ -44,6 +44,19 @@ Deno.test("forward_stuck：只收固定的原因代號與 1～2 位數字的次�
   assertEquals(parseWaitingNotice({ window: "T-收發室", kind: "forward_stuck", detail: "frame", tool: "123" })?.tool, null);
 });
 
+Deno.test("partner_down（#2578）：字串 detail 一律丟掉；tool 只收 1～3 位數字字串（夥伴人數），原樣保留", () => {
+  assertEquals(parseWaitingNotice({ window: " asn雯 ", kind: "partner_down", detail: "任意文字", tool: "3" }), { window: "asn雯", kind: "partner_down", detail: null, tool: "3" });
+  assertEquals(parseWaitingNotice({ window: "asn雯", kind: "partner_down", detail: "12" }), { window: "asn雯", kind: "partner_down", detail: null, tool: null });
+  assertEquals(parseWaitingNotice({ window: "asn雯", kind: "partner_down", detail: null, tool: "007" }), { window: "asn雯", kind: "partner_down", detail: null, tool: "007" });
+  for (const tool of ["1234", 3, "abc", "", "2\n", "-1", null]) {
+    assertEquals(parseWaitingNotice({ window: "asn雯", kind: "partner_down", tool }), { window: "asn雯", kind: "partner_down", detail: null, tool: null });
+  }
+  // 非字串的 detail 照舊回 400
+  assertEquals(parseWaitingNotice({ window: "asn雯", kind: "partner_down", detail: 1 }), null);
+  assertEquals(parseWaitingNotice({ window: "", kind: "partner_down", tool: "2" }), null);
+  assertEquals(parseWaitingNotice({ window: "乙".repeat(61), kind: "partner_down", tool: "2" }), null);
+});
+
 Deno.test("handoff_wait（#1908）：detail 只收 1～4 位數字（已等分鐘）、tool 只收 1～3 位數字（子代理件數），自由文字丟掉", () => {
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "handoff_wait", detail: "25", tool: "3" }), { window: "asn雯", kind: "handoff_wait", detail: "25", tool: "3" });
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "handoff_wait", detail: "25" }), { window: "asn雯", kind: "handoff_wait", detail: "25", tool: null });
