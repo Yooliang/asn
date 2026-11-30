@@ -3,11 +3,12 @@
 --  2. asn_relay_partner_op 多一個選填參數 p_partner_id（預設 null）。先刪 8 個參數的簽章再建 9 個參數的
 --     （直接建會變成同名兩支、8 個參數的呼叫分不出要叫哪一支）。
 --     帶了：以編號為準、名字不看。要是目標節點、同租戶的夥伴；目標名字取它目前的名字（目前沒有名字時，只有喚醒沿用
---     7 天內最後用的名字，其他動作回 not_found）。之後的檢查（名單、保護名單、開放、撞名、忙碌、每小時上限）和只帶名字時同一套；
---     忙碌另外也看同一個夥伴編號有沒有未完成的操作。
+--     7 天內最後用的名字，其他動作回 not_found；那個名字現在是另一位夥伴的，不論在不在線，喚醒回 name_taken、不下發）。
+--     之後的檢查（名單、保護名單、開放、撞名、忙碌、每小時上限）和只帶名字時同一套；忙碌另外也看同一個夥伴編號有沒有未完成的操作。
 --     沒帶：照上一版（20261129800000），多做的只有把名字換成編號記在那一筆上（喚醒以外只認目前的名字，換不到就是空的）。
---     唯一不同：喚醒時沒有任何夥伴現在叫這個名字、而且不只一位在 7 天內用過它，改挑最後用這個名字的那位
---     （relay.partner_resolve 的排序，和寄信解析相同）；上一版挑 updated_at 最新的。
+--     只帶名字喚醒時和上一版不同的兩點（都來自改用 relay.partner_resolve）：
+--     (a) 沒有任何夥伴現在叫這個名字、而且不只一位在 7 天內用過它，改挑最後用這個名字的那位（和寄信解析相同）；上一版挑 updated_at 最新的。
+--     (b) 租戶過濾移到挑人之後：先挑出一位（不看租戶），那位不是呼叫者租戶的就回 not_found；上一版先濾租戶再挑。
 --  3. asn_relay_partner_ops、asn_relay_partner_op_pending 的每一筆多回 partner_id（可能是 null）。其餘照上一版（20261022120000，改名為 asn_）。
 --  4. asn_relay_partner_archive：簽章不變（本來就收 p_partner_id）。只帶名字時改經 relay.partner_resolve（只認目前的名字），結果和上一版（20261123120000）相同。
 -- 結構只加欄位與參數：不改主鍵、不刪列刪欄、套用時不轉換、不改寫任何既有資料。security definer、search_path、權限照原函式。
@@ -74,6 +75,10 @@ begin
       select n.name into v_name from relay.partner_names n
         where n.partner_id = v_pid and n.renamed_at > now() - interval '7 days'
         order by n.renamed_at desc, n.name limit 1;
+      -- 那個名字現在是另一位夥伴的（在不在線都算）就不喚醒：名字和寄給它的信留在現在這位身上
+      if relay.partner_resolve(p_node, v_name, true) is not null then
+        return jsonb_build_object('error', 'name_taken');
+      end if;
     end if;
     if v_name is null then
       return jsonb_build_object('error', 'not_found');

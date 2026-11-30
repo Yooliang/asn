@@ -277,22 +277,46 @@ test('帶夥伴編號：名單、保護名單、開放與電腦在線的檢查�
   assert.deepEqual(await w.op({ pid: P(1), op: 'rename', new_name: '乙' }), { error: 'name_taken' })
 })
 
-test('帶夥伴編號喚醒目前沒有名字的夥伴：沿用 7 天內最後用的名字；超過 7 天不認；那個名字有人在線就擋', { skip }, async () => {
+test('帶夥伴編號喚醒目前沒有名字的夥伴：沒人持有那個名字才喚醒；沿用 7 天內最後用的名字；超過 7 天不認', { skip }, async () => {
   const w = await world()
   await w.partner(P(1), PC, null, { session: S(1) })
   await w.oldName(P(1), '更早', '5 days'); await w.oldName(P(1), '最後', '2 days')
+  // 別台節點有人叫同一個名字不算
+  await w.partner(P(4), PC2, '最後', { session: S(4) })
   assert.deepEqual(await w.stored(await w.op({ pid: P(1), op: 'resume' })), { node: PC, name: '最後', partner_id: P(1), op: 'resume', session_id: S(1) })
-  await w.clearOps()
-  await w.partner(P(2), PC, '最後', { session: S(2) })
-  const taken = await w.stored(await w.op({ pid: P(1), op: 'resume' }))
-  assert.equal(taken.session_id, S(1), '舊名現在掛在別人身上（沒在線）：編號指到誰就接回誰')
+  // 名單上有同名的在線視窗、但還沒有夥伴持有這個名字：照名單的檢查擋
   await w.clearOps()
   await w.roster(PC, '最後')
   assert.deepEqual(await w.op({ pid: P(1), op: 'resume' }), { error: 'already_online' })
+  await w.q('delete from relay.roster')
   await w.partner(P(3), PC, null, { session: S(3) }); await w.oldName(P(3), '太舊', '8 days')
   assert.deepEqual(await w.op({ pid: P(3), op: 'resume' }), { error: 'not_found' })
   assert.deepEqual(await w.op({ name: '太舊', op: 'resume' }), { error: 'not_found' }, '只帶名字時同樣的期限')
   assert.equal(await w.opCount(), 0)
+})
+
+test('帶夥伴編號喚醒、最後用的名字現在是另一位夥伴的：在線或離線都回 name_taken，不建操作；沒人持有才喚醒', { skip }, async () => {
+  const w = await world()
+  await w.partner(P(1), PC, null, { session: S(1) })
+  await w.oldName(P(1), '更早', '5 days'); await w.oldName(P(1), '最後', '2 days')
+  const wake = () => w.op({ pid: P(1), op: 'resume' })
+  // 離線持有
+  await w.partner(P(2), PC, '最後', { session: S(2) })
+  assert.deepEqual(await wake(), { error: 'name_taken' }, '持有者不在線')
+  // 不改挑更早、沒人持有的名字
+  assert.equal((await w.q(`select relay.partner_resolve($1, '更早', true) r`, [PC]))[0].r, null)
+  // 在線持有
+  await w.roster(PC, '最後')
+  assert.deepEqual(await wake(), { error: 'name_taken' }, '持有者在線')
+  // 持有者的夥伴資料屬於別的租戶也一樣算有人持有
+  await w.q('delete from relay.roster')
+  await w.q('update relay.partners set tenant_id = $2 where partner_id = $1', [P(2), T2])
+  assert.deepEqual(await wake(), { error: 'name_taken' })
+  assert.equal(await w.opCount(), 0)
+  assert.equal((await w.q(`select relay.partner_resolve($1, '最後') r`, [PC]))[0].r, P(2), '寄給這個名字仍是持有者')
+  // 沒人持有
+  await w.q('update relay.partners set current_name = null where partner_id = $1', [P(2)])
+  assert.deepEqual(await w.stored(await wake()), { node: PC, name: '最後', partner_id: P(1), op: 'resume', session_id: S(1) })
 })
 
 test('名字和夥伴編號指向不同人：以編號為準（目標、對話、保護名單都看編號那位）', { skip }, async () => {
@@ -343,6 +367,93 @@ test('只帶名字喚醒、沒有人現在叫這個名字而且兩位 7 天內�
   await w.clearOps()
   await w.partner(P(3), PC, '共用名', { session: S(3), ago: '5 hours' })
   assert.equal((await w.stored(await w.op({ name: '共用名', op: 'resume' }))).partner_id, P(3))
+})
+
+test('租戶：只帶名字喚醒改成先挑人再看租戶（和上一版不同）；名單上的目標與封存照舊；帶編號只認同租戶', { skip }, async () => {
+  const run = async w => {
+    // 現在叫這個名字的那位屬於別的租戶，同租戶另有一位 7 天內用過它
+    await w.partner(P(1), PC, '共名', { session: S(1), tenant: T2 })
+    await w.partner(P(2), PC, null, { session: S(2) }); await w.oldName(P(2), '共名', '1 day')
+    // 沒有人現在叫這個名字：最後用它的那位屬於別的租戶
+    await w.partner(P(3), PC, null, { session: S(3), tenant: T2 }); await w.oldName(P(3), '舊共名', '1 day')
+    await w.partner(P(4), PC, null, { session: S(4) }); await w.oldName(P(4), '舊共名', '3 days')
+    const wake = async name => {
+      const r = await w.op({ name, op: 'resume' })
+      // 套用前沒有 partner_id 欄，這裡只讀對話編號
+      return r.id ? (await w.q('select session_id from relay.partner_ops where id = $1', [r.id]))[0].session_id : r.error
+    }
+    const out = { held: await wake('共名'), released: await wake('舊共名') }
+    await w.clearOps(); await w.roster(PC, '共名')
+    out.live = (await w.op({ name: '共名' })).id ? 'ok' : 'no'
+    await w.archive({ name: '共名' })
+    out.archive = (await w.archives()).map(a => a.key)
+    return out
+  }
+  const live = { live: 'ok', archive: [`n:${PC}/共名`] }
+  assert.deepEqual(await run(await world(f => f < F)), { held: S(2), released: S(4), ...live })
+  const w = await world()
+  assert.deepEqual(await run(w), { held: 'not_found', released: 'not_found', ...live })
+  assert.deepEqual(await w.q('select partner_id from relay.partner_ops'), [{ partner_id: null }], '別租戶的編號不記在操作上')
+  await w.clearOps(); await w.q('delete from relay.roster')
+  assert.deepEqual(await w.op({ pid: P(1) }), { error: 'not_found' })
+  assert.deepEqual(await w.op({ pid: P(3), op: 'resume' }), { error: 'not_found' })
+  assert.deepEqual(await w.op({ pid: P(2), op: 'resume' }), { error: 'name_taken' }, '同租戶的那位：名字掛在別人身上')
+  assert.deepEqual(await w.stored(await w.op({ pid: P(4), op: 'resume' })), { node: PC, name: '舊共名', partner_id: P(4), op: 'resume', session_id: S(4) })
+})
+
+test('指定接班之後：前任編號指到新視窗與它的對話，被併掉的編號找不到；跨節點接班以新節點為準', { skip }, async () => {
+  const w = await world()
+  const sync = async (node, windows) => (await w.call('asn_relay_partner_sync', { p_node: node, p_windows: JSON.stringify(windows) })).partners[0].partner_id
+  const succeed = (pred, node, name) => w.call('asn_relay_partner_succeed', { p_user: U1, p_caller: PH, p_predecessor: pred, p_node: node, p_name: name })
+  const a = await sync(PC, [{ name: '前任', session_id: S(1), engine: 'claude' }])
+  const b = await sync(PC, [{ name: '接班', session_id: S(2), engine: 'claude' }])
+  await w.roster(PC, '接班')
+  assert.deepEqual(await w.op({ pid: a }), { error: 'not_found' }, '接班前：前任的視窗不在名單上')
+  const early = await w.op({ pid: b })
+  assert.ok(early.id)
+  assert.deepEqual(await succeed(a, PC, '接班'), { ok: true, partner_id: a })
+  assert.deepEqual(await w.op({ pid: a }), { error: 'busy' }, '接班前下給新視窗的操作還沒完成')
+  assert.equal((await w.stored(early)).partner_id, b, '指定接班不改寫已下的操作')
+  await w.clearOps()
+  assert.deepEqual(await w.op({ pid: b }), { error: 'not_found' })
+  assert.deepEqual(await w.archive({ pid: b }), { error: 'not_found' })
+  assert.deepEqual(await w.stored(await w.op({ pid: a, op: 'close' })), { node: PC, name: '接班', partner_id: a, op: 'close', session_id: null })
+  await w.clearOps()
+  assert.equal((await w.stored(await w.op({ name: '接班' }))).partner_id, a)
+  await w.clearOps(); await w.q('delete from relay.roster')
+  for (const o of [{ pid: a }, { name: '接班' }, { name: '前任' }]) {
+    const s = await w.stored(await w.op({ ...o, op: 'resume' }))
+    assert.deepEqual([s.partner_id, s.session_id], [a, S(2)], JSON.stringify(o))
+    await w.clearOps()
+  }
+  // 跨節點接班
+  await sync(PC2, [{ name: '換台', session_id: S(3), engine: 'claude' }])
+  assert.deepEqual(await succeed(a, PC2, '換台'), { ok: true, partner_id: a })
+  await w.roster(PC2, '換台')
+  assert.deepEqual(await w.op({ pid: a }), { error: 'not_found' }, '舊節點')
+  assert.deepEqual(await w.stored(await w.op({ pid: a, node: PC2 })), { node: PC2, name: '換台', partner_id: a, op: 'info', session_id: null })
+})
+
+test('上限：每台每小時 30 次、每個租戶封存 500 筆，帶編號和只帶名字都一樣擋', { skip }, async () => {
+  const w = await world()
+  await seed(w)
+  await w.q(`insert into relay.partner_ops(requested_by, node, name, op, status, done_at) select $1, $2, '別的', 'info', 'ok', now() from generate_series(1, 29)`, [PH, PC])
+  assert.ok((await w.op({ pid: P(1) })).id, '第 30 次')
+  assert.deepEqual(await w.op({ pid: P(2) }), { error: 'rate_limited' })
+  assert.deepEqual(await w.op({ name: '乙' }), { error: 'rate_limited' })
+  assert.deepEqual(await w.op({ pid: P(5), op: 'resume' }), { error: 'rate_limited' })
+  assert.ok((await w.op({ pid: P(6), node: PC2 })).id, '別台不受影響')
+  await w.q(`update relay.partner_ops set created_at = now() - interval '61 minutes'`)
+  assert.ok((await w.op({ pid: P(2) })).id)
+  // 封存
+  await w.q(`insert into relay.partner_archives(tenant_id, key, node, name, was_offline, archived_by)
+    select $1, 'n:' || $2 || '/舊' || g, $2, '舊' || g, false, $3 from generate_series(1, 499) g`, [T1, PC, PH])
+  assert.deepEqual(await w.archive({ pid: P(1) }), { ok: true, archived: true }, '第 500 筆')
+  assert.deepEqual(await w.archive({ pid: P(2) }), { error: 'rate_limited' })
+  assert.deepEqual(await w.archive({ name: '沒夥伴' }), { error: 'rate_limited' })
+  assert.deepEqual(await w.archive({ name: '甲' }), { ok: true, archived: true }, '已經在裡面的那一筆（名字換到同一個編號）可以重送')
+  assert.deepEqual(await w.archive({ pid: P(1), archived: false }), { ok: true, archived: false })
+  assert.deepEqual(await w.archive({ pid: P(2) }), { ok: true, archived: true })
 })
 
 test('舊名薄包裝（8 個參數）照常可用；管理視窗函式只有一支；只有 service_role 能呼叫', { skip }, async () => {

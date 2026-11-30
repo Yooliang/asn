@@ -92,6 +92,13 @@ Deno.test("requestPartnerOp：有帶夥伴編號才多傳 p_partner_id", async (
   assertEquals("p_partner_id" in calls[1].args, false);
 });
 
+Deno.test("requestPartnerOp：帶夥伴編號喚醒、資料庫回 name_taken → 409 name_taken 原樣轉回，不敲門鈴", async () => {
+  const { deps, rings } = fakeDeps(() => ({ error: "name_taken" }));
+  const r = await requestPartnerOp(deps, "P", { node: "H", partner_id: PID, op: "resume" }, USER);
+  assertEquals(r, { status: 409, body: { error: "name_taken", detail: partnerOpErrorText("name_taken") } });
+  assertEquals(rings, []);
+});
+
 Deno.test("requestPartnerOp：資料庫拒絕時對應狀態碼與中文說明，不敲門鈴", async () => {
   for (const [code, status] of [["forbidden", 403], ["protected", 403], ["not_found", 404], ["no_launcher", 409], ["busy", 409], ["name_taken", 409], ["rate_limited", 429], ["bad_name", 400], ["already_online", 409], ["no_session", 409], ["device_offline", 409], ["not_claude", 409]] as const) {
     const { deps, rings } = fakeDeps(() => ({ error: code }));
