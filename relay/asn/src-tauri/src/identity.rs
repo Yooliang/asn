@@ -92,7 +92,7 @@ pub fn read_key_with(relay_home: &Path, node: &str, env_key: Option<String>, aea
     match crate::secret_file::read_node_key(&path, node, aead) {
         Ok(s) => Some(s.trim().to_string()).filter(|s| !s.is_empty()).ok_or_else(missing),
         Err(crate::secret_file::ReadErr::Unseal(e)) => {
-            elog!("[ASN] 節點金鑰解不開：{e}");
+            elog!("{}", crate::secret_file::unseal_fail_line("節點金鑰", &e));
             Err(crate::secret_file::NODE_KEY_UNSEAL_MSG.to_string())
         }
         Err(_) => Err(missing()),

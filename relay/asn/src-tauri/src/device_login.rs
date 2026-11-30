@@ -139,16 +139,21 @@ pub async fn poll(client: &reqwest::Client, url: &str, device_code: &str) -> Res
 
 /// 把金鑰寫到 `<dir>/<id>.key`：建檔時就是 600（不會有一瞬間別人讀得到），寫完讀回比對。
 pub fn save_key(dir: &Path, id: &str, key: &str) -> Result<(), String> {
+    let aead = crate::secret_file::platform_aead();
+    save_key_with(dir, id, key, aead.as_deref())
+}
+
+/// [`save_key`] 的本體（金鑰庫由呼叫的一方給，測試用）
+pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::android_keywrap::Aead>) -> Result<(), String> {
     if !crate::identity::valid_id(id) {
         return Err("節點代號格式不對".into());
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("建不了資料夾：{e}"))?;
     let f = dir.join(format!("{id}.key"));
-    // 手機：金鑰庫加密、原子寫入（secret_file.rs）；沒有金鑰庫或加密失敗才走原本的明文寫法
-    let aead = crate::secret_file::platform_aead();
-    let sealed = crate::secret_file::write_node_key(&f, id, key, aead.as_deref());
+    // 手機：金鑰庫加密、原子寫入（secret_file.rs），加密失敗就回錯誤、不寫檔；沒有金鑰庫的系統才走原本的寫法
+    let sealed = crate::secret_file::write_node_key(&f, id, key, aead)?;
     let back = if sealed {
-        crate::secret_file::read_node_key(&f, id, aead.as_deref()).map_err(|_| "金鑰存完讀不回來".to_string())?
+        crate::secret_file::read_node_key(&f, id, aead).map_err(|_| "金鑰存完讀不回來".to_string())?
     } else {
         {
             let _g = crate::secret_file::lock();
@@ -323,6 +328,26 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "t1-box");
         assert!(save_key(d.path(), "../evil", "K").is_err());
         assert!(!d.path().join("../evil.key").exists());
+    }
+
+    /// 金鑰庫加密不了的假後端
+    struct BrokenSeal;
+    impl crate::android_keywrap::Aead for BrokenSeal {
+        fn seal(&self, _aad: &[u8], _plain: &[u8]) -> Result<Vec<u8>, String> {
+            Err("加密".into())
+        }
+        fn open(&self, _aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, String> {
+            Ok(sealed.to_vec())
+        }
+    }
+
+    #[test]
+    fn 存金鑰_加密失敗_回白話錯誤_資料夾裡什麼都不多出來() {
+        let d = tempfile::tempdir().unwrap();
+        let e = save_key_with(d.path(), "t1-box", "SECRETKEY_once_only", Some(&BrokenSeal)).unwrap_err();
+        assert_eq!(e, crate::secret_file::SEAL_REFUSED_MSG);
+        assert!(!e.contains("SECRETKEY_once_only"));
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0, "沒有金鑰檔、沒有節點代號檔、沒有暫存檔");
     }
 
     #[tokio::test]

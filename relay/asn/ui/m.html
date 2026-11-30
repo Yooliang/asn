@@ -64,6 +64,7 @@
         <button v-for="t in tabs" :key="t" type="button" role="tab" :class="{ on: curTab === t }" :aria-selected="curTab === t" @click="goTab(t)"><line-icon class="m-tab-ic" :name="tabIconOf(t)" :size="18"></line-icon><span>{{ tabLabel(t) }}</span><i class="red" v-if="tabHasDot(t)"></i></button>
       </nav>
       <relogin-bar variant="phone" :show="reloginBar.show" @login="goLogin" @dismiss="dismissReloginBar"></relogin-bar>
+      <asn-note v-if="reloginBar.notSavedShow" kind="warn" banner><template #action><asn-button level="text" @click="goLogin">{{ LOGIN_NOT_SAVED_ACTION }}</asn-button><asn-button level="text" @click="dismissNotSaved">{{ LOGIN_NOT_SAVED_DISMISS }}</asn-button></template>{{ LOGIN_NOT_SAVED_TEXT }}</asn-note>
       <div class="m-upd" v-if="upd.enabled && upd.phase !== 'idle'" role="status" :class="{ failed: upd.phase === 'failed' }">
         <span class="m-upd-tx">{{ updText }}</span>
         <button class="m-btn m-upd-btn" type="button" v-if="upd.phase !== 'downloading'" @click="startUpdate">{{ updButton }}</button>
@@ -415,7 +416,7 @@
               </header>
               <div class="m-sheet-body m-set-detail">
                 <template v-if="settingCat === 'me'">
-                  <asn-profile-panel :layout="profileLayout" :me-av="meAv" :status="me.status" :av-busy="avBusy" :has-upload="selfHasUpload" :av-msg="avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="!!acct.signed_in" :account-text="accountText" :seal-note="sealNote" v-model:status-value="me.status" :status-options="MY_STATUS" v-model:psm="me.psm" :logging-out="loggingOut" @pick-avatar="pickAvatar" @remove-avatar="removeAvatar" @commit-name="commitName" @commit-wake="commitWake" @logout="doLogout"></asn-profile-panel>
+                  <asn-profile-panel :layout="profileLayout" :me-av="meAv" :status="me.status" :av-busy="avBusy" :has-upload="selfHasUpload" :av-msg="avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="!!acct.signed_in" :account-text="accountText" v-model:status-value="me.status" :status-options="MY_STATUS" v-model:psm="me.psm" :logging-out="loggingOut" @pick-avatar="pickAvatar" @remove-avatar="removeAvatar" @commit-name="commitName" @commit-wake="commitWake" @logout="doLogout"></asn-profile-panel>
                 </template>
                 <template v-else-if="settingCat === 'cloud'">
                   <!-- 雲端代理（#756）：邀請雲端代理、金鑰只顯示一次、清單與撤銷、核准無畫面主機。沒登入不能用 -->

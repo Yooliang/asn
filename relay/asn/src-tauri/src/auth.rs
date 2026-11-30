@@ -743,6 +743,8 @@ pub struct AuthState {
 pub struct AuthStatus {
     pub signed_in: bool,
     pub email: Option<String>,
+    /// 換到了新憑證但存不下來（下次開啟需要重新登入）：畫面提示一則，存好就清掉。不帶任何錯誤內容
+    pub login_not_saved: bool,
 }
 
 /// 登入進行中旗標：離開作用域一定放掉
@@ -773,12 +775,13 @@ impl AuthState {
     }
 
     pub fn status(&self) -> AuthStatus {
+        let login_not_saved = self.pending().is_some();
         if let Some(s) = self.mem.lock().ok().and_then(|g| g.clone()) {
-            return AuthStatus { signed_in: true, email: s.email };
+            return AuthStatus { signed_in: true, email: s.email, login_not_saved };
         }
         match self.store.load() {
-            Ok(Some(l)) => AuthStatus { signed_in: true, email: l.email },
-            _ => AuthStatus { signed_in: false, email: None },
+            Ok(Some(l)) => AuthStatus { signed_in: true, email: l.email, login_not_saved },
+            _ => AuthStatus { signed_in: false, email: None, login_not_saved: false },
         }
     }
 
@@ -1194,13 +1197,13 @@ mod tests {
     #[test]
     fn 狀態_登入後有_email_登出清乾淨且只存更新憑證() {
         let a = AuthState::new(Box::new(MemStore::default()));
-        assert_eq!(a.status(), AuthStatus { signed_in: false, email: None });
+        assert_eq!(a.status(), AuthStatus { signed_in: false, email: None, login_not_saved: false });
         a.set_session(sess("RT1", now_ms() + 3_600_000)).unwrap();
-        assert_eq!(a.status(), AuthStatus { signed_in: true, email: Some("me@x.y".into()) });
+        assert_eq!(a.status(), AuthStatus { signed_in: true, email: Some("me@x.y".into()), login_not_saved: false });
         let stored = a.store.load().unwrap().unwrap();
         assert_eq!(stored.refresh_token, "RT1");
         a.sign_out().unwrap();
-        assert_eq!(a.status(), AuthStatus { signed_in: false, email: None });
+        assert_eq!(a.status(), AuthStatus { signed_in: false, email: None, login_not_saved: false });
         assert!(a.store.load().unwrap().is_none());
     }
 
@@ -1209,7 +1212,7 @@ mod tests {
         let store = MemStore::default();
         store.save(&StoredLogin { refresh_token: "RT".into(), email: Some("a@b.c".into()) }).unwrap();
         let a = AuthState::new(Box::new(store));
-        assert_eq!(a.status(), AuthStatus { signed_in: true, email: Some("a@b.c".into()) });
+        assert_eq!(a.status(), AuthStatus { signed_in: true, email: Some("a@b.c".into()), login_not_saved: false });
     }
 
     #[tokio::test]
@@ -1816,6 +1819,59 @@ mod tests {
         assert_eq!(rt_in(&inner), "RT2", "重試後存好了");
         assert!(a.pending().is_none());
         assert!(log.lock().unwrap().join("|").contains("重試後成功"));
+    }
+
+    #[tokio::test]
+    async fn 換憑證存檔失敗_狀態帶旗標_存好或登出就清掉() {
+        let (a, inner) = flaky_with("RT1", -1);
+        assert!(!a.status().login_not_saved, "還沒換憑證：沒有旗標");
+        let (p, h) = fake_seq(vec![(0, "200 OK", RENEWED)]);
+        let c = reqwest::Client::new();
+        assert_eq!(a.access_token(&c, &base(p), "A").await.unwrap(), "AT2");
+        let _ = h.join();
+        let s = a.status();
+        assert!(s.signed_in && s.login_not_saved, "存檔失敗：還是登入中，但要提示這次沒存下來");
+        // 磁碟恢復：下次取憑證時補存，旗標清掉
+        inner.fail.store(0, Ordering::SeqCst);
+        assert_eq!(a.access_token(&c, "http://127.0.0.1:9", "A").await.unwrap(), "AT2");
+        assert!(!a.status().login_not_saved, "存好了：旗標清掉");
+        // 登出也清掉
+        a.set_pending(Some(StoredLogin { refresh_token: "RT9".into(), email: None }));
+        assert!(a.status().login_not_saved);
+        a.sign_out().unwrap();
+        assert!(!a.status().login_not_saved, "登出後沒有東西要提示");
+    }
+
+    /// 手機的登入存檔（加密壞掉時）：和電腦版一樣，新憑證留在記憶體（pending）、資料夾裡不多出任何檔
+    #[tokio::test]
+    async fn 手機登入存檔_加密失敗_新憑證留在記憶體_不寫檔() {
+        use crate::android_keywrap::Aead;
+        struct Xor(Arc<AtomicBool>);
+        impl Aead for Xor {
+            fn seal(&self, _aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
+                if self.0.load(Ordering::SeqCst) {
+                    return Err("加密".into());
+                }
+                Ok(plain.iter().map(|b| b ^ 0x5a).collect())
+            }
+            fn open(&self, _aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, String> {
+                Ok(sealed.iter().map(|b| b ^ 0x5a).collect())
+            }
+        }
+        let d = tempfile::tempdir().unwrap();
+        let broken = Arc::new(AtomicBool::new(false));
+        let store = crate::secret_file::SealedLoginStore { path: d.path().join("login.bin"), aead: Box::new(Xor(broken.clone())) };
+        store.save(&StoredLogin { refresh_token: "RT1".into(), email: None }).unwrap();
+        let before = std::fs::read(d.path().join("login.bin")).unwrap();
+        broken.store(true, Ordering::SeqCst);
+        let a = AuthState::new(Box::new(store));
+        let (p, h) = fake_seq(vec![(0, "200 OK", RENEWED)]);
+        assert_eq!(a.access_token(&reqwest::Client::new(), &base(p), "A").await.unwrap(), "AT2", "存檔失敗也要拿到新憑證");
+        let _ = h.join();
+        assert_eq!(a.pending().unwrap().refresh_token, "RT2", "新的留在記憶體，和電腦版一樣");
+        assert!(a.status().login_not_saved, "畫面要提示這次沒存下來");
+        assert_eq!(std::fs::read(d.path().join("login.bin")).unwrap(), before, "沒有寫檔：原本的檔原封不動");
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "資料夾裡沒有多出任何檔案");
     }
 
     #[test]

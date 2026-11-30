@@ -7,15 +7,17 @@
 //!   其他電腦系統（Linux）拿到 `None`，維持原樣（明文、權限 600）。
 //! - 核心邏輯都是「路徑＋`&dyn Aead`」的純函式，測試在任何平台都能用假的金鑰庫跑。
 //! - 檔案格式：[`PREFIX`]（`ak1:`，和設備金鑰同一個）＋金鑰庫加密後的位元組；各檔案用自己的 AAD，換成別的檔名或別的節點就解不開。
-//! - 讀到沒有前綴的舊檔（舊版存的明文）：照舊讀出，順手改存成加密的（寫成同資料夾的暫存檔、寫完同步、再換名蓋掉原檔，
-//!   原檔的明文不會留下）。加密失敗就維持明文、記一行 log，下次啟動再試。
+//! - 讀到沒有加密前綴的檔：照樣讀出，順手改存成加密的（寫成同資料夾的暫存檔、寫完同步、再換名蓋掉原檔，
+//!   原檔的內容不會留下）。節點金鑰改存不了：原檔一律不動、下次再試。登入資料加密本身失敗：移除沒有加密前綴的檔、這次只用記憶體裡的；
+//!   加密成功但寫檔失敗：原檔保留、下次再試。log 只記失敗的步驟名稱。
+//! - 存新內容時加密失敗：回錯誤、不寫任何檔（和電腦版一致）；登入的新憑證由 auth 的 pending 留在記憶體，畫面提示「這次登入沒能保存」。
 //! - 節點金鑰解不開（金鑰庫裡的包裝金鑰不見了，例如備份還原到別支手機）：回明確的錯誤，畫面走「重新登入／重新配對」；
 //!   **不自動刪檔**，重新配對時才會寫新的金鑰檔。
-//! - 登入資料解不開：當作沒登入。包裝金鑰確定不見了（[`KEY_LOST`]）時，把檔案改名成 `login.bin.unreadable` 留著診斷；
-//!   其他錯誤可能只是金鑰庫暫時忙，檔案原地不動（下次啟動再試，重新登入時才會被蓋掉）。
+//! - 登入資料解不開：當作沒登入。包裝金鑰確定不見了（[`KEY_LOST`]）時，把檔案改名成 `login.bin.unreadable` 留著診斷
+//!   （重新登入存好新的、或登出時清掉）；其他錯誤可能只是金鑰庫暫時忙，檔案原地不動（下次啟動再試，重新登入時才會被蓋掉）。
 //! - 節點金鑰與登入資料的內容、金鑰都不進 log。
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
-use crate::android_keywrap::{Aead, KEY_LOST, PREFIX};
+use crate::android_keywrap::{Aead, KEY_LOST, PREFIX, SEAL_STEPS};
 use crate::auth::{decode_login, encode_login, StoredLogin, TokenStore};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -31,8 +33,40 @@ pub const LOGIN_FILE: &str = "login.bin";
 /// 節點金鑰解不開時回給畫面的話（走重新登入／重新配對）
 #[cfg(target_os = "android")]
 pub const NODE_KEY_UNSEAL_MSG: &str = "這支手機上的節點金鑰解不開（系統金鑰庫裡的金鑰可能已重置），請重新登入並重新配對這支手機";
-const NODE_KEY_SEAL_FAIL: &str = "[ASN] 節點金鑰沒辦法用系統金鑰庫加密，暫時維持原樣";
-const LOGIN_SEAL_FAIL: &str = "[ASN] 登入資料沒辦法用系統金鑰庫加密，暫時維持原樣";
+const NODE_KEY_WHAT: &str = "節點金鑰";
+const LOGIN_WHAT: &str = "登入資料";
+/// 加密失敗時 log 的結果說明（固定文字）
+const OUTCOME_REFUSED: &str = "沒有寫檔";
+const OUTCOME_DROPPED: &str = "沒有加密前綴的檔已移除，這次只留在記憶體";
+const OUTCOME_KEPT: &str = "原檔保留，下次再試";
+/// 寫檔那一步（加密本身成功、寫進資料夾失敗）與認不得的失敗
+const STEP_WRITE: &str = "寫檔";
+const STEP_OTHER: &str = "其他";
+/// 寫檔失敗的錯誤文字開頭（加密本身失敗的錯誤不會以它開頭）
+const WRITE_FAIL_PREFIX: &str = "寫不進檔案";
+
+/// 加密失敗的 log 一行：只帶「失敗在哪一步」的固定詞，絕不帶金鑰庫回的任何字串、內容、路徑
+pub fn seal_fail_line(what: &str, err: &str, outcome: &str) -> String {
+    let step = SEAL_STEPS.iter().find(|s| **s == err).copied().unwrap_or(if is_write_fail(err) { STEP_WRITE } else { STEP_OTHER });
+    format!("[ASN] {what}沒辦法用系統金鑰庫加密（失敗步驟：{step}），{outcome}")
+}
+
+/// 這個錯誤是「加密成功、寫進資料夾失敗」嗎
+fn is_write_fail(err: &str) -> bool {
+    err.starts_with(WRITE_FAIL_PREFIX)
+}
+
+/// 存不下來時給呼叫端（會顯示在畫面上）的話：白話、固定文字，工程細節只進 log
+#[cfg(target_os = "android")]
+pub const SEAL_REFUSED_MSG: &str = "這支手機暫時無法安全保存登入資料，請稍後再試";
+#[cfg(not(target_os = "android"))]
+pub const SEAL_REFUSED_MSG: &str = "這台電腦暫時無法安全保存登入資料，請稍後再試";
+
+/// 解不開時的 log 一行：只帶固定的原因詞，不帶金鑰庫回的任何字串
+pub fn unseal_fail_line(what: &str, err: &str) -> String {
+    let why = if err == KEY_LOST { "包裝金鑰不見了" } else { "解密失敗" };
+    format!("[ASN] {what}解不開（{why}）")
+}
 
 /// 節點金鑰檔綁定的用途與檔名（含節點代號）
 /// 節點金鑰檔的位置（{node}.key）：檔名只在這層與身分／帳號／授權登入出現，其他模組要路徑從這裡拿
@@ -112,11 +146,75 @@ pub enum ReadErr {
     Unseal(String),
 }
 
-/// 同一個程序每種失敗只記一行
-fn log_once(flag: &AtomicBool, line: &str) {
+/// 同一個程序每種失敗只記一行（只帶失敗的步驟名稱）
+fn log_seal_fail(flag: &AtomicBool, what: &str, err: &str, outcome: &str) {
     if !flag.swap(true, Ordering::SeqCst) {
-        elog!("{line}");
+        elog!("{}", seal_fail_line(what, err, outcome));
     }
+}
+
+/// 加密不了、又把沒有加密前綴的檔移除之後，這次程序還要用的內容（只在記憶體，程序結束就沒了）。以檔案路徑為鍵
+static HELD: Mutex<Vec<(PathBuf, Vec<u8>)>> = Mutex::new(Vec::new());
+
+pub(crate) fn held_put(path: &Path, bytes: &[u8]) {
+    let mut g = HELD.lock().unwrap_or_else(|p| p.into_inner());
+    g.retain(|(p, _)| p != path);
+    g.push((path.to_path_buf(), bytes.to_vec()));
+}
+
+pub(crate) fn held_get(path: &Path) -> Option<Vec<u8>> {
+    HELD.lock().unwrap_or_else(|p| p.into_inner()).iter().find(|(p, _)| p == path).map(|(_, b)| b.clone())
+}
+
+fn held_drop(path: &Path) {
+    HELD.lock().unwrap_or_else(|p| p.into_inner()).retain(|(p, _)| p != path);
+}
+
+/// 這個檔的記憶體副本不要了（檔案被換掉或刪掉之後呼叫）
+pub fn forget_held(path: &Path) {
+    held_drop(path);
+}
+
+/// 沒有加密前綴的檔升級不了：刪檔和放進記憶體在同一把鎖裡做完（登出、存新值都要先拿同一把鎖，插不進中間）。
+/// 刪之前再讀一次：讀不出來、內容和當初讀到的不同（中途有人寫了新的）、或已經是加密的，都不動、不放記憶體。
+/// 回 true＝真的刪了檔、內容已放進記憶體。測試編譯時，放進記憶體之後、放鎖之前會呼叫一次測試掛的檢查
+fn drop_stale_plain(path: &Path, raw: &[u8]) -> bool {
+    let _g = lock();
+    if raw.starts_with(PREFIX) {
+        return false;
+    }
+    match std::fs::read(path) {
+        Ok(cur) if cur == raw && !cur.starts_with(PREFIX) => {}
+        Ok(_) => return false,
+        Err(e) => {
+            // 只記原因代碼（錯誤種類的名稱），不帶路徑和系統回的原文
+            elog!("[ASN] 沒有加密前綴的檔讀不出來，不動它（原因：{:?}）", e.kind());
+            return false;
+        }
+    }
+    if std::fs::remove_file(path).is_err() {
+        elog!("[ASN] 沒有加密前綴的檔刪不掉");
+        return false;
+    }
+    held_put(path, raw);
+    #[cfg(test)]
+    run_hold_hook();
+    true
+}
+
+/// 測試專用：每條執行緒各自掛一個檢查，在 drop_stale_plain 放進記憶體之後、放鎖之前執行
+#[cfg(test)]
+thread_local! {
+    static HOLD_HOOK: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn run_hold_hook() {
+    HOLD_HOOK.with(|h| {
+        if let Some(f) = h.borrow().as_ref() {
+            f();
+        }
+    });
 }
 static NODE_KEY_SEAL_LOGGED: AtomicBool = AtomicBool::new(false);
 static LOGIN_SEAL_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -199,7 +297,7 @@ fn replace_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     replace_atomic_with(path, bytes, &|_| true, &|| true).map(|_| ())
 }
 
-/// 明文備援寫入（金鑰庫用不了時）：先寫同資料夾的暫存檔、限縮暫存檔權限、同步，再換名蓋掉；
+/// 不加密的寫入（這個系統沒有金鑰庫、或只讀得懂不加密時）：先寫同資料夾的暫存檔、限縮暫存檔權限、同步，再換名蓋掉；
 /// 任何一步失敗只刪暫存檔，原本的檔案完全不動（不會先清空）
 pub fn write_plain_atomic(path: &Path, bytes: &[u8], restrict: &dyn Fn(&Path) -> bool) -> Result<(), String> {
     let refused = std::cell::Cell::new(false);
@@ -255,19 +353,11 @@ pub fn leftover_tmp_pid(name: &str) -> Option<u32> {
     }
 }
 
-/// 手機的登入資料是不是（照規矩）加密存著：沒有檔、讀不到＝是（沒有東西要提醒）；有檔但不是 `ak1:` 開頭＝否（明文備援中，下次開啟會再試著加密）
-pub fn login_is_sealed(data_dir: &Path) -> bool {
-    match std::fs::read(data_dir.join(LOGIN_FILE)) {
-        Ok(b) => b.starts_with(PREFIX),
-        Err(_) => true,
-    }
-}
-
 /// 加密後原子寫入：檔案內容＝[`PREFIX`]＋金鑰庫加密的位元組
 pub fn write_sealed(path: &Path, aad: &[u8], plain: &[u8], aead: &dyn Aead) -> Result<(), String> {
     let mut out = PREFIX.to_vec();
     out.extend(aead.seal(aad, plain)?);
-    replace_atomic(path, &out).map_err(|e| format!("寫不進檔案：{e}"))
+    replace_atomic(path, &out).map_err(|e| format!("{WRITE_FAIL_PREFIX}：{e}"))
 }
 
 /// 把沒有前綴的舊明文檔改存成加密的（拿全域鎖；換名前再讀一次檔案，和當初讀到的不同＝中途有人寫了新內容，放棄不蓋）。
@@ -280,16 +370,16 @@ fn migrate_plain(path: &Path, aad: &[u8], raw: &[u8], a: &dyn Aead, hook: &dyn F
         hook();
         std::fs::read(path).map(|cur| cur == raw).unwrap_or(false)
     };
-    replace_atomic_with(path, &out, &|_| true, &guard).map_err(|e| format!("寫不進檔案：{e}"))
+    replace_atomic_with(path, &out, &|_| true, &guard).map_err(|e| format!("{WRITE_FAIL_PREFIX}：{e}"))
 }
 
 /// 讀一個機密檔。`aead` 為 `None`（電腦版）＝原樣讀出。
 /// 有前綴＝請金鑰庫解開（不降級）；沒有前綴＝舊的明文：照舊讀出，並盡力改存成加密的
-pub fn read_secret(path: &Path, aad: &[u8], aead: Option<&dyn Aead>, seal_fail_flag: &AtomicBool, seal_fail_line: &str) -> Result<Vec<u8>, ReadErr> {
-    read_secret_hooked(path, aad, aead, seal_fail_flag, seal_fail_line, &|| {})
+pub fn read_secret(path: &Path, aad: &[u8], aead: Option<&dyn Aead>, seal_fail_flag: &AtomicBool, what: &str) -> Result<Vec<u8>, ReadErr> {
+    read_secret_hooked(path, aad, aead, seal_fail_flag, what, &|| {})
 }
 
-fn read_secret_hooked(path: &Path, aad: &[u8], aead: Option<&dyn Aead>, seal_fail_flag: &AtomicBool, seal_fail_line: &str, hook: &dyn Fn()) -> Result<Vec<u8>, ReadErr> {
+fn read_secret_hooked(path: &Path, aad: &[u8], aead: Option<&dyn Aead>, seal_fail_flag: &AtomicBool, what: &str, hook: &dyn Fn()) -> Result<Vec<u8>, ReadErr> {
     let raw = match std::fs::read(path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(ReadErr::Missing),
@@ -314,7 +404,8 @@ fn read_secret_hooked(path: &Path, aad: &[u8], aead: Option<&dyn Aead>, seal_fai
                     None => Ok(now),
                 };
             }
-            Err(_) => log_once(seal_fail_flag, seal_fail_line),
+            // 改存不了：原檔一律不動、不刪，這次照常讀出，下次再試
+            Err(e) => log_seal_fail(seal_fail_flag, what, &e, OUTCOME_KEPT),
         }
     }
     Ok(raw)
@@ -324,20 +415,21 @@ fn read_secret_hooked(path: &Path, aad: &[u8], aead: Option<&dyn Aead>, seal_fai
 
 /// 讀 `<節點>.key`（`path` 是那個檔）。回金鑰原文（呼叫端自己 trim）
 pub fn read_node_key(path: &Path, node: &str, aead: Option<&dyn Aead>) -> Result<String, ReadErr> {
-    let raw = read_secret(path, &node_key_aad(node), aead, &NODE_KEY_SEAL_LOGGED, NODE_KEY_SEAL_FAIL)?;
+    let raw = read_secret(path, &node_key_aad(node), aead, &NODE_KEY_SEAL_LOGGED, NODE_KEY_WHAT)?;
     String::from_utf8(raw).map_err(|_| ReadErr::Io("金鑰檔不是文字".to_string()))
 }
 
-/// 把節點金鑰以加密形式原子寫進 `path`。回 true＝已寫好（呼叫端不必再寫明文）；
-/// false＝沒有金鑰庫，或加密／寫入失敗（記一行 log），呼叫端走原本的明文寫法
-pub fn write_node_key(path: &Path, node: &str, key: &str, aead: Option<&dyn Aead>) -> bool {
-    let Some(a) = aead.filter(|a| a.sealing()) else { return false };   // 沒有金鑰庫，或只讀得懂（不加密）：呼叫端寫明文
+/// 把節點金鑰以加密形式原子寫進 `path`。Ok(true)＝已寫好；
+/// Ok(false)＝這個系統沒有金鑰庫、或只讀得懂不加密（Linux、電腦版預設）：呼叫端照原本的寫法；
+/// Err＝要加密但加密或寫入失敗：不寫任何檔（記一行只有步驟名稱的 log），和電腦版登入存檔一致
+pub fn write_node_key(path: &Path, node: &str, key: &str, aead: Option<&dyn Aead>) -> Result<bool, String> {
+    let Some(a) = aead.filter(|a| a.sealing()) else { return Ok(false) };
     let _g = lock();
     match write_sealed(path, &node_key_aad(node), key.as_bytes(), a) {
-        Ok(()) => true,
-        Err(_) => {
-            log_once(&NODE_KEY_SEAL_LOGGED, NODE_KEY_SEAL_FAIL);
-            false
+        Ok(()) => Ok(true),
+        Err(e) => {
+            log_seal_fail(&NODE_KEY_SEAL_LOGGED, NODE_KEY_WHAT, &e, OUTCOME_REFUSED);
+            Err(SEAL_REFUSED_MSG.to_string())
         }
     }
 }
@@ -351,11 +443,25 @@ pub struct SealedLoginStore {
 }
 
 impl SealedLoginStore {
-    fn set_aside(&self) {
+    fn unreadable_path(&self) -> PathBuf {
         let mut name: OsString = self.path.as_os_str().to_owned();
         name.push(UNREADABLE_SUFFIX);
-        if let Err(e) = std::fs::rename(&self.path, PathBuf::from(name)) {
+        PathBuf::from(name)
+    }
+
+    fn set_aside(&self) {
+        if let Err(e) = std::fs::rename(&self.path, self.unreadable_path()) {
             elog!("[ASN] 登入存檔沒辦法改名留存：{e}");
+        }
+    }
+
+    /// 重新登入存好了、或登出：金鑰遺失時留下的舊檔已經沒用，清掉
+    fn drop_unreadable(&self) {
+        // 本來就沒有的不用說；刪不掉就記一行（不帶路徑與系統訊息），下次存好或登出時會再清
+        if let Err(e) = std::fs::remove_file(self.unreadable_path()) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                elog!("[ASN] 登入存檔的留存舊檔刪不掉");
+            }
         }
     }
 }
@@ -368,16 +474,24 @@ impl TokenStore for SealedLoginStore {
     fn save(&self, login: &StoredLogin) -> Result<(), String> {
         let plain = encode_login(login);
         let _g = lock();
-        if write_sealed(&self.path, LOGIN_AAD, &plain, &*self.aead).is_ok() {
-            return Ok(());
+        match write_sealed(&self.path, LOGIN_AAD, &plain, &*self.aead) {
+            Ok(()) => {
+                held_drop(&self.path);
+                self.drop_unreadable();
+                Ok(())
+            }
+            // 加密不了：回錯誤、不寫任何檔（和電腦版一致）；新憑證由 auth 的 pending 留在記憶體，之後再試著存
+            Err(e) => {
+                log_seal_fail(&LOGIN_SEAL_LOGGED, LOGIN_WHAT, &e, OUTCOME_REFUSED);
+                Err(SEAL_REFUSED_MSG.to_string())
+            }
         }
-        // 加密不了：登入還是要能存，維持明文（0600、原子換檔）；明文檔本身就是記號，下次開啟 load 會再試著加密
-        log_once(&LOGIN_SEAL_LOGGED, LOGIN_SEAL_FAIL);
-        crate::device_id::write_private(&self.path, &plain).map_err(|e| e.to_string())
     }
 
     fn clear(&self) -> Result<(), String> {
         let _g = lock();
+        held_drop(&self.path);
+        self.drop_unreadable();
         match std::fs::remove_file(&self.path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -387,17 +501,19 @@ impl TokenStore for SealedLoginStore {
 }
 
 impl SealedLoginStore {
+    /// `hook`：換名前再讀之前（見 migrate_plain），測試用
     fn load_hooked(&self, hook: &dyn Fn()) -> Result<Option<StoredLogin>, String> {
         let raw = match std::fs::read(&self.path) {
             Ok(b) => b,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            // 升級不了而移除了沒加密的舊檔：這次程序用記憶體裡的
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(held_get(&self.path).and_then(|b| decode_login(&b))),
             Err(e) => return Err(format!("讀不到登入存檔：{e}")),
         };
         if let Some(body) = raw.strip_prefix(PREFIX) {
             return match self.aead.open(LOGIN_AAD, body) {
                 Ok(plain) => Ok(decode_login(&plain)),
                 Err(e) => {
-                    elog!("[ASN] 登入存檔解不開，當作沒登入：{e}");
+                    elog!("{}，當作沒登入", unseal_fail_line(LOGIN_WHAT, &e));
                     if e == KEY_LOST {
                         self.set_aside();
                     }
@@ -405,7 +521,8 @@ impl SealedLoginStore {
                 }
             };
         }
-        // 舊的明文檔（或上次加密失敗留下的明文）：讀到的同時升級成加密的，失敗就維持原樣、不影響使用、下次啟動再試
+        // 沒加密的檔：讀到的同時升級成加密的。加密本身失敗＝移除沒加密的檔、這次用記憶體裡的（下次開啟要重新登入）；
+        // 加密成功但寫檔失敗＝原檔保留，下次再升級
         let login = decode_login(&raw);
         if login.is_some() {
             match migrate_plain(&self.path, LOGIN_AAD, &raw, &*self.aead, hook) {
@@ -418,7 +535,11 @@ impl SealedLoginStore {
                         None => Ok(decode_login(&now)),
                     };
                 }
-                Err(_) => log_once(&LOGIN_SEAL_LOGGED, LOGIN_SEAL_FAIL),
+                Err(e) if is_write_fail(&e) => log_seal_fail(&LOGIN_SEAL_LOGGED, LOGIN_WHAT, &e, OUTCOME_KEPT),
+                Err(e) => {
+                    log_seal_fail(&LOGIN_SEAL_LOGGED, LOGIN_WHAT, &e, OUTCOME_DROPPED);
+                    drop_stale_plain(&self.path, &raw);
+                }
             }
         }
         Ok(login)
@@ -463,6 +584,15 @@ mod tests {
 
     const KEY: &str = "NODE-KEY-PLAINTEXT-value_1";
 
+    /// 模擬「加密成功、寫檔失敗」：換名之前把資料夾裡的暫存檔拿走，換名就會失敗
+    fn remove_tmp_files(d: &Path) {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            if e.file_name().to_string_lossy().ends_with(".tmp") {
+                std::fs::remove_file(e.path()).unwrap();
+            }
+        }
+    }
+
     fn files(d: &Path) -> Vec<String> {
         let mut v: Vec<String> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
         v.sort();
@@ -488,7 +618,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("n1.key");
         let ks = Strict::default();
-        assert!(write_node_key(&f, "n1", KEY, Some(&ks)));
+        assert!(write_node_key(&f, "n1", KEY, Some(&ks)).unwrap());
         let before = std::fs::read(&f).unwrap();
         let n = ks.seals.load(Ordering::SeqCst);
         assert_eq!(read_node_key(&f, "n1", Some(&ks)).unwrap(), KEY);
@@ -498,17 +628,37 @@ mod tests {
     }
 
     #[test]
-    fn 節點金鑰_加密失敗_維持明文並照樣回傳() {
+    fn 節點金鑰_存新的加密失敗_回錯誤_資料夾裡不產生任何檔案() {
+        let d = tempfile::tempdir().unwrap();
+        let ks = Strict::default();
+        ks.fail_seal.store(true, Ordering::SeqCst);
+        let r = write_node_key(&d.path().join("n2.key"), "n2", KEY, Some(&ks));
+        assert!(r.is_err(), "加密失敗：回錯誤");
+        assert!(!r.unwrap_err().contains(KEY), "錯誤文字不帶金鑰");
+        assert!(files(d.path()).is_empty(), "資料夾裡沒有任何檔案（含暫存檔）");
+    }
+
+    #[test]
+    fn 節點金鑰_升級失敗_舊檔還在內容不變_沒有新檔_下次再試() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("n1.key");
         std::fs::write(&f, KEY).unwrap();
         let ks = Strict::default();
+        // 加密本身失敗
         ks.fail_seal.store(true, Ordering::SeqCst);
-        assert_eq!(read_node_key(&f, "n1", Some(&ks)).unwrap(), KEY);
-        assert_eq!(std::fs::read(&f).unwrap(), KEY.as_bytes(), "維持明文");
+        assert_eq!(read_node_key(&f, "n1", Some(&ks)).unwrap(), KEY, "這次照樣讀得到");
+        assert_eq!(std::fs::read(&f).unwrap(), KEY.as_bytes(), "舊檔還在、內容不變");
+        assert_eq!(files(d.path()), vec!["n1.key"], "沒有新檔、沒有暫存檔");
+        // 加密成功、寫檔失敗（換名前暫存檔被拿走）：一樣不刪
+        ks.fail_seal.store(false, Ordering::SeqCst);
+        let flag = AtomicBool::new(false);
+        let hook = || remove_tmp_files(d.path());
+        assert_eq!(read_secret_hooked(&f, &node_key_aad("n1"), Some(&ks), &flag, NODE_KEY_WHAT, &hook).unwrap(), KEY.as_bytes());
+        assert_eq!(std::fs::read(&f).unwrap(), KEY.as_bytes(), "寫檔失敗：舊檔還在、內容不變");
         assert_eq!(files(d.path()), vec!["n1.key"]);
-        assert!(!write_node_key(&d.path().join("n2.key"), "n2", KEY, Some(&ks)), "新寫的加密失敗：回 false 讓呼叫端走明文寫法");
-        assert_eq!(files(d.path()), vec!["n1.key"], "也沒有留下半個檔");
+        // 下次再試：金鑰庫好了就升級
+        assert_eq!(read_node_key(&f, "n1", Some(&ks)).unwrap(), KEY);
+        assert!(std::fs::read(&f).unwrap().starts_with(PREFIX), "下次升級成功");
     }
 
     #[test]
@@ -516,7 +666,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("n1.key");
         let ks = Strict::default();
-        assert!(write_node_key(&f, "n1", KEY, Some(&ks)));
+        assert!(write_node_key(&f, "n1", KEY, Some(&ks)).unwrap());
         let before = std::fs::read(&f).unwrap();
         ks.lost.store(true, Ordering::SeqCst);
         assert_eq!(read_node_key(&f, "n1", Some(&ks)), Err(ReadErr::Unseal(KEY_LOST.to_string())));
@@ -534,7 +684,7 @@ mod tests {
     fn 節點金鑰_檔名或節點代號對不上就解不開() {
         let d = tempfile::tempdir().unwrap();
         let ks = Strict::default();
-        assert!(write_node_key(&d.path().join("aa.key"), "aa", KEY, Some(&ks)));
+        assert!(write_node_key(&d.path().join("aa.key"), "aa", KEY, Some(&ks)).unwrap());
         std::fs::copy(d.path().join("aa.key"), d.path().join("bb.key")).unwrap();
         assert!(matches!(read_node_key(&d.path().join("bb.key"), "bb", Some(&ks)), Err(ReadErr::Unseal(_))), "換成別的節點的檔名");
         assert!(matches!(read_node_key(&d.path().join("aa.key"), "bb", Some(&ks)), Err(ReadErr::Unseal(_))), "節點代號不同");
@@ -548,7 +698,7 @@ mod tests {
         std::fs::write(&f, KEY).unwrap();
         assert_eq!(read_node_key(&f, "n1", None).unwrap(), KEY);
         assert_eq!(std::fs::read(&f).unwrap(), KEY.as_bytes(), "不改檔");
-        assert!(!write_node_key(&f, "n1", "X", None));
+        assert_eq!(write_node_key(&f, "n1", "X", None), Ok(false));
         assert_eq!(std::fs::read(&f).unwrap(), KEY.as_bytes());
         #[cfg(all(not(target_os = "android"), not(windows)))]
         assert!(platform_aead().is_none(), "Linux 電腦版沒有這一層");
@@ -568,11 +718,11 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "t5-ab12cd34");
         assert_eq!(crate::identity::read_key_with(d.path(), "t5-ab12cd34", None, Some(&ks)).unwrap(), KEY);
         assert_eq!(files(d.path()), vec!["node", "t5-ab12cd34.key"]);
-        // 加密失敗：退回原本的明文寫法（restrict 照舊要過）
+        // 加密失敗：回錯誤、資料夾裡不產生任何檔案（不退回不加密的寫法）
         let d2 = tempfile::tempdir().unwrap();
         ks.fail_seal.store(true, Ordering::SeqCst);
-        crate::account::write_node_files_with(d2.path(), "t5-ab12cd34", KEY, |_| true, Some(&ks)).unwrap();
-        assert_eq!(std::fs::read_to_string(d2.path().join("t5-ab12cd34.key")).unwrap(), KEY);
+        assert!(crate::account::write_node_files_with(d2.path(), "t5-ab12cd34", KEY, |_| true, Some(&ks)).is_err());
+        assert!(files(d2.path()).is_empty());
     }
 
     fn login() -> StoredLogin {
@@ -613,18 +763,224 @@ mod tests {
     }
 
     #[test]
-    fn 登入資料_加密失敗_維持明文照樣登入() {
+    fn 登入資料_存新的加密失敗_回錯誤_資料夾裡不產生任何檔案() {
+        let d = tempfile::tempdir().unwrap();
+        let ks = Strict::default();
+        ks.fail_seal.store(true, Ordering::SeqCst);
+        let st = store(d.path(), &ks);
+        let e = st.save(&login()).unwrap_err();
+        assert!(!e.contains("SECRET-REFRESH-TOKEN-123"), "錯誤文字不帶內容");
+        assert!(files(d.path()).is_empty(), "資料夾裡沒有任何檔案（含暫存檔）");
+        assert!(st.load().unwrap().is_none(), "沒有存下任何東西");
+    }
+
+    #[test]
+    fn 登入資料_加密失敗_沒有加密前綴的檔移除_這次程序仍讀得到_登出後清掉() {
+        let d = tempfile::tempdir().unwrap();
+        let ks = Strict::default();
+        ks.fail_seal.store(true, Ordering::SeqCst);
+        std::fs::write(d.path().join("login.bin"), encode_login(&login())).unwrap();
+        let st = store(d.path(), &ks);
+        assert!(st.load().unwrap().unwrap() == login(), "這次程序照樣讀得到");
+        assert!(files(d.path()).is_empty(), "沒加密的舊檔已不在，也沒有暫存檔");
+        assert!(st.load().unwrap().unwrap() == login(), "同一個程序再讀，用記憶體裡的");
+        st.clear().unwrap();
+        assert!(st.load().unwrap().is_none(), "登出後記憶體裡的也清掉");
+    }
+
+    #[test]
+    fn 登入資料_加密成功寫檔失敗_舊檔保留_下次再升級() {
+        let d = tempfile::tempdir().unwrap();
+        let ks = Strict::default();
+        let plain = encode_login(&login());
+        std::fs::write(d.path().join("login.bin"), &plain).unwrap();
+        let st = store(d.path(), &ks);
+        let hook = || remove_tmp_files(d.path());
+        assert!(st.load_hooked(&hook).unwrap().unwrap() == login(), "這次照樣讀得到");
+        assert_eq!(std::fs::read(d.path().join("login.bin")).unwrap(), plain, "寫檔失敗：舊檔還在、內容不變");
+        assert_eq!(files(d.path()), vec!["login.bin"], "沒有暫存檔");
+        assert!(held_get(&st.path).is_none(), "舊檔還在，不用放記憶體");
+        assert!(st.load().unwrap().unwrap() == login());
+        assert!(std::fs::read(d.path().join("login.bin")).unwrap().starts_with(PREFIX), "下次升級成功");
+    }
+
+    /// 兩支時序測試共用的排隊鎖：每支一開始就拿、整支跑完才放，不會互相干擾（測試專用，和正式的鎖無關）
+    static TIMING_QUEUE: Mutex<()> = Mutex::new(());
+
+    fn timing_queue() -> MutexGuard<'static, ()> {
+        TIMING_QUEUE.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// 一輪時序的結果
+    struct Interleaved {
+        st: SealedLoginStore,
+        /// 檢查點執行的那一刻，記憶體裡已經有這個檔的內容嗎
+        held_at_hook: bool,
+        /// 檢查點通知另一條執行緒之後，它在檢查點結束前就做完了嗎
+        done_before_hook_end: bool,
+        /// 這一輪載入的結果是不是「已登入」
+        loaded_login: bool,
+    }
+
+    /// 跑一次「加密失敗、移除舊檔」。檢查點在放進記憶體之後、放鎖之前（仍在鎖內）：
+    /// (一) 記下此刻記憶體裡是否已有內容；(二) 通知另一條執行緒做 `act`，再等它做完的訊號（最多 2 秒，只是上限）：
+    /// 鎖握得住，它被擋著、一定等到逾時；鎖提早放掉，它馬上做完、訊號立刻到
+    fn load_with_interleaved(d: &Path, act: impl FnOnce(SealedLoginStore) + Send) -> Interleaved {
+        let broken = Strict::default();
+        broken.fail_seal.store(true, Ordering::SeqCst);
+        std::fs::write(d.join("login.bin"), encode_login(&login())).unwrap();
+        let st = store(d, &broken);
+        let other = store(d, &Strict::default());
+        let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let held_at_hook = Arc::new(AtomicBool::new(false));
+        let done_before_hook_end = Arc::new(AtomicBool::new(false));
+        let mut loaded_login = false;
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                go_rx.recv().unwrap();
+                act(other);
+                let _ = done_tx.send(());
+            });
+            let path = st.path.clone();
+            let (held_w, done_w) = (held_at_hook.clone(), done_before_hook_end.clone());
+            HOLD_HOOK.with(|h| {
+                *h.borrow_mut() = Some(Box::new(move || {
+                    held_w.store(held_get(&path).is_some(), Ordering::SeqCst);
+                    go_tx.send(()).unwrap();
+                    done_w.store(done_rx.recv_timeout(std::time::Duration::from_secs(2)).is_ok(), Ordering::SeqCst);
+                }));
+            });
+            loaded_login = st.load().unwrap().map(|l| l == login()).unwrap_or(false);
+            HOLD_HOOK.with(|h| *h.borrow_mut() = None);
+        });
+        Interleaved {
+            st,
+            held_at_hook: held_at_hook.load(Ordering::SeqCst),
+            done_before_hook_end: done_before_hook_end.load(Ordering::SeqCst),
+            loaded_login,
+        }
+    }
+
+    /// 兩支共同的判斷：放鎖前記憶體已有內容，而且另一條的動作在放鎖前進不來
+    fn assert_blocked_until_after_hold(r: &Interleaved) {
+        assert!(r.loaded_login, "這一輪載入應該讀得到登入資料");
+        assert!(r.held_at_hook, "第一項不成立：放鎖之前，記憶體裡還沒有放進內容（放進記憶體被挪到鎖外了）");
+        assert!(!r.done_before_hook_end, "第二項不成立：放鎖之前，另一條的動作就做完了（鎖沒握到放進記憶體之後）");
+    }
+
+    #[test]
+    fn 登入資料_移除舊檔的途中登出_結果仍是已登出() {
+        let _q = timing_queue();
+        let d = tempfile::tempdir().unwrap();
+        let r = load_with_interleaved(d.path(), |o| o.clear().unwrap());
+        assert_blocked_until_after_hold(&r);
+        assert!(held_get(&r.st.path).is_none(), "登出插在中間：記憶體裡不能又被放回舊值");
+        assert!(r.st.load().unwrap().is_none(), "最後應該是已登出，卻又讀到登入資料");
+    }
+
+    #[test]
+    fn 登入資料_移除舊檔的途中存了新的_舊值不會又被塞回記憶體() {
+        let _q = timing_queue();
+        let d = tempfile::tempdir().unwrap();
+        let newer = StoredLogin { refresh_token: "NEWER-TOKEN".into(), email: None };
+        let n2 = newer.clone();
+        let r = load_with_interleaved(d.path(), move |o| o.save(&n2).unwrap());
+        assert_blocked_until_after_hold(&r);
+        assert!(held_get(&r.st.path).is_none(), "新的存好之後，記憶體裡不能還有舊值");
+        assert!(r.st.load().unwrap().unwrap() == newer, "最後應該讀到新存的內容");
+    }
+
+    #[test]
+    fn 移除沒加密的舊檔_讀不出來或檔案同時被換掉就不刪_也不放記憶體() {
+        let d = tempfile::tempdir().unwrap();
+        // 讀檔失敗（路徑是個資料夾）：不刪、不放
+        let dir_as_file = d.path().join("a.key");
+        std::fs::create_dir(&dir_as_file).unwrap();
+        assert!(!drop_stale_plain(&dir_as_file, b"OLD-PLAIN"));
+        assert!(dir_as_file.is_dir(), "沒動它");
+        assert!(held_get(&dir_as_file).is_none());
+        // 檔案不見了：不放
+        let gone = d.path().join("b.key");
+        assert!(!drop_stale_plain(&gone, b"OLD-PLAIN"));
+        assert!(held_get(&gone).is_none());
+        // 檔案同時被換成別的內容：不刪、不放
+        let swapped = d.path().join("c.key");
+        std::fs::write(&swapped, b"NEWER-PLAIN").unwrap();
+        assert!(!drop_stale_plain(&swapped, b"OLD-PLAIN"));
+        assert_eq!(std::fs::read(&swapped).unwrap(), b"NEWER-PLAIN", "較新的內容還在");
+        assert!(held_get(&swapped).is_none());
+        // 內容一樣才刪、才放
+        let same = d.path().join("d.key");
+        std::fs::write(&same, b"OLD-PLAIN").unwrap();
+        assert!(drop_stale_plain(&same, b"OLD-PLAIN"));
+        assert!(!same.exists());
+        assert_eq!(held_get(&same).unwrap(), b"OLD-PLAIN");
+        forget_held(&same);
+        assert!(held_get(&same).is_none());
+    }
+
+    #[test]
+    fn 解不開的log_只帶原因詞_不帶金鑰庫回的字串() {
+        let dirty = "手機金鑰庫操作失敗：alias=asn_device_key_wrap path=/data/user/0/x/login.bin token=SECRET-REFRESH-TOKEN-123";
+        let line = unseal_fail_line("節點金鑰", dirty);
+        for v in ["asn_device_key_wrap", "/data/user", "login.bin", "SECRET-REFRESH-TOKEN-123", "alias", "手機金鑰庫操作失敗"] {
+            assert!(!line.contains(v), "log 不能帶 {v}：{line}");
+        }
+        assert!(line.contains("解密失敗"), "{line}");
+        assert!(unseal_fail_line("節點金鑰", KEY_LOST).contains("包裝金鑰不見了"));
+    }
+
+    #[test]
+    fn 存不下來給畫面的話_白話_不帶工程細節() {
+        assert!(SEAL_REFUSED_MSG.ends_with("暫時無法安全保存登入資料，請稍後再試"), "{SEAL_REFUSED_MSG}");
+        for w in ["金鑰庫", "加密", "放棄寫入", "Keystore", "alias"] {
+            assert!(!SEAL_REFUSED_MSG.contains(w), "{w}");
+        }
+        let d = tempfile::tempdir().unwrap();
+        let ks = Strict::default();
+        ks.fail_seal.store(true, Ordering::SeqCst);
+        assert_eq!(store(d.path(), &ks).save(&login()).unwrap_err(), SEAL_REFUSED_MSG);
+        assert_eq!(write_node_key(&d.path().join("n1.key"), "n1", KEY, Some(&ks)).unwrap_err(), SEAL_REFUSED_MSG);
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn 電腦版存不下來給畫面的話_固定這一句() {
+        assert_eq!(SEAL_REFUSED_MSG, "這台電腦暫時無法安全保存登入資料，請稍後再試");
+    }
+
+    #[test]
+    fn 登入資料_存好新的加密檔_記憶體裡的舊值作廢() {
         let d = tempfile::tempdir().unwrap();
         let ks = Strict::default();
         ks.fail_seal.store(true, Ordering::SeqCst);
         std::fs::write(d.path().join("login.bin"), encode_login(&login())).unwrap();
         let st = store(d.path(), &ks);
         assert!(st.load().unwrap().unwrap() == login());
-        assert_eq!(std::fs::read(d.path().join("login.bin")).unwrap(), encode_login(&login()), "維持明文");
-        st.clear().unwrap();
-        st.save(&login()).unwrap();
-        assert!(st.load().unwrap().unwrap() == login(), "存不了加密的就存明文，登入不丟");
+        ks.fail_seal.store(false, Ordering::SeqCst);
+        let newer = StoredLogin { refresh_token: "NEWER-TOKEN".into(), email: None };
+        st.save(&newer).unwrap();
+        assert!(st.load().unwrap().unwrap() == newer);
         assert_eq!(files(d.path()), vec!["login.bin"]);
+    }
+
+    #[test]
+    fn 加密失敗的log_只帶步驟名稱_不帶值() {
+        use crate::android_keywrap::SEAL_STEPS;
+        for step in SEAL_STEPS {
+            let line = seal_fail_line("登入資料", step, OUTCOME_REFUSED);
+            assert!(line.contains(&format!("失敗步驟：{step}")), "{line}");
+        }
+        // 金鑰庫回了帶值的字串（別名、路徑、長度、內容）：log 一個字都不能帶出來
+        let dirty = "手機金鑰庫操作失敗：alias=asn_device_key_wrap path=/data/user/0/x/login.bin len=4096 token=SECRET-REFRESH-TOKEN-123";
+        let line = seal_fail_line("節點金鑰", dirty, OUTCOME_DROPPED);
+        for v in ["asn_device_key_wrap", "/data/user", "login.bin", "4096", "SECRET-REFRESH-TOKEN-123", "alias", "手機金鑰庫操作失敗"] {
+            assert!(!line.contains(v), "log 不能帶 {v}：{line}");
+        }
+        assert!(line.contains("失敗步驟：其他"), "{line}");
+        assert!(seal_fail_line("登入資料", "寫不進檔案：Access is denied (os error 5) C:\\x\\login.bin", OUTCOME_REFUSED).contains("失敗步驟：寫檔"));
+        assert!(!seal_fail_line("登入資料", "寫不進檔案：Access is denied (os error 5) C:\\x\\login.bin", OUTCOME_REFUSED).contains("denied"));
     }
 
     #[test]
@@ -639,6 +995,23 @@ mod tests {
         assert_eq!(files(d.path()), vec!["login.bin.unreadable"]);
         assert_eq!(std::fs::read(d.path().join("login.bin.unreadable")).unwrap(), before, "內容原封不動");
         assert!(st.load().unwrap().is_none(), "之後就是沒登入的狀態");
+        // 重新登入存好新的：金鑰遺失時留下的舊檔一起清掉
+        ks.lost.store(false, Ordering::SeqCst);
+        st.save(&login()).unwrap();
+        assert_eq!(files(d.path()), vec!["login.bin"], "留存的舊檔已清掉");
+    }
+
+    #[test]
+    fn 登入資料_登出一併清掉金鑰遺失留下的舊檔() {
+        let d = tempfile::tempdir().unwrap();
+        let ks = Strict::default();
+        let st = store(d.path(), &ks);
+        st.save(&login()).unwrap();
+        ks.lost.store(true, Ordering::SeqCst);
+        assert!(st.load().unwrap().is_none());
+        assert_eq!(files(d.path()), vec!["login.bin.unreadable"]);
+        st.clear().unwrap();
+        assert!(files(d.path()).is_empty());
     }
 
     #[test]
@@ -695,7 +1068,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("n1.key");
         let ks = Strict::default();
-        assert!(write_node_key(&f, "n1", KEY, Some(&ks)));
+        assert!(write_node_key(&f, "n1", KEY, Some(&ks)).unwrap());
         let before = std::fs::read(&f).unwrap();
         assert!(write_plain_atomic(&f, b"NEW-PLAIN", &|_| false).is_err());
         assert_eq!(std::fs::read(&f).unwrap(), before, "原本的金鑰檔不動");
@@ -709,7 +1082,7 @@ mod tests {
 
     #[cfg(feature = "gui")]
     #[test]
-    fn 節點金鑰_備援寫入失敗_原本的金鑰檔不動() {
+    fn 節點金鑰_加密失敗_原本的金鑰檔不動() {
         let d = tempfile::tempdir().unwrap();
         let ks = Strict::default();
         crate::account::write_node_files_with(d.path(), "t5-ab12cd34", KEY, |_| false, Some(&ks)).unwrap();
@@ -718,35 +1091,70 @@ mod tests {
         assert!(crate::account::write_node_files_with(d.path(), "t5-ab12cd34", "OTHER-KEY-2", |_| false, Some(&ks)).is_err());
         assert_eq!(std::fs::read(d.path().join("t5-ab12cd34.key")).unwrap(), before);
         assert_eq!(files(d.path()), vec!["node", "t5-ab12cd34.key"]);
+        ks.fail_seal.store(false, Ordering::SeqCst);
         crate::account::write_node_files_with(d.path(), "t5-ab12cd34", "OTHER-KEY-2", |_| true, Some(&ks)).unwrap();
-        assert_eq!(std::fs::read_to_string(d.path().join("t5-ab12cd34.key")).unwrap(), "OTHER-KEY-2");
+        assert_eq!(crate::identity::read_key_with(d.path(), "t5-ab12cd34", None, Some(&ks)).unwrap(), "OTHER-KEY-2");
         assert_eq!(files(d.path()), vec!["node", "t5-ab12cd34.key"]);
     }
 
+    #[cfg(feature = "gui")]
     #[test]
-    fn 登入資料_加密失敗留明文_之後每次載入都會再試_成功就改成加密() {
+    fn 節點檔案寫到一半失敗_金鑰檔清掉_記憶體裡的副本也一起清() {
+        let d = tempfile::tempdir().unwrap();
+        let ks = Strict::default();
+        std::fs::create_dir(d.path().join("node")).unwrap(); // 節點代號檔寫不了
+        let kf = d.path().join("t5-ab12cd34.key");
+        held_put(&kf, b"OLD-HELD-KEY");
+        assert!(crate::account::write_node_files_with(d.path(), "t5-ab12cd34", KEY, |_| true, Some(&ks)).is_err());
+        assert!(!kf.exists(), "金鑰檔已清掉");
+        assert!(held_get(&kf).is_none(), "記憶體裡的副本也要清");
+    }
+
+    #[test]
+    fn 解不開的log_身分那一層也只用固定句子() {
+        let id = include_str!("identity.rs").replace("\r\n", "\n");
+        let body = id.split("pub fn read_key_with(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(body.contains("unseal_fail_line(\"節點金鑰\", &e)"), "解不開的 log 走固定句子");
+        assert!(!body.contains("解不開：{e}") && !body.contains("{e}\"") , "不能把金鑰庫的錯誤原文寫進 log");
+    }
+
+    #[test]
+    fn 登入資料_已加密的檔_加密壞了也不動它() {
         let d = tempfile::tempdir().unwrap();
         let ks = Strict::default();
         let st = store(d.path(), &ks);
-        ks.fail_seal.store(true, Ordering::SeqCst);
         st.save(&login()).unwrap();
-        assert!(!login_is_sealed(d.path()), "明文備援中");
+        let before = std::fs::read(d.path().join("login.bin")).unwrap();
+        ks.fail_seal.store(true, Ordering::SeqCst);
         assert!(st.load().unwrap().unwrap() == login());
-        assert!(!login_is_sealed(d.path()), "還是失敗：維持明文");
-        ks.fail_seal.store(false, Ordering::SeqCst);
-        assert!(st.load().unwrap().unwrap() == login(), "金鑰庫恢復後下一次載入就改存加密");
-        assert!(login_is_sealed(d.path()));
+        assert!(st.save(&StoredLogin { refresh_token: "NEWER".into(), email: None }).is_err());
+        assert_eq!(std::fs::read(d.path().join("login.bin")).unwrap(), before, "存不了新的：原本加密的檔原封不動");
         assert_eq!(files(d.path()), vec!["login.bin"]);
     }
 
     #[test]
-    fn 登入資料_是否加密的判斷() {
+    fn 已加密的檔_讀不出來或解不開_絕不刪() {
         let d = tempfile::tempdir().unwrap();
-        assert!(login_is_sealed(d.path()), "沒有檔：沒有東西要提醒");
-        std::fs::write(d.path().join("login.bin"), b"plain").unwrap();
-        assert!(!login_is_sealed(d.path()));
-        std::fs::write(d.path().join("login.bin"), b"ak1:xyz").unwrap();
-        assert!(login_is_sealed(d.path()));
+        // 直接問清除函式：內容是加密格式、而且和傳進去的一樣，也不能刪
+        let sealed = d.path().join("x.key");
+        let mut body = PREFIX.to_vec();
+        body.extend(b"cannot-open");
+        std::fs::write(&sealed, &body).unwrap();
+        assert!(!drop_stale_plain(&sealed, &body));
+        assert_eq!(std::fs::read(&sealed).unwrap(), body, "已加密的檔原封不動");
+        // 節點金鑰：加密格式但解不開（含加密壞掉的情況）
+        let ks = Strict::default();
+        ks.fail_seal.store(true, Ordering::SeqCst);
+        let f = d.path().join("n9.key");
+        std::fs::write(&f, &body).unwrap();
+        assert!(read_node_key(&f, "n9", Some(&ks)).is_err());
+        assert_eq!(std::fs::read(&f).unwrap(), body, "節點金鑰檔還在");
+        // 登入資料：加密格式但解不開
+        let dl = tempfile::tempdir().unwrap();
+        std::fs::write(dl.path().join("login.bin"), &body).unwrap();
+        let st = store(dl.path(), &ks);
+        assert!(st.load().unwrap().is_none());
+        assert_eq!(std::fs::read(dl.path().join("login.bin")).unwrap(), body, "登入檔還在");
     }
 
     #[test]
@@ -862,7 +1270,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("n1.key");
         let s = Strict::default();
-        assert!(write_node_key(&f, "n1", KEY, Some(&s)), "先用會加密的寫一份（例如 0.2.21 或先打開開關的時候）");
+        assert!(write_node_key(&f, "n1", KEY, Some(&s)).unwrap(), "先用會加密的寫一份（例如 0.2.21 或先打開開關的時候）");
         assert!(std::fs::read(&f).unwrap().starts_with(PREFIX));
         let a = ReadOnly(s);
         assert_eq!(read_node_key(&f, "n1", Some(&a)).unwrap(), KEY, "關掉開關後照樣讀得懂");
@@ -876,7 +1284,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("n1.key");
         let a = ReadOnly(Strict::default());
-        assert!(!write_node_key(&f, "n1", KEY, Some(&a)));
+        assert_eq!(write_node_key(&f, "n1", KEY, Some(&a)), Ok(false));
         assert!(!f.exists(), "沒有寫任何東西，交給呼叫端照舊寫明文");
         assert_eq!(a.0.seals.load(Ordering::SeqCst), 0);
     }
@@ -936,7 +1344,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("Hx.key");
         let on = DpapiAead { sealing: true };
-        assert!(write_node_key(&f, "Hx", KEY, Some(&on)));
+        assert!(write_node_key(&f, "Hx", KEY, Some(&on)).unwrap());
         assert_eq!(read_node_key(&f, "hX", Some(&DpapiAead { sealing: false })).unwrap(), KEY, "Windows 檔名不分大小寫，讀的人代號大小寫不同也要解得開");
     }
 

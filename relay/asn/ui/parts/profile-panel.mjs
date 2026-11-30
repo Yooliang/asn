@@ -33,7 +33,6 @@ export const AsnProfilePanel = {
     wakeErr: { type: String, default: '' },                                   // （手機）上限錯誤訊息
     signedIn: { type: Boolean, default: false },                              // （手機）有沒有登入（沒登入不顯示上限）
     accountText: { type: String, default: '' },                               // （手機）「已登入：…」或「尚未登入」
-    sealNote: { type: String, default: '' },                                  // （手機）登入資料沒加密的那句說明
     statusValue: { type: String, default: '' },                               // （手機）狀態下拉的現值
     statusOptions: { type: Object, default: () => ({}) },                     // （手機）狀態下拉的選項 { 鍵: 字 }
     psm: { type: String, default: '' },                                       // （手機）個人訊息
@@ -83,7 +82,6 @@ export const AsnProfilePanel = {
       <label v-if="signedIn">{{ AI_WAKE_LIMIT_LABEL }}<input class="set-input" type="number" inputmode="numeric" min="0" max="200" step="1" v-model="wakeModel" enterkeyhint="done" @change="$emit('commit-wake')" @keydown.enter="$event.target.blur()"><small class="m-fine">{{ AI_WAKE_LIMIT_NOTE }}</small></label>
       <p class="m-err" v-if="wakeErr" role="alert">{{ wakeErr }}</p>
       <p class="m-acct">{{ accountText }}</p>
-      <p class="m-fine" v-if="sealNote">{{ sealNote }}</p>
       <label>狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select></label>
       <label>個人訊息<input class="set-input" v-model="psmModel" maxlength="60" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"></label>
     </div>

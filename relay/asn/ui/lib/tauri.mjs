@@ -408,10 +408,6 @@ export const autostartApi = {
   blocked: () => invoke('autostart_blocked'),   // → 被擋住的原因文字，沒有就空
   set: on => invoke('autostart_set', { on }),
 }
-// 手機登入憑證有沒有封存（mobile-login-seal.mjs）
-export const makeLoginSealApi = (call = invoke) => ({
-  sealed: () => call('android_login_sealed'),
-})
 // 用量統計（usage.mjs）
 export const makeUsageApi = (call = invoke) => ({
   summary: tzOffsetMin => call('usage_summary', { tzOffsetMin }),
