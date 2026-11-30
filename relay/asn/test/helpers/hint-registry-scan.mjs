@@ -70,7 +70,7 @@ function walkFiles(dir, keep, skipDirs = ['tests', 'build']) {
   })
 }
 // 測試檔不算（同 通知種類.md 表二的慣例）
-const isRustTestFile = name => name === 'tests.rs' || name.endsWith('_tests.rs') || name.startsWith('tests_')
+export const isRustTestFile = name => name === 'tests.rs' || name.endsWith('_tests.rs') || name.startsWith('tests_')
 const slash = p => p.split(path.sep).join('/')
 const KT_DIRS = ['main', 'play', 'sideload']
 
@@ -139,6 +139,10 @@ function maskRust(text, strings) {
   }
   return out
 }
+
+// 給別支守門（name-key）用：只去註解的版本、連字串內容也清掉的版本；兩者都和原文等長、行號不變
+export const rustNoComments = text => maskRust(text, false)
+export const rustShape = text => maskRust(text, true)
 
 /**
  * 一段 Rust 原始碼的正式碼：去註解，並只挖掉每一個 #[cfg(test)] mod 名字 { … } 的本體（用大括號配對找結尾），

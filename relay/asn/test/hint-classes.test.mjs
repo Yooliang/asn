@@ -16,6 +16,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE } from './helpers/hint-classes-scan.mjs'
+import { gitAt as gitIn, resolveBaseRef, existsAt, showAt } from './helpers/pr-base.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const GOLDEN = path.join(root, 'test', 'golden', 'hint-classes.json')
@@ -93,10 +94,9 @@ test('#2425 棘輪（檔案層）：舊 class 不准擴散到基準沒記錄的�
   assert.deepEqual(stale, [], '這些檔已經不用那個 class，請從 test/golden/hint-classes.json 刪掉（ASN_GOLDEN_UPDATE=1 會代刪）')
 })
 
-const gitAt = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-// 那個提交上有沒有基準檔。ls-tree 的路徑預設相對於 cwd（relay/asn），GOLDEN_GIT 是從 repo 根目錄算的，一定要 --full-tree，
-// 否則輸出永遠空白＝永遠當成「第一次加入」略過（#2428 二審抓到）
-const baseHasGolden = ref => gitAt(['ls-tree', '--full-tree', ref, '--', GOLDEN_GIT]).trim() !== ''
+const gitAt = args => gitIn(root, args)
+// 那個提交上有沒有基準檔（GOLDEN_GIT 是從 repo 根目錄算的）
+const baseHasGolden = ref => existsAt(root, ref, GOLDEN_GIT)
 // 掃某個提交上的 ui（用處數要在 base 上數，所以讀 git 上的檔，不碰工作樹）
 // 一次 git cat-file --batch 讀完所有檔（一個檔開一次 git 太慢）
 const blobsAt = (ref, paths) => {
@@ -134,23 +134,13 @@ test('#2425 子集比對真的讀得到提交上的基準檔（HEAD 一定有，
 })
 
 test('#2425 基準檔只准刪不准加：必須是 PR base（或本機 origin/main）上基準檔的子集，含每個 class 用的檔（該處還沒有基準檔時略過）', t => {
-  const git = gitAt
-  const ok = args => { try { git(args); return true } catch { return false } }
-  // 比對對象：node-test 在 pull_request 時設 ASN_HINT_BASE＝PR 的 base 提交（workflow 只抓這個 sha）。
-  // 設了卻讀不到就是守門沒在跑，直接紅。沒設（本機、推 main、其他 job）就用本機的 origin/main，沒有就略過。
-  const base = (process.env.ASN_HINT_BASE || '').trim()
-  let ref
-  if (base) {
-    assert.ok(ok(['cat-file', '-e', `${base}^{commit}`]), `抓不到 PR 的 base（${base}）：請確認 asn-node-tests.yml 有「取得 PR 的 base」那一步`)
-    ref = base
-  } else {
-    if (!ok(['rev-parse', '--verify', '--quiet', 'origin/main'])) { t.skip('沒有指定 PR 的 base，本機也沒有 origin/main（守門由 node-test 的 pull_request 負責）'); return }
-    ref = 'origin/main'
-  }
+  // 比對對象的決定見 helpers/pr-base.mjs
+  const { ref, skip } = resolveBaseRef(root)
+  if (skip) { t.skip(skip); return }
   // 只有「那個提交裡真的沒有這個檔」才是第一次加入，用 ls-tree 判斷（找不到路徑＝輸出空白；git 本身出錯會丟例外＝紅）。
   // 檔案存在卻讀不出來或解析失敗，也一律紅，不能略過
   if (!baseHasGolden(ref)) { t.skip(`${ref} 上還沒有基準檔（第一次加入）`); return }
-  const main = JSON.parse(git(['show', `${ref}:${GOLDEN_GIT}`]))
+  const main = JSON.parse(showAt(root, ref, GOLDEN_GIT))
   const baseScan = scanAt(ref)   // base 的用處數與各檔次數：用掃描器數 base 提交上的檔（不是讀基準檔）
   // 一次比對整個結果等於全空。各欄的意思：extra＝新 class；moreFiles＝檔案數增加不合規（只有搬進 ui/parts/ 且只多一個檔才准）；
   // usesGrew＝總用處數增加；missingNote／noFrom／badSource＝搬進 ui/parts/ 的註記沒寫、沒寫來源檔、來源檔沒減夠；
