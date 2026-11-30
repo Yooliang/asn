@@ -1,6 +1,9 @@
 // 啟動自動發佈常駐程式本體（#2436）。獨立成一支，不 import auto_publish.mjs，避免互相引用。
 // Windows：用 WMI Win32_Process.Create 啟動。Node 的 detached 只讓子程序脫離主控台，沒有脫離工作排程的 job object，
-// 排程結束巡檢那次執行時常駐程式可能被一起收掉；WMI 建立的程序父程序是 WMI 服務，不在排程的 job 裡，也沒有主控台、不開視窗。
+// 排程結束巡檢那次執行時常駐程式可能被一起收掉；WMI 建立的程序父程序是 WMI 服務，不在排程的 job 裡。
+// 注意：WMI 建立的程序不是「沒有主控台」：node.exe 會配到一個 conhost，而且預設會有一個看得見的主控台視窗。
+// 所以 Create 要帶 ProcessStartupInformation（Win32_ProcessStartup，ShowWindow=0）把視窗藏起來。
+// 不用外包 conhost.exe --headless：那樣 Create 回傳的 pid 是 conhost 的，不是 node 的，巡檢會對不上常駐程式。
 // 其他平台（CI、開發機）退回 Node 的 detached。
 import { spawnSync, spawn } from 'node:child_process'
 
@@ -12,7 +15,8 @@ export const WMI_ENV_CMDLINE = 'ASN_START_CMDLINE'
 export const WMI_ENV_CWD = 'ASN_START_CWD'
 export const WMI_START_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
-  `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:${WMI_ENV_CMDLINE}; CurrentDirectory = $env:${WMI_ENV_CWD} }`,
+  '$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }',
+  `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:${WMI_ENV_CMDLINE}; CurrentDirectory = $env:${WMI_ENV_CWD}; ProcessStartupInformation = $si }`,
   'if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create 回傳 $($r.ReturnValue)" }',
   'Write-Output $r.ProcessId',
 ].join('; ')
