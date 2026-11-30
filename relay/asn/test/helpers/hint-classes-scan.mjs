@@ -67,16 +67,18 @@ const CLASS_CTX = /(?<![\w-])class\s*:\s*|(?<![\w-])className\s*\+?=(?!=)\s*|\bs
  * 一段檔案內容裡的提示類 class（已去掉白名單），連同每個 class 在 class 位置上出現的次數：Map(class → 次數)。
  * ext 是副檔名（含點）。同一個位置被好幾關抓到只算一次；註解、一般字串、屬性名、role="note" 本身都不是 class 位置，不算。
  */
-export function scanTextCounts(text, ext) {
+export function scanTextCounts(text, ext, opts = {}) {
+  const re = opts.re ?? HINT_RE            // 預設是提示類名稱；#2425 提示清單守門傳入自己的名稱規則（.sys、.typing…）重用同一支掃描
+  const roleAny = opts.roleAny !== false   // 預設 role 元素上的 class 不管名字都算；傳 false 就只看名稱
   const occ = new Map()   // class → Set(位置)
   // 結尾是 - 的是動態拼接的前綴（例如 'tone-' + 種類），不是完整的 class 名稱
   const put = (n, pos, any) => {
-    if (ALLOW_RE.test(n) || n.endsWith('-') || !(any || HINT_RE.test(n))) return
+    if (ALLOW_RE.test(n) || n.endsWith('-') || !(any || re.test(n))) return
     if (!occ.has(n)) occ.set(n, new Set())
     occ.get(n).add(pos)
   }
   const keep = ({ n, pos }) => put(n, pos, false)
-  const keepAny = ({ n, pos }) => put(n, pos, true)
+  const keepAny = ({ n, pos }) => put(n, pos, roleAny)
   const scanCss = (src, off) => {
     const css = src.replace(/\/\*[\s\S]*?\*\//g, blank)
     for (const h of css.matchAll(/([^{}]+)\{/g)) for (const m of h[1].matchAll(/\.([A-Za-z_][\w-]*)/g)) keep({ n: m[1], pos: off + h.index + m.index + 1 })
@@ -110,19 +112,19 @@ const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
 
 // 一段檔案內容裡每個 class 的「用處數」＝它在 class 位置上出現的次數，直接用掃描器的結果（不另外寫一份比對）。
 // 註解、一般字串、屬性名（st.voice.note）、role="note" 都不算
-export const countUses = (text, ext) => scanTextCounts(text, ext)
+export const countUses = (text, ext, opts) => scanTextCounts(text, ext, opts)
 
 /**
  * 掃一批來源：entries 是 [{ rel: 相對 relay/asn 的路徑（用 /）, text: 內容 }]。
  * 回傳 { files, classes: Map(class → 排序後的檔案清單), uses: Map(class → 總用處數，只算掃得到那個 class 的檔) }。
  * 本機的檔與 git 某個提交上的檔共用這一支，base 與 head 的次數才是同一把尺。
  */
-export function scanSources(entries) {
+export function scanSources(entries, opts) {
   const classes = new Map()
   const uses = new Map()
   const byFile = new Map()
   for (const { rel, text } of entries) {
-    for (const [n, c] of countUses(text, path.extname(rel))) {
+    for (const [n, c] of countUses(text, path.extname(rel), opts)) {
       if (!classes.has(n)) { classes.set(n, new Set()); byFile.set(n, new Map()) }
       classes.get(n).add(rel)
       byFile.get(n).set(rel, c)
@@ -139,9 +141,9 @@ export function scanSources(entries) {
 }
 
 /** 掃 relay/asn/ui：回傳 { files: 掃到的檔案數, classes: Map(class → 排序後的檔案清單，相對 relay/asn、用 /), uses: Map(class → 總用處數) } */
-export function scanUi(asnRoot) {
+export function scanUi(asnRoot, opts) {
   const files = walk(path.join(asnRoot, 'ui'))
-  return scanSources(files.map(f => ({ rel: path.relative(asnRoot, f).split(path.sep).join('/'), text: fs.readFileSync(f, 'utf8') })))
+  return scanSources(files.map(f => ({ rel: path.relative(asnRoot, f).split(path.sep).join('/'), text: fs.readFileSync(f, 'utf8') })), opts)
 }
 
 // 要掃的檔：副檔名在清單內、路徑裡沒有 vendor／node_modules
