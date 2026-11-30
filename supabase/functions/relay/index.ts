@@ -704,20 +704,20 @@ async function handle(req: Request): Promise<Response> {
     await recordRoleOnly(async (fn, args) => await db.rpc(fn, args), action, me.id); // 只記次數與通過方式（#500）
     return json(200, { code, expires_at: data.expires_at });
   }
-  // 視窗自己收信：帶 agent 參數時只看／只 ack 寄給該視窗的信（見 _shared/agent_inbox.ts）；沒帶 agent 的走下面原本的節點信箱
-  if (action === "inbox" && req.method === "GET" && url.searchParams.has("agent")) {
-    const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox", url.searchParams.get("agent"));
+  // 視窗自己收信：帶 agent 或 partner_id 參數時只看／只 ack 寄給該視窗的信（見 _shared/agent_inbox.ts）；兩個都沒帶的走下面原本的節點信箱
+  if (action === "inbox" && req.method === "GET" && (url.searchParams.has("agent") || url.searchParams.has("partner_id"))) {
+    const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox", url.searchParams.get("agent"), undefined, url.searchParams.get("partner_id"));
     if (r.status === 200) (r.body as { messages: unknown }).messages = await withAttachments({ rpc }, (r.body as { messages: unknown }).messages);
     return json(r.status, r.body);
   }
   // 只看不收（asn-cli recv --peek）：唯讀，不 ack、不設 delivered_at
   if (action === "inbox_peek" && req.method === "GET") {
-    const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox_peek", url.searchParams.get("agent"));
+    const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox_peek", url.searchParams.get("agent"), undefined, url.searchParams.get("partner_id"));
     return json(r.status, r.body);
   }
-  if (action === "ack" && req.method === "POST" && url.searchParams.has("agent")) {
+  if (action === "ack" && req.method === "POST" && (url.searchParams.has("agent") || url.searchParams.has("partner_id"))) {
     const b = await req.json().catch(() => null);
-    const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "ack", url.searchParams.get("agent"), b);
+    const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "ack", url.searchParams.get("agent"), b, url.searchParams.get("partner_id"));
     return json(r.status, r.body);
   }
   if (action === "inbox" && req.method === "GET") {
