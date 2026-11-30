@@ -1091,7 +1091,8 @@ impl Core {
 
     /// 這個名字現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）
     fn awaiting_return(&self, name: &str) -> bool {
-        if self.mux_exited.contains(name) {
+        // 缺固定編號鍵的舊筆重開後本來就不會載入：不等它回來（#2479）
+        if self.mux_exited.contains(name) || self.needs_rebuild(name) {
             return false;
         }
         self.mux_pending.contains(name) || (!self.seen_run.contains(name) && self.known.contains(name) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS)
@@ -1212,6 +1213,11 @@ impl Core {
         let list = tokio::task::spawn_blocking(move || src(now)).await.unwrap_or_default();
         let mut hit = list.iter().filter(|a| a.partner.name.trim() == name.trim());
         hit.next().is_some() && hit.next().is_none()
+    }
+
+    /// 這個名字是缺固定編號鍵、沒載入的內建通道舊筆嗎（#2479）。名單上有同名的視窗時一律不是
+    fn needs_rebuild(&self, name: &str) -> bool {
+        self.agent_of(name).is_none() && self.engines.as_ref().is_some_and(|e| e.unloaded().iter().any(|w| same_name(&w.name, name)))
     }
 
     fn forwardable(&self, name: &str) -> bool {
@@ -1495,7 +1501,11 @@ impl Core {
         self.active = roster::active_marks(&self.active, &self.roster, now);
         // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
         let withheld = self.roster_withheld_names();
-        let upload: Vec<Window> = self.roster.iter().filter(|w| !(w.engine == "claude" && withheld.contains(&w.name))).cloned().collect();
+        let mut upload: Vec<Window> = self.roster.iter().filter(|w| !(w.engine == "claude" && withheld.contains(&w.name))).cloned().collect();
+        // #2479：缺固定編號鍵、沒載入的內建通道舊筆只放進上傳的名單（畫面提示重建），不進 self.roster：不送信、不做夥伴同步、
+        // 不記成認得的夥伴。名單上已經有同名的（含收發室、ASN 自己的視窗名）就不放
+        let unloaded = self.engines.as_ref().map(|e| e.unloaded()).unwrap_or_default();
+        upload.extend(unloaded.into_iter().filter(|u| u.name != self.cfg.mailbox_name && asn.as_deref() != Some(u.name.as_str()) && !self.roster.iter().any(|w| same_name(&w.name, &u.name))));
         let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &self.active);
         // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
         let mut body = roster::with_legacy_env(body, (self.legacy_src)());
@@ -2052,7 +2062,8 @@ impl Core {
             } else {
                 // 視窗開著、但卡在第一次確認畫面還沒進到對話：不是「找不到」，直接說明；信不暫存（本人看清楚後自己選，再寄一次）
                 let awaiting = self.is_awaiting_partner(&target).await;
-                let text = awaiting.then(|| crate::launch::awaiting::mail_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&target)));
+                let rebuild = self.needs_rebuild(&target).then(|| format!("「{target}」要重新建立才能收信：請在名單上移除它，再開一位新的夥伴；寫在那台電腦設定檔裡的，請照範本補上固定編號後重開 ASN。這封沒有送到"));
+                let text = rebuild.or_else(|| awaiting.then(|| crate::launch::awaiting::mail_reply(&target))).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&target)));
                 self.send_back(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;

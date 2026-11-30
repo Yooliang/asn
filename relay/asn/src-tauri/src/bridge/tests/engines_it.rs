@@ -25,7 +25,7 @@ fn eenv(extra: &[(&str, &str)]) -> Vec<(String, String)> {
 fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
-        "name": name, "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
+        "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
         "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS"],
     });
     for (k, v) in extra.as_object().unwrap() {
@@ -1902,6 +1902,34 @@ async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_�
     h.put_pull(to_agent(2, "grok-接手-專案", "再來")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("[第4輪]"), "{}", h.bodies()[1]);
+}
+
+/// #2479：缺固定編號鍵的手寫工作者不載入，名單上列成要重新建立（不進夥伴同步）；寄給它的信不等它回來、直接退回說明並 ack
+#[tokio::test]
+async fn _2479_c2_舊筆上名單提示重建_不做夥伴同步_寄給它的信退回說明() {
+    let mut old = worker("舊的", "acp", json!({}));
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old.clone()])), &[], "acp", &[]).await;
+    roster_now(&mut h).await;
+    assert!(h.set.windows().iter().any(|w| w.name == "舊的"), "前提：有編號時照常載入，重開前認得它");
+    // 拿掉編號再重開（升級前的設定）
+    old.as_object_mut().unwrap().remove("worker_id");
+    let text = json!({ "workers": [worker("Gemini", "acp", json!({})), old] }).to_string();
+    std::fs::write(h.work.path().join("agents.json"), &text).unwrap();
+    let before = h.fr.st.lock().unwrap().partner_posts.len();
+    h.restart().await;
+    roster_now(&mut h).await;
+    assert!(h.set.windows().iter().all(|w| w.name != "舊的"), "沒有載入");
+    assert_eq!(h.set.unloaded().iter().map(|w| w.name.clone()).collect::<Vec<_>>(), vec!["舊的".to_string()]);
+    let agents = h.last_roster()["agents"].as_array().unwrap().clone();
+    assert!(agents.iter().any(|a| a["name"] == "舊的" && a["status"] == "needs_rebuild" && a["engine"] == "gemini"), "{agents:?}");
+    let posts = h.fr.st.lock().unwrap().partner_posts[before..].to_vec();
+    assert!(!posts.is_empty() && posts.iter().all(|p| !p.to_string().contains("舊的")), "{posts:?}");
+    h.put_pull(to_agent(1, "舊的", "在嗎")).await;
+    h.wait("退回說明", |h| h.fr.sent().len() == 1).await;
+    assert!(h.bodies()[0].contains("「舊的」要重新建立才能收信"), "{}", h.bodies()[0]);
+    h.wait("ack", |h| h.fr.acked() == vec![uid(1)]).await;
+    assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), text, "設定檔不改寫");
+    h.set.stop();
 }
 
 /// #2479：固定編號鍵在接手時產生（不沿用底設定的），改名與重啟沿用，帳本記同一個；移除後再接手是新值

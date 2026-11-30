@@ -83,6 +83,11 @@ pub trait Engine: Send + Sync {
     fn stop(&self);
     /// 橋的定時檢查（每幾秒一次）呼叫：引擎順手處理自己的待辦（ACP：消化「開新夥伴」寫下的背景工作者請求）。預設什麼都不做
     fn poll(&self) {}
+    /// 設定或名冊裡有、但這個引擎沒有載入的夥伴（只有 ACP 有，#2479：缺固定編號鍵）。核心只把它放進上傳的名單讓畫面提示重建：
+    /// 不送信、不做夥伴同步
+    fn unloaded(&self) -> Vec<Window> {
+        vec![]
+    }
     /// 遠端管理這個引擎的工作者（只有 ACP 有）
     fn acp_admin(&self) -> Option<Arc<dyn acp_admin::AcpAdmin>> {
         None
@@ -307,6 +312,10 @@ impl EngineSet {
     }
     pub fn unaddressed_reply(&self) -> Option<String> {
         self.engines.iter().find_map(|e| e.unaddressed_reply())
+    }
+    /// 各引擎沒有載入的夥伴（現讀，不經名單快取）
+    pub fn unloaded(&self) -> Vec<Window> {
+        self.engines.iter().flat_map(|e| e.unloaded()).collect()
     }
     /// ACP 工作者的遠端管理入口（沒載入 ACP 引擎回 None）
     pub fn acp_admin(&self) -> Option<Arc<dyn acp_admin::AcpAdmin>> {

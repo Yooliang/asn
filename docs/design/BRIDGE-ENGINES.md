@@ -42,7 +42,7 @@ issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建
 ## 3. 設計決定
 
 1. **載入規則**：沒設 `ASN_ENGINES`（舊名 `IRORI_ENGINES`）時自動判斷——`agents.json`（或 `ASN_AGENTS_FILE`）存在才載 ACP、`~/.codex`（或 `CODEX_HOME`）資料夾存在才載 Codex。設了就照它（逗號分隔的 `acp`、`codex`；Claude 一律載入，`ASN_ENGINES=claude` 即關掉其他引擎）。舊橋預設只載 Claude、靠 `run-bridge.ps1 -Engines` 開；內建橋改成自動，是因為換手後使用者不該再去改啟動參數。環境變數名稱改為 `ASN_*`，舊名 `IRORI_*` 照樣能用（#14 第一期，見 ONBOARDING 第 5 節與 `envc.rs`）。
-2. **設定與狀態沿用舊檔**：`agents.json`、`machine-<ID>/acp-workers.json`（各工作者的 session 編號，換橋後接續同一段對話；指令或協定換了就不沿用）。換手時使用者不用搬任何東西。
+2. **設定與狀態沿用舊檔**：`agents.json`、`machine-<ID>/acp-workers.json`（各工作者的 session 編號，換橋後接續同一段對話；指令、協定或固定編號鍵換了就不沿用）。內建通道工作者要有固定編號鍵 `worker_id`（#2479）：「開新夥伴」與接手由 ASN 產生並記在名冊，手寫在 `agents.json` 的自己填。缺這一欄的舊筆與手寫條目**不載入**、檔案原樣不改寫，只在名單上列成 `needs_rebuild`（要重新建立，只開放「移除」），寄給它的信退回並說明。
 3. **子程序一律無視窗＋乾淨環境**（守門測試 `守門_引擎的每個子程序都先清環境…`）：
    - ACP（兩種驅動）：`env_clear` 後只套用白名單（`PATH`、`USERPROFILE`、`HOME`、`APPDATA`…），不帶任何 `*_KEY`／`*_TOKEN`；設定檔 `env_pass` 列的才多帶，且名稱像金鑰的會被拒絕。登入狀態讀各 CLI 自己的憑證檔。
    - Codex：`env_clear` 後套用過濾清單——清掉 `OPENAI_API_KEY`／`CODEX_API_KEY`（帳務要走使用者的 ChatGPT 登入額度）、繼承來的 `CODEX_THREAD_ID` 等視窗識別、`NO_COLOR`、`CLAUDE*`、仲介金鑰；保留 `CODEX_HOME`。

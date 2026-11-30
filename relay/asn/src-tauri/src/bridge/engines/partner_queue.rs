@@ -853,7 +853,7 @@ mod tests {
     }
 
     fn hand_written(name: &str, cwd: &Path, perm: &str) -> Value {
-        json!({ "workers": [{ "name": name, "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node", "cwd": cwd.to_string_lossy(),
+        json!({ "workers": [{ "name": name, "worker_id": "hand-key", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node", "cwd": cwd.to_string_lossy(),
             "permissions": { "write": perm, "execute": perm } }] })
     }
 
@@ -1092,8 +1092,8 @@ mod tests {
         let mut proc_env = crate::bridge::engines::acp_sensitive::env_without_homes();
         proc_env.push(("USERPROFILE".into(), home.display().to_string()));
         let agents = json!({ "workers": [
-            { "name": "預設甲", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node" },
-            { "name": "預設乙", "engine": "acp", "roster_engine": "grok", "protocol": "acp", "command": "node" } ] });
+            { "name": "預設甲", "worker_id": "key-a", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node" },
+            { "name": "預設乙", "worker_id": "key-b", "engine": "acp", "roster_engine": "grok", "protocol": "acp", "command": "node" } ] });
         let (eng, rec) = rec_engine_with(&work, &env, Some(agents), proc_env, Arc::new(|_| {}));
         wait_spawns(&rec, 2).await;
         let args = |n: &str| driver_args().lock().unwrap().iter().rev().find(|(_, a)| a.cfg.name == n).map(|(_, a)| a.clone()).expect("找得到驅動參數");
@@ -1151,8 +1151,8 @@ mod tests {
         proc_env.push(("ASN_HOME".into(), asn.display().to_string()));
         let p = |x: &Path| x.display().to_string();
         let agents = json!({ "workers": [
-            { "name": "位置甲", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node", "cwd": p(&a) },
-            { "name": "位置乙", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node" } ] });
+            { "name": "位置甲", "worker_id": "key-a", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node", "cwd": p(&a) },
+            { "name": "位置乙", "worker_id": "key-b", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node" } ] });
         let (eng, rec) = rec_engine_home(&work, &env, Some(agents), proc_env, Arc::new(|_| {}), &home);
         wait_spawns(&rec, 2).await;
         let step = |tool: &str, params: Value| json!({"event": "step_update", "step_update": {"conversation_id": "c1", "step_index": 1, "state": "ACTIVE", "step_type": "tool", "tool_name": tool, "tool_info": {"name": tool, "parameters": params}}});
@@ -1207,9 +1207,9 @@ mod tests {
         proc_env.push(("USERPROFILE".into(), home.display().to_string()));
         let p = |x: &Path| x.display().to_string();
         let agents = json!({ "workers": [
-            { "name": "手寫丙", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node", "cwd": p(&own.join("work")),
+            { "name": "手寫丙", "worker_id": "key-c", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node", "cwd": p(&own.join("work")),
               "permissions": { "write": "allow", "allow_dirs": [p(&own.join("work")), p(&own.join("out"))], "write_dirs": [p(&own.join("out"))] } },
-            { "name": "手寫丁", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node", "cwd": p(&other),
+            { "name": "手寫丁", "worker_id": "key-d", "engine": "acp", "roster_engine": "gemini", "protocol": "agy-stream", "command": "node", "cwd": p(&other),
               "permissions": { "write": "allow", "allow_dirs": [p(&other), p(&accounts), p(&work)], "write_dirs": [p(&work.join("workers")), p(&asn)] } } ] });
         let (eng, rec) = rec_engine_with(&work, &env, Some(agents), proc_env, Arc::new(|_| {}));
         wait_spawns(&rec, 2).await;
@@ -1525,7 +1525,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn _2479_c2_舊筆沒有固定編號_重啟不補不改檔_開新夥伴時舊筆原樣留著() {
+    async fn _2479_c2_舊筆沒有固定編號_不載入不改檔_開新夥伴時舊筆原樣留著() {
         let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let env = env_for(cwd.path());
         let file = work.path().join(PARTNERS_FILE);
@@ -1534,9 +1534,8 @@ mod tests {
         std::fs::write(&file, json!({ "version": 1, "partners": [old, odd] }).to_string()).unwrap();
         let before = std::fs::read_to_string(&file).unwrap();
         let (eng, seen, _) = id_engine(work.path(), &env);
-        wait_for(|| !seen.lock().unwrap().is_empty()).await;
-        assert_eq!(seen.lock().unwrap()[0], ("舊的".to_string(), String::new()), "不自動補");
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), before, "不寫回");
+        assert!(eng.list().await.unwrap().is_empty() && seen.lock().unwrap().is_empty(), "不載入、不建驅動");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before, "不補、不寫回");
         std::fs::write(work.path().join(QUEUE_FILE), format!("{}\n", queue_line("grok", "小格", cwd.path()))).unwrap();
         eng.poll();
         let v = json_of(&file);
@@ -1584,7 +1583,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn _2479_c2_接手過的工作者重啟用名冊裡的固定編號_舊筆不沿用底設定的() {
+    async fn _2479_c2_接手過的工作者重啟用名冊裡的固定編號_舊筆不載入() {
         let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let env = env_for(cwd.path());
         let c = cwd.path().to_string_lossy().to_string();
@@ -1597,9 +1596,9 @@ mod tests {
         ] });
         std::fs::write(&file, adopted.to_string()).unwrap();
         let (eng, seen, _) = id_engine(work.path(), &env);
-        wait_for(|| seen.lock().unwrap().len() >= 3).await;
+        wait_for(|| seen.lock().unwrap().len() >= 2).await;
         let got: HashMap<String, String> = seen.lock().unwrap().iter().cloned().collect();
-        assert_eq!((got["Grok"].as_str(), got["接手甲"].as_str(), got["接手舊"].as_str()), ("base-key", "adopted-key", ""));
+        assert_eq!((got["Grok"].as_str(), got["接手甲"].as_str(), got.contains_key("接手舊")), ("base-key", "adopted-key", false));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), adopted.to_string(), "接手名冊不改寫");
         eng.stop();
     }
@@ -1613,11 +1612,97 @@ mod tests {
         let file = work.path().join("agents.json");
         std::fs::write(&file, &text).unwrap();
         let (eng, seen, logs) = id_engine(work.path(), &env);
-        wait_for(|| seen.lock().unwrap().len() >= 5).await;
+        wait_for(|| seen.lock().unwrap().len() >= 3).await;
         let hits: Vec<String> = logs.lock().unwrap().iter().filter(|l| l.contains("worker_id value(s) shared")).cloned().collect();
         assert_eq!(hits.len(), 1, "{hits:?}");
-        assert!(hits[0].contains("1 worker_id value(s)"), "沒寫的兩筆不算撞值：{hits:?}");
+        assert!(hits[0].contains("1 worker_id value(s)"), "沒寫的兩筆不載入，不算撞值：{hits:?}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+        eng.stop();
+    }
+
+    /// 三個來源各一筆缺鍵的舊筆（加一位有鍵的手寫工作者）；回 (檔名, 寫進去的內容)
+    fn keyless_files(work: &Path, cwd: &Path) -> Vec<(&'static str, String)> {
+        let c = cwd.to_string_lossy().to_string();
+        let files = vec![
+            ("agents.json", json!({ "workers": [
+                { "name": "手寫新", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "hand-key" },
+                { "name": "手寫舊", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": "gemini" },
+            ] }).to_string()),
+            (PARTNERS_FILE, json!({ "version": 1, "partners": [{ "name": "開的舊", "profile": "grok", "cwd": c }] }).to_string()),
+            (crate::bridge::engines::acp::ADOPTED_FILE, json!({ "version": 1, "adopted": [{ "name": "接手舊", "session_id": "sess-old", "cwd": c }] }).to_string()),
+        ];
+        for (f, t) in &files {
+            std::fs::write(work.join(f), t).unwrap();
+        }
+        files
+    }
+
+    #[tokio::test]
+    async fn _2479_c2_舊筆缺鍵不載入_檔案原樣_出提示() {
+        let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let env = env_for(cwd.path());
+        let files = keyless_files(work.path(), cwd.path());
+        let (eng, seen, logs) = id_engine(work.path(), &env);
+        wait_for(|| !seen.lock().unwrap().is_empty()).await;
+        assert_eq!(eng.list().await.unwrap().into_iter().map(|w| w.name).collect::<Vec<_>>(), vec!["手寫新".to_string()], "只載入有鍵的那一位");
+        assert_eq!(seen.lock().unwrap().len(), 1, "缺鍵的不建驅動");
+        let got: Vec<(String, Option<String>, String)> = eng.unloaded().iter().map(|w| (w.name.clone(), w.status.clone(), w.label().to_string())).collect();
+        let row = |n: &str, e: &str| (n.to_string(), Some("needs_rebuild".to_string()), e.to_string());
+        assert_eq!(got, vec![row("手寫舊", "gemini"), row("開的舊", "grok"), row("接手舊", "grok")]);
+        for (f, t) in &files {
+            assert_eq!(&std::fs::read_to_string(work.path().join(f)).unwrap(), t, "{f} 原樣");
+        }
+        assert!(!std::fs::read_to_string(work.path().join("acp-workers.json")).unwrap_or_default().contains("sess-old"), "帳本沒有替它記");
+        assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("3 worker(s) without worker_id not loaded")).count(), 1);
+        eng.stop();
+    }
+
+    #[tokio::test]
+    async fn _2479_c2_未載入舊筆仍算撞名_可移除() {
+        let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let env = env_for(cwd.path());
+        let files = keyless_files(work.path(), cwd.path());
+        let models = work.path().join(crate::bridge::engines::acp_models::MODELS_FILE);
+        std::fs::write(&models, json!({ "version": 1, "models": { "開的舊": "m1", "手寫新": "m2" } }).to_string()).unwrap();
+        let (eng, seen, _) = id_engine(work.path(), &env);
+        wait_for(|| !seen.lock().unwrap().is_empty()).await;
+        let admin = eng.acp_admin().unwrap();
+        for name in ["手寫舊", "開的舊", "接手舊"] {
+            assert!(!admin.has_worker(name), "{name}");
+            assert_eq!(admin.info(name).unwrap()["status"], json!("needs_rebuild"), "{name}");
+            assert_eq!(admin.rename("手寫新", name).unwrap_err(), "已有同名的夥伴，換個名字", "{name}");
+            assert_eq!(admin.rename(name, "別的名字").unwrap_err(), "這位要重新建立，只能移除", "{name}");
+            assert_eq!(admin.restart(name).unwrap_err(), "這位要重新建立，只能移除", "{name}");
+        }
+        let e = admin.remove("手寫舊").unwrap_err();
+        assert!(e.contains("設定檔") && e.contains("重開 ASN"), "{e}");
+        assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), files[0].1, "設定檔不改寫");
+        let removed = json!({ "kind": "acp", "pid": 0, "removed": true });
+        assert_eq!(admin.remove("開的舊").unwrap(), removed);
+        assert!(read_partners(&work.path().join(PARTNERS_FILE)).is_empty());
+        assert_eq!(json_of(&models)["models"], json!({ "手寫新": "m2" }), "記下的模型只刪這一位的");
+        assert_eq!(std::fs::read_to_string(work.path().join(crate::bridge::engines::acp::ADOPTED_FILE)).unwrap(), files[2].1, "沒按到的不動");
+        assert_eq!(admin.remove("接手舊").unwrap(), removed);
+        assert!(crate::bridge::engines::acp_admin::read_adopted(&work.path().join(crate::bridge::engines::acp::ADOPTED_FILE)).is_empty());
+        assert_eq!(eng.unloaded().into_iter().map(|w| w.name).collect::<Vec<_>>(), vec!["手寫舊".to_string()]);
+        assert_eq!(admin.remove("不存在").unwrap_err(), "找不到這個工作者");
+        eng.stop();
+    }
+
+    #[tokio::test]
+    async fn _2479_c2_同名開新夥伴取代舊筆_名單不再提示() {
+        let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let env = env_for(cwd.path());
+        let file = work.path().join(PARTNERS_FILE);
+        std::fs::write(&file, json!({ "version": 1, "partners": [{ "name": "小格", "profile": "grok", "cwd": cwd.path().to_string_lossy() }] }).to_string()).unwrap();
+        let (eng, seen, _) = id_engine(work.path(), &env);
+        assert_eq!(eng.unloaded().len(), 1, "前提：舊筆在提示裡");
+        std::fs::write(work.path().join(QUEUE_FILE), format!("{}\n", queue_line("grok", "小格", cwd.path()))).unwrap();
+        eng.poll();
+        wait_for(|| !seen.lock().unwrap().is_empty()).await;
+        assert!(eng.unloaded().is_empty());
+        let rows = read_partners(&file);
+        assert!(rows.len() == 1 && hex20(&rows[0].3), "{rows:?}");
         eng.stop();
     }
 }

@@ -9,6 +9,7 @@ use super::acp_config::WorkerCfg;
 use super::acp_worker::admin::LoadState;
 use super::acp_worker::{Store, WorkerHandle};
 use super::{EngineEvent, EventTx};
+use crate::bridge::roster::Window;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -56,6 +57,8 @@ pub struct AcpAdminImpl {
     pub adopted_file: PathBuf,
     /// 改名後的「舊名 → 新名」對照（acp-renames.json）
     pub renames_file: PathBuf,
+    /// 手寫的工作者設定（agents.json）：只讀，用來認出缺固定編號鍵、沒載入的那幾位
+    pub agents_file: PathBuf,
     /// 名單有變時通知
     pub events: EventTx,
 }
@@ -125,6 +128,52 @@ fn forget_adopted(file: &Path, name: &str) -> Result<(), String> {
     })
 }
 
+/// 缺固定編號鍵、沒載入的內建通道舊筆（#2479）：手寫設定檔與兩份名冊都算，只讀不改。回名單條目（狀態 needs_rebuild），同名只列一筆；
+/// `loaded`＝現在有工作者的名字（同名新開的已經取代它，不列）
+pub(super) fn unloaded_windows(loaded: &[(String, WorkerHandle)], agents_file: &Path, partners_file: &Path, adopted_file: &Path) -> Vec<Window> {
+    // 這裡只要名字、引擎與資料夾標籤；工作資料夾的預設位置只影響設定檔條目的完整路徑，名單不送完整路徑
+    let work_dir = partners_file.parent().unwrap_or(Path::new(""));
+    let config = super::acp_config::load_workers_config(agents_file, work_dir).workers.into_iter()
+        .filter(|c| c.worker_id.is_empty())
+        .map(|c| (c.name, c.roster_engine, c.cwd.to_string_lossy().to_string(), Some(c.label)));
+    let partners = super::partner_queue::read_partners(partners_file).into_iter()
+        .filter(|p| p.3.is_empty())
+        .map(|(name, profile, cwd, _)| (name, super::partner_queue::protocol_and_roster(&profile).1.to_string(), cwd, None));
+    let adopted = read_adopted(adopted_file).into_iter()
+        .filter(|a| a.3.is_empty())
+        .map(|(name, _, cwd, _)| (name, "grok".to_string(), cwd, None));
+    let mut out: Vec<Window> = vec![];
+    for (name, engine, cwd, label) in config.chain(partners).chain(adopted) {
+        if loaded.iter().any(|(n, _)| n.eq_ignore_ascii_case(&name)) || out.iter().any(|w| w.name.eq_ignore_ascii_case(&name)) {
+            continue;
+        }
+        out.push(Window {
+            name,
+            status: Some("needs_rebuild".into()),
+            cwd,
+            pid: 0,
+            updated_at: 0,
+            session_id: None,
+            engine: "acp".into(),
+            engine_label: Some(engine),
+            no_fallback: true,
+            cwd_label_override: label,
+            detail: None,
+            context_pct: None,
+            mod_loaded: false,
+            model: None,
+            hidden: None,
+            kind: None,
+            elevated: false,
+            partner_id: None,
+        });
+    }
+    out
+}
+
+/// 對沒載入的舊筆下移除以外的指令時的說明
+const ONLY_REMOVE: &str = "這位要重新建立，只能移除";
+
 /// 改名時新工作者的名字是從哪一份名冊來的（寫在 agents.json 的不能改名）
 #[derive(Clone, Copy, PartialEq)]
 enum Roster {
@@ -167,12 +216,13 @@ impl AcpAdminImpl {
         if new_name.eq_ignore_ascii_case(name) {
             return Err("新名字和現在的一樣".into());
         }
-        let i = ws.iter().position(|(n, _)| n == name).ok_or("找不到這個工作者")?;
+        let unloaded = unloaded_windows(ws, &self.agents_file, &self.partners_file, &self.adopted_file);
+        let i = ws.iter().position(|(n, _)| n == name).ok_or_else(|| if unloaded.iter().any(|w| w.name == name) { ONLY_REMOVE } else { "找不到這個工作者" })?;
         let partners = super::partner_queue::read_partners(&self.partners_file);
         let adopted = read_adopted(&self.adopted_file);
-        // 這台電腦上的內建通道工作者，含名冊裡有但這次沒開起來的，名字不分大小寫都不能撞
+        // 這台電腦上的內建通道工作者，含名冊裡有但這次沒開起來的、沒載入的舊筆，名字不分大小寫都不能撞
         let same = |n: &str| n.eq_ignore_ascii_case(new_name);
-        if ws.iter().any(|(n, _)| same(n)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) {
+        if ws.iter().any(|(n, _)| same(n)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) || unloaded.iter().any(|w| same(&w.name)) {
             return Err("已有同名的夥伴，換個名字".into());
         }
         let roster = if partners.iter().any(|(n, _, _, _)| n.eq_ignore_ascii_case(name)) {
@@ -231,6 +281,36 @@ impl AcpAdminImpl {
             Err(_) => Err(RENAME_HALF.into()),
         }
     }
+
+    fn unloaded(&self) -> Vec<Window> {
+        unloaded_windows(&self.workers.lock().unwrap(), &self.agents_file, &self.partners_file, &self.adopted_file)
+    }
+
+    /// 工作者清單裡找不到這個名字時要回的說明
+    fn absent(&self, name: &str) -> String {
+        if self.unloaded().iter().any(|w| w.name == name) { ONLY_REMOVE.into() } else { "找不到這個工作者".into() }
+    }
+
+    /// 移除沒載入的舊筆（沒有程序要結束）：只刪名冊裡缺固定編號鍵的那一筆與記下的模型；只寫在 agents.json 的不改檔，回怎麼辦
+    fn remove_unloaded(&self, name: &str) -> Result<Value, String> {
+        if !self.unloaded().iter().any(|w| w.name == name) {
+            return Err("找不到這個工作者".into());
+        }
+        let in_partners = super::partner_queue::read_partners(&self.partners_file).iter().any(|(n, _, _, id)| id.is_empty() && n.eq_ignore_ascii_case(name));
+        let in_adopted = read_adopted(&self.adopted_file).iter().any(|(n, _, _, id)| id.is_empty() && n == name);
+        if !in_partners && !in_adopted {
+            return Err("這位寫在這台電腦的設定檔裡，缺固定編號，不能從這裡移除；請在電腦上照範本補上，再重開 ASN".into());
+        }
+        if in_partners {
+            super::partner_queue::forget(&self.partners_file, name).map_err(|e| format!("「開新夥伴」名冊刪不掉（{e}）"))?;
+        }
+        if in_adopted {
+            forget_adopted(&self.adopted_file, name).map_err(|e| format!("接手名冊刪不掉（{e}）"))?;
+        }
+        let _ = self.events.send(EngineEvent::RosterChanged);
+        super::acp_models::remove(&self.models_file, name).map_err(|e| format!("名冊刪掉了，但記下的模型刪不掉（{e}）；同名的新夥伴可能沿用舊模型"))?;
+        Ok(json!({ "kind": "acp", "pid": 0, "removed": true }))
+    }
 }
 
 impl AcpAdmin for AcpAdminImpl {
@@ -239,7 +319,12 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn info(&self, name: &str) -> Option<Value> {
-        let s = self.find(name)?.snapshot();
+        let Some(w) = self.find(name) else {
+            // 沒載入的舊筆也認得（遠端移除靠它找到人），沒有程序與對話可報
+            let w = self.unloaded().into_iter().find(|w| w.name == name)?;
+            return Some(json!({ "kind": "acp", "engine": w.label(), "cwd": w.cwd, "status": w.status }));
+        };
+        let s = w.snapshot();
         let model = Some(s.model.trim()).filter(|m| !m.is_empty());
         let [r, w, e, n] = s.permissions;
         Some(json!({
@@ -258,25 +343,25 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn restart(&self, name: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+        let w = self.find(name).ok_or_else(|| self.absent(name))?;
         let pid = w.admin_restart()?;
         Ok(json!({ "kind": "acp", "pid": pid, "kept_session": w.snapshot().has_session }))
     }
 
     fn stop(&self, name: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+        let w = self.find(name).ok_or_else(|| self.absent(name))?;
         let pid = w.admin_stop()?;
         Ok(json!({ "kind": "acp", "pid": pid, "stopped": true }))
     }
 
     fn set_model(&self, name: &str, model: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+        let w = self.find(name).ok_or_else(|| self.absent(name))?;
         let (pid, restarted, saved) = w.admin_set_model(model, &self.models_file)?;
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
 
     fn remove(&self, name: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+        let Some(w) = self.find(name) else { return self.remove_unloaded(name) };
         let in_partners = super::partner_queue::read_partners(&self.partners_file).iter().any(|(n, _, _, _)| n.eq_ignore_ascii_case(name));
         let in_adopted = read_adopted(&self.adopted_file).iter().any(|(n, _, _, _)| n == name);
         if !in_partners && !in_adopted {
@@ -321,7 +406,7 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn handover(&self, name: &str, note: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+        let w = self.find(name).ok_or_else(|| self.absent(name))?;
         let pid = w.admin_handover(note)?;
         Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
     }

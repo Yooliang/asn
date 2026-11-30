@@ -318,7 +318,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 > 以下是**使用者**在那台電腦做的事；這次實作沒有重啟任何橋、沒有部署。
 
 1. **先確認 agy 本身能用**：終端機執行 `agy --version`，再 `agy -p "只回 PONG"` 要回 PONG（沒登入就先照 9.4 登入）。
-2. **放設定檔**：複製 `relay/shared/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。
+2. **放設定檔**：複製 `relay/shared/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。每個工作者都要有 `worker_id`（固定編號，#2479）：不是空字串、彼此不同的一串字，填好後不要改（改了就是另一位，接不回原本的對話）。沒寫的**不會載入**：名單上顯示「要重新建立」，寄給它的信會收到說明，ASN 不改這個檔；原本沒有 `worker_id` 的工作者補上後重開橋，開的是新對話。
 3. **載入轉接器**：橋要用 `ASN_ENGINES=claude,acp` 啟動。用排程／手動啟動的話：`run-bridge.ps1 -NodeId <ID> -Engines claude,acp`（新增的 `-Engines` 參數）；或在使用者環境變數設 `ASN_ENGINES`。**重啟橋才會生效**（橋有單一執行個體鎖，先正常關掉舊的再開）。
 4. **看 log**：`%USERPROFILE%\.asn\machine-<ID>\bridge.log`，搜尋 `acp:`。啟動時會有 `acp: 工作者 Gemini 啟動（protocol=agy-stream cwd=… 權限 read=allow write=deny …）`；設定有問題會有 `acp: 設定有問題，已跳過：…`／`設定提醒：…`。之後每封信有 `handed id=… to=Gemini`、`[Gemini] …` 行（權限請求、等授權、狀態變化、失敗原因都在這裡）。對話的 session id 存在 `machine-<ID>\acp-workers.json`（刪掉＝下次從新對話開始）。
 5. **確認名單**：幾十秒內，手機 Irori Chat「聯絡人」那台電腦底下出現 `Gemini`（頭像右下有 ✦ 角標；要先部署 9.6 的前後端，沒部署時它會被當成 Claude 視窗顯示，功能照常）。

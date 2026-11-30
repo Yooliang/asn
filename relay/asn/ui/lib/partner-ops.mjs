@@ -244,6 +244,8 @@ function itemReason(key, friend, engine, offline, ctx) {
     return gateReason(key, friend, ctx)
   }
   if (engine === 'acp') {
+    // 缺固定編號、沒載入的舊筆（#2479）：只有「移除」有作用；寫在那台電腦設定檔裡的，按了由電腦端回怎麼改
+    if (friend.status === 'needs_rebuild' && key !== 'remove') return '要重新建立：先「移除」再開新夥伴'
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
     if (offline) return `這個內建通道的工作者已離線，現在不能「${label}」`
     if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`   // 20 字內（擁有者 #1227）
