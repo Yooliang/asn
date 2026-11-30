@@ -1,11 +1,15 @@
 // 手機「重新登入」抽屜的畫面（#2557）。狀態與流程在 lib/relogin-drawer.mjs（createReloginDrawer），這個元件只畫狀態、把按了什麼交回去。
 // 每一步抽屜同高、最下方固定三顆等寬按鈕（取消／上一步／下一步），用不到的變灰、位置不動。樣式在 parts/relogin-drawer.css。
 import { AsnButton, AsnStatus } from '../lib/ui-kit.mjs'
+import { AsnDialog } from '../lib/dialog.mjs'
 import { DRAWER_TEXT, HEALTHY_TEXT, buttonsOf, progressOf } from '../lib/relogin-drawer.mjs'
+
+// 這個抽屜在 nav.sheet 裡的名字；m.js 用它呼叫 bindSheetBack（返回鍵，lib/sheet-back.mjs），登記守門 test/sheet-back-registry.test.mjs 認這個匯出
+export const SHEET_NAME = 'relogin'
 
 export const AsnReloginDrawer = {
   name: 'AsnReloginDrawer',
-  components: { AsnButton, AsnStatus },
+  components: { AsnButton, AsnStatus, AsnDialog },
   props: { flow: { type: Object, required: true } },   // createReloginDrawer 回的那一份（state 要是響應式的）
   setup(props) {
     const { computed } = globalThis.Vue
@@ -14,8 +18,8 @@ export const AsnReloginDrawer = {
     const lit = computed(() => progressOf(st.value.step))
     return { st, buttons, lit, T: DRAWER_TEXT, HEALTHY_TEXT }
   },
-  template: `<div class="m-ops m-rl-mask" v-if="st.active">
-    <section class="m-ops-panel m-rl" role="dialog" aria-modal="true" :aria-label="T.title(st.label)" :data-step="st.step">
+  // 外殼用共用的 AsnDialog（stack 版面，#1763 D1）：不聚焦任何東西（第 3 步有密碼框，一聚焦手機就彈鍵盤）、點遮罩與 Esc 都不關（登入進行中不該被誤觸關掉；關閉走返回鍵與按鈕）
+  template: `<asn-dialog v-if="st.active" layout="stack" mask-class="m-rl-mask" panel-class="m-rl" :aria-label="T.title(st.label)" :panel-attrs="{ 'data-step': st.step }">
       <div class="m-rl-grip" aria-hidden="true"></div>
       <h2 class="m-ops-h">{{ T.title(st.label) }}</h2>
       <div class="m-rl-steps" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ on: n <= lit, bad: st.step === 'fail' && n === 4 }"></i></div>
@@ -53,6 +57,5 @@ export const AsnReloginDrawer = {
       <div class="m-rl-btns">
         <asn-button v-for="b in buttons" :key="b.key" :class="'m-rl-' + b.key" :level="b.key === 'next' && b.on ? 'primary' : 'secondary'" :disabled="!b.on" @click="flow.press(b.key)">{{ b.text }}</asn-button>
       </div>
-    </section>
-  </div>`,
+  </asn-dialog>`,
 }

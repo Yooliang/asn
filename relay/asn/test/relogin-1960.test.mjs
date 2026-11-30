@@ -130,8 +130,9 @@ test('#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它�
   assert.match(mh, /<link rel="stylesheet" href="parts\/relogin-drawer\.css">/)
   assert.match(m, /app\.component\('asn-relogin-drawer', AsnReloginDrawer\)/)
   assert.match(m, /secretNext\(list\.filter\(r => !reloginDrawer\.claims\(r\)\), secDismissed\)/)
-  assert.match(m, /go\(\{ tab: nav\.tab, sheet: 'relogin' \}\)/)
-  assert.match(m, /watch\(\(\) => nav\.sheet, s => \{ if \(s !== 'relogin'\) void reloginDrawer\.dismiss\(\) \}\)/)
-  assert.match(m, /if \(!on && nav\.sheet === 'relogin'\) history\.back\(\)/)
+  // 返回鍵（推一筆記錄／記錄退掉就收起抽屜／抽屜自己關了就退記錄）改由共用的 lib/sheet-back.mjs 做（#1763 D1）；行為在 test/sheet-back.test.mjs 實測，這裡只看接線
+  assert.match(m, /bindSheetBack\(\{ watch, nav, go, history, name: RELOGIN_SHEET, isOpen: \(\) => reloginDrawer\.state\.active, onBack: \(\) => reloginDrawer\.dismiss\(\) \}\)/)
+  assert.match(m, /reloginBack\.open\(\)/)
+  assert.doesNotMatch(m, /sheet: 'relogin' \}\)/, '抽屜的返回鍵不再自己抄一份')
   assert.doesNotMatch(m, /acctReloginHere|RELOGIN_TEXT/, '拿掉的名稱不能留在 setup 的回傳裡（整頁會掛不起來）')
 })

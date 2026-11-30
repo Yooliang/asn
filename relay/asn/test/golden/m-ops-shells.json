@@ -1,0 +1,8 @@
+{
+ "note": "手寫的手機底部抽屜外殼數量的基準（#1763 D1，棘輪）。數 ui/m.html 與 ui/parts/*.mjs 裡 class=\"m-ops\" 遮罩與 m-ops-panel 面板各出現幾處，只准減少；新的底部抽屜用 AsnDialog layout=\"stack\"（lib/dialog.mjs）。D1 把重新登入抽屜（ui/parts/relogin-drawer.mjs）換成 AsnDialog，所以比 D1 之前少一處（9 → 8）。變少時把數字改成現在的：ASN_GOLDEN_UPDATE=1 node --test test/m-ops-ratchet.test.mjs。測試：test/m-ops-ratchet.test.mjs",
+ "mask": 8,
+ "panel": 8,
+ "files": {
+  "ui/m.html": [8, 8]
+ }
+}

@@ -359,6 +359,24 @@ test('#2557 畫面：七種畫面的字與三顆按鈕', async () => {
   assert.equal(await draw({ ...base, active: false }), '<!---->')
 })
 
+test('#1763 D1 改用共用外殼 AsnDialog 後，抽屜的 SSR 輸出跟舊版逐位元組相同（舊版輸出存在 test/golden/relogin-drawer-ssr.json）', async () => {
+  const golden = JSON.parse(fs.readFileSync(new URL('./golden/relogin-drawer-ssr.json', import.meta.url), 'utf8'))
+  const base = { active: true, node: 'H', label: '家用', account: 'someone@example.com', step: 'prepare', req: { linkHost: 'claude.com', fingerprint: 'c156-67ee' }, left: 523, code: '', error: '', openErr: '', note: '', reason: '授權碼無效或已過期', canBack: false, healthy: false }
+  const cases = {
+    prepare: { step: 'prepare' }, 'prepare-note': { step: 'prepare', note: '還在等那台' },
+    open: { step: 'open' }, 'open-note': { step: 'open', note: '上一次沒成功' }, 'open-openErr': { step: 'open', openErr: '打不開登入頁' },
+    code: { step: 'code' }, 'code-error': { step: 'code', error: '授權碼不對' },
+    signing: { step: 'signing' }, ok: { step: 'ok' }, 'ok-healthy': { step: 'ok', healthy: true }, fail: { step: 'fail' }, inactive: { active: false },
+  }
+  assert.deepEqual(Object.keys(golden), Object.keys(cases), '固定字串的情境要跟這裡一樣多')
+  // 只有兩處是 Vue 的 SSR 寫法在內容進了 slot 之後不同，瀏覽器裡的畫面一樣，先換成同一個寫法再逐位元組比：
+  //   ① 「v-if 不成立」的佔位註解從 <!----> 變成 <!--v-if-->（註解不是畫面）
+  //   ② 密碼框的空值從 type 後面的 value="" 變成屬性列最後面的 value（兩者都是空值屬性）
+  const same = html => html.replaceAll('<!--v-if-->', '<!---->').replace(/(<input[^>]*type="password")([^>]*?) value>/, '$1 value=""$2>')
+  for (const [k, v] of Object.entries(cases)) assert.equal(same(await draw({ ...base, ...v })), golden[k], k)
+  assert.ok(!golden.prepare.includes('tabindex'), '手機預設不移動焦點，浮層本身不需要 tabindex')
+})
+
 test('#2557 版面：抽屜固定高 600、三顆等寬；樣式不寫死色碼（只有白字）', () => {
   const css = fs.readFileSync(new URL('../ui/parts/relogin-drawer.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   assert.match(css, /\.m-ops-panel\.m-rl\{[^}]*height:min\(600px,92dvh\)/)

@@ -3,7 +3,7 @@
 // 打開 App 才收信：前景時照電腦版的節奏輪詢，加上門鈴一響就拉；回到前景時立刻拉一次（推播留給第二期）。
 import { AsnCore } from './lib/core.mjs'
 import { capsAndroid } from './shells/caps-android.mjs'
-export const caps = capsAndroid   // 這個入口的平台能力表（#1763 F1）；目前還沒有元件使用
+export const caps = capsAndroid   // 這個入口的平台能力表（#1763 F1）；設定頁的各項清單（notifyItems、lookItems、updateItems）由它算出要顯示哪些項目
 import { ATTRS_ANDROID, applyPlatformAttrs } from './shells/platform-attrs.mjs'
 applyPlatformAttrs(document.documentElement, ATTRS_ANDROID)   // data-input／data-layout（#1763 F2）；目前沒有樣式用到
 import { watchInvite } from './lib/notice-events.mjs'
@@ -35,7 +35,8 @@ import { autoRunFor, loggedOutFromStates, vendorStatesOf } from './lib/auto-run.
 import { OnboardCard } from './lib/onboard-card.mjs'
 import { UI_KIT } from './lib/ui-kit.mjs'
 import { createReloginDrawer } from './lib/relogin-drawer.mjs'
-import { AsnReloginDrawer } from './parts/relogin-drawer.mjs'
+import { bindSheetBack } from './lib/sheet-back.mjs'
+import { AsnReloginDrawer, SHEET_NAME as RELOGIN_SHEET } from './parts/relogin-drawer.mjs'
 import { showResult } from './lib/ui-kit.mjs'
 import { MOBILE_PHASE_TEXT, createMobileCall } from './lib/mobile-call.mjs'
 import { createPushSync, pushSettingView } from './lib/mobile-push.mjs'
@@ -1136,13 +1137,12 @@ const app = createApp({
       onDone: node => { void loadRoster(); void loadAcct(node, true) },   // 帳號頁的「登入已失效」提示跟著消失（#1960）
     })
     // 抽屜佔一筆瀏覽記錄：系統返回鍵退掉那一筆＝按左下那一顆；抽屜自己關掉時把那一筆退掉
+    const reloginBack = bindSheetBack({ watch, nav, go, history, name: RELOGIN_SHEET, isOpen: () => reloginDrawer.state.active, onBack: () => reloginDrawer.dismiss() })
     const openRelogin = (node, account = '') => {
       if (nav.sheet) return
       void reloginDrawer.open(node, acctDevs.value.find(d => d.key === node)?.label || pqDeviceName(node) || node, account)
-      go({ tab: nav.tab, sheet: 'relogin' })
+      reloginBack.open()
     }
-    watch(() => nav.sheet, s => { if (s !== 'relogin') void reloginDrawer.dismiss() })
-    watch(() => reloginDrawer.state.active, on => { if (!on && nav.sheet === 'relogin') history.back() })
     const setupNo = () => { if (setupSt.stage === 'confirm') setupReset() }
     const setupPoll = async () => {
       const node = setupSt.node
@@ -1885,6 +1885,7 @@ const app = createApp({
     }
   },
 })
+app.provide('asn:layout', ATTRS_ANDROID.layout)   // 共用浮層 AsnDialog 的版面（stack＝底部抽屜，#1763 D1）
 app.component('chat-pane', ChatPane)
 app.component('asn-avatar', AsnAvatar)
 app.component('pin-dot', PinDot)

@@ -1,0 +1,8 @@
+{
+ "note": "手機底部浮層返回鍵登記的豁免清單（#1763 D1）。這幾個手寫的 div.m-ops 不是由 nav.sheet 開的，返回鍵還沒有統一接線；只准減少，C7b-2b（確認指紋改用 AsnDialog＋bindSheetBack）合併後歸零。測試：test/sheet-back-registry.test.mjs",
+ "exempt": [
+  "vp.method && vp.cur && !vp.sheet && fs.phase === 'idle'",
+  "vp.method && vp.cur && !vp.sheet && fs.phase !== 'idle'",
+  "vp.sheet && vp.cur && vp.ch"
+ ]
+}
