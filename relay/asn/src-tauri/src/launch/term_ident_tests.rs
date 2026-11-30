@@ -10,9 +10,17 @@ type Svc = TermService<RealRunner, RealFs>;
 #[derive(Default)]
 struct Fake(BTreeMap<u32, (u32, String, Option<String>, Option<u64>)>);
 
+/// 一般程序預設的建立時間：晚於測試裡每一個終端程序
+const CHILD_STARTED: u64 = 10_000;
+
 impl Fake {
     fn add(&mut self, pid: u32, ppid: u32, exe: &str, line: Option<&str>) -> &mut Self {
-        self.0.insert(pid, (ppid, exe.to_string(), line.map(String::from), Some(1)));
+        self.0.insert(pid, (ppid, exe.to_string(), line.map(String::from), Some(CHILD_STARTED)));
+        self
+    }
+    /// 改掉某個程序的建立時間
+    fn started(&mut self, pid: u32, at: Option<u64>) -> &mut Self {
+        self.0.get_mut(&pid).unwrap().3 = at;
         self
     }
     /// 終端服務或自己視窗的程序
@@ -110,7 +118,7 @@ fn _2479_l1_程序對到終端看暗號與服務_兩個同名窗格各認各的_
         os.add(600, 100, "claude.exe", Some("claude"));
         assert_eq!(svc.term_of_process(&os, 600), None);
         assert_eq!(svc.term_of_process(&os, 999), None);
-        // 同一個服務編號、建立時間不同（編號被重用）
+        // 同一個服務編號、建立時間不同
         os.host(100, 999);
         assert_eq!(svc.term_of_process(&os, 201), None);
     }
@@ -161,6 +169,86 @@ fn _2479_l1_巢狀程序回none_母窗格不算子程序的() {
     // 起點自己有紀錄不影響
     svc.session_pids = Arc::new(|| vec![201]);
     assert_eq!(svc.term_of_process(&os, 201), key("1:100:1000"));
+    // 包裝殼那一層不算中途程序
+    svc.session_pids = Arc::new(|| vec![200]);
+    assert_eq!(svc.term_of_process(&os, 261), key("1:100:1000"), "包裝殼那一層除外");
+}
+
+#[test]
+fn _2479_l1_起點早於包裝殼回none() {
+    let (_d, svc) = service();
+    add_row(&svc, "1", (100, Some(1000), true), Some("aaaa"));
+    let mut os = Fake::default();
+    os.host(100, 1000).wrapper(200, 100, &ps_line("aaaa")).add(201, 200, "claude.exe", Some("claude"));
+    os.started(200, Some(3000)).started(201, Some(2999));
+    assert_eq!(svc.term_of_process(&os, 201), None);
+    os.started(201, Some(3000));
+    assert_eq!(svc.term_of_process(&os, 201), key("1:100:1000"), "對照：同一刻建立照認");
+}
+
+#[test]
+fn _2479_l1_父子鏈每一段子不早於父_建立時間讀不到回none() {
+    let (_d, svc) = service();
+    add_row(&svc, "1", (100, Some(1000), true), Some("aaaa"));
+    let mut os = Fake::default();
+    // 終端服務 100 → 一般殼層 150 → 包裝殼 200 → 一般殼層 201 → 起點 202
+    os.host(100, 1000).add(150, 100, "cmd.exe", Some("cmd.exe")).wrapper(200, 150, &ps_line("aaaa"));
+    os.add(201, 200, "cmd.exe", Some("cmd.exe")).add(202, 201, "claude.exe", Some("claude"));
+    // 終端服務更上面的程序不在要核對的範圍
+    os.add(1, 0, "explorer.exe", None);
+    assert_eq!(svc.term_of_process(&os, 202), key("1:100:1000"), "對照：包裝殼上下各有一般殼層照認");
+    // （程序, 它父程序的建立時間）
+    for (pid, parent) in [(202, CHILD_STARTED), (201, CHILD_STARTED), (200, CHILD_STARTED), (150, 1000)] {
+        os.started(pid, Some(parent - 1));
+        assert_eq!(svc.term_of_process(&os, 202), None, "子早於父：{pid}");
+        os.started(pid, None);
+        assert_eq!(svc.term_of_process(&os, 202), None, "建立時間讀不到：{pid}");
+        os.started(pid, Some(CHILD_STARTED));
+        assert_eq!(svc.term_of_process(&os, 202), key("1:100:1000"), "對照：改回後照認：{pid}");
+    }
+}
+
+/// 終端服務 → 第一列的包裝殼 200 → 中途程序 201 → 子程序 210（命令列是包裝殼的樣子、帶 `nonce`）→ 起點 211
+fn assert_checked_above_marked_child(nonce: &str) {
+    for wrap in [ps_line as fn(&str) -> String, sh_line] {
+        let (_d, mut svc) = service();
+        add_row(&svc, "1", (100, Some(1000), true), Some("aaaa"));
+        add_row(&svc, "2", (100, Some(1000), true), Some("bbbb"));
+        let mut os = Fake::default();
+        os.host(100, 1000).wrapper(200, 100, &wrap("aaaa")).add(201, 200, "claude.exe", Some("claude"));
+        os.wrapper(210, 201, &wrap(nonce)).add(211, 210, "claude.exe", Some("claude"));
+        assert_eq!(svc.term_of_process(&os, 201), key("1:100:1000"), "對照：起點是夥伴程序照認");
+        assert_eq!(svc.term_of_process(&os, 211), None, "中途有引擎程序");
+        os.add(201, 200, "node.exe", None);
+        assert_eq!(svc.term_of_process(&os, 211), None, "中途有判不出來的執行環境程序");
+        os.add(201, 200, "cmd.exe", Some("cmd.exe"));
+        svc.session_pids = Arc::new(|| vec![201]);
+        assert_eq!(svc.term_of_process(&os, 211), None, "中途程序有工作階段紀錄");
+    }
+}
+
+#[test]
+fn _2479_l1_中途子程序帶別列暗號字樣_往上到終端服務都要核對() {
+    assert_checked_above_marked_child("bbbb");
+}
+
+#[test]
+fn _2479_l1_中途子程序帶自己列暗號字樣_往上到終端服務都要核對() {
+    assert_checked_above_marked_child("aaaa");
+}
+
+#[test]
+fn _2479_l1_sh包裝殼腳本後要接固定參數() {
+    let (_d, svc) = service();
+    add_row(&svc, "1", (100, Some(1000), true), Some("aaaa"));
+    let full = local::mux_wrapped_argv_sh(&argv(), "aaaa", &[]);
+    let other = [&full[..3], &["other".to_string()], &full[4..]].concat();
+    let mut os = Fake::default();
+    os.host(100, 1000).add(201, 200, "claude.exe", Some("claude"));
+    for (args, want) in [(&full[..], key("1:100:1000")), (&other[..], None), (&full[..3], None)] {
+        os.wrapper(200, 100, &local::win_cmdline(args));
+        assert_eq!(svc.term_of_process(&os, 201), want, "第 4 個參數：{:?}", args.get(3));
+    }
 }
 
 #[test]
@@ -260,6 +348,12 @@ fn _2479_l1_linux讀proc_注入根路徑() {
     let own = std::process::id();
     assert!(os.alive(own));
     assert!(!os.alive(0));
-    assert_eq!(os.started_ms(own), crate::heartbeat::process_started_ms(own));
+    // 只有這兩種系統查得到建立時間
+    #[cfg(any(windows, target_os = "linux"))]
+    {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+        let started = os.started_ms(own).expect("自己的建立時間查得到");
+        assert!(started <= now && now - started < 86_400_000, "建立時間落在最近一天內：{started}／{now}");
+    }
     assert_eq!(os.started_ms(0), None);
 }

@@ -1,6 +1,6 @@
 //! 程序→終端（#2479）：給一個程序編號，認出它在終端對照表的哪一列。
 //!
-//! 只看三樣：包裝殼命令列裡的結束暗號、終端服務（或自己視窗）的程序編號與建立時間、中途有沒有別的代理程序。
+//! 只看四樣：包裝殼命令列裡的結束暗號、終端服務（或自己視窗）的程序編號與建立時間、父子鏈各段的建立時間先後、中途有沒有別的代理程序。
 //! 不看標題、夥伴名或程序名來決定是哪一列。認不出來一律回 None，不猜。
 use super::{Session, TermService};
 use crate::bridge::procscan;
@@ -13,6 +13,8 @@ use std::sync::Arc;
 
 /// 從起點往上最多讀幾層的命令列找包裝殼
 const WRAPPER_DEPTH: usize = 8;
+/// `sh -c` 版包裝殼接在腳本後面的固定參數（組法見 `local::mux_wrapped_argv_sh`）
+const SH_WRAP_NAME: &str = "asn-wrap";
 
 /// 回「有工作階段紀錄的程序編號」清單的來源
 pub(super) type SessionPids = Arc<dyn Fn() -> Vec<u32> + Send + Sync>;
@@ -38,7 +40,7 @@ fn key_row(s: &Session) -> PartnerRef {
     PartnerRef { id: s.id.clone(), name: String::new(), session_id: String::new(), mux: s.window.mux, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: String::new() }
 }
 
-/// 這條命令列帶的包裝腳本：Windows 是 `-EncodedCommand` 解出來的字，Linux 是 `sh -c` 的腳本參數
+/// 這條命令列帶的包裝腳本：Windows 是 `-EncodedCommand` 解出來的字，Linux 是 `sh -c` 的腳本參數（後面要接 [`SH_WRAP_NAME`]）
 fn wrapper_script(line: &str) -> Option<String> {
     if let Some(script) = switch::decoded_ps_command(line) {
         return Some(script);
@@ -47,7 +49,15 @@ fn wrapper_script(line: &str) -> Option<String> {
     if args.next()? != "-c" {
         return None;
     }
-    args.next()
+    let script = args.next()?;
+    (args.next()? == SH_WRAP_NAME).then_some(script)
+}
+
+/// 這段父子鏈（子在前、父在後）逐段成立：兩端的建立時間都讀得到，而且子不早於父。
+/// 先後的判法同 `switch::kill_set_with`；這裡任一端讀不到就不成立
+fn lineage_holds(os: &dyn Os, chain: &[u32]) -> bool {
+    let started: Vec<Option<u64>> = chain.iter().map(|p| os.started_ms(*p)).collect();
+    started.windows(2).all(|pair| matches!((pair[0], pair[1]), (Some(child), Some(parent)) if child >= parent))
 }
 
 /// 中途的這個程序是不是引擎，或是判不出來（執行環境程序而命令列讀不到）
@@ -57,11 +67,24 @@ fn may_be_engine(os: &dyn Os, table: &[Proc], pid: u32) -> bool {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 這個程序在對照表哪一列的窗格裡，回那一列的終端鍵。四條全成立才算：
+    /// `path` 是起點到終端程序的父子鏈（含兩端），`wrapper_at` 是包裝殼在裡面的位置。
+    /// 兩端與包裝殼那一層以外的程序，沒有引擎程序、沒有工作階段紀錄的程序、沒有判不出來的執行環境程序，才回 true
+    fn clear_between(&self, os: &dyn Os, table: &[Proc], path: &[u32], wrapper_at: usize) -> bool {
+        let inner = 1..path.len().saturating_sub(1);
+        let between: Vec<u32> = inner.filter(|i| *i != wrapper_at).map(|i| path[i]).collect();
+        if between.is_empty() {
+            return true;
+        }
+        let sessions = (self.session_pids)();
+        !between.iter().any(|p| sessions.contains(p) || may_be_engine(os, table, *p))
+    }
+
+    /// 這個程序在對照表哪一列的窗格裡，回那一列的終端鍵。五條全成立才算：
     /// 1. 往上（含自己）最多 [`WRAPPER_DEPTH`] 層內有包裝殼，腳本裡帶某一列的結束暗號（沒有暗號的列認不到）；
     /// 2. 包裝殼更上面有那一列記的終端服務（或自己視窗）：程序編號與建立時間都相同；
-    /// 3. 起點與包裝殼之間（兩端不含）沒有引擎程序、沒有工作階段紀錄的程序、沒有判不出來的執行環境程序；
-    /// 4. 符合的列恰好一列。
+    /// 3. 符合的列恰好一列；
+    /// 4. 起點往上到那個終端程序，每一段的建立時間都讀得到，而且子不早於父；
+    /// 5. 起點與那個終端程序之間（兩端不含、包裝殼那一層除外）沒有引擎程序、沒有工作階段紀錄的程序、沒有判不出來的執行環境程序。
     ///
     /// 只讀；讀程序時不持對照表的鎖
     // 還沒有正式呼叫者：L1b／終端鍵小單接線後拿掉這一行
@@ -82,20 +105,21 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             let hits: Vec<&PartnerRef> = rows.iter().filter(|(marker, _)| script.contains(marker.as_str())).map(|(_, row)| row).collect();
             (!hits.is_empty()).then_some((at, hits))
         })?;
-        let between = chain.get(1..at).unwrap_or_default();
-        if !between.is_empty() {
-            let sessions = (self.session_pids)();
-            if between.iter().any(|p| sessions.contains(p) || may_be_engine(os, &table, *p)) {
-                return None;
-            }
-        }
         let above = &chain[at + 1..];
-        let mut anchored = hits.into_iter().filter(|r| above.contains(&r.gui_pid) && os.started_ms(r.gui_pid) == r.started_ms);
-        let first = anchored.next()?;
+        // 每個對得上終端程序的列，連同那個程序在鏈裡的位置
+        let mut anchored = hits.into_iter().filter_map(|r| {
+            let up = above.iter().position(|p| *p == r.gui_pid)?;
+            (os.started_ms(r.gui_pid) == r.started_ms).then_some((r, at + 1 + up))
+        });
+        let (row, host_at) = anchored.next()?;
         if anchored.next().is_some() {
             return None;
         }
-        first.term_key()
+        let path = &chain[..=host_at];
+        if !lineage_holds(os, path) || !self.clear_between(os, &table, path, at) {
+            return None;
+        }
+        row.term_key()
     }
 
     /// 終端鍵現在是哪一列（回終端面板編號）。只看現行的列，暫時接不回的不算
