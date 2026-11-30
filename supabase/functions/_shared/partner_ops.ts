@@ -120,7 +120,7 @@ export function sanitizeResult(v: Json): Json | null | { error: string } {
   return new TextEncoder().encode(s).length > RESULT_MAX_BYTES ? { error: "bad_request" } : v;
 }
 
-// 節點金鑰的動作（irori-relay）：
+// 節點金鑰的動作（relay）：
 //   partner_op／partner_ops：手機下令與查進度（要本人簽章，資料庫核對擁有關係）
 //   partner_op_pending／partner_op_result／partner_op_progress：電腦端內建收發室取走自己節點的待辦、回報結果與中途階段（只動得到自己節點的）
 export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: string }, action: string, params: Json, signedUser: string | null = null): Promise<Reply> {

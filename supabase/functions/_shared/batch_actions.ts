@@ -28,7 +28,6 @@ export const BATCH_RULES: readonly BadEntryRule[] = ["drop_one", "whole_batch", 
 export const BATCH_SITES: readonly BatchSite[] = [
   // ---- 設備與夥伴回報（電腦端、Node 橋）
   { file: "relay/index.ts", expr: "!Array.isArray(b.agents)", times: 1, action: "roster", label: "視窗名單", rule: "drop_one", note: "名單本身不是陣列才整份拒絕；每一筆的檢查在資料庫 asn_relay_roster，只丟壞的那筆並回 dropped（#2500）" },
-  { file: "irori-relay/index.ts", expr: "!Array.isArray(b.agents)", times: 1, action: "roster", label: "視窗名單（舊版 Edge）", rule: "drop_one", note: "同 roster，資料庫是同一支函式；舊 Edge 不轉 dropped，但名單照收" },
   { file: "_shared/partners.ts", expr: "!Array.isArray(ws)", times: 1, action: "partner_sync", label: "夥伴編號同步", rule: "drop_one", note: "名單本身不是陣列或超過 100 筆才整份拒絕；名字壞的那筆只丟那筆，回 dropped（#2505）" },
   { file: "_shared/partners.ts", expr: "!Array.isArray(l)", times: 1, action: null, label: "解析資料庫回的 dropped", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/roster.ts", expr: "!Array.isArray(l)", times: 2, action: null, label: "解析資料庫回的門鈴主題與 dropped", rule: "not_input", note: "資料庫回應" },
@@ -51,7 +50,6 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/agent_inbox.ts", expr: "!Array.isArray(ids)", times: 1, action: "ack", label: "確認收信編號（單一視窗）", rule: "whole_batch", note: "編號清單，壞一個整批 400；編號來自本機自己領到的信，不是外來資料" },
   { file: "_shared/relay_ops.ts", expr: "!Array.isArray(ids)", times: 2, action: "ack", label: "確認收信編號", rule: "whole_batch", note: "同上" },
   { file: "relay/index.ts", expr: "!Array.isArray(ids)", times: 2, action: "ack", label: "確認收信編號", rule: "whole_batch", note: "同上" },
-  { file: "irori-relay/index.ts", expr: "!Array.isArray(ids)", times: 2, action: "ack", label: "確認收信編號（舊版 Edge）", rule: "whole_batch", note: "同上" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(options)", times: 1, action: "perm_req_create", label: "權限框選項", rule: "single_request", note: "同一個確認框的選項" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(of)", times: 1, action: "perm_req_create", label: "權限框完整選項", rule: "single_request", note: "同上" },
   { file: "_shared/term_request.ts", expr: "!Array.isArray(b.options)", times: 1, action: "term_req_create", label: "終端代答選項", rule: "single_request", note: "同一個代答請求的選項" },

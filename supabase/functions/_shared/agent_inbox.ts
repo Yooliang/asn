@@ -1,5 +1,5 @@
 // 視窗自己收信（#84）：inbox／ack 帶 agent=<視窗名> 時，只回／只 ack 寄給該視窗的信。
-// 隔離靠兩層：這裡的格式檢查（agent 必填、不能空）＋ SQL（supabase/sql/08_agent_inbox.sql）裡 to_node＝呼叫者節點 且 to_agent＝該視窗名的精確比對。
+// 隔離靠兩層：這裡的格式檢查（agent 必填、不能空）＋ SQL（資料庫函式 asn_relay_inbox_agent／asn_relay_ack_agent，現行定義在 supabase/migrations/）裡 to_node＝呼叫者節點 且 to_agent＝該視窗名的精確比對。
 // 沒帶 agent 的 inbox／ack 仍走原本的節點信箱（機器橋用），完全不變。
 // #2479 B1：也可以帶 partner_id=<夥伴編號> 指定視窗。有帶就以編號為準（agent 不看）；沒帶＝上面的舊行為。
 // 這個編號要是呼叫節點的夥伴，由 SQL 核對（20261130300000_inbox_partner_id.sql）；不是（含不存在）回 404 partner_not_found。

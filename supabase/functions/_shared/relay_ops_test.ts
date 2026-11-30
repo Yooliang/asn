@@ -83,7 +83,7 @@ Deno.test("send：expects_reply（寄件人明說要不要等回信）true／fal
   assertEquals(f.calls.at(-1)!.args.p_expects_reply, true);
   assertEquals((await nodeAction(f.deps, WHO, "send", { to_node: "H", body: "告知", expects_reply: false })).status, 200);
   assertEquals(f.calls.at(-1)!.args.p_expects_reply, false);
-  // 沒給／null：不帶 p_expects_reply（所以還沒套 SQL 23 的資料庫、或舊程式照舊能呼叫），信的欄位就是 null
+  // 沒給／null：不帶 p_expects_reply（所以舊簽章的函式、舊程式照舊能呼叫），信的欄位就是 null
   for (const body of [{ to_node: "H", body: "舊程式" }, { to_node: "H", body: "舊程式", expects_reply: null }]) {
     await nodeAction(f.deps, WHO, "send", body);
     assertEquals("p_expects_reply" in f.calls.at(-1)!.args, false);

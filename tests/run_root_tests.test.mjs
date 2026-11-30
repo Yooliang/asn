@@ -31,7 +31,7 @@ test('結果分類：0 是過、非 0 是失敗、逾時（ETIMEDOUT 或被收�
   assert.equal(classify({ status: null }), 'failed', '沒有狀態碼也不是通過')
 })
 
-test('因 pglite 略過：tap 與 spec 兩種格式都認；原因沒提 pglite 的略過不算（例如 tenants_sql 的舊額度邏輯）', () => {
+test('因 pglite 略過：tap 與 spec 兩種格式都認；原因沒提 pglite 的略過不算', () => {
   const tap = [
     'ok 1 - 靜態：x',
     'ok 2 - 實跑（pglite）：共用案例 # SKIP 沒有安裝 @electric-sql/pglite',

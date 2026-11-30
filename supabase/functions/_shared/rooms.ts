@@ -1,5 +1,5 @@
 // 群組（rooms）共用邏輯：節點（AI）用的 relay 函式與帳號擁有者登入用的路徑共用，規劃見 docs/relay/GROUPS.md（早期設計）。
-// 資料與權限的最後一道關在 supabase/sql/05_rooms.sql 的函式；這裡負責：解析 @點名、判定誰該回、節點動作的分派與拒絕。
+// 資料與權限的最後一道關在資料庫函式 asn_relay_room_*（見 supabase/migrations/）；這裡負責：解析 @點名、判定誰該回、節點動作的分派與拒絕。
 
 // deno-lint-ignore no-explicit-any
 type Json = any;

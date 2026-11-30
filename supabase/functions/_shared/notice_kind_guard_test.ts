@@ -1,5 +1,5 @@
 // 通知集中（#848 PR-C）的原始碼守門：信件的 kind 只能由後台通知函式寫入。
-//  - 用戶端能呼叫的寄信路徑（relay／irori-relay 的 send、relay_ops 的 send、sendWithPerson、rooms）不得把用戶端帶來的 kind 轉進 RPC 參數；
+//  - 用戶端能呼叫的寄信路徑（relay 的 send、relay_ops 的 send、sendWithPerson、rooms）不得把用戶端帶來的 kind 轉進 RPC 參數；
 //  - Edge 程式（非測試）完全不呼叫 asn_relay_send_notice（它沒有授權給任何角色，只給資料庫內的通知函式用）。
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { nodeAction } from "./relay_ops.ts";
@@ -32,16 +32,12 @@ Deno.test("Edge 程式（非測試）不呼叫 asn_relay_send_notice", () => {
   assert(n > 20);
 });
 
-Deno.test("relay／irori-relay 的 send 動作不把 kind 傳進 RPC 參數", () => {
-  for (const [file, start] of [
-    ["relay/index.ts", 'if (action === "send" && req.method === "POST") {'],
-    ["irori-relay/index.ts", 'if (action === "send" && req.method === "POST") {'],
-  ] as const) {
-    const code = stripComments(block(read(file), start));
-    assert(!/\bp_kind\b/.test(code), `${file} send 不該有 p_kind`);
-    assert(!/\bkind\b/.test(code), `${file} send 不該碰 kind`);
-    assert(!/b\.kind|\.\.\.b\b|\.\.\.raw\b|\.\.\.params\b/.test(code), `${file} send 不該整包展開用戶端內容`);
-  }
+Deno.test("relay 的 send 動作不把 kind 傳進 RPC 參數", () => {
+  const file = "relay/index.ts";
+  const code = stripComments(block(read(file), 'if (action === "send" && req.method === "POST") {'));
+  assert(!/\bp_kind\b/.test(code), `${file} send 不該有 p_kind`);
+  assert(!/\bkind\b/.test(code), `${file} send 不該碰 kind`);
+  assert(!/b\.kind|\.\.\.b\b|\.\.\.raw\b|\.\.\.params\b/.test(code), `${file} send 不該整包展開用戶端內容`);
 });
 
 Deno.test("寄信的參數組裝函式與 relay_ops、rooms 不碰 kind", () => {

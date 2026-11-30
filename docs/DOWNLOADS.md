@@ -50,7 +50,7 @@ Irori 的手機／電視 App（`irori.apk`、`irori-tv.apk`）是 Irori 自己�
 
 **已知限制（要管理者配合）**：用邀請碼註冊的節點是一般成員（`can_invite=false`、`can_roster=false`），仲介的 `roster`
 （回報這台電腦開著哪些視窗）會回 403；信照樣收發，但名單上看不到這台電腦底下的 Claude 視窗，也就不能「寄給某個視窗」。
-要開通視窗回報，需在後端對該代號設 `can_roster=true`（見 `supabase/sql/04_roster.sql`，目前是手動 SQL）。
+要開通視窗回報，需在後端對該代號設 `can_roster=true`（欄位在 `relay.nodes`，見 `supabase/migrations/`；目前是手動 SQL）。
 沒有 `anon.key` 時只剩 2 分鐘輪詢（沒有即時門鈴），不影響收信；`install.ps1 -AnonKey <公開金鑰>` 可寫入。
 
 ## 2. skill（不打包，貼一段話給 Claude 自己裝）

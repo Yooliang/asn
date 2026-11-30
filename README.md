@@ -41,10 +41,10 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 | `relay/machine/` | Node 版的收發室橋（bridge）、收寄信指令、各引擎轉接器、Windows 安裝程式。**退場中，只修不加**：電腦版已改用內建的 Rust 橋，見 [docs/退場清單.md](docs/退場清單.md) |
 | `relay/cloud-agent/` | 雲端 Linux 代理人用的收寄信腳本（Grok 等）。**退場中，只修不加**，見 [docs/退場清單.md](docs/退場清單.md) |
 | `relay/asn/` | ASN 桌面程式（Tauri：名單、聊天、通知） |
-| `supabase/functions/relay/` | 新後台的仲介 Edge Function（HTTP 動作）；`irori-relay/` 是舊後台用的版本，切換後移除 |
+| `supabase/functions/relay/` | 新後台的仲介 Edge Function（HTTP 動作） |
 | `supabase/functions/_shared/` | 仲介用到的共用邏輯（房間、信箱、名單、啟動器、頭像、訊號）與測試 |
 | `supabase/migrations/` | 新後台的 migration |
-| `supabase/sql/` | 最上層的編號 SQL 是舊後台用的（舊後台停用後移除）；`rollback/` 是每支 migration 的回復檔，新後台也還在用，不會移除 |
+| `supabase/sql/rollback/` | 每支 migration 的回復檔 |
 | `supabase/provision_*.py` | 手動建立節點／邀請碼的備援腳本 |
 | `site/` | 官網（純靜態，Firebase Hosting） |
 | `tools/migrate/` | 舊後台到新後台的資料複製腳本 |
@@ -77,7 +77,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 - 後端共用邏輯：`cd supabase/functions && deno test -A _shared/`
 - 根目錄 `tests/`：`node tools/run-root-tests.mjs`（每支一個獨立程序、各自逾時，預設依 CPU 數多支並行，可加檔名片段、`--timeout=秒`、`--jobs=並行數`（或環境變數 `ROOT_TESTS_JOBS`，記憶體吃緊的機器用 `--jobs=2`）、`--shard=i/n`（分 n 份只跑第 i 份，CI 分兩台用）；整批 `node --test tests/*.test.mjs` 一次丟出去會卡住，也不要加 `--test-force-exit`，Windows 上會假「取消」）。2026-10-26 在家用機實測 47 支全過，約 12 分鐘
   - SQL 測試（`_sql`）要真的實跑得先裝 pglite：`npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13`（不進提交），沒裝會略過實跑那些。加 `--require-pglite` 時 pglite 載不到就直接失敗、有子測試因為 pglite 被略過也算失敗；Linux CI 就是這樣跑：`node tools/run-root-tests.mjs _sql --timeout=180 --require-pglite`
-  - 新增 SQL 測試時，凡是因為沒裝 pglite 而略過的子測試，略過原因（`t.skip(...)` 或 `{ skip: ... }` 的字串）一定要寫到「pglite」這個字；`--require-pglite` 靠這個字判斷，沒寫就抓不到、CI 會把沒實跑當成通過。跟 pglite 無關的固定略過（例如 tenants_sql 那 3 項）不要寫這個字。
+  - 新增 SQL 測試時，凡是因為沒裝 pglite 而略過的子測試，略過原因（`t.skip(...)` 或 `{ skip: ... }` 的字串）一定要寫到「pglite」這個字；`--require-pglite` 靠這個字判斷，沒寫就抓不到、CI 會把沒實跑當成通過。跟 pglite 無關的固定略過不要寫這個字。
 
 ## 授權
 
@@ -94,5 +94,5 @@ ASN 以 [MIT](LICENSE) 授權釋出。例外：`cloudflare/edge-tts/drm.js` 移�
 - [x] **main 分支保護**：已禁止強制推送與刪除分支。
 - [x] **`.gitignore`**：已涵蓋 `.env`、`*.key`、`.asn/`、`.irori-relay/`、`supabase/.temp/`、`site/.firebase/`。
 - [ ] **清理既有檔案中的私人資訊**：文件裡的本機絕對路徑已陸續換成泛用寫法；個人暱稱、內部工作階段名稱、設備與使用者的對應等仍散見於交接與設計文件，繼續分批清理。
-- [ ] **移除舊後台殘留**：後台已在 2026-10-21 切換到新專案（見 [docs/MIGRATION.md](docs/MIGRATION.md)），但 `supabase/functions/irori-relay/`、`supabase/sql/` 最上層的編號 SQL 還在（`supabase/sql/rollback/` 新後台仍在用，不算殘留；退場的登記與負責人見 [docs/退場清單.md](docs/退場清單.md)），要等舊後台停用後清掉。
+- [x] **移除舊後台程式**：後台已在 2026-10-21 切換到新專案（見 [docs/MIGRATION.md](docs/MIGRATION.md)）；舊後台的仲介函式與編號 SQL 已從 repo 刪除（見 [docs/退場清單.md](docs/退場清單.md)）。
 - [ ] 補 `CONTRIBUTING`、行為準則；確認官網隱私權政策與條款與開源後的實際行為一致。

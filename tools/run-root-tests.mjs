@@ -25,7 +25,7 @@ function posInt(s) {
 /** 參數 → { filters, timeoutSec, requirePglite, jobs, shard }；--timeout 不是正整數就用預設 60；--jobs 不是正整數就當沒給（null）；
  *  --shard=i/n＝把挑到的測試檔分成 n 份、只跑第 i 份（CI 分到幾台機器同時跑）；格式不對是 'invalid'（main 直接失敗，不默默全跑或全不跑）；
  *  --require-pglite＝pglite 載不到就整批不跑、直接失敗，且任何子測試因為 pglite 被略過也算失敗（CI 用，見 asn-linux-build.yml）。
- *  只看「因為 pglite」的略過：tenants_sql 有 3 項因舊 irori 額度邏輯而固定略過，跟 pglite 無關，不算。 */
+ *  只看「因為 pglite」的略過：原因跟 pglite 無關的固定略過不算。 */
 export function parseArgs(argv) {
   const filters = []
   let timeoutSec = 60

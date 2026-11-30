@@ -1,5 +1,5 @@
-// 遠端開 Claude 視窗（#64，規劃見 docs/relay/LAUNCHER.md）共用邏輯：irori-relay（節點金鑰）與 irori-api（擁有者登入）共用。
-// 最後一道關在 supabase/sql/07_launch.sql 的函式（owner 限定、名稱、profile、cwd 白名單、重名、每小時上限）；
+// 遠端開 Claude 視窗（#64，規劃見 docs/relay/LAUNCHER.md）共用邏輯：relay（節點金鑰）與帳號擁有者登入的路徑共用。
+// 最後一道關在資料庫函式 asn_relay_launch（見 supabase/migrations/；owner 限定、名稱、profile、cwd 白名單、重名、每小時上限）；
 // 這裡負責：輸入整理與第一層格式檢查、節點動作的分派、錯誤碼對應。機器橋執行前還會再驗一次（relay/machine/launcher.mjs）。
 
 // deno-lint-ignore no-explicit-any
@@ -208,7 +208,7 @@ export function sanitizeLauncher(l: Json): Json | null | { error: string } {
   return out;
 }
 
-// 節點金鑰的動作（irori-relay）：
+// 節點金鑰的動作（relay）：
 //   launch／launchers：只有 owner 節點（SQL 判斷）
 //   launch_pending／launch_result：機器橋取走自己的待辦、回報結果（只動得到自己節點的）
 export async function handleNodeLaunchAction(deps: LaunchDeps, me: { id: string }, action: string, params: Json, signedUser: string | null = null): Promise<Reply> {

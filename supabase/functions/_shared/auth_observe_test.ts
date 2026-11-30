@@ -145,15 +145,14 @@ Deno.test("invite 被擋（forbidden）時不記錄、回應照舊", async () =>
   assertEquals(obs(f.calls).length, 0);
 });
 
-Deno.test("relay／irori-relay 的 invite、reissue 入口都有記錄呼叫；relay 的帳號切換入口傳簽章狀態", () => {
-  for (const f of ["../relay/index.ts", "../irori-relay/index.ts"]) {
-    const src = Deno.readTextFileSync(new URL(f, import.meta.url)).replace(/\r\n/g, "\n");
-    for (const a of ["invite", "reissue"]) {
-      const i = src.indexOf(`action === "${a}" && req.method === "POST"`);
-      assert(i >= 0, `${f} ${a}`);
-      const blk = src.slice(i, src.indexOf("\n  }\n", i));
-      assert(blk.includes("recordRoleOnly("), `${f} ${a} 要記錄`);
-    }
+Deno.test("relay 的 invite、reissue 入口都有記錄呼叫；帳號切換入口傳簽章狀態", () => {
+  const f = "../relay/index.ts";
+  const src = Deno.readTextFileSync(new URL(f, import.meta.url)).replace(/\r\n/g, "\n");
+  for (const a of ["invite", "reissue"]) {
+    const i = src.indexOf(`action === "${a}" && req.method === "POST"`);
+    assert(i >= 0, `${f} ${a}`);
+    const blk = src.slice(i, src.indexOf("\n  }\n", i));
+    assert(blk.includes("recordRoleOnly("), `${f} ${a} 要記錄`);
   }
   const acct = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url));
   assert(acct.includes("sigStateOf(signedAcct, req.headers.get(SIGN_HEADER))"));
