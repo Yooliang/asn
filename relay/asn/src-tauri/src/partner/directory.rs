@@ -1,10 +1,17 @@
 //! 夥伴目錄：認人的唯一出口。呼叫端一律拿 [`PartnerId`] 問它；名字只在 `resolve.rs` 的入口換代號。
 //!
-//! 目前只有查詢，沒有資料來源（還沒接線），所以正式程式建出來的目錄是空的。
+//! 目前只有查詢，沒有資料來源（還沒接線）。建目錄要拿 `bridge::core` 的權杖（`DirectoryToken`），正式程式還沒有任何地方建它。
 //!
-//! 寫入口 `ingest(gen, obs) -> Vec<Window>`（只准 `bridge::core` 呼叫、沿用世代號、一輪整份換上）**刻意還沒宣告**：
-//! 回傳的視窗要先帶 `PartnerId`，代號綁定順序與別名寫入也還沒做；先放一支回空清單的空殼，誤呼叫會看起來成功。
-//! 接上時要守住下面 [`State`] 的規則。
+//! 寫入口 **刻意還沒宣告**：代號綁定順序還沒做，先放一支空殼會讓誤呼叫看起來成功。接上時的形狀固定如下：
+//!
+//! ```text
+//! fn ingest(&self, token: &DirectoryToken, gen: u64, obs: Vec<Observation>) -> Vec<PartnerId>
+//! ```
+//!
+//! - 權杖只有 `bridge::core` 建得出來，所以只有它寫得進來。
+//! - 沿用世代號（`gen`），一輪整份換上。
+//! - 回傳依輸入順序：第 i 個代號就是第 i 筆觀察綁到的那一位。
+//! - 要守住下面 [`State`] 的規則。
 use super::id::{PartnerId, RawName, SessionId};
 use super::record::{Partner, ProcRef, TermId};
 use std::collections::HashMap;
@@ -18,15 +25,24 @@ pub(super) struct Row {
 
 #[derive(Default)]
 pub(super) struct State {
-    /// 鍵一律是正名代號（與 `partner.id` 相同）：寫別名時要把舊鍵那一列搬到新鍵
+    /// 鍵一律是正名代號（與 `partner.id` 相同）：寫入口記別名時要把舊鍵那一列搬到新鍵
     pub(super) rows: HashMap<PartnerId, Row>,
-    /// 舊代號 → 新代號（暫時代號升級、後台改判）
-    pub(super) aliases: HashMap<PartnerId, PartnerId>,
+    /// 舊代號 → 新代號（暫時代號升級、後台改判）。只經 [`State::set_alias`] 寫，永遠不成環
+    aliases: HashMap<PartnerId, PartnerId>,
 }
 
 impl State {
-    /// 沿著別名走到底；最多走「別名筆數」步，就算資料繞成圈也會停
-    fn canon(&self, id: &PartnerId) -> PartnerId {
+    /// 記一筆新判定 `old → new`，寫別名只有這一支：先拿掉目標的出邊（新判定說它現在是正名），再記上去，
+    /// 所以環不會存在。舊、新相同就只做第一步。這裡只管別名表，列的搬移（見 `rows`）由之後的寫入口做
+    pub(super) fn set_alias(&mut self, old: &PartnerId, new: &PartnerId) {
+        self.aliases.remove(new);
+        if old != new {
+            self.aliases.insert(old.clone(), new.clone());
+        }
+    }
+
+    /// 沿著別名走到底；最多走「別名筆數」步
+    pub(super) fn canon(&self, id: &PartnerId) -> PartnerId {
         let mut current = id;
         for _ in 0..self.aliases.len() {
             match self.aliases.get(current) {
@@ -42,13 +58,19 @@ impl State {
     }
 }
 
-/// 共用把手：複製出來的都指向同一份目錄
-#[derive(Clone, Default)]
+/// 共用把手：複製出來的都指向同一份目錄。刻意沒有 `Default`：只能用 `new` 拿權杖建
+#[derive(Clone)]
 pub struct PartnerDirectory {
     pub(super) state: Arc<RwLock<State>>,
 }
 
 impl PartnerDirectory {
+    /// 建一份空目錄：要拿得出權杖，也就是只有 `bridge::core` 建得出來
+    #[cfg(desktop)]
+    pub fn new(_token: &crate::bridge::core::DirectoryToken) -> Self {
+        PartnerDirectory { state: Arc::default() }
+    }
+
     /// 鎖壞了照樣讀：寧可讀到舊的，也不要讓每個查詢跟著壞
     pub(super) fn read(&self) -> RwLockReadGuard<'_, State> {
         self.state.read().unwrap_or_else(|e| e.into_inner())

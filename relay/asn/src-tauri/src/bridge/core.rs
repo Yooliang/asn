@@ -49,6 +49,12 @@ mod names;
 mod shared_names;
 pub use shared_names::SharedNames;
 
+/// 夥伴目錄（`crate::partner`）的寫入權杖（#2479）：欄位私有，只有 `bridge::core`（含子模組）建得出來；
+/// 建目錄、之後寫目錄（`ingest`）都要拿它的參考。刻意不 derive：複製不了，也沒有預設值
+// 還沒人建它：接上之後拿掉這一行
+#[allow(dead_code)]
+pub struct DirectoryToken(());
+
 /// 後台節點信箱一次最多回幾封（與 asn_relay_inbox 的 limit 一致）
 const INBOX_PAGE: usize = 50;
 /// 一輪收信最多往後多拿幾批

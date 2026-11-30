@@ -7,12 +7,36 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// 目錄檔檔名（在橋工作目錄）
-pub const DIRECTORY_FILE: &str = "partner-directory.json";
+pub const PARTNER_DIRECTORY_FILE: &str = "partner-directory.json";
 
-/// 目錄檔的外層；每位夥伴要存哪些欄位，接上寫檔時才定
+/// 目錄檔的外層；每位夥伴要存哪些欄位，接上寫檔時才定。
+/// 接上讀檔時，別名要逐筆經 `State::set_alias` 放進目錄（檔裡寫成環也不會進去）
 #[derive(Default, Serialize, Deserialize)]
+#[serde(from = "RawDirectoryFile")]
 pub(super) struct DirectoryFile {
     pub(super) version: u32,
     /// 舊代號 → 新代號
     pub(super) aliases: HashMap<PartnerId, PartnerId>,
+    /// 讀檔時略過幾筆壞別名（不寫進檔）：接上讀檔時照 `partner_store` 記一行 log
+    #[serde(skip_serializing)]
+    pub(super) skipped: usize,
+}
+
+/// 讀檔用的原樣：別名一筆一筆認，壞一筆不連累整份
+#[derive(Deserialize)]
+struct RawDirectoryFile {
+    version: u32,
+    aliases: HashMap<String, serde_json::Value>,
+}
+
+impl From<RawDirectoryFile> for DirectoryFile {
+    fn from(raw: RawDirectoryFile) -> Self {
+        let total = raw.aliases.len();
+        let aliases: HashMap<PartnerId, PartnerId> = raw
+            .aliases
+            .into_iter()
+            .filter_map(|(old, new)| Some((old.parse::<PartnerId>().ok()?, new.as_str()?.parse::<PartnerId>().ok()?)))
+            .collect();
+        DirectoryFile { version: raw.version, skipped: total - aliases.len(), aliases }
+    }
 }

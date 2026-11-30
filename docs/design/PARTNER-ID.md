@@ -120,7 +120,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 - 後台改判（`p_a` → `p_b`）：沒有任何開著的視窗仍持有 `p_a` 時才記全域別名，否則只改綁那一段對話。
 - 名字只當顯示，要經代號查到。畫面照舊只顯示名字；代號會出現在命令列的查詢結果，寄信的收件人也可以直接寫代號。
 - 欄位名：JSON 與資料庫用 `partner_id`（信件是 `to_partner_id`、`from_partner_id`），畫面程式與前端呼叫後端的參數用 `partnerId`。`pending.json` 另加可選欄位 `target_id`（見下面「舊資料」）。
-- 型別、目錄與電腦版的名字入口預定放在 `relay/asn/src-tauri/src/partner/`（尚未建立）。
+- 型別、目錄接口與電腦版的名字入口放在 `relay/asn/src-tauri/src/partner/`。目前只有型別與接口，還沒接線；目錄的寫入口 `ingest` 還沒宣告。
 
 ### 對話編號只當本機佐證
 

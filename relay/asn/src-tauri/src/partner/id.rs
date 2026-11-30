@@ -2,8 +2,10 @@
 //!
 //! - [`PartnerId`] 是唯一鍵：`p_`（後台給的夥伴編號）或 `t_`（目錄發的暫時代號），後面接 20 個小寫十六進位字元。
 //!   只由目錄與 wire 解析（`parse`、`Deserialize`）產生。
-//! - [`DisplayName`] 只拿來顯示：刻意不實作 `Eq`／`Hash`／`Ord`／`Borrow<str>`／`Deref`，拿它當鍵或比對會編譯不過。
+//! - [`DisplayName`] 拿來顯示：刻意不實作 `Eq`／`Hash`／`Ord`／`Borrow<str>`／`Deref`，型別本身當不了鍵、也不能直接比。
+//!   經 `to_string` 取出字串再比是做得到的（設計允許），型別不擋那一步。
 //! - [`RawName`] 是 Claude 視窗現名：建構子只有 `partner` 模組能用，只在「送進視窗、`-n` 參數」的邊界取得。
+//! - [`SourceName`] 是來源讀到的現名原文：只進不出，誰都能放進來，只有 `partner` 模組讀得到。
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::str::FromStr;
@@ -13,11 +15,18 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PartnerId(Arc<str>);
 
-/// `p_` 的格式問既有的 `relay::valid_partner_id`；`t_` 後面的規則相同
+impl PartnerId {
+    /// 目錄發的暫時代號（`t_`）：只在本機認人用
+    pub(super) fn is_temporary(&self) -> bool {
+        self.0.starts_with("t_")
+    }
+}
+
+/// 格式規則只有既有的 `relay::valid_partner_id` 那一份；`t_` 後面的規則相同，換成 `p_` 開頭問它
 impl FromStr for PartnerId {
     type Err = ();
     fn from_str(s: &str) -> Result<Self, ()> {
-        let temporary = |rest: &str| rest.len() == 20 && rest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        let temporary = |rest: &str| crate::relay::valid_partner_id(&format!("p_{rest}"));
         let ok = crate::relay::valid_partner_id(s) || s.strip_prefix("t_").is_some_and(temporary);
         if ok { Ok(PartnerId(Arc::from(s))) } else { Err(()) }
     }
@@ -104,5 +113,23 @@ impl RawName {
 impl fmt::Display for RawName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+/// 來源讀到的現名原文（[`super::record::Observation`] 用）：只進不出。
+/// 刻意只有 `Clone`：不能顯示、序列化、比對或當鍵
+#[derive(Clone)]
+pub struct SourceName(String);
+
+impl From<String> for SourceName {
+    fn from(text: String) -> Self {
+        SourceName(text)
+    }
+}
+
+impl SourceName {
+    /// 只給目錄拿去做顯示名與現名
+    pub(super) fn text(&self) -> &str {
+        &self.0
     }
 }
