@@ -1,5 +1,6 @@
 //! #2479 C1c：後台判定、別名，與送同步前的兩個查詢。
 use super::*;
+use crate::partner::sessions::PartnerStore;
 
 fn apply(dir: &Dir, now: u64, verdicts: &[(PartnerId, PartnerId)]) -> Vec<PartnerId> {
     dir.d.apply_backend(&dir.token, dir.gen, verdicts, now).expect("目前世代寫得進來")
@@ -300,29 +301,70 @@ fn _2479_c1_改綁後下一輪不綁回舊代號() {
 }
 
 #[test]
-fn _2479_c1_接替改記只動後台記著的那段_暫時代號不寫() {
+fn _2479_c1_接替改記只動後台記著的那段() {
     // 後台沒記著這段：不寫，也不能因此當成同步過
     let dir = Dir::new();
     assert!(dir.expect(SuccessorKey::Process(proc(2)), &p(1), 999));
     assert_eq!(dir.one(10, obs().with_session(S1).with_pid(2)), p(1));
     assert_eq!(stored(&dir, S1), None);
     assert_eq!(dir.d.backend_knew(&sid(S1)), None);
-    // 目標是暫時代號：後台那一份不動，本機對應照後台的
+}
+
+#[test]
+fn _2479_c1_接替當場改記不算同步過() {
+    // 存檔讀回來記著這段，這次啟動還沒同步成功過
+    let work = tempfile::tempdir().unwrap();
+    let file = work.path().join("sessions.json");
+    let mut earlier = PartnerStore::default();
+    earlier.record(S1, &p(7).to_string(), 1);
+    assert_eq!(earlier.save_if_dirty(&file, 2), None);
+    let dir = Dir::new();
+    dir.state().store = PartnerStore::load(&file, 3).0;
+    let me = || obs().with_session(S1).with_pid(2);
+    assert_eq!(dir.one(10, me()), p(7), "前提");
+    assert_eq!(dir.d.backend_knew(&sid(S1)), None, "前提：還沒同步過");
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &p(1), 999));
+    assert_eq!(dir.one(20, me()), p(1));
+    assert_eq!(stored(&dir, S1), on(&p(1)), "當場改記");
+    assert_eq!(dir.d.backend_knew(&sid(S1)), None, "改記不是後台回話");
+    assert_eq!(dir.d.backend_knew(&sid(S2)), None);
+    assert_eq!(dir.one(30, me()), p(1), "下一輪不綁回舊代號");
+    // 改記的寫得回檔
+    assert_eq!(dir.state().store.save_if_dirty(&file, 40), None);
+    assert_eq!(PartnerStore::load(&file, 50).0.get(S1), on(&p(1)).as_deref());
+}
+
+#[test]
+fn _2479_c1_接替到暫時代號丟掉舊推斷_別段不動() {
     let dir = Dir::new();
     let target = dir.one(10, obs().with_session(S9).with_pid(9));
+    assert!(target.to_string().starts_with("t_"), "前提");
     dir.go(11, Vec::new());
+    // 舊的那一位記著兩段，已經寫進檔
     dir.backend(S1, &p(7));
+    dir.backend(S2, &p(7));
+    let work = tempfile::tempdir().unwrap();
+    let file = work.path().join("sessions.json");
+    assert_eq!(dir.state().store.save_if_dirty(&file, 15), None);
+    let me = || obs().with_session(S1).with_pid(2);
     assert!(dir.expect(SuccessorKey::Process(proc(2)), &target, 999));
-    assert_eq!(dir.one(20, obs().with_session(S1).with_pid(2)), target, "前提：接替成立");
-    assert_eq!(stored(&dir, S1), on(&p(7)));
-    assert_eq!(dir.owner(S1), Some(p(7)));
+    assert_eq!(dir.one(20, me()), target, "前提：接替成立");
+    assert_eq!(stored(&dir, S1), None, "暫時代號不寫，舊的那一筆丟掉");
+    assert_eq!(dir.owner(S1), Some(target.clone()));
+    assert_eq!(stored(&dir, S2), on(&p(7)), "別段不動");
+    assert_eq!(dir.one(30, me()), target, "下一輪不綁回舊代號");
+    assert_eq!(dir.one(40, obs().with_session(S2).with_pid(3)), p(7), "另一段照舊認得");
+    // 丟掉的結果寫得回檔
+    assert_eq!(dir.state().store.save_if_dirty(&file, 50), None);
+    let read = PartnerStore::load(&file, 60).0;
+    assert_eq!((read.get(S1), read.get(S2)), (None, on(&p(7)).as_deref()));
 }
 
 #[test]
 fn _2479_c1_declared四態_hold優先且過期解除() {
     let dir = Dir::new();
     let unsure = dir.one(10, obs().with_pid(1));
-    dir.state().loaded = (true, false);
+    dir.state().loaded = LoadState { complete: true, directory_file_missing: false };
     dir.backend(S1, &p(9));
     let ids = dir.go(20, vec![obs().with_pid(1), obs().with_term("t"), obs().with_session(S1).with_pid(3)]);
     assert_eq!((&ids[0], &ids[2]), (&unsure, &p(9)), "前提");
@@ -358,7 +400,7 @@ fn _2479_c1_declared不寫目錄() {
     assert!(dir.expect(SuccessorKey::Process(proc(2)), &id, 50), "前提：一筆會過期的宣告");
     {
         let mut st = dir.state();
-        st.loaded = (true, false);
+        st.loaded = LoadState { complete: true, directory_file_missing: false };
         st.dirty = false;
     }
     dir.notes();
