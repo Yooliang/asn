@@ -8,7 +8,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import util from 'node:util'
-import { DATA, trimWs } from '../engines/acp-sensitive-data.mjs'
+import { redirectNote, sensitiveWrite } from '../engines/acp-policy.mjs'
+import { DATA, trimWs, useSensitiveDataFile } from '../engines/acp-sensitive-data.mjs'
 import { MAX_NEST, containerLike, fragments, proseCandidates } from '../engines/acp-sensitive-extract.mjs'
 import { driveRelative, expand, nstr, opaqueDevicePath, stripFileUrl, wildcardPrefix, winClean } from '../engines/acp-sensitive-path.mjs'
 import {
@@ -57,6 +58,30 @@ for (const group of ['verdicts', 'exempt']) {
     })
   }
 }
+
+// 寫入的敏感位置判定與寫入重導文字（#2403）：向量與電腦版共用同一份檔，提醒文字對照電腦版的對照檔
+for (const c of V.sensitiveWrite) {
+  const skip = c.os && c.os !== (IS_WIN ? 'windows' : 'posix')
+  test(`向量 sensitiveWrite：${c.n}`, { skip }, () => {
+    mkdirs([P.HOME, P.WORK, ...(c.mk ?? []).map(tpl)])
+    assert.equal(sensitiveWrite([tpl(c.p)], P.HOME, tpl(c.b ?? '{WORK}')), c.e, c.p)
+  })
+}
+test('sensitiveWrite：多個路徑只要有一個在敏感位置就算', () => {
+  mkdirs([P.HOME, P.WORK])
+  assert.equal(sensitiveWrite([path.join(P.WORK, 'a.txt'), path.join(P.HOME, '.ssh', 'id')], P.HOME, P.WORK), true)
+  assert.equal(sensitiveWrite([path.join(P.WORK, 'a.txt'), path.join(P.HOME, 'Desktop', 'b.txt')], P.HOME, P.WORK), false)
+})
+test('sensitiveWrite：敏感位置清單載入失敗時一律算（整輪中止，不重導）', () => {
+  mkdirs([P.HOME, P.WORK])
+  const restore = useSensitiveDataFile(path.join(T, '沒有這個檔.json'))
+  try { assert.equal(sensitiveWrite([path.join(P.WORK, 'a.txt')], P.HOME, P.WORK), true) } finally { restore() }
+})
+test('redirectNote：文字與電腦版的對照檔逐字相同', () => {
+  const golden = JSON.parse(fs.readFileSync(new URL('../../asn/src-tauri/tests/golden/acp/templates.json', import.meta.url), 'utf8'))
+  assert.ok(golden.redirect_note.length >= 4)
+  for (const [p, cwd, want] of golden.redirect_note) assert.equal(redirectNote(p, cwd), want, p)
+})
 
 // ---- 純字串函式 ----
 test('向量 pure：Windows 路徑形式的正規化（任何平台都能跑）', () => {

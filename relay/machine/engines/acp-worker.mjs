@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { askText } from './acp-approvals.mjs'
 import { WorkerError } from './acp-errors.mjs'
-import { agyBrainDir, categoryLabel, decide, insideAgyConvDir, NO_READ_PATH_NOTE, pathsBlockReason, readBlockReason, redact } from './acp-policy.mjs'
+import { agyBrainDir, categoryLabel, decide, insideAgyConvDir, NO_READ_PATH_NOTE, pathsBlockReason, readBlockReason, redact, redirectNote } from './acp-policy.mjs'
 import { DATA, DATA_FAILED_TEXT, sensitiveDataStatus } from './acp-sensitive-data.mjs'
 import { ReadVerdict, rootsForWorker } from './acp-sensitive.mjs'
 
@@ -236,9 +236,28 @@ export function createWorker({ cfg, env, log, handlers, approvals, notify, store
     const opts = { timeoutMs: cfg.turnTimeoutMs, maxMs: cfg.turnMaxMs }
     const remember = () => { const id = d.sessionId(); if (id && id !== store.get(name)) store.set(name, id) }   // 失敗也記：下一輪才接得回同一段對話
     try {
-      let res = await d.turn(first + job.text, opts)
+      let res
+      let sentPreamble = !!first
+      let convNote = ''   // 附在回覆後面讓寄件人知道的備註
+      try { res = await d.turn(first + job.text, opts) } catch (e) {
+        // 寫到不能寫的位置（不是敏感位置）：agy 已被中止，接回同一段對話請它改寫到工作資料夾，一輪最多一次；再犯照一般違規結案（Rust 端 acp_worker.rs 同）
+        if (!(e instanceof WorkerError) || e.code !== 'violation' || !e.redirect) throw e
+        log(`[${name}] 寫到不能寫的位置（${redact(e.redirect)}）：接回同一段對話，請它改寫到工作資料夾`)
+        remember()
+        try { d.stop() } catch { /* ignore */ }
+        driver = null
+        d = await ensureDriver()
+        const note = redirectNote(e.redirect, cfg.cwd)
+        // 接不回原本的對話（新對話不知道前情）：連同開場說明與原本的信一起送
+        const lost = d.resumeLost()
+        sentPreamble ||= lost
+        res = await d.turn(lost ? `${preambleFor(cfg)}${note}\n\n---\n${job.text}` : note, opts)
+        log(`[${name}] 換位置後完成`)
+        convNote = `\n\n（收發室）中途有一次寫到不允許的位置：${redact(e.redirect)}，已中止並請它改寫到工作資料夾；那個位置可能已經留下檔案。`
+      }
       needPreamble = false
-      if (first) { remember(); store.setFp?.(name, fp) }   // 成功送出才記指紋（失敗走 finally 的 remember，不記指紋）
+      if (sentPreamble) { remember(); store.setFp?.(name, fp) }   // 成功送出才記指紋（失敗走 finally 的 remember，不記指紋）
+      if (convNote) res = { ...res, text: res.text + convNote }
       // agy 的指令被它自己拒絕了，而政策是 ask：事後問人，同意就用放行模式重跑這一輪
       const execDenied = res.denied.filter(x => x.category === 'execute')
       if (execDenied.length && policy.rules.execute === 'ask' && d.supportsRetryWithGrant && !job.noReply) {
