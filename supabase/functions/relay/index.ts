@@ -333,12 +333,12 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     return json(200, data);
   }
-  // 夥伴自己換頭像（#446）：規則同設備頭像。node 一律取自金鑰（body 裡不接受指定節點），只能改這台上名字對得上的夥伴；
+  // 夥伴自己換頭像（#446）：規則同設備頭像。node 一律取自金鑰（body 裡不接受指定節點），只能改這台上的夥伴（用夥伴編號或名字指定）；
   // 後台只認節點金鑰，同一台電腦上的視窗在伺服器看起來是同一個人（和寄信的 from_agent 一樣）。list 只帶 avatar_updated_at，圖用 partner_avatar 按需取（限同租戶）。
   if (action === "set_partner_avatar" && req.method === "POST") {
     const p = parseSetPartnerAvatar(await req.json().catch(() => null));
     if (!p.ok) return json(400, { error: p.error });
-    const { data, error } = await db.rpc("asn_relay_set_partner_avatar", { p_node: me.id, p_agent: p.agent, p_avatar: p.avatar });
+    const { data, error } = await db.rpc("asn_relay_set_partner_avatar", { p_node: me.id, p_agent: p.agent, p_avatar: p.avatar, ...(p.partner_id ? { p_partner_id: p.partner_id } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     const r = setReply(data);
     return json(r.status, r.body);
@@ -478,7 +478,7 @@ async function handle(req: Request): Promise<Response> {
   if (action === "waiting_notice" && req.method === "POST") {
     const p = parseWaitingNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_waiting_notice", { p_node: me.id, p_window: p.window, p_kind: p.kind, p_detail: p.detail, p_tool: p.tool });
+    const { data, error } = await db.rpc("asn_relay_waiting_notice", { p_node: me.id, p_window: p.window, p_kind: p.kind, p_detail: p.detail, p_tool: p.tool, ...(p.partner_id ? { p_partner_id: p.partner_id } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
@@ -538,7 +538,7 @@ async function handle(req: Request): Promise<Response> {
   if (action === "compact_notice" && req.method === "POST") {
     const p = parseCompactNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_compact_notice", { p_node: me.id, p_window: p.window, p_count: p.count, p_kind: p.kind, p_reason: p.reason, p_pct: p.pct });
+    const { data, error } = await db.rpc("asn_relay_compact_notice", { p_node: me.id, p_window: p.window, p_count: p.count, p_kind: p.kind, p_reason: p.reason, p_pct: p.pct, ...(p.partner_id ? { p_partner_id: p.partner_id } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });

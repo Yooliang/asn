@@ -1,6 +1,8 @@
 // 共用終端服務（mux）掛掉（#596 第 4 項）：驗證電腦端送來的內容。
 // 節點一律取自金鑰；這裡只收中斷的夥伴數和有沒有自動接回。文字固定在資料庫函式。
 // 夥伴數 0＝服務裡沒有夥伴（只通知「這台的終端服務停了」；舊的資料庫函式會回 bad_request，電腦端只記 log）。
+import { optionalPartnerId } from "./partners.ts";
+
 const COUNT_MAX = 100;
 
 export type MuxDownNotice = { count: number; resumed: boolean };
@@ -78,18 +80,22 @@ export async function handleMuxResumeNotice(
   return { status: 200, body: dropped.length ? { ...ok, dropped } : ok, bellTopics };
 }
 
-// 壓縮次數到了的交接通知（20261120200000_compact_notice.sql，#1852）：只收視窗名、壓縮次數、結果種類、額度原因與剩餘百分比。
+// 壓縮次數到了的交接通知（20261120200000_compact_notice.sql，#1852）：只收視窗名（或夥伴編號）、壓縮次數、結果種類、額度原因與剩餘百分比。
 // 文字固定在資料庫函式；視窗名資料庫會再清一次，這裡先擋掉空白、過長與控制字元。
 export const COMPACT_KINDS = ["auto", "remind_quota", "remind_unknown", "remind_off", "remind_failed"] as const;
 export type CompactKind = typeof COMPACT_KINDS[number];
-export type CompactNotice = { window: string; count: number; kind: CompactKind; reason: string | null; pct: number | null };
+/** window：有帶 partner_id 時可以是 null（資料庫用那位夥伴目前的名字）；partner_id：選填，沒帶就沒有這個鍵 */
+export type CompactNotice = { window: string | null; count: number; kind: CompactKind; reason: string | null; pct: number | null; partner_id?: string };
 
 export function parseCompactNotice(body: unknown): CompactNotice | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
-  const allowed = new Set(["window", "count", "kind", "reason", "pct"]);
+  const allowed = new Set(["window", "count", "kind", "reason", "pct", "partner_id"]);
   if (!Object.keys(b).every((k) => allowed.has(k))) return null;
-  if (typeof b.window !== "string" || b.window.trim().length < 1 || b.window.length > NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(b.window)) return null;
+  const partner = optionalPartnerId(b.partner_id);
+  if (partner === false) return null;
+  const window = typeof b.window === "string" && b.window.trim().length >= 1 && b.window.length <= NAME_MAX && !/[\u0000-\u001f\u007f-\u009f]/.test(b.window) ? b.window.trim() : null;
+  if (!window && !partner) return null;
   if (typeof b.count !== "number" || !Number.isInteger(b.count) || b.count < 1 || b.count > COUNT_MAX) return null;
   if (typeof b.kind !== "string" || !(COMPACT_KINDS as readonly string[]).includes(b.kind)) return null;
   const kind = b.kind as CompactKind;
@@ -99,5 +105,5 @@ export function parseCompactNotice(body: unknown): CompactNotice | null {
   if (kind === "remind_quota") {
     if (reason !== "5 小時" && reason !== "每週") return null;
   } else if (reason !== null) return null;
-  return { window: b.window.trim(), count: b.count, kind, reason: reason as string | null, pct: pct as number | null };
+  return { window, count: b.count, kind, reason: reason as string | null, pct: pct as number | null, ...(partner ? { partner_id: partner } : {}) };
 }
