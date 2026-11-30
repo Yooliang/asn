@@ -46,6 +46,7 @@ mod roster_notice;
 pub mod sys_alert;
 mod name_notice;
 mod names;
+mod partner_round;
 mod shared_names;
 pub use shared_names::SharedNames;
 
@@ -1451,7 +1452,9 @@ impl Core {
         if let Some(me) = self.cfg.respond.clone() {
             list.retain(|w| w.name != me);
             let st = self.respond_status();
-            list.insert(0, Window::claude(&me, Some(st.into()), "", 0, now, None));
+            let mut own = Window::claude(&me, Some(st.into()), "", 0, now, None);
+            own.worker_id = Some(partner_round::RESPOND_WORKER_ID.into());
+            list.insert(0, own);
             self.respond_sent = st.to_string();
             self.roster_at = now;
         }

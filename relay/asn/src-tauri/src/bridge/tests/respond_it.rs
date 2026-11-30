@@ -45,6 +45,15 @@ fn me_in(roster_body: &Value) -> Value {
     roster_body["agents"].as_array().unwrap().iter().find(|a| a["name"] == ME).cloned().expect("名單上有自動回信視窗")
 }
 
+/// #2479：自動回信視窗沒有對話、程序、終端可認，名單上要帶固定的穩定鍵
+#[tokio::test]
+async fn _2479_c2_自動回信視窗填回信常數() {
+    let h = respond_harness().await;
+    let me = h.core.roster.iter().find(|w| w.name == ME).expect("前提：名單上有自動回信視窗");
+    assert_eq!((me.pid, me.session_id.as_deref()), (0, None), "前提：沒有對話與程序可認");
+    assert_eq!(me.worker_id.as_deref(), Some("asn-respond"));
+}
+
 #[tokio::test]
 async fn 名單回報_自動回信視窗以_claude_引擎_idle_出現_同名的別的視窗讓位() {
     let h = respond_harness().await;
