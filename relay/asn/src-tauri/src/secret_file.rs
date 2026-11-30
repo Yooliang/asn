@@ -7,8 +7,8 @@
 //!   其他電腦系統（Linux）拿到 `None`，維持原樣（明文、權限 600）。
 //! - 核心邏輯都是「路徑＋`&dyn Aead`」的純函式，測試在任何平台都能用假的金鑰庫跑。
 //! - 檔案格式：[`PREFIX`]（`ak1:`，和設備金鑰同一個）＋金鑰庫加密後的位元組；各檔案用自己的 AAD，換成別的檔名或別的節點就解不開。
-//! - 讀到沒有前綴的舊檔（舊版存的明文）：照舊讀出，順手改存成加密的（寫成同資料夾的暫存檔、寫完同步、再換名蓋掉原檔，
-//!   原檔的明文不會留下）。節點金鑰改存不了：原檔一律不動、下次再試。登入資料加密本身失敗：移除沒加密的檔、這次只用記憶體裡的；
+//! - 讀到沒有加密前綴的檔：照樣讀出，順手改存成加密的（寫成同資料夾的暫存檔、寫完同步、再換名蓋掉原檔，
+//!   原檔的內容不會留下）。節點金鑰改存不了：原檔一律不動、下次再試。登入資料加密本身失敗：移除沒有加密前綴的檔、這次只用記憶體裡的；
 //!   加密成功但寫檔失敗：原檔保留、下次再試。log 只記失敗的步驟名稱。
 //! - 存新內容時加密失敗：回錯誤、不寫任何檔（和電腦版一致）；登入的新憑證由 auth 的 pending 留在記憶體，畫面提示「這次登入沒能保存」。
 //! - 節點金鑰解不開（金鑰庫裡的包裝金鑰不見了，例如備份還原到別支手機）：回明確的錯誤，畫面走「重新登入／重新配對」；
@@ -37,7 +37,7 @@ const NODE_KEY_WHAT: &str = "節點金鑰";
 const LOGIN_WHAT: &str = "登入資料";
 /// 加密失敗時 log 的結果說明（固定文字）
 const OUTCOME_REFUSED: &str = "沒有寫檔";
-const OUTCOME_DROPPED: &str = "沒加密的舊檔已移除，這次只留在記憶體";
+const OUTCOME_DROPPED: &str = "沒有加密前綴的檔已移除，這次只留在記憶體";
 const OUTCOME_KEPT: &str = "原檔保留，下次再試";
 /// 寫檔那一步（加密本身成功、寫進資料夾失敗）與認不得的失敗
 const STEP_WRITE: &str = "寫檔";
@@ -153,7 +153,7 @@ fn log_seal_fail(flag: &AtomicBool, what: &str, err: &str, outcome: &str) {
     }
 }
 
-/// 加密不了、又把沒加密的舊檔移除之後，這次程序還要用的內容（只在記憶體，程序結束就沒了）。以檔案路徑為鍵
+/// 加密不了、又把沒有加密前綴的檔移除之後，這次程序還要用的內容（只在記憶體，程序結束就沒了）。以檔案路徑為鍵
 static HELD: Mutex<Vec<(PathBuf, Vec<u8>)>> = Mutex::new(Vec::new());
 
 pub(crate) fn held_put(path: &Path, bytes: &[u8]) {
@@ -175,7 +175,7 @@ pub fn forget_held(path: &Path) {
     held_drop(path);
 }
 
-/// 沒加密的舊檔升級不了：刪檔和放進記憶體在同一把鎖裡做完（登出、存新值都要先拿同一把鎖，插不進中間）。
+/// 沒有加密前綴的檔升級不了：刪檔和放進記憶體在同一把鎖裡做完（登出、存新值都要先拿同一把鎖，插不進中間）。
 /// 刪之前再讀一次：讀不出來、內容和當初讀到的不同（中途有人寫了新的）、或已經是加密的，都不動、不放記憶體。
 /// 回 true＝真的刪了檔、內容已放進記憶體。`hook` 在「刪檔之後、放進記憶體之前」呼叫（測試用）
 fn drop_stale_plain(path: &Path, raw: &[u8], hook: &dyn Fn()) -> bool {
@@ -183,11 +183,17 @@ fn drop_stale_plain(path: &Path, raw: &[u8], hook: &dyn Fn()) -> bool {
     if raw.starts_with(PREFIX) {
         return false;
     }
-    if !std::fs::read(path).map(|cur| cur == raw && !cur.starts_with(PREFIX)).unwrap_or(false) {
-        return false;
+    match std::fs::read(path) {
+        Ok(cur) if cur == raw && !cur.starts_with(PREFIX) => {}
+        Ok(_) => return false,
+        Err(e) => {
+            // 只記原因代碼（錯誤種類的名稱），不帶路徑和系統回的原文
+            elog!("[ASN] 沒有加密前綴的檔讀不出來，不動它（原因：{:?}）", e.kind());
+            return false;
+        }
     }
     if std::fs::remove_file(path).is_err() {
-        elog!("[ASN] 沒加密的舊檔刪不掉");
+        elog!("[ASN] 沒有加密前綴的檔刪不掉");
         return false;
     }
     hook();
@@ -753,7 +759,7 @@ mod tests {
     }
 
     #[test]
-    fn 登入資料_加密失敗_舊的未加密檔移除_這次程序仍讀得到_登出後清掉() {
+    fn 登入資料_加密失敗_沒有加密前綴的檔移除_這次程序仍讀得到_登出後清掉() {
         let d = tempfile::tempdir().unwrap();
         let ks = Strict::default();
         ks.fail_seal.store(true, Ordering::SeqCst);
@@ -789,16 +795,20 @@ mod tests {
         std::fs::write(d.join("login.bin"), encode_login(&login())).unwrap();
         let st = store(d, &broken);
         let other = store(d, &Strict::default());
-        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<()>();
         std::thread::scope(|s| {
             s.spawn(move || {
-                rx.recv().unwrap();
+                go_rx.recv().unwrap();
+                ready_tx.send(()).unwrap();   // 告訴對方「我要動手了」，下一步就是搶鎖
                 act(other);
             });
-            // 給另一個執行緒時間去搶鎖：鎖有拿好的話，它會卡到這一輪結束
+            // 用通知對齊、不靠時間：另一邊說要動手之後，這一邊確認鎖還握在自己手上（沒放）；
+            // 鎖一直握到這一輪做完，另一邊的登出、存新值才進得來，結果就只有一種
             let hold = || {
-                tx.send(()).unwrap();
-                std::thread::sleep(std::time::Duration::from_millis(300));
+                go_tx.send(()).unwrap();
+                ready_rx.recv().unwrap();
+                assert!(matches!(SECRET_LOCK.try_lock(), Err(std::sync::TryLockError::WouldBlock)), "刪檔到放進記憶體之間，鎖不能放");
             };
             assert!(st.load_hooked(&|| {}, &hold).unwrap().unwrap() == login());
         });
@@ -874,6 +884,12 @@ mod tests {
         ks.fail_seal.store(true, Ordering::SeqCst);
         assert_eq!(store(d.path(), &ks).save(&login()).unwrap_err(), SEAL_REFUSED_MSG);
         assert_eq!(write_node_key(&d.path().join("n1.key"), "n1", KEY, Some(&ks)).unwrap_err(), SEAL_REFUSED_MSG);
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn 電腦版存不下來給畫面的話_固定這一句() {
+        assert_eq!(SEAL_REFUSED_MSG, "這台電腦暫時無法安全保存登入資料，請稍後再試");
     }
 
     #[test]

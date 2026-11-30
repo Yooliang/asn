@@ -56,7 +56,7 @@
       </div>
     </div>
     <relogin-bar variant="desk" :show="reloginBar.show" @login="goLogin" @dismiss="dismissReloginBar"></relogin-bar>
-    <asn-note v-if="reloginBar.notSaved" kind="warn" banner action-label="重新登入" @action="goLogin">{{ LOGIN_NOT_SAVED_TEXT }}</asn-note>
+    <asn-note v-if="reloginBar.notSavedShow" kind="warn" banner><template #action><asn-button level="text" @click="goLogin">{{ LOGIN_NOT_SAVED_ACTION }}</asn-button><asn-button level="text" @click="dismissNotSaved">{{ LOGIN_NOT_SAVED_DISMISS }}</asn-button></template>{{ LOGIN_NOT_SAVED_TEXT }}</asn-note>
     <roster-fail-bar :show="rosterFail.show" :retrying="rosterFail.retrying" @retry="retryRoster"></roster-fail-bar>
     <sys-alert-bar :show="sysAlert.show" :retrying="sysAlert.retrying" @retry="retrySysAlert"></sys-alert-bar>
     <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" @retry="retryPartnerSync"></partner-sync-bar>
