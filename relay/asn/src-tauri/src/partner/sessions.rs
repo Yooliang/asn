@@ -173,7 +173,7 @@ impl PartnerStore {
     /// 本機自己改記一筆：只動本機對話表，不算同步成功（[`Self::backend_knew`] 的前提不變）。
     /// 收的格式與回傳值同 [`Self::record`]
     pub fn record_local(&mut self, session_id: &str, partner_id: &str, now: u64) -> bool {
-        if!valid_session_id(session_id) || !valid_partner_id(partner_id) {
+        if !valid_session_id(session_id) || !valid_partner_id(partner_id) {
             return false;
         }
         let changed = match self.map.get_mut(session_id) {
