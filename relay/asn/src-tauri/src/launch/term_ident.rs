@@ -1,0 +1,171 @@
+//! 程序→終端（#2479）：給一個程序編號，認出它在終端對照表的哪一列。
+//!
+//! 只看三樣：包裝殼命令列裡的結束暗號、終端服務（或自己視窗）的程序編號與建立時間、中途有沒有別的代理程序。
+//! 不看標題、夥伴名或程序名來決定是哪一列。認不出來一律回 None，不猜。
+use super::{Session, TermService};
+use crate::bridge::procscan;
+use crate::launch::stuck_resume::PartnerRef;
+use crate::launch::switch::{self, Os, Proc};
+use crate::launch::wezterm::{Fs, Runner};
+use crate::partner::record::TermId;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// 從起點往上最多讀幾層的命令列找包裝殼
+const WRAPPER_DEPTH: usize = 8;
+
+/// 回「有工作階段紀錄的程序編號」清單的來源
+pub(super) type SessionPids = Arc<dyn Fn() -> Vec<u32> + Send + Sync>;
+
+/// 正式：讀本機 Claude 的工作階段檔（讀不到就是空清單，中途程序仍會靠引擎判斷擋下）。測試一律空的，不讀這台電腦真的記錄
+pub(super) fn default_session_pids() -> SessionPids {
+    Arc::new(|| {
+        #[cfg(not(test))]
+        {
+            let Some(dir) = crate::launch::console::sessions_dir() else { return Vec::new() };
+            let records = crate::launch::console::read_sessions(&dir);
+            records.iter().filter_map(|s| u32::try_from(s.get("pid")?.as_u64()?).ok()).collect()
+        }
+        #[cfg(test)]
+        {
+            Vec::new()
+        }
+    })
+}
+
+/// 只拿來算終端鍵的列資料：鍵的格式只在 [`PartnerRef::term_key`]，其他欄位留空
+fn key_row(s: &Session) -> PartnerRef {
+    PartnerRef { id: s.id.clone(), name: String::new(), session_id: String::new(), mux: s.window.mux, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: String::new() }
+}
+
+/// 這條命令列帶的包裝腳本：Windows 是 `-EncodedCommand` 解出來的字，Linux 是 `sh -c` 的腳本參數
+fn wrapper_script(line: &str) -> Option<String> {
+    if let Some(script) = switch::decoded_ps_command(line) {
+        return Some(script);
+    }
+    let mut args = switch::parse_cmdline(line).into_iter().skip(1);
+    if args.next()? != "-c" {
+        return None;
+    }
+    args.next()
+}
+
+/// 中途的這個程序是不是引擎，或是判不出來（執行環境程序而命令列讀不到）
+fn may_be_engine(os: &dyn Os, table: &[Proc], pid: u32) -> bool {
+    let args = os.cmdline(pid).map(|l| switch::parse_cmdline(&l)).unwrap_or_default();
+    table.iter().filter(|p| p.pid == pid).any(|p| procscan::engine_of_process(&p.name, &args).is_some() || (args.is_empty() && procscan::is_candidate_exe(&p.name)))
+}
+
+impl<R: Runner, F: Fs> TermService<R, F> {
+    /// 這個程序在對照表哪一列的窗格裡，回那一列的終端鍵。四條全成立才算：
+    /// 1. 往上（含自己）最多 [`WRAPPER_DEPTH`] 層內有包裝殼，腳本裡帶某一列的結束暗號（沒有暗號的列認不到）；
+    /// 2. 包裝殼更上面有那一列記的終端服務（或自己視窗）：程序編號與建立時間都相同；
+    /// 3. 起點與包裝殼之間（兩端不含）沒有引擎程序、沒有工作階段紀錄的程序、沒有判不出來的執行環境程序；
+    /// 4. 符合的列恰好一列。
+    ///
+    /// 只讀；讀程序時不持對照表的鎖
+    // 還沒有正式呼叫者：L1b／終端鍵小單接線後拿掉這一行
+    #[allow(dead_code)]
+    pub(crate) fn term_of_process(&self, os: &dyn Os, pid: u32) -> Option<TermId> {
+        let rows: Vec<(String, PartnerRef)> = {
+            let g = self.inner.lock().unwrap();
+            g.sessions.iter().filter_map(|s| Some((format!("[asn-exit {} ", s.exit_nonce.as_deref()?), key_row(s)))).collect()
+        };
+        if rows.is_empty() {
+            return None;
+        }
+        let table = os.processes();
+        let mut chain = vec![pid];
+        chain.extend(switch::ancestors(&table, pid));
+        let (at, hits) = chain.iter().take(WRAPPER_DEPTH + 1).enumerate().find_map(|(at, p)| {
+            let script = wrapper_script(&os.cmdline(*p)?)?;
+            let hits: Vec<&PartnerRef> = rows.iter().filter(|(marker, _)| script.contains(marker.as_str())).map(|(_, row)| row).collect();
+            (!hits.is_empty()).then_some((at, hits))
+        })?;
+        let between = chain.get(1..at).unwrap_or_default();
+        if !between.is_empty() {
+            let sessions = (self.session_pids)();
+            if between.iter().any(|p| sessions.contains(p) || may_be_engine(os, &table, *p)) {
+                return None;
+            }
+        }
+        let above = &chain[at + 1..];
+        let mut anchored = hits.into_iter().filter(|r| above.contains(&r.gui_pid) && os.started_ms(r.gui_pid) == r.started_ms);
+        let first = anchored.next()?;
+        if anchored.next().is_some() {
+            return None;
+        }
+        first.term_key()
+    }
+
+    /// 終端鍵現在是哪一列（回終端面板編號）。只看現行的列，暫時接不回的不算
+    // 還沒有正式呼叫者：L2a 接線後拿掉這一行
+    #[allow(dead_code)]
+    pub(crate) fn row_of_term(&self, term: &TermId) -> Option<String> {
+        let g = self.inner.lock().unwrap();
+        g.sessions.iter().find(|s| key_row(s).term_key().as_ref() == Some(term)).map(|s| s.id.clone())
+    }
+}
+
+/// 讀 `/proc` 的程序來源（非 Windows 用；`switch::RealOs` 在那邊讀不到程序表與命令列）。
+/// 判活與建立時間走 `heartbeat`。只讀：不關視窗、不結束程序
+pub(crate) struct ProcOs {
+    root: PathBuf,
+}
+
+impl ProcOs {
+    // 還沒有正式呼叫者：L2a 接線後拿掉這一行
+    #[allow(dead_code)]
+    pub(crate) fn new() -> Self {
+        Self::at(PathBuf::from("/proc"))
+    }
+
+    /// 根路徑可換（測試給假的資料夾）
+    pub(crate) fn at(root: PathBuf) -> Self {
+        Self { root }
+    }
+
+    fn read_proc(&self, pid: u32) -> Option<Proc> {
+        let dir = self.root.join(pid.to_string());
+        let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
+        // 程序名可能含空白和括號，所以從最後一個「)」之後切：第 2 欄是父程序
+        let ppid = stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()?;
+        // 程序名讀不到就留空：只影響引擎判斷，親子關係照用
+        let name = std::fs::read_to_string(dir.join("comm")).unwrap_or_default().trim().to_lowercase();
+        Some(Proc { pid, ppid, name })
+    }
+}
+
+impl Os for ProcOs {
+    /// 以 NUL 分隔的參數組回一條命令列，需要的加引號，`switch::parse_cmdline` 才拆得回原樣
+    fn cmdline(&self, pid: u32) -> Option<String> {
+        let raw = std::fs::read(self.root.join(pid.to_string()).join("cmdline")).ok()?;
+        let body = raw.strip_suffix(&[0]).unwrap_or(&raw);
+        if body.is_empty() {
+            return None;
+        }
+        let args: Vec<String> = body.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+        Some(crate::launch::local::win_cmdline(&args))
+    }
+    fn processes(&self) -> Vec<Proc> {
+        // 整個讀不到就是空表：呼叫端認不到任何程序（回 None），不會認錯
+        let Ok(entries) = std::fs::read_dir(&self.root) else { return Vec::new() };
+        entries.flatten().filter_map(|e| self.read_proc(e.file_name().to_str()?.parse().ok()?)).collect()
+    }
+    fn alive(&self, pid: u32) -> bool {
+        crate::heartbeat::pid_alive(pid)
+    }
+    fn started_ms(&self, pid: u32) -> Option<u64> {
+        crate::heartbeat::process_started_ms(pid)
+    }
+    fn close_window(&self, _pid: u32) -> bool {
+        false
+    }
+    fn terminate(&self, _pid: u32) -> Result<(), String> {
+        Err("這個程序來源只讀，不結束程序".into())
+    }
+}
+
+#[cfg(test)]
+#[path = "term_ident_tests.rs"]
+mod tests;
