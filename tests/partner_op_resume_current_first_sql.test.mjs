@@ -1,6 +1,6 @@
 // #2579 喚醒挑夥伴：現在叫這個名字的那一筆要贏過只在舊名紀錄裡叫過的那一筆（20261129800000_partner_op_resume_current_first.sql）。
 // 靜態：新本體和上一版只差排序那一行；回復檔本體逐字＝上一版；簽章、屬性、權限不變。
-// 實跑（pglite，沒裝就略過）：套全部 migration，夥伴資料由真的 asn_relay_partner_sync 產生（名字被讓出的那一筆 current_name 是空的、留一筆舊名紀錄）。
+// 實跑（pglite，沒裝就略過）：套 migration 到本支為止，夥伴資料由真的 asn_relay_partner_sync 產生（名字被讓出的那一筆 current_name 是空的、留一筆舊名紀錄）。
 import { track, keepUntilEnd, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -79,7 +79,8 @@ async function world() {
   if (!shared) {
     const db = keepUntilEnd(track(new PGlite()))
     await db.exec(SETUP)
-    for (const f of files) await db.exec(rd(fs.readFileSync(new URL(f, DIR), 'utf8')).replace(/create extension if not exists \w+[^;]*;/g, ''))
+    // 只套到本支為止：之後的 migration 改了這支函式的簽章，下面重套本支會多出同名的第二支
+    for (const f of files.filter(f => f <= F)) await db.exec(rd(fs.readFileSync(new URL(f, DIR), 'utf8')).replace(/create extension if not exists \w+[^;]*;/g, ''))
     await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y');
       insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');`)
     for (const [id, launcher] of [['P', null], ['H', '{"profiles":[{"id":"claude"}]}']]) {

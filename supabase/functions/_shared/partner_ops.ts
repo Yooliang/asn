@@ -43,20 +43,35 @@ const STATUS: Record<string, number> = {
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: partnerOpErrorText(code) } });
 
 export type PartnerOpRequest = {
-  node: string; name: string; op: (typeof PARTNER_OPS)[number];
+  node: string; name: string | null; partner_id?: string; op: (typeof PARTNER_OPS)[number];
   new_name: string | null; model: string | null; note: string | null;
 };
 
 const hasControl = (s: string) => /[\u0000-\u001f\u007f]/.test(s);
+const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
+
+// 目標怎麼指（管理視窗與封存共用）：夥伴編號（有帶的話資料庫以它為準）或視窗名字，至少要有一個。
+// 編號格式不對整筆拒收，不退回用名字。
+function parseTarget(name: unknown, partnerId: unknown): { name: string | null; partner_id: string | null } | null {
+  const pid = partnerId == null || partnerId === "" ? null : partnerId;
+  if (pid !== null && (typeof pid !== "string" || !PARTNER_ID_RE.test(pid))) return null;
+  const nameOk = typeof name === "string" && name.length >= 1 && name.length <= 80 && !hasControl(name);
+  if (pid === null && !nameOk) return null;
+  return { name: nameOk ? name : null, partner_id: pid };
+}
 
 // 第一層格式檢查（不查資料庫）；多餘的欄位一律丟掉，只有該動作用得到的欄位會留下
 export function parsePartnerOp(b: Json): PartnerOpRequest | { error: string } {
   if (!b || typeof b !== "object" || Array.isArray(b)) return { error: "bad_request" };
-  const { node, name, op } = b;
+  const { node, name, partner_id, op } = b;
   if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { error: "bad_request" };
-  if (typeof name !== "string" || name.length < 1 || name.length > 80 || hasControl(name)) return { error: "bad_request" };
+  const target = parseTarget(name, partner_id);
+  if (!target) return { error: "bad_request" };
   if (typeof op !== "string" || !(PARTNER_OPS as readonly string[]).includes(op)) return { error: "bad_request" };
-  const out: PartnerOpRequest = { node, name, op: op as PartnerOpRequest["op"], new_name: null, model: null, note: null };
+  const out: PartnerOpRequest = {
+    node, name: target.name, ...(target.partner_id ? { partner_id: target.partner_id } : {}),
+    op: op as PartnerOpRequest["op"], new_name: null, model: null, note: null,
+  };
   if (op === "rename") {
     if (typeof b.new_name !== "string" || !LAUNCH_NAME_RE.test(b.new_name) || isReservedSender(b.new_name)) return { error: "bad_name" }; // 寄件名保留字檢查（見 reserved_sender.ts）
     out.new_name = b.new_name;
@@ -91,6 +106,8 @@ export async function requestPartnerOp(deps: LaunchDeps, actor: string, raw: Jso
   const r = await call(deps, "asn_relay_partner_op", {
     p_actor: actor, p_signed_user: signedUser, p_node: req.node, p_name: req.name, p_op: req.op,
     p_new_name: req.new_name, p_model: req.model, p_note: req.note,
+    // 有帶才傳：只帶名字的要求，送給資料庫的參數和以前一樣
+    ...(req.partner_id ? { p_partner_id: req.partner_id } : {}),
   });
   if (isReply(r)) return r;
   await deps.ring(r.data.bell_topic);
@@ -158,18 +175,15 @@ export const PARTNER_OP_ACTIONS = new Set(["partner_op", "partner_ops", "partner
 // ---- 封存夥伴（讓那一位從名單消失；記在帳號層，見 migrations/20261023010000_partner_archive.sql）----
 // partner_archive：要本人簽章（沒簽章 401、不打資料庫），資料庫核對「呼叫節點與目標節點都是簽章者的」。
 // 以夥伴 ID 為鍵；沒有夥伴 ID 的退而用「節點＋名字」。不需要那台電腦在線，也不敲門鈴（只是記一筆旗標）。
-const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
 export type PartnerArchiveRequest = { node: string; name: string | null; partner_id: string | null; archived: boolean };
 export function parsePartnerArchive(b: Json): PartnerArchiveRequest | { error: string } {
   if (!b || typeof b !== "object" || Array.isArray(b)) return { error: "bad_request" };
   const { node, name, partner_id, archived } = b;
   if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { error: "bad_request" };
   if (typeof archived !== "boolean") return { error: "bad_request" };
-  const pid = partner_id == null || partner_id === "" ? null : partner_id;
-  if (pid !== null && (typeof pid !== "string" || !PARTNER_ID_RE.test(pid))) return { error: "bad_request" };
-  const nameOk = typeof name === "string" && name.length >= 1 && name.length <= 80 && !hasControl(name);
-  if (pid === null && !nameOk) return { error: "bad_request" };
-  return { node, name: nameOk ? name : null, partner_id: pid, archived };
+  const target = parseTarget(name, partner_id);
+  if (!target) return { error: "bad_request" };
+  return { node, ...target, archived };
 }
 export async function requestPartnerArchive(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null): Promise<Reply> {
   if (!signedUser) return fail("unauthorized");

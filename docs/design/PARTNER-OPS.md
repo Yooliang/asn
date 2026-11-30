@@ -68,6 +68,8 @@
 
 2 分鐘沒被取走自動標失敗（與 launches 同一個排程）。沒簽章一律 401（Edge Function 就擋）。
 
+**用夥伴編號指目標（#2479 B3，migration `20261130600000_partner_ops_partner_id.sql`）**：`partner_op` 可以帶 `partner_id`，帶了就以它為準、`name` 可以不帶也不看。它要是目標節點、同租戶的夥伴，目標名字取它目前的名字（目前沒有名字時，只有喚醒沿用 7 天內最後用的名字，其他動作 `not_found`），之後的檢查和只帶名字時同一套；忙碌另外也看同一個夥伴編號有沒有未完成的操作。只帶 `name` 照收，後台經 `relay.partner_resolve` 換成編號記在那一筆（喚醒以外只認目前的名字，換不到就是空的）。`partner_op_pending` 與 `partner_ops` 的每一筆多回 `partner_id`（可能是 null；只帶名字下令時它是下令當下照名字換到的）。喚醒只帶名字、沒有人現在叫這個名字而且不只一位在 7 天內用過時，挑最後用這個名字的那位（和寄信解析相同）。`partner_archive` 只帶名字時同樣經 `relay.partner_resolve`（只認目前的名字）。部署順序：migration → relay 函式。
+
 ## 三、內建收發室（Rust，`bridge/`）
 
 - 門鈴響或每輪輪詢時順便 `partner_op_pending`；後台回 404 就靜默停用到下次啟動（舊後台不壞）。
