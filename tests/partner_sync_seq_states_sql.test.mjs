@@ -22,7 +22,7 @@ const body = sql => {
 }
 const code = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n')
 
-test('靜態：版本號沒撞；只換同步函式一支；回復檔逐字＝上一版', () => {
+test('靜態：版本號沒撞；只換同步函式一支、只加一欄一索引；回復檔逐字＝上一版', () => {
   assert.equal(files.filter(f => f.startsWith('20261130800000_')).length, 1)
   const defines = files.filter(f => f < F && read(f).toLowerCase().includes(`create or replace function ${CORE}(`))
   assert.equal(defines.at(-1), PREVIOUS, '本張之前最後一次定義')
@@ -31,8 +31,13 @@ test('靜態：版本號沒撞；只換同步函式一支；回復檔逐字＝�
     assert.match(sql, /^begin;$/m)
     assert.match(sql, /^commit;$/m)
     assert.equal(code(sql).match(/create or replace function/gi).length, 1)
-    assert.doesNotMatch(code(sql), /alter table|drop |truncate|grant |revoke /i)
+    assert.doesNotMatch(code(sql), /drop |truncate|grant |revoke /i)
   }
+  assert.deepEqual(code(mig).match(/^(alter table|create (unique )?index).*$/gim), [
+    'alter table relay.partners add column if not exists new_key text;',
+    'create unique index if not exists partners_node_new_key_uidx on relay.partners (node, new_key) where new_key is not null;',
+  ])
+  assert.doesNotMatch(code(down), /alter table|create (unique )?index/i, '欄位與索引保留')
   const head = sql => body(sql).split(/as \$function\$/i)[0]
   assert.equal(head(mig), head(read(PREVIOUS)), '簽章與屬性同上一版')
   const deletes = sql => body(sql).match(/delete from [a-z_.]+/gi)
@@ -47,6 +52,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'bbbbbbbb-0000-0000-0000
 const PC = 'wrk9b2', PH = 'phn1a1', OTHER = 'qqq3c4'
 const P = n => `p_${String(n).padStart(20, '0')}`
 const S = n => `sess-${String(n).padStart(4, '0')}-aaaa`
+const K = n => `t_${String(n).padStart(20, '0')}`
 
 async function boot(include = f => f <= F) {
   const db = track(new PGlite())
@@ -112,6 +118,7 @@ test('不帶 seq：回應、夥伴、對話紀錄、舊名在套用前後相同�
     await send('改名', [old('丙', 3), old('乙', 2)])
     await send('新視窗在前、舊視窗改用別名', [old('丙', 4), old('丁', 3)])
     await send('亂填 new_partner', [{ ...old('丁', 5), new_partner: true }, { ...old('戊'), new_partner: '亂填' }])
+    await send('帶去重鑰匙與亂填的鑰匙', [{ ...old('戊'), new_partner: true, new_key: K(1) }, { ...old('己'), new_partner: true, new_key: K(1) }, { ...old('丁', 5), new_key: '亂填' }])
     await send('沒有對話編號重送', [old('戊'), old('己')])
     await send('同名跳過與讓出', [old('重', 6), old('重', 7), { released: true, session_id: S(2) }, old('', 5)])
     // 目前對話那一段紀錄已結束的夥伴帶宣告
@@ -318,6 +325,166 @@ test('重開只做在認得的宣告：同一批別人宣告、宣告不認得�
   }
 })
 
+// ── 去重鑰匙（new_key）──
+// 確定是新的、帶鑰匙的一筆
+const fresh = (seq, name, key, s) => e(seq, name, s, { new_partner: true, new_key: K(key) })
+const keyOf = async (db, id) => (await rows(db, `select new_key from relay.partners where partner_id = $1`, [id]))[0].new_key
+// 整份資料（時間不比）：用來斷言「什麼都沒改」
+const everything = async db => ({
+  partners: await rows(db, `select partner_id, node, current_name, current_session, new_key from relay.partners order by partner_id`),
+  names: await rows(db, `select partner_id, name from relay.partner_names order by 1, 2`),
+  sessions: await rows(db, `select partner_id, session_id, ended_at is null as open from relay.partner_sessions order by 1, 2`),
+})
+
+test('沒有對話編號的列連送兩次只有一位；名字只在第一次讓出', { skip }, async () => {
+  const db = await boot()
+  const A = first(await sync(db, [old('成員')]))
+  const B = ids(await sync(db, [fresh(0, '成員', 1)]))[0]
+  assert.ok(B !== A)
+  assert.equal(await keyOf(db, B), K(1))
+  const once = await everything(db)
+  for (const again of [2, 3]) {
+    assert.equal(ids(await sync(db, [fresh(0, '成員', 1)]))[0], B, `第 ${again} 次`)
+    assert.deepEqual(await everything(db), once, `第 ${again} 次`)
+  }
+  assert.equal(await count(db), 2)
+  // 之後宣告編號：照常是同一位，鑰匙留著
+  assert.equal(ids(await sync(db, [e(0, '成員', null, { partner_id: B, new_key: K(1) })]))[0], B)
+  assert.deepEqual([await count(db), await keyOf(db, B)], [2, K(1)])
+})
+
+test('靠鑰匙認回：名字掛在別位身上就不改名、不讓任何人讓出；沒人用就照改名記下', { skip }, async () => {
+  const db = await boot()
+  const X = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+  const Y = first(await sync(db, [old('乙')]))
+  const before = await everything(db)
+  assert.equal(ids(await sync(db, [fresh(0, '乙', 1)]))[0], X)
+  assert.deepEqual(await everything(db), before)
+  assert.equal(ids(await sync(db, [fresh(0, '丙', 1)]))[0], X)
+  assert.deepEqual([await nameOf(db, X), await oldNames(db, X), await nameOf(db, Y), await oldNames(db, Y)], ['丙', ['甲'], '乙', []])
+  // 名字被別位拿走（自己現在沒有名字）之後重送：不搶回
+  const Z = ids(await sync(db, [e(0, '丙', 7)]))[0]
+  const taken = await everything(db)
+  assert.equal(ids(await sync(db, [fresh(0, '丙', 1)]))[0], X)
+  assert.deepEqual(await everything(db), taken)
+  assert.deepEqual([await nameOf(db, X), await nameOf(db, Z)], [null, '丙'])
+})
+
+test('靠鑰匙認回之後帶了對話編號：同一位記下對話，之後用對話認得', { skip }, async () => {
+  const db = await boot()
+  const X = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+  assert.equal(ids(await sync(db, [fresh(0, '甲', 1, 3)]))[0], X)
+  assert.deepEqual(await row(db, X), { current_name: '甲', current_session: S(3) })
+  assert.deepEqual(await history(db, X), [{ session_id: S(3), open: true }])
+  assert.equal(ids(await sync(db, [e(0, '乙', 3)]))[0], X)
+  assert.equal(await count(db), 1)
+})
+
+test('對話認到別位時以對話為準：鑰匙不搬、原持有者不動', { skip }, async () => {
+  const db = await boot()
+  const X = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+  const Z = first(await sync(db, [old('乙', 5)]))
+  assert.equal(ids(await sync(db, [fresh(0, '乙', 1, 5)]))[0], Z)
+  assert.deepEqual([await keyOf(db, X), await keyOf(db, Z), await nameOf(db, X), await count(db)], [K(1), null, '甲', 2])
+})
+
+test('本批已被別列認走（宣告或對話）的那一位，不用鑰匙給第二列；鑰匙仍只屬於原本那位', { skip }, async () => {
+  for (const claimed of [true, false]) {
+    for (const reverse of [false, true]) {
+      const db = await boot()
+      const X = ids(await sync(db, [fresh(0, '甲', 1, 3)]))[0]
+      const owner = claimed ? e(0, '甲', null, { partner_id: X }) : e(0, '甲', 3)
+      const batch = [owner, fresh(1, '乙', 1)]
+      const got = ids(await sync(db, reverse ? [...batch].reverse() : batch))
+      const tag = `claimed=${claimed} reverse=${reverse}`
+      assert.equal(got[0], X, tag)
+      assert.ok(got[1] && got[1] !== X, tag)
+      assert.deepEqual([await keyOf(db, X), await keyOf(db, got[1]), await nameOf(db, X), await nameOf(db, got[1])], [K(1), null, '甲', '乙'], tag)
+    }
+  }
+})
+
+test('同一批兩列帶同一把鑰匙：整組跳過、什麼都不寫，其他列照常；不是確定新的列不算', { skip }, async () => {
+  const db = await boot()
+  const X = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+  await sync(db, [old('乙')])
+  const before = await everything(db)
+  const r = await sync(db, [fresh(0, '乙', 1), fresh(1, '甲', 1), fresh(2, '丙', 2), fresh(3, '丁', 2)])
+  assert.deepEqual(r, { partners: [] })
+  assert.deepEqual(await everything(db), before)
+  const mixed = ids(await sync(db, [fresh(0, '甲', 1), e(1, '戊', null, { new_key: K(1) }), fresh(2, '己', 3), fresh(3, '庚', 3)]))
+  assert.deepEqual(Object.keys(mixed), ['0', '1'])
+  assert.equal(mixed[0], X)
+  assert.ok(mixed[1] !== X)
+})
+
+test('鑰匙只在確定是新的列上有作用；不帶 seq 的請求不看也不存', { skip }, async () => {
+  for (const extra of [{ new_key: K(1) }, { new_partner: false, new_key: K(1) }]) {
+    const db = await boot()
+    const a = ids(await sync(db, [e(0, '甲', null, extra)]))[0]
+    const b = ids(await sync(db, [e(0, '甲', null, extra)]))[0]
+    assert.ok(a !== b, JSON.stringify(extra))
+    assert.deepEqual([await keyOf(db, a), await keyOf(db, b)], [null, null])
+  }
+  const db = await boot()
+  const X = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+  const Y = first(await sync(db, [{ ...old('乙'), new_partner: true, new_key: K(1) }]))
+  assert.ok(Y !== X)
+  assert.equal(await keyOf(db, Y), null)
+})
+
+test('鑰匙按節點分開：別台同一把鑰匙是另一位', { skip }, async () => {
+  const db = await boot()
+  const a = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+  const b = ids(await sync(db, [fresh(0, '甲', 1)], PH))[0]
+  assert.ok(a !== b)
+  assert.deepEqual([await keyOf(db, a), await keyOf(db, b)], [K(1), K(1)])
+  assert.equal(ids(await sync(db, [fresh(0, '甲', 1)], PH))[0], b)
+  await assert.rejects(db.query(`update relay.partners set node = $2, current_name = null where partner_id = $1`, [b, PC]), /partners_node_new_key_uidx/, '同一台一把鑰匙只准一位')
+})
+
+test('鑰匙格式不對只丟那一筆，不讓任何夥伴讓出名字', { skip }, async () => {
+  const db = await boot()
+  const A = first(await sync(db, [old('甲', 1)]))
+  const bad = [P(1), 't_' + 'a'.repeat(19), 't_' + 'a'.repeat(21), 't_' + 'A'.repeat(20), 't_' + 'g'.repeat(20), '', 7, null]
+  for (const new_key of bad) {
+    for (const new_partner of [true, false]) {
+      const tag = `${JSON.stringify(new_key)} ${new_partner}`
+      const r = await sync(db, [e(99, '好'), e(1, '壞', 1, { new_partner, new_key })])
+      assert.deepEqual([r.partners.map(p => p.seq), r.dropped], [[99], ['壞']], tag)
+      assert.deepEqual(await row(db, A), { current_name: '甲', current_session: S(1) }, tag)
+    }
+  }
+})
+
+test('鑰匙已發過的那一列先處理：舊視窗改名、新視窗用舊名，不論先後群組成員都跟著舊夥伴', { skip }, async () => {
+  for (const reverse of [false, true]) {
+    const db = await boot()
+    const X = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+    await db.query(`insert into relay.rooms(id, tenant_id, name, created_by) values ('room1', $1, '群', $2)`, [T1, `${PH}~sender`])
+    await db.query(`insert into relay.room_members(room_id, member, display_name, role) values ('room1', $1, '甲', 'member')`, [`${PC}~甲`])
+    const batch = [fresh(0, '甲', 2), fresh(1, '乙', 1)]
+    const got = ids(await sync(db, reverse ? [...batch].reverse() : batch))
+    assert.equal(got[1], X, `reverse=${reverse}`)
+    assert.deepEqual([await nameOf(db, X), await nameOf(db, got[0])], ['乙', '甲'])
+    assert.deepEqual(await rows(db, `select member from relay.room_members where room_id = 'room1'`), [{ member: `${PC}~乙` }])
+  }
+})
+
+test('清理照舊：太久沒回報的夥伴整筆刪掉，鑰匙一起消失，之後同一把鑰匙發新的一位', { skip }, async () => {
+  const db = await boot()
+  const X = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+  const purge = (await rows(db, `select command from cron.job where command like '%delete from relay.partners %'`))[0].command
+  await db.exec(purge)
+  assert.equal(await count(db), 1, '前提：剛回報的不刪')
+  await db.query(`update relay.partners set updated_at = now() - interval '181 days'`)
+  await db.exec(purge)
+  assert.equal(await count(db), 0)
+  const Y = ids(await sync(db, [fresh(0, '甲', 1)]))[0]
+  assert.ok(Y !== X)
+  assert.equal(await keyOf(db, Y), K(1))
+})
+
 test('權限與簽章：仍只有一支、只有同一批角色能叫', { skip }, async () => {
   const acl = async db => rows(db, `select pg_get_function_identity_arguments(oid) args, prosecdef, proconfig::text config, proacl::text acl
     from pg_proc where proname = 'asn_relay_partner_sync_core'`)
@@ -331,15 +498,19 @@ test('權限與簽章：仍只有一支、只有同一批角色能叫', { skip }
   }
 })
 
-test('回復檔實跑：照上一版認人、回應沒有 seq；可再套回；migration 重跑不出錯', { skip }, async () => {
+test('回復檔實跑：照上一版認人、回應沒有 seq；欄位與鑰匙保留；可再套回；migration 重跑不出錯', { skip }, async () => {
   const db = await boot()
   const A = first(await sync(db, [old('甲', 1)]))
+  const X = ids(await sync(db, [fresh(0, '乙', 1)]))[0]
   await db.exec(down)
   const r = await sync(db, [e(0, '甲', 2)])
   assert.deepEqual(r, { partners: [{ name: '甲', partner_id: A }] })
+  await sync(db, [fresh(0, '丙', 2)])
+  assert.deepEqual(await rows(db, `select partner_id from relay.partners where new_key is not null`), [{ partner_id: X }])
   await db.exec(mig)
   await db.exec(mig)
   assert.ok(ids(await sync(db, [e(0, '甲', 3)]))[0] !== A)
+  assert.equal(ids(await sync(db, [fresh(0, '乙', 1)]))[0], X)
 })
 
 closeAtEnd()

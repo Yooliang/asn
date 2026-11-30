@@ -1,21 +1,31 @@
--- #2479 B7（第一部分）夥伴編號同步收序號與三態。只換 asn_relay_partner_sync_core 本體，簽章不變。
+-- #2479 B7（第一部分）夥伴編號同步收序號與三態。relay.partners 多一欄 new_key 與它的唯一索引；
+-- 換 asn_relay_partner_sync_core 本體，簽章不變。
 --  1. 每個視窗可以多帶 seq（送出陣列的位置，0～99 的整數），回應 partners[] 原樣帶回。
 --     整份名單（過濾之前）只要有一筆帶 seq 這個鍵，這一次就是「新做法」；下面 2～6 只在新做法生效。
 --     新做法回應的 partners[] 每一列都有 seq：丟掉與跳過的列整列不回。
---  2. 缺 seq 或格式不對、new_partner 不是布林、new_partner 是 true 又帶格式合格的 partner_id：只丟那一筆（進 dropped）、其餘照收；
+--  2. 缺 seq 或格式不對、new_partner 不是布林、new_partner 是 true 又帶格式合格的 partner_id、
+--     帶了 new_key 但不是 t_ 加 20 個小寫十六進位字元：只丟那一筆（進 dropped）、其餘照收；
 --     這幾種不讓任何夥伴讓出名字（名字不合規則的那一筆照上一版讓出）。
---  3. 認人只用認得的宣告與對話，認不到就發新編號，不用名字認既有的夥伴。new_partner 是 true 和兩欄都沒帶，判法相同
---     （回應沒收到而重送時，同一段對話仍是同一位）。
+--  3. 認人只用認得的宣告與對話，認不到就發新編號，不用名字認既有的夥伴。
 --  4. 發新編號時名字還掛在另一位身上：走改名用的同一段，對方讓出名字、記成舊名（不刪列）。
---  5. 處理順序：認得的宣告 → 帶的對話在這台有紀錄的 → 其餘；同組照送來的順序。
+--  5. 處理順序：認得的宣告 → 帶的對話在這台有紀錄的 → 去重鑰匙已發過的 → 其餘；同組照送來的順序。
 --     同一輪裡舊視窗改名、新視窗用它的舊名時，舊的先改名，不論送來的先後。
 --  6. 清理對話紀錄時，宣告者自己那段已結束的紀錄重開。
--- 整份名單沒有任何一筆帶 seq 的呼叫，行為與上一版（20261130500000）相同（new_partner 不看）。
+--  7. new_key（用戶端的暫時代號）只當去重鑰匙，不是身分、不當收件地址；只在 new_partner 是 true 的列上有作用。
+--     回應沒收到而重送時：同一段對話照第 3 點認回；對話認不到（含沒有對話編號）而這台已經用同一把鑰匙發過，
+--     回那一位、不另發。靠鑰匙認回的那一位，這一列的名字掛在別位身上時不改名、不讓任何人讓出名字。
+--     本批已被別列認走的那一位不再用鑰匙給第二列。鑰匙只在發新編號時存下，同一台一把鑰匙只屬於一位。
+--     同一批兩列（new_partner 是 true）帶同一把鑰匙：整組跳過。
+-- 整份名單沒有任何一筆帶 seq 的呼叫，行為與上一版（20261130500000）相同（new_partner、new_key 不看）。
 -- 同名或同一段對話出現兩次的視窗照舊整組跳過（回應裡沒有它們的 seq，其他筆的 seq 不受影響）。
--- 結構不動：不改表、不刪任何既有資料列。security definer、search_path 照原函式，權限沿用（create or replace）。
+-- 結構只加可空欄位與部分唯一索引，套用時不轉換、不刪任何既有資料列。security definer、search_path 照原函式，權限沿用（create or replace）。
 -- 部署順序：先本 migration、再 relay 函式。
 -- 回復：supabase/sql/rollback/20261130800000_partner_sync_seq_states_down.sql（要在 20261130500000 的回復檔之前跑）
 begin;
+
+-- #2479 B7：去重鑰匙。舊列是空的；夥伴列被清理刪掉時一起消失
+alter table relay.partners add column if not exists new_key text;
+create unique index if not exists partners_node_new_key_uidx on relay.partners (node, new_key) where new_key is not null;
 
 -- asn_relay_partner_sync_core(text,jsonb)（原定義：20261130500000_roster_partner_id.sql）
 CREATE OR REPLACE FUNCTION public.asn_relay_partner_sync_core(p_node text, p_windows jsonb)
@@ -38,6 +48,10 @@ declare
   v_result jsonb;
   v_strict boolean;
   v_new boolean;
+  v_dup_keys text[];
+  v_used text[] := array[]::text[];
+  v_again boolean;
+  v_keep boolean;
 begin
   if not exists (select 1 from relay.nodes where id = p_node and status = 'active') then
     return jsonb_build_object('error', 'not_found');
@@ -48,10 +62,10 @@ begin
   -- #2479 B7：有任何一筆帶 seq 鍵＝新做法（看過濾之前的整份名單）
   v_strict := exists (select 1 from jsonb_array_elements(p_windows) a where jsonb_typeof(a) = 'object' and a ? 'seq');
   -- #2505：名字不合規則的那一筆只丟那一筆（規則與改之前相同），其餘照收；之後的處理都只看收下來的 p_windows
-  -- #2479 B7：新做法的 seq、new_partner 格式不對也只丟那一筆，但不讓出名字
+  -- #2479 B7：新做法的 seq、new_partner、new_key 格式不對也只丟那一筆，但不讓出名字
   select coalesce(jsonb_agg(c.v order by c.ord) filter (where c.reason is null), '[]'::jsonb),
          coalesce(jsonb_agg(case when jsonb_typeof(c.v->'name') = 'string' then left(c.v->>'name', 80) else '' end order by c.ord) filter (where c.reason is not null and c.reason <> 'released'), '[]'::jsonb),
-         coalesce(array_agg(distinct c.v->>'session_id') filter (where c.reason is not null and c.reason not in ('bad_seq', 'bad_new_partner', 'bad_declare')
+         coalesce(array_agg(distinct c.v->>'session_id') filter (where c.reason is not null and c.reason not in ('bad_seq', 'bad_new_partner', 'bad_declare', 'bad_new_key')
                     and jsonb_typeof(c.v) = 'object'
                     and jsonb_typeof(c.v->'session_id') = 'string' and (c.v->>'session_id') ~ '^[A-Za-z0-9_-]{8,80}$'), array[]::text[])
     into p_windows, v_dropped, v_released
@@ -64,6 +78,7 @@ begin
                       when v_strict and (jsonb_typeof(a.v->'seq') is distinct from 'number' or (a.v->>'seq') !~ '^([0-9]|[1-9][0-9])$') then 'bad_seq'
                       when v_strict and a.v ? 'new_partner' and jsonb_typeof(a.v->'new_partner') <> 'boolean' then 'bad_new_partner'
                       when v_strict and a.v->>'new_partner' = 'true' and (a.v->>'partner_id') ~ '^p_[0-9a-f]{20}$' then 'bad_declare'
+                      when v_strict and a.v ? 'new_key' and (jsonb_typeof(a.v->'new_key') is distinct from 'string' or (a.v->>'new_key') !~ '^t_[0-9a-f]{20}$') then 'bad_new_key'
                  end as reason
             from jsonb_array_elements(p_windows) with ordinality as a(v, ord)) c;
   -- dropped 最多 20 筆（依原順序）
@@ -103,6 +118,10 @@ begin
   select coalesce(array_agg(s.n), array[]::text[]) into v_dup_sess from (
     select a->>'session_id' as n from jsonb_array_elements(p_windows) a
     where (a->>'session_id') ~ '^[A-Za-z0-9_-]{8,80}$' group by 1 having count(*) > 1) s;
+  -- #2479 B7：確定是新的列裡，同一把去重鑰匙出現兩次的也整組不處理
+  select coalesce(array_agg(s.k), array[]::text[]) into v_dup_keys from (
+    select a->>'new_key' as k from jsonb_array_elements(p_windows) a
+    where v_strict and a->>'new_partner' = 'true' and a->>'new_key' is not null group by 1 having count(*) > 1) s;
 
   -- #2479 B2：認得的宣告。只認格式正確、整批只宣告一次、宣告它的視窗沒被規則 4 跳過、而且是呼叫節點夥伴的編號；其餘當沒宣告
   select coalesce(array_agg(c.pid), array[]::text[]) into v_claimed from (
@@ -119,16 +138,21 @@ begin
            case when (a->>'engine') ~ '^[a-z][a-z0-9_-]{0,19}$' then a->>'engine' end as engine,
            left(nullif(btrim(coalesce(a->>'model', '')), ''), 60) as model,
            case when (a->>'partner_id') = any(v_claimed) then a->>'partner_id' end as claim,
-           a->'seq' as seq
+           a->'seq' as seq,
+           case when v_strict and a->>'new_partner' = 'true' then a->>'new_key' end as new_key
     from jsonb_array_elements(p_windows) with ordinality as t(a, ord)
     -- 有認得宣告的先處理（它們的名字先定下來，沒宣告的才不會依名字接走）。
-    -- #2479 B7 新做法接著處理對話在這台有紀錄的（它們的改名先記下，新編號才拿名字）。沒有任何宣告、也不是新做法時就是原本的順序
+    -- #2479 B7 新做法接著處理對話在這台有紀錄的，再來是去重鑰匙已發過的（它們的改名先記下，新編號才拿名字；
+    -- 對話在鑰匙之前，鑰匙才看得到哪一位已被認走）。沒有任何宣告、也不是新做法時就是原本的順序
     order by coalesce((a->>'partner_id') = any(v_claimed), false) desc,
              (v_strict and exists (select 1 from relay.partner_sessions s join relay.partners p on p.partner_id = s.partner_id
                 where s.session_id = a->>'session_id' and p.node = p_node and p.partner_id <> all (v_claimed))) desc,
+             coalesce(v_strict and a->>'new_partner' = 'true' and exists (select 1 from relay.partners p
+                where p.node = p_node and p.new_key = a->>'new_key' and p.partner_id <> all (v_claimed)), false) desc,
              ord
   loop
-    if w.name = any(v_dup_names) or (w.sess is not null and w.sess = any(v_dup_sess)) then
+    if w.name = any(v_dup_names) or (w.sess is not null and w.sess = any(v_dup_sess))
+       or (w.new_key is not null and w.new_key = any(v_dup_keys)) then
       continue;
     end if;
     -- 規則 0：認得的宣告就是這位夥伴
@@ -141,6 +165,13 @@ begin
         where s.session_id = w.sess and p.node = p_node and p.partner_id <> all (v_claimed)
         -- 同節點有多位記著這段對話時：還沒結束的優先，其次結束時間最近的（最後持有的那位），再來才看更新時間
         order by s.ended_at desc nulls first, p.updated_at desc, p.partner_id limit 1;
+    end if;
+    -- #2479 B7：確定是新的、對話認不到：這台已經用同一把去重鑰匙發過就是那一位（本批已被認走的不算）
+    v_again := false;
+    if v_pid is null and w.new_key is not null then
+      select p.partner_id into v_pid from relay.partners p
+        where p.node = p_node and p.new_key = w.new_key and p.partner_id <> all (v_claimed || v_used);
+      v_again := v_pid is not null;
     end if;
     v_new := false;
     if v_pid is not null then
@@ -161,7 +192,12 @@ begin
 
     -- 這一位要拿這個名字（改名；新做法發新編號也是）：名字若還掛在另一位夥伴身上，讓出來並記成對方的舊名
     -- （不帶 seq 的新夥伴一定是沒有人掛著這個名字，不用讓）
-    if (v_new and v_strict) or (not v_new and v_p.current_name is distinct from w.name) then
+    -- #2479 B7：靠去重鑰匙認回的那一位，名字掛在別位身上就不改名、不讓任何人讓出
+    v_keep := false;
+    if v_again then
+      v_keep := coalesce(relay.partner_resolve(p_node, w.name, true), v_pid) <> v_pid;
+    end if;
+    if not v_keep and ((v_new and v_strict) or (not v_new and v_p.current_name is distinct from w.name)) then
       -- 舊名紀錄去重：已經有同一位的同一個舊名就更新時間，不再多插一筆
       -- #2558：同名有多列時只更新最新那一筆（否則同一個 now() 撞主鍵）
       with d as (
@@ -177,13 +213,15 @@ begin
     end if;
 
     if v_new then
-      insert into relay.partners (partner_id, tenant_id, node, current_name, current_session, engine, model)
-        values (v_pid, v_tenant, p_node, w.name, w.sess, w.engine, w.model);
+      -- 鑰匙已經掛在別位身上（本批被認走的那一位）就不存
+      insert into relay.partners (partner_id, tenant_id, node, current_name, current_session, engine, model, new_key)
+        values (v_pid, v_tenant, p_node, w.name, w.sess, w.engine, w.model,
+                case when not exists (select 1 from relay.partners p where p.node = p_node and p.new_key = w.new_key) then w.new_key end);
       if w.sess is not null then
         insert into relay.partner_sessions (partner_id, session_id) values (v_pid, w.sess);
       end if;
       v_p := null;
-    elsif v_p.current_name is distinct from w.name then
+    elsif not v_keep and v_p.current_name is distinct from w.name then
       if v_p.current_name is not null then
         update relay.partner_names set renamed_at = now() where partner_id = v_pid and name = v_p.current_name
           and renamed_at = (select max(m.renamed_at) from relay.partner_names m where m.partner_id = v_pid and m.name = v_p.current_name);
@@ -227,6 +265,7 @@ begin
         and (engine is distinct from coalesce(w.engine, engine) or model is distinct from coalesce(w.model, model)
              or updated_at < now() - interval '1 minute');
 
+    v_used := v_used || v_pid;
     v_out := v_out || jsonb_build_array(jsonb_build_object('name', w.name, 'partner_id', v_pid)
       || case when w.seq is null then '{}'::jsonb else jsonb_build_object('seq', w.seq) end);
   end loop;

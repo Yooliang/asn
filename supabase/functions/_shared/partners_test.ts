@@ -275,6 +275,28 @@ Deno.test("#2479 B7 新做法回應每列都有 seq：混合批次送給資料�
   assertEquals(calls[1].p_windows, []);
 });
 
+const B7_KEY = "t_" + "b".repeat(20);
+
+Deno.test("#2479 B7 new_key：新做法格式對的原樣轉；不帶 seq 的名單不看也不轉（亂填也照收）", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const rpc: RpcFn = (_fn, args) => { calls.push(args); return Promise.resolve({ data: { partners: [] }, error: null }); };
+  await handlePartnerSync({ rpc }, { id: "H" }, { windows: [{ seq: 0, name: "甲", new_partner: true, new_key: B7_KEY }, { seq: 1, name: "乙", new_key: B7_KEY }] });
+  assertEquals((calls[0].p_windows as Record<string, unknown>[]).map((w) => [w.seq, w.new_key]), [[0, B7_KEY], [1, B7_KEY]]);
+  const r = await handlePartnerSync({ rpc }, { id: "H" }, { windows: [{ name: "甲", new_partner: true, new_key: B7_KEY }, { name: "乙", new_key: "亂填" }] });
+  assertEquals(r.body, { ok: true, partners: [] });
+  assertEquals((calls[1].p_windows as Record<string, unknown>[]).map((w) => "new_key" in w), [false, false]);
+});
+
+Deno.test("#2479 B7 new_key 格式不對：只丟那一筆、不讓出名字", () => {
+  const bad = ["p_" + "a".repeat(20), "t_" + "a".repeat(19), "t_" + "a".repeat(21), "t_" + "A".repeat(20), "t_" + "g".repeat(20), "", 7, null];
+  for (const new_key of bad) {
+    for (const new_partner of [true, false]) {
+      const r = parsePartnerSync({ windows: [{ seq: 0, name: "好" }, { seq: 1, name: "壞", session_id: S1, new_partner, new_key }] })!;
+      assertEquals([r.windows.map((w) => w.seq), r.dropped, r.released], [[0], ["壞"], []], JSON.stringify([new_key, new_partner]));
+    }
+  }
+});
+
 Deno.test("#2479 B7 decidePartner：帶 seq 時名字相同不算同一位；宣告與 session 照舊認得", () => {
   const list = [rec("p1", "甲", S1)];
   assertEquals(decidePartner(list, { name: "甲", session: S2, seq: 0 }), { kind: "new" });

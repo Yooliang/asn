@@ -4,6 +4,7 @@
 //   #2479 B2：視窗可以多帶 partner_id 宣告自己是哪位夥伴；資料庫認得（是這台的、整批只宣告一次）就以它為準，否則照上面的規則。
 //   #2479 B7：視窗可以多帶 seq（送出陣列的位置），回應 partners[] 原樣帶回；名單裡有一筆帶 seq＝新做法：不用名字認既有的夥伴
 //   （只認宣告與 session，認不到發新編號），可多帶 new_partner: true 表示確定是新夥伴。不帶 seq 的名單行為不變。
+//   new_key（用戶端的暫時代號）只當去重鑰匙：new_partner: true 的列重送時，資料庫認出同一把鑰匙就回同一位，不另發。
 // 這個檔案做：格式整理（先擋掉、少打一次資料庫）、錯誤對應、以及規則的純函式版（decidePartner，測試用來釘住規則，
 // 與 SQL 逐項對照；SQL 本身另有 tests/partner_id_pglite.test.mjs 實跑）。
 import type { AuthUser } from "./account.ts";
@@ -33,6 +34,8 @@ export interface PartnerWindow {
   seq?: number;
   /** #2479 B7：確定是新夥伴；只有新做法、而且是 true 時才有這個鍵 */
   new_partner?: true;
+  /** #2479 B7：去重鑰匙（用戶端的暫時代號），不是身分、不當收件地址；只有新做法才有 */
+  new_key?: string;
 }
 
 /** 被丟掉的名字最多回幾筆、每筆最多幾字（與資料庫 asn_relay_partner_sync_core 的 dropped 相同） */
@@ -46,7 +49,7 @@ export const DROPPED_NAME_MAX = 80;
  * 同名的新視窗才不會被當成「同名＝同一位」接走它的編號（#2507 二審）。不帶或格式不對＝不記。
  * session／引擎／模型／夥伴編號格式不對只當沒帶。保留的寄件名不收但不算 dropped（既有行為）
  * #2479 B7：名單裡（過濾之前）有一筆帶 seq 鍵＝新做法，序號與三態格式不對的那一筆只丟那一筆、不記 released（規則見 badSeqOrState，
- * 與資料庫相同）。不是新做法時 new_partner 不看、不轉給資料庫
+ * 與資料庫相同）。不是新做法時 new_partner、new_key 不看、不轉給資料庫
  */
 export function parsePartnerSync(b: unknown, nodeId: string | null = null): { windows: PartnerWindow[]; dropped: string[]; released: string[] } | null {
   if (!b || typeof b !== "object") return null;
@@ -77,6 +80,7 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
       ...(typeof o.partner_id === "string" && PARTNER_ID_RE.test(o.partner_id) ? { partner_id: o.partner_id } : {}),
       ...(strict ? { seq: o.seq as number } : {}),
       ...(strict && o.new_partner === true ? { new_partner: true as const } : {}),
+      ...(strict && typeof o.new_key === "string" ? { new_key: o.new_key } : {}),
     });
   }
   // 收下的條目裡也有的對話編號以收下的為準，不讓出
@@ -84,9 +88,10 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
   return { windows: out, dropped, released: [...released].filter((s) => !kept.has(s)) };
 }
 
-/** #2479 B7 新做法一筆的格式不對：seq 缺或不是 0～SEQ_MAX 的整數；new_partner 不是布林；new_partner 是 true 又帶合格的 partner_id */
+/** #2479 B7 新做法一筆的格式不對：seq 缺或不是 0～SEQ_MAX 的整數；帶了 new_key 但格式不對；new_partner 不是布林；new_partner 是 true 又帶合格的 partner_id */
 function badSeqOrState(o: Record<string, unknown>): boolean {
   if (typeof o.seq !== "number" || !Number.isInteger(o.seq) || o.seq < 0 || o.seq > SEQ_MAX) return true;
+  if ("new_key" in o && !(typeof o.new_key === "string" && NEW_KEY_RE.test(o.new_key))) return true;
   if (!("new_partner" in o)) return false;
   if (typeof o.new_partner !== "boolean") return true;
   return o.new_partner && typeof o.partner_id === "string" && PARTNER_ID_RE.test(o.partner_id);
@@ -135,6 +140,8 @@ export async function handlePartnerSync(
 // ---- 第二期（#153）：指定接班、列出可被接班的夥伴。兩個動作都要本人簽章（x-asn-user）：節點金鑰 AI 視窗也拿得到，
 // 但登入憑證只在 ASN 的 Rust 端，所以 AI 沒辦法替人把夥伴 ID 搬來搬去，也讀不到夥伴清單。
 export const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
+/** #2479 B7：去重鑰匙（用戶端的暫時代號）的格式，與資料庫相同 */
+export const NEW_KEY_RE = /^t_[0-9a-f]{20}$/;
 const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 
 /** 請求裡選填的夥伴編號：沒帶（沒有、null、空字串）回 null；格式對回編號；其他回 false（呼叫端整筆拒收，不退回用名字） */
@@ -229,7 +236,7 @@ export type Decision =
  * 一個視窗（name、session）對上同一節點現有夥伴，依 #109 規則判斷；dupName＝同台同時有兩個同名。
  * partners 是這個節點的夥伴；w.partnerId＝視窗宣告的夥伴編號（#2479 B2），在裡面就以它為準。
  * claimed＝同一批裡認得的宣告（整批只宣告一次的）：沒宣告的視窗不用 session 拿走它們。
- * w.seq 有值＝新做法（#2479 B7）：宣告與 session 都認不到就是新夥伴，不看名字。
+ * w.seq 有值＝新做法（#2479 B7）：宣告與 session 都認不到就是新夥伴，不看名字。去重鑰匙（new_key）不在這個純函式版裡。
  */
 export function decidePartner(
   partners: PartnerRec[],

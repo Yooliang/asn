@@ -2,6 +2,8 @@
 -- 順序：要退到更早的版本時，本檔最先跑，再跑 20261130500000 的回復檔。relay 函式不必先換
 --   （回復後的函式不看 seq、new_partner，回應沒有 seq，照上一版的規則認人）。
 -- 資料不動：本張生效期間發的新編號、讓出的名字（舊名紀錄還在）、重開的對話紀錄，回復後維持原狀。
+-- relay.partners 的 new_key 欄與 partners_node_new_key_uidx 索引保留（不刪資料）：回復後的函式不讀也不寫，
+--   新夥伴那一欄是空的；再套一次本張 migration 照常（欄位與索引已存在就跳過），之前存下的鑰匙繼續有效。
 begin;
 
 -- asn_relay_partner_sync_core(text,jsonb)（原定義：20261130500000_roster_partner_id.sql）
