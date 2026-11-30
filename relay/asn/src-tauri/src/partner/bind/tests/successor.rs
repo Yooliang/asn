@@ -89,6 +89,109 @@ fn _2479_c1_接替_t記別名_p只改綁() {
 }
 
 #[test]
+fn _2479_c1_接替原代號靠終端找回_限引擎相同的暫時代號() {
+    let newcomer = || obs().with_pid(2).with_term("t1");
+    // 只有終端認得出原本那一位
+    let (dir, heir) = with_target();
+    let temp = dir.one(20, obs().with_term("t1"));
+    assert!(temp.is_temporary() && temp != heir, "前提");
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    assert_eq!(dir.one(30, newcomer()), heir);
+    assert_eq!(dir.d.canon(&temp), heir, "整位併過去");
+    // 引擎不同：不是同一個終端上的那一位
+    let (dir, heir) = with_target();
+    let temp = dir.one(20, obs().with_term("t1").with_engine("codex"));
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    assert_eq!(dir.one(30, newcomer()), heir, "前提：接替成立");
+    assert_eq!(dir.d.canon(&temp), temp);
+    // 本輪另一筆觀察認得它：不併
+    let (dir, heir) = with_target();
+    let temp = dir.one(20, obs().with_term("t1"));
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    let got = dir.go(30, vec![obs().with_term("t1"), newcomer()]);
+    assert_eq!(got, [temp.clone(), heir]);
+    assert_eq!(dir.d.canon(&temp), temp);
+    // 後台給的代號不併
+    let (dir, heir) = with_target();
+    dir.backend(S2, &p(7));
+    assert_eq!(dir.one(20, obs().with_session(S2).with_term("t1")), p(7), "前提");
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    assert_eq!(dir.one(30, newcomer()), heir, "前提：接替成立");
+    assert_eq!(dir.d.canon(&p(7)), p(7));
+}
+
+#[test]
+fn _2479_c1_接替原代號靠穩定鍵找回_限暫時代號() {
+    let newcomer = || obs().with_pid(2).with_worker("w");
+    // 只有穩定鍵認得出原本那一位
+    let (dir, heir) = with_target();
+    let temp = dir.one(20, obs().with_worker("w"));
+    assert!(temp.is_temporary() && temp != heir, "前提");
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    assert_eq!(dir.one(30, newcomer()), heir);
+    assert_eq!(dir.d.canon(&temp), heir, "整位併過去");
+    // 本輪另一筆觀察認得它：不併
+    let (dir, heir) = with_target();
+    let temp = dir.one(20, obs().with_worker("w"));
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    let got = dir.go(30, vec![obs().with_worker("w"), newcomer()]);
+    assert_eq!(got, [temp.clone(), heir]);
+    assert_eq!(dir.d.canon(&temp), temp);
+    // 後台給的代號不併
+    let (dir, heir) = with_target();
+    dir.backend(S2, &p(7));
+    assert_eq!(dir.one(20, obs().with_session(S2).with_worker("w")), p(7), "前提");
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    assert_eq!(dir.one(30, newcomer()), heir, "前提：接替成立");
+    assert_eq!(dir.d.canon(&p(7)), p(7));
+}
+
+#[test]
+fn _2479_c1_接替的新視窗沒帶終端_清掉目標舊終端() {
+    // 目標的離線列上還掛著上一個視窗的終端
+    let start = || {
+        let dir = Dir::new();
+        let heir = dir.one(10, obs().with_session(S9).with_pid(9).with_term("old"));
+        dir.go(11, Vec::new());
+        assert_eq!(dir.row(&heir).terminal, Some(TermId("old".into())), "前提");
+        (dir, heir)
+    };
+    let (dir, heir) = start();
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    assert_eq!(dir.one(20, obs().with_pid(2)), heir);
+    assert_eq!(dir.row(&heir).terminal, None);
+    // 併過來的那一列自己記著的終端留著
+    let (dir, heir) = start();
+    let temp = dir.one(20, obs().with_pid(2).with_term("mine"));
+    assert_ne!(temp, heir, "前提");
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    assert_eq!(dir.one(30, obs().with_pid(2)), heir);
+    assert_eq!(dir.row(&heir).terminal, Some(TermId("mine".into())));
+}
+
+#[test]
+fn _2479_c1_丟掉或改記過的對話_不回後台沒認得() {
+    // 丟掉：接替到暫時代號
+    let (dir, heir) = with_target();
+    dir.backend(S1, &p(7));
+    assert!(dir.expect(SuccessorKey::Process(proc(2)), &heir, 999));
+    assert_eq!(dir.one(20, obs().with_session(S1).with_pid(2)), heir);
+    assert_eq!(dir.state().store.get(S1), None, "前提：舊的那一筆丟掉了");
+    assert_eq!(dir.d.backend_knew(&sid(S1)), Some(true));
+    assert_eq!(dir.d.backend_knew(&sid(S2)), Some(false), "對照：沒記過的照舊");
+    // 改記：改到另一位名下之後，被那一位的段數上限擠出去
+    dir.backend(S2, &p(7));
+    assert!(dir.expect(SuccessorKey::Process(proc(3)), &p(1), 999));
+    assert_eq!(dir.one(30, obs().with_session(S2).with_pid(3)), p(1));
+    assert_eq!(dir.state().store.get(S2), Some(p(1).to_string().as_str()), "前提：改記了");
+    for i in 0..50u64 {
+        dir.state().store.record(&format!("sess-1{i:03}"), &p(1).to_string(), 100 + i);
+    }
+    assert_eq!(dir.state().store.get(S2), None, "前提：擠出去了");
+    assert_eq!(dir.d.backend_knew(&sid(S2)), Some(true));
+}
+
+#[test]
 fn _2479_c1_發t時判定new_任一條件不成立不記() {
     let marked = |(complete, directory_file_missing): (bool, bool), synced: bool, o: Observation| {
         let dir = Dir::new();

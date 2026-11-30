@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 impl Settle for State {
     fn settle(&mut self, obs: &[Observation], bound: &[(PartnerId, u8)], round: &Round, now: u64) {
+        self.drop_replaced_terminal(obs, bound);
         self.merge_rows(obs, bound);
         let kept = held_keys(obs, bound);
         self.take_from_others(&kept, bound);
@@ -69,6 +70,16 @@ fn fit(row: &Row, seen: Option<&Observation>) -> (u8, bool) {
 }
 
 impl State {
+    /// 接替的新視窗沒帶終端：目標列上記著的是上一個視窗的終端，清掉。
+    /// 要在搬列之前做，併過來的那一列自己記著的終端不受影響
+    fn drop_replaced_terminal(&mut self, obs: &[Observation], bound: &[(PartnerId, u8)]) {
+        for (seen, (id, step)) in obs.iter().zip(bound) {
+            if *step == BY_SUCCESSOR && seen.terminal.is_none() && self.rows.get_mut(id).and_then(|row| row.partner.terminal.take()).is_some() {
+                self.dirty = true;
+            }
+        }
+    }
+
     /// 別名搬列：不在正名鍵上的列搬到正名；撞到時留本輪看到的那一列（另一列的對話對應照舊走別名）
     fn merge_rows(&mut self, obs: &[Observation], bound: &[(PartnerId, u8)]) {
         let mut stale: Vec<PartnerId> = self.rows.keys().filter(|k| self.canon(k) != **k).cloned().collect();
