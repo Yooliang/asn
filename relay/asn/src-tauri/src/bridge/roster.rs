@@ -4,7 +4,7 @@
 use crate::partner::bind::Declared;
 use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -693,11 +693,9 @@ pub fn parse_partners(resp: &Value) -> BTreeMap<String, String> {
     m
 }
 
-/// `partner_sync` 一次最多幾筆：序號是 0 起的送出陣列位置，所以也是序號的上限
-const PARTNER_SYNC_MAX: u64 = 100;
-
 /// partner_sync 帶宣告的請求內容（#2479 C2-3，C2-4 接線）：沒有夥伴代號的列與 `Declared::Hold` 整筆不送；
-/// 每筆的 `seq` 在濾掉之後從 0 連續編。`partner_id` 只取自宣告而且只送 `p_`（`t_` 不上傳）。
+/// 每筆的 `seq` 在濾掉之後從 0 連續編。`partner_id` 只取自宣告而且只送 `p_`；`new_partner` 只有 `Declared::New` 帶。
+/// 暫時代號（`t_`）的列另帶 `new_key`＝該列自己的代號（`p_` 的列省略），`t_` 只出現在這一欄。
 /// 第二個回傳值第 i 個＝序號 i 在輸入切片的位置
 #[allow(dead_code)]
 pub fn partner_body_declared(rows: &[(&Window, Declared)]) -> (Value, Vec<usize>) {
@@ -710,6 +708,10 @@ pub fn partner_body_declared(rows: &[(&Window, Declared)]) -> (Value, Vec<usize>
             let mut o = json!({ "seq": seq, "name": w.name, "engine": w.label() });
             if let Some(s) = &w.session_id {
                 o["session_id"] = json!(s);
+            }
+            // 解得出代號、又不是後台給的 `p_` ＝暫時代號
+            if let Some(t) = w.partner_id.as_deref().filter(|s| !valid_partner_id(s) && s.parse::<PartnerId>().is_ok()) {
+                o["new_key"] = json!(t);
             }
             match declared {
                 Declared::Known(id) => {
@@ -727,28 +729,21 @@ pub fn partner_body_declared(rows: &[(&Window, Declared)]) -> (Value, Vec<usize>
     (json!({ "windows": ws }), sent)
 }
 
-/// partner_sync 新協定的回應 `partners[]` →（序號, 後台給的代號），只依 `seq`，不看名字。
-/// 任一筆沒有 `seq` ⇒ None（舊後台：整批不套用）；`partners` 空或沒有 ⇒ 空清單。
-/// 超過協定上限、同號重複（全部）、型別或代號格式不對的筆略過；序號有沒有超過這次送出的筆數由呼叫端對照
+/// partner_sync 新協定的回應 `partners[]` →（序號, 後台給的代號），只依 `seq`，不看名字；`sent`＝這次送出的筆數。
+/// 任一筆沒有 `seq`（含 `null`；舊後台）、序號重複、序號不小於 `sent` ⇒ None（整批不套用）。
+/// `partners` 空或沒有 ⇒ 空清單。`seq` 型別或代號格式不對的筆略過；只回回應裡有的列，沒回的由呼叫端維持原對照
 #[allow(dead_code)]
-pub fn parse_verdicts(resp: &Value) -> Option<Vec<(usize, PartnerId)>> {
-    let rows = resp.get("partners").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-    if rows.iter().any(|p| p.get("seq").is_none()) {
-        return None;
+pub fn parse_verdicts(resp: &Value, sent: usize) -> Option<Vec<(usize, PartnerId)>> {
+    let mut seen = BTreeSet::new();
+    let mut verdicts = Vec::new();
+    for p in resp.get("partners").and_then(Value::as_array).into_iter().flatten() {
+        let seq = p.get("seq").filter(|v| !v.is_null())?;
+        let Some(n) = seq.as_u64() else { continue };
+        let n = usize::try_from(n).ok().filter(|n| *n < sent && seen.insert(*n))?;
+        if let Some(id) = p.get("partner_id").and_then(Value::as_str).filter(|s| valid_partner_id(s)).and_then(|s| s.parse::<PartnerId>().ok()) {
+            verdicts.push((n, id));
+        }
     }
-    let seq_of = |p: &Value| p.get("seq").and_then(Value::as_u64).filter(|n| *n < PARTNER_SYNC_MAX).map(|n| n as usize);
-    let mut count: BTreeMap<usize, usize> = BTreeMap::new();
-    for n in rows.iter().filter_map(seq_of) {
-        *count.entry(n).or_default() += 1;
-    }
-    let verdicts = rows
-        .iter()
-        .filter_map(|p| {
-            let n = seq_of(p).filter(|n| count[n] == 1)?;
-            let id = p.get("partner_id").and_then(Value::as_str).filter(|s| valid_partner_id(s))?;
-            Some((n, id.parse::<PartnerId>().ok()?))
-        })
-        .collect();
     Some(verdicts)
 }
 
@@ -1195,22 +1190,23 @@ mod tests {
     }
 
     /// 可以送出的列（有夥伴代號）。代號用 `parse` 填，不依賴欄位型別
-    fn c2_row(name: &str) -> Window {
-        let mut w = Window::claude(name, None, "", 1, 0, None);
+    fn c2_row() -> Window {
+        let mut w = Window::claude("甲", None, "", 1, 0, None);
         w.partner_id = C2_T.parse().ok();
         w
     }
 
     #[test]
     fn _2479_c2_宣告known帶partner_id() {
-        let w = c2_row("甲");
+        let mut w = c2_row();
+        w.partner_id = C2_P.parse().ok();
         let (body, _) = partner_body_declared(&[(&w, Declared::Known(c2_id(C2_P)))]);
         assert_eq!(body, json!({"windows": [{"seq": 0, "name": "甲", "engine": "claude", "partner_id": C2_P}]}));
     }
 
     #[test]
     fn _2479_c2_宣告new只帶new_partner() {
-        let mut w = c2_row("甲");
+        let mut w = c2_row();
         w.partner_id = C2_P.parse().ok();
         assert!(w.partner_id.is_some(), "前提：列上有後台代號");
         let (body, _) = partner_body_declared(&[(&w, Declared::New)]);
@@ -1219,7 +1215,7 @@ mod tests {
 
     #[test]
     fn _2479_c2_宣告unknown兩欄都不帶() {
-        let mut w = c2_row("甲");
+        let mut w = c2_row();
         w.partner_id = C2_P.parse().ok();
         assert!(w.partner_id.is_some(), "前提：列上有後台代號，代號只能取自宣告");
         let (body, _) = partner_body_declared(&[(&w, Declared::Unknown)]);
@@ -1228,7 +1224,7 @@ mod tests {
 
     #[test]
     fn _2479_c2_hold整筆不送() {
-        let w = c2_row("甲");
+        let w = c2_row();
         assert_eq!(partner_body_declared(&[(&w, Declared::Unknown)]).1, [0], "前提：同一列換別的宣告會送");
         assert_eq!(partner_body_declared(&[(&w, Declared::Hold)]), (json!({"windows": []}), vec![]));
     }
@@ -1244,17 +1240,50 @@ mod tests {
     }
 
     #[test]
-    fn _2479_c2_t代號不上傳() {
-        let w = c2_row("甲");
+    fn _2479_c2_t代號只出現在new_key() {
+        let w = c2_row();
         let (body, sent) = partner_body_declared(&[(&w, Declared::Known(c2_id(C2_T)))]);
         assert_eq!(sent, [0], "前提：這一列有送出");
-        assert!(!body.to_string().contains("t_"), "{body}");
+        assert_eq!(body, json!({"windows": [{"seq": 0, "name": "甲", "engine": "claude", "new_key": C2_T}]}));
+    }
+
+    #[test]
+    fn _2479_c2_暫時代號的列帶自己的new_key() {
+        const OTHER_T: &str = "t_abcdef0123456789abcd";
+        let a = c2_row();
+        let mut b = c2_row();
+        b.name = "乙".into();
+        b.partner_id = OTHER_T.parse().ok();
+        assert_ne!(a.partner_id, b.partner_id, "前提：兩列的暫時代號不同");
+        let (body, _) = partner_body_declared(&[(&a, Declared::Unknown), (&b, Declared::New)]);
+        assert_eq!(body, json!({"windows": [
+            {"seq": 0, "name": "甲", "engine": "claude", "new_key": C2_T},
+            {"seq": 1, "name": "乙", "engine": "claude", "new_key": OTHER_T, "new_partner": true},
+        ]}));
+    }
+
+    #[test]
+    fn _2479_c2_後台代號的列省略new_key() {
+        let temporary = c2_row();
+        let mut w = temporary.clone();
+        w.partner_id = C2_P.parse().ok();
+        for declared in [Declared::Known(c2_id(C2_P)), Declared::New, Declared::Unknown] {
+            let with = partner_body_declared(&[(&temporary, declared.clone())]).0;
+            assert!(with["windows"][0].get("new_key").is_some(), "前提：同一列是暫時代號時會帶");
+            let (body, sent) = partner_body_declared(&[(&w, declared)]);
+            assert_eq!(sent, [0], "前提：這一列有送出");
+            assert!(body["windows"][0].get("new_key").is_none(), "{body}");
+        }
     }
 
     #[test]
     fn _2479_c2_序號濾後連續_回傳對得回輸入位置() {
         let none = Window::claude("無代號", None, "", 1, 0, None);
-        let (a, b, c, d) = (c2_row("甲"), c2_row("乙"), c2_row("丙"), c2_row("丁"));
+        let [a, b, c, d] = ["甲", "乙", "丙", "丁"].map(|text| {
+            let mut w = c2_row();
+            w.name = text.into();
+            w
+        });
         assert!(none.partner_id.is_none() && a.partner_id.is_some(), "前提：第一列會被濾掉、第二列不會");
         let rows = [(&none, Declared::New), (&a, Declared::New), (&b, Declared::Hold), (&c, Declared::Unknown), (&d, Declared::Known(c2_id(C2_P)))];
         let (body, sent) = partner_body_declared(&rows);
@@ -1265,7 +1294,8 @@ mod tests {
 
     #[test]
     fn _2479_c2_對話與引擎名照現行() {
-        let mut w = c2_row("甲");
+        let mut w = c2_row();
+        w.partner_id = C2_P.parse().ok();
         w.session_id = Some("sess-0001-aaaa".into());
         w.engine = "acp".into();
         w.engine_label = Some("gemini".into());
@@ -1279,42 +1309,44 @@ mod tests {
             {"seq": 1, "name": "甲", "partner_id": C2_Q},
             {"seq": 0, "name": "甲", "partner_id": C2_P},
         ]});
-        assert_eq!(parse_verdicts(&r), Some(vec![(1, c2_id(C2_Q)), (0, c2_id(C2_P))]));
+        assert_eq!(parse_verdicts(&r, 2), Some(vec![(1, c2_id(C2_Q)), (0, c2_id(C2_P))]));
     }
 
     #[test]
     fn _2479_c2_任一筆缺序號整批不收() {
         let good = json!({"seq": 0, "name": "甲", "partner_id": C2_P});
-        assert_eq!(parse_verdicts(&json!({"partners": [good.clone()]})), Some(vec![(0, c2_id(C2_P))]), "前提：有序號的那筆收得下");
-        assert_eq!(parse_verdicts(&json!({"partners": [good, {"name": "乙", "partner_id": C2_Q}]})), None);
+        assert_eq!(parse_verdicts(&json!({"partners": [good.clone()]}), 2), Some(vec![(0, c2_id(C2_P))]), "前提：有序號的那筆收得下");
+        assert_eq!(parse_verdicts(&json!({"partners": [good.clone(), {"name": "乙", "partner_id": C2_Q}]}), 2), None);
+        assert_eq!(parse_verdicts(&json!({"partners": [good, {"seq": null, "partner_id": C2_Q}]}), 2), None, "null 也算缺");
     }
 
     #[test]
     fn _2479_c2_沒有或空的partners是空清單() {
-        assert_eq!(parse_verdicts(&json!({"ok": true})), Some(vec![]));
-        assert_eq!(parse_verdicts(&json!({"ok": true, "partners": []})), Some(vec![]));
+        assert_eq!(parse_verdicts(&json!({"ok": true}), 2), Some(vec![]));
+        assert_eq!(parse_verdicts(&json!({"ok": true, "partners": []}), 2), Some(vec![]));
     }
 
     #[test]
-    fn _2479_c2_超界序號略過() {
-        let r = json!({"partners": [
-            {"seq": 100, "partner_id": C2_Q},
-            {"seq": 99, "partner_id": C2_P},
-        ]});
-        assert_eq!(parse_verdicts(&r), Some(vec![(99, c2_id(C2_P))]));
+    fn _2479_c2_超界序號整批不收() {
+        let good = json!({"seq": 1, "partner_id": C2_P});
+        assert_eq!(parse_verdicts(&json!({"partners": [good.clone()]}), 2), Some(vec![(1, c2_id(C2_P))]), "前提：最後一個序號收得下");
+        assert_eq!(parse_verdicts(&json!({"partners": [good, {"seq": 2, "partner_id": C2_Q}]}), 2), None);
     }
 
     #[test]
-    fn _2479_c2_同號重複全部略過() {
-        // 2 號的另一筆代號格式不對，仍算重複
-        let r = json!({"partners": [
-            {"seq": 0, "partner_id": C2_P},
-            {"seq": 0, "partner_id": C2_Q},
-            {"seq": 2, "partner_id": C2_P},
-            {"seq": 2, "partner_id": "p_0123"},
-            {"seq": 1, "partner_id": C2_Q},
-        ]});
-        assert_eq!(parse_verdicts(&r), Some(vec![(1, c2_id(C2_Q))]));
+    fn _2479_c2_重複序號整批不收() {
+        let first = json!({"seq": 0, "partner_id": C2_P});
+        let other = json!({"seq": 1, "partner_id": C2_Q});
+        assert_eq!(parse_verdicts(&json!({"partners": [first.clone(), other.clone()]}), 2), Some(vec![(0, c2_id(C2_P)), (1, c2_id(C2_Q))]), "前提：不重複就收得下");
+        assert_eq!(parse_verdicts(&json!({"partners": [first.clone(), other.clone(), {"seq": 0, "partner_id": C2_Q}]}), 2), None);
+        // 另一筆代號格式不對，仍算重複
+        assert_eq!(parse_verdicts(&json!({"partners": [first, other, {"seq": 0, "partner_id": "p_0123"}]}), 2), None);
+    }
+
+    #[test]
+    fn _2479_c2_回應沒有的列不補() {
+        let r = json!({"partners": [{"seq": 1, "partner_id": C2_P}]});
+        assert_eq!(parse_verdicts(&r, 3), Some(vec![(1, c2_id(C2_P))]));
     }
 
     #[test]
@@ -1323,10 +1355,9 @@ mod tests {
             {"seq": "0", "partner_id": C2_Q},
             {"seq": -1, "partner_id": C2_Q},
             {"seq": 1.5, "partner_id": C2_Q},
-            {"seq": null, "partner_id": C2_Q},
             {"seq": 3, "partner_id": C2_P},
         ]});
-        assert_eq!(parse_verdicts(&r), Some(vec![(3, c2_id(C2_P))]));
+        assert_eq!(parse_verdicts(&r, 4), Some(vec![(3, c2_id(C2_P))]));
     }
 
     #[test]
@@ -1339,7 +1370,7 @@ mod tests {
             {"seq": 3},
             {"seq": 4, "partner_id": C2_P},
         ]});
-        assert_eq!(parse_verdicts(&r), Some(vec![(4, c2_id(C2_P))]));
+        assert_eq!(parse_verdicts(&r, 5), Some(vec![(4, c2_id(C2_P))]));
     }
 
     #[test]
