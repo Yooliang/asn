@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { RAW_STATUS, SCREEN_STATUS, STATUS_LABEL } from '../ui/lib/partner-status.mjs'
 
 const BRIDGE = fileURLToPath(new URL('../src-tauri/src/bridge/', import.meta.url))
+const PARTNER = fileURLToPath(new URL('../src-tauri/src/partner/', import.meta.url))
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const walk = (d, ext) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name), ext) : e.name.endsWith(ext) ? [path.join(d, e.name)] : []))
 
@@ -79,7 +80,7 @@ export function sentStatuses(files) {
   return out
 }
 
-const sent = sentStatuses(walk(BRIDGE, '.rs'))
+const sent = sentStatuses([BRIDGE, PARTNER].flatMap(d => walk(d, '.rs')))
 const tableBridge = Object.entries(RAW_STATUS).filter(([, v]) => v.origin === 'bridge').map(([k]) => k)
 const tableExternal = Object.entries(RAW_STATUS).filter(([, v]) => v.origin === 'external').map(([k]) => k)
 

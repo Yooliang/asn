@@ -21,7 +21,8 @@ const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const DOC = 'docs/通知種類.md'
 const MIGRATIONS = 'supabase/migrations'
 const NOTICE_SRC = 'relay/asn/ui/lib/notice.mjs'
-const BRIDGE = 'relay/asn/src-tauri/src/bridge'
+const RUST_SRC = 'relay/asn/src-tauri/src'
+const RUST_DIRS = ['bridge', 'partner']   // 數前綴時掃 RUST_SRC 底下的這幾個資料夾
 const read = rel => fs.readFileSync(path.join(REPO, rel), 'utf8').replace(/\r\n/g, '\n')
 const fail = errs => `\n${errs.join('\n')}`
 
@@ -184,9 +185,9 @@ function countPrefixes(texts) {
   }
   return counts
 }
-function bridgePrefixes() {
-  const files = walk(path.join(REPO, BRIDGE)).map(f => path.relative(REPO, f).split(path.sep).join('/')).filter(f => f.endsWith('.rs') && !isRustTest(f)).sort()
-  return { files, counts: countPrefixes(files.map(f => [f.slice(BRIDGE.length + 1), read(f)])) }
+function rustPrefixes() {
+  const files = RUST_DIRS.flatMap(d => walk(path.join(REPO, RUST_SRC, d))).map(f => path.relative(REPO, f).split(path.sep).join('/')).filter(f => f.endsWith('.rs') && !isRustTest(f)).sort()
+  return { files, counts: countPrefixes(files.map(f => [f.slice(RUST_SRC.length + 1), read(f)])) }
 }
 
 // ---------- 六項檢查（純函式，回傳錯誤清單） ----------
@@ -267,7 +268,7 @@ const ROWS = topicRows(doc)
 const PROWS = prefixRows(doc)
 const SQL = scanMigrations()
 const FRONT = topicCatEntries(read(NOTICE_SRC))
-const PREFIX = bridgePrefixes()
+const PREFIX = rustPrefixes()
 
 test('通知種類：取法自我檢查（三種寫法都抓得到、沒有看不懂的寫法、分類名稱和前端一致）', () => {
   assert.ok(SQL.files.length > 0, `${MIGRATIONS} 底下沒有 .sql 檔，資料夾是不是搬了`)
@@ -281,8 +282,8 @@ test('通知種類：取法自我檢查（三種寫法都抓得到、沒有看�
   // 解析出來的前端分類表要和實際行為一致（確認解析沒有抓錯物件）
   assert.ok(FRONT && FRONT.length > 0, `${NOTICE_SRC} 的 TOPIC_CAT 解析不出來`)
   for (const [k, v] of FRONT) assert.equal(noticeCategory('notice:' + k), v, `TOPIC_CAT 解析出 ${k} 歸 ${v}，和 noticeCategory 的實際結果不一樣`)
-  assert.ok(PREFIX.files.length > 0, `${BRIDGE} 底下沒有掃到任何 .rs 檔，資料夾是不是搬了`)
-  assert.ok([...PREFIX.counts.values()].some(c => c.n > 0), '六種前綴一個都沒數到，請檢查掃描範圍')
+  for (const d of RUST_DIRS) assert.ok(PREFIX.files.some(f => f.startsWith(`${RUST_SRC}/${d}/`)), `${RUST_SRC}/${d} 底下沒有掃到任何 .rs 檔，資料夾是不是搬了`)
+  assert.ok([...PREFIX.counts.values()].some(c => c.files.some(f => f.startsWith('bridge/'))), 'bridge/ 底下六種前綴一個都沒數到，請檢查掃描範圍')
 })
 
 test('通知種類 1：後台寄出的每一種通知都登記在表一，狀態是「使用中」', () => {
@@ -371,7 +372,7 @@ test('還原驗證：表二舊寫法的數字比實際少 1、程式裡舊前綴
     assert.ok(less[0].includes(`前綴「${r.form}」登記 ${lower} 次，實際 ${now} 次`) && less[0].includes(`改用「${GOOD_PREFIX}」`), less[0])
   }
   // 程式這邊：每一種各加到「比登記的多 1」。舊寫法只會多出自己那一種的錯（不會重複算到別種）；新寫法不報錯
-  const real = PREFIX.files.map(f => [f.slice(BRIDGE.length + 1), read(f)])
+  const real = PREFIX.files.map(f => [f.slice(RUST_SRC.length + 1), read(f)])
   for (const p of PREFIXES) {
     const reg = Number(PROWS.find(x => x.form === p.form)?.count)
     const more = Math.max(1, reg - PREFIX.counts.get(p.form).n + 1)

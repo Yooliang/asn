@@ -47,9 +47,9 @@ const HEAD_ALLOWED = [
   ['core.rs', '[收發室] 你在{label}的回信沒有送出去'],   // 群組回信貼不進去（#1135）：tell_window 告訴本機回信的視窗，不寄給人
 ]
 const rsLiterals = () => {
-  const dir = path.join(ROOT, 'src-tauri', 'src', 'bridge')
+  const files = ['bridge', 'partner'].flatMap(d => walk(path.join(ROOT, 'src-tauri', 'src', d)))
   const out = []
-  for (const f of walk(dir).filter(f => f.endsWith('.rs') && !isTestFile(f))) {
+  for (const f of files.filter(f => f.endsWith('.rs') && !isTestFile(f))) {
     let src = fs.readFileSync(f, 'utf8')
     const cut = src.search(/#\[cfg\(test\)\]/)
     if (cut >= 0) src = src.slice(0, cut)
@@ -58,9 +58,10 @@ const rsLiterals = () => {
   return out
 }
 
-test('守門（Rust）：bridge/ 底下所有以「[收發室]」開頭的字串常值不含「這台」', () => {
+test('守門（Rust）：bridge/、partner/ 底下所有以「[收發室]」開頭的字串常值不含「這台」', () => {
   const hits = rsLiterals().filter(l => l.text.startsWith('[收發室]'))
-  assert.ok(hits.length >= 3, `掃到的 [收發室] 常值太少（${hits.length}），規則可能失效`)
+  const inBridge = hits.filter(l => l.rel.split(path.sep).includes('bridge')).length
+  assert.ok(inBridge >= 3, `bridge/ 掃到的 [收發室] 常值太少（${inBridge}），規則可能失效`)
   assert.deepEqual(hits.filter(l => l.text.includes('這台')).map(l => `${l.rel}: ${l.text}`), [])
 })
 
