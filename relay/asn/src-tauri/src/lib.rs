@@ -49,6 +49,7 @@ mod nowplaying;
 mod relay;
 mod report;   // 回報匯流排的統一送出口（#2161）：電腦與無視窗橋共用，記錄由呼叫端注入
 mod site_releases;
+mod partner;   // 夥伴代號型別與目錄接口（#2479）：各平台都編，還沒接線
 #[cfg(desktop)]
 mod partner_repo;   // 夥伴工作資料夾對應的 GitHub 倉庫（#1776）：只讀 .git 設定檔，不碰網路
 pub mod rt;
