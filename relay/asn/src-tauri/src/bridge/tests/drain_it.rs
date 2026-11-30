@@ -113,6 +113,35 @@ async fn _2204_manager_收橋拿走_running_並放掉收信鎖() {
     assert!(!pid_file.exists(), "收信鎖要真的放掉，新程序才拿得到");
 }
 
+/// H4b：重啟（收橋、復原）不清名字對照表——表留著等新橋第一輪整份換掉，重啟到第一輪之間畫面不閃「離線」。
+/// 只有橋真的停了（`stop`）才清。收橋與復原兩條路徑各一支：任何一條加了 `invalidate()` 都會紅
+#[tokio::test]
+async fn h4b_收橋_不清名字對照表() {
+    let d = tempfile::tempdir().unwrap();
+    let m = Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
+    *m.names().test_write() = name_map::NameMap::for_test(&[("T-甲", "my partner")]);
+    let (r, _fin, _rd) = fake_running(10);
+    m.inner.lock().unwrap().running = Some(r);
+    assert!(m.drain_for_relaunch(Duration::from_secs(3)).await, "收橋前橋在跑");
+    assert_eq!(name_map::read_names(&m.names()).effective_of_raw("my partner"), "T-甲", "收橋（重啟）不清表");
+    // 對照：橋真的停了才清
+    m.stop();
+    assert_eq!(name_map::read_names(&m.names()).effective_of_raw("my partner"), "my partner", "stop 才清");
+}
+
+#[tokio::test]
+async fn h4b_復原_不清名字對照表() {
+    let d = tempfile::tempdir().unwrap();
+    // 沒有節點金鑰 → try_start 一定失敗（走的是真正的復原路徑）
+    let m = Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
+    *m.names().test_write() = name_map::NameMap::for_test(&[("T-甲", "my partner")]);
+    m.resume_after_failed_relaunch(true);
+    assert!(m.status().error.is_some(), "確實走過復原路徑（try_start 失敗）");
+    assert_eq!(name_map::read_names(&m.names()).effective_of_raw("my partner"), "T-甲", "復原不清表");
+    m.resume_after_failed_relaunch(false);
+    assert_eq!(name_map::read_names(&m.names()).effective_of_raw("my partner"), "T-甲");
+}
+
 #[tokio::test]
 async fn _2204_復原失敗要寫_bridge_log_橋沒在跑則不啟動也不寫() {
     let d = tempfile::tempdir().unwrap();

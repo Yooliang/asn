@@ -387,7 +387,7 @@ async fn h4a_對照表只有一份_橋與遠端操作讀同一個() {
     let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
     let mgr = crate::bridge::Manager::new(None, None, "T".into(), r.h.work.path().to_path_buf(), r.h.work.path().to_path_buf());
     r.h.core.share_names(mgr.names());
-    assert!(r.h.core.name_map_is_empty(), "換上共用的那一份時清空，不帶上一個橋留下的對照");
+    assert!(r.h.core.name_map_is_empty(), "全新的 Manager 表本來就是空的（開關打開時換上不清空，見 h4b_橋重啟…）");
     let ops = crate::bridge::partner_ops::PartnerOps::system(r.h.core.relay.clone(), r.h.core.log.clone(), r.h.work.path().to_path_buf(), r.h.work.path().join("handoff"), r.h.sessions.path().to_path_buf(), r.h.core.cfg.status_dir.clone(), "T-收發室".into(), Arc::new(|| 0));
     r.h.core.set_partner_ops(ops.clone());
     assert!(r.h.core.shared_names().same_table(&mgr.names()) && ops.names_arc().same_table(&mgr.names()), "三邊同一份，不是副本");
@@ -504,9 +504,158 @@ fn h4a_接線_登記共用對照表與各呼叫處都用換算() {
 #[test]
 fn h4a_共用對照表_對外只讀_寫入只開給橋的核心() {
     let s = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/bridge/core/shared_names.rs")).unwrap().replace("\r\n", "\n");
-    assert!(s.contains("pub(in crate::bridge::core) fn write("), "write 只准開給 bridge::core");
-    assert!(!s.lines().any(|l| l.contains("fn write(") && l.trim_start().starts_with("pub fn")), "write 不准是公開的");
+    assert!(s.contains("pub(in crate::bridge::core) fn write_for("), "寫入把手 write_for 只准開給 bridge::core");
+    assert!(s.contains("pub(in crate::bridge) fn invalidate("), "invalidate 只准開給 bridge（Manager::stop）");
+    assert!(s.contains("pub(in crate::bridge::core) fn claim("), "claim 只准開給 bridge::core（Core::share_names）");
+    assert!(!s.lines().any(|l| (l.contains("fn write_for(") || l.contains("fn invalidate(") || l.contains("fn claim(")) && l.trim_start().starts_with("pub fn")), "寫入相關的方法不准是公開的");
     assert!(s.contains("#[cfg(test)]\n    pub(crate) fn test_write("), "測試用的寫入口只在測試建置");
+}
+
+// ---- H4b：前端傳進命令入口的名字，入口換成現名再往下查 ---------------------------------------------------
+
+fn shared_of(pairs: &[(&str, &str)]) -> crate::bridge::name_map::SharedNames {
+    let s = crate::bridge::name_map::SharedNames::default();
+    *s.test_write() = crate::bridge::name_map::NameMap::for_test(pairs);
+    s
+}
+
+fn session_json(pid: u32, name: &str) -> serde_json::Value {
+    json!({ "pid": pid, "name": name, "sessionId": SID_A, "kind": "interactive", "startedAt": 1 })
+}
+
+/// 子代理、背景工作、切換模型、倉庫查詢都是拿名字去比 sessions 的現名（`pick_session_pid`）：
+/// 畫面傳來的是 ASN 用的名字，入口換成現名之後找得到；不換就找不到（H4b 修的毛病）
+#[test]
+fn h4b_入口換成現名_比_sessions_找得到() {
+    let sessions = vec![session_json(5000, RAW)];
+    let names = shared_of(&[("T-甲", RAW)]);
+    let at_entry = crate::bridge::name_map::raw_name(&names, "T-甲");
+    assert_eq!(at_entry, RAW);
+    assert_eq!(crate::launch::console::pick_session_pid(&sessions, &at_entry, |_| true), Some(5000));
+    assert_eq!(crate::launch::console::pick_session_pid(&sessions, "T-甲", |_| true), None, "沒換的話就是修之前的樣子：找不到");
+}
+
+#[test]
+fn h4b_開關關著_入口名字原樣_行為不變() {
+    let sessions = vec![session_json(5000, "T-乙")];
+    let names = shared_of(&[]);
+    assert_eq!(crate::bridge::name_map::raw_name(&names, "T-乙"), "T-乙");
+    assert_eq!(crate::launch::console::pick_session_pid(&sessions, &crate::bridge::name_map::raw_name(&names, "T-乙"), |_| true), Some(5000));
+    assert_eq!(crate::bridge::name_map::raw_name(&names, RAW), RAW, "現名也原樣");
+}
+
+/// 主控台前台／背景：找程序比現名、比終端標題仍用 ASN 用的名字，兩個名字各管各的
+#[test]
+fn h4b_主控台請求_找程序用現名_終端標題用_asn_名() {
+    use crate::launch::console_resolve::{resolve_pid, Ask, Sources};
+    let src = Sources { sessions: vec![session_json(5000, RAW)], ..Default::default() };
+    let names = shared_of(&[("T-甲", RAW)]);
+    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-甲".into(), visible: None, kind: None, pid: None, session_name: None };
+    let raw = crate::bridge::name_map::raw_name(&names, &req.name);
+    let req = req.with_session_name(raw);
+    assert_eq!(req.name, "T-甲", "比終端標題的名字不動");
+    assert_eq!(req.session_name(), RAW);
+    let ask = Ask { engine: &req.engine, name: req.session_name(), kind: "", pid: None };
+    assert_eq!(resolve_pid(&ask, &src, &|_| true), Ok(5000));
+    let before = Ask { engine: &req.engine, name: &req.name, kind: "", pid: None };
+    assert!(resolve_pid(&before, &src, &|_| true).is_err(), "沒換的話找不到");
+}
+
+#[test]
+fn h4b_開關關著_主控台請求照原名() {
+    use crate::launch::console_resolve::{resolve_pid, Ask, Sources};
+    let src = Sources { sessions: vec![session_json(5000, "T-乙")], ..Default::default() };
+    let names = shared_of(&[]);
+    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-乙".into(), visible: None, kind: None, pid: None, session_name: None };
+    let raw = crate::bridge::name_map::raw_name(&names, &req.name);
+    let req = req.with_session_name(raw);
+    assert_eq!(req.session_name(), "T-乙");
+    assert_eq!(resolve_pid(&Ask { engine: &req.engine, name: req.session_name(), kind: "", pid: None }, &src, &|_| true), Ok(5000));
+}
+
+/// `session_name` 只由入口記，不從前端收：JSON 帶了 `session_name` 也要被忽略（拿掉 `#[serde(skip)]` 會紅），
+/// 否則前端可以自己塞現名，繞過入口的換算。內部呼叫與前端沒帶時 `session_name()` 退回 `name`
+#[test]
+fn h4b_前端帶的_session_name_不收() {
+    use crate::launch::PartnerConsoleReq;
+    let req: PartnerConsoleReq = serde_json::from_value(json!({ "engine": "claude", "name": "T-甲", "session_name": "別人的視窗現名" })).unwrap();
+    assert_eq!(req.session_name, None, "前端塞進來的 session_name 要被忽略");
+    assert_eq!(req.session_name(), "T-甲", "沒記現名就用 name");
+    let out = serde_json::to_value(req.with_session_name(RAW.into())).unwrap();
+    assert!(out.get("session_name").is_none(), "也不寫出去");
+}
+
+/// 橋重啟（開關打開）：換上 Manager 那份共用表時不清空，第一輪重算之前本機視窗清單仍回 ASN 用的名字，畫面不會閃「離線」
+#[tokio::test]
+async fn h4b_橋重啟換上共用表_第一輪前本機視窗清單仍是_asn_名() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let mgr = crate::bridge::Manager::new(None, None, "T".into(), r.h.work.path().to_path_buf(), r.h.work.path().to_path_buf());
+    *mgr.names().test_write() = crate::bridge::name_map::NameMap::for_test(&[("T-甲", RAW)]); // 上一個橋最後算出的對照
+    r.h.core.share_names(mgr.names());
+    let view = crate::bridge::name_map::local_view(&live_windows(&r), &crate::bridge::name_map::read_names(&mgr.names()));
+    assert_eq!(view[0]["name"], "T-甲", "第一輪 refresh 之前就換算得出來：{view}");
+    r.h.core.refresh_roster(T0 + 500).await;
+    assert_eq!(crate::bridge::name_map::read_names(&mgr.names()).effective_of_raw(RAW), "T-甲", "第一輪整份換成這一輪算出的");
+    // 視窗不在了：第一輪之後留不下舊的對映
+    let mut gone = rig(&[], &[], true).await;
+    let mgr2 = crate::bridge::Manager::new(None, None, "T".into(), gone.h.work.path().to_path_buf(), gone.h.work.path().to_path_buf());
+    *mgr2.names().test_write() = crate::bridge::name_map::NameMap::for_test(&[("T-甲", RAW)]);
+    gone.h.core.share_names(mgr2.names());
+    gone.h.core.refresh_roster(T0 + 500).await;
+    assert!(crate::bridge::name_map::read_names(&mgr2.names()).is_empty(), "舊對映不留");
+}
+
+#[tokio::test]
+async fn h4b_開關關著_橋重啟換上共用表照舊清空() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], false).await;
+    let mgr = crate::bridge::Manager::new(None, None, "T".into(), r.h.work.path().to_path_buf(), r.h.work.path().to_path_buf());
+    *mgr.names().test_write() = crate::bridge::name_map::NameMap::for_test(&[("T-甲", RAW)]);
+    r.h.core.share_names(mgr.names());
+    assert!(crate::bridge::name_map::read_names(&mgr.names()).is_empty(), "開關關著表一定是空的");
+    let view = crate::bridge::name_map::local_view(&live_windows(&r), &crate::bridge::name_map::read_names(&mgr.names()));
+    assert_eq!(view[0]["name"], RAW);
+}
+
+/// 橋重啟：舊 Core 在新 Core 換上共用表之後才寫入（舊橋還沒完全停）→ 丟掉，不能蓋掉新橋的對照
+#[tokio::test]
+async fn h4b_舊橋在新橋換上後寫入_不生效() {
+    let mut old = rig(&[(5001, "other partner", SID_B)], &[("T-乙", SID_B)], true).await;
+    let mut new = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let mgr = crate::bridge::Manager::new(None, None, "T".into(), new.h.work.path().to_path_buf(), new.h.work.path().to_path_buf());
+    old.h.core.share_names(mgr.names());
+    new.h.core.share_names(mgr.names()); // 新橋換上：領到比舊橋新的世代
+    new.h.core.refresh_roster(T0 + 500).await;
+    assert_eq!(crate::bridge::name_map::read_names(&mgr.names()).effective_of_raw(RAW), "T-甲");
+    old.h.core.refresh_roster(T0 + 600).await; // 舊橋收尾時又算一次、又寫一次
+    let shared = mgr.names();
+    let t = crate::bridge::name_map::read_names(&shared);
+    assert_eq!(t.effective_of_raw(RAW), "T-甲", "舊橋的寫入不能蓋掉新橋的對照");
+    assert_eq!(t.effective_of_raw("other partner"), "other partner", "舊橋算出的對映沒有進來");
+}
+
+/// 橋真的停了：表清空、舊 Core 之後再寫也進不來；開關關著表本來就空，行為不變
+#[tokio::test]
+async fn h4b_橋停了_表清空_舊橋收尾寫不進來() {
+    let mut r = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
+    let mgr = crate::bridge::Manager::new(None, None, "T".into(), r.h.work.path().to_path_buf(), r.h.work.path().to_path_buf());
+    r.h.core.share_names(mgr.names());
+    r.h.core.refresh_roster(T0 + 500).await;
+    assert_eq!(crate::bridge::name_map::read_names(&mgr.names()).effective_of_raw(RAW), "T-甲");
+    mgr.stop();
+    assert!(crate::bridge::name_map::read_names(&mgr.names()).is_empty(), "停掉後畫面不留舊對映");
+    r.h.core.refresh_roster(T0 + 600).await;
+    assert!(crate::bridge::name_map::read_names(&mgr.names()).is_empty(), "舊橋收尾的寫入進不來");
+}
+
+/// 守門：對照表空的（開關關著）時，找活著的視窗不能把含全形空格的名字當成相同（若改回 `NameMap::window_is` 的比法會紅）
+#[tokio::test]
+async fn h4b_找活著的視窗_空表時全形空格不當成相同() {
+    use crate::launch::screen_watch::live_pid_named;
+    let r = rig(&[(5000, "my partner", SID_A)], &[], false).await;
+    let (live, names) = (live_windows(&r), names_of(&r));
+    let names = crate::bridge::name_map::read_names(&names);
+    assert_eq!(live_pid_named(&live, &names, "my partner"), Some(5000));
+    assert_eq!(live_pid_named(&live, &names, "my\u{3000}partner"), None, "行為與以前相同：逐字比，不把全形空格當同名");
 }
 
 // ---- B8：名單上傳扣下的名字 --------------------------------------------------------------------

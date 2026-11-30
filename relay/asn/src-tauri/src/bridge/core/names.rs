@@ -33,14 +33,25 @@ impl Core {
 
     /// 對照表的唯一寫入口（別處不准直接寫 `name_map`）。表是 Core、`PartnerOps`、`Manager` 共用的同一份，寫完大家馬上讀到，不用另外通知
     pub(super) fn replace_name_map(&mut self, pairs: Vec<(String, String)>) {
-        self.name_map.write().replace(pairs);
+        match self.name_map.write_for(self.name_gen) {
+            Some(mut g) => g.replace(pairs),
+            // 新橋已經換上共用表，這是舊橋收尾時的寫入：丟掉，不能蓋掉新橋的對照
+            None => self.log.line("name map write from an older bridge dropped"),
+        }
     }
 
-    /// 改用 `Manager` 持有的那一份對照表（橋啟動時、接上 `PartnerOps` 之前呼叫）。換上去先清空，等第一輪重算：
-    /// 上一個橋留下的對照不能帶進來。沒呼叫就是自己的一份（測試與沒有 `Manager` 的執行方式）
+    /// 改用 `Manager` 持有的那一份對照表（橋啟動時、接上 `PartnerOps` 之前呼叫）。
+    /// 名單顯示開關打開時**不清空**：留著上一個橋最後算出的對照，第一輪 `refresh_name_map` 會整份換掉；
+    /// 清空的話，第一輪之前本機視窗清單（`local_windows`）拿不到換算，畫面會閃一下「離線」（#2498 H4b）。
+    /// 留著不會留下錯的對映：對照表只是（ASN 用的名字, 現名）的副本，查詢時要現名真的對上才換，
+    /// 視窗現名對不上的對映不會被用到；最多是第一輪之前慢一拍。開關關著時照舊清空（表一定是空的，所有查詢原樣回傳）。
+    /// 沒呼叫就是自己的一份（測試與沒有 `Manager` 的執行方式）
     pub fn share_names(&mut self, shared: crate::bridge::name_map::SharedNames) {
+        self.name_gen = shared.claim();
         self.name_map = shared;
-        self.replace_name_map(Vec::new());
+        if !self.show_effective {
+            self.replace_name_map(Vec::new());
+        }
         if let Some(po) = &self.partner_ops {
             po.share_names(self.name_map.clone());
         }

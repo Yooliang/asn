@@ -3949,6 +3949,20 @@ pub(crate) fn effective_name_of(raw: &str) -> String {
     }
 }
 
+/// ASN 用的名字 → 視窗現名（共用對照表 `NameMap::raw_of`；沒有畫面的建置沒有對照表，原樣）。
+/// 本機／遠端開新夥伴前的同名檢查與切前景用（H4b）；換算只有 `raw_of` 一份
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn raw_name_of(name: &str) -> String {
+    #[cfg(feature = "gui")]
+    {
+        with_names(|names| names.raw_of(name))
+    }
+    #[cfg(not(feature = "gui"))]
+    {
+        name.to_string()
+    }
+}
+
 #[cfg(feature = "gui")]
 fn names_not_registered() {
     const WHY: &str = "共用的名字對照表還沒登記（set_shared_names 沒被呼叫）：視窗名改用現名比對，名單顯示開關打開後手機看到的名字會對不上";

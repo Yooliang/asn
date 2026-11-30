@@ -68,6 +68,13 @@ pub fn local_view(list: &[Window], map: &NameMap) -> serde_json::Value {
     serde_json::Value::Array(map.effective_windows(list.to_vec()).iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect())
 }
 
+/// 前端命令入口的名字換算（#2498 H4b）：畫面傳來的是 ASN 用的名字，要拿去比 sessions 檔的現名之前，
+/// 在入口經這一支換成現名（對照表沒有它、或開關關著時對照表是空的，原樣回傳）。**只在入口換一次**，下游不再換、不另寫。
+/// 下游比的是終端標題（記的是 ASN 用的名字）或後台名單名字的命令不要呼叫它
+pub fn raw_name(n: &SharedNames, name: &str) -> String {
+    read_names(n).raw_of(name)
+}
+
 /// 讀共用對照表（鎖壞了照樣讀：對照表只是名字的副本，寧可讀到舊的也不要讓畫面讀不到）
 pub fn read_names(n: &SharedNames) -> std::sync::RwLockReadGuard<'_, NameMap> {
     n.read()
