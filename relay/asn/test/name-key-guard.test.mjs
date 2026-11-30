@@ -545,6 +545,30 @@ test('#2479 重定義放行：簽名含型別要和前一版相同，新的多�
   assert.deepEqual(allow(sqlFn(FN, 'p_node text, p_name varchar', 'select p_name'), { older: [{ ...PREV, text: sqlFn(FN, 'p_node text, p_name character varying', 'select p_name') }] }), CLEAN)
 })
 
+test('#2479 重定義放行：先 drop 舊簽名、名字類參數完全相同、只多非名字參數，算重定義', () => {
+  const drop = `drop function if exists ${FN}(text, text);\n`
+  const added = sqlFn(FN, 'p_node text, p_name text, p_partner_id uuid default null', 'select p_name')
+  assert.deepEqual(allow(drop + added), CLEAN)
+  assert.deepEqual(allow(`drop function ${FN}(text, pg_catalog.text);\n${added}`), CLEAN)
+})
+
+test('#2479 重定義放行：drop 之後多出或改型的名字參數、拿掉原有參數、drop 對不上都不算', () => {
+  const drop = `drop function if exists ${FN}(text, text);\n`
+  const added = sqlFn(FN, 'p_node text, p_name text, p_flag boolean', 'select p_name')
+  const rejected = next => {
+    const { errors, rest } = allow(next, { entry: { ...ENTRY, count: 2 } })
+    assert.ok(errors.some(e => e.includes('新的多載')), `${next}：${errors.join('；')}`)
+    assert.ok(rest.length > 0, next)
+  }
+  for (const params of ['p_node text, p_name text, p_agent text', 'p_node text, p_name uuid, p_flag boolean', 'p_name text, p_flag boolean', 'p_node uuid, p_name text, p_flag boolean']) {
+    rejected(drop + sqlFn(FN, params, 'select p_name'))
+  }
+  rejected(added + drop)
+  rejected(`drop function ${FN}(text, uuid);\n${added}`)
+  rejected(`drop function relay.partner_other(text, text);\n${added}`)
+  rejected(`select '${drop.trim()}';\n${added}`)
+})
+
 test('#2479 重定義放行：每個條件各自不符合時紅，而且命中照算', () => {
   const rejected = (word, next, options) => {
     const { errors, rest } = allow(next, options)

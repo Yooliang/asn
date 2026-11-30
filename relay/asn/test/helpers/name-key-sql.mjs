@@ -82,5 +82,16 @@ export function sqlDefinitions(code, name) {
   })
 }
 
+/** 一個 SQL 檔裡對函式 name 的每一個 drop function 敘述（一個敘述一支）：{ index, signature }。字串裡寫的不算 */
+export function sqlDrops(code, name) {
+  const shape = sqlShape(code)
+  const head = new RegExp(`(?<![\\w$])drop\\s+function\\s+(?:if\\s+exists\\s+)?${name.replace(/\./g, '\\.')}\\s*\\(`, 'gi')
+  return [...shape.matchAll(head)].flatMap(m => {
+    const open = m.index + m[0].length - 1
+    const close = closingParen(shape, open)
+    return close < 0 ? [] : [{ index: m.index, signature: signatureOf(splitTopLevel(shape.slice(open + 1, close)).map(parseParam)) }]
+  })
+}
+
 /** 入口函式在 SQL 檔裡的範圍（裡面的比對放行） */
 export const sqlFunctionRanges = (code, names) => names.flatMap(name => sqlDefinitions(code, name).map(d => d.range))

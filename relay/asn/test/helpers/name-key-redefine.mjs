@@ -3,7 +3,7 @@
 //  - migration：重新定義切點以前就存在、參數帶名字的函式。
 //  - Edge 函式與 SQL 測試：多出來的命中只能是呼叫既有函式時傳的參數（判斷見 name-key-calls.mjs）。
 import { findR7 } from './name-key-rules.mjs'
-import { sqlDefinitions, signatureOf } from './name-key-sql.mjs'
+import { sqlDefinitions, sqlDrops, signatureOf } from './name-key-sql.mjs'
 import { callParamHits } from './name-key-calls.mjs'
 import { isNameParam } from './name-key-words.mjs'
 import { MIGRATIONS, sourcesOf, versionOf } from './name-key-scan.mjs'
@@ -23,7 +23,7 @@ const shapeErrors = (e, i, all) => [
   !(isMigration(e.file ?? '') || isCaller(e.file ?? '')) && 'file 只能是 migration、supabase/functions 底下的 .ts、或 tests/ 的 *_sql.test.mjs',
 ].filter(Boolean)
 
-/** 一個 SQL 檔裡函式 fn 的每一份定義：範圍、簽名、參數名、名字類參數（名字加型別）、本體範圍內的 R7 命中數 */
+/** 一個 SQL 檔裡函式 fn 的每一份定義：範圍、簽名、參數名、輸入參數與名字類參數（名字加型別）、本體範圍內的 R7 命中數 */
 export function definitionsOf(code, fn) {
   const found = sqlDefinitions(code, fn)
   const r7 = found.length ? findR7(code) : []
@@ -31,6 +31,7 @@ export function definitionsOf(code, fn) {
     range,
     signature: signatureOf(params),
     params: params.filter(p => p.name).map(p => p.name),
+    inputs: params.filter(p => !p.out).map(p => `${p.name ?? ''} ${p.type}`),
     names: params.filter(p => p.name && isNameParam(p.name)).map(p => `${p.name} ${p.type}`),
     hits: r7.filter(within([range])).length,
   }))
@@ -46,10 +47,16 @@ export function previousDefinition(migrations, fn, before) {
   return null
 }
 
-// 新的一份定義對前一版：簽名（含型別）要相同、名字類參數不多出來、命中數不超過
-function compareDefinition(now, prev) {
-  const old = prev.defs.find(d => d.signature === now.signature)
-  if (!old) return [`簽名 (${now.signature}) 和前一版（${prev.file}）不同：新的多載不算重定義`]
+// 同一支裡先 drop 掉的舊簽名由這份定義接手：舊的輸入參數全留著、名字類參數完全相同（只多非名字參數）
+const replacedBy = (now, prev, drops) => prev.defs.find(old =>
+  drops.some(d => d.signature === old.signature && d.index < now.range[0]) &&
+  old.inputs.every(p => now.inputs.includes(p)) &&
+  old.names.length === now.names.length && old.names.every(n => now.names.includes(n)))
+
+// 新的一份定義對前一版：簽名（含型別）相同或接手 drop 掉的舊簽名、名字類參數不多出來、命中數不超過
+function compareDefinition(now, prev, drops) {
+  const old = prev.defs.find(d => d.signature === now.signature) ?? replacedBy(now, prev, drops)
+  if (!old) return [`簽名 (${now.signature}) 和前一版（${prev.file}）不同：新的多載不算重定義（要算的話：同一支裡先 drop 舊簽名、名字類參數完全相同、只多非名字參數）`]
   const added = now.names.filter(n => !old.names.includes(n))
   return [
     added.length > 0 && `名字類參數 ${added.join('、')} 不在舊簽名（${prev.file}）裡`,
@@ -66,9 +73,10 @@ function redefinition(e, hits, own, { migrations, cutoff }) {
   const prev = previousDefinition(migrations, e.fn, versionOf(e.file))
   if (!prev) return { errors: [`更早的 migration 沒有 ${e.fn}：只能重新定義已經存在的函式`] }
   const inside = hits.filter(h => within(now.map(d => d.range))(h.index))
+  const drops = sqlDrops(codeOf(own), e.fn)
   const errors = [
     inside.length !== e.count && `count 寫 ${e.count}，${e.fn} 裡實際命中 ${inside.length} 處，要相等`,
-    ...now.flatMap(d => compareDefinition(d, prev)),
+    ...now.flatMap(d => compareDefinition(d, prev, drops)),
   ].filter(Boolean)
   return { errors, allowed: errors.length ? [] : inside }
 }
