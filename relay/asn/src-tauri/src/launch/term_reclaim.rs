@@ -77,8 +77,9 @@ pub(super) enum Row {
     Absent(String),
     /// 有意先不碰（開關關著、這次沒開終端服務）：留在檔案裡，不重試也不下 cli
     Parked,
-    /// 確定不在了（可以從對照表拿掉）。`exited`＝夥伴在 ASN 關著時自己結束了，要通知收發室退信
-    Gone { why: String, exited: Option<String> },
+    /// 確定不在了（可以從對照表拿掉）。`exited`＝夥伴的窗格已經結束（名字, 結束碼）：
+    /// 照結束碼分流（`Inner::note_partner_end`），自己結束的通知收發室退信，當掉的交給監看接回
+    Gone { why: String, exited: Option<(String, i32)> },
 }
 
 /// 這一輪的重試結果
@@ -115,7 +116,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let mut restored: Vec<Session> = Vec::new();
         let mut parked: Vec<StoreTerm> = Vec::new();
         let mut infos: BTreeMap<String, ParkInfo> = BTreeMap::new();
-        let mut exited_now: Vec<String> = Vec::new();
+        let mut ended_now: Vec<(String, i32)> = Vec::new();
         let mut probed_now: BTreeMap<String, Instant> = BTreeMap::new();
         // 這一輪各通訊檔讀到的窗格清單（失敗＝錯誤原因）
         let mut lists: BTreeMap<PathBuf, Result<Vec<wezterm::PaneInfo>, String>> = BTreeMap::new();
@@ -144,7 +145,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 Row::Parked => parked.push(term),
                 Row::Gone { why, exited } => {
                     view_log(&format!("終端對照表：{}已不在終端服務裡，從對照表移除：{why}（編號 {}）", row_label(&term), term.id));
-                    exited_now.extend(exited);
+                    ended_now.extend(exited);
                 }
             }
         }
@@ -160,7 +161,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             g.sessions = restored;
             g.parked = parked;
             g.parked_info = infos;
-            g.exited.extend(exited_now);
+            for (name, code) in ended_now {
+                g.note_partner_end(name, code);
+            }
             g.probed = probed_now;
         }
         self.persist()?;
@@ -240,7 +243,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                     Row::Gone { why, exited } => {
                         g.parked.remove(pos);
                         g.parked_info.remove(&term.id);
-                        g.exited.extend(exited);
+                        if let Some((name, code)) = exited {
+                            g.note_partner_end(name, code);
+                        }
                         lines.push(format!("終端對照表：{}已不在終端服務裡，從對照表移除：{why}（編號 {}）", row_label(&term), term.id));
                     }
                 }
@@ -353,22 +358,30 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         // 已結束的窗格（Hold 留著）不認領，順手收掉；讀不到畫面（失敗或被暫停略過）當作還活著，但不算「剛確認過」。
         // 讀畫面是背景的例行工作（標成例行：終端服務剛逾時就略過，不去加重它的負擔）
-        let saw_dead = std::cell::Cell::new(false);
+        // 已結束而且屬於這一列的窗格的結束碼（有好幾格時以存檔記的那一格為準）
+        let ended_code = std::cell::Cell::new(None::<i32>);
         let probes = std::cell::RefCell::new(BTreeMap::<u64, PaneProbe>::new());
         let ended = |p: &wezterm::PaneInfo| {
             let seen = crate::launch::cli_gate::routine(|| w.pane_probe(&sock, p.pane_id, term.exit_nonce.as_deref()));
             probes.borrow_mut().insert(p.pane_id, seen);
-            let dead = matches!(seen, PaneProbe::Exited(_));
-            if dead && pane_is_ours(&term.id, p) {
-                let _ = w.kill_pane(&sock, p.pane_id);
-                saw_dead.set(true);
+            if let PaneProbe::Exited(code) = seen {
+                if pane_is_ours(&term.id, p) {
+                    let _ = w.kill_pane(&sock, p.pane_id);
+                    if ended_code.get().is_none() || p.pane_id == term.pane_id {
+                        ended_code.set(Some(code));
+                    }
+                }
             }
-            dead
+            matches!(seen, PaneProbe::Exited(_))
         };
         let Some(pane) = pick_pane(panes, &term.id, term.pane_id, &ended) else {
-            // 窗格已結束是正面證據：ASN 關著時夥伴自己結束了，記下名字，寄給它的信馬上退回，不當成還沒接回
-            if saw_dead.get() {
-                let exited = if !term.kind.is_empty() { partner_label(&term.id, &term.title).map(str::to_string) } else { None };
+            // 窗格已結束是正面證據：記下名字與結束碼。自己結束的，寄給它的信馬上退回、不當成還沒接回；當掉類的交給監看（#2578 S0）
+            if let Some(code) = ended_code.get() {
+                let partner = !term.kind.is_empty();
+                if partner {
+                    elog!("{}", crate::launch::mux_watch::partner_exit_line(&term.id, code, false));
+                }
+                let exited = if partner { partner_label(&term.id, &term.title).map(|n| (n.to_string(), code)) } else { None };
                 return Row::Gone { why: "窗格已經結束".to_string(), exited };
             }
             // 只是清單裡沒有：距第一次沒看到滿 RETRY_FIRST 才移除，未滿先留著

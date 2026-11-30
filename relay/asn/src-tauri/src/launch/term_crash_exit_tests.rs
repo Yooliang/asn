@@ -1,0 +1,236 @@
+// #2578 S0：夥伴以當掉類結束碼結束時走中斷流程，不當「自己結束」。測試用假的 cli 執行器（term.rs 的 FakeRunner），不碰真的 WezTerm。
+// 這支檔案由 term.rs 用 include! 放進 mux_mode::crash_exit（所以不能有 //! 內層註解）
+
+use super::*;
+use crate::launch::mux_round::{run_round_stuck, Round, Sink, StuckGuard};
+use crate::launch::mux_watch::{exited_names, pending_split, read_notice, ProcHandle, Tracker, Watch, STATE_FILE, TICK_MS};
+
+/// 0xC0000409 在結束標記裡的寫法（有號十進位）
+const CRASH: i32 = -1_073_740_791;
+
+fn dead_screen(code: i32) -> String {
+    format!("畫面\n[asn-exit {NONCE} {code}]\n")
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|n| n.to_string()).collect()
+}
+
+fn crashes(list: &[&str]) -> Vec<(String, i32)> {
+    list.iter().map(|n| (n.to_string(), CRASH)).collect()
+}
+
+/// 接收端：只記紀錄與接回
+#[derive(Default)]
+struct Out {
+    records: std::cell::RefCell<Vec<String>>,
+    resumes: std::cell::RefCell<Vec<(Vec<String>, bool)>>,
+}
+
+impl Sink for Out {
+    fn open(&self, _pid: u32) -> Option<Box<dyn ProcHandle>> {
+        None
+    }
+    fn event_text(&self, _pid: Option<u32>) -> Option<String> {
+        None
+    }
+    fn record(&self, line: &str) {
+        self.records.borrow_mut().push(line.to_string());
+    }
+    fn resume(&self, partners: Vec<String>, resume: bool) {
+        self.resumes.borrow_mut().push((partners, resume));
+    }
+}
+
+/// 監看：和 `mux_watch::start` 同一步（快照 → 取走兩份名單 → 一輪）
+struct Mon {
+    dir: tempfile::TempDir,
+    w: Watch,
+    tr: Tracker,
+    guard: StuckGuard,
+    out: Out,
+    now: u64,
+}
+
+impl Mon {
+    fn new() -> Mon {
+        Mon { dir: tempfile::tempdir().unwrap(), w: Watch::default(), tr: Tracker::new(false), guard: StuckGuard::default(), out: Out::default(), now: 1_000_000 }
+    }
+    fn round(&mut self, svc: &TermService<FakeRunner, FakeFs>) {
+        let o = snap(svc).unwrap();
+        let (exited, crashed) = (svc.take_exited(), svc.take_crashed());
+        let file = self.dir.path().join(STATE_FILE);
+        let ctx = Round { state_file: &file, work_dir: self.dir.path(), uptime_secs: 60 };
+        self.now += TICK_MS;
+        run_round_stuck(&mut self.w, &mut self.tr, &mut self.guard, &o, &exited, &crashed, self.now, &ctx, &self.out);
+    }
+    /// 收發室讀到的（確定中斷還沒接回的, 確定自己結束的）
+    fn mail_view(&self) -> (Vec<String>, Vec<String>) {
+        let file = self.dir.path().join(STATE_FILE);
+        (pending_split(&file, self.now).0, exited_names(&file, self.now))
+    }
+}
+
+/// 讓假環境裡的終端服務收得掉：執行檔路徑對得上
+fn stoppable(rig: &Rig) {
+    let server = PathBuf::from("W/wezterm.exe").with_file_name(mux::MUX_EXE);
+    rig.runner.inner.exes.borrow_mut().insert(MUX_PID, server);
+}
+
+/// 兩格的窗格清單：小乙（窗格 9）與第二個視窗（窗格 10）
+fn both_panes() -> String {
+    let (a, b) = (one_pane("asn-1", "ASN:1", 9, 0), one_pane("asn-2", "ASN:2", 10, 0));
+    format!("[{},{}]", &a[1..a.len() - 1], &b[1..b.len() - 1])
+}
+
+/// 開第二個夥伴視窗（窗格 10）
+fn open_second(rig: &Rig, name: &str) {
+    *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
+    // 對照表標題的名字取自第一個參數（`spec_for` 的視窗名），啟動參數不用帶名字
+    let args: Vec<String> = vec!["--resume".into(), "sid-2".into()];
+    let env: BTreeMap<String, String> = [("PATH".to_string(), "C:/bin".to_string())].into();
+    let spec = crate::launch::win_term::spec_for(name, "C:/bin/claude.exe", &args, false, env);
+    rig.svc.start_window(Path::new(&rig.cwd), &spec).unwrap();
+    *rig.runner.inner.list_json.borrow_mut() = both_panes();
+}
+
+#[test]
+fn _2578_當掉類結束碼_不算自己結束_要求接回_服務不停_對照碼零停了服務() {
+    for (code, crashed) in [(CRASH, true), (0, false)] {
+        fix_nonce();
+        let (rig, _) = mux_rig();
+        stoppable(&rig);
+        open_partner(&rig);
+        let mut m = Mon::new();
+        m.round(&rig.svc);
+        assert!(rig.runner.killed().is_empty(), "還活著");
+        *rig.runner.inner.screen.borrow_mut() = dead_screen(code);
+        *rig.runner.inner.list_json.borrow_mut() = "[]".into();
+        m.round(&rig.svc);
+        assert_eq!(kill_panes(&rig.runner), 1, "死窗格照舊收掉");
+        if crashed {
+            assert_eq!(m.mail_view(), (names(&["小乙"]), vec![]), "信先留著，不當成自己結束");
+            assert_eq!(*m.out.resumes.borrow(), vec![(names(&["小乙"]), true)]);
+            assert!(rig.runner.killed().is_empty(), "服務不能停：要接回到現有的服務");
+            assert_eq!(read_notice(m.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
+        } else {
+            assert_eq!(m.mail_view(), (vec![], names(&["小乙"])));
+            assert!(m.out.resumes.borrow().is_empty());
+            assert_eq!(rig.runner.killed(), vec![MUX_PID], "對照組：正常結束、沒有夥伴了，空服務收掉");
+        }
+    }
+}
+
+#[test]
+fn _2578_不是當掉類的結束碼照舊拿掉() {
+    for code in [0, 1, -1, 0xC000_013Au32 as i32] {
+        fix_nonce();
+        let (rig, _) = mux_rig();
+        open_partner(&rig);
+        *rig.runner.inner.screen.borrow_mut() = dead_screen(code);
+        snap(&rig.svc);
+        assert_eq!(rig.svc.take_exited(), names(&["小乙"]), "結束碼 {code}");
+        assert!(rig.svc.take_crashed().is_empty(), "結束碼 {code}");
+    }
+}
+
+#[test]
+fn _2578_兩位同時當掉_一位當掉一位正常結束各走各的_服務都不停() {
+    for second in [CRASH, 0] {
+        fix_nonce();
+        let (rig, _) = mux_rig();
+        stoppable(&rig);
+        open_partner(&rig);
+        open_second(&rig, "小丙");
+        // 監看照對照表的順序讀畫面：先小乙、再小丙
+        *rig.runner.inner.screens.borrow_mut() = vec![dead_screen(CRASH), dead_screen(second)];
+        *rig.runner.inner.list_json.borrow_mut() = "[]".into();
+        snap(&rig.svc);
+        assert!(rig.runner.killed().is_empty(), "這一輪有當掉的：服務不停");
+        let (exited, crashed) = (rig.svc.take_exited(), rig.svc.take_crashed());
+        if second == CRASH {
+            assert_eq!((exited, crashed), (vec![], crashes(&["小乙", "小丙"])));
+        } else {
+            assert_eq!((exited, crashed), (names(&["小丙"]), crashes(&["小乙"])));
+        }
+    }
+}
+
+#[test]
+fn _2578_啟動認領遇到當掉類碼_不進已結束_啟動時不收空服務() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(CRASH);
+    let mut svc2 = restarted(&rig, true);
+    svc2.set_hold_config(true);
+    svc2.reclaim().unwrap();
+    assert!(svc2.take_exited().is_empty());
+    assert!(svc2.has_crashed());
+    assert!(svc2.has_crashed(), "只讀不取走");
+    assert!(!collect_at_start(true, true, false, svc2.has_crashed()));
+    assert_eq!(svc2.take_crashed(), crashes(&["小乙"]));
+    assert!(!svc2.has_crashed());
+}
+
+#[test]
+fn _2578_背景重試遇到當掉類碼_不進已結束() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "ASN:1 小乙", 9, 0);
+    let mut svc2 = restarted(&rig, true);
+    svc2.set_hold_config(true);
+    *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
+    svc2.reclaim().unwrap();
+    assert_eq!(svc2.waiting_count(), 1, "先暫時接不回");
+    *rig.runner.inner.fail_substr.borrow_mut() = None;
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(CRASH);
+    svc2.retry_parked();
+    assert_eq!(svc2.waiting_count(), 0);
+    assert!(svc2.take_exited().is_empty());
+    assert_eq!(svc2.take_crashed(), crashes(&["小乙"]));
+}
+
+#[test]
+fn _2578_同名仍活著_不接回也不通知() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    open_second(&rig, "小乙");
+    let mut m = Mon::new();
+    m.round(&rig.svc);
+    // 舊的那一格當掉，新的還活著
+    *rig.runner.inner.screens.borrow_mut() = vec![dead_screen(CRASH), "畫面一行".into()];
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
+    m.round(&rig.svc);
+    assert_eq!(kill_panes(&rig.runner), 1);
+    assert!(m.out.resumes.borrow().is_empty());
+    assert_eq!(read_notice(m.dir.path()), None);
+    assert_eq!(m.mail_view(), (vec![], vec![]));
+}
+
+#[test]
+fn _2578_找同名夥伴時收到當掉的窗格_只記結束碼_行為不變() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(CRASH);
+    assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), None);
+    assert_eq!(kill_panes(&rig.runner), 1);
+    assert!(rig.svc.take_exited().is_empty());
+    assert!(rig.svc.take_crashed().is_empty(), "代關、換班流程會走這條：不交給接回");
+}
+
+#[test]
+fn _2578_接線_啟動收空服務看當掉名單_監看每輪取走() {
+    assert!(collect_at_start(true, true, false, false), "對照：沒有當掉照舊收");
+    assert!(!collect_at_start(true, true, false, true));
+    assert!(!collect_at_start(false, true, false, false));
+    assert!(!collect_at_start(true, false, false, false));
+    assert!(!collect_at_start(true, true, true, false));
+    let term = include_str!("term.rs").replace("\r\n", "\n");
+    assert!(term.contains("if collect_at_start(background, mux, std::env::args().any(|a| a == \"--shot\"), svc.has_crashed()) {"));
+    let watch = include_str!("mux_watch.rs").replace("\r\n", "\n");
+    assert!(watch.contains("&terms.take_exited(), &terms.take_crashed(), now,"), "監看每輪要取走當掉名單");
+}
