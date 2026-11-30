@@ -11,14 +11,14 @@
     },
     "send_mjs_path": {
       "type": "string",
-      "title": "send.mjs 路徑",
-      "description": "沒設 asn-cli 時的退路：relay/machine/send.mjs 完整路徑（需要 node）。",
+      "title": "舊設定（請勿使用）",
+      "description": "Node 版寄信指令正在退場，請不要設定，改用上面的 asn-cli 路徑。保留只是讓已設過的人暫時還能寄信。",
       "default": ""
     },
     "node_path": {
       "type": "string",
       "title": "node 指令",
-      "description": "跑 send.mjs 用的 node 指令或完整路徑。",
+      "description": "舊設定（請勿使用）：Node 版寄信指令正在退場，改用 asn-cli。",
       "default": "node"
     }
   }

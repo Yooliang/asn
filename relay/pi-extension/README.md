@@ -27,18 +27,17 @@ pi install <ASN 原始碼>/relay/pi-extension
 | 環境變數 | `asn.config.json` 欄位 | 說明 |
 | --- | --- | --- |
 | `ASN_CLI_PATH` | `asnCliPath` | `asn-cli` 完整路徑。Windows 預設 `%LOCALAPPDATA%\ASN\asn-cli.exe`。**優先使用** |
-| `ASN_SEND_MJS` | `sendMjsPath` | 沒有 asn-cli 時的退路：`relay/machine/send.mjs` 完整路徑（Linux／VM 用這個） |
-| `ASN_NODE_PATH` | `nodePath` | 跑 send.mjs 的 node，預設 `node` |
+| 舊設定（`ASN_SEND_MJS`、`ASN_NODE_PATH`，檔案欄位 `sendMjsPath`、`nodePath`） | | Node 版寄信指令正在退場，**請不要再設**；Linux／VM 請改裝 Rust 無視窗版 `asn-bridge`（安裝依 `docs/design/LINUX-HEADLESS.md`），再把 `ASN_CLI_PATH` 指到它旁邊的 `asn-cli`。保留只是讓已經設過的人暫時還能寄信，之後會拿掉 |
 
-Linux 沒有預設 asn-cli；兩個都沒設，`asn_send` 回「尚未設定」而不寄信。設了 `ASN_SEND_MJS` 就不會套 Windows 預設路徑。
+Linux 沒有預設 asn-cli，要設 `ASN_CLI_PATH`；沒設，`asn_send` 回「尚未設定」而不寄信。
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**：`to`／`room` 二選一、`body` 必填、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填，不自動帶。用 `execFile`（不經 shell）呼叫 `asn-cli send`（或 `node send.mjs`），所以 `replied/`、`sent/` 記號、寄件人判定、額度照原本行為。回傳 stdout（`sent id=…`）或錯誤。
+1. **`asn_send` 工具**：`to`／`room` 二選一、`body` 必填、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填，不自動帶。用 `execFile`（不經 shell）呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度照原本行為。回傳 stdout（`sent id=…`）或錯誤。
 2. **守門**（`pi.on("tool_call")`）：
    - `bash` 命令含 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 擋，提示改用 `asn_send`。`--room` 不擋。
    - 本人簽章紅線（ASN#118）：寄信的 bash 命令、`asn_send` 的 `to`／`room`／`reply_to` 與組出的路徑出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣一律擋。`asn_send` 的內文 `body` 是要寄的文字，不檢查（與 claude-mod 一致）。
-   - 不傳任何額外環境變數給子行程（`execFile` 不帶 `env`，沿用 pi 原本環境），也不讀任何金鑰檔（金鑰由 asn-cli／send.mjs 自己讀）。
+   - 不傳任何額外環境變數給子行程（`execFile` 不帶 `env`，沿用 pi 原本環境），也不讀任何金鑰檔（金鑰由 asn-cli 自己讀）。
 
 ## 沒做
 

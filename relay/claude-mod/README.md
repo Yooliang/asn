@@ -28,16 +28,15 @@ claude plugin install asn@asn
 | 欄位 | 說明 |
 | --- | --- |
 | `asn_cli_path` | ASN 安裝資料夾的 `asn-cli.exe` 完整路徑（ASN 設定頁「寄信指令」可複製）。**優先使用**。留空會自動找 `%LOCALAPPDATA%\ASN\asn-cli.exe`，檔案存在才用。 |
-| `send_mjs_path` | 沒設 asn-cli 時的退路：`relay/machine/send.mjs` 完整路徑（需要 node）。 |
-| `node_path` | 跑 send.mjs 的 node 指令，預設 `node`。 |
+| `send_mjs_path`、`node_path` | 舊設定項，Node 版收寄信指令正在退場，**請不要再設**；一律改用 `asn-cli`。保留只是讓已經設過的人暫時還能寄信，之後會拿掉。 |
 
-順序：`asn_cli_path` → 預設位置的 `asn-cli.exe` → `send_mjs_path`；都沒有，`asn_send` 會回「尚未設定」而不寄信。
+順序：`asn_cli_path` → 預設位置的 `asn-cli.exe`；都沒有，`asn_send` 會回「尚未設定」而不寄信。
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填。實際是呼叫 `asn-cli send`（或 `node send.mjs`），所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。
+1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。
 2. **Bash 守門**：命令裡有 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 拒絕並提示改用 asn_send。`--room` 不擋。
-3. **本人簽章紅線（ASN#118）**：mod 寄出的信一律是成員身分。`asn_send` 組出的參數、Bash 寄信命令只要出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣就擋。mod 不傳任何環境變數給子行程，也不讀任何金鑰檔（金鑰由 asn-cli／send.mjs 自己讀）。
+3. **本人簽章紅線（ASN#118）**：mod 寄出的信一律是成員身分。`asn_send` 組出的參數、Bash 寄信命令只要出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣就擋。mod 不傳任何環境變數給子行程，也不讀任何金鑰檔（金鑰由 asn-cli 自己讀）。
 
 ## 狀態列未讀數（第一期還沒做，但唯讀查詢已備好）
 
