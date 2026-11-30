@@ -7,7 +7,7 @@ import { rustProd, rustNoComments, isRustTestFile } from './hint-registry-scan.m
 import { stripSlashComments, stripSqlComments, stripHtmlComments } from './name-key-strip.mjs'
 import { RULES, findEntryCalls, sqlFunctionRanges } from './name-key-rules.mjs'
 
-export const BLOCKS = Object.freeze(['core', 'launch', 'ops-cli', 'ui', 'supabase', 'retiring', 'tests'])
+export const BLOCKS = Object.freeze(['core', 'launch', 'ops-cli', 'ui', 'supabase', 'tests'])
 export const MIGRATIONS = 'supabase/migrations/'
 const ROOTS = ['relay', 'supabase', 'tools', 'site', 'tests', '.github', 'cloudflare', 'archive']
 const LANG = Object.freeze({ '.rs': 'rs', '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js', '.html': 'html', '.sql': 'sql', '.kt': 'kt' })
@@ -16,7 +16,8 @@ const SELF = /^relay\/asn\/test\/(?:name-key-guard\.test\.mjs|helpers\/name-key-
 // supabase/sql 是舊後台已套用的編號 SQL 與回復檔：歷史，不掃（回復檔本來就是把舊定義放回去）
 const SKIP = /(?:^|\/)(?:vendor|node_modules)\/|\.min\.js$|^supabase\/sql\//
 
-const RETIRING = ['relay/machine/', 'relay/cloud-agent/', 'supabase/functions/irori-relay/', 'archive/relay-channel/']
+// 封存、只留作歷史參考的資料夾（見 docs/退場清單.md）：不會再改，不掃
+const ARCHIVED = ['archive/relay-channel/']
 const SRC = 'relay/asn/src-tauri/src/'
 const OPS_CLI = [`${SRC}cli/`, `${SRC}bridge/partner_ops`, `${SRC}bridge/engines/`, `${SRC}self_windows`, 'relay/pi-extension/', 'relay/claude-mod/', 'relay/shared/', 'tools/', '.github/', 'cloudflare/']
 const UI = ['relay/asn/ui/', 'relay/asn/src-tauri/gen/android/', 'site/']
@@ -27,7 +28,6 @@ export const isTestPath = f => /(?:^|\/)(?:test|tests|__tests__)\/|\.test\.|\.sp
 export function blockOf(f) {
   if (isTestPath(f)) return 'tests'
   const under = list => list.some(p => f.startsWith(p))
-  if (under(RETIRING)) return 'retiring'
   if (f.startsWith('supabase/')) return 'supabase'
   if (f.startsWith(`${SRC}launch/`)) return 'launch'
   if (under(OPS_CLI)) return 'ops-cli'
@@ -47,8 +47,7 @@ const isNewMigration = (f, cutoff, baseMigrations) => versionOf(f) > cutoff ||
 /** 要不要掃：副檔名認得、不是守門自己或第三方檔；SQL 只掃新的 migration */
 export function isScanned(f, cutoff, baseMigrations = null) {
   const lang = langOf(f)
-  // 退場資料夾整個不掃（領隊 11-30：馬上要刪，不建基準）；退場區塊保留空基準，刪除那張一起拿掉
-  if (!lang || SKIP.test(f) || SELF.test(f) || RETIRING.some(p => f.startsWith(p))) return false
+  if (!lang || SKIP.test(f) || SELF.test(f) || ARCHIVED.some(p => f.startsWith(p))) return false
   if (lang === 'sql') return f.startsWith(MIGRATIONS) && isNewMigration(f, cutoff, baseMigrations)
   return true
 }

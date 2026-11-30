@@ -1,7 +1,7 @@
 // #2479 名字當鍵守門：認人一律用夥伴代號。掃整個 repo 的 Rust、JS、TS、SQL、Kotlin，抓「拿名字比對、當鍵、找人」的寫法。
 // 擋常見寫法；正規式看不出來的寫法由一審看。
 // 規則 R1～R7 見 helpers/name-key-rules.mjs；R8 是名字入口的呼叫處登記（測試裡的呼叫免登記）。
-//  - 基準分區放在 test/name-key-baseline/<區塊>.json（區塊：core、launch、ops-cli、ui、supabase、retiring、tests）：
+//  - 基準分區放在 test/name-key-baseline/<區塊>.json（區塊：core、launch、ops-cli、ui、supabase、tests）：
 //    多了紅、少了沒同步改也紅，只准減少。推 main 那一輪「少了」只警告，PR 上照舊要同步。
 //  - not-partner.json：不是夥伴名的命中（程序、工具、設備名），逐條寫理由，只准減少；程式裡的註記不能豁免。
 //  - entries.json：核准的名字入口（資料檔，允許值寫死在 helpers/name-key-entries.mjs）、SQL 切點、R8 呼叫登記。
@@ -244,13 +244,14 @@ test('#2479 區塊分法與要掃的檔', () => {
   const cases = {
     [`${SRC}/bridge/core.rs`]: 'core', [`${SRC}/lib.rs`]: 'core', [`${SRC}/launch/term.rs`]: 'launch', [`${SRC}/cli/send.rs`]: 'ops-cli',
     [`${SRC}/bridge/partner_ops.rs`]: 'ops-cli', [`${SRC}/bridge/engines/pi.rs`]: 'ops-cli', 'relay/asn/ui/list.js': 'ui', 'supabase/functions/relay/index.ts': 'supabase',
-    'relay/machine/bridge.mjs': 'retiring', 'relay/machine/test/a.test.mjs': 'tests', [`${SRC}/bridge/tests/a_it.rs`]: 'tests', [`${SRC}/settings/raw_tests.rs`]: 'tests',
+    'relay/pi-extension/a.test.mjs': 'tests', [`${SRC}/bridge/tests/a_it.rs`]: 'tests', [`${SRC}/settings/raw_tests.rs`]: 'tests',
     'supabase/functions/_shared/a_test.ts': 'tests', 'tests/a_sql.test.mjs': 'tests',
   }
   for (const [f, b] of Object.entries(cases)) assert.equal(blockOf(f), b, f)
   assert.equal(isScanned('relay/asn/ui/vendor/vue.js', FAKE.migrationCutoff), false)
   assert.equal(isScanned('relay/asn/test/name-key-guard.test.mjs', FAKE.migrationCutoff), false)
   assert.equal(isScanned('docs/a.md', FAKE.migrationCutoff), false)
+  assert.equal(isScanned('archive/relay-channel/channel.mjs', FAKE.migrationCutoff), false)
 })
 
 test('#2479 Rust 正式檔裡的測試模組算 tests 區，前後的正式碼算原區，行號不變', () => {

@@ -143,6 +143,7 @@
    "tests/room_member_presence_sql.test.mjs": 1,
    "tests/roster_context_pct_sql.test.mjs": 2,
    "tests/roster_kind_sql.test.mjs": 1,
+   "tests/roster_partner_id_sql.test.mjs": 3,
    "tests/trust_owner_signed_sql.test.mjs": 1,
    "tests/window_rename_members_sql.test.mjs": 1
   },
