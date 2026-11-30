@@ -6,8 +6,9 @@
 //   network  上網抓網頁、搜尋         預設 allow（只讀資訊；要全封閉就設 deny）
 //   other    分不出類別的請求         預設 deny
 // ask＝問人：轉接器把請求摘要寄給指定的人，等回覆（見 acp-approvals.mjs）；逾時一律當拒絕。
+import fs from 'node:fs'
 import path from 'node:path'
-import { agyBrainDir, insideAgyConvDir, norm, validConvId } from './acp-brain.mjs'
+import { agyBrainDir, insideAgyConvDir, norm, realPathOf, validConvId } from './acp-brain.mjs'
 import { DATA_FAILED_TEXT, currentSensitiveData, sensitiveDataStatus } from './acp-sensitive-data.mjs'
 import { ReadVerdict, extractReadPaths, paramKeys, readToolOfAcpKind, readToolOfAgy, readVerdict, ReadTool } from './acp-sensitive.mjs'
 
@@ -82,6 +83,29 @@ export function insideDirs(p, dirs, base) {
     const rel = path.relative(nd, abs)
     return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
   })
+}
+
+// ---- 寫入的敏感位置與寫入重導（#2403；Rust 端 acp_policy.rs 的 sensitive_write、acp_worker.rs 的 redirect_note 同一套規則）----
+const slashKey = p => norm(String(p).replace(/\\/g, '/')).replace(/^\/\/\?\//, '').replace(/\/+$/, '')
+
+/** 路徑是不是落在使用者資料夾底下放登入資料、金鑰、對話記錄的地方（清單讀 relay/shared/sensitive-roots.json 的 homeDirs，與讀取共用）。
+ * 實際位置與字面位置都比：路徑或使用者資料夾本身都可能經過捷徑。清單載入失敗時一律當成是（不重導、整輪中止） */
+export function sensitiveWrite(paths, userHome, base) {
+  if (!sensitiveDataStatus().ok) return true
+  let realHome = userHome
+  try { realHome = fs.realpathSync.native(userHome) } catch { /* 用字面位置 */ }
+  const targets = [...new Set([realHome, userHome])].flatMap(h => currentSensitiveData().homeDirs.map(d => slashKey(path.join(h, d))))
+  return paths.some(p => {
+    const cands = [path.resolve(base, String(p))]
+    const real = realPathOf(base, p)
+    if (real) cands.push(real)
+    return cands.some(c => { const k = slashKey(c); return targets.some(t => k === t || k.startsWith(`${t}/`)) })
+  })
+}
+
+/** 寫到不能寫的位置後，接回同一段對話送給它的提醒 */
+export function redirectNote(p, cwd) {
+  return `（收發室提醒）這個位置不能寫：${redact(p)}。剛才那一步已被中止。請把檔案改寫到工作資料夾 ${cwd}（文件也可以存在你自己的對話資料夾，包括之前幾段留下的文件），然後繼續完成剛才的工作，最後照原本信件的要求回覆。`
 }
 
 // ---- 讀取的敏感位置（#2356）----

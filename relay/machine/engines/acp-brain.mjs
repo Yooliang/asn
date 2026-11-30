@@ -10,13 +10,17 @@ export const norm = p => (process.platform === 'win32' ? p.toLowerCase() : p)
 
 export const validConvId = s => typeof s === 'string' && s.length > 0 && s.length <= 100 && /^[A-Za-z0-9_-]+$/.test(s)
 
+// agy 用的使用者資料夾：它的環境裡的 USERPROFILE，再來 HOME，都沒有就用這台電腦的（Rust 端 agy_user_home）
+export function agyUserHome(env = process.env) {
+  return [env?.USERPROFILE, env?.HOME].find(v => typeof v === 'string' && v.trim()) ?? os.homedir()
+}
+
 export function agyBrainDir(env = process.env) {
-  const home = [env?.USERPROFILE, env?.HOME].find(v => typeof v === 'string' && v.trim()) ?? os.homedir()
-  return path.join(home, '.gemini', 'antigravity-cli', 'brain')
+  return path.join(agyUserHome(env), '.gemini', 'antigravity-cli', 'brain')
 }
 
 // 解成實際位置：最深一層存在的上層用 realpath 解開捷徑與 junction，還不存在的部分接在後面
-function realPathOf(base, p) {
+export function realPathOf(base, p) {
   let cur = path.resolve(base, String(p))
   const rest = []
   for (;;) {

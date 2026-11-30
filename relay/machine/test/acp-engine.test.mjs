@@ -133,18 +133,53 @@ test('agy：子行程環境是白名單（呼叫端的金鑰不外洩），env_p
   } finally { await r.done() }
 })
 
-test('agy：預設開放仍擋資料夾外——寫檔（資料夾外）被絆線中止並明確回報，檔案沒寫成；下一封仍可用且接續對話', async () => {
+test('agy：資料夾外寫檔被絆線中止，接回同一段對話請它換位置，做完照常回覆、檔案沒寫成；下一封仍可用且接續對話（與電腦版一致）', async () => {
   const r = rig([agy()])
   try {
     const target = path.join(r.dir, 'outside.txt')
     r.mail(ID(1), `@@WRITE ${target}`)
-    await r.waitFor(() => r.fails().length === 1, '寫檔被中止')
+    await r.waitReplies(1)
+    // 假 agy 回「收到：<送給它的話>」：送的是換位置的提醒，而且是同一段對話（第 2 輪）
+    assert.match(r.replies()[0], /收到：（收發室提醒）這個位置不能寫.*\[第2輪/s)
+    assert.ok(!r.replies()[0].includes('想做不被允許的事'), r.replies()[0])
+    // 被擋的那一次可能已經寫進去了：回覆後面照實附一行（文字與電腦版相同）
+    assert.ok(r.replies()[0].includes(`（收發室）中途有一次寫到不允許的位置：${target}，已中止並請它改寫到工作資料夾；那個位置可能已經留下檔案。`), r.replies()[0])
+    assert.equal(r.fails().length, 0)
+    assert.ok(r.logs.some(l => l.includes('接回同一段對話')), r.logs.join('\n'))
+    await sleep(400)
+    assert.equal(fs.existsSync(target), false)
+    r.mail(ID(2), '還在嗎'); await r.waitReplies(2)
+    assert.match(r.replies()[1], /還在嗎 \[第3輪/)
+  } finally { await r.done() }
+})
+
+test('agy：換位置一輪只給一次，再寫錯位置照舊中止並明確回報', async () => {
+  const r = rig([agy({ env_pass: [...PASS, 'FAKE_AGY_STUBBORN'] })], { env: { FAKE_AGY_STUBBORN: '1' } })
+  try {
+    const target = path.join(r.dir, 'outside.txt')
+    r.mail(ID(1), `@@WRITE ${target}`)
+    await r.waitFor(() => r.fails().length === 1, '第二次又寫錯位置被中止')
     assert.match(r.fails()[0].reason, /想做不被允許的事：寫入：檔案：.*outside\.txt/)
     assert.match(r.fails()[0].reason, /檔案可能已經被寫入/)
+    assert.equal(r.logs.filter(l => l.includes('接回同一段對話')).length, 1, r.logs.join('\n'))
     await sleep(400)
     assert.equal(fs.existsSync(target), false)
     r.mail(ID(2), '還在嗎'); await r.waitReplies(1)
-    assert.match(r.replies()[0], /還在嗎 \[第2輪/)
+    assert.match(r.replies()[0], /還在嗎/)
+  } finally { await r.done() }
+})
+
+test('agy：寫到放登入資料的地方，不給換位置，直接中止', async () => {
+  const r = rig([agy()])
+  try {
+    fs.mkdirSync(path.join(r.home, '.gemini'), { recursive: true })
+    const target = path.join(r.home, '.gemini', 'x.json')
+    r.mail(ID(1), `@@WRITE ${target}`)
+    await r.waitFor(() => r.fails().length === 1, '寫檔被中止')
+    assert.match(r.fails()[0].reason, /想做不被允許的事/)
+    assert.ok(!r.logs.some(l => l.includes('接回同一段對話')), r.logs.join('\n'))
+    await sleep(400)
+    assert.equal(fs.existsSync(target), false)
   } finally { await r.done() }
 })
 
@@ -157,8 +192,8 @@ test('agy：write=allow 時資料夾內可寫；資料夾外仍被擋（白名�
     assert.equal(fs.readFileSync(inside, 'utf8'), 'written-by-fake-agy')
     const outside = path.join(r.dir, 'nope.txt')
     r.mail(ID(2), `@@WRITE ${outside}`)
-    await r.waitFor(() => r.fails().length === 1, '資料夾外被擋')
-    assert.match(r.fails()[0].reason, /路徑在白名單資料夾之外/)
+    await r.waitReplies(2)
+    assert.match(r.replies()[1], /這個位置不能寫/, '資料夾外被擋，提醒它換位置')
     await sleep(300); assert.equal(fs.existsSync(outside), false)
   } finally { await r.done() }
 })
