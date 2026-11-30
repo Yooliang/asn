@@ -1063,10 +1063,8 @@ async fn local_windows(m: State<'_, bridge::Manager>) -> Result<Value, String> {
     let home = identity::home_dir();
     let (view, note) = tokio::task::spawn_blocking(move || {
         bridge::name_map::local_windows_with(&names, heartbeat::now_ms(), || {
-            let mut l = bridge::roster::read_local_with(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), heartbeat::session_alive, 0, "", heartbeat::now_ms())?;
-            // 標出比 ASN 高權限（系統管理員身分開的）的視窗：名單上顯示「收不到信」
-            bridge::roster::apply_elevated(&mut l, &*launch::integrity::real_checker());
-            Some(l)
+            // 和橋的快照同一支讀法；比 ASN 高權限（系統管理員身分開的）的視窗會標出來：名單上顯示「收不到信」
+            bridge::roster::read_local_all(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
         })
     })
     .await

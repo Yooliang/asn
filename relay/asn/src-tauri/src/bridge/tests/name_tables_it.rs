@@ -760,6 +760,66 @@ async fn h4c_watch_local_對照表同一輪換上() {
     assert_eq!(view[0]["name"], "T-甲", "{view}");
 }
 
+/// 模擬「橋剛讀完某個 sessions 檔，視窗就改了名（或檔案正在重寫）」：判活的檢查是在讀完那個檔的內容之後才呼叫的，
+/// 在檢查裡改檔，同一輪若再讀第二次就會拿到新名字，而用第一次內容算的對照表沒有它。回傳檢查被呼叫的次數（＝讀了幾次）
+fn rename_right_after_read(r: &mut Rig) -> Arc<std::sync::atomic::AtomicUsize> {
+    let dir = r.h.sessions.path().to_path_buf();
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = reads.clone();
+    r.h.core.set_claude_check(Arc::new(move |pid| {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        put_session_with_id(&dir, pid, RAW, SID_A);
+        true
+    }));
+    reads
+}
+
+#[tokio::test]
+async fn h4c_watch_local_只讀一次_讀完就改名_快照與對照表仍是同一份() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[("T-甲", SID_A)], true).await;
+    let names = names_of(&r);
+    let reads = rename_right_after_read(&mut r);
+    assert!(!r.h.core.watch_local(T0 + 10).await);
+    let view = local_windows_with(&names, real_now(), || None).0.expect("快照");
+    assert_eq!(view[0]["name"], "T-甲", "快照出現了對照表沒有的新現名，這位會被前端判離線：{view}");
+    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1, "監看一輪只讀一次");
+    // 下一輪讀到新現名：對照表同一輪跟上
+    r.h.core.watch_local(T0 + 20).await;
+    let view = local_windows_with(&names, real_now(), || None).0.expect("快照");
+    assert_eq!(view[0]["name"], "T-甲", "{view}");
+    assert_eq!(read_names(&names).effective_of_raw(RAW), "T-甲");
+}
+
+#[tokio::test]
+async fn h4c_refresh_roster_只讀一次_讀完就改名_快照與對照表仍是同一份() {
+    let mut r = rig(&[(5000, "T-甲", SID_A)], &[("T-甲", SID_A)], true).await;
+    let names = names_of(&r);
+    let reads = rename_right_after_read(&mut r);
+    r.h.core.refresh_roster(T0 + 500).await;
+    let view = local_windows_with(&names, real_now(), || None).0.expect("快照");
+    assert_eq!(view[0]["name"], "T-甲", "{view}");
+    assert!(r.last_posted().contains(&"T-甲".to_string()), "名單同一個鍵：{:?}", r.last_posted());
+    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1, "名單回報一輪只讀一次");
+}
+
+/// 本機視窗清單原本就不排除任何視窗，快照要一樣含收發室；名單、對照表、監看的指紋用拿掉它的那份
+#[tokio::test]
+async fn h4c_快照含收發室視窗_名單與監看指紋不含() {
+    const MAILBOX: &str = "T-收發室";
+    let mut r = rig(&[(5000, "T-甲", SID_A), (5001, MAILBOX, SID_B)], &[], true).await;
+    let names = names_of(&r);
+    let snapshot_names = || -> Vec<String> {
+        let view = local_windows_with(&names, real_now(), || None).0.expect("快照");
+        view.as_array().unwrap().iter().map(|v| v["name"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(snapshot_names(), [MAILBOX, "T-甲"], "名單回報那一輪的快照");
+    assert!(!r.last_posted().contains(&MAILBOX.to_string()), "{:?}", r.last_posted());
+    // 過了防抖間隔：指紋如果把收發室算進去，就會和名單回報時的不同、每輪都重報
+    assert!(!r.h.core.watch_local(T0 + 100_000).await, "只有收發室的差別不算名單變了");
+    assert_eq!(snapshot_names(), [MAILBOX, "T-甲"], "監看那一輪的快照");
+    assert_eq!(r.h.core.roster_names(), ["T-甲"]);
+}
+
 /// 新橋換上共用表：上一個橋的快照清掉（對照照 H4b 留著）；橋停了也清掉
 #[tokio::test]
 async fn h4c_新橋接手_快照清空() {

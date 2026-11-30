@@ -16,7 +16,7 @@ pub use super::core::SharedNames;
 pub const SNAPSHOT_FRESH_MS: u64 = 5_000;
 
 /// 橋這一輪算好的本機視窗清單（視窗現名，沒換成 ASN 用的名字）和算好的時間。
-/// 跟對照表放在同一把鎖、同一個世代號底下，一次換上，所以兩者一定是同一輪（#2498 H4c）
+/// 和對照表出自同一次讀檔，放在同一把鎖、同一個世代號底下一次換上，所以兩者一定是同一輪（#2498 H4c）
 #[derive(Clone, Debug, PartialEq)]
 struct Snapshot {
     windows: Vec<Window>,
@@ -204,6 +204,15 @@ mod tests {
         assert_eq!(m.effective_of_raw("my partner"), "T-甲");
         assert_eq!(m.raw_of("T-乙"), "T-乙", "合規的不對映");
         assert_eq!(m.raw_of("不認得"), "不認得");
+    }
+
+    #[test]
+    fn h4c_快照過期門檻_剛好5秒仍算新鮮_多1毫秒就過期() {
+        let mut m = NameMap::default();
+        m.replace_with(Vec::new(), Some((vec![win("T-甲", 1)], 1_000)));
+        assert_eq!(SNAPSHOT_FRESH_MS, 5_000);
+        assert!(matches!(m.snapshot_view(6_000), SnapshotState::Fresh(_)), "剛好 5 秒");
+        assert_eq!(m.snapshot_view(6_001), SnapshotState::Stale, "5 秒多 1 毫秒");
     }
 
     #[test]

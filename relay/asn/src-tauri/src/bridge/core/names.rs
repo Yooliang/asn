@@ -6,39 +6,36 @@ use crate::bridge::name_files;
 use crate::bridge::name_map::pairs_for;
 
 impl Core {
-    /// 用這一輪讀到的 Claude 視窗（現名）重算對照表（連同本機視窗清單快照）。最後合規名的來源與改名通知同一份（`prior_good`）
-    pub(super) fn refresh_name_map(&mut self) {
-        let snapshot = self.local_snapshot(self.now);
-        self.recompute_names(self.claude_roster.clone(), snapshot);
+    /// 這一輪的本機視窗清單（不排除任何視窗，見 `roster::read_local_all`）。監看與名單回報每一輪各只呼叫一次：
+    /// 快照、名單、對照表都出自這一份，兩次讀檔之間的改名或寫到一半的檔不會讓它們對不起來（#2498 H4c）。
+    /// `mark_elevated` 為假就不查系統管理員標記
+    pub(super) fn read_local_round(&self, mark_elevated: bool, now: u64) -> Option<Vec<Window>> {
+        let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
+        roster::read_local_all(&self.cfg.sessions_dir, &self.cfg.status_dir, |p, _| alive(p) && is_claude(p), &|p| mark_elevated && (self.elevated_check)(p), now)
+    }
+
+    /// 用這一輪讀到的 Claude 視窗（`claude_roster`，現名）重算對照表，連同本機視窗清單快照（`all`＝同一次讀到的整份）。
+    /// 最後合規名的來源與改名通知同一份（`prior_good`）
+    pub(super) fn refresh_name_map(&mut self, all: Vec<Window>) {
+        self.recompute_names(&self.claude_roster.clone(), all);
         self.write_name_files();
     }
 
-    /// 監看每一輪（名單開關打開時）：`windows` 是這一輪讀到的 Claude 視窗，重算對照表並換上新的快照，兩者同一輪（#2498 H4c）。
+    /// 監看每一輪（名單開關打開時）：`windows` 是 `all` 拿掉收發室的那些，重算對照表並換上新的快照（#2498 H4c）。
     /// 對照檔（給 asn-cli）仍只在 `refresh_roster` 寫
-    pub(super) fn refresh_local_snapshot(&mut self, windows: Vec<Window>, now: u64) {
+    pub(super) fn refresh_local_snapshot(&mut self, windows: &[Window], all: Vec<Window>) {
         if !self.show_effective {
             return;
         }
-        let snapshot = self.local_snapshot(now);
-        self.recompute_names(windows, snapshot);
+        self.recompute_names(windows, all);
     }
 
-    fn recompute_names(&mut self, windows: Vec<Window>, snapshot: Option<Vec<Window>>) {
+    /// 對照表用 `windows`、快照用 `all`（兩者出自同一次讀取）；名單顯示開關關著＝不留快照（`local_windows` 照舊自己讀）
+    fn recompute_names(&mut self, windows: &[Window], all: Vec<Window>) {
         let created = self.created.clone();
-        let pairs = pairs_for(&windows, |w| self.prior_good(w.pid, created(w.pid), w.session_id.as_deref()), self.show_effective);
+        let pairs = pairs_for(windows, |w| self.prior_good(w.pid, created(w.pid), w.session_id.as_deref()), self.show_effective);
+        let snapshot = self.show_effective.then_some(all);
         self.replace_name_map(pairs, snapshot);
-    }
-
-    /// 「本機視窗清單」（`local_windows`）要回的那份清單：和它直接讀時一樣不排除任何視窗、帶外掛狀態與系統管理員標記。
-    /// 名單顯示開關關著＝None（`local_windows` 照舊自己讀）；讀不到＝None
-    fn local_snapshot(&self, now: u64) -> Option<Vec<Window>> {
-        if !self.show_effective {
-            return None;
-        }
-        let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
-        let mut list = roster::read_local_with(&self.cfg.sessions_dir, &self.cfg.status_dir, |p, _| alive(p) && is_claude(p), 0, "", now)?;
-        roster::apply_elevated(&mut list, &*self.elevated_check);
-        Some(list)
     }
 
     /// 把這一輪的對照寫成給視窗裡 asn-cli 讀的對照檔（唯一的寫入口在 `name_files::sync`）。

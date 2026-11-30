@@ -96,3 +96,23 @@ test('核心：本機出現名單上沒有的名字就催一次重拉名單；�
   await core.refreshLocal()
   assert.equal(soon, 2, '不見之後再出現算新的')
 })
+
+test('核心：名單已經沒有、只剩離線歷史列的舊名重開，也催重拉名單', async t => {
+  const old = { name: '丁', status: 'idle', engine: 'claude' }
+  const mem = agents => [{ id: 'T', agents: [{ name: 'T-ASN', status: 'idle' }, { name: '甲', status: 'idle', engine: 'claude' }, ...agents] }]
+  let members = mem([old])
+  let local = [{ name: '甲', status: 'idle' }]
+  const transport = { list: async () => ({ members }), inbox: async () => ({ messages: [] }), ack: async () => ({}), localWindows: async () => local }
+  const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: 'T-ASN', localMs: 0 })
+  t.after(() => core.stop())
+  await core.start()
+  core.logs.set('T/丁', [{ id: 'x1', dir: 'in', text: '嗨', at: 1 }])   // 聊過：名單拿掉它之後仍留一列離線
+  members = mem([])
+  await core.refreshRoster()
+  assert.equal(core.snapshot().friends.find(f => f.id === 'T/丁')?.status, 'offline', '前提：歷史列還在、是離線')
+  let soon = 0
+  core.refreshRosterSoon = () => { soon++ }
+  local = [...local, { name: '丁', status: 'idle' }]
+  await core.refreshLocal()
+  assert.equal(soon, 1)
+})

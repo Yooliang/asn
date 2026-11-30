@@ -236,9 +236,10 @@ export class AsnCore {
   }
 
   // 本機出現名單上沒有的名字（剛開的視窗、剛改的名字）：馬上重拉名單，不等下一輪。同一個名字只催一次
-  // （有些本機視窗本來就不上名單，每 2 秒催一次會一直拉）；剛拉完名單那一次（quiet）只記下，不催
+  // （有些本機視窗本來就不上名單，每 2 秒催一次會一直拉）；剛拉完名單那一次（quiet）只記下，不催。
+  // 「名單上有」只算名單給的值不是離線的列：離線的歷史列（名單已經沒有它）不算，用舊名重開才會催
   #noteUnlisted(names, justPulled) {
-    const listed = new Set([...this.friends.values()].filter(f => f.node === this.selfNode).map(f => f.agent ?? f.nick))
+    const listed = new Set([...this.friends.values()].filter(f => f.node === this.selfNode && (f.backendStatus ?? f.status) !== 'offline').map(f => f.agent ?? f.nick))
     const unlisted = names.filter(n => !listed.has(n))
     const fresh = unlisted.some(n => !this.localUnlisted.has(n))
     this.localUnlisted = new Set(unlisted)
