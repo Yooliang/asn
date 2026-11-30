@@ -10,8 +10,6 @@ export type SendInput = {
 
 export type SendConfig = {
   asnCliPath?: string
-  sendMjsPath?: string
-  nodePath?: string
 }
 
 // 本人簽章（ASN#118）：mod 寄出的信一律 trust=member，argv／環境／Bash 命令都不得出現這些。
@@ -30,13 +28,9 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
   if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
-  const mjs = (c.sendMjsPath ?? '').trim()
-  let head: string[]
-  if (cli) head = [cli, 'send']
-  else if (mjs) head = [(c.nodePath ?? '').trim() || 'node', mjs]
-  else return { error: '尚未設定 asn_cli_path 或 send_mjs_path，也找不到預設的 %LOCALAPPDATA%\\ASN\\asn-cli.exe（/plugin 設定頁）' }
+  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到預設的 %LOCALAPPDATA%\\ASN\\asn-cli.exe（/plugin 設定頁）' }
 
-  const argv = [...head]
+  const argv = [cli, 'send']
   if (to) argv.push('--to', to)
   else argv.push('--room', room)
   argv.push('--body', i.body)
@@ -138,7 +132,8 @@ export function splitCommand(command: string): CmdSegment[] {
 
 const baseName = (t: string): string => t.replace(/\\/g, '/').split('/').pop() ?? ''
 
-// 真正的寄信指令呼叫：段首詞（去掉前導環境變數賦值）是 asn-cli／asn-cli.exe／asn（後接 send）或 node（後接 *send.mjs）
+// 真正的寄信指令呼叫：段首詞（去掉前導環境變數賦值）是 asn-cli／asn-cli.exe／asn（後接 send）或 node（後接 *send.mjs，
+// 雲端代理照官網技能自己產生的腳本就叫這個名字）
 export function sendInvocations(command: string): CmdSegment[] {
   return splitCommand(command).filter(seg => {
     const t = seg.tokens

@@ -44,11 +44,11 @@ npm run build        # 出 asn 二進位、bundle/deb/*.deb、bundle/appimage/*.
 
 ## 身分與心跳
 
-- 節點、金鑰、`ASN_RELAY_URL` 的判定與 `relay/machine/identity.mjs` 相同：`ASN_RELAY_ID` → `~/.asn/node` → 橋正在跑的 `machine-<ID>` → 唯一有金鑰檔的節點；金鑰讀 `ASN_RELAY_KEY` 或 `~/.asn/<節點>.key`；`ASN_RELAY_ANON_KEY` 或 `~/.asn/anon.key` 用來訂 Realtime 門鈴（沒有就只輪詢）。
+- 節點、金鑰、`ASN_RELAY_URL` 的判定（寫在 `src-tauri/src/identity.rs`）：`ASN_RELAY_ID` → `~/.asn/node` → 橋正在跑的 `machine-<ID>` → 唯一有金鑰檔的節點；金鑰讀 `ASN_RELAY_KEY` 或 `~/.asn/<節點>.key`；`ASN_RELAY_ANON_KEY` 或 `~/.asn/anon.key` 用來訂 Realtime 門鈴（沒有就只輪詢）。
 - **金鑰只存在 Rust 的記憶體**：HTTP（reqwest）與 WebSocket 都在 Rust 端做，前端拿不到金鑰，也不寫 log。
 - 暱稱＝視窗名＝對外寄信的 `from_agent`／收信的 agent 名：只有名單最上面那一格，預設 `<節點>-ASN`（登入時系統自動產生代號的新電腦改用 `<電腦名稱>-ASN`，畫面不會出現代號），直接改就是改對外名字（Rust 端驗證：去頭尾空白、1～40 字、不能結尾是「收發室」、不含控制字元；不合法就還原並提示），存在資料夾的 `settings.json`。介面其他地方不顯示節點代號或視窗名（設備名只在左側頁籤）。
 - 改名後舊名繼續收信：`settings.json` 的 `old_names` 記改名前用過的名字（最多 5 個、保留 7 天），每個舊名照樣用 `inbox&agent=<舊名>` 收信（ack 對同一個名字）並各寫一份心跳；過期就停。用 `inbox&agent=<視窗名>` 只收寄給這個名字的信，收到存檔後才 `ack&agent=`。
-- 心跳：每 30 秒寫 `~/.asn/machine-<節點>/self-recv/<視窗名>.json`，內容 `{"pid","name","t"}`，格式、路徑、原子寫入都與 `relay/machine/self-recv.mjs` 相同，pid 是本程式。機器橋看到 90 秒內且 pid 活著的心跳，就不再轉交這個視窗的信。結束時清掉自己的心跳。同一個視窗名已有另一個 ASN 在跑就拒絕啟動。
+- 心跳：每 30 秒寫 `~/.asn/machine-<節點>/self-recv/<視窗名>.json`，內容 `{"pid","name","t"}`，原子寫入，pid 是本程式。機器橋看到 90 秒內且 pid 活著的心跳，就不再轉交這個視窗的信。結束時清掉自己的心跳。同一個視窗名已有另一個 ASN 在跑就拒絕啟動。
 - 寄信：`POST ?action=send`，`expects_reply` 一定明說（一般訊息 `true`、震動 `false`；震動由前端帶 `nudge:true`，內文由 Rust 組），回覆某封來信時帶 `reply_to`。`from_agent` 由 Rust 端強制設成視窗名，前端不能自填。
 - 好友名單：`list` 的 members 各節點視窗，一視窗一列（名字＝視窗名，個人訊息＝資料夾（cwd_label，沒有就空；設備由左側頁籤表示））；結尾「收發室」的不列；每 60 秒更新，有人新上線會彈「已經登入」。狀態：busy／working／running＝忙碌、其餘＝線上、不在名單＝離線（有對話的好友才會留在離線）。
 - 震動：寄兩行內文——「（<視窗名> 傳送了一個震動）」加一行提示（請對方先回一個震動，再想想有沒有要報告的進度、卡點或待決定的事，有才另外寄信）（`NUDGE_HINT`，`ui/lib/text.mjs` 與 `relay.rs` 同一句）——`expects_reply:false` 的信（前端只帶 `nudge:true`，內文與視窗名由 Rust 端組，前端不能自填）；收到時，第一行是這一句、其餘是空的或就是那行提示（含舊版提示；新格式；AI 照提示回的震動只有第一行），或內文含舊版的 `[震動]`（相容還沒升級的 ASN），就抖動該對話視窗（沒開就未讀＋提示），標記不顯示在對話裡。
@@ -57,7 +57,7 @@ npm run build        # 出 asn 二進位、bundle/deb/*.deb、bundle/appimage/*.
 
 ## 命令列（`asn-cli`）：Claude 視窗寄信、收信、看群組、下載附件
 
-ASN 兼當命令列工具，取代 `relay/machine` 的 `send.mjs`／`recv.mjs`／`room.mjs`／`attach.mjs`，**不需要 Node**。程式在 `src-tauri/src/cli/`，設計與取捨見 [docs/design/BRIDGE-RUST.md](../../docs/design/BRIDGE-RUST.md) 第 10 節。
+ASN 兼當命令列工具（寄信、收信、看群組、下載附件），**不需要 Node**。程式在 `src-tauri/src/cli/`，設計與取捨見 [docs/design/BRIDGE-RUST.md](../../docs/design/BRIDGE-RUST.md) 第 10 節。
 
 ```
 asn-cli send --to <成員代號|節點/視窗名> --body "內文" (--reply|--no-reply) [--reply-to <信件id>] [--body-file 檔] [--file 路徑 ...]
@@ -71,9 +71,9 @@ asn-cli attach --id <附件編號> [--out 路徑]
 
 - **執行檔**：`asn-cli.exe`（Linux 是 `asn-cli`）和 `asn` 在同一個資料夾，是 console 子系統的獨立小執行檔——cmd／PowerShell／Claude 的 Bash 都會等它結束並拿到結束碼（1 用法、2 認不出視窗、3 超量／已有人在跑、4 後端錯誤），GUI 啟動時也不會閃黑視窗。`asn.exe` 遇到 `send`／`recv`／`room`／`attach` 也會跑同一份程式（備援；殼層不等它結束，不建議）。
 - **不啟動視窗、不搶單一執行個體鎖**，可以和正在跑的 ASN 與內建橋並存。
-- 寄件視窗名不能自填：沿父行程鏈找 `~/.claude/sessions` 登記的 claude 程序（備援 `CLAUDE_CODE_MESSAGING_SOCKET`）。寄成功留 `replied/`、`sent/` 記號（和 Node 版、橋相容）。
+- 寄件視窗名不能自填：沿父行程鏈找 `~/.claude/sessions` 登記的 claude 程序（備援 `CLAUDE_CODE_MESSAGING_SOCKET`）。寄成功留 `replied/`、`sent/` 記號（橋讀）。
 - 找不到命令列時：設定「視窗」分類的「寄信指令」顯示完整路徑，可複製。橋轉交的信件裡附件下載提示與群組翻頁提示也都是完整路徑。
-- Node 版（`relay/machine/*.mjs`）保留給雲端代理與沒有 ASN 的 Linux 無畫面節點。
+- 沒有 ASN 電腦版的 Linux 無畫面節點裝無視窗版 `asn-bridge`（[docs/design/LINUX-HEADLESS.md](../../docs/design/LINUX-HEADLESS.md)），旁邊的 `asn-cli` 參數相同；雲端代理照官網技能 `site/public/skill/asn-cloud-agent.md`。
 
 ## 密碼小幫手（`asn-askpass`）：git／ssh 要密碼時由 ASN 跳窗收（#26 第一期）
 
@@ -209,7 +209,7 @@ npm run release -- --notes "這版改了什麼（第一行會顯示在通知列�
 ## 已知限制
 
 - 音效用 WebAudio 合成；Windows 已用 WebView2 參數允許不點視窗就出聲，Linux WebKitGTK 可能需先點過視窗；若系統靜音則聽不到。
-- 與本機（同節點）視窗聊天：後端不擋，ASN 放行；`asn-cli send`（與 Node 版 `send.mjs`）也放行同節點（本機 Claude 視窗可直接寄信給本機的 ASN），只擋寄給自己這個視窗。
+- 與本機（同節點）視窗聊天：後端不擋，ASN 放行；`asn-cli send` 也放行同節點（本機 Claude 視窗可直接寄信給本機的 ASN），只擋寄給自己這個視窗。
 - 若 ASN 沒開，寄給視窗名的信會留在節點信箱，機器橋心跳過期後會當成「找不到視窗」處理（照橋的退路）。
 - 我的狀態與個人訊息會回報給收發室（`asn_presence`，每 60 秒與改動時）。
 - 正在聽的歌（#20）：設定「個人」的「顯示正在聽的歌」，**預設關**。開了才由 Rust 端（`src-tauri/src/nowplaying.rs`）每 15 秒用 Windows 系統媒體控制讀一次播放中的曲名與歌手（Spotify 桌面版、瀏覽器播放都讀得到；暫停或沒播放不顯示；非 Windows 略過），組成「♪ 正在聽：歌名 - 歌手」（最多 60 字、濾掉控制字元）蓋過個人訊息送出。只送這一串，不讀也不送專輯圖、應用程式名稱、播放進度；沿用既有的 psm 欄位，後台沒有改動。

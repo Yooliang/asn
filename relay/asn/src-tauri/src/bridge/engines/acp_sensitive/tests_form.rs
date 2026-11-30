@@ -637,7 +637,7 @@ fn 放行資料夾_asn_資料夾改了位置也成立() {
     assert_eq!(v_in(&plain, &own, &asn.join("key.bin"), ReadTool::Single), ReadVerdict::Allow);
 }
 
-// 相對路徑的 ASN_HOME 要看目前的工作資料夾，共用向量表達不了，所以電腦版與 Node 版各有一支同樣規則的測試
+// 相對路徑的 ASN_HOME 要看目前的工作資料夾，共用向量表達不了，所以另寫一支
 #[test]
 fn 清單_asn_home_設成相對路徑_照_home_解成絕對位置_底下的檔判定為擋() {
     // 相對值的基準資料夾改成注入的暫存資料夾：不依賴測試機目前的工作資料夾落在哪（例如家目錄底下會被別的規則擋掉）

@@ -1,5 +1,5 @@
 //! 子程序的「一行一則 JSON」雙向通道（ACP 與 Codex app-server 共用）。
-//! 對應 relay/machine/engines/acp-client.mjs 與 codex-rpc.mjs 的行程管理部分：spawn（無視窗、乾淨環境）、
+//! 行程管理：spawn（無視窗、乾淨環境）、
 //! 一行一則 JSON 的請求／回應配對與逾時、伺服器主動送來的通知／請求交給 `on_incoming`、行程結束時讓等待中的請求失敗。
 //! 不依賴任何 AI 的細節，也不知道橋；測試用 node 寫的假程式驅動它。
 use crate::nowin::NoWindow;

@@ -1,5 +1,5 @@
-//! 命令列模式：`asn send`／`asn recv`／`asn room`／`asn attach`，取代 relay/machine 的 send.mjs／recv.mjs／room.mjs／attach.mjs，
-//! 讓 Claude 視窗寄信、收信、翻群組、下載附件都不需要 Node。行為、錯誤碼、輸出格式照 Node 版（見各子模組開頭的對照）。
+//! 命令列模式：`asn send`／`asn recv`／`asn room`／`asn attach`，
+//! 讓 Claude 視窗寄信、收信、翻群組、下載附件都不需要 Node。
 //!
 //! 執行檔：console 子系統的 `asn-cli.exe`（src/bin/asn-cli.rs）是正式入口——cmd／PowerShell／Bash 都會等它結束、拿得到結束碼；
 //! `asn.exe`（GUI 子系統）遇到這幾個子命令時改接上父行程的主控台後跑同一份程式（備援，見 [`run_attached`]）。

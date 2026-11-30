@@ -25,7 +25,16 @@ test('指引內容的出處：各篇提到的關鍵步驟都在（對照 repo �
   // （照舊版步驟裝會讓內建的收發信功能讓步）；只剩紀錄檔位置與「舊版已不需要」的提醒
   assert.ok(/登入/.test(text('bridge')) && /固定開啟/.test(text('bridge')) && /bridge\.log/.test(text('bridge')) && /改由 ASN 負責/.test(text('bridge')))
   assert.ok(!/邀請碼|Node\.js 22|解除安裝\.cmd|zip/.test(text('bridge')), '不再有舊版 Node 橋的安裝步驟')
-  assert.ok(/ASN_RELAY_KEY/.test(text('cloud')) && /boot\.sh/.test(text('cloud')) && /inbox\.mjs/.test(text('cloud')) && /send\.mjs/.test(text('cloud')) && /--reply-to/.test(text('cloud')))
+  assert.ok(/邀請雲端代理/.test(text('cloud')) && /ASN_RELAY_KEY/.test(text('cloud')) && /inbox\.mjs/.test(text('cloud')) && /send\.mjs/.test(text('cloud')) && /--reply-to/.test(text('cloud')))
+  // 指引裡的指令要是官網技能真的會建出來的檔與參數（雲端代理照技能自己產生程式）
+  const skill = fs.readFileSync(new URL('../../../site/public/skill/asn-cloud-agent.md', import.meta.url), 'utf8')
+  const cmds = guideByKey('cloud').blocks.filter(b => b.k === 'code' && b.t.startsWith('node ')).map(b => b.t.split(' '))
+  assert.ok(cmds.length >= 6, '雲端指引的指令太少，檢查規則可能失效')
+  for (const [, file, ...args] of cmds) {
+    assert.ok(skill.includes(`// ${file}：`), `官網技能沒有 ${file}`)
+    for (const flag of args.filter(a => a.startsWith('--'))) assert.ok(skill.includes(flag), `官網技能沒有 ${file} 的參數 ${flag}`)
+  }
+  assert.ok(!/relay\/(machine|cloud-agent)|boot\.example/.test(text('cloud')), '不指向已刪除的舊腳本')
   assert.ok(/asn-cli room --rooms/.test(text('groups')) && /--room-read/.test(text('groups')) && /唯讀|只讀|只能「看」/.test(text('groups')))
   for (const w of ['沒回覆', '名字改了', '狀態燈', '震動']) assert.ok(guideByKey('faq').blocks.some(b => b.k === 'h' && b.t.includes(w)), w)
 })

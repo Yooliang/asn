@@ -82,9 +82,9 @@ test('roster 上報：平台與原因兩鍵一起送；launcher 欄仍是摘要�
   assert.match(core, /body\["launch_closed_reason"\] = json!\(closed_reason\)/)
 })
 
-test('「允許」的字樣統一：舊的「允許遠端開視窗與管理視窗」不再出現在程式與機器橋', () => {
+test('「允許」的字樣統一：舊的「允許遠端開視窗與管理視窗」不再出現在程式', () => {
   const OLD = '允許遠端開視窗與管理視窗'
-  const roots = [path.join(asnRoot, 'src-tauri', 'src'), path.join(asnRoot, 'ui'), path.join(asnRoot, '..', 'machine')]
+  const roots = [path.join(asnRoot, 'src-tauri', 'src'), path.join(asnRoot, 'ui')]
   const hits = []
   const walk = d => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {

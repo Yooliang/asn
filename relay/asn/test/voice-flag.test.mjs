@@ -1,5 +1,5 @@
 // 語音通話標記（畫面端）：通話中寄出的信帶結構化旗標 voice，本機記錄標上、對話畫面顯示「語音」小標示。
-// 收信端怎麼用這個旗標見 relay/machine/test/voice-mail.test.mjs（抬頭）與 Rust 內建橋的測試。
+// 收信端怎麼用這個旗標見 Rust 內建橋的測試（bridge/mail.rs 的抬頭）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

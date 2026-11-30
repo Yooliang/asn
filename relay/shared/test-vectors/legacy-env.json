@@ -1,5 +1,5 @@
 {
-  "_說明": "名單回報頂層 used_legacy_env 的判定（F4 PR-2，規格見 issue #423）：只列「新名沒有值（沒設或只有空白）、退回舊名而且舊名有值（不是空白）」的舊名；排序去重；沒用到是空陣列。三邊（Rust envc.rs、relay/machine/env-compat.mjs、relay/cloud-agent/env-compat.mjs）讀同一份。read 是程式依序讀的名字（不含 ASN_／IRORI_ 前綴）；雲端代理在入口一次讀完整張對照表，不看 read。",
+  "_說明": "名單回報頂層 used_legacy_env 的判定（F4 PR-2，規格見 issue #423）：只列「新名沒有值（沒設或只有空白）、退回舊名而且舊名有值（不是空白）」的舊名；排序去重；沒用到是空陣列。Rust 的 envc.rs 測試讀它。read 是程式依序讀的名字（不含 ASN_／IRORI_ 前綴）。",
   "cases": [
     {
       "name": "只有舊名＝列入",

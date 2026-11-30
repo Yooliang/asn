@@ -1,9 +1,9 @@
-//! 與 Linux 版（relay/machine 的 acp-sensitive*.mjs）共用的清單與測試向量（#2356 PR-2）。
-//! 清單與參數只存在 relay/shared/sensitive-roots.json（Node 版直接讀）：這裡逐項比對，Rust 的常數跟共用檔不一致，測試就紅。
-//! 向量在 relay/shared/test-vectors/sensitive-read.json，兩邊逐筆比同一份期望。測試只用暫存資料夾裡的假家目錄與假 ASN 資料夾。
+//! 清單檔與測試向量（#2356 PR-2）。
+//! 清單與參數寫在 relay/shared/sensitive-roots.json：這裡逐項比對，Rust 的常數跟清單檔不一致，測試就紅。
+//! 向量在 relay/shared/test-vectors/sensitive-read.json，逐筆比期望。測試只用暫存資料夾裡的假家目錄與假 ASN 資料夾。
 use super::fragments::{fragments, prose_candidates, LEAD, MAX_HITS, MAX_STARTS, TRAIL, TRIM};
 use super::*;
-use crate::bridge::engines::acp_policy::{category_of_agy_tool, is_registered_agy_tool, AGY_EXEC, AGY_INTERNAL, AGY_NET, AGY_READ, AGY_WRITE};
+use crate::bridge::engines::acp_policy::{category_of_agy_tool, is_registered_agy_tool, sensitive_write, AGY_EXEC, AGY_INTERNAL, AGY_NET, AGY_READ, AGY_WRITE};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -137,10 +137,19 @@ fn fail_canon(_: &Path) -> io::Result<PathBuf> {
     Err(io::Error::other("無法解析"))
 }
 
-fn run_case(c: &Value, t: &Tp) -> ReadVerdict {
+/// 案例開跑前要有的資料夾：家目錄、工作資料夾，加上 mk 列的
+fn make_dirs(c: &Value, t: &Tp) {
     for d in [t.p["HOME"].clone(), t.p["WORK"].clone()].into_iter().chain(c.get("mk").map(strs).unwrap_or_default().iter().map(|d| tpl(d, t))) {
         std::fs::create_dir_all(d).unwrap();
     }
+}
+/// 案例的基準資料夾 b（預設 {WORK}）
+fn base_of(c: &Value, t: &Tp) -> PathBuf {
+    PathBuf::from(tpl(c.get("b").and_then(Value::as_str).unwrap_or("{WORK}"), t))
+}
+
+fn run_case(c: &Value, t: &Tp) -> ReadVerdict {
+    make_dirs(c, t);
     let homes: Vec<PathBuf> = c.get("homes").map(strs).unwrap_or_else(|| vec!["{HOME}".into()]).iter().map(|h| PathBuf::from(tpl(h, t))).collect();
     let env: Vec<(String, String)> = c.get("env").and_then(Value::as_object).map(|m| m.iter().map(|(k, v)| (k.clone(), tpl(v.as_str().unwrap(), t))).collect()).unwrap_or_default();
     let roots = match c.get("ex") {
@@ -160,7 +169,7 @@ fn run_case(c: &Value, t: &Tp) -> ReadVerdict {
             SensitiveRoots::build_with(&homes, &env, canon)
         }
     };
-    let base = PathBuf::from(tpl(c.get("b").and_then(Value::as_str).unwrap_or("{WORK}"), t));
+    let base = base_of(c, t);
     read_verdict(&tpl(c["p"].as_str().unwrap(), t), &ReadCtx { roots: &roots, base: &base, tool: tool_of(c) })
 }
 
@@ -201,6 +210,29 @@ fn 向量_判定結果逐筆相同() {
 #[test]
 fn 向量_放行資料夾逐筆相同() {
     check_group("exempt");
+}
+
+/// sensitiveWrite 群組：e 是布林；p、b、os、mk 的意思同 verdicts
+#[test]
+fn 向量_寫入判定逐筆相同() {
+    let v: Value = serde_json::from_str(VECTORS_JSON).unwrap();
+    let t = tp();
+    let mut bad: Vec<String> = vec![];
+    let mut ran = 0;
+    for c in v["sensitiveWrite"].as_array().unwrap() {
+        if skip(c) {
+            continue;
+        }
+        ran += 1;
+        make_dirs(c, &t);
+        let got = sensitive_write(&[tpl(c["p"].as_str().unwrap(), &t)], Path::new(&t.p["HOME"]), &base_of(c, &t));
+        let want = c["e"].as_bool().unwrap();
+        if got != want {
+            bad.push(format!("{}：{} → {got}（期望 {want}）", c["n"].as_str().unwrap(), c["p"].as_str().unwrap()));
+        }
+    }
+    assert!(ran >= 15, "sensitiveWrite 只跑了 {ran} 筆");
+    assert!(bad.is_empty(), "sensitiveWrite 有 {} 筆不一致：\n{}", bad.len(), bad.join("\n"));
 }
 
 #[test]

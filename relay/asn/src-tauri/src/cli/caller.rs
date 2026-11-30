@@ -1,4 +1,4 @@
-//! 本機視窗身分（對應 relay/machine/identity.mjs 與 engines/claude-identity.mjs）：
+//! 本機視窗身分：
 //! 寄件／收件視窗名不能自填，由「呼叫者所在的 Claude 視窗」決定——
 //! 1. 沿父行程鏈往上，第一個在 ~/.claude/sessions/<pid>.json 登記過的程序就是呼叫者所在的 claude 視窗；
 //! 2. 鏈上找不到（nohup／背景化後父行程已消失）時，用 Claude Code 對 Bash 指令匯出的 CLAUDE_CODE_MESSAGING_SOCKET

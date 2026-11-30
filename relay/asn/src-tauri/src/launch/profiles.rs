@@ -1,4 +1,4 @@
-//! 依 PATH 上的 CLI 產生 bootstrap profile（對齊 relay/shared/launcher-profiles.mjs）。
+//! 依 PATH 上的 CLI 產生 bootstrap profile（各 AI 的預設啟動方式只在這裡）。
 use crate::agent_tools::resolve_binary;
 use crate::identity::home_dir;
 use std::collections::HashMap;

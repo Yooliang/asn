@@ -1,4 +1,4 @@
-// #2441 守門：橋（Rust 版與 Linux 的 Node 版）會送進名單的夥伴狀態字串 ⇄ ui/lib/partner-status.mjs 的唯一對照表，雙向對得上。
+// #2441 守門：橋會送進名單的夥伴狀態字串 ⇄ ui/lib/partner-status.mjs 的唯一對照表，雙向對得上。
 // 橋送了、表裡沒有 → 紅（前端會把它顯示成「狀態不明」，要先登記）；表裡標「橋會送」、橋其實不送 → 紅；
 // 表裡標「外部來源」（Claude 外掛、舊版、別的工具）、橋卻送了 → 紅（要改標成橋會送）。做法比照 rust-events-contract.test.mjs。
 // 另外：整個 ui/ 不准再出現第二份夥伴狀態字表（狀態字一律從對照表取）。
@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url'
 import { RAW_STATUS, SCREEN_STATUS, STATUS_LABEL } from '../ui/lib/partner-status.mjs'
 
 const BRIDGE = fileURLToPath(new URL('../src-tauri/src/bridge/', import.meta.url))
-const MACHINE = fileURLToPath(new URL('../../machine/', import.meta.url))
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const walk = (d, ext) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name), ext) : e.name.endsWith(ext) ? [path.join(d, e.name)] : []))
 
@@ -80,27 +79,11 @@ export function sentStatuses(files) {
   return out
 }
 
-// Linux 的 Node 版橋：relay/machine/engines 底下與 bridge-aegis.mjs 送進名單的狀態字
-const nodeFiles = () => [...walk(path.join(MACHINE, 'engines'), '.mjs'), path.join(MACHINE, 'bridge-aegis.mjs')]
-export function sentNodeStatuses(files) {
-  const out = new Map()
-  const add = (v, f) => { if (!out.has(v)) out.set(v, path.basename(f)) }
-  for (const f of files) {
-    const t = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')
-    for (const m of t.matchAll(new RegExp(`\\bstatus:\\s*'(${VAL})'`, 'g'))) add(m[1], f)                                             // status: 'login-required'
-    for (const m of t.matchAll(new RegExp(`\\bstatus:\\s*[^,}\\n]*?\\?\\s*'(${VAL})'\\s*:\\s*'(${VAL})'`, 'g'))) { add(m[1], f); add(m[2], f) }   // status: busy ? 'busy' : 'idle'
-    for (const m of t.matchAll(/\bstatus:\s*\(\)\s*=>[^\n]*/g)) for (const v of m[0].matchAll(new RegExp(`'(${VAL})'`, 'g'))) add(v[1], f)   // status: () => (… 'busy' … 'idle')
-  }
-  return out
-}
-
-const sentRust = sentStatuses(walk(BRIDGE, '.rs'))
-const sentNode = sentNodeStatuses(nodeFiles())
-const sent = new Map([...sentNode, ...sentRust])
+const sent = sentStatuses(walk(BRIDGE, '.rs'))
 const tableBridge = Object.entries(RAW_STATUS).filter(([, v]) => v.origin === 'bridge').map(([k]) => k)
 const tableExternal = Object.entries(RAW_STATUS).filter(([, v]) => v.origin === 'external').map(([k]) => k)
 
-test('橋（Rust 與 Node）送出的每一種狀態，前端對照表都有登記（橋多送一種、前端沒接就紅）', () => {
+test('橋送出的每一種狀態，前端對照表都有登記（橋多送一種、前端沒接就紅）', () => {
   const missing = [...sent.keys()].filter(v => !Object.prototype.hasOwnProperty.call(RAW_STATUS, v)).sort()
   assert.deepEqual(missing, [], `橋送了、ui/lib/partner-status.mjs 的 RAW_STATUS 沒有：${missing.map(v => `${v}（${sent.get(v)}）`).join('、')}`)
 })
@@ -116,8 +99,7 @@ test('標成「外部來源」的別名，橋不能送（送了就該改標成�
 })
 
 test('掃描有抓到東西：數量對得上（掃描規則壞掉不會兩邊都空集合照綠）', () => {
-  assert.deepEqual([...sentRust.keys()].sort(), ['busy', 'idle', 'limit', 'login-required', 'quota', 'running', 'stopped', 'waiting'])
-  assert.deepEqual([...sentNode.keys()].sort(), ['busy', 'idle', 'limit', 'login-required', 'quota'])
+  assert.deepEqual([...sent.keys()].sort(), ['busy', 'idle', 'limit', 'login-required', 'quota', 'running', 'stopped', 'waiting'])
   for (const must of ['login-required', 'quota', 'limit', 'stopped', 'waiting', 'running']) assert.ok(sent.has(must), `要抓到：${must}`)
 })
 
@@ -183,22 +165,6 @@ test('掃描器自我測試（Rust）：各種寫法都抓得到，測試模組�
       '',
     ].join('\n'))
     assert.deepEqual([...sentStatuses([f]).keys()].sort(), ['s-after-test', 's-assign', 's-assign-some', 's-const', 's-health', 's-if-a', 's-if-b', 's-json', 's-let-a', 's-let-b', 's-mod', 's-roster', 's-roster-b', 's-some', 's_under'])
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
-})
-
-test('掃描器自我測試（Node 版橋）：各種寫法都抓得到，註解不算', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-status-contract-js-'))
-  try {
-    const f = path.join(tmp, 'a.mjs')
-    fs.writeFileSync(f, [
-      "const a = { name: 'x', status: 'j-plain' }",
-      "const b = { name: 'x', status: busy ? 'j-t-a' : 'j-t-b', cwd: 1 }",
-      "const c = { status: () => (r ? 'j-fn-a' : health === 'j-fn-b' ? health : 'j-fn-c') }",
-      "// status: 'j-comment'",
-      "if (t.status === 'completed') {}",
-      '',
-    ].join('\n'))
-    assert.deepEqual([...sentNodeStatuses([f]).keys()].sort(), ['j-fn-a', 'j-fn-b', 'j-fn-c', 'j-plain', 'j-t-a', 'j-t-b'])
   } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
 })
 

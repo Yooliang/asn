@@ -1,29 +1,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AGENT_TOOLS, LAUNCH_TOOL_IDS, installStateLabel, toolById } from '../../shared/agent-tools.mjs'
+
+const catalog = () => JSON.parse(fs.readFileSync(new URL('../../shared/agent-tools.catalog.json', import.meta.url), 'utf8'))
 
 test('共用清單與 issue23 偵測順序', () => {
-  assert.deepEqual(LAUNCH_TOOL_IDS, ['claude', 'codex', 'agy', 'grok', 'pi'])
-  assert.equal(toolById('agy').binary, 'agy')
-  assert.ok(!AGENT_TOOLS.some(t => t.id === 'gemini'))
-})
-
-test('installStateLabel', () => {
-  assert.equal(installStateLabel(false), '未安裝')
-  assert.equal(installStateLabel(true), '已安裝')
+  const { tools } = catalog()
+  assert.deepEqual(tools.map(t => t.id), ['claude', 'codex', 'agy', 'grok', 'pi'])
+  assert.equal(tools.find(t => t.id === 'agy').binary, 'agy')
+  assert.ok(!tools.some(t => t.id === 'gemini'))
 })
 
 test('Rust 端載入同一份 catalog.json', () => {
-  const cat = fs.readFileSync(new URL('../../shared/agent-tools.catalog.json', import.meta.url), 'utf8')
   const rs = fs.readFileSync(new URL('../src-tauri/src/agent_tools/catalog.rs', import.meta.url), 'utf8')
   assert.ok(rs.includes('agent-tools.catalog.json'))
-  const ids = JSON.parse(cat).tools.map(t => t.id)
-  assert.deepEqual(ids, LAUNCH_TOOL_IDS)
 })
 
 test('#933：清單的 install 只剩 kind（verified／manual），沒有安裝腳本網址、沒有 npm 安裝；只有 Claude 是 verified', () => {
-  const cat = JSON.parse(fs.readFileSync(new URL('../../shared/agent-tools.catalog.json', import.meta.url), 'utf8'))
+  const cat = catalog()
   for (const t of cat.tools) {
     assert.deepEqual(Object.keys(t.install), ['kind'], t.id)
     assert.ok(['verified', 'manual'].includes(t.install.kind), t.id)
@@ -31,8 +25,8 @@ test('#933：清單的 install 只剩 kind（verified／manual），沒有安裝
   assert.deepEqual(cat.tools.filter(t => t.install.kind === 'verified').map(t => t.id), ['claude'])
 })
 
-test('#933 守衛：JS（橋、共用、雲端代理、畫面）也不能執行下載來的腳本或 npm 全域安裝', () => {
-  const roots = ['../../machine', '../../shared', '../../cloud-agent', '../ui', '../scripts'].map(r => new URL(r + '/', import.meta.url))
+test('#933 守衛：JS（共用、畫面、腳本）也不能執行下載來的腳本或 npm 全域安裝', () => {
+  const roots = ['../../shared', '../ui', '../scripts'].map(r => new URL(r + '/', import.meta.url))
   const bad = [/\|\s*iex\b/i, /\birm\s+['"]?https?:/i, /Invoke-Expression/i, /DownloadString/i, /\bcurl\b[^\n]*\|\s*(ba)?sh\b/, /\bwget\b[^\n]*\|\s*(ba)?sh\b/, /npm(\.cmd)?['"]?\s*,\s*\[\s*['"](install|i)['"]\s*,\s*['"]-g['"]/]   // npm 只抓「當成參數交給子程序」的寫法；說明文字裡提到 npm i -g 不算
   const hits = []
   let files = 0

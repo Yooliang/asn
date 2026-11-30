@@ -1,4 +1,4 @@
-//! 系統通知的判斷（#848）：不回信、不計時的信。規則與 relay/asn/ui/lib/notice.mjs、relay/machine/system-notice.mjs 一致，改動要一起改。
+//! 系統通知的判斷（#848）：不回信、不計時的信。規則與 relay/asn/ui/lib/notice.mjs 一致，改動要一起改。
 //! 一律先看信件類別 kind（`notice:` 開頭）；沒有 kind 時才退回舊的寄件名規則（「ASN 通知」或結尾「收發室」）與內文開頭 `[收發室]`，
 //! 而且舊規則只對截止時間以前的信有效。
 
@@ -127,7 +127,7 @@ mod tests {
         assert!(!has_legacy_body_prefix("你好", None));
     }
 
-    /// 共用案例檔（和後台、UI、Node 橋同一份）
+    /// 共用案例檔（和後台、UI 同一份）
     fn cases() -> serde_json::Value {
         serde_json::from_str(include_str!("../../../../supabase/functions/_shared/reserved_sender_cases.json")).expect("共用案例檔是合法 JSON")
     }

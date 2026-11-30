@@ -1,4 +1,4 @@
-//! 遠端開 Claude 視窗（第三段）：對應 relay/machine/launcher.mjs，設計見 docs/relay/LAUNCHER.md。
+//! 遠端開 Claude 視窗（第三段）：設計見 docs/relay/LAUNCHER.md。
 //! - 摘要（profile 名與標籤、cwd 白名單、每小時上限；**不含指令**）附在名單回報，別台的「開新夥伴」才有下拉選單；
 //! - 門鈴／輪詢時 `launch_pending` 取走待辦 → 執行前再驗一次（profile、名字格式、不重名、cwd 白名單、每小時上限）
 //!   → 開視窗（含自動信任資料夾）→ 等它出現在 `~/.claude/sessions`（30 秒沒出現先回 unconfirmed，3 分鐘內出現補 ok）→ `launch_result`；

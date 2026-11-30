@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { MODEL_CATALOG } from '../ui/lib/model-catalog.mjs'
-import { buildDefaultProfiles } from '../../shared/launcher-profiles.mjs'
 import { BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, buddyConsoleItem, consoleReq, consoleToggleLabel, withTimeout,launchDeviceRows, launchDisableReason, remoteModelRows, showDisplayModeChoice, foregroundOnlyProfile } from '../ui/lib/partner-launch-ui.mjs'
 
 test('設備選單：本機排第一', () => {
@@ -112,11 +111,6 @@ test('pi 是互動式：只能前台，不給背景選項；其他模型的顯�
   assert.equal(pi.mode, 'window', 'pi 的 mode 保持 window')
   assert.doesNotMatch(pi.modeLabel, /尚在擴充|手動/, '拿掉過時的說明')
   assert.match(pi.modeLabel, /前台/)
-})
-
-test('pi 的 shared profile 說明不再寫「尚在擴充」', () => {
-  const p = buildDefaultProfiles({ pi: { cmd: '/usr/bin/pi' } }, { platform: 'linux', homeDir: '/h' }).pi
-  assert.doesNotMatch(String(p.disabledReason), /尚在擴充|請先在終端機手動開/)
 })
 
 test('開新夥伴對話框：選 pi 不動使用者的顯示方式偏好、第一句話交給啟動端', () => {

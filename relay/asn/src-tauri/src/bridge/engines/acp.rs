@@ -482,7 +482,7 @@ impl Engine for AcpEngine {
             self.ctx.log(format!("acp: 設定提醒：{w}"));
         }
         if conf.workers.is_empty() {
-            self.ctx.log(format!("acp: 沒有任何工作者（{}）。範本：relay/machine/agents.example.json", self.ctx.agents_file.display()));
+            self.ctx.log(format!("acp: 沒有任何工作者（{}）。範本：ASN 原始碼的 relay/shared/agents.example.json", self.ctx.agents_file.display()));
         }
         let mut base_grok = conf.workers.iter().find(|c| c.roster_engine == "grok" && c.protocol == "acp").cloned();
         for cfg in conf.workers {

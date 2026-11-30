@@ -1,4 +1,4 @@
-//! Realtime 門鈴（phoenix channels over WebSocket），照 relay/machine/relay-core.mjs 的 connectBell：
+//! Realtime 門鈴（phoenix channels over WebSocket）：
 //! 加入 `realtime:<bell_topic>`，收到 broadcast event=bell 就通知前端去拉信；斷線指數退避重連（1s→30s）。
 //! 沒有 anon 金鑰就沒有門鈴，只剩輪詢。anon 金鑰只在這裡用，不傳前端。
 //!

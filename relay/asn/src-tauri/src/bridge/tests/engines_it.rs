@@ -1,6 +1,6 @@
 //! 第五段（其他引擎）的整合測試：ACP 背景工作者（標準 ACP 與 agy 原生）、Codex 視窗，接上真的核心。
-//! 對應 relay/machine/test 的 acp-engine／acp-bridge／codex-engine 測試。引擎的子程序是 node 寫的假程式
-//! （relay/machine/test/fake-acp-worker.mjs、fake-agy.mjs、fake-codex.mjs），完全不啟動真的 claude／gemini／agy／codex；
+//! 引擎的子程序是 node 寫的假程式
+//! （src-tauri/tests/fixtures/ 的 fake-acp-worker.mjs、fake-agy.mjs、fake-codex.mjs），完全不啟動真的 claude／gemini／agy／codex；
 //! 後端是 127.0.0.1 的假伺服器；家目錄、Codex 資料夾、工作資料夾都是暫存資料夾，不碰使用者真的 .claude／.codex／.gemini／.asn。
 use super::*;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
@@ -12,7 +12,7 @@ fn now() -> u64 {
 }
 
 fn fake(name: &str) -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../machine/test").join(name).display().to_string()
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }
 
 /// 引擎子程序環境的來源：目前的環境變數（要有 PATH 才找得到 node）加上測試指定的；同名的以測試指定為準
