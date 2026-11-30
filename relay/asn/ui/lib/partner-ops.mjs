@@ -1,7 +1,7 @@
 // 手機版與電腦版「管理夥伴視窗」（手機對話頁右上角「⋯」選單、電腦版名單右鍵：詳情、改名、切換模型、關閉視窗、換班接手、喚醒）的純邏輯。
 // 視窗在那台電腦上，手機只下指令（後台 relay 的 partner_op／partner_ops，要本人簽章；設計見 docs/design/PARTNER-OPS.md）。
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
-import { NAME_RE } from './mobile-launch.mjs'
+import { NAME_RE, NAME_RULE_ERR } from './mobile-launch.mjs'
 import { isRelayRoom } from './roster.mjs'
 import { closedReasonOf } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from './term-entry.mjs'
@@ -296,7 +296,7 @@ export function opFormError(friend, op, input = {}, item = null) {
   if (item && !item.ok) return item.reason || REASON.unknown
   if (op === 'rename') {
     const n = String(input.newName ?? '').trim()
-    if (!NAME_RE.test(n)) return '名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭'
+    if (!NAME_RE.test(n)) return NAME_RULE_ERR
     if (n === friend?.agent) return '新名字和現在一樣'
   }
   if (op === 'model' && partnerEngine(friend) === 'pi') { if (!piModelWire(input.model)) return PI_MODEL_HINT }
@@ -327,7 +327,7 @@ const CODE_TEXT = {
   forbidden: '只有本人能管理夥伴視窗，請確認已登入同一個帳號',
   not_found: '找不到這個視窗（可能剛關掉，或電腦不在線）',
   no_launcher: REASON.closed,
-  bad_name: '名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭',
+  bad_name: NAME_RULE_ERR,
   bad_model: '模型名稱只能用英數與 . _ [ ] -，1～60 字',
   bad_note: `補充的話最多 ${NOTE_MAX} 字`,
   name_taken: '電腦上已經有同名的視窗，換個名字',

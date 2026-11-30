@@ -7,6 +7,7 @@ type Json = any;
 
 import { LAUNCH_NAME_RE, NODE_ID_RE, type LaunchDeps, type Reply } from "./launch.ts";
 import { isReservedSender } from "./reserved_sender.ts";
+import { PARTNER_NAME_MAX } from "./partner_name.ts";
 
 export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"] as const;
 export const NOTE_MAX = 1000;
@@ -22,7 +23,7 @@ const ERROR_TEXT: Record<string, string> = {
   forbidden: "只有使用者本人能管理夥伴視窗",
   not_found: "找不到這個視窗（可能剛關掉，或這台電腦不在線）",
   no_launcher: "這台電腦沒有開放遠端管理視窗",
-  bad_name: "新名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭",
+  bad_name: `新名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭`,
   bad_model: "模型名稱只能用英數與 . _ [ ] -，1～60 字",
   bad_note: `補充的話最多 ${NOTE_MAX} 字`,
   name_taken: "這台電腦已經有同名的視窗（或剛用過），換個名字",

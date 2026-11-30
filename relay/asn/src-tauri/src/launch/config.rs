@@ -1,5 +1,6 @@
 use super::profiles::{bootstrap_config, LaunchMode, Profile};
 use crate::identity::relay_home;
+use crate::names::PARTNER_NAME_MAX;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -19,7 +20,7 @@ pub fn launcher_config_path() -> PathBuf {
 /// 夥伴名字規則的本體。正式碼不准直接呼叫它，一律問 `bridge::name_gate::is_compliant`（唯一出口，#2498 3c-1）；
 /// 守門：`bridge/name_gate.rs` 的 `守門_名字規則只有一個出口`
 pub fn valid_partner_name(name: &str) -> bool {
-    if name.is_empty() || name.chars().count() > 40 {
+    if name.is_empty() || name.chars().count() > PARTNER_NAME_MAX {
         return false;
     }
     let mut chars = name.chars();

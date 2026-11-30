@@ -70,7 +70,7 @@ fn 喚醒_撞名清單只多擋不放行_現名照舊在清單裡() {
 #[test]
 fn 喚醒_名字不合規_視窗已關_維持拒絕_提示講到電腦前自己接回再改名_log_不放名字() {
     let r = resume_rig(Opt::default());
-    let long = "長".repeat(41);
+    let long = "長".repeat(61);
     for bad in [RAW, "-壞", long.as_str()] {
         let res = resume(&r, bad, SID);
         assert_eq!(res.status, "failed", "{bad}");

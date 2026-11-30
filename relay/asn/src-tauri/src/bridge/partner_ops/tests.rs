@@ -2461,7 +2461,7 @@ fn acp_改名_交給工作者管理入口_回報階段_不碰任何程序_被拒
 fn acp_改名_名字不合格_和現在一樣_只差大小寫_都不叫工作者() {
     let r = rig(Opt::default());
     let a = with_acp(&r, &["Gemini"]);
-    for (new, want) in [("-壞", "英數"), ("", "英數"), (&"長".repeat(41), "英數"), ("Gemini", "一樣"), ("gemini", "一樣"), ("GEMINI", "一樣")] {
+    for (new, want) in [("-壞", "英數"), ("", "英數"), (&"長".repeat(61), "英數"), ("Gemini", "一樣"), ("gemini", "一樣"), ("GEMINI", "一樣")] {
         let res = acp_run(&r, "rename", json!({ "new_name": new }));
         assert!(res.status == "failed" && res.detail.contains(want), "{new}：{}", res.detail);
     }

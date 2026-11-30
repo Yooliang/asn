@@ -122,14 +122,14 @@ pub fn is_person_alias(s: &str) -> bool {
     s.strip_prefix("u:").is_some_and(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
 
-/// 給人看的名稱：控制字元與換行變空白、拿掉會干擾抬頭的括號引號、空白收斂、最長 40 字
+/// 給人看的名稱：控制字元與換行變空白、拿掉會干擾抬頭的括號引號、空白收斂、最長到夥伴名字上限（`PARTNER_NAME_MAX`），夥伴名不會被截掉
 pub fn clean_label(v: &str) -> String {
     let t: String = v
         .chars()
         .map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c })
         .filter(|c| !"「」『』[]【】".contains(*c))
         .collect();
-    t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect()
+    t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::names::PARTNER_NAME_MAX).collect()
 }
 
 fn label(v: &Option<String>) -> String {

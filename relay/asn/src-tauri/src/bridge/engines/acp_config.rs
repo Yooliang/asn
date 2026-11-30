@@ -2,6 +2,7 @@
 //! 一個壞掉的工作者條目只跳過那一條（log 寫原因），不影響其他條目；
 //! 整個檔案壞掉或不存在＝沒有工作者。
 use super::acp_policy::{normalize_permissions, resolve, Permissions, Verdict};
+use crate::names::{partner_name_max, PARTNER_NAME_MAX};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -54,7 +55,7 @@ pub(crate) fn valid_name(s: &str) -> bool {
     let ok = |c: char| c.is_ascii_alphanumeric() || ('\u{4e00}'..='\u{9fff}').contains(&c);
     let mut it = s.chars();
     let Some(first) = it.next() else { return false };
-    s.chars().count() <= 40 && ok(first) && it.all(|c| ok(c) || c == '-')
+    s.chars().count() <= PARTNER_NAME_MAX && ok(first) && it.all(|c| ok(c) || c == '-')
 }
 
 fn secret_like(n: &str) -> bool {
@@ -94,7 +95,7 @@ pub fn normalize_worker(raw: &Value, work_dir: &Path, index: usize) -> Result<(W
     }
     let name = match raw.get("name").and_then(Value::as_str) {
         Some(n) if valid_name(n) => n.to_string(),
-        _ => return Err(fail("name 只能是字母、數字、中文、連字號，最長 40 字，且不能以 - 開頭")),
+        _ => return Err(fail(concat!("name 只能是字母、數字、中文、連字號，最長 ", partner_name_max!(), " 字，且不能以 - 開頭"))),
     };
     let protocol = raw.get("protocol").and_then(Value::as_str).unwrap_or("agy-stream").to_string();
     if !PROTOCOLS.contains(&protocol.as_str()) {

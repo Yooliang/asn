@@ -21,9 +21,9 @@ function fakeDeps(answer: (c: Call) => unknown = () => ({ id: "11111111-1111-111
 const OK = { node: "H", profile: "default", name: "H-英雄-2", cwd: "D:\\Github\\eiyuu-md" };
 const OUT = { ...OK, pi_provider: null, pi_model: null, model: null };   // 沒帶經 pi 的提供者與模型（D2）＝兩個都是 null
 
-Deno.test("視窗名：英數、連字號、中文；不能以連字號開頭、不能有空白引號分號、最多 40 字", () => {
-  for (const ok of ["H-英雄-2", "a", "工頭", "X".repeat(40), "9-a"]) assert(LAUNCH_NAME_RE.test(ok), ok);
-  for (const bad of ["", "-rf", "--help", "a b", "a;b", "a'b", 'a"b', "a$b", "a`b", "a&b", "a|b", "X".repeat(41), "a/b", "a\\b", "名字\n下一行", "a{b}"]) {
+Deno.test("視窗名：英數、連字號、中文；不能以連字號開頭、不能有空白引號分號、最多 60 字", () => {
+  for (const ok of ["H-英雄-2", "a", "工頭", "X".repeat(60), "長".repeat(60), "9-a"]) assert(LAUNCH_NAME_RE.test(ok), ok);
+  for (const bad of ["", "-rf", "--help", "a b", "a;b", "a'b", 'a"b', "a$b", "a`b", "a&b", "a|b", "X".repeat(61), "長".repeat(61), "a/b", "a\\b", "名字\n下一行", "a{b}"]) {
     assert(!LAUNCH_NAME_RE.test(bad), bad);
   }
 });

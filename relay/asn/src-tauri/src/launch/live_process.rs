@@ -200,9 +200,9 @@ pub(crate) fn session_holders(os: &dyn super::switch::Os, table: &[super::switch
     out
 }
 
-/// 給人看的視窗名：第一個有名字的（去掉控制字元、最多 40 字）
+/// 給人看的視窗名：第一個有名字的（去掉控制字元、最多到夥伴名字上限）
 pub(crate) fn holder_name(holders: &[Holder]) -> Option<String> {
-    let n: String = holders.iter().find_map(|h| h.name.as_deref())?.chars().filter(|c| !c.is_control()).take(40).collect();
+    let n: String = holders.iter().find_map(|h| h.name.as_deref())?.chars().filter(|c| !c.is_control()).take(crate::names::PARTNER_NAME_MAX).collect();
     (!n.is_empty()).then_some(n)
 }
 

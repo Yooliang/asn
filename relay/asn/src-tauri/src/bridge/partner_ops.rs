@@ -23,6 +23,7 @@ use crate::bridge::name_gate::{is_compliant, same_name};
 use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
 use crate::launch::console;
 use crate::launch::switch::{self, Os, Plan, Proc, SwitchRunReq, Timing};
+use crate::names::{partner_name_max, PARTNER_NAME_MAX};
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -33,6 +34,8 @@ use std::sync::{Arc, Mutex};
 
 const KNOWN_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 pub(crate) const DETAIL_MAX: usize = 500;
+/// 改名的新名字不合規則時回的話
+const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 pub(crate) const RESULT_MAX_BYTES: usize = 4096;
 pub(crate) const CONSENT_OFF: &str = super::launcher::TERM_NO_CONSENT; // 與 asn終端的閘門共用同一句
 pub(crate) const HANDOFF_SUBDIR: &str = "交接";
@@ -291,7 +294,7 @@ impl Op {
     fn what(&self) -> String {
         match self.op.as_str() {
             "info" => "查看詳情".into(),
-            "rename" => format!("改名為「{}」", clean(&self.new_name, 40)),
+            "rename" => format!("改名為「{}」", clean(&self.new_name, PARTNER_NAME_MAX)),
             "model" => format!("切換模型為 {}", clean(&self.model, 60)),
             "close" => "關閉視窗".into(),
             "handover" => "換班接手".into(),
@@ -845,7 +848,7 @@ impl PartnerOps {
     fn rename_pi(&self, op: &Op) -> OpResult {
         let new = op.new_name.trim();
         if !is_compliant(new) {
-            return failed("新名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭");
+            return failed(NEW_NAME_HINT);
         }
         if same_name(new, &op.name) {
             return failed("新名字和現在的一樣");
@@ -935,7 +938,7 @@ impl PartnerOps {
         // 名字與資料夾：照開新夥伴的檢查（白名單、名字規則、每小時上限）；同台已有同名的就拒絕
         let name = if op.new_name.trim().is_empty() { pa::default_name(&found.cwd) } else { op.new_name.trim().to_string() };
         if !is_compliant(&name) {
-            return failed("新名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭");
+            return failed(NEW_NAME_HINT);
         }
         let config = match self.env.launch_config() {
             Ok(c) => c,
@@ -1145,7 +1148,7 @@ impl PartnerOps {
     fn record(&self, op: &Op, r: &OpResult) {
         let what = op.what();
         let who = op.who();
-        self.log.line(&format!("partner_op {} name={} op={} by={} -> {}{}", clean(&op.id, 40), clean(&op.name, 40), clean(&op.op, 20), who, r.status, if r.detail.is_empty() { String::new() } else { format!(" ({})", clean(&r.detail, 120)) }));
+        self.log.line(&format!("partner_op {} name={} op={} by={} -> {}{}", clean(&op.id, 40), clean(&op.name, PARTNER_NAME_MAX), clean(&op.op, 20), who, r.status, if r.detail.is_empty() { String::new() } else { format!(" ({})", clean(&r.detail, 120)) }));
         let label = match r.status {
             "ok" => "成功",
             "unconfirmed" => "未確認",
@@ -1154,7 +1157,7 @@ impl PartnerOps {
         let body = format!("下令：{who}（{}）\n動作：{what}\n結果：{label}{}", if op.created_at.is_empty() { "時間不明".to_string() } else { clean(&op.created_at, 40) }, if r.detail.is_empty() { String::new() } else { format!("，{}", clean(&r.detail, 200)) });
         let id = clean(&op.id, 40);
         if let Err(e) = self.corr.append(&op.name, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &who, to: &op.name, id: &id, body: &body, attachments: &[] }) {
-            self.log.line(&format!("corr log failed window={}: {e}", clean(&op.name, 40)));
+            self.log.line(&format!("corr log failed window={}: {e}", clean(&op.name, PARTNER_NAME_MAX)));
         }
     }
 
@@ -1485,13 +1488,13 @@ impl PartnerOps {
 
     /// 往來記錄與 log（照 record 的風格）：誰、何時、什麼指令、結果
     fn record_command(&self, job: &CommandJob, ok_: bool, result: &str) {
-        self.log.line(&format!("slash_command id={} window={} command={} args_len={} by={} -> {}{}", clean(&job.mail_id, 40), clean(&job.window, 40), clean(&job.command, 64), job.args.chars().count(), clean(&job.sender, 40), if ok_ { "ok" } else { "failed" }, if ok_ { String::new() } else { format!(" ({})", clean(result, 120)) }));
+        self.log.line(&format!("slash_command id={} window={} command={} args_len={} by={} -> {}{}", clean(&job.mail_id, 40), clean(&job.window, PARTNER_NAME_MAX), clean(&job.command, 64), job.args.chars().count(), clean(&job.sender, 40), if ok_ { "ok" } else { "failed" }, if ok_ { String::new() } else { format!(" ({})", clean(result, 120)) }));
         let body = format!("下令：{}（從信件傳來的 /指令）
 動作：/{}{}
 結果：{}
 {}", clean(&job.sender, 40), clean(&job.command, 64), if job.args.is_empty() { String::new() } else { format!(" {}", clean(&job.args, 200)) }, if ok_ { "成功" } else { "失敗" }, keep_text(result, COMMAND_DETAIL_MAX));
         if let Err(e) = self.corr.append(&job.window, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &job.sender, to: &job.window, id: &clean(&job.mail_id, 40), body: &body, attachments: &[] }) {
-            self.log.line(&format!("corr log failed window={}: {e}", clean(&job.window, 40)));
+            self.log.line(&format!("corr log failed window={}: {e}", clean(&job.window, PARTNER_NAME_MAX)));
         }
     }
 
@@ -1679,7 +1682,7 @@ impl PartnerOps {
         }
         // 現名或 ASN 用的名字撞到別的活視窗都不行；目標自己的 ASN 用的名字不算（改成它正是離開「名字待改」的做法）
         if self.claude_name_taken(new, Some(t.pid)) {
-            return failed(format!("已經有叫「{}」的視窗", clean(new, 40)));
+            return failed(format!("已經有叫「{}」的視窗", clean(new, PARTNER_NAME_MAX)));
         }
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
@@ -1985,14 +1988,14 @@ impl PartnerOps {
         self.stage(op, "handoff");
         let _handing = handoff_wait::HandingGuard::new(&self.handing, &self.lock_key_of(&t));
         if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(&path)) {
-            self.log.line(&format!("partner_op handover: cannot ask {} to write handoff: {}", clean(&t.name, 40), clean(&e, 120)));
+            self.log.line(&format!("partner_op handover: cannot ask {} to write handoff: {}", clean(&t.name, PARTNER_NAME_MAX), clean(&e, 120)));
             return failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）"));
         }
         match self.wait_for_handoff(op, &t, &path) {
             handoff_wait::HandoffWait::Written => {}
             handoff_wait::HandoffWait::WindowGone => return failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE)),
             handoff_wait::HandoffWait::TimedOut => {
-                self.log.line(&format!("partner_op handover: {} did not finish the handoff in time, old window left open (path {})", clean(&t.name, 40), path.display()));
+                self.log.line(&format!("partner_op handover: {} did not finish the handoff in time, old window left open (path {})", clean(&t.name, PARTNER_NAME_MAX), path.display()));
                 return failed(handoff_wait::fail_text("等了很久（最長 3 小時），交接還沒寫完"));
             }
         }

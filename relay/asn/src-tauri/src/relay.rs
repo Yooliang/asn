@@ -1,7 +1,7 @@
 //! 收發室 HTTP 客戶端。節點金鑰只存在這個結構裡（x-relay-key 標頭），不進 log、不傳前端。
 //! 協定與寄信欄位照 supabase/functions/relay/index.ts。
 use serde_json::{json, Map, Value};
-use crate::names::{prune, OldName};
+use crate::names::{partner_name_max, prune, OldName, PARTNER_NAME_MAX};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -1303,12 +1303,15 @@ impl Relay {
     }
 }
 
-/// 視窗名：英數、連字號、中文，1～40 字，不能以連字號開頭（與後台、機器橋同一條規則）
+/// 視窗名：英數、連字號、中文，1～`PARTNER_NAME_MAX` 字，不能以連字號開頭（與後台、機器橋同一條規則）
 pub fn valid_launch_name(s: &str) -> bool {
     let ok = |c: char, first: bool| c.is_ascii_alphanumeric() || ('\u{4e00}'..='\u{9fff}').contains(&c) || (!first && c == '-');
     let n = s.chars().count();
-    (1..=40).contains(&n) && s.chars().enumerate().all(|(i, c)| ok(c, i == 0))
+    (1..=PARTNER_NAME_MAX).contains(&n) && s.chars().enumerate().all(|(i, c)| ok(c, i == 0))
 }
+
+/// 開夥伴、改名的名字不合規則時給人看的話
+const LAUNCH_NAME_HINT: &str = concat!("名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 
 /// 前端交來的開視窗請求 → 送給後台的 body。只放行 node／profile／name／cwd／first_message 五個欄位，加上經 pi 時的 pi_provider／pi_model、指定型號 model（指令內容一律不帶），格式先在這裡擋
 pub fn build_launch_body(raw: &Value) -> Result<Value, String> {
@@ -1323,7 +1326,7 @@ pub fn build_launch_body(raw: &Value) -> Result<Value, String> {
         return Err("模型選項不對".into());
     }
     if !valid_launch_name(name) {
-        return Err("名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭".into());
+        return Err(LAUNCH_NAME_HINT.into());
     }
     if cwd.is_empty() || cwd.chars().count() > 260 || cwd.chars().any(|c| c.is_control()) {
         return Err("工作資料夾不對".into());
@@ -1418,7 +1421,7 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
         "rename" => {
             let n = s("new_name").unwrap_or("");
             if !valid_launch_name(n) {
-                return Err("名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭".into());
+                return Err(LAUNCH_NAME_HINT.into());
             }
             b["new_name"] = json!(n);
         }
@@ -2038,7 +2041,9 @@ mod tests {
         for bad in [json!({ "node": "H;x", "profile": "p", "name": "a", "cwd": "c" }), json!({ "node": "H", "profile": "", "name": "a", "cwd": "c" }), json!({ "node": "H", "profile": "p", "name": "-rf", "cwd": "c" }), json!({ "node": "H", "profile": "p", "name": "a b", "cwd": "c" }), json!({ "node": "H", "profile": "p", "name": "a", "cwd": "" }), json!({ "node": "H", "profile": "p", "name": "a", "cwd": "c", "first_message": 5 }), json!({ "node": "H", "profile": "p", "name": "a", "cwd": "c", "first_message": "字".repeat(4001) }), json!([1])] {
             assert!(build_launch_body(&bad).is_err(), "{bad}");
         }
-        assert!(valid_launch_name("英雄-2") && valid_launch_name(&"X".repeat(40)) && !valid_launch_name(&"X".repeat(41)) && !valid_launch_name("") && !valid_launch_name("a/b"));
+        assert!(valid_launch_name("英雄-2") && valid_launch_name(&"X".repeat(60)) && !valid_launch_name(&"X".repeat(61)) && !valid_launch_name("") && !valid_launch_name("a/b"));
+        // #2479 T05：中文照字元數算（60 個中文字是 180 位元組）
+        assert!(valid_launch_name(&"長".repeat(60)) && !valid_launch_name(&"長".repeat(61)));
     }
 
     fn pi_req(extra: Value) -> Value {

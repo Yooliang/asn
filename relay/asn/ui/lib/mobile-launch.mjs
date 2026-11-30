@@ -8,6 +8,7 @@ import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendor
 import { vendorCards } from './auto-run.mjs'
 import { isValidModelId } from './model-id.mjs'
 import { remoteLaunchModelChoice } from './remote-launch-models.mjs'
+import { PARTNER_NAME_MAX } from './partner-name.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
@@ -53,7 +54,9 @@ export function launchDevices(allFriends, { selfNode = '', nodeNames = null, nod
 // 那台電腦的模型與資料夾選項（模型用那台回報的啟動設定，不是手機的）
 export const launchChoices = machine => ({ models: remoteModelRows(machine?.launcher), cwds: cwdList(machine?.launcher) })
 
-export const NAME_RE = /^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,39}$/
+export { PARTNER_NAME_MAX }
+export const NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`)
+export const NAME_RULE_ERR = `名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭`
 export const FIRST_MAX = 4000
 
 // 還在開（送出後、還沒開好也還沒失敗）：關掉畫面也照常在背景追蹤，再進「開新夥伴」接著顯示進度
@@ -72,7 +75,7 @@ export function launchFormError(f, elig, { run = 'term', piOk = true, why = '', 
   if (run === 'pi' && !piOk) return '請選一個 pi 的模型'
   if (!modelOk) return MODEL_PICK_ERR
   if (!f.cwd) return '請選工作資料夾'
-  if (!NAME_RE.test(f.name.trim())) return '名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭'
+  if (!NAME_RE.test(f.name.trim())) return NAME_RULE_ERR
   if (f.first.trim().length > FIRST_MAX) return `第一句話最多 ${FIRST_MAX} 字`
   return ''
 }
@@ -158,7 +161,7 @@ export const CODE_TEXT = {
   forbidden: '只有本人能替電腦開新夥伴，請確認已登入同一個帳號',
   not_found: '找不到這台電腦',
   no_launcher: REASON.closed,
-  bad_name: '名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭',
+  bad_name: NAME_RULE_ERR,
   bad_profile: '這台電腦沒有這個模型（可能剛換過設定），請重新整理後再選',
   bad_cwd: '工作資料夾不在這台電腦允許的清單裡',
   bad_first_message: `第一句話最多 ${FIRST_MAX} 字`,

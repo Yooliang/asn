@@ -8,13 +8,13 @@
 //! - 不開任何子程序、不碰金鑰；回信由 pi 自己用 asn_send（reply_to 帶編號）寄，核心照 Claude 視窗的方式認直接回覆。
 use super::{BoxFut, Engine, EngineCtx, EngineEvent};
 use crate::bridge::roster::{valid_sid, Window};
+use crate::names::PARTNER_NAME_MAX;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 /// 視窗登記檔多久內算有效（擴充每 60 秒寫一次；5 分鐘沒更新＝擴充停了或 pi 卡死）
 pub const WINDOW_MAX_AGE_MS: u64 = 5 * 60 * 1000;
 const WINDOW_MAX_BYTES: u64 = 16 * 1024;
-const NAME_MAX_CHARS: usize = 40;
 /// 單封信內文上限（超過直接拒收，留在信箱）
 pub const MAIL_MAX_BYTES: usize = 256 * 1024;
 /// 一個視窗收件匣最多積幾封未處理（pi 沒在處理時不無限堆）
@@ -36,7 +36,7 @@ pub const OLD_EXT_DETAIL: &str = "ASN 的 pi 擴充較舊，請更新";
 
 fn clean_name(s: &str) -> String {
     let t: String = s.chars().map(|c| if c.is_control() { ' ' } else if c == '/' || c == '\\' { '-' } else { c }).collect();
-    t.trim().chars().take(NAME_MAX_CHARS).collect::<String>().trim().to_string()
+    t.trim().chars().take(PARTNER_NAME_MAX).collect::<String>().trim().to_string()
 }
 
 /// 一個登記檔 → 視窗；不合格回 None

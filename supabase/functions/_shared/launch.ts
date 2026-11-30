@@ -5,10 +5,11 @@
 // deno-lint-ignore no-explicit-any
 type Json = any;
 
-// 視窗名：英數、連字號、中文，1～40 字，不能以連字號開頭（不然會被 claude 當成命令列旗標）。跟 SQL、機器橋同一條規則
+// 視窗名：英數、連字號、中文，1～PARTNER_NAME_MAX 字，不能以連字號開頭（不然會被 claude 當成命令列旗標）。跟 SQL、機器橋同一條規則
 import { isReservedSender } from "./reserved_sender.ts";
 import { isValidModelId } from "./model_id.ts";
-export const LAUNCH_NAME_RE = /^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,39}$/;
+import { PARTNER_NAME_MAX } from "./partner_name.ts";
+export const LAUNCH_NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`);
 export const FIRST_MESSAGE_MAX = 4000;
 export const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,7 +24,7 @@ const ERROR_TEXT: Record<string, string> = {
   forbidden: "只有使用者本人能開新視窗",
   not_found: "找不到這台電腦（或這筆紀錄）",
   no_launcher: "這台電腦還沒設定 launcher.json（或機器橋沒在跑）",
-  bad_name: "視窗名只能用英數、連字號、中文，1～40 字，不能以連字號開頭",
+  bad_name: `視窗名只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭`,
   bad_profile: "這台電腦沒有這個啟動設定",
   bad_cwd: "工作資料夾不在這台電腦允許的清單裡",
   bad_first_message: `第一句話最多 ${FIRST_MESSAGE_MAX} 字`,
