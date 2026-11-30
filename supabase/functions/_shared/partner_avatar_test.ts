@@ -5,12 +5,12 @@ import { parseSetPartnerAvatar, setReply } from "./partner_avatar.ts";
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
 const WEBP = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAw";
 
-Deno.test("合法的 png／webp 通過；null＝移除；多餘欄位（node、partner_id）不被採用", () => {
+Deno.test("合法的 png／webp 通過；null＝移除；多餘欄位（node）不被採用", () => {
   assertEquals(parseSetPartnerAvatar({ agent: "小文", avatar: PNG }), { ok: true, agent: "小文", avatar: PNG });
   assertEquals(parseSetPartnerAvatar({ agent: "a", avatar: WEBP }), { ok: true, agent: "a", avatar: WEBP });
   assertEquals(parseSetPartnerAvatar({ agent: "a", avatar: null }), { ok: true, agent: "a", avatar: null });
-  const r = parseSetPartnerAvatar({ agent: "a", avatar: PNG, node: "W", partner_id: "p_x" });
-  assertEquals(r, { ok: true, agent: "a", avatar: PNG });   // 回傳只有 agent 與 avatar，指定節點的欄位沒有出路
+  const r = parseSetPartnerAvatar({ agent: "a", avatar: PNG, node: "W" });
+  assertEquals(r, { ok: true, agent: "a", avatar: PNG });   // 回傳沒有節點，指定節點的欄位沒有出路
 });
 
 Deno.test("沒帶 avatar、agent 不合法、body 不是物件：bad_request（不猜意思）", () => {

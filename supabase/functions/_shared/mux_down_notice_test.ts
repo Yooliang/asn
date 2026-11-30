@@ -34,7 +34,7 @@ Deno.test("t1852 壓縮交接通知：合法的各種結果種類", () => {
   assertEquals(parseCompactNotice({ window: "調查員", count: 4, kind: "remind_unknown" }), { window: "調查員", count: 4, kind: "remind_unknown", reason: null, pct: null });
   assertEquals(parseCompactNotice({ window: "小悠", count: 1, kind: "remind_off", pct: 0 }), { window: "小悠", count: 1, kind: "remind_off", reason: null, pct: 0 });
   assertEquals(parseCompactNotice({ window: " 小悠 ", count: 2, kind: "remind_failed" }), { window: "小悠", count: 2, kind: "remind_failed", reason: null, pct: null });
-  assertEquals(parseCompactNotice({ window: "x".repeat(64), count: 2, kind: "auto" })?.window.length, 64);
+  assertEquals(parseCompactNotice({ window: "x".repeat(64), count: 2, kind: "auto" })?.window?.length, 64);
 });
 
 Deno.test("t1852 壓縮交接通知：不合格的回 null", () => {

@@ -9,6 +9,7 @@ import { randomUUID as uuid } from 'node:crypto'
 
 const DIR = new URL('../supabase/migrations/', import.meta.url)
 const MIG = '20261108100000_term_view_scope.sql'
+const LATEST = '20261130740000_term_perm_notice_partner_id.sql' // 之後重新定義了九參數的 start（多收夥伴編號），還原驗證與上鎖順序要一起看
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -151,10 +152,12 @@ test('權限：anon、authenticated 碰不到新舊兩個 start', { skip }, asyn
 })
 
 test('還原驗證：拿掉保護要變紅', { skip }, async () => {
-  const a = await boot({ mutate: { [MIG]: s => s.replace(`v_max := case p_scope when 'input' then 1 else 3 end;`, `v_max := 3;`) } })
+  const oneMax = s => s.replace(`v_max := case p_scope when 'input' then 1 else 3 end;`, `v_max := 3;`)
+  const a = await boot({ mutate: { [MIG]: oneMax, [LATEST]: oneMax } })
   await start(a, 'input')
   assert.ok((await start(a, 'input', { p_window_name: '小丙' })).id, '沒有分開算，打字能開第二個')
-  const b = await boot({ mutate: { [MIG]: s => s.replace(`and scope = p_scope and status <> 'ended';`, `and status <> 'ended';`) } })
+  const anyScope = s => s.replace(`and scope = p_scope and status <> 'ended';`, `and status <> 'ended';`)
+  const b = await boot({ mutate: { [MIG]: anyScope, [LATEST]: anyScope } })
   const v = await start(b, 'view')
   await start(b, 'input')
   assert.equal((await row(b, v.id)).status, 'ended', '沒看 scope，開打字會把看畫面那筆關掉')
@@ -162,13 +165,16 @@ test('還原驗證：拿掉保護要變紅', { skip }, async () => {
 
 test('發起：同一台 T 的發起先上鎖，再查上限（同時發起不能繞過「打字只能 1 個」）', async () => {
   const { readFile } = await import('node:fs/promises')
-  const sql = await readFile(new URL('../supabase/migrations/20261108100000_term_view_scope.sql', import.meta.url), 'utf8')
-  const body = sql.slice(sql.indexOf('p_expires_at timestamptz, p_scope text)'), sql.indexOf('-- 舊版（八個參數'))
-  const lock = body.indexOf("pg_advisory_xact_lock(hashtext('term_view_start:' || p_to_node))")
-  assert.ok(lock > 0, '九參數 start 要上鎖')
-  assert.ok(lock > body.indexOf('perform public.asn_relay_term_view_expire()'), '鎖在 expire 之後')
-  assert.ok(lock < body.indexOf('update relay.term_views'), '鎖在結束舊那筆之前')
-  assert.ok(lock < body.indexOf("'busy'"), '鎖在上限檢查之前')
+  for (const f of [MIG, LATEST]) {
+    const sql = await readFile(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')
+    const from = sql.indexOf('p_expires_at timestamptz, p_scope text')
+    const body = sql.slice(from, sql.indexOf('$function$;', from))
+    const lock = body.indexOf("pg_advisory_xact_lock(hashtext('term_view_start:' || p_to_node))")
+    assert.ok(from > 0 && lock > 0, `${f} 帶 scope 的 start 要上鎖`)
+    assert.ok(lock > body.indexOf('perform public.asn_relay_term_view_expire()'), '鎖在 expire 之後')
+    assert.ok(lock < body.indexOf('update relay.term_views'), '鎖在結束舊那筆之前')
+    assert.ok(lock < body.indexOf("'busy'"), '鎖在上限檢查之前')
+  }
 })
 
 // 全部測試都登記完才掛收尾（檔案前面若有 top-level await，太早掛會在測試開跑前就執行）
