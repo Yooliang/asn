@@ -82,7 +82,7 @@ test('詳情：指紋、第一次連線；雲端節點寫「沒有設備指紋�
 })
 
 test('詳情的卡片標題用「這台是哪一台」，不跟「這台」標籤混淆', async () => {
-  const src = read('../ui/lib/settings-panel.mjs')
+  const src = read('../ui/parts/device-detail.mjs')   // 詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1）
   assert.match(src, /<h3 class="set-h">\{\{ IDENTITY_TEXT.title \}\}<\/h3>/)
   assert.doesNotMatch(src, /<h3 class="set-h">這台設備<\/h3>/)
 })
@@ -95,8 +95,11 @@ test('窄的時候整排不換行、平均排成一列（用面板寬度判斷�
 })
 
 test('危險鈕：永久移除用共用按鈕的危險狀態', () => {
-  const src = read('../ui/lib/settings-panel.mjs')
-  assert.match(src, /<asn-button state="danger" v-if="!askRemove" :disabled="!canRemoveRow\(curDev\)" @click="askRemove = true">/)
+  // 「永久移除」鈕搬進 AsnDeviceDetail（#1763 C7b-1）：條件照舊（不是自己、還能移除才亮），殼把元件的 remove-ask 接到 askRemove = true
+  const src = read('../ui/parts/device-detail.mjs')
+  assert.match(src, /<asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">/)
+  assert.match(src, /const curCanRemove = computed\(\(\) => canRemoveRow\(props\.dev\)\)/)
+  assert.match(read('../ui/lib/settings-panel.mjs'), /@remove-ask="askRemove = true"/)
 })
 
 test('詳情的欄位：最後在線只寫在線與否；平台、ASN 版本；帳號的事不寫在裡面', async () => {

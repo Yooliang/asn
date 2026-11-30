@@ -41,7 +41,8 @@ test('手機詳情沒有「詳情｜帳號」分頁；設備列也沒有帳號�
   const html = read('ui/m.html'), js = read('ui/m.js')
   assert.ok(!html.includes('m-dv-subbtn') && !html.includes('data-sub') && !html.includes('acctLines') && !html.includes('acctCardGo'))
   assert.ok(!js.includes('setAcctSub') && !js.includes('acctSw.sub') && !js.includes('acctCardGo'))
-  const detail = html.slice(html.indexOf('class="m-dv-info"'), html.indexOf('<template v-else-if="acctSw.phase === \'rm\'">'))
+  const detail = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<template v-else-if="acctSw.phase === \'rm\'">')) + read('ui/parts/device-detail.mjs')   // 手機詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1），殼的插槽內容也一起掃
+  assert.ok(detail.includes('m-dv-info') && html.indexOf('<asn-device-detail') > 0, '前提：切得到手機詳情那一段')
   assert.ok(!detail.includes('v-for="v in acctCur.vendors"') && !detail.includes('asn-aline'), '細部頁沒有廠商卡片與帳號行')
 })
 
@@ -65,7 +66,8 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在「連�
   assert.ok(!html.includes('允許切換帳號'), '舊位置、舊文字都沒有了')
   assert.match(html, /<input type="checkbox" checked>/, '目前值照 st.accounts.allowSwitch')
   // 行為：勾選照舊送 acct-allow-switch（值是布林），樞紐照舊接
-  assert.ok(SettingsPanel.template.includes("@change=\"act('acct-allow-switch', $event.target.checked)\""))
+  assert.ok(read('ui/parts/device-detail.mjs').includes("@change=\"act('acct-allow-switch', $event.target.checked)\""), '畫面在 AsnDeviceDetail（#1763 C7b-1），照舊送 acct-allow-switch')
+  assert.ok(/<asn-device-detail\b[^>]*:accounts="st\.accounts"[^>]*@act="act"/.test(SettingsPanel.template.replace(/\s+/g, ' ')), '殼把 st.accounts 傳進元件，並把元件的 act 接回原本的 act')
   assert.ok(read('ui/list.js').includes("case 'acct-allow-switch': await accounts.setAllowSwitch(value === true)"))
   const off = await render({ dev: 'H' }, st({ accounts: { ...st().accounts, allowSwitch: false } }))
   assert.doesNotMatch(off.slice(off.indexOf('連線安全')), /<input type="checkbox" checked>/)

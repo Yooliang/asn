@@ -307,20 +307,7 @@
               </section>
               <template v-if="acctSw.tab === 'devices'">
               <!-- 新設備「是不是取代舊的」卡片（#1860 H）：清單最上面；文字與流程跟電腦版同一份（lib/device-replace.mjs） -->
-              <section class="m-dv-replace" v-for="c in replaceCards" :key="c.id" :data-replace="c.id" role="region" :aria-label="c.title">
-                <h3 class="m-dv-replace-h">{{ c.title }}</h3>
-                <p class="m-dv-replace-p">{{ c.intro }}</p>
-                <ul class="m-dv-replace-list">
-                  <li v-for="o in c.candidates" :key="o.id"><label class="m-dv-replace-opt"><input type="radio" :name="'rp-' + c.id" :value="o.id" :checked="c.sel === o.id" :disabled="Boolean(replaceSt.busy)" :aria-label="REPLACE_TEXT.candidateAria(o.label)" @change="replacePick(c.id, o.id)"><span class="m-dv-replace-tx"><b>{{ o.label }}</b><small class="m-fine">{{ o.line }}</small></span></label></li>
-                </ul>
-                <p class="m-fine m-dv-replace-fine">{{ c.explain }}</p>
-                <div class="m-dv-replace-btns">
-                  <button type="button" class="m-btn" :disabled="Boolean(replaceSt.busy)" @click="replaceKeep(c.id)">{{ c.keepLabel }}</button>
-                  <button type="button" class="m-btn" :disabled="Boolean(replaceSt.busy)" @click="replaceDo(c.id, c.sel)">{{ replaceSt.busy === c.id ? REPLACE_TEXT.busy : c.replaceLabel }}</button>
-                </div>
-              </section>
-              <p class="m-note m-dv-replace-note" role="status" v-if="replaceSt.note">{{ replaceSt.note }}</p>
-              <p class="m-err m-dv-replace-err" role="alert" v-if="replaceSt.error">{{ replaceSt.error }}</p>
+              <asn-device-replace :layout="deviceDetailLayout" :cards="replaceCards" :state="replaceSt" @pick="replacePick" @keep="replaceKeep" @replace="replaceDo"></asn-device-replace>
               <!-- 設備清單與已移除的設備：畫面在共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a）。一列一台（把手、名稱、第二行狀態、右邊一顆「詳情」）；順序只用拖曳（把手，鍵盤上下鍵），沒有上移／下移鈕（#1860）；已移除的能恢復的給「恢復」，只剩紀錄的給「忘記」 -->
               <asn-device-list :layout="deviceListLayout" :devs="acctDevs" :drag="acctDrag" :removed="removedBlock" :row-line="acctRowLine" :fp-of="acctRowFp" :blocked-of="acctRowBlocked" :blocked-text="KNOWN_TEXT.blockedTag" :forget-busy="kp.busy" :forget-note="KNOWN_TEXT.forgetNote"
                 @open="openAcctInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-key="gripKey" @restore="r => acctRestore(r.key)" @forget="r => forgetKnown(r.key)"></asn-device-list>
@@ -330,7 +317,10 @@
               <p class="m-fine m-dv-foot" v-if="acctSw.tab === 'accounts'">{{ ACCT_TEXT.quotaNote }}</p>
             </template>
             <template v-else-if="acctSw.phase === 'pick'">
-              <section class="m-dv-node" role="region" :aria-label="acctCur.label">
+              <!-- 設備詳情的身份與改名／顯示回來／移除：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；被擋下的提示與重新接受、指紋列、登入失效列、新電腦引導卡與安裝／登入的確認進度（C7b-2）仍在這個檔，用插槽放回原位 -->
+              <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :note="vp.noteOwn ? vp.note : ''"
+                @rename-start="devRenameStart(acctCur)" @rename-save="devRenameSave" @rename-cancel="devRenameCancel" @show-back="acctShowBack" @remove-ask="acctAskRemove">
+                <template #block>
                 <!-- 被擋下的這台（指紋對不上）：最上面提示＋「重新認這台」（原位確認）；正常的設備什麼都不出（#1860） -->
                 <div class="m-dv-block" role="alert" v-if="curKnown && curKnown.blocked">
                   <p class="m-err">{{ KNOWN_TEXT.reacceptNotice(acctCur.identity.title) }}</p>
@@ -340,31 +330,15 @@
                   </div>
                   <button type="button" class="m-btn m-dv-danger" v-else :disabled="kp.busy" @click="reacceptAsk(curKnown.node)">{{ KNOWN_TEXT.reaccept }}</button>
                 </div>
-                <div class="m-dv-info">
-                  <h4 class="m-dv-sech">{{ IDENTITY_TEXT.title }}</h4>
-                  <device-identity :identity="acctCur.identity" :note="acctCur.reportNote ? acctCur.reportNote.text : ''" :busy="Boolean(acctCur.reportNote && acctCur.reportNote.busy)"></device-identity>
+                </template>
+                <template #fp>
                   <template v-if="!acctCur.self && curKnown">
                     <p class="m-dv-fprow" v-if="curKnown.confirmed"><fp-mark kind="confirmed" :label="phoneFpMark(curKnown).label"></fp-mark><span>{{ phoneFpMark(curKnown).label }}</span><template v-if="curKnown.fpShow"> <code class="m-dv-fp" :aria-label="KNOWN_TEXT.fpLabel">{{ curKnown.fpShow }}</code></template></p>
                     <p class="m-dv-fprow" v-else><fp-mark kind="unconfirmed" :label="phoneFpMark(curKnown).label"></fp-mark><span>{{ phoneFpMark(curKnown).label }}</span> <button class="m-btn" type="button" v-if="!curKnown.confirmed" :disabled="kp.busy || vp.busy" @click="confirmKnown(curKnown)">{{ KNOWN_TEXT.confirmButton }}</button></p>
                     <p class="m-fine" v-if="curKnown.firstSeen">{{ KNOWN_TEXT.firstSeen(curKnown.firstSeen) }}</p>
                   </template>
-                  <h4 class="m-dv-sech">{{ ACTION_TEXT.title }}</h4>
-                  <form class="m-known-edit" v-if="dn.node === acctCur.key" @submit.prevent="devRenameSave">
-                    <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="dn.text" :aria-label="KNOWN_TEXT.renameLabel" />
-                    <small class="m-fine">{{ KNOWN_TEXT.renameHint }}</small>
-                    <small class="m-err" v-if="dnHint" role="alert">{{ dnHint }}</small>
-                    <small class="m-err" v-if="dn.err" role="alert">{{ dn.err }}</small>
-                    <span class="m-dv-btns"><button class="m-btn" type="submit" :disabled="dn.busy || !!dnBad">{{ KNOWN_TEXT.renameSave }}</button><button class="m-btn" type="button" :disabled="dn.busy" @click="devRenameCancel">{{ KNOWN_TEXT.renameCancel }}</button></span>
-                  </form>
-                  <div class="m-dv-btns m-dv-actions" v-else>
-                    <button class="m-btn" type="button" :disabled="dn.busy" @click="devRenameStart(acctCur)">{{ ACTION_TEXT.rename }}</button>
-                    <button type="button" class="m-dv-refresh" v-if="acctCanShowBack" @click="acctShowBack">{{ DEVICE_TEXT.showBack }}</button>
-                    <button type="button" class="m-dv-refresh m-dv-danger" v-if="!acctCur.self" :disabled="!acctCanRemove" @click="acctAskRemove">{{ DEVICE_TEXT.remove }}</button>
-                  </div>
-                  <p class="m-fine dvid-why" v-if="!acctCur.self && !acctCanRemove">{{ ACTION_TEXT.removeOnline }}</p>
-                  <p class="m-err" v-if="kp.error" role="alert">{{ kp.error }}</p>
-                  <p class="m-err" v-if="vp.note && vp.noteOwn" role="alert">{{ vp.note }}</p>
-                </div>
+                </template>
+                <template #after>
                 <!-- 這台的 Claude 登入失效（#2557）：整列標黃，按鈕開重新登入抽屜；通知的「去重新登入」帶到這一頁 -->
                 <div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost"><span class="m-dv-devname"><span class="m-dv-devn">Claude</span><small class="m-fine">{{ acctCurLost.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="acctCurLost.relogin" @click="acctReloginPress({ state: 'relogin', node: acctCur.key }, acctCurLost.account)">{{ LOGIN_LOST_TEXT.button }}</button></div>
                 <!-- 新電腦引導卡與它開出來的確認／進度（只在別台、沒有夥伴視窗的電腦詳情出現）。帳號清單與帳號操作不在這裡，只在設定的「帳號」頁（#1860） -->
@@ -411,7 +385,8 @@
                       </div>
                 </div>
                 </template>
-              </section>
+                </template>
+              </asn-device-detail>
               <button type="button" class="m-btn m-ops-cancel" @click="closePage">{{ ACCT_TEXT.close }}</button>
             </template>
             <template v-else-if="acctSw.phase === 'rm'">

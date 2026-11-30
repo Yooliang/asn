@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { SettingsPanel, SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { AsnDeviceDetail } from '../ui/parts/device-detail.mjs'
 import { QUOTA_TEXT, createQuotaReaders, quotaGuideFor, quotaGuide, vendorSections } from '../ui/lib/quota-readers.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
@@ -45,9 +46,10 @@ test('#2111 ④ 設備 → 這台 有「這台讀額度」各列，開關反映�
 })
 
 test('#2111 ④ 開關呼叫的是既有命令：樣板送 quota-source，樞紐轉成 quota_readers_set，指令清單沒變', async () => {
-  const tpl = SettingsPanel.template
-  assert.match(tpl, /class="dv-qsw" type="checkbox" :checked="st\.quotaReaders\.grok"[^>]*@change="act\('quota-source', \{ source: 'grok', on: \$event\.target\.checked \}\)"/)
-  assert.match(tpl, /class="dv-qsw" type="checkbox" :checked="st\.quotaReaders\.extra"[^>]*@change="act\('quota-source', \{ source: 'extra_claude', on: \$event\.target\.checked \}\)"/)
+  const tpl = AsnDeviceDetail.template   // 讀額度的各列搬進 AsnDeviceDetail（#1763 C7b-1）；殼用 :quota="st.quotaReaders"、@act="act" 接回
+  assert.match(tpl, /class="dv-qsw" type="checkbox" :checked="quota\.grok"[^>]*@change="act\('quota-source', \{ source: 'grok', on: \$event\.target\.checked \}\)"/)
+  assert.match(tpl, /class="dv-qsw" type="checkbox" :checked="quota\.extra"[^>]*@change="act\('quota-source', \{ source: 'extra_claude', on: \$event\.target\.checked \}\)"/)
+  assert.match(SettingsPanel.template, /:quota="st\.quotaReaders"[^>]*@act="act"/)
   for (const op of ['quota-source', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove']) assert.ok(SETTING_OPS.includes(op), op)
   assert.match(read('ui/list.js'), /case 'quota-source': await quotaReaders\.setSource\(value\?\.source, value\?\.on\)/)
   const calls = []
