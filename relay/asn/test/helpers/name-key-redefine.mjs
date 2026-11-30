@@ -47,16 +47,32 @@ export function previousDefinition(migrations, fn, before) {
   return null
 }
 
-// 同一支裡先 drop 掉的舊簽名由這份定義接手：舊的輸入參數全留著、名字類參數完全相同（只多非名字參數）
-const replacedBy = (now, prev, drops) => prev.defs.find(old =>
+// 這份定義能不能接手舊定義 old：同一支裡先 drop 了它、舊的輸入參數全留著、名字類參數完全相同（只多非名字參數）
+const canReplace = (now, old, drops) =>
   drops.some(d => d.signature === old.signature && d.index < now.range[0]) &&
   old.inputs.every(p => now.inputs.includes(p)) &&
-  old.names.length === now.names.length && old.names.every(n => now.names.includes(n)))
+  old.names.length === now.names.length && old.names.every(n => now.names.includes(n))
 
-// 新的一份定義對前一版：簽名（含型別）相同或接手 drop 掉的舊簽名、名字類參數不多出來、命中數不超過
-function compareDefinition(now, prev, drops) {
-  const old = prev.defs.find(d => d.signature === now.signature) ?? replacedBy(now, prev, drops)
-  if (!old) return [`簽名 (${now.signature}) 和前一版（${prev.file}）不同：新的多載不算重定義（要算的話：同一支裡先 drop 舊簽名、名字類參數完全相同、只多非名字參數）`]
+/**
+ * 每份新定義配到前一版的哪一份（配不到是 null）。一份舊定義最多配一份新定義：
+ * 簽名相同的先配；剩下的才接手 drop 掉、而且同一支裡沒有照原簽名建回的舊定義
+ */
+function pairDefinitions(now, prev, drops) {
+  const taken = new Set()
+  const take = old => {
+    if (!old || taken.has(old)) return null
+    taken.add(old)
+    return old
+  }
+  const same = now.map(d => take(prev.defs.find(o => o.signature === d.signature)))
+  const rebuilt = new Set(now.map(d => d.signature))
+  const free = d => prev.defs.find(o => !taken.has(o) && !rebuilt.has(o.signature) && canReplace(d, o, drops))
+  return now.map((d, i) => same[i] ?? take(free(d)))
+}
+
+// 新的一份定義對配到的舊定義：要配得到、名字類參數不多出來、命中數不超過
+function compareDefinition(now, old, prev) {
+  if (!old) return [`簽名 (${now.signature}) 對不到前一版（${prev.file}）還沒被接手的定義：新的多載不算重定義（要算的話：同一支裡先 drop 舊簽名、不照原簽名建回、名字類參數完全相同、只多非名字參數；一個舊簽名只能接一份）`]
   const added = now.names.filter(n => !old.names.includes(n))
   return [
     added.length > 0 && `名字類參數 ${added.join('、')} 不在舊簽名（${prev.file}）裡`,
@@ -73,10 +89,10 @@ function redefinition(e, hits, own, { migrations, cutoff }) {
   const prev = previousDefinition(migrations, e.fn, versionOf(e.file))
   if (!prev) return { errors: [`更早的 migration 沒有 ${e.fn}：只能重新定義已經存在的函式`] }
   const inside = hits.filter(h => within(now.map(d => d.range))(h.index))
-  const drops = sqlDrops(codeOf(own), e.fn)
+  const paired = pairDefinitions(now, prev, sqlDrops(codeOf(own), e.fn))
   const errors = [
     inside.length !== e.count && `count 寫 ${e.count}，${e.fn} 裡實際命中 ${inside.length} 處，要相等`,
-    ...now.flatMap(d => compareDefinition(d, prev, drops)),
+    ...now.flatMap((d, i) => compareDefinition(d, paired[i], prev)),
   ].filter(Boolean)
   return { errors, allowed: errors.length ? [] : inside }
 }

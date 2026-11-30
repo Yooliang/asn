@@ -5,9 +5,12 @@ import { closingParen } from './name-key-parens.mjs'
 const QUOTED = /(?<![\w$])[eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"|(?<![\w$])(\$(?:[A-Za-z_]\w*)?\$)[\s\S]*?\1/g
 const blank = s => s.replace(/[^\n]/g, ' ')
 
-/** 字串與 $tag$ 內容換成空白（引號與標籤留著，長度、換行不變）。找函式定義只看這一份：字串裡寫的定義不算 */
+// 雙引號裡只是一個普通識別字（像 "p_name"）時保留，參數名才讀得到
+const PLAIN_IDENTIFIER = /^"[A-Za-z_]\w*"$/
+
+/** 字串、$tag$ 與雙引號裡的內容換成空白（引號與標籤留著，長度、換行不變）。找函式定義只看這一份：寫在引號裡的定義不算 */
 export const sqlShape = code => code.replace(QUOTED, (s, tag) => {
-  if (s[0] === '"') return s
+  if (PLAIN_IDENTIFIER.test(s)) return s
   const head = tag ? tag.length : s.indexOf("'") + 1
   const tail = tag ? tag.length : 1
   return s.slice(0, head) + blank(s.slice(head, -tail)) + s.slice(-tail)

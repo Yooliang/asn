@@ -321,6 +321,10 @@ test('#2479 去註解：字串、樣板字串、正規式字面裡的 // 與 /* 
   assert.ok(stripSlashComments('const q = a / 2 // x.name\n/* y */ b').includes('b'))
   assert.ok(!stripSqlComments("select '--x' -- p_name\n/* p_agent */").includes('p_'))
   assert.ok(stripSqlComments("select '--x'").includes('--x'))
+  for (const open of ['"a--b"', '"a/*b"', '$t$ -- x $t$', '$t$ /* x $t$']) assert.ok(stripSqlComments(`select ${open}, p_name`).includes('p_name'), open)
+  assert.ok(!stripSqlComments('as $$ -- p_agent\n select 1 $$').includes('p_agent'), '函式本體裡的註解照樣去掉')
+  assert.equal(sqlDefinitions(`select "x create function relay.f(p_name text)";\n`, 'relay.f').length, 0, '雙引號裡寫的定義不算')
+  assert.equal(sqlDefinitions('create function relay.f("p_name" text) returns void language sql as $$ select 1 $$;', 'relay.f')[0].params[0].type, 'text')
   const html = stripHtmlComments('<!-- a.name === b --><p :t="f.agent === c">don\'t</p><script>// d.name\nf()</script>')
   assert.ok(html.includes('f.agent === c') && html.includes('f()') && !html.includes('a.name') && !html.includes('d.name'))
 })
@@ -567,6 +571,23 @@ test('#2479 重定義放行：drop 之後多出或改型的名字參數、拿掉
   rejected(`drop function ${FN}(text, uuid);\n${added}`)
   rejected(`drop function relay.partner_other(text, text);\n${added}`)
   rejected(`select '${drop.trim()}';\n${added}`)
+})
+
+test('#2479 重定義放行：一份舊定義只能由一份新定義接手', () => {
+  const drop = `drop function if exists ${FN}(text, text);\n`
+  const flag = sqlFn(FN, 'p_node text, p_name text, p_flag boolean', 'select p_name')
+  const size = sqlFn(FN, 'p_node text, p_name text, p_size integer', 'select p_name')
+  const cases = {
+    'drop 一次建兩份新多載': drop + flag + size,
+    'drop 之後原樣建回、再建新多載': drop + SAME + flag,
+    '新多載寫在原樣建回之前': drop + flag + SAME,
+    '同一個簽名建兩次': SAME + SAME,
+  }
+  for (const [label, next] of Object.entries(cases)) {
+    const { errors, rest } = allow(next, { entry: { ...ENTRY, count: 4 } })
+    assert.ok(errors.some(e => e.includes('新的多載')), `${label}：${errors.join('；')}`)
+    assert.ok(rest.length > 0, label)
+  }
 })
 
 test('#2479 重定義放行：每個條件各自不符合時紅，而且命中照算', () => {

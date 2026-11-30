@@ -77,18 +77,37 @@ export function stripSlashComments(text, { regex = true } = {}) {
   return out
 }
 
-/** SQL 去註解（-- 與 /* *\/）。單引號字串原樣保留；$$ 函式本體是程式，照樣去註解 */
+const DOLLAR_TAG = /(?<![\w$])\$(?:[A-Za-z_]\w*)?\$/y
+// 從 i 開始的 $tag$ … $tag$：回 { tag, close: 收尾標籤的位置 }；不是或沒收尾回 null
+const dollarQuoted = (text, i) => {
+  DOLLAR_TAG.lastIndex = i
+  const tag = DOLLAR_TAG.exec(text)?.[0]
+  const close = tag ? text.indexOf(tag, i + tag.length) : -1
+  return close < 0 ? null : { tag, close }
+}
+
+/**
+ * SQL 去註解（-- 與 /* *\/）。單引號字串、雙引號識別字原樣保留；$tag$ 裡面多半是函式本體，照樣去註解，
+ * 但範圍只到收尾標籤（裡面的註解符號吃不到標籤後面）
+ */
 export function stripSqlComments(text) {
   let out = ''
   let i = 0
   while (i < text.length) {
     const c = text[i]
     const n = text[i + 1]
+    const quoted = c === '$' ? dollarQuoted(text, i) : null
+    if (quoted) {
+      const { tag, close } = quoted
+      out += tag + stripSqlComments(text.slice(i + tag.length, close)) + tag
+      i = close + tag.length
+      continue
+    }
     let end = i + 1
     let drop = false
     if (c === '-' && n === '-') { const j = text.indexOf('\n', i); end = j < 0 ? text.length : j; drop = true }
     else if (c === '/' && n === '*') { const j = text.indexOf('*/', i + 2); end = j < 0 ? text.length : j + 2; drop = true }
-    else if (c === "'") { const j = text.indexOf("'", i + 1); end = j < 0 ? text.length : j + 1 }
+    else if (c === "'" || c === '"') { const j = text.indexOf(c, i + 1); end = j < 0 ? text.length : j + 1 }
     out += drop ? blank(text.slice(i, end)) : text.slice(i, end)
     i = end
   }
