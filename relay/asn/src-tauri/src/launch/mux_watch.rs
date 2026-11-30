@@ -520,7 +520,11 @@ pub fn note_user_quit(work_dir: &Path, ledger: Option<&WatchLedger>) {
     }
     // 刪檔不靠封存：記憶體版、或取不到終端服務時照樣刪
     if let Some(f) = state_file(work_dir) {
-        let _ = std::fs::remove_file(f);
+        if let Err(e) = std::fs::remove_file(f) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                elog!("結束時監看狀態檔刪不掉：{:?}", e.kind());
+            }
+        }
     }
 }
 

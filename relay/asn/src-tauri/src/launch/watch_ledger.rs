@@ -8,7 +8,7 @@ use super::mux_watch::{Watch, STATE_FILE};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// 狀態檔裡放依據事件的欄位
 const FIELD: &str = "ledger";
@@ -100,8 +100,9 @@ impl WatchLedger {
         WatchLedger::new(Some(file), watch, data)
     }
 
+    /// 取鎖。這把鎖在結束路徑上：別的執行緒拿著鎖當掉（毒化）也照樣取用，結束流程要走得完
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap()
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// 加一筆到尾端並在鎖內落檔，回序號
@@ -137,15 +138,9 @@ impl WatchLedger {
         self.lock().data.events.clone()
     }
 
-    /// 本人結束 ASN：鎖內設旗標並刪檔，之後進行中的寫入也不會把檔寫回來
+    /// 封存：鎖內設旗標，之後進行中的寫入也不會把檔寫回來。這裡不刪檔，刪檔在 `mux_watch::note_user_quit`
     pub fn seal(&self) {
-        let mut g = self.lock();
-        g.sealed = true;
-        if let Some(Err(e)) = self.file.as_ref().map(std::fs::remove_file) {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                elog!("結束時監看狀態檔刪不掉：{:?}", e.kind());
-            }
-        }
+        self.lock().sealed = true;
     }
 
     /// 事件這一邊的寫檔：帶上監看欄位最後一版（不動寫入時間）
@@ -484,6 +479,42 @@ mod tests {
         assert_eq!((e.len(), e.first().map(|e| e.seq), e.last().map(|e| e.seq)), (200, Some(6), Some(205)));
     }
 
+    #[test]
+    fn _2578_p1_同一次執行內撤銷後序號不重用() {
+        let l = WatchLedger::memory();
+        assert_eq!(l.record(closed("甲")), 1, "前提");
+        l.cancel(1);
+        assert!(l.events().is_empty(), "前提：撤掉了，現存最大值回到沒有");
+        assert_eq!(l.record(closed("乙")), 2);
+    }
+
+    #[test]
+    fn _2578_p1_鎖毒化後照樣能記能封存() {
+        let l = WatchLedger::memory();
+        let crashed: Result<(), _> = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _g = l.lock();
+            panic!("拿著鎖當掉");
+        }));
+        assert!(crashed.is_err() && l.inner.is_poisoned(), "前提：鎖毒化了");
+        assert_eq!(l.record(closed("甲")), 1);
+        l.seal();
+        assert!(l.lock().sealed);
+    }
+
+    #[test]
+    fn _2578_p1_守門_丟掉事件的兩個分支要記紀錄() {
+        use crate::settings::src_scan::{prod_source_of, strip_comments};
+        let src = strip_comments(&prod_source_of("launch/watch_ledger.rs", include_str!("watch_ledger.rs").replace("\r\n", "\n")));
+        // 切出分支本體：到同一層（8 格）的右大括號為止
+        let branch = |head: &str| src.split(head).nth(1).expect(head).split("\n        }\n").next().unwrap().to_string();
+        let reboot = branch("!crate::bridge::known::same_boot(a, b)) {");
+        let log = reboot.find("elog!(\"開機時間變了，丟掉 {} 筆監看依據事件\", data.events.len());").expect("換開機丟事件要記");
+        assert!(log < reboot.find("data.events.clear();").expect("清事件"), "清掉之前記，筆數才對");
+        let over = branch("if over > 0 {");
+        assert!(over.contains("g.data.events.drain(..over);"), "前提：切到丟最舊的分支：{over}");
+        assert!(over.contains("elog!(\"監看依據事件超過 {MAX_EVENTS} 筆，丟掉最舊的 {over} 筆\");"), "超過上限丟事件要記：{over}");
+    }
+
     /// 監看狀態檔只有一個地方真的寫它。掃所有出現 `STATE_FILE` 這個詞的正式碼檔（別的檔 `use` 之後用裸名寫檔也抓得到）
     #[test]
     fn _2578_p1_守門_監看狀態檔只有一支寫檔函式() {
@@ -550,5 +581,9 @@ mod tests {
         assert!(quit.contains("launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref());"));
         let note = body(&watch, "pub fn note_user_quit(");
         assert!(note.find("l.seal();").expect("封存") < note.find("remove_file(").expect("刪檔"));
+        assert!(note.contains("elog!(\"結束時監看狀態檔刪不掉：{:?}\", e.kind());"), "刪不掉要記");
+        // 刪檔只有結束那一處：共用紀錄這一支不刪
+        let own = src("launch/watch_ledger.rs", include_str!("watch_ledger.rs"));
+        assert!(own.contains("pub fn seal(&self) {") && !own.contains("remove_file"), "刪檔只留在 note_user_quit");
     }
 }
