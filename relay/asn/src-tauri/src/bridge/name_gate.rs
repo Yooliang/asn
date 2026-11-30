@@ -292,9 +292,54 @@ mod tests {
         let got = counts(&["replace_name_map(", "name_map.write(", "name_map.write_for(", "names.write(", "names_arc().write(", ".invalidate("]);
         let want = expect(&[("bridge/core/names.rs", 4), ("bridge/mod.rs", 1)]);
         assert_eq!(got, want, "對照表的寫入處變了：只准 core/names.rs 的 replace_name_map 寫；其他地方只讀共用的那一份");
-        // 世代只有 Core 換上共用表時領（`.claim(` 在 bridge 內只准 core/names.rs 一處；別的 claim 是別的東西：搶位、開窗登記、型號查詢）
-        let claims: BTreeMap<String, usize> = counts(&[".claim("]).into_iter().filter(|(f, _)| f == "bridge/mod.rs" || f.starts_with("bridge/core")).collect();
-        assert_eq!(claims, expect(&[("bridge/core/names.rs", 1)]), "領世代（claim）的地方變了：只准 Core::share_names 一處");
+        // 上面是字面比對，換個寫法（型別路徑、函式指標、中間夾空白）會漏；下面改數「呼叫名稱這個詞」，見 `shared_call_counts`
+        assert_eq!(shared_call_counts("write_for", |_| true), expect(&[("bridge/core/names.rs", 1)]), "write_for（帶世代寫入）的用法變了（含 SharedNames::write_for、函式指標）：只准 Core::replace_name_map 一處");
+        assert_eq!(shared_call_counts("invalidate", |_| true), expect(&[("bridge/mod.rs", 1)]), "invalidate（清空對照表）的用法變了（含 SharedNames::invalidate、函式指標）：只准 Manager::stop 一處");
+        // 世代只有 Core 換上共用表時領（`claim` 在 bridge 內只准 core/names.rs 一處；別的 claim 是別的東西：搶位、開窗登記、型號查詢，只有範圍內的才算）
+        let claims = shared_call_counts("claim", |f| f == "bridge/mod.rs" || f.starts_with("bridge/core"));
+        assert_eq!(claims, expect(&[("bridge/core/names.rs", 1)]), "領世代（claim）的地方變了（含 SharedNames::claim、函式指標）：只准 Core::share_names 一處");
+    }
+
+    /// 算 `text` 裡「共用對照表的方法 `name`」被使用的次數（已去掉註解；定義 `fn name(` 不算）。判斷規則：詞要整個相等，再看前後（空白、換行都略過）——
+    /// ① 前面是 `.`、後面接 `(` 或 `::<`：方法呼叫（`x.claim(`、`x . claim (`）；
+    /// ② 前面是 `::`，且 `::` 前面是 `>`（`<SharedNames>::claim`）或以大寫開頭的型別名（`SharedNames::claim`、`Self::claim`）：路徑呼叫或函式指標（後面接不接 `(` 都算）。
+    /// 小寫開頭的路徑（`opening::claim(`、`pq::claim(`）是別的模組的函式，不算
+    fn token_uses(text: &str, name: &str) -> usize {
+        let is_id = |c: char| c.is_alphanumeric() || c == '_';
+        let mut n = 0;
+        for (at, _) in text.match_indices(name) {
+            let before = &text[..at];
+            let after = &text[at + name.len()..];
+            if before.chars().next_back().is_some_and(is_id) || after.chars().next().is_some_and(is_id) {
+                continue;
+            }
+            let pre = before.trim_end();
+            if pre.ends_with("::") {
+                let head = pre[..pre.len() - 2].trim_end();
+                let ty = head.rsplit(|c: char| !is_id(c)).next().unwrap_or("");
+                if head.ends_with('>') || ty.chars().next().is_some_and(char::is_uppercase) {
+                    n += 1;
+                }
+            } else if pre.ends_with('.') && !pre.ends_with("..") {
+                let post = after.trim_start();
+                if post.starts_with('(') || post.starts_with("::<") {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
+    /// 全 src 正式碼裡 `name` 被使用的次數，依檔列出（只算 `in_scope` 的檔，0 次不列）
+    fn shared_call_counts(name: &str, in_scope: impl Fn(&str) -> bool) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for (rel, prod) in prod_sources() {
+            let n = if in_scope(&rel) { token_uses(&prod, name) } else { 0 };
+            if n > 0 {
+                out.insert(rel, n);
+            }
+        }
+        out
     }
 
     /// G8（#2498 3c-2）：「同一個視窗一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵只准經 `lock_key`，
