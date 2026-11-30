@@ -38,6 +38,9 @@ const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="d
 const replaceStart = detailPart.indexOf('<template v-if="!stack">')
 const deviceReplaceSplit = detailPart.slice(replaceStart, detailPart.indexOf('<template v-else>', replaceStart))
 assert.ok(replaceStart > detailPart.indexOf('<section class="m-dv-node"') && deviceReplaceSplit.includes('dv-replace'), '前提：切得到「換新電腦」電腦版面那一段')
+const peerPart = read('../ui/parts/known-peers.mjs')   // 「被擋下的提示」「忘記確認框」（#1763 C7b-2a）：電腦版面那一段（AsnPeerBlocked 的 split 與 AsnForgetConfirm），按鈕一顆沒少，只是從 settings-panel 搬進元件
+const peerSplit = peerPart.slice(peerPart.indexOf('<div class="dv-block"'), peerPart.indexOf('<div class="m-dv-block"')) + peerPart.slice(peerPart.indexOf('export const AsnForgetConfirm'))
+assert.ok(peerSplit.includes('dv-reaccept') && peerSplit.includes('forget-cancel'), '前提：切得到被擋下與忘記確認框的電腦版面那一段')
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
 const DEV_REMOVED = { count: 2, items: [{ key: 'R1', label: '可恢復', kind: 'restore' }, { key: 'R2', label: '只剩紀錄', kind: 'forget', peer: {} }] }
 const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」元件（電腦版面）
@@ -73,7 +76,10 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   // 原本在 settings-panel 的 12 顆（詳情 10 顆：返回 1、額度讀取器 4、改名／顯示回來／移除 5，換新電腦 2）只是換地方算，門檻 57 不放寬
   const moved = ((deviceDetailSplit + deviceReplaceSplit).match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(moved, 12, '詳情與換新電腦電腦版面共 12 顆共用按鈕（搬家前後同數）')
-  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved
+  // 「被擋下的提示」「忘記確認框」搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：原本在 settings-panel 的 3 顆（重新認這台 1、確認框取消與確認 2）只是換地方算，門檻 57 不放寬
+  const peerBtns = (peerSplit.match(/<asn-button[\s>]/g) ?? []).length
+  assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
+  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns
   // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
   // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
   assert.ok(inPanel + aboutBtns >= 57, `原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
@@ -198,9 +204,11 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
   assert.match(panel, /@forget="r => forget\.ask\(r\.peer\)"/, '殼把元件的忘記接到 forget.ask(r.peer)')
   // 設備詳情搬進 AsnDeviceDetail（#1763 C7b-1）：「永久移除」「移除額度帳號」鈕改看元件的電腦版面；殼把元件的 remove-ask 接到 askRemove = true
   assert.match(panel, /@remove-ask="askRemove = true"/, '殼把元件的 remove-ask 接到 askRemove = true')
-  const must = ['quota-mm-remove', 'forget.askReaccept(curKnown)', "$emit('remove-ask')", 'tm-confirm', 'forget.yes']
+  // 被擋下的「重新認這台」與忘記確認框搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：殼把 ask／yes 接回 forget.askReaccept(curKnown)／forget.yes
+  assert.match(panel, /@ask="forget\.askReaccept\(curKnown\)"/); assert.match(panel, /@yes="forget\.yes" @no="forget\.no"/)
+  const must = ['quota-mm-remove', "$emit('ask')", "$emit('remove-ask')", 'tm-confirm', "$emit('yes')"]
   for (const h of must) {
-    const tag = [...`${panel}\n${deviceDetailSplit}`.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
+    const tag = [...`${panel}\n${deviceDetailSplit}\n${peerSplit}`.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
     assert.ok(tag, `找得到按鈕：${h}`)
     assert.match(tag, /state="danger"/, `${h} 要是危險鈕：${tag}`)
   }

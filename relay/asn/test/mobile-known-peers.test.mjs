@@ -256,21 +256,24 @@ test('m.html：詳情——指紋只有確認過的才畫；沒確認只有「�
   const info = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<!-- 新電腦引導卡'))   // 殼裡留下的指紋列等插槽內容（C7b-2）；身份與動作區在 AsnDeviceDetail（#1763 C7b-1）
   const comp = read('../ui/parts/device-detail.mjs'); const stackPart = comp.slice(comp.indexOf('<section class="m-dv-node"'))
   assert.doesNotMatch(info + stackPart, /v-html/)
-  const fpRefs = [...info.matchAll(/fpShow/g)].length
+  // 指紋列的畫面在共用元件 AsnPeerFingerprint（#1763 C7b-2a）：殼只傳 curKnown 與 caps、接回 confirmKnown
+  assert.match(info, /<asn-peer-fingerprint v-if="!acctCur\.self && curKnown" :known="curKnown" :caps="caps" :busy="kp\.busy \|\| vp\.busy" :texts="KNOWN_TEXT" @confirm="confirmKnown\(curKnown\)">/)
+  const fpPart = read('../ui/parts/known-peers.mjs'); const fpTpl = fpPart.slice(fpPart.indexOf('export const AsnPeerFingerprint'), fpPart.indexOf('export const AsnForgetConfirm'))
+  const fpRefs = [...fpTpl.matchAll(/fpShow/g)].length
   assert.equal(fpRefs, 2, '指紋只出現在「已確認」那一段（判斷＋顯示）')
-  const confirmedBranch = /v-if="curKnown\.confirmed"[\s\S]*?<\/p>/.exec(info)[0]
-  assert.match(confirmedBranch, /curKnown\.fpShow/)
-  const unconfirmedBranch = /v-else><fp-mark[\s\S]*?<\/p>/.exec(info)[0]
+  const confirmedBranch = /v-if="known\.confirmed"[\s\S]*?<\/p>/.exec(fpTpl)[0]
+  assert.match(confirmedBranch, /known\.fpShow/)
+  const unconfirmedBranch = /v-else><fp-mark[\s\S]*?<\/p>/.exec(fpTpl)[0]
   assert.doesNotMatch(unconfirmedBranch, /fpShow|fingerprint/, '沒確認的不顯示也不碰指紋（只有灰色的指紋圖示）')
   assert.match(unconfirmedBranch, /<fp-mark kind="unconfirmed"/)
   assert.match(stackPart, /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)"><\/device-identity>/, '回報狀態那一行在詳情（#2158 改：讀取中／讀不到），由共用的辨認區元件顯示')
-  assert.match(unconfirmedBranch, /v-if="!curKnown\.confirmed"[^>]*@click="confirmKnown\(curKnown\)">\{\{ KNOWN_TEXT\.confirmButton \}\}/, '確認按鈕只在沒確認時出現')
+  assert.match(unconfirmedBranch, /v-if="!known\.confirmed && canConfirm"[^>]*@click="\$emit\('confirm'\)">\{\{ texts\.confirmButton \}\}/, '確認按鈕只在沒確認、且平台有本人確認的辦法（biometric／qrScan）時出現')
   assert.equal((info.match(/confirmKnown\(/g) ?? []).length, 1)
-  assert.doesNotMatch(info, /neverSeen/, '#1829 沒紀錄的電腦不再寫「還沒連線過」')
-  assert.match(info, /\{\{ KNOWN_TEXT\.firstSeen\(curKnown\.firstSeen\) \}\}/)
+  assert.doesNotMatch(info + fpTpl, /neverSeen/, '#1829 沒紀錄的電腦不再寫「還沒連線過」')
+  assert.match(fpTpl, /\{\{ texts\.firstSeen\(known\.firstSeen\) \}\}/)
   assert.doesNotMatch(info, /forgetKnown\(/, '詳情裡沒有常駐的「忘記這台」（#1860 C）')
   assert.match(stackPart, /curCanRemove/, '隱藏與永久移除也在詳情'); assert.match(html, /@remove-ask="acctAskRemove"/)
-  assert.match(info, /<template v-if="!acctCur\.self && curKnown">/, '手機自己沒有可顯示的指紋命令，不顯示')
+  assert.match(info, /<asn-peer-fingerprint v-if="!acctCur\.self && curKnown"/, '手機自己沒有可顯示的指紋命令，不顯示')
   const dl = read('../ui/parts/device-list.mjs')   // 「已移除的設備」搬進 AsnDeviceList 的手機版面（#1763 C7a）
   const old = dl.slice(dl.indexOf('class="m-dv-removed"'), dl.indexOf('</details>', dl.indexOf('class="m-dv-removed"')))
   assert.doesNotMatch(old, /v-html/)
@@ -323,7 +326,7 @@ test('m.html：確認浮層只用文字節點，不走 v-html；四個選項、�
   assert.match(html, /v-if="chatFriend && peerStrip"/)
   assert.match(html, /@click="openMethodSheet">\{\{ KNOWN_TEXT\.stripButton \}\}/)
   assert.match(html, /@remote-started="onRemoteStarted" @remote-ended="onRemoteEnded"/)
-  assert.match(html, /@click="reacceptYes">\{\{ KNOWN_TEXT\.reacceptYes \}\}/, '被擋下時的「重新認這台」走原位確認，確認才忘記')
+  assert.match(html, /@ask="reacceptAsk\(curKnown\.node\)" @no="reacceptNo" @yes="reacceptYes">/, '被擋下時的「重新認這台」走原位確認（AsnPeerBlocked，#1763 C7b-2a），確認才忘記')
   const js = read('../ui/m.js')
   assert.match(js, /knownPeers\.challenge\(cur\)/)
   assert.match(js, /knownPeers\.pick\(ch\.id, index, cur\.node\)/)
@@ -503,7 +506,8 @@ test('詳情的確認：只有還沒確認的才有「確認」按鈕，按下�
   assert.equal(TEXT.confirmButton, '確認')
   const html = read('../ui/m.html')
   const info = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<!-- 新電腦引導卡'))   // 指紋列與確認鈕留在殼的插槽（C7b-2）
-  assert.match(info, /v-if="!curKnown\.confirmed"[^>]*@click="confirmKnown\(curKnown\)">\{\{ KNOWN_TEXT\.confirmButton \}\}/, '未確認者才有確認按鈕')
+  assert.match(info, /@confirm="confirmKnown\(curKnown\)"/, '確認鈕送出 confirm，殼接回 confirmKnown')
+  assert.match(read('../ui/parts/known-peers.mjs'), /v-if="!known\.confirmed && canConfirm"[^>]*@click="\$emit\('confirm'\)">\{\{ texts\.confirmButton \}\}/, '未確認者才有確認按鈕')
   assert.equal((info.match(/confirmKnown\(curKnown\)/g) ?? []).length, 1)
   assert.doesNotMatch(html.slice(html.indexOf('class="m-dv-removed"'), html.indexOf('</details>', html.indexOf('class="m-dv-removed"'))), /confirmKnown/)
   // 提示條與詳情按鈕最後都開同一個選方法浮層（openMethodSheet）

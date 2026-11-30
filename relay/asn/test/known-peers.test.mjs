@@ -57,8 +57,11 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
 test('設定「設備」的詳情頁：「重新認這台」只在被擋下時出現（危險鈕）；「已移除的設備」收合、有 N、只剩紀錄的可忘記（不寫指紋）；整個畫面沒有「已確認／未確認」', async () => {
   const fs = await import('node:fs')
   const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  assert.match(panel, /<div class="dv-block" role="alert" v-if="curBlocked && curKnown">/)
-  assert.match(panel, /<asn-button state="danger" class="dv-reaccept"[^>]*forget\.askReaccept\(curKnown\)">\{\{ KNOWN\.reaccept \}\}/)
+  // 被擋下的提示搬進 AsnPeerBlocked（#1763 C7b-2a）：殼只在被擋下時畫它，按鈕送 ask，殼接回 forget.askReaccept
+  const peerPart = fs.readFileSync(new URL('../ui/parts/known-peers.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.match(panel, /<asn-peer-blocked v-if="curBlocked && curKnown"[^>]*@ask="forget\.askReaccept\(curKnown\)">/)
+  assert.match(peerPart, /<div class="dv-block" role="alert" v-if="!stack">/)
+  assert.match(peerPart, /<asn-button state="danger" class="dv-reaccept"[^>]*\$emit\('ask'\)">\{\{ reaccept \}\}/)
   assert.doesNotMatch(panel, /forget\.ask\(curKnown\)/, '詳情沒有常駐的「忘記這台」')
   const read2 = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const dl = fs.readFileSync(new URL('../ui/parts/device-list.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')   // 「已移除的設備」搬進 AsnDeviceList（#1763 C7a）
