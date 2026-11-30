@@ -183,8 +183,8 @@ test('updateItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('沒有新增能力名稱：三張表都還是 14 個，更新用的是既有的 shellSelfUpdate；Play 的分支不是能力（執行時才知道）', () => {
-  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 14)
+test('沒有新增能力名稱：三張表都是 17 個（#2627 加了 biometric、qrShow、qrScan），更新用的是既有的 shellSelfUpdate；Play 的分支不是能力（執行時才知道）', () => {
+  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 17)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, true, false])
   assert.ok(!Object.keys(capsAndroid).some(k => /play|store|selfUpdate$/i.test(k) && k !== 'shellSelfUpdate'))
   assert.match(read('../ui/m.js'), /updateItems\(capsAndroid, \{ selfInstall: !!upd\.enabled \}\)/, '手機把外殼執行時的 selfUpdateEnabled（upd.enabled）傳成 selfInstall')
