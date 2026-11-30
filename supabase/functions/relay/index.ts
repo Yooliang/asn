@@ -721,7 +721,8 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
   if (action === "inbox" && req.method === "GET") {
-    const { data, error } = await readNodeInbox((fn, args) => db.rpc(fn, args), me.id, url.searchParams.get("exclude"));
+    const more = { partners: url.searchParams.get("exclude_partners"), ids: url.searchParams.get("exclude_ids") };
+    const { data, error } = await readNodeInbox((fn, args) => db.rpc(fn, args), me.id, url.searchParams.get("exclude"), more);
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     return json(200, { messages: await withAttachments({ rpc }, data) });
   }

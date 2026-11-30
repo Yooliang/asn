@@ -316,6 +316,14 @@ migration `20261130740000_term_perm_notice_partner_id.sql`。五個動作（`ter
 - `relay.term_views`、`relay.perm_requests` 記下編號（只帶名字時用目前的名字換，換不到是空的）；領取與列出的回應多回 `partner_id`。
 - 部署順序：migration → relay 函式。
 
+### 節點信箱照夥伴編號、信件編號排除
+
+migration `20261201100000_inbox_exclude_partners.sql`。節點信箱（沒帶 `agent`、`partner_id` 的 `inbox`）多收兩個選填的查詢參數，原本的 `exclude`（視窗名）照舊。三個都是逗號分隔、各自最多 50 個，可以一起帶，符合任一種的信這一頁不回、也不標成已送達。
+
+- `exclude_partners`：夥伴編號。算不算某位夥伴的信和用編號收信同一條規則（資料庫函式 `relay.mail_of_partner`：信上記了收件夥伴就照它，沒記的經名字解析現查）。只認呼叫節點、同租戶的夥伴；格式不對或不認得的那幾個略過，別的照常排除。
+- `exclude_ids`：信件編號。給用戶端認不出收件夥伴、先留著的信。
+- 部署順序：migration → relay 函式。資料庫還沒套時，relay 函式退回不排除的讀法。
+
 ## 測試
 
 - Edge Function：`cd supabase/functions && deno test -A _shared/partners_test.ts`（格式整理、錯誤對應、動作排在金鑰驗證之後且節點取自金鑰、規則的純函式版與解析）。
