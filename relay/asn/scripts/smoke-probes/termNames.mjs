@@ -23,6 +23,18 @@ const SOURCE = ({ end, stage }) => `(async () => {
   if (!nick || txt(nick) !== NAME) return { ok: false, why: '名單上找不到「' + NAME + '」' };
   if ([...document.querySelectorAll('.b-nick')].some(e => vis(e) && txt(e).includes(OLD))) return { ok: false, why: '名單上還出現現名「' + OLD + '」' };
   if (stage === 'list') return { ok: true, why: '' };
+  // 一之二、電腦版名單會每 2 秒讀一次本機視窗（local_windows）蓋上狀態：Rust 回的是 ASN 用的名字，這一位就不能被標成離線
+  const stNote = () => { const row = [...document.querySelectorAll('.b-nick')].find(e => vis(e) && txt(e) === NAME)?.closest('.b-line'); return txt(row?.querySelector('.b-st')) };
+  if (!phone) {
+    await sleep(2600);
+    if (stNote().includes('離線')) return { ok: false, why: '名單把「' + NAME + '」標成離線：' + stNote() };
+  }
+  // 反例：本機改回現名（Rust 沒換成 ASN 用的名字），名單用 ASN 用的名字對不上，這一位要被標成離線（證明上面那條斷言有牙齒）
+  if (stage === 'offline') {
+    globalThis.__smokeOverride = { local_windows: [{ name: OLD, status: 'idle', detail: '', context_pct: null, elevated: false }] };
+    for (let i = 0; i < 80 && !stNote().includes('離線'); i++) await sleep(100);
+    return stNote().includes('離線') ? { ok: true, why: '' } : { ok: false, why: '本機回現名，名單卻沒有把「' + NAME + '」標成離線：' + stNote() };
+  }
   // 二、聊天頁上有終端鈕、可按
   const termBtn = await find(phone ? '.m-term-switch, .m-head-term, .mbtn[data-slot="term"]' : '.chatpane .abtn[data-slot="window"], .chatpane .mbtn[data-slot="term"]');
   if (!termBtn) return { ok: false, why: '聊天頁找不到終端鈕' };
@@ -48,7 +60,7 @@ const SOURCE = ({ end, stage }) => `(async () => {
 })()`
 
 const SKINS = [['', 'aero'], ['modern', 'modern'], ['line', 'line']]
-const DESK_STAGES = ['main', 'detail']
+const DESK_STAGES = ['main', 'detail', 'offline']
 const PHONE_STAGES = ['list', 'chat', 'detail']
 
 const scenarios = []
@@ -70,7 +82,9 @@ const INFO_ROW = {
 }
 const DESK_NODE = 'P'   // 假 Tauri 的 startup_info 裡這台的節點代號：夥伴在這台，才走本機看終端
 const PHONE_PEER = 'Q'  // 手機：夥伴開在另一台電腦
-const agent = { name: NAME, status: 'idle', cwd_label: 'asn' }
+const agent = { name: NAME, status: 'idle', cwd_label: 'asn', engine: 'claude' }   // 本機現讀只處理 claude 視窗（overlayLocal），反例要靠它
+// 電腦版本機視窗現讀（Rust 的 local_windows）：H4 打開後回的是 ASN 用的名字，名單上這一位才對得上、不會被標成離線
+const LOCAL_WINDOWS = [{ name: NAME, status: 'idle', detail: '', context_pct: null, elevated: false }]
 const ME = {
   desk: { winMode: 'merged', session: { v: 1, tabs: [{ id: `${DESK_NODE}/${NAME}` }], active: { id: `${DESK_NODE}/${NAME}` }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } },
   phoneList: { navTab: 'list' },
@@ -91,6 +105,7 @@ export default {
       return {
         ...common,
         ...me(ME.desk),
+        local_windows: LOCAL_WINDOWS,
         relay_list: { members: [{ id: DESK_NODE, name: '測試機', agents: [agent] }] },
         relay_launchers: { machines: [{ node: DESK_NODE, online: true, launcher: { profiles: [{ id: 'claude' }], cwd_allow: [] } }] },
         term_view_available: true,
