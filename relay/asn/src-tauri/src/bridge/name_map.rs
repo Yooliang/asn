@@ -6,6 +6,10 @@
 //! 只存兩個名字不同的視窗；名字相同的不用存。
 use super::name_gate::{effective, is_compliant, same_name};
 use super::roster::Window;
+use std::sync::{Arc, RwLock};
+
+/// 對照表只有一份：`Core`、`PartnerOps`、`Manager`（本機視窗清單）拿同一個 Arc 讀；寫入只在 `core/names.rs` 的 `replace_name_map`（#2498 H4a）
+pub type SharedNames = Arc<RwLock<NameMap>>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NameMap {
@@ -39,6 +43,17 @@ impl NameMap {
     pub fn is_empty(&self) -> bool {
         self.pairs.is_empty()
     }
+}
+
+/// 「本機視窗清單」（`local_windows` 命令）回給畫面的內容：每一筆的名字換成 ASN 用的名字（名單上的名字，前端拿它去比對）。
+/// 畫面只認一個鍵；對照表是空的（名單顯示開關關著）時名字原樣，行為與以前相同（#2498 H4a）
+pub fn local_view(list: &[Window], map: &NameMap) -> serde_json::Value {
+    serde_json::Value::Array(list.iter().map(|w| serde_json::json!({ "name": map.effective_of_raw(&w.name), "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect())
+}
+
+/// 讀共用對照表（鎖壞了照樣讀：對照表只是名字的副本，寧可讀到舊的也不要讓畫面讀不到）
+pub fn read_names(n: &SharedNames) -> std::sync::RwLockReadGuard<'_, NameMap> {
+    n.read().unwrap_or_else(|e| e.into_inner())
 }
 
 /// 這一輪的 Claude 視窗 → 對照表內容。`last_good` 問「這個視窗最後一個合規名」。

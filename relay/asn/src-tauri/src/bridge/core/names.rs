@@ -19,7 +19,7 @@ impl Core {
     fn write_name_files(&mut self) {
         let created = self.created.clone();
         let bridge = name_files::Bridge::this_process(&*created);
-        let entries = name_files::entries_for(&self.claude_roster, &self.name_map, bridge, &*created);
+        let entries = name_files::entries_for(&self.claude_roster, &crate::bridge::name_map::read_names(&self.name_map), bridge, &*created);
         match name_files::sync(&self.cfg.work_dir, &entries) {
             Ok(()) => self.name_files_err = None,
             Err(e) => {
@@ -31,28 +31,34 @@ impl Core {
         }
     }
 
-    /// 對照表的唯一寫入口（別處不准直接寫 `name_map`）
+    /// 對照表的唯一寫入口（別處不准直接寫 `name_map`）。表是 Core、`PartnerOps`、`Manager` 共用的同一份，寫完大家馬上讀到，不用另外通知
     pub(super) fn replace_name_map(&mut self, pairs: Vec<(String, String)>) {
-        self.name_map.replace(pairs);
-        self.publish_names();
+        self.name_map.write().unwrap_or_else(|e| e.into_inner()).replace(pairs);
     }
 
-    /// 把目前的對照表給遠端操作（`PartnerOps`）一份快照，它找視窗時用來對回現名（3b-3）。
-    /// 只在 `replace_name_map` 與接上 `PartnerOps` 時呼叫；沒接上就什麼都不做
-    pub(super) fn publish_names(&self) {
+    /// 改用 `Manager` 持有的那一份對照表（橋啟動時、接上 `PartnerOps` 之前呼叫）。換上去先清空，等第一輪重算：
+    /// 上一個橋留下的對照不能帶進來。沒呼叫就是自己的一份（測試與沒有 `Manager` 的執行方式）
+    pub fn share_names(&mut self, shared: crate::bridge::name_map::SharedNames) {
+        self.name_map = shared;
+        self.replace_name_map(Vec::new());
         if let Some(po) = &self.partner_ops {
-            po.set_names(self.name_map.clone());
+            po.share_names(self.name_map.clone());
         }
+    }
+
+    /// 目前這份對照表（共用的同一個 Arc，不是副本）
+    pub fn shared_names(&self) -> crate::bridge::name_map::SharedNames {
+        self.name_map.clone()
     }
 
     /// 送進視窗那一刻用的名字（視窗現名）；對照表沒有就原樣
     pub(super) fn raw_of(&self, name: &str) -> String {
-        self.name_map.raw_of(name)
+        crate::bridge::name_map::read_names(&self.name_map).raw_of(name)
     }
 
     /// worker／CLI 回報的收件名或寄件名（視窗現名）→ ASN 用的名字；對照表沒有就原樣
     pub(super) fn effective_of_raw(&self, raw: &str) -> String {
-        self.name_map.effective_of_raw(raw)
+        crate::bridge::name_map::read_names(&self.name_map).effective_of_raw(raw)
     }
 
     /// 群組成員（後台存的 `節點~名字`）要交給哪個視窗：成員名先換成 ASN 用的名字（成員字串打開前存的是現名），再找名單上的視窗。
@@ -80,8 +86,9 @@ impl Core {
     pub(super) fn display_claude_roster(&self) -> Vec<Window> {
         let mut list = self.claude_roster.clone();
         if self.show_effective {
+            let map = crate::bridge::name_map::read_names(&self.name_map);
             for w in list.iter_mut() {
-                w.name = self.name_map.effective_of_raw(&w.name);
+                w.name = map.effective_of_raw(&w.name);
             }
         }
         list
@@ -93,7 +100,7 @@ impl Core {
         self.show_effective = on;
     }
 
-    /// 測試用：直接指定對照（ASN 用的名字, 現名），走正式的 `replace_name_map`（會一併給 `PartnerOps` 快照）
+    /// 測試用：直接指定對照（ASN 用的名字, 現名），走正式的 `replace_name_map`（`PartnerOps` 與 `Manager` 讀同一份，立刻看得到）
     #[cfg(test)]
     pub fn test_replace_name_map(&mut self, pairs: Vec<(String, String)>) {
         self.replace_name_map(pairs);
@@ -114,7 +121,7 @@ impl Core {
     /// 測試用：對照表是不是空的
     #[cfg(test)]
     pub fn name_map_is_empty(&self) -> bool {
-        self.name_map.is_empty()
+        crate::bridge::name_map::read_names(&self.name_map).is_empty()
     }
 
     /// 測試用：名單上 Claude 視窗現在顯示的名字（排序後）

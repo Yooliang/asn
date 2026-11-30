@@ -425,9 +425,20 @@ fn add_restart_result_from_dir(out: &mut serde_json::Value, id: Option<u64>, dat
     add_restart_result(out, id, &super::auto_resume::read_status(data_dir));
 }
 
-/// 讀真實環境：視窗名單、程序掃描、終端面板（呼叫端給）、認得的名字。讀不到視窗名單就回錯（畫面顯示暫時讀不到，不當成沒有程式）
+/// 視窗名單上的名字換成 ASN 用的名字（#2498 H4a）：工作管理員的列、認得的名字（known-windows.json 的鍵）、夥伴視窗的終端標題，
+/// 全都是 ASN 用的名字；只有 sessions 檔讀來的視窗名是現名，不換的話同一位會被列成「開著」和「沒開」兩列。對照表是空的就原樣
 #[cfg(desktop)]
-pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, node: &str, asn_window: &str, terms: Vec<TermIn>, partners: Vec<PartnerRef>, use_mux: bool) -> Result<serde_json::Value, String> {
+pub(crate) fn named_by_asn(windows: Vec<Window>, names: &crate::bridge::name_map::NameMap) -> Vec<Window> {
+    windows.into_iter().map(|mut w| {
+        w.name = names.effective_of_raw(&w.name);
+        w
+    }).collect()
+}
+
+/// 讀真實環境：視窗名單、程序掃描、終端面板（呼叫端給）、認得的名字。讀不到視窗名單就回錯（畫面顯示暫時讀不到，不當成沒有程式）。
+/// `names`＝共用的名字對照表（橋寫、這裡只讀）
+#[cfg(desktop)]
+pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, node: &str, asn_window: &str, terms: Vec<TermIn>, partners: Vec<PartnerRef>, use_mux: bool, names: &crate::bridge::name_map::SharedNames) -> Result<serde_json::Value, String> {
     use crate::bridge::{engines, known, procscan, roster};
     let home = crate::identity::home_dir();
     let now = crate::heartbeat::now_ms();
@@ -435,7 +446,8 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
     // 這裡 None 直接回錯、整張清單不出；claude_ok 仍照實填，讓 build 不依賴呼叫端的這個處理
     let claude_read = roster::read_local_with(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now);
     let claude_ok = claude_read.is_some();
-    let claude = claude_read.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
+    // 只在換名字的這一下讀對照表（鎖不跨過後面慢的程序掃描）
+    let claude = named_by_asn(claude_read.ok_or_else(|| "讀不到本機視窗清單".to_string())?, &crate::bridge::name_map::read_names(names));
     let pi = engines::pi::read_windows(&engines::pi::windows_dir(&home), now, crate::heartbeat::pid_alive);
     // 已登記成視窗的程序不再列成「自己開的」（同名單的做法）
     let skip: Vec<u32> = claude.iter().chain(pi.iter()).map(|w| w.pid).filter(|p| *p != 0).collect();

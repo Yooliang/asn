@@ -3911,14 +3911,33 @@ fn desk_view(screen: &super::claude_screen::ClaudeScreen, p: &super::claude_scre
 /// 電腦版確認框能捲動看完的行數上限
 const DESK_TEXT_MAX_LINES: usize = 400;
 
-/// 這個視窗名現在活著的 Claude 程序：session 檔的編號活著、建立時間相符，而且只有一份；不是一份就回 None
+/// 橋共用的名字對照表（`bridge::Manager` 持有，啟動時由 lib.rs 登記一次；沒登記＝查不到對映，名字原樣）。
+/// 讀畫面監看與「找活著的視窗」要把視窗現名換成 ASN 用的名字，用這一份（只讀，寫入只在橋的 `replace_name_map`）
+#[cfg(feature = "gui")]
+static SHARED_NAMES: std::sync::OnceLock<crate::bridge::name_map::SharedNames> = std::sync::OnceLock::new();
+
+/// 登記共用的名字對照表（lib.rs 在建立 `Manager` 之後呼叫一次）
+#[cfg(feature = "gui")]
+pub(crate) fn set_shared_names(n: crate::bridge::name_map::SharedNames) {
+    let _ = SHARED_NAMES.set(n);
+}
+
+/// 拿著共用的名字對照表做一件事（沒登記就給空表）。鎖只在 `f` 裡持有，`f` 不要做慢的事
+#[cfg(feature = "gui")]
+fn with_names<R>(f: impl FnOnce(&crate::bridge::name_map::NameMap) -> R) -> R {
+    match SHARED_NAMES.get() {
+        Some(n) => f(&crate::bridge::name_map::read_names(n)),
+        None => f(&crate::bridge::name_map::NameMap::default()),
+    }
+}
+
+/// 這個視窗名現在活著的 Claude 程序：session 檔的編號活著、建立時間相符，而且只有一份；不是一份就回 None。
+/// `name` 現名或 ASN 用的名字都找得到（H4a，判斷在 `screen_watch::live_pid_named`）
 #[cfg(feature = "gui")]
 fn live_session_named(name: &str) -> Option<u32> {
     let dir = crate::identity::home_dir().join(".claude").join("sessions");
     let live = crate::bridge::roster::read_sessions_with(&dir, crate::heartbeat::session_alive, 0, "").unwrap_or_default();
-    let mut hits = live.iter().filter(|w| w.name == name);
-    let pid = hits.next()?.pid;
-    hits.next().is_none().then_some(pid)
+    with_names(|names| super::screen_watch::live_pid_named(&live, names, name))
 }
 
 /// 傳到手機的全文上限，和後台相同（字元數）
@@ -4100,7 +4119,8 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let now = crate::heartbeat::now_ms();
             // 活著的 session（程序還在、建立時間相符）。還沒有檔案的視窗這一輪不讀，名單也沒有那一列可標
             let live = crate::bridge::roster::read_sessions_with(&sessions_dir, crate::heartbeat::session_alive, 0, "").unwrap_or_default();
-            let sessions: Vec<(String, String)> = live.into_iter().filter_map(|w| w.session_id.map(|sid| (w.name, sid))).collect();
+            // 終端標題記 ASN 用的名字（H2）：session 的視窗名也要換成同一個，才比得上（H4a）
+            let sessions: Vec<(String, String)> = with_names(|names| super::screen_watch::sessions_by_asn(live, names));
             let all = terms.watched_partners();
             let matched: Vec<(String, String)> = match_sessions(&all, &sessions).into_iter().filter(|(_, sid)| crate::bridge::roster::valid_sid(sid)).collect();
             let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
@@ -4509,6 +4529,8 @@ pub(crate) fn mux_partner_in(mux: (u32, u64), name: &str) -> Option<String> {
 thread_local! {
     /// 測試用：指定這條測試執行緒上 `partner_term_state_of` 回的狀態（沒指定＝None，跟沒有畫面的建置一樣）
     static TEST_TERM_STATE: std::cell::Cell<Option<TermState>> = const { std::cell::Cell::new(None) };
+    /// 測試用：指定終端對照表裡這位的標題（ASN 用的名字）；有指定時只有拿這個標題來問才給 `TEST_TERM_STATE`，其他名字一律當不在（Gone）
+    static TEST_TERM_TITLE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// 測試用：指定（或清掉）詳情讀到的終端狀態
@@ -4517,11 +4539,18 @@ pub(crate) fn set_test_term_state(state: Option<TermState>) {
     TEST_TERM_STATE.with(|c| c.set(state));
 }
 
+/// 測試用：指定（或清掉）終端對照表裡這位的標題；沒指定＝任何名字來問都給 `set_test_term_state` 指定的狀態
+#[cfg(test)]
+pub(crate) fn set_test_term_title(title: Option<&str>) {
+    TEST_TERM_TITLE.with(|t| *t.borrow_mut() = title.map(String::from));
+}
+
 /// 這位夥伴的終端狀態（見 TermService::partner_term_state，詳情用）；沒有畫面的建置、測試＝None
 pub(crate) fn partner_term_state_of(name: &str) -> Option<term_state::TermStateInfo> {
     #[cfg(test)]
     if let Some(state) = TEST_TERM_STATE.with(|c| c.get()) {
-        return Some(term_state::TermStateInfo { state, reason: String::new() });
+        let title_ok = TEST_TERM_TITLE.with(|t| t.borrow().as_deref().map_or(true, |t| t == name));
+        return Some(term_state::TermStateInfo { state: if title_ok { state } else { TermState::Gone }, reason: String::new() });
     }
     #[cfg(all(feature = "gui", not(test)))]
     {
