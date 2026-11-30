@@ -19,7 +19,8 @@
    "supabase/functions/_shared/rooms.ts": 9,
    "supabase/functions/_shared/term_view_ctl.ts": 1,
    "supabase/functions/relay/index.ts": 7,
-   "supabase/migrations/20261130500000_roster_partner_id.sql": 11
+   "supabase/migrations/20261130500000_roster_partner_id.sql": 11,
+   "supabase/migrations/20261130600000_partner_ops_partner_id.sql": 12
   }
  }
 }

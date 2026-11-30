@@ -283,6 +283,7 @@
    "relay/asn/test/tabs.test.mjs": 1,
    "tests/drop_xisu_sql.test.mjs": 1,
    "tests/owner_mail_phone_sql.test.mjs": 1,
+   "tests/partner_ops_partner_id_sql.test.mjs": 1,
    "tests/web_sessions_sql.test.mjs": 2
   },
   "R7": {
@@ -300,7 +301,7 @@
    "supabase/functions/_shared/owner_sender_display_test.ts": 4,
    "supabase/functions/_shared/partner_archive_test.ts": 1,
    "supabase/functions/_shared/partner_avatar_test.ts": 1,
-   "supabase/functions/_shared/partner_ops_test.ts": 2,
+   "supabase/functions/_shared/partner_ops_test.ts": 4,
    "supabase/functions/_shared/partners_test.ts": 1,
    "supabase/functions/_shared/rooms_test.ts": 2,
    "supabase/functions/_shared/term_view_ctl_test.ts": 1,
