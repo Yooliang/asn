@@ -47,6 +47,41 @@ export function previousDefinition(migrations, fn, before) {
   return null
 }
 
+// ── 固定改名檔的動態改名（領隊 11-30 裁定）──
+// 只認這一支檔照自己的 VALUES 清單把 irori_relay_* 改名成 asn_relay_*；別的檔（含要放行的那一支）寫的動態改名一律不認
+const RENAME_MIGRATION = `${MIGRATIONS}20261023040000_asn_relay_rename.sql`
+const RENAMED_FN = /^public\.asn_relay_(\w+)$/
+const RENAME_LIST = /\(\s*values([\s\S]*?)\)\s*as\s+t\s*\(\s*old_name\s*,\s*ident\s*\)/i
+const RENAME_ROW = /\(\s*'(\w+)'\s*,\s*'([^']*)'\s*\)/g
+const identSignature = ident => signatureOf(sqlDefinitions(`create function f(${ident})`, 'f')[0].params)
+// 任何一個 drop function 敘述提到這個名字（寫在 do 區塊或字串裡的也算）
+const dropsName = (code, name) => (code.replace(/"/g, '').match(/(?<![\w$])drop\s+(?:function|routine)(?![\w$])[^;]*/gi) ?? [])
+  .some(statement => new RegExp(`(?<![\\w$])${name}(?![\\w$])`, 'i').test(statement))
+
+/**
+ * fn 是改名檔改出來的新名字時，版本號 at 的 migration 要比的前一版：舊名在改名檔之前最後的定義 { file, defs }。
+ * 條件不符回 { reason }；fn 不是 public.asn_relay_* 回 null
+ */
+function renamedDefinition(migrations, fn, at) {
+  const suffix = RENAMED_FN.exec(fn)?.[1]
+  if (!suffix) return null
+  const [oldName, newName] = [`irori_relay_${suffix}`, `asn_relay_${suffix}`]
+  const renamedAt = versionOf(RENAME_MIGRATION)
+  const rename = migrations.find(m => m.file === RENAME_MIGRATION)
+  if (!rename || renamedAt >= at) return { reason: `更早的 migration 沒有固定的改名檔 ${RENAME_MIGRATION}` }
+  const rows = [...(RENAME_LIST.exec(codeOf(rename))?.[1] ?? '').matchAll(RENAME_ROW)]
+  const listed = rows.filter(r => r[1] === oldName).map(r => identSignature(r[2]))
+  if (!listed.length) return { reason: `舊名 ${oldName} 不在改名檔的清單裡` }
+  const prev = previousDefinition(migrations, `public.${oldName}`, renamedAt)
+  const defs = prev?.defs.filter(d => listed.includes(d.signature)) ?? []
+  if (!defs.length) return { reason: `改名檔之前找不到清單簽名的 public.${oldName} 定義（改名鏈斷了）` }
+  // 舊名只看到改名檔為止（之後刪舊名包裝不影響本體）；新名一路看到要放行的這一支
+  const dropped = migrations.find(m => (versionOf(m.file) <= renamedAt && dropsName(codeOf(m), oldName)) ||
+    (versionOf(m.file) <= at && dropsName(codeOf(m), newName)))
+  if (dropped) return { reason: `改名鏈上被 drop 過（${dropped.file}）` }
+  return { file: `${prev.file}，經 ${RENAME_MIGRATION} 改名`, defs }
+}
+
 // 這份定義能不能接手舊定義 old：同一支裡先 drop 了它、舊的輸入參數全留著、名字類參數完全相同（只多非名字參數）
 const canReplace = (now, old, drops) =>
   drops.some(d => d.signature === old.signature && d.index < now.range[0]) &&
@@ -86,10 +121,12 @@ function redefinition(e, hits, own, { migrations, cutoff }) {
   if (!own) return { errors: ['找不到這個 migration'] }
   const now = definitionsOf(codeOf(own), e.fn)
   if (!now.length) return { errors: [`這個檔沒有定義 ${e.fn}`] }
-  const prev = previousDefinition(migrations, e.fn, versionOf(e.file))
-  if (!prev) return { errors: [`更早的 migration 沒有 ${e.fn}：只能重新定義已經存在的函式`] }
+  const direct = previousDefinition(migrations, e.fn, versionOf(e.file))
+  const prev = direct ?? renamedDefinition(migrations, e.fn, versionOf(e.file))
+  if (!prev?.defs) return { errors: [`更早的 migration 沒有 ${e.fn}：只能重新定義已經存在的函式${prev ? `（改名放行不適用：${prev.reason}）` : ''}`] }
   const inside = hits.filter(h => within(now.map(d => d.range))(h.index))
-  const paired = pairDefinitions(now, prev, sqlDrops(codeOf(own), e.fn))
+  // 經改名找到的前一版只認簽名相同，不接手 drop
+  const paired = pairDefinitions(now, prev, direct ? sqlDrops(codeOf(own), e.fn) : [])
   const errors = [
     inside.length !== e.count && `count 寫 ${e.count}，${e.fn} 裡實際命中 ${inside.length} 處，要相等`,
     ...now.flatMap((d, i) => compareDefinition(d, paired[i], prev)),

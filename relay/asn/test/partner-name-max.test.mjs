@@ -76,6 +76,8 @@ test('#2479 夥伴名字上限：各語言的常數都是 60', () => {
     assert.ok(m, `${file} 找不到上限常數`)
     assert.equal(Number(m[1]), MAX, file)
   }
+  // 電腦端的數字寫在巨集裡；邏輯用的常數一定要接這個巨集，不然改常數抓不到
+  assert.match(read(`${RS}/names.rs`), /^pub const PARTNER_NAME_MAX: usize = partner_name_max!\(\);$/m, 'names.rs 的常數要接巨集')
 })
 
 test('#2479 夥伴名字上限：管名字的位置都引用常數，不寫死數字', () => {

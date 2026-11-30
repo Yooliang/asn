@@ -624,6 +624,58 @@ test('#2479 重定義放行：前一版取版本號最接近的那一支', () =>
   assert.deepEqual(definitionsOf(sqlFn(FN, 'in p_to_agent text, p_n numeric(10,2) default 0, text', 'select 1'), FN)[0].names, ['p_to_agent text'])
 })
 
+// ── 固定改名檔的動態改名 ──
+const RENAME_FILE = `${MIGRATIONS}20261023040000_asn_relay_rename.sql`
+const OLD_FN = 'public.irori_relay_x'
+const NEW_FN = 'public.asn_relay_x'
+const renameBlock = row => `do $$\nbegin\n  perform 1 from (values\n    ('irori_relay_other', ''),\n    ${row}\n  ) as t(old_name, ident);\n  execute 'alter function … rename to …';\nend\n$$;\n`
+const WRAPPER = sqlFn(OLD_FN, 'p_name text', `select ${NEW_FN}(p_name)`)
+const DEFINED = { file: `${MIGRATIONS}20260101000000_defined.sql`, text: sqlFn(OLD_FN, 'p_name text', 'select p_name') }
+const RENAMED = { file: RENAME_FILE, text: renameBlock("('irori_relay_x', 'p_name text')") + WRAPPER }
+const NEXT = sqlFn(NEW_FN, 'p_name text', 'select p_name')
+const renamedAllow = (older, next = NEXT, count = 2) => allow(next, { entry: { ...ENTRY, fn: NEW_FN, count }, older })
+const notRenamed = (word, older, next, count) => {
+  assert.deepEqual(renamedAllow([DEFINED, RENAMED]), CLEAN, '前提：條件齊全時放行')
+  const { errors, rest } = renamedAllow(older, next, count)
+  assert.ok(errors.some(e => e.includes(word)), `${word}：${errors.join('；')}`)
+  assert.ok(rest.length > 0, word)
+}
+
+test('#2479 改名放行：固定改名檔、清單內、鏈完整、簽名相同就放行；改名之後刪舊名包裝不影響', () => {
+  assert.deepEqual(renamedAllow([DEFINED, RENAMED]), CLEAN)
+  const cleanup = { file: `${MIGRATIONS}20261101000000_cleanup.sql`, text: `drop function if exists ${OLD_FN}(text);\n` }
+  assert.deepEqual(renamedAllow([DEFINED, RENAMED, cleanup]), CLEAN)
+})
+
+test('#2479 改名不放行：改名鏈找不到定義（改名檔裡的舊名包裝不算）', () => {
+  notRenamed('改名鏈斷了', [RENAMED])
+})
+
+test('#2479 改名不放行：鏈上被 drop 重建', () => {
+  const rebuilt = { file: `${MIGRATIONS}20260201000000_rebuilt.sql`, text: `drop function ${OLD_FN}(text);\n${DEFINED.text}` }
+  notRenamed('被 drop 過', [DEFINED, rebuilt, RENAMED])
+  const after = text => ({ file: `${MIGRATIONS}20261101000000_after.sql`, text })
+  notRenamed('被 drop 過', [DEFINED, RENAMED, after(`drop function if exists "public"."asn_relay_x"(text);\n`)])
+  notRenamed('被 drop 過', [DEFINED, RENAMED, after(`do $$ begin execute 'drop function ${NEW_FN}(text)'; end $$;\n`)])
+  notRenamed('被 drop 過', [DEFINED, RENAMED], `drop function ${NEW_FN}(text);\n${NEXT}`)
+})
+
+test('#2479 改名不放行：改名寫在本張 migration 或別的檔', () => {
+  const block = renameBlock("('irori_relay_x', 'text')")
+  notRenamed('固定的改名檔', [DEFINED], block + NEXT)
+  notRenamed('固定的改名檔', [DEFINED, { file: `${MIGRATIONS}20261023040000_other_rename.sql`, text: block }])
+})
+
+test('#2479 改名不放行：舊名不在改名檔的 VALUES 清單', () => {
+  notRenamed('不在改名檔的清單', [DEFINED, { file: RENAME_FILE, text: renameBlock("('irori_relay_y', 'p_name text')") }])
+})
+
+test('#2479 改名不放行：清單簽名或新定義簽名不同、命中數超過舊名那一版', () => {
+  notRenamed('改名鏈斷了', [DEFINED, { file: RENAME_FILE, text: renameBlock("('irori_relay_x', 'p_name uuid')") }])
+  notRenamed('新的多載', [DEFINED, RENAMED], sqlFn(NEW_FN, 'p_name text, p_flag boolean', 'select p_name'))
+  notRenamed('超過前一版', [DEFINED, RENAMED], sqlFn(NEW_FN, 'p_name text', 'select p_name, p_name'), 3)
+})
+
 const EDGE = 'supabase/functions/_shared/x.ts'
 const CALL = 'await call(deps, "partner_x", { p_node: n, p_name: a });\n'
 const edgeEntry = { ...ENTRY, file: EDGE, count: 1 }

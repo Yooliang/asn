@@ -355,6 +355,14 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// #2479：群組抬頭的寄件人標示放得下上限 60 字的夥伴名，超過才截
+    #[test]
+    fn 夥伴名顯示截短_群組抬頭標示保住60字() {
+        let name = "長".repeat(60);
+        assert_eq!(clean_label(&name), name);
+        assert_eq!(clean_label(&format!("{name}尾")), name);
+    }
+
     #[test]
     fn 成員_key_拆視窗名_顯示名稱() {
         assert_eq!(member_window("T"), "");

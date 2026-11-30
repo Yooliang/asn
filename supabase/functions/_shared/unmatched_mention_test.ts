@@ -19,6 +19,12 @@ Deno.test("unmatchedMentions：對不到成員的 @名字才回；對到的、em
   assertEquals(unmatchedMentions("（@不在的人） 你好", MEMBERS), ["不在的人）"], "全形括號前的 @ 也認");
 });
 
+Deno.test("unmatchedMentions：點名取字取到夥伴名上限 60 字，超過才截", () => {
+  const name = "長".repeat(60);
+  assertEquals(unmatchedMentions(`@${name} 看一下`, MEMBERS), [name]);
+  assertEquals(unmatchedMentions(`@${name}尾 看一下`, MEMBERS), [name]);
+});
+
 Deno.test("isSilentAiMsg：AI 發言寫了 @名字 但對不到成員，不當成沒點名（不去叫醒別人）", () => {
   const ai = { from: "H~asn西川", from_kind: "ai", mentions: [] as string[] };
   assertEquals(isSilentAiMsg({ ...ai, body: "大家好，有人可以幫忙嗎" }, MEMBERS), true, "真的沒點名：照舊");

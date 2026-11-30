@@ -34,6 +34,12 @@ test('引用行與拆解：寫進內文的第一行，能原樣讀回；作者�
   assert.deepEqual(splitQuote(null), { quote: null, body: '' })
 })
 
+test('#2479 引用行：60 字的夥伴名寫得進、讀得回來；超過 60 字才截', () => {
+  const name = '長'.repeat(60)
+  assert.equal(quoteLine(`${name}尾`, 'x'), `↩ 回覆 ${name}：x`)
+  assert.deepEqual(splitQuote(quoteLine(name, 'x')).quote, { author: name, excerpt: 'x' })
+})
+
 test('回覆對象：群組裡回覆別人自動 @ 對方（只在對方是可點名的成員時）；回覆自己、個人聊天、系統訊息不 @', () => {
   const friend = { room: true, nick: '群', mentionable: [{ label: '擁有者', kind: 'human' }, { label: '報表（擁有者）', kind: 'ai' }] }
   const them = { k: 'them', who: '報表（擁有者）', text: '資料在這裡\n請看', seq: 7, id: 'room-7', av: 'x:1' }

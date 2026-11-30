@@ -467,6 +467,14 @@ mod tests {
         Mail::from_json(&o).unwrap()
     }
 
+    /// #2479：信頭與寄件人說明的夥伴名放得下上限 60 字，超過才截
+    #[test]
+    fn 夥伴名顯示截短_信頭標示保住60字() {
+        let name = "長".repeat(60);
+        assert_eq!(clean_label(&name), name);
+        assert_eq!(clean_label(&format!("{name}尾")), name);
+    }
+
     #[test]
     fn from_owner_舊寄件名的信只有同帳號節點寄的才算系統通知() {
         let yes = mail_from(json!({ "from_agent": "額度通知收發室", "from_owner": true }));

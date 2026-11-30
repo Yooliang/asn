@@ -250,6 +250,14 @@ mod tests {
 
     const NOW: u64 = 1_800_000_000_000;
 
+    /// #2479：提示裡給人看的視窗名放得下上限 60 字的夥伴名，超過才截
+    #[test]
+    fn 夥伴名顯示截短_佔用提示的視窗名保住60字() {
+        let name = "長".repeat(60);
+        let holders = [Holder { pid: 1, name: Some(format!("{name}尾")) }];
+        assert_eq!(holder_name(&holders), Some(name));
+    }
+
     #[test]
     fn 啟動未滿五分鐘_維持原句() {
         assert_eq!(resume_block_hint(NOW, Some(NOW - 60_000)), STARTING_HINT);
