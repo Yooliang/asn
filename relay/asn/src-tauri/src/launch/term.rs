@@ -430,6 +430,8 @@ struct Inner {
     parked_info: BTreeMap<String, reclaim_rows::ParkInfo>,
     /// 確定自己結束、已經收掉的夥伴名字，等監看拿走交給收發室（寄給它們的信馬上退回）
     exited: Vec<String>,
+    /// 以當掉類結束碼結束、已經收掉的夥伴（名字, 結束碼），等監看拿走併進事故（接回或通知本人，#2578 S0）；不能放進 `exited`
+    crashed: Vec<(String, i32)>,
     /// 上一輪讀服務的窗格清單時，屬於現行 mux、但清單裡沒有窗格的列（終端編號）。連續兩輪都沒有才收（#923）
     missing_once: std::collections::BTreeSet<String>,
     /// 上一輪 mux_snapshot 看到的現行 mux（程序編號＋建立時間）；找同名夥伴時用它分辨舊 mux 的列，不另外下 cli（#923）
@@ -445,6 +447,17 @@ struct Inner {
     /// 重啟終端服務時收掉看畫面視窗的舊編號（#2464）：舊的列被拿掉之前，仍視同「看畫面開著」回報給接回用的 hidden 判斷，
     /// 否則名單更新會把它們記成背景，接回後就不重開畫面。列被拿掉（sweep_missing／verify_mux）時清掉
     kept_view: std::collections::BTreeSet<String>,
+}
+
+impl Inner {
+    /// 確定結束的夥伴分流（#2578 S0）：當掉類結束碼進 `crashed`，其他照舊進 `exited`（忘掉、退信）
+    fn note_partner_end(&mut self, name: String, code: i32) {
+        if super::mux_watch::crash_exit_code(code) {
+            self.crashed.push((name, code));
+        } else {
+            self.exited.push(name);
+        }
+    }
 }
 
 /// 看某個 mux 窗格的 GUI（`wezterm-gui connect`）。關它不影響窗格（B0 實測）；只認自己起的這一個程序（編號＋建立時間）
@@ -640,6 +653,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 sessions: Vec::new(),
                 adopted: Vec::new(),
                 exited: Vec::new(),
+                crashed: Vec::new(),
                 missing_once: Default::default(),
                 last_live: None,
                 probed: BTreeMap::new(),
@@ -679,6 +693,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 sessions: Vec::new(),
                 adopted: Vec::new(),
                 exited: Vec::new(),
+                crashed: Vec::new(),
                 missing_once: Default::default(),
                 last_live: None,
                 probed: BTreeMap::new(),
@@ -719,6 +734,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 sessions: Vec::new(),
                 adopted: Vec::new(),
                 exited: Vec::new(),
+                crashed: Vec::new(),
                 missing_once: Default::default(),
                 last_live: None,
                 probed: BTreeMap::new(),
@@ -1931,8 +1947,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         // 心跳最先讀（#1897 ③）：早於下面會在服務卡死時各等逾時的 cli 呼叫。只讀不判，結果只放進 Observed.hb
         let (hb, hb_at) = self.read_heartbeat(now);
         let dir = self.dir().ok()?;
-        // 夥伴自己 /exit 之後窗格因為 Hold 留著：先收掉，才不會被當成還在（服務不收、中斷時又被接回）
-        if self.sweep_exited(&dir) > 0 {
+        // 夥伴自己 /exit 之後窗格因為 Hold 留著：先收掉，才不會被當成還在（服務不收、中斷時又被接回）。
+        // 有當掉類的夥伴就不收空服務：要直接接回到現有的服務（#2578 S0）
+        if self.sweep_exited(&dir) > 0 && !self.has_crashed() {
             self.collect_empty_mux(&dir, "夥伴自己結束了");
         }
         let m = self.mux_handle(&dir, BTreeMap::new()).ok()?;
@@ -2013,16 +2030,22 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return 0;
         }
         let w = self.wez(dir);
-        let dead: Vec<(String, u64, PathBuf, Option<String>)> = rows.into_iter().filter(|(_, pane, sock, nonce, _)| super::cli_gate::source(super::cli_gate::Source::MuxWatch, || super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))).is_some()).map(|(id, pane, sock, _, name)| (id, pane, sock, name)).collect();
-        for (id, pane, sock, _) in &dead {
+        let dead: Vec<(String, u64, PathBuf, Option<String>, i32)> = rows.iter().filter_map(|(id, pane, sock, nonce, name)| super::cli_gate::source(super::cli_gate::Source::MuxWatch, || super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))).map(|code| (id.clone(), *pane, sock.clone(), name.clone(), code))).collect();
+        for (id, pane, sock, _, code) in &dead {
             let _ = w.kill_pane(sock, *pane);
             elog!("終端：夥伴自己結束了，收掉它的窗格（編號 {id}）");
+            // 上面那一行是對照表移除的紀錄；結束碼與判成哪一種另寫一行（#2578 S0）
+            elog!("{}", super::mux_watch::partner_exit_line(id, *code, false));
         }
         if !dead.is_empty() {
             {
                 let mut g = self.inner.lock().unwrap();
-                g.sessions.retain(|s| !dead.iter().any(|(id, _, _, _)| *id == s.id));
-                g.exited.extend(dead.iter().filter_map(|d| d.3.clone()));
+                g.sessions.retain(|s| !dead.iter().any(|(id, ..)| *id == s.id));
+                for (_, _, _, name, code) in &dead {
+                    if let Some(name) = name {
+                        g.note_partner_end(name.clone(), *code);
+                    }
+                }
             }
             let _ = self.persist();
         }
@@ -2116,6 +2139,30 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         std::mem::take(&mut self.inner.lock().unwrap().exited)
     }
 
+    /// 拿走當掉的夥伴（名字, 結束碼）給監看（#2578 S0）。同名只留一筆；對照表裡還有同名、屬於現行服務的活列（已經又開起來了）就丟掉。
+    /// 要比對照表而不是監看手上的快照：快照可能比較舊
+    pub fn take_crashed(&self) -> Vec<(String, i32)> {
+        let mut g = self.inner.lock().unwrap();
+        let all = std::mem::take(&mut g.crashed);
+        let alive = |name: &str| {
+            g.sessions.iter().any(|s| {
+                s.window.mux
+                    && !s.kind.is_empty()
+                    && !g.missing_once.contains(&s.id)
+                    && g.last_live.is_some_and(|(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b))
+                    && partner_label(&s.id, &s.title) == Some(name)
+            })
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        let out: Vec<(String, i32)> = all.into_iter().filter(|(n, _)| seen.insert(n.clone()) && !alive(n.as_str())).collect();
+        out
+    }
+
+    /// 有沒有還沒被監看拿走的當掉夥伴（只讀不取走，#2578 S0）
+    pub fn has_crashed(&self) -> bool {
+        !self.inner.lock().unwrap().crashed.is_empty()
+    }
+
     /// 這個 mux（程序編號＋建立時間）裡、名字是 `name` 的夥伴視窗（claude／window）的終端編號。同名不只一個就不猜；
     /// mux 的編號與建立時間要跟開窗格時記的一樣（防止舊的列對到新的 mux）。沒開 mux 模式＝None
     pub fn partner_in_mux(&self, mux: (u32, u64), name: &str) -> Option<String> {
@@ -2135,8 +2182,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 let w = self.wez(&dir);
                 let mut live = Vec::new();
                 for (id, pane, sock, nonce) in hits {
-                    if w.pane_exit(&sock, pane, nonce.as_deref()).is_some() {
+                    if let Some(code) = w.pane_exit(&sock, pane, nonce.as_deref()) {
                         let _ = w.kill_pane(&sock, pane);
+                        // 只記結束碼，行為不變：這條路在代關、換班流程裡被呼叫，接回可能把本人要關的開回來（#2578 S0）
+                        elog!("{}", super::mux_watch::partner_exit_line(&id, code, true));
                         let removed = {
                             let mut g = self.inner.lock().unwrap();
                             let removed = doomed_rows(&g.sessions, |x| x == id);
@@ -4123,6 +4172,11 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
     }
 }
 
+/// 啟動時要不要在背景收空的終端服務（純函式）：認回時有當掉類的夥伴就不收（#2578 S0）
+fn collect_at_start(background: bool, mux: bool, shot: bool, crashed: bool) -> bool {
+    background && mux && !shot && !crashed
+}
+
 #[cfg(feature = "gui")]
 pub fn live(data_dir: &Path) -> LiveTerms {
     // 正式啟動：mux 用本機真的位置（default_base）；背景工作（取 WezTerm、收空 mux）照常開。
@@ -4189,8 +4243,9 @@ fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: bool) -> Li
             super::mux::note(&paths.dir, &super::mux::job_line(inside, limit));
         }
     }
-    // ASN 當掉後可能留下空的 mux：背景查一次就好，不拖慢啟動、不重試、不會起新的（cli 全帶 --no-auto-start）。截圖模式不動
-    if background && mux && !std::env::args().any(|a| a == "--shot") {
+    // ASN 當掉後可能留下空的 mux：背景查一次就好，不拖慢啟動、不重試、不會起新的（cli 全帶 --no-auto-start）。截圖模式不動。
+    // 上面認回時有當掉的夥伴就不收（要在開背景執行緒前看，監看拿走之後就看不到了；#2578 S0）
+    if collect_at_start(background, mux, std::env::args().any(|a| a == "--shot"), svc.has_crashed()) {
         if let (Ok(dir), Some(Ok(paths))) = (svc.dir(), svc.mux_base.as_ref().map(|b| super::mux::paths(b))) {
             let base_env: BTreeMap<String, String> = super::config::child_env().into_iter().collect();
             let spawned = std::thread::Builder::new().name("asn-mux-collect".into()).spawn(move || {
@@ -7205,6 +7260,11 @@ mod tests {
             include!("term_spawn_recover_tests.rs");
         }
 
+        /// #2578 S0：夥伴以當掉類結束碼結束（測試放在 launch/term_crash_exit_tests.rs）
+        mod crash_exit {
+            include!("term_crash_exit_tests.rs");
+        }
+
         /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
         /// 走真的 mux_snapshot（live_pid）→ 監看一輪（run_round）→ 事故、紀錄、通知 → 接回（resume_entries，和重開機接回同一套 run）。
         /// 拿掉 live_pid 的 alive 檢查：崩潰後一直被當活著，沒有事故（紅）；拿掉接回或通知任一段也紅
@@ -7304,14 +7364,14 @@ mod tests {
                 for _ in 0..2 {
                     let o = snap(&rig.svc).unwrap();
                     assert_eq!(o.partners.len(), 2, "崩潰前看得到兩位");
-                    run_round(&mut w, &mut tr, &o, &[], t, &ctx, &out);
+                    run_round(&mut w, &mut tr, &o, &[], &[], t, &ctx, &out);
                     t += TICK_MS;
                 }
                 // 崩潰：程序結束了，但建立時間還查得到（ASN 握著 handle）
                 *rig.runner.inner.proc_dead.borrow_mut() = true;
                 for _ in 0..3 {
                     let o = snap(&rig.svc).unwrap();
-                    if let Some(inc) = run_round(&mut w, &mut tr, &o, &[], t, &ctx, &out) {
+                    if let Some(inc) = run_round(&mut w, &mut tr, &o, &[], &[], t, &ctx, &out) {
                         found = Some(inc);
                     }
                     t += TICK_MS;
