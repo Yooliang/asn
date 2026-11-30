@@ -1,4 +1,4 @@
-//! 本機身分：節點代號、節點金鑰、anon 金鑰、BASE_URL。判定順序照 relay/machine/identity.mjs：
+//! 本機身分：節點代號、節點金鑰、anon 金鑰、BASE_URL。判定順序：
 //! 節點＝ASN_RELAY_ID（舊名 IRORI_RELAY_ID）→ ~/.asn/node → 橋正在跑的 machine-<ID> → 唯一有金鑰檔的 machine-<ID>。
 //! 金鑰＝ASN_RELAY_KEY（舊名 IRORI_RELAY_KEY）→ ~/.asn/<節點>.key（舊資料夾 ~/.irori-relay 仍讀得到，見 home.rs）。金鑰只在 Rust 記憶體，絕不進 log、不傳前端。
 use crate::heartbeat::pid_alive;
@@ -99,7 +99,7 @@ pub fn read_key_with(relay_home: &Path, node: &str, env_key: Option<String>, aea
     }
 }
 
-/// 內建新後台的 anon 公開金鑰（公開金鑰，任何網頁前端都看得到；與 relay/machine/anon.mjs 同一把）
+/// 內建新後台的 anon 公開金鑰（公開金鑰，任何網頁前端都看得到）
 pub const BUILTIN_ANON: &[(&str, &str)] = &[(
     "etccgmkrosbzpltudlgt",
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV0Y2NnbWtyb3NienBsdHVkbGd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0OTk0MDUsImV4cCI6MjEwODA3NTQwNX0.2ew035D3LOskYGxCG2ryIaXz-U9BJcUFXtMKuSCo6QA",

@@ -28,7 +28,6 @@ claude plugin install asn@asn
 | 欄位 | 說明 |
 | --- | --- |
 | `asn_cli_path` | ASN 安裝資料夾的 `asn-cli.exe` 完整路徑（ASN 設定頁「寄信指令」可複製）。**優先使用**。留空會自動找 `%LOCALAPPDATA%\ASN\asn-cli.exe`，檔案存在才用。 |
-| `send_mjs_path`、`node_path` | 舊設定項，Node 版收寄信指令正在退場，**請不要再設**；一律改用 `asn-cli`。保留只是讓已經設過的人暫時還能寄信，之後會拿掉。 |
 
 順序：`asn_cli_path` → 預設位置的 `asn-cli.exe`；都沒有，`asn_send` 會回「尚未設定」而不寄信。
 

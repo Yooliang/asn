@@ -1,5 +1,5 @@
 //! Aegis 引擎的契約測試：接上真的核心，後端是 127.0.0.1 的假伺服器，Aegis 也是 127.0.0.1 的假伺服器（只連本機，不碰真的 Aegis 與任何金鑰）。
-//! 對應 relay/machine/test/aegis-vectors.test.mjs（Node 版）：兩邊讀同一份向量 relay/shared/test-vectors/aegis-bridge.json。
+//! 向量在 relay/shared/test-vectors/aegis-bridge.json。
 use super::*;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, PidBook};
 use std::collections::HashMap;

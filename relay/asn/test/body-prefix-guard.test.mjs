@@ -72,18 +72,17 @@ test('Rust：is_system_notice、sender_line 與不回信的判斷不含舊內文
   ID.lastIndex = 0
 })
 
-test('Node：舊內文標記只在 system-notice.mjs 定義，橋與雲端代理沒有用', () => {
-  for (const dir of ['relay/machine/', 'relay/cloud-agent/', 'relay/pi-extension/']) {
-    const walk = d => { for (const e of fs.readdirSync(new URL(d, root), { withFileTypes: true })) {
-      const p = d + e.name
-      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p + '/'); continue }
-      if (!e.name.endsWith('.mjs') || p.includes('/test/') || p === 'relay/machine/system-notice.mjs') continue
-      assert.ok(!ID.test(read(p)), `${p} 不該用舊內文標記規則`); ID.lastIndex = 0
-    } }
-    walk(dir)
-  }
-  const sn = read('relay/machine/system-notice.mjs')
-  assert.ok(!ID.test(bodyOfJs(sn, 'isSystemNotice'))); ID.lastIndex = 0
+test('pi 擴充：沒有舊內文標記規則', () => {
+  let files = 0
+  const walk = d => { for (const e of fs.readdirSync(new URL(d, root), { withFileTypes: true })) {
+    const p = d + e.name
+    if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p + '/'); continue }
+    if (!e.name.endsWith('.mjs') || p.includes('/test/')) continue
+    files++
+    assert.ok(!ID.test(read(p)), `${p} 不該用舊內文標記規則`); ID.lastIndex = 0
+  } }
+  walk('relay/pi-extension/')
+  assert.ok(files >= 2, `守衛沒讀到程式（${files} 個檔）`)
 })
 
 function bodyOfJs(src, name) {

@@ -1,8 +1,8 @@
-// 極簡 zip 讀寫（無依賴）。只為了 build_downloads.mjs 產生「內容可重現」的 zip：
+// 極簡 zip 讀寫（無依賴）。產生的 zip「內容可重現」；發版腳本用 listZip 讀 CI 產出的成品包：
 //  - 檔名用 UTF-8（旗標 bit 11），Windows 檔案總管與 PowerShell Expand-Archive 都能正確顯示中文檔名
 //  - 路徑一律用 /，時間固定（同一份內容 → 同一個 zip → 同一個 sha256）
 //  - 壓縮用 deflate（zlib），太小或壓不下去的檔案改用 store
-// listZip 是給測試用的讀取器（含 CRC 驗證）。
+// listZip 是讀取器（含 CRC 驗證）。
 import zlib from 'node:zlib'
 
 const CRC_TABLE = (() => {

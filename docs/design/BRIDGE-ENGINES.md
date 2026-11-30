@@ -1,5 +1,7 @@
 # 內建收發室橋：其他引擎（Gemini／ACP 與 Codex）
 
+> 2026-11-30：舊 Node 橋（`relay/machine/`）已從程式庫刪除（#2614）；本文提到它的地方是設計當時的記錄。
+
 issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建橋能替 Claude 視窗收信、轉交、寄回；這一期讓同一座橋也能投遞給 **ACP 背景夥伴**（Gemini CLI 的 `--experimental-acp`、Antigravity `agy` 等）和 **Codex 視窗**，行為對齊舊 Node 橋（`relay/machine/bridge.mjs` 與 `engines/acp*.mjs`、`engines/codex*.mjs`）。目標：工作機換成內建橋之後，名單上的 Gemini、Codex 夥伴照樣收得到信、回得了信，名單回報的引擎名正確。
 
 ## 1. 各引擎怎麼投遞

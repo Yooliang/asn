@@ -1,6 +1,8 @@
 # ASN Linux 版（無視窗）規劃
 
-狀態（2026-11-27 對照主線更新；勘查日 2026-10-23）：程式已在主線，還沒部署到任何正式節點。已在主線的有：無視窗版執行檔 `asn-bridge`（`src/headless.rs`）、僅引擎模式、Aegis 引擎（`src/bridge/engines/aegis.rs`）、收件匣模式（`src/inbox_mode.rs`）與 `asn-cli inbox`、自動回信模式、`asn-bridge login`、Aegis 並行試跑的腳本與單元、本機交叉編譯，細節見最前面的「實作進度」與後面各節。真的還沒做的是：正式節點的部署、試跑（階段 1、2）、切換，以及刪除 Node 版（階段 3）；另外 `--check`（preflight）和 CI 的 musl 建置也還沒有。退場的負責人與刪除條件以 [docs/退場清單.md](../退場清單.md) 為準。
+狀態（2026-11-27 對照主線更新；勘查日 2026-10-23）：程式已在主線，還沒部署到任何正式節點。已在主線的有：無視窗版執行檔 `asn-bridge`（`src/headless.rs`）、僅引擎模式、Aegis 引擎（`src/bridge/engines/aegis.rs`）、收件匣模式（`src/inbox_mode.rs`）與 `asn-cli inbox`、自動回信模式、`asn-bridge login`、Aegis 並行試跑的腳本與單元、本機交叉編譯，細節見最前面的「實作進度」與後面各節。真的還沒做的是：正式節點的部署、試跑（階段 1、2）、切換；另外 `--check`（preflight）和 CI 的 musl 建置也還沒有。
+
+2026-11-30 更新：Node 版（`relay/machine/`、`relay/cloud-agent/`）已從程式庫刪除（#2614），退場記錄見 [docs/退場清單.md](../退場清單.md)。下文提到 Node 版的地方（含各階段「切回 Node 版」的退路與階段 3）是當時的規劃；主機上要退回舊版，只能用刪除前的提交。
 
 ## 0. 實作進度
 
@@ -11,10 +13,10 @@
 - `build.rs`：沒有 `gui` 時不呼叫 `tauri_build`，只補上原本由它宣告的 `desktop` 條件。
 - `lib.rs`：視窗、系統匣、invoke 指令、更新器、截圖、語音等模組與指令都掛 `#[cfg(feature = "gui")]`；`agent_tools`、`claude_mod`、`claude_accounts`、`codex_accounts` 這類「邏輯與指令混在一起」的檔案，指令改成 `cfg_attr(feature = "gui", tauri::command)`。
 - 新增 `Config.engine_only`（僅引擎模式）：不啟動 `claude -p` 收發室 worker；沒指定收件人的信照既有規則交給預設成員（`ASN_RELAY_DEFAULT_AGENT` 或 `bridge.json` 的 `unaddressed_to`）。測試：`bridge::tests::只有引擎模式_…`。
-- 新增執行檔 `asn-bridge`（`src/bin/asn_bridge.rs`，主體在 `src/headless.rs`）：`asn-bridge run [--engine-only]`、`--version`、`--help`。資料夾解析沿用 `home.rs`（與 `relay/machine/home.mjs` 同一套規則）；結束碼 0／2（設定錯）／3（另一個收信者在跑）。無視窗模式關閉主控台切換、UI 自動化、遠端開視窗、系統匣，並在 log 記一行。
+- 新增執行檔 `asn-bridge`（`src/bin/asn_bridge.rs`，主體在 `src/headless.rs`）：`asn-bridge run [--engine-only]`、`--version`、`--help`。資料夾解析沿用 `home.rs`；結束碼 0／2（設定錯）／3（另一個收信者在跑）。無視窗模式關閉主控台切換、UI 自動化、遠端開視窗、系統匣，並在 log 記一行。
 - TLS：Linux 一律改用 `rustls-tls-webpki-roots`（同安卓，不用 OpenSSL）。**注意：這會改變 Linux 電腦版（deb／AppImage）的憑證驗證來源**（由系統憑證改為內建根憑證）；Windows 與 macOS 維持系統內建加密連線。若要讓 Linux 視窗版繼續用系統憑證，要另拆功能旗標，需評估安卓建置（預設功能會一併開啟）。
 - 驗證：`cargo check --no-default-features --bin asn-bridge`、預設 `cargo check`、`--target x86_64-unknown-linux-gnu`（本機沒有 Linux C 交叉編譯器，`ring` 的建置腳本需要 C 編譯器，檢查時以假的 CC／AR 略過；真正連結留給 CI 的 ubuntu 與 musl）。Linux 目標的相依樹不含 tauri／webkit／openssl。
-- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換、刪除 Node 版；`--check`（preflight）；CI 的 musl 建置與靜態連結檢查（CI 目前只對 `asn-bridge` 做 `cargo check`、跑無畫面測試，靜態連結的檢查在本機腳本 `npm run build:linux-bridge` 裡）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
+- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；CI 的 musl 建置與靜態連結檢查（CI 目前只對 `asn-bridge` 做 `cargo check`、跑無畫面測試，靜態連結的檢查在本機腳本 `npm run build:linux-bridge` 裡）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
 
 收件匣模式（對應 §4 第 6～12、20 項；分支 `worktree-agent-a0167dc1ae690c409`，未部署）：
 
@@ -284,17 +286,18 @@
 
 ### 2-A 建立試跑節點與金鑰（金鑰不經過對話與 log）
 
-兩個動作需要人：(1) 開邀請碼（需要有開邀請權限的節點金鑰，例如帳號擁有者那台電腦的金鑰；後台 `invite` 動作，邀請碼 15 分鐘有效、只能用一次，後端只存雜湊）；(2) 把邀請碼交給 Aegis 去註冊。登入本人簽章（ASN 電腦版設定頁「新增無畫面主機」）是另一條路，但它由後台自動取代號（`n` 開頭加亂碼），不能指定 `aegis-rs`，只當備案。
+用 `asn-bridge login`（裝置授權登入，見後面「裝置授權登入與名單新欄位」一節）。需要帳號擁有者做的只有一個動作：在已登入的 ASN 核准主機印出的短碼。金鑰由主機自己領取、直接寫檔。
 
-正規流程（金鑰由 Aegis 自己產生、直接寫檔，從不離開 Aegis）：
+流程：
 
-1. 擁有者在有開邀請權限金鑰的電腦上，用管道把邀請碼直接送進 Aegis，邀請碼不印在畫面、不貼進對話：開邀請碼的小程式讀本機金鑰檔、呼叫 `?action=invite`、只把 `invite` 欄位寫到標準輸出，接上 `gcloud compute ssh aegis-tokyo --zone asia-northeast1-a --tunnel-through-iap --command "<第 2 步>"` 的標準輸入。（`relay/machine/tools-provision.mjs` 是同類寫法的參考，但它會在本機註冊；此處要改成只開邀請碼並送出。）
-2. Aegis 上執行（邀請碼從標準輸入讀進環境變數，不進命令列、不進 shell 歷史）：
-   `umask 077; mkdir -p /home/cwen0708/.asn-rs; ASN_HOME=/home/cwen0708/.asn-rs ASN_INVITE="$(cat)" /opt/node22/bin/node /home/cwen0708/asn/relay/machine/register.mjs --id aegis-rs --name "Aegis（試跑）" --machine aegis-tokyo --kind other --set-node`
-   `register.mjs` 只輸出一行不含金鑰的 JSON；金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key` 並設為 600（寫完讀回比對）。若回 `bad_id_prefix`，代號要加上回報的前綴（`register.mjs --suggest`）；回 `id_taken` 換名。
-3. 確認：`ASN_HOME=/home/cwen0708/.asn-rs node register.mjs --check --id aegis-rs`（只回 ok 與節點資訊）；`ls -l /home/cwen0708/.asn-rs` 應見 `aegis-rs.key` 為 `-rw-------`、資料夾 700。
-4. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）用同樣流程在「跑對照腳本的那台電腦」註冊，金鑰存在該電腦的 `~/.asn/asn-tester.key`。
-5. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
+1. 先讓 Aegis 上有執行檔：照 2-B 跑一次部署腳本。缺金鑰時它會停在檢查那一步，資料夾 `/home/cwen0708/.asn-rs`（權限 700）已建好，成品留在 `/tmp/asn-bridge.new`；在 Aegis 上 `chmod 755 /tmp/asn-bridge.new`。
+2. Aegis 上以服務使用者執行：
+   `sudo -u cwen0708 /tmp/asn-bridge.new login --home /home/cwen0708/.asn-rs`
+   它會印出網址與短碼，然後等待核准（15 分鐘內有效）。
+3. 擁有者打開網址（或在 ASN 電腦版「設定 → 帳號 → 雲端代理」按「輸入短碼核准主機」），確認短碼一致，名字填「Aegis（試跑）」，節點代號指定 `aegis-rs`（網頁在「進階：指定節點代號」）。代號被拒（已有人用、開頭不符）時換一個，之後部署腳本加 `--node <代號>`、對照腳本加 `--b <代號>`，單元與下文的 `aegis-rs` 一併換掉。
+4. 確認：金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key`（寫完讀回比對，不顯示）；`sudo ls -l /home/cwen0708/.asn-rs` 應見它是 `-rw-------`。
+5. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）在「跑對照腳本的那台電腦」用同樣方式建立：`cargo run --manifest-path relay/asn/src-tauri/Cargo.toml --no-default-features --bin asn-bridge -- login`，核准時指定代號 `asn-tester`；金鑰存在該電腦的 `~/.asn/asn-tester.key`。
+6. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
 
 ### 2-B 部署與對照
 
@@ -313,7 +316,14 @@
 
 ### 2-D 退路
 
-停掉試跑：`sudo systemctl disable --now asn-bridge-shadow`。Node 版從頭到尾沒被動過，不需任何還原。要徹底清掉：刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`，並請帳號擁有者讓 `aegis-rs` 節點離開名單（`register.mjs --leave`，金鑰立即作廢）。
+停掉試跑：`sudo systemctl disable --now asn-bridge-shadow`。Node 版從頭到尾沒被動過，不需任何還原。
+
+要徹底清掉時，順序是先離開名單、再刪檔（離開要用到金鑰檔）：
+
+1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [web/relay/SKILL.md](../../web/relay/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
+   `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=leave"'`
+   回 `{"ok":true}` 才往下做。
+2. 刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`。
 
 ### 2-E 切換程序
 

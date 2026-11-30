@@ -42,6 +42,20 @@ test('震動標記：新格式整段內文才算、舊 [震動] 含有就算，�
   assert.equal(stripNudge('欸 [震動]'), '欸')
 })
 
+// 和 Rust 端（bridge/tests/aegis_it.rs）讀同一份向量：split 不是 null＝震動，rest＝畫面留下的文字
+test('震動拆分向量：畫面端的判斷、剩餘文字與橋回的震動一致', () => {
+  const { nudge_split: cases } = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/aegis-bridge.json', import.meta.url), 'utf8'))
+  assert.ok(cases.length >= 10)
+  for (const { answer, name, split } of cases) {
+    const label = JSON.stringify(answer)
+    assert.equal(hasNudge(answer), split !== null, label)
+    if (!split) continue
+    assert.equal(stripNudge(answer), split.rest, label)
+    assert.equal(split.nudge, nudgeBody(name).split('\n')[0], label)
+    assert.ok(hasNudge(split.nudge) && stripNudge(split.nudge) === '', label)
+  }
+})
+
 test('statusOf：busy／working／running＝忙碌，idle 之類＝線上', () => {
   for (const s of ['busy', 'WORKING', 'running']) assert.equal(statusOf(s), 'busy', s)
   for (const s of ['idle', '', null, undefined]) assert.equal(statusOf(s), 'online', String(s))

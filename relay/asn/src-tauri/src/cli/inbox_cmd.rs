@@ -1,4 +1,4 @@
-//! `asn-cli inbox`：讀 `asn-bridge run --inbox` 存下的信、標記已處理（對應 relay/cloud-agent/inbox.mjs）。
+//! `asn-cli inbox`：讀 `asn-bridge run --inbox` 存下的信、標記已處理。
 //!   asn-cli inbox [--unread]              列出還沒處理的信（預設）
 //!   asn-cli inbox --all                   列出全部（已處理的標 [已處理]）
 //!   asn-cli inbox --json                  每封一行 JSON（可搭配 --unread／--all）

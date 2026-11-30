@@ -2,7 +2,6 @@ import { expect, test } from 'claude-code/testing'
 import { buildSendArgv, guardBash, mentionsPersonSignature, startNotice } from './lib'
 
 const CLI = { asnCliPath: 'C:/ASN/asn-cli.exe' }
-const MJS = { sendMjsPath: '/r/relay/machine/send.mjs', nodePath: 'node' }
 
 test('argv：--reply／--no-reply／--reply-to／--room', () => {
   expect(buildSendArgv({ to: 'W/W-政策', body: 'hi', expects_reply: true }, CLI)).toEqual({
@@ -13,10 +12,6 @@ test('argv：--reply／--no-reply／--reply-to／--room', () => {
   })
   expect(buildSendArgv({ room: 'r1', body: 'hi' }, CLI)).toEqual({
     argv: ['C:/ASN/asn-cli.exe', 'send', '--room', 'r1', '--body', 'hi'],
-  })
-  // 沒設 asn-cli 就退回 node send.mjs
-  expect(buildSendArgv({ to: 'PC1', body: 'hi', expects_reply: true }, MJS)).toEqual({
-    argv: ['node', '/r/relay/machine/send.mjs', '--to', 'PC1', '--body', 'hi', '--reply'],
   })
 })
 
@@ -39,7 +34,7 @@ test('argv：本人簽章字樣被擋（路徑、to、reply_to），內文不受
 
 test('Bash 守門：--to 沒旗標擋、有旗標與 --room 放行', () => {
   const need = '請加 --reply 或 --no-reply，或改用 asn_send 工具'
-  expect(guardBash('node relay/machine/send.mjs --to PC1 --body hi')).toBe(need)
+  expect(guardBash('node scripts/send.mjs --to PC1 --body hi')).toBe(need)
   expect(guardBash('asn send --to PC1 --body hi')).toBe(need)
   expect(guardBash('"C:/ASN/asn-cli.exe" send --to PC1 --reply-to abc --body hi')).toBe(need)
   expect(guardBash('node send.mjs --to PC1 --body hi --reply')).toBeUndefined()
@@ -62,12 +57,12 @@ test('Bash 守門：只認真正的指令呼叫，引號／heredoc 裡的字不�
   // 不擋：commit 訊息、PR 描述、heredoc 內文、echo 裡出現寄信字樣
   expect(guardBash('git commit -m "改 asn send --to X 的守門；send.mjs --to Y"')).toBeUndefined()
   expect(guardBash("git commit -m 'asn-cli send --to X --body hi'")).toBeUndefined()
-  expect(guardBash('gh pr create --title t --body "用 node relay/machine/send.mjs --to X --body hi 寄信"')).toBeUndefined()
+  expect(guardBash('gh pr create --title t --body "用 node scripts/send.mjs --to X --body hi 寄信"')).toBeUndefined()
   expect(guardBash('git commit -F - <<EOF\nnode send.mjs --to X --body hi\nasn send --to X\nEOF')).toBeUndefined()
   expect(guardBash("git commit -F - <<'EOF'\nasn-cli send --to X --as_person\nEOF\ngit push")).toBeUndefined()
   expect(guardBash('echo "asn send --to X"')).toBeUndefined()
   // 要擋：真的指令呼叫（行首、&& 後、環境變數前導、Windows 路徑）沒旗標
-  expect(guardBash('node relay/machine/send.mjs --to X --body hi')).toBe(need)
+  expect(guardBash('node scripts/send.mjs --to X --body hi')).toBe(need)
   expect(guardBash('cd x && asn-cli send --to X')).toBe(need)
   expect(guardBash('echo hi; asn send --to X --body hi')).toBe(need)
   expect(guardBash('cat f | node send.mjs --to X')).toBe(need)
@@ -76,7 +71,7 @@ test('Bash 守門：只認真正的指令呼叫，引號／heredoc 裡的字不�
   expect(guardBash('git commit -F - <<EOF\nx\nEOF\nasn send --to X')).toBe(need)
   // 放行：有旗標、--room
   expect(guardBash('cd x && asn-cli send --to X --no-reply')).toBeUndefined()
-  expect(guardBash('node relay/machine/send.mjs --to X --body hi --reply')).toBeUndefined()
+  expect(guardBash('node scripts/send.mjs --to X --body hi --reply')).toBeUndefined()
   expect(guardBash('asn send --room r --body hi')).toBeUndefined()
   // 簽章字樣仍擋（在真正的呼叫裡）
   expect(guardBash('cd x && asn-cli send --to X --no-reply --as_person')).toContain('本人簽章')
@@ -109,7 +104,7 @@ test('外掛本體：asn_send 走 $.process.run、缺欄位不執行', { options
   expect(ran.length).toBe(1)
 })
 
-// asn_cli_path 留空：自動找 LOCALAPPDATA 下 ASN 資料夾的 asn-cli.exe（存在才用），否則退 send.mjs
+// asn_cli_path 留空：自動找 LOCALAPPDATA 下 ASN 資料夾的 asn-cli.exe（存在才用），否則回「尚未設定」
 const DEFAULT_CLI = 'C:\\Users\\u\\AppData\\Local\\ASN\\asn-cli.exe'
 const autoFind = async ($: any, on: any, present: boolean) => {
   const ran: string[][] = []
@@ -130,19 +125,13 @@ const autoFind = async ($: any, on: any, present: boolean) => {
   return { ran, sent }
 }
 
-test('自動找預設 asn-cli：LOCALAPPDATA 下存在就用它', { options: { asn_cli_path: '', send_mjs_path: '/r/send.mjs' } }, async ($, on) => {
+test('自動找預設 asn-cli：LOCALAPPDATA 下存在就用它', { options: { asn_cli_path: '' } }, async ($, on) => {
   const { ran, sent } = await autoFind($, on, true)
   expect(ran).toEqual([[DEFAULT_CLI, 'send', '--to', 'PC1', '--body', 'hi', '--no-reply']])
   expect(typeof (sent as { result: unknown }).result).toBe('string')
 })
 
-test('自動找預設 asn-cli：不存在就退回 node send.mjs', { options: { asn_cli_path: '', send_mjs_path: '/r/send.mjs' } }, async ($, on) => {
-  const { ran, sent } = await autoFind($, on, false)
-  expect(ran).toEqual([['node', '/r/send.mjs', '--to', 'PC1', '--body', 'hi', '--no-reply']])
-  expect(typeof (sent as { result: unknown }).result).toBe('string')
-})
-
-test('自動找預設 asn-cli：都沒有就回清楚的錯誤字串、不執行', { options: { asn_cli_path: '', send_mjs_path: '' } }, async ($, on) => {
+test('自動找預設 asn-cli：都沒有就回清楚的錯誤字串、不執行', { options: { asn_cli_path: '' } }, async ($, on) => {
   const { ran, sent } = await autoFind($, on, false)
   expect(ran.length).toBe(0)
   const r = (sent as { result: unknown }).result
