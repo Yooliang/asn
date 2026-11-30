@@ -115,6 +115,12 @@ export async function handlePartnerSync(
 export const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
 const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 
+/** 請求裡選填的夥伴編號：沒帶（沒有、null、空字串）回 null；格式對回編號；其他回 false（呼叫端整筆拒收，不退回用名字） */
+export function optionalPartnerId(v: unknown): string | null | false {
+  if (v === undefined || v === null || v === "") return null;
+  return typeof v === "string" && PARTNER_ID_RE.test(v) ? v : false;
+}
+
 export interface SignedDeps {
   rpc: RpcFn;
   verifyJwt: (token: string) => Promise<AuthUser | null>;

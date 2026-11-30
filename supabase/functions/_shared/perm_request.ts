@@ -2,6 +2,7 @@
 //   節點金鑰的動作（電腦）：perm_req_create、perm_req_take、perm_req_result
 //   本人簽章的動作（手機）：perm_req_list、perm_req_decide；沒簽章一律 403
 // 手機只能選選項，不能建立、不能改內容，也沒有欄位能放要送的文字。通知只敲門鈴，不帶內容。
+import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
 
 export type PermReqDeps = {
@@ -27,9 +28,12 @@ const FULL_LEN_MAX = 10_000_000;
 export type FullOption = { n: number; label: string; kind: string };
 export type Risk = { codes: string[]; uncertain: boolean };
 export type PermCreate = {
-  window_name: string; prompt_text: string; complete: boolean; options: { n: number; label: string }[]; hash: string;
+  /** 有帶 partner_id 時可以是 null：資料庫用那位夥伴目前的名字 */
+  window_name: string | null; prompt_text: string; complete: boolean; options: { n: number; label: string }[]; hash: string;
   /** #1445：權限框的完整原始選項；沒有就是舊格式（其他框、舊電腦） */
   options_full: FullOption[] | null; risk: Risk | null; full_len: number | null;
+  /** 夥伴編號（選填；沒帶就沒有這個鍵） */
+  partner_id?: string;
 };
 
 /** 危險代碼：白名單以外的丟掉並標 uncertain（不整筆拒收，asn真 拍板）；格式不對也當看不出全貌 */
@@ -50,7 +54,10 @@ export function parseRisk(r: Json | null | undefined): Risk {
 export function parseCreate(b: Json): PermCreate | null {
   if (!b || typeof b !== "object" || Array.isArray(b)) return null;
   const { window_name: name, prompt_text: text, complete, options, hash } = b;
-  if (typeof name !== "string" || name.length < 1 || name.length > WINDOW_MAX) return null;
+  const partner = optionalPartnerId(b.partner_id);
+  if (partner === false) return null;
+  const nameOk = typeof name === "string" && name.length >= 1 && name.length <= WINDOW_MAX;
+  if (!nameOk && !partner) return null;
   if (typeof text !== "string" || text.trim().length === 0 || text.length > TEXT_MAX) return null;
   if (typeof complete !== "boolean") return null;
   if (typeof hash !== "string" || !HASH_RE.test(hash)) return null;
@@ -79,7 +86,7 @@ export function parseCreate(b: Json): PermCreate | null {
       fullLen = b.full_len;
     }
   }
-  return { window_name: name, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen };
+  return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}) };
 }
 
 async function call(deps: PermReqDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
@@ -101,6 +108,8 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
       p_node: me.id, p_window_name: c.window_name, p_prompt_text: c.prompt_text, p_complete: c.complete, p_options: c.options, p_hash: c.hash,
       // #1445：新欄位一律帶（舊格式就是 null）；要先上 migration 20261114100000 才有這個九個參數的版本
       p_options_full: c.options_full, p_risk: c.risk, p_full_len: c.full_len,
+      // 有帶才傳：沒帶夥伴編號的要求，送給資料庫的參數和以前一樣
+      ...(c.partner_id ? { p_partner_id: c.partner_id } : {}),
     });
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
