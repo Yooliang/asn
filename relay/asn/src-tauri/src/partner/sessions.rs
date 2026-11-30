@@ -12,7 +12,8 @@
 //! - 壞檔、版本不認得、單筆格式不對：一律當作沒有（單筆壞只略過那一筆），原因由 [`LoadNote`] 交給呼叫端記 log，
 //!   不猜、不影響信件送達。版本不認得（較新的版本寫的）時這次不覆寫那個檔，免得降版再升版時資料被洗掉。
 //! - 檔案在但暫時讀不到（被占用、權限）不是壞檔：這一輪只用記憶體、不寫檔，之後每次 partner_sync 再讀（[`PartnerStore::retry_load`]），讀到了才併入。
-//! - 清理：一筆的「最後看到」超過 [`KEEP_MS`]（30 天）移除，最多 [`MAX_SESSIONS`] 筆（超過就移掉最久沒看到的）。
+//! - 清理：一筆的「最後看到」超過 [`KEEP_MS`]（180 天，不短於後台）移除；同一位最多 50 段、整份最多 [`MAX_SESSIONS`] 筆
+//!   （超過就移掉最久沒看到的）。和後台「回報中保留最近 50 段」不完全相同：本機是每段保留 180 天。
 //!   載入與每次 record 都會清。後台改判（同一段對話換了夥伴編號）時以後台最新的為準。
 //! - 「最後看到」每次 partner_sync 都在記憶體更新，但只有新增、內容變了、或距上次寫檔滿 [`REFRESH_SAVE_MS`] 才寫檔。
 //!
@@ -26,9 +27,11 @@ use std::path::Path;
 pub const PARTNER_SESSIONS_FILE: &str = "partner-sessions.json";
 const VERSION: u64 = 1;
 /// 一筆最久留多久（毫秒）：對話消失這麼久之後才移除
-pub const KEEP_MS: u64 = 30 * 24 * 3_600_000;
+pub const KEEP_MS: u64 = 180 * 24 * 3_600_000;
 /// 最多留幾筆
-pub const MAX_SESSIONS: usize = 500;
+pub const MAX_SESSIONS: usize = 5000;
+/// 同一位最多留幾段，和 `bind/settle.rs` 同一條規則
+const PER_PARTNER: usize = 50;
 /// 內容沒變時，「最後看到」至少隔這麼久才寫回檔案一次
 pub const REFRESH_SAVE_MS: u64 = 3_600_000;
 
@@ -134,6 +137,11 @@ impl PartnerStore {
         self.map.get(session_id).map(|(p, _)| p.as_str())
     }
 
+    /// 記在這位名下的對話（唯讀）
+    pub fn sessions_of(&self, partner_id: &str) -> Vec<&str> {
+        self.map.iter().filter(|(_, (p, _))| p.as_str() == partner_id).map(|(s, _)| s.as_str()).collect()
+    }
+
     /// partner_sync 成功了一次（即使這一輪沒有任何新對照）：之後 [`Self::backend_knew`] 才照存檔回答（#2544）
     pub fn mark_synced(&mut self) {
         self.synced = true;
@@ -181,9 +189,25 @@ impl PartnerStore {
         changed
     }
 
-    /// 清理：太久沒看到的移除；超過上限移掉最久沒看到的
+    /// 清理：太久沒看到的移除；同一位超過段數上限、整份超過上限，都移掉最久沒看到的
     fn prune(&mut self, now: u64) {
         self.map.retain(|_, (_, seen)| now.saturating_sub(*seen) < KEEP_MS);
+        let mut per: BTreeMap<&str, Vec<(u64, &str)>> = BTreeMap::new();
+        for (sid, (pid, seen)) in &self.map {
+            per.entry(pid.as_str()).or_default().push((*seen, sid.as_str()));
+        }
+        let extra: Vec<String> = per
+            .into_values()
+            .flat_map(|mut list| {
+                list.sort_unstable();
+                let over = list.len().saturating_sub(PER_PARTNER);
+                list.into_iter().take(over).map(|(_, sid)| sid.to_string())
+            })
+            .collect();
+        for sid in extra {
+            self.map.remove(&sid);
+            self.dirty = true;
+        }
         while self.map.len() > MAX_SESSIONS {
             let oldest = self.map.iter().min_by_key(|(_, (_, s))| *s).map(|(k, _)| k.clone());
             match oldest {

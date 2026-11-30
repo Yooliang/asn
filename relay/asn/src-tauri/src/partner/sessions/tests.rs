@@ -137,11 +137,11 @@ fn 格式不對的編號不收() {
 }
 
 #[test]
-fn 清理_超過三十天沒看到的移除_載入時與記錄時都清() {
+fn 清理_超過一百八十天沒看到的移除_載入時與記錄時都清() {
     let d = tempfile::tempdir().unwrap();
     let body = json!({"version": 1, "sessions": {
-        SID_A: {"partner_id": PID_A, "seen": T0 - 31 * DAY},
-        SID_B: {"partner_id": PID_B, "seen": T0 - 29 * DAY},
+        SID_A: {"partner_id": PID_A, "seen": T0 - 181 * DAY},
+        SID_B: {"partner_id": PID_B, "seen": T0 - 179 * DAY},
     }});
     std::fs::write(file_in(&d), body.to_string()).unwrap();
     let (mut s, _) = PartnerStore::load(&file_in(&d), T0);
@@ -150,25 +150,28 @@ fn 清理_超過三十天沒看到的移除_載入時與記錄時都清() {
     s.save_if_dirty(&file_in(&d), T0);
     assert_eq!(PartnerStore::load(&file_in(&d), T0).0.len(), 1, "清掉的也從檔案拿掉");
     s.record("sess-0009-zzzz", PID_A, T0 + 2 * DAY);
-    assert_eq!(s.get(SID_B), None, "記錄時也清：SID_B 已滿 31 天沒看到");
+    assert_eq!(s.get(SID_B), None, "記錄時也清：SID_B 已滿 181 天沒看到");
     // 一直有看到的不會過期
     let mut t = PartnerStore::default();
     t.record(SID_A, PID_A, T0);
-    t.record(SID_A, PID_A, T0 + 20 * DAY);
-    t.record(SID_B, PID_B, T0 + 40 * DAY);
-    assert_eq!(t.get(SID_A), Some(PID_A), "20 天時再看到一次，到 40 天才過 30 天內");
+    t.record(SID_A, PID_A, T0 + 120 * DAY);
+    t.record(SID_B, PID_B, T0 + 240 * DAY);
+    assert_eq!(t.get(SID_A), Some(PID_A), "120 天時再看到一次，到 240 天還在 180 天內");
 }
 
 #[test]
 fn 清理_超過上限移掉最久沒看到的() {
     let mut s = PartnerStore::default();
-    for i in 0..MAX_SESSIONS + 3 {
-        s.record(&format!("sess-{i:08}"), PID_A, T0 + i as u64);
+    // 分給很多位（每位不超過段數上限），只量整份上限；直接放進表裡，最後一筆走 record 觸發清理
+    for i in 0..MAX_SESSIONS + 2 {
+        s.map.insert(format!("sess-{i:08}"), (format!("p_{:020x}", i / PER_PARTNER), T0 + i as u64));
     }
+    assert_eq!(s.len(), MAX_SESSIONS + 2, "前提：清理前超過上限");
+    s.record(&format!("sess-{:08}", MAX_SESSIONS + 2), PID_A, T0 + (MAX_SESSIONS + 2) as u64);
     assert_eq!(s.len(), MAX_SESSIONS);
     assert_eq!(s.get("sess-00000000"), None, "最舊的先走");
     assert_eq!(s.get("sess-00000002"), None);
-    assert_eq!(s.get("sess-00000003"), Some(PID_A));
+    assert!(s.get("sess-00000003").is_some());
     assert_eq!(s.get(&format!("sess-{:08}", MAX_SESSIONS + 2)), Some(PID_A));
 }
 

@@ -10,6 +10,9 @@
 // 還沒人呼叫：接上之後拿掉這一行
 #![allow(dead_code)]
 
+// 寫入口要拿 `bridge` 的權杖，手機不編
+#[cfg(desktop)]
+pub(crate) mod bind;
 pub(crate) mod directory;
 pub(crate) mod id;
 pub(crate) mod record;

@@ -3194,3 +3194,11 @@ mod payment_error_tests {
         }
     }
 }
+
+/// 測試用的夥伴目錄權杖（#2479）：正式建置沒有這一支。放在檔尾，免得切到「第一個測試區塊之前」的掃描看到的正式碼變少
+#[cfg(test)]
+impl DirectoryToken {
+    pub fn for_test() -> Self {
+        DirectoryToken(())
+    }
+}
