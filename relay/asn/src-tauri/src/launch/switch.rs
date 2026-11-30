@@ -430,6 +430,12 @@ pub(crate) trait Os {
     fn stop_mux_session(&self, _id: &str) -> Result<(), String> {
         Err("這台沒有 ASN 的共用終端服務".into())
     }
+    /// #2578：要關共用 mux 裡的夥伴窗格了（任何結束動作之前呼叫）：記關閉意圖，回撤銷用的號碼。預設不記，現有的假 Os 不用改
+    fn mux_closing(&self, _id: &str) -> Option<u64> {
+        None
+    }
+    /// #2578：沒關掉，撤掉 `mux_closing` 記的那一筆
+    fn mux_close_failed(&self, _ticket: u64) {}
     fn terminate(&self, pid: u32) -> Result<(), String>;
     fn own_pid(&self) -> u32 {
         std::process::id()
@@ -679,6 +685,13 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
     let wez = asn_wez_of(os, &os.processes(), target_pid);
     // B2c：開在共用 mux 裡的（沒有自己的 GUI）：結束後改關它的窗格。mux 是 claude 的祖先，kill_set 本來就不會動它
     let mux_sess = if wez.is_none() { os.mux_session_of(target_pid) } else { None };
+    // #2578：關閉意圖要記在任何結束動作之前；下面兩個「沒關掉」的出口回錯前撤銷
+    let closing = mux_sess.as_deref().and_then(|id| os.mux_closing(id));
+    let give_up = || {
+        if let Some(ticket) = closing {
+            os.mux_close_failed(ticket);
+        }
+    };
     let polite = polite && wez.is_none();
     let sent = polite && os.close_window(target_pid);
     if sent && wait_until(os, t.close_grace_ms, t.poll_ms, || !os.alive(target_pid)) {
@@ -688,6 +701,7 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
             if *pid != target_pid || os.alive(*pid) {
                 if let Err(e) = os.terminate(*pid) {
                     if os.alive(*pid) {
+                        give_up();
                         return Err(format!("結束程序失敗：{e}"));
                     }
                 }
@@ -700,6 +714,7 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
         }
     }
     if !wait_until(os, t.gone_wait_ms, t.poll_ms, || !os.alive(target_pid)) {
+        give_up();
         return Err("原視窗沒有關掉".into());
     }
     if let Some(gui) = wez {
@@ -855,6 +870,30 @@ impl Os for RealOs {
     }
     fn stop_mux_session(&self, id: &str) -> Result<(), String> {
         super::term::stop_mux_partner(id)
+    }
+    // 直接用現成的 `term::global()` 取終端服務（測試建置回 None）；沒有畫面的建置沒有終端服務可記
+    fn mux_closing(&self, id: &str) -> Option<u64> {
+        #[cfg(feature = "gui")]
+        {
+            super::term::global().and_then(|t| t.note_closing(id))
+        }
+        #[cfg(not(feature = "gui"))]
+        {
+            let _ = id;
+            None
+        }
+    }
+    fn mux_close_failed(&self, ticket: u64) {
+        #[cfg(feature = "gui")]
+        {
+            if let Some(t) = super::term::global() {
+                t.cancel_closing(ticket);
+            }
+        }
+        #[cfg(not(feature = "gui"))]
+        {
+            let _ = ticket;
+        }
     }
     fn terminate(&self, pid: u32) -> Result<(), String> {
         winapi::terminate(pid)

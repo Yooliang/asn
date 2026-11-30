@@ -1,6 +1,6 @@
 //! 監看共用紀錄（#2578 P1a-2）：終端服務與監看共用同一個物件，和監看欄位一起存在監看狀態檔（`ledger` 欄）。
 //! 內容是「依據事件」：監看名單上的名字為什麼可以拿掉（本人關掉、開窗撤回、改名、正常結束），依發生順序排。
-//! 這一版沒有正式碼記事件（下一張才接寫入點），監看也不讀。
+//! 這一版正式碼只記關閉意圖（終端服務的 `note_closing`／`cancel_closing`），監看還不讀。
 //! 監看狀態檔全專案只有這一支真的寫它（唯一出口）：監看走 [`write_state`]、依據事件走 [`WatchLedger`]，
 //! 兩邊在同一把鎖裡合併欄位、互不蓋掉。這把鎖是葉子鎖：裡面不拿終端服務的 `inner`、不下終端指令。
 
@@ -20,7 +20,7 @@ pub const MAX_EVENTS: usize = 200;
 /// 一個名字可以從監看名單拿掉的依據。`row` 是終端對照表的列編號
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-#[allow(dead_code)] // 下一張（P1b）才有正式的記錄端
+#[allow(dead_code)] // 開窗撤回、改名、正常結束這三種還沒有正式的記錄端（P1b-2）
 pub enum Basis {
     Closed { row: String, name: String },
     OpenRolledBack { row: String, name: String },
@@ -105,8 +105,7 @@ impl WatchLedger {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// 加一筆到尾端並在鎖內落檔，回序號
-    #[allow(dead_code)] // 下一張（P1b）才有正式的呼叫端
+    /// 加一筆到尾端並在鎖內落檔，回序號。寫檔在這把鎖裡做、可能卡一下：呼叫端不能拿著終端服務的 `inner`
     pub fn record(&self, basis: Basis) -> u64 {
         let mut g = self.lock();
         let seq = g.next_seq;
@@ -121,8 +120,7 @@ impl WatchLedger {
         seq
     }
 
-    /// 撤銷一筆（沒有這個序號就什麼都不做）
-    #[allow(dead_code)] // 同上
+    /// 撤銷一筆（沒有這個序號就什麼都不做）。和 `record` 一樣會寫檔
     pub fn cancel(&self, seq: u64) {
         let mut g = self.lock();
         let before = g.data.events.len();
@@ -133,7 +131,7 @@ impl WatchLedger {
     }
 
     /// 目前的事件（只讀，不取走）
-    #[allow(dead_code)] // 同上
+    #[allow(dead_code)] // 正式碼還沒有讀的一端（監看之後才讀）
     pub fn events(&self) -> Vec<Event> {
         self.lock().data.events.clone()
     }

@@ -1518,6 +1518,23 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.stop_p(id, true)
     }
 
+    /// 要關共用 mux 裡的夥伴視窗了：記一筆關閉意圖（#2578），回撤銷用的號碼。夥伴列（mux、有種類、標題上有名字）才記，其他回 None。
+    /// 要在任何結束動作之前呼叫：列被拿掉之後就查不到名字
+    pub(crate) fn note_closing(&self, id: &str) -> Option<u64> {
+        // 區塊結束就放掉 `inner`：紀錄寫檔最久可能卡約 1 秒，不能拿著 `inner` 寫
+        let name = {
+            let g = self.inner.lock().unwrap();
+            let row = g.sessions.iter().find(|s| s.id == id && s.window.mux && !s.kind.is_empty());
+            row.and_then(|s| partner_label(&s.id, &s.title).map(str::to_string))
+        };
+        Some(self.watch_ledger.record(super::watch_ledger::Basis::Closed { row: id.to_string(), name: name? }))
+    }
+
+    /// 沒關掉：撤掉 `note_closing` 回的那一筆（#2578）。呼叫時不能拿著 `inner`
+    pub(crate) fn cancel_closing(&self, ticket: u64) {
+        self.watch_ledger.cancel(ticket);
+    }
+
     fn stop_p(&self, id: &str, partner_ok: bool) -> Result<(), String> {
         if self.is_adopted_id(id)? {
             let removed = {
@@ -1531,21 +1548,32 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }
             return Ok(());
         }
+        // 關閉意圖要記在 snapshot_p 之前：裡面的 verify_mux 可能先把這一列拿掉（#2578）
+        let closing = if partner_ok { self.note_closing(id) } else { None };
+        // 沒關掉就撤掉上面那一筆；列已經被別條路拿掉的不撤。查列的 `inner` 在分號就放掉，撤銷時沒有拿著
+        let keep_open = || {
+            let Some(ticket) = closing else { return };
+            let listed = self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id);
+            if listed {
+                self.cancel_closing(ticket);
+            }
+        };
         let snap = match self.snapshot_p(id, partner_ok).and_then(|s| if s.adopted.is_some() { Err("沒有這個終端（只能操作這次由 ASN 開啟的）".to_string()) } else { Ok(s) }) {
             // mux 已經換過：窗格跟著舊 mux 沒了，verify_mux 也已經把這一列移除，視為關好（同第 1 階段「視窗早已不在」）
             Err(e) if e == MUX_GONE => {
                 let _ = self.unview(id);
                 return Ok(());
             }
-            r => r?,
+            r => r.inspect_err(|_| keep_open())?,
         };
-        let dir = self.dir()?;
+        let dir = self.dir().inspect_err(|_| keep_open())?;
         let w = self.wez(&dir);
         if snap.window.mux {
             // 共用 mux 裡的窗格：只關這個窗格，絕不 kill_tree（snap.window.gui_pid 是 mux 的編號）。
             // mux 的連線檔都不在了＝mux 已經沒了、窗格跟著沒了，視為完成（同第 1 階段「視窗早已不在」）
             if let Err(e) = w.kill_pane(&snap.window.sock, snap.pane_id) {
                 if self.fs.exists(&snap.window.sock) {
+                    keep_open();
                     return Err(e);
                 }
             }
@@ -7374,6 +7402,11 @@ mod tests {
         /// #2578 S0：夥伴以當掉類結束碼結束（測試放在 launch/term_crash_exit_tests.rs）
         mod crash_exit {
             include!("term_crash_exit_tests.rs");
+        }
+
+        /// #2578 P1b-1：關夥伴前記關閉意圖、沒關掉撤銷（測試放在 launch/term_close_intent_tests.rs）
+        mod close_intent {
+            include!("term_close_intent_tests.rs");
         }
 
         /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
