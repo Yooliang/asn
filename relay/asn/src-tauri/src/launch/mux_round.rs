@@ -6,7 +6,8 @@
 
 use super::mux::Disposal;
 use super::mux_heartbeat::Hb;
-use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, queue_notice, write_state, Incident, Observed, ProcHandle, Tracker, Watch};
+use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, queue_notice, Incident, Observed, ProcHandle, Tracker, Watch};
+use super::watch_ledger::write_state;
 use std::path::Path;
 
 /// 卡死處置取消或失敗之後，這段時間內不再重判同一個終端服務（#1897 ④）

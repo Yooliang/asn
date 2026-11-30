@@ -616,6 +616,8 @@ pub struct TermService<R, F> {
     asn_name_of: AsnNameOf,
     /// mux 的檔案放在這底下的 ASN\m（正式＝%LOCALAPPDATA%；測試注入暫存資料夾）
     mux_base: Option<PathBuf>,
+    /// 和監看共用的紀錄（#2578 P1a-2）。建構時是記憶體版；正式啟動由 live() 在認回之前換成從工作資料夾載入的
+    watch_ledger: std::sync::Arc<super::watch_ledger::WatchLedger>,
     inner: Mutex<Inner>,
     /// 看畫面用的游標與大小的短效快取：(通訊檔, 窗格編號) → (取得時刻, 內容)。
     /// WezTerm 20240203 的 mux 在回答 `cli list` 時會走程序樹而當掉（upstream #7705），所以看畫面的路徑不能每幅都問
@@ -645,6 +647,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
             mux_base: super::mux::default_base(),
+            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
             test_clock_offset: Mutex::new(Duration::ZERO),
@@ -685,6 +688,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
             mux_base: super::mux::default_base(),
+            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
             test_clock_offset: Mutex::new(Duration::ZERO),
@@ -726,6 +730,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
             mux_base: super::mux::default_base(),
+            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
             test_clock_offset: Mutex::new(Duration::ZERO),
@@ -748,6 +753,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             #[cfg(test)]
             test_launch_config: Mutex::new(None),
         }
+    }
+
+    /// 和監看共用的那一本紀錄（#2578 P1a-2）：監看掛同一個，本人結束 ASN 時封存它
+    pub fn watch_ledger(&self) -> std::sync::Arc<super::watch_ledger::WatchLedger> {
+        self.watch_ledger.clone()
+    }
+
+    pub fn set_watch_ledger(&mut self, ledger: std::sync::Arc<super::watch_ledger::WatchLedger>) {
+        self.watch_ledger = ledger;
     }
 
     fn launch_config_for_adopt(&self) -> Result<LaunchConfig, String> {
@@ -1968,18 +1982,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             let in_table: Vec<String> = g
                 .sessions
                 .iter()
-                .filter(|s| s.window.mux && !s.kind.is_empty())
-                .filter(|s| live.map_or(true, |(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b)))
-                .filter_map(|s| partner_label(&s.id, &s.title).map(String::from))
+                .filter_map(|s| live_partner_label(live, s.window.mux, &s.kind, (s.window.gui_pid, s.window.started_ms), &s.id, &s.title).map(String::from))
                 .filter(|n| seen.insert(n.clone()))
                 .collect();
             // 暫時接不回的列（#2578 P1a-1）：條件同上，另外帶給監看，不併進上面那份
             let waiting: std::collections::BTreeSet<String> = g
                 .parked
                 .iter()
-                .filter(|t| t.mux && !t.kind.is_empty())
-                .filter(|t| live.map_or(true, |(p, b)| t.pid == p && t.started_ms == Some(b)))
-                .filter_map(|t| partner_label(&t.id, &t.title).map(String::from))
+                .filter_map(|t| live_partner_label(live, t.mux, &t.kind, (t.pid, t.started_ms), &t.id, &t.title).map(String::from))
                 .collect();
             (in_table, waiting.into_iter().collect())
         };
@@ -3164,6 +3174,16 @@ fn partner_label<'a>(id: &str, title: &'a str) -> Option<&'a str> {
     title.strip_prefix("ASN:")?.strip_prefix(id)?.strip_prefix(' ').filter(|l| !l.is_empty())
 }
 
+/// 監看快照認哪些列是現行服務裡的夥伴（對照表與暫時接不回的列共用，#2578）：開在 mux、有種類、
+/// 屬於現行服務（`live` 是 None 就全收；`owner`＝列記著的服務程序編號與建立時間）。符合就回標題上的夥伴名
+fn live_partner_label<'a>(live: Option<(u32, u64)>, mux: bool, kind: &str, owner: (u32, Option<u64>), id: &str, title: &'a str) -> Option<&'a str> {
+    let current = live.map_or(true, |(p, b)| owner == (p, Some(b)));
+    if !mux || kind.is_empty() || !current {
+        return None;
+    }
+    partner_label(id, title)
+}
+
 /// 快要從對照表拿掉的列在紀錄裡的寫法（#2578），要在拿掉之前取：終端編號，夥伴列（kind 非空）再帶夥伴名。
 /// 終端面板開的列，標題是使用者打的字，不記
 fn doomed_rows(sessions: &[Session], hit: impl Fn(&str) -> bool) -> Vec<String> {
@@ -4253,23 +4273,30 @@ fn collect_at_start(background: bool, mux: bool, shot: bool, crashed: bool) -> b
 }
 
 #[cfg(feature = "gui")]
-pub fn live(data_dir: &Path) -> LiveTerms {
+pub fn live(data_dir: &Path, work_dir: &Path) -> LiveTerms {
+    // 監看共用紀錄要早於 live_with 裡的認回與收空服務載入（#2578 P1a-2）；測試與截圖模式只留在記憶體
+    let ledger = if cfg!(test) || std::env::args().any(|a| a == "--shot") {
+        super::watch_ledger::WatchLedger::memory()
+    } else {
+        super::watch_ledger::WatchLedger::load(work_dir, super::auto_resume::boot_ms(crate::heartbeat::now_ms()))
+    };
     // 正式啟動：mux 用本機真的位置（default_base）；背景工作（取 WezTerm、收空 mux）照常開。
     // 測試編譯時 default_base 會回暫存資料夾、背景工作一律不開（見 live_with）
-    live_with(data_dir, super::mux::default_base(), !cfg!(test))
+    live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(ledger))
 }
 
 /// 測試專用：mux 資料夾固定用新的暫存位置、不開任何背景工作。測試一律走這個，不直接呼叫 `live`（有原始碼守衛測試把關）
 #[cfg(all(test, feature = "gui"))]
 pub fn live_for_test(data_dir: &Path) -> LiveTerms {
-    live_with(data_dir, Some(crate::test_guard::mux_base()), false)
+    live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()))
 }
 
 /// `live` 的本體：mux 的上層資料夾與「是否開背景工作」都由呼叫的人給。
 /// `background`＝false 時不開：背景取 WezTerm（wezterm_fetch）與啟動時收空 mux（asn-mux-collect，會對真的 mux 下 stop）
 #[cfg(feature = "gui")]
-fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: bool) -> LiveTerms {
+fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: bool, ledger: std::sync::Arc<super::watch_ledger::WatchLedger>) -> LiveTerms {
     let mut svc = TermService::from_env(data_dir.join("wezterm-term.lua"), data_dir.join("wezterm-terms.json"), crate::identity::home_dir(), wezterm::RealRunner, wezterm::RealFs);
+    svc.set_watch_ledger(ledger);
     svc.mux_base = mux_base;
     svc.set_agy_args(Box::new(crate::gemini_session::live_args));
     // B2b 開關：Windows 預設開在共用的 mux 裡（0.2.4），ASN_TERM_MUX=0 才關。啟動時讀一次（要在 reclaim 之前，認領 mux 的列要看它）
