@@ -2,7 +2,7 @@
 //! partner_sync 成功就記「對話編號 → 夥伴編號」、重建橋之後還在、名單上的視窗帶夥伴編號；
 //! 既有以名字為鍵的行為（`partner_id(名字)`）、上傳給後台的內容都不變。
 use super::*;
-use crate::bridge::partner_store::{PartnerStore, PARTNER_SESSIONS_FILE};
+use crate::partner::sessions::{PartnerStore, PARTNER_SESSIONS_FILE};
 
 const SID: &str = "sess-0001-aaaa";
 

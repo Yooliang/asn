@@ -6,7 +6,7 @@
 //!
 //! 電腦版換代號的程式集中在 `resolve.rs` 這一處。群組用群組名稱查（群組不是夥伴），照舊。
 //!
-//! 這裡只有型別、接口與可獨立成立的邏輯，**還沒接線**：現有程式沒有任何地方呼叫它，行為不變。
+//! 型別與目錄還沒接線；`sessions` 由橋使用中。
 // 還沒人呼叫：接上之後拿掉這一行
 #![allow(dead_code)]
 
@@ -16,6 +16,9 @@ pub(crate) mod record;
 // 名字入口要問電腦版的同名判斷（`bridge::name_gate::same_name`）；手機沒有 `bridge`，不編
 #[cfg(desktop)]
 pub(crate) mod resolve;
+// 對話編號對照存檔要用 `bridge` 的名單型別，手機不編
+#[cfg(desktop)]
+pub(crate) mod sessions;
 pub(crate) mod store;
 
 #[cfg(all(test, desktop))]
