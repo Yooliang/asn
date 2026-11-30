@@ -20,7 +20,7 @@
 //! 原 `bridge::partner_store`；本檔取代先前「併入 `partner/store.rs`」的做法。
 use crate::bridge::roster::{valid_partner_id, valid_session_id, Window};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// 檔名（在橋工作目錄）
@@ -64,6 +64,8 @@ pub struct PartnerStore {
     synced: bool,
     /// 載入時遇到暫時讀不到：檔案裡可能有好資料，在重讀成功之前不寫檔（寫了就把它洗掉）
     read_failed: bool,
+    /// 被改記成別位、或被本機丟掉過的對話（只放記憶體、不存檔）：之後就算不在表裡，也不能回答「後台沒認得過」
+    overridden: BTreeSet<String>,
 }
 
 impl PartnerStore {
@@ -149,12 +151,12 @@ impl PartnerStore {
 
     /// 後台是不是認得過這段對話：存檔載入有問題（讀不到、壞檔、版本不認得、有略過的筆），
     /// 或這次啟動以來還沒有任何一次 partner_sync 成功時回 None（不猜），
-    /// 否則 `Some(存檔裡有沒有這段對話的夥伴編號)`（#2544）
+    /// 否則 `Some(存檔裡有沒有這段對話的夥伴編號)`（#2544）；改記過或丟掉過的對話一律算認得過
     pub fn backend_knew(&self, session_id: &str) -> Option<bool> {
         if self.unreadable || !self.synced {
             return None;
         }
-        Some(self.map.contains_key(session_id))
+        Some(self.map.contains_key(session_id) || self.overridden.contains(session_id))
     }
 
     #[cfg(test)]
@@ -181,6 +183,7 @@ impl PartnerStore {
             }
             Some(e) => {
                 *e = (partner_id.to_string(), now);
+                self.overridden.insert(session_id.to_string());
                 true
             }
             None => {
@@ -198,6 +201,7 @@ impl PartnerStore {
     /// 丟掉本機對話表裡這一段的推斷；不碰後台、不碰別段
     pub fn forget(&mut self, session_id: &str) {
         if self.map.remove(session_id).is_some() {
+            self.overridden.insert(session_id.to_string());
             self.dirty = true;
         }
     }

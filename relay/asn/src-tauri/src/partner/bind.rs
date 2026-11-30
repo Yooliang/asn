@@ -249,11 +249,13 @@ impl State {
             let hit = round.open().filter(|&i| key_hits(&entry.0, &obs[i])).min_by_key(|&i| self.rank(&obs[i], &heir));
             match hit {
                 Some(i) if !round.taken.contains(&heir) && !self.others_know(obs, round, i, &heir) => {
-                    // 這個視窗原本是哪一位：記著它程序的那一列，沒有才看它這段對話。
+                    // 這個視窗原本是哪一位：記著它程序的那一列，沒有才依序看它這段對話、終端（引擎相同）、引擎的穩定鍵。
                     // 只有暫時代號、而且沒有別的視窗認得它，才整位併過去；後台給的代號只改綁
                     let former = self
                         .key_owner(BY_PROCESS, &obs[i], &HashSet::new())
                         .or_else(|| obs[i].session.as_ref().and_then(|s| self.session_owner(s)))
+                        .or_else(|| self.key_owner(BY_TERMINAL, &obs[i], &HashSet::new()))
+                        .or_else(|| self.key_owner(BY_WORKER, &obs[i], &HashSet::new()))
                         .filter(|old| *old != heir && old.is_temporary())
                         .filter(|old| !round.taken.contains(old) && !self.others_know(obs, &*round, i, old));
                     if let Some(old) = former {
