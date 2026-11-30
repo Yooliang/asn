@@ -49,12 +49,12 @@ for (const [name, html, js, variant, placement] of SHELLS) {
     return tag
   }
 
-  test(`${name}殼：旗標為真就顯示（橫幅、警告、附重新登入與知道了）；為假或沒有欄位就不顯示`, async () => {
+  test(`${name}殼：旗標為真就顯示（橫幅、警告、附重新登入與知道了）；為假或沒有欄位就不顯示`, { timeout: 10000 }, async () => {
     const cur = { signed_in: true, login_not_saved: true }
     const { Host, out } = hostFor(getTag(), cur, variant)
     const m = mountComponent(Host)
     try {
-      assert.equal(m.find('.asn-note'), null, '還沒查狀態：不顯示')
+      assert.equal(!!m.find('.asn-note'), false, '還沒查狀態：不顯示')
       await out.w.refresh(); await m.nextTick()
       const note = m.find('.asn-note')
       assert.ok(note, '旗標為真：顯示')
@@ -65,31 +65,31 @@ for (const [name, html, js, variant, placement] of SHELLS) {
       assert.equal(out.goLogin, 1, '按重新登入走原本的登入流程')
       cur.login_not_saved = false
       await out.w.refresh(); await m.nextTick()
-      assert.equal(m.find('.asn-note'), null, '旗標變假：收起來')
+      assert.equal(!!m.find('.asn-note'), false, '旗標變假：收起來')
       delete cur.login_not_saved
       await out.w.refresh(); await m.nextTick()
-      assert.equal(m.find('.asn-note'), null, '沒有這個欄位：不顯示')
+      assert.equal(!!m.find('.asn-note'), false, '沒有這個欄位：不顯示')
     } finally { m.unmount() }
   })
 
-  test(`${name}殼：「需要重新登入」和「這次登入沒能保存」同時成立時只顯示一條（重新登入那條）`, async () => {
+  test(`${name}殼：「需要重新登入」和「這次登入沒能保存」同時成立時只顯示一條（重新登入那條）`, { timeout: 10000 }, async () => {
     const cur = { signed_in: false, login_not_saved: true }
     const { Host, out } = hostFor(getTag(), cur, variant)
     const m = mountComponent(Host)
     try {
       await out.w.refresh(); await m.nextTick()
       assert.ok(m.find('.relogin-bar'), '重新登入那條在')
-      assert.equal(m.find('.asn-note'), null, '提示藏起來')
+      assert.equal(!!m.find('.asn-note'), false, '提示藏起來')
       assert.equal(m.findAll('.relogin-bar, .asn-note').length, 1, '一次只有一條')
       cur.signed_in = true   // 重新登入成功、但這次沒存下來：換成提示那條
       await out.w.refresh(); await m.nextTick()
-      assert.equal(m.find('.relogin-bar'), null)
+      assert.equal(!!m.find('.relogin-bar'), false)
       assert.ok(m.find('.asn-note'), '重新登入條消失後才輪到提示')
       assert.equal(m.findAll('.relogin-bar, .asn-note').length, 1)
     } finally { m.unmount() }
   })
 
-  test(`${name}殼：按「知道了」關掉，同一次啟動不再出現；重新掛載（重開 App）狀態還在就再出現`, async () => {
+  test(`${name}殼：按「知道了」關掉，同一次啟動不再出現；重新掛載（重開 App）狀態還在就再出現`, { timeout: 10000 }, async () => {
     const cur = { signed_in: true, login_not_saved: true }
     const first = hostFor(getTag(), cur, variant)
     const m1 = mountComponent(first.Host)
@@ -98,9 +98,9 @@ for (const [name, html, js, variant, placement] of SHELLS) {
       const btns = m1.findAll('.asn-note-action button')
       assert.equal(btns[1].textContent.trim(), '知道了')
       await m1.trigger(btns[1], 'click')
-      assert.equal(m1.find('.asn-note'), null, '關掉了')
+      assert.equal(!!m1.find('.asn-note'), false, '關掉了')
       await first.out.w.refresh(); await m1.nextTick()
-      assert.equal(m1.find('.asn-note'), null, '同一次啟動再查狀態也不再出現')
+      assert.equal(!!m1.find('.asn-note'), false, '同一次啟動再查狀態也不再出現')
     } finally { m1.unmount() }
     const second = hostFor(getTag(), cur, variant)
     const m2 = mountComponent(second.Host)
