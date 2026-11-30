@@ -18,14 +18,15 @@ import { fileURLToPath } from 'node:url'
 import { scanUi, scanSources } from './helpers/hint-classes-scan.mjs'
 import {
   EXTRA_CLASS_KEYS, EXTRA_RE, NATIVE_KINDS, scanExtraClasses, scanNative, readUiTexts, parseRegistry, checkRegistryFormat,
-  tokenKind, rustProd, countMatches, stripKotlin, REGISTRY_HEADER,
+  tokenKind, rustProd, countMatches, stripKotlin, REGISTRY_HEADER, extractBase,
 } from './helpers/hint-registry-scan.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REPO = path.join(root, '..', '..')
 const DOC = path.join(REPO, 'docs', '提示清單.md')
 const GOLDEN = path.join(root, 'test', 'golden', 'hint-registry.json')
-const GOLDEN_GIT = 'relay/asn/test/golden/hint-registry.json'
+const DOC_GIT = 'docs/提示清單.md'
+const GOLDEN_GIT ='relay/asn/test/golden/hint-registry.json'
 const HOW = '清單在 docs/提示清單.md，基準在 relay/asn/test/golden/hint-registry.json（只准往下降）'
 
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8'))
@@ -82,6 +83,25 @@ export const unlistedSites = (rows, { extraClasses, nativeSites }) => {
   return out.sort()
 }
 
+// 清單比 PR base 多出來的列，錨點在 base 的程式裡本來就找得到的＝補登記既有種類（程式沒有新增種類），不算「種類變多」。
+// 錨點在 base 找不到＝程式真的新增了這一種，照樣算。baseCtx 是用 base 的程式建的 ctx（見 buildCtx）
+export const backfilledRows = (baseRows, rows, baseCtx) => {
+  const had = new Set(baseRows.map(r => r.kind))
+  return rows.filter(r => !had.has(r.kind) && r.tokens.length > 0 && missingAnchors([r], baseCtx).length === 0)
+}
+// 和 base 的基準比：種類數先扣掉補登記的列；基準裡 base 還沒記的原生類（新加的掃描樣式），用 base 的程式照現在的樣式掃出來的數字當基準
+export const compareToBase = ({ mainGolden, golden, backfilled, baseNativeSites }) => {
+  const mainNative = { ...Object.fromEntries(Object.keys(golden.native ?? {}).filter(k => !(k in (mainGolden.native ?? {}))).map(k => [k, baseNativeSites[k] ?? {}])), ...(mainGolden.native ?? {}) }
+  return diffFlat(flattenSites({ ...mainGolden, native: mainNative }), flattenSites({ ...golden, kinds: golden.kinds - backfilled }))
+}
+export const buildCtx = rootDir => {
+  const texts = readUiTexts(rootDir)
+  return {
+    extraClasses: scanExtraClasses(rootDir), nativeSites: scanNative(rootDir).sites, classNames: new Set(scanUi(rootDir).classes.keys()), uiFiles: texts,
+    uiTextOf: t => texts.some(f => f.text.includes(t)), fileExists: t => fs.existsSync(path.join(rootDir, t)),
+  }
+}
+
 const ctx = {
   extraClasses: extras, nativeSites: native.sites, classNames: new Set(hintScan.classes.keys()), uiFiles: uiTexts,
   uiTextOf: t => uiTexts.some(f => f.text.includes(t)), fileExists: t => fs.existsSync(path.join(root, t)),
@@ -95,7 +115,7 @@ test('#2425 提示清單：前提（清單讀得到、格式對、掃得到東�
   assert.deepEqual(checkRegistryFormat(registry), [])
   assert.ok(uiTexts.length > 50 && native.rustFiles > 50 && native.ktFiles >= 5, `掃到 ui ${uiTexts.length} 檔、Rust ${native.rustFiles} 檔、Kotlin ${native.ktFiles} 檔`)
   for (const k of Object.keys(EXTRA_CLASS_KEYS)) assert.ok(extras[k].classes.length > 0, `掃不到 .${k}（掃描壞了？）`)
-  for (const kind of ['rust-dialog', 'rust-tray-tooltip', 'rust-toast-window', 'kotlin-notification', 'kotlin-biometric']) assert.ok(Object.keys(native.sites[kind]).length > 0, `掃不到 ${kind} 的呼叫點（掃描壞了？）`)
+  for (const kind of ['rust-dialog', 'rust-tray-tooltip', 'rust-toast-window', 'kotlin-notification', 'kotlin-biometric', 'kotlin-permission', 'kotlin-qr-scan', 'kotlin-unknown-source', 'rust-askpass-window']) assert.ok(Object.keys(native.sites[kind]).length > 0, `掃不到 ${kind} 的呼叫點（掃描壞了？）`)
 })
 
 test('#2425 提示清單檔頭寫明唯一來源、守門檔與跑法', () => {
@@ -149,8 +169,18 @@ test('#2425 基準檔只准往下降：每個數字都不能比 PR base（或本
   }
   if (gitAt(['ls-tree', '--full-tree', ref, '--', GOLDEN_GIT]).trim() === '') { t.skip(`${ref} 上還沒有 hint-registry 基準檔（第一次加入）`); return }
   const main = JSON.parse(gitAt(['show', `${ref}:${GOLDEN_GIT}`]))
-  const d = diffFlat(flattenSites(main), flattenSites(golden))
-  assert.deepEqual(d.grew, [], `基準檔只准減少：這些數字比 base 大。${HOW}`)
+  // 補登記不算變多：清單新增的列、錨點在 base 的程式裡本來就找得到的，種類數扣掉；程式新增的種類（base 找不到錨點）照算
+  let baseDoc = ''
+  try { baseDoc = gitAt(['show', `${ref}:${DOC_GIT}`]).replace(/\r\n/g, '\n') } catch { /* base 沒有清單：全部新列都要靠錨點證明 */ }
+  const b = extractBase(REPO, ref)
+  let backfilled; let baseNativeSites
+  try {
+    const baseCtx = buildCtx(b.root)
+    backfilled = backfilledRows(parseRegistry(baseDoc).rows, registry.rows, baseCtx).length
+    baseNativeSites = baseCtx.nativeSites
+  } finally { b.cleanup() }
+  const d = compareToBase({ mainGolden: main, golden, backfilled, baseNativeSites })
+  assert.deepEqual(d.grew, [], `基準檔只准減少：這些數字比 base 大。清單補登記 base 程式裡本來就有的種類可以過（錨點在 base 找得到），程式新增的種類不行。${HOW}`)
 })
 
 // ── 偵測與比對邏輯是真的（假資料；還原驗證的自動版）──
@@ -228,4 +258,80 @@ test('#2425 清單格式的檢查：缺欄、重複、不認得的平台／位�
   assert.equal(bad('| 甲 | 電腦 | D | `AsnToast` |\n'), 1, '少一欄')
   assert.equal(bad('| 甲 | 電腦、手機 | B／A | `AsnNote` | 部分 |\n'), 0, '多位置用／連接')
   assert.equal(checkRegistryFormat(parseRegistry('# 沒有表\n')).length, 1)
+})
+
+// ── 補登記放行、真新增照擋（#2651 要把清單從 27 列補到 40 列；補的都是程式裡早就有的）──
+const fakeCtx = (over = {}) => ({ extraClasses: {}, nativeSites: {}, classNames: new Set(), uiFiles: [], uiTextOf: () => false, fileExists: () => false, ...over })
+const row = (kind, ...tokens) => ({ kind, tokens })
+const baseGolden = { kinds: 2, oldClasses: 10, classKinds: {}, native: { 'rust-dialog': { 'presence.rs': 1 } } }
+
+test('#2425 補登記：清單多一列、錨點在 base 的程式裡本來就找得到 → 不算種類變多（綠）', () => {
+  const baseCtx = fakeCtx({ classNames: new Set(['old-note']) })
+  const baseRows = [row('甲', '.old-note'), row('乙', '.old-note')]
+  const rows = [...baseRows, row('丙（補登記）', '.old-note')]
+  const bf = backfilledRows(baseRows, rows, baseCtx)
+  assert.deepEqual(bf.map(r => r.kind), ['丙（補登記）'])
+  const d = compareToBase({ mainGolden: baseGolden, golden: { ...baseGolden, kinds: 3 }, backfilled: bf.length, baseNativeSites: {} })
+  assert.deepEqual(d, { grew: [], shrank: [] })
+})
+
+test('#2425 程式真的新增種類：清單多一列、錨點在 base 找不到 → 種類變多（紅）', () => {
+  const baseCtx = fakeCtx({ classNames: new Set(['old-note']) })
+  const baseRows = [row('甲', '.old-note'), row('乙', '.old-note')]
+  const rows = [...baseRows, row('丙（新增）', '.brand-new-note')]
+  const bf = backfilledRows(baseRows, rows, baseCtx)
+  assert.deepEqual(bf, [], 'base 沒有這個 class，不能當補登記')
+  const d = compareToBase({ mainGolden: baseGolden, golden: { ...baseGolden, kinds: 3 }, backfilled: bf.length, baseNativeSites: {} })
+  assert.equal(d.grew.length, 1)
+  assert.match(d.grew[0], /清單種類數/)
+  // 補登記一列、又真新增一列：只放行補登記那一列
+  const both = backfilledRows(baseRows, [...rows, row('丁（補登記）', '.old-note')], baseCtx)
+  assert.equal(both.length, 1)
+  assert.equal(compareToBase({ mainGolden: baseGolden, golden: { ...baseGolden, kinds: 4 }, backfilled: both.length, baseNativeSites: {} }).grew.length, 1)
+})
+
+test('#2425 補登記：原生檔與元件名也看 base；base 已有的列同名不算新列；沒有錨點的列不能混過去', () => {
+  const baseCtx = fakeCtx({ nativeSites: { 'kotlin-permission': { 'CallVoice.kt': 1 } }, uiTextOf: t => t === 'AsnToast' })
+  const baseRows = [row('甲', '.x')]
+  assert.equal(backfilledRows(baseRows, [row('乙', 'CallVoice.kt')], baseCtx).length, 1)
+  assert.equal(backfilledRows(baseRows, [row('乙', 'NewThing.kt')], baseCtx).length, 0, 'base 沒有這個原生檔的呼叫點')
+  assert.equal(backfilledRows(baseRows, [row('乙', 'AsnToast')], baseCtx).length, 1)
+  assert.equal(backfilledRows(baseRows, [row('乙', 'AsnNewComp')], baseCtx).length, 0)
+  assert.equal(backfilledRows(baseRows, [row('甲', 'CallVoice.kt')], baseCtx).length, 0, '同名的列 base 已經有，不是新列')
+  assert.equal(backfilledRows(baseRows, [row('乙')], baseCtx).length, 0, '沒有錨點的列不放行')
+  assert.equal(backfilledRows(baseRows, [row('乙', 'CallVoice.kt', 'NewThing.kt')], baseCtx).length, 0, '一列有一個錨點在 base 找不到就不放行')
+})
+
+test('#2425 base 的基準檔還沒記的原生類（新加的掃描樣式）：用 base 的程式掃出來的數字當基準；程式多了照樣紅', () => {
+  const golden = { ...baseGolden, native: { 'rust-dialog': { 'presence.rs': 1 }, 'kotlin-permission': { 'CallVoice.kt': 1 } } }
+  assert.deepEqual(compareToBase({ mainGolden: baseGolden, golden, backfilled: 0, baseNativeSites: { 'kotlin-permission': { 'CallVoice.kt': 1 } } }), { grew: [], shrank: [] })
+  const more = compareToBase({ mainGolden: baseGolden, golden, backfilled: 0, baseNativeSites: {} })
+  assert.equal(more.grew.length, 1, 'base 的程式裡沒有這個呼叫點，是這張 PR 新增的')
+  const grown = { ...golden, native: { ...golden.native, 'kotlin-permission': { 'CallVoice.kt': 2 } } }
+  assert.equal(compareToBase({ mainGolden: baseGolden, golden: grown, backfilled: 0, baseNativeSites: { 'kotlin-permission': { 'CallVoice.kt': 1 } } }).grew.length, 1)
+  // 舊的原生類照舊用 base 的基準檔：加一處就紅
+  assert.equal(compareToBase({ mainGolden: baseGolden, golden: { ...baseGolden, native: { 'rust-dialog': { 'presence.rs': 2 } } }, backfilled: 0, baseNativeSites: {} }).grew.length, 1)
+})
+
+test('#2425 偵測是真的：手機權限詢問、掃 QR 畫面、未知來源安裝設定頁、askpass 視窗的呼叫樣式抓得到，註解與一般字眼不誤抓', () => {
+  const perm = NATIVE_KINDS['kotlin-permission'].re
+  const kt = stripKotlin('import androidx.core.app.ActivityCompat\n// ActivityCompat.requestPermissions(a, p, 1)\nActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)\nval l = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }\noverride fun onRequestPermissionsResult(a: Int) {}\n')
+  assert.equal(countMatches(kt, perm), 2, '兩種詢問方式各一處；onRequestPermissionsResult（收結果）不算')
+  const qr = NATIVE_KINDS['kotlin-qr-scan'].re
+  assert.equal(countMatches(stripKotlin('class FingerprintScanActivity : AppCompatActivity() {}\nIntent(activity, FingerprintScanActivity::class.java)\n'), qr), 1, '只算宣告，開它的那行不另算')
+  const unk = NATIVE_KINDS['kotlin-unknown-source'].re
+  assert.equal(countMatches(stripKotlin('val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, uri)\n// ACTION_MANAGE_UNKNOWN_APP_SOURCES\n'), unk), 1)
+  const ask = NATIVE_KINDS['rust-askpass-window'].re
+  assert.equal(countMatches(rustProd('let b = WebviewWindowBuilder::new(&a, label(id), WebviewUrl::App(format!("askpass.html?id={id}").into()));\n// WebviewUrl::App("askpass.html")\nlet c = WebviewUrl::App("other.html".into());\n'), ask), 1)
+})
+
+test('#2425 真的程式：四個原生溝通點在清單和基準裡都有，且掃得到', () => {
+  const at = (kind, file) => native.sites[kind][file]
+  assert.equal(at('kotlin-permission', 'CallVoice.kt'), 1)
+  assert.equal(at('kotlin-permission', 'FingerprintScanActivity.kt'), 1)
+  assert.equal(at('kotlin-qr-scan', 'FingerprintScanActivity.kt'), 1)
+  assert.equal(at('kotlin-unknown-source', 'SelfUpdate.kt'), 1)
+  assert.equal(at('rust-askpass-window', 'askpass/dialog.rs'), 1)
+  const tokens = new Set(registry.rows.flatMap(r => r.tokens))
+  for (const f of ['CallVoice.kt', 'FingerprintScanActivity.kt', 'SelfUpdate.kt', 'askpass/dialog.rs']) assert.ok(tokens.has(f), `清單沒有登記 ${f}`)
 })
