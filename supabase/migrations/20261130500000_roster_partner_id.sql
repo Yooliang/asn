@@ -10,11 +10,13 @@
 --     只認：格式正確、是呼叫節點的夥伴、這一批裡只有一個視窗宣告它、那個視窗沒有因為同名或同一段對話重複而被跳過。
 --     其餘情形當作沒宣告（那一筆照原本的 session、名字規則處理，不丟掉、整批照收）。
 --     認的視窗先處理；沒宣告的視窗不會用 session 拿走別人宣告的夥伴。
---     這一批有認得的宣告時，每個處理到的視窗帶的對話只留在它那位夥伴身上：同節點其他夥伴的這段對話紀錄（partner_sessions）刪掉、
---     目前對話是它的清空。沒有任何認得的宣告時，行為與上一版（20261129500000）相同。
+--     這一批有認得的宣告時，每個處理到的視窗帶的對話只留在它那位夥伴身上：同節點其他夥伴還沒結束的這段對話紀錄
+--     （partner_sessions）標成結束、目前對話是它的清空。不刪列。
+--     規則 1（用 session 認人）的排序改為：這段紀錄還沒結束的優先，其次結束時間最近的，再來才是更新時間（上一版只看更新時間）。
+--     同節點只有一位記著這段對話、或記著的每一位都還沒結束時，結果與上一版相同；其餘沒有任何認得的宣告時的行為也與
+--     上一版（20261129500000）相同。
 --  6. relay.mail_of_partner：信上沒記收件夥伴、而收件名或要比的夥伴編號是空的，直接回 false、不查名字。結果與上一版相同。
--- 結構只加欄位、參數、函式與 trigger：不改主鍵、不刪欄、套用時不轉換、不刪任何既有資料（第 5 點的清理只在之後帶宣告的同步發生）。
--- security definer、search_path、權限照原函式。
+-- 結構只加欄位、參數、函式與 trigger：不改主鍵、不刪欄、套用時不轉換、不刪任何既有資料。security definer、search_path、權限照原函式。
 -- 部署順序：先本 migration、再 relay 函式。舊 relay 函式不轉 partner_id，行為與現在相同。
 -- 回復：supabase/sql/rollback/20261130500000_roster_partner_id_down.sql（要在 20261130300000 的回復檔之前跑）
 begin;
@@ -289,7 +291,8 @@ begin
       select p.partner_id into v_pid
         from relay.partner_sessions s join relay.partners p on p.partner_id = s.partner_id
         where s.session_id = w.sess and p.node = p_node and p.partner_id <> all (v_claimed)
-        order by p.updated_at desc, p.partner_id limit 1;
+        -- 同節點有多位記著這段對話時：還沒結束的優先，其次結束時間最近的（最後持有的那位），再來才看更新時間
+        order by s.ended_at desc nulls first, p.updated_at desc, p.partner_id limit 1;
     end if;
     if v_pid is not null then
       select * into v_p from relay.partners where partner_id = v_pid for update;
@@ -347,11 +350,11 @@ begin
     end if;
 
     -- #2479 B2：這一批有認得的宣告時，一段對話只留在這一位身上（宣告可以讓視窗落到原本沒記著這段對話的夥伴）。
-    -- 同節點其他夥伴的這段紀錄刪掉：規則 1 不看 ended_at，只標結束之後仍可能依更新時間認回去。
+    -- 同節點其他夥伴還沒結束的這段紀錄標成結束（不刪列；規則 1 的排序讓還沒結束的那位優先）。
     -- 他們的目前對話若是這段也清掉（喚醒用的是這一欄）。不碰 updated_at。沒有任何認得的宣告時不做
     if w.sess is not null and cardinality(v_claimed) > 0 then
-      delete from relay.partner_sessions s using relay.partners p
-        where s.partner_id = p.partner_id and p.node = p_node and s.session_id = w.sess and p.partner_id <> v_pid;
+      update relay.partner_sessions s set ended_at = now() from relay.partners p
+        where s.partner_id = p.partner_id and p.node = p_node and s.session_id = w.sess and s.ended_at is null and p.partner_id <> v_pid;
       update relay.partners set current_session = null
         where node = p_node and current_session = w.sess and partner_id <> v_pid;
     end if;

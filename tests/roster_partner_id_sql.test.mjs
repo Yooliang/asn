@@ -42,6 +42,10 @@ test('靜態：兩邊都在交易內；函式都是 security definer 加空 sear
   assert.equal(heads.length, 7)
   for (const h of heads) assert.match(h, /security definer\s+set search_path (to|=) ''/i, h)
   assert.doesNotMatch(code(mig), /drop table|drop column|truncate|delete from relay\.(roster|partners|partner_names|partner_archives|messages)\b|primary key|grant [^;]*to (anon|authenticated|public)/i)
+  // 同步函式刪列的地方和上一版一樣多（只有歷任對話超過上限的修剪）
+  const core = 'public.asn_relay_partner_sync_core'
+  const deletes = file => body(read(file), core).match(/delete from [a-z_.]+/gi)
+  assert.deepEqual(deletes(F), deletes(PREVIOUS[core]))
   assert.equal((code(mig).match(/alter table/gi) ?? []).length, 1)
   assert.match(code(mig), /^alter table relay\.roster add column if not exists partner_id text;$/m)
   assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261130500000_roster_partner_id_down\.sql/m)
@@ -223,10 +227,22 @@ const resume = async (db, name) => {
   if (r.error) return r.error
   return (await rows(db, `select session_id from relay.partner_ops where id = $1`, [r.id]))[0].session_id
 }
-const holders = async (db, s) => ({
-  current: (await rows(db, `select partner_id from relay.partners where node = $1 and current_session = $2 order by 1`, [PC, S(s)])).map(r => r.partner_id),
-  history: (await rows(db, `select s.partner_id from relay.partner_sessions s join relay.partners p using (partner_id) where p.node = $1 and s.session_id = $2 order by 1`, [PC, S(s)])).map(r => r.partner_id),
-})
+// 誰記著這段對話：current＝目前對話是它；open／ended＝歷任紀錄還沒結束／已結束
+const holders = async (db, s, node = PC) => {
+  const history = await rows(db, `select s.partner_id, s.ended_at is null as open from relay.partner_sessions s join relay.partners p using (partner_id)
+    where p.node = $1 and s.session_id = $2 order by 1`, [node, S(s)])
+  return {
+    current: (await rows(db, `select partner_id from relay.partners where node = $1 and current_session = $2 order by 1`, [node, S(s)])).map(r => r.partner_id),
+    open: history.filter(r => r.open).map(r => r.partner_id),
+    ended: history.filter(r => !r.open).map(r => r.partner_id),
+  }
+}
+// 直接放一筆「這位記著這段對話」：endedAt＝null 是還沒結束；age＝夥伴多久以前更新的
+async function holding(db, id, name, s, { endedAt = null, age = '0 seconds', node = PC, tenant = T1, current = false } = {}) {
+  await partner(db, id, node, name, tenant)
+  await db.query(`update relay.partners set updated_at = now() - $2::interval, current_session = $3 where partner_id = $1`, [id, age, current ? S(s) : null])
+  await db.query(`insert into relay.partner_sessions(partner_id, session_id, ended_at) values ($1, $2, $3::timestamptz)`, [id, S(s), endedAt])
+}
 // A 的對話是 1、B 的對話是 2（B 也用過 3）；之後一個視窗帶著 B 的目前對話宣告自己是 A，B 不在這一批
 async function takeover(db) {
   const r = await sync(db, [w('甲', 1), w('乙', 3)])
@@ -236,12 +252,22 @@ async function takeover(db) {
   return { A, B }
 }
 
-test('宣告帶走一段對話：只剩宣告的那位持有；原持有者的目前對話清空、這段紀錄拿掉，其他紀錄保留', { skip }, async () => {
+test('宣告帶走一段對話：只剩宣告的那位持有；原持有者的目前對話清空、這段紀錄標成結束，一列都不刪', { skip }, async () => {
   const db = await boot()
-  const { A, B } = await takeover(db)
-  assert.deepEqual(await holders(db, 2), { current: [A], history: [A] })
+  // 早就結束的同一段紀錄：結束時間不被改寫
+  await holding(db, P(7), '很久以前', 2, { endedAt: '2020-01-01T00:00:00Z' })
+  const r = await sync(db, [w('甲', 1), w('乙', 3)])
+  const [A, B] = [idOf(r, '甲'), idOf(r, '乙')]
+  await db.query(`insert into relay.partner_sessions(partner_id, session_id) values ($1, $2)`, [B, S(2)])
+  await db.query(`update relay.partners set current_session = $2 where partner_id = $1`, [B, S(2)])
+  const before = await rows(db, `select partner_id, session_id from relay.partner_sessions order by 1, 2`)
+  await sync(db, [w('丙', 2, A)])
+  assert.deepEqual(await holders(db, 2), { current: [A], open: [A], ended: [P(7), B].sort() })
   assert.deepEqual(await rows(db, `select current_name, current_session from relay.partners where partner_id = $1`, [B]), [{ current_name: '乙', current_session: null }])
-  assert.deepEqual((await holders(db, 3)).history, [B])
+  assert.equal((await rows(db, `select ended_at = '2020-01-01T00:00:00Z' as kept from relay.partner_sessions where partner_id = $1`, [P(7)]))[0].kept, true)
+  const after = await rows(db, `select partner_id, session_id from relay.partner_sessions order by 1, 2`)
+  for (const row of before) assert.ok(after.some(x => x.partner_id === row.partner_id && x.session_id === row.session_id), `${row.partner_id} ${row.session_id} 還在`)
+  assert.equal(after.length, before.length + 1, '只多了宣告那位的一列')
 })
 
 test('宣告帶走一段對話之後，依名字接回原持有者不會拿到那段對話', { skip }, async () => {
@@ -261,6 +287,10 @@ test('宣告帶走一段對話之後，沒宣告的同步仍認給宣告的那�
   await db.query(`update relay.partners set updated_at = now() + interval '1 hour' where partner_id = $1`, [B])
   assert.equal(idOf(await sync(db, [w('丁', 2)]), '丁'), A)
   assert.equal(await nameOf(db, B), '乙')
+  // 宣告的那位之後換到別段對話：這段仍認給最後持有的它
+  await sync(db, [w('丁', 5)])
+  await db.query(`update relay.partners set updated_at = now() + interval '2 hours' where partner_id = $1`, [B])
+  assert.equal(idOf(await sync(db, [w('戊', 2)]), '戊'), A)
 })
 
 test('宣告帶走一段對話之後，這段對話回報 released：只有宣告的那位讓出名字', { skip }, async () => {
@@ -276,7 +306,49 @@ test('同一批裡宣告的夥伴沒帶對話、別的視窗帶著它的對話�
   const r = await sync(db, [w('甲', null, A), w('乙', 1)])
   const other = idOf(r, '乙')
   assert.notEqual(other, A)
-  assert.deepEqual(await holders(db, 1), { current: [other], history: [other] })
+  assert.deepEqual(await holders(db, 1), { current: [other], open: [other], ended: [A] })
+})
+
+test('宣告帶走一段對話：別台節點（含別帳號）同一段對話的目前對話與紀錄原樣保留', { skip }, async () => {
+  const db = await boot()
+  const A = idOf(await sync(db, [w('甲', 1)]), '甲')
+  await holding(db, P(5), '同帳號別台', 2, { node: BRIDGE, current: true })
+  await holding(db, P(6), '別帳號', 2, { node: OTHER, tenant: T2, current: true })
+  await holding(db, P(7), '同台', 2, { current: true })
+  const elsewhere = () => rows(db, `select p.partner_id, p.node, p.current_session, p.current_name, p.updated_at, s.session_id, s.ended_at
+    from relay.partners p join relay.partner_sessions s using (partner_id) where p.node <> $1 order by 1, 6`, [PC])
+  const before = await elsewhere()
+  assert.equal(before.length, 2)
+  await sync(db, [w('乙', 2, A)])
+  assert.deepEqual(await elsewhere(), before)
+  assert.deepEqual(await holders(db, 2, BRIDGE), { current: [P(5)], open: [P(5)], ended: [] })
+  assert.deepEqual(await holders(db, 2, OTHER), { current: [P(6)], open: [P(6)], ended: [] })
+  assert.deepEqual(await holders(db, 2), { current: [A], open: [A], ended: [P(7)] })
+})
+
+// 沒有任何宣告時，規則 1 的結果只在「同節點有多位記著同一段對話、而且結束狀態與更新時間的先後不一致」時和上一版不同
+test('用 session 認人的排序：還沒結束的優先、其次結束時間最近的；單一持有與都沒結束時和上一版相同', { skip }, async () => {
+  const OLD = '2026-01-01T00:00:00Z', LATE = '2026-06-01T00:00:00Z'
+  const recent = { age: '1 minute' }, stale = { age: '10 days' }
+  // [情形, 第一位, 第二位（null＝只有一位）, 上一版認誰, 本版認誰]
+  const cases = [
+    ['只有一位、已結束', { endedAt: OLD, ...stale }, null, P(1), P(1)],
+    ['只有一位、沒結束', { ...stale }, null, P(1), P(1)],
+    ['都沒結束：更新時間新的', { ...stale }, { ...recent }, P(2), P(2)],
+    ['沒結束的更新時間也較新', { ...recent }, { endedAt: LATE, ...stale }, P(1), P(1)],
+    ['沒結束的更新時間較舊', { ...stale }, { endedAt: LATE, ...recent }, P(2), P(1)],
+    ['都結束：結束較晚的更新時間較舊', { endedAt: LATE, ...stale }, { endedAt: OLD, ...recent }, P(2), P(1)],
+    ['都結束：結束較晚的更新時間也較新', { endedAt: LATE, ...recent }, { endedAt: OLD, ...stale }, P(1), P(1)],
+    ['同時結束：看更新時間', { endedAt: OLD, ...stale }, { endedAt: OLD, ...recent }, P(2), P(2)],
+  ]
+  for (const [label, first, second, previous, now] of cases) {
+    for (const [include, want] of [[f => f < F, previous], [f => f <= F, now]]) {
+      const db = await boot(include)
+      await holding(db, P(1), '一', 1, first)
+      if (second) await holding(db, P(2), '二', 1, second)
+      assert.equal(idOf(await sync(db, [w('新名', 1)]), '新名'), want, label)
+    }
+  }
 })
 
 test('沒有任何認得的宣告時不做清理：兩位都記著同一段對話的舊資料原樣保留', { skip }, async () => {
@@ -292,7 +364,7 @@ test('沒有任何認得的宣告時不做清理：兩位都記著同一段對�
     return holders(db, 1)
   }
   const before = await run(await boot(f => f < F))
-  assert.deepEqual(before, { current: [P(1), P(2)], history: [P(1), P(2)] })
+  assert.deepEqual(before, { current: [P(1), P(2)], open: [P(1), P(2)], ended: [] })
   assert.deepEqual(await run(await boot()), before)
 })
 
