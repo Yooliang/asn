@@ -72,6 +72,15 @@ pub struct Notice {
 }
 pub type Notifier = Arc<dyn Fn(Notice) + Send + Sync>;
 
+/// 缺固定編號鍵、沒載入的舊筆名字（#2479）。一筆一個名字（兩份名冊各有一筆同名的就列兩次）
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub struct KeylessList {
+    /// 記在名冊裡、可以整批移除的
+    pub removable: Vec<String>,
+    /// 寫在手寫設定檔裡、要本人改檔的
+    pub config: Vec<String>,
+}
+
 /// 一個引擎。deliver 同步失敗＝引擎沒起來（核心把信留在 inbox 不 ack）；其餘結果經事件通道非同步回來
 pub trait Engine: Send + Sync {
     fn id(&self) -> &'static str;
@@ -83,10 +92,13 @@ pub trait Engine: Send + Sync {
     fn stop(&self);
     /// 橋的定時檢查（每幾秒一次）呼叫：引擎順手處理自己的待辦（ACP：消化「開新夥伴」寫下的背景工作者請求）。預設什麼都不做
     fn poll(&self) {}
-    /// 設定或名冊裡有、但這個引擎沒有載入的夥伴（只有 ACP 有，#2479：缺固定編號鍵）。核心只把它放進上傳的名單讓畫面提示重建：
-    /// 不送信、不做夥伴同步
-    fn unloaded(&self) -> Vec<Window> {
-        vec![]
+    /// 缺固定編號鍵、沒載入的舊筆（只有 ACP 有，#2479）：只給主畫面的提示，不進名單
+    fn keyless(&self) -> KeylessList {
+        KeylessList::default()
+    }
+    /// 把名冊裡缺固定編號鍵的舊筆整批移除；手寫的設定檔不動
+    fn remove_keyless(&self) -> Result<(), String> {
+        Ok(())
     }
     /// 遠端管理這個引擎的工作者（只有 ACP 有）
     fn acp_admin(&self) -> Option<Arc<dyn acp_admin::AcpAdmin>> {
@@ -313,9 +325,20 @@ impl EngineSet {
     pub fn unaddressed_reply(&self) -> Option<String> {
         self.engines.iter().find_map(|e| e.unaddressed_reply())
     }
-    /// 各引擎沒有載入的夥伴（現讀，不經名單快取）
-    pub fn unloaded(&self) -> Vec<Window> {
-        self.engines.iter().flat_map(|e| e.unloaded()).collect()
+    /// 各引擎缺固定編號鍵的舊筆（現讀）
+    pub fn keyless(&self) -> KeylessList {
+        let mut all = KeylessList::default();
+        for e in &self.engines {
+            let one = e.keyless();
+            all.removable.extend(one.removable);
+            all.config.extend(one.config);
+        }
+        all
+    }
+    /// 各引擎各自移除；有一個沒成功就回錯（其他的照做）
+    pub fn remove_keyless(&self) -> Result<(), String> {
+        let errors: Vec<String> = self.engines.iter().filter_map(|e| e.remove_keyless().err()).collect();
+        if errors.is_empty() { Ok(()) } else { Err(errors.join("；")) }
     }
     /// ACP 工作者的遠端管理入口（沒載入 ACP 引擎回 None）
     pub fn acp_admin(&self) -> Option<Arc<dyn acp_admin::AcpAdmin>> {

@@ -21,7 +21,6 @@ export const RAW_STATUS = Object.freeze({
   paused: { to: 'away', text: '暫停', origin: 'external' },
   stopped: { to: 'stopped', text: '已停止', origin: 'bridge' },
   'login-required': { to: 'login-required', text: '要重新登入', origin: 'bridge' },
-  needs_rebuild: { to: 'needs_rebuild', text: '要重新建立', origin: 'bridge' },   // 缺固定編號、沒載入的內建通道舊筆（#2479）
   quota: { to: 'quota', text: '額度用完', origin: 'bridge' },
   limit: { to: 'quota', text: '額度用完', origin: 'bridge' },   // Codex 的額度用完
   unavailable: { to: 'unavailable', text: '暫時不可用', origin: 'external' },   // 橋不會把它送進名單（不可用的工作者不列出）；只保留給舊版或別的來源，畫面照實顯示「暫時不可用」而不是「狀態不明」
@@ -45,7 +44,6 @@ export const SCREEN_STATUS = Object.freeze({
   awaiting: { label: '等你在那台電腦按確認', plate: '等你按確認', note: '等你按確認', rank: null, live: true, announces: true },
   'login-required': { label: '要重新登入', plate: '要重新登入', note: '要重新登入', rank: null, live: true, announces: false },
   quota: { label: '額度用完', plate: '額度用完', note: '額度用完', rank: null, live: true, announces: false },
-  needs_rebuild: { label: '要重新建立', plate: '要重新建立', note: '要重新建立', rank: null, live: true, announces: false },
   unknown: { label: '狀態不明', plate: '狀態不明', note: '狀態不明', rank: null, live: true, announces: false },
   unavailable: { label: '暫時不可用', plate: '暫時不可用', note: '', rank: null, live: true, announces: false },
 })
@@ -60,8 +58,8 @@ export const STATUS_RANK = Object.freeze(Object.fromEntries(Object.entries(SCREE
 export const DETAIL_TEXT = Object.freeze(Object.fromEntries(Object.entries(RAW_STATUS).map(([k, v]) => [k, v.text])))
 
 // 對話標題下方提醒條的種類：沒列在這裡的（忙碌、暫離…）＝一般的狀態說明；線上＝不顯示（head-tone.mjs 的 warnKind 用）
-// 額度用完、狀態不明＝null：只留名牌與灰字，不加「可能無法馬上回應」那一行（#2441 審查）；要重新建立同樣只放狀態字（#2479）
-export const WARN_KIND = Object.freeze({ offline: 'offline', stopped: 'stopped', 'login-required': 'login', needs_rebuild: null, quota: null, unknown: null })
+// 額度用完、狀態不明＝null：只留名牌與灰字，不加「可能無法馬上回應」那一行（#2441 審查）
+export const WARN_KIND = Object.freeze({ offline: 'offline', stopped: 'stopped', 'login-required': 'login', quota: null, unknown: null })
 export const warnKindOf = status => (!status || status === 'online' ? null : has(WARN_KIND, status) ? WARN_KIND[status] : 'status')
 
 // 不認得的原始值只記一次（同一個值每輪名單都會來，不洗版）；最多記 200 個不同的值

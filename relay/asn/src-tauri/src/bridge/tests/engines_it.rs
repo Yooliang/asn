@@ -1904,37 +1904,78 @@ async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_�
     assert!(h.bodies()[1].contains("[第4輪]"), "{}", h.bodies()[1]);
 }
 
-/// #2479：缺固定編號鍵的手寫工作者不載入，名單上列成要重新建立（不進夥伴同步）；寄給它的信不等它回來、直接退回說明並 ack
+/// #2479：缺固定編號鍵的手寫工作者不載入、不上名單、不做夥伴同步；寄給它的信照一般「找不到」退回
 #[tokio::test]
-async fn _2479_c2_舊筆上名單提示重建_不做夥伴同步_寄給它的信退回說明() {
+async fn _2479_c2_舊筆不上名單不做夥伴同步_寄給它的信走一般退信() {
     let mut old = worker("舊的", "acp", json!({}));
-    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old.clone()])), &[], "acp", &[]).await;
-    roster_now(&mut h).await;
-    let loaded = |h: &EH| -> Vec<String> {
-        let mut all: Vec<String> = h.set.windows().iter().map(|w| w.name.clone()).collect();
-        all.sort();
-        all
-    };
-    assert_eq!(loaded(&h), vec!["Gemini".to_string(), "舊的".to_string()], "前提：有編號時照常載入，重開前認得它");
-    // 拿掉編號再重開（升級前的設定）
     old.as_object_mut().unwrap().remove("worker_id");
-    let text = json!({ "workers": [worker("Gemini", "acp", json!({})), old] }).to_string();
-    std::fs::write(h.work.path().join("agents.json"), &text).unwrap();
-    let before = h.fr.st.lock().unwrap().partner_posts.len();
-    h.restart().await;
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old])), &[], "acp", &[]).await;
+    let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
+    assert_eq!(h.set.keyless(), engines::KeylessList { removable: vec![], config: vec!["舊的".to_string()] }, "前提：認得出這一筆");
+    h.put_pull(to_agent(1, "Gemini", "你好")).await;
+    h.wait("回覆", |h| h.fr.sent().len() == 1 && h.fr.acked() == vec![uid(1)]).await;
     roster_now(&mut h).await;
-    assert_eq!(loaded(&h), vec!["Gemini".to_string()], "沒有載入");
-    assert_eq!(h.set.unloaded().iter().map(|w| w.name.clone()).collect::<Vec<_>>(), vec!["舊的".to_string()]);
-    let agents = h.last_roster()["agents"].as_array().unwrap().clone();
-    let rebuild: Vec<(Value, Value)> = agents.iter().filter(|a| a["status"] == "needs_rebuild").map(|a| (a["name"].clone(), a["engine"].clone())).collect();
-    assert_eq!(rebuild, vec![(json!("舊的"), json!("gemini"))], "{agents:?}");
-    let posts = h.fr.st.lock().unwrap().partner_posts[before..].to_vec();
-    assert!(!posts.is_empty() && posts.iter().all(|p| !p.to_string().contains("舊的")), "{posts:?}");
-    h.put_pull(to_agent(1, "舊的", "在嗎")).await;
-    h.wait("退回說明", |h| h.fr.sent().len() == 1).await;
-    assert!(h.bodies()[0].contains("「舊的」要重新建立才能收信"), "{}", h.bodies()[0]);
-    h.wait("ack", |h| h.fr.acked() == vec![uid(1)]).await;
-    assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), text, "設定檔不改寫");
+    assert_eq!(h.set.windows().iter().map(|w| w.name.clone()).collect::<Vec<_>>(), vec!["Gemini".to_string()], "沒有載入");
+    let roster = h.last_roster().to_string();
+    assert!(roster.contains("Gemini") && !roster.contains("舊的"), "{roster}");
+    let posts = h.fr.st.lock().unwrap().partner_posts.clone();
+    assert!(posts.iter().any(|p| p.to_string().contains("Gemini")), "前提：夥伴同步有送出：{posts:?}");
+    assert!(posts.iter().all(|p| !p.to_string().contains("舊的")), "{posts:?}");
+    h.put_pull(to_agent(2, "舊的", "在嗎")).await;
+    h.wait("退信", |h| h.fr.sent().len() == 2).await;
+    assert!(h.bodies()[1].contains("找不到名叫「舊的」的 session"), "{}", h.bodies()[1]);
+    h.wait("ack", |h| h.fr.acked() == vec![uid(1), uid(2)]).await;
+    assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), before, "設定檔不改寫");
+    h.set.stop();
+}
+
+/// #2479：舊筆清單由橋現讀放進共享狀態；畫面要求移除只在下一次定時檢查做一次，做完放開；有沒成功的亮旗標、記 log，再按可恢復；
+/// 橋沒在跑時回白話錯誤
+#[tokio::test]
+async fn _2479_c2_橋回報舊筆清單_移除要求只做一次_失敗亮旗標可再按() {
+    let h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
+    let file = h.work.path().join("acp-partners.json");
+    let rows = json!({ "version": 1, "partners": [{ "name": "開的舊", "profile": "grok", "cwd": "C:/p" }] }).to_string();
+    std::fs::write(&file, &rows).unwrap();
+    let state = h.core.keyless_state();
+    assert_eq!(*state.list.lock().unwrap(), engines::KeylessList::default(), "前提：還沒檢查");
+    h.core.keyless_tick();
+    assert_eq!(state.list.lock().unwrap().removable, vec!["開的舊".to_string()]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), rows, "沒人要求就不動檔案");
+    assert!(state.act.request_retry() && !state.act.request_retry(), "連按只收一次");
+    assert!(state.act.retrying());
+    h.core.keyless_tick();
+    assert!(!state.act.retrying() && !state.act.failing(), "做完放開按鈕");
+    assert!(state.list.lock().unwrap().removable.is_empty());
+    h.core.keyless_tick();
+    assert_eq!(h.core.log.count("keyless partners: removal requested"), 1, "要求只執行一次");
+    // 名冊讀不懂：旗標亮、原因進 log、按鈕放開
+    std::fs::write(&file, "{壞").unwrap();
+    assert!(state.act.request_retry());
+    h.core.keyless_tick();
+    assert!(state.act.failing() && !state.act.retrying());
+    assert_eq!(h.core.log.count("keyless partners: removal incomplete"), 1);
+    std::fs::write(&file, &rows).unwrap();
+    assert!(state.act.request_retry());
+    h.core.keyless_tick();
+    assert!(!state.act.failing() && state.list.lock().unwrap().removable.is_empty(), "再按就恢復");
+    h.set.stop();
+    let d = tempfile::tempdir().unwrap();
+    let stopped = crate::bridge::Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
+    let e = stopped.remove_keyless().unwrap_err();
+    assert!(e.contains("沒有在運作"), "{e}");
+}
+
+/// #2479：定時檢查本身就會帶出清單（不用另外呼叫）
+#[tokio::test]
+async fn _2479_c2_定時檢查帶出舊筆清單() {
+    let mut old = worker("舊的", "acp", json!({}));
+    old.as_object_mut().unwrap().remove("worker_id");
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old])), &[], "acp", &[]).await;
+    let state = h.core.keyless_state();
+    assert!(state.list.lock().unwrap().config.is_empty(), "前提：還沒檢查");
+    h.core.tick(now()).await;
+    assert_eq!(state.list.lock().unwrap().config, vec!["舊的".to_string()]);
     h.set.stop();
 }
 

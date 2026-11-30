@@ -388,6 +388,8 @@ pub struct Core {
     /// 夥伴資料同步連續失敗的累計與畫面橫幅旗標（#2559，見 core/partner_notice.rs）
     partner_fail: partner_notice::PartnerFail,
     partner_health: Arc<super::roster_health::PartnerSyncHealth>,
+    /// 缺固定編號鍵的舊筆清單與整批移除的狀態（#2479，見 bridge/keyless.rs）
+    pub(in crate::bridge) keyless: Arc<super::keyless::KeylessState>,
     /// 自動發佈系統告警代寄的狀態（#2440，見 core/sys_alert.rs）
     sys_alert: sys_alert::SysAlertState,
     seen: HashSet<String>,
@@ -699,7 +701,7 @@ impl Core {
             cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_withheld_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_health: Arc::default(), sys_alert: Default::default(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_gen: 0, name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
-            partners: BTreeMap::new(), partner_store: Default::default(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
+            partners: BTreeMap::new(), partner_store: Default::default(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), keyless: Default::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
             wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull: HashSet::new(), self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names),
         };
         c.restore();
@@ -1091,8 +1093,7 @@ impl Core {
 
     /// 這個名字現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）
     fn awaiting_return(&self, name: &str) -> bool {
-        // 缺固定編號鍵的舊筆重開後本來就不會載入：不等它回來（#2479）
-        if self.mux_exited.contains(name) || self.needs_rebuild(name) {
+        if self.mux_exited.contains(name) {
             return false;
         }
         self.mux_pending.contains(name) || (!self.seen_run.contains(name) && self.known.contains(name) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS)
@@ -1213,11 +1214,6 @@ impl Core {
         let list = tokio::task::spawn_blocking(move || src(now)).await.unwrap_or_default();
         let mut hit = list.iter().filter(|a| a.partner.name.trim() == name.trim());
         hit.next().is_some() && hit.next().is_none()
-    }
-
-    /// 這個名字是缺固定編號鍵、沒載入的內建通道舊筆嗎（#2479）。名單上有同名的視窗時一律不是
-    fn needs_rebuild(&self, name: &str) -> bool {
-        self.agent_of(name).is_none() && self.engines.as_ref().is_some_and(|e| e.unloaded().iter().any(|w| same_name(&w.name, name)))
     }
 
     fn forwardable(&self, name: &str) -> bool {
@@ -1501,11 +1497,7 @@ impl Core {
         self.active = roster::active_marks(&self.active, &self.roster, now);
         // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
         let withheld = self.roster_withheld_names();
-        let mut upload: Vec<Window> = self.roster.iter().filter(|w| !(w.engine == "claude" && withheld.contains(&w.name))).cloned().collect();
-        // #2479：缺固定編號鍵、沒載入的內建通道舊筆只放進上傳的名單（畫面提示重建），不進 self.roster：不送信、不做夥伴同步、
-        // 不記成認得的夥伴。名單上已經有同名的（含收發室、ASN 自己的視窗名）就不放
-        let unloaded = self.engines.as_ref().map(|e| e.unloaded()).unwrap_or_default();
-        upload.extend(unloaded.into_iter().filter(|u| u.name != self.cfg.mailbox_name && asn.as_deref() != Some(u.name.as_str()) && !self.roster.iter().any(|w| same_name(&w.name, &u.name))));
+        let upload: Vec<Window> = self.roster.iter().filter(|w| !(w.engine == "claude" && withheld.contains(&w.name))).cloned().collect();
         let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &self.active);
         // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
         let mut body = roster::with_legacy_env(body, (self.legacy_src)());
@@ -2062,8 +2054,7 @@ impl Core {
             } else {
                 // 視窗開著、但卡在第一次確認畫面還沒進到對話：不是「找不到」，直接說明；信不暫存（本人看清楚後自己選，再寄一次）
                 let awaiting = self.is_awaiting_partner(&target).await;
-                let rebuild = self.needs_rebuild(&target).then(|| format!("「{target}」要重新建立才能收信：請在名單上移除它，再開一位新的夥伴；寫在那台電腦設定檔裡的，請照範本補上固定編號後重開 ASN。這封沒有送到"));
-                let text = rebuild.or_else(|| awaiting.then(|| crate::launch::awaiting::mail_reply(&target))).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&target)));
+                let text = awaiting.then(|| crate::launch::awaiting::mail_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&target)));
                 self.send_back(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
@@ -3072,6 +3063,7 @@ impl Core {
         if let Some(e) = &self.engines {
             e.poll();
         }
+        self.keyless_tick();
         self.prune_inflight();
         self.roster_retry_tick(now).await;
         self.partner_retry_tick(now).await;

@@ -42,7 +42,7 @@ export const SPEAK_DOG_PER_CHAR_MS = 400
 export function canCallPartner(friend) {
   if (!friend || friend.pending) return false
   if (isAsnWindow(friend) || isDisplayOnly(friend)) return false
-  if (friend.status === 'offline' || friend.status === 'needs_rebuild') return false
+  if (friend.status === 'offline') return false
   return engineKey(friend) !== 'other'   // 沒有已知的 AI 引擎＝不是 AI 夥伴
 }
 

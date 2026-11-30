@@ -8,8 +8,7 @@
 use super::acp_config::WorkerCfg;
 use super::acp_worker::admin::LoadState;
 use super::acp_worker::{Store, WorkerHandle};
-use super::{EngineEvent, EventTx};
-use crate::bridge::roster::Window;
+use super::{EngineEvent, EventTx, KeylessList};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -57,8 +56,6 @@ pub struct AcpAdminImpl {
     pub adopted_file: PathBuf,
     /// 改名後的「舊名 → 新名」對照（acp-renames.json）
     pub renames_file: PathBuf,
-    /// 手寫的工作者設定（agents.json）：只讀，用來認出缺固定編號鍵、沒載入的那幾位
-    pub agents_file: PathBuf,
     /// 名單有變時通知
     pub events: EventTx,
 }
@@ -97,95 +94,57 @@ fn edit_adopted(file: &Path, edit: impl FnOnce(&mut Vec<Value>) -> Result<(), St
     crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("接手名冊寫不進去：{e}"))
 }
 
-/// 這一筆叫這個名字嗎
-fn is_named(entry: &Value, name: &str) -> bool {
-    entry.get("name").and_then(Value::as_str) == Some(name)
-}
-
 /// 接手名冊裡某一筆改名（對話編號、資料夾、固定編號鍵不變）
 fn rename_adopted(file: &Path, from: &str, to: &str) -> Result<(), String> {
     edit_adopted(file, |arr| {
-        let e = arr.iter_mut().find(|e| is_named(e, from)).ok_or("接手名冊裡沒有這一筆")?;
+        let e = arr.iter_mut().find(|e| e.get("name").and_then(Value::as_str) == Some(from)).ok_or("接手名冊裡沒有這一筆")?;
         e["name"] = json!(to);
         Ok(())
     })
 }
 
 /// 把一筆記進接手名冊（同名取代＝新接手的夥伴，帶它自己的固定編號鍵）
-fn remember_adopted(file: &Path, name: &str, session_id: &str, cwd: &str, worker_id: &str) -> Result<(), String> {
+fn remember_adopted(file: &Path, row: Value) -> Result<(), String> {
     edit_adopted(file, |arr| {
-        arr.retain(|e| !is_named(e, name));
-        arr.push(json!({ "name": name, "session_id": session_id, "cwd": cwd, "worker_id": worker_id }));
+        drop_rows(arr, &row["name"]);
+        arr.push(row);
         Ok(())
     })
 }
 
-/// 從接手名冊刪掉一筆
-fn forget_adopted(file: &Path, name: &str) -> Result<(), String> {
-    edit_adopted(file, |arr| {
-        arr.retain(|e| !is_named(e, name));
-        Ok(())
-    })
+/// 從接手名冊的內容拿掉 `who` 那一位的各筆
+fn drop_rows(rows: &mut Vec<Value>, who: &Value) {
+    rows.retain(|e| e.get("name") != Some(who));
 }
 
-/// 缺固定編號鍵、沒載入的內建通道舊筆（#2479）：手寫設定檔與兩份名冊都算，只讀不改。回名單條目（狀態 needs_rebuild），同名只列一筆；
-/// `loaded`＝現在有工作者的名字（同名新開的已經取代它，不列）
-pub(super) fn unloaded_windows(loaded: &[(String, WorkerHandle)], agents_file: &Path, partners_file: &Path, adopted_file: &Path) -> Vec<Window> {
-    // 這裡只要名字、引擎與資料夾標籤；工作資料夾的預設位置只影響設定檔條目的完整路徑，名單不送完整路徑
+/// 缺固定編號鍵、沒載入的內建通道舊筆（#2479）的名字，只讀不改：兩份名冊裡的可以整批移除，寫在手寫設定檔裡的要本人改檔
+pub fn keyless_list(agents_file: &Path, partners_file: &Path, adopted_file: &Path) -> KeylessList {
+    // 這裡只要名字；工作資料夾的預設位置只影響設定檔條目的完整路徑，用不到
     let work_dir = partners_file.parent().unwrap_or(Path::new(""));
-    let config = super::acp_config::load_workers_config(agents_file, work_dir).workers.into_iter()
-        .filter(|c| c.worker_id.is_empty())
-        .map(|c| (c.name, c.roster_engine, c.cwd.to_string_lossy().to_string(), Some(c.label)));
-    let partners = super::partner_queue::read_partners(partners_file);
-    let adopted = read_adopted(adopted_file);
-    let partner_rows = partners.iter()
-        .filter(|p| p.3.is_empty())
-        .map(|(name, profile, cwd, _)| (name.clone(), super::partner_queue::protocol_and_roster(profile).1.to_string(), cwd.clone(), None));
-    let adopted_rows = adopted.iter()
-        .filter(|a| a.3.is_empty())
-        .map(|(name, _, cwd, _)| (name.clone(), "grok".to_string(), cwd.clone(), None));
-    let mut out: Vec<Window> = vec![];
-    for (name, engine, cwd, label) in config.chain(partner_rows).chain(adopted_rows) {
-        if loaded.iter().any(|(n, _)| n.eq_ignore_ascii_case(&name)) || out.iter().any(|w| w.name.eq_ignore_ascii_case(&name)) {
-            continue;
-        }
-        // 能移除的只有名冊裡有缺鍵那一筆的（remove_unloaded 刪的就是它）；只寫在 agents.json 的不能
-        let (in_partners, in_adopted) = stale_in(&partners, &adopted, &name);
-        out.push(Window {
-            name,
-            status: Some("needs_rebuild".into()),
-            cwd,
-            pid: 0,
-            updated_at: 0,
-            session_id: None,
-            engine: "acp".into(),
-            engine_label: Some(engine),
-            no_fallback: true,
-            cwd_label_override: label,
-            detail: None,
-            context_pct: None,
-            mod_loaded: false,
-            model: None,
-            hidden: None,
-            kind: None,
-            elevated: false,
-            partner_id: None,
-            removable: in_partners || in_adopted,
-        });
-    }
-    out
+    let config = super::acp_config::load_workers_config(agents_file, work_dir).workers.into_iter().filter(|c| c.worker_id.is_empty()).map(|c| c.name).collect();
+    let partners = super::partner_queue::read_partners(partners_file).into_iter().filter(|p| p.3.is_empty()).map(|p| p.0);
+    let adopted = read_adopted(adopted_file).into_iter().filter(|a| a.3.is_empty()).map(|a| a.0);
+    KeylessList { removable: partners.chain(adopted).collect(), config }
 }
 
-/// 這個名字缺固定編號鍵的舊筆在哪份名冊裡：(「開新夥伴」名冊, 接手名冊)。兩邊都沒有＝只寫在 agents.json
-fn stale_in(partners: &[(String, String, String, String)], adopted: &[(String, String, String, String)], name: &str) -> (bool, bool) {
-    (
-        partners.iter().any(|(n, _, _, id)| id.is_empty() && n.eq_ignore_ascii_case(name)),
-        adopted.iter().any(|(n, _, _, id)| id.is_empty() && n == name),
-    )
+/// 把兩份名冊裡缺固定編號鍵的舊筆整批移除（#2479）。只刪欄位齊、缺 `worker_id` 的筆（讀得出來、列在提示裡的那些）；
+/// 手寫設定檔與記下的模型都不動。兩份各做各的：一份讀不懂或寫不進去就回錯、那一份原樣，另一份照做
+pub fn remove_keyless(partners_file: &Path, adopted_file: &Path) -> Result<(), String> {
+    let partners = super::partner_queue::forget_keyless(partners_file).map_err(|e| format!("「開新夥伴」名冊沒清掉（{e}）"));
+    let adopted = if adopted_file.exists() {
+        edit_adopted(adopted_file, |arr| {
+            arr.retain(|e| {
+                let filled = |k: &str| e.get(k).and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+                !(filled("name") && filled("session_id") && filled("cwd") && !filled("worker_id"))
+            });
+            Ok(())
+        })
+    } else {
+        Ok(())
+    };
+    let errors: Vec<String> = [partners.err(), adopted.err()].into_iter().flatten().collect();
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("；")) }
 }
-
-/// 對沒載入的舊筆下移除以外的指令時的說明
-const ONLY_REMOVE: &str = "這位要重新建立，只能移除";
 
 /// 改名時新工作者的名字是從哪一份名冊來的（寫在 agents.json 的不能改名）
 #[derive(Clone, Copy, PartialEq)]
@@ -229,13 +188,12 @@ impl AcpAdminImpl {
         if new_name.eq_ignore_ascii_case(name) {
             return Err("新名字和現在的一樣".into());
         }
-        let unloaded = unloaded_windows(ws, &self.agents_file, &self.partners_file, &self.adopted_file);
-        let i = ws.iter().position(|(n, _)| n == name).ok_or_else(|| if unloaded.iter().any(|w| w.name == name) { ONLY_REMOVE } else { "找不到這個工作者" })?;
+        let i = ws.iter().position(|(n, _)| n == name).ok_or("找不到這個工作者")?;
         let partners = super::partner_queue::read_partners(&self.partners_file);
         let adopted = read_adopted(&self.adopted_file);
-        // 這台電腦上的內建通道工作者，含名冊裡有但這次沒開起來的、沒載入的舊筆，名字不分大小寫都不能撞
+        // 這台電腦上的內建通道工作者，含名冊裡有但這次沒開起來的，名字不分大小寫都不能撞
         let same = |n: &str| n.eq_ignore_ascii_case(new_name);
-        if ws.iter().any(|(n, _)| same(n)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) || unloaded.iter().any(|w| same(&w.name)) {
+        if ws.iter().any(|(n, _)| same(n)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) {
             return Err("已有同名的夥伴，換個名字".into());
         }
         let roster = if partners.iter().any(|(n, _, _, _)| n.eq_ignore_ascii_case(name)) {
@@ -294,35 +252,6 @@ impl AcpAdminImpl {
             Err(_) => Err(RENAME_HALF.into()),
         }
     }
-
-    fn unloaded(&self) -> Vec<Window> {
-        unloaded_windows(&self.workers.lock().unwrap(), &self.agents_file, &self.partners_file, &self.adopted_file)
-    }
-
-    /// 工作者清單裡找不到這個名字時要回的說明
-    fn absent(&self, name: &str) -> String {
-        if self.unloaded().iter().any(|w| w.name == name) { ONLY_REMOVE.into() } else { "找不到這個工作者".into() }
-    }
-
-    /// 移除沒載入的舊筆（沒有程序要結束）：只刪名冊裡缺固定編號鍵的那一筆與記下的模型；只寫在 agents.json 的不改檔，回怎麼辦
-    fn remove_unloaded(&self, name: &str) -> Result<Value, String> {
-        if !self.unloaded().iter().any(|w| w.name == name) {
-            return Err("找不到這個工作者".into());
-        }
-        let (in_partners, in_adopted) = stale_in(&super::partner_queue::read_partners(&self.partners_file), &read_adopted(&self.adopted_file), name);
-        if !in_partners && !in_adopted {
-            return Err("這位寫在這台電腦的設定檔裡，缺固定編號，不能從這裡移除；請在電腦上照範本補上，再重開 ASN".into());
-        }
-        if in_partners {
-            super::partner_queue::forget(&self.partners_file, name).map_err(|e| format!("「開新夥伴」名冊刪不掉（{e}）"))?;
-        }
-        if in_adopted {
-            forget_adopted(&self.adopted_file, name).map_err(|e| format!("接手名冊刪不掉（{e}）"))?;
-        }
-        let _ = self.events.send(EngineEvent::RosterChanged);
-        super::acp_models::remove(&self.models_file, name).map_err(|e| format!("名冊刪掉了，但記下的模型刪不掉（{e}）；同名的新夥伴可能沿用舊模型"))?;
-        Ok(json!({ "kind": "acp", "pid": 0, "removed": true }))
-    }
 }
 
 impl AcpAdmin for AcpAdminImpl {
@@ -331,12 +260,7 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn info(&self, name: &str) -> Option<Value> {
-        let Some(w) = self.find(name) else {
-            // 沒載入的舊筆也認得（遠端移除靠它找到人），沒有程序與對話可報
-            let w = self.unloaded().into_iter().find(|w| w.name == name)?;
-            return Some(json!({ "kind": "acp", "engine": w.label(), "cwd": w.cwd, "status": w.status }));
-        };
-        let s = w.snapshot();
+        let s = self.find(name)?.snapshot();
         let model = Some(s.model.trim()).filter(|m| !m.is_empty());
         let [r, w, e, n] = s.permissions;
         Some(json!({
@@ -355,25 +279,25 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn restart(&self, name: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or_else(|| self.absent(name))?;
+        let w = self.find(name).ok_or("找不到這個工作者")?;
         let pid = w.admin_restart()?;
         Ok(json!({ "kind": "acp", "pid": pid, "kept_session": w.snapshot().has_session }))
     }
 
     fn stop(&self, name: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or_else(|| self.absent(name))?;
+        let w = self.find(name).ok_or("找不到這個工作者")?;
         let pid = w.admin_stop()?;
         Ok(json!({ "kind": "acp", "pid": pid, "stopped": true }))
     }
 
     fn set_model(&self, name: &str, model: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or_else(|| self.absent(name))?;
+        let w = self.find(name).ok_or("找不到這個工作者")?;
         let (pid, restarted, saved) = w.admin_set_model(model, &self.models_file)?;
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
 
     fn remove(&self, name: &str) -> Result<Value, String> {
-        let Some(w) = self.find(name) else { return self.remove_unloaded(name) };
+        let w = self.find(name).ok_or("找不到這個工作者")?;
         let in_partners = super::partner_queue::read_partners(&self.partners_file).iter().any(|(n, _, _, _)| n.eq_ignore_ascii_case(name));
         let in_adopted = read_adopted(&self.adopted_file).iter().any(|(n, _, _, _)| n == name);
         if !in_partners && !in_adopted {
@@ -388,7 +312,11 @@ impl AcpAdmin for AcpAdminImpl {
             super::partner_queue::forget(&self.partners_file, name).map_err(|e| format!("已結束程序，但「開新夥伴」名冊刪不掉（{e}），重啟 ASN 後它會回來"))?;
         }
         if in_adopted {
-            forget_adopted(&self.adopted_file, name).map_err(|e| format!("已結束程序，但接手名冊刪不掉（{e}），重啟 ASN 後它會回來"))?;
+            edit_adopted(&self.adopted_file, |arr| {
+                drop_rows(arr, &json!(name));
+                Ok(())
+            })
+            .map_err(|e| format!("已結束程序，但接手名冊刪不掉（{e}），重啟 ASN 後它會回來"))?;
         }
         super::acp_models::remove(&self.models_file, name).map_err(|e| format!("已結束程序、刪掉名冊，但記下的模型刪不掉（{e}）；同名的新夥伴可能沿用舊模型"))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
@@ -418,7 +346,7 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn handover(&self, name: &str, note: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or_else(|| self.absent(name))?;
+        let w = self.find(name).ok_or("找不到這個工作者")?;
         let pid = w.admin_handover(note)?;
         Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
     }
@@ -480,7 +408,7 @@ impl AcpAdmin for AcpAdminImpl {
             return Err(format!("專屬工作者沒能載入那段對話，已撤掉：{e}"));
         }
         // 成功才寫進接手名冊。寫不進去時工作者照跑，只是重啟後不會回來：記一行
-        if let Err(e) = remember_adopted(&env.file, &name, session_id, cwd, &cfg.worker_id) {
+        if let Err(e) = remember_adopted(&env.file, json!({ "name": name, "session_id": session_id, "cwd": cwd, "worker_id": cfg.worker_id })) {
             env.store.note(format!("acp: adopted roster not saved, this worker will not survive a restart: {e}"));
         }
         let _ = env.events.send(EngineEvent::RosterChanged);
@@ -525,19 +453,84 @@ mod tests {
         std::fs::write(&f, json!({ "version": 1, "adopted": [old, odd] }).to_string()).unwrap();
         assert_eq!(read_adopted(&f), vec![("舊的".to_string(), "sess-old".to_string(), "C:/old".to_string(), String::new())], "舊筆沒有編號就是空的");
         let raw = || serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["adopted"].clone();
-        remember_adopted(&f, "甲", "sess-a", "C:/a", "k1").unwrap();
-        assert_eq!(raw(), json!([old, odd, { "name": "甲", "session_id": "sess-a", "cwd": "C:/a", "worker_id": "k1" }]));
+        let row = |n: &str, s: &str, c: &str, k: &str| json!({ "name": n, "session_id": s, "cwd": c, "worker_id": k });
+        remember_adopted(&f, row("甲", "sess-a", "C:/a", "k1")).unwrap();
+        assert_eq!(raw(), json!([old, odd, row("甲", "sess-a", "C:/a", "k1")]));
         rename_adopted(&f, "甲", "乙").unwrap();
-        assert_eq!(raw(), json!([old, odd, { "name": "乙", "session_id": "sess-a", "cwd": "C:/a", "worker_id": "k1" }]));
-        remember_adopted(&f, "乙", "sess-b", "C:/b", "k2").unwrap();
-        assert_eq!(raw(), json!([old, odd, { "name": "乙", "session_id": "sess-b", "cwd": "C:/b", "worker_id": "k2" }]), "同名取代＝新值");
-        forget_adopted(&f, "乙").unwrap();
+        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1")]));
+        remember_adopted(&f, row("乙", "sess-b", "C:/b", "k2")).unwrap();
+        assert_eq!(raw(), json!([old, odd, row("乙", "sess-b", "C:/b", "k2")]), "同名取代＝新值");
+        let gone = || edit_adopted(&f, |arr| {
+            drop_rows(arr, &json!("乙"));
+            Ok(())
+        });
+        gone().unwrap();
         assert_eq!(raw(), json!([old, odd]));
         std::fs::write(&f, "{壞").unwrap();
-        assert!(remember_adopted(&f, "丙", "sess-c", "C:/c", "k3").is_err());
+        assert!(remember_adopted(&f, row("丙", "sess-c", "C:/c", "k3")).is_err());
         assert!(rename_adopted(&f, "舊的", "丙").is_err());
-        assert!(forget_adopted(&f, "舊的").is_err());
+        assert!(gone().is_err());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "{壞", "舊內容不能被洗掉");
+    }
+
+    #[test]
+    fn _2479_c2_整批移除只刪名冊裡欄位齊缺固定編號的筆_按兩次無害() {
+        let d = tempfile::tempdir().unwrap();
+        let (p, a) = (d.path().join("acp-partners.json"), d.path().join("acp-adopted.json"));
+        let partner = |n: &str, k: Option<&str>| {
+            let mut v = json!({ "name": n, "profile": "grok", "cwd": "C:/p", "extra": 1 });
+            if let Some(k) = k {
+                v["worker_id"] = json!(k);
+            }
+            v
+        };
+        let adopted = |n: &str, k: Option<&str>| {
+            let mut v = json!({ "name": n, "session_id": "sess-1", "cwd": "C:/a" });
+            if let Some(k) = k {
+                v["worker_id"] = json!(k);
+            }
+            v
+        };
+        let odd = json!({ "note": "讀不出欄位的一筆" });
+        let half = json!({ "name": "缺欄的" });
+        std::fs::write(&p, json!({ "version": 1, "partners": [partner("開的舊", None), partner("開的新", Some("k1")), odd, half, partner("空編號", Some(""))] }).to_string()).unwrap();
+        std::fs::write(&a, json!({ "version": 1, "adopted": [adopted("接手舊", None), adopted("接手新", Some("k2")), odd, half] }).to_string()).unwrap();
+        let none = d.path().join("agents.json");
+        assert_eq!(keyless_list(&none, &p, &a).removable, vec!["開的舊".to_string(), "空編號".to_string(), "接手舊".to_string()], "前提：提示列的就是要刪的這幾筆");
+        let rows = |f: &Path, k: &str| serde_json::from_str::<Value>(&std::fs::read_to_string(f).unwrap()).unwrap()[k].clone();
+        remove_keyless(&p, &a).unwrap();
+        assert_eq!(rows(&p, "partners"), json!([partner("開的新", Some("k1")), odd, half]));
+        assert_eq!(rows(&a, "adopted"), json!([adopted("接手新", Some("k2")), odd, half]));
+        assert_eq!(keyless_list(&none, &p, &a), KeylessList::default());
+        let after = (std::fs::read_to_string(&p).unwrap(), std::fs::read_to_string(&a).unwrap());
+        remove_keyless(&p, &a).unwrap();
+        assert_eq!((std::fs::read_to_string(&p).unwrap(), std::fs::read_to_string(&a).unwrap()), after, "按兩次無害");
+        // 沒有名冊檔：沒有舊筆可刪，也不憑空建檔
+        let empty = tempfile::tempdir().unwrap();
+        let (p2, a2) = (empty.path().join("acp-partners.json"), empty.path().join("acp-adopted.json"));
+        remove_keyless(&p2, &a2).unwrap();
+        assert!(!p2.exists() && !a2.exists());
+    }
+
+    #[test]
+    fn _2479_c2_一份名冊讀不懂不覆寫_另一份照做_修好再按就清掉() {
+        let d = tempfile::tempdir().unwrap();
+        let (p, a) = (d.path().join("acp-partners.json"), d.path().join("acp-adopted.json"));
+        let none = d.path().join("agents.json");
+        let good_p = json!({ "version": 1, "partners": [{ "name": "開的舊", "profile": "grok", "cwd": "C:/p" }] }).to_string();
+        let good_a = json!({ "version": 1, "adopted": [{ "name": "接手舊", "session_id": "sess-1", "cwd": "C:/a" }] }).to_string();
+        for (bad, good, other, other_text, label) in [(&p, &good_p, &a, &good_a, "「開新夥伴」名冊"), (&a, &good_a, &p, &good_p, "接手名冊")] {
+            std::fs::write(bad, "{壞").unwrap();
+            std::fs::write(other, other_text).unwrap();
+            assert_eq!(keyless_list(&none, &p, &a).removable.len(), 1, "前提：讀得懂的那一份有一筆舊筆");
+            let e = remove_keyless(&p, &a).unwrap_err();
+            assert!(e.contains(label) && e.contains("讀不懂"), "{e}");
+            assert_eq!(std::fs::read_to_string(bad).unwrap(), "{壞", "舊內容不能被洗掉");
+            assert!(keyless_list(&none, &p, &a).removable.is_empty(), "另一份照做");
+            std::fs::write(bad, good).unwrap();
+            remove_keyless(&p, &a).unwrap();
+            assert!(keyless_list(&none, &p, &a).removable.is_empty());
+        }
     }
 
     #[test]

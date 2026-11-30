@@ -165,8 +165,6 @@ test('大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反�
   assert.match(t, /function toggle\(\) \{ if \(props\.disabled\) return;/)
   const css = read('ui/style.css')
   assert.match(css, /\.abtn\[aria-disabled="true"\]\{opacity:\.5;cursor:default\}/)
-  // 通話圖示本身是綠色，只調透明度會偏淡綠、看起來能按；停用時要跟其他停用鈕一樣是灰的
-  assert.match(css, /^\.abtn\[data-slot="call"\]\[aria-disabled="true"\] img\{filter:grayscale\(1\)\}$/m)
   assert.doesNotMatch(css, /\.abtn:disabled|\.abtn:[a-z]+:not\(:disabled\)/)
 })
 

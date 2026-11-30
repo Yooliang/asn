@@ -2213,8 +2213,6 @@ struct FakeAcp {
     names: Vec<String>,
     calls: Mutex<Vec<String>>,
     fail_with: Mutex<Option<String>>,
-    /// 沒載入的舊筆（#2479）：info 認得、has_worker 不認
-    unloaded: Mutex<Vec<String>>,
 }
 
 impl AcpAdmin for FakeAcp {
@@ -2222,7 +2220,7 @@ impl AcpAdmin for FakeAcp {
         self.names.iter().any(|n| n == name)
     }
     fn info(&self, name: &str) -> Option<Value> {
-        (self.has_worker(name) || self.unloaded.lock().unwrap().iter().any(|n| n == name)).then(|| json!({ "pid": 4321, "engine": "gemini", "model": null, "cwd": "D:/w", "status": "idle", "permissions": { "read": "allow", "write": "deny", "execute": "deny", "network": "allow" }, "process_running": true, "has_session": true, "load_session": true }))
+        self.has_worker(name).then(|| json!({ "pid": 4321, "engine": "gemini", "model": null, "cwd": "D:/w", "status": "idle", "permissions": { "read": "allow", "write": "deny", "execute": "deny", "network": "allow" }, "process_running": true, "has_session": true, "load_session": true }))
     }
     fn restart(&self, name: &str) -> Result<Value, String> {
         self.calls.lock().unwrap().push(format!("restart {name}"));
@@ -2294,7 +2292,7 @@ fn adopt_run(r: &Rig, name: &str) -> OpResult {
 }
 
 fn with_acp(r: &Rig, names: &[&str]) -> Arc<FakeAcp> {
-    let a = Arc::new(FakeAcp { names: names.iter().map(|s| s.to_string()).collect(), calls: Mutex::new(vec![]), fail_with: Mutex::new(None), unloaded: Mutex::new(vec![]) });
+    let a = Arc::new(FakeAcp { names: names.iter().map(|s| s.to_string()).collect(), calls: Mutex::new(vec![]), fail_with: Mutex::new(None) });
     r.ops.set_acp(a.clone());
     a
 }
@@ -2431,20 +2429,6 @@ fn acp_移除_交給工作者_被拒照實回_遠端開關關著不做_不是內
     let a2 = with_acp(&r2, &["小葛"]);
     assert_eq!(r2.run("remove", json!({ "name": "小葛" })).detail, CONSENT_OFF);
     assert!(a2.calls.lock().unwrap().is_empty(), "開關關了就不叫工作者");
-}
-
-#[test]
-fn _2479_c2_沒載入的舊筆從手機移除走得到_同名的活視窗優先() {
-    let r = rig(Opt::default());
-    let a = with_acp(&r, &[]);
-    *a.unloaded.lock().unwrap() = vec!["小葛".into(), "目標".into()];
-    let res = r.run("remove", json!({ "name": "小葛" }));
-    assert_eq!(res.status, "ok", "{}", res.detail);
-    assert_eq!(*a.calls.lock().unwrap(), vec!["remove 小葛".to_string()]);
-    // 同名的 Claude 視窗開著：照 Claude 的流程，不動舊筆
-    assert_eq!(r.run("remove", json!({})).detail, UNSUPPORTED);
-    assert_eq!(a.calls.lock().unwrap().len(), 1);
-    assert!(r.terminated().is_empty() && r.launched().is_empty());
 }
 
 #[test]

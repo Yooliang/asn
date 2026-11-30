@@ -61,7 +61,6 @@ export function callBlock(friend, { hasVoice = true } = {}) {
   if (isDisplayOnly(friend)) return '只能顯示，不能通話'
   if (!hasVoice) return '這個畫面沒有語音功能'
   if (friend.status === 'offline') return '夥伴離線，不能通話'
-  if (friend.status === 'needs_rebuild') return '要重新建立，不能通話'
   return ''
 }
 export function canOfferCall(friend, opts = {}) {

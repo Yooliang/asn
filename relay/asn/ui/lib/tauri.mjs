@@ -439,6 +439,7 @@ export const bridgeApi = {
   retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
   retrySysAlert: () => invoke('bridge_retry_sys_alert'),   // 主畫面橫幅「系統告警寄不出去」的重試：橋馬上把寄不出去的告警再寄一次，回傳新的狀態（#2440）
   retryPartnerSync: () => invoke('bridge_retry_partner_sync'),   // 主畫面橫幅「夥伴資料同步不上」的重試：橋馬上再同步一次，回傳新的狀態（#2559）
+  removeKeyless: () => invoke('bridge_remove_keyless'),   // 主畫面橫幅「舊的內建通道夥伴要重新建立」的移除全部舊筆（#2479）
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),

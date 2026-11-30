@@ -8,7 +8,7 @@ use super::acp_config::{load_workers_config, WorkerCfg};
 use super::acp_policy::{describe_acp_request, WorkerError};
 use super::acp_worker::{Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit};
 use super::rpc::RpcError;
-use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent};
+use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
 use crate::bridge::roster::Window;
 use serde_json::Value;
@@ -426,7 +426,6 @@ impl AcpEngine {
             kind: None,
             elevated: false,
             partner_id: None,
-            removable: true,
         }
     }
 
@@ -491,7 +490,7 @@ impl Engine for AcpEngine {
         if conf.workers.is_empty() {
             self.ctx.log(format!("acp: 沒有任何工作者（{}）。範本：ASN 原始碼的 relay/shared/agents.example.json", self.ctx.agents_file.display()));
         }
-        // #2479：缺固定編號鍵的不載入（三個來源都一樣，檔案一個字都不改）；名單上由 unloaded() 列出，請使用者重建
+        // #2479：缺固定編號鍵的不載入（三個來源都一樣，載入時檔案一個字都不改）；主畫面的提示由 keyless() 給
         let keyed: Vec<WorkerCfg> = conf.workers.into_iter().filter(|c| !c.worker_id.is_empty()).collect();
         let mut base_grok = keyed.iter().find(|c| c.roster_engine == "grok" && c.protocol == "acp").cloned();
         for cfg in keyed {
@@ -574,7 +573,8 @@ impl Engine for AcpEngine {
         if !shared.is_empty() {
             self.ctx.log(format!("acp: {} worker_id value(s) shared by more than one worker (files left unchanged)", shared.len()));
         }
-        let skipped = self.unloaded().len();
+        let keyless = self.keyless();
+        let skipped = keyless.removable.len() + keyless.config.len();
         if skipped > 0 {
             self.ctx.log(format!("acp: {skipped} worker(s) without worker_id not loaded (files left unchanged)"));
         }
@@ -584,11 +584,14 @@ impl Engine for AcpEngine {
         self.consume_queue();
     }
 
-    fn unloaded(&self) -> Vec<Window> {
+    fn keyless(&self) -> KeylessList {
         let wd = &self.ctx.work_dir;
-        let (partners, adopted) = (wd.join(super::partner_queue::PARTNERS_FILE), wd.join(ADOPTED_FILE));
-        let loaded = self.workers.lock().unwrap();
-        super::acp_admin::unloaded_windows(&loaded, &self.ctx.agents_file, &partners, &adopted)
+        super::acp_admin::keyless_list(&self.ctx.agents_file, &wd.join(super::partner_queue::PARTNERS_FILE), &wd.join(ADOPTED_FILE))
+    }
+
+    fn remove_keyless(&self) -> Result<(), String> {
+        let wd = &self.ctx.work_dir;
+        super::acp_admin::remove_keyless(&wd.join(super::partner_queue::PARTNERS_FILE), &wd.join(ADOPTED_FILE))
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {
@@ -621,7 +624,6 @@ impl Engine for AcpEngine {
             partners_file: wd.join(super::partner_queue::PARTNERS_FILE),
             adopted_file: wd.join(ADOPTED_FILE),
             renames_file: wd.join(super::acp_renames::RENAMES_FILE),
-            agents_file: self.ctx.agents_file.clone(),
             events: self.ctx.events.clone(),
         }))
     }

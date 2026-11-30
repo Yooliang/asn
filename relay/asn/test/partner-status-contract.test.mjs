@@ -100,7 +100,7 @@ test('標成「外部來源」的別名，橋不能送（送了就該改標成�
 })
 
 test('掃描有抓到東西：數量對得上（掃描規則壞掉不會兩邊都空集合照綠）', () => {
-  assert.deepEqual([...sent.keys()].sort(), ['busy', 'idle', 'limit', 'login-required', 'needs_rebuild', 'quota', 'running', 'stopped', 'waiting'])
+  assert.deepEqual([...sent.keys()].sort(), ['busy', 'idle', 'limit', 'login-required', 'quota', 'running', 'stopped', 'waiting'])
   for (const must of ['login-required', 'quota', 'limit', 'stopped', 'waiting', 'running']) assert.ok(sent.has(must), `要抓到：${must}`)
 })
 

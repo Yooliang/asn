@@ -1185,13 +1185,6 @@ impl PartnerOps {
         if self.is_pi_window(&op.name) {
             return self.execute_pi(op);
         }
-        // #2479：缺固定編號鍵、沒載入的內建通道舊筆不算 has_worker（同名新開要能取代它）；沒有同名的活 Claude 視窗、
-        // 工作者入口認得它（info 有值）才交過去，名單上只開放「移除」。「喚醒」是給離線 Claude 視窗的，不走這裡
-        if op.op != "resume" {
-            if let Some(acp) = self.acp_admin().filter(|a| a.info(&op.name).is_some() && !self.claude_name_taken(&op.name, None)) {
-                return self.execute_acp(op, &*acp);
-            }
-        }
         if op.op == "restart" || op.op == "remove" {
             return failed(UNSUPPORTED);
         }

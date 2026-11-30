@@ -190,6 +190,33 @@ pub fn forget(file: &Path, name: &str) -> Result<(), String> {
     crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))
 }
 
+/// 把名冊裡缺固定編號鍵的舊筆整批刪掉（#2479），回刪掉的名字。只刪欄位齊、缺 `worker_id` 的筆（`read_partners` 讀得出、編號是空的那些），
+/// 其他各筆原樣保留。沒有檔案或沒有舊筆＝不寫檔；檔在但讀不到或讀不懂時不寫、回錯
+pub fn forget_keyless(file: &Path) -> Result<Vec<String>, String> {
+    let t = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(format!("名冊讀不到：{e}")),
+    };
+    let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
+    let arr = v.get_mut("partners").and_then(Value::as_array_mut).ok_or("名冊格式不對")?;
+    let mut gone: Vec<String> = vec![];
+    arr.retain(|e| {
+        let g = |k: &str| e.get(k).and_then(Value::as_str).map(String::from).filter(|s| !s.is_empty());
+        match g("name") {
+            Some(n) if g("profile").is_some() && g("cwd").is_some() && g("worker_id").is_none() => {
+                gone.push(n);
+                false
+            }
+            _ => true,
+        }
+    });
+    if !gone.is_empty() {
+        crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))?;
+    }
+    Ok(gone)
+}
+
 /// 名冊裡某一筆改名（遠端管理「改名」；舊名不分大小寫）：只換名字，profile、工作資料夾、建立時間原樣保留。名冊裡沒有＝錯誤
 pub fn rename(file: &Path, from: &str, to: &str) -> Result<(), String> {
     let t = std::fs::read_to_string(file).map_err(|e| format!("名冊讀不到：{e}"))?;
@@ -252,7 +279,7 @@ pub fn find_outcome(work_dir: &Path, name: &str, since_ms: u64) -> Option<Result
 mod tests {
     use super::*;
     use crate::bridge::engines::acp::AcpEngine;
-    use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, PidBook};
+    use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
     use crate::launch::profiles::Profile;
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -1653,15 +1680,8 @@ mod tests {
         wait_for(|| !seen.lock().unwrap().is_empty()).await;
         assert_eq!(eng.list().await.unwrap().into_iter().map(|w| w.name).collect::<Vec<_>>(), vec!["手寫新".to_string()], "只載入有鍵的那一位");
         assert_eq!(seen.lock().unwrap().len(), 1, "缺鍵的不建驅動");
-        let got: Vec<(String, Option<String>, String)> = eng.unloaded().iter().map(|w| (w.name.clone(), w.status.clone(), w.label().to_string())).collect();
-        let row = |n: &str, e: &str| (n.to_string(), Some("needs_rebuild".to_string()), e.to_string());
-        assert_eq!(got, vec![row("手寫舊", "gemini"), row("開的舊", "grok"), row("接手舊", "grok")]);
-        // 只寫在 agents.json 的移除不了；名單上傳只替這一筆帶 removable:false
-        let unloaded = eng.unloaded();
-        assert_eq!(unloaded.iter().map(|w| w.removable).collect::<Vec<_>>(), vec![false, true, true]);
-        let body = crate::bridge::roster::roster_body(&unloaded, None, Value::Null);
-        let sent: Vec<Option<&Value>> = body["agents"].as_array().unwrap().iter().map(|a| a.get("removable")).collect();
-        assert_eq!(sent, vec![Some(&json!(false)), None, None], "{body}");
+        let want = KeylessList { removable: vec!["開的舊".to_string(), "接手舊".to_string()], config: vec!["手寫舊".to_string()] };
+        assert_eq!(eng.keyless(), want, "名冊裡的可以整批移除，手寫的另列");
         for (f, t) in &files {
             assert_eq!(&std::fs::read_to_string(work.path().join(f)).unwrap(), t, "{f} 原樣");
         }
@@ -1671,34 +1691,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn _2479_c2_未載入舊筆仍算撞名_可移除() {
+    async fn _2479_c2_整批移除舊筆_手寫設定檔與模型紀錄原樣_舊筆不擋手寫名字() {
         let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let env = env_for(cwd.path());
         let files = keyless_files(work.path(), cwd.path());
         let models = work.path().join(crate::bridge::engines::acp_models::MODELS_FILE);
-        std::fs::write(&models, json!({ "version": 1, "models": { "開的舊": "m1", "手寫新": "m2" } }).to_string()).unwrap();
+        let recorded = json!({ "version": 1, "models": { "開的舊": "m1", "手寫新": "m2" } }).to_string();
+        std::fs::write(&models, &recorded).unwrap();
         let (eng, seen, _) = id_engine(work.path(), &env);
         wait_for(|| !seen.lock().unwrap().is_empty()).await;
         let admin = eng.acp_admin().unwrap();
-        for name in ["手寫舊", "開的舊", "接手舊"] {
-            assert!(!admin.has_worker(name), "{name}");
-            assert_eq!(admin.info(name).unwrap()["status"], json!("needs_rebuild"), "{name}");
-            assert_eq!(admin.rename("手寫新", name).unwrap_err(), "已有同名的夥伴，換個名字", "{name}");
-            assert_eq!(admin.rename(name, "別的名字").unwrap_err(), "這位要重新建立，只能移除", "{name}");
-            assert_eq!(admin.restart(name).unwrap_err(), "這位要重新建立，只能移除", "{name}");
-        }
-        let e = admin.remove("手寫舊").unwrap_err();
-        assert!(e.contains("設定檔") && e.contains("重開 ASN"), "{e}");
-        assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), files[0].1, "設定檔不改寫");
-        let removed = json!({ "kind": "acp", "pid": 0, "removed": true });
-        assert_eq!(admin.remove("開的舊").unwrap(), removed);
+        // 舊筆不是工作者：沒有詳情、下指令回一般的「找不到」
+        assert!(!admin.has_worker("開的舊") && admin.info("開的舊").is_none());
+        assert_eq!(admin.remove("開的舊").unwrap_err(), "找不到這個工作者");
+        // 只寫在手寫設定檔的舊筆不算撞名：走到名冊檢查（手寫新不在名冊裡）
+        assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "設定檔裡的名字，請改設定檔");
+        eng.remove_keyless().unwrap();
+        assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec!["手寫舊".to_string()] });
         assert!(read_partners(&work.path().join(PARTNERS_FILE)).is_empty());
-        assert_eq!(json_of(&models)["models"], json!({ "手寫新": "m2" }), "記下的模型只刪這一位的");
-        assert_eq!(std::fs::read_to_string(work.path().join(crate::bridge::engines::acp::ADOPTED_FILE)).unwrap(), files[2].1, "沒按到的不動");
-        assert_eq!(admin.remove("接手舊").unwrap(), removed);
         assert!(crate::bridge::engines::acp_admin::read_adopted(&work.path().join(crate::bridge::engines::acp::ADOPTED_FILE)).is_empty());
-        assert_eq!(eng.unloaded().into_iter().map(|w| w.name).collect::<Vec<_>>(), vec!["手寫舊".to_string()]);
-        assert_eq!(admin.remove("不存在").unwrap_err(), "找不到這個工作者");
+        assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), files[0].1, "設定檔不改寫");
+        assert_eq!(std::fs::read_to_string(&models).unwrap(), recorded, "記下的模型一個字都不動");
         eng.stop();
     }
 
@@ -1709,11 +1722,11 @@ mod tests {
         let file = work.path().join(PARTNERS_FILE);
         std::fs::write(&file, json!({ "version": 1, "partners": [{ "name": "小格", "profile": "grok", "cwd": cwd.path().to_string_lossy() }] }).to_string()).unwrap();
         let (eng, seen, _) = id_engine(work.path(), &env);
-        assert_eq!(eng.unloaded().len(), 1, "前提：舊筆在提示裡");
+        assert_eq!(eng.keyless().removable, vec!["小格".to_string()], "前提：舊筆在提示裡");
         std::fs::write(work.path().join(QUEUE_FILE), format!("{}\n", queue_line("grok", "小格", cwd.path()))).unwrap();
         eng.poll();
         wait_for(|| !seen.lock().unwrap().is_empty()).await;
-        assert!(eng.unloaded().is_empty());
+        assert_eq!(eng.keyless(), KeylessList::default());
         let rows = read_partners(&file);
         assert!(rows.len() == 1 && hex20(&rows[0].3), "{rows:?}");
         eng.stop();
