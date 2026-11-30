@@ -32,6 +32,9 @@ pub(crate) mod stuck_prompt;
 pub(crate) mod awaiting;
 pub mod auto_resume;
 pub mod mux_watch;
+#[cfg(desktop)]
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub mod watch_ledger;
 pub mod mux_heartbeat;
 pub mod mux_round;
 #[cfg(all(feature = "gui", not(test)))]

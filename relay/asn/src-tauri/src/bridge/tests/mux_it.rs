@@ -64,7 +64,8 @@ async fn 事故過了十分鐘還沒通知成功就放棄() {
     assert!(mux_watch::read_notice(&dir).is_none());
 }
 
-use crate::launch::mux_watch::{write_state, Observed, Watch, STATE_FILE};
+use crate::launch::mux_watch::{Observed, Watch, STATE_FILE};
+use crate::launch::watch_ledger::write_state;
 
 const M1: (u32, u64) = (100, 1_000);
 const M2: (u32, u64) = (200, 2_000);

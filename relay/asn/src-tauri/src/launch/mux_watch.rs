@@ -10,6 +10,7 @@
 //! 夥伴程式以當掉類結束碼結束（#2578 S0，見 [`crash_exit_code`]）不算「自己結束」：走同一套事故流程（接回或通知本人）。
 #![cfg(desktop)]
 
+use super::watch_ledger::WatchLedger;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -115,13 +116,16 @@ pub struct Watch {
     /// 確定自己結束的夥伴（名字, 記下的時間）。寄給它們的信馬上退回，不當成還沒接回
     #[serde(default)]
     exited: Vec<(String, u64)>,
-    /// 監看最後一次寫狀態檔的時間（牆上時間、毫秒），只由 [`write_state`] 蓋（#2578 P1a-1）。
+    /// 監看最後一次寫狀態檔的時間（牆上時間、毫秒），只由 [`super::watch_ledger::write_state`] 蓋（#2578 P1a-1）。
     /// 新鮮與否、啟動紀錄的年齡都看它；沒有這一欄（舊版寫的檔）＝不算新鮮
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    watch_at: Option<u64>,
-    /// 上一次 [`write_state`] 寫失敗了（只在記憶體）：寫失敗與恢復各只記一次紀錄
+    pub(super) watch_at: Option<u64>,
+    /// 沒掛共用紀錄時，上一次寫狀態檔失敗了（只在記憶體）：寫失敗與恢復各只記一次紀錄
     #[serde(skip)]
-    write_failing: bool,
+    pub(super) write_failing: bool,
+    /// 和終端服務共用的那一本紀錄（#2578 P1a-2）；掛上之後寫檔經它的鎖。檔裡的 `ledger` 欄由它讀寫，這裡不解
+    #[serde(skip)]
+    pub(super) ledger: Option<std::sync::Arc<WatchLedger>>,
     /// 上一輪就看不到 mux（還沒下結論）
     #[serde(skip)]
     suspect: bool,
@@ -147,6 +151,12 @@ impl Watch {
         }
         w.boot = boot_now;
         w
+    }
+
+    /// 掛上終端服務持有的那一本共用紀錄（#2578 P1a-2）
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    pub fn attach(&mut self, ledger: std::sync::Arc<WatchLedger>) {
+        self.ledger = Some(ledger);
     }
 
     /// 監看上次寫狀態檔距今幾秒（啟動紀錄用，`load` 之後問）：看 `watch_at`，不看檔案時間（#2578 P1a-1）。
@@ -336,30 +346,6 @@ impl Watch {
     }
 }
 
-/// 寫監看狀態檔，全專案只有這一支（#2578 P1a-1，唯一出口）。`watch_at` 一律蓋成 `now_ms`（牆上時間、毫秒）。
-/// 每輪都會呼叫，所以寫失敗只在「成功→失敗」那一次記一行、恢復時再記一行。紀錄只放錯誤種類與系統代碼，不放路徑與內容。
-/// 回這一次記下的那一行（沒記就是 None）
-pub fn write_state(file: &Path, watch: &mut Watch, now_ms: u64) -> Option<String> {
-    watch.watch_at = Some(now_ms);
-    let failed: Option<String> = match serde_json::to_string(&*watch) {
-        // 監看狀態（看過哪些、斷了哪些），掉了下一輪重建：純狀態
-        Ok(t) => crate::settings::atomic::write(file, t.as_bytes(), crate::settings::atomic::STATE)
-            .err()
-            .map(|e| format!("{:?}，系統代碼 {}", e.kind(), e.raw_os_error().map_or_else(|| "無".to_string(), |c| c.to_string()))),
-        Err(e) => Some(format!("內容轉不成文字（{:?}）", e.classify())),
-    };
-    let was_failing = std::mem::replace(&mut watch.write_failing, failed.is_some());
-    let line = match failed {
-        Some(why) if !was_failing => Some(format!("監看狀態檔寫不進去：{why}（恢復前不重複記）")),
-        None if was_failing => Some("監看狀態檔已恢復寫入".to_string()),
-        _ => None,
-    };
-    if let Some(l) = &line {
-        elog!("{l}");
-    }
-    line
-}
-
 /// 橋接核心要知道的名字：這些夥伴現在名單上沒有，但很可能只是共用的終端服務掛了、正在（或等著）接回，
 /// 寄給它們的信先留著、不退回，也先別當成本人關掉而忘掉。
 /// 包含：①事故後還沒接回來的（最久 12 小時）；②監看最近一輪還看到、現在可能剛掛的（狀態檔很新才算；
@@ -526,8 +512,13 @@ pub fn wait_tick(total_ms: u64, step_ms: u64, sleep: &dyn Fn(u64), take: &dyn Fn
 
 static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub fn note_user_quit(work_dir: &Path) {
+pub fn note_user_quit(work_dir: &Path, ledger: Option<&WatchLedger>) {
     QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
+    // 先封存：進行中那一輪的監看寫入不能把檔寫回來（#2578 P1a-2）
+    if let Some(l) = ledger {
+        l.seal();
+    }
+    // 刪檔不靠封存：記憶體版、或取不到終端服務時照樣刪
     if let Some(f) = state_file(work_dir) {
         let _ = std::fs::remove_file(f);
     }
@@ -937,6 +928,7 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
     let spawned = std::thread::Builder::new().name("asn-mux-watch".into()).spawn(move || {
         let file = work_dir.join(STATE_FILE);
         let mut w = Watch::load(&file, super::auto_resume::boot_ms(crate::heartbeat::now_ms()));
+        w.attach(terms.watch_ledger());
         let age = w.written_age(&file, crate::heartbeat::now_ms());
         // 啟動時讀到的上次狀態留一行（#1837）：之後查「新 ASN 有沒有接上舊狀態」有依據
         log_startup_state(&w, age, terms.partner_term_counts());
@@ -993,6 +985,7 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::launch::watch_ledger::write_state;
 
     #[test]
     fn 沒有工作資料夾_不碰目前目錄() {
@@ -1367,7 +1360,7 @@ mod tests {
         w.tick(&obs(Some(M1), &["甲"]), 0);
         write_state(&f, &mut w, 0);
         assert!(f.exists());
-        note_user_quit(d.path());
+        note_user_quit(d.path(), None);
         assert!(!f.exists());
         // 下次啟動：沒有記著的 mux，mux 不在也不算事故
         let mut w2 = Watch::load(&f, None);
@@ -1569,33 +1562,9 @@ mod tests {
         std::fs::write(&blocker, "x").unwrap();
         assert!(write_state(&f, &mut w, 5 * TICK_MS).is_some_and(|l| l.contains("寫不進去")));
         // 回傳的那一行確實寫進紀錄
-        let src = crate::settings::src_scan::prod_source(include_str!("mux_watch.rs").replace("\r\n", "\n"));
-        let body = src.split("pub fn write_state(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        let src = crate::settings::src_scan::prod_source(include_str!("watch_ledger.rs").replace("\r\n", "\n"));
+        let body = src.split("fn put(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(body.contains("if let Some(l) = &line {") && body.contains("elog!(\"{l}\");"), "{body}");
-    }
-
-    /// 監看狀態檔只有一支寫檔函式：別處只能讀它，寫一律走 `write_state`
-    #[test]
-    fn _2578_p1_守門_監看狀態檔只有一支寫檔函式() {
-        use crate::settings::src_scan::{prod_files, strip_comments};
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let files: Vec<(String, String)> = prod_files(&root).into_iter().map(|(rel, prod)| (rel, strip_comments(&prod))).collect();
-        let having = |needle: &str| -> Vec<String> { files.iter().filter(|(_, p)| p.contains(needle)).map(|(r, _)| r.clone()).collect() };
-        let prod = |rel: &str| files.iter().find(|(r, _)| r == rel).map(|(_, p)| p.as_str()).expect("掃得到這支檔");
-        // 檔名只宣告在這一支；別的檔要用常數，用到的只有收發室（只讀）
-        assert_eq!(having("mux-resume.json"), ["launch/mux_watch.rs"]);
-        assert_eq!(having("mux_watch::STATE_FILE"), ["bridge/core/mux_notice.rs"]);
-        let reader = prod("bridge/core/mux_notice.rs");
-        assert!(!reader.contains("atomic::write") && !reader.contains("fs::write"), "收發室只讀");
-        let watch = prod("launch/mux_watch.rs");
-        assert!(!watch.contains("fn save("), "舊的存檔方法不能加回來");
-        assert_eq!(watch.matches("atomic::write(file, ").count(), 1);
-        let body = watch.split("pub fn write_state(").nth(1).unwrap().split("\n}\n").next().unwrap();
-        assert!(body.contains("watch.watch_at = Some(now_ms);") && body.contains("atomic::write(file, "), "{body}");
-        // 一輪裡拿到狀態檔路徑只用來交給它
-        let round = prod("launch/mux_round.rs");
-        assert_eq!(round.matches("ctx.state_file").count(), 3);
-        assert_eq!(round.matches("write_state(ctx.state_file, w, now)").count(), 3);
     }
 
     /// #2578 S0：哪些結束碼算當掉

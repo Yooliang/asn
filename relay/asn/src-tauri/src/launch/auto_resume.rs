@@ -801,7 +801,8 @@ mod tests {
     #[cfg(feature = "gui")]
     #[test]
     fn _1860f_重啟的接回_不改冷卻紀錄() {
-        use super::super::mux_watch::{write_state, Watch, STATE_FILE};
+        use super::super::mux_watch::{Watch, STATE_FILE};
+        use super::super::watch_ledger::write_state;
         let (work, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let file = work.path().join(STATE_FILE);
         let mut w = Watch::default();
