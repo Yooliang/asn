@@ -177,8 +177,8 @@ pub fn forget_held(path: &Path) {
 
 /// 沒有加密前綴的檔升級不了：刪檔和放進記憶體在同一把鎖裡做完（登出、存新值都要先拿同一把鎖，插不進中間）。
 /// 刪之前再讀一次：讀不出來、內容和當初讀到的不同（中途有人寫了新的）、或已經是加密的，都不動、不放記憶體。
-/// 回 true＝真的刪了檔、內容已放進記憶體。`hook` 在「刪檔之後、放進記憶體之前」呼叫（測試用）
-fn drop_stale_plain(path: &Path, raw: &[u8], hook: &dyn Fn()) -> bool {
+/// 回 true＝真的刪了檔、內容已放進記憶體。測試編譯時，放進記憶體之後、放鎖之前會呼叫一次測試掛的檢查
+fn drop_stale_plain(path: &Path, raw: &[u8]) -> bool {
     let _g = lock();
     if raw.starts_with(PREFIX) {
         return false;
@@ -196,9 +196,25 @@ fn drop_stale_plain(path: &Path, raw: &[u8], hook: &dyn Fn()) -> bool {
         elog!("[ASN] 沒有加密前綴的檔刪不掉");
         return false;
     }
-    hook();
     held_put(path, raw);
+    #[cfg(test)]
+    run_hold_hook();
     true
+}
+
+/// 測試專用：每條執行緒各自掛一個檢查，在 drop_stale_plain 放進記憶體之後、放鎖之前執行
+#[cfg(test)]
+thread_local! {
+    static HOLD_HOOK: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn run_hold_hook() {
+    HOLD_HOOK.with(|h| {
+        if let Some(f) = h.borrow().as_ref() {
+            f();
+        }
+    });
 }
 static NODE_KEY_SEAL_LOGGED: AtomicBool = AtomicBool::new(false);
 static LOGIN_SEAL_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -452,7 +468,7 @@ impl SealedLoginStore {
 
 impl TokenStore for SealedLoginStore {
     fn load(&self) -> Result<Option<StoredLogin>, String> {
-        self.load_hooked(&|| {}, &|| {})
+        self.load_hooked(&|| {})
     }
 
     fn save(&self, login: &StoredLogin) -> Result<(), String> {
@@ -485,8 +501,8 @@ impl TokenStore for SealedLoginStore {
 }
 
 impl SealedLoginStore {
-    /// `hook`：換名前再讀之前（見 migrate_plain）；`hold_hook`：移除沒加密的檔之後、放進記憶體之前。都是測試用
-    fn load_hooked(&self, hook: &dyn Fn(), hold_hook: &dyn Fn()) -> Result<Option<StoredLogin>, String> {
+    /// `hook`：換名前再讀之前（見 migrate_plain），測試用
+    fn load_hooked(&self, hook: &dyn Fn()) -> Result<Option<StoredLogin>, String> {
         let raw = match std::fs::read(&self.path) {
             Ok(b) => b,
             // 升級不了而移除了沒加密的舊檔：這次程序用記憶體裡的
@@ -522,7 +538,7 @@ impl SealedLoginStore {
                 Err(e) if is_write_fail(&e) => log_seal_fail(&LOGIN_SEAL_LOGGED, LOGIN_WHAT, &e, OUTCOME_KEPT),
                 Err(e) => {
                     log_seal_fail(&LOGIN_SEAL_LOGGED, LOGIN_WHAT, &e, OUTCOME_DROPPED);
-                    drop_stale_plain(&self.path, &raw, hold_hook);
+                    drop_stale_plain(&self.path, &raw);
                 }
             }
         }
@@ -780,7 +796,7 @@ mod tests {
         std::fs::write(d.path().join("login.bin"), &plain).unwrap();
         let st = store(d.path(), &ks);
         let hook = || remove_tmp_files(d.path());
-        assert!(st.load_hooked(&hook, &|| {}).unwrap().unwrap() == login(), "這次照樣讀得到");
+        assert!(st.load_hooked(&hook).unwrap().unwrap() == login(), "這次照樣讀得到");
         assert_eq!(std::fs::read(d.path().join("login.bin")).unwrap(), plain, "寫檔失敗：舊檔還在、內容不變");
         assert_eq!(files(d.path()), vec!["login.bin"], "沒有暫存檔");
         assert!(held_get(&st.path).is_none(), "舊檔還在，不用放記憶體");
@@ -795,64 +811,62 @@ mod tests {
         TIMING_QUEUE.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// 一輪時序的結果。序號從 1 開始遞增，0 表示沒記到
+    /// 一輪時序的結果
     struct Interleaved {
         st: SealedLoginStore,
-        /// 另一條執行緒的動作（登出或存新值）在「檔已刪、還沒放進記憶體」的空檔裡就做完了嗎
-        done_in_hook: bool,
-        /// 空檔結束（接著就是放進記憶體）時的序號
-        hook_end_at: usize,
-        /// 另一條執行緒的動作完成時的序號
-        act_done_at: usize,
+        /// 檢查點執行的那一刻，記憶體裡已經有這個檔的內容嗎
+        held_at_hook: bool,
+        /// 檢查點通知另一條執行緒之後，它在檢查點結束前就做完了嗎
+        done_before_hook_end: bool,
         /// 這一輪載入的結果是不是「已登入」
         loaded_login: bool,
     }
 
-    /// 跑一次「加密失敗、移除舊檔」。在「檔已刪、還沒放進記憶體」的空檔裡，通知另一條執行緒做 `act`，
-    /// 再等它做完的訊號（最多 2 秒，只是上限）：鎖握得住，它被擋著、等到逾時；鎖提早放掉，它馬上做完、訊號立刻到
+    /// 跑一次「加密失敗、移除舊檔」。檢查點在放進記憶體之後、放鎖之前（仍在鎖內）：
+    /// (一) 記下此刻記憶體裡是否已有內容；(二) 通知另一條執行緒做 `act`，再等它做完的訊號（最多 2 秒，只是上限）：
+    /// 鎖握得住，它被擋著、一定等到逾時；鎖提早放掉，它馬上做完、訊號立刻到
     fn load_with_interleaved(d: &Path, act: impl FnOnce(SealedLoginStore) + Send) -> Interleaved {
         let broken = Strict::default();
         broken.fail_seal.store(true, Ordering::SeqCst);
         std::fs::write(d.join("login.bin"), encode_login(&login())).unwrap();
         let st = store(d, &broken);
         let other = store(d, &Strict::default());
-        let tick = AtomicUsize::new(1);
-        let hook_end_at = AtomicUsize::new(0);
-        let act_done_at = AtomicUsize::new(0);
         let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
         let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
-        let done_in_hook = AtomicBool::new(false);
+        let held_at_hook = Arc::new(AtomicBool::new(false));
+        let done_before_hook_end = Arc::new(AtomicBool::new(false));
         let mut loaded_login = false;
-        let (tick_r, act_done_r) = (&tick, &act_done_at);
         std::thread::scope(|s| {
             s.spawn(move || {
                 go_rx.recv().unwrap();
                 act(other);
-                act_done_r.store(tick_r.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst);
                 let _ = done_tx.send(());
             });
-            let hold = || {
-                go_tx.send(()).unwrap();
-                done_in_hook.store(done_rx.recv_timeout(std::time::Duration::from_secs(2)).is_ok(), Ordering::SeqCst);
-                hook_end_at.store(tick.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst);
-            };
-            loaded_login = st.load_hooked(&|| {}, &hold).unwrap().map(|l| l == login()).unwrap_or(false);
+            let path = st.path.clone();
+            let (held_w, done_w) = (held_at_hook.clone(), done_before_hook_end.clone());
+            HOLD_HOOK.with(|h| {
+                *h.borrow_mut() = Some(Box::new(move || {
+                    held_w.store(held_get(&path).is_some(), Ordering::SeqCst);
+                    go_tx.send(()).unwrap();
+                    done_w.store(done_rx.recv_timeout(std::time::Duration::from_secs(2)).is_ok(), Ordering::SeqCst);
+                }));
+            });
+            loaded_login = st.load().unwrap().map(|l| l == login()).unwrap_or(false);
+            HOLD_HOOK.with(|h| *h.borrow_mut() = None);
         });
         Interleaved {
             st,
-            done_in_hook: done_in_hook.load(Ordering::SeqCst),
-            hook_end_at: hook_end_at.load(Ordering::SeqCst),
-            act_done_at: act_done_at.load(Ordering::SeqCst),
+            held_at_hook: held_at_hook.load(Ordering::SeqCst),
+            done_before_hook_end: done_before_hook_end.load(Ordering::SeqCst),
             loaded_login,
         }
     }
 
-    /// 兩支共同的判斷：空檔裡另一條的動作被擋住、要等這一輪放掉鎖之後才做完
+    /// 兩支共同的判斷：放鎖前記憶體已有內容，而且另一條的動作在放鎖前進不來
     fn assert_blocked_until_after_hold(r: &Interleaved) {
         assert!(r.loaded_login, "這一輪載入應該讀得到登入資料");
-        assert!(!r.done_in_hook, "刪檔到放進記憶體之間，另一條的動作不該做得進來（鎖被放掉了）");
-        assert!(r.hook_end_at != 0 && r.act_done_at != 0, "序號沒記到");
-        assert!(r.hook_end_at < r.act_done_at, "順序不對：另一條的動作比放進記憶體還早完成（鎖被放掉了）");
+        assert!(r.held_at_hook, "第一項不成立：放鎖之前，記憶體裡還沒有放進內容（放進記憶體被挪到鎖外了）");
+        assert!(!r.done_before_hook_end, "第二項不成立：放鎖之前，另一條的動作就做完了（鎖沒握到放進記憶體之後）");
     }
 
     #[test]
@@ -883,23 +897,23 @@ mod tests {
         // 讀檔失敗（路徑是個資料夾）：不刪、不放
         let dir_as_file = d.path().join("a.key");
         std::fs::create_dir(&dir_as_file).unwrap();
-        assert!(!drop_stale_plain(&dir_as_file, b"OLD-PLAIN", &|| {}));
+        assert!(!drop_stale_plain(&dir_as_file, b"OLD-PLAIN"));
         assert!(dir_as_file.is_dir(), "沒動它");
         assert!(held_get(&dir_as_file).is_none());
         // 檔案不見了：不放
         let gone = d.path().join("b.key");
-        assert!(!drop_stale_plain(&gone, b"OLD-PLAIN", &|| {}));
+        assert!(!drop_stale_plain(&gone, b"OLD-PLAIN"));
         assert!(held_get(&gone).is_none());
         // 檔案同時被換成別的內容：不刪、不放
         let swapped = d.path().join("c.key");
         std::fs::write(&swapped, b"NEWER-PLAIN").unwrap();
-        assert!(!drop_stale_plain(&swapped, b"OLD-PLAIN", &|| {}));
+        assert!(!drop_stale_plain(&swapped, b"OLD-PLAIN"));
         assert_eq!(std::fs::read(&swapped).unwrap(), b"NEWER-PLAIN", "較新的內容還在");
         assert!(held_get(&swapped).is_none());
         // 內容一樣才刪、才放
         let same = d.path().join("d.key");
         std::fs::write(&same, b"OLD-PLAIN").unwrap();
-        assert!(drop_stale_plain(&same, b"OLD-PLAIN", &|| {}));
+        assert!(drop_stale_plain(&same, b"OLD-PLAIN"));
         assert!(!same.exists());
         assert_eq!(held_get(&same).unwrap(), b"OLD-PLAIN");
         forget_held(&same);
@@ -1044,7 +1058,7 @@ mod tests {
             out.extend(ks.seal(LOGIN_AAD, &encode_login(&newer)).unwrap());
             std::fs::write(d.path().join("login.bin"), out).unwrap();
         };
-        assert!(st.load_hooked(&hook, &|| {}).unwrap().unwrap() == newer);
+        assert!(st.load_hooked(&hook).unwrap().unwrap() == newer);
         assert!(st.load().unwrap().unwrap() == newer, "檔案是較新的那份");
         assert_eq!(files(d.path()), vec!["login.bin"]);
     }
@@ -1126,7 +1140,7 @@ mod tests {
         let mut body = PREFIX.to_vec();
         body.extend(b"cannot-open");
         std::fs::write(&sealed, &body).unwrap();
-        assert!(!drop_stale_plain(&sealed, &body, &|| {}));
+        assert!(!drop_stale_plain(&sealed, &body));
         assert_eq!(std::fs::read(&sealed).unwrap(), body, "已加密的檔原封不動");
         // 節點金鑰：加密格式但解不開（含加密壞掉的情況）
         let ks = Strict::default();
