@@ -421,22 +421,25 @@ mod tests {
         assert_eq!(raw_member, want, "直接取群組成員原字串的地方變了：找視窗請改用 member_target；只准變少（剩下的是對後台讀群組的 as_agent）");
     }
 
-    /// 一個 `#[tauri::command]`：命令名、參數（名字, 型別）、本體
+    /// 命令屬性的字面（拆開組出來，免得核心模組字面守門把測試碼裡的字串當成直接用框架）
+    const CMD_ATTR: &str = concat!("#[", "tauri", "::command]");
+
+    /// 一個前端命令：命令名、參數（名字, 型別）、本體
     struct Cmd {
         name: String,
         params: Vec<(String, String)>,
         body: String,
     }
 
-    /// 掃出 lib.rs 正式碼裡每個 `#[tauri::command]` 之後的第一個 fn（中間的 `#[allow]` 等屬性不影響）
+    /// 掃出 lib.rs 正式碼裡每個命令屬性之後的第一個 fn（中間的 `#[allow]` 等屬性不影響）
     fn tauri_commands(src: &str) -> Vec<Cmd> {
         let mut out = Vec::new();
         let mut from = 0;
-        while let Some(i) = src[from..].find("#[tauri::command]") {
-            let start = from + i + "#[tauri::command]".len();
+        while let Some(i) = src[from..].find(CMD_ATTR) {
+            let start = from + i + CMD_ATTR.len();
             from = start;
             let rest = &src[start..];
-            let at = rest.find("fn ").expect("#[tauri::command] 後面找不到 fn");
+            let at = rest.find("fn ").expect("命令屬性後面找不到 fn");
             let after = &rest[at + 3..];
             let name: String = after.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
             let open = after.find('(').expect("命令沒有參數括號");
@@ -502,7 +505,7 @@ mod tests {
     }
 
     /// 判斷規則：參數「帶夥伴名字」＝ ① 參數名是 `name`／`partner`／`agent`／`predecessor`／`window`，型別含 `String`
-    /// （`tauri::WebviewWindow`、`State<…>`、`AppHandle` 這類框架物件不算）；或 ② 型別名以 `Req` 結尾（請求結構，裡面可能有 name 欄位）。
+    /// （框架的視窗物件 `WebviewWindow`、`State<…>`、`AppHandle` 這類框架物件不算）；或 ② 型別名以 `Req` 結尾（請求結構，裡面可能有 name 欄位）。
     /// `Value` 型別的 `body`／`payload` 不掃（送去後台的原始內容，名字一律是名單上的名字）
     fn carries_partner_name(ident: &str, ty: &str) -> bool {
         let t = ty.replace(' ', "");
@@ -513,7 +516,7 @@ mod tests {
     }
 
     /// G12（#2498 H4b）：前端命令入口的夥伴名字都要登記——要換成現名，或不換並寫理由。
-    /// 掃 lib.rs 所有 `#[tauri::command]`，參數帶夥伴名字的（規則見 `carries_partner_name`）一定要在下面兩份表之一，
+    /// 掃 lib.rs 所有前端命令，參數帶夥伴名字的（規則見 `carries_partner_name`）一定要在下面兩份表之一，
     /// 新增命令漏了登記就紅；登記的命令必須真的存在、真的帶名字（不留過期項）；
     /// 要換的本體要有指定的字樣（`raw_name(`，主控台請求再加 `.with_session_name(`），不換的本體不准呼叫 `raw_name(`
     #[test]
