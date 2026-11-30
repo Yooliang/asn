@@ -177,7 +177,7 @@ fn _2479_c1_ingest_不寫任何檔() {
     let banned = ["fs::", "File::", "OpenOptions", "atomic::", "save_if_dirty", "::load(", "retry_load"];
     let control = source(include_str!("../../sessions.rs"));
     assert!(control.contains("fs::") && control.contains("atomic::") && control.contains("save_if_dirty"), "前提：這些字樣抓得到讀寫檔");
-    for file in [include_str!("../../bind.rs"), include_str!("../settle.rs"), include_str!("../notes.rs"), include_str!("../../directory.rs")] {
+    for file in [include_str!("../../bind.rs"), include_str!("../settle.rs"), include_str!("../notes.rs"), include_str!("../verdict.rs"), include_str!("../../directory.rs")] {
         let text = source(file);
         for word in banned {
             assert!(!text.contains(word), "寫入口不讀寫檔：{word}");

@@ -1,8 +1,9 @@
 //! #2479 C1b：綁定。世代在 `tests/generation.rs`，清理、事件與守門在 `tests/cleanup.rs`，
-//! 接替宣告與「確定新的」在 `tests/successor.rs`。
+//! 接替宣告與「確定新的」在 `tests/successor.rs`，後台判定與查詢（C1c）在 `tests/verdict.rs`。
 mod cleanup;
 mod generation;
 mod successor;
+mod verdict;
 
 use super::*;
 use crate::partner::directory::LoadState;
