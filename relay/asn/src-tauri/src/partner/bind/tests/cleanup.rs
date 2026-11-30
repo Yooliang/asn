@@ -26,8 +26,9 @@ fn _2479_c1_保留180天_無鍵列不留_在線不清_離線時間不更新() {
     assert_eq!(dir.row(&keyed).process, Some(proc(1)), "離線列的鍵保留");
     dir.go(1_000 + KEEP_MS - 1, Vec::new());
     assert_eq!(dir.owner(S1), Some(keyed.clone()));
-    dir.go(2_000 + KEEP_MS - 1, Vec::new());
+    dir.go(1_000 + KEEP_MS, Vec::new());
     assert_eq!(dir.owner(S1), None, "對話滿 180 天沒看到");
+    dir.go(2_000 + KEEP_MS - 1, Vec::new());
     assert!(dir.d.get(&keyed).is_some(), "列還差一毫秒");
     dir.go(2_000 + KEEP_MS, Vec::new());
     assert!(dir.d.get(&keyed).is_none() && dir.d.get(&worker).is_none());
