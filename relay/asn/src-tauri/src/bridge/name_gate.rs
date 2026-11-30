@@ -282,12 +282,15 @@ mod tests {
         assert!(fn_body("launch/resume_name.rs", "pub(crate) fn apply_to_args(").contains("is_compliant("), "apply_to_args 要自己驗名字");
     }
 
-    /// G7：名字對照表只有一個寫入口：`Core::replace_name_map`（core/names.rs）整份換，再經 `set_names` 給 `PartnerOps` 的副本
+    /// G7：名字對照表只有一個寫入口：`Core::replace_name_map`（core/names.rs）整份換。
+    /// 表是 Core、`PartnerOps`、`Manager` 共用的同一份（H4a），沒有副本，所以只有 core/names.rs 出現「寫鎖」；
+    /// 別處（partner_ops、lib.rs 的本機視窗清單）只讀，partner_ops 只准 `share_names` 換成 Core 那一份。
+    /// 這支只是第二道：第一道是型別——`SharedNames::write` 只開放給 `bridge::core`（core/shared_names.rs），別處編譯不過
     #[test]
     fn 守門_對照表只有一個寫入口() {
-        let got = counts(&["replace_name_map(", "name_map.replace(", "set_names("]);
-        let want = expect(&[("bridge/core/names.rs", 4), ("bridge/partner_ops.rs", 1), ("bridge/partner_ops/compact.rs", 1)]);
-        assert_eq!(got, want, "對照表的寫入處變了：只准 core/names.rs 的 replace_name_map 寫，partner_ops 只收 set_names 的快照");
+        let got = counts(&["replace_name_map(", "name_map.write(", "names.write(", "names_arc().write("]);
+        let want = expect(&[("bridge/core/names.rs", 4)]);
+        assert_eq!(got, want, "對照表的寫入處變了：只准 core/names.rs 的 replace_name_map 寫；其他地方只讀共用的那一份");
     }
 
     /// G8（#2498 3c-2）：「同一個視窗一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵只准經 `lock_key`，

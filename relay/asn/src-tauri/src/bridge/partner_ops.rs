@@ -447,9 +447,10 @@ pub(crate) struct PartnerOps {
     dirs: OpsDirs,
     /// (視窗名, pid) 是收發室視窗或 ASN 自己的視窗就回 true
     protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync>,
-    /// 名字對照表的快照（副本）：只由 Core 每輪重算之後經 `set_names` 整份換掉（#2498 3b-3）。
-    /// 手機傳來的是名單上的名字（開關打開後是 ASN 用的名字），找視窗時靠它對回現名；空表＝照現名比
-    names: Mutex<super::name_map::NameMap>,
+    /// 名字對照表：跟 Core、Manager 共用的同一份（#2498 H4a；以前是 Core 每輪給的副本），這裡只讀、不寫。
+    /// 手機傳來的是名單上的名字（開關打開後是 ASN 用的名字），找視窗時靠它對回現名；空表＝照現名比。
+    /// 外層 Mutex 只為了「接上 Core 時換成它那一份」（`share_names`），沒接上就是自己的空表
+    names: Mutex<super::name_map::SharedNames>,
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<HashSet<String>>,
@@ -527,13 +528,19 @@ impl PartnerOps {
         })
     }
 
-    /// 換上這一輪的名字對照（唯一的寫入口；只給 `Core::replace_name_map` 與 `Core::set_partner_ops` 用）
-    pub(crate) fn set_names(&self, m: super::name_map::NameMap) {
-        *self.names.lock().unwrap_or_else(|e| e.into_inner()) = m;
+    /// 改讀 Core 那一份對照表（只換讀的是哪一份，不寫入內容；寫入只在 Core 的 `replace_name_map`）
+    pub(crate) fn share_names(&self, shared: super::name_map::SharedNames) {
+        *self.names.lock().unwrap_or_else(|e| e.into_inner()) = shared;
     }
 
-    fn names(&self) -> super::name_map::NameMap {
+    /// 共用的那一份對照表（Arc，不是內容）
+    pub(crate) fn names_arc(&self) -> super::name_map::SharedNames {
         self.names.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 這一刻的對照內容，只在一次查詢裡短暫用（不存起來，所以不會過期）
+    fn names(&self) -> super::name_map::NameMap {
+        super::name_map::read_names(&self.names_arc()).clone()
     }
 
     /// 「同一個視窗一次一件」與「換班等前任」共用的鍵：以「找到的視窗身分」為準（#2498 第 10 項）。
@@ -1496,7 +1503,8 @@ impl PartnerOps {
         // 終端狀態（已登記／暫時接不回／確定不在）和聊天頁的按鈕同一份資料：查得到狀態時，「開啟方式」也只照它說，
         // 已登記／暫時接不回算 ASN 開的；確定不在照程序祖先鏈（#2424）。沒有終端狀態可看、或這位的視窗不在終端服務裡：不放「終端」列
         #[cfg(desktop)]
-        let term = crate::launch::term::partner_term_state_of(&t.name);
+        // 終端對照表的標題記的是 ASN 用的名字（H2）；`t.name` 是 sessions 檔裡的現名，要先換算才對得上（H4a）
+        let term = crate::launch::term::partner_term_state_of(&self.names().effective_of_raw(&t.name));
         #[cfg(not(desktop))]
         let term: Option<()> = None;
         #[cfg(desktop)]
@@ -2139,3 +2147,11 @@ mod handoff_wait;
 
 #[cfg(test)]
 mod tests;
+
+/// 測試用：直接把共用對照表的內容換成 `m`（正式碼只有 Core 的 `replace_name_map` 寫；這裡讓既有測試不用起 Core）
+#[cfg(test)]
+impl PartnerOps {
+    pub(crate) fn set_names(&self, m: super::name_map::NameMap) {
+        *self.names_arc().test_write() = m;
+    }
+}

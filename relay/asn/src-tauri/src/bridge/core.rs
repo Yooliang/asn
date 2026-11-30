@@ -46,6 +46,8 @@ mod roster_notice;
 pub mod sys_alert;
 mod name_notice;
 mod names;
+mod shared_names;
+pub use shared_names::SharedNames;
 
 /// 後台節點信箱一次最多回幾封（與 asn_relay_inbox 的 limit 一致）
 const INBOX_PAGE: usize = 50;
@@ -435,7 +437,8 @@ pub struct Core {
     /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
     /// ASN 用的名字 ↔ 視窗現名的對照（#2498 3b-1）；只由 `replace_name_map` 寫，讀不到照原名
-    name_map: super::name_map::NameMap,
+    /// 同一份由 `Manager`（本機視窗清單）與 `PartnerOps` 共用（#2498 H4a），沒有副本
+    name_map: super::name_map::SharedNames,
     /// 名字對照檔上一次寫失敗的原因（#2498 3b-2）；同一個原因只記一次 log，寫成功就清掉
     name_files_err: Option<String>,
     /// 名單顯示開關（正式值固定來自 `name_gate::display_effective`，測試可注入）；關著時 `name_map` 是空的
@@ -813,8 +816,8 @@ impl Core {
         if let Some(a) = self.engines.as_ref().and_then(|e| e.acp_admin()) {
             p.set_acp(a);
         }
+        p.share_names(self.name_map.clone());
         self.partner_ops = Some(p);
-        self.publish_names();
     }
 
     /// 接上遠端開視窗（第三段）。沒接＝名單回報 launcher 送 null、不處理 launch_pending
