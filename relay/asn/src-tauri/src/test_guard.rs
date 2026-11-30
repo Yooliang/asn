@@ -331,6 +331,7 @@ mod tests {
         ("src/settings/mod.rs", "FAIL_WRITE", Hook::Inject, "只取代 put_text 裡 atomic::write 的結果，錯誤轉白話照正式版（#2435）"),
         ("src/settings/mod.rs", "PEEK_LOGS", Hook::Record, "在 peek_log 通過節流判斷之後才加一，節流不看它（#2435）"),
         ("src/settings/mod.rs", "PEEK_CLOCK_SKEW", Hook::Inject, "只取代 peek_now() 的「現在」，60 秒節流判斷照正式版（#2435）"),
+        ("src/secret_file.rs", "HOLD_HOOK", Hook::Record, "只在 drop_stale_plain 放進記憶體之後、放鎖之前呼叫測試掛的檢查，讓測試在這個時間點看記憶體、叫另一條執行緒來搶鎖；沒有回傳值，正式版的條件與順序都不讀它（#2611）"),
     ];
 
     /// 檔案文字裡每個 `#[cfg(test)]` 緊接 `thread_local!` 區塊宣告的變數名
