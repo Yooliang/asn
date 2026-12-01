@@ -69,9 +69,12 @@ impl Core {
             self.just_closed.mark(n, now);
             release_opening_of(&self.known, n);
             self.known.forget(n);
-            self.seen_run.remove(n);
-            self.missing.remove(n);
-            self.awaiting.remove(n);
+            // 關掉的那一位（目錄裡同一個位址的）不用再追、也不再替它留信
+            for id in self.partners_seen(n) {
+                self.seen_run.remove(&id);
+                self.missing.remove(&id);
+                self.awaiting.remove(&id);
+            }
         }
         self.save_known_now(now);
     }

@@ -1635,8 +1635,13 @@ fn notice_bodies(h: &H) -> Vec<String> {
     h.fr.sent().iter().map(|s| s["body"].as_str().unwrap_or("").to_string()).collect()
 }
 
-/// 模擬「重開後」：存檔裡有這些視窗名，然後用同一個工作資料夾重新起一個核心
+/// 模擬「重開後」：存檔裡有這些視窗名（夥伴目錄也有它們的紀錄），然後用同一個工作資料夾重新起一個核心
 async fn restart_with_known(h: &mut H, known_names: &[&str], now: u64) {
+    // 升級後的實際情形：認得夥伴的存檔裡有的視窗，夥伴目錄裡也有它的離線紀錄（目錄已經認得的不動）
+    for (i, n) in known_names.iter().enumerate() {
+        let session = format!("0ff11e00-0000-4000-8000-{i:012}");
+        h.core.test_know_offline(super::roster::Window::claude(n, Some("idle".into()), "", 0, 0, Some(session)));
+    }
     let mut k = super::known::Known::default();
     for n in known_names {
         k.touch(n, "claude", now - 1000);
@@ -1725,6 +1730,38 @@ async fn 關機時視窗比收發室早結束_名字還在存檔裡_重開後信
     h.core.refresh_roster(T0 + 700_000).await;
     h.core.pull("test", T0 + 701_000).await;
     assert_eq!(h.said().len(), 1, "接回來送出");
+}
+
+/// #2479：收件位址直接寫代號、那一位重開後還沒接回來，信一樣先留著
+#[tokio::test]
+async fn _2479_寄給代號的信_那一位重開後還沒接回來_先留著_接回來就送() {
+    let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
+    let to = h.core.test_member("T-丙").id.to_string();
+    std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
+    h.fr.put(mail(1, json!({"to_agent": to})));
+    h.core.pull("test", T0 + 1_000).await;
+    assert!(h.fr.acked().is_empty() && h.said().is_empty(), "它還沒回來：先留著：{:?}", notice_bodies(&h));
+    // 同一個程序回到名單上：同一個代號
+    put_session(h.sessions.path(), 5001, "T-丙", "idle", 50);
+    h.core.refresh_roster(T0 + 600_000).await;
+    h.core.pull("test", T0 + 601_000).await;
+    assert_eq!(h.said().len(), 1, "接回來送出");
+}
+
+/// #2479：同名換了一位（新代號）接上之後又不見，舊那一位滿 5 分鐘不能把存檔裡的名字拿掉
+#[tokio::test]
+async fn _2479_同名換一位接上_舊的那位滿_5_分鐘_不把名字從存檔拿掉() {
+    let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
+    std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
+    h.core.refresh_roster(T0 + 1_000).await;
+    put_session(h.sessions.path(), 5009, "T-丙", "idle", 50);
+    h.core.refresh_roster(T0 + 2_000).await;
+    std::fs::remove_file(h.sessions.path().join("5009.json")).unwrap();
+    h.core.refresh_roster(T0 + 4 * 60_000).await;
+    h.core.refresh_roster(T0 + 6 * 60_000).await;
+    let saved = super::known::Known::load(&h.work.path().join(super::known::KNOWN_FILE), T0 + 6 * 60_000);
+    assert!(saved.contains("T-丙"), "新的那一位才不見 2 分鐘");
 }
 
 #[tokio::test]

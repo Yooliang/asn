@@ -24,7 +24,7 @@
   },
   "R4": {
    "relay/asn/src-tauri/src/bridge/compact.rs": 4,
-   "relay/asn/src-tauri/src/bridge/core.rs": 18,
+   "relay/asn/src-tauri/src/bridge/core.rs": 15,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/misroute.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/outbox.rs": 4,

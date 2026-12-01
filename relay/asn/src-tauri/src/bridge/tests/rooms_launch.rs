@@ -1567,12 +1567,7 @@ async fn 群組_一輪只交一封_同一視窗連來兩則_第一則做完才�
 #[tokio::test]
 async fn 群組_同房等接回的那位不動_其他在線成員照常轉交() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    let mut k = crate::bridge::known::Known::default();
-    k.touch("T-乙", "claude", T0 - 1000);
-    k.touch("T-丙", "claude", T0 - 1000);
-    k.save_if_dirty(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 - 1000).unwrap();
-    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
-    h.core.refresh_roster(T0).await;
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
     set_rooms(
         &h,
         vec![room(
@@ -1592,12 +1587,7 @@ async fn 群組_同房等接回的那位不動_其他在線成員照常轉交() 
 #[tokio::test]
 async fn 群組_重開後被點名的夥伴還沒接回來_游標不前進_接回來才轉交() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    let mut k = crate::bridge::known::Known::default();
-    k.touch("T-乙", "claude", T0 - 1000);
-    k.touch("T-丙", "claude", T0 - 1000);
-    k.save_if_dirty(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 - 1000).unwrap();
-    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
-    h.core.refresh_roster(T0).await;
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
     set_rooms(
         &h,
         vec![room(vec![rmsg(2, json!({"forMe": {"T-丙": true}}))], json!([{"member": "T~T-丙", "read_seq": 1}]))],
@@ -1616,12 +1606,7 @@ async fn 群組_重開後被點名的夥伴還沒接回來_游標不前進_接�
 #[tokio::test]
 async fn 群組順位_排隊的訊息遇到對方還在等接回_超過_120_次也不放棄_接回來就轉交() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    let mut k = crate::bridge::known::Known::default();
-    k.touch("T-乙", "claude", T0 - 1000);
-    k.touch("T-丙", "claude", T0 - 1000);
-    k.save_if_dirty(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 - 1000).unwrap();
-    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
-    h.core.refresh_roster(T0).await;
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
     set_rooms(
         &h,
         vec![room(
@@ -1649,12 +1634,7 @@ async fn 群組順位_排隊的訊息遇到對方還在等接回_超過_120_次�
 #[tokio::test]
 async fn 群組順位_等接回逾_12_小時還沒回來_排隊的訊息才放掉() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    let mut k = crate::bridge::known::Known::default();
-    k.touch("T-乙", "claude", T0 - 1000);
-    k.touch("T-丙", "claude", T0 - 1000);
-    k.save_if_dirty(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 - 1000).unwrap();
-    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
-    h.core.refresh_roster(T0).await;
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
     set_rooms(
         &h,
         vec![room(

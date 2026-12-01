@@ -232,18 +232,10 @@ impl Core {
         (self.table_key(&ch.old, prev_good.as_deref()), self.table_key(&ch.new, cur_good.as_deref()))
     }
 
-    /// 以名字為鍵的記憶體表：搬還是清（決定與理由見 PR 說明的小表）
+    /// 以名字為鍵的記憶體表：改名時要跟著搬的
     fn move_name_tables(&mut self, old: &str, new: &str) {
-        // 搬：看過的視窗名（這次跑著的期間）。舊名留著會讓「不見滿 5 分鐘」的計時白算、也讓舊名被當成「還在等接回」
-        if self.seen_run.remove(old) {
-            self.seen_run.insert(new.to_string());
-        }
-        // 清：消失計時只對「不見了」的名字有意義，這個視窗還在
-        self.missing.remove(old);
-        // 清：先留著等接回的信是記在舊名底下的（寄給舊名的信）。視窗還在、只是換名，舊名已不存在；
-        // 這些信還在後台信箱沒 ack，下次拉信時會照規則退回（說找不到舊名），不會被默默吞掉，也不會被送到沒被指名的新名
-        self.awaiting.remove(old);
-        // 終端服務監看的三張名單以夥伴代號為鍵，改名不用動
+        // 看過的夥伴、消失計時、先留著等接回的信、終端服務監看的三張名單都以夥伴代號為鍵，改名不用動
+        // （寄給舊名的信：目錄裡沒有人叫舊名了，下次拉信照規則退回，不會被送到沒被指名的新名）
         // 搬：剛關掉的記號（關這個視窗的意圖不因改名消失）
         self.just_closed.rename(old, new);
     }
@@ -299,11 +291,11 @@ impl Core {
         self.title_names = f;
     }
 
-    /// 在各張以名字為鍵的表裡都種一筆這個名字（測試用，驗改名後各表是搬還是清）
+    /// 在各張表裡都種一筆這位夥伴（測試用，驗改名後各表是搬、清還是不動）
     pub(in crate::bridge) fn plant_name_tables(&mut self, name: &str, now: u64) {
-        self.missing.insert(name.to_string(), now);
-        self.awaiting.entry(name.to_string()).or_default().insert("00000000-0000-0000-0000-0000000000aa".into());
         if let Some(id) = self.partner_at(name) {
+            self.missing.insert(id.clone(), now);
+            self.awaiting.entry(id.clone()).or_default().insert("00000000-0000-0000-0000-0000000000aa".into());
             self.mux_pending.insert(id.clone());
             self.mux_lost.insert(id.clone());
             self.mux_exited.insert(id);
@@ -336,9 +328,9 @@ impl Core {
         };
         NameTables {
             known: sorted(self.known.entries().into_iter().map(|e| e.name).collect()),
-            seen_run: sorted(self.seen_run.iter().cloned().collect()),
-            missing: sorted(self.missing.keys().cloned().collect()),
-            awaiting: sorted(self.awaiting.keys().cloned().collect()),
+            seen_run: sorted(self.seen_run.iter().map(|id| self.shown_of(id)).collect()),
+            missing: sorted(self.missing.keys().map(|id| self.shown_of(id)).collect()),
+            awaiting: sorted(self.awaiting.keys().map(|id| self.shown_of(id)).collect()),
             mux_pending: sorted(self.mux_pending.iter().map(|id| self.shown_of(id)).collect()),
             mux_lost: sorted(self.mux_lost.iter().map(|id| self.shown_of(id)).collect()),
             mux_exited: sorted(self.mux_exited.iter().map(|id| self.shown_of(id)).collect()),

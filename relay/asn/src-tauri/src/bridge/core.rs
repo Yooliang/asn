@@ -589,14 +589,14 @@ pub struct Core {
     /// #767：查一個視窗程序是不是 ASN 開的、原本的權限（測試沒有這個）。查過的編號不重查
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
-    /// 這一次收發室跑著的期間看過的視窗名
-    seen_run: HashSet<String>,
-    /// 從名單消失的視窗：名字 → 第一次發現不見的時間；消失超過 FORGET_AFTER_MS 才從 known 拿掉（見該常數）
-    missing: HashMap<String, u64>,
+    /// 這一次收發室跑著的期間看過的夥伴
+    seen_run: HashSet<PartnerId>,
+    /// 從名單消失的夥伴 → 第一次發現不見的時間；消失超過 FORGET_AFTER_MS 才把它的名字從 known 拿掉（見該常數）
+    missing: HashMap<PartnerId, u64>,
     /// 收發室這次起來的時間（毫秒）：等夥伴接回來的寬限期從這裡算
     started_at: u64,
-    /// 正在等接回的夥伴：名字 → 先留著的信編號（每個夥伴最多 AWAIT_MAIL_MAX 封）
-    awaiting: HashMap<String, HashSet<MailId>>,
+    /// 正在等接回的夥伴 → 先留著的信編號（每個夥伴最多 AWAIT_MAIL_MAX 封）
+    awaiting: HashMap<PartnerId, HashSet<MailId>>,
     /// 已經告訴過寄件人「先留著」的（寄件人／夥伴）：同一次重開每組只說一次
     awaiting_told: HashSet<String>,
     /// 先留著的信：編號 → 第一次被先留著的時間（毫秒），送出時在抬頭註明「原本幾點收到」
@@ -1085,28 +1085,42 @@ impl Core {
     /// 收發室繼續跑過 FORGET_AFTER_MS 它都沒回來，才當成本人關掉、從存檔拿掉。關機時視窗比收發室早結束，收發室活不到那時候，名字會留著
     fn note_known_windows(&mut self, now: u64) {
         // 只能自己收信的視窗不記進「認得的夥伴」：它結束後信照一般規則退回，重開收發室也不會當成「還沒接回來」留信
-        let names: Vec<(String, String)> = self.roster.iter().filter(|w| w.name != self.cfg.mailbox_name && !w.is_self_pull()).map(|w| (w.name.clone(), w.engine.clone())).collect();
-        let present: HashSet<&str> = names.iter().map(|(n, _)| n.as_str()).collect();
+        let rows: Vec<(String, String, Option<PartnerId>)> = self.roster.iter().filter(|w| w.name != self.cfg.mailbox_name && !w.is_self_pull()).map(|w| (w.name.clone(), w.engine.clone(), w.partner_id.clone())).collect();
+        let present: HashSet<&str> = rows.iter().map(|(n, ..)| n.as_str()).collect();
+        let here: HashSet<PartnerId> = rows.iter().filter_map(|(.., id)| id.clone()).collect();
         // 剛關掉的：這一輪名單還有它就繼續略過（關閉成功到名單掃不到之間的空檔），沒有了或過 120 秒就移出
         self.just_closed.sweep(|n| present.contains(n), now);
-        let gone: Vec<String> = self.seen_run.iter().filter(|n| !present.contains(n.as_str())).cloned().collect();
-        for n in gone {
-            let since = *self.missing.entry(n.clone()).or_insert(now);
-            if now.saturating_sub(since) >= FORGET_AFTER_MS && !self.partners_seen(&n).iter().any(|id| self.mux_pending.contains(id)) {
-                self.missing.remove(&n);
-                self.seen_run.remove(&n);
-                self.known.forget(&n);
-                self.awaiting.remove(&n);
+        let gone: Vec<PartnerId> = self.seen_run.iter().filter(|id| !here.contains(id)).cloned().collect();
+        for id in gone {
+            // 同一個收件位址已經換一位接上（同名、新代號）：舊的這一位不用再追，存檔裡那個名字不拿掉
+            if self.address_back(&id, &here) {
+                self.missing.remove(&id);
+                self.seen_run.remove(&id);
+                continue;
+            }
+            let since = *self.missing.entry(id.clone()).or_insert(now);
+            let shown = self.shown_of(&id);
+            if now.saturating_sub(since) >= FORGET_AFTER_MS && !self.partners_seen(&shown).iter().any(|w| self.mux_pending.contains(w)) {
+                self.missing.remove(&id);
+                self.seen_run.remove(&id);
+                self.known.forget(&shown);
+                self.awaiting.remove(&id);
             }
         }
-        for (n, e) in &names {
+        for (n, e, id) in &rows {
             if self.just_closed.contains(n) {
                 continue;
             }
-            self.missing.remove(n);
-            self.seen_run.insert(n.clone());
+            if let Some(id) = id {
+                self.missing.remove(id);
+                self.seen_run.insert(id.clone());
+            }
             self.known.touch(n, e, now);
-            self.awaiting.remove(n); // 接回來了：先留著的信下一輪拉信就會照順序送
+        }
+        // 接回來了（同一位，或同一個收件位址換一位接上）：先留著的信下一輪拉信就會照順序送
+        let back: Vec<PartnerId> = self.awaiting.keys().filter(|id| self.address_back(id, &here)).cloned().collect();
+        for id in back {
+            self.awaiting.remove(&id);
         }
         self.note_window_facts();
         if let Err(e) = self.known.save_if_dirty(&self.cfg.work_dir.join(super::known::KNOWN_FILE), now) {
@@ -1114,7 +1128,17 @@ impl Core {
         }
     }
 
-    /// 這個名字現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）
+    /// 這一位的收件位址現在有沒有人在名單上（`here`）：同一位在，或同名的另一位接上了
+    fn address_back(&self, id: &PartnerId, here: &HashSet<PartnerId>) -> bool {
+        self.partners_at(None, &self.shown_of(id)).iter().any(|w| here.contains(w))
+    }
+
+    /// 這幾位（同一個收件位址對得到的）重開前有在線（認得夥伴的存檔有它的名字），而且收發室這次跑起來一位都還沒看過
+    fn not_seen_since_restart(&self, who: &[PartnerId]) -> bool {
+        !who.iter().any(|id| self.seen_run.contains(id)) && who.iter().any(|id| self.known.contains(&self.shown_of(id)))
+    }
+
+    /// 這個收件位址現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）。目錄查不到代號的位址不等
     fn awaiting_return(&self, name: &str) -> bool {
         let who = self.partners_seen(name);
         if who.iter().any(|id| self.mux_pending.contains(id)) {
@@ -1123,14 +1147,18 @@ impl Core {
         if who.iter().any(|id| self.mux_exited.contains(id)) {
             return false;
         }
-        !self.seen_run.contains(name) && self.known.contains(name) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS
+        self.not_seen_since_restart(&who) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS
     }
 
-    /// 先留著這封信（留在後台信箱，不 ack）。回 false＝這個夥伴已經留了太多封，這封照原本的做法退回
+    /// 先留著這封信（留在後台信箱，不 ack）。回 false＝這個夥伴已經留了太多封（或目錄查不到代號），這封照原本的做法退回
     fn hold_for_return(&mut self, name: &str, id: &str) -> bool {
         let who = self.partners_seen(name);
+        // 同名另開過、都不在名單上時不只一位：已經替它留著信的那一位優先，沒有就記在第一位
+        let Some(key) = who.iter().find(|w| self.awaiting.contains_key(w)).or_else(|| who.first()).cloned() else {
+            return false;
+        };
         let total: usize = self.awaiting.values().map(HashSet::len).sum();
-        let n = self.awaiting.entry(name.to_string()).or_default();
+        let n = self.awaiting.entry(key).or_default();
         if !n.contains(id) && (n.len() >= AWAIT_MAIL_MAX || total >= AWAIT_TOTAL_MAX) {
             return false;
         }
@@ -1223,12 +1251,13 @@ impl Core {
 
     /// 退回時的說明：重開前有在線、等過寬限期還沒回來的，講明等了多久
     fn unreachable_note(&self, name: &str) -> String {
-        if !self.known.contains(name) || self.seen_run.contains(name) {
+        let who = self.partners_seen(name);
+        if !self.not_seen_since_restart(&who) {
             return String::new();
         }
         if self.now.saturating_sub(self.started_at) >= AWAIT_GRACE_MS {
             format!("（它在收發室重開前有在線，等了 {} 小時沒有回來）", AWAIT_GRACE_MS / 3_600_000)
-        } else if self.awaiting.get(name).is_some_and(|s| s.len() >= AWAIT_MAIL_MAX) || self.awaiting.values().map(HashSet::len).sum::<usize>() >= AWAIT_TOTAL_MAX {
+        } else if who.iter().any(|id| self.awaiting.get(id).is_some_and(|s| s.len() >= AWAIT_MAIL_MAX)) || self.awaiting.values().map(HashSet::len).sum::<usize>() >= AWAIT_TOTAL_MAX {
             format!("（它在收發室重開前有在線，還沒接回來；等接回來的信已經留滿了（每位 {AWAIT_MAIL_MAX} 封、全部 {AWAIT_TOTAL_MAX} 封），這封先退回，請等它回來後再寄）")
         } else {
             String::new()

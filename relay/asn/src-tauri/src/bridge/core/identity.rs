@@ -157,6 +157,16 @@ impl Core {
         self.roster = list;
     }
 
+    /// 測試用：讓目錄認得這個視窗、而且它現在不在名單上（升級後目錄裡有離線紀錄的情形）。目錄已經認得就不動。
+    /// `w` 要帶對話編號之類的鍵，不然目錄下一輪就把這筆清掉
+    #[cfg(test)]
+    pub(in crate::bridge) fn test_know_offline(&mut self, w: Window) {
+        if self.partners_seen(&w.name).is_empty() {
+            self.test_add_window(w);
+            self.roster.pop();
+        }
+    }
+
     /// 測試用：終端監看名單上的一位，代號和收發橋認的是同一位
     #[cfg(test)]
     pub(in crate::bridge) fn test_member(&self, label: &str) -> crate::launch::mux_watch::Member {
@@ -213,6 +223,15 @@ impl Core {
                 self.last_requester.insert(to.clone(), r);
             }
             self.up_retry.rekey(from, to);
+            if self.seen_run.remove(from) {
+                self.seen_run.insert(to.clone());
+            }
+            if let Some(t) = self.missing.remove(from) {
+                self.missing.insert(to.clone(), t);
+            }
+            if let Some(held) = self.awaiting.remove(from) {
+                self.awaiting.insert(to.clone(), held);
+            }
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {
                 p.target_id = Some(to.clone());
             }
