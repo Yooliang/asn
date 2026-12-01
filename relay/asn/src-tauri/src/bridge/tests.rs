@@ -2483,6 +2483,26 @@ async fn _2479_名單認完人把程序與代號交給終端服務_沒變就先�
     assert_eq!(got, vec![vec![(5000, id)]]);
 }
 
+#[tokio::test]
+async fn _2479_終端對照表的列變了_名單沒變也馬上再認一次() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let rounds = Arc::new(AtomicU64::new(0));
+    let layout = Arc::new(AtomicU64::new(1));
+    let (counted, rows) = (rounds.clone(), layout.clone());
+    h.core.set_term_noter(Arc::new(move |_| {
+        counted.fetch_add(1, Ordering::SeqCst);
+    }));
+    h.core.set_term_layout(Arc::new(move || rows.load(Ordering::SeqCst)));
+    let later = T0 + 120_000;
+    h.core.refresh_roster(later).await;
+    h.core.refresh_roster(later + 1_000).await;
+    assert_eq!(rounds.load(Ordering::SeqCst), 1, "都沒變：先不重交");
+    layout.store(2, Ordering::SeqCst);
+    h.core.refresh_roster(later + 2_000).await;
+    assert_eq!(rounds.load(Ordering::SeqCst), 2, "列有進出：不等間隔");
+}
+
 // ---- 往來記錄（#107）-----------------------------------------------------------------------------
 
 /// 讀這個視窗現在實際寫的那個往來記錄檔（名單上有代號就以代號為檔名，否則用視窗名）

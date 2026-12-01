@@ -193,10 +193,15 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、照�
   const byCode = bodyOf('pub fn in_service_of_partner(&self, partner_id: Option<&PartnerId>) -> bool {')
   const byTitle = bodyOf('pub fn partner_in_service(&self, name: &str) -> bool {')
   assert.ok(byCode && byTitle, '找不到 in_service_of_partner 或 partner_in_service')
-  assert.match(byCode, /s\.partner_id\.as_ref\(\) == partner_id/, '照列上記的代號')
-  assert.ok(!byCode.includes('partner_label'), '照代號查的不看標題')
+  assert.match(byCode, /self\.view_key\(partner_id\)[\s\S]*wanted\.current\(s\)/, '照代號的條件找列')
+  const ident = read('src-tauri', 'src', 'launch', 'term_ident.rs')
+  const holds = ident.split('fn holds(')[1]?.split('\n    }\n')[0]
+  const viewKey = ident.split('pub(super) fn view_key(')[1]?.split('\n    }\n')[0]
+  assert.ok(holds && viewKey, '找不到比對條件')
+  assert.match(holds, /on_row == Some\(&self\.id\)/, '列上記的代號')
+  for (const body of [byCode, holds, viewKey]) assert.ok(!body.includes('partner_label') && !body.includes('title'), '照代號查的不看標題')
   assert.match(byTitle, /crate::bridge::name_gate::is_compliant\(name\)/, '名字照夥伴名規則驗（問名字出口）')
-  for (const body of [byCode, byTitle]) {
+  for (const body of [byCode, holds, viewKey, byTitle]) {
     for (const bad of ['wez(', 'pane_exit', 'pane_id', '.sock', 'persist', 'elog', 'println', 'dir()']) {
       assert.ok(!body.includes(bad), `不叫 wezterm、不回不記窗格編號或路徑：${bad}`)
     }
@@ -205,6 +210,19 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、照�
 // ---- 卡在第一次問的畫面（#1632）：離線也給終端入口，本人自己在 Claude 的畫面上選 ----
 import { STUCK_NOTES, stuckCodeOf, stuckNote, termBaseOk } from '../ui/lib/term-entry.mjs'
 import { backgroundRestoreNoticeText } from '../ui/lib/partner-launch-notify.mjs'
+import { AWAITING_DETAIL } from '../ui/lib/awaiting.mjs'
+import { buildFriends } from '../ui/lib/roster.mjs'
+
+test('等你按確認的條目：名單帶夥伴代號就拿代號問終端；沒帶就不問（沒有終端鈕、也不叫人重開）', async () => {
+  const code = 'p_0123456789abcdef0123'
+  const entry = extra => ({ name: 'claude · 小乙 #123', kind: 'process', receivable: false, detail: AWAITING_DETAIL, ...extra })
+  const friendOf = extra => buildFriends([{ id: 'H', name: '家', agents: [entry(extra)] }], { selfNode: 'H' }).find(x => x.awaiting)
+  const asked = []
+  const api = { state: async id => { asked.push(id); return { state: 'ok', reason: '' } } }
+  assert.equal(await askTermService(api, friendOf({ partner_id: code }).partnerId), 'ok')
+  assert.equal(await askTermService(api, friendOf({}).partnerId), null)
+  assert.deepEqual(asked, [code])
+})
 
 test('終端入口前提：離線＋讀畫面標 trust／bypass_warning 才例外放行；沒有標記或別的代號照舊不放', () => {
   const ok = { hasApi: true, canOffer: true }
@@ -242,6 +260,7 @@ test('聊天頁接線：離線入口例外與小字', () => {
   const pane = read('ui', 'lib', 'chatpane.mjs')
   assert.match(pane, /const termBase = computed\(\(\) => termBaseOk\(\{ hasApi: !!props\.termViewApi, canOffer: canOfferConsole\(props\.friend, props\.selfNode\), status: props\.friend\?\.status, stuck: stuckCode\.value \}\)\)/)
   assert.match(pane, /stuckCodeOf\(await props\.termViewApi\.notices\(\), termViewName\.value\)/)
+  assert.match(pane, /if \(code && termInService\.value !== 'ok'\) void probeTerm\(\)/, '看到卡住、終端還沒接上：每輪再問一次')
   assert.match(pane, /<p class="term-reopen-note term-stuck-note" v-if="!noBar && !isRoom && stuckNoteText" role="note">\{\{ stuckNoteText \}\}<\/p>/)
   assert.ok(!/termViewApi\??\.(input|send)\([^)]*(\r|\n|Enter)/.test(pane + read('ui', 'lib', 'term-entry.mjs')), '不替本人送任何按鍵')
 })

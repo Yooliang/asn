@@ -39,12 +39,13 @@ fn gone(why: &str) -> TermStateInfo {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 這位夥伴的終端狀態，照列上記的夥伴代號查。沒有代號、沒開共用終端模式、對照表裡沒有這一位：確定不在
+    /// 這位夥伴的終端狀態，照夥伴代號查（列上記的與看畫面那份記錄，見 `term_ident` 的 `view_key`）。
+    /// 沒有代號、沒開共用終端模式、對照表裡沒有這一位：確定不在
     pub fn partner_term_state(&self, partner_id: Option<&PartnerId>) -> TermStateInfo {
-        if !self.use_mux || partner_id.is_none() {
+        let Some(wanted) = self.view_key(partner_id).filter(|_| self.use_mux) else {
             return gone("不在共用終端服務裡");
-        }
-        self.state_of_rows(|s| s.partner_id.as_ref() == partner_id, |t| t.partner_id.as_ref() == partner_id, "對照表裡沒有這位夥伴的終端")
+        };
+        self.state_of_rows(|s| wanted.current(s), |t| wanted.parked(t), "對照表裡沒有這位夥伴的終端")
     }
 
     /// 詳情用的終端狀態，照終端鍵查（#2479；鍵由 `term_ident` 照程序認出）：共用終端開關關著就是 `Off`（沒有使用終端服務，不能說「沒有接上」）；

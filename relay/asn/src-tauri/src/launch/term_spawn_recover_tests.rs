@@ -2,7 +2,7 @@
 // 這支檔案由 term.rs 用 include! 放進 mux_mode::spawn_recover（所以不能有 //! 內層註解）
 
 use super::super::super::reclaim_rows::kick_count;
-use super::super::super::{partner_label, TermState, TermStateInfo};
+use super::super::super::{TermState, TermStateInfo};
 use super::*;
 
 const TIMEOUT: &str = "WezTerm 指令逾時（15 秒），已結束該子行程";
@@ -24,13 +24,37 @@ fn partner_rig() -> Rig {
     rig
 }
 
-/// 照代號問「小乙」的終端狀態。開窗逾時的列沒經過收發橋認人，這裡先替現行的列和暫時接不回的列記上代號
+/// 照代號問「小乙」的終端狀態。問之前讓收發橋認一次人（走正式的入口，照開窗帶的對話編號認列）
 fn state_of(rig: &Rig) -> TermStateInfo {
-    for t in rig.svc.inner.lock().unwrap().parked.iter_mut().filter(|t| t.partner_id.is_none()) {
-        t.partner_id = partner_label(&t.id, &t.title).map(|l| code_of(l));
-    }
-    rig.svc.test_tag_rows();
+    note_by_session(&rig.svc, "sid-1", "小乙", false);
     rig.svc.partner_term_state(Some(&code_of("小乙")))
+}
+
+#[test]
+fn 開窗逾時的列_認到人就是暫時接不回_監看不多算_接回後馬上看得到() {
+    let rig = partner_rig();
+    *rig.runner.inner.clean_err.borrow_mut() = Some(TIMEOUT.into());
+    *rig.runner.inner.list_json.borrow_mut() = "[]".into();
+    rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap_err();
+    let me = code_of("小乙");
+    assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Gone, "收發橋還沒認到");
+    let layout = rig.svc.table_layout();
+    note_by_session(&rig.svc, "sid-1", "小乙", false);
+    assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Waiting, "不叫人重開");
+    assert!(rig.svc.inner.lock().unwrap().parked.iter().all(|t| t.partner_id.is_none()), "暫時接不回的列不寫代號");
+    let seen = rig.svc.mux_snapshot().expect("監看快照");
+    assert!(seen.partners.is_empty() && seen.parked.is_empty(), "監看照舊不算這一列");
+    assert_eq!(rig.svc.table_layout(), layout, "認人不改變有哪些列");
+    // 窗格出現、接回：收發橋還沒再認一次之前就看得到；列有進出，收發橋會不等間隔馬上再認
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "", 9, 0);
+    rig.svc.retry_parked();
+    assert_ne!(rig.svc.table_layout(), layout, "從暫時接不回搬回現行");
+    assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Ok);
+    assert!(rig.svc.in_service_of_partner(Some(&me)));
+    assert!(rig.svc.term_id_of_partner(Some(&me)).is_ok());
+    note_by_session(&rig.svc, "sid-1", "小乙", false);
+    assert_eq!(rig.svc.inner.lock().unwrap().sessions[0].partner_id, Some(me), "現行的列寫上代號，監看認得");
+    assert_eq!(rig.svc.mux_snapshot().expect("監看快照").partners.len(), 1);
 }
 
 #[test]

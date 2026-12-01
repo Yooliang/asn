@@ -60,8 +60,9 @@ impl Core {
     }
 
     /// 這一輪的名單交給目錄認人，代號填回每個視窗。目錄存檔還沒讀成時視窗沒有代號（下一輪再試）。
-    /// `asn`＝要回報的 ASN 自己視窗名；`awaiting`＝開著、在等本人按確認的視窗
-    pub(super) fn bind_partners(&mut self, list: &mut [Window], asn: Option<&str>, awaiting: &[Awaiting], now: u64) {
+    /// `asn`＝要回報的 ASN 自己視窗名；`awaiting`＝開著、在等本人按確認的視窗。
+    /// 回這些等確認視窗認到的代號，順序同 `awaiting`；目錄存檔還沒讀成時是空的
+    pub(super) fn bind_partners(&mut self, list: &mut [Window], asn: Option<&str>, awaiting: &[Awaiting], now: u64) -> Vec<PartnerId> {
         self.load_directory(now);
         let created = self.created.clone();
         let process = |pid: u32| (pid != 0).then(|| created(pid).map(|at| ProcRef(pid, at))).flatten();
@@ -85,7 +86,7 @@ impl Core {
         let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen, now) else {
             list.iter_mut().for_each(|w| w.partner_id = None);
             identity.asn = None;
-            return;
+            return Vec::new();
         };
         for (w, id) in list.iter_mut().zip(&ids) {
             w.partner_id = Some(id.clone());
@@ -93,6 +94,8 @@ impl Core {
         identity.asn = asn.and_then(|_| ids.get(list.len()).cloned());
         identity.fleeting = ids.iter().zip(keyed).filter(|(_, keyed)| !keyed).map(|(id, _)| id.clone()).collect();
         self.save_directory(now);
+        // 交給目錄的順序是名單、ASN 自己的視窗（有回報才有）、等確認的視窗
+        ids.into_iter().skip(list.len() + usize::from(asn.is_some())).collect()
     }
 
     /// 寄信位址入口：收件字（信上的代號、或寄信時寫的視窗名）換成名單上對得到的夥伴代號，照名單順序。

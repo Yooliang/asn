@@ -38,6 +38,24 @@ async fn 名單_列成僅顯示條目_不進本機可轉交名單() {
 }
 
 #[tokio::test]
+async fn _2479_卡住的夥伴_名單條目帶代號_同一個代號交給終端服務認列() {
+    let mut h = awaiting_harness(vec![stuck("T-卡住", 7001)]).await;
+    let got = Arc::new(Mutex::new(Vec::new()));
+    let into = got.clone();
+    h.core.set_term_noter(Arc::new(move |seen| into.lock().unwrap().push(seen)));
+    h.core.refresh_roster(T0 + 120_000).await;
+    let posts = h.fr.rosters();
+    let agents = posts.last().unwrap()["agents"].as_array().unwrap().clone();
+    let e = agents.iter().find(|a| a["kind"] == json!("process")).cloned().expect("要有僅顯示那一筆");
+    let id = e["partner_id"].as_str().expect("僅顯示條目帶代號").to_string();
+    let rounds = got.lock().unwrap();
+    let seen = rounds.last().expect("有交給終端服務");
+    let held: Vec<(u32, String)> = seen.iter().filter(|s| s.waiting).map(|s| (s.pid, s.partner.to_string())).collect();
+    assert_eq!(held, vec![(7001, id)], "等確認的那一位帶同一個代號");
+    assert!(seen.iter().any(|s| !s.waiting && s.pid == 5000), "正常視窗照舊：{seen:?}");
+}
+
+#[tokio::test]
 async fn 名單_沒有卡住的夥伴就沒有這一筆() {
     let h = awaiting_harness(vec![]).await;
     let posts = h.fr.rosters();

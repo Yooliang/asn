@@ -137,7 +137,7 @@ fn _2479_認到的代號記到程序所在的那一列_一位只記一列_有存
     os.wrapper(300, 100, &ps_line("bbbb")).add(301, 300, "claude.exe", Some("claude"));
     let who: PartnerId = "p_00000000000000000001".parse().unwrap();
     let held = |svc: &Svc| svc.inner.lock().unwrap().sessions.iter().map(|s| s.partner_id.clone()).collect::<Vec<_>>();
-    let at = |pid: u32, session: Option<&str>, partner: &PartnerId| TermSeen { pid, session: session.map(String::from), partner: partner.clone() };
+    let at = |pid: u32, session: Option<&str>, partner: &PartnerId| TermSeen { pid, session: session.map(String::from), partner: partner.clone(), waiting: false };
     svc.note_partners(&os, &[at(201, None, &who), at(999, Some("沒有列帶著它"), &"p_00000000000000000002".parse().unwrap())]).unwrap();
     assert_eq!(held(&svc), [Some(who.clone()), None], "只記到認得出的那一列");
     let saved = std::fs::read_to_string(d.path().join("t.json")).unwrap();
@@ -402,6 +402,51 @@ fn _2479_l1_詳情的終端狀態照程序認列_暫時接不回的列也認得(
     assert_eq!(state(401), TermState::Gone, "對照表認不出");
     assert_eq!(svc.term_of_process(&os, 301), None, "暫時接不回的列只有查狀態認得");
     assert_eq!(svc.mux_row_of_process(&os, 301), None);
+}
+
+/// 照程序認（Claude 走的路）：等本人按確認的視窗與暫時接不回的列只記在看畫面那份，列上不寫；同一列進到對話才寫上
+#[test]
+fn _2479_看畫面_等確認與暫時接不回的列照程序認到_代號不寫到列上() {
+    let (_d, mut svc) = service();
+    svc.set_use_mux(true);
+    add_row(&svc, "1", (100, Some(1000), true), Some("aaaa"));
+    let parked = |id: &str, nonce: &str| super::super::StoreTerm {
+        id: id.into(),
+        profile: "claude".into(),
+        pid: 100,
+        started_ms: Some(1000),
+        pane_id: 2,
+        workspace: format!("asn-{id}"),
+        title: format!("ASN:{id} 小乙"),
+        cwd: String::new(),
+        send_granted: true,
+        kind: "claude".into(),
+        session_id: None,
+        mux: true,
+        exit_nonce: Some(nonce.into()),
+        partner_id: None,
+    };
+    svc.inner.lock().unwrap().parked.push(parked("2", "bbbb"));
+    let mut os = Fake::default();
+    os.host(100, 1000);
+    os.wrapper(200, 100, &ps_line("aaaa")).add(201, 200, "claude.exe", Some("claude"));
+    os.wrapper(300, 100, &ps_line("bbbb")).add(301, 300, "claude.exe", Some("claude"));
+    let first: PartnerId = "p_00000000000000000001".parse().unwrap();
+    let second: PartnerId = "p_00000000000000000002".parse().unwrap();
+    let at = |pid: u32, partner: &PartnerId, waiting: bool| TermSeen { pid, session: None, partner: partner.clone(), waiting };
+    let state = |svc: &Svc, id: &PartnerId| svc.partner_term_state(Some(id)).state;
+    svc.note_partners(&os, &[at(201, &first, true), at(301, &second, false)]).unwrap();
+    assert_eq!((state(&svc, &first), state(&svc, &second)), (TermState::Ok, TermState::Waiting));
+    assert!(svc.in_service_of_partner(Some(&first)));
+    assert!(!svc.in_service_of_partner(Some(&second)), "還沒接回，終端鈕不能按");
+    let on_rows = |svc: &Svc| {
+        let g = svc.inner.lock().unwrap();
+        (g.sessions.iter().all(|s| s.partner_id.is_none()), g.parked.iter().all(|t| t.partner_id.is_none()))
+    };
+    assert_eq!(on_rows(&svc), (true, true), "兩種都不寫到列上");
+    svc.note_partners(&os, &[at(201, &first, false)]).unwrap();
+    assert_eq!(svc.inner.lock().unwrap().sessions[0].partner_id, Some(first.clone()));
+    assert_eq!((state(&svc, &first), state(&svc, &second)), (TermState::Ok, TermState::Gone), "看畫面那份每次整份換掉");
 }
 
 #[test]

@@ -103,7 +103,7 @@ fn label_of(name: &str) -> String {
 
 /// 名單的「僅顯示」條目：名字是「claude · <夥伴名> #<程序編號>」，不和任何視窗名相撞，橋不會把信投給它
 pub(crate) fn proc_agent(a: &Awaiting) -> ProcAgent {
-    ProcAgent { pid: a.root_pid, engine: "claude".into(), model: None, label: Some(label_of(&a.partner.name)), background: false, hidden: None, detail: Some(DETAIL.into()), place_unknown: true }
+    ProcAgent { pid: a.root_pid, engine: "claude".into(), model: None, label: Some(label_of(&a.partner.name)), background: false, hidden: None, detail: Some(DETAIL.into()), place_unknown: true, partner_id: None }
 }
 
 /// 寄信給這個名字時回給寄件人的整句

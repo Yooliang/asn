@@ -454,6 +454,9 @@ struct Inner {
     /// 重啟終端服務時收掉看畫面視窗的舊編號（#2464）：舊的列被拿掉之前，仍視同「看畫面開著」回報給接回用的 hidden 判斷，
     /// 否則名單更新會把它們記成背景，接回後就不重開畫面。列被拿掉（sweep_missing／verify_mux）時清掉
     kept_view: std::collections::BTreeSet<String>,
+    /// 只給本機看畫面的代號記錄（終端鍵, 代號），只放記憶體（#2479）：還在等本人按確認的視窗、暫時接不回的列。
+    /// 列上的代號是監看認人用的，這兩種不寫上去；由收發橋每次認列時整份換掉（`term_ident` 的 `note_partners`）
+    viewable: Vec<(crate::partner::record::TermId, PartnerId)>,
 }
 
 impl Inner {
@@ -683,6 +686,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 parked_info: BTreeMap::new(),
                 viewers: Vec::new(),
                 kept_view: Default::default(),
+                viewable: Vec::new(),
             }),
             #[cfg(test)]
             test_launch_config: Mutex::new(None),
@@ -725,6 +729,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 parked_info: BTreeMap::new(),
                 viewers: Vec::new(),
                 kept_view: Default::default(),
+                viewable: Vec::new(),
             }),
             #[cfg(test)]
             test_launch_config: Mutex::new(None),
@@ -768,6 +773,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 parked_info: BTreeMap::new(),
                 viewers: Vec::new(),
                 kept_view: Default::default(),
+                viewable: Vec::new(),
             }),
             #[cfg(test)]
             test_launch_config: Mutex::new(None),
@@ -1468,9 +1474,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.live_partner_row(|s| partner_label(&s.id, &s.title) == Some(name), "有兩個同名的夥伴視窗，先關掉其中一個")
     }
 
-    /// 夥伴代號換成終端編號，給本機畫面看畫面用。只看對照表列上記的代號；沒有代號、沒有這一位的列都是看不到畫面
+    /// 夥伴代號換成終端編號，給本機畫面看畫面用。照列上記的代號與看畫面那份記錄找（見 `term_ident` 的 `view_key`）；
+    /// 沒有代號、沒有這一位的列都是看不到畫面
     pub fn term_id_of_partner(&self, partner_id: Option<&PartnerId>) -> Result<String, String> {
-        self.live_partner_row(|s| partner_id.is_some() && s.partner_id.as_ref() == partner_id, "這位夥伴有兩個終端視窗，先關掉其中一個")
+        let wanted = self.view_key(partner_id);
+        self.live_partner_row(|s| wanted.as_ref().is_some_and(|w| w.current(s)), "這位夥伴有兩個終端視窗，先關掉其中一個")
     }
 
     /// 兩種查法共用：`wanted` 挑出要找的夥伴視窗列，回它的終端編號。已結束的窗格不算；活著的不只一個回 `many`
@@ -1493,14 +1501,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 這位夥伴在不在共用終端服務裡（ASN 在服務裡開的夥伴視窗）：在才能在 ASN 裡看它的終端。
-    /// 只看對照表列上記的代號，不叫 wezterm（聊天頁一打開就問，要快），只回是或否（不回、不記窗格編號或路徑）；
+    /// 只看對照表與記下的代號，不叫 wezterm（聊天頁一打開就問，要快），只回是或否（不回、不記窗格編號或路徑）；
     /// 沒有代號、更新前開的（第 1 階段自己的視窗）、終端面板開的、沒開 mux 模式都回 false
     pub fn in_service_of_partner(&self, partner_id: Option<&PartnerId>) -> bool {
-        if !self.use_mux || partner_id.is_none() {
+        let Some(wanted) = self.view_key(partner_id).filter(|_| self.use_mux) else {
             return false;
-        }
+        };
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().any(|s| s.window.mux && !s.kind.is_empty() && s.partner_id.as_ref() == partner_id)
+        g.sessions.iter().any(|s| s.window.mux && !s.kind.is_empty() && wanted.current(s))
     }
 
     /// 同 [`Self::in_service_of_partner`]，照分頁標題上的名字看：主控台前台／背景（Linux）找剛開的夥伴用。
@@ -8640,6 +8648,60 @@ mod tests {
         /// `test_tag_rows` 替標題寫著 `label` 的列記下的那個代號
         fn code_of(label: &str) -> crate::partner::id::PartnerId {
             crate::launch::mux_watch::Member::from(label).id
+        }
+
+        /// 看不到任何程序的程序來源：收發橋認列時只剩開窗帶的對話編號可對
+        struct NoProcs;
+        impl crate::launch::switch::Os for NoProcs {
+            fn cmdline(&self, _pid: u32) -> Option<String> {
+                None
+            }
+            fn processes(&self) -> Vec<crate::launch::switch::Proc> {
+                Vec::new()
+            }
+            fn alive(&self, _pid: u32) -> bool {
+                false
+            }
+            fn started_ms(&self, _pid: u32) -> Option<u64> {
+                None
+            }
+            fn close_window(&self, _pid: u32) -> bool {
+                false
+            }
+            fn terminate(&self, _pid: u32) -> Result<(), String> {
+                Err("測試不結束程序".into())
+            }
+        }
+
+        /// 走收發橋認完人後的入口：帶著這段對話的那一列是 `label` 那一位（`waiting`＝還在等本人按確認）
+        fn note_by_session(svc: &TermService<FakeRunner, FakeFs>, session: &str, label: &str, waiting: bool) {
+            let seen = crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting };
+            svc.note_partners(&NoProcs, &[seen]).unwrap();
+        }
+
+        /// #2479：卡在第一次確認畫面的視窗看得到畫面；代號不寫到列上，監看不多算。進到對話後才寫到列上、算進監看
+        #[test]
+        fn _2479_等本人按確認的視窗_看得到畫面_監看不多算() {
+            use crate::launch::term::term_state::TermState;
+            let (rig, _) = mux_rig();
+            let (id, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap();
+            *rig.runner.inner.list_json.borrow_mut() = one_pane(&format!("asn-{id}"), &format!("ASN:{id} 小乙"), 9, 0);
+            let me = code_of("小乙");
+            let layout = rig.svc.table_layout();
+            note_by_session(&rig.svc, "sid-1", "小乙", true);
+            assert_eq!(rig.svc.term_id_of_partner(Some(&me)), Ok(id));
+            assert!(rig.svc.in_service_of_partner(Some(&me)));
+            assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Ok);
+            assert_eq!(rig.svc.inner.lock().unwrap().sessions[0].partner_id, None, "等確認的不寫到列上");
+            assert!(rig.svc.mux_snapshot().expect("監看快照").partners.is_empty(), "監看照舊不算這一列");
+            // 下一輪沒有人在等了、也沒認到：看畫面那份整份換掉
+            note_by_session(&rig.svc, "沒有列帶著它", "小乙", true);
+            assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Gone);
+            note_by_session(&rig.svc, "sid-1", "小乙", false);
+            assert_eq!(rig.svc.inner.lock().unwrap().sessions[0].partner_id, Some(me.clone()), "進到對話：寫到列上");
+            assert_eq!(rig.svc.mux_snapshot().expect("監看快照").partners.len(), 1);
+            assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Ok);
+            assert_eq!(rig.svc.table_layout(), layout, "認人不改變有哪些列");
         }
 
         /// #2479：本機看畫面照列上記的夥伴代號找。列上還沒有代號、沒給代號、別的代號都看不到；標題改了照樣找得到

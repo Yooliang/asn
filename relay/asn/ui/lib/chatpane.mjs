@@ -165,7 +165,9 @@ export const ChatPane = {
       if (!props.active) return
       try {
         const code = stuckCodeOf(await props.termViewApi.notices(), termViewName.value)
-        if (sameFriend(props.friend, f)) stuckCode.value = code
+        if (!sameFriend(props.friend, f)) return
+        stuckCode.value = code
+        if (code && termInService.value !== 'ok') void probeTerm()   // 電腦端認到這扇卡住的視窗可能比提醒晚：還沒接上就再問一次
       } catch { if (sameFriend(props.friend, f)) stuckCode.value = '' }   // 舊版後端沒有這個命令：照舊不放
     }
     // 計時器與第一次查詢放在掛上之後：伺服器端渲染（測試）不跑 onMounted／onBeforeUnmount，放在 setup 會留下永不清除的計時器
