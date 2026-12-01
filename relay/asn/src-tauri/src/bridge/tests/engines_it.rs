@@ -1979,6 +1979,36 @@ async fn _2479_c2_定時檢查帶出舊筆清單() {
     h.set.stop();
 }
 
+/// 重讀一次名單，回帶著這個固定編號鍵的視窗的夥伴代號
+async fn partner_of_key(h: &mut EH, key: &str) -> Option<crate::partner::id::PartnerId> {
+    roster_now(h).await;
+    h.core.roster.iter().find(|w| w.worker_id.as_deref() == Some(key)).and_then(|w| w.partner_id.clone())
+}
+
+/// #2479：手寫設定的工作者，名單視窗帶設定裡寫的固定編號鍵；換班接手開新對話後鍵與夥伴代號都不變
+#[tokio::test]
+async fn _2479_c2_手寫工作者換新對話_名單帶同一個固定編號_代號不變() {
+    let state = tempfile::tempdir().unwrap();
+    let st = state.path().display().to_string();
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
+    let admin = h.set.acp_admin().unwrap();
+    let session = |h: &EH| read_json(h, "acp-workers.json")["workers"]["Gemini"]["session_id"].clone();
+    h.put_pull(to_agent(1, "Gemini", "one")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    let pid = wait_pid(&admin, "Gemini", |_| true).await;
+    let partner = partner_of_key(&mut h, "wid-Gemini").await;
+    assert!(partner.is_some(), "名單視窗帶設定寫的那一個，並有夥伴代號");
+    let first = session(&h);
+    wait_not_busy(&admin, "Gemini").await;
+    admin.handover("Gemini", "").unwrap();
+    wait_pid(&admin, "Gemini", |p| p != pid).await;
+    h.put_pull(to_agent(2, "Gemini", "two")).await;
+    h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
+    assert_ne!(session(&h), first, "前提：對話編號換了");
+    assert_eq!(partner_of_key(&mut h, "wid-Gemini").await, partner);
+    h.set.stop();
+}
+
 /// #2479：固定編號鍵在接手時產生（不沿用底設定的），改名與重啟沿用，帳本記同一個；移除後再接手是新值
 #[tokio::test]
 async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再接手是新值() {
@@ -1998,15 +2028,19 @@ async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再
     let first = id_of(&h);
     assert!(first.len() == 20 && first.chars().all(|c| c.is_ascii_hexdigit()), "{first}");
     assert_eq!(read_json(&h, "acp-workers.json")["workers"][&name]["worker_id"], json!(first), "帳本記同一個");
+    let partner = partner_of_key(&mut h, &first).await;
+    assert!(partner.is_some(), "名單視窗帶名冊記的那一個，並有夥伴代號");
     rename_blocking(&admin, &name, "小葛").await.unwrap();
     wait_pid(&admin, "小葛", |_| true).await;
     assert_eq!(id_of(&h), first, "改名沿用");
     assert_eq!(read_json(&h, "acp-workers.json")["workers"]["小葛"]["worker_id"], json!(first));
+    assert_eq!(partner_of_key(&mut h, &first).await, partner, "改名後名單帶同一個固定編號、代號不變");
     h.restart().await;
     let admin = h.set.acp_admin().unwrap();
     wait_pid(&admin, "小葛", |_| true).await;
     assert_eq!(id_of(&h), first, "重啟不換");
     assert_eq!(read_json(&h, "acp-workers.json")["workers"]["小葛"]["worker_id"], json!(first), "重啟建回來用名冊裡的，不是底設定的、也不是新的");
+    assert_eq!(partner_of_key(&mut h, &first).await, partner, "重啟後代號不變");
     remove_blocking(&admin, "小葛").await.unwrap();
     let again = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap();
     assert_eq!(again["already"], json!(false));

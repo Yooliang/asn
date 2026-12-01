@@ -65,7 +65,7 @@ mod tests {
     }
 
     /// Aegis 與自動回信視窗「來源有沒有填鍵」在 `bridge/tests` 的 `_2479_c2_` 兩支（走真的名單流程）；
-    /// codex 的對話編號由 `engines_it` 的名單測試看著；acp 的穩定鍵還沒帶值
+    /// codex 的對話編號與 acp 的穩定鍵由 `engines_it` 的名單測試看著
     #[test]
     fn _2479_c2_各來源至少一把鍵() {
         let claude = Window::claude("T-甲", None, "", 100, 0, Some(SID.into()));
