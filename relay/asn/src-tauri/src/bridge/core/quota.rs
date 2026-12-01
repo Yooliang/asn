@@ -291,12 +291,13 @@ impl Core {
             }
             let why = if self.hold_auth { "收發室登入失效" } else { "額度用完" };
             let text = format!("（收發室）{why}期間群組 {} 有 {n} 則沒有轉交，範圍 #{lo}～#{hi}，要看請讀群組", rooms::clean_label(&name));
-            if window.is_empty() || self.partner_at(&window).is_none() {
+            let to = self.partner_at(&window);
+            if window.is_empty() || to.is_none() {
                 self.log.line(&format!("quota room summary room={room_id} not delivered (no window): {n} messages #{lo}-#{hi}"));
                 continue;
             }
             self.log.line(&format!("quota room summary room={room_id} -> {window}: {n} messages #{lo}-#{hi} not forwarded (over keep time)"));
-            self.tell_window(&window, &text);
+            self.tell_window(to.as_ref(), &text);
         }
     }
 

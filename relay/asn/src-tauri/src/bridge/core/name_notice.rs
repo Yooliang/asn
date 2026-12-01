@@ -46,15 +46,15 @@ impl Core {
         for name in fresh {
             self.log.line(&format!("roster entry withheld before upload: len={} shown={:?} (over backend limit, no usable old name, backend never knew this session)", name.chars().count(), show_name(&name)));
             self.tell_user(&format!("[ASN] 夥伴「{}」的名字太長（超過 {max} 字），改名之前其他設備看不到它；請在那個視窗用 /rename 改短。", show_name(&name)));
-            // 集合裡已經是名單上的名字（ASN 用的名字），直接寄給它
-            let to = name.clone();
-            self.tell_window(&to, &format!("（收發室）你這個視窗的名字太長（超過 {max} 字），改名之前其他設備看不到你；請在這個視窗用 /rename 改短。（這是系統通知，不用回覆。）"));
+            // 集合裡已經是名單上的名字（ASN 用的名字），照它認到是哪位
+            let to = self.partner_at(&name);
+            self.tell_window(to.as_ref(), &format!("（收發室）你這個視窗的名字太長（超過 {max} 字），改名之前其他設備看不到你；請在這個視窗用 /rename 改短。（這是系統通知，不用回覆。）"));
         }
         out
     }
 
     /// 開著時名字被改成 `new`：不合 ASN 命名規則就當下講一次（同一個名字只講一次）
-    pub(super) fn note_bad_rename(&mut self, new: &str) {
+    pub(super) fn note_bad_rename(&mut self, pid: u32, new: &str) {
         if name_gate::is_compliant(new) {
             return;
         }
@@ -63,9 +63,8 @@ impl Core {
         }
         self.log.line(&format!("window renamed to a name outside the ASN rule: len={} shown={:?}", new.chars().count(), show_name(new)));
         self.tell_user(&format!("[ASN] 夥伴的名字「{}」不合 ASN 的命名規則（只用中文字、英文字母、數字和連字號，最多 {PARTNER_NAME_MAX} 字，第一個字不能是連字號），請在那個視窗用 /rename 改名。", show_name(new)));
-        // 視窗在名單上叫什麼（ASN 用的名字）才找得到它；對照表沒有就是現名
-        let to = self.effective_of_raw(new);
-        self.tell_window(&to, &format!("（收發室）你的名字「{}」不合 ASN 的命名規則（只用中文字、英文字母、數字和連字號，最多 {PARTNER_NAME_MAX} 字，第一個字不能是連字號），請在這個視窗用 /rename 改名。（這是系統通知，不用回覆。）", show_name(new)));
+        // 排到這一輪認完人之後送給那個程序對應的夥伴
+        self.window_tells.push((pid, format!("（收發室）你的名字「{}」不合 ASN 的命名規則（只用中文字、英文字母、數字和連字號，最多 {PARTNER_NAME_MAX} 字，第一個字不能是連字號），請在這個視窗用 /rename 改名。（這是系統通知，不用回覆。）", show_name(new))));
     }
 
     /// 名字改好（或視窗不在了）的就忘掉，之後再被改壞可再講
@@ -75,7 +74,7 @@ impl Core {
     }
 
     /// 改名時終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log，同一組（舊名, 新名）對使用者與那個視窗講一次
-    pub(super) fn note_relabel_result(&mut self, old: &str, new: &str, result: &Relabel) {
+    pub(super) fn note_relabel_result(&mut self, pid: u32, old: &str, new: &str, result: &Relabel) {
         let Relabel::Rejected(why) = result else { return };
         self.log.line(&format!("relabel rejected: {} -> {}: {why}", show_name(old), show_name(new)));
         // 同一件事只講一次：新名不合 ASN 命名規則時，「不合命名規則」那則（note_bad_rename）已經叫人改名，改好之後終端也會跟上，
@@ -87,7 +86,6 @@ impl Core {
             return;
         }
         self.tell_user(&format!("[ASN] 夥伴「{}」改名之後，終端清單沒有跟著改：{why}。", show_name(new)));
-        let to = self.effective_of_raw(new);
-        self.tell_window(&to, &format!("（收發室）你的名字改了，但終端清單沒有跟著改：{why}。請在這個視窗用 /rename 改成別的名字。（這是系統通知，不用回覆。）"));
+        self.window_tells.push((pid, format!("（收發室）你的名字改了，但終端清單沒有跟著改：{why}。請在這個視窗用 /rename 改成別的名字。（這是系統通知，不用回覆。）")));
     }
 }

@@ -500,7 +500,7 @@ impl Core {
         }
         if first_of_mail && !self.is_engine_window(&item.from_agent) {
             let w = item.from_agent.clone();
-            self.tell_window(&w, "[收發室] 你剛才的回信暫時寄不出去，收發室會自動重寄，不用再寄一次。（這是系統通知，不用回覆。）");
+            self.tell_window(self.partner_at(&w).as_ref(), "[收發室] 你剛才的回信暫時寄不出去，收發室會自動重寄，不用再寄一次。（這是系統通知，不用回覆。）");
         }
         ReplyOutcome::Stored
     }
@@ -520,7 +520,7 @@ impl Core {
             }
             if !self.is_engine_window(&it.from_agent) {
                 let w = it.from_agent.clone();
-                self.tell_window(&w, &format!("[收發室] 你之前對信件 {} 的回信一直沒能送出，已放棄，並已通知對方。（這是系統通知，不用回覆。）", it.reply_to));
+                self.tell_window(self.partner_at(&w).as_ref(), &format!("[收發室] 你之前對信件 {} 的回信一直沒能送出，已放棄，並已通知對方。（這是系統通知，不用回覆。）", it.reply_to));
             }
         } else {
             let mut n = it.clone();

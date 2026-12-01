@@ -142,7 +142,7 @@ impl Core {
                 Verdict::Unsure => self.log.line(&format!("rename seen pid={} {} -> {}: process start time unknown, cannot prove it is the same window; copies left alone", ch.pid, ch.old, ch.new)),
                 Verdict::Collision | Verdict::Chained => self.rename_blocked(ch, &cur),
             }
-            self.note_bad_rename(&ch.new);
+            self.note_bad_rename(ch.pid, &ch.new);
         }
         self.forget_fixed_names();
         // 已經不在被擋狀態的組合忘掉（之後同一組再被擋要再說一次）
@@ -177,7 +177,7 @@ impl Core {
         };
         let rows = result.rows();
         // 終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log 並講一次，不再只寫 stderr
-        self.note_relabel_result(old_key, new_key, &result);
+        self.note_relabel_result(pid, old_key, new_key, &result);
         // 逐字比對：沒有舊名可沿用時 ASN 用的名字就是現名，全形半形空格互改仍要搬
         if old_key == new_key {
             self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, name-keyed copies kept (the name ASN uses did not change)"));
@@ -258,10 +258,9 @@ impl Core {
         let holders: Vec<u32> = self.claude_roster.iter().filter(|w| w.name == ch.new).map(|w| w.pid).collect();
         if holders == [ch.pid] {
             self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table and known-windows left alone, window told", ch.pid, ch.old, ch.new));
-            // 寄給視窗在名單上的名字（ASN 用的名字）；文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上的名字（ASN 用的名字）
+            // 文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上的名字（ASN 用的名字）
             let (old_shown, _) = self.rename_keys(ch, cur);
-            let to = self.effective_of_raw(&ch.new);
-            self.tell_window(&to, &blocked_text(&old_shown, &ch.new, ch.verdict));
+            self.window_tells.push((ch.pid, blocked_text(&old_shown, &ch.new, ch.verdict)));
         } else {
             self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name; terminal table and known-windows left alone", ch.pid, ch.old, ch.new, holders.len()));
             #[cfg(feature = "gui")]
@@ -345,7 +344,7 @@ impl Core {
 
     /// 通知信寄給這個名字了嗎（記在 `notice_windows`，視窗回這則通知時用它認出「這不是給任何人的回覆」）
     pub(in crate::bridge) fn notice_told(&self, name: &str) -> bool {
-        self.notice_windows.contains_key(name)
+        self.partner_at(name).is_some_and(|id| self.notice_windows.contains_key(&id))
     }
 
     pub(in crate::bridge) fn just_closed_has(&self, name: &str) -> bool {

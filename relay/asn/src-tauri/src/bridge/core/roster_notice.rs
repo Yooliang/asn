@@ -38,9 +38,9 @@ impl Core {
         self.tell_user(&format!("[ASN] 夥伴「{}」的名字太長（超過 {max} 字），手機和別台暫時看不到這位；請在那個視窗用 /rename 改短。改名之後，這台電腦的新視窗才會恢復自動入群。", show_name(name)));
         // 上面這句 log 與 ui.log 同一句；下面是直接告訴那個視窗
         let truncated = name.chars().count() >= 80;
-        let target = self.roster.iter().find(|w| w.name == name || (truncated && w.name.starts_with(name))).map(|w| w.name.clone());
-        if let Some(w) = target {
-            self.tell_window(&w, &format!("（收發室）你這個視窗的名字太長（超過 {max} 字），手機和別台暫時看不到你；請在這個視窗用 /rename 改短。改名之後，這台電腦的新視窗才會恢復自動入群。（這是系統通知，不用回覆。）"));
+        let target = self.roster.iter().find(|w| w.name == name || (truncated && w.name.starts_with(name))).map(|w| w.partner_id.clone());
+        if let Some(to) = target {
+            self.tell_window(to.as_ref(), &format!("（收發室）你這個視窗的名字太長（超過 {max} 字），手機和別台暫時看不到你；請在這個視窗用 /rename 改短。改名之後，這台電腦的新視窗才會恢復自動入群。（這是系統通知，不用回覆。）"));
         }
     }
 

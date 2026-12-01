@@ -404,7 +404,9 @@ pub struct Core {
     /// 每位夥伴最近一次交辦他的寄件人
     pub last_requester: HashMap<PartnerId, LastReq>,
     notice_ids: HashMap<MailId, u64>,
-    notice_windows: HashMap<String, u64>,
+    notice_windows: HashMap<PartnerId, u64>,
+    /// 改名類的通知：（程序編號, 內文），等這一輪名單認完人再送（改名偵測跑在認人之前）
+    window_tells: Vec<(u32, String)>,
     self_handled: HashSet<MailId>,
     /// 「寄回成功才 ack」的引擎（Aegis）：還在等回覆的信編號
     ack_wait: HashSet<MailId>,
@@ -705,7 +707,7 @@ impl Core {
             last_requester: HashMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_gen: 0, name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
             identity: identity::Identity::new(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), keyless: Default::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: HashMap::new(), dup_held: HashMap::new(),
-            wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names), terms_noted: Default::default(), term_noter: term_note::real(),
+            wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names), terms_noted: Default::default(), term_noter: term_note::real(), window_tells: Vec::new(),
         };
         c.restore();
         for w in &outbox_logs {
@@ -1486,6 +1488,7 @@ impl Core {
         self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
         self.note_terms(now).await;
+        self.flush_window_tells();
         self.persist();
         // 收件人照代號認：目錄存檔還沒讀成、名單上沒有代號的時候，信與群組訊息先留著（不退回、不 ack）
         self.roster_ok = self.roster.iter().all(|w| w.partner_id.is_some());
@@ -2469,7 +2472,7 @@ impl Core {
     fn refuse_send(&mut self, from: &str, h: &SendHead) {
         self.log.line(&format!("new mail from {from} to {} refused: no reply=yes|no in [RELAY 寄信] head (not sent)", h.to_node));
         let head: String = h.body.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
-        self.tell_window(from, &format!("[收發室] 你傳給收發室的代寄信沒有寄出：第一行 [RELAY 寄信] to=… 少了 reply=yes 或 reply=no。等對方回信就寫 reply=yes、只是告知就寫 reply=no（回信 re=<id> 也一樣要寫），補上後請重傳一次。（這是系統通知，不用回覆。）內文開頭：{head}"));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你傳給收發室的代寄信沒有寄出：第一行 [RELAY 寄信] to=… 少了 reply=yes 或 reply=no。等對方回信就寫 reply=yes、只是告知就寫 reply=no（回信 re=<id> 也一樣要寫），補上後請重傳一次。（這是系統通知，不用回覆。）內文開頭：{head}"));
     }
 
     /// 這個名字是不是引擎（Aegis、內建通道、pi 等）管的視窗：通知會變成它的一輪工作，不適合
@@ -2482,7 +2485,7 @@ impl Core {
         let to = if o.from_agent.is_empty() { o.from_node.clone() } else { format!("{}/{}", o.from_node, o.from_agent) };
         let head: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
         self.log.line(&format!("reply from {from} id={} not sent: told the window", o.id));
-        self.tell_window(from, &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。要重寄請再傳一次，第一行寫 [RELAY 寄信] to={to} re={} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, o.id));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。要重寄請再傳一次，第一行寫 [RELAY 寄信] to={to} re={} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, o.id));
     }
 
     /// 群組回信貼不進去（後台拒絕、寄太快 429、連線或後台出錯）：不默默丟掉，也不自動重貼（#1135）。
@@ -2496,7 +2499,7 @@ impl Core {
                 _ => "某個群組".to_string(),
             };
             self.log.line(&format!("room reply from {from} id={id} not posted: told the window"));
-            self.tell_window(from, &format!("[收發室] 你在{label}的回信沒有送出去（{why}）。要重寄請再傳一次。（這是系統通知，不用回覆。）"));
+            self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你在{label}的回信沒有送出去（{why}）。要重寄請再傳一次。（這是系統通知，不用回覆。）"));
             return;
         }
         let Some(t) = self.room_trig.remove(id) else {
@@ -2515,9 +2518,27 @@ impl Core {
         self.log.line(&format!("room reply from {from} id={id} not posted: notified the trigger sent={sent}"));
     }
 
-    /// 通知信的編號／視窗記一下（TTL 10 分鐘）：視窗若回了這則通知，那則回覆不是給任何人的，丟掉
-    fn tell_window(&mut self, name: &str, text: &str) {
-        if self.is_respond(self.partner_at(name).as_ref()) {
+    /// 這個程序現在在名單上是哪位夥伴（Claude 視窗）
+    fn partner_of_pid(&self, pid: u32) -> Option<PartnerId> {
+        self.roster.iter().find(|w| w.pid == pid && w.engine == "claude").and_then(|w| w.partner_id.clone())
+    }
+
+    /// 排著的通知送給那些程序現在對應的夥伴
+    fn flush_window_tells(&mut self) {
+        for (pid, text) in std::mem::take(&mut self.window_tells) {
+            let to = self.partner_of_pid(pid);
+            self.tell_window(to.as_ref(), &text);
+        }
+    }
+
+    /// 通知信的編號／收件夥伴記一下（TTL 10 分鐘）：他若回了這則通知，那則回覆不是給任何人的，丟掉
+    fn tell_window(&mut self, to: Option<&PartnerId>, text: &str) {
+        let Some(to) = to else {
+            self.log.line("notice not delivered: the window is not on the roster");
+            return;
+        };
+        let name = self.shown_of(to);
+        if self.is_respond(Some(to)) {
             self.log.line(&format!("notice to {name} not delivered: it is the bridge's own auto-reply window"));
             return;
         }
@@ -2526,8 +2547,8 @@ impl Core {
         self.notice_ids.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
         self.notice_windows.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
         self.notice_ids.insert(id.clone().into(), now);
-        self.notice_windows.insert(name.to_string(), now);
-        if let Err(e) = self.deliver(&id, name, text) {
+        self.notice_windows.insert(to.clone(), now);
+        if let Err(e) = self.deliver(&id, &name, text) {
             self.log.line(&format!("cannot tell window {name}: {e}"));
         }
     }
@@ -2577,12 +2598,14 @@ impl Core {
             .or_else(|| active.last().copied())
             .or_else(|| cands.iter().copied().find(|&i| self.pending[i].state == State::Notified));
         let Some(i) = pick else {
-            let by_notice = self.fresh(mail_id.as_ref().and_then(|m| self.notice_ids.get(m))) || self.fresh(self.notice_windows.get(from));
+            let by_notice = self.fresh(mail_id.as_ref().and_then(|m| self.notice_ids.get(m))) || self.fresh(replier.as_ref().and_then(|id| self.notice_windows.get(id)));
             if by_notice {
                 if let Some(m) = &mail_id {
                     self.notice_ids.remove(m);
                 }
-                self.notice_windows.remove(from);
+                if let Some(id) = &replier {
+                    self.notice_windows.remove(id);
+                }
                 self.log.line(&format!("reply from {from} dropped: answer to a bridge notice (not forwarded)"));
                 return;
             }
@@ -3028,7 +3051,7 @@ impl Core {
         self.pending[i].nudged = true;
         let who = if p.sender_desc.is_empty() { if p.from_agent.is_empty() { "對方".to_string() } else { p.from_agent.clone() } } else { p.sender_desc.clone() };
         let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 asn_send 寄回結果");
-        self.tell_window(&p.target, &text);
+        self.tell_window(p.target_id.as_ref(), &text);
         self.log.line(&format!("nudged window {} for id={id}", p.target));
         self.persist();
     }
