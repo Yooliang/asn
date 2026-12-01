@@ -52,7 +52,7 @@ fn _2578_p1_暫時接不回的服務列進_parked_舊服務的不算() {
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
     svc2.reclaim().unwrap();
     assert_eq!(svc2.waiting_count(), 1, "前提：暫時接不回");
-    // 同名的再放一列
+    // 同一位（代號相同）的再放一列
     let mut twin = svc2.inner.lock().unwrap().parked[0].clone();
     twin.id = "99".into();
     twin.title = "ASN:99 小乙".into();
@@ -60,7 +60,7 @@ fn _2578_p1_暫時接不回的服務列進_parked_舊服務的不算() {
     let o = snap(&svc2).unwrap();
     assert_eq!(o.live, Some((MUX_PID, 1000)), "前提：服務還活著");
     assert!(o.partners.is_empty(), "不併進現有名單：{:?}", o.partners);
-    assert_eq!(o.parked, vec!["小乙".to_string()]);
+    assert_eq!(o.parked, ["小乙"]);
     // 服務換成新的：舊服務的列不算
     std::fs::write(&paths.pid, "4001 1000").unwrap();
     let o = snap(&svc2).unwrap();

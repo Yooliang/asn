@@ -81,7 +81,9 @@ async fn _2475_視窗內自己改名_下一輪名單出口被呼叫_known_搬到
     assert_eq!(t.pending_targets, ["T-乙:Waiting", "T-甲:Forwarding"], "等回覆的信改收件名；轉交中的不動");
     // 清（舊名沒有、新名也沒有）
     assert!(t.missing.is_empty() && t.awaiting.is_empty(), "{t:?}");
-    assert!(t.mux_pending.is_empty() && t.mux_lost.is_empty() && t.mux_exited.is_empty(), "{t:?}");
+    // 終端服務監看的三張名單以代號為鍵：改名不動，名字照現在的顯示
+    let kept = vec!["T-乙".to_string()];
+    assert_eq!((&t.mux_pending, &t.mux_lost, &t.mux_exited), (&kept, &kept, &kept), "{t:?}");
     // 之後名字不變：不再呼叫
     r.h.core.refresh_roster(T0 + 2_000).await;
     assert_eq!(r.calls().len(), 1);

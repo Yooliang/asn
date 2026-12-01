@@ -142,6 +142,12 @@ impl Core {
         self.roster = list;
     }
 
+    /// 測試用：終端監看名單上的一位，代號和收發橋認的是同一位
+    #[cfg(test)]
+    pub(in crate::bridge) fn test_member(&self, label: &str) -> crate::launch::mux_watch::Member {
+        crate::launch::mux_watch::Member { id: self.partner_seen(label).expect("目錄認得這一位"), label: label.to_string() }
+    }
+
     /// 夥伴目錄的唯讀把手（給遠端操作認人；寫目錄的權杖不出這個模組）
     pub(super) fn directory_handle(&self) -> PartnerDirectory {
         self.identity.directory.clone()

@@ -258,15 +258,15 @@ mod tests {
     use std::sync::Arc;
 
     const BOOT: u64 = 5_000_000;
-    /// 舊版寫的狀態檔：沒有 `ledger`
-    const OLD: &str = r#"{"seen":{"mux":[100,20000000],"partners":["甲"],"at":0},"last_resume_at":7,"lost":["乙"],"lost_at":1000,"exited":[]}"#;
+    /// 缺欄位的狀態檔：沒有 `ledger`
+    const OLD: &str = r#"{"seen":{"mux":[100,20000000],"partners":[{"id":"p_00000000000000000001","label":"甲"}],"at":0},"last_resume_at":7,"lost":[{"id":"p_00000000000000000002","label":"乙"}],"lost_at":1000,"exited":[]}"#;
 
     fn closed(name: &str) -> Basis {
         Basis::Closed { row: "1".into(), name: name.into() }
     }
 
     fn obs(name: &str) -> Observed {
-        Observed { live: Some((100, 20_000_000)), partners: vec![name.to_string()], ..Default::default() }
+        Observed { live: Some((100, 20_000_000)), partners: vec![name.into()], ..Default::default() }
     }
 
     fn saved(f: &Path) -> Value {
@@ -312,7 +312,7 @@ mod tests {
         w.attach(l.clone());
         let check = |name: &str, at: u64, events: usize| {
             let v = saved(&f);
-            assert_eq!((v["seen"]["partners"][0].as_str(), v["watch_at"].as_u64()), (Some(name), Some(at)), "{v}");
+            assert_eq!((v["seen"]["partners"][0]["label"].as_str(), v["watch_at"].as_u64()), (Some(name), Some(at)), "{v}");
             assert_eq!(v["ledger"]["events"].as_array().map_or(0, Vec::len), events, "{v}");
         };
         w.tick(&obs("甲"), 0);
@@ -374,7 +374,7 @@ mod tests {
             assert!(l.events().is_empty(), "{text}");
             assert_eq!(l.record(closed("丙")), 1);
             let v = saved(&f);
-            assert_eq!((v["lost"][0].as_str(), v["last_resume_at"].as_u64()), (Some("乙"), Some(7)), "{v}");
+            assert_eq!((v["lost"][0]["label"].as_str(), v["last_resume_at"].as_u64()), (Some("乙"), Some(7)), "{v}");
         }
         // 對照：版本對的那一份讀得進
         let (d, f) = setup();

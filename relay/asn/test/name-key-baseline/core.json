@@ -11,7 +11,6 @@
    "relay/asn/src-tauri/src/bridge/compact.rs": 2,
    "relay/asn/src-tauri/src/bridge/core.rs": 7,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 2,
-   "relay/asn/src-tauri/src/bridge/core/mux_notice.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/rename.rs": 5,
    "relay/asn/src-tauri/src/bridge/core/roster_notice.rs": 1,
    "relay/asn/src-tauri/src/bridge/launcher.rs": 1,
@@ -26,7 +25,7 @@
   },
   "R4": {
    "relay/asn/src-tauri/src/bridge/compact.rs": 4,
-   "relay/asn/src-tauri/src/bridge/core.rs": 27,
+   "relay/asn/src-tauri/src/bridge/core.rs": 24,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/misroute.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/name_notice.rs": 2,

@@ -5,7 +5,8 @@
 #![cfg_attr(not(feature = "gui"), allow(dead_code))]
 
 use super::wezterm::{self, Fs, PaneProbe, Runner, WezTerm, WezTermDir, Window};
-use super::{park_companion_row, partner_label, pick_pane, pane_is_ours, reclaim_candidate, title_marks, view_log, Loaded, Session, StoreTerm, TermService};
+use super::{park_companion_row, partner_label, pick_pane, pane_is_ours, reclaim_candidate, row_member, title_marks, view_log, Loaded, Session, StoreTerm, TermService};
+use crate::launch::mux_watch::Member;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -77,9 +78,9 @@ pub(super) enum Row {
     Absent(String),
     /// 有意先不碰（開關關著、這次沒開終端服務）：留在檔案裡，不重試也不下 cli
     Parked,
-    /// 確定不在了（可以從對照表拿掉）。`exited`＝夥伴的窗格已經結束（名字, 結束碼）：
+    /// 確定不在了（可以從對照表拿掉）。`exited`＝夥伴的窗格已經結束（誰, 結束碼）：
     /// 照結束碼分流（`Inner::note_partner_end`），自己結束的通知收發室退信，當掉的交給監看接回
-    Gone { why: String, exited: Option<(String, i32)> },
+    Gone { why: String, exited: Option<(Member, i32)> },
 }
 
 /// 這一輪的重試結果
@@ -116,7 +117,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let mut restored: Vec<Session> = Vec::new();
         let mut parked: Vec<StoreTerm> = Vec::new();
         let mut infos: BTreeMap<String, ParkInfo> = BTreeMap::new();
-        let mut ended_now: Vec<(String, i32)> = Vec::new();
+        let mut ended_now: Vec<(Member, i32)> = Vec::new();
         let mut probed_now: BTreeMap<String, Instant> = BTreeMap::new();
         // 這一輪各通訊檔讀到的窗格清單（失敗＝錯誤原因）
         let mut lists: BTreeMap<PathBuf, Result<Vec<wezterm::PaneInfo>, String>> = BTreeMap::new();
@@ -161,8 +162,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             g.sessions = restored;
             g.parked = parked;
             g.parked_info = infos;
-            for (name, code) in ended_now {
-                g.note_partner_end(name, code);
+            for (who, code) in ended_now {
+                g.note_partner_end(who, code);
             }
             g.probed = probed_now;
         }
@@ -243,8 +244,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                     Row::Gone { why, exited } => {
                         g.parked.remove(pos);
                         g.parked_info.remove(&term.id);
-                        if let Some((name, code)) = exited {
-                            g.note_partner_end(name, code);
+                        if let Some((who, code)) = exited {
+                            g.note_partner_end(who, code);
                         }
                         lines.push(format!("終端對照表：{}已不在終端服務裡，從對照表移除：{why}（編號 {}）", row_label(&term), term.id));
                     }
@@ -375,13 +376,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             matches!(seen, PaneProbe::Exited(_))
         };
         let Some(pane) = pick_pane(panes, &term.id, term.pane_id, &ended) else {
-            // 窗格已結束是正面證據：記下名字與結束碼。自己結束的，寄給它的信馬上退回、不當成還沒接回；當掉類的交給監看（#2578 S0）
+            // 窗格已結束是正面證據：記下是誰與結束碼。自己結束的，寄給它的信馬上退回、不當成還沒接回；當掉類的交給監看（#2578 S0）
             if let Some(code) = ended_code.get() {
                 let partner = !term.kind.is_empty();
                 if partner {
                     elog!("{}", crate::launch::mux_watch::partner_exit_line(&term.id, code, false));
                 }
-                let exited = if partner { partner_label(&term.id, &term.title).map(|n| (n.to_string(), code)) } else { None };
+                let exited = if partner { row_member(term.partner_id.as_ref(), &term.id, &term.title).map(|m| (m, code)) } else { None };
                 return Row::Gone { why: "窗格已經結束".to_string(), exited };
             }
             // 只是清單裡沒有：距第一次沒看到滿 RETRY_FIRST 才移除，未滿先留著

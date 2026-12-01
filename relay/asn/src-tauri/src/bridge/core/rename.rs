@@ -239,10 +239,7 @@ impl Core {
         // 清：先留著等接回的信是記在舊名底下的（寄給舊名的信）。視窗還在、只是換名，舊名已不存在；
         // 這些信還在後台信箱沒 ack，下次拉信時會照規則退回（說找不到舊名），不會被默默吞掉，也不會被送到沒被指名的新名
         self.awaiting.remove(old);
-        // 清：終端服務監看的三張名單每幾秒由狀態檔整份重建，狀態檔的名字來自剛對齊過的終端對照表，舊名不再出現
-        self.mux_pending.remove(old);
-        self.mux_lost.remove(old);
-        self.mux_exited.remove(old);
+        // 終端服務監看的三張名單以夥伴代號為鍵，改名不用動
         // 搬：剛關掉的記號（關這個視窗的意圖不因改名消失）
         self.just_closed.rename(old, new);
     }
@@ -301,9 +298,11 @@ impl Core {
     pub(in crate::bridge) fn plant_name_tables(&mut self, name: &str, now: u64) {
         self.missing.insert(name.to_string(), now);
         self.awaiting.entry(name.to_string()).or_default().insert("00000000-0000-0000-0000-0000000000aa".into());
-        self.mux_pending.insert(name.to_string());
-        self.mux_lost.insert(name.to_string());
-        self.mux_exited.insert(name.to_string());
+        if let Some(id) = self.partner_at(name) {
+            self.mux_pending.insert(id.clone());
+            self.mux_lost.insert(id.clone());
+            self.mux_exited.insert(id);
+        }
         // 探測快取以程序編號為鍵：種在測試視窗的程序上，改名後應該原樣還在
         self.probed.insert(5000, (true, vec!["--permission-mode".into()]));
         let mut p = Pending::new("00000000-0000-0000-0000-0000000000bb", "W", "W-政策", name, now, false);
@@ -335,9 +334,9 @@ impl Core {
             seen_run: sorted(self.seen_run.iter().cloned().collect()),
             missing: sorted(self.missing.keys().cloned().collect()),
             awaiting: sorted(self.awaiting.keys().cloned().collect()),
-            mux_pending: sorted(self.mux_pending.iter().cloned().collect()),
-            mux_lost: sorted(self.mux_lost.iter().cloned().collect()),
-            mux_exited: sorted(self.mux_exited.iter().cloned().collect()),
+            mux_pending: sorted(self.mux_pending.iter().map(|id| self.shown_of(id)).collect()),
+            mux_lost: sorted(self.mux_lost.iter().map(|id| self.shown_of(id)).collect()),
+            mux_exited: sorted(self.mux_exited.iter().map(|id| self.shown_of(id)).collect()),
             pending_targets: sorted(self.pending.iter().map(|p| format!("{}:{:?}", p.target, p.state)).collect()),
         }
     }

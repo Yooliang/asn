@@ -571,11 +571,11 @@ pub struct Core {
     /// 「監看看不到終端服務」通知的重試時間
     mux_blind_retry_at: u64,
     /// 共用終端服務中斷、還沒接回來的夥伴（launch::mux_watch 的狀態檔，每隔幾秒讀一次）：寄給它們的信先留著
-    mux_pending: HashSet<String>,
+    mux_pending: HashSet<PartnerId>,
     /// 其中確定中斷、還沒接回的（只有這些可以跟寄件人說「服務中斷」）
-    mux_lost: HashSet<String>,
+    mux_lost: HashSet<PartnerId>,
     /// 確定自己結束的夥伴（監看記的）：不等它接回
-    mux_exited: HashSet<String>,
+    mux_exited: HashSet<PartnerId>,
     mux_pending_at: u64,
     /// 下次向後台查封存名單的時間（見 core/archive_sync.rs）與查失敗的 log 是否已寫過
     archive_next_at: u64,
@@ -1092,7 +1092,7 @@ impl Core {
         let gone: Vec<String> = self.seen_run.iter().filter(|n| !present.contains(n.as_str())).cloned().collect();
         for n in gone {
             let since = *self.missing.entry(n.clone()).or_insert(now);
-            if now.saturating_sub(since) >= FORGET_AFTER_MS && !self.mux_pending.contains(&n) {
+            if now.saturating_sub(since) >= FORGET_AFTER_MS && !self.partner_seen(&n).is_some_and(|id| self.mux_pending.contains(&id)) {
                 self.missing.remove(&n);
                 self.seen_run.remove(&n);
                 self.known.forget(&n);
@@ -1116,14 +1116,16 @@ impl Core {
 
     /// 這個名字現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）
     fn awaiting_return(&self, name: &str) -> bool {
-        if self.mux_exited.contains(name) {
+        let who = self.partner_seen(name);
+        if who.as_ref().is_some_and(|id| self.mux_exited.contains(id)) {
             return false;
         }
-        self.mux_pending.contains(name) || (!self.seen_run.contains(name) && self.known.contains(name) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS)
+        who.is_some_and(|id| self.mux_pending.contains(&id)) || (!self.seen_run.contains(name) && self.known.contains(name) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS)
     }
 
     /// 先留著這封信（留在後台信箱，不 ack）。回 false＝這個夥伴已經留了太多封，這封照原本的做法退回
     fn hold_for_return(&mut self, name: &str, id: &str) -> bool {
+        let who = self.partner_seen(name);
         let total: usize = self.awaiting.values().map(HashSet::len).sum();
         let n = self.awaiting.entry(name.to_string()).or_default();
         if !n.contains(id) && (n.len() >= AWAIT_MAIL_MAX || total >= AWAIT_TOTAL_MAX) {
@@ -1134,9 +1136,9 @@ impl Core {
                 self.await_first.clear();
             }
             self.await_first.entry(id.into()).or_insert(self.now);
-            let why = if self.mux_lost.contains(name) {
+            let why = if who.as_ref().is_some_and(|w| self.mux_lost.contains(w)) {
                 "terminal service went down, not back yet"
-            } else if self.mux_pending.contains(name) {
+            } else if who.as_ref().is_some_and(|w| self.mux_pending.contains(w)) {
                 "window just disappeared (service may be down or it exited), checking"
             } else {
                 "window not back yet after restart"
@@ -1155,17 +1157,19 @@ impl Core {
         if !self.awaiting_told.insert(format!("{}/{}->{target}", m.from_node, from_agent)) {
             return;
         }
-        if self.mux_pending.contains(target) && !self.mux_lost.contains(target) {
+        let who = self.partner_seen(target);
+        let lost = who.as_ref().is_some_and(|id| self.mux_lost.contains(id));
+        if who.is_some_and(|id| self.mux_pending.contains(&id)) && !lost {
             // 還沒確定：可能服務剛掛，也可能夥伴自己結束了（下一輪監看就知道，接著送出或退回）。不先說服務中斷
             self.awaiting_told.remove(&format!("{}/{}->{target}", m.from_node, from_agent));
             return;
         }
-        if !self.mux_lost.contains(target) && self.now.saturating_sub(self.started_at) < TELL_SETTLE_MS {
+        if !lost && self.now.saturating_sub(self.started_at) < TELL_SETTLE_MS {
             // 剛開好：還不知道它是不是自己結束了。信先留著，下一輪拉信再決定說「先留著」還是退回
             self.awaiting_told.remove(&format!("{}/{}->{target}", m.from_node, from_agent));
             return;
         }
-        let text = if self.mux_lost.contains(target) {
+        let text = if lost {
             format!("「{target}」所在的共用終端服務中斷了，正在接回；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
         } else {
             format!("「{target}」在收發室重開前有在線，還沒接回來；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)

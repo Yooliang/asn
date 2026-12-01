@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::launch::mux_round::{run_round_stuck, Round, Sink, StuckGuard};
-use crate::launch::mux_watch::{exited_names, pending_split, read_notice, ProcHandle, Tracker, Watch, STATE_FILE, TICK_MS};
+use crate::launch::mux_watch::{exited_members, pending_split, read_notice, Member, ProcHandle, Tracker, Watch, STATE_FILE, TICK_MS};
 
 /// 0xC0000409 在結束標記裡的寫法（有號十進位）
 const CRASH: i32 = -1_073_740_791;
@@ -12,19 +12,19 @@ fn dead_screen(code: i32) -> String {
     format!("畫面\n[asn-exit {NONCE} {code}]\n")
 }
 
-fn names(list: &[&str]) -> Vec<String> {
-    list.iter().map(|n| n.to_string()).collect()
+fn names(list: &[&str]) -> Vec<Member> {
+    list.iter().map(|n| Member::from(*n)).collect()
 }
 
-fn crashes(list: &[&str]) -> Vec<(String, i32)> {
-    list.iter().map(|n| (n.to_string(), CRASH)).collect()
+fn crashes(list: &[&str]) -> Vec<(Member, i32)> {
+    names(list).into_iter().map(|m| (m, CRASH)).collect()
 }
 
 /// 接收端：只記紀錄與接回
 #[derive(Default)]
 struct Out {
     records: std::cell::RefCell<Vec<String>>,
-    resumes: std::cell::RefCell<Vec<(Vec<String>, bool)>>,
+    resumes: std::cell::RefCell<Vec<(Vec<Member>, bool)>>,
 }
 
 impl Sink for Out {
@@ -37,7 +37,7 @@ impl Sink for Out {
     fn record(&self, line: &str) {
         self.records.borrow_mut().push(line.to_string());
     }
-    fn resume(&self, partners: Vec<String>, resume: bool) {
+    fn resume(&self, partners: Vec<Member>, resume: bool) {
         self.resumes.borrow_mut().push((partners, resume));
     }
 }
@@ -65,9 +65,9 @@ impl Mon {
         run_round_stuck(&mut self.w, &mut self.tr, &mut self.guard, &o, &exited, &crashed, self.now, &ctx, &self.out);
     }
     /// 收發室讀到的（確定中斷還沒接回的, 確定自己結束的）
-    fn mail_view(&self) -> (Vec<String>, Vec<String>) {
+    fn mail_view(&self) -> (Vec<Member>, Vec<Member>) {
         let file = self.dir.path().join(STATE_FILE);
-        (pending_split(&file, self.now).0, exited_names(&file, self.now))
+        (pending_split(&file, self.now).0, exited_members(&file, self.now))
     }
 }
 
@@ -91,6 +91,7 @@ fn open_second(rig: &Rig, name: &str) {
     let env: BTreeMap<String, String> = [("PATH".to_string(), "C:/bin".to_string())].into();
     let spec = crate::launch::win_term::spec_for(name, "C:/bin/claude.exe", &args, false, env);
     rig.svc.start_window(Path::new(&rig.cwd), &spec).unwrap();
+    rig.svc.test_tag_rows();
     *rig.runner.inner.list_json.borrow_mut() = both_panes();
 }
 
@@ -192,8 +193,9 @@ fn _2578_背景重試遇到當掉類碼_不進已結束() {
     assert_eq!(svc2.take_crashed(), crashes(&["小乙"]));
 }
 
+/// 第二格用同一個標題名字，測試的開窗輔助給的是同一個代號＝同一位又開起來了
 #[test]
-fn _2578_同名仍活著_不接回也不通知() {
+fn _2578_同一位仍活著_不接回也不通知() {
     fix_nonce();
     let (rig, _) = mux_rig();
     open_partner(&rig);

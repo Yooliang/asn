@@ -70,8 +70,9 @@ use crate::launch::watch_ledger::write_state;
 const M1: (u32, u64) = (100, 1_000);
 const M2: (u32, u64) = (200, 2_000);
 
-fn obs(live: Option<(u32, u64)>, names: &[&str]) -> Observed {
-    Observed { live, partners: names.iter().map(|s| s.to_string()).collect(), stopped: None, ..Default::default() }
+/// 監看看到的這幾位：代號和收發橋名單上的同一位
+fn obs(h: &H, live: Option<(u32, u64)>, labels: &[&str]) -> Observed {
+    Observed { live, partners: labels.iter().map(|l| h.core.test_member(l)).collect(), stopped: None, ..Default::default() }
 }
 
 #[tokio::test]
@@ -79,7 +80,7 @@ async fn 共用終端服務剛掛_監看還沒下結論_信先留著不退回_�
     let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
     // 監看最近一輪還看到 T-丙 在共用終端服務裡
     let mut w = Watch::default();
-    w.tick(&obs(Some(M1), &["T-丙"]), now());
+    w.tick(&obs(&h, Some(M1), &["T-丙"]), now());
     write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     // 終端服務掛了：T-丙 的視窗不見
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
@@ -102,8 +103,8 @@ async fn 共用終端服務剛掛_監看還沒下結論_信先留著不退回_�
 async fn 確定中斷了才跟寄件人說服務中斷() {
     let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
     let mut w = Watch::default();
-    w.tick(&obs(Some(M1), &["T-丙"]), now());
-    assert!(w.tick(&obs(Some(M2), &[]), now() + 30_000).is_some());
+    w.tick(&obs(&h, Some(M1), &["T-丙"]), now());
+    assert!(w.tick(&obs(&h, Some(M2), &[]), now() + 30_000).is_some());
     write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     h.core.refresh_roster(T0 + 5_000).await;
@@ -120,7 +121,7 @@ async fn 夥伴自己結束_下一輪監看就不在名單上_信馬上退回找
     let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
     let file = h.core.cfg.work_dir.join(STATE_FILE);
     let mut w = Watch::default();
-    w.tick(&obs(Some(M1), &["T-乙", "T-丙"]), now());
+    w.tick(&obs(&h, Some(M1), &["T-乙", "T-丙"]), now());
     write_state(&file, &mut w, now());
     // T-丙 自己 /exit：視窗不見；寄來的信先留著，但不說服務中斷
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
@@ -131,7 +132,7 @@ async fn 夥伴自己結束_下一輪監看就不在名單上_信馬上退回找
     assert!(h.fr.acked().is_empty());
     assert!(notice_bodies(&h).iter().all(|b| !b.contains("中斷")), "{:?}", notice_bodies(&h));
     // 下一輪監看收掉已結束的窗格：同一個服務、名單上沒有 T-丙
-    assert!(w.tick(&obs(Some(M1), &["T-乙"]), now() + 30_000).is_none(), "不是事故");
+    assert!(w.tick(&obs(&h, Some(M1), &["T-乙"]), now() + 30_000).is_none(), "不是事故");
     write_state(&file, &mut w, now());
     h.core.mux_notice_tick(T0 + 40_000).await;
     h.core.pull("test", T0 + 41_000).await;
@@ -147,7 +148,7 @@ async fn 收發室重開前在線_但它是自己結束的_信馬上退回找不
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     restart_with_known(&mut h, &["T-乙", "T-丙"], T0 + 1_000).await;
     let mut w = Watch::default();
-    w.note_exited(&["T-丙".to_string()], now());
+    w.note_exited(&[h.core.test_member("T-丙")], now());
     write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     h.core.refresh_roster(T0 + 5_000).await;
     h.core.mux_notice_tick(T0 + 10_000).await;
@@ -171,7 +172,7 @@ async fn 收發室剛開好就有信_那時還不知道它自己結束了_不先
     assert!(notice_bodies(&h).is_empty(), "也先不通知寄件人：{:?}", notice_bodies(&h));
     // 幾秒後監看寫出名單、收發室讀到
     let mut w = Watch::default();
-    w.note_exited(&["T-丙".to_string()], now());
+    w.note_exited(&[h.core.test_member("T-丙")], now());
     write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     h.core.mux_notice_tick(T0 + 6_000).await;
     h.core.pull("test", T0 + 8_000).await;
@@ -198,9 +199,9 @@ async fn 收發室重開前在線_還沒接回的_照舊先留著() {
 async fn 事故後還沒接回來的夥伴_消失超過五分鐘也不會被忘掉_信照樣留著() {
     let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
     let mut w = Watch::default();
-    w.tick(&obs(Some(M1), &["T-丙"]), now());
+    w.tick(&obs(&h, Some(M1), &["T-丙"]), now());
     // 換成新的終端服務、夥伴都不在：事故，記成還沒接回來
-    assert!(w.tick(&obs(Some(M2), &[]), now() + 30_000).is_some());
+    assert!(w.tick(&obs(&h, Some(M2), &[]), now() + 30_000).is_some());
     write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     h.core.refresh_roster(T0 + 5_000).await;

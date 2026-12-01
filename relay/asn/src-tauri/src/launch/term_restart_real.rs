@@ -93,6 +93,7 @@ impl Rig {
         let args = vec!["-t".to_string(), "127.0.0.1".to_string()];
         let spec = crate::launch::win_term::spec_for(name, "ping.exe", &args, false, env);
         self.svc.start_window(&self.work(), &spec).unwrap_or_else(|e| panic!("開夥伴 {name} 失敗：{e:?}"));
+        self.svc.test_tag_rows();
         self.live();
     }
 
@@ -107,7 +108,7 @@ impl Rig {
     }
 
     fn partners(&self) -> Vec<String> {
-        sorted(self.svc.mux_snapshot().expect("讀 mux 狀態").partners)
+        sorted(crate::launch::mux_watch::labels(&self.svc.mux_snapshot().expect("讀 mux 狀態").partners))
     }
 
     fn hide_server(&self) {
