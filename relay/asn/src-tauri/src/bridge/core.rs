@@ -1958,6 +1958,11 @@ impl Core {
     /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
     /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
     pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
+        // 收件人直接寫夥伴代號（寄信位址也收代號）：先換成那位現在的視窗名，後面送進視窗、查心跳都照視窗名
+        let by_id = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok());
+        if let Some(named) = by_id.and_then(|t| self.window(self.partner_at(t).as_ref())).map(|w| w.name.clone()) {
+            m.to_agent = Some(named);
+        }
         // #2498 3b-2：舊版 asn-cli 或別台的信寫的收件人可能是視窗現名（raw）；名單上找不到、但對得回某個視窗的 ASN 用的名字，就當成寄給它
         if let Some(to) = m.to_agent.clone().filter(|t| self.partner_at(t).is_none()) {
             let eff = self.effective_of_raw(&to);

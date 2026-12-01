@@ -2380,6 +2380,16 @@ fn 管理器_舊橋活著時不啟動_狀態顯示由舊版負責() {
     }
 }
 
+#[tokio::test]
+async fn _2479_收件人寫夥伴代號_送到那位現在的視窗() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let id = h.core.partner_names()["T-乙"].clone();
+    h.fr.put(mail(1, json!({"to_agent": id})));
+    h.core.pull("test", T0).await;
+    assert_eq!(h.core.pending.iter().map(|p| p.target.as_str()).collect::<Vec<_>>(), ["T-乙"], "照代號認到本人，之後照現在的視窗名送");
+    assert_eq!(h.said().len(), 1);
+}
+
 // ---- 往來記錄（#107）-----------------------------------------------------------------------------
 
 /// 讀這個視窗現在實際寫的那個往來記錄檔（名單上有代號就以代號為檔名，否則用視窗名）
