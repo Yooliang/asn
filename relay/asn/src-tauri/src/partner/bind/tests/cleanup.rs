@@ -2,7 +2,6 @@
 use super::*;
 use crate::partner::id::{DisplayName, RawName};
 use crate::partner::sessions::{PartnerStore, KEEP_MS, MAX_SESSIONS};
-use std::collections::BTreeMap;
 
 /// 直接放一列離線的（帶一把程序鍵，才不會被當成無鍵列）
 fn put_offline(st: &mut State, id: &PartnerId, pid: u32, last_seen: u64) {
@@ -74,11 +73,8 @@ fn _2479_c1_每位五十段上限_丟最舊並記事件() {
     let dir = Dir::new();
     {
         let mut st = dir.state();
-        st.set_alias(&t(1), &p(1));
         for i in 0..53u64 {
-            // 舊代號和正名名下的算同一位
-            let who = if i < 30 { t(1) } else { p(1) };
-            st.sessions.insert(sid(&format!("sess-a-{i:04}")), (who, 1_000 + i));
+            st.sessions.insert(sid(&format!("sess-a-{i:04}")), (p(1), 1_000 + i));
         }
         for i in 0..50u64 {
             st.sessions.insert(sid(&format!("sess-b-{i:04}")), (p(2), 10 + i));
@@ -90,7 +86,7 @@ fn _2479_c1_每位五十段上限_丟最舊並記事件() {
     assert!(dir.owner("sess-a-0003").is_some());
     assert!(dir.owner("sess-b-0000").is_some(), "沒超過的那位一段不少，即使比較舊");
     assert_eq!(dir.notes(), [DirectoryNote::Dropped(p(1), 3)]);
-    // 後台記的那一份同樣每位最多 50 段
+    // 舊對照檔那一份同樣每位最多 50 段
     let mut store = PartnerStore::default();
     let (one, two) = (p(1).to_string(), p(2).to_string());
     store.record("sess-other-01", &two, 1);
@@ -101,75 +97,6 @@ fn _2479_c1_每位五十段上限_丟最舊並記事件() {
     assert_eq!(store.get("sess-a-0002"), None);
     assert!(store.get("sess-a-0003").is_some());
     assert_eq!(store.sessions_of(&two), ["sess-other-01"]);
-}
-
-#[test]
-fn _2479_c1_別名清理看正名_鏈中段沒有列也留() {
-    let dir = Dir::new();
-    {
-        let mut st = dir.state();
-        // 鏈：t1 → p2 → p3，只有 p3 有本機對話
-        st.set_alias(&t(1), &p(2));
-        st.set_alias(&p(2), &p(3));
-        st.sessions.insert(sid(S1), (p(3), 1_000));
-        // 誰都找不到
-        st.set_alias(&t(4), &p(5));
-        // 只有後台記著正名
-        st.set_alias(&t(6), &p(7));
-        st.store.record(S2, &p(7).to_string(), 1_000);
-        // 後台記的還是舊代號
-        st.set_alias(&p(8), &p(10));
-        st.store.record(S9, &p(8).to_string(), 1_000);
-        // 只有一列
-        st.set_alias(&t(11), &p(12));
-        put_offline(&mut st, &p(12), 1, 1_000);
-    }
-    assert_eq!(dir.d.canon(&t(4)), p(5), "前提");
-    dir.go(2_000, Vec::new());
-    assert_eq!(dir.d.canon(&t(1)), p(3));
-    assert_eq!(dir.d.canon(&p(2)), p(3));
-    assert_eq!(dir.d.canon(&t(4)), t(4));
-    assert_eq!(dir.d.canon(&t(6)), p(7));
-    assert_eq!(dir.d.canon(&p(8)), p(10));
-    assert_eq!(dir.d.canon(&t(11)), p(12));
-}
-
-#[test]
-fn _2479_c1_別名只經兩支寫_清理一處() {
-    let directory = source(include_str!("../../directory.rs"));
-    assert_eq!(directory.matches("self.aliases.insert(").count(), 2, "set_alias 與 load_alias");
-    assert_eq!(directory.matches("self.aliases.remove(").count(), 1);
-    assert_eq!(directory.matches("self.aliases.retain(").count(), 1);
-    assert!(between(&directory, "fn prune_aliases(", "fn set_alias(").contains("self.aliases.retain("));
-    for other in [".aliases.clear", ".aliases.extend", ".aliases.entry", ".aliases.get_mut", ".aliases.drain", "&mut self.aliases", "self.aliases ="] {
-        assert!(!directory.contains(other), "別名表多了一種寫法：{other}");
-    }
-    assert!(directory.contains("    aliases: HashMap<PartnerId, PartnerId>,") && !directory.contains("pub(super) aliases:"), "欄位維持私有");
-    assert!(!directory.lines().any(|l| l.trim_start().starts_with("mod ")), "子模組看得到私有欄位，不准開");
-    // 清理那一支只能刪
-    let dir = Dir::new();
-    let mut st = dir.state();
-    st.set_alias(&t(1), &p(2));
-    st.set_alias(&t(3), &p(4));
-    st.prune_aliases(&[t(1)]);
-    assert_eq!(st.aliases().len(), 1);
-    assert_eq!(st.aliases().get(&t(3)), Some(&p(4)));
-}
-
-#[test]
-fn _2479_c1_清理只經prune_aliases() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let hits: BTreeMap<String, usize> = crate::settings::src_scan::prod_files(&root)
-        .into_iter()
-        .map(|(rel, prod)| (rel, source(&prod).matches("prune_aliases(").count()))
-        .filter(|(_, n)| *n > 0)
-        .collect();
-    let want = BTreeMap::from([("partner/bind.rs".to_string(), 1), ("partner/directory.rs".to_string(), 1)]);
-    assert_eq!(hits, want, "定義一處、呼叫一處");
-    let dir = Dir::new();
-    dir.state().set_alias(&t(4), &p(5));
-    dir.go(10, Vec::new());
-    assert_eq!(dir.d.canon(&t(4)), t(4), "寫入口真的有清");
 }
 
 #[test]
@@ -214,7 +141,6 @@ fn _2479_c1_事件不含名字與對話編號_不重複_上限兩百() {
     dir.go(40, vec![obs().with_pid(1), obs().with_pid(2).with_term("secret-term")]);
     let other = || obs().with_session("secret-session-2").with_pid(3);
     dir.go(50, vec![other()]);
-    dir.backend("secret-session-2", &p(9));
     {
         let mut st = dir.state();
         for i in 0..51u64 {
@@ -229,7 +155,6 @@ fn _2479_c1_事件不含名字與對話編號_不重複_上限兩百() {
     assert!(all.iter().any(|n| matches!(n, DirectoryNote::Minted(_))), "前提");
     assert!(all.iter().any(|n| matches!(n, DirectoryNote::Contested(_))), "前提");
     assert!(all.iter().any(|n| matches!(n, DirectoryNote::Switched { .. })), "前提");
-    assert!(all.iter().any(|n| matches!(n, DirectoryNote::Aliased { .. })), "前提");
     assert!(all.iter().any(|n| matches!(n, DirectoryNote::Dropped(..))), "前提");
     assert_eq!(all.iter().filter(|n| **n == DirectoryNote::StaleWrite).count(), 1, "連續的過期寫入只留一筆");
     for line in all.iter().map(|n| n.to_string()) {

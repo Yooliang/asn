@@ -22,6 +22,8 @@ pub(crate) mod resolve;
 // 對話編號對照存檔要用 `bridge` 的名單型別，手機不編
 #[cfg(desktop)]
 pub(crate) mod sessions;
+// 目錄的讀寫出口要拿 `bridge` 的權杖與名單判斷，手機不編
+#[cfg(desktop)]
 pub(crate) mod store;
 
 #[cfg(all(test, desktop))]

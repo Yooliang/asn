@@ -1,7 +1,7 @@
 //! 夥伴的代號與名字型別。
 //!
-//! - [`PartnerId`] 是唯一鍵：`p_`（後台給的夥伴編號）或 `t_`（目錄發的暫時代號），後面接 20 個小寫十六進位字元。
-//!   只由目錄與 wire 解析（`parse`、`Deserialize`）產生。
+//! - [`PartnerId`] 是唯一鍵：`p_` 後面接 20 個小寫十六進位字元。由這台電腦的目錄發出（[`PartnerId::random`]），
+//!   發出來就是永久的，後台照收照存；其他地方只能經 wire 解析（`parse`、`Deserialize`）取得。
 //! - [`DisplayName`] 拿來顯示：刻意不實作 `Eq`／`Hash`／`Ord`／`Borrow<str>`／`Deref`，型別本身當不了鍵、也不能直接比。
 //!   經 `to_string` 取出字串再比是做得到的（設計允許），型別不擋那一步。
 //! - [`RawName`] 是 Claude 視窗現名：建構子只有 `partner` 模組能用，只在「送進視窗、`-n` 參數」的邊界取得。
@@ -16,19 +16,20 @@ use std::sync::Arc;
 pub struct PartnerId(Arc<str>);
 
 impl PartnerId {
-    /// 目錄發的暫時代號（`t_`）：只在本機認人用
-    pub(super) fn is_temporary(&self) -> bool {
-        self.0.starts_with("t_")
+    /// 一個亂數代號：只有目錄發新代號時用（撞號由呼叫端檢查）
+    pub(super) fn random() -> Self {
+        let mut raw = [0u8; 10];
+        getrandom::fill(&mut raw).expect("系統亂數不可用");
+        let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+        PartnerId(Arc::from(format!("p_{hex}")))
     }
 }
 
-/// 格式規則只有既有的 `relay::valid_partner_id` 那一份；`t_` 後面的規則相同，換成 `p_` 開頭問它
+/// 格式規則只有既有的 `relay::valid_partner_id` 那一份
 impl FromStr for PartnerId {
     type Err = ();
     fn from_str(s: &str) -> Result<Self, ()> {
-        let temporary = |rest: &str| crate::relay::valid_partner_id(&format!("p_{rest}"));
-        let ok = crate::relay::valid_partner_id(s) || s.strip_prefix("t_").is_some_and(temporary);
-        if ok { Ok(PartnerId(Arc::from(s))) } else { Err(()) }
+        if crate::relay::valid_partner_id(s) { Ok(PartnerId(Arc::from(s))) } else { Err(()) }
     }
 }
 

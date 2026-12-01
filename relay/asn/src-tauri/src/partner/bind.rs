@@ -1,8 +1,8 @@
 //! 目錄的寫入口：把一輪觀察綁到代號（#2479 C1b）。
 //!
-//! 絕不用名字、不用名單順序決勝。整批分輪，一步做完才做下一步，一個代號一輪最多給一筆；查到的代號先換成正名：
-//! 0 接替宣告 → 1 對話（後台記的優先）→ 2 程序 → 3 終端（引擎相同）→ 4 引擎的穩定鍵 → 5 發暫時代號。
-//! 認完由 `bind/settle.rs` 落地（含事件、對話與列的清理），最後在這裡清別名。這裡不讀寫任何檔。
+//! 絕不用名字、不用名單順序決勝。整批分輪，一步做完才做下一步，一個代號一輪最多給一筆：
+//! 0 接替宣告 → 1 對話 → 2 程序 → 3 終端（引擎相同）→ 4 引擎的穩定鍵 → 5 發新代號。
+//! 認完由 `bind/settle.rs` 落地（含事件、對話與列的清理）。這裡不讀寫任何檔。
 mod notes;
 mod settle;
 #[cfg(test)]
@@ -75,9 +75,13 @@ impl PartnerDirectory {
         Some(state)
     }
 
-    /// 寫進一輪觀察（整份名單）。回傳第 i 個＝第 i 筆綁到的代號；世代過期回 None
+    /// 寫進一輪觀察（整份名單）。回傳第 i 個＝第 i 筆綁到的代號。
+    /// 世代過期、或存檔還沒讀成回 None（先發了新代號再讀到舊檔，同一位就換號了）
     pub fn ingest(&self, _token: &DirectoryToken, gen: u64, obs: Vec<Observation>, now: u64) -> Option<Vec<PartnerId>> {
         let mut state = self.current(gen)?;
+        if !state.loaded() {
+            return None;
+        }
         Some(state.bind_round(obs, now))
     }
 
@@ -133,12 +137,6 @@ impl State {
         }
     }
 
-    fn alias(&mut self, old: &PartnerId, new: &PartnerId) {
-        self.set_alias(old, new);
-        self.dirty = true;
-        self.note(DirectoryNote::Aliased { old: old.clone(), new: new.clone() });
-    }
-
     fn bind_round(&mut self, mut obs: Vec<Observation>, now: u64) -> Vec<PartnerId> {
         obs.iter_mut().for_each(usable);
         self.successors.retain(|(_, _, until)| now < *until);
@@ -155,39 +153,22 @@ impl State {
         }
         let bound: Vec<(PartnerId, u8)> = std::mem::take(&mut round.bound).into_iter().flatten().collect();
         self.settle(&obs, &bound, &round, now);
-        self.trim_aliases();
         bound.into_iter().map(|(id, _)| id).collect()
     }
 
-    /// 後台記得這段對話是誰的
-    fn stored(&self, s: &SessionId) -> Option<PartnerId> {
-        let id = self.store.get(&s.to_string())?.parse::<PartnerId>().ok()?;
-        Some(self.canon(&id))
-    }
-
-    /// 本機記得這段對話是誰的
-    fn local(&self, s: &SessionId) -> Option<PartnerId> {
-        self.sessions.get(s).map(|(p, _)| self.canon(p))
-    }
-
-    /// 步驟 1 認到誰：後台記的優先，沒有才看本機
+    /// 步驟 1 認到誰：這段對話記在誰名下
     fn session_owner(&self, s: &SessionId) -> Option<PartnerId> {
-        self.stored(s).or_else(|| self.local(s))
+        self.sessions.get(s).map(|(p, _)| p.clone())
     }
 
     fn worker_owner(&self, o: &Observation) -> Option<PartnerId> {
         let key = (o.engine.clone(), o.worker_id.clone()?);
-        self.workers.get(&key).map(|p| self.canon(p))
-    }
-
-    /// 正名是 `id` 的每一列（剛記別名、還沒搬列時會超過一列）
-    fn rows_of<'a>(&'a self, id: &'a PartnerId) -> impl Iterator<Item = &'a Row> + 'a {
-        self.rows.iter().filter(move |(k, _)| self.canon(k) == *id).map(|(_, r)| r)
+        self.workers.get(&key).cloned()
     }
 
     /// 這一位記著的程序是不是 `p`
     fn runs(&self, id: &PartnerId, p: ProcRef) -> bool {
-        self.rows_of(id).any(|r| r.partner.process.is_some_and(|q| same_proc_ref(q, p, PROC_TOLERANCE_MS)))
+        self.rows.get(id).and_then(|r| r.partner.process).is_some_and(|q| same_proc_ref(q, p, PROC_TOLERANCE_MS))
     }
 
     /// 步驟 2～4 認到誰（本輪已經給出去的不算）。程序有兩列符合時取時間最近的
@@ -202,8 +183,7 @@ impl State {
             } else {
                 terminal_hits(r, o).then_some(0)?
             };
-            let id = self.canon(k);
-            (!taken.contains(&id)).then(|| (gap, id.to_string(), id))
+            (!taken.contains(k)).then(|| (gap, k.to_string(), k.clone()))
         });
         hits.min_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1))).map(|hit| hit.2)
     }
@@ -212,7 +192,7 @@ impl State {
     fn recognizes(&self, o: &Observation, id: &PartnerId) -> bool {
         o.session.as_ref().and_then(|s| self.session_owner(s)).as_ref() == Some(id)
             || o.process.is_some_and(|p| self.runs(id, p))
-            || self.rows_of(id).any(|r| terminal_hits(r, o))
+            || self.rows.get(id).is_some_and(|r| terminal_hits(r, o))
             || self.worker_owner(o).as_ref() == Some(id)
     }
 
@@ -240,20 +220,11 @@ impl State {
     /// 步驟 0：宣告的鍵對上，而且本輪沒有別筆認得出目標才採用；否則留到過期
     fn step_successor(&mut self, obs: &[Observation], round: &mut Round) {
         for entry in std::mem::take(&mut self.successors) {
-            let heir = self.canon(&entry.1);
+            let heir = entry.1.clone();
             let hit = round.open().filter(|&i| key_hits(&entry.0, &obs[i])).min_by_key(|&i| self.rank(&obs[i], &heir));
             match hit {
+                // 這個視窗原本是另一位的話只改綁它的鍵，兩位不合併
                 Some(i) if !round.taken.contains(&heir) && !self.others_know(obs, round, i, &heir) => {
-                    // 這個視窗原本是哪一位：記著它程序的那一列，沒有才看它這段對話。
-                    // 只有暫時代號、而且沒有別的視窗認得它，才整位併過去；後台給的代號只改綁
-                    let former = self
-                        .key_owner(BY_PROCESS, &obs[i], &HashSet::new())
-                        .or_else(|| obs[i].session.as_ref().and_then(|s| self.session_owner(s)))
-                        .filter(|old| *old != heir && old.is_temporary())
-                        .filter(|old| !round.taken.contains(old) && !self.others_know(obs, &*round, i, old));
-                    if let Some(old) = former {
-                        self.alias(&old, &heir);
-                    }
                     round.bind(i, heir, BY_SUCCESSOR);
                 }
                 _ => self.successors.push(entry),
@@ -265,33 +236,9 @@ impl State {
         round.open().filter_map(|i| Some((i, self.session_owner(obs[i].session.as_ref()?)?))).collect()
     }
 
-    /// 後台和本機記的不是同一位、本機那位是暫時代號、本輪沒有別筆依步驟 1 認它：併到後台那位。
-    /// 整批的候選先算完才記別名
-    fn promote(&mut self, obs: &[Observation], round: &Round) {
-        let wanted = self.session_claims(obs, round);
-        let mut up: Vec<(OrderKey, PartnerId, PartnerId)> = Vec::new();
-        for i in round.open() {
-            let Some(s) = obs[i].session.as_ref() else { continue };
-            let (Some(real), Some(local)) = (self.stored(s), self.local(s)) else { continue };
-            let claimed = round.taken.contains(&local) || wanted.iter().any(|(j, p)| *j != i && *p == local);
-            if real != local && local.is_temporary() && !claimed {
-                up.push((order_key(&obs[i]), local, real));
-            }
-        }
-        // 同一個暫時代號有兩個去處時，照五項排序取前面那個
-        up.sort_by(|a, b| a.0.cmp(&b.0));
-        for (_, old, new) in up {
-            let new = self.canon(&new);
-            if self.canon(&old) == old && old != new {
-                self.alias(&old, &new);
-            }
-        }
-    }
-
     /// 步驟 1。原程序保留：某一位記著的程序本輪還在時，別的觀察不能只憑對話拿走它，
     /// 除非那個程序的觀察在這一步贏得另一位。一直套到結果不再變
     fn step_session(&mut self, obs: &[Observation], round: &mut Round) {
-        self.promote(obs, round);
         let mut claims = self.session_claims(obs, round);
         claims.retain(|(_, want)| !round.taken.contains(want));
         let owners: HashMap<PartnerId, Vec<usize>> = claims
@@ -326,43 +273,16 @@ impl State {
 
     /// 這個代號目錄裡已經用到了
     fn knows(&self, id: &PartnerId) -> bool {
-        self.rows.contains_key(id) || self.aliases().contains_key(id) || self.sessions.values().any(|(p, _)| p == id) || self.workers.values().any(|p| p == id)
+        self.rows.contains_key(id) || self.sessions.values().any(|(p, _)| p == id) || self.workers.values().any(|p| p == id)
     }
 
-    /// 發一個沒用過的暫時代號
+    /// 發一個沒用過的新代號
     fn mint(&self, taken: &HashSet<PartnerId>) -> PartnerId {
         loop {
-            let mut raw = [0u8; 10];
-            getrandom::fill(&mut raw).expect("系統亂數不可用");
-            let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-            match format!("t_{hex}").parse::<PartnerId>() {
-                Ok(id) if !taken.contains(&id) && !self.knows(&id) => return id,
-                _ => {}
+            let id = PartnerId::random();
+            if !taken.contains(&id) && !self.knows(&id) {
+                return id;
             }
         }
-    }
-
-    /// 別名清理：走到底的正名在列、本機對話、後台記的對話都找不到才刪（整批算好再刪）
-    fn trim_aliases(&mut self) {
-        let mut alive: HashSet<PartnerId> = self.rows.keys().map(|k| self.canon(k)).collect();
-        alive.extend(self.sessions.values().map(|(p, _)| self.canon(p)));
-        // 後台記的可能還是舊代號：走到同一個正名的每個代號都問
-        let recorded = |end: &PartnerId| {
-            let mut ids = self.aliases().keys().filter(|k| self.canon(k) == *end).chain(std::iter::once(end));
-            ids.any(|k| !self.store.sessions_of(&k.to_string()).is_empty())
-        };
-        let dead: Vec<PartnerId> = self
-            .aliases()
-            .keys()
-            .filter(|old| {
-                let end = self.canon(old);
-                !alive.contains(&end) && !recorded(&end)
-            })
-            .cloned()
-            .collect();
-        if !dead.is_empty() {
-            self.dirty = true;
-        }
-        self.prune_aliases(&dead);
     }
 }

@@ -2,14 +2,16 @@
 //!
 //! 還沒接線：建目錄要拿 `bridge::core` 的權杖（`DirectoryToken`），正式程式還沒有任何地方建它。
 //!
-//! 觀察的寫入口在 `bind.rs`，世代的領取與作廢在本檔：
+//! 代號由這台電腦發、發出來就是永久的：沒有暫時代號，也沒有新舊代號對照。
+//! 觀察的寫入口在 `bind.rs`，存檔的讀寫在 `store.rs`，世代的領取與作廢在本檔：
 //!
 //! ```text
 //! fn ingest(&self, token: &DirectoryToken, gen: u64, obs: Vec<Observation>, now: u64) -> Option<Vec<PartnerId>>
 //! ```
 //!
 //! - 權杖只有 `bridge::core` 建得出來，所以只有它寫得進來。
-//! - 沿用世代號（`gen`），一輪整份換上；世代過期回 `None`（不是空清單），什麼都不改。
+//! - 沿用世代號（`gen`），一輪整份換上；世代過期、或這一世代的存檔還沒讀成（見 `store.rs`）回 `None`
+//!   （不是空清單），什麼都不改、不發代號。
 //! - 回傳依輸入順序：第 i 個代號就是第 i 筆觀察綁到的那一位。
 //! - 要守住下面 [`State`] 的規則。
 //! - 鎖順序一律「存檔鎖 → 狀態鎖」；持狀態鎖時不得去拿存檔鎖。
@@ -32,29 +34,13 @@ pub(super) struct Row {
     pub(super) raw: RawName,
 }
 
-/// 兩個存檔這一世代讀得怎樣；預設是不完整
-#[cfg(desktop)]
-#[derive(Default)]
-pub(super) struct LoadState {
-    /// 兩個存檔都完整讀到
-    pub(super) complete: bool,
-    /// 目錄檔原本不存在
-    pub(super) directory_file_missing: bool,
-}
-
 #[derive(Default)]
 pub(super) struct State {
-    /// 鍵一律是正名代號（與 `partner.id` 相同）：寫入口記別名時要把舊鍵那一列搬到新鍵
+    /// 鍵與 `partner.id` 相同
     pub(super) rows: HashMap<PartnerId, Row>,
-    /// 舊代號 → 新代號（暫時代號升級、後台改判）。只經 [`State::set_alias`]（新判定）與
-    /// [`State::load_alias`]（讀檔）寫，永遠不成環
-    aliases: HashMap<PartnerId, PartnerId>,
     /// 目前世代：只有帶著它的寫入算數
     #[cfg(desktop)]
     pub(super) generation: u64,
-    /// 後台記得的「對話編號 → 夥伴編號」
-    #[cfg(desktop)]
-    pub(super) store: super::sessions::PartnerStore,
     /// 本機認得的「對話編號 →（代號, 最後看到）」：一位可以有很多段
     #[cfg(desktop)]
     pub(super) sessions: HashMap<SessionId, (PartnerId, u64)>,
@@ -64,12 +50,9 @@ pub(super) struct State {
     /// 還沒用掉的接替宣告：（認哪個視窗, 接哪一位, 期限）
     #[cfg(desktop)]
     pub(super) successors: Vec<(super::bind::SuccessorKey, PartnerId, u64)>,
-    /// 發代號當下就確定是新的那幾位
+    /// 這一世代存檔讀寫到哪裡；`None`＝還沒讀
     #[cfg(desktop)]
-    pub(super) confirmed_new: std::collections::HashSet<PartnerId>,
-    /// 載入狀態
-    #[cfg(desktop)]
-    pub(super) loaded: LoadState,
+    pub(super) disk: Option<super::store::Disk>,
     /// 還沒被取走的事件
     #[cfg(desktop)]
     pub(super) notes: std::collections::VecDeque<super::bind::DirectoryNote>,
@@ -78,73 +61,24 @@ pub(super) struct State {
     pub(super) dirty: bool,
 }
 
-impl State {
-    /// 唯讀看整張別名表
-    #[cfg(desktop)]
-    pub(super) fn aliases(&self) -> &HashMap<PartnerId, PartnerId> {
-        &self.aliases
-    }
-
-    /// 只能刪：清理沒人用的別名（鍵是舊代號）。呼叫處只准 `bind.rs` 一處
-    #[cfg(desktop)]
-    pub(super) fn prune_aliases(&mut self, old: &[PartnerId]) {
-        self.aliases.retain(|k, _| !old.contains(k));
-    }
-
-    /// 記一筆新判定 `old → new`，新判定一律走這一支：先拿掉目標的出邊（新判定說它現在是正名），再記上去，
-    /// 所以環不會存在。舊、新相同就只做第一步。這裡只管別名表，列的搬移（見 `rows`）由寫入口做
-    pub(super) fn set_alias(&mut self, old: &PartnerId, new: &PartnerId) {
-        self.aliases.remove(new);
-        if old != new {
-            self.aliases.insert(old.clone(), new.clone());
-        }
-    }
-
-    /// 讀檔專用：檔裡每一筆都是已經定案的結果、讀出來的順序不固定，所以不拿掉任何出邊
-    /// （`set_alias` 遇到 `b → c` 先放、`a → b` 後放會弄丟前一筆）；會繞成環的那一筆不放。
-    /// 前提：從沒有別名的目錄開始放、舊代號不重複
-    pub(super) fn load_alias(&mut self, old: &PartnerId, new: &PartnerId) {
-        if self.canon(new) != *old {
-            self.aliases.insert(old.clone(), new.clone());
-        }
-    }
-
-    /// 沿著別名走到底；最多走「別名筆數」步
-    pub(super) fn canon(&self, id: &PartnerId) -> PartnerId {
-        let mut current = id;
-        for _ in 0..self.aliases.len() {
-            match self.aliases.get(current) {
-                Some(next) => current = next,
-                None => break,
-            }
-        }
-        current.clone()
-    }
-
-    pub(super) fn row(&self, id: &PartnerId) -> Option<&Row> {
-        self.rows.get(&self.canon(id))
-    }
-}
-
 /// 共用把手：複製出來的都指向同一份目錄。刻意沒有 `Default`：只能用 `new` 拿權杖建
 #[derive(Clone)]
 pub struct PartnerDirectory {
     pub(super) state: Arc<RwLock<State>>,
     /// 存檔鎖：換世代和寫檔不能交錯
     #[cfg(desktop)]
-    save_lock: Arc<std::sync::Mutex<()>>,
+    pub(super) save_lock: Arc<std::sync::Mutex<()>>,
 }
 
 /// 世代：橋接手時領一個新的，停掉時作廢
 #[cfg(desktop)]
 impl PartnerDirectory {
-    /// 領新世代（舊世代從此寫不進來）。後台記得的那一份與載入狀態歸零；列、別名、對話、穩定鍵留著
+    /// 領新世代（舊世代從此寫不進來）。存檔要重讀一次才發得出代號；列、對話、穩定鍵留著
     pub fn claim_generation(&self, _token: &crate::bridge::core::DirectoryToken) -> u64 {
         let _save = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
         state.generation += 1;
-        state.store = Default::default();
-        state.loaded = Default::default();
+        state.disk = None;
         state.generation
     }
 
@@ -185,7 +119,7 @@ impl PartnerDirectory {
 
     /// 目前視窗、顯示名、在線、終端一次拿齊
     pub fn get(&self, id: &PartnerId) -> Option<Partner> {
-        self.read().row(id).map(|r| r.partner.clone())
+        self.read().rows.get(id).map(|r| r.partner.clone())
     }
 
     /// 全部夥伴（依代號排，順序固定）
@@ -193,11 +127,6 @@ impl PartnerDirectory {
         let mut all: Vec<Partner> = self.read().rows.values().map(|r| r.partner.clone()).collect();
         all.sort_by_key(|p| p.id.to_string());
         all
-    }
-
-    /// 換成正名代號；沒有別名就原樣
-    pub fn canon(&self, id: &PartnerId) -> PartnerId {
-        self.read().canon(id)
     }
 
     pub fn by_session(&self, s: &SessionId) -> Option<PartnerId> {
@@ -225,6 +154,6 @@ impl PartnerDirectory {
 
     /// 送進視窗用的現名（離線的夥伴回最後一次看到的）
     pub fn wire_name(&self, id: &PartnerId) -> Option<RawName> {
-        self.read().row(id).map(|r| r.raw.clone())
+        self.read().rows.get(id).map(|r| r.raw.clone())
     }
 }

@@ -157,6 +157,11 @@ impl PartnerStore {
         Some(self.map.contains_key(session_id))
     }
 
+    /// 整份對照（對話編號, 夥伴編號, 最後看到）：目錄第一次建檔時接號用
+    pub(super) fn entries(&self) -> impl Iterator<Item = (&str, &str, u64)> {
+        self.map.iter().map(|(sid, (pid, seen))| (sid.as_str(), pid.as_str(), *seen))
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.map.len()

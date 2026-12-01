@@ -1,11 +1,10 @@
 //! #2479 C1b：綁定。世代在 `tests/generation.rs`，清理、事件與守門在 `tests/cleanup.rs`，
-//! 接替宣告與「確定新的」在 `tests/successor.rs`。
+//! 接替宣告在 `tests/successor.rs`。
 mod cleanup;
 mod generation;
 mod successor;
 
 use super::*;
-use crate::partner::directory::LoadState;
 use crate::partner::id::SourceName;
 use crate::partner::record::{Engine, Partner, Presence, TermId};
 
@@ -15,10 +14,6 @@ const S9: &str = "sess-0009";
 
 fn p(n: u64) -> PartnerId {
     format!("p_{n:020x}").parse().unwrap()
-}
-
-fn t(n: u64) -> PartnerId {
-    format!("t_{n:020x}").parse().unwrap()
 }
 
 fn sid(text: &str) -> SessionId {
@@ -79,6 +74,8 @@ struct Dir {
     d: PartnerDirectory,
     token: DirectoryToken,
     gen: u64,
+    /// 存檔放哪（空的暫存資料夾）
+    work: tempfile::TempDir,
 }
 
 impl Dir {
@@ -86,7 +83,9 @@ impl Dir {
         let token = DirectoryToken::for_test();
         let d = PartnerDirectory::new(&token);
         let gen = d.claim_generation(&token);
-        Dir { d, token, gen }
+        let work = tempfile::tempdir().unwrap();
+        assert!(d.load(&token, gen, work.path(), 0).is_empty(), "空資料夾讀得成、沒有要回報的事");
+        Dir { d, token, gen, work }
     }
     fn go(&self, now: u64, round: Vec<Observation>) -> Vec<PartnerId> {
         self.d.ingest(&self.token, self.gen, round, now).expect("目前世代寫得進來")
@@ -102,10 +101,6 @@ impl Dir {
     }
     fn state(&self) -> RwLockWriteGuard<'_, State> {
         self.d.state.write().unwrap()
-    }
-    /// 後台記得「這段對話是這一位」
-    fn backend(&self, session: &str, partner: &PartnerId) {
-        self.state().store.record(session, &partner.to_string(), 1);
     }
     /// 本機把這段對話記在誰名下
     fn owner(&self, session: &str) -> Option<PartnerId> {
@@ -134,16 +129,11 @@ fn between<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
 }
 
 #[test]
-fn _2479_c1_對話優先於程序_後台記的對話優先於本機() {
+fn _2479_c1_對話優先於程序() {
     let dir = Dir::new();
     let ids = dir.go(10, vec![obs().with_session(S1).with_pid(1), obs().with_session(S2).with_pid(2)]);
     assert_ne!(ids[0], ids[1], "前提：兩位");
     assert_eq!(dir.one(20, obs().with_session(S1).with_pid(2)), ids[0], "對話認一位、程序認另一位：聽對話");
-    let dir = Dir::new();
-    dir.state().sessions.insert(sid(S1), (p(8), 1));
-    dir.backend(S1, &p(9));
-    assert_eq!(dir.one(10, obs().with_session(S1)), p(9));
-    assert_eq!(dir.owner(S1), Some(p(9)), "本機的對應也只指後台那位");
 }
 
 #[test]
@@ -216,38 +206,6 @@ fn _2479_c1_同段對話兩視窗_上輪程序保住_清對話也不被搶_與�
 }
 
 #[test]
-fn _2479_c1_暫時代號本輪沒人認才記到後台代號() {
-    let dir = Dir::new();
-    let temp = dir.one(10, obs().with_session(S1).with_pid(1));
-    dir.backend(S1, &p(9));
-    assert_eq!(dir.one(20, obs().with_session(S1).with_pid(1)), p(9));
-    assert_eq!(dir.d.canon(&temp), p(9));
-    assert_eq!(dir.row(&p(9)).process, Some(proc(1)));
-    // 另一筆觀察本輪認著這個暫時代號：不併。名單上要被併的那筆排前面
-    let dir = Dir::new();
-    let temp = dir.one(10, obs().with_session(S1).with_pid(1));
-    assert_eq!(dir.one(20, obs().with_session(S2).with_pid(1)), temp, "前提：兩段對話同一位");
-    dir.backend(S1, &p(9));
-    let got = dir.go(30, vec![obs().with_session(S1).with_pid(2), obs().with_session(S2).with_pid(1)]);
-    assert_eq!(got, [p(9), temp.clone()]);
-    assert_eq!(dir.d.canon(&temp), temp);
-}
-
-#[test]
-fn _2479_c1_別名搬列留本輪在線的那一列() {
-    let dir = Dir::new();
-    dir.backend(S1, &p(9));
-    assert_eq!(dir.one(10, obs().with_session(S1).with_pid(1).with_term("舊終端")), p(9));
-    let temp = dir.one(20, obs().with_session(S2).with_pid(2).with_term("新終端"));
-    assert_ne!(temp, p(9), "前提：兩列");
-    dir.backend(S2, &p(9));
-    assert_eq!(dir.one(30, obs().with_session(S2).with_pid(2)), p(9));
-    assert_eq!(dir.d.list().len(), 1);
-    assert_eq!(dir.row(&p(9)).terminal, Some(TermId("新終端".into())), "沒帶的鍵取自本輪在線那一列");
-    assert_eq!(dir.owner(S1), Some(p(9)), "另一列的對話對應保留");
-}
-
-#[test]
 fn _2479_c1_程序重用不認_linux容許兩秒() {
     let a = ProcRef(10, 5_000);
     let b = ProcRef(10, 7_000);
@@ -311,10 +269,10 @@ fn _2479_c1_終端優先於引擎鍵() {
 }
 
 #[test]
-fn _2479_c1_沒有已知鍵發暫時代號_改名不換_同名不併() {
+fn _2479_c1_沒有已知鍵發新代號_改名不換_同名不併() {
     let dir = Dir::new();
     let id = dir.one(10, obs().with_name("甲").with_pid(1));
-    assert!(id.to_string().starts_with("t_"));
+    assert!(id.to_string().starts_with("p_"));
     assert_eq!(dir.one(20, obs().with_name("改名了").with_pid(1)), id);
     assert_eq!(dir.d.wire_name(&id).map(|n| n.to_string()), Some("改名了".to_string()));
     let twins = dir.go(30, vec![obs().with_name("改名了").with_pid(1), obs().with_name("同名").with_pid(2), obs().with_name("同名").with_pid(3)]);

@@ -1,6 +1,5 @@
-//! 認完之後落地（#2479 C1b）：別名搬列、每把鍵只掛一列、寫列與對話對應、記事件、清對話與列。
-//! 別名的清理不在這裡（呼叫處只准 `bind.rs` 一處）。
-use super::{key_hits, order_key, DirectoryNote, Round, Settle, BY_SUCCESSOR, MINTED};
+//! 認完之後落地（#2479 C1b）：每把鍵只掛一列、寫列與對話對應、記事件、清對話與列。
+use super::{order_key, DirectoryNote, Round, Settle, BY_SUCCESSOR, MINTED};
 use crate::partner::directory::{same_proc_ref, Row, State, PROC_TOLERANCE_MS};
 use crate::partner::id::{DisplayName, PartnerId, RawName, SessionId};
 use crate::partner::record::{Engine, Observation, Partner, Presence};
@@ -9,12 +8,11 @@ use std::collections::{HashMap, HashSet};
 
 impl Settle for State {
     fn settle(&mut self, obs: &[Observation], bound: &[(PartnerId, u8)], round: &Round, now: u64) {
-        self.merge_rows(obs, bound);
         let kept = held_keys(obs, bound);
         self.take_from_others(&kept, bound);
         self.write_rows(obs, &kept, bound, now);
         self.map_sessions(&kept, bound, &round.taken, now);
-        self.report(obs, &kept, bound, round);
+        self.report(&kept, bound, round);
         let before = (self.sessions.len(), self.rows.len());
         self.trim_sessions(now);
         self.trim_rows(&round.taken, now);
@@ -51,41 +49,7 @@ fn held_keys(obs: &[Observation], bound: &[(PartnerId, u8)]) -> Vec<Observation>
     kept
 }
 
-/// 一列和本輪看到的那個視窗有多吻合（大的優先），其次看是不是在線
-fn fit(row: &Row, seen: Option<&Observation>) -> (u8, bool) {
-    let p = &row.partner;
-    let matched = seen.map_or(0, |o| {
-        if matches!((p.process, o.process), (Some(a), Some(b)) if same_proc_ref(a, b, PROC_TOLERANCE_MS)) {
-            3
-        } else if p.terminal.is_some() && p.terminal == o.terminal {
-            2
-        } else if p.session.is_some() && p.session == o.session {
-            1
-        } else {
-            0
-        }
-    });
-    (matched, !matches!(p.presence, Presence::Offline { .. }))
-}
-
 impl State {
-    /// 別名搬列：不在正名鍵上的列搬到正名；撞到時留本輪看到的那一列（另一列的對話對應照舊走別名）
-    fn merge_rows(&mut self, obs: &[Observation], bound: &[(PartnerId, u8)]) {
-        let mut stale: Vec<PartnerId> = self.rows.keys().filter(|k| self.canon(k) != **k).cloned().collect();
-        stale.sort_by_key(|k| k.to_string());
-        for old in stale {
-            let new = self.canon(&old);
-            let Some(mut row) = self.rows.remove(&old) else { continue };
-            row.partner.id = new.clone();
-            let seen = bound.iter().position(|(b, _)| *b == new).map(|i| &obs[i]);
-            let keep_other = self.rows.get(&new).is_some_and(|there| fit(there, seen) >= fit(&row, seen));
-            if !keep_other {
-                self.rows.insert(new, row);
-            }
-            self.dirty = true;
-        }
-    }
-
     /// 每把鍵只掛一列：本輪發出去的鍵從別列拿掉（不併身分）
     fn take_from_others(&mut self, kept: &[Observation], bound: &[(PartnerId, u8)]) {
         let mut moved: Vec<(PartnerId, PartnerId, u8)> = Vec::new();
@@ -114,7 +78,7 @@ impl State {
             if before.as_ref() != Some(to) {
                 self.dirty = true;
             }
-            if let Some(from) = before.map(|p| self.canon(&p)).filter(|p| p != to) {
+            if let Some(from) = before.filter(|p| p != to) {
                 moved.push((from, to.clone(), *by));
             }
         }
@@ -149,47 +113,33 @@ impl State {
         }
     }
 
-    /// 拿到對話的那一筆寫對話對應（舊對話仍指原位）。後台記得的只指後台那位；
+    /// 拿到對話的那一筆寫對話對應（舊對話仍指原位）。
     /// 指著本輪另一筆認走的那一位時不改寫（接替宣告例外：目前對話改指目標）
     fn map_sessions(&mut self, kept: &[Observation], bound: &[(PartnerId, u8)], taken: &HashSet<PartnerId>, now: u64) {
         for (got, (id, step)) in kept.iter().zip(bound) {
             let Some(session) = got.session.clone() else { continue };
-            let owner = match self.stored(&session) {
-                Some(backend) => backend,
-                None if *step != BY_SUCCESSOR && self.local(&session).is_some_and(|p| p != *id && taken.contains(&p)) => continue,
-                None => id.clone(),
-            };
-            let before = self.sessions.insert(session, (owner.clone(), now));
-            if before.map(|(p, _)| p) != Some(owner) {
+            if *step != BY_SUCCESSOR && self.sessions.get(&session).is_some_and(|(p, _)| p != id && taken.contains(p)) {
+                continue;
+            }
+            let before = self.sessions.insert(session, (id.clone(), now));
+            if before.map(|(p, _)| p).as_ref() != Some(id) {
                 self.dirty = true;
             }
         }
     }
 
-    /// 發代號當下能不能確定是新的一位：存檔完整、不是「第一次跑又還沒同步成功過」、沒有接替宣告在等這個視窗
-    fn surely_new(&self, o: &Observation) -> bool {
-        let first_run = self.loaded.directory_file_missing && self.store.backend_knew("").is_none();
-        self.loaded.complete && !first_run && !self.successors.iter().any(|(key, _, _)| key_hits(key, o))
-    }
-
-    /// 新發的代號：記事件、判定是不是確定新的。沒拿到任何鍵的不記事件（每輪都會重發）
-    fn report(&mut self, obs: &[Observation], kept: &[Observation], bound: &[(PartnerId, u8)], round: &Round) {
+    /// 新發的代號記事件。沒拿到任何鍵的不記（每輪都會重發）
+    fn report(&mut self, kept: &[Observation], bound: &[(PartnerId, u8)], round: &Round) {
         let mut contested: HashSet<&PartnerId> = HashSet::new();
         for (i, (id, step)) in bound.iter().enumerate() {
-            if *step != MINTED {
+            if *step != MINTED || !has_key(&kept[i]) {
                 continue;
             }
-            if has_key(&kept[i]) {
-                self.note(DirectoryNote::Minted(id.clone()));
-                for (_, want) in round.lost.iter().filter(|(who, want)| *who == i && round.taken.contains(want)) {
-                    if contested.insert(want) {
-                        self.note(DirectoryNote::Contested(want.clone()));
-                    }
+            self.note(DirectoryNote::Minted(id.clone()));
+            for (_, want) in round.lost.iter().filter(|(who, want)| *who == i && round.taken.contains(want)) {
+                if contested.insert(want) {
+                    self.note(DirectoryNote::Contested(want.clone()));
                 }
-            }
-            if has_key(&obs[i]) && self.surely_new(&obs[i]) {
-                self.confirmed_new.insert(id.clone());
-                self.dirty = true;
             }
         }
     }
@@ -199,7 +149,7 @@ impl State {
         self.sessions.retain(|_, (_, at)| now.saturating_sub(*at) < KEEP_MS);
         let mut per: HashMap<PartnerId, Vec<(u64, String, SessionId)>> = HashMap::new();
         for (s, (p, at)) in &self.sessions {
-            per.entry(self.canon(p)).or_default().push((*at, s.to_string(), s.clone()));
+            per.entry(p.clone()).or_default().push((*at, s.to_string(), s.clone()));
         }
         for (id, mut list) in per {
             let extra = list.len().saturating_sub(PER_PARTNER);
@@ -224,7 +174,7 @@ impl State {
 
     /// 沒看到的列（`seen` 以外；在線的不清）：一把鍵都沒有、離線太久、或離線列超過上限（丟最舊）就拿掉，穩定鍵跟著拿掉
     fn trim_rows(&mut self, seen: &HashSet<PartnerId>, now: u64) {
-        let working: HashSet<PartnerId> = self.workers.values().map(|p| self.canon(p)).collect();
+        let working: HashSet<PartnerId> = self.workers.values().cloned().collect();
         let mut gone: HashSet<PartnerId> = HashSet::new();
         let mut offline: Vec<(u64, String, PartnerId)> = Vec::new();
         for (id, row) in self.rows.iter().filter(|(id, _)| !seen.contains(*id)) {
@@ -243,12 +193,10 @@ impl State {
         offline.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         let over = offline.len().saturating_sub(MAX_SESSIONS);
         gone.extend(offline.into_iter().take(over).map(|o| o.2));
-        let orphaned: Vec<(Engine, String)> = self.workers.iter().filter(|(_, p)| gone.contains(&self.canon(p))).map(|(k, _)| k.clone()).collect();
+        let orphaned: Vec<(Engine, String)> = self.workers.iter().filter(|(_, p)| gone.contains(*p)).map(|(k, _)| k.clone()).collect();
         for key in orphaned {
             self.workers.remove(&key);
         }
         self.rows.retain(|id, _| !gone.contains(id));
-        let rows = &self.rows;
-        self.confirmed_new.retain(|id| rows.contains_key(id));
     }
 }

@@ -66,21 +66,17 @@ fn _2479_c1_世代比對與寫入同一把鎖() {
 }
 
 #[test]
-fn _2479_c1_claim_generation_重設同步旗標() {
+fn _2479_c1_換世代要重讀存檔才發代號_目錄本身留著() {
     let dir = Dir::new();
-    dir.go(10, vec![obs().with_session(S1).with_pid(1).with_worker("w")]);
-    {
-        let mut st = dir.state();
-        st.store.record(S1, &p(9).to_string(), 10);
-        st.loaded = LoadState { complete: true, directory_file_missing: true };
-        st.set_alias(&t(7), &p(9));
-    }
-    assert_eq!(dir.state().store.backend_knew(S1), Some(true), "前提：同步過");
+    let window = || obs().with_session(S1).with_pid(1).with_worker("w");
+    let id = dir.one(10, window());
     let next = dir.d.claim_generation(&dir.token);
     assert_eq!(next, dir.gen + 1);
-    let st = dir.state();
-    assert_eq!(st.store.backend_knew(S1), None);
-    assert_eq!(st.store.get(S1), None, "下次載入重讀");
-    assert!(!st.loaded.complete && !st.loaded.directory_file_missing);
-    assert_eq!((st.rows.len(), st.sessions.len(), st.workers.len(), st.aliases().len()), (1, 1, 1, 1), "目錄本身留著");
+    assert_eq!(dir.d.ingest(&dir.token, next, vec![window()], 20), None, "還沒重讀：不發代號");
+    {
+        let st = dir.state();
+        assert_eq!((st.rows.len(), st.sessions.len(), st.workers.len()), (1, 1, 1));
+    }
+    dir.d.load(&dir.token, next, dir.work.path(), 20);
+    assert_eq!(dir.d.ingest(&dir.token, next, vec![window()], 30), Some(vec![id]));
 }
