@@ -47,7 +47,7 @@ pub struct WorkerCfg {
     pub worker_id: String,
 }
 
-/// 內建通道工作者的固定編號鍵（#2479）：工作者清單與管理入口認同一位只比它；名字只拿來顯示、當收件地址與擋撞名
+/// 內建通道工作者的固定編號鍵（#2479）：工作者清單、管理入口與兩份名冊認同一位只比它；名字只拿來顯示、當收件地址與擋撞名
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct WorkerKey(String);
 
@@ -55,6 +55,21 @@ impl WorkerKey {
     /// 空字串不是鍵：缺 `worker_id` 的認不成任何一位
     pub fn new(worker_id: &str) -> Option<WorkerKey> {
         (!worker_id.is_empty()).then(|| WorkerKey(worker_id.to_string()))
+    }
+
+    /// 名冊裡的一筆記的鍵
+    pub fn of_row(row: &Value) -> Option<WorkerKey> {
+        row.get("worker_id").and_then(Value::as_str).and_then(WorkerKey::new)
+    }
+
+    /// 這份紀錄上寫的編號是不是這一把
+    pub fn is(&self, worker_id: &str) -> bool {
+        self.0 == worker_id
+    }
+
+    /// 名冊裡的一筆是不是這一位
+    pub fn is_row(&self, row: &Value) -> bool {
+        WorkerKey::of_row(row).as_ref() == Some(self)
     }
 }
 

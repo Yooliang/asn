@@ -6,7 +6,7 @@
 //! 任何一步不成立都回中文原因（呼叫端記 log），不沉默成功。
 //! 名單引擎名由 profile 名稱對應（grok→grok、gemini→gemini），和接手／重開／關閉（acp_admin）找工作者的條件一致。
 //! 持久化：成功開出的工作者記在 `<work_dir>/acp-partners.json`（寫法同 acp-adopted.json：原子寫檔、版本 1），ASN 重啟後依 profile 重建；對話編號由 acp-workers.json 帳本接續。
-use super::acp_config::{normalize_worker, WorkerCfg};
+use super::acp_config::{normalize_worker, WorkerCfg, WorkerKey};
 use crate::launch::config::{build_spawn_spec, check_launch, load_launch_config, LaunchConfig, LaunchReq};
 use crate::launch::profiles::LaunchMode;
 use serde_json::{json, Value};
@@ -157,9 +157,10 @@ pub fn read_partners(file: &Path) -> Vec<(String, String, String, String)> {
         .collect()
 }
 
-/// 把一筆記進名冊（同名取代＝新開的夥伴，帶它自己的固定編號鍵）。其他各筆原樣保留（含沒有 worker_id 的舊筆、讀不出欄位的筆）；
-/// 檔在但讀不到或讀不懂時不寫，免得把舊內容整份洗掉
-pub fn remember(file: &Path, name: &str, profile: &str, cwd: &str, worker_id: &str) -> Result<(), String> {
+/// 把一筆記進名冊（新開的夥伴，帶它自己的固定編號鍵）。讓位的舊筆：同一個固定編號鍵的（同一位）、`replaced` 那一位的
+/// （這次在工作者清單裡被換下來的），以及同名而沒有固定編號鍵的（認不出是誰、不會載入）。有自己的鍵的別位就算同名也原樣留著，
+/// 讀不出欄位的筆照舊保留。檔在但讀不到或讀不懂時不寫，免得把舊內容整份洗掉
+pub fn remember(file: &Path, name: &str, profile: &str, cwd: &str, worker_id: &str, replaced: Option<&WorkerKey>) -> Result<(), String> {
     let mut arr = match std::fs::read_to_string(file) {
         Ok(t) => {
             let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
@@ -171,19 +172,23 @@ pub fn remember(file: &Path, name: &str, profile: &str, cwd: &str, worker_id: &s
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
         Err(e) => return Err(format!("名冊讀不到：{e}")),
     };
-    arr.retain(|e| !e.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name)));
+    let key = WorkerKey::new(worker_id);
+    arr.retain(|e| match WorkerKey::of_row(e) {
+        Some(old) => key.as_ref() != Some(&old) && replaced != Some(&old),
+        None => !e.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name)),
+    });
     arr.push(json!({ "name": name, "profile": profile, "cwd": cwd, "at": crate::heartbeat::now_ms(), "worker_id": worker_id }));
     // 夥伴名冊是長期資料（不是待送佇列），當機不能弄丟：設定類，會 fsync
     crate::settings::atomic::write(file, json!({ "version": 1, "partners": arr }).to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))
 }
 
-/// 從名冊刪掉一筆（遠端管理「移除」；名字不分大小寫）。其餘各筆原樣保留（含建立時間）；名冊裡本來就沒有＝成功
-pub fn forget(file: &Path, name: &str) -> Result<(), String> {
+/// 從名冊刪掉 `key` 那一位（遠端管理「移除」）。其餘各筆原樣保留（含建立時間）；名冊裡本來就沒有＝成功
+pub fn forget(file: &Path, key: &WorkerKey) -> Result<(), String> {
     let Ok(t) = std::fs::read_to_string(file) else { return Ok(()) };
     let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
     let Some(arr) = v.get_mut("partners").and_then(Value::as_array_mut) else { return Ok(()) };
     let before = arr.len();
-    arr.retain(|e| !e.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name)));
+    arr.retain(|e| !key.is_row(e));
     if arr.len() == before {
         return Ok(());
     }
@@ -217,12 +222,12 @@ pub fn forget_keyless(file: &Path) -> Result<Vec<String>, String> {
     Ok(gone)
 }
 
-/// 名冊裡某一筆改名（遠端管理「改名」；舊名不分大小寫）：只換名字，profile、工作資料夾、建立時間原樣保留。名冊裡沒有＝錯誤
-pub fn rename(file: &Path, from: &str, to: &str) -> Result<(), String> {
+/// 名冊裡 `key` 那一位改名（遠端管理「改名」）：只換名字，profile、工作資料夾、建立時間原樣保留。名冊裡沒有＝錯誤
+pub fn rename(file: &Path, key: &WorkerKey, to: &str) -> Result<(), String> {
     let t = std::fs::read_to_string(file).map_err(|e| format!("名冊讀不到：{e}"))?;
     let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
     let arr = v.get_mut("partners").and_then(Value::as_array_mut).ok_or("名冊裡沒有這一筆")?;
-    let e = arr.iter_mut().find(|e| e.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(from))).ok_or("名冊裡沒有這一筆")?;
+    let e = arr.iter_mut().find(|e| key.is_row(e)).ok_or("名冊裡沒有這一筆")?;
     e["name"] = json!(to);
     crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))
 }
@@ -569,7 +574,7 @@ mod tests {
         let w = d.path();
         assert_eq!(find_outcome(w, "小格", 0), None, "什麼都沒有＝還沒處理");
         let before = crate::heartbeat::now_ms();
-        remember(&w.join(PARTNERS_FILE), "Little", "grok", "C:/x", "k1").unwrap();
+        remember(&w.join(PARTNERS_FILE), "Little", "grok", "C:/x", "k1", None).unwrap();
         assert_eq!(find_outcome(w, "little", before), Some(Ok(())));
         assert_eq!(find_outcome(w, "little", crate::heartbeat::now_ms() + 60_000), None, "舊的紀錄不算這次請求的結果");
         // 沒有時間欄位的舊名冊（升級前留下的）不會被當成這次成功
@@ -589,19 +594,20 @@ mod tests {
     fn 名冊改名_只換名字_模型資料夾建立時間原樣_其他筆不動_沒有這一筆回錯() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join(PARTNERS_FILE);
-        assert!(rename(&f, "小格", "小新").is_err(), "沒有名冊");
-        remember(&f, "小格", "grok", "C:/x", "k1").unwrap();
-        remember(&f, "小雙", "gemini", "C:/y", "k2").unwrap();
+        let key = |k: &str| WorkerKey::new(k).unwrap();
+        assert!(rename(&f, &key("k1"), "小新").is_err(), "沒有名冊");
+        remember(&f, "小格", "grok", "C:/x", "k1", None).unwrap();
+        remember(&f, "小雙", "gemini", "C:/y", "k2", None).unwrap();
         let at = read_at_map(&f);
-        rename(&f, "小格", "小新").unwrap();
+        rename(&f, &key("k1"), "小新").unwrap();
         let row = |n: &str, p: &str, c: &str, k: &str| (n.to_string(), p.to_string(), c.to_string(), k.to_string());
         assert_eq!(read_partners(&f), vec![row("小新", "grok", "C:/x", "k1"), row("小雙", "gemini", "C:/y", "k2")]);
         let at2 = read_at_map(&f);
         assert_eq!((at2["小新"], at2["小雙"]), (at["小格"], at["小雙"]), "建立時間保留");
-        assert_eq!(rename(&f, "小格", "別的").unwrap_err(), "名冊裡沒有這一筆");
-        rename(&f, "小新", "Big").unwrap();
-        rename(&f, "big", "小格").unwrap();
-        assert_eq!(read_partners(&f)[0].0, "小格", "舊名不分大小寫");
+        assert_eq!(rename(&f, &key("k9"), "別的").unwrap_err(), "名冊裡沒有這一筆");
+        rename(&f, &key("k1"), "Big").unwrap();
+        rename(&f, &key("k1"), "小格").unwrap();
+        assert_eq!(read_partners(&f)[0].0, "小格", "照固定編號鍵找，現在叫什麼不影響");
     }
 
     struct H {
@@ -1574,22 +1580,55 @@ mod tests {
     }
 
     #[test]
-    fn _2479_c2_名冊同名取代換成新值_改名保留_移除只刪指到的那筆() {
+    fn _2479_c2_名冊讓位照固定編號鍵_改名保留_移除只刪指到的那筆() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join(PARTNERS_FILE);
         let old = json!({ "name": "舊的", "profile": "grok", "cwd": "C:/old", "extra": 1 });
         std::fs::write(&f, json!({ "version": 1, "partners": [old] }).to_string()).unwrap();
-        remember(&f, "小格", "grok", "C:/x", "k1").unwrap();
-        remember(&f, "小雙", "gemini", "C:/y", "k2").unwrap();
-        remember(&f, "小格", "grok", "C:/x2", "k3").unwrap();
+        let key = |k: &str| WorkerKey::new(k).unwrap();
         let ids = || read_partners(&f).into_iter().map(|p| (p.0, p.3)).collect::<Vec<_>>();
         let id = |n: &str, k: &str| (n.to_string(), k.to_string());
-        assert_eq!(ids(), vec![id("舊的", ""), id("小雙", "k2"), id("小格", "k3")]);
-        rename(&f, "小格", "小新").unwrap();
-        assert_eq!(ids(), vec![id("舊的", ""), id("小雙", "k2"), id("小新", "k3")]);
-        forget(&f, "小雙").unwrap();
-        assert_eq!(ids(), vec![id("舊的", ""), id("小新", "k3")]);
-        assert_eq!(json_of(&f)["partners"][0], old, "舊筆從頭到尾原樣");
+        remember(&f, "小格", "grok", "C:/x", "k1", None).unwrap();
+        remember(&f, "小雙", "gemini", "C:/y", "k2", None).unwrap();
+        // 同名而鍵不同是兩位，都留著
+        remember(&f, "小格", "grok", "C:/x2", "k3", None).unwrap();
+        assert_eq!(ids(), vec![id("舊的", ""), id("小格", "k1"), id("小雙", "k2"), id("小格", "k3")]);
+        // 被換下來的那一位讓位；同一把鍵取代
+        remember(&f, "小格", "grok", "C:/x3", "k4", Some(&key("k3"))).unwrap();
+        remember(&f, "小雙二", "gemini", "C:/y2", "k2", None).unwrap();
+        assert_eq!(ids(), vec![id("舊的", ""), id("小格", "k1"), id("小格", "k4"), id("小雙二", "k2")]);
+        rename(&f, &key("k4"), "小新").unwrap();
+        assert_eq!(ids(), vec![id("舊的", ""), id("小格", "k1"), id("小新", "k4"), id("小雙二", "k2")]);
+        forget(&f, &key("k1")).unwrap();
+        assert_eq!(ids(), vec![id("舊的", ""), id("小新", "k4"), id("小雙二", "k2")]);
+        assert_eq!(json_of(&f)["partners"][0], old, "到這裡舊筆原樣");
+        // 同名而沒有固定編號鍵的舊筆清掉
+        remember(&f, "舊的", "grok", "C:/new", "k5", None).unwrap();
+        assert_eq!(ids(), vec![id("小新", "k4"), id("小雙二", "k2"), id("舊的", "k5")]);
+    }
+
+    #[tokio::test]
+    async fn _2479_兩份名冊同名兩筆_重啟後開的那一位拿到名字_移除只刪它的筆() {
+        let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let env = env_for(cwd.path());
+        let c = cwd.path().to_string_lossy().to_string();
+        let file = work.path().join(PARTNERS_FILE);
+        let row = |n: &str, k: &str| json!({ "name": n, "profile": "grok", "cwd": c, "worker_id": k });
+        std::fs::write(&file, json!({ "version": 1, "partners": [row("小格", "k-old"), row("小雙", "k-two"), row("小格", "k-new")] }).to_string()).unwrap();
+        let taken = |s: &str, k: &str| json!({ "name": "接手", "session_id": s, "cwd": c, "worker_id": k });
+        let adopted = json!({ "version": 1, "adopted": [taken("sess-old1", "a-old"), taken("sess-new1", "a-new")] });
+        std::fs::write(work.path().join(crate::bridge::engines::acp::ADOPTED_FILE), adopted.to_string()).unwrap();
+        let (eng, seen, logs) = id_engine(work.path(), &env);
+        wait_for(|| seen.lock().unwrap().len() >= 3).await;
+        let listed: Vec<Option<String>> = eng.list().await.unwrap().into_iter().map(|w| w.worker_id).collect();
+        assert_eq!(listed, ["k-two", "k-new", "a-new"].map(|k| Some(k.to_string())).to_vec(), "清單照名冊順序，同名的只有後開的那一位");
+        assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("重啟後沒能建回背景工作者")).count(), 1);
+        let admin = eng.acp_admin().unwrap();
+        let key = |k: &str| WorkerKey::new(k).unwrap();
+        assert!(!admin.has_worker(&key("k-old")) && !admin.has_worker(&key("a-old")));
+        retry(|| admin.remove(&key("k-new"))).await;
+        assert_eq!(read_partners(&file).into_iter().map(|p| p.3).collect::<Vec<_>>(), vec!["k-old".to_string(), "k-two".to_string()]);
+        eng.stop();
     }
 
     #[tokio::test]

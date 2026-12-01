@@ -707,7 +707,7 @@ impl LaunchEnv for FakeEnv {
                 std::thread::sleep(std::time::Duration::from_millis(80));
                 match o {
                     Ok(()) => {
-                        crate::bridge::engines::partner_queue::remember(&wd.join(crate::bridge::engines::partner_queue::PARTNERS_FILE), &name, &profile, &cwd, "k").unwrap();
+                        crate::bridge::engines::partner_queue::remember(&wd.join(crate::bridge::engines::partner_queue::PARTNERS_FILE), &name, &profile, &cwd, "k", None).unwrap();
                         if let Some(m) = record {
                             // 假工作者晚一點才啟動成功：報 ok 之後才記，驗證啟動端等得到
                             std::thread::sleep(std::time::Duration::from_millis(60));

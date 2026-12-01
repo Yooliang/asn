@@ -5,7 +5,7 @@
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
-use super::acp_config::{load_workers_config, WorkerCfg};
+use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, WorkerError};
 use super::acp_worker::{Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit};
 use super::rpc::RpcError;
@@ -328,18 +328,22 @@ impl AcpEngine {
         *self.queue_env.lock().unwrap() = env;
     }
 
-    /// 動態加一個背景工作者（開新夥伴）。同名且還在名單上（沒被關閉）＝失敗；同名但已被關閉／起不來＝換成新的
+    /// 動態加一個背景工作者（開新夥伴）。同名且還在名單上（沒被關閉）＝失敗；同名但已被關閉／起不來＝換成新的，
+    /// 回被換下來那一位的固定編號鍵。
     /// pinned＝佇列項目帶了型號（cfg.model 就是項目的）：工作者建立時以項目為準、不被 acp-models.json 蓋掉，
     /// 等它真的用這個型號啟動成功才把型號記進 acp-models.json
-    fn add_partner(&self, cfg: WorkerCfg, pinned: bool) -> Result<(), String> {
+    fn add_partner(&self, cfg: WorkerCfg, pinned: bool) -> Result<Option<WorkerKey>, String> {
         let store = self.store.lock().unwrap().clone().ok_or("工作者管理還沒啟動")?;
+        let mut replaced = None;
         {
             let mut ws = self.workers.lock().unwrap();
             if let Some(i) = ws.iter().position(|s| s.name.eq_ignore_ascii_case(&cfg.name)) {
                 if ws[i].handle.listed() && !ws[i].handle.admin_stopped() {
                     return Err(format!("已經有叫「{}」的工作者", cfg.name));
                 }
-                ws.remove(i).handle.stop();
+                let old = ws.remove(i);
+                old.handle.stop();
+                replaced = Some(old.key);
             }
         }
         std::fs::create_dir_all(&cfg.cwd).map_err(|e| format!("工作資料夾建不起來（{}）：{e}", cfg.cwd.display()))?;
@@ -351,7 +355,14 @@ impl AcpEngine {
         self.workers.lock().unwrap().push(slot);
         w.start();
         self.ctx.log(format!("acp: 動態啟動工作者 {name}（protocol={protocol} cwd={cwd}）"));
-        Ok(())
+        Ok(replaced)
+    }
+
+    /// 重啟建回是倒著做的：把這一批（清單第 `from` 位起）排回名冊順序
+    fn back_to_file_order(&self, from: usize) {
+        let mut ws = self.workers.lock().unwrap();
+        let from = from.min(ws.len());
+        ws[from..].reverse();
     }
 
     /// 消化佇列檔裡的「開新夥伴」請求（橋的定時檢查呼叫）。每一行的結果都記 log，失敗寫明中文原因
@@ -385,11 +396,11 @@ impl AcpEngine {
                 // 開新夥伴＝新建：這裡才給固定編號鍵（#2479）。build_cfg 也用在重啟建回與接手的底，不在那裡給
                 cfg.worker_id = new_worker_id();
                 let made = (cfg.cwd.display().to_string(), cfg.worker_id.clone());
-                self.add_partner(cfg, req.model.is_some()).map(|_| made)
+                self.add_partner(cfg, req.model.is_some()).map(|replaced| (made, replaced))
             });
             match r {
-                Ok((cwd, worker_id)) => {
-                    if let Err(e) = pq::remember(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &req.name, &req.profile, &cwd, &worker_id) {
+                Ok(((cwd, worker_id), replaced)) => {
+                    if let Err(e) = pq::remember(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &req.name, &req.profile, &cwd, &worker_id, replaced.as_ref()) {
                         self.ctx.log(format!("acp: partner roster not saved, this worker will not survive a restart: {e}"));
                         // 手機等端看到的是白話；原因原文在上面那一行 log
                         pq::record_failure(&self.ctx.work_dir, &req.name, &req.profile, "夥伴開起來了，但沒能存進名冊，重開 ASN 後它不會回來；重開後請再開一次。原因記在那台電腦的記錄裡");
@@ -518,25 +529,28 @@ impl Engine for AcpEngine {
             self.ctx.log(line);
         }
         // 開新夥伴開出過的背景工作者：重啟後依 profile 重建（重驗授權與指令；現在不成立的留在名冊裡、記 log、不啟動）
-        for (name, profile, cwd, worker_id) in super::partner_queue::read_partners(&self.ctx.work_dir.join(super::partner_queue::PARTNERS_FILE)) {
+        // 名冊後面的是後來開的：倒著建，兩位同名時後開的那一位拿到名字
+        let from = self.workers.lock().unwrap().len();
+        for (name, profile, cwd, worker_id) in super::partner_queue::read_partners(&self.ctx.work_dir.join(super::partner_queue::PARTNERS_FILE)).into_iter().rev() {
             if worker_id.is_empty() {
                 continue;
             }
             let req = super::partner_queue::Req { profile, name: name.clone(), cwd, model: None };
             let env = self.queue_env.lock().unwrap().clone();
             // 固定編號鍵沿用名冊裡記的
-            match super::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| self.add_partner(WorkerCfg { worker_id, ..cfg }, false)) {
-                Ok(()) => {}
-                Err(e) => self.ctx.log(format!("acp: 重啟後沒能建回背景工作者「{name}」：{e}")),
+            if let Err(e) = super::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| self.add_partner(WorkerCfg { worker_id, ..cfg }, false)) {
+                self.ctx.log(format!("acp: 重啟後沒能建回背景工作者「{name}」：{e}"));
             }
         }
+        self.back_to_file_order(from);
         // 沒有 agents.json 的 Grok 設定時，開新夥伴開出的 grok 工作者就是接手的底
         if base_grok.is_none() {
             base_grok = self.workers.lock().unwrap().iter().map(|s| s.handle.cfg().clone()).find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
         }
-        // 接手過的專屬工作者（使用者在終端機開的 grok 的對話）：重啟後建回來，對話編號已在帳本裡
+        // 接手過的專屬工作者（使用者在終端機開的 grok 的對話）：重啟後建回來，對話編號已在帳本裡。同樣倒著建（後接手的拿到名字）
         {
-            for (name, sid, cwd, worker_id) in super::acp_admin::read_adopted(&self.ctx.work_dir.join(ADOPTED_FILE)) {
+            let from = self.workers.lock().unwrap().len();
+            for (name, sid, cwd, worker_id) in super::acp_admin::read_adopted(&self.ctx.work_dir.join(ADOPTED_FILE)).into_iter().rev() {
                 if worker_id.is_empty() || holding(&self.workers.lock().unwrap(), &name).is_some() {
                     continue;
                 }
@@ -563,6 +577,7 @@ impl Engine for AcpEngine {
                 w.start();
                 self.ctx.log(format!("acp: 接手的專屬工作者 {name} 啟動（載入原本的對話）"));
             }
+            self.back_to_file_order(from);
         }
         // 固定編號鍵撞值（#2479；多半是手抄設定）：哪一份都不改寫，只記一行
         let (mut seen, mut shared) = (std::collections::HashSet::new(), std::collections::HashSet::new());
