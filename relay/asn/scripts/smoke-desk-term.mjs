@@ -300,7 +300,8 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
 // ---- 本機終端：分頁隱藏時暫停讀取（term_view_set），切回來補讀一幅再恢復 ----
 // 假後台（smoke-lib 的 injectSource）會依 paused 停推假畫面、恢復時補推一幅，並記下推了幾幅（__smokeTv.sent）
 export const LTERM_NODE = 'P'   // 假 Tauri 的 startup_info 裡這台的節點代號：夥伴在這台，才走本機看終端
-export const LTERM_MEMBERS = [{ id: LTERM_NODE, name: '測試機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: 'demo2', status: 'idle', cwd_label: 'demo2' }] }]
+export const LTERM_PARTNERS = { demo: 'p_000000000000000000d1', demo2: 'p_000000000000000000d2' }   // 本機看終端照夥伴代號認人
+export const LTERM_MEMBERS = [{ id: LTERM_NODE, name: '測試機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', partner_id: LTERM_PARTNERS.demo }, { name: 'demo2', status: 'idle', cwd_label: 'demo2', partner_id: LTERM_PARTNERS.demo2 }] }]
 export const LTERM_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: LTERM_NODE + '/demo' }, { id: LTERM_NODE + '/demo2' }], active: { id: LTERM_NODE + '/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }
 export const LTERM_PROBES = { pause: { ltermPause: true } }
 

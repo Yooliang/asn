@@ -1463,11 +1463,21 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
-    /// 夥伴視窗的名字換成終端編號，給本機畫面看畫面用。已結束的窗格不算；同名不只一個就拒絕，不猜
+    /// 夥伴視窗的名字換成終端編號，給看別台畫面（那台送來的是名字）與主控台前台／背景（Linux）用。同名不只一個就拒絕，不猜
     pub fn partner_term_id(&self, name: &str) -> Result<String, String> {
+        self.live_partner_row(|s| partner_label(&s.id, &s.title) == Some(name), "有兩個同名的夥伴視窗，先關掉其中一個")
+    }
+
+    /// 夥伴代號換成終端編號，給本機畫面看畫面用。只看對照表列上記的代號；沒有代號、沒有這一位的列都是看不到畫面
+    pub fn term_id_of_partner(&self, partner_id: Option<&PartnerId>) -> Result<String, String> {
+        self.live_partner_row(|s| partner_id.is_some() && s.partner_id.as_ref() == partner_id, "這位夥伴有兩個終端視窗，先關掉其中一個")
+    }
+
+    /// 兩種查法共用：`wanted` 挑出要找的夥伴視窗列，回它的終端編號。已結束的窗格不算；活著的不只一個回 `many`
+    fn live_partner_row(&self, wanted: impl Fn(&Session) -> bool, many: &str) -> Result<String, String> {
         let hits: Vec<(String, u64, PathBuf, Option<String>)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| !s.kind.is_empty() && partner_label(&s.id, &s.title) == Some(name)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.exit_nonce.clone())).collect()
+            g.sessions.iter().filter(|s| !s.kind.is_empty() && wanted(s)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.exit_nonce.clone())).collect()
         };
         if hits.is_empty() {
             return Err("這位夥伴不是 ASN 開的視窗，這裡看不到畫面".into());
@@ -1478,13 +1488,23 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         match live.len() {
             0 => Err("這位夥伴的視窗已經結束了".into()),
             1 => Ok(live.remove(0)),
-            _ => Err("有兩個同名的夥伴視窗，先關掉其中一個".into()),
+            _ => Err(many.into()),
         }
     }
 
     /// 這位夥伴在不在共用終端服務裡（ASN 在服務裡開的夥伴視窗）：在才能在 ASN 裡看它的終端。
-    /// 只看對照表，不叫 wezterm（聊天頁一打開就問，要快），只回是或否（不回、不記窗格編號或路徑）；
-    /// 名字不合夥伴名規則、更新前開的（第 1 階段自己的視窗）、終端面板開的、沒開 mux 模式都回 false
+    /// 只看對照表列上記的代號，不叫 wezterm（聊天頁一打開就問，要快），只回是或否（不回、不記窗格編號或路徑）；
+    /// 沒有代號、更新前開的（第 1 階段自己的視窗）、終端面板開的、沒開 mux 模式都回 false
+    pub fn in_service_of_partner(&self, partner_id: Option<&PartnerId>) -> bool {
+        if !self.use_mux || partner_id.is_none() {
+            return false;
+        }
+        let g = self.inner.lock().unwrap();
+        g.sessions.iter().any(|s| s.window.mux && !s.kind.is_empty() && s.partner_id.as_ref() == partner_id)
+    }
+
+    /// 同 [`Self::in_service_of_partner`]，照分頁標題上的名字看：主控台前台／背景（Linux）找剛開的夥伴用。
+    /// 名字不合夥伴名規則的回 false
     pub fn partner_in_service(&self, name: &str) -> bool {
         if !self.use_mux || !crate::bridge::name_gate::is_compliant(name) {
             return false;
@@ -4042,11 +4062,14 @@ fn phone_offer(name: &str, screen: &super::claude_screen::ClaudeScreen, p: super
     PhoneOffer { name: name.to_string(), text, complete, options, options_full, risk, full_len, hash }
 }
 
-/// 給本機畫面的提醒：只有視窗名與固定代號，沒有畫面內容
+/// 給本機畫面的提醒：只有視窗名、固定代號與夥伴代號，沒有畫面內容
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PartnerNotice {
     pub name: String,
     pub code: &'static str,
+    /// 這扇視窗是哪位夥伴（對照表列上記的代號）；還沒認到的不帶。畫面拿它問「這位的終端畫面是不是開著」
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub partner_id: Option<PartnerId>,
 }
 
 /// 判成這個代號＝認不得種類的選單（#1799）：只寫進 ui.log，不跳提醒、不推播
@@ -4055,7 +4078,7 @@ pub const ATTENTION_CODE: &str = "attention";
 /// 這一次判斷要不要給畫面提醒（#1799）。認不得種類的選單一律不提醒：
 /// 擁有者到那個視窗看常常根本沒有選項，提醒沒有人能據以行動。其他代號照舊
 pub fn notice_for(name: &str, code: &'static str) -> Option<PartnerNotice> {
-    (code != ATTENTION_CODE).then(|| PartnerNotice { name: name.to_string(), code })
+    (code != ATTENTION_CODE).then(|| PartnerNotice { name: name.to_string(), code, partner_id: None })
 }
 
 /// 認不得種類的選單寫進 ui.log 的一行（只有視窗名，沒有畫面內容）
@@ -4213,7 +4236,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 match (code, all.iter().find(|(w, _)| *w == id)) {
                     (Some(code), Some((_, name))) => match notice_for(name, code) {
                         Some(n) => {
-                            notices.insert(id.clone(), n);
+                            notices.insert(id.clone(), PartnerNotice { partner_id: partner_of(&id).cloned(), ..n });
                             attention_logged.remove(&id);
                         }
                         None => {
@@ -8077,9 +8100,9 @@ mod tests {
         }
 
         /// #2498 H2（B3）：打開名單顯示之後，現名≠ASN 用的名字的視窗，標題對齊成 ASN 用的名字，
-        /// 聊天頁終端鈕（在不在服務裡）、看畫面（名字換終端編號）、終端狀態、mux 查找都找得到、狀態是 Ok。
+        /// 拿名字查的（看別台畫面、主控台前台／背景找窗格、mux 查找）都找得到。
         /// 沒對齊（標題還是現名）時拿名字查的全部找不到——這就是 B2／D2 不做會出的無訊號失敗。
-        /// 詳情照終端鍵查（#2479），標題對不對齊都查得到
+        /// 本機聊天頁的終端狀態照夥伴代號查、詳情照終端鍵查（#2479），標題對不對齊都查得到
         #[test]
         fn _2498_h2_b3_標題對齊成_asn_名_終端鈕看畫面詳情都找得到() {
             use crate::launch::term::term_state::TermState;
@@ -8091,7 +8114,7 @@ mod tests {
             // 名單上顯示的是 ASN 用的名字「T-甲」：沒對齊時哪裡都找不到
             assert!(rig.svc.partner_term_id("T-甲").is_err());
             assert!(!rig.svc.partner_in_service("T-甲"));
-            assert_eq!(rig.svc.partner_term_state("T-甲").state, TermState::Gone);
+            assert_eq!(rig.svc.partner_term_state(Some(&code_of("小乙"))).state, TermState::Ok, "照代號查，不看標題");
             let key = rig.svc.partner_rows()[0].term_key();
             assert_eq!(rig.svc.partner_term_state_for_info(key.as_ref()).state, TermState::Ok, "詳情照終端鍵查，不看標題");
             // 標題對齊（Core 的 D2 就是對每個標題名呼叫這個出口）
@@ -8101,7 +8124,7 @@ mod tests {
             }
             assert_eq!(rig.svc.partner_term_id("T-甲"), Ok(id.clone()), "看畫面");
             assert!(rig.svc.partner_in_service("T-甲"), "聊天頁終端鈕");
-            assert_eq!(rig.svc.partner_term_state("T-甲"), crate::launch::term::term_state::TermStateInfo { state: TermState::Ok, reason: String::new() }, "終端狀態");
+            assert_eq!(rig.svc.partner_term_state(Some(&code_of("小乙"))), crate::launch::term::term_state::TermStateInfo { state: TermState::Ok, reason: String::new() }, "改標題之後代號不變");
             assert_eq!(rig.svc.partner_term_state_for_info(key.as_ref()).state, TermState::Ok, "改標題之後終端鍵不變");
             assert_eq!(rig.svc.current_partner_ids("T-甲"), vec![id.clone()]);
             // 之後每輪冪等：標題已經是 ASN 用的名字，換算結果相同，Core 不會再呼叫
@@ -8612,6 +8635,34 @@ mod tests {
             assert_eq!(pid, MUX_PID);
             rig.svc.test_tag_rows();
             id
+        }
+
+        /// `test_tag_rows` 替標題寫著 `label` 的列記下的那個代號
+        fn code_of(label: &str) -> crate::partner::id::PartnerId {
+            crate::launch::mux_watch::Member::from(label).id
+        }
+
+        /// #2479：本機看畫面照列上記的夥伴代號找。列上還沒有代號、沒給代號、別的代號都看不到；標題改了照樣找得到
+        #[test]
+        fn _2479_看畫面_照列上的夥伴代號找_不看標題() {
+            use crate::launch::term::term_state::TermState;
+            let (rig, _) = mux_rig();
+            let (id, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap();
+            let me = code_of("小乙");
+            assert!(rig.svc.term_id_of_partner(Some(&me)).is_err(), "收發橋還沒認到：列上沒有代號");
+            assert!(!rig.svc.in_service_of_partner(Some(&me)));
+            assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Gone);
+            rig.svc.test_tag_rows();
+            assert_eq!(rig.svc.term_id_of_partner(Some(&me)), Ok(id.clone()));
+            assert!(rig.svc.in_service_of_partner(Some(&me)));
+            assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Ok);
+            assert_eq!(rig.svc.relabel_partner("小乙", "小丙"), Relabel::Done { rows: 1 });
+            assert_eq!(rig.svc.term_id_of_partner(Some(&me)), Ok(id), "改名不影響");
+            for other in [None, Some(&code_of("小丙"))] {
+                assert_eq!(rig.svc.term_id_of_partner(other), Err("這位夥伴不是 ASN 開的視窗，這裡看不到畫面".to_string()), "標題上的新名字算出的代號對不到");
+                assert!(!rig.svc.in_service_of_partner(other));
+                assert_eq!(rig.svc.partner_term_state(other).state, TermState::Gone);
+            }
         }
 
         /// 看畫面的 GUI 的啟動呼叫（參數開頭是 --config-file）
@@ -10229,8 +10280,11 @@ mod tests {
                     assert!(!src.contains(name), "{name}");
                 }
             }
-            let v = serde_json::to_value(PartnerNotice { name: "甲".into(), code: "login" }).unwrap();
-            assert_eq!(v, serde_json::json!({"name": "甲", "code": "login"}), "只有這兩欄");
+            let v = serde_json::to_value(PartnerNotice { name: "甲".into(), code: "login", partner_id: None }).unwrap();
+            assert_eq!(v, serde_json::json!({"name": "甲", "code": "login"}), "認不出是哪位夥伴時只有這兩欄");
+            let who: crate::partner::id::PartnerId = "p_00000000000000000001".parse().unwrap();
+            let v = serde_json::to_value(PartnerNotice { name: "甲".into(), code: "login", partner_id: Some(who) }).unwrap();
+            assert_eq!(v, serde_json::json!({"name": "甲", "code": "login", "partner_id": "p_00000000000000000001"}), "認得出的多帶代號，沒有畫面內容");
         }
 
         #[test]
@@ -10238,7 +10292,7 @@ mod tests {
             // 認不得種類的選單：沒有提醒（電腦的提醒框、終端畫面的提示都從這份清單來）；其他代號照舊
             assert_eq!(notice_for("甲", "attention"), None);
             for code in ["permission", "trust", "bypass_warning", "login", "usage_limit", "usage_menu", "question", "question_view", "held_message"] {
-                assert_eq!(notice_for("甲", code), Some(PartnerNotice { name: "甲".into(), code }), "{code} 的提醒不受影響");
+                assert_eq!(notice_for("甲", code), Some(PartnerNotice { name: "甲".into(), code, partner_id: None }), "{code} 的提醒不受影響");
             }
             assert!(attention_log_line("甲").contains("甲") && attention_log_line("甲").contains("只記錄、不提醒"));
             // 背景工作一定經過 notice_for，不能直接把判斷結果塞進提醒清單；而且要寫 ui.log

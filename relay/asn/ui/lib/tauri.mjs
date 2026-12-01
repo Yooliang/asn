@@ -133,12 +133,12 @@ export const photoApi = {
 // 截圖（Rust 端隱藏 ASN 視窗、擷取所有螢幕、開框選視窗）：capture 回 PNG 的 Blob，使用者取消回 null；Linux 版 supported 為 false（按鈕隱藏）
 // 在畫面裡看終端（#597）：只有電腦版的畫面傳這個給 chat-pane
 export const termViewApi = {
-  open: ({ id, name }) => invoke('term_view_open', { id: id ?? null, name: name ?? null }),   // → 觀看編號
+  open: ({ id, partnerId }) => invoke('term_view_open', { id: id ?? null, partnerId: partnerId || null }),   // 給終端編號或夥伴代號 → 觀看編號
   close: viewId => invoke('term_view_close', { viewId }),
   // 分頁不在畫面上就暫停讀取窗格（連線和畫面留著），切回來再恢復並補推最新的一幅。舊版沒有這個指令，呼叫會失敗（畫面端吞掉）
   pause: (viewId, paused) => invoke('term_view_set', { viewId, paused: !!paused }),
-  available: name => invoke('term_view_available', { name }),   // 這位夥伴在不在共用終端服務裡（#900）→ true／false
-  state: name => invoke('term_view_state', { name }),   // 終端狀態（#2424）→ { state: 'ok'|'waiting'|'gone', reason }
+  available: partnerId => invoke('term_view_available', { partnerId }),   // 這位夥伴在不在共用終端服務裡（#900）→ true／false
+  state: partnerId => invoke('term_view_state', { partnerId }),   // 終端狀態（#2424）→ { state: 'ok'|'waiting'|'gone', reason }
   // 在畫面裡打字（#597 D）：只有這個本機命令，Rust 端檢查開著的畫面、視窗在前景、窗格是 ASN 開的、授權
   input: (viewId, data, paste, ime) => invoke('term_view_input', { viewId, data, paste: !!paste, ime: !!ime }),
   // 往上看更早的內容（#904 B3）：一次回 { text, lines, truncated, meta }，text 最後 meta.rows 行是目前畫面、之前都是歷史；失敗丟字串
@@ -377,7 +377,7 @@ export const knownDeviceApi = makeKnownDeviceApi()
 // 電腦版終端遠端（#2106 ⑨）：別台正在看這台、本機替手機代答／代送、手機確認狀態。字與按鍵都在 Rust 編號加密
 export const makeTermRemoteApi = (call = invoke) => ({
   viewedStop: id => call('term_viewed_stop', { id }),
-  viewActive: name => call('term_view_active', { name }),
+  viewActive: partnerId => call('term_view_active', { partnerId: partnerId || null }),
   offerAnswer: req => call('term_remote_offer_answer', { req }),
   offerSend: req => call('term_remote_offer_send', { req }),
   withdraw: id => call('term_remote_withdraw', { id }),

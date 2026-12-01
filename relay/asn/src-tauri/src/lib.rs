@@ -2118,16 +2118,16 @@ impl launch::term_view::ViewPort for WindowViewPort {
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn term_view_open(window: tauri::WebviewWindow, views: State<'_, Arc<TermViews>>, terms: State<'_, Arc<launch::term::LiveTerms>>, id: Option<String>, name: Option<String>) -> Result<u64, String> {
+async fn term_view_open(window: tauri::WebviewWindow, views: State<'_, Arc<TermViews>>, terms: State<'_, Arc<launch::term::LiveTerms>>, id: Option<String>, partner_id: Option<partner::id::PartnerId>) -> Result<u64, String> {
     use std::sync::atomic::Ordering;
     let label = window.label().to_string();
-    // 給編號（自己開的終端）或夥伴名字（Claude 視窗）。開之前先確認窗格認得，錯誤馬上回給畫面
+    // 給編號（自己開的終端）或夥伴代號（夥伴視窗）；沒有編號也沒有代號照「看不到畫面」回。開之前先確認窗格認得，錯誤馬上回給畫面
     let id = {
         let terms = terms.inner().clone();
         launch::blocking_timeout(move || {
-            let id = match (id, name) {
+            let id = match (id, partner_id) {
                 (Some(id), None) => id,
-                (None, Some(name)) => terms.partner_term_id(&name)?,
+                (None, partner) => terms.term_id_of_partner(partner.as_ref())?,
                 _ => return Err("要指定一個窗格".to_string()),
             };
             terms.view_meta(&id)?;
@@ -2207,9 +2207,9 @@ async fn term_view_open(window: tauri::WebviewWindow, views: State<'_, Arc<TermV
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-async fn term_view_active(app: AppHandle, views: State<'_, Arc<TermViews>>, terms: State<'_, Arc<launch::term::LiveTerms>>, name: String) -> Result<bool, String> {
+async fn term_view_active(app: AppHandle, views: State<'_, Arc<TermViews>>, terms: State<'_, Arc<launch::term::LiveTerms>>, partner_id: Option<partner::id::PartnerId>) -> Result<bool, String> {
     let terms = terms.inner().clone();
-    let Ok(id) = launch::blocking_timeout(move || terms.partner_term_id(&name)).await else { return Ok(false) };
+    let Ok(id) = launch::blocking_timeout(move || terms.term_id_of_partner(partner_id.as_ref())).await else { return Ok(false) };
     let labels: Vec<String> = views.open.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|(_, i, _)| *i == id).map(|(l, _, _)| l.clone()).collect();
     Ok(labels.iter().any(|l| app.get_webview_window(l).is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true))))
 }
@@ -2219,8 +2219,8 @@ async fn term_view_active(app: AppHandle, views: State<'_, Arc<TermViews>>, term
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-fn term_view_available(terms: State<'_, Arc<launch::term::LiveTerms>>, name: String) -> bool {
-    terms.partner_in_service(&name)
+fn term_view_available(terms: State<'_, Arc<launch::term::LiveTerms>>, partner_id: Option<partner::id::PartnerId>) -> bool {
+    terms.in_service_of_partner(partner_id.as_ref())
 }
 
 /// 這位夥伴的終端狀態（#2424 C）：已登記（ok）／暫時接不回（waiting，重試中，不用重開）／確定不在（gone，才提示重開）。
@@ -2228,8 +2228,8 @@ fn term_view_available(terms: State<'_, Arc<launch::term::LiveTerms>>, name: Str
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-fn term_view_state(terms: State<'_, Arc<launch::term::LiveTerms>>, name: String) -> launch::term::TermStateInfo {
-    terms.partner_term_state(&name)
+fn term_view_state(terms: State<'_, Arc<launch::term::LiveTerms>>, partner_id: Option<partner::id::PartnerId>) -> launch::term::TermStateInfo {
+    terms.partner_term_state(partner_id.as_ref())
 }
 
 /// 停止看

@@ -118,7 +118,20 @@ test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那�
   assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: Boolean\(stuckNoteText\.value\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
   assert.match(pane, /<term-view v-if="termShown" /)
   assert.match(pane, /const canTermView = computed\(\(\) => termEntryView\.value\.term\)/, '入口看「在不在服務裡」')
-  assert.match(pane, /askTermService\(props\.termViewApi, termViewName\.value\)/)
+  assert.match(pane, /askTermService\(props\.termViewApi, termPartnerId\.value\)/)
+  assert.match(pane, /const termPartnerId = computed\(\(\) => props\.friend\?\.partnerId \|\| ''\)/, '認人用名單帶的夥伴代號')
+  assert.match(pane, /<term-view [^>]*:partner-id="termPartnerId"/)
+  assert.match(pane, /return \{[^\n]*\btermPartnerId\b/, '畫面樣板拿得到代號')
+  assert.match(read('ui', 'lib', 'term-view.mjs'), /const target = props\.id \? \{ id: props\.id \} : \{ partnerId: props\.partnerId \}/, '開畫面給編號或代號')
+})
+
+test('出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', () => {
+  const ex = read('ui', 'lib', 'tauri.mjs')
+  assert.match(ex, /open: \(\{ id, partnerId \}\) => invoke\('term_view_open', \{ id: id \?\? null, partnerId: partnerId \|\| null \}\)/)
+  assert.match(ex, /available: partnerId => invoke\('term_view_available', \{ partnerId \}\)/)
+  assert.match(ex, /state: partnerId => invoke\('term_view_state', \{ partnerId \}\)/)
+  assert.match(ex, /viewActive: partnerId => call\('term_view_active', \{ partnerId: partnerId \|\| null \}\)/)
+  assert.match(read('ui', 'list.js'), /termRemoteApi\.viewActive\(item\.partner_id\)/, '提醒帶的代號')
 })
 
 test('聊天頁接線：重開提示不再常駐在大按鈕下方，改放在按鈕說明；狀態帶進按鈕', () => {
@@ -168,18 +181,25 @@ test('文案：不寫技術名詞；讀不到畫面不猜「視窗可能已經�
   }
 })
 
-test('電腦端指令 term_view_available：只回 bool、只讀對照表、名字照夥伴名規則', () => {
+test('電腦端指令 term_view_available：只回 bool、只讀對照表、照夥伴代號；照名字查的名字照夥伴名規則', () => {
   const lib = read('src-tauri', 'src', 'lib.rs')
   const cmd = /#\[tauri::command\]\nfn term_view_available\(([^)]*)\) -> bool \{\n([\s\S]*?)\n\}/.exec(lib)
   assert.ok(cmd, '找不到 term_view_available，或回傳不是 bool')
-  assert.equal(cmd[2].trim(), 'terms.partner_in_service(&name)', '只轉給 partner_in_service，不做別的')
+  assert.match(cmd[1], /partner_id: Option<partner::id::PartnerId>$/, '收夥伴代號')
+  assert.equal(cmd[2].trim(), 'terms.in_service_of_partner(partner_id.as_ref())', '只轉給 in_service_of_partner，不做別的')
   assert.match(lib, /tauri::generate_handler!\[\n\s+term_view_open, term_view_close, term_view_input, term_view_active, term_view_available, /, '只掛在電腦版清單')
   const term = read('src-tauri', 'src', 'launch', 'term.rs')
-  const body = term.split('pub fn partner_in_service(&self, name: &str) -> bool {')[1]?.split('\n    }\n')[0]
-  assert.ok(body, '找不到 partner_in_service')
-  assert.match(body, /crate::bridge::name_gate::is_compliant\(name\)/, '名字照夥伴名規則驗（問名字出口）')
-  for (const bad of ['wez(', 'pane_exit', 'pane_id', '.sock', 'persist', 'elog', 'println', 'dir()']) {
-    assert.ok(!body.includes(bad), `不叫 wezterm、不回不記窗格編號或路徑：${bad}`)
+  const bodyOf = head => term.split(head)[1]?.split('\n    }\n')[0]
+  const byCode = bodyOf('pub fn in_service_of_partner(&self, partner_id: Option<&PartnerId>) -> bool {')
+  const byTitle = bodyOf('pub fn partner_in_service(&self, name: &str) -> bool {')
+  assert.ok(byCode && byTitle, '找不到 in_service_of_partner 或 partner_in_service')
+  assert.match(byCode, /s\.partner_id\.as_ref\(\) == partner_id/, '照列上記的代號')
+  assert.ok(!byCode.includes('partner_label'), '照代號查的不看標題')
+  assert.match(byTitle, /crate::bridge::name_gate::is_compliant\(name\)/, '名字照夥伴名規則驗（問名字出口）')
+  for (const body of [byCode, byTitle]) {
+    for (const bad of ['wez(', 'pane_exit', 'pane_id', '.sock', 'persist', 'elog', 'println', 'dir()']) {
+      assert.ok(!body.includes(bad), `不叫 wezterm、不回不記窗格編號或路徑：${bad}`)
+    }
   }
 })
 // ---- 卡在第一次問的畫面（#1632）：離線也給終端入口，本人自己在 Claude 的畫面上選 ----

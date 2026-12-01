@@ -9,7 +9,8 @@
 
 use super::term_ident::{parked_key, session_key};
 use super::wezterm::{Fs, Runner};
-use super::{partner_label, Session, StoreTerm, TermService};
+use super::{Session, StoreTerm, TermService};
+use crate::partner::id::PartnerId;
 use crate::partner::record::TermId;
 use serde::Serialize;
 
@@ -38,12 +39,12 @@ fn gone(why: &str) -> TermStateInfo {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 這位夥伴的終端狀態。名字不合夥伴名規則、沒開共用終端模式、對照表裡沒有它：確定不在
-    pub fn partner_term_state(&self, name: &str) -> TermStateInfo {
-        if !self.use_mux || !crate::bridge::name_gate::is_compliant(name) {
+    /// 這位夥伴的終端狀態，照列上記的夥伴代號查。沒有代號、沒開共用終端模式、對照表裡沒有這一位：確定不在
+    pub fn partner_term_state(&self, partner_id: Option<&PartnerId>) -> TermStateInfo {
+        if !self.use_mux || partner_id.is_none() {
             return gone("不在共用終端服務裡");
         }
-        self.state_of_rows(|s| partner_label(&s.id, &s.title) == Some(name), |t| partner_label(&t.id, &t.title) == Some(name), "對照表裡沒有這位夥伴的終端")
+        self.state_of_rows(|s| s.partner_id.as_ref() == partner_id, |t| t.partner_id.as_ref() == partner_id, "對照表裡沒有這位夥伴的終端")
     }
 
     /// 詳情用的終端狀態，照終端鍵查（#2479；鍵由 `term_ident` 照程序認出）：共用終端開關關著就是 `Off`（沒有使用終端服務，不能說「沒有接上」）；

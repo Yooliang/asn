@@ -380,7 +380,7 @@ fn 例行標記的接線_只在背景工作_使用者動作不標() {
     let skip_block = after.split("\n                }\n").next().unwrap();
     let (a, b, c) = (skip_block.find("cli_gate::is_skipped(e)"), skip_block.find("schedule.skipped(&id, now);"), skip_block.find("continue;"));
     assert!(matches!((a, b, c), (Some(a), Some(b), Some(c)) if a < b && b < c), "背景讀畫面被略過要 schedule.skipped 後 continue：{skip_block}");
-    for f in ["fn partner_screen_checked", "fn permission_checked", "fn early_exit", "pub fn answer", "pub fn partner_term_id"] {
+    for f in ["fn partner_screen_checked", "fn permission_checked", "fn early_exit", "pub fn answer", "pub fn partner_term_id", "pub fn term_id_of_partner", "fn live_partner_row"] {
         let body = prod.split(f).nth(1).unwrap_or_else(|| panic!("找不到 {f}"));
         let body = body.split("\n    }\n").next().unwrap();
         assert!(!body.contains("routine("), "{f} 是使用者動作，不能標例行");

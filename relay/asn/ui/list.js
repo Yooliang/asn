@@ -1713,7 +1713,7 @@ function permHoldKey(o, e) { if (permHoldOk(o) && permHold.keyDown(o.n, e)) e.pr
 async function openPermissionDlg(item) {
   if (permissionDlg.open) return
   // 本人正開著它的終端畫面：不跳框搶按鍵，畫面上會有一行提示。下一輪再問，畫面關了就照常跳
-  if (await termRemoteApi.viewActive(item.name).catch(() => false)) return false   // 查不到就當沒開著，照常跳框
+  if (await termRemoteApi.viewActive(item.partner_id).catch(() => false)) return false   // 沒帶夥伴代號、查不到就當沒開著，照常跳框
   try {
     const prompt = await transport.partnerPermissionPrompt(item.name)
     Object.assign(permissionDlg, { open: true, name: item.name, prompt, busy: false, error: '' })

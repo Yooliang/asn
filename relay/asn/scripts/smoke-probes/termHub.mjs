@@ -9,7 +9,9 @@
 //  other ：另一個視窗（list 頁）開同樣的 TermView 但什麼都沒收到：沒有送 frame、listener 沒被呼叫、畫面是空的。
 //          真的 emit_to 只送發起視窗，這裡的「沒送」就等價於「別的視窗收不到」。
 
-// 假後台：兩位夥伴各開一個畫面，編號不同（by name）；沒有 __tvLive，所以不會自己推畫面，全由探測送
+import { LTERM_PARTNERS } from '../smoke-desk-term.mjs'
+
+// 假後台：兩位夥伴各開一個畫面，編號不同（照夥伴代號）；沒有 __tvLive，所以不會自己推畫面，全由探測送
 export const TERM_HUB_IDS = { demo: 11, demo2: 12, chat: 21 }
 const FRAME = 'term-view-frame'
 
@@ -46,8 +48,8 @@ export const termHubProbeSource = ({ kind, end = 'A' }) => `(async () => {
     await wait(() => vis('.chatpane').length >= 1);
     if (!(await openTerm())) return bad('第二個分頁的按鈕列沒有「終端」');
     if (!(await wait(() => opens().length >= 2 && screens().length >= 2))) return bad('第二個分頁開不起終端：opens=' + opens().length + ' screens=' + screens().length);
-    const o = opens().map(c => (c[1] || {}).name);
-    if (o[0] !== 'demo' || o[1] !== 'demo2') return bad('兩個畫面的夥伴名不對：' + JSON.stringify(o));
+    const o = opens().map(c => (c[1] || {}).partnerId);
+    if (o[0] !== ${JSON.stringify(LTERM_PARTNERS.demo)} || o[1] !== ${JSON.stringify(LTERM_PARTNERS.demo2)}) return bad('兩個畫面的夥伴代號不對：' + JSON.stringify(o));
     // 兩個畫面都開著、兩個 view_id 不同；這時底層 listener 還是每種事件各 1 個
     if (lsn(FRAME).length !== 1) return bad('兩個 TermView 同時開著，term-view-frame 底層監聽數應該是 1，實際是 ' + lsn(FRAME).length + '（' + counts() + '）');
     const nSubs = subs(FRAME);   // 從事件中心的訂閱表實際數
@@ -74,7 +76,7 @@ export const termHubProbeSource = ({ kind, end = 'A' }) => `(async () => {
 
   if (kind === 'chat') {
     // chat 頁自己收不到名單推送（假 Tauri 不會從 list 視窗送 asn:state），探測自己送一份最小的快照
-    const friend = { id: 'P/demo', nick: 'demo', agent: 'demo', node: 'P', status: 'idle', unread: 0, psm: '', cwd_label: 'demo' };
+    const friend = { id: 'P/demo', nick: 'demo', agent: 'demo', partnerId: ${JSON.stringify(LTERM_PARTNERS.demo)}, node: 'P', status: 'idle', unread: 0, psm: '', cwd_label: 'demo' };
     const snap = { friends: [friend], me: { nick: '我', status: 'online' }, selfNode: 'P', windowName: '', ui: {} };
     if (!(await wait(() => lsn('asn:state').length >= 1))) return bad('chat 頁沒有訂 asn:state');
     push('asn:state', snap);
@@ -82,7 +84,7 @@ export const termHubProbeSource = ({ kind, end = 'A' }) => `(async () => {
     if (!(await wait(() => opens().length >= 1 && screens().length >= 1))) return bad('chat 頁終端開不起來');
     if (lsn(FRAME).length !== 1) return bad('chat 頁 term-view-frame 底層監聽數應該是 1，實際是 ' + lsn(FRAME).length);
     if (subs(FRAME) !== 1) return bad('chat 頁 term-view-frame 訂閱者應該是 1，事件中心實際數到 ' + subs(FRAME));
-    frame(11, 'CHATWIN-OK');   // chat 頁的夥伴也叫 demo，假後台給的編號同 keep 情境的 A（11）
+    frame(11, 'CHATWIN-OK');   // chat 頁的夥伴代號同 keep 情境的 A，假後台給的編號也是 11
     const sc = screens()[0];
     if (!(await wait(() => rowsOfScreen(sc).includes('CHATWIN-OK')))) return bad('chat 頁畫面沒有畫出送來的字：' + JSON.stringify(rowsOfScreen(sc).slice(0, 60)));
     // 同一座 hub：每個事件名在這一頁最多 1 個底層 listener（語音若另開一座，又訂同名事件就會 2 個）
@@ -115,7 +117,7 @@ export default {
   table: scenario => (scenario.probe?.termHub ? {
     // 不要自己推畫面（拿掉 __tvLive）；兩位夥伴各一個編號
     __tvLive: undefined,
-    term_view_open: { by: 'name', values: { demo: TERM_HUB_IDS.demo, demo2: TERM_HUB_IDS.demo2 }, fallback: TERM_HUB_IDS.chat },
+    term_view_open: { by: 'partnerId', values: { [LTERM_PARTNERS.demo]: TERM_HUB_IDS.demo, [LTERM_PARTNERS.demo2]: TERM_HUB_IDS.demo2 }, fallback: TERM_HUB_IDS.chat },
   } : undefined),
   scenarios: [
     { name: 'list-term-hub-keep', page: 'list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'keep', end: 'A' } }, shot: 'list-term-hub-keep-a.png' },

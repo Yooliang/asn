@@ -2,7 +2,7 @@
 // 這支檔案由 term.rs 用 include! 放進 mux_mode::spawn_recover（所以不能有 //! 內層註解）
 
 use super::super::super::reclaim_rows::kick_count;
-use super::super::super::{TermState, TermStateInfo};
+use super::super::super::{partner_label, TermState, TermStateInfo};
 use super::*;
 
 const TIMEOUT: &str = "WezTerm 指令逾時（15 秒），已結束該子行程";
@@ -24,8 +24,13 @@ fn partner_rig() -> Rig {
     rig
 }
 
+/// 照代號問「小乙」的終端狀態。開窗逾時的列沒經過收發橋認人，這裡先替現行的列和暫時接不回的列記上代號
 fn state_of(rig: &Rig) -> TermStateInfo {
-    rig.svc.partner_term_state("小乙")
+    for t in rig.svc.inner.lock().unwrap().parked.iter_mut().filter(|t| t.partner_id.is_none()) {
+        t.partner_id = partner_label(&t.id, &t.title).map(|l| code_of(l));
+    }
+    rig.svc.test_tag_rows();
+    rig.svc.partner_term_state(Some(&code_of("小乙")))
 }
 
 #[test]
@@ -268,28 +273,29 @@ fn 三種狀態_已登記_暫時接不回_確定不在() {
     let rig = partner_rig();
     // 確定不在：什麼都沒有
     assert_eq!(state_of(&rig).state, TermState::Gone, "還沒開");
-    assert_eq!(rig.svc.partner_term_state("").state, TermState::Gone, "沒給名字");
-    assert_eq!(rig.svc.partner_term_state("agy").state, TermState::Gone, "不合夥伴名規則");
+    assert_eq!(rig.svc.partner_term_state(None).state, TermState::Gone, "沒給代號");
+    assert_eq!(rig.svc.partner_term_state(Some(&code_of("agy"))).state, TermState::Gone, "對照表裡沒有的代號");
     // 已登記
     open_partner(&rig);
     assert_eq!(state_of(&rig).state, TermState::Ok);
-    assert_eq!(rig.svc.partner_term_state("小甲").state, TermState::Gone, "別的名字");
+    assert_eq!(rig.svc.partner_term_state(Some(&code_of("小甲"))).state, TermState::Gone, "別的代號");
     // 重開 ASN、終端服務讀不到清單：暫時接不回
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "ASN:1 小乙", 9, 0);
     let mut svc2 = restarted(&rig, true);
     svc2.set_hold_config(true);
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
     svc2.reclaim().unwrap();
-    let w = svc2.partner_term_state("小乙");
-    assert_eq!(w.state, TermState::Waiting);
+    let me = code_of("小乙");
+    let w = svc2.partner_term_state(Some(&me));
+    assert_eq!(w.state, TermState::Waiting, "列上的代號跟著存檔");
     assert!(!w.reason.is_empty());
     // 清單讀成功卻沒有這個窗格：確定不在
     *rig.runner.inner.fail_substr.borrow_mut() = None;
     *rig.runner.inner.list_json.borrow_mut() = "[]".into();
     svc2.retry_parked();
-    assert_eq!(svc2.partner_term_state("小乙").state, TermState::Waiting, "第一輪沒看到只是待確認，不提示重開");
+    assert_eq!(svc2.partner_term_state(Some(&me)).state, TermState::Waiting, "第一輪沒看到只是待確認，不提示重開");
     svc2.retry_parked_at(after_first());
-    assert_eq!(svc2.partner_term_state("小乙").state, TermState::Gone);
+    assert_eq!(svc2.partner_term_state(Some(&me)).state, TermState::Gone);
     // 給畫面的是小寫字串
     assert_eq!(serde_json::to_value(TermStateInfo { state: TermState::Waiting, reason: String::new() }).unwrap()["state"], "waiting");
 }
@@ -303,7 +309,7 @@ fn 詳情用的狀態_開關關著是沒有使用終端服務_開著照三態_�
     assert_eq!(rig.svc.partner_term_state_for_info(None).state, TermState::Gone, "開關開著、認不出終端列：照舊 Gone");
     let off = restarted(&rig, false);
     assert_eq!(off.partner_term_state_for_info(key.as_ref()).state, TermState::Off, "開關關著：沒有使用終端服務");
-    assert_eq!(off.partner_term_state("小乙").state, TermState::Gone, "聊天頁按鈕用的狀態維持原樣");
+    assert_eq!(off.partner_term_state(Some(&code_of("小乙"))).state, TermState::Gone, "聊天頁按鈕用的狀態維持原樣");
     assert_eq!(serde_json::to_value(TermStateInfo { state: TermState::Off, reason: String::new() }).unwrap()["state"], "off");
 }
 
@@ -318,7 +324,7 @@ fn 夥伴數與還沒接回數_和狀態讀同一份資料() {
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
     svc2.reclaim().unwrap();
     assert_eq!(svc2.partner_term_counts(), (0, 1), "暫時接不回的算在還沒接回裡");
-    assert_eq!(svc2.partner_term_state("小乙").state, TermState::Waiting, "跟狀態一致");
+    assert_eq!(svc2.partner_term_state(Some(&code_of("小乙"))).state, TermState::Waiting, "跟狀態一致");
     *rig.runner.inner.fail_substr.borrow_mut() = None;
     svc2.retry_parked();
     assert_eq!(svc2.partner_term_counts(), (1, 0));

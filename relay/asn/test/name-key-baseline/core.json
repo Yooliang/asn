@@ -67,7 +67,7 @@
    "relay/asn/src-tauri/src/home.rs": 1,
    "relay/asn/src-tauri/src/inbox_mode.rs": 1,
    "relay/asn/src-tauri/src/input_consent.rs": 2,
-   "relay/asn/src-tauri/src/lib.rs": 16,
+   "relay/asn/src-tauri/src/lib.rs": 12,
    "relay/asn/src-tauri/src/names.rs": 2,
    "relay/asn/src-tauri/src/notice_name.rs": 5,
    "relay/asn/src-tauri/src/partner_repo.rs": 2,
