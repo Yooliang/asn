@@ -1133,9 +1133,11 @@ impl Core {
         self.partners_at(None, &self.shown_of(id)).iter().any(|w| here.contains(w))
     }
 
-    /// 這幾位（同一個收件位址對得到的）重開前有在線（認得夥伴的存檔有它的名字），而且收發室這次跑起來一位都還沒看過
+    /// 這幾位（同一個收件位址對得到的）重開前有在線（認得夥伴的存檔有它的名字），而且收發室這次跑起來還沒看過這個位址。
+    /// 位址看過沒有，連同名的別位一起算：位址現在指到卡在確認畫面的新一位時，這次看過又不見的舊一位仍算看過
     fn not_seen_since_restart(&self, who: &[PartnerId]) -> bool {
-        !who.iter().any(|id| self.seen_run.contains(id)) && who.iter().any(|id| self.known.contains(&self.shown_of(id)))
+        let seen = self.seen_run.iter().any(|id| self.partners_seen(&self.shown_of(id)).iter().any(|w| who.contains(w)));
+        !seen && who.iter().any(|id| self.known.contains(&self.shown_of(id)))
     }
 
     /// 這個收件位址現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）。目錄查不到代號的位址不等
