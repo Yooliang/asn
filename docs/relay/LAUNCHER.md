@@ -32,7 +32,7 @@
 ```
 
 - 家用機的 default 是擁有者給的指令**去掉** `--dangerously-load-development-channels server:irori-relay`（#50 機器橋已接手 H 節點收信，帶 channel 的視窗會搶同一把 H 金鑰的 inbox）；公司機在自己的 launcher.json 寫自己的。
-- `{name}` 是唯一允許的替換欄位，且必須符合 `^[A-Za-z0-9\-\u4e00-\u9fff]{1,40}$`；**工作資料夾只能從 cwd_allow 選**；第一句話不拼進指令列，改在視窗啟動後由收發室用 SendMessage 送進去。
+- `{name}` 是唯一允許的替換欄位，且必須符合 `^[A-Za-z0-9\-\u4e00-\u9fff]{1,60}$`；**工作資料夾只能從 cwd_allow 選**；第一句話不拼進指令列，改在視窗啟動後由收發室用 SendMessage 送進去。
 - 建議沿用 partner-relay 的 `spawn-partner.ps1` 的做法（清掉繼承的 `CLAUDE_*`、`NO_COLOR`，開 Remote Control），launcher 可以直接呼叫它。
 
 ### 明寫「這台不開放」（0.2 H2）

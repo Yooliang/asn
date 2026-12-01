@@ -3,9 +3,11 @@
 // AI 收到的信也有明確的引用；新版用戶端把這一行拆出來畫成引用列。群組另外由後台記下被回覆的序號（用來點回原訊息、自動 @ 原作者）。
 // 給人看的文字純繁體中文；不顯示任何成員鍵或代號。
 
+import { PARTNER_NAME_MAX } from './partner-name.mjs'
+
 export const QUOTE_PREFIX = '↩ 回覆 '
 export const EXCERPT_MAX = 40
-const QUOTE_RE = /^↩ 回覆 ([^：\n]{1,60})：([^\n]*)(?:\n|$)/
+const QUOTE_RE = new RegExp(`^↩ 回覆 ([^：\\n]{1,${PARTNER_NAME_MAX}})：([^\\n]*)(?:\\n|$)`)
 
 // 拆出第一行的引用：{ quote: { author, excerpt } | null, body }
 export function splitQuote(text) {
@@ -24,7 +26,7 @@ export function excerptOf(text, n = EXCERPT_MAX) {
   return `${chars.slice(0, n).join('')}…`
 }
 
-const cleanAuthor = a => [...String(a ?? '').replace(/[\u0000-\u001f\u007f：「」『』[\]【】]/g, '')].slice(0, 40).join('').trim()
+const cleanAuthor = a => [...String(a ?? '').replace(/[\u0000-\u001f\u007f：「」『』[\]【】]/g, '')].slice(0, PARTNER_NAME_MAX).join('').trim()
 export const quoteLine = (author, text) => `${QUOTE_PREFIX}${cleanAuthor(author) || '對方'}：${excerptOf(text)}`
 
 // 點了某一則的「回覆」：回 { author, excerpt, seq, index, mention }；系統訊息、沒有文字的不能回覆。

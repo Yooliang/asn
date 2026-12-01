@@ -158,12 +158,12 @@ impl PartnerOps {
         match self.env.handoff_wait_notice(name, agents, minutes) {
             Ok(note) => self.log.line(&format!(
                 "partner_op handover: {} 等前任已 {minutes} 分鐘，已通知擁有者（{}）",
-                clean(name, 40),
+                clean(name, PARTNER_NAME_MAX),
                 clean(&note, 80)
             )),
             Err(e) => self.log.line(&format!(
                 "partner_op handover: {} 等前任已 {minutes} 分鐘，通知擁有者沒送成：{}",
-                clean(name, 40),
+                clean(name, PARTNER_NAME_MAX),
                 clean(&e, 120)
             )),
         }

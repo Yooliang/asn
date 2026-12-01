@@ -152,7 +152,7 @@ impl PartnerOps {
                     };
                     wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom })
                 }
-                Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, 40), clean(&e.to_string(), 80))),
+                Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
         }
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
@@ -185,14 +185,14 @@ impl PartnerOps {
                 if let Some(r) = why {
                     // 額度資料沒有 5 小時窗、改只看每週：每個視窗記一次，讓人分得出走的是哪條路（只有代碼，不含帳號）
                     if r == compact::REASON_WEEKLY_ONLY && prev.get(&w.sid) != Some(&r) {
-                        me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, 40)));
+                        me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, PARTNER_NAME_MAX)));
                     }
                     st.reasons.insert(w.sid.clone(), r);
                 }
             }
             for m in &manual {
                 if !wins.iter().any(|w| w.name == *m) {
-                    me.log.line(&format!("compact: 按了「交接」但找不到視窗「{}」", clean(m, 40)));
+                    me.log.line(&format!("compact: 按了「交接」但找不到視窗「{}」", clean(m, PARTNER_NAME_MAX)));
                 }
             }
             let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual });
@@ -216,7 +216,7 @@ impl PartnerOps {
     async fn run_handover(self: Arc<Self>, sid: String, name: String, count: u32, auto: bool) {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new() };
-        self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, 40), if auto { "自動" } else { "手動" }));
+        self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {
             let r = twin.execute(&op);
@@ -227,7 +227,7 @@ impl PartnerOps {
         .unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
         // 新視窗開了但一直沒看到（unconfirmed）時舊視窗已經關了，仍算交接完成
         let ok = r.status != "failed";
-        self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, 40), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
+        self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, PARTNER_NAME_MAX), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
         let next = {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
             let next = st.tracker.finish(&sid, ok);
@@ -245,7 +245,7 @@ impl PartnerOps {
         let (k, reason, pct) = compact::mail_fields(kind);
         // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
         let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
-        let mut body = json!({ "window": clean(name, 40), "count": count, "kind": k });
+        let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": count, "kind": k });
         if let Some(r) = reason {
             body["reason"] = json!(r);
         }
@@ -253,8 +253,8 @@ impl PartnerOps {
             body["pct"] = json!(p);
         }
         match self.relay.api_status("compact_notice", body).await {
-            Ok((200, v)) => self.log.line(&compact::notice_line(&clean(name, 40), k, v.get("notify").and_then(Value::as_str).unwrap_or(""), why.as_deref())),
-            Ok((status, _)) => self.log.line(&format!("compact-notice: 後台回 {status}，只記 log window={} kind={k}{}", clean(name, 40), why.as_deref().map(|r| format!(" reason={r}")).unwrap_or_default())),
+            Ok((200, v)) => self.log.line(&compact::notice_line(&clean(name, PARTNER_NAME_MAX), k, v.get("notify").and_then(Value::as_str).unwrap_or(""), why.as_deref())),
+            Ok((status, _)) => self.log.line(&format!("compact-notice: 後台回 {status}，只記 log window={} kind={k}{}", clean(name, PARTNER_NAME_MAX), why.as_deref().map(|r| format!(" reason={r}")).unwrap_or_default())),
             Err(e) => self.log.line(&format!("compact-notice failed: {}", clean(&e, 120))),
         }
     }

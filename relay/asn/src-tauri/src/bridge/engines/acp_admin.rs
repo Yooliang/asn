@@ -104,7 +104,7 @@ enum Roster {
 /// 改名的一步做完後留下的「改回去」：(這一步叫什麼, 改回去的動作)。改回去失敗回原因，由 [`roll_back`] 記 log
 type Undo = (&'static str, Box<dyn FnOnce() -> Result<(), String>>);
 
-/// 改名的新名字不合格（20 字內；完整規則：英數、連字號、中文，1～40 字，不能以連字號開頭，畫面送出前也會先擋）
+/// 改名的新名字不合格（20 字內；完整規則：英數、連字號、中文，長度上限 `names::PARTNER_NAME_MAX`，不能以連字號開頭，畫面送出前也會先擋）
 pub const BAD_NAME: &str = "名字只能用英數、中文、連字號";
 /// 改名失敗、檔案都改回去了（細節在 log）
 pub const RENAME_FAILED: &str = "改名失敗，已恢復原名";

@@ -122,14 +122,14 @@ pub fn is_person_alias(s: &str) -> bool {
     s.strip_prefix("u:").is_some_and(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
 
-/// 給人看的名稱：控制字元與換行變空白、拿掉會干擾抬頭的括號引號、空白收斂、最長 40 字
+/// 給人看的名稱：控制字元與換行變空白、拿掉會干擾抬頭的括號引號、空白收斂、最長到夥伴名字上限（`PARTNER_NAME_MAX`），夥伴名不會被截掉
 pub fn clean_label(v: &str) -> String {
     let t: String = v
         .chars()
         .map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c })
         .filter(|c| !"「」『』[]【】".contains(*c))
         .collect();
-    t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect()
+    t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::names::PARTNER_NAME_MAX).collect()
 }
 
 fn label(v: &Option<String>) -> String {
@@ -465,6 +465,14 @@ mod tests {
         let mut o = json!({ "id": ID, "from_node": "W", "body": "x", "trust": "member" });
         o.as_object_mut().unwrap().extend(v.as_object().unwrap().clone());
         Mail::from_json(&o).unwrap()
+    }
+
+    /// #2479：信頭與寄件人說明的夥伴名放得下上限 60 字，超過才截
+    #[test]
+    fn 夥伴名顯示截短_信頭標示保住60字() {
+        let name = "長".repeat(60);
+        assert_eq!(clean_label(&name), name);
+        assert_eq!(clean_label(&format!("{name}尾")), name);
     }
 
     #[test]

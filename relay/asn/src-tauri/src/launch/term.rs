@@ -300,8 +300,9 @@ pub(super) fn new_nonce() -> String {
 const STATUS_LINES: i32 = 40;
 /// 兩次取樣的正式間隔。測試用 set_status_gap 注入更短的值。
 pub const STATUS_GAP: Duration = Duration::from_secs(1);
-/// 使用者給的那段標題（不含 ASN 前綴）最長幾個字。WezTerm 自己的上限這份程式沒核過，先用跟夥伴改名一樣的長度。
-pub const MAX_TITLE_CHARS: usize = 40;
+/// 使用者給的那段標題（不含 ASN 前綴）最長幾個字：跟夥伴名字上限同一個數字，合規的夥伴名一定放得下。
+/// WezTerm 20240203 實機試過 60 個中文字加前綴，分頁標題原樣讀得回來（#2479 T05）
+pub const MAX_TITLE_CHARS: usize = crate::names::PARTNER_NAME_MAX;
 const STORE_VERSION: u32 = 1;
 /// mux 窗格操作前核對到 mux 已經不是開窗格時那一個
 const WINDOW_GONE: &str = "這個終端的視窗已經結束了（已從清單移除）";
@@ -6353,7 +6354,7 @@ mod tests {
         let rig = make(default_profiles(), vec![]);
         let id = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
         let before = count_cmd(&rig.runner, "set-tab-title");
-        let long = "好".repeat(41);
+        let long = "好".repeat(61);
         for bad in ["", "   ", "a\nb", "a\tb", long.as_str()] {
             let err = rig.svc.rename(&id, bad).unwrap_err();
             assert!(err.contains("標題"), "{bad:?}: {err}");
@@ -6364,7 +6365,7 @@ mod tests {
         assert_eq!(titles.last().unwrap(), &vec!["cli".to_string(), "--no-auto-start".into(), "set-tab-title".into(), "--pane-id".into(), "7".into(), "ASN:1 擁有者".into()]);
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
         assert_eq!(v["terms"][0]["title"], "ASN:1 擁有者");
-        let ok = "名".repeat(40);
+        let ok = "名".repeat(60);
         rig.svc.rename(&id, &ok).unwrap();
         let titles: Vec<Vec<String>> = rig.runner.args().into_iter().filter(|a| a.iter().any(|x| x == "set-tab-title")).collect();
         assert!(titles.last().unwrap().last().unwrap().ends_with(&ok));
@@ -7866,11 +7867,11 @@ mod tests {
             assert_eq!(rig.svc.partner_term_id("小乙").unwrap(), id, "被拒不能動對照表");
         }
 
-        /// #2498：ASN 認得的名字（最多 40 字、不含空白與控制字元）一定過終端標題規則，出口之後只餵合規名就不會被拒
+        /// #2498：ASN 認得的名字（長度在夥伴名字上限內、不含空白與控制字元）一定過終端標題規則，出口之後只餵合規名就不會被拒
         #[test]
         fn _2498_合規名一定過終端標題規則() {
-            assert!(MAX_TITLE_CHARS >= 40);
-            for n in ["T-甲", &"長".repeat(40), &"a".repeat(40)] {
+            assert!(MAX_TITLE_CHARS >= 60);
+            for n in ["T-甲", &"長".repeat(60), &"a".repeat(60)] {
                 assert!(crate::bridge::name_gate::is_compliant(n));
                 assert!(normalize_title(n).is_ok(), "{n}");
             }
@@ -10324,7 +10325,7 @@ mod tests {
             assert!(rig.svc.partner_in_service("小乙"));
             assert!(!rig.svc.partner_in_service("小甲"), "別的名字");
             assert!(!rig.svc.partner_in_service(""), "沒給名字");
-            let long = "乙".repeat(41);
+            let long = "乙".repeat(61);
             for bad in ["小 乙", "-小乙", "小乙\n", "../小乙", long.as_str()] {
                 assert!(!rig.svc.partner_in_service(bad), "不合夥伴名規則：{bad:?}");
             }

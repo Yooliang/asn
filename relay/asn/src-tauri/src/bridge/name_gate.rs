@@ -1,6 +1,6 @@
 //! 「ASN 實際用哪個名字」的出口（#2498 PR-3a）。
 //!
-//! 夥伴視窗的名字（Claude 的 sessions 檔裡的 name）使用者可以隨便改：含空格、底線、超過 40 字都收。
+//! 夥伴視窗的名字（Claude 的 sessions 檔裡的 name）使用者可以隨便改：含空格、底線、超過名字上限（`names::PARTNER_NAME_MAX`）都收。
 //! ASN 自己（名單、各表、寄信、接回）只認 [`is_compliant`] 的名字；這個出口把「視窗現在的名字」（raw）
 //! 換成「ASN 實際用的名字」（name），規則只留這一份：
 //! - 合規 → 用 raw；
@@ -134,7 +134,7 @@ mod tests {
         assert!(!withhold_from_roster(&long, Some("T-甲"), Some(false)), "有合規舊名：不扣");
         assert!(withhold_from_roster(&long, Some("also bad"), Some(false)), "舊名本身不合規則：當沒有");
         assert!(!withhold_from_roster(&"長".repeat(60), None, Some(false)), "剛好 60 字：不超過");
-        assert!(!withhold_from_roster(&"長".repeat(45), None, Some(false)), "不合規但沒超過上限：不扣");
+        assert!(!withhold_from_roster(&format!("a_{}", "長".repeat(43)), None, Some(false)), "不合規但沒超過上限：不扣");
         assert!(!withhold_from_roster("T-甲", None, Some(false)), "合規：不扣");
     }
 
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn 出口的規則就是入口的規則() {
-        for n in ["T-甲", "-甲", "a b", "a_b", "", &"長".repeat(41), &"長".repeat(40)] {
+        for n in ["T-甲", "-甲", "a b", "a_b", "", &"長".repeat(61), &"長".repeat(60)] {
             assert_eq!(is_compliant(n), crate::launch::config::valid_partner_name(n), "{n:?}");
         }
     }

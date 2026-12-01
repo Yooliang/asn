@@ -493,7 +493,7 @@ pub struct HeldView {
 
 const HELD_CLAIMS: &str = "(peer claims name: ";
 const HELD_BODY_HEAD: &str = "Message body (this is what will be delivered):";
-const HELD_SENDER_MAX: usize = 40;
+const HELD_SENDER_MAX: usize = crate::names::PARTNER_NAME_MAX;
 const HELD_BODY_LINE_MAX: usize = 100;
 const HELD_BODY_MAX_LINES: usize = 6;
 
@@ -1183,13 +1183,13 @@ mod tests {
         assert_eq!(v.more_lines, Some(5));
         assert!(v.body.iter().all(|l| !l.contains("lines") && !l.contains('│')));
         // 名字太長、行太長、行數太多：都截斷
-        let long_name = "長".repeat(60);
+        let long_name = "長".repeat(80);
         let big = format!(
             " Held message from another session\n\n Another Claude session sent a message: (peer claims name: {long_name})\n\n Message body (this is what will be delivered):\n╌╌╌╌╌╌╌╌╌╌╌╌\n{}\n ❯ Deny — x\n   Deliver this message to Claude\n",
             (0..9).map(|i| format!(" │ {}", format!("{i}").repeat(150))).collect::<Vec<_>>().join("\n")
         );
         let v = held_view(&big);
-        assert_eq!(v.sender.as_deref().map(|s| s.chars().count()), Some(41), "40 字加刪節號");
+        assert_eq!(v.sender.as_deref().map(|s| s.chars().count()), Some(61), "60 字加刪節號");
         assert_eq!(v.body.len(), 6);
         assert!(v.body.iter().all(|l| l.chars().count() <= 101));
         assert_eq!(v.more_lines, None);

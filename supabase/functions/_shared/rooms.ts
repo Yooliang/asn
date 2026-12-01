@@ -5,6 +5,7 @@
 type Json = any;
 import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
+import { PARTNER_NAME_MAX } from "./partner_name.ts";
 
 export const OWNER_KEY = "~owner"; // 帳號擁有者本人的成員 key（節點代號不可能含 ~）；顯示名取租戶的帳號名稱
 export const WINDOW_SEP = "~";
@@ -68,7 +69,7 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
 }
 
 // #898：內文裡「@名字」對不到任何成員的那些名字（給發言者看「某某不在這個群組」）。
-// 只認開頭或空白、標點後面的 @（a@b.com 這種不算）；名字取到空白或句讀為止，最長 40 字；最多回 MAX_MENTIONS 個、不重複。
+// 只認開頭或空白、標點後面的 @（a@b.com 這種不算）；名字取到空白或句讀為止，最長 PARTNER_NAME_MAX 字；最多回 MAX_MENTIONS 個、不重複。
 const MENTION_START_OK = /[\s\p{P}\p{S}]/u;
 const MENTION_TAIL_PUNCT = /[，。、；：！？,.;:!?]+$/u;
 export function unmatchedMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
@@ -78,7 +79,7 @@ export function unmatchedMentions(body: string, members: RoomMember[], max = MAX
     const rest = body.slice(i + 1);
     let end = rest.search(/[\s，。、；：！？,;!?]/u); // 名字到空白或句讀為止（全形括號照留，例如「名字（設備）」）
     if (end < 0) end = rest.length;
-    const name = rest.slice(0, Math.min(end, 40)).replace(MENTION_TAIL_PUNCT, "");
+    const name = rest.slice(0, Math.min(end, PARTNER_NAME_MAX)).replace(MENTION_TAIL_PUNCT, "");
     if (!name) continue;
     // 這個位置有對到成員就不算（用同一套規則判斷：拿到下一個 @ 之前的這一段去解析，名字可以含空白）
     const nextAt = rest.indexOf("@");

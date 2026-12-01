@@ -139,10 +139,10 @@ async fn _2544_後台認得過_70字沒有舊名_照傳_由後台_dropped_那支
     assert_eq!(r.tips("/rename"), 1);
 }
 
-/// 沒超過上限（45 字，不合規但不到 60）：照傳
+/// 沒超過上限（45 字，含空格不合規但不到 60）：照傳
 #[tokio::test]
 async fn _2544_沒超過上限_沒舊名也照傳() {
-    let n45 = "長".repeat(45);
+    let n45 = format!("長 {}", "長".repeat(43));
     let mut r = rig_ps(&[(5001, &n45, SID_A)], &[], &[], None, true).await;
     r.h.core.refresh_roster(T0 + 1_000).await; // 同步成功過之後
     assert!(r.last_posted().contains(&n45));
@@ -281,12 +281,12 @@ async fn _2498_終端清單沒跟上改名_原因進通知_同一組只講一次
     assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 1);
 }
 
-/// 同一次改名，新名既不合 ASN 命名規則（45 字）、終端標題規則又拒：視窗只收到「不合命名規則」那一則，不另收「終端清單沒跟著改」
+/// 同一次改名，新名既不合 ASN 命名規則（含空格）、終端標題規則又拒：視窗只收到「不合命名規則」那一則，不另收「終端清單沒跟著改」
 #[tokio::test]
 async fn _2498_新名不合命名規則又被終端拒_同一件事只講一次() {
     let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
     *r.reject.lock().unwrap() = Some("標題最多 40 個字".into());
-    let n45 = "長".repeat(45);
+    let n45 = format!("長 {}", "長".repeat(43));
     r.rename_in_file(5000, &n45, SID_A);
     r.h.core.refresh_roster(T0 + 1_000).await;
     assert_eq!(r.h.core.log.count("relabel rejected"), 1, "原因仍進 log");
