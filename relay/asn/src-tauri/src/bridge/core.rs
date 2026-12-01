@@ -583,7 +583,7 @@ pub struct Core {
     known: super::known::Known,
     /// #767：查一個視窗程序是不是 ASN 開的、原本的權限（測試沒有這個）。查過的編號不重查
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
-    probed: HashMap<String, (u32, bool, Vec<String>)>,
+    probed: HashMap<u32, (bool, Vec<String>)>,
     /// 這一次收發室跑著的期間看過的視窗名
     seen_run: HashSet<String>,
     /// 從名單消失的視窗：名字 → 第一次發現不見的時間；消失超過 FORGET_AFTER_MS 才從 known 拿掉（見該常數）
@@ -608,8 +608,6 @@ pub struct Core {
     /// 已經因為「內文沒套用」重送過一次的編號
     not_applied_once: HashSet<String>,
     probing: bool,
-    /// 只能自己收信的視窗（名單上 kind=selfpull）：寄給它們的信留在信箱，不推、不 ack
-    self_pull: HashSet<String>,
     /// 留給只能自己收信視窗的信：編號 → 第一次看到的時間（後台寄出時間優先），超過 AWAIT_GRACE_MS 就退回
     self_pull_first: HashMap<String, u64>,
     /// 已經告訴寄件人「對方要自己收信」的（寄件人／收件視窗）：每組只說一次
@@ -700,7 +698,7 @@ impl Core {
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_gen: 0, name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
             identity: identity::Identity::new(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), keyless: Default::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: HashMap::new(), dup_held: HashMap::new(),
-            wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull: HashSet::new(), self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names),
+            wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names),
         };
         c.restore();
         for w in &outbox_logs {
@@ -1041,14 +1039,14 @@ impl Core {
             .filter(|w| w.name != self.cfg.mailbox_name && w.engine == "claude" && !self.just_closed.contains(&w.name))
             .map(|w| (w.name.clone(), w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true)))
             .collect();
-        self.probed.retain(|n, _| windows.iter().any(|w| w.0 == *n));
+        self.probed.retain(|pid, _| windows.iter().any(|w| w.1 == *pid));
         for (name, pid, session, cwd, hidden) in windows {
-            let cached = self.probed.get(&name).filter(|p| p.0 == pid).map(|p| (p.1, p.2.clone()));
+            let cached = self.probed.get(&pid).cloned();
             let (asn_opened, perm) = match cached {
                 Some(c) => c,
                 None => {
                     let got = self.window_probe.as_ref().map_or((false, Vec::new()), |f| f(pid));
-                    self.probed.insert(name.clone(), (pid, got.0, got.1.clone()));
+                    self.probed.insert(pid, got.clone());
                     got
                 }
             };
@@ -1460,7 +1458,6 @@ impl Core {
         if self.cfg.wait_alert {
             roster::mark_unknown_status(&mut list);
         }
-        self.self_pull = list.iter().filter(|w| w.is_self_pull()).map(|w| w.name.clone()).collect();
         let asn = self.cfg.report_asn_window.then(|| self.relay.window_name());
         // 視窗開著、卡在第一次確認畫面還沒進到對話的夥伴：和名單一起交給目錄認人，下面也列成「僅顯示」條目
         let (awaiting_src, awaiting_now) = (self.awaiting_src.clone(), now);
@@ -1761,6 +1758,11 @@ impl Core {
     }
 
     /// 視窗背後的引擎代號（名單上沒有的名字，例如 extra_allow，當 Claude）
+    /// 這個收件視窗只能自己收信（本人接進收發室的視窗）：寄給它的信留在信箱，不推、不 ack
+    fn pulls_own_mail(&self, to: &str) -> bool {
+        self.agent_of(to).is_some_and(Window::is_self_pull)
+    }
+
     fn engine_of(&self, name: &str) -> String {
         self.agent_of(name).map(|w| w.engine.clone()).unwrap_or_else(|| "claude".into())
     }
@@ -1958,7 +1960,7 @@ impl Core {
                 return Some(to);
             }
             // 只能自己收信的視窗（本人接進收發室的）：信留在信箱等它自己收；寄件人說一次；太久沒收就退回
-            if self.self_pull.contains(&to) {
+            if self.pulls_own_mail(&to) {
                 return self.hold_for_self_pull(&m, &to).await;
             }
             // 剛接進來、名單還沒重讀：名單上沒有這個名字，但登記已經有效 → 馬上重讀名單，這封照「只能自己收信」留著，不退回「找不到」。
@@ -1966,7 +1968,7 @@ impl Core {
             if !self.forwardable(&to) && self.self_pull_registered(&to) {
                 self.log.line(&format!("id={} to={to}: just added as self-pull window, refreshing roster", m.id));
                 self.refresh_roster(self.now).await;
-                if self.self_pull.contains(&to) {
+                if self.pulls_own_mail(&to) {
                     return self.hold_for_self_pull(&m, &to).await;
                 }
             }

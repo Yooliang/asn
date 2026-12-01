@@ -245,10 +245,6 @@ impl Core {
         self.mux_exited.remove(old);
         // 搬：剛關掉的記號（關這個視窗的意圖不因改名消失）
         self.just_closed.rename(old, new);
-        // 搬：程序編號沒變，查過的「是不是 ASN 開的、權限旗標」仍有效，搬過去才不用重查
-        if let Some(p) = self.probed.remove(old) {
-            self.probed.insert(new.to_string(), p);
-        }
         // 搬：誰最後寄信給這個視窗（回信、催回信要找得到）
         if let Some(r) = self.last_requester.remove(old) {
             self.last_requester.insert(new.to_string(), r);
@@ -297,7 +293,6 @@ pub(in crate::bridge) struct NameTables {
     pub mux_pending: Vec<String>,
     pub mux_lost: Vec<String>,
     pub mux_exited: Vec<String>,
-    pub probed: Vec<String>,
     pub last_requester: Vec<String>,
     pub pending_targets: Vec<String>,
 }
@@ -320,7 +315,6 @@ impl Core {
         self.mux_pending.insert(name.to_string());
         self.mux_lost.insert(name.to_string());
         self.mux_exited.insert(name.to_string());
-        self.probed.insert(name.to_string(), (5000, true, vec!["--permission-mode".into()]));
         self.last_requester.insert(name.to_string(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "m1".into(), t: now });
         let mut p = Pending::new("00000000-0000-0000-0000-0000000000bb", "W", "W-政策", name, now, false);
         p.state = State::Waiting;
@@ -352,7 +346,6 @@ impl Core {
             mux_pending: sorted(self.mux_pending.iter().cloned().collect()),
             mux_lost: sorted(self.mux_lost.iter().cloned().collect()),
             mux_exited: sorted(self.mux_exited.iter().cloned().collect()),
-            probed: sorted(self.probed.keys().cloned().collect()),
             last_requester: sorted(self.last_requester.keys().cloned().collect()),
             pending_targets: sorted(self.pending.iter().map(|p| format!("{}:{:?}", p.target, p.state)).collect()),
         }

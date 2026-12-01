@@ -78,7 +78,6 @@ async fn _2475_視窗內自己改名_下一輪名單出口被呼叫_known_搬到
     // 搬（舊名沒有、新名有）
     assert_eq!(t.known, ["T-乙"]);
     assert_eq!(t.seen_run, ["T-乙"]);
-    assert_eq!(t.probed, ["T-乙"]);
     assert_eq!(t.last_requester, ["T-乙"]);
     assert_eq!(t.pending_targets, ["T-乙:Waiting", "T-甲:Forwarding"], "等回覆的信改收件名；轉交中的不動");
     // 清（舊名沒有、新名也沒有）

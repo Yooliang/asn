@@ -88,7 +88,6 @@ async fn h1_b1_不合規改成合規_各表從_asn_名搬到新名() {
     assert_eq!(r.calls(), vec![pair("T-甲", "T-乙")], "終端標題記 ASN 用的名字（H2）：從 T-甲 換成 T-乙，不是現名「my partner」");
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-乙"], "{t:?}");
-    assert_eq!(t.probed, ["T-乙"], "{t:?}");
     assert_eq!(t.last_requester, ["T-乙"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-乙:Waiting", "T-甲:Forwarding"], "等回覆的信改收件名；轉交中的不動：{t:?}");
     assert!(!t.seen_run.contains(&"T-甲".to_string()), "{t:?}");
@@ -106,7 +105,6 @@ async fn h1_b1_合規改成不合規_asn_名沒變_各表不動() {
     assert!(r.calls().is_empty(), "ASN 用的名字沒變，標題本來就是對的，不呼叫終端出口：{:?}", r.calls());
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-丙"], "{t:?}");
-    assert_eq!(t.probed, ["T-丙"], "{t:?}");
     assert_eq!(t.last_requester, ["T-丙"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-丙:Forwarding", "T-丙:Waiting"], "{t:?}");
     assert_eq!(r.last_posted().iter().filter(|n| n.as_str() == "T-丙").count(), 1, "名單上還是 T-丙");
