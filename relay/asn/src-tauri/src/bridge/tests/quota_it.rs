@@ -289,7 +289,8 @@ async fn 額度扣住期間_其他引擎視窗的群組排隊訊息到時間照�
     let mut g = h.core.roster[0].clone();
     g.name = "T-G".into();
     g.engine = "gemini".into();
-    h.core.roster.push(g);
+    (g.session_id, g.pid, g.worker_id) = (None, 0, Some("t-gemini".into())); // 另一位夥伴：鍵不能和抄來的那一列相同
+    h.core.test_add_window(g);
     h.core.on_worker_line(quota_line(RESETS_S), TQ).await;
     let rank2 = |seq: u64, who: &str| rmsg(seq, json!({"forMe": {who: true}, "wake": {"rank": 2, "total": 2, "before": ["別人"]}}));
     set_rooms(&h, vec![room(vec![rank2(2, "T-G"), rank2(3, "T-視窗甲")], json!([{"member": "T~T-G", "read_seq": 1}, {"member": "T~T-視窗甲", "read_seq": 1}]))]);
@@ -409,7 +410,8 @@ async fn 扣住的信占滿信箱一頁時_超過上限的視窗名被排除_其
     let mut g = h.core.roster[0].clone();
     g.name = "T-G".into();
     g.engine = "gemini".into();
-    h.core.roster.push(g);
+    (g.session_id, g.pid, g.worker_id) = (None, 0, Some("t-gemini".into())); // 另一位夥伴：鍵不能和抄來的那一列相同
+    h.core.test_add_window(g);
     h.fr.put(mail(1, json!({})));
     h.core.pull("test", TQ).await;
     h.core.on_worker_line(quota_line(RESETS_S), TQ + 1000).await;

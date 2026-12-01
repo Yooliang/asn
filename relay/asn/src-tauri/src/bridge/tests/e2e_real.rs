@@ -204,7 +204,7 @@ fn e2e_真的_claude_真的_hook_四項() {
             core.refresh_roster(now()).await;
             for (i, r) in recvs_pids.iter().enumerate() {
                 let name = if i == 0 { "T-gate-recv" } else { "T-gate-other" };
-                core.roster.push(crate::bridge::roster::Window::claude(name, Some("idle".into()), "", *r, now(), None));
+                core.test_add_window(crate::bridge::roster::Window::claude(name, Some("idle".into()), "", *r, now(), None));
             }
             let mail_at = |n: u32, to: &str| fr.put(mail(n, json!({"to_agent": to, "expects_reply": false, "body": format!("端對端測試信 {n}，請忽略")})));
             let bridge_log = || read(&work.path().join("bridge.log"));
@@ -371,7 +371,7 @@ fn e2e_一輪只交一封_處理第一封時再來幾封_依序交() {
             let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(crate::heartbeat::pid_alive);
             let mut core = Core::new(c.clone(), relay.clone(), Arc::new(w.clone()), &nonce, log, alive, now());
             core.refresh_roster(now()).await;
-            core.roster.push(crate::bridge::roster::Window::claude("T-gate-recv", Some("idle".into()), "", recv_pid, now(), None));
+            core.test_add_window(crate::bridge::roster::Window::claude("T-gate-recv", Some("idle".into()), "", recv_pid, now(), None));
             let put = |k: u32| fr.put(mail(k, json!({"to_agent": "T-gate-recv", "expects_reply": false, "body": format!("轉交測試信 {k}，請忽略")})));
             let mut refusals = 0u32;
             let t0 = std::time::Instant::now();

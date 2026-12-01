@@ -112,6 +112,16 @@ impl Core {
         self.roster.iter().find(|w| w.partner_id.as_ref() == Some(to))
     }
 
+    /// 測試用：名單多塞一個視窗，和正式的名單一樣交給目錄發代號（直接改 `roster` 的視窗沒有代號，收信路徑認不到）
+    #[cfg(test)]
+    pub(in crate::bridge) fn test_add_window(&mut self, w: Window) {
+        let mut list = std::mem::take(&mut self.roster);
+        list.push(w);
+        let now = self.now;
+        self.bind_partners(&mut list, None, &[], now);
+        self.roster = list;
+    }
+
     /// 夥伴目錄的唯讀把手（給遠端操作認人；寫目錄的權杖不出這個模組）
     pub(super) fn directory_handle(&self) -> PartnerDirectory {
         self.identity.directory.clone()
