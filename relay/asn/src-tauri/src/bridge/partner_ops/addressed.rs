@@ -5,22 +5,12 @@ use super::Op;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
 use crate::partner::record::Presence;
-use crate::partner::resolve::Resolve;
 
 pub(super) const UNKNOWN_PARTNER: &str = "這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試";
 pub(super) const PARTNER_GONE: &str = "這位夥伴的視窗目前沒有開著";
 
 /// 對關著的夥伴也能做的操作
 const ON_CLOSED: [&str; 3] = ["resume", "restart", "remove"];
-
-/// 記帳（往來記錄、交接檔資料夾）用：這個視窗名現在是哪一位。帶了代號就照代號；沒帶的照目錄裡恰好叫這個名字的那一位
-pub(super) fn recorded(directory: &PartnerDirectory, partner_id: &str, address: &str) -> Option<PartnerId> {
-    let typed = partner_id.parse::<PartnerId>().ok();
-    match directory.resolve_address(typed.as_ref(), address) {
-        Resolve::One(id) => Some(id),
-        _ => None,
-    }
-}
 
 /// 回要實際執行的那一筆
 pub(super) fn addressed(directory: &PartnerDirectory, op: &Op) -> Result<Op, &'static str> {

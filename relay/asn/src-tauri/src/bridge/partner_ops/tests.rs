@@ -1482,10 +1482,16 @@ fn 換班接手守門_交接檔路徑只在規範資料夾內_檔名只有安全
 #[test]
 fn 規則6_log_與往來記錄_有誰下令_何時_做了什麼_結果() {
     let r = rig(Opt::default());
-    rig_partner(&r, "目標");
-    let op = mk_op("rename", json!({ "new_name": "新名字" }));
+    let id = rig_partner(&r, "目標");
+    // 沒帶代號、格式不對、目錄認不得：指令帶的名字「目標」就算對得上目錄裡那一位，也只記 log、不寫往來記錄
+    for extra in [json!({}), json!({ "partner_id": "亂寫" }), json!({ "partner_id": nobody().to_string() })] {
+        r.ops.record(&mk_op("close", extra), &failed("認不出是哪一位"));
+    }
+    assert_eq!(std::fs::read_dir(&r.handoff).map(|d| d.count()).unwrap_or(0), 0, "認不出是哪一位不寫往來記錄");
+    assert_eq!(r.log.count("corr log skipped"), 3);
+    let op = mk_op("rename", json!({ "new_name": "新名字", "partner_id": id.clone() }));
     r.ops.record(&op, &ok("新視窗已出現", None));
-    r.ops.record(&mk_op("close", json!({})), &failed("守門：這個程序不允許結束"));
+    r.ops.record(&mk_op("close", json!({ "partner_id": id })), &failed("守門：這個程序不允許結束"));
     let lines = r.log.recent().join("\n");
     assert!(lines.contains("partner_op op-1") && lines.contains("op=rename") && lines.contains("擁有者的手機") && lines.contains("-> ok"), "{lines}");
     assert!(lines.contains("-> failed"), "{lines}");

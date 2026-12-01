@@ -23,7 +23,6 @@
  },
  "callsNote": "resolve_typed／resolve_address／畫面端入口函式的呼叫處登記：{ \"file\": 路徑, \"fn\": 函式名, \"count\": 處數, \"kind\": \"typed 或 address\", \"why\": 理由 }",
  "calls": [
-    { "file": "relay/asn/src-tauri/src/bridge/core/identity.rs", "fn": "resolve_address", "count": 1, "kind": "address", "why": "收信路徑唯一換代號處：信件收件名、群組成員名、收發室回報的收件與寄件視窗名（寄信位址）在這裡換成名單上的夥伴代號" },
-    { "file": "relay/asn/src-tauri/src/bridge/partner_ops/addressed.rs", "fn": "resolve_address", "count": 1, "kind": "address", "why": "遠端操作與信件指令記往來記錄、交接檔時，把指令指定的視窗換成夥伴代號（寄信位址併入信件指令）" }
+    { "file": "relay/asn/src-tauri/src/bridge/core/identity.rs", "fn": "resolve_address", "count": 1, "kind": "address", "why": "收信路徑唯一換代號處：信件收件名、群組成員名、收發室回報的收件與寄件視窗名（寄信位址）在這裡換成名單上的夥伴代號" }
   ]
 }

@@ -1184,7 +1184,8 @@ impl PartnerOps {
         }
     }
 
-    /// 守門 6：內建收發室 log 與該夥伴的往來記錄（誰下的令、何時、做了什麼、結果）
+    /// 守門 6：內建收發室 log 與該夥伴的往來記錄（誰下的令、何時、做了什麼、結果）。
+    /// 往來記錄寫到指令帶的代號那一位；沒帶或目錄認不得就只記 log，不拿指令帶的名字找人
     fn record(&self, op: &Op, r: &OpResult) {
         let what = op.what();
         let who = op.who();
@@ -1196,15 +1197,16 @@ impl PartnerOps {
         };
         let body = format!("下令：{who}（{}）\n動作：{what}\n結果：{label}{}", if op.created_at.is_empty() { "時間不明".to_string() } else { clean(&op.created_at, 40) }, if r.detail.is_empty() { String::new() } else { format!("，{}", clean(&r.detail, 200)) });
         let id = clean(&op.id, 40);
-        self.corr_op(self.partner_of(&op.partner_id, &op.name), &op.name, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &who, to: &op.name, id: &id, body: &body, attachments: &[] });
+        self.corr_op(self.partner_of(&op.partner_id), &op.name, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &who, to: &op.name, id: &id, body: &body, attachments: &[] });
     }
 
     // ---- 執行（會等待，放在背景執行緒）------------------------------------------------------------
 
-    /// 接上收發橋的夥伴目錄
-    fn partner_of(&self, partner_id: &str, address: &str) -> Option<PartnerId> {
+    /// 指令帶的夥伴代號是目錄認得的哪一位（記往來記錄、定交接檔資料夾用）；沒帶、格式不對、認不得、沒接目錄回 None
+    fn partner_of(&self, partner_id: &str) -> Option<PartnerId> {
+        let id = partner_id.parse::<PartnerId>().ok()?;
         let directory = self.directory.lock().unwrap().clone()?;
-        addressed::recorded(&directory, partner_id, address)
+        directory.get(&id).is_some().then_some(id)
     }
 
     /// 往來記錄寫到那位夥伴的檔；認不出是哪位就只記 log
@@ -2041,7 +2043,7 @@ impl PartnerOps {
         if self.live_hits(&t.name).len() > 1 {
             return failed(HANDOVER_SAME_NAME);
         }
-        let key = self.partner_of(&op.partner_id, &t.name).map_or_else(|| t.name.clone(), |id| id.to_string());
+        let key = self.partner_of(&op.partner_id).map_or_else(|| t.name.clone(), |id| id.to_string());
         let Some(path) = handoff_path(&self.handoff_dir, &key, self.env.now_ms()) else {
             return failed("交接檔的位置不安全，已取消");
         };
