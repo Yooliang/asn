@@ -50,6 +50,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("launch/term.rs", 1),                // 讀 Claude 外掛寫的 <sid>.json 狀態檔（唯讀）
     ("statusline_restore.rs", 2),         // 讀寫使用者的 ~/.claude/settings.json 還原狀態列（外部程式的設定，帶備份）
     // ---- 丙組：狀態、佇列、游標、產生檔（程式自己產生，不是使用者選的設定）----
+    ("bridge/engines/acp_worker/store.rs", 1), // SESSIONS_FILE acp-sessions.json：內建通道的對話帳本（狀態；寫入走 atomic::write(STATE)，讀取要分壞檔／暫時讀不到／較新版本）。計到的是讀檔前一行 log 訊息用到常數
     ("bridge/engines/pi_control.rs", 1),  // pi-control 請求／結果佇列（給 pi 擴充讀；R 丙）
     ("bridge/forward_selftest.rs", 3),    // 自我測試產生的 sender-settings.json、recv-settings.json 兩個檔（給 claude --settings 讀的產生檔，R54；同一行兩處，以前只算一次）；第 3 處是 SELFTEST_FILE 常數的讀寫（#2232 B 常數追蹤新增，自我測試結果＝狀態）
     ("bridge/rooms.rs", 2),                // rooms-held.json（佇列）、rooms-cursor.json（游標，Node 橋共用格式）
