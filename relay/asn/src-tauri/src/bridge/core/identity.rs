@@ -130,6 +130,9 @@ impl Core {
             if let Some(t) = self.active.remove(from) {
                 self.active.insert(to.clone(), t);
             }
+            if let Some(r) = self.last_requester.remove(from) {
+                self.last_requester.insert(to.clone(), r);
+            }
         }
         self.save_directory(now);
     }

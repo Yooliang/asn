@@ -88,7 +88,6 @@ async fn h1_b1_不合規改成合規_各表從_asn_名搬到新名() {
     assert_eq!(r.calls(), vec![pair("T-甲", "T-乙")], "終端標題記 ASN 用的名字（H2）：從 T-甲 換成 T-乙，不是現名「my partner」");
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-乙"], "{t:?}");
-    assert_eq!(t.last_requester, ["T-乙"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-乙:Waiting", "T-甲:Forwarding"], "等回覆的信改收件名；轉交中的不動：{t:?}");
     assert!(!t.seen_run.contains(&"T-甲".to_string()), "{t:?}");
     assert!(t.missing.is_empty() && t.awaiting.is_empty(), "{t:?}");
@@ -105,7 +104,6 @@ async fn h1_b1_合規改成不合規_asn_名沒變_各表不動() {
     assert!(r.calls().is_empty(), "ASN 用的名字沒變，標題本來就是對的，不呼叫終端出口：{:?}", r.calls());
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-丙"], "{t:?}");
-    assert_eq!(t.last_requester, ["T-丙"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-丙:Forwarding", "T-丙:Waiting"], "{t:?}");
     assert_eq!(r.last_posted().iter().filter(|n| n.as_str() == "T-丙").count(), 1, "名單上還是 T-丙");
     assert!(r.h.core.log.has("name-keyed copies kept"), "log 記一行：ASN 用的名字沒變、表沒搬");
@@ -123,7 +121,6 @@ async fn h1_b1_沒有舊名_全形半形空格互改_仍搬() {
     r.h.core.refresh_roster(T0 + 1_000).await;
     let t = r.h.core.name_tables();
     assert_eq!(t.known, [full], "{t:?}");
-    assert_eq!(t.last_requester, [full], "{t:?}");
     assert!(t.pending_targets.contains(&format!("{full}:Waiting")), "{t:?}");
 }
 
@@ -137,7 +134,6 @@ async fn h1_b1_開關關著_各表照現名搬_行為不變() {
     r.h.core.refresh_roster(T0 + 1_000).await;
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["bad name"], "{t:?}");
-    assert_eq!(t.last_requester, ["bad name"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-丙:Forwarding", "bad name:Waiting"], "{t:?}");
     assert!(!r.h.core.log.has("name-keyed copies kept"));
     r.h.core.plant_name_tables("bad name", T0 + 1_000);
@@ -145,7 +141,6 @@ async fn h1_b1_開關關著_各表照現名搬_行為不變() {
     r.h.core.refresh_roster(T0 + 2_000).await;
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-丁"], "{t:?}");
-    assert_eq!(t.last_requester, ["T-丁"], "{t:?}");
 }
 
 // ---- H2：終端標題記 ASN 用的名字（B2）與一次性標題對齊（D2）-------------------------------------

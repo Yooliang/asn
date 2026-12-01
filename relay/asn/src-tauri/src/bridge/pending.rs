@@ -1,7 +1,9 @@
 //! 回覆對應表持久化（WORK_DIR/pending.json）：格式沿用舊 Node 橋，
 //! 所以裝過舊版的電腦換手時，對應表接得上。只存轉回覆需要的最小欄位，不存信件內文。
 //! 檔案損毀或欄位怪異時安全忽略（回傳空狀態）。
+use crate::partner::id::PartnerId;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::path::Path;
 
 pub const VERSION: u64 = 1;
@@ -86,11 +88,11 @@ pub fn to_record(p: &Pending) -> Value {
 }
 
 /// 快照：只含 waiting／notified／held（forwarding 重啟後由 inbox 重送；done 不用留）
-pub fn snapshot(pending: &[Pending], last: &std::collections::BTreeMap<String, LastReq>) -> Value {
+pub fn snapshot(pending: &[Pending], last: &HashMap<PartnerId, LastReq>) -> Value {
     let items: Vec<Value> = pending.iter().filter(|p| matches!(p.state, State::Waiting | State::Notified | State::Held)).map(to_record).collect();
     let mut lr = Map::new();
     for (k, v) in last {
-        lr.insert(k.clone(), json!({ "from_node": v.from_node, "from_agent": v.from_agent, "mail_id": v.mail_id, "t": v.t }));
+        lr.insert(k.to_string(), json!({ "from_node": v.from_node, "from_agent": v.from_agent, "mail_id": v.mail_id, "t": v.t }));
     }
     json!({ "version": VERSION, "pending": items, "lastRequester": lr })
 }
@@ -128,7 +130,8 @@ fn from_record(r: &Value) -> Option<Pending> {
 
 pub struct Loaded {
     pub pending: Vec<Pending>,
-    pub last: std::collections::BTreeMap<String, LastReq>,
+    /// 上一位寄件人（鍵是收件夥伴的代號；舊版以名字為鍵的不讀）
+    pub last: HashMap<PartnerId, LastReq>,
     pub dropped: usize,
     pub error: Option<String>,
     /// 收發室 worker 額度重置時間（毫秒，0＝沒有；範圍由呼叫端驗）
@@ -174,19 +177,20 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
         }
     }
     if let Some(lr) = data.get("lastRequester").and_then(Value::as_object) {
-        for (target, v) in lr {
+        for (key, v) in lr {
             let ok = (|| {
+                let partner = key.parse::<PartnerId>().ok()?;
                 let from_node = v.get("from_node")?.as_str()?;
                 let mail_id = v.get("mail_id")?.as_str()?;
                 let t = num(v.get("t")?)?;
                 if now.saturating_sub(t) > keep_ms {
                     return None;
                 }
-                Some(LastReq { from_node: from_node.into(), from_agent: v.get("from_agent").and_then(Value::as_str).unwrap_or("").into(), mail_id: mail_id.into(), t })
+                Some((partner, LastReq { from_node: from_node.into(), from_agent: v.get("from_agent").and_then(Value::as_str).unwrap_or("").into(), mail_id: mail_id.into(), t }))
             })();
             match ok {
-                Some(l) => {
-                    out.last.insert(target.clone(), l);
+                Some((partner, l)) => {
+                    out.last.insert(partner, l);
                 }
                 None => out.dropped += 1,
             }
@@ -198,7 +202,6 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
 
     fn p(id: &str, state: State, t0: u64) -> Pending {
         let mut x = Pending::new(id, "W", "W-政策", "T-甲", t0, false);
@@ -212,8 +215,8 @@ mod tests {
     #[test]
     fn 快照只含_waiting_與_notified_來回一致_不含內文() {
         let list = vec![p("a", State::Forwarding, 10), p("b", State::Waiting, 10), p("c", State::Notified, 10), p("d", State::Done, 10)];
-        let mut last = BTreeMap::new();
-        last.insert("T-甲".to_string(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "b".into(), t: 11 });
+        let mut last = HashMap::new();
+        last.insert("p_00000000000000000001".parse::<PartnerId>().unwrap(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "b".into(), t: 11 });
         let snap = snapshot(&list, &last);
         assert_eq!(snap["pending"].as_array().unwrap().len(), 2);
         assert!(!snap.to_string().contains("body"));

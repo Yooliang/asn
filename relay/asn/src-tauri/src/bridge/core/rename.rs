@@ -245,10 +245,6 @@ impl Core {
         self.mux_exited.remove(old);
         // 搬：剛關掉的記號（關這個視窗的意圖不因改名消失）
         self.just_closed.rename(old, new);
-        // 搬：誰最後寄信給這個視窗（回信、催回信要找得到）
-        if let Some(r) = self.last_requester.remove(old) {
-            self.last_requester.insert(new.to_string(), r);
-        }
         // 搬：已轉交、還在等回覆（等待中、已通知沒回、扣住）的信，收件視窗改成新名，之後新名回信才對得上，不會被當成沒人回而退信或催信。
         // 轉交中（Forwarding）的不搬：它幾秒內就會確認或失敗，轉交核對（hook）記的是舊名，硬改會讓核對把它當送錯
         for p in self.pending.iter_mut().filter(|p| p.target == old && p.state != State::Forwarding) {
@@ -293,7 +289,6 @@ pub(in crate::bridge) struct NameTables {
     pub mux_pending: Vec<String>,
     pub mux_lost: Vec<String>,
     pub mux_exited: Vec<String>,
-    pub last_requester: Vec<String>,
     pub pending_targets: Vec<String>,
 }
 
@@ -317,7 +312,6 @@ impl Core {
         self.mux_exited.insert(name.to_string());
         // 探測快取以程序編號為鍵：種在測試視窗的程序上，改名後應該原樣還在
         self.probed.insert(5000, (true, vec!["--permission-mode".into()]));
-        self.last_requester.insert(name.to_string(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "m1".into(), t: now });
         let mut p = Pending::new("00000000-0000-0000-0000-0000000000bb", "W", "W-政策", name, now, false);
         p.state = State::Waiting;
         self.pending.push(p);
@@ -348,7 +342,6 @@ impl Core {
             mux_pending: sorted(self.mux_pending.iter().cloned().collect()),
             mux_lost: sorted(self.mux_lost.iter().cloned().collect()),
             mux_exited: sorted(self.mux_exited.iter().cloned().collect()),
-            last_requester: sorted(self.last_requester.keys().cloned().collect()),
             pending_targets: sorted(self.pending.iter().map(|p| format!("{}:{:?}", p.target, p.state)).collect()),
         }
     }
