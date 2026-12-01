@@ -1644,11 +1644,30 @@ async fn restart_with_known(h: &mut H, known_names: &[&str], now: u64) {
     }
     let mut k = super::known::Known::default();
     for n in known_names {
-        k.touch(n, "claude", now - 1000);
+        let id = h.core.test_member(n).id;
+        k.touch(&id, n, "claude", now - 1000);
     }
     k.save_if_dirty(&h.work.path().join(super::known::KNOWN_FILE), now - 1000).unwrap();
     h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), now);
     h.core.refresh_roster(now).await;
+}
+
+/// 模擬「重開 ASN 前記過的」：認得夥伴的存檔記著這幾位（（合規名, 對話編號）），夥伴目錄記著同一段對話就是同一個代號
+fn seed_known(work: &std::path::Path, seed: &[(&str, &str)]) {
+    if seed.is_empty() {
+        return;
+    }
+    let mut k = super::known::Known::default();
+    let mut sessions = serde_json::Map::new();
+    for (n, sid) in seed {
+        let id = super::known::test_id(sid);
+        k.touch(&id, n, "claude", T0);
+        k.set_facts(&id, super::known::WindowFacts { session: sid.to_string(), cwd: "D:\\x".into(), ..Default::default() });
+        sessions.insert(sid.to_string(), json!({ "partner_id": id.to_string(), "seen": T0 }));
+    }
+    k.save_if_dirty(&work.join(super::known::KNOWN_FILE), T0).unwrap();
+    let directory = json!({ "version": 1, "partners": {}, "sessions": sessions, "workers": [] });
+    std::fs::write(work.join(crate::partner::store::PARTNER_DIRECTORY_FILE), directory.to_string()).unwrap();
 }
 
 #[tokio::test]
@@ -1667,7 +1686,8 @@ async fn 名單更新時記下接回要用的資料_同一個程序不重查() {
     h.core.refresh_roster(T0 + 1000).await;
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "程序編號沒變不重查");
     let saved = super::known::Known::load(&h.work.path().join(super::known::KNOWN_FILE), T0 + 1000);
-    let e = saved.entries().into_iter().find(|e| e.name == "T-乙").expect("存檔要有這個視窗");
+    let id = h.core.test_member("T-乙").id;
+    let e = saved.entries().into_iter().find(|e| e.id.as_ref() == Some(&id)).expect("存檔要有這個視窗");
     assert!(e.facts.asn_opened);
     assert_eq!(e.facts.perm, ["--permission-mode", "auto"]);
     assert_eq!(e.facts.session, "sess-1", "對話編號要記下來");
@@ -1749,19 +1769,23 @@ async fn _2479_寄給代號的信_那一位重開後還沒接回來_先留著_�
     assert_eq!(h.said().len(), 1, "接回來送出");
 }
 
-/// #2479：同名換了一位（新代號）接上之後又不見，舊那一位滿 5 分鐘不能把存檔裡的名字拿掉
+/// #2479：同名換了一位（新代號）接上之後又不見：存檔裡舊那一位那一列在換人時就拿掉；
+/// 舊那一位滿 5 分鐘不能牽連新那一位
 #[tokio::test]
-async fn _2479_同名換一位接上_舊的那位滿_5_分鐘_不把名字從存檔拿掉() {
+async fn _2479_同名換一位接上_舊的那位滿_5_分鐘_新的那一位還在存檔() {
     let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
+    let old = h.core.test_member("T-丙").id;
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     h.core.refresh_roster(T0 + 1_000).await;
     put_session(h.sessions.path(), 5009, "T-丙", "idle", 50);
     h.core.refresh_roster(T0 + 2_000).await;
+    let new = h.core.test_member("T-丙").id;
     std::fs::remove_file(h.sessions.path().join("5009.json")).unwrap();
     h.core.refresh_roster(T0 + 4 * 60_000).await;
     h.core.refresh_roster(T0 + 6 * 60_000).await;
     let saved = super::known::Known::load(&h.work.path().join(super::known::KNOWN_FILE), T0 + 6 * 60_000);
-    assert!(saved.contains("T-丙"), "新的那一位才不見 2 分鐘");
+    assert!(old != new && !saved.contains(&old), "換人接上：舊那一位那一列拿掉");
+    assert!(saved.contains(&new), "新的那一位才不見 2 分鐘");
 }
 
 #[tokio::test]

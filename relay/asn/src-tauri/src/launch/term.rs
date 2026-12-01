@@ -573,10 +573,10 @@ fn default_session_names() -> SessionNames {
 /// 終端對照表的標題一律記 ASN 用的名字，認回時也要換成同一個名字，標題才跟名單上的名字對得起來
 pub(crate) type AsnNameOf = std::sync::Arc<dyn Fn(&str, &str) -> String + Send + Sync>;
 
-/// bridge 工作資料夾裡 known-windows.json 的位置（啟動時由 lib.rs 在開終端服務之前登記；沒登記＝查不到舊名）
+/// bridge 工作資料夾裡 known-partners.json 的位置（啟動時由 lib.rs 在開終端服務之前登記；沒登記＝查不到舊名）
 static KNOWN_FILE_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// 登記 known-windows.json 的位置，認回時換算 ASN 用的名字要查「這段對話最後一個合規名」
+/// 登記 known-partners.json 的位置，認回時換算 ASN 用的名字要查「這段對話最後一個合規名」
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub(crate) fn set_known_file(path: PathBuf) {
     let _ = KNOWN_FILE_PATH.set(path);
@@ -7491,7 +7491,7 @@ mod tests {
             }
 
             fn known(name: &str, n: u32) -> KnownEntry {
-                KnownEntry { name: name.into(), engine: "claude".into(), facts: WindowFacts { session: format!("0000000{n}-0000-4000-8000-000000000000"), cwd: "D:/w".into(), asn_opened: true, perm: vec![], hidden: false }, seen: 0 }
+                KnownEntry { id: Some(crate::bridge::known::test_id(name)), name: name.into(), engine: "claude".into(), facts: WindowFacts { session: format!("0000000{n}-0000-4000-8000-000000000000"), cwd: "D:/w".into(), asn_opened: true, perm: vec![], hidden: false }, seen: 0 }
             }
 
             /// 開兩位夥伴（小乙、小丙）在共用服務裡

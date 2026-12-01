@@ -93,11 +93,10 @@ impl Core {
         // 同一位又開起來、已經在名單上的不算（監看下一輪也會拿掉）
         let ended: Vec<mux_watch::Member> = mux_watch::exited_members(&file, wall).into_iter().filter(|m| self.window(Some(&m.id)).is_none()).collect();
         self.mux_exited = ended.iter().map(|m| m.id.clone()).collect();
-        // 認得夥伴的存檔目前仍記監看帶來的名字
         for m in ended {
-            if self.known.contains(&m.label) {
+            if self.known.contains(&m.id) {
                 self.log.line(&format!("window {} exited on its own: forgotten, mail to it is bounced", m.label));
-                self.known.forget(&m.label);
+                self.known.forget(&m.id);
             }
             self.seen_run.remove(&m.id);
             self.missing.remove(&m.id);

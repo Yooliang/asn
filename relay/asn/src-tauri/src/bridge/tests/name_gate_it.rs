@@ -23,7 +23,7 @@ struct Rig {
     reject: Arc<Mutex<Option<String>>>,
 }
 
-/// windows＝(程序編號, 名字, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號），模擬重開 ASN 前記過的
+/// windows＝(程序編號, 名字, 對話編號)；seed＝先存進 known-partners.json 的（合規名, 對話編號），模擬重開 ASN 前記過的
 async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)]) -> Rig {
     rig_ps(windows, seed, &[], None, false).await
 }
@@ -45,14 +45,7 @@ async fn rig_ps(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], known_sids
     if let Some(t) = store_text {
         std::fs::write(&store_file, t).unwrap();
     }
-    if !seed.is_empty() {
-        let mut k = Known::default();
-        for (n, sid) in seed {
-            k.touch(n, "claude", T0);
-            k.set_facts(n, WindowFacts { session: sid.to_string(), cwd: "D:\\x".into(), ..Default::default() });
-        }
-        k.save_if_dirty(&work.path().join(KNOWN_FILE), T0).unwrap();
-    }
+    seed_known(work.path(), seed);
     for (pid, name, sid) in windows {
         put_session_with_id(sessions.path(), *pid, name, sid);
     }
@@ -300,8 +293,9 @@ fn _2498_同對話最後一個合規名_挑最新的一列_不合規的列不算
     let mut k = Known::default();
     let facts = |sid: &str| WindowFacts { session: sid.into(), cwd: "D:\\x".into(), ..Default::default() };
     for (n, at, sid) in [("T-舊", 100u64, SID_A), ("T-新", 200, SID_A), ("my partner", 300, SID_A), ("T-別段", 400, SID_B)] {
-        k.touch(n, "claude", at);
-        k.set_facts(n, facts(sid));
+        let id = crate::bridge::known::test_id(n);
+        k.touch(&id, n, "claude", at);
+        k.set_facts(&id, facts(sid));
     }
     k.save_if_dirty(&dir.path().join(KNOWN_FILE), 500).unwrap();
     let back = Known::load(&dir.path().join(KNOWN_FILE), 500);

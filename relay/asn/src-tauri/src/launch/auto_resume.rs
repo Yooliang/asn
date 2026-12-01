@@ -1,11 +1,12 @@
 //! 電腦重開後自動接回夥伴（#767）。
-//! 只在「真的換了一次開機」才接：存檔（known-windows.json，與 #766 共用）記的開機時間和現在不同，而且不是使用者自己結束 ASN 的。
+//! 只在「真的換了一次開機」才接：存檔（known-partners.json，與 #766 共用）記的開機時間和現在不同，而且不是使用者自己結束 ASN 的。
 //! 只接 ASN 開的 Claude 視窗，用原本的對話編號與原本的權限旗標；一次一個，等它出現在 session 檔才開下一個。
 //! 這裡不代答任何提示：停在信任、略過權限警告、權限框的視窗不會產生 session 檔，算失敗，視窗留著給本人處理；
 //! 信的部分照 #766：接不回來的夥伴，信留著等到 12 小時。
 //! 未登入就全部停下，等重新登入再接（同樣的權杖開再多視窗也只會失敗）；空記憶體低於 3 GB 暫停。整個流程最多 12 小時。
 //! 結果寫進狀態檔給畫面顯示「已自動接回 N 位」與接不回來的名字，不含對話內容。
 use crate::bridge::known::{same_boot, KnownEntry};
+use crate::partner::id::PartnerId;
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
@@ -153,9 +154,9 @@ pub trait Deps {
 
 /// 要不要接、接哪些。`boot`＝現在這次開機的時間（讀不到不接）；`saved_boot`＝存檔記的（舊檔沒有，不接：不知道是不是換了開機）
 ///
-/// `archived`＝存檔記的「已封存」名字：封存的視窗不接回。本人關掉的視窗在關的時候就已經從存檔拿掉，所以不會在 entries 裡。
+/// `archived`＝存檔記的「已封存」夥伴代號：封存的視窗不接回。本人關掉的視窗在關的時候就已經從存檔拿掉，所以不會在 entries 裡。
 /// 開機當下還沒連上後台，封存名單只有存檔裡上次記下的；之後才封存的（別台操作、還沒同步到）追不到，這時以存檔為準
-pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>, enabled: bool, user_quit: bool, archived: &std::collections::BTreeSet<String>) -> Vec<KnownEntry> {
+pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>, enabled: bool, user_quit: bool, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
     let (Some(saved), Some(boot)) = (saved_boot, boot) else { return Vec::new() };
     if !enabled || user_quit || same_boot(saved, boot) {
         return Vec::new();
@@ -163,7 +164,7 @@ pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>
     // #2475：同一段對話只留最新那一列，重開用的名字（-n）才是現名
     // 先篩「ASN 開的」再去重（手開的視窗不參與），封存仍在去重之後篩
     let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && (e.engine == "claude" || e.engine == "pi")).collect();
-    latest_per_session(opened).into_iter().filter(|e| !archived.contains(&e.name)).collect()
+    latest_per_session(opened).into_iter().filter(|e| !e.id.as_ref().is_some_and(|id| archived.contains(id))).collect()
 }
 
 /// 依序接回。一位失敗不擋下一位；未登入與記憶體不足是全體都要等
@@ -278,7 +279,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
 #[cfg(feature = "gui")]
 static RESUME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// 終端服務中斷時要接回的名單：存檔（known-windows.json）裡有這位的對話編號與資料夾就照它接；
+/// 終端服務中斷時要接回的名單：存檔（known-partners.json）裡有這位的對話編號與資料夾就照它接；
 /// 沒有記到（或不是 Claude 視窗）就放一列沒有對話編號的，讓 `run` 把它列進「沒有接回」並寫原因，不無聲略過。
 /// 這條路的對象是 ASN 自己開在共用 mux 裡的夥伴，不看存檔裡「ASN 開的」那一欄
 /// 本人封存的夥伴（`archived`，存檔記的）不接回，和重開機的 `pick` 一樣
@@ -290,7 +291,8 @@ pub fn crash_entries(names: &[String], known: Vec<KnownEntry>, archived: &std::c
         .iter()
         .filter(|n| !archived.contains(n.as_str()))
         .filter_map(|n| {
-            let found = known.iter().find(|e| &e.name == n && e.engine == "claude").map(|e| newest_row_of_session(&known, e));
+            // 同一個顯示名可能有好幾列（不同代號）：取最後看到的那一列
+            let found = known.iter().filter(|e| &e.name == n && e.engine == "claude").max_by_key(|e| e.seen).map(|e| newest_row_of_session(&known, e));
             if let Some(e) = &found {
                 if archived.contains(e.name.as_str()) {
                     return None;
@@ -302,6 +304,7 @@ pub fn crash_entries(names: &[String], known: Vec<KnownEntry>, archived: &std::c
                 taken.push(e.name.clone());
             }
             Some(found.unwrap_or_else(|| KnownEntry {
+                id: None,
                 name: n.clone(),
                 engine: "claude".into(),
                 facts: crate::bridge::known::WindowFacts { session: String::new(), cwd: String::new(), asn_opened: true, perm: Vec::new(), hidden: false },
@@ -327,10 +330,10 @@ fn newest_row_of_session(known: &[KnownEntry], e: &KnownEntry) -> KnownEntry {
     best.clone()
 }
 
-/// 同一段對話在存檔裡有好幾列（改名後舊名那一列還沒過期，#2475）：只留最新（最後看到的時間最晚）那一列，其餘拿掉；
+/// 同一段對話在存檔裡有好幾列（不同代號接過同一段對話，#2475）：只留最新（最後看到的時間最晚）那一列，其餘拿掉；
 /// 沒有對話編號的各自獨立。順序照原本
 pub fn latest_per_session(entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
-    let keep: Vec<bool> = entries.iter().map(|e| e.facts.session.is_empty() || newest_row_of_session(&entries, e).name == e.name).collect();
+    let keep: Vec<bool> = entries.iter().map(|e| e.facts.session.is_empty() || newest_row_of_session(&entries, e).id == e.id).collect();
     entries.into_iter().zip(keep).filter_map(|(e, k)| k.then_some(e)).collect()
 }
 
@@ -364,8 +367,8 @@ pub fn after_mux_restart(work_dir: &Path, data_dir: &Path, names: &[String]) {
 fn after_mux(work_dir: &Path, data_dir: &Path, names: &[String], resume: bool, why: ResumeWhy) {
     let now = crate::heartbeat::now_ms();
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
-    let entries = crash_entries(names, known.entries(), known.archived_names());
-    let pre_skipped = archived_skips(names, known.archived_names());
+    let entries = crash_entries(names, known.entries(), &known.archived_names());
+    let pre_skipped = archived_skips(names, &known.archived_names());
     let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), opened: Default::default(), cause: why.cause, native: Default::default(), used: Default::default(), pre_skipped };
     resume_entries_why(work_dir, entries, resume, why, &deps, || RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
 }
@@ -540,7 +543,7 @@ pub fn probe_window(pid: u32) -> (bool, Vec<String>) {
 #[cfg(feature = "gui")]
 struct RealDeps {
     data_dir: std::path::PathBuf,
-    /// 橋工作資料夾：開機接回與開窗前的同名檢查，在名單顯示開關打開後要讀 known-windows.json 算活視窗的 ASN 用的名字（關著不讀）
+    /// 橋工作資料夾：開機接回與開窗前的同名檢查，在名單顯示開關打開後要讀 known-partners.json 算活視窗的 ASN 用的名字（關著不讀）
     work_dir: std::path::PathBuf,
     sessions: std::path::PathBuf,
     /// 開出來的視窗的程序編號（名字 → pid），隱藏視窗沒上線時要靠它把視窗顯示出來
@@ -697,7 +700,7 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
     let user_quit = mark.exists();
     let _ = std::fs::remove_file(&mark);
     let enabled = !crate::bridge::read_settings(data_dir).auto_resume_off;
-    let entries = pick(known.entries(), known.boot_ms(), boot_ms(now), enabled, user_quit, known.archived_names());
+    let entries = pick(known.entries(), known.boot_ms(), boot_ms(now), enabled, user_quit, &known.archived_ids());
     if entries.is_empty() {
         return;
     }
@@ -848,7 +851,7 @@ mod tests {
         // 正式環境的接線（含 RealDeps 不帶就會漏）：用原始碼釘住
         let me = &crate::settings::src_scan::prod_source(include_str!("auto_resume.rs"));
         let am = me.split("fn after_mux(").nth(1).unwrap().split("pub fn ").next().unwrap();
-        assert!(am.contains("archived_skips(names, known.archived_names())") && am.contains("pre_skipped }"), "after_mux 要算封存名單並交給 RealDeps");
+        assert!(am.contains("archived_skips(names, &known.archived_names())") && am.contains("pre_skipped }"), "after_mux 要算封存名單並交給 RealDeps");
         let rd = me.split("impl Deps for RealDeps").nth(1).unwrap();
         let sb = rd.split("fn skipped_before").nth(1).unwrap().split("fn ").next().unwrap();
         assert!(sb.contains("self.pre_skipped.clone()"), "RealDeps 的 skipped_before 要回 pre_skipped");
@@ -899,8 +902,9 @@ mod tests {
 
     use super::*;
     use crate::launch::live_process::{cmdline_resumes, process_resumes};
-    use crate::bridge::known::WindowFacts;
+    use crate::bridge::known::{test_id, WindowFacts};
     use std::cell::{Cell, RefCell};
+    use std::collections::HashSet;
 
     const GB: u64 = 1024 * 1024 * 1024;
 
@@ -909,7 +913,7 @@ mod tests {
     }
 
     fn entry(name: &str) -> KnownEntry {
-        KnownEntry { name: name.into(), engine: "claude".into(), facts: WindowFacts { session: format!("s-{}", name.chars().map(|c| c as u32).sum::<u32>()), cwd: "D:/w".into(), asn_opened: true, perm: sv(&["--permission-mode", "auto"]), hidden: false }, seen: 0 }
+        KnownEntry { id: Some(test_id(name)), name: name.into(), engine: "claude".into(), facts: WindowFacts { session: format!("s-{}", name.chars().map(|c| c as u32).sum::<u32>()), cwd: "D:/w".into(), asn_opened: true, perm: sv(&["--permission-mode", "auto"]), hidden: false }, seen: 0 }
     }
 
     struct Fake {
@@ -1012,7 +1016,7 @@ mod tests {
         acp.engine = "acp".into();
         let all = vec![entry("甲"), own, acp];
         let names = |v: Vec<KnownEntry>| v.into_iter().map(|e| e.name).collect::<Vec<_>>();
-        let none = std::collections::BTreeSet::new();
+        let none = HashSet::new();
         assert_eq!(names(pick(all.clone(), Some(1), Some(100_000_000), true, false, &none)), ["甲"]);
         assert!(pick(all.clone(), Some(100_000_000), Some(100_000_001), true, false, &none).is_empty(), "同一次開機（只是重開 ASN）不接");
         assert!(pick(all.clone(), None, Some(100_000_000), true, false, &none).is_empty(), "舊檔不知道開機時間，不接");
@@ -1025,23 +1029,23 @@ mod tests {
     fn 關掉的與封存的視窗重開機後不接_沒關的照常接() {
         let mut k = crate::bridge::known::Known::default();
         for n in ["沒關", "關掉了", "封存了"] {
-            k.touch(n, "claude", 1000);
-            k.set_facts(n, WindowFacts { session: format!("s-{n}"), cwd: "D:/w".into(), asn_opened: true, perm: vec![], hidden: false });
+            k.touch(&test_id(n), n, "claude", 1000);
+            k.set_facts(&test_id(n), WindowFacts { session: format!("s-{n}"), cwd: "D:/w".into(), asn_opened: true, perm: vec![], hidden: false });
         }
         let names = |v: Vec<KnownEntry>| v.into_iter().map(|e| e.name).collect::<Vec<_>>();
         let boots = (Some(1), Some(100_000_000));
-        assert_eq!(names(pick(k.entries(), boots.0, boots.1, true, false, k.archived_names())).len(), 3, "都沒處理過：三個都接");
+        assert_eq!(names(pick(k.entries(), boots.0, boots.1, true, false, &k.archived_ids())).len(), 3, "都沒處理過：三個都接");
         // 本人關掉視窗：從認得的清單拿掉
-        k.forget("關掉了");
+        k.forget(&test_id("關掉了"));
         // 封存：視窗還開著、每輪名單都看得到，也不能被記回來
-        k.set_archived(["封存了".to_string()].into_iter().collect());
-        k.touch("封存了", "claude", 2000);
-        k.touch("沒關", "claude", 2000);
-        assert_eq!(names(pick(k.entries(), boots.0, boots.1, true, false, k.archived_names())), ["沒關"]);
-        // 就算清單裡還有封存的名字（開機前存檔沒來得及更新），pick 自己也再擋一次
+        k.set_archived([test_id("封存了")].into_iter().collect());
+        k.touch(&test_id("封存了"), "封存了", "claude", 2000);
+        k.touch(&test_id("沒關"), "沒關", "claude", 2000);
+        assert_eq!(names(pick(k.entries(), boots.0, boots.1, true, false, &k.archived_ids())), ["沒關"]);
+        // 就算清單裡還有封存的那一位（開機前存檔沒來得及更新），pick 自己也再擋一次
         let mut stale = vec![entry("沒關"), entry("封存了")];
         stale[1].facts.asn_opened = true;
-        let archived: std::collections::BTreeSet<String> = ["封存了".to_string()].into_iter().collect();
+        let archived: HashSet<PartnerId> = [test_id("封存了")].into_iter().collect();
         assert_eq!(names(pick(stale, boots.0, boots.1, true, false, &archived)), ["沒關"]);
     }
 
@@ -1170,7 +1174,7 @@ mod tests {
         let got = pick(flipped, Some(1), Some(100_000_000), true, false, &Default::default());
         assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["舊名", "別人"]);
         // 最新那列被封存：整段對話都不接（舊名那列不能漏網）
-        let archived: std::collections::BTreeSet<String> = ["新名".to_string()].into_iter().collect();
+        let archived: HashSet<PartnerId> = [test_id("新名")].into_iter().collect();
         let got = pick(renamed_pair(), Some(1), Some(100_000_000), true, false, &archived);
         assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["別人"]);
     }
@@ -1577,12 +1581,12 @@ mod tests {
 
     const SID_OTHER: &str = "cccccccc-3333-4333-8333-cccccccccccc";
 
-    /// 真的存一份 known-windows.json 再讀回來：對話 `sid` 最後合規的名字是 `good`（時間 100）
+    /// 真的存一份 known-partners.json 再讀回來：對話 `sid` 最後合規的名字是 `good`（時間 100）
     fn known_with(good: &str, sid: &str) -> (tempfile::TempDir, crate::bridge::known::Known) {
         let dir = tempfile::tempdir().unwrap();
         let mut k = crate::bridge::known::Known::default();
-        k.touch(good, "claude", 100);
-        k.set_facts(good, WindowFacts { session: sid.into(), cwd: "D:/w".into(), asn_opened: true, ..Default::default() });
+        k.touch(&test_id(good), good, "claude", 100);
+        k.set_facts(&test_id(good), WindowFacts { session: sid.into(), cwd: "D:/w".into(), asn_opened: true, ..Default::default() });
         let f = dir.path().join(crate::bridge::known::KNOWN_FILE);
         k.save_if_dirty(&f, 200).unwrap();
         let back = crate::bridge::known::Known::load(&f, 200);

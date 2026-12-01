@@ -57,7 +57,7 @@ fn pair(a: &str, b: &str) -> (String, String) {
 }
 
 /// 視窗內自己改：sessions 先「甲」跑一輪、改「乙」再跑一輪 → 出口被呼叫（甲→乙）；known 無甲有乙、事實保留；
-/// 以名字為鍵的記憶體表照決定搬或清（逐張寫在 core/rename.rs 的 move_name_tables）
+/// 認得夥伴的存檔與橋裡的各張表以代號為鍵，同一位改名後照現在的名字顯示
 #[tokio::test]
 async fn _2475_視窗內自己改名_下一輪名單出口被呼叫_known_搬到新名_各表搬或清() {
     let mut r = rig(&[(5000, "T-甲", SID_A)]).await;

@@ -232,6 +232,8 @@ impl Core {
             if let Some(held) = self.awaiting.remove(from) {
                 self.awaiting.insert(to.clone(), held);
             }
+            self.known.rekey(from, to);
+            self.just_closed.rekey(from, to);
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {
                 p.target_id = Some(to.clone());
             }

@@ -1,13 +1,14 @@
-//! 夥伴改名時，把所有「以名字記的副本」一起對齊（#2475）。
+//! 夥伴改名時，把「以名字記的副本」跟著對齊（#2475）。
 //!
-//! 規則：名字的**正本**是對話實際的名字（Claude 的 sessions 檔的 name），其餘（終端對照表標題、分頁標題、
-//! known-windows.json、記憶體裡以名字為鍵的各張表）都是副本，**只能由這裡跟著正本對齊**，副本不准往回蓋正本。
+//! 規則：名字的**正本**是對話實際的名字（Claude 的 sessions 檔的 name），其餘（終端對照表標題、分頁標題）
+//! 都是副本，**只能由這裡跟著正本對齊**，副本不准往回蓋正本。認得夥伴的存檔與橋裡的各張表以夥伴代號為鍵（#2479），
+//! 改名不用搬；存檔裡的顯示名由每輪的名單更新照現在的名字重記。
 //! 視窗內自己打 /rename、信件下 /rename、後台下的改名，結果都是正本變了，所以全在這一個點接：
 //! `refresh_roster` 每輪重掃正本之後，跟上一輪比對**同一個視窗**的名字，不同＝改名。
 //!
 //! 「同一個視窗」＝程序編號和程序建立時間都相同（編號會被別的程序重用，不能只看編號）。
 //! 同一個視窗換了對話（/clear、接續別段，sessionId 變了）：只看名字——名字變了就當成改名、名字沒變就不動
-//! （終端那一列、known 那一列跟的是視窗，不是對話；對話編號變了由 known 的事實每輪重記，認回查不到舊對話會退回存檔標題）。
+//! （終端那一列跟的是視窗，不是對話；對話編號變了由認得夥伴存檔的事實每輪重記，認回查不到舊對話會退回存檔標題）。
 use super::name_notice::{told_before, ToldKey};
 use super::*;
 use crate::launch::term::Relabel;
@@ -32,7 +33,7 @@ pub(super) struct Seen {
 /// 一次改名的處理結果
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Verdict {
-    /// 照做：呼叫出口、搬 known、搬或清各張表
+    /// 照做：呼叫出口對齊終端標題
     Go,
     /// 新名現在有另一個視窗也在用（撞名）：不對齊，告訴本人
     Collision,
@@ -157,10 +158,10 @@ impl Core {
         self.align_term_titles().await;
     }
 
-    /// 改名照做：出口對齊終端對照表，再搬 known 與各張以名字為鍵的記憶體表。
+    /// 改名照做：出口對齊終端對照表。
     /// 注意：這裡沒有持任何鎖呼叫出口（出口自己會拿終端服務的鎖），出口放背景執行緒跑（它會下 wezterm 指令）
-    /// `old`／`new` 是視窗現名（終端對照表、偵測都用現名）；`old_key`／`new_key` 是各張表現在用的名字（名單顯示開著時是
-    /// ASN 用的名字，關著時就是現名）。ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）就不搬表，鍵本來就是對的
+    /// `old`／`new` 是視窗現名（終端對照表、偵測都用現名）；`old_key`／`new_key` 是 ASN 用的名字（名單顯示開著時；
+    /// 關著時就是現名）。ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）就不呼叫出口
     async fn apply_rename(&mut self, old: &str, new: &str, pid: u32, old_key: &str, new_key: &str) {
         // #2498 H2（B2）：終端標題一律記 ASN 用的名字（`old_key`／`new_key`，開關關著時就是現名，行為與以前相同）。
         // ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）：標題本來就是對的，不呼叫
@@ -178,14 +179,9 @@ impl Core {
         let rows = result.rows();
         // 終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log 並講一次，不再只寫 stderr
         self.note_relabel_result(pid, old_key, new_key, &result);
-        // 逐字比對：沒有舊名可沿用時 ASN 用的名字就是現名，全形半形空格互改仍要搬
-        if old_key == new_key {
-            self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, name-keyed copies kept (the name ASN uses did not change)"));
-            return;
-        }
-        let moved = self.known.rename(old_key, new_key);
-        self.move_name_tables(old_key, new_key);
-        self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, known-windows moved={moved}"));
+        // 逐字比對：沒有舊名可沿用時 ASN 用的名字就是現名，全形半形空格互改也算改了
+        let kept = if old_key == new_key { ", name-keyed copies kept (the name ASN uses did not change)" } else { "" };
+        self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}{kept}"));
     }
 
     /// 呼叫終端對照表的出口（放背景執行緒，它會下 wezterm 指令）
@@ -232,14 +228,6 @@ impl Core {
         (self.table_key(&ch.old, prev_good.as_deref()), self.table_key(&ch.new, cur_good.as_deref()))
     }
 
-    /// 以名字為鍵的記憶體表：改名時要跟著搬的
-    fn move_name_tables(&mut self, old: &str, new: &str) {
-        // 看過的夥伴、消失計時、先留著等接回的信、終端服務監看的三張名單都以夥伴代號為鍵，改名不用動
-        // （寄給舊名的信：目錄裡沒有人叫舊名了，下次拉信照規則退回，不會被送到沒被指名的新名）
-        // 搬：剛關掉的記號（關這個視窗的意圖不因改名消失）
-        self.just_closed.rename(old, new);
-    }
-
     fn rename_blocked(&mut self, ch: &Change, cur: &[Seen]) {
         let key = self.told_key(ch.pid);
         if told_before(&mut self.rename_told, key, ch.pid, (ch.old.clone(), ch.new.clone())) {
@@ -251,12 +239,12 @@ impl Core {
         // 改記進 bridge.log 與 ui.log（桌面版），不能只是沒反應
         let holders: Vec<u32> = self.claude_roster.iter().filter(|w| w.name == ch.new).map(|w| w.pid).collect();
         if holders == [ch.pid] {
-            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table and known-windows left alone, window told", ch.pid, ch.old, ch.new));
+            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table left alone, window told", ch.pid, ch.old, ch.new));
             // 文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上的名字（ASN 用的名字）
             let (old_shown, _) = self.rename_keys(ch, cur);
             self.window_tells.push((ch.pid, blocked_text(&old_shown, &ch.new, ch.verdict)));
         } else {
-            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name; terminal table and known-windows left alone", ch.pid, ch.old, ch.new, holders.len()));
+            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name; terminal table left alone", ch.pid, ch.old, ch.new, holders.len()));
             #[cfg(feature = "gui")]
             {
                 let line = format!("[ASN] 夥伴改名：有 {} 個視窗都叫「{}」，其中一個剛從「{}」改名，終端清單先沒有跟著改，請把其中一個改成不同的名字", holders.len(), ch.new, ch.old);
@@ -313,7 +301,9 @@ impl Core {
     }
 
     pub(in crate::bridge) fn mark_just_closed(&mut self, name: &str, now: u64) {
-        self.just_closed.mark(name, now);
+        for id in self.partners_seen(name) {
+            self.just_closed.mark(&id, now);
+        }
     }
 
     pub(in crate::bridge) fn known_entry(&self, name: &str) -> Option<super::super::known::KnownEntry> {
@@ -344,7 +334,7 @@ impl Core {
     }
 
     pub(in crate::bridge) fn just_closed_has(&self, name: &str) -> bool {
-        self.just_closed.contains(name)
+        self.partners_seen(name).iter().any(|id| self.just_closed.contains(id))
     }
 }
 

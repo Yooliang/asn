@@ -218,6 +218,7 @@ async fn 收發室重開前在線_還沒接回的_照舊先留著() {
 #[tokio::test]
 async fn 事故後還沒接回來的夥伴_消失超過五分鐘也不會被忘掉_信照樣留著() {
     let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
+    let waiting = h.core.test_member("T-丙").id;
     let mut w = Watch::default();
     w.tick(&obs(&h, Some(M1), &["T-丙"]), now());
     // 換成新的終端服務、夥伴都不在：事故，記成還沒接回來
@@ -230,7 +231,7 @@ async fn 事故後還沒接回來的夥伴_消失超過五分鐘也不會被忘�
     h.core.refresh_roster(T0 + 700_000).await;
     h.core.mux_notice_tick(T0 + 701_000).await;
     let saved = crate::bridge::known::Known::load(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 + 701_000);
-    assert!(saved.contains("T-丙"), "還沒接回來的不能被忘掉");
+    assert!(saved.contains(&waiting), "還沒接回來的不能被忘掉");
     h.fr.put(mail(1, json!({"to_agent": "T-丙"})));
     h.core.pull("test", T0 + 702_000).await;
     assert!(h.fr.acked().is_empty() && notice_bodies(&h).iter().all(|b| !b.contains("找不到")), "{:?}", notice_bodies(&h));

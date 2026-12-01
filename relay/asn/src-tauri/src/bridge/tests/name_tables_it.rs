@@ -3,7 +3,6 @@
 //! 視窗現名「my partner」，ASN 用的名字「T-甲」（從存檔查到的最後一個合規名）。每一項都另有「開關關著、行為不變」的對照。
 use super::rooms_launch::{rmsg, room, set_rooms};
 use super::*;
-use crate::bridge::known::{Known, WindowFacts, KNOWN_FILE};
 use crate::bridge::login_alert::LoginWin;
 use crate::launch::term::Relabel;
 use std::collections::HashMap;
@@ -20,21 +19,14 @@ struct Rig {
     calls: Calls,
 }
 
-/// windows＝(程序編號, 現名, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號）；on＝名單顯示開關
+/// windows＝(程序編號, 現名, 對話編號)；seed＝先存進 known-partners.json 的（合規名, 對話編號）；on＝名單顯示開關
 async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], on: bool) -> Rig {
     let fr = FakeRelay::start();
     // 後台認得 partner_sync（回空清單）：不然第一輪就會被當成「後台沒這個動作」而停用，B8 要的「同步成功過」就不會發生
     fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": []}));
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
-    if !seed.is_empty() {
-        let mut k = Known::default();
-        for (n, sid) in seed {
-            k.touch(n, "claude", T0);
-            k.set_facts(n, WindowFacts { session: sid.to_string(), cwd: "D:\\x".into(), ..Default::default() });
-        }
-        k.save_if_dirty(&work.path().join(KNOWN_FILE), T0).unwrap();
-    }
+    seed_known(work.path(), seed);
     for (pid, name, sid) in windows {
         put_session_with_id(sessions.path(), *pid, name, sid);
     }
@@ -429,7 +421,7 @@ async fn h4a_開關關著_找活著的視窗只認現名() {
     assert_eq!(live_pid_named(&live, &names, "T-甲"), None, "行為與以前相同");
 }
 
-/// 工作管理員：視窗名單上的名字換成 ASN 用的名字，和「認得的名字」（known-windows.json 的鍵）才是同一個鍵，同一位不會列成開著又沒開
+/// 工作管理員：視窗名單上的名字換成 ASN 用的名字，和「認得的夥伴」存檔裡的顯示名才一致，同一位不會列成開著又沒開
 #[tokio::test]
 async fn h4a_工作管理員_視窗名換成_asn_名() {
     let on = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;

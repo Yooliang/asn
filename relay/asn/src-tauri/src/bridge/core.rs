@@ -1060,14 +1060,17 @@ impl Core {
 
     /// #767：把 Claude 視窗接回要用的資料記進存檔。程序編號沒變就不重查（查程序表有開銷）
     fn note_window_facts(&mut self) {
-        let windows: Vec<(String, u32, String, String, bool)> = self
+        let windows: Vec<(PartnerId, u32, String, String, bool)> = self
             .roster
             .iter()
-            .filter(|w| w.name != self.cfg.mailbox_name && w.engine == "claude" && !self.just_closed.contains(&w.name))
-            .map(|w| (w.name.clone(), w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true)))
+            .filter(|w| w.name != self.cfg.mailbox_name && w.engine == "claude")
+            .filter_map(|w| {
+                let id = w.partner_id.clone().filter(|id| !self.identity.is_fleeting(id) && !self.just_closed.contains(id))?;
+                Some((id, w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true)))
+            })
             .collect();
         self.probed.retain(|pid, _| windows.iter().any(|w| w.1 == *pid));
-        for (name, pid, session, cwd, hidden) in windows {
+        for (id, pid, session, cwd, hidden) in windows {
             let cached = self.probed.get(&pid).cloned();
             let (asn_opened, perm) = match cached {
                 Some(c) => c,
@@ -1077,7 +1080,7 @@ impl Core {
                     got
                 }
             };
-            self.known.set_facts(&name, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
+            self.known.set_facts(&id, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
         }
     }
 
@@ -1086,13 +1089,12 @@ impl Core {
     fn note_known_windows(&mut self, now: u64) {
         // 只能自己收信的視窗不記進「認得的夥伴」：它結束後信照一般規則退回，重開收發室也不會當成「還沒接回來」留信
         let rows: Vec<(String, String, Option<PartnerId>)> = self.roster.iter().filter(|w| w.name != self.cfg.mailbox_name && !w.is_self_pull()).map(|w| (w.name.clone(), w.engine.clone(), w.partner_id.clone())).collect();
-        let present: HashSet<&str> = rows.iter().map(|(n, ..)| n.as_str()).collect();
         let here: HashSet<PartnerId> = rows.iter().filter_map(|(.., id)| id.clone()).collect();
         // 剛關掉的：這一輪名單還有它就繼續略過（關閉成功到名單掃不到之間的空檔），沒有了或過 120 秒就移出
-        self.just_closed.sweep(|n| present.contains(n), now);
+        self.just_closed.sweep(|id| here.contains(id), now);
         let gone: Vec<PartnerId> = self.seen_run.iter().filter(|id| !here.contains(id)).cloned().collect();
         for id in gone {
-            // 同一個收件位址已經換一位接上（同名、新代號）：舊的這一位不用再追，存檔裡那個名字不拿掉
+            // 同一個收件位址已經換一位接上（同名、新代號）：舊的這一位不用再追（存檔裡它那一列在下面拿掉）
             if self.address_back(&id, &here) {
                 self.missing.remove(&id);
                 self.seen_run.remove(&id);
@@ -1103,19 +1105,26 @@ impl Core {
             if now.saturating_sub(since) >= FORGET_AFTER_MS && !self.partners_seen(&shown).iter().any(|w| self.mux_pending.contains(w)) {
                 self.missing.remove(&id);
                 self.seen_run.remove(&id);
-                self.known.forget(&shown);
+                self.known.forget(&id);
                 self.awaiting.remove(&id);
             }
         }
+        // 存檔裡不在名單上、收件位址已經換一位接上的列拿掉：一個位址重開後只接回現在這一位
+        let replaced: Vec<PartnerId> = self.known.entries().into_iter().filter_map(|e| e.id).filter(|id| !here.contains(id) && self.address_back(id, &here)).collect();
+        for id in replaced {
+            self.known.forget(&id);
+        }
+        // 沒有代號的列（目錄存檔還沒讀成）下一輪再記；下一輪就換號的不記進存檔
         for (n, e, id) in &rows {
-            if self.just_closed.contains(n) {
+            let Some(id) = id else { continue };
+            if self.just_closed.contains(id) {
                 continue;
             }
-            if let Some(id) = id {
-                self.missing.remove(id);
-                self.seen_run.insert(id.clone());
+            self.missing.remove(id);
+            self.seen_run.insert(id.clone());
+            if !self.identity.is_fleeting(id) {
+                self.known.touch(id, n, e, now);
             }
-            self.known.touch(n, e, now);
         }
         // 接回來了（同一位，或同一個收件位址換一位接上）：先留著的信下一輪拉信就會照順序送
         let back: Vec<PartnerId> = self.awaiting.keys().filter(|id| self.address_back(id, &here)).cloned().collect();
@@ -1124,7 +1133,7 @@ impl Core {
         }
         self.note_window_facts();
         if let Err(e) = self.known.save_if_dirty(&self.cfg.work_dir.join(super::known::KNOWN_FILE), now) {
-            self.log.line(&format!("known-windows.json save failed: {e}"));
+            self.log.line(&format!("known-partners.json save failed: {e}"));
         }
     }
 
@@ -1133,11 +1142,11 @@ impl Core {
         self.partners_at(None, &self.shown_of(id)).iter().any(|w| here.contains(w))
     }
 
-    /// 這幾位（同一個收件位址對得到的）重開前有在線（認得夥伴的存檔有它的名字），而且收發室這次跑起來還沒看過這個位址。
+    /// 這幾位（同一個收件位址對得到的）重開前有在線（認得夥伴的存檔有它的代號），而且收發室這次跑起來還沒看過這個位址。
     /// 位址看過沒有，連同名的別位一起算：位址現在指到卡在確認畫面的新一位時，這次看過又不見的舊一位仍算看過
     fn not_seen_since_restart(&self, who: &[PartnerId]) -> bool {
         let seen = self.seen_run.iter().any(|id| self.partners_seen(&self.shown_of(id)).iter().any(|w| who.contains(w)));
-        !seen && who.iter().any(|id| self.known.contains(&self.shown_of(id)))
+        !seen && who.iter().any(|id| self.known.contains(id))
     }
 
     /// 這個收件位址現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）。目錄查不到代號的位址不等
@@ -1690,7 +1699,8 @@ impl Core {
         }
     }
 
-    /// 往來記錄、遠端操作、已封存查詢還以名字查代號（#2479 後面的階段改掉）：照目前的名單現算，不另外存
+    /// 測試用：照目前的名單現算「名字 → 代號」
+    #[cfg(test)]
     pub(super) fn partner_names(&self) -> BTreeMap<String, String> {
         let mut names = BTreeMap::from_iter(self.roster.iter().filter_map(|w| Some((w.name.clone(), w.partner_id.as_ref()?.to_string()))));
         if let (true, Some(id)) = (self.cfg.report_asn_window, self.asn_partner_id()) {

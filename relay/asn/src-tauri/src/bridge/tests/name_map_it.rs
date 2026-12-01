@@ -4,26 +4,18 @@
 //! 驗：送進視窗用現名、worker 的回報（誤送、扣住、回信）對回 ASN 用的名字、兩個視窗算出同名不對映、全形空格視為同名。
 use super::*;
 use crate::bridge::forward_gate;
-use crate::bridge::known::{Known, WindowFacts, KNOWN_FILE};
 
 const SID_A: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const SID_B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const RAW: &str = "my partner";
 
-/// windows＝(程序編號, 現名, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號），模擬重開 ASN 前記過的；
+/// windows＝(程序編號, 現名, 對話編號)；seed＝先存進 known-partners.json 的（合規名, 對話編號），模擬重開 ASN 前記過的；
 /// on＝名單顯示開關。開著時名單上的名字換成 ASN 用的名字（模擬最後一張 PR）
 async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], on: bool) -> H {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
-    if !seed.is_empty() {
-        let mut k = Known::default();
-        for (n, sid) in seed {
-            k.touch(n, "claude", T0);
-            k.set_facts(n, WindowFacts { session: sid.to_string(), cwd: "D:\\x".into(), ..Default::default() });
-        }
-        k.save_if_dirty(&work.path().join(KNOWN_FILE), T0).unwrap();
-    }
+    seed_known(work.path(), seed);
     for (pid, name, sid) in windows {
         put_session_with_id(sessions.path(), *pid, name, sid);
     }

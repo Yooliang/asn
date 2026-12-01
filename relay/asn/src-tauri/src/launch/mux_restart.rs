@@ -77,7 +77,7 @@ pub fn resume_id() -> Option<u64> {
     }
 }
 
-/// 起新服務失敗時存下來的夥伴名單：重按時合併進名單，起得來就接回。只放記憶體（ASN 重開後 known-windows 會接回）
+/// 起新服務失敗時存下來的夥伴名單：重按時合併進名單，起得來就接回。只放記憶體（ASN 重開後認得夥伴的存檔會接回）
 pub struct Stash(Mutex<Vec<String>>);
 
 impl Stash {

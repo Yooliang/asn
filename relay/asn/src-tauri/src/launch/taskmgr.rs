@@ -426,7 +426,7 @@ fn add_restart_result_from_dir(out: &mut serde_json::Value, id: Option<u64>, dat
 }
 
 /// 本機 Claude 視窗名單 → 工作管理員用的列（#2498 H4a）：名字換成 ASN 用的名字（換算只有 `NameMap::effective_windows` 一份）。
-/// 工作管理員的列、認得的名字（known-windows.json 的鍵）、夥伴視窗的終端標題，全都是 ASN 用的名字；只有 sessions 檔讀來的視窗名是現名，
+/// 工作管理員的列、認得夥伴存檔（known-partners.json）的顯示名、夥伴視窗的終端標題，全都是 ASN 用的名字；只有 sessions 檔讀來的視窗名是現名，
 /// 不換的話同一位會被列成「開著」和「沒開」兩列。「關閉」「叫醒」也靠這個名字找人（前端 findFriend 比的是名單上的名字）。
 /// 讀不到名單（None）就回錯，不當成沒有程式；對照表是空的就名字原樣。鎖只在換名字這一下持有（`collect` 後面的程序掃描很慢）
 #[cfg(desktop)]
@@ -620,8 +620,8 @@ mod tests {
         let o = os(vec![p(10, 1, "claude.exe")], &[], &[]);
         let mut s = src(vec![claude("小東", 10)]);
         s.known = vec![
-            KnownEntry { name: "小東".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 },
-            KnownEntry { name: "西川".into(), engine: "claude".into(), facts: WindowFacts { cwd: "G:/x".into(), ..Default::default() }, seen: 0 },
+            KnownEntry { id: None, name: "小東".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 },
+            KnownEntry { id: None, name: "西川".into(), engine: "claude".into(), facts: WindowFacts { cwd: "G:/x".into(), ..Default::default() }, seen: 0 },
         ];
         let snap = build(&o, &s);
         assert_eq!(snap.known, vec![KnownRow { name: "西川".into(), engine: "claude".into(), cwd: "G:/x".into() }]);
@@ -736,7 +736,7 @@ mod tests {
         let o = resuming_os(600_000);
         let mut s = resuming_src();
         s.procs = vec![ProcAgent { pid: 502, engine: "claude".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false }];
-        s.known = vec![KnownEntry { name: "小乙".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 }];
+        s.known = vec![KnownEntry { id: None, name: "小乙".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 }];
         let snap = build(&o, &s);
         assert!(snap.rows.iter().all(|r| r.kind != "process"), "502 不能再列成自己開的");
         assert!(snap.known.is_empty(), "同名不再放進折疊區");
@@ -819,7 +819,7 @@ mod tests {
     fn 在等確認的程序不再列成自己開的() {
         let mut s = awaiting_src();
         s.procs = vec![ProcAgent { pid: 502, engine: "claude".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false }];
-        s.known = vec![KnownEntry { name: "小乙".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 }];
+        s.known = vec![KnownEntry { id: None, name: "小乙".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 }];
         let snap = build(&awaiting_os(120_000), &s);
         assert!(snap.rows.iter().all(|r| r.kind != "process"));
         assert!(snap.known.is_empty());
