@@ -83,13 +83,12 @@ fn h4a_開關關著_詳情的終端狀態照現名查_行為不變() {
 }
 
 /// H4a：工作管理員的「關閉」是靠名字的：前端拿名單上的名字（ASN 用的名字）找到那一位、寄 close 給收發室，
-/// 到 PartnerOps 入口才換回現名（find_target）；關的時候共用終端裡的窗格要靠「現名→ASN 名」才找得到（終端標題記 ASN 名）。
-/// 現名「my partner」不合規：名字沒換算就會關不掉、或程式結束了窗格還留著
+/// 到 PartnerOps 入口才換回現名（find_target）；關的時候共用終端裡的窗格照那個程序認（#2479），跟名字無關。
+/// 現名「my partner」不合規：入口沒換算就會關不掉；窗格沒認到就是程式結束了窗格還留著
 #[test]
 fn h4a_關閉_現名不合規_用_asn_名也關得掉_終端窗格一併收掉() {
     let r = name_rig(Opt::default());
-    r.os().mux_titled.lock().unwrap().insert(220, (RAW.into(), "7".into(), ASN.into()));
-    *r.os().mux_names.lock().unwrap() = map_of(&[(ASN, RAW)]);
+    r.os().mux_sess.lock().unwrap().insert(220, "7".into());
     let res = r.run("close", json!({ "name": ASN }));
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert_eq!(res.detail, "已關閉視窗", "認得是 ASN 開的窗格，不說終端機分頁會留下");
@@ -99,10 +98,10 @@ fn h4a_關閉_現名不合規_用_asn_名也關得掉_終端窗格一併收掉()
 
 #[test]
 fn h4a_開關關著_關閉照現名_行為不變() {
-    // 對照表是空的、現名本來就是 T-甲、標題也是 T-甲：照舊關得掉、窗格收掉
+    // 對照表是空的、現名本來就是 T-甲：照舊關得掉、窗格收掉
     let r = rig(Opt::default());
     write_session(&r.sessions, 220, "sid-220", ASN, "idle", r.work.to_str().unwrap());
-    r.os().mux_titled.lock().unwrap().insert(220, (ASN.into(), "7".into(), ASN.into()));
+    r.os().mux_sess.lock().unwrap().insert(220, "7".into());
     let res = r.run("close", json!({ "name": ASN }));
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert!(r.terminated().contains(&220));

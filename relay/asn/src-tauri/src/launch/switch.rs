@@ -639,14 +639,6 @@ pub(crate) fn wez_has_others(os: &dyn Os, gui: u32, ended: &[u32]) -> bool {
     table.iter().filter(|p| order[1..].contains(&p.pid)).any(|p| !ended.contains(&p.pid) && !WEZ_PANE_HOSTS.contains(&p.name.as_str()) && os.alive(p.pid))
 }
 
-/// 共用終端服務（mux）的對照表標題記的是 ASN 用的名字（H2）；`raw` 是 Claude 工作階段檔讀來的視窗現名，
-/// 要先換成 ASN 用的名字（`to_asn`）才找得到窗格（`lookup` 拿名字查終端編號）。名單顯示開關關著時兩個名字相同，行為與以前一樣（#2498 H4a）。
-/// 「這個視窗在不在 mux 裡」「關閉時要收哪個窗格」都問這一處，工作管理員的終端欄位、關閉、切前景／背景都靠它
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn mux_session_by_asn(raw: &str, to_asn: &dyn Fn(&str) -> String, lookup: &dyn Fn(&str) -> Option<String>) -> Option<String> {
-    lookup(&to_asn(raw))
-}
-
 /// 這個視窗是不是 ASN 開的：自帶終端（對照表＋建立時間）、共用終端服務（mux）裡 ASN 開的窗格（B2c，對照表核對），
 /// 或舊式主控台的承載 PowerShell（過渡期保留，第三節）。ASN 開的關閉時整個收掉，不會留下終端機分頁
 pub(crate) fn opened_by_asn(os: &dyn Os, table: &[Proc], pid: u32) -> bool {
@@ -853,10 +845,8 @@ impl Os for RealOs {
         super::term::stop_own_gui(gui_pid)
     }
     fn mux_session_of(&self, pid: u32) -> Option<String> {
-        // 名字從 Claude 的工作階段記錄來（跟名單切前景／背景找程序是同一份）；程序要真的在 mux 底下、而且是對照表記的那個 mux
-        let name = console::session_name_of(&console::read_sessions(&console::sessions_dir()?), pid)?;
-        let mux = mux_ancestor(&winapi::process_table(), pid, &|p| crate::heartbeat::process_started_ms(p))?;
-        mux_session_by_asn(&name, &super::term::effective_name_of, &|asn| super::term::mux_partner_in(mux, asn))
+        // 照程序認它在哪一個窗格（#2479）：不讀視窗叫什麼，也不比終端標題
+        super::term::mux_row_of_process(self, pid)
     }
     fn stop_mux_session(&self, id: &str) -> Result<(), String> {
         super::term::stop_mux_partner(id)
@@ -1556,9 +1546,6 @@ mod tests {
         table: Vec<Proc>,
         alive: RefCell<HashSet<u32>>,
         sess: Option<String>,
-        /// 照正式版的認法（H4a）：(sessions 檔裡的現名, 終端編號, 終端標題) 與名字對照；有填時 `sess` 不用
-        titled: Option<(String, String, String)>,
-        map: crate::bridge::name_map::NameMap,
         stop_result: Result<(), String>,
         trace: RefCell<Vec<String>>,
     }
@@ -1584,10 +1571,7 @@ mod tests {
             if pid != 702 {
                 return None;
             }
-            match &self.titled {
-                Some((raw, id, title)) => mux_session_by_asn(raw, &|n| self.map.effective_of_raw(n), &|n| (n == title).then(|| id.clone())),
-                None => self.sess.clone(),
-            }
+            self.sess.clone()
         }
         fn stop_mux_session(&self, id: &str) -> Result<(), String> {
             self.trace.borrow_mut().push(format!("stop_mux:{id}"));
@@ -1605,27 +1589,7 @@ mod tests {
     }
     fn mux_fake(sess: Option<&str>) -> MuxFake {
         let table = vec![p(100, 1, "explorer.exe"), p(300, 100, "asn.exe"), p(700, 100, "wezterm-mux-server.exe"), p(701, 700, "openconsole.exe"), p(702, 700, "claude.exe"), p(703, 702, "node.exe")];
-        MuxFake { table, alive: RefCell::new([100, 300, 700, 701, 702, 703].into_iter().collect()), sess: sess.map(String::from), titled: None, map: Default::default(), stop_result: Ok(()), trace: RefCell::new(vec![]) }
-    }
-    fn mux_fake_titled(raw: &str, id: &str, title: &str, pairs: &[(&str, &str)]) -> MuxFake {
-        MuxFake { titled: Some((raw.into(), id.into(), title.into())), map: crate::bridge::name_map::NameMap::for_test(pairs), ..mux_fake(None) }
-    }
-
-    /// H4a：終端對照表的標題記 ASN 用的名字；sessions 檔讀來的是現名，要先換算才找得到窗格（工作管理員的終端欄位、關閉、切前景／背景都問這一處）
-    #[test]
-    fn h4a_mux_窗格認的是_asn_名_現名不合規也認得_開關關著照舊() {
-        // 開關打開：現名 my partner、ASN 名 T-甲、標題 T-甲 → 認得，而且關閉時真的收掉那個窗格
-        let f = mux_fake_titled("my partner", "7", "T-甲", &[("T-甲", "my partner")]);
-        assert!(opened_by_asn(&f, &f.table, 702), "拿現名去對標題會判成不是 ASN 開的（工作管理員顯示不明）");
-        let allowed = kill_set_with(&f.table, 702, None, 300, &|_| None);
-        close_session(&f, &quick(), 702, &allowed, None, false).unwrap();
-        assert!(f.trace.borrow().contains(&"stop_mux:7".to_string()), "{:?}", f.trace.borrow());
-        // 開關關著（對照表空）：現名＝標題，照舊認得
-        let f = mux_fake_titled("T-甲", "7", "T-甲", &[]);
-        assert!(opened_by_asn(&f, &f.table, 702));
-        // 開關關著、現名不合規：標題是別的名字，照舊對不上（行為與以前相同）
-        let f = mux_fake_titled("my partner", "7", "T-甲", &[]);
-        assert!(!opened_by_asn(&f, &f.table, 702));
+        MuxFake { table, alive: RefCell::new([100, 300, 700, 701, 702, 703].into_iter().collect()), sess: sess.map(String::from), stop_result: Ok(()), trace: RefCell::new(vec![]) }
     }
 
     #[test]

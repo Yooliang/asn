@@ -343,6 +343,29 @@ fn _2479_l1_終端代號等於term_key_沒建立時間回none() {
     assert_eq!(svc.row_of_term(&TermId("12:4100:1000".into())), None);
 }
 
+/// 切換、關閉、工作管理員找共用終端窗格（`switch::RealOs::mux_session_of`）問的就是這一支
+#[test]
+fn _2479_l1_共用終端窗格照程序認_自己視窗與非夥伴的列_開關關著都不算() {
+    let (_d, mut svc) = service();
+    add_row(&svc, "1", (100, Some(1000), true), Some("aaaa"));
+    add_row(&svc, "2", (100, Some(1000), true), Some("bbbb"));
+    add_row(&svc, "3", (600, Some(2000), false), Some("cccc"));
+    add_row(&svc, "4", (100, Some(1000), true), Some("dddd"));
+    svc.inner.lock().unwrap().sessions[3].kind = String::new();
+    let mut os = Fake::default();
+    os.host(100, 1000).host(600, 2000);
+    for (shell, nonce, host) in [(200, "aaaa", 100), (300, "bbbb", 100), (610, "cccc", 600), (400, "dddd", 100)] {
+        os.wrapper(shell, host, &ps_line(nonce)).add(shell + 1, shell, "claude.exe", Some("claude"));
+    }
+    assert_eq!(svc.mux_row_of_process(&os, 201), None, "沒開共用終端模式");
+    svc.set_use_mux(true);
+    assert_eq!(svc.mux_row_of_process(&os, 201), Some("1".to_string()));
+    assert_eq!(svc.mux_row_of_process(&os, 301), Some("2".to_string()), "兩個同標題的窗格各認各的");
+    assert_eq!(svc.mux_row_of_process(&os, 611), None, "自己視窗的列不是共用終端窗格");
+    assert_eq!(svc.mux_row_of_process(&os, 401), None, "不是夥伴視窗的列");
+    assert_eq!(svc.mux_row_of_process(&os, 999), None);
+}
+
 #[test]
 fn _2479_l1_linux讀proc_注入根路徑() {
     let d = tempfile::tempdir().unwrap();

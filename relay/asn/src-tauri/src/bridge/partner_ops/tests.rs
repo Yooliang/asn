@@ -41,9 +41,6 @@ struct FakeOs {
     /// 開在共用終端服務（mux）裡、對照表認得的程序 → 終端編號；關掉的窗格記在 mux_stopped
     mux_sess: Mutex<HashMap<u32, String>>,
     mux_stopped: Mutex<Vec<String>>,
-    /// 同上，但照正式版的認法（H4a）：程序 → (sessions 檔裡的現名, 終端編號, 終端標題)；現名先換成 ASN 用的名字（`mux_names`）才拿去對標題
-    mux_titled: Mutex<HashMap<u32, (String, String, String)>>,
-    mux_names: Mutex<crate::bridge::name_map::NameMap>,
     /// 假時鐘：累計「睡過」的毫秒數（sleep 不真的睡，只把時鐘往前推）
     slept: std::sync::atomic::AtomicU64,
 }
@@ -85,10 +82,6 @@ impl Os for FakeOs {
         }
     }
     fn mux_session_of(&self, pid: u32) -> Option<String> {
-        if let Some((raw, id, title)) = self.mux_titled.lock().unwrap().get(&pid).cloned() {
-            let names = self.mux_names.lock().unwrap().clone();
-            return switch::mux_session_by_asn(&raw, &|n| names.effective_of_raw(n), &|n| (n == title).then(|| id.clone()));
-        }
         self.mux_sess.lock().unwrap().get(&pid).cloned()
     }
     fn stop_mux_session(&self, id: &str) -> Result<(), String> {
@@ -423,8 +416,6 @@ fn rig(o: Opt) -> Rig {
         immortal: Mutex::new(HashSet::new()),
         mux_sess: Mutex::new(HashMap::new()),
         mux_stopped: Mutex::new(Vec::new()),
-        mux_titled: Mutex::new(HashMap::new()),
-        mux_names: Mutex::new(Default::default()),
         slept: std::sync::atomic::AtomicU64::new(0),
     });
     let env = Arc::new(FakeEnv {

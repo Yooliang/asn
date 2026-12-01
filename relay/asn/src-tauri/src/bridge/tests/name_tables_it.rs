@@ -480,11 +480,11 @@ fn h4a_接線_登記共用對照表與各呼叫處都用換算() {
     assert!(live.contains("with_names(") && live.contains("live_pid_named("), "live_session_named 要經共用對照表比對：{live}");
     let watch = chunk(&term, "pub fn start_screen_watch(");
     assert!(watch.contains("with_names(") && watch.contains("sessions_by_asn("), "讀畫面監看的 sessions 要換成 ASN 名：{watch}");
-    // 切換／關閉找窗格：RealOs 要走 mux_session_by_asn
+    // 切換／關閉找窗格（#2479）：RealOs 照程序認窗格，不讀視窗叫什麼
     let sw = src("launch/switch.rs");
-    let at = sw.find("fn mux_session_of(&self, pid: u32) -> Option<String> {\n        // 名字從").expect("RealOs::mux_session_of");
+    let at = sw.find("fn mux_session_of(&self, pid: u32) -> Option<String> {\n        // 照程序認").expect("RealOs::mux_session_of");
     let body = &sw[at..sw[at..].find("\n    }\n").map(|i| at + i).unwrap()];
-    assert!(body.contains("mux_session_by_asn(") && body.contains("effective_name_of"), "RealOs::mux_session_of 要先把現名換成 ASN 名：{body}");
+    assert!(body.contains("mux_row_of_process(self, pid)") && !body.contains("read_sessions("), "RealOs::mux_session_of 要照程序認窗格：{body}");
 }
 
 /// 型別保證只有橋能寫（不靠字串比對）：對外只有 read；寫入把手 `write` 只開放給 `bridge::core`

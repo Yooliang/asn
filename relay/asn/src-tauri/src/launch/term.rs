@@ -3994,20 +3994,6 @@ pub(crate) fn with_names<R>(f: impl FnOnce(&crate::bridge::name_map::NameMap) ->
     }
 }
 
-/// 視窗現名 → ASN 用的名字（共用對照表；沒有畫面的建置沒有對照表，原樣）。
-/// 給 `switch::RealOs::mux_session_of` 用：終端對照表的標題記的是 ASN 用的名字
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn effective_name_of(raw: &str) -> String {
-    #[cfg(feature = "gui")]
-    {
-        with_names(|names| names.effective_of_raw(raw))
-    }
-    #[cfg(not(feature = "gui"))]
-    {
-        raw.to_string()
-    }
-}
-
 /// ASN 用的名字 → 視窗現名（共用對照表 `NameMap::raw_of`；沒有畫面的建置沒有對照表，原樣）。
 /// 本機／遠端開新夥伴前的同名檢查與切前景用（H4b）；換算只有 `raw_of` 一份
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -4633,6 +4619,20 @@ pub(crate) fn mux_partner_in(mux: (u32, u64), name: &str) -> Option<String> {
     #[cfg(not(all(feature = "gui", not(test))))]
     {
         let _ = (mux, name);
+        None
+    }
+}
+
+/// 這個程序所在的共用終端服務夥伴窗格（見 TermService::mux_row_of_process，照程序認列）；沒有畫面的建置、測試＝None
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn mux_row_of_process(os: &dyn super::switch::Os, pid: u32) -> Option<String> {
+    #[cfg(all(feature = "gui", not(test)))]
+    {
+        GLOBAL.get().and_then(|t| t.mux_row_of_process(os, pid))
+    }
+    #[cfg(not(all(feature = "gui", not(test))))]
+    {
+        let _ = (os, pid);
         None
     }
 }

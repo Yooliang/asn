@@ -69,16 +69,6 @@ pub(crate) fn read_sessions(dir: &Path) -> Vec<Value> {
     out
 }
 
-/// 工作階段記錄裡這個 pid 的名字（B2c：由程序反查它是哪個夥伴）。沒有這筆或沒有名字＝None
-pub(crate) fn session_name_of(sessions: &[Value], pid: u32) -> Option<String> {
-    sessions
-        .iter()
-        .find(|s| s.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)))
-        .and_then(|s| s.get("name").and_then(Value::as_str))
-        .filter(|n| !n.is_empty())
-        .map(String::from)
-}
-
 /// 從工作階段記錄挑出名字相符、互動式、而且程序還活著的 pid；同名多筆取最近啟動的
 pub(crate) fn pick_session_pid(sessions: &[Value], name: &str, alive: impl Fn(u32) -> bool) -> Option<u32> {
     sessions
@@ -777,14 +767,6 @@ mod tests {
         assert_eq!(pick_session_pid(&all, "甲", |_| false), None);
         assert_eq!(pick_session_pid(&all, "丙", |_| true), None);
         assert_eq!(pick_session_pid(&all, "乙", |_| true), Some(12));
-    }
-
-    #[test]
-    fn 由_pid_反查夥伴名字() {
-        let all = vec![sess(10, "甲", 100, "interactive"), sess(11, "乙", 200, "interactive"), json!({ "pid": 12, "name": "" })];
-        assert_eq!(session_name_of(&all, 11), Some("乙".to_string()));
-        assert_eq!(session_name_of(&all, 12), None, "沒有名字不猜");
-        assert_eq!(session_name_of(&all, 99), None);
     }
 
     #[test]
