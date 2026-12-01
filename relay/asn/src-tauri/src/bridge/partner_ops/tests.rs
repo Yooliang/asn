@@ -2845,11 +2845,11 @@ fn 手開接回的視窗_交接找得到目標_不是_claude_的同號程序找�
     let r = rig(Opt::default());
     hand_resumed_220(&r);
     let op = r.with_partner(mk_op("handover", json!({})));
-    let t = r.ops.find_target(&op).expect("手開接回的視窗要找得到（舊程式回「找不到這個夥伴的 Claude 視窗」）");
+    let t = r.ops.find_target(&op).expect("手開接回的視窗要找得到（舊程式回找不到）");
     assert_eq!((t.pid, t.session_id.as_str()), (220, "sid-220"));
     reuse_220(&r);
     let e = r.ops.find_target(&op).unwrap_err();
-    assert!(e.contains("找不到這個夥伴的 Claude 視窗"), "{e}");
+    assert_eq!(e, NO_PARTNER_WINDOW);
 }
 
 #[test]
