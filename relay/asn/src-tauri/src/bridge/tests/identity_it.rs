@@ -72,6 +72,7 @@ async fn 沒有任何可認鍵的視窗_代號不回報給後台() {
     let bare = json!({"pid": 5001, "name": "T-乙", "cwd": "D:/x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1});
     std::fs::write(rig.sessions.path().join("5001.json"), bare.to_string()).unwrap();
     let mut core = rig.core(T0);
+    core.set_created(Arc::new(|_| None));
     core.refresh_roster(T0).await;
     assert!(id_of(&core).is_some(), "本機照樣有代號");
     assert_eq!(rig.posted()[0], json!({"name": "T-乙", "engine": "claude"}));

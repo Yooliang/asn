@@ -3016,6 +3016,8 @@ mod slash_it {
         std::fs::write(h.sessions.path().join("5000.json"), json!({"pid": 5000, "sessionId": "sid-b", "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100}).to_string()).unwrap();
         h.core.test_seed_last_good("T-戊", "sid-b");
         h.core.set_show_effective(true);
+        // 這支要走「靠對話編號查舊名」那條路：查不到程序建立時間，就不算上一輪的同一個視窗
+        h.core.set_created(Arc::new(|_| None));
         h.core.refresh_roster(T0 + 1).await;
         assert_eq!(h.core.roster_names(), vec!["T-丙".to_string(), "T-戊".to_string()], "名單用 ASN 用的名字");
         // 改成不合規的名字，收發室會對那個視窗講一次「名字不合規則」的通知（正式路徑本來就會），和這支要驗的指令無關：清掉再看
