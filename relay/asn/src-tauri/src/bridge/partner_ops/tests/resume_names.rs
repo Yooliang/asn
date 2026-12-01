@@ -1,7 +1,7 @@
 //! #2498 PR-3c-2：接回與遠端操作改問對照表。名單顯示開關打開之後，手機傳來的是名單上的名字（ASN 用的名字）；
 //! 這裡用 `set_names` 注入對照表模擬：視窗現名是「my partner」（不合規），ASN 用的名字是「T-甲」。
-//! 驗：喚醒的「已在線上」與撞名檢查看得到 ASN 用的名字、同一個視窗用兩種名字叫是同一把鎖（含斜線指令）、
-//! #1908「換班等待中按關閉」的出口在兩種叫法下都放行、名字不合規又關了視窗的接回維持拒絕並講能做的事。
+//! 驗：喚醒的「已在線上」與撞名檢查看得到 ASN 用的名字、同一位夥伴是同一把鎖（鍵是夥伴代號，含斜線指令）、
+//! #1908「換班等待中按關閉」的出口放行、名字不合規又關了視窗的接回維持拒絕並講能做的事。
 use super::*;
 use crate::bridge::name_map::NameMap;
 use crate::launch::resume_name::CLOSED_NAME_RULE_TEXT;
@@ -87,34 +87,33 @@ fn 喚醒_名字不合規_視窗已關_維持拒絕_提示講到電腦前自己�
     assert!(!err.contains(RAW));
 }
 
-// ---- 互斥鍵：現名與 ASN 用的名字是同一把鎖 ----
+// ---- 互斥鍵：夥伴代號，指令帶哪個名字都是同一把鎖 ----
 
 #[test]
-fn 互斥鍵_同一個視窗用現名或_asn_用的名字叫_是同一把鎖_空表時各是各的() {
+fn 互斥鍵_同一位夥伴是同一把鎖_對照表在不在都一樣() {
     let r = wake_rig();
-    let (k1, t1) = r.ops.take_turn(ASN, "rename");
-    assert_eq!((k1.as_str(), t1), ("s:sid-220", Turn::First), "鍵是找到的視窗的對話編號，不是名字");
-    let (k2, t2) = r.ops.take_turn(RAW, "model");
-    assert_eq!((k2.as_str(), t2), ("s:sid-220", Turn::Busy), "同一個視窗，用現名叫也要排隊");
-    assert_eq!(r.ops.take_turn("T-甲", "close").1, Turn::Busy, "沒在換班等待，關閉也要排隊（大小寫不分）");
-    assert_eq!(r.ops.take_turn("別人", "model").1, Turn::First, "別的視窗不受影響");
-    // 放掉之後別的叫法也搶得到
-    r.ops.release(&r.ops.window_ident(ASN));
-    assert_eq!(r.ops.take_turn(RAW, "model").1, Turn::First);
-    // 空表（開關關著）：對不上任何視窗的名字各是各的（退回名字鍵）；對得上視窗的名字鍵就是它的身分
-    let r2 = rig(Opt::default());
-    assert_eq!(r2.ops.take_turn(ASN, "rename").1, Turn::First);
-    assert_eq!(r2.ops.take_turn(RAW, "rename").1, Turn::First);
-    assert_eq!(r2.ops.lock_key("目標"), "s:sid-220");
-    assert_eq!(r2.ops.lock_key("沒這個視窗"), "n:沒這個視窗");
+    let ids = rig_partners(&r, &[(220, ASN), (231, "別人")]);
+    let (me, other) = (ids[0].to_string(), ids[1].to_string());
+    assert_eq!(r.ops.take_turn(&me, "rename"), (me.clone(), Turn::First), "鍵是夥伴代號，不是名字");
+    assert_eq!(r.ops.take_turn(&me, "model").1, Turn::Busy);
+    assert_eq!(r.ops.take_turn(&me, "close").1, Turn::Busy, "沒在換班等待，關閉也要排隊");
+    assert_eq!(r.ops.take_turn(&other, "model").1, Turn::First, "別位不受影響");
+    // 空表（開關關著）：同一位照樣是同一把
+    r.ops.set_names(NameMap::default());
+    assert_eq!(r.ops.take_turn(&me, "model").1, Turn::Busy);
+    // 放掉之後才搶得到
+    r.ops.release(std::slice::from_ref(&me));
+    assert_eq!(r.ops.take_turn(&me, "model").1, Turn::First);
 }
 
 #[test]
 fn 互斥鍵_信件來的斜線指令與一般操作共用同一把鎖() {
     let r = wake_rig();
-    // 一般操作用 ASN 用的名字佔著位；斜線指令用現名找同一個視窗：要排隊（mod_wait=0 不等），不能直接闖進去
-    assert_eq!(r.ops.take_turn(ASN, "rename").1, Turn::First);
+    let mine = rig_partners(&r, &[(220, ASN)]).remove(0);
+    // 一般操作佔著這一位；指著同一位的斜線指令要排隊（mod_wait=0 不等），不能直接闖進去
+    assert_eq!(r.ops.take_turn(&mine.to_string(), "rename").1, Turn::First);
     let mut j = job("compact", "");
+    j.partner = mine;
     j.window = RAW.into();
     let (good, text) = r.ops.command_blocking(&j, "sid-220");
     assert!(!good && text.contains("視窗還在忙") && text.contains("沒執行 /compact"), "{text}");
@@ -128,33 +127,34 @@ fn 互斥鍵_信件來的斜線指令與一般操作共用同一把鎖() {
 #[test]
 fn 互斥鍵_信件來的關掉重複視窗也是同一把鎖() {
     let r = wake_rig();
-    assert_eq!(r.ops.take_turn(ASN, "rename").1, Turn::First);
-    let (good, text) = r.ops.close_dup(&rig_partners(&r, &[(220, ASN)]), RAW, 220);
+    let ids = rig_partners(&r, &[(220, ASN)]);
+    assert_eq!(r.ops.take_turn(&ids[0].to_string(), "rename").1, Turn::First);
+    let (good, text) = r.ops.close_dup(&ids, RAW, 220);
     assert!(!good && text.contains("正在處理上一個操作"), "{text}");
     assert!(r.terminated().is_empty(), "排隊中不能動視窗");
 }
 
-/// #1908 的出口：換班在等前任寫交接時，本人按「關閉」要放行；現名與 ASN 用的名字叫都一樣（`handing` 與 `inflight` 同一把鍵）。
-/// 這裡把目標（合規的現名「目標」）對到另一個名字 T-甲來模擬兩種叫法（正式版合規的現名一定對到自己，這是替以後規則改變多做的保險）。
-/// 還原驗證：`HandingGuard` 改回拿 `t.name` 轉小寫當鍵 → 用 T-甲 按關閉變成 Busy，這支變紅
+/// #1908 的出口：換班在等前任寫交接時，本人按「關閉」要放行（`handing` 與 `inflight` 同一把鍵：夥伴代號）。
+/// 還原驗證：`HandingGuard` 改回拿 `t.name` 當鍵 → 按關閉變成 Busy，這支變紅
 #[test]
-fn 換班等待中按關閉_現名與_asn_用的名字叫都放行_其他動作與別的視窗照舊() {
+fn 換班等待中按關閉_同一位放行_其他動作與別位照舊() {
     let r = rig(Opt::default());
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     r.ops.set_names(map_of(&[(ASN, "目標")]));
+    let ids = rig_partners(&r, &[(220, "目標"), (231, "別人")]);
+    let (me, other) = (ids[0].to_string(), ids[1].to_string());
     // 換班這個操作本身已佔著位（真實流程是 begin 先搶位再 execute）
-    assert_eq!(r.ops.take_turn(ASN, "handover").1, Turn::First);
+    assert_eq!(r.ops.take_turn(&me, "handover").1, Turn::First);
     let ops = r.ops.clone();
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let s2 = seen.clone();
+    let (s2, me2) = (seen.clone(), me.clone());
     let told = r.env.told_path.clone();
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
         s2.lock().unwrap().push((
-            ops.take_turn(ASN, "close").1,
-            ops.take_turn("目標", "close").1,
-            ops.take_turn(ASN, "rename").1,
-            ops.close_allowed_during_handoff("close", &ops.lock_key("別人")),
+            ops.take_turn(&me2, "close").1,
+            ops.take_turn(&me2, "rename").1,
+            ops.close_allowed_during_handoff("close", &other),
         ));
         if let Some(p) = told.lock().unwrap().clone() {
             std::fs::create_dir_all(Path::new(&p).parent().unwrap()).unwrap();
@@ -165,10 +165,9 @@ fn 換班等待中按關閉_現名與_asn_用的名字叫都放行_其他動作�
     assert_eq!(res.status, "ok", "{}", res.detail);
     let seen = seen.lock().unwrap();
     assert!(!seen.is_empty(), "等待期間至少輪詢過一次");
-    assert!(seen.iter().all(|x| *x == (Turn::CloseDuringHandoff, Turn::CloseDuringHandoff, Turn::Busy, false)), "兩種叫法的關閉都放行、其他動作照排隊、別的視窗不放行：{seen:?}");
+    assert!(seen.iter().all(|x| *x == (Turn::CloseDuringHandoff, Turn::Busy, false)), "這一位的關閉放行、其他動作照排隊、別位不放行：{seen:?}");
     // 換班結束後恢復一次一件
-    assert_eq!(r.ops.take_turn(ASN, "close").1, Turn::Busy);
-    assert_eq!(r.ops.take_turn("目標", "close").1, Turn::Busy);
+    assert_eq!(r.ops.take_turn(&me, "close").1, Turn::Busy);
 }
 
 /// #1908 的出口走到底：等待中本人用 ASN 用的名字按關閉，真的把前任關掉，換班收手、不開新視窗
@@ -178,7 +177,8 @@ fn 換班等待中按關閉_用_asn_用的名字_真的關掉前任_換班收手
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     r.ops.set_names(map_of(&[(ASN, "目標")]));
-    assert_eq!(r.ops.take_turn(ASN, "handover").1, Turn::First);
+    let me = rig_partners(&r, &[(220, "目標")]).remove(0).to_string();
+    assert_eq!(r.ops.take_turn(&me, "handover").1, Turn::First);
     let ops = r.ops.clone();
     let closed = Arc::new(Mutex::new(None::<OpResult>));
     let c2 = closed.clone();
@@ -186,7 +186,7 @@ fn 換班等待中按關閉_用_asn_用的名字_真的關掉前任_換班收手
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
         let mut slot = c2.lock().unwrap();
         if slot.is_none() {
-            assert_eq!(ops.take_turn(ASN, "close").1, Turn::CloseDuringHandoff, "等待中才放行");
+            assert_eq!(ops.take_turn(&me, "close").1, Turn::CloseDuringHandoff, "等待中才放行");
             *slot = Some(ops.execute(&close_op));
         }
     }));

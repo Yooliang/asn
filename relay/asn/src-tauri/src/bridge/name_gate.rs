@@ -342,27 +342,24 @@ mod tests {
         out
     }
 
-    /// G8（#2498 3c-2）：「同一個視窗一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵只准經 `lock_key`，
-    /// 現名與 ASN 用的名字才是同一把鎖；#1908「換班等待中按關閉」的出口靠兩邊鍵相同
+    /// G8（#2498 3c-2、#2479）：「同一位夥伴一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵是夥伴代號，
+    /// 名字與名字對照表都不參與；#1908「換班等待中按關閉」的出口靠兩邊鍵相同
     #[test]
     fn 守門_互斥鍵只經_lock_key() {
-        // 鍵是「找到的視窗身分」（對話編號、程序編號），不是名字對照表的快照（#2498 第 10 項）：名字只在找不到視窗時當退路
+        let key = fn_body("bridge/partner_ops.rs", "fn lock_key(");
+        assert!(key.contains("parse::<PartnerId>()"), "指令的互斥鍵要從夥伴代號算");
         let ident = fn_body("bridge/partner_ops.rs", "fn window_ident(");
-        assert!(ident.contains("self.live_hits(") && ident.contains("identity_key("), "window_ident 要用找到的視窗算身分鍵");
-        assert!(ident.contains("self.name_key("), "找不到視窗才退回名字鍵");
-        assert!(fn_body("bridge/partner_ops.rs", "fn lock_key_of(").contains("identity_key("), "已有目標視窗時也用同一種身分鍵");
-        let name_key = fn_body("bridge/partner_ops.rs", "fn name_key(");
-        assert!(name_key.contains("effective_of_raw("), "退路的名字鍵要經對照表換成 ASN 用的名字");
-        let claim = fn_body("bridge/partner_ops.rs", "fn claim(");
-        assert!(claim.contains("id.key") && claim.contains("id.name_key"), "搶位要身分鍵與名字鍵一起看、一起佔");
+        assert!(ident.contains("lock_key(") && ident.contains("self.partner_windows("), "window_ident 的鍵與現名都照夥伴代號");
+        assert!(!ident.contains("self.names()") && !ident.contains("self.live_hits("), "window_ident 不准拿名字找視窗");
         assert!(fn_body("bridge/partner_ops.rs", "fn take_turn_with(").contains("self.claim("), "一般操作搶位只經 claim");
-        assert!(fn_body("bridge/partner_ops.rs", "fn command_blocking(").contains("self.window_ident(") && fn_body("bridge/partner_ops.rs", "fn command_blocking(").contains("self.claim("), "斜線指令與一般操作共用同一份 inflight，一樣先算視窗身分再 claim");
-        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &self.lock_key_of("), "換班等待的鍵要問 lock_key_of（與搶位同一種身分）");
+        let command = fn_body("bridge/partner_ops.rs", "fn command_blocking(");
+        assert!(command.contains("job.partner") && command.contains("self.claim("), "斜線指令與一般操作共用同一份 inflight，鍵是指定那一位的代號");
+        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &lock_key(&op.partner_id)"), "換班等待的鍵要與搶位同一把");
         let begin = fn_body("bridge/partner_ops.rs", "fn begin(");
-        assert!(begin.contains("window_ident(") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 先算視窗身分再搶位，做完 release");
+        assert!(begin.contains("window_ident(&op.partner_id)") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 照代號算身分再搶位，做完 release");
         // 寫入口只有這幾處：自己動 inflight／HandingGuard::new 都不准另外出現
         let close_dup = fn_body("bridge/partner_ops/dup.rs", "fn close_dup(");
-        assert!(close_dup.contains("self.window_ident(") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight");
+        assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
         // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
         let ops_inflight: BTreeMap<String, usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
         assert_eq!(ops_inflight, expect(&[("bridge/partner_ops.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
@@ -370,7 +367,7 @@ mod tests {
         // 鍵不准再直接拿手機給的名字轉小寫
         for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
             let body = fn_body(file, sig);
-            assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：請問 window_ident");
+            assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：鍵是夥伴代號（lock_key）");
         }
     }
 

@@ -478,9 +478,9 @@ pub(crate) struct PartnerOps {
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<HashSet<String>>,
-    /// 正在處理操作的視窗（鍵是 `lock_key`＝視窗身分，名字或對照表怎麼變都是同一把）
+    /// 正在處理操作的夥伴（鍵是夥伴代號，見 `lock_key`；名字或對照表怎麼變都是同一把）
     inflight: Mutex<HashSet<String>>,
-    /// 正在等前任寫交接的視窗（鍵是 `lock_key`）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
+    /// 正在等前任寫交接的夥伴（鍵同 `inflight`）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
     handing: Mutex<HashSet<String>>,
     /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
     cmds: Mutex<std::collections::HashMap<String, bool>>,
@@ -499,7 +499,7 @@ pub(crate) struct PartnerOps {
 /// 記著還沒被收發室取走的關閉名字最多幾個（收發室不在時不會無限長大）
 const CLOSED_MAX: usize = 200;
 
-/// 同一個視窗同時只處理一個操作：這一次輪到了沒有（#2498 3c-2）
+/// 同一位夥伴同時只處理一個操作：這一次輪到了沒有（#2498 3c-2、#2479）
 #[derive(Debug, PartialEq, Eq)]
 enum Turn {
     /// 輪到了，做完要放掉
@@ -510,24 +510,20 @@ enum Turn {
     Busy,
 }
 
-/// 操作開始時找到的視窗身分（#2498 第 10 項）：互斥鍵，以及視窗當時的現名（做完視窗可能已經關了，記關閉名字要用）
+/// 操作開始時算好的身分：互斥鍵，以及那位夥伴的視窗當時的現名（做完視窗可能已經關了，記關閉名字要用）
 struct WindowIdent {
-    /// 身分鍵（找得到唯一視窗＝對話編號或程序編號；找不到＝名字鍵）。`handing` 的鍵就是它
+    /// 互斥鍵（`lock_key`）。`handing` 的鍵就是它
     key: String,
-    /// 名字鍵（經對照表換成 ASN 用的名字、小寫）：`inflight` 一起佔，見 `claim`
-    name_key: String,
+    /// 那位夥伴唯一一扇活視窗的現名；沒有、或不只一扇是 None
     raw: Option<String>,
 }
 
-/// 視窗身分的鍵：優先對話編號，沒有才用程序編號；兩個都沒有回 None（呼叫端退回名字鍵）
-fn identity_key(session_id: &str, pid: u32) -> Option<String> {
-    if !session_id.is_empty() {
-        Some(format!("s:{}", session_id.to_lowercase()))
-    } else if pid != 0 {
-        Some(format!("p:{pid}"))
-    } else {
-        None
-    }
+/// 沒帶夥伴代號、或代號格式不對的指令認不出是哪一位：它們彼此共用這一把互斥鍵
+const NO_PARTNER_KEY: &str = "no-partner";
+
+/// 指令欄位的夥伴代號換成互斥鍵（#2479）：鍵就是代號本身。`inflight`、`handing` 的鍵只從代號來，指令帶的名字不參與
+fn lock_key(partner_id: &str) -> String {
+    partner_id.parse::<PartnerId>().map_or_else(|_| NO_PARTNER_KEY.to_string(), |id| id.to_string())
 }
 
 impl PartnerOps {
@@ -570,56 +566,39 @@ impl PartnerOps {
         super::name_map::read_names(&self.names_arc()).clone()
     }
 
-    /// 「同一個視窗一次一件」與「換班等前任」共用的鍵：以「找到的視窗身分」為準（#2498 第 10 項）。
-    /// 找得到唯一一個活視窗：鍵是對話編號（`s:<編號>`），對話編號是空的才用程序編號（`p:<pid>`）。
-    /// 身分不受名字對照表影響：遠端改名、對照表換了之後，同一個視窗還是同一把鍵，第二件操作照樣被擋。
-    /// 找不到視窗（例如喚醒已關的夥伴）或同名的活視窗不只一個（身分不明）：退回名字鍵（`n:<名字>`，經對照表換成 ASN 用的名字、轉小寫），
-    /// 沒有視窗可以對，名字是唯一能用的東西；同名的多個視窗則寧可讓它們共用一把（操作本來就會因撞名被拒）。
-    /// `inflight` 另外把名字鍵也一起佔住（見 `claim`）：換班、重開這類會換掉視窗的操作，做到一半視窗身分變了，
-    /// 後來的人用名字叫到新視窗時，仍然要排在它後面。
-    /// `inflight`、`handing` 的鍵一律從這裡（或 `lock_key_of`）拿，不准自己 `to_lowercase()`（守門：`name_gate.rs` 的 G8）
-    fn window_ident(&self, name: &str) -> WindowIdent {
-        let name_key = self.name_key(name);
-        if let [(pid, sid, raw)] = self.live_hits(name).as_slice() {
-            if let Some(key) = identity_key(sid, *pid) {
-                return WindowIdent { key, name_key, raw: Some(raw.clone()) };
-            }
-        }
-        WindowIdent { key: name_key.clone(), name_key, raw: None }
+    /// 一筆指令的身分：互斥鍵照指令帶的夥伴代號（`lock_key`），現名取那位唯一一扇活視窗的（`partner_windows`）。
+    /// 名字與名字對照表都不參與：遠端改名、對照表換了、換班換掉視窗，同一位還是同一把鍵，第二件操作照樣被擋
+    fn window_ident(&self, partner_id: &str) -> WindowIdent {
+        let ids: Vec<PartnerId> = partner_id.parse().ok().into_iter().collect();
+        let raw = match self.partner_windows(&ids).as_slice() {
+            [w] => Some(w.raw.clone()),
+            _ => None,
+        };
+        WindowIdent { key: lock_key(partner_id), raw }
     }
 
-    /// 佔「這個視窗的操作位」：身分鍵與名字鍵，兩把任何一把已經有人佔著就搶不到（一把都不佔）；搶到兩把一起佔。
+    /// 佔這幾位的操作位：任何一把已經有人佔著就搶不到（一把都不佔）；搶到全部一起佔。
     /// 所有 `inflight` 的寫入都只在這裡（守門：`name_gate.rs` 的 G8）
-    fn claim(&self, id: &WindowIdent) -> bool {
+    fn claim(&self, keys: &[String]) -> bool {
         let mut held = self.inflight.lock().unwrap_or_else(|e| e.into_inner());
-        if held.contains(&id.key) || held.contains(&id.name_key) {
+        if keys.iter().any(|k| held.contains(k)) {
             return false;
         }
-        held.insert(id.key.clone());
-        held.insert(id.name_key.clone());
+        held.extend(keys.iter().cloned());
         true
     }
 
-    /// 放掉 `claim` 佔的兩把鍵（搶到的人做完一定要放；沒搶到的不能放）
-    fn release(&self, id: &WindowIdent) {
+    /// 放掉 `claim` 佔的鍵（搶到的人做完一定要放；沒搶到的不能放）
+    fn release(&self, keys: &[String]) {
         let mut held = self.inflight.lock().unwrap_or_else(|e| e.into_inner());
-        held.remove(&id.key);
-        held.remove(&id.name_key);
+        for k in keys {
+            held.remove(k);
+        }
     }
 
-    /// 已經拿到目標視窗（`switch::Target`）時的鍵：與 `window_ident` 對同一個視窗算出同一把
-    fn lock_key_of(&self, t: &switch::Target) -> String {
-        identity_key(&t.session_id, t.pid).unwrap_or_else(|| self.name_key(&t.name))
-    }
-
-    /// 退路用的名字鍵（唯一拿名字當鍵的地方）
-    fn name_key(&self, name: &str) -> String {
-        format!("n:{}", self.names().effective_of_raw(name).to_lowercase())
-    }
-
-    /// 搶這個視窗的操作位；結果是 `Turn::First` 時做完要 `release`
+    /// 搶這位夥伴的操作位；結果是 `Turn::First` 時做完要 `release`
     fn take_turn_with(&self, id: &WindowIdent, op: &str) -> Turn {
-        if self.claim(id) {
+        if self.claim(std::slice::from_ref(&id.key)) {
             Turn::First
         } else if self.close_allowed_during_handoff(op, &id.key) {
             Turn::CloseDuringHandoff
@@ -650,7 +629,7 @@ impl PartnerOps {
     }
 
     /// 活著的視窗裡，現名或 ASN 用的名字對得上 `name` 的：(pid, sessionId, 現名)。
-    /// 算視窗身分（`window_ident`）、分辨 pi 視窗、換班前查同名用；遠端操作找目標不用它（`find_target` 照夥伴代號）
+    /// 分辨 pi 視窗、換班前查同名用；遠端操作找目標與互斥鍵不用它（照夥伴代號）
     fn live_hits(&self, name: &str) -> Vec<(u32, String, String)> {
         let names = self.names();
         self.live_windows(|w| names.window_is(&w.raw, name)).into_iter().map(|w| (w.pid, w.session_id, w.raw)).collect()
@@ -684,8 +663,8 @@ impl PartnerOps {
     }
 
     /// 關閉（或移除）成功才記下視窗名字；失敗、其他動作都不記。
-    /// `raw`＝操作一開始（視窗還活著時）用同一套身分找到的視窗現名（#2498 第 10 項）：收發室存檔是用現名記的，
-    /// 手機傳來的 `op.name` 可能是 ASN 用的名字、或操作途中已經改過名；沒找到視窗才退回 `op.name`
+    /// `raw`＝操作一開始（視窗還活著時）照夥伴代號找到的視窗現名（`window_ident`）：收發室存檔是用現名記的，
+    /// 指令的 `op.name` 可能不是視窗現名、或操作途中已經改過名；沒找到視窗才退回 `op.name`
     pub(crate) fn note_closed(&self, op: &Op, r: &OpResult, raw: Option<&str>) {
         if r.status != "ok" || !(op.op == "close" || op.op == "remove") || op.name.is_empty() {
             return;
@@ -1171,11 +1150,11 @@ impl PartnerOps {
                     return;
                 }
             };
-            // 同一個視窗同時只處理一個操作（鍵是找到的視窗身分，改名、對照表換了都是同一把）。
+            // 同一位夥伴同時只處理一個操作（鍵是夥伴代號，改名、對照表換了都是同一把）。
             // 換班正在等前任寫交接時，本人按「關閉」放行（卡死的出口，#1908）；其他操作照舊一次一件。
-            // 視窗身分在這裡一次算好：做完（視窗可能已經關了）記關閉名字用的現名也從它來
+            // 身分在這裡一次算好：做完（視窗可能已經關了）記關閉名字用的現名也從它來
             // 找視窗（讀 sessions 檔與程序表）與搶位在同一步、不 await：拿到操作的順序就是搶位的順序
-            let id = me.window_ident(&op.name);
+            let id = me.window_ident(&op.partner_id);
             let turn = me.take_turn_with(&id, &op.op);
             if turn == Turn::Busy {
                 let r = failed("這個視窗正在處理上一個操作，請稍後再試");
@@ -1185,7 +1164,7 @@ impl PartnerOps {
             let (m2, o2) = (me.clone(), op.clone());
             let r = tokio::task::spawn_blocking(move || m2.execute(&o2)).await.unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
             if turn == Turn::First {
-                me.release(&id);
+                me.release(std::slice::from_ref(&id.key));
             }
             me.finish(&op, r, id.raw.as_deref()).await;
         });
@@ -1545,16 +1524,16 @@ impl PartnerOps {
         self.cmds.lock().unwrap().insert(job.mail_id.clone(), true);
     }
 
-    /// 等同一個視窗前面的操作做完（控制檔一次只放一筆），再寫控制檔、等外掛回報。回要寄給寄件人的內文
+    /// 等同一位夥伴前面的操作做完（控制檔一次只放一筆），再寫控制檔、等外掛回報。回要寄給寄件人的內文
     fn command_blocking(&self, job: &CommandJob, sid: &str) -> (bool, String) {
         let cmd = format!("/{}", job.command);
-        let id = self.window_ident(&job.window);
-        let got_turn = switch::wait_until(self.env.os(), self.env.mod_wait_ms(), 500, || self.claim(&id));
+        let keys = [job.partner.to_string()];
+        let got_turn = switch::wait_until(self.env.os(), self.env.mod_wait_ms(), 500, || self.claim(&keys));
         if !got_turn {
             return (false, format!("等了 {} 視窗還在忙，沒執行 {cmd}", wait_text(self.env.mod_wait_ms())));
         }
         let text = self.command_turn(job, sid, &cmd);
-        self.release(&id);
+        self.release(&keys);
         text
     }
 
@@ -2079,7 +2058,7 @@ impl PartnerOps {
         // 1. 請前任寫交接，等檔案出現且大小穩定
         // #1908：交接檔寫完之前不關舊視窗。請求送不進去、等不到、等的時候視窗被關了，都直接回報失敗，舊視窗原樣留著
         self.stage(op, "handoff");
-        let _handing = handoff_wait::HandingGuard::new(&self.handing, &self.lock_key_of(&t));
+        let _handing = handoff_wait::HandingGuard::new(&self.handing, &lock_key(&op.partner_id));
         if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(&path)) {
             self.log.line(&format!("partner_op handover: cannot ask {} to write handoff: {}", clean(&t.name, PARTNER_NAME_MAX), clean(&e, 120)));
             return failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）"));

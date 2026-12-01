@@ -11,14 +11,9 @@ const NOW: u64 = 1_800_000_000_000;
 
 // 測試用的入口放在這裡，不放進 partner_ops.rs：原始碼守門以檔案裡第一個 `#[cfg(test)]` 切出正式碼
 impl PartnerOps {
-    /// 視窗身分的鍵
-    fn lock_key(&self, name: &str) -> String {
-        self.window_ident(name).key
-    }
-
-    /// 直接用手機給的名字搶位
-    fn take_turn(&self, name: &str, op: &str) -> (String, Turn) {
-        let id = self.window_ident(name);
+    /// 照指令帶的夥伴代號搶位
+    fn take_turn(&self, partner_id: &str, op: &str) -> (String, Turn) {
+        let id = self.window_ident(partner_id);
         let turn = self.take_turn_with(&id, op);
         (id.key, turn)
     }
@@ -1270,7 +1265,7 @@ fn 換班接手_等待中收到本人按的關閉_等待收手_回報失敗_不�
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     let ops = r.ops.clone();
-    let key = r.ops.lock_key("目標");
+    let key = rig_partner(&r, "目標");
     let key2 = key.clone();
     let closed = Arc::new(Mutex::new(None::<OpResult>));
     let c2 = closed.clone();
@@ -1397,7 +1392,8 @@ fn 換班接手_等待中放行本人按關閉_換班結束後恢復一次一件
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     let ops = r.ops.clone();
-    let (k_target, k_other) = (r.ops.lock_key("目標"), r.ops.lock_key("別人"));
+    let ids = rig_partners(&r, &[(220, "目標"), (231, "別人")]);
+    let (k_target, k_other) = (ids[0].to_string(), ids[1].to_string());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let s2 = seen.clone();
     let told = r.env.told_path.clone();
@@ -1412,7 +1408,7 @@ fn 換班接手_等待中放行本人按關閉_換班結束後恢復一次一件
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert!(!seen.lock().unwrap().is_empty(), "等待期間至少輪詢過一次");
     assert!(seen.lock().unwrap().iter().all(|x| *x == (true, false, false)), "等待中只放行這個視窗的關閉：{:?}", seen.lock().unwrap());
-    assert!(!r.ops.close_allowed_during_handoff("close", &r.ops.lock_key("目標")), "換班結束後不再放行");
+    assert!(!r.ops.close_allowed_during_handoff("close", &ids[0].to_string()), "換班結束後不再放行");
 }
 
 #[test]

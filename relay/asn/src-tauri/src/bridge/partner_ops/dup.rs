@@ -29,13 +29,13 @@ impl PartnerOps {
 
     /// 關掉同名視窗中指定的那一個。回（成功與否, 給寄件人看的短句）
     pub(crate) fn close_dup(&self, same_name: &[PartnerId], name: &str, pid: u32) -> (bool, String) {
-        // 與一般操作、斜線指令同一把鎖：視窗身分相同就是同一把（#2498 第 10 項，鍵只經 window_ident／claim）
-        let id = self.window_ident(name);
-        if !self.claim(&id) {
+        // 與一般操作、斜線指令同一把鎖（鍵是夥伴代號）：同名的那幾位一起佔，任何一位正在忙就不做
+        let keys: Vec<String> = same_name.iter().map(PartnerId::to_string).collect();
+        if !self.claim(&keys) {
             return (false, "這個視窗正在處理上一個操作，請稍後再試".into());
         }
         let r = self.close_dup_turn(same_name, name, pid);
-        self.release(&id);
+        self.release(&keys);
         r
     }
 

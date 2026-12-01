@@ -195,7 +195,7 @@
    "relay/asn/src-tauri/src/bridge/handoff.rs": 1,
    "relay/asn/src-tauri/src/bridge/name_gate.rs": 2,
    "relay/asn/src-tauri/src/bridge/name_map.rs": 1,
-   "relay/asn/src-tauri/src/bridge/partner_ops/tests.rs": 27,
+   "relay/asn/src-tauri/src/bridge/partner_ops/tests.rs": 25,
    "relay/asn/src-tauri/src/bridge/roster.rs": 3,
    "relay/asn/src-tauri/src/bridge/tests.rs": 6,
    "relay/asn/src-tauri/src/bridge/tests/aegis_it.rs": 2,
