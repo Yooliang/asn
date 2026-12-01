@@ -319,8 +319,14 @@ impl Rig {
     }
 }
 
-/// 給 rig 接一份夥伴目錄，裡面有一位名叫 `shown` 的 Claude 視窗（往來記錄與交接檔照它的代號）；回代號
+/// 給 rig 接一份夥伴目錄，裡面有一位名叫 `shown` 的 Claude 視窗（220；往來記錄與交接檔照它的代號）；回代號
 fn rig_partner(r: &Rig, shown: &str) -> String {
+    rig_partners(r, &[(220, shown)])[0].to_string()
+}
+
+/// 給 rig 接一份夥伴目錄：`windows` 每一項（程序編號, 名字）是一位 Claude 視窗，程序建立時間用假作業系統記的那個（沒記就隨便給一個）。
+/// 依序回各位的代號
+fn rig_partners(r: &Rig, windows: &[(u32, &str)]) -> Vec<PartnerId> {
     use crate::bridge::core::DirectoryToken;
     use crate::partner::directory::PartnerDirectory;
     use crate::partner::id::SourceName;
@@ -329,10 +335,14 @@ fn rig_partner(r: &Rig, shown: &str) -> String {
     let directory = PartnerDirectory::new(&token);
     let generation = directory.claim_generation(&token);
     directory.load(&token, generation, r.tmp.path(), 1);
-    let seen = Observation { name: SourceName::from(shown.to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: None, process: Some(ProcRef(220, 1_000)), terminal: None, worker_id: None };
-    let id = directory.ingest(&token, generation, vec![seen], 10).unwrap()[0].to_string();
+    let created = |pid: u32| r.os().started.lock().unwrap().get(&pid).copied().unwrap_or(1_000);
+    let seen = windows
+        .iter()
+        .map(|&(pid, shown)| Observation { name: SourceName::from(shown.to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: None, process: Some(ProcRef(pid, created(pid))), terminal: None, worker_id: None })
+        .collect();
+    let ids = directory.ingest(&token, generation, seen, 10).unwrap();
     r.ops.set_directory(directory);
-    id
+    ids
 }
 
 fn mk_op(op: &str, extra: Value) -> Op {
@@ -1990,8 +2000,18 @@ fn _2493_重組參數時_遙控的值換成目前的名字() {
 // 信件來的 /指令（slash）
 // ================================================================================================
 
+/// 目錄裡沒有的代號
+fn nobody() -> PartnerId {
+    "p_00000000000000000000".parse().unwrap()
+}
+
 fn job(cmd: &str, args: &str) -> CommandJob {
-    CommandJob { mail_id: "mail-1".into(), window: "目標".into(), command: cmd.into(), args: args.into(), from_node: "T".into(), from_agent: "u:3cda66252c34".into(), sender: "擁有者（本人）".into(), reply_from: "T-收發室".into() }
+    CommandJob { mail_id: "mail-1".into(), partner: nobody(), window: "目標".into(), command: cmd.into(), args: args.into(), from_node: "T".into(), from_agent: "u:3cda66252c34".into(), sender: "擁有者（本人）".into(), reply_from: "T-收發室".into() }
+}
+
+/// 給「目標」(220) 的指令：順便接上認得它的夥伴目錄
+fn job_for_220(r: &Rig, cmd: &str, args: &str) -> CommandJob {
+    CommandJob { partner: rig_partners(r, &[(220, "目標")]).remove(0), ..job(cmd, args) }
 }
 
 /// 第 n 次輪詢時外掛回報 control
@@ -2012,7 +2032,8 @@ fn with_mod(r: &Rig) {
 fn 指令_有外掛_控制檔欄位_等閒置後成功_內文直接放外掛的輸出_保留換行() {
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
-    assert_eq!(r.ops.command_target("目標").as_deref(), Some("sid-220"));
+    let job = job_for_220(&r, "compact", "全部 重點");
+    assert_eq!(r.ops.command_target(&job.partner).as_deref(), Some("sid-220"));
     let (control, seen) = (r.control.clone(), Arc::new(Mutex::new(None::<Value>)));
     let (status, calls, seen2) = (r.status.clone(), Arc::new(AtomicUsize::new(0)), seen.clone());
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
@@ -2021,7 +2042,7 @@ fn 指令_有外掛_控制檔欄位_等閒置後成功_內文直接放外掛的�
             std::fs::write(status.join("sid-220.json"), json!({ "sessionId": "sid-220", "at": NOW, "state": "idle", "control": { "id": "mail-1", "ok": true, "detail": "第一行\n第二行\r\n第三行" } }).to_string()).unwrap();
         }
     }));
-    let (good, text) = r.ops.command_blocking(&job("compact", "全部 重點"), "sid-220");
+    let (good, text) = r.ops.command_blocking(&job, "sid-220");
     assert!(good);
     assert_eq!(text, "第一行\n第二行\n第三行", "內文直接放 detail、保留換行");
     let c = seen.lock().unwrap().clone().expect("等待期間控制檔在");
@@ -2039,11 +2060,11 @@ fn 指令_外掛沒輸出_回已執行_輸出超過_1500_字截斷() {
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
     reply_at(&r, 1, true, "");
-    assert_eq!(r.ops.command_blocking(&job("clear", ""), "sid-220"), (true, "已執行 /clear".to_string()));
+    assert_eq!(r.ops.command_blocking(&job_for_220(&r, "clear", ""), "sid-220"), (true, "已執行 /clear".to_string()));
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
     reply_at(&r, 1, true, &"字".repeat(1800));
-    let (_, t) = r.ops.command_blocking(&job("cost", ""), "sid-220");
+    let (_, t) = r.ops.command_blocking(&job_for_220(&r, "cost", ""), "sid-220");
     assert_eq!(t.chars().count(), 1500);
 }
 
@@ -2052,14 +2073,14 @@ fn 指令_外掛回失敗_回沒執行加原因() {
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
     reply_at(&r, 1, false, "不認得這個指令");
-    assert_eq!(r.ops.command_blocking(&job("zzz", ""), "sid-220"), (false, "沒執行 /zzz：不認得這個指令".to_string()));
+    assert_eq!(r.ops.command_blocking(&job_for_220(&r, "zzz", ""), "sid-220"), (false, "沒執行 /zzz：不認得這個指令".to_string()));
 }
 
 #[test]
 fn 指令_等到時間視窗還在忙_回逾時說明_並收掉控制檔() {
     let r = rig(Opt { mod_wait: 30, ..Opt::default() });
     with_mod(&r);
-    let (good, t) = r.ops.command_blocking(&job("compact", ""), "sid-220");
+    let (good, t) = r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-220");
     assert!(!good);
     assert_eq!(t, "等了 0 秒 視窗還在忙，沒執行 /compact");
     assert!(!r.control.join("sid-220.json").exists(), "逾時後外掛不能再補做");
@@ -2074,38 +2095,40 @@ fn 指令_外掛等待中沒了_回沒執行() {
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
         std::fs::write(status.join("sid-220.json"), json!({ "sessionId": "sid-220", "at": NOW, "detail": "已結束" }).to_string()).unwrap();
     }));
-    let (good, t) = r.ops.command_blocking(&job("compact", ""), "sid-220");
+    let (good, t) = r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-220");
     assert!(!good && t.contains("沒執行 /compact") && t.contains("沒有回應"), "{t}");
 }
 
 #[test]
 fn 指令_沒有外掛_過期_換成別人_收發室視窗_都不算有外掛() {
     let r = rig(Opt::default());
-    assert_eq!(r.ops.command_target("目標"), None, "沒有狀態檔");
+    let ids = rig_partners(&r, &[(220, "目標"), (240, "T-收發室")]);
+    let (me, mailbox) = (&ids[0], &ids[1]);
+    assert_eq!(r.ops.command_target(me), None, "沒有狀態檔");
     r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW - 3_600_000, "state": "idle" }));
-    assert_eq!(r.ops.command_target("目標").as_deref(), Some("sid-220"), "過期但視窗還活著：外掛只在狀態改變時寫檔，先試外掛");
+    assert_eq!(r.ops.command_target(me).as_deref(), Some("sid-220"), "過期但視窗還活著：外掛只在狀態改變時寫檔，先試外掛");
     r.os().alive.lock().unwrap().remove(&220);
-    assert_eq!(r.ops.command_target("目標"), None, "過期而且視窗程序已死");
+    assert_eq!(r.ops.command_target(me), None, "過期而且視窗程序已死");
     r.os().alive.lock().unwrap().insert(220);
     r.status_file("sid-220", json!({ "sessionId": "sid-999", "at": NOW, "state": "idle" }));
-    assert_eq!(r.ops.command_target("目標"), None, "sessionId 不符");
+    assert_eq!(r.ops.command_target(me), None, "sessionId 不符");
     r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW, "detail": "已結束" }));
-    assert_eq!(r.ops.command_target("目標"), None, "已結束");
-    assert_eq!(r.ops.command_target("幽靈"), None);
+    assert_eq!(r.ops.command_target(me), None, "已結束");
+    assert_eq!(r.ops.command_target(&nobody()), None, "目錄裡沒有這一位");
     write_session(&r.sessions, 240, "sid-240", "T-收發室", "idle", r.work.to_str().unwrap());
     r.os().alive.lock().unwrap().insert(240);
     r.os().table.lock().unwrap().push(p(240, 100, "claude.exe"));
     r.status_file("sid-240", json!({ "sessionId": "sid-240", "at": NOW, "state": "idle" }));
-    assert_eq!(r.ops.command_target("T-收發室"), None, "收發室視窗不收");
+    assert_eq!(r.ops.command_target(mailbox), None, "收發室視窗不收");
     r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW, "state": "idle" }));
-    assert_eq!(r.ops.command_target("目標").as_deref(), Some("sid-220"));
+    assert_eq!(r.ops.command_target(me).as_deref(), Some("sid-220"));
 }
 
 #[test]
 fn 指令_輪到時視窗已換掉_不寫控制檔() {
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
-    let (good, t) = r.ops.command_blocking(&job("compact", ""), "sid-OLD");
+    let (good, t) = r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-OLD");
     assert!(!good && t.contains("沒執行"), "{t}");
     assert!(!r.control.join("sid-220.json").exists() && !r.control.join("sid-OLD.json").exists());
 }
@@ -2213,11 +2236,12 @@ fn 過期_指令_外掛還活著就送_沒動靜短逾時回沒有回應() {
             std::fs::write(status.join("sid-220.json"), json!({ "sessionId": "sid-220", "at": NOW, "state": "idle", "control": { "id": "mail-1", "ok": true, "detail": "ok了" } }).to_string()).unwrap();
         }
     }));
-    assert_eq!(r.ops.command_blocking(&job("compact", ""), "sid-220"), (true, "ok了".to_string()));
+    assert_eq!(r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-220"), (true, "ok了".to_string()));
     let r = rig(Opt { mod_wait: 600_000, ..Opt::default() });
     stale_status(&r, "idle");
+    let job = job_for_220(&r, "compact", "");
     let t0 = std::time::Instant::now();
-    let (good, t) = r.ops.command_blocking(&job("compact", ""), "sid-220");
+    let (good, t) = r.ops.command_blocking(&job, "sid-220");
     assert!(!good && t.contains("沒有回應"), "{t}");
     assert!(t0.elapsed() < std::time::Duration::from_secs(5));
     assert!(!r.control.join("sid-220.json").exists());
@@ -2717,9 +2741,10 @@ fn 手開接回的視窗_指令目標找得到_同號程序不是_claude_就不�
     let r = rig(Opt::default());
     hand_resumed_220(&r);
     with_mod(&r);
-    assert_eq!(r.ops.command_target("目標").as_deref(), Some("sid-220"));
+    let me = rig_partners(&r, &[(220, "目標")]).remove(0);
+    assert_eq!(r.ops.command_target(&me).as_deref(), Some("sid-220"));
     reuse_220(&r);
-    assert_eq!(r.ops.command_target("目標"), None);
+    assert_eq!(r.ops.command_target(&me), None);
 }
 
 #[test]
@@ -2746,7 +2771,7 @@ fn 手開接回的視窗_同名視窗清單照常列出_仍依開啟時間排序
     r.os().table.lock().unwrap().push(p(240, 100, "claude.exe"));
     r.os().cmd.lock().unwrap().insert(240, "claude.exe --resume sid-220".into());
     // 220 的 startedAt（NOW-10 分鐘）比 240 的（1240）晚：排序仍照 startedAt，不因為換判活而改變
-    let w = r.ops.dup_windows("目標");
+    let w = r.ops.dup_windows(&rig_partners(&r, &[(220, "目標"), (240, "目標")]));
     assert_eq!(w.iter().map(|w| w.pid).collect::<Vec<_>>(), vec![240, 220], "{w:?}");
 }
 

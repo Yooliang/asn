@@ -3053,10 +3053,12 @@ mod slash_it {
     #[tokio::test]
     async fn 名單用_asn_用的名字_斜線指令找得到視窗_控制檔寫在它的對話編號() {
         let mut h = rig(10_000).await;
-        with_mod(&h, "sid-b");
+        // 下面查不到程序建立時間，夥伴目錄只剩對話編號可認這個視窗：要用目錄收的長度（8 字以上，真實的是 UUID）
+        const SID: &str = "sid-b-0001";
+        with_mod(&h, SID);
         // 走正式的名單路徑：視窗現名換成不合規的 my partner，存檔裡記過它的舊名 T-戊，開關打開後 refresh_roster 自己算出對照
-        std::fs::write(h.sessions.path().join("5000.json"), json!({"pid": 5000, "sessionId": "sid-b", "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100}).to_string()).unwrap();
-        h.core.test_seed_last_good("T-戊", "sid-b");
+        std::fs::write(h.sessions.path().join("5000.json"), json!({"pid": 5000, "sessionId": SID, "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100}).to_string()).unwrap();
+        h.core.test_seed_last_good("T-戊", SID);
         h.core.set_show_effective(true);
         // 這支要走「靠對話編號查舊名」那條路：查不到程序建立時間，就不算上一輪的同一個視窗
         h.core.set_created(Arc::new(|_| None));
@@ -3066,7 +3068,7 @@ mod slash_it {
         h.sink.said.lock().unwrap().clear();
         h.fr.put(owner(1, "/compact", "T-戊"));
         h.core.pull("test", T0).await;
-        assert!(until(|| control_file(&h, "sid-b").is_some()).await, "T-戊 找得到現名 T-乙 的視窗，寫了控制檔：{:?}", h.said());
+        assert!(until(|| control_file(&h, SID).is_some()).await, "T-戊 找得到現名 T-乙 的視窗，寫了控制檔：{:?}", h.said());
         assert!(h.said().is_empty(), "指令不當文字投遞：{:?}", h.said());
     }
 

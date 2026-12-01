@@ -5,34 +5,22 @@ use super::*;
 use crate::bridge::dup_session::{self, DupWin};
 
 impl PartnerOps {
-    /// 這個名字目前活著的互動式 Claude 視窗（殘檔、pid 被重用的不算），依開啟時間排序
-    pub(crate) fn dup_windows(&self, name: &str) -> Vec<DupWin> {
+    /// 同名的那幾位目前活著的互動式 Claude 視窗（殘檔、pid 被重用的不算），依開啟時間排序
+    pub(crate) fn dup_windows(&self, same_name: &[PartnerId]) -> Vec<DupWin> {
         let os = self.env.os();
         let table = os.processes();
-        // 與 core/dup.rs 的 claude_count 同一種判斷：現名或 ASN 用的名字對得上都算（3b-3）
-        let names = self.names();
-        let live: Vec<(u32, String, u64)> = console::read_sessions(&self.dirs.sessions)
-            .iter()
-            .filter(|s| s.get("name").and_then(Value::as_str).is_some_and(|raw| names.window_is(raw, name)))
-            .filter(|s| s.get("kind").and_then(Value::as_str).map(|k| k == "interactive").unwrap_or(true))
-            .filter(|s| self.session_live(s, &table))
-            .filter_map(|s| {
-                let pid = u32::try_from(s.get("pid").and_then(Value::as_u64)?).ok()?;
-                Some((pid, s.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string(), s.get("startedAt").and_then(Value::as_u64).unwrap_or(0)))
-            })
-            .filter(|(p, _, _)| *p != 0 && os.alive(*p))
-            .collect();
+        let live = self.partner_windows(same_name);
         if live.len() < 2 {
-            return live.into_iter().map(|(pid, session_id, started_ms)| DupWin { pid, session_id, started_ms, by_asn: false, remote: false }).collect();
+            return live.into_iter().map(|w| DupWin { pid: w.pid, session_id: w.session_id, started_ms: w.started_ms, by_asn: false, remote: false }).collect();
         }
         let mut out: Vec<DupWin> = live
             .into_iter()
-            .map(|(pid, session_id, started_ms)| DupWin {
-                pid,
-                session_id,
-                started_ms,
-                by_asn: switch::opened_by_asn(os, &table, pid),
-                remote: os.cmdline(pid).map(|l| dup_session::has_remote_control(&switch::parse_cmdline(&l))).unwrap_or(false),
+            .map(|w| DupWin {
+                by_asn: switch::opened_by_asn(os, &table, w.pid),
+                remote: os.cmdline(w.pid).map(|l| dup_session::has_remote_control(&switch::parse_cmdline(&l))).unwrap_or(false),
+                pid: w.pid,
+                session_id: w.session_id,
+                started_ms: w.started_ms,
             })
             .collect();
         out.sort_by_key(|w| (w.started_ms, w.pid));
@@ -40,19 +28,19 @@ impl PartnerOps {
     }
 
     /// 關掉同名視窗中指定的那一個。回（成功與否, 給寄件人看的短句）
-    pub(crate) fn close_dup(&self, name: &str, pid: u32) -> (bool, String) {
+    pub(crate) fn close_dup(&self, same_name: &[PartnerId], name: &str, pid: u32) -> (bool, String) {
         // 與一般操作、斜線指令同一把鎖：視窗身分相同就是同一把（#2498 第 10 項，鍵只經 window_ident／claim）
         let id = self.window_ident(name);
         if !self.claim(&id) {
             return (false, "這個視窗正在處理上一個操作，請稍後再試".into());
         }
-        let r = self.close_dup_turn(name, pid);
+        let r = self.close_dup_turn(same_name, name, pid);
         self.release(&id);
         r
     }
 
-    fn close_dup_turn(&self, name: &str, pid: u32) -> (bool, String) {
-        let wins = self.dup_windows(name);
+    fn close_dup_turn(&self, same_name: &[PartnerId], name: &str, pid: u32) -> (bool, String) {
+        let wins = self.dup_windows(same_name);
         if wins.len() < 2 {
             return (false, "已經只剩一個視窗了".into());
         }
@@ -77,12 +65,12 @@ impl PartnerOps {
     }
 
     /// 本人按了「關掉」：背景關（不擋收信），做完回信、寫往來記錄與 log、ack 原信
-    pub(crate) fn start_close_dup(self: &Arc<Self>, job: CommandJob, pid: u32) {
+    pub(crate) fn start_close_dup(self: &Arc<Self>, job: CommandJob, same_name: Vec<PartnerId>, pid: u32) {
         self.mark_job_started(&job.mail_id);
         let me = self.clone();
         tokio::spawn(async move {
             let (m2, name) = (me.clone(), job.window.clone());
-            let (good, text) = tokio::task::spawn_blocking(move || m2.close_dup(&name, pid)).await.unwrap_or_else(|e| (false, format!("沒關掉：背景工作失敗：{e}")));
+            let (good, text) = tokio::task::spawn_blocking(move || m2.close_dup(&same_name, &name, pid)).await.unwrap_or_else(|e| (false, format!("沒關掉：背景工作失敗：{e}")));
             me.finish_job(&job, good, &text).await;
         });
     }

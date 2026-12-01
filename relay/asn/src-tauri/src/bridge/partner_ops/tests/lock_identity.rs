@@ -113,7 +113,7 @@ fn 鍵_斜線指令與關掉重複視窗_成功與失敗都放掉鍵_排隊逾�
     assert!(!good);
     assert!(r.ops.inflight.lock().unwrap().is_empty(), "指令失敗也要放掉鍵");
     // 關掉重複視窗：找不到、只剩一個的失敗路徑也放掉
-    let (good, text) = r.ops.close_dup("目標", 220);
+    let (good, text) = r.ops.close_dup(&rig_partners(&r, &[(220, "目標")]), "目標", 220);
     assert!(!good && text.contains("只剩一個"), "{text}");
     assert!(r.ops.inflight.lock().unwrap().is_empty(), "close_dup 失敗也要放掉鍵");
 }

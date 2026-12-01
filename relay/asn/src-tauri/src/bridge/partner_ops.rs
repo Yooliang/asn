@@ -18,6 +18,7 @@
 use super::core::BridgeLog;
 use super::corrlog::{CorrLog, Dir, Entry};
 use crate::partner::id::PartnerId;
+use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::roster;
 use crate::bridge::name_gate::{is_compliant, same_name};
@@ -428,10 +429,21 @@ fn info_open_view(term_live: Option<bool>, in_mux: impl FnOnce() -> bool, by_anc
     }
 }
 
+/// 這台電腦上一扇活著的互動式 Claude 視窗（sessions 檔裡讀到的）
+struct LiveWin {
+    pid: u32,
+    session_id: String,
+    /// sessions 檔裡的現名：給保護名單與 `switch::resolve`
+    raw: String,
+    started_ms: u64,
+}
+
 /// 一封信裡的 /指令
 #[derive(Clone, Debug)]
 pub(crate) struct CommandJob {
     pub mail_id: String,
+    /// 指令給哪一位：執行前照它再確認一次視窗
+    pub partner: PartnerId,
     pub window: String,
     pub command: String,
     pub args: String,
@@ -610,24 +622,48 @@ impl PartnerOps {
         }
     }
 
-    /// 這台電腦活著的互動式 Claude 視窗裡，現名或 ASN 用的名字對得上 `name` 的：(pid, sessionId, 現名)。
-    /// 找目標（`find_target`、`command_target`）共用。
+    /// 這台電腦活著的互動式 Claude 視窗裡 `pick` 挑中的。
     /// 只用 sessions 檔找，現名一定是檔裡的值（不是手機傳來的字串）
-    fn live_hits(&self, name: &str) -> Vec<(u32, String, String)> {
+    fn live_windows(&self, pick: impl Fn(&LiveWin) -> bool) -> Vec<LiveWin> {
         let os = self.env.os();
         let table = os.processes();
-        let names = self.names();
         console::read_sessions(&self.dirs.sessions)
             .iter()
-            .filter(|s| s.get("name").and_then(Value::as_str).is_some_and(|raw| names.window_is(raw, name)))
             .filter(|s| s.get("kind").and_then(Value::as_str).map(|k| k == "interactive").unwrap_or(true))
-            .filter(|s| self.session_live(s, &table))
             .filter_map(|s| {
                 let pid = u32::try_from(s.get("pid").and_then(Value::as_u64)?).ok()?;
-                Some((pid, s.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string(), s.get("name").and_then(Value::as_str)?.to_string()))
+                let w = LiveWin {
+                    pid,
+                    session_id: s.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string(),
+                    raw: s.get("name").and_then(Value::as_str)?.to_string(),
+                    started_ms: s.get("startedAt").and_then(Value::as_u64).unwrap_or(0),
+                };
+                (pick(&w) && self.session_live(s, &table) && pid != 0 && os.alive(pid)).then_some(w)
             })
-            .filter(|(p, _, _)| *p != 0 && os.alive(*p))
             .collect()
+    }
+
+    /// 活著的視窗裡，現名或 ASN 用的名字對得上 `name` 的：(pid, sessionId, 現名)。
+    /// 找目標（`find_target`）與算視窗身分（`window_ident`）用
+    fn live_hits(&self, name: &str) -> Vec<(u32, String, String)> {
+        let names = self.names();
+        self.live_windows(|w| names.window_is(&w.raw, name)).into_iter().map(|w| (w.pid, w.session_id, w.raw)).collect()
+    }
+
+    /// 夥伴目錄裡這幾位現在開著的視窗：目錄記著程序的認程序（建立時間查得到時要是同一個程序），沒記程序的認對話編號。
+    /// 沒接目錄、認不得的代號一扇都不算
+    fn partner_windows(&self, ids: &[PartnerId]) -> Vec<LiveWin> {
+        let Some(directory) = self.directory.lock().unwrap().clone() else {
+            return Vec::new();
+        };
+        let wanted: Vec<Partner> = ids.iter().filter_map(|id| directory.get(id)).collect();
+        let os = self.env.os();
+        self.live_windows(|w| {
+            wanted.iter().any(|p| match p.process {
+                Some(ProcRef(pid, _)) => pid == w.pid && os.started_ms(pid).is_none_or(|at| directory.by_process(ProcRef(pid, at)).as_ref() == Some(&p.id)),
+                None => p.session.as_ref().is_some_and(|s| s.to_string() == w.session_id),
+            })
+        })
     }
 
     /// 這個名字（現名或 ASN 用的名字）現在有沒有活著的 Claude 視窗（只看程序活著，不看 kind／session_live，與舊的撞名檢查一致）。
@@ -1431,15 +1467,17 @@ impl PartnerOps {
 
     // ---- 信件來的 /指令 ---------------------------------------------------------------------------
 
-    /// 這個視窗現在能不能收 /指令：只有「名單上唯一一個活著的互動式 Claude 視窗，而且有有效的外掛狀態檔」才回它的 sessionId。
+    /// 這一位現在能不能收 /指令：只有「照夥伴目錄找得到唯一一個活著的互動式 Claude 視窗，而且有有效的外掛狀態檔」才回它的 sessionId。
     /// 收發室視窗與 ASN 自己的視窗一律不行。
-    pub(crate) fn command_target(&self, name: &str) -> Option<String> {
-        let hits = self.live_hits(name);
-        if hits.len() != 1 || (self.protect)(&hits[0].2, hits[0].0) || (self.protect)(name, hits[0].0) || (self.protect)(name, 0) {
+    pub(crate) fn command_target(&self, partner: &PartnerId) -> Option<String> {
+        let hits = self.partner_windows(std::slice::from_ref(partner));
+        let [w] = hits.as_slice() else {
+            return None;
+        };
+        if (self.protect)(&w.raw, w.pid) {
             return None;
         }
-        let sid = hits[0].1.clone();
-        self.mod_live(&sid, hits[0].0).map(|_| sid)
+        self.mod_live(&w.session_id, w.pid).map(|_| w.session_id.clone())
     }
 
     /// 這封信的 /指令處理到哪：None＝還沒開始；Some(false)＝進行中；Some(true)＝做完了
@@ -1499,7 +1537,7 @@ impl PartnerOps {
 
     fn command_turn(&self, job: &CommandJob, sid: &str, cmd: &str) -> (bool, String) {
         // 輪到的時候視窗還得是同一個、外掛還在
-        if self.command_target(&job.window).as_deref() != Some(sid) {
+        if self.command_target(&job.partner).as_deref() != Some(sid) {
             return (false, format!("沒執行 {cmd}：視窗已經關了、換了，或外掛沒有回報"));
         }
         let body = json!({ "id": job.mail_id, "op": "command", "command": job.command, "args": job.args, "at": self.env.now_ms() });

@@ -123,13 +123,13 @@ fn 換模型_用_asn_用的名字_找得到_重開的參數沒有手機傳來的
 }
 
 #[test]
-fn 斜線指令_用_asn_用的名字_找得到_回的是對話編號() {
+fn 斜線指令_照代號找視窗_和名字對照表無關_回的是對話編號() {
     let r = name_rig(Opt::default());
     r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW, "state": "idle" }));
-    assert_eq!(r.ops.command_target(ASN).as_deref(), Some("sid-220"));
-    assert_eq!(r.ops.command_target(RAW).as_deref(), Some("sid-220"));
+    let me = rig_partners(&r, &[(220, ASN)]).remove(0);
+    assert_eq!(r.ops.command_target(&me).as_deref(), Some("sid-220"), "名單上叫 ASN 用的名字、視窗現名不同");
     r.ops.set_names(NameMap::default());
-    assert_eq!(r.ops.command_target(ASN), None, "沒有對照表就找不到");
+    assert_eq!(r.ops.command_target(&me).as_deref(), Some("sid-220"), "沒有對照表照樣找得到");
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn 保護名單比的是視窗現名_手機給的名字也一併擋() {
     r.status_file("sid-240", json!({ "sessionId": "sid-240", "at": NOW, "state": "idle" }));
     r.ops.set_names(map_of(&[(ASN, RAW), ("T-丁", "T-收發室")]));
     assert_eq!(r.ops.find_target("T-丁").unwrap_err(), PROTECTED);
-    assert_eq!(r.ops.command_target("T-丁"), None);
+    assert_eq!(r.ops.command_target(&rig_partners(&r, &[(240, "T-丁")])[0]), None);
     assert_eq!(r.ops.find_target(ASN).unwrap().pid, 220, "別的視窗不受影響");
 }
 
@@ -227,21 +227,22 @@ fn 撞名_各個入口都看得到別人的_asn_用的名字() {
 }
 
 #[test]
-fn 同名視窗_dup_windows_與關掉其中一個_認得_asn_用的名字() {
+fn 同名視窗_現名不同的兩位_dup_windows_列得出_關得掉現名不合規的那一個() {
     let r = name_rig(Opt::default());
     let cwd = r.work.to_string_lossy().to_string();
-    // 240 現名剛好就是 T-甲（真實對照表不會同時出現這種情況，這裡只為驗兩種名字都算同名）
+    // 240 現名剛好就是 T-甲（真實對照表不會同時出現這種情況，這裡只為驗兩扇現名不同的視窗都列得出）
     write_session(&r.sessions, 240, "sid-220", ASN, "idle", &cwd);
     r.os().alive.lock().unwrap().extend([240, 241]);
     r.os().table.lock().unwrap().extend([p(240, 100, "claude.exe"), p(241, 240, "node.exe")]);
     r.os().cmd.lock().unwrap().insert(240, "claude.exe --resume sid-220".into());
-    let w = r.ops.dup_windows(ASN);
+    let ids = rig_partners(&r, &[(220, ASN), (240, ASN)]);
+    let w = r.ops.dup_windows(&ids);
     assert_eq!(w.iter().map(|w| w.pid).collect::<Vec<_>>(), vec![220, 240], "{w:?}");
     // 關掉現名不合規的那一個：交給 resolve 的是它的現名
-    let (good, text) = r.ops.close_dup(ASN, 220);
+    let (good, text) = r.ops.close_dup(&ids, ASN, 220);
     assert!(good, "{text}");
     assert!(r.terminated().contains(&220) && !r.terminated().contains(&240), "{:?}", r.terminated());
-    // 沒有對照表：只算現名
+    // 關掉之後只剩一扇，和對照表在不在無關
     r.ops.set_names(NameMap::default());
-    assert_eq!(r.ops.dup_windows(ASN).len(), 1);
+    assert_eq!(r.ops.dup_windows(&ids).len(), 1);
 }
