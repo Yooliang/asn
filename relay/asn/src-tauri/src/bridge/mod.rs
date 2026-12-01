@@ -10,6 +10,7 @@ pub mod engines;
 pub mod forward_gate;
 pub mod forward_selftest;
 pub mod handoff;
+pub mod keyless;
 pub mod known;
 pub mod launcher;
 pub mod compact;
@@ -198,6 +199,8 @@ pub struct Running {
     sys_alert_health: Arc<roster_health::SysAlertHealth>,
     /// 夥伴資料同步連續失敗的狀態（#2559）：主畫面橫幅從這裡讀（同一種機制）
     partner_health: Arc<roster_health::PartnerSyncHealth>,
+    /// 缺固定編號鍵的舊筆清單與整批移除的狀態（#2479）：主畫面橫幅從這裡讀
+    keyless: Arc<keyless::KeylessState>,
 }
 
 /// 主迴圈任務結束時（不管怎麼結束）把旗標設起來，給 [`Running::drain`] 等
@@ -380,6 +383,7 @@ pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, la
     let roster_health = core.roster_health();
     let sys_alert_health = core.sys_alert_health();
     let partner_health = core.partner_health();
+    let keyless = core.keyless_state();
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done_guard = LoopDone(loop_done.clone());
@@ -412,7 +416,7 @@ pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, la
         }
         None => log.line("no anon key: doorbell off, polling only"),
     }
-    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health })
+    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, keyless })
 }
 
 fn now() -> u64 {
@@ -525,6 +529,12 @@ pub struct Status {
     pub partner_sync_fail: bool,
     /// 按了「重試」、重新同步還在進行中
     pub partner_sync_retrying: bool,
+    /// 缺固定編號鍵、沒載入的內建通道舊筆（主畫面橫幅依這個顯示，#2479）。橋沒在跑＝兩份都空
+    pub keyless: engines::KeylessList,
+    /// 按了「移除全部舊筆」、橋還沒做完
+    pub keyless_removing: bool,
+    /// 上一次移除有沒成功的（原因在 log）
+    pub keyless_remove_fail: bool,
     pub error: Option<String>,
 }
 
@@ -575,7 +585,7 @@ impl Manager {
         let s = read_settings(&self.data_dir);
         let g = self.inner.lock().unwrap();
         let fetch = term_fetch_status();
-        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), error: g.error.clone() }
+        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
     }
 
     /// 主畫面橫幅的「重試」（#2504）：要求橋馬上重傳一次名單。橋沒在跑、或上一次重傳還沒做完就什麼都不做；
@@ -614,6 +624,19 @@ impl Manager {
                 Ok(self.status())
             }
             None => Err("收發信功能目前沒有在運作，沒辦法重試".into()),
+        }
+    }
+
+    /// 主畫面橫幅「舊的內建通道夥伴要重新建立」的「移除全部舊筆」（#2479）：要求橋在下一次定時檢查移除。
+    /// 橋沒在跑就回錯、上一次還沒做完就不多觸發；結果從 `status()` 看
+    pub fn remove_keyless(&self) -> Result<Status, String> {
+        let state = self.inner.lock().unwrap().running.as_ref().map(|r| r.keyless.clone());
+        match state {
+            Some(k) => {
+                let _ = k.act.request_retry(); // false＝上一次還在進行，不多觸發
+                Ok(self.status())
+            }
+            None => Err("收發信功能目前沒有在運作，沒辦法移除".into()),
         }
     }
 

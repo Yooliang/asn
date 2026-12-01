@@ -42,6 +42,9 @@ pub struct WorkerCfg {
     pub queue_max: usize,
     /// 接手別人（例如使用者在終端機開的 grok）的對話：載入指定的對話失敗時不准偷偷開新對話，直接回報失敗
     pub adopted: bool,
+    /// 這位內建通道夥伴的固定編號鍵（#2479）：新建夥伴時產生，重啟、改名沿用；設定或名冊裡沒寫就是空字串，不自動補，引擎也不載入。
+    /// 對話帳本靠它分辨「同一位」和「同名另開的另一位」
+    pub worker_id: String,
 }
 
 fn num(v: Option<&Value>, d: u64, min: u64) -> u64 {
@@ -154,6 +157,7 @@ pub fn normalize_worker(raw: &Value, work_dir: &Path, index: usize) -> Result<(W
         turn_max_ms: num(raw.get("turn_max_ms"), 1_800_000, 100),
         queue_max: num(raw.get("queue_max"), 10, 1) as usize,
         adopted: false,
+        worker_id: s("worker_id").unwrap_or_default(),
     };
     Ok((cfg, warnings))
 }
@@ -228,6 +232,21 @@ mod tests {
         // 沒寫 protocol＝agy-stream；沒寫 roster_engine＝acp
         let (w, _) = one(json!({"name": "G2", "engine": "acp", "command": "agy"})).unwrap();
         assert_eq!((w.protocol.as_str(), w.roster_engine.as_str()), ("agy-stream", "acp"));
+    }
+
+    #[test]
+    fn _2479_c2_固定編號照設定讀_沒寫就是空的() {
+        let base = json!({"name": "A", "engine": "acp", "command": "x", "protocol": "acp"});
+        let with = |v: Value| {
+            let mut raw = base.clone();
+            raw["worker_id"] = v;
+            one(raw).unwrap().0.worker_id
+        };
+        assert_eq!(with(json!("0123456789abcdef0123")), "0123456789abcdef0123");
+        assert_eq!(one(base.clone()).unwrap().0.worker_id, "", "沒寫就是空的，不從名字推");
+        for bad in [json!(""), json!("  "), json!(5), Value::Null] {
+            assert_eq!(with(bad.clone()), "", "{bad}");
+        }
     }
 
     #[test]

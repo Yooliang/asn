@@ -373,6 +373,32 @@ mod tests {
         assert_eq!(store.preamble_fp(&a), "", "帳本裡沒有這一筆（還沒有對話編號）就不記");
     }
 
+    /// #2479：同名另開的是另一位。固定編號鍵不符就不沿用對話與指紋；舊帳本沒有這欄，只對得上同樣沒有編號的設定
+    #[test]
+    fn _2479_c2_帳本固定編號不符就不沿用對話與指紋() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("acp-workers.json");
+        let keyed = |k: &str| WorkerCfg { worker_id: k.into(), ..cfg_of("x") };
+        let (old, fresh) = (keyed("k1"), keyed("k2"));
+        let read = |s: &Store, c: &WorkerCfg| (s.get(c), s.preamble_fp(c));
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let store = open(&file);
+        store.set(&old, "s1");
+        store.set_preamble_fp(&old, "fp1");
+        assert_eq!(read(&store, &old), pair("s1", "fp1"), "前提：原本那位接得回來");
+        assert_eq!(read(&store, &fresh), pair("", ""), "同名同指令、編號不同：不接");
+        store.set_preamble_fp(&fresh, "fp2");
+        assert_eq!(read(&open(&file), &old), pair("s1", "fp1"), "重開讀得回來，別人也蓋不掉它的指紋");
+        assert_eq!(read(&open(&file), &fresh), pair("", ""));
+        assert_eq!(read(&open(&file), &keyed("")), pair("", ""), "沒有編號的設定也不接有編號的帳");
+        store.set(&fresh, "s1");
+        assert_eq!(read(&store, &fresh), pair("s1", ""), "對話編號相同、換了一位：指紋不沿用");
+        std::fs::write(&file, r#"{"version":1,"workers":{"A":{"session_id":"s9","protocol":"acp","command":"x","preamble_fp":"fp9"}}}"#).unwrap();
+        let legacy = open(&file);
+        assert_eq!(read(&legacy, &keyed("")), pair("s9", "fp9"), "舊帳本配舊設定照舊");
+        assert_eq!(read(&legacy, &fresh), pair("", ""), "舊帳本不給新建的同名夥伴");
+    }
+
     #[test]
     fn 指紋_同一份說明同一個值_權限或文字變了就不同() {
         let (a, b) = (cfg_of("x"), cfg_of("x"));

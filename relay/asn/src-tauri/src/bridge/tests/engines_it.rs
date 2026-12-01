@@ -25,7 +25,7 @@ fn eenv(extra: &[(&str, &str)]) -> Vec<(String, String)> {
 fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
-        "name": name, "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
+        "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
         "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS"],
     });
     for (k, v) in extra.as_object().unwrap() {
@@ -1902,6 +1902,116 @@ async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_�
     h.put_pull(to_agent(2, "grok-接手-專案", "再來")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("[第4輪]"), "{}", h.bodies()[1]);
+}
+
+/// #2479：缺固定編號鍵的手寫工作者不載入、不上名單、不做夥伴同步；寄給它的信照一般「找不到」退回
+#[tokio::test]
+async fn _2479_c2_舊筆不上名單不做夥伴同步_寄給它的信走一般退信() {
+    let mut old = worker("舊的", "acp", json!({}));
+    old.as_object_mut().unwrap().remove("worker_id");
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old])), &[], "acp", &[]).await;
+    let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
+    assert_eq!(h.set.keyless(), engines::KeylessList { removable: vec![], config: vec!["舊的".to_string()] }, "前提：認得出這一筆");
+    h.put_pull(to_agent(1, "Gemini", "你好")).await;
+    h.wait("回覆", |h| h.fr.sent().len() == 1 && h.fr.acked() == vec![uid(1)]).await;
+    roster_now(&mut h).await;
+    assert_eq!(h.set.windows().iter().map(|w| w.name.clone()).collect::<Vec<_>>(), vec!["Gemini".to_string()], "沒有載入");
+    let roster = h.last_roster().to_string();
+    assert!(roster.contains("Gemini") && !roster.contains("舊的"), "{roster}");
+    let posts = h.fr.st.lock().unwrap().partner_posts.clone();
+    assert!(posts.iter().any(|p| p.to_string().contains("Gemini")), "前提：夥伴同步有送出：{posts:?}");
+    assert!(posts.iter().all(|p| !p.to_string().contains("舊的")), "{posts:?}");
+    h.put_pull(to_agent(2, "舊的", "在嗎")).await;
+    h.wait("退信", |h| h.fr.sent().len() == 2).await;
+    assert!(h.bodies()[1].contains("找不到名叫「舊的」的 session"), "{}", h.bodies()[1]);
+    h.wait("ack", |h| h.fr.acked() == vec![uid(1), uid(2)]).await;
+    assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), before, "設定檔不改寫");
+    h.set.stop();
+}
+
+/// #2479：舊筆清單由橋現讀放進共享狀態；畫面要求移除只在下一次定時檢查做一次，做完放開；有沒成功的亮旗標、記 log，再按可恢復；
+/// 橋沒在跑時回白話錯誤
+#[tokio::test]
+async fn _2479_c2_橋回報舊筆清單_移除要求只做一次_失敗亮旗標可再按() {
+    let h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
+    let file = h.work.path().join("acp-partners.json");
+    let rows = json!({ "version": 1, "partners": [{ "name": "開的舊", "profile": "grok", "cwd": "C:/p" }] }).to_string();
+    std::fs::write(&file, &rows).unwrap();
+    let state = h.core.keyless_state();
+    assert_eq!(*state.list.lock().unwrap(), engines::KeylessList::default(), "前提：還沒檢查");
+    h.core.keyless_tick();
+    assert_eq!(state.list.lock().unwrap().removable, vec!["開的舊".to_string()]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), rows, "沒人要求就不動檔案");
+    assert!(state.act.request_retry() && !state.act.request_retry(), "連按只收一次");
+    assert!(state.act.retrying());
+    h.core.keyless_tick();
+    assert!(!state.act.retrying() && !state.act.failing(), "做完放開按鈕");
+    assert!(state.list.lock().unwrap().removable.is_empty());
+    h.core.keyless_tick();
+    assert_eq!(h.core.log.count("keyless partners: removal requested"), 1, "要求只執行一次");
+    // 名冊讀不懂：旗標亮、原因進 log、按鈕放開
+    std::fs::write(&file, "{壞").unwrap();
+    assert!(state.act.request_retry());
+    h.core.keyless_tick();
+    assert!(state.act.failing() && !state.act.retrying());
+    assert_eq!(h.core.log.count("keyless partners: removal incomplete"), 1);
+    std::fs::write(&file, &rows).unwrap();
+    assert!(state.act.request_retry());
+    h.core.keyless_tick();
+    assert!(!state.act.failing() && state.list.lock().unwrap().removable.is_empty(), "再按就恢復");
+    h.set.stop();
+    let d = tempfile::tempdir().unwrap();
+    let stopped = crate::bridge::Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
+    let e = stopped.remove_keyless().unwrap_err();
+    assert!(e.contains("沒有在運作"), "{e}");
+}
+
+/// #2479：定時檢查本身就會帶出清單（不用另外呼叫）
+#[tokio::test]
+async fn _2479_c2_定時檢查帶出舊筆清單() {
+    let mut old = worker("舊的", "acp", json!({}));
+    old.as_object_mut().unwrap().remove("worker_id");
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old])), &[], "acp", &[]).await;
+    let state = h.core.keyless_state();
+    assert!(state.list.lock().unwrap().config.is_empty(), "前提：還沒檢查");
+    h.core.tick(now()).await;
+    assert_eq!(state.list.lock().unwrap().config, vec!["舊的".to_string()]);
+    h.set.stop();
+}
+
+/// #2479：固定編號鍵在接手時產生（不沿用底設定的），改名與重啟沿用，帳本記同一個；移除後再接手是新值
+#[tokio::test]
+async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再接手是新值() {
+    let state = tempfile::tempdir().unwrap();
+    std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
+    let st = state.path().display().to_string();
+    let mut base = grok_base();
+    base["worker_id"] = json!("base-key");
+    let mut h = eh(Some(json!([base])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
+    let admin = h.set.acp_admin().unwrap();
+    let cwd = h.work.path().join("專案");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let cwd = cwd.display().to_string();
+    let name = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap()["name"].as_str().unwrap().to_string();
+    wait_pid(&admin, &name, |_| true).await;
+    let id_of = |h: &EH| read_json(h, "acp-adopted.json")["adopted"][0]["worker_id"].as_str().unwrap_or_default().to_string();
+    let first = id_of(&h);
+    assert!(first.len() == 20 && first.chars().all(|c| c.is_ascii_hexdigit()), "{first}");
+    assert_eq!(read_json(&h, "acp-workers.json")["workers"][&name]["worker_id"], json!(first), "帳本記同一個");
+    rename_blocking(&admin, &name, "小葛").await.unwrap();
+    wait_pid(&admin, "小葛", |_| true).await;
+    assert_eq!(id_of(&h), first, "改名沿用");
+    assert_eq!(read_json(&h, "acp-workers.json")["workers"]["小葛"]["worker_id"], json!(first));
+    h.restart().await;
+    let admin = h.set.acp_admin().unwrap();
+    wait_pid(&admin, "小葛", |_| true).await;
+    assert_eq!(id_of(&h), first, "重啟不換");
+    assert_eq!(read_json(&h, "acp-workers.json")["workers"]["小葛"]["worker_id"], json!(first), "重啟建回來用名冊裡的，不是底設定的、也不是新的");
+    remove_blocking(&admin, "小葛").await.unwrap();
+    let again = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap();
+    assert_eq!(again["already"], json!(false));
+    assert_ne!(id_of(&h), first, "移除後再接手是新的一位");
+    h.set.stop();
 }
 
 /// #2351：升級前就接手的 Grok，帳本沒有開場說明的指紋；重開 ASN 接回同一段對話後，要重送一次開場說明（舊對話裡可能還寫著唯讀）
