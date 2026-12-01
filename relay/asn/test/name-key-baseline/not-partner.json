@@ -43,7 +43,6 @@
   {"rule":"R2","file":"tools/release/site_record_platforms.mjs","text":"j.name === 'android-upload'","count":1,"reason":"CI 工作名稱"},
   {"rule":"R2","file":"tools/release/verify_sig.mjs","text":"name !== expectedFileName","count":1,"reason":"簽章裡的檔名"},
   {"rule":"R2","file":"relay/asn/src-tauri/build.rs","text":"target != \"android\" && target != \"ios\"","count":2,"reason":"建置目標平台"},
-  {"rule":"R2","file":"relay/asn/src-tauri/src/bridge/corrlog.rs","text":"if p == target || !p.is_file()","count":1,"reason":"檔案路徑"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs","text":"name.eq_ignore_ascii_case(\"HOME","count":4,"reason":"環境變數名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs","text":"k.eq_ignore_ascii_case(name) && !v.is_empty()","count":1,"reason":"環境變數名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/envc.rs","text":"n.eq_ignore_ascii_case(name)","count":1,"reason":"環境變數名"},

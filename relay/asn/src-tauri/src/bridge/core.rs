@@ -1480,7 +1480,6 @@ impl Core {
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
-        self.share_partner_names();
         self.persist();
         // 收件人照代號認：目錄存檔還沒讀成、名單上沒有代號的時候，信與群組訊息先留著（不退回、不 ack）
         self.roster_ok = self.roster.iter().all(|w| w.partner_id.is_some());
@@ -1597,7 +1596,6 @@ impl Core {
                 self.note_partner_ok();
                 self.note_partner_dropped(roster::parse_dropped(&v));
                 self.apply_partner_answer(roster::parse_partner_answer(&v), now);
-                self.share_partner_names();
             }
             Err(e) if crate::relay::partner_sync_unsupported(&e) => {
                 self.partner_off = true;
@@ -1766,9 +1764,13 @@ impl Core {
     }
 
     /// 往來記錄：失敗只記 log，不影響轉交
-    fn corr_note(&self, name: &str, dir: Dir, from: &str, to: &str, id: &str, body: &str, attachments: &[String]) {
-        if let Err(e) = self.corr.append(name, &Entry { ts_ms: self.now, dir, from, to, id, body, attachments }) {
-            self.log.line(&format!("corr log failed window={name}: {e}"));
+    fn corr_note(&self, partner: Option<&PartnerId>, dir: Dir, from: &str, to: &str, id: &str, body: &str, attachments: &[String]) {
+        let Some(partner) = partner else {
+            self.log.line(&format!("corr log skipped id={id}: no partner for this entry"));
+            return;
+        };
+        if let Err(e) = self.corr.append(partner, &self.shown_of(partner), &Entry { ts_ms: self.now, dir, from, to, id, body, attachments }) {
+            self.log.line(&format!("corr log failed partner={partner}: {e}"));
         }
     }
     fn node_agent(node: &str, agent: &str) -> String {
@@ -1794,8 +1796,8 @@ impl Core {
         if self.is_respond(to) || matches!(self.engine_of(to).as_str(), "acp" | "aegis") {
             return text;
         }
-        let Some(w) = self.window(to) else { return text };
-        format!("{text}\n{}", self.corr.path_line(&w.name))
+        let Some(partner) = to else { return text };
+        format!("{text}\n{}", self.corr.path_line(partner))
     }
 
     fn deliver(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
@@ -2142,7 +2144,7 @@ impl Core {
                     self.fwd_items.insert(m.id.clone().into(), HeldItem { mail: m.clone(), raw: raw.clone(), received_at: late.unwrap_or(self.now) });
                 }
                 let names: Vec<String> = m.attachments.iter().map(|a| a.name.clone()).collect();
-                self.corr_note(&target, Dir::Received, &Self::node_agent(&m.from_node, &from_agent), &target, &m.id, &m.body, &names);
+                self.corr_note(Some(&to), Dir::Received, &Self::node_agent(&m.from_node, &from_agent), &target, &m.id, &m.body, &names);
                 if no_mod_notice && !self.is_respond(Some(&to)) {
                     self.send_back(&origin, NO_MOD_NOTICE, None, Some(false)).await;
                 }
@@ -2426,7 +2428,7 @@ impl Core {
         let o = Origin { id: lr.mail_id.clone(), from_node: lr.from_node.clone(), from_agent: lr.from_agent.clone() };
         let ok = self.send_back(&o, &format!("（收發室：這則回覆對不上特定來信，依最近一次交辦轉給你）\n{text}"), Some(from), expects).await;
         if ok {
-            self.corr_note(from, Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, text, &[]);
+            self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, text, &[]);
         }
         self.log.line(&format!("unmatched reply from {from} ({} chars) -> last requester {}/{} reply_to={} sent={ok}", text.chars().count(), lr.from_node, lr.from_agent, lr.mail_id));
     }
@@ -2445,7 +2447,7 @@ impl Core {
             Ok(r) => {
                 let nid = r.get("id").and_then(Value::as_str).unwrap_or("?");
                 self.log.line(&format!("new mail from {from} -> {}/{} id={nid} sent=true reply={}", h.to_node, h.to_agent.clone().unwrap_or_default(), h.reply.clone().unwrap_or_default()));
-                self.corr_note(from, Dir::Replied, from, &Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or("")), nid, &h.body, &[]);
+                self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or("")), nid, &h.body, &[]);
             }
             Err(e) => self.log.line(&format!("new mail from {from} -> {} failed: {e}", h.to_node)),
         }
@@ -2595,7 +2597,7 @@ impl Core {
             let posted = self.post_room_why(&r, &text).await;
             let ok = posted.is_ok();
             match &posted {
-                Ok(()) => self.corr_note(from, Dir::Replied, from, &format!("群組 {}", r.id), &o.id, &text, &[]),
+                Ok(()) => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &format!("群組 {}", r.id), &o.id, &text, &[]),
                 // 不能默默丟掉（#1135）：不自動重貼（後台沒有去重，可能貼兩次），只告訴人
                 Err(e) => self.tell_room_reply_failed(from, &o.id, e).await,
             }
@@ -2618,7 +2620,7 @@ impl Core {
             self.reply_fail.insert(o.id.clone().into());
         }
         match outcome {
-            outbox::ReplyOutcome::Sent => self.corr_note(from, Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, &text, &[]),
+            outbox::ReplyOutcome::Sent => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, &text, &[]),
             outbox::ReplyOutcome::Stored => {}
             outbox::ReplyOutcome::Failed => {
                 if !deferred && !self.is_engine_window(from) {
@@ -2930,7 +2932,7 @@ impl Core {
                 }
                 let names: Vec<String> = attach::normalize(msg.get("attachments")).iter().map(|a| a.name.clone()).collect();
                 let from = rooms::from_text(msg);
-                self.corr_note(&target, Dir::Received, &format!("群組 {room_name} {from}"), &target, &id, msg.get("body").and_then(Value::as_str).unwrap_or(""), &names);
+                self.corr_note(to.as_ref(), Dir::Received, &format!("群組 {room_name} {from}"), &target, &id, msg.get("body").and_then(Value::as_str).unwrap_or(""), &names);
                 if self.is_respond(to.as_ref()) {
                     self.on_sent(&id).await; // 交給自己的 worker＝已轉交，開始等回覆
                 }
@@ -3033,13 +3035,13 @@ impl Core {
         let p = self.pending[i].clone();
         if self.replied_directly(id) {
             self.remove(id);
-            self.corr_note(&p.target, Dir::Direct, &p.target, &Self::node_agent(&p.from_node, &p.from_agent), id, DIRECT_NOTE, &[]);
+            self.corr_note(p.target_id.as_ref(), Dir::Direct, &p.target, &Self::node_agent(&p.from_node, &p.from_agent), id, DIRECT_NOTE, &[]);
             self.log.line(&format!("reply wait over id={id}: {} replied directly (asn send --reply-to)", p.target));
             return;
         }
         if self.sent_to_sender(&p) {
             self.remove(id);
-            self.corr_note(&p.target, Dir::Direct, &p.target, &Self::node_agent(&p.from_node, &p.from_agent), id, DIRECT_NOTE, &[]);
+            self.corr_note(p.target_id.as_ref(), Dir::Direct, &p.target, &Self::node_agent(&p.from_node, &p.from_agent), id, DIRECT_NOTE, &[]);
             self.log.line(&format!("reply wait over id={id}: {} sent mail to {}/{} after forward", p.target, p.from_node, p.from_agent));
             return;
         }

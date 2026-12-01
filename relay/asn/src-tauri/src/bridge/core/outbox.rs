@@ -586,7 +586,7 @@ impl Core {
                 if let Err(e) = self.outbox.persist() {
                     self.log.line(&format!("reply outbox save failed: {e}"));
                 }
-                self.corr_note(&it.from_agent, Dir::Replied, &it.from_agent, &Self::node_agent(&it.to_node, &it.to_agent), &it.reply_to, &it.body, &[]);
+                self.corr_note(self.partner_seen(&it.from_agent).as_ref(), Dir::Replied, &it.from_agent, &Self::node_agent(&it.to_node, &it.to_agent), &it.reply_to, &it.body, &[]);
                 self.log.line(&format!("reply id={} resent from outbox client_id={} after {} attempt(s) ({} left)", it.reply_to, it.client_id, it.attempts, self.outbox.items.len()));
                 Resend::Done
             }

@@ -188,7 +188,6 @@
    "relay/asn/src-tauri/src/auth.rs": 2,
    "relay/asn/src-tauri/src/bridge/compact/tests.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/rename.rs": 1,
-   "relay/asn/src-tauri/src/bridge/corrlog.rs": 1,
    "relay/asn/src-tauri/src/bridge/engines/acp_admin.rs": 1,
    "relay/asn/src-tauri/src/bridge/engines/acp_sensitive/tests_form.rs": 1,
    "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs": 4,

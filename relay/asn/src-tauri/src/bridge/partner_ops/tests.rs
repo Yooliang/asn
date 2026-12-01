@@ -319,6 +319,22 @@ impl Rig {
     }
 }
 
+/// 給 rig 接一份夥伴目錄，裡面有一位名叫 `shown` 的 Claude 視窗（往來記錄與交接檔照它的代號）；回代號
+fn rig_partner(r: &Rig, shown: &str) -> String {
+    use crate::bridge::core::DirectoryToken;
+    use crate::partner::directory::PartnerDirectory;
+    use crate::partner::id::SourceName;
+    use crate::partner::record::{Engine, Observation, Presence, ProcRef};
+    let token = DirectoryToken::for_test();
+    let directory = PartnerDirectory::new(&token);
+    let generation = directory.claim_generation(&token);
+    directory.load(&token, generation, r.tmp.path(), 1);
+    let seen = Observation { name: SourceName::from(shown.to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: None, process: Some(ProcRef(220, 1_000)), terminal: None, worker_id: None };
+    let id = directory.ingest(&token, generation, vec![seen], 10).unwrap()[0].to_string();
+    r.ops.set_directory(directory);
+    id
+}
+
 fn mk_op(op: &str, extra: Value) -> Op {
     let mut v = json!({ "id": "op-1", "name": "目標", "op": op, "requested_by": "U1", "requested_by_label": "擁有者的手機", "created_at": "2026-10-22T10:00:00Z" });
     for (k, x) in extra.as_object().cloned().unwrap_or_default() {
@@ -1371,11 +1387,11 @@ fn 換班接手守門_交接檔路徑只在規範資料夾內_檔名只有安全
     assert_eq!(handoff_path(base, "p_0123456789abcdef0123", 0).unwrap().parent().unwrap().file_name().unwrap(), "p_0123456789abcdef0123");
     // 有夥伴 ID 時資料夾用夥伴 ID，不是視窗名
     let r = rig(Opt::default());
-    r.ops.set_partners(std::collections::BTreeMap::from([("目標".to_string(), "p_00000000000000000042".to_string())]));
+    let id = rig_partner(&r, "目標");
     let res = r.run("handover", json!({}));
     assert_eq!(res.status, "ok", "{}", res.detail);
     let told = r.env.told.lock().unwrap()[0].1.clone();
-    assert!(told.contains("p_00000000000000000042") && !told.contains("交接\\目標") && !told.contains("交接/目標"), "{told}");
+    assert!(told.contains(&id) && !told.contains("交接\\目標") && !told.contains("交接/目標"), "{told}");
 }
 
 
@@ -1386,6 +1402,7 @@ fn 換班接手守門_交接檔路徑只在規範資料夾內_檔名只有安全
 #[test]
 fn 規則6_log_與往來記錄_有誰下令_何時_做了什麼_結果() {
     let r = rig(Opt::default());
+    rig_partner(&r, "目標");
     let op = mk_op("rename", json!({ "new_name": "新名字" }));
     r.ops.record(&op, &ok("新視窗已出現", None));
     r.ops.record(&mk_op("close", json!({})), &failed("守門：這個程序不允許結束"));
@@ -1494,6 +1511,7 @@ async fn 輪詢_取走待辦_執行_回報結果_並寫紀錄() {
         json!({ "id": "a2", "name": "目標", "op": "close", "requested_by": "U1", "requested_by_label": "手機甲", "created_at": "t" }),
     ];
     let r = rig_with_server(Opt::default(), st.clone());
+    rig_partner(&r, "目標");
     r.ops.pull().await;
     let res = wait_results(&st, 2).await;
     assert_eq!(res.len(), 2, "{res:?}");

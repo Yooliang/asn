@@ -93,7 +93,7 @@ impl Core {
     /// 寄信位址入口：收件字（信上的代號、或寄信時寫的視窗名）換成名單上對得到的夥伴代號，照名單順序。
     /// 多於一位＝同名；目錄裡有、但現在不在名單上的（離線、卡在確認畫面）不算，回空清單
     pub(super) fn partners_at(&self, to_id: Option<&PartnerId>, address: &str) -> Vec<PartnerId> {
-        let hits = match self.identity.directory.resolve_address(to_id, address) {
+        let hits = match self.resolved(to_id, address) {
             Resolve::One(id) => vec![id],
             Resolve::Ambiguous(ids) => ids,
             Resolve::NotFound => Vec::new(),
@@ -104,6 +104,26 @@ impl Core {
     /// 同 [`Core::partners_at`]，同名時取名單上排在前面的那一位
     pub(super) fn partner_at(&self, address: &str) -> Option<PartnerId> {
         self.partners_at(None, address).into_iter().next()
+    }
+
+    fn resolved(&self, to_id: Option<&PartnerId>, address: &str) -> Resolve {
+        self.identity.directory.resolve_address(to_id, address)
+    }
+
+    /// 記帳用（往來記錄）：名單上對得到就是那位；視窗剛關掉、名單上沒有了，目錄裡恰好一位叫這個位址才算
+    pub(super) fn partner_seen(&self, address: &str) -> Option<PartnerId> {
+        self.partner_at(address).or_else(|| match self.resolved(None, address) {
+            Resolve::One(id) => Some(id),
+            _ => None,
+        })
+    }
+
+    /// 寫給人看的目前名字：名單上的優先，沒有就用目錄記的顯示名
+    pub(super) fn shown_of(&self, id: &PartnerId) -> String {
+        match self.window(Some(id)) {
+            Some(w) => w.name.clone(),
+            None => self.identity.directory.get(id).map(|p| p.display.to_string()).unwrap_or_default(),
+        }
     }
 
     /// 這個代號現在在名單上的那一列
@@ -176,15 +196,6 @@ impl Core {
             }
         }
         self.save_directory(now);
-    }
-
-    /// 名單認完人之後交給往來記錄與遠端操作（它們還以名字查代號）
-    pub(super) fn share_partner_names(&self) {
-        let names = self.partner_names();
-        self.corr.set_partners(names.clone());
-        if let Some(p) = &self.partner_ops {
-            p.set_partners(names);
-        }
     }
 
     /// 橋裡的狀態表與目錄裡的事件、寫檔

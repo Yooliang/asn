@@ -17,6 +17,7 @@
 
 use super::core::BridgeLog;
 use super::corrlog::{CorrLog, Dir, Entry};
+use crate::partner::id::PartnerId;
 use super::engines::acp_admin::AcpAdmin;
 use super::roster;
 use crate::bridge::name_gate::{is_compliant, same_name};
@@ -681,10 +682,6 @@ impl PartnerOps {
     }
 
     /// 後台回報的「視窗名 → 夥伴 ID」（往來記錄與交接檔資料夾都用它）
-    pub(crate) fn set_partners(&self, m: std::collections::BTreeMap<String, String>) {
-        self.corr.set_partners(m);
-    }
-
     /// 接上 ACP 工作者的管理入口（引擎載入後呼叫）
     pub(crate) fn set_acp(&self, a: Arc<dyn AcpAdmin>) {
         *self.acp.lock().unwrap() = Some(a);
@@ -1170,14 +1167,28 @@ impl PartnerOps {
         };
         let body = format!("下令：{who}（{}）\n動作：{what}\n結果：{label}{}", if op.created_at.is_empty() { "時間不明".to_string() } else { clean(&op.created_at, 40) }, if r.detail.is_empty() { String::new() } else { format!("，{}", clean(&r.detail, 200)) });
         let id = clean(&op.id, 40);
-        if let Err(e) = self.corr.append(&op.name, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &who, to: &op.name, id: &id, body: &body, attachments: &[] }) {
-            self.log.line(&format!("corr log failed window={}: {e}", clean(&op.name, PARTNER_NAME_MAX)));
-        }
+        self.corr_op(self.partner_of(&op.partner_id, &op.name), &op.name, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &who, to: &op.name, id: &id, body: &body, attachments: &[] });
     }
 
     // ---- 執行（會等待，放在背景執行緒）------------------------------------------------------------
 
     /// 接上收發橋的夥伴目錄
+    fn partner_of(&self, partner_id: &str, address: &str) -> Option<PartnerId> {
+        let directory = self.directory.lock().unwrap().clone()?;
+        addressed::recorded(&directory, partner_id, address)
+    }
+
+    /// 往來記錄寫到那位夥伴的檔；認不出是哪位就只記 log
+    fn corr_op(&self, partner: Option<PartnerId>, shown: &str, entry: &Entry) {
+        let Some(partner) = partner else {
+            self.log.line(&format!("corr log skipped id={}: no partner for this entry", entry.id));
+            return;
+        };
+        if let Err(e) = self.corr.append(&partner, shown, entry) {
+            self.log.line(&format!("corr log failed partner={partner}: {e}"));
+        }
+    }
+
     pub(crate) fn set_directory(&self, directory: crate::partner::directory::PartnerDirectory) {
         *self.directory.lock().unwrap() = Some(directory);
     }
@@ -1512,9 +1523,7 @@ impl PartnerOps {
 動作：/{}{}
 結果：{}
 {}", clean(&job.sender, 40), clean(&job.command, 64), if job.args.is_empty() { String::new() } else { format!(" {}", clean(&job.args, 200)) }, if ok_ { "成功" } else { "失敗" }, keep_text(result, COMMAND_DETAIL_MAX));
-        if let Err(e) = self.corr.append(&job.window, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &job.sender, to: &job.window, id: &clean(&job.mail_id, 40), body: &body, attachments: &[] }) {
-            self.log.line(&format!("corr log failed window={}: {e}", clean(&job.window, PARTNER_NAME_MAX)));
-        }
+        self.corr_op(self.partner_of("", &job.window), &job.window, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &job.sender, to: &job.window, id: &clean(&job.mail_id, 40), body: &body, attachments: &[] });
     }
 
     // ---- info ------------------------------------------------------------------------------------
@@ -1988,7 +1997,7 @@ impl PartnerOps {
             self.log.line(&format!("partner_op handover refused: window name is not valid, session={}", t.session_id));
             return failed(crate::launch::resume_name::NAME_RULE_TEXT);
         }
-        let key = self.corr.pid_of(&t.name).unwrap_or_else(|| t.name.clone());
+        let key = self.partner_of("", &t.name).map_or_else(|| t.name.clone(), |id| id.to_string());
         let Some(path) = handoff_path(&self.handoff_dir, &key, self.env.now_ms()) else {
             return failed("交接檔的位置不安全，已取消");
         };

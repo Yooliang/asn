@@ -38,7 +38,7 @@
    "relay/asn/src-tauri/src/bridge/engines/codex_state.rs": 8,
    "relay/asn/src-tauri/src/bridge/engines/golden.rs": 8,
    "relay/asn/src-tauri/src/bridge/engines/partner_queue.rs": 1,
-   "relay/asn/src-tauri/src/bridge/partner_ops.rs": 5,
+   "relay/asn/src-tauri/src/bridge/partner_ops.rs": 4,
    "relay/asn/src-tauri/src/bridge/partner_ops/compact.rs": 3,
    "relay/asn/src-tauri/src/bridge/partner_ops/handoff_wait.rs": 2,
    "relay/asn/src-tauri/src/cli/recv.rs": 1,
