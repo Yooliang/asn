@@ -148,18 +148,12 @@ impl super::console_resolve::ConsoleOs for RealConsoleOs {
     }
 }
 
-/// B2c：這個夥伴若開在共用終端服務（mux）裡，回對照表的終端編號。先照原本的方式找到程序，再看它是不是在 mux 底下、
-/// 而且是對照表記的那個 mux 裡同名的夥伴窗格；不是就照第 1 階段的做法（回 None）
+/// B2c：這個夥伴若開在共用終端服務（mux）裡，回對照表的終端編號。先照原本的方式找到程序，再照程序認它在哪一個夥伴窗格
+/// （#2479：不看視窗叫什麼、不比終端標題）；認不到就照第 1 階段的做法（回 None）
 #[cfg(windows)]
 fn mux_target(req: &PartnerConsoleReq) -> Option<(u32, String)> {
     let src = load_sources(req);
-    mux_target_in(
-        req,
-        &src,
-        &win::pid_alive,
-        &|pid| super::switch::mux_ancestor(&super::switch::winapi::process_table(), pid, &|p| crate::heartbeat::process_started_ms(p)),
-        &super::term::mux_partner_in,
-    )
+    mux_target_in(req, &src, &win::pid_alive, &|pid| super::term::mux_row_of_process(&super::switch::RealOs, pid))
 }
 
 /// 找主控台請求指的程序（H4b）：比 sessions 檔用入口換好的現名（`session_name()`）。
@@ -171,19 +165,16 @@ fn resolve_console_pid(req: &PartnerConsoleReq, src: &super::console_resolve::So
     resolve_pid(&ask, src, alive)
 }
 
-/// `mux_target` 的判斷本體（不碰系統，測試直接走這一支）：找程序用現名，比終端窗格標題仍用 `req.name`（ASN 用的名字）。
-/// `mux_of` 由程序往上找共用終端服務，`title_of` 用服務與名字找窗格編號
+/// `mux_target` 的判斷本體（不碰系統，測試直接走這一支）：找到程序之後，`row_of` 照程序回它所在的夥伴窗格編號
 #[cfg_attr(not(windows), allow(dead_code))]
 fn mux_target_in(
     req: &PartnerConsoleReq,
     src: &super::console_resolve::Sources,
     alive: &dyn Fn(u32) -> bool,
-    mux_of: &dyn Fn(u32) -> Option<(u32, u64)>,
-    title_of: &dyn Fn((u32, u64), &str) -> Option<String>,
+    row_of: &dyn Fn(u32) -> Option<String>,
 ) -> Option<(u32, String)> {
     let pid = resolve_console_pid(req, src, alive).ok()?;
-    let mux = mux_of(pid)?;
-    Some((pid, title_of(mux, &req.name)?))
+    Some((pid, row_of(pid)?))
 }
 
 /// 純邏輯：同名而且還活著的夥伴 pid。和 `partner_console_query` 同一個 `resolve_pid`，
@@ -819,15 +810,15 @@ mod tests {
         assert!(resolve_console_pid(&h4b_req(), &src, &|_| true).is_err(), "沒有現名就拿 ASN 用的名字去比 sessions：找不到");
     }
 
-    /// 比終端窗格標題用 ASN 用的名字（name），不能改拿現名去比
+    /// 共用終端窗格照程序認（#2479）：拿找到的那個程序去問窗格；找不到程序、或那個程序不在任何窗格裡都回沒有
     #[test]
-    fn h4b_主控台_比終端標題仍用_asn_名() {
+    fn _2479_主控台_共用終端窗格照程序認() {
         let src = h4b_src();
         let req = h4b_req().with_session_name(H4B_RAW.into());
-        let titled = mux_target_in(&req, &src, &|_| true, &|p| Some((p, 7)), &|mux, n| (n == "T-甲").then(|| format!("term-{}", mux.0)));
-        assert_eq!(titled, Some((5000, "term-5000".to_string())), "標題要用 ASN 用的名字去找");
-        let by_raw = mux_target_in(&req, &src, &|_| true, &|p| Some((p, 7)), &|_, n| (n == H4B_RAW).then(|| "term".to_string()));
-        assert_eq!(by_raw, None, "拿現名去比標題是錯的");
+        let row_of = |p: u32| (p == 5000).then(|| "term-5000".to_string());
+        assert_eq!(mux_target_in(&req, &src, &|_| true, &row_of), Some((5000, "term-5000".to_string())));
+        assert_eq!(mux_target_in(&req, &src, &|_| true, &|_| None), None, "不在共用終端的夥伴窗格裡");
+        assert_eq!(mux_target_in(&req, &src, &|_| false, &row_of), None, "程序已經不在");
     }
 
     /// 只在入口記現名：`mux_target`、`query_console` 兩處都要經 `resolve_console_pid`、不能各自組 Ask（拿掉任何一處會紅）

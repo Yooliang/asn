@@ -2211,50 +2211,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         !self.inner.lock().unwrap().crashed.is_empty()
     }
 
-    /// 這個 mux（程序編號＋建立時間）裡、名字是 `name` 的夥伴視窗（claude／window）的終端編號。同名不只一個就不猜；
-    /// mux 的編號與建立時間要跟開窗格時記的一樣（防止舊的列對到新的 mux）。沒開 mux 模式＝None
-    pub fn partner_in_mux(&self, mux: (u32, u64), name: &str) -> Option<String> {
-        if !self.use_mux {
-            return None;
-        }
-        let hits: Vec<(String, u64, PathBuf, Option<String>)> = {
-            let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| s.window.mux && !s.kind.is_empty() && s.window.gui_pid == mux.0 && s.window.started_ms == Some(mux.1) && partner_label(&s.id, &s.title) == Some(name)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.exit_nonce.clone())).collect()
-        };
-        if hits.is_empty() {
-            return None;
-        }
-        // 已經結束的窗格（Hold 留著的）不算同名夥伴：收掉並從對照表移除。讀不到畫面就當作還活著
-        let live = match self.dir() {
-            Ok(dir) => {
-                let w = self.wez(&dir);
-                let mut live = Vec::new();
-                for (id, pane, sock, nonce) in hits {
-                    if let Some(code) = w.pane_exit(&sock, pane, nonce.as_deref()) {
-                        let _ = w.kill_pane(&sock, pane);
-                        // 只記結束碼，行為不變：這條路在代關、換班流程裡被呼叫，接回可能把本人要關的開回來（#2578 S0）
-                        elog!("{}", super::mux_watch::partner_exit_line(&id, code, true));
-                        let removed = {
-                            let mut g = self.inner.lock().unwrap();
-                            let removed = doomed_rows(&g.sessions, |x| x == id);
-                            g.sessions.retain(|s| s.id != id);
-                            removed
-                        };
-                        log_rows_removed(&removed, "找同名夥伴時發現窗格裡的程式已經結束，收掉窗格");
-                        let _ = self.persist();
-                    } else {
-                        live.push(id);
-                    }
-                }
-                live
-            }
-            Err(_) => hits.into_iter().map(|h| h.0).collect(),
-        };
-        let mut it = live.into_iter();
-        let first = it.next()?;
-        it.next().is_none().then_some(first)
-    }
-
     /// 對照表裡的夥伴視窗（claude）列：有對話編號、有名字的才算。只讀，給工作管理員找「卡在接回中」的視窗
     pub fn partner_refs(&self) -> Vec<super::stuck_resume::PartnerRef> {
         let g = self.inner.lock().unwrap();
@@ -4596,8 +4552,7 @@ impl super::win_term::WinTermHost for LiveTerms {
     }
 }
 
-/// B2c：共用 mux 裡、名字是 `name` 的夥伴視窗的終端編號（mux＝名單上那個程序往上找到的 mux 的編號與建立時間）；沒有畫面的建置、測試＝None
-/// Linux：這個名字的夥伴在共用終端服務裡的終端編號（Windows 是先找程序、再找它底下的 mux，見 console 的 mux_target）
+/// Linux：這個名字的夥伴在共用終端服務裡的終端編號（Windows 是先找程序、再照程序認窗格，見 console 的 mux_target）；沒有畫面的建置、測試＝None
 #[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn mux_partner_named(name: &str) -> Option<String> {
     #[cfg(all(feature = "gui", not(test)))]
@@ -4607,18 +4562,6 @@ pub(crate) fn mux_partner_named(name: &str) -> Option<String> {
     #[cfg(not(all(feature = "gui", not(test))))]
     {
         let _ = name;
-        None
-    }
-}
-
-pub(crate) fn mux_partner_in(mux: (u32, u64), name: &str) -> Option<String> {
-    #[cfg(all(feature = "gui", not(test)))]
-    {
-        GLOBAL.get().and_then(|t| t.partner_in_mux(mux, name))
-    }
-    #[cfg(not(all(feature = "gui", not(test))))]
-    {
-        let _ = (mux, name);
         None
     }
 }
@@ -8161,7 +8104,6 @@ mod tests {
             assert_eq!(rig.svc.partner_term_state("T-甲"), crate::launch::term::term_state::TermStateInfo { state: TermState::Ok, reason: String::new() }, "終端狀態");
             assert_eq!(rig.svc.partner_term_state_for_info(key.as_ref()).state, TermState::Ok, "改標題之後終端鍵不變");
             assert_eq!(rig.svc.current_partner_ids("T-甲"), vec![id.clone()]);
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "T-甲"), Some(id.clone()));
             // 之後每輪冪等：標題已經是 ASN 用的名字，換算結果相同，Core 不會再呼叫
             assert_eq!(rig.svc.partner_title_names(), vec!["T-甲".to_string()]);
             assert_eq!(asn_of("T-甲"), "T-甲");
@@ -8557,6 +8499,11 @@ mod tests {
         }
 
         /// 同一份對照表檔、同一組假執行器，另起一個服務（等於 ASN 重啟）
+        /// 對照表現行的列裡有沒有這個終端編號
+        fn has_row(svc: &TermService<FakeRunner, FakeFs>, id: &str) -> bool {
+            svc.inner.lock().unwrap().sessions.iter().any(|s| s.id == id)
+        }
+
         fn restarted(rig: &Rig, mux_on: bool) -> TermService<FakeRunner, FakeFs> {
             let mut svc = TermService::fixed(
                 WezTermDir { gui: Some("W/wezterm-gui.exe".into()), cli: "W/wezterm.exe".into() },
@@ -8633,7 +8580,7 @@ mod tests {
             svc2.reclaim().unwrap();
             assert!(svc2.list().is_empty());
             assert_eq!(rig.runner.args().len(), before, "不下 cli，不碰舊夥伴");
-            assert_eq!(svc2.partner_in_mux((42, 1000), &old), None, "這次切不到前景");
+            assert!(!has_row(&svc2, &old), "舊列不在這次現行的表裡：切不到前景");
             let new = svc2.start("agy", &rig.cwd, &rig.config).unwrap();
             assert_ne!(new, old);
             let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
@@ -9025,7 +8972,7 @@ mod tests {
             assert_eq!(rig.runner.killed(), vec![42], "只結束看畫面的那個程序");
             assert!(!rig.runner.killed().contains(&MUX_PID));
             assert_eq!(kill_panes(&rig.runner), 0, "窗格照常跑");
-            assert!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙").is_some(), "對照表的列還在");
+            assert!(has_row(&rig.svc, &id), "對照表的列還在");
             assert!(!rig.svc.viewing(&id));
             // 沒有畫面時的背景什麼都不做
             rig.svc.unview(&id).unwrap();
@@ -9127,7 +9074,7 @@ mod tests {
             assert!(e.contains("重新啟動過"), "{e}");
             assert!(view_spawns(&rig.runner).is_empty());
             assert!(rig.svc.list().is_empty());
-            assert!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙").is_none(), "舊的列也移除了");
+            assert!(!has_row(&rig.svc, &id), "舊的列也移除了");
         }
 
         #[test]
@@ -9136,7 +9083,7 @@ mod tests {
             let (id, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(None)).unwrap();
             assert!(rig.svc.view(&id).is_err());
             assert!(view_spawns(&rig.runner).is_empty());
-            assert!(rig.svc.partner_in_mux((42, 1000), "小乙").is_none(), "第 1 階段的視窗沒有共用終端可以找");
+            assert!(rig.svc.inner.lock().unwrap().sessions.iter().all(|s| !s.window.mux), "第 1 階段的視窗不是共用終端的窗格");
         }
 
         #[test]
@@ -9169,7 +9116,7 @@ mod tests {
             assert_eq!(kills.len(), 1);
             assert_eq!(kills[0].0, ["cli", "--no-auto-start", "kill-pane", "--pane-id", "9"]);
             assert_eq!(rig.runner.killed(), vec![42], "只收看畫面的 GUI，絕不 kill_tree mux");
-            assert!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙").is_none(), "對照表的列移除了");
+            assert!(!has_row(&rig.svc, &id), "對照表的列移除了");
             assert!(!rig.svc.viewing(&id));
             let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
             assert!(v["terms"].as_array().unwrap().is_empty());
@@ -9243,7 +9190,7 @@ mod tests {
                 other => panic!("應該是「程式自己結束」，不是登記失敗：{other:?}"),
             }
             assert_eq!(kill_panes(&rig.runner), 1, "死窗格要收掉");
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), None, "沒有留下對照表的列");
+            assert!(rig.svc.inner.lock().unwrap().sessions.is_empty(), "沒有留下對照表的列");
         }
 
         /// 夥伴程式自己一開就結束的真實畫面：Codex 0.153.4 找不到名字時自己印的錯誤句＋包裝殼的結束訊息與標記，結束碼 1
@@ -9374,7 +9321,7 @@ mod tests {
             let o = snap(&rig.svc).unwrap();
             assert!(o.partners.is_empty(), "已結束的不算夥伴：中斷時不會被接回");
             assert_eq!(kill_panes(&rig.runner), 1, "收掉 Hold 留著的窗格");
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), None);
+            assert!(!has_row(&rig.svc, &id), "收掉的列不在現行的表裡");
             let stored = std::fs::read_to_string(&rig.store).unwrap();
             assert!(!stored.contains(NONCE), "對照表存檔也拿掉了（編號 {id}）：{stored}");
             assert!(snap(&rig.svc).unwrap().partners.is_empty());
@@ -9403,21 +9350,21 @@ mod tests {
             svc2.set_hold_config(true); // 開關開著才認領夥伴視窗的列
             svc2.reclaim().unwrap();
             assert_eq!(svc2.take_exited(), ["小乙"]);
-            assert!(svc2.partner_in_mux((MUX_PID, 1000), "小乙").is_none(), "沒有認領");
+            assert!(svc2.inner.lock().unwrap().sessions.is_empty(), "沒有認領");
         }
 
         #[test]
         fn 重開認領_窗格還活著或只是找不到_不算自己結束() {
             fix_nonce();
             let (rig, _) = mux_rig();
-            open_partner(&rig);
-            // 實際的分頁標題會帶夥伴名字（認領後用它找夥伴）
+            let id = open_partner(&rig);
+            // 實際的分頁標題會帶夥伴名字
             *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "ASN:1 小乙", 9, 0);
             let mut svc2 = restarted(&rig, true);
             svc2.set_hold_config(true);
             svc2.reclaim().unwrap();
             assert!(svc2.take_exited().is_empty(), "還活著");
-            assert!(svc2.partner_in_mux((MUX_PID, 1000), "小乙").is_some(), "有認領到，不是被擱著");
+            assert!(has_row(&svc2, &id), "有認領到，不是被擱著");
             *rig.runner.inner.list_json.borrow_mut() = "[]".into();
             let mut svc3 = restarted(&rig, true);
             svc3.set_hold_config(true);
@@ -9639,7 +9586,7 @@ mod tests {
             *rig.runner.inner.screen.borrow_mut() = "[asn-exit guess 1]\n[asn-exit n0nce2 1]\n".into();
             let id = open_partner(&rig);
             assert_eq!(kill_panes(&rig.runner), 0);
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), Some(id));
+            assert!(has_row(&rig.svc, &id), "列還在");
         }
 
         #[test]
@@ -9648,7 +9595,7 @@ mod tests {
             let (rig, _) = mux_rig();
             let id = open_partner(&rig);
             assert_eq!(kill_panes(&rig.runner), 0);
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), Some(id));
+            assert!(has_row(&rig.svc, &id), "列還在");
             assert!(rig.runner.inner.sleeps.borrow().iter().all(|d| d.as_millis() <= 500) && rig.runner.inner.sleeps.borrow().len() <= 10);
         }
 
@@ -9713,45 +9660,6 @@ mod tests {
             let a = &clean[0].0;
             let i = a.iter().position(|x| x == "--").unwrap();
             assert_eq!(a[i + 1], "pi");
-        }
-
-        #[test]
-        fn 同名一活一死_認到活的_死的收掉並移除() {
-            fix_nonce();
-            let (rig, _) = mux_rig();
-            let first = open_partner(&rig);
-            let second = open_partner(&rig);
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), None, "兩個都活著：不猜");
-            // 之後第一個的畫面變成已結束，第二個還活著（依序讀畫面）
-            *rig.runner.inner.screens.borrow_mut() = vec![DEAD_SCREEN.into(), String::new()];
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), Some(second.clone()));
-            assert_eq!(kill_panes(&rig.runner), 1);
-            // 死的已從對照表移除
-            *rig.runner.inner.screens.borrow_mut() = vec![];
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), Some(second));
-            let _ = first;
-        }
-
-        #[test]
-        fn 只剩一個死窗格_不算夥伴() {
-            fix_nonce();
-            let (rig, _) = mux_rig();
-            let _ = open_partner(&rig);
-            *rig.runner.inner.screens.borrow_mut() = vec![DEAD_SCREEN.into()];
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), None);
-        }
-
-        #[test]
-        fn 沒有暗號的舊窗格_判斷不出結束_當作活著_不讀畫面() {
-            fix_nonce();
-            let (rig, _) = mux_rig();
-            let id = open_partner(&rig);
-            // 把對照表那一列的暗號拿掉（0.2.0 先前開的窗格）
-            rig.svc.inner.lock().unwrap().sessions.iter_mut().for_each(|s| s.exit_nonce = None);
-            *rig.runner.inner.screens.borrow_mut() = vec![DEAD_SCREEN.into()];
-            let before = count_sub(&rig.runner, "get-text");
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), Some(id));
-            assert_eq!(count_sub(&rig.runner, "get-text"), before, "沒有暗號就不讀畫面");
         }
 
         #[test]
@@ -10378,22 +10286,6 @@ mod tests {
             let rig = make(default_profiles(), vec![]);
             rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(None)).unwrap();
             assert!(!rig.svc.partner_in_service("小乙"), "第 1 階段自己的視窗不在共用終端服務裡");
-        }
-
-        #[test]
-        fn 依名字找夥伴窗格_mux_要對得上_同名不猜() {
-            let (rig, _) = mux_rig();
-            let id = open_partner(&rig);
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), Some(id.clone()));
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小甲"), None);
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 777), "小乙"), None, "mux 的建立時間不同＝不是開窗格時那一個");
-            assert_eq!(rig.svc.partner_in_mux((4001, 1000), "小乙"), None);
-            // 終端面板開的（沒有名字、沒有 kind）不算
-            rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), Some(id));
-            // 同名兩個：不猜
-            open_partner(&rig);
-            assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), None);
         }
 
         #[test]

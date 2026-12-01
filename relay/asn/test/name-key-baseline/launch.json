@@ -18,7 +18,7 @@
    "relay/asn/src-tauri/src/launch/stuck_notice.rs": 1,
    "relay/asn/src-tauri/src/launch/switch.rs": 2,
    "relay/asn/src-tauri/src/launch/taskmgr.rs": 1,
-   "relay/asn/src-tauri/src/launch/term.rs": 5,
+   "relay/asn/src-tauri/src/launch/term.rs": 4,
    "relay/asn/src-tauri/src/launch/term_state.rs": 2
   },
   "R3": {
@@ -73,7 +73,7 @@
    "relay/asn/src-tauri/src/launch/subagents.rs": 1,
    "relay/asn/src-tauri/src/launch/switch.rs": 5,
    "relay/asn/src-tauri/src/launch/tasks.rs": 1,
-   "relay/asn/src-tauri/src/launch/term.rs": 31,
+   "relay/asn/src-tauri/src/launch/term.rs": 29,
    "relay/asn/src-tauri/src/launch/term_restart_real.rs": 1,
    "relay/asn/src-tauri/src/launch/term_state.rs": 1,
    "relay/asn/src-tauri/src/launch/wezterm.rs": 1

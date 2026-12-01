@@ -213,18 +213,6 @@ fn _2578_同一位仍活著_不接回也不通知() {
 }
 
 #[test]
-fn _2578_找同名夥伴時收到當掉的窗格_只記結束碼_行為不變() {
-    fix_nonce();
-    let (rig, _) = mux_rig();
-    open_partner(&rig);
-    *rig.runner.inner.screen.borrow_mut() = dead_screen(CRASH);
-    assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "小乙"), None);
-    assert_eq!(kill_panes(&rig.runner), 1);
-    assert!(rig.svc.take_exited().is_empty());
-    assert!(rig.svc.take_crashed().is_empty(), "代關、換班流程會走這條：不交給接回");
-}
-
-#[test]
 fn _2578_接線_啟動收空服務看當掉名單_監看每輪取走() {
     assert!(collect_at_start(true, true, false, false), "對照：沒有當掉照舊收");
     assert!(!collect_at_start(true, true, false, true));

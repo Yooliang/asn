@@ -612,7 +612,7 @@ pub(crate) fn asn_wez_of(os: &dyn Os, table: &[Proc], pid: u32) -> Option<u32> {
 pub(crate) const MUX_SERVER: &str = "wezterm-mux-server.exe";
 
 /// B2c：這個程序往上 8 層內的 wezterm-mux-server（編號, 現在的建立時間）；查不到建立時間＝None。
-/// 這只說「它在某個 mux 底下」；是不是 ASN 開窗格時記的那個 mux，由對照表（term::partner_in_mux）核對編號＋建立時間
+/// 這只說「它在某個 mux 底下」；是不是 ASN 開窗格時記的那個 mux，由呼叫端拿對照表記的編號＋建立時間核對（stuck_resume 的 `anchored`）
 pub(crate) fn mux_ancestor(table: &[Proc], pid: u32, started: &dyn Fn(u32) -> Option<u64>) -> Option<(u32, u64)> {
     let mux = ancestors(table, pid).into_iter().take(8).find(|a| table.iter().any(|p| p.pid == *a && p.name == MUX_SERVER))?;
     Some((mux, started(mux)?))

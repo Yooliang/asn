@@ -68,7 +68,6 @@ const POINTS = {
   'term.rs open_staged sessions.retain': { count: 1, need: viaHelper },
   'term.rs open_mux sessions.retain': { count: 1, need: viaHelper },
   'term.rs stop_p sessions.retain': { count: 1, need: viaHelper },
-  'term.rs partner_in_mux sessions.retain': { count: 1, need: viaHelper },
   'term.rs verify_mux sessions.retain': { count: 1, need: viaHelper },
   'term.rs verify_window sessions.retain': { count: 1, need: viaHelper },
   'term.rs stop_p adopted.retain': {
@@ -162,8 +161,8 @@ function eachLogLine(change) {
   return n
 }
 
-// 7 處經共用寫法、共用寫法本身 1 行、接手窗格 2 行、原本就有的 2 行、認回與重試 4 行
-const LOG_LINES = 16
+// 6 處經共用寫法、共用寫法本身 1 行、接手窗格 2 行、原本就有的 2 行、認回與重試 4 行
+const LOG_LINES = 15
 
 test('#2578 還原驗證：任何一行紀錄拿掉就紅', () => {
   assert.equal(eachLogLine(() => ''), LOG_LINES)
