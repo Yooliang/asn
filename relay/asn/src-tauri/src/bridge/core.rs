@@ -379,8 +379,8 @@ pub struct Core {
     roster_warned: bool,
     /// 後台回應 `dropped` 列出、已經講過的名字
     roster_dropped_told: HashSet<String>,
-    /// 名單上傳前自己扣下（名字太長、沒舊名、後台從沒認得）、已經講過的名字（#2544）
-    roster_withheld_told: HashSet<String>,
+    /// 名單上傳前自己扣下（名字太長、沒舊名、後台從沒認得）、已經講過的：哪位夥伴 → 講過的名字（#2544、#2479）
+    roster_withheld_told: HashMap<name_notice::ToldKey, String>,
     /// 已記過 log 的「上傳時被截斷的欄位」（欄位＋視窗名）
     roster_clip_told: HashSet<String>,
     /// 名單上傳從什麼時候開始連續失敗（毫秒）、是否已告訴使用者
@@ -619,16 +619,16 @@ pub struct Core {
     self_pull_told: HashSet<String>,
     /// #2475：上一輪每個 Claude 視窗（程序編號＋建立時間）的名字，下一輪重掃正本時比對有沒有改名（見 core/rename.rs）
     rename_prev: Vec<rename::Seen>,
-    /// 改名被擋下、已經告訴過本人的（舊名, 新名）：同一組只說一次
-    rename_told: std::collections::BTreeSet<(String, String)>,
+    /// 改名被擋下、已經告訴過本人的：哪位夥伴 → 講過的（舊名, 新名），同一組只說一次
+    rename_told: HashMap<name_notice::ToldKey, (String, String)>,
     /// 夥伴改名後同步終端對照表的出口（正式＝launch::term::relabel_partner；測試換成會記錄的假函式）
     relabel: Arc<dyn Fn(&str, &str) -> crate::launch::term::Relabel + Send + Sync>,
     /// #2498 H2：終端對照表裡夥伴列標題上的名字（標題對齊用；正式＝launch::term::partner_title_names；測試換成假的）
     title_names: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
-    /// #2498：開著時被改成不合 ASN 命名規則的名字，已經講過的（原名）；視窗不在了或名字改好才忘掉
-    name_rule_told: HashSet<String>,
-    /// #2498：終端清單沒跟上改名（被拒）、已經講過的（舊名, 新名）
-    relabel_told: std::collections::BTreeSet<(String, String)>,
+    /// #2498：開著時被改成不合 ASN 命名規則的名字，已經講過的：哪位夥伴 → 原名；視窗不在了或名字改好才忘掉
+    name_rule_told: HashMap<name_notice::ToldKey, String>,
+    /// #2498：終端清單沒跟上改名（被拒）、已經講過的：哪位夥伴 → （舊名, 新名）
+    relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     /// #2479：上次交給終端服務認列的那一份與時間
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64),
     /// 把認到的代號記到終端對照表（正式＝全域終端服務；測試換成假的）
@@ -703,7 +703,7 @@ impl Core {
         outbox.apply_tomb(now, &mut outbox_logs);
         let corr = CorrLog::new(cfg.handoff_dir.clone());
         let mut c = Core {
-            cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_withheld_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_health: Arc::default(), sys_alert: Default::default(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
+            cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_withheld_told: Default::default(), roster_clip_told: HashSet::new(), name_rule_told: Default::default(), relabel_told: Default::default(),roster_health: Arc::default(), sys_alert: Default::default(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: HashMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_gen: 0, name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
             identity: identity::Identity::new(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), keyless: Default::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: HashMap::new(), dup_held: HashMap::new(),

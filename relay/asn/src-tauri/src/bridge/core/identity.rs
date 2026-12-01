@@ -37,6 +37,11 @@ impl Identity {
         let id = id?;
         (self.synced && !self.doubtful).then(|| self.directory.confirmed(id))
     }
+
+    /// 這一輪發的代號下一輪就換（沒有任何可認鍵的視窗），不能拿來記跨輪的事
+    pub(super) fn is_fleeting(&self, id: &PartnerId) -> bool {
+        self.fleeting.contains(id)
+    }
 }
 
 impl Core {
@@ -211,6 +216,9 @@ impl Core {
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {
                 p.target_id = Some(to.clone());
             }
+        }
+        for (from, to) in &changed {
+            self.rekey_told(from, to);
         }
         self.save_directory(now);
     }

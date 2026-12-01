@@ -8,13 +8,58 @@
 //!    存檔讀不到或壞檔時不猜，一律照傳。
 //!
 //! 通知出口與 `roster_notice` 同一支（bridge.log 一行＋桌面版 ui.log＋視窗提醒），畫面只顯示名字前 20 字，log 不寫名字原文。
+//!
+//! 「這件事講過沒」的記錄鍵是夥伴代號（[`ToldKey`]），值是講過的那段內容：同一段不重講，內容變了才再講（#2479）。
 use super::roster_notice::show_name;
 use super::*;
 use crate::bridge::name_gate;
 use crate::launch::term::Relabel;
 use crate::names::PARTNER_NAME_MAX;
 
+/// 「講過沒」的記錄鍵
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) enum ToldKey {
+    Partner(PartnerId),
+    /// 認不出是哪位（名單上沒有這個程序、還沒發代號、或發的代號下一輪就換）時，退回記程序編號
+    Window(u32),
+}
+
+/// 記下「對 `key` 講過 `said`」；回傳先前記的是不是同一段（是＝不用再講）。
+/// 認不出代號時記在程序編號 `pid` 底下的，認出來之後搬到代號底下，不重講
+pub(super) fn told_before<V: Clone + PartialEq>(told: &mut HashMap<ToldKey, V>, key: ToldKey, pid: u32, said: V) -> bool {
+    let by_pid = told.remove(&ToldKey::Window(pid));
+    told.insert(key, said.clone()).or(by_pid) == Some(said)
+}
+
+fn move_told<V>(told: &mut HashMap<ToldKey, V>, from: &ToldKey, to: &ToldKey) {
+    if let Some(v) = told.remove(from) {
+        told.insert(to.clone(), v);
+    }
+}
+
 impl Core {
+    /// 名單上這一列的記錄鍵
+    pub(super) fn key_of(&self, w: &Window) -> ToldKey {
+        match w.partner_id.as_ref().filter(|id| !self.identity.is_fleeting(id)) {
+            Some(id) => ToldKey::Partner(id.clone()),
+            None => ToldKey::Window(w.pid),
+        }
+    }
+
+    /// 這個程序（Claude 視窗）的記錄鍵。改名偵測跑在認人之前，這時名單是上一輪的（同一個程序）
+    pub(super) fn told_key(&self, pid: u32) -> ToldKey {
+        self.roster.iter().find(|w| w.pid == pid && w.engine == "claude").map_or(ToldKey::Window(pid), |w| self.key_of(w))
+    }
+
+    /// 夥伴代號換號（後台併號、不收）時，講過的記錄跟著換，不重講
+    pub(super) fn rekey_told(&mut self, from: &PartnerId, to: &PartnerId) {
+        let (a, b) = (ToldKey::Partner(from.clone()), ToldKey::Partner(to.clone()));
+        move_told(&mut self.roster_withheld_told, &a, &b);
+        move_told(&mut self.name_rule_told, &a, &b);
+        move_told(&mut self.rename_told, &a, &b);
+        move_told(&mut self.relabel_told, &a, &b);
+    }
+
     /// 這個視窗（程序編號＋建立時間）最後一個合規的名字：先看上一輪記的（同一個視窗），沒有再查認得的夥伴存檔（同對話最新一列）
     pub(super) fn prior_good(&self, pid: u32, created: Option<u64>, session: Option<&str>) -> Option<String> {
         let same_window = self.rename_prev.iter().find(|p| p.pid == pid && p.created.is_some() && p.created == created);
@@ -28,7 +73,8 @@ impl Core {
     /// （畫面一則、那個視窗一則）；不再符合（改好了、視窗不在了）的忘掉，之後再壞可再講。log 只寫名字前 20 字與字數
     pub(super) fn roster_withheld_names(&mut self) -> HashSet<String> {
         let created = self.created.clone();
-        let mut out: HashSet<String> = HashSet::new();
+        // 這一輪要扣下的：（名單上的名字, 程序編號）
+        let mut held: Vec<(String, u32)> = Vec::new();
         // 判斷看視窗現名（名字太長是現名的事、舊名才是退路）；回傳的集合用名單上的名字（ASN 用的名字，關著時就是現名），
         // 和 `refresh_roster` 的上傳過濾比的是同一種名字（#2498 H1／B8）
         for w in self.claude_roster.iter().filter(|w| w.engine == "claude") {
@@ -36,29 +82,35 @@ impl Core {
             let good = self.prior_good(w.pid, created(w.pid), Some(sid));
             let id = self.roster.iter().find(|r| r.session_id.as_deref() == Some(sid)).and_then(|r| r.partner_id.as_ref());
             if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.identity.backend_knew(id)) {
-                out.insert(self.effective_of_raw(&w.name));
+                held.push((self.effective_of_raw(&w.name), w.pid));
             }
         }
-        self.roster_withheld_told.retain(|n| out.contains(n));
-        let mut fresh: Vec<String> = out.iter().filter(|n| self.roster_withheld_told.insert((*n).clone())).cloned().collect();
-        fresh.sort();
+        held.sort();
         let max = roster::ROSTER_NAME_MAX;
-        for name in fresh {
-            self.log.line(&format!("roster entry withheld before upload: len={} shown={:?} (over backend limit, no usable old name, backend never knew this session)", name.chars().count(), show_name(&name)));
-            self.tell_user(&format!("[ASN] 夥伴「{}」的名字太長（超過 {max} 字），改名之前其他設備看不到它；請在那個視窗用 /rename 改短。", show_name(&name)));
-            // 集合裡已經是名單上的名字（ASN 用的名字），照它認到是哪位
-            let to = self.partner_at(&name);
+        let mut still: HashSet<ToldKey> = HashSet::new();
+        for (shown, pid) in &held {
+            let key = self.told_key(*pid);
+            still.insert(key.clone());
+            if told_before(&mut self.roster_withheld_told, key, *pid, shown.clone()) {
+                continue;
+            }
+            self.log.line(&format!("roster entry withheld before upload: len={} shown={:?} (over backend limit, no usable old name, backend never knew this session)", shown.chars().count(), show_name(shown)));
+            self.tell_user(&format!("[ASN] 夥伴「{}」的名字太長（超過 {max} 字），改名之前其他設備看不到它；請在那個視窗用 /rename 改短。", show_name(shown)));
+            let to = self.partner_of_pid(*pid);
             self.tell_window(to.as_ref(), &format!("（收發室）你這個視窗的名字太長（超過 {max} 字），改名之前其他設備看不到你；請在這個視窗用 /rename 改短。（這是系統通知，不用回覆。）"));
         }
-        out
+        // 不再符合的忘掉
+        self.roster_withheld_told.retain(|k, _| still.contains(k));
+        held.into_iter().map(|(shown, _)| shown).collect()
     }
 
-    /// 開著時名字被改成 `new`：不合 ASN 命名規則就當下講一次（同一個名字只講一次）
+    /// 開著時名字被改成 `new`：不合 ASN 命名規則就當下講一次（同一位夥伴同一個名字只講一次）
     pub(super) fn note_bad_rename(&mut self, pid: u32, new: &str) {
         if name_gate::is_compliant(new) {
             return;
         }
-        if !self.name_rule_told.insert(new.to_string()) {
+        let key = self.told_key(pid);
+        if told_before(&mut self.name_rule_told, key, pid, new.to_string()) {
             return;
         }
         self.log.line(&format!("window renamed to a name outside the ASN rule: len={} shown={:?}", new.chars().count(), show_name(new)));
@@ -69,11 +121,12 @@ impl Core {
 
     /// 名字改好（或視窗不在了）的就忘掉，之後再被改壞可再講
     pub(super) fn forget_fixed_names(&mut self) {
-        let present: HashSet<&str> = self.claude_roster.iter().map(|w| w.name.as_str()).collect();
-        self.name_rule_told.retain(|n| present.contains(n.as_str()));
+        let current: HashMap<ToldKey, &str> = self.claude_roster.iter().map(|w| (self.told_key(w.pid), w.name.as_str())).collect();
+        // 比的是講過的那段內容還在不在那個視窗上
+        self.name_rule_told.retain(|k, said| current.get(k).is_some_and(|text| *text == said.as_str()));
     }
 
-    /// 改名時終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log，同一組（舊名, 新名）對使用者與那個視窗講一次
+    /// 改名時終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log，同一位夥伴同一組（舊名, 新名）對使用者與那個視窗講一次
     pub(super) fn note_relabel_result(&mut self, pid: u32, old: &str, new: &str, result: &Relabel) {
         let Relabel::Rejected(why) = result else { return };
         self.log.line(&format!("relabel rejected: {} -> {}: {why}", show_name(old), show_name(new)));
@@ -82,7 +135,8 @@ impl Core {
         if !name_gate::is_compliant(new) {
             return;
         }
-        if !self.relabel_told.insert((old.to_string(), new.to_string())) {
+        let key = self.told_key(pid);
+        if told_before(&mut self.relabel_told, key, pid, (old.to_string(), new.to_string())) {
             return;
         }
         self.tell_user(&format!("[ASN] 夥伴「{}」改名之後，終端清單沒有跟著改：{why}。", show_name(new)));

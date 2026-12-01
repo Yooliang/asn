@@ -8,9 +8,9 @@
 //! 「同一個視窗」＝程序編號和程序建立時間都相同（編號會被別的程序重用，不能只看編號）。
 //! 同一個視窗換了對話（/clear、接續別段，sessionId 變了）：只看名字——名字變了就當成改名、名字沒變就不動
 //! （終端那一列、known 那一列跟的是視窗，不是對話；對話編號變了由 known 的事實每輪重記，認回查不到舊對話會退回存檔標題）。
+use super::name_notice::{told_before, ToldKey};
 use super::*;
 use crate::launch::term::Relabel;
-use std::collections::BTreeSet;
 
 /// 這一輪沒在名單裡的視窗，最多記住這麼久（毫秒）；期間它回來而且名字變了，仍能比對出改名
 pub(super) const ABSENT_KEEP_MS: u64 = 600_000;
@@ -145,9 +145,9 @@ impl Core {
             self.note_bad_rename(ch.pid, &ch.new);
         }
         self.forget_fixed_names();
-        // 已經不在被擋狀態的組合忘掉（之後同一組再被擋要再說一次）
-        let still: BTreeSet<(String, String)> = changes.iter().filter(|c| matches!(c.verdict, Verdict::Collision | Verdict::Chained)).map(|c| (c.old.clone(), c.new.clone())).collect();
-        self.rename_told.retain(|k| still.contains(k));
+        // 已經不在被擋狀態的視窗忘掉（之後再被擋要再說一次）
+        let still: HashSet<ToldKey> = changes.iter().filter(|c| matches!(c.verdict, Verdict::Collision | Verdict::Chained)).map(|c| self.told_key(c.pid)).collect();
+        self.rename_told.retain(|k, _| still.contains(k));
         let (next, gone) = next_prev(&self.rename_prev, &cur, &changes, now);
         for g in &gone {
             self.log.line(&format!("rename watch: window pid={} ({}) is not in this round's roster (session file unreadable, empty name, or it ended); copies left alone", g.pid, g.name));
@@ -210,8 +210,12 @@ impl Core {
             }
             let result = self.relabel_titles(&title, &asn).await;
             if let Relabel::Rejected(why) = &result {
-                // 標題規則比 ASN 的名字規則寬，合規名一定過；理論上才會走到這裡。不通知，同一組只記一行 log
-                if self.relabel_told.insert((title.clone(), asn.clone())) {
+                // 標題規則比 ASN 的名字規則寬，合規名一定過；理論上才會走到這裡。不通知，同一位夥伴同一組只記一行 log；
+                // 認不出是哪位的照記 log、不記帳
+                let said = (title.clone(), asn.clone());
+                let key = self.window(self.partner_at(&asn).as_ref()).map(|w| self.key_of(w));
+                let again = key.is_some_and(|k| self.relabel_told.insert(k, said.clone()) == Some(said));
+                if !again {
                     self.log.line(&format!("term titles not aligned: {} -> {}: {why}", super::roster_notice::show_name(&title), super::roster_notice::show_name(&asn)));
                 }
             } else if let Relabel::Done { rows } = result {
@@ -245,7 +249,8 @@ impl Core {
     }
 
     fn rename_blocked(&mut self, ch: &Change, cur: &[Seen]) {
-        if !self.rename_told.insert((ch.old.clone(), ch.new.clone())) {
+        let key = self.told_key(ch.pid);
+        if told_before(&mut self.rename_told, key, ch.pid, (ch.old.clone(), ch.new.clone())) {
             return;
         }
         let why = if ch.verdict == Verdict::Collision { "another window already uses the new name" } else { "the new name was another window's name last round (swap or chained rename)" };
