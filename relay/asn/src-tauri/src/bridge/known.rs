@@ -9,7 +9,7 @@
 use super::name_gate::is_compliant;
 use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -84,10 +84,10 @@ pub struct Known {
     facts: HashMap<PartnerId, WindowFacts>,
     /// 這份名單是哪一次開機記的（毫秒時間）
     boot_ms: Option<u64>,
-    /// 後台記的「已封存」夥伴 → 顯示名（終端服務中斷的接回名單目前還照名字排除）。只含我們認得或看得到的。
+    /// 後台記的「已封存」夥伴。只含我們認得或看得到的。
     /// 封存的視窗可能還開著、每輪名單都看得到，所以光 forget 不夠：touch／set_facts 看到這裡有的代號一律不記，
-    /// 重開機後接回也要排除（見 launch::auto_resume::pick）
-    archived: HashMap<PartnerId, String>,
+    /// 重開機後與終端服務中斷後接回也要排除（見 launch::auto_resume）
+    archived: HashSet<PartnerId>,
 }
 
 impl Known {
@@ -128,10 +128,10 @@ impl Known {
         k.boot_ms = v.get("boot_ms").and_then(Value::as_u64);
         k.archived = v
             .get("archived")
-            .and_then(Value::as_object)
+            .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(|(code, shown)| Some((code.parse::<PartnerId>().ok()?, shown.as_str().unwrap_or("").to_string())))
+            .filter_map(|code| code.as_str()?.parse::<PartnerId>().ok())
             .take(MAX_PARTNERS)
             .collect();
         k
@@ -150,13 +150,13 @@ impl Known {
     fn absorb(&mut self, old: Known) {
         self.disk = old.disk;
         self.boot_ms = self.boot_ms.or(old.boot_ms);
-        for (id, shown) in old.archived {
+        for id in old.archived {
             if !self.rows.contains_key(&id) {
-                self.archived.entry(id).or_insert(shown);
+                self.archived.insert(id);
             }
         }
         for (id, row) in old.rows {
-            if !self.archived.contains_key(&id) {
+            if !self.archived.contains(&id) {
                 self.rows.entry(id).or_insert(row);
             }
         }
@@ -173,11 +173,7 @@ impl Known {
 
     /// 看到這一位（時間更新不算要存檔：只有新的一位、顯示名或引擎變了才存，避免每次更新名單都寫檔）
     pub fn touch(&mut self, id: &PartnerId, shown: &str, engine: &str, now: u64) {
-        if let Some(kept) = self.archived.get_mut(id) {
-            if kept.as_str() != shown {
-                *kept = shown.to_string();
-                self.dirty = true;
-            }
+        if self.archived.contains(id) {
             return;
         }
         let prior = self.rows.get(id);
@@ -211,8 +207,8 @@ impl Known {
             }
             self.dirty = true;
         }
-        if let Some(shown) = self.archived.remove(from) {
-            self.archived.insert(to.clone(), shown);
+        if self.archived.remove(from) {
+            self.archived.insert(to.clone());
             self.forget(to);
             self.dirty = true;
         }
@@ -220,7 +216,7 @@ impl Known {
 
     /// 記下接回要用的資料；有變才存檔
     pub fn set_facts(&mut self, id: &PartnerId, facts: WindowFacts) {
-        if self.archived.contains_key(id) {
+        if self.archived.contains(id) {
             return;
         }
         if self.facts.get(id) != Some(&facts) {
@@ -236,15 +232,8 @@ impl Known {
     /// 後台說「已封存」的夥伴（整份換掉，不是累加：取消封存的要拿掉，之後看到它才會重新記）。
     /// 已封存的立刻從認得的清單拿掉；有變才存檔
     pub fn set_archived(&mut self, now_archived: HashSet<PartnerId>) {
-        let next: HashMap<PartnerId, String> = now_archived
-            .into_iter()
-            .map(|id| {
-                let shown = self.rows.get(&id).map(|r| r.shown.clone()).or_else(|| self.archived.get(&id).cloned()).unwrap_or_default();
-                (id, shown)
-            })
-            .collect();
-        if self.archived != next {
-            self.archived = next;
+        if self.archived != now_archived {
+            self.archived = now_archived;
             self.dirty = true;
         }
         for id in self.archived_ids() {
@@ -253,12 +242,7 @@ impl Known {
     }
 
     pub fn archived_ids(&self) -> HashSet<PartnerId> {
-        self.archived.keys().cloned().collect()
-    }
-
-    /// 已封存夥伴的顯示名：只給終端服務中斷的接回名單用
-    pub fn archived_names(&self) -> BTreeSet<String> {
-        self.archived.values().filter(|s| !s.is_empty()).cloned().collect()
+        self.archived.clone()
     }
 
     pub fn boot_ms(&self) -> Option<u64> {
@@ -345,8 +329,8 @@ impl Known {
             body["boot_ms"] = json!(b);
         }
         if !self.archived.is_empty() {
-            let archived: serde_json::Map<String, Value> = self.archived.iter().take(MAX_PARTNERS).map(|(id, shown)| (id.to_string(), json!(shown))).collect();
-            body["archived"] = Value::Object(archived);
+            let codes: Vec<String> = self.archived.iter().take(MAX_PARTNERS).map(ToString::to_string).collect();
+            body["archived"] = json!(codes);
         }
         crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("{}：{e}", file.display()))?;
         self.dirty = false;
@@ -630,19 +614,19 @@ mod tests {
         k.set_archived(ids(&["乙"]));
         assert!(has(&k, "甲") && !has(&k, "乙"), "封存的立刻從認得的清單拿掉");
         assert!(k.entries().iter().all(|e| e.id.as_ref() != Some(&sealed)));
-        assert!(k.archived_names().contains("乙"), "顯示名留著");
+        assert!(k.archived_ids().contains(&sealed), "封存名單記代號");
         // 封存的視窗還開著：每輪名單都看得到它，不能又被記回來
         see(&mut k, "乙", "claude", 2000);
         k.set_facts(&sealed, facts);
         assert!(!has(&k, "乙"));
-        // 封存的視窗改名：仍是封存的，顯示名跟著換
+        // 封存的視窗改名：仍是封存的
         k.touch(&sealed, "丙", "claude", 2000);
         assert!(!k.contains(&sealed));
         k.set_archived(ids(&["乙"]));
         k.save_if_dirty(&f, 2000).unwrap();
         let mut back = Known::load(&f, 2000);
         assert!(back.archived_ids().contains(&sealed) && has(&back, "甲") && !back.contains(&sealed));
-        assert_eq!(back.archived_names().into_iter().collect::<Vec<_>>(), ["丙"]);
+        assert_eq!(back.archived_ids(), ids(&["乙"]), "存檔讀回來的封存名單只有那一位的代號");
         // 取消封存：名單換掉之後，再看到它才重新記
         back.set_archived(HashSet::new());
         see(&mut back, "乙", "claude", 3000);
