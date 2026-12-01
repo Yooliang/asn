@@ -376,6 +376,13 @@ impl Worker {
     }
 
     // ---- 問人 ----
+    /// 取消這一位等著的授權（照拒絕結案）
+    pub(super) fn cancel_approvals(&self) {
+        if let Some(key) = self.i.cfg.key() {
+            self.i.approvals.cancel_all(&key);
+        }
+    }
+
     fn targets_for(&self, job: Option<&Job>) -> Vec<Target> {
         let mut out = vec![];
         for t in &self.i.cfg.ask.notify {
@@ -403,8 +410,13 @@ impl Worker {
             self.log(format!("ask: 沒有可以問的人（信不是從節點來的、也沒設 ask.notify），拒絕：{summary}"));
             return Verdict::Deny;
         }
+        // 回覆照固定編號鍵認是誰在等；同一個鍵有兩位以上在用時分不出來
+        let Some(key) = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)) else {
+            self.log(format!("ask: 這位工作者沒有自己的固定編號鍵，分不出回覆是給誰的，拒絕：{summary}"));
+            return Verdict::Deny;
+        };
         let timeout = self.i.cfg.ask.timeout_ms;
-        let (id, mut rx) = self.i.approvals.ask(&name, summary, targets.clone(), timeout);
+        let (id, mut rx) = self.i.approvals.ask(&key, summary, targets.clone(), timeout);
         let requester = job.filter(|j| !j.sender_node.is_empty()).map(|j| format!("{}/{}", j.sender_node, j.sender_agent)).unwrap_or_default();
         let body = ask_text(&name, &id, summary, &requester, timeout);
         for t in &targets {
@@ -1012,7 +1024,7 @@ impl Worker {
             s.stopping = true;
             (s.queue.drain(..).collect::<Vec<_>>(), s.driver.take(), s.pending.take())
         };
-        self.i.approvals.cancel_all(&self.i.cfg.name);
+        self.cancel_approvals();
         // 重開 ASN 時這些事件沒人收，信還在後台信箱，重開後照常收；ASN 還開著（改名、移除）才會走到通知與 ack
         for j in queued {
             let ev = if j.no_reply { EngineEvent::Replied(j.id) } else { EngineEvent::Fail(j.id, format!("{} 工作者正在關閉，這封信沒有處理", self.i.cfg.name)) };

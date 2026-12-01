@@ -121,6 +121,11 @@ impl Store {
         self.state.lock().unwrap().shared = keys;
     }
 
+    /// 這個固定編號鍵是不是有兩位以上在用
+    pub fn is_shared(&self, key: &WorkerKey) -> bool {
+        self.state.lock().unwrap().shared.contains(key)
+    }
+
     fn entry(&self, cfg: &WorkerCfg) -> Option<Entry> {
         let key = cfg.key()?;
         let g = self.ledger();

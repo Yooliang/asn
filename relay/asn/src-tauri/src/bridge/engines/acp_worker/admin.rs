@@ -153,7 +153,7 @@ impl Worker {
         if let Some(d) = d {
             d.stop();
         }
-        self.i.approvals.cancel_all(&self.i.cfg.name);
+        self.cancel_approvals();
         self.log(format!("遠端管理：關閉（結束程序 pid={pid}，本次執行不再收信）"));
         let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged);
         Ok(pid)
@@ -171,7 +171,7 @@ impl Worker {
         if let Some(d) = d {
             d.stop();
         }
-        self.i.approvals.cancel_all(&self.i.cfg.name);
+        self.cancel_approvals();
         self.i.store.clear(&self.i.cfg);
         self.log(format!("遠端管理：移除（結束程序 pid={pid}，對話編號已清掉；工作資料夾的檔案留著）"));
         Ok(pid)
@@ -190,7 +190,7 @@ impl Worker {
         if let Some(d) = d {
             d.stop();
         }
-        self.i.approvals.cancel_all(&self.i.cfg.name);
+        self.cancel_approvals();
         self.log(format!("遠端管理：改名前先停下（結束程序 pid={pid}，對話編號留著）"));
         Ok(pid)
     }

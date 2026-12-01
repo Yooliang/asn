@@ -687,8 +687,9 @@ impl Engine for AcpEngine {
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
         let (node, agent, body) = parse_mail_text(text);
-        let r = self.approvals.handle_reply(to, &node, &agent, &body);
-        if r.handled {
+        // 在等授權的是哪一位照固定編號鍵找；收件名只用來認出這封信寄給誰
+        let answered = w.cfg().key().map(|k| self.approvals.handle_reply(&k, &node, &agent, &body)).filter(|r| r.handled);
+        if let Some(r) = answered {
             let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));
             if let Some(note) = r.note {
                 let _ = self.ctx.events.send(EngineEvent::Reply { from: to.to_string(), text: note, mail_id: Some(id.to_string()) });

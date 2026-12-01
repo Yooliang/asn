@@ -6,7 +6,7 @@
 
 use super::acp_agy::agy_args;
 use super::acp_approvals::{ask_text, Answer, Approvals, Handled, Target};
-use super::acp_config::{normalize_worker, WorkerCfg};
+use super::acp_config::{normalize_worker, WorkerCfg, WorkerKey};
 use super::acp_models::parse_agy_models;
 use super::acp_policy::{category_label, category_of_agy_tool, classify_failure, describe_agy_tool, is_network_error, Req, CATEGORIES};
 use super::acp_worker::{preamble_for, redirect_note};
@@ -311,37 +311,38 @@ fn handled_out(h: Handled, ids: &[(&str, &str)]) -> (bool, Option<String>) {
 #[tokio::test]
 async fn 授權回覆_現況字串() {
     let ap = Approvals::new();
+    let (g, h) = (WorkerKey::new("G").unwrap(), WorkerKey::new("H").unwrap());
     let t = |n: &str, a: Option<&str>| Target { node: n.into(), agent: a.map(String::from) };
     let mut rows: Vec<(String, (bool, Option<String>))> = vec![];
     let mut push = |name: &str, h: Handled, ids: &[(&str, &str)]| rows.push((name.to_string(), handled_out(h, ids)));
 
     // 沒有任何等待中的授權
-    push("沒有等待中", ap.handle_reply("G", "PC1", "甲", "允許"), &[]);
+    push("沒有等待中", ap.handle_reply(&g,"PC1", "甲", "允許"), &[]);
 
     // 單筆：只認被問的人
-    let (id, _rx) = ap.ask("G", "寫入：a", vec![t("PC1", None)], 600_000);
-    push("不是被問的人", ap.handle_reply("G", "別人", "x", "允許"), &[]);
-    push("別的工作者", ap.handle_reply("H", "PC1", "x", "允許"), &[]);
-    push("單筆_無法解析的回覆", ap.handle_reply("G", "PC1", "", "今天天氣不錯"), &[]);
-    push("單筆_有表態但不單純也沒編號", ap.handle_reply("G", "PC1", "", "好的，我晚點看"), &[]);
-    push("單筆_附編號但沒有表態", ap.handle_reply("G", "PC1", "", &format!("{id} 看看")), &[]);
-    push("單筆_單純表態 好的", ap.handle_reply("G", "PC1", "甲", "好的"), &[(&id, "<ID>")]);
+    let (id, _rx) = ap.ask(&g,"寫入：a", vec![t("PC1", None)], 600_000);
+    push("不是被問的人", ap.handle_reply(&g,"別人", "x", "允許"), &[]);
+    push("別的工作者", ap.handle_reply(&h,"PC1", "x", "允許"), &[]);
+    push("單筆_無法解析的回覆", ap.handle_reply(&g,"PC1", "", "今天天氣不錯"), &[]);
+    push("單筆_有表態但不單純也沒編號", ap.handle_reply(&g,"PC1", "", "好的，我晚點看"), &[]);
+    push("單筆_附編號但沒有表態", ap.handle_reply(&g,"PC1", "", &format!("{id} 看看")), &[]);
+    push("單筆_單純表態 好的", ap.handle_reply(&g,"PC1", "甲", "好的"), &[(&id, "<ID>")]);
 
     for (name, reply) in [("單筆_拒絕附編號", "拒絕 {ID}"), ("單筆_全部允許附編號", "全部允許 {ID}"), ("單筆_允許小寫編號", "允許 {id}"), ("單筆_英文 approve all", "approve all"), ("單筆_No 帶句號", "No."), ("單筆_deny", "deny"), ("單筆_編號夾在句中", "好，{ID}，謝謝")] {
-        let (id, _rx) = ap.ask("G", "執行：b", vec![t("PC1", None)], 600_000);
+        let (id, _rx) = ap.ask(&g,"執行：b", vec![t("PC1", None)], 600_000);
         let text = reply.replace("{ID}", &id).replace("{id}", &id.to_lowercase());
-        push(name, ap.handle_reply("G", "PC1", "", &text), &[(&id, "<ID>")]);
+        push(name, ap.handle_reply(&g,"PC1", "", &text), &[(&id, "<ID>")]);
     }
 
     // 指定視窗（agent）：視窗不符不算，符合才算
-    let (id, _rx) = ap.ask("G", "寫入：c", vec![t("PC1", Some("夥伴甲"))], 600_000);
-    push("指定視窗_視窗不符", ap.handle_reply("G", "PC1", "夥伴乙", "允許"), &[]);
-    push("指定視窗_視窗相符", ap.handle_reply("G", "PC1", "夥伴甲", "允許"), &[(&id, "<ID>")]);
+    let (id, _rx) = ap.ask(&g,"寫入：c", vec![t("PC1", Some("夥伴甲"))], 600_000);
+    push("指定視窗_視窗不符", ap.handle_reply(&g,"PC1", "夥伴乙", "允許"), &[]);
+    push("指定視窗_視窗相符", ap.handle_reply(&g,"PC1", "夥伴甲", "允許"), &[(&id, "<ID>")]);
 
     // 多筆：清單依編號由小到大排；為了輸出穩定，重抽到「甲的編號小於乙」才用
     let (id1, id2, _rxs) = loop {
-        let (a, ra) = ap.ask("G", "摘要甲", vec![t("PC1", None)], 600_000);
-        let (b, rb) = ap.ask("G", "摘要乙", vec![t("PC1", None)], 600_000);
+        let (a, ra) = ap.ask(&g,"摘要甲", vec![t("PC1", None)], 600_000);
+        let (b, rb) = ap.ask(&g,"摘要乙", vec![t("PC1", None)], 600_000);
         if a < b {
             break (a, b, (ra, rb));
         }
@@ -349,10 +350,10 @@ async fn 授權回覆_現況字串() {
         ap.finish(&b, Answer::Deny);
     };
     let ids = [(id1.as_str(), "<ID1>"), (id2.as_str(), "<ID2>")];
-    push("多筆_沒編號", ap.handle_reply("G", "PC1", "", "允許"), &ids);
-    push("多筆_非單純表態沒編號", ap.handle_reply("G", "PC1", "", "好的我看看"), &ids);
-    push("多筆_指定第二筆拒絕", ap.handle_reply("G", "PC1", "", &format!("拒絕 {id2}")), &ids);
-    push("多筆_剩一筆時單純表態", ap.handle_reply("G", "PC1", "", "允許"), &ids);
+    push("多筆_沒編號", ap.handle_reply(&g,"PC1", "", "允許"), &ids);
+    push("多筆_非單純表態沒編號", ap.handle_reply(&g,"PC1", "", "好的我看看"), &ids);
+    push("多筆_指定第二筆拒絕", ap.handle_reply(&g,"PC1", "", &format!("拒絕 {id2}")), &ids);
+    push("多筆_剩一筆時單純表態", ap.handle_reply(&g,"PC1", "", "允許"), &ids);
 
     golden!("acp/handle_reply.json", &to_golden(&rows));
 }

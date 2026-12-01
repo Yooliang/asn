@@ -1,5 +1,7 @@
 //! 「問我」模式的授權簿：工作者要做政策標 ask 的動作時，把摘要寄給指定的人，等他回「允許／拒絕／這次全部允許」。
 //! 對應 engines/acp-approvals.mjs。回覆走一般信件（寄給工作者本人），由引擎的 deliver 先問這裡認不認得；逾時一律當拒絕。
+//! 哪一位工作者在等，照固定編號鍵記（#2479）；名字只寫在詢問信上給人看與回信。
+use super::acp_config::WorkerKey;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
@@ -84,7 +86,7 @@ fn is_bare(text: &str) -> bool {
 }
 
 struct Item {
-    worker: String,
+    worker: WorkerKey,
     summary: String,
     targets: Vec<Target>,
     tx: Option<oneshot::Sender<Answer>>,
@@ -113,14 +115,14 @@ impl Approvals {
     }
 
     /// targets：只有這些人的回覆算數。回傳（編號, 等待結果）；逾時會自己結案成 Timeout
-    pub fn ask(self: &Arc<Self>, worker: &str, summary: &str, targets: Vec<Target>, timeout_ms: u64) -> (String, oneshot::Receiver<Answer>) {
+    pub fn ask(self: &Arc<Self>, worker: &WorkerKey, summary: &str, targets: Vec<Target>, timeout_ms: u64) -> (String, oneshot::Receiver<Answer>) {
         let (tx, rx) = oneshot::channel();
         let mut g = self.items.lock().unwrap();
         let mut id = new_id();
         while g.contains_key(&id) {
             id = new_id();
         }
-        g.insert(id.clone(), Item { worker: worker.into(), summary: summary.into(), targets, tx: Some(tx) });
+        g.insert(id.clone(), Item { worker: worker.clone(), summary: summary.into(), targets, tx: Some(tx) });
         drop(g);
         let (me, id2) = (self.clone(), id.clone());
         crate::rt::spawn(async move {
@@ -143,14 +145,14 @@ impl Approvals {
         }
     }
 
-    fn pending_for(&self, worker: &str) -> Vec<(String, String, Vec<Target>)> {
-        let mut v: Vec<_> = self.items.lock().unwrap().iter().filter(|(_, i)| i.worker == worker).map(|(id, i)| (id.clone(), i.summary.clone(), i.targets.clone())).collect();
+    fn pending_for(&self, worker: &WorkerKey) -> Vec<(String, String, Vec<Target>)> {
+        let mut v: Vec<_> = self.items.lock().unwrap().iter().filter(|(_, i)| i.worker == *worker).map(|(id, i)| (id.clone(), i.summary.clone(), i.targets.clone())).collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
         v
     }
 
     /// 一封寄給工作者的信：是不是在回覆授權？
-    pub fn handle_reply(&self, worker: &str, from_node: &str, from_agent: &str, text: &str) -> Handled {
+    pub fn handle_reply(&self, worker: &WorkerKey, from_node: &str, from_agent: &str, text: &str) -> Handled {
         let no = Handled { handled: false, note: None };
         let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.node == from_node && t.agent.as_deref().map(|a| a == from_agent).unwrap_or(true))).collect();
         if mine.is_empty() {
@@ -191,7 +193,7 @@ impl Approvals {
         Handled { handled: true, note: Some(format!("已收到：{label}（{}）", it.0)) }
     }
 
-    pub fn cancel_all(&self, worker: &str) {
+    pub fn cancel_all(&self, worker: &WorkerKey) {
         for (id, _, _) in self.pending_for(worker) {
             self.finish(&id, Answer::Deny);
         }
@@ -236,27 +238,30 @@ mod tests {
     async fn 只認被問的人_編號_單筆自動對應_多筆要編號_逾時() {
         let ap = Approvals::new();
         let t = vec![Target { node: "PC1".into(), agent: None }];
-        let (id, rx) = ap.ask("G", "寫入：a", t.clone(), 60_000);
+        let (g, h) = (WorkerKey::new("G").unwrap(), WorkerKey::new("H").unwrap());
+        let (id, rx) = ap.ask(&g, "寫入：a", t.clone(), 60_000);
         assert_eq!(id.len(), 4);
         // 不是被問的人
-        assert!(!ap.handle_reply("G", "別人", "x", "允許").handled);
+        assert!(!ap.handle_reply(&g, "別人", "x", "允許").handled);
+        // 另一位工作者收到的回覆不算
+        assert!(!ap.handle_reply(&h, "PC1", "", &format!("允許 {id}")).handled);
         // 單筆、單純表態：自動對應
-        let r = ap.handle_reply("G", "PC1", "夥伴甲", "好的");
+        let r = ap.handle_reply(&g, "PC1", "夥伴甲", "好的");
         assert!(r.handled && r.note.unwrap().contains("已收到：允許"));
         assert_eq!(rx.await.unwrap(), Answer::Allow);
         // 沒編號又不是單純表態：不算
-        let (_id2, _rx2) = ap.ask("G", "執行", t.clone(), 60_000);
-        assert!(!ap.handle_reply("G", "PC1", "", "好的，我晚點看").handled);
+        let (_id2, _rx2) = ap.ask(&g, "執行", t.clone(), 60_000);
+        assert!(!ap.handle_reply(&g, "PC1", "", "好的，我晚點看").handled);
         // 多筆：要編號
-        let (id3, rx3) = ap.ask("G", "執行 b", t.clone(), 60_000);
-        let r = ap.handle_reply("G", "PC1", "", "允許");
+        let (id3, rx3) = ap.ask(&g, "執行 b", t.clone(), 60_000);
+        let r = ap.handle_reply(&g, "PC1", "", "允許");
         assert!(r.handled && r.note.unwrap().contains("請附上編號"));
-        let r = ap.handle_reply("G", "PC1", "", &format!("拒絕 {id3}"));
+        let r = ap.handle_reply(&g, "PC1", "", &format!("拒絕 {id3}"));
         assert!(r.handled);
         assert_eq!(rx3.await.unwrap(), Answer::Deny);
         // 逾時
-        let (_i, rx4) = ap.ask("H", "x", t, 100);
+        let (_i, rx4) = ap.ask(&h, "x", t, 100);
         assert_eq!(rx4.await.unwrap(), Answer::Timeout);
-        ap.cancel_all("G");
+        ap.cancel_all(&g);
     }
 }
