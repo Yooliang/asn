@@ -30,9 +30,9 @@ impl Identity {
     }
 
     /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
-    pub(super) fn backend_knew(&self, id: Option<&str>) -> Option<bool> {
-        let id = id?.parse::<PartnerId>().ok()?;
-        (self.synced && !self.doubtful).then(|| self.directory.confirmed(&id))
+    pub(super) fn backend_knew(&self, id: Option<&PartnerId>) -> Option<bool> {
+        let id = id?;
+        (self.synced && !self.doubtful).then(|| self.directory.confirmed(id))
     }
 }
 
@@ -78,43 +78,43 @@ impl Core {
             return;
         };
         for (w, id) in list.iter_mut().zip(&ids) {
-            w.partner_id = Some(id.to_string());
+            w.partner_id = Some(id.clone());
         }
         identity.asn = asn.and_then(|_| ids.get(list.len()).cloned());
         self.save_directory(now);
     }
 
     /// ASN 自己的視窗的代號
-    pub(super) fn asn_partner_id(&self) -> Option<String> {
-        self.identity.asn.as_ref().map(|id| id.to_string())
+    pub(super) fn asn_partner_id(&self) -> Option<PartnerId> {
+        self.identity.asn.clone()
     }
 
     /// 夥伴同步成功之後套用後台的答覆：收下的記起來；併掉的編號換成接班後那一位；不收的換一個新的。名單上的代號跟著換
     pub(super) fn apply_partner_answer(&mut self, answer: roster::PartnerAnswer, now: u64) {
         let identity = &mut self.identity;
-        let parse = |s: &str| s.parse::<PartnerId>().ok();
         identity.synced = true;
-        let mut changed: Vec<(String, String)> = Vec::new();
-        for (from, to) in &answer.replaced {
-            let (Some(a), Some(b)) = (parse(from), parse(to)) else { continue };
-            if identity.directory.rekey(&identity.token, identity.gen, &a, &b) {
-                changed.push((from.clone(), to.clone()));
+        let mut changed: Vec<(PartnerId, PartnerId)> = Vec::new();
+        for (from, to) in answer.replaced {
+            if identity.directory.rekey(&identity.token, identity.gen, &from, &to) {
+                changed.push((from, to));
             }
         }
-        for from in &answer.refused {
-            let Some(a) = parse(from) else { continue };
-            if let Some(b) = identity.directory.reissue(&identity.token, identity.gen, &a) {
-                changed.push((from.clone(), b.to_string()));
+        for from in answer.refused {
+            if let Some(to) = identity.directory.reissue(&identity.token, identity.gen, &from) {
+                changed.push((from, to));
             }
         }
-        let accepted: Vec<PartnerId> = answer.accepted.iter().filter_map(|id| parse(id)).collect();
-        identity.directory.confirm(&identity.token, identity.gen, &accepted);
+        identity.directory.confirm(&identity.token, identity.gen, &answer.accepted);
         for (from, to) in &changed {
             for w in self.roster.iter_mut().filter(|w| w.partner_id.as_ref() == Some(from)) {
                 w.partner_id = Some(to.clone());
             }
-            if identity.asn.as_ref().map(|id| id.to_string()).as_ref() == Some(from) {
-                identity.asn = parse(to);
+            if identity.asn.as_ref() == Some(from) {
+                identity.asn = Some(to.clone());
+            }
+            // 記在代號上的狀態跟著換號
+            if let Some(t) = self.active.remove(from) {
+                self.active.insert(to.clone(), t);
             }
         }
         self.save_directory(now);

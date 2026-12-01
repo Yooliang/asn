@@ -1,8 +1,9 @@
 //! 本機視窗名單：讀 `~/.claude/sessions/<pid>.json`（Claude Code 自己維護的 session 檔），不用呼叫 `claude agents`。
 //! 對應 engines/claude.mjs 的 listWindows：只留互動式（kind=interactive）、entrypoint=cli、pid 還活著的視窗，
 //! 排除收發室 worker 自己。回報格式照 bridge.mjs 的 roster：`{agents:[{name,status,cwd_label,engine}], launcher}`。
+use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,7 +39,7 @@ pub struct Window {
     /// 這個視窗是用比 ASN 更高的權限（系統管理員）開的：收發室 worker 轉不進去（Windows）；讀不到層級、非 Windows 都是 false。名單帶 elevated:true 只在 true 時
     pub elevated: bool,
     /// 夥伴代號（#2479）：收發橋每輪名單交給夥伴目錄認人後填上；目錄存檔還沒讀成時是 None
-    pub partner_id: Option<String>,
+    pub partner_id: Option<PartnerId>,
     /// 引擎自己的穩定鍵（#2479）：夥伴目錄靠它認沒有對話、程序、終端可認的視窗。Aegis 是成員代號、自動回信視窗是固定常數，
     /// 其他來源目前是 None。只在電腦端用，不上傳
     pub worker_id: Option<String>,
@@ -561,14 +562,15 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
     json!({ "agents": agents, "launcher": launcher })
 }
 
-/// 0.2 E2／E4（#397）：各視窗的最後活動時間（毫秒）。prev＝上一輪（含收到信的時間）；這一輪忙碌的視窗記成 now_ms；
-/// 名單上已經沒有的名字不保留。回新的表，不改 prev
-pub fn active_marks(prev: &BTreeMap<String, u64>, windows: &[Window], now_ms: u64) -> BTreeMap<String, u64> {
+/// 0.2 E2／E4（#397）：各夥伴的最後活動時間（毫秒）。prev＝上一輪（含收到信的時間）；這一輪忙碌的視窗記成 now_ms；
+/// 名單上已經沒有的不保留。回新的表，不改 prev
+pub fn active_marks(prev: &HashMap<PartnerId, u64>, windows: &[Window], now_ms: u64) -> HashMap<PartnerId, u64> {
     windows
         .iter()
         .filter_map(|w| {
+            let id = w.partner_id.as_ref()?;
             let busy = w.is_busy().then_some(now_ms);
-            prev.get(&w.name).copied().max(busy).map(|t| (w.name.clone(), t))
+            prev.get(id).copied().max(busy).map(|t| (id.clone(), t))
         })
         .collect()
 }
@@ -582,10 +584,11 @@ pub fn with_legacy_env(mut body: Value, names: Vec<String>) -> Value {
     body
 }
 
-pub fn with_active(mut body: Value, marks: &BTreeMap<String, u64>) -> Value {
+/// `windows` 要和組 `body` 時給的是同一份：名單條目前段照它的順序排，後面才是 ASN 自己與僅顯示條目
+pub fn with_active(mut body: Value, windows: &[Window], marks: &HashMap<PartnerId, u64>) -> Value {
     if let Some(agents) = body.get_mut("agents").and_then(Value::as_array_mut) {
-        for a in agents.iter_mut() {
-            if let Some(t) = a.get("name").and_then(Value::as_str).and_then(|n| marks.get(n)) {
+        for (a, w) in agents.iter_mut().zip(windows) {
+            if let Some(t) = w.partner_id.as_ref().and_then(|id| marks.get(id)) {
                 a["active_at"] = json!(t);
             }
         }
@@ -611,8 +614,8 @@ pub fn mod_report_due(report: Option<Value>, last: Option<&(String, u64)>, now_m
 /// partner_sync 的請求內容（#109、#2479）：每個視窗的名字、代號（目錄還沒認出就不送）、session 編號（沒有就不送）、引擎。
 /// 節點由後端依金鑰決定，這裡不送。ASN 自己的視窗也列進去（引擎 asn、沒有 session），和 roster 一樣與同名的 Claude 視窗不重複。
 /// `asn_window`＝（視窗名, 代號）
-pub fn partner_body(windows: &[Window], asn_window: Option<(&str, Option<&str>)>) -> Value {
-    let with_id = |mut o: Value, id: Option<&str>| {
+pub fn partner_body(windows: &[Window], asn_window: Option<(&str, Option<&PartnerId>)>) -> Value {
+    let with_id = |mut o: Value, id: Option<&PartnerId>| {
         if let Some(id) = id {
             o["partner_id"] = json!(id);
         }
@@ -621,7 +624,7 @@ pub fn partner_body(windows: &[Window], asn_window: Option<(&str, Option<&str>)>
     let mut ws: Vec<Value> = windows
         .iter()
         .map(|w| {
-            let mut o = with_id(json!({ "name": w.name, "engine": w.label() }), w.partner_id.as_deref());
+            let mut o = with_id(json!({ "name": w.name, "engine": w.label() }), w.partner_id.as_ref());
             if let Some(s) = &w.session_id {
                 o["session_id"] = json!(s);
             }
@@ -688,20 +691,20 @@ pub fn parse_dropped(resp: &Value) -> Vec<String> {
     resp.get("dropped").and_then(Value::as_array).into_iter().flatten().filter_map(|d| d.as_str().map(str::to_string)).collect()
 }
 
-/// partner_sync 的回應裡和代號有關的部分
+/// partner_sync 回應裡和代號有關的部分
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct PartnerAnswer {
     /// 後台收下的代號
-    pub accepted: Vec<String>,
+    pub accepted: Vec<PartnerId>,
     /// 併掉的：（原本送去的, 要改用的）
-    pub replaced: Vec<(String, String)>,
+    pub replaced: Vec<(PartnerId, PartnerId)>,
     /// 不收的（屬於別台）
-    pub refused: Vec<String>,
+    pub refused: Vec<PartnerId>,
 }
 
 /// 解析 `{ok, partners:[{partner_id, replaced?}], refused?:[代號]}`；格式不對的項目略過
 pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
-    let id = |v: &Value| v.as_str().filter(|i| valid_partner_id(i)).map(str::to_string);
+    let id = |v: &Value| v.as_str()?.parse::<PartnerId>().ok();
     let mut answer = PartnerAnswer::default();
     for p in resp.get("partners").and_then(Value::as_array).into_iter().flatten() {
         let Some(got) = p.get("partner_id").and_then(id) else { continue };
@@ -761,14 +764,19 @@ mod tests {
 
     #[test]
     fn 最後活動時間_在忙記成現在_收信時間保留_離開名單的不留_不改原表() {
-        let ws = [Window::claude("甲", Some("busy".into()), "", 1, 0, None), Window::claude("乙", Some("idle".into()), "", 2, 0, None), Window::claude("丙", Some("waiting".into()), "", 3, 0, None)];
-        let prev: BTreeMap<String, u64> = [("甲".to_string(), 50), ("乙".to_string(), 70), ("走了".to_string(), 90)].into();
+        let id = |n: u8| format!("p_{n:020x}").parse::<PartnerId>().unwrap();
+        let mut ws = [Window::claude("甲", Some("busy".into()), "", 1, 0, None), Window::claude("乙", Some("idle".into()), "", 2, 0, None), Window::claude("丙", Some("waiting".into()), "", 3, 0, None)];
+        for (n, w) in ws.iter_mut().enumerate() {
+            w.partner_id = Some(id(n as u8));
+        }
+        let prev: HashMap<PartnerId, u64> = [(id(0), 50), (id(1), 70), (id(9), 90)].into();
         let m = active_marks(&prev, &ws, 100);
-        assert_eq!(m, [("甲".to_string(), 100), ("乙".to_string(), 70)].into(), "等人回答（waiting）不算忙");
+        assert_eq!(m, [(id(0), 100), (id(1), 70)].into(), "等人回答（waiting）不算忙");
         assert_eq!(prev.len(), 3, "原表不動");
-        let body = with_active(json!({"agents":[{"name":"甲"},{"name":"丙"},{"name":"pi · MiniMax #9"}],"launcher":null}), &m);
-        assert_eq!(body, json!({"agents":[{"name":"甲","active_at":100},{"name":"丙"},{"name":"pi · MiniMax #9"}],"launcher":null}));
-        assert_eq!(with_active(json!({"x":1}), &m), json!({"x":1}), "沒有 agents 不動");
+        let body = json!({"agents":[{"name":"甲"},{"name":"乙"},{"name":"丙"},{"name":"pi · MiniMax #9"}],"launcher":null});
+        let marked = with_active(body, &ws, &m);
+        assert_eq!(marked, json!({"agents":[{"name":"甲","active_at":100},{"name":"乙","active_at":70},{"name":"丙"},{"name":"pi · MiniMax #9"}],"launcher":null}));
+        assert_eq!(with_active(json!({"x":1}), &ws, &m), json!({"x":1}), "沒有 agents 不動");
     }
 
     #[test]
@@ -1120,8 +1128,9 @@ mod tests {
         let a = Window::claude("T-甲", None, "", 1, 0, Some("sess-0001-aaaa".into()));
         let b = Window::claude("T-乙", None, "", 2, 0, None);
         let mut known = a.clone();
-        known.partner_id = Some("p_0123456789abcdef0123".into());
-        let body = partner_body(&[known, b.clone()], Some(("T-ASN", Some("p_ffeeddccbbaa99887766"))));
+        known.partner_id = Some("p_0123456789abcdef0123".parse().unwrap());
+        let own: PartnerId = "p_ffeeddccbbaa99887766".parse().unwrap();
+        let body = partner_body(&[known, b.clone()], Some(("T-ASN", Some(&own))));
         assert_eq!(body, json!({"windows": [
             {"name":"T-甲","engine":"claude","session_id":"sess-0001-aaaa","partner_id":"p_0123456789abcdef0123"},
             {"name":"T-乙","engine":"claude"},
@@ -1143,9 +1152,10 @@ mod tests {
             "x",
         ], "refused": [old, "p_XYZ", 7]});
         let a = parse_partner_answer(&r);
-        assert_eq!(a.accepted, [ok, no]);
-        assert_eq!(a.replaced, [(old.to_string(), no.to_string())]);
-        assert_eq!(a.refused, [old]);
+        let id = |s: &str| s.parse::<PartnerId>().unwrap();
+        assert_eq!(a.accepted, [id(ok), id(no)]);
+        assert_eq!(a.replaced, [(id(old), id(no))]);
+        assert_eq!(a.refused, [id(old)]);
         assert_eq!(parse_partner_answer(&json!({"ok": true})), PartnerAnswer::default());
         assert!(valid_partner_id(ok) && !valid_partner_id("p_0123456789ABCDEF0123") && !valid_partner_id("p_0123"));
     }

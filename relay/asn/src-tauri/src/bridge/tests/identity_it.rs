@@ -41,7 +41,7 @@ impl Rig {
 
 /// 名單上那個 Claude 視窗的代號
 fn id_of(core: &Core) -> Option<String> {
-    core.roster.first().and_then(|w| w.partner_id.clone())
+    core.roster.first().and_then(|w| w.partner_id.as_ref().map(|id| id.to_string()))
 }
 
 fn ok() -> Option<Value> {

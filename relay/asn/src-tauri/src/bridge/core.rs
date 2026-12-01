@@ -1,6 +1,7 @@
 //! 收發室橋的核心狀態機（含信件、群組轉送、遠端開視窗的接口）。
 //! 所有時間都由呼叫端傳入（毫秒），測試可以不用真的等待逾時。核心一次只被一個任務使用（見 mod.rs 的 run 迴圈）。
 //! 對後端只透過 [`Relay`]（HTTP），對 worker 只透過 [`WorkerSink`]，所以測試可用本機假後端與假 worker。
+use crate::partner::id::PartnerId;
 use super::attach;
 use super::corrlog::{self, CorrLog, Dir, Entry};
 use super::channel_turns;
@@ -487,8 +488,8 @@ pub struct Core {
     fwd_gated: bool,
     /// 自動回信模式：上次回報名單時自己視窗的狀態（變了就立刻重報）
     respond_sent: String,
-    /// 0.2 E2／E4（#397）：各視窗最後一次收到信或被看到在忙的時間（毫秒），名單回報時帶給後台；只存記憶體
-    active: BTreeMap<String, u64>,
+    /// 0.2 E2／E4（#397）：各夥伴最後一次收到信或被看到在忙的時間（毫秒），名單回報時帶給後台；只存記憶體
+    active: HashMap<PartnerId, u64>,
     /// 收件名同時有兩個以上視窗而留在信箱的信：信件編號 → 第一次說明的時間（#584；只存記憶體）
     dup_held: HashMap<String, u64>,
     /// 收發室 worker 的 Claude 額度用完，到這個時間（毫秒）前不送信給 worker；0＝沒有
@@ -698,7 +699,7 @@ impl Core {
             cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_withheld_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_health: Arc::default(), sys_alert: Default::default(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_gen: 0, name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
-            identity: identity::Identity::new(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), keyless: Default::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
+            identity: identity::Identity::new(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), keyless: Default::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: HashMap::new(), dup_held: HashMap::new(),
             wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull: HashSet::new(), self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names),
         };
         c.restore();
@@ -1499,7 +1500,7 @@ impl Core {
         // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
         let withheld = self.roster_withheld_names();
         let upload: Vec<Window> = self.roster.iter().filter(|w| !(w.engine == "claude" && withheld.contains(&w.name))).cloned().collect();
-        let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &self.active);
+        let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &upload, &self.active);
         // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
         let mut body = roster::with_legacy_env(body, (self.legacy_src)());
         // 平台與「不開放遠端開新視窗」的原因：兩鍵一起送（後台每次整列覆寫）；開放時原因送 null 才會清掉舊值。launcher 欄維持 null 的語意不變
@@ -1575,7 +1576,7 @@ impl Core {
         }
         self.note_sync_dups();
         let own = self.asn_partner_id();
-        match self.relay.api("partner_sync", Some(roster::partner_body(&self.roster, asn.map(|n| (n, own.as_deref()))))).await {
+        match self.relay.api("partner_sync", Some(roster::partner_body(&self.roster, asn.map(|n| (n, own.as_ref()))))).await {
             Ok(v) => {
                 self.partner_warned = false;
                 self.note_partner_ok();
@@ -1631,9 +1632,9 @@ impl Core {
 
     /// 往來記錄、遠端操作、已封存查詢還以名字查代號（#2479 後面的階段改掉）：照目前的名單現算，不另外存
     pub(super) fn partner_names(&self) -> BTreeMap<String, String> {
-        let mut names = BTreeMap::from_iter(self.roster.iter().filter_map(|w| Some((w.name.clone(), w.partner_id.clone()?))));
+        let mut names = BTreeMap::from_iter(self.roster.iter().filter_map(|w| Some((w.name.clone(), w.partner_id.as_ref()?.to_string()))));
         if let (true, Some(id)) = (self.cfg.report_asn_window, self.asn_partner_id()) {
-            names.entry(self.relay.window_name()).or_insert(id);
+            names.entry(self.relay.window_name()).or_insert_with(|| id.to_string());
         }
         names
     }
@@ -1778,8 +1779,8 @@ impl Core {
 
     fn deliver(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let r = self.deliver_raw(id, to, text);
-        if r.is_ok() {
-            self.active.insert(to.to_string(), self.now);
+        if let (true, Some(id)) = (r.is_ok(), self.agent_of(to).and_then(|w| w.partner_id.clone())) {
+            self.active.insert(id, self.now);
         }
         r
     }

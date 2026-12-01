@@ -34,7 +34,7 @@ impl Core {
         for w in self.claude_roster.iter().filter(|w| w.engine == "claude") {
             let Some(sid) = w.session_id.as_deref() else { continue };
             let good = self.prior_good(w.pid, created(w.pid), Some(sid));
-            let id = self.roster.iter().find(|r| r.session_id.as_deref() == Some(sid)).and_then(|r| r.partner_id.as_deref());
+            let id = self.roster.iter().find(|r| r.session_id.as_deref() == Some(sid)).and_then(|r| r.partner_id.as_ref());
             if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.identity.backend_knew(id)) {
                 out.insert(self.effective_of_raw(&w.name));
             }

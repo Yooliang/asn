@@ -162,7 +162,6 @@
    "relay/asn/src-tauri/src/bridge/forward_gate.rs": 7,
    "relay/asn/src-tauri/src/bridge/known.rs": 1,
    "relay/asn/src-tauri/src/bridge/name_gate.rs": 4,
-   "relay/asn/src-tauri/src/bridge/roster.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests/aegis_it.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests/engines_it.rs": 1,
