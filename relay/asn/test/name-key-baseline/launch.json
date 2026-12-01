@@ -23,7 +23,7 @@
   },
   "R3": {
    "relay/asn/src-tauri/src/launch/codex_open.rs": 2,
-   "relay/asn/src-tauri/src/launch/console.rs": 3,
+   "relay/asn/src-tauri/src/launch/console.rs": 2,
    "relay/asn/src-tauri/src/launch/console_resolve.rs": 1,
    "relay/asn/src-tauri/src/launch/screen_watch.rs": 1,
    "relay/asn/src-tauri/src/launch/subagents.rs": 1,

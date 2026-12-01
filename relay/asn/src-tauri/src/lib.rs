@@ -1177,9 +1177,10 @@ async fn task_manager_restart_mux(app: State<'_, App>, terms: State<'_, Arc<laun
 #[cfg(desktop)]
 #[tauri::command]
 async fn partner_console_query(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    // 入口把兩個名字都算好（H4b）：比 sessions 用現名（session_name），比終端標題仍用 req.name（ASN 用的名字）
+    // 照夥伴代號到目錄找那一位的程序（#2479）；照名字找的只剩剛開、還沒有代號的，用換好的現名（H4b）
     let raw = bridge::name_map::raw_name(&m.names(), &req.name);
-    launch::partner_console_query(req.with_session_name(raw)).await
+    let req = req.with_session_name(raw).addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
+    launch::partner_console_query(req).await
 }
 
 #[cfg(feature = "gui")]
@@ -1187,7 +1188,8 @@ async fn partner_console_query(m: State<'_, bridge::Manager>, req: launch::Partn
 #[tauri::command]
 async fn partner_console_set(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
     let raw = bridge::name_map::raw_name(&m.names(), &req.name);
-    launch::partner_console_set(req.with_session_name(raw)).await
+    let req = req.with_session_name(raw).addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
+    launch::partner_console_set(req).await
 }
 
 #[cfg(feature = "gui")]

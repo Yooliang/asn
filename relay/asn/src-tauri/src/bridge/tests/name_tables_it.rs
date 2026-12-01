@@ -531,16 +531,16 @@ fn h4b_開關關著_入口名字原樣_行為不變() {
     assert_eq!(crate::bridge::name_map::raw_name(&names, RAW), RAW, "現名也原樣");
 }
 
-/// 主控台前台／背景：找程序比現名、比終端標題仍用 ASN 用的名字，兩個名字各管各的
+/// 主控台前台／背景照名字找程序時（剛開、還沒有代號的）比現名，請求上的 ASN 用的名字不動
 #[test]
-fn h4b_主控台請求_找程序用現名_終端標題用_asn_名() {
+fn h4b_主控台請求_照名字找程序用現名() {
     use crate::launch::console_resolve::{resolve_pid, Ask, Sources};
     let src = Sources { sessions: vec![session_json(5000, RAW)], ..Default::default() };
     let names = shared_of(&[("T-甲", RAW)]);
-    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-甲".into(), visible: None, kind: None, pid: None, session_name: None };
+    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-甲".into(), ..Default::default() };
     let raw = crate::bridge::name_map::raw_name(&names, &req.name);
     let req = req.with_session_name(raw);
-    assert_eq!(req.name, "T-甲", "比終端標題的名字不動");
+    assert_eq!(req.name, "T-甲", "顯示用的名字不動");
     assert_eq!(req.session_name(), RAW);
     let ask = Ask { engine: &req.engine, name: req.session_name(), kind: "", pid: None };
     assert_eq!(resolve_pid(&ask, &src, &|_| true), Ok(5000));
@@ -553,7 +553,7 @@ fn h4b_開關關著_主控台請求照原名() {
     use crate::launch::console_resolve::{resolve_pid, Ask, Sources};
     let src = Sources { sessions: vec![session_json(5000, "T-乙")], ..Default::default() };
     let names = shared_of(&[]);
-    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-乙".into(), visible: None, kind: None, pid: None, session_name: None };
+    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-乙".into(), ..Default::default() };
     let raw = crate::bridge::name_map::raw_name(&names, &req.name);
     let req = req.with_session_name(raw);
     assert_eq!(req.session_name(), "T-乙");
@@ -565,11 +565,12 @@ fn h4b_開關關著_主控台請求照原名() {
 #[test]
 fn h4b_前端帶的_session_name_不收() {
     use crate::launch::PartnerConsoleReq;
-    let req: PartnerConsoleReq = serde_json::from_value(json!({ "engine": "claude", "name": "T-甲", "session_name": "別人的視窗現名" })).unwrap();
+    let req: PartnerConsoleReq = serde_json::from_value(json!({ "engine": "claude", "name": "T-甲", "session_name": "別人的視窗現名", "window": { "Ok": 5000 } })).unwrap();
     assert_eq!(req.session_name, None, "前端塞進來的 session_name 要被忽略");
+    assert_eq!(req.window, None, "認出來的程序只由入口記");
     assert_eq!(req.session_name(), "T-甲", "沒記現名就用 name");
     let out = serde_json::to_value(req.with_session_name(RAW.into())).unwrap();
-    assert!(out.get("session_name").is_none(), "也不寫出去");
+    assert!(out.get("session_name").is_none() && out.get("window").is_none(), "也不寫出去");
 }
 
 /// 橋重啟（開關打開）：換上 Manager 那份共用表時不清空，第一輪重算之前本機視窗清單仍回 ASN 用的名字，畫面不會閃「離線」

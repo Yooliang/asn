@@ -94,7 +94,9 @@ test('主控台查詢請求帶明確欄位（引擎、名字、條目種類、�
   assert.deepEqual(consoleReq({ agent: 'grok #4321（前景）', entryKind: 'process' }, 'grok'), { engine: 'grok', name: 'grok #4321（前景）', kind: 'process' })
   assert.deepEqual(consoleReq({ nick: '甲', entryKind: 'process', pid: 77 }, 'codex'), { engine: 'codex', name: '甲', kind: 'process', pid: 77 })
   assert.equal('pid' in consoleReq({ agent: 'x', pid: 'abc' }, 'pi'), false, '壞的 pid 不送')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const code = 'p_0123456789abcdef0123'
+  assert.deepEqual(consoleReq({ agent: '擁有者', partnerId: code }, 'claude'), { engine: 'claude', name: '擁有者', partner_id: code }, '認人用名單帶的夥伴代號')
+  const js =fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
   assert.ok(!/c\.engine === 'acp'/.test(js.slice(js.indexOf('async function openBuddyMenu'), js.indexOf('async function toggleBuddyConsole'))), 'ACP 工作者也要查，才拿得到沒有終端機視窗的原因')
   assert.match(js, /partnerConsoleSet\(\{ \.\.\.consoleReq\(c, eng\)/)
   const roster = fs.readFileSync(new URL('../ui/lib/roster.mjs', import.meta.url), 'utf8')

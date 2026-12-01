@@ -202,6 +202,8 @@ pub struct Running {
     partner_health: Arc<roster_health::PartnerSyncHealth>,
     /// 缺固定編號鍵的舊筆清單與整批移除的狀態（#2479）：主畫面橫幅從這裡讀
     keyless: Arc<keyless::KeylessState>,
+    /// 夥伴目錄的唯讀把手（#2479）：畫面命令照夥伴代號找人
+    directory: Option<crate::partner::directory::PartnerDirectory>,
 }
 
 /// 主迴圈任務結束時（不管怎麼結束）把旗標設起來，給 [`Running::drain`] 等
@@ -385,6 +387,7 @@ pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, la
     let sys_alert_health = core.sys_alert_health();
     let partner_health = core.partner_health();
     let keyless = core.keyless_state();
+    let directory = Some(core.directory_handle());
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done_guard = LoopDone(loop_done.clone());
@@ -417,7 +420,7 @@ pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, la
         }
         None => log.line("no anon key: doorbell off, polling only"),
     }
-    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, keyless })
+    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, keyless, directory })
 }
 
 fn now() -> u64 {
@@ -569,6 +572,11 @@ impl Manager {
     /// 共用的名字對照表（Arc，不是副本）：讀它來把視窗現名換成 ASN 用的名字
     pub fn names(&self) -> name_map::SharedNames {
         self.names.clone()
+    }
+
+    /// 現在這個橋的夥伴目錄（唯讀把手，寫目錄的權杖不在這裡）：畫面命令照夥伴代號找人用。橋沒在跑＝`None`
+    pub fn partner_directory(&self) -> Option<crate::partner::directory::PartnerDirectory> {
+        self.inner.lock().unwrap().running.as_ref().and_then(|r| r.directory.clone())
     }
 
     fn legacy(&self) -> bool {

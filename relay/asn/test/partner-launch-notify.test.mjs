@@ -128,6 +128,7 @@ test('#884 守門：逾時切前台之前一定經過 partnerNoticesActive 與 s
   const seg = src.slice(at, at + 1800)
   const iW = seg.indexOf('transport.partnerNoticesActive()'), iN = seg.indexOf('transport.partnerNotices()'), iCheck = seg.indexOf('shouldRestoreForeground({'), iSet = seg.indexOf('transport.partnerConsoleSet')
   assert.ok(iW > 0 && iN > iW && iCheck > iN && iSet > iCheck, '順序：partnerNoticesActive → partnerNotices → shouldRestoreForeground → 切前台')
+  assert.match(seg, /partnerConsoleSet\(\{[^}]*launching: true/, '剛開、還沒有夥伴代號的請求要講明（#2479），沒講的請求不照名字找')
   assert.ok(!seg.includes('bridge.screenWatch'), '不能再用設定頁的值當依據')
   assert.ok(!/do you trust|trust this folder/i.test(seg), '不要在前端寫信任框文字比對')
 })

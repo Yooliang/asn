@@ -173,8 +173,8 @@ impl Core {
         crate::launch::mux_watch::Member { id: self.partner_seen(label).expect("目錄認得這一位"), label: label.to_string() }
     }
 
-    /// 夥伴目錄的唯讀把手（給遠端操作認人；寫目錄的權杖不出這個模組）
-    pub(super) fn directory_handle(&self) -> PartnerDirectory {
+    /// 夥伴目錄的唯讀把手（給遠端操作與畫面命令認人；寫目錄的權杖不出這個模組）
+    pub(in crate::bridge) fn directory_handle(&self) -> PartnerDirectory {
         self.identity.directory.clone()
     }
 

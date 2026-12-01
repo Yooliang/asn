@@ -514,16 +514,18 @@ mod tests {
     /// G12（#2498 H4b）：前端命令入口的夥伴名字都要登記——要換成現名，或不換並寫理由。
     /// 掃 lib.rs 所有前端命令，參數帶夥伴名字的（規則見 `carries_partner_name`）一定要在下面兩份表之一，
     /// 新增命令漏了登記就紅；登記的命令必須真的存在、真的帶名字（不留過期項）；
-    /// 要換的本體要有指定的字樣（`raw_name(`，主控台請求再加 `.with_session_name(`），不換的本體不准呼叫 `raw_name(`
+    /// 要換的本體要有指定的字樣（`raw_name(`；主控台請求再加 `.with_session_name(`，以及照夥伴代號認人的 `.addressed(`），
+    /// 不換的本體不准呼叫 `raw_name(`
     #[test]
     fn 守門_前端命令的夥伴名字都登記了要換或不換() {
-        // 要換：下游拿名字去比 sessions 檔的現名。(命令, 本體必須出現的字樣)
+        // 要換：下游拿名字去比 sessions 檔的現名。主控台兩個命令只有剛開、還沒有代號的請求照名字找，其他照代號。
+        // (命令, 本體必須出現的字樣)
         const CONVERT: &[(&str, &[&str])] = &[
             ("partner_repo", &["raw_name("]),
             ("subagents_query", &["raw_name("]),
             ("tasks_query", &["raw_name("]),
-            ("partner_console_query", &["raw_name(", ".with_session_name("]),
-            ("partner_console_set", &["raw_name(", ".with_session_name("]),
+            ("partner_console_query", &["raw_name(", ".with_session_name(", ".addressed("]),
+            ("partner_console_set", &["raw_name(", ".with_session_name(", ".addressed("]),
             ("model_switch_query", &["raw_name("]),
             ("model_switch_run", &["raw_name("]),
             ("compact_handoff_request", &["raw_name("]),

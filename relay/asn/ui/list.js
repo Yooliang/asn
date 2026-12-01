@@ -1196,7 +1196,7 @@ async function pollLaunchResults() {
       if (!shouldRestoreForeground({ watching, alerts, name: p.agent })) { console.info('[ASN] 背景啟動逾時但後端沒看到信任框，不切前台', p.agent); return }
       if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊切前台', p.agent)
       const eng = engineForProfile(p.launchProfile || 'claude')
-      await transport.partnerConsoleSet({ engine: eng, name: p.agent, visible: true })
+      await transport.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true })   // 剛開、名單上還沒有夥伴代號：照開窗時打的名字找
       console.info('[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示，請到 ASN 打開這個夥伴的終端自己選')
       showLaunchNotice(backgroundRestoreNoticeText(p.agent))
     })().catch(() => {})

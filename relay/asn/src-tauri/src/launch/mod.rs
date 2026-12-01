@@ -117,10 +117,17 @@ pub struct LocalLaunchReq {
     pub model: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct PartnerConsoleReq {
     pub engine: String,
+    /// ASN 用的名字。畫面帶了夥伴代號的請求只拿它顯示、寫記錄
     pub name: String,
+    /// 畫面指的是哪一位夥伴（#2479）：入口照它到目錄找那一位現在的程序
+    #[serde(default)]
+    pub partner_id: Option<crate::partner::id::PartnerId>,
+    /// 剛開的新夥伴、名單上還沒有代號：照開窗時打的名字找
+    #[serde(default)]
+    pub launching: bool,
     #[serde(default)]
     pub visible: Option<bool>,
     /// 名單條目種類（kind）；「process」＝程序掃描列出的本機程式
@@ -129,10 +136,13 @@ pub struct PartnerConsoleReq {
     /// 名單條目明確帶的 pid（選填；一定會再比對本機掃描結果才採用）
     #[serde(default)]
     pub pid: Option<u32>,
-    /// 入口換好的視窗現名（#2498 H4b）：拿去比 sessions 檔用；`name` 仍是 ASN 用的名字，比終端標題用。
+    /// 入口換好的視窗現名（#2498 H4b）：照名字找程序時拿去比 sessions 檔用。
     /// 不從前端收；沒填（開關關著、內部呼叫）就用 `name`
     #[serde(skip)]
     pub session_name: Option<String>,
+    /// 入口照代號認出的程序，或找不到的原因（見 console 的 `addressed`）；`None`＝這個請求照名字或程序編號找。不從前端收
+    #[serde(skip)]
+    pub window: Option<Result<u32, String>>,
 }
 
 impl PartnerConsoleReq {

@@ -139,6 +139,13 @@ impl PartnerDirectory {
         all
     }
 
+    /// 這一位現在的程序編號：紀錄上的程序還在、建立時間也對得上才回（`started` 查某個程序現在的建立時間）。
+    /// 不認識這一位、沒有程序紀錄、程序已經不在或編號換了別的程式用＝`None`
+    pub fn live_pid(&self, id: &PartnerId, started: &dyn Fn(u32) -> Option<u64>) -> Option<u32> {
+        let ProcRef(pid, at) = self.get(id)?.process?;
+        same_proc_ref(ProcRef(pid, started(pid)?), ProcRef(pid, at), PROC_TOLERANCE_MS).then_some(pid)
+    }
+
     pub fn by_session(&self, s: &SessionId) -> Option<PartnerId> {
         self.only(|p| p.session.as_ref() == Some(s))
     }
