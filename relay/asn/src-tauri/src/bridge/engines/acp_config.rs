@@ -47,6 +47,23 @@ pub struct WorkerCfg {
     pub worker_id: String,
 }
 
+/// 內建通道工作者的固定編號鍵（#2479）：工作者清單與管理入口認同一位只比它；名字只拿來顯示、當收件地址與擋撞名
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct WorkerKey(String);
+
+impl WorkerKey {
+    /// 空字串不是鍵：缺 `worker_id` 的認不成任何一位
+    pub fn new(worker_id: &str) -> Option<WorkerKey> {
+        (!worker_id.is_empty()).then(|| WorkerKey(worker_id.to_string()))
+    }
+}
+
+impl WorkerCfg {
+    pub fn key(&self) -> Option<WorkerKey> {
+        WorkerKey::new(&self.worker_id)
+    }
+}
+
 fn num(v: Option<&Value>, d: u64, min: u64) -> u64 {
     match v.and_then(Value::as_f64) {
         Some(n) if n.is_finite() && n >= min as f64 => n as u64,

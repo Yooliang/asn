@@ -5,7 +5,8 @@
 //! 「舊名 → 新名」記 7 天（acp_renames.rs）。任何一步失敗就把改過的檔案改回去、用原名重開。
 //! 切換模型：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一個對話重開。選好的記進 acp-models.json（見 acp_models.rs）。
 //! 只認收發室記在案的工作者（agents.json 讀進來、已啟動的），而且只結束驅動回報的那個 pid。
-use super::acp_config::WorkerCfg;
+//! 管理入口照固定編號鍵認人（#2479，[`WorkerKey`]）；名字只拿來顯示、當收件地址與擋撞名。
+use super::acp_config::{WorkerCfg, WorkerKey};
 use super::acp_worker::admin::LoadState;
 use super::acp_worker::{Store, WorkerHandle};
 use super::{EngineEvent, EventTx, KeylessList};
@@ -17,36 +18,68 @@ use std::sync::{Arc, Mutex};
 pub const ADOPT_WAIT_MS: u64 = 60_000;
 
 pub trait AcpAdmin: Send + Sync {
-    /// 名字對得上收發室管理的工作者嗎
-    fn has_worker(&self, name: &str) -> bool;
+    /// 收發室管理的工作者裡有固定編號鍵是這一把的嗎（恰好一位才算）
+    fn has_worker(&self, key: &WorkerKey) -> bool;
+    /// 有沒有工作者正叫這個名字：只給擋撞名用，認人一律照固定編號鍵
+    fn name_in_use(&self, name: &str) -> bool;
+    /// 測試用：叫這個名字的那一位的固定編號鍵
+    #[cfg(test)]
+    fn key_of(&self, shown: &str) -> Option<WorkerKey>;
     /// 詳情（欄位名與 Claude 視窗的詳情一致，另加 permissions、process_running、has_session、load_session）
-    fn info(&self, name: &str) -> Option<Value>;
+    fn info(&self, key: &WorkerKey) -> Option<Value>;
     /// 重開（保留對話）
-    fn restart(&self, name: &str) -> Result<Value, String>;
+    fn restart(&self, key: &WorkerKey) -> Result<Value, String>;
     /// 關閉（停止本次執行）：結束子行程、不再收信、名單上暫時看不到；不改 agents.json。重開或重啟 ASN 恢復
-    fn stop(&self, name: &str) -> Result<Value, String>;
+    fn stop(&self, key: &WorkerKey) -> Result<Value, String>;
     /// 切換模型（模型先比對可選清單；正在處理信件就拒絕，不排隊）
-    fn set_model(&self, _name: &str, _model: &str) -> Result<Value, String> {
+    fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
     /// 移除這個夥伴：結束程序，從名冊與記下的模型刪掉；中途失敗就回報做到哪一步
-    fn remove(&self, _name: &str) -> Result<Value, String> {
+    fn remove(&self, _key: &WorkerKey) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能移除這類工作者".into())
     }
     /// 改名：對話與工作資料夾不變，用新名字重開；中途失敗就恢復原名
-    fn rename(&self, _name: &str, _new_name: &str) -> Result<Value, String> {
+    fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能替這類工作者改名".into())
     }
     /// 換班接手（清掉對話後重開，第一則提示是接班說明）
-    fn handover(&self, name: &str, note: &str) -> Result<Value, String>;
+    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
     /// 接手：另開一個專屬的 Grok 工作者，載入指定的對話（session）。會等到載入成功或失敗才回；只動自己新開的工作者，不碰任何既有程序
     fn adopt(&self, _session_id: &str, _cwd: &str) -> Result<Value, String> {
         Err("沒有可以接手的 Grok 工作者設定".into())
     }
 }
 
+/// 工作者清單的一位：以固定編號鍵認人；`name` 是顯示名，也是寄信的收件地址（改名＝整筆換掉）
+pub struct Slot {
+    pub key: WorkerKey,
+    pub name: String,
+    pub handle: WorkerHandle,
+}
+
+impl Slot {
+    /// 缺固定編號鍵的進不了清單
+    pub fn of(handle: WorkerHandle) -> Option<Slot> {
+        let (key, name) = (handle.cfg().key()?, handle.cfg().name.clone());
+        Some(Slot { key, name, handle })
+    }
+}
+
+/// 清單裡顯示名是這個的那一位：只給收件地址（寄信、舊名轉寄）與擋撞名用
+pub fn holding<'a>(ws: &'a [Slot], name: &str) -> Option<&'a Slot> {
+    ws.iter().find(|s| s.name == name)
+}
+
+/// 固定編號鍵是這一把的那一位在清單裡的位置。恰好一位才回：手寫設定裡兩位填了同一個值就不猜
+fn position(ws: &[Slot], key: &WorkerKey) -> Option<usize> {
+    let mut hits = ws.iter().enumerate().filter(|(_, s)| s.key == *key).map(|(i, _)| i);
+    let first = hits.next()?;
+    hits.next().is_none().then_some(first)
+}
+
 pub struct AcpAdminImpl {
-    pub workers: Arc<Mutex<Vec<(String, WorkerHandle)>>>,
+    pub workers: Arc<Mutex<Vec<Slot>>>,
     /// 接手用：做工作者的函式、存對話編號的帳本、接手名冊檔、通知名單有變的通道、等載入的上限
     pub adopt: Option<AdoptEnv>,
     /// 切換模型後記下來的檔案（acp-models.json）
@@ -176,34 +209,41 @@ fn roll_back(undo: Vec<Undo>, note: &dyn Fn(String), from: &str, to: &str) -> bo
 }
 
 impl AcpAdminImpl {
-    fn find(&self, name: &str) -> Option<WorkerHandle> {
-        self.workers.lock().unwrap().iter().find(|(n, _)| n == name).map(|(_, w)| w.clone())
+    fn find(&self, key: &WorkerKey) -> Option<WorkerHandle> {
+        let ws = self.workers.lock().unwrap();
+        position(&ws, key).map(|i| ws[i].handle.clone())
+    }
+
+    /// 正叫這個名字的那一位（擋撞名用）
+    fn holder_of(&self, name: &str) -> Option<WorkerHandle> {
+        holding(&self.workers.lock().unwrap(), name).map(|s| s.handle.clone())
     }
 
     /// 改名前的檢查（握著工作者清單時呼叫，什麼都不動）：回 (在清單裡的位置, 從哪份名冊來)
-    fn rename_check(&self, ws: &[(String, WorkerHandle)], name: &str, new_name: &str) -> Result<(usize, Roster), String> {
+    fn rename_check(&self, ws: &[Slot], key: &WorkerKey, new_name: &str) -> Result<(usize, Roster), String> {
         if !crate::bridge::name_gate::is_compliant(new_name) {
             return Err(BAD_NAME.into());
         }
-        if new_name.eq_ignore_ascii_case(name) {
+        let i = position(ws, key).ok_or("找不到這個工作者")?;
+        let current = ws[i].name.as_str();
+        if new_name.eq_ignore_ascii_case(current) {
             return Err("新名字和現在的一樣".into());
         }
-        let i = ws.iter().position(|(n, _)| n == name).ok_or("找不到這個工作者")?;
         let partners = super::partner_queue::read_partners(&self.partners_file);
         let adopted = read_adopted(&self.adopted_file);
         // 這台電腦上的內建通道工作者，含名冊裡有但這次沒開起來的，名字不分大小寫都不能撞
         let same = |n: &str| n.eq_ignore_ascii_case(new_name);
-        if ws.iter().any(|(n, _)| same(n)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) {
+        if ws.iter().any(|s| same(&s.name)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) {
             return Err("已有同名的夥伴，換個名字".into());
         }
-        let roster = if partners.iter().any(|(n, _, _, _)| n.eq_ignore_ascii_case(name)) {
+        let roster = if partners.iter().any(|(n, _, _, _)| n.eq_ignore_ascii_case(current)) {
             Roster::Partners
-        } else if adopted.iter().any(|(n, _, _, _)| n == name) {
+        } else if adopted.iter().any(|(n, _, _, _)| n == current) {
             Roster::Adopted
         } else {
             return Err("設定檔裡的名字，請改設定檔".into());
         };
-        let w = &ws[i].1;
+        let w = &ws[i].handle;
         if w.admin_stopped() {
             return Err("已停止，請先重開".into());
         }
@@ -255,12 +295,21 @@ impl AcpAdminImpl {
 }
 
 impl AcpAdmin for AcpAdminImpl {
-    fn has_worker(&self, name: &str) -> bool {
-        self.find(name).is_some()
+    fn has_worker(&self, key: &WorkerKey) -> bool {
+        self.find(key).is_some()
     }
 
-    fn info(&self, name: &str) -> Option<Value> {
-        let s = self.find(name)?.snapshot();
+    fn name_in_use(&self, name: &str) -> bool {
+        self.holder_of(name).is_some()
+    }
+
+    #[cfg(test)]
+    fn key_of(&self, shown: &str) -> Option<WorkerKey> {
+        self.holder_of(shown).and_then(|w| w.cfg().key())
+    }
+
+    fn info(&self, key: &WorkerKey) -> Option<Value> {
+        let s = self.find(key)?.snapshot();
         let model = Some(s.model.trim()).filter(|m| !m.is_empty());
         let [r, w, e, n] = s.permissions;
         Some(json!({
@@ -278,26 +327,27 @@ impl AcpAdmin for AcpAdminImpl {
         }))
     }
 
-    fn restart(&self, name: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+    fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
+        let w = self.find(key).ok_or("找不到這個工作者")?;
         let pid = w.admin_restart()?;
         Ok(json!({ "kind": "acp", "pid": pid, "kept_session": w.snapshot().has_session }))
     }
 
-    fn stop(&self, name: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+    fn stop(&self, key: &WorkerKey) -> Result<Value, String> {
+        let w = self.find(key).ok_or("找不到這個工作者")?;
         let pid = w.admin_stop()?;
         Ok(json!({ "kind": "acp", "pid": pid, "stopped": true }))
     }
 
-    fn set_model(&self, name: &str, model: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+    fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or("找不到這個工作者")?;
         let (pid, restarted, saved) = w.admin_set_model(model, &self.models_file)?;
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
 
-    fn remove(&self, name: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+    fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
+        let w = self.find(key).ok_or("找不到這個工作者")?;
+        let name = w.cfg().name.as_str();
         let in_partners = super::partner_queue::read_partners(&self.partners_file).iter().any(|(n, _, _, _)| n.eq_ignore_ascii_case(name));
         let in_adopted = read_adopted(&self.adopted_file).iter().any(|(n, _, _, _)| n == name);
         if !in_partners && !in_adopted {
@@ -305,7 +355,7 @@ impl AcpAdmin for AcpAdminImpl {
         }
         // 1. 結束程序（正在處理信件就整個不做）
         let pid = w.admin_remove()?;
-        self.workers.lock().unwrap().retain(|(n, _)| n != name);
+        self.workers.lock().unwrap().retain(|s| s.key != *key);
         let _ = self.events.send(EngineEvent::RosterChanged);
         // 2. 刪名冊；3. 刪記下的模型。哪一步失敗就照實說做到哪裡
         if in_partners {
@@ -325,28 +375,29 @@ impl AcpAdmin for AcpAdminImpl {
     /// 改名：鎖住工作者清單（改名途中進來的信等一下，不會被當成「已關閉」退掉）→ 檢查 → 停掉舊驅動（不清帳本）→ 搬檔案 →
     /// 用新名字建工作者（工作資料夾不變）、下一輪重送開頭說明並告知新名 → 換掉清單裡的那一個、啟動、通知名單有變。
     /// 搬檔案失敗：已改的都改回去，用原名重開
-    fn rename(&self, name: &str, new_name: &str) -> Result<Value, String> {
+    fn rename(&self, key: &WorkerKey, new_name: &str) -> Result<Value, String> {
         let env = self.adopt.as_ref().ok_or("工作者管理還沒啟動")?;
         let mut ws = self.workers.lock().unwrap();
-        let (i, roster) = self.rename_check(&ws, name, new_name).inspect_err(|e| env.store.note(format!("acp: 工作者 {name} 改名為 {new_name} 擋下：{e}")))?;
-        let old = ws[i].1.clone();
+        let current = position(&ws, key).map(|i| ws[i].name.clone()).unwrap_or_default();
+        let (i, roster) = self.rename_check(&ws, key, new_name).inspect_err(|e| env.store.note(format!("acp: 工作者 {current} 改名為 {new_name} 擋下：{e}")))?;
+        let old = ws[i].handle.clone();
         let pid = old.admin_detach()?;
-        if let Err(e) = self.move_files(&env.store, roster, name, new_name) {
+        if let Err(e) = self.move_files(&env.store, roster, &current, new_name) {
             old.start();
             return Err(e);
         }
         let w = (env.make)(Arc::new(old.renamed_cfg(new_name)));
-        w.mark_renamed(name, old.pending_intro());
-        ws[i] = (new_name.to_string(), w.clone());
+        w.mark_renamed(&current, old.pending_intro());
+        ws[i] = Slot { key: key.clone(), name: new_name.to_string(), handle: w.clone() };
         drop(ws);
         w.start();
-        env.store.note(format!("acp: 工作者 {name} 改名為 {new_name}（結束程序 pid={pid}，帶原本的對話重開）"));
+        env.store.note(format!("acp: 工作者 {current} 改名為 {new_name}（結束程序 pid={pid}，帶原本的對話重開）"));
         let _ = self.events.send(EngineEvent::RosterChanged);
-        Ok(json!({ "kind": "acp", "pid": pid, "old_name": name, "new_name": new_name }))
+        Ok(json!({ "kind": "acp", "pid": pid, "old_name": current, "new_name": new_name }))
     }
 
-    fn handover(&self, name: &str, note: &str) -> Result<Value, String> {
-        let w = self.find(name).ok_or("找不到這個工作者")?;
+    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or("找不到這個工作者")?;
         let pid = w.admin_handover(note)?;
         Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
     }
@@ -354,7 +405,7 @@ impl AcpAdmin for AcpAdminImpl {
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
         let env = self.adopt.as_ref().ok_or("沒有可以接手的 Grok 工作者設定")?;
         // 已經有工作者在用這一段對話（含接手後改過名的）：不重複開
-        let using = self.workers.lock().unwrap().iter().find(|(_, w)| !session_id.is_empty() && env.store.get(w.cfg()) == session_id).map(|(n, _)| n.clone());
+        let using = self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && env.store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone());
         if let Some(name) = using {
             return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
         }
@@ -364,19 +415,19 @@ impl AcpAdmin for AcpAdminImpl {
             .lock()
             .unwrap()
             .iter()
-            .map(|(_, w)| w.cfg().clone())
+            .map(|s| s.handle.cfg().clone())
             .find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
         let base = match existing {
             Some(c) => c,
             None => (env.base)(cwd)?,
         };
         let mut name = super::grok_adopt::worker_name(cwd, "");
-        if let Some(w) = self.find(&name) {
+        if let Some(w) = self.holder_of(&name) {
             if env.store.get(w.cfg()) == session_id {
                 return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
             }
             name = super::grok_adopt::worker_name(cwd, session_id);
-            if let Some(w) = self.find(&name) {
+            if let Some(w) = self.holder_of(&name) {
                 if env.store.get(w.cfg()) == session_id {
                     return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
                 }
@@ -386,8 +437,10 @@ impl AcpAdmin for AcpAdminImpl {
         let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd));
         env.store.set(&cfg, session_id);
         let w = (env.make)(cfg.clone());
+        let slot = Slot::of(w.clone()).ok_or("這個工作者沒有固定編號鍵")?;
+        let key = slot.key.clone();
         w.mark_adopted();
-        self.workers.lock().unwrap().push((name.clone(), w.clone()));
+        self.workers.lock().unwrap().push(slot);
         w.start();
         let t0 = std::time::Instant::now();
         let outcome = loop {
@@ -403,7 +456,7 @@ impl AcpAdmin for AcpAdminImpl {
         };
         if let Err(e) = outcome {
             w.stop();
-            self.workers.lock().unwrap().retain(|(n, _)| *n != name);
+            self.workers.lock().unwrap().retain(|s| s.key != key);
             env.store.clear(&cfg);
             return Err(format!("專屬工作者沒能載入那段對話，已撤掉：{e}"));
         }
@@ -413,6 +466,51 @@ impl AcpAdmin for AcpAdminImpl {
         }
         let _ = env.events.send(EngineEvent::RosterChanged);
         Ok(json!({ "kind": "adopt", "name": name, "already": false }))
+    }
+}
+
+/// 測試用：照畫面上的名字找到那一位的固定編號鍵，再叫管理入口
+#[cfg(test)]
+pub mod by_shown {
+    use super::{AcpAdmin, WorkerKey};
+    use serde_json::Value;
+    use std::sync::Arc;
+
+    #[derive(Clone)]
+    pub struct ByShown(pub Arc<dyn AcpAdmin>);
+
+    impl ByShown {
+        /// 沒有叫這個名字的就交一把不存在的鍵，回覆是管理入口自己的「找不到」
+        fn key(&self, shown: &str) -> WorkerKey {
+            self.0.key_of(shown).unwrap_or_else(|| WorkerKey::new("test-no-such-worker").unwrap())
+        }
+        pub fn has_worker(&self, shown: &str) -> bool {
+            self.0.has_worker(&self.key(shown))
+        }
+        pub fn info(&self, shown: &str) -> Option<Value> {
+            self.0.info(&self.key(shown))
+        }
+        pub fn restart(&self, shown: &str) -> Result<Value, String> {
+            self.0.restart(&self.key(shown))
+        }
+        pub fn stop(&self, shown: &str) -> Result<Value, String> {
+            self.0.stop(&self.key(shown))
+        }
+        pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
+            self.0.set_model(&self.key(shown), model)
+        }
+        pub fn remove(&self, shown: &str) -> Result<Value, String> {
+            self.0.remove(&self.key(shown))
+        }
+        pub fn rename(&self, shown: &str, to: &str) -> Result<Value, String> {
+            self.0.rename(&self.key(shown), to)
+        }
+        pub fn handover(&self, shown: &str, note: &str) -> Result<Value, String> {
+            self.0.handover(&self.key(shown), note)
+        }
+        pub fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
+            self.0.adopt(session_id, cwd)
+        }
     }
 }
 

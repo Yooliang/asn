@@ -175,6 +175,12 @@ impl PartnerDirectory {
         self.read().confirmed.contains(id)
     }
 
+    /// 這一位在 `engine` 引擎下記著的固定編號鍵（`worker_id`）。可能不只一把：別的工作者認回這一位之後，舊的那把還指著他
+    #[cfg(desktop)]
+    pub fn worker_ids(&self, id: &PartnerId, engine: &super::record::Engine) -> Vec<String> {
+        self.read().workers.iter().filter(|((e, _), owner)| e == engine && *owner == id).map(|((_, w), _)| w.clone()).collect()
+    }
+
     /// 送進視窗用的現名（離線的夥伴回最後一次看到的）
     pub fn wire_name(&self, id: &PartnerId) -> Option<RawName> {
         self.read().rows.get(id).map(|r| r.raw.clone())

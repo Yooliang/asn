@@ -340,7 +340,7 @@ impl Rig {
     /// 叫這個名字的內建通道工作者或 pi 視窗那一位（接一份只有這一位的目錄）
     fn other_partner(&self, op: &Op) -> Option<PartnerId> {
         use crate::bridge::engines::{pi, pi_control};
-        if self.ops.acp_admin().is_some_and(|a| a.has_worker(&op.name)) {
+        if self.ops.acp_admin().is_some_and(|a| a.name_in_use(&op.name)) {
             return Some(rig_engine(self, "acp", &op.name, None, None));
         }
         let alive = |pid: u32| self.os().alive(pid);
@@ -381,7 +381,8 @@ fn rig_seen(r: &Rig, engine: &str, shown: &str, session: Option<&str>, pid: Opti
     use crate::partner::id::SourceName;
     use crate::partner::record::{Engine, Observation, Presence, ProcRef};
     let created = |pid: u32| r.os().started.lock().unwrap().get(&pid).copied().unwrap_or(1_000);
-    Observation { name: SourceName::from(shown.to_string()), engine: Engine(engine.into()), presence: Presence::Online, session: session.and_then(|s| s.parse().ok()), process: pid.map(|p| ProcRef(p, created(p))), terminal: None, worker_id: None }
+    let worker_id = (engine == "acp").then(|| worker_id_of(shown));
+    Observation { name: SourceName::from(shown.to_string()), engine: Engine(engine.into()), presence: Presence::Online, session: session.and_then(|s| s.parse().ok()), process: pid.map(|p| ProcRef(p, created(p))), terminal: None, worker_id }
 }
 
 fn rig_directory(r: &Rig, seen: Vec<crate::partner::record::Observation>) -> Vec<PartnerId> {
@@ -2371,50 +2372,70 @@ struct FakeAcp {
     fail_with: Mutex<Option<String>>,
 }
 
+/// 假工作者清單裡叫 `shown` 的那一位的固定編號鍵（rig 接的目錄也照這個給）
+fn worker_id_of(shown: &str) -> String {
+    format!("wid-{shown}")
+}
+
+impl FakeAcp {
+    /// 這一把鍵是清單裡的哪一位（記呼叫用顯示名，斷言好讀）
+    fn shown(&self, key: &WorkerKey) -> String {
+        self.names.iter().find(|n| WorkerKey::new(&worker_id_of(n)).as_ref() == Some(key)).cloned().unwrap_or_default()
+    }
+}
+
 impl AcpAdmin for FakeAcp {
-    fn has_worker(&self, name: &str) -> bool {
-        self.names.iter().any(|n| n == name)
+    fn has_worker(&self, key: &WorkerKey) -> bool {
+        !self.shown(key).is_empty()
     }
-    fn info(&self, name: &str) -> Option<Value> {
-        self.has_worker(name).then(|| json!({ "pid": 4321, "engine": "gemini", "model": null, "cwd": "D:/w", "status": "idle", "permissions": { "read": "allow", "write": "deny", "execute": "deny", "network": "allow" }, "process_running": true, "has_session": true, "load_session": true }))
+    fn name_in_use(&self, shown: &str) -> bool {
+        self.names.iter().any(|n| n == shown)
     }
-    fn restart(&self, name: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("restart {name}"));
+    fn key_of(&self, shown: &str) -> Option<WorkerKey> {
+        self.name_in_use(shown).then(|| worker_id_of(shown)).and_then(|w| WorkerKey::new(&w))
+    }
+    fn info(&self, key: &WorkerKey) -> Option<Value> {
+        self.has_worker(key).then(|| json!({ "pid": 4321, "engine": "gemini", "model": null, "cwd": "D:/w", "status": "idle", "permissions": { "read": "allow", "write": "deny", "execute": "deny", "network": "allow" }, "process_running": true, "has_session": true, "load_session": true }))
+    }
+    fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("restart {}", self.shown(key)));
         match self.fail_with.lock().unwrap().clone() {
             Some(e) => Err(e),
             None => Ok(json!({ "kind": "acp", "pid": 4321, "kept_session": true })),
         }
     }
-    fn stop(&self, name: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("stop {name}"));
+    fn stop(&self, key: &WorkerKey) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("stop {}", self.shown(key)));
         match self.fail_with.lock().unwrap().clone() {
             Some(e) => Err(e),
             None => Ok(json!({ "kind": "acp", "pid": 4321, "stopped": true })),
         }
     }
-    fn remove(&self, name: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("remove {name}"));
-        if name == "Gemini" {
+    fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
+        let shown = self.shown(key);
+        self.calls.lock().unwrap().push(format!("remove {shown}"));
+        if shown == "Gemini" {
             return Err("這位寫在這台電腦的 agents.json，不能從這裡移除；請在電腦上改設定檔".into());
         }
         Ok(json!({ "kind": "acp", "pid": 4321, "removed": true }))
     }
-    fn set_model(&self, name: &str, model: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("model {name} {model}"));
+    fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("model {} {model}", self.shown(key)));
         if model == "grok-9" {
             return Err("「grok-9」不在這個工作者可選的模型裡。可選：grok-4.7".into());
         }
         Ok(json!({ "kind": "acp", "pid": 4321, "model": model, "restarted": model.starts_with("gemini"), "saved": true }))
     }
-    fn rename(&self, name: &str, new_name: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("rename {name} {new_name}"));
+    fn rename(&self, key: &WorkerKey, new_name: &str) -> Result<Value, String> {
+        let shown = self.shown(key);
+        self.calls.lock().unwrap().push(format!("rename {shown} {new_name}"));
         match self.fail_with.lock().unwrap().clone() {
             Some(e) => Err(e),
-            None => Ok(json!({ "kind": "acp", "pid": 4321, "old_name": name, "new_name": new_name })),
+            None => Ok(json!({ "kind": "acp", "pid": 4321, "old_name": shown, "new_name": new_name })),
         }
     }
-    fn handover(&self, name: &str, note: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("handover {name} [{note}]"));
+    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("handover {} [{note}]", self.shown(key)));
         Ok(json!({ "kind": "acp", "pid": 4321, "handoff_done": false }))
     }
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
@@ -3049,10 +3070,32 @@ fn pi_同名的_claude_視窗存在時_照代號分得開() {
 }
 
 #[test]
+fn _2479_內建通道照目錄記的固定編號鍵找工作者_顯示名對得上不算() {
+    use crate::partner::record::Observation;
+    let r = rig(Opt::default());
+    let a = with_acp(&r, &["Gemini"]);
+    let with_key = |shown: &str, key: Option<String>| {
+        let seen = Observation { worker_id: key, ..rig_seen(&r, "acp", shown, None, None) };
+        rig_directory(&r, vec![seen]).remove(0).to_string()
+    };
+    let restart = |id: String| r.ops.execute(&mk_op("restart", json!({ "name": "Gemini", "partner_id": id })));
+    // 目錄那一位記著的鍵不在工作者清單、或沒有鍵：顯示名和清單裡某一位一樣也不碰
+    for key in [Some(worker_id_of("別把")), None] {
+        let res = restart(with_key("Gemini", key));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", NO_WORKER));
+    }
+    assert!(a.calls.lock().unwrap().is_empty());
+    // 目錄記的顯示名過時，鍵對得上照樣找得到
+    let res = restart(with_key("舊顯示名", Some(worker_id_of("Gemini"))));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(*a.calls.lock().unwrap(), vec!["restart Gemini".to_string()]);
+}
+
+#[test]
 fn _2479_pi_與內建通道照代號認人_手機帶的名字不算數() {
     let r = rig(Opt::default());
     let a = with_acp(&r, &["Gemini", "別的工作者"]);
-    // 內建通道：交給工作者的是目錄記的現名
+    // 內建通道：照目錄那一位記的固定編號鍵交給工作者
     let id = rig_engine(&r, "acp", "Gemini", None, None).to_string();
     assert_eq!(r.ops.execute(&mk_op("restart", json!({ "name": "別的工作者", "partner_id": id }))).status, "ok");
     assert_eq!(*a.calls.lock().unwrap(), vec!["restart Gemini".to_string()]);

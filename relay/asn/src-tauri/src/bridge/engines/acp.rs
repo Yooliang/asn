@@ -3,6 +3,7 @@
 //! 對應 engines/acp.mjs 與 acp-driver-acp.mjs。兩種驅動：`acp`（標準 ACP，Gemini CLI 的 --experimental-acp 等）在這個檔案，
 //! `agy-stream`（Antigravity CLI 原生 stream-json）在 acp_agy.rs。
 use super::acp_approvals::{parse_mail_text, Approvals};
+use super::acp_admin::{holding, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg};
 use super::acp_policy::{describe_acp_request, WorkerError};
@@ -305,7 +306,8 @@ pub struct AcpEngine {
     ctx: EngineCtx,
     approvals: Arc<Approvals>,
     make_driver: MakeDriver,
-    workers: Arc<Mutex<Vec<(String, WorkerHandle)>>>,
+    /// 以固定編號鍵認人（#2479）；名字只拿來顯示、當收件地址與擋撞名
+    workers: Arc<Mutex<Vec<Slot>>>,
     /// 帳本（start 時才開）；接手要用同一份存對話編號
     store: Mutex<Option<Arc<Store>>>,
     /// 消化「開新夥伴」請求用的本機環境（啟動設定、指令是否存在）；測試換成假的
@@ -333,12 +335,11 @@ impl AcpEngine {
         let store = self.store.lock().unwrap().clone().ok_or("工作者管理還沒啟動")?;
         {
             let mut ws = self.workers.lock().unwrap();
-            if let Some(i) = ws.iter().position(|(n, _)| n.eq_ignore_ascii_case(&cfg.name)) {
-                if ws[i].1.listed() && !ws[i].1.admin_stopped() {
+            if let Some(i) = ws.iter().position(|s| s.name.eq_ignore_ascii_case(&cfg.name)) {
+                if ws[i].handle.listed() && !ws[i].handle.admin_stopped() {
                     return Err(format!("已經有叫「{}」的工作者", cfg.name));
                 }
-                let (_, old) = ws.remove(i);
-                old.stop();
+                ws.remove(i).handle.stop();
             }
         }
         std::fs::create_dir_all(&cfg.cwd).map_err(|e| format!("工作資料夾建不起來（{}）：{e}", cfg.cwd.display()))?;
@@ -346,7 +347,8 @@ impl AcpEngine {
         let (protocol, cwd) = (cfg.protocol.clone(), cfg.cwd.display().to_string());
         // 權限在 build_cfg 時就固定（Gemini 一律放行寫檔與執行指令），重開、換班接手、換模型都沿用同一份 cfg，不需另外重算
         let w = make_worker_with(&self.ctx, &self.approvals, &self.make_driver, Arc::new(cfg), store, pinned);
-        self.workers.lock().unwrap().push((name.clone(), w.clone()));
+        let slot = Slot::of(w.clone()).ok_or("這個工作者沒有固定編號鍵")?;
+        self.workers.lock().unwrap().push(slot);
         w.start();
         self.ctx.log(format!("acp: 動態啟動工作者 {name}（protocol={protocol} cwd={cwd}）"));
         Ok(())
@@ -510,9 +512,8 @@ impl Engine for AcpEngine {
                 p.rule("execute").name(),
                 p.rule("network").name()
             );
-            let name = cfg.name.clone();
             let w = self.make_worker(Arc::new(cfg), store.clone());
-            self.workers.lock().unwrap().push((name, w.clone()));
+            self.workers.lock().unwrap().extend(Slot::of(w.clone()));
             w.start();
             self.ctx.log(line);
         }
@@ -531,12 +532,12 @@ impl Engine for AcpEngine {
         }
         // 沒有 agents.json 的 Grok 設定時，開新夥伴開出的 grok 工作者就是接手的底
         if base_grok.is_none() {
-            base_grok = self.workers.lock().unwrap().iter().map(|(_, w)| w.cfg().clone()).find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
+            base_grok = self.workers.lock().unwrap().iter().map(|s| s.handle.cfg().clone()).find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
         }
         // 接手過的專屬工作者（使用者在終端機開的 grok 的對話）：重啟後建回來，對話編號已在帳本裡
         {
             for (name, sid, cwd, worker_id) in super::acp_admin::read_adopted(&self.ctx.work_dir.join(ADOPTED_FILE)) {
-                if worker_id.is_empty() || self.workers.lock().unwrap().iter().any(|(n, _)| *n == name) {
+                if worker_id.is_empty() || holding(&self.workers.lock().unwrap(), &name).is_some() {
                     continue;
                 }
                 // 沒有現成的 Grok 工作者就用「開新夥伴」的 grok 啟動設定做底（和接手時同一條路）；建不起來就記 log 跳過，名冊留著
@@ -558,17 +559,16 @@ impl Engine for AcpEngine {
                 let cfg = Arc::new(WorkerCfg { worker_id, ..super::grok_adopt::adopted_cfg(&base, &name, &cwd) });
                 store.set(&cfg, &sid);
                 let w = self.make_worker(cfg, store.clone());
-                self.workers.lock().unwrap().push((name.clone(), w.clone()));
+                self.workers.lock().unwrap().extend(Slot::of(w.clone()));
                 w.start();
                 self.ctx.log(format!("acp: 接手的專屬工作者 {name} 啟動（載入原本的對話）"));
             }
         }
         // 固定編號鍵撞值（#2479；多半是手抄設定）：哪一份都不改寫，只記一行
         let (mut seen, mut shared) = (std::collections::HashSet::new(), std::collections::HashSet::new());
-        for (_, w) in self.workers.lock().unwrap().iter() {
-            let id = w.cfg().worker_id.clone();
-            if !id.is_empty() && !seen.insert(id.clone()) {
-                shared.insert(id);
+        for s in self.workers.lock().unwrap().iter() {
+            if !seen.insert(s.key.clone()) {
+                shared.insert(s.key.clone());
             }
         }
         if !shared.is_empty() {
@@ -630,25 +630,25 @@ impl Engine for AcpEngine {
     }
 
     fn stop(&self) {
-        for (_, w) in self.workers.lock().unwrap().iter() {
-            w.stop();
+        for s in self.workers.lock().unwrap().iter() {
+            s.handle.stop();
         }
     }
 
     /// 寄給改名前舊名的信：7 天內換成現在的名字（連續改名串起來）。舊名現在還是某個工作者的名字、或串到的名字已經不在，就不換
     fn canonical_name(&self, name: &str) -> Option<String> {
         let ws = self.workers.lock().unwrap();
-        if ws.iter().any(|(n, _)| n == name) {
+        if holding(&ws, name).is_some() {
             return None;
         }
         let list = super::acp_renames::read(&self.ctx.work_dir.join(super::acp_renames::RENAMES_FILE), now_ms());
         let to = super::acp_renames::resolve(&list, name)?;
-        ws.iter().any(|(n, _)| *n == to).then_some(to)
+        holding(&ws, &to).is_some().then_some(to)
     }
 
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>> {
         Box::pin(async move {
-            let ws: Vec<WorkerHandle> = self.workers.lock().unwrap().iter().map(|(_, w)| w.clone()).collect();
+            let ws: Vec<WorkerHandle> = self.workers.lock().unwrap().iter().map(|s| s.handle.clone()).collect();
             for w in &ws {
                 w.maybe_revive();
             }
@@ -658,7 +658,7 @@ impl Engine for AcpEngine {
 
     /// 轉交一封信給工作者。授權回覆（寫給這個工作者、來自被問的人）在這裡攔下，不送進模型
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let Some(w) = self.workers.lock().unwrap().iter().find(|(n, _)| n == to).map(|(_, w)| w.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
+        let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
         let (node, agent, body) = parse_mail_text(text);
         let r = self.approvals.handle_reply(to, &node, &agent, &body);
         if r.handled {

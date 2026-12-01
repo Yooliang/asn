@@ -279,6 +279,7 @@ pub fn find_outcome(work_dir: &Path, name: &str, since_ms: u64) -> Option<Result
 mod tests {
     use super::*;
     use crate::bridge::engines::acp::AcpEngine;
+    use crate::bridge::engines::acp_admin::by_shown::ByShown;
     use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
     use crate::launch::profiles::Profile;
     use std::collections::HashMap;
@@ -666,7 +667,7 @@ mod tests {
         assert_eq!(r, vec![("小格".to_string(), Some("grok".to_string())), ("小雙".to_string(), Some("gemini".to_string()))], "{}", h.log_text());
         assert!(!h.work.path().join(QUEUE_FILE).exists(), "佇列處理完清掉");
         assert!(matches!(h.rx.try_recv(), Ok(EngineEvent::RosterChanged)), "名單有變要通知核心");
-        let admin = h.eng.acp_admin().unwrap();
+        let admin = ByShown(h.eng.acp_admin().unwrap());
         assert!(admin.has_worker("小格") && admin.has_worker("小雙"));
         assert_eq!(admin.info("小格").unwrap()["engine"], "grok", "選單／接手靠這個引擎名找人");
         assert_eq!(admin.info("小雙").unwrap()["engine"], "gemini");
@@ -682,7 +683,7 @@ mod tests {
         let mut h = H::new();
         h.enqueue(&[queue_line("gemini", "小雙", h.cwd.path())]);
         h.eng.poll();
-        let admin = h.eng.acp_admin().unwrap();
+        let admin = ByShown(h.eng.acp_admin().unwrap());
         assert!(!admin.has_worker("小格"));
         let cwd = h.cwd.path().display().to_string();
         let a = admin.clone();
@@ -894,7 +895,7 @@ mod tests {
         eng.poll();
         let s = wait_spawns(&rec, 1).await;
         assert_eq!((s[0].write, s[0].exec, s[0].full, s[0].flag, s[0].read_only_preamble), (true, true, true, true, false), "開夥伴開出的 Gemini 一開始就放行");
-        let admin = eng.acp_admin().unwrap();
+        let admin = ByShown(eng.acp_admin().unwrap());
         // 重開：仍放行、agy 帶旗標、開場說明不說唯讀
         retry(|| admin.restart("小雙")).await;
         let s = wait_spawns(&rec, 2).await;
@@ -1286,7 +1287,7 @@ mod tests {
             std::fs::write(work.path().join(QUEUE_FILE), format!("{}\n", queue_line("grok", "小格", cwd.path()))).unwrap();
             eng.poll();
             wait_spawns(&rec, 2).await;
-            let admin = eng.acp_admin().unwrap();
+            let admin = ByShown(eng.acp_admin().unwrap());
             let want = perm == "allow";
             let before = rec.lock().unwrap().len();
             retry(|| admin.restart("手寫")).await;
@@ -1396,7 +1397,7 @@ mod tests {
         let s = Script::boot(work, &env);
         s.eng.poll();
         for _ in 0..100 {
-            if s.eng.acp_admin().is_some_and(|a| a.info("小雙").is_some()) {
+            if s.eng.acp_admin().is_some_and(|a| ByShown(a).info("小雙").is_some()) {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(30)).await;
@@ -1700,7 +1701,7 @@ mod tests {
         std::fs::write(&models, &recorded).unwrap();
         let (eng, seen, _) = id_engine(work.path(), &env);
         wait_for(|| !seen.lock().unwrap().is_empty()).await;
-        let admin = eng.acp_admin().unwrap();
+        let admin = ByShown(eng.acp_admin().unwrap());
         // 舊筆不是工作者：沒有詳情、下指令回一般的「找不到」
         assert!(!admin.has_worker("開的舊") && admin.info("開的舊").is_none());
         assert_eq!(admin.remove("開的舊").unwrap_err(), "找不到這個工作者");

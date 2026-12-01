@@ -4,6 +4,7 @@
 //! 後端是 127.0.0.1 的假伺服器；家目錄、Codex 資料夾、工作資料夾都是暫存資料夾，不碰使用者真的 .claude／.codex／.gemini／.asn。
 use super::*;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
+use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -1500,7 +1501,7 @@ fn 整條路徑_start_接上引擎_信送進_gemini_回覆寄回_結束時只關
 // 遠端管理 ACP 工作者：詳情、重開、換班接手（真的啟動假的工作者程序）
 // ================================================================================================
 
-async fn wait_pid(admin: &Arc<dyn engines::acp_admin::AcpAdmin>, name: &str, f: impl Fn(u64) -> bool) -> u64 {
+async fn wait_pid(admin: &ByShown, name: &str, f: impl Fn(u64) -> bool) -> u64 {
     for _ in 0..600 {
         if let Some(i) = admin.info(name) {
             let pid = i["pid"].as_u64().unwrap_or(0);
@@ -1530,7 +1531,7 @@ async fn acp_遠端管理_詳情_重開只結束記在帳本的程序且對話�
     let state = tempfile::tempdir().unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({ "model": "gemini-2.5-pro" }))])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[("T-甲", "idle")]).await;
-    let admin = h.set.acp_admin().expect("有載入 ACP 引擎");
+    let admin = ByShown(h.set.acp_admin().expect("有載入 ACP 引擎"));
     assert!(admin.has_worker("Gemini") && !admin.has_worker("T-甲"), "只認收發室管理的工作者");
     h.put_pull(to_agent(1, "Gemini", "one")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
@@ -1572,7 +1573,7 @@ async fn acp_遠端管理_詳情_重開只結束記在帳本的程序且對話�
 #[tokio::test]
 async fn acp_遠端管理_正在處理信件時不重開_不換手_程序沒被碰() {
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     h.put_pull(to_agent(1, "Gemini", "@@SLEEP")).await;
     h.wait("已轉交", |h| bridge_log(h).contains("ack when the turn ends")).await;
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
@@ -1591,7 +1592,7 @@ async fn acp_遠端管理_正在處理信件時不重開_不換手_程序沒被�
 #[tokio::test]
 async fn acp_遠端管理_關閉只結束帳本上的程序_名單標已停止_不收信_重開恢復() {
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     h.put_pull(to_agent(1, "Gemini", "one")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
@@ -1626,7 +1627,7 @@ async fn agy_遠端管理_重開保留對話_換班接手換新對話() {
     let state = tempfile::tempdir().unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("FAKE_AGY_STATE", &st)], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     h.put_pull(to_agent(1, "Gemini", "一")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     let info = admin.info("Gemini").unwrap();
@@ -1648,7 +1649,7 @@ async fn agy_遠端管理_重開保留對話_換班接手換新對話() {
 // 切換模型（B4 #420）：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一段對話重開。選好的記進 acp-models.json
 // ================================================================================================
 
-async fn set_model_blocking(admin: &Arc<dyn engines::acp_admin::AcpAdmin>, name: &str, model: &str) -> Result<Value, String> {
+async fn set_model_blocking(admin: &ByShown, name: &str, model: &str) -> Result<Value, String> {
     let (a, n, m) = (admin.clone(), name.to_string(), model.to_string());
     tokio::task::spawn_blocking(move || a.set_model(&n, &m)).await.unwrap()
 }
@@ -1663,7 +1664,7 @@ async fn acp_切換模型_原生切換不重開_下一輪用新模型_對話接�
     let state = tempfile::tempdir().unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.7,grok-4.6"), ("FAKE_ACP_STATE", &st)], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     h.put_pull(to_agent(1, "Grok", "一")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(h.bodies()[0].contains("模型=grok-4.7"), "{}", h.bodies()[0]);
@@ -1692,7 +1693,7 @@ async fn acp_切換模型_原生切換不重開_下一輪用新模型_對話接�
 async fn acp_切換模型_清單外的被拒絕並列出可選的_不合法的代號被拒_沒列模型的不能切() {
     let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
     let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     wait_pid(&admin, "Grok", |_| true).await;
     let e = set_model_blocking(&admin, "Grok", "grok-9").await.unwrap_err();
     assert!(e.contains("不在這個工作者可選的模型裡") && e.contains("grok-4.7、grok-4.6"), "{e}");
@@ -1705,7 +1706,7 @@ async fn acp_切換模型_清單外的被拒絕並列出可選的_不合法的�
     assert!(h.bodies()[0].contains("模型=grok-4.7"), "模型沒變：{}", h.bodies()[0]);
     // agent 沒列出模型：不能從這裡切
     let h2 = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
-    let admin2 = h2.set.acp_admin().unwrap();
+    let admin2 = ByShown(h2.set.acp_admin().unwrap());
     wait_pid(&admin2, "Gemini", |_| true).await;
     assert!(set_model_blocking(&admin2, "Gemini", "x1").await.unwrap_err().contains("沒有列出可選的模型"));
 }
@@ -1731,7 +1732,7 @@ async fn acp_記下的模型檔壞了_照原設定啟動並記log_記下的模�
 #[tokio::test]
 async fn agy_切換模型_比對agy_models_帶同一段對話重開_下一輪帶新的_model_清單外拒絕() {
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("FAKE_AGY_MODELS", "gemini-4-argon-medium,gemini-3.8-flash-high")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     h.put_pull(to_agent(1, "Gemini", "一")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(!h.bodies()[0].contains("/gemini"), "一開始沒帶 --model：{}", h.bodies()[0]);
@@ -1752,7 +1753,7 @@ async fn agy_切換模型_比對agy_models_帶同一段對話重開_下一輪帶
 async fn acp_切換模型_處理信件中直接拒絕不排隊_不記下來() {
     let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
     let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     wait_pid(&admin, "Grok", |_| true).await;
     h.put_pull(to_agent(1, "Grok", "@@SLEEP")).await;
     for _ in 0..600 {
@@ -1770,7 +1771,7 @@ async fn acp_切換模型_處理信件中直接拒絕不排隊_不記下來() {
 // 移除這個夥伴（B3）：只移除「開新夥伴」與接手開出來的；寫在 agents.json 的回說明、不改檔。工作資料夾的檔案留著
 // ================================================================================================
 
-async fn remove_blocking(admin: &Arc<dyn engines::acp_admin::AcpAdmin>, name: &str) -> Result<Value, String> {
+async fn remove_blocking(admin: &ByShown, name: &str) -> Result<Value, String> {
     let (a, n) = (admin.clone(), name.to_string());
     tokio::task::spawn_blocking(move || a.remove(&n)).await.unwrap()
 }
@@ -1778,7 +1779,7 @@ async fn remove_blocking(admin: &Arc<dyn engines::acp_admin::AcpAdmin>, name: &s
 #[tokio::test]
 async fn acp_移除_寫在agents_json的拒絕並說明_不改檔_工作者照常() {
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
     let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
     let e = remove_blocking(&admin, "Gemini").await.unwrap_err();
@@ -1795,7 +1796,7 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::write(cwd.join("筆記.md"), "留著").unwrap();
@@ -1827,7 +1828,7 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     // 重開 ASN 後，被移除的不會回來（只回來重新接手的那一個）
     remove_blocking(&admin, &name).await.unwrap();
     h.restart().await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     assert!(!admin.has_worker(&name), "移除後重開 ASN 也不會回來");
 }
 
@@ -1837,7 +1838,7 @@ async fn acp_移除_處理信件中拒絕_什麼都不動() {
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
@@ -1864,7 +1865,7 @@ fn grok_base() -> Value {
     worker("Grok", "acp", json!({ "roster_engine": "grok", "permissions": { "write": "allow", "execute": "deny" } }))
 }
 
-async fn adopt_blocking(admin: &Arc<dyn engines::acp_admin::AcpAdmin>, sid: &str, cwd: &str) -> Result<Value, String> {
+async fn adopt_blocking(admin: &ByShown, sid: &str, cwd: &str) -> Result<Value, String> {
     let (a, sid, cwd) = (admin.clone(), sid.to_string(), cwd.to_string());
     tokio::task::spawn_blocking(move || a.adopt(&sid, &cwd)).await.unwrap()
 }
@@ -1875,7 +1876,7 @@ async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_�
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = h.set.acp_admin().expect("有載入 ACP 引擎");
+    let admin = ByShown(h.set.acp_admin().expect("有載入 ACP 引擎"));
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     let r = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
@@ -1991,7 +1992,7 @@ async fn _2479_c2_手寫工作者換新對話_名單帶同一個固定編號_代
     let state = tempfile::tempdir().unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let session = |h: &EH| read_json(h, "acp-workers.json")["workers"]["Gemini"]["session_id"].clone();
     h.put_pull(to_agent(1, "Gemini", "one")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
@@ -2018,7 +2019,7 @@ async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再
     let mut base = grok_base();
     base["worker_id"] = json!("base-key");
     let mut h = eh(Some(json!([base])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     let cwd = cwd.display().to_string();
@@ -2036,7 +2037,7 @@ async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再
     assert_eq!(read_json(&h, "acp-workers.json")["workers"]["小葛"]["worker_id"], json!(first));
     assert_eq!(partner_of_key(&mut h, &first).await, partner, "改名後名單帶同一個固定編號、代號不變");
     h.restart().await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     wait_pid(&admin, "小葛", |_| true).await;
     assert_eq!(id_of(&h), first, "重啟不換");
     assert_eq!(read_json(&h, "acp-workers.json")["workers"]["小葛"]["worker_id"], json!(first), "重啟建回來用名冊裡的，不是底設定的、也不是新的");
@@ -2055,7 +2056,7 @@ async fn acp_接手的_grok_舊帳本沒有指紋_重啟後重送開場說明_�
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
@@ -2096,7 +2097,7 @@ async fn acp_接手_載不進來就失敗_不偷偷開新對話_不留工作者_
     let st = state.path().display().to_string();
     // 1. 對話不存在（session/load 失敗）
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     let e = adopt_blocking(&admin, "sess-none", &cwd.display().to_string()).await.unwrap_err();
@@ -2112,13 +2113,13 @@ async fn acp_接手_載不進來就失敗_不偷偷開新對話_不留工作者_
     // 2. agent 沒宣告 loadSession
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st)], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let e = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap_err();
     assert!(e.contains("沒有宣告能載入既有的對話"), "{e}");
     assert!(!admin.has_worker("grok-接手-專案"));
     // 3. 沒有設定 Grok 工作者：不猜指令
     let h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let e = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap_err();
     // 沒有現成的 Grok 工作者：改用開新夥伴的 grok 啟動設定做底（照開新夥伴那條路驗授權與白名單）；這裡的測試環境沒有授權，所以是被擋下，而且說明是哪條路擋的
     // 擋下的原因看這台機器：有啟動設定＝白名單擋（沒有授權）；完全沒裝 CLI（例如 GitHub 的 Linux 建置）＝沒有可用的啟動設定；裝了別的 CLI 但沒裝 grok＝沒有 grok 這個設定（#762）。三種都不能自己猜指令
@@ -2133,7 +2134,7 @@ async fn acp_接手_寫檔與執行一律放行_工作資料夾白名單換成�
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":0}"#).unwrap();
     let st = state.path().display().to_string();
     let h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
@@ -2169,7 +2170,7 @@ async fn acp_名單帶對話編號_後台靠它認得同一位夥伴() {
 // 改名（B5，#266）：內建通道工作者用新名字重建、帶原本的對話重開（假的 ACP 程式；用接手開出來的專屬工作者，它在名冊裡才能改）
 // ================================================================================================
 
-async fn rename_blocking(admin: &Arc<dyn engines::acp_admin::AcpAdmin>, name: &str, new_name: &str) -> Result<Value, String> {
+async fn rename_blocking(admin: &ByShown, name: &str, new_name: &str) -> Result<Value, String> {
     let (a, n, m) = (admin.clone(), name.to_string(), new_name.to_string());
     tokio::task::spawn_blocking(move || a.rename(&n, &m)).await.unwrap()
 }
@@ -2179,13 +2180,13 @@ fn read_json(h: &EH, file: &str) -> Value {
 }
 
 /// 接手一段已有 2 輪的對話（sess-grok1），開出專屬工作者「grok-接手-專案」；extra 是額外的工作者設定
-async fn rename_rig(state: &tempfile::TempDir, extra: Vec<Value>) -> (EH, Arc<dyn engines::acp_admin::AcpAdmin>, String) {
+async fn rename_rig(state: &tempfile::TempDir, extra: Vec<Value>) -> (EH, ByShown, String) {
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut workers = vec![grok_base()];
     workers.extend(extra);
     let h = eh(Some(json!(workers)), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
@@ -2198,7 +2199,7 @@ async fn roster_now(h: &mut EH) {
     h.core.refresh_roster(now()).await;
 }
 
-async fn wait_not_busy(admin: &Arc<dyn engines::acp_admin::AcpAdmin>, name: &str) {
+async fn wait_not_busy(admin: &ByShown, name: &str) {
     for _ in 0..600 {
         if admin.info(name).unwrap()["status"] != json!("busy") {
             return;
@@ -2254,7 +2255,7 @@ async fn acp_改名_名單換新名字對話編號不變_下一輪接著原本�
     assert_eq!(h.fr.sent()[2]["from_agent"].as_str(), Some("小葛"));
     // 重啟 ASN：還是新名字，接著同一段對話；舊名對照還在
     h.restart().await;
-    let admin = h.set.acp_admin().unwrap();
+    let admin = ByShown(h.set.acp_admin().unwrap());
     assert!(admin.has_worker("小葛") && !admin.has_worker(&old), "重啟後還是新名字");
     assert_eq!(h.set.canonical_name(&old), "小葛", "重啟後舊名對照還在");
     h.put_pull(to_agent(4, &old, "四")).await;

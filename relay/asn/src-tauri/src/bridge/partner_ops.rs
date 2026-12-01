@@ -20,6 +20,7 @@ use super::corrlog::{CorrLog, Dir, Entry};
 use crate::partner::id::{PartnerId, RawName};
 use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
+use super::engines::acp_config::WorkerKey;
 use super::roster;
 use crate::bridge::name_gate::{is_compliant, same_name};
 use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
@@ -720,9 +721,9 @@ impl PartnerOps {
         self.acp.lock().unwrap().clone()
     }
 
-    /// 收發室管理的 ACP 工作者（`op.name` 是夥伴目錄記的現名）：只支援詳情、重開、換班接手、關閉（停止本次執行）、切換模型、移除、改名，其餘回「這類夥伴不支援」。
+    /// 收發室管理的 ACP 工作者（`key` 是它的固定編號鍵，`op.name` 是夥伴目錄記的現名）：只支援詳情、重開、換班接手、關閉（停止本次執行）、切換模型、移除、改名，其餘回「這類夥伴不支援」。
     /// 動的是工作者驅動記錄在案的 pid，不找程序、不比對名稱；同名的 Claude 視窗還活著時不猜
-    fn execute_acp(&self, op: &Op, acp: &dyn AcpAdmin) -> OpResult {
+    fn execute_acp(&self, op: &Op, key: &WorkerKey, acp: &dyn AcpAdmin) -> OpResult {
         if (self.protect)(&op.name, 0) {
             return failed(PROTECTED);
         }
@@ -730,13 +731,13 @@ impl PartnerOps {
             return failed("有同名的 Claude 視窗，無法確定是哪一個，請先在電腦上處理");
         }
         match op.op.as_str() {
-            "info" => match acp.info(&op.name) {
+            "info" => match acp.info(key) {
                 Some(r) => ok("", Some(r)),
                 None => failed(NO_WORKER),
             },
             "restart" | "handover" | "close" | "model" | "remove" | "rename" => {
                 if op.op == "rename" {
-                    return self.rename_acp(op, acp);
+                    return self.rename_acp(op, key, acp);
                 }
                 // 守門 4：動手前再驗一次本機開關
                 if !self.env.allow_remote() {
@@ -744,7 +745,7 @@ impl PartnerOps {
                 }
                 if op.op == "model" {
                     // 模型代號由工作者再比對可選清單（Grok：agent 列出的；agy：agy models），不在清單裡就拒絕
-                    return match acp.set_model(&op.name, op.model.trim()) {
+                    return match acp.set_model(key, op.model.trim()) {
                         Ok(r) => {
                             let how = if r["restarted"] == json!(true) { "工作者帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
                             let keep = if r["saved"] == json!(false) { "；但沒能記下來，重開 ASN 後會回到原本的模型" } else { "" };
@@ -755,27 +756,27 @@ impl PartnerOps {
                 }
                 if op.op == "remove" {
                     self.stage(op, "closing");
-                    return match acp.remove(&op.name) {
+                    return match acp.remove(key) {
                         Ok(r) => ok("已移除：結束了工作者的程序，從名冊刪掉；工作資料夾的檔案留著", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
                 if op.op == "close" {
                     self.stage(op, "closing");
-                    return match acp.stop(&op.name) {
+                    return match acp.stop(key) {
                         Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定檔）", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
                 if op.op == "restart" {
                     self.stage(op, "closing");
-                    return match acp.restart(&op.name) {
+                    return match acp.restart(key) {
                         Ok(r) => ok("已結束工作者的程序，ASN 會重新啟動它，對話保留", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
                 self.stage(op, "closing");
-                match acp.handover(&op.name, &op.note) {
+                match acp.handover(key, &op.note) {
                     Ok(r) => {
                         self.stage(op, "opening");
                         ok("已清掉前任的對話並重開；這類夥伴沒有請前任寫交接，新對話收到接班說明", Some(r))
@@ -789,7 +790,7 @@ impl PartnerOps {
 
     /// 內建通道工作者「改名」（B5，#266）：名字格式與撞名檢查同 pi 改名，但撞名不分大小寫，而且收發室與 ASN 自己的視窗名也算。
     /// 內建通道工作者之間（含名冊裡沒開起來的）的撞名、能不能改（設定檔裡的、沒對話的、已停止的）由工作者管理入口判斷
-    fn rename_acp(&self, op: &Op, acp: &dyn AcpAdmin) -> OpResult {
+    fn rename_acp(&self, op: &Op, key: &WorkerKey, acp: &dyn AcpAdmin) -> OpResult {
         let new = op.new_name.trim();
         if !is_compliant(new) {
             return failed(super::engines::acp_admin::BAD_NAME);
@@ -805,7 +806,7 @@ impl PartnerOps {
             return failed("這台電腦已經有同名的視窗，換個名字");
         }
         self.stage(op, "closing");
-        match acp.rename(&op.name, new) {
+        match acp.rename(key, new) {
             Ok(r) => {
                 self.stage(op, "opening");
                 ok("已改名，對話保留", Some(r))
@@ -884,7 +885,7 @@ impl PartnerOps {
         let os = self.env.os();
         let claude_taken = self.claude_name_taken(new, None);
         let pi_taken = super::engines::pi_control::window_session_id(&self.env.pi_home(), new, self.env.now_ms(), |p| os.alive(p)).is_some();
-        let acp_taken = self.acp_admin().is_some_and(|a| a.has_worker(new));
+        let acp_taken = self.acp_admin().is_some_and(|a| a.name_in_use(new));
         if claude_taken || pi_taken || acp_taken {
             return failed("這台電腦已經有同名的視窗，換個名字");
         }
@@ -1024,7 +1025,7 @@ impl PartnerOps {
         let os = self.env.os();
         let claude = self.claude_name_taken(name, None);
         let pi = super::engines::pi_control::window_session_id(&self.env.pi_home(), name, self.env.now_ms(), |p| os.alive(p)).is_some();
-        claude || pi || self.acp_admin().is_some_and(|a| a.has_worker(name)) || crate::launch::awaiting::real_holds_name(name, false)
+        claude || pi || self.acp_admin().is_some_and(|a| a.name_in_use(name)) || crate::launch::awaiting::real_holds_name(name, false)
     }
 
     /// 接手使用者自己開的 grok：用名單上的 pid 查 grok 自己的使用中對話登記，唯一才採用，再讓專屬的 Grok 工作者載入同一段對話。
@@ -1253,7 +1254,7 @@ impl PartnerOps {
             CLAUDE_ENGINE if op.op == "resume" => self.resume(&recorded),
             CLAUDE_ENGINE => self.execute_claude(op),
             PI_ENGINE => self.execute_pi_partner(&recorded, &partner),
-            ACP_ENGINE => self.execute_acp_partner(&recorded),
+            ACP_ENGINE => self.execute_acp_partner(&recorded, &partner),
             _ => failed(UNSUPPORTED),
         }
     }
@@ -1268,12 +1269,15 @@ impl PartnerOps {
         directory.and_then(|d| Some((d.get(&id)?, d.wire_name(&id)?))).ok_or(NO_PARTNER_WINDOW)
     }
 
-    /// 內建通道那一位：工作者清單目前仍以工作者名字為鍵，交給它目錄記的現名
-    fn execute_acp_partner(&self, op: &Op) -> OpResult {
-        match self.acp_admin() {
-            Some(acp) if acp.has_worker(&op.name) => self.execute_acp(op, &*acp),
-            Some(_) => failed(NO_WORKER),
-            None => failed(UNSUPPORTED),
+    /// 內建通道那一位：照夥伴目錄記的固定編號鍵找工作者；清單裡恰好對得上一把才動手
+    fn execute_acp_partner(&self, op: &Op, partner: &Partner) -> OpResult {
+        let Some(acp) = self.acp_admin() else { return failed(UNSUPPORTED) };
+        let directory = self.directory.lock().unwrap().clone();
+        let recorded = directory.map(|d| d.worker_ids(&partner.id, &partner.engine)).unwrap_or_default();
+        let mut live = recorded.iter().filter_map(|w| WorkerKey::new(w)).filter(|k| acp.has_worker(k));
+        match (live.next(), live.next()) {
+            (Some(key), None) => self.execute_acp(op, &key, &*acp),
+            _ => failed(NO_WORKER),
         }
     }
 

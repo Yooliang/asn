@@ -52,8 +52,8 @@ test('現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換�
   assert.match(rs, /_ => failed\(UNSUPPORTED\)/, 'ACP 工作者其餘動作回「這類夥伴不支援」')
   const admin = fs.readFileSync(new URL('../src-tauri/src/bridge/engines/acp_admin.rs', import.meta.url), 'utf8')
   assert.match(admin, /管詳情、重開、換班接手、關閉（停止本次執行，不改設定檔）、切換模型、移除、改名七件事；喚醒不支援/)
-  assert.match(rs, /return self\.rename_acp\(op, acp\)/, 'ACP 工作者的改名交給工作者管理入口')
-  assert.match(rs, /acp\.set_model\(&op\.name, op\.model\.trim\(\)\)/, 'ACP 工作者的切換模型交給工作者比對可選清單')
+  assert.match(rs, /return self\.rename_acp\(op, key, acp\)/, 'ACP 工作者的改名交給工作者管理入口')
+  assert.match(rs, /acp\.set_model\(key, op\.model\.trim\(\)\)/, 'ACP 工作者的切換模型交給工作者比對可選清單')
 })
 
 test('pi 喚醒（#468）：離線的 pi 可以喚醒（條件同 Claude：登入、電腦在線、開放遠端管理）；在線的說不需要喚醒', () => {
