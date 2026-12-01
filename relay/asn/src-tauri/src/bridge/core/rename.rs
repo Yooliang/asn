@@ -315,6 +315,8 @@ impl Core {
         self.mux_pending.insert(name.to_string());
         self.mux_lost.insert(name.to_string());
         self.mux_exited.insert(name.to_string());
+        // 探測快取以程序編號為鍵：種在測試視窗的程序上，改名後應該原樣還在
+        self.probed.insert(5000, (true, vec!["--permission-mode".into()]));
         self.last_requester.insert(name.to_string(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "m1".into(), t: now });
         let mut p = Pending::new("00000000-0000-0000-0000-0000000000bb", "W", "W-政策", name, now, false);
         p.state = State::Waiting;
