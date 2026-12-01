@@ -1644,7 +1644,7 @@ async fn agy_遠端管理_重開保留對話_換班接手換新對話() {
 }
 
 // ================================================================================================
-// 切換模型（B4 #420）：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一段對話重開。選好的記進 acp-models.json
+// 切換模型（B4 #420）：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一段對話重開。選好的照固定編號鍵記下（#2479）
 // ================================================================================================
 
 async fn set_model_blocking(admin: &ByShown, name: &str, model: &str) -> Result<Value, String> {
@@ -1652,8 +1652,13 @@ async fn set_model_blocking(admin: &ByShown, name: &str, model: &str) -> Result<
     tokio::task::spawn_blocking(move || a.set_model(&n, &m)).await.unwrap()
 }
 
+/// 型號紀錄檔的內容（沒有檔就是空字串）
+fn models_text(h: &EH) -> String {
+    std::fs::read_to_string(h.work.path().join(engines::acp_models::MODELS_FILE)).unwrap_or_default()
+}
+
 fn recorded_models(h: &EH) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(h.work.path().join("acp-models.json")).unwrap_or_default()).unwrap_or(Value::Null)
+    serde_json::from_str(&models_text(h)).unwrap_or(Value::Null)
 }
 
 #[tokio::test]
@@ -1670,7 +1675,7 @@ async fn acp_切換模型_原生切換不重開_下一輪用新模型_對話接�
     let pid = wait_pid(&admin, "Grok", |_| true).await;
     let r = set_model_blocking(&admin, "Grok", "grok-4.6").await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["restarted"].clone(), r["saved"].clone()), (Some(pid), json!(false), json!(true)));
-    assert_eq!(recorded_models(&h)["models"]["Grok"], json!("grok-4.6"));
+    assert_eq!(recorded_models(&h)["models"]["wid-Grok"], json!("grok-4.6"), "照固定編號鍵記");
     assert_eq!(admin.info("Grok").unwrap()["model"], json!("grok-4.6"));
     h.put_pull(to_agent(2, "Grok", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
@@ -1698,7 +1703,7 @@ async fn acp_切換模型_清單外的被拒絕並列出可選的_不合法的�
     for bad in ["-x", "a b", "a/b", ""] {
         assert!(set_model_blocking(&admin, "Grok", bad).await.unwrap_err().contains("只能用英數"), "{bad}");
     }
-    assert!(!h.work.path().join("acp-models.json").exists(), "被拒絕時不記");
+    assert!(!h.work.path().join(engines::acp_models::MODELS_FILE).exists(), "被拒絕時不記");
     h.put_pull(to_agent(1, "Grok", "一")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(h.bodies()[0].contains("模型=grok-4.7"), "模型沒變：{}", h.bodies()[0]);
@@ -1713,13 +1718,13 @@ async fn acp_切換模型_清單外的被拒絕並列出可選的_不合法的�
 async fn acp_記下的模型檔壞了_照原設定啟動並記log_記下的模型不在清單裡_跳過照預設跑() {
     let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
     let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    std::fs::write(h.work.path().join("acp-models.json"), "{壞掉").unwrap();
+    std::fs::write(h.work.path().join(engines::acp_models::MODELS_FILE), "{壞掉").unwrap();
     h.restart().await;
     h.put_pull(to_agent(1, "Grok", "一")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(h.bodies()[0].contains("模型=grok-4.7"), "照原設定啟動：{}", h.bodies()[0]);
     assert!(h.log_text().contains("記下的模型讀不懂，照原設定啟動"), "{}", h.log_text());
-    std::fs::write(h.work.path().join("acp-models.json"), r#"{"version":1,"models":{"Grok":"grok-0"}}"#).unwrap();
+    std::fs::write(h.work.path().join(engines::acp_models::MODELS_FILE), r#"{"version":1,"models":{"wid-Grok":"grok-0"}}"#).unwrap();
     h.restart().await;
     h.put_pull(to_agent(2, "Grok", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
@@ -1739,7 +1744,7 @@ async fn agy_切換模型_比對agy_models_帶同一段對話重開_下一輪帶
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
     let r = set_model_blocking(&admin, "Gemini", "gemini-3.8-flash-high").await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["restarted"].clone(), r["saved"].clone()), (Some(pid), json!(true), json!(true)));
-    assert_eq!(recorded_models(&h)["models"]["Gemini"], json!("gemini-3.8-flash-high"));
+    assert_eq!(recorded_models(&h)["models"]["wid-Gemini"], json!("gemini-3.8-flash-high"));
     h.put_pull(to_agent(2, "Gemini", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("[第2輪 full/gemini-3.8-flash-high"), "同一段對話、帶新的 --model：{}", h.bodies()[1]);
@@ -1762,7 +1767,7 @@ async fn acp_切換模型_處理信件中直接拒絕不排隊_不記下來() {
     }
     assert_eq!(admin.info("Grok").unwrap()["status"], json!("busy"));
     assert!(set_model_blocking(&admin, "Grok", "grok-4.6").await.unwrap_err().contains("正在處理信件，等它做完再試"));
-    assert!(!h.work.path().join("acp-models.json").exists());
+    assert!(!h.work.path().join(engines::acp_models::MODELS_FILE).exists());
 }
 
 // ================================================================================================
@@ -1801,7 +1806,8 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
     let pid = wait_pid(&admin, &name, |_| true).await;
     set_model_blocking(&admin, &name, "grok-4.6").await.unwrap();
-    assert_eq!(recorded_models(&h)["models"][&name], json!("grok-4.6"));
+    let key = adopted_key(&h);
+    assert_eq!(recorded_models(&h)["models"][&key], json!("grok-4.6"));
     let r = remove_blocking(&admin, &name).await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["removed"].clone()), (Some(pid), json!(true)));
     for _ in 0..100 {
@@ -1815,7 +1821,7 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     h.set.refresh_all().await;
     assert!(h.set.windows().iter().all(|w| w.name != name), "名單上看不到");
     assert!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).is_empty(), "接手名冊刪掉了");
-    assert!(recorded_models(&h)["models"].get(&name).is_none(), "記下的模型刪掉了");
+    assert!(recorded_models(&h)["models"].get(&key).is_none(), "記下的模型刪掉了");
     assert_eq!(std::fs::read_to_string(cwd.join("筆記.md")).unwrap(), "留著", "工作資料夾的檔案留著");
     assert!(h.set.windows().iter().any(|w| w.name == "Grok"), "其他工作者不動");
     // 同名的新夥伴（再接手一次同一個資料夾）用預設模型，不繼承舊的
@@ -2233,6 +2239,7 @@ async fn acp_改名_名單換新名字對話編號不變_下一輪接著原本�
     assert!(h.bodies()[0].contains("[第3輪 含說明"), "{}", h.bodies()[0]);
     wait_not_busy(&admin, &old).await;
     let pid = wait_pid(&admin, &old, |_| true).await;
+    let models_before = models_text(&h);
     let r = rename_blocking(&admin, &old, "小葛").await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["old_name"].as_str(), r["new_name"].as_str()), (Some(pid), Some(old.as_str()), Some("小葛")));
     assert!(admin.has_worker("小葛") && !admin.has_worker(&old), "工作者清單換成新名字");
@@ -2245,11 +2252,11 @@ async fn acp_改名_名單換新名字對話編號不變_下一輪接著原本�
     let ws = h.set.windows();
     assert!(ws.iter().all(|w| w.name != old), "名單上沒有舊名字");
     assert_eq!(ws.iter().find(|w| w.name == "小葛").and_then(|w| w.session_id.clone()).as_deref(), Some("sess-grok1"));
-    // 帳本照固定編號鍵記、不用搬；接手名冊與記下的模型換成新名字，另記一筆舊名對照
+    // 帳本與記下的模型照固定編號鍵記、不用搬；接手名冊換成新名字，另記一筆舊名對照
     assert_eq!(ledger_row(&h, &adopted_key(&h))["session_id"], json!("sess-grok1"));
     assert_eq!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).iter().map(|e| e.0.clone()).collect::<Vec<_>>(), vec!["小葛".to_string()]);
-    let models = recorded_models(&h);
-    assert_eq!((models["models"]["小葛"].clone(), models["models"].get(&old).is_none()), (json!("grok-4.6"), true), "{models}");
+    assert_eq!(models_text(&h), models_before, "改名不碰記下的模型");
+    assert_eq!(recorded_models(&h)["models"][adopted_key(&h)], json!("grok-4.6"));
     let renamed = read_json(&h, engines::acp_renames::RENAMES_FILE);
     assert_eq!((renamed["renamed"][0]["from"].as_str(), renamed["renamed"][0]["worker_id"].as_str()), (Some(old.as_str()), Some(adopted_key(&h).as_str())), "{renamed}");
     // 下一輪：接著原本的對話（第 4 輪），重送開頭說明，裡面是新名字並告知改名
@@ -2373,13 +2380,14 @@ async fn acp_改名_寫檔失敗就把改過的都改回去_用原名重開() {
     // 最後一步（舊名對照）寫不進去：那個位置是一個資料夾
     let blocker = h.work.path().join(engines::acp_renames::RENAMES_FILE);
     std::fs::create_dir_all(blocker.join("擋住")).unwrap();
+    let models_before = models_text(&h);
     let e = rename_blocking(&admin, &old, "小葛").await.unwrap_err();
     assert_eq!(e, engines::acp_admin::RENAME_FAILED, "說明簡短，原因不放進說明");
     assert!(admin.has_worker(&old) && !admin.has_worker("小葛"), "工作者清單還是原名");
     assert_eq!(ledger_row(&h, &adopted_key(&h))["session_id"], json!("sess-grok1"), "帳本沒動");
     assert_eq!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json"))[0].0, old, "接手名冊改回原名");
-    let models = recorded_models(&h);
-    assert_eq!((models["models"][&old].clone(), models["models"].get("小葛").is_none()), (json!("grok-4.6"), true), "{models}");
+    assert_eq!(models_text(&h), models_before, "改名不碰記下的模型");
+    assert_eq!(recorded_models(&h)["models"][adopted_key(&h)], json!("grok-4.6"));
     assert!(h.log_text().contains("舊名對照寫不進去"), "細節記在 log");
     assert!(!h.log_text().contains("還原失敗"), "全部改回去了，不記還原失敗");
     // 用原名重開，接著原本的對話，不重送說明

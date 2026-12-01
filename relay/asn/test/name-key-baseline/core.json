@@ -51,7 +51,7 @@
    "relay/asn/src-tauri/src/bridge/dup_session.rs": 2,
    "relay/asn/src-tauri/src/bridge/forward_selftest.rs": 1,
    "relay/asn/src-tauri/src/bridge/handoff.rs": 3,
-   "relay/asn/src-tauri/src/bridge/launcher.rs": 9,
+   "relay/asn/src-tauri/src/bridge/launcher.rs": 8,
    "relay/asn/src-tauri/src/bridge/login_alert.rs": 2,
    "relay/asn/src-tauri/src/bridge/mod.rs": 1,
    "relay/asn/src-tauri/src/bridge/name_gate.rs": 2,

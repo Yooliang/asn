@@ -330,8 +330,8 @@ impl AcpEngine {
 
     /// 動態加一個背景工作者（開新夥伴）。同名且還在名單上（沒被關閉）＝失敗；同名但已被關閉／起不來＝換成新的，
     /// 回被換下來那一位的固定編號鍵。
-    /// pinned＝佇列項目帶了型號（cfg.model 就是項目的）：工作者建立時以項目為準、不被 acp-models.json 蓋掉，
-    /// 等它真的用這個型號啟動成功才把型號記進 acp-models.json
+    /// pinned＝佇列項目帶了型號（cfg.model 就是項目的）：工作者建立時以項目為準、不被記下的模型蓋掉，
+    /// 等它真的用這個型號啟動成功才把型號記下來
     fn add_partner(&self, cfg: WorkerCfg, pinned: bool) -> Result<Option<WorkerKey>, String> {
         let store = self.store.lock().unwrap().clone().ok_or("工作者管理還沒啟動")?;
         let mut replaced = None;
@@ -460,19 +460,20 @@ fn shared_keys(work_dir: &std::path::Path, config: &[WorkerCfg]) -> std::collect
     ids.filter_map(|id| WorkerKey::new(&id)).filter(|k| !seen.insert(k.clone())).collect()
 }
 
-/// 工作者的設定套上切換模型時記下的模型（acp-models.json；壞了就當沒有、記 log）
-fn with_recorded_model(ctx: &EngineCtx, cfg: Arc<WorkerCfg>) -> Arc<WorkerCfg> {
+/// 工作者的設定套上照固定編號鍵記下的模型（見 acp_models；檔案用不上就當沒有、記 log）。固定編號鍵有兩位以上在用的不套
+fn with_recorded_model(ctx: &EngineCtx, store: &Store, cfg: Arc<WorkerCfg>) -> Arc<WorkerCfg> {
+    let Some(key) = cfg.key().filter(|k| !store.is_shared(k)) else { return cfg };
     let log = ctx.log.clone();
     let models = super::acp_models::load(&ctx.work_dir.join(super::acp_models::MODELS_FILE), &move |m| log(m));
-    match models.get(&cfg.name) {
+    match models.get(&key) {
         Some(m) if *m != cfg.model => Arc::new(WorkerCfg { model: m.clone(), ..(*cfg).clone() }),
         _ => cfg,
     }
 }
 
-/// pinned＝cfg.model 是佇列項目帶來的型號：不套 acp-models.json 記下的，並且要等工作者用它啟動成功才寫進那個檔
+/// pinned＝cfg.model 是佇列項目帶來的型號：不套記下的模型，並且要等工作者用它啟動成功才記下來
 fn make_worker_with(ctx: &EngineCtx, approvals: &Arc<Approvals>, make_driver: &MakeDriver, cfg: Arc<WorkerCfg>, store: Arc<Store>, pinned: bool) -> WorkerHandle {
-    let cfg = if pinned { cfg } else { with_recorded_model(ctx, cfg) };
+    let cfg = if pinned { cfg } else { with_recorded_model(ctx, &store, cfg) };
     Worker::new(WorkerInit {
         record_model_on_start: pinned.then(|| ctx.work_dir.join(super::acp_models::MODELS_FILE)),
         cfg,

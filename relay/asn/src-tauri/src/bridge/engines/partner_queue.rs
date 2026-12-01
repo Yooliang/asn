@@ -20,7 +20,7 @@ pub struct Req {
     pub profile: String,
     pub name: String,
     pub cwd: String,
-    /// 遠端指定的型號（佇列項目帶的；沒有＝None）。工作者建立時優先採用，等它真的用這個型號啟動成功才記進 acp-models.json
+    /// 開新夥伴時指定的型號（佇列項目帶的；沒有＝None）。工作者建立時優先採用，等它真的用這個型號啟動成功才記下來
     pub model: Option<String>,
 }
 
@@ -135,7 +135,7 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
         "permissions": permissions_for(&req.profile),
     });
     let (mut cfg, _warnings) = normalize_worker(&raw, work_dir, 0).map_err(|e| format!("工作者設定不合法：{e}"))?;
-    // 項目帶了型號就用項目的（建工作者時不再被 acp-models.json 蓋掉，見 acp.rs 的 make_worker_with）
+    // 項目帶了型號就用項目的（建工作者時不再被記下的模型蓋掉，見 acp.rs 的 make_worker_with）
     if let Some(m) = &req.model {
         cfg.model = m.clone();
     }
@@ -257,15 +257,16 @@ pub fn record_failure(work_dir: &Path, name: &str, profile: &str, error: &str) {
     let _ = crate::settings::atomic::write(&file, (lines[skip..].join("\n") + "\n").as_bytes(), crate::settings::atomic::STATE);
 }
 
-/// `since_ms` 之後這個名字的請求處理得如何：Some(Ok)＝已開出並記進名冊、Some(Err)＝失敗（中文原因）、None＝還沒處理。名字不分大小寫
-pub fn find_outcome(work_dir: &Path, name: &str, since_ms: u64) -> Option<Result<(), String>> {
-    let mut best: Option<(u64, Result<(), String>)> = None;
+/// `since_ms` 之後這個名字的請求處理得如何：Some(Ok)＝已開出並記進名冊（帶那一筆的固定編號鍵）、Some(Err)＝失敗（中文原因）、
+/// None＝還沒處理。名字不分大小寫
+pub fn find_outcome(work_dir: &Path, name: &str, since_ms: u64) -> Option<Result<Option<WorkerKey>, String>> {
+    let mut best: Option<(u64, Result<Option<WorkerKey>, String>)> = None;
     if let Ok(t) = std::fs::read_to_string(work_dir.join(PARTNERS_FILE)) {
         if let Ok(v) = serde_json::from_str::<Value>(&t) {
             for e in v.get("partners").and_then(Value::as_array).into_iter().flatten() {
                 let at = e.get("at").and_then(Value::as_u64).unwrap_or(0);
                 if at >= since_ms && e.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name)) {
-                    best = Some((at, Ok(())));
+                    best = Some((at, Ok(WorkerKey::of_row(e))));
                 }
             }
         }
@@ -365,7 +366,7 @@ mod tests {
         Req { profile: profile.into(), name: name.into(), cwd: cwd.to_string_lossy().into(), model: None }
     }
 
-    // ---- #2353 第③階段：型號放進佇列項目，工作者啟動成功才記進 acp-models.json ----
+    // ---- #2353 第③階段：型號放進佇列項目，工作者啟動成功才照固定編號鍵記下（#2479） ----
 
     fn queue_line_model(profile: &str, name: &str, cwd: &Path, model: &str) -> String {
         json!({ "profile": profile, "name": name, "cwd": cwd.to_string_lossy(), "model": model }).to_string()
@@ -449,8 +450,21 @@ mod tests {
         panic!("條件在 4 秒內沒達成");
     }
 
-    fn models_of(work: &Path) -> HashMap<String, String> {
-        crate::bridge::engines::acp_models::read(&work.join(crate::bridge::engines::acp_models::MODELS_FILE)).unwrap_or_default()
+    fn models_file(work: &Path) -> PathBuf {
+        work.join(crate::bridge::engines::acp_models::MODELS_FILE)
+    }
+
+    fn models_of(work: &Path) -> crate::bridge::engines::acp_models::Models {
+        crate::bridge::engines::acp_models::read(&models_file(work)).unwrap_or_default()
+    }
+
+    fn record(work: &Path, key: &str, model: &str) {
+        crate::bridge::engines::acp_models::set(&models_file(work), &WorkerKey::new(key).unwrap(), model).unwrap();
+    }
+
+    /// 名冊裡最後開出的那一位的固定編號鍵
+    fn newest_key(work: &Path) -> Option<WorkerKey> {
+        read_partners(&work.join(PARTNERS_FILE)).last().and_then(|p| WorkerKey::new(&p.3))
     }
 
     #[test]
@@ -465,58 +479,80 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn 佇列項目帶型號_工作者建立時就用它_acp_models_存著別的值也以項目為準_啟動成功後才寫入() {
+    async fn 佇列項目帶型號_工作者建立時就用它_啟動成功後才照固定編號鍵寫入_別位記的不動() {
         let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let env = env_for(cwd.path());
-        crate::bridge::engines::acp_models::set(&work.path().join(crate::bridge::engines::acp_models::MODELS_FILE), "小雙", "gemini-old").unwrap();
+        record(work.path(), "other-key", "gemini-old");
+        let before = std::fs::read_to_string(models_file(work.path())).unwrap();
         let hold = Arc::new(AtomicBool::new(true));
         let (eng, seen) = model_engine(work.path(), &env, hold.clone(), false);
         std::fs::write(work.path().join(QUEUE_FILE), format!("{}\n", queue_line_model("gemini", "小雙", cwd.path(), "gemini-3.8-flash"))).unwrap();
         eng.poll();
         wait_for(|| !seen.lock().unwrap().is_empty()).await;
-        assert_eq!(*seen.lock().unwrap(), vec!["gemini-3.8-flash".to_string()], "工作者建立時用項目的型號，不是 acp-models.json 的舊值");
+        assert_eq!(*seen.lock().unwrap(), vec!["gemini-3.8-flash".to_string()], "工作者建立時用項目的型號");
         // 驅動還沒啟動成功：記錄不能先寫
-        assert_eq!(models_of(work.path()).get("小雙").map(String::as_str), Some("gemini-old"));
+        assert_eq!(std::fs::read_to_string(models_file(work.path())).unwrap(), before);
         hold.store(false, Ordering::SeqCst);
-        wait_for(|| models_of(work.path()).get("小雙").map(String::as_str) == Some("gemini-3.8-flash")).await;
+        let new = newest_key(work.path()).unwrap();
+        wait_for(|| models_of(work.path()).get(&new).map(String::as_str) == Some("gemini-3.8-flash")).await;
+        assert_eq!(models_of(work.path()).get(&WorkerKey::new("other-key").unwrap()).map(String::as_str), Some("gemini-old"));
         eng.stop();
     }
 
     #[tokio::test]
-    async fn 工作者啟動失敗_acp_models_不變_原本有值就是原值_原本沒檔就不會冒出來() {
+    async fn 工作者啟動失敗_型號紀錄不變_原本沒檔就不會冒出來() {
         for prev in [Some("gemini-old"), None] {
             let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
             let env = env_for(cwd.path());
-            let file = work.path().join(crate::bridge::engines::acp_models::MODELS_FILE);
             if let Some(p) = prev {
-                crate::bridge::engines::acp_models::set(&file, "小雙", p).unwrap();
+                record(work.path(), "other-key", p);
             }
+            let before = std::fs::read_to_string(models_file(work.path())).ok();
             let (eng, seen) = model_engine(work.path(), &env, Arc::new(AtomicBool::new(false)), true);
             std::fs::write(work.path().join(QUEUE_FILE), format!("{}\n", queue_line_model("gemini", "小雙", cwd.path(), "gemini-3.8-flash"))).unwrap();
             eng.poll();
             wait_for(|| !seen.lock().unwrap().is_empty()).await;
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-            assert_eq!(models_of(work.path()).get("小雙").map(String::as_str), prev, "啟動失敗不寫");
-            assert!(prev.is_some() || !file.exists(), "原本沒檔就不會冒出檔案");
+            assert_eq!(std::fs::read_to_string(models_file(work.path())).ok(), before, "啟動失敗不寫");
             eng.stop();
         }
     }
 
     #[tokio::test]
-    async fn 佇列項目沒帶型號_照舊讀_acp_models_也不會新寫() {
+    async fn 佇列項目沒帶型號_新開的不沿用別位的也不寫_重啟建回照固定編號鍵套用記下的() {
         let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let env = env_for(cwd.path());
-        let file = work.path().join(crate::bridge::engines::acp_models::MODELS_FILE);
-        crate::bridge::engines::acp_models::set(&file, "小雙", "gemini-old").unwrap();
-        crate::bridge::engines::acp_models::set(&file, "小乙", "gemini-other").unwrap();
+        record(work.path(), "other-key", "gemini-other");
+        let before = std::fs::read_to_string(models_file(work.path())).unwrap();
         let (eng, seen) = model_engine(work.path(), &env, Arc::new(AtomicBool::new(false)), false);
         std::fs::write(work.path().join(QUEUE_FILE), format!("{}\n", queue_line("gemini", "小雙", cwd.path()))).unwrap();
         eng.poll();
         wait_for(|| !seen.lock().unwrap().is_empty()).await;
-        assert_eq!(*seen.lock().unwrap(), vec!["gemini-old".to_string()], "沒帶型號：照 acp-models.json 記下的");
+        assert_eq!(*seen.lock().unwrap(), vec![String::new()], "沒帶型號：照啟動設定");
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        let m = models_of(work.path());
-        assert_eq!((m.get("小雙").map(String::as_str), m.get("小乙").map(String::as_str)), (Some("gemini-old"), Some("gemini-other")));
+        assert_eq!(std::fs::read_to_string(models_file(work.path())).unwrap(), before, "沒帶型號不寫");
+        eng.stop();
+        record(work.path(), newest_key(work.path()).unwrap().as_str(), "gemini-mine");
+        let (again, seen) = model_engine(work.path(), &env, Arc::new(AtomicBool::new(false)), false);
+        wait_for(|| !seen.lock().unwrap().is_empty()).await;
+        assert_eq!(*seen.lock().unwrap(), vec!["gemini-mine".to_string()]);
+        again.stop();
+    }
+
+    #[tokio::test]
+    async fn _2479_固定編號撞值的兩位不套用記下的型號() {
+        let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let env = env_for(cwd.path());
+        let row = |n: &str, k: &str| json!({ "name": n, "engine": "acp", "command": "x", "worker_id": k });
+        std::fs::write(work.path().join("agents.json"), json!({ "workers": [row("甲", "same-key"), row("乙", "same-key"), row("丙", "own-key")] }).to_string()).unwrap();
+        record(work.path(), "same-key", "m-shared");
+        record(work.path(), "own-key", "m-own");
+        let (eng, seen) = model_engine(work.path(), &env, Arc::new(AtomicBool::new(false)), false);
+        wait_for(|| seen.lock().unwrap().len() >= 3).await;
+        let mut got = seen.lock().unwrap().clone();
+        got.sort();
+        got.dedup();
+        assert_eq!(got, vec![String::new(), "m-own".to_string()]);
         eng.stop();
     }
 
@@ -575,7 +611,7 @@ mod tests {
         assert_eq!(find_outcome(w, "小格", 0), None, "什麼都沒有＝還沒處理");
         let before = crate::heartbeat::now_ms();
         remember(&w.join(PARTNERS_FILE), "Little", "grok", "C:/x", "k1", None).unwrap();
-        assert_eq!(find_outcome(w, "little", before), Some(Ok(())));
+        assert_eq!(find_outcome(w, "little", before), Some(Ok(WorkerKey::new("k1"))), "帶那一筆的固定編號鍵");
         assert_eq!(find_outcome(w, "little", crate::heartbeat::now_ms() + 60_000), None, "舊的紀錄不算這次請求的結果");
         // 沒有時間欄位的舊名冊（升級前留下的）不會被當成這次成功
         std::fs::write(w.join(PARTNERS_FILE), r#"{"version":1,"partners":[{"name":"舊的","profile":"grok","cwd":"C:/x"}]}"#).unwrap();

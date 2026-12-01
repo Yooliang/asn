@@ -1,12 +1,19 @@
-//! 內建通道工作者「切換模型」後記下來的模型：工作資料夾的 acp-models.json（{"version":1,"models":{名字: 模型}}）。
+//! 內建通道工作者選好的模型（切換模型、開新夥伴指定型號）：工作資料夾的 acp-model-choices.json
+//! （{"version":1,"models":{固定編號鍵: 模型}}）。以固定編號鍵認人（#2479）：改名不用搬，同名另開的是另一位、不沿用。
 //! 啟動工作者時蓋過三種來源（agents.json、開新夥伴名冊、接手名冊）的 model；不改寫使用者手寫的 agents.json。
-//! 檔案壞了就當沒有（照原設定啟動、記一行 log），工作者不會因此起不來。寫檔一律原子寫入。
+//! 檔案壞了就當沒有（照原設定啟動、記一行 log），工作者不會因此起不來，之後寫入時蓋掉；
+//! 較新版本寫的、暫時讀不到的不覆寫。寫檔一律原子寫入。
+use super::acp_config::WorkerKey;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
-pub const MODELS_FILE: &str = "acp-models.json";
+pub const MODELS_FILE: &str = "acp-model-choices.json";
+const VERSION: u64 = 1;
+
+/// 固定編號鍵 → 選好的模型
+pub type Models = HashMap<WorkerKey, String>;
 
 /// 列 agy 可選模型最多等這麼久
 pub const AGY_MODELS_TIMEOUT: Duration = Duration::from_secs(20);
@@ -17,34 +24,63 @@ pub fn valid_model(m: &str) -> bool {
     !b.is_empty() && b.len() <= 60 && b[0].is_ascii_alphanumeric() && b.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
-/// 讀檔：沒有檔案＝空；內容壞了回錯誤原因（呼叫端決定要不要記 log）
-pub fn read(file: &Path) -> Result<HashMap<String, String>, String> {
-    let text = match std::fs::read_to_string(file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
-        Err(e) => return Err(format!("讀不到 {}：{e}", file.display())),
-    };
-    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("{} 不是合法的 JSON：{e}", file.display()))?;
-    let models = v.get("models").and_then(Value::as_object).ok_or_else(|| format!("{} 缺少 models", file.display()))?;
-    Ok(models.iter().filter_map(|(k, m)| m.as_str().filter(|m| valid_model(m)).map(|m| (k.clone(), m.to_string()))).collect())
+/// 檔案讀到哪裡（分法同對話帳本 acp_worker/store.rs）
+enum Disk {
+    /// 讀成了，或沒有檔
+    Usable(Models),
+    /// 壞檔：當沒有，之後寫入時蓋掉
+    Damaged(String),
+    /// 暫時讀不到：不寫
+    Unread(String),
+    /// 較新版本寫的：不用、不覆寫
+    Newer(String),
 }
 
-/// 讀檔給啟動用：壞了就記 log、當沒有
-pub fn load(file: &Path, log: &dyn Fn(String)) -> HashMap<String, String> {
+fn open(file: &Path) -> Disk {
+    let damaged = |why: String| Disk::Damaged(format!("{} {why}", file.display()));
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Disk::Usable(Models::new()),
+        // 內容不是合法文字＝壞檔；其餘（被占用、權限…）是暫時讀不到
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return damaged(format!("不是合法的文字：{e}")),
+        Err(e) => return Disk::Unread(format!("讀不到 {}：{e}", file.display())),
+    };
+    let v: Value = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+        Ok(v) => v,
+        Err(e) => return damaged(format!("不是合法的 JSON：{e}")),
+    };
+    // 先看版本再解結構：較新版本的結構可能完全不同，不能當成壞檔蓋掉
+    if v.get("version").and_then(Value::as_u64).is_some_and(|n| n != VERSION) {
+        return Disk::Newer(format!("{} 是較新版本寫的：不用、不覆寫", file.display()));
+    }
+    let Some(rows) = v.get("models").and_then(Value::as_object) else { return damaged("缺少 models".into()) };
+    Disk::Usable(rows.iter().filter_map(|(k, m)| Some((WorkerKey::new(k)?, m.as_str().filter(|m| valid_model(m))?.to_string()))).collect())
+}
+
+/// 讀檔：沒有檔案＝空；壞檔、暫時讀不到、較新版本寫的回原因（呼叫端決定要不要記 log）
+pub fn read(file: &Path) -> Result<Models, String> {
+    match open(file) {
+        Disk::Usable(m) => Ok(m),
+        Disk::Damaged(e) | Disk::Unread(e) | Disk::Newer(e) => Err(e),
+    }
+}
+
+/// 讀檔給啟動用：用不上就記 log、當沒有
+pub fn load(file: &Path, log: &dyn Fn(String)) -> Models {
     read(file).unwrap_or_else(|e| {
         log(format!("acp: 記下的模型讀不懂，照原設定啟動：{e}"));
-        HashMap::new()
+        Models::new()
     })
 }
 
-fn write(file: &Path, models: &HashMap<String, String>) -> Result<(), String> {
-    let mut keys: Vec<&String> = models.keys().collect();
-    keys.sort();
-    let map: Map<String, Value> = keys.into_iter().map(|k| (k.clone(), json!(models[k]))).collect();
-    crate::settings::atomic::write(file, json!({ "version": 1, "models": map }).to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("記不下選好的模型（{}）：{e}", file.display()))
+fn write(file: &Path, models: &Models) -> Result<(), String> {
+    let mut rows: Vec<(&str, &String)> = models.iter().map(|(k, m)| (k.as_str(), m)).collect();
+    rows.sort();
+    let map: Map<String, Value> = rows.into_iter().map(|(k, m)| (k.to_string(), json!(m))).collect();
+    crate::settings::atomic::write(file, json!({ "version": VERSION, "models": map }).to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("記不下選好的模型（{}）：{e}", file.display()))
 }
 
-/// 行程內的寫入鎖：讀、改、寫整段包在裡面，兩個寫入者（本機切換型號、遠端開窗記型號、開新夥伴記型號、移除、改名）同時來也不會互相蓋掉。
+/// 行程內的寫入鎖：讀、改、寫整段包在裡面，兩個寫入者（切換型號、開新夥伴啟動成功後記型號、移除）同時來也不會互相蓋掉。
 /// 全行程只有一把（不分檔案）：寫入很少、很短，不值得分檔案鎖。鎖被別的執行緒 panic 弄髒時照用（資料以檔案為準）
 static WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -52,30 +88,29 @@ fn lock() -> std::sync::MutexGuard<'static, ()> {
     WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 記下某個工作者選好的模型（原本的檔案壞了就從空的重寫）
-pub fn set(file: &Path, name: &str, model: &str) -> Result<(), String> {
+/// 記下某一位選好的模型。原本是壞檔就從空的重寫；暫時讀不到、較新版本寫的不覆寫、回原因
+pub fn set(file: &Path, key: &WorkerKey, model: &str) -> Result<(), String> {
     let _g = lock();
-    let mut m = read(file).unwrap_or_default();
-    m.insert(name.to_string(), model.to_string());
+    let mut m = match open(file) {
+        Disk::Usable(m) => m,
+        Disk::Damaged(_) => Models::new(),
+        Disk::Unread(e) | Disk::Newer(e) => return Err(e),
+    };
+    m.insert(key.clone(), model.to_string());
     write(file, &m)
 }
 
-/// 移除夥伴時一併刪掉它記下的模型，免得同名的新夥伴繼承到舊模型
-pub fn remove(file: &Path, name: &str) -> Result<(), String> {
+/// 移除夥伴時一併刪掉它記下的模型。沒有這一筆、壞檔、較新版本寫的都不寫檔；暫時讀不到回原因
+pub fn remove(file: &Path, key: &WorkerKey) -> Result<(), String> {
     let _g = lock();
-    let mut m = read(file).unwrap_or_default();
-    if m.remove(name).is_none() {
+    let mut m = match open(file) {
+        Disk::Usable(m) => m,
+        Disk::Damaged(_) | Disk::Newer(_) => return Ok(()),
+        Disk::Unread(e) => return Err(e),
+    };
+    if m.remove(key).is_none() {
         return Ok(());
     }
-    write(file, &m)
-}
-
-/// 改名時把記下的模型搬到新名字（沒記過＝什麼都不做；檔案壞了當沒有，同啟動時）
-pub fn rename(file: &Path, from: &str, to: &str) -> Result<(), String> {
-    let _g = lock();
-    let mut m = read(file).unwrap_or_default();
-    let Some(model) = m.remove(from) else { return Ok(()) };
-    m.insert(to.to_string(), model);
     write(file, &m)
 }
 
@@ -125,22 +160,49 @@ pub fn not_listed(model: &str, list: &[String]) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn 改名_記下的模型搬到新名字_沒記過不動檔案() {
-        let d = tempfile::tempdir().unwrap();
-        let f = d.path().join(MODELS_FILE);
-        rename(&f, "甲", "乙").unwrap();
-        assert!(!f.exists(), "沒記過就不寫檔");
-        set(&f, "甲", "grok-4.6").unwrap();
-        set(&f, "丙", "grok-4.7").unwrap();
-        rename(&f, "甲", "乙").unwrap();
-        let m = read(&f).unwrap();
-        assert_eq!((m.get("乙").map(String::as_str), m.contains_key("甲"), m.get("丙").map(String::as_str)), (Some("grok-4.6"), false, Some("grok-4.7")));
+    fn key(k: &str) -> WorkerKey {
+        WorkerKey::new(k).unwrap()
     }
 
     #[test]
-    fn 並行寫入_不同名字同時記_每個名字都在() {
-        // 沒有鎖時，讀改寫會互相蓋掉：32 條執行緒 × 每條 8 個名字、各自同時開跑，最後一定掉名字
+    fn _2479_舊檔留在原地_不讀不寫() {
+        let d = tempfile::tempdir().unwrap();
+        let old = d.path().join("acp-models.json");
+        let text = r#"{"version":1,"models":{"k1":"m-old"}}"#;
+        std::fs::write(&old, text).unwrap();
+        let f = d.path().join(MODELS_FILE);
+        assert!(read(&f).unwrap().is_empty());
+        set(&f, &key("k1"), "m1").unwrap();
+        remove(&f, &key("k1")).unwrap();
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), text);
+    }
+
+    #[test]
+    fn _2479_版本不認得就不用也不覆寫() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(MODELS_FILE);
+        let newer = r#"{"version":2,"models":{"k1":"m-new"}}"#;
+        std::fs::write(&f, newer).unwrap();
+        assert!(read(&f).unwrap_err().contains("較新版本"));
+        assert!(set(&f, &key("k2"), "m2").is_err());
+        remove(&f, &key("k1")).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), newer);
+    }
+
+    #[test]
+    fn _2479_暫時讀不到就不寫_回原因() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(MODELS_FILE);
+        std::fs::create_dir_all(&f).unwrap(); // 同名資料夾：讀不到、但不是沒有檔
+        assert!(read(&f).is_err());
+        assert!(set(&f, &key("k1"), "m1").unwrap_err().contains("讀不到"));
+        assert!(remove(&f, &key("k1")).unwrap_err().contains("讀不到"));
+        assert!(f.is_dir());
+    }
+
+    #[test]
+    fn 並行寫入_不同的鍵同時記_每一筆都在() {
+        // 沒有鎖時，讀改寫會互相蓋掉：32 條執行緒 × 每條 8 把鍵、各自同時開跑，最後一定掉資料
         const THREADS: usize = 32;
         const PER: usize = 8;
         let d = tempfile::tempdir().unwrap();
@@ -152,7 +214,7 @@ mod tests {
                 std::thread::spawn(move || {
                     go.wait();
                     for i in 0..PER {
-                        set(&f, &format!("夥伴{t}-{i}"), &format!("m-{t}-{i}")).unwrap();
+                        set(&f, &key(&format!("k{t}-{i}")), &format!("m-{t}-{i}")).unwrap();
                     }
                 })
             })
@@ -161,10 +223,10 @@ mod tests {
             h.join().unwrap();
         }
         let m = read(&f).unwrap();
-        assert_eq!(m.len(), THREADS * PER, "有名字被蓋掉了");
+        assert_eq!(m.len(), THREADS * PER, "有資料被蓋掉了");
         for t in 0..THREADS {
             for i in 0..PER {
-                assert_eq!(m[&format!("夥伴{t}-{i}")], format!("m-{t}-{i}"));
+                assert_eq!(m[&key(&format!("k{t}-{i}"))], format!("m-{t}-{i}"));
             }
         }
     }
@@ -184,13 +246,14 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join(MODELS_FILE);
         assert!(read(&f).unwrap().is_empty(), "沒有檔案＝空");
-        set(&f, "Gemini", "gemini-4-argon-high").unwrap();
-        set(&f, "Grok", "grok-4.6").unwrap();
+        let (a, b) = (key("k-a"), key("k-b"));
+        set(&f, &a, "gemini-4-argon-high").unwrap();
+        set(&f, &b, "grok-4.6").unwrap();
         let m = read(&f).unwrap();
-        assert_eq!((m["Gemini"].as_str(), m["Grok"].as_str()), ("gemini-4-argon-high", "grok-4.6"));
-        remove(&f, "Gemini").unwrap();
+        assert_eq!((m[&a].as_str(), m[&b].as_str()), ("gemini-4-argon-high", "grok-4.6"));
+        remove(&f, &a).unwrap();
         assert_eq!(read(&f).unwrap().len(), 1);
-        remove(&f, "沒有這個").unwrap();
+        remove(&f, &key("沒有這個")).unwrap();
         let leftovers: Vec<_> = std::fs::read_dir(d.path()).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name()).collect();
         assert_eq!(leftovers.len(), 1, "沒有留下暫存檔：{leftovers:?}");
     }
@@ -204,11 +267,16 @@ mod tests {
         let logs = std::sync::Mutex::new(vec![]);
         assert!(load(&f, &|m| logs.lock().unwrap().push(m)).is_empty());
         assert!(logs.lock().unwrap()[0].contains("照原設定啟動"));
-        set(&f, "A", "m1").unwrap();
-        assert_eq!(read(&f).unwrap()["A"], "m1");
-        // 不合法的值被略過
-        std::fs::write(&f, r#"{"version":1,"models":{"A":"-x","B":"ok-1","C":3}}"#).unwrap();
-        assert_eq!(read(&f).unwrap().into_iter().collect::<Vec<_>>(), vec![("B".to_string(), "ok-1".to_string())]);
+        set(&f, &key("A"), "m1").unwrap();
+        assert_eq!(read(&f).unwrap()[&key("A")], "m1");
+        // 內容不是合法文字也是壞檔
+        std::fs::write(&f, [0xff_u8, 0xfe, 0x00]).unwrap();
+        assert!(read(&f).is_err());
+        set(&f, &key("A"), "m2").unwrap();
+        assert_eq!(read(&f).unwrap()[&key("A")], "m2");
+        // 不合法的值與空的鍵被略過
+        std::fs::write(&f, r#"{"version":1,"models":{"A":"-x","B":"ok-1","C":3,"":"ok-2"}}"#).unwrap();
+        assert_eq!(read(&f).unwrap().into_iter().collect::<Vec<_>>(), vec![(key("B"), "ok-1".to_string())]);
     }
 
     #[test]

@@ -16,10 +16,11 @@
 //!   本機偵測得到那個 CLI」三者都成立時才帶；執行前再驗一次同樣三件事，加上既有的名字／重名／資料夾白名單／每小時上限。
 //!   遠端只能給 profile、名稱、資料夾（不收模型、型號、第一句話）；指令來自本機設定。
 //! - 遠端指定型號（`model`，#2353）：先驗統一規則再用；Claude 視窗帶單一參數 `--model=<值>`、Gemini 背景夥伴核對 agy 清單後把型號放進佇列項目，工作者建立時優先採用，
-//!   用它啟動成功後才記進 acp-models.json；pi 改用 pi 的欄位、asn終端、Grok、沒寫引擎的自訂設定一律明確拒絕，不退回預設型號。開好後把實際採用的型號隨結果回報。
+//!   用它啟動成功後才照固定編號鍵記下；pi 改用 pi 的欄位、asn終端、Grok、沒寫引擎的自訂設定一律明確拒絕，不退回預設型號。開好後把實際採用的型號隨結果回報。
 use super::core::BridgeLog;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
 use crate::launch::profiles::{LaunchMode, Profile};
+use super::engines::acp_config::WorkerKey;
 use super::engines::partner_queue as pq;
 use crate::relay::Relay;
 use serde_json::{json, Value};
@@ -86,7 +87,7 @@ pub trait LaunchEnv: Send + Sync {
         false
     }
     /// 背景工作者：再驗一次（授權資料夾、名字、執行檔）後排進佇列，由引擎消化。work_dir＝橋的工作資料夾。
-    /// model＝遠端指定的型號：跟著佇列項目走，工作者建立時優先採用（這裡不寫 acp-models.json）
+    /// model＝遠端指定的型號：跟著佇列項目走，工作者建立時優先採用（這裡不寫型號紀錄）
     fn enqueue_background(&self, _config: &LaunchConfig, _profile: &str, _name: &str, _cwd: &str, _model: Option<&str>, _work_dir: &Path) -> Result<(), String> {
         Err("這台電腦不能開背景夥伴".into())
     }
@@ -216,7 +217,7 @@ pub enum RemoteModel {
     None,
     /// Claude 視窗：開窗時帶單一參數 `--model=<值>`
     Arg(String),
-    /// Gemini（agy）背景夥伴：型號放進佇列項目，工作者建起來時優先採用；工作者用它啟動成功才記進 acp-models.json
+    /// Gemini（agy）背景夥伴：型號放進佇列項目，工作者建起來時優先採用；工作者用它啟動成功才照固定編號鍵記下
     Record(String),
 }
 
@@ -243,7 +244,7 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &
         if profile_id != "gemini" {
             return Err(MODEL_BG_UNSUPPORTED.into());
         }
-        // acp-models.json 載入時會濾掉不合窄規則的代號，所以先擋下，不讓它被無聲丟掉
+        // 記下的模型載入時會濾掉不合窄規則的代號，所以先擋下，不讓它被無聲丟掉
         if !bg_model_valid(&m) {
             return Err(MODEL_BG_FORMAT.into());
         }
@@ -260,10 +261,10 @@ fn bg_model_valid(m: &str) -> bool {
     super::engines::acp_models::valid_model(m)
 }
 
-/// 工作者啟動成功後記在 acp-models.json 的型號，且跟請求指定的一致才算（舊的別的值不算）；沒有就 None
-pub fn confirmed_bg_model(work_dir: &Path, name: &str, model: &str) -> Option<String> {
+/// 工作者啟動成功後照它的固定編號鍵記下的型號，且跟請求指定的一致才算；沒有就 None
+pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Option<String> {
     let rec = super::engines::acp_models::read(&work_dir.join(super::engines::acp_models::MODELS_FILE)).ok()?;
-    rec.get(name).filter(|m| m.as_str() == model).cloned()
+    rec.get(key).filter(|m| m.as_str() == model).cloned()
 }
 
 /// 給仲介的摘要：不含指令內容。profile 排序固定（claude 在最前）
@@ -658,8 +659,6 @@ impl Launcher {
         if is_bg {
             let since = now_ms();
             let wd = self.work_dir.clone();
-            // 排入之前就先看一次：記錄裡這個名字的舊值已經等於請求的型號，事後從檔案分不出是不是這次工作者寫的，就不回報 model_used
-            let stale = bg_model.as_deref().is_some_and(|m| confirmed_bg_model(&self.work_dir, &name, m).is_some());
             let m2 = bg_model.clone();
             let queued = tokio::task::spawn_blocking(move || env.enqueue_background(&cfg2, &p2, &n2, &c2, m2.as_deref(), &wd)).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r);
             if let Err(e) = queued {
@@ -669,7 +668,7 @@ impl Launcher {
             self.record(&l, "queued", "");
             let me = self.clone();
             tokio::spawn(async move {
-                me.wait_for_background(l, since, bg_model, stale).await;
+                me.wait_for_background(l, since, bg_model).await;
                 me.inflight.lock().unwrap().remove(&lower);
             });
             return;
@@ -751,10 +750,9 @@ impl Launcher {
     }
 
     /// 背景夥伴：等引擎消化佇列。記進名冊＝開出來了（回 ok、通知核心刷新名單與送第一句話）；引擎記了失敗＝回中文原因
-    /// model＝請求指定的型號：開好後不直接拿請求值回報，而是等工作者啟動成功記進 acp-models.json 的值（見 [`confirmed_bg_model`]），
-    /// 寬限時間內等不到就照常回報 ok、不帶 model_used。失敗不碰 acp-models.json（工作者沒啟動成功就沒寫過）
-    /// stale＝排入前記錄裡就已經是這個型號：分不出是不是這次寫的，一律不帶 model_used
-    async fn wait_for_background(&self, l: Value, since: u64, model: Option<String>, stale: bool) {
+    /// model＝請求指定的型號：開好後不直接拿請求值回報，而是等工作者啟動成功照它的固定編號鍵記下的值（見 [`confirmed_bg_model`]），
+    /// 寬限時間內等不到就照常回報 ok、不帶 model_used。失敗不寫型號紀錄（工作者沒啟動成功就沒寫過）
+    async fn wait_for_background(&self, l: Value, since: u64, model: Option<String>) {
         let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let name = s("name");
         let t0 = std::time::Instant::now();
@@ -762,13 +760,9 @@ impl Launcher {
         while t0.elapsed().as_millis() < self.late_ms as u128 {
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
             match pq::find_outcome(&self.work_dir, &name, since) {
-                Some(Ok(())) => {
-                    let used = match &model {
-                        Some(_) if stale => {
-                            self.log.line(&format!("launcher: 背景夥伴 {name} 記錄裡原本就是這個型號，分不出是不是這次寫的，回報不帶 model_used"));
-                            None
-                        }
-                        Some(m) => self.await_bg_model(&name, m).await,
+                Some(Ok(key)) => {
+                    let used = match model.as_deref().zip(key.as_ref()) {
+                        Some((m, k)) => self.await_bg_model(&name, k, m).await,
                         None => None,
                     };
                     self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
@@ -787,13 +781,13 @@ impl Launcher {
         self.record(&l, "gave-up", &format!("{} 分鐘內背景夥伴都沒開出來", self.late_ms / 60_000));
     }
 
-    /// 工作者開出來後，等它用指定型號啟動成功（它會把型號記進 acp-models.json）。最多等 BG_MODEL_GRACE_MS；
-    /// 等到就回工作者記下的值，等不到回 None（不拿請求值頂替）
-    async fn await_bg_model(&self, name: &str, model: &str) -> Option<String> {
+    /// 工作者開出來後，等它用指定型號啟動成功（它會照固定編號鍵把型號記下來）。最多等 BG_MODEL_GRACE_MS；
+    /// 等到就回工作者記下的值，等不到回 None（不拿請求值頂替）。name 只寫進 log
+    async fn await_bg_model(&self, name: &str, key: &WorkerKey, model: &str) -> Option<String> {
         let t0 = std::time::Instant::now();
         let grace = self.late_ms.min(BG_MODEL_GRACE_MS) as u128;
         loop {
-            if let Some(m) = confirmed_bg_model(&self.work_dir, name, model) {
+            if let Some(m) = confirmed_bg_model(&self.work_dir, key, model) {
                 return Some(m);
             }
             if t0.elapsed().as_millis() >= grace {

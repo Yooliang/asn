@@ -1,9 +1,9 @@
 //! 遠端管理 ACP 工作者（Gemini、agy 等收發室自己跑的背景工作者）的入口：給 bridge/partner_ops.rs 用。
 //! 管詳情、重開、換班接手、關閉（停止本次執行，不改設定檔）、切換模型、移除、改名七件事；喚醒不支援（由呼叫端回「這類夥伴不支援」）。
 //! 移除（0.2 B3）：只移除「開新夥伴」與接手開出來的（名冊裡有的）；寫在 agents.json 的回說明、不改檔。工作資料夾的檔案留著。
-//! 改名（B5，#266）：同樣只改名冊裡有的；用新名字重建工作者、帶原本的對話重開（停幾秒），名冊與記下的模型搬到新名字
-//! （對話帳本照固定編號鍵記，不用搬），舊名是哪一位（固定編號鍵）記 7 天（acp_renames.rs）。任何一步失敗就把改過的檔案改回去、用原名重開。
-//! 切換模型：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一個對話重開。選好的記進 acp-models.json（見 acp_models.rs）。
+//! 改名（B5，#266）：同樣只改名冊裡有的；用新名字重建工作者、帶原本的對話重開（停幾秒），名冊換成新名字
+//! （對話帳本與記下的模型照固定編號鍵記，不用搬），舊名是哪一位（固定編號鍵）記 7 天（acp_renames.rs）。任何一步失敗就把改過的檔案改回去、用原名重開。
+//! 切換模型：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一個對話重開。選好的照固定編號鍵記下（見 acp_models.rs）。
 //! 只認收發室記在案的工作者（agents.json 讀進來、已啟動的），而且只結束驅動回報的那個 pid。
 //! 管理入口照固定編號鍵認人（#2479，[`WorkerKey`]）；名字只拿來顯示、當收件地址與擋撞名。
 use super::acp_config::{WorkerCfg, WorkerKey};
@@ -87,7 +87,7 @@ pub struct AcpAdminImpl {
     pub workers: Arc<Mutex<Vec<Slot>>>,
     /// 接手用：做工作者的函式、存對話編號的帳本、接手名冊檔、通知名單有變的通道、等載入的上限
     pub adopt: Option<AdoptEnv>,
-    /// 切換模型後記下來的檔案（acp-models.json）
+    /// 切換模型後記下來的檔案（acp-model-choices.json）
     pub models_file: PathBuf,
     /// 「開新夥伴」名冊（acp-partners.json）與接手名冊（acp-adopted.json）：移除時從這裡刪
     pub partners_file: PathBuf,
@@ -264,7 +264,7 @@ impl AcpAdminImpl {
         Ok((i, roster))
     }
 
-    /// 改名的檔案搬移：名冊（或接手名冊）→ 記下的模型 → 舊名對照（對話帳本照固定編號鍵記，不用搬）。每一步成功就記一個「改回去」；
+    /// 改名的檔案搬移：名冊（或接手名冊）→ 舊名對照（對話帳本與記下的模型照固定編號鍵記，不用搬）。每一步成功就記一個「改回去」；
     /// 哪一步失敗就把前面做過的反向改回去，回簡短說明（20 字內，細節記 log）；改回去也失敗的記「還原失敗」，說明改成「有檔案沒改回」
     fn move_files(&self, store: &Arc<Store>, roster: Roster, key: &WorkerKey, name: &str, new_name: &str) -> Result<(), String> {
         let mut undo: Vec<Undo> = vec![];
@@ -286,9 +286,6 @@ impl AcpAdminImpl {
             };
             let (k, back) = (key.clone(), from.clone());
             undo.push((label, Box::new(move || if roster == Roster::Partners { super::partner_queue::rename(&file, &k, &back) } else { rename_adopted(&file, &k, &back) })));
-            super::acp_models::rename(&self.models_file, &from, &to).map_err(|e| fail("記下的模型寫不進去", e))?;
-            let (file, a, b) = (self.models_file.clone(), to.clone(), from.clone());
-            undo.push(("記下的模型", Box::new(move || super::acp_models::rename(&file, &a, &b))));
             // 最後一步：寫不進去時檔案原樣（原子寫入），不用另外改回去
             let written = super::acp_renames::record(&self.renames_file, key, &from, &to, crate::heartbeat::now_ms()).map_err(|e| fail("舊名對照寫不進去", e))?;
             if !written {
@@ -377,8 +374,7 @@ impl AcpAdmin for AcpAdminImpl {
             })
             .map_err(|e| format!("已結束程序，但接手名冊刪不掉（{e}），重啟 ASN 後它會回來"))?;
         }
-        // 記下的模型目前以名字為鍵
-        super::acp_models::remove(&self.models_file, &w.cfg().name).map_err(|e| format!("已結束程序、刪掉名冊，但記下的模型刪不掉（{e}）；同名的新夥伴可能沿用舊模型"))?;
+        super::acp_models::remove(&self.models_file, key).map_err(|e| format!("已結束程序、刪掉名冊，但記下的模型刪不掉（{e}）"))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 

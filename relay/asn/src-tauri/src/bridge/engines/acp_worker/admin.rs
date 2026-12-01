@@ -240,7 +240,7 @@ impl Worker {
     /// 切換模型。模型一律先比對可選清單，不在清單裡就拒絕；正在處理信件就直接回「等它做完再試」，不排隊。
     /// 標準 ACP（Grok）：用 agent 原生的 session/set_model，不重啟、對話不斷；可選清單＝agent 在 session/new 回的 availableModels。
     /// agy 原生：換掉模型後帶同一個對話編號重開（停幾秒）；可選清單＝`agy models`。
-    /// 成功就把模型記進 acp-models.json（重開 ASN 也照新模型）。回 (驅動 pid, 有沒有重開, 有沒有記下來)
+    /// 成功就以固定編號鍵記下模型（見 acp_models；重開 ASN 也照新模型）。回 (驅動 pid, 有沒有重開, 有沒有記下來)
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
         if !crate::bridge::engines::acp_models::valid_model(model) {
             return Err("模型代號只能用英數與 . _ -，開頭要是英數，最多 60 字".into());
@@ -290,7 +290,7 @@ impl Worker {
     }
 
     fn save_model(&self, file: &Path, model: &str) -> bool {
-        match crate::bridge::engines::acp_models::set(file, &self.i.cfg.name, model) {
+        match self.record_model(file, model) {
             Ok(()) => true,
             Err(e) => {
                 self.log(format!("切換模型：{e}（這次執行照新模型，重開 ASN 後會回到原本的）"));

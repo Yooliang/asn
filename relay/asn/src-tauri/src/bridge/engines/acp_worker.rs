@@ -236,7 +236,7 @@ struct St {
     handover: Option<String>,
     /// 最近一次啟動驅動失敗的原因（成功啟動就清空）。接手要靠它知道載入有沒有成功
     start_error: String,
-    /// 實際要用的模型：啟動時＝設定（已套用 acp-models.json 記下的），遠端「切換模型」後換成新的。下次啟動驅動就用它
+    /// 實際要用的模型：啟動時＝設定（已套用記下的模型），遠端「切換模型」後換成新的。下次啟動驅動就用它
     model: String,
     /// 最近一次「登入失效（401）自動重開驅動再試一次」的時間；一小時內不重複，登入真的壞了才不會一直重開（#517）
     auth_retry_at: u64,
@@ -262,7 +262,7 @@ pub struct WorkerInit {
     pub work_dir: std::path::PathBuf,
     /// 這台電腦實際的使用者資料夾（敏感位置清單要算進去）。正式由引擎環境給（identity::home_dir()），測試給假的
     pub real_home: std::path::PathBuf,
-    /// 型號是佇列項目帶來的：等驅動用這個型號啟動成功之後，把型號記進這個檔案（acp-models.json）；None＝不用記
+    /// 型號是佇列項目帶來的：等驅動用這個型號啟動成功之後，把型號記進這個檔案（見 acp_models）；None＝不用記
     pub record_model_on_start: Option<std::path::PathBuf>,
 }
 
@@ -539,7 +539,13 @@ impl Worker {
         Ok(d)
     }
 
-    /// 驅動用佇列項目帶來的型號啟動成功了：把「實際套用的型號」（st.model）記進 acp-models.json，只寫一次。
+    /// 以固定編號鍵記下型號（#2479）。固定編號鍵有兩位以上在用的不記（同對話帳本）
+    fn record_model(&self, file: &std::path::Path, model: &str) -> Result<(), String> {
+        let key = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)).ok_or("固定編號沒寫或和別位重複")?;
+        super::acp_models::set(file, &key, model)
+    }
+
+    /// 驅動用佇列項目帶來的型號啟動成功了：把「實際套用的型號」（st.model）記下來（見 acp_models），只寫一次。
     /// 啟動失敗走不到這裡，所以檔案不會被動到；寫不進去只記 log（這次執行照型號跑，重開 ASN 後回到原本的）
     fn record_started_model(&self) {
         let (file, model) = {
@@ -552,7 +558,7 @@ impl Worker {
         if model.is_empty() {
             return;
         }
-        match super::acp_models::set(&file, &self.i.cfg.name, &model) {
+        match self.record_model(&file, &model) {
             Ok(()) => self.log(format!("型號 {model} 啟動成功，已記下")),
             Err(e) => self.log(format!("型號 {model} 啟動成功，但沒記下來：{e}")),
         }
