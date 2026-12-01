@@ -139,7 +139,12 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
 
 /// 這個程序是不是 pi（直接跑 pi，或 node／bun 跑 pi 的腳本）。exe＝執行檔名；cmdline＝含第 0 項的命令列（0.2 A5 接手用）
 pub fn is_pi_process(exe: &str, cmdline: &[String]) -> bool {
-    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(e, _)| e == "pi")
+    engine_of_process(exe, cmdline) == Some("pi")
+}
+
+/// 這個程序是哪個引擎（直接跑，或 node／bun 這類執行環境跑引擎腳本）；不是、或看不出來＝None。參數同 [`is_pi_process`]
+pub fn engine_of_process(exe: &str, cmdline: &[String]) -> Option<&'static str> {
+    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).map(|(e, _)| e)
 }
 
 /// 這個程序是哪個引擎、後面的參數是什麼（不含執行檔／腳本）

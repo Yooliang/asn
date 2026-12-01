@@ -307,15 +307,20 @@ pub(crate) fn manual_command(cwd: &str, argv: &[String]) -> String {
     format!("Set-Location -LiteralPath {}; {}", local::ps_quote(cwd), call)
 }
 
+/// 命令列裡 `-EncodedCommand` 帶的 PowerShell 腳本原文；沒有這個參數、解不開＝None
+pub(crate) fn decoded_ps_command(line: &str) -> Option<String> {
+    let args = parse_cmdline(line);
+    let i = args.iter().position(|a| a.eq_ignore_ascii_case("-EncodedCommand"))?;
+    let enc = args.get(i + 1)?;
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(enc).ok()?;
+    let u: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    String::from_utf16(&u).ok()
+}
+
 /// 這條命令列是不是 ASN 自己開視窗時用的承載 PowerShell（-NoExit -EncodedCommand，腳本裡有結束提示）。
 pub(crate) fn is_asn_host_cmdline(line: &str) -> bool {
-    let args = parse_cmdline(line);
-    let Some(i) = args.iter().position(|a| a.eq_ignore_ascii_case("-EncodedCommand")) else { return false };
-    let Some(enc) = args.get(i + 1) else { return false };
-    use base64::Engine;
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(enc) else { return false };
-    let u: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    String::from_utf16(&u).map(|s| s.contains("[ASN] 程式已結束")).unwrap_or(false)
+    decoded_ps_command(line).is_some_and(|s| s.contains("[ASN] 程式已結束"))
 }
 
 // ---------------------------------------------------------------- 程序表與守門

@@ -47,6 +47,9 @@ mod spawn_recover;
 #[path = "term_state.rs"]
 mod term_state;
 pub use term_state::{TermState, TermStateInfo};
+/// 程序→終端：由程序編號認出對照表的哪一列（#2479）
+#[path = "term_ident.rs"]
+pub(crate) mod term_ident;
 
 /// ASN 自己的 WezTerm 設定檔內容（隔離，不讀使用者的 ~/.wezterm.lua）。
 /// exit_behavior = "Hold"：程式結束後視窗留著，讓人看得到最後的畫面；「程式已結束」由包裝殼印中文，WezTerm 自己的英文提示關掉。
@@ -614,6 +617,8 @@ pub struct TermService<R, F> {
     session_names: SessionNames,
     /// 視窗現名 → ASN 用的名字（#2498 H2）。認回時標題寫 ASN 用的名字；開關關著＝原樣
     asn_name_of: AsnNameOf,
+    /// 有工作階段紀錄的程序編號：認「程序在哪個窗格」時，中途遇到就不算那個窗格的（見 `term_ident`）
+    session_pids: term_ident::SessionPids,
     /// mux 的檔案放在這底下的 ASN\m（正式＝%LOCALAPPDATA%；測試注入暫存資料夾）
     mux_base: Option<PathBuf>,
     /// 和監看共用的紀錄（#2578 P1a-2）。建構時是記憶體版；正式啟動由 live() 在認回之前換成從工作資料夾載入的
@@ -646,6 +651,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             partner_shell: default_partner_shell(),
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
+            session_pids: term_ident::default_session_pids(),
             mux_base: super::mux::default_base(),
             watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
@@ -687,6 +693,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             partner_shell: default_partner_shell(),
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
+            session_pids: term_ident::default_session_pids(),
             mux_base: super::mux::default_base(),
             watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
@@ -729,6 +736,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             partner_shell: default_partner_shell(),
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
+            session_pids: term_ident::default_session_pids(),
             mux_base: super::mux::default_base(),
             watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
