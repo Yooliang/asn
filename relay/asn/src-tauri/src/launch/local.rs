@@ -55,11 +55,12 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         if work_dir.as_os_str().is_empty() {
             return Err(NO_WORK_DIR.to_string());
         }
-        // 選了型號：先記進 acp-models.json，工作者建起來時就套用（重開 ASN 也照這個型號）
-        if let ModelPlan::Record(m) = &model_plan {
-            crate::bridge::engines::acp_models::set(&work_dir.join(crate::bridge::engines::acp_models::MODELS_FILE), &req.name, m)?;
-        }
-        enqueue_background(work_dir, &req.profile, &req.name, &launch_req.cwd, None)?;
+        // 選了型號：跟著佇列項目走，工作者建起來就用它，啟動成功才記下（重開 ASN 也照這個型號）；同遠端開窗
+        let model = match &model_plan {
+            ModelPlan::Record(m) => Some(m.as_str()),
+            _ => None,
+        };
+        enqueue_background(work_dir, &req.profile, &req.name, &launch_req.cwd, model)?;
         return Ok(json!({ "ok": true, "mode": "background", "queued": true }));
     }
 
@@ -141,7 +142,7 @@ pub(crate) enum ModelPlan {
     None,
     /// Claude 視窗：啟動參數帶 `--model <代號>`
     Arg(String),
-    /// 內建通道（背景）工作者：記進 acp-models.json，建工作者時套用
+    /// 內建通道（背景）工作者：放進佇列項目，建工作者時套用，啟動成功才記下
     Record(String),
     /// Codex 視窗（#2353 第④階段）：不加 `-m` 啟動參數，型號交給 codex_open 出口，建新對話時帶給 thread/start；
     /// 接續舊對話時出口不套用，開窗結果帶一句白話說明
@@ -149,7 +150,7 @@ pub(crate) enum ModelPlan {
 }
 
 /// 型號要怎麼帶：空＝不指定；代號只收英數與 . _ -（英數開頭、60 字內）；
-/// 背景模式（Gemini 等內建通道）記下來；視窗：Claude 收 `--model`；Codex 型號走 codex_open 出口（建新對話時帶給 thread/start，不加 `-m`）
+/// 背景模式（Gemini 等內建通道）放進佇列項目；視窗：Claude 收 `--model`；Codex 型號走 codex_open 出口（建新對話時帶給 thread/start，不加 `-m`）
 pub(crate) fn launch_model_plan(engine: &str, background: bool, model: &str) -> Result<ModelPlan, String> {
     let m = model.trim();
     if m.is_empty() {
@@ -978,11 +979,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 沒有工作資料夾_背景夥伴先擋下_再寫佇列或型號() {
+    fn 沒有工作資料夾_背景夥伴先擋下_再寫佇列() {
         let src = include_str!("local.rs").replace("\r\n", "\n");
         let bg = src.find("if prof.mode == LaunchMode::Background {").unwrap();
-        let (guard, set, queue) = (src[bg..].find("return Err(NO_WORK_DIR").unwrap(), src[bg..].find("acp_models::set(").unwrap(), src[bg..].find("enqueue_background(work_dir").unwrap());
-        assert!(guard < set && guard < queue);
+        let (guard, queue) = (src[bg..].find("return Err(NO_WORK_DIR").unwrap(), src[bg..].find("enqueue_background(work_dir").unwrap());
+        assert!(guard < queue);
+    }
+
+    #[test]
+    fn 本機開背景夥伴_型號放進佇列項目_這裡不寫型號記錄() {
+        let src = crate::settings::src_scan::prod_source_of("launch/local.rs", include_str!("local.rs"));
+        assert!(!src.contains("acp_models::set("), "型號由工作者啟動成功後記");
+        assert!(src.contains("enqueue_background(work_dir, &req.profile, &req.name, &launch_req.cwd, model)?;"), "選的型號要帶進佇列項目");
     }
 
     fn sv_wrap(a: &[&str]) -> Vec<String> {
