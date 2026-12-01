@@ -973,7 +973,24 @@ impl Core {
             self.persist(); // 退回去的群組點名從存檔拿掉：補轉交之前再重開，不會被當成「已重送過」而放棄
         }
     }
+    /// 待回信紀錄對上收件夥伴：還沒有代號的照目前名單補上；有代號的，收件名換成那位現在的名字（改名後新名回信才對得上）。
+    /// 轉交中的不改名：它幾秒內就會確認或失敗，轉交核對（hook）記的是當時的名字
+    pub(super) fn follow_pending_targets(&mut self) {
+        for i in 0..self.pending.len() {
+            match self.pending[i].target_id.clone() {
+                None => self.pending[i].target_id = self.agent_of(&self.pending[i].target).and_then(|w| w.partner_id.clone()),
+                Some(id) if self.pending[i].state != State::Forwarding => {
+                    if let Some(current) = self.roster.iter().find(|w| w.partner_id.as_ref() == Some(&id)).map(|w| w.name.clone()) {
+                        self.pending[i].target = current;
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
     fn persist(&mut self) {
+        self.follow_pending_targets();
         let mut snap = pending::snapshot(&self.pending, &self.last_requester);
         if self.quota_until > 0 {
             snap["quotaUntil"] = json!(self.quota_until); // 額度重置時間：重啟後還沒到就繼續扣住，不白撞一次額度
@@ -1467,6 +1484,7 @@ impl Core {
         self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
         self.share_partner_names();
+        self.persist();
         self.roster_ok = true;
         self.note_known_windows(now);
         // 摘要要讀設定檔、偵測 CLI（會開外部程序），放到背景執行緒，不卡住收信的主迴圈

@@ -245,11 +245,6 @@ impl Core {
         self.mux_exited.remove(old);
         // 搬：剛關掉的記號（關這個視窗的意圖不因改名消失）
         self.just_closed.rename(old, new);
-        // 搬：已轉交、還在等回覆（等待中、已通知沒回、扣住）的信，收件視窗改成新名，之後新名回信才對得上，不會被當成沒人回而退信或催信。
-        // 轉交中（Forwarding）的不搬：它幾秒內就會確認或失敗，轉交核對（hook）記的是舊名，硬改會讓核對把它當送錯
-        for p in self.pending.iter_mut().filter(|p| p.target == old && p.state != State::Forwarding) {
-            p.target = new.to_string();
-        }
     }
 
     fn rename_blocked(&mut self, ch: &Change, cur: &[Seen]) {
@@ -318,6 +313,8 @@ impl Core {
         let mut f = Pending::new("00000000-0000-0000-0000-0000000000cc", "W", "W-政策", name, now, false);
         f.state = State::Forwarding;
         self.pending.push(f);
+        // 種在改名之前：先照當時的名單記上收件代號
+        self.follow_pending_targets();
     }
 
     pub(in crate::bridge) fn mark_just_closed(&mut self, name: &str, now: u64) {
