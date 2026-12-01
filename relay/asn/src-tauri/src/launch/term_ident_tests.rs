@@ -1,5 +1,6 @@
 //! 程序→終端的測試（#2479 L1a）。程序表用假的；包裝殼命令列用正式的組法產生。不讀本機的程序與紀錄（讀自己這支測試程序除外）。
 use super::*;
+use crate::launch::term::TermState;
 use crate::launch::local;
 use crate::launch::wezterm::{RealFs, RealRunner, WezTermDir, Window};
 use std::collections::BTreeMap;
@@ -364,6 +365,43 @@ fn _2479_l1_共用終端窗格照程序認_自己視窗與非夥伴的列_開關
     assert_eq!(svc.mux_row_of_process(&os, 611), None, "自己視窗的列不是共用終端窗格");
     assert_eq!(svc.mux_row_of_process(&os, 401), None, "不是夥伴視窗的列");
     assert_eq!(svc.mux_row_of_process(&os, 999), None);
+}
+
+/// 詳情查終端狀態走的就是這兩步：照程序認列（含暫時接不回的列），再照鍵查
+#[test]
+fn _2479_l1_詳情的終端狀態照程序認列_暫時接不回的列也認得() {
+    let (_d, mut svc) = service();
+    svc.set_use_mux(true);
+    add_row(&svc, "1", (100, Some(1000), true), Some("aaaa"));
+    add_row(&svc, "3", (600, Some(2000), false), Some("cccc"));
+    svc.inner.lock().unwrap().parked.push(super::super::StoreTerm {
+        id: "2".into(),
+        profile: "claude".into(),
+        pid: 100,
+        started_ms: Some(1000),
+        pane_id: 2,
+        workspace: "asn-2".into(),
+        title: "ASN:2 小乙".into(),
+        cwd: String::new(),
+        send_granted: true,
+        kind: "claude".into(),
+        session_id: None,
+        mux: true,
+        exit_nonce: Some("bbbb".into()),
+        partner_id: None,
+    });
+    let mut os = Fake::default();
+    os.host(100, 1000).host(600, 2000);
+    for (shell, nonce, host) in [(200, "aaaa", 100), (300, "bbbb", 100), (610, "cccc", 600), (400, "dddd", 100)] {
+        os.wrapper(shell, host, &ps_line(nonce)).add(shell + 1, shell, "claude.exe", Some("claude"));
+    }
+    let state = |pid| svc.partner_term_state_for_info(svc.term_of_process_with_parked(&os, pid).as_ref()).state;
+    assert_eq!(state(201), TermState::Ok);
+    assert_eq!(state(301), TermState::Waiting, "暫時接不回");
+    assert_eq!(state(611), TermState::Gone, "自己視窗的列不在共用終端服務裡");
+    assert_eq!(state(401), TermState::Gone, "對照表認不出");
+    assert_eq!(svc.term_of_process(&os, 301), None, "暫時接不回的列只有查狀態認得");
+    assert_eq!(svc.mux_row_of_process(&os, 301), None);
 }
 
 #[test]

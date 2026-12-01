@@ -2,7 +2,7 @@
 //!
 //! 只看四樣：包裝殼命令列裡的結束暗號、終端服務（或自己視窗）的程序編號與建立時間、父子鏈各段的建立時間先後、中途有沒有別的代理程序。
 //! 不看標題、夥伴名或程序名來決定是哪一列。認不出來一律回 None，不猜。
-use super::{Session, TermService};
+use super::{Session, StoreTerm, TermService};
 use crate::bridge::procscan;
 use crate::launch::stuck_resume::PartnerRef;
 use crate::launch::switch::{self, Os, Proc};
@@ -46,9 +46,32 @@ pub(super) fn default_session_pids() -> SessionPids {
     })
 }
 
-/// 只拿來算終端鍵的列資料：鍵的格式只在 [`PartnerRef::term_key`]，其他欄位留空
-fn key_row(s: &Session) -> PartnerRef {
-    PartnerRef { id: s.id.clone(), name: String::new(), session_id: String::new(), mux: s.window.mux, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: String::new() }
+/// 只拿來認列、算終端鍵的列資料：鍵的格式只在 [`PartnerRef::term_key`]，其他欄位留空
+fn key_row(id: &str, mux: bool, gui_pid: u32, started_ms: Option<u64>) -> PartnerRef {
+    PartnerRef { id: id.to_string(), name: String::new(), session_id: String::new(), mux, gui_pid, started_ms, cwd: String::new() }
+}
+
+fn session_row(s: &Session) -> PartnerRef {
+    key_row(&s.id, s.window.mux, s.window.gui_pid, s.window.started_ms)
+}
+
+fn parked_row(t: &StoreTerm) -> PartnerRef {
+    key_row(&t.id, t.mux, t.pid, t.started_ms)
+}
+
+/// 現行列的終端鍵
+pub(super) fn session_key(s: &Session) -> Option<TermId> {
+    session_row(s).term_key()
+}
+
+/// 暫時接不回的列的終端鍵
+pub(super) fn parked_key(t: &StoreTerm) -> Option<TermId> {
+    parked_row(t).term_key()
+}
+
+/// 包裝殼腳本裡認某一列用的暗號字樣，配上那一列的資料
+fn marked(nonce: Option<&str>, row: PartnerRef) -> Option<(String, PartnerRef)> {
+    Some((format!("[asn-exit {} ", nonce?), row))
 }
 
 /// 這條命令列帶的包裝腳本：Windows 是 `-EncodedCommand` 解出來的字，Linux 是 `sh -c` 的腳本參數（後面要接 [`SH_WRAP_NAME`]）
@@ -101,8 +124,24 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub(crate) fn term_of_process(&self, os: &dyn Os, pid: u32) -> Option<TermId> {
         let rows: Vec<(String, PartnerRef)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter_map(|s| Some((format!("[asn-exit {} ", s.exit_nonce.as_deref()?), key_row(s)))).collect()
+            g.sessions.iter().filter_map(|s| marked(s.exit_nonce.as_deref(), session_row(s))).collect()
         };
+        self.term_among(os, pid, rows)
+    }
+
+    /// 同 [`Self::term_of_process`]，暫時接不回的列也算在內。只給查終端狀態用：回的鍵不一定有現行的列
+    pub(crate) fn term_of_process_with_parked(&self, os: &dyn Os, pid: u32) -> Option<TermId> {
+        let rows: Vec<(String, PartnerRef)> = {
+            let g = self.inner.lock().unwrap();
+            let current = g.sessions.iter().filter_map(|s| marked(s.exit_nonce.as_deref(), session_row(s)));
+            let parked = g.parked.iter().filter_map(|t| marked(t.exit_nonce.as_deref(), parked_row(t)));
+            current.chain(parked).collect()
+        };
+        self.term_among(os, pid, rows)
+    }
+
+    /// 在給的這些列（暗號字樣, 列資料）裡照上面五條認
+    fn term_among(&self, os: &dyn Os, pid: u32, rows: Vec<(String, PartnerRef)>) -> Option<TermId> {
         if rows.is_empty() {
             return None;
         }
@@ -134,7 +173,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 終端鍵現在是哪一列（回終端面板編號）。只看現行的列，暫時接不回的不算
     pub(crate) fn row_of_term(&self, term: &TermId) -> Option<String> {
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().find(|s| key_row(s).term_key().as_ref() == Some(term)).map(|s| s.id.clone())
+        g.sessions.iter().find(|s| session_key(s).as_ref() == Some(term)).map(|s| s.id.clone())
     }
 
     /// 這個程序在共用終端服務裡哪個夥伴窗格（回終端面板編號）。沒開共用終端模式、認不出、

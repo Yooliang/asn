@@ -4641,8 +4641,8 @@ pub(crate) fn mux_row_of_process(os: &dyn super::switch::Os, pid: u32) -> Option
 thread_local! {
     /// 測試用：指定這條測試執行緒上 `partner_term_state_of` 回的狀態（沒指定＝None，跟沒有畫面的建置一樣）
     static TEST_TERM_STATE: std::cell::Cell<Option<TermState>> = const { std::cell::Cell::new(None) };
-    /// 測試用：指定終端對照表裡這位的標題（ASN 用的名字）；有指定時只有拿這個標題來問才給 `TEST_TERM_STATE`，其他名字一律當不在（Gone）
-    static TEST_TERM_TITLE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// 測試用：指定終端對照表認得的是哪個程序；有指定時只有拿這個程序來問才給 `TEST_TERM_STATE`，其他程序一律當認不出（Gone）
+    static TEST_TERM_PID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
 /// 測試用：指定（或清掉）詳情讀到的終端狀態
@@ -4651,26 +4651,27 @@ pub(crate) fn set_test_term_state(state: Option<TermState>) {
     TEST_TERM_STATE.with(|c| c.set(state));
 }
 
-/// 測試用：指定（或清掉）終端對照表裡這位的標題；沒指定＝任何名字來問都給 `set_test_term_state` 指定的狀態
+/// 測試用：指定（或清掉）終端對照表認得的程序；沒指定＝任何程序來問都給 `set_test_term_state` 指定的狀態
 #[cfg(test)]
-pub(crate) fn set_test_term_title(title: Option<&str>) {
-    TEST_TERM_TITLE.with(|t| *t.borrow_mut() = title.map(String::from));
+pub(crate) fn set_test_term_pid(pid: Option<u32>) {
+    TEST_TERM_PID.with(|c| c.set(pid));
 }
 
-/// 這位夥伴的終端狀態（見 TermService::partner_term_state，詳情用）；沒有畫面的建置、測試＝None
-pub(crate) fn partner_term_state_of(name: &str) -> Option<term_state::TermStateInfo> {
+/// 這個程序所在窗格的終端狀態（詳情用）：照程序認列（含暫時接不回的列）再查，見 TermService::partner_term_state_for_info。
+/// 沒有畫面的建置、測試＝None
+pub(crate) fn partner_term_state_of(os: &dyn super::switch::Os, pid: u32) -> Option<term_state::TermStateInfo> {
     #[cfg(test)]
     if let Some(state) = TEST_TERM_STATE.with(|c| c.get()) {
-        let title_ok = TEST_TERM_TITLE.with(|t| t.borrow().as_deref().map_or(true, |t| t == name));
-        return Some(term_state::TermStateInfo { state: if title_ok { state } else { TermState::Gone }, reason: String::new() });
+        let pid_ok = TEST_TERM_PID.with(|c| c.get().map_or(true, |p| p == pid));
+        return Some(term_state::TermStateInfo { state: if pid_ok { state } else { TermState::Gone }, reason: String::new() });
     }
     #[cfg(all(feature = "gui", not(test)))]
     {
-        GLOBAL.get().map(|t| t.partner_term_state_for_info(name))
+        GLOBAL.get().map(|t| t.partner_term_state_for_info(t.term_of_process_with_parked(os, pid).as_ref()))
     }
     #[cfg(not(all(feature = "gui", not(test))))]
     {
-        let _ = name;
+        let _ = (os, pid);
         None
     }
 }
@@ -8133,8 +8134,9 @@ mod tests {
         }
 
         /// #2498 H2（B3）：打開名單顯示之後，現名≠ASN 用的名字的視窗，標題對齊成 ASN 用的名字，
-        /// 聊天頁終端鈕（在不在服務裡）、看畫面（名字換終端編號）、詳情（終端狀態）、mux 查找都找得到、狀態是 Ok。
-        /// 沒對齊（標題還是現名）時全部找不到——這就是 B2／D2 不做會出的無訊號失敗
+        /// 聊天頁終端鈕（在不在服務裡）、看畫面（名字換終端編號）、終端狀態、mux 查找都找得到、狀態是 Ok。
+        /// 沒對齊（標題還是現名）時拿名字查的全部找不到——這就是 B2／D2 不做會出的無訊號失敗。
+        /// 詳情照終端鍵查（#2479），標題對不對齊都查得到
         #[test]
         fn _2498_h2_b3_標題對齊成_asn_名_終端鈕看畫面詳情都找得到() {
             use crate::launch::term::term_state::TermState;
@@ -8147,7 +8149,8 @@ mod tests {
             assert!(rig.svc.partner_term_id("T-甲").is_err());
             assert!(!rig.svc.partner_in_service("T-甲"));
             assert_eq!(rig.svc.partner_term_state("T-甲").state, TermState::Gone);
-            assert_eq!(rig.svc.partner_term_state_for_info("T-甲").state, TermState::Gone);
+            let key = rig.svc.partner_rows()[0].term_key();
+            assert_eq!(rig.svc.partner_term_state_for_info(key.as_ref()).state, TermState::Ok, "詳情照終端鍵查，不看標題");
             // 標題對齊（Core 的 D2 就是對每個標題名呼叫這個出口）
             let asn_of = |n: &str| if n == "my partner" { "T-甲".to_string() } else { n.to_string() };
             for title in rig.svc.partner_title_names() {
@@ -8155,8 +8158,8 @@ mod tests {
             }
             assert_eq!(rig.svc.partner_term_id("T-甲"), Ok(id.clone()), "看畫面");
             assert!(rig.svc.partner_in_service("T-甲"), "聊天頁終端鈕");
-            assert_eq!(rig.svc.partner_term_state("T-甲"), crate::launch::term::term_state::TermStateInfo { state: TermState::Ok, reason: String::new() }, "詳情");
-            assert_eq!(rig.svc.partner_term_state_for_info("T-甲").state, TermState::Ok, "詳情（含開關）");
+            assert_eq!(rig.svc.partner_term_state("T-甲"), crate::launch::term::term_state::TermStateInfo { state: TermState::Ok, reason: String::new() }, "終端狀態");
+            assert_eq!(rig.svc.partner_term_state_for_info(key.as_ref()).state, TermState::Ok, "改標題之後終端鍵不變");
             assert_eq!(rig.svc.current_partner_ids("T-甲"), vec![id.clone()]);
             assert_eq!(rig.svc.partner_in_mux((MUX_PID, 1000), "T-甲"), Some(id.clone()));
             // 之後每輪冪等：標題已經是 ASN 用的名字，換算結果相同，Core 不會再呼叫

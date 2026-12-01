@@ -1596,8 +1596,8 @@ impl PartnerOps {
         // 終端狀態（已登記／暫時接不回／確定不在）和聊天頁的按鈕同一份資料：查得到狀態時，「開啟方式」也只照它說，
         // 已登記／暫時接不回算 ASN 開的；確定不在照程序祖先鏈（#2424）。沒有終端狀態可看、或這位的視窗不在終端服務裡：不放「終端」列
         #[cfg(desktop)]
-        // 終端對照表的標題記的是 ASN 用的名字（H2）；`t.name` 是 sessions 檔裡的現名，要先換算才對得上（H4a）
-        let term = crate::launch::term::partner_term_state_of(&self.names().effective_of_raw(&t.name));
+        // 照找到的這扇視窗的程序認出它在終端對照表哪一列（#2479），不拿名字查
+        let term = crate::launch::term::partner_term_state_of(os, t.pid);
         #[cfg(not(desktop))]
         let term: Option<()> = None;
         #[cfg(desktop)]
