@@ -5,6 +5,7 @@ use crate::launch::awaiting::Awaiting;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::{PartnerId, SourceName};
 use crate::partner::record::{Engine, Observation, Presence, ProcRef};
+use crate::partner::resolve::Resolve;
 use crate::partner::store::LoadNote;
 
 /// 橋手上的夥伴目錄
@@ -87,6 +88,28 @@ impl Core {
         identity.asn = asn.and_then(|_| ids.get(list.len()).cloned());
         identity.fleeting = ids.iter().zip(keyed).filter(|(_, keyed)| !keyed).map(|(id, _)| id.clone()).collect();
         self.save_directory(now);
+    }
+
+    /// 寄信位址入口：收件字（信上的代號、或寄信時寫的視窗名）換成名單上對得到的夥伴代號，照名單順序。
+    /// 多於一位＝同名；目錄裡有、但現在不在名單上的（離線、卡在確認畫面）不算，回空清單
+    pub(super) fn partners_at(&self, to_id: Option<&PartnerId>, address: &str) -> Vec<PartnerId> {
+        let hits = match self.identity.directory.resolve_address(to_id, address) {
+            Resolve::One(id) => vec![id],
+            Resolve::Ambiguous(ids) => ids,
+            Resolve::NotFound => Vec::new(),
+        };
+        self.roster.iter().filter_map(|w| w.partner_id.as_ref()).filter(|id| hits.contains(id)).cloned().collect()
+    }
+
+    /// 同 [`Core::partners_at`]，同名時取名單上排在前面的那一位
+    pub(super) fn partner_at(&self, address: &str) -> Option<PartnerId> {
+        self.partners_at(None, address).into_iter().next()
+    }
+
+    /// 這個代號現在在名單上的那一列
+    pub(super) fn window(&self, to: Option<&PartnerId>) -> Option<&Window> {
+        let to = to?;
+        self.roster.iter().find(|w| w.partner_id.as_ref() == Some(to))
     }
 
     /// 夥伴目錄的唯讀把手（給遠端操作認人；寫目錄的權杖不出這個模組）

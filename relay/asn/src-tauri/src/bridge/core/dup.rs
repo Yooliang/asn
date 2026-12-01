@@ -3,22 +3,23 @@ use super::*;
 use crate::bridge::dup_session::{self, Hold};
 
 impl Core {
-    /// 名單上這個名字的 Claude 視窗有幾個（名單只收活著的程序，殘檔不算）
-    fn claude_count(&self, name: &str) -> usize {
-        self.roster.iter().filter(|w| same_name(&w.name, name) && w.engine == "claude").count()
+    /// 收件位址對到的這幾位裡，Claude 視窗有幾個（名單只收活著的程序，殘檔不算）
+    fn claude_count(&self, matched: &[PartnerId]) -> usize {
+        matched.iter().filter(|&id| self.engine_of(Some(id)) == "claude").count()
     }
 
     /// 回 Some(結果)＝這封信在這裡處理完（handle_mail_raw 直接回傳它）；None＝照常往下轉交
-    pub(super) async fn dup_gate(&mut self, m: &Mail, target: &str, o: &Origin) -> Option<Option<String>> {
+    pub(super) async fn dup_gate(&mut self, m: &Mail, matched: &[PartnerId], target: &str, o: &Origin) -> Option<Option<String>> {
         let po = self.partner_ops.clone()?;
-        if self.engine_of(target) != "claude" || self.is_respond(target) {
+        let first = matched.first();
+        if self.engine_of(first) != "claude" || self.is_respond(first) {
             return None;
         }
         // 本人按了「關掉」：只關指定的那一個（不管現在還是不是同名，交給 close_dup 判斷並回覆）
         if let Some(cmd) = slash::parse(m).filter(|c| c.command == dup_session::CLOSE_CMD) {
             return Some(self.close_dup_cmd(&po, m, target, &cmd.args).await);
         }
-        if self.claude_count(target) < 2 {
+        if self.claude_count(matched) < 2 {
             if self.dup_held.remove(&m.id).is_some() {
                 self.log.line(&format!("id={} to={target}: only one window now, delivering held mail", m.id));
             }

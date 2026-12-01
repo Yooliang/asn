@@ -978,7 +978,10 @@ impl Core {
     pub(super) fn follow_pending_targets(&mut self) {
         for i in 0..self.pending.len() {
             match self.pending[i].target_id.clone() {
-                None => self.pending[i].target_id = self.agent_of(&self.pending[i].target).and_then(|w| w.partner_id.clone()),
+                None => {
+                    let found = self.partner_at(&self.pending[i].target);
+                    self.pending[i].target_id = found;
+                }
                 Some(id) if self.pending[i].state != State::Forwarding => {
                     if let Some(current) = self.roster.iter().find(|w| w.partner_id.as_ref() == Some(&id)).map(|w| w.name.clone()) {
                         self.pending[i].target = current;
@@ -1222,7 +1225,7 @@ impl Core {
 
     /// 這個名字現在是不是「視窗開著、還沒進到對話」的夥伴（現讀一次；名單上有同名的活視窗時一律不是）。讀程序表放背景執行緒
     async fn is_awaiting_partner(&self, name: &str) -> bool {
-        if self.agent_of(name).is_some() {
+        if self.partner_at(name).is_some() {
             return false;
         }
         let (src, now) = (self.awaiting_src.clone(), self.now);
@@ -1231,35 +1234,31 @@ impl Core {
         hit.next().is_some() && hit.next().is_none()
     }
 
-    fn forwardable(&self, name: &str) -> bool {
-        self.roster.iter().any(|w| same_name(&w.name, name)) || (self.cfg.extra_allow.iter().any(|n| same_name(n, name)) && self.online_names().iter().any(|n| same_name(n, name)))
+    /// 這位夥伴的視窗是用比 ASN 高的權限開的（收發室 worker 轉不進去）。名單上沒有或讀不到層級＝false（照舊）
+    fn is_elevated(&self, to: Option<&PartnerId>) -> bool {
+        self.window(to).is_some_and(|w| w.elevated)
     }
-    /// 這個名字的視窗是用比 ASN 高的權限開的（收發室 worker 轉不進去）。名單上沒有或讀不到層級＝false（照舊）
-    fn is_elevated(&self, name: &str) -> bool {
-        self.agent_of(name).is_some_and(|w| w.elevated)
-    }
-    fn agent_of(&self, name: &str) -> Option<&Window> {
-        self.roster.iter().find(|w| same_name(&w.name, name))
-    }
-    /// 信上的收件名換成名單上的名字（Aegis 成員代號、內建通道工作者改名前的舊名）。
-    /// 名單上現在就有這個名字的視窗或夥伴（Claude 視窗、pi、其他引擎都算）時一律照原名送給它，舊名對照不能蓋過活的同名視窗（#266）
-    fn canonical_target(&self, id: &str, name: &str) -> String {
-        let Some(e) = self.engines.as_ref() else { return name.to_string() };
-        let c = e.canonical_name(name);
-        if c != name && self.agent_of(name).is_some() {
-            self.log.line(&format!("id={id} to={name}: a live window has this name, rename/alias mapping to {c} skipped"));
-            return name.to_string();
+    /// 信上的收件位址換成名單上的位址（Aegis 成員代號、內建通道工作者改名前的舊名）。
+    /// 名單上現在就有人用這個位址（Claude 視窗、pi、其他引擎都算）時一律照原樣送給他，舊名對照不能蓋過活的同名視窗（#266）
+    fn canonical_target(&self, id: &str, address: &str) -> String {
+        let Some(e) = self.engines.as_ref() else { return address.to_string() };
+        let c = e.canonical_name(address);
+        if c != address && self.partner_at(address).is_some() {
+            self.log.line(&format!("id={id} to={address}: a live window has this name, rename/alias mapping to {c} skipped"));
+            return address.to_string();
         }
         c
     }
-    /// 自動回信模式下，這個名字就是 worker 自己扮的視窗
-    fn is_respond(&self, name: &str) -> bool {
-        self.cfg.respond.as_deref() == Some(name)
+    /// 自動回信模式下，這位就是 worker 自己扮的視窗
+    fn is_respond(&self, to: Option<&PartnerId>) -> bool {
+        self.cfg.respond.is_some() && self.window(to).is_some_and(|w| w.worker_id.as_deref() == Some(partner_round::RESPOND_WORKER_ID))
     }
     /// 自動回信視窗現在的狀態：worker 這一輪還沒結束，或剛交辦（寬限期內）還沒回的＝busy，否則 idle
     fn respond_status(&self) -> &'static str {
-        let Some(me) = self.cfg.respond.as_deref() else { return "idle" };
-        let recent = self.pending.iter().any(|p| p.target == me && !p.replied && matches!(p.state, State::Forwarding | State::Waiting) && self.now.saturating_sub(p.t.max(p.t0)) < RESPOND_BUSY_GRACE_MS);
+        if self.cfg.respond.is_none() {
+            return "idle";
+        }
+        let recent = self.pending.iter().any(|p| self.is_respond(p.target_id.as_ref()) && !p.replied && matches!(p.state, State::Forwarding | State::Waiting) && self.now.saturating_sub(p.t.max(p.t0)) < RESPOND_BUSY_GRACE_MS);
         if recent || self.respond_open { "busy" } else { "idle" }
     }
     /// 只有寄件名時的系統通知判斷（Origin 這類只存寄件名的地方）；整封信用 Mail::is_system_notice
@@ -1485,7 +1484,8 @@ impl Core {
         self.roster = list;
         self.share_partner_names();
         self.persist();
-        self.roster_ok = true;
+        // 收件人照代號認：目錄存檔還沒讀成、名單上沒有代號的時候，信與群組訊息先留著（不退回、不 ack）
+        self.roster_ok = self.roster.iter().all(|w| w.partner_id.is_some());
         self.note_known_windows(now);
         // 摘要要讀設定檔、偵測 CLI（會開外部程序），放到背景執行緒，不卡住收信的主迴圈
         let (launcher, closed_reason) = match self.launcher.clone() {
@@ -1722,7 +1722,7 @@ impl Core {
                     }
                     // 已經轉交完、該 ack 了卻還在信箱（待補清單不見了）：補 ack
                     let p = &self.pending[i];
-                    if matches!(p.state, State::Waiting | State::Notified) && p.room.is_none() && !self.defers_ack(&p.target) {
+                    if matches!(p.state, State::Waiting | State::Notified) && p.room.is_none() && !self.defers_ack(p.target_id.as_ref()) {
                         dup.push(m.id.clone());
                     }
                     // 已在處理中、還沒 ack：同樣佔著信箱的位置
@@ -1777,45 +1777,47 @@ impl Core {
         if agent.is_empty() { node.to_string() } else { format!("{node}/{agent}") }
     }
 
-    /// 視窗背後的引擎代號（名單上沒有的名字，例如 extra_allow，當 Claude）
     /// 這個收件視窗只能自己收信（本人接進收發室的視窗）：寄給它的信留在信箱，不推、不 ack
-    fn pulls_own_mail(&self, to: &str) -> bool {
-        self.agent_of(to).is_some_and(Window::is_self_pull)
+    fn pulls_own_mail(&self, to: Option<&PartnerId>) -> bool {
+        self.window(to).is_some_and(Window::is_self_pull)
     }
 
-    fn engine_of(&self, name: &str) -> String {
-        self.agent_of(name).map(|w| w.engine.clone()).unwrap_or_else(|| "claude".into())
+    /// 視窗背後的引擎代號（名單上沒有的當 Claude）
+    fn engine_of(&self, to: Option<&PartnerId>) -> String {
+        self.window(to).map(|w| w.engine.clone()).unwrap_or_else(|| "claude".into())
     }
     /// 名單上顯示的引擎名（信件抬頭 engine= 用）
-    fn engine_label_of(&self, name: &str) -> String {
-        self.agent_of(name).map(|w| w.label().to_string()).unwrap_or_else(|| "claude".into())
+    fn engine_label_of(&self, to: Option<&PartnerId>) -> String {
+        self.window(to).map(|w| w.label().to_string()).unwrap_or_else(|| "claude".into())
     }
 
     /// 信件最後多一行「往來記錄在哪」。ACP 背景工作者只能讀自己的工作資料夾，讀不到那個檔，所以不附
-    fn with_path_line(&self, text: String, target: &str) -> String {
-        if self.is_respond(target) || matches!(self.engine_of(target).as_str(), "acp" | "aegis") {
+    fn with_path_line(&self, text: String, to: Option<&PartnerId>) -> String {
+        if self.is_respond(to) || matches!(self.engine_of(to).as_str(), "acp" | "aegis") {
             return text;
         }
-        format!("{text}\n{}", self.corr.path_line(target))
+        let Some(w) = self.window(to) else { return text };
+        format!("{text}\n{}", self.corr.path_line(&w.name))
     }
 
     fn deliver(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let r = self.deliver_raw(id, to, text);
-        if let (true, Some(id)) = (r.is_ok(), self.agent_of(to).and_then(|w| w.partner_id.clone())) {
+        if let (true, Some(id)) = (r.is_ok(), self.partner_at(to)) {
             self.active.insert(id, self.now);
         }
         r
     }
 
     fn deliver_raw(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let eng = self.engine_of(to);
+        let at = self.partner_at(to);
+        let eng = self.engine_of(at.as_ref());
         if eng != "claude" {
             return match &self.engines {
                 Some(e) => e.deliver(&eng, id, to, text),
                 None => Err(format!("沒有載入「{eng}」引擎")),
             };
         }
-        if self.is_respond(to) {
+        if self.is_respond(at.as_ref()) {
             // worker 自己回答，不會回 SENT：不登記追蹤，交出去就算已轉交（各呼叫處接著呼叫 on_sent）
             // 這裡刻意不經 `raw_of`（#2498 前置條件 4）：自動回信的名字來自設定 `cfg.respond`，worker 自己扮那個視窗，
             // 不是任何一個真的視窗，所以不在對照表（表只由 `claude_roster` 的視窗算出，自動回信那一筆是名單算完才插進去的）；
@@ -1957,9 +1959,9 @@ impl Core {
     /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
     pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
         // #2498 3b-2：舊版 asn-cli 或別台的信寫的收件人可能是視窗現名（raw）；名單上找不到、但對得回某個視窗的 ASN 用的名字，就當成寄給它
-        if let Some(to) = m.to_agent.clone().filter(|t| !self.forwardable(t)) {
+        if let Some(to) = m.to_agent.clone().filter(|t| self.partner_at(t).is_none()) {
             let eff = self.effective_of_raw(&to);
-            if eff != to && self.forwardable(&eff) {
+            if eff != to && self.partner_at(&eff).is_some() {
                 self.log.line(&format!("id={} to={to} is a window's own name: treated as {eff}", m.id));
                 m.to_agent = Some(eff);
             }
@@ -1973,22 +1975,23 @@ impl Core {
                 return Some(to);
             }
             // 這個視窗自己在收信（recv 心跳 90 秒內且 pid 活著）：橋不轉、不 ack；心跳過期就照舊轉交（只有 Claude 視窗會自己收信）
-            if self.engine_of(&to) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
+            let at = self.partner_at(&to);
+            if self.engine_of(at.as_ref()) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
                 if self.self_handled.insert(m.id.clone()) {
                     self.log.line(&format!("id={} to={to} window receives by itself (recv heartbeat): bridge skips", m.id));
                 }
                 return Some(to);
             }
             // 只能自己收信的視窗（本人接進收發室的）：信留在信箱等它自己收；寄件人說一次；太久沒收就退回
-            if self.pulls_own_mail(&to) {
+            if self.pulls_own_mail(at.as_ref()) {
                 return self.hold_for_self_pull(&m, &to).await;
             }
             // 剛接進來、名單還沒重讀：名單上沒有這個名字，但登記已經有效 → 馬上重讀名單，這封照「只能自己收信」留著，不退回「找不到」。
             // 名單上已有同名的活視窗時不走這條（既有的視窗優先，和名單那邊一致）
-            if !self.forwardable(&to) && self.self_pull_registered(&to) {
+            if at.is_none() && self.self_pull_registered(&to) {
                 self.log.line(&format!("id={} to={to}: just added as self-pull window, refreshing roster", m.id));
                 self.refresh_roster(self.now).await;
-                if self.pulls_own_mail(&to) {
+                if self.pulls_own_mail(self.partner_at(&to).as_ref()) {
                     return self.hold_for_self_pull(&m, &to).await;
                 }
             }
@@ -2023,17 +2026,21 @@ impl Core {
                 }
             },
         };
+        // 收件位址到這裡換一次代號，之後問視窗都拿它；同名時 matched 有好幾位
+        let matched = self.partners_at(None, &target);
+        let to = matched.first().cloned();
         // 「寄回成功才 ack」的引擎（Aegis）：寄件人說不需回覆也照問、照回（和 Node 版一樣）；其他引擎維持原行為
-        let always = { let eng = self.engine_of(&target); self.engines.as_ref().is_some_and(|e| e.always_replies(&eng)) };
+        let always = { let eng = self.engine_of(to.as_ref()); self.engines.as_ref().is_some_and(|e| e.always_replies(&eng)) };
         let no_reply = (!wants_reply(m.expects_reply, &m.body) && !always) || m.is_system_notice();
         let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
         p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
+        p.target_id = to.clone();
         // 重開後夥伴視窗還沒接回來：信留在後台信箱（不退回、不 ack），等它接回來再照順序送；等太久或留太多才退回
-        if !self.forwardable(&target) && self.awaiting_return(&target) && self.hold_for_return(&target, &m.id) {
+        if to.is_none() && self.awaiting_return(&target) && self.hold_for_return(&target, &m.id) {
             self.tell_sender_waiting(&m, &target).await;
             return Some(target);
         }
-        if !self.forwardable(&target) {
+        let Some(to) = to else {
             let names = if self.roster.is_empty() { "(無)".to_string() } else { self.roster.iter().map(|w| w.name.as_str()).collect::<Vec<_>>().join("、") };
             p.state = State::Done;
             if m.is_system_notice() {
@@ -2046,9 +2053,9 @@ impl Core {
             }
             self.ack_ids(&[m.id.clone()]).await;
             return None;
-        }
+        };
         // 同名的 Claude 視窗有兩個以上（#584）：不交給收發員，跟寄件人講清楚，信留在信箱等剩一個時自動重送
-        if let Some(r) = self.dup_gate(&m, &target, &Origin::of(&p)).await {
+        if let Some(r) = self.dup_gate(&m, &matched, &target, &Origin::of(&p)).await {
             return r;
         }
         // 本人傳來的「/指令」：目標是有 ASN 外掛的 Claude 視窗就交給外掛執行（背景等它做完，不擋其他信）；
@@ -2064,7 +2071,7 @@ impl Core {
                 }
                 return Some(target);
             }
-            let sid = if self.engine_of(&target) == "claude" { po.as_ref().and_then(|po| po.command_target(&target)) } else { None };
+            let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&target)) } else { None };
             match (po, sid) {
                 (Some(po), Some(sid)) => {
                     self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handed to the window's plugin", m.id, m.from_node, from_agent, cmd.command));
@@ -2076,7 +2083,7 @@ impl Core {
             }
         }
         // 視窗是系統管理員身分開的、收發室（一般權限）轉不進去：不交給 worker，直接回寄件人原因（走一般的轉交失敗通知，信 ack 掉）
-        if self.via_worker(&target) && !self.is_respond(&target) && self.is_elevated(&target) {
+        if self.via_worker(Some(&to)) && !self.is_respond(Some(&to)) && self.is_elevated(Some(&to)) {
             self.log.line(&format!("id={} to={target}: window is elevated (higher integrity than ASN), not handed to the worker", m.id));
             self.note_if_notice(&m.id, &m.body, m.is_system_notice());
             self.pending.push(p);
@@ -2084,12 +2091,12 @@ impl Core {
             return None;
         }
         // 收發室 worker 額度還沒重置：先扣住（不送 worker、不 ack），重置後依序重送
-        if self.quota_active(self.now) && self.via_worker(&target) && !self.probing && !self.is_respond(&target) {
+        if self.quota_active(self.now) && self.via_worker(Some(&to)) && !self.probing && !self.is_respond(Some(&to)) {
             // 已達扣住上限的信不收：回傳收件視窗名，下一輪拉信排除它，才拉得到信箱裡其他視窗的信
             return if self.quota_hold_mail(p, &m, raw).await { None } else { Some(target) };
         }
         // 收發室 worker 一輪只交一封：它這一輪還沒結束就先不收這封（留在信箱，這一輪結束馬上再拉；順序不變）
-        if self.via_worker(&target) && !self.is_respond(&target) && self.fwd_busy(&format!("id={}", m.id)) {
+        if self.via_worker(Some(&to)) && !self.is_respond(Some(&to)) && self.fwd_busy(&format!("id={}", m.id)) {
             return Some(target);
         }
         let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
@@ -2115,16 +2122,16 @@ impl Core {
             }
         }
         self.refund_owner_mail(&m, &target);
-        if let (false, Some(id)) = (no_reply, self.agent_of(&target).and_then(|w| w.partner_id.clone())) {
-            self.last_requester.insert(id, LastReq { from_node: m.from_node.clone(), from_agent: from_agent.clone(), mail_id: m.id.clone(), t: self.now });
+        if !no_reply {
+            self.last_requester.insert(to.clone(), LastReq { from_node: m.from_node.clone(), from_agent: from_agent.clone(), mail_id: m.id.clone(), t: self.now });
         }
         self.persist();
         // 照片／檔案：內文後面多一行「〔照片〕檔名＋下載指令」，和內文一起在外部資料區塊內
         let body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
         // 自動回信的 worker 由橋代寄回答：不附「請用 asn_send 回信」那行
-        let pre_engine = if self.is_respond(&target) { "respond".to_string() } else { self.engine_of(&target) };
-        let text = format!("{}\n{}{}{}{}", mail_head(&m, &self.engine_label_of(&target)), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") }, body);
-        let text = self.with_path_line(text, &target);
+        let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
+        let text = format!("{}\n{}{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") }, body);
+        let text = self.with_path_line(text, Some(&to));
         match self.deliver(&m.id, &target, &text) {
             Ok(_) => {
                 self.log.line(&format!("handed id={} from={}/{} to={target}", m.id, m.from_node, from_agent));
@@ -2133,15 +2140,15 @@ impl Core {
                     self.fwd_origin.clear();
                 }
                 self.fwd_origin.insert(m.id.clone(), origin.clone());
-                if !self.is_respond(&target) && self.via_worker(&target) {
+                if !self.is_respond(Some(&to)) && self.via_worker(Some(&to)) {
                     self.fwd_items.insert(m.id.clone(), HeldItem { mail: m.clone(), raw: raw.clone(), received_at: late.unwrap_or(self.now) });
                 }
                 let names: Vec<String> = m.attachments.iter().map(|a| a.name.clone()).collect();
                 self.corr_note(&target, Dir::Received, &Self::node_agent(&m.from_node, &from_agent), &target, &m.id, &m.body, &names);
-                if no_mod_notice && !self.is_respond(&target) {
+                if no_mod_notice && !self.is_respond(Some(&to)) {
                     self.send_back(&origin, NO_MOD_NOTICE, None, Some(false)).await;
                 }
-                if self.is_respond(&target) {
+                if self.is_respond(Some(&to)) {
                     self.on_sent(&m.id).await; // 交給自己的 worker＝已轉交：沿用既有的 ack／等回覆／逾時流程
                 }
             }
@@ -2293,13 +2300,13 @@ impl Core {
         self.pending[i].state = State::Waiting;
         let forwarded = self.pending[i].clone();
         self.note_forwarded(&forwarded);
-        if self.quota_until == 0 && !self.is_respond(&self.pending[i].target) {
+        if self.quota_until == 0 && !self.is_respond(self.pending[i].target_id.as_ref()) {
             self.quota_ep = None; // 收發室 worker 真的完成了轉交＝額度恢復，下次用完再通知
         }
-        let channel = self.engine_of(&self.pending[i].target) == "acp"; // 群組點名也算：重開時要補轉交（#845）
+        let channel = self.engine_of(self.pending[i].target_id.as_ref()) == "acp"; // 群組點名也算：重開時要補轉交（#845）
         self.pending[i].channel = channel;
         self.persist();
-        let (target, t0, no_reply) = (self.pending[i].target.clone(), self.pending[i].t0, self.pending[i].no_reply);
+        let (target, to, t0, no_reply) = (self.pending[i].target.clone(), self.pending[i].target_id.clone(), self.pending[i].t0, self.pending[i].no_reply);
         if let Some(r) = self.pending[i].room.clone() {
             // 群組訊息：只記 log、開始等回覆；不 ack（群組沒有信箱）
             self.log.line(&format!("forwarded room={} #{} -> {target}", r.id, r.seq));
@@ -2322,7 +2329,7 @@ impl Core {
         }
         self.log.line(&format!("forwarded id={id} -> {target} ({}ms)", self.now.saturating_sub(t0)));
         self.pending[i].t = self.now;
-        if self.defers_ack(&target) {
+        if self.defers_ack(to.as_ref()) {
             self.ack_wait.insert(id.to_string()); // 寄回成功才 ack（Replied 事件）
             return;
         }
@@ -2337,8 +2344,8 @@ impl Core {
         self.engines.as_ref().and_then(|e| f(e))
     }
 
-    fn defers_ack(&self, target: &str) -> bool {
-        let eng = self.engine_of(target);
+    fn defers_ack(&self, to: Option<&PartnerId>) -> bool {
+        let eng = self.engine_of(to);
         self.engines.as_ref().is_some_and(|e| e.ack_after_reply(&eng))
     }
 
@@ -2412,7 +2419,7 @@ impl Core {
 
     /// 對不上任何來信的回覆：該視窗 24 小時內有最近一次交辦它的寄件人，就轉給他；沒有才丟棄
     async fn forward_unmatched(&mut self, from: &str, text: &str, expects: Option<bool>) {
-        let lr = self.agent_of(from).and_then(|w| w.partner_id.as_ref()).and_then(|id| self.last_requester.get(id)).cloned();
+        let lr = self.partner_at(from).and_then(|id| self.last_requester.get(&id).cloned());
         let keep = self.cfg.late_keep_ms;
         let Some(lr) = lr.filter(|l| self.now.saturating_sub(l.t) <= keep) else {
             self.log.line(&format!("unmatched reply from {from} ({} chars) dropped: no pending mail and no requester within {}h", text.chars().count(), keep / 3_600_000));
@@ -2497,7 +2504,7 @@ impl Core {
 
     /// 通知信的編號／視窗記一下（TTL 10 分鐘）：視窗若回了這則通知，那則回覆不是給任何人的，丟掉
     fn tell_window(&mut self, name: &str, text: &str) {
-        if self.is_respond(name) {
+        if self.is_respond(self.partner_at(name).as_ref()) {
             self.log.line(&format!("notice to {name} not delivered: it is the bridge's own auto-reply window"));
             return;
         }
@@ -2547,7 +2554,7 @@ impl Core {
         }
         // 候選：這個視窗的、已轉交完成的信。還在等的優先；沒有才輪到已通知過「沒回」仍保留的（遲到的回覆，先進先出）。
         // 認得出是哪位夥伴就照代號對（同名的別位對不上）；任一邊還沒有代號（視窗剛關掉）才照名字
-        let replier = self.agent_of(from).and_then(|w| w.partner_id.clone());
+        let replier = self.partner_at(from);
         let theirs = |p: &Pending| match (&p.target_id, &replier) {
             (Some(waiting_on), Some(by)) => waiting_on == by,
             _ => same_name(&p.target, from),
@@ -2717,7 +2724,7 @@ impl Core {
         if self.quota_active(self.now) {
             let w = self.member_target("room", member);
             let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
-            if target.is_empty() || self.via_worker(&target) {
+            if target.is_empty() || self.via_worker(self.partner_at(&target).as_ref()) {
                 return self.quota_hold_room(room, member, msg).await;
             }
         }
@@ -2731,7 +2738,8 @@ impl Core {
         // 收發室 worker 一輪只交一封：這一輪還沒結束就先留著（游標不前進，下一次拉信再來，順序不變）
         let w = self.member_target("room", member);
         let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
-        if !target.is_empty() && self.via_worker(&target) && !self.is_respond(&target) && self.fwd_busy(&format!("room #{}", json_u64(msg.get("seq")))) {
+        let to = self.partner_at(&target);
+        if !target.is_empty() && self.via_worker(to.as_ref()) && !self.is_respond(to.as_ref()) && self.fwd_busy(&format!("room #{}", json_u64(msg.get("seq")))) {
             return false;
         }
         self.deliver_room_msg(room, member, msg, 0, &[]).await
@@ -2848,6 +2856,7 @@ impl Core {
         let window = self.member_target(&format!("room:{seq}"), member);
         let mut note = String::new();
         let target;
+        let to;
         if window.is_empty() {
             // 節點本身的成員沒有對應的視窗：只交給使用者在設定指定的視窗；沒有就留著（游標不前進），不丟給隨便一個 session
             let Some(w) = self.unaddressed_window() else {
@@ -2858,9 +2867,11 @@ impl Core {
                 return false;
             };
             note = unaddressed_window_note(&w);
+            to = self.partner_at(&w);
             target = w;
         } else {
-            if !self.forwardable(&window) {
+            to = self.partner_at(&window);
+            if to.is_none() {
                 // 重開後夥伴視窗還沒接回來：游標不前進，下一次拉信再來（等太久才略過）
                 if self.awaiting_return(&window) {
                     if self.unrouted.insert(format!("room-wait:{room_id}:{seq}:{member}")) {
@@ -2881,11 +2892,12 @@ impl Core {
         // RoomRef.window 之後拿去對後台讀群組（as_agent）：留後台成員字串裡的名字（和以前同一個值），不是名單上的名字
         let backend_window = self.canonical_target(&format!("room:{seq}"), &rooms::member_window(member));
         p.room = Some(RoomRef { id: room_id.clone(), seq, window: backend_window, member: member.to_string() });
+        p.target_id = to.clone();
         self.room_trig.insert(id.clone(), RoomTrig { name: room_name.clone(), from: msg.get("from").and_then(Value::as_str).unwrap_or("").to_string() });
         self.pending.push(p);
         self.persist();
         // 視窗是系統管理員身分開的、worker 轉不進去：群組貼一則說明（沿用群組失敗通知的冷卻），這則算處理完
-        if self.via_worker(&target) && !self.is_respond(&target) && self.is_elevated(&target) {
+        if self.via_worker(to.as_ref()) && !self.is_respond(to.as_ref()) && self.is_elevated(to.as_ref()) {
             self.log.line(&format!("room={room_id} #{seq} to={target}: window is elevated (higher integrity than ASN), not handed to the worker"));
             self.note_if_notice(&id, msg.get("body").and_then(Value::as_str).unwrap_or(""), false);
             self.on_fail(&id, ELEVATED_WHY).await;
@@ -2893,7 +2905,7 @@ impl Core {
         }
         let prev = self.room_context(&room_id, member, seq).await; // 前面最近 5 則當上下文（只讀；失敗就不附）
         // 自動回信的 worker 由橋代寄回答：不附「保持能回應」的提醒（與個人信同一個判斷）
-        let pre_engine = if self.is_respond(&target) { "respond".to_string() } else { self.engine_of(&target) };
+        let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
         let text = format!(
             "{}{}\n{}",
             rooms::room_text_waited(&room_name, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine),
@@ -2908,20 +2920,20 @@ impl Core {
             Some(t) => Self::with_late_line(text, t, self.hold_auth),
             None => text,
         };
-        let text = self.with_path_line(text, &target);
+        let text = self.with_path_line(text, to.as_ref());
         match self.deliver(&id, &target, &text) {
             Ok(_) => {
                 self.log.line(&format!("handed room={room_id} #{seq} member={member} to={target}"));
                 self.note_if_notice(&id, msg.get("body").and_then(Value::as_str).unwrap_or(""), false);
                 // 要在 note_if_notice 之後：收發室通知類的訊息（bounce_notices）不記、不排補送（#1670 一審）
                 self.up_remember(&id, &text, &room_name, msg.get("from").and_then(Value::as_str).unwrap_or(""));
-                if !self.is_respond(&target) && self.via_worker(&target) {
+                if !self.is_respond(to.as_ref()) && self.via_worker(to.as_ref()) {
                     self.fwd_rooms.insert(id.clone(), RoomFwd { room_id: room_id.clone(), room_name: room_name.clone(), member: member.to_string(), seq, received_at: late.unwrap_or(self.now) });
                 }
                 let names: Vec<String> = attach::normalize(msg.get("attachments")).iter().map(|a| a.name.clone()).collect();
                 let from = rooms::from_text(msg);
                 self.corr_note(&target, Dir::Received, &format!("群組 {room_name} {from}"), &target, &id, msg.get("body").and_then(Value::as_str).unwrap_or(""), &names);
-                if self.is_respond(&target) {
+                if self.is_respond(to.as_ref()) {
                     self.on_sent(&id).await; // 交給自己的 worker＝已轉交，開始等回覆
                 }
                 true
@@ -2999,7 +3011,7 @@ impl Core {
             self.pending[i].nudged = true;
             return;
         }
-        let idle = self.agent_of(&p.target).is_some_and(|a| a.status.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("idle")));
+        let idle = self.window(p.target_id.as_ref()).is_some_and(|a| a.status.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("idle")));
         if !idle {
             return;
         }
@@ -3144,7 +3156,7 @@ impl Core {
                 } else {
                     self.settle_timeout(&id).await;
                 }
-            } else if p.state == State::Waiting && !p.nudged && !p.no_reply && p.room.is_none() && now.saturating_sub(p.t) > self.cfg.nudge_ms && !self.defers_ack(&p.target) && !self.is_respond(&p.target) {
+            } else if p.state == State::Waiting && !p.nudged && !p.no_reply && p.room.is_none() && now.saturating_sub(p.t) > self.cfg.nudge_ms && !self.defers_ack(p.target_id.as_ref()) && !self.is_respond(p.target_id.as_ref()) {
                 self.nudge_window(&id).await;
             } else if p.state == State::Notified && now.saturating_sub(p.notified_at.unwrap_or(now)) > self.cfg.late_keep_ms {
                 self.remove(&id);

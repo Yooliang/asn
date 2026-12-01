@@ -84,7 +84,8 @@ impl Core {
 
     /// 拿錯信的視窗收到一封固定文字的更正（這封有自己的編號，hook 才放行）
     fn misroute_correct_receiver(&mut self, id: &str, expected: &str, actual: &str) {
-        if same_name(actual, expected) || !self.forwardable(actual) {
+        let wrong = self.partner_at(actual);
+        if wrong.is_none() || wrong == self.partner_at(expected) {
             return;
         }
         self.tell_window(actual, &format!("（收發室更正）剛才編號 {id} 那封信不是寄給你的，請不要照做，也不要回覆寄件人。"));

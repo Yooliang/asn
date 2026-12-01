@@ -72,8 +72,8 @@ impl Core {
     }
 
     /// 這個收件人的信要經過收發室 worker（Claude 引擎）才送得到；其他引擎不受額度影響
-    pub(super) fn via_worker(&self, target: &str) -> bool {
-        self.engine_of(target) == "claude"
+    pub(super) fn via_worker(&self, to: Option<&PartnerId>) -> bool {
+        self.engine_of(to) == "claude"
     }
 
     /// 在轉交文字的第一行（抬頭）後面加一行延遲說明
@@ -193,7 +193,7 @@ impl Core {
     pub(super) fn room_item_via_worker(&self, h: &Held) -> bool {
         let w = self.member_target(&format!("room:{}", h.room_id), &h.member);
         let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
-        target.is_empty() || self.via_worker(&target)
+        target.is_empty() || self.via_worker(self.partner_at(&target).as_ref())
     }
 
     /// 通知私信原寄件人：同一寄件人同一次額度用完只通知一次；收發室寄來的與收發室自己寫的通知不回
@@ -291,7 +291,7 @@ impl Core {
             }
             let why = if self.hold_auth { "收發室登入失效" } else { "額度用完" };
             let text = format!("（收發室）{why}期間群組 {} 有 {n} 則沒有轉交，範圍 #{lo}～#{hi}，要看請讀群組", rooms::clean_label(&name));
-            if window.is_empty() || !self.forwardable(&window) {
+            if window.is_empty() || self.partner_at(&window).is_none() {
                 self.log.line(&format!("quota room summary room={room_id} not delivered (no window): {n} messages #{lo}-#{hi}"));
                 continue;
             }

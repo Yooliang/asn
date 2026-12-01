@@ -274,7 +274,7 @@ impl Core {
     pub(super) fn up_remember(&mut self, id: &str, text: &str, room_name: &str, from: &str) {
         let Some(i) = self.idx(id) else { return };
         let (Some(room), target) = (self.pending[i].room.clone(), self.pending[i].target.clone()) else { return };
-        if self.engine_of(&target) != "acp" || self.bounce_notices.contains(id) {
+        if self.engine_of(self.pending[i].target_id.as_ref()) != "acp" || self.bounce_notices.contains(id) {
             return;
         }
         let memo = Memo { room, room_name: room_name.to_string(), from: from.to_string(), target, text: text.to_string(), born: self.now, tries: 0, last_chance: false, told: false };
@@ -371,13 +371,15 @@ impl Core {
             self.log.line(&format!("upstream-retry not resent id={id}: already in progress or handled"));
             return;
         }
-        if !self.forwardable(&target) {
+        let to = self.partner_at(&target);
+        if to.is_none() {
             self.log.line(&format!("upstream-retry not resent id={id}: {target} not available"));
             self.up_give_up(id, &memo, reason).await;
             return;
         }
         let mut p = Pending::new(id, "", "", &target, self.now, false);
         p.room = Some(memo.room.clone());
+        p.target_id = to;
         self.room_trig.insert(id.to_string(), RoomTrig { name: memo.room_name.clone(), from: memo.from.clone() });
         self.pending.push(p);
         self.persist();
@@ -410,6 +412,7 @@ impl Core {
         self.up_retry.strand(id);
         if self.idx(id).is_none() {
             let mut p = Pending::new(id, "", "", &memo.target, self.now, false);
+            p.target_id = self.partner_at(&memo.target);
             p.room = Some(memo.room.clone());
             self.pending.push(p);
         }
