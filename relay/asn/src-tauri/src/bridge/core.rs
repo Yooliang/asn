@@ -824,6 +824,7 @@ impl Core {
             p.set_acp(a);
         }
         p.share_names(self.name_map.clone());
+        p.set_directory(self.directory_handle());
         self.partner_ops = Some(p);
     }
 

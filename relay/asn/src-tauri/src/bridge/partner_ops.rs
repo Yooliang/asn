@@ -280,12 +280,14 @@ pub(crate) struct Op {
     pub by: String,
     pub by_label: String,
     pub created_at: String,
+    /// 後台帶的夥伴代號（沒有就是空的）
+    pub partner_id: String,
 }
 
 impl Op {
     fn parse(v: &Value) -> Op {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at") }
+        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id") }
     }
     fn who(&self) -> String {
         let l = clean(&self.by_label, 40);
@@ -463,6 +465,8 @@ pub(crate) struct PartnerOps {
     handing: Mutex<HashSet<String>>,
     /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
     cmds: Mutex<std::collections::HashMap<String, bool>>,
+    /// 夥伴目錄（跟收發橋同一份，只讀）：帶代號的操作靠它認人；沒接上收發橋就沒有
+    directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
     /// 收發室管理的 ACP 工作者（沒載入 ACP 引擎＝None）
     acp: Mutex<Option<Arc<dyn AcpAdmin>>>,
     /// grok 的資料夾（~/.grok）：接手時只讀裡面的使用中對話登記與 sessions 的資料夾名稱。沒設＝不能接手
@@ -518,6 +522,7 @@ impl PartnerOps {
             dirs,
             protect,
             names: Mutex::new(Default::default()),
+            directory: Mutex::new(None),
             off: AtomicBool::new(false),
             warned: AtomicBool::new(false),
             seen: Mutex::new(HashSet::new()),
@@ -1110,6 +1115,15 @@ impl PartnerOps {
         }
         let me = self.clone();
         tokio::spawn(async move {
+            // 帶了夥伴代號的操作：換成那位現在的視窗名，認不得就在這裡回失敗
+            let directory = me.directory.lock().unwrap().clone();
+            let op = match directory.map_or_else(|| Ok(op.clone()), |d| addressed::addressed(&d, &op)) {
+                Ok(found) => found,
+                Err(why) => {
+                    me.finish(&op, failed(why), None).await;
+                    return;
+                }
+            };
             // 同一個視窗同時只處理一個操作（鍵是找到的視窗身分，改名、對照表換了都是同一把）。
             // 換班正在等前任寫交接時，本人按「關閉」放行（卡死的出口，#1908）；其他操作照舊一次一件。
             // 視窗身分在這裡一次算好：做完（視窗可能已經關了）記關閉名字用的現名也從它來
@@ -1162,6 +1176,11 @@ impl PartnerOps {
     }
 
     // ---- 執行（會等待，放在背景執行緒）------------------------------------------------------------
+
+    /// 接上收發橋的夥伴目錄
+    pub(crate) fn set_directory(&self, directory: crate::partner::directory::PartnerDirectory) {
+        *self.directory.lock().unwrap() = Some(directory);
+    }
 
     pub(crate) fn execute(&self, op: &Op) -> OpResult {
         if !KNOWN_OPS.contains(&op.op.as_str()) {
@@ -2144,6 +2163,7 @@ fn first_cwd(path: &Path) -> Option<String> {
     None
 }
 
+mod addressed;
 mod compact;
 mod dup;
 mod handoff_wait;

@@ -89,6 +89,11 @@ impl Core {
         self.save_directory(now);
     }
 
+    /// 夥伴目錄的唯讀把手（給遠端操作認人；寫目錄的權杖不出這個模組）
+    pub(super) fn directory_handle(&self) -> PartnerDirectory {
+        self.identity.directory.clone()
+    }
+
     /// 回報夥伴同步用的名單：下一輪就會換代號的那幾位不帶代號
     pub(super) fn reportable_windows(&self) -> Vec<Window> {
         let mut windows = self.roster.clone();
