@@ -136,103 +136,8 @@ pub fn preamble_fingerprint(text: &str) -> String {
     format!("{h:016x}")
 }
 
-/// 帳本的一筆。「上次送出的開場說明的指紋」與固定編號鍵，舊帳本沒有這欄＝空字串
-#[derive(Clone)]
-struct Entry {
-    session_id: String,
-    protocol: String,
-    command: String,
-    preamble_fp: String,
-    worker_id: String,
-}
-
-impl Entry {
-    /// 這一筆可以給這個設定沿用嗎：協定、指令、固定編號鍵都相同。同名另開的是另一位（編號鍵不同），不接回舊對話（#2479）
-    fn fits(&self, cfg: &WorkerCfg) -> bool {
-        self.protocol == cfg.protocol && self.command == cfg.command && self.worker_id == cfg.worker_id
-    }
-}
-
-/// 每個工作者的 session id 存 WORK_DIR/acp-workers.json（重啟後 resume 同一段對話）。指令、協定或固定編號鍵換了就不沿用。
-/// 每筆另存 `preamble_fp`（#2351）：上次成功送出的開場說明全文的指紋；接回舊對話時，指紋缺或跟這次要送的不同就重送開場說明，
-/// 免得舊對話裡還留著「你目前是唯讀的」之類過時的說明。檔案版本不變：多出來的欄位，舊版用戶端讀檔時不認得就略過
-pub struct Store {
-    file: std::path::PathBuf,
-    state: Mutex<HashMap<String, Entry>>, // name -> 帳本的一筆
-    log: Log,
-}
-impl Store {
-    pub fn open(file: std::path::PathBuf, log: Log) -> Arc<Store> {
-        let mut state = HashMap::new();
-        match std::fs::read_to_string(&file) {
-            Ok(t) => match serde_json::from_str::<serde_json::Value>(&t) {
-                Ok(v) => {
-                    for (k, s) in v.get("workers").and_then(|w| w.as_object()).into_iter().flatten() {
-                        let g = |f: &str| s.get(f).and_then(|x| x.as_str()).unwrap_or("").to_string();
-                        state.insert(k.clone(), Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp"), worker_id: g("worker_id") });
-                    }
-                }
-                Err(e) => log(format!("acp-workers.json 讀不了，當作沒有：{e}")),
-            },
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => log(format!("acp-workers.json 讀不了，當作沒有：{e}")),
-            _ => {}
-        }
-        Arc::new(Store { file, state: Mutex::new(state), log })
-    }
-    pub fn get(&self, cfg: &WorkerCfg) -> String {
-        self.state.lock().unwrap().get(&cfg.name).filter(|e| e.fits(cfg)).map(|e| e.session_id.clone()).unwrap_or_default()
-    }
-    /// 上次成功送出的開場說明的指紋；沒有這一筆、指令、協定或固定編號鍵換了、舊帳本沒這欄，都是空字串（＝缺）
-    pub fn preamble_fp(&self, cfg: &WorkerCfg) -> String {
-        self.state.lock().unwrap().get(&cfg.name).filter(|e| e.fits(cfg)).map(|e| e.preamble_fp.clone()).unwrap_or_default()
-    }
-    /// 記對話編號。編號沒變（同協定、同指令、同固定編號鍵）就保留指紋；換了新對話，指紋清空（新對話還沒收過開場說明）
-    pub fn set(&self, cfg: &WorkerCfg, id: &str) {
-        let mut g = self.state.lock().unwrap();
-        let fp = g.get(&cfg.name).filter(|e| e.session_id == id && e.fits(cfg)).map(|e| e.preamble_fp.clone()).unwrap_or_default();
-        g.insert(cfg.name.clone(), Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp, worker_id: cfg.worker_id.clone() });
-        self.persist(&g);
-    }
-    /// 開場說明成功送出後記下指紋。這個工作者在帳本裡沒有對話編號（沒有這一筆）就不記
-    pub fn set_preamble_fp(&self, cfg: &WorkerCfg, fp: &str) {
-        let mut g = self.state.lock().unwrap();
-        if let Some(e) = g.get_mut(&cfg.name).filter(|e| e.fits(cfg) && e.preamble_fp != fp) {
-            e.preamble_fp = fp.to_string();
-            self.persist(&g);
-        }
-    }
-    fn persist(&self, g: &HashMap<String, Entry>) {
-        if let Err(e) = self.write(g) {
-            (self.log)(format!("acp-workers.json 存不了：{e}"));
-        }
-    }
-    fn write(&self, g: &HashMap<String, Entry>) -> std::io::Result<()> {
-        let workers: serde_json::Map<String, serde_json::Value> = g
-            .iter()
-            .map(|(k, e)| (k.clone(), serde_json::json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "worker_id": e.worker_id, "updated": now_ms() })))
-            .collect();
-        let text = serde_json::json!({ "version": 1, "workers": workers }).to_string();
-        crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::STATE)
-    }
-    /// 改名（遠端管理）：把對話編號從舊名搬到新名，寫檔成功才算數（失敗回原因、記憶體不變）。帳本裡沒有舊名＝錯誤
-    pub fn rename(&self, from: &str, to: &str) -> Result<(), String> {
-        let mut g = self.state.lock().unwrap();
-        let v = g.get(from).cloned().ok_or("帳本裡沒有這個工作者的對話")?;
-        let mut next = g.clone();
-        next.remove(from);
-        next.insert(to.to_string(), v);
-        self.write(&next).map_err(|e| {
-            (self.log)(format!("acp-workers.json 改名 {from} → {to} 存不了：{e}"));
-            "對話帳本寫不進去".to_string()
-        })?;
-        *g = next;
-        Ok(())
-    }
-    /// 記一行 log（改名時其他檔案寫不進去的細節記在這裡，畫面只給簡短原因）
-    pub fn note(&self, m: String) {
-        (self.log)(m)
-    }
-}
+mod store;
+pub use store::{Store, SESSIONS_FILE};
 
 /// 寫到不能寫的位置後，接回同一段對話送給它的提醒（#608）
 pub fn redirect_note(path: &str, cwd: &std::path::Path) -> String {
@@ -1330,7 +1235,7 @@ mod stop_during_start_tests {
             notify: Arc::new(move |_| {
                 n.fetch_add(1, Ordering::SeqCst);
             }),
-            store: Store::open(dir.path().join("acp-workers.json"), Arc::new(|_| {})),
+            store: Store::open(dir.path().join(SESSIONS_FILE), Arc::new(|_| {})),
             make_driver,
             events: tx,
             pids: PidBook::new(dir.path()),

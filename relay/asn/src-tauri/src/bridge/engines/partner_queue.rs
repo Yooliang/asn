@@ -5,7 +5,7 @@
 //! 逐行處理：讀得懂 → 依本機啟動設定重驗（profile 存在且是背景模式、名字合法、工作資料夾在授權清單內、指令找得到）→ 建專屬 ACP 工作者。
 //! 任何一步不成立都回中文原因（呼叫端記 log），不沉默成功。
 //! 名單引擎名由 profile 名稱對應（grok→grok、gemini→gemini），和接手／重開／關閉（acp_admin）找工作者的條件一致。
-//! 持久化：成功開出的工作者記在 `<work_dir>/acp-partners.json`（寫法同 acp-adopted.json：原子寫檔、版本 1），ASN 重啟後依 profile 重建；對話編號由 acp-workers.json 帳本接續。
+//! 持久化：成功開出的工作者記在 `<work_dir>/acp-partners.json`（寫法同 acp-adopted.json：原子寫檔、版本 1），ASN 重啟後依 profile 重建；對話編號由 acp-sessions.json 帳本接續。
 use super::acp_config::{normalize_worker, WorkerCfg, WorkerKey};
 use crate::launch::config::{build_spawn_spec, check_launch, load_launch_config, LaunchConfig, LaunchReq};
 use crate::launch::profiles::LaunchMode;
@@ -1388,14 +1388,18 @@ mod tests {
     const HAS_PREAMBLE: &str = "背景工作者";
 
     fn ledger(work: &Path) -> Value {
-        serde_json::from_str(&std::fs::read_to_string(work.join("acp-workers.json")).unwrap()).unwrap()
+        serde_json::from_str(&std::fs::read_to_string(work.join(crate::bridge::engines::acp_worker::SESSIONS_FILE)).unwrap()).unwrap()
+    }
+    /// 帳本裡唯一的那一筆（鍵是開新夥伴時產生的固定編號）
+    fn only_row(work: &Path) -> Value {
+        ledger(work)["workers"].as_object().and_then(|m| m.values().next()).cloned().unwrap_or(Value::Null)
     }
     fn edit_ledger(work: &Path, f: impl Fn(&mut serde_json::Map<String, Value>)) {
         let mut v = ledger(work);
         for (_, w) in v["workers"].as_object_mut().unwrap().iter_mut() {
             f(w.as_object_mut().unwrap());
         }
-        std::fs::write(work.join("acp-workers.json"), v.to_string()).unwrap();
+        std::fs::write(work.join(crate::bridge::engines::acp_worker::SESSIONS_FILE), v.to_string()).unwrap();
     }
     async fn script_start(work: &Path, cwd: &Path) -> (Script, Arc<FakeEnv>) {
         let env = env_for(cwd);
@@ -1420,7 +1424,7 @@ mod tests {
         let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (mut s, env) = script_start(work.path(), cwd.path()).await;
         assert!(s.mail("一").await.contains(HAS_PREAMBLE), "新對話要送");
-        assert_eq!(ledger(work.path())["workers"]["小雙"]["preamble_fp"], want_fp(&env, cwd.path(), work.path()), "成功送出後記下指紋");
+        assert_eq!(only_row(work.path())["preamble_fp"], want_fp(&env, cwd.path(), work.path()), "成功送出後記下指紋");
         assert!(!s.mail("二").await.contains(HAS_PREAMBLE), "指紋相同：不再送");
         s.eng.stop();
         // ASN 重開、接回同一段對話：指紋相同，照舊不送
@@ -1441,7 +1445,7 @@ mod tests {
         });
         let mut s2 = Script::boot(work.path(), &env);
         assert!(s2.mail("二").await.contains(HAS_PREAMBLE), "有對話編號但指紋缺：重送");
-        assert_eq!(ledger(work.path())["workers"]["小雙"]["preamble_fp"], want_fp(&env, cwd.path(), work.path()));
+        assert_eq!(only_row(work.path())["preamble_fp"], want_fp(&env, cwd.path(), work.path()));
         assert!(!s2.mail("三").await.contains(HAS_PREAMBLE), "重送過就不再送");
         s2.eng.stop();
     }
@@ -1469,11 +1473,11 @@ mod tests {
         let (mut s, env) = script_start(work.path(), cwd.path()).await;
         s.fail.store(true, Ordering::SeqCst);
         assert!(s.mail("一").await.contains(HAS_PREAMBLE));
-        let fp = ledger(work.path())["workers"]["小雙"]["preamble_fp"].as_str().unwrap_or("").to_string();
+        let fp = only_row(work.path())["preamble_fp"].as_str().unwrap_or("").to_string();
         assert_eq!(fp, "", "這一輪失敗：不寫指紋");
         s.fail.store(false, Ordering::SeqCst);
         assert!(s.mail("二").await.contains(HAS_PREAMBLE), "上一輪沒送成：這一輪再送");
-        assert_eq!(ledger(work.path())["workers"]["小雙"]["preamble_fp"], want_fp(&env, cwd.path(), work.path()), "成功後才記");
+        assert_eq!(only_row(work.path())["preamble_fp"], want_fp(&env, cwd.path(), work.path()), "成功後才記");
         s.eng.stop();
     }
 
@@ -1725,7 +1729,7 @@ mod tests {
         for (f, t) in &files {
             assert_eq!(&std::fs::read_to_string(work.path().join(f)).unwrap(), t, "{f} 原樣");
         }
-        assert!(!std::fs::read_to_string(work.path().join("acp-workers.json")).unwrap_or_default().contains("sess-old"), "帳本沒有替它記");
+        assert!(!std::fs::read_to_string(work.path().join(crate::bridge::engines::acp_worker::SESSIONS_FILE)).unwrap_or_default().contains("sess-old"), "帳本沒有替它記");
         assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("3 worker(s) without worker_id not loaded")).count(), 1);
         eng.stop();
     }

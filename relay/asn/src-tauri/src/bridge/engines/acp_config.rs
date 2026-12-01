@@ -71,6 +71,11 @@ impl WorkerKey {
     pub fn is_row(&self, row: &Value) -> bool {
         WorkerKey::of_row(row).as_ref() == Some(self)
     }
+
+    /// 寫進存檔用的字串
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 impl WorkerCfg {

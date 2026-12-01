@@ -1,8 +1,8 @@
 //! 遠端管理 ACP 工作者（Gemini、agy 等收發室自己跑的背景工作者）的入口：給 bridge/partner_ops.rs 用。
 //! 管詳情、重開、換班接手、關閉（停止本次執行，不改設定檔）、切換模型、移除、改名七件事；喚醒不支援（由呼叫端回「這類夥伴不支援」）。
 //! 移除（0.2 B3）：只移除「開新夥伴」與接手開出來的（名冊裡有的）；寫在 agents.json 的回說明、不改檔。工作資料夾的檔案留著。
-//! 改名（B5，#266）：同樣只改名冊裡有的；用新名字重建工作者、帶原本的對話重開（停幾秒），帳本／名冊／記下的模型搬到新名字，
-//! 「舊名 → 新名」記 7 天（acp_renames.rs）。任何一步失敗就把改過的檔案改回去、用原名重開。
+//! 改名（B5，#266）：同樣只改名冊裡有的；用新名字重建工作者、帶原本的對話重開（停幾秒），名冊與記下的模型搬到新名字
+//! （對話帳本照固定編號鍵記，不用搬），「舊名 → 新名」記 7 天（acp_renames.rs）。任何一步失敗就把改過的檔案改回去、用原名重開。
 //! 切換模型：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一個對話重開。選好的記進 acp-models.json（見 acp_models.rs）。
 //! 只認收發室記在案的工作者（agents.json 讀進來、已啟動的），而且只結束驅動回報的那個 pid。
 //! 管理入口照固定編號鍵認人（#2479，[`WorkerKey`]）；名字只拿來顯示、當收件地址與擋撞名。
@@ -259,7 +259,7 @@ impl AcpAdminImpl {
         Ok((i, roster))
     }
 
-    /// 改名的檔案搬移：帳本 → 名冊（或接手名冊）→ 記下的模型 → 舊名對照。每一步成功就記一個「改回去」；
+    /// 改名的檔案搬移：名冊（或接手名冊）→ 記下的模型 → 舊名對照（對話帳本照固定編號鍵記，不用搬）。每一步成功就記一個「改回去」；
     /// 哪一步失敗就把前面做過的反向改回去，回簡短說明（20 字內，細節記 log）；改回去也失敗的記「還原失敗」，說明改成「有檔案沒改回」
     fn move_files(&self, store: &Arc<Store>, roster: Roster, key: &WorkerKey, name: &str, new_name: &str) -> Result<(), String> {
         let mut undo: Vec<Undo> = vec![];
@@ -269,9 +269,6 @@ impl AcpAdminImpl {
             what.to_string()
         };
         let r = (|| -> Result<(), String> {
-            store.rename(&from, &to).map_err(|e| fail("對話帳本改不了", e))?;
-            let (s, a, b) = (store.clone(), to.clone(), from.clone());
-            undo.push(("對話帳本", Box::new(move || s.rename(&a, &b))));
             let (label, file) = match roster {
                 Roster::Partners => {
                     super::partner_queue::rename(&self.partners_file, key, &to).map_err(|e| fail("名冊寫不進去", e))?;

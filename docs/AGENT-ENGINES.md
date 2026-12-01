@@ -320,7 +320,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 1. **先確認 agy 本身能用**：終端機執行 `agy --version`，再 `agy -p "只回 PONG"` 要回 PONG（沒登入就先照 9.4 登入）。
 2. **放設定檔**：複製 `relay/shared/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。每個工作者都要有 `worker_id`（固定編號，#2479）：不是空字串、彼此不同的一串字，填好後不要改（改了就是另一位，接不回原本的對話）。沒寫的**不會載入**：名單上沒有它，寄給它的信收到一般的「找不到」說明，電腦版主畫面頂端提示請改 `agents.json`，ASN 不改這個檔；原本沒有 `worker_id` 的工作者補上後重開橋，開的是新對話。
 3. **載入轉接器**：橋要用 `ASN_ENGINES=claude,acp` 啟動。用排程／手動啟動的話：`run-bridge.ps1 -NodeId <ID> -Engines claude,acp`（新增的 `-Engines` 參數）；或在使用者環境變數設 `ASN_ENGINES`。**重啟橋才會生效**（橋有單一執行個體鎖，先正常關掉舊的再開）。
-4. **看 log**：`%USERPROFILE%\.asn\machine-<ID>\bridge.log`，搜尋 `acp:`。啟動時會有 `acp: 工作者 Gemini 啟動（protocol=agy-stream cwd=… 權限 read=allow write=deny …）`；設定有問題會有 `acp: 設定有問題，已跳過：…`／`設定提醒：…`。之後每封信有 `handed id=… to=Gemini`、`[Gemini] …` 行（權限請求、等授權、狀態變化、失敗原因都在這裡）。對話的 session id 存在 `machine-<ID>\acp-workers.json`（刪掉＝下次從新對話開始）。
+4. **看 log**：`%USERPROFILE%\.asn\machine-<ID>\bridge.log`，搜尋 `acp:`。啟動時會有 `acp: 工作者 Gemini 啟動（protocol=agy-stream cwd=… 權限 read=allow write=deny …）`；設定有問題會有 `acp: 設定有問題，已跳過：…`／`設定提醒：…`。之後每封信有 `handed id=… to=Gemini`、`[Gemini] …` 行（權限請求、等授權、狀態變化、失敗原因都在這裡）。對話的 session id 存在 `machine-<ID>\acp-sessions.json`（以工作者的 `worker_id` 為鍵；刪掉＝下次從新對話開始）。
 5. **確認名單**：幾十秒內，手機 Irori Chat「聯絡人」那台電腦底下出現 `Gemini`（頭像右下有 ✦ 角標；要先部署 9.6 的前後端，沒部署時它會被當成 Claude 視窗顯示，功能照常）。
 6. **試一封**：從手機對 Gemini 傳一句話，或在那台電腦用 `node relay/machine/send.mjs`（見 README）寄一封，等幾秒收到回信。
 7. **關掉**：把 `agents.json` 裡該工作者加 `"enabled": false`，或移除 `ASN_ENGINES` 裡的 `acp`，然後重啟橋；Claude 的收發室完全不受影響（兩者是獨立的轉接器）。緊急時直接結束橋，工作者子行程會跟著結束。
@@ -362,7 +362,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
    - 清單檔缺檔、不是合格的 JSON、必要欄位缺少或型別不對、清單欄位為空時，背景夥伴引擎讀取一律擋（偏向擋、不放行），執行指令、上網與分不出類別的請求也一併拒絕，寫入仍只看白名單資料夾；機器橋其餘功能照常，原因（檔案路徑與欄位名）寫進 log。
    - 工作資料夾若設在 ASN 資料夾（`~/.asn`、舊位置 `~/.irori-relay`）底下，但不是 `<ASN 資料夾>/workers/<名字>` 與 `<機器工作資料夾>/workers/<名字>`（機器工作資料夾是 `<ASN 資料夾>/machine-<ID>`）這兩個放行位置，背景夥伴會讀不到自己的檔（ASN 資料夾整個算敏感位置）。要讓它讀得到，把工作資料夾設在 ASN 資料夾之外，或放在這兩個位置之一。
 3. **`execute:allow` 等於放行一切**（agy 只有一個總開關，同時放行寫檔與上網，只剩絆線檢查寫檔／上網）。非必要不要開；要用就用 `ask`（事後問）。
-4. **每輪成本**：agy 每輪即使很短輸入約 1.2 萬 token（系統提示加工具定義）；對話一直累積，沒有自動換新對話（要重來就刪 `acp-workers.json` 裡該工作者的 session）。
+4. **每輪成本**：agy 每輪即使很短輸入約 1.2 萬 token（系統提示加工具定義）；對話一直累積，沒有自動換新對話（要重來就刪 `acp-sessions.json` 裡該工作者 `worker_id` 的那一筆）。
 5. **橋異常結束**：已收下（已 ack）但還沒回覆的信不會重做；寄件人會在 10 分鐘後收到「沒有回覆」通知（橋的既有機制）。
 6. **第三方程式碼**：主線不依賴任何第三方套件；備援用社群包裝時要釘版本（我讀的是 2.0.1，MIT，2 個依賴，無安裝腳本），它會用外層行程的完整環境啟動 agy，所以一定要由我們的白名單環境啟動它（驅動已這樣做）。
 7. **Google 條款**：把官方 `agy` 當本機子行程、沿用其快取登入屬支援用法（見第 3 節）；不抽取憑證。用量與互動使用共用同一份額度。

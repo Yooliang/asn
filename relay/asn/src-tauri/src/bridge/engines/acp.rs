@@ -7,7 +7,7 @@ use super::acp_admin::{holding, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, WorkerError};
-use super::acp_worker::{Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit};
+use super::acp_worker::{Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
@@ -451,6 +451,15 @@ impl AcpEngine {
 /// 接手名冊檔（工作資料夾底下）：記著接手過的專屬工作者，重啟後建回來
 pub const ADOPTED_FILE: &str = "acp-adopted.json";
 
+/// 手寫設定與兩份名冊裡，被兩筆以上用到的固定編號鍵（#2479；多半是手抄的）
+fn shared_keys(work_dir: &std::path::Path, config: &[WorkerCfg]) -> std::collections::HashSet<WorkerKey> {
+    let partners = super::partner_queue::read_partners(&work_dir.join(super::partner_queue::PARTNERS_FILE)).into_iter().map(|p| p.3);
+    let adopted = super::acp_admin::read_adopted(&work_dir.join(ADOPTED_FILE)).into_iter().map(|a| a.3);
+    let ids = config.iter().map(|c| c.worker_id.clone()).chain(partners).chain(adopted);
+    let mut seen = std::collections::HashSet::new();
+    ids.filter_map(|id| WorkerKey::new(&id)).filter(|k| !seen.insert(k.clone())).collect()
+}
+
 /// 工作者的設定套上切換模型時記下的模型（acp-models.json；壞了就當沒有、記 log）
 fn with_recorded_model(ctx: &EngineCtx, cfg: Arc<WorkerCfg>) -> Arc<WorkerCfg> {
     let log = ctx.log.clone();
@@ -492,9 +501,11 @@ impl Engine for AcpEngine {
     }
 
     fn start(&self) {
-        let store = Store::open(self.ctx.work_dir.join("acp-workers.json"), self.ctx.log.clone());
+        let store = Store::open(self.ctx.work_dir.join(SESSIONS_FILE), self.ctx.log.clone());
         *self.store.lock().unwrap() = Some(store.clone());
         let conf = load_workers_config(&self.ctx.agents_file, &self.ctx.work_dir);
+        // 三個來源裡同一個固定編號鍵出現兩次以上的，帳本不接回也不記（建工作者之前就要給）
+        store.set_shared(shared_keys(&self.ctx.work_dir, &conf.workers));
         for e in &conf.errors {
             self.ctx.log(format!("acp: 設定有問題，已跳過：{e}"));
         }
