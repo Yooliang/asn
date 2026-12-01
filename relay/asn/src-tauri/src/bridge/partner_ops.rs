@@ -1561,7 +1561,7 @@ impl PartnerOps {
 動作：/{}{}
 結果：{}
 {}", clean(&job.sender, 40), clean(&job.command, 64), if job.args.is_empty() { String::new() } else { format!(" {}", clean(&job.args, 200)) }, if ok_ { "成功" } else { "失敗" }, keep_text(result, COMMAND_DETAIL_MAX));
-        self.corr_op(self.partner_of("", &job.window), &job.window, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &job.sender, to: &job.window, id: &clean(&job.mail_id, 40), body: &body, attachments: &[] });
+        self.corr_op(Some(job.partner.clone()), &job.window, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &job.sender, to: &job.window, id: &clean(&job.mail_id, 40), body: &body, attachments: &[] });
     }
 
     // ---- info ------------------------------------------------------------------------------------
