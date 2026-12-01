@@ -2,7 +2,7 @@
 //! 管詳情、重開、換班接手、關閉（停止本次執行，不改設定檔）、切換模型、移除、改名七件事；喚醒不支援（由呼叫端回「這類夥伴不支援」）。
 //! 移除（0.2 B3）：只移除「開新夥伴」與接手開出來的（名冊裡有的）；寫在 agents.json 的回說明、不改檔。工作資料夾的檔案留著。
 //! 改名（B5，#266）：同樣只改名冊裡有的；用新名字重建工作者、帶原本的對話重開（停幾秒），名冊與記下的模型搬到新名字
-//! （對話帳本照固定編號鍵記，不用搬），「舊名 → 新名」記 7 天（acp_renames.rs）。任何一步失敗就把改過的檔案改回去、用原名重開。
+//! （對話帳本照固定編號鍵記，不用搬），舊名是哪一位（固定編號鍵）記 7 天（acp_renames.rs）。任何一步失敗就把改過的檔案改回去、用原名重開。
 //! 切換模型：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一個對話重開。選好的記進 acp-models.json（見 acp_models.rs）。
 //! 只認收發室記在案的工作者（agents.json 讀進來、已啟動的），而且只結束驅動回報的那個 pid。
 //! 管理入口照固定編號鍵認人（#2479，[`WorkerKey`]）；名字只拿來顯示、當收件地址與擋撞名。
@@ -78,6 +78,11 @@ fn position(ws: &[Slot], key: &WorkerKey) -> Option<usize> {
     hits.next().is_none().then_some(first)
 }
 
+/// 固定編號鍵是這一把的那一位（恰好一位才回）
+pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
+    position(ws, key).map(|i| &ws[i])
+}
+
 pub struct AcpAdminImpl {
     pub workers: Arc<Mutex<Vec<Slot>>>,
     /// 接手用：做工作者的函式、存對話編號的帳本、接手名冊檔、通知名單有變的通道、等載入的上限
@@ -87,7 +92,7 @@ pub struct AcpAdminImpl {
     /// 「開新夥伴」名冊（acp-partners.json）與接手名冊（acp-adopted.json）：移除時從這裡刪
     pub partners_file: PathBuf,
     pub adopted_file: PathBuf,
-    /// 改名後的「舊名 → 新名」對照（acp-renames.json）
+    /// 改名後「舊名 → 固定編號鍵」的對照（acp-former-names.json）
     pub renames_file: PathBuf,
     /// 名單有變時通知
     pub events: EventTx,
@@ -285,7 +290,10 @@ impl AcpAdminImpl {
             let (file, a, b) = (self.models_file.clone(), to.clone(), from.clone());
             undo.push(("記下的模型", Box::new(move || super::acp_models::rename(&file, &a, &b))));
             // 最後一步：寫不進去時檔案原樣（原子寫入），不用另外改回去
-            super::acp_renames::record(&self.renames_file, &from, &to, crate::heartbeat::now_ms()).map_err(|e| fail("舊名對照寫不進去", e))?;
+            let written = super::acp_renames::record(&self.renames_file, key, &from, &to, crate::heartbeat::now_ms()).map_err(|e| fail("舊名對照寫不進去", e))?;
+            if !written {
+                store.note(format!("acp: 改名 {from} → {to}：舊名對照是較新版本寫的，這次不記"));
+            }
             Ok(())
         })();
         match r {

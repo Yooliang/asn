@@ -2250,8 +2250,8 @@ async fn acp_改名_名單換新名字對話編號不變_下一輪接著原本�
     assert_eq!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).iter().map(|e| e.0.clone()).collect::<Vec<_>>(), vec!["小葛".to_string()]);
     let models = recorded_models(&h);
     assert_eq!((models["models"]["小葛"].clone(), models["models"].get(&old).is_none()), (json!("grok-4.6"), true), "{models}");
-    let renamed = read_json(&h, "acp-renames.json");
-    assert_eq!((renamed["renamed"][0]["from"].as_str(), renamed["renamed"][0]["to"].as_str()), (Some(old.as_str()), Some("小葛")), "{renamed}");
+    let renamed = read_json(&h, engines::acp_renames::RENAMES_FILE);
+    assert_eq!((renamed["renamed"][0]["from"].as_str(), renamed["renamed"][0]["worker_id"].as_str()), (Some(old.as_str()), Some(adopted_key(&h).as_str())), "{renamed}");
     // 下一輪：接著原本的對話（第 4 輪），重送開頭說明，裡面是新名字並告知改名
     h.put_pull(to_agent(2, "小葛", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
@@ -2273,9 +2273,9 @@ async fn acp_改名_名單換新名字對話編號不變_下一輪接著原本�
     h.wait("回覆4", |h| h.fr.sent().len() == 4).await;
     assert!(h.bodies()[3].contains("[第6輪"), "{}", h.bodies()[3]);
     // 7 天後忘掉：舊名不再換成新名字
-    let mut v = read_json(&h, "acp-renames.json");
+    let mut v = read_json(&h, engines::acp_renames::RENAMES_FILE);
     v["renamed"][0]["at"] = json!(now() - engines::acp_renames::KEEP_MS - 1);
-    std::fs::write(h.work.path().join("acp-renames.json"), v.to_string()).unwrap();
+    std::fs::write(h.work.path().join(engines::acp_renames::RENAMES_FILE), v.to_string()).unwrap();
     assert_eq!(h.set.canonical_name(&old), old, "滿 7 天就忘");
 }
 
@@ -2317,7 +2317,7 @@ async fn acp_改名_處理信件中拒絕且什麼都不動_做完再改就行()
     assert_eq!(wait_pid(&admin, &old, |_| true).await, pid, "程序沒被碰");
     let after = (std::fs::read_to_string(h.work.path().join(engines::acp_worker::SESSIONS_FILE)).unwrap(), std::fs::read_to_string(h.work.path().join("acp-adopted.json")).unwrap());
     assert_eq!(before, after, "帳本與名冊沒動");
-    assert!(!h.work.path().join("acp-renames.json").exists(), "沒記舊名對照");
+    assert!(!h.work.path().join(engines::acp_renames::RENAMES_FILE).exists(), "沒記舊名對照");
     std::fs::write(&gate, "go").unwrap();
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert_eq!(h.fr.sent()[0]["from_agent"].as_str(), Some(old.as_str()), "那封信照原名做完");
@@ -2358,7 +2358,7 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     tokio::task::spawn_blocking(move || a2.handover(&o2, "")).await.unwrap().unwrap();
     assert_eq!(rename_blocking(&admin, &old, "小新").await.unwrap_err(), "還沒有對話，請先寄一封信給它");
     assert!(admin.has_worker(&old) && admin.has_worker("Gemini") && !admin.has_worker("小新"), "都沒動");
-    assert!(!h.work.path().join("acp-renames.json").exists());
+    assert!(!h.work.path().join(engines::acp_renames::RENAMES_FILE).exists());
 }
 
 #[tokio::test]
@@ -2371,7 +2371,7 @@ async fn acp_改名_寫檔失敗就把改過的都改回去_用原名重開() {
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     wait_not_busy(&admin, &old).await;
     // 最後一步（舊名對照）寫不進去：那個位置是一個資料夾
-    let blocker = h.work.path().join("acp-renames.json");
+    let blocker = h.work.path().join(engines::acp_renames::RENAMES_FILE);
     std::fs::create_dir_all(blocker.join("擋住")).unwrap();
     let e = rename_blocking(&admin, &old, "小葛").await.unwrap_err();
     assert_eq!(e, engines::acp_admin::RENAME_FAILED, "說明簡短，原因不放進說明");

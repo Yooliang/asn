@@ -661,15 +661,16 @@ impl Engine for AcpEngine {
         }
     }
 
-    /// 寄給改名前舊名的信：7 天內換成現在的名字（連續改名串起來）。舊名現在還是某個工作者的名字、或串到的名字已經不在，就不換
+    /// 寄給改名前舊名的信：7 天內換成那一位現在的名字（照改名時記下的固定編號鍵認人）。
+    /// 舊名現在還是某個工作者的名字、或那一位已經不在清單裡，就不換
     fn canonical_name(&self, name: &str) -> Option<String> {
         let ws = self.workers.lock().unwrap();
         if holding(&ws, name).is_some() {
             return None;
         }
         let list = super::acp_renames::read(&self.ctx.work_dir.join(super::acp_renames::RENAMES_FILE), now_ms());
-        let to = super::acp_renames::resolve(&list, name)?;
-        holding(&ws, &to).is_some().then_some(to)
+        let key = super::acp_renames::resolve(&list, name)?;
+        super::acp_admin::keyed(&ws, key).map(|s| s.name.clone())
     }
 
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>> {
