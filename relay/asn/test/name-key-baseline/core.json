@@ -2,9 +2,8 @@
  "note": "#2479 名字當鍵的現有寫法（規則 → 檔 → 處數）。只准減少；見 test/name-key-guard.test.mjs",
  "rules": {
   "R1": {
-   "relay/asn/src-tauri/src/bridge/core.rs": 2,
+   "relay/asn/src-tauri/src/bridge/core.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/held_notice.rs": 2,
-   "relay/asn/src-tauri/src/bridge/core/login_notice.rs": 2,
    "relay/asn/src-tauri/src/bridge/name_files.rs": 1,
    "relay/asn/src-tauri/src/bridge/name_map.rs": 6
   },
