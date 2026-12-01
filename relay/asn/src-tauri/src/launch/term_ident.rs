@@ -7,6 +7,7 @@ use crate::bridge::procscan;
 use crate::launch::stuck_resume::PartnerRef;
 use crate::launch::switch::{self, Os, Proc};
 use crate::launch::wezterm::{Fs, Runner};
+use crate::partner::id::PartnerId;
 use crate::partner::record::TermId;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -87,8 +88,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 5. 起點與那個終端程序之間（兩端不含、包裝殼那一層除外）沒有引擎程序、沒有工作階段紀錄的程序、沒有判不出來的執行環境程序。
     ///
     /// 只讀；讀程序時不持對照表的鎖
-    // 還沒有正式呼叫者：L1b／終端鍵小單接線後拿掉這一行
-    #[allow(dead_code)]
     pub(crate) fn term_of_process(&self, os: &dyn Os, pid: u32) -> Option<TermId> {
         let rows: Vec<(String, PartnerRef)> = {
             let g = self.inner.lock().unwrap();
@@ -123,11 +122,27 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 終端鍵現在是哪一列（回終端面板編號）。只看現行的列，暫時接不回的不算
-    // 還沒有正式呼叫者：L2a 接線後拿掉這一行
-    #[allow(dead_code)]
     pub(crate) fn row_of_term(&self, term: &TermId) -> Option<String> {
         let g = self.inner.lock().unwrap();
         g.sessions.iter().find(|s| key_row(s).term_key().as_ref() == Some(term)).map(|s| s.id.clone())
+    }
+
+    /// 收發橋認完人之後（程序編號, 夥伴代號）：把代號記到那個程序所在的列。一位只記在一列（別列上的清掉）；
+    /// 認不出在哪一列的略過。有變才存檔
+    pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[(u32, PartnerId)]) -> Result<(), String> {
+        let found: Vec<(String, &PartnerId)> = seen.iter().filter_map(|(pid, partner)| Some((self.row_of_term(&self.term_of_process(os, *pid)?)?, partner))).collect();
+        let mut changed = false;
+        {
+            let mut g = self.inner.lock().unwrap();
+            for (row, partner) in found {
+                for s in g.sessions.iter_mut() {
+                    let want = if s.id == row { Some(partner.clone()) } else { s.partner_id.clone().filter(|held| held != partner) };
+                    changed |= s.partner_id != want;
+                    s.partner_id = want;
+                }
+            }
+        }
+        if changed { self.persist() } else { Ok(()) }
     }
 }
 
@@ -138,8 +153,8 @@ pub(crate) struct ProcOs {
 }
 
 impl ProcOs {
-    // 還沒有正式呼叫者：L2a 接線後拿掉這一行
-    #[allow(dead_code)]
+    // Windows 的正式程式用 `switch::RealOs`
+    #[cfg_attr(windows, allow(dead_code))]
     pub(crate) fn new() -> Self {
         Self::at(PathBuf::from("/proc"))
     }

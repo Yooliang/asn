@@ -29,6 +29,7 @@ use super::config::{canonical_launch_cwd, LaunchConfig};
 pub use super::term_adopt::TermAdoptCandidate;
 use super::term_adopt::{self, AdoptedSession, AdoptedSnap};
 use super::wezterm::{self, Fs, Runner, WezTerm, WezTermDir, Window};
+use crate::partner::id::PartnerId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -412,6 +413,8 @@ struct Session {
     session_id: Option<String>,
     /// mux 夥伴窗格的結束標記暗號（開窗時隨機產生，見 `local::mux_wrapped_argv`）。沒有＝判斷不出這個窗格結束了沒
     exit_nonce: Option<String>,
+    /// 窗格裡是哪位夥伴（#2479）：收發橋認出後寫入（`term_ident` 的 `note_partners`）；還沒認到＝None
+    partner_id: Option<PartnerId>,
 }
 
 struct SessionSnap {
@@ -510,6 +513,13 @@ struct StoreTerm {
     /// 結束標記暗號。舊對照表沒有這欄＝None（0.2.0 先前開的窗格，判斷不出結束，當作活著）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     exit_nonce: Option<String>,
+    /// 窗格裡是哪位夥伴（#2479）。舊對照表沒有這欄、或值不像代號＝None（整份照讀）
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "stored_partner")]
+    partner_id: Option<PartnerId>,
+}
+
+fn stored_partner<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<PartnerId>, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.and_then(|text| text.parse().ok()))
 }
 
 enum Loaded {
@@ -1074,6 +1084,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 kind: extra.kind.clone(),
                 session_id: extra.session_id.clone(),
                 exit_nonce: exit_nonce.clone(),
+                partner_id: None,
             });
         }
         if let Err(e) = self.persist() {
@@ -1199,6 +1210,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                     session_id: extra.session_id.clone(),
                     mux: true,
                     exit_nonce: exit_nonce.clone(),
+                    partner_id: None,
                 };
                 return Err(Started(self.settle_unsure_spawn(other, row, &why)));
             }
@@ -1257,6 +1269,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 kind: extra.kind.clone(),
                 session_id: extra.session_id.clone(),
                 exit_nonce: exit_nonce.clone(),
+                partner_id: None,
             });
         }
         if let Err(e) = self.persist() {
@@ -3132,6 +3145,7 @@ fn session_to_store(s: &Session) -> StoreTerm {
         session_id: s.session_id.clone(),
         mux: s.window.mux,
         exit_nonce: s.exit_nonce.clone(),
+        partner_id: s.partner_id.clone(),
     }
 }
 
@@ -8862,6 +8876,7 @@ mod tests {
                 session_id: None,
                 mux: true,
                 exit_nonce: None,
+                partner_id: None,
             });
             *rig.runner.inner.gui_procs.borrow_mut() = vec![
                 (80, gui_cmdline(&paths.config, "asn-101")),
@@ -9112,7 +9127,7 @@ mod tests {
             let dup = {
                 let g = rig.svc.inner.lock().unwrap();
                 let s = &g.sessions[0];
-                Session { id: "99".into(), profile: s.profile.clone(), window: s.window.clone(), pane_id: s.pane_id, workspace: s.workspace.clone(), title: "ASN:99 小丙".into(), cwd: s.cwd.clone(), send_granted: s.send_granted, kind: s.kind.clone(), session_id: s.session_id.clone(), exit_nonce: None }
+                Session { id: "99".into(), profile: s.profile.clone(), window: s.window.clone(), pane_id: s.pane_id, workspace: s.workspace.clone(), title: "ASN:99 小丙".into(), cwd: s.cwd.clone(), send_granted: s.send_granted, kind: s.kind.clone(), session_id: s.session_id.clone(), exit_nonce: None, partner_id: None }
             };
             rig.svc.inner.lock().unwrap().sessions.push(dup);
             assert_eq!(rig.svc.partner_refs().len(), 2);

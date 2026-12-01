@@ -2390,6 +2390,20 @@ async fn _2479_收件人寫夥伴代號_送到那位現在的視窗() {
     assert_eq!(h.said().len(), 1);
 }
 
+#[tokio::test]
+async fn _2479_名單認完人把程序與代號交給終端服務_沒變就先不重交() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let got = Arc::new(Mutex::new(Vec::new()));
+    let into = got.clone();
+    h.core.set_term_noter(Arc::new(move |seen| into.lock().unwrap().push(seen)));
+    let id = h.core.partner_names()["T-乙"].clone();
+    let later = T0 + 120_000;
+    h.core.refresh_roster(later).await;
+    h.core.refresh_roster(later + 1_000).await;
+    let got: Vec<Vec<(u32, String)>> = got.lock().unwrap().iter().map(|round| round.iter().map(|(pid, partner)| (*pid, partner.to_string())).collect()).collect();
+    assert_eq!(got, vec![vec![(5000, id)]]);
+}
+
 // ---- 往來記錄（#107）-----------------------------------------------------------------------------
 
 /// 讀這個視窗現在實際寫的那個往來記錄檔（名單上有代號就以代號為檔名，否則用視窗名）

@@ -430,6 +430,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 kind: term.kind.clone(),
                 session_id: term.session_id.clone(),
                 exit_nonce: term.exit_nonce.clone(),
+                partner_id: term.partner_id.clone(),
             },
         }
     }

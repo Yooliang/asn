@@ -88,6 +88,7 @@ fn add_row(svc: &Svc, id: &str, host: (u32, Option<u64>, bool), nonce: Option<&s
         kind: "claude".to_string(),
         session_id: None,
         exit_nonce: nonce.map(String::from),
+        partner_id: None,
     });
 }
 
@@ -122,6 +123,26 @@ fn _2479_l1_程序對到終端看暗號與服務_兩個同名窗格各認各的_
         os.host(100, 999);
         assert_eq!(svc.term_of_process(&os, 201), None);
     }
+}
+
+#[test]
+fn _2479_認到的代號記到程序所在的那一列_一位只記一列_有存檔() {
+    let (d, svc) = service();
+    add_row(&svc, "1", (100, Some(1000), true), Some("aaaa"));
+    add_row(&svc, "2", (100, Some(1000), true), Some("bbbb"));
+    let mut os = Fake::default();
+    os.host(100, 1000);
+    os.wrapper(200, 100, &ps_line("aaaa")).add(201, 200, "claude.exe", Some("claude"));
+    os.wrapper(300, 100, &ps_line("bbbb")).add(301, 300, "claude.exe", Some("claude"));
+    let who: PartnerId = "p_00000000000000000001".parse().unwrap();
+    let held = |svc: &Svc| svc.inner.lock().unwrap().sessions.iter().map(|s| s.partner_id.clone()).collect::<Vec<_>>();
+    svc.note_partners(&os, &[(201, who.clone()), (999, "p_00000000000000000002".parse().unwrap())]).unwrap();
+    assert_eq!(held(&svc), [Some(who.clone()), None], "只記到認得出的那一列");
+    let saved = std::fs::read_to_string(d.path().join("t.json")).unwrap();
+    assert!(saved.contains("p_00000000000000000001") && !saved.contains("p_00000000000000000002"), "{saved}");
+    // 同一位換到另一個窗格：舊列清掉
+    svc.note_partners(&os, &[(301, who.clone())]).unwrap();
+    assert_eq!(held(&svc), [None, Some(who)]);
 }
 
 #[test]
@@ -312,6 +333,7 @@ fn _2479_l1_終端代號等於term_key_沒建立時間回none() {
         session_id: None,
         mux: true,
         exit_nonce: Some("dddd".into()),
+        partner_id: None,
     });
     assert_eq!(svc.row_of_term(&TermId("12:4100:1000".into())), None);
 }
