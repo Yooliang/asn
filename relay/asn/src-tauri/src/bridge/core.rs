@@ -722,6 +722,9 @@ impl Core {
         c.up_report_lost();
         c.started_at = now;
         c.known = super::known::Known::load(&c.cfg.work_dir.join(super::known::KNOWN_FILE), now);
+        if let Some(note) = c.known.load_note() {
+            c.log.line(note);
+        }
         c.load_directory(now);
         c.wait_alerts = super::wait_alert::WaitAlerts::load(&c.cfg.work_dir.join(super::wait_alert::WAIT_FILE), now);
         c.login_alerts = super::login_alert::LoginAlerts::load(&c.cfg.work_dir.join(super::login_alert::LOGIN_FILE), now);

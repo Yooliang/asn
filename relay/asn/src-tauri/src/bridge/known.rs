@@ -3,7 +3,7 @@
 //! 重開機或重開 ASN 後，夥伴視窗要過一陣子才會陸續接回來；這段時間寄給「存檔裡有、名單裡還沒有」的夥伴的信，
 //! 不退回、不 ack（留在後台信箱），群組點名的游標不前進，等它接回來再依序送；等太久才照原本的做法退回並講明。
 //! 本人在收發室跑著的時候關掉的視窗（從名單消失）立刻從存檔拿掉，照原本的做法退回。
-//! 檔案壞了就當沒有（不影響收信）；寫檔一律原子寫入；只留最近 7 天看過、最多 200 位。
+//! 檔案壞了就當沒有（不影響收信），暫時讀不到的、較新版本寫的不覆寫；寫檔一律原子寫入；只留最近 7 天看過、最多 200 位。
 //! 本人關掉、或在帳號層封存的夥伴不留在存檔裡（重開機後不接回）：封存名單記在同一個檔案的 archived，見 [`Known::set_archived`]。
 //! #767 共用這份檔案：多記對話編號、資料夾、是不是 ASN 開的、原本的權限與開機時間，重開機後自動接回要用（見 launch::auto_resume）。
 use super::name_gate::is_compliant;
@@ -62,8 +62,21 @@ struct Row {
     seen: u64,
 }
 
+/// 存檔讀到哪裡（和夥伴目錄存檔同樣的分法）
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+enum Disk {
+    /// 讀成了、沒有檔、或壞檔（當沒有，之後蓋掉）
+    #[default]
+    Usable,
+    /// 暫時讀不到：寫檔前再讀一次，讀成之前不寫
+    Unread,
+    /// 較新版本寫的：不用、不覆寫
+    Newer,
+}
+
 #[derive(Default, Debug)]
 pub struct Known {
+    disk: Disk,
     rows: HashMap<PartnerId, Row>,
     dirty: bool,
     /// 上次寫檔（或讀檔）的時間
@@ -80,8 +93,22 @@ pub struct Known {
 impl Known {
     pub fn load(file: &Path, now: u64) -> Known {
         let mut k = Known { saved_at: now, ..Default::default() };
-        let Ok(t) = std::fs::read_to_string(file) else { return k };
+        let t = match std::fs::read_to_string(file) {
+            Ok(t) => t,
+            Err(e) => {
+                // 沒有檔、內容不是合法文字（壞檔）當沒有；其餘（被占用、權限…）是暫時讀不到
+                if !matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) {
+                    k.disk = Disk::Unread;
+                }
+                return k;
+            }
+        };
         let Ok(v) = serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')) else { return k };
+        // 先看版本再解結構：較新版本的結構可能完全不同，不能當成壞檔蓋掉
+        if v.get("version").and_then(Value::as_u64).is_some_and(|n| n != VERSION) {
+            k.disk = Disk::Newer;
+            return k;
+        }
         for (code, e) in v.get("partners").and_then(Value::as_object).into_iter().flatten() {
             let Ok(id) = code.parse::<PartnerId>() else { continue };
             let seen = e.get("seen").and_then(Value::as_u64).unwrap_or(0);
@@ -108,6 +135,36 @@ impl Known {
             .take(MAX_PARTNERS)
             .collect();
         k
+    }
+
+    /// 存檔這次沒讀進來的原因（給呼叫端寫 log）
+    pub fn load_note(&self) -> Option<&'static str> {
+        match self.disk {
+            Disk::Usable => None,
+            Disk::Unread => Some("known-partners.json temporarily unreadable: will retry before writing"),
+            Disk::Newer => Some("known-partners.json written by a newer version: not used, not overwritten"),
+        }
+    }
+
+    /// 先前暫時讀不到的存檔讀成了：記憶體裡沒有的列接回來（這段時間看到的以記憶體為準）
+    fn absorb(&mut self, old: Known) {
+        self.disk = old.disk;
+        self.boot_ms = self.boot_ms.or(old.boot_ms);
+        for (id, shown) in old.archived {
+            if !self.rows.contains_key(&id) {
+                self.archived.entry(id).or_insert(shown);
+            }
+        }
+        for (id, row) in old.rows {
+            if !self.archived.contains_key(&id) {
+                self.rows.entry(id).or_insert(row);
+            }
+        }
+        for (id, facts) in old.facts {
+            if self.rows.contains_key(&id) {
+                self.facts.entry(id).or_insert(facts);
+            }
+        }
     }
 
     pub fn contains(&self, id: &PartnerId) -> bool {
@@ -244,6 +301,13 @@ impl Known {
     /// 有變動才寫檔；寫不進去只回錯誤文字（呼叫端記 log），名單照常用記憶體裡的
     pub fn save_if_dirty(&mut self, file: &Path, now: u64) -> Result<(), String> {
         if !self.dirty && (self.rows.is_empty() || now.saturating_sub(self.saved_at) < REFRESH_SAVE_MS) {
+            return Ok(());
+        }
+        if self.disk == Disk::Unread {
+            self.absorb(Known::load(file, now));
+        }
+        // 還是讀不到、或讀到較新版本寫的：不寫，名單照常用記憶體裡的
+        if self.disk != Disk::Usable {
             return Ok(());
         }
         self.rows.retain(|_, r| now.saturating_sub(r.seen) < KEEP_MS);
@@ -406,6 +470,41 @@ mod tests {
         see(&mut k, "甲", "claude", 1000);
         k.save_if_dirty(&f, 1000).unwrap();
         assert_eq!(std::fs::read_to_string(&old).unwrap(), text, "舊檔原樣留著");
+    }
+
+    #[test]
+    fn _2479_較新版本寫的存檔不用也不覆寫() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(KNOWN_FILE);
+        let text = r#"{"version":2,"別的結構":true}"#;
+        std::fs::write(&f, text).unwrap();
+        let mut k = Known::load(&f, 1000);
+        assert!(k.load_note().is_some() && k.entries().is_empty());
+        see(&mut k, "甲", "claude", 1000);
+        k.save_if_dirty(&f, 1000).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), text);
+        assert!(has(&k, "甲"), "記憶體裡照常用");
+    }
+
+    /// 暫時讀不到（這裡用「同名的是資料夾」模擬）：讀成之前不寫；讀成之後舊的列接回來、這段時間看到的也在
+    #[test]
+    fn _2479_暫時讀不到的存檔讀成之前不寫_讀成後兩邊都在() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(KNOWN_FILE);
+        std::fs::create_dir(&f).unwrap();
+        let mut k = Known::load(&f, 1000);
+        assert!(k.load_note().is_some());
+        see(&mut k, "甲", "claude", 1000);
+        k.save_if_dirty(&f, 1000).unwrap();
+        assert!(f.is_dir(), "沒有寫");
+        std::fs::remove_dir(&f).unwrap();
+        let mut earlier = Known::default();
+        see(&mut earlier, "乙", "claude", 900);
+        earlier.save_if_dirty(&f, 900).unwrap();
+        k.save_if_dirty(&f, 2000).unwrap();
+        let back = Known::load(&f, 2000);
+        assert!(has(&back, "甲") && has(&back, "乙"));
+        assert!(back.load_note().is_none() && k.load_note().is_none());
     }
 
     #[test]
