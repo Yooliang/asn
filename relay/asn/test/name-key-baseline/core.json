@@ -38,7 +38,6 @@
    "relay/asn/src-tauri/src/bridge/core/rename.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/rotate.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/sys_alert.rs": 5,
-   "relay/asn/src-tauri/src/bridge/core/upstream_retry.rs": 3,
    "relay/asn/src-tauri/src/bridge/forward_gate.rs": 4,
    "relay/asn/src-tauri/src/bridge/known.rs": 9,
    "relay/asn/src-tauri/src/bridge/launcher.rs": 2,

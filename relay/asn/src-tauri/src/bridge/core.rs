@@ -2395,7 +2395,9 @@ impl Core {
         }
         self.pending[i].state = State::Done;
         let (o, target, from_agent) = (Origin::of(&self.pending[i]), self.pending[i].target.clone(), self.pending[i].from_agent.clone());
-        self.up_retry.note_fail(&target);
+        if let Some(to) = self.pending[i].target_id.clone() {
+            self.up_retry.note_fail(&to);
+        }
         self.log.line(&format!("forward failed id={id}: {reason}"));
         if self.pending[i].room.is_some() {
             self.room_forward_failed(id, "room", false, reason).await;

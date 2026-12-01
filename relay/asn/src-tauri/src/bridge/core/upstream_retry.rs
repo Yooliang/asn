@@ -38,7 +38,10 @@ pub(super) struct Memo {
     pub room: RoomRef,
     pub room_name: String,
     pub from: String,
+    /// 收件工作者當時的名字（只拿來寫給人看）
     pub target: String,
+    /// 收件工作者的夥伴代號
+    pub to: PartnerId,
     pub text: String,
     /// 這則點名第一次交給工作者的時間
     pub born: u64,
@@ -80,11 +83,11 @@ struct Waiting {
 
 #[derive(Default)]
 pub(super) struct Book {
-    memos: HashMap<String, Memo>,
+    memos: HashMap<MailId, Memo>,
     waiting: Vec<Waiting>,
     /// 補送用完或過期、沒處理到的最近一則點名（每個工作者最多一則）
-    stranded: HashMap<String, (String, Memo)>,
-    health: HashMap<String, Health>,
+    stranded: HashMap<PartnerId, (String, Memo)>,
+    health: HashMap<PartnerId, Health>,
     /// 目前寫在 RETRY_FILE 裡的內容（None＝沒有檔案）；沒變就不重寫
     saved: Option<String>,
 }
@@ -92,11 +95,11 @@ pub(super) struct Book {
 impl Book {
     pub fn remember(&mut self, id: &str, m: Memo) {
         if self.memos.len() >= MEMO_MAX {
-            if let Some(old) = self.memos.iter().filter(|(k, _)| !self.waiting.iter().any(|w| &w.id == *k)).min_by_key(|(_, m)| m.born).map(|(k, _)| k.clone()) {
+            if let Some(old) = self.memos.iter().filter(|(k, _)| !self.waiting.iter().any(|w| w.id == k.as_str())).min_by_key(|(_, m)| m.born).map(|(k, _)| k.clone()) {
                 self.memos.remove(&old);
             }
         }
-        self.memos.insert(id.to_string(), m);
+        self.memos.insert(id.into(), m);
     }
 
     /// 這則已經處理完（成功或最後失敗）：不再補送
@@ -164,16 +167,16 @@ impl Book {
             if m.last_chance {
                 return;
             }
-            let newer = self.stranded.get(&m.target).map(|(_, o)| o.born <= m.born).unwrap_or(true);
+            let newer = self.stranded.get(&m.to).map(|(_, o)| o.born <= m.born).unwrap_or(true);
             if newer {
-                self.stranded.insert(m.target.clone(), (id.to_string(), m));
+                self.stranded.insert(m.to.clone(), (id.to_string(), m));
             }
         }
     }
 
     /// 這個工作者剛因為上游 5xx 失敗
-    pub fn mark_down(&mut self, worker: &str, room: Option<&RoomRef>) {
-        let h = self.health.entry(worker.to_string()).or_default();
+    pub fn mark_down(&mut self, worker: &PartnerId, room: Option<&RoomRef>) {
+        let h = self.health.entry(worker.clone()).or_default();
         h.down = true;
         h.ok_streak = 0;
         if let Some(r) = room {
@@ -186,14 +189,14 @@ impl Book {
     }
 
     /// 別種失敗：連續成功從頭算
-    pub fn note_fail(&mut self, worker: &str) {
+    pub fn note_fail(&mut self, worker: &PartnerId) {
         if let Some(h) = self.health.get_mut(worker) {
             h.ok_streak = 0;
         }
     }
 
     /// 一輪正常結束。連續夠多次且之前處於出錯狀態才回「恢復了」（同一次事故只回一次）
-    pub fn note_ok(&mut self, worker: &str, now: u64) -> Option<Recovered> {
+    pub fn note_ok(&mut self, worker: &PartnerId, now: u64) -> Option<Recovered> {
         let h = self.health.get_mut(worker).filter(|h| h.down)?;
         h.ok_streak += 1;
         if h.ok_streak < RECOVER_OK_STREAK {
@@ -209,10 +212,22 @@ impl Book {
         Some(Recovered { rooms, resend })
     }
 
+    /// 夥伴代號換號（指定接班、換電腦）：記在舊號上的跟著搬
+    pub fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
+        if let Some(h) = self.health.remove(from) {
+            self.health.insert(to.clone(), h);
+        }
+        if let Some(s) = self.stranded.remove(from) {
+            self.stranded.insert(to.clone(), s);
+        }
+        let held = self.memos.values_mut().chain(self.stranded.values_mut().map(|(_, m)| m));
+        held.filter(|m| &m.to == from).for_each(|m| m.to = to.clone());
+    }
+
     /// 清掉過期的記錄（沒有在排補送的才清）
     pub fn prune(&mut self, now: u64) {
         let waiting: Vec<String> = self.waiting.iter().map(|w| w.id.clone()).collect();
-        self.memos.retain(|k, m| waiting.contains(k) || now.saturating_sub(m.born) <= RETRY_TTL_MS);
+        self.memos.retain(|k, m| waiting.iter().any(|id| id == k.as_str()) || now.saturating_sub(m.born) <= RETRY_TTL_MS);
         self.stranded.retain(|_, (_, m)| now.saturating_sub(m.born) <= RETRY_TTL_MS);
     }
 
@@ -274,10 +289,11 @@ impl Core {
     pub(super) fn up_remember(&mut self, id: &str, text: &str, room_name: &str, from: &str) {
         let Some(i) = self.idx(id) else { return };
         let (Some(room), target) = (self.pending[i].room.clone(), self.pending[i].target.clone()) else { return };
-        if self.engine_of(self.pending[i].target_id.as_ref()) != "acp" || self.bounce_notices.contains(id) {
+        let Some(to) = self.pending[i].target_id.clone() else { return };
+        if self.engine_of(Some(&to)) != "acp" || self.bounce_notices.contains(id) {
             return;
         }
-        let memo = Memo { room, room_name: room_name.to_string(), from: from.to_string(), target, text: text.to_string(), born: self.now, tries: 0, last_chance: false, told: false };
+        let memo = Memo { room, room_name: room_name.to_string(), from: from.to_string(), target, to, text: text.to_string(), born: self.now, tries: 0, last_chance: false, told: false };
         self.up_retry.remember(id, memo);
     }
 
@@ -286,7 +302,9 @@ impl Core {
         let now = self.now;
         if let Some(i) = self.idx(id) {
             let (target, room) = (self.pending[i].target.clone(), self.pending[i].room.clone());
-            self.up_retry.mark_down(&target, room.as_ref());
+            if let Some(to) = self.pending[i].target_id.clone() {
+                self.up_retry.mark_down(&to, room.as_ref());
+            }
             if room.is_some() && self.up_retry.has(id) {
                 if !retryable {
                     self.log.line(&format!("upstream-retry skipped id={id}: this turn already ran tool steps"));
@@ -326,7 +344,8 @@ impl Core {
     pub(super) async fn on_turn_ok(&mut self, worker: &str, id: &str) {
         self.up_retry.forget(id);
         self.up_sync_file();
-        let Some(rec) = self.up_retry.note_ok(worker, self.now) else { return };
+        let Some(to) = self.partner_seen(worker) else { return };
+        let Some(rec) = self.up_retry.note_ok(&to, self.now) else { return };
         self.log.line(&format!("upstream-retry recovered worker={worker}: {} ok in a row", RECOVER_OK_STREAK));
         let resend = rec.resend;
         for room in &rec.rooms {
@@ -359,7 +378,8 @@ impl Core {
 
     /// 把記著的點名重新交給工作者（同一個編號，回覆照舊貼回原群組）。reason＝上一次失敗的原因，送不出去時拿來貼說明
     async fn up_resend(&mut self, id: &str, memo: Memo, reason: &str) {
-        let target = memo.target.clone();
+        // 收件人照代號認：期間改過名就送到現在的名字
+        let target = self.shown_of(&memo.to);
         // 等補送的這段時間，群組裡可能已經有人回了這則（#1828）：有就不補送，免得多回一次
         if let Some(why) = self.up_room_answered(&memo).await {
             self.log.line(&format!("upstream-retry not resent id={id} room={} #{}: {why}", memo.room.id, memo.room.seq));
@@ -371,15 +391,14 @@ impl Core {
             self.log.line(&format!("upstream-retry not resent id={id}: already in progress or handled"));
             return;
         }
-        let to = self.partner_at(&target);
-        if to.is_none() {
+        if self.window(Some(&memo.to)).is_none() {
             self.log.line(&format!("upstream-retry not resent id={id}: {target} not available"));
             self.up_give_up(id, &memo, reason).await;
             return;
         }
         let mut p = Pending::new(id, "", "", &target, self.now, false);
         p.room = Some(memo.room.clone());
-        p.target_id = to;
+        p.target_id = Some(memo.to.clone());
         self.room_trig.insert(id.into(), RoomTrig { name: memo.room_name.clone(), from: memo.from.clone() });
         self.pending.push(p);
         self.persist();
@@ -412,7 +431,7 @@ impl Core {
         self.up_retry.strand(id);
         if self.idx(id).is_none() {
             let mut p = Pending::new(id, "", "", &memo.target, self.now, false);
-            p.target_id = self.partner_at(&memo.target);
+            p.target_id = Some(memo.to.clone());
             p.room = Some(memo.room.clone());
             self.pending.push(p);
         }
@@ -437,8 +456,11 @@ mod tests {
     fn room() -> RoomRef {
         RoomRef { id: "R1".into(), seq: 2, window: "甲".into(), member: "W~甲".into() }
     }
+    fn who() -> PartnerId {
+        "p_00000000000000000001".parse().unwrap()
+    }
     fn memo(born: u64) -> Memo {
-        Memo { room: room(), room_name: "群".into(), from: "x".into(), target: "甲".into(), text: "t".into(), born, tries: 0, last_chance: false, told: false }
+        Memo { room: room(), room_name: "群".into(), from: "x".into(), target: "甲".into(), to: who(), text: "t".into(), born, tries: 0, last_chance: false, told: false }
     }
     const D: [u64; MAX_DELAYED_RETRIES] = [100, 600];
     const WHY: &str = "API error (attempt 1): request failed (code 502): HTML response";
@@ -482,20 +504,20 @@ mod tests {
     #[test]
     fn 單號1670_恢復要連續三次成功_中間失敗從頭算_同一次事故只通知一次() {
         let mut b = Book::default();
-        assert!(b.note_ok("甲", 0).is_none(), "沒出過錯不通知");
-        b.mark_down("甲", Some(&room()));
-        assert!(b.note_ok("甲", 1).is_none());
-        assert!(b.note_ok("甲", 2).is_none());
-        b.note_fail("甲");
-        assert!(b.note_ok("甲", 3).is_none() && b.note_ok("甲", 4).is_none(), "失敗後重算");
-        let r = b.note_ok("甲", 5).expect("第三次");
+        assert!(b.note_ok(&who(), 0).is_none(), "沒出過錯不通知");
+        b.mark_down(&who(), Some(&room()));
+        assert!(b.note_ok(&who(), 1).is_none());
+        assert!(b.note_ok(&who(), 2).is_none());
+        b.note_fail(&who());
+        assert!(b.note_ok(&who(), 3).is_none() && b.note_ok(&who(), 4).is_none(), "失敗後重算");
+        let r = b.note_ok(&who(), 5).expect("第三次");
         assert_eq!(r.rooms.len(), 1);
         for t in 6..12 {
-            assert!(b.note_ok("甲", t).is_none(), "同一次事故只通知一次");
+            assert!(b.note_ok(&who(), t).is_none(), "同一次事故只通知一次");
         }
-        b.mark_down("甲", None);
-        assert!(b.note_ok("甲", 20).is_none() && b.note_ok("甲", 21).is_none());
-        assert!(b.note_ok("甲", 22).is_some(), "新的事故可以再通知");
+        b.mark_down(&who(), None);
+        assert!(b.note_ok(&who(), 20).is_none() && b.note_ok(&who(), 21).is_none());
+        assert!(b.note_ok(&who(), 22).is_some(), "新的事故可以再通知");
     }
 
     #[test]
@@ -505,19 +527,19 @@ mod tests {
         b.remember("new", memo(500));
         b.strand("old");
         b.strand("new");
-        b.mark_down("甲", Some(&room()));
-        b.note_ok("甲", 600);
-        b.note_ok("甲", 601);
-        let r = b.note_ok("甲", 602).unwrap();
+        b.mark_down(&who(), Some(&room()));
+        b.note_ok(&who(), 600);
+        b.note_ok(&who(), 601);
+        let r = b.note_ok(&who(), 602).unwrap();
         let (id, m) = r.resend.expect("最近那則");
         assert_eq!(id, "new");
         assert!(m.last_chance);
         b.remember("e", memo(0));
         b.strand("e");
-        b.mark_down("甲", None);
-        b.note_ok("甲", RETRY_TTL_MS + 1);
-        b.note_ok("甲", RETRY_TTL_MS + 2);
-        assert!(b.note_ok("甲", RETRY_TTL_MS + 3).unwrap().resend.is_none(), "過期的不重送");
+        b.mark_down(&who(), None);
+        b.note_ok(&who(), RETRY_TTL_MS + 1);
+        b.note_ok(&who(), RETRY_TTL_MS + 2);
+        assert!(b.note_ok(&who(), RETRY_TTL_MS + 3).unwrap().resend.is_none(), "過期的不重送");
     }
 
     #[test]

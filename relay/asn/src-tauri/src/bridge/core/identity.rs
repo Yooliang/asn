@@ -191,6 +191,7 @@ impl Core {
             if let Some(r) = self.last_requester.remove(from) {
                 self.last_requester.insert(to.clone(), r);
             }
+            self.up_retry.rekey(from, to);
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {
                 p.target_id = Some(to.clone());
             }
