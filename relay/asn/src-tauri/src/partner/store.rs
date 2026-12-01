@@ -5,13 +5,14 @@
 //! - 先 [`PartnerDirectory::load`]，目錄才發得出代號：本世代沒讀過、檔案暫時讀不到、檔是較新版本寫的，
 //!   `ingest` 都回 `None`。先發了新代號再讀到舊檔，同一位就換號了。
 //! - 沒有目錄檔（第一次跑）或是壞檔：從舊的 `partner-sessions.json` 接「對話編號 → 夥伴編號」，升級不換號。
-//!   舊檔這一刻讀不到也先不發。
+//!   舊檔這一刻讀不到也先不發。舊檔只讀不寫（格式 `{"version":1,"sessions":{"<對話>":{"partner_id","seen"}}}`），
+//!   裡面的編號都是後台給過的，接過來就算後台收下過。
 //! - 夥伴、對話、穩定鍵壞一筆只略過那一筆。
+//! - 目錄有變動就寫；內容沒變時「最後看到」至少隔 [`REFRESH_SAVE_MS`] 才寫回一次。
 //! - 寫檔整段持存檔鎖（鎖順序：存檔鎖 → 狀態鎖）；狀態鎖只用來組內容與回填結果，寫檔時不持有。
-use super::directory::{PartnerDirectory, Row, State};
+use super::directory::{PartnerDirectory, Row, State, KEEP_MS};
 use super::id::{DisplayName, PartnerId, RawName, SessionId};
 use super::record::{Engine, Partner, Presence, ProcRef, TermId};
-use super::sessions::{LoadNote, PartnerStore, PARTNER_SESSIONS_FILE, REFRESH_SAVE_MS};
 use crate::bridge::{core::DirectoryToken, roster::valid_session_id};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -23,6 +24,24 @@ mod tests;
 /// 目錄檔檔名（在橋工作目錄）
 pub const PARTNER_DIRECTORY_FILE: &str = "partner-directory.json";
 const VERSION: u64 = 1;
+/// 舊的「對話編號 → 夥伴編號」檔（在橋工作目錄），只讀
+pub const OLD_SESSIONS_FILE: &str = "partner-sessions.json";
+const OLD_VERSION: u64 = 1;
+/// 內容沒變時，「最後看到」至少隔這麼久才寫回檔案一次
+pub const REFRESH_SAVE_MS: u64 = 3_600_000;
+
+/// 讀檔時發生的事（給呼叫端寫 log）
+#[derive(Debug, PartialEq, Eq)]
+pub enum LoadNote {
+    /// 壞檔（不是合法的 JSON 或結構不對），當作沒有
+    Bad,
+    /// 版本不認得（較新版寫的）
+    UnknownVersion(u64),
+    /// 檔案在，但這一刻讀不到（被占用、權限等暫時的錯）
+    Unreadable(String),
+    /// 有幾筆格式不對被略過
+    SkippedEntries(usize),
+}
 
 /// 本世代目錄檔讀寫到哪裡
 pub(super) enum Disk {
@@ -56,6 +75,9 @@ struct SavedPartner {
     terminal: Option<String>,
     #[serde(default)]
     seen: u64,
+    /// 後台收下過
+    #[serde(default)]
+    confirmed: bool,
 }
 
 /// 檔裡的一段對話
@@ -80,6 +102,8 @@ struct Saved {
     /// （對話, 代號, 最後看到）
     sessions: Vec<(SessionId, PartnerId, u64)>,
     workers: Vec<SavedWorker>,
+    /// 沒有列、只有對話指著的那幾位裡，後台收下過的
+    confirmed: Vec<PartnerId>,
 }
 
 /// 讀目錄檔的結果
@@ -155,17 +179,18 @@ impl State {
                 true
             }
             unusable => {
-                let (old, note) = PartnerStore::load(&work_dir.join(PARTNER_SESSIONS_FILE), now);
+                let file = work_dir.join(OLD_SESSIONS_FILE);
+                let (old, note) = read_old_sessions(&file, now);
                 if let Some(LoadNote::Unreadable(why)) = note {
                     self.disk = Some(Disk::Retry);
-                    return first.then(|| (PARTNER_SESSIONS_FILE, LoadNote::Unreadable(why))).into_iter().collect();
+                    return first.then(|| (OLD_SESSIONS_FILE, LoadNote::Unreadable(why))).into_iter().collect();
                 }
-                notes.extend(note.map(|n| (PARTNER_SESSIONS_FILE, n)));
+                notes.extend(note.map(|n| (OLD_SESSIONS_FILE, n)));
                 let bad = matches!(unusable, Read::Bad);
                 if bad {
                     notes.push((PARTNER_DIRECTORY_FILE, LoadNote::Bad));
                 }
-                self.adopt(&old);
+                self.adopt(old);
                 // 壞檔要蓋掉
                 self.dirty |= bad;
                 bad
@@ -176,9 +201,9 @@ impl State {
     }
 
     /// 接舊對照檔的號：只接對話，不建列
-    fn adopt(&mut self, old: &PartnerStore) {
-        for (session, partner, seen) in old.entries() {
-            let (Ok(session), Ok(partner)) = (session.parse::<SessionId>(), partner.parse::<PartnerId>()) else { continue };
+    fn adopt(&mut self, old: Vec<(SessionId, PartnerId, u64)>) {
+        for (session, partner, seen) in old {
+            self.confirmed.insert(partner.clone());
             self.sessions.entry(session).or_insert((partner, seen));
             self.dirty = true;
         }
@@ -186,7 +211,11 @@ impl State {
 
     /// 併目錄檔：記憶體裡已經有的不蓋
     fn merge(&mut self, saved: Saved) {
+        self.confirmed.extend(saved.confirmed);
         for (id, p) in saved.partners {
+            if p.confirmed {
+                self.confirmed.insert(id.clone());
+            }
             self.rows.entry(id.clone()).or_insert_with(|| {
                 let partner = Partner {
                     id,
@@ -232,14 +261,17 @@ impl State {
                         Presence::Offline { last_seen } => last_seen,
                         _ => now,
                     },
+                    confirmed: self.confirmed.contains(id),
                 };
                 (id.to_string(), json!(saved))
             })
             .collect();
         let sessions: Map<String, Value> = self.sessions.iter().map(|(s, (p, seen))| (s.to_string(), json!(SavedSession { partner_id: p.clone(), seen: *seen }))).collect();
         let workers: Vec<SavedWorker> = self.workers.iter().map(|((engine, w), p)| SavedWorker { engine: engine.0.clone(), worker_id: w.clone(), partner_id: p.clone() }).collect();
+        let confirmed: Vec<&PartnerId> = self.confirmed.iter().filter(|id| !self.rows.contains_key(id)).collect();
+        let body = json!({ "version": VERSION, "partners": partners, "sessions": sessions, "workers": workers, "confirmed": confirmed }).to_string();
         self.dirty = false;
-        Some(json!({ "version": VERSION, "partners": partners, "sessions": sessions, "workers": workers }).to_string())
+        Some(body)
     }
 
     /// 回填寫檔結果：失敗把「有變動」放回去，錯誤文字只回第一次
@@ -299,9 +331,45 @@ fn parse(text: &str) -> Read {
             None => skipped += 1,
         }
     }
+    for entry in value.get("confirmed").and_then(Value::as_array).into_iter().flatten() {
+        match one::<PartnerId>(entry) {
+            Some(id) => saved.confirmed.push(id),
+            None => skipped += 1,
+        }
+    }
     Read::Found(saved, skipped)
 }
 
 fn one<T: DeserializeOwned>(entry: &Value) -> Option<T> {
     T::deserialize(entry).ok()
+}
+
+/// 讀舊對照檔。沒有檔是正常的；超過保留期限的不接。回（對話, 代號, 最後看到）
+fn read_old_sessions(file: &Path, now: u64) -> (Vec<(SessionId, PartnerId, u64)>, Option<LoadNote>) {
+    let none = |note| (Vec::new(), Some(note));
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Vec::new(), None),
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return none(LoadNote::Bad),
+        Err(e) => return none(LoadNote::Unreadable(e.to_string())),
+    };
+    let Ok(value) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { return none(LoadNote::Bad) };
+    let Some(version) = value.get("version").and_then(Value::as_u64) else { return none(LoadNote::Bad) };
+    if version != OLD_VERSION {
+        return none(LoadNote::UnknownVersion(version));
+    }
+    let Some(entries) = value.get("sessions").and_then(Value::as_object) else { return none(LoadNote::Bad) };
+    let mut found = Vec::new();
+    let mut skipped = 0;
+    for (key, entry) in entries {
+        match (key.parse::<SessionId>(), one::<SavedSession>(entry)) {
+            (Ok(session), Some(s)) if valid_session_id(key) => {
+                if now.saturating_sub(s.seen) < KEEP_MS {
+                    found.push((session, s.partner_id, s.seen));
+                }
+            }
+            _ => skipped += 1,
+        }
+    }
+    (found, (skipped > 0).then_some(LoadNote::SkippedEntries(skipped)))
 }

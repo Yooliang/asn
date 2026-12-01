@@ -17,6 +17,8 @@ pub enum DirectoryNote {
     Minted(PartnerId),
     /// 一把鍵換到另一位身上；`by` 是接手那位在第幾步被認出來
     Switched { from: PartnerId, to: PartnerId, by: u8 },
+    /// 一位換了代號（後台說這個編號併掉了，或屬於別台）
+    Rekeyed { from: PartnerId, to: PartnerId },
     /// 超過每位的段數上限，丟掉這一位的幾段
     Dropped(PartnerId, usize),
     /// 兩筆觀察認到同一位，沒拿到的那一筆另發了代號
@@ -31,6 +33,7 @@ impl fmt::Display for DirectoryNote {
         match self {
             DirectoryNote::Minted(id) => write!(f, "minted {id}"),
             DirectoryNote::Switched { from, to, by } => write!(f, "key moved {from} -> {to} (step {by})"),
+            DirectoryNote::Rekeyed { from, to } => write!(f, "rekeyed {from} -> {to}"),
             DirectoryNote::Dropped(id, count) => write!(f, "dropped {count} old sessions of {id}"),
             DirectoryNote::Contested(id) => write!(f, "contested {id}"),
             DirectoryNote::StaleWrite => f.write_str("stale write ignored"),

@@ -85,7 +85,6 @@ async fn _2475_視窗內自己改名_下一輪名單出口被呼叫_known_搬到
     // 清（舊名沒有、新名也沒有）
     assert!(t.missing.is_empty() && t.awaiting.is_empty(), "{t:?}");
     assert!(t.mux_pending.is_empty() && t.mux_lost.is_empty() && t.mux_exited.is_empty(), "{t:?}");
-    assert!(t.partners.is_empty(), "{t:?}");
     // 之後名字不變：不再呼叫
     r.h.core.refresh_roster(T0 + 2_000).await;
     assert_eq!(r.calls().len(), 1);

@@ -37,8 +37,7 @@ pub struct Window {
     pub kind: Option<String>,
     /// 這個視窗是用比 ASN 更高的權限（系統管理員）開的：收發室 worker 轉不進去（Windows）；讀不到層級、非 Windows 都是 false。名單帶 elevated:true 只在 true 時
     pub elevated: bool,
-    /// 夥伴編號（#2479 步驟 0）：由 `partner::sessions`（對話編號 → 夥伴編號的存檔）依 session_id 補上，沒有對話編號或後台還沒認得就是 None。
-    /// 只在電腦端用，不進上傳給後台的名單與 partner_sync 內容（舊後台、舊用戶端不受影響）
+    /// 夥伴代號（#2479）：收發橋每輪名單交給夥伴目錄認人後填上；目錄存檔還沒讀成時是 None
     pub partner_id: Option<String>,
     /// 引擎自己的穩定鍵（#2479）：夥伴目錄靠它認沒有對話、程序、終端可認的視窗。Aegis 是成員代號、自動回信視窗是固定常數，
     /// 其他來源目前是 None。只在電腦端用，不上傳
@@ -609,22 +608,29 @@ pub fn mod_report_due(report: Option<Value>, last: Option<&(String, u64)>, now_m
     }
 }
 
-/// partner_sync 的請求內容（#109）：每個視窗的名字、session 編號（沒有就不送）、引擎。節點由後端依金鑰決定，這裡不送。
-/// ASN 自己的視窗也列進去（引擎 asn、沒有 session），和 roster 一樣與同名的 Claude 視窗不重複。
-pub fn partner_body(windows: &[Window], asn_window: Option<&str>) -> Value {
+/// partner_sync 的請求內容（#109、#2479）：每個視窗的名字、代號（目錄還沒認出就不送）、session 編號（沒有就不送）、引擎。
+/// 節點由後端依金鑰決定，這裡不送。ASN 自己的視窗也列進去（引擎 asn、沒有 session），和 roster 一樣與同名的 Claude 視窗不重複。
+/// `asn_window`＝（視窗名, 代號）
+pub fn partner_body(windows: &[Window], asn_window: Option<(&str, Option<&str>)>) -> Value {
+    let with_id = |mut o: Value, id: Option<&str>| {
+        if let Some(id) = id {
+            o["partner_id"] = json!(id);
+        }
+        o
+    };
     let mut ws: Vec<Value> = windows
         .iter()
         .map(|w| {
-            let mut o = json!({ "name": w.name, "engine": w.label() });
+            let mut o = with_id(json!({ "name": w.name, "engine": w.label() }), w.partner_id.as_deref());
             if let Some(s) = &w.session_id {
                 o["session_id"] = json!(s);
             }
             o
         })
         .collect();
-    if let Some(n) = asn_window {
+    if let Some((n, id)) = asn_window {
         if !windows.iter().any(|w| w.name == n) {
-            ws.push(json!({ "name": n, "engine": "asn" }));
+            ws.push(with_id(json!({ "name": n, "engine": "asn" }), id));
         }
     }
     json!({ "windows": ws })
@@ -682,17 +688,30 @@ pub fn parse_dropped(resp: &Value) -> Vec<String> {
     resp.get("dropped").and_then(Value::as_array).into_iter().flatten().filter_map(|d| d.as_str().map(str::to_string)).collect()
 }
 
-/// partner_sync 的回應 `{ok, partners:[{name, partner_id}]}` → 視窗名對夥伴 ID；格式不對的項目略過
-pub fn parse_partners(resp: &Value) -> BTreeMap<String, String> {
-    let mut m = BTreeMap::new();
+/// partner_sync 的回應裡和代號有關的部分
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct PartnerAnswer {
+    /// 後台收下的代號
+    pub accepted: Vec<String>,
+    /// 併掉的：（原本送去的, 要改用的）
+    pub replaced: Vec<(String, String)>,
+    /// 不收的（屬於別台）
+    pub refused: Vec<String>,
+}
+
+/// 解析 `{ok, partners:[{partner_id, replaced?}], refused?:[代號]}`；格式不對的項目略過
+pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
+    let id = |v: &Value| v.as_str().filter(|i| valid_partner_id(i)).map(str::to_string);
+    let mut answer = PartnerAnswer::default();
     for p in resp.get("partners").and_then(Value::as_array).into_iter().flatten() {
-        if let (Some(n), Some(id)) = (p.get("name").and_then(Value::as_str), p.get("partner_id").and_then(Value::as_str)) {
-            if !n.is_empty() && valid_partner_id(id) {
-                m.insert(n.to_string(), id.to_string());
-            }
+        let Some(got) = p.get("partner_id").and_then(id) else { continue };
+        if let Some(old) = p.get("replaced").and_then(id) {
+            answer.replaced.push((old, got.clone()));
         }
+        answer.accepted.push(got);
     }
-    m
+    answer.refused = resp.get("refused").and_then(Value::as_array).into_iter().flatten().filter_map(id).collect();
+    answer
 }
 
 #[cfg(test)]
@@ -1100,33 +1119,35 @@ mod tests {
     fn 夥伴同步的請求內容_名字_session_引擎_不含節點_asn_視窗不重複() {
         let a = Window::claude("T-甲", None, "", 1, 0, Some("sess-0001-aaaa".into()));
         let b = Window::claude("T-乙", None, "", 2, 0, None);
-        let body = partner_body(&[a.clone(), b.clone()], Some("T-ASN"));
+        let mut known = a.clone();
+        known.partner_id = Some("p_0123456789abcdef0123".into());
+        let body = partner_body(&[known, b.clone()], Some(("T-ASN", Some("p_ffeeddccbbaa99887766"))));
         assert_eq!(body, json!({"windows": [
-            {"name":"T-甲","engine":"claude","session_id":"sess-0001-aaaa"},
+            {"name":"T-甲","engine":"claude","session_id":"sess-0001-aaaa","partner_id":"p_0123456789abcdef0123"},
             {"name":"T-乙","engine":"claude"},
-            {"name":"T-ASN","engine":"asn"},
+            {"name":"T-ASN","engine":"asn","partner_id":"p_ffeeddccbbaa99887766"},
         ]}));
         assert!(body.get("node").is_none());
-        assert_eq!(partner_body(&[a, b], Some("T-乙"))["windows"].as_array().unwrap().len(), 2);
+        assert_eq!(partner_body(&[a, b], Some(("T-乙", None)))["windows"].as_array().unwrap().len(), 2);
         assert_eq!(partner_body(&[], None), json!({"windows": []}));
     }
 
     #[test]
-    fn 夥伴同步的回應_只收格式正確的夥伴_id() {
-        let ok = format!("p_{}", "0123456789abcdef0123");
+    fn 夥伴同步的回應_只收格式正確的代號_併掉的與不收的分開() {
+        let (ok, old, no) = ("p_0123456789abcdef0123", "p_ffeeddccbbaa99887766", "p_00112233445566778899");
         let r = json!({"ok": true, "partners": [
             {"name":"T-甲","partner_id": ok},
+            {"name":"T-乙","partner_id": no, "replaced": old},
             {"name":"T-壞1","partner_id":"p_XYZ"},
-            {"name":"T-壞2","partner_id":"q_0123456789abcdef0123"},
-            {"name":"","partner_id": ok},
-            {"partner_id": ok},
+            {"name":"T-壞2","partner_id":"q_0123456789abcdef0123", "replaced": old},
             "x",
-        ]});
-        let m = parse_partners(&r);
-        assert_eq!(m.len(), 1);
-        assert_eq!(m.get("T-甲").map(String::as_str), Some(ok.as_str()));
-        assert!(parse_partners(&json!({"ok": true})).is_empty());
-        assert!(valid_partner_id(&ok) && !valid_partner_id("p_0123456789ABCDEF0123") && !valid_partner_id("p_0123"));
+        ], "refused": [old, "p_XYZ", 7]});
+        let a = parse_partner_answer(&r);
+        assert_eq!(a.accepted, [ok, no]);
+        assert_eq!(a.replaced, [(old.to_string(), no.to_string())]);
+        assert_eq!(a.refused, [old]);
+        assert_eq!(parse_partner_answer(&json!({"ok": true})), PartnerAnswer::default());
+        assert!(valid_partner_id(ok) && !valid_partner_id("p_0123456789ABCDEF0123") && !valid_partner_id("p_0123"));
     }
 
     #[test]

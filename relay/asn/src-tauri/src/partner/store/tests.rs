@@ -47,7 +47,7 @@ fn directory_file(work: &Path) -> PathBuf {
 
 fn write_old(work: &Path) {
     let body = json!({ "version": 1, "sessions": { S1: { "partner_id": OLD, "seen": 1_000 } } });
-    std::fs::write(work.join(PARTNER_SESSIONS_FILE), body.to_string()).unwrap();
+    std::fs::write(work.join(OLD_SESSIONS_FILE), body.to_string()).unwrap();
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn _2479_store_沒有目錄檔接舊對照檔的號_有了就不再看舊檔() {
     assert!(b.load(work.path(), 2_000).is_empty());
     assert_eq!(b.save(work.path(), 2_000), None);
     assert!(directory_file(work.path()).exists(), "接到的號要存下來");
-    std::fs::remove_file(work.path().join(PARTNER_SESSIONS_FILE)).unwrap();
+    std::fs::remove_file(work.path().join(OLD_SESSIONS_FILE)).unwrap();
     let again = Bridge::new();
     assert!(again.load(work.path(), 3_000).is_empty());
     assert_eq!(again.go(3_000, by_session()).map(|p| p.to_string()), Some(OLD.to_string()));
@@ -131,7 +131,7 @@ fn block(path: &Path) {
 
 #[test]
 fn _2479_store_暫時讀不到不發代號_讀到了照檔裡的號() {
-    for file in [PARTNER_DIRECTORY_FILE, PARTNER_SESSIONS_FILE] {
+    for file in [PARTNER_DIRECTORY_FILE, OLD_SESSIONS_FILE] {
         let work = tempfile::tempdir().unwrap();
         block(&work.path().join(file));
         let b = Bridge::new();
@@ -190,3 +190,66 @@ fn _2479_store_舊世代讀寫都不動() {
     assert_eq!(b.save(work.path(), 10), None);
     assert!(!directory_file(work.path()).exists());
 }
+
+#[test]
+fn _2479_store_舊對照檔_壞筆略過_過期不接_版本不認得不接() {
+    let work = tempfile::tempdir().unwrap();
+    let now = KEEP_MS + 1_000;
+    let body = json!({ "version": 1, "sessions": {
+        S1: { "partner_id": OLD, "seen": now },
+        "sess-0002": { "partner_id": OLD, "seen": 1 },
+        "短": { "partner_id": OLD, "seen": now },
+        "sess-0003": { "partner_id": "小華", "seen": now }
+    } });
+    std::fs::write(work.path().join(OLD_SESSIONS_FILE), body.to_string()).unwrap();
+    let b = Bridge::new();
+    assert_eq!(b.load(work.path(), now), [(OLD_SESSIONS_FILE, LoadNote::SkippedEntries(2))]);
+    assert_eq!(b.d.read().sessions.len(), 1);
+    for (text, note) in [("{ 壞", LoadNote::Bad), (r#"{"version":9,"sessions":{}}"#, LoadNote::UnknownVersion(9))] {
+        let work = tempfile::tempdir().unwrap();
+        std::fs::write(work.path().join(OLD_SESSIONS_FILE), text).unwrap();
+        let b = Bridge::new();
+        assert_eq!(b.load(work.path(), now), [(OLD_SESSIONS_FILE, note)]);
+        assert!(b.go(now, by_session()).is_some(), "舊檔不能用不擋發號");
+        assert_eq!(std::fs::read_to_string(work.path().join(OLD_SESSIONS_FILE)).unwrap(), text, "舊檔只讀不寫");
+    }
+}
+
+#[test]
+fn _2479_store_後台收下過_重開還記得_接舊號也算() {
+    let work = tempfile::tempdir().unwrap();
+    write_old(work.path());
+    let b = Bridge::new();
+    b.load(work.path(), 2_000);
+    let old: PartnerId = OLD.parse().unwrap();
+    assert!(b.d.confirmed(&old), "舊檔裡的編號是後台給過的");
+    let fresh = b.go(2_000, Observation { process: Some(ProcRef(9, 90_000)), ..obs() }).unwrap();
+    assert!(!b.d.confirmed(&fresh));
+    assert!(b.d.confirm(&b.token, b.gen, std::slice::from_ref(&fresh)));
+    b.save(work.path(), 3_000);
+    let again = Bridge::new();
+    again.load(work.path(), 4_000);
+    assert!(again.d.confirmed(&old) && again.d.confirmed(&fresh));
+}
+
+#[test]
+fn _2479_store_換號與重發_列對話穩定鍵一起搬() {
+    let work = tempfile::tempdir().unwrap();
+    let b = Bridge::new();
+    b.load(work.path(), 10);
+    let window = || Observation { session: by_session().session, process: Some(ProcRef(9, 90_000)), worker_id: Some("w".into()), ..obs() };
+    let first = b.go(10, window()).unwrap();
+    b.d.confirm(&b.token, b.gen, std::slice::from_ref(&first));
+    let target: PartnerId = OLD.parse().unwrap();
+    assert!(b.d.rekey(&b.token, b.gen, &first, &target));
+    assert!(b.d.get(&first).is_none() && !b.d.confirmed(&first));
+    assert_eq!(b.d.get(&target).and_then(|p| p.process), Some(ProcRef(9, 90_000)));
+    assert_eq!(b.go(20, window()), Some(target.clone()));
+    assert_eq!(b.go(30, by_session()), Some(target.clone()));
+    let fresh = b.d.reissue(&b.token, b.gen, &target).unwrap();
+    assert!(![&target, &first].contains(&&fresh), "重發的是沒用過的");
+    assert_eq!(b.go(40, window()), Some(fresh.clone()));
+    assert_eq!(b.d.reissue(&b.token, b.gen, &target), None, "目錄裡沒有的不重發");
+    assert!(!b.d.rekey(&b.token, b.gen + 1, &fresh, &target), "舊世代不能換");
+}
+

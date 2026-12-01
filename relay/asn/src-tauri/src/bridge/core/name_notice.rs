@@ -2,8 +2,8 @@
 //! 1. 開著時被改成不合 ASN 命名規則的名字：當下講一次白話（這張還不改搬名字的行為，各表照舊）；
 //! 2. 改名後終端清單沒跟上（`Relabel::Rejected`）：把原因講一次。
 //!
-//! 3. 「名字太長又沒有舊名」（#2544，#2509 當初拿掉的那一種）：要先有持久保存的「對話編號 → 夥伴編號」對照（#2525 `partner::sessions`）
-//!    才判斷得出後台是不是從沒認得這段對話；不傳一個後台認得的夥伴會讓它被當成離開。所以只有「後台從沒認得」的那一筆在上傳前扣下
+//! 3. 「名字太長又沒有舊名」（#2544，#2509 當初拿掉的那一種）：要先知道後台收下過這一位沒有（夥伴目錄記著，#2479）
+//!    才判斷得出後台是不是從沒認得他；不傳一個後台認得的夥伴會讓它被當成離開。所以只有「後台從沒認得」的那一筆在上傳前扣下
 //!    （判斷在 `name_gate::withhold_from_roster`），其餘照傳；後台認得過的超長名字照傳，由後台丟掉並回 `dropped`，走 `roster_notice` 的通知。
 //!    存檔讀不到或壞檔時不猜，一律照傳。
 //!
@@ -34,7 +34,8 @@ impl Core {
         for w in self.claude_roster.iter().filter(|w| w.engine == "claude") {
             let Some(sid) = w.session_id.as_deref() else { continue };
             let good = self.prior_good(w.pid, created(w.pid), Some(sid));
-            if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.partner_store.backend_knew(sid)) {
+            let id = self.roster.iter().find(|r| r.session_id.as_deref() == Some(sid)).and_then(|r| r.partner_id.as_deref());
+            if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.identity.backend_knew(id)) {
                 out.insert(self.effective_of_raw(&w.name));
             }
         }

@@ -1,7 +1,7 @@
 //! #2479 C1b：清理、事件，與原始碼守門。
 use super::*;
 use crate::partner::id::{DisplayName, RawName};
-use crate::partner::sessions::{PartnerStore, KEEP_MS, MAX_SESSIONS};
+use crate::partner::directory::{KEEP_MS, MAX_SESSIONS};
 
 /// 直接放一列離線的（帶一把程序鍵，才不會被當成無鍵列）
 fn put_offline(st: &mut State, id: &PartnerId, pid: u32, last_seen: u64) {
@@ -86,23 +86,12 @@ fn _2479_c1_每位五十段上限_丟最舊並記事件() {
     assert!(dir.owner("sess-a-0003").is_some());
     assert!(dir.owner("sess-b-0000").is_some(), "沒超過的那位一段不少，即使比較舊");
     assert_eq!(dir.notes(), [DirectoryNote::Dropped(p(1), 3)]);
-    // 舊對照檔那一份同樣每位最多 50 段
-    let mut store = PartnerStore::default();
-    let (one, two) = (p(1).to_string(), p(2).to_string());
-    store.record("sess-other-01", &two, 1);
-    for i in 0..53u64 {
-        store.record(&format!("sess-a-{i:04}"), &one, 1_000 + i);
-    }
-    assert_eq!(store.sessions_of(&one).len(), 50);
-    assert_eq!(store.get("sess-a-0002"), None);
-    assert!(store.get("sess-a-0003").is_some());
-    assert_eq!(store.sessions_of(&two), ["sess-other-01"]);
 }
 
 #[test]
 fn _2479_c1_ingest_不寫任何檔() {
     let banned = ["fs::", "File::", "OpenOptions", "atomic::", "save_if_dirty", "::load(", "retry_load"];
-    let control = source(include_str!("../../sessions.rs"));
+    let control = source(include_str!("../../store.rs"));
     assert!(control.contains("fs::") && control.contains("atomic::") && control.contains("save_if_dirty"), "前提：這些字樣抓得到讀寫檔");
     for file in [include_str!("../../bind.rs"), include_str!("../settle.rs"), include_str!("../notes.rs"), include_str!("../../directory.rs")] {
         let text = source(file);

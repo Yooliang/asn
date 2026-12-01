@@ -39,7 +39,7 @@ impl Core {
         match self.relay.list().await {
             Ok(v) => {
                 self.archive_warned = false;
-                if let Some(set) = known::archived_among(&v, &self.cfg.node, &self.partners, &names)
+                if let Some(set) = known::archived_among(&v, &self.cfg.node, &self.partner_names(), &names)
                 {
                     self.known.set_archived(set);
                     self.save_known_now(now);

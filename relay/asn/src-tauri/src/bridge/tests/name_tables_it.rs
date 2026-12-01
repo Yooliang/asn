@@ -93,7 +93,7 @@ async fn h1_b1_不合規改成合規_各表從_asn_名搬到新名() {
     assert_eq!(t.last_requester, ["T-乙"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-乙:Waiting", "T-甲:Forwarding"], "等回覆的信改收件名；轉交中的不動：{t:?}");
     assert!(!t.seen_run.contains(&"T-甲".to_string()), "{t:?}");
-    assert!(t.missing.is_empty() && t.awaiting.is_empty() && t.partners.is_empty(), "{t:?}");
+    assert!(t.missing.is_empty() && t.awaiting.is_empty(), "{t:?}");
 }
 
 /// 合規的 T-丙 改成不合規的名字、沒有別的舊名：ASN 用的名字沿用 T-丙，沒變 → 各表不搬；終端標題也不動（H2：ASN 名沒變就不呼叫）

@@ -37,13 +37,10 @@ async fn rig_ps(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], known_sids
     }
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
-    let store_file = work.path().join(crate::partner::sessions::PARTNER_SESSIONS_FILE);
+    let store_file = work.path().join(crate::partner::store::OLD_SESSIONS_FILE);
     if !known_sids.is_empty() {
-        let mut ps = crate::partner::sessions::PartnerStore::default();
-        for sid in known_sids {
-            assert!(ps.record(sid, PID_B, T0), "前提：存檔收得下這筆");
-        }
-        assert!(ps.save_if_dirty(&store_file, T0).is_none());
+        let entries: serde_json::Map<String, Value> = known_sids.iter().map(|sid| (sid.to_string(), json!({ "partner_id": PID_B, "seen": T0 }))).collect();
+        std::fs::write(&store_file, json!({ "version": 1, "sessions": entries }).to_string()).unwrap();
     }
     if let Some(t) = store_text {
         std::fs::write(&store_file, t).unwrap();

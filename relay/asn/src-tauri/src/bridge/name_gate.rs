@@ -70,7 +70,7 @@ pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
 /// 名單上傳前，這個視窗這一筆要不要先扣下不傳（#2544）。三個條件同時成立才扣：
 /// ①現名超過後台名字上限（`roster::ROSTER_NAME_MAX`）；②沒有合規的舊名可用（[`effective`] 判成「待改」且不是沿用舊名）；
 /// ③後台從沒認得這段對話（`backend_knew == Some(false)`）。
-/// `backend_knew` 是 None（存檔讀不到、壞檔、沒有對話編號）就不猜，照傳；後台認得過的照傳，交給後台只丟那一筆（#2500），免得被當成離開。
+/// `backend_knew` 是 None（這次啟動還沒同步成功過、沒有代號或對話編號）就不猜，照傳；後台認得過的照傳，交給後台只丟那一筆（#2500），免得被當成離開。
 /// 純函式，判斷只有這一份，名單上傳與通知都問它
 pub fn withhold_from_roster(raw: &str, last_good: Option<&str>, backend_knew: Option<bool>) -> bool {
     if backend_knew != Some(false) || raw.chars().count() <= super::roster::ROSTER_NAME_MAX {

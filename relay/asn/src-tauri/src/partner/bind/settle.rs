@@ -1,9 +1,8 @@
 //! 認完之後落地（#2479 C1b）：每把鍵只掛一列、寫列與對話對應、記事件、清對話與列。
 use super::{order_key, DirectoryNote, Round, Settle, BY_SUCCESSOR, MINTED};
-use crate::partner::directory::{same_proc_ref, Row, State, PROC_TOLERANCE_MS};
+use crate::partner::directory::{same_proc_ref, Row, State, KEEP_MS, MAX_SESSIONS, PER_PARTNER, PROC_TOLERANCE_MS};
 use crate::partner::id::{DisplayName, PartnerId, RawName, SessionId};
 use crate::partner::record::{Engine, Observation, Partner, Presence};
-use crate::partner::sessions::{KEEP_MS, MAX_SESSIONS, PER_PARTNER};
 use std::collections::{HashMap, HashSet};
 
 impl Settle for State {
@@ -198,5 +197,9 @@ impl State {
             self.workers.remove(&key);
         }
         self.rows.retain(|id, _| !gone.contains(id));
+        // 沒有列也沒有對話指著的，不必再記後台收下過
+        let rows = &self.rows;
+        let talking: HashSet<&PartnerId> = self.sessions.values().map(|(p, _)| p).collect();
+        self.confirmed.retain(|id| rows.contains_key(id) || talking.contains(id));
     }
 }

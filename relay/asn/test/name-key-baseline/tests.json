@@ -48,7 +48,6 @@
    "relay/asn/src-tauri/src/bridge/tests/engines_it.rs": 18,
    "relay/asn/src-tauri/src/bridge/tests/gate_it.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests/name_tables_it.rs": 3,
-   "relay/asn/src-tauri/src/bridge/tests/partner_store_it.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests/pi_it.rs": 2,
    "relay/asn/src-tauri/src/bridge/tests/quota_it.rs": 5,
    "relay/asn/src-tauri/src/bridge/tests/rename_it.rs": 2,
@@ -154,7 +153,6 @@
    "relay/asn/src-tauri/src/bridge/partner_ops/tests.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests/name_tables_it.rs": 14,
    "relay/asn/src-tauri/src/launch/auto_resume.rs": 2,
-   "relay/asn/src-tauri/src/partner/sessions/tests.rs": 2,
    "relay/asn/test/foundation-list.test.mjs": 1
   },
   "R4": {
@@ -212,7 +210,6 @@
    "relay/asn/src-tauri/src/bridge/tests/engines_it.rs": 10,
    "relay/asn/src-tauri/src/bridge/tests/name_gate_it.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests/name_tables_it.rs": 3,
-   "relay/asn/src-tauri/src/bridge/tests/partner_store_it.rs": 2,
    "relay/asn/src-tauri/src/bridge/tests/quota_it.rs": 2,
    "relay/asn/src-tauri/src/bridge/tests/rename_it.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests/rooms_launch.rs": 7,
@@ -250,7 +247,6 @@
    "relay/asn/src-tauri/src/launch/term_crash_exit_tests.rs": 1,
    "relay/asn/src-tauri/src/launch/watch_ledger.rs": 3,
    "relay/asn/src-tauri/src/launch/win_term.rs": 1,
-   "relay/asn/src-tauri/src/partner/sessions/tests.rs": 1,
    "relay/asn/src-tauri/src/perm_remote.rs": 2,
    "relay/asn/src-tauri/src/self_windows.rs": 1,
    "relay/asn/src-tauri/src/settings/atomic.rs": 1,

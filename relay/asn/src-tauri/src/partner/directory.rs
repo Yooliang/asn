@@ -28,6 +28,13 @@ pub(super) fn same_proc_ref(a: ProcRef, b: ProcRef, tolerance_ms: u64) -> bool {
     a.0 == b.0 && a.1.abs_diff(b.1) <= tolerance_ms
 }
 
+/// 離線的列與對話最久留多久（毫秒，180 天，不短於後台）
+pub const KEEP_MS: u64 = 180 * 24 * 3_600_000;
+/// 對話紀錄與離線列各最多幾筆
+pub const MAX_SESSIONS: usize = 5000;
+/// 同一位最多留幾段對話
+pub(super) const PER_PARTNER: usize = 50;
+
 /// 目錄裡的一列
 pub(super) struct Row {
     pub(super) partner: Partner,
@@ -47,6 +54,9 @@ pub(super) struct State {
     /// 引擎自己的穩定鍵（引擎, worker_id）→ 代號
     #[cfg(desktop)]
     pub(super) workers: HashMap<(super::record::Engine, String), PartnerId>,
+    /// 後台收下過的那幾位
+    #[cfg(desktop)]
+    pub(super) confirmed: std::collections::HashSet<PartnerId>,
     /// 還沒用掉的接替宣告：（認哪個視窗, 接哪一位, 期限）
     #[cfg(desktop)]
     pub(super) successors: Vec<(super::bind::SuccessorKey, PartnerId, u64)>,
@@ -150,6 +160,12 @@ impl PartnerDirectory {
             return None;
         }
         Some(first)
+    }
+
+    /// 後台收下過這一位（本次或以前）
+    #[cfg(desktop)]
+    pub fn confirmed(&self, id: &PartnerId) -> bool {
+        self.read().confirmed.contains(id)
     }
 
     /// 送進視窗用的現名（離線的夥伴回最後一次看到的）

@@ -46,14 +46,13 @@ mod roster_notice;
 pub mod sys_alert;
 mod name_notice;
 mod names;
+mod identity;
 mod partner_round;
 mod shared_names;
 pub use shared_names::SharedNames;
 
 /// 夥伴目錄（`crate::partner`）的寫入權杖（#2479）：欄位私有，只有 `bridge::core`（含子模組）建得出來；
-/// 建目錄、之後寫目錄（`ingest`）都要拿它的參考。刻意不 derive：複製不了，也沒有預設值
-// 還沒人建它：接上之後拿掉這一行
-#[allow(dead_code)]
+/// 建目錄、寫目錄都要拿它的參考。刻意不 derive：複製不了，也沒有預設值
 pub struct DirectoryToken(());
 
 /// 後台節點信箱一次最多回幾封（與 asn_relay_inbox 的 limit 一致）
@@ -453,11 +452,8 @@ pub struct Core {
     /// 名單顯示開關（正式值固定來自 `name_gate::display_effective`，測試可注入）；關著時 `name_map` 是空的
     show_effective: bool,
     corr: CorrLog,
-    /// 視窗名 → 夥伴 ID（#109；每次回報名單時向後端對一次，只放記憶體）
-    partners: BTreeMap<String, String>,
-    /// 對話編號 → 夥伴編號（#2479 步驟 0）：持久保存，重開還在；partner_sync 成功時記、名單上的視窗從這裡補夥伴編號。
-    /// 既有以名字為鍵的 `partners` 行為不動，這張只多存一份可靠的對照
-    partner_store: crate::partner::sessions::PartnerStore,
+    /// 夥伴目錄（#2479）：誰是誰、代號是什麼，只問它
+    identity: identity::Identity,
     /// 後台還沒支援夥伴 ID（只有 404；400 是這一批被擋，不算不支援，#2505）：靜默停止，直到下次啟動
     partner_off: bool,
     partner_warned: bool,
@@ -700,7 +696,7 @@ impl Core {
             cfg, relay, sink, parser: Parser::new(nonce), log, alive, created: Arc::new(crate::heartbeat::process_started_ms), claude_check: Self::default_claude_check(), elevated_check: crate::launch::integrity::real_checker(), awaiting_src: crate::launch::awaiting::real_source(), sync_dup_told: HashSet::new(), now, roster: vec![], roster_ok: false, roster_warned: false, roster_dropped_told: HashSet::new(), roster_withheld_told: HashSet::new(), roster_clip_told: HashSet::new(), name_rule_told: HashSet::new(), relabel_told: Default::default(),roster_health: Arc::default(), sys_alert: Default::default(), roster_fail_since: None, roster_fail_told: false, seen: HashSet::new(), pending: vec![],
             last_requester: BTreeMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_gen: 0, name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
-            partners: BTreeMap::new(), partner_store: Default::default(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
+            identity: identity::Identity::new(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: BTreeMap::new(), dup_held: HashMap::new(),
             wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull: HashSet::new(), self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names),
         };
         c.restore();
@@ -716,7 +712,7 @@ impl Core {
         c.up_report_lost();
         c.started_at = now;
         c.known = super::known::Known::load(&c.cfg.work_dir.join(super::known::KNOWN_FILE), now);
-        c.load_partner_store(now);
+        c.load_directory(now);
         c.wait_alerts = super::wait_alert::WaitAlerts::load(&c.cfg.work_dir.join(super::wait_alert::WAIT_FILE), now);
         c.login_alerts = super::login_alert::LoginAlerts::load(&c.cfg.work_dir.join(super::login_alert::LOGIN_FILE), now);
         super::forward_gate::prune_files(&c.cfg.work_dir, None);   // 上次留下的內文檔與已套用紀錄不再有用
@@ -1462,11 +1458,15 @@ impl Core {
             roster::mark_unknown_status(&mut list);
         }
         self.self_pull = list.iter().filter(|w| w.is_self_pull()).map(|w| w.name.clone()).collect();
-        self.partner_store.fill(&mut list);
+        let asn = self.cfg.report_asn_window.then(|| self.relay.window_name());
+        // 視窗開著、卡在第一次確認畫面還沒進到對話的夥伴：和名單一起交給目錄認人，下面也列成「僅顯示」條目
+        let (awaiting_src, awaiting_now) = (self.awaiting_src.clone(), now);
+        let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
+        self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
+        self.share_partner_names();
         self.roster_ok = true;
         self.note_known_windows(now);
-        let asn = self.cfg.report_asn_window.then(|| self.relay.window_name());
         // 摘要要讀設定檔、偵測 CLI（會開外部程序），放到背景執行緒，不卡住收信的主迴圈
         let (launcher, closed_reason) = match self.launcher.clone() {
             Some(l) => tokio::task::spawn_blocking(move || (l.summary(), l.closed_reason())).await.unwrap_or((Value::Null, None)),
@@ -1480,9 +1480,7 @@ impl Core {
         // 主控台視窗表一輪只列一次（EnumWindows，不接上別人的主控台），名單裡所有有視窗的條目共用
         let (mut procs, snap) = tokio::task::spawn_blocking(move || (super::procscan::scan_system_excluding(&registered), crate::launch::console::window_snapshot())).await.unwrap_or_default();
         roster::apply_hidden(&mut self.roster, &snap);
-        // 視窗開著、卡在第一次確認畫面還沒進到對話的夥伴：列成「僅顯示」條目（不新增狀態值，舊版畫面照舊當灰點）；同一個程序不再列成別的掃描條目
-        let (awaiting_src, awaiting_now) = (self.awaiting_src.clone(), now);
-        let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
+        // 等本人按確認的列成「僅顯示」條目（不新增狀態值，舊版畫面照舊當灰點）；同一個程序不再列成別的掃描條目
         procs.retain(|p| !awaiting.iter().any(|a| a.pids.contains(&p.pid)));
         procs.extend(awaiting.iter().map(crate::launch::awaiting::proc_agent));
         let pi_loaded = self.engines.as_ref().is_some_and(|e| e.has("pi"));
@@ -1566,7 +1564,7 @@ impl Core {
         self.sync_partners(asn.as_deref(), now).await;
     }
 
-    /// 夥伴 ID（#109）：把名字與 session 交給後台判斷是哪位夥伴，回來的 ID 只存記憶體，並讓往來記錄檔頭帶上。
+    /// 夥伴同步（#109、#2479）：回報名單上每一位的代號與對話，後台照收；它說併掉或不收的編號套回目錄。
     /// 後台沒有這個動作（只有 404）就靜默停用、一切照舊；400 與其他失敗只記一次 log，下一輪再試（#2505）。
     /// 後台只丟名字有問題的那一筆、其餘照收，回應帶 dropped 時記一行 log。
     async fn sync_partners(&mut self, asn: Option<&str>, now: u64) {
@@ -1574,17 +1572,14 @@ impl Core {
             return;
         }
         self.note_sync_dups();
-        match self.relay.api("partner_sync", Some(roster::partner_body(&self.roster, asn))).await {
+        let own = self.asn_partner_id();
+        match self.relay.api("partner_sync", Some(roster::partner_body(&self.roster, asn.map(|n| (n, own.as_deref()))))).await {
             Ok(v) => {
                 self.partner_warned = false;
                 self.note_partner_ok();
                 self.note_partner_dropped(roster::parse_dropped(&v));
-                self.partners = roster::parse_partners(&v);
-                self.record_partner_sessions();
-                self.corr.set_partners(self.partners.clone());
-                if let Some(p) = &self.partner_ops {
-                    p.set_partners(self.partners.clone());
-                }
+                self.apply_partner_answer(roster::parse_partner_answer(&v), now);
+                self.share_partner_names();
             }
             Err(e) if crate::relay::partner_sync_unsupported(&e) => {
                 self.partner_off = true;
@@ -1599,44 +1594,6 @@ impl Core {
                 // 不只記一次 log：連續失敗滿 30 分鐘再講一次並出畫面橫幅（#2559）
                 self.note_partner_fail(&e, now);
             }
-        }
-    }
-
-    /// 啟動時讀「對話編號 → 夥伴編號」的存檔；讀不到或壞檔當作沒有，只記 log，不影響收信
-    fn load_partner_store(&mut self, now: u64) {
-        use crate::partner::sessions::{PartnerStore, PARTNER_SESSIONS_FILE};
-        let (store, note) = PartnerStore::load(&self.cfg.work_dir.join(PARTNER_SESSIONS_FILE), now);
-        self.partner_store = store;
-        self.log_partner_store_note(note);
-    }
-
-    fn log_partner_store_note(&mut self, note: Option<crate::partner::sessions::LoadNote>) {
-        use crate::partner::sessions::LoadNote;
-        match note {
-            None => {}
-            Some(LoadNote::Bad) => self.log.line("partner store unreadable: starting empty"),
-            Some(LoadNote::UnknownVersion(v)) => self.log.line(&format!("partner store has unknown version {v}: not used, not overwritten")),
-            Some(LoadNote::SkippedEntries(n)) => self.log.line(&format!("partner store: skipped {n} malformed entr(ies)")),
-            Some(LoadNote::Unreadable(e)) => self.log.line(&format!("partner store temporarily unreadable ({e}): memory only, not overwriting, will retry")),
-        }
-    }
-
-    /// partner_sync 成功之後：把這一輪「視窗的對話編號 → 後台給的夥伴編號」記進存檔，並把夥伴編號補到目前名單上。
-    /// 寫檔失敗只記一次 log（夥伴編號仍在記憶體裡可用）
-    fn record_partner_sessions(&mut self) {
-        let now = self.now;
-        let retried = self.partner_store.retry_load(&self.cfg.work_dir.join(crate::partner::sessions::PARTNER_SESSIONS_FILE), now);
-        self.log_partner_store_note(retried);
-        self.partner_store.mark_synced(); // 這一輪同步成功了：存檔從現在起可以拿來判斷後台認得過沒有（#2544）
-        for (sid, pid) in crate::partner::sessions::pairs_from(&self.roster, &self.partners) {
-            if let Some(old) = self.partner_store.get(&sid).filter(|o| *o != pid) {
-                self.log.line(&format!("partner store: backend re-assigned a session ({old} -> {pid})"));
-            }
-            self.partner_store.record(&sid, &pid, now);
-        }
-        self.partner_store.fill(&mut self.roster);
-        if let Some(e) = self.partner_store.save_if_dirty(&self.cfg.work_dir.join(crate::partner::sessions::PARTNER_SESSIONS_FILE), now) {
-            self.log.line(&format!("partner store save failed: {e} (kept in memory)"));
         }
     }
 
@@ -1670,9 +1627,13 @@ impl Core {
         }
     }
 
-    /// 目前視窗名對應的夥伴 ID（後台還沒回、或不支援就是 None）
-    pub fn partner_id(&self, name: &str) -> Option<&str> {
-        self.partners.get(name).map(String::as_str)
+    /// 往來記錄、遠端操作、已封存查詢還以名字查代號（#2479 後面的階段改掉）：照目前的名單現算，不另外存
+    pub(super) fn partner_names(&self) -> BTreeMap<String, String> {
+        let mut names = BTreeMap::from_iter(self.roster.iter().filter_map(|w| Some((w.name.clone(), w.partner_id.clone()?))));
+        if let (true, Some(id)) = (self.cfg.report_asn_window, self.asn_partner_id()) {
+            names.entry(self.relay.window_name()).or_insert(id);
+        }
+        names
     }
 
     // ---- 收信 ----

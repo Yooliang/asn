@@ -254,8 +254,6 @@ impl Core {
             let t = self.active.get(new).copied().unwrap_or(0).max(a);
             self.active.insert(new.to_string(), t);
         }
-        // 清：名字對夥伴編號的對照每次回報名單向後台重對（本輪回報後就是新名）；舊名鍵不留，免得回報失敗時舊名指著這個視窗
-        self.partners.remove(old);
         // 搬：誰最後寄信給這個視窗（回信、催回信要找得到）
         if let Some(r) = self.last_requester.remove(old) {
             self.last_requester.insert(new.to_string(), r);
@@ -306,7 +304,6 @@ pub(in crate::bridge) struct NameTables {
     pub mux_exited: Vec<String>,
     pub probed: Vec<String>,
     pub active: Vec<String>,
-    pub partners: Vec<String>,
     pub last_requester: Vec<String>,
     pub pending_targets: Vec<String>,
 }
@@ -331,7 +328,6 @@ impl Core {
         self.mux_exited.insert(name.to_string());
         self.probed.insert(name.to_string(), (5000, true, vec!["--permission-mode".into()]));
         self.active.insert(name.to_string(), now);
-        self.partners.insert(name.to_string(), "p_aaaaaaaaaaaaaaaaaaaa".into());
         self.last_requester.insert(name.to_string(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "m1".into(), t: now });
         let mut p = Pending::new("00000000-0000-0000-0000-0000000000bb", "W", "W-政策", name, now, false);
         p.state = State::Waiting;
@@ -365,7 +361,6 @@ impl Core {
             mux_exited: sorted(self.mux_exited.iter().cloned().collect()),
             probed: sorted(self.probed.keys().cloned().collect()),
             active: sorted(self.active.keys().cloned().collect()),
-            partners: sorted(self.partners.keys().cloned().collect()),
             last_requester: sorted(self.last_requester.keys().cloned().collect()),
             pending_targets: sorted(self.pending.iter().map(|p| format!("{}:{:?}", p.target, p.state)).collect()),
         }

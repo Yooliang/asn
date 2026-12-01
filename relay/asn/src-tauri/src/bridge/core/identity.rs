@@ -1,0 +1,143 @@
+//! 夥伴代號接到橋上（#2479）：每輪名單讀完交給夥伴目錄認人，名單上的視窗帶代號；後台對代號的答覆在這裡套回目錄。
+//! 寫目錄只有這裡（權杖只有 `bridge::core` 建得出來）。
+use super::*;
+use crate::launch::awaiting::Awaiting;
+use crate::partner::directory::PartnerDirectory;
+use crate::partner::id::{PartnerId, SourceName};
+use crate::partner::record::{Engine, Observation, Presence, ProcRef};
+use crate::partner::store::LoadNote;
+
+/// 橋手上的夥伴目錄
+pub(super) struct Identity {
+    directory: PartnerDirectory,
+    token: DirectoryToken,
+    gen: u64,
+    /// ASN 自己的視窗的代號（它不在名單裡，另外記）
+    asn: Option<PartnerId>,
+    /// 這次啟動以來夥伴同步成功過：在這之前「後台沒收下過」不算數（#2544）
+    synced: bool,
+    /// 讀存檔時有壞檔、版本不認得或略過的筆：收下過的紀錄可能不完整，同樣不下結論
+    doubtful: bool,
+}
+
+impl Identity {
+    /// 建目錄、領世代（存檔由第一次 [`Core::load_directory`] 讀）
+    pub(super) fn new() -> Identity {
+        let token = DirectoryToken(());
+        let directory = PartnerDirectory::new(&token);
+        let gen = directory.claim_generation(&token);
+        Identity { directory, token, gen, asn: None, synced: false, doubtful: false }
+    }
+
+    /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
+    pub(super) fn backend_knew(&self, id: Option<&str>) -> Option<bool> {
+        let id = id?.parse::<PartnerId>().ok()?;
+        (self.synced && !self.doubtful).then(|| self.directory.confirmed(&id))
+    }
+}
+
+impl Core {
+    /// 讀目錄存檔（本次啟動讀成之後就不再讀）；要記的事寫進 log
+    pub(super) fn load_directory(&mut self, now: u64) {
+        let identity = &mut self.identity;
+        for (file, note) in identity.directory.load(&identity.token, identity.gen, &self.cfg.work_dir, now) {
+            identity.doubtful |= !matches!(note, LoadNote::Unreadable(_));
+            self.log.line(&match note {
+                LoadNote::Bad => format!("{file} unreadable: not used"),
+                LoadNote::UnknownVersion(v) => format!("{file} has unknown version {v}: not used, not overwritten"),
+                LoadNote::SkippedEntries(n) => format!("{file}: skipped {n} malformed entr(ies)"),
+                LoadNote::Unreadable(e) => format!("{file} temporarily unreadable ({e}): will retry"),
+            });
+        }
+    }
+
+    /// 這一輪的名單交給目錄認人，代號填回每個視窗。目錄存檔還沒讀成時視窗沒有代號（下一輪再試）。
+    /// `asn`＝要回報的 ASN 自己視窗名；`awaiting`＝開著、在等本人按確認的視窗
+    pub(super) fn bind_partners(&mut self, list: &mut [Window], asn: Option<&str>, awaiting: &[Awaiting], now: u64) {
+        self.load_directory(now);
+        let created = self.created.clone();
+        let process = |pid: u32| (pid != 0).then(|| created(pid).map(|at| ProcRef(pid, at))).flatten();
+        let mut seen: Vec<Observation> = list.iter().map(|w| partner_round::observe(w, process(w.pid))).collect();
+        // ASN 自己的視窗不在名單裡，自己算一筆（固定的穩定鍵）；回報時要不要送由 `roster::partner_body` 決定
+        if let Some(name) = asn {
+            seen.push(Observation {
+                name: SourceName::from(name.to_string()),
+                engine: Engine("asn".into()),
+                presence: Presence::Online,
+                session: None,
+                process: None,
+                terminal: None,
+                worker_id: Some(partner_round::OWN_WINDOW_WORKER_ID.into()),
+            });
+        }
+        seen.extend(awaiting.iter().map(|a| partner_round::observe_awaiting(a, process(a.root_pid))));
+        let identity = &mut self.identity;
+        let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen, now) else {
+            list.iter_mut().for_each(|w| w.partner_id = None);
+            identity.asn = None;
+            return;
+        };
+        for (w, id) in list.iter_mut().zip(&ids) {
+            w.partner_id = Some(id.to_string());
+        }
+        identity.asn = asn.and_then(|_| ids.get(list.len()).cloned());
+        self.save_directory(now);
+    }
+
+    /// ASN 自己的視窗的代號
+    pub(super) fn asn_partner_id(&self) -> Option<String> {
+        self.identity.asn.as_ref().map(|id| id.to_string())
+    }
+
+    /// 夥伴同步成功之後套用後台的答覆：收下的記起來；併掉的編號換成接班後那一位；不收的換一個新的。名單上的代號跟著換
+    pub(super) fn apply_partner_answer(&mut self, answer: roster::PartnerAnswer, now: u64) {
+        let identity = &mut self.identity;
+        let parse = |s: &str| s.parse::<PartnerId>().ok();
+        identity.synced = true;
+        let mut changed: Vec<(String, String)> = Vec::new();
+        for (from, to) in &answer.replaced {
+            let (Some(a), Some(b)) = (parse(from), parse(to)) else { continue };
+            if identity.directory.rekey(&identity.token, identity.gen, &a, &b) {
+                changed.push((from.clone(), to.clone()));
+            }
+        }
+        for from in &answer.refused {
+            let Some(a) = parse(from) else { continue };
+            if let Some(b) = identity.directory.reissue(&identity.token, identity.gen, &a) {
+                changed.push((from.clone(), b.to_string()));
+            }
+        }
+        let accepted: Vec<PartnerId> = answer.accepted.iter().filter_map(|id| parse(id)).collect();
+        identity.directory.confirm(&identity.token, identity.gen, &accepted);
+        for (from, to) in &changed {
+            for w in self.roster.iter_mut().filter(|w| w.partner_id.as_ref() == Some(from)) {
+                w.partner_id = Some(to.clone());
+            }
+            if identity.asn.as_ref().map(|id| id.to_string()).as_ref() == Some(from) {
+                identity.asn = parse(to);
+            }
+        }
+        self.save_directory(now);
+    }
+
+    /// 名單認完人之後交給往來記錄與遠端操作（它們還以名字查代號）
+    pub(super) fn share_partner_names(&self) {
+        let names = self.partner_names();
+        self.corr.set_partners(names.clone());
+        if let Some(p) = &self.partner_ops {
+            p.set_partners(names);
+        }
+    }
+
+    /// 橋裡的狀態表與目錄裡的事件、寫檔
+    fn save_directory(&mut self, now: u64) {
+        let identity = &self.identity;
+        for note in identity.directory.take_notes(&identity.token) {
+            self.log.line(&note.to_string());
+        }
+        if let Some(e) = identity.directory.save_if_dirty(&identity.token, identity.gen, &self.cfg.work_dir, now) {
+            self.log.line(&format!("partner directory save failed: {e} (kept in memory)"));
+        }
+    }
+
+}

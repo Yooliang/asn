@@ -1226,7 +1226,7 @@ async fn codex_名單_有名字且正被開著的視窗_忙碌是最後一個_tu
     // 全程不 resume thread（resume 會讓收發室變成持有者，搶走使用者視窗的佇列）
     assert!(cx.calls().iter().all(|c| c["method"] != "thread/resume"));
     // 夥伴同步帶 thread id 當 session 編號
-    let ps = h.fr.st.lock().unwrap().partner_posts.clone();
+    let ps = without_ids(&h.fr.st.lock().unwrap().partner_posts);
     assert!(ps.last().unwrap()["windows"].as_array().unwrap().contains(&json!({"name":"視窗甲","engine":"codex","session_id":CA})), "{ps:?}");
 }
 

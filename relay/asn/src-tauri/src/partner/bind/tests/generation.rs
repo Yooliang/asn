@@ -57,7 +57,7 @@ fn _2479_c1_世代比對與寫入同一把鎖() {
     let compare = current.find("state.generation != gen").expect("前提：比世代");
     assert!(lock < compare && !current.contains(".read()") && !current.contains("drop("), "{current}");
     assert_eq!(bind.matches("generation != gen").count(), 1);
-    assert_eq!(bind.matches("self.current(gen)").count(), 2, "ingest 與 expect_successor");
+    assert_eq!(bind.matches("self.current(gen)").count(), 5, "ingest、expect_successor、confirm、rekey、reissue");
     let directory = source(include_str!("../../directory.rs"));
     let stop = between(&directory, "pub fn invalidate_generation(", "pub fn new(");
     let lock = stop.find("self.state.write()").expect("前提：停橋拿寫鎖");

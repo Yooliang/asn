@@ -654,7 +654,7 @@ async fn 名單回報_從舊對話接回的手開視窗_算活的_夥伴同步�
     let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
     core.set_created(Arc::new(move |_| Some(st + 600_000)));
     core.refresh_roster(T0).await;
-    let posts = fr.st.lock().unwrap().partner_posts.clone();
+    let posts = without_ids(&fr.st.lock().unwrap().partner_posts);
     assert_eq!(posts, vec![json!({"windows": [{"name": "T-手開", "engine": "claude", "session_id": "sess-hand-0001"}, {"name": "T-ASN", "engine": "asn"}]})]);
     assert!(core.roster.iter().any(|w| w.name == "T-手開" && w.session_id.as_deref() == Some("sess-hand-0001")));
 }
@@ -2379,8 +2379,14 @@ fn 管理器_舊橋活著時不啟動_狀態顯示由舊版負責() {
 
 // ---- 往來記錄（#107）-----------------------------------------------------------------------------
 
+/// 讀這個視窗現在實際寫的那個往來記錄檔（名單上有代號就以代號為檔名，否則用視窗名）
 fn corr_text(h: &H, window: &str) -> String {
-    std::fs::read_to_string(super::corrlog::file_of(&h.core.cfg.handoff_dir, window)).unwrap_or_default()
+    let dir = &h.core.cfg.handoff_dir;
+    let file = match h.core.partner_names().get(window) {
+        Some(id) => super::corrlog::pid_file_of(dir, id),
+        None => super::corrlog::file_of(dir, window),
+    };
+    std::fs::read_to_string(file).unwrap_or_default()
 }
 
 #[tokio::test]
@@ -2391,9 +2397,10 @@ async fn 往來記錄_轉交與回覆都追加_信尾多一行路徑_附件名�
     h.fr.put(mail(1, json!({"body": "請看附件", "attachments": [att]})));
     h.core.pull("test", T0).await;
     let said = h.said();
-    let want = super::corrlog::path_line(&h.core.cfg.handoff_dir, "T-乙");
+    let want = super::corrlog::path_line_of(&super::corrlog::pid_file_of(&h.core.cfg.handoff_dir, &h.core.partner_names()["T-乙"]));
+    let id = h.core.partner_names()["T-乙"].clone();
     assert!(said[0].ends_with(&format!("\n{want}\nMAIL>>>")), "路徑行在內文區塊的最後");
-    assert!(want.starts_with("你與收發室的往來記錄在：") && want.ends_with("T-乙.md（接手前請先讀）"));
+    assert!(want.starts_with("你與收發室的往來記錄在：") && want.ends_with(&format!("{id}.md（接手前請先讀）")));
     worker_ok(&mut h.core, &uid(1), T0 + 10).await;
     h.core.on_worker_line(res(&reply_block("T-乙", "好的，已處理")), T0 + 3_000).await;
     let t = corr_text(&h, "T-乙");
@@ -2422,9 +2429,10 @@ async fn 往來記錄_系統通知不附路徑也不記_轉不出去的信不記
 async fn 往來記錄_視窗代寄新信也記_檔名非法字元換成底線() {
     let mut h = harness(&[("T-乙:丙", "idle")]).await;
     h.core.on_worker_line(res(&reply_block("T-乙:丙", "[RELAY 寄信] to=W/W-政策 reply=no\n順便通知你")), T0).await;
-    let f = h.core.cfg.handoff_dir.join("T-乙_丙.md");
-    let t = std::fs::read_to_string(&f).unwrap();
+    let t = corr_text(&h, "T-乙:丙");
     assert!(t.contains("回覆｜T-乙:丙 → W/W-政策") && t.contains("順便通知你"));
+    let fallback = super::corrlog::file_of(&h.core.cfg.handoff_dir, "T-乙:丙");
+    assert_eq!(fallback.file_name().unwrap().to_string_lossy(), "T-乙_丙.md", "沒有代號時用視窗名當檔名，非法字元換掉");
     assert!(!h.core.cfg.handoff_dir.join("T-乙:丙.md").exists());
 }
 
@@ -2471,6 +2479,21 @@ fn put_session_with_id(dir: &std::path::Path, pid: u32, name: &str, session: &st
     std::fs::write(dir.join(format!("{pid}.json")), json!({"pid": pid, "sessionId": session, "name": name, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1}).to_string()).unwrap();
 }
 
+/// 之前的版本留下的「對話編號 → 夥伴編號」：目錄第一次建檔時照它接號
+fn seed_partner(work: &std::path::Path, session: &str, id: &str) {
+    let body = json!({ "version": 1, "sessions": { session: { "partner_id": id, "seen": T0 } } });
+    std::fs::write(work.join(crate::partner::store::OLD_SESSIONS_FILE), body.to_string()).unwrap();
+}
+
+/// 夥伴同步的請求內容拿掉代號（每次亂數發的），只比其餘欄位
+fn without_ids(posts: &[Value]) -> Vec<Value> {
+    let mut posts = posts.to_vec();
+    for w in posts.iter_mut().filter_map(|p| p["windows"].as_array_mut()).flatten() {
+        w.as_object_mut().map(|o| o.remove("partner_id"));
+    }
+    posts
+}
+
 #[tokio::test]
 async fn 夥伴_id_回報名字與_session_記憶體留_id_往來記錄檔名與檔頭都是夥伴_id_路徑行指向它() {
     let fr = FakeRelay::start();
@@ -2478,13 +2501,15 @@ async fn 夥伴_id_回報名字與_session_記憶體留_id_往來記錄檔名與
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
     put_session_with_id(sessions.path(), 5001, "T-乙", "sess-0001-aaaa");
+    seed_partner(work.path(), "sess-0001-aaaa", PID_B);
     let sink = Arc::new(FakeSink::default());
     let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), T0);
     core.refresh_roster(T0).await;
     let posts = fr.st.lock().unwrap().partner_posts.clone();
-    assert_eq!(posts, vec![json!({"windows": [{"name": "T-乙", "engine": "claude", "session_id": "sess-0001-aaaa"}, {"name": "T-ASN", "engine": "asn"}]})]);
-    assert_eq!(core.partner_id("T-乙"), Some(PID_B));
-    assert_eq!(core.partner_id("沒這個"), None);
+    assert_eq!(posts[0]["windows"][0]["partner_id"], json!(PID_B));
+    assert_eq!(without_ids(&posts), vec![json!({"windows": [{"name": "T-乙", "engine": "claude", "session_id": "sess-0001-aaaa"}, {"name": "T-ASN", "engine": "asn"}]})]);
+    assert_eq!(core.partner_names()["T-乙"], PID_B);
+    assert!(!core.partner_names().contains_key("沒這個"));
     // 轉交一封信後，記錄檔（#153：檔名是夥伴 ID）第一行是檔頭，記錄照常；信上「往來記錄在」指向同一個檔
     fr.put(mail(1, json!({})));
     core.pull("test", T0).await;
@@ -2500,7 +2525,7 @@ async fn 夥伴_id_回報名字與_session_記憶體留_id_往來記錄檔名與
 }
 
 #[tokio::test]
-async fn 夥伴_id_後台不支援_404_靜默停用_只記一次_信與記錄照舊() {
+async fn 夥伴_id_後台不支援_404_靜默停用_只記一次_代號與記錄照有() {
     let fr = FakeRelay::start(); // partner_resp 沒設定＝404
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
@@ -2513,16 +2538,16 @@ async fn 夥伴_id_後台不支援_404_靜默停用_只記一次_信與記錄照
     assert_eq!(core.log.count("partner_sync not supported"), 1);
     assert_eq!(core.log.count("partner_sync failed"), 0);
     assert_eq!(fr.rosters().len(), 3, "名單照常回報");
-    assert_eq!(core.partner_id("T-乙"), None);
+    let id = core.partner_names()["T-乙"].clone(); // 代號不靠後台
     fr.put(mail(1, json!({})));
     core.pull("test", T0 + 10).await;
     worker_ok(&mut core, &uid(1), T0 + 20).await;
-    let t = std::fs::read_to_string(super::corrlog::file_of(&core.cfg.handoff_dir, "T-乙")).unwrap();
-    assert!(t.starts_with('▌') && !t.contains("夥伴 ID"), "沒有 ID 就沒有檔頭：{t}");
+    let t = std::fs::read_to_string(super::corrlog::pid_file_of(&core.cfg.handoff_dir, &id)).unwrap();
+    assert_eq!(t.lines().next().unwrap(), super::corrlog::header_line(&id, "T-乙"));
 }
 
 #[tokio::test]
-async fn 夥伴_id_暫時失敗_500_只記一次_下一輪再試_好了就接上() {
+async fn 夥伴_id_暫時失敗_500_只記一次_下一輪再試_代號不變() {
     let fr = FakeRelay::start();
     fr.st.lock().unwrap().partner_fail = true;
     let work = tempfile::tempdir().unwrap();
@@ -2533,14 +2558,15 @@ async fn 夥伴_id_暫時失敗_500_只記一次_下一輪再試_好了就接上
     core.refresh_roster(T0 + 1).await;
     assert_eq!(fr.st.lock().unwrap().partner_posts.len(), 2);
     assert_eq!(core.log.count("partner_sync failed"), 1);
-    assert_eq!(core.partner_id("T-乙"), None);
+    let id = core.partner_names()["T-乙"].clone(); // 代號不靠後台
     {
         let mut s = fr.st.lock().unwrap();
         s.partner_fail = false;
-        s.partner_resp = Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": PID_B}]}));
+        s.partner_resp = Some(json!({"ok": true, "partners": []}));
     }
     core.refresh_roster(T0 + 2).await;
-    assert_eq!(core.partner_id("T-乙"), Some(PID_B));
+    assert_eq!(core.partner_names()["T-乙"], id);
+    assert_eq!(fr.st.lock().unwrap().partner_posts.len(), 3);
 }
 
 const PARTNER_FAIL_LOG: &str = "partner_sync still failing";
@@ -2655,7 +2681,7 @@ async fn 夥伴_id_畫面按重試_馬上同步一次_連按只觸發一次_做�
 }
 
 #[tokio::test]
-async fn 夥伴_id_後台回_400_不算不支援_下一輪照常再送_好了就接上() {
+async fn 夥伴_id_後台回_400_不算不支援_下一輪照常再送_代號不變() {
     let fr = FakeRelay::start();
     fr.st.lock().unwrap().partner_bad = true;
     let work = tempfile::tempdir().unwrap();
@@ -2668,15 +2694,16 @@ async fn 夥伴_id_後台回_400_不算不支援_下一輪照常再送_好了就
     assert_eq!(fr.st.lock().unwrap().partner_posts.len(), 3, "400 不停用：每一輪都照常再送");
     assert_eq!(core.log.count("partner_sync not supported"), 0, "400 不是後台不支援");
     assert_eq!(core.log.count("partner_sync failed"), 1, "失敗只記一次");
-    assert_eq!(core.partner_id("T-乙"), None);
+    let id = core.partner_names()["T-乙"].clone(); // 代號不靠後台
     assert_eq!(fr.rosters().len(), 3, "名單照常回報");
     {
         let mut s = fr.st.lock().unwrap();
         s.partner_bad = false;
-        s.partner_resp = Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": PID_B}]}));
+        s.partner_resp = Some(json!({"ok": true, "partners": []}));
     }
     core.refresh_roster(T0 + 3).await;
-    assert_eq!(core.partner_id("T-乙"), Some(PID_B), "後台好了就接上，沒有被永久停用");
+    assert_eq!(core.partner_names()["T-乙"], id);
+    assert_eq!(fr.st.lock().unwrap().partner_posts.len(), 4, "後台好了照常送，沒有被永久停用");
 }
 
 #[tokio::test]
@@ -2686,10 +2713,11 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
     put_session_with_id(sessions.path(), 5001, "T-乙", "sess-0001-aaaa");
+    seed_partner(work.path(), "sess-0001-aaaa", PID_B);
     let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
     core.refresh_roster(T0).await;
     core.refresh_roster(T0 + 1).await;
-    assert_eq!(core.partner_id("T-乙"), Some(PID_B), "沒被丟的照樣拿到夥伴編號");
+    assert_eq!(core.partner_names()["T-乙"], PID_B, "沒被丟的照樣拿到夥伴編號");
     assert_eq!(core.log.count("partner_sync dropped"), 1, "同一份只記一次");
     fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": PID_B}]}));
     core.refresh_roster(T0 + 2).await;
@@ -2724,7 +2752,7 @@ mod rename_it;
 mod name_gate_it;
 mod name_map_it;
 mod name_tables_it;
-mod partner_store_it;
+mod identity_it;
 
 
 // ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------

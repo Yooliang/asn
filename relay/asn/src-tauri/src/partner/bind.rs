@@ -93,6 +93,39 @@ impl PartnerDirectory {
         true
     }
 
+    /// 後台收下了這幾位。世代過期回 false
+    pub fn confirm(&self, _token: &DirectoryToken, gen: u64, ids: &[PartnerId]) -> bool {
+        let Some(mut state) = self.current(gen) else { return false };
+        for id in ids {
+            if state.confirmed.insert(id.clone()) {
+                state.dirty = true;
+            }
+        }
+        true
+    }
+
+    /// 後台說 `from` 這個編號併進 `to` 了（指定接班）：`from` 的列、對話、穩定鍵全部改掛 `to`。
+    /// 世代過期或存檔沒讀成回 false
+    pub fn rekey(&self, _token: &DirectoryToken, gen: u64, from: &PartnerId, to: &PartnerId) -> bool {
+        let Some(mut state) = self.current(gen) else { return false };
+        if !state.loaded() {
+            return false;
+        }
+        state.rekey(from, to);
+        true
+    }
+
+    /// 後台不收這個編號（屬於別台）：這一位換一個新代號。回新的；世代過期、存檔沒讀成、目錄裡沒有這一位回 None
+    pub fn reissue(&self, _token: &DirectoryToken, gen: u64, from: &PartnerId) -> Option<PartnerId> {
+        let mut state = self.current(gen)?;
+        if !state.loaded() || !state.knows(from) {
+            return None;
+        }
+        let to = state.mint(&HashSet::new());
+        state.rekey(from, &to);
+        Some(to)
+    }
+
     /// 取走累積的事件
     pub fn take_notes(&self, _token: &DirectoryToken) -> Vec<DirectoryNote> {
         self.state.write().unwrap_or_else(|e| e.into_inner()).notes.drain(..).collect()
@@ -154,6 +187,29 @@ impl State {
         let bound: Vec<(PartnerId, u8)> = std::mem::take(&mut round.bound).into_iter().flatten().collect();
         self.settle(&obs, &bound, &round, now);
         bound.into_iter().map(|(id, _)| id).collect()
+    }
+
+    /// `from` 名下的東西全部改掛 `to`；`to` 原本的列讓給 `from` 的（那一列才是現在這個視窗）
+    fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
+        if from == to || !self.knows(from) {
+            return;
+        }
+        if let Some(mut row) = self.rows.remove(from) {
+            row.partner.id = to.clone();
+            self.rows.insert(to.clone(), row);
+        }
+        for (owner, _) in self.sessions.values_mut().filter(|(p, _)| p == from) {
+            *owner = to.clone();
+        }
+        for owner in self.workers.values_mut().filter(|p| *p == from) {
+            *owner = to.clone();
+        }
+        for (_, heir, _) in self.successors.iter_mut().filter(|(_, p, _)| p == from) {
+            *heir = to.clone();
+        }
+        self.confirmed.remove(from);
+        self.dirty = true;
+        self.note(DirectoryNote::Rekeyed { from: from.clone(), to: to.clone() });
     }
 
     /// 步驟 1 認到誰：這段對話記在誰名下
