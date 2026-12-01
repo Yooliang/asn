@@ -905,6 +905,24 @@ async fn 名單上傳_資料夾標籤超過後台上限就截斷再傳_夥伴不
 }
 
 #[tokio::test]
+async fn _2479_名單上傳_同一位夥伴改名_截斷欄位不重記() {
+    let fr = FakeRelay::start();
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let cwd = format!("D:\\{}", "目".repeat(100));
+    let put = |shown: &str| std::fs::write(sessions.path().join("5001.json"), json!({"pid": 5001, "sessionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": shown, "cwd": cwd, "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": T0}).to_string()).unwrap();
+    put("T-甲");
+    let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
+    core.refresh_roster(T0).await;
+    let before = core.roster.iter().find(|w| w.pid == 5001).and_then(|w| w.partner_id.clone());
+    put("T-乙");
+    core.refresh_roster(T0 + 1).await;
+    assert!(before.is_some() && core.roster.iter().any(|w| w.pid == 5001 && w.partner_id == before), "改名前後是同一個代號");
+    assert!(posted_names(&fr, 1).contains(&"T-乙".to_string()), "第二輪上傳的是新名字");
+    assert_eq!(log.count("roster field clipped before upload: cwd_label"), 1, "同一位夥伴改名不重記");
+}
+
+#[tokio::test]
 async fn 名單上傳_名字全部合規就不通知() {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();

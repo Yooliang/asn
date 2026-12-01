@@ -377,12 +377,12 @@ pub struct Core {
     pub roster: Vec<Window>,
     pub roster_ok: bool,
     roster_warned: bool,
-    /// 後台回應 `dropped` 列出、已經講過的名字
-    roster_dropped_told: HashSet<String>,
+    /// 後台回應 `dropped` 列出、已經講過的：（哪位夥伴；名單上認不出是 None, 講過的名字）
+    roster_dropped_told: HashSet<(Option<name_notice::ToldKey>, String)>,
     /// 名單上傳前自己扣下（名字太長、沒舊名、後台從沒認得）、已經講過的：哪位夥伴 → 講過的名字（#2544、#2479）
     roster_withheld_told: HashMap<name_notice::ToldKey, String>,
-    /// 已記過 log 的「上傳時被截斷的欄位」（欄位＋視窗名）
-    roster_clip_told: HashSet<String>,
+    /// 已記過 log 的「上傳時被截斷的欄位」（哪位夥伴, 欄位）
+    roster_clip_told: HashSet<(name_notice::ToldKey, &'static str)>,
     /// 名單上傳從什麼時候開始連續失敗（毫秒）、是否已告訴使用者
     roster_fail_since: Option<u64>,
     roster_fail_told: bool,

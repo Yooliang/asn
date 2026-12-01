@@ -495,15 +495,15 @@ fn clip_chars(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
-/// 上傳時被截斷的欄位（視窗名, 欄位名）：status 超過 20 字、cwd_label 超過 80 字
-pub fn clipped_fields(windows: &[Window]) -> Vec<(String, &'static str)> {
+/// 上傳時被截斷的欄位（哪一列, 欄位名）：status 超過 20 字、cwd_label 超過 80 字
+pub fn clipped_fields(windows: &[Window]) -> Vec<(&Window, &'static str)> {
     let mut out = Vec::new();
     for w in windows {
         if w.status.as_deref().is_some_and(|s| s.chars().count() > ROSTER_STATUS_MAX) {
-            out.push((w.name.clone(), "status"));
+            out.push((w, "status"));
         }
         if w.cwd_label().chars().count() > ROSTER_CWD_LABEL_MAX {
-            out.push((w.name.clone(), "cwd_label"));
+            out.push((w, "cwd_label"));
         }
     }
     out

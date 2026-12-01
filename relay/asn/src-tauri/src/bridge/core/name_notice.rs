@@ -58,6 +58,9 @@ impl Core {
         move_told(&mut self.name_rule_told, &a, &b);
         move_told(&mut self.rename_told, &a, &b);
         move_told(&mut self.relabel_told, &a, &b);
+        let swap = |k: ToldKey| if k == a { b.clone() } else { k };
+        self.roster_clip_told = std::mem::take(&mut self.roster_clip_told).into_iter().map(|(k, field)| (swap(k), field)).collect();
+        self.roster_dropped_told = std::mem::take(&mut self.roster_dropped_told).into_iter().map(|(k, said)| (k.map(swap), said)).collect();
     }
 
     /// 這個視窗（程序編號＋建立時間）最後一個合規的名字：先看上一輪記的（同一個視窗），沒有再查認得的夥伴存檔（同對話最新一列）
