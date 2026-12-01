@@ -18,6 +18,8 @@ pub(super) struct Identity {
     synced: bool,
     /// 讀存檔時有壞檔、版本不認得或略過的筆：收下過的紀錄可能不完整，同樣不下結論
     doubtful: bool,
+    /// 這一輪沒有任何可認鍵的視窗拿到的代號（下一輪就換）：不回報給後台，免得每輪建一位新夥伴
+    fleeting: HashSet<PartnerId>,
 }
 
 impl Identity {
@@ -26,7 +28,7 @@ impl Identity {
         let token = DirectoryToken(());
         let directory = PartnerDirectory::new(&token);
         let gen = directory.claim_generation(&token);
-        Identity { directory, token, gen, asn: None, synced: false, doubtful: false }
+        Identity { directory, token, gen, asn: None, synced: false, doubtful: false, fleeting: HashSet::new() }
     }
 
     /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
@@ -71,7 +73,9 @@ impl Core {
             });
         }
         seen.extend(awaiting.iter().map(|a| partner_round::observe_awaiting(a, process(a.root_pid))));
+        let keyed: Vec<bool> = seen.iter().map(Observation::has_key).collect();
         let identity = &mut self.identity;
+        identity.fleeting.clear();
         let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen, now) else {
             list.iter_mut().for_each(|w| w.partner_id = None);
             identity.asn = None;
@@ -81,7 +85,17 @@ impl Core {
             w.partner_id = Some(id.clone());
         }
         identity.asn = asn.and_then(|_| ids.get(list.len()).cloned());
+        identity.fleeting = ids.iter().zip(keyed).filter(|(_, keyed)| !keyed).map(|(id, _)| id.clone()).collect();
         self.save_directory(now);
+    }
+
+    /// 回報夥伴同步用的名單：下一輪就會換代號的那幾位不帶代號
+    pub(super) fn reportable_windows(&self) -> Vec<Window> {
+        let mut windows = self.roster.clone();
+        for w in windows.iter_mut().filter(|w| w.partner_id.as_ref().is_some_and(|id| self.identity.fleeting.contains(id))) {
+            w.partner_id = None;
+        }
+        windows
     }
 
     /// ASN 自己的視窗的代號

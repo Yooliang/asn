@@ -1576,7 +1576,7 @@ impl Core {
         }
         self.note_sync_dups();
         let own = self.asn_partner_id();
-        match self.relay.api("partner_sync", Some(roster::partner_body(&self.roster, asn.map(|n| (n, own.as_ref()))))).await {
+        match self.relay.api("partner_sync", Some(roster::partner_body(&self.reportable_windows(), asn.map(|n| (n, own.as_ref()))))).await {
             Ok(v) => {
                 self.partner_warned = false;
                 self.note_partner_ok();

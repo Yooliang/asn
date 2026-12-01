@@ -48,3 +48,10 @@ pub struct Observation {
     /// 引擎自己的穩定鍵（代號綁定順序第 4 步）：acp 工作者設定裡的 `worker_id`；沒有就是 None
     pub worker_id: Option<String>,
 }
+
+impl Observation {
+    /// 有沒有任何一把下一輪還認得出同一位的鍵；一把都沒有的，每輪都會拿到新代號
+    pub fn has_key(&self) -> bool {
+        self.session.is_some() || self.process.is_some() || self.terminal.is_some() || self.worker_id.is_some()
+    }
+}

@@ -67,6 +67,22 @@ async fn 名單上每位都有電腦發的代號_回報帶著_asn_視窗也是()
 }
 
 #[tokio::test]
+async fn 沒有任何可認鍵的視窗_代號不回報給後台() {
+    let rig = Rig::new(ok());
+    let bare = json!({"pid": 5001, "name": "T-乙", "cwd": "D:/x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1});
+    std::fs::write(rig.sessions.path().join("5001.json"), bare.to_string()).unwrap();
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    assert!(id_of(&core).is_some(), "本機照樣有代號");
+    assert_eq!(rig.posted()[0], json!({"name": "T-乙", "engine": "claude"}));
+    // 查得到程序建立時間就是有鍵：代號固定、回報帶著
+    core.set_created(Arc::new(|pid| Some(u64::from(pid))));
+    core.refresh_roster(T0 + 10_000).await;
+    let id = id_of(&core).expect("有代號");
+    assert_eq!(rig.posted()[0]["partner_id"], json!(id));
+}
+
+#[tokio::test]
 async fn 後台不通也有代號_重建橋之後同一位_改名不換() {
     let rig = Rig::new(None);
     let first = {

@@ -21,10 +21,6 @@ impl Settle for State {
     }
 }
 
-fn has_key(o: &Observation) -> bool {
-    o.session.is_some() || o.process.is_some() || o.terminal.is_some() || o.worker_id.is_some()
-}
-
 /// 每筆觀察實際拿到哪些鍵：照步驟先後（同一步照撞同一位的五項）發，前面拿走的後面拿不到
 fn held_keys(obs: &[Observation], bound: &[(PartnerId, u8)]) -> Vec<Observation> {
     let mut order: Vec<usize> = (0..obs.len()).collect();
@@ -131,7 +127,7 @@ impl State {
     fn report(&mut self, kept: &[Observation], bound: &[(PartnerId, u8)], round: &Round) {
         let mut contested: HashSet<&PartnerId> = HashSet::new();
         for (i, (id, step)) in bound.iter().enumerate() {
-            if *step != MINTED || !has_key(&kept[i]) {
+            if *step != MINTED || !kept[i].has_key() {
                 continue;
             }
             self.note(DirectoryNote::Minted(id.clone()));
