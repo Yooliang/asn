@@ -1528,8 +1528,8 @@ impl Core {
         // 在忙也算活躍（E4）：這一輪忙碌的視窗記成現在；名單上沒有的名字不保留
         self.active = roster::active_marks(&self.active, &self.roster, now);
         // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
-        let withheld = self.roster_withheld_names();
-        let upload: Vec<Window> = self.roster.iter().filter(|w| !(w.engine == "claude" && withheld.contains(&w.name))).cloned().collect();
+        let withheld = self.roster_withheld();
+        let upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
         let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &upload, &self.active);
         // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
         let mut body = roster::with_legacy_env(body, (self.legacy_src)());

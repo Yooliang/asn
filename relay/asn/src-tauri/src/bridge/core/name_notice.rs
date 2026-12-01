@@ -72,26 +72,27 @@ impl Core {
         session.and_then(|s| self.known.last_good_for(s))
     }
 
-    /// 名單上傳前：算出這一輪要扣下不傳的 Claude 視窗名（#2544，判斷問 `name_gate::withhold_from_roster`），新出現的講一次白話
+    /// 名單上傳前：算出這一輪要扣下不傳的 Claude 夥伴（#2544，判斷問 `name_gate::withhold_from_roster`），新出現的講一次白話
     /// （畫面一則、那個視窗一則）；不再符合（改好了、視窗不在了）的忘掉，之後再壞可再講。log 只寫名字前 20 字與字數
-    pub(super) fn roster_withheld_names(&mut self) -> HashSet<String> {
+    pub(super) fn roster_withheld(&mut self) -> HashSet<PartnerId> {
         let created = self.created.clone();
-        // 這一輪要扣下的：（名單上的名字, 程序編號）
-        let mut held: Vec<(String, u32)> = Vec::new();
-        // 判斷看視窗現名（名字太長是現名的事、舊名才是退路）；回傳的集合用名單上的名字（ASN 用的名字，關著時就是現名），
-        // 和 `refresh_roster` 的上傳過濾比的是同一種名字（#2498 H1／B8）
+        // 這一輪要扣下的：（通知裡寫的名字, 程序編號, 夥伴代號）
+        let mut held: Vec<(String, u32, PartnerId)> = Vec::new();
+        // 判斷看視窗現名（名字太長是現名的事、舊名才是退路）；回傳的是名單上那一列的夥伴代號，上傳過濾照代號比（#2479）
         for w in self.claude_roster.iter().filter(|w| w.engine == "claude") {
             let Some(sid) = w.session_id.as_deref() else { continue };
+            // 沒有代號（目錄存檔還沒讀成、或這個視窗不在名單上）：問不出後台收下過沒有，判斷本來就是「不猜、照傳」，
+            // 所以要扣的每一位一定有代號可以過濾
+            let Some(id) = self.partner_of_pid(w.pid) else { continue };
             let good = self.prior_good(w.pid, created(w.pid), Some(sid));
-            let id = self.roster.iter().find(|r| r.session_id.as_deref() == Some(sid)).and_then(|r| r.partner_id.as_ref());
-            if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.identity.backend_knew(id)) {
-                held.push((self.effective_of_raw(&w.name), w.pid));
+            if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.identity.backend_knew(Some(&id))) {
+                held.push((self.effective_of_raw(&w.name), w.pid, id));
             }
         }
-        held.sort();
+        held.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
         let max = roster::ROSTER_NAME_MAX;
         let mut still: HashSet<ToldKey> = HashSet::new();
-        for (shown, pid) in &held {
+        for (shown, pid, _) in &held {
             let key = self.told_key(*pid);
             still.insert(key.clone());
             if told_before(&mut self.roster_withheld_told, key, *pid, shown.clone()) {
@@ -104,7 +105,7 @@ impl Core {
         }
         // 不再符合的忘掉
         self.roster_withheld_told.retain(|k, _| still.contains(k));
-        held.into_iter().map(|(shown, _)| shown).collect()
+        held.into_iter().map(|(_, _, id)| id).collect()
     }
 
     /// 開著時名字被改成 `new`：不合 ASN 命名規則就當下講一次（同一位夥伴同一個名字只講一次）
