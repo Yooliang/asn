@@ -130,13 +130,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 收發橋認完人之後（程序編號, 夥伴代號）：把代號記到那個程序所在的列。一位只記在一列（別列上的清掉）；
     /// 認不出在哪一列的略過。有變才存檔
     pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[(u32, PartnerId)]) -> Result<(), String> {
-        let found: Vec<(String, &PartnerId)> = seen.iter().filter_map(|(pid, partner)| Some((self.row_of_term(&self.term_of_process(os, *pid)?)?, partner))).collect();
+        let found: Vec<(String, &PartnerId)> = seen.iter().filter_map(|(pid, id)| Some((self.row_of_term(&self.term_of_process(os, *pid)?)?, id))).collect();
         let mut changed = false;
         {
             let mut g = self.inner.lock().unwrap();
-            for (row, partner) in found {
+            for (row, id) in found {
                 for s in g.sessions.iter_mut() {
-                    let want = if s.id == row { Some(partner.clone()) } else { s.partner_id.clone().filter(|held| held != partner) };
+                    let want = if s.id == row { Some(id.clone()) } else { s.partner_id.clone().filter(|held| held != id) };
                     changed |= s.partner_id != want;
                     s.partner_id = want;
                 }
