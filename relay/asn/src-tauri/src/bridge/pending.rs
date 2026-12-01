@@ -227,7 +227,7 @@ mod tests {
         let l = load_state(&f, 100, 1000);
         assert_eq!(l.pending.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec!["b", "c"]);
         assert_eq!(l.pending[1].notified_at, Some(15));
-        assert_eq!(l.last["T-甲"].mail_id, "b");
+        assert_eq!(l.last[&"p_00000000000000000001".parse::<PartnerId>().unwrap()].mail_id, "b");
         assert_eq!((l.dropped, l.error), (0, None));
     }
 
@@ -237,7 +237,7 @@ mod tests {
         a.room = Some(RoomRef { id: "R1".into(), seq: 4, window: "T-視窗甲".into(), member: "T~T-視窗甲".into() });
         let mut b = p("room-b", State::Waiting, 10);
         b.room = Some(RoomRef { id: "R1".into(), seq: 5, window: String::new(), member: String::new() });
-        let snap = snapshot(&[a, b], &BTreeMap::new());
+        let snap = snapshot(&[a, b], &HashMap::new());
         assert_eq!(snap["pending"][0]["room"], json!({"id": "R1", "seq": 4, "window": "T-視窗甲", "member": "T~T-視窗甲"}));
         assert_eq!(snap["pending"][1]["room"]["window"], Value::Null, "與 Node 橋相同：節點本身存 null");
         let d = tempfile::tempdir().unwrap();
@@ -252,11 +252,11 @@ mod tests {
     fn 過期_欄位怪異_損毀檔案都安全忽略() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("pending.json");
-        std::fs::write(&f, r#"{"version":1,"pending":[{"id":"old","target":"x","state":"waiting","t0":1,"t":1},{"id":"bad","state":"waiting"},{"id":"n","target":"x","state":"notified","t0":5,"t":5},{"id":"room1","target":"x","state":"waiting","t0":900,"t":900,"room":{"id":"r","seq":1}}],"lastRequester":{"x":{"from_node":"W","mail_id":"m","t":1},"y":{"from_node":"W","mail_id":"m","t":950}}}"#).unwrap();
+        std::fs::write(&f, r#"{"version":1,"pending":[{"id":"old","target":"x","state":"waiting","t0":1,"t":1},{"id":"bad","state":"waiting"},{"id":"n","target":"x","state":"notified","t0":5,"t":5},{"id":"room1","target":"x","state":"waiting","t0":900,"t":900,"room":{"id":"r","seq":1}}],"lastRequester":{"p_0000000000000000000a":{"from_node":"W","mail_id":"m","t":1},"p_0000000000000000000b":{"from_node":"W","mail_id":"m","t":950}}}"#).unwrap();
         let l = load_state(&f, 1000, 500);
         assert_eq!(l.pending.len(), 1, "過期的、欄位不全的、notified 沒有 notifiedAt 的都不載入");
         assert_eq!(l.pending[0].room, Some(RoomRef { id: "r".into(), seq: 1, window: String::new(), member: String::new() }), "群組項目載回來（第二段）");
-        assert_eq!(l.last.keys().collect::<Vec<_>>(), vec!["y"]);
+        assert_eq!(l.last.keys().map(|k| k.to_string()).collect::<Vec<_>>(), ["p_0000000000000000000b"]);
         assert_eq!(l.dropped, 4);
         std::fs::write(&f, "{壞掉").unwrap();
         assert!(load_state(&f, 1, 1).error.unwrap().contains("損毀"));
