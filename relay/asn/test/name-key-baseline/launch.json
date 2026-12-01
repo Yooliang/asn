@@ -7,7 +7,7 @@
    "relay/asn/src-tauri/src/launch/screen_watch.rs": 1
   },
   "R2": {
-   "relay/asn/src-tauri/src/launch/auto_resume.rs": 4,
+   "relay/asn/src-tauri/src/launch/auto_resume.rs": 3,
    "relay/asn/src-tauri/src/launch/awaiting.rs": 6,
    "relay/asn/src-tauri/src/launch/codex_open.rs": 1,
    "relay/asn/src-tauri/src/launch/console.rs": 3,
@@ -33,7 +33,7 @@
    "relay/asn/src-tauri/src/launch/term.rs": 8
   },
   "R4": {
-   "relay/asn/src-tauri/src/launch/auto_resume.rs": 5,
+   "relay/asn/src-tauri/src/launch/auto_resume.rs": 3,
    "relay/asn/src-tauri/src/launch/cli_gate.rs": 4,
    "relay/asn/src-tauri/src/launch/codex_open.rs": 2,
    "relay/asn/src-tauri/src/launch/config.rs": 7,

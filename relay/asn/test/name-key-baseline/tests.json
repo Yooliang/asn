@@ -163,7 +163,6 @@
    "relay/asn/src-tauri/src/bridge/tests/engines_it.rs": 1,
    "relay/asn/src-tauri/src/bridge/tests/rotate_it.rs": 3,
    "relay/asn/src-tauri/src/bridge/worker.rs": 1,
-   "relay/asn/src-tauri/src/launch/auto_resume.rs": 3,
    "relay/asn/src-tauri/src/launch/cli_gate.rs": 1,
    "relay/asn/src-tauri/src/launch/codex_open/tests.rs": 3,
    "relay/asn/src-tauri/src/launch/config.rs": 3,

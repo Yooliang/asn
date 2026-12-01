@@ -5,6 +5,7 @@
 //! 信的部分照 #766：接不回來的夥伴，信留著等到 12 小時。
 //! 未登入就全部停下，等重新登入再接（同樣的權杖開再多視窗也只會失敗）；空記憶體低於 3 GB 暫停。整個流程最多 12 小時。
 //! 結果寫進狀態檔給畫面顯示「已自動接回 N 位」與接不回來的名字，不含對話內容。
+use super::mux_watch::Member;
 use crate::bridge::known::{same_boot, KnownEntry};
 use crate::partner::id::PartnerId;
 use serde::Serialize;
@@ -86,9 +87,9 @@ pub struct Skipped {
     pub reason: String,
 }
 
-/// 名單裡被本人封存而排掉的夥伴，記成「沒有重開」的名字（只含名單裡真的有的）
-pub fn archived_skips(names: &[String], archived: &std::collections::BTreeSet<String>) -> Vec<Skipped> {
-    names.iter().filter(|n| archived.contains(n.as_str())).map(|n| Skipped { name: n.clone(), reason: SKIP_ARCHIVED.to_string() }).collect()
+/// 名單裡被本人封存而排掉的夥伴（照代號認），記成「沒有重開」的名字（只含名單裡真的有的）
+pub fn archived_skips(members: &[Member], archived: &std::collections::HashSet<PartnerId>) -> Vec<Skipped> {
+    members.iter().filter(|m| archived.contains(&m.id)).map(|m| Skipped { name: m.label.clone(), reason: SKIP_ARCHIVED.to_string() }).collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -279,37 +280,30 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
 #[cfg(feature = "gui")]
 static RESUME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// 終端服務中斷時要接回的名單：存檔（known-partners.json）裡有這位的對話編號與資料夾就照它接；
+/// 終端服務中斷時要接回的名單，照夥伴代號挑（#2479）：存檔（known-partners.json）裡這一位的列有對話編號與資料夾就照它接；
 /// 沒有記到（或不是 Claude 視窗）就放一列沒有對話編號的，讓 `run` 把它列進「沒有接回」並寫原因，不無聲略過。
+/// 監看名單帶的名字只給補的那種列用；存檔有的列用存檔的名字開視窗與寫紀錄。
 /// 這條路的對象是 ASN 自己開在共用 mux 裡的夥伴，不看存檔裡「ASN 開的」那一欄
-/// 本人封存的夥伴（`archived`，存檔記的）不接回，和重開機的 `pick` 一樣
-pub fn crash_entries(names: &[String], known: Vec<KnownEntry>, archived: &std::collections::BTreeSet<String>) -> Vec<KnownEntry> {
-    // #2475：名字（來自終端對照表）可能還是舊名；存檔裡同一段對話有好幾列時一律以最新那一列為準（重開用的 -n 是現名），
-    // 兩個名字指同一段對話只接一次
-    let mut taken: Vec<String> = Vec::new();
-    names
+/// 本人封存的夥伴（`archived`，存檔記的代號）不接回，和重開機的 `pick` 一樣
+pub fn crash_entries(members: &[Member], known: Vec<KnownEntry>, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
+    // #2475：存檔裡同一段對話有好幾列時一律以最新那一列為準（重開用的 -n 是現名），解出同一位的只接一次；
+    // 不同的列（例如手開的視窗接了同一段對話）各管各的
+    let mut taken = std::collections::HashSet::new();
+    members
         .iter()
-        .filter(|n| !archived.contains(n.as_str()))
-        .filter_map(|n| {
-            // 同一個顯示名可能有好幾列（不同代號）：取最後看到的那一列
-            let found = known.iter().filter(|e| &e.name == n && e.engine == "claude").max_by_key(|e| e.seen).map(|e| newest_row_of_session(&known, e));
-            if let Some(e) = &found {
-                if archived.contains(e.name.as_str()) {
-                    return None;
-                }
-                // 兩個名字解出同一列（舊名與現名都在名單裡）只接一次；不同的列（例如手開的視窗接了同一段對話）各管各的
-                if taken.contains(&e.name) {
-                    return None;
-                }
-                taken.push(e.name.clone());
-            }
-            Some(found.unwrap_or_else(|| KnownEntry {
-                id: None,
-                name: n.clone(),
+        .filter(|m| !archived.contains(&m.id))
+        .filter_map(|m| {
+            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && e.engine == "claude").map(|e| newest_row_of_session(&known, e));
+            let row = found.unwrap_or_else(|| KnownEntry {
+                id: Some(m.id.clone()),
+                name: m.label.clone(),
                 engine: "claude".into(),
                 facts: crate::bridge::known::WindowFacts { session: String::new(), cwd: String::new(), asn_opened: true, perm: Vec::new(), hidden: false },
                 seen: 0,
-            }))
+            });
+            // 最新那一列是另一位而且被封存：整段對話不接
+            let sealed = row.id.as_ref().is_some_and(|id| archived.contains(id));
+            (!sealed && taken.insert(row.id.clone())).then_some(row)
         })
         .collect()
 }
@@ -353,22 +347,22 @@ pub const WHY_RESTART: ResumeWhy = ResumeWhy { cause: "重啟", notice: false };
 /// 終端服務中斷之後（`mux_watch` 呼叫）：`resume` 為真就照 #788 的做法把這些夥伴接回；
 /// 為假（十分鐘內又中斷）只把名字與原因寫進結果給畫面，不接回
 #[cfg(feature = "gui")]
-pub fn after_mux_crash(work_dir: &Path, data_dir: &Path, names: &[String], resume: bool) {
-    after_mux(work_dir, data_dir, names, resume, WHY_CRASH)
+pub fn after_mux_crash(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool) {
+    after_mux(work_dir, data_dir, members, resume, WHY_CRASH)
 }
 
 /// 使用者重啟終端服務之後（工作管理員）：把重啟前的夥伴接回，原因寫「重啟」、不計冷卻
 #[cfg(feature = "gui")]
-pub fn after_mux_restart(work_dir: &Path, data_dir: &Path, names: &[String]) {
-    after_mux(work_dir, data_dir, names, true, WHY_RESTART)
+pub fn after_mux_restart(work_dir: &Path, data_dir: &Path, members: &[Member]) {
+    after_mux(work_dir, data_dir, members, true, WHY_RESTART)
 }
 
 #[cfg(feature = "gui")]
-fn after_mux(work_dir: &Path, data_dir: &Path, names: &[String], resume: bool, why: ResumeWhy) {
+fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool, why: ResumeWhy) {
     let now = crate::heartbeat::now_ms();
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
-    let entries = crash_entries(names, known.entries(), &known.archived_names());
-    let pre_skipped = archived_skips(names, &known.archived_names());
+    let entries = crash_entries(members, known.entries(), &known.archived_ids());
+    let pre_skipped = archived_skips(members, &known.archived_ids());
     let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), opened: Default::default(), cause: why.cause, native: Default::default(), used: Default::default(), pre_skipped };
     resume_entries_why(work_dir, entries, resume, why, &deps, || RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
 }
@@ -729,7 +723,7 @@ mod tests {
             e.engine = "pi".into();
             e
         }];
-        let es = crash_entries(&sv(&["甲", "乙", "丙"]), known, &Default::default());
+        let es = crash_entries(&members(&["甲", "乙", "丙"]), known, &Default::default());
         assert_eq!(es.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["甲", "乙", "丙"], "順序照名單");
         assert!(crate::bridge::roster::valid_sid(&es[0].facts.session), "存檔有的帶原本的對話編號");
         // pi 視窗與沒記到的：不帶對話編號、引擎改成 claude 讓 run 走「沒有記到原本的對話編號」那條
@@ -768,8 +762,8 @@ mod tests {
         let none = run(vec![entry("正常")], &Fake::new());
         assert!(!serde_json::to_string(&none).unwrap().contains("skipped"), "沒有就不寫這一欄");
         // 本人封存：名單裡被排掉的記下，名單外的不記
-        let archived: std::collections::BTreeSet<String> = ["封存了".to_string(), "不在名單".to_string()].into_iter().collect();
-        let sk = archived_skips(&sv(&["甲", "封存了"]), &archived);
+        let archived: HashSet<PartnerId> = [test_id("封存了"), test_id("不在名單")].into_iter().collect();
+        let sk = archived_skips(&members(&["甲", "封存了"]), &archived);
         assert_eq!(sk, [Skipped { name: "封存了".into(), reason: "本人封存".into() }]);
         // 通知頁讀的結果檔：寫得出去、讀回來帶 skipped
         let d = tempfile::tempdir().unwrap();
@@ -831,17 +825,17 @@ mod tests {
     #[cfg(feature = "gui")]
     #[test]
     fn _2470_本人封存的夥伴經事先排掉的名單帶進結果() {
-        let archived: std::collections::BTreeSet<String> = ["封存了".to_string()].into_iter().collect();
-        let names = sv(&["甲", "封存了"]);
+        let archived: HashSet<PartnerId> = [test_id("封存了")].into_iter().collect();
+        let list = members(&["甲", "封存了"]);
         let mut f = Fake::new();
-        f.pre = archived_skips(&names, &archived);
+        f.pre = archived_skips(&list, &archived);
         let d = tempfile::tempdir().unwrap();
         let want = [("封存了", "本人封存")];
         fn got(st: &Status) -> Vec<(&str, &str)> {
             st.skipped.iter().map(|s| (s.name.as_str(), s.reason.as_str())).collect()
         }
         // 接回的路：名單只剩沒封存的，封存的記在 skipped，且寫進給畫面讀的結果檔
-        let entries = crash_entries(&names, vec![entry("甲")], &archived);
+        let entries = crash_entries(&list, vec![entry("甲")], &archived);
         let st = resume_entries_why(d.path(), entries, true, WHY_RESTART, &f, || ());
         assert_eq!(st.resumed, ["甲"]);
         assert_eq!(got(&st), want, "接回的路要帶出本人封存");
@@ -851,7 +845,7 @@ mod tests {
         // 正式環境的接線（含 RealDeps 不帶就會漏）：用原始碼釘住
         let me = &crate::settings::src_scan::prod_source(include_str!("auto_resume.rs"));
         let am = me.split("fn after_mux(").nth(1).unwrap().split("pub fn ").next().unwrap();
-        assert!(am.contains("archived_skips(names, &known.archived_names())") && am.contains("pre_skipped }"), "after_mux 要算封存名單並交給 RealDeps");
+        assert!(am.contains("archived_skips(members, &known.archived_ids())") && am.contains("pre_skipped }"), "after_mux 要算封存名單並交給 RealDeps");
         let rd = me.split("impl Deps for RealDeps").nth(1).unwrap();
         let sb = rd.split("fn skipped_before").nth(1).unwrap().split("fn ").next().unwrap();
         assert!(sb.contains("self.pre_skipped.clone()"), "RealDeps 的 skipped_before 要回 pre_skipped");
@@ -910,6 +904,11 @@ mod tests {
 
     fn sv(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// 監看名單：代號和 `entry` 同一套（由字推出），名字就是那串字
+    fn members(v: &[&str]) -> Vec<Member> {
+        v.iter().map(|x| Member { id: test_id(x), label: x.to_string() }).collect()
     }
 
     fn entry(name: &str) -> KnownEntry {
@@ -1147,9 +1146,30 @@ mod tests {
     #[test]
     fn 終端服務中斷接回_封存的夥伴不接() {
         let known = vec![entry("甲"), entry("乙")];
-        let archived: std::collections::BTreeSet<String> = ["乙".to_string()].into_iter().collect();
-        let es = crash_entries(&sv(&["甲", "乙"]), known, &archived);
+        let archived: HashSet<PartnerId> = [test_id("乙")].into_iter().collect();
+        let es = crash_entries(&members(&["甲", "乙"]), known, &archived);
         assert_eq!(es.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["甲"]);
+    }
+
+    /// #2479：中斷後要接回誰照代號挑；監看名單帶的名字只給存檔沒有的那種列用
+    #[test]
+    fn _2479_終端服務中斷接回照代號挑() {
+        let one = |code: &str, label: &str| Member { id: test_id(code), label: label.into() };
+        let codes = |list: &[KnownEntry]| list.iter().map(|e| e.id.clone().unwrap()).collect::<Vec<_>>();
+        // 名單帶的字和存檔的不一樣：照代號找到那一列，開窗用存檔的名字
+        let got = crash_entries(&[one("甲", "別的字")], vec![entry("甲")], &Default::default());
+        assert_eq!(got, [entry("甲")]);
+        // 顯示的字一樣但不是同一位：不拿別位的列，補一列沒有對話編號的
+        let got = crash_entries(&[one("乙", "甲")], vec![entry("甲")], &Default::default());
+        assert_eq!(codes(&got), [test_id("乙")]);
+        assert!(got[0].facts.session.is_empty());
+        // 同一位在名單上兩次只列一次，存檔沒有記到的也一樣
+        assert_eq!(crash_entries(&members(&["丙", "丙"]), vec![], &Default::default()).len(), 1);
+        // 顯示的字一樣的別位被封存，不牽連這一位；記成沒有重開的只有被封存的那位
+        let archived: HashSet<PartnerId> = [test_id("乙")].into_iter().collect();
+        let list = [one("乙", "甲"), one("甲", "甲")];
+        assert_eq!(codes(&crash_entries(&list, vec![entry("甲")], &archived)), [test_id("甲")]);
+        assert_eq!(archived_skips(&list, &archived).len(), 1);
     }
 
     /// 同一段對話在存檔裡有舊名與新名兩列（改名後舊名那一列還沒過期）
@@ -1179,12 +1199,12 @@ mod tests {
         assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["別人"]);
     }
 
-    /// #2475：終端服務中斷接回——名單裡還是舊名（終端對照表的標題沒跟上），也用最新那列的現名；舊名新名兩個都在名單裡只接一次
+    /// #2475：終端服務中斷接回——名單帶的是舊那一列的代號，也用最新那列的現名；兩列的代號都在名單裡只接一次
     #[test]
     fn _2475_終端服務中斷接回_同一段對話只出一列_用現名() {
-        let got = crash_entries(&sv(&["舊名"]), renamed_pair(), &Default::default());
+        let got = crash_entries(&members(&["舊名"]), renamed_pair(), &Default::default());
         assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["新名"], "舊名換成現名");
-        let got = crash_entries(&sv(&["舊名", "別人", "新名"]), renamed_pair(), &Default::default());
+        let got = crash_entries(&members(&["舊名", "別人", "新名"]), renamed_pair(), &Default::default());
         assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["新名", "別人"], "同一段對話只出一列");
     }
 
@@ -1204,7 +1224,7 @@ mod tests {
             let known = vec![hand.clone(), mine.clone()];
             let got = pick(known.clone(), Some(1), Some(100_000_000), true, false, &Default::default());
             assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["甲"], "開機接回：{hand_name} 時間 {hand_seen}");
-            let got = crash_entries(&sv(&["甲"]), known, &Default::default());
+            let got = crash_entries(&members(&["甲"]), known, &Default::default());
             assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["甲"], "終端服務接回用甲重開：{hand_name} 時間 {hand_seen}");
         }
     }
@@ -1487,7 +1507,7 @@ mod tests {
     #[test]
     fn _2493_終端服務中斷接回_冷啟動_名單與存檔都是舊名_不帶n_遙控與視窗名用現名() {
         let (_b, cwd, projects, config) = cold(&["舊名", "新名"]);
-        let got = crash_entries(&sv(&["舊名"]), vec![stale_entry(&cwd)], &Default::default());
+        let got = crash_entries(&members(&["舊名"]), vec![stale_entry(&cwd)], &Default::default());
         assert_eq!(got.len(), 1);
         assert_named_new(&plan_of(&got[0], &projects, &config));
     }

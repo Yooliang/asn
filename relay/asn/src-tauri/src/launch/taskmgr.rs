@@ -384,11 +384,11 @@ pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
 /// - `mux_expected`：這台用終端服務、而且有代理等著接回或上次重啟失敗（見 `placeholder_wanted`）。清單上沒有終端服務那一列時，畫面列一個「沒有在運行」的佔位，讓本人有地方再按重啟；
 ///   只是用終端服務、服務被正常收掉（最後一位夥伴關了）不算，沒開終端服務模式的 Linux 也不算
 #[cfg(desktop)]
-fn add_restart_state(out: &mut serde_json::Value, restarting: bool, pending: &[String], use_mux: bool, last_failed: bool) {
+fn add_restart_state(out: &mut serde_json::Value, restarting: bool, pending: &[super::mux_watch::Member], use_mux: bool, last_failed: bool) {
     out["mux_expected"] = serde_json::Value::Bool(super::mux_restart::placeholder_wanted(use_mux, pending.len(), last_failed));
     out["mux_restarting"] = serde_json::Value::Bool(restarting);
     out["restart_pending"] = serde_json::json!(pending.len());
-    out["restart_pending_names"] = serde_json::json!(pending);
+    out["restart_pending_names"] = serde_json::json!(super::mux_watch::labels(pending));
 }
 
 /// 這次重啟的接回結果放進清單（欄位 `restart_result`；這次執行還沒重啟過就不放，畫面照舊判斷）。
@@ -1010,8 +1010,8 @@ mod tests {
     #[test]
     fn _1860f_清單帶重啟狀態_與沒接回的人數() {
         let mut out = serde_json::to_value(build(&two_mux_os(), &src(vec![claude("小東", 502)]))).unwrap();
-        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        add_restart_state(&mut out, false, &names(&["甲", "乙", "丙"]), true, false);
+        let pending: [super::super::mux_watch::Member; 3] = ["甲".into(), "乙".into(), "丙".into()];
+        add_restart_state(&mut out, false, &pending, true, false);
         assert_eq!(out["restart_pending"], 3);
         assert_eq!(out["restart_pending_names"], serde_json::json!(["甲", "乙", "丙"]), "畫面等這些名字都接回才放掉重啟中");
         assert_eq!(out["mux_restarting"], false);
@@ -1027,8 +1027,8 @@ mod tests {
     #[test]
     fn _1860f_佔位旗標_看用不用服務_名單_失敗記號() {
         let mut out = serde_json::to_value(build(&two_mux_os(), &src(vec![claude("小東", 502)]))).unwrap();
-        let one = vec!["甲".to_string()];
-        let cases: [(bool, &[String], bool, bool); 6] = [
+        let one: Vec<super::super::mux_watch::Member> = vec!["甲".into()];
+        let cases: [(bool, &[super::super::mux_watch::Member], bool, bool); 6] = [
             (true, &[], false, false),
             (true, &one, false, true),
             (true, &[], true, true),

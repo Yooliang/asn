@@ -35,7 +35,7 @@ pub struct WindowFacts {
 /// 接回要用的一筆（代號、顯示名、引擎＋資料）
 #[derive(Clone, Debug, PartialEq)]
 pub struct KnownEntry {
-    /// 夥伴代號；None＝存檔沒有這一位（終端服務中斷的接回名單裡補的空列）
+    /// 夥伴代號（存檔讀出來的列、終端服務中斷的接回名單裡補的空列都有）
     pub id: Option<PartnerId>,
     /// 顯示名：寫給人看、開視窗用
     pub name: String,

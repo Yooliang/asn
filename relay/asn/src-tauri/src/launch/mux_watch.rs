@@ -947,9 +947,7 @@ impl super::mux_round::Sink for RealSink {
     }
     fn resume(&self, partners: Vec<Member>, resume: bool) {
         let (wd, dd) = (self.work_dir.clone(), self.data_dir.clone());
-        // 接回要開 `-n <名字>`，認得夥伴的存檔目前也還用名字記
-        let shown = labels(&partners);
-        if !dispatch("asn-mux-resume", move || super::auto_resume::after_mux_crash(&wd, &dd, &shown, resume)) {
+        if !dispatch("asn-mux-resume", move || super::auto_resume::after_mux_crash(&wd, &dd, &partners, resume)) {
             elog!("接回夥伴的背景工作開不了（不影響監看）");
         }
     }

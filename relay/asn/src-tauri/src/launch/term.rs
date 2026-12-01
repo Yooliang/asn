@@ -1882,12 +1882,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 呼叫端要放在背景執行緒（停與起各要等幾秒）
     /// `down`：起新的失敗、有夥伴斷線時呼叫（呼叫端排通知給本人）
     /// `confirmed`：本人已確認「終端服務沒有回應也要重啟」（第一次呼叫給 false；回 `NeedConfirm` 後畫面問過本人，再帶 true 呼叫）
-    pub fn restart_mux(&self, confirmed: bool, resume: impl FnOnce(Vec<String>), down: impl FnOnce(&[String])) -> Result<(), super::mux_restart::RestartError> {
+    pub fn restart_mux(&self, confirmed: bool, resume: impl FnOnce(Vec<super::mux_watch::Member>), down: impl FnOnce(&[String])) -> Result<(), super::mux_restart::RestartError> {
         self.restart_mux_with(confirmed, |m| m.ensure().map(|_| ()), resume, down)
     }
 
     /// 同 [`Self::restart_mux`]，「起新的」由外面給（測試用：數它被叫了幾次）
-    fn restart_mux_with(&self, confirmed: bool, ensure: impl FnOnce(&super::mux::Mux<'_>) -> Result<(), String>, resume: impl FnOnce(Vec<String>), down: impl FnOnce(&[String])) -> Result<(), super::mux_restart::RestartError> {
+    fn restart_mux_with(&self, confirmed: bool, ensure: impl FnOnce(&super::mux::Mux<'_>) -> Result<(), String>, resume: impl FnOnce(Vec<super::mux_watch::Member>), down: impl FnOnce(&[String])) -> Result<(), super::mux_restart::RestartError> {
         use super::mux_restart::{run_steps, RestartError, STASH, STOP_NOT_RUNNING};
         let m = self.restart_mux_handle()?;
         let note = |l: &str| {
@@ -1897,7 +1897,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         // 從抓名單到起好新服務，一直持著「開窗格」的鎖：中間不會有新窗格開進來而不在名單上。
         // 起好、要交給接回之前放掉（接回要開窗格，要拿同一把鎖）。拿不到鎖（有人正在開窗格卡住）就回錯、什麼都不動
         let guard = std::cell::RefCell::new(Some(m.open_lock().map_err(|e| RestartError::Failed(format!("有視窗正在開啟，拿不到開窗格的鎖：{e}")))?));
-        let names = || self.mux_snapshot().map(|o| super::mux_watch::labels(&o.partners));
+        let members = || self.mux_snapshot().map(|o| o.partners);
         // 核對：服務還在時，它裡面夥伴窗格（asn-N）的數量不能比 ASN 記錄的多。多出來的是 ASN 沒記錄的視窗，
         // 重啟會一起關掉又接不回，寧可不重啟（使用者先關掉它們）。數不出來（沒送出、逾時、清單看不懂）＝無法核對，
         // 不確定就不結束服務：中止重啟、寫 log，請使用者稍後再試
@@ -1952,11 +1952,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }
             r
         };
-        let resume = |names: Vec<String>| {
+        let resume = |list: Vec<super::mux_watch::Member>| {
             drop(guard.borrow_mut().take());
-            resume(names)
+            resume(list)
         };
-        let r = run_steps(true, &STASH, names, verify, stop, || ensure(&m), resume, down, &note);
+        let r = run_steps(true, &STASH, members, verify, stop, || ensure(&m), resume, down, &note);
         // 起不來（代理斷線）＝記下，工作管理員據此列「沒有在運行」的佔位；成功就清掉。其他失敗（沒動服務）不改
         match &r {
             Ok(()) => super::mux_restart::set_last_failed(false),
@@ -7426,7 +7426,7 @@ mod tests {
             use crate::bridge::known::{KnownEntry, WindowFacts};
             use crate::launch::auto_resume::{crash_entries, resume_entries, Deps, Login, Status};
             use crate::launch::mux_round::{read_resume_notice, run_round, Round, Sink};
-            use crate::launch::mux_watch::{labels, read_notice, Member, ProcHandle, Tracker, Watch, TICK_MS};
+            use crate::launch::mux_watch::{read_notice, Member, ProcHandle, Tracker, Watch, TICK_MS};
             use std::cell::{Cell, RefCell};
 
             struct Held;
@@ -7491,7 +7491,8 @@ mod tests {
             }
 
             fn known(name: &str, n: u32) -> KnownEntry {
-                KnownEntry { id: Some(crate::bridge::known::test_id(name)), name: name.into(), engine: "claude".into(), facts: WindowFacts { session: format!("0000000{n}-0000-4000-8000-000000000000"), cwd: "D:/w".into(), asn_opened: true, perm: vec![], hidden: false }, seen: 0 }
+                // 代號和對照表的列同一套（見 `test_tag_rows`）：接回照代號挑
+                KnownEntry { id: Some(Member::from(name).id), name: name.into(), engine: "claude".into(), facts: WindowFacts { session: format!("0000000{n}-0000-4000-8000-000000000000"), cwd: "D:/w".into(), asn_opened: true, perm: vec![], hidden: false }, seen: 0 }
             }
 
             /// 開兩位夥伴（小乙、小丙）在共用服務裡
@@ -7533,7 +7534,7 @@ mod tests {
             }
 
             fn resume_all(dir: &Path, partners: &[Member], never_up: &[&str]) -> (Status, Vec<String>) {
-                let entries = crash_entries(&labels(partners), vec![known("小乙", 1), known("小丙", 2)], &Default::default());
+                let entries = crash_entries(partners, vec![known("小乙", 1), known("小丙", 2)], &Default::default());
                 let dp = Dp { now: Cell::new(5_000_000), launched: RefCell::new(vec![]), never_up: never_up.iter().map(|s| s.to_string()).collect() };
                 let st = resume_entries(dir, entries, true, &dp, || ());
                 let launched = dp.launched.borrow().clone();
@@ -7619,7 +7620,7 @@ mod tests {
             std::fs::remove_file(&paths.pid).unwrap();
             // 前提固定：停的結果就是「沒有服務在跑」（pid 檔沒了）
             assert_eq!(rig.svc.restart_mux_handle().unwrap().stop(), Err(crate::launch::mux_restart::STOP_NOT_RUNNING.to_string()));
-            let got = std::cell::RefCell::new(None::<Vec<String>>);
+            let got = std::cell::RefCell::new(None::<Vec<crate::launch::mux_watch::Member>>);
             let ensured = std::cell::Cell::new(0);
             let r = rig.svc.restart_mux_with(
                 false,
@@ -7686,7 +7687,7 @@ mod tests {
                 assert!(rig.runner.killed().is_empty(), "{what}：第一次不能結束任何程序");
                 // 本人確認後：照原流程
                 let ensured = std::cell::Cell::new(0);
-                let got = std::cell::RefCell::new(None::<Vec<String>>);
+                let got = std::cell::RefCell::new(None::<Vec<crate::launch::mux_watch::Member>>);
                 let r = rig.svc.restart_mux_with(
                     true,
                     |_| {

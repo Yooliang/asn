@@ -98,12 +98,13 @@ impl Rig {
     }
 
     /// 接回（注入）：名單裡每位在新 mux 開一個窗格
-    fn resume<'a>(&'a self, got: &'a RefCell<Vec<String>>) -> impl FnOnce(Vec<String>) + 'a {
-        move |n| {
-            for name in &n {
-                self.open(name);
+    fn resume<'a>(&'a self, got: &'a RefCell<Vec<String>>) -> impl FnOnce(Vec<crate::launch::mux_watch::Member>) + 'a {
+        move |list| {
+            let shown = crate::launch::mux_watch::labels(&list);
+            for label in &shown {
+                self.open(label);
             }
-            got.borrow_mut().extend(n);
+            got.borrow_mut().extend(shown);
         }
     }
 
@@ -182,7 +183,7 @@ fn windows_real_mux_restart() {
     wait("(b) 舊 mux 程序已不在", || !crate::heartbeat::pid_alive(m2));
     assert!(rig.live().is_none(), "(b) 沒有新的 mux");
     assert!(got.borrow().is_empty(), "(b) 起不來不接回");
-    assert_eq!(sorted(STASH.get()), want, "(b) STASH 存著 {n} 位");
+    assert_eq!(sorted(crate::launch::mux_watch::labels(&STASH.get())), want, "(b) STASH 存著 {n} 位");
     assert_eq!(mux_restart::pending_count(), n);
     assert_eq!(sorted(downed.borrow().clone()), want, "(b) down 通知收到 {n} 位");
     let notice = crate::launch::mux_round::read_resume_notice(&rig.work()).expect("(b) 接回結果通知檔有排");
