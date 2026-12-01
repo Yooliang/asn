@@ -12,6 +12,7 @@ use super::partner_ops::{CommandJob, PartnerOps};
 use super::notice_route;
 use super::slash;
 use super::name_gate::same_name;
+use super::mail_id::MailId;
 use super::mail::{self, unaddressed_receipt, unaddressed_window_note, mail_head, parse_send_head, strip_reply_head, wants_reply, Mail, SendHead};
 use super::pending::{self, LastReq, Pending, RoomRef, State};
 use super::rooms::{self, Cursors, Held, HeldStore};
@@ -393,7 +394,7 @@ pub struct Core {
     pub(in crate::bridge) keyless: Arc<super::keyless::KeylessState>,
     /// 自動發佈系統告警代寄的狀態（#2440，見 core/sys_alert.rs）
     sys_alert: sys_alert::SysAlertState,
-    seen: HashSet<String>,
+    seen: HashSet<MailId>,
     /// ack 失敗、等著補的信（見 core/ack_retry.rs）；下次補的時間、目前的間隔
     ack_retry: Vec<String>,
     ack_retry_at: u64,
@@ -401,23 +402,23 @@ pub struct Core {
     pub pending: Vec<Pending>,
     /// 每位夥伴最近一次交辦他的寄件人
     pub last_requester: HashMap<PartnerId, LastReq>,
-    notice_ids: HashMap<String, u64>,
+    notice_ids: HashMap<MailId, u64>,
     notice_windows: HashMap<String, u64>,
-    self_handled: HashSet<String>,
+    self_handled: HashSet<MailId>,
     /// 「寄回成功才 ack」的引擎（Aegis）：還在等回覆的信編號
-    ack_wait: HashSet<String>,
+    ack_wait: HashSet<MailId>,
     /// 內建通道的信（ack_wait 的子集）：寄回失敗也 ack，不然每次拉信都重跑一輪（#828）
-    channel_wait: HashSet<String>,
+    channel_wait: HashSet<MailId>,
     /// 重開前交給內建通道、還沒結束的信：重新拉到時決定重送或放棄（#828）
-    channel_back: HashSet<String>,
+    channel_back: HashSet<MailId>,
     /// 重開後要補轉交的群組點名：游標鍵 → (重開前游標, 要補的項目編號)。游標退回後，這之前已處理過的其他點名不再轉交（#845）
     room_redo: HashMap<String, (u64, HashSet<String>)>,
     /// 其中已經有一封回覆寄失敗的（不再寄後面的、也不 ack）
-    reply_fail: HashSet<String>,
+    reply_fail: HashSet<MailId>,
     /// 後台明確拒絕引擎工作者的回信、已通知過原寄件人的原信編號（同一封原信只通知一次，#1135；只在記憶體，原信已 ack 不會再來）
-    reject_notified: HashSet<String>,
+    reject_notified: HashSet<MailId>,
     /// 群組訊息 → 觸發它的人與群組名（群組回信貼不進去時告訴對方；只在記憶體，重開後查不到就只記 log，#1135）
-    room_trig: HashMap<String, RoomTrig>,
+    room_trig: HashMap<MailId, RoomTrig>,
     /// 上游 5xx 的延遲補送與恢復通知（#1670，見 core/upstream_retry.rs）
     up_retry: upstream_retry::Book,
     /// 回信寄件匣（#1135，見 core/outbox.rs）
@@ -492,13 +493,13 @@ pub struct Core {
     /// 0.2 E2／E4（#397）：各夥伴最後一次收到信或被看到在忙的時間（毫秒），名單回報時帶給後台；只存記憶體
     active: HashMap<PartnerId, u64>,
     /// 收件名同時有兩個以上視窗而留在信箱的信：信件編號 → 第一次說明的時間（#584；只存記憶體）
-    dup_held: HashMap<String, u64>,
+    dup_held: HashMap<MailId, u64>,
     /// 收發室 worker 的 Claude 額度用完，到這個時間（毫秒）前不送信給 worker；0＝沒有
     quota_until: u64,
     /// 扣住的原因是收發室登入失效（最近一次扣住的原因；全部送完才清）：群組訊息重送的延遲說明用
     hold_auth: bool,
     /// 因登入失效而扣住的個人信編號：重送時延遲說明寫登入失效；信處理完（ack）就清
-    held_auth: HashSet<String>,
+    held_auth: HashSet<MailId>,
     /// 這一段扣住從什麼時候算起（毫秒）；偵測到重新登入（登入檔比它新）就提早試送，試送後重新起算
     hold_since: u64,
     /// 偵測重新登入：給「扣住開始時間」，回登入檔是否比它新；測試預設沒有（絕不讀真實家目錄）
@@ -507,18 +508,18 @@ pub struct Core {
     pub wake_report: Option<Arc<dyn Fn() + Send + Sync>>,
     quota_ep: Option<QuotaEpisode>,
     /// 扣住的個人信（信件編號 → 內文）
-    held_items: HashMap<String, HeldItem>,
+    held_items: HashMap<MailId, HeldItem>,
     /// 已交給 worker、還沒確認的個人信與群組訊息：額度用完時轉成扣住
-    fwd_items: HashMap<String, HeldItem>,
-    fwd_rooms: HashMap<String, RoomFwd>,
+    fwd_items: HashMap<MailId, HeldItem>,
+    fwd_rooms: HashMap<MailId, RoomFwd>,
     /// 重送中：這則原本收到的時間（轉交文字要加延遲抬頭）
     late_from: Option<u64>,
     /// 核對轉交對象：送給 worker 還在進行中的訊息（編號 → (目標, 帶編號的全文)），送錯時用同一份重送一次
-    fwd_text: HashMap<String, (String, String)>,
+    fwd_text: HashMap<MailId, (String, String)>,
     /// 已經因為送錯重送過一次的編號（第二次還是錯就回 Fail）
-    misrouted_once: HashSet<String>,
+    misrouted_once: HashSet<MailId>,
     /// 這封信本身就是收發室通知（編號）：被退時不再發通知
-    bounce_notices: HashSet<String>,
+    bounce_notices: HashSet<MailId>,
     /// 群組訊息轉交失敗的通知冷卻（群組, 收件視窗）→（上次貼的時間, 冷卻中略過幾則）
     room_fail_notices: HashMap<(String, String), (u64, u32)>,
     /// 這個 worker 啟動以來回報失敗幾次
@@ -526,9 +527,9 @@ pub struct Core {
     /// 同一種被擋原因連續幾次就換一輪新對話（#2146 ③）：計數與換輪狀態
     pub(super) rotate: rotate::RotateState,
     /// 已經通知過送錯的編號（每個編號只通知一次）
-    misroute_notified: HashSet<String>,
+    misroute_notified: HashSet<MailId>,
     /// 轉交給 worker 的來信是誰寄的（編號 → 來源）：送錯通知寄件人用；只存記憶體，數量有上限
-    fwd_origin: HashMap<String, Origin>,
+    fwd_origin: HashMap<MailId, Origin>,
     /// 最近轉交成功、還沒通知過的信：對方視窗扣住信的通知只有收件人名
     recent_forwards: Vec<held_notice::Forwarded>,
     /// 通知過「可能卡住」、還沒有結果的信：之後按拒絕或放行時對回去
@@ -550,7 +551,7 @@ pub struct Core {
     /// 試送前的暫停時間（試送沒回應時要還原，沒回應不是額度用完的證據，不能延長）
     probe_prev_until: u64,
     /// 扣住過的信第一次收到的時間（信件編號 → 毫秒；ack 才清）：信被重新拉回、再扣住或之後才轉交時，延遲抬頭仍寫第一次收到的時間
-    held_first: HashMap<String, u64>,
+    held_first: HashMap<MailId, u64>,
     /// 夥伴卡在框上：什麼時候該通知本人
     wait_alerts: super::wait_alert::WaitAlerts,
     /// 通知失敗後，這個時間之前不再試
@@ -592,13 +593,13 @@ pub struct Core {
     /// 收發室這次起來的時間（毫秒）：等夥伴接回來的寬限期從這裡算
     started_at: u64,
     /// 正在等接回的夥伴：名字 → 先留著的信編號（每個夥伴最多 AWAIT_MAIL_MAX 封）
-    awaiting: HashMap<String, HashSet<String>>,
+    awaiting: HashMap<String, HashSet<MailId>>,
     /// 已經告訴過寄件人「先留著」的（寄件人／夥伴）：同一次重開每組只說一次
     awaiting_told: HashSet<String>,
     /// 先留著的信：編號 → 第一次被先留著的時間（毫秒），送出時在抬頭註明「原本幾點收到」
-    await_first: HashMap<String, u64>,
+    await_first: HashMap<MailId, u64>,
     /// 走原文替換的編號 → 全文雜湊（收到 Sent 時核對已套用紀錄）
-    exact_ids: HashMap<String, String>,
+    exact_ids: HashMap<MailId, String>,
     /// 啟動自我測試通過了（見 core/selftest.rs；沒開旗標、沒通過、測不了都是 false）
     exact_verified: bool,
     /// 自我測試：背景執行緒交回的結果（取走就清空）、有沒有正在跑、下次最早什麼時候再跑、做法（測試時換成假的）
@@ -607,10 +608,10 @@ pub struct Core {
     selftest_next_at: u64,
     selftest_src: selftest::SelftestFn,
     /// 已經因為「內文沒套用」重送過一次的編號
-    not_applied_once: HashSet<String>,
+    not_applied_once: HashSet<MailId>,
     probing: bool,
     /// 留給只能自己收信視窗的信：編號 → 第一次看到的時間（後台寄出時間優先），超過 AWAIT_GRACE_MS 就退回
-    self_pull_first: HashMap<String, u64>,
+    self_pull_first: HashMap<MailId, u64>,
     /// 已經告訴寄件人「對方要自己收信」的（寄件人／收件視窗）：每組只說一次
     self_pull_told: HashSet<String>,
     /// #2475：上一輪每個 Claude 視窗（程序編號＋建立時間）的名字，下一輪重掃正本時比對有沒有改名（見 core/rename.rs）
@@ -918,7 +919,7 @@ impl Core {
         if !back.is_empty() {
             self.log.line(&format!("channel mail unfinished before restart: {} (will be pulled again)", back.len()));
         }
-        self.channel_back = back.into_iter().map(|p| p.id).collect();
+        self.channel_back = back.into_iter().map(|p| p.id.into()).collect();
         // 重開前交給內建通道、還沒結束的群組點名（已經回過的不算，退回會讓群組收到第二則）：群組沒有信箱，游標早就過了它，不退回去就永遠不會再轉交也沒人回（#845）
         let (rback, keep): (Vec<Pending>, Vec<Pending>) = keep.into_iter().partition(|p| p.channel && !p.replied && p.state != State::Done && p.room.as_ref().is_some_and(|r| !r.member.is_empty()));
         self.room_redo = self.load_room_redo();
@@ -963,7 +964,7 @@ impl Core {
             if st.quota_auth {
                 self.hold_auth = true;
                 self.hold_since = self.now;
-                self.held_auth = st.held_auth.iter().cloned().collect();
+                self.held_auth = st.held_auth.iter().map(MailId::from).collect();
             }
             let first = if st.quota_auth { AUTH_FIRST_PROBE_MS } else { QUOTA_RETRY_MS };
             self.next_probe_at = (self.now + first).min(st.quota_until);
@@ -1124,11 +1125,11 @@ impl Core {
         if !n.contains(id) && (n.len() >= AWAIT_MAIL_MAX || total >= AWAIT_TOTAL_MAX) {
             return false;
         }
-        if n.insert(id.to_string()) {
+        if n.insert(id.into()) {
             if self.await_first.len() >= 400 {
                 self.await_first.clear();
             }
-            self.await_first.entry(id.to_string()).or_insert(self.now);
+            self.await_first.entry(id.into()).or_insert(self.now);
             let why = if self.mux_lost.contains(name) {
                 "terminal service went down, not back yet"
             } else if self.mux_pending.contains(name) {
@@ -1182,7 +1183,7 @@ impl Core {
     /// 寄給只能自己收信視窗的信：留在後台信箱（不推、不 ack），等它自己 asn-cli recv。
     /// 寄件人收到一次說明；從寄出（後台時間優先）算超過 AWAIT_GRACE_MS 還沒被收走，就退回並 ack。回 Some＝留在信箱
     async fn hold_for_self_pull(&mut self, m: &Mail, to: &str) -> Option<String> {
-        let first = *self.self_pull_first.entry(m.id.clone()).or_insert(m.sent_ms.unwrap_or(self.now));
+        let first = *self.self_pull_first.entry(m.id.clone().into()).or_insert(m.sent_ms.unwrap_or(self.now));
         let from_agent = m.from_agent.clone().unwrap_or_default();
         let quiet = m.is_system_notice() || m.has_legacy_notice_mark();
         let o = Origin { id: m.id.clone(), from_node: m.from_node.clone(), from_agent: from_agent.clone() };
@@ -1196,11 +1197,11 @@ impl Core {
             self.self_pull_first.remove(&m.id);
             return None;
         }
-        if self.self_handled.insert(m.id.clone()) {
+        if self.self_handled.insert(m.id.clone().into()) {
             self.log.line(&format!("id={} to={to}: self-pull window, kept in inbox for it to collect (up to {} h)", m.id, AWAIT_GRACE_MS / 3_600_000));
         }
         if self.self_pull_first.len() > 2000 {
-            self.self_pull_first.retain(|k, _| *k == m.id);
+            self.self_pull_first.retain(|k, _| k.as_str() == m.id);
         }
         if !quiet && self.self_pull_told.insert(format!("{}/{}->{to}", m.from_node, from_agent)) {
             let text = format!("「{to}」要自己收信：信已經放進它的信箱，它來收時才會看到，可能比較晚。最多放 {} 小時，沒收走就退回給你。", AWAIT_GRACE_MS / 3_600_000);
@@ -1718,7 +1719,7 @@ impl Core {
                     // 重啟後留下的額度扣住信（只有 id 與收到時間）：靠重新拉到的同一封補回內文，不重複收
                     if self.pending[i].state == State::Held && !self.held_items.contains_key(&m.id) {
                         self.log.line(&format!("held mail id={} pulled again: content restored", m.id));
-                        self.held_items.insert(m.id.clone(), HeldItem { mail: m.clone(), raw: Some(raw.clone()), received_at: self.pending[i].t0 });
+                        self.held_items.insert(m.id.clone().into(), HeldItem { mail: m.clone(), raw: Some(raw.clone()), received_at: self.pending[i].t0 });
                     }
                     // 已經轉交完、該 ack 了卻還在信箱（待補清單不見了）：補 ack
                     let p = &self.pending[i];
@@ -1832,7 +1833,7 @@ impl Core {
         if self.fwd_text.len() >= 400 {
             self.fwd_text.clear(); // 只有送錯要重送時才用得到，爆量時整批丟掉也不影響正常轉交
         }
-        self.fwd_text.insert(id.to_string(), (to.to_string(), text.clone()));
+        self.fwd_text.insert(id.into(), (to.to_string(), text.clone()));
         let payload = self.register_forward(id, to, &text);
         self.write_inflight();
         let r = self.sink.say(payload);
@@ -1894,7 +1895,7 @@ impl Core {
                     self.parser.register_head(id, to, super::forward_gate::head_hash(&super::forward_gate::placeholder_line(id)));
                     let h = super::forward_gate::body_hash(text);
                     self.parser.register_exact(id, h.clone());
-                    self.exact_ids.insert(id.to_string(), h);
+                    self.exact_ids.insert(id.into(), h);
                     return forward_text_exact(&self.parser.nonce, id, to);
                 }
                 Err(e) => self.log.line(&format!("forward-body write failed id={id}: {e} (falling back to full text)")),
@@ -1916,7 +1917,7 @@ impl Core {
         if self.not_applied_once.len() >= 1000 {
             self.not_applied_once.clear();
         }
-        let again = self.not_applied_once.insert(id.to_string());
+        let again = self.not_applied_once.insert(id.into());
         let Some((to, text)) = self.fwd_text.get(id).cloned().filter(|_| again) else {
             self.on_fail(id, "核對轉交內容失敗").await;
             return;
@@ -1969,7 +1970,7 @@ impl Core {
         if let Some(to) = m.to_agent.clone() {
             // 寄給 ASN 自己視窗的信：留給 ASN 自己的畫面收（不轉交、不 ack）
             if self.relay.active_names().contains(&to) {
-                if self.self_handled.insert(m.id.clone()) {
+                if self.self_handled.insert(m.id.clone().into()) {
                     self.log.line(&format!("id={} to={to} is ASN's own window: bridge skips ({})", m.id, crate::relay::ui_seen_text(crate::heartbeat::now_ms(), self.relay.ui_inbox_at())));
                 }
                 return Some(to);
@@ -1977,7 +1978,7 @@ impl Core {
             // 這個視窗自己在收信（recv 心跳 90 秒內且 pid 活著）：橋不轉、不 ack；心跳過期就照舊轉交（只有 Claude 視窗會自己收信）
             let at = self.partner_at(&to);
             if self.engine_of(at.as_ref()) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
-                if self.self_handled.insert(m.id.clone()) {
+                if self.self_handled.insert(m.id.clone().into()) {
                     self.log.line(&format!("id={} to={to} window receives by itself (recv heartbeat): bridge skips", m.id));
                 }
                 return Some(to);
@@ -2139,9 +2140,9 @@ impl Core {
                 if self.fwd_origin.len() >= 400 {
                     self.fwd_origin.clear();
                 }
-                self.fwd_origin.insert(m.id.clone(), origin.clone());
+                self.fwd_origin.insert(m.id.clone().into(), origin.clone());
                 if !self.is_respond(Some(&to)) && self.via_worker(Some(&to)) {
-                    self.fwd_items.insert(m.id.clone(), HeldItem { mail: m.clone(), raw: raw.clone(), received_at: late.unwrap_or(self.now) });
+                    self.fwd_items.insert(m.id.clone().into(), HeldItem { mail: m.clone(), raw: raw.clone(), received_at: late.unwrap_or(self.now) });
                 }
                 let names: Vec<String> = m.attachments.iter().map(|a| a.name.clone()).collect();
                 self.corr_note(&target, Dir::Received, &Self::node_agent(&m.from_node, &from_agent), &target, &m.id, &m.body, &names);
@@ -2317,8 +2318,8 @@ impl Core {
             // 內建通道：這一輪結束（Replied 或 Fail）才 ack，重開時沒做完的信還在信箱（#828）
             self.log.line(&format!("forwarded id={id} -> {target} ({}ms, ack when the turn ends)", self.now.saturating_sub(t0)));
             self.pending[i].t = self.now;
-            self.ack_wait.insert(id.to_string());
-            self.channel_wait.insert(id.to_string());
+            self.ack_wait.insert(id.into());
+            self.channel_wait.insert(id.into());
             return;
         }
         if no_reply {
@@ -2330,7 +2331,7 @@ impl Core {
         self.log.line(&format!("forwarded id={id} -> {target} ({}ms)", self.now.saturating_sub(t0)));
         self.pending[i].t = self.now;
         if self.defers_ack(to.as_ref()) {
-            self.ack_wait.insert(id.to_string()); // 寄回成功才 ack（Replied 事件）
+            self.ack_wait.insert(id.into()); // 寄回成功才 ack（Replied 事件）
             return;
         }
         self.ack_ids(&[id.to_string()]).await;
@@ -2512,7 +2513,7 @@ impl Core {
         let now = self.now;
         self.notice_ids.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
         self.notice_windows.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
-        self.notice_ids.insert(id.clone(), now);
+        self.notice_ids.insert(id.clone().into(), now);
         self.notice_windows.insert(name.to_string(), now);
         if let Err(e) = self.deliver(&id, name, text) {
             self.log.line(&format!("cannot tell window {name}: {e}"));
@@ -2617,7 +2618,7 @@ impl Core {
         let failed = matches!(outcome, outbox::ReplyOutcome::Failed);
         let ok: &str = match outcome { outbox::ReplyOutcome::Sent => "true", outbox::ReplyOutcome::Stored => "queued", outbox::ReplyOutcome::Failed => "false" };
         if deferred && failed {
-            self.reply_fail.insert(o.id.clone());
+            self.reply_fail.insert(o.id.clone().into());
         }
         match outcome {
             outbox::ReplyOutcome::Sent => self.corr_note(from, Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, &text, &[]),
@@ -2893,7 +2894,7 @@ impl Core {
         let backend_window = self.canonical_target(&format!("room:{seq}"), &rooms::member_window(member));
         p.room = Some(RoomRef { id: room_id.clone(), seq, window: backend_window, member: member.to_string() });
         p.target_id = to.clone();
-        self.room_trig.insert(id.clone(), RoomTrig { name: room_name.clone(), from: msg.get("from").and_then(Value::as_str).unwrap_or("").to_string() });
+        self.room_trig.insert(id.clone().into(), RoomTrig { name: room_name.clone(), from: msg.get("from").and_then(Value::as_str).unwrap_or("").to_string() });
         self.pending.push(p);
         self.persist();
         // 視窗是系統管理員身分開的、worker 轉不進去：群組貼一則說明（沿用群組失敗通知的冷卻），這則算處理完
@@ -2928,7 +2929,7 @@ impl Core {
                 // 要在 note_if_notice 之後：收發室通知類的訊息（bounce_notices）不記、不排補送（#1670 一審）
                 self.up_remember(&id, &text, &room_name, msg.get("from").and_then(Value::as_str).unwrap_or(""));
                 if !self.is_respond(to.as_ref()) && self.via_worker(to.as_ref()) {
-                    self.fwd_rooms.insert(id.clone(), RoomFwd { room_id: room_id.clone(), room_name: room_name.clone(), member: member.to_string(), seq, received_at: late.unwrap_or(self.now) });
+                    self.fwd_rooms.insert(id.clone().into(), RoomFwd { room_id: room_id.clone(), room_name: room_name.clone(), member: member.to_string(), seq, received_at: late.unwrap_or(self.now) });
                 }
                 let names: Vec<String> = attach::normalize(msg.get("attachments")).iter().map(|a| a.name.clone()).collect();
                 let from = rooms::from_text(msg);

@@ -404,7 +404,7 @@ impl Core {
         if self.reject_notified.len() >= REJECT_NOTIFIED_MAX {
             self.reject_notified.clear();
         }
-        if !self.reject_notified.insert(o.id.clone()) {
+        if !self.reject_notified.insert(o.id.clone().into()) {
             self.log.line(&format!("reply id={} rejected again: sender already notified", o.id));
             return;
         }

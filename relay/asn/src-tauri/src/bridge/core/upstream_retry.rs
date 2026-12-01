@@ -380,7 +380,7 @@ impl Core {
         let mut p = Pending::new(id, "", "", &target, self.now, false);
         p.room = Some(memo.room.clone());
         p.target_id = to;
-        self.room_trig.insert(id.to_string(), RoomTrig { name: memo.room_name.clone(), from: memo.from.clone() });
+        self.room_trig.insert(id.into(), RoomTrig { name: memo.room_name.clone(), from: memo.from.clone() });
         self.pending.push(p);
         self.persist();
         match self.deliver(id, &target, &memo.text) {

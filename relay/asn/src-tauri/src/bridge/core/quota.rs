@@ -178,11 +178,11 @@ impl Core {
                 self.pending[i].state = State::Held;
                 self.pending[i].t0 = it.received_at;
                 newly.push(it.mail.clone());
-                self.held_first.entry(id.clone()).or_insert(it.received_at);
+                self.held_first.entry(id.clone().into()).or_insert(it.received_at);
                 if self.hold_auth {
-                    self.held_auth.insert(id.clone());
+                    self.held_auth.insert(id.clone().into());
                 }
-                self.held_items.insert(id.clone(), it);
+                self.held_items.insert(id.clone().into(), it);
                 self.log.line(&format!("mail id={id} held for quota (not acked)"));
             }
         }
@@ -236,15 +236,15 @@ impl Core {
         }
         // 第一次收到的時間：重送中用 late_from；信被重新拉回再扣住時用 held_first（延遲抬頭才不會變成最後一次拉到的時間）
         let received = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied()).unwrap_or(self.now);
-        self.held_first.insert(m.id.clone(), received);
+        self.held_first.insert(m.id.clone().into(), received);
         if self.hold_auth {
-            self.held_auth.insert(m.id.clone());
+            self.held_auth.insert(m.id.clone().into());
         }
         p.state = State::Held;
         p.t0 = received;
         p.t = received;
         self.pending.push(p);
-        self.held_items.insert(m.id.clone(), HeldItem { mail: m.clone(), raw, received_at: received });
+        self.held_items.insert(m.id.clone().into(), HeldItem { mail: m.clone(), raw, received_at: received });
         self.persist();
         self.log.line(&format!("mail id={} held for quota (not acked)", m.id));
         self.quota_notify_sender(m).await;
@@ -303,8 +303,8 @@ impl Core {
     /// 定時：整理暫存、重置後依原收到順序重送扣住的信
     pub(super) async fn quota_tick(&mut self, now: u64) {
         // 已不在轉交中的暫存不留
-        self.fwd_items.retain(|id, _| self.pending.iter().any(|p| &p.id == id && p.state == State::Forwarding));
-        self.fwd_rooms.retain(|id, _| self.pending.iter().any(|p| &p.id == id && p.state == State::Forwarding));
+        self.fwd_items.retain(|id, _| self.pending.iter().any(|p| p.id == id.as_str() && p.state == State::Forwarding));
+        self.fwd_rooms.retain(|id, _| self.pending.iter().any(|p| p.id == id.as_str() && p.state == State::Forwarding));
         // 只剩存檔、沒有內文的扣住信（重啟後）：保留期內等重新拉到的同一封補回，過了就放棄
         let keep = self.cfg.late_keep_ms;
         let stale: Vec<String> = self.pending.iter().filter(|p| p.state == State::Held && !self.held_items.contains_key(&p.id) && now.saturating_sub(p.t0) > keep).map(|p| p.id.clone()).collect();

@@ -30,7 +30,7 @@
   "R4": {
    "relay/asn/src-tauri/src/bridge/alert_key.rs": 2,
    "relay/asn/src-tauri/src/bridge/compact.rs": 4,
-   "relay/asn/src-tauri/src/bridge/core.rs": 54,
+   "relay/asn/src-tauri/src/bridge/core.rs": 29,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/misroute.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/name_notice.rs": 2,

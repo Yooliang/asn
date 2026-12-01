@@ -40,7 +40,7 @@ impl Core {
     /// ack 成功：從清單拿掉；清空了就重設退避
     pub(super) fn note_acked(&mut self, ids: &[String]) {
         for id in ids {
-            self.seen.insert(id.clone());
+            self.seen.insert(id.into());
             self.held_first.remove(id);
             self.held_auth.remove(id);
         }

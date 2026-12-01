@@ -42,7 +42,7 @@ impl Core {
                 if wins.len() < 2 {
                     return None; // 名單慢了一步，其實已經剩一個
                 }
-                self.dup_held.insert(m.id.clone(), self.now);
+                self.dup_held.insert(m.id.clone().into(), self.now);
                 let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
                 self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), mail held until one is closed", m.id, wins.len(), pids.join(",")));
                 if !Self::is_system_notice(&o.from_agent) {

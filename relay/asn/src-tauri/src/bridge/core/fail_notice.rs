@@ -216,7 +216,7 @@ impl Core {
     /// 因為代夥伴寄的「轉交失敗」說明寄件名是夥伴名，只有字頭認得出來
     pub(super) fn note_if_notice(&mut self, id: &str, body: &str, is_notice: bool) {
         if is_notice || body.starts_with(MAIL_NOTICE_HEAD) || body.starts_with(ROOM_NOTICE_HEAD) {
-            self.bounce_notices.insert(id.to_string());
+            self.bounce_notices.insert(id.into());
         }
     }
 

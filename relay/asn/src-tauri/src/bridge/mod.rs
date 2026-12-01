@@ -22,6 +22,7 @@ pub mod alert_key;
 pub mod login_alert;
 pub mod wait_alert;
 pub mod mail;
+pub mod mail_id;
 pub mod notice_route;
 pub mod orphans;
 pub mod partner_ops;

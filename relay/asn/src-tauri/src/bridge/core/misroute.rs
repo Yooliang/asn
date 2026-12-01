@@ -15,7 +15,7 @@ impl Core {
         if self.misroute_notified.len() >= 1000 {
             self.misroute_notified.clear();
         }
-        if self.misroute_notified.insert(id.to_string()) {
+        if self.misroute_notified.insert(id.into()) {
             self.misroute_notify_owner(id).await;
             self.misroute_notify_sender(id, expected).await;
             self.misroute_correct_receiver(id, expected, actual);
@@ -28,7 +28,7 @@ impl Core {
         if self.misrouted_once.len() >= 1000 {
             self.misrouted_once.clear();
         }
-        if self.misrouted_once.insert(id.to_string()) {
+        if self.misrouted_once.insert(id.into()) {
             let Some((to, text)) = self.fwd_text.get(id).cloned() else {
                 self.on_fail(id, MISROUTE_FAIL).await;
                 return;
@@ -103,7 +103,7 @@ impl Core {
             self.parser.forget(&id);
         }
         let live: HashSet<String> = self.parser.inflight_pairs().into_iter().map(|(id, _)| id).collect();
-        self.fwd_text.retain(|id, _| live.contains(id));
+        self.fwd_text.retain(|id, _| live.contains(id.as_str()));
         self.write_inflight();
     }
 }
