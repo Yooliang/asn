@@ -26,19 +26,26 @@ fn argv_mentions(argv: &[String], s: &str) -> bool {
     argv.iter().any(|a| a.contains(s))
 }
 
+/// 指著這一位夥伴的一筆指令；`extra` 是指令的其他欄位
+fn ask(id: &PartnerId, extra: Value) -> Op {
+    let mut v = extra;
+    v["partner_id"] = json!(id.to_string());
+    mk_op("info", v)
+}
+
 #[test]
-fn 找目標_現名與_asn_用的名字都找得到_交給下游的是現名_沒有對照表就找不到() {
+fn 找目標_照夥伴代號_指令帶哪個名字與對照表在不在都一樣_交給下游的是現名() {
     let r = name_rig(Opt::default());
-    for name in [ASN, RAW] {
-        let t = r.ops.find_target(name).unwrap_or_else(|e| panic!("{name} 要找得到：{e}"));
-        assert_eq!((t.pid, t.session_id.as_str(), t.name.as_str()), (220, "sid-220", RAW), "{name}：交給 resolve 與下游的是 sessions 檔裡的現名");
+    let ids = rig_partners(&r, &[(220, ASN), (231, "別人")]);
+    for sent in [ASN, RAW, "沒這個名字"] {
+        let t = r.ops.find_target(&ask(&ids[0], json!({ "name": sent }))).unwrap_or_else(|e| panic!("{sent} 要找得到：{e}"));
+        assert_eq!((t.pid, t.session_id.as_str(), t.name.as_str()), (220, "sid-220", RAW), "{sent}：交給 resolve 與下游的是 sessions 檔裡的現名");
     }
-    assert_eq!(r.ops.find_target("別人").unwrap().pid, 231, "沒有對照的視窗照舊");
-    assert_eq!(r.run("info", json!({ "name": ASN })).status, "ok", "從手機用 ASN 用的名字看詳情");
-    // 拿掉對照（開關關著＝空表）：ASN 用的名字找不到，行為與以前相同
+    assert_eq!(r.ops.find_target(&ask(&ids[1], json!({ "name": "別人" }))).unwrap().pid, 231, "沒有對照的視窗照舊");
+    assert_eq!(r.run("info", json!({ "name": ASN })).status, "ok", "從手機看詳情");
+    // 拿掉對照（開關關著＝空表）照樣找得到同一扇
     r.ops.set_names(NameMap::default());
-    assert!(r.ops.find_target(ASN).is_err());
-    assert!(r.ops.find_target(RAW).is_ok());
+    assert_eq!(r.ops.find_target(&ask(&ids[0], json!({ "name": ASN }))).unwrap().pid, 220);
 }
 
 /// H4a：詳情的終端狀態拿 ASN 用的名字去查（終端對照表標題記的是它）。現名「my partner」不合規，拿現名查一定是「確定不在」
@@ -141,9 +148,11 @@ fn 保護名單比的是視窗現名_手機給的名字也一併擋() {
     r.os().table.lock().unwrap().push(p(240, 100, "claude.exe"));
     r.status_file("sid-240", json!({ "sessionId": "sid-240", "at": NOW, "state": "idle" }));
     r.ops.set_names(map_of(&[(ASN, RAW), ("T-丁", "T-收發室")]));
-    assert_eq!(r.ops.find_target("T-丁").unwrap_err(), PROTECTED);
-    assert_eq!(r.ops.command_target(&rig_partners(&r, &[(240, "T-丁")])[0]), None);
-    assert_eq!(r.ops.find_target(ASN).unwrap().pid, 220, "別的視窗不受影響");
+    let ids = rig_partners(&r, &[(220, ASN), (240, "T-丁")]);
+    assert_eq!(r.ops.find_target(&ask(&ids[1], json!({ "name": "T-丁" }))).unwrap_err(), PROTECTED);
+    assert_eq!(r.ops.find_target(&ask(&ids[0], json!({ "name": "T-收發室" }))).unwrap_err(), PROTECTED, "指令帶受保護的名字，一樣擋");
+    assert_eq!(r.ops.command_target(&ids[1]), None);
+    assert_eq!(r.ops.find_target(&ask(&ids[0], json!({ "name": ASN }))).unwrap().pid, 220, "別的視窗不受影響");
 }
 
 #[test]

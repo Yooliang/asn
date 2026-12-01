@@ -1,6 +1,6 @@
 //! 遠端操作指的是哪一位（#2479）：後台帶了夥伴代號就照夥伴目錄認人，改用那位現在的視窗名往下做；
 //! 認不得就拒絕，不照手機送來的名字找（改名之後，同名的可能是別人）。
-//! 沒帶代號的（舊版手機、不是夥伴的程序條目）照舊用名字。
+//! 沒帶代號的原樣放行：Claude 視窗那條路在 `find_target` 回失敗，pi、grok、內建通道與喚醒照舊用名字。
 use super::Op;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;

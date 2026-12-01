@@ -182,11 +182,12 @@ fn 換班等待中按關閉_用_asn_用的名字_真的關掉前任_換班收手
     let ops = r.ops.clone();
     let closed = Arc::new(Mutex::new(None::<OpResult>));
     let c2 = closed.clone();
+    let close_op = r.with_partner(mk_op("close", json!({ "id": "op-close", "name": ASN })));
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
         let mut slot = c2.lock().unwrap();
         if slot.is_none() {
             assert_eq!(ops.take_turn(ASN, "close").1, Turn::CloseDuringHandoff, "等待中才放行");
-            *slot = Some(ops.execute(&mk_op("close", json!({ "id": "op-close", "name": ASN }))));
+            *slot = Some(ops.execute(&close_op));
         }
     }));
     let res = r.run("handover", json!({}));

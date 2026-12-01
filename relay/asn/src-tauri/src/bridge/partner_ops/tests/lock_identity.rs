@@ -127,7 +127,7 @@ fn 關窗記錄_名字換掉後仍記到同一個視窗的現名() {
     // 操作一開始（視窗還活著）算好身分
     let id = r.ops.window_ident(ASN);
     assert_eq!((id.key.as_str(), id.raw.as_deref()), ("s:sid-220", Some("目標")));
-    let op = mk_op("close", json!({ "name": ASN }));
+    let op = r.with_partner(mk_op("close", json!({ "name": ASN })));
     let res = r.ops.execute(&op);
     assert_eq!(res.status, "ok", "{}", res.detail);
     // 做完之後對照表已經換掉、視窗也關了：還是記視窗當時的現名，收發室才對得上存檔

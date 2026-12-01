@@ -46,6 +46,12 @@ pub(crate) const HANDOFF_WAIT_MS: u64 = 3 * 60 * 60 * 1000;
 /// ACP 工作者（收發室自己跑的背景工作者）只支援詳情、重開、換班接手；其他操作與 Claude 以外的夥伴一律回這句
 pub(crate) const UNSUPPORTED: &str = "這類夥伴不支援這個操作";
 const PROTECTED: &str = "ASN 通知與 ASN 自己的視窗不能操作";
+/// 找 Claude 視窗失敗時回給手機的話（`find_target`）：指令沒帶夥伴代號、那一位現在沒有開著的視窗、對到不只一扇
+const NO_PARTNER_ID: &str = "找不到這個操作指的是哪一位夥伴，請在手機上重新整理名單再試";
+const NO_PARTNER_WINDOW: &str = "找不到這個夥伴的 Claude 視窗（可能已經關了），請在手機上重新整理名單再試";
+const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
+/// 換班接手要靠視窗名送交接請求：同名的活視窗不只一扇時不做
+const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
 /// pi 視窗的程序可能是哪個執行檔（npm 裝的 pi 由 node 跑；單檔版是 pi，也有人用 bun 跑）。關閉前登記的 pid 必須是其中之一
 const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
 const CHAIN_MAX: usize = 12;
@@ -644,7 +650,7 @@ impl PartnerOps {
     }
 
     /// 活著的視窗裡，現名或 ASN 用的名字對得上 `name` 的：(pid, sessionId, 現名)。
-    /// 找目標（`find_target`）與算視窗身分（`window_ident`）用
+    /// 算視窗身分（`window_ident`）、分辨 pi 視窗、換班前查同名用；遠端操作找目標不用它（`find_target` 照夥伴代號）
     fn live_hits(&self, name: &str) -> Vec<(u32, String, String)> {
         let names = self.names();
         self.live_windows(|w| names.window_is(&w.raw, name)).into_iter().map(|w| (w.pid, w.session_id, w.raw)).collect()
@@ -841,7 +847,15 @@ impl PartnerOps {
     /// 名單上有這個 pi 視窗（pi 擴充的登記檔，程序還活著），而且同名的 Claude 視窗不存在（同名時不猜，照 Claude 處理）
     fn is_pi_window(&self, name: &str) -> bool {
         let os = self.env.os();
-        super::engines::pi_control::window_session_id(&self.env.pi_home(), name, self.env.now_ms(), |p| os.alive(p)).is_some() && self.find_target(name).is_err()
+        if super::engines::pi_control::window_session_id(&self.env.pi_home(), name, self.env.now_ms(), |p| os.alive(p)).is_none() {
+            return false;
+        }
+        // 同名的 Claude 視窗只有一扇、不受保護、確認得過時不當成 pi
+        let hits = self.live_hits(name);
+        let [(pid, sid, raw)] = hits.as_slice() else {
+            return true;
+        };
+        (self.protect)(raw, *pid) || (self.protect)(name, *pid) || (self.protect)(name, 0) || switch::resolve(os, &self.dirs.sessions, raw, Some((*pid, sid))).is_err()
     }
 
     /// 改名成功才同步終端對照表（#2471）：Claude 視窗（外掛路與重開路）與 pi 視窗的改名都經過這一個函式；失敗不動，結果原樣回傳。
@@ -1260,7 +1274,7 @@ impl PartnerOps {
         if op.op == "resume" {
             return self.resume(op);
         }
-        let target = match self.find_target(&op.name) {
+        let target = match self.find_target(op) {
             Ok(t) => t,
             Err(e) => return failed(e),
         };
@@ -1269,31 +1283,40 @@ impl PartnerOps {
             "close" => self.close(&target),
             "rename" => {
                 let old = target.name.clone();
+                // 別扇活視窗也叫舊名時，終端對照表照名字改會連別位一起改到，這次不同步
+                let shared = self.claude_name_taken(&old, Some(target.pid));
                 let r = self.rename(op, target);
-                self.relabel_if_ok(op, &old, r)
+                if shared { r } else { self.relabel_if_ok(op, &old, r) }
             }
             "model" => self.model(op, target),
             _ => self.handover(op, target),
         }
     }
 
-    /// 守門 1、2、5：只靠 sessions/<pid>.json 的名字找出唯一一個活著的互動式視窗，再用「名字＋sessionId＋pid」重新確認。
-    /// 命令列只在確認過的 pid 上讀（看是不是 claude、取啟動參數），絕不拿來找程序。
+    /// 守門 1、2、5：照指令帶的夥伴代號找視窗（與 /指令、同名視窗共用 `partner_windows`），唯一一個活著的互動式視窗才算，
+    /// 再用「現名＋sessionId＋pid」重新確認。命令列只在確認過的 pid 上讀（看是不是 claude、取啟動參數），絕不拿來找程序。
     ///
-    /// `name` 是手機傳來的名字：視窗現名或 ASN 用的名字任一對上都找得到（#2498 3b-3）；找到之後交給保護名單與 `switch::resolve`
-    /// 的一律是 sessions 檔裡的**現名**（`resolve` 會拿名字再確認一次）。目標名字合不合 ASN 的命名規則不擋（改名是離開「名字待改」的正路），
-    /// 它只拿來比對，不會被拿去組指令或參數
-    fn find_target(&self, name: &str) -> Result<switch::Target, String> {
-        let os = self.env.os();
-        let hits = self.live_hits(name);
-        // 保護名單比的是視窗現名（收發室與 ASN 視窗的名字就是它們的 sessions 現名）；手機給的名字也一併擋，只會多擋、不會少擋
-        if hits.iter().any(|(p, _, raw)| (self.protect)(raw, *p) || (self.protect)(name, *p)) || (self.protect)(name, 0) {
+    /// 指令帶的名字只拿來顯示，不拿來找人：沒帶代號、格式不對、目錄認不到活著的視窗都回失敗。
+    /// 交給 `switch::resolve` 與下游的一律是 sessions 檔裡的**現名**；名字合不合 ASN 的命名規則不擋（改名是離開「名字待改」的正路）
+    fn find_target(&self, op: &Op) -> Result<switch::Target, String> {
+        // 保護名單比的是找到的視窗現名與程序編號；指令帶的名字也一併擋，只會多擋、不會少擋
+        if (self.protect)(&op.name, 0) {
             return Err(PROTECTED.into());
         }
-        match hits.len() {
-            0 => Err("找不到這個夥伴的 Claude 視窗（可能已經關了）".into()),
-            1 => switch::resolve(os, &self.dirs.sessions, &hits[0].2, Some((hits[0].0, &hits[0].1))),
-            _ => Err("有不只一個同名的視窗，無法確定是哪一個，請先在電腦上處理".into()),
+        if op.partner_id.is_empty() {
+            return Err(NO_PARTNER_ID.into());
+        }
+        let Ok(partner) = op.partner_id.parse::<PartnerId>() else {
+            return Err(addressed::UNKNOWN_PARTNER.into());
+        };
+        let hits = self.partner_windows(std::slice::from_ref(&partner));
+        if hits.iter().any(|w| (self.protect)(&w.raw, w.pid) || (self.protect)(&op.name, w.pid)) {
+            return Err(PROTECTED.into());
+        }
+        match hits.as_slice() {
+            [] => Err(NO_PARTNER_WINDOW.into()),
+            [w] => switch::resolve(self.env.os(), &self.dirs.sessions, &w.raw, Some((w.pid, &w.session_id))),
+            _ => Err(MANY_PARTNER_WINDOWS.into()),
         }
     }
 
@@ -1757,7 +1780,7 @@ impl PartnerOps {
             return r;
         }
         // 退路：重開。等外掛的這段時間視窗可能已經變了，重新確認一次還是同一個
-        let t2 = match self.find_target(&t.name) {
+        let t2 = match self.find_target(op) {
             Ok(x) if x.pid == t.pid && x.session_id == t.session_id => x,
             Ok(_) => return failed("這個視窗在等待期間換了，請重新操作"),
             Err(e) => return failed(e),
@@ -1776,7 +1799,7 @@ impl PartnerOps {
         if let ModRes::Done(r) = self.via_mod(op, &t, &op.model) {
             return r;
         }
-        let t2 = match self.find_target(&t.name) {
+        let t2 = match self.find_target(op) {
             Ok(x) if x.pid == t.pid && x.session_id == t.session_id => x,
             Ok(_) => return failed("這個視窗在等待期間換了，請重新操作"),
             Err(e) => return failed(e),
@@ -2035,7 +2058,11 @@ impl PartnerOps {
             self.log.line(&format!("partner_op handover refused: window name is not valid, session={}", t.session_id));
             return failed(crate::launch::resume_name::NAME_RULE_TEXT);
         }
-        let key = self.partner_of("", &t.name).map_or_else(|| t.name.clone(), |id| id.to_string());
+        // 請它寫交接的訊息與子代理件數照視窗名送、查：同名的活視窗不只一扇時送不準，什麼都還沒動就擋下
+        if self.live_hits(&t.name).len() > 1 {
+            return failed(HANDOVER_SAME_NAME);
+        }
+        let key = self.partner_of(&op.partner_id, &t.name).map_or_else(|| t.name.clone(), |id| id.to_string());
         let Some(path) = handoff_path(&self.handoff_dir, &key, self.env.now_ms()) else {
             return failed("交接檔的位置不安全，已取消");
         };
@@ -2067,7 +2094,7 @@ impl PartnerOps {
         }
         let complete = true;
         // 2. 等待期間視窗可能已經變了：重新確認還是同一個
-        let t2 = match self.find_target(&t.name) {
+        let t2 = match self.find_target(op) {
             Ok(x) if x.pid == t.pid && x.session_id == t.session_id => x,
             Ok(_) => return failed("這個視窗在等待交接期間換了，請重新操作"),
             Err(e) => return failed(e),

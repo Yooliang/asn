@@ -113,7 +113,20 @@ impl PartnerOps {
     pub(crate) fn local_twin(&self) -> Arc<PartnerOps> {
         let twin = PartnerOps::new(self.relay.clone(), self.log.clone(), self.handoff_dir.clone(), Arc::new(LocalEnv(self.env.clone())), self.dirs.clone(), self.protect.clone());
         twin.share_names(self.names_arc());
+        if let Some(directory) = self.directory.lock().unwrap().clone() {
+            twin.set_directory(directory);
+        }
         twin
+    }
+
+    /// 本機發起的交接只知道對話編號：照夥伴目錄認出是哪一位（先看這段對話那扇視窗的程序，認不到再看對話編號）。
+    /// 沒接目錄、認不出來回 None，交接就照「沒帶代號」失敗，不拿名字找人
+    pub(crate) fn partner_of_session(&self, sid: &str) -> Option<PartnerId> {
+        let directory = self.directory.lock().unwrap().clone()?;
+        let os = self.env.os();
+        self.session_pid(sid)
+            .and_then(|pid| os.started_ms(pid).and_then(|at| directory.by_process(ProcRef(pid, at))))
+            .or_else(|| directory.by_session(&sid.parse().ok()?))
     }
 
     /// 掃本機活著的互動式 Claude 視窗，各自數壓縮次數（讀不到對話紀錄的略過，畫面顯示「—」）
@@ -215,7 +228,8 @@ impl PartnerOps {
     /// 走現有的換班接手流程（寫交接檔 → 開新視窗 → 關舊視窗），做完回報給狀態機，自動交接再寄信
     async fn run_handover(self: Arc<Self>, sid: String, name: String, count: u32, auto: bool) {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id: String::new() };
+        let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {

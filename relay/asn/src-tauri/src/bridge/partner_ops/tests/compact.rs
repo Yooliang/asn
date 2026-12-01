@@ -53,13 +53,25 @@ fn 守門_佇列假造本機標記仍被允許其他設備的開關擋下() {
 fn 本機副本不看允許其他設備的開關_照現有換班流程交接() {
     let r = rig(Opt { allow_first: 0, ..Opt::default() });
     write_compacts(&r, 3);
+    let op = r.with_partner(mk_op("handover", json!({})));
     let twin = r.ops.local_twin();
-    let res = twin.execute(&mk_op("handover", json!({})));
+    let res = twin.execute(&op);
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert!(r.terminated().contains(&220), "關了舊視窗");
     let argv = r.launched().remove(0).2;
     assert!(!argv.iter().any(|a| a == "--resume" || a == "sid-220"), "同名開新對話：{argv:?}");
     assert!(r.env.progress.lock().unwrap().is_empty(), "本機發起沒有後台待辦，不回報階段");
+}
+
+#[test]
+fn _2479_本機交接只知道對話編號_照夥伴目錄認出是哪一位_認不出就沒有代號() {
+    let r = rig(Opt::default());
+    assert_eq!(r.ops.partner_of_session("sid-220"), None, "沒接目錄");
+    r.os().started.lock().unwrap().insert(220, 1_000);
+    let id = rig_partners(&r, &[(220, "目標")]).remove(0);
+    let twin = r.ops.local_twin();
+    assert_eq!(twin.partner_of_session("sid-220"), Some(id), "副本讀同一份目錄");
+    assert_eq!(twin.partner_of_session("sid-沒有"), None);
 }
 
 #[test]
