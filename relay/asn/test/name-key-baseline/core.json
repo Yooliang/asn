@@ -10,9 +10,8 @@
   },
   "R2": {
    "relay/asn/src-tauri/src/bridge/compact.rs": 2,
-   "relay/asn/src-tauri/src/bridge/core.rs": 8,
+   "relay/asn/src-tauri/src/bridge/core.rs": 7,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 2,
-   "relay/asn/src-tauri/src/bridge/core/fail_notice.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/mux_notice.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/rename.rs": 5,
    "relay/asn/src-tauri/src/bridge/core/roster_notice.rs": 1,
@@ -30,7 +29,7 @@
   "R4": {
    "relay/asn/src-tauri/src/bridge/alert_key.rs": 2,
    "relay/asn/src-tauri/src/bridge/compact.rs": 4,
-   "relay/asn/src-tauri/src/bridge/core.rs": 29,
+   "relay/asn/src-tauri/src/bridge/core.rs": 28,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/misroute.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/name_notice.rs": 2,
@@ -57,7 +56,7 @@
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/dev_prefix.rs": 2,
    "relay/asn/src-tauri/src/bridge/core/dup.rs": 2,
-   "relay/asn/src-tauri/src/bridge/core/fail_notice.rs": 7,
+   "relay/asn/src-tauri/src/bridge/core/fail_notice.rs": 6,
    "relay/asn/src-tauri/src/bridge/core/mux_notice.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/names.rs": 2,
    "relay/asn/src-tauri/src/bridge/core/rename.rs": 5,

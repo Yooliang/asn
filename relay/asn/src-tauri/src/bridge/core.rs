@@ -521,7 +521,7 @@ pub struct Core {
     /// 這封信本身就是收發室通知（編號）：被退時不再發通知
     bounce_notices: HashSet<MailId>,
     /// 群組訊息轉交失敗的通知冷卻（群組, 收件視窗）→（上次貼的時間, 冷卻中略過幾則）
-    room_fail_notices: HashMap<(String, String), (u64, u32)>,
+    room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
     /// 這個 worker 啟動以來回報失敗幾次
     pub(super) worker_fails: u32,
     /// 同一種被擋原因連續幾次就換一輪新對話（#2146 ③）：計數與換輪狀態
@@ -1042,9 +1042,6 @@ impl Core {
             self.prune_forward_files();
         }
         self.persist();
-    }
-    fn online_names(&self) -> HashSet<&str> {
-        self.roster.iter().map(|w| w.name.as_str()).filter(|n| *n != self.cfg.mailbox_name).collect()
     }
     /// #767：查一個視窗程序是不是 ASN 開的、用了哪些權限旗標（正式版接真的程序表，測試與沒有桌面時為空）
     fn default_window_probe() -> Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>> {
@@ -1765,7 +1762,7 @@ impl Core {
         if name.is_empty() {
             name = self.engines.as_ref().and_then(|e| e.default_window()).unwrap_or_default(); // 引擎自己的預設成員（Aegis）
         }
-        (!name.is_empty() && self.online_names().contains(name.as_str()) && !self.relay.active_names().contains(&name)).then_some(name)
+        (!name.is_empty() && self.partner_at(&name).is_some() && !self.relay.active_names().contains(&name)).then_some(name)
     }
 
     /// 往來記錄：失敗只記 log，不影響轉交
