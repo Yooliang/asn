@@ -7,6 +7,7 @@ use super::acp_sensitive::{roots_for_worker, ReadVerdict};
 use super::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_HEAD_MARK};
 use super::rpc::Log;
 use super::{BoxFut, EngineEvent, EventTx, Notice, Notifier, PidBook};
+use crate::bridge::mail_id::MailId;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -335,7 +336,7 @@ struct St {
     /// 最近一次「登入失效（401）自動重開驅動再試一次」的時間；一小時內不重複，登入真的壞了才不會一直重開（#517）
     auth_retry_at: u64,
     /// 已經做過「等 10 秒自動再試一次」的信編號（上限幾十筆）。核心延遲補送同一則時不再內部重試，免得一次補送實際送出兩次（#1670）
-    net_retried: HashSet<String>,
+    net_retried: HashSet<MailId>,
     /// 還沒記下來的型號記錄（見 WorkerInit.record_model_on_start）：驅動第一次啟動成功時寫一次就清掉
     record_model_pending: Option<std::path::PathBuf>,
 }
@@ -815,7 +816,7 @@ impl Worker {
                     if s.net_retried.len() >= 64 {
                         s.net_retried.clear();
                     }
-                    s.net_retried.insert(job.id.clone());
+                    s.net_retried.insert(MailId::from(&job.id));
                 }
                 let wait = NET_RETRY_MS.load(std::sync::atomic::Ordering::Relaxed);
                 #[cfg(test)]

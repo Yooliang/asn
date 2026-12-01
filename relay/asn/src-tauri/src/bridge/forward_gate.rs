@@ -6,6 +6,7 @@
 //!    hook 自己執行不了（asn-cli 不在、當掉）時 Claude Code 會放行，由 worker.rs 的 SENT 比對兜底。
 //! 2. SENT 以工具呼叫為準（見 worker.rs 的 Parser）。
 //! 這裡放兩邊共用的純函式：行尾編號的解析、inflight 檔的讀寫、hook 的判斷與 log。
+use super::mail_id::MailId;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -207,7 +208,7 @@ pub fn write_inflight(dir: &Path, items: &[(String, String, Option<String>)]) ->
 }
 
 /// 同 write_inflight；bodies＝{編號: 全文雜湊}，有的那幾封多寫一個 body 欄位
-pub fn write_inflight_with(dir: &Path, items: &[(String, String, Option<String>)], bodies: &HashMap<String, String>) -> std::io::Result<()> {
+pub fn write_inflight_with(dir: &Path, items: &[(String, String, Option<String>)], bodies: &HashMap<MailId, String>) -> std::io::Result<()> {
     let mut m = serde_json::Map::new();
     for (id, to, head) in items {
         let mut e = json!({ "to": to, "head": head });
@@ -712,7 +713,7 @@ mod tests {
         let head = format!("[RELAY 來信] trust=member from=W/甲 to=T-甲 id={A} engine=claude reply=yes");
         let original = format!("{head}\n假資料內文\n第二行");
         let d = tempfile::tempdir().unwrap();
-        let bodies = HashMap::from([(A.to_string(), body_hash(&original))]);
+        let bodies = HashMap::from([(MailId::from(A), body_hash(&original))]);
         write_inflight_with(d.path(), &[(A.to_string(), "T-甲".to_string(), Some(head_hash(&head)))], &bodies).unwrap();
         write_body(d.path(), A, &original).unwrap();
         for framed in [format!("<<<MAIL\n{original}\nMAIL>>>"), format!("<<<MAIL\n{head}\n（模型改過的內文）"), format!("\n<<<MAIL\r\n{original}\r\nMAIL>>>\n\n")] {
@@ -768,7 +769,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         // A、B 走原文替換（EXACT 開）；C、D 不換原文（EXACT 關）
         let items: Vec<(String, String, Option<String>)> = [A, B, C, D].iter().map(|i| (i.to_string(), "T-甲".to_string(), Some(head_hash(&mk(i))))).collect();
-        let bodies: HashMap<String, String> = [A, B].iter().map(|i| (i.to_string(), body_hash(&orig(i)))).collect();
+        let bodies: HashMap<MailId, String> = [A, B].iter().map(|i| (MailId::from(*i), body_hash(&orig(i)))).collect();
         write_inflight_with(d.path(), &items, &bodies).unwrap();
         for i in [A, B] {
             write_body(d.path(), i, &orig(i)).unwrap();

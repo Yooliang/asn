@@ -412,7 +412,7 @@ fn probe_in(claude: &str, d: &Path, gate: &Path, cfg: &Path, cwd_r: &Path, cwd_s
         return Outcome::Unrun("找不到 asn-cli，沒有轉交核對的 hook 可測".into());
     };
     let ph = forward_gate::placeholder_line(PROBE_ID);
-    let bodies = std::collections::HashMap::from([(PROBE_ID.to_string(), forward_gate::body_hash(PROBE_BODY))]);
+    let bodies = std::collections::HashMap::from([(super::mail_id::MailId::from(PROBE_ID), forward_gate::body_hash(PROBE_BODY))]);
     let items = [(PROBE_ID.to_string(), RECV_NAME.to_string(), Some(forward_gate::head_hash(forward_gate::first_line(&ph))))];
     if forward_gate::write_inflight_with(gate, &items, &bodies).is_err() || forward_gate::write_body(gate, PROBE_ID, PROBE_BODY).is_err() {
         return Outcome::Unrun("寫不了測試用的轉交紀錄".into());

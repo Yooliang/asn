@@ -31,11 +31,10 @@
    "relay/asn/src-tauri/src/bridge/core/quota.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/rotate.rs": 1,
    "relay/asn/src-tauri/src/bridge/core/sys_alert.rs": 5,
-   "relay/asn/src-tauri/src/bridge/forward_gate.rs": 4,
+   "relay/asn/src-tauri/src/bridge/forward_gate.rs": 3,
    "relay/asn/src-tauri/src/bridge/known.rs": 9,
    "relay/asn/src-tauri/src/bridge/launcher.rs": 2,
-   "relay/asn/src-tauri/src/bridge/rooms.rs": 2,
-   "relay/asn/src-tauri/src/bridge/worker.rs": 5
+   "relay/asn/src-tauri/src/bridge/rooms.rs": 2
   },
   "R5": {
    "relay/asn/src-tauri/src/android.rs": 3,

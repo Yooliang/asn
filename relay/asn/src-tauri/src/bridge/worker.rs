@@ -2,6 +2,7 @@
 //! 內容：系統提示、BRIDGE-FORWARD 區塊（每次啟動隨機 nonce）、
 //! SENT／FAIL／REPLY 輸出解析、「SendMessage 真的成功但漏寫 SENT」的補救、假 nonce 時重啟。
 //! 子程序一律無視窗（nowin），PID 記進 mailbox.pid，ASN 結束時只關這個記下的 PID。
+use super::mail_id::MailId;
 use crate::nowin::NoWindow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -185,6 +186,16 @@ const ORIGINALS_MAX_BYTES: usize = 8 * 1024 * 1024;
 /// 已經結束（Sent／Fail／逾時）的編號還記著多少個：之後才出現的同編號呼叫（重複送、送錯）仍認得出來
 const RECENT_MAX: usize = 200;
 
+/// 工具呼叫編號（stream-json 的 tool_use id）：不是信件編號
+#[derive(PartialEq, Eq, Hash)]
+struct ToolCallId(String);
+
+impl std::borrow::Borrow<str> for ToolCallId {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
 /// 一次 SendMessage 呼叫（帶著橋認得的編號）等著工具結果
 struct PendingCall {
     id: String,
@@ -255,17 +266,17 @@ pub struct Parser {
     recent: std::collections::VecDeque<(String, String)>,
     /// 已經算轉交成功的編號（重新登記就拿掉）：之後才說 FAIL 不算失敗
     sent_ids: std::collections::VecDeque<String>,
-    send_calls: HashMap<String, PendingCall>,
+    send_calls: HashMap<ToolCallId, PendingCall>,
     /// 所有 SendMessage 呼叫的 tool_use id（連沒有編號、不在 send_calls 的也記）：工具結果被閘門退回時要認得出來
     send_tids: std::collections::VecDeque<String>,
     /// 這一輪送錯的呼叫（編號, 預定, 實際）：輪結束時才通報，同一輪裡有對的呼叫就先算 Sent
     misrouted_buf: Vec<(String, String, String)>,
     /// 橋送出每一封第一行的指紋（編號 → sha256）：呼叫的訊息第一行要完全一樣才算數
-    heads: HashMap<String, String>,
+    heads: HashMap<MailId, String>,
     /// 走原文替換的編號 → 全文雜湊（hook 讀的 inflight 檔也寫這個）
-    bodies: HashMap<String, String>,
+    bodies: HashMap<MailId, String>,
     /// 轉交原文（只在記憶體，編號不再等了就丟）：比對 worker 送出的內容用；總量有上限，放不下就記 no-original
-    originals: HashMap<String, String>,
+    originals: HashMap<MailId, String>,
     originals_bytes: usize,
     /// inflight 有變動（核心要重寫 hook 讀的 inflight 檔）
     dirty: bool,
@@ -380,7 +391,7 @@ impl Parser {
     pub fn is_exact(&self, id: &str) -> bool {
         self.bodies.contains_key(id)
     }
-    pub fn inflight_bodies(&self) -> HashMap<String, String> {
+    pub fn inflight_bodies(&self) -> HashMap<MailId, String> {
         self.bodies.clone()
     }
     /// 記下這封交給 worker 的原文，之後比對 worker 實際送出的內容（只量，不擋）
@@ -525,7 +536,7 @@ impl Parser {
                     }
                     let correct = call.to == expected && !call.inconsistent;
                     let actual = if call.to != expected { call.to.clone() } else { call.other_to.clone().unwrap_or_else(|| "（欄位不一致）".into()) };
-                    self.send_calls.insert(tid.into(), PendingCall { id, expected, actual, correct });
+                    self.send_calls.insert(ToolCallId(tid.into()), PendingCall { id, expected, actual, correct });
                 } else if ty == "user" && ct == "tool_result" {
                     let tid = c.get("tool_use_id").and_then(|v| v.as_str()).unwrap_or("");
                     // 被轉交閘門退回的 SendMessage（工具結果 is_error，內容是退回理由）：只回報原因分類
