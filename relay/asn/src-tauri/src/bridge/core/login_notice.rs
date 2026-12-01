@@ -38,7 +38,7 @@ impl Core {
                     (Some(w), None) => w.session_id.as_deref(),
                     _ => None,
                 };
-                LoginWin::new(&shown, sid)
+                LoginWin::new(&shown, sid).of(matched.first().cloned())
             })
             .collect()
     }

@@ -22,11 +22,9 @@
    "relay/asn/src-tauri/src/perm_remote.rs": 1
   },
   "R3": {
-   "relay/asn/src-tauri/src/bridge/alert_key.rs": 5,
    "relay/asn/src-tauri/src/bridge/roster.rs": 5
   },
   "R4": {
-   "relay/asn/src-tauri/src/bridge/alert_key.rs": 2,
    "relay/asn/src-tauri/src/bridge/compact.rs": 4,
    "relay/asn/src-tauri/src/bridge/core.rs": 27,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,
@@ -40,14 +38,11 @@
    "relay/asn/src-tauri/src/bridge/forward_gate.rs": 4,
    "relay/asn/src-tauri/src/bridge/known.rs": 9,
    "relay/asn/src-tauri/src/bridge/launcher.rs": 2,
-   "relay/asn/src-tauri/src/bridge/login_alert.rs": 2,
    "relay/asn/src-tauri/src/bridge/rooms.rs": 2,
-   "relay/asn/src-tauri/src/bridge/wait_alert.rs": 4,
    "relay/asn/src-tauri/src/bridge/worker.rs": 5
   },
   "R5": {
    "relay/asn/src-tauri/src/android.rs": 3,
-   "relay/asn/src-tauri/src/bridge/alert_key.rs": 4,
    "relay/asn/src-tauri/src/bridge/compact.rs": 2,
    "relay/asn/src-tauri/src/bridge/core.rs": 18,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,

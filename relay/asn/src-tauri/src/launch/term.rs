@@ -2591,6 +2591,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         g.sessions.iter().filter(|s| s.kind == super::win_term::KIND_CLAUDE).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
     }
 
+    /// 對照表裡記了夥伴代號的列：（終端編號, 代號）
+    fn row_partners(&self) -> Vec<(String, PartnerId)> {
+        let g = self.inner.lock().unwrap();
+        g.sessions.iter().filter_map(|s| Some((s.id.clone(), s.partner_id.clone()?))).collect()
+    }
+
     /// 這扇 Claude 夥伴視窗停在哪種提示，只回固定代號，不回畫面文字。
     /// 只給同檔的背景工作用，不接前端命令、CLI、遠端：其他人不能經由這裡讀夥伴畫面（`read`、`status` 照舊拒絕夥伴視窗）。
     /// 看到結束標記就是 Claude 已經結束，畫面上的東西不算；沒看到不代表還活著（標記可能捲出畫面），名單只對活著的 session 才顯示
@@ -4226,7 +4232,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             }
             notices.retain(|id, _| windows.iter().any(|(w, _)| w == id));
             let sid_of = |id: &str| matched.iter().find(|(w, _)| w == id).map(|(_, sid)| sid.as_str());
-            stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).map(|(id, n)| super::stuck_prompt::key_for(n, sid_of(id))).collect::<Vec<_>>());
+            let rows = terms.row_partners();
+            let partner_of = |id: &str| rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner);
+            stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).filter_map(|(id, _)| super::stuck_prompt::key_for(partner_of(id), sid_of(id))).collect::<Vec<_>>());
             // 統計（#2460）：這一輪被每分鐘配額擋掉就記進 cli-gate 的統計行（只計數，不影響排程）
             let capped_before = schedule.capped_total();
             let due = schedule.due(now, &windows, free_memory_bytes());
@@ -4243,7 +4251,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 // 讀到畫面才比對；讀失敗不算框消失（不重置計時）
                 if let (Some((_, name)), Ok(seen)) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
                     let text = seen.as_ref().map(|(_, t)| t.as_str());
-                    stuck.tick_session(name, sid_of(&id), text, now, &|line| note(now, line));
+                    stuck.tick_session(name, partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
                 }
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
                 let code = result.as_ref().ok().copied().flatten();

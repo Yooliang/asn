@@ -147,7 +147,6 @@
    "tests/window_rename_members_sql.test.mjs": 1
   },
   "R3": {
-   "relay/asn/src-tauri/src/bridge/alert_key.rs": 3,
    "relay/asn/src-tauri/src/bridge/engines/codex_state.rs": 4,
    "relay/asn/src-tauri/src/bridge/name_gate.rs": 5,
    "relay/asn/src-tauri/src/bridge/partner_ops/tests.rs": 1,
@@ -156,7 +155,6 @@
    "relay/asn/test/foundation-list.test.mjs": 1
   },
   "R4": {
-   "relay/asn/src-tauri/src/bridge/alert_key.rs": 1,
    "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs": 2,
    "relay/asn/src-tauri/src/bridge/engines/partner_queue.rs": 1,
    "relay/asn/src-tauri/src/bridge/forward_gate.rs": 7,

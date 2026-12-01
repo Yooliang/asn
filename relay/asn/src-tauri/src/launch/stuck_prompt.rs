@@ -7,6 +7,8 @@
 //! 「畫面沒變」比對的是擷取出來的那一段（Do you want to proceed? 附近），不是整個畫面：
 //! 整個畫面可能有計時器、旋轉的字樣一直在變，會讓卡了五個小時的框永遠湊不滿五分鐘。
 //! 比對行首（去掉框線與 ⎿ 之後的開頭），● 開頭的 AI 回覆、使用者打的字不算（開發紀律 三之 6）。
+use crate::bridge::alert_key::AlertKey;
+use crate::partner::id::PartnerId;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -189,9 +191,9 @@ struct Track {
     told: bool,
 }
 
-/// 已通知紀錄的存檔名（機器資料夾底下）。只存鍵（對話編號，沒有才用視窗名）、視窗名、畫面雜湊、時間，不存畫面文字。
-/// 格式：`{"version":2,"sent":[{"key":"s:<對話編號>"|"n:<視窗名>","window":…,"hash":…,"at":…}]}`；
-/// 舊檔（沒有版本欄與 key 欄，只有 window）照用，鍵當視窗名，之後對回對話編號（#2479 步驟 1）
+/// 已通知紀錄的存檔名（機器資料夾底下）。只存鍵（對話編號，沒有才用夥伴代號）、視窗名、畫面雜湊、時間，不存畫面文字。
+/// 格式：`{"version":2,"sent":[{"key":"s:<對話編號>"|"p:<夥伴代號>","window":…,"hash":…,"at":…}]}`；
+/// 以前用名字當鍵的紀錄讀進來就丟掉（#2479）
 pub(crate) const STATE_FILE: &str = "stuck-prompt-state.json";
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -215,22 +217,22 @@ struct SentFile {
 struct Sent {
     hash: String,
     at: u64,
-    /// 當時的視窗名（只存檔給人看與舊版回退讀，不當鍵）
+    /// 當時的視窗名（只存檔給人看，不當鍵）
     window: String,
 }
 
-/// 這個視窗在紀錄裡的鍵：有對話編號用編號（改名不影響），沒有才用視窗名
-pub(crate) fn key_for(name: &str, session_id: Option<&str>) -> String {
-    crate::bridge::alert_key::of(name, session_id)
+/// 這個視窗在紀錄裡的鍵（改名不影響）；兩樣都認不出就沒有鍵
+pub(crate) fn key_for(partner: Option<&PartnerId>, session_id: Option<&str>) -> Option<AlertKey> {
+    AlertKey::of(partner, session_id)
 }
 
 /// 每扇視窗的「這段畫面從何時起沒變」與通知紀錄。純邏輯（存檔只在呼叫 `save_if_dirty` 時動）
 #[derive(Default)]
 pub(crate) struct StuckWatch {
     /// 鍵（見 key_for）→ 這段畫面的計時
-    tracks: HashMap<String, Track>,
+    tracks: HashMap<AlertKey, Track>,
     /// 鍵 → 上次通知的（畫面雜湊, 時間）：框消失又出現時，冷卻內同一段不重寄；重啟 ASN 後也一樣（存檔）
-    sent: HashMap<String, Sent>,
+    sent: HashMap<AlertKey, Sent>,
     file: Option<std::path::PathBuf>,
     dirty: bool,
 }
@@ -239,15 +241,12 @@ impl StuckWatch {
     /// 讀存檔：沒有或壞了當空；超過冷卻的舊紀錄丟掉。之後有新的通知紀錄就能存回這個檔
     pub(crate) fn load(file: &std::path::Path, now: u64) -> StuckWatch {
         let parsed: SentFile = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let new_format = parsed.version >= crate::bridge::alert_key::FILE_VERSION;
+        let version = Some(parsed.version);
         let sent = parsed
             .sent
             .into_iter()
             .filter(|r| now.saturating_sub(r.at) < COOLDOWN_MS)
-            .map(|r| {
-                let key = if new_format && !r.key.is_empty() { r.key } else { crate::bridge::alert_key::by_name(&r.window) };
-                (key, Sent { hash: r.hash, at: r.at, window: r.window })
-            })
+            .filter_map(|r| Some((AlertKey::from_file(version, &r.key)?, Sent { hash: r.hash, at: r.at, window: r.window })))
             .collect();
         StuckWatch { sent, file: Some(file.to_path_buf()), ..Default::default() }
     }
@@ -256,23 +255,23 @@ impl StuckWatch {
     pub(crate) fn save_if_dirty(&mut self) -> Result<(), String> {
         let Some(file) = self.file.as_ref().filter(|_| self.dirty) else { return Ok(()) };
         self.dirty = false;
-        let sent = self.sent.iter().map(|(k, s)| SentRec { key: k.clone(), window: s.window.clone(), hash: s.hash.clone(), at: s.at }).collect();
+        let sent = self.sent.iter().map(|(k, s)| SentRec { key: k.as_str().to_string(), window: s.window.clone(), hash: s.hash.clone(), at: s.at }).collect();
         let body = SentFile { version: crate::bridge::alert_key::FILE_VERSION, sent };
         let text = serde_json::to_string(&body).map_err(|e| e.to_string())?;
         crate::settings::atomic::write(file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
     }
 
-    /// 沒有對話編號的版本（鍵用視窗名）；正式碼一律用 [`Self::observe_session`]，這個只留給測試
+    /// 沒有對話編號的版本（代號照視窗名固定給一個）；正式碼一律用 [`Self::observe_session`]，這個只留給測試
     #[cfg(test)]
     pub(crate) fn observe(&mut self, name: &str, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
-        self.observe_session(name, None, screen, now)
+        self.observe_session(name, Some(&crate::bridge::alert_key::test_partner(name)), None, screen, now)
     }
 
     /// `screen`＝這一輪讀到的畫面（讀到了才呼叫；讀不到就別呼叫，不算框消失）；視窗已結束給 None。
-    /// `session_id`＝這扇視窗的對話編號（有就用它當鍵，改名之後紀錄照樣接得上）。
+    /// `partner`、`session_id`＝這扇視窗是哪位夥伴、哪段對話（紀錄照它們記，改名之後照樣接得上；兩樣都沒有就先不記）。
     /// 回該通知的：畫面沒變滿 5 分鐘、這一次卡住還沒通知過、冷卻內沒通知過同一段
-    pub(crate) fn observe_session(&mut self, name: &str, session_id: Option<&str>, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
-        let key = key_for(name, session_id);
+    pub(crate) fn observe_session(&mut self, name: &str, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
+        let key = key_for(partner, session_id)?;
         let Some((excerpt, basis)) = screen.and_then(analyze) else {
             // 框消失（或畫面沒有提示字樣）：重新算
             self.tracks.remove(&key);
@@ -288,15 +287,6 @@ impl StuckWatch {
             return None;
         }
         track.told = true;
-        // 舊檔以視窗名為鍵的紀錄，能對回對話編號的換成編號鍵（值原樣搬）
-        if let Some(old) = (key != crate::bridge::alert_key::by_name(name)).then(|| crate::bridge::alert_key::by_name(name)) {
-            if !self.sent.contains_key(&key) {
-                if let Some(s) = self.sent.remove(&old) {
-                    self.sent.insert(key.clone(), s);
-                    self.dirty = true;
-                }
-            }
-        }
         if self.sent.get(&key).is_some_and(|s| s.hash == hash && now.saturating_sub(s.at) < COOLDOWN_MS) {
             return None;
         }
@@ -309,13 +299,13 @@ impl StuckWatch {
     /// 同 [`Self::tick_session`]，沒有對話編號（只留給測試）
     #[cfg(test)]
     pub(crate) fn tick(&mut self, name: &str, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
-        self.tick_session(name, None, screen, now, note);
+        self.tick_session(name, Some(&crate::bridge::alert_key::test_partner(name)), None, screen, now, note);
     }
 
     /// 背景讀畫面每讀到一次就呼叫一次（term.rs 的接縫）：該通知就放進佇列、記一行說明、把已寄紀錄存檔。
     /// 抽成這個函式是為了能用假畫面與假時鐘從頭走到寄出（串接測試）
-    pub(crate) fn tick_session(&mut self, name: &str, session_id: Option<&str>, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
-        if let Some(p) = self.observe_session(name, session_id, screen, now) {
+    pub(crate) fn tick_session(&mut self, name: &str, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
+        if let Some(p) = self.observe_session(name, partner, session_id, screen, now) {
             note(&format!("夥伴「{}」的畫面停在確認框超過 5 分鐘，已排通知", p.name));
             push_pending(p);
             if let Err(e) = self.save_if_dirty() {
@@ -325,7 +315,7 @@ impl StuckWatch {
     }
 
     /// 已經不在名單上的視窗：計時拿掉。`keys`＝還在名單上的視窗的鍵（用 [`key_for`] 算）
-    pub(crate) fn retain_windows(&mut self, keys: &[String]) {
+    pub(crate) fn retain_windows(&mut self, keys: &[AlertKey]) {
         self.tracks.retain(|k, _| keys.contains(k));
         // 通知紀錄不跟著名單拿掉：剛重啟時名單還沒配對好，拿掉就等於冷卻作廢；過期的在 observe 裡丟
     }
@@ -640,7 +630,7 @@ mod tests {
     const S1: &str = "sess-0001-aaaa";
 
     fn watch_sid(w: &mut StuckWatch, name: &str, sid: Option<&str>, now: u64) -> Option<StuckPrompt> {
-        w.observe_session(name, sid, Some(BOX), now)
+        w.observe_session(name, Some(&crate::bridge::alert_key::test_partner(name)), sid, Some(BOX), now)
     }
 
     #[test]
@@ -663,46 +653,27 @@ mod tests {
     }
 
     #[test]
-    fn _2479_舊格式讀入_能對回編號就對回_寫回用新格式() {
+    fn _2479_以前用名字當鍵的紀錄讀進來就丟掉() {
         let d = tempfile::tempdir().unwrap();
         let file = d.path().join(STATE_FILE);
-        let hash = {
-            let mut probe = StuckWatch::default();
-            watch_once(&mut probe, BOX, T);
-            watch_once(&mut probe, BOX, T + STUCK_AFTER_MS);
-            probe.sent.values().next().unwrap().hash.clone()
-        };
-        // 舊檔：沒有版本、沒有 key，只有 window
-        std::fs::write(&file, serde_json::json!({ "sent": [{ "window": "甲", "hash": hash, "at": T + STUCK_AFTER_MS }] }).to_string()).unwrap();
-        let t = T + STUCK_AFTER_MS + 60_000;
-        let mut w = StuckWatch::load(&file, t);
-        assert_eq!(w.sent.len(), 1, "舊檔讀得進來");
-        assert!(w.sent.contains_key("n:甲"));
-        watch_sid(&mut w, "甲", Some(S1), t);
-        assert_eq!(watch_sid(&mut w, "甲", Some(S1), t + STUCK_AFTER_MS), None, "舊檔的紀錄對回編號後照樣擋住重寄");
-        assert!(w.sent.contains_key(&format!("s:{S1}")) && !w.sent.contains_key("n:甲"));
-        w.save_if_dirty().unwrap();
-        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        assert_eq!(v["version"], serde_json::json!(2));
-        assert_eq!(v["sent"][0]["key"], serde_json::json!(format!("s:{S1}")));
+        std::fs::write(&file, serde_json::json!({ "version": 2, "sent": [{ "key": "n:甲", "window": "甲", "hash": "x", "at": T }, { "window": "乙", "hash": "y", "at": T }] }).to_string()).unwrap();
+        assert!(StuckWatch::load(&file, T + 1).sent.is_empty());
     }
 
     #[test]
-    fn _2479_改名後同一段對話不重複通知_沒有對話編號才退回名字() {
-        let mut w = StuckWatch::default();
-        watch_sid(&mut w, "舊名", Some(S1), T);
-        assert!(watch_sid(&mut w, "舊名", Some(S1), T + STUCK_AFTER_MS).is_some());
-        // 框消失、改名、冷卻內同一段又出現：不重寄（編號沒變）
-        w.observe_session("舊名", Some(S1), Some("一般畫面"), T + STUCK_AFTER_MS + 1000);
-        let t = T + STUCK_AFTER_MS + 60_000;
-        watch_sid(&mut w, "新名", Some(S1), t);
-        assert_eq!(watch_sid(&mut w, "新名", Some(S1), t + STUCK_AFTER_MS), None, "改名不影響已通知紀錄");
-        // 沒有編號：鍵是名字，改名後算新的一扇，會再通知一次（可接受）
-        let mut n = StuckWatch::default();
-        watch_sid(&mut n, "舊名", None, T);
-        assert!(watch_sid(&mut n, "舊名", None, T + STUCK_AFTER_MS).is_some());
-        watch_sid(&mut n, "新名", None, t);
-        assert!(watch_sid(&mut n, "新名", None, t + STUCK_AFTER_MS).is_some(), "沒有對話編號退回名字");
+    fn _2479_改名後不重複通知_有沒有對話編號都一樣() {
+        let who = crate::bridge::alert_key::test_partner("舊名");
+        for sid in [Some(S1), None] {
+            let mut w = StuckWatch::default();
+            let seen = |w: &mut StuckWatch, label: &str, screen: &str, now: u64| w.observe_session(label, Some(&who), sid, Some(screen), now);
+            seen(&mut w, "舊名", BOX, T);
+            assert!(seen(&mut w, "舊名", BOX, T + STUCK_AFTER_MS).is_some());
+            // 框消失、改名、冷卻內同一段又出現：不重寄
+            seen(&mut w, "舊名", "一般畫面", T + STUCK_AFTER_MS + 1000);
+            let t = T + STUCK_AFTER_MS + 60_000;
+            seen(&mut w, "新名", BOX, t);
+            assert_eq!(seen(&mut w, "新名", BOX, t + STUCK_AFTER_MS), None, "改名不影響已通知紀錄：{sid:?}");
+        }
     }
 
     #[test]
