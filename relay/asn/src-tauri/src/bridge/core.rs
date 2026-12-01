@@ -629,8 +629,8 @@ pub struct Core {
     name_rule_told: HashSet<String>,
     /// #2498：終端清單沒跟上改名（被拒）、已經講過的（舊名, 新名）
     relabel_told: std::collections::BTreeSet<(String, String)>,
-    /// #2479：上次交給終端服務的（程序編號, 夥伴代號）與時間
-    terms_noted: (Vec<(u32, PartnerId)>, u64),
+    /// #2479：上次交給終端服務認列的那一份與時間
+    terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64),
     /// 把認到的代號記到終端對照表（正式＝全域終端服務；測試換成假的）
     term_noter: term_note::TermNoter,
 }

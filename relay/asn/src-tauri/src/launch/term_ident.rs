@@ -17,6 +17,16 @@ const WRAPPER_DEPTH: usize = 8;
 /// `sh -c` 版包裝殼接在腳本後面的固定參數（組法見 `local::mux_wrapped_argv_sh`）
 const SH_WRAP_NAME: &str = "asn-wrap";
 
+/// 收發橋交來的一位：拿來認他在哪一列
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TermSeen {
+    /// 程序編號（沒有程序可看的是 0）
+    pub pid: u32,
+    /// 目前的對話編號
+    pub session: Option<String>,
+    pub partner: PartnerId,
+}
+
 /// 回「有工作階段紀錄的程序編號」清單的來源
 pub(super) type SessionPids = Arc<dyn Fn() -> Vec<u32> + Send + Sync>;
 
@@ -127,10 +137,19 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         g.sessions.iter().find(|s| key_row(s).term_key().as_ref() == Some(term)).map(|s| s.id.clone())
     }
 
-    /// 收發橋認完人之後（程序編號, 夥伴代號）：把代號記到那個程序所在的列。一位只記在一列（別列上的清掉）；
-    /// 認不出在哪一列的略過。有變才存檔
-    pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[(u32, PartnerId)]) -> Result<(), String> {
-        let found: Vec<(String, &PartnerId)> = seen.iter().filter_map(|(pid, id)| Some((self.row_of_term(&self.term_of_process(os, *pid)?)?, id))).collect();
+    /// 開窗時帶了這段對話的列（剛好一列才回）
+    fn row_of_session(&self, session: &str) -> Option<String> {
+        let g = self.inner.lock().unwrap();
+        let mut hits = g.sessions.iter().filter(|s| s.session_id.as_deref() == Some(session));
+        let first = hits.next()?.id.clone();
+        hits.next().is_none().then_some(first)
+    }
+
+    /// 收發橋認完人之後：把代號記到那位所在的列。先照程序認列；認不出（沒有程序可看的引擎）才看開窗時帶的對話編號，
+    /// 剛好一列帶著它才算。一位只記在一列（別列上的清掉）；認不出的略過。有變才存檔
+    pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[TermSeen]) -> Result<(), String> {
+        let row = |s: &TermSeen| self.term_of_process(os, s.pid).and_then(|term| self.row_of_term(&term)).or_else(|| self.row_of_session(s.session.as_deref()?));
+        let found: Vec<(String, &PartnerId)> = seen.iter().filter_map(|s| Some((row(s)?, &s.partner))).collect();
         let mut changed = false;
         {
             let mut g = self.inner.lock().unwrap();

@@ -2400,7 +2400,7 @@ async fn _2479_名單認完人把程序與代號交給終端服務_沒變就先�
     let later = T0 + 120_000;
     h.core.refresh_roster(later).await;
     h.core.refresh_roster(later + 1_000).await;
-    let got: Vec<Vec<(u32, String)>> = got.lock().unwrap().iter().map(|round| round.iter().map(|(pid, partner)| (*pid, partner.to_string())).collect()).collect();
+    let got: Vec<Vec<(u32, String)>> = got.lock().unwrap().iter().map(|round| round.iter().map(|s| (s.pid, s.partner.to_string())).collect()).collect();
     assert_eq!(got, vec![vec![(5000, id)]]);
 }
 
