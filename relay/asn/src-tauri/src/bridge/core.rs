@@ -2545,8 +2545,14 @@ impl Core {
                 mail_id = Some(sid);
             }
         }
-        // 候選：這個視窗的、已轉交完成的信。還在等的優先；沒有才輪到已通知過「沒回」仍保留的（遲到的回覆，先進先出）
-        let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| same_name(&self.pending[i].target, from) && self.pending[i].state != State::Forwarding).collect();
+        // 候選：這個視窗的、已轉交完成的信。還在等的優先；沒有才輪到已通知過「沒回」仍保留的（遲到的回覆，先進先出）。
+        // 認得出是哪位夥伴就照代號對（同名的別位對不上）；任一邊還沒有代號（視窗剛關掉）才照名字
+        let replier = self.agent_of(from).and_then(|w| w.partner_id.clone());
+        let theirs = |p: &Pending| match (&p.target_id, &replier) {
+            (Some(waiting_on), Some(by)) => waiting_on == by,
+            _ => same_name(&p.target, from),
+        };
+        let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| theirs(&self.pending[i]) && self.pending[i].state != State::Forwarding).collect();
         let active: Vec<usize> = cands.iter().copied().filter(|&i| self.pending[i].state != State::Notified).collect();
         let by_id = mail_id.as_ref().and_then(|m| cands.iter().copied().find(|&i| &self.pending[i].id == m));
         let pick = by_id
