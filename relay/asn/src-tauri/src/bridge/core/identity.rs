@@ -118,6 +118,16 @@ impl Core {
         })
     }
 
+    /// 目錄裡這個位址對得到的每一位（在線的優先，都離線才回離線的）。同名另開過的位址離線時不只一位：
+    /// 問終端監看的名單時，任一位在名單裡就算
+    pub(super) fn partners_seen(&self, address: &str) -> Vec<PartnerId> {
+        match self.resolved(None, address) {
+            Resolve::One(id) => vec![id],
+            Resolve::Ambiguous(ids) => ids,
+            Resolve::NotFound => Vec::new(),
+        }
+    }
+
     /// 寫給人看的目前名字：名單上的優先，沒有就用目錄記的顯示名
     pub(super) fn shown_of(&self, id: &PartnerId) -> String {
         match self.window(Some(id)) {

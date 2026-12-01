@@ -99,6 +99,26 @@ async fn 共用終端服務剛掛_監看還沒下結論_信先留著不退回_�
     assert!(h.said().iter().any(|t| t.contains(&format!("id={}", uid(1)))), "接回來就送出：{:?}", h.said());
 }
 
+/// #2479：目錄裡同一個位址還有舊紀錄（同名另開過），終端服務裡那一位不見了，寄給它的信照樣先留著
+#[tokio::test]
+async fn _2479_同名另開過_終端服務剛掛_信照樣先留著() {
+    let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
+    std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
+    h.core.refresh_roster(T0 + 1_000).await;
+    put_session(h.sessions.path(), 5009, "T-丙", "idle", 50);
+    h.core.refresh_roster(T0 + 2_000).await;
+    let mut w = Watch::default();
+    w.tick(&obs(&h, Some(M1), &["T-丙"]), now());
+    write_state(&h.core.cfg.work_dir.join(STATE_FILE), &mut w, now());
+    std::fs::remove_file(h.sessions.path().join("5009.json")).unwrap();
+    h.core.refresh_roster(T0 + 5_000).await;
+    h.core.mux_notice_tick(T0 + 10_000).await;
+    h.fr.put(mail(1, json!({"to_agent": "T-丙"})));
+    h.core.pull("test", T0 + 11_000).await;
+    assert!(h.fr.acked().is_empty(), "信還在後台信箱：{:?}", notice_bodies(&h));
+    assert!(h.core.log.has("checking"), "照終端監看的名單留信");
+}
+
 #[tokio::test]
 async fn 確定中斷了才跟寄件人說服務中斷() {
     let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;

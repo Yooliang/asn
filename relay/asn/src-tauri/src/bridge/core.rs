@@ -1092,7 +1092,7 @@ impl Core {
         let gone: Vec<String> = self.seen_run.iter().filter(|n| !present.contains(n.as_str())).cloned().collect();
         for n in gone {
             let since = *self.missing.entry(n.clone()).or_insert(now);
-            if now.saturating_sub(since) >= FORGET_AFTER_MS && !self.partner_seen(&n).is_some_and(|id| self.mux_pending.contains(&id)) {
+            if now.saturating_sub(since) >= FORGET_AFTER_MS && !self.partners_seen(&n).iter().any(|id| self.mux_pending.contains(id)) {
                 self.missing.remove(&n);
                 self.seen_run.remove(&n);
                 self.known.forget(&n);
@@ -1116,16 +1116,19 @@ impl Core {
 
     /// 這個名字現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）
     fn awaiting_return(&self, name: &str) -> bool {
-        let who = self.partner_seen(name);
-        if who.as_ref().is_some_and(|id| self.mux_exited.contains(id)) {
+        let who = self.partners_seen(name);
+        if who.iter().any(|id| self.mux_pending.contains(id)) {
+            return true;
+        }
+        if who.iter().any(|id| self.mux_exited.contains(id)) {
             return false;
         }
-        who.is_some_and(|id| self.mux_pending.contains(&id)) || (!self.seen_run.contains(name) && self.known.contains(name) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS)
+        !self.seen_run.contains(name) && self.known.contains(name) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS
     }
 
     /// 先留著這封信（留在後台信箱，不 ack）。回 false＝這個夥伴已經留了太多封，這封照原本的做法退回
     fn hold_for_return(&mut self, name: &str, id: &str) -> bool {
-        let who = self.partner_seen(name);
+        let who = self.partners_seen(name);
         let total: usize = self.awaiting.values().map(HashSet::len).sum();
         let n = self.awaiting.entry(name.to_string()).or_default();
         if !n.contains(id) && (n.len() >= AWAIT_MAIL_MAX || total >= AWAIT_TOTAL_MAX) {
@@ -1136,9 +1139,9 @@ impl Core {
                 self.await_first.clear();
             }
             self.await_first.entry(id.into()).or_insert(self.now);
-            let why = if who.as_ref().is_some_and(|w| self.mux_lost.contains(w)) {
+            let why = if who.iter().any(|w| self.mux_lost.contains(w)) {
                 "terminal service went down, not back yet"
-            } else if who.as_ref().is_some_and(|w| self.mux_pending.contains(w)) {
+            } else if who.iter().any(|w| self.mux_pending.contains(w)) {
                 "window just disappeared (service may be down or it exited), checking"
             } else {
                 "window not back yet after restart"
@@ -1157,9 +1160,9 @@ impl Core {
         if !self.awaiting_told.insert(format!("{}/{}->{target}", m.from_node, from_agent)) {
             return;
         }
-        let who = self.partner_seen(target);
-        let lost = who.as_ref().is_some_and(|id| self.mux_lost.contains(id));
-        if who.is_some_and(|id| self.mux_pending.contains(&id)) && !lost {
+        let who = self.partners_seen(target);
+        let lost = who.iter().any(|id| self.mux_lost.contains(id));
+        if who.iter().any(|id| self.mux_pending.contains(id)) && !lost {
             // 還沒確定：可能服務剛掛，也可能夥伴自己結束了（下一輪監看就知道，接著送出或退回）。不先說服務中斷
             self.awaiting_told.remove(&format!("{}/{}->{target}", m.from_node, from_agent));
             return;
