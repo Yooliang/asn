@@ -23,6 +23,16 @@ export function enclosingParen(code, from) {
   return -1
 }
 
+/** open 到 index 之間，到 index 為止還沒收尾（包住 index）的左大括號位置，由外到內 */
+export function enclosingBraces(code, open, index) {
+  const stack = []
+  for (let j = open + 1; j < index; j++) {
+    if (code[j] === '{') stack.push(j)
+    else if (code[j] === '}') stack.pop()
+  }
+  return stack
+}
+
 /** 從 from 起找參數列的左括號（跳過泛型 <…> 裡的括號），回傳 [開, 關] 位置；沒有就 null */
 export function paramRange(shape, from) {
   let angle = 0

@@ -7,7 +7,7 @@ const titleOf = id => RULES.find(r => r.id === id)?.title ?? id
 
 /**
  * 非夥伴名清單：每一條 { rule, file, text, count, reason }，命中行（去註解後）含 text 的最多放行 count 處。
- * 回傳 { rest: 沒被放行的命中, stale: 實際比 count 少的條目 }
+ * 回傳 { rest: 沒被放行的命中, stale: 實際比 count 少的條目, used: 照清單順序、每條實際放行幾處 }
  */
 export function applyNotPartner(hits, entries) {
   const left = entries.map(e => e.count)
@@ -18,7 +18,7 @@ export function applyNotPartner(hits, entries) {
     return false
   })
   const stale = entries.flatMap((e, i) => (left[i] > 0 ? [`${e.rule} ${e.file}「${e.text}」：清單寫 ${e.count} 處，實際只有 ${e.count - left[i]} 處`] : []))
-  return { rest, stale }
+  return { rest, stale, used: entries.map((e, i) => e.count - left[i]) }
 }
 
 /** 清單格式：規則認得、檔與文字有寫、處數是正整數、理由有寫、不重複 */
