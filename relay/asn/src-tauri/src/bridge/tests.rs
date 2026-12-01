@@ -609,6 +609,9 @@ async fn 名單回報_帶最後活動時間_收到信的時間與在忙都算_�
     let mut h = harness(&[("T-甲", "idle"), ("T-乙", "idle")]).await;
     let first = h.fr.st.lock().unwrap().rosters[0].clone();
     assert!(first["agents"].as_array().unwrap().iter().all(|a| a.get("active_at").is_none()), "都閒著、沒收過信：不帶 {first}");
+    // 活動時間記在代號上：視窗要有認得出是同一位的鍵（正式環境是程序與對話編號）
+    h.core.set_created(Arc::new(|pid| Some(u64::from(pid))));
+    h.core.refresh_roster(T0 + 5).await;
     h.forward(mail(1, json!({})), T0 + 10).await;
     h.core.refresh_roster(T0 + 5_000).await;
     let posts = h.fr.st.lock().unwrap().rosters.clone();
