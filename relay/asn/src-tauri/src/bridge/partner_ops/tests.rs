@@ -305,23 +305,48 @@ impl Rig {
     fn run(&self, op: &str, extra: Value) -> OpResult {
         self.ops.execute(&self.with_partner(mk_op(op, extra)))
     }
-    /// 遠端操作照夥伴代號找視窗（#2479）：走 Claude 視窗那條路的指令沒帶代號時，照手機的做法補上「名單上叫這個名字的那一扇」。
-    /// 目錄裡還沒有那一扇，就照 sessions 檔現在的樣子接一份（每扇一位）；沒有叫這個名字的視窗就不補
+    /// 遠端操作照夥伴代號認人（#2479）：指令沒帶代號時，照手機的做法補上「名單上叫這個名字的那一位」。
+    /// Claude 視窗那條路的動作先找 Claude 視窗，再找內建通道工作者與 pi 視窗；重開、移除反過來；喚醒只找工作者與 pi
+    /// （Claude 夥伴的喚醒走 `resume`）。找不到就不補
     fn with_partner(&self, op: Op) -> Op {
-        if !op.partner_id.is_empty() || !CLAUDE_PATH_OPS.contains(&op.op.as_str()) {
+        if !op.partner_id.is_empty() {
             return op;
         }
+        let found = if CLAUDE_PATH_OPS.contains(&op.op.as_str()) {
+            self.claude_partner(&op).or_else(|| self.other_partner(&op))
+        } else if op.op == "resume" {
+            self.other_partner(&op)
+        } else {
+            self.other_partner(&op).or_else(|| self.claude_partner(&op))
+        };
+        match found {
+            Some(id) => Op { partner_id: id.to_string(), ..op },
+            None => op,
+        }
+    }
+
+    /// 叫這個名字的 Claude 視窗那一位。目錄裡還沒有那一扇，就照 sessions 檔現在的樣子接一份（每扇一位）
+    fn claude_partner(&self, op: &Op) -> Option<PartnerId> {
         let names = self.ops.names();
         let records = console::read_sessions(&self.sessions);
         let windows: Vec<(u32, &str)> = records.iter().filter_map(|s| Some((u32::try_from(s.get("pid")?.as_u64()?).ok()?, s.get("name")?.as_str()?))).collect();
-        let Some(at) = windows.iter().position(|(_, raw)| names.window_is(raw, &op.name)) else {
-            return op;
-        };
+        let at = windows.iter().position(|(_, raw)| names.window_is(raw, &op.name))?;
         let pid = windows[at].0;
         let directory = self.ops.directory.lock().unwrap().clone();
         let known = directory.and_then(|d| d.list().into_iter().find(|x| matches!(x.process, Some(ProcRef(q, _)) if q == pid)).map(|x| x.id));
-        let id = known.unwrap_or_else(|| rig_partners(self, &windows)[at].clone());
-        Op { partner_id: id.to_string(), ..op }
+        Some(known.unwrap_or_else(|| rig_partners(self, &windows)[at].clone()))
+    }
+
+    /// 叫這個名字的內建通道工作者或 pi 視窗那一位（接一份只有這一位的目錄）
+    fn other_partner(&self, op: &Op) -> Option<PartnerId> {
+        use crate::bridge::engines::{pi, pi_control};
+        if self.ops.acp_admin().is_some_and(|a| a.has_worker(&op.name)) {
+            return Some(rig_engine(self, "acp", &op.name, None, None));
+        }
+        let alive = |pid: u32| self.os().alive(pid);
+        let sid = pi_control::window_session_id(&self.env.pi_home, &op.name, NOW, alive)?;
+        let window = pi::read_windows(&pi::windows_dir(&self.env.pi_home), NOW, alive).into_iter().find(|w| w.session_id.as_deref() == Some(sid.as_str()))?;
+        Some(rig_engine(self, "pi", &op.name, Some(&sid), Some(window.pid)))
     }
 }
 
@@ -336,19 +361,36 @@ fn rig_partner(r: &Rig, shown: &str) -> String {
 /// 給 rig 接一份夥伴目錄：`windows` 每一項（程序編號, 名字）是一位 Claude 視窗，程序建立時間用假作業系統記的那個（沒記就隨便給一個）。
 /// 依序回各位的代號
 fn rig_partners(r: &Rig, windows: &[(u32, &str)]) -> Vec<PartnerId> {
-    use crate::bridge::core::DirectoryToken;
-    use crate::partner::directory::PartnerDirectory;
+    rig_directory(r, windows.iter().map(|&(pid, shown)| rig_seen(r, "claude", shown, None, Some(pid))).collect())
+}
+
+/// 給 rig 接一份夥伴目錄，裡面只有一位 `engine` 引擎、叫 `shown` 的夥伴（對話編號、程序給了才帶）；回代號
+fn rig_engine(r: &Rig, engine: &str, shown: &str, session: Option<&str>, pid: Option<u32>) -> PartnerId {
+    rig_directory(r, vec![rig_seen(r, engine, shown, session, pid)]).remove(0)
+}
+
+/// 給 rig 接一份夥伴目錄，裡面只有一位已經關掉、記著對話編號 `sid` 的夥伴；回代號
+fn rig_closed(r: &Rig, engine: &str, shown: &str, sid: &str) -> PartnerId {
+    use crate::partner::record::{Observation, Presence};
+    let seen = Observation { presence: Presence::Offline { last_seen: 10 }, ..rig_seen(r, engine, shown, Some(sid), None) };
+    rig_directory(r, vec![seen]).remove(0)
+}
+
+/// 一位開著的夥伴的一筆觀察
+fn rig_seen(r: &Rig, engine: &str, shown: &str, session: Option<&str>, pid: Option<u32>) -> crate::partner::record::Observation {
     use crate::partner::id::SourceName;
     use crate::partner::record::{Engine, Observation, Presence, ProcRef};
+    let created = |pid: u32| r.os().started.lock().unwrap().get(&pid).copied().unwrap_or(1_000);
+    Observation { name: SourceName::from(shown.to_string()), engine: Engine(engine.into()), presence: Presence::Online, session: session.and_then(|s| s.parse().ok()), process: pid.map(|p| ProcRef(p, created(p))), terminal: None, worker_id: None }
+}
+
+fn rig_directory(r: &Rig, seen: Vec<crate::partner::record::Observation>) -> Vec<PartnerId> {
+    use crate::bridge::core::DirectoryToken;
+    use crate::partner::directory::PartnerDirectory;
     let token = DirectoryToken::for_test();
     let directory = PartnerDirectory::new(&token);
     let generation = directory.claim_generation(&token);
     directory.load(&token, generation, r.tmp.path(), 1);
-    let created = |pid: u32| r.os().started.lock().unwrap().get(&pid).copied().unwrap_or(1_000);
-    let seen = windows
-        .iter()
-        .map(|&(pid, shown)| Observation { name: SourceName::from(shown.to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: None, process: Some(ProcRef(pid, created(pid))), terminal: None, worker_id: None })
-        .collect();
     let ids = directory.ingest(&token, generation, seen, 10).unwrap();
     r.ops.set_directory(directory);
     ids
@@ -1656,8 +1698,11 @@ fn resume_rig(o: Opt) -> Rig {
     r
 }
 
-fn resume(r: &Rig, name: &str, sid: &str) -> OpResult {
-    r.ops.execute(&mk_op("resume", json!({ "name": name, "session_id": sid })))
+/// 喚醒 `shown` 那一位：目錄裡是一位已經關掉、記著對話編號 `sid` 的夥伴（假的 pi 資料夾在＝pi 那一位），指令帶它的代號
+fn resume(r: &Rig, shown: &str, sid: &str) -> OpResult {
+    let engine = if r.env.pi_home.join(".pi").exists() { "pi" } else { "claude" };
+    let id = rig_closed(r, engine, shown, sid).to_string();
+    r.ops.execute(&mk_op("resume", json!({ "name": shown, "session_id": sid, "partner_id": id })))
 }
 
 #[test]
@@ -1810,10 +1855,12 @@ fn 喚醒守門_已經在線_同名或同_sessionid_都不開() {
     // 同名（活著的「目標」視窗）
     let res = resume(&r, "目標", SID);
     assert_eq!((res.status, res.detail.as_str()), ("failed", "這位夥伴已經在線上"));
-    // 同 sessionId（活著的 sid-220 被別的名字用著）
+    // 同 sessionId（活著的視窗被別的名字用著）；對話編號要是夥伴目錄記得住的格式（8 字以上）
+    let live_sid = "sid-220-live";
+    write_session(&r.sessions, 220, live_sid, "目標", "idle", r.work.to_str().unwrap());
     let dir = r.projects.join("D--Github-工作");
-    std::fs::write(dir.join("sid-220.jsonl"), json!({ "cwd": r.work.to_string_lossy() }).to_string()).unwrap();
-    let res = resume(&r, "離線夥伴", "sid-220");
+    std::fs::write(dir.join(format!("{live_sid}.jsonl")), json!({ "cwd": r.work.to_string_lossy() }).to_string()).unwrap();
+    let res = resume(&r, "離線夥伴", live_sid);
     assert_eq!(res.status, "failed");
     assert!(res.detail.contains("原本的視窗還開著（視窗名「目標」）"), "{}", res.detail);
     assert!(r.launched().is_empty());
@@ -2691,7 +2738,8 @@ fn acp_工作者忙碌等原因由管理入口回報_原樣當失敗() {
 #[test]
 fn 沒接_acp_管理入口_restart_一律不支援() {
     let r = rig(Opt::default());
-    let res = acp_run(&r, "restart", json!({}));
+    let id = rig_engine(&r, "acp", "Gemini", None, None).to_string();
+    let res = acp_run(&r, "restart", json!({ "partner_id": id }));
     assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED));
 }
 
@@ -2982,11 +3030,58 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
 }
 
 #[test]
-fn pi_同名的_claude_視窗存在時不當成_pi() {
+fn pi_同名的_claude_視窗存在時_照代號分得開() {
     let r = rig(Opt::default());
     put_pi_window(&r, "目標", 4001);   // Claude 視窗也叫「目標」
-    assert!(!r.ops.is_pi_window("目標"));
-    assert!(!r.ops.is_pi_window("沒這個"));
+    *r.env.pi_reply.lock().unwrap() = Some(json!({ "ok": true, "model": "m", "provider": "p", "at": NOW }));
+    let ctl = r.env.pi_home.join(".asn").join("pi-control");
+    // Claude 那一位的代號：走 Claude 那條路，pi 收不到任何請求
+    let claude = rig_partner(&r, "目標");
+    let res = r.ops.execute(&mk_op("info", json!({ "partner_id": claude })));
+    assert_eq!(res.result.expect("有詳情")["pid"], 220, "{}", res.detail);
+    assert!(!ctl.exists());
+    // pi 那一位的代號：切換模型送給 pi
+    let pi = rig_engine(&r, "pi", "目標", None, Some(4001)).to_string();
+    let res = r.ops.execute(&mk_op("model", json!({ "partner_id": pi, "model": "m" })));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(res.result.unwrap()["engine"], "pi");
+    assert!(ctl.join("psid").is_dir() && r.terminated().is_empty() && r.launched().is_empty());
+}
+
+#[test]
+fn _2479_pi_與內建通道照代號認人_手機帶的名字不算數() {
+    let r = rig(Opt::default());
+    let a = with_acp(&r, &["Gemini", "別的工作者"]);
+    // 內建通道：交給工作者的是目錄記的現名
+    let id = rig_engine(&r, "acp", "Gemini", None, None).to_string();
+    assert_eq!(r.ops.execute(&mk_op("restart", json!({ "name": "別的工作者", "partner_id": id }))).status, "ok");
+    assert_eq!(*a.calls.lock().unwrap(), vec!["restart Gemini".to_string()]);
+    // 沒帶代號：同名的工作者與 pi 視窗都不碰
+    put_pi_window(&r, "小丙", 4001);
+    for (op, shown) in [("restart", "Gemini"), ("close", "小丙")] {
+        let res = r.ops.execute(&mk_op(op, json!({ "name": shown })));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_ID), "{op}");
+    }
+    // 目錄裡那一位 pi 沒有登記著的視窗：不拿手機帶的名字找別扇
+    let gone = rig_engine(&r, "pi", "小丁", None, Some(4900)).to_string();
+    let res = r.ops.execute(&mk_op("close", json!({ "name": "小丙", "partner_id": gone })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", PI_WINDOW_GONE));
+    // 其他引擎沒有管理項目
+    let codex = rig_engine(&r, "codex", "小丙", None, None).to_string();
+    let res = r.ops.execute(&mk_op("close", json!({ "name": "小丙", "partner_id": codex })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED));
+    assert!(r.terminated().is_empty() && a.calls.lock().unwrap().len() == 1);
+}
+
+#[test]
+fn _2479_喚醒用目錄記的現名與對話編號_不用手機帶的() {
+    let r = resume_rig(Opt::default());
+    let id = rig_closed(&r, "claude", "離線夥伴", SID).to_string();
+    let res = r.ops.execute(&mk_op("resume", json!({ "name": "舊名", "session_id": "sid-phone-0001", "partner_id": id })));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    let (shown, _, argv) = r.launched().remove(0);
+    assert_eq!(shown, "離線夥伴");
+    assert!(argv_has(&argv, &["--resume", SID]), "{argv:?}");
 }
 
 #[test]
@@ -3006,8 +3101,9 @@ fn _2479_指令帶_claude_夥伴代號_同名的_pi_視窗與內建通道工作�
     }
     assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty() && r.launched().is_empty());
     assert!(!r.env.pi_home.join(".asn").join("pi-control").exists(), "沒有送任何請求給 pi");
-    // 沒帶代號：照舊交給同名的內建通道工作者
-    assert_eq!(r.ops.execute(&mk_op("info", json!({ "name": "小丙" }))).status, "ok");
+    // 沒帶代號：不照名字交給同名的內建通道工作者
+    let res = r.ops.execute(&mk_op("info", json!({ "name": "小丙" })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_ID));
 }
 
 // ================================================================================================

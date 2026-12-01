@@ -1,6 +1,6 @@
 //! 遠端操作指的是哪一位（#2479）：後台帶了夥伴代號就照夥伴目錄認人，改用那位現在的視窗名往下做；
 //! 認不得就拒絕，不照手機送來的名字找（改名之後，同名的可能是別人）。
-//! 沒帶代號的原樣放行：Claude 視窗那條路在 `find_target` 回失敗，pi、grok、內建通道與喚醒照舊用名字。
+//! 沒帶代號的原樣放行，由執行端（`execute`）回失敗；只有使用者自己開的前景程序「接手」本來就沒有代號，照做。
 use super::Op;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
@@ -54,7 +54,7 @@ mod tests {
         directory.ingest(&token, generation, vec![seen("新名", 1), seen("舊名", 2)], 20).unwrap();
         let done = addressed(&directory, &op("close", &first)).unwrap();
         assert_eq!((done.name.as_str(), done.partner_id.as_str()), ("新名", first.as_str()));
-        // 沒帶代號：照名字
+        // 沒帶代號：這一步原樣放行
         assert_eq!(addressed(&directory, &op("close", "")).unwrap().name, "舊名");
         // 認不得的代號、格式不對
         for bad in ["p_00000000000000000000", "亂寫"] {

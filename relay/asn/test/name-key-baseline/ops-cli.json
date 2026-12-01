@@ -60,7 +60,7 @@
    "relay/asn/src-tauri/src/bridge/engines/partner_queue.rs": 4,
    "relay/asn/src-tauri/src/bridge/engines/pi_adopt.rs": 1,
    "relay/asn/src-tauri/src/bridge/engines/pi_control.rs": 5,
-   "relay/asn/src-tauri/src/bridge/partner_ops.rs": 18,
+   "relay/asn/src-tauri/src/bridge/partner_ops.rs": 17,
    "relay/asn/src-tauri/src/bridge/partner_ops/compact.rs": 6,
    "relay/asn/src-tauri/src/bridge/partner_ops/dup.rs": 2,
    "relay/asn/src-tauri/src/bridge/partner_ops/handoff_wait.rs": 2,

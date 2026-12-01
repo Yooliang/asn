@@ -17,7 +17,7 @@
 
 use super::core::BridgeLog;
 use super::corrlog::{CorrLog, Dir, Entry};
-use crate::partner::id::PartnerId;
+use crate::partner::id::{PartnerId, RawName};
 use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::roster;
@@ -54,6 +54,9 @@ const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無�
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
 /// pi 視窗的程序可能是哪個執行檔（npm 裝的 pi 由 node 跑；單檔版是 pi，也有人用 bun 跑）。關閉前登記的 pid 必須是其中之一
 const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
+/// 找 pi 視窗與內建通道工作者失敗時回給手機的話
+const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
+const NO_WORKER: &str = "找不到這個工作者";
 const CHAIN_MAX: usize = 12;
 /// 等外掛回報時，狀態檔一直讀到「寫到一半」多久以內不算外掛沒了（#472）
 const TORN_READ_GRACE_MS: u64 = 2_000;
@@ -518,8 +521,10 @@ struct WindowIdent {
     raw: Option<String>,
 }
 
-/// 夥伴目錄裡 Claude 視窗的引擎代號
+/// 夥伴目錄裡各種夥伴的引擎代號（照名單的 engine 欄）：Claude 視窗、pi 視窗、內建通道工作者
 const CLAUDE_ENGINE: &str = "claude";
+const PI_ENGINE: &str = "pi";
+const ACP_ENGINE: &str = "acp";
 
 /// 沒帶夥伴代號、或代號格式不對的指令認不出是哪一位：它們彼此共用這一把互斥鍵
 const NO_PARTNER_KEY: &str = "no-partner";
@@ -715,7 +720,7 @@ impl PartnerOps {
         self.acp.lock().unwrap().clone()
     }
 
-    /// 名字對得上收發室管理的 ACP 工作者：只支援詳情、重開、換班接手、關閉（停止本次執行）、切換模型、移除、改名，其餘回「這類夥伴不支援」。
+    /// 收發室管理的 ACP 工作者（`op.name` 是夥伴目錄記的現名）：只支援詳情、重開、換班接手、關閉（停止本次執行）、切換模型、移除、改名，其餘回「這類夥伴不支援」。
     /// 動的是工作者驅動記錄在案的 pid，不找程序、不比對名稱；同名的 Claude 視窗還活著時不猜
     fn execute_acp(&self, op: &Op, acp: &dyn AcpAdmin) -> OpResult {
         if (self.protect)(&op.name, 0) {
@@ -727,7 +732,7 @@ impl PartnerOps {
         match op.op.as_str() {
             "info" => match acp.info(&op.name) {
                 Some(r) => ok("", Some(r)),
-                None => failed("找不到這個工作者"),
+                None => failed(NO_WORKER),
             },
             "restart" | "handover" | "close" | "model" | "remove" | "rename" => {
                 if op.op == "rename" {
@@ -826,20 +831,6 @@ impl PartnerOps {
         claude || pi || (self.protect)(name, 0) || name.ends_with("收發室") || crate::launch::awaiting::real_holds_name(name, true)
     }
 
-    /// 名單上有這個 pi 視窗（pi 擴充的登記檔，程序還活著），而且同名的 Claude 視窗不存在（同名時不猜，照 Claude 處理）
-    fn is_pi_window(&self, name: &str) -> bool {
-        let os = self.env.os();
-        if super::engines::pi_control::window_session_id(&self.env.pi_home(), name, self.env.now_ms(), |p| os.alive(p)).is_none() {
-            return false;
-        }
-        // 同名的 Claude 視窗只有一扇、不受保護、確認得過時不當成 pi
-        let hits = self.live_hits(name);
-        let [(pid, sid, raw)] = hits.as_slice() else {
-            return true;
-        };
-        (self.protect)(raw, *pid) || (self.protect)(name, *pid) || (self.protect)(name, 0) || switch::resolve(os, &self.dirs.sessions, raw, Some((*pid, sid))).is_err()
-    }
-
     /// 改名成功才同步終端對照表（#2471）：Claude 視窗（外掛路與重開路）與 pi 視窗的改名都經過這一個函式；失敗不動，結果原樣回傳。
     /// pi 視窗開的終端列沒有種類也沒有名字（標題只有 `ASN:{編號}`），所以 pi 改名的同步是空動作（不會改到任何列）；
     /// 保留這個呼叫是為了日後 pi 的列帶名字時兩條路一致。
@@ -915,7 +906,7 @@ impl PartnerOps {
         let os = self.env.os();
         let dir = super::engines::pi::windows_dir(&self.env.pi_home());
         let Some(w) = super::engines::pi::read_windows(&dir, self.env.now_ms(), |p| os.alive(p)).into_iter().find(|w| w.name == op.name) else {
-            return failed("找不到這個 pi 視窗（可能已經關了）");
+            return failed(PI_WINDOW_GONE);
         };
         if (self.protect)(&w.name, w.pid) {
             return failed(PROTECTED);
@@ -1237,12 +1228,8 @@ impl PartnerOps {
         if op.op != "info" && !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
-        // 指令帶的代號是 Claude 夥伴：一定走 Claude 那條路，下面照指令名字認的 pi 視窗、內建通道工作者不能搶走（#2479）
-        if self.is_claude_partner(&op.partner_id) {
-            return self.execute_claude(op);
-        }
-        // 使用者自己在終端機開的 grok（名單上的「grok #pid（前景）」）：「換班接手」在這裡的意思是「接手」
-        if op.op == "handover" {
+        // 使用者自己在終端機開的前景程序（名單上的「grok #pid（前景）」）本來就沒有夥伴代號：「換班接手」在這裡的意思是「接手」
+        if op.op == "handover" && op.partner_id.is_empty() {
             if let Some(pid) = super::engines::pi_adopt::proc_pid(&op.name) {
                 return self.execute_pi_adopt(op, pid);
             }
@@ -1250,21 +1237,68 @@ impl PartnerOps {
                 return self.execute_adopt(op, pid);
             }
         }
-        if let Some(acp) = self.acp_admin().filter(|a| a.has_worker(&op.name)) {
-            return self.execute_acp(op, &*acp);
+        // 指令帶的名字受保護就不往下做（只會多擋、不會少擋）
+        if (self.protect)(&op.name, 0) {
+            return failed(PROTECTED);
         }
-        if self.is_pi_window(&op.name) {
-            return self.execute_pi(op);
+        // 其餘一律照指令帶的夥伴代號問夥伴目錄：分流看目錄記的引擎，找人用目錄記的資料，不拿指令帶的名字（#2479）
+        let (partner, current) = match self.directory_entry(&op.partner_id) {
+            Ok(found) => found,
+            Err(why) => return failed(why),
+        };
+        // 往下要用的視窗名與對話編號換成目錄記的
+        let session_id = partner.session.as_ref().map(ToString::to_string).unwrap_or_default();
+        let recorded = Op { name: current.to_string(), session_id, ..op.clone() };
+        match partner.engine.0.as_str() {
+            CLAUDE_ENGINE if op.op == "resume" => self.resume(&recorded),
+            CLAUDE_ENGINE => self.execute_claude(op),
+            PI_ENGINE => self.execute_pi_partner(&recorded, &partner),
+            ACP_ENGINE => self.execute_acp_partner(&recorded),
+            _ => failed(UNSUPPORTED),
         }
-        self.execute_claude(op)
     }
 
-    /// 指令帶的代號在夥伴目錄裡是不是 Claude 視窗那一種；沒帶、格式不對、認不得、沒接目錄都不是
-    fn is_claude_partner(&self, partner_id: &str) -> bool {
-        let Some(directory) = self.directory.lock().unwrap().clone() else {
-            return false;
-        };
-        partner_id.parse::<PartnerId>().ok().and_then(|id| directory.get(&id)).is_some_and(|p| p.engine.0 == CLAUDE_ENGINE)
+    /// 指令帶的代號在夥伴目錄裡是哪一位、現名是什麼；沒帶、格式不對、認不得（含沒接目錄）回要給使用者看的原因
+    fn directory_entry(&self, partner_id: &str) -> Result<(Partner, RawName), &'static str> {
+        if partner_id.is_empty() {
+            return Err(NO_PARTNER_ID);
+        }
+        let id = partner_id.parse::<PartnerId>().map_err(|()| addressed::UNKNOWN_PARTNER)?;
+        let directory = self.directory.lock().unwrap().clone();
+        directory.and_then(|d| Some((d.get(&id)?, d.wire_name(&id)?))).ok_or(NO_PARTNER_WINDOW)
+    }
+
+    /// 內建通道那一位：工作者清單目前仍以工作者名字為鍵，交給它目錄記的現名
+    fn execute_acp_partner(&self, op: &Op) -> OpResult {
+        match self.acp_admin() {
+            Some(acp) if acp.has_worker(&op.name) => self.execute_acp(op, &*acp),
+            Some(_) => failed(NO_WORKER),
+            None => failed(UNSUPPORTED),
+        }
+    }
+
+    /// pi 那一位：照目錄記的對話編號或程序找它現在登記的視窗；沒開著的只能喚醒
+    fn execute_pi_partner(&self, op: &Op, partner: &Partner) -> OpResult {
+        match self.pi_window_of(partner) {
+            // 切換模型、改名、關閉底下照登記的視窗名找（`read_windows` 讀出來的名字不重複），交給它找到的那一扇的名字
+            Some(window) => self.execute_pi(&Op { name: window.name, ..op.clone() }),
+            None => match op.op.as_str() {
+                "resume" => self.resume(op),
+                "restart" | "remove" => failed(UNSUPPORTED),
+                _ => failed(PI_WINDOW_GONE),
+            },
+        }
+    }
+
+    /// pi 擴充登記著、程序還活著的視窗裡屬於這一位的那一扇：先比對話編號，再比程序編號
+    fn pi_window_of(&self, partner: &Partner) -> Option<roster::Window> {
+        let os = self.env.os();
+        let dir = super::engines::pi::windows_dir(&self.env.pi_home());
+        let live = super::engines::pi::read_windows(&dir, self.env.now_ms(), |p| os.alive(p));
+        let session = partner.session.as_ref().map(ToString::to_string);
+        let by_session = session.and_then(|s| live.iter().position(|w| w.session_id.as_deref() == Some(s.as_str())));
+        let at = by_session.or_else(|| live.iter().position(|w| partner.process.is_some_and(|p| p.0 == w.pid)))?;
+        live.into_iter().nth(at)
     }
 
     /// Claude 那條路：喚醒，或照指令帶的夥伴代號找到視窗再動手（`find_target`）

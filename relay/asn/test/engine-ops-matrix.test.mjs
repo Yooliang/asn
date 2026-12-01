@@ -1,7 +1,7 @@
 // 各引擎目前能不能「關閉」「切換模型」（管理夥伴視窗的選單，ui/lib/partner-ops.mjs 的 menuItems）。
 // 這份是「現況盤點」：用測試把表釘住，哪天有人改了行為（不管好壞）就會看到。表與證據見對應的 issue。
-// 電腦端對應：bridge/partner_ops.rs 的 execute——ACP 工作者只做 info／close（停止本次執行）／restart／handover，其餘回「這類夥伴不支援」；
-// 非 ACP 的一律走 find_target，只會找 ~/.claude/sessions 裡的 Claude 互動視窗，所以 Codex／pi 即使畫面放行也會回「找不到這個夥伴的 Claude 視窗」。
+// 電腦端對應：bridge/partner_ops.rs 的 execute——照指令帶的夥伴代號問夥伴目錄是哪個引擎再分流。ACP 工作者做 acp_admin 管的那幾件事，其餘回「這類夥伴不支援」；
+// Claude 走 find_target（只找 ~/.claude/sessions 裡的互動視窗）；pi 走擴充的控制檔管道；Codex 等其他引擎回「這類夥伴不支援」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -96,7 +96,8 @@ test('pi 視窗的切換模型：離線反灰、送出內容把「提供者/模�
 
 test('電腦端接線：model 動作遇到 pi 視窗走 pi_control（只在 desktop 編譯的 bridge 底下）', () => {
   const rs = fs.readFileSync(new URL('../src-tauri/src/bridge/partner_ops.rs', import.meta.url), 'utf8')
-  assert.match(rs, /if self\.is_pi_window\(&op\.name\) \{\s*return self\.execute_pi\(op\);/)
+  assert.match(rs, /PI_ENGINE => self\.execute_pi_partner\(&recorded, &partner\),/, 'pi 照夥伴目錄記的引擎分流')
+  assert.match(rs, /Some\(window\) => self\.execute_pi\(&Op \{ name: window\.name, \.\.op\.clone\(\) \}\),/, '交給 pi 那條路的是目錄那一位登記的視窗名')
   assert.match(rs, /pi_control::set_model\(/)
 })
 

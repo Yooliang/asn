@@ -224,8 +224,9 @@ fn 撞名_各個入口都看得到別人的_asn_用的名字() {
     let res = r.run("rename", json!({ "name": "Gemini", "new_name": ASN }));
     assert!(res.status == "failed" && res.detail.contains("同名"), "{}", res.detail);
     r.ops.set_names(map_of(&[(ASN, RAW), ("Gemini", "別人")]));
-    // 沒帶代號：照名字認到工作者，同名的 Claude 視窗還活著就不猜
-    let res = r.ops.execute(&mk_op("info", json!({ "name": "Gemini" })));
+    // 帶那位工作者的代號：同名的 Claude 視窗還活著就不猜
+    let worker = rig_engine(&r, "acp", "Gemini", None, None).to_string();
+    let res = r.ops.execute(&mk_op("info", json!({ "name": "Gemini", "partner_id": worker })));
     assert_eq!((res.status, res.detail.as_str()), ("failed", "有同名的 Claude 視窗，無法確定是哪一個，請先在電腦上處理"));
     // 帶那扇 Claude 視窗的夥伴代號（#2479）：走 Claude 那條路，同名的工作者搶不走
     let res = r.run("info", json!({ "name": "Gemini" }));
