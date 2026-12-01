@@ -48,7 +48,7 @@ pub(crate) const UNSUPPORTED: &str = "這類夥伴不支援這個操作";
 const PROTECTED: &str = "ASN 通知與 ASN 自己的視窗不能操作";
 /// 找 Claude 視窗失敗時回給手機的話（`find_target`）：指令沒帶夥伴代號、那一位現在沒有開著的視窗、對到不只一扇
 const NO_PARTNER_ID: &str = "找不到這個操作指的是哪一位夥伴，請在手機上重新整理名單再試";
-const NO_PARTNER_WINDOW: &str = "找不到這個夥伴的 Claude 視窗（可能已經關了），請在手機上重新整理名單再試";
+const NO_PARTNER_WINDOW: &str = "找不到這個夥伴的視窗（可能已經關了），請在手機上重新整理名單再試";
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
 /// 換班接手要靠視窗名送交接請求：同名的活視窗不只一扇時不做
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
