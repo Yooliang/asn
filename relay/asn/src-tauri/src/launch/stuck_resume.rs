@@ -15,6 +15,7 @@
 //! 動手之前把四條再驗一次。
 use super::live_process;
 use super::switch::{self, Os, Proc};
+use crate::partner::record::TermId;
 use std::collections::HashSet;
 
 /// 終端對照表裡的一列夥伴視窗（claude）：只留判斷與停止要用的欄位
@@ -33,6 +34,16 @@ pub(crate) struct PartnerRef {
     /// 開窗時記下的建立時間（Unix 毫秒）；沒有就一律不認
     pub started_ms: Option<u64>,
     pub cwd: String,
+}
+
+impl PartnerRef {
+    /// 夥伴目錄用的終端鍵（#2479）：`面板編號:終端程序編號:建立時間`。面板編號會被重用，要帶終端程序的建立識別；
+    /// 沒有建立時間就沒有鍵
+    // 還沒有正式呼叫者：接線（C2-4）後拿掉這一行
+    #[allow(dead_code)]
+    pub(crate) fn term_key(&self) -> Option<TermId> {
+        self.started_ms.map(|at| TermId(format!("{}:{}:{at}", self.id, self.gui_pid)))
+    }
 }
 
 /// 一個活的 session 檔：對話編號（讀不到就是 None）與程序編號

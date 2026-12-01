@@ -205,6 +205,22 @@ fn vec_cfg() -> (Value, String, String) {
     (c["members"].clone(), c["allow"].as_str().unwrap().to_string(), c["retry_ms"].to_string())
 }
 
+/// 名單上 Aegis 成員的 [顯示名, 穩定鍵]
+fn aegis_keys(h: &AH) -> Value {
+    json!(h.core.roster.iter().filter(|w| w.engine == "aegis").map(|w| (&w.name, &w.worker_id)).collect::<Vec<_>>())
+}
+
+/// #2479：Aegis 的穩定鍵是白名單的成員代號；顯示名改了鍵不換
+#[tokio::test]
+async fn _2479_c2_aegis鍵取slug_改顯示名不換() {
+    let mut h = aboot(json!([{ "slug": "aegis", "name": "小盾" }, { "slug": "bei-ji", "name": "北極" }]), &[("ASN_AEGIS_ALLOW", "aegis,bei-ji")]).await;
+    assert_eq!(aegis_keys(&h), json!([["小盾", "aegis"], ["北極", "bei-ji"]]));
+    h.ag.st.lock().unwrap().members = json!([{ "slug": "aegis", "name": "大盾" }, { "slug": "bei-ji", "name": "南極" }]);
+    h.set.refresh_all().await;
+    h.core.refresh_roster(now()).await;
+    assert_eq!(aegis_keys(&h), json!([["大盾", "aegis"], ["南極", "bei-ji"]]));
+}
+
 fn mail_from(v: &Value, n: usize, m: &Value) -> Value {
     let c = &v["config"]["mail"];
     let mut x = json!({"id": uid(n as u32), "from_node": c["from_node"], "from_agent": c["from_agent"], "trust": c["trust"], "expects_reply": m.get("expects_reply").unwrap_or(&c["expects_reply"]), "body": m["body"]});

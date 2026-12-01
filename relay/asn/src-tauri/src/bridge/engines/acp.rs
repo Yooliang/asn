@@ -420,6 +420,7 @@ impl AcpEngine {
             kind: None,
             elevated: false,
             partner_id: None,
+            worker_id: None,   // #2479：工作者設定的穩定鍵由 C2-2 帶值
         }
     }
 
