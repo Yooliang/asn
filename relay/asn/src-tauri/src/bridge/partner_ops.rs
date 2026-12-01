@@ -518,6 +518,9 @@ struct WindowIdent {
     raw: Option<String>,
 }
 
+/// 夥伴目錄裡 Claude 視窗的引擎代號
+const CLAUDE_ENGINE: &str = "claude";
+
 /// 沒帶夥伴代號、或代號格式不對的指令認不出是哪一位：它們彼此共用這一把互斥鍵
 const NO_PARTNER_KEY: &str = "no-partner";
 
@@ -1234,6 +1237,10 @@ impl PartnerOps {
         if op.op != "info" && !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
+        // 指令帶的代號是 Claude 夥伴：一定走 Claude 那條路，下面照指令名字認的 pi 視窗、內建通道工作者不能搶走（#2479）
+        if self.is_claude_partner(&op.partner_id) {
+            return self.execute_claude(op);
+        }
         // 使用者自己在終端機開的 grok（名單上的「grok #pid（前景）」）：「換班接手」在這裡的意思是「接手」
         if op.op == "handover" {
             if let Some(pid) = super::engines::pi_adopt::proc_pid(&op.name) {
@@ -1249,6 +1256,19 @@ impl PartnerOps {
         if self.is_pi_window(&op.name) {
             return self.execute_pi(op);
         }
+        self.execute_claude(op)
+    }
+
+    /// 指令帶的代號在夥伴目錄裡是不是 Claude 視窗那一種；沒帶、格式不對、認不得、沒接目錄都不是
+    fn is_claude_partner(&self, partner_id: &str) -> bool {
+        let Some(directory) = self.directory.lock().unwrap().clone() else {
+            return false;
+        };
+        partner_id.parse::<PartnerId>().ok().and_then(|id| directory.get(&id)).is_some_and(|p| p.engine.0 == CLAUDE_ENGINE)
+    }
+
+    /// Claude 那條路：喚醒，或照指令帶的夥伴代號找到視窗再動手（`find_target`）
+    fn execute_claude(&self, op: &Op) -> OpResult {
         if op.op == "restart" || op.op == "remove" {
             return failed(UNSUPPORTED);
         }

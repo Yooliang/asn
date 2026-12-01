@@ -2998,6 +2998,27 @@ fn pi_同名的_claude_視窗存在時不當成_pi() {
     assert!(!r.ops.is_pi_window("沒這個"));
 }
 
+#[test]
+fn _2479_指令帶_claude_夥伴代號_同名的_pi_視窗與內建通道工作者搶不走() {
+    let r = rig(Opt::default());
+    // 目錄認得的 Claude 那一位（999）沒有開著的視窗；叫同一個名字的 pi 視窗與內建通道工作者開著
+    let id = rig_partners(&r, &[(999, "小丙")]).remove(0).to_string();
+    put_pi_window(&r, "小丙", 4001);
+    let a = with_acp(&r, &["小丙"]);
+    for op in CLAUDE_PATH_OPS {
+        let res = r.ops.execute(&mk_op(op, json!({ "name": "小丙", "partner_id": id, "model": "sonnet", "new_name": "新名" })));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_WINDOW), "{op}");
+    }
+    for op in ["restart", "remove"] {
+        let res = r.ops.execute(&mk_op(op, json!({ "name": "小丙", "partner_id": id })));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED), "{op}");
+    }
+    assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty() && r.launched().is_empty());
+    assert!(!r.env.pi_home.join(".asn").join("pi-control").exists(), "沒有送任何請求給 pi");
+    // 沒帶代號：照舊交給同名的內建通道工作者
+    assert_eq!(r.ops.execute(&mk_op("info", json!({ "name": "小丙" }))).status, "ok");
+}
+
 // ================================================================================================
 // pi 視窗：關閉（0.2 A2）——守門同 Claude 視窗：只結束登記的 pi 與子孫，不碰 ASN、不碰同輩、名單過期不動
 // ================================================================================================
