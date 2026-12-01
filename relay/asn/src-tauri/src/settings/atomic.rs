@@ -391,7 +391,7 @@ mod tests {
     #[test]
     fn 內嵌寫入改走統一寫入後每處的類別() {
         let sites: [(&str, &str, &str, &str, usize); 32] = [
-            ("partner_queue 名冊 forget／rename", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, v.to_string()", "SETTINGS", 2),
+            ("partner_queue 名冊 forget／rename", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, v.to_string()", "SETTINGS", 3),
             ("upstream_retry 補送名單", include_str!("../bridge/core/upstream_retry.rs"), "atomic::write(&file, t.as_bytes()", "QUEUE", 1),
             ("pi.rs 收件匣", include_str!("../bridge/engines/pi.rs"), "atomic::write(&target, body.as_bytes()", "QUEUE", 1),
             ("grok_accounts write_bytes（帳號 auth，只有本人可讀）", include_str!("../grok_accounts.rs"), "atomic::write(path, bytes", "SECRET_SETTINGS", 1),
