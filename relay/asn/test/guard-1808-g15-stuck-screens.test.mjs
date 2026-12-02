@@ -14,12 +14,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { noticeText, viewHint } from '../ui/lib/partner-notice.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
 
-const screen = read('src-tauri/src/launch/claude_screen.rs')
+const screen = srcModule('launch/claude_screen.rs')
 const screenTests = read('src-tauri/src/launch/claude_screen/tests.rs')   // 行內測試搬到獨立檔之後
 const prod = screen.split('#[cfg(test)]')[0]
 const catalogSrc = read('src-tauri/src/launch/screen_catalog.rs').split('#[cfg(test)]')[0]

@@ -904,6 +904,24 @@
    "to": "relay/asn/src-tauri/src/auth/token_store.rs",
    "reason": "#2479 清債：auth.rs 按職責切成 auth/ 底下 pkce_loopback、token_store 兩個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "relay/asn/src-tauri/src/launch/claude_screen/phone.rs",
+   "reason": "#2479 清債：launch/claude_screen.rs 按職責切成 claude_screen/ 底下 phone、question、held 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "relay/asn/src-tauri/src/launch/claude_screen/question.rs",
+   "reason": "#2479 清債：launch/claude_screen.rs 按職責切成 claude_screen/ 底下 phone、question、held 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "relay/asn/src-tauri/src/launch/claude_screen/held.rs",
+   "reason": "#2479 清債：launch/claude_screen.rs 按職責切成 claude_screen/ 底下 phone、question、held 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

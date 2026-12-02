@@ -31,7 +31,7 @@ const SPOTS = {
   [`${RS}/launch/mod.rs`]: [/^\s*"bad_name" =>/],
   [`${RS}/launch/term.rs`]: [/pub const MAX_TITLE_CHARS/],
   [`${RS}/launch/live_process.rs`]: [/holders\.iter\(\)\.find_map\(\|h\| h\.name/],
-  [`${RS}/launch/claude_screen.rs`]: [/const HELD_SENDER_MAX/],
+  [`${RS}/launch/claude_screen/held.rs`]: [/const HELD_SENDER_MAX/],   // claude_screen.rs 切開後，扣住訊息那一塊在 held.rs
   [`${RS}/bridge/core/name_notice.rs`]: [/不合 ASN 的命名規則（只用/],
   [`${RS}/bridge/engines/acp_config.rs`]: [/s\.chars\(\)\.count\(\) <=/, /name 只能是字母、數字、中文、連字號/],
   [`${RS}/bridge/engines/pi.rs`]: [/t\.trim\(\)\.chars\(\)\.take\(/],

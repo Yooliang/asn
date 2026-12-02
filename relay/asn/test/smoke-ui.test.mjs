@@ -7,6 +7,7 @@ import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { makeStableTracker, waitUntil, settleSnapshotSource, SETTLE_QUIET_MS, SETTLE_QUIET_LATE_MS, LATE_QUIET_SCENARIOS, quietMsFor, motionMedia, BAR_PROBES, EXCLUDED_PAGES, GROUP_ITEMS, groupProbeSource, probeEntry, probeKind, MASK_PROBES, barProbeSource, probeSource, PARTNER_ME, SCENARIOS, browserCandidates, fakeTable, findBrowser, injectSource, maskProbeSource, mountCheckSource, parseSmokeArgs, pathOf, selectScenarios, tableFor } from '../scripts/smoke-lib.mjs'
 import { SKIP_WARNING, smokeGate, splitSkipFlag } from '../scripts/smoke-gate.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -447,7 +448,7 @@ test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，8
 
 test('額度選單（#1512 A）：冒煙用的手機文字和按鈕字，跟電腦端 claude_screen.rs 送出的固定字一致', async () => {
   const { USAGE_MENU_TEXT, USAGE_MENU_LABELS } = await import('../scripts/smoke-probes/usageMenu.mjs')
-  const rs = fs.readFileSync(path.join(root, 'src-tauri/src/launch/claude_screen.rs'), 'utf8')
+  const rs = srcModule('launch/claude_screen.rs')
   const constOf = name => JSON.parse(rs.match(new RegExp(`pub const ${name}: &str = ("[^"]*");`))[1])
   assert.equal(USAGE_MENU_TEXT, constOf('PHONE_USAGE_TEXT'))
   assert.deepEqual(USAGE_MENU_LABELS, [constOf('PHONE_USAGE_STOP'), constOf('PHONE_USAGE_WAIT')])

@@ -658,8 +658,7 @@ fn 守門_兩個檔案只經這一層讀寫() {
     // 允許直接提到節點金鑰檔名的：身分（讀）、帳號（寫）、裝置授權登入（寫）、這個模組
     let key_owners = ["identity.rs", "account.rs", "device_login.rs", "secret_file.rs"];
     // 允許提到 login.bin 的：登入（預設存檔）、金鑰庫偵測（keystore，只看前綴）、這個模組
-    // （auth.rs 切成 auth/ 底下的子模組後，預設存檔 default_store 在 auth/token_store.rs）
-    let login_owners = ["auth.rs", "token_store.rs", "keystore.rs", "secret_file.rs"];
+    let login_owners = ["auth.rs", "token_store.rs", "keystore.rs", "secret_file.rs"];   // token_store.rs＝auth.rs 切開後的預設存檔
     // 只比對文字、不讀寫任何檔的：權限框危險字判斷（#1445）要認得指令裡提到的金鑰檔名與 login.bin。只准這一個檔，路徑寫死
     let text_only = ["launch/perm_risk.rs"];
     for p in all {
