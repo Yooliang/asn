@@ -367,7 +367,7 @@ fn 遠端開新夥伴_背景開仍接續對話() {
     let gate = remote_fn.find("if show.real_resume {").expect("接續看 real_resume");
     assert!(remote_fn[gate..].trim_start_matches("if show.real_resume {").trim_start().starts_with("super::resume::apply_resume_real("), "real_resume 為真時查真實的對話檔");
     assert!(!remote_fn.contains("if !hidden") && !remote_fn.contains("if !show.in_term"), "接續不能看背景與否");
-    let launcher = include_str!("../../bridge/launcher.rs");
+    let launcher = crate::settings::src_scan::module_source("bridge/launcher.rs");
     let start = launcher.split("impl LaunchEnv for SystemEnv").nth(1).unwrap().split("fn live_window").next().unwrap();
     assert!(start.contains("RemoteShow::real("), "正式遠端開用 RemoteShow::real（接續對話）");
     assert!(start.contains("remote_hidden(") && start.contains("term_server_active()"), "背景與否照這台設定與終端服務");

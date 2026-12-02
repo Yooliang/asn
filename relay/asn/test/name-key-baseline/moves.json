@@ -952,6 +952,18 @@
    "to": "relay/asn/src-tauri/src/launch/wezterm_fetch/fail_state.rs",
    "reason": "#2479 清債：launch/wezterm_fetch.rs 切成 wezterm_fetch/ 底下 disk_tmp、fail_state 兩個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/launcher.rs",
+   "to": "relay/asn/src-tauri/src/bridge/launcher/hints.rs",
+   "reason": "#2479 清債：bridge/launcher.rs 切成 launcher/ 底下 hints、remote_model 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/launcher.rs",
+   "to": "relay/asn/src-tauri/src/bridge/launcher/remote_model.rs",
+   "reason": "#2479 清債：bridge/launcher.rs 切成 launcher/ 底下 hints、remote_model 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

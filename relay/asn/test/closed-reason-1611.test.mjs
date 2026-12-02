@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { CLOSED_REASONS, REASON, closedWhy, menuItems } from '../ui/lib/partner-ops.mjs'
 import { WHY_MAX, briefWhy } from '../ui/lib/partner-menu.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const asnRoot = path.join(here, '..')
@@ -58,7 +59,7 @@ test('長句講去哪裡改；短句 20 字內', () => {
 })
 
 test('跨語言一致：launcher.rs 的原因句常數與前端常數表逐字相同', () => {
-  const rs = read('src-tauri/src/bridge/launcher.rs')
+  const rs = srcModule('bridge/launcher.rs')
   const grab = name => {
     const m = rs.match(new RegExp(`pub const ${name}: &str = "([^"]*)";`))
     assert.ok(m, `launcher.rs 找不到 ${name}`)

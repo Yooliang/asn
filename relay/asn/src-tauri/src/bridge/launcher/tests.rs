@@ -4,7 +4,7 @@ fn 等確認的名字只進撞名檢查_不混進開好了沒的名單() {
     let bridge = crate::settings::src_scan::module_source("bridge/mod.rs");
     let closure = bridge.split("let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {").nth(1).expect("有 names 閉包").split("});").next().unwrap();
     assert!(!closure.contains("awaiting"), "names 閉包不能帶等確認的名字：{closure}");
-    let me = include_str!("../launcher.rs");
+    let me = crate::settings::src_scan::module_source("bridge/launcher.rs");
     let verify = me.split("fn verify(&self").nth(1).expect("有 verify").split("fn remote_pi_args").next().unwrap();
     assert!(verify.contains("awaiting::real_holds_name(name, true)"), "verify 的撞名要算等確認的夥伴");
 }
@@ -247,7 +247,7 @@ fn agy_清單核對_不是_ok_讀不到_清單沒有回_false_有才放行() {
 /// SystemEnv 的轉傳不能在測試裡開真視窗、寫真佇列，用原始碼守門：型號要原樣傳下去，agy 核對要經 agy_listed
 #[test]
 fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
-    let src = include_str!("../launcher.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("bridge/launcher.rs").replace("\r\n", "\n");
     let imp = &src[src.find("impl LaunchEnv for SystemEnv").unwrap()..];
     let imp = &imp[..imp.find("\n}\n").unwrap()];
     let fn_body = |sig: &str| -> String {

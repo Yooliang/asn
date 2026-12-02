@@ -5158,7 +5158,7 @@ mod mux_mode {
 
     #[test]
     fn 手機_入口只接_perm_remote_其他路都接不到() {
-        for src in [include_str!("../../term_remote.rs"), include_str!("../../bridge/launcher.rs"), include_str!("../../cli/mod.rs"), crate::settings::src_scan::module_source("lib.rs"), include_str!("../../android.rs")] {
+        for src in [include_str!("../../term_remote.rs"), crate::settings::src_scan::module_source("bridge/launcher.rs"), include_str!("../../cli/mod.rs"), crate::settings::src_scan::module_source("lib.rs"), include_str!("../../android.rs")] {
             for name in ["partner_phone_offer", "partner_phone_answer", "phone_offer_with", "phone_answer_with"] {
                 assert!(!src.contains(name), "{name}");
             }
@@ -5255,10 +5255,10 @@ mod mux_mode {
         for name in ["partner_screen_code", "watched_partners"] {
             assert!(!crate::settings::src_scan::module_source("lib.rs").contains(name), "{name}");
             assert!(!include_str!("../../term_remote.rs").contains(name), "{name}");
-            assert!(!include_str!("../../bridge/launcher.rs").contains(name), "{name}");
+            assert!(!crate::settings::src_scan::module_source("bridge/launcher.rs").contains(name), "{name}");
         }
         // 本機提醒與權限按鈕的命令不接 CLI、遠端、後台
-        for src in [include_str!("../../term_remote.rs"), include_str!("../../bridge/launcher.rs"), include_str!("../../cli/mod.rs")] {
+        for src in [include_str!("../../term_remote.rs"), crate::settings::src_scan::module_source("bridge/launcher.rs"), include_str!("../../cli/mod.rs")] {
             for name in ["partner_notices", "partner_permission"] {
                 assert!(!src.contains(name), "{name}");
             }
