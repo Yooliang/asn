@@ -201,7 +201,7 @@ test('守門：兩端 transport、Rust 指令（電腦與手機清單都有）�
   const d = /#\[cfg\(desktop\)\]\n\s*let builder = builder\s*\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const mob = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   assert.match(d[1], /\brelay_read_sync\b/); assert.match(mob[1], /\brelay_read_sync\b/)
-  assert.match(read('src-tauri', 'src', 'relay.rs'), /pub async fn read_sync_signed[\s\S]*?ok_or\("尚未登入，無法同步已讀"\)\?;[\s\S]*?api_signed\("read_sync"/)
+  assert.match(srcModule('relay.rs'), /pub async fn read_sync_signed[\s\S]*?ok_or\("尚未登入，無法同步已讀"\)\?;[\s\S]*?api_signed\("read_sync"/)
   const idx = read('..', '..', 'supabase', 'functions', 'relay', 'index.ts')
   assert.match(idx, /action === "read_sync"\) \{[\s\S]*?signedUserId\(accountDeps\.verifyJwt, req\.headers\.get\(SIGN_HEADER\)\)[\s\S]*?requestReadSync\(/)
 })

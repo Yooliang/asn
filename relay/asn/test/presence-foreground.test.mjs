@@ -10,7 +10,7 @@ const rd = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.ur
 const act = rd('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'MainActivity.kt')
 const m = rd('ui', 'm.js')
 const lib = srcModule('lib.rs')
-const relay = rd('src-tauri', 'src', 'relay.rs')
+const relay = srcModule('relay.rs')
 
 test('外殼：onStop 先送 false、結束通話丟例外也一定送出且會呼叫 super；onStart 送 true', () => {
   assert.match(act, /override fun onStop\(\) \{\n(    \/\/[^\n]*\n)+    try \{\n      fgEvent\(false\)\n      callVoice\.onBackground\(\)\n      readAloud\.onBackground\(\)\n    \} finally \{\n      super\.onStop\(\)\n    \}/)

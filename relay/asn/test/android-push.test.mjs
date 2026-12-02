@@ -127,7 +127,7 @@ test('清單：服務不對外、頻道與小圖示預設值、備份全排除�
 })
 
 test('Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', () => {
-  const rs = read('src-tauri', 'src', 'android.rs'), lib = srcModule('lib.rs'), rl = read('src-tauri', 'src', 'relay.rs')
+  const rs = read('src-tauri', 'src', 'android.rs'), lib = srcModule('lib.rs'), rl = srcModule('relay.rs')
   assert.match(rs, /pub async fn android_push_register[\s\S]*?push_register\(&token\)/)
   assert.match(rs, /pub async fn android_push_unregister[\s\S]*?push_unregister\(\)/)
   const cut = lib.indexOf('手機只開放單欄名單與對話需要的指令')
@@ -146,7 +146,7 @@ test('前端接線：第一次收信之後與回到前景才同步；登出先�
   assert.match(js, /await core\.start\(\); sync\(\); push\?\.sync\(\)/)
   assert.match(js, /void roomsHook\.refresh\?\.\(\); push\?\.sync\(\)/)
   assert.match(js, /await push\?\.logout\(\); await authApi\.logout\(\)/)
-  assert.match(read('src-tauri', 'src', 'relay.rs'), /api_with\("push_unregister", Some\(json!\(\{\}\)\), Duration::from_secs\(5\)\)/, '取消註冊的逾時只有 5 秒')
+  assert.match(srcModule('relay.rs'), /api_with\("push_unregister", Some\(json!\(\{\}\)\), Duration::from_secs\(5\)\)/, '取消註冊的逾時只有 5 秒')
   assert.match(js, /register: token => mobilePushApi\.register\(token\)/)
   assert.match(read('ui', 'lib', 'tauri.mjs'), /register: token => call\('android_push_register', \{ token \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
 })

@@ -264,7 +264,7 @@ test('#1840 改名錯誤照代號分類：每一類代號對到該有的行為�
   const mkStore = init => { let v = init; return { load: async () => v, save: async x => { v = x }, patch: async f => { const d = { ...(v ?? {}) }; for (const [k, x] of Object.entries(f)) { if (x === null) delete d[k]; else d[k] = x } v = d }, get: () => v } }
   const coded = (code, msg) => Object.assign(new Error(msg), { code })
   // 與 Rust 的 CODE_RENAME_* 同一組（relay.rs）
-  const rs = read('src-tauri/src/relay.rs')
+  const rs = srcModule('relay.rs')
   for (const c of Object.values(RENAME_CODE)) assert.ok(rs.includes(`"[${c}]"`), `relay.rs 要有 [${c}]`)
   // 改了也不會成功的（名字不合規則、後台還不支援）：丟錯讓人處理、不存本機
   for (const code of RENAME_FINAL_CODES) {

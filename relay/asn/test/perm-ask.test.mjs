@@ -88,7 +88,7 @@ test('守門：全文不進儲存、網址、console；只有選項按鈕，沒�
 })
 
 test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', () => {
-  const lib = srcModule('lib.rs'), and = read('../src-tauri/src/android.rs'), rel = read('../src-tauri/src/relay.rs')
+  const lib = srcModule('lib.rs'), and = read('../src-tauri/src/android.rs'), rel = srcModule('relay.rs')
   assert.match(lib, /android::android_perm_req_list/); assert.match(lib, /android::android_perm_req_decide/)
   assert.ok(!/^\s*android_perm_req/m.test(lib.slice(0, lib.indexOf('android::relay_attachment_save'))))
   assert.match(and, /build_perm_decide_body\(&id, choice_n, &hash\)\?/)

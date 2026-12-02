@@ -574,6 +574,42 @@
    "to": "relay/asn/src-tauri/src/bridge/partner_ops/transcripts.rs",
    "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "relay/asn/src-tauri/src/relay/errors.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "relay/asn/src-tauri/src/relay/bodies.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "relay/asn/src-tauri/src/relay/builders.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "relay/asn/src-tauri/src/relay/client.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "relay/asn/src-tauri/src/relay/inbox_calls.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "relay/asn/src-tauri/src/relay/signed_calls.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

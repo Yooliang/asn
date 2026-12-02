@@ -109,7 +109,7 @@ test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存�
 })
 
 test('守門：Rust 指令——電腦版只在電腦清單、手機只在手機清單；都走本人簽章，沒憑證在打後台之前就回錯；後台只對簽章動作讀簽章', () => {
-  const lib = srcModule('lib.rs'), rs = read('src-tauri/src/android.rs'), relay = read('src-tauri/src/relay.rs')
+  const lib = srcModule('lib.rs'), rs = read('src-tauri/src/android.rs'), relay = srcModule('relay.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn relay_partner_archive\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    let res = r\.partner_archive_signed\(&body, token\.as_deref\(\)\)\.await;/, '先 relay_of、再 signing_token、再呼叫簽章封存')
   const archiveFn = /async fn relay_partner_archive\([^)]*\) -> Result<Value, String> \{[\s\S]*?\n\}\n/.exec(lib)[0]
   assert.match(archiveFn, /if res\.is_ok\(\) \{[\s\S]*?bridge::known::request_archive_refresh\(\);[\s\S]*?\}\n    res\n\}/, '封存成功才請收發室立刻重查封存名單，回傳值照原樣給畫面')

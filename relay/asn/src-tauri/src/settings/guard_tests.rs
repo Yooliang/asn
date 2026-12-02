@@ -72,7 +72,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("launch/mux_round.rs", 1),           // RESUME_NOTICE_FILE mux-resume-notice.json：接回通知（狀態）
     ("launch/mux_watch.rs", 2),           // 計到的是 BLIND_FILE（mux-blind.json 盲區紀錄）與 NOTICE_FILE（mux-notice.json 服務停通知）各一處 read_to_string（狀態）；STATE_FILE（mux-watch.json）的路徑由 state_file 函式回傳、以參數傳進讀寫，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
     ("launch/wezterm_fetch.rs", 2),       // STATE_FILE fetch-state.json（wezterm 下載退避紀錄，狀態）的兩處 read_to_string（read_fail 讀失敗種類與時間、read_fail_lib 讀缺少的函式庫名，各一處）；寫入走 atomic::write，不算；隨包的 wezterm-pins.json 是 include_str! 編進來的，不在讀寫動作內，沒有計到
-    ("relay.rs", 2),                      // SPOOL_FILE window-spool.json：視窗訊息暫存佇列（佇列，丙組）
+    ("relay/inbox_calls.rs", 2),          // SPOOL_FILE window-spool.json：視窗訊息暫存佇列（佇列，丙組）
 ];
 
 /// 原子寫入重複實作：目前還允許的檔與次數（`fn write_atomic`／`fn atomic_write`／`fn save_atomic`、自己拼 `.tmp"`）。
