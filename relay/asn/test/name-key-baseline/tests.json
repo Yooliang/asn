@@ -165,7 +165,7 @@
    "relay/asn/src-tauri/src/launch/cli_gate/tests.rs": 1,
    "relay/asn/src-tauri/src/launch/codex_open/tests.rs": 3,
    "relay/asn/src-tauri/src/launch/config.rs": 3,
-   "relay/asn/src-tauri/src/launch/mux.rs": 1,
+   "relay/asn/src-tauri/src/launch/mux/env_removal_tests.rs": 1,
    "relay/asn/src-tauri/src/launch/mux/tests.rs": 11,
    "relay/asn/src-tauri/src/launch/pi_term.rs": 3,
    "relay/asn/src-tauri/src/launch/term/tests.rs": 18,

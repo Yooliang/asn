@@ -222,7 +222,7 @@ test('接線：細節欄位從後端讀進畫面、帶進設定頁快照；後�
 test('啟動方式會讓夥伴跟著 ASN 一起關閉時：設定頁用人話說明並教怎麼恢復，不出現技術名詞（含三種原因）', async () => {
   const { termServerWhyLine, TERM_SERVER_WHY_HINT } = await import('../ui/lib/term-server-setting.mjs')
   // 原因的三種寫法照抄 Rust 的 mux_after_job（測試守著兩邊一致）
-  const rs = fs.readFileSync(new URL('../src-tauri/src/launch/mux.rs', import.meta.url), 'utf8')
+  const rs = srcModule('launch/mux.rs')
   const takes = '這次的啟動方式會讓夥伴跟著 ASN 一起關閉，所以夥伴開在一般視窗'
   const unknown = '查不到這次的啟動方式會不會讓夥伴跟著 ASN 一起關閉，保險起見，夥伴開在一般視窗'
   const more = '。先前開的夥伴還在背景跑，這次切不到前景；用平常的方式重開 ASN 就能接回'
