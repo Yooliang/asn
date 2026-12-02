@@ -79,7 +79,7 @@ test('#2425 toastDuration：成功一律 4 秒；失敗 6 + max(0, ceil((字數-
   for (const n of [0, 1, 30, 31, 80, 500]) assert.equal(toastDuration('ok', '字'.repeat(n)), 4000, `ok ${n} 字`)
   const fail = n => toastDuration('fail', '字'.repeat(n))
   assert.deepEqual([0, 30, 31, 40, 80, 200].map(fail), [6000, 6000, 7000, 7000, 11000, 12000])
-  assert.equal(toastDuration('fail', '��'.repeat(31)), 7000, '一個表情符號算 1 個字（不是 2 個 UTF-16 單位）')
+  assert.equal(toastDuration('fail', '😀'.repeat(31)), 7000, '一個表情符號算 1 個字（不是 2 個 UTF-16 單位）')
   assert.equal(toastDuration('weird', '字'.repeat(80)), 11000, '不認得的種類當失敗')
   assert.equal(toastDuration('fail', undefined), 6000)
 })
