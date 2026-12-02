@@ -841,7 +841,7 @@ fn 守門_改名只有電腦版設定頁的命令和手機的改名命令能叫_
     callers.sort();
     assert_eq!(callers, vec![("android.rs".to_string(), "android_known_rename".to_string()), ("view_backend.rs".to_string(), "device_rename".to_string())], "{callers:?}");
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-    assert!(lib.contains(concat!("#[cfg(feature = \"gui\")]\n#[cfg(desktop)]\n#[tau", "ri::command]\npub(super) async fn device_rename(")), "電腦版才有");
+    assert!(lib.contains(concat!("#[cfg(feature = \"gui\")]\n#[cfg(desktop)]\n#[tau", "ri::command]\nasync fn device_rename(")), "電腦版才有");
     let rs = include_str!("../android.rs").replace("\r\n", "\n");
     assert!(rs.contains("android::android_known_rename") || lib.contains("android::android_known_rename"), "手機登記");
 }

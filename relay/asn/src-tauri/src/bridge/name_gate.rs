@@ -220,7 +220,7 @@ mod tests {
             ("bridge/engines/acp_config.rs", 1),
             ("bridge/engines/grok_adopt.rs", 1),
             ("bridge/engines/pi_adopt.rs", 1),
-            ("relay.rs", 1),
+            ("relay/builders.rs", 1),
         ]);
         assert_eq!(counts(&["'\\u{4e00}'..='\\u{9fff}'"]), want, "名字規則本體的副本變了：只准變少，要新增請改問 is_compliant；變少請同步改這份清單與 docs/唯一出口.md");
     }
