@@ -9,7 +9,7 @@ fn 沒有工作資料夾_不碰目前目錄() {
     let before = notice.exists();
     queue_notice(Path::new(""), 1, true, 0);
     assert_eq!(notice.exists(), before, "通知檔不能寫到目前目錄");
-    let src = include_str!("../mux_watch.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n");
     let start = src.find("pub fn start(terms").unwrap();
     let (guard, spawn) = (src[start..].find("state_file(work_dir).is_none()").unwrap(), src[start..].find("spawn(move").unwrap());
     assert!(guard < spawn, "要在開監看之前擋下");
@@ -538,7 +538,7 @@ fn _2578_p1_啟動紀錄年齡看寫入時間_分得出沒有檔與沒有時間(
     assert_eq!(age, Some(Some(42)));
     assert!(loaded.startup_line(age, (0, 0)).contains("狀態檔 42 秒前寫入"));
     // 接線：啟動紀錄的年齡在 load 之後用它算，監看正式碼不再讀檔案時間
-    let src = crate::settings::src_scan::prod_source(include_str!("../mux_watch.rs").replace("\r\n", "\n"));
+    let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n"));
     let load = src.find("let mut w = Watch::load(&file, ").expect("啟動讀狀態檔");
     let age = src.find("let age = w.written_age(&file, crate::heartbeat::now_ms());").expect("啟動紀錄年齡");
     assert!(load < age);
@@ -790,7 +790,7 @@ fn 事件記錄_挑對的那一筆_讀不到與沒紀錄各有說法() {
 
 #[test]
 fn 事件記錄_不開別的程式_只讀六個欄位() {
-    let all = include_str!("../mux_watch.rs").replace("\r\n", "\n");
+    let all = crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n");
     let src = &crate::settings::src_scan::prod_source(all);
     for bad in [concat!("Command", "::new"), concat!("power", "shell"), concat!("wevt", "util"), concat!("std::", "process")] {
         assert!(!src.contains(bad), "不能出現 {bad}");
@@ -806,7 +806,7 @@ fn 事件記錄_不開別的程式_只讀六個欄位() {
 
 #[test]
 fn 只用唯讀權限開控制代碼_不呼叫結束程序() {
-    let all = include_str!("../mux_watch.rs").replace("\r\n", "\n");
+    let all = crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n");
     let src = &crate::settings::src_scan::prod_source(all);
     assert!(!src.contains(concat!("Terminate", "Process")));
     assert!(!src.contains(concat!("PROCESS_", "TERMINATE")));

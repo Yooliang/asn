@@ -540,7 +540,9 @@ mod tests {
         let reader = prod("bridge/core/mux_notice.rs");
         assert!(!reader.contains("atomic::write") && !reader.contains("fs::write"), "收發室只讀");
         // 監看那一支只剩兩個通知檔自己寫
-        let watch = prod("launch/mux_watch.rs");
+        // mux_watch.rs 切成 mux_watch/ 底下的子模組後，寫兩個通知檔的 queue_blind／queue_notice 在 blind_notice.rs
+        let watch_all = [prod("launch/mux_watch.rs"), prod("launch/mux_watch/blind_notice.rs")].join("\n");
+        let watch = watch_all.as_str();
         assert!(!watch.contains("fn save(") && !watch.contains("fn write_state("), "舊的寫法不能加回來");
         assert_eq!(watch.matches("atomic::write(").count(), 2);
         assert!(watch.contains("atomic::write(&work_dir.join(BLIND_FILE)") && watch.contains("atomic::write(&work_dir.join(NOTICE_FILE)"));
@@ -574,7 +576,7 @@ mod tests {
         let with = body(&term, "fn live_with(");
         let attach = with.find("svc.set_watch_ledger(ledger);").expect("掛上紀錄");
         assert!(attach < with.find("svc.reclaim()").unwrap() && attach < with.find("stop_if_empty(").unwrap(), "要早於認回與啟動收空服務");
-        let watch = src("launch/mux_watch.rs", include_str!("mux_watch.rs"));
+        let watch = src("launch/mux_watch.rs", crate::settings::src_scan::module_source("launch/mux_watch.rs"));
         let start = body(&watch, "pub fn start(terms");
         let attach = start.find("w.attach(terms.watch_ledger());").expect("監看用終端服務那一個");
         assert!(start.find("Watch::load(&file, ").unwrap() < attach && attach < start.find("loop {").unwrap());

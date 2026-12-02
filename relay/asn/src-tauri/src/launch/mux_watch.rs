@@ -424,152 +424,6 @@ pub fn pending_split(file: &Path, now_ms: u64) -> (Vec<Member>, Vec<Member>) {
     (lost, recent)
 }
 
-/// 要請後台通知本人的事故檔：偵測到中斷就寫，橋接核心下一輪讀走、呼叫後台成功（或確定不用再試）就刪
-pub const NOTICE_FILE: &str = "mux-notice.json";
-/// 後台一次最多收幾位（超過會被擋，所以自己夾住）
-pub const NOTICE_MAX_COUNT: usize = 100;
-
-/// 連續幾輪看不到終端服務的狀態（mux_snapshot 回 None）就算「監看看不到」：10 輪約 5 分鐘
-pub const BLIND_ROUNDS: u32 = 10;
-/// 「監看看不到」的通知檔（工作資料夾）：只存時間，後台文字固定
-pub const BLIND_FILE: &str = "mux-blind.json";
-
-/// 看得到／看不到的轉變
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BlindEvent {
-    /// 沒變
-    Same,
-    /// 剛好連續 BLIND_ROUNDS 輪看不到：寫紀錄、發一次通知
-    Became,
-    /// 看不到之後又看得到了：寫一行恢復
-    Recovered,
-}
-
-/// 連續看不到幾輪（純邏輯，好測）
-#[derive(Debug, Default)]
-pub struct Blind {
-    misses: u32,
-    blind: bool,
-}
-
-impl Blind {
-    /// 這一輪看不看得到（不用終端服務的情況，呼叫端不要叫）
-    pub fn step(&mut self, seen: bool) -> BlindEvent {
-        if seen {
-            self.misses = 0;
-            return if std::mem::take(&mut self.blind) { BlindEvent::Recovered } else { BlindEvent::Same };
-        }
-        self.misses = self.misses.saturating_add(1);
-        if !self.blind && self.misses >= BLIND_ROUNDS {
-            self.blind = true;
-            return BlindEvent::Became;
-        }
-        BlindEvent::Same
-    }
-}
-
-/// 排一則「監看看不到終端服務」的通知（只存時間）
-pub fn queue_blind(work_dir: &Path, now_ms: u64) {
-    if work_dir.as_os_str().is_empty() {
-        return;
-    }
-    // 通知（不是信件）：純狀態
-    let _ = crate::settings::atomic::write(&work_dir.join(BLIND_FILE), serde_json::json!({ "at": now_ms }).to_string().as_bytes(), crate::settings::atomic::STATE);
-}
-/// 排著的「監看看不到」通知的時間；沒有或壞掉回 None（壞檔順手刪掉）
-pub fn read_blind(work_dir: &Path) -> Option<u64> {
-    let f = work_dir.join(BLIND_FILE);
-    let text = std::fs::read_to_string(&f).ok()?;
-    let at = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.get("at").and_then(serde_json::Value::as_u64));
-    if at.is_none() {
-        let _ = std::fs::remove_file(&f);
-    }
-    at
-}
-pub fn clear_blind(work_dir: &Path) {
-    let _ = std::fs::remove_file(work_dir.join(BLIND_FILE));
-}
-
-/// 排一則通知：只存人數與有沒有接回，不存夥伴名字（後台文字固定）
-pub fn queue_notice(work_dir: &Path, count: usize, resumed: bool, now_ms: u64) {
-    if work_dir.as_os_str().is_empty() {
-        return;
-    }
-    // 0＝服務裡沒有夥伴（只通知服務停了）。還有一則有夥伴的通知在排隊（重試中）時，不拿 0 蓋掉它（西川二審 A）
-    if count == 0 && read_notice(work_dir).is_some_and(|(n, _, _)| n > 0) {
-        return;
-    }
-    let body = serde_json::json!({ "count": count.min(NOTICE_MAX_COUNT), "resumed": resumed, "at": now_ms });
-    // 通知（不是信件）：純狀態
-    let _ = crate::settings::atomic::write(&work_dir.join(NOTICE_FILE), body.to_string().as_bytes(), crate::settings::atomic::STATE);
-}
-
-/// 讀排著的通知：（人數, 有沒有接回, 事故時間）；沒有或壞掉的檔回 None（壞檔順手刪掉）
-pub fn read_notice(work_dir: &Path) -> Option<(usize, bool, u64)> {
-    let f = work_dir.join(NOTICE_FILE);
-    let text = std::fs::read_to_string(&f).ok()?;
-    let v: serde_json::Value = match serde_json::from_str(&text) {
-        Ok(v) => v,
-        Err(_) => {
-            let _ = std::fs::remove_file(&f);
-            return None;
-        }
-    };
-    let count = v.get("count").and_then(serde_json::Value::as_u64)? as usize;
-    let resumed = v.get("resumed").and_then(serde_json::Value::as_bool)?;
-    Some((count.min(NOTICE_MAX_COUNT), resumed, v.get("at").and_then(serde_json::Value::as_u64).unwrap_or(0)))
-}
-
-pub fn clear_notice(work_dir: &Path) {
-    let _ = std::fs::remove_file(work_dir.join(NOTICE_FILE));
-}
-
-/// 使用者自己結束 ASN（比照 #788「自己關的不接」）：忘掉記著的 mux，之後 ASN 不在時 mux 才掛掉，下次啟動不補報、不接回
-/// 有人要求馬上多看一輪（#1887：讀畫面連續失敗，可能是終端服務卡住）。監看的等待會提早結束去看
-static RECHECK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// 要求監看馬上重新判斷一次（不碰別的狀態；多次要求只算一次）
-pub fn request_recheck() {
-    RECHECK.store(true, std::sync::atomic::Ordering::SeqCst);
-}
-
-fn take_recheck() -> bool {
-    RECHECK.swap(false, std::sync::atomic::Ordering::SeqCst)
-}
-
-/// 等下一輪：每 `step_ms` 看一次有沒有人要求提早，有就馬上回 true（並清掉要求），等滿 `total_ms` 回 false。
-/// 睡眠與要求都由外面給，測試不真的等
-pub fn wait_tick(total_ms: u64, step_ms: u64, sleep: &dyn Fn(u64), take: &dyn Fn() -> bool) -> bool {
-    let mut waited = 0;
-    while waited < total_ms {
-        if take() {
-            return true;
-        }
-        let s = step_ms.min(total_ms - waited).max(1);
-        sleep(s);
-        waited += s;
-    }
-    take()
-}
-
-static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-pub fn note_user_quit(work_dir: &Path, ledger: Option<&WatchLedger>) {
-    QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
-    // 先封存：進行中那一輪的監看寫入不能把檔寫回來（#2578 P1a-2）
-    if let Some(l) = ledger {
-        l.seal();
-    }
-    // 刪檔不靠封存：記憶體版、或取不到終端服務時照樣刪
-    if let Some(f) = state_file(work_dir) {
-        if let Err(e) = std::fs::remove_file(f) {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                elog!("結束時監看狀態檔刪不掉：{:?}", e.kind());
-            }
-        }
-    }
-}
-
 /// 狀態檔的路徑。還沒有節點金鑰時工作資料夾是空路徑：不能組成目前目錄的同名檔去讀寫、刪除（#859）
 fn state_file(work_dir: &Path) -> Option<std::path::PathBuf> {
     (!work_dir.as_os_str().is_empty()).then(|| work_dir.join(STATE_FILE))
@@ -728,198 +582,6 @@ impl Tracker {
     }
 }
 
-/// 事件記錄（Application，事件 1000）裡終端服務的當機紀錄。只取這幾項，其他欄位不讀不記
-#[derive(Debug, Clone, PartialEq)]
-pub struct CrashEvent {
-    pub app: String,
-    pub module: String,
-    pub code: String,
-    pub offset: String,
-    /// 當機程序編號（只拿來和我們握著的 mux 對照，不寫進紀錄）
-    pub pid: String,
-    pub at_ms: u64,
-}
-
-/// 事件記錄的來源（正式用 Windows API，測試用假的）。None＝讀不到
-pub trait EventSource {
-    fn crashes(&self) -> Option<Vec<CrashEvent>>;
-}
-
-/// 只找這個程式的當機
-pub const CRASH_APP: &str = "wezterm-mux-server.exe";
-/// 只查 Application 記錄、事件 1000、程式名稱完全相符、最近 5 分鐘
-pub const EVENT_QUERY: &str = "*[System[(EventID=1000) and TimeCreated[timediff(@SystemTime) <= 300000]] and EventData[Data[@Name='AppName']='wezterm-mux-server.exe']]";
-/// 只讀這幾個欄位（依序：程式名稱、出錯模組、例外碼、偏移、程序編號、事件時間）。用欄位名稱，不用位置：EvtCreateRenderContext 不接受 Data[1] 這種寫法（實機回 15001）
-pub const EVENT_FIELDS: [&str; 6] = ["Event/EventData/Data[@Name='AppName']", "Event/EventData/Data[@Name='ModuleName']", "Event/EventData/Data[@Name='ExceptionCode']", "Event/EventData/Data[@Name='FaultingOffset']", "Event/EventData/Data[@Name='ProcessId']", "Event/System/TimeCreated/@SystemTime"];
-
-/// 「0xC00000FD」「0x0000000000032CC6」「c00000fd」→「0xc00000fd」「0x32cc6」；不是十六進位回 None
-fn hex_text(s: &str) -> Option<String> {
-    let t = s.trim();
-    let t = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).unwrap_or(t);
-    if t.is_empty() || t.len() > 16 || !t.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let t = t.trim_start_matches('0').to_ascii_lowercase();
-    Some(format!("0x{}", if t.is_empty() { "0" } else { &t }))
-}
-
-/// 程序編號：「0x1a2c」或十進位
-fn parse_pid(s: &str) -> Option<u32> {
-    let t = s.trim();
-    match t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
-        Some(h) => u32::from_str_radix(h, 16).ok(),
-        None => t.parse().ok(),
-    }
-}
-
-/// 從讀到的事件挑出這次的：程式名稱要完全相符；我們握著 mux 的程序編號時，編號也要一樣；取最新的
-pub fn pick_event(events: &[CrashEvent], pid: Option<u32>) -> Option<&CrashEvent> {
-    events.iter().filter(|e| e.app == CRASH_APP && pid.is_none_or(|p| parse_pid(&e.pid) == Some(p))).max_by_key(|e| e.at_ms)
-}
-
-/// 事件記錄那一段的白話（純函式）：讀不到、沒有紀錄、找到
-pub fn crash_event_text(found: Option<Option<&CrashEvent>>) -> String {
-    match found {
-        None => "事件記錄讀不到".to_string(),
-        Some(None) => "事件記錄沒有這次的紀錄".to_string(),
-        Some(Some(e)) => format!(
-            "事件記錄：{} 崩潰，出錯模組 {}，例外碼 {}，偏移 {}，{}（台北）",
-            e.app,
-            e.module,
-            hex_text(&e.code).unwrap_or_else(|| "不明".into()),
-            hex_text(&e.offset).unwrap_or_else(|| "不明".into()),
-            taipei_hms(e.at_ms)
-        ),
-    }
-}
-
-/// 查事件記錄並寫成白話；任何失敗都只是文字，不影響其他流程
-pub fn lookup_crash_text(src: &dyn EventSource, pid: Option<u32>) -> String {
-    let events = src.crashes();
-    crash_event_text(events.as_ref().map(|v| pick_event(v, pid)))
-}
-
-#[cfg(windows)]
-struct EvtH(isize);
-
-#[cfg(windows)]
-impl Drop for EvtH {
-    fn drop(&mut self) {
-        // SAFETY: 只在這裡關一次
-        unsafe { windows_sys::Win32::System::EventLog::EvtClose(self.0) };
-    }
-}
-
-#[cfg(windows)]
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-/// 用 Windows 事件記錄 API 查（不開別的程式）
-#[cfg(windows)]
-pub struct WinEventLog;
-
-#[cfg(windows)]
-impl EventSource for WinEventLog {
-    fn crashes(&self) -> Option<Vec<CrashEvent>> {
-        use windows_sys::Win32::System::EventLog::{EvtCreateRenderContext, EvtNext, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRenderContextValues};
-        const ERROR_NO_MORE_ITEMS: i32 = 259;
-        let (path, query) = (wide("Application"), wide(EVENT_QUERY));
-        // SAFETY: 參數都是以 0 結尾的寬字串，活到呼叫結束
-        let rs = unsafe { EvtQuery(0, path.as_ptr(), query.as_ptr(), EvtQueryChannelPath | EvtQueryReverseDirection) };
-        if rs == 0 {
-            return None;
-        }
-        let rs = EvtH(rs);
-        let fields: Vec<Vec<u16>> = EVENT_FIELDS.iter().map(|f| wide(f)).collect();
-        let ptrs: Vec<*const u16> = fields.iter().map(|f| f.as_ptr()).collect();
-        // SAFETY: ptrs 指向上面的字串
-        let ctx = unsafe { EvtCreateRenderContext(ptrs.len() as u32, ptrs.as_ptr(), EvtRenderContextValues) };
-        if ctx == 0 {
-            return None;
-        }
-        let ctx = EvtH(ctx);
-        let mut handles = [0isize; 16];
-        let mut got = 0u32;
-        // 最多等 1 秒
-        // SAFETY: handles 有 16 格
-        let ok = unsafe { EvtNext(rs.0, 16, handles.as_mut_ptr(), 1000, 0, &mut got) } != 0;
-        if !ok {
-            return if std::io::Error::last_os_error().raw_os_error() == Some(ERROR_NO_MORE_ITEMS) { Some(Vec::new()) } else { None };
-        }
-        let events: Vec<EvtH> = handles.iter().take(got as usize).map(|h| EvtH(*h)).collect();
-        Some(events.iter().filter_map(|e| render_crash(&ctx, e)).collect())
-    }
-}
-
-/// 把一筆事件的六個欄位讀出來；任何一項不對就當沒這筆
-#[cfg(windows)]
-fn render_crash(ctx: &EvtH, ev: &EvtH) -> Option<CrashEvent> {
-    use windows_sys::Win32::System::EventLog::{EvtRender, EvtRenderEventValues, EvtVarTypeFileTime, EvtVarTypeHexInt32, EvtVarTypeHexInt64, EvtVarTypeString, EvtVarTypeUInt32, EvtVarTypeUInt64, EVT_VARIANT};
-    let (mut used, mut count) = (0u32, 0u32);
-    // 先問需要多大的緩衝區
-    // SAFETY: 緩衝區給空的，只拿大小
-    unsafe { EvtRender(ctx.0, ev.0, EvtRenderEventValues, 0, std::ptr::null_mut(), &mut used, &mut count) };
-    if used == 0 || used > 65_536 {
-        return None;
-    }
-    let mut buf = vec![0u64; (used as usize).div_ceil(8)];
-    // SAFETY: 緩衝區夠大、8 位元組對齊
-    let ok = unsafe { EvtRender(ctx.0, ev.0, EvtRenderEventValues, (buf.len() * 8) as u32, buf.as_mut_ptr().cast(), &mut used, &mut count) } != 0;
-    if !ok || count < EVENT_FIELDS.len() as u32 {
-        return None;
-    }
-    let vars = buf.as_ptr().cast::<EVT_VARIANT>();
-    // 欄位可能是字串，也可能是數字（實機：ProcessId 是 EvtVarTypeHexInt32）；數字一律寫成十六進位字串，後面照字串解析
-    let text = |i: usize| -> Option<String> {
-        // SAFETY: i < count；依 Type 讀對應的聯合欄位，字串指標指在 buf 內、以 0 結尾
-        unsafe {
-            let v = &*vars.add(i);
-            match v.Type {
-                t if t == EvtVarTypeString as u32 => {
-                    let p = v.Anonymous.StringVal;
-                    if p.is_null() {
-                        return None;
-                    }
-                    // 只在緩衝區內找結尾的 0（西川 #1104 意見）：字串指標要落在 buf 裡，最多掃到 buf 結尾，也不超過 512 個字元
-                    let (start, end) = (buf.as_ptr() as usize, buf.as_ptr() as usize + buf.len() * 8);
-                    let at = p as usize;
-                    if at < start || at >= end {
-                        return None;
-                    }
-                    let room = ((end - at) / 2).min(512);
-                    let len = (0..room).take_while(|&k| *p.add(k) != 0).count();
-                    Some(String::from_utf16_lossy(std::slice::from_raw_parts(p, len)))
-                }
-                t if t == EvtVarTypeUInt32 as u32 || t == EvtVarTypeHexInt32 as u32 => Some(format!("0x{:x}", v.Anonymous.UInt32Val)),
-                t if t == EvtVarTypeUInt64 as u32 || t == EvtVarTypeHexInt64 as u32 => Some(format!("0x{:x}", v.Anonymous.UInt64Val)),
-                _ => None,
-            }
-        }
-    };
-    // SAFETY: 第 6 個是時間
-    let ft = unsafe {
-        let v = &*vars.add(5);
-        if v.Type != EvtVarTypeFileTime as u32 {
-            return None;
-        }
-        v.Anonymous.FileTimeVal
-    };
-    // FILETIME（1601 年起、100 奈秒）→ Unix 毫秒
-    let at_ms = ft.checked_sub(116_444_736_000_000_000)? / 10_000;
-    Some(CrashEvent { app: text(0)?, module: text(1)?, code: text(2)?, offset: text(3)?, pid: text(4)?, at_ms })
-}
-
-/// 事故時查事件記錄（只有 Windows 有；其他平台整段省略）
-#[cfg(all(windows, feature = "gui"))]
-fn event_log_text(pid: Option<u32>) -> Option<String> {
-    Some(lookup_crash_text(&WinEventLog, pid))
-}
-#[cfg(all(not(windows), feature = "gui"))]
-fn event_log_text(_pid: Option<u32>) -> Option<String> {
-    None
-}
-
 /// 正式環境的對外動作
 #[cfg(feature = "gui")]
 struct RealSink {
@@ -1030,3 +692,29 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
 
 #[cfg(test)]
 mod tests;
+
+mod blind_notice;
+mod recheck_quit;
+mod event_log;
+#[allow(unused_imports)]
+pub use self::blind_notice::{BLIND_FILE, BLIND_ROUNDS, Blind, BlindEvent, NOTICE_FILE, NOTICE_MAX_COUNT, clear_blind, clear_notice, queue_blind, queue_notice, read_blind, read_notice};
+#[allow(unused_imports)]
+use self::event_log::{hex_text, parse_pid};
+#[allow(unused_imports)]
+#[cfg(all(not(windows), feature = "gui"))]
+use self::event_log::{event_log_text};
+#[allow(unused_imports)]
+#[cfg(all(windows, feature = "gui"))]
+use self::event_log::{event_log_text};
+#[allow(unused_imports)]
+#[cfg(windows)]
+use self::event_log::{EvtH, render_crash, wide};
+#[allow(unused_imports)]
+pub use self::event_log::{CRASH_APP, CrashEvent, EVENT_FIELDS, EVENT_QUERY, EventSource, crash_event_text, lookup_crash_text, pick_event};
+#[allow(unused_imports)]
+#[cfg(windows)]
+pub use self::event_log::{WinEventLog};
+#[allow(unused_imports)]
+use self::recheck_quit::{QUITTING, RECHECK, take_recheck};
+#[allow(unused_imports)]
+pub use self::recheck_quit::{note_user_quit, request_recheck, wait_tick};
