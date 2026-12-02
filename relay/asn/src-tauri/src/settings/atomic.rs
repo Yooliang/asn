@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn 佇列與設定的寫入點用的是會fsync的類別() {
         let sites: [(&str, &str, &str, &str); 5] = [
-            ("acct_remote.rs outbox", include_str!("../acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE"),
+            ("acct_remote.rs outbox", crate::settings::src_scan::module_source("acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE"),
             ("account.rs login_skipped", include_str!("../account.rs"), "atomic::write(&f, b\"1\"", "SETTINGS"),
             ("account.rs device_id", include_str!("../account.rs"), "atomic::write(&f, id.as_bytes()", "SETTINGS"),
             ("bridge/engines/partner_queue.rs 名冊", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS"),
@@ -325,8 +325,8 @@ mod tests {
         assert!(r.contains(r#"MeDoc, "asn-me", 1, true, atomic::SETTINGS, true"#) && r.contains(r#"OnboardDoc, "asn-onboard", 1, true, atomic::SETTINGS, true"#));
         // 這幾處不准再有舊的 STATE 包裝呼叫（同檔其他處留給 2b，所以只查這幾處的檔案路徑）
         for (src, bad) in [
-            (include_str!("../acct_remote.rs"), "crate::write_atomic(&outbox_path("),
-            (include_str!("../acct_remote.rs"), "crate::write_atomic(&prefs_path("),
+            (crate::settings::src_scan::module_source("acct_remote.rs"), "crate::write_atomic(&outbox_path("),
+            (crate::settings::src_scan::module_source("acct_remote.rs"), "crate::write_atomic(&prefs_path("),
             (include_str!("../agent_setup/switch.rs"), "crate::write_atomic("),
             (include_str!("../account.rs"), "crate::write_atomic("),
             (include_str!("../bridge/mod.rs"), "crate::write_atomic(&settings_path("),
@@ -417,13 +417,13 @@ mod tests {
             ("orphans bridge.last", include_str!("../bridge/orphans.rs"), "atomic::write(&last_file(work_dir)", "STATE", 1),
             ("channel_turns 記號", include_str!("../bridge/channel_turns.rs"), "atomic::write(&p, b\"1\"", "STATE", 1),
             ("auth_notice 日誌截半", include_str!("../auth_notice.rs"), "atomic::write(&p, keep.as_bytes()", "STATE", 1),
-            ("acct_remote 日誌截半", include_str!("../acct_remote.rs"), "atomic::write(&p, keep.as_bytes()", "STATE", 1),
+            ("acct_remote 日誌截半", crate::settings::src_scan::module_source("acct_remote.rs"), "atomic::write(&p, keep.as_bytes()", "STATE", 1),
             ("quota_core/merge 日誌截半", include_str!("../quota_core/merge.rs"), "atomic::write(p, keep.as_bytes()", "STATE", 1),
             // 2a 已改、這張順手把「名冊與補送」以外的同檔舊呼叫也釘住
             ("partner_queue 名冊 remember", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS", 1),
             ("bridge/core.rs pending 存檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE", 1),
             ("bridge/core.rs room_redo 補送檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&f, Value::Object(m)", "STATE", 1),
-            ("acct_remote outbox", include_str!("../acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE", 1),
+            ("acct_remote outbox", crate::settings::src_scan::module_source("acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE", 1),
         ];
         for (name, src, anchor, want, times) in sites {
             let prod_src = crate::settings::src_scan::prod_source(src);
@@ -456,7 +456,7 @@ mod tests {
             ("orphans", include_str!("../bridge/orphans.rs")),
             ("channel_turns", include_str!("../bridge/channel_turns.rs")),
             ("auth_notice", include_str!("../auth_notice.rs")),
-            ("acct_remote", include_str!("../acct_remote.rs")),
+            ("acct_remote", crate::settings::src_scan::module_source("acct_remote.rs")),
             ("account", include_str!("../account.rs")),
             ("agy_install", include_str!("../agent_setup/agy_install.rs")),
             ("codex_install", include_str!("../agent_setup/codex_install.rs")),
