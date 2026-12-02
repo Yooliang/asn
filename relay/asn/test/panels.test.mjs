@@ -11,6 +11,7 @@ import { closeAllChatTabs, closeChatTab, closeOtherChatTabs, moveChatTab, normal
 
 import { Window } from 'happy-dom'
 import { srcModule } from './helpers/rs-module.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -152,7 +153,7 @@ test('守門（Rust）：open_panel／close_panels 有註冊、只認兩種視�
 test('守門（樣式）：分頁圖示與面板版面的 CSS 都在', () => {
   const win = new Window({ url: 'http://localhost/' })
   const doc = win.document
-  const style = doc.createElement('style'); style.textContent = read('ui/style.css'); doc.head.appendChild(style)
+  const style = doc.createElement('style'); style.textContent = styleCss(); doc.head.appendChild(style)
   doc.body.innerHTML = '<div class="pane panel-pane"></div><div class="ctab"><svg class="panel-ic"></svg></div><div class="pane"></div>'
   const pane = win.getComputedStyle(doc.querySelector('.pane.panel-pane'))
   assert.equal(pane.overflowY, 'auto', '面板窗格可以捲動')

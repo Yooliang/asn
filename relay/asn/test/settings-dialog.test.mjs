@@ -9,6 +9,7 @@ import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { closesDialog } from '../ui/lib/dialog.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -290,7 +291,7 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
     assert.equal(m.find('.logout-set'), null)
   }, { dev: 'H' })
   // 登出鈕離上面的項目有一段距離（實際算出來的 margin-top，不讀 CSS 字串）
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = styleCss()
   await withCat('me', undefined, (m) => {
     const style = m.document.createElement('style'); style.textContent = css; m.document.head.appendChild(style)
     try {

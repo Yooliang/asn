@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { styleCss } from './helpers/ui-css.mjs'
 import { COLUMNS, DASH, PATH, REFRESH_MS, TEXT, confirmView, createTaskManager, dupBanner, dupGroups, formatMemory, formatUptime, initialState, markDuplicates, mergeRows, stopPlan, stopRequest, viewRow } from '../ui/lib/task-manager.mjs'
 
 const NOW = 1_800_000_000_000
@@ -420,7 +421,7 @@ test('#1909 運行位置欄：三種值各自的字、缺欄位落「不明」�
 test('#1909 運行位置：黃標籤只在「運行位置」那一行，其餘不加料（#1860 F 樹狀後每個節點一處）', () => {
   const here = path.dirname(fileURLToPath(import.meta.url))
   const view = fs.readFileSync(path.join(here, '../ui/lib/task-tree-view.mjs'), 'utf8')
-  const css = fs.readFileSync(path.join(here, '../ui/style.css'), 'utf8')
+  const css = styleCss()
   assert.equal((view.match(/tm-tag native" v-if="node\.native"/g) || []).length, 1, '每個節點只在運行位置那一行標')
   assert.match(view, /<small class="tm-where">/)
   assert.doesNotMatch(view, /class="tm-node"[^>]*native/, '不標整個節點')

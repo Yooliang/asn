@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { FRAMES, FRAME_LABEL, NOTIFY_ITEMS, NOTIFY_KEYS, isNativeFrame, normalizeFrame, notifyFromSaved, notifyPlan, notifySummary, notifyWith } from '../ui/lib/prefs.mjs'
 import { removeAvatarUpload, uploadAvatarFile } from '../ui/lib/avatar.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -154,12 +155,12 @@ test('守門：名單與對話視窗都有調整大小把手與外框切換；�
   for (const f of ['ui/list.html', 'ui/chat.html']) assert.match(read(f), /class="rz"/, f)
   assert.match(read('ui/chat.js'), /initFrame\(\)/)
   assert.match(read('ui/list.js'), /initFrame\(\)/)
-  const css = read('ui/style.css')
+  const css = styleCss()
   assert.match(css, /html\.frame-native \.titlebar,html\.frame-native \.rz\{display:none\}/)
 })
 
 test('守門：整合模式分頁列和對話區之間沒有間隙，選中的分頁蓋住對話區上緣', () => {
-  const css = read('ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.chat-area\{[^}]*\}/)
   assert.doesNotMatch(css.match(/\.chat-area\{[^}]*\}/)[0], /gap/, '分頁列與對話區不能有 gap')
   assert.match(css, /\.tabbar\{[^}]*margin-bottom:-1px/)

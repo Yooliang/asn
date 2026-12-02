@@ -64,7 +64,6 @@
     "test/term-view.test.mjs": 502,
     "ui/lib/chatpane.mjs": 1122,
     "ui/list.js": 2553,
-    "ui/m.js": 1918,
-    "ui/style.css": 1322
+    "ui/m.js": 1918
   }
 }

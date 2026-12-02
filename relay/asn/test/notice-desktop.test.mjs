@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { FIXED_TABS, TOP_TABS } from '../ui/lib/tabs.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 import {
   NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_ID, NOTICE_TAB,
   filterNoticeRows, noticeCategory, noticeLines, noticeRest, noticeRows, noticeTime, noticeUnreadCount, withoutNoticeItems, withoutNoticeTabs,
@@ -96,7 +97,7 @@ test('withoutNoticeTabs：拿掉通知對話與通知內容分頁，其他照順
 test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429）；名單不再放通知組；通知內容用 {{ }} 不用 v-html', () => {
   assert.deepEqual(TOP_TABS[3], { key: 'notice', label: '通知' })
   assert.ok(FIXED_TABS.some(t => t.key === 'notice'))
-  const js = read('list.js'), html = read('list.html'), css = read('style.css')
+  const js = read('list.js'), html = read('list.html'), css = styleCss()
   assert.ok(!/withNoticeGroup/.test(js), '電腦版名單不再用 withNoticeGroup')
   assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)\)/, '名單（含搜尋）拿掉通知對話')
   assert.match(js, /archivedFriends\(friendsAct\.value\), o\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')

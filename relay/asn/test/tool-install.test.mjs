@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { AGENT_INSTALL_UI, LAUNCH_INSTALL_BTN } from '../ui/lib/flags.mjs'
 import { TOOL_INSTALL_TEXT, createToolInstall, installBtnKind, installRowView } from '../ui/lib/tool-install.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const IDS = ['claude', 'codex', 'agy', 'grok', 'pi']
@@ -113,7 +114,7 @@ test('#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、�
   assert.match(rd('ui/lib/flags.mjs'), /LAUNCH_INSTALL_BTN === true \|\| globalThis\.__smokeLaunchInstallBtn === true/, '冒煙掛勾行為不變')
   assert.match(js, /case 'launch-install-yes': await toolInstall\.confirm\(\)/)
   assert.equal(AGENT_INSTALL_UI, false)
-  const css = rd('ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.launch-tools \.launch-act\{flex:none;margin-left:auto\}/)
   assert.doesNotMatch(css, /launch-install-btns/, '確認的兩顆鈕改用共用元件（取消在左、同意在右），舊的排版規則已刪')
   assert.doesNotMatch(rd('ui/lib/tool-install.mjs'), /怎麼安裝|怎麼更新/)

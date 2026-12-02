@@ -10,6 +10,7 @@ const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account-roster.mjs'
 import { ACCT_SWITCH_REASON } from '../ui/lib/mobile-acct.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-22T12:00:00Z')
@@ -125,7 +126,7 @@ test('#2111 電腦與手機用同一個判斷函式、同一份文字：同一�
 })
 
 test('#2111 鈕的樣式：電腦 92×28、手機 100×40 固定尺寸靠右；使用中深灰、不能切換虛線；黃色不在這裡出現', () => {
-  const css = read('ui/style.css'), m = read('ui/mobile.css')
+  const css = styleCss(), m = read('ui/mobile.css')
   // 尺寸與狀態色由共用按鈕（kit.css）負責：設備列的鈕是 fixed（92 寬）＋ st-current／st-busy／st-blocked，頁面樣式不再自己覆寫
   const kit = read('ui/kit.css')
   assert.match(kit, /\.asn-btn\.fixed\{width:92px\}/)

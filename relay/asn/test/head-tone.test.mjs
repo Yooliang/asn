@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { headTone, warnKind } from '../ui/lib/head-tone.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const read = f => fs.readFileSync(path.join(ui, f), 'utf8').replace(/\r\n/g, '\n')
@@ -22,7 +23,7 @@ test('離線疊灰：手機標題列與電腦收件人列都掛 is-offline，樣
   assert.match(rule, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(rule, /url\(/)
   assert.doesNotMatch(css, /\.m-chathead\.is-away/, '暫離沒有獨立樣式，維持原樣')
   assert.match(read('lib/chatpane.mjs'), /class="to-line" :class="\{ 'is-offline': !isRoom && friend\.status === 'offline' \}"/)
-  const sty = read('style.css').match(/\.conv-main \.to-line\.is-offline\{([^}]*)\}/)?.[1] ?? ''
+  const sty = styleCss().match(/\.conv-main \.to-line\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(sty, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(sty, /url\(/)
 })
 

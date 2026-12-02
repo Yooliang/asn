@@ -7,6 +7,7 @@ import { QUOTA_LINES, QUOTA_NOTE, STALE_MS } from '../ui/lib/account-quota.mjs'
 import { ROSTER_TEXT, normalizeQuotaState, rosterView, selfClaudeQuota } from '../ui/lib/account-roster.mjs'
 import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
 import { acctDeviceTree, ACCT_TEXT } from '../ui/lib/mobile-acct.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-24T12:00:00Z')
@@ -121,7 +122,7 @@ test('頁面接線：手機與電腦的帳號列都畫出額度，且有深色�
   const m = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
   assert.match(m, /a\.quota/, '手機頁面要畫 a.quota')
   assert.match(panel, /a\.quota/, '電腦頁面要畫 a.quota')
-  const css = read('ui/style.css') + read('ui/mobile.css')
+  const css = styleCss() + read('ui/mobile.css')
   assert.match(css, /\.dv-quota/); assert.match(css, /\.m-dv-quota/)
   assert.match(css, /\.dv-quota\.stale|\.m-dv-quota\.stale/)
   assert.doesNotMatch(read('ui/lib/account-quota.mjs'), /[A-Za-z]{4,} 剩|remaining/, '給人看的字純中文')

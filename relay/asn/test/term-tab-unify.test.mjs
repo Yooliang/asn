@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BAR_KEYS, barSlots } from '../ui/lib/actionbar.mjs'
 import { TERM_BAR_WHY, TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termFriends, termManageItems } from '../ui/lib/term-chat.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -22,7 +23,7 @@ test('終端分頁：自己開的分頁有 term-view，舊輸入框只在接手�
 })
 
 test('終端分頁：自己開的分頁讓 term-view 占滿剩餘高度', () => {
-  const css = read('ui/style.css')
+  const css = styleCss()
   assert.ok(pane.includes(`'term-pane-live': !termPaneRow.adopted`))
   assert.match(css, /\.term-pane-live \.tp-body\{[^}]*overflow:hidden/)
   assert.match(css, /\.term-pane-live \.tp-body \.term-view\{[^}]*flex:1 1 0/)

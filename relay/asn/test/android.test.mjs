@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { styleCss } from './helpers/ui-css.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -296,7 +296,7 @@ test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓�
   const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = read('ui', 'm.js')
   assert.match(css, /\.m-av-wrap \.dp\{display:block;width:38px;height:38px\}/, '包在 wrapper 裡的 .dp 要明確 display:block（inline 會忽略寬高）')
   // 小徽章改用統一頭像 <asn-avatar size="sm">（#336），樣式是 style.css 的 .avb 那一套
-  const base = read('ui', 'style.css')
+  const base = styleCss()
   assert.match(html, /<span class="m-av-wrap">\s*<asn-avatar size="sm" :src="avOf\(c\)" :friend="c"/)
   const v = /\.avb-v\{([^}]*)\}/.exec(base)[1]
   assert.match(v, /position:absolute/); assert.match(v, /right:-?\d+px/); assert.match(v, /bottom:-?\d+px/); assert.match(v, /background:#fff/); assert.match(v, /border-radius:\d+px/)
@@ -445,7 +445,7 @@ test('登入畫面背景：電腦版與手機版各用一張 MSN 風背景，cov
     assert.equal(b.subarray(0, 4).toString(), 'RIFF'); assert.equal(b.subarray(8, 12).toString(), 'WEBP')
     assert.ok(b.length < 100 * 1024, `${f} 不要太大`)
   }
-  const style = read('ui', 'style.css'), mcss = read('ui', 'mobile.css')
+  const style = styleCss(), mcss = read('ui', 'mobile.css')
   assert.match(style, /\.login-pane\{[^}]*url\(img\/login-bg-desktop\.webp\) center bottom\/cover no-repeat/)
   assert.match(mcss, /\.m\.is-login\{[^}]*url\(img\/login-bg-mobile\.webp\) center bottom\/cover no-repeat/)
   assert.doesNotMatch(mcss, /login-bg-desktop/); assert.doesNotMatch(style, /login-bg-mobile/)

@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -53,7 +54,7 @@ test('手機：跳之前在群組那一筆記錄記 jumpFrom／jumpTo、記憶�
 })
 
 test('樣式：可點的名字、頭像只多游標與焦點框（靜止時畫面不變）', () => {
-  const css = read('ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.can-jump\{cursor:pointer\}/)
   assert.doesNotMatch(css.slice(css.indexOf('#1515')), /\.can-jump\{[^}]*(color|background|text-decoration|font)/)
 })

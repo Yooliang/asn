@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { skinCss } from './skin-css.mjs'
 import { FP_KINDS, FP_MARK_TEXT, deskFpMark, phoneFpMark } from '../ui/lib/fp-mark.mjs'
 import { hasIcon, iconShapes } from '../ui/lib/line-icons.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const rule = (css, sel) => (css.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\{([^}]*)\\}')) ?? [])[1] ?? ''
@@ -24,7 +25,7 @@ test('電腦：記住了＝remembered（不是 confirmed）、說明帶 8 碼；
 
 test('有顏色的彼此不同、灰色的一定帶記號：綠色只給確認過；沒確認、沒記住是灰＋「!」，確認過有勾', () => {
   assert.deepEqual(FP_KINDS, ['confirmed', 'unconfirmed', 'remembered', 'unknown'])
-  const css = read('ui/style.css')
+  const css = styleCss()
   // .fpm.unconfirmed,.fpm.unknown 合寫一條：兩個選擇器都找得到同一個顏色
   const color = k => {
     for (const [, sel, body] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)) {
@@ -49,7 +50,7 @@ test('有顏色的彼此不同、灰色的一定帶記號：綠色只給確認�
 test('指紋圖形放在線條圖示裡（同一份給現代外觀與復古 Aero）；Aero 不隱藏、有底圈；說明不會被切掉', () => {
   assert.ok(hasIcon('fingerprint'))
   assert.ok(iconShapes('fingerprint').every(([tag]) => tag === 'path'))
-  const css = read('ui/style.css')
+  const css = styleCss()
   assert.match(rule(css, '.fpm'), /border-radius:50%.*background:/, 'Aero：圓形淺色底')
   assert.doesNotMatch(rule(css, '.fpm'), /display:none/, 'Aero 也要看得到（不像 .lic 只給現代外觀）')
   assert.match(rule(css, '.fpm-tip'), /right:calc\(100% \+ 6px\);top:50%/, '說明放在圖示左邊')
@@ -67,7 +68,7 @@ test('接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件�
   assert.doesNotMatch(sp, /class="dv-line"|dv-tag fp/, '列上不放狀態那一行與指紋膠囊')
   assert.match(read('ui/m.js'), /app\.component\('fp-mark', FpMark\)/)
   assert.doesNotMatch(read('ui/m.html'), /:on="|tagConfirmed|tagUnconfirmed/)
-  assert.doesNotMatch(read('ui/style.css') + read('ui/mobile.css'), /\.dv-line\{|\.m-dv-line\{|\.dv-tag\.fp\{/)
+  assert.doesNotMatch(styleCss() + read('ui/mobile.css'), /\.dv-line\{|\.m-dv-line\{|\.dv-tag\.fp\{/)
 })
 
 // #2158 改：#1499 的「沒回報」標籤拿掉（在線又沒回報會讓人誤會）；列上只剩連續讀不到時的「讀不到帳號資料」警告標籤（沿用 warn 樣式）
@@ -79,5 +80,5 @@ test('列上不再有「沒回報」標籤與提示；只有連續讀不到時�
     assert.doesNotMatch(src, /noReportTag|noReportTip|d\.noReport\b/, f)
   }
   assert.doesNotMatch(read('ui/lib/device-order.mjs'), /沒回報|還沒收到這台的回報/)
-  assert.match(read('ui/style.css'), /\.dv-tag\.warn\{background:#fff3d6/)
+  assert.match(styleCss(), /\.dv-tag\.warn\{background:#fff3d6/)
 })

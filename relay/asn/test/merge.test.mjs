@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { splitTabs } from '../ui/lib/panels.mjs'
 import { DEFAULT_LOOK, DEFAULT_SIZE, closeTab, foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../ui/lib/merge.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 
@@ -182,7 +183,7 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   for (const label of ['表情符號', '傳送震動']) assert.ok(pane.includes(`aria-label="${label}"`), `缺 aria-label ${label}`)
   assert.ok(!pane.includes('class="tool caret"') && !pane.includes('>▾</button>'), '表情鈕旁不放重複的 ▾')
   assert.ok(!/>\s*(🙂|〰)?\s*(表情符號|傳送震動)\s*</.test(pane), '工具列按鈕不該再有文字')
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   assert.ok(css.includes('.dp-left .conv,.dp-left .compose-row{flex-direction:row-reverse}'))
   assert.ok(css.includes('.tb-bottom .compose-main{flex-direction:column-reverse}'))
   for (const t of ['tone-same', 'tone-me', 'tone-them']) assert.ok(css.includes('.m-body.' + t), `style.css 缺 ${t}`)
@@ -194,8 +195,8 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   const fromBar = htmlTab.slice(htmlTab.indexOf('<div class="tabbar"'), htmlTab.indexOf('class="av-menu ctab-menu"'))
   const opens = (fromBar.match(/<div[\s>]/g) || []).length, closes = (fromBar.match(/<\/div>/g) || []).length
   assert.ok(closes >= opens, '分頁選單必須在 .tabbar 結束之後')
-  assert.ok(/\.ctab-menu\{position:fixed/.test(fs.readFileSync(path.join(UI, 'style.css'), 'utf8')), '分頁選單要 position:fixed')
-  assert.ok(/\.buddy-menu[\s\S]*position:fixed/.test(fs.readFileSync(path.join(UI, 'style.css'), 'utf8')), '名單右鍵選單要 position:fixed')
+  assert.ok(/\.ctab-menu\{position:fixed/.test(styleCss()), '分頁選單要 position:fixed')
+  assert.ok(/\.buddy-menu[\s\S]*position:fixed/.test(styleCss()), '名單右鍵選單要 position:fixed')
   assert.ok(!htmlTab.includes('g-launch') && !htmlTab.includes('開新夥伴…'), '組標題旁與右鍵不保留舊入口')
   // 「＋」在個人訊息右邊（#349），搜尋列只留搜尋
   const psmRow = htmlTab.slice(htmlTab.indexOf('class="me-psm-row"'), htmlTab.indexOf('class="me-np"'))
@@ -227,7 +228,7 @@ test('分頁右鍵選單：按選單以外任何地方（pointerdown 捕獲）�
 
 // 守門：#60 改壞過——欄寬不夠把大頭貼裁一半、兩顆擠在最上面、收合鈕變成欄底小箭頭
 test('守門：側欄寬度不小於大頭貼 xl 尺寸；對方在上、自己在下；橫條收合鈕在兩顆大頭貼之後；收起時仍可點', () => {
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   const xl = Number(/\.dp\.xl\{width:(\d+)px/.exec(css)[1])
   const varXl = Number(/\.dp-side\{--dp-xl:(\d+)px/.exec(css)[1])
   assert.ok(varXl >= xl, '側欄大頭貼尺寸變數不得小於 xl')
@@ -244,7 +245,7 @@ test('守門：側欄寬度不小於大頭貼 xl 尺寸；對方在上、自己�
 })
 
 test('「點一下換大頭貼」提示不被左側頁籤與名單蓋住：.me 自成較高的堆疊層', () => {
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   assert.match(css, /\.me\{position:relative;z-index:50;/)
 })
 
@@ -315,14 +316,14 @@ test('守門（#1293）：list.js 的 toggleDp 鎖定時直接 return、不改 u
   const js = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
   assert.match(js, /const toggleDp = \(\) => \{ if \(sideLocked\.value\) return; ui\.collapsed = toggleCollapsed\(ui\.collapsed\) \}/)
   assert.equal((js.match(/const toggleDp\b/g) || []).length, 1)
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   assert.match(css, /\.dp-fold-bar:disabled,\.dp-fold-strip:disabled\{opacity:\.45;cursor:not-allowed\}/)
   assert.match(css, /\.dp-fold-strip:hover:not\(:disabled\)/)
   assert.match(css, /\.dp-fold-bar:hover:not\(:disabled\)/)
 })
 
 test('守門：style.css 寫死的寬度跟 merge.mjs 常數一致（大頭貼欄、收起、名單）', () => {
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   const xl = Number(css.match(/\.dp-side\{--dp-xl:(\d+)px;[^}]*width:calc\(var\(--dp-xl\) \+ (\d+)px\)/)?.slice(1).map(Number).reduce((a, b) => a + b))
   assert.equal(xl, SIDE_OPEN_W)
   assert.equal(Number(css.match(/\.dp-collapsed \.dp-side\{width:(\d+)px\}/)?.[1]), SIDE_FOLDED_W)

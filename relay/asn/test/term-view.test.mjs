@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { rigHub } from './helpers/rig-hub.mjs'
 import { TERM_VIEW_LATEST, createFollow, createTermViewSession, followScrollTo, followTarget, frameToWrite, latestVisible, pasteNeedsConfirm, pasteSummary, termKeyHandler, xtermOptions } from '../ui/lib/term-view.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { styleCss } from './helpers/ui-css.mjs'
 
 const meta = (o = {}) => ({ cursor_x: 3, cursor_y: 4, cols: 120, rows: 40, ...o })
 const frame = (view_id, seq, text = 'x', m = {}) => ({ view_id, seq, text, meta: meta(m) })
@@ -286,14 +286,14 @@ test('「回到最新」接線：按了把外層捲到最底並恢復跟隨；�
   assert.match(src, /const toBottom = \(\) => \{[\s\S]{0,200}follow\.resume\(top\)[\s\S]{0,80}host\.value\.scrollTop = top/)
   assert.match(src, /const jumpLatest = \(\) => \{ resumeLive\(\)/, '按了回到最新：解除凍結＋捲到最底（#904 B3）')
   assert.match(src, /t\.attachCustomWheelEventHandler\(\(\) => false\)[\s\S]*t\.onData\(/, '滾輪仍交給外層，排在 onData 之前')
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = styleCss()
   assert.match(css, /\.term-view-latest\{position:absolute;right:12px;bottom:12px/)
 })
 
 test('終端上方不再有說明行（#901b）：template、樣式、原句字串全專案都不在', () => {
   const view = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(!view.includes('term-view-note') && !view.includes('TERM_VIEW_NOTE'), 'term-view 裡沒有說明行')
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = styleCss()
   assert.ok(!css.includes('term-view-note'))
   const sentence = '點一下畫面就能打字'
   const root = new URL('../ui/', import.meta.url)
@@ -318,7 +318,7 @@ test('打開終端時收起訊息區、只用上排大按鈕切換；視窗高�
   assert.ok(chat.includes('const paneTermShown = computed(() => termShown.value || remoteShown.value)'), '#1029：看別台的終端也一樣收起訊息列表、占滿整塊，不是只佔上半部')
   const view = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(!view.includes('回到訊息') && !view.includes('canBack') && !view.includes("emit('back')"), '終端畫面裡沒有回到訊息按鈕')
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = styleCss()
   assert.doesNotMatch(css, /max-height:620px/, '不再只有矮視窗才收起')
   assert.match(css, /\.chatpane-main > \.term-view\{flex:1 1 0\}/, '終端占滿訊息區')
 })
@@ -368,7 +368,7 @@ test('守門：貼上鍵不被 xterm 吃掉（Ctrl+V、Ctrl+Shift+V、Shift+Inse
 })
 
 test('守門 901b-noscroll：終端畫面直捲軸隱藏、回到訊息按鈕已不存在', () => {
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = styleCss()
   const view = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
   assert.match(css, /\.term-view-screen::-webkit-scrollbar\{width:0;/, '直捲軸寬度為 0')
   assert.match(css, /\.term-view-screen\{[^}]*overflow:auto/, '仍可捲動')

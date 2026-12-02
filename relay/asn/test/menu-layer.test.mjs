@@ -2,8 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { styleCss } from './helpers/ui-css.mjs'
 
-const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+const css = styleCss()
 const ruleOf = sel => css.split('\n').find(l => l.split('{')[0].split(',').map(s => s.trim()).includes(sel)) ?? ''
 const zOf = sel => Number(/z-index:(\d+)/.exec(ruleOf(sel))?.[1] ?? NaN)
 

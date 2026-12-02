@@ -8,6 +8,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const renderToString = async app => (await ssrRender(app)).replace(/<!--[\s\S]*?-->/g, '')
@@ -27,7 +28,7 @@ test('#1864 電腦設定頁：分頁標籤已寫「設定：○○」，所有�
   const html = await render({})
   assert.ok(html.includes('dv-list') || html.includes('dv-set'), '確認真的是設備列表頁')
   assert.match(html, /<h2 class="panel-h panel-h-tabbed">設定：設備<\/h2>/)
-  const css = read('ui/style.css')
+  const css = styleCss()
   const rule = /:root:not\(\[data-skin="modern"\]\):not\(\[data-skin="line"\]\) \.panel-h-tabbed\{display:none\}/
   assert.match(css, rule, '復古外觀把這一層收起；現代與 LINE 不在選擇器內＝仍顯示')
   // 所有設定分類都要帶（舊碼只有 devices 帶，外觀、帳號等分類在復古外觀會疊兩層標題）
@@ -85,7 +86,7 @@ test('#1864 kit.css 定四檔字級：電腦 11/12/14/16、手機（.m-body）12
 })
 
 test('#1864 設備頁（電腦、手機）的字級全走 --fs-*，沒有寫死的 px', () => {
-  const desk = rulesOf(read('ui/style.css')).filter(r => /\.dv-|\.m-dv-|\.panel-h|\.set-h/.test(r.sel))
+  const desk = rulesOf(styleCss()).filter(r => /\.dv-|\.m-dv-|\.panel-h|\.set-h/.test(r.sel))
   const phone = rulesOf(read('ui/mobile.css')).filter(r => /\.m-dv-|\.m-title/.test(r.sel))
   assert.ok(desk.length > 40 && phone.length > 40, '有抓到設備頁的規則')
   const GLYPH = ['.m-dv-chev']   // 列右邊的「›」符號，不是文字字級

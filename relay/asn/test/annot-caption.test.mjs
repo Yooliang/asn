@@ -2,8 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { styleCss } from './helpers/ui-css.mjs'
 
-const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+const css = styleCss()
 const rule = sel => css.split('\n').find(l => l.startsWith(sel + '{')) ?? ''
 
 test('說明文字輸入框自己設字色與底色，不吃標註畫面的白字', () => {

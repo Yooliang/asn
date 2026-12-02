@@ -8,6 +8,7 @@ import { MENU_KEYS } from '../ui/lib/partner-ops.mjs'
 import { phoneOpApplies } from '../ui/lib/mobile-ops.mjs'
 import { consoleBlock, canOfferConsole, managePanelItems, partnerMenuItems, wakeButtonView } from '../ui/lib/actionbar.mjs'
 import { canOfferModelSwitch, modelSwitchBlock } from '../ui/lib/model-switch.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const F = (node, agent, o = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
@@ -98,7 +99,7 @@ test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；
 })
 
 test('樣式：反灰只淡化項目名稱，說明維持完整對比；手機說明可換行', () => {
-  const css = read('ui/style.css'), m = read('ui/mobile.css')
+  const css = styleCss(), m = read('ui/mobile.css')
   assert.match(css, /\.av-menu button\.off \.mi-t,\.ab-menu button\.off \.mi-t\{opacity:\.\d+\}/)
   assert.match(css, /\.menu-why\{[^}]*color:var\(--muted\)[^}]*white-space:normal/)
   assert.match(m, /\.m-ops-item\.off \.m-opt-t\{opacity:/)

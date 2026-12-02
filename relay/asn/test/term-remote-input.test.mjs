@@ -6,6 +6,7 @@ import { INPUT_TEXT, inputXtermOptions, pasteLines, sendError } from '../ui/lib/
 import { normalizeView, TEXT as KNOWN } from '../ui/lib/known-peers.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]))
@@ -59,5 +60,5 @@ test('被打字的紅條比被看醒目，而且寫可以回答權限框', () =>
   const html = read('../ui/list.html')
   assert.match(html, /'viewed-bar-input': v\.input/)
   assert.match(html, /正在這台的夥伴「\{\{ v\.window \}\}」打字，可以回答權限框/)
-  assert.match(read('../ui/style.css'), /\.viewed-bar-input\{/)
+  assert.match(styleCss(), /\.viewed-bar-input\{/)
 })

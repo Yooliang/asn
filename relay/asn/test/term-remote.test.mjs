@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { REMOTE_LABEL, REMOTE_TEXT, askRemote, openTerm, remoteEntry, remoteXtermOptions, startError } from '../ui/lib/term-remote.mjs'
 import { barSlots } from '../ui/lib/actionbar.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -132,7 +133,7 @@ test('#1029 被看的那台的紅條放在左右並排的區塊外面：只佔�
   const html = read('../ui/list.html')
   const bar = html.indexOf('<div class="viewed-bar"'), shell = html.indexOf('<div class="shell"')
   assert.ok(bar > 0 && shell > 0 && bar < shell, '紅條在 .shell 前面（.win 是上下排的）')
-  assert.match(read('../ui/style.css'), /\.viewed-bar\{flex:none;/, '紅條不伸縮')
+  assert.match(styleCss(), /\.viewed-bar\{flex:none;/, '紅條不伸縮')
 })
 
 test('看別台時上方寫設備名稱，不是節點代號（「正在看「H」」）：先用名單上的設備名', () => {
@@ -198,5 +199,5 @@ test('終端那一格的說明接進樣板：等待時疊在黑格上、結束�
   const src = read('../ui/lib/term-remote.mjs')
   assert.match(src, /<div class="term-remote-state" role="status" v-if="stateView && phase !== 'ended'">/)
   assert.match(src, /v-if="phase === 'ended'">\{\{ stateView\.title \}\}/, '結束時兩種版面都寫原因（以前電腦版是空的）')
-  assert.match(read('../ui/style.css'), /\.term-remote-state\{position:absolute;inset:0;/)
+  assert.match(styleCss(), /\.term-remote-state\{position:absolute;inset:0;/)
 })

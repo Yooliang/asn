@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { hasCwd, suggestCwds } from '../ui/lib/launch-prefs.mjs'
 import { mountComponent } from './helpers/render.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -97,7 +98,7 @@ test('Rust 接線：加入與整份存檔都經過驗證函式；使用時的三
 })
 
 test('樣式：清單列、按鈕靠右（列內 margin-left:auto）、窄版加入鈕靠右', () => {
-  const css = rd('ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.launch-cwd-list \.asn-btn\{[^}]*margin-left:auto/)
   assert.match(css, /@media \(max-width:560px\)\{\.launch-cwd-add\{justify-content:flex-end\}\}/)
 })

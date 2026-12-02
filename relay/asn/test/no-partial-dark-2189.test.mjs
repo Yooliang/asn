@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 
@@ -65,7 +66,7 @@ test('守門剖析器本身：區塊括號配對、抓得到巢狀區塊裡的�
 })
 
 test('底部那一行（.typing-info／.typing-op／警示）在亮色外觀下不會被系統深色模式改色', () => {
-  const css = read(path.join(UI, 'style.css'))
+  const css = styleCss()
   const darkSelectors = darkBlocks(css).flatMap(b => b.selectors)
   for (const cls of ['.typing-info', '.typing-op', '.typing-ask', '.typing-warn', '.typing-danger', '.typing.typing-op']) {
     assert.ok(!darkSelectors.some(s => s.includes(cls)), cls + ' 不該出現在深色模式區塊')

@@ -115,6 +115,7 @@ test('拖曳→存檔順序：拖 B 到 A 前面；拖到本機上＝排第一�
 // ---------- 電腦版設定頁 ----------
 const vend = (key, label, accounts) => ({ key, label, account: '', reported: accounts.length > 0, extra: '', accounts, switchable: false, switchHint: '' })
 import { withIdentity } from './helpers/with-identity.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 const dev = (key, label, o = {}) => withIdentity({ key, label, self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [vend('claude', 'Claude', [{ email: `${key}@b.c`, plan: 'pro', current: true }])], ...o })
 const ACCT = { list: [{ email: 'a@b.c', plan: 'Max', current: true, saved: true }], current: { email: 'a@b.c', plan: 'Max', current: true, saved: true }, codexLine: '', busy: false, confirmDel: '', msg: '', trustOwn: false, autoAdd: true, autoNote: '', mod: '', remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const devs = () => [
@@ -252,7 +253,7 @@ test('樞紐：永久移除／恢復寫入 deviceRemoved（本機不可）、活
 })
 
 test('深色模式：新樣式只用主題變數，紅色的「永久移除」有深色版', () => {
-  const css = read('ui/style.css')
+  const css = styleCss()
   const rows = css.split('\n').filter(l => /^\.dv-(row|list|chev|removed|hid-act|confirm)/.test(l)).join('\n')
   assert.ok(rows.length > 400)
   assert.ok(/var\(--panel\)/.test(rows) && /var\(--muted\)/.test(rows) && /var\(--accent\)/.test(rows))

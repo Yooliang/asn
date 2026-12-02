@@ -10,8 +10,9 @@ import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { formatCheckTime, updateStatus } from '../ui/lib/update.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { mountComponent } from './helpers/render.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
-const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const css = styleCss().replace(/\r\n/g, '\n')
 
 const state = (over = {}) => ({
   autoCheck: true, version: '0.1.13', log: [],

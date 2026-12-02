@@ -9,6 +9,7 @@ import * as CK from '../ui/lib/confirm-kind.mjs'
 import { stripAnsi, joinWrapped } from '../ui/lib/term-keys.mjs'
 import * as TK from '../ui/lib/term-keys.mjs'
 import { frameToWrite } from '../ui/lib/term-view.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -40,7 +41,7 @@ test('接線：底圖是畫面原文，不經 stripAnsi／plainRows；打字元�
   assert.ok(input.indexOf('term.write(frameToWrite({ text: props.snap }))') < input.indexOf('props.api.start('), '先把畫面寫進 xterm，再去連那台')
   assert.match(input, /props\.snap !== null && phase\.value === 'starting'/, '等那台回覆前就要顯示 xterm 框')
   assert.match(input, /<p class="term-wait-note">\{\{ TEXT\.waitReply \}\}<\/p>/, '疊著的那條字還在')
-  const css = read('ui/style.css')
+  const css = styleCss()
   assert.ok(!css.includes('term-wait-snap'))
   assert.match(css, /\.term-wait-cover\{[^}]*pointer-events:none/)
   assert.ok(!/\.term-wait-cover\{[^}]*background/.test(css), '蓋層不能再塗黑底蓋掉彩色畫面')

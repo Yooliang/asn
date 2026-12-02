@@ -97,7 +97,7 @@ test('輸入框工具列：每一顆在原本的彩色圖後面加線條圖示�
 })
 
 test('復古 Aero 零差異：style.css 把 .lic 一律藏起來；新的現代規則都限定在 :root[data-skin="modern"]', () => {
-  assert.match(read('ui/style.css'), /\n\.lic\{display:none\}\n/)
+  assert.match(styleCss(), /\n\.lic\{display:none\}\n/)
   const css = skinCss('modern')
   const part = css.slice(css.lastIndexOf('/*', css.indexOf('#1461 線條圖示'))).replace(/\/\*[\s\S]*?\*\//g, '')
   const sels = [...part.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap(m => m[1].split(',')).map(s => s.trim()).filter(s => s && s !== ':root[data-skin="modern"]')
@@ -118,6 +118,7 @@ test('每個用到 <line-icon> 的頁面都有註冊元件', () => {
 // ---- #1710：第四格換成設定的某一頁時，分頁列也要有那一頁的圖示（和設定清單同一份對應）----
 import { MOBILE_SETTING_KEYS, mobileSettingRows, settingIcon } from '../ui/lib/mobile-settings.mjs'
 import { guidePage, launchPage, pageIcon, settingPage } from '../ui/lib/mobile-fourth.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 test('第四格圖示：設定清單的每一頁（從來源 MOBILE_SETTING_KEYS 列舉，不寫死）都對得到存在的圖，且和設定清單那一列同一個', () => {
   const rows = mobileSettingRows({})

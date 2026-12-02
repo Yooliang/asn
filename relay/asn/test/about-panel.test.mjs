@@ -139,7 +139,7 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
 // ---- 舊樣式已刪、新樣式只在一個檔 ----
 test('舊的 about 樣式規則已從 style.css、mobile.css、modern.css、line.css、skin-common.css 刪掉，新規則只在 parts/about-panel.css', () => {
   const OLD = /\.ver-line|\.about-(intro|device|maker|links)|\.m-about(-|\b)/
-  for (const f of ['style.css', 'mobile.css', 'modern.css', 'line.css', 'skin-common.css', 'group.css', 'kit.css']) assert.ok(!OLD.test(read(`../ui/${f}`)), `${f} 還有舊的 about 規則`)
+  for (const f of ['style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css', 'mobile.css', 'modern.css', 'line.css', 'skin-common.css', 'group.css', 'kit.css']) assert.ok(!OLD.test(read(`../ui/${f}`)), `${f} 還有舊的 about 規則`)
   const css = read('../ui/parts/about-panel.css')
   for (const sel of ['.asn-about-ver.is-split', '.asn-about-intro.is-split', '.asn-about-device.is-split', '.asn-about-maker.is-split', '.asn-about-links.is-split', '.asn-about-intro:where(.is-stack)', '.asn-about-links:where(.is-stack)', '.asn-about-maker:where(.is-stack)']) assert.ok(css.includes(sel), `about-panel.css 少了 ${sel}`)
   // 載入位置：電腦頁在 style.css 之後、手機頁在 mobile.css 之後（維持原本跟其他規則的先後）
