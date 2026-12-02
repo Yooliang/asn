@@ -37,7 +37,7 @@ const SPOTS = {
   [`${RS}/bridge/engines/pi.rs`]: [/t\.trim\(\)\.chars\(\)\.take\(/],
   [`${RS}/bridge/mail.rs`]: [/join\(" "\)\.chars\(\)\.take\(/],
   [`${RS}/bridge/rooms.rs`]: [/join\("_"\)\.chars\(\)\.take\(/],
-  [`${RS}/relay/builders.rs`]: [/\.contains\(&n\) && s\.chars\(\)\.enumerate/, /^const LAUNCH_NAME_HINT/],
+  [`${RS}/relay/builders.rs`]: [/\.contains\(&n\) && s\.chars\(\)\.enumerate/, /^(?:pub\(super\) )?const LAUNCH_NAME_HINT/],
   [`${RS}/bridge/partner_ops.rs`]: [/^const NEW_NAME_HINT/, /clean\((?:&self\.new_name|&op\.name|&job\.window|new|&t\.name), [^)]*\)/g],
   [`${RS}/bridge/partner_ops/compact.rs`]: [/clean\((?:&?name|&w\.name|m), [^)]*\)/g],
   [`${RS}/bridge/partner_ops/handoff_wait.rs`]: [/clean\(name, [^)]*\)/g],
