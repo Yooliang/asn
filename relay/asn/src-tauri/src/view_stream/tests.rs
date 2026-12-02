@@ -202,7 +202,7 @@ fn 打字結束的原因也送_2518() {
 
 #[test]
 fn 守門_被看的那台用專用事件送結束訊號_舊手機只認_frame_不會壞_2518() {
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     let port = lib.split("impl view_stream::TPort for LiveTPort {").nth(1).expect("有 LiveTPort").split("\n}").next().unwrap();
     let send_end = port.split("fn send_end(").nth(1).expect("LiveTPort 有 send_end").split("\n    }").next().unwrap();
     assert!(send_end.contains("view_frame::END_NOTICE_EVENT") && !send_end.contains("\"frame\""), "結束訊號不走 frame 事件");
@@ -295,7 +295,7 @@ fn 傳不出去超過_90_秒就停_不會對空氣送滿十分鐘() {
 
 #[test]
 fn 守門_被看的那台每次查控制面都看本機還允不允許() {
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     let port = lib.split("impl view_stream::TPort for LiveTPort {").nth(1).expect("有 LiveTPort").split("\n}").next().unwrap();
     let allowed = port.split("fn allowed(").nth(1).expect("有 allowed").split("\n    }").next().unwrap();
     assert!(allowed.contains("bridge::read_settings(") && allowed.contains(".view_allowed(self.mobile)"), "每次都重讀設定，不用快取；移動設備另外看「允許移動設備查看終端」");
@@ -587,7 +587,7 @@ fn 移動設備的工作階段_查看照舊_打字也接受_允許移動設備�
 #[test]
 fn 守門_打字不再問本人_電腦和手機同一套規則() {
     // start_view_poller 打字的分支（#1745）：不問、不等、不記按過允許；不看是不是移動設備
-    let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     let poller = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
     assert!(!poller.contains("input_consent::ask(") && !poller.contains("confirm_input") && !poller.contains("view_still_pending"), "遠端打字不再有確認框");
     assert!(poller.contains("accept_request_with(&row, &me_node, &known, &key, now_s, allow_mobile, allow_input)"), "打字開關跟驗章在同一個函式裡先後處理");
@@ -750,7 +750,7 @@ fn 按鍵被拿掉的次數跟著畫面幀_沒拿掉過就沒有這一欄_舊的
 #[test]
 fn 守門_遠端打字_enter_前補間隔_拿掉按鍵要記下來告訴_d() {
     // #1512 B：同一輪收進來的字一口氣交給窗格，字和 Enter 之間的間隔要由電腦這頭補；畫面需要人確認時拿掉的按鍵要記下來，跟著畫面幀告訴 D
-    let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     let port = lib.split("    fn input(&mut self, now_ms: u64) -> Result<Option<u64>, view_stream::End> {").nth(1).expect("有 LiveTPort::input");
     let port = &port[..port.find("\n    }\n").unwrap()];
     let gap = port.find("enter_wait_ms(").expect("Enter 前算要等多久");
@@ -801,7 +801,7 @@ fn fn_body<'a>(src: &'a str, head: &str, method: bool) -> &'a str {
 fn 契約_電腦端讀的後台欄位都在共用清單裡() {
     let contract: serde_json::Value = serde_json::from_str(include_str!("../../../../../supabase/functions/_shared/term_view_contract.json")).unwrap();
     let listed = |k: &str| -> Vec<String> { contract[k].as_array().unwrap_or_else(|| panic!("清單少了 {k}")).iter().map(|v| v.as_str().unwrap().to_string()).collect() };
-    let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     let me = include_str!("../view_stream.rs").replace("\r\n", "\n");
     let remote = include_str!("../view_remote.rs").replace("\r\n", "\n");
     let cases: [(&str, String); 6] = [

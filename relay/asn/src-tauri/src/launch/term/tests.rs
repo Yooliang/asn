@@ -489,7 +489,7 @@ fn 通訊檔不見就拒絕送字與讀取且不執行_cli() {
 #[test]
 fn 指令只收自己的編號_不能傳程序編號或通訊路徑() {
     let src = crate::settings::src_scan::module_source("launch/term.rs");
-    let lib = include_str!("../../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     for name in ["TermStartReq", "TermSendReq", "TermReadReq", "TermStopReq", "TermStatusReq", "TermRenameReq", "TermAnswerReq"] {
         let marker = format!("struct {name}");
         let rest = src.split(&marker).nth(1).unwrap_or_else(|| panic!("找不到 {name}"));
@@ -2094,7 +2094,7 @@ fn 接手_解除不殺程序_改名拒絕_重啟清空_解鎖只有本機入口(
     assert!(rig.svc.list().is_empty());
     assert!(rig.runner.killed().is_empty(), "解除接手不得 kill");
     let src = crate::settings::src_scan::module_source("launch/term.rs");
-    let lib = include_str!("../../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("term_adopt_unlock"));
     assert!(!crate::settings::src_scan::prod_source(&src).contains(".unlock_adopted("));
     assert!(!rig.store.exists(), "接手前不應有對照表檔");
@@ -3145,7 +3145,7 @@ mod mux_mode {
 
     #[test]
     fn 看畫面_快取間隔_原始碼守則() {
-        let lib = include_str!("../../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         assert!(lib.contains("view_meta_cached(&self.id, launch::term::LOCAL_META_MAX_AGE)"), "本機看用 500ms");
         assert!(lib.contains("view_meta_cached(&id, launch::term::REMOTE_META_MAX_AGE)"), "遠端看用 2s");
         assert_eq!(LOCAL_META_MAX_AGE, Duration::from_millis(500));
@@ -4801,7 +4801,7 @@ mod mux_mode {
 
     #[test]
     fn 讀畫面的統計行_寫進機器資料夾的_ui_log_不是資料資料夾() {
-        let lib = include_str!("../../lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         assert!(lib.contains("start_screen_watch(terms.clone(), &work_dir)"), "接線要傳 work_dir");
         assert!(lib.contains("ui_log::append(&app.work_dir, &lines)"), "前端的紀錄也寫在 work_dir，兩邊要同一份");
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
@@ -5158,7 +5158,7 @@ mod mux_mode {
 
     #[test]
     fn 手機_入口只接_perm_remote_其他路都接不到() {
-        for src in [include_str!("../../term_remote.rs"), include_str!("../../bridge/launcher.rs"), include_str!("../../cli/mod.rs"), include_str!("../../lib.rs"), include_str!("../../android.rs")] {
+        for src in [include_str!("../../term_remote.rs"), include_str!("../../bridge/launcher.rs"), include_str!("../../cli/mod.rs"), crate::settings::src_scan::module_source("lib.rs"), include_str!("../../android.rs")] {
             for name in ["partner_phone_offer", "partner_phone_answer", "phone_offer_with", "phone_answer_with"] {
                 assert!(!src.contains(name), "{name}");
             }
@@ -5253,7 +5253,7 @@ mod mux_mode {
     #[test]
     fn 讀畫面判斷_沒有接到前端命令_本機提醒只有視窗名與代號() {
         for name in ["partner_screen_code", "watched_partners"] {
-            assert!(!include_str!("../../lib.rs").contains(name), "{name}");
+            assert!(!crate::settings::src_scan::module_source("lib.rs").contains(name), "{name}");
             assert!(!include_str!("../../term_remote.rs").contains(name), "{name}");
             assert!(!include_str!("../../bridge/launcher.rs").contains(name), "{name}");
         }

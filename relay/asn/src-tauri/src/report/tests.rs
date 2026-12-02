@@ -549,7 +549,7 @@ fn 守門_給前端的錯誤只能用代號常數建構_report_rs_與_lib_rs_的
     for c in ["CODE_UNKNOWN_KIND", "CODE_BAD_REQUEST", "CODE_RATE", "CODE_NETWORK", "CODE_SERVER", "CODE_NOT_READY"] {
         assert!(prod.matches(c).count() >= 2, "{c} 定義了卻沒人用");
     }
-    let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     for name in ["report_send", "report_get"] {
         let body = lib.split(&format!("async fn {name}(")).nth(1).unwrap_or_else(|| panic!("找不到 {name}")).split("\n}\n").next().unwrap();
         assert!(body.contains("relay_of(&app).map_err(|_| report::not_ready())?"), "{name}：relay 還沒準備好要回 not_ready，不可回系統原文");

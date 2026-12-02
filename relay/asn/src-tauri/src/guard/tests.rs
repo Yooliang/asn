@@ -185,7 +185,7 @@ fn 被單實例擋下的那次不算重開() {
     assert_eq!(spawned_of(Some(EXIT_OTHER_INSTANCE)), Spawned::OtherInstance);
     assert_eq!(spawned_of(None), Spawned::Started, "30 秒內沒結束＝開起來了");
     assert_eq!(spawned_of(Some(1)), Spawned::Started, "別的原因馬上結束照樣算（一直失敗才會暫停）");
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("std::process::exit(3);"), "單實例擋下的結束碼要和 EXIT_OTHER_INSTANCE 一致");
 }
 

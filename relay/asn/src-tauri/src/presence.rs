@@ -101,7 +101,7 @@ mod tests {
         }
         // 11-08 擁有者決定拿掉：看畫面、打字的發起（term_view_remote_start）都不跳 Hello 或確認框。要加回來請先改這個測試
         assert!(callers.is_empty(), "沒有任何地方再叫本人確認：{callers:?}");
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let start = lib.split("async fn term_view_remote_start(").nth(1).expect("有發起的命令").split("\n}\n").next().unwrap();
         assert!(!start.contains("presence") && !start.contains("dialog"), "發起不跳本人確認");
         let core = include_str!("view_d.rs").replace("\r\n", "\n");

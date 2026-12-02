@@ -492,14 +492,14 @@ mod tests {
         let s = "fn head() {}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    fn t() {}\n}\n\nfn tail_prod() { std::fs::write(\"x.json\", \"\"); }\n";
         let p = prod_source(s);
         assert!(p.contains("fn head()") && p.contains("tail_prod") && !p.contains("fn t()"), "{p}");
-        // 真實檔案：bridge/core.rs 的行內測試模組（payment_error_tests）後面還有 `impl DirectoryToken`，要掃得到
+        // 真實檔案：bridge/core/fail_notice.rs 的行內測試模組（notice_tests）後面還有 `note_if_notice` 這些正式碼，要掃得到
         // （account.rs 的測試搬出去之後，換用這支檔當真實樣本）
-        let real = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/bridge/core.rs")).unwrap().replace("\r\n", "\n");
+        let real = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/bridge/core/fail_notice.rs")).unwrap().replace("\r\n", "\n");
         let prod = prod_source(&real);
-        let test_start = real.find("#[cfg(test)]\nmod payment_error_tests {").expect("core.rs 的行內測試模組");
-        assert!(real[test_start..].contains("\nimpl DirectoryToken {"), "core.rs 的結構變了，這個前提要重新確認");
-        assert!(prod.contains("impl DirectoryToken {"), "測試模組後面的正式碼被切掉了");
-        assert!(!prod.contains("fn 真的_402_才算額度用完"), "測試碼沒切乾淨");
+        let test_start = real.find("#[cfg(test)]\nmod notice_tests {").expect("fail_notice.rs 的行內測試模組");
+        assert!(real[test_start..].contains("fn note_if_notice("), "fail_notice.rs 的結構變了，這個前提要重新確認");
+        assert!(prod.contains("fn note_if_notice("), "測試模組後面的正式碼被切掉了");
+        assert!(!prod.contains("fn 廠商名稱的寫法"), "測試碼沒切乾淨");
         assert!(prod.lines().count() == real.lines().count(), "行號要保持不變");
     }
 

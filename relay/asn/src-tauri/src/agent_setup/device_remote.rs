@@ -163,7 +163,7 @@ mod tests {
     /// 放回重試時的 404 不能誤殺正在授權的登入：只有第一次就 404 才停
     #[test]
     fn 守門_重試才遇到_404_當成已送達() {
-        let lib = include_str!("../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         assert!(lib.contains("Err(relay::CodePutErr::Gone) if tries == 1 => {"));
         assert!(lib.contains("Err(relay::CodePutErr::Gone) => break,"));
     }
@@ -177,7 +177,7 @@ mod tests {
     /// 接線守門：手機觸發的裝置碼登入，一定先過本機把關、再檢查請求，才找執行檔、開始登入；開關沒有被繞過
     #[test]
     fn 守門_手機觸發的裝置碼登入_先把關再驗請求才開始() {
-        let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let start = lib.find("async fn run_remote_device_login(").unwrap();
         let body = &lib[start..start + lib[start..].find("\n}\n").unwrap()];
         let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("找不到 {s}"));

@@ -654,7 +654,7 @@ fn _2470_collect_讀資料資料夾的接回結果檔() {
     let src_text = include_str!("../taskmgr.rs");
     let c = src_text.split("pub(crate) fn collect(").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(c.contains("resume_id()") && c.contains("add_restart_result_from_dir(&mut out, super::mux_restart::resume_id(), data_dir)"), "collect 要讀資料資料夾");
-    let lib = include_str!("../../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     let cmd = lib.split("async fn task_manager_list").nth(1).unwrap().split("async fn ").next().unwrap();
     assert!(cmd.contains("data_dir) = ") || cmd.contains("data_dir, node)"), "指令要取 data_dir");
     assert!(cmd.contains("app.data_dir.clone()") && cmd.contains("collect(&work_dir, &data_dir,"), "指令要把資料資料夾傳給 collect");

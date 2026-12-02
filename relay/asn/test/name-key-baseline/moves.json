@@ -466,6 +466,72 @@
    "to": "relay/asn/src-tauri/src/bridge/core/tick_ops.rs",
    "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/relay_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/quota_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/remote_setup.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/partner_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/view_backend.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/view_poller.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/term_view_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/term_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/system_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/relay_ui_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/settings_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
   }
  ]
 }

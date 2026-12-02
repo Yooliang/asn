@@ -564,7 +564,7 @@ mod tests {
         let term = src("launch/term.rs", crate::settings::src_scan::module_source("launch/term.rs"));
         let body = |text: &str, head: &str| text.split(head).nth(1).expect(head).split("\n}\n").next().unwrap().to_string();
         // 兩個參數同型別，傳反編譯擋不下來：呼叫端與載入端都比對完整引數
-        let lib = src("lib.rs", include_str!("../lib.rs"));
+        let lib = src("lib.rs", crate::settings::src_scan::module_source("lib.rs"));
         assert!(lib.contains(concat!("Arc::new(launch::term::", "live(&term_data_dir, &work_dir));")));
         let live = body(&term, "pub fn live(data_dir: &Path, work_dir: &Path) -> LiveTerms {");
         let gate = live.find("if cfg!(test) || std::env::args().any(|a| a == \"--shot\") {").expect("測試與截圖模式");

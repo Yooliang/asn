@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn 守門_lib_rs_在_datadir_startup_之後_第一個寫入者之前呼叫_first_run() {
-        let src = include_str!("lib.rs");
+        let src = crate::settings::src_scan::module_source("lib.rs");
         let code = &crate::settings::src_scan::prod_source(&src);
         let run = &code[code.find("pub fn run()").expect("有 run()")..];
         let startup = run.find("datadir::startup(").expect("有 datadir::startup");

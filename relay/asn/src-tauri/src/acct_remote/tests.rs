@@ -79,7 +79,7 @@ async fn 定時回報_失敗也繼續下一輪() {
 
 #[test]
 fn 帳號回報在背景跑_不靠畫面() {
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     assert_eq!(lib.matches("acct_remote::report_loop(").count(), 1, "背景回報只開一條");
     let list = include_str!("../../../ui/list.js");
     assert!(!list.contains("accounts.report()"), "畫面不再定時回報，才不會和背景工作各打一次");

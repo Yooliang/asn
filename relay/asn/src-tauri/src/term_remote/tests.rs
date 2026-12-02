@@ -110,7 +110,7 @@ fn 輪詢_常數守門() {
 
 #[test]
 fn 輪詢_迴圈原始碼用上閒置間隔與新請求叫醒() {
-    let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     let start = lib.find("fn start_term_remote_poller(").expect("找不到 start_term_remote_poller");
     let body = &lib[start..];
     let body = &body[..body.find("\n}\n").unwrap_or(body.len())];

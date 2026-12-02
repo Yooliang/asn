@@ -562,7 +562,9 @@ mod tests {
             (split("relay_chat_", "history"), "agent 是後台聊天記錄用的名單上的名字，不比 sessions"),
         ];
         let keep: Vec<(String, &str)> = KEEP.iter().map(|(n, w)| (n.to_string(), *w)).chain(extra).collect();
-        let (_, lib) = prod_sources().into_iter().find(|(r, _)| r == "lib.rs").expect("掃不到 lib.rs");
+        let lib: String = prod_sources().into_iter().filter(|(r, _)| r == "lib.rs" || r.starts_with("lib/")).map(|(_, t)| t).collect::<Vec<_>>().join("
+");
+        assert!(!lib.is_empty(), "掃不到 lib.rs");
         let cmds = tauri_commands(&lib);
         assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
         let by_name = |n: &str| cmds.iter().find(|c| c.name == n);

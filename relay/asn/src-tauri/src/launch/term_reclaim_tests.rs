@@ -394,7 +394,7 @@ fn 重試的接線_啟動要接上_重試與啟動認回用同一份單列判斷
     let src = include_str!("term_reclaim.rs").replace("\r\n", "\n");
     let f = src.split("pub fn start_reclaim_retry").nth(1).unwrap();
     assert!(f.contains("terms.retry_parked()") && f.contains("terms.adopt_viewers()") && f.contains("longest_cooldown()"));
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("launch::term::start_reclaim_retry(terms.clone())"), "啟動要接上重試");
     let body = src.split("pub fn retry_parked").nth(1).unwrap().split("/// 單列嘗試").next().unwrap();
     assert!(body.contains("self.reclaim_row("), "重試與啟動認回用同一份單列判斷");

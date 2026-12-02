@@ -238,7 +238,7 @@ fn 守門_手機確認與忘記只有兩個命令能叫_橋_收發室不碰() {
             assert!(!s.contains("live::confirm(") && !s.contains("known.confirm("), "{f} 不能確認指紋");
         }
     }
-    let lib = std::fs::read_to_string(root.join("lib.rs")).unwrap();
+    let lib = crate::settings::src_scan::module_source("lib.rs").to_string();
     let lib = &crate::settings::src_scan::prod_source(&lib);
     assert!(!lib.contains("live::confirm("), "lib.rs 不能確認指紋");
 }
@@ -256,7 +256,7 @@ fn owner_at(code: &str, i: usize) -> String {
 #[test]
 fn 守門_忘記只有本機設定頁能叫_記住只有收到請求時() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let lib = std::fs::read_to_string(root.join("lib.rs")).unwrap();
+    let lib = crate::settings::src_scan::module_source("lib.rs").to_string();
     let lib = &crate::settings::src_scan::prod_source(&lib);
     let fns = |pat: &str| -> Vec<String> {
         lib.match_indices(pat)
@@ -638,7 +638,7 @@ fn 手機的設備金鑰不能讓別台看() {
 #[test]
 fn 平台值_手機是_android_其他是_desktop() {
     assert_eq!(platform(), if cfg!(target_os = "android") { "android" } else { "desktop" });
-    let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     let call = lib.matches("#[cfg(not(desktop))]\n                start_device_key_publish(").count();
     assert_eq!(call, 1, "手機啟動時要叫上傳公鑰");
     assert!(lib.contains("#[cfg(feature = \"gui\")]\nfn start_device_key_publish"), "上傳公鑰不再限定電腦版");
@@ -839,9 +839,9 @@ fn 守門_改名只有電腦版設定頁的命令和手機的改名命令能叫_
         }
     }
     callers.sort();
-    assert_eq!(callers, vec![("android.rs".to_string(), "android_known_rename".to_string()), ("lib.rs".to_string(), "device_rename".to_string())], "{callers:?}");
-    let lib = include_str!("../lib.rs").replace("\r\n", "\n");
-    assert!(lib.contains(concat!("#[cfg(feature = \"gui\")]\n#[cfg(desktop)]\n#[tau", "ri::command]\nasync fn device_rename(")), "電腦版才有");
+    assert_eq!(callers, vec![("android.rs".to_string(), "android_known_rename".to_string()), ("view_backend.rs".to_string(), "device_rename".to_string())], "{callers:?}");
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
+    assert!(lib.contains(concat!("#[cfg(feature = \"gui\")]\n#[cfg(desktop)]\n#[tau", "ri::command]\npub(super) async fn device_rename(")), "電腦版才有");
     let rs = include_str!("../android.rs").replace("\r\n", "\n");
     assert!(rs.contains("android::android_known_rename") || lib.contains("android::android_known_rename"), "手機登記");
 }

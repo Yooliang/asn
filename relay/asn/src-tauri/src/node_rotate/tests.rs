@@ -242,7 +242,7 @@ async fn 電腦版不換_沒有加密的金鑰檔不換_有記號不換_沒有�
 fn 電腦版沒有金鑰庫_也不會換() {
     // 正式版的依賴在非安卓：is_android 為 false
     assert!(!cfg!(target_os = "android"), "這組測試在電腦上跑");
-    let src = include_str!("../lib.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     // 啟動換鑰的那段只在安卓建置裡
     let at = src.find("node_rotate::run_live").expect("lib.rs 要接上換鑰");
     let before = &src[..at];

@@ -42,7 +42,7 @@ fn 守門_所有代答與送鍵入口都碰不到外來訊息的確認框() {
         assert!(body.contains("claude_screen::classify("), "{f} 依分類結果決定");
     }
     // 遠端打字：交給窗格之前先看 remote_input_guard，停在框上就結束
-    let lib = include_str!("../../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     let port = lib.split("let pane = self.terms.partner_term_id(&self.window)").nth(1).unwrap();
     let g = port.find("remote_input_guard(&pane)").expect("遠端打字先查畫面");
     assert!(g < port.find("self.terms.view_input(").unwrap(), "查完才交");
@@ -51,7 +51,7 @@ fn 守門_所有代答與送鍵入口都碰不到外來訊息的確認框() {
 
 #[test]
 fn 守門_本機看畫面打字_停在外來訊息框時這批字不交_也不結束打字() {
-    let lib = include_str!("../../lib.rs").replace("\r\n", "\n");
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     let th = lib.split(".name(\"asn-term-input\".into())").nth(1).expect("本機送字的執行緒").split(".name(\"asn-term-view\"").next().unwrap();
     let g = th.find("terms.remote_input_guard(&id) == launch::term::RemoteGuard::HeldPrompt").expect("交之前先查畫面");
     assert!(g < th.find("terms.view_input(&id, &text, paste)").unwrap(), "查完才交");

@@ -449,7 +449,7 @@ mod tests {
     fn _2204_等待上限_第一段_10_秒維持不變_合計_2_分鐘() {
         assert_eq!(AFTER_PID_WAIT, std::time::Duration::from_secs(10));
         assert_eq!((AFTER_PID_WAIT + AFTER_PID_EXTRA_WAIT).as_secs(), 120);
-        let lib = include_str!("lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         assert!(lib.contains("ui_log::settle_after_pid(old, ui_log::AFTER_PID_WAIT, ui_log::AFTER_PID_EXTRA_WAIT"), "lib.rs 要走 settle_after_pid，不能把 wait_gone 的結果丟掉");
     }
 
@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn 啟動時同名檢查之前先等_after_pid() {
-        let src = include_str!("lib.rs");
+        let src = crate::settings::src_scan::module_source("lib.rs");
         let wait = src.find("ui_log::settle_after_pid(").expect("run() 要等 --after-pid");
         let check = src.find("heartbeat::other_instance(&work_dir").unwrap();
         assert!(wait < check, "要在同名檢查之前等");

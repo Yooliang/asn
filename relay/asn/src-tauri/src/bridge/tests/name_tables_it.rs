@@ -455,7 +455,7 @@ fn h4a_接線_登記共用對照表與各呼叫處都用換算() {
         let rest = &text[at..];
         rest[..rest.find("\n}\n").unwrap_or_else(|| panic!("{sig} 找不到結尾"))].to_string()
     };
-    let lib = src("lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs").to_string();
     // 登記：建好 Manager 之後、同一個 Manager 的對照表，整個 lib.rs 只能一次
     let mgr_at = lib.find("bridge::Manager::new(").expect("lib.rs 要建 Manager");
     let reg = "launch::term::set_shared_names(bridge_mgr.names())";

@@ -164,7 +164,7 @@ fn 帳號變了的通知接上回報與額度重查() {
     let src = include_str!("../claude_login.rs");
     let body = src.split("pub fn spawn_watch").nth(1).unwrap();
     assert!(body.contains("wake_report()") && body.contains("claude_quota::kick()"));
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("claude_login::spawn_watch("), "啟動時要開監看");
 }
 

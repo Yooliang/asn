@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn _2204_收尾的種類_重新啟動走_relaunch_一般結束走_quit() {
-        let lib = include_str!("lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         let cleanup = lib.split("pub(crate) fn cleanup(app: &AppHandle) {").nth(1).unwrap().split("\n}").next().unwrap();
         assert!(cleanup.contains("cleanup_with(app, ExitKind::Quit)"), "一般結束要走 Quit");
         let with = lib.split("pub(crate) fn cleanup_with").nth(1).unwrap().split("\n}").next().unwrap();
