@@ -392,13 +392,13 @@ mod child_env_tests {
         let clean_run = fn_body(wez, "fn run_clean(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>, timeout: Duration) -> Result<RunOutput, String> {
         let mut cmd", "exec_with_timeout");
         assert!(clean_run.contains(".env_clear()") && clean_run.contains(".envs(env)"), "RealRunner::run_clean 要 env_clear 再只放給的環境");
-        let svc_src = include_str!("term.rs");
+        let svc_src = crate::settings::src_scan::module_source("launch/term.rs");
         let open_mux = fn_body(svc_src, "fn open_mux(", "    /// 使用者在 UI 確認後才把文字送進自己開的終端");
         assert!(open_mux.contains("self.runner.run_clean("), "mux 的開窗格要走 run_clean，不能走會繼承 ASN 環境的 run");
         assert!(!open_mux.contains("self.runner.run(") && !open_mux.contains("spawn_in_workspace_clean"), "mux 分支不能退回繼承環境的路");
         let open_staged = fn_body(svc_src, "fn open_staged(", "    fn mux_handle(");
         assert!(open_staged.contains("self.open_mux("), "use_mux 時 open_staged 要交給 open_mux");
-        let svc = include_str!("term.rs");
+        let svc = crate::settings::src_scan::module_source("launch/term.rs");
         let start_window = fn_body(svc, "pub(crate) fn start_window(", "pub fn own_gui_windows");
         assert!(start_window.contains("Some(&spec.env)"), "開窗點開的視窗一定走 start_in_workspace_clean（給了 env）");
         // 2. 退路主控台（含經 pi 的退路）：照舊 env_clear＋child_env
@@ -436,7 +436,7 @@ mod child_env_tests {
         let files = [
             ("config.rs", prod(include_str!("config.rs"))),
             ("local.rs", prod(include_str!("local.rs"))),
-            ("term.rs", prod(include_str!("term.rs"))),
+            ("term.rs", prod(crate::settings::src_scan::module_source("launch/term.rs"))),
             ("pi_term.rs", prod(include_str!("pi_term.rs"))),
             ("win_term.rs", prod(include_str!("win_term.rs"))),
             ("mux.rs", prod(include_str!("mux.rs"))),

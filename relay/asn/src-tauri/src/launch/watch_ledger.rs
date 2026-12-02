@@ -533,7 +533,9 @@ mod tests {
         for rel in ["launch/stuck_prompt.rs", "launch/wezterm_fetch.rs", "node_rotate.rs"] {
             assert!(prod(rel).contains("const STATE_FILE: &str = ") && !prod(rel).contains("mux_watch"), "{rel}");
         }
-        let term = prod("launch/term.rs");
+        let term_all: String = files.iter().filter(|(r, _)| r.as_str() == "launch/term.rs" || r.starts_with("launch/term/")).map(|(_, p)| p.as_str()).collect::<Vec<_>>().join("
+");
+        let term = term_all.as_str();
         assert_eq!(words(term), term.matches("stuck_prompt::STATE_FILE").count(), "term.rs 只用畫面停住那一個");
         let reader = prod("bridge/core/mux_notice.rs");
         assert!(!reader.contains("atomic::write") && !reader.contains("fs::write"), "收發室只讀");
@@ -559,7 +561,7 @@ mod tests {
     #[test]
     fn _2578_p1_守門_認領前掛上紀錄_監看用同一個_結束時封存() {
         let src = |rel: &str, text: &str| crate::settings::src_scan::prod_source_of(rel, text.replace("\r\n", "\n"));
-        let term = src("launch/term.rs", include_str!("term.rs"));
+        let term = src("launch/term.rs", crate::settings::src_scan::module_source("launch/term.rs"));
         let body = |text: &str, head: &str| text.split(head).nth(1).expect(head).split("\n}\n").next().unwrap().to_string();
         // 兩個參數同型別，傳反編譯擋不下來：呼叫端與載入端都比對完整引數
         let lib = src("lib.rs", include_str!("../lib.rs"));

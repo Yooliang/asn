@@ -48,7 +48,6 @@
   {"rule":"R2","file":"relay/asn/src-tauri/src/envc.rs","text":"n.eq_ignore_ascii_case(name)","count":1,"reason":"環境變數名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/launch/pi_setup.rs","text":"raw_entry_for(&target).filter(","count":1,"reason":"擴充套件路徑"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/launch/term.rs","text":"k.eq_ignore_ascii_case(name)","count":1,"reason":"環境變數名"},
-  {"rule":"R2","file":"relay/asn/src-tauri/src/launch/term.rs","text":"while now != target {","count":1,"reason":"選單游標要走到的位置"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/quota_readers.rs","text":"m[\"model_name\"] == \"general\"","count":1,"reason":"額度回應裡的模型名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/settings/migrate.rs","text":"*n != keep_name","count":1,"reason":"檔名"},
   {"rule":"R2","file":"relay/asn/ui/lib/annotator.mjs","text":"e.target === capEl.value","count":1,"reason":"瀏覽器事件的目標元素"},

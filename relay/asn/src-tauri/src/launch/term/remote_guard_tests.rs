@@ -31,7 +31,7 @@ fn 只交文字_拿掉_enter_方向鍵_tab_esc_和其他控制字元() {
 
 #[test]
 fn 守門_所有代答與送鍵入口都碰不到外來訊息的確認框() {
-    let src = include_str!("../term.rs");
+    let src = crate::settings::src_scan::module_source("launch/term.rs");
     // 本機提示框的代答：讀完畫面先擋，再分類
     let ans = src.split("pub fn answer(").nth(1).unwrap().split("\n    }\n").next().unwrap();
     let held = ans.find("is_held_message(&text)").expect("代答前擋外來訊息框");
@@ -72,7 +72,7 @@ fn rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 
 #[test]
 fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名單以外的檔案都不准出現() {
-    let src = include_str!("../term.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let prod = crate::settings::src_scan::prod_source(&src);
     // held_send：各在 permission_answer_with 與 phone_answer_with 裡呼叫一次；held_send_with 只有 held_send 呼叫
     assert_eq!(prod.matches("self.held_send(").count(), 2, "兩個入口");

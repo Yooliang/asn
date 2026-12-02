@@ -2,6 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { readModule } from './helpers/rs-module.mjs'
+import { fileURLToPath } from 'node:url'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { hasCwd, suggestCwds } from '../ui/lib/launch-prefs.mjs'
 import { mountComponent } from './helpers/render.mjs'
@@ -89,7 +91,7 @@ test('Rust 接線：加入與整份存檔都經過驗證函式；使用時的三
   assert.match(mod, /cwds::add_validated\(&data_dir, &cwd\)/)
   assert.match(mod, /cwds::check_prefs_write\(current, &prefs\)/)
   assert.match(rd('src-tauri/src/launch/config.rs'), /工作資料夾不在允許清單裡/)
-  assert.match(rd('src-tauri/src/launch/term.rs'), /fn authorize_cwd/)
+  assert.match(readModule(fileURLToPath(new URL('../src-tauri/src/launch/term.rs', import.meta.url))), /fn authorize_cwd/)
   assert.match(rd('src-tauri/src/bridge/launcher.rs'), /const MAX_CWD: usize = 50;/)
   assert.match(rd('src-tauri/src/launch/cwds.rs'), /pub const MAX_ALLOW: usize = 50;/)
 })

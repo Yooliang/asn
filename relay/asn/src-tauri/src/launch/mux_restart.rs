@@ -392,7 +392,7 @@ mod tests {
     #[test]
     fn _1860f_失敗記號_起不來設真_成功清掉() {
         // 記號是全域的，別的測試也會跑重啟；這裡不碰全域值，只驗指令端有把重啟結果寫進去
-        let term = include_str!("term.rs");
+        let term = crate::settings::src_scan::module_source("launch/term.rs");
         let f = term.split("fn restart_mux_with").nth(1).unwrap().split("fn restart_mux_handle").next().unwrap();
         assert!(f.contains("set_last_failed(true)") && f.contains("set_last_failed(false)"), "重啟結果要寫進失敗記號");
     }

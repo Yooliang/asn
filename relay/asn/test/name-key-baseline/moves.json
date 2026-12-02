@@ -14,237 +14,380 @@
   {
    "from": "relay/asn/src-tauri/src/launch/term.rs",
    "to": "relay/asn/src-tauri/src/launch/term/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/term.rs",
    "to": "relay/asn/src-tauri/src/launch/term/remote_guard_tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/account.rs",
    "to": "relay/asn/src-tauri/src/account/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/acct_remote.rs",
    "to": "relay/asn/src-tauri/src/acct_remote/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/agent_setup/setup.rs",
    "to": "relay/asn/src-tauri/src/agent_setup/setup/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/agent_tools/models/mod.rs",
    "to": "relay/asn/src-tauri/src/agent_tools/models/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/attach.rs",
    "to": "relay/asn/src-tauri/src/attach/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/auth.rs",
    "to": "relay/asn/src-tauri/src/auth/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/core/outbox.rs",
    "to": "relay/asn/src-tauri/src/bridge/core/outbox/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/engines/acp_policy.rs",
    "to": "relay/asn/src-tauri/src/bridge/engines/acp_policy/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
    "to": "relay/asn/src-tauri/src/bridge/engines/acp_worker/stop_during_start_tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
    "to": "relay/asn/src-tauri/src/bridge/engines/acp_worker/status_priority_tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
    "to": "relay/asn/src-tauri/src/bridge/engines/acp_worker/test_hooks.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/engines/partner_queue.rs",
    "to": "relay/asn/src-tauri/src/bridge/engines/partner_queue/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/engines/rpc.rs",
    "to": "relay/asn/src-tauri/src/bridge/engines/rpc/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/forward_gate.rs",
    "to": "relay/asn/src-tauri/src/bridge/forward_gate/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/launcher.rs",
    "to": "relay/asn/src-tauri/src/bridge/launcher/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/procscan.rs",
    "to": "relay/asn/src-tauri/src/bridge/procscan/hidden_tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/procscan.rs",
    "to": "relay/asn/src-tauri/src/bridge/procscan/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/roster.rs",
    "to": "relay/asn/src-tauri/src/bridge/roster/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/bridge/worker.rs",
    "to": "relay/asn/src-tauri/src/bridge/worker/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/claude_accounts.rs",
    "to": "relay/asn/src-tauri/src/claude_accounts/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/claude_mod.rs",
    "to": "relay/asn/src-tauri/src/claude_mod/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/device_id.rs",
    "to": "relay/asn/src-tauri/src/device_id/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/guard.rs",
    "to": "relay/asn/src-tauri/src/guard/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/auto_resume.rs",
    "to": "relay/asn/src-tauri/src/launch/auto_resume/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
    "to": "relay/asn/src-tauri/src/launch/claude_screen/question_box_tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
    "to": "relay/asn/src-tauri/src/launch/claude_screen/phone_option_tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
    "to": "relay/asn/src-tauri/src/launch/claude_screen/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/cli_gate.rs",
    "to": "relay/asn/src-tauri/src/launch/cli_gate/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/console.rs",
    "to": "relay/asn/src-tauri/src/launch/console/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/local.rs",
    "to": "relay/asn/src-tauri/src/launch/local/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/mux_watch.rs",
    "to": "relay/asn/src-tauri/src/launch/mux_watch/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/pi_setup.rs",
    "to": "relay/asn/src-tauri/src/launch/pi_setup/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/switch.rs",
    "to": "relay/asn/src-tauri/src/launch/switch/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/taskmgr.rs",
    "to": "relay/asn/src-tauri/src/launch/taskmgr/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
    "to": "relay/asn/src-tauri/src/launch/wezterm/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/wezterm_fetch.rs",
    "to": "relay/asn/src-tauri/src/launch/wezterm_fetch/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/launch/win_term.rs",
    "to": "relay/asn/src-tauri/src/launch/win_term/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/login_watch.rs",
    "to": "relay/asn/src-tauri/src/login_watch/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/node_rotate.rs",
    "to": "relay/asn/src-tauri/src/node_rotate/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/relay.rs",
    "to": "relay/asn/src-tauri/src/relay/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/report.rs",
    "to": "relay/asn/src-tauri/src/report/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/secret_file.rs",
    "to": "relay/asn/src-tauri/src/secret_file/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/stt.rs",
    "to": "relay/asn/src-tauri/src/stt/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/view_stream.rs",
    "to": "relay/asn/src-tauri/src/view_stream/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
   },
   {
    "from": "relay/asn/src-tauri/src/wins.rs",
    "to": "relay/asn/src-tauri/src/wins/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）"
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/prompt.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/names.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/notices.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/watch.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/facade.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/helpers.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/early_exit.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/setup.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/open.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/read.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/lookup.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/viewer.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/mux_ops.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/status.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/screen_actions.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "relay/asn/src-tauri/src/launch/term/store_ops.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

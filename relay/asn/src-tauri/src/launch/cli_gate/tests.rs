@@ -465,7 +465,7 @@ fn 統計_不改行為_有標來源與沒標來源的限流略過結果相同() 
 /// 守門：每個已知來源的呼叫點都要標來源；拿掉任一個標記，那一路會被算進「其他」而這裡變紅
 #[test]
 fn 統計守門_每個呼叫來源都有標記() {
-    let term = include_str!("../term.rs").replace("\r\n", "\n");
+    let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     for need in [
         "Source::ScreenWatch, || super::cli_gate::routine(|| terms.partner_screen_view(&id))",
         "Source::MuxWatch, || super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))",

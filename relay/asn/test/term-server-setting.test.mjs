@@ -3,6 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { readModule } from './helpers/rs-module.mjs'
+import { fileURLToPath } from 'node:url'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記，比對畫面文字前先拿掉
@@ -108,7 +110,7 @@ test('守門：背景夥伴人數真的有人去查、真的帶進狀態、畫�
   assert.ok(bridge.includes('term_server_background: crate::launch::term::background_partners_cached()'), 'Status 要帶出人數')
   const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
   assert.ok(list.includes('termServerBackground: Number.isInteger(s.term_server_background)'), '前端要收這個欄位')
-  const term = fs.readFileSync(new URL('../src-tauri/src/launch/term.rs', import.meta.url), 'utf8')
+  const term = readModule(fileURLToPath(new URL('../src-tauri/src/launch/term.rs', import.meta.url)))
   const watch = term.split('pub fn start_background_partner_watch(')[1].split(/\r?\n\}\r?\n/)[0]
   assert.ok(watch.includes('terms.use_mux') && watch.includes('background_partners()'), '這次有在管服務就不查；否則查')
   // 起背景執行緒本身會用到 spawn，其餘不能有動服務與夥伴的操作

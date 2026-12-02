@@ -411,7 +411,7 @@ mod tests {
             ("mux_watch 服務停通知", include_str!("../launch/mux_watch.rs"), "atomic::write(&work_dir.join(NOTICE_FILE)", "STATE", 1),
             ("wezterm_fetch 退避紀錄", include_str!("../launch/wezterm_fetch.rs"), "atomic::write(&root.join(STATE_FILE)", "STATE", 1),
             ("pi_control 控制請求", include_str!("../bridge/engines/pi_control.rs"), "atomic::write(&target, v.to_string()", "STATE", 1),
-            ("term.rs 畫面判斷", include_str!("../launch/term.rs"), "atomic::write(&path, body.as_bytes()", "STATE", 1),
+            ("term.rs 畫面判斷", crate::settings::src_scan::module_source("launch/term.rs"), "atomic::write(&path, body.as_bytes()", "STATE", 1),
             ("claude_extra stops", include_str!("../claude_extra.rs"), "atomic::write(&stops_path(home)", "STATE", 1),
             ("launcher launch-history", include_str!("../bridge/launcher.rs"), "atomic::write(&self.history_file()", "STATE", 1),
             ("orphans bridge.last", include_str!("../bridge/orphans.rs"), "atomic::write(&last_file(work_dir)", "STATE", 1),

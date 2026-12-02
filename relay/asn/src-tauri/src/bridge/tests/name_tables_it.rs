@@ -475,7 +475,7 @@ fn h4a_接線_登記共用對照表與各呼叫處都用換算() {
     let collect = chunk(&src("launch/taskmgr.rs"), "pub(crate) fn collect(");
     assert!(collect.contains("claude_named(claude_read, names)"), "collect 的視窗名單要經 claude_named 換算：{collect}");
     // 讀畫面監看、找活著的視窗
-    let term = src("launch/term.rs");
+    let term = crate::settings::src_scan::module_source("launch/term.rs");
     let live = chunk(&term, "fn live_session_named(");
     assert!(live.contains("with_names(") && live.contains("live_pid_named("), "live_session_named 要經共用對照表比對：{live}");
     let watch = chunk(&term, "pub fn start_screen_watch(");

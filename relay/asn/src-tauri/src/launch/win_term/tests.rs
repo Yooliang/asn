@@ -283,7 +283,7 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
     assert!(!wezterm_windows(), "沒人設定時預設關");
     let wt = &crate::settings::src_scan::prod_source(include_str!("../win_term.rs"));
     assert!(wt.contains("open_window_gated(wezterm_windows(),"), "open_window_real 用開關決定");
-    let term = include_str!("../term.rs");
+    let term = crate::settings::src_scan::module_source("launch/term.rs");
     let live = term.split("fn live_with(").nth(1).unwrap().split("#[cfg(feature = \"gui\")]").next().unwrap();
     assert!(live.contains("switches_from(") && live.contains("set_wezterm_windows(wez)") && live.contains("set_use_mux(mux)") && live.contains("set_hold_config(wez)"), "live() 讀一次、mux 只吃 switches_from 算出來的值");
     assert!(!live.contains("set_use_mux(std::env"), "mux 不能直接吃環境變數");
@@ -436,7 +436,7 @@ fn 伺服器終端_設定頁只能再關不能強制開_wezterm_關著時一定�
 /// 拿掉其中一行，開關就悄悄失效（判斷表測試仍綠），所以直接守原始碼
 #[test]
 fn 守門_live_真的把設定頁的開關套進去_並記下這次啟動的結果() {
-    let term = include_str!("../term.rs");
+    let term = crate::settings::src_scan::module_source("launch/term.rs");
     let live = term.split("fn live_with(").nth(1).expect("有 live()").split("
 }
 ").next().unwrap();

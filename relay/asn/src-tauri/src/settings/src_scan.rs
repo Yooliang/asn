@@ -413,6 +413,33 @@ pub(crate) fn prod_files(root: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// 一支檔拆成「本檔＋同名資料夾裡的子模組檔」之後，掃原始碼找字的守門改讀這個：
+/// 回那個檔與它資料夾底下所有子模組檔（不含外部測試檔）接起來的原文，本檔在前、子檔照路徑排。
+/// 同一個 `rel`（相對 src，例如 "launch/term.rs"）只讀一次。
+pub(crate) fn module_source(rel: &str) -> &'static str {
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<std::collections::BTreeMap<String, &'static str>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(s) = cache.lock().unwrap().get(rel) {
+        return s;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let skip = external_test_files(&root);
+    let main = root.join(rel);
+    let mut files = vec![main.clone()];
+    let dir = main.with_extension("");
+    if dir.is_dir() {
+        let mut kids = Vec::new();
+        walk(&dir, &mut kids);
+        kids.sort();
+        files.extend(kids.into_iter().filter(|k| !skip.contains(&rel_of(&root, k))));
+    }
+    let text = files.iter().map(|f| std::fs::read_to_string(f).unwrap().replace("\r\n", "\n")).collect::<Vec<_>>().join("\n");
+    let leaked: &'static str = Box::leak(text.into_boxed_str());
+    cache.lock().unwrap().insert(rel.to_string(), leaked);
+    leaked
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

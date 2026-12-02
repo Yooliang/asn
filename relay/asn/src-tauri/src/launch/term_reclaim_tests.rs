@@ -370,7 +370,7 @@ fn 重試迴圈_某一輪當掉只記_log_下一輪照試() {
 /// 使用者動作（按允許、代答、看畫面、開窗後的早退偵測）絕不能標
 #[test]
 fn 例行標記的接線_只在背景工作_使用者動作不標() {
-    let term = include_str!("term.rs").replace("\r\n", "\n");
+    let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let prod = term.split("#[cfg(test)]\nmod tests").next().unwrap();
     assert!(prod.contains("cli_gate::routine(|| terms.partner_screen_view(&id))"), "背景監看讀畫面要標例行");
     assert!(prod.contains("cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))"), "掃已結束窗格要標例行");

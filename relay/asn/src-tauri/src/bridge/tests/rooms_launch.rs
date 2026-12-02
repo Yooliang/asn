@@ -969,7 +969,7 @@ fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_�
     assert!(!launcher_src.contains("grant_local_cwd") && !launcher_src.contains("start_live"), "遠端不能替資料夾補授權，也不走本機點按的入口");
     assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String>"), "start_term 只收 config、tool、name、cwd");
     assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String>"));
-    let term_src = include_str!("../../launch/term.rs");
+    let term_src = crate::settings::src_scan::module_source("launch/term.rs");
     let body = term_src.split("pub fn start_remote(").nth(1).unwrap().split("\n}").next().unwrap();
     assert!(!body.contains("grant_local_cwd") && !body.contains("start_live"), "{body}");
     assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");

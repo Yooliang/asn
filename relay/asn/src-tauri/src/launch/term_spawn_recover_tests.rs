@@ -356,7 +356,7 @@ fn 夥伴數與還沒接回數_和狀態讀同一份資料() {
 
 #[test]
 fn 接線_開窗逾時用工作區找回_監看啟動紀錄讀終端對照表() {
-    let term = include_str!("term.rs").replace("\r\n", "\n");
+    let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let open: String = term.split("fn open_mux(").nth(1).unwrap().chars().take(9000).collect();
     assert!(open.contains("spawn_recover::find_spawned("), "逾時後要去清單找窗格");
     // 找窗格要在放開開窗鎖之前做：放開之後別的夥伴可能同時開窗，清單裡會混進別人剛開的窗格，也會與收空終端服務搶

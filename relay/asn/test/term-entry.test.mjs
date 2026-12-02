@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { readModule } from './helpers/rs-module.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { TERM_BACK_TIP, TERM_LABEL, TERM_REOPEN_NOTE, TERM_STATE_TEXT, TERM_TIP, TERM_WAITING_NOTE, askTermService, nextTermState, restoreTop, scrollMemo, termButtonView, termEntry } from '../ui/lib/term-entry.mjs'
@@ -188,7 +189,7 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、照�
   assert.match(cmd[1], /partner_id: Option<partner::id::PartnerId>$/, '收夥伴代號')
   assert.equal(cmd[2].trim(), 'terms.in_service_of_partner(partner_id.as_ref())', '只轉給 in_service_of_partner，不做別的')
   assert.match(lib, /tauri::generate_handler!\[\n\s+term_view_open, term_view_close, term_view_input, term_view_active, term_view_available, /, '只掛在電腦版清單')
-  const term = read('src-tauri', 'src', 'launch', 'term.rs')
+  const term = readModule(path.join(root, 'src-tauri', 'src', 'launch', 'term.rs'))
   const bodyOf = head => term.split(head)[1]?.split('\n    }\n')[0]
   const byCode = bodyOf('pub fn in_service_of_partner(&self, partner_id: Option<&PartnerId>) -> bool {')
   const byTitle = bodyOf('pub fn partner_in_service(&self, name: &str) -> bool {')

@@ -488,7 +488,7 @@ fn 通訊檔不見就拒絕送字與讀取且不執行_cli() {
 
 #[test]
 fn 指令只收自己的編號_不能傳程序編號或通訊路徑() {
-    let src = include_str!("../term.rs");
+    let src = crate::settings::src_scan::module_source("launch/term.rs");
     let lib = include_str!("../../lib.rs");
     for name in ["TermStartReq", "TermSendReq", "TermReadReq", "TermStopReq", "TermStatusReq", "TermRenameReq", "TermAnswerReq"] {
         let marker = format!("struct {name}");
@@ -1806,7 +1806,7 @@ fn 重開認領_讀清單失敗_同檔的列都留著_只下一次() {
 #[test]
 fn 背景夥伴人數_查詢間隔是_300_秒() {
     assert_eq!(BACKGROUND_PARTNER_POLL_SECS, 300);
-    let src = include_str!("../term.rs");
+    let src = crate::settings::src_scan::module_source("launch/term.rs");
     let f = src.split("pub fn start_background_partner_watch").nth(1).unwrap().split("\npub fn ").next().unwrap();
     assert!(f.contains("from_secs(BACKGROUND_PARTNER_POLL_SECS)") && !f.contains("from_secs(60)"), "間隔要用常數、不是寫死的 60 秒");
     assert!(f.contains("n == BG_NONE") && f.contains("return;"), "沒有夥伴就停止的行為要留著");
@@ -2093,7 +2093,7 @@ fn 接手_解除不殺程序_改名拒絕_重啟清空_解鎖只有本機入口(
     rig.svc.stop(&id).unwrap();
     assert!(rig.svc.list().is_empty());
     assert!(rig.runner.killed().is_empty(), "解除接手不得 kill");
-    let src = include_str!("../term.rs");
+    let src = crate::settings::src_scan::module_source("launch/term.rs");
     let lib = include_str!("../../lib.rs");
     assert!(lib.contains("term_adopt_unlock"));
     assert!(!crate::settings::src_scan::prod_source(&src).contains(".unlock_adopted("));
@@ -2824,7 +2824,7 @@ mod mux_mode {
     /// （測試版本來就是空動作，行為測試看不到接線，所以釘原始碼）
     #[test]
     fn 守門_夥伴改名的全域出口在正式建置接到終端服務() {
-        let src = include_str!("../term.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         let start = src.find("pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {").expect("有全域 relabel_partner");
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
@@ -2945,7 +2945,7 @@ mod mux_mode {
     /// #2475 二審：正式的對話現名來源要接上本機 sessions 檔（測試版一律空，行為測試看不到接線，所以釘原始碼）
     #[test]
     fn 守門_認回的現名來源在正式建置讀_sessions_檔() {
-        let src = include_str!("../term.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         let start = src.find("fn default_session_names() -> SessionNames {").expect("有 default_session_names");
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
@@ -2959,7 +2959,7 @@ mod mux_mode {
     /// 三個建構式都接上，認回正式碼經它換算（測試版一律原樣，行為測試看不到，所以釘原始碼）
     #[test]
     fn 守門_認回的_asn_名換算接上唯一出口() {
-        let src = include_str!("../term.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         let start = src.find("fn default_asn_name_of() -> AsnNameOf {").expect("有 default_asn_name_of");
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
@@ -3246,7 +3246,7 @@ mod mux_mode {
         rig.svc.view_input(&id, "好", false).unwrap();
         assert_eq!(typed(&rig).last(), Some(&(true, "好".to_string())));
         // 只給 ASN 開的窗格：原始碼層面確認沒有放寬接手窗格與授權檢查
-        let src = include_str!("../term.rs");
+        let src = crate::settings::src_scan::module_source("launch/term.rs");
         let f = src.split("pub fn view_input(").nth(1).expect("有 view_input").split("pub fn partner_term_id").next().unwrap();
         assert!(f.contains("view_snapshot(") && f.contains("send_granted"), "接手窗格由 view_snapshot 擋、授權沿用 send_granted");
         assert!(!f.contains("send_bytes") && !f.contains("flatten_line"), "不走方向鍵路徑，也不壓行");
@@ -3977,7 +3977,7 @@ mod mux_mode {
 
     #[test]
     fn 守門_看畫面的檢查與登記正在開在同一次持鎖裡() {
-        let src = include_str!("../term.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         let body = &src[src.find("    pub fn view(&self, id: &str) -> Result<(), String> {").unwrap()..src.find("    fn start_viewer(&self, id: &str)").unwrap()];
         let locked = &body[body.find("let mut g = self.inner.lock().unwrap();").unwrap()..body.find("if let Some(pid) = front {").unwrap()];
         assert!(locked.contains("starting: true"), "登記正在開要在同一次持鎖裡，不然兩個請求會各開一個 GUI");
@@ -4804,13 +4804,13 @@ mod mux_mode {
         let lib = include_str!("../../lib.rs").replace("\r\n", "\n");
         assert!(lib.contains("start_screen_watch(terms.clone(), &work_dir)"), "接線要傳 work_dir");
         assert!(lib.contains("ui_log::append(&app.work_dir, &lines)"), "前端的紀錄也寫在 work_dir，兩邊要同一份");
-        let src = include_str!("../term.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         assert!(src.contains("pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path)"));
     }
 
     #[test]
     fn 權限命令_開關關著直接回錯_兩條都有檢查() {
-        let src = include_str!("../term.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         for head in ["pub fn partner_permission_prompt(terms", "pub fn partner_permission_answer(terms"] {
             let i = src.find(head).unwrap();
             let body = &src[i..i + src[i..].find("\n}\n").unwrap()];
@@ -5279,7 +5279,7 @@ mod mux_mode {
         }
         assert!(attention_log_line("甲").contains("甲") && attention_log_line("甲").contains("只記錄、不提醒"));
         // 背景工作一定經過 notice_for，不能直接把判斷結果塞進提醒清單；而且要寫 ui.log
-        let src = include_str!("../term.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         let body = src.split("pub fn start_screen_watch(").nth(1).unwrap().split("pub fn live(").next().unwrap();
         assert!(body.contains("notice_for(name, code)"), "提醒清單要經過 notice_for");
         assert!(!body.contains("PartnerNotice { name: name.clone(), code }"), "不能繞過 notice_for 直接放進提醒清單");
@@ -5290,7 +5290,7 @@ mod mux_mode {
     fn issue_1799_這張不影響權限確認轉手機與本機確認畫面() {
         // 手機的權限框走 partner_phone_offer／phone_offer_with，本機的確認框走 partner_permission_*；
         // 兩條路都不讀 PARTNER_NOTICES 提醒清單，也不碰 notice_for
-        let src = include_str!("../term.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         for f in ["pub fn partner_phone_offer(", "pub fn partner_phone_answer(", "pub fn partner_permission_prompt(", "pub fn partner_permission_answer(", "pub fn partner_permission_choose("] {
             let body = src.split(f).nth(1).unwrap().split("
 }
@@ -5415,7 +5415,7 @@ fn 環境變數提醒_沒開終端服務的原因有值時不回那句原因_只
 #[test]
 fn 守門_mux_env_notice_本體只交給_env_notice_for_不自己讀沒開的原因() {
     // Windows 的工作樹是 CRLF，先統一換行，下面找函式結尾才找得到
-    let src = crate::settings::src_scan::prod_source_of("launch/term.rs", include_str!("../term.rs")).replace("\r\n", "\n");
+    let src = crate::settings::src_scan::prod_source_of("launch/term.rs", crate::settings::src_scan::module_source("launch/term.rs")).replace("\r\n", "\n");
     let head = "pub(crate) fn mux_env_notice() -> Option<String> {";
     let start = src.find(head).expect("前提：找得到 mux_env_notice 的宣告（改名了就更新這支）");
     let end = start + src[start..].find("\n}\n").expect("前提：找得到 mux_env_notice 的結尾");
