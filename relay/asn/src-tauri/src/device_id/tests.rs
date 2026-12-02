@@ -246,7 +246,7 @@ fn 守門_手機確認與忘記只有兩個命令能叫_橋_收發室不碰() {
 /// 這個位置落在哪個函式裡（往前找最近的 fn 宣告）
 fn owner_at(code: &str, i: usize) -> String {
     let before = &code[..i];
-    let start = ["\npub async fn ", "\npub fn ", "\nasync fn ", "\nfn "].iter().filter_map(|p| before.rfind(p).map(|at| (at, p.len()))).max();
+    let start = ["\npub async fn ", "\npub fn ", "\nasync fn ", "\nfn ", "\npub(super) async fn ", "\npub(super) fn "].iter().filter_map(|p| before.rfind(p).map(|at| (at, p.len()))).max();
     match start {
         Some((at, len)) => before[at + len..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect(),
         None => String::new(),

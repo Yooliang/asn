@@ -3978,7 +3978,7 @@ mod mux_mode {
     #[test]
     fn 守門_看畫面的檢查與登記正在開在同一次持鎖裡() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        let body = &src[src.find("    pub fn view(&self, id: &str) -> Result<(), String> {").unwrap()..src.find("    pub(super) fn start_viewer(&self, id: &str)").unwrap()];
+        let body = &src[src.find("    pub fn view(&self, id: &str) -> Result<(), String> {").unwrap()..src.find("    fn start_viewer(&self, id: &str)").unwrap()];
         let locked = &body[body.find("let mut g = self.inner.lock().unwrap();").unwrap()..body.find("if let Some(pid) = front {").unwrap()];
         assert!(locked.contains("starting: true"), "登記正在開要在同一次持鎖裡，不然兩個請求會各開一個 GUI");
         assert_eq!(body.matches("starting: true").count(), 1);

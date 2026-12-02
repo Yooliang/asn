@@ -386,7 +386,9 @@ fn 守門_重開的四條路都經_real_launch() {
         rest[..end].to_string()
     };
     // 正式環境的 launch 就是 real_launch
-    let real_env = ops.split("    fn launch(&self, plan: &Plan) -> Result<(), String> {").nth(1).expect("正式環境的 launch").split("\n    }").next().unwrap();
+    // 正式環境的 launch 在 partner_ops.rs 本檔（子模組裡的 compact.rs 有另一個 launch，不是它）
+    let main_ops = include_str!("../../bridge/partner_ops.rs");
+    let real_env = main_ops.split("    fn launch(&self, plan: &Plan) -> Result<(), String> {").nth(1).expect("正式環境的 launch").split("\n    }").next().unwrap();
     assert!(real_env.contains("switch::real_launch(plan)"), "正式環境的 launch 交給 real_launch");
     assert!(body("resume").contains("self.env.launch(&plan)"), "喚醒");
     assert!(body("model").contains("env.launch(plan)"), "換模型重開（遠端管理）");
