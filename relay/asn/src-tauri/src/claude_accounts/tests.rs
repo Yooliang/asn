@@ -494,7 +494,7 @@ fn 切走前只查一次_而且只查目前的權杖_背景同步不查() {
     let seen = std::cell::RefCell::new(vec![]);
     sw_seen(h, &seen);
     assert_eq!(*seen.borrow(), vec![cred("A2").into_bytes()]);
-    let src = include_str!("../claude_accounts.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("claude_accounts.rs").replace("\r\n", "\n");
     let body = &src[src.find("pub fn auto_sync(").unwrap()..src.find("// ---------- 登入檔被別的程式改寫").unwrap()];
     assert!(!body.contains("lookup") && !body.contains("who("), "背景同步不可連外查詢");
 }
@@ -569,7 +569,7 @@ fn 查帳號_其他狀況都算失敗() {
 fn 查詢網址寫死_只走_https_的_anthropic_網域_逾時五秒() {
     assert!(PROFILE_URL.starts_with("https://api.anthropic.com/"));
     assert_eq!(PROFILE_TIMEOUT, std::time::Duration::from_secs(5));
-    let src = include_str!("../claude_accounts.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("claude_accounts.rs").replace("\r\n", "\n");
     let prod = &crate::settings::src_scan::prod_source(src);
     assert_eq!(prod.matches("fetch_profile(").count(), 2, "只有定義與 profile_lookup 這一個呼叫");
     assert!(prod.contains("fetch_profile(PROFILE_URL, cred, PROFILE_TIMEOUT)"));
@@ -832,7 +832,7 @@ fn 自動同步_與切換互斥_拿著鎖時等切換做完() {
 
 #[test]
 fn 背景工作與_Tauri_指令用同一把鎖() {
-    let src = include_str!("../claude_accounts.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("claude_accounts.rs").replace("\r\n", "\n");
     assert!(src.contains("auto_tick(&LOCK, &home)"), "背景工作要用和切換同一把 LOCK");
     // 切換與「隔一下再讀」兩段都要拿同一把鎖；睡的那 2 秒不佔著鎖（#1927 一審）
     let body = src.split("pub fn local_switch(email: &str)").nth(1).unwrap().split("/// 帳號庫清單").next().unwrap();

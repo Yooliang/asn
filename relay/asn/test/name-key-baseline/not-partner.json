@@ -6,7 +6,7 @@
   {"rule":"R2","file":"relay/asn/src-tauri/src/agent_setup/codex_install.rs","text":"if name == asset","count":1,"reason":"雜湊清單裡的安裝包檔名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/agent_tools/detect.rs","text":"name != \"codex\"","count":1,"reason":"工具程式名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/bridge/compact.rs","text":"x.get(\"name\").and_then(Value::as_str) == Some(name)","count":2,"reason":"額度時段名稱"},
-  {"rule":"R2","file":"relay/asn/src-tauri/src/claude_accounts.rs","text":"name != want && !root.join(&want)","count":1,"reason":"帳號資料夾名"},
+  {"rule":"R2","file":"relay/asn/src-tauri/src/claude_accounts/library.rs","text":"name != want && !root.join(&want)","count":1,"reason":"帳號資料夾名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/claude_json.rs","text":"if name == key","count":1,"reason":"JSON 欄位名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/claude_mod.rs","text":"if name == current","count":1,"reason":"外掛版本資料夾名"},
   {"rule":"R2","file":"relay/asn/src-tauri/src/claude_quota.rs","text":"w[\"name\"] == name","count":1,"reason":"額度時段名稱"},

@@ -610,6 +610,42 @@
    "to": "relay/asn/src-tauri/src/relay/signed_calls.rs",
    "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/store.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/scan.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/library.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/profile.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/switching.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/auto.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }
