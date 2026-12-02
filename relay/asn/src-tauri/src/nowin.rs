@@ -44,6 +44,7 @@ mod tests {
     /// 其餘每個 `Command::new` 都必須在同一段陳述式內呼叫 `.no_window()`（或 creation_flags）。
     const INTENDED_WINDOW: &[(&str, &str)] = &[
         ("launch/local.rs", ""),                             // 開 Claude／Codex 的終端機視窗（Start-Process 或 Linux 終端機）
+        ("launch/local/sh_wrap_tests.rs", ""),               // local.rs 切檔後搬出去的測試檔：在 Linux 上實際跑 sh 包裝腳本（不是正式碼）
         ("agent_tools/install.rs", "Command::new(\"cmd\")"), // 登入用終端機（cmd /C start）
         ("agent_tools/install.rs", "Command::new(term)"),    // Linux 登入用終端機
         ("lib/system_cmds.rs", "Command::new(\"explorer\")"),     // 使用者要看的資料夾視窗（lib.rs 切檔後在 lib/system_cmds.rs）
