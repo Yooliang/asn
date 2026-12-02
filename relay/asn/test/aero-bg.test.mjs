@@ -21,8 +21,8 @@ test('背景圖：bg-app.webp、bg-chat.webp 存在、是 webp、各在 300 KB �
 
 test('電腦版：視窗用 bg-app、對話區用 bg-chat，都疊「往下淡成白」的漸層並以白色為底', () => {
   const css = styleCss()
-  assert.match(css, /\.win\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(img\/bg-app\.webp\) top center\/[^;]*no-repeat,#fff\}/)
-  assert.match(css, /\.chatpane-main\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(img\/bg-chat\.webp\) left top\/[^;]*no-repeat,#fff\}/)
+  assert.match(css, /\.win\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\((?:\.\.\/)?img\/bg-app\.webp\) top center\/[^;]*no-repeat,#fff\}/)
+  assert.match(css, /\.chatpane-main\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\((?:\.\.\/)?img\/bg-chat\.webp\) left top\/[^;]*no-repeat,#fff\}/)
   assert.ok(css.includes(FADE))
   assert.match(css, /\.pane\{background:rgba\(255,255,255,\.\d+\)\}/, '名單面板要半透明白底保持可讀')
   assert.match(css, /\.conv-main,\.compose-main\{background:rgba\(255,255,255,\.\d+\)\}/)
