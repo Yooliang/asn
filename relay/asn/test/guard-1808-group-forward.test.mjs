@@ -5,6 +5,7 @@ import test from 'node:test'
 // 靜態守門（比照 dup-session-guard.test.mjs）：讀 Rust 原始碼，確認「說法要準、看過不回不算失敗、上游 5xx 重試且保留原文」這些修法還在。
 // 注意：#1670（#1366 關閉後仍收不到）目前沒有對應修法，這裡不守它。
 import { blockAfter, fnCode, prod, src, stripComments } from './helpers/rust-guard.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 test('#1366 守門：群組失敗通知帶出固定白話原因，而且不貼原文', () => {
   const f = prod(src('bridge/core/fail_notice.rs'))
@@ -33,7 +34,7 @@ test('#1602 守門：上游 5xx 擋下這一輪，通知寫「那邊暫時出錯
 })
 
 test('#1486 守門：群組點名給內建通道（ACP）時，沒有回覆文字＝看過不回，不當失敗', () => {
-  const w = src('bridge/engines/acp_worker.rs')
+  const w = srcModule('bridge/engines/acp_worker.rs')
   assert.match(w, /pub room: bool/, 'Job 要帶 room 旗標')
   const i = w.indexOf('text.is_empty() && job.room')
   assert.ok(i > 0, '要有「群組訊息且沒文字」的分支')
@@ -61,7 +62,7 @@ test('#1685 守門：上游 5xx（括號 code 5xx＋HTML response 兩特徵）�
   assert.match(u, /html response/)
   assert.match(u, /\(code /)
   assert.match(u, /starts_with\('5'\)/)
-  const w = stripComments(src('bridge/engines/acp_worker.rs'))
+  const w = stripComments(srcModule('bridge/engines/acp_worker.rs'))
   // 兩個地方都要認 5xx：第一次判斷要不要重試（net_err）、重試後判斷是否仍失敗（still）。各自取出那一句，不數出現次數
   for (const v of ['net_err', 'still']) {
     const stmt = new RegExp('let ' + v + ' = [^\\n]*;').exec(w)

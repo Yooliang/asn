@@ -77,7 +77,9 @@ test('守門（Rust）：會進「通知」對話的文字不以「[收發室]�
 })
 
 test('守門（Rust）：acp_worker.rs 的錯誤說明（會被接進「轉交給 X 失敗」通知）不含「這台」', () => {
-  const bad = rsLiterals().filter(l => l.file === 'acp_worker.rs' && l.text.includes('這台'))
+  // acp_worker.rs 切成 acp_worker/ 底下的子模組後，搬走的錯誤說明（fail_notice.rs 等）照樣算在這裡
+  const ACP_WORKER = /[\\/]bridge[\\/]engines[\\/]acp_worker(\.rs|[\\/](fail_notice|turn_run|perm_guard)\.rs)$/
+  const bad = rsLiterals().filter(l => ACP_WORKER.test(l.rel) && l.text.includes('這台'))
   assert.deepEqual(bad.map(l => l.text), [])
 })
 

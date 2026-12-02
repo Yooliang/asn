@@ -5,7 +5,6 @@
     "src-tauri/src/acct_remote/tests.rs": 1016,
     "src-tauri/src/auth.rs": 1004,
     "src-tauri/src/auth/tests.rs": 918,
-    "src-tauri/src/bridge/engines/acp_worker.rs": 1106,
     "src-tauri/src/bridge/engines/partner_queue/tests.rs": 1528,
     "src-tauri/src/bridge/launcher.rs": 803,
     "src-tauri/src/bridge/mod.rs": 878,
