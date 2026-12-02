@@ -326,7 +326,7 @@ mod tests {
     /// 守門：兩條開視窗的路徑（本機 UI、遠端 launch）都要呼叫接續；測試用的隱藏視窗不查真實的對話檔
     #[test]
     fn 守門_兩條開視窗路徑都接上接續() {
-        let local = include_str!("local.rs");
+        let local = crate::settings::src_scan::module_source("launch/local.rs");
         assert!(local.matches("super::resume::apply_resume_real(").count() >= 2, "partner_launch_local 與 start_remote_window 都要接續");
         assert!(local.contains("if show.real_resume {"), "測試用的隱藏視窗（real_resume＝false）不可讀真實的對話檔；正式路徑背景開也要接續（#931）");
     }

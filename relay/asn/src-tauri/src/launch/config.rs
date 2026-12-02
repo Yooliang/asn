@@ -371,7 +371,7 @@ mod child_env_tests {
     /// 0.2.0 起 Windows 開窗走 ASN 自帶的 WezTerm、退路才用原生主控台（conhost）：兩條都要涵蓋（設計 1.5、第十節 6）
     #[test]
     fn 守門_開視窗都用乾淨的環境() {
-        let local = include_str!("local.rs");
+        let local = crate::settings::src_scan::module_source("launch/local.rs");
         let switch = include_str!("switch.rs");
         let wez = crate::settings::src_scan::module_source("launch/wezterm.rs");
         // 下面的小工具要 'static；測試裡洩漏一份字串無所謂
@@ -435,7 +435,7 @@ mod child_env_tests {
         let prod = |src: &str| crate::settings::src_scan::prod_source(&src.replace("\r\n", "\n"));
         let files = [
             ("config.rs", prod(include_str!("config.rs"))),
-            ("local.rs", prod(include_str!("local.rs"))),
+            ("local.rs", prod(crate::settings::src_scan::module_source("launch/local.rs"))),
             ("term.rs", prod(crate::settings::src_scan::module_source("launch/term.rs"))),
             ("pi_term.rs", prod(include_str!("pi_term.rs"))),
             ("win_term.rs", prod(include_str!("win_term.rs"))),

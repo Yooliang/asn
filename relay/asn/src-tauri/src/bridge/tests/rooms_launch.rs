@@ -1325,7 +1325,7 @@ async fn 遠端開_codex_與沒列在清單的設定_一律驗不過() {
 /// 守門：遠端 start 的 pi 要走擴充載入（launch/pi.rs），不能當一般視窗直接開（會開出不收信的 pi）
 #[test]
 fn 守門_遠端啟動的_pi_走_plan() {
-    let src = include_str!("../../launch/local.rs");
+    let src = crate::settings::src_scan::module_source("launch/local.rs");
     let f = src.split("pub fn start_remote_window").nth(1).unwrap().split("pub fn start_pi_session").next().unwrap();
     assert!(f.contains("prof.engine == \"pi\"") && f.contains("super::pi::plan("), "start_remote_window 要有 pi 分支");
     let l = crate::settings::src_scan::prod_source(include_str!("../launcher.rs")).to_string();

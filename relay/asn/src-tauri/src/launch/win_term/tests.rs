@@ -227,7 +227,7 @@ fn 自帶終端找不到或還沒啟動_記下退路原因_開在裡面就沒有
 
 #[test]
 fn 重開先等設定再算背景與前景_原始碼守衛() {
-    let local = include_str!("../local.rs");
+    let local = crate::settings::src_scan::module_source("launch/local.rs");
     let relaunch = local.split("pub(super) fn start_window_relaunch").nth(1).unwrap().split("
 }
 ").next().unwrap();
@@ -291,7 +291,7 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
     assert!(own.contains("!super::win_term::wezterm_windows()"), "關著時不認自帶終端裡的夥伴視窗（關閉、opened_by_asn 都靠這個）");
     let stop = term.split("pub(crate) fn stop_own_gui").nth(1).unwrap().split("/// 背景開").next().unwrap();
     assert!(stop.contains("!super::win_term::wezterm_windows()"), "關著時不收 GUI");
-    let local = include_str!("../local.rs");
+    let local = crate::settings::src_scan::module_source("launch/local.rs");
     let win = local.split("fn start_window_windows").nth(1).unwrap().split("fn start_console_window_windows").next().unwrap();
     assert!(win.contains("start_console_window_windows(title, command, args, cwd, console_hidden, &[])"), "退路＝0.1.113 的開法，參數原樣（顯示方式由呼叫端指定）");
     let noted = local.split("pub(super) fn start_window_noted").nth(1).unwrap().split("fn start_window_windows").next().unwrap();
@@ -303,7 +303,7 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
 /// 守門（1.1）：各條路都經 local::start_window 這一個開窗點，不各自開 WezTerm 或主控台
 #[test]
 fn 守門_各條路都走同一個開窗點() {
-    let local = include_str!("../local.rs");
+    let local = crate::settings::src_scan::module_source("launch/local.rs");
     let switch = include_str!("../switch.rs");
     let launch_rs = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
     // 開新夥伴（本機、遠端）都進 start_window
@@ -362,7 +362,7 @@ fn 遠端開新夥伴_背景開仍接續對話() {
     let t = RemoteShow::test_hidden();
     assert!(!t.real_resume && t.in_term && t.in_console, "測試用：整個藏起來、不查真實的對話檔");
     // 原始碼守門：接續是看 real_resume，不再跟背景綁在一起；正式呼叫端用 RemoteShow::real 並照這台設定
-    let local = include_str!("../local.rs");
+    let local = crate::settings::src_scan::module_source("launch/local.rs");
     let remote_fn = local.split("pub fn start_remote_window").nth(1).unwrap().split("pub fn start_pi_session").next().unwrap();
     let gate = remote_fn.find("if show.real_resume {").expect("接續看 real_resume");
     assert!(remote_fn[gate..].trim_start_matches("if show.real_resume {").trim_start().starts_with("super::resume::apply_resume_real("), "real_resume 為真時查真實的對話檔");

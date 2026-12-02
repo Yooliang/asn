@@ -19,7 +19,6 @@
     "src-tauri/src/device_id/tests.rs": 847,
     "src-tauri/src/launch/auto_resume/tests.rs": 1035,
     "src-tauri/src/launch/claude_screen.rs": 999,
-    "src-tauri/src/launch/local.rs": 1041,
     "src-tauri/src/launch/mux/tests.rs": 1466,
     "src-tauri/src/launch/mux_watch.rs": 1032,
     "src-tauri/src/launch/mux_watch/tests.rs": 878,

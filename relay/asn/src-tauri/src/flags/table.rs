@@ -150,6 +150,6 @@ pub static FLAGS: &[Flag] = &[
     test("ASN_E2E_ONE_PER_TURN", None, "關", "真 claude 端到端：一輪一封", &["bridge/tests/e2e_real.rs"]),
     test("ASN_TEST_ACL_PATH", None, "—", "測試傳路徑給 PowerShell", &["claude_accounts/tests.rs"]),
     test("ASN_TEST_LEAVE_GRANDCHILD", None, "—", "測試保留孫程序", &["launch/wezterm/tests.rs"]),
-    test("ASN_TEST_SECRET", None, "—", "測試金鑰不外流", &["launch/local.rs"]),
+    test("ASN_TEST_SECRET", None, "—", "測試金鑰不外流", &["launch/local/sh_wrap_tests.rs"]),
     test("ASN_X", None, "—", "測試佔位名", &["launch/win_term/tests.rs"]),
 ];

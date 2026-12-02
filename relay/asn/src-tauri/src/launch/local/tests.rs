@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn 沒有工作資料夾_背景夥伴先擋下_再寫佇列() {
-    let src = include_str!("../local.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("launch/local.rs").replace("\r\n", "\n");
     let bg = src.find("if prof.mode == LaunchMode::Background {").unwrap();
     let (guard, queue) = (src[bg..].find("return Err(NO_WORK_DIR").unwrap(), src[bg..].find("enqueue_background(work_dir").unwrap());
     assert!(guard < queue);
@@ -10,7 +10,7 @@ fn 沒有工作資料夾_背景夥伴先擋下_再寫佇列() {
 
 #[test]
 fn 本機開背景夥伴_型號放進佇列項目_這裡不寫型號記錄() {
-    let src = crate::settings::src_scan::prod_source_of("launch/local.rs", include_str!("../local.rs"));
+    let src = crate::settings::src_scan::prod_source_of("launch/local.rs", crate::settings::src_scan::module_source("launch/local.rs"));
     assert!(!src.contains("acp_models::set("), "型號由工作者啟動成功後記");
     assert!(src.contains("enqueue_background(work_dir, &req.profile, &req.name, &launch_req.cwd, model)?;"), "選的型號要帶進佇列項目");
 }
@@ -202,7 +202,7 @@ fn 名稱比對_跟夥伴主控台查詢同一套_逐字相同才算同名() {
 
 #[test]
 fn 守門_開窗前先查同名活夥伴() {
-    let src = include_str!("../local.rs");
+    let src = crate::settings::src_scan::module_source("launch/local.rs");
     let f = src.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
     let check = f.find("existing_partner_reply(").expect("本機開新夥伴要先查同名");
     assert!(f.contains("console::live_partner_pid("), "活著的判斷要用 partner_console_query 同一套");
@@ -260,7 +260,7 @@ fn 遠端最終參數_帶型號剛好一個_model_等號_不帶型號原樣() {
 
 #[test]
 fn start_remote_window_真的經_final_remote_args_套型號() {
-    let src = include_str!("../local.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("launch/local.rs").replace("\r\n", "\n");
     let from = src.find("pub fn start_remote_window(").unwrap();
     let body = &src[from..from + src[from..].find("\n}\n").unwrap()];
     assert!(body.contains("args = final_remote_args(&prof.engine, &args, model)?"), "開窗前要用 final_remote_args 把型號套進最後的 argv");
@@ -572,7 +572,7 @@ fn 清舊標記檔_舊的刪_新的留_別的檔名不碰() {
 /// 守門：真的開窗的函式有接上偵測（拿掉偵測，上面兩個純函式測試還綠，所以另外守這條接線）
 #[test]
 fn 守門_退路主控台開窗後有盯結束標記() {
-    let body = crate::settings::src_scan::prod_source(include_str!("../local.rs"));
+    let body = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs"));
     let console = body.split("fn start_console_window_windows(").nth(1).unwrap().split("fn judge_console_open(").next().unwrap();
     assert!(console.contains("window_launcher_args_marked(title, command, args, env, Some("), "視窗腳本要帶結束標記");
     assert!(console.contains("watch_console_exit(") && console.contains("judge_console_open(r, code, title)"), "開窗後要盯標記，並用同一個判斷回結果");

@@ -856,6 +856,24 @@
    "to": "relay/asn/src-tauri/src/bridge/engines/acp_worker/perm_guard.rs",
    "reason": "#2479 清債：bridge/engines/acp_worker.rs 按職責切成 acp_worker/ 底下 fail_notice、turn_run、perm_guard 三個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/local.rs",
+   "to": "relay/asn/src-tauri/src/launch/local/model_args.rs",
+   "reason": "#2479 清債：launch/local.rs 按職責切成 local/ 底下 model_args、script 兩個子模組，內嵌測試 sh_wrap_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/local.rs",
+   "to": "relay/asn/src-tauri/src/launch/local/script.rs",
+   "reason": "#2479 清債：launch/local.rs 按職責切成 local/ 底下 model_args、script 兩個子模組，內嵌測試 sh_wrap_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/local.rs",
+   "to": "relay/asn/src-tauri/src/launch/local/sh_wrap_tests.rs",
+   "reason": "#2479 清債：launch/local.rs 按職責切成 local/ 底下 model_args、script 兩個子模組，內嵌測試 sh_wrap_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

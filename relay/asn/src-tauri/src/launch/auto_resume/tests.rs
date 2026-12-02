@@ -985,7 +985,7 @@ fn 守門_接回的同名檢查算進_asn_用的名字() {
 fn 守門_接回的名字只問出口() {
     let body = |src: &str, sig: &str| -> String { src.replace("\r\n", "\n").split(sig).nth(1).unwrap_or_else(|| panic!("找不到 {sig}")).split("\n}\n").next().unwrap().to_string() };
     let auto = crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
-    let local = crate::settings::src_scan::prod_source(include_str!("../local.rs"));
+    let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs"));
     let ops = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/partner_ops.rs"));
     let resumed_args = body(&auto, "pub fn resumed_args(");
     assert!(resumed_args.contains("resume_name(") && resumed_args.contains("resume_name_real("), "開機接回與終端服務中斷接回的參數要問出口");
