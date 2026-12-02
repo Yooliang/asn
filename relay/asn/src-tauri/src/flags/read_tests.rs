@@ -77,9 +77,9 @@ fn 這四個變數沒有舊名_登記表也沒寫舊名() {
 #[test]
 fn 呼叫端不再直接讀這四個變數() {
     // 讀者檔仍寫著名字（傳給型別化讀取函式），但不能再出現 std::env::var(這四個名字)
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/bridge");
     for (file, name) in [("core.rs", "ASN_WAIT_ALERT"), ("core.rs", "ASN_FORWARD_EXACT_UNVERIFIED"), ("worker.rs", "ASN_FORWARD_EXACT"), ("partner_ops.rs", "ASN_MOD_WAIT_MS")] {
-        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        // worker.rs 切成 worker/ 底下的子模組後，讀環境變數的函式在 worker/prompts.rs：讀整個模組才掃得到
+        let text = crate::settings::src_scan::module_source(&format!("bridge/{file}"));
         assert!(!text.contains(&format!("std::env::var(\"{name}\")")), "{file} 還在直接讀 {name}");
     }
 }

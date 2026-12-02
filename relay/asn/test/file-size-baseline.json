@@ -12,7 +12,6 @@
     "src-tauri/src/bridge/tests/name_tables_it.rs": 853,
     "src-tauri/src/bridge/tests/quota_it.rs": 1044,
     "src-tauri/src/bridge/tests/rooms_launch.rs": 1965,
-    "src-tauri/src/bridge/worker.rs": 846,
     "src-tauri/src/claude_accounts/tests.rs": 962,
     "src-tauri/src/device_id/tests.rs": 847,
     "src-tauri/src/launch/auto_resume/tests.rs": 1035,
