@@ -682,6 +682,12 @@
    "to": "relay/asn/src-tauri/src/launch/wezterm/cli_ops.rs",
    "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/procscan.rs",
+   "to": "relay/asn/src-tauri/src/bridge/procscan/fake_proc_tests.rs",
+   "reason": "#2479 清債：procscan.rs 的 fake_proc_tests（cfg 含 not(，原本被當正式碼掃）搬到 procscan/fake_proc_tests.rs，只搬不改",
+   "countOnly": true
   }
  ]
 }
