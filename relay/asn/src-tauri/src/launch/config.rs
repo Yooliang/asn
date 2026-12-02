@@ -373,7 +373,7 @@ mod child_env_tests {
     fn 守門_開視窗都用乾淨的環境() {
         let local = include_str!("local.rs");
         let switch = include_str!("switch.rs");
-        let wez = include_str!("wezterm.rs");
+        let wez = crate::settings::src_scan::module_source("launch/wezterm.rs");
         // 下面的小工具要 'static；測試裡洩漏一份字串無所謂
         let body: &'static str = Box::leak(crate::settings::src_scan::prod_source(local).into_boxed_str());
         // Windows 取出的檔案可能是 CRLF：起點字串裡的換行兩種都試
@@ -440,7 +440,7 @@ mod child_env_tests {
             ("pi_term.rs", prod(include_str!("pi_term.rs"))),
             ("win_term.rs", prod(include_str!("win_term.rs"))),
             ("mux.rs", prod(include_str!("mux.rs"))),
-            ("wezterm.rs", prod(include_str!("wezterm.rs"))),
+            ("wezterm.rs", prod(crate::settings::src_scan::module_source("launch/wezterm.rs"))),
         ];
         let sets: Vec<(&str, usize)> = files.iter().map(|(n, s)| (*n, s.matches(&format!("\"{key}\"")).count())).filter(|(_, c)| *c > 0).collect();
         assert_eq!(sets, [("mux.rs", 1), ("wezterm.rs", 1)], "socket 位置不能從別處加進任何環境");

@@ -324,7 +324,7 @@ fn 出口_依呼叫端標記決定略過_不看子指令名() {
 
 #[test]
 fn 出口只有_realrunner_的兩個函式_逾時有收屍() {
-    let src = include_str!("../wezterm.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("launch/wezterm.rs").replace("\r\n", "\n");
     let run = src.split("impl Runner for RealRunner").nth(1).unwrap();
     for f in ["fn run(&self", "fn run_clean(&self"] {
         let body = run.split(f).nth(1).unwrap().split("\n    }\n").next().unwrap();

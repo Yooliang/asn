@@ -646,6 +646,42 @@
    "to": "relay/asn/src-tauri/src/claude_accounts/auto.rs",
    "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "relay/asn/src-tauri/src/launch/wezterm/traits.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "relay/asn/src-tauri/src/launch/wezterm/real_runner.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "relay/asn/src-tauri/src/launch/wezterm/finder.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "relay/asn/src-tauri/src/launch/wezterm/pane_types.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "relay/asn/src-tauri/src/launch/wezterm/startup.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "relay/asn/src-tauri/src/launch/wezterm/cli_ops.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

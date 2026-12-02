@@ -200,13 +200,12 @@ fn 這四個變數沒有舊名_型別登記對了() {
 
 #[test]
 fn 正式碼不再直接讀這四個變數() {
-    let src = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     for (file, needles) in [
         ("launch/term.rs", vec!["std::env::var(super::win_term::ENV_", "std::env::var(super::screen_watch::ENV_SCREEN_WATCH)", "std::env::var(ENV_SCREEN_WATCH)"]),
         ("bridge/mod.rs", vec!["std::env::var(crate::launch::win_term::ENV_"]),
         ("launch/wezterm.rs", vec!["std::env::var_os(DIR_ENV)"]),
     ] {
-        let text = std::fs::read_to_string(src.join(file)).unwrap();
+        let text = crate::settings::src_scan::module_source(file);
         for n in needles {
             assert!(!text.contains(n), "{file} 還在直接讀環境變數：{n}");
         }

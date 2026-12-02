@@ -371,7 +371,7 @@ fn 只清更新留下的舊檔_而且只在_wezterm_資料夾這一層() {
 
 #[test]
 fn 守門_脫離啟動的旗標_不繼承控制代碼_不帶_socket_進白名單() {
-    let src = include_str!("../wezterm.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("launch/wezterm.rs").replace("\r\n", "\n");
     let det = &src[src.find("    fn spawn_detached(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {\n        const").unwrap()..];
     assert!(det.contains("BREAKAWAY_FROM_JOB: u32 = 0x0100_0000") && det.contains("NEW_PROCESS_GROUP: u32 = 0x0000_0200"));
     let cp = &src[src.find("fn create_detached(").unwrap()..];

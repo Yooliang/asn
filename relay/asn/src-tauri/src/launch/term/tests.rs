@@ -517,7 +517,7 @@ fn 指令只收自己的編號_不能傳程序編號或通訊路徑() {
     assert!(!send_fn.contains("flatten_line"), "不在這裡放寬或複製壓行");
     let req = src.split("struct TermAnswerReq").nth(1).unwrap().split('}').next().unwrap();
     assert!(!req.contains("choice") && !req.contains("keys") && !req.contains("ansi"), "不收原始按鍵或選擇字串：{req}");
-    let wz = include_str!("../wezterm.rs");
+    let wz = crate::settings::src_scan::module_source("launch/wezterm.rs");
     let bytes_fn = wz.split("pub fn send_bytes(").nth(1).expect("有專用按鍵路徑").split("fn send_raw").next().unwrap();
     assert!(!bytes_fn.contains("flatten_line"), "方向鍵路徑不得壓行");
     let line_fn = wz.split("pub fn send_line(").nth(1).unwrap().split("pub fn send_enter").next().unwrap();
