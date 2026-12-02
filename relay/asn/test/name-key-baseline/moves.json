@@ -940,6 +940,18 @@
    "to": "relay/asn/src-tauri/src/bridge/worker/events.rs",
    "reason": "#2479 清債：bridge/worker.rs 按職責切成 worker/ 底下 prompts、events 兩個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm_fetch.rs",
+   "to": "relay/asn/src-tauri/src/launch/wezterm_fetch/disk_tmp.rs",
+   "reason": "#2479 清債：launch/wezterm_fetch.rs 切成 wezterm_fetch/ 底下 disk_tmp、fail_state 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm_fetch.rs",
+   "to": "relay/asn/src-tauri/src/launch/wezterm_fetch/fail_state.rs",
+   "reason": "#2479 清債：launch/wezterm_fetch.rs 切成 wezterm_fetch/ 底下 disk_tmp、fail_state 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

@@ -147,116 +147,6 @@ pub(crate) fn allowed_redirect_host(host: &str) -> bool {
     ["github.com", "githubusercontent.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
 }
 
-// ---------- 磁碟空間 ----------
-
-/// statvfs 的結果 → 可用位元組（非 root 可用的區塊數 × 區塊大小）
-pub(crate) fn avail_bytes(frsize: u64, bsize: u64, bavail: u64) -> u64 {
-    let unit = if frsize > 0 { frsize } else { bsize };
-    bavail.saturating_mul(unit)
-}
-
-/// x86_64 Linux 的 `struct statvfs`（glibc 的 <bits/statvfs.h>、musl 的 <sys/statvfs.h> 欄位順序與大小相同，共 112 位元組）。
-/// 前 11 個欄位都是 unsigned long／fsblkcnt_t／fsfilcnt_t＝8 位元組；最後 24 位元組是保留位（glibc 是 int __f_spare[6]，
-/// musl 是 unsigned f_type + int __reserved[5]），這裡一律當 6 個 int 的保留位
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-#[repr(C)]
-struct StatVfs {
-    f_bsize: u64,
-    f_frsize: u64,
-    f_blocks: u64,
-    f_bfree: u64,
-    f_bavail: u64,
-    f_files: u64,
-    f_ffree: u64,
-    f_favail: u64,
-    f_fsid: u64,
-    f_flag: u64,
-    f_namemax: u64,
-    f_spare: [i32; 6],
-}
-
-/// 該資料夾所在檔案系統的可用位元組；查不到回 None。直接呼叫 libc 的 `statvfs`（和 wezterm.rs 呼叫 setsid 同樣的寫法，
-/// 不新增相依、不跑外部指令）。只在 x86_64 Linux 做，其他平台回 None（呼叫端照放行處理）
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn free_bytes(dir: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    extern "C" {
-        fn statvfs(path: *const std::os::raw::c_char, buf: *mut StatVfs) -> i32;
-    }
-    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
-    // SAFETY: path 是以 NUL 結尾的 C 字串；全部欄位都是整數，全 0 是合法值；statvfs 只寫進這個大小正確的結構
-    let mut v: StatVfs = unsafe { std::mem::zeroed() };
-    let rc = unsafe { statvfs(path.as_ptr(), &mut v) };
-    (rc == 0).then(|| avail_bytes(v.f_frsize, v.f_bsize, v.f_bavail))
-}
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-fn free_bytes(_dir: &Path) -> Option<u64> {
-    None
-}
-
-/// 查不到就放行（真的不夠時，寫檔失敗會清掉暫存）；查得到而不夠就在下載前擋下
-pub(crate) fn check_space(free: Option<u64>, need: u64) -> Result<(), String> {
-    match free {
-        Some(f) if f < need => Err(format!("磁碟空間不夠：取得終端程式需要約 {} MB，這個位置只剩約 {} MB，請清出空間後再試", need.div_ceil(MIB), f / MIB)),
-        _ => Ok(()),
-    }
-}
-
-// ---------- 暫存資料夾 ----------
-
-/// 離開時（成功、失敗、提早 return 都一樣）整個刪掉
-struct TmpDir(PathBuf);
-impl Drop for TmpDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn make_tmp(root: &Path) -> Result<TmpDir, String> {
-    std::fs::create_dir_all(root).map_err(|e| format!("建立資料夾失敗：{e}"))?;
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let path = root.join(format!(".tmp-{}-{nanos}", std::process::id()));
-    std::fs::create_dir(&path).map_err(|e| format!("建立暫存資料夾失敗：{e}"))?;
-    let guard = TmpDir(path);
-    set_private(&guard.0)?;
-    Ok(guard)
-}
-
-#[cfg(unix)]
-fn set_private(p: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o700)).map_err(|e| format!("設定暫存資料夾權限失敗：{e}"))
-}
-#[cfg(not(unix))]
-fn set_private(_p: &Path) -> Result<(), String> {
-    Ok(())
-}
-
-#[cfg(unix)]
-fn set_exec(p: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).map_err(|e| format!("設定執行權限失敗：{e}"))
-}
-#[cfg(not(unix))]
-fn set_exec(_p: &Path) -> Result<(), String> {
-    Ok(())
-}
-
-/// 上次當掉留下超過一小時的暫存資料夾，順手清掉
-fn clean_stale(root: &Path) {
-    let Ok(rd) = std::fs::read_dir(root) else { return };
-    for e in rd.flatten() {
-        let name = e.file_name();
-        if !name.to_string_lossy().starts_with(".tmp-") {
-            continue;
-        }
-        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > Duration::from_secs(3600));
-        if old {
-            let _ = std::fs::remove_dir_all(e.path());
-        }
-    }
-}
-
 // ---------- 核對、解壓、取出 ----------
 
 fn sha256_file(p: &Path) -> Result<String, String> {
@@ -449,120 +339,6 @@ pub(crate) fn run_version_check(dir: &Path) -> CheckResult {
         }
     }
     Ok(())
-}
-
-// ---------- 失敗的分類與紀錄 ----------
-
-/// 取得失敗的原因分類。畫面上每一類各有一句給使用者看的話（ui/lib/term-server-setting.mjs）；
-/// 網址、雜湊、錯誤碼等細節只進 log（`FetchError::detail`），不出現在畫面上
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FailKind {
-    /// 連不上、逾時、伺服器回錯
-    Network,
-    /// 磁碟空間不夠、寫不進去
-    Disk,
-    /// 下載的檔案大小或雜湊不符、解不開、內容不是預期的
-    Mismatch,
-    /// 這台 Linux（或處理器）還沒有支援自動取得
-    Unsupported,
-    /// 取得了，但在這台電腦跑不起來（例如缺系統函式庫）
-    Unrunnable,
-    /// 其他
-    Other,
-}
-
-impl FailKind {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            FailKind::Network => "network",
-            FailKind::Disk => "disk",
-            FailKind::Mismatch => "mismatch",
-            FailKind::Unsupported => "unsupported",
-            FailKind::Unrunnable => "unrunnable",
-            FailKind::Other => "other",
-        }
-    }
-    pub(crate) fn parse(s: &str) -> FailKind {
-        match s {
-            "network" => FailKind::Network,
-            "disk" => FailKind::Disk,
-            "mismatch" => FailKind::Mismatch,
-            "unsupported" => FailKind::Unsupported,
-            "unrunnable" => FailKind::Unrunnable,
-            _ => FailKind::Other,
-        }
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct FetchError {
-    pub kind: FailKind,
-    /// 給 log 看的細節（可以有網址、路徑）；不顯示在畫面上
-    pub detail: String,
-    /// 因為退避期間而沒有去取（沒有連網、也不記新的失敗）
-    pub skipped: bool,
-    /// 跑不起來時缺的系統函式庫名（已過濾，短）；會記進失敗紀錄、顯示在設定頁
-    pub lib: Option<String>,
-}
-
-impl FetchError {
-    fn new(kind: FailKind, detail: impl Into<String>) -> Self {
-        FetchError { kind, detail: detail.into(), skipped: false, lib: None }
-    }
-}
-
-impl std::fmt::Display for FetchError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.detail)
-    }
-}
-
-const STATE_FILE: &str = "fetch-state.json";
-/// 同一次失敗之後，這麼久之內不自動重下；本人按「重試」才忽略
-pub(crate) const BACKOFF_MS: u64 = 24 * 3600 * 1000;
-
-#[derive(Debug, Serialize, Deserialize)]
-struct FailRecord {
-    kind: String,
-    at_ms: u64,
-    /// 缺少的系統函式庫名（只有「跑不起來」才有）；舊版的紀錄沒有這欄
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    lib: Option<String>,
-}
-
-fn read_fail(root: &Path) -> Option<(FailKind, u64)> {
-    let text = std::fs::read_to_string(root.join(STATE_FILE)).ok()?;
-    let r: FailRecord = serde_json::from_str(&text).ok()?;
-    Some((FailKind::parse(&r.kind), r.at_ms))
-}
-
-/// 紀錄裡的缺少函式庫名（讀出來也再過濾一次，檔案被改壞也不會把怪字帶到畫面）
-fn read_fail_lib(root: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(root.join(STATE_FILE)).ok()?;
-    let r: FailRecord = serde_json::from_str(&text).ok()?;
-    r.lib.as_deref().and_then(sanitize_lib_name)
-}
-
-fn write_fail(root: &Path, kind: FailKind, now_ms: u64) {
-    write_fail_with(root, kind, now_ms, None);
-}
-
-/// 先寫暫存檔再改名，讀的人不會讀到寫一半的
-fn write_fail_with(root: &Path, kind: FailKind, now_ms: u64, lib: Option<&str>) {
-    let rec = FailRecord { kind: kind.as_str().to_string(), at_ms: now_ms, lib: lib.and_then(sanitize_lib_name) };
-    let Ok(text) = serde_json::to_string(&rec) else { return };
-    // 下載失敗的退避紀錄：純狀態
-    let _ = crate::settings::atomic::write(&root.join(STATE_FILE), text.as_bytes(), crate::settings::atomic::STATE);
-}
-
-fn clear_fail(root: &Path) {
-    let _ = std::fs::remove_file(root.join(STATE_FILE));
-}
-
-/// 上次失敗到現在還在退避期間嗎（時鐘被調過、紀錄在很久以後的未來，也當作過期）
-pub(crate) fn backoff_active(at_ms: u64, now_ms: u64) -> bool {
-    let diff = if now_ms >= at_ms { now_ms - at_ms } else { at_ms - now_ms };
-    diff < BACKOFF_MS
 }
 
 // ---------- 安裝 ----------
@@ -824,3 +600,26 @@ pub(crate) fn spawn_background(force: bool) {
 
 #[cfg(test)]
 mod tests;
+
+mod disk_tmp;
+mod fail_state;
+#[allow(unused_imports)]
+use self::disk_tmp::{TmpDir, clean_stale, make_tmp};
+#[allow(unused_imports)]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+use self::disk_tmp::{StatVfs, free_bytes};
+#[allow(unused_imports)]
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+use self::disk_tmp::{free_bytes};
+#[allow(unused_imports)]
+#[cfg(not(unix))]
+use self::disk_tmp::{set_exec, set_private};
+#[allow(unused_imports)]
+#[cfg(unix)]
+use self::disk_tmp::{set_exec, set_private};
+#[allow(unused_imports)]
+pub(crate) use self::disk_tmp::{avail_bytes, check_space};
+#[allow(unused_imports)]
+use self::fail_state::{FailRecord, STATE_FILE, clear_fail, read_fail, read_fail_lib, write_fail, write_fail_with};
+#[allow(unused_imports)]
+pub(crate) use self::fail_state::{BACKOFF_MS, FailKind, FetchError, backoff_active};
