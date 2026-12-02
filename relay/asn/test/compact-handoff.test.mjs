@@ -119,7 +119,7 @@ test('設定頁：開關與次數放在「電腦重開後自動接回夥伴」�
 })
 
 test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開、次數 3）', () => {
-  const list = read('ui/list.js'), lib = srcModule('lib.rs'), mod = read('src-tauri/src/bridge/mod.rs')
+  const list = read('ui/list.js'), lib = srcModule('lib.rs'), mod = srcModule('bridge/mod.rs')
   assert.match(list, /case 'bridge-compact': await setBridgeCompact\(value === true, bridge\.compactN\)/)
   assert.match(list, /case 'bridge-compact-n': await setBridgeCompact\(bridge\.compactHandoff, value\)/)
   assert.match(list, /case 'tm-handover': await taskMgr\.handover\(/)

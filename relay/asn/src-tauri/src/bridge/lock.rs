@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn 守門_拿鎖與結束舊橋都走_holder_alive() {
-        let src = include_str!("mod.rs").replace("\r\n", "\n");
+        let src = crate::settings::src_scan::module_source("bridge/mod.rs").replace("\r\n", "\n");
         for call in ["BridgeLock::acquire(", "handoff::legacy_status(", "handoff::takeover(", "lock::foreign_holder("] {
             let hits: Vec<&str> = src.lines().filter(|l| l.contains(call)).collect();
             assert!(!hits.is_empty(), "找不到 {call}");

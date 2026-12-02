@@ -6,7 +6,6 @@
     "src-tauri/src/auth/tests.rs": 918,
     "src-tauri/src/bridge/engines/partner_queue/tests.rs": 1528,
     "src-tauri/src/bridge/launcher.rs": 803,
-    "src-tauri/src/bridge/mod.rs": 878,
     "src-tauri/src/bridge/partner_ops/tests.rs": 3814,
     "src-tauri/src/bridge/tests.rs": 3687,
     "src-tauri/src/bridge/tests/engines_it.rs": 2895,

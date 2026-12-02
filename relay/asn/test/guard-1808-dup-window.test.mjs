@@ -52,7 +52,7 @@ test('#1636 守門：還沒進到對話（等本人按確認）的夥伴也占�
 })
 
 test('#1674 守門：等確認的名字只進 verify 撞名檢查，不混進「開好了沒」的名單；撞名檢查不看 30 秒門檻', () => {
-  const bridge = src('bridge/mod.rs')
+  const bridge = srcModule('bridge/mod.rs')
   const closure = bridge.split('let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {')[1].split('});')[0]
   assert.doesNotMatch(closure, /awaiting/, 'names 閉包不能帶等確認的名字')
   const a = prod(src('launch/awaiting.rs'))

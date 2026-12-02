@@ -44,7 +44,7 @@ test('#1305 #1703 唯一還在的確認框：同時只開一個，但位子由 D
 })
 
 test('#1649 #1745 開關是唯一關卡：預設開、舊後端沒有欄位也當開著；舊的「不用每次問」設定直接忽略', () => {
-  const bridge = read(path.join(root, 'src-tauri/src/bridge/mod.rs'))
+  const bridge = srcModule('bridge/mod.rs')
   assert.match(bridge, /remote_input: !s\.remote_input_off/, '存的是「關」，沒有檔案或沒有欄位就是開')
   const list = read(path.join(root, 'ui/list.js'))
   assert.match(list, /remoteInput: true/, '畫面預設開')

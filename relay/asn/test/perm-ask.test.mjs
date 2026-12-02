@@ -99,7 +99,7 @@ test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', ()
 })
 
 test('設定：獨立開關，預設開；說明要講內容會經後台', () => {
-  const panel = read('../ui/lib/settings-panel.mjs'), list = read('../ui/list.js'), mod = read('../src-tauri/src/bridge/mod.rs'), lib = srcModule('lib.rs')
+  const panel = read('../ui/lib/settings-panel.mjs'), list = read('../ui/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
   assert.match(panel, /act\('bridge-perm-phone', \$event\.target\.checked\)/)
   assert.match(list, /permPhone: s\.perm_phone !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
   assert.match(list, /case 'bridge-perm-phone': await setBridgePermPhone\(value === true\)/)

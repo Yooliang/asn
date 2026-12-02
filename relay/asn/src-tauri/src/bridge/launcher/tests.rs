@@ -1,7 +1,7 @@
 /// #1636：還沒進到對話的夥伴只算進「撞名」，不能混進給 wait_for_window 判斷「開好了沒」的名單
 #[test]
 fn 等確認的名字只進撞名檢查_不混進開好了沒的名單() {
-    let bridge = include_str!("../mod.rs");
+    let bridge = crate::settings::src_scan::module_source("bridge/mod.rs");
     let closure = bridge.split("let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {").nth(1).expect("有 names 閉包").split("});").next().unwrap();
     assert!(!closure.contains("awaiting"), "names 閉包不能帶等確認的名字：{closure}");
     let me = include_str!("../launcher.rs");

@@ -670,7 +670,7 @@ fn 簽章_驗得過_內容或公鑰不對就不過() {
 
 #[test]
 fn 守門_入口只有畫面的命令_橋_cli_手機都接不到() {
-    for src in [include_str!("../bridge/mod.rs"), include_str!("../bridge/launcher.rs"), include_str!("../cli/mod.rs")] {
+    for src in [crate::settings::src_scan::module_source("bridge/mod.rs"), include_str!("../bridge/launcher.rs"), include_str!("../cli/mod.rs")] {
         assert!(!src.contains("device_id::"), "不能從這裡碰設備金鑰");
     }
     // 手機只有「認得的電腦」三個命令碰得到（列表、確認、忘記），其他地方一律不行；那三個命令不碰設備私鑰

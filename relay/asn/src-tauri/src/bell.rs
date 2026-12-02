@@ -434,7 +434,7 @@ mod tests {
         // 主程式（lib.rs）走 ring_actions；只管收信的三處走 wakes_mail。新增 bell::run 呼叫者要在這裡登記
         let src = |s: &str| s.replace("\r\n", "\n");
         let files = [
-            ("bridge/mod.rs", src(include_str!("bridge/mod.rs"))),
+            ("bridge/mod.rs", src(crate::settings::src_scan::module_source("bridge/mod.rs"))),
             ("cli/recv.rs", src(include_str!("cli/recv.rs"))),
             ("inbox_mode.rs", src(include_str!("inbox_mode.rs"))),
         ];

@@ -7,7 +7,7 @@ import { normalizeView } from '../ui/lib/known-peers.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = read('../ui/lib/settings-panel.mjs'), list = read('../ui/list.js'), bridgeRs = read('../src-tauri/src/bridge/mod.rs'), lib = srcModule('lib.rs')
+const panel = read('../ui/lib/settings-panel.mjs'), list = read('../ui/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
 
 
 test('設定頁：有「允許遠端在這台打字」勾選，說明寫清楚紅條與關掉的效果，沒有內部名詞', () => {

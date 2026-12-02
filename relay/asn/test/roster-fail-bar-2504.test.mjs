@@ -109,7 +109,7 @@ test('接線：Rust 端有指令、已註冊，Status 帶 roster_fail／roster_r
   const lib = srcModule('lib.rs')
   assert.match(lib, /fn bridge_retry_roster\(m: State<'_, bridge::Manager>\)/)
   assert.match(lib, /bridge_retry_term_fetch, startup_info, bridge_retry_roster,/)
-  const mod = read('src-tauri/src/bridge/mod.rs')
+  const mod = srcModule('bridge/mod.rs')
   assert.match(mod, /pub roster_fail: bool/)
   assert.match(mod, /pub roster_retrying: bool/)
   const core = read('src-tauri/src/bridge/core/roster_notice.rs')

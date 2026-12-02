@@ -329,7 +329,7 @@ mod tests {
             (crate::settings::src_scan::module_source("acct_remote.rs"), "crate::write_atomic(&prefs_path("),
             (include_str!("../agent_setup/switch.rs"), "crate::write_atomic("),
             (include_str!("../account.rs"), "crate::write_atomic("),
-            (include_str!("../bridge/mod.rs"), "crate::write_atomic(&settings_path("),
+            (crate::settings::src_scan::module_source("bridge/mod.rs"), "crate::write_atomic(&settings_path("),
             (include_str!("../bridge/engines/partner_queue.rs"), "crate::write_atomic(file, &json!("),
             (crate::settings::src_scan::module_source("bridge/core.rs"), "crate::write_atomic("),
             (crate::settings::src_scan::module_source("bridge/core.rs"), "pending::save_atomic("),
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn 收發室設定與啟動偏好的正式碼不准自己寫檔() {
         for (name, src) in [
-            ("bridge/mod.rs", include_str!("../bridge/mod.rs")),
+            ("bridge/mod.rs", crate::settings::src_scan::module_source("bridge/mod.rs")),
             ("launch/prefs.rs", include_str!("../launch/prefs.rs")),
             ("launch/cwds.rs", include_str!("../launch/cwds.rs")),
         ] {

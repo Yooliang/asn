@@ -77,7 +77,7 @@ test('接線：指令在清單裡、樞紐會分派、前端只呼叫存檔的�
 })
 
 test('守門：改設定只存檔，不動執行中的終端服務（已開著的夥伴不被搬動或關掉）', () => {
-  const rust = fs.readFileSync(new URL('../src-tauri/src/bridge/mod.rs', import.meta.url), 'utf8')
+  const rust = srcModule('bridge/mod.rs')
   const f = rust.split('pub fn set_term_server(')[1].split('pub fn set_unaddressed_to')[0]
   assert.ok(f.includes('update_settings(') && f.includes('term_server_locked()'), '存檔，而且被固定時拒絕')
   // 只擋明確的服務操作；讀 win_term 的「被固定」旗標是必要的（所以不能擋 term::）
@@ -107,7 +107,7 @@ test('背景還有夥伴：關著、重開過、服務裡還有人，要明說�
 test('守門：背景夥伴人數真的有人去查、真的帶進狀態、畫面真的用它（否則提示永遠不出現，其他測試還是綠）', () => {
   const rust = srcModule('lib.rs')
   assert.ok(rust.includes('launch::term::start_background_partner_watch(terms.clone())'), '啟動時要開背景查詢')
-  const bridge = fs.readFileSync(new URL('../src-tauri/src/bridge/mod.rs', import.meta.url), 'utf8')
+  const bridge = srcModule('bridge/mod.rs')
   assert.ok(bridge.includes('term_server_background: crate::launch::term::background_partners_cached()'), 'Status 要帶出人數')
   const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
   assert.ok(list.includes('termServerBackground: Number.isInteger(s.term_server_background)'), '前端要收這個欄位')
@@ -179,7 +179,7 @@ test('接線：重試指令在清單裡、樞紐會分派、後端命令有註�
   const rust = srcModule('lib.rs')
   const cmd = rust.split('fn bridge_retry_term_fetch(')[1].split('}')[0]
   assert.ok(cmd.includes('retry_term_fetch()') && !/set_use_mux|kill_tree|stop\(/.test(cmd), '命令只在背景重新取得，不碰執行中的終端服務')
-  const mod = fs.readFileSync(new URL('../src-tauri/src/bridge/mod.rs', import.meta.url), 'utf8')
+  const mod = srcModule('bridge/mod.rs')
   assert.ok(mod.includes('pub term_fetch: String') && mod.includes('pub term_fetch_kind: String'))
 })
 
@@ -215,7 +215,7 @@ test('接線：細節欄位從後端讀進畫面、帶進設定頁快照；後�
   const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
   assert.ok(list.includes("termFetchDetail: typeof s.term_fetch_detail === 'string'"))
   assert.ok(list.includes('termFetchDetail: bridge.termFetchDetail'))
-  const mod = fs.readFileSync(new URL('../src-tauri/src/bridge/mod.rs', import.meta.url), 'utf8')
+  const mod = srcModule('bridge/mod.rs')
   assert.ok(mod.includes('pub term_fetch_detail: String') && mod.includes('term_fetch_detail: fetch.detail.clone()'))
 })
 
@@ -241,7 +241,7 @@ test('啟動方式會讓夥伴跟著 ASN 一起關閉時：設定頁用人話說
   assert.equal(termServerWhyLine({ termServer: true, termServerWhy: '' }), '')
   assert.ok(!(await render({ ...base(), bridge: bridge({ termServer: false, termServerWhy: takes }) })).includes(takes), '自己關了開關就不講')
   // 接線
-  const brs = fs.readFileSync(new URL('../src-tauri/src/bridge/mod.rs', import.meta.url), 'utf8')
+  const brs = srcModule('bridge/mod.rs')
   assert.ok(brs.includes('term_server_why: crate::launch::term::mux_off_reason()'))
   const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
   assert.ok(js.includes("termServerWhy: typeof s.term_server_why === 'string' ? s.term_server_why : ''") && js.includes('termServerWhy: bridge.termServerWhy'))

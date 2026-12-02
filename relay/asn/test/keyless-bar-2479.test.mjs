@@ -163,7 +163,7 @@ test('_2479_c2_只有電腦版掛橫幅_指令有登記且不帶參數', () => {
   const lib = srcModule('lib.rs')
   assert.match(lib, /fn bridge_remove_keyless\(m: State<'_, bridge::Manager>\) -> Result<bridge::Status, String>/)
   assert.match(lib, /bridge_retry_partner_sync, bridge_remove_keyless, /)
-  const mod = read('src-tauri/src/bridge/mod.rs')
+  const mod = srcModule('bridge/mod.rs')
   for (const field of ['pub keyless: engines::KeylessList', 'pub keyless_removing: bool', 'pub keyless_remove_fail: bool']) assert.ok(mod.includes(field), field)
 })
 
