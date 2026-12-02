@@ -60,11 +60,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let m = self.mux_handle(&dir, BTreeMap::new())?;
         // 設定檔是起 mux 時寫的；被刪了或是舊版寫的（沒有 no_serve_automatically）就補成現在的內容，
         // 不然 GUI 會讀到預設設定、找不到 asn 這個連線，或在 mux 掛掉時自己起一個
-        if std::fs::read_to_string(&m.paths.config).ok().as_deref() != Some(super::super::mux::config_text(&m.paths.sock).as_str()) {
-            std::fs::write(&m.paths.config, super::super::mux::config_text(&m.paths.sock)).map_err(|e| format!("寫入終端服務設定失敗：{e}"))?;
+        if std::fs::read_to_string(&m.paths.config).ok().as_deref() != Some(super::mux::config_text(&m.paths.sock).as_str()) {
+            std::fs::write(&m.paths.config, super::mux::config_text(&m.paths.sock)).map_err(|e| format!("寫入終端服務設定失敗：{e}"))?;
         }
         let args = view_args(&m.paths.config, &workspace);
-        let env: BTreeMap<String, String> = super::super::config::child_env().into_iter().collect();
+        let env: BTreeMap<String, String> = super::config::child_env().into_iter().collect();
         let pid = self.runner.spawn_clean(dir.gui_path()?, &args, &env).map_err(|e| format!("開不了終端畫面：{e}"))?;
         // 查不到建立時間＝已經結束了（沒辦法確認是同一個，也就不動它）
         let mut at = self.runner.started_ms(pid);
@@ -191,13 +191,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if known.is_empty() {
             return (0, 0);
         }
-        let procs: Vec<super::super::viewer_adopt::GuiProc> = self
+        let procs: Vec<super::viewer_adopt::GuiProc> = self
             .runner
             .gui_procs()
             .into_iter()
-            .filter_map(|(pid, cmdline)| self.runner.started_ms(pid).map(|started_ms| super::super::viewer_adopt::GuiProc { pid, started_ms, cmdline }))
+            .filter_map(|(pid, cmdline)| self.runner.started_ms(pid).map(|started_ms| super::viewer_adopt::GuiProc { pid, started_ms, cmdline }))
             .collect();
-        let plan = super::super::viewer_adopt::plan(&procs, &config, &known, &already);
+        let plan = super::viewer_adopt::plan(&procs, &config, &known, &already);
         // 舊編號、連著已停服務的 ASN 看畫面視窗（#2464）：收掉。名單空時 plan 不會給孤兒；使用者自己的 wezterm 本來就不在 plan 裡
         // 暫時接不回（parked）的夥伴也是名單上的人，它們開著的看畫面視窗不是孤兒；結束前在鎖裡再核一次
         // （這個 workspace 仍不在 sessions＋parked 裡才結束），名單這時剛好接回來也不會誤收

@@ -1,0 +1,269 @@
+//! Core：名單上傳、本機視窗監看、夥伴同步。
+use super::*;
+
+impl Core {
+    // ---- 名單 ----
+    /// 即時監看（每 watch_ms 一次）：只讀本機 sessions 與外掛狀態檔，名字／狀態／說明和上次回報時不同
+    /// （心跳只改 at，不算）且距上次回報已過防抖間隔，就立刻整份回報名單（後台再通知別台設備重拉）。回傳有沒有回報。
+    pub async fn watch_local(&mut self, now: u64) -> bool {
+        // 本機「允許別台看畫面／打字」的開關改了：馬上補報一次，不等下一輪（開關很少動，不套防抖間隔）
+        // 沒報成功（後台不通、名單讀不到）就照退避時間再試（10 秒起、加倍、上限 30 秒），退避期間照一般流程往下走
+        if !roster::flags_due(self.remote_flags(), self.remote_flags_sent) {
+            self.remote_flags_fails = 0;
+        } else if roster::flags_retry_due(now, self.remote_flags_fail_at, self.remote_flags_fails) {
+            self.refresh_roster(now).await;
+            if roster::flags_due(self.remote_flags(), self.remote_flags_sent) {
+                self.remote_flags_fails = self.remote_flags_fails.saturating_add(1);
+                self.remote_flags_fail_at = now;
+                return false;
+            }
+            self.remote_flags_fails = 0;
+            return true;
+        }
+        // #2498 H4c：只讀這一次。指紋與對照表用拿掉收發室的，快照用整份。系統管理員標記只有快照用得到，開關關著不查
+        let Some(all) = self.read_local_round(self.show_effective, now) else {
+            return false;
+        };
+        let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
+        let fp = roster::local_fingerprint(&l);
+        // 本機視窗清單快照每輪換新（不受下面回報名單的防抖限制），對照表同一輪重算
+        self.refresh_local_snapshot(&l, all);
+        if !roster::push_due(&fp, self.roster_fp.as_deref(), now, self.roster_at, self.cfg.watch_gap_ms) {
+            return false;
+        }
+        self.refresh_roster(now).await;
+        true
+    }
+
+    /// 本機兩個開關的現值（讀 bridge.json）；沒有資料夾（測試、只有引擎模式）＝None，名單就不帶這兩個欄位
+    pub(super) fn remote_flags(&self) -> Option<(bool, bool)> {
+        self.cfg.data_dir.as_ref().map(|d| roster::remote_flags(&super::read_settings(d)))
+    }
+
+    pub async fn refresh_roster(&mut self, now: u64) {
+        self.now = now;
+        let all = self.read_local_round(true, now);
+        let engine_ok = self.engines.as_ref().map(|e| e.has_result()).unwrap_or(false);
+        // Claude 讀不到、其他引擎也還沒有任何結果：名單不動（和以前一樣）
+        if all.is_none() && !engine_ok && self.cfg.respond.is_none() {
+            return;
+        }
+        if let Some(all) = all {
+            let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
+            let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
+            roster::cleanup_mod_status(&self.cfg.status_dir, &live, now);
+            roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, now);
+            self.roster_fp = Some(roster::local_fingerprint(&l));
+            self.roster_at = now;
+            self.claude_roster = l;
+            // #2498 3b-1：先重算名字對照表，後面的改名通知、送達都用得到這一輪的對照
+            self.refresh_name_map(all);
+            // #2475：正本（sessions 檔）這一輪讀到了：跟上一輪比對同一個視窗的名字，改名了就把副本一起對齊
+            // （讀不到的那一輪不會走到這裡，副本不動）
+            self.sync_renames(now).await;
+        }
+        let mut list = self.display_claude_roster();
+        if let Some(e) = &self.engines {
+            list.extend(e.windows().into_iter().filter(|w| w.name != self.cfg.mailbox_name));
+        }
+        // 本人接進收發室的視窗（只能自己收信）：登記還有效（程序在、建立時間對得上）才列；和既有視窗同名的不列
+        let created = self.created.clone();
+        for e in crate::self_windows::live(&self.self_pull_dir(), &|p| created(p)) {
+            if !list.iter().any(|w| same_name(&w.name, &e.name)) {
+                list.push(Window::self_pull(&e, now));
+            }
+        }
+        // 自動回信：worker 自己當一個可收信的視窗（同名的別的視窗讓位，一個名字只能對應一個收件者）
+        if let Some(me) = self.cfg.respond.clone() {
+            list.retain(|w| w.name != me);
+            let st = self.respond_status();
+            let mut own = Window::claude(&me, Some(st.into()), "", 0, now, None);
+            own.worker_id = Some(partner_round::RESPOND_WORKER_ID.into());
+            list.insert(0, own);
+            self.respond_sent = st.to_string();
+            self.roster_at = now;
+        }
+        if self.cfg.wait_alert {
+            roster::mark_unknown_status(&mut list);
+        }
+        let asn = self.cfg.report_asn_window.then(|| self.relay.window_name());
+        // 視窗開著、卡在第一次確認畫面還沒進到對話的夥伴：和名單一起交給目錄認人，下面也列成「僅顯示」條目
+        let (awaiting_src, awaiting_now) = (self.awaiting_src.clone(), now);
+        let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
+        let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
+        self.roster = list;
+        self.note_terms(&awaiting, &awaiting_ids, now).await;
+        self.flush_window_tells();
+        self.persist();
+        // 收件人照代號認：目錄存檔還沒讀成、名單上沒有代號的時候，信與群組訊息先留著（不退回、不 ack）
+        self.roster_ok = self.roster.iter().all(|w| w.partner_id.is_some());
+        self.note_known_windows(now);
+        // 摘要要讀設定檔、偵測 CLI（會開外部程序），放到背景執行緒，不卡住收信的主迴圈
+        let (launcher, closed_reason) = match self.launcher.clone() {
+            Some(l) => tokio::task::spawn_blocking(move || (l.summary(), l.closed_reason())).await.unwrap_or((Value::Null, None)),
+            None => (Value::Null, None),
+        };
+        // 本機執行中的代理（claude -p／pi／codex／gemini…）：僅顯示、不可收信；讀程序放背景執行緒，開關見 procscan::enabled
+        // 已登記成可收信視窗的 pi（擴充登記的 pid）不再重複列成僅顯示條目
+        // 本人接進收發室的視窗也一樣：同一個程序不再列成僅顯示條目
+        // Linux 偵測不看參數、互動式 claude 也會列出（#893）：已在名單上的視窗（有 pid 的）一律排除，免得同一個程序出現兩次
+        let registered = super::procscan::registered_pids(&self.roster);
+        // 主控台視窗表一輪只列一次（EnumWindows，不接上別人的主控台），名單裡所有有視窗的條目共用
+        let (mut procs, snap) = tokio::task::spawn_blocking(move || (super::procscan::scan_system_excluding(&registered), crate::launch::console::window_snapshot())).await.unwrap_or_default();
+        roster::apply_hidden(&mut self.roster, &snap);
+        // 等本人按確認的列成「僅顯示」條目（不新增狀態值，舊版畫面照舊當灰點）；同一個程序不再列成別的掃描條目
+        procs.retain(|p| !awaiting.iter().any(|a| a.pids.contains(&p.pid)));
+        procs.extend(awaiting.iter().enumerate().map(|(i, a)| super::procscan::ProcAgent { partner_id: awaiting_ids.get(i).cloned(), ..crate::launch::awaiting::proc_agent(a) }));
+        let pi_loaded = self.engines.as_ref().is_some_and(|e| e.has("pi"));
+        for p in procs.iter_mut() {
+            p.hidden = roster::hidden_of(&snap, p.pid);
+            // 前景（互動）pi 沒登記成可收信視窗：說明原因，不要看起來像一般自己開的程式（#467）。-p 等背景單次執行本來就不登記
+            // Linux 不判斷前景／背景（place_unknown）：保留「偵測到，未接管」與啟動時間，不覆蓋成前景 pi 的說明
+            if p.engine == "pi" && !p.background && !p.place_unknown {
+                p.detail = Some(super::engines::pi_unregistered_detail(pi_loaded).to_string());
+            }
+        }
+        // 在忙也算活躍（E4）：這一輪忙碌的視窗記成現在；名單上沒有的名字不保留
+        self.active = roster::active_marks(&self.active, &self.roster, now);
+        // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
+        let withheld = self.roster_withheld();
+        let upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
+        let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &upload, &self.active);
+        // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
+        let mut body = roster::with_legacy_env(body, (self.legacy_src)());
+        // 平台與「不開放遠端開新視窗」的原因：兩鍵一起送（後台每次整列覆寫）；開放時原因送 null 才會清掉舊值。launcher 欄維持 null 的語意不變
+        body["platform"] = json!(crate::relay::platform_name());
+        body["launch_closed_reason"] = json!(closed_reason);
+        // 本機「允許別台看畫面／在這台打字」的開關，只是給後台與網頁的提示（讓網頁少打擾手機一次），**不是權威**：
+        // 別台真的要看或打字時，這台在握手時仍會自己再查一次本機設定（input_off 等），後台記的值被誰改都不影響結果。
+        // 舊版不帶這兩個欄位＝後台記「不知道」，網頁照常發出要求
+        let flags = self.remote_flags();
+        if let Some((view, input)) = flags {
+            body["remote_view"] = json!(view);
+            body["remote_input"] = json!(input);
+        }
+        // 這台電腦的 Claude 外掛狀態：啟動檢查完與狀態變化時才附（舊後台會丟掉這個欄位，不壞）
+        let due = roster::mod_report_due((self.mod_src)(), self.mod_sent.as_ref(), now);
+        if let Some(m) = &due {
+            body["mod"] = m.clone();
+        }
+        // 收發室 worker 額度用完而暫停收信到什麼時候（毫秒；null＝沒有）：值有變才附，給後台的收信監控抑制通知用
+        // 後台在暫停開始時寄通知給擁有者（扣住筆數由這裡帶，設備名由後台讀；超過上限的旗標每次額度用完只帶一次）
+        let hold = self.inbox_hold_until();
+        let cap_due = self.hold_cap_due();
+        let hold_due = self.hold_sent != Some(hold) || cap_due;
+        if hold_due {
+            body["inbox_hold_until"] = json!(hold);
+            if hold.is_some() {
+                body["inbox_hold_count"] = json!(self.quota_held_total());
+            }
+            // 扣信種類（登入失效 auth／額度 quota）：跟著暫停值一起附，暫停開始那一包後台才寄得出對的通知；沒暫停不帶
+            if let Some(k) = self.inbox_hold_kind() {
+                body["inbox_hold_kind"] = json!(k);
+            }
+            if cap_due {
+                body["inbox_hold_capped"] = json!(true);
+            }
+        }
+        // 名字不在這裡判斷（全部照傳，後台才知道有東西被丟）；被丟的名字由回應的 dropped 通知。這裡只記 status／cwd_label 被截斷
+        self.note_roster_clips();
+        match self.relay.api("roster", Some(body)).await {
+            Ok(resp) => {
+                self.roster_warned = false;
+                self.note_roster_post(true, now);
+                self.note_roster_dropped(&resp);
+                if flags.is_some() {
+                    self.remote_flags_sent = flags;
+                }
+                if hold_due {
+                    self.hold_sent = Some(hold);
+                    self.cap_sent = if hold.is_none() { false } else { self.cap_sent || cap_due };
+                }
+                if let Some(m) = due {
+                    self.mod_sent = Some((m.to_string(), now));
+                }
+            }
+            Err(e) => {
+                if !self.roster_warned {
+                    self.log.line(&format!("roster post failed: {e} (will keep trying quietly)"));
+                    self.roster_warned = true;
+                }
+                // 不只記一次 log：連續失敗滿 3 分鐘要讓使用者知道（原文已在上面的 log）
+                self.note_roster_post(false, now);
+            }
+        }
+        self.sync_partners(asn.as_deref(), now).await;
+    }
+
+    /// 夥伴同步（#109、#2479）：回報名單上每一位的代號與對話，後台照收；它說併掉或不收的編號套回目錄。
+    /// 後台沒有這個動作（只有 404）就靜默停用、一切照舊；400 與其他失敗只記一次 log，下一輪再試（#2505）。
+    /// 後台只丟名字有問題的那一筆、其餘照收，回應帶 dropped 時記一行 log。
+    pub(super) async fn sync_partners(&mut self, asn: Option<&str>, now: u64) {
+        if self.partner_off {
+            return;
+        }
+        self.note_sync_dups();
+        let own = self.asn_partner_id();
+        match self.relay.api("partner_sync", Some(roster::partner_body(&self.reportable_windows(), asn.map(|n| (n, own.as_ref()))))).await {
+            Ok(v) => {
+                self.partner_warned = false;
+                self.note_partner_ok();
+                self.note_partner_dropped(roster::parse_dropped(&v));
+                self.apply_partner_answer(roster::parse_partner_answer(&v), now);
+            }
+            Err(e) if crate::relay::partner_sync_unsupported(&e) => {
+                self.partner_off = true;
+                self.note_partner_unsupported();
+                self.log.line("partner_sync not supported by backend (carrying on without partner ids)");
+            }
+            Err(e) => {
+                if !self.partner_warned {
+                    self.log.line(&format!("partner_sync failed: {e} (will keep trying quietly)"));
+                    self.partner_warned = true;
+                }
+                // 不只記一次 log：連續失敗滿 30 分鐘再講一次並出畫面橫幅（#2559）
+                self.note_partner_fail(&e, now);
+            }
+        }
+    }
+
+    /// 後台回報有幾個視窗名沒被收下（dropped）：換了一份才記一行 log；沒有就清掉，下次再出現會再記。
+    /// 畫面通知等 #2503 的 roster_notice.rs 合進 main 再接，這裡先不另寫一句話
+    pub(super) fn note_partner_dropped(&mut self, dropped: Vec<String>) {
+        if dropped == self.partner_dropped_told {
+            return;
+        }
+        if !dropped.is_empty() {
+            self.log.line(&format!("partner_sync dropped {} window name(s) the backend would not accept: {:?}", dropped.len(), dropped));
+        }
+        self.partner_dropped_told = dropped;
+    }
+
+    /// 後台遇到同名或同一段對話的視窗會把這一批整個跳過（沒有回應訊號）。送出前先看這份名單有沒有，有就記一行：
+    /// 寫進 bridge.log，桌面版另外寫進 ui.log（和畫面的記錄同一份）。每一組只記一次，重複消失後再出現才會再記
+    pub(super) fn note_sync_dups(&mut self) {
+        let groups = roster::partner_sync_dups(&self.roster);
+        self.sync_dup_told.retain(|k| groups.iter().any(|g| &g.key == k));
+        for g in groups {
+            if !self.sync_dup_told.insert(g.key.clone()) {
+                continue;
+            }
+            let line = format!("[ASN] 名單同步：{}，這一輪後台不會更新", g.what);
+            self.log.line(&line);
+            #[cfg(feature = "gui")]
+            {
+                let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
+            }
+        }
+    }
+
+    /// 測試用：照目前的名單現算「名字 → 代號」
+    #[cfg(test)]
+    pub(in crate::bridge) fn partner_names(&self) -> BTreeMap<String, String> {
+        let mut names = BTreeMap::from_iter(self.roster.iter().filter_map(|w| Some((w.name.clone(), w.partner_id.as_ref()?.to_string()))));
+        if let (true, Some(id)) = (self.cfg.report_asn_window, self.asn_partner_id()) {
+            names.entry(self.relay.window_name()).or_insert_with(|| id.to_string());
+        }
+        names
+    }
+}

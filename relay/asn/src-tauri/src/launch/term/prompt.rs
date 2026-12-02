@@ -114,7 +114,7 @@ pub(super) fn menu_keys(cursor: u32, n: u32) -> Result<Vec<AnswerKey>, String> {
 }
 
 /// 本機提示框的雜湊：顯示的文字，加上只綁不顯示的內容（外來訊息框的整個框內文；其他框沒有，雜湊和以前一樣）
-pub(super) fn prompt_hash(p: &super::super::claude_screen::PromptText) -> String {
+pub(super) fn prompt_hash(p: &super::claude_screen::PromptText) -> String {
     if p.bind.is_empty() {
         crate::term_remote::hash_hex(&p.text)
     } else {

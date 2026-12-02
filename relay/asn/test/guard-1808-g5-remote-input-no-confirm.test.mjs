@@ -49,7 +49,7 @@ test('#1649 #1745 開關是唯一關卡：預設開、舊後端沒有欄位也�
   assert.match(list, /remoteInput: true/, '畫面預設開')
   assert.match(list, /remoteInput: s\.remote_input !== false/, '後端沒回欄位也當開')
   // 舊資料裡 #1289／#1649 的欄位：讀進來不影響任何事
-  const dev = read(path.join(root, 'src-tauri/src/device_id.rs'))
+  const dev = read(path.join(root, 'src-tauri/src/device_id.rs')) + read(path.join(root, 'src-tauri/src/device_id/tests.rs'))
   assert.match(dev, /input_no_ask／input_confirmed／input_always_ask 讀進來直接忽略/)
 })
 

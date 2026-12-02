@@ -29,7 +29,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 不用對照表的 session_id：那只有接續對話時才有，新開的對話是空的
     pub(super) fn watched_partners(&self) -> Vec<(String, String)> {
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().filter(|s| s.kind == super::super::win_term::KIND_CLAUDE).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
+        g.sessions.iter().filter(|s| s.kind == super::win_term::KIND_CLAUDE).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
     }
 
     /// 對照表裡記了夥伴代號的列：（終端編號, 代號）
@@ -52,7 +52,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.verify_window(&snap)?;
         let nonce = {
             let g = self.inner.lock().unwrap();
-            let s = g.sessions.iter().find(|s| s.id == id && s.kind == super::super::win_term::KIND_CLAUDE).ok_or("不是 Claude 夥伴視窗")?;
+            let s = g.sessions.iter().find(|s| s.id == id && s.kind == super::win_term::KIND_CLAUDE).ok_or("不是 Claude 夥伴視窗")?;
             s.exit_nonce.clone()
         };
         let dir = self.dir()?;
@@ -60,7 +60,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if nonce.is_some_and(|n| wezterm::pane_exit_from_screen(&text, &n).is_some()) {
             return Ok(None);
         }
-        let code = super::super::claude_screen::classify(&text).map(|s| super::super::claude_screen::status_code(s.kind));
+        let code = super::claude_screen::classify(&text).map(|s| super::claude_screen::status_code(s.kind));
         Ok(Some((code, text)))
     }
 
@@ -96,27 +96,27 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok((snap, text))
     }
 
-    pub(super) fn permission_checked(&self, name: &str, session_pid: Option<u32>) -> Result<(SessionSnap, super::super::claude_screen::ClaudeScreen, super::super::claude_screen::PromptText), String> {
+    pub(super) fn permission_checked(&self, name: &str, session_pid: Option<u32>) -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String> {
         let (snap, text) = self.partner_screen_checked(name, session_pid)?;
-        use super::super::claude_screen::ClaudeScreenKind as K;
-        let screen = super::super::claude_screen::classify(&text).filter(|s| matches!(s.kind, K::Permission | K::HeldMessage)).ok_or("這個提示已經不在畫面上")?;
+        use super::claude_screen::ClaudeScreenKind as K;
+        let screen = super::claude_screen::classify(&text).filter(|s| matches!(s.kind, K::Permission | K::HeldMessage)).ok_or("這個提示已經不在畫面上")?;
         // 外來訊息只給整理過的摘要，不給畫面原文
-        let prompt = if screen.kind == K::HeldMessage { super::super::claude_screen::phone_text(&text) } else { super::super::claude_screen::permission_text(&text) }.ok_or("這個提示已經不在畫面上")?;
+        let prompt = if screen.kind == K::HeldMessage { super::claude_screen::phone_text(&text) } else { super::claude_screen::permission_text(&text) }.ok_or("這個提示已經不在畫面上")?;
         Ok((snap, screen, prompt))
     }
 
     /// 手機要看的框：權限框或選項框（#853）。其他畫面一律拿不到文字
-    pub(super) fn phone_checked(&self, name: &str, session_pid: Option<u32>) -> Result<(SessionSnap, super::super::claude_screen::ClaudeScreen, super::super::claude_screen::PromptText), String> {
+    pub(super) fn phone_checked(&self, name: &str, session_pid: Option<u32>) -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String> {
         let (snap, text) = self.partner_screen_checked(name, session_pid)?;
-        let screen = super::super::claude_screen::classify(&text).filter(|s| super::super::claude_screen::goes_to_phone(super::super::claude_screen::status_code(s.kind))).ok_or(PROMPT_GONE)?;
-        let prompt = super::super::claude_screen::phone_text(&text).ok_or(PROMPT_GONE)?;
+        let screen = super::claude_screen::classify(&text).filter(|s| super::claude_screen::goes_to_phone(super::claude_screen::status_code(s.kind))).ok_or(PROMPT_GONE)?;
+        let prompt = super::claude_screen::phone_text(&text).ok_or(PROMPT_GONE)?;
         Ok((snap, screen, prompt))
     }
 
     /// 權限詢問的文字，只給本機畫面的命令用（其他畫面、其他代號都拿不到文字）
     pub(super) fn permission_prompt_with(&self, name: &str, session_pid: Option<u32>) -> Result<PermissionPrompt, String> {
         let (snap, screen, p) = self.permission_checked(name, session_pid)?;
-        let kind = if screen.kind == super::super::claude_screen::ClaudeScreenKind::HeldMessage { "held_message" } else { "permission" };
+        let kind = if screen.kind == super::claude_screen::ClaudeScreenKind::HeldMessage { "held_message" } else { "permission" };
         let hash = prompt_hash(&p);
         let (complete, options, risk, choice_hash) = desk_view(&screen, &p, &snap.cwd);
         Ok(PermissionPrompt { name: name.to_string(), hash, text: p.text, complete, kind, options, risk, choice_hash })
@@ -126,7 +126,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 這個數字還在選項裡；不是「拒絕」的選項要看得到完整提示才送。只送一個數字鍵，不帶 Enter
     pub(super) fn permission_choose_with(&self, name: &str, hash: &str, n: u32, session_pid: Option<u32>) -> Result<(), String> {
         let (snap, screen, p) = self.permission_checked(name, session_pid)?;
-        if screen.kind != super::super::claude_screen::ClaudeScreenKind::Permission {
+        if screen.kind != super::claude_screen::ClaudeScreenKind::Permission {
             return Err("這個提示沒有這個選項".into());
         }
         let (complete, options, _, choice_hash) = desk_view(&screen, &p, &snap.cwd);
@@ -162,15 +162,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !(1..=9).contains(&n) || !(offer.options.iter().any(|o| o.n == n) || offer.options_full.iter().any(|o| o.n == n)) {
             return Err("這個提示沒有這個選項".into());
         }
-        if screen.kind == super::super::claude_screen::ClaudeScreenKind::HeldMessage {
+        if screen.kind == super::claude_screen::ClaudeScreenKind::HeldMessage {
             return self.held_send(name, session_pid, &snap, screen.cursor, &want, n);
         }
-        if screen.kind == super::super::claude_screen::ClaudeScreenKind::UsageMenu {
+        if screen.kind == super::claude_screen::ClaudeScreenKind::UsageMenu {
             // 額度選單（#1512）：手機只拿得到「停下來等」「在這裡等」兩項（上面已核對 n 在選項裡），付費類按不到
             let target = screen.options.iter().position(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
             let mut recheck = || -> Result<Option<(usize, String)>, String> {
                 match self.phone_checked(name, session_pid) {
-                    Ok((s2, sc, p2)) if sc.kind == super::super::claude_screen::ClaudeScreenKind::UsageMenu => Ok(Some((sc.cursor, phone_offer(name, &sc, p2, Some(&s2.cwd)).hash))),
+                    Ok((s2, sc, p2)) if sc.kind == super::claude_screen::ClaudeScreenKind::UsageMenu => Ok(Some((sc.cursor, phone_offer(name, &sc, p2, Some(&s2.cwd)).hash))),
                     // 選單不在了（選到了、換成別的畫面）
                     Ok(_) => Ok(None),
                     Err(e) if e == PROMPT_GONE => Ok(None),
@@ -231,7 +231,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn held_send(&self, name: &str, session_pid: Option<u32>, snap: &SessionSnap, cursor: usize, want: &str, n: u32) -> Result<(), String> {
         let mut recheck = || -> Result<(usize, String), String> {
             let (_, s, p) = self.permission_checked(name, session_pid)?;
-            if s.kind != super::super::claude_screen::ClaudeScreenKind::HeldMessage {
+            if s.kind != super::claude_screen::ClaudeScreenKind::HeldMessage {
                 return Err(HELD_CHANGED.into());
             }
             Ok((s.cursor, prompt_hash(&p)))
@@ -292,7 +292,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if allow && !p.complete {
             return Err("提示太長，請到視窗裡確認".into());
         }
-        if screen.kind == super::super::claude_screen::ClaudeScreenKind::HeldMessage {
+        if screen.kind == super::claude_screen::ClaudeScreenKind::HeldMessage {
             return self.held_send(name, session_pid, &snap, screen.cursor, &prompt_hash(&p), if allow { 2 } else { 1 });
         }
         let n = if allow { screen.allow_once } else { screen.deny }.ok_or("這個提示沒有這個選項")?;

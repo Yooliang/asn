@@ -18,8 +18,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
             session_pids: term_ident::default_session_pids(),
-            mux_base: super::super::mux::default_base(),
-            watch_ledger: std::sync::Arc::new(super::super::watch_ledger::WatchLedger::memory()),
+            mux_base: super::mux::default_base(),
+            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
             test_clock_offset: Mutex::new(Duration::ZERO),
@@ -61,8 +61,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
             session_pids: term_ident::default_session_pids(),
-            mux_base: super::super::mux::default_base(),
-            watch_ledger: std::sync::Arc::new(super::super::watch_ledger::WatchLedger::memory()),
+            mux_base: super::mux::default_base(),
+            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
             test_clock_offset: Mutex::new(Duration::ZERO),
@@ -105,8 +105,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
             session_pids: term_ident::default_session_pids(),
-            mux_base: super::super::mux::default_base(),
-            watch_ledger: std::sync::Arc::new(super::super::watch_ledger::WatchLedger::memory()),
+            mux_base: super::mux::default_base(),
+            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
             test_clock_offset: Mutex::new(Duration::ZERO),
@@ -133,11 +133,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 和監看共用的那一本紀錄（#2578 P1a-2）：監看掛同一個，本人結束 ASN 時封存它
-    pub fn watch_ledger(&self) -> std::sync::Arc<super::super::watch_ledger::WatchLedger> {
+    pub fn watch_ledger(&self) -> std::sync::Arc<super::watch_ledger::WatchLedger> {
         self.watch_ledger.clone()
     }
 
-    pub fn set_watch_ledger(&mut self, ledger: std::sync::Arc<super::super::watch_ledger::WatchLedger>) {
+    pub fn set_watch_ledger(&mut self, ledger: std::sync::Arc<super::watch_ledger::WatchLedger>) {
         self.watch_ledger = ledger;
     }
 
@@ -146,7 +146,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if let Some(c) = self.test_launch_config.lock().unwrap().clone() {
             return Ok(c);
         }
-        super::super::config::load_launch_config()
+        super::config::load_launch_config()
     }
 
     /// 開／關 B2b 的 mux 模式。正式只由 live() 依 ASN_TERM_MUX 設一次
@@ -195,7 +195,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     #[cfg(test)]
     pub(super) fn test_tag_rows(&self) {
         for s in self.inner.lock().unwrap().sessions.iter_mut().filter(|s| s.partner_id.is_none()) {
-            s.partner_id = partner_label(&s.id, &s.title).map(|l| super::super::mux_watch::Member::from(l).id);
+            s.partner_id = partner_label(&s.id, &s.title).map(|l| super::mux_watch::Member::from(l).id);
         }
         self.persist().unwrap();
     }

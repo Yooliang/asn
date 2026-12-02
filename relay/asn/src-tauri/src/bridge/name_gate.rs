@@ -413,7 +413,7 @@ mod tests {
         assert!(fn_body("bridge/core/names.rs", "fn member_target(").contains("effective_of_raw("), "member_target 要先換成名單上的名字");
         assert_eq!(counts(&["known.rename(", "move_name_tables("]), expect(&[]), "鍵是夥伴代號：改名不搬列、不搬表");
         let raw_member = counts(&["rooms::member_window("]);
-        let want = expect(&[("bridge/core.rs", 4), ("bridge/core/names.rs", 1), ("bridge/core/quota.rs", 1)]);
+        let want = expect(&[("bridge/core/room_msgs.rs", 4), ("bridge/core/names.rs", 1), ("bridge/core/quota.rs", 1)]);
         assert_eq!(raw_member, want, "直接取群組成員原字串的地方變了：找視窗請改用 member_target；只准變少（剩下的是對後台讀群組的 as_agent）");
     }
 

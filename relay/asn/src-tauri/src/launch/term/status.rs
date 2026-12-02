@@ -125,7 +125,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let text = w.get_text(&snap.window.sock, snap.pane_id, Some(-STATUS_LINES))?;
         // 外來訊息的確認框（#1254）：這個代答入口一律不碰，要本人在專用的提示上處理
-        if super::super::claude_screen::is_held_message(&text) {
+        if super::claude_screen::is_held_message(&text) {
             return Err(HELD_ANSWER_REFUSED.into());
         }
         let Some(seen) = classify_prompt_for(&snap.profile, &text) else {

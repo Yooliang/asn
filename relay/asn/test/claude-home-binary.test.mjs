@@ -3,12 +3,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { readModule } from './helpers/rs-module.mjs'
+import { fileURLToPath } from 'node:url'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const detect = read('src-tauri/src/agent_tools/detect.rs')
 const install = read('src-tauri/src/agent_tools/install.rs')
 const profiles = read('src-tauri/src/launch/profiles.rs')
-const core = read('src-tauri/src/bridge/core.rs')
+const core = readModule(fileURLToPath(new URL('../src-tauri/src/bridge/core.rs', import.meta.url)))
 
 const fnBody = (src, sig) => {
   const i = src.indexOf(sig)

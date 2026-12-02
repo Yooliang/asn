@@ -34,16 +34,16 @@ pub struct DeskRisk {
 }
 
 /// 電腦版確認框要顯示的：是否完整、完整選項、危險判斷、綁定雜湊
-pub(super) fn desk_view(screen: &super::super::claude_screen::ClaudeScreen, p: &super::super::claude_screen::PromptText, cwd: &str) -> (bool, Vec<DeskOption>, DeskRisk, String) {
-    use super::super::claude_screen::ClaudeScreenKind as K;
+pub(super) fn desk_view(screen: &super::claude_screen::ClaudeScreen, p: &super::claude_screen::PromptText, cwd: &str) -> (bool, Vec<DeskOption>, DeskRisk, String) {
+    use super::claude_screen::ClaudeScreenKind as K;
     // 行數多但沒被收起來：框裡可以捲動看完，算完整（上限避免無限長）
     let complete = p.complete || (p.only_too_long && p.text.lines().count() <= DESK_TEXT_MAX_LINES);
-    let options: Vec<DeskOption> = super::super::claude_screen::phone_options_full(screen)
+    let options: Vec<DeskOption> = super::claude_screen::phone_options_full(screen)
         .into_iter()
-        .map(|o| DeskOption { n: o.n, label: o.label, kind: super::super::claude_screen::option_kind_code(o.kind) })
+        .map(|o| DeskOption { n: o.n, label: o.label, kind: super::claude_screen::option_kind_code(o.kind) })
         .collect();
     let risk = if screen.kind == K::Permission {
-        let mut r = super::super::perm_risk::assess(&p.text, screen.options.len(), Some(cwd).filter(|c| !c.is_empty()));
+        let mut r = super::perm_risk::assess(&p.text, screen.options.len(), Some(cwd).filter(|c| !c.is_empty()));
         r.uncertain |= !complete;
         DeskRisk { codes: r.codes, uncertain: r.uncertain }
     } else {
@@ -64,19 +64,19 @@ pub struct PhoneOffer {
     pub text: String,
     pub complete: bool,
     /// 舊手機用的選項（0.2.20 以前只看這個）：權限框有危險、看不出全貌或不完整時只給拒絕（#1445 調查員二審第 1 點）
-    pub options: Vec<super::super::claude_screen::ClaudeOption>,
+    pub options: Vec<super::claude_screen::ClaudeOption>,
     /// 新手機用：權限框的完整原始選項與種類（#1445）。其他框是空的
-    pub options_full: Vec<super::super::claude_screen::FullOption>,
+    pub options_full: Vec<super::claude_screen::FullOption>,
     /// 電腦端用完整內容判斷的危險代碼（#1445）。只有權限框會判斷
-    pub risk: super::super::perm_risk::Risk,
+    pub risk: super::perm_risk::Risk,
     /// 截斷前的字數（只給手機顯示「後面還有幾字」，不拿來判斷任何事）
     pub full_len: usize,
     pub hash: String,
 }
 
 /// `cwd`＝這個視窗的工作資料夾（判斷寫到資料夾外面用；讀不到給 None）
-pub(super) fn phone_offer(name: &str, screen: &super::super::claude_screen::ClaudeScreen, p: super::super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
-    use super::super::claude_screen::ClaudeScreenKind as K;
+pub(super) fn phone_offer(name: &str, screen: &super::claude_screen::ClaudeScreen, p: super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
+    use super::claude_screen::ClaudeScreenKind as K;
     let full_len = p.text.chars().count();
     let too_long = full_len > PHONE_TEXT_MAX;
     let text: String = p.text.chars().take(PHONE_TEXT_MAX).collect();
@@ -84,15 +84,15 @@ pub(super) fn phone_offer(name: &str, screen: &super::super::claude_screen::Clau
     let permission = screen.kind == K::Permission;
     // 危險字用截斷前的完整文字判斷；確認框本身沒畫完整（p.complete 是 false）也算看不出全貌
     let risk = if permission {
-        let mut r = super::super::perm_risk::assess(&p.text, screen.options.len(), cwd.filter(|c| !c.is_empty()));
+        let mut r = super::perm_risk::assess(&p.text, screen.options.len(), cwd.filter(|c| !c.is_empty()));
         r.uncertain |= !p.complete;
         r
     } else {
-        super::super::perm_risk::Risk::default()
+        super::perm_risk::Risk::default()
     };
-    let options_full = super::super::claude_screen::phone_options_full(screen);
+    let options_full = super::claude_screen::phone_options_full(screen);
     // 舊手機看不到警告：有危險、看不出全貌或不完整時，舊的選項只給拒絕（和以前內容不完整時一樣）
-    let options = super::super::claude_screen::phone_options(screen, complete && risk.is_clear());
+    let options = super::claude_screen::phone_options(screen, complete && risk.is_clear());
     // 全文和選項都綁進雜湊：選項變了也算內容變了
     let opts: Vec<String> = options.iter().map(|o| format!("{}:{}", o.n, o.label)).collect();
     let mut basis = format!("{text}\u{0}{}\u{0}{complete}", opts.join("\u{0}"));
@@ -103,7 +103,7 @@ pub(super) fn phone_offer(name: &str, screen: &super::super::claude_screen::Clau
     }
     // 權限框（#1445）：完整選項、危險代碼、截斷前字數也綁進來，中途改了答不出去。其他框不加，雜湊和以前一樣
     if permission {
-        let full: Vec<String> = options_full.iter().map(|o| format!("{}:{}:{}", o.n, super::super::claude_screen::option_kind_code(o.kind), o.label)).collect();
+        let full: Vec<String> = options_full.iter().map(|o| format!("{}:{}:{}", o.n, super::claude_screen::option_kind_code(o.kind), o.label)).collect();
         // 截斷前全文的雜湊也綁進來（asn真 審查非必修）：手機只看到前 16000 字，後面變了也要算內容變了
         basis.push_str(&format!("\u{0}full\u{0}{}\u{0}risk\u{0}{}\u{0}{}\u{0}len\u{0}{full_len}\u{0}all\u{0}{}", full.join("\u{1}"), risk.codes.join(","), risk.uncertain, crate::term_remote::hash_hex(&p.text)));
     }
@@ -142,12 +142,12 @@ pub(super) static PARTNER_NOTICES: Mutex<Vec<PartnerNotice>> = Mutex::new(Vec::n
 /// 權限命令要開關開著才能用
 #[cfg(feature = "gui")]
 pub fn screen_watch_set_user_off(off: bool) {
-    super::super::screen_watch::set_user_off(off);
+    super::screen_watch::set_user_off(off);
 }
 
 #[cfg(feature = "gui")]
 pub(super) fn screen_watch_required() -> Result<(), String> {
-    super::super::screen_watch::require_enabled(crate::flags::switch_raw(super::super::screen_watch::ENV_SCREEN_WATCH).as_deref())
+    super::screen_watch::require_enabled(crate::flags::switch_raw(super::screen_watch::ENV_SCREEN_WATCH).as_deref())
 }
 
 /// 傳到手機的權限框。夥伴畫面不離開電腦的唯一例外（#853）：只有這個框的文字和選項，只給 `perm_remote` 用
@@ -195,5 +195,5 @@ pub fn partner_notices() -> Vec<PartnerNotice> {
 /// 非 Windows 沒設 ASN_SCREEN_WATCH=1 就是沒跑，就算設定頁的開關顯示開著
 #[cfg(feature = "gui")]
 pub fn screen_watch_active() -> bool {
-    super::super::screen_watch::require_enabled(crate::flags::switch_raw(super::super::screen_watch::ENV_SCREEN_WATCH).as_deref()).is_ok()
+    super::screen_watch::require_enabled(crate::flags::switch_raw(super::screen_watch::ENV_SCREEN_WATCH).as_deref()).is_ok()
 }

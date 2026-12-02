@@ -37,13 +37,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// env＝已照 child_env 濾掉金鑰類變數的環境，GUI 與 pi 只拿到這些（不繼承 ASN 自己的環境）。回（終端編號, GUI 的程序編號）
     pub fn start_pi(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>) -> Result<(String, u32), String> {
         self.start_pi_staged(cwd, argv, env).map_err(|e| match e {
-            super::super::win_term::WinOpenError::NotStarted(m) | super::super::win_term::WinOpenError::Started(m) | super::super::win_term::WinOpenError::Exited(m) => m,
+            super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) => m,
         })
     }
 
     /// 同 start_pi，失敗時另外說明 GUI 啟動了沒有（pi 的退路也只在還沒啟動時才走，見 pi_term）
-    pub(crate) fn start_pi_staged(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>) -> Result<(String, u32), super::super::win_term::WinOpenError> {
-        use super::super::win_term::WinOpenError::NotStarted;
+    pub(crate) fn start_pi_staged(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>) -> Result<(String, u32), super::win_term::WinOpenError> {
+        use super::win_term::WinOpenError::NotStarted;
         let Some(exe) = argv.first() else { return Err(NotStarted("沒有指定要執行的指令".into())) };
         if !crate::bridge::procscan::is_pi_process(exe, argv) {
             return Err(NotStarted("要開的程式不是 pi，已拒絕".into()));
@@ -57,12 +57,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 開窗點（local::start_window）開夥伴視窗（0.2.0 第 1 階段，設計 1.1～1.2）。指令與參數由呼叫端照本機啟動設定組好，這裡不改一個字；
     /// 只再確認種類、資料夾存在。env＝已照 child_env 濾掉金鑰類變數的環境。寫進對照表（kind、session_id），回（終端編號, GUI 的程序編號）
     /// 失敗分兩種（見 win_term::WinOpenError）：GUI 還沒啟動（NotStarted，上層可改用原生主控台）、已經啟動之後才失敗（Started，上層不能再開一份）
-    pub(crate) fn start_window(&self, cwd: &Path, spec: &super::super::win_term::WinSpec) -> Result<(String, u32), super::super::win_term::WinOpenError> {
-        use super::super::win_term::WinOpenError::NotStarted;
+    pub(crate) fn start_window(&self, cwd: &Path, spec: &super::win_term::WinSpec) -> Result<(String, u32), super::win_term::WinOpenError> {
+        use super::win_term::WinOpenError::NotStarted;
         if spec.argv.is_empty() {
             return Err(NotStarted("沒有指定要執行的指令".into()));
         }
-        if spec.kind != super::super::win_term::KIND_CLAUDE && spec.kind != super::super::win_term::KIND_WINDOW {
+        if spec.kind != super::win_term::KIND_CLAUDE && spec.kind != super::win_term::KIND_WINDOW {
             return Err(NotStarted("不認得的視窗種類".into()));
         }
         if !cwd.is_dir() {
@@ -106,14 +106,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// env 有給＝GUI 只拿到這些環境變數（經 pi）；沒給＝照舊繼承（agy／grok）
     pub(super) fn open(&self, profile: &str, cwd: PathBuf, command: &[String], env: Option<&BTreeMap<String, String>>, extra: &OpenExtra) -> Result<(String, u32), String> {
         self.open_staged(profile, cwd, command, env, extra).map_err(|e| match e {
-            super::super::win_term::WinOpenError::NotStarted(m) | super::super::win_term::WinOpenError::Started(m) | super::super::win_term::WinOpenError::Exited(m) => m,
+            super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) => m,
         })
     }
 
     /// 同 open，失敗時另外說明 GUI 啟動了沒有：spawn 之前（找資料夾、配編號、啟動執行檔）失敗＝NotStarted；
     /// spawn 之後（等通訊檔、list、設標題、寫對照表）失敗＝Started，這時已嘗試結束剛開的視窗（只動建立時間相符的那個），但不保證已經不在
-    pub(super) fn open_staged(&self, profile: &str, cwd: PathBuf, command: &[String], env: Option<&BTreeMap<String, String>>, extra: &OpenExtra) -> Result<(String, u32), super::super::win_term::WinOpenError> {
-        use super::super::win_term::WinOpenError::{NotStarted, Started};
+    pub(super) fn open_staged(&self, profile: &str, cwd: PathBuf, command: &[String], env: Option<&BTreeMap<String, String>>, extra: &OpenExtra) -> Result<(String, u32), super::win_term::WinOpenError> {
+        use super::win_term::WinOpenError::{NotStarted, Started};
         let dir = self.dir().map_err(NotStarted)?;
         let id = self.alloc_id().map_err(NotStarted)?;
         let workspace = format!("asn-{id}");
@@ -177,7 +177,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             if let Some((code, screen)) = self.early_exit(&w, &win.sock, pane_id, n, &|| partner_session_started(&name, spawned_ms)) {
                 // 不是「登記不了視窗」：用 Exited，畫面講白話、窗格最後的畫面進 ui.log
                 let why = early_exit_failure(&name, code, &screen, n);
-                return fail_close(&w, &win, why).map_err(super::super::win_term::WinOpenError::Exited);
+                return fail_close(&w, &win, why).map_err(super::win_term::WinOpenError::Exited);
             }
         }
         {
@@ -231,10 +231,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 這個使用者的 mux（wezterm.exe 與 wezterm-mux-server.exe 放在同一個資料夾；檔案放在 mux_base\ASN\m）
-    pub(super) fn mux_handle(&self, dir: &WezTermDir, base_env: BTreeMap<String, String>) -> Result<super::super::mux::Mux<'_>, String> {
+    pub(super) fn mux_handle(&self, dir: &WezTermDir, base_env: BTreeMap<String, String>) -> Result<super::mux::Mux<'_>, String> {
         let base = self.mux_base.as_ref().ok_or_else(|| (if cfg!(windows) { "找不到使用者的本機資料夾（LOCALAPPDATA），無法使用終端服務" } else { "找不到使用者的資料夾（HOME），無法使用終端服務" }).to_string())?;
-        let paths = super::super::mux::paths(base)?;
-        Ok(super::super::mux::Mux { runner: &self.runner, cli: dir.cli.clone(), server: dir.cli.with_file_name(super::super::mux::MUX_EXE), paths, base_env })
+        let paths = super::mux::paths(base)?;
+        Ok(super::mux::Mux { runner: &self.runner, cli: dir.cli.clone(), server: dir.cli.with_file_name(super::mux::MUX_EXE), paths, base_env })
     }
 
     /// B2b：開在共用的 mux 裡（只在 use_mux 時由 open_staged 呼叫）。一條 `cli spawn --new-window` 開出窗格並印出窗格編號，
@@ -243,9 +243,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 環境：下 cli 的程序先清空再只放白名單（run_clean，設計 11.2-5）。env 有給（夥伴視窗、pi）＝用給的；沒給（終端面板的 agy／grok）
     /// 在 mux 模式也只拿 child_env 白名單（決定：第 1 階段是繼承 ASN 的環境，mux 的窗格本來就拿不到 ASN 的環境，這裡明確收斂成白名單）
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn open_mux(&self, dir: &WezTermDir, profile: &str, cwd: PathBuf, command: &[String], env: Option<&BTreeMap<String, String>>, id: String, workspace: String, title: String, extra: &OpenExtra) -> Result<(String, u32), super::super::win_term::WinOpenError> {
-        use super::super::mux;
-        use super::super::win_term::WinOpenError::{NotStarted, Started};
+    pub(super) fn open_mux(&self, dir: &WezTermDir, profile: &str, cwd: PathBuf, command: &[String], env: Option<&BTreeMap<String, String>>, id: String, workspace: String, title: String, extra: &OpenExtra) -> Result<(String, u32), super::win_term::WinOpenError> {
+        use super::mux;
+        use super::win_term::WinOpenError::{NotStarted, Started};
         if command.is_empty() {
             return Err(NotStarted("沒有指定要執行的指令".into()));
         }
@@ -290,7 +290,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let ran = self.runner.run_clean(&dir.cli, &mux::spawn_args(&sub), &mux::cli_env(&pane_env, &paths.sock), wezterm::CLI_TIMEOUT);
         // 逾時：窗格可能還在開，放掉鎖之前記下來，收空 mux 才不會關到它
         // 排隊等不到位子（cli_gate）時指令根本沒送出，跟執行檔起不來一樣：窗格一定沒開
-        let unsure = matches!(&ran, Err(e) if !super::super::cli_gate::not_sent(e)) || matches!(&ran, Ok(o) if o.success && o.stdout.trim().parse::<u64>().is_err());
+        let unsure = matches!(&ran, Err(e) if !super::cli_gate::not_sent(e)) || matches!(&ran, Ok(o) if o.success && o.stdout.trim().parse::<u64>().is_err());
         if unsure {
             m.note_spawn_unsure();
         }
@@ -325,7 +325,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 return Err(Started(self.settle_unsure_spawn(other, row, &why)));
             }
             None => {
-                let out = ran.map_err(|e| if super::super::cli_gate::not_sent(&e) { NotStarted(e) } else { Started(e) })?;
+                let out = ran.map_err(|e| if super::cli_gate::not_sent(&e) { NotStarted(e) } else { Started(e) })?;
                 if !out.success {
                     return Err(NotStarted(format!("終端服務開不出窗格：{}", out.stderr.trim())));
                 }
@@ -334,7 +334,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         let win = Window { gui_pid: mux_pid, sock: paths.sock, started_ms: Some(mux_at), mux: true };
         // 窗格已經開了：後面任何一步失敗都只關這一個窗格
-        let close_pane = |why: String| -> super::super::win_term::WinOpenError {
+        let close_pane = |why: String| -> super::win_term::WinOpenError {
             let r = match w.kill_pane(&win.sock, pane_id) {
                 Ok(()) => Started(why),
                 Err(e) => Started(format!("{why}（關閉剛開的窗格也失敗：{e}）")),
@@ -360,7 +360,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 let why = early_exit_failure(&name, code, &screen, n);
                 // close_pane 一律回 Started（關窗失敗的說明接在後面）；程式自己結束要換成 Exited，才不會套上「沒能登記視窗」那句
                 return Err(match close_pane(why) {
-                    Started(m) => super::super::win_term::WinOpenError::Exited(m),
+                    Started(m) => super::win_term::WinOpenError::Exited(m),
                     other => other,
                 });
             }

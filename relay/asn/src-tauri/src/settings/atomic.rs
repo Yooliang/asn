@@ -307,7 +307,7 @@ mod tests {
             ("account.rs login_skipped", include_str!("../account.rs"), "atomic::write(&f, b\"1\"", "SETTINGS"),
             ("account.rs device_id", include_str!("../account.rs"), "atomic::write(&f, id.as_bytes()", "SETTINGS"),
             ("bridge/engines/partner_queue.rs 名冊", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS"),
-            ("bridge/core.rs pending 存檔", include_str!("../bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE"),
+            ("bridge/core.rs pending 存檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE"),
         ];
         for (name, src, anchor, want) in sites {
             let i = src.find(anchor).unwrap_or_else(|| panic!("{name}：找不到寫入呼叫（{anchor}）"));
@@ -331,8 +331,8 @@ mod tests {
             (include_str!("../account.rs"), "crate::write_atomic("),
             (include_str!("../bridge/mod.rs"), "crate::write_atomic(&settings_path("),
             (include_str!("../bridge/engines/partner_queue.rs"), "crate::write_atomic(file, &json!("),
-            (include_str!("../bridge/core.rs"), "crate::write_atomic("),
-            (include_str!("../bridge/core.rs"), "pending::save_atomic("),
+            (crate::settings::src_scan::module_source("bridge/core.rs"), "crate::write_atomic("),
+            (crate::settings::src_scan::module_source("bridge/core.rs"), "pending::save_atomic("),
         ] {
             assert!(!src.contains(bad), "還有走 {bad}（STATE）的呼叫");
         }
@@ -421,8 +421,8 @@ mod tests {
             ("quota_core/merge 日誌截半", include_str!("../quota_core/merge.rs"), "atomic::write(p, keep.as_bytes()", "STATE", 1),
             // 2a 已改、這張順手把「名冊與補送」以外的同檔舊呼叫也釘住
             ("partner_queue 名冊 remember", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS", 1),
-            ("bridge/core.rs pending 存檔", include_str!("../bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE", 1),
-            ("bridge/core.rs room_redo 補送檔", include_str!("../bridge/core.rs"), "atomic::write(&f, Value::Object(m)", "STATE", 1),
+            ("bridge/core.rs pending 存檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE", 1),
+            ("bridge/core.rs room_redo 補送檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&f, Value::Object(m)", "STATE", 1),
             ("acct_remote outbox", include_str!("../acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE", 1),
         ];
         for (name, src, anchor, want, times) in sites {

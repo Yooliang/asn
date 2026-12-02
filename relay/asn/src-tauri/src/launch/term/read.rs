@@ -50,17 +50,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn view_text(&self, id: &str) -> Result<String, String> {
         let snap = self.view_snapshot(id)?;
         let dir = self.dir()?;
-        super::super::cli_gate::source(super::super::cli_gate::Source::View, || self.wez(&dir).get_text_escapes(&snap.window.sock, snap.pane_id))
+        super::cli_gate::source(super::cli_gate::Source::View, || self.wez(&dir).get_text_escapes(&snap.window.sock, snap.pane_id))
     }
 
     /// 讀歷史（B3）：帶顏色、往上 `lines` 行的捲動紀錄，連同同一時刻的游標與大小。一次性呼叫，不碰每幅輪詢用的狀態。
     /// 回的文字還沒過濾、沒截斷（由 `term_view::finish_history` 做）。行數夾在 1..=MAX_READ_LINES
-    pub fn view_history(&self, id: &str, lines: u32) -> Result<(String, super::super::term_view::ViewMeta), String> {
-        let lines = super::super::term_view::clamp_history_lines(Some(lines)) as i32;
+    pub fn view_history(&self, id: &str, lines: u32) -> Result<(String, super::term_view::ViewMeta), String> {
+        let lines = super::term_view::clamp_history_lines(Some(lines)) as i32;
         let snap = self.view_snapshot(id)?;
         let dir = self.dir()?;
         let w = self.wez(&dir);
-        let text = super::super::cli_gate::source(super::super::cli_gate::Source::View, || w.get_text_escapes_history(&snap.window.sock, snap.pane_id, lines))?;
+        let text = super::cli_gate::source(super::cli_gate::Source::View, || w.get_text_escapes_history(&snap.window.sock, snap.pane_id, lines))?;
         let meta = self.meta_cached(&w, &snap, LOCAL_META_MAX_AGE)?;
         Ok((text, meta))
     }
@@ -76,7 +76,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     /// 先看快取：同一個 (通訊檔, 窗格) 在 `max_age` 內取過就直接回，不再問 `cli list`；過期或沒有才問並存起來。
     /// 查不到窗格的錯誤不存。鎖不跨過 list 呼叫
-    pub(super) fn meta_cached(&self, w: &WezTerm<'_>, snap: &SessionSnap, max_age: Duration) -> Result<super::super::term_view::ViewMeta, String> {
+    pub(super) fn meta_cached(&self, w: &WezTerm<'_>, snap: &SessionSnap, max_age: Duration) -> Result<super::term_view::ViewMeta, String> {
         let key = (snap.window.sock.clone(), snap.pane_id);
         let now = self.meta_now();
         if let Some((at, m)) = self.view_meta_cache.lock().unwrap().get(&key) {
@@ -86,7 +86,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let panes = w.list(&snap.window.sock)?;
         let p = panes.iter().find(|p| p.pane_id == snap.pane_id).ok_or("這個窗格已經不在了")?;
-        let m = super::super::term_view::ViewMeta { cursor_x: p.cursor_x, cursor_y: p.cursor_y, cols: p.size.cols, rows: p.size.rows };
+        let m = super::term_view::ViewMeta { cursor_x: p.cursor_x, cursor_y: p.cursor_y, cols: p.size.cols, rows: p.size.rows };
         self.view_meta_cache.lock().unwrap().insert(key, (now, m.clone()));
         Ok(m)
     }
@@ -98,30 +98,30 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     /// 看畫面用的游標與大小（帶快取）：`max_age` 內不重問 `cli list`。本機看用 [`LOCAL_META_MAX_AGE`]，遠端看用 [`REMOTE_META_MAX_AGE`]。
     /// 游標與大小可以稍微落後
-    pub fn view_meta_cached(&self, id: &str, max_age: Duration) -> Result<super::super::term_view::ViewMeta, String> {
+    pub fn view_meta_cached(&self, id: &str, max_age: Duration) -> Result<super::term_view::ViewMeta, String> {
         let snap = self.view_snapshot(id)?;
         let dir = self.dir()?;
         self.meta_cached(&self.wez(&dir), &snap, max_age)
     }
 
     /// 看畫面用的游標與大小。查不到這個窗格就回錯
-    pub fn view_meta(&self, id: &str) -> Result<super::super::term_view::ViewMeta, String> {
+    pub fn view_meta(&self, id: &str) -> Result<super::term_view::ViewMeta, String> {
         let snap = self.view_snapshot(id)?;
         let dir = self.dir()?;
         let panes = self.wez(&dir).list(&snap.window.sock)?;
         let p = panes.iter().find(|p| p.pane_id == snap.pane_id).ok_or("這個窗格已經不在了")?;
-        Ok(super::super::term_view::ViewMeta { cursor_x: p.cursor_x, cursor_y: p.cursor_y, cols: p.size.cols, rows: p.size.rows })
+        Ok(super::term_view::ViewMeta { cursor_x: p.cursor_x, cursor_y: p.cursor_y, cols: p.size.cols, rows: p.size.rows })
     }
 
     /// 本機畫面裡打字（#597 D）：只有 ASN 開的窗格（接手來的不給），mux 換過、視窗不在就回錯，不對別的窗格下指令；
     /// 工作資料夾的授權和 `confirm_send` 一樣。字的內容先過 `check_input`（不是按鍵的序列不送）；太長的分段送，順序不變。
     /// 只接本機畫面的命令，不接後台，也沒有任何 relay 動作會呼叫它
     pub fn view_input(&self, id: &str, data: &str, paste: bool) -> Result<(), String> {
-        super::super::term_view::check_input(data)?;
+        super::term_view::check_input(data)?;
         // 貼上是文字不是按鍵：ESC 等控制字元拿掉，才不會跳出貼上模式變成按鍵（打字不經過這裡）
         let cleaned;
         let data = if paste {
-            cleaned = super::super::term_view::sanitize_paste(data);
+            cleaned = super::term_view::sanitize_paste(data);
             if cleaned.is_empty() {
                 return Err("貼上的內容沒有可以送的字".into());
             }
@@ -135,7 +135,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let dir = self.dir()?;
         let w = self.wez(&dir);
-        for part in super::super::term_view::split_chunks(data, super::super::term_view::INPUT_CHUNK_BYTES) {
+        for part in super::term_view::split_chunks(data, super::term_view::INPUT_CHUNK_BYTES) {
             w.send_input(&snap.window.sock, snap.pane_id, part, paste)?;
         }
         Ok(())

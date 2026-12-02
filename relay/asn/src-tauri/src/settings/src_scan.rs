@@ -414,7 +414,8 @@ pub(crate) fn prod_files(root: &Path) -> Vec<(String, String)> {
 }
 
 /// 一支檔拆成「本檔＋同名資料夾裡的子模組檔」之後，掃原始碼找字的守門改讀這個：
-/// 回那個檔與它資料夾底下所有子模組檔（不含外部測試檔）接起來的原文，本檔在前、子檔照路徑排。
+/// 回那個檔與它資料夾底下所有子模組檔（不含外部測試檔）接起來的原文，子檔照路徑排在前、本檔在最後
+/// （舊測試常「切到測試模組為止」，本檔的測試模組宣告在尾巴，這樣子檔不會被切掉）。
 /// 同一個 `rel`（相對 src，例如 "launch/term.rs"）只讀一次。
 pub(crate) fn module_source(rel: &str) -> &'static str {
     use std::sync::{Mutex, OnceLock};
@@ -426,7 +427,7 @@ pub(crate) fn module_source(rel: &str) -> &'static str {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let skip = external_test_files(&root);
     let main = root.join(rel);
-    let mut files = vec![main.clone()];
+    let mut files = Vec::new();
     let dir = main.with_extension("");
     if dir.is_dir() {
         let mut kids = Vec::new();
@@ -434,6 +435,7 @@ pub(crate) fn module_source(rel: &str) -> &'static str {
         kids.sort();
         files.extend(kids.into_iter().filter(|k| !skip.contains(&rel_of(&root, k))));
     }
+    files.push(main.clone());
     let text = files.iter().map(|f| std::fs::read_to_string(f).unwrap().replace("\r\n", "\n")).collect::<Vec<_>>().join("\n");
     let leaked: &'static str = Box::leak(text.into_boxed_str());
     cache.lock().unwrap().insert(rel.to_string(), leaked);
@@ -490,18 +492,14 @@ mod tests {
         let s = "fn head() {}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    fn t() {}\n}\n\nfn tail_prod() { std::fs::write(\"x.json\", \"\"); }\n";
         let p = prod_source(s);
         assert!(p.contains("fn head()") && p.contains("tail_prod") && !p.contains("fn t()"), "{p}");
-        // 真實檔案：account.rs 測試模組之後（約 828 行之後）的正式碼要掃得到
-        let real = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/account.rs")).unwrap().replace("\r\n", "\n");
+        // 真實檔案：bridge/core.rs 的行內測試模組（payment_error_tests）後面還有 `impl DirectoryToken`，要掃得到
+        // （account.rs 的測試搬出去之後，換用這支檔當真實樣本）
+        let real = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/bridge/core.rs")).unwrap().replace("\r\n", "\n");
         let prod = prod_source(&real);
-        let test_start = real.find("#[cfg(test)]\nmod tests {").expect("account.rs 的測試模組");
-        let tail = &real[test_start..];
-        let lines_before = real[..test_start].lines().count();
-        assert!(real.lines().count() > 828 && lines_before < 700, "account.rs 的結構變了，這個前提要重新確認");
-        // 切點之後的正式碼（測試模組結束後）還在：找測試模組之後第一個頂格 fn
-        let after_marker = tail.lines().skip(1).skip_while(|l| *l != "}").skip(1).find(|l| l.starts_with("pub fn ") || l.starts_with("pub async fn ") || l.starts_with("fn ") || l.starts_with("async fn "));
-        let after_marker = after_marker.expect("account.rs 測試模組後面應該還有正式碼");
-        assert!(prod.contains(after_marker), "測試模組後面的正式碼被切掉了：{after_marker}");
-        assert!(!prod.contains("fn 帳號名稱驗證"), "測試碼沒切乾淨");
+        let test_start = real.find("#[cfg(test)]\nmod payment_error_tests {").expect("core.rs 的行內測試模組");
+        assert!(real[test_start..].contains("\nimpl DirectoryToken {"), "core.rs 的結構變了，這個前提要重新確認");
+        assert!(prod.contains("impl DirectoryToken {"), "測試模組後面的正式碼被切掉了");
+        assert!(!prod.contains("fn 真的_402_才算額度用完"), "測試碼沒切乾淨");
         assert!(prod.lines().count() == real.lines().count(), "行號要保持不變");
     }
 

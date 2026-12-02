@@ -55,5 +55,5 @@ pub(super) fn names_not_registered() {
 pub(super) fn live_session_named(name: &str) -> Option<u32> {
     let dir = crate::identity::home_dir().join(".claude").join("sessions");
     let live = crate::bridge::roster::read_sessions_with(&dir, crate::heartbeat::session_alive, 0, "").unwrap_or_default();
-    with_names(|names| super::super::screen_watch::live_pid_named(&live, names, name))
+    with_names(|names| super::screen_watch::live_pid_named(&live, names, name))
 }

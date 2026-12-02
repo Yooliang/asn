@@ -99,7 +99,9 @@ fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名
     rs_files(&root, &mut files);
     assert!(files.len() > 20, "掃得到 src");
     let allowed = [root.join("launch").join("term.rs"), root.join("lib.rs"), root.join("perm_remote.rs")];
-    for f in files.iter().filter(|f| !allowed.contains(f)) {
+    // launch/term/ 底下是 term.rs 切出來的子模組（含它的測試檔），一併算白名單
+    let term_dir = root.join("launch").join("term");
+    for f in files.iter().filter(|f| !allowed.contains(f) && !f.starts_with(&term_dir)) {
         let text = std::fs::read_to_string(f).unwrap();
         for name in ["held_send", "permission_answer_with", "phone_answer_with", "partner_permission_answer", "partner_phone_answer"] {
             assert!(!text.contains(name), "{} 不能碰 {name}", f.display());

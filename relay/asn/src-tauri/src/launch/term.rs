@@ -719,3 +719,26 @@ pub(crate) use self::watch::{free_memory_bytes};
 #[allow(unused_imports)]
 #[cfg(all(feature = "gui", windows))]
 pub(crate) use self::watch::{free_memory_bytes};
+
+// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
+use super::auto_resume;
+use super::claude_screen;
+use super::cli_gate;
+use super::config;
+use super::console;
+use super::cwds;
+use super::mux;
+use super::mux_heartbeat;
+use super::mux_restart;
+use super::mux_watch;
+use super::perm_risk;
+use super::pi_term;
+use super::screen_watch;
+use super::stuck_prompt;
+use super::stuck_resume;
+use super::switch;
+use super::term_view;
+use super::viewer_adopt;
+use super::watch_ledger;
+use super::wezterm_fetch;
+use super::win_term;

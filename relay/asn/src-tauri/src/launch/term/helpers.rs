@@ -108,7 +108,7 @@ pub(super) fn reclaim_candidate(t: &StoreTerm) -> bool {
 pub(super) fn profile_reclaimable(profile: &str, kind: &str) -> bool {
     match kind {
         "" => profile == "agy" || profile == "grok" || profile == "pi",
-        super::super::win_term::KIND_CLAUDE | super::super::win_term::KIND_WINDOW => profile == kind,
+        super::win_term::KIND_CLAUDE | super::win_term::KIND_WINDOW => profile == kind,
         _ => false,
     }
 }
@@ -121,9 +121,9 @@ pub(super) fn view_args(config: &Path, workspace: &str) -> Vec<String> {
         "--config-file".into(),
         config.to_string_lossy().into_owned(),
         "--config".into(),
-        format!("initial_cols={}", super::super::mux::PANE_COLS),
+        format!("initial_cols={}", super::mux::PANE_COLS),
         "--config".into(),
-        format!("initial_rows={}", super::super::mux::PANE_ROWS),
+        format!("initial_rows={}", super::mux::PANE_ROWS),
         "connect".into(),
         "asn".into(),
         "--workspace".into(),
@@ -133,7 +133,7 @@ pub(super) fn view_args(config: &Path, workspace: &str) -> Vec<String> {
 
 /// 起終端服務、下 cli 時給的基礎環境（白名單）：平常開窗格（`open_mux`）、收空服務、重啟都用這一份，不各寫各的
 pub(super) fn mux_base_env() -> BTreeMap<String, String> {
-    super::super::config::child_env().into_iter().collect()
+    super::config::child_env().into_iter().collect()
 }
 
 /// 分頁標題 `ASN:{編號} {名字}` 裡的名字（沒有名字＝None）
@@ -142,8 +142,8 @@ pub(super) fn partner_label<'a>(id: &str, title: &'a str) -> Option<&'a str> {
 }
 
 /// 這一列上的夥伴（#2479）：認人拿列記的代號，名字拿標題上的。缺一樣就是監看認不出的列
-pub(super) fn row_member(partner: Option<&PartnerId>, id: &str, title: &str) -> Option<super::super::mux_watch::Member> {
-    Some(super::super::mux_watch::Member { id: partner?.clone(), label: partner_label(id, title)?.to_string() })
+pub(super) fn row_member(partner: Option<&PartnerId>, id: &str, title: &str) -> Option<super::mux_watch::Member> {
+    Some(super::mux_watch::Member { id: partner?.clone(), label: partner_label(id, title)?.to_string() })
 }
 
 /// 監看快照認哪些列是現行服務裡的夥伴（對照表與暫時接不回的列共用，#2578）：開在 mux、有種類、
@@ -184,8 +184,8 @@ pub(super) fn viewer_rows(viewers: &[Viewer]) -> Vec<(String, u32, u64, bool)> {
 pub(super) fn viewer_to_front(pid: u32) {
     #[cfg(all(windows, feature = "gui", not(test)))]
     {
-        for w in super::super::console::win::find_wez_windows(pid) {
-            if let Err(e) = super::super::console::win::set_visible(w.hwnd, true) {
+        for w in super::console::win::find_wez_windows(pid) {
+            if let Err(e) = super::console::win::set_visible(w.hwnd, true) {
                 elog!("叫回終端畫面失敗（{pid}）：{e}");
             }
         }
@@ -215,7 +215,7 @@ pub(super) fn registry_env_names() -> Vec<String> {
     }
     #[cfg(not(test))]
     {
-        super::super::mux::user_env_names()
+        super::mux::user_env_names()
     }
 }
 

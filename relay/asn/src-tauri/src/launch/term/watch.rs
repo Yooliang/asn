@@ -139,8 +139,8 @@ pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: 
 /// 背景讀 Claude 夥伴視窗的畫面，判斷卡在哪（todo-next-162）。Windows 預設開；只標狀態與提醒本人，沒有按鈕，也不送字
 #[cfg(feature = "gui")]
 pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
-    use super::super::screen_watch::{match_sessions, pace_of, Schedule, ENV_SCREEN_WATCH, TICK_MS};
-    if !super::super::screen_watch::enabled(crate::flags::switch_raw(ENV_SCREEN_WATCH).as_deref()) || std::env::args().any(|a| a == "--shot") {
+    use super::screen_watch::{match_sessions, pace_of, Schedule, ENV_SCREEN_WATCH, TICK_MS};
+    if !super::screen_watch::enabled(crate::flags::switch_raw(ENV_SCREEN_WATCH).as_deref()) || std::env::args().any(|a| a == "--shot") {
         return;
     }
     let sessions_dir = crate::identity::home_dir().join(".claude").join("sessions");
@@ -160,11 +160,11 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
         let mut attention_logged: std::collections::BTreeSet<String> = Default::default();
         // 保底通知：每扇視窗「這段畫面從何時起沒變」
         // 已通知的紀錄存檔：重啟 ASN 後 30 分鐘內同一段不重寄（#2264 一審 4）
-        let mut stuck = super::super::stuck_prompt::StuckWatch::load(&log_dir.join(super::super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
+        let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
         loop {
             std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
             // 設定頁關掉：不讀畫面，已顯示的提醒也收掉；名單上的固定字過期（2 分鐘）就不再顯示。打開就接著讀
-            if super::super::screen_watch::user_off() {
+            if super::screen_watch::user_off() {
                 notices.clear();
                 if let Ok(mut g) = PARTNER_NOTICES.lock() {
                     g.clear();
@@ -175,11 +175,11 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             // 活著的 session（程序還在、建立時間相符）。還沒有檔案的視窗這一輪不讀，名單也沒有那一列可標
             let live = crate::bridge::roster::read_sessions_with(&sessions_dir, crate::heartbeat::session_alive, 0, "").unwrap_or_default();
             // 終端標題記 ASN 用的名字（H2）：session 的視窗名也要換成同一個，才比得上（H4a）
-            let sessions: Vec<(String, String)> = with_names(|names| super::super::screen_watch::sessions_by_asn(live, names));
+            let sessions: Vec<(String, String)> = with_names(|names| super::screen_watch::sessions_by_asn(live, names));
             let all = terms.watched_partners();
             let matched: Vec<(String, String)> = match_sessions(&all, &sessions).into_iter().filter(|(_, sid)| crate::bridge::roster::valid_sid(sid)).collect();
             let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
-            let mut windows: Vec<(String, super::super::screen_watch::Pace)> = Vec::new();
+            let mut windows: Vec<(String, super::screen_watch::Pace)> = Vec::new();
             for (id, _) in &all {
                 match matched.iter().find(|(w, _)| w == id) {
                     Some((_, sid)) => windows.push((id.clone(), pace_of(mod_state_of(&status_dir, sid).as_deref()))),
@@ -196,16 +196,16 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let sid_of = |id: &str| matched.iter().find(|(w, _)| w == id).map(|(_, sid)| sid.as_str());
             let rows = terms.row_partners();
             let partner_of = |id: &str| rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner);
-            stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).filter_map(|(id, _)| super::super::stuck_prompt::key_for(partner_of(id), sid_of(id))).collect::<Vec<_>>());
+            stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).filter_map(|(id, _)| super::stuck_prompt::key_for(partner_of(id), sid_of(id))).collect::<Vec<_>>());
             // 統計（#2460）：這一輪被每分鐘配額擋掉就記進 cli-gate 的統計行（只計數，不影響排程）
             let capped_before = schedule.capped_total();
             let due = schedule.due(now, &windows, free_memory_bytes());
-            super::super::cli_gate::global().add_capped(schedule.capped_total().saturating_sub(capped_before));
+            super::cli_gate::global().add_capped(schedule.capped_total().saturating_sub(capped_before));
             for id in due {
                 let Some(pace) = windows.iter().find(|(w, _)| *w == id).map(|(_, p)| *p) else { continue };
                 // 背景讀畫面是「例行」工作：終端服務剛逾時就略過這一次（不算讀失敗、不退避），使用者按的動作不受影響
-                let view = super::super::cli_gate::source(super::super::cli_gate::Source::ScreenWatch, || super::super::cli_gate::routine(|| terms.partner_screen_view(&id)));
-                if matches!(&view, Err(e) if super::super::cli_gate::is_skipped(e)) {
+                let view = super::cli_gate::source(super::cli_gate::Source::ScreenWatch, || super::cli_gate::routine(|| terms.partner_screen_view(&id)));
+                if matches!(&view, Err(e) if super::cli_gate::is_skipped(e)) {
                     schedule.skipped(&id, now);
                     continue;
                 }
@@ -247,7 +247,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             }
             // 兩扇以上同時讀不到畫面：多半是終端服務卡住（程序還在，只看程序的監看看不出來），請監看馬上重看一次（#1887）
             if schedule.take_wake(now) {
-                super::super::mux_watch::request_recheck();
+                super::mux_watch::request_recheck();
                 note(now, "好幾扇視窗同時讀不到畫面，請終端服務監看馬上重看一次");
             }
             if let Some(line) = schedule.report(now, windows.len()) {
@@ -269,83 +269,83 @@ pub(super) fn collect_at_start(background: bool, mux: bool, shot: bool, crashed:
 pub fn live(data_dir: &Path, work_dir: &Path) -> LiveTerms {
     // 監看共用紀錄要早於 live_with 裡的認回與收空服務載入（#2578 P1a-2）；測試與截圖模式只留在記憶體
     let ledger = if cfg!(test) || std::env::args().any(|a| a == "--shot") {
-        super::super::watch_ledger::WatchLedger::memory()
+        super::watch_ledger::WatchLedger::memory()
     } else {
-        super::super::watch_ledger::WatchLedger::load(work_dir, super::super::auto_resume::boot_ms(crate::heartbeat::now_ms()))
+        super::watch_ledger::WatchLedger::load(work_dir, super::auto_resume::boot_ms(crate::heartbeat::now_ms()))
     };
     // 正式啟動：mux 用本機真的位置（default_base）；背景工作（取 WezTerm、收空 mux）照常開。
     // 測試編譯時 default_base 會回暫存資料夾、背景工作一律不開（見 live_with）
-    live_with(data_dir, super::super::mux::default_base(), !cfg!(test), std::sync::Arc::new(ledger))
+    live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(ledger))
 }
 
 /// 測試專用：mux 資料夾固定用新的暫存位置、不開任何背景工作。測試一律走這個，不直接呼叫 `live`（有原始碼守衛測試把關）
 #[cfg(all(test, feature = "gui"))]
 pub fn live_for_test(data_dir: &Path) -> LiveTerms {
-    live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::super::watch_ledger::WatchLedger::memory()))
+    live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()))
 }
 
 /// `live` 的本體：mux 的上層資料夾與「是否開背景工作」都由呼叫的人給。
 /// `background`＝false 時不開：背景取 WezTerm（wezterm_fetch）與啟動時收空 mux（asn-mux-collect，會對真的 mux 下 stop）
 #[cfg(feature = "gui")]
-pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: bool, ledger: std::sync::Arc<super::super::watch_ledger::WatchLedger>) -> LiveTerms {
+pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: bool, ledger: std::sync::Arc<super::watch_ledger::WatchLedger>) -> LiveTerms {
     let mut svc = TermService::from_env(data_dir.join("wezterm-term.lua"), data_dir.join("wezterm-terms.json"), crate::identity::home_dir(), wezterm::RealRunner, wezterm::RealFs);
     svc.set_watch_ledger(ledger);
     svc.mux_base = mux_base;
     svc.set_agy_args(Box::new(crate::gemini_session::live_args));
     // B2b 開關：Windows 預設開在共用的 mux 裡（0.2.4），ASN_TERM_MUX=0 才關。啟動時讀一次（要在 reclaim 之前，認領 mux 的列要看它）
     // #611：mux 建立在 WezTerm 開窗之上——ASN_TERM_WEZTERM 關著時 mux 無效（關係定義在 win_term::switches_from）
-    let (env_wez, env_mux) = (crate::flags::switch_raw(super::super::win_term::ENV_WEZTERM), crate::flags::switch_raw(super::super::win_term::ENV_MUX));
+    let (env_wez, env_mux) = (crate::flags::switch_raw(super::win_term::ENV_WEZTERM), crate::flags::switch_raw(super::win_term::ENV_MUX));
     // Linux 等其他平台：預設關，本人在設定頁打開、而且 PATH 上找得到 wezterm 才開（0.2.9）
     let (wez, mux) = if cfg!(windows) {
-        super::super::win_term::switches_from(env_wez.as_deref(), env_mux.as_deref())
+        super::win_term::switches_from(env_wez.as_deref(), env_mux.as_deref())
     } else {
         let user_on = crate::bridge::read_settings(data_dir).term_server_on;
         let found = wezterm::locate(&wezterm::RealFs).is_ok();
         // 開了卻找不到 wezterm：背景去官方 GitHub 取固定版本（見 wezterm_fetch）；取好後重開 ASN 才會用上
-        if background && super::super::wezterm_fetch::should_fetch(user_on, env_wez.as_deref(), env_mux.as_deref(), found) {
-            super::super::wezterm_fetch::spawn_background(false);
+        if background && super::wezterm_fetch::should_fetch(user_on, env_wez.as_deref(), env_mux.as_deref(), found) {
+            super::wezterm_fetch::spawn_background(false);
         }
-        super::super::win_term::unix_switches(env_wez.as_deref(), env_mux.as_deref(), user_on, found)
+        super::win_term::unix_switches(env_wez.as_deref(), env_mux.as_deref(), user_on, found)
     };
     // #868：設定頁的「伺服器終端」開關。環境變數 0 優先；使用者關掉了就不用。啟動時讀一次，執行中不變（改了要重開 ASN 才生效，已開著的夥伴不會被搬）
-    let (wanted, locked) = super::super::win_term::term_server_wanted(crate::flags::switch_raw(super::super::win_term::ENV_MUX).as_deref(), crate::bridge::read_settings(data_dir).term_server_off);
+    let (wanted, locked) = super::win_term::term_server_wanted(crate::flags::switch_raw(super::win_term::ENV_MUX).as_deref(), crate::bridge::read_settings(data_dir).term_server_off);
     let mux = mux && wanted;
     // 畫面只寫「已由系統設定固定」；細節（是哪個環境變數）放這裡，給想查的人看（#868）
     if locked {
-        elog!("夥伴共用終端服務：環境變數 {}=0 固定關閉，設定頁的開關不會生效", super::super::win_term::ENV_MUX);
+        elog!("夥伴共用終端服務：環境變數 {}=0 固定關閉，設定頁的開關不會生效", super::win_term::ENV_MUX);
     }
-    super::super::win_term::set_wezterm_windows(wez);
+    super::win_term::set_wezterm_windows(wez);
     svc.set_hold_config(wez);
-    let (inside, limit) = super::super::mux::own_job();
+    let (inside, limit) = super::mux::own_job();
     let earlier_mux = mux && svc.dir().ok().is_some_and(|d| svc.mux_handle(&d, BTreeMap::new()).is_ok_and(|m| m.live_pid().is_some()));
-    let (mux, why_not) = super::super::mux::mux_after_job(mux, inside, limit, earlier_mux);
+    let (mux, why_not) = super::mux::mux_after_job(mux, inside, limit, earlier_mux);
     if let Some(why) = why_not {
         elog!("終端服務：{why}");
-        if let Some(Ok(paths)) = svc.mux_base.as_ref().map(|b| super::super::mux::paths(b)) {
-            super::super::mux::note(&paths.dir, &why);
+        if let Some(Ok(paths)) = svc.mux_base.as_ref().map(|b| super::mux::paths(b)) {
+            super::mux::note(&paths.dir, &why);
         }
         let _ = MUX_OFF_REASON.set(why);
     }
     svc.set_use_mux(mux);
-    super::super::win_term::set_term_server_state(mux, locked);   // 設定頁用：這次實際有沒有在用、是不是被系統設定固定關
+    super::win_term::set_term_server_state(mux, locked);   // 設定頁用：這次實際有沒有在用、是不是被系統設定固定關
     if let Err(e) = svc.reclaim() {
         elog!("終端對照表接手失敗（不中斷啟動）：{e}");
     }
     // 工作群組的旗標寫進紀錄（第 4 步的前提：遇到會帶走 mux 的就不用 mux，見設計 11.2）。截圖模式不動
     if !std::env::args().any(|a| a == "--shot") {
-        if let Some(Ok(paths)) = svc.mux_base.as_ref().map(|b| super::super::mux::paths(b)) {
-            let (inside, limit) = super::super::mux::own_job();
-            super::super::mux::note(&paths.dir, &super::super::mux::job_line(inside, limit));
+        if let Some(Ok(paths)) = svc.mux_base.as_ref().map(|b| super::mux::paths(b)) {
+            let (inside, limit) = super::mux::own_job();
+            super::mux::note(&paths.dir, &super::mux::job_line(inside, limit));
         }
     }
     // ASN 當掉後可能留下空的 mux：背景查一次就好，不拖慢啟動、不重試、不會起新的（cli 全帶 --no-auto-start）。截圖模式不動。
     // 上面認回時有當掉的夥伴就不收（要在開背景執行緒前看，監看拿走之後就看不到了；#2578 S0）
     if collect_at_start(background, mux, std::env::args().any(|a| a == "--shot"), svc.has_crashed()) {
-        if let (Ok(dir), Some(Ok(paths))) = (svc.dir(), svc.mux_base.as_ref().map(|b| super::super::mux::paths(b))) {
-            let base_env: BTreeMap<String, String> = super::super::config::child_env().into_iter().collect();
+        if let (Ok(dir), Some(Ok(paths))) = (svc.dir(), svc.mux_base.as_ref().map(|b| super::mux::paths(b))) {
+            let base_env: BTreeMap<String, String> = super::config::child_env().into_iter().collect();
             let spawned = std::thread::Builder::new().name("asn-mux-collect".into()).spawn(move || {
                 let runner = wezterm::RealRunner;
-                let m = super::super::mux::Mux { runner: &runner, cli: dir.cli.clone(), server: dir.cli.with_file_name(super::super::mux::MUX_EXE), paths, base_env };
+                let m = super::mux::Mux { runner: &runner, cli: dir.cli.clone(), server: dir.cli.with_file_name(super::mux::MUX_EXE), paths, base_env };
                 m.stop_if_empty("ASN 啟動時沒有夥伴");
             });
             if let Err(e) = spawned {

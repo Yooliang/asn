@@ -29,7 +29,7 @@ const BOOL_OFF: Pin = Pin::Unpinned("只在原始碼比對字串，沒有可單�
 /// 不是環境變數、但長得像的名字（程式常數名、測試輸出標記）：掃描器看到要放行
 pub static NOT_ENV: &[(&str, &str, &str)] = &[
     ("ASN_EXIT_GRACE", "launch/mux_restart.rs", "Rust 常數名（等舊終端服務收尾的秒數），不是環境變數"),
-    ("ASN_TEST_PID", "launch/local.rs", "測試子程序印給父測試看的輸出標記（ASN_TEST_PID=…），不是環境變數"),
+    ("ASN_TEST_PID", "launch/local/tests.rs", "測試子程序印給父測試看的輸出標記（ASN_TEST_PID=…），不是環境變數"),
 ];
 
 /// 字串裡以 `ASN_` 開頭、但不是完整名字的動態組名（檔名、前綴比較、格式字串）：（檔案, 片段）
@@ -43,7 +43,7 @@ pub static FLAGS: &[Flag] = &[
     // ---- 橋與引擎：正式設定 ------------------------------------------------------------
     prod("ASN_RELAY_ID", old!("RELAY_ID"), "沒設走節點判定（identity）", "節點代號", &["cli/env.rs", "identity.rs", "bridge/engines/mod.rs", "launch/config.rs"], LOGIC),
     prod("ASN_RELAY_URL", old!("RELAY_URL"), "內建後台網址", "後台網址", &["cli/env.rs", "identity.rs", "account.rs", "headless.rs", "lib.rs"], LOGIC),
-    prod("ASN_RELAY_KEY", old!("RELAY_KEY"), "讀 ~/.asn 底下的節點金鑰檔", "節點金鑰，不可交給子程序", &["cli/env.rs", "identity.rs", "bridge/engines/mod.rs", "claude_mod.rs"], LOGIC).secret(),
+    prod("ASN_RELAY_KEY", old!("RELAY_KEY"), "讀 ~/.asn 底下的節點金鑰檔", "節點金鑰，不可交給子程序", &["cli/env.rs", "identity.rs", "bridge/engines/mod.rs", "claude_mod/tests.rs"], LOGIC).secret(),
     prod("ASN_RELAY_ANON_KEY", old!("RELAY_ANON_KEY"), "讀 ~/.asn/anon.key，再沒有就只輪詢", "後台公開金鑰（訂 Realtime），不可交給子程序", &["cli/env.rs", "identity.rs", "account.rs", "bridge/engines/mod.rs"], LOGIC).secret(),
     prod("ASN_RELAY_DEFAULT_AGENT", old!("RELAY_DEFAULT_AGENT"), "空（交給本人）", "沒指定收件視窗的信交給誰（舊相容，bridge.json 優先）", &["bridge/core.rs"], Pin::Value("")),
     prod("ASN_RELAY_ALLOW", old!("RELAY_ALLOW"), "空", "額外允許的寄件者清單（逗號分隔）", &["bridge/core.rs"], Pin::Value("")),
@@ -93,7 +93,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_FORWARD_EXACT_UNVERIFIED", None, "關（設 1 開）", "沒有自我測試時，開發機強制生效", &["bridge/core.rs"], Pin::Value("false")).typed(Typed::Exact1),
     prod("ASN_MOD_WAIT_MS", None, "600000（限 1 秒到 1 小時）", "外掛等視窗閒置的上限（毫秒）", &["bridge/partner_ops.rs"], Pin::Value("600000")).typed(Typed::Ms { default: 600_000, min: 1_000, max: 3_600_000 }),
     // ---- 電腦版主程式、帳號、資料夾 ----------------------------------------------------
-    prod("ASN_HOME", old!("HOME"), "~/.asn（再找舊 ~/.irori-relay）", "使用者資料夾；設了就不做舊資料夾遷移。不要放在多人共用的位置（名字對照檔等都在它底下的工作資料夾），請放在使用者自己的家目錄內；不在家目錄底下時橋啟動會記一行 log", &["home.rs", "launch/pi_setup.rs"], LOGIC),
+    prod("ASN_HOME", old!("HOME"), "~/.asn（再找舊 ~/.irori-relay）", "使用者資料夾；設了就不做舊資料夾遷移。不要放在多人共用的位置（名字對照檔等都在它底下的工作資料夾），請放在使用者自己的家目錄內；不在家目錄底下時橋啟動會記一行 log", &["home.rs", "launch/pi_setup/tests.rs"], LOGIC),
     prod("ASN_DATA", old!("ASN_DATA"), "%APPDATA%\\tw.yooliang.asn", "電腦版資料夾；設了就不套新裝預設值（開發或測試覆蓋）", &["lib.rs", "first_run.rs"], LOGIC),
     prod("ASN_POLL_MS", old!("ASN_POLL_MS"), "120000", "電腦版畫面輪詢（毫秒）", &["lib.rs"], NEEDS_APP),
     prod("ASN_APP_ROSTER_MS", old!("ASN_ROSTER_MS"), "60000", "電腦版名單輪詢（毫秒）", &["lib.rs"], NEEDS_APP),

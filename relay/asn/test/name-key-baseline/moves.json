@@ -388,6 +388,84 @@
    "to": "relay/asn/src-tauri/src/launch/term/store_ops.rs",
    "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/construct.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/state_files.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/windows_known.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/marks.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/send_back_ops.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/roster_upload.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/inbox_pull.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/forward_ops.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/inbound_mail.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/worker_events.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/reply_notices.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/room_msgs.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "relay/asn/src-tauri/src/bridge/core/tick_ops.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

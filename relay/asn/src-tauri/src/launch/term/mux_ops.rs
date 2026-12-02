@@ -19,7 +19,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         })
     }
 
-    pub fn mux_snapshot(&self) -> Option<super::super::mux_watch::Observed> {
+    pub fn mux_snapshot(&self) -> Option<super::mux_watch::Observed> {
         self.mux_snapshot_at(Instant::now())
     }
 
@@ -27,17 +27,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 呼叫端要放在背景執行緒（停與起各要等幾秒）
     /// `down`：起新的失敗、有夥伴斷線時呼叫（呼叫端排通知給本人）
     /// `confirmed`：本人已確認「終端服務沒有回應也要重啟」（第一次呼叫給 false；回 `NeedConfirm` 後畫面問過本人，再帶 true 呼叫）
-    pub fn restart_mux(&self, confirmed: bool, resume: impl FnOnce(Vec<super::super::mux_watch::Member>), down: impl FnOnce(&[String])) -> Result<(), super::super::mux_restart::RestartError> {
+    pub fn restart_mux(&self, confirmed: bool, resume: impl FnOnce(Vec<super::mux_watch::Member>), down: impl FnOnce(&[String])) -> Result<(), super::mux_restart::RestartError> {
         self.restart_mux_with(confirmed, |m| m.ensure().map(|_| ()), resume, down)
     }
 
     /// 同 [`Self::restart_mux`]，「起新的」由外面給（測試用：數它被叫了幾次）
-    pub(super) fn restart_mux_with(&self, confirmed: bool, ensure: impl FnOnce(&super::super::mux::Mux<'_>) -> Result<(), String>, resume: impl FnOnce(Vec<super::super::mux_watch::Member>), down: impl FnOnce(&[String])) -> Result<(), super::super::mux_restart::RestartError> {
-        use super::super::mux_restart::{run_steps, RestartError, STASH, STOP_NOT_RUNNING};
+    pub(super) fn restart_mux_with(&self, confirmed: bool, ensure: impl FnOnce(&super::mux::Mux<'_>) -> Result<(), String>, resume: impl FnOnce(Vec<super::mux_watch::Member>), down: impl FnOnce(&[String])) -> Result<(), super::mux_restart::RestartError> {
+        use super::mux_restart::{run_steps, RestartError, STASH, STOP_NOT_RUNNING};
         let m = self.restart_mux_handle()?;
         let note = |l: &str| {
             elog!("{l}");
-            super::super::mux::note(&m.paths.dir, l);
+            super::mux::note(&m.paths.dir, l);
         };
         // 從抓名單到起好新服務，一直持著「開窗格」的鎖：中間不會有新窗格開進來而不在名單上。
         // 起好、要交給接回之前放掉（接回要開窗格，要拿同一把鎖）。拿不到鎖（有人正在開窗格卡住）就回錯、什麼都不動
@@ -61,8 +61,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 // 2. 真的逾時、或連不上（服務沒有回應，卡住的服務最需要重啟）＝要本人確認一次；確認後照 ASN 的記錄重啟
                 // 3. 執行檔起不來、清單看不懂＝一般失敗，不重啟
                 Err(e) => {
-                    let not_sent = super::super::cli_gate::not_sent(&e) && !e.starts_with(super::super::wezterm::CANNOT_RUN);
-                    let no_reply = e.contains("指令逾時") || e == super::super::mux::NOT_RUNNING;
+                    let not_sent = super::cli_gate::not_sent(&e) && !e.starts_with(super::wezterm::CANNOT_RUN);
+                    let no_reply = e.contains("指令逾時") || e == super::mux::NOT_RUNNING;
                     if not_sent {
                         note("工作管理員重啟終端服務：核對時終端服務忙碌（指令沒送出），不重啟");
                         Err(RestartError::Busy(e))
@@ -97,15 +97,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }
             r
         };
-        let resume = |list: Vec<super::super::mux_watch::Member>| {
+        let resume = |list: Vec<super::mux_watch::Member>| {
             drop(guard.borrow_mut().take());
             resume(list)
         };
         let r = run_steps(true, &STASH, members, verify, stop, || ensure(&m), resume, down, &note);
         // 起不來（代理斷線）＝記下，工作管理員據此列「沒有在運行」的佔位；成功就清掉。其他失敗（沒動服務）不改
         match &r {
-            Ok(()) => super::super::mux_restart::set_last_failed(false),
-            Err(RestartError::Down(_)) => super::super::mux_restart::set_last_failed(true),
+            Ok(()) => super::mux_restart::set_last_failed(false),
+            Err(RestartError::Down(_)) => super::mux_restart::set_last_failed(true),
             Err(_) => {}
         }
         drop(guard.borrow_mut().take());
@@ -114,8 +114,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     /// 重啟用的終端服務控制：沒開終端服務模式是 NoMux；用了卻找不到程式／拿不到控制是失敗（原文寫 log），不是「這台沒有終端服務」。
     /// 起新服務的環境和平常開窗時 ensure 用的一樣（[`mux_base_env`]），不用空的
-    pub(super) fn restart_mux_handle(&self) -> Result<super::super::mux::Mux<'_>, super::super::mux_restart::RestartError> {
-        use super::super::mux_restart::RestartError;
+    pub(super) fn restart_mux_handle(&self) -> Result<super::mux::Mux<'_>, super::mux_restart::RestartError> {
+        use super::mux_restart::RestartError;
         if !self.use_mux {
             return Err(RestartError::NoMux);
         }
@@ -130,7 +130,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 同 [`Self::mux_snapshot`]，現在時刻由外面給（測試用）。其餘每輪照做，只有核對窗格清單受 [`SWEEP_MISSING_EVERY`] 限制
-    pub(super) fn mux_snapshot_at(&self, now: Instant) -> Option<super::super::mux_watch::Observed> {
+    pub(super) fn mux_snapshot_at(&self, now: Instant) -> Option<super::mux_watch::Observed> {
         if !self.use_mux {
             return None;
         }
@@ -154,43 +154,43 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let (partners, parked) = {
             let g = self.inner.lock().unwrap();
             // 現行的 mux 還活著時只算屬於它的夥伴（換掉的舊 mux 留下的列不算）；認人看列上的代號，同一位只留一筆，還沒認到代號的列不算
-            let in_table = super::super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
+            let in_table = super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
                 live_partner_label(live, s.window.mux, &s.kind, (s.window.gui_pid, s.window.started_ms), &s.id, &s.title)?;
                 row_member(s.partner_id.as_ref(), &s.id, &s.title)
             }));
             // 暫時接不回的列（#2578 P1a-1）：條件同上，另外帶給監看，不併進上面那份
-            let waiting = super::super::mux_watch::first_of_each(g.parked.iter().filter_map(|t| {
+            let waiting = super::mux_watch::first_of_each(g.parked.iter().filter_map(|t| {
                 live_partner_label(live, t.mux, &t.kind, (t.pid, t.started_ms), &t.id, &t.title)?;
                 row_member(t.partner_id.as_ref(), &t.id, &t.title)
             }));
             (in_table, waiting)
         };
-        Some(super::super::mux_watch::Observed { live, partners, parked, stopped: super::super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
+        Some(super::mux_watch::Observed { live, partners, parked, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
     }
 
     /// 卡死處置（#1897 ④）：心跳停了、程序還在時，確認後結束記錄的那個終端服務並清檔。九步與取消條件見 `mux::stuck`
-    pub fn dispose_stuck_mux(&self, expected: (u32, u64), seq: u64) -> super::super::mux::Disposal {
+    pub fn dispose_stuck_mux(&self, expected: (u32, u64), seq: u64) -> super::mux::Disposal {
         let dir = match self.dir() {
             Ok(d) => d,
-            Err(e) => return super::super::mux::Disposal::Cancelled(format!("找不到終端服務的程式（{e}）")),
+            Err(e) => return super::mux::Disposal::Cancelled(format!("找不到終端服務的程式（{e}）")),
         };
         let m = match self.mux_handle(&dir, BTreeMap::new()) {
             Ok(m) => m,
-            Err(e) => return super::super::mux::Disposal::Cancelled(e),
+            Err(e) => return super::mux::Disposal::Cancelled(e),
         };
-        let hb = super::super::mux::heartbeat_path(&m.paths.dir);
-        m.dispose_stuck(expected, seq, &|| super::super::mux_heartbeat::peek_file(&hb))
+        let hb = super::mux::heartbeat_path(&m.paths.dir);
+        m.dispose_stuck(expected, seq, &|| super::mux_heartbeat::peek_file(&hb))
     }
 
-    /// 讀終端服務心跳檔，轉成 [`Hb`](super::super::mux_heartbeat::Hb)。單調時鐘取自 `now`（相對第一次呼叫），牆上時鐘取系統時間；
+    /// 讀終端服務心跳檔，轉成 [`Hb`](super::mux_heartbeat::Hb)。單調時鐘取自 `now`（相對第一次呼叫），牆上時鐘取系統時間；
     /// 要寫進 mux.log 的行這裡寫。找不到使用者資料夾或沒有 pid 檔記錄＝沒有心跳
-    pub(super) fn read_heartbeat(&self, now: Instant) -> (super::super::mux_heartbeat::Hb, Option<((u32, u64), u64)>) {
-        use super::super::mux_heartbeat::{read_file, Hb};
+    pub(super) fn read_heartbeat(&self, now: Instant) -> (super::mux_heartbeat::Hb, Option<((u32, u64), u64)>) {
+        use super::mux_heartbeat::{read_file, Hb};
         static ANCHOR: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
         let Some(base) = self.mux_base.as_ref() else { return (Hb::NotSupported, None) };
-        let Ok(paths) = super::super::mux::paths(base) else { return (Hb::NotSupported, None) };
-        let record = super::super::mux::recorded_at(&paths);
-        let read = if record.is_some() { read_file(&super::super::mux::heartbeat_path(&paths.dir)) } else { super::super::mux_heartbeat::FileRead::Missing };
+        let Ok(paths) = super::mux::paths(base) else { return (Hb::NotSupported, None) };
+        let record = super::mux::recorded_at(&paths);
+        let read = if record.is_some() { read_file(&super::mux::heartbeat_path(&paths.dir)) } else { super::mux_heartbeat::FileRead::Missing };
         let mono = now.saturating_duration_since(*ANCHOR.get_or_init(|| now)).as_millis() as u64;
         let wall = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         let (hb, logs, at) = {
@@ -200,7 +200,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         for l in logs {
             elog!("{l}");
-            super::super::mux::note(&paths.dir, &l);
+            super::mux::note(&paths.dir, &l);
         }
         (hb, at)
     }
@@ -209,7 +209,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 只看現行 mux 裡、有暗號的夥伴；讀不到畫面當作還活著，不收。
     /// 重開認領在 [`RECENT_PROBE`] 內剛讀過、確認還活著的窗格這一輪跳過（#897：啟動時不要連讀兩次）；過期的記錄順手丟掉
     pub(super) fn sweep_exited(&self, dir: &WezTermDir) -> usize {
-        let rows: Vec<(String, u64, PathBuf, String, Option<super::super::mux_watch::Member>)> = {
+        let rows: Vec<(String, u64, PathBuf, String, Option<super::mux_watch::Member>)> = {
             let mut g = self.inner.lock().unwrap();
             g.probed.retain(|_, at| at.elapsed() < RECENT_PROBE);
             let g = &*g;
@@ -224,12 +224,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return 0;
         }
         let w = self.wez(dir);
-        let dead: Vec<(String, u64, PathBuf, Option<super::super::mux_watch::Member>, i32)> = rows.iter().filter_map(|(id, pane, sock, nonce, who)| super::super::cli_gate::source(super::super::cli_gate::Source::MuxWatch, || super::super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))).map(|code| (id.clone(), *pane, sock.clone(), who.clone(), code))).collect();
+        let dead: Vec<(String, u64, PathBuf, Option<super::mux_watch::Member>, i32)> = rows.iter().filter_map(|(id, pane, sock, nonce, who)| super::cli_gate::source(super::cli_gate::Source::MuxWatch, || super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))).map(|code| (id.clone(), *pane, sock.clone(), who.clone(), code))).collect();
         for (id, pane, sock, _, code) in &dead {
             let _ = w.kill_pane(sock, *pane);
             elog!("終端：夥伴自己結束了，收掉它的窗格（編號 {id}）");
             // 上面那一行是對照表移除的紀錄；結束碼與判成哪一種另寫一行（#2578 S0）
-            elog!("{}", super::super::mux_watch::partner_exit_line(id, *code, false));
+            elog!("{}", super::mux_watch::partner_exit_line(id, *code, false));
         }
         if !dead.is_empty() {
             {
@@ -314,7 +314,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()
-            .filter(|s| s.kind == super::super::win_term::KIND_CLAUDE && partner_label(&s.id, &s.title) == Some(name))
+            .filter(|s| s.kind == super::win_term::KIND_CLAUDE && partner_label(&s.id, &s.title) == Some(name))
             .filter(|s| {
                 if !s.window.mux {
                     return true;
@@ -329,13 +329,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 拿走確定自己結束的夥伴（給監看寫進狀態檔，收發室讀）
-    pub fn take_exited(&self) -> Vec<super::super::mux_watch::Member> {
+    pub fn take_exited(&self) -> Vec<super::mux_watch::Member> {
         std::mem::take(&mut self.inner.lock().unwrap().exited)
     }
 
     /// 拿走當掉的夥伴（誰, 結束碼）給監看（#2578 S0）。同一位只留一筆；對照表裡還有同一位、屬於現行服務的活列（已經又開起來了）就丟掉。
     /// 要比對照表而不是監看手上的快照：快照可能比較舊
-    pub fn take_crashed(&self) -> Vec<(super::super::mux_watch::Member, i32)> {
+    pub fn take_crashed(&self) -> Vec<(super::mux_watch::Member, i32)> {
         let mut g = self.inner.lock().unwrap();
         let all = std::mem::take(&mut g.crashed);
         let alive = |id: &PartnerId| {
@@ -348,7 +348,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             })
         };
         let mut seen = std::collections::HashSet::new();
-        let out: Vec<(super::super::mux_watch::Member, i32)> = all.into_iter().filter(|(m, _)| seen.insert(m.id.clone()) && !alive(&m.id)).collect();
+        let out: Vec<(super::mux_watch::Member, i32)> = all.into_iter().filter(|(m, _)| seen.insert(m.id.clone()) && !alive(&m.id)).collect();
         out
     }
 
@@ -358,35 +358,35 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 對照表裡的夥伴視窗（claude）列：有對話編號、有名字的才算。只讀，給工作管理員找「卡在接回中」的視窗
-    pub fn partner_refs(&self) -> Vec<super::super::stuck_resume::PartnerRef> {
+    pub fn partner_refs(&self) -> Vec<super::stuck_resume::PartnerRef> {
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()
-            .filter(|s| s.kind == super::super::win_term::KIND_CLAUDE)
+            .filter(|s| s.kind == super::win_term::KIND_CLAUDE)
             .filter_map(|s| {
                 let sid = s.session_id.clone().filter(|x| !x.is_empty())?;
                 let name = partner_label(&s.id, &s.title)?.to_string();
-                Some(super::super::stuck_resume::PartnerRef { id: s.id.clone(), name, session_id: sid, mux: s.window.mux, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: s.cwd.clone() })
+                Some(super::stuck_resume::PartnerRef { id: s.id.clone(), name, session_id: sid, mux: s.window.mux, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: s.cwd.clone() })
             })
             .collect()
     }
 
     /// 對照表裡所有的夥伴視窗（claude）列，有名字就算（對話編號可以是空的：新開的對話沒有）。只讀，找「等你按確認」的視窗用
-    pub fn partner_rows(&self) -> Vec<super::super::stuck_resume::PartnerRef> {
+    pub fn partner_rows(&self) -> Vec<super::stuck_resume::PartnerRef> {
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()
-            .filter(|s| s.kind == super::super::win_term::KIND_CLAUDE)
+            .filter(|s| s.kind == super::win_term::KIND_CLAUDE)
             .filter_map(|s| {
                 let name = partner_label(&s.id, &s.title)?.to_string();
                 let sid = s.session_id.clone().unwrap_or_default();
-                Some(super::super::stuck_resume::PartnerRef { id: s.id.clone(), name, session_id: sid, mux: s.window.mux, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: s.cwd.clone() })
+                Some(super::stuck_resume::PartnerRef { id: s.id.clone(), name, session_id: sid, mux: s.window.mux, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: s.cwd.clone() })
             })
             .collect()
     }
 
     /// 記著這個對話編號的夥伴視窗列；沒有、或同一個編號對到兩列以上（不猜）＝None。只讀
-    pub fn partner_by_session(&self, sid: &str) -> Option<super::super::stuck_resume::PartnerRef> {
+    pub fn partner_by_session(&self, sid: &str) -> Option<super::stuck_resume::PartnerRef> {
         let mut hits = self.partner_refs().into_iter().filter(|p| p.session_id == sid);
         let first = hits.next()?;
         hits.next().is_none().then_some(first)

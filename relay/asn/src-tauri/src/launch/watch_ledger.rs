@@ -528,7 +528,7 @@ mod tests {
         assert_eq!(having(STATE_FILE), ["launch/mux_watch.rs"]);
         let named: Vec<&str> = files.iter().filter(|(_, p)| words(p) > 0).map(|(r, _)| r.as_str()).collect();
         // term_crash_exit_tests.rs 是測試碼（term.rs 用 include! 掛進測試模組，掃描器認不出來）
-        assert_eq!(named, ["bridge/core/mux_notice.rs", "launch/mux_watch.rs", "launch/stuck_prompt.rs", "launch/term.rs", "launch/term_crash_exit_tests.rs", "launch/watch_ledger.rs", "launch/wezterm_fetch.rs", "node_rotate.rs"], "多了用到這個詞的檔：確認它沒有寫監看狀態檔再登記");
+        assert_eq!(named, ["bridge/core/mux_notice.rs", "launch/mux_watch.rs", "launch/stuck_prompt.rs", "launch/term/watch.rs", "launch/term_crash_exit_tests.rs", "launch/watch_ledger.rs", "launch/wezterm_fetch.rs", "node_rotate.rs"], "多了用到這個詞的檔：確認它沒有寫監看狀態檔再登記");
         // 同名常數：指的是別的檔
         for rel in ["launch/stuck_prompt.rs", "launch/wezterm_fetch.rs", "node_rotate.rs"] {
             assert!(prod(rel).contains("const STATE_FILE: &str = ") && !prod(rel).contains("mux_watch"), "{rel}");

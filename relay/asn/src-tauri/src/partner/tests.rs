@@ -128,7 +128,7 @@ fn _2479_t02_目錄只有_bridge_core_建得出來() {
     not_impl!(DirectoryToken: Default, Clone);
     // 簽名固定：建目錄要拿得出權杖
     let _: fn(&DirectoryToken) -> PartnerDirectory = PartnerDirectory::new;
-    assert!(include_str!("../bridge/core.rs").contains("pub struct DirectoryToken(());"), "權杖欄位要維持私有");
+    assert!(crate::settings::src_scan::module_source("bridge/core.rs").contains("pub struct DirectoryToken(());"), "權杖欄位要維持私有");
 }
 
 #[test]

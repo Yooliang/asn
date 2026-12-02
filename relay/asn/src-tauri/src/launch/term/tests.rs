@@ -3247,7 +3247,7 @@ mod mux_mode {
         assert_eq!(typed(&rig).last(), Some(&(true, "好".to_string())));
         // 只給 ASN 開的窗格：原始碼層面確認沒有放寬接手窗格與授權檢查
         let src = crate::settings::src_scan::module_source("launch/term.rs");
-        let f = src.split("pub fn view_input(").nth(1).expect("有 view_input").split("pub fn partner_term_id").next().unwrap();
+        let f = src.split("pub fn view_input(").nth(1).expect("有 view_input").split("pub fn remote_input_guard").next().unwrap();
         assert!(f.contains("view_snapshot(") && f.contains("send_granted"), "接手窗格由 view_snapshot 擋、授權沿用 send_granted");
         assert!(!f.contains("send_bytes") && !f.contains("flatten_line"), "不走方向鍵路徑，也不壓行");
     }
@@ -3978,7 +3978,7 @@ mod mux_mode {
     #[test]
     fn 守門_看畫面的檢查與登記正在開在同一次持鎖裡() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        let body = &src[src.find("    pub fn view(&self, id: &str) -> Result<(), String> {").unwrap()..src.find("    fn start_viewer(&self, id: &str)").unwrap()];
+        let body = &src[src.find("    pub fn view(&self, id: &str) -> Result<(), String> {").unwrap()..src.find("    pub(super) fn start_viewer(&self, id: &str)").unwrap()];
         let locked = &body[body.find("let mut g = self.inner.lock().unwrap();").unwrap()..body.find("if let Some(pid) = front {").unwrap()];
         assert!(locked.contains("starting: true"), "登記正在開要在同一次持鎖裡，不然兩個請求會各開一個 GUI");
         assert_eq!(body.matches("starting: true").count(), 1);

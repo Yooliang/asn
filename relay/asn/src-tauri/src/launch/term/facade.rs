@@ -88,13 +88,13 @@ pub struct TermAdoptUnlockReq {
 
 #[cfg(feature = "gui")]
 pub fn adopt_candidates_live(terms: &LiveTerms, _data_dir: &Path) -> Result<Vec<TermAdoptCandidate>, String> {
-    let config = super::super::config::load_launch_config()?;
+    let config = super::config::load_launch_config()?;
     terms.adopt_candidates(&config)
 }
 
 #[cfg(feature = "gui")]
 pub fn adopt_live(terms: &LiveTerms, req: TermAdoptReq, _data_dir: &Path) -> Result<TermStarted, String> {
-    let config = super::super::config::load_launch_config()?;
+    let config = super::config::load_launch_config()?;
     let id = terms.adopt(req.pid, req.pane_id, req.started_ms, &config)?;
     Ok(TermStarted { id })
 }
@@ -111,21 +111,21 @@ pub fn set_global(t: std::sync::Arc<LiveTerms>) {
 
 /// 經 pi 開夥伴用的自帶終端（見 pi_term）；沒有畫面的建置、測試＝None
 #[cfg(feature = "gui")]
-pub(crate) fn pi_host() -> Option<std::sync::Arc<dyn super::super::pi_term::PiTermHost>> {
+pub(crate) fn pi_host() -> Option<std::sync::Arc<dyn super::pi_term::PiTermHost>> {
     #[cfg(test)]
     {
         None
     }
     #[cfg(not(test))]
     {
-        GLOBAL.get().map(|t| t.clone() as std::sync::Arc<dyn super::super::pi_term::PiTermHost>)
+        GLOBAL.get().map(|t| t.clone() as std::sync::Arc<dyn super::pi_term::PiTermHost>)
     }
 }
 
 /// 開窗點用的自帶終端（見 win_term）；沒有畫面的建置、測試不編這個（win_term 那邊直接當沒有）
 #[cfg(all(feature = "gui", not(test)))]
-pub(crate) fn win_host() -> Option<std::sync::Arc<dyn super::super::win_term::WinTermHost>> {
-    GLOBAL.get().map(|t| t.clone() as std::sync::Arc<dyn super::super::win_term::WinTermHost>)
+pub(crate) fn win_host() -> Option<std::sync::Arc<dyn super::win_term::WinTermHost>> {
+    GLOBAL.get().map(|t| t.clone() as std::sync::Arc<dyn super::win_term::WinTermHost>)
 }
 
 /// ASN 自己開的終端的（GUI 程序編號, 建立時間）：判斷「ASN 開的」用；沒有畫面的建置、測試＝空
@@ -133,7 +133,7 @@ pub(crate) fn own_gui_windows() -> Vec<(u32, u64)> {
     #[cfg(all(feature = "gui", not(test)))]
     {
         // 開關關著（#611）＝0.1.113：不認自帶終端裡的夥伴視窗，「ASN 開的」只看舊式承載 PowerShell
-        if !super::super::win_term::wezterm_windows() {
+        if !super::win_term::wezterm_windows() {
             return Vec::new();
         }
         GLOBAL.get().map(|t| t.own_gui_windows()).unwrap_or_default()
@@ -148,7 +148,7 @@ pub(crate) fn own_gui_windows() -> Vec<(u32, u64)> {
 pub(crate) fn stop_own_gui(gui_pid: u32) -> Result<(), String> {
     #[cfg(all(feature = "gui", not(test)))]
     {
-        if !super::super::win_term::wezterm_windows() {
+        if !super::win_term::wezterm_windows() {
             return Err("自帶終端開窗沒有開啟".into());
         }
         GLOBAL.get().ok_or_else(|| "終端服務還沒準備好".to_string())?.stop_gui(gui_pid)
@@ -169,11 +169,11 @@ pub(super) fn hide_gui(gui_pid: u32) {
     let mut hidden_at = None;
     let mut found = false;
     for i in 0..60 {
-        let wins = super::super::console::win::find_wez_windows(gui_pid);
+        let wins = super::console::win::find_wez_windows(gui_pid);
         found |= !wins.is_empty();
         for w in wins {
             if unsafe { IsWindowVisible(w.hwnd as _) } != 0 {
-                match super::super::console::win::set_visible(w.hwnd, false) {
+                match super::console::win::set_visible(w.hwnd, false) {
                     Ok(_) => hidden_at = Some(i),
                     Err(e) => elog!("背景開：隱藏自帶終端的視窗失敗（{gui_pid}）：{e}"),
                 }
@@ -194,12 +194,12 @@ pub(super) fn hide_gui(gui_pid: u32) {
 pub(super) fn hide_gui(_gui_pid: u32) {}
 
 #[cfg(feature = "gui")]
-impl super::super::win_term::WinTermHost for LiveTerms {
+impl super::win_term::WinTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
     }
-    fn open_window(&self, cwd: &Path, spec: &super::super::win_term::WinSpec) -> Result<u32, super::super::win_term::WinOpenError> {
-        self.ensure_config().map_err(super::super::win_term::WinOpenError::NotStarted)?;
+    fn open_window(&self, cwd: &Path, spec: &super::win_term::WinSpec) -> Result<u32, super::win_term::WinOpenError> {
+        self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
         let (id, gui) = TermService::start_window(self, cwd, spec)?;
         // 背景開的隱藏在 open_staged 裡（視窗一出現就藏）；mux 模式沒有自己的 GUI 視窗可藏
         self.show_after_open(&id, spec.hidden);
@@ -223,7 +223,7 @@ pub(crate) fn mux_partner_named(name: &str) -> Option<String> {
 
 /// 這個程序所在的共用終端服務夥伴窗格（見 TermService::mux_row_of_process，照程序認列）；沒有畫面的建置、測試＝None
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn mux_row_of_process(os: &dyn super::super::switch::Os, pid: u32) -> Option<String> {
+pub(crate) fn mux_row_of_process(os: &dyn super::switch::Os, pid: u32) -> Option<String> {
     #[cfg(all(feature = "gui", not(test)))]
     {
         GLOBAL.get().and_then(|t| t.mux_row_of_process(os, pid))
@@ -249,7 +249,7 @@ pub(crate) fn set_test_term_pid(pid: Option<u32>) {
 
 /// 這個程序所在窗格的終端狀態（詳情用）：照程序認列（含暫時接不回的列）再查，見 TermService::partner_term_state_for_info。
 /// 沒有畫面的建置、測試＝None
-pub(crate) fn partner_term_state_of(os: &dyn super::super::switch::Os, pid: u32) -> Option<term_state::TermStateInfo> {
+pub(crate) fn partner_term_state_of(os: &dyn super::switch::Os, pid: u32) -> Option<term_state::TermStateInfo> {
     #[cfg(test)]
     if let Some(state) = TEST_TERM_STATE.with(|c| c.get()) {
         let pid_ok = TEST_TERM_PID.with(|c| c.get().map_or(true, |p| p == pid));
@@ -267,7 +267,7 @@ pub(crate) fn partner_term_state_of(os: &dyn super::super::switch::Os, pid: u32)
 }
 
 /// 對照表裡所有的夥伴視窗列（見 TermService::partner_rows）；沒有畫面的建置、測試＝空
-pub(crate) fn partner_rows() -> Vec<super::super::stuck_resume::PartnerRef> {
+pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
     #[cfg(all(feature = "gui", not(test)))]
     {
         GLOBAL.get().map(|t| t.partner_rows()).unwrap_or_default()
@@ -279,7 +279,7 @@ pub(crate) fn partner_rows() -> Vec<super::super::stuck_resume::PartnerRef> {
 }
 
 /// 記著這個對話編號的夥伴視窗列（見 TermService::partner_by_session）；沒有畫面的建置、測試＝None
-pub(crate) fn partner_by_session(sid: &str) -> Option<super::super::stuck_resume::PartnerRef> {
+pub(crate) fn partner_by_session(sid: &str) -> Option<super::stuck_resume::PartnerRef> {
     #[cfg(all(feature = "gui", not(test)))]
     {
         GLOBAL.get().and_then(|t| t.partner_by_session(sid))
@@ -403,11 +403,11 @@ pub enum RemoteGuard {
 
 /// 依畫面判斷遠端打字能交什麼（純函式）。外來訊息的確認框對任何 CLI 都擋；認不出的選單只看 Claude 的畫面
 pub fn remote_guard_of(profile: &str, text: &str) -> RemoteGuard {
-    if super::super::claude_screen::is_held_message(text) {
+    if super::claude_screen::is_held_message(text) {
         return RemoteGuard::HeldPrompt;
     }
     // 額度選單（#1512）也只交文字：裡面有付費選項，遠端打字不能用數字或方向鍵加 Enter 選到它
-    if profile == super::super::win_term::KIND_CLAUDE && super::super::claude_screen::classify(text).is_some_and(|s| matches!(s.kind, super::super::claude_screen::ClaudeScreenKind::Attention | super::super::claude_screen::ClaudeScreenKind::UsageMenu)) {
+    if profile == super::win_term::KIND_CLAUDE && super::claude_screen::classify(text).is_some_and(|s| matches!(s.kind, super::claude_screen::ClaudeScreenKind::Attention | super::claude_screen::ClaudeScreenKind::UsageMenu)) {
         return RemoteGuard::TextOnly;
     }
     RemoteGuard::Normal
@@ -485,7 +485,7 @@ pub(crate) fn env_notice_for(off_reason: &str, use_mux: bool, names: &[String]) 
     if !off_reason.is_empty() || !use_mux {
         return None;
     }
-    super::super::mux::secret_notice(names)
+    super::mux::secret_notice(names)
 }
 
 /// 設定頁終端區：環境變數那一句（只有這次實際在用終端服務、而且真的有才回）。只讀名字，不改登錄檔
@@ -493,7 +493,7 @@ pub(crate) fn mux_env_notice() -> Option<String> {
     #[cfg(all(feature = "gui", not(test)))]
     {
         let use_mux = GLOBAL.get().map(|t| t.use_mux).unwrap_or(false);
-        env_notice_for(&mux_off_reason(), use_mux, &super::super::mux::user_env_names())
+        env_notice_for(&mux_off_reason(), use_mux, &super::mux::user_env_names())
     }
     #[cfg(not(all(feature = "gui", not(test))))]
     {
@@ -514,12 +514,12 @@ pub(crate) fn own_gui_pids() -> Vec<u32> {
 }
 
 #[cfg(feature = "gui")]
-impl super::super::pi_term::PiTermHost for LiveTerms {
+impl super::pi_term::PiTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
     }
-    fn start_pi(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>, hidden: bool) -> Result<u32, super::super::win_term::WinOpenError> {
-        self.ensure_config().map_err(super::super::win_term::WinOpenError::NotStarted)?;
+    fn start_pi(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>, hidden: bool) -> Result<u32, super::win_term::WinOpenError> {
+        self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
         let (_, gui) = TermService::start_pi_staged(self, cwd, argv, env)?;
         if hidden && !self.use_mux {
             hide_gui(gui);
@@ -531,8 +531,8 @@ impl super::super::pi_term::PiTermHost for LiveTerms {
 /// 正式路徑：讀啟動設定、沿用本機資料夾授權，再交給 TermService。
 #[cfg(feature = "gui")]
 pub fn start_live(terms: &LiveTerms, profile: &str, cwd: &str, data_dir: &Path) -> Result<TermStarted, String> {
-    let mut config = super::super::config::load_launch_config()?;
-    super::super::cwds::grant_local_cwd(&mut config, cwd, &crate::identity::home_dir(), data_dir)?;
+    let mut config = super::config::load_launch_config()?;
+    super::cwds::grant_local_cwd(&mut config, cwd, &crate::identity::home_dir(), data_dir)?;
     terms.ensure_config()?;
     let id = terms.start(profile, cwd, &config)?;
     Ok(TermStarted { id })

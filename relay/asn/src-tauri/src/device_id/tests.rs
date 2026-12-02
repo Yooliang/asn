@@ -484,7 +484,7 @@ fn 守門_答錯次數與鎖只有答題_確認_忘記三條路能寫_別的檔�
     rs_files(&root, &mut files);
     for f in files {
         let name = f.file_name().unwrap().to_string_lossy().to_string();
-        if name == "device_id.rs" {
+        if name == "device_id.rs" || f.to_string_lossy().replace('\\', "/").contains("/device_id/") {
             continue;
         }
         let s = std::fs::read_to_string(&f).unwrap().replace("\r\n", "\n");
@@ -827,7 +827,7 @@ fn 守門_改名只有電腦版設定頁的命令和手機的改名命令能叫_
     let mut callers = Vec::new();
     for f in files {
         let name = f.file_name().unwrap().to_string_lossy().to_string();
-        if name == "device_id.rs" {
+        if name == "device_id.rs" || f.to_string_lossy().replace('\\', "/").contains("/device_id/") {
             continue;
         }
         let s = std::fs::read_to_string(&f).unwrap().replace("\r\n", "\n");
