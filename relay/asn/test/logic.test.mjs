@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { esc, emo, plain, initial, hasNudge, stripNudge, NUDGE_TAG, NUDGE_HINT, nudgeBody, hueOf } from '../ui/lib/text.mjs'
 import { cleanPsm, buildFriends, mergeFriends, statusOf, isRelayRoom, friendId, groupByDevice } from '../ui/lib/roster.mjs'
 import { routeMail } from '../ui/lib/routing.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 
@@ -106,8 +106,8 @@ test('routeMail：對到好友就歸他；對不到標為新增；沒有視窗�
 
 // 守門：介面模板裡的 v-html 只准吃 emo(...) 的輸出（先跳脫），不准直接放原文
 test('守門：ChatPane 有寄件狀態圖示與 sent-status 模組', () => {
-  const pane = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
-  assert.ok(pane.includes("from './sent-status.mjs'"))
+  const pane = jsSource('ui/lib/chatpane.mjs')
+  assert.ok(pane.includes("/sent-status.mjs'"))
   assert.ok(pane.includes('class="msg-st"'))
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
   assert.ok(css.includes('.msg-st'))

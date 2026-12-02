@@ -1,12 +1,12 @@
 // 拍照（#1490）：手機輸入列的相機鈕
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
+import fs from 'node:fs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
 test('相機鈕只在手機的對話輸入列：chatpane 預設不放，m.html 只有一般對話打開（通知對話不放）', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /camera: \{ type: Boolean, default: false \}/)
   assert.match(pane, /<button class="tool icon cam" type="button" v-if="camera" @click="openCamera" :disabled="photoBusy" aria-label="拍照"/)
   assert.match(pane, /<line-icon name="camera"><\/line-icon>/, '現代外觀用線條圖示')
@@ -18,7 +18,7 @@ test('相機鈕只在手機的對話輸入列：chatpane 預設不放，m.html �
 })
 
 test('拍照走 <input capture>（系統相機 App 拍好交回），單張、只收圖；取消或沒給權限會說明、輸入列不卡', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /<input ref="camEl" v-if="camera" type="file" accept="image\/\*" capture="environment" hidden @change="pickCamera" @cancel="cameraMissed"/)
   const block = pane.slice(pane.indexOf('const camEl = ref(null)'), pane.indexOf('// ---- 截圖'))
   assert.match(block, /function pickCamera\(ev\) \{ camWait\.value = false; clearTimeout\(camTimer\); if \(photoMsg\.value === CAMERA_MISS\) photoMsg\.value = ''; pickPhoto\(ev\) \}/, '拍好走跟選圖一樣的送出')

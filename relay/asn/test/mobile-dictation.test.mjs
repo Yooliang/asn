@@ -130,7 +130,7 @@ test('切到背景會停；保險計時到了自己收掉；聽的時候再 star
 test('守門：不自動送出（模組與畫面的語音輸入都沒有寄信）；權限沿用錄音權限；按鈕條件、44px、中文標籤', () => {
   const mod = read('ui', 'lib', 'mobile-dictation.mjs')
   assert.doesNotMatch(mod.replace(/^\s*\/\/.*$/gm, ''), /\bsend\b|emit\(|fetch\(|invoke\(/, '語音輸入模組不寄信、不連網')
-  const pane = read('ui', 'lib', 'chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   const block = pane.slice(pane.indexOf('語音輸入（手機）'), pane.indexOf('const voiceNote'))
   assert.match(block, /onText: text => \{ draft\.value = appendDictation\(draft\.value, text\)/, '結果只放進輸入框')
   assert.doesNotMatch(block, /emit\('send'|send\(/, '不自動送出')

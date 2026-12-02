@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { rigHub } from './helpers/rig-hub.mjs'
-import { HUB_MIGRATED, RUST_EVENTS } from '../ui/lib/rust-events.mjs'
+import { HUB_MIGRATED, RUST_EVENTS } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const hooks = { mounted: [], unmount: [] }
 globalThis.Vue = {
@@ -269,7 +269,7 @@ test('接線：三個元件的 eventHub 是必填、chat-pane 的是選填並傳
   for (const f of ['term-view', 'term-remote', 'term-remote-input']) {
     assert.match(read(`ui/lib/${f}.mjs`), /eventHub: \{ type: Object, required: true \}/, f)
   }
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /eventHub: \{ type: Object, default: null \}/)
   for (const tag of ['term-view v-if', 'remote-view v-if', 'remote-input v-if']) {
     const line = pane.split('\n').find(l => l.includes(`<${tag}`))

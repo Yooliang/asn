@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { AsnAvatar, avatarBadgeHtml } from '../ui/lib/avatar-badge.mjs'
-import { vendorIconSvg, withUniqueIds } from '../ui/lib/vendor-icons.mjs'
+import { vendorIconSvg, withUniqueIds } from '../ui/lib/vendor-icons.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const render = props => renderToString(Vue.createSSRApp({ components: { AsnAvatar }, data: () => ({ p: props }), template: '<asn-avatar v-bind="p"></asn-avatar>' }))
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
@@ -49,7 +49,7 @@ test('漸層 id：每個頭像各自一份，同頁兩個 Gemini 不會共用；
 })
 
 test('守門：AI 頭像只能用 <asn-avatar>，不准再手寫 .avb／.m-vendor／.spk-vendor 加 v-html 小圖', () => {
-  const tpl = { 'ui/list.html': read('ui/list.html'), 'ui/m.html': read('ui/m.html'), 'ui/lib/chatpane.mjs': read('ui/lib/chatpane.mjs') }
+  const tpl = { 'ui/list.html': read('ui/list.html'), 'ui/m.html': read('ui/m.html'), 'ui/lib/chatpane.mjs': jsSource('ui/lib/chatpane.mjs') }
   for (const [f, t] of Object.entries(tpl)) {
     for (const bad of ['class="avb', 'class="avb-v', 'm-vendor', 'spk-vendor', 'v-html="vendorBadge(', 'v-html="spkVendor(']) assert.ok(!t.includes(bad), `${f} 還有 ${bad}`)
   }

@@ -7,7 +7,7 @@ import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './hel
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
 test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字與頭像有 role、aria-label、鍵盤；不在名單用輸入列下方那行說明', () => {
-  const p = read('ui/lib/chatpane.mjs')
+  const p = jsSource('ui/lib/chatpane.mjs')
   assert.match(p, /openMember: \{ type: Function, default: null \}/)
   assert.match(p, /const canJump = m => !!\(isRoom\.value && props\.openMember && m && m\.k === 'them' && m\.fk\)/, '自己的訊息、一對一、沒有成員鍵都不能點')
   assert.match(p, /if \(!ok\) photoMsg\.value = MEMBER_NOT_FRIEND/)

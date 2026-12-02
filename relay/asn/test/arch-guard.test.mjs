@@ -15,13 +15,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath } from 'node:url'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
 const readDir = (sub) => {
   const dir = path.join(UI, sub)
   if (!fs.existsSync(dir)) return []
-  return fs.readdirSync(dir).filter((f) => /\.m?js$/.test(f)).sort().map((f) => ({ name: `${sub}/${f}`, src: fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n') }))
+  return fs.readdirSync(dir).filter((f) => /\.m?js$/.test(f)).sort().map((f) => ({ name: `${sub}/${f}`, src: jsSource(`ui/${sub}/${f}`) }))
 }
 
 // 去掉註解再掃（註解裡提到這些字不算違規）。// 前面是冒號或引號的（網址）不當成註解。
@@ -109,11 +109,11 @@ test('規則偵測器抓得到壞字、不會誤抓註解與一般字（守門�
   assert.equal(DETECT.android(stripComments("const u = 'https://x.test/AsnAndroidDoc'")), false, '網址裡包在別的字裡不算')
 })
 
-test('掃描範圍：lib／parts／layouts／shells 底下不能有子目錄（readDir 不遞迴，子目錄裡的檔案會漏掃）', () => {
+test('掃描範圍：lib／parts／layouts／shells 底下只能有「拆檔資料夾」（#2479，同名檔案的子模組，readDir 用 jsSource 一起讀），其他子目錄的檔案會漏掃', () => {
   for (const sub of ['lib', 'parts', 'layouts', 'shells']) {
     const dir = path.join(UI, sub)
     if (!fs.existsSync(dir)) continue
-    const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${sub}/${e.name}`)
+    const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !fs.existsSync(path.join(dir, `${e.name}.mjs`)) && !fs.existsSync(path.join(dir, `${e.name}.js`))).map((e) => `${sub}/${e.name}`)
     assert.deepEqual(subdirs, [], `${sub}/ 出現子目錄：${subdirs.join('、')}。守門只掃一層，要放子目錄請先讓 readDir 改成遞迴`)
   }
 })

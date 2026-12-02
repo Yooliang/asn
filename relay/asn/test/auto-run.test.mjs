@@ -174,7 +174,7 @@ test('背景夥伴（Gemini、Grok 的內建通道）沒有看畫面入口；終
   assert.equal(isBackgroundPartner({}), false, '名單沒寫引擎（舊資料）當 Claude，不誤傷')
   assert.equal(isBackgroundPartner(null), false)
   // chatpane 只有一個出口：canRemote 加上背景判斷；其餘入口（切換鈕、標頭終端鈕、按鍵列、打字、終端格）都由 canRemote 供電
-  const src = read('ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chatpane.mjs')
   assert.match(src, /const canRemote = computed\(\(\) => !canTermView\.value && !isBackgroundPartner\(props\.friend\) && remoteEntry\(/)
   assert.match(src, /const mSwitch = computed\(\(\) => props\.noBar && canRemote\.value\)/)
   assert.match(src, /const remoteShown = computed\(\(\) => remoteOn\.value && canRemote\.value\)/)

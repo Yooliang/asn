@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { rigHub } from './helpers/rig-hub.mjs'
 import { TERM_VIEW_LATEST, createFollow, createTermViewSession, followScrollTo, followTarget, frameToWrite, latestVisible, pasteNeedsConfirm, pasteSummary, termKeyHandler, xtermOptions } from '../ui/lib/term-view.mjs'
-import { srcModule } from './helpers/rs-module.mjs'; import { styleCss } from './helpers/ui-css.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const meta = (o = {}) => ({ cursor_x: 3, cursor_y: 4, cols: 120, rows: 40, ...o })
 const frame = (view_id, seq, text = 'x', m = {}) => ({ view_id, seq, text, meta: meta(m) })
@@ -307,7 +307,7 @@ test('終端上方不再有說明行（#901b）：template、樣式、原句字�
 })
 
 test('打開終端時收起訊息區、只用上排大按鈕切換；視窗高矮一樣（#901／#901b）', () => {
-  const chat = fs.readFileSync(new URL('../ui/lib/chatpane.mjs', import.meta.url), 'utf8')
+  const chat = jsSource('ui/lib/chatpane.mjs')
   const termLine = chat.split('\n').find(l => l.includes('<term-view '))
   assert.ok(termLine && !termLine.includes('can-back') && !termLine.includes('@back='), '終端畫面不再有回到訊息的接線')
   const remoteLine = chat.split('\n').find(l => l.includes('<remote-view '))
@@ -324,7 +324,7 @@ test('打開終端時收起訊息區、只用上排大按鈕切換；視窗高�
 })
 
 test('守門 901b-scroll-kept：大按鈕切換終端／訊息時，訊息列表的捲動位置照舊保留', () => {
-  const chat = fs.readFileSync(new URL('../ui/lib/chatpane.mjs', import.meta.url), 'utf8')
+  const chat = jsSource('ui/lib/chatpane.mjs')
   // 打開（termShown 變 true）時記下，關掉時還原；只看 termShown 的變化，與哪顆按鈕無關
   assert.match(chat, /watch\(paneTermShown, on => \{\s*if \(on\) \{ termScroll = scrollMemo\(msgsEl\.value\); return \}/)
   assert.match(chat, /el\.scrollTop = restoreTop\(memo, el\)/)

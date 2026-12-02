@@ -157,7 +157,7 @@ test('分享：這支手機沒有分享功能丟白話；交給系統分享面�
 })
 
 test('守門：圖片下方有動作列；過期沒有任何動作；電腦沒有「分享」；手機才傳 phone', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   const tpl = pane.slice(pane.indexOf('<div class="photos"'), pane.indexOf('<div class="compose-row"'))
   // 單張圖：att-photo 後面緊接 att-actions，且動作列只在狀態不是 none 時畫（過期、失敗、太大都是 none）
   assert.match(tpl, /<att-photo [^>]*><\/att-photo>\s*<att-actions v-if="photoApi && picActs\(p\) !== 'none'"/)

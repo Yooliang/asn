@@ -9,7 +9,7 @@ import * as CK from '../ui/lib/confirm-kind.mjs'
 import { stripAnsi, joinWrapped } from '../ui/lib/term-keys.mjs'
 import * as TK from '../ui/lib/term-keys.mjs'
 import { frameToWrite } from '../ui/lib/term-view.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -30,7 +30,7 @@ test('等待底圖：plainRows 已移除（沒有別的用途），複製畫面�
 })
 
 test('接線：底圖是畫面原文，不經 stripAnsi／plainRows；打字元件先建 xterm 寫進去，不再用 <pre> 純文字墊圖', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /const waitSnap = computed\(\(\) => remoteScreen\.value\.text\)/)
   assert.match(pane, /const screenPlain = computed\(\(\) => joinWrapped\(remoteScreen\.value\.text, remoteScreen\.value\.cols\)\)/)
   const line = pane.split('\n').find(l => l.includes('const waitSnap'))
@@ -86,6 +86,6 @@ test('新說法：等待、輸入框提示、INPUT_TIP 都是白話；「那台�
   assert.equal(composeRemoteHint('小乙', '辦公室'), '看辦公室「小乙」，送出即打字')
   assert.match(INPUT_TIP, /允許遠端在這台打字/)
   assert.equal(CK.AWAITING_CONSENT_HINT, undefined)
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(!pane.includes('consentHint') && !pane.includes('AWAITING_CONSENT_HINT'))
 })

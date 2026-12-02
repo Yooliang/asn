@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { headTone, warnKind } from '../ui/lib/head-tone.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const read = f => fs.readFileSync(path.join(ui, f), 'utf8').replace(/\r\n/g, '\n')
@@ -22,7 +22,7 @@ test('離線疊灰：手機標題列與電腦收件人列都掛 is-offline，樣
   const rule = css.match(/\.m-chathead\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(rule, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(rule, /url\(/)
   assert.doesNotMatch(css, /\.m-chathead\.is-away/, '暫離沒有獨立樣式，維持原樣')
-  assert.match(read('lib/chatpane.mjs'), /class="to-line" :class="\{ 'is-offline': !isRoom && friend\.status === 'offline' \}"/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /class="to-line" :class="\{ 'is-offline': !isRoom && friend\.status === 'offline' \}"/)
   const sty = styleCss().match(/\.conv-main \.to-line\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(sty, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(sty, /url\(/)
 })
@@ -47,7 +47,7 @@ test('接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式
   assert.match(html, /m-chathead" :class="\{ 'is-busy': chatFriend && headTone\(chatFriend\.status, chatFriend\) === 'busy', /)
   assert.match(read('m.js'), /headTone/)
   assert.match(read('mobile.css'), /\.m-chathead\.is-busy\{background:rgba\(255,213,74,\.\d+\)/)
-  const cp = read('lib/chatpane.mjs')
+  const cp = jsSource('ui/lib/chatpane.mjs')
   assert.match(cp, /hideBusyWarn: \{ type: Boolean, default: false \}/)
   assert.match(cp, /<div class="warn" v-if="warn === 'offline'">/)   // 離線仍是整排說明條
   // 忙碌／暫離：狀態本來就在名字旁的頭像與名牌上，純資訊的「可能無法馬上回應」標籤拿掉了（#2425，畫面規範〈訊息與提示的位置〉）

@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_TAP, clampPan, createZoom, tapZoom, wheelScale, zoomAt, zoomStyle } from '../ui/lib/photo-zoom.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -105,7 +105,7 @@ test('接線：滾輪以游標為中心放大；拖曳平移；雙指捏合；�
 })
 
 test('接線守門：看大圖的圖片綁上縮放、打開與關掉都重設；觸控交給程式處理', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   for (const h of ['@wheel="zoomer.onWheel"', '@dblclick="zoomer.onDblClick"', '@pointerdown="zoomer.onPointerDown"', '@pointermove="zoomer.onPointerMove"', '@pointerup="zoomer.onPointerUp"', '@pointercancel="zoomer.onPointerUp"', ':style="pvStyle"']) {
     assert.ok(pane.includes(h), `少了 ${h}`)
   }

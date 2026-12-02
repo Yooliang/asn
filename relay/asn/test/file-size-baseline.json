@@ -62,7 +62,6 @@
     "test/release-workflow-guard.test.mjs": 930,
     "test/smoke-ui.test.mjs": 517,
     "test/term-view.test.mjs": 502,
-    "ui/lib/chatpane.mjs": 1122,
     "ui/list.js": 2553
   }
 }

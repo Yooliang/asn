@@ -317,7 +317,7 @@ test('#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar �
   const m = read('ui/m.html')
   assert.doesNotMatch(m, /m-ops-run/)
   assert.match(m, /:op-note="opsBanner" @op-hold="holdRun" @op-release="releaseRun"/)
-  const line = read('ui/lib/chatpane.mjs').match(/<template v-else-if="opLine">([^<]*)<\/template>/)
+  const line = jsSource('ui/lib/chatpane.mjs').match(/<template v-else-if="opLine">([^<]*)<\/template>/)
   assert.ok(line); assert.equal(line[1], '{{ opLine.text }}', '只剩一行字，沒有按鈕')
 })
 
@@ -422,7 +422,7 @@ test('#1907 失敗但再按也沒用（找不到對話紀錄）：不接「再�
 
 // #1907 位置：夥伴操作的狀態列在畫面最下面（電腦＝對話窗最下面的 .op-slot；手機＝輸入區下面、導覽列上面）
 test('#1907 位置守門：電腦版 teleport 到 chatpane 最下面的 .op-slot；手機橫幅在 chat-pane 之後；不再蓋在功能列下面', () => {
-  const chat = read('ui/lib/chatpane.mjs'), bar = read('ui/lib/actionbar.mjs'), html = read('ui/m.html'), css = read('ui/style.css') + read('ui/skin-common.css')
+  const chat = jsSource('ui/lib/chatpane.mjs'), bar = read('ui/lib/actionbar.mjs'), html = read('ui/m.html'), css = read('ui/style.css') + read('ui/skin-common.css')
   assert.doesNotMatch(chat, /class="op-slot"/, '對話分頁沒有另外一格 .op-slot')
   // #2177：對話分頁的進度改由最下面那條狀態列顯示（:op-line），不再有 .op-slot；終端分頁沒有「上次接收訊息」那一行，仍用 .op-slot
   assert.match(chat, /<action-bar [^>]*:op-line="true" @op-note="onOpNote"/)

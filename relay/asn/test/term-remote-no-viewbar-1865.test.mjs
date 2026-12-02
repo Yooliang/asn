@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { REMOTE_TEXT, REMOTE_TIP, remoteBarState } from '../ui/lib/term-remote.mjs'
 import { INPUT_TEXT } from '../ui/lib/term-remote-input.mjs'
-import { composeRemoteHint } from '../ui/lib/compose.mjs'
+import { composeRemoteHint } from '../ui/lib/compose.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const visible = src => src.split(/\r?\n/).map(l => l.replace(/\s\/\/.*$/, '').replace(/^\s*\/\/.*$/, '')).join('\n')   // 不看註解
@@ -37,7 +37,7 @@ test('打字框旁的按鈕與提示字：不寫「只能看」；原本藍條�
   assert.equal(hint, '看辦公室「demo」，送出即打字')
   assert.ok([...hint].length <= 16, '360 寬的手機也放得下（實測約 17 個字會被截）')
   // chatpane 要把那台的名字傳進去
-  assert.match(read('../ui/lib/chatpane.mjs'), /composeRemoteHint\(termViewName\.value, props\.friend\?\.device/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /composeRemoteHint\(termViewName\.value, props\.friend\?\.device/)
 })
 
 test('遠端終端相關檔案，畫面上的字都不再出現「只能看」', () => {

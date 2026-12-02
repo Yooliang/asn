@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { applyReads, hasPendingReads, readInfo, readLabel, readTitle, roomLog } from '../ui/lib/mobile-rooms.mjs'
-import { createRoomHub } from '../ui/lib/room-hub.mjs'
+import { createRoomHub } from '../ui/lib/room-hub.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const M = (seq, over = {}) => ({ seq, from: 'P', from_name: '擁有者', from_kind: 'human', relation: 'mine', body: '嗨', at: '2026-10-24T10:00:00Z', mentions: [], ...over })
 const RD = (n, total, by = [], un = []) => ({ read_count: n, read_total: total, read_by: by, unread_by: un })
@@ -91,7 +91,7 @@ test('輪詢：舊後台（沒有 reads、沒有人數欄位）不多打後台�
 })
 
 test('畫面：時間同一行的小字（不增加行高）、只對自己的群組訊息、桌面有 title；深色模式有覆寫', () => {
-  const pane = fs.readFileSync(new URL('../ui/lib/chatpane.mjs', import.meta.url), 'utf8')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /<span v-if="isRoom && m\.k === 'me' && readLabel\(m\.rd\)" class="read-n"[\s\S]*?:title="readTitle\(m\.rd\)"/)
   assert.ok(pane.indexOf('class="read-n"') > pane.indexOf('<time>') && pane.indexOf('class="read-n"') < pane.indexOf('class="quote"'), '在發言者行（時間旁）')
   const css = fs.readFileSync(new URL('../ui/group.css', import.meta.url), 'utf8')

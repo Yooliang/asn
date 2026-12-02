@@ -10,7 +10,7 @@ import { TERM_BACK_TIP, TERM_LABEL, TERM_REOPEN_NOTE, TERM_STATE_TEXT, TERM_TIP,
 import { infoRows } from '../ui/lib/partner-ops.mjs'
 import { WINDOW_LABEL, barSlots } from '../ui/lib/actionbar.mjs'
 import { TERM_VIEW_LOST } from '../ui/lib/term-view.mjs'
-import { REMOTE_LABEL } from '../ui/lib/term-remote.mjs'
+import { REMOTE_LABEL } from '../ui/lib/term-remote.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -113,7 +113,7 @@ test('捲動位置：關掉終端回到原本看的那裡；原本在底部就�
 })
 
 test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那排', () => {
-  const pane = read('ui', 'lib', 'chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(!pane.includes('看終端畫面'), '輸入框旁的終端圖示拿掉了')
   assert.match(pane, /<action-bar [^>]*:term="termBar"[^>]*@term="toggleTerm"/)
   assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: Boolean\(stuckNoteText\.value\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
@@ -136,7 +136,7 @@ test('出口：看畫面三個指令與開畫面都送夥伴代號，不送名�
 })
 
 test('聊天頁接線：重開提示不再常駐在大按鈕下方，改放在按鈕說明；狀態帶進按鈕', () => {
-  const pane = read('ui', 'lib', 'chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(!pane.includes('termEntryView.note" role="note"'), '按鈕下方不再有常駐小字')
   assert.match(pane, /waiting: termEntryView\.value\.waiting, note: termEntryView\.value\.note \}/, '狀態帶進按鈕')
   assert.equal(TERM_REOPEN_NOTE, '重新開一次這位夥伴，就能在 ASN 裡看終端')
@@ -258,7 +258,7 @@ test('入口＋小字：離線卡在 trust 且在共用終端服務裡才出現�
 })
 
 test('聊天頁接線：離線入口例外與小字', () => {
-  const pane = read('ui', 'lib', 'chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /const termBase = computed\(\(\) => termBaseOk\(\{ hasApi: !!props\.termViewApi, canOffer: canOfferConsole\(props\.friend, props\.selfNode\), status: props\.friend\?\.status, stuck: stuckCode\.value \}\)\)/)
   assert.match(pane, /stuckCodeOf\(await props\.termViewApi\.notices\(\), termViewName\.value\)/)
   assert.match(pane, /if \(code && termInService\.value !== 'ok'\) void probeTerm\(\)/, '看到卡住、終端還沒接上：每輪再問一次')
@@ -349,7 +349,7 @@ test('暫時接不回期間 api 回 null：狀態仍 waiting、輪詢不停；�
   assert.equal(p.t.count(), 0)
   assert.equal(nextTermState('waiting', null), 'waiting')
   assert.equal(nextTermState('ok', null), null, '不在 waiting 時照回答')
-  assert.match(read('ui', 'lib', 'chatpane.mjs'), /termInService\.value = nextTermState\(termInService\.value, r\)/, '聊天頁用同一份')
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /termInService\.value = nextTermState\(termInService\.value, r\)/, '聊天頁用同一份')
 })
 
 test('暫時接不回：切換夥伴（狀態被清掉）或離開畫面後，舊計時器不再呼叫', async () => {
@@ -377,7 +377,7 @@ test('暫時接不回的說明經過 briefWhy 不會被截成 20 字', () => {
 })
 
 test('聊天頁接線：waiting 時才開重查計時器，離開畫面清掉', () => {
-  const src = read('ui', 'lib', 'chatpane.mjs')
+  const src = jsSource('ui/lib/chatpane.mjs')
   assert.match(src, /createWaitPoll\(\{ probe: \(\) => probeTerm\(\) \}\)/)
   assert.match(src, /waitPoll\.sync\(termInService\.value === 'waiting' && props\.active === true\)/)
   assert.match(src, /onBeforeUnmount\(\(\) => waitPoll\.stop\(\)\)/)

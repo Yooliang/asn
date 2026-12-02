@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { noticeDevOf } from '../ui/lib/notice.mjs'
+import { noticeDevOf } from '../ui/lib/notice.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8')
@@ -21,7 +21,7 @@ test('noticeDevOf：只在通知對話、對方寄的、有設備名時回設備
 })
 
 test('chatpane：寄件人行加「 · 設備名」，淡色設備名行在通知對話不再重複', () => {
-  const pane = read('ui', 'lib', 'chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /<span class="who-dev" v-if="noticeDevOf\(m, isNotice\)"> · \{\{ plain\(noticeDevOf\(m, isNotice\)\) \}\}<\/span>/)
   assert.match(pane, /<div class="m-dev" v-if="m\.dev && !noticeDevOf\(m, isNotice\)">/)
   assert.match(pane, /return \{[^}]*\bnoticeDevOf\b/)

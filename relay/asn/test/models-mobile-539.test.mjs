@@ -133,7 +133,7 @@ test('大按鈕列的手機版已拿掉：mobile-ops 不再匯出格子／圖示
 })
 
 test('手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', () => {
-  const mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js'), pane = read('ui/lib/chatpane.mjs')
+  const mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js'), pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(mhtml, /<chat-pane [^>]*:no-bar="true"/, '手機對話頁關掉上方功能列')
   assert.doesNotMatch(mhtml, /phone-bar|barView|onBar/)
   assert.doesNotMatch(mjs, /barView|onBar|phoneBarSlots/)
@@ -147,7 +147,7 @@ test('手機接線：對話頁不放任何按鈕列（手機版、電腦版都�
 })
 
 test('個人訊息的「背景工作 N 件」：手機（noBar）保留，電腦版照舊拿掉', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /const toPsm = computed\(\(\) => \(props\.friend\?\.room === true \|\| props\.noBar \? props\.friend\?\.psm \?\? '' : headerPsm\(props\.friend\?\.psm\)\)\)/)
   assert.equal(headerPsm('demo・背景工作 3 件'), 'demo', '電腦版照舊剝')
   assert.equal(headerPsm('demo・背景工作 1 件・閒置 2 件'), 'demo', '電腦版連閒置那段一起剝（#1368）')

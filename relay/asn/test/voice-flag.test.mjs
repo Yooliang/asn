@@ -50,7 +50,7 @@ test('小標示：本機旗標或舊記錄的通話提示行都算語音；對�
 
 test('守門：通話兩條路徑（電腦、手機）都帶 voice 旗標；各層 send 事件把第二個參數傳下去；畫面有標示且文字純中文', () => {
   for (const f of ['lib/call-session.mjs', 'lib/mobile-call.mjs']) assert.match(read(f), /send\(`\$\{CALL_MARKER\}\\n\$\{text\}`, \{ voice: true \}\)/, f)
-  assert.match(read('lib/chatpane.mjs'), /isVoiceMsg\(m\)[^>]*>🎤 語音</)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /isVoiceMsg\(m\)[^>]*>🎤 語音</)
   assert.match(read('chat.js'), /voice: opts\?\.voice === true/)
   assert.match(read('list.js'), /core\.send\(c\.id, c\.text, \{ voice: c\.voice === true \}\)/)
   assert.match(read('list.js'), /const sendTo = async \(id, text, opts\) => \{ const r = await core\.send\(id, text, opts\)/)

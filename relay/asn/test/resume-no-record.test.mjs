@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { NO_RECORD_TEXT, progressView } from '../ui/lib/partner-ops.mjs'
 import { runPartnerOp } from '../ui/lib/partner-ops-ui.mjs'
 import { runBanner } from '../ui/lib/mobile-ops.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -64,7 +64,7 @@ test('模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 laun
   assert.doesNotMatch(read('ui/list.js'), /launchNewFromRun/)
   assert.doesNotMatch(read('ui/lib/actionbar.mjs'), /<partner-op-strip [^>]*@launch-new/)
   // #2177：手機的進度改顯示在對話最下面那條狀態列（chat-pane 的 .typing），不再有獨立橫幅；那一行沒有按鈕
-  const typing = read('ui/lib/chatpane.mjs').match(/<div class="typing"[\s\S]*?<template v-else-if="opLine">([^<]*)<\/template>/)?.[1] ?? ''
+  const typing = jsSource('ui/lib/chatpane.mjs').match(/<div class="typing"[\s\S]*?<template v-else-if="opLine">([^<]*)<\/template>/)?.[1] ?? ''
   assert.ok(typing.includes('opLine.text'))
   assert.doesNotMatch(typing, /launchNewFromBanner|開新夥伴|<button/)
   assert.doesNotMatch(read('ui/m.html'), /launchNewFromBanner/)

@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { composeRemoteHint, composeTermHint } from '../ui/lib/compose.mjs'
 import { INPUT_TEXT } from '../ui/lib/term-remote-input.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const pane = read('ui/lib/chatpane.mjs'), input = read('ui/lib/term-remote-input.mjs'), css = styleCss()
+const pane = jsSource('ui/lib/chatpane.mjs'), input = read('ui/lib/term-remote-input.mjs'), css = styleCss()
 
 test('提示字：還沒開始打字寫「看…，送出即打字」並帶上哪台哪位（不再說要權限，0.2.33；原藍條併進來，#1865）；沒給名字用通用說法；已在打字的提示不變', () => {
   assert.equal(composeRemoteHint('小乙', '辦公室'), '看辦公室「小乙」，送出即打字')

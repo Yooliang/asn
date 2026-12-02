@@ -34,8 +34,8 @@ const UI = fileURLToPath(new URL('../ui', import.meta.url))
 const readDir = (sub) => {
   const dir = path.join(UI, sub)
   if (!fs.existsSync(dir)) return []
-  return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && /\.m?js$/.test(e.name)).map((e) => e.name).sort()
-    .map((f) => ({ name: sub ? `${sub}/${f}` : f, src: fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n') }))
+  return [...fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && /\.m?js$/.test(e.name)).map((e) => e.name).sort()
+    .map((f) => ({ name: sub ? `${sub}/${f}` : f, src: fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n') })), ...(sub === 'lib' ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => readDir(`lib/${e.name}`)) : [])]   // 拆檔資料夾（#2479，例如 lib/chatpane/）的子模組一起掃，名字帶資料夾，import 才解得對
 }
 export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
 
@@ -265,7 +265,7 @@ test('掃描範圍不是空的（防假綠）：找得到入口檔、tauri.mjs�
   for (const sub of ['', 'lib']) {
     const dir = path.join(UI, sub)
     const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'vendor' && e.name !== 'img').map((e) => e.name)
-    if (sub === 'lib') assert.deepEqual(subdirs, [], `lib/ 出現子目錄 ${subdirs.join('、')}：守門只掃一層，要放子目錄請先讓 readDir 遞迴`)
+    if (sub === 'lib') assert.deepEqual(subdirs.filter((d) => !uiFiles.some((f) => f.name.startsWith(`lib/${d}/`))), [], `lib/ 出現沒掃到的子目錄 ${subdirs.join('、')}：守門只掃 lib/ 底下一層的拆檔資料夾，其他子目錄請先讓 readDir 遞迴`)
   }
 })
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8')
@@ -33,7 +33,7 @@ test('手機對話頁整頁只有一層背景圖：bg-chat 只在 .m-chat 貼一
 })
 
 test('看圖檢視層：搬到 body、固定蓋滿視窗、層級高過頭部，手機與電腦版共用', () => {
-  const pane = read('ui', 'lib', 'chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /<teleport to="body" v-if="viewer">\s*<div class="photo-viewer"/)
   const css = styleCss()
   const z = /\.photo-viewer\{position:fixed;inset:0;z-index:(\d+);/.exec(css)

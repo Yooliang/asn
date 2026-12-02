@@ -36,8 +36,8 @@ test('直接呼叫 invoke( 的檔案與次數只准少、不准多，變少要�
 })
 
 test('chatpane 開連結走出口 openLink', () => {
-  const s = src(path.join(UI, 'lib/chatpane.mjs'))
-  assert.match(s, /import \{ openLink \} from '\.\/tauri\.mjs'/)
+  const s = jsSource('ui/lib/chatpane.mjs')
+  assert.match(s, /import \{ openLink \} from '\.\.?\/tauri\.mjs'/)
   assert.equal((s.match(/openLink\(/g) || []).length, 3)
 })
 

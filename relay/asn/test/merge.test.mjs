@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { splitTabs } from '../ui/lib/panels.mjs'
 import { DEFAULT_LOOK, DEFAULT_SIZE, closeTab, foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../ui/lib/merge.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 
@@ -172,7 +172,7 @@ test('工具列位置：預設在輸入框上方；只有 top／bottom，壞值�
 
 // 守門：對話區元件真的用了這些純函式決定版面；樞紐有接上設定與分頁（拿掉就紅）
 test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 switchMode／chatShown 並存三個設定', async () => {
-  const pane = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(pane.includes('paneClasses({ dpMode: props.dpMode, bubble: props.bubble, collapsed: props.dpCollapsed, toolbar: props.toolbar })'))
   assert.ok(pane.includes('msgLayout(k, { dpMode: props.dpMode, bubble: props.bubble })'))
   assert.ok(pane.includes('foldBarArrow(side.value, collapsed.value)'))
@@ -236,7 +236,7 @@ test('守門：側欄寬度不小於大頭貼 xl 尺寸；對方在上、自己�
   assert.ok(!/\.dp-side\{[^}]*;width:\d+px/.test(css), '側欄不得寫死像素寬度')
   assert.ok(/\.dp-side-stack\{[^}]*justify-content:space-between/.test(css), '兩顆大頭貼上下分開，不擠在最上面')
   assert.ok(/\.dp-fold-strip\{flex:1/.test(css), '收起時留一條整欄高的可點條')
-  const pane = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   const i = pane.indexOf('<aside class="dp-side"')
   const f = pane.indexOf('<asn-avatar size="xl" :src="friendAv"', i), bar1 = pane.indexOf('class="dp-fold-bar"', f), m = pane.indexOf("'st-' + me.status", i), bar2 = pane.indexOf('class="dp-fold-bar"', m)
   assert.ok(i > 0 && f > i && bar1 > f && m > bar1 && bar2 > m, '順序：對方大頭貼、其下橫條、自己大頭貼、其下橫條')
@@ -298,7 +298,7 @@ test('大頭貼欄自動收起時展開鈕反灰（#1293）：只在窄視窗且
 })
 
 test('守門（#1293）：chatpane 三顆收合鈕都吃 foldLocked 反灰，提示用 foldTip（title 與 aria-label）；list.html 傳 dp-locked', () => {
-  const src = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
+  const src = jsSource('ui/lib/chatpane.mjs')
   const btns = src.split(/\r?\n/).filter(l => /class="dp-fold-(bar|strip)"/.test(l))
   assert.equal(btns.length, 3)
   for (const l of btns) { assert.ok(l.includes(':disabled="foldLocked"'), l.trim()); assert.ok(l.includes(':aria-label="foldTip"') && l.includes(':title="foldTip"'), l.trim()) }

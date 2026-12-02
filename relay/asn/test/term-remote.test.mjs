@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { REMOTE_LABEL, REMOTE_TEXT, askRemote, openTerm, remoteEntry, remoteXtermOptions, startError } from '../ui/lib/term-remote.mjs'
 import { barSlots } from '../ui/lib/actionbar.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -110,7 +110,7 @@ test('#1029 開始後這一格被收掉或建不了 xterm：一定結束這次�
     assert.match(src, view ? /onBeforeUnmount\(\(\) => \{ alive = false; gen\+\+; stop\(\); cleanup\(\);/ : /onBeforeUnmount\(\(\) => \{ alive = false; stop\(\); cleanup\(\);/, `${f}：收掉時記下來`)
     assert.ok(!src.includes('term.open(host.value)'), `${f}：不再直接 open（元素可能不在）`)
   }
-  const chat = read('../ui/lib/chatpane.mjs')
+  const chat = jsSource('ui/lib/chatpane.mjs')
   assert.match(chat, /!\(r === null && remoteOn\.value\)\) remoteAvail\.value = r/, '正在看時一時問不到，不把這一格收掉')
 })
 
@@ -137,7 +137,7 @@ test('#1029 被看的那台的紅條放在左右並排的區塊外面：只佔�
 })
 
 test('看別台時上方寫設備名稱，不是節點代號（「正在看「H」」）：先用名單上的設備名', () => {
-  const chat = read('../ui/lib/chatpane.mjs')
+  const chat = jsSource('ui/lib/chatpane.mjs')
   for (const tag of ['<remote-view ', '<remote-input ']) {
     const line = chat.split('\n').find(l => l.includes(tag))
     assert.ok(line && line.includes(`:machine="friend.device || friend.machine || friend.nodeName || ''"`), `${tag}先用 friend.device`)

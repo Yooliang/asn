@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASN_BADGE, vendorBadgeHtml, vendorIconSvg } from '../ui/lib/vendor-icons.mjs'
-import * as mobile from '../ui/lib/mobile.mjs'
+import * as mobile from '../ui/lib/mobile.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
 
@@ -19,7 +19,7 @@ test('共用：pi 照 model 換成背後廠商的圖，對不到用 pi 的圖；
 })
 
 test('電腦版名單與對話視窗：廠商小圖疊在頭像右下角，跟手機一樣（#336，裝飾用、不念），統一用 <asn-avatar>', () => {
-  const html = read('list.html'), pane = read('lib/chatpane.mjs'), css = read('style.css'), comp = read('lib/avatar-badge.mjs')
+  const html = read('list.html'), pane = jsSource('ui/lib/chatpane.mjs'), css = read('style.css'), comp = read('lib/avatar-badge.mjs')
   assert.match(html, /<asn-avatar :src="avOf\(c\)" :friend="c"/, '名單每列')
   assert.ok(!html.includes('class="b-vendor"'), '名字前不再放一顆')
   assert.match(html, /<asn-avatar glyph=">_" :friend="r"/, '終端列')

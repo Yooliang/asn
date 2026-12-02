@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyStatusRow, chunkIds, collectPollIds, needsPoll, statusTip, tierOf } from '../ui/lib/sent-status.mjs'
+import { applyStatusRow, chunkIds, collectPollIds, needsPoll, statusTip, tierOf } from '../ui/lib/sent-status.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('tierOf：已回覆優先於已讀、已讀優先於已送達', () => {
   const base = { k: 'me', id: 'x', t: Date.now() }
@@ -37,7 +37,7 @@ test('statusTip：繁中標籤與時間', () => {
 
 test('已讀記號放在訊息標頭時間後面：送出只顯示時間、送達 ✓、已讀／已回覆 ✓✓', async () => {
   const fs = await import('node:fs')
-  const s = fs.readFileSync(new URL('../ui/lib/chatpane.mjs', import.meta.url), 'utf8')
+  const s = jsSource('ui/lib/chatpane.mjs')
   const who = s.split(/\r?\n/).find(l => l.includes('class="who"'))
   assert.ok(who && who.includes('class="msg-st"'), '記號在 who 那一行')
   assert.ok(who.includes("msgTier(m) !== 'sent'"), '只送出時不顯示記號')

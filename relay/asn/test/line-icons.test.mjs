@@ -8,7 +8,7 @@ import { ADOPT_LABEL, MENU_KEYS, OP_LABEL, SELF_PULL_LABEL } from '../ui/lib/par
 import { MORE_OWN_KEYS, WINDOW_LABEL, chatGroupItems } from '../ui/lib/actionbar.mjs'
 import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { TABS } from '../ui/lib/mobile.mjs'
-import { M_TERM_TOGGLE } from '../ui/lib/term-entry.mjs'
+import { M_TERM_TOGGLE } from '../ui/lib/term-entry.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -86,7 +86,7 @@ test('設定列表每一類、使用指引、手機四大分頁、終端與訊�
 })
 
 test('輸入框工具列：每一顆在原本的彩色圖後面加線條圖示（Aero 的圖原樣保留）', () => {
-  const cp = read('ui/lib/chatpane.mjs')
+  const cp = jsSource('ui/lib/chatpane.mjs')
   for (const [label, key] of [['表情符號', 'emoji'], ['傳送震動', 'nudge'], ['傳照片', 'photo'], ['傳送檔案', 'file'], ['截圖', 'shot']]) {
     const i = cp.indexOf(`aria-label="${label}"`)
     const seg = cp.slice(i, cp.indexOf('</button>', i))

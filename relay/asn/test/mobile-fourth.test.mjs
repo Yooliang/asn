@@ -360,7 +360,7 @@ test('手機看大圖（#1537）：跟離線名單同一套浮層；開＝多一
   const o = harness(); o.r.go(photoNav()); o.r.goTab('me'); o.flush()
   assert.equal(o.nav.sheet, 'photo'); assert.equal(o.depth(), 1)
   // 接線：對話窗格告訴外面看圖開了／關了；手機開＝推 photoNav、關＝退那一筆；記錄退掉了（返回鍵）就叫窗格關掉看圖
-  const pane = read('ui', 'lib', 'chatpane.mjs'), js = jsSource('ui/m.js'), html = read('ui', 'm.html')
+  const pane = jsSource('ui/lib/chatpane.mjs'), js = jsSource('ui/m.js'), html = read('ui', 'm.html')
   assert.match(pane, /watch\(\(\) => !!viewer\.value, open => emit\('viewer', open\)\)/)
   assert.match(pane, /emits: \[[^\]]*'viewer'\]/)
   assert.match(pane, /onBeforeUnmount\(\(\) => \{ if \(viewer\.value\) emit\('viewer', false\) \}\)/, '看圖開著時窗格被拆掉也要送「關」，不留多的記錄')

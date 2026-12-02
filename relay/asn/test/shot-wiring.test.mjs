@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -21,7 +21,7 @@ test('前端用到的截圖指令都在 Rust 的 invoke_handler 裡', () => {
 })
 
 test('工具列有截圖鈕：中文 aria-label，只在支援時顯示', () => {
-  const t = read('ui/lib/chatpane.mjs')
+  const t = jsSource('ui/lib/chatpane.mjs')
   assert.match(t, /v-if="shotApi && shotOk"[^>]*aria-label="截圖"/)
   assert.match(t, /supported\(\)\.then/)
 })
@@ -34,7 +34,7 @@ test('分離對話視窗與整合模式都把 shotApi 傳給對話區', () => {
 })
 
 test('貼上圖片先進標註畫面，不再直接送出', () => {
-  const t = read('ui/lib/chatpane.mjs')
+  const t = jsSource('ui/lib/chatpane.mjs')
   const paste = t.slice(t.indexOf('function onPaste'), t.indexOf('function onPaste') + 400)
   assert.match(paste, /openAnnot\(/)
   assert.ok(!/sendFile\(/.test(paste))

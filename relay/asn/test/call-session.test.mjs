@@ -6,7 +6,7 @@ import { build, RATE } from './audio-helpers.mjs'
 import { createEndpointer, rmsOf, END_SILENCE_SECONDS } from '../ui/lib/call-vad.mjs'
 import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, createCallSession, formatCallTime, isCallActive } from '../ui/lib/call-session.mjs'
 import { createCallBeats } from '../ui/lib/call-beats.mjs'
-import { createVoiceUi } from '../ui/lib/voice-ui.mjs'
+import { createVoiceUi } from '../ui/lib/voice-ui.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const CHUNK = 1600   // 0.1 秒
 
@@ -250,7 +250,7 @@ test('守門：通話程式不碰金鑰、不直接連網；按鈕與畫面接�
   for (const f of ['call-session', 'call-vad', 'call-view', 'call-beats']) {
     assert.doesNotMatch(read(`lib/${f}.mjs`), /x-relay-key|x-asn-tts-secret|ASN_EDGE_TTS|\bfetch\(|XMLHttpRequest|WebSocket|v-html|innerHTML/, f)
   }
-  const pane = read('lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /<call-view v-if="callActive"/)
   assert.match(pane, /newCall\(\{ send: \(t, o\) => emit\('send', t, o\), hints: \(\) => buildNameHints\(props\.friend, props\.hintNames\) \}\)/, '寄信走對話區原本的 send 事件')
   assert.match(read('lib/actionbar.mjs'), /aria-label="通話" :title="slot\.call\.ok \? CALL_TIP : slot\.call\.reason"/)

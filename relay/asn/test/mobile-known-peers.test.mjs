@@ -342,7 +342,7 @@ test('chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶�
   const tr = read('../ui/lib/term-remote.mjs')
   assert.match(tr, /emit\('started', \{ \.\.\.r, machine: props\.machine \|\| props\.node \}\)/)
   assert.match(tr, /emits: \['cancel', 'status', 'started', 'ended', 'screen'\]/)
-  assert.match(read('../ui/lib/chatpane.mjs'), /@started="\$emit\('remote-started', \$event\)" @ended="\$emit\('remote-ended'\)"/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /@started="\$emit\('remote-started', \$event\)" @ended="\$emit\('remote-ended'\)"/)
 })
 
 test('Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', () => {

@@ -12,7 +12,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const templateOf = src => /template: `([\s\S]*?)`,?\n?\}/.exec(src)?.[1]
+const templateOf = src => /CHATPANE_TEMPLATE = `([\s\S]*?)`\n/.exec(src)?.[1]
 const compiles = (tpl, name) => {
   const errs = []
   compile(tpl, { onError: e => errs.push(`${e.message} @${e.loc?.start?.line}:${e.loc?.start?.column}`) })
@@ -20,7 +20,7 @@ const compiles = (tpl, name) => {
 }
 
 const sheet = read('ui', 'lib', 'group-sheet.mjs')
-const chatpane = read('ui', 'lib', 'chatpane.mjs')
+const chatpane = jsSource('ui/lib/chatpane.mjs')
 
 test('群組對話框與確認卡片的樣板能編譯', () => {
   const tpls = [...sheet.matchAll(/template: `([\s\S]*?)`,/g)].map(m => m[1])
