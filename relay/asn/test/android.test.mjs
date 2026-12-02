@@ -461,7 +461,7 @@ test('文件與資源：設計文件存在，說明套件名、登入方式、�
 })
 
 test('登入完成頁（安卓）：把使用者帶回 App 的按鈕，不帶權杖或授權碼', () => {
-  const auth = read('src-tauri', 'src', 'auth.rs')
+  const auth = srcModule('auth.rs')
   const m = /pub const PAGE_OK_ANDROID: &str = "((?:[^"\\]|\\.)*)";/.exec(auth)
   assert.ok(m, '找不到 PAGE_OK_ANDROID')
   assert.match(m[1], /intent:\/\/login-done#Intent;scheme=tw\.yooliang\.asn;package=tw\.yooliang\.asn;end/)

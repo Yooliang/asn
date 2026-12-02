@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { createRoomHub } from '../ui/lib/room-hub.mjs'
 import { ROOM_LOAD_FAIL_TEXT } from '../ui/lib/mobile-rooms.mjs'
 import { ROOMS_NEED_LOGIN_TEXT, ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, roomsNoteText } from '../ui/lib/relogin-bar.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
@@ -112,7 +113,7 @@ test('#1135 #1253 #1611 #1727 後台回的失敗代碼都換成白話：對照�
 })
 
 test('#1603 登入保存失敗：畫面給的是常數白話，錯誤碼只進 log', () => {
-  const auth = read('src-tauri/src/auth.rs')
+  const auth = srcModule('auth.rs')
   const text = auth.match(/pub\(crate\) const SAVE_FAIL_TEXT: &str = "([^"]+)";/)?.[1]
   assert.ok(text, '有 SAVE_FAIL_TEXT')
   assert.doesNotMatch(text, /DPAPI|0x/)

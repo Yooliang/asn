@@ -533,7 +533,7 @@ fn 後台回應帶帳號頭像網址_avatar_url_優先_沒有就用_picture() {
 #[test]
 fn 權杖類型不能被印出或序列化() {
     // 守門：Session、StoredLogin 不准 derive Debug／Serialize（會讓權杖不小心進 log 或傳給前端）
-    let src = include_str!("../auth.rs");
+    let src = crate::settings::src_scan::module_source("auth.rs");
     for name in ["pub struct Session", "pub struct StoredLogin"] {
         let at = src.find(name).unwrap();
         let before = &src[at.saturating_sub(300)..at];
@@ -872,7 +872,7 @@ async fn 手機登入存檔_加密失敗_新憑證留在記憶體_不寫檔() {
 
 #[test]
 fn 新規則的記錄不含憑證() {
-    let src = include_str!("../auth.rs");
+    let src = crate::settings::src_scan::module_source("auth.rs");
     let at = src.find("Err(AuthFail::Doubtful(m, detail)) =>").unwrap();
     let end = src[at..].find("Err(AuthFail::Transient").unwrap();
     let body = &src[at..at + end];

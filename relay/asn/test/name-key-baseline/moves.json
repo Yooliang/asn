@@ -892,6 +892,18 @@
    "to": "relay/asn/src-tauri/src/launch/mux_watch/event_log.rs",
    "reason": "#2479 清債：launch/mux_watch.rs 按職責切成 mux_watch/ 底下 blind_notice、recheck_quit、event_log 三個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/auth.rs",
+   "to": "relay/asn/src-tauri/src/auth/pkce_loopback.rs",
+   "reason": "#2479 清債：auth.rs 按職責切成 auth/ 底下 pkce_loopback、token_store 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/auth.rs",
+   "to": "relay/asn/src-tauri/src/auth/token_store.rs",
+   "reason": "#2479 清債：auth.rs 按職責切成 auth/ 底下 pkce_loopback、token_store 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

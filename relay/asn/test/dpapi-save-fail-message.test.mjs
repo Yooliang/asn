@@ -8,7 +8,7 @@ import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const auth = read('src-tauri', 'src', 'auth.rs')
+const auth = srcModule('auth.rs')
 const fn = name => auth.split(`pub(crate) fn ${name}(`)[1].split('\n}\n')[0]
 
 const TEXT = '這台電腦的 Windows 沒辦法保存登入資料。請用平常的方式登入 Windows 再開 ASN（不要用系統管理員或排程啟動）；如果最近被重設過 Windows 密碼，請先用舊密碼登入一次'

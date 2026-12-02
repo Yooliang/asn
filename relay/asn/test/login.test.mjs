@@ -19,7 +19,7 @@ const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').r
 test('登入方式只有 Google 與 GitHub，Rust 端的白名單一致', () => {
   assert.deepEqual(providerKeys(), ['google', 'github'])
   assert.deepEqual(PROVIDERS.map(p => p.label), ['用 Google 登入', '用 GitHub 登入'])
-  assert.ok(read('src-tauri/src/auth.rs').includes('pub const PROVIDERS: [&str; 2] = ["google", "github"];'))
+  assert.ok(srcModule('auth.rs').includes('pub const PROVIDERS: [&str; 2] = ["google", "github"];'))
 })
 
 test('#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面，不進名單、不能再按登入', () => {
