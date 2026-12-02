@@ -78,7 +78,7 @@ test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有�
   assert.ok(run.indexOf('is_busy()') > 0 && run.indexOf('is_busy()') < run.indexOf('open_setup_progress'), '先看有沒有在跑，再開小窗')
   assert.ok(run.indexOf('open_setup_progress') < run.indexOf('start_claude'), '小窗開成功才開始安裝')
   assert.match(lib, /wins::setup_progress_snapshot/)
-  assert.match(read('scripts/smoke-lib.mjs'), /setup-progress\.html/)
+  assert.match(read('scripts/smoke-scenarios.mjs'), /setup-progress\.html/)
   // 畫面文字是人話：不出現檔名、網址、授權碼
   assert.doesNotMatch(read('ui/lib/setup-progress.mjs'), /claude\.exe|https?:\/\//)
 })

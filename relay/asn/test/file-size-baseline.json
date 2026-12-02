@@ -1,7 +1,6 @@
 {
   "limit": 800,
   "files": {
-    "scripts/smoke-lib.mjs": 1201,
     "src-tauri/src/acct_remote/tests.rs": 1016,
     "src-tauri/src/auth/tests.rs": 918,
     "src-tauri/src/bridge/engines/partner_queue/tests.rs": 1528,

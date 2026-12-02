@@ -976,6 +976,12 @@
    "to": "relay/asn/src-tauri/src/launch/switch/cmdline.rs",
    "reason": "#2479 清債：launch/switch.rs 切成 switch/ 底下 cmdline（命令列純邏輯）、winapi（Windows 實作）兩個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-lib.mjs",
+   "to": "relay/asn/scripts/smoke-fixtures.mjs",
+   "reason": "#2479 清債：smoke-lib 切成 smoke-fixtures／smoke-scenarios／smoke-inject，只搬不改（行為快照逐位元組相同）",
+   "countOnly": true
   }
  ]
 }

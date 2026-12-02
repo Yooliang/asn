@@ -249,7 +249,7 @@
    "relay/asn/src-tauri/tests/cli_bin.rs": 1
   },
   "R6": {
-   "relay/asn/scripts/smoke-lib.mjs": 3,
+   "relay/asn/scripts/smoke-fixtures.mjs": 3,
    "relay/asn/test/archive.test.mjs": 1,
    "relay/asn/test/device-list-page.test.mjs": 1,
    "relay/asn/test/device-order.test.mjs": 1,
