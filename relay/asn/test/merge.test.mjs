@@ -66,7 +66,7 @@ test('切模式：指引、設定的分頁不是好友——先拆開，好友�
   assert.deepEqual(r.openWindows, ['W/a', 'W/b'], '面板分頁不會被當成好友開對話視窗')
   const back = switchMode('split', 'merged', { windowIds: ['W/a'] })
   assert.deepEqual(back.tabs, ['W/a'])
-  const hub = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const hub = jsSource('ui/list.js')
   assert.ok(hub.includes('await windowApi.closeAllPanels()') && hub.includes('closedPanels.map(panelTabId)') && hub.includes('await openPanel(kind, ui.panel[kind])'), '樞紐切模式時也轉指引、設定')
 })
 
@@ -187,7 +187,7 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   assert.ok(css.includes('.dp-left .conv,.dp-left .compose-row{flex-direction:row-reverse}'))
   assert.ok(css.includes('.tb-bottom .compose-main{flex-direction:column-reverse}'))
   for (const t of ['tone-same', 'tone-me', 'tone-them']) assert.ok(css.includes('.m-body.' + t), `style.css 缺 ${t}`)
-  const hub = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const hub = jsSource('ui/list.js')
   for (const k of ['switchMode(from, to', 'chatShown(ui, id', 'toggleCollapsed(ui.collapsed)', 'closeChatTab(ui, id)', 'openChatTab(ui, id', 'pinnedChat', 'dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed']) assert.ok(hub.includes(k), `list.js 缺 ${k}`)
   const htmlTab = fs.readFileSync(path.join(UI, 'list.html'), 'utf8')
   assert.ok(htmlTab.includes('@contextmenu.prevent="openChatTabMenu(t.id, $event)"'))
@@ -220,7 +220,7 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
 })
 
 test('分頁右鍵選單：按選單以外任何地方（pointerdown 捕獲）、Esc、視窗失焦都會收起', () => {
-  const js = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /addEventListener\('pointerdown'[\s\S]*closest\('\.ctab-menu'\)[\s\S]*closeChatTabMenu\(\)[\s\S]*true\)/)
   assert.match(js, /Escape' && chatTabMenu\.value\) closeChatTabMenu\(\)/)
   assert.match(js, /addEventListener\('blur'[\s\S]*closeChatTabMenu\(\)/)
@@ -281,7 +281,7 @@ test('窄視窗：並排但放不下展開的大頭貼欄就自動收起', () =>
 })
 
 test('守門（#1192）：list.js 每個從名單開分頁的入口（openChatTab）之後都設 pane.showList = false，也不監看 tabs／active 來切窗格', () => {
-  const src = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const src = jsSource('ui/list.js')
   const lines = src.split(/\r?\n/)
   const calls = lines.map((l, i) => [l, i]).filter(([l]) => /Object\.assign\(ui, openChatTab\(/.test(l))
   assert.ok(calls.length >= 4, `openChatTab 的入口太少（${calls.length}），規則可能失效`)
@@ -306,14 +306,14 @@ test('守門（#1293）：chatpane 三顆收合鈕都吃 foldLocked 反灰，提
 })
 
 test('守門（followups）：asn:cmd 的 dp 指令鎖定時直接 return、不改 ui.collapsed', () => {
-  const js = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.equal((js.match(/c\.op === 'dp'/g) || []).length, 1)
   assert.match(js, /else if \(c\.op === 'dp'\) \{ if \(sideAutoFolded\(\{ mode: ui\.mode, width: window\.innerWidth, collapsed: ui\.collapsed \}\)\) return; ui\.collapsed = toggleCollapsed\(ui\.collapsed\) \}/)
   assert.ok(!/c\.op === 'dp'\) ui\.collapsed/.test(js), '不可回到沒看鎖定的寫法')
 })
 
 test('守門（#1293）：list.js 的 toggleDp 鎖定時直接 return、不改 ui.collapsed；style.css 有反灰樣式且 hover 排除 :disabled', () => {
-  const js = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /const toggleDp = \(\) => \{ if \(sideLocked\.value\) return; ui\.collapsed = toggleCollapsed\(ui\.collapsed\) \}/)
   assert.equal((js.match(/const toggleDp\b/g) || []).length, 1)
   const css = styleCss()

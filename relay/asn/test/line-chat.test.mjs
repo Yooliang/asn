@@ -208,7 +208,7 @@ test('LINE 外觀：工具列位置「輸入框下方」（.tb-bottom）有作�
 })
 
 // ---- #1785：電腦版 LINE 左欄「通知、設定」靠下，其他外觀與手機不動 ----
-import { TOP_TABS, TOP_TABS_LINE } from '../ui/lib/tabs.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { TOP_TABS, TOP_TABS_LINE } from '../ui/lib/tabs.mjs'
 
 test('#1785：LINE 左欄順序是 夥伴、對話、通知、設定（DOM 順序＝畫面順序＝焦點順序）；其他外觀仍是 夥伴、對話、設定、通知', () => {
   assert.deepEqual(TOP_TABS_LINE.map(t => t.key), ['partners', 'chats', 'notice', 'settings'])

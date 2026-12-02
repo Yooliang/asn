@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { mountComponent } from './helpers/render.mjs'
 import { KeylessBar, createKeylessWatch } from '../ui/lib/keyless-bar.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const noWait = () => Promise.resolve()
@@ -153,7 +153,7 @@ test('_2479_c2_只有電腦版掛橫幅_指令有登記且不帶參數', () => {
   assert.match(html, /<keyless-bar :removable="keyless\.removable" :config="keyless\.config" :removing="keyless\.removing" :failed="keyless\.failed" @remove="removeKeyless"><\/keyless-bar>/)
   assert.ok(html.indexOf('<partner-sync-bar') < html.indexOf('<keyless-bar') && html.indexOf('<keyless-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
   assert.doesNotMatch(read('ui/m.html') + read('ui/m.js'), /keyless|bridge_remove_keyless/i)
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /app\.component\('keyless-bar', KeylessBar\)/)
   assert.match(js, /void keylessWatch\.refresh\(\)\n  setInterval/)
   assert.match(js, /setInterval\(\(\) => void keylessWatch\.refresh\(\), 60_000\)/)

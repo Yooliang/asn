@@ -6,7 +6,7 @@ import { applyDeviceOrder, deviceFieldsFromSaved, deviceFieldsToSave, hiddenDevi
 import { deviceTabs } from '../ui/lib/tabs.mjs'
 import { pageTabs } from '../ui/lib/dims.mjs'
 import { launchDeviceRows } from '../ui/lib/partner-launch-ui.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
+import { buildDeviceTree } from '../ui/lib/device-tree.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const F = (node, device, nick, status = 'online', extra = {}) => ({ id: `${node}/${nick}`, node, device, nick, status, unread: 0, archived: false, ...extra })
 const keys = rows => rows.map(r => r.key)
@@ -147,7 +147,7 @@ test('buildDeviceTree：隱藏旗標（設定頁保留該設備，只標記）',
 
 // ---------- 接線守門 ----------
 test('接線：list.js 讀寫 deviceOrder／deviceShown 並傳進頁籤與設備樹', () => {
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /deviceFieldsFromSaved\(savedMe\)/)
   assert.match(js, /deviceFieldsToSave\(/)
   assert.match(js, /deviceOrder: devPrefs\.deviceOrder/)

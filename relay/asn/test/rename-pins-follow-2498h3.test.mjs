@@ -48,7 +48,7 @@ test('#2498 H3 手機：最後聊天對象是舊名那位就跟到新名，別�
 })
 
 test('#2498 H3 接線：電腦與手機的入口都收 renamed 並走既有的 renamedChatId 搬釘選', () => {
-  const list = read('../ui/list.js'), m = jsSource('ui/m.js')
+  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js')
   assert.match(list, /core\.on\('renamed'[^\n]*renamedPinId\(chatPins\.value/)
   assert.match(m, /core\.on\('renamed'[^\n]*renamedPinId\(prefs\.chatPins[^\n]*movedLastChat\(lastChat\.value/)
 })

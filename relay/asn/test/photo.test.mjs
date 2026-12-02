@@ -523,7 +523,7 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   assert.match(read('ui/list.html'), /@attach="\(p, cap, done\) => sendAttachTo\(t\.id, p, cap, done\)"/)
   assert.match(read('ui/m.html'), /@attach="\(p, cap, done\) => sendAttachTo\(chatFriend\.id, p, cap, done\)"/)
   for (const f of ['ui/list.js', 'ui/m.js']) assert.match(jsSource(f), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/, f)
-  assert.match(read('ui/list.js'), /emit\('asn:attach-done', \{ id: c\.id, token: c\.token, \.\.\.r \}\)/)
+  assert.match(jsSource('ui/list.js'), /emit\('asn:attach-done', \{ id: c\.id, token: c\.token, \.\.\.r \}\)/)
   const chat = read('ui/chat.js')
   // 先要找得到每一段（找不到 indexOf 回 -1，-1 < 任何正數恆真，守門就什麼都不守了）
   const sub = chat.indexOf("eventHub.subscribe('asn:attach-done'")

@@ -177,7 +177,7 @@ test('滑鼠拖放與整列點擊：整列 @click 進細部頁（按鈕區不觸
   assert.match(rowT, /@dragstart="\$emit\('drag-start', d\.key, \$event\)"/); assert.match(rowT, /@drop="\$emit\('drag-drop', d\.key, \$event\)"/); assert.match(rowT, /@dragover="\$emit\('drag-over', d\.key, \$event\)"/)
   assert.match(t, /@drag-start="dragStart"/); assert.match(t, /@drag-drop="drop"/); assert.match(t, /@drag-over="dragOver"/); assert.match(t, /@drag-end="clearDrag"/)
   assert.match(read('ui/lib/settings-panel.mjs'), /act\('device-reorder', \{ drag: dragKey\.value, target: key, after: overKey\.value === key && overAfter\.value \}\)/)
-  assert.ok(SETTING_OPS.includes('device-reorder') && read('ui/list.js').includes("case 'device-reorder'"))
+  assert.ok(SETTING_OPS.includes('device-reorder') && jsSource('ui/list.js').includes("case 'device-reorder'"))
 })
 
 test('進入細部頁（dev 指到那台）：頂部「‹ 返回」＋詳情（沒有帳號內容）；列表消失', async () => {
@@ -212,7 +212,7 @@ test('永久移除要二次確認：確認區寫明對話與帳號資料不會�
   assert.ok(!/@click="act\('device-remove'/.test(SettingsPanel.template), '永久移除不能一鍵直達，必須經過確認')
   assert.match(SettingsPanel.template, /@remove-ask="askRemove = true"/)   // 永久移除鈕在 AsnDeviceDetail（#1763 C7b-1），按下只送 remove-ask，殼才把 askRemove 設成 true
   assert.match(read('ui/parts/device-detail.mjs'), /@click="\$emit\('remove-ask'\)"/)
-  assert.ok(SETTING_OPS.includes('device-remove') && read('ui/list.js').includes("case 'device-remove'"))
+  assert.ok(SETTING_OPS.includes('device-remove') && jsSource('ui/list.js').includes("case 'device-remove'"))
 })
 
 test('電腦版「已移除的設備」一塊：永久移除的給「恢復」（送 device-restore）；舊的「已永久移除」「舊設備紀錄」不再出現', async () => {
@@ -220,7 +220,7 @@ test('電腦版「已移除的設備」一塊：永久移除的給「恢復」�
   assert.match(html, /<details class="dv-removed"[^>]*>\s*<summary>已移除的設備（1）<\/summary>/)
   assert.match(html, /data-removed="X"[\s\S]*?永久移除的機器[\s\S]*?>恢復<\/button>/)
   assert.ok(!html.includes('已永久移除（') && !html.includes('舊設備紀錄'))
-  assert.ok(SETTING_OPS.includes('device-restore') && read('ui/list.js').includes("case 'device-restore'"))
+  assert.ok(SETTING_OPS.includes('device-restore') && jsSource('ui/list.js').includes("case 'device-restore'"))
   assert.match(SettingsPanel.template, /act\('device-restore', r\.key\)/)
   assert.ok(!(await render({}, { devices: [dev('H', '家用機', { self: true })], accounts: ACCT })).includes('dv-removed'), '沒有已移除的設備就不畫這一塊')
 })
@@ -243,7 +243,7 @@ test('電腦版設備列也標「雲端」（和手機同一個 deviceKindLabel�
 })
 
 test('樞紐：永久移除／恢復寫入 deviceRemoved（本機不可）、活過來自動解除、三處列表都帶 removed', () => {
-  const hub = read('ui/list.js')
+  const hub = jsSource('ui/list.js')
   assert.match(hub, /devPrefs\.deviceRemoved = removeDevice\(devPrefs\.deviceRemoved, String\(value \?\? ''\), \{ selfNode: info\.node \}\)/)
   assert.match(hub, /pruneRemoved\(devPrefs\.deviceRemoved, friends\.value/)
   assert.match(hub, /pageTabs\([^\n]*removed: devPrefs\.deviceRemoved/)

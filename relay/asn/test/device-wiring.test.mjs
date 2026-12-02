@@ -80,7 +80,7 @@ test('本機偵測：沒開視窗的 AI 只要偵測到就是已安裝；偵測�
 })
 
 test('守門：呼叫端真的把 machines 與偵測旗標傳進來（不是只有函式支援）', () => {
-  const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const list = jsSource('ui/list.js')
   assert.match(list, /machines: remoteMachines\.value/, '電腦版要傳 remoteMachines')
   assert.match(list, /detected: Object\.keys\(cliTools\.value\)\.length > 0/, '電腦版要傳本機偵測有沒有跑完')
   assert.match(list, /const \{ launchers: map, machines: mach \} = splitMachines\(body\)/, '遠端電腦設定走共用的 splitMachines')

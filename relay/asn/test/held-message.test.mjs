@@ -38,7 +38,7 @@ test('外來訊息：提醒有固定字、開確認框而不是一般提醒、�
 })
 
 test('守門：電腦的確認框只用文字節點、收掉提示時也收這個框、按鈕呼叫既有的回答命令', () => {
-  const list = read('../ui/list.js')
+  const list = jsSource('ui/list.js')
   assert.match(list, /\(item\.code === 'permission' \|\| item\.code === 'held_message'\) && permissionDlg\.open/)
   assert.match(list, /permissionView\(permissionDlg\.prompt, permissionDlg\.name\)/)
   const html = read('../ui/list.html')

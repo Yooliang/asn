@@ -108,7 +108,7 @@ test('agent-setup：同一個 hub 重複 attach，hub 內處理器只有一個',
 })
 
 test('畫面接線：三種進度都走事件中心，不再直接 listen', () => {
-  const list = read('ui/list.js'), m = jsSource('ui/m.js'), voice = read('ui/lib/voice-ui.mjs')
+  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), voice = read('ui/lib/voice-ui.mjs')
   assert.doesNotMatch(list, /listen\('update-progress'/)
   assert.doesNotMatch(m, /listen\('android-update-progress'/)
   assert.doesNotMatch(voice, /listen\('asn:stt-progress'/)

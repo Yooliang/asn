@@ -100,7 +100,7 @@ test('文字：電腦與手機同一份，只差「這台電腦／這支手機�
 })
 
 test('守門：電腦與手機都引用同一份元件，沒有各寫一份', () => {
-  const dh = read('ui/list.html'), mh = read('ui/m.html'), dj = read('ui/list.js'), mj = jsSource('ui/m.js')
+  const dh = read('ui/list.html'), mh = read('ui/m.html'), dj = jsSource('ui/list.js'), mj = jsSource('ui/m.js')
   assert.match(dh, /<relogin-bar variant="desk"/)
   assert.match(mh, /<relogin-bar variant="phone"/)
   for (const j of [dj, mj]) {
@@ -140,7 +140,7 @@ test('群組讀不到：中樞記下失敗，原位有說明；登入失效時�
 })
 
 test('名單讀不到的說明本來就在原位（電腦與手機）', () => {
-  assert.match(read('ui/list.js'), /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT : conn\.value !== 'on' \? ROSTER_CONNECTING_TEXT/)
+  assert.match(jsSource('ui/list.js'), /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT : conn\.value !== 'on' \? ROSTER_CONNECTING_TEXT/)
   assert.match(jsSource('ui/m.js'), /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT/)
 })
 

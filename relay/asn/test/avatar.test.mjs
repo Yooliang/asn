@@ -238,6 +238,6 @@ test('守門：名單、對話區、提示、設定頁都接上大頭貼；上�
   assert.ok(!/\{\{\s*(friend\.dp|initial\(me\.nick\))\s*\}\}/.test(jsSource('ui/lib/chatpane.mjs')), '對話區不該再用單字色塊')
   assert.ok(read('toast.js').includes('autoAvatarDataUrl') && read('toast.html').includes('t.src'))
   assert.ok(read('lib/tauri.mjs').includes("invoke('relay_set_avatar'") && read('lib/tauri.mjs').includes("invoke('relay_avatar'"))
-  assert.ok(read('list.js').includes('avatarFor(n.friend'), '提示帶的圖要照顯示規則')
+  assert.ok(jsSource('ui/list.js').includes('avatarFor(n.friend'), '提示帶的圖要照顯示規則')
   assert.ok(read('lib/avatar-canvas.mjs').includes('squareCrop') && read('lib/avatar-canvas.mjs').includes('checkAvatarDataUrl'))
 })

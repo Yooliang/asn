@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mineFromStatus, remoteUpdateView } from '../ui/lib/remote-update.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -49,7 +49,7 @@ test('接線：「更新」鈕在「有新版」旁、點擊不展開分組、�
   const i = html.indexOf('class="asn-new"')
   assert.ok(i > 0 && html.indexOf('asn-upd', i) > i)
   assert.match(html, /class="asn-upd"[^>]*v-if="remoteBtn\(g\.node\)"[^>]*@click\.stop="requestRemoteUpdate\(g\.node\)"/)
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /updateApi\.remoteRequest\(node\)/)
   assert.match(js, /updateApi\.remoteStatus\(\)/)
   const ex = read('ui/lib/tauri.mjs')   // 指令名在出口

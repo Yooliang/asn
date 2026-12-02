@@ -118,7 +118,7 @@ test('每個用到 <line-icon> 的頁面都有註冊元件', () => {
 // ---- #1710：第四格換成設定的某一頁時，分頁列也要有那一頁的圖示（和設定清單同一份對應）----
 import { MOBILE_SETTING_KEYS, mobileSettingRows, settingIcon } from '../ui/lib/mobile-settings.mjs'
 import { guidePage, launchPage, pageIcon, settingPage } from '../ui/lib/mobile-fourth.mjs'
-import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 test('第四格圖示：設定清單的每一頁（從來源 MOBILE_SETTING_KEYS 列舉，不寫死）都對得到存在的圖，且和設定清單那一列同一個', () => {
   const rows = mobileSettingRows({})

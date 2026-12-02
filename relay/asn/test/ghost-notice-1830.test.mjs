@@ -11,7 +11,7 @@ import { launchDevices } from '../ui/lib/mobile-launch.mjs'
 import { DEVICE_LIVE_STATUSES, buildFriends, isDeviceLiveStatus } from '../ui/lib/roster.mjs'
 import { REASON, launchEligibility } from '../ui/lib/mobile-launch.mjs'
 import { deviceTabs } from '../ui/lib/tabs.mjs'
-import { applyDeviceOrder, isDeviceHidden, deviceFieldsFromSaved, deviceFieldsToSave, deviceFriends, isDeviceOnline, normalizeKeys, pruneRemoved } from '../ui/lib/device-order.mjs'
+import { applyDeviceOrder, isDeviceHidden, deviceFieldsFromSaved, deviceFieldsToSave, deviceFriends, isDeviceOnline, normalizeKeys, pruneRemoved } from '../ui/lib/device-order.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const F = (node, device, status = 'online', extra = {}) => ({ id: `${node}/a`, node, device, agent: 'a', nick: 'a', engine: 'claude', status, ...extra })
 const real = [F('H', '家用機'), F('W', '工作機', 'offline')]
@@ -71,7 +71,7 @@ test('#1830 守門：手機與電腦的設備列都經過同一個過濾函式 d
   const src = f => readFileSync(new URL(`../ui/lib/${f}`, import.meta.url), 'utf8')
   for (const f of ['device-tree.mjs', 'partner-launch-ui.mjs', 'mobile-launch.mjs', 'tabs.mjs']) assert.match(src(f), /deviceFriends\(/, f)
   assert.match(src('mobile-acct.mjs'), /buildDeviceTree\(/, '手機設備樹走 buildDeviceTree')
-  assert.match(readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8'), /buildDeviceTree\(/, '電腦設備樹走 buildDeviceTree')
+  assert.match(jsSource('ui/list.js'), /buildDeviceTree\(/, '電腦設備樹走 buildDeviceTree')
   // 設備在線／隱藏／自動解除只看 isLiveStatus，不再各自寫 status !== 'offline'
   assert.doesNotMatch(src('device-order.mjs'), /status !== 'offline'/)
   assert.doesNotMatch(src('partner-launch-ui.mjs'), /status !== 'offline'/)

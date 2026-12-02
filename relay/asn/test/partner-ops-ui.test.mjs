@@ -119,7 +119,7 @@ test('喚醒按鈕：只有離線的 AI 夥伴才顯示；條件與右鍵選單�
 })
 
 test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模型）；喚醒按鈕與圖示；接班舊介面已清掉', () => {
-  const js = read('ui/list.js'), html = read('ui/list.html'), bar = read('ui/lib/actionbar.mjs')
+  const js = jsSource('ui/list.js'), html = read('ui/list.html'), bar = read('ui/lib/actionbar.mjs')
   // #539：右鍵和對話上方「管理」用同一份 partnerMenuItems（內部是 manageItems；切換模型改由 barSlots 的那一格負責）
   assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value \}\)\)/)
   assert.match(js, /buddyOpItems = computed\(\(\) => partnerMenuItems\(buddyMenuFriend\.value, buddyOpsCtx\.value\)/)
@@ -127,7 +127,7 @@ test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模�
   assert.match(html, /<partner-op-dialog v-if="opDlg\.open"/)
   assert.match(js, /app\.component\('partner-op-dialog', PartnerOpDialog\)/)
   assert.doesNotMatch(bar, /class="abtn"[^>]*aria-label="喚醒"/, '#539：喚醒不放大按鈕，改在「管理」裡（p:resume，離線才可按）')
-  for (const f of ['ui/list.js', 'ui/list.html', 'ui/m.js', 'ui/m.html', 'ui/lib/tauri.mjs']) assert.doesNotMatch(read(f), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
+  for (const f of ['ui/list.js', 'ui/list.html', 'ui/m.js', 'ui/m.html', 'ui/lib/tauri.mjs']) assert.doesNotMatch((f === 'ui/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
   assert.ok(!fs.existsSync(new URL('../ui/lib/succession.mjs', import.meta.url)))
   const tauri = read('ui/lib/tauri.mjs')
   assert.match(tauri, /partnerOp: body => invoke\('relay_partner_op', \{ body \}\)/); assert.match(tauri, /partnerOps: ids => invoke\('relay_partner_ops', \{ ids \}\)/)
@@ -185,7 +185,7 @@ test('查詢回來時名單物件已換新：以夥伴 ID 判斷是同一位，�
 
 test('三個畫面都用「未知」當初始值，不再寫死 signedIn:false', () => {
   for (const f of ['ui/lib/actionbar.mjs', 'ui/list.js']) {
-    const t = read(f)
+    const t = (f === 'ui/list.js' ? jsSource(f) : read(f))
     assert.ok(t.includes('initialOpsCtx()'), f)
     assert.ok(!/signedIn:\s*false/.test(t), `${f} 不可把初始登入狀態寫成 false`)
   }

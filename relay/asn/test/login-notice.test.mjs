@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, RELOGIN_BAR_ACTION, RELOGIN_BAR_DISMISS, RELOGIN_BAR_HINT, RELOGIN_BAR_TEXT, STILL_RUNNING_NOTE, showReloginBar } from '../ui/lib/login.mjs'
+import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, RELOGIN_BAR_ACTION, RELOGIN_BAR_DISMISS, RELOGIN_BAR_HINT, RELOGIN_BAR_TEXT, STILL_RUNNING_NOTE, showReloginBar } from '../ui/lib/login.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -38,7 +38,7 @@ test('接線守門：登入畫面只在這台有金鑰時講收發信照常；�
   const html = read('ui/login.html'), js = read('ui/login.js')
   assert.match(html, /v-if="canSkip"[^>]*>\{\{ STILL_RUNNING_NOTE \}\}/, '新電腦（沒金鑰）不能說「還在收發信」')
   assert.match(js, /STILL_RUNNING_NOTE/)
-  const list = read('ui/list.html'), lj = read('ui/list.js')
+  const list = read('ui/list.html'), lj = jsSource('ui/list.js')
   // 提醒條抽成共用元件（#1764）：電腦與手機同一份，樣式與文字在 ui/lib/relogin-bar.mjs；細部守門在 relogin-bar.test.mjs
   assert.match(list, /<relogin-bar variant="desk" :show="reloginBar\.show" @login="goLogin" @dismiss="dismissReloginBar">/)
   assert.match(lj, /createReloginWatch\(\{ status: \(\) => authApi\.status\(\), canSkipLogin: \(\) => info\.can_skip_login === true/)

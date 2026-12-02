@@ -176,7 +176,7 @@ test('#1803 分組標題與頁籤：夥伴列沒有 device、名字只在 nodeNa
 })
 
 test('#1803 守門：電腦版左上角的設備名只顯示不能改（list.html 沒有輸入欄、list.js 沒有 commitNick）；手機個人頁不寫死「這支手機」', () => {
-  const html = read('ui/list.html'), js = read('ui/list.js'), m = read('ui/m.html')
+  const html = read('ui/list.html'), js = jsSource('ui/list.js'), m = read('ui/m.html')
   assert.doesNotMatch(html, /v-model="nickText"|nick-input"[^>]*@change/, '電腦左上角不能再是輸入欄')
   assert.match(html, /nick-ro/, '左上角改成只顯示')
   assert.doesNotMatch(js, /commitNick|nickText/, '電腦版沒有第二個改名入口')
@@ -193,7 +193,7 @@ test('#1803 守門：電腦版左上角的設備名只顯示不能改（list.htm
   assert.ok(personalM.length > 200, '找得到手機個人頁那一段')
   assert.doesNotMatch(personalM, /設備名稱|設備的名字|這台設備的名稱/, '手機個人頁不能有設備名稱')
   // 電腦版沒有「個人」設定頁（帳號名稱在左上角與登入面板）；也不能有「到設備頁改名」連結或第二處設備名稱說明
-  for (const f of ['ui/list.html', 'ui/list.js', 'ui/lib/settings-panel.mjs']) assert.doesNotMatch(read(f), /到設備頁改名|設備名稱只在設備頁|goDeviceRename|selfDevName/, `${f} 不能有第二處設備名稱入口或說明（#1855）`)
+  for (const f of ['ui/list.html', 'ui/list.js', 'ui/lib/settings-panel.mjs']) assert.doesNotMatch((f === 'ui/list.js' ? jsSource(f) : read(f)), /到設備頁改名|設備名稱只在設備頁|goDeviceRename|selfDevName/, `${f} 不能有第二處設備名稱入口或說明（#1855）`)
 })
 
 test('#1803 名字被規則擋下不能靜默：後台已改、本機寄信名字沒換成時，畫面說原因並寫 log；對齊換不成同樣要說', async () => {
@@ -347,7 +347,7 @@ test('#1839 首次引導存的待送名字，不能蓋掉之後在設備頁改�
     assert.deepEqual(s2, ['y'])
   }
   // 接線：電腦設備頁與手機設備頁都走會清待送的入口，引導把基準名字存下來
-  assert.match(read('ui/list.js'), /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\)/)
+  assert.match(jsSource('ui/list.js'), /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\)/)
   assert.match(read('ui/lib/mobile-known-peers.mjs'), /renameDeviceFromPage\(invoke, pendingStore \?\? tauriStore\(ONBOARD_STORE\)/)
   for (const f of ['ui/m.js', 'ui/onboard.js']) assert.match(jsSource(f), /base: info\.window_name/, `${f} 引導存基準名字`)
 })

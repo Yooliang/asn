@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { hasCwd, suggestCwds } from '../ui/lib/launch-prefs.mjs'
 import { mountComponent } from './helpers/render.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -75,7 +75,7 @@ test('建議資料夾：只列最近用過、還不在清單裡的（Windows 斜
 })
 
 test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並在畫面顯示、移除失敗後重讀清單', () => {
-  const js = rd('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /case 'launch-cwd-add': await addLaunchCwd\(\); break/)
   assert.match(js, /case 'launch-cwd-remove': await removeLaunchCwd\(String\(value \?\? ''\)\); break/)
   assert.match(js, /case 'launch-cwd-suggest': await addSuggestedCwd\(String\(value \?\? ''\)\); break/)

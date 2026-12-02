@@ -28,14 +28,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { jsEventNames, rustEventNames, RUST_EVENTS } from '../ui/lib/rust-events.mjs'
+import { jsEventNames, rustEventNames, RUST_EVENTS } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
 const readDir = (sub) => {
   const dir = path.join(UI, sub)
   if (!fs.existsSync(dir)) return []
   return [...fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && /\.m?js$/.test(e.name)).map((e) => e.name).sort()
-    .map((f) => ({ name: sub ? `${sub}/${f}` : f, src: fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n') })), ...(sub === 'lib' ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => readDir(`lib/${e.name}`)) : [])]   // 拆檔資料夾（#2479，例如 lib/chatpane/）的子模組一起掃，名字帶資料夾，import 才解得對
+    .map((f) => ({ name: sub ? `${sub}/${f}` : f, src: (sub === '' && f === 'list.js' ? jsSource('ui/list.js').replace(/from '\.\.\//g, "from './") : fs.readFileSync(path.join(dir, f), 'utf8')).replace(/\r\n/g, '\n') })), ...(sub === 'lib' ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => readDir(`lib/${e.name}`)) : [])]   // 拆檔資料夾（#2479，例如 lib/chatpane/）的子模組一起掃，名字帶資料夾，import 才解得對
 }
 export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
 

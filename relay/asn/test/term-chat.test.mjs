@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { termFriendId, isTermFriend, termIdOf, termFriends, composerView, confirmReduce, confirmBarView, IDLE, timelineAdd, timelineSet, TIMELINE_MAX, entryLabel, remoteStatusToEntry, screenText, SCREEN_LINES, SCREEN_MAX, TERM_START_PROFILES, termStartChoices, termStartRequest } from '../ui/lib/term-chat.mjs'
 import fs from 'node:fs'
 import { rowsOf } from '../ui/lib/term-panel.mjs'
-import { vendorBadgeHtml } from '../ui/lib/vendor-icons.mjs'
+import { vendorBadgeHtml } from '../ui/lib/vendor-icons.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const listed = [
   { id: '1', profile: 'grok', cwd: 'D:\\Github\\asn-term-test' },
@@ -156,7 +156,7 @@ test('開終端：只有 grok 與 agy；沒偵測到的反灰；請求要種類�
 
 test('接線：term_start 只在開新夥伴對話框選「ASN 開的終端」（Grok／Gemini）時呼叫一次', () => {
   const ui = new URL('../ui/', import.meta.url)
-  const js = fs.readFileSync(new URL('list.js', ui), 'utf8')
+  const js = jsSource('ui/list.js')
   const html = fs.readFileSync(new URL('list.html', ui), 'utf8')
   const tauri = fs.readFileSync(new URL('lib/tauri.mjs', ui), 'utf8')
   assert.equal((js.match(/transport\.termStart\(/g) ?? []).length, 1, 'list.js 只有一處呼叫 termStart')

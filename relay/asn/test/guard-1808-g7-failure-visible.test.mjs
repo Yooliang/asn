@@ -74,7 +74,7 @@ const arms = src => [...src.matchAll(/=>\s*"([^"]+)"/g)].map(m => m[1])
 const INTERNAL = /[a-z]+_[a-z_]+|HTTP|\b[45]\d\d\b|\blaunch\b/
 
 test('#1808 名單讀不到：電腦與手機引用同一個常數，畫面上不再有各寫各的內聯字串', () => {
-  const list = read('ui/list.js'), mobile = jsSource('ui/m.js')
+  const list = jsSource('ui/list.js'), mobile = jsSource('ui/m.js')
   for (const [name, src] of [['list.js', list], ['m.js', mobile]]) {
     assert.match(src, /import \{[^}]*\bROSTER_LOAD_FAIL_TEXT\b[^}]*\} from '\.\.?\/lib\/relogin-bar\.mjs'/, `${name} 要從 relogin-bar.mjs 引用名單讀不到的常數`)
     assert.match(src, /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT/,`${name} 連不上時要顯示這個常數`)

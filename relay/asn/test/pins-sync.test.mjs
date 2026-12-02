@@ -266,7 +266,7 @@ test('搜尋時釘選照搜尋條件過濾、仍在最上面（手機與電腦�
 
 // ---- 接線（讀檔檢查）----
 test('接線：電腦與手機都接上同步；手機搜尋時不再藏起釘選那一組；封存優先', () => {
-  const list = read('ui/list.js'), m = jsSource('ui/m.js'), tauri = read('ui/lib/tauri.mjs'), rs = srcModule('lib.rs')
+  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), tauri = read('ui/lib/tauri.mjs'), rs = srcModule('lib.rs')
   assert.match(list, /createPinsSync\(\{ getPins: \(\) => chatPins\.value/)
   assert.match(list, /watch\(chatPins, \(\) => pinsSync\.noteLocal\(\)/)
   assert.match(list, /if \(!info\.shot\) pinsSync\.start\(\)/, '截圖模式不動後台')

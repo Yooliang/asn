@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CLOSE_CHOICES, CLOSE_LABEL, normalizeClose, totalUnread } from '../ui/lib/prefs.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -24,7 +24,7 @@ test('系統匣未讀數：只加正整數', () => {
 })
 
 test('接線：設定頁有兩個控制項，存檔欄位 closeTo，Rust 端註冊了對應指令', () => {
-  const js = read('ui/list.js'), html = read('ui/lib/settings-panel.mjs'), lib = srcModule('lib.rs'), tray = read('src-tauri/src/tray.rs')
+  const js = jsSource('ui/list.js'), html = read('ui/lib/settings-panel.mjs'), lib = srcModule('lib.rs'), tray = read('src-tauri/src/tray.rs')
   assert.match(html, /關閉視窗時/)
   assert.match(html, /登入時自動啟動 ASN/)
   assert.match(html, /v-if="st\.autostart\.supported"/, '不支援的系統隱藏自動啟動開關')
@@ -38,7 +38,7 @@ test('接線：設定頁有兩個控制項，存檔欄位 closeTo，Rust 端註�
 })
 
 test('守門：開發版（target 資料夾底下的執行檔）不能寫開機啟動，設定頁顯示原因並反灰', () => {
-  const tray = read('src-tauri/src/tray.rs'), js = read('ui/list.js'), panel = read('ui/lib/settings-panel.mjs'), lib = srcModule('lib.rs')
+  const tray = read('src-tauri/src/tray.rs'), js = jsSource('ui/list.js'), panel = read('ui/lib/settings-panel.mjs'), lib = srcModule('lib.rs')
   const fn = tray.slice(tray.indexOf('pub fn autostart_set'), tray.indexOf('/// 開發版（cargo'))
   assert.ok(fn.includes('autostart_check(on, &exe)?;') && fn.indexOf('autostart_check') < fn.indexOf('sys::set'), '寫入前先檢查')
   assert.ok(tray.includes('開發版不能設定開機自動啟動，請用正式安裝的 ASN'))

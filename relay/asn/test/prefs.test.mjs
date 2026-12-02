@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { FRAMES, FRAME_LABEL, NOTIFY_ITEMS, NOTIFY_KEYS, isNativeFrame, normalizeFrame, notifyFromSaved, notifyPlan, notifySummary, notifyWith } from '../ui/lib/prefs.mjs'
 import { removeAvatarUpload, uploadAvatarFile } from '../ui/lib/avatar.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -76,7 +76,7 @@ test('通知：每個開關各自管一件事（右下角通知／一般訊息�
 })
 
 test('守門：樞紐用 notifyPlan 決定聲音與右下角通知，存檔寫 notify，不再有「音效」', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /const plan = notifyPlan\(n, notifyPrefs\.value, me\.status\)/)
   assert.match(js, /if \(plan\.sound\) SOUNDS\[plan\.sound\]/)
   assert.match(js, /if \(plan\.toast\) void windowApi\.showToast\(/)
@@ -115,7 +115,7 @@ test('改回自動產生：送 null', async () => {
 })
 
 test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', () => {
-  const html = read('ui/list.html'), js = read('ui/list.js'), panel = read('ui/lib/settings-panel.mjs')
+  const html = read('ui/list.html'), js = jsSource('ui/list.js'), panel = read('ui/lib/settings-panel.mjs')
   assert.match(html, /class="dp me-dp"[^>]*@click="avMenu = false; avFile\.click\(\)"/)   // 名單最上面自己的大頭貼
   assert.match(html, /點一下換大頭貼/)
   assert.match(html, /@contextmenu\.prevent/)   // 右鍵小選單
@@ -154,7 +154,7 @@ test('守門：設定頁的通知是四個勾選、視窗外框是下拉，不�
 test('守門：名單與對話視窗都有調整大小把手與外框切換；原生外框時藏起自畫的標題列', () => {
   for (const f of ['ui/list.html', 'ui/chat.html']) assert.match(read(f), /class="rz"/, f)
   assert.match(read('ui/chat.js'), /initFrame\(\)/)
-  assert.match(read('ui/list.js'), /initFrame\(\)/)
+  assert.match(jsSource('ui/list.js'), /initFrame\(\)/)
   const css = styleCss()
   assert.match(css, /html\.frame-native \.titlebar,html\.frame-native \.rz\{display:none\}/)
 })

@@ -28,7 +28,7 @@ test('「N 人離線」名單：能點的列（有成員鍵）有 role、aria-la
 })
 
 test('電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /function openMember\(key\) \{\n?\s*const id = memberFriendId\(key, core\.friends\)\n?\s*if \(!id\) return false\n?\s*void openChat\(id\)\n?\s*return true\n?\s*\}/)
   assert.match(js, /else if \(c\.op === 'open-chat'\) \{ if \(typeof c\.id === 'string' && core\.friends\.has\(c\.id\)\) await openChat\(c\.id\) \}/)
   assert.match(read('ui/list.html'), /:open-member="openMember"/)

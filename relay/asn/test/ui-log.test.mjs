@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { UI_LOG_BUFFER_MAX, UI_LOG_LINE_MAX, formatUiLogLine, installUiLog, isAsnLog } from '../ui/lib/ui-log.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const T = new Date('2026-10-28T01:00:00Z')
 function fake({ fail = false } = {}) {
@@ -43,8 +43,8 @@ test('一行限長、換行換成空白；寫檔失敗就丟掉這批，不重�
 })
 
 test('接線：主視窗在 import 之後馬上裝；Rust 有註冊 ui_log、寫在機器資料夾', () => {
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
-  assert.match(js, /import \{ installUiLog \} from '\.\/lib\/ui-log\.mjs'/)
+  const js = jsSource('ui/list.js')
+  assert.match(js, /import \{ installUiLog \} from '\.\.?\/lib\/ui-log\.mjs'/)
   assert.match(js, /\ninstallUiLog\(\{ invoke \}\)/)
   const rs = srcModule('lib.rs')
   assert.match(rs, /fn ui_log\(app: State<'_, App>, lines: Vec<String>\)[^{]*\{\s*ui_log::append\(&app\.work_dir, &lines\)/)

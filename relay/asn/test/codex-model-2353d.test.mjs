@@ -7,7 +7,7 @@ import { LAUNCH_MODEL_RUN, NO_ENGINE_NOTE, launchModelChoices } from '../ui/lib/
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../ui/lib/remote-launch-models.mjs'
 import { createModelLoader } from '../ui/lib/local-models.mjs'
 import { buildLaunchRequest } from '../ui/lib/mobile-launch.mjs'
-import { existingPartnerNoticeText, modelNotAppliedNoticeText } from '../ui/lib/partner-launch-notify.mjs'
+import { existingPartnerNoticeText, modelNotAppliedNoticeText } from '../ui/lib/partner-launch-notify.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 mock.method(console, 'info', () => {})
 afterEach(() => {})
@@ -87,7 +87,7 @@ test('本機讀 Codex 清單：代號走統一規則（不套切換模型的窄�
   await loader.load('codex'); await loader.load('gemini')
   assert.deepEqual(seen.codex.models.map(m => m.id), ['gpt-a-1', wide])
   assert.deepEqual(seen.gemini.models.map(m => m.id), ['gpt-a-1'], '切換模型的窄規則仍套在其他家')
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /narrow: v => v !== 'codex'/)
   // 本機對話框的 launchModelChoices 呼叫不能加 remote（那會讓 Codex 沒有下拉）
   assert.match(js, /launchModelChoices\(dlgRow\.value\?\.id, dlgAuto\.value\.run, \{ engine: localProfileEngine\(partnerDlg\.profile, remoteLaunchers\.value\[info\.node\]\) \}\)/)
@@ -106,7 +106,7 @@ test('開窗結果的 model_note：接舊對話沒套用時顯示一句白話；
   assert.equal(ex.title, '夥伴已在跑'); assert.ok(ex.body.endsWith(`${note}。`))
   assert.equal(existingPartnerNoticeText('小乙', '', false).body, '「小乙」已經在跑，已切到前景。', '沒有 model_note 不變')
   // 開窗結果的出口真的有接上
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /opened\.model_note/)
   assert.match(js, /modelNotAppliedNoticeText\(partnerDlg\.name, opened\.model_note\)/)
 })

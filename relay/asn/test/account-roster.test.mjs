@@ -434,7 +434,7 @@ test('電腦：先讀成功一次、再讀失敗 → 設備卡與「我的帳號
 })
 
 test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', () => {
-  const list = read('ui/list.js'), m = jsSource('ui/m.js'), html = read('ui/m.html'), lhtml = read('ui/list.html')
+  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), html = read('ui/m.html'), lhtml = read('ui/list.html')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(k\)\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /5 \* 60_000\)/)
   assert.match(list, /if \(devicesOpen\(\)\) void accounts\.refreshRoster\(\)/)

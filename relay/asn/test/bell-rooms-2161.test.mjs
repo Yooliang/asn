@@ -119,7 +119,7 @@ test('roster：時鐘往回跳，最多等 30 秒', () => {
 })
 
 test('接線：list.js、m.js 的門鈴把內容交給 roomBells，不再直接重抓', () => {
-  const list = read('../ui/list.js'), m = jsSource('ui/m.js')
+  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js')
   for (const [name, src] of [['list.js', list], ['m.js', m]]) {
     const top = src.split('\n').find(l => /^\s*core\.on\('relay-bell'/.test(l))
     assert.ok(top, `${name} 頂層門鈴不見了`)
@@ -133,7 +133,7 @@ test('接線：list.js、m.js 的門鈴把內容交給 roomBells，不再直接�
 test('接線：每次重抓群組清單都先告訴 roomBells', () => {
   for (const f of ['../ui/list.js', '../ui/m.js']) {
     const lines = jsSource(f.slice(3)).split('\n')
-    const i = lines.findIndex(l => /^\s*async function refreshRooms\(/.test(l))
+    const i = lines.findIndex(l => /^\s*(?:export )?async function refreshRooms\(/.test(l))
     assert.ok(i >= 0, f)
     const body = lines.slice(i, i + 5)
     const noted = body.findIndex(l => /^\s*roomBells\.noteRefresh\(\)/.test(l))

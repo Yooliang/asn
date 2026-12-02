@@ -132,7 +132,7 @@ test('出口：看畫面三個指令與開畫面都送夥伴代號，不送名�
   assert.match(ex, /available: partnerId => invoke\('term_view_available', \{ partnerId \}\)/)
   assert.match(ex, /state: partnerId => invoke\('term_view_state', \{ partnerId \}\)/)
   assert.match(ex, /viewActive: partnerId => call\('term_view_active', \{ partnerId: partnerId \|\| null \}\)/)
-  assert.match(read('ui', 'list.js'), /termRemoteApi\.viewActive\(item\.partner_id\)/, '提醒帶的代號')
+  assert.match(jsSource('ui/list.js'), /termRemoteApi\.viewActive\(item\.partner_id\)/, '提醒帶的代號')
 })
 
 test('聊天頁接線：重開提示不再常駐在大按鈕下方，改放在按鈕說明；狀態帶進按鈕', () => {

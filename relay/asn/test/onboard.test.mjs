@@ -87,7 +87,7 @@ test('畫面元件：第一步問帳號名稱、一步一頁、最後一步才�
 
 test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面，兩邊旗標用同一個存檔名', () => {
   assert.equal(ONBOARD_STORE, 'onboard')
-  const list = read('ui/list.js')
+  const list = jsSource('ui/list.js')
   const a = list.indexOf('planOnboarding({')
   assert.ok(a > 0 && list.slice(a, a + 400).includes("location.replace('onboard.html')"), '名單視窗判斷後轉去引導頁')
   assert.ok(list.indexOf('planOnboarding({') < list.indexOf('if (info.error) {'), '在「無法啟動」之前判斷')

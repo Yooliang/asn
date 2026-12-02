@@ -12,7 +12,7 @@ import { LoginPanel } from '../ui/lib/login-panel.mjs'
 import { defaultExe, runShot, shotCaptureSupported } from '../scripts/shot.mjs'
 import { assertShotNotBlank } from './shot-png.mjs'
 import { demoUploadUrl } from './png.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -114,7 +114,7 @@ test('守門：前端用到的帳號指令，Rust 端都有註冊；前端檔案
 })
 
 test('守門：沒登入（且沒選暫時不登入）或沒有節點金鑰時，名單視窗轉去登入畫面，而且在「無法啟動」之前', () => {
-  const hub = read('ui/list.js')
+  const hub = jsSource('ui/list.js')
   const a = hub.indexOf('if (info.needs_login)')
   const b = hub.indexOf('if (info.error)')
   assert.ok(a > 0 && b > a)

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CALL_POLL_MS, startCallPoll } from '../ui/lib/call-poll.mjs'
+import { CALL_POLL_MS, startCallPoll } from '../ui/lib/call-poll.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 function rig(initial = false) {
   const r = { call: initial, pulls: [], fn: null, ms: 0, cleared: 0, live: 0 }
@@ -39,6 +39,6 @@ test('收信丟錯或判斷通話丟錯都不會讓計時器掛掉', () => {
 })
 
 test('守門：名單視窗接上快速輪詢，且用通話判斷當開關', () => {
-  const s = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const s = jsSource('ui/list.js')
   assert.match(s, /^startCallPoll\(\{ anyCall: \(\) => callBeats\.anyCall\(\)/m)
 })

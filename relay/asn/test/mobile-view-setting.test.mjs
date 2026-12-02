@@ -2,10 +2,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = read('../ui/lib/settings-panel.mjs'), list = read('../ui/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
+const panel = read('../ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
 
 test('設定頁：有開關和一句寫給使用者的說明，沒有內部名詞', () => {
   assert.match(panel, /act\('bridge-mobile-view', \$event\.target\.checked\)/)

@@ -98,7 +98,7 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
   assert.ok(html.includes('剩 80%'))
   // 完成後要重讀列表：電腦的流程有 onDone，手機的重新登入抽屜（#2557）onDone 重讀列表與那台的回報
   assert.match(read('ui/lib/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
-  assert.match(read('ui/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
+  assert.match(jsSource('ui/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
   assert.match(jsSource('ui/m.js'), /onDone: node => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
 })
 

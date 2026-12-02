@@ -57,7 +57,7 @@ test('文字：按下去直接開始，不再說會確認本人（11-08 拿掉 H
 })
 
 test('入口：只有本人帳號底下的設備才問電腦端', () => {
-  const src = read('../ui/list.js')
+  const src = jsSource('ui/list.js')
   assert.match(src, /Object\.hasOwn\(remoteMine\.value, node\) \? remoteViewApi\.available\(node\) : false/)
   assert.match(src, /remoteViewApi: mineViewApi/)
 

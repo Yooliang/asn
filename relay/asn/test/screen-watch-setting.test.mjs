@@ -3,12 +3,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 test('設定頁有開關，改了會送到後端；後端沒回報時當作開', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), list = read('ui/list.js')
+  const panel = read('ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js')
   assert.ok(SETTING_OPS.includes('bridge-screen-watch'))
   assert.match(panel, /:checked="st\.bridge\.screenWatch"/)
   assert.match(panel, /act\('bridge-screen-watch', \$event\.target\.checked\)/)

@@ -108,7 +108,7 @@ test('#1829 名字空白時，改名框預設是空的，不把「未命名設�
 })
 
 test('#1829 手機與電腦共用同一份：元件、文字、資料都從 device-identity／同一條資料路徑來', () => {
-  const m = read('../ui/m.html'), mjs = jsSource('ui/m.js'), list = read('../ui/list.js')
+  const m = read('../ui/m.html'), mjs = jsSource('ui/m.js'), list = jsSource('ui/list.js')
   // 辨認區（device-identity）兩邊都由共用的 AsnDeviceDetail 畫（#1763 C7b-1）：電腦、手機兩個版面各一處，同一個元件、同一份 dev.identity
   const detail = read('../ui/parts/device-detail.mjs')
   assert.equal((detail.match(/<device-identity :identity="dev\.identity"/g) ?? []).length, 2, '電腦、手機兩個版面都用辨認區元件')

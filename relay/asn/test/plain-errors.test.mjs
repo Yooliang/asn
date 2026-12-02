@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { agentSetupErrorText, KNOWN_PEER_FAILED_TEXT, knownPeerErrorText, plainMessage, renameErrorText } from '../ui/lib/plain-errors.mjs'
-import { TEXT, errorText, renameErrorText as renameFromPeers } from '../ui/lib/mobile-known-peers.mjs'
+import { TEXT, errorText, renameErrorText as renameFromPeers } from '../ui/lib/mobile-known-peers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const read = f => fs.readFileSync(UI + f, 'utf8').replace(/\r\n/g, '\n')
@@ -28,12 +28,12 @@ test('已清理的檔案：沒有沒註解的空 catch（要嘛 console.warn，�
 // list.js 還沒整檔清完，不在 CLEANED：先守住「第一批」搬過的區段（#2106 ⑦）
 const LIST_PART1 = [
   ['const autostart = reactive', '// 自動更新：啟動與每'],   // 托盤、開機自啟、guard、bridge、密碼小幫手資訊
-  ['const checkUpdate =', '// 看別台畫面（#597）'],        // 更新檢查、安裝、遠端更新
+  ['const checkUpdate =', 'setInterval(() => { if (autoCheck.value) void checkUpdate() }, CHECK_MS)'], ['let onSignedIn', '// 看別台畫面（#597）'],        // 更新檢查、安裝、遠端更新
   ['const setFrame = async', '// 指引、設定的聊天窗'],      // 外框、關閉行為、guard、開機自啟、bridge 設定
   ['const ttsVoices = ref', '// 設定頁「帳號」'],           // 語音設定
 ]
 test('list.js 第一批搬過的區段：沒有沒註解的空 catch、畫面不直接放 e.message', () => {
-  const s = read('list.js')
+  const s = jsSource('ui/list.js')
   for (const [a, b] of LIST_PART1) {
     const i = s.indexOf(a), j = s.indexOf(b, i)
     assert.ok(i >= 0 && j > i, `找不到區段 ${a}`)

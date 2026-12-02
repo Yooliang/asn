@@ -6,7 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BAR_KEYS, barSlots } from '../ui/lib/actionbar.mjs'
 import { TERM_BAR_WHY, TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termFriends, termManageItems } from '../ui/lib/term-chat.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -31,7 +31,7 @@ test('終端分頁：自己開的分頁讓 term-view 占滿剩餘高度', () => 
 
 test('終端分頁：上方掛和夥伴對話同一個功能列，自己開的分頁只有「管理」可用，其餘 5 格反灰並有說明', () => {
   assert.ok(pane.includes('<action-bar') && pane.includes(':blocked="termBarBlocked"') && pane.includes(':ops="termBarOps"') && pane.includes('@ops="onTermBarOp"'))
-  assert.match(read('ui/list.js'), /app\.component\('action-bar', ActionBar\)/)
+  assert.match(jsSource('ui/list.js'), /app\.component\('action-bar', ActionBar\)/)
   const own = { id: '4', profile: 'agy', title: 'agy #4', folder: 'proj', state: 'idle' }
   const slotsOf = row => {
     const f = termFriends([row], { selfNode: 'H' })[0]
@@ -62,7 +62,7 @@ test('#910 管理選單：自己開的分頁有「關閉視窗」，接手窗格
 })
 
 test('#910 關閉視窗：先確認（取消不呼叫），確認後用正確的編號呼叫 termStop；失敗給使用者看得懂的話', async () => {
-  const js = read('ui/list.js'), html2 = read('ui/list.html')
+  const js = jsSource('ui/list.js'), html2 = read('ui/list.html')
   // 選單只會打開確認框，不會直接呼叫 termStop；真的呼叫只在確認鈕的流程裡
   const open = js.slice(js.indexOf('function onTermBarOp'), js.indexOf('function termCloseCancel'))
   assert.ok(open.includes('open: true') && !open.includes('termStop') && !open.includes('closeTermRun'), '選單只開確認框')
@@ -83,7 +83,7 @@ test('#910 接手窗格不會被這條路關掉', async () => {
   const calls = []
   const r = await closeTermRun({ termStop: async q => { calls.push(q) } }, { id: '9', adopted: true })
   assert.equal(r.ok, false); assert.equal(calls.length, 0)
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   const fn = js.slice(js.indexOf('function onTermBarOp'), js.indexOf('function termCloseCancel'))
   assert.ok(fn.includes('termPaneRow.value.adopted) return'), '接手窗格連確認框都不開')
 })

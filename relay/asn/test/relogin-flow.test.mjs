@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { DESK_RELOGIN_TEXT, LOCAL_GIVE_UP_MS, LOCAL_POLL_MS, createReloginFlow, reloginSnap } from '../ui/lib/relogin-flow.mjs'
 import { SETUP_TEXT, PENDING_WAIT_MS } from '../ui/lib/mobile-setup.mjs'
 import { STATE, localReloginAction, reloginAction } from '../ui/lib/device-state.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const plain = o => o   // 測試不需要響應，用原物件
@@ -134,7 +134,7 @@ test('接線：電腦版指令清單補了兩個註冊（指令本身沒改）�
   assert.equal((lib.match(/claude_login_failed,/g) ?? []).length, 1, '只註冊在電腦版清單')
   const acct = read('src-tauri/src/account.rs')
   assert.match(acct, /pub async fn setup_remote_request[\s\S]*?"node_setup_request"/)
-  const panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js')
+  const panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js')
   assert.match(panel, /class="dv-devbtn dv-relogin-btn" :state="b\.state" v-else-if="b\.state === 'relogin'"/, '#1860：設備詳情沒有重新登入了，入口只在帳號頁設備列')
   assert.doesNotMatch(panel, /dv-install dv-relogin/)
   for (const op of ['relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close']) assert.ok(js.includes(`case '${op}'`), op)

@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PartnerSyncBar, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../ui/lib/partner-sync-bar.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
@@ -81,7 +81,7 @@ test('接線：電腦版 list.html 掛橫幅、在既有橫幅帶裡；手機 m.
 })
 
 test('接線：list.js 的計時器與重試走 bridgeApi；既有那幾行原樣保留（守門逐字釘住）', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /setInterval\(\(\) => void partnerSyncWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /retry: \(\) => bridgeApi\.retryPartnerSync\(\)/)

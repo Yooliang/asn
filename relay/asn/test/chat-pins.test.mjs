@@ -227,7 +227,7 @@ test('長按：v-bind 用的事件組含 pointer 與 contextmenu，contextmenu �
 
 // ---------- 接線（讀檔檢查）----------
 test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   const html = read('ui/list.html')
   assert.match(js, /normalizePins\(savedMe\.chatPins\)/)
   assert.match(js, /chatPins: chatPins\.value/, '存進 asn-me.json')
@@ -262,7 +262,7 @@ test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註�
   assert.match(styleCss(), /\.avb\.pinned \.dp::before,\.room-av-wrap:has\(\.pin-dot\) \.dp::before\{display:none\}/, '現代、line 外觀釘選時原本的狀態點不畫，由圖釘接手')
   assert.match(skinCss('modern'), /data-skin="modern"\] \.avb-v~\.pin-dot/)
   assert.match(skinCss('line'), /data-skin="line"\] \.avb-v~\.pin-dot/)
-  assert.match(read('ui/list.js'), /app\.component\('pin-dot', PinDot\)/)
+  assert.match(jsSource('ui/list.js'), /app\.component\('pin-dot', PinDot\)/)
   assert.match(jsSource('ui/m.js'), /app\.component\('pin-dot', PinDot\)/)
   assert.match(read('ui/lib/avatar-badge.mjs'), /<pin-dot v-if="pinned" :status="status">/)
 })

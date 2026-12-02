@@ -132,7 +132,7 @@ test('選了「尚未登入」的廠牌：卡片能選，別台、本機送出�
   assert.equal(la.ok, true)
   assert.deepEqual(localLaunchRequest(la, { name: ' helper ', cwd: 'D:/work' }), { profile: 'claude', name: 'helper', cwd: 'D:/work', display: 'foreground', first_message: '' })
   // 電腦版選卡（pickPartnerModel）只看 m.disabled；手機也是
-  assert.match(read('ui/list.js'), /function pickPartnerModel\(m\) \{\s+if \(m\.disabled\) return/)
+  assert.match(jsSource('ui/list.js'), /function pickPartnerModel\(m\) \{\s+if \(m\.disabled\) return/)
   assert.match(jsSource('ui/m.js'), /function pickLaunchVendor\(v\) \{ if \(v\.disabled\) return;/)
 })
 

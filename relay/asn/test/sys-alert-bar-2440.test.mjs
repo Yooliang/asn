@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SysAlertBar, SYS_ALERT_TEXT, createSysAlertWatch } from '../ui/lib/sys-alert-bar.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
@@ -87,7 +87,7 @@ test('排版：巡檢告警那段結尾的括號各占一行；運行手冊的 -
 })
 
 test('接線：list.js 的計時器與重試走 bridgeApi；登入提醒與名單橫幅那兩行原樣保留（守門逐字釘住）', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /setInterval\(\(\) => void rosterFailWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /setInterval\(\(\) => void sysAlertWatch\.refresh\(\), 60_000\)/)

@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { SETTING_CATS, SETTING_KEYS, catSummary, lookOptions } from '../ui/lib/settings-cats.mjs'
 import { withTabDim } from '../ui/lib/dims.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -94,7 +94,7 @@ test('#1547 切到 LINE／現代再切回，被藏選項的值不變（存檔內
 })
 
 test('#1547 切外觀的後台寫法：skin 指令只改 skin，不碰分頁依、分組依與其他被藏的值（list.js）', () => {
-  const list = read('ui/list.js')
+  const list = jsSource('ui/list.js')
   assert.ok(list.includes("case 'skin': skin.value = normalizeSkin(value); break"), "applySetting 的 'skin' 只設 skin")
   assert.ok(!/watch\(skin,[^\n]*(dims|ui\.(dpMode|toolbar|bubble))/.test(list), '切外觀的監看不寫回分頁依／分組依／頭像／工具列／底色')
   assert.ok(list.includes('const setTabDim = v => Object.assign(dims, withTabDim(dims, v))') && list.includes("case 'tabDim': setTabDim(value); break"), '只有使用者自己改分頁依才連帶調分組依')

@@ -8,7 +8,7 @@ import { COMPACT_N_DEFAULT, COMPACT_N_MAX, COMPACT_N_MIN, clampCompactN } from '
 import { COLUMNS, DASH, TEXT, compactCell, createTaskManager, stopPlan, stopRequest, viewRow } from '../ui/lib/task-manager.mjs'
 import { noticeCategory } from '../ui/lib/notice.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const readRepo = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -120,7 +120,7 @@ test('設定頁：開關與次數放在「電腦重開後自動接回夥伴」�
 })
 
 test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開、次數 3）', () => {
-  const list = read('ui/list.js'), lib = srcModule('lib.rs'), mod = srcModule('bridge/mod.rs')
+  const list = jsSource('ui/list.js'), lib = srcModule('lib.rs'), mod = srcModule('bridge/mod.rs')
   assert.match(list, /case 'bridge-compact': await setBridgeCompact\(value === true, bridge\.compactN\)/)
   assert.match(list, /case 'bridge-compact-n': await setBridgeCompact\(bridge\.compactHandoff, value\)/)
   assert.match(list, /case 'tm-handover': await taskMgr\.handover\(/)

@@ -79,7 +79,7 @@ test('#2425 toastDuration：成功一律 4 秒；失敗 6 + max(0, ceil((字數-
   for (const n of [0, 1, 30, 31, 80, 500]) assert.equal(toastDuration('ok', '字'.repeat(n)), 4000, `ok ${n} 字`)
   const fail = n => toastDuration('fail', '字'.repeat(n))
   assert.deepEqual([0, 30, 31, 40, 80, 200].map(fail), [6000, 6000, 7000, 7000, 11000, 12000])
-  assert.equal(toastDuration('fail', '😀'.repeat(31)), 7000, '一個表情符號算 1 個字（不是 2 個 UTF-16 單位）')
+  assert.equal(toastDuration('fail', '��'.repeat(31)), 7000, '一個表情符號算 1 個字（不是 2 個 UTF-16 單位）')
   assert.equal(toastDuration('weird', '字'.repeat(80)), 11000, '不認得的種類當失敗')
   assert.equal(toastDuration('fail', undefined), 6000)
 })
@@ -281,8 +281,8 @@ test('#2425 電腦版位置的接線：訊息區與名單區各有錨點；封�
   assert.match(jsSource('ui/lib/chatpane.mjs'), /<div class="msgs" data-toast-anchor="chat"/, '訊息區（輸入區正上方）是對話錨點')
   assert.match(read('list.html'), /<div class="content" role="tabpanel" data-toast-anchor="list">/, '名單區（搜尋框與分頁列下面）是名單錨點')
   assert.match(read('lib/actionbar.mjs'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'chat' \}\)/, '功能列的封存：對話視窗')
-  assert.match(read('list.js'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/, '名單的封存：名單區')
-  assert.match(read('list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')
+  assert.match(jsSource('ui/list.js'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/, '名單的封存：名單區')
+  assert.match(jsSource('ui/list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')
   assert.doesNotMatch(jsSource('ui/m.js'), /\bat: '(?:chat|list)'/, '手機不給 at，維持底部')
   const css = read('kit.css')
   const base = css.split('\n').find(l => /^\.asn-toast\{/.test(l))
@@ -324,7 +324,7 @@ test('#2425 三個頁面根部各掛一個 <asn-toast>，並註冊元件（電�
 
 // ---- 五處搬遷：條件與字不變，種類帶對 ----
 test('#2425 第 1 處 電腦釘選滿：togglePin 失敗（滿 50 個）才提示，種類 fail、字用 togglePin 回的原文；成功不提示', () => {
-  const src = read('list.js')
+  const src = jsSource('ui/list.js')
   const fn = src.slice(src.indexOf('function togglePinChat'), src.indexOf('// 設備順序同步到帳號層'))
   assert.match(fn, /if \(r\.ok\) chatPins\.value = r\.state\s*\n\s*else showResult\('fail', r\.text, \{ at: 'list' \}\)/)
   assert.doesNotMatch(src, /pinNote/, '舊的常駐 pin-note 不留')
@@ -332,7 +332,7 @@ test('#2425 第 1 處 電腦釘選滿：togglePin 失敗（滿 50 個）才提�
 })
 
 test('#2425 第 2 處 電腦封存結果：封存／取消封存做完都提示，成功 ok、失敗 fail，字用 runArchive 回的原文', () => {
-  const src = read('list.js')
+  const src = jsSource('ui/list.js')
   const fn = src.slice(src.indexOf('async function setArchived'), src.indexOf('function closeOpDlg'))
   assert.match(fn, /const r = await runArchive\(transport, f, archived\)\s*\n\s*if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/)
   assert.doesNotMatch(src, /archiveNote/)

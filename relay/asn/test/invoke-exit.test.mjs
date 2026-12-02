@@ -138,7 +138,7 @@ test('設定頁出口：指令名與參數形狀不變', async () => {
 })
 
 test('list.js 第一批：已搬的設定頁指令不再直接 invoke、走具名出口', () => {
-  const s = src(path.join(UI, 'list.js'))
+  const s = jsSource('ui/list.js')
   const moved = ['set_frame', 'tray_available', 'autostart_supported', 'autostart_get', 'autostart_blocked', 'autostart_set', 'guard_get', 'guard_set', 'guard_resume',
     'askpass_helper_info', 'bridge_status', 'bridge_set_', 'bridge_retry_term_fetch', 'bridge_takeover', 'update_check', 'update_install', 'update_remote_', 'open_machine_log_dir',
     'tts_voices', 'stt_status', 'voice_cfg_']
@@ -166,7 +166,7 @@ test('視窗與啟動截圖出口：指令名與參數形狀不變', async () =>
 })
 
 test('list.js 第二批：已搬的視窗與啟動截圖指令不再直接 invoke、走具名出口', () => {
-  const s = src(path.join(UI, 'list.js'))
+  const s = jsSource('ui/list.js')
   const moved = ['startup_info', 'shot_frontend_log', 'open_windows', 'main_visible', 'chat_visible', 'shake', 'show_toast', 'show_main', 'open_chat', 'open_panel', 'close_panels',
     'close_chats', 'main_layout', 'capture_ui_ready', 'take_shot', 'quit_app']
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
@@ -195,7 +195,7 @@ test('終端遠端、已知電腦、連結、托盤出口：指令名與參數�
 })
 
 test('list.js 第三批：已搬的指令不再直接 invoke、走具名出口；只剩帳號那邊的 ai_cli_login', () => {
-  const s = src(path.join(UI, 'list.js'))
+  const s = jsSource('ui/list.js')
   const moved = ['relay_log_paths', 'term_viewed_stop', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'device_known_list', 'device_known_login_ok', 'device_known_forget', 'invite_pending',
     'set_tray_unread', 'set_presence', 'set_now_playing', 'ads_fetch', 'term_remote_offer_answer', 'term_remote_offer_send', 'term_remote_withdraw', 'term_remote_pending', 'term_view_active', 'open_url', 'open_link']
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
@@ -318,7 +318,7 @@ test('帳號卡出口：指令名與參數形狀不變', async () => {
 })
 
 test('⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', () => {
-  const a = src(path.join(UI, 'lib', 'claude-accounts.mjs')), l = src(path.join(UI, 'list.js'))
+  const a = src(path.join(UI, 'lib', 'claude-accounts.mjs')), l = jsSource('ui/list.js')
   assert.ok(!/(?<![\w.$])invoke\(/.test(a), 'claude-accounts.mjs 還有直接 invoke(')
   assert.ok(!l.includes("'ai_cli_login'"), 'list.js 還在直接呼叫 ai_cli_login')
   assert.ok(a.includes('makeAccountsApi(invoke)'))

@@ -61,7 +61,6 @@
     "test/release-android-workflow-guard.test.mjs": 556,
     "test/release-workflow-guard.test.mjs": 930,
     "test/smoke-ui.test.mjs": 517,
-    "test/term-view.test.mjs": 502,
-    "ui/list.js": 2553
+    "test/term-view.test.mjs": 502
   }
 }

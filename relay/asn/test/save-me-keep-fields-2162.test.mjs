@@ -9,7 +9,7 @@ import { deviceFieldsToSave } from '../ui/lib/device-order.mjs'
 import { patchWithFallback } from '../ui/lib/settings-save.mjs'
 import { memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
-const src = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+const src = jsSource('ui/list.js')
 const m = /const saveMe = trailingThrottle\((\(\) => \{.*\}), 600\)/.exec(src)
 
 // 跑一次桌面版的存檔：file 是檔案裡原有的內容（假資料），patch 是這次改動的狀態

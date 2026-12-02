@@ -51,7 +51,7 @@ test('設備排序欄位固定', () => {
 })
 
 test('電腦存檔（list.js 的 saveMe）送出的頂層欄位固定', () => {
-  assert.deepEqual(topFields(read('list.js'), /const saveMe = trailingThrottle\(\(\) => \{[^]*?const f = \{/), DESK_ME_FIELDS)
+  assert.deepEqual(topFields(jsSource('ui/list.js'), /const saveMe = trailingThrottle\(\(\) => \{[^]*?const f = \{/), DESK_ME_FIELDS)
 })
 
 test('手機存檔（m.js 的 watch）送出的頂層欄位固定', () => {

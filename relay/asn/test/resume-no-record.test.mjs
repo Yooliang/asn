@@ -61,7 +61,7 @@ test('模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 laun
   assert.doesNotMatch(ui, /v-if="it\.b\.action/, '提示列沒有開新夥伴鈕')
   assert.doesNotMatch(ui, /launchNew\(it\.id\)/)
   assert.doesNotMatch(read('ui/list.html'), /@launch-new="launchNewFromRun"/)
-  assert.doesNotMatch(read('ui/list.js'), /launchNewFromRun/)
+  assert.doesNotMatch(jsSource('ui/list.js'), /launchNewFromRun/)
   assert.doesNotMatch(read('ui/lib/actionbar.mjs'), /<partner-op-strip [^>]*@launch-new/)
   // #2177：手機的進度改顯示在對話最下面那條狀態列（chat-pane 的 .typing），不再有獨立橫幅；那一行沒有按鈕
   const typing = jsSource('ui/lib/chatpane.mjs').match(/<div class="typing"[\s\S]*?<template v-else-if="opLine">([^<]*)<\/template>/)?.[1] ?? ''
@@ -73,5 +73,5 @@ test('模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 laun
   assert.match(ui, /v-if="st\.view && st\.view\.action && st\.view\.action\.kind === 'launch-new'" @click="launchNew">\{\{ T\.launchNew \}\}</)
   assert.match(ui, /emits: \['close', 'done', 'launch-new', 'run'\]/)
   assert.match(read('ui/list.html'), /@launch-new="launchNewFromOp"/)
-  assert.match(read('ui/list.js'), /function launchNewFromOp\(e\) \{ closeOpDlg\(\); openPartnerDlg\(e\?\.node \|\| ''\) \}/)
+  assert.match(jsSource('ui/list.js'), /function launchNewFromOp\(e\) \{ closeOpDlg\(\); openPartnerDlg\(e\?\.node \|\| ''\) \}/)
 })

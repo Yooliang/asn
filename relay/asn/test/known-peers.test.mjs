@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TEXT, errorText, normalizeView } from '../ui/lib/known-peers.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('認得的電腦：欄位壞的丟掉，名字清掉控制字元', () => {
   const v = normalizeView({ peers: [
@@ -48,7 +48,7 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
   assert.doesNotMatch(panel, /known-rename|renameKnown|KNOWN\.rename/)
   const { SETTING_OPS } = await import('../ui/lib/settings-panel.mjs')
   assert.ok(SETTING_OPS.includes('device-rename') && !SETTING_OPS.includes('known-rename'))
-  const list = read('../ui/list.js')
+  const list = jsSource('ui/list.js')
   assert.match(list, /case 'device-rename': if \(value\?\.node\) await renameDevice\(value\.node, value\.name\)/)
   assert.match(list, /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\), \{ node, name \}\)/)
   assert.doesNotMatch(list, /device_known_rename/)
