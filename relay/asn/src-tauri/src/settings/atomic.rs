@@ -441,7 +441,7 @@ mod tests {
             ("pi.rs", include_str!("../bridge/engines/pi.rs")),
             ("pi_control", include_str!("../bridge/engines/pi_control.rs")),
             ("grok_accounts", include_str!("../grok_accounts.rs")),
-            ("quota_readers", include_str!("../quota_readers.rs")),
+            ("quota_readers", crate::settings::src_scan::module_source("quota_readers.rs")),
             ("lastlogin", include_str!("../lastlogin.rs")),
             ("heartbeat", include_str!("../heartbeat.rs")),
             ("cli/room.rs", include_str!("../cli/room.rs")),

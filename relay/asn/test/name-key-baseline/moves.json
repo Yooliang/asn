@@ -724,6 +724,42 @@
    "to": "relay/asn/src-tauri/src/acct_remote/actions.rs",
    "reason": "#2479 清債：acct_remote.rs 按職責切成 acct_remote/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/settings.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/parse.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/store.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/readers.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/creds.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/run.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }
