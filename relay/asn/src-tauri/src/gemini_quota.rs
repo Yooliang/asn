@@ -33,11 +33,15 @@ const REFRESH_MS: i64 = 5 * 60_000;
 const BUCKET_FIVE: &str = "gemini-5h";
 const BUCKET_WEEK: &str = "gemini-weekly";
 
+/// `~/.asn/<檔名>`：Gemini 額度的各個檔（額度、已看到的視窗、記錄）都放在這裡，子模組 `seen` 也用
+fn asn_file(home: &Path, file: &str) -> PathBuf {
+    home.join(".asn").join(file)
+}
 pub fn path(home: &Path) -> PathBuf {
-    home.join(".asn").join(FILE)
+    asn_file(home, FILE)
 }
 pub fn log_path(home: &Path) -> PathBuf {
-    home.join(".asn").join(LOG_FILE)
+    asn_file(home, LOG_FILE)
 }
 
 /// 一個帳號的紀錄：額度（沿用 Claude 那份 Quota 的欄位，舊的單一 reset_at 不寫）＋方案

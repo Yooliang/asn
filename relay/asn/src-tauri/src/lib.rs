@@ -86,6 +86,10 @@ mod node_rotate;
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod consent;
+// 位元組轉小寫十六進位（上面的憑證與四選一題目共用）
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod hex_lower;
 // 用相機掃電腦畫面上的 QR code 核對指紋：QR 內容格式、掃到的字的判斷（兩端共用）；電腦版另外負責排出 QR 的格子
 #[allow(dead_code)]
 mod fp_scan;
