@@ -500,8 +500,7 @@ fn 啟動鎖_判過期只看寫鎖的程序_內容還沒寫好的新鎖不算過
 
 #[test]
 fn 守門_清過期的鎖先改名再核對內容_不直接刪() {
-    // 啟動鎖搬到 mux/lock.rs 了（只搬不改）
-    let src = include_str!("lock.rs").replace("\r\n", "\n");
+    let src = include_str!("lock.rs").replace("\r\n", "\n"); // 啟動鎖搬到 mux/lock.rs 了
     let body = &src[src.find("fn acquire(p: &Path, r: &dyn Runner)").unwrap()..src.find("fn lock_stale(").unwrap()];
     assert!(!body.contains("remove_file(p)"), "不能直接刪鎖檔（會刪到別人剛建的新鎖）");
     assert!(body.contains("std::fs::rename(p, &tmp)") && body.contains("== seen"));
