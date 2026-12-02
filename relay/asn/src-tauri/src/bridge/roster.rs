@@ -681,10 +681,7 @@ pub fn valid_session_id(s: &str) -> bool {
     (8..=80).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// 夥伴 ID 的格式（與後端 partners_id_check 同）：p_ 加 20 個小寫十六進位字元
-pub fn valid_partner_id(s: &str) -> bool {
-    s.len() == 22 && s.starts_with("p_") && s[2..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
+pub use crate::relay::valid_partner_id;
 
 /// partner_sync 回應裡的 `dropped`（後台沒收下的視窗名，字串陣列）；沒有或格式不對＝空，非字串略過（#2505）
 pub fn parse_dropped(resp: &Value) -> Vec<String> {

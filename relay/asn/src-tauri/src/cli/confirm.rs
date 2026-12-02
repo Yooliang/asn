@@ -46,10 +46,7 @@ pub struct Req {
     pub help: bool,
 }
 
-fn is_uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36 && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
-}
+use crate::attach::is_uuid;
 
 /// 解析子命令後面的參數（sub＝confirm-request 或 confirm-status）
 pub fn parse_args(sub: &str, argv: &[String]) -> R<Req> {

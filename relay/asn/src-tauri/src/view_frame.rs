@@ -38,7 +38,7 @@ fn aad(session_id: &str, seq: u64) -> Vec<u8> {
     format!("asn-view-frame-v1|{session_id}|t2d|{seq}").into_bytes()
 }
 
-fn aead_key(key: &SessionKey) -> Result<aead::LessSafeKey, String> {
+pub(crate) fn aead_key(key: &SessionKey) -> Result<aead::LessSafeKey, String> {
     aead::UnboundKey::new(&aead::AES_256_GCM, key.raw()).map(aead::LessSafeKey::new).map_err(|_| "金鑰不對".to_string())
 }
 

@@ -34,9 +34,7 @@ const MAX_CWD: usize = 50;
 /// 背景夥伴開出來後，最多再等這麼久讓工作者記下實際用的型號
 const BG_MODEL_GRACE_MS: u64 = 10_000;
 
-fn now_ms() -> u64 {
-    crate::heartbeat::now_ms()
-}
+use crate::heartbeat::now_ms;
 
 /// 視窗出現後交給核心處理的事件（刷新名單、送第一句話）
 #[derive(Clone, Debug, PartialEq)]

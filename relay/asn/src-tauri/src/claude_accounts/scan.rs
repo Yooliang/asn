@@ -2,12 +2,7 @@
 use super::*;
 
 // ---------- .claude.json：只動 oauthAccount 這一段文字 ----------
-pub(super) fn skip_ws(b: &[u8], mut i: usize) -> usize {
-    while i < b.len() && (b[i] as char).is_ascii_whitespace() {
-        i += 1;
-    }
-    i
-}
+pub(super) use crate::claude_json::skip_ws;
 
 pub(super) fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
     // b[i] == '"'；回傳結尾引號之後
@@ -22,40 +17,7 @@ pub(super) fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
     None
 }
 
-pub(super) fn skip_value(b: &[u8], i: usize) -> Option<usize> {
-    match *b.get(i)? {
-        b'"' => skip_string(b, i),
-        b'{' | b'[' => {
-            let mut depth = 0usize;
-            let mut j = i;
-            while j < b.len() {
-                match b[j] {
-                    b'"' => {
-                        j = skip_string(b, j)?;
-                        continue;
-                    }
-                    b'{' | b'[' => depth += 1,
-                    b'}' | b']' => {
-                        depth = depth.checked_sub(1)?;
-                        if depth == 0 {
-                            return Some(j + 1);
-                        }
-                    }
-                    _ => {}
-                }
-                j += 1;
-            }
-            None
-        }
-        _ => {
-            let mut j = i;
-            while j < b.len() && !matches!(b[j], b',' | b'}' | b']') && !(b[j] as char).is_ascii_whitespace() {
-                j += 1;
-            }
-            Some(j)
-        }
-    }
-}
+pub(super) use crate::claude_json::skip_value;
 
 pub(super) struct Top {
     /// oauthAccount 值的文字範圍
@@ -110,15 +72,7 @@ pub(super) fn scan_top(text: &str) -> R<Top> {
     }
 }
 
-pub(super) fn line_indent(text: &str, at: usize) -> String {
-    let ls = text[..at].rfind('\n').map(|p| p + 1).unwrap_or(0);
-    let pre = &text[ls..at];
-    if pre.chars().all(|c| c == ' ' || c == '\t') {
-        pre.to_string()
-    } else {
-        String::new()
-    }
-}
+pub(super) use crate::claude_json::line_indent;
 
 /// 取出 oauthAccount 的原文（連同換行與欄位順序），縮排拿掉鍵所在行的縮排
 pub fn extract_fragment(cj: &str) -> R<Option<String>> {

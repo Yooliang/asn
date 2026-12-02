@@ -70,9 +70,7 @@ fn aad(session_id: &str, seq: u64) -> Vec<u8> {
     format!("asn-view-input-v1|{session_id}|d2t|{seq}").into_bytes()
 }
 
-fn aead_key(key: &SessionKey) -> Result<aead::LessSafeKey, String> {
-    aead::UnboundKey::new(&aead::AES_256_GCM, key.raw()).map(aead::LessSafeKey::new).map_err(|_| "金鑰不對".to_string())
-}
+use crate::view_frame::aead_key;
 
 /// 加密一幅打字：`seq + nonce + 密文`，再 base64
 pub fn seal(key: &SessionKey, session_id: &str, seq: u64, k: &Keys) -> Result<String, String> {

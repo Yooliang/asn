@@ -29,9 +29,7 @@ pub struct Hit {
     pub dynamic: bool,
 }
 
-fn is_ident(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
+use super::guard::is_ident;
 
 /// 把原始碼切成「程式碼」與「字串」兩種片段，註解整段丟掉；每段帶起始行號（從 1 起）
 pub fn lex(src: &str) -> Vec<Seg> {

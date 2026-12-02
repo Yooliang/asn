@@ -22,10 +22,7 @@ pub const BODY_DIR: &str = "forward-body";
 /// 已套用紀錄資料夾：hook 換上原文之後寫下原文雜湊，檔名是信件編號
 pub const APPLIED_DIR: &str = "forward-applied";
 
-fn is_uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    s.len() == 36 && b.iter().enumerate().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { *c == b'-' } else { c.is_ascii_hexdigit() })
-}
+use crate::attach::is_uuid;
 
 /// 橋接指令的信件外框：開頭那一行與結尾那一行
 pub const FRAME_OPEN: &str = "<<<MAIL";

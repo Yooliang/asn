@@ -147,21 +147,9 @@ fn status_dir() -> PathBuf {
     crate::identity::home_dir().join(".asn").join("status")
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
+use crate::heartbeat::now_ms;
 
-fn alive(pid: u32) -> bool {
-    #[cfg(windows)]
-    {
-        console::win::pid_alive(pid)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = pid;
-        true
-    }
-}
+use super::subagents::alive;
 
 pub fn tasks_query(req: TasksReq) -> Result<Value, String> {
     let Some(dir) = console::sessions_dir() else { return Ok(none(false)) };

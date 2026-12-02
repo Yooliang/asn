@@ -27,9 +27,7 @@ pub fn set_net_retry_ms_for_test(ms: u64) {
 #[cfg(test)]
 pub(crate) mod test_hooks;
 
-fn now_ms() -> u64 {
-    crate::heartbeat::now_ms()
-}
+use crate::heartbeat::now_ms;
 
 #[derive(Clone, Debug)]
 pub struct Denied {

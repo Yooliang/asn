@@ -536,8 +536,8 @@ fn 權杖類型不能被印出或序列化() {
     let src = crate::settings::src_scan::module_source("auth.rs");
     for name in ["pub struct Session", "pub struct StoredLogin"] {
         let at = src.find(name).unwrap();
-        let before = &src[at.saturating_sub(300)..at];
-        let derive = before.lines().rev().find(|l| l.trim_start().starts_with("#[derive")).unwrap_or("");
+        // 往前看緊貼著的幾行（不用「往前 300 位元組」：切在中文字中間會 panic，檔案切開後位移變了就踩到）
+        let derive = src[..at].lines().rev().take(8).find(|l| l.trim_start().starts_with("#[derive")).unwrap_or("");
         assert!(!derive.contains("Debug") && !derive.contains("Serialize"), "{name} 不能 derive Debug／Serialize：{derive}");
     }
 }

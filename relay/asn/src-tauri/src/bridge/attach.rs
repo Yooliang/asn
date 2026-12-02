@@ -24,10 +24,7 @@ pub struct Attachment {
     pub expired: bool,
 }
 
-fn is_uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36 && b.iter().enumerate().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { *c == b'-' } else { c.is_ascii_hexdigit() })
-}
+use crate::attach::is_uuid;
 
 /// 控制字元、行分隔、零寬與雙向控制字元
 fn is_ctrl(c: char) -> bool {

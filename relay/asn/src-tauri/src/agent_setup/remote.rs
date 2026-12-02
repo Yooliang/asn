@@ -17,10 +17,7 @@ pub fn jwt_sub(token: &str) -> Option<String> {
     is_uuid(sub).then(|| sub.to_ascii_lowercase())
 }
 
-fn is_uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36 && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
-}
+use crate::attach::is_uuid;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Gate {

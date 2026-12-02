@@ -120,9 +120,7 @@ pub fn resolve_reply_flag(reply: bool, no_reply: bool, room: bool) -> R<(Option<
     Ok((Some(reply), String::new()))
 }
 
-fn is_uuid(s: &str) -> bool {
-    crate::attach::is_uuid(s)
-}
+use crate::attach::is_uuid;
 
 fn valid_id(s: &str) -> bool {
     crate::identity::valid_id(s)

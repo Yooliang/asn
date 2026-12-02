@@ -92,10 +92,7 @@ fn with_out<T>(f: impl FnOnce(&mut HashMap<String, Outgoing>) -> T) -> T {
     r
 }
 
-fn is_uuid(s: &str) -> bool {
-    let p: Vec<&str> = s.split('-').collect();
-    p.len() == 5 && p.iter().zip([8_usize, 4, 4, 4, 12]).all(|(x, n)| x.len() == n && x.chars().all(|c| c.is_ascii_hexdigit()))
-}
+use crate::attach::is_uuid;
 
 pub fn hash_hex(s: &str) -> String {
     let mut h = Sha256::new();

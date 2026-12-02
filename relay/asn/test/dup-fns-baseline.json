@@ -1,0 +1,75 @@
+{
+  "groups": {
+    "js:errorText:a231f174af": {
+      "lang": "js",
+      "name": "errorText",
+      "lines": 5,
+      "copies": 2,
+      "files": [
+        "ui/lib/secret-ask.mjs",
+        "ui/lib/term-ask.mjs"
+      ]
+    },
+    "rs:drop_node:26d52227f0": {
+      "lang": "rs",
+      "name": "drop_node",
+      "lines": 3,
+      "copies": 2,
+      "files": [
+        "src-tauri/src/consent.rs",
+        "src-tauri/src/known_pick.rs"
+      ]
+    },
+    "rs:hex_of:4971e1af99": {
+      "lang": "rs",
+      "name": "hex_of",
+      "lines": 3,
+      "copies": 2,
+      "files": [
+        "src-tauri/src/consent.rs",
+        "src-tauri/src/known_pick.rs"
+      ]
+    },
+    "rs:path:e7bc337958": {
+      "lang": "rs",
+      "name": "path",
+      "lines": 3,
+      "copies": 2,
+      "files": [
+        "src-tauri/src/gemini_quota/seen.rs",
+        "src-tauri/src/gemini_quota.rs"
+      ]
+    },
+    "rs:set_log_dir:fec9bdb648": {
+      "lang": "rs",
+      "name": "set_log_dir",
+      "lines": 3,
+      "copies": 3,
+      "files": [
+        "src-tauri/src/auth_notice.rs",
+        "src-tauri/src/claude_login.rs",
+        "src-tauri/src/launch/pretrust.rs"
+      ]
+    },
+    "rs:set_user_off:462df29fea": {
+      "lang": "rs",
+      "name": "set_user_off",
+      "lines": 3,
+      "copies": 2,
+      "files": [
+        "src-tauri/src/launch/screen_watch.rs",
+        "src-tauri/src/perm_remote.rs"
+      ]
+    },
+    "rs:store:caaa127682": {
+      "lang": "rs",
+      "name": "store",
+      "lines": 4,
+      "copies": 2,
+      "files": [
+        "src-tauri/src/consent.rs",
+        "src-tauri/src/known_pick.rs"
+      ]
+    }
+  }
+}

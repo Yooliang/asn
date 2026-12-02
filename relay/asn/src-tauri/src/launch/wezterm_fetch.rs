@@ -454,9 +454,7 @@ async fn fetch_into<H: Downloader>(http: &H, root: &Path, url: &str, pin: &Pin, 
     install_tarball(&tarball, &pin.sha256, pin.size, &tmp.0, final_dir, lim, check)
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
+use crate::heartbeat::now_ms;
 
 /// 取得（已經有就直接回）。成功回正式位置，裡面有 `wezterm`、`wezterm-mux-server`，並清掉失敗紀錄。
 /// 失敗會記下原因分類與時間；`force` 為假時，上次失敗在一天內就不連網（`skipped`）。

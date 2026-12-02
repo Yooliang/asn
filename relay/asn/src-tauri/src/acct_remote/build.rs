@@ -1,10 +1,7 @@
 //! 組帳號回報：清單、額度、登入失敗、訂閱狀態、各家讀取列，與送出時的重試。
 use super::*;
 
-pub(super) fn is_uuid(s: &str) -> bool {
-    let p: Vec<&str> = s.split('-').collect();
-    p.len() == 5 && p.iter().zip([8, 4, 4, 4, 12]).all(|(x, n)| x.len() == n && x.chars().all(|c| c.is_ascii_hexdigit()))
-}
+pub(super) use crate::attach::is_uuid;
 
 pub fn valid_node(s: &str) -> bool {
     (1..=32).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
