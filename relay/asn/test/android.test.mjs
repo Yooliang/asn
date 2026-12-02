@@ -6,10 +6,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const lib = read('src-tauri', 'src', 'lib.rs')
+const lib = srcModule('lib.rs')
 const cargo = read('src-tauri', 'Cargo.toml')
 
 // 電腦端才有的 Rust 模組：手機建置一個都不能編進去

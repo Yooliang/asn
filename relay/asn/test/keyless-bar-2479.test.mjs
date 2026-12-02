@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { mountComponent } from './helpers/render.mjs'
 import { KeylessBar, createKeylessWatch } from '../ui/lib/keyless-bar.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const noWait = () => Promise.resolve()
@@ -159,7 +160,7 @@ test('_2479_c2_只有電腦版掛橫幅_指令有登記且不帶參數', () => {
   assert.match(js, /remove: \(\) => bridgeApi\.removeKeyless\(\)/)
   assert.match(js, /keyless, removeKeyless, /)
   assert.match(read('ui/lib/tauri.mjs'), /removeKeyless: \(\) => invoke\('bridge_remove_keyless'\),/)
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /fn bridge_remove_keyless\(m: State<'_, bridge::Manager>\) -> Result<bridge::Status, String>/)
   assert.match(lib, /bridge_retry_partner_sync, bridge_remove_keyless, /)
   const mod = read('src-tauri/src/bridge/mod.rs')

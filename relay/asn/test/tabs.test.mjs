@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AD_CONTACT_URL, ADS, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, groupRows, moreUnread, nextAd, shortOf, statusNote } from '../ui/lib/tabs.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const F = (node, device, nick, status = 'online', unread = 0) => ({ id: `${node}/${nick}`, node, device, nick, status, unread })
 
@@ -188,7 +189,7 @@ test('守門：Rust 端的網域允許清單只有官網與正見，沒有 Irori
   const hosts = [...(/ALLOWED_HOSTS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rs)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map(m => m[1])
   assert.deepEqual(hosts, ['asnmessenger.web.app', 'policy-tw.web.app'])
   for (const u of [...adUrls(), ...siteAds().ads.map(a => a.url).filter(Boolean)]) assert.ok(hosts.includes(new URL(u).hostname), `${u} 不在允許清單`)
-  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   assert.ok(lib.includes('ads::url_allowed(&url)'), 'open_url 要走網域允許清單')
   assert.ok(!/OPEN_ALLOW/.test(lib))
 })

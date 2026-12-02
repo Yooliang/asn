@@ -10,6 +10,7 @@ import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { closeAllChatTabs, closeChatTab, closeOtherChatTabs, moveChatTab, normalizePinned, openChatTab, orderTabs, toggleChatPin } from '../ui/lib/ctabs.mjs'
 
 import { Window } from 'happy-dom'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -136,7 +137,7 @@ test('守門（獨立視窗）：panel.html／panel.js 有自訂外框、標題�
 })
 
 test('守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', () => {
-  const lib = read('src-tauri/src/lib.rs'), wins = read('src-tauri/src/wins.rs')
+  const lib = srcModule('lib.rs'), wins = read('src-tauri/src/wins.rs')
   assert.ok(lib.includes('wins::open_panel') && lib.includes('wins::close_panels'))
   // #1863：panel.html 多一種「手機核對指紋時自動跳出的 QR Code」視窗，但只有指引、設定能變分頁、能由畫面叫開
   assert.ok(wins.includes('const PANEL_KINDS: [&str; 3] = ["guide", "setting", "fpshow"]'))

@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { INPUT_TEXT, inputXtermOptions, pasteLines, sendError } from '../ui/lib/term-remote-input.mjs'
 import { normalizeView, TEXT as KNOWN } from '../ui/lib/known-peers.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]))
@@ -26,7 +27,7 @@ test('守門：送字的命令只在打字的 API；看畫面那份照舊沒有'
 test('守門：遠端打字沒有確認框也沒有每台的「不用問」設定（#1745）', () => {
   assert.ok(!SETTING_OPS.includes('known-input-no-ask'))
   assert.equal(uiFiles().filter(f => fs.readFileSync(f, 'utf8').includes('device_known_input_no_ask')).length, 0, '畫面不再有這個命令')
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.ok(!lib.includes('set_input_no_ask') && !lib.includes('confirm_input') && !lib.includes('input_consent::ask('))
 })
 

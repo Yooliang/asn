@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { TITLE, CANCEL_HINT, FIRST_LINE, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../ui/lib/setup-progress.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -63,7 +64,7 @@ test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有�
   assert.match(js, /setupProgressApi\.cancel\(\)/)
   assert.match(read('ui/lib/tauri.mjs'), /invoke\('agent_setup_cancel'\)/)
   assert.match(html, /@click="cancel"/)
-  const wins = read('src-tauri/src/wins.rs'), lib = read('src-tauri/src/lib.rs')
+  const wins = read('src-tauri/src/wins.rs'), lib = srcModule('lib.rs')
   // 只看小窗那個函式（提示視窗也有同樣的設定，不能被它們蓋過去）
   const open = wins.slice(wins.indexOf('pub fn open_setup_progress'), wins.indexOf('pub fn close_setup_progress'))
   assert.ok(open.length > 100)

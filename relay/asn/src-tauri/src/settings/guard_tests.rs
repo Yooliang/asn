@@ -39,7 +39,8 @@ const PENDING_JSON: &[(&str, usize)] = &[
     // ---- 讀外部程式（Claude／Codex／Grok／Pi）自己維護的檔：不是 ASN 的設定，格式由對方決定，不搬 ----
     ("bridge/engines/codex_state.rs", 1), // 讀 Codex 的 session_index.jsonl（唯讀）
     ("bridge/engines/grok_adopt.rs", 2),  // 讀 Grok 的 ~/.grok/active_sessions.json（唯讀）；第 2 處是同一行錯誤訊息文字裡提到檔名（#2232 A 改按出現次數後多算，不是第二次讀寫）
-    ("bridge/partner_ops.rs", 2),         // 讀 Claude 的 sessions/<pid>.json 與外掛狀態檔、寫外掛要讀的 control 檔（外部程式要讀的檔）
+    ("bridge/partner_ops/engine_ops.rs", 1), // 讀 Claude 的 sessions/<pid>.json（partner_ops.rs 切檔前合計 2 處）
+    ("bridge/partner_ops/mod_ops.rs", 1), // 外掛狀態檔、寫外掛要讀的 control 檔（外部程式要讀的檔）
     ("bridge/roster.rs", 1),              // 讀 Claude 的 sessions/<pid>.json 與外掛狀態檔（唯讀）
     ("claude_mod.rs", 2),                 // 讀自家外掛包的 plugin.json（隨安裝包、唯讀）；第 2 處是 MARKER_FILE claude-mod.json：外掛安裝標記（#2232 B 常數追蹤新增，狀態）
     ("cli/caller.rs", 1),                 // 讀 Claude 的 sessions/<pid>.json 找呼叫者（唯讀）

@@ -8,6 +8,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { PI_SETUP_TEXT, normalizePiSetup, piSetupError, piSetupView } from '../ui/lib/pi-setup.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8')
 const S = (o = {}) => ({ pi: true, ext: true, installed: false, stale: 0, ...o })
@@ -105,7 +106,7 @@ test('接線：設定頁有區塊與四個指令；樞紐只在使用者按同�
   assert.match(hub, /case 'pi-setup-ask': piSetup\.confirm = true/, '按「啟用…」只是打開同意說明，不安裝')
   const tauri = read('ui', 'lib', 'tauri.mjs')
   for (const c of ['pi_setup_status', 'pi_setup_install', 'pi_setup_remove']) assert.ok(tauri.includes(`'${c}'`), c)
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   for (const c of ['pi_setup_status', 'pi_setup_install', 'pi_setup_remove']) assert.ok(lib.includes(`async fn ${c}(`) && lib.includes(`${c},`), `${c} 要定義也要註冊`)
 })
 

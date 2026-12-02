@@ -15,7 +15,7 @@ const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const a = read('../ui/lib/settings-panel.mjs')
 const b = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
 const c = fs.readFileSync(path.join(root, 'ui', 'm.html'), 'utf8')
-const d = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+const d = srcModule('lib.rs')
 assert.match(a, /x/)
 `)
   assert.deepEqual(r.reads, ['ui/lib/settings-panel.mjs', 'ui/list.js', 'ui/m.html'])
@@ -61,6 +61,7 @@ test('分類 A：純邏輯', () => {
 test('分類 B：可渲染（含混合備註）', () => {
   const r = run(`
 import { renderToString } from 'vue/server-renderer'
+import { srcModule } from './helpers/rs-module.mjs'
 const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
 assert.match(js, /x/)
 `)

@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { TEXT, NAME_MAX, fpSuffix, groupFp, makeKnownPeers, needsConfirm, normalizeList, peerOf, errorText, renameErrorText } from '../ui/lib/mobile-known-peers.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FP = '0123456789abcdef'
@@ -355,7 +356,7 @@ test('Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本�
   assert.doesNotMatch(vd, /phone_key_changed_text\(&machine/, '不用後台這次給的名字')
   assert.match(vd, /v\["confirmed"\]/)
   assert.doesNotMatch(vd.split('pub fn started_view_json')[1].split('\n}\n')[0], /fp/, '開始資料不帶指紋')
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   for (const c of ['android_known_list', 'android_known_challenge', 'android_known_answer', 'android_known_confirm', 'android_known_forget']) assert.ok(phone.includes(`android::${c}`), c)
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
@@ -368,7 +369,7 @@ test('Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本�
 })
 
 test('兩端給人核對的指紋一樣：電腦版設定頁回完整 16 碼，手機與電腦都每 4 個一組顯示', async () => {
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const own = lib.slice(lib.indexOf('async fn device_own_fingerprint('), lib.indexOf('async fn device_own_fingerprint(') + 400)
   assert.match(own, /device_id::fingerprint\(&k\.public_b64\(\)\)/, '電腦版回完整指紋')
   assert.doesNotMatch(own.split('\n}')[0], /fp8\(/, '不是只有前 8 碼')

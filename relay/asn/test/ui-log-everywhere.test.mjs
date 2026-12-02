@@ -1,6 +1,7 @@
 // 每個電腦視窗的 [ASN] 記錄都要寫進 ui.log（#2106 ⑥）：
 // 出口失敗會 console.warn('[ASN]', 'invoke 失敗：…')，但只有裝了 installUiLog 的頁面，這行才會被送去 Rust 寫進 ui.log。
 // 清單式守門：ui 底下每個 html 入口都要在下表，電腦頁面必須裝 installUiLog；新增頁面沒登記、或沒裝，就紅。
+import { srcModule } from './helpers/rs-module.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -35,7 +36,7 @@ test('每個頁面入口（電腦與手機）都裝了 installUiLog（小窗帶�
 
 test('手機 m.js 也裝 installUiLog；Rust 端 ui_log 指令與 ui_log 模組不再限電腦版，且在手機的 handler 清單裡註冊（#2129 ①）', () => {
   assert.match(read('m.js'), /\ninstallUiLog\(\{ source: 'mobile' \}\)/)
-  const lib = fs.readFileSync(fileURLToPath(new URL('../src-tauri/src/lib.rs', import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
+  const lib = srcModule('lib.rs')
   const cmd = /((?:#\[[^\n]*\]\n)*)fn ui_log\(/.exec(lib)
   assert.ok(cmd, '找不到 ui_log 指令')
   assert.doesNotMatch(cmd[1], /cfg\(desktop\)/, 'ui_log 指令不可以只在電腦版')

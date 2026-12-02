@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
@@ -78,7 +79,7 @@ test('入口：手機群組分組永遠顯示並有建立／加入；電腦「�
 })
 
 test('簽章動作只走 relay_group／帶簽章的讀寫指令；Rust 端指令都有註冊', () => {
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   for (const cmd of ['relay_group', 'relay_room_read', 'relay_room_post', 'invite_pending']) assert.match(lib, new RegExp(`\\b${cmd}\\b`))
   const handler = lib.match(/generate_handler!\[([\s\S]*?)\]\);/g) ?? []
   assert.equal(handler.length, 2)

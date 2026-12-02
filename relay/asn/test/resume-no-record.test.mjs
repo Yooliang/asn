@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import { NO_RECORD_TEXT, progressView } from '../ui/lib/partner-ops.mjs'
 import { runPartnerOp } from '../ui/lib/partner-ops-ui.mjs'
 import { runBanner } from '../ui/lib/mobile-ops.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -26,7 +27,7 @@ test('其他失敗、其他動作也都沒有 action（一律只有一行字）'
 })
 
 test('常數和 Rust 的 NO_RECORD 逐字相同', () => {
-  const rs = read('src-tauri/src/bridge/partner_ops.rs')
+  const rs = srcModule('bridge/partner_ops.rs')
   const m = /const NO_RECORD: &str = "([^"]+)";/.exec(rs)
   assert.ok(m, '找得到 Rust 常數')
   assert.equal(m[1], NO_RECORD_TEXT)

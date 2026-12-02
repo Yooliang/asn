@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { UI_LOG_BUFFER_MAX, UI_LOG_LINE_MAX, formatUiLogLine, installUiLog, isAsnLog } from '../ui/lib/ui-log.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const T = new Date('2026-10-28T01:00:00Z')
 function fake({ fail = false } = {}) {
@@ -45,7 +46,7 @@ test('接線：主視窗在 import 之後馬上裝；Rust 有註冊 ui_log、寫
   const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
   assert.match(js, /import \{ installUiLog \} from '\.\/lib\/ui-log\.mjs'/)
   assert.match(js, /\ninstallUiLog\(\{ invoke \}\)/)
-  const rs = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const rs = srcModule('lib.rs')
   assert.match(rs, /fn ui_log\(app: State<'_, App>, lines: Vec<String>\)[^{]*\{\s*ui_log::append\(&app\.work_dir, &lines\)/)
   assert.match(rs, /relay_log_paths, ui_log, open_machine_log_dir/)
 })

@@ -6,6 +6,7 @@ import { ACCT_TEXT, acctButtonDevices, acctErrorText, acctSheetView, confirmText
 import { normalizeNav, pageNav, tabLabel, tabNav } from '../ui/lib/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../ui/lib/mobile-fourth.mjs'
 import { pageTitle } from '../ui/lib/mobile-nav.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const ID = '11111111-1111-1111-1111-111111111111'
@@ -102,7 +103,7 @@ test('頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.
   assert.match(html, /切換 Claude 帳號/)
   assert.match(html, /@click="[^"]*openAcct\(/)
   assert.match(html, /acctSw\.phase === 'confirm'/)
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status']) assert.ok(m[1].includes(`android::${c}`), `手機指令清單要有 ${c}`)
 })

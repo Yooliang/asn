@@ -6,6 +6,7 @@ import { loadOpsContext, opDialogText, runPartnerOp } from '../ui/lib/partner-op
 import { sameFriend, wakeButtonView } from '../ui/lib/actionbar.mjs'
 import { REASON, initialOpsCtx, loginBlock, menuItems } from '../ui/lib/partner-ops.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\x'] }
@@ -133,7 +134,7 @@ test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模�
 })
 
 test('電腦端指令：relay_partner_op／relay_partner_ops 只在電腦版清單，走本人簽章；手機清單沒有它們', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn relay_partner_op\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    r\.partner_op_signed\(&body, token\.as_deref\(\)\)\.await/)
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn relay_partner_ops\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    r\.partner_ops_signed\(&ids, token\.as_deref\(\)\)\.await/)
   const d = /#\[cfg\(desktop\)\]\n\s*let builder = builder\s*\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)[1]

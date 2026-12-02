@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { normalizeList, nextToAsk, countdownText, secretError, errorText, loginLinkHost, POLL_MS, TEXT } from '../ui/lib/secret-ask.mjs'
 import { viewModel } from '../ui/lib/askpass-dialog.mjs'
 import { secretNav, normalizeNav } from '../ui/lib/mobile.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -74,7 +75,7 @@ test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸�
   assert.match(html, /type="password"[^>]*autocomplete="off"/)
   assert.match(html, /nav\.sheet === 'secret'/)
   // Rust 端有註冊、安卓限定
-  const rs = read('../src-tauri/src/lib.rs')
+  const rs = srcModule('lib.rs')
   assert.match(rs, /android::android_secret_pending/); assert.match(rs, /android::android_secret_reply/)
   assert.ok(!/^\s*(secret_pending|secret_reply|android_secret)/m.test(rs.slice(0, rs.indexOf('android::relay_attachment_save'))), '電腦版清單不放手機專用指令')
 })

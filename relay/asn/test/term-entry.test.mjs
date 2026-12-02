@@ -183,7 +183,7 @@ test('文案：不寫技術名詞；讀不到畫面不猜「視窗可能已經�
 })
 
 test('電腦端指令 term_view_available：只回 bool、只讀對照表、照夥伴代號；照名字查的名字照夥伴名規則', () => {
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   const cmd = /#\[tauri::command\]\nfn term_view_available\(([^)]*)\) -> bool \{\n([\s\S]*?)\n\}/.exec(lib)
   assert.ok(cmd, '找不到 term_view_available，或回傳不是 bool')
   assert.match(cmd[1], /partner_id: Option<partner::id::PartnerId>$/, '收夥伴代號')
@@ -278,6 +278,7 @@ test('跨語言一致：前端的小字與逾時通知、Rust 端的句子用同
 })
 // ---- 暫時接不回：定期重問，接回後按鈕自己亮起來 ----
 import { TERM_WAIT_POLL_MS, createWaitPoll } from '../ui/lib/term-entry.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 /** 假計時器：tick() 觸發所有還活著的計時器一次 */
 function fakeTimers() {

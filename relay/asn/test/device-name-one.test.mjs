@@ -13,6 +13,7 @@ import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
 import { launchDeviceRows } from '../ui/lib/partner-launch-ui.mjs'
 import { pageTabs } from '../ui/lib/dims.mjs'
 import { alignDeviceName, alignNote, followSelfRename, renameCommandOf, renameDevice } from '../ui/lib/device-rename.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n')
@@ -105,7 +106,7 @@ test('#1803 守門：全 repo 只有設備頁一個改名入口（ui 沒有 set_
 })
 
 test('#1803 守門（Rust 原始碼）：沒有 set_window_name 命令；兩個改名命令都讓本機視窗名跟上；啟動對齊命令兩邊都登記', () => {
-  const lib = read('src-tauri/src/lib.rs'), android = read('src-tauri/src/android.rs'), names = read('src-tauri/src/names.rs')
+  const lib = srcModule('lib.rs'), android = read('src-tauri/src/android.rs'), names = read('src-tauri/src/names.rs')
   assert.doesNotMatch(lib, /fn set_window_name\b/)
   assert.doesNotMatch(lib, /\bset_window_name,/)
   assert.match(lib, /Ok\(follow_self_rename\(&app, r\.as_ref\(\), &node, v\)\)/, '電腦的 device_rename 要讓本機視窗名跟上')
@@ -216,7 +217,7 @@ test('#1803 名字被規則擋下不能靜默：後台已改、本機寄信名�
   const kp = makeKnownPeers({ invoke: async () => ({ ok: true, name: 'x', changed: true, window_rename_failed: '原因' }) })
   assert.equal((await kp.rename('P', 'x')).windowRenameFailed, '原因')
   // Rust 兩處都要回這個旗標／狀態
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /v\["window_rename_failed"\] = Value::String\(e\)/)
   assert.match(lib, /"state": "failed", "name": n, "reason": e/)
 })

@@ -532,6 +532,48 @@
    "to": "relay/asn/src-tauri/src/lib/settings_cmds.rs",
    "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "relay/asn/src-tauri/src/bridge/partner_ops/window_find.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "relay/asn/src-tauri/src/bridge/partner_ops/engine_ops.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "relay/asn/src-tauri/src/bridge/partner_ops/dispatch.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "relay/asn/src-tauri/src/bridge/partner_ops/mod_ops.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "relay/asn/src-tauri/src/bridge/partner_ops/basic_ops.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "relay/asn/src-tauri/src/bridge/partner_ops/resume_ops.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "relay/asn/src-tauri/src/bridge/partner_ops/transcripts.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

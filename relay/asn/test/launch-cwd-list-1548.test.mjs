@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { readModule } from './helpers/rs-module.mjs'
+import { readModule, srcModule } from './helpers/rs-module.mjs'
 import { fileURLToPath } from 'node:url'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { hasCwd, suggestCwds } from '../ui/lib/launch-prefs.mjs'
@@ -83,7 +83,7 @@ test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並�
   assert.match(js, /launchCwdMsg\.value = `加入資料夾沒有成功：/)
   assert.match(js, /console\.info\('\[ASN\] 移除工作資料夾'/)
   assert.match(rd('ui/lib/tauri.mjs'), /launchCwdRemove: cwd => invoke\('launch_cwd_remove', \{ cwd \}\)/)
-  assert.match(rd('src-tauri/src/lib.rs'), /launch_cwd_candidates, launch_cwd_browse, launch_cwd_remove,/)
+  assert.match(srcModule('lib.rs'), /launch_cwd_candidates, launch_cwd_browse, launch_cwd_remove,/)
 })
 
 test('Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', () => {

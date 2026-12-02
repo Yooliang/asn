@@ -1,6 +1,7 @@
 // #1281：手機進前景／進背景要立刻告知 Rust（在線回報帶 foreground，後台推播只看前景）。
 // 靜態守門：外殼（Kotlin）在 onStart／onStop 呼叫網頁；網頁呼叫 set_foreground 並在前景時續命；Rust 兩份指令清單都有 set_foreground，
 // 前景告知有期限（沒續命就過期），電腦版不帶旗標。
+import { srcModule } from './helpers/rs-module.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -8,7 +9,7 @@ import fs from 'node:fs'
 const rd = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const act = rd('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'MainActivity.kt')
 const m = rd('ui', 'm.js')
-const lib = rd('src-tauri', 'src', 'lib.rs')
+const lib = srcModule('lib.rs')
 const relay = rd('src-tauri', 'src', 'relay.rs')
 
 test('外殼：onStop 先送 false、結束通話丟例外也一定送出且會呼叫 super；onStart 送 true', () => {

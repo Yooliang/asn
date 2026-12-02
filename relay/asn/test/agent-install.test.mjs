@@ -6,6 +6,7 @@ import { INSTALL_TEXT, createAgentInstall, installButton, installView, resultKin
 import { applyEvent, initialView } from '../ui/lib/setup-progress.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
 import { AGENT_INSTALL_UI } from '../ui/lib/flags.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const plain = o => JSON.parse(JSON.stringify(o))
@@ -155,7 +156,7 @@ test('入口預設關：旗標仍是關，電腦版設定頁（設備詳情拿�
 })
 
 test('電腦上按的那一輪也用右下角小窗；已有一輪在跑就不去動它的小窗', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const start = lib.slice(lib.indexOf('async fn agent_setup_start'), lib.indexOf('async fn agent_setup_start') + 2500)
   assert.ok(start.indexOf('is_busy()') > 0 && start.indexOf('is_busy()') < start.indexOf('open_setup_progress'), '先看有沒有在跑再開小窗')
   assert.match(start, /wins::progress_emit\(&h1, e\.to_json\(\)\)/)

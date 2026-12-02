@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { REPLACE_TEXT, createReplaceFlow, lastSeenText, newReplaceState, replaceCardsView, replaceDoneNote, syncAfterReplace } from '../ui/lib/device-replace.mjs'
 import { createDeviceSync } from '../ui/lib/device-sync.mjs'
 import { NOTICE_CAT_LABEL, noticeCategory, noticeGoOf, noticeGoRows, noticeRows } from '../ui/lib/notice.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const src = f => fs.readFileSync(path.join(UI, f), 'utf8')
@@ -293,7 +294,7 @@ test('#1860H 接線：list.js 與 m.js 都用同一個 createReplaceFlow／syncA
 })
 
 test('#1860H 出口的命令都在 Rust 兩份指令清單裡', () => {
-  const t = src('lib/tauri.mjs'); const lib = fs.readFileSync(path.join(UI, '..', 'src-tauri', 'src', 'lib.rs'), 'utf8')
+  const t = src('lib/tauri.mjs'); const lib = srcModule('lib.rs')
   for (const c of ['relay_device_replace_candidates', 'relay_device_replace', 'relay_device_replace_dismiss']) {
     assert.ok(t.includes(`'${c}'`), c)
     assert.equal((lib.match(new RegExp(`[ ,]${c}[,\\n]`, 'g')) ?? []).length, 2, `${c} 電腦與手機各一份清單`)

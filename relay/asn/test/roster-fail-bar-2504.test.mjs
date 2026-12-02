@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RosterFailBar, ROSTER_FAIL_TEXT, createRosterFailWatch } from '../ui/lib/roster-fail-bar.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
@@ -105,7 +106,7 @@ test('接線：list.js 沿用登入提醒那條每分鐘的定時、不另開計
 })
 
 test('接線：Rust 端有指令、已註冊，Status 帶 roster_fail／roster_retrying', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /fn bridge_retry_roster\(m: State<'_, bridge::Manager>\)/)
   assert.match(lib, /bridge_retry_term_fetch, startup_info, bridge_retry_roster,/)
   const mod = read('src-tauri/src/bridge/mod.rs')

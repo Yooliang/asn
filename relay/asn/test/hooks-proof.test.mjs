@@ -11,6 +11,7 @@ import { parseArgs as proofArgs } from '../scripts/hooks-proof.mjs'
 import { hooksBuildArgs, hooksBuildEnv } from '../scripts/build-hooks-exe.mjs'
 import { shippingEnv, tauriBuildArgs } from '../scripts/release-ci.mjs'
 import { e2eMainExe, hooksExe, defaultExe, hooksExeSkip } from '../scripts/shot.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const wf = f => fs.readFileSync(new URL(`../../../.github/workflows/${f}`, import.meta.url), 'utf8')
@@ -149,7 +150,7 @@ test('需要 ASN_SHOT_LOGIN 的 e2e 都用 hooks 版 exe', () => {
 })
 
 test('Rust 端：兩個 SHOT 變數走 test_var，例外清單是空的', () => {
-  assert.match(read('src-tauri/src/lib.rs'), /flags::test_var\("ASN_SHOT_LOGIN"\)/)
+  assert.match(srcModule('lib.rs'), /flags::test_var\("ASN_SHOT_LOGIN"\)/)
   assert.match(read('src-tauri/src/wins.rs'), /flags::test_var\("ASN_SHOT_TOAST_LENIENT"\)/)
   assert.match(read('src-tauri/src/flags/test_var_guard.rs'), /pub const EXEMPT: &\[\(&str, &str\)\] = &\[\];/)
 })

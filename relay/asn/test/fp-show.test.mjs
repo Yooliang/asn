@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FP_SHOW_MIN_VERSION, FP_SHOW_RATE_LIMIT_MS, FP_SHOW_TEXT, FP_SHOW_WAIT_MS, FP_SHOW_WINDOW_MS, createFpShowFlow, fpShowPhaseOf, fpShowRateLimitedId, fpShowPrecheck, fpShowRequestError, groupFp16, newFpShowState } from '../ui/lib/fp-show.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const ID2 = '22222222-2222-4222-8222-222222222222'
@@ -175,7 +176,7 @@ test('不管怎麼結束都會呼叫 end：取消、離開、重試、逾時、�
 test('守門：手機三個指令、電腦取消指令都有註冊；畫面接的是共用流程', async () => {
   const fs = await import('node:fs')
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   for (const c of ['android::android_fp_show_request', 'android::android_fp_show_status', 'android::android_fp_show_end', 'fp_show::fp_show_cancel']) assert.ok(lib.includes(c), `${c} 要註冊`)
   const android = read('../src-tauri/src/android.rs')
   for (const a of ['fp_show_request', 'fp_show_status', 'fp_show_end']) assert.match(android, new RegExp(`r\\.api_signed\\("${a}"`), `${a} 要帶本人簽章`)

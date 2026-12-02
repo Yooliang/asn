@@ -1,4 +1,5 @@
 // #1548 ④ 設定頁「已安裝的工具」：版本是不是最新、登入狀態（只看不裝）
+import { srcModule } from './helpers/rs-module.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -58,7 +59,7 @@ test('#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打�
 })
 
 test('#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', () => {
-  const lib = rd('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /agent_tools::ai_cli_status/)
   assert.match(rd('test/android.test.mjs'), /'ai_cli_status'/, '手機的指令清單與畫面不能用它')
   const net = rd('src-tauri/src/agent_setup/net.rs')

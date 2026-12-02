@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { normalizeSession, resolveRef, restoreMobileTab, restoreSession, sameSession, snapshotSession, trailingThrottle } from '../ui/lib/session.mjs'
 import { TABS } from '../ui/lib/mobile.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const F = [
@@ -93,7 +94,7 @@ test('手機：回到上次的大分頁；壞值回對話；四個分頁與手�
 })
 
 test('接線守門：電腦版存與還原、手機版存與還原、Rust 視窗清單', () => {
-  const l = read('ui/list.js'), m = read('ui/m.js'), w = read('src-tauri/src/wins.rs'), lib = read('src-tauri/src/lib.rs')
+  const l = read('ui/list.js'), m = read('ui/m.js'), w = read('src-tauri/src/wins.rs'), lib = srcModule('lib.rs')
   assert.ok(l.includes('session: sess.ready ? currentSession() : sess.saved'), '還原完成前不得把存檔蓋成空的')
   assert.ok(l.includes('() => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins'), '分頁變動要觸發存檔')
   assert.ok(l.includes('planRestore(sess.saved'), '開機要還原')

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../ui/lib/model-catalog.mjs'
 import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, resultView } from '../ui/lib/model-switch.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -117,7 +118,7 @@ test('接線：前端 transport、Rust 指令註冊、名單右鍵選單都有',
   const tauri = read('ui/lib/tauri.mjs')
   assert.match(tauri, /modelSwitchQuery: req => invoke\('model_switch_query', \{ req \}\)/)
   assert.match(tauri, /modelSwitchRun: req => invoke\('model_switch_run', \{ req \}\)/)
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /async fn model_switch_query/)
   assert.match(lib, /async fn model_switch_run/)
   assert.match(lib, /generate_handler!\[[^\]]*model_switch_query, model_switch_run/s)

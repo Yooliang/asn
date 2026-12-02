@@ -6,6 +6,7 @@ import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { ONBOARD_STORE, checkName, hasAccountName, markOnboarded, onboardSteps, planOnboarding, stepLabel } from '../ui/lib/onboard.mjs'
 import { OnboardCard } from '../ui/lib/onboard-card.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const memFlag = init => { let v = init; return { load: async () => v, save: async d => { v = d }, patch: async f => { const d = { ...(v ?? {}) }; for (const [k, x] of Object.entries(f)) { if (x === null) delete d[k]; else d[k] = x } v = d }, get: () => v } }
@@ -101,7 +102,7 @@ test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面�
 })
 
 test('接線守門：帳號名稱指令 Rust 端有註冊（電腦與手機兩份清單）；設定頁有帳號名稱欄位', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.equal([...lib.matchAll(/account::auth_account_name_set/g)].length, 2, '電腦與手機的指令清單都要有')
   assert.match(read('src-tauri/src/account.rs'), /"account_name", None, json!\(\{ "name": name \}\)/)
   assert.ok(lib.includes('window_name_custom: read_settings_name(&app.data_dir).is_some()'))

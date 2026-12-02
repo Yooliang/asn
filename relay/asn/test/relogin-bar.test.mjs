@@ -7,6 +7,7 @@ import { createEventHub } from '../ui/lib/event-hub.mjs'
 import { RELOGIN_BAR_TEXT } from '../ui/lib/login.mjs'
 import { createRoomHub } from '../ui/lib/room-hub.mjs'
 import { ROOM_LOAD_FAIL_TEXT } from '../ui/lib/mobile-rooms.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const mk = ({ signedIn = true, hasNode = true } = {}) => {
@@ -144,7 +145,7 @@ test('名單讀不到的說明本來就在原位（電腦與手機）', () => {
 })
 
 test('Rust 守門：手機也設清掉登入的記錄與事件；群組列表回 signed；簽章失敗有原因', () => {
-  const lib = read('src-tauri/src/lib.rs'), acct = read('src-tauri/src/account.rs')
+  const lib = srcModule('lib.rs'), acct = read('src-tauri/src/account.rs')
   const i = lib.indexOf('auth_state.on_signout')
   assert.ok(i > 0)
   const before = lib.slice(Math.max(0, i - 700), i)

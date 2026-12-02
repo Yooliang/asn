@@ -88,7 +88,7 @@ test('守門：全文不進儲存、網址、console；只有選項按鈕，沒�
 })
 
 test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', () => {
-  const lib = read('../src-tauri/src/lib.rs'), and = read('../src-tauri/src/android.rs'), rel = read('../src-tauri/src/relay.rs')
+  const lib = srcModule('lib.rs'), and = read('../src-tauri/src/android.rs'), rel = read('../src-tauri/src/relay.rs')
   assert.match(lib, /android::android_perm_req_list/); assert.match(lib, /android::android_perm_req_decide/)
   assert.ok(!/^\s*android_perm_req/m.test(lib.slice(0, lib.indexOf('android::relay_attachment_save'))))
   assert.match(and, /build_perm_decide_body\(&id, choice_n, &hash\)\?/)
@@ -99,7 +99,7 @@ test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', ()
 })
 
 test('設定：獨立開關，預設開；說明要講內容會經後台', () => {
-  const panel = read('../ui/lib/settings-panel.mjs'), list = read('../ui/list.js'), mod = read('../src-tauri/src/bridge/mod.rs'), lib = read('../src-tauri/src/lib.rs')
+  const panel = read('../ui/lib/settings-panel.mjs'), list = read('../ui/list.js'), mod = read('../src-tauri/src/bridge/mod.rs'), lib = srcModule('lib.rs')
   assert.match(panel, /act\('bridge-perm-phone', \$event\.target\.checked\)/)
   assert.match(list, /permPhone: s\.perm_phone !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
   assert.match(list, /case 'bridge-perm-phone': await setBridgePermPhone\(value === true\)/)
@@ -241,6 +241,7 @@ test('分隔線：ASCII 的 - _ = 要至少 8 個才算，寫檔內容裡的 ---
 
 // ---------- #1445：照原本的選項顯示＋危險提示＋按住一秒 ----------
 import { RISK_TEXT, needsCare, normalizeRisk, optionsView, riskView, truncNote } from '../ui/lib/perm-ask.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 const FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again for git", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
 const one = o => list(row({ options_full: FULL, risk: { codes: [], uncertain: false }, full_len: 15, ...o }))[0]
 

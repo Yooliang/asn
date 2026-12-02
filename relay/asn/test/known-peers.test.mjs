@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TEXT, errorText, normalizeView } from '../ui/lib/known-peers.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 test('認得的電腦：欄位壞的丟掉，名字清掉控制字元', () => {
   const v = normalizeView({ peers: [
@@ -51,7 +52,7 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
   assert.match(list, /case 'device-rename': if \(value\?\.node\) await renameDevice\(value\.node, value\.name\)/)
   assert.match(list, /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\), \{ node, name \}\)/)
   assert.doesNotMatch(list, /device_known_rename/)
-  assert.doesNotMatch(read('../src-tauri/src/lib.rs'), /device_known_rename/)
+  assert.doesNotMatch(srcModule('lib.rs'), /device_known_rename/)
 })
 
 test('設定「設備」的詳情頁：「重新認這台」只在被擋下時出現（危險鈕）；「已移除的設備」收合、有 N、只剩紀錄的可忘記（不寫指紋）；整個畫面沒有「已確認／未確認」', async () => {

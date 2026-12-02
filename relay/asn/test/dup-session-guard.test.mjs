@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 // 同一段對話已有活視窗（手開、被改過名字也算）時，喚醒／換班接手／自動接回／開同名夥伴都不能再開第二個（#1614）。
 // 靜態守門：判斷要走共用的 live_process::session_holders，不能退回舊的「startedAt 60 秒規則」或「靜默改開新對話」
@@ -24,7 +25,7 @@ test('開同名夥伴：對話編號衝突回錯誤，不再悄悄改開新對�
 })
 
 test('喚醒與換班接手走共用判斷', () => {
-  const po = src('bridge/partner_ops.rs')
+  const po = srcModule('bridge/partner_ops.rs')
   assert.match(po, /live_process::file_holders\(/)
   assert.match(po, /live_process::session_holders\(/)
   assert.doesNotMatch(po, /self\.session_live\(s\) && \(s\.get\("name"\)[^\n]*sessionId/)
@@ -38,7 +39,7 @@ test('開機自動接回：判活走共用判斷，不再用心跳規則比對 s
 })
 
 test('夥伴操作與命令列呼叫者判活：走共用判斷，不再用 same_process 的 startedAt 規則', () => {
-  const po = src('bridge/partner_ops.rs').split('#[cfg(test)]')[0]
+  const po = srcModule('bridge/partner_ops.rs')
   assert.match(po, /live_process::live_claude_pid\(/)
   assert.doesNotMatch(po, /same_process/)
   const caller = src('cli/caller.rs').split('#[cfg(test)]')[0]

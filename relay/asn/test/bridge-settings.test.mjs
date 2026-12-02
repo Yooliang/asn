@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const base = () => ({
   closeTo: 'tray', trayOk: true, autostart: { supported: true, on: false, busy: false },
@@ -63,7 +64,7 @@ test('守門：新增的指令都在清單裡，樞紐接得住，Rust 端有註
   const ex = fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8')   // 指令名在出口；list.js 走 bridgeApi
   for (const [cmd, call] of [['bridge_status', 'bridgeApi.status()'], ['bridge_set_remote_launch', 'bridgeApi.setRemoteLaunch(on)'], ['bridge_takeover', 'bridgeApi.takeover()']]) {
     assert.ok(ex.includes(`invoke('${cmd}'`) && list.includes(call), `前端呼叫 ${cmd}`)
-    assert.ok(fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8').includes(`${cmd},`), `lib.rs 註冊 ${cmd}`)
+    assert.ok(srcModule('lib.rs').includes(`${cmd},`), `lib.rs 註冊 ${cmd}`)
   }
   // 畫面任何地方都不顯示節點代號：新區塊不引用 node
   const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')

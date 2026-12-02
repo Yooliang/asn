@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { rigHub } from './helpers/rig-hub.mjs'
 import { TERM_VIEW_LATEST, createFollow, createTermViewSession, followScrollTo, followTarget, frameToWrite, latestVisible, pasteNeedsConfirm, pasteSummary, termKeyHandler, xtermOptions } from '../ui/lib/term-view.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const meta = (o = {}) => ({ cursor_x: 3, cursor_y: 4, cols: 120, rows: 40, ...o })
 const frame = (view_id, seq, text = 'x', m = {}) => ({ view_id, seq, text, meta: meta(m) })
@@ -341,11 +342,11 @@ test('守門：滾輪不交給 xterm（否則會變成方向鍵，外層也捲�
 })
 
 test('守門：後台、relay、CLI 碰不到 term_view_input（只有本機畫面這一個入口）', () => {
-  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   const uses = lib.split('term_view_input').length - 1
   assert.equal(uses, 2, '只有定義與註冊，沒有別的地方呼叫：' + uses)
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name])
-  for (const f of walk(new URL('../src-tauri/src', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')).filter(f => f.endsWith('.rs') && !f.endsWith('lib.rs'))) {
+  for (const f of walk(new URL('../src-tauri/src', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')).filter(f => f.endsWith('.rs') && !f.endsWith('lib.rs') && !f.includes('/src-tauri/src/lib/'))) {
     assert.ok(!fs.readFileSync(f, 'utf8').includes('term_view_input'), f + ' 不能碰 term_view_input')
   }
   const cli = walk(new URL('../src-tauri/src', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')).filter(f => /[\\/](cli|bridge)[\\/]/.test(f) && f.endsWith('.rs'))

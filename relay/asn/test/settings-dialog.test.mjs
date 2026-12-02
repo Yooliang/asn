@@ -8,6 +8,7 @@ import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../ui/lib/sett
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { closesDialog } from '../ui/lib/dialog.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -241,7 +242,7 @@ test('守門：分離視窗不持有設定狀態或金鑰——只收快照、�
 
 test('開網址不用 explorer.exe（長網址會被當成路徑開成檔案總管），改用 ShellExecuteW', async () => {
   const fs = await import('node:fs')
-  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   assert.ok(!lib.includes('Command::new("explorer.exe")'), '不能再用 explorer.exe 開網址')
   assert.ok(lib.includes('ShellExecuteW('))
 })
@@ -357,7 +358,7 @@ test('視窗與系統匣：「ASN 意外關閉時自動重新開啟」預設關�
   const ex = fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8')   // 指令名在出口
   for (const c of ["invoke('guard_get')", "invoke('guard_set', { on })", "invoke('guard_resume')"]) assert.ok(ex.includes(c), c)
   for (const c of ['settingsApi.guardGet()', 'settingsApi.guardSet(on)', 'settingsApi.guardResume()']) assert.ok(js.includes(c), c)
-  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   assert.ok(lib.includes('guard::guard_get, guard::guard_set, guard::guard_resume'))
 })
 

@@ -1,4 +1,5 @@
 // 工作管理員（0.2.21）的純邏輯：重複判定、停止走哪條既有的路、只能看的沒有停止鈕、記憶體與時長格式、提示文字、5 秒更新與停止流程。
+import { srcModule } from './helpers/rs-module.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -252,7 +253,7 @@ test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在',
   assert.match(panel, /if \(v === 'tasks'\) act\('tm-open'\)/)
   for (const op of ['tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake']) assert.ok(rd('ui/list.js').includes(`case '${op}'`), op)
   assert.match(rd('ui/lib/tauri.mjs'), /taskManagerList: \(\) => invoke\('task_manager_list'\)/)
-  const lib = rd('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const desktopList = lib.slice(lib.indexOf('.invoke_handler('), lib.lastIndexOf('.invoke_handler('))
   assert.match(desktopList, /[\s,]task_manager_list[\s,]/)
   // Rust 清單模組只讀：不呼叫任何結束程序、關視窗的方法

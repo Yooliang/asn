@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -19,5 +20,5 @@ test('版本號：標題列與設定頁都有顯示', () => {
   assert.match(read('ui/lib/settings-panel.mjs'), /<asn-about-panel [^>]*:version="st\.version"/)
   assert.equal((read('ui/parts/about-panel.mjs').match(/版本 \{\{ version \}\}/g) ?? []).length, 2, '元件的電腦、手機版面各畫一次版本號')
   assert.match(read('ui/list.js'), /version: info\.version/)
-  assert.match(read('src-tauri/src/lib.rs'), /version: env!\("CARGO_PKG_VERSION"\)/)
+  assert.match(srcModule('lib.rs'), /version: env!\("CARGO_PKG_VERSION"\)/)
 })

@@ -305,7 +305,7 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
 fn 守門_各條路都走同一個開窗點() {
     let local = include_str!("../local.rs");
     let switch = include_str!("../switch.rs");
-    let launch_rs = include_str!("../../bridge/partner_ops.rs");
+    let launch_rs = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
     // 開新夥伴（本機、遠端）都進 start_window
     let local_fn = local.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
     assert!(local_fn.contains("start_window_noted("), "本機開新夥伴走開窗點");
@@ -377,7 +377,7 @@ fn 遠端開新夥伴_背景開仍接續對話() {
 /// #906：喚醒、換模型重開、改名的退路、換班接手四條，都經 switch::real_launch 開窗（所以都套用上面的背景規則）
 #[test]
 fn 守門_重開的四條路都經_real_launch() {
-    let ops = include_str!("../../bridge/partner_ops.rs");
+    let ops = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
     let switch = include_str!("../switch.rs");
     let body = |name: &str| -> String {
         let start = ops.find(&format!("    fn {name}(")).unwrap_or_else(|| panic!("找不到 {name}"));

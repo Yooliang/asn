@@ -6,6 +6,7 @@ import { NOW_PLAYING_PREFIX, normalizeNowPlaying, nowPlayingLine } from '../ui/l
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { AsnProfilePanel } from '../ui/parts/profile-panel.mjs'
 import { catSummary } from '../ui/lib/settings-cats.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -48,7 +49,7 @@ test('介面接線：存檔值進 me 存檔、開關交給 set_now_playing、歌
 
 test('Rust 接線：開關預設關、關著不讀、只送歌名與歌手、已登記指令與事件', () => {
   const rs = read('src-tauri/src/nowplaying.rs')
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const relay = read('src-tauri/src/relay.rs')
   assert.match(lib, /fn set_now_playing\(/)
   assert.match(lib, /generate_handler!\[[^\]]*set_now_playing/)

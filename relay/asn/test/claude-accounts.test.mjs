@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { OTHER_VENDORS, SWITCH_NOTICE, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../ui/lib/claude-accounts.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const reactive = o => o
@@ -159,7 +160,7 @@ test('免確認切好之後：留一筆讓使用者看一眼，可按還原（�
 })
 
 test('接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js'), lib = read('ui/lib/claude-accounts.mjs'), ex = read('ui/lib/tauri.mjs'), rs = read('src-tauri/src/lib.rs')   // 指令名在出口 tauri.mjs（#2106 ⑫），claude-accounts 走 makeAccountsApi
+  const panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js'), lib = read('ui/lib/claude-accounts.mjs'), ex = read('ui/lib/tauri.mjs'), rs = srcModule('lib.rs')   // 指令名在出口 tauri.mjs（#2106 ⑫），claude-accounts 走 makeAccountsApi
   assert.match(panel, /dv-set/)   // 帳號管理併進「設備與帳號」頁（這台的頁籤）
   assert.match(js, /createAccountsUi/)
   for (const c of ['claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete']) {
@@ -196,7 +197,7 @@ test('登入檔被其他程式換過：顯示實際帳號一行小字並回報',
 })
 
 test('自動加入接線守門：開關預設開、存進 asn-me.json、設定頁有開關、Rust 背景工作已啟動', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js'), rs = read('src-tauri/src/lib.rs')
+  const panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js'), rs = srcModule('lib.rs')
   assert.match(js, /autoAddClaude = ref\(true\)/, '固定開啟，不看舊存檔')
   assert.match(js, /const f = \{[^]*?autoAddClaude: autoAddClaude\.value[^]*?patchWithFallback\(meStore, f, /, '開關要寫進 asn-me.json（走 patch，只送自己的欄位）')
   assert.ok(!js.includes("case 'acct-auto'"), '設定頁沒有開關了')

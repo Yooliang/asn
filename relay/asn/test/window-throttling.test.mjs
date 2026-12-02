@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const conf = () => JSON.parse(read('src-tauri/tauri.conf.json')).app.windows.find(w => w.label === 'list')
@@ -15,7 +16,7 @@ test('名單視窗關掉背景節流：瀏覽器參數帶齊，且保留自動�
 })
 
 test('所有視窗共用的瀏覽器參數（lib.rs）與名單視窗設定一字不差（不一致第二扇視窗建不起來）', () => {
-  const m = /#\[cfg\(windows\)\]\s*pub const BROWSER_ARGS: &str = "([^"]*)";/.exec(read('src-tauri/src/lib.rs'))
+  const m = /#\[cfg\(windows\)\]\s*pub const BROWSER_ARGS: &str = "([^"]*)";/.exec(srcModule('lib.rs'))
   assert.ok(m, '找不到 Windows 的 BROWSER_ARGS')
   assert.equal(m[1], conf().additionalBrowserArgs)
 })

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { CWD_EMPTY_HINT, CWD_MAX, mergeCwdLists, withPickedCwd } from '../ui/lib/launch-prefs.mjs'
 import { defaultExe, runShot, shotCaptureSupported } from '../scripts/shot.mjs'
 import { assertShotNotBlank } from './shot-png.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -40,7 +41,7 @@ test('空清單的提示字與接線：下拉旁有瀏覽鈕、空時顯示提�
   const html = read('ui/list.html')
   assert.match(html, /@click\.prevent="browsePartnerCwd"[^>]*aria-label="瀏覽資料夾"/)
   assert.match(html, /v-if="!partnerCwdChoices\.length"/)
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const used = [...read('ui/lib/tauri.mjs').matchAll(/invoke\('(launch_cwd_[a-z_]+)'/g)].map(m => m[1]).sort()
   assert.deepEqual(used, ['launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove'])
   for (const c of used) assert.ok(new RegExp(`async fn ${c}\\b`).test(lib) && lib.includes(`${c},`), `${c} 沒註冊`)

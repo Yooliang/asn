@@ -6,6 +6,7 @@
 // 3. 存檔：同一個存檔名一支寫完才送下一支、內容在呼叫當下定好、前一支失敗不擋後一支。
 // 注意：守門是提醒，不是保證。它只看指令本體裡直接寫的讀寫檔；把 I/O 包一層 helper、或換一種屬性寫法
 // （例如 #[tauri::command(rename_all = ...)]）就掃不到。審查時仍要看同步指令實際做了什麼。
+import { srcModule } from './helpers/rs-module.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -69,7 +70,7 @@ test('這次改的指令都是非同步（todo-next-191）', () => {
   // 切換帳號最多等 5 秒網路：在 spawn_blocking 裡跑，不佔非同步執行緒
   assert.match(byName.get('claude_account_switch').body, /off_main\(move \|\| local_switch\(&email\)\)/)
   // 同時寫：存檔改走共用設定層（#2162 ⑥），每個檔一把鎖（settings/mod.rs 的 slot_of）；畫面記錄另有自己的鎖
-  const lib = fs.readFileSync(path.join(SRC, 'lib.rs'), 'utf8')
+  const lib = srcModule('lib.rs')
   assert.match(byName.get('store_save').body, /settings::save_text\(/)
   assert.doesNotMatch(lib, /STORE_LOCK/)
   assert.match(byName.get('settings_patch').body, /settings::patch_json\(/)

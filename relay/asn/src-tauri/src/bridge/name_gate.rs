@@ -178,8 +178,13 @@ mod tests {
 
     /// 函式本體（從簽名往後第一個 `{` 起，數到配對的 `}`）。找不到就 panic，不會悄悄變綠
     fn fn_body(file: &str, sig: &str) -> String {
-        let (_, src) = prod_sources().into_iter().find(|(r, _)| r == file).unwrap_or_else(|| panic!("找不到檔 {file}"));
-        let at = src.find(sig).unwrap_or_else(|| panic!("{file} 找不到 {sig}"));
+        // 一支檔切成「本檔＋同名資料夾的子模組」之後，簽名可能在子模組檔裡：先找本檔，再找子模組
+        let dir = format!("{}/", file.trim_end_matches(".rs"));
+        let mut cands: Vec<(String, String)> = prod_sources().into_iter().filter(|(r, _)| r == file || r.starts_with(&dir)).collect();
+        assert!(!cands.is_empty(), "找不到檔 {file}");
+        cands.sort_by_key(|(r, _)| r != file);
+        let (_, src) = cands.into_iter().find(|(_, s)| s.contains(sig)).unwrap_or_else(|| panic!("{file}（含子模組）找不到 {sig}"));
+        let at = src.find(sig).unwrap();
         let rest = &src[at..];
         let open = rest.find('{').unwrap_or_else(|| panic!("{sig} 沒有本體"));
         let mut depth = 0usize;
@@ -249,10 +254,10 @@ mod tests {
             }
         }
         let want = expect(&[
-            ("bridge/partner_ops.rs == op.name", 1),
-            ("bridge/partner_ops.rs == t.name", 1),
-            ("bridge/partner_ops.rs == new_name", 1),
-            ("bridge/partner_ops.rs != Some(new_name)", 1),
+            ("bridge/partner_ops/engine_ops.rs == op.name", 1),
+            ("bridge/partner_ops/basic_ops.rs == t.name", 1),
+            ("bridge/partner_ops/basic_ops.rs == new_name", 1),
+            ("bridge/partner_ops/basic_ops.rs != Some(new_name)", 1),
         ]);
         assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_is／claude_name_taken");
     }
@@ -362,8 +367,8 @@ mod tests {
         assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
         // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
         let ops_inflight: BTreeMap<String, usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
-        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
-        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops.rs", 1)]));
+        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
+        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/resume_ops.rs", 1)]));
         // 鍵不准再直接拿手機給的名字轉小寫
         for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
             let body = fn_body(file, sig);

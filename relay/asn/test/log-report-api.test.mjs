@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { makeLogReportApi } from '../ui/lib/tauri.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -20,7 +21,7 @@ test('logReportApi：指令名與參數形狀', async () => {
 })
 
 test('Rust 端：兩個指令在電腦與手機的 handler 清單都註冊，指令與模組都不限電腦版', () => {
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const handlers = [...lib.matchAll(/generate_handler!\[([\s\S]*?)\]\)/g)].map(m => m[1])
   assert.equal(handlers.length, 2, '電腦與手機各一份 handler 清單')
   for (const h of handlers) {
@@ -42,7 +43,7 @@ test('收件處設定值留空，而且設定值清單有登記', () => {
 })
 
 test('寄出指令先擋收件處，才取連線與憑證（沒設定時不碰網路）', () => {
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const body = lib.slice(lib.indexOf('async fn log_report_send('))
   const i = body.indexOf('check_recipient(log_report::RECIPIENT_ROOM)')
   assert.ok(i > 0, 'log_report_send 沒有先檢查收件處')

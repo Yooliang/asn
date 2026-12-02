@@ -14,6 +14,7 @@ import {
 } from '../ui/lib/photo.mjs'
 import { FAKE_KEY, startFakeRelay, U } from './fake-relay.mjs'
 import { httpTransport, memStore } from './helpers.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = rel => fs.readFileSync(path.join(here, '..', rel), 'utf8')
@@ -330,7 +331,7 @@ test('沒有 sendPhoto 的舊 transport：回「不能傳照片」，不丟例�
 // ---- 接線守門 ----
 
 test('守門：前端每個 invoke 的 relay_ 指令都有在 Rust 的 generate_handler 裡註冊（含三個照片指令）', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const handler = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf(']', lib.indexOf('generate_handler![')))
   const used = [...read('ui/lib/tauri.mjs').matchAll(/invoke\('(relay_[a-z_]+)'/g)].map(m => m[1])
   for (const c of ['relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save']) assert.ok(used.includes(c), `前端沒呼叫 ${c}`)
@@ -423,7 +424,7 @@ test('守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog �
   const api = read('ui/lib/tauri.mjs')
   assert.ok(api.includes("invoke('relay_attachment_save', { id, name })"))
   assert.ok(api.includes("invoke('relay_attachment_reveal')") && !/relay_attachment_reveal'\s*,/.test(api), 'reveal 不帶參數')
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /fn relay_attachment_reveal\(dir_state: State<'_, SaveDir>\)/)
   assert.ok(lib.includes('blocking_save_file') && lib.includes('attach::save_as'))
   const handler = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf(']', lib.indexOf('generate_handler![')))
@@ -474,7 +475,7 @@ test('看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟
     const body = acct.slice(start, acct.slice(start).search(/\r?\n\}/) + start)
     assert.ok(body.includes('crate::clear_attach_cache(&handle)'), `${f} 沒清附件快取`)
   }
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /ATTACH_CACHE_CLEARED: &str = "attach-cache-cleared"/)
   assert.ok((lib.match(/attach_cache_of\(&handle, &app, &auth\)/g) ?? []).length >= 2)
   assert.match(read('src-tauri/src/android.rs'), /attach_cache_of\(&handle, &app, &auth\)/)

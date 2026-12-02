@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repo = path.join(root, '..', '..')
@@ -69,7 +70,7 @@ test('#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 
   const launch = read(path.join(root, 'src-tauri/src/launch/mod.rs'))
   assert.match(launch, /relay\.api_signed\("launch", Some\(body\), token\)/)
   assert.match(launch, /relay\.api_signed\("launchers", body, token\)/)
-  const lib = read(path.join(root, 'src-tauri/src/lib.rs'))
+  const lib = srcModule('lib.rs')
   // 電腦版的 Tauri 命令：從 signing_token 拿簽章，交給 launch::relay_launch／relay_launchers
   const cmd = name => (lib.split(`async fn ${name}(`)[1] ?? '').split('\n}\n')[0]
   for (const name of ['relay_launch', 'relay_launchers']) {

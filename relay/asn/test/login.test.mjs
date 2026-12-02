@@ -12,6 +12,7 @@ import { LoginPanel } from '../ui/lib/login-panel.mjs'
 import { defaultExe, runShot, shotCaptureSupported } from '../scripts/shot.mjs'
 import { assertShotNotBlank } from './shot-png.mjs'
 import { demoUploadUrl } from './png.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -105,7 +106,7 @@ test('守門：前端用到的帳號指令，Rust 端都有註冊；前端檔案
   assert.ok(used.length >= 6)
   assert.ok(used.includes('auth_bind') && used.includes('auth_skip_login'))
   assert.ok(!used.includes('auth_claim_this') && !used.includes('auth_setup_device'), '手動連到帳號的指令已拿掉')
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   for (const c of used) assert.ok(lib.includes(`account::${c}`), `lib.rs 沒註冊 ${c}`)
   for (const f of ['ui/login.js', 'ui/login.html', 'ui/lib/login.mjs', 'ui/lib/login-panel.mjs']) {
     assert.ok(!/access_token|refresh_token|x-relay-key|localStorage|auth_token|device_id/.test(read(f)), `${f} 不該碰權杖或金鑰`)
@@ -118,14 +119,14 @@ test('守門：沒登入（且沒選暫時不登入）或沒有節點金鑰時�
   const b = hub.indexOf('if (info.error)')
   assert.ok(a > 0 && b > a)
   assert.ok(hub.slice(a, b).includes("location.replace('login.html')"))
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.ok(lib.includes('needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in, account::login_skipped(&app.data_dir))'))
   assert.ok(lib.includes('can_skip_login: app.relay.is_some()'), '只有已有節點金鑰才給「暫時不登入」')
   assert.ok(lib.includes('is_some() && handle.state::<auth::AuthState>().status().signed_in'), '已登入的舊電腦每次啟動在背景再綁一次')
 })
 
 test('守門：只有 --shot 才有假登入，而且「暫時不登入」在沒有金鑰時會被 Rust 端擋下', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const at = lib.indexOf('ASN_SHOT_LOGIN')
   assert.ok(at > 0 && lib.slice(Math.max(0, at - 200), at).includes('if shot.is_some()'))
   const acct = read('src-tauri/src/account.rs')
@@ -146,6 +147,6 @@ test('上次登入：頭像進大框、只有上次用的那顆按鈕有「上�
   assert.ok(html.includes('v-if="lastProvider === p.key"') && html.includes('LAST_USED_LABEL'))
   assert.ok(js.includes('info.last_login?.provider') && js.includes('info.last_login?.avatar'))
   assert.ok(fs.existsSync(new URL('../ui/img/logo.svg', import.meta.url)))
-  assert.ok(read('src-tauri/src/lib.rs').includes('last_login: lastlogin::view(&app.data_dir)'))
-  assert.ok(read('src-tauri/src/lib.rs').includes('account::last_login_set_avatar'))
+  assert.ok(srcModule('lib.rs').includes('last_login: lastlogin::view(&app.data_dir)'))
+  assert.ok(srcModule('lib.rs').includes('account::last_login_set_avatar'))
 })

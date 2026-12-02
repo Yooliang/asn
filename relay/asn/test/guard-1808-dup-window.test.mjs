@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { srcModule } from './helpers/rs-module.mjs'
 
 // #1808 第 11 組守門：同一個夥伴開出兩個視窗／同名（#1352／#1614／#1636／#1674）。
 // 靜態守門：讀 Rust 原始碼，確認「共用正在開登記」與「等確認的夥伴也占名字」兩條修法還在。
@@ -22,7 +23,7 @@ test('#1352 守門：共用「正在開」登記——對話編號與名字任�
 const OPEN_ENTRIES = [
   { file: 'launch/local.rs', sig: 'pub fn partner_launch_local(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window_noted(', fail: /Err\(e\) => \{/, afterOpen: true },
   { file: 'launch/local.rs', sig: 'pub fn start_resumed_window(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window(', fail: /if opened\.is_err\(\) \{/, afterOpen: true },
-  { file: 'bridge/partner_ops.rs', sig: 'fn resume(&self, op: &Op)', claim: 'self.env.claim_opening(sid, name)', release: 'self.env.release_opening(sid, name)', open: 'self.env.launch(&plan)', fail: /if let Err\(e\) = self\.env\.launch\(&plan\) \{/, afterOpen: false },
+  { file: 'bridge/partner_ops/resume_ops.rs', sig: 'fn resume(&self, op: &Op)', claim: 'self.env.claim_opening(sid, name)', release: 'self.env.release_opening(sid, name)', open: 'self.env.launch(&plan)', fail: /if let Err\(e\) = self\.env\.launch\(&plan\) \{/, afterOpen: false },
 ]
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -44,7 +45,7 @@ test('#1352 守門：每個開視窗的入口（本機開新夥伴、開機接�
 
 test('#1636 守門：還沒進到對話（等本人按確認）的夥伴也占名字——開新夥伴、改名、遠端開窗三處撞名都看得到', () => {
   assert.match(prod(src('launch/local.rs')), /live\.is_none\(\) && super::awaiting::real_holds_name\(&req\.name, false\)/)
-  assert.match(prod(src('bridge/partner_ops.rs')), /awaiting::real_holds_name\(name, true\)/)
+  assert.match(srcModule('bridge/partner_ops.rs'), /awaiting::real_holds_name\(name, true\)/)
   const lau = prod(src('bridge/launcher.rs'))
   const verify = lau.split('fn verify(&self')[1].split('fn remote_pi_args')[0]
   assert.match(verify, /awaiting::real_holds_name\(name, true\)/)

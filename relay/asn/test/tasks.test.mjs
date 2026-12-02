@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { headerPsm, idleCountOf, taskCountOf, taskView } from '../ui/lib/tasks.mjs'
 import { buildFriends, psmOf } from '../ui/lib/roster.mjs'
 import { overlayLocal } from '../ui/lib/local-status.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -63,7 +64,7 @@ test('接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerP
   assert.match(pane, /<span class="to-psm" v-if="toPsm" v-html="emo\(toPsm\)"><\/span>/)
   assert.match(pane, /headerPsm\(props\.friend\?\.psm\)/)
   assert.match(read('ui/lib/tauri.mjs'), /tasksQuery: req => invoke\('tasks_query', \{ req \}\)/)
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn tasks_query\(/)
   assert.match(lib, /subagents_query, tasks_query,/)
   const rs = read('src-tauri/src/launch/tasks.rs').split('#[cfg(test)]')[0]

@@ -11,6 +11,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { termFetchLine, safeLibName, termFetchMissingLibNote, TERM_FETCH_FAIL_NOTES, TERM_FETCH_FETCHING_NOTE, TERM_FETCH_RETRYABLE, termServerNote, TERM_SERVER_LOCKED_NOTE, TERM_SERVER_OFF_NOTE, TERM_SERVER_ON_NOTE, TERM_SERVER_RESTART_NOTE } from '../ui/lib/term-server-setting.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const base = () => ({
   closeTo: 'tray', trayOk: true, autostart: { supported: true, on: false, busy: false },
@@ -71,7 +72,7 @@ test('接線：指令在清單裡、樞紐會分派、前端只呼叫存檔的�
   assert.ok(list.includes("case 'bridge-term-server': await setBridgeTermServer(value === true); break"))
   assert.ok(list.includes('bridgeApi.setTermServer(on)'))
   assert.ok(fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8').includes("invoke('bridge_set_term_server', { on })"))
-  const rust = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const rust = srcModule('lib.rs')
   assert.ok(rust.includes('fn bridge_set_term_server') && rust.includes('bridge_set_term_server, bridge_retry_term_fetch, startup_info'), '命令要註冊')
 })
 
@@ -81,7 +82,7 @@ test('守門：改設定只存檔，不動執行中的終端服務（已開著�
   assert.ok(f.includes('update_settings(') && f.includes('term_server_locked()'), '存檔，而且被固定時拒絕')
   // 只擋明確的服務操作；讀 win_term 的「被固定」旗標是必要的（所以不能擋 term::）
   assert.ok(!/set_use_mux|kill_tree|\.stop\(|stop_if_empty|reclaim|LiveTerms|mux_handle/.test(f), '這個函式不碰執行中的終端服務：' + f)
-  const cmd = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8').split('fn bridge_set_term_server(')[1].split('}')[0]
+  const cmd = srcModule('lib.rs').split('fn bridge_set_term_server(')[1].split('}')[0]
   assert.ok(!/set_use_mux|kill_tree|stop\(/.test(cmd), '命令只存檔')
 })
 
@@ -104,7 +105,7 @@ test('背景還有夥伴：關著、重開過、服務裡還有人，要明說�
 })
 
 test('守門：背景夥伴人數真的有人去查、真的帶進狀態、畫面真的用它（否則提示永遠不出現，其他測試還是綠）', () => {
-  const rust = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const rust = srcModule('lib.rs')
   assert.ok(rust.includes('launch::term::start_background_partner_watch(terms.clone())'), '啟動時要開背景查詢')
   const bridge = fs.readFileSync(new URL('../src-tauri/src/bridge/mod.rs', import.meta.url), 'utf8')
   assert.ok(bridge.includes('term_server_background: crate::launch::term::background_partners_cached()'), 'Status 要帶出人數')
@@ -175,7 +176,7 @@ test('接線：重試指令在清單裡、樞紐會分派、後端命令有註�
   assert.ok(fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8').includes("invoke('bridge_retry_term_fetch')"))
   assert.ok(list.includes("termFetch: typeof s.term_fetch === 'string'") && list.includes("termFetchKind: typeof s.term_fetch_kind === 'string'"), '後端的狀態欄位要讀進畫面')
   assert.ok(list.includes('termFetch: bridge.termFetch, termFetchKind: bridge.termFetchKind'), '設定頁快照要帶這兩個欄位')
-  const rust = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const rust = srcModule('lib.rs')
   const cmd = rust.split('fn bridge_retry_term_fetch(')[1].split('}')[0]
   assert.ok(cmd.includes('retry_term_fetch()') && !/set_use_mux|kill_tree|stop\(/.test(cmd), '命令只在背景重新取得，不碰執行中的終端服務')
   const mod = fs.readFileSync(new URL('../src-tauri/src/bridge/mod.rs', import.meta.url), 'utf8')

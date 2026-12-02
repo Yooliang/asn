@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { DESK_RELOGIN_TEXT, LOCAL_GIVE_UP_MS, LOCAL_POLL_MS, createReloginFlow, reloginSnap } from '../ui/lib/relogin-flow.mjs'
 import { SETUP_TEXT, PENDING_WAIT_MS } from '../ui/lib/mobile-setup.mjs'
 import { STATE, localReloginAction, reloginAction } from '../ui/lib/device-state.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const plain = o => o   // 測試不需要響應，用原物件
@@ -126,7 +127,7 @@ test('流程防呆：送出只在確認階段；先不要會清掉；進行中�
 })
 
 test('接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.ok(lib.includes('account::update_remote_status, account::setup_remote_request, account::setup_remote_status,'), '電腦版清單有兩個指令')
   // 本機的登入失效判定：只讀的小指令，和手機要求重新登入時看的是同一個（claude_relogin_evidence），只在電腦版清單
   assert.match(lib, /fn claude_login_failed\(\) -> bool \{\s+claude_relogin_evidence\(\)\.is_some\(\)\s+\}/)

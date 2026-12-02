@@ -1,0 +1,233 @@
+//! PartnerOps：詳情、關閉、重開、改名、換模型。
+use super::*;
+
+impl PartnerOps {
+    pub(super) fn info(&self, t: &switch::Target) -> OpResult {
+        let os = self.env.os();
+        let table = os.processes();
+        // 終端狀態（已登記／暫時接不回／確定不在）和聊天頁的按鈕同一份資料：查得到狀態時，「開啟方式」也只照它說，
+        // 已登記／暫時接不回算 ASN 開的；確定不在照程序祖先鏈（#2424）。沒有終端狀態可看、或這位的視窗不在終端服務裡：不放「終端」列
+        #[cfg(desktop)]
+        // 照找到的這扇視窗的程序認出它在終端對照表哪一列（#2479），不拿名字查
+        let term = crate::launch::term::partner_term_state_of(os, t.pid);
+        #[cfg(not(desktop))]
+        let term: Option<()> = None;
+        #[cfg(desktop)]
+        let term_live = term.as_ref().and_then(|s| match s.state {
+            // 沒有使用終端服務：沒有終端狀態可看，「開啟方式」照程序祖先鏈
+            crate::launch::term::TermState::Off => None,
+            crate::launch::term::TermState::Gone => Some(false),
+            _ => Some(true),
+        });
+        #[cfg(not(desktop))]
+        let term_live: Option<bool> = None;
+        let (asn, show_term) = info_open_view(term_live, || in_mux_server(&table, t.pid), || switch::opened_by_asn(os, &table, t.pid));
+        let st = self.mod_status(&t.session_id);
+        let model = st.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str).filter(|m| switch::valid_model(m)).map(String::from).or_else(|| switch::current_model(&t.args));
+        let mut chain: Vec<String> = switch::ancestors(&table, t.pid).into_iter().rev().filter_map(|p| table.iter().find(|x| x.pid == p)).map(|p| clean(&p.name, 60)).collect();
+        chain.push(table.iter().find(|p| p.pid == t.pid).map(|p| clean(&p.name, 60)).unwrap_or_else(|| "claude".into()));
+        if chain.len() > CHAIN_MAX {
+            chain = chain.split_off(chain.len() - CHAIN_MAX);
+        }
+        let started = self.session_rec(t.pid).and_then(|s| s.get("startedAt").cloned()).unwrap_or(Value::Null);
+        let mut r = json!({
+            "pid": t.pid,
+            "model": model,
+            "engine": "claude",
+            "cwd": clean(&t.cwd, 300),
+            "started_at": started,
+            "status": t.status,
+            "opened_by": if asn { "asn" } else { "user" },
+            "shell_chain": chain,
+            "mod_installed": st.is_some(),
+        });
+        #[cfg(desktop)]
+        if let Some(s) = term.as_ref().filter(|s| show_term && s.state != crate::launch::term::TermState::Off) {
+            // 沒有使用終端服務、或這位的視窗不在終端服務裡時不帶這欄，詳情就不列「終端」那一列（不能寫「沒有接上」）
+            r["term_state"] = json!(s.state);
+        }
+        #[cfg(not(desktop))]
+        let _ = (term, show_term);
+        if let Some(c) = st.as_ref().and_then(|s| s.get("context")).and_then(Value::as_object) {
+            // 只收三個數字欄位：used、limit、percent（沒給 percent 且有 limit 就算出來）
+            let num = |k: &str| c.get(k).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0);
+            let (used, limit) = (num("used"), num("limit"));
+            let percent = num("percent").or_else(|| used.zip(limit).filter(|(_, l)| *l > 0.0).map(|(u, l)| (u / l * 100.0).round()));
+            let mut ctx = serde_json::Map::new();
+            for (k, v) in [("used", used), ("limit", limit), ("percent", percent)] {
+                if let Some(v) = v {
+                    ctx.insert(k.into(), if v.fract() == 0.0 { json!(v as u64) } else { json!(v) });
+                }
+            }
+            if !ctx.is_empty() {
+                r["context"] = Value::Object(ctx);
+            }
+        }
+        if r.to_string().len() > RESULT_MAX_BYTES {
+            r["shell_chain"] = json!([]);
+            r.as_object_mut().map(|o| o.remove("context"));
+        }
+        ok("", Some(r))
+    }
+
+    pub(super) fn close(&self, t: &switch::Target) -> OpResult {
+        let (host, allowed, _) = match self.guard(t) {
+            Ok(g) => g,
+            Err(e) => return failed(e),
+        };
+        // 使用者自己開的才會留下終端機分頁；ASN 開的（自帶終端或舊式主控台）整扇收掉。要在關之前判斷（關了就找不到往上的 GUI）
+        let kept = !switch::opened_by_asn(self.env.os(), &self.env.os().processes(), t.pid);
+        // 守門 3：沒有 ASN 承載殼的視窗不送關閉訊息，只結束 claude 與子孫（自帶終端裡的，結束後再收掉那個 GUI，見 close_session）
+        if let Err(e) = switch::close_session(self.env.os(), &self.env.timing(), t.pid, &allowed, host, host.is_some()) {
+            return failed(e);
+        }
+        self.forget_session(t);
+        ok(if kept { "已結束 Claude；原本的終端機分頁會留下" } else { "已關閉視窗" }, Some(json!({ "pid": t.pid, "kept_terminal": kept })))
+    }
+
+    /// 關掉目標、照 `argv` 開新視窗、等同名的新視窗出現。new_sid_required＝新視窗的 sessionId 必須和舊的不同（轉交）
+    pub(super) fn reopen(&self, op: Option<&Op>, t: &switch::Target, new_name: &str, argv: Vec<String>, new_sid_required: bool) -> OpResult {
+        let os = self.env.os();
+        let (host, allowed, in_wt) = match self.guard(t) {
+            Ok(g) => g,
+            Err(e) => return failed(e),
+        };
+        let plan = match switch::plan_for(t, new_name, argv, in_wt) {
+            Ok(p) => p,
+            Err(e) => return failed(e),
+        };
+        // 這裡的 `==` 刻意不換成問對照表（#2498 3c-2）：兩邊都是 sessions 檔裡的現名（`t.name` 來自 `switch::resolve` 讀 sessions 檔，
+        // `new_name` 是我們自己放進命令列的名字），要的是「逐字相同」；換成 `same_name` 只會把全形空格與半形空格不同的名字誤當同一個
+        let old_pids: HashSet<u32> = console::read_sessions(&self.dirs.sessions)
+            .iter()
+            .filter(|s| matches!(s.get("name").and_then(Value::as_str), Some(n) if n == t.name || n == new_name))
+            .filter_map(|s| s.get("pid").and_then(Value::as_u64).map(|p| p as u32))
+            .collect();
+        if let Some(o) = op {
+            self.stage(o, "closing");
+        }
+        if let Err(e) = switch::close_session(os, &self.env.timing(), t.pid, &allowed, host, host.is_some()) {
+            return failed(e);
+        }
+        self.forget_session(t);
+        // 新視窗開出來之前先量：新視窗（改名時同一段對話）不能算成「另一個視窗」
+        let still_open = self.still_open_note(t);
+        if let Some(o) = op {
+            self.stage(o, "opening");
+        }
+        if let Err(e) = self.env.launch(&plan) {
+            return failed(match &still_open {
+                None => format!("原視窗已關閉，但重開失敗：{e}"),
+                Some(n) => format!("{n}；重開失敗：{e}"),
+            });
+        }
+        // 開在哪種終端：退到原生主控台時記下原因（#1867，同喚醒的做法）；換班、換模型、改名的重開都走這裡
+        let native = self.env.launched_native();
+        let mut found: Option<(u32, String)> = None;
+        let appeared = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || {
+            for s in console::read_sessions(&self.dirs.sessions) {
+                // 等新視窗：現名對我們放進命令列的名字，逐字比（理由同上，不問對照表）
+                if s.get("name").and_then(Value::as_str) != Some(new_name) || s.get("kind").and_then(Value::as_str).map(|k| k != "interactive").unwrap_or(false) {
+                    continue;
+                }
+                let Some(p) = s.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()) else { continue };
+                let sid = s.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string();
+                if old_pids.contains(&p) || !os.alive(p) || (new_sid_required && (sid.is_empty() || sid == t.session_id)) {
+                    continue;
+                }
+                found = Some((p, sid));
+                return true;
+            }
+            false
+        });
+        match (appeared, found) {
+            (true, Some((pid, sid))) => match native {
+                // 結果照舊（pid、session_id、old_pid 不動），多兩個選填欄位；畫面只補一句，原因不放畫面
+                Some(why) => ok(format!("新視窗已出現{NATIVE_TERM_NOTE}"), Some(json!({ "pid": pid, "session_id": sid, "old_pid": t.pid, "term": "native", "reason": why }))),
+                None => ok("新視窗已出現", Some(json!({ "pid": pid, "session_id": sid, "old_pid": t.pid }))),
+            },
+            _ => {
+                let base = match &still_open {
+                    None => "原視窗已關閉、新視窗已送出，但一直沒看到同名的新視窗出現".to_string(),
+                    Some(n) => format!("{n}；新視窗已送出，但一直沒看到同名的新視窗出現"),
+                };
+                // 讀畫面看到新視窗卡在信任資料夾／略過權限同意：接在原句後面講清楚要本人到終端自己選
+                match crate::launch::stuck_notice::message_for(new_name, self.env.screen_code(new_name)) {
+                    Some(m) => unconfirmed(format!("{base}。{m}")),
+                    None => unconfirmed(base),
+                }
+            }
+        }
+    }
+
+    /// 關掉目標之後，這段對話如果還有別的視窗開著就不能說「原視窗已關閉」（以為關乾淨了）：回明說的那一句；沒有就是 None
+    pub(super) fn still_open_note(&self, t: &switch::Target) -> Option<String> {
+        let others = self.other_holders(t);
+        if others.is_empty() {
+            return None;
+        }
+        let which = crate::launch::live_process::holder_name(&others).map(|n| format!("（{n}）")).unwrap_or_default();
+        Some(format!("這個視窗已結束，但這段對話還有另一個視窗{which}開著"))
+    }
+
+    pub(super) fn rename(&self, op: &Op, t: switch::Target) -> OpResult {
+        let new = op.new_name.as_str();
+        if !is_compliant(new) {
+            return failed("新名字不合規則");
+        }
+        if same_name(new, &t.name) {
+            return failed("新名字和目前的一樣");
+        }
+        // 現名或 ASN 用的名字撞到別的活視窗都不行；目標自己的 ASN 用的名字不算（改成它正是離開「名字待改」的做法）
+        if self.claude_name_taken(new, Some(t.pid)) {
+            return failed(format!("已經有叫「{}」的視窗", clean(new, PARTNER_NAME_MAX)));
+        }
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        if let ModRes::Done(r) = self.via_mod(op, &t, new) {
+            return r;
+        }
+        // 退路：重開。等外掛的這段時間視窗可能已經變了，重新確認一次還是同一個
+        let t2 = match self.find_target(op) {
+            Ok(x) if x.pid == t.pid && x.session_id == t.session_id => x,
+            Ok(_) => return failed("這個視窗在等待期間換了，請重新操作"),
+            Err(e) => return failed(e),
+        };
+        let argv = switch::rewrite_args_opts(&t2.args, Some(&t2.session_id), new, switch::current_model(&t2.args).as_deref(), None);
+        self.reopen(None, &t2, new, argv, false)
+    }
+
+    pub(super) fn model(&self, op: &Op, t: switch::Target) -> OpResult {
+        if !switch::valid_model(&op.model) {
+            return failed("模型名稱不合法");
+        }
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        if let ModRes::Done(r) = self.via_mod(op, &t, &op.model) {
+            return r;
+        }
+        let t2 = match self.find_target(op) {
+            Ok(x) if x.pid == t.pid && x.session_id == t.session_id => x,
+            Ok(_) => return failed("這個視窗在等待期間換了，請重新操作"),
+            Err(e) => return failed(e),
+        };
+        // 沿用既有的切換流程（它會再確認閒置、守門、關、重開、等新視窗）；動手前先過我們自己的守門
+        if let Err(e) = self.guard(&t2) {
+            return failed(e);
+        }
+        let req = SwitchRunReq { name: t2.name.clone(), pid: t2.pid, session_id: t2.session_id.clone(), model: op.model.clone() };
+        let env = self.env.clone();
+        let v = switch::run_with(self.env.os(), &self.dirs.sessions, &req, &move |plan| env.launch(plan), &self.env.timing());
+        if v.get("ok").and_then(Value::as_bool) == Some(true) {
+            return ok("已切換模型", Some(json!({ "pid": v.get("newPid"), "session_id": v.get("sessionId"), "model": op.model })));
+        }
+        let reason = v.get("reason").and_then(Value::as_str).unwrap_or("切換失敗").to_string();
+        if v.get("stage").and_then(Value::as_str) == Some("verify") {
+            unconfirmed(reason)
+        } else {
+            failed(reason)
+        }
+    }
+}

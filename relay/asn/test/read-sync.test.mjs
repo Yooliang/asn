@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { AsnCore } from '../ui/lib/core.mjs'
 import { batchOf, cleanMarks, lastIncomingAt, mergeMarks, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../ui/lib/read-sync.mjs'
 import { memStore, sleep } from './helpers.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PID = 'p_0123456789abcdef0123'
@@ -195,7 +196,7 @@ test('守門：兩端 transport、Rust 指令（電腦與手機清單都有）�
   assert.match(read('ui', 'lib', 'tauri.mjs'), /readSync: body => invoke\('relay_read_sync', \{ body \}\)/)
   assert.match(read('ui', 'lib', 'tauri.mjs'), /readSync: body => call\('relay_read_sync', \{ body \}\)/)   // 手機的在 mobileRelayApi（#2106 ⑩）
   assert.match(read('ui', 'm.js'), /const transport = mobileRelayApi/)
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /#\[tauri::command\]\nasync fn relay_read_sync\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    r\.read_sync_signed\(&body, token\.as_deref\(\)\)\.await/)
   const d = /#\[cfg\(desktop\)\]\n\s*let builder = builder\s*\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const mob = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)

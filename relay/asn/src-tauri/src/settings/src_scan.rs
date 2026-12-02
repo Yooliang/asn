@@ -436,7 +436,82 @@ pub(crate) fn module_source(rel: &str) -> &'static str {
         files.extend(kids.into_iter().filter(|k| !skip.contains(&rel_of(&root, k))));
     }
     files.push(main.clone());
-    let text = files.iter().map(|f| std::fs::read_to_string(f).unwrap().replace("\r\n", "\n")).collect::<Vec<_>>().join("\n");
+    // 切檔腳本替沒寫 pub 的項目加了 pub(super)；掃原始碼找字的測試看的是切之前的寫法，子模組檔讀進來時把它拿掉（本檔最後一個、原樣）
+    let un_split = |t: String| -> String {
+        let mut out = String::with_capacity(t.len());
+        let mut rest = t.as_str();
+        while let Some(i) = rest.find("pub(super) ") {
+            let after = &rest[i + "pub(super) ".len()..];
+            let is_item = ["fn ", "async fn ", "unsafe fn ", "struct ", "enum ", "const ", "static ", "type ", "trait "].iter().any(|k| after.starts_with(k));
+            out.push_str(&rest[..i]);
+            if !is_item {
+                out.push_str("pub(super) ");
+            }
+            rest = after;
+        }
+        out.push_str(rest);
+        out
+    };
+    let last = files.len().saturating_sub(1);
+    // lib.rs 的 generate_handler! 清單裡，命令名前面的「子模組::」是切檔加的；看原文的測試要的是切之前的清單，讀進來時拿掉
+    let kid_names: Vec<String> = files.iter().take(last).filter_map(|f| f.file_stem().map(|s| s.to_string_lossy().to_string())).collect();
+    // 本檔裡切檔腳本加的重新匯出（`use self::子模組::{…};`，連同它上面的屬性行）也拿掉，免得名字在文字裡多出現一次
+    let drop_reexports = |t: String| -> String {
+        let is_reexport = |l: &str| {
+            let l = l.trim_start_matches("pub(crate) ").trim_start_matches("pub ");
+            l.starts_with("use self::") && l.ends_with("};") && kid_names.iter().any(|n| l.starts_with(&format!("use self::{n}::{{")))
+        };
+        let lines: Vec<&str> = t.lines().collect();
+        let mut keep = vec![true; lines.len()];
+        for (i, l) in lines.iter().enumerate() {
+            if is_reexport(l) {
+                keep[i] = false;
+                let mut j = i;
+                while j > 0 && (lines[j - 1].starts_with("#[allow(unused_imports)]") || lines[j - 1].starts_with("#[cfg")) {
+                    j -= 1;
+                    keep[j] = false;
+                }
+            }
+        }
+        lines.iter().zip(keep).filter(|(_, k)| *k).map(|(l, _)| *l).collect::<Vec<_>>().join("\n")
+    };
+    let strip_paths = |t: String| -> String {
+        let t = drop_reexports(t);
+        if rel != "lib.rs" {
+            return t;
+        }
+        let mut out = t;
+        for n in &kid_names {
+            let pat = format!("{n}::");
+            let mut res = String::with_capacity(out.len());
+            let mut rest = out.as_str();
+            while let Some(i) = rest.find(&pat) {
+                let before_ok = !rest[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':');
+                let after_ok = rest[i + pat.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+                res.push_str(&rest[..i]);
+                if !(before_ok && after_ok) {
+                    res.push_str(&pat);
+                }
+                rest = &rest[i + pat.len()..];
+            }
+            res.push_str(rest);
+            out = res;
+        }
+        out
+    };
+    let text = files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let t = std::fs::read_to_string(f).unwrap().replace("\r\n", "\n");
+            if i == last {
+                strip_paths(t)
+            } else {
+                un_split(t)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     let leaked: &'static str = Box::leak(text.into_boxed_str());
     cache.lock().unwrap().insert(rel.to_string(), leaked);
     leaked

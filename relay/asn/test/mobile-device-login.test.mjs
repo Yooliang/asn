@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LOGIN_TEXT, VENDORS, VENDOR_HOSTS, fetchView, requestView, safeLoginUrl, secondsLeft } from '../ui/lib/mobile-device-login.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -104,7 +105,7 @@ test('守門（手機 Rust）：取回時驗章只用手機本機記住的電腦
   assert.match(req, /already[\s\S]*return Ok/, 'already 時不留私鑰')
   assert.ok(req.indexOf('confirmed_at.is_some()') > 0 && req.indexOf('"state": "untrusted"') > 0, '發出請求前先查那台電腦確認過指紋')
   assert.ok(req.indexOf('confirmed_at.is_some()') < req.indexOf('new_request('), '先查再建請求（未確認的不產私鑰、不送出）')
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]'), lib.indexOf('let builder = builder\n        .setup'))
   assert.ok(phone.includes('account::setup_device_request') && phone.includes('account::setup_device_fetch') && phone.includes('account::setup_device_cancel'), '手機的指令清單要有')
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))

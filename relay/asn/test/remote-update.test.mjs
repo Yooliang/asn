@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mineFromStatus, remoteUpdateView } from '../ui/lib/remote-update.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -59,7 +60,7 @@ test('接線：「更新」鈕在「有新版」旁、點擊不展開分組、�
 })
 
 test('Rust 端：命令登錄、回報迴圈取走旗標後走內建更新器、結果回報；不經 AI', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /account::update_remote_request, account::update_remote_status/)
   assert.match(lib, /r4\.take_update_request\(\)/)
   assert.match(lib, /updater::run_remote\(&h\)/)

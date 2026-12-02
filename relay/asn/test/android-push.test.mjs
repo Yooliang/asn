@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -126,7 +127,7 @@ test('清單：服務不對外、頻道與小圖示預設值、備份全排除�
 })
 
 test('Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', () => {
-  const rs = read('src-tauri', 'src', 'android.rs'), lib = read('src-tauri', 'src', 'lib.rs'), rl = read('src-tauri', 'src', 'relay.rs')
+  const rs = read('src-tauri', 'src', 'android.rs'), lib = srcModule('lib.rs'), rl = read('src-tauri', 'src', 'relay.rs')
   assert.match(rs, /pub async fn android_push_register[\s\S]*?push_register\(&token\)/)
   assert.match(rs, /pub async fn android_push_unregister[\s\S]*?push_unregister\(\)/)
   const cut = lib.indexOf('手機只開放單欄名單與對話需要的指令')

@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SysAlertBar, SYS_ALERT_TEXT, createSysAlertWatch } from '../ui/lib/sys-alert-bar.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
@@ -96,7 +97,7 @@ test('接線：list.js 的計時器與重試走 bridgeApi；登入提醒與名�
 })
 
 test('接線：Rust 端有指令、已註冊（既有那段連續字串沒被切斷）、Status 帶兩個欄位、橋有送系統告警狀態', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /fn bridge_retry_sys_alert\(m: State<'_, bridge::Manager>\)/)
   assert.match(lib, /bridge_set_term_server, bridge_retry_term_fetch, startup_info, bridge_retry_roster, bridge_retry_sys_alert,/)
   const mod = read('src-tauri/src/bridge/mod.rs')
