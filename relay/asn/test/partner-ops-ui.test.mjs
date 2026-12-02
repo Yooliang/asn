@@ -6,7 +6,7 @@ import { loadOpsContext, opDialogText, runPartnerOp } from '../ui/lib/partner-op
 import { sameFriend, wakeButtonView } from '../ui/lib/actionbar.mjs'
 import { REASON, initialOpsCtx, loginBlock, menuItems } from '../ui/lib/partner-ops.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\x'] }
@@ -98,10 +98,10 @@ test('接手的對話框：講明先關掉終端機那個 grok、兩邊同時用
 })
 
 test('接手：桌面與手機對話框都用 dialogEngine 選文字、都有勾選確認的欄位', () => {
-  for (const f of ['ui/lib/partner-ops-ui.mjs', 'ui/m.js']) assert.match(read(f), /dialogEngine\(/, f)
+  for (const f of ['ui/lib/partner-ops-ui.mjs', 'ui/m.js']) assert.match(jsSource(f), /dialogEngine\(/, f)
   assert.match(read('ui/lib/partner-ops-ui.mjs'), /v-model="form\.ack"/)
   assert.match(read('ui/m.html'), /v-model="ops\.ack"/)
-  assert.match(read('ui/m.js'), /ack: ops\.ack/)
+  assert.match(jsSource('ui/m.js'), /ack: ops\.ack/)
 })
 
 test('喚醒按鈕：只有離線的 AI 夥伴才顯示；條件與右鍵選單同一套，不能按就反灰並寫原因', () => {
@@ -189,7 +189,7 @@ test('三個畫面都用「未知」當初始值，不再寫死 signedIn:false',
     assert.ok(t.includes('initialOpsCtx()'), f)
     assert.ok(!/signedIn:\s*false/.test(t), `${f} 不可把初始登入狀態寫成 false`)
   }
-  const m = read('ui/m.js')
+  const m = jsSource('ui/m.js')
   assert.ok(m.includes('acctSigned()') && !/signedIn:\s*acct\.value\.signed_in/.test(m), '手機版要區分「還沒查到」')
   assert.ok(!/props\.friend [!=]== f/.test(read('ui/lib/actionbar.mjs')), '查詢回來要比夥伴 ID，不能比物件')
 })

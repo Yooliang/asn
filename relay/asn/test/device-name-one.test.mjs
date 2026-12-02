@@ -13,7 +13,7 @@ import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
 import { launchDeviceRows } from '../ui/lib/partner-launch-ui.mjs'
 import { pageTabs } from '../ui/lib/dims.mjs'
 import { alignDeviceName, alignNote, followSelfRename, renameCommandOf, renameDevice } from '../ui/lib/device-rename.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n')
@@ -73,23 +73,23 @@ function cloudless() { return friends.map(f => ({ ...f, device: '' })) }
 
 test('#1803 守門：電腦版與手機版讀設備名字都走 deviceNameOf，不准各寫一份借夥伴列的寫法', () => {
   for (const f of ['ui/lib/device-tree.mjs', 'ui/lib/partner-launch-ui.mjs', 'ui/lib/dims.mjs', 'ui/lib/tabs.mjs', 'ui/lib/mobile-launch.mjs', 'ui/lib/account-roster.mjs', 'ui/list.js', 'ui/m.js']) {
-    assert.match(read(f), /\bdeviceNameOf\b/, `${f} 要用 deviceNameOf 讀設備名`)
+    assert.match(jsSource(f), /\bdeviceNameOf\b/, `${f} 要用 deviceNameOf 讀設備名`)
   }
   // 這幾個地方不得再自己從夥伴列借名字（f.device || …／find(... f.device)?.device）
   for (const f of ['ui/lib/device-tree.mjs', 'ui/lib/dims.mjs', 'ui/lib/tabs.mjs', 'ui/lib/mobile-launch.mjs', 'ui/lib/account-roster.mjs', 'ui/list.js', 'ui/m.js']) {
-    const s = read(f)
+    const s = jsSource(f)
     assert.doesNotMatch(s, /find\(f => f\.node === [^)]*&& f\.device\)\?\.device/, `${f} 不能自己借夥伴列的名字`)
     assert.doesNotMatch(s, /f\.device \|\| (UNNAMED_DEVICE|'未命名設備')/, `${f} 不能自己借夥伴列的名字`)
   }
   assert.match(read('ui/lib/core.mjs'), /nodeNames = nodeNamesOf\(members\)/)
   assert.match(read('ui/lib/core.mjs'), /nodeNames: \{ \.\.\.this\.nodeNames \}/, '快照要帶 nodeNames，畫面才讀得到')
-  for (const f of ['ui/list.js', 'ui/m.js']) assert.match(read(f), /nodeNames\.value = s\.nodeNames/, `${f} 同步時要收 nodeNames`)
+  for (const f of ['ui/list.js', 'ui/m.js']) assert.match(jsSource(f), /nodeNames\.value = s\.nodeNames/, `${f} 同步時要收 nodeNames`)
 })
 
 test('#1803 守門：全 repo 只有設備頁一個改名入口（ui 沒有 set_window_name、個人頁沒有可編輯的設備名欄位）', () => {
   const files = [...uiFiles('ui'), ...fs.readdirSync(path.join(root, 'scripts')).map(f => path.join('scripts', f))].filter(f => /\.(m?js|html)$/.test(f))
   for (const f of files) assert.doesNotMatch(read(f), /set_window_name/, `${f} 不能再叫 set_window_name`)
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   assert.doesNotMatch(html, /v-model="me\.nick"/, '手機個人頁不能再有設備名稱輸入欄')
   assert.doesNotMatch(js, /commitNick/, '手機個人頁的改名函式要拿掉')
   assert.doesNotMatch(html, /到設備頁改名|goDeviceRename|selfDevName/, '個人頁沒有設備名稱那一列，也沒有帶去設備頁的連結（#1855）')
@@ -254,9 +254,9 @@ test('#1803 首次引導連不上或沒簽章時不卡住：名字先存本機�
   assert.equal(await syncPendingDeviceName(async () => { throw 'x' }, mkStore({}), { info, core, me }, { node: 'P' }), null, '沒有待補的就什麼都不做')
   // 接線：兩個引導頁都走這條、卡片會顯示說明
   assert.match(read('ui/onboard.js'), /setDeviceNameOnboard\(invoke, flag,/)
-  assert.match(read('ui/m.js'), /setDeviceNameOnboard\(invoke, store\(ONBOARD_STORE\)/)
+  assert.match(jsSource('ui/m.js'), /setDeviceNameOnboard\(invoke, store\(ONBOARD_STORE\)/)
   assert.match(read('ui/lib/onboard-card.mjs'), /r\.deferred === true && r\.note/)
-  for (const f of ['ui/list.js', 'ui/m.js']) assert.match(read(f), /syncPendingDeviceName\(invoke, store\(ONBOARD_STORE\)/, `${f} 啟動時補送`)
+  for (const f of ['ui/list.js', 'ui/m.js']) assert.match(jsSource(f), /syncPendingDeviceName\(invoke, store\(ONBOARD_STORE\)/, `${f} 啟動時補送`)
 })
 
 test('#1840 改名錯誤照代號分類：每一類代號對到該有的行為，文字改了也不會分錯', async () => {
@@ -349,5 +349,5 @@ test('#1839 首次引導存的待送名字，不能蓋掉之後在設備頁改�
   // 接線：電腦設備頁與手機設備頁都走會清待送的入口，引導把基準名字存下來
   assert.match(read('ui/list.js'), /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\)/)
   assert.match(read('ui/lib/mobile-known-peers.mjs'), /renameDeviceFromPage\(invoke, pendingStore \?\? tauriStore\(ONBOARD_STORE\)/)
-  for (const f of ['ui/m.js', 'ui/onboard.js']) assert.match(read(f), /base: info\.window_name/, `${f} 引導存基準名字`)
+  for (const f of ['ui/m.js', 'ui/onboard.js']) assert.match(jsSource(f), /base: info\.window_name/, `${f} 引導存基準名字`)
 })

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRoomHub } from '../ui/lib/room-hub.mjs'
 import { createGroupApi } from '../ui/lib/groups.mjs'
-import { ROOM_BACK_MAX, ROOM_KEEP, mergeRoomLog, roomPseudoFriend } from '../ui/lib/mobile-rooms.mjs'
+import { ROOM_BACK_MAX, ROOM_KEEP, mergeRoomLog, roomPseudoFriend } from '../ui/lib/mobile-rooms.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const me = { key: '~u:u1', label: '我', member_kind: 'human', mine: true }
 const LAST = 3931
@@ -93,5 +93,5 @@ test('群組的假夥伴帶最新序號（判斷 #N 用）；三個頁面都把 
   assert.match(rd('list.js'), /hub\.loadBack\(roomIdOf\(id\), seq\)/)
   assert.match(rd('list.js'), /c\.op === 'older'\) \{ const r = await loadOlder\(c\.id, Number\.isInteger\(c\.toSeq\)/)
   assert.match(rd('chat.js'), /op: 'older', id: fid, \.\.\.\(Number\.isInteger\(opts\?\.toSeq\)/)
-  assert.match(rd('m.js'), /isRoomChat\(id\) && Number\.isInteger\(opts\?\.toSeq\) \? hub\.loadBack\(roomIdOf\(id\), opts\.toSeq\)/)
+  assert.match(jsSource('ui/m.js'), /isRoomChat\(id\) && Number\.isInteger\(opts\?\.toSeq\) \? hub\.loadBack\(roomIdOf\(id\), opts\.toSeq\)/)
 })

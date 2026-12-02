@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_DENIED, DICT_MAX_MS } from '../ui/lib/mobile-dictation.mjs'
+import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_DENIED, DICT_MAX_MS } from '../ui/lib/mobile-dictation.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (...p) => fs.readFileSync(path.join(here, '..', ...p), 'utf8')
@@ -137,7 +137,7 @@ test('守門：不自動送出（模組與畫面的語音輸入都沒有寄信�
   assert.match(pane, /v-if="showDictBtn"[^>]*aria-label="語音輸入"/, '中文標籤')
   assert.match(pane, /const showDictBtn = computed\(\(\) => !!dict\)/)
   assert.match(read('ui', 'mobile.css'), /\.m-chat \.tool\.icon\.dict\{min-width:44px/, '至少 44px（高度沿用 .tool.icon 的 44px）')
-  assert.match(read('ui', 'm.js'), /const dictApi = canDictate\(bridge\?\.call\) \?/, '沒有語音辨識服務不給 dictApi')
+  assert.match(jsSource('ui/m.js'), /const dictApi = canDictate\(bridge\?\.call\) \?/, '沒有語音辨識服務不給 dictApi')
   assert.match(read('ui', 'm.html'), /<chat-pane[^>]*:dict-api="dictApi"/)
   for (const f of ['list.html', 'chat.html']) assert.doesNotMatch(read('ui', f), /dict-api/, `${f} 是電腦版，不用`)
   const manifest = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')

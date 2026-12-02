@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { pinnedRecentOrder, rosterShownGroups, sortFriends } from '../ui/lib/search.mjs'
-import { rosterGroups } from '../ui/lib/mobile.mjs'
+import { rosterGroups } from '../ui/lib/mobile.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const D = 86_400_000, NOW = Date.UTC(2026, 10, 18)
@@ -46,6 +46,6 @@ test('電腦版：分組依活躍度／廠商時，組內都是釘選在前、�
 
 test('接線：電腦版與手機都把釘選狀態交給名單排序', () => {
   assert.match(read('../ui/list.js'), /query: query\.value, plainText: plain, pins: chatPins\.value \}/)
-  assert.match(read('../ui/m.js'), /plainText: plain, pins: prefs\.chatPins \}/)
+  assert.match(jsSource('ui/m.js'), /plainText: plain, pins: prefs\.chatPins \}/)
   assert.match(read('../ui/lib/mobile.mjs'), /pinnedRecentOrder\(pins\)/)
 })

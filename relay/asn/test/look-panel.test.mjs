@@ -15,7 +15,7 @@ import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../ui/shells/platform-attrs.mjs'
 import { mountComponent } from './helpers/render.mjs'
-import { COLS, colOf, parsePlatform, parseList } from './settings-list-check.mjs'
+import { COLS, colOf, parsePlatform, parseList } from './settings-list-check.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const DOC = read('../../../docs/設定值清單.md')
@@ -126,7 +126,7 @@ test('外觀本身（skin）每個平台都有，不需要能力；「外觀」�
 
 test('兩個殼都把 LOOK_CUSTOM 的值傳給 lookItems（不寫死、不看 caps）', () => {
   assert.match(read('../ui/lib/settings-panel.mjs'), /lookItems\(capsDesktop, LOOK_CUSTOM\.desktop\)/)
-  assert.match(read('../ui/m.js'), /lookItems\(capsAndroid, LOOK_CUSTOM\.mobile\)/)
+  assert.match(jsSource('ui/m.js'), /lookItems\(capsAndroid, LOOK_CUSTOM\.mobile\)/)
 })
 
 // ---- 手機固定的三個值 ----
@@ -143,7 +143,7 @@ test('手機固定的三個值：清單 dpMode、toolbar、bubble 的手機欄�
     assert.match(t, /:dp-mode="fixedLook\.dpMode"/); assert.match(t, /:bubble="fixedLook\.bubble"/); assert.match(t, /:toolbar="fixedLook\.toolbar"/)
     assert.doesNotMatch(t, /\sdp-mode="|\sbubble="|\stoolbar="/, '不再寫死')
   }
-  assert.match(read('../ui/m.js'), /fixedLook = MOBILE_FIXED_LOOK/)
+  assert.match(jsSource('ui/m.js'), /fixedLook = MOBILE_FIXED_LOOK/)
   // 固定值本來就是 LINE 外觀下的有效值（頭像在旁、底色自動）；手機的 look 跟 effectiveLook 的結果同一組
   assert.deepEqual([effectiveLook('line', {}).dpMode, effectiveLook('line', {}).bubble], [MOBILE_FIXED_LOOK.dpMode, MOBILE_FIXED_LOOK.bubble])
 })
@@ -203,11 +203,11 @@ test('版面接線：電腦殼真的掛載，「外觀」畫成 split（is-split
 const MOBILE_TAG = read('../ui/m.html').match(/<asn-look-panel\s[^>]*>/)?.[0]
 
 test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；用殼裡同一份接線真的掛載，畫出 is-stack；選外觀寫 prefs.skin', async () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.ok(MOBILE_TAG, 'm.html 找不到 asn-look-panel')
   assert.match(MOBILE_TAG, /\s:layout="lookLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
   assert.equal(/\blookLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 lookLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\/shells\/platform-attrs\.mjs'/)
+  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.?\/shells\/platform-attrs\.mjs'/)
   assert.match(js, /app\.component\('AsnLookPanel', AsnLookPanel\)/)
   const setSkinSrc = /setSkin = (k => \{[^\n]*?\})(?:,|\n)/.exec(js)?.[1]
   assert.ok(setSkinSrc, 'm.js 找不到 setSkin')

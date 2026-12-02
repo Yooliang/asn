@@ -17,7 +17,7 @@ import { groupItems } from '../ui/lib/dims.mjs'
 import { groupByDevice } from '../ui/lib/roster.mjs'
 import { nodeLabelOf } from '../ui/lib/account-roster.mjs'
 import { launchDevices } from '../ui/lib/mobile-launch.mjs'
-import { deviceIdentity, nodeTail, unnamedClue, IDENTITY_TEXT } from '../ui/lib/device-identity.mjs'
+import { deviceIdentity, nodeTail, unnamedClue, IDENTITY_TEXT } from '../ui/lib/device-identity.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-19T12:00:00+08:00')
@@ -103,12 +103,12 @@ test('#1829 在線的設備不能移除：按鈕變灰並說明原因（本機�
 test('#1829 名字空白時，改名框預設是空的，不把「未命名設備」「這台電腦」塞進去', () => {
   assert.match(read('../ui/lib/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.named \? curDev\.value\.label : ''/)
   assert.doesNotMatch(read('../ui/lib/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.label \?\? ''/)
-  assert.match(read('../ui/m.js'), /text: d\.named \? \(d\.label \?\? ''\) : ''/)
-  assert.doesNotMatch(read('../ui/m.js'), /text: d\.label \?\? ''/)
+  assert.match(jsSource('ui/m.js'), /text: d\.named \? \(d\.label \?\? ''\) : ''/)
+  assert.doesNotMatch(jsSource('ui/m.js'), /text: d\.label \?\? ''/)
 })
 
 test('#1829 手機與電腦共用同一份：元件、文字、資料都從 device-identity／同一條資料路徑來', () => {
-  const m = read('../ui/m.html'), mjs = read('../ui/m.js'), list = read('../ui/list.js')
+  const m = read('../ui/m.html'), mjs = jsSource('ui/m.js'), list = read('../ui/list.js')
   // 辨認區（device-identity）兩邊都由共用的 AsnDeviceDetail 畫（#1763 C7b-1）：電腦、手機兩個版面各一處，同一個元件、同一份 dev.identity
   const detail = read('../ui/parts/device-detail.mjs')
   assert.equal((detail.match(/<device-identity :identity="dev\.identity"/g) ?? []).length, 2, '電腦、手機兩個版面都用辨認區元件')
@@ -147,7 +147,7 @@ test('#1829 「顯示回名單」電腦和手機同一個條件（只看已隱�
     assert.equal(desk, want, `電腦：${name}`)
     assert.equal(phone, want, `手機：${name}`)
   }
-  assert.match(read('../ui/m.js'), /const acctCanShowBack = computed\(\(\) => canShowBackRow\(acctCur\.value\)\)/)
+  assert.match(jsSource('ui/m.js'), /const acctCanShowBack = computed\(\(\) => canShowBackRow\(acctCur\.value\)\)/)
   assert.match(read('../ui/parts/device-detail.mjs'), /v-if="curCanShowBack && !askRemove"/)   // 電腦版在元件裡（#1763 C7b-1），和手機版同一個 canShowBackRow
   assert.match(read('../ui/parts/device-detail.mjs'), /const curCanShowBack = computed\(\(\) => canShowBackRow\(props\.dev\)\)/)
 })

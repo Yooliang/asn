@@ -11,7 +11,7 @@ import { CloudInvitePanel, COPY_NOTE, INVITE_NOTE, rowsFromList } from '../ui/li
 import { CLOUD_TEXT, createMobileCloud } from '../ui/lib/mobile-cloud.mjs'
 import { makeHost, setHost, host as originalHost } from '../ui/lib/host.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../ui/shells/platform-attrs.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FAKE_KEY = 'TEST-KEY-0000'
@@ -52,7 +52,7 @@ const TAG = read('../ui/m.html').match(/<asn-cloud-panel\s[^>]*>/)?.[0]
 async function phoneShell(opts) {
   const be = fakeBackend(opts)
   const written = []
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.equal(/\bcloudLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 cloudLayout 要取自 ATTRS_ANDROID')
   let held = () => 'unset'   // 殼的狀態裡還留著的金鑰物件（手機：createMobileCloud 的 state.created）
   const Host = {

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PI_MODEL_REMOTE_NOTE, piModelChoices, piModelWire } from '../ui/lib/partner-ops.mjs'
-import { cleanPiModels } from '../ui/lib/pi-models.mjs'
+import { cleanPiModels } from '../ui/lib/pi-models.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const MODELS = [
   { provider: 'minimax', model: 'MiniMax-M2.7' }, { provider: 'minimax', model: 'MiniMax-M3.1-Flash' },
@@ -33,7 +33,7 @@ test('接線：電腦版只有本機的 pi 視窗才查清單；選單外的不�
 })
 
 test('第 2 步：手機與別台電腦用那台啟動設定摘要的 pi_models 給下拉選單；沒有就退回輸入框', () => {
-  const m = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+  const m = jsSource('ui/m.js')
   assert.match(m, /piModelChoices\(cleanPiModels\(lchData\.machines\?\.\[f\.node\]\?\.launcher\?\.pi_models\), f\.model\)/)
   assert.match(m, /PI_MODEL_PICK_ERR/, '選單外的不送')
   const html = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')

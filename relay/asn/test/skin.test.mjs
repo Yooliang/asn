@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from './skin-css.mjs'
-import { DEFAULT_SKIN, SKINS, SKIN_KEY, SKIN_LABEL, applySkin, initSkin, normalizeSkin } from '../ui/lib/skin.mjs'
+import { DEFAULT_SKIN, SKINS, SKIN_KEY, SKIN_LABEL, applySkin, initSkin, normalizeSkin } from '../ui/lib/skin.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const fakeDoc = () => ({ documentElement: { dataset: {} } })
@@ -59,7 +59,7 @@ test('樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern
 })
 
 test('設定接線：電腦「設定 → 外觀」最上面二選一、存在 me 存檔、選了馬上套用；手機「設定」多一類「外觀」，存在 mobilePrefs', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), list = read('ui/list.js'), m = read('ui/m.js'), mh = read('ui/m.html')
+  const panel = read('ui/lib/settings-panel.mjs'), list = read('ui/list.js'), m = jsSource('ui/m.js'), mh = read('ui/m.html')
   // 外觀頁搬進共用元件 AsnLookPanel（#1763 C3）：原本比對原始碼的兩行，改成殼接線（外觀頁用元件、選外觀送 act('skin', k)）加真的掛載（外觀三選一在最上面、選了送 skin）
   assert.match(panel, /<template v-if="catKey === 'look'">\n\s*<!--[^\n]*-->\n\s*<asn-look-panel [^>]*@skin="k => act\('skin', k\)"/, '外觀選項在外觀分類的最上面')
   assert.match(read('ui/parts/look-panel.mjs'), /<asn-skin-picker v-if="hasSkin"[^\n]*\n\s*<label v-for="o in shown"/, '元件裡外觀三選一排在其他選單之前')

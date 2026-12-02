@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createReportPrefetch, isFailedReport, REPORT_PREFETCH_GAP_MS, REPORT_PREFETCH_MAX, acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
+import { createReportPrefetch, isFailedReport, REPORT_PREFETCH_GAP_MS, REPORT_PREFETCH_MAX, acctDeviceTree } from '../ui/lib/mobile-acct.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
@@ -57,7 +57,7 @@ test('讀到之後 Aegis／日本VM 標「雲端」；沒讀到（或讀失敗�
 })
 
 test('守門：手機進設備頁時呼叫預讀（只在 openAcctNow，一次），預讀結果不蓋掉已經讀到的', () => {
-  const src = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const src = jsSource('ui/m.js').replace(/\r\n/g, '\n')
   const open = src.slice(src.indexOf('async function openAcctNow('), src.indexOf('function openAcctDevice('))
   assert.equal(open.split('void prefetchReports()').length - 1, 1)
   assert.equal(src.split('prefetchReports()').length - 1, 2, '定義一次、呼叫一次')

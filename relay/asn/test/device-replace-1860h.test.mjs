@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { REPLACE_TEXT, createReplaceFlow, lastSeenText, newReplaceState, replaceCardsView, replaceDoneNote, syncAfterReplace } from '../ui/lib/device-replace.mjs'
 import { createDeviceSync } from '../ui/lib/device-sync.mjs'
 import { NOTICE_CAT_LABEL, noticeCategory, noticeGoOf, noticeGoRows, noticeRows } from '../ui/lib/notice.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const src = f => fs.readFileSync(path.join(UI, f), 'utf8')
@@ -250,7 +250,7 @@ test('#1860H flush：沒有待推送直接放行；推送被後台冷卻擋下�
 })
 
 test('#1860H 接線：兩邊的取代流程都帶 beforeReplace: devSync.flush()', () => {
-  for (const f of ['list.js', 'm.js']) assert.match(src(f), /beforeReplace:\s*\(\)\s*=>\s*devSync\.flush\(\)/, f)
+  for (const f of ['list.js', 'm.js']) assert.match(jsSource('ui/' + f), /beforeReplace:\s*\(\)\s*=>\s*devSync\.flush\(\)/, f)
 })
 
 // ---- 通知 ----
@@ -263,7 +263,7 @@ test('#1860H 手機通知去處：按鈕掛在每一則新設備通知上，後�
   assert.deepEqual(rows.map(r => [r.key, r.go.label, r.title]), [['nd', '查看設備', '有一台新的電腦連上了']])
   assert.deepEqual(noticeGoRows([log[1]]), [])
   assert.equal(noticeGoRows([...log, { ...log[0], t: 3, id: 'nd2' }, { ...log[0], t: 4, id: 'nd3' }, { ...log[0], t: 5, id: 'nd4' }]).length, 3, '最多 3 則')
-  const m = src('m.html'); assert.match(m, /v-for="r in noticeGos"/); assert.match(src('m.js'), /noticeGoRows\(noticeLog\.value\)/)
+  const m = src('m.html'); assert.match(m, /v-for="r in noticeGos"/); assert.match(jsSource('ui/m.js'), /noticeGoRows\(noticeLog\.value\)/)
 })
 test('#1860H 通知 notice:new_device：歸「安全」、帶「查看設備」去處；其他通知沒有去處', () => {
   assert.equal(noticeCategory('notice:new_device'), 'security')
@@ -277,8 +277,8 @@ test('#1860H 通知 notice:new_device：歸「安全」、帶「查看設備」�
 // ---- 接線守門（電腦、手機兩邊都用同一份流程） ----
 test('#1860H 接線：list.js 與 m.js 都用同一個 createReplaceFlow／syncAfterReplace／出口，畫面接上卡片與通知去處', () => {
   for (const f of ['list.js', 'm.js']) {
-    const s = src(f)
-    assert.match(s, /from '\.\/lib\/device-replace\.mjs'/, f)
+    const s = jsSource('ui/' + f)
+    assert.match(s, /from '\.\.?\/lib\/device-replace\.mjs'/, f)
     assert.match(s, /createReplaceFlow\(\{/, f); assert.match(s, /syncAfterReplace\(\{[^}]*devSync/, f + ' 取代後併入後台的設定')
     assert.match(s, /deviceReplaceApi/, f); assert.match(s, /replaceFlow\.load\(\)/, f); assert.match(s, /goNotice/, f)
     assert.doesNotMatch(s.replace(/\/\/.*$/gm, ''), /invoke\('relay_device_replace/, f + ' 要走出口')

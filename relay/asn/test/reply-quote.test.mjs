@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { QUOTE_PREFIX, composeReply, excerptOf, findQuoted, quoteLine, replyTarget, splitQuote } from '../ui/lib/reply-quote.mjs'
 import { roomLog } from '../ui/lib/mobile-rooms.mjs'
-import { createRoomHub } from '../ui/lib/room-hub.mjs'
+import { createRoomHub } from '../ui/lib/room-hub.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
@@ -138,7 +138,7 @@ test('樣式：回覆鈕平時淡、滑過或觸控裝置才明顯；引用列�
 })
 
 test('三個送出入口都把引用序號接到群組發言：電腦版分頁、電腦版分開視窗、手機', () => {
-  const list = read('ui', 'list.js'), chat = read('ui', 'chat.js'), mobile = read('ui', 'm.js')
+  const list = read('ui', 'list.js'), chat = read('ui', 'chat.js'), mobile = jsSource('ui/m.js')
   assert.match(list, /hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
   assert.match(list, /hub\.post\(roomIdOf\(c\.id\), c\.text, \{ replySeq: c\.replySeq \}\)/)
   assert.match(chat, /send: \(text, opts\) => emit\('asn:cmd', \{ op: 'send', id, text, voice: opts\?\.voice === true, replySeq: opts\?\.replySeq \}\)/)

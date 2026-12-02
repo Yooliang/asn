@@ -115,7 +115,7 @@ test('拖曳→存檔順序：拖 B 到 A 前面；拖到本機上＝排第一�
 // ---------- 電腦版設定頁 ----------
 const vend = (key, label, accounts) => ({ key, label, account: '', reported: accounts.length > 0, extra: '', accounts, switchable: false, switchHint: '' })
 import { withIdentity } from './helpers/with-identity.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 const dev = (key, label, o = {}) => withIdentity({ key, label, self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [vend('claude', 'Claude', [{ email: `${key}@b.c`, plan: 'pro', current: true }])], ...o })
 const ACCT = { list: [{ email: 'a@b.c', plan: 'Max', current: true, saved: true }], current: { email: 'a@b.c', plan: 'Max', current: true, saved: true }, codexLine: '', busy: false, confirmDel: '', msg: '', trustOwn: false, autoAdd: true, autoNote: '', mod: '', remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const devs = () => [
@@ -296,7 +296,7 @@ test('手機列表：每列右邊直接一顆「詳情」（不展開、沒有�
 })
 
 test('手機細部頁：標題列返回鍵先回列表（頁內不再另放「‹ 返回」，#374）；從夥伴列表「選項」進來直接開那一台', () => {
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
   assert.doesNotMatch(pane, /class="m-dv-back"/, '只留標題列那一個返回')
   assert.match(pane, /<button class="m-icon-btn" type="button" aria-label="返回" @click="back">/)
@@ -308,7 +308,7 @@ test('手機細部頁：標題列返回鍵先回列表（頁內不再另放「�
 })
 
 test('手機被隱藏設備：細部頁兩個動作；永久移除走獨立的確認畫面（rm）；確認字與電腦版相同；恢復', () => {
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
   // 顯示回來／永久移除兩顆搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：條件與順序照舊（顯示回來在前、移除在後），殼接到原本的 acctShowBack／acctAskRemove
   const detailStack = read('ui/parts/device-detail.mjs'); const stackPart = detailStack.slice(detailStack.indexOf('<section class="m-dv-node"'))
@@ -330,7 +330,7 @@ test('手機被隱藏設備：細部頁兩個動作；永久移除走獨立的�
 })
 
 test('手機自動解除與存檔：活過來就解除、舊存檔相容、被移除的設備不再有「選項」入口', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /pruneRemoved\(devPrefs\.deviceRemoved, friends\.value, \{ selfNode: info\.node \}\)/)
   assert.match(js, /reactive\(\{ deviceOrder: \[\], deviceShown: \[\], deviceRemoved: \[\], deviceRev: 0, deviceSynced: false \}\)/)
   assert.match(js, /Object\.assign\(devPrefs, deviceFieldsFromSaved\(saved\)\)/)
@@ -341,7 +341,7 @@ test('手機自動解除與存檔：活過來就解除、舊存檔相容、被�
 })
 
 test('安卓編譯：只動 ui 與 JS，沒有新增 Rust 呼叫給手機', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.ok(!/invoke\('(device|dev)_/.test(js))
   assert.deepEqual([...js.matchAll(/invoke\('([a-z_]+)'/g)].map(m => m[1]).filter(n => /remov|restor|device_order/.test(n)), [])
 })

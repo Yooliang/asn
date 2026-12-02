@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AsnToast, TOAST_KINDS, TOAST_MS, UI_KIT, currentResult, dismissResult, pauseResult, resumeResult, showResult, toastAnchorStyle, toastDuration, toastPlace, toastView } from '../ui/lib/ui-kit.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const read = p => fs.readFileSync(path.join(UI, p), 'utf8').replace(/\r\n/g, '\n')
@@ -283,7 +283,7 @@ test('#2425 電腦版位置的接線：訊息區與名單區各有錨點；封�
   assert.match(read('lib/actionbar.mjs'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'chat' \}\)/, '功能列的封存：對話視窗')
   assert.match(read('list.js'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/, '名單的封存：名單區')
   assert.match(read('list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')
-  assert.doesNotMatch(read('m.js'), /\bat: '(?:chat|list)'/, '手機不給 at，維持底部')
+  assert.doesNotMatch(jsSource('ui/m.js'), /\bat: '(?:chat|list)'/, '手機不給 at，維持底部')
   const css = read('kit.css')
   const base = css.split('\n').find(l => /^\.asn-toast\{/.test(l))
   assert.match(base, /bottom:var\(--toast-bottom\)/, '預設在底部（手機）')
@@ -349,7 +349,7 @@ test('#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存�
 })
 
 test('#2425 第 4 處 手機封存結果：onArchived 做完提示，ok／fail 照結果；m.html 不再有 m-archive-note', () => {
-  const src = read('m.js')
+  const src = jsSource('ui/m.js')
   const fn = src.slice(src.indexOf('const onArchived = async r => {'), src.indexOf('const opRunner = createOpRunner'))
   assert.match(fn, /if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', r\.text\)/)
   assert.doesNotMatch(src, /archiveNote/)
@@ -369,7 +369,7 @@ test('#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fa
 })
 
 test('#2425 第 5 處 手機釘選滿與其餘 showToast 呼叫端：全部改走 showResult，種類帶對；本機不再留一套浮動提示', () => {
-  const src = read('m.js')
+  const src = jsSource('ui/m.js')
   assert.match(src, /else showResult\('fail', r\.text\)/, '釘選滿')
   assert.match(src, /if \(cloudSt\.msg\) showResult\('fail', cloudSt\.msg\)/, '離開雲端頁的提示')
   assert.match(src, /showResult\(v\.phase === 'done' \? 'ok' : 'fail', acctResultToast\(v, \{ label, email \}\)\)/, '切換帳號結果：成功 ok、其餘 fail')

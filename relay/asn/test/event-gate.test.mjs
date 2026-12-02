@@ -196,7 +196,7 @@ export const emitSitesOf = (files, file) => {
 // 哪些 lib 檔的 hub 是呼叫端傳進來的：lib 檔 → { 視窗入口檔: 該視窗傳給它的 hub }。原因都寫在這裡；新增訂閱的 lib 檔沒登記就紅，登記了卻沒訂閱也紅（棘輪）
 export const LIB_WIRING = {
   'lib/account-events.mjs': { 'list.js': 'core' },
-  'lib/agent-install.mjs': { 'list.js': 'core' },
+  'lib/agent-install.mjs': { 'list.js': 'core' }, 'm/boot.mjs': { 'm.js': 'core' }, 'm/use-ops-requests.mjs': { 'm.js': 'core' },
   'lib/notice-events.mjs': { 'list.js': 'core', 'm.js': 'core' },
   // chat.js 只經 voice-ui.mjs 借 sttProgressText（純函式），不呼叫 watchUpdateProgress／watchAndroidUpdateProgress
   'lib/progress-events.mjs': { 'list.js': 'core', 'm.js': 'core', 'chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
@@ -256,7 +256,7 @@ export const analyze = (files, wiring = LIB_WIRING) => {
 const dupsOf = (windows) => Object.entries(windows).flatMap(([w, per]) => [...per].filter(([, hubs]) => hubs.size > 1).map(([evt, hubs]) => `${w}:${evt}（${[...hubs].join('、')}）`))
 
 // ---------- 載入真實檔案 ----------
-const uiFiles = [...readDir(''), ...readDir('lib')]
+const uiFiles = [...readDir(''), ...readDir('lib'), ...readDir('m')]
 
 test('掃描範圍不是空的（防假綠）：找得到入口檔、tauri.mjs、事件表與事件中心', () => {
   assert.ok(uiFiles.length > 50, `ui 檔太少（${uiFiles.length}），掃描範圍可能壞了`)

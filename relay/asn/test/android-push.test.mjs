@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -142,7 +142,7 @@ test('Rust：註冊要先有在線回報；手機指令清單有、電腦清單�
 })
 
 test('前端接線：第一次收信之後與回到前景才同步；登出先取消再登出', () => {
-  const js = read('ui', 'm.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /await core\.start\(\); sync\(\); push\?\.sync\(\)/)
   assert.match(js, /void roomsHook\.refresh\?\.\(\); push\?\.sync\(\)/)
   assert.match(js, /await push\?\.logout\(\); await authApi\.logout\(\)/)
@@ -152,7 +152,7 @@ test('前端接線：第一次收信之後與回到前景才同步；登出先�
 })
 
 test('設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', () => {
-  const js = read('ui', 'm.js'), html = read('ui', 'm.html'), mob = read('ui', 'lib', 'mobile.mjs')
+  const js = jsSource('ui/m.js'), html = read('ui', 'm.html'), mob = read('ui', 'lib', 'mobile.mjs')
   assert.match(mob, /DEFAULT_PREFS = \{[^}]*push: true/); assert.match(mob, /push: raw\?\.push !== false/)
   assert.match(js, /enabled: \(\) => prefs\.push !== false/, '關掉就不註冊')
   assert.match(js, /setPush: on => \{ prefs\.push = on === true; if \(on === true\) push\?\.enable\(\); else void push\?\.disable\(\) \}/)

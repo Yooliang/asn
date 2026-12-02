@@ -7,7 +7,7 @@ import { AsnCore } from '../ui/lib/core.mjs'
 import { CALL_MARKER } from '../ui/lib/call-session.mjs'
 import { isVoiceMsg } from '../ui/lib/voice-mark.mjs'
 import { startFakeRelay } from './fake-relay.mjs'
-import { httpTransport, memStore } from './helpers.mjs'
+import { httpTransport, memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const NAME = 'T-ASN'
 const members = [
@@ -56,6 +56,6 @@ test('守門：通話兩條路徑（電腦、手機）都帶 voice 旗標；各�
   assert.match(read('list.js'), /const sendTo = async \(id, text, opts\) => \{ const r = await core\.send\(id, text, opts\)/)
   assert.match(read('list.html'), /\(text, opts\) => sendTo\(t\.id, text, opts\)/)
   assert.match(read('m.html'), /\(text, opts\) => sendTo\(chatFriend\.id, text, opts\)/)
-  assert.match(read('m.js'), /send: async \(text, opts\) => \{ const r = await core\.send\(lastChat\.value, text, opts\)/)
-  assert.match(read('m.js'), /const sendTo = async \(id, text, opts\) =>/)
+  assert.match(jsSource('ui/m.js'), /send: async \(text, opts\) => \{ const r = await core\.send\(lastChat\.value, text, opts\)/)
+  assert.match(jsSource('ui/m.js'), /const sendTo = async \(id, text, opts\) =>/)
 })

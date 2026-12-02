@@ -6,7 +6,7 @@ import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { ONBOARD_STORE, checkName, hasAccountName, markOnboarded, onboardSteps, planOnboarding, stepLabel } from '../ui/lib/onboard.mjs'
 import { OnboardCard } from '../ui/lib/onboard-card.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const memFlag = init => { let v = init; return { load: async () => v, save: async d => { v = d }, patch: async f => { const d = { ...(v ?? {}) }; for (const [k, x] of Object.entries(f)) { if (x === null) delete d[k]; else d[k] = x } v = d }, get: () => v } }
@@ -95,7 +95,7 @@ test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面�
   assert.ok(fs.existsSync(new URL('../ui/onboard.html', import.meta.url)))
   const ob = read('ui/onboard.js')
   assert.ok(ob.includes("location.replace('list.html')") && ob.includes('markOnboarded') && ob.includes('setDeviceNameOnboard(invoke, flag, { node: info.node, name, base: info.window_name })') && ob.includes('authApi.setAccountName'))
-  const m = read('ui/m.js'), mh = read('ui/m.html')
+  const m = jsSource('ui/m.js'), mh = read('ui/m.html')
   assert.ok(m.includes("screen.value = 'onboard'") && m.includes('planOnboarding('))
   assert.match(mh, /v-else-if="screen === 'onboard'"/)
   assert.match(mh, /<onboard-card /)

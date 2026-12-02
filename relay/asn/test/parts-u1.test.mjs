@@ -9,7 +9,7 @@ import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB, applyPlatformAttrs } from '../ui/shells/platform-attrs.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -242,7 +242,7 @@ test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts
   }
   // 入口只加屬性：list.js、panel.js 設電腦值，m.js 設手機值
   for (const [f, name] of [['list.js', 'ATTRS_DESKTOP'], ['panel.js', 'ATTRS_DESKTOP'], ['m.js', 'ATTRS_ANDROID']]) {
-    assert.match(read(`../ui/${f}`), new RegExp(`applyPlatformAttrs\\(document\\.documentElement, ${name}\\)`), f)
+    assert.match(jsSource(`ui/${f}`), new RegExp(`applyPlatformAttrs\\(document\\.documentElement, ${name}\\)`), f)
   }
 })
 

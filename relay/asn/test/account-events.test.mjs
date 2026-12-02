@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createEventHub } from '../ui/lib/event-hub.mjs'
 import { watchAccountEvents } from '../ui/lib/account-events.mjs'
-import { createReloginWatch, AUTH_LOST_EVENT } from '../ui/lib/relogin-bar.mjs'
+import { createReloginWatch, AUTH_LOST_EVENT } from '../ui/lib/relogin-bar.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -95,7 +95,7 @@ test('每個視窗都收得到 attach-cache-cleared：所有視窗進入檔都�
 })
 
 test('畫面接線：帳號登入類事件不再直接 listen', () => {
-  const list = read('ui/list.js'), m = read('ui/m.js'), relogin = read('ui/lib/relogin-bar.mjs'), tauri = read('ui/lib/tauri.mjs')
+  const list = read('ui/list.js'), m = jsSource('ui/m.js'), relogin = read('ui/lib/relogin-bar.mjs'), tauri = read('ui/lib/tauri.mjs')
   for (const e of ['claude-mod-status', 'claude-account-auto', 'grok-account-auto']) assert.doesNotMatch(list, new RegExp(`listen\\('${e}'`), e)
   assert.doesNotMatch(relogin, /listen\(AUTH_LOST_EVENT/)
   assert.doesNotMatch(tauri, /listen\('attach-cache-cleared'/)

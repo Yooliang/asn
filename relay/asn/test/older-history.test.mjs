@@ -7,7 +7,7 @@ import { AsnCore, VIEW_BASE } from '../ui/lib/core.mjs'
 import { OLDER_PAGE, judgeOlder, olderBeforeIso, olderCursor } from '../ui/lib/history.mjs'
 import { TOP_THRESHOLD, keepScroll, olderNote, rearmed, wantsOlder } from '../ui/lib/scrollback.mjs'
 import { startFakeRelay, U } from './fake-relay.mjs'
-import { httpTransport, memStore } from './helpers.mjs'
+import { httpTransport, memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const NAME = 'T-ASN'
 const FID = 'W/W-政策'
@@ -194,7 +194,7 @@ test('接線（靜態）：三個宿主都不再 slice(-200)、都把 loadOlder 
   for (const f of ['m.html', 'list.html', 'chat.html']) assert.match(read(f), /:load-older="loadOlder"/, f)
   const shape = /relay_chat_history', \{ node, agent: agent \|\| null, partnerId: partnerId \|\| null, before: before \|\| null, limit: limit \|\| null \}/g
   assert.equal((read('lib/tauri.mjs').match(shape) ?? []).length, 2, '出口裡電腦與手機各一份')   // 手機的在 mobileRelayApi（#2106 ⑩）
-  assert.match(read('m.js'), /const transport = mobileRelayApi/)
+  assert.match(jsSource('ui/m.js'), /const transport = mobileRelayApi/)
   const pane = read('lib/chatpane.mjs')
   assert.match(pane, /@scroll\.passive="onScroll"/)
   assert.match(pane, /keepScroll\(keep\.top, keep\.h, el\.scrollHeight\)/)

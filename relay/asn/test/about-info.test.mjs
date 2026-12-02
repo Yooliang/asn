@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { ABOUT_INTRO, ABOUT_ITEMS, ABOUT_LINKS, ABOUT_MAKER, aboutView, isAboutUrl } from '../ui/lib/about-info.mjs'
-import { GUIDE_ENTRY_LABEL } from '../ui/lib/mobile-guides.mjs'
+import { GUIDE_ENTRY_LABEL } from '../ui/lib/mobile-guides.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -30,8 +30,8 @@ test('連結：外部網址只有官網、隱私權政策；版本紀錄與使�
 })
 
 test('電腦、手機都讀同一份（不各寫一次）', () => {
-  const desk = read('../ui/lib/settings-panel.mjs'), deskJs = read('../ui/list.js'), mob = read('../ui/m.js'), mobHtml = read('../ui/m.html')
-  assert.match(desk, /from '\.\/about-info\.mjs'/); assert.match(mob, /from '\.\/lib\/about-info\.mjs'/)
+  const desk = read('../ui/lib/settings-panel.mjs'), deskJs = read('../ui/list.js'), mob = jsSource('ui/m.js'), mobHtml = read('../ui/m.html')
+  assert.match(desk, /from '\.\/about-info\.mjs'/); assert.match(mob, /from '\.\.?\/lib\/about-info\.mjs'/)
   assert.match(deskJs, /isAboutUrl/); assert.match(mob, /isAboutUrl/)
   for (const s of [desk, mob, mobHtml]) assert.ok(!s.includes('Agent Sync Network') && !s.includes('/log`') && !s.includes('web.app/log'), '文字與網址只寫在 about-info.mjs')
   // 連結列改由共用元件 AsnAboutPanel 畫（#1763 C1）：電腦在元件事件上接 act，手機接 openAboutLink；元件依 kind 送出 open-link／open-update／open-guide

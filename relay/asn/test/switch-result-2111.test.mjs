@@ -12,7 +12,7 @@ import { createAccountsUi } from '../ui/lib/claude-accounts.mjs'
 import { accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account-roster.mjs'
 import { runAcctSwitch } from '../ui/lib/mobile-acct.mjs'
 import { SWITCH_RESULT_TEXT, SWITCH_SYNC_MS, createSwitchTracker, switchFailReason, switchResultOf, switchRowKey } from '../ui/lib/switch-result.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const MAIL = 'z@example.test'
@@ -268,8 +268,8 @@ test('#2111 手機：用同一個 tracker 與 runAcctSwitch；成功／失敗句
 })
 
 test('#2111 手機接線與樣板：結果句在被按那列之後、用共用流程、重讀列表；文字只放一份', () => {
-  const js = read('ui/m.js'), html = read('ui/m.html'), css = read('ui/mobile.css'), desk = styleCss()
-  assert.ok(js.includes("from './lib/switch-result.mjs'") && js.includes('createSwitchTracker({ state: acctRowSwitch'))
+  const js = jsSource('ui/m.js'), html = read('ui/m.html'), css = read('ui/mobile.css'), desk = styleCss()
+  assert.ok(js.includes("/lib/switch-result.mjs'") && js.includes('createSwitchTracker({ state: acctRowSwitch'))
   assert.match(js, /reload: async \(\) => \{ await loadRoster\(\); await loadAcct\(b\.node, true\) \}/, '成功後重讀帳號列表與那台的回報')
   assert.ok(js.includes('switchBusyNode(acctRowSwitch'), '切換中的列由共用狀態決定')
   assert.match(html, /<span class="m-dv-devrow"[^>]*>[\s\S]*?<\/span><span :class="\['m-dv-devres', acctRowResult\(v\.key, a, b\.node\)\.phase\]" role="status" v-if="acctRowResult\(v\.key, a, b\.node\)">\{\{ acctRowResult\(v\.key, a, b\.node\)\.text \}\}<\/span><\/template>/, '結果句接在那一列之後（#2557：重新登入改開抽屜，列下方不再接確認與進度）')

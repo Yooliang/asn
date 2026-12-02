@@ -166,7 +166,7 @@ test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt�
 
 test('標題列人數：電腦與手機都顯示同一份 psm（「N 位成員」），離線人數兩邊都走 offlineView', () => {
   assert.equal(roomPseudoFriend({ chatId: 'g1', name: '測試群', count: 3 }).psm, '3 位成員')
-  const bar = read('ui/lib/actionbar.mjs'), m = read('ui/m.html'), mjs = read('ui/m.js')
+  const bar = read('ui/lib/actionbar.mjs'), m = read('ui/m.html'), mjs = jsSource('ui/m.js')
   assert.match(linesWith(bar, /class="mbar-count"/)[0], /\{\{ friend\.psm \}\}/)
   assert.match(linesWith(m, /class="m-plate-count"/)[0], /\{\{ chatFriend\.psm \}\}/)
   assert.match(bar, /offlineView\(props\.names\)/); assert.match(mjs, /offlineView\(chatFriend\.value\.offline\)/)
@@ -208,7 +208,7 @@ test('LINE 外觀：工具列位置「輸入框下方」（.tb-bottom）有作�
 })
 
 // ---- #1785：電腦版 LINE 左欄「通知、設定」靠下，其他外觀與手機不動 ----
-import { TOP_TABS, TOP_TABS_LINE } from '../ui/lib/tabs.mjs'
+import { TOP_TABS, TOP_TABS_LINE } from '../ui/lib/tabs.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('#1785：LINE 左欄順序是 夥伴、對話、通知、設定（DOM 順序＝畫面順序＝焦點順序）；其他外觀仍是 夥伴、對話、設定、通知', () => {
   assert.deepEqual(TOP_TABS_LINE.map(t => t.key), ['partners', 'chats', 'notice', 'settings'])

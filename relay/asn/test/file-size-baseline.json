@@ -63,7 +63,6 @@
     "test/smoke-ui.test.mjs": 517,
     "test/term-view.test.mjs": 502,
     "ui/lib/chatpane.mjs": 1122,
-    "ui/list.js": 2553,
-    "ui/m.js": 1918
+    "ui/list.js": 2553
   }
 }

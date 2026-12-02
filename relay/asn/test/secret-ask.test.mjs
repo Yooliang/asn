@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { normalizeList, nextToAsk, countdownText, secretError, errorText, loginLinkHost, POLL_MS, TEXT } from '../ui/lib/secret-ask.mjs'
 import { viewModel } from '../ui/lib/askpass-dialog.mjs'
 import { secretNav, normalizeNav } from '../ui/lib/mobile.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -62,11 +62,11 @@ test('電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手�
 })
 
 test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', () => {
-  const js = read('../ui/m.js'), html = read('../ui/m.html'), lib = read('../ui/lib/secret-ask.mjs')
+  const js = jsSource('ui/m.js'), html = read('../ui/m.html'), lib = read('../ui/lib/secret-ask.mjs')
   const ex = read('../ui/lib/tauri.mjs')   // 指令名在出口（#2106 ⑩）
   assert.match(ex, /call\('android_secret_pending'\)/); assert.match(ex, /secretReply: \(id, secret\) => call\('android_secret_reply', \{ id, secret \}\)/)
   assert.match(js, /mobileAskApi\.secretPending\(\)/); assert.match(js, /mobileAskApi\.secretReply\(cur\.id, value\)/)
-  const from = js.indexOf('別台電腦／雲端代理要密碼'); const block = js.slice(from, js.indexOf('名單第三行', from))
+  const from = js.indexOf('別台電腦／雲端代理要密碼'); const block = js.slice(from, js.indexOf("core?.hub.on('relay-bell', () => { void checkTermReqs() })", from))
   assert.ok(block.length > 500)
   for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'console.', 'indexedDB', 'cookie', 'location.']) {
     assert.ok(!block.includes(banned) && !lib.includes(banned), `密碼面板不能用「${banned}」`)
@@ -81,7 +81,7 @@ test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸�
 })
 
 test('守門：後台沒有登入時手機不打確認動作（Rust 端驗簽章，畫面也先看 signed_in）', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /async function checkSecrets\(\) \{\s*if \(sec\.busy \|\| sec\.cur \|\| nav\.sheet \|\| !acct\.value\.signed_in/)
 })
 

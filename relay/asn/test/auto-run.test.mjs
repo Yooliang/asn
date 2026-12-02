@@ -8,7 +8,7 @@ import { PI_ONLY_CHANNELS, buildLaunchRequest, launchPiChoice, launchVendorCards
 import { PI_ONLY_VENDORS, piLaunchArgs, piVendorState } from '../ui/lib/pi-models.mjs'
 import { STATE } from '../ui/lib/device-state.mjs'
 import { isBackgroundPartner } from '../ui/lib/partner-ops.mjs'
-import { modelUiRow } from '../ui/lib/partner.mjs'
+import { modelUiRow } from '../ui/lib/partner.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const cat = id => MODEL_CATALOG.find(m => m.id === id)
@@ -133,7 +133,7 @@ test('選了「尚未登入」的廠牌：卡片能選，別台、本機送出�
   assert.deepEqual(localLaunchRequest(la, { name: ' helper ', cwd: 'D:/work' }), { profile: 'claude', name: 'helper', cwd: 'D:/work', display: 'foreground', first_message: '' })
   // 電腦版選卡（pickPartnerModel）只看 m.disabled；手機也是
   assert.match(read('ui/list.js'), /function pickPartnerModel\(m\) \{\s+if \(m\.disabled\) return/)
-  assert.match(read('ui/m.js'), /function pickLaunchVendor\(v\) \{ if \(v\.disabled\) return;/)
+  assert.match(jsSource('ui/m.js'), /function pickLaunchVendor\(v\) \{ if \(v\.disabled\) return;/)
 })
 
 test('別台的廠牌卡：那台沒有的標尚未安裝（反灰）；只能經 pi 的廠牌永遠列出，沒有 pi＝尚未安裝、pi 沒登入這家＝尚未登入', () => {

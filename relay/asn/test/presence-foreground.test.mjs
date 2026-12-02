@@ -4,11 +4,11 @@
 import { srcModule } from './helpers/rs-module.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
+import fs from 'node:fs'; import { jsSource } from './helpers/js-module.mjs'
 
 const rd = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const act = rd('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'MainActivity.kt')
-const m = rd('ui', 'm.js')
+const m = jsSource('ui/m.js')
 const lib = srcModule('lib.rs')
 const relay = srcModule('relay.rs')
 

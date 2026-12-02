@@ -8,7 +8,7 @@ import { MENU_KEYS } from '../ui/lib/partner-ops.mjs'
 import { phoneOpApplies } from '../ui/lib/mobile-ops.mjs'
 import { consoleBlock, canOfferConsole, managePanelItems, partnerMenuItems, wakeButtonView } from '../ui/lib/actionbar.mjs'
 import { canOfferModelSwitch, modelSwitchBlock } from '../ui/lib/model-switch.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const F = (node, agent, o = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
@@ -80,7 +80,7 @@ test('離線的背景工作者、其他引擎不會冒出「喚醒」大按鈕�
 })
 
 test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', () => {
-  const lhtml = read('ui/list.html'), ljs = read('ui/list.js'), mhtml = read('ui/m.html'), mjs = read('ui/m.js')
+  const lhtml = read('ui/list.html'), ljs = read('ui/list.js'), mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js')
   // 電腦版右鍵：每一列都有 aria-disabled 與說明；切換模型與背景／前台切換不再 v-if 隱藏
   assert.match(lhtml, /:aria-disabled="it\.ok \? 'false' : 'true'"[^>]*>[\s\S]*?<small class="menu-why"[^>]*v-if="!it\.ok && buddyWhyOf\(it\.key\)">\{\{ buddyWhyOf\(it\.key\) \}\}<\/small>/)
   assert.match(lhtml, /aria-describedby="buddy-why-console"/)

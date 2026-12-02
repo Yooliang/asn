@@ -14,7 +14,7 @@ import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../ui/shells/platform-attrs.mjs'
 import { mountComponent } from './helpers/render.mjs'
-import { COLS, colOf, parsePlatform, parseList } from './settings-list-check.mjs'
+import { COLS, colOf, parsePlatform, parseList } from './settings-list-check.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP, COLS.desktop], ['android', capsAndroid, ATTRS_ANDROID, COLS.mobile], ['web', capsWeb, ATTRS_WEB, COLS.web]]
@@ -187,7 +187,7 @@ test('沒有新增能力名稱：三張表都是 17 個（#2627 加了 biometric
   for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 17)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, true, false])
   assert.ok(!Object.keys(capsAndroid).some(k => /play|store|selfUpdate$/i.test(k) && k !== 'shellSelfUpdate'))
-  assert.match(read('../ui/m.js'), /updateItems\(capsAndroid, \{ selfInstall: !!upd\.enabled \}\)/, '手機把外殼執行時的 selfUpdateEnabled（upd.enabled）傳成 selfInstall')
+  assert.match(jsSource('ui/m.js'), /updateItems\(capsAndroid, \{ selfInstall: !!upd\.enabled \}\)/, '手機把外殼執行時的 selfUpdateEnabled（upd.enabled）傳成 selfInstall')
 })
 
 // ---- 版面接線：手機一定畫 stack、電腦一定畫 split；元件預設是 split，所以手機漏傳 :layout 會靜默畫成電腦版面 ----
@@ -213,7 +213,7 @@ const TAG_LOG = read('../ui/m.html').match(/<asn-release-log\s[^>]*>/)?.[0]
 
 // 用 m.html 裡真的那兩行標籤當樣板；updateList、setAutoUpdate 從 m.js 原始碼取出來照原樣執行，殼的接線改壞測試會紅
 function hostFor(updEnabled, rel = { phase: 'ok', entries: [] }) {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   const listSrc = /const (updateList = computed\([^\n]*?\)\)), updateLayout = (\w+)\.layout/.exec(js)
   const setSrc = /const (setAutoUpdate = [^\n]*)/.exec(js)?.[1]
   assert.ok(listSrc && setSrc, 'm.js 找不到 updateList／updateLayout／setAutoUpdate')
@@ -236,12 +236,12 @@ function hostFor(updEnabled, rel = { phase: 'ok', entries: [] }) {
 }
 
 test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給兩個元件；用殼裡同一份接線真的掛載，畫出 is-stack', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.ok(TAG_PANEL && TAG_LOG, 'm.html 找不到 asn-update-panel／asn-release-log')
   assert.match(TAG_PANEL, /\s:layout="updateLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
   assert.match(TAG_LOG, /\s:layout="updateLayout"/)
   assert.equal(/\bupdateLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 updateLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\/shells\/platform-attrs\.mjs'/)
+  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.?\/shells\/platform-attrs\.mjs'/)
   assert.equal(ATTRS_ANDROID.layout, 'stack')
   for (const enabled of [true, false]) {
     const { Host } = hostFor(enabled)

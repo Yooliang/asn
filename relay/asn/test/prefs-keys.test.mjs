@@ -15,7 +15,7 @@ import { DEFAULT_PREFS, normalizePrefs } from '../ui/lib/mobile.mjs'
 import { NOTIFY_KEYS } from '../ui/lib/prefs.mjs'
 import { deviceFieldsToSave } from '../ui/lib/device-order.mjs'
 import { ME_DEVICE_FIELDS, ME_FIELDS_DESKTOP, ME_FIELDS_MOBILE } from '../ui/lib/storage-keys.mjs'
-import { topFields as topFieldsOf } from './settings-list-check.mjs'
+import { topFields as topFieldsOf } from './settings-list-check.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
 const read = f => fs.readFileSync(path.join(UI, f), 'utf8')
@@ -55,7 +55,7 @@ test('電腦存檔（list.js 的 saveMe）送出的頂層欄位固定', () => {
 })
 
 test('手機存檔（m.js 的 watch）送出的頂層欄位固定', () => {
-  assert.deepEqual(topFields(read('m.js'), /watch\(\[me, prefs, devPrefs[^]*?const f = \{/), PHONE_ME_FIELDS)
+  assert.deepEqual(topFields(jsSource('ui/m.js'), /watch\(\[me, prefs, devPrefs[^]*?const f = \{/), PHONE_ME_FIELDS)
 })
 
 test('自我檢查：topFields 讀得懂巢狀的逗號，也會抓到多一個或少一個欄位', () => {

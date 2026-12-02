@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import { mountComponent } from './helpers/render.mjs'
 import { waitFor } from './helpers/wait-for.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../ui/shells/platform-attrs.mjs'
-import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, checkAiWakeLimit } from '../ui/lib/ai-wake-limit.mjs'
+import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, checkAiWakeLimit } from '../ui/lib/ai-wake-limit.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const calls = []
 globalThis.__TAURI__ = {
@@ -256,7 +256,7 @@ function hostFor() {
 test('版面接線（手機殼）：標籤傳 ATTRS_ANDROID.layout（stack）；用 m.html 裡真的那一行掛載，畫出 stack，沒有電腦版面', () => {
   assert.ok(TAG, 'm.html 找不到 asn-profile-panel')
   assert.match(TAG, /\s:layout="profileLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.equal(/\bprofileLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 profileLayout 要取自 ATTRS_ANDROID')
   assert.match(js, /app\.component\('AsnProfilePanel', AsnProfilePanel\)/)
   assert.equal(ATTRS_ANDROID.layout, 'stack')

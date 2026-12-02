@@ -6,7 +6,7 @@ import { skinCss } from './skin-css.mjs'
 import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuLabel, pinnedRows, renamedChatId, sortPinned, togglePin, unpinChat, validChatId } from '../ui/lib/chat-pins.mjs'
 import { normalizePrefs } from '../ui/lib/mobile.mjs'
 import { createRowPress, rowPressBind } from '../ui/lib/row-press.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const ids = list => list.map(x => x.id)
@@ -245,7 +245,7 @@ test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組�
   assert.match(html, /<pin-dot v-if="isChatPinned\(x\.id\)">/, '群組頭像也有徽章')
 })
 test('接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   const html = read('ui/m.html')
   assert.match(js, /prefs\.chatPins = r\.state/)
   assert.match(js, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
@@ -263,6 +263,6 @@ test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註�
   assert.match(skinCss('modern'), /data-skin="modern"\] \.avb-v~\.pin-dot/)
   assert.match(skinCss('line'), /data-skin="line"\] \.avb-v~\.pin-dot/)
   assert.match(read('ui/list.js'), /app\.component\('pin-dot', PinDot\)/)
-  assert.match(read('ui/m.js'), /app\.component\('pin-dot', PinDot\)/)
+  assert.match(jsSource('ui/m.js'), /app\.component\('pin-dot', PinDot\)/)
   assert.match(read('ui/lib/avatar-badge.mjs'), /<pin-dot v-if="pinned" :status="status">/)
 })

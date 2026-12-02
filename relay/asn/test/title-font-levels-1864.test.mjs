@@ -8,7 +8,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
-import { styleCss } from './helpers/ui-css.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const renderToString = async app => (await ssrRender(app)).replace(/<!--[\s\S]*?-->/g, '')
@@ -70,7 +70,7 @@ test('#1864 手機設備細部頁：標題列直接是「設備名＋狀態」�
   assert.match(html, /v-for="t in acctHead\.tags"/)
   assert.ok(!html.includes('m-dv-name') && !html.includes('m-dv-dh'), '頁內的第二個設備名（h3）與標籤列已拿掉')
   assert.ok(!html.includes('這支手機</span>'))
-  assert.match(read('ui/m.js'), /acctHeadView\(acctSw\.tab, acctCur\.value, DEVICE_TEXT\.hiddenTag\)/)
+  assert.match(jsSource('ui/m.js'), /acctHeadView\(acctSw\.tab, acctCur\.value, DEVICE_TEXT\.hiddenTag\)/)
 })
 
 // ---------- 2. 字級四檔 ----------

@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { formatUiLogLine, installUiLog } from '../ui/lib/ui-log.mjs'
+import { formatUiLogLine, installUiLog } from '../ui/lib/ui-log.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const read = f => fs.readFileSync(UI + f, 'utf8')
@@ -27,15 +27,15 @@ test('ui 底下每個 html 頁面都登記在清單裡（新增頁面要先決�
 
 test('每個頁面入口（電腦與手機）都裝了 installUiLog（小窗帶視窗名）', () => {
   for (const [html, name] of Object.entries(PAGES)) {
-    const js = read(entryOf(html))
-    assert.match(js, /import \{ installUiLog \} from '\.\/lib\/ui-log\.mjs'/, `${html} 的入口沒匯入 installUiLog`)
+    const js = jsSource('ui/' + entryOf(html))
+    assert.match(js, /import \{ installUiLog \} from '\.\.?\/lib\/ui-log\.mjs'/, `${html} 的入口沒匯入 installUiLog`)
     const expect = name === null ? /\ninstallUiLog\(\{ invoke \}\)/ : new RegExp(`\\ninstallUiLog\\(\\{ source: '${name}' \\}\\)`)
     assert.match(js, expect, `${html} 的入口沒裝 installUiLog`)
   }
 })
 
 test('手機 m.js 也裝 installUiLog；Rust 端 ui_log 指令與 ui_log 模組不再限電腦版，且在手機的 handler 清單裡註冊（#2129 ①）', () => {
-  assert.match(read('m.js'), /\ninstallUiLog\(\{ source: 'mobile' \}\)/)
+  assert.match(jsSource('ui/m.js'), /\ninstallUiLog\(\{ source: 'mobile' \}\)/)
   const lib = srcModule('lib.rs')
   const cmd = /((?:#\[[^\n]*\]\n)*)fn ui_log\(/.exec(lib)
   assert.ok(cmd, '找不到 ui_log 指令')

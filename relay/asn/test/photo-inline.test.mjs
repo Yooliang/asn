@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import {
   AUTO_BYTES_DESK, AUTO_BYTES_PHONE, MAX_PARALLEL, MB, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, daysLeft, gridCell, inlineBox, inlineState, remainText, sharePhoto, useGrid,
 } from '../ui/lib/photo-inline.mjs'
-import { formatBytes, recentPhotos } from '../ui/lib/photo.mjs'
+import { formatBytes, recentPhotos } from '../ui/lib/photo.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = rel => fs.readFileSync(path.join(here, '..', rel), 'utf8')
@@ -167,7 +167,7 @@ test('守門：圖片下方有動作列；過期沒有任何動作；電腦沒�
   assert.match(pane, /actionItems\(\{ phone: canShare\.value \}\)/)
   assert.match(read('ui/m.html'), /:camera="true" :phone="true"/)
   assert.doesNotMatch(read('ui/list.js') + read('ui/chat.js') + read('ui/list.html') + read('ui/chat.html'), /:phone=|photoApi[^\n]*share/, '電腦版不傳 phone、也沒有 share')
-  assert.match(read('ui/m.js'), /share: \(id, name\) => sharePhoto\(/)
+  assert.match(jsSource('ui/m.js'), /share: \(id, name\) => sharePhoto\(/)
   // 動作列元件只發事件、反灰時不發
   const comp = read('ui/lib/att-actions.mjs')
   assert.match(comp, /!off && \$emit\('act', it\.key\)/)

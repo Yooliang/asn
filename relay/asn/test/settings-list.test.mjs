@@ -6,7 +6,7 @@
 // 檢查核心在 settings-list-check.mjs（純函式）；本檔下半段是「還原驗證」：把清單故意改壞，確認每一種都會報錯。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
+import fs from 'node:fs'; import { jsSource } from './helpers/js-module.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
 import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile-settings.mjs'
@@ -43,7 +43,7 @@ const SRC_PREFIX = 'src-tauri/src/'
 const readFile = rel => {
   const f = new URL(rel, ROOT)
   if (!fs.existsSync(f)) return null
-  return rel.startsWith(SRC_PREFIX) && rel.endsWith('.rs') ? srcModule(rel.slice(SRC_PREFIX.length)) : fs.readFileSync(f, 'utf8')
+  return rel.startsWith(SRC_PREFIX) && rel.endsWith('.rs') ? srcModule(rel.slice(SRC_PREFIX.length)) : /\.m?js$/.test(rel) ? jsSource(rel) : fs.readFileSync(f, 'utf8')
 }
 
 const doc = fs.readFileSync(DOC, 'utf8')

@@ -10,7 +10,7 @@ import { TEXT as KNOWN, createForgetConfirm, isBlockedPeer, normalizeView } from
 import { TEXT as M_KNOWN, normalizeList } from '../ui/lib/mobile-known-peers.mjs'
 import { LOGIN_TEXT as M_LOGIN } from '../ui/lib/mobile-device-login.mjs'
 import { IDENTITY_TEXT, deviceIdentity, unnamedClue } from '../ui/lib/device-identity.mjs'
-import { withIdentity } from './helpers/with-identity.mjs'
+import { withIdentity } from './helpers/with-identity.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const renderToString = async app => (await ssrRender(app)).replace(/<!--[\s\S]*?-->/g, '')
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -38,7 +38,7 @@ test('電腦詳情沒有「帳號」分頁、帳號行、廠商卡片；這台�
 })
 
 test('手機詳情沒有「詳情｜帳號」分頁；設備列也沒有帳號鈕', () => {
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   assert.ok(!html.includes('m-dv-subbtn') && !html.includes('data-sub') && !html.includes('acctLines') && !html.includes('acctCardGo'))
   assert.ok(!js.includes('setAcctSub') && !js.includes('acctSw.sub') && !js.includes('acctCardGo'))
   const detail = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<template v-else-if="acctSw.phase === \'rm\'">')) + read('ui/parts/device-detail.mjs')   // 手機詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1），殼的插槽內容也一起掃
@@ -144,7 +144,7 @@ test('被擋下的旗標（blocked）電腦、手機同一個判斷；沒帶就�
 })
 
 test('手機：被擋下才出提示與「重新認這台」（原位確認，確認才走原本的忘記）；沒有常駐的「忘記這台」', () => {
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   const part = read('ui/parts/known-peers.mjs')   // 提示與原位確認的畫面在共用元件 AsnPeerBlocked（#1763 C7b-2a），殼只接線
   assert.match(html, /<asn-peer-blocked v-if="curKnown && curKnown\.blocked" :layout="peerBlockedLayout"/)
   assert.ok(html.includes('KNOWN_TEXT.reacceptNotice(acctCur.identity.title)') && html.includes('KNOWN_TEXT.reacceptConfirm(acctCur.identity.title)'))
@@ -177,7 +177,7 @@ test('帳號頁：這台的 Claude 登入狀態（還沒加入帳號庫、讀不
 })
 
 test('手機帳號頁：還沒登入 Codex 的別台電腦有一列「從手機替這台登入 Codex」，按下去開確認（確認與進度在那台的詳情）；詳情裡沒有常駐按鈕', () => {
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   assert.match(html, /<li class="m-dv-loginrow" v-for="t in acctLoginTargets"/)
   assert.match(html, /@click="acctLoginPress\(t\)">\{\{ LOGIN_TEXT\.button\(LOGIN_VENDORS\[t\.vendor\]\) \}\}/)
   assert.match(js, /const acctLoginPress = t => \{ loginAsk\(t\.node, t\.vendor\); openAcctInfo\(t\.node\) \}/)

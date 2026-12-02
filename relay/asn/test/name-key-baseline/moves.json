@@ -982,6 +982,18 @@
    "to": "relay/asn/scripts/smoke-fixtures.mjs",
    "reason": "#2479 清債：smoke-lib 切成 smoke-fixtures／smoke-scenarios／smoke-inject，只搬不改（行為快照逐位元組相同）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/m.js",
+   "to": "relay/asn/ui/m/boot.mjs",
+   "reason": "#2479 清債：ui/m.js 切成 ui/m/*.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/m.js",
+   "to": "relay/asn/ui/m/use-ops-requests.mjs",
+   "reason": "#2479 清債：ui/m.js 切成 ui/m/*.mjs，只搬不改",
+   "countOnly": true
   }
  ]
 }

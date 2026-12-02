@@ -10,7 +10,7 @@ import * as mobileOps from '../ui/lib/mobile-ops.mjs'
 import { ACP_ONLY_OPS, PHONE_LEAD_OPS, phoneOpApplies, phoneOpsRows } from '../ui/lib/mobile-ops.mjs'
 import { manageItems } from '../ui/lib/archive.mjs'
 import { headerPsm } from '../ui/lib/tasks.mjs'
-import { MODEL_RE } from '../ui/lib/partner-ops.mjs'
+import { MODEL_RE } from '../ui/lib/partner-ops.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -29,7 +29,7 @@ test('switchModelsFor：Claude 只有別名（fable、opus、sonnet、haiku）�
 test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別名、Gemini 讀摘要；手機自己的清單（PHONE_*）已拿掉', () => {
   assert.deepEqual(createModelSwitcher({ transport: {} }).models, switchModelsFor('claude'))
   // 手機的 Claude 按鈕直接用 switchModelsFor('claude')：跟電腦版一樣是 fable、opus、sonnet、haiku 四個
-  const m = read('ui/m.js')
+  const m = jsSource('ui/m.js')
   assert.match(m, /const opsModels = switchModelsFor\('claude'\)/, '手機 Claude 的按鈕用電腦版同一份清單')
   assert.deepEqual(switchModelsFor('claude').map(x => x.id), ['fable', 'opus', 'sonnet', 'haiku'])
   // 手機自己的暫時清單整段拿掉：mobile-ops 不再有，m.js 也不再用
@@ -133,7 +133,7 @@ test('大按鈕列的手機版已拿掉：mobile-ops 不再匯出格子／圖示
 })
 
 test('手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', () => {
-  const mhtml = read('ui/m.html'), mjs = read('ui/m.js'), pane = read('ui/lib/chatpane.mjs')
+  const mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js'), pane = read('ui/lib/chatpane.mjs')
   assert.match(mhtml, /<chat-pane [^>]*:no-bar="true"/, '手機對話頁關掉上方功能列')
   assert.doesNotMatch(mhtml, /phone-bar|barView|onBar/)
   assert.doesNotMatch(mjs, /barView|onBar|phoneBarSlots/)

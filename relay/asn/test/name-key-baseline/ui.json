@@ -13,7 +13,8 @@
    "relay/asn/ui/lib/task-manager.mjs": 3,
    "relay/asn/ui/lib/term-entry.mjs": 1,
    "relay/asn/ui/list.js": 1,
-   "relay/asn/ui/m.js": 2,
+   "relay/asn/ui/m.js": 1,
+   "relay/asn/ui/m/boot.mjs": 1,
    "relay/asn/ui/onboard.js": 1
   },
   "R6": {
@@ -28,7 +29,7 @@
    "relay/asn/ui/lib/routing.mjs": 1,
    "relay/asn/ui/lib/task-manager.mjs": 1,
    "relay/asn/ui/list.js": 3,
-   "relay/asn/ui/m.js": 1
+   "relay/asn/ui/m/use-ops-requests.mjs": 1
   }
  }
 }

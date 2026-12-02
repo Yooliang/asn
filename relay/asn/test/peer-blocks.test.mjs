@@ -14,13 +14,13 @@ import { capsWeb } from '../ui/shells/caps-web.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../ui/shells/platform-attrs.mjs'
 import { TEXT as M_KNOWN } from '../ui/lib/mobile-known-peers.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '')
 
-const HTML = read('../ui/m.html'), MJS = read('../ui/m.js'), PANEL = read('../ui/lib/settings-panel.mjs')
+const HTML = read('../ui/m.html'), MJS = jsSource('ui/m.js'), PANEL = read('../ui/lib/settings-panel.mjs')
 const tag = (name, src = HTML) => new RegExp(`<${name}[\\s\\S]*?</${name}>`).exec(src)?.[0]
 const BLOCKED_TAG = tag('asn-peer-blocked'), FP_TAG = tag('asn-peer-fingerprint')
 // m.js 裡「被擋下的提示」用的版面：從原始碼讀出它取自哪個平台的 platform-attrs（手機改成別的版面，這裡就會跟著變，下面的畫面測試就紅）

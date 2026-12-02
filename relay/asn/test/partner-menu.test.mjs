@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { SELF, cases, row, slotsOf } from './partner-menu-cases.mjs'
 import { managePanelItems, moreMenuItems, opsMenuItems, partnerMenuItems, chatGroupItems, briefWhy as briefFromBar, WHY_MAX as whyMaxFromBar } from '../ui/lib/actionbar.mjs'
-import { MENU_SURFACES, WHY_MAX, briefWhy, buildPartnerMenu } from '../ui/lib/partner-menu.mjs'
+import { MENU_SURFACES, WHY_MAX, briefWhy, buildPartnerMenu } from '../ui/lib/partner-menu.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const MATRIX = JSON.parse(fs.readFileSync(new URL('./fixtures/partner-menu-matrix.json', import.meta.url), 'utf8'))
 
@@ -61,7 +61,7 @@ test('入口寫錯就報錯；反灰原因縮短搬家後 actionbar 照舊轉出
 })
 
 test('四個入口只負責畫出來：手機 m.js 用 buildPartnerMenu，不再自己組', () => {
-  const m = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+  const m = jsSource('ui/m.js')
   assert.match(m, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
   assert.doesNotMatch(m, /phoneOpsRows\(/)
   const bar = fs.readFileSync(new URL('../ui/lib/actionbar.mjs', import.meta.url), 'utf8')

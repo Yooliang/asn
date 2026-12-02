@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { TEXT, NAME_MAX, fpSuffix, groupFp, makeKnownPeers, needsConfirm, normalizeList, peerOf, errorText, renameErrorText } from '../ui/lib/mobile-known-peers.mjs'
-import { srcModule } from './helpers/rs-module.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FP = '0123456789abcdef'
@@ -212,7 +212,7 @@ test('m.html：改名表單只用文字節點與輸入框（不走 v-html）；�
   assert.match(stackPart, /@click="\$emit\('rename-cancel'\)">\{\{ renameTexts\.cancel \}\}/)
   assert.match(stackPart, /\{\{ renameTexts\.save \}\}/)
   assert.match(stackPart, /\{\{ nameErr \}\}/, '後台的錯誤顯示出來')
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /await knownPeers\.rename\(node, dn\.text\)/)
   assert.doesNotMatch(js, /knownPeers\.rename\(node, kp\.editText\)|renameStart\(p\)|kp\.editText/, '舊的只記在手機的改名不在了')
   assert.match(js, /await Promise\.allSettled\(\[core\.refreshRoster\(\), loadKnown\(\)\]\)/, '成功後重讀名單與認得的電腦')
@@ -228,7 +228,7 @@ test('m.html：設備頁最上面沒有「這支手機的名字」改名區塊�
   assert.ok(!html.includes('m-dv-own') && !html.includes('ownNameLabel'))
   assert.ok(pane.indexOf('<asn-device-list') > 0 && read('../ui/parts/device-list.mjs').includes('class="m-dv-list"'), '設備列表（畫面在 AsnDeviceList，#1763 C7a）')
   assert.equal(TEXT.ownNameLabel, undefined)
-  assert.doesNotMatch(read('../ui/m.js'), /selfDev/)
+  assert.doesNotMatch(jsSource('ui/m.js'), /selfDev/)
   assert.match(html, /@rename-start="devRenameStart\(acctCur\)"/, '自己那一列的詳情裡有改名（按鈕在 AsnDeviceDetail，#1763 C7b-1，殼接到 devRenameStart）')
   assert.match(read('../ui/parts/device-detail.mjs'), /@click="\$emit\('rename-start'\)">\{\{ ACTION_TEXT\.rename \}\}/)
 })
@@ -245,7 +245,7 @@ test('m.html：設備列只有一顆「詳情」（沒有上移、下移、帳�
   assert.match(row, /class="m-dv-grip"/, '排序把手還在')
   // #1499：「已確認／未確認」的膠囊換成指紋小圖示（彩色／灰色），說明寫在 aria-label 與滑過、長按的提示
   assert.match(row, /<fp-mark v-if="fp" :kind="fp\.kind" :label="fp\.label"><\/fp-mark>/)
-  assert.match(read('../ui/m.js'), /const acctRowFp = d => \(!d\.self \? phoneFpMark\(joined\.value\.byNode\[d\.key\]\) \|\| null : null\)/, '本機不畫、有紀錄的電腦才畫（原條件 !d.self && phoneFpMark(...)）')
+  assert.match(jsSource('ui/m.js'), /const acctRowFp = d => \(!d\.self \? phoneFpMark\(joined\.value\.byNode\[d\.key\]\) \|\| null : null\)/, '本機不畫、有紀錄的電腦才畫（原條件 !d.self && phoneFpMark(...)）')
   assert.match(html, /:fp-of="acctRowFp"/)
   assert.doesNotMatch(row, /tagConfirmed|tagUnconfirmed|m-dv-line|stateLine/, '列上不放膠囊與狀態那一行')
   assert.doesNotMatch(row, /fpShow|\.fp\b/, '列上不顯示指紋')
@@ -310,8 +310,8 @@ test('守門：android_known_confirm／forget 前一定先 gate（要憑證、�
   for (const f of ['../ui/m.js', '../ui/m.html', '../ui/lib/mobile-remote-view.mjs', '../ui/lib/term-remote.mjs', '../ui/lib/chatpane.mjs']) {
     assert.doesNotMatch(read(f), /android_known_(challenge|answer|confirm|forget)/, `${f} 不直接叫`)
   }
-  assert.doesNotMatch(read('../ui/m.js'), /invoke\('android_known_/)
-  assert.doesNotMatch(read('../ui/m.js'), /android_known_token/, '憑證只在 mobile-known-peers.mjs 裡要、用')
+  assert.doesNotMatch(jsSource('ui/m.js'), /invoke\('android_known_/)
+  assert.doesNotMatch(jsSource('ui/m.js'), /android_known_token/, '憑證只在 mobile-known-peers.mjs 裡要、用')
 })
 
 test('m.html：確認浮層只用文字節點，不走 v-html；四個選項、都不一樣、取消；結果說明放在條下面', () => {
@@ -328,7 +328,7 @@ test('m.html：確認浮層只用文字節點，不走 v-html；四個選項、�
   assert.match(html, /@click="openMethodSheet">\{\{ KNOWN_TEXT\.stripButton \}\}/)
   assert.match(html, /@remote-started="onRemoteStarted" @remote-ended="onRemoteEnded"/)
   assert.match(html, /@ask="reacceptAsk\(curKnown\.node\)" @no="reacceptNo" @yes="reacceptYes">/, '被擋下時的「重新認這台」走原位確認（AsnPeerBlocked，#1763 C7b-2a），確認才忘記')
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /knownPeers\.challenge\(cur\)/)
   assert.match(js, /knownPeers\.pick\(ch\.id, index, cur\.node\)/)
   assert.match(js, /knownPeers\.forget\(node\)/)
@@ -480,7 +480,7 @@ test('守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令
   const { confirmWithToken } = await import('../ui/lib/mobile-confirm.mjs')
   const w2 = { AsnAndroid: { confirmWithToken(id) { setTimeout(() => w2.__asnConfirmViewer(id, 'denied'), 0) } } }
   assert.equal(await confirmWithToken('ab'.repeat(32), w2), 'cancel')
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.doesNotMatch(js, /scanFingerprint|android_known_scan|AsnAndroid/, 'm.js 只透過 mobile-known-peers.mjs')
 })
 
@@ -494,7 +494,7 @@ test('m.html：選方法的浮層只用文字節點；掃描是主要按鈕、�
   assert.match(sheet, /v-else-if="fs\.phase === 'shown'"[\s\S]*?@click="fpShowScan">\{\{ KNOWN_TEXT\.scanButton \}\}/)
   assert.match(sheet, /@click="methodPickInstead">\{\{ KNOWN_TEXT\.scanFallback \}\}/)
   assert.match(sheet, /@click="closeMethodSheet">\{\{ KNOWN_TEXT\.cancel \}\}/)
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /const fpShowScan = async \(\) => \{ await scanPeer\(\); fpShowEnd\(\) \}/, '掃完（不論結果）一律請電腦收掉視窗')
   assert.match(js, /knownPeers\.scan\(cur\.node\)/)
   for (const k of ['mismatch', 'bad_qr']) assert.match(js, new RegExp(`${k}: KNOWN_TEXT\.scan`))
@@ -513,14 +513,14 @@ test('詳情的確認：只有還沒確認的才有「確認」按鈕，按下�
   assert.doesNotMatch(html.slice(html.indexOf('class="m-dv-removed"'), html.indexOf('</details>', html.indexOf('class="m-dv-removed"'))), /confirmKnown/)
   // 提示條與詳情按鈕最後都開同一個選方法浮層（openMethodSheet）
   assert.match(html, /class="m-btn m-peer-strip-btn" type="button" @click="openMethodSheet"/)
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /const confirmKnown = p => \{[^\n]*openMethodSheet\(\)[^\n]* \}/, '詳情的確認呼叫同一個 openMethodSheet')
   assert.match(js, /if \(!p\?\.node \|\| p\.confirmed/, '已確認的不處理')
   assert.doesNotMatch(js, /confirmKnown[^\n]*android_known/, '不另寫一套確認流程')
 })
 
 test('設定頁開確認：先暫存原本正在看的電腦，所有出口（成功、取消、失敗）收掉後統一還原；提示條路徑不受影響', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /const prev = vpPrev \?\? \{ cur: vp\.cur \}; vpReset\(\); vpPrev = prev;/, '開之前先記下原本的對象')
   assert.match(js, /watch\(\(\) => !vp\.method && !vp\.sheet && !vp\.busy, idle => \{ if \(idle && vpPrev\) \{ vp\.cur = vpPrev\.cur; vpPrev = null \} \}\)/, '全部收掉後統一還原')
   assert.match(js, /const vpReset = \(\) => \{ vpPrev = null;/, '開始／結束看電腦時作廢暫存')
@@ -548,7 +548,7 @@ test('還原邏輯（模擬）：A 在看，從設定頁確認 B，成功、取�
 })
 
 test('詳情確認留下的提示：成功路徑已清；離開或重進詳情時只清詳情開的那種，終端提示條的不碰', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /if \(r === 'done'\) \{[^\n]*vp\.note = ''/, '掃描成功清提示')
   assert.match(js, /if \(r === 'done'\) \{ markConfirmed\(cur\); vp\.note = ''/, '四選一成功清提示')
   assert.match(js, /openMethodSheet\(\); vp\.noteOwn = true \}/, '只有設定頁的確認標記為自己的提示')
@@ -558,7 +558,7 @@ test('詳情確認留下的提示：成功路徑已清；離開或重進詳情�
 })
 
 test('設定頁確認的就是正在看的那台：成功後原本對象一併標已確認（還原後提示條不再跳出）；失敗提示只在設定頁顯示', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /const markConfirmed = cur => \{ if \(vp\.cur === cur\) vp\.cur = \{ \.\.\.cur, confirmed: true \}; if \(vpPrev\?\.cur\?\.node === cur\.node\) vpPrev = \{ cur: \{ \.\.\.vpPrev\.cur, confirmed: true \} \} \}/)
   assert.equal((js.match(/markConfirmed\(cur\)/g) ?? []).length, 2, '掃描與四選一兩條成功路徑都走同一處')
   // 模擬：A 在看（未確認），設定頁確認 A 成功，還原後仍是已確認；確認別台 B 則還原成原樣的 A
@@ -580,7 +580,7 @@ test('設定頁確認的就是正在看的那台：成功後原本對象一併�
 })
 
 test('#1393 審查：改名沒拿到成功回覆要顯示失敗、名單沒讀到不全歸舊紀錄、提示字改新位置、像指紋的名字當未命名', async () => {
-  const js = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/m.js')
   assert.match(js, /const r = await knownPeers\.rename\(node, dn\.text\)\s*if \(!r\) \{ dn\.err = KNOWN_TEXT\.failed; return \}/)
   assert.match(read('../ui/lib/device-known.mjs'), /\(!list\.length \? \[\] : Array\.isArray\(peers\) \? peers : \[\]\)/, '名單沒讀到時，「已移除的設備」不把所有紀錄暫時列進去')
   const { LOGIN_TEXT } = await import('../ui/lib/mobile-device-login.mjs')

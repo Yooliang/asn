@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createOpRunner, makeOpRun, runPartnerOp } from '../ui/lib/partner-ops-ui.mjs'
 import { OP_DONE_HIDE_MS, OP_GIVE_UP_MS, OP_PROGRESS_TEXT, OP_UNCONFIRMED_HIDE_MS, progressView } from '../ui/lib/partner-ops.mjs'
-import { hideAfterMs, runBanner } from '../ui/lib/mobile-ops.mjs'
+import { hideAfterMs, runBanner } from '../ui/lib/mobile-ops.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = new URL('../', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n')
@@ -129,7 +129,7 @@ test('#1800 電腦版：非詳情的操作送出後對話框收起（發 run 事
 })
 
 test('#1800 手機與電腦共用同一份元件與文字：按鈕字只來自 OP_PROGRESS_TEXT', () => {
-  const ui = read('ui/lib/partner-ops-ui.mjs'), html = read('ui/m.html'), js = read('ui/m.js'), mob = read('ui/lib/mobile-ops.mjs')
+  const ui = read('ui/lib/partner-ops-ui.mjs'), html = read('ui/m.html'), js = jsSource('ui/m.js'), mob = read('ui/lib/mobile-ops.mjs')
   assert.deepEqual(Object.keys(OP_PROGRESS_TEXT).sort(), ['close', 'dismiss', 'launchNew', 'retry'])
   for (const [name, src] of [['電腦元件', ui], ['手機頁面', html]]) {
     assert.match(src, /OP_PROGRESS_TEXT\.retry|T\.retry/, `${name}的重試用共用文字`)
@@ -195,7 +195,7 @@ test('#1800 連按只認最後一次：舊的最後才回來，畫面仍是新�
 })
 
 test('#1800 手機非詳情操作走共用 runner（不再自己 set 進度、沒有第二份「只認最後一次」）', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /createOpRunner\(\{ api: opsTransport/)
   assert.match(js, /opRunner\.start\(f, op, input\)/)
   assert.doesNotMatch(js, /setRun\(opsRuns\.value, f\.id, \{ op, view: v, input \}\)/)
