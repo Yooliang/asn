@@ -573,7 +573,8 @@ fn 查詢網址寫死_只走_https_的_anthropic_網域_逾時五秒() {
     let prod = &crate::settings::src_scan::prod_source(src);
     assert_eq!(prod.matches("fetch_profile(").count(), 2, "只有定義與 profile_lookup 這一個呼叫");
     assert!(prod.contains("fetch_profile(PROFILE_URL, cred, PROFILE_TIMEOUT)"));
-    let def = &prod[prod.find("const PROFILE_URL").unwrap()..prod.find("pub fn switch_to(").unwrap()];
+    // 原本是「const PROFILE_URL 到 pub fn switch_to」夾出來的那一段；切檔後那一段就是 profile.rs 整個檔
+    let def = &crate::settings::src_scan::prod_source(include_str!("profile.rs").replace("\r\n", "\n"));
     assert!(!def.contains("envc::") && !def.contains("env::var"), "不能從環境變數改");
 }
 
