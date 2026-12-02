@@ -208,7 +208,7 @@ html.frame-native .titlebar,html.frame-native .rz{display:none}
 /* 登入畫面（login.html）與設定頁的帳號登入區塊 */
 /* 登入畫面：淡天藍極光底（上段）漸層到白色表單區，上方一顆大大的玻璃頭像框；全用 CSS 漸層與內嵌 SVG */
 .login-pane{position:relative;flex:1;display:flex;align-items:flex-start;justify-content:center;padding:28px 16px 16px;overflow:auto;
-  background:url(img/login-bg-desktop.webp) center bottom/cover no-repeat,linear-gradient(180deg,#cfe8f7 0,#dcf0fa 22%,#e9f5fc 40%,#fff 62%,#fff 100%)}
+  background:url(../img/login-bg-desktop.webp) center bottom/cover no-repeat,linear-gradient(180deg,#cfe8f7 0,#dcf0fa 22%,#e9f5fc 40%,#fff 62%,#fff 100%)}
 /* 背景圖（天藍漸層、光線、玻璃絲帶、底部草地）已含天空與光，原本疊的 CSS 光暈與內嵌 SVG 絲帶就不要了 */
 .login-sky{display:none;position:absolute;left:0;right:0;top:0;height:300px;pointer-events:none;
   background:radial-gradient(120% 70% at 20% 0,rgba(255,255,255,.85),rgba(255,255,255,0) 60%),radial-gradient(90% 60% at 100% 35%,rgba(160,212,242,.55),rgba(160,212,242,0) 65%);

@@ -221,9 +221,9 @@
 .dv-none{display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px dashed var(--line);border-radius:5px;color:var(--muted);font-size:var(--fs-2);font-style:italic}
 
 /* ---------- Frutiger Aero 背景（全 App 共用一張、對話區另一張）：圖貼頂，往下漸變成白色，下半部留白 ---------- */
-.win{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 55%),url(img/bg-app.webp) top center/max(100%,720px) auto no-repeat,#fff}
+.win{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 55%),url(../img/bg-app.webp) top center/max(100%,720px) auto no-repeat,#fff}
 .pane{background:rgba(255,255,255,.6)}
-.chatpane-main{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 62%),url(img/bg-chat.webp) left top/max(100%,640px) auto no-repeat,#fff}
+.chatpane-main{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 62%),url(../img/bg-chat.webp) left top/max(100%,640px) auto no-repeat,#fff}
 /* 對話區上方的收件人列與提醒條：透出同一張背景圖；正常疊白色半透明，忙碌／暫離／離線提醒疊黃色半透明 */
 .conv-main .to-line{background:rgba(255,255,255,.4);border-bottom-color:rgba(255,255,255,.7)}
 /* 對方離線：收件人列疊灰色半透明（底圖仍看得到） */
