@@ -964,6 +964,18 @@
    "to": "relay/asn/src-tauri/src/bridge/launcher/remote_model.rs",
    "reason": "#2479 清債：bridge/launcher.rs 切成 launcher/ 底下 hints、remote_model 兩個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/switch.rs",
+   "to": "relay/asn/src-tauri/src/launch/switch/winapi.rs",
+   "reason": "#2479 清債：launch/switch.rs 切成 switch/ 底下 cmdline（命令列純邏輯）、winapi（Windows 實作）兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/switch.rs",
+   "to": "relay/asn/src-tauri/src/launch/switch/cmdline.rs",
+   "reason": "#2479 清債：launch/switch.rs 切成 switch/ 底下 cmdline（命令列純邏輯）、winapi（Windows 實作）兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

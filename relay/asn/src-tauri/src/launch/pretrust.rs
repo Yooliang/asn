@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn 守門_所有開_claude_的路都先信任() {
         let local = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs"));
-        let switch = include_str!("switch.rs");
+        let switch = crate::settings::src_scan::module_source("launch/switch.rs");
         let body = |from: &str, to: &str| local.split(from).nth(1).unwrap().split(to).next().unwrap().to_string();
         let new_local = body("pub fn partner_launch_local", "pub(crate) enum ModelPlan");
         assert!(new_local.contains("pretrust::ensure_claude_cwd_trusted(prof.engine.as_str(), &launch_req.cwd)"), "本機新增");

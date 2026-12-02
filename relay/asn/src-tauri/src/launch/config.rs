@@ -372,7 +372,7 @@ mod child_env_tests {
     #[test]
     fn 守門_開視窗都用乾淨的環境() {
         let local = crate::settings::src_scan::module_source("launch/local.rs");
-        let switch = include_str!("switch.rs");
+        let switch = crate::settings::src_scan::module_source("launch/switch.rs");
         let wez = crate::settings::src_scan::module_source("launch/wezterm.rs");
         // 下面的小工具要 'static；測試裡洩漏一份字串無所謂
         let body: &'static str = Box::leak(crate::settings::src_scan::prod_source(local).into_boxed_str());

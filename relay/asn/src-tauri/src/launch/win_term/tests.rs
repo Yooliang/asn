@@ -304,7 +304,7 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
 #[test]
 fn 守門_各條路都走同一個開窗點() {
     let local = crate::settings::src_scan::module_source("launch/local.rs");
-    let switch = include_str!("../switch.rs");
+    let switch = crate::settings::src_scan::module_source("launch/switch.rs");
     let launch_rs = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
     // 開新夥伴（本機、遠端）都進 start_window
     let local_fn = local.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
@@ -378,7 +378,7 @@ fn 遠端開新夥伴_背景開仍接續對話() {
 #[test]
 fn 守門_重開的四條路都經_real_launch() {
     let ops = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
-    let switch = include_str!("../switch.rs");
+    let switch = crate::settings::src_scan::module_source("launch/switch.rs");
     let body = |name: &str| -> String {
         let start = ops.find(&format!("    fn {name}(")).unwrap_or_else(|| panic!("找不到 {name}"));
         let rest = &ops[start..];

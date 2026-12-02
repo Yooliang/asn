@@ -1001,7 +1001,7 @@ fn 守門_接回的名字只問出口() {
     let wake = body(&ops, "fn resume(&self, op: &Op)");
     assert!(wake.contains("ensure_name_free(") && wake.contains("!= Some(sid)"), "喚醒：現名再查一次，等上線比對話編號");
     // 帶 -n 重開的四處入口都要先驗名字：換模型、換班（視窗現名）、改名（新名字）、接回（出口）；一律問名字出口 is_compliant
-    let sw_all = crate::settings::src_scan::prod_source(include_str!("../switch.rs"));
+    let sw_all = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
     assert!(body(&sw_all, "pub(crate) fn run_with(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
     assert!(body(&ops, "fn handover(&self, op: &Op, t: switch::Target)").contains("is_compliant(&t.name)"), "換班入口要驗視窗現名");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
@@ -1017,7 +1017,7 @@ fn 守門_接回的名字只問出口() {
         assert!(!src.contains("\"-n\""), "{f} 不准自己組 -n，要經 resume_name 出口");
     }
     // 兄弟副本：重組參數的出口會換掉舊的 --remote-control 值
-    let sw = crate::settings::src_scan::prod_source(include_str!("../switch.rs"));
+    let sw = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
     assert!(body(&sw, "pub(crate) fn rewrite_args_named(").contains("\"--remote-control\""), "重組參數要更新 --remote-control 的值");
     // 出口只有這三處呼叫（新增接回路徑沒接出口就紅，要加請同步這份清單與 docs/唯一出口.md）
     let users = [("auto_resume.rs", auto.matches("resume_name::resume_name").count()), ("partner_ops.rs", ops.matches("resume_name::resume_name(").count())];

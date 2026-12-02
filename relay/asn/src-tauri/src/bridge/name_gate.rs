@@ -269,7 +269,7 @@ mod tests {
         let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
         // 前四個檔是唯一出口列 59 登記的；後三個是這次掃出來的，各 1 處：dup_session 只是讀參數看有沒有 --remote-control；forward_selftest 與 worker 是自己啟動 headless 工作者時用固定名字，不是夥伴接回
         let want = expect(&[
-            ("launch/switch.rs", 6),
+            ("launch/switch/cmdline.rs", 6),   // switch.rs 切開後，重組參數那幾個函式在 switch/cmdline.rs
             ("launch/resume_name.rs", 5),
             ("launch/profiles.rs", 2),
             ("launch/live_process.rs", 2),

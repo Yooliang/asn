@@ -639,8 +639,7 @@ fn 手機的設備金鑰不能讓別台看() {
 fn 平台值_手機是_android_其他是_desktop() {
     assert_eq!(platform(), if cfg!(target_os = "android") { "android" } else { "desktop" });
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-    // lib.rs 的 setup 閉包搬到 lib/setup.rs 的函式裡（少縮排 8 格），呼叫的縮排跟著少 8 格
-    let call = lib.matches("#[cfg(not(desktop))]\n        start_device_key_publish(").count();
+    let call = lib.matches("#[cfg(not(desktop))]\n        start_device_key_publish(").count();   // 縮排 8 格：setup 閉包搬到 lib/setup.rs 的函式裡
     assert_eq!(call, 1, "手機啟動時要叫上傳公鑰");
     assert!(lib.contains("#[cfg(feature = \"gui\")]\nfn start_device_key_publish"), "上傳公鑰不再限定電腦版");
 }

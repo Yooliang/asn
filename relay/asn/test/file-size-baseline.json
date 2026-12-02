@@ -16,7 +16,6 @@
     "src-tauri/src/launch/auto_resume/tests.rs": 1035,
     "src-tauri/src/launch/mux/tests.rs": 1466,
     "src-tauri/src/launch/mux_watch/tests.rs": 878,
-    "src-tauri/src/launch/switch.rs": 1077,
     "src-tauri/src/launch/switch/tests.rs": 1103,
     "src-tauri/src/launch/term/tests.rs": 5439,
     "src-tauri/src/relay/tests.rs": 1505,
