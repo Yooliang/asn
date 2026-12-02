@@ -814,6 +814,30 @@
    "to": "relay/asn/src-tauri/src/launch/mux/env_removal_tests.rs",
    "reason": "#2479 清債：launch/mux.rs 按職責切成 mux/ 底下 job、lock、env 三個子模組，內嵌測試 env_removal_tests 也搬出去，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/setup.rs",
+   "reason": "#2479 清債：lib.rs 的啟動階段（setup 閉包本體）搬到 lib/setup.rs，視窗名規則與結束收尾各成子模組，內嵌測試搬到 lib/tests.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/tests.rs",
+   "reason": "#2479 清債：lib.rs 的啟動階段（setup 閉包本體）搬到 lib/setup.rs，視窗名規則與結束收尾各成子模組，內嵌測試搬到 lib/tests.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/window_name.rs",
+   "reason": "#2479 清債：lib.rs 的啟動階段（setup 閉包本體）搬到 lib/setup.rs，視窗名規則與結束收尾各成子模組，內嵌測試搬到 lib/tests.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "relay/asn/src-tauri/src/lib/app_exit.rs",
+   "reason": "#2479 清債：lib.rs 的啟動階段（setup 閉包本體）搬到 lib/setup.rs，視窗名規則與結束收尾各成子模組，內嵌測試搬到 lib/tests.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }

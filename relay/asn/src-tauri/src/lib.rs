@@ -231,6 +231,9 @@ mod system_cmds;
 mod relay_ui_cmds;
 #[path = "lib/settings_cmds.rs"]
 mod settings_cmds;
+#[cfg(feature = "gui")]
+#[path = "lib/setup.rs"]
+mod setup;
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -374,48 +377,6 @@ fn env_ms(k: &str, d: u64) -> u64 {
     crate::envc::get(k).and_then(|v| v.parse().ok()).unwrap_or(d)
 }
 
-/// 視窗名：預設 `<節點>-ASN`；設定檔 settings.json 的 window_name 可改
-pub fn default_window_name(node: &str) -> String {
-    format!("{node}-ASN")
-}
-/// 登入時由後台自動產生的節點代號：`t<序號>-` 或 `n` 開頭，後面剛好 8 碼小寫十六進位（見 asn_node_create）。
-/// 使用者不取也不會看到這種代號；舊電腦手動取的代號（H、w02…）不是這個格式，照舊。
-pub fn is_auto_node_id(id: &str) -> bool {
-    let rest = if let Some(r) = id.strip_prefix('t') {
-        let digits = r.chars().take_while(|c| c.is_ascii_digit()).count();
-        if digits == 0 {
-            return false;
-        }
-        match r[digits..].strip_prefix('-') {
-            Some(x) => x,
-            None => return false,
-        }
-    } else if let Some(r) = id.strip_prefix('n') {
-        r
-    } else {
-        return false;
-    };
-    rest.len() == 8 && rest.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
-}
-
-/// 視窗名預設值：手動取代號的舊電腦＝`<代號>-ASN`；自動產生代號的新電腦改用電腦名稱（`<電腦名>-ASN`），畫面上不會出現節點代號
-#[cfg(feature = "gui")]
-pub fn default_window_name_for(node: &str, computer: &str) -> String {
-    if is_auto_node_id(node) {
-        let c: String = computer.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(36).collect();
-        let c = if c.is_empty() { account::DEVICE_FALLBACK.to_string() } else { c };
-        return format!("{c}-ASN");
-    }
-    default_window_name(node)
-}
-pub fn valid_window_name(s: &str) -> bool {
-    !s.is_empty() && s.chars().count() <= 60 && s.trim() == s && !s.chars().any(|c| c.is_control())
-}
-pub fn read_settings_name(data_dir: &Path) -> Option<String> {
-    // 走共用設定層（#2162）；合不合法在 NamesDoc::normalize 判斷
-    settings::load_in::<settings::NamesDoc>(data_dir).value.window_name
-}
-
 #[cfg(feature = "gui")]
 #[tauri::command]
 fn startup_info(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> StartupInfo {
@@ -442,54 +403,6 @@ fn startup_info(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Startu
 async fn bridge_takeover(m: State<'_, bridge::Manager>, confirmed: bool) -> Result<bridge::Status, String> {
     m.takeover(confirmed).await
 }
-
-/// 這次結束的原因：一般結束要留「正常結束」記號；重新啟動不留，守護才救得回新程序沒起來的情況（#2204）
-#[cfg(feature = "gui")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ExitKind {
-    Quit,
-    Relaunch,
-}
-
-#[cfg(feature = "gui")]
-pub(crate) fn cleanup(app: &AppHandle) {
-    cleanup_with(app, ExitKind::Quit);
-}
-
-/// 結束前的收尾；`kind` 決定要不要留「正常結束」記號（重新啟動不留，#2204）
-#[cfg(feature = "gui")]
-pub(crate) fn cleanup_with(app: &AppHandle, kind: ExitKind) {
-    // 正常結束（按結束、關視窗、更新安裝、登出關機都會走這裡）：留記號，守護就不會把 ASN 重開（todo-next-191 B1）
-    #[cfg(desktop)]
-    if let Some(gd) = guard::guard_dir() {
-        guard::note_exit(&gd, kind == ExitKind::Relaunch);
-    }
-    #[cfg(not(desktop))]
-    let _ = kind;
-    // 內建橋：只關自己啟動的收發室 worker、釋放收信鎖（手機版沒有內建橋）
-    #[cfg(desktop)]
-    app.state::<bridge::Manager>().shutdown();
-    let st = app.state::<App>();
-    if let Some(r) = &st.relay {
-        for n in r.active_names() {
-            heartbeat::clear_heartbeat(&st.work_dir, &n, std::process::id());
-        }
-        // 關閉時盡力回報一次離線（最多等 3 秒，失敗不擋關閉；只送一次）
-        r.report_offline_blocking(env!("CARGO_PKG_VERSION"));
-    }
-}
-
-/// 發「登入有問題」事件給畫面（清掉登入時、或連續好幾次不確定的錯誤時）
-#[cfg(feature = "gui")]
-fn emit_auth_lost() {
-    if let Some(h) = AUTH_APP.get() {
-        let _ = h.emit(auth_notice::AUTH_LOST_EVENT, ());
-    }
-}
-
-/// 清掉登入的事件要用到的視窗控制把手（setup 時設一次）
-#[cfg(feature = "gui")]
-static AUTH_APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 
 #[cfg(feature = "gui")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -781,358 +694,24 @@ pub fn run() {
     ]);
     let builder = builder
         .setup(move |app| {
-            let handle = app.handle().clone();
-            let _ = AUTH_APP.set(handle.clone());   // 清掉登入時發事件用
-            // 邀請連結一鍵開啟：asn://invite/<碼>（電腦）、https://asnmessenger.web.app/i/<碼>（安卓 App Links）。
-            // 三個來源：這次啟動的連結（冷啟動）、執行中收到的連結（外掛事件）、第二個 ASN 轉交的信箱檔。碼一律先過格式檢查才交給畫面
-            {
-                use tauri_plugin_deep_link::DeepLinkExt;
-                let dl = handle.deep_link();
-                let mut first: Vec<String> = dl.get_current().ok().flatten().map(|v| v.iter().map(|u| u.to_string()).collect()).unwrap_or_default();
-                first.extend(std::env::args().skip(1));
-                if let Some(code) = invite_link::invite_code_from_args(&first) {
-                    deliver_invite(&handle, code);
-                }
-                let h = handle.clone();
-                dl.on_open_url(move |ev| {
-                    let urls: Vec<String> = ev.urls().iter().map(|u| u.to_string()).collect();
-                    if let Some(code) = invite_link::invite_code_from_args(&urls) {
-                        deliver_invite(&h, code);
-                    }
-                });
-                // 沒經過安裝程式（開發、綠色版）也讓 asn:// 指到這個程式；失敗不影響其他功能。
-                // 截圖模式（--shot，測試、CI）不登記：它會改真實使用者的登錄檔，把 asn:// 指到測試用的執行檔
-                #[cfg(any(windows, target_os = "linux"))]
-                if !is_shot {
-                    let _ = dl.register("asn");
-                }
-            }
-            #[cfg(desktop)]
-            if handle.state::<App>().shot.is_none() {
-                let h = handle.clone();
-                let dir = handle.state::<App>().work_dir.clone();
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                        if let Some(code) = invite_link::take_from_inbox(&dir) {
-                            deliver_invite(&h, code);
-                        }
-                    }
-                });
-            }
-            #[cfg(desktop)]
-            {
-            // 視窗外框設定存在前端的 asn-me.json；沒有或壞掉就是自訂外框
-            // 兩個欄位一次唯讀讀完（不搬檔、不寫檔）
-            let me_flags = settings::me_flags(&frame_data_dir);
-            wins::init_frame(&handle, me_flags.native_frame);
-            // 關閉行為同樣讀 asn-me.json 的 closeTo；系統匣圖示永遠建立（左鍵叫回、右鍵開啟／結束）
-            tray::init(&handle, me_flags.close_to_tray);
-            tray::build(&handle);
-            // 畫面端（名單視窗）超過 5 分鐘沒收信（開機自啟縮在系統匣、畫面沒在跑）：Rust 代收寄給本機 ASN 視窗的信並 ack，
-            // 存進代收區等畫面下次收信時交給它；匣圖示提示框顯示未讀數，並通知畫面（開著時立刻補收）。--shot 截圖模式不動
-            if handle.state::<App>().shot.is_none() {
-                let h = handle.clone();
-                let every = std::time::Duration::from_millis(env_ms("ASN_WINDOW_FALLBACK_MS", 30_000));
-                let stale = env_ms("ASN_WINDOW_STALE_MS", relay::UI_STALE_MS);
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        tokio::time::sleep(every).await;
-                        let Some(r) = h.state::<App>().relay.clone() else { return };
-                        match r.fallback_tick(heartbeat::now_ms(), stale).await {
-                            Ok(n) if n > 0 => {
-                                elog!("window fallback: took {n} mail(s) for ASN window, spool={}", r.spool_len());
-                                tray::set_tray_unread(h.clone(), r.spool_len() as u32);
-                                let _ = h.emit("window-spool", r.spool_len());
-                            }
-                            Ok(_) => {}
-                            Err(e) => elog!("window fallback failed: {e}"),
-                        }
-                    }
-                });
-            }
-            // Claude 帳號自動加入／回存：啟動後 15 秒起每 60 秒一次（asn-me.json 的 autoAddClaude 開著才動，預設開）；--shot 截圖模式不動
-            if handle.state::<App>().shot.is_none() {
-                let h = handle.clone();
-                let every = std::time::Duration::from_millis(env_ms("ASN_CLAUDE_AUTO_MS", 60_000));
-                tauri::async_runtime::spawn(claude_accounts::auto_loop(auto_acct_dir.clone(), std::time::Duration::from_secs(15), every, move |o| {
-                    let _ = h.emit("claude-account-auto", o);
-                }));
-            }
-            // Grok 帳號自動加入／回存：啟動後 20 秒起每 60 秒一次（沒登入 Grok 就什麼都不動）；--shot 截圖模式不動
-            if handle.state::<App>().shot.is_none() {
-                let h = handle.clone();
-                let every = std::time::Duration::from_millis(env_ms("ASN_GROK_AUTO_MS", 60_000));
-                tauri::async_runtime::spawn(grok_accounts::auto_loop(std::time::Duration::from_secs(20), every, move |o| {
-                    let _ = h.emit("grok-account-auto", o);
-                }));
-            }
-            // pi 與 ASN 互通（#240 方案 A）預設開啟：啟動後 20 秒，第一次偵測到 pi 且還沒裝就自動安裝；使用者在設定關掉後不再裝回；--shot 截圖模式不動
-            if handle.state::<App>().shot.is_none() {
-                tauri::async_runtime::spawn(async {
-                    tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-                    match tauri::async_runtime::spawn_blocking(launch::pi_setup::auto_install_real).await {
-                        Ok(Some(Ok(_))) => elog!("pi 與 ASN 互通：已自動安裝擴充"),
-                        Ok(Some(Err(e))) => elog!("pi 與 ASN 互通：自動安裝沒成功：{e}"),
-                        _ => {}
-                    }
-                });
-            }
-            // Claude Code 外掛：啟動後 5 秒在背景安裝一次（找不到 claude 就略過；有標記檔就不再碰；--shot 截圖模式不動）
-            if handle.state::<App>().shot.is_none() {
-                let h = handle.clone();
-                let dir = auto_acct_dir.clone();
-                claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));   // 設定頁與內建收發室下一輪名單回報都讀這份
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                    let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
-                    let rep = out.report();
-                    claude_mod::set_report(Some(rep.clone()));
-                    let _ = h.emit("claude-mod-status", rep);
-                });
-            }
-            // 開機自動啟動帶 --background：只常駐系統匣，不跳出名單（系統匣建失敗就照常顯示）
-            if background && !handle.state::<tray::TrayFailed>().0.load(std::sync::atomic::Ordering::Relaxed) {
-                if let Some(w) = handle.get_webview_window("list") {
-                    let _ = w.hide();
-                }
-            }
-            }
-            // 已登入且這台有節點金鑰：每次啟動在背景綁一次到帳號（舊租戶還沒被認領時會失敗，不擋使用，下次啟動再試）
-            if relay_obj.is_some() && handle.state::<auth::AuthState>().status().signed_in {
-                let h = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                    let _ = account::bind_this(&h.state::<App>(), &h.state::<auth::AuthState>()).await;
-                });
-            }
-            // 手機換一把新的節點金鑰（只有安卓；背景、不擋啟動；成功後直接換上，不必重啟。見 node_rotate.rs）
-            #[cfg(target_os = "android")]
-            if let Some(r) = handle.state::<App>().relay.clone() {
-                let node = handle.state::<App>().node.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-                    node_rotate::run_live(r, identity::relay_home(), node).await;
-                });
-            }
-            #[cfg(desktop)]
-            {
-            // 密碼小幫手的管道（git／ssh 的 askpass 請 ASN 跳窗收密碼）：--shot 截圖模式不啟動
-            if handle.state::<App>().shot.is_none() {
-                askpass::dialog::start(&handle);
-            }
-            // 內建收發室橋：設定打開才啟動（預設關）；--shot 截圖模式不啟動
-            if handle.state::<App>().shot.is_none() {
-                handle.state::<bridge::Manager>().start_if_enabled();
-                // 啟動時舊版收發室橋在跑而讓步的話，舊橋一退出就自動接手（設定仍開著）
-                let h2 = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                        h2.state::<bridge::Manager>().poll_handoff();
-                    }
-                });
-            }
-            // 正在聽的歌：輪詢執行緒常駐，但開關預設關（前端交來開才讀）；--shot 截圖模式不啟動
-            if let (Some(r), Some(rx)) = (relay_obj.clone(), now_wake_rx.lock().unwrap().take()) {
-                if handle.state::<App>().shot.is_none() {
-                    let h = handle.clone();
-                    let r6 = r.clone();
-                    nowplaying::spawn_poller(r.now_playing.clone(), rx, move |v| {
-                        r6.presence_wake.notify_one();
-                        let _ = h.emit("asn:now-playing", v);
-                    });
-                }
-            }
-            }
-            if let Some(r) = relay_obj.clone() {
-                // 心跳：每 30 秒寫一次（格式同 self-recv.mjs），pid 用本程式
-                let wd = work_dir.clone();
-                let r2 = r.clone();
-                // 啟動時把視窗名同步成這台設備的顯示名（別台設備的前台依設備分組時顯示它）
-                let r3 = r.clone();
-                tauri::async_runtime::spawn(async move { r3.sync_device_name().await });
-                // 手機也上傳設備公鑰（電腦版在下面的終端輪詢那段啟動）
-                #[cfg(not(desktop))]
-                start_device_key_publish(r.clone(), handle.state::<App>().data_dir.clone());
-                // 帳號回報：啟動後 5 秒起每 5 分鐘一次，停在登入畫面也照跑（用節點金鑰，不用本人登入）；--shot 截圖模式不動
-                #[cfg(desktop)]
-                if handle.state::<App>().shot.is_none() {
-                    let (r6, wd6) = (r.clone(), work_dir.clone());
-                    let every = std::time::Duration::from_secs(300);
-                    tauri::async_runtime::spawn(acct_remote::report_loop(std::time::Duration::from_secs(5), every, move || report_accounts(r6.clone(), wd6.clone())));
-                }
-                // 這台實際登入的 Claude 帳號：盯著 .claude.json 的變化（不輪詢），帳號一換就立刻回報、立刻重查額度（#1880）
-                #[cfg(desktop)]
-                if handle.state::<App>().shot.is_none() {
-                    claude_login::spawn_watch(claude_accounts::claude_home());
-                }
-                // Claude 額度：直接查這台目前登入的帳號（每 10 分鐘一次、切換後立刻一次）；先把舊版接在狀態列上的額度串接還原
-                #[cfg(desktop)]
-                if handle.state::<App>().shot.is_none() {
-                    let wd8 = work_dir.clone();
-                    let log8 = move |line: String| {
-                        let _ = ui_log::append(&wd8, &[format!("{} info [ASN] {line}", quota_core::iso_secs(heartbeat::now_ms() as i64))]);
-                    };
-                    tauri::async_runtime::spawn(async move {
-                        if let Some(line) = tauri::async_runtime::spawn_blocking(statusline_restore::restore_on_start).await.ok().flatten() {
-                            log8(line);
-                        }
-                        claude_quota::run_loop(claude_accounts::claude_home(), log8).await
-                    });
-                }
-                // 額度讀取器：全部預設關閉；關著時不連網、不執行任何程式
-                #[cfg(desktop)]
-                if handle.state::<App>().shot.is_none() {
-                    let wd7 = work_dir.clone();
-                    tauri::async_runtime::spawn(quota_readers::run_loop(identity::home_dir(), grok_accounts::grok_home(), launch::term::free_memory_bytes, move |line| {
-                        let _ = ui_log::append(&wd7, &[format!("{} info [ASN] {line}", quota_core::iso_secs(heartbeat::now_ms() as i64))]);
-                    }));
-                }
-                // 在線狀態與版本：啟動後（等前端把狀態交過來）與每 60 秒回報一次；前端改狀態會叫醒立刻回報。
-                // 後台還沒部署（404／400）就停止，直到下次啟動；--shot 模式連的是本機假後端。
-                let r4 = r.clone();
-                let up_handle = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    let every = std::time::Duration::from_millis(env_ms("ASN_PRESENCE_MS", 60_000));
-                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                    while r4.report_presence(env!("CARGO_PKG_VERSION"), std::time::Duration::from_secs(10)).await {
-                        // 本人在別台按了「更新」：用內建更新器自己下載、驗簽、安裝、重開（失敗回報原因）。手機版沒有內建更新器（走應用程式商店）
-                        #[cfg(desktop)]
-                        if r4.take_update_request() {
-                            let (h, r5) = (up_handle.clone(), r4.clone());
-                            tauri::async_runtime::spawn(async move {
-                                match updater::run_remote(&h).await {
-                                    Ok(updater::Remote::Latest) => r5.report_update_result(true, "已是最新版").await,
-                                    Ok(_) => {}
-                                    Err(e) => r5.report_update_result(false, &e).await,
-                                }
-                            });
-                        }
-                        // 本人在手機上要這台安裝並登入 Claude Code：本機三道把關（開關、已登入、同一個人）過了才做
-                        #[cfg(desktop)]
-                        if let Some(ask) = r4.take_setup_request() {
-                            tauri::async_runtime::spawn(run_remote_setup(up_handle.clone(), r4.clone(), ask));
-                        }
-                        tokio::select! {
-                            _ = tokio::time::sleep(every) => {}
-                            _ = r4.presence_wake.notified() => {}
-                        }
-                    }
-                });
-                let mut last: Vec<String> = vec![];
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        // 現用名與還沒過期的舊名各寫一份心跳；掉出清單的清掉
-                        let names = r2.active_names();
-                        for gone in last.iter().filter(|n| !names.contains(n)) {
-                            heartbeat::clear_heartbeat(&wd, gone, std::process::id());
-                        }
-                        for n in &names {
-                            if let Err(e) = heartbeat::write_heartbeat(&wd, n, std::process::id(), heartbeat::now_ms()) {
-                                elog!("heartbeat failed: {e}");
-                            }
-                        }
-                        last = names;
-                        tokio::time::sleep(std::time::Duration::from_millis(heartbeat::heartbeat_ms())).await;
-                    }
-                });
-                // 遠端密碼請求（#26 第二期）的確認端：門鈴響或每 60 秒保底查一次待確認；沒登入就不打後台。--shot 截圖模式不啟動
-                #[cfg(desktop)]
-                let secret_wake = if handle.state::<App>().shot.is_none() { Some(secret_remote::desktop::start(&handle, r.clone())) } else { None };
-                #[cfg(desktop)]
-                let (term_wake, view_notify, perm_notify, fp_notify) = if handle.state::<App>().shot.is_none() {
-                    let w = Arc::new(tokio::sync::Notify::new());
-                    let vw = Arc::new(tokio::sync::Notify::new());
-                    let pw = Arc::new(tokio::sync::Notify::new());
-                    let fw = Arc::new(tokio::sync::Notify::new());
-                    // 手機要核對這台的指紋（#1863）：門鈴叫醒才領取，領到就跳出 QR Code 視窗
-                    fp_show::start(handle.clone(), r.clone(), fw.clone());
-                    start_perm_remote_poller(handle.clone(), r.clone(), handle.state::<Arc<launch::term::LiveTerms>>().inner().clone(), handle.state::<App>().data_dir.clone(), pw.clone());
-                    start_device_key_publish(r.clone(), handle.state::<App>().data_dir.clone());
-                    start_view_poller(handle.clone(), r.clone(), handle.state::<Arc<launch::term::LiveTerms>>().inner().clone(), handle.state::<App>().data_dir.clone(), handle.state::<App>().node.clone(), vw.clone());
-                    start_term_remote_poller(
-                        handle.clone(),
-                        r.clone(),
-                        handle.state::<Arc<launch::term::LiveTerms>>().inner().clone(),
-                        handle.state::<App>().data_dir.clone(),
-                        w.clone(),
-                    );
-                    (Some(w), Some(vw), Some(pw), Some(fw))
-                } else {
-                    (None, None, None, None)
-                };
-                // 門鈴：有 anon 金鑰才開；一響就叫前端去拉信
-                if let Some(url) = anon_url {
-                    let h = handle.clone();
+            setup::setup(
+                app,
+                setup::SetupCtx {
                     #[cfg(desktop)]
-                    let term_wake_bell = term_wake.clone();
+                    frame_data_dir,
                     #[cfg(desktop)]
-                    let view_wake_bell = view_notify.clone();
+                    background,
+                    #[cfg(any(windows, target_os = "linux"))]
+                    is_shot,
                     #[cfg(desktop)]
-                    let perm_wake_bell = perm_notify.clone();
+                    auto_acct_dir,
                     #[cfg(desktop)]
-                    let fp_wake_bell = fp_notify.clone();
-                    tauri::async_runtime::spawn(async move {
-                        let topic = loop {
-                            match r.api("whoami", None).await {
-                                Ok(v) => match v.get("bell_topic").and_then(Value::as_str) {
-                                    Some(t) => break t.to_string(),
-                                    None => tokio::time::sleep(std::time::Duration::from_secs(10)).await,
-                                },
-                                Err(_) => tokio::time::sleep(std::time::Duration::from_secs(5)).await,
-                            }
-                        };
-                        bell::run(url, topic, move |ring| {
-                            // 依門鈴種類分流（bell::ring_actions）：沒有 kind 的舊門鈴照舊叫醒全部，回報門鈴只通知回報
-                            for act in bell::ring_actions(ring) {
-                                match act {
-                                    bell::BellAction::EmitBell(kind) => {
-                                        let _ = h.emit("relay-bell", serde_json::json!({ "kind": kind }));
-                                    }
-                                    bell::BellAction::EmitReport { kind, node } => {
-                                        let _ = h.emit("relay-report-bell", serde_json::json!({ "kind": kind, "node": node }));
-                                    }
-                                    #[cfg(desktop)]
-                                    bell::BellAction::WakeSecret => {
-                                        if let Some(w) = &secret_wake {
-                                            w.notify_one();
-                                        }
-                                    }
-                                    #[cfg(desktop)]
-                                    bell::BellAction::WakePerm => {
-                                        if let Some(w) = &perm_wake_bell {
-                                            w.notify_one();
-                                        }
-                                    }
-                                    #[cfg(desktop)]
-                                    bell::BellAction::WakeTerm => {
-                                        if let Some(w) = &term_wake_bell {
-                                            w.notify_one();
-                                        }
-                                    }
-                                    #[cfg(desktop)]
-                                    bell::BellAction::WakeView => {
-                                        if let Some(w) = &view_wake_bell {
-                                            w.notify_one();
-                                        }
-                                    }
-                                    #[cfg(desktop)]
-                                    bell::BellAction::WakeFpShow => {
-                                        if let Some(w) = &fp_wake_bell {
-                                            w.notify_one();
-                                        }
-                                    }
-                                    #[cfg(not(desktop))]
-                                    _ => {}
-                                }
-                            }
-                        })
-                        .await;
-                    });
-                }
-            }
-            Ok(())
+                    now_wake_rx,
+                    relay_obj,
+                    work_dir,
+                    anon_url,
+                },
+            )
         });
     #[cfg(desktop)]
     let builder = builder
@@ -1172,89 +751,21 @@ pub fn run() {
 }
 
 #[cfg(all(test, feature = "gui"))]
-mod tests {
-    #[test]
-    fn 守門_紀錄只寫機器資料夾的_ui_log_不寫_data_dir() {
-        let src = crate::settings::src_scan::module_source("lib.rs");
-        let code = &crate::settings::src_scan::prod_source(&src);
-        for bad in ["ui_log::append(&self.data_dir", "ui_log::append(&data_dir", "ui_log::append(&app.data_dir"] {
-            assert!(!code.contains(bad), "紀錄要寫到 work_dir 的 ui.log：{bad}");
-        }
-    }
+#[path = "lib/tests.rs"]
+mod tests;
 
-    #[test]
-    fn 守門_截圖模式不登記_asn_協定_不改使用者的登錄檔() {
-        let src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("lib.rs"));
-        let at = src.find("dl.register(\"asn\")").expect("有登記 asn:// 的地方");
-        let before = &src[at.saturating_sub(120)..at];
-        assert!(before.contains("if !is_shot"), "登記 asn:// 前要擋掉截圖模式：{before}");
-    }
-
-    use super::*;
-
-    #[test]
-    fn 訊息連結只准一般網址() {
-        assert!(link_allowed("https://example.com/a?b=1&c=2#x") && link_allowed("http://example.org:8080/"));
-        for bad in ["", "javascript:alert(1)", "data:text/html,<script>1</script>", "file:///C:/Windows/system32/calc.exe", "ftp://x.com/", "mailto:a@b.c",
-                    "https://u:p@example.com/", "https://example.com/a b", "https://example.com/\n", "//example.com", "calc.exe", "\\\\server\\share"] {
-            assert!(!link_allowed(bad), "{bad:?} 不該放行");
-        }
-        assert!(!link_allowed(&format!("https://example.com/{}", "a".repeat(2000))));
-    }
-
-    #[test]
-    fn 視窗名規則與預設值() {
-        assert_eq!(default_window_name("H"), "H-ASN");
-        assert!(valid_window_name("家用-ASN"));
-        assert!(!valid_window_name("") && !valid_window_name(" x") && !valid_window_name("a\nb") && !valid_window_name(&"字".repeat(61)));
-    }
-
-    #[test]
-    fn 自動產生的節點代號辨識_舊電腦手動代號不受影響() {
-        for id in ["t5-ab12cd34", "t12-00000000", "n1a2b3c4d"] {
-            assert!(is_auto_node_id(id), "{id}");
-        }
-        for id in ["H", "w02", "cloud", "t5-ab12cd3", "t5-ab12cd345", "t-ab12cd34", "t5ab12cd34", "n1a2b3c4", "t5-AB12CD34", "n1a2b3c4g", "home-pc", ""] {
-            assert!(!is_auto_node_id(id), "{id}");
-        }
-    }
-
-    #[test]
-    fn 視窗名預設值_新電腦用電腦名稱_不含節點代號() {
-        assert_eq!(default_window_name_for("H", "PC-1"), "H-ASN", "手動代號照舊");
-        assert_eq!(default_window_name_for("w02", "PC-1"), "w02-ASN");
-        let n = default_window_name_for("t5-ab12cd34", "  擁有者的電腦\n");
-        assert_eq!(n, "擁有者的電腦-ASN");
-        assert!(!n.contains("ab12cd34") && !n.contains("t5"));
-        assert!(valid_window_name(&n));
-        // 電腦名稱太長或空白：視窗名仍合格
-        let long = default_window_name_for("n1a2b3c4d", &"字".repeat(80));
-        assert!(valid_window_name(&long) && long.chars().count() <= 40);
-        assert_eq!(default_window_name_for("n1a2b3c4d", "  "), "我的電腦-ASN");
-    }
-
-    #[test]
-    fn 設定檔讀寫_壞檔或不合格就當沒設() {
-        let d = tempfile::tempdir().unwrap();
-        assert_eq!(read_settings_name(d.path()), None);
-        crate::settings::atomic::write(&d.path().join("settings.json"), r#"{"window_name":"我的ASN"}"#.as_bytes(), crate::settings::atomic::STATE).unwrap();
-        assert_eq!(read_settings_name(d.path()).as_deref(), Some("我的ASN"));
-        crate::settings::atomic::write(&d.path().join("settings.json"), r#"{"window_name":" bad"}"#.as_bytes(), crate::settings::atomic::STATE).unwrap();
-        assert_eq!(read_settings_name(d.path()), None);
-        crate::settings::atomic::write(&d.path().join("settings.json"), "{壞掉".as_bytes(), crate::settings::atomic::STATE).unwrap();
-        assert_eq!(read_settings_name(d.path()), None);
-    }
-
-    #[test]
-    fn machine_log_dir_只准_relay_home_底下的_machine_節點() {
-        let root = tempfile::tempdir().unwrap();
-        let relay = root.path().join("relay-home");
-        std::fs::create_dir_all(relay.join("machine-H")).unwrap();
-        let ok = relay.join("machine-H");
-        assert_eq!(machine_log_dir_for(&ok, &relay).unwrap(), ok);
-        assert!(machine_log_dir_for(root.path().join("etc/passwd").as_path(), &relay).is_err());
-        assert!(machine_log_dir_for(&relay.join("machine-../etc"), &relay).is_err());
-        assert!(machine_log_dir_for(&relay.join("machine-bad!"), &relay).is_err());
-        assert!(machine_log_dir_for(&relay.join("other-H"), &relay).is_err());
-    }
-}
+#[path = "lib/window_name.rs"]
+mod window_name;
+#[path = "lib/app_exit.rs"]
+mod app_exit;
+#[allow(unused_imports)]
+#[cfg(feature = "gui")]
+use self::app_exit::{AUTH_APP, emit_auth_lost};
+#[allow(unused_imports)]
+#[cfg(feature = "gui")]
+pub(crate) use self::app_exit::{ExitKind, cleanup, cleanup_with};
+#[allow(unused_imports)]
+pub use self::window_name::{default_window_name, is_auto_node_id, read_settings_name, valid_window_name};
+#[allow(unused_imports)]
+#[cfg(feature = "gui")]
+pub use self::window_name::{default_window_name_for};

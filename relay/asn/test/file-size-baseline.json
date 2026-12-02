@@ -28,7 +28,6 @@
     "src-tauri/src/launch/switch/tests.rs": 1103,
     "src-tauri/src/launch/term/tests.rs": 5439,
     "src-tauri/src/launch/wezterm_fetch.rs": 826,
-    "src-tauri/src/lib.rs": 1260,
     "src-tauri/src/relay/tests.rs": 1505,
     "src-tauri/src/secret_file/tests.rs": 809,
     "src-tauri/src/view_stream/tests.rs": 830,
