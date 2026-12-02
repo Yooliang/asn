@@ -760,6 +760,36 @@
    "to": "relay/asn/src-tauri/src/quota_readers/run.rs",
    "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive/model.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive/build.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive/winpath.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive/verdict.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive/extract.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
   }
  ]
 }
