@@ -409,20 +409,20 @@ impl Manager {
         self.try_start();
     }
 
+    /// 存一個設定欄位，再回目前的狀態（「打開／關閉」那幾個命令共用）
+    fn save_setting(&self, f: impl FnOnce(&mut BridgeSettings)) -> Result<Status, String> {
+        update_settings(&self.data_dir, f)?;
+        Ok(self.status())
+    }
+
     /// 打開／關閉「允許我的其他設備替這台開新視窗」。不用重啟橋：每次處理請求和回報名單都重讀設定
     pub fn set_remote_launch(&self, on: bool) -> Result<Status, String> {
-        update_settings(&self.data_dir, |s| {
-            s.allow_remote_launch = on;
-        })?;
-        Ok(self.status())
+        self.save_setting(|s| s.allow_remote_launch = on)
     }
 
     /// 打開／關閉「電腦重開後自動接回夥伴」（#767）。下次開機才用到
     pub fn set_auto_resume(&self, on: bool) -> Result<Status, String> {
-        update_settings(&self.data_dir, |s| {
-            s.auto_resume_off = !on;
-        })?;
-        Ok(self.status())
+        self.save_setting(|s| s.auto_resume_off = !on)
     }
 
     /// 打開／關閉「壓縮 N 次自動交接」並設定次數（#1852）。次數夾在 2～10；下一輪巡檢就生效
@@ -468,33 +468,21 @@ impl Manager {
     /// 打開／關閉「夥伴卡住時跳提示」（todo-next-162）。這裡只存檔，馬上生效由呼叫端通知背景工作
     /// 打開／關閉「權限框傳到手機」（#853）。這裡只存檔，馬上生效由呼叫端通知背景工作
     pub fn set_perm_phone(&self, on: bool) -> Result<Status, String> {
-        update_settings(&self.data_dir, |s| {
-            s.perm_phone_off = !on;
-        })?;
-        Ok(self.status())
+        self.save_setting(|s| s.perm_phone_off = !on)
     }
 
     /// 打開／關閉「允許移動設備查看終端」。只存檔：被看的這台每次領請求、每次查控制面都重讀設定，不用通知背景工作
     pub fn set_mobile_view(&self, on: bool) -> Result<Status, String> {
-        update_settings(&self.data_dir, |s| {
-            s.mobile_view_off = !on;
-        })?;
-        Ok(self.status())
+        self.save_setting(|s| s.mobile_view_off = !on)
     }
 
     /// 打開／關閉「允許遠端在這台打字」（#1745）。只存檔：被打字的這台每次領請求、每次交字前都重讀設定，不用通知背景工作
     pub fn set_remote_input(&self, on: bool) -> Result<Status, String> {
-        update_settings(&self.data_dir, |s| {
-            s.remote_input_off = !on;
-        })?;
-        Ok(self.status())
+        self.save_setting(|s| s.remote_input_off = !on)
     }
 
     pub fn set_screen_watch(&self, on: bool) -> Result<Status, String> {
-        update_settings(&self.data_dir, |s| {
-            s.screen_watch_off = !on;
-        })?;
-        Ok(self.status())
+        self.save_setting(|s| s.screen_watch_off = !on)
     }
 
     /// 設定「沒指定收件人的信交給哪個視窗」（空＝交給本人）。不用重啟橋：每封信都重讀設定
