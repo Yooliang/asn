@@ -4,7 +4,7 @@
 // 外殼同一時間只有一個事件接收者，所以語音輸入與通話互斥（畫面上通話中不給按、語音輸入中不給通話）。
 //   native：與 mobile-call.mjs 相同的外殼橋 { available(), micState(), requestMic(), listen(namesJson), stopListen(), end(), onEvent(fn) → 取消訂閱 }
 // 階段（phase）：idle｜starting 等權限｜listening 聆聽中
-import { normalize } from './stt-text.mjs'
+import { namesJsonOf, normalize } from './stt-text.mjs'
 
 export const DICT_PHASE_TEXT = { starting: '準備中…', listening: '聆聽中…' }
 export const DICT_TIP = { idle: '語音輸入：用說的打字，辨識完放進輸入框，由你確認後再送出', starting: '準備中…按一下取消', listening: '聆聽中…說完會自動停，也可以按一下結束' }
@@ -42,8 +42,6 @@ export function createMobileDictation({
 }) {
   const state = reactive({ phase: 'idle', note: '', heard: '' })
   let unsub = null, permWait = null, guardTimer = null, listening = false, gen = 0
-
-  const namesJson = () => { try { const v = hints(); return JSON.stringify(Array.isArray(v) ? v : []) } catch { return '[]' } }
 
   function finish() {   // 收尾：放掉外殼的辨識器、取消訂閱、回到 idle
     gen++
@@ -99,7 +97,7 @@ export function createMobileDictation({
     if (my !== gen) return false
     state.phase = 'listening'; listening = true
     guardTimer = setTimer(() => { guardTimer = null; stop() }, DICT_MAX_MS)
-    try { native.listen(namesJson()) } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); finish(); state.note = DICT_NOTES.other; return false }
+    try { native.listen(namesJsonOf(hints)) } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); finish(); state.note = DICT_NOTES.other; return false }
     return true
   }
 

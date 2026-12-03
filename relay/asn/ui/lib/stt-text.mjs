@@ -139,3 +139,6 @@ export function normalize(raw, names = []) {
   s = fullWidthPunctuation(s.trim())
   return LETTER_OR_DIGIT.test(s) ? s : ''
 }
+
+/** 給外殼 listen 的名字偏向清單（安卓 13 以上用來偏向辨識）：hints() 給名字陣列，轉成 JSON 字串；不是陣列或 hints 丟例外都當空陣列。通話與語音輸入共用。 */
+export const namesJsonOf = hints => { try { const v = hints(); return JSON.stringify(Array.isArray(v) ? v : []) } catch { return '[]' } }
