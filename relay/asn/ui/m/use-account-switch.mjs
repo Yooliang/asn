@@ -24,6 +24,7 @@ import {
 } from '../lib/new-computer-guide.mjs'
 import { STATE } from '../lib/device-state.mjs'
 import { createSwitchTracker, switchRowKey, switchResultOf, switchBusyNode } from '../lib/switch-result.mjs'
+import { viewUpdater } from '../lib/mobile-ops.mjs'
 import { createReportScheduler, reportsDue } from '../lib/report-reload.mjs'
 import {
   isSwitchTarget, acctPageTitle, acctHeadView, acctButtonDevices, acctRosterView, acctClaudeRemote,
@@ -435,7 +436,7 @@ export function useAccountSwitch({
       const token = ++acctToken, run = ++acctRunSeq, email = acctView.value.pickEmail, node = acctCur.value.key, label = acctCur.value.label
       acctSw.phase = 'run'
       // 離開進行中的畫面（退回列表、離開設備與帳號）後：指令照樣送出、照樣等結果，只是不再更新畫面；送出另一個切換才停止等這一個
-      const v = await runAcctSwitch(acctTransport, node, email, { onUpdate: v => { if (token === acctToken) acctSw.view = v }, cancelled: () => run !== acctRunSeq })
+      const v = await runAcctSwitch(acctTransport, node, email, { onUpdate: viewUpdater(acctSw, token, () => acctToken), cancelled: () => run !== acctRunSeq })
       // 結果出來時使用者已經不在那個畫面（離開了，或切到別的分頁）：跳一句提示；還在畫面上就照原本在畫面上顯示
       if (run === acctRunSeq && (token !== acctToken || nav.tab !== PAGE_TAB)) showResult(v.phase === 'done' ? 'ok' : 'fail', acctResultToast(v, { label, email }))
     }

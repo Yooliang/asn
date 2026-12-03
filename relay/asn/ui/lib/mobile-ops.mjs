@@ -80,6 +80,10 @@ export function opLineNote(run) {
 // 有 rows（詳情）的成功結果是給對話框看的，不在狀態列自動收
 export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ? OP_DONE_HIDE_MS : v?.phase === 'unconfirmed' ? OP_UNCONFIRMED_HIDE_MS : 0)
 
+// 進行中的畫面更新（切換帳號、夥伴詳情共用）：每次送出先編一個號（token），只有它還是最新的那一次，才把進度寫進畫面的 st.view；
+// 離開畫面或送出另一次之後，舊的那次照樣做完，只是不再更新畫面。currentToken() 到更新發生時才取最新的號（號碼放在呼叫端的 let 裡）
+export const viewUpdater = (st, token, currentToken) => v => { if (token === currentToken()) st.view = v }
+
 // ---------- 「⋯」選單的列 ----------
 // 手機對話頁上方不放大按鈕列，所有管理項目都在「⋯」裡：最常用的喚醒、切換模型排最前面，其餘照 manageItems 的順序。
 // 這種夥伴永遠用不到的項目不列；暫時不能用的（離線、電腦沒開放、沒登入…）照舊反灰寫原因。
