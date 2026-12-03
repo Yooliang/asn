@@ -6,6 +6,7 @@
 use super::roster::valid_sid;
 use crate::partner::id::PartnerId;
 use serde::Serialize;
+use std::collections::HashMap;
 
 /// 存檔格式版本（三份共用）
 pub const FILE_VERSION: u64 = 2;
@@ -31,6 +32,25 @@ impl AlertKey {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// 有夥伴代號與對話編號的視窗：「已通知過」的記錄就靠這兩樣認視窗
+pub trait Windowed {
+    /// （夥伴代號, 對話編號）
+    fn identity(&self) -> (Option<&PartnerId>, Option<&str>);
+
+    /// 「已通知過」記錄的鍵（改名不影響）；認不出是哪一扇就沒有鍵
+    fn alert_key(&self) -> Option<AlertKey> {
+        let (partner, session_id) = self.identity();
+        AlertKey::of(partner, session_id)
+    }
+}
+
+/// 通知送出後的記帳（登入、等待兩種通知共用）：沒有鍵的視窗什麼都不記；有鍵就先交給 `tell` 記下「這次已通知」，再記上次通知的時間
+pub fn mark_sent(w: &impl Windowed, last_sent: &mut HashMap<AlertKey, u64>, now: u64, tell: impl FnOnce(AlertKey)) {
+    let Some(key) = w.alert_key() else { return };
+    tell(key.clone());
+    last_sent.insert(key, now);
 }
 
 /// 測試用：每個標籤固定對到一個代號

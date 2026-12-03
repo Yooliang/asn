@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use super::alert_key::{self, AlertKey};
+use super::alert_key::{self, AlertKey, Windowed};
 use crate::partner::id::PartnerId;
 
 /// 通知紀錄的檔名（在機器資料夾）。只有對話編號（或夥伴代號）和時間；鍵的規則見 alert_key
@@ -46,8 +46,11 @@ impl LoginWin {
     pub fn of(self, partner: Option<PartnerId>) -> LoginWin {
         LoginWin { partner, ..self }
     }
-    fn alert_key(&self) -> Option<AlertKey> {
-        AlertKey::of(self.partner.as_ref(), self.session_id.as_deref())
+}
+
+impl Windowed for LoginWin {
+    fn identity(&self) -> (Option<&PartnerId>, Option<&str>) {
+        (self.partner.as_ref(), self.session_id.as_deref())
     }
 }
 
@@ -98,9 +101,9 @@ impl LoginAlerts {
 
     /// 後台收到了（或查不到擁有者、再試也寄不到）：這次停住不再通知
     pub fn mark_sent(&mut self, w: &LoginWin, now: u64) {
-        let Some(key) = w.alert_key() else { return };
-        self.told.insert(key.clone());
-        self.last_sent.insert(key, now);
+        alert_key::mark_sent(w, &mut self.last_sent, now, |key| {
+            self.told.insert(key);
+        });
     }
 }
 

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::alert_key::{self, AlertKey};
+use super::alert_key::{self, AlertKey, Windowed};
 use crate::partner::id::PartnerId;
 
 /// 通知紀錄的檔名（在機器資料夾）。只有對話編號（或夥伴代號）和時間
@@ -39,10 +39,9 @@ pub fn kind_of(waiting_for: Option<&str>) -> &'static str {
     }
 }
 
-impl Waiting {
-    /// 「已通知過」記錄的鍵（改名不影響）
-    fn alert_key(&self) -> Option<AlertKey> {
-        AlertKey::of(self.partner.as_ref(), self.session_id.as_deref())
+impl Windowed for Waiting {
+    fn identity(&self) -> (Option<&PartnerId>, Option<&str>) {
+        (self.partner.as_ref(), self.session_id.as_deref())
     }
 }
 
@@ -108,9 +107,9 @@ impl WaitAlerts {
 
     /// 後台收到了：這次等待不再通知
     pub fn mark_sent(&mut self, w: &Waiting, now: u64) {
-        let Some(key) = w.alert_key() else { return };
-        self.told.insert(key.clone(), w.since);
-        self.last_sent.insert(key, now);
+        alert_key::mark_sent(w, &mut self.last_sent, now, |key| {
+            self.told.insert(key, w.since);
+        });
     }
 }
 
