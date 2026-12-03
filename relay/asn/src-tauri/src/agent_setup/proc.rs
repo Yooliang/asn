@@ -218,10 +218,10 @@ impl Drop for RealProc {
     }
 }
 
-/// 跑短命令時，各呼叫端不同的幾個值：輪詢間隔、輸出上限，與三種失敗訊息的開頭
+/// 跑子程序時，各呼叫端不同的幾個值：輪詢間隔、輸出上限（`None`＝不收輸出，標準輸出直接丟掉），與三種失敗訊息的開頭
 pub(super) struct CaptureOpts {
     pub poll: Duration,
-    pub max_out: u64,
+    pub max_out: Option<u64>,
     pub spawn_fail: &'static str,
     pub wait_fail: &'static str,
     pub timed_out: &'static str,
@@ -230,18 +230,22 @@ pub(super) struct CaptureOpts {
 /// 跑一個短命令、取標準輸出（最多 8 KB）與結束碼；逾時只結束自己啟動的這一棵並回錯
 pub fn run_capture(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
     const OPTS: CaptureOpts =
-        CaptureOpts { poll: Duration::from_millis(50), max_out: 8192, spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: "指令跑太久，已結束它" };
-    run_capture_with(exe, args, timeout, &OPTS)
+        CaptureOpts { poll: Duration::from_millis(50), max_out: Some(8192), spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: "指令跑太久，已結束它" };
+    run_capture_with(exe, args, None, timeout, &OPTS)
 }
 
-/// `run_capture` 的本體：啟動、輪詢、逾時只結束自己啟動的這一棵、讀標準輸出；有差別的值由 `o` 帶進來
-pub(super) fn run_capture_with(exe: &Path, args: &[&str], timeout: Duration, o: &CaptureOpts) -> Result<(i32, String), String> {
+/// `run_capture` 的本體：啟動（`cwd` 有給就在那個資料夾跑）、輪詢、逾時只結束自己啟動的這一棵、讀標準輸出；有差別的值由 `o` 帶進來。
+/// `o.max_out` 是 `None` 時不收輸出（官方安裝程式用），回的字串是空的
+pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, String), String> {
     use std::io::Read;
-    let mut child = Command::new(exe)
-        .no_window()
-        .args(args)
+    let mut cmd = Command::new(exe);
+    cmd.no_window().args(args);
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+    let mut child = cmd
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(if o.max_out.is_some() { Stdio::piped() } else { Stdio::null() })
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("{}：{e}", o.spawn_fail))?;
@@ -262,8 +266,8 @@ pub(super) fn run_capture_with(exe: &Path, args: &[&str], timeout: Duration, o: 
         std::thread::sleep(o.poll);
     };
     let mut out = String::new();
-    if let Some(so) = child.stdout.take() {
-        let _ = so.take(o.max_out).read_to_string(&mut out);
+    if let (Some(so), Some(max)) = (child.stdout.take(), o.max_out) {
+        let _ = so.take(max).read_to_string(&mut out);
     }
     Ok((code, out))
 }

@@ -35,11 +35,7 @@ impl SeenIds {
 
     /// 指定檔名（#933 手機替這台登入用另一個檔，和看畫面的分開）
     pub fn load_file(dir: &Path, file: &str) -> Result<Self, String> {
-        match std::fs::read_to_string(dir.join(file)) {
-            Ok(t) => serde_json::from_str(&t).map_err(|_| "觀看紀錄壞了".to_string()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(SeenIds::default()),
-            Err(e) => Err(format!("讀觀看紀錄失敗：{e}")),
-        }
+        crate::json_state::load_or_default(&dir.join(file), "觀看紀錄壞了", "讀觀看紀錄失敗")
     }
 
     pub fn save(&self, dir: &Path) -> Result<(), String> {

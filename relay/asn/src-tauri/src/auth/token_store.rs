@@ -94,45 +94,53 @@ pub(super) const DPAPI_ENTROPY: &[u8] = b"asn-login-v1";
 /// Windows 的 DPAPI（目前使用者）：加密。`entropy` 綁用途（登入資料、某個節點的金鑰檔），換別的 entropy 就解不開
 #[cfg(windows)]
 pub(crate) fn dpapi_protect(plain: &[u8], entropy: &[u8]) -> Result<Vec<u8>, String> {
-    use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
-    use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};
-    let input = CRYPT_INTEGER_BLOB { cbData: plain.len() as u32, pbData: plain.as_ptr() as *mut u8 };
-    let ent = CRYPT_INTEGER_BLOB { cbData: entropy.len() as u32, pbData: entropy.as_ptr() as *mut u8 };
-    let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    use windows_sys::Win32::Security::Cryptography::CryptProtectData;
     // CRYPTPROTECT_UI_FORBIDDEN = 1
-    let ok = unsafe { CryptProtectData(&input, std::ptr::null(), &ent, std::ptr::null(), std::ptr::null(), 1, &mut out) };
-    if ok == 0 || out.pbData.is_null() {
-        dpapi_log("加密", unsafe { GetLastError() });
-        return Err(SAVE_FAIL_TEXT.into());
-    }
-    let v = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec() };
-    unsafe {
-        std::ptr::write_bytes(out.pbData, 0, out.cbData as usize);   // 系統配的緩衝放回去前先清零
-        LocalFree(out.pbData as _)
-    };
-    Ok(v)
+    dpapi_run(plain, entropy, "加密", SAVE_FAIL_TEXT, |input, ent, out| unsafe { CryptProtectData(input, std::ptr::null(), ent, std::ptr::null(), std::ptr::null(), 1, out) })
 }
 
 /// Windows 的 DPAPI（目前使用者）：解密，`entropy` 要和加密時相同
 #[cfg(windows)]
 pub(crate) fn dpapi_unprotect(sealed: &[u8], entropy: &[u8]) -> Result<Vec<u8>, String> {
-    use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
-    use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPT_INTEGER_BLOB};
-    let input = CRYPT_INTEGER_BLOB { cbData: sealed.len() as u32, pbData: sealed.as_ptr() as *mut u8 };
-    let ent = CRYPT_INTEGER_BLOB { cbData: entropy.len() as u32, pbData: entropy.as_ptr() as *mut u8 };
-    let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
-    let ok = unsafe { CryptUnprotectData(&input, std::ptr::null_mut(), &ent, std::ptr::null(), std::ptr::null(), 1, &mut out) };
+    use windows_sys::Win32::Security::Cryptography::CryptUnprotectData;
+    // 解密失敗不會上畫面（讀不開當作沒登入），文字照舊，只多記錯誤碼
+    dpapi_run(sealed, entropy, "解密", "Windows 解密失敗（可能不是這個使用者存的）", |input, ent, out| unsafe { CryptUnprotectData(input, std::ptr::null_mut(), ent, std::ptr::null(), std::ptr::null(), 1, out) })
+}
+
+/// DPAPI 的輸入、entropy、輸出都是這種「長度加指標」的結構
+#[cfg(windows)]
+type DpapiBlob = windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB;
+
+/// 加密與解密共同的流程：把輸入與 entropy 包成 blob、呼叫 `call`（各自的 Windows 函式，成功回非 0）；
+/// 失敗（回 0 或沒給輸出）就記下 `op` 與系統錯誤碼、回 `fail`；成功就把輸出複製出來
+#[cfg(windows)]
+fn dpapi_run(data: &[u8], entropy: &[u8], op: &str, fail: &str, call: impl FnOnce(&DpapiBlob, &DpapiBlob, &mut DpapiBlob) -> i32) -> Result<Vec<u8>, String> {
+    use windows_sys::Win32::Foundation::GetLastError;
+    let input = dpapi_blob(data);
+    let ent = dpapi_blob(entropy);
+    let mut out = DpapiBlob { cbData: 0, pbData: std::ptr::null_mut() };
+    let ok = call(&input, &ent, &mut out);
     if ok == 0 || out.pbData.is_null() {
-        // 解密失敗不會上畫面（讀不開當作沒登入），文字照舊，只多記錯誤碼
-        dpapi_log("解密", unsafe { GetLastError() });
-        return Err("Windows 解密失敗（可能不是這個使用者存的）".into());
+        dpapi_log(op, unsafe { GetLastError() });
+        return Err(fail.to_string());
     }
-    let v = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec() };
-    unsafe {
-        std::ptr::write_bytes(out.pbData, 0, out.cbData as usize);   // 解出來的明文：系統配的緩衝放回去前先清零
-        LocalFree(out.pbData as _)
-    };
-    Ok(v)
+    Ok(unsafe { dpapi_take_output(out) })
+}
+
+/// 把一段位元組包成 DPAPI 要的 blob：只借指標、不複製，呼叫 DPAPI 的期間 `b` 要一直活著（加解密都是唯讀使用，不會寫入）
+#[cfg(windows)]
+fn dpapi_blob(b: &[u8]) -> DpapiBlob {
+    DpapiBlob { cbData: b.len() as u32, pbData: b.as_ptr() as *mut u8 }
+}
+
+/// 加密與解密共同的收尾：把系統配出來的輸出緩衝複製成 `Vec`，緩衝先清零（解密時裡面是解出來的明文）再還給系統。
+/// 呼叫端要保證 `out` 是 `CryptProtectData`／`CryptUnprotectData` 剛成功回傳、`pbData` 不是空指標的輸出，而且交進來之後不再使用
+#[cfg(windows)]
+unsafe fn dpapi_take_output(out: DpapiBlob) -> Vec<u8> {
+    let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+    std::ptr::write_bytes(out.pbData, 0, out.cbData as usize);
+    windows_sys::Win32::Foundation::LocalFree(out.pbData as _);
+    v
 }
 
 #[cfg(windows)]

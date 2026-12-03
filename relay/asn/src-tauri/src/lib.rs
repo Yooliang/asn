@@ -93,6 +93,7 @@ mod consent;
 mod hex_lower;
 // 字串截到最多幾個字元（ACP 引擎、名單、終端提示判讀共用）：各平台都編，不加 cfg
 mod text_clip;
+mod json_state;   // 讀「沒有檔就用預設值」的 JSON 狀態檔（認得的電腦、用過的觀看編號共用）：壞了與讀不了都回錯誤，不當成空的
 mod rand_id;   // 隨機 UUID（第 4 版）：寄信編號、群組回覆通知、觀看編號共用
 // 用相機掃電腦畫面上的 QR code 核對指紋：QR 內容格式、掃到的字的判斷（兩端共用）；電腦版另外負責排出 QR 的格子
 #[allow(dead_code)]

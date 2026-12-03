@@ -486,34 +486,11 @@ impl Exec for RealExec {
     }
 
     fn run_installer(&self, exe: &Path, args: &[&str], cwd: &Path, timeout: Duration) -> Result<i32, String> {
-        use crate::nowin::NoWindow;
-        use std::process::{Command, Stdio};
-        let mut child = Command::new(exe)
-            .no_window()
-            .args(args)
-            .current_dir(cwd)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("無法啟動官方安裝程式：{e}"))?;
-        let pid = child.id();
-        let start = std::time::Instant::now();
-        loop {
-            match child.try_wait() {
-                Ok(Some(st)) => return Ok(st.code().unwrap_or(-1)),
-                Ok(None) => {}
-                Err(e) => return Err(format!("等不到官方安裝程式結束：{e}")),
-            }
-            if start.elapsed() >= timeout {
-                // 只結束我們剛啟動、記下編號的這一棵
-                let _ = Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("官方安裝程式跑太久，已結束它".to_string());
-            }
-            std::thread::sleep(Duration::from_millis(200));
-        }
+        use super::proc::{run_capture_with, CaptureOpts};
+        // 不收輸出；逾時只結束我們剛啟動、記下編號的這一棵（同 `run_capture_with`）
+        const OPTS: CaptureOpts =
+            CaptureOpts { poll: Duration::from_millis(200), max_out: None, spawn_fail: "無法啟動官方安裝程式", wait_fail: "等不到官方安裝程式結束", timed_out: "官方安裝程式跑太久，已結束它" };
+        run_capture_with(exe, args, Some(cwd), timeout, &OPTS).map(|(code, _)| code)
     }
 }
 
@@ -522,12 +499,12 @@ impl RealExec {
         use super::proc::{run_capture_with, CaptureOpts};
         const OPTS: CaptureOpts = CaptureOpts {
             poll: Duration::from_millis(100),
-            max_out: 4096,
+            max_out: Some(4096),
             spawn_fail: "無法執行 --version",
             wait_fail: "等不到 --version 結束",
             timed_out: "--version 跑太久，已結束它",
         };
-        run_capture_with(exe, &["--version"], timeout, &OPTS).map(|(_, out)| out)
+        run_capture_with(exe, &["--version"], None, timeout, &OPTS).map(|(_, out)| out)
     }
 }
 
