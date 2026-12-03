@@ -9,14 +9,12 @@ use std::io::Read;
 
 const MAX_INPUT: u64 = 1_000_001;
 
-fn usage() -> &'static str {
-    "用法：asn gemini-quota < 狀態列資料
-ASN 開的 agy 視窗會自動帶上這個狀態列指令：記下目前 Gemini 帳號的 5 小時與每週剩餘額度，並印一行狀態。結束碼一律 0。"
-}
+const USAGE: &str = "用法：asn gemini-quota < 狀態列資料
+ASN 開的 agy 視窗會自動帶上這個狀態列指令：記下目前 Gemini 帳號的 5 小時與每週剩餘額度，並印一行狀態。結束碼一律 0。";
 
 pub async fn main(args: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        io.outln(usage());
+        io.outln(USAGE);
         return Ok(0);
     }
     // agy 寫完狀態列資料就關掉標準輸入（實測樣本都是讀到結尾才記下的），跟 claude-quota 一樣讀到結尾；多讀一個位元組讓太大的輸入被略過

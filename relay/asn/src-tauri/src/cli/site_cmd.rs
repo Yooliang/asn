@@ -13,8 +13,7 @@ use serde_json::{json, Map, Value};
 
 const MAX_MEETINGS: usize = 20;
 
-fn usage() -> String {
-    "用法：
+const USAGE: &str = "用法：
   asn-cli site release --version <x.y.z> [--date <YYYY-MM-DD>] [--commit <短碼>] [--item \"<一條更新說明>\" ...] [--platform <官網|Play|家用機…> ...] [--notes \"<補充>\"]
   asn-cli site meeting --file <meeting.json>
   asn-cli site item --key <項目代號> [--section roadmap|todo --lane <欄位>] [--title \"<標題>\"] [--body \"<內文>\" | --body-file <檔>]
@@ -27,18 +26,16 @@ meeting 從 JSON 檔新增一場小會議記錄（檔案可為單一物件或陣
 item    依項目代號新增或更新藍圖／待辦項目。新項目 --section、--lane、--body、--status 必填；已有的只改有給的欄位
         （--title \"\"、--version \"\" 清掉；換欄位要同時給 --section 與 --lane）。--ref 可重複或用逗號分隔，可寫 #400。
 內文只用 **粗體**、`程式碼`、#123，換行開頭的「- 」是子項目；不收 HTML、電子郵件、本機路徑與金鑰（頁面是公開的）。
-只有在官網寫入名單上的帳號能寫；節點一律是本機金鑰所屬的節點。"
-        .to_string()
-}
+只有在官網寫入名單上的帳號能寫；節點一律是本機金鑰所屬的節點。";
 
 /// 讀一個帶值的參數
 fn take(argv: &[String], i: &mut usize, k: &str) -> R<String> {
     *i += 1;
-    argv.get(*i).cloned().ok_or_else(|| Fail::new(1, format!("{k} 缺少參數\n{}", usage())))
+    argv.get(*i).cloned().ok_or_else(|| Fail::new(1, format!("{k} 缺少參數\n{}", USAGE)))
 }
 
 fn bad(msg: impl Into<String>) -> Fail {
-    Fail::new(1, format!("{}\n{}", msg.into(), usage()))
+    Fail::new(1, format!("{}\n{}", msg.into(), USAGE))
 }
 
 /// `asn-cli site release` 的參數 → 送給後台的 JSON（只放有給的欄位）
@@ -246,17 +243,17 @@ async fn send(env: &Env, action: &str, body: Value) -> R<Value> {
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let Some((sub, rest)) = argv.split_first() else {
-        io.errln(&usage());
+        io.errln(USAGE);
         return Ok(1);
     };
     match sub.as_str() {
         "--help" | "-h" | "help" => {
-            io.outln(&usage());
+            io.outln(USAGE);
             Ok(0)
         }
         "release" => {
             let Some(body) = parse_release(rest)? else {
-                io.outln(&usage());
+                io.outln(USAGE);
                 return Ok(0);
             };
             let v = send(env, "site_release_upsert", body).await?;
@@ -265,7 +262,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         "item" => {
             let Some(body) = parse_item(rest)? else {
-                io.outln(&usage());
+                io.outln(USAGE);
                 return Ok(0);
             };
             let v = send(env, "site_item_upsert", body).await?;
@@ -280,7 +277,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 match k {
                     "--file" => file = Some(take(rest, &mut i, k)?),
                     "--help" | "-h" => {
-                        io.outln(&usage());
+                        io.outln(USAGE);
                         return Ok(0);
                     }
                     _ => return Err(bad(format!("不認得的參數 {k}"))),
@@ -297,6 +294,6 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             }
             Ok(0)
         }
-        other => Err(Fail::new(1, format!("不認得的子命令 site {other}\n{}", usage()))),
+        other => Err(Fail::new(1, format!("不認得的子命令 site {other}\n{}", USAGE))),
     }
 }

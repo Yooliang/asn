@@ -8,18 +8,16 @@ use super::env::Env;
 use super::{Fail, Io, R};
 use std::io::Read;
 
-fn usage() -> &'static str {
-    "用法：asn forward-gate --dir <worker 資料夾> < hook 輸入
+const USAGE: &str = "用法：asn forward-gate --dir <worker 資料夾> < hook 輸入
 收發室 worker 的 PreToolUse hook：核對 SendMessage 的收件人是不是橋指定的。符合就放行（不印東西），不符印出 deny 的 JSON。
-結束碼一律 0。"
-}
+結束碼一律 0。";
 
 pub async fn main(args: &[String], _env: &Env, io: &mut Io<'_>) -> R<i32> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        io.outln(usage());
+        io.outln(USAGE);
         return Ok(0);
     }
-    let dir = args.iter().position(|a| a == "--dir").and_then(|i| args.get(i + 1)).ok_or_else(|| Fail::new(1, usage()))?;
+    let dir = args.iter().position(|a| a == "--dir").and_then(|i| args.get(i + 1)).ok_or_else(|| Fail::new(1, USAGE))?;
     let dir = std::path::Path::new(dir);
     let mut buf = Vec::new();
     let _ = io.stdin.take(1_000_001).read_to_end(&mut buf);

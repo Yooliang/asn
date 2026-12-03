@@ -6,15 +6,13 @@ use super::env::Env;
 use super::{Io, R};
 use std::io::{Read, Write as _};
 
-fn usage() -> &'static str {
-    "用法：asn claude-quota --chain < 狀態列資料
+const USAGE: &str = "用法：asn claude-quota --chain < 狀態列資料
 舊版接在 Claude Code 狀態列指令後面的串接用命令；額度已改成由 ASN 直接查詢，這個命令只把輸入交給原本的狀態列指令並印出結果。
-ASN 啟動時會自動把狀態列還原成原本的，之後就不再經過這裡。結束碼一律 0。"
-}
+ASN 啟動時會自動把狀態列還原成原本的，之後就不再經過這裡。結束碼一律 0。";
 
 pub async fn main(args: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        io.outln(usage());
+        io.outln(USAGE);
         return Ok(0);
     }
     let mut buf = Vec::new();
