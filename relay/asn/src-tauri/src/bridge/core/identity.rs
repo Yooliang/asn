@@ -59,6 +59,8 @@ impl Core {
             identity.doubtful |= !matches!(note, LoadNote::Unreadable(_));
             self.log.line(&match note {
                 LoadNote::Bad => format!("{file} unreadable: not used"),
+                LoadNote::BadKept(Some(kept)) => format!("{file} unreadable: not used, kept as {kept}"),
+                LoadNote::BadKept(None) => format!("{file} unreadable: not used, could not keep a copy"),
                 LoadNote::UnknownVersion(v) => format!("{file} has unknown version {v}: not used, not overwritten"),
                 LoadNote::SkippedEntries(n) => format!("{file}: skipped {n} malformed entr(ies)"),
                 LoadNote::Unreadable(e) => format!("{file} temporarily unreadable ({e}): will retry"),

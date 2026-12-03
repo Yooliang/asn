@@ -302,12 +302,13 @@ mod tests {
     // 每處以「呼叫的開頭」當錨點，檢查同一行用的是哪個 Opts。
     #[test]
     fn 佇列與設定的寫入點用的是會fsync的類別() {
-        let sites: [(&str, &str, &str, &str); 5] = [
+        let sites: [(&str, &str, &str, &str); 6] = [
             ("acct_remote.rs outbox", include_str!("../acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE"),
             ("account.rs login_skipped", include_str!("../account.rs"), "atomic::write(&f, b\"1\"", "SETTINGS"),
             ("account.rs device_id", include_str!("../account.rs"), "atomic::write(&f, id.as_bytes()", "SETTINGS"),
             ("bridge/engines/partner_queue.rs 名冊", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS"),
             ("bridge/core.rs pending 存檔", include_str!("../bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE"),
+            ("partner/store.rs 夥伴目錄檔", include_str!("../partner/store.rs"), "atomic::write(&work_dir.join(PARTNER_DIRECTORY_FILE)", "SETTINGS"),
         ];
         for (name, src, anchor, want) in sites {
             let i = src.find(anchor).unwrap_or_else(|| panic!("{name}：找不到寫入呼叫（{anchor}）"));

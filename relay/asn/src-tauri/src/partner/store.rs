@@ -8,7 +8,8 @@
 //!   舊檔這一刻讀不到也先不發。舊檔只讀不寫（格式 `{"version":1,"sessions":{"<對話>":{"partner_id","seen"}}}`），
 //!   裡面的編號都是後台給過的，接過來就算後台收下過。
 //! - 夥伴、對話、穩定鍵壞一筆只略過那一筆。
-//! - 目錄有變動就寫；內容沒變時「最後看到」至少隔 [`REFRESH_SAVE_MS`] 才寫回一次。
+//! - 目錄有變動就寫；內容沒變時「最後看到」至少隔 [`REFRESH_SAVE_MS`] 才寫回一次。寫檔用會 fsync 的類別（斷電後不能留下空檔或截斷的檔）。
+//! - 讀到壞檔：先把壞檔改名保留（加 `.bad` 後綴；已有一份就加時間後綴）再用新內容重建，不直接蓋掉。
 //! - 寫檔整段持存檔鎖（鎖順序：存檔鎖 → 狀態鎖）；狀態鎖只用來組內容與回填結果，寫檔時不持有。
 use super::directory::{PartnerDirectory, Row, State, KEEP_MS};
 use super::id::{DisplayName, PartnerId, RawName, SessionId};
@@ -16,10 +17,12 @@ use super::record::{Engine, Partner, Presence, ProcRef, TermId};
 use crate::bridge::{core::DirectoryToken, roster::valid_session_id};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod bad_copy_tests;
 
 /// 目錄檔檔名（在橋工作目錄）
 pub const PARTNER_DIRECTORY_FILE: &str = "partner-directory.json";
@@ -33,8 +36,10 @@ pub const REFRESH_SAVE_MS: u64 = 3_600_000;
 /// 讀檔時發生的事（給呼叫端寫 log）
 #[derive(Debug, PartialEq, Eq)]
 pub enum LoadNote {
-    /// 壞檔（不是合法的 JSON 或結構不對），當作沒有
+    /// 壞檔（不是合法的 JSON 或結構不對），當作沒有（舊對照檔只讀不寫，所以不保留副本）
     Bad,
+    /// 目錄檔是壞檔，當作沒有：壞檔已改名保留（`Some(保留的檔名)`）；改名失敗是 `None`（這時它會被新內容蓋掉）
+    BadKept(Option<String>),
     /// 版本不認得（較新版寫的）
     UnknownVersion(u64),
     /// 檔案在，但這一刻讀不到（被占用、權限等暫時的錯）
@@ -166,7 +171,7 @@ impl PartnerDirectory {
             }
             state.take_file(now)?
         };
-        let result = crate::settings::atomic::write(&work_dir.join(PARTNER_DIRECTORY_FILE), body.as_bytes(), crate::settings::atomic::STATE);
+        let result = crate::settings::atomic::write(&work_dir.join(PARTNER_DIRECTORY_FILE), body.as_bytes(), crate::settings::atomic::SETTINGS);
         let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
         state.finish_file(result, now).map(|e| format!("{PARTNER_DIRECTORY_FILE}: {e}"))
     }
@@ -211,7 +216,7 @@ impl State {
                 notes.extend(note.map(|n| (OLD_SESSIONS_FILE, n)));
                 let bad = matches!(unusable, Read::Bad);
                 if bad {
-                    notes.push((PARTNER_DIRECTORY_FILE, LoadNote::Bad));
+                    notes.push((PARTNER_DIRECTORY_FILE, LoadNote::BadKept(keep_bad_copy(&work_dir.join(PARTNER_DIRECTORY_FILE), now))));
                 }
                 self.adopt(old);
                 // 壞檔要蓋掉
@@ -312,6 +317,21 @@ impl State {
             }
         }
     }
+}
+
+/// 壞檔改名保留：`<檔>.bad`；已經有一份就用 `<檔>.bad.<時間>`（不蓋掉先前保留的）。回保留的檔名；改名失敗回 `None`
+fn keep_bad_copy(file: &Path, now: u64) -> Option<String> {
+    let with = |suffix: String| {
+        let mut name = file.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    let mut kept = with(".bad".into());
+    if kept.exists() {
+        kept = with(format!(".bad.{now}"));
+    }
+    std::fs::rename(file, &kept).ok()?;
+    kept.file_name().map(|n| n.to_string_lossy().into_owned())
 }
 
 fn read_directory(file: &Path) -> Read {
