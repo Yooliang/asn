@@ -351,45 +351,44 @@ pub type TokenFn = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 pub type EvidenceFn = Arc<dyn Fn() -> Option<&'static str> + Send + Sync>;
 
 pub fn start_claude(relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
-    let busy = Busy::take(&BUSY)?;
-    CANCEL.store(false, Ordering::SeqCst);
-    let spawned = std::thread::Builder::new().name("asn-agent-setup".into()).spawn(move || {
-        let _busy = busy;
-        let get = move || token();
-        let phone = SecretPhone { be: relay.as_ref(), token: &get, cancelled: is_cancelled, poll: Duration::from_secs(2) };
-        let steps = Steps {
-            inspect: &super::claude_install::inspect_here,
-            install: &super::claude_install::install_here,
-            state: &super::claude_login::login_state_here,
-            cancelled: &is_cancelled,
-            on_path: &|| super::claude_install::find_on_path().map(|p| p.to_string_lossy().into_owned()),
-            login: &|p, r| super::claude_login::login_here(p, r),
-            relogin_evidence: &|| relogin_evidence(),
-        };
-        done(run_with(&steps, &phone, &report));
-    });
-    spawned.map(|_| ()).map_err(|e| format!("無法開始：{e}"))
+    let round = Round { thread: "asn-agent-setup", install: super::claude_install::install_here, flow: run_with };
+    spawn_round(round, relay, token, relogin_evidence, report, done)
 }
 
 /// 手機的「重新登入」入口（#1592）：和 `start_claude` 一樣佔同一把鎖、開獨立執行緒，但只走 `run_relogin_with`，
 /// 傳進去的「安裝」動作一律回錯，所以這條路不可能安裝、更新或下載任何東西
 pub fn start_claude_relogin(relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
+    let round = Round { thread: "asn-agent-relogin", install: || Err("重新登入不會安裝任何東西".to_string()), flow: run_relogin_with };
+    spawn_round(round, relay, token, relogin_evidence, report, done)
+}
+
+/// 一輪要怎麼跑：執行緒名字、「安裝」這一步做什麼、整個流程走哪一支。由兩個入口各自決定；
+/// 骨架（`spawn_round`）不認識任何安裝函式，要不要安裝完全看入口交進來的這份
+#[derive(Clone, Copy)]
+struct Round {
+    thread: &'static str,
+    install: fn() -> Result<String, String>,
+    flow: fn(&Steps, &dyn Phone, &dyn Fn(Event)) -> Done,
+}
+
+/// 兩個入口共用的骨架：先取鎖——已經有一個在跑就**直接回錯**，不開執行緒也不送事件——再在獨立的執行緒裡跑，結束時呼叫 `done` 一次
+fn spawn_round(round: Round, relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
     let busy = Busy::take(&BUSY)?;
     CANCEL.store(false, Ordering::SeqCst);
-    let spawned = std::thread::Builder::new().name("asn-agent-relogin".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name(round.thread.into()).spawn(move || {
         let _busy = busy;
         let get = move || token();
         let phone = SecretPhone { be: relay.as_ref(), token: &get, cancelled: is_cancelled, poll: Duration::from_secs(2) };
         let steps = Steps {
             inspect: &super::claude_install::inspect_here,
-            install: &|| Err("重新登入不會安裝任何東西".to_string()),
+            install: &round.install,
             state: &super::claude_login::login_state_here,
             cancelled: &is_cancelled,
             on_path: &|| super::claude_install::find_on_path().map(|p| p.to_string_lossy().into_owned()),
             login: &|p, r| super::claude_login::login_here(p, r),
             relogin_evidence: &|| relogin_evidence(),
         };
-        done(run_relogin_with(&steps, &phone, &report));
+        done((round.flow)(&steps, &phone, &report));
     });
     spawned.map(|_| ()).map_err(|e| format!("無法開始：{e}"))
 }

@@ -385,13 +385,19 @@ fn 守門_重新登入的流程不呼叫安裝() {
     let run = &run[..run.find("\n}\n").unwrap()];
     let start = &body[body.find("pub fn start_claude_relogin").unwrap()..];
     let start = &start[..start.find("\n}\n").unwrap()];
-    for part in [run, start] {
+    // 兩個入口共用同一支骨架（spawn_round）：骨架也不准出現安裝的字眼，要不要安裝只看入口交進去的那一份
+    let skeleton = &body[body.find("fn spawn_round").unwrap()..];
+    let skeleton = &skeleton[..skeleton.find("\n}\n").unwrap()];
+    for part in [run, start, skeleton] {
         for bad in ["(s.install)", "install_here", "download", "Installing("] {
             assert!(!part.contains(bad), "{bad}");
         }
     }
     assert!(start.contains("Err(\"重新登入不會安裝任何東西\""), "入口給的安裝動作一律回錯");
-    assert!(start.contains("Busy::take(&BUSY)?") && start.find("Busy::take(&BUSY)?") < start.find("std::thread::Builder::new()"), "先取鎖再開執行緒");
+    assert!(start.contains("flow: run_relogin_with") && !start.contains("run_with"), "入口只走重新登入的流程，不走安裝並登入的流程");
+    assert!(start.contains("spawn_round(") && !start.contains("std::thread"), "入口只能經共用骨架開執行緒，不自己開");
+    assert!(skeleton.contains("Busy::take(&BUSY)?") && skeleton.find("Busy::take(&BUSY)?") < skeleton.find("std::thread::Builder::new()"), "先取鎖再開執行緒");
+    assert_eq!(body.matches("std::thread::Builder::new()").count(), 1, "整支檔只有骨架開執行緒，沒有繞過取鎖的入口");
 }
 
 #[test]
@@ -407,9 +413,13 @@ fn 同時只允許一個_第二次直接回錯_放掉後可再取() {
 /// 登入要等後台（rt::block_on），從非同步工作執行緒直接呼叫會 panic；入口一律開獨立執行緒，而且鎖在開執行緒之前就取
 #[test]
 fn 守門_入口在獨立執行緒裡跑_鎖在開執行緒之前() {
-    let src = include_str!("../setup.rs");
+    let src = include_str!("../setup.rs").replace("\r\n", "\n");
     let body = &crate::settings::src_scan::prod_source(src);
-    let at = body.find("pub fn start_claude").unwrap();
+    let at = body.find("fn spawn_round").unwrap();
     let (take, spawn) = (body[at..].find("Busy::take(&BUSY)?").unwrap(), body[at..].find("std::thread::Builder::new()").unwrap());
     assert!(take < spawn, "要先取鎖、再開執行緒，第二次按才不會送出假的結束事件");
+    for entry in ["pub fn start_claude(", "pub fn start_claude_relogin("] {
+        let e = &body[body.find(entry).unwrap()..];
+        assert!(e[..e.find("\n}\n").unwrap()].contains("spawn_round("), "{entry} 要走共用骨架（鎖與執行緒都在骨架裡）");
+    }
 }
