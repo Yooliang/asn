@@ -1,4 +1,22 @@
 //! 開新夥伴：本機啟動、遠端 launch API（全 Rust，不呼叫 Node）。
+
+/// 產生 `fn host()`：畫面那一層交進來的自帶終端服務（`super::term` 的 `$getter`），轉成介面 `$iface`；沒有畫面的建置、測試一律沒有（None）。
+/// pi_term（經 pi 開）與 win_term（開窗點）各用自己的介面與取得函式，開窗前的判斷與退路都在各自那支檔
+macro_rules! term_host_fn {
+    ($iface:ident, $getter:ident) => {
+        fn host() -> Option<std::sync::Arc<dyn $iface>> {
+            #[cfg(all(desktop, feature = "gui", not(test)))]
+            {
+                super::term::$getter()
+            }
+            #[cfg(not(all(desktop, feature = "gui", not(test))))]
+            {
+                None
+            }
+        }
+    };
+}
+
 pub(crate) mod config;
 pub(crate) mod console;
 pub(crate) mod console_resolve;

@@ -1,22 +1,15 @@
 // 冒煙探測「設備列指紋圖示檢查」（probe.fpMark）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, openPhoneDevicesJs, phoneModeJs, realRetJs } from '../smoke-probe-js.mjs'
 
 export const fpMarkProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const real = req => { globalThis.__smokeInput(JSON.stringify(req)); return sleep(400) };
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const vis = e => e && e.getClientRects().length > 0;
-  const phone = ${JSON.stringify(mode)} === 'phone';
-  if (phone) {
-    let btn = null;
-    for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && b.textContent.includes('設備')) || null; if (!btn) await sleep(100) }
-    if (!btn) return { ok: false, why: '找不到設定裡的「設備」' };
-    await real({ click: at(btn) }); await sleep(300);
-  }
-  const rowSel = phone ? '.m-dv-row' : '.dv-row';
-  let rows = [];
-  for (let i = 0; i < 60; i++) { rows = [...document.querySelectorAll(rowSel)].filter(vis); if (rows.length >= 3) break; await sleep(100) }
-  if (rows.length < 3) return { ok: false, why: '設備列不夠：' + rows.length };
+  ${SLEEP_JS}
+  ${realRetJs(400)}
+  ${AT_JS}
+  ${VIS_RECT_JS}
+  ${phoneModeJs(mode)}
+  ${openPhoneDevicesJs()}
+  ${DEVICE_ROWS_JS}
   const row = name => rows.find(r => (r.querySelector(phone ? 'b' : '.dv-name')?.textContent ?? '').trim() === name);
   for (const r of rows) {
     const t = r.textContent;
@@ -53,9 +46,7 @@ export const fpMarkProbeSource = mode => `(async () => {
     const tip = m.querySelector('.fpm-tip');
     if (!tip || tip.textContent.trim() !== '尚未確認指紋') return { ok: false, why: '長按指紋圖示沒有出現說明' };
   }
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'fpMark',

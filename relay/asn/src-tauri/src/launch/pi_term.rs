@@ -119,16 +119,7 @@ pub(crate) fn open_pi_real(name: &str, command: &str, args: &[String], cwd: &Pat
     Ok(PiOpened { pid: r.pid, note })
 }
 
-fn host() -> Option<std::sync::Arc<dyn PiTermHost>> {
-    #[cfg(all(desktop, feature = "gui", not(test)))]
-    {
-        super::term::pi_host()
-    }
-    #[cfg(not(all(desktop, feature = "gui", not(test))))]
-    {
-        None
-    }
-}
+term_host_fn!(PiTermHost, pi_host);
 
 #[cfg(test)]
 mod tests {

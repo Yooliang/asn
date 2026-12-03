@@ -1,6 +1,8 @@
 // 發版腳本（release.mjs）用到的純邏輯，獨立出來好測：latest.json 內容、更新說明、安裝檔名與網址。
 // 不碰檔案系統、不碰金鑰。
 
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { addChangelogSection } from '../ui/lib/changelog.mjs'
 
 export const UPDATE_BASE = 'https://asnmessenger.web.app/update/'
@@ -8,6 +10,16 @@ export const PLATFORM = 'windows-x86_64'
 
 // 發版腳本中止：印原因、結束碼 1（release.mjs、release-android.mjs 共用；release-play.mjs 的開頭是「建置中止」，自己留一份）
 export const fail = m => { console.error(`發版中止：${m}`); process.exit(1) }
+
+// 開子行程的函式（release.mjs、release-android.mjs、release-play.mjs 共用；這裡只產生函式、不動作）：結束碼不是 0 就呼叫 fail。
+// root、env、fail 由各腳本傳（env 內容與 fail 訊息各腳本不同）；label(cmd, args) 決定失敗訊息裡寫哪個名字（預設是命令本身的檔名；
+// release.mjs 的命令都是 node，改寫腳本檔名）。回傳的函式第三個參數 extra 可蓋掉 spawnSync 的選項
+export const makeRun = ({ root, env, fail, label = cmd => path.basename(cmd) }) => (cmd, args, extra = {}) => {
+  const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, shell: false, ...extra })
+  if (r.status !== 0) fail(`${label(cmd, args)} 失敗（結束碼 ${r.status}）`)
+}
+// 命令都是 node 跑腳本的版本（release.mjs、release-ci.mjs 共用）：失敗訊息寫腳本檔名，而不是 node
+export const makeNodeRun = ({ root, env, fail }) => makeRun({ root, env, fail, label: (cmd, args) => path.basename(args[0] ?? cmd) })
 
 // 更新說明：參數優先；沒有就取 CHANGELOG 的第一段（第一個「## 」標題底下到下一個標題前）；都沒有給預設句
 export const changelogFirstSection = text => {
@@ -57,16 +69,18 @@ export const buildLatestJson = ({ version, notes, pubDate, signature }) => {
 }
 
 // 命令列：--print-notes（只印出這版會用的更新說明就結束，不打包，供檢查）、--dry-run（不 bump、不寫進官網目錄）、--notes "<說明>"、--no-bump（沿用目前版本但照常寫進官網目錄）
-export const parseArgs = argv => {
-  const o = { dryRun: false, noBump: false, notes: '', printNotes: false }
+// 發版腳本共用的讀法：allowed＝這支腳本收哪幾個旗標（--dry-run、--no-bump、--print-notes、--notes），回傳的物件只有收的那幾個欄位；
+// 不在 allowed 裡的旗標一律「不認得的參數」。電腦版與安卓版的差別只在收哪幾個
+const RELEASE_FLAGS = { '--dry-run': ['dryRun', false], '--no-bump': ['noBump', false], '--print-notes': ['printNotes', false], '--notes': ['notes', ''] }
+export const parseReleaseFlags = (argv, allowed) => {
+  const o = Object.fromEntries(allowed.map(f => RELEASE_FLAGS[f]))
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--dry-run') o.dryRun = true
-    else if (a === '--print-notes') o.printNotes = true
-    else if (a === '--no-bump') o.noBump = true
-    else if (a === '--notes') { o.notes = argv[++i] ?? ''; if (!o.notes) throw new Error('--notes 後面要接說明文字') }
-    else if (a.startsWith('--notes=')) o.notes = a.slice(8)
+    if (a === '--notes' && allowed.includes(a)) { o.notes = argv[++i] ?? ''; if (!o.notes) throw new Error('--notes 後面要接說明文字') }
+    else if (a.startsWith('--notes=') && allowed.includes('--notes')) o.notes = a.slice(8)
+    else if (a !== '--notes' && allowed.includes(a)) o[RELEASE_FLAGS[a][0]] = true
     else throw new Error(`不認得的參數：${a}`)
   }
   return o
 }
+export const parseArgs = argv => parseReleaseFlags(argv, ['--dry-run', '--no-bump', '--print-notes', '--notes'])

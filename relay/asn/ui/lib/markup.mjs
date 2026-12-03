@@ -99,6 +99,9 @@ export function normalizeOp(op) {
   }
 }
 
+// 復原與重做：把 from 最後一個操作搬到 to 的尾端；from 是空的就什麼都不做、回 false
+const moveLast = (from, to) => { if (!from.length) return false; to.push(from.pop()); return true }
+
 // 標註清單：ops 是依序的操作；'clear' 是一個記號（它之前的都不畫），所以「清除」也能復原
 export function createMarkup() {
   const ops = []
@@ -111,8 +114,8 @@ export function createMarkup() {
       ops.push(n); undone = []
       return true
     },
-    undo() { if (!ops.length) return false; undone.push(ops.pop()); return true },
-    redo() { if (!undone.length) return false; ops.push(undone.pop()); return true },
+    undo() { return moveLast(ops, undone) },
+    redo() { return moveLast(undone, ops) },
     clear() { if (!api.visible().length) return false; ops.push({ type: 'clear' }); undone = []; return true },
     visible() { return ops.slice(lastClear() + 1) },
     get canUndo() { return ops.length > 0 },

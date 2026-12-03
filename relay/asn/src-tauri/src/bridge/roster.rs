@@ -2,6 +2,7 @@
 //! 對應 engines/claude.mjs 的 listWindows：只留互動式（kind=interactive）、entrypoint=cli、pid 還活著的視窗，
 //! 排除收發室 worker 自己。回報格式照 bridge.mjs 的 roster：`{agents:[{name,status,cwd_label,engine}], launcher}`。
 use crate::partner::id::PartnerId;
+use crate::text_clip::clip_chars;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -489,11 +490,6 @@ pub fn apply_elevated(windows: &mut [Window], elevated: &dyn Fn(u32) -> bool) {
 pub const ROSTER_NAME_MAX: usize = 60;
 pub const ROSTER_STATUS_MAX: usize = 20;
 pub const ROSTER_CWD_LABEL_MAX: usize = 80;
-
-/// 截到最多 max 個字元
-fn clip_chars(s: &str, max: usize) -> String {
-    s.chars().take(max).collect()
-}
 
 /// 上傳時被截斷的欄位（哪一列, 欄位名）：status 超過 20 字、cwd_label 超過 80 字
 pub fn clipped_fields(windows: &[Window]) -> Vec<(&Window, &'static str)> {

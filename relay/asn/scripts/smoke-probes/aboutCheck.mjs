@@ -1,7 +1,8 @@
 // 冒煙探測「電腦版關於區檢查」（probe.aboutCheck）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const aboutProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let intro = null;
   for (let i = 0; i < 60 && !intro; i++) { intro = document.querySelector('.settings .asn-about-intro'); if (!intro) await sleep(200); }
   if (!intro) return { ok: false, why: '設定的「關於」沒有出現' };
@@ -12,8 +13,7 @@ export const aboutProbeSource = () => `(async () => {
   const btns = [...root.querySelectorAll('.asn-about-links button')].map(b => b.textContent.trim());
   if (btns.join('|') !== '官網|版本紀錄|隱私權政策|使用指引') return { ok: false, why: '連結按鈕不對：' + btns.join('|') };
   if (root.scrollWidth > root.clientWidth + 1) return { ok: false, why: '「關於」內容超出設定窗寬度' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'aboutCheck',

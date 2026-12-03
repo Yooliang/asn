@@ -3,7 +3,7 @@
 // 打的字在 Rust 端編序號、加密、補送；畫面這邊只把 xterm 收到的按鍵交給 remoteInputApi.send。
 // 多行的貼上先問一次；送不出去（太快、太多、網路不穩）就在畫面上說，不默默丟掉。
 import { frameToWrite, loadXterm, xtermOptions, pasteSummary, PASTE_TEXT } from './term-view.mjs'
-import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, remoteBarState, startError } from './term-remote.mjs'
+import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, pauseOnHidden, remoteBarState, startError } from './term-remote.mjs'
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 export { ENTER_DELAY_MS, pasteLines }
@@ -65,7 +65,7 @@ export const RemoteInput = {
     let startGen = 0
     // 按鍵列（#1512 B）：還沒開始打字就先排著，開始了才依序送；那台回報拿掉幾批按鍵的數字（變大就告訴本人）
     let keyQueue = [], lastDropped = 0
-    const onVisible = () => { if (id) void props.api.pause(id, document.visibilityState === 'hidden').catch(() => {}) }
+    const onVisible = pauseOnHidden(props, () => id)
     // 回 Promise<boolean>：送出去了沒（沒在打字、沒東西也算沒送）
     const send = (data, paste) => {
       if (!id || phase.value !== 'typing' || !data) return Promise.resolve(false)

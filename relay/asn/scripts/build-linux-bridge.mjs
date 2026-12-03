@@ -7,10 +7,9 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isMainScript, root } from './root.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-export const ROOT = path.join(here, '..')
+export const ROOT = root
 export const DEFAULT_TARGET = 'x86_64-unknown-linux-musl'
 const FORBIDDEN = ['webkit', 'gtk', 'libsoup', 'libssl']
 
@@ -112,4 +111,4 @@ function main() {
   console.log('驗證：x86-64 ELF、靜態連結、不含視窗函式庫字串')
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main()
+if (isMainScript(import.meta.url)) main()

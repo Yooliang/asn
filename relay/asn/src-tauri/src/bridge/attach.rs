@@ -144,20 +144,23 @@ pub fn notes_for(body: &str, list: &[Attachment], cmd: Option<&str>) -> String {
 
 // ---- 命令列的位置 ------------------------------------------------------------------------------------
 
-/// 下載指令前綴：`ASN_ATTACH_CMD`（舊名 IRORI_ATTACH_CMD）整串優先；否則 ASN 自己的命令列（`<asn-cli 完整路徑> attach`，見 cli::cmd_prefix）
-pub fn attach_cmd_from_env() -> Option<String> {
-    if let Some(c) = crate::envc::get("ASN_ATTACH_CMD").filter(|s| !s.trim().is_empty()) {
+/// 指令前綴：環境變數的值（整串，不是空白就去頭尾空白原樣用）優先；否則 ASN 自己的命令列（`<asn-cli 完整路徑> <sub>`，見 cli::cmd_prefix）。
+/// 讀環境變數留在各自的函式裡（`envc::get("ASN_…")` 要寫在呼叫處，登記守門才掃得到）
+fn cmd_prefix_or(env_value: Option<String>, sub: &str) -> Option<String> {
+    if let Some(c) = env_value.filter(|s| !s.trim().is_empty()) {
         return Some(c.trim().to_string());
     }
-    crate::cli::cmd_prefix("attach")
+    crate::cli::cmd_prefix(sub)
+}
+
+/// 下載指令前綴：`ASN_ATTACH_CMD`（舊名 IRORI_ATTACH_CMD）整串優先；否則 ASN 自己的命令列（`<asn-cli 完整路徑> attach`，見 cli::cmd_prefix）
+pub fn attach_cmd_from_env() -> Option<String> {
+    cmd_prefix_or(crate::envc::get("ASN_ATTACH_CMD"), "attach")
 }
 
 /// 群組「要看更多」用的指令前綴：`ASN_ROOM_CMD`（舊名 IRORI_ROOM_CMD）整串優先；否則 `<asn-cli 完整路徑> room`
 pub fn room_cmd_from_env() -> Option<String> {
-    if let Some(c) = crate::envc::get("ASN_ROOM_CMD").filter(|s| !s.trim().is_empty()) {
-        return Some(c.trim().to_string());
-    }
-    crate::cli::cmd_prefix("room")
+    cmd_prefix_or(crate::envc::get("ASN_ROOM_CMD"), "room")
 }
 
 #[cfg(test)]

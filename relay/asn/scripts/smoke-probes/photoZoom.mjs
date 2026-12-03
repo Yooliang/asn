@@ -1,10 +1,11 @@
 // 冒煙探測「看大圖縮放檢查」（probe.photoZoom）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, realRetJs } from '../smoke-probe-js.mjs'
 
 export const photoZoomProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const real = req => { globalThis.__smokeInput(JSON.stringify(req)); return sleep(400) };
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${SLEEP_JS}
+  ${realRetJs(400)}
+  ${AT_JS}
   const pv = () => document.querySelector('.photo-viewer img.pv-img');
   const w = () => pv().getBoundingClientRect().width;
   const near = (a, b) => Math.abs(a - b) <= Math.max(2, b * 0.04);
@@ -47,9 +48,7 @@ export const photoZoomProbeSource = mode => `(async () => {
   bad = await openIt();
   if (bad) return { ok: false, why: '再開一次：' + bad };
   if (!near(w(), w0)) return { ok: false, why: '關掉再打開沒有回到原本大小：' + w0 + ' → ' + w() };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'photoZoom',

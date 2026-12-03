@@ -3,15 +3,16 @@
 // 斷言：每個標籤都是單行（沒有被擠成直排換行）、沒被壓扁；標題不超出標題列（太長要用省略號）；標籤與標題列都在視窗內。
 // 假後台資料自給自足（不 import smoke-lib）。長名字的雲端節點由假後台名單給；「已隱藏」是設備被收起時才出現的標籤，
 // 假後台不易造出，探測在標籤列補一個同樣 class 的標籤（只為量排版，會在失敗訊息裡註明）。
+import { R_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
+import { storeWithMe } from '../smoke-me.mjs'
+import { cloudAcctList, officeMember, toMinute } from '../smoke-roster.mjs'
 export const LONG_NAME = '一二三四五六七八九十一二三四五六七八九十'   // 20 個中文字
 
 export const mheadtagsProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const W = window.innerWidth;
-  let btn = null;
-  for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes('設備')) || null; if (!btn) await sleep(100) }
-  if (!btn) return { ok: false, why: '找不到設定裡的「設備」' };
+  ${deviceBtnJs()}
   btn.click(); await sleep(500);
   let row = null;
   for (let i = 0; i < 40 && !row; i++) { row = [...document.querySelectorAll('.m-dv-row')].filter(vis).find(r => (r.querySelector('.m-dv-rn b')?.textContent ?? '').includes(${JSON.stringify(LONG_NAME)})) || null; if (!row) await sleep(100) }
@@ -26,7 +27,7 @@ export const mheadtagsProbeSource = () => `(async () => {
   if (![...head.querySelectorAll('.m-dv-tag.hid')].length) { const t = document.createElement('span'); t.className = 'm-dv-tag hid'; t.textContent = '已隱藏'; head.appendChild(t); note.push('已隱藏標籤是探測補上的'); await sleep(100) }
   const st = head.querySelector('.m-dv-tag.on, .m-dv-tag.off');
   if (st && st.textContent.trim() !== '離線中') { st.textContent = '離線中'; st.className = 'm-dv-tag off'; note.push('離線中標籤是探測改的'); await sleep(100) }
-  const R = e => e.getBoundingClientRect();
+  ${R_JS}
   const title = head.querySelector('.m-title');
   const tags = [...head.querySelectorAll('.m-dv-tag')];
   if (tags.length < 3) return { ok: false, why: '標題列標籤少於 3 個：' + tags.map(t => t.textContent.trim()).join('、') };
@@ -52,20 +53,15 @@ export const mheadtagsProbeSource = () => `(async () => {
   return { ok: true, why: note.join('；') };
 })()`
 
-const toMinute = ms => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
-
 export const mheadtagsTable = (t, now = Date.now()) => ({
   relay_list: { members: [
-    { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: 'demo' }] },
+    officeMember(),
     { id: 'G', name: LONG_NAME, agents: [{ name: 'Grok正見', status: 'idle', engine: 'cloud', cwd_label: '' }] },
   ] },
-  store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ navTab: 'me' }) } },
+  store_load: storeWithMe(t, { navTab: 'me' }),
   android_launchers: { machines: [] },
   android_acct_roster: { now: toMinute(now), accounts: [] },
-  android_acct_list: { by: 'node', values: {
-    Q: { asn_online: true, reported_at: toMinute(now - 5 * 60_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }] },
-    G: { asn_online: false, reported_at: '', accounts: [] },
-  }, fallback: null },
+  android_acct_list: cloudAcctList(now, ['G']),
 })
 
 export default {

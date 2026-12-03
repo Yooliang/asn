@@ -2,8 +2,7 @@
 // 用法：node scripts/bump.mjs [patch|minor]；每次出要給人裝的版本前跑一次（npm run release 會先跑它再打包）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+import { root } from './root.mjs'
 const part = process.argv[2] || 'patch'
 const pkgFile = path.join(root, 'package.json')
 const cur = JSON.parse(fs.readFileSync(pkgFile, 'utf8')).version

@@ -390,11 +390,7 @@ pub struct KnownPeers {
 impl KnownPeers {
     /// 讀不到檔案就是一台都不認得；**檔案壞了回錯誤，不當成空的：** 當成空的就等於全部重新信任
     pub fn load(dir: &Path) -> Result<Self, String> {
-        match std::fs::read_to_string(dir.join(KNOWN_FILE)) {
-            Ok(t) => serde_json::from_str(&t).map_err(|_| "記住的設備紀錄壞了".to_string()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(KnownPeers::default()),
-            Err(e) => Err(format!("讀記住的設備失敗：{e}")),
-        }
+        crate::json_state::load_or_default(&dir.join(KNOWN_FILE), "記住的設備紀錄壞了", "讀記住的設備失敗")
     }
 
     pub fn save(&self, dir: &Path) -> Result<(), String> {

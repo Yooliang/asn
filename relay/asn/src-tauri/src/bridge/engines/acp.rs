@@ -18,10 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::heartbeat::now_ms;
-
-fn clip(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
-}
+use crate::text_clip::clip_chars;
 
 // ---- 標準 ACP 驅動 -------------------------------------------------------------------------------
 
@@ -91,7 +88,7 @@ impl AcpDriver {
         let tail = client.as_ref().map(|c| c.stderr_tail().join(" | ")).unwrap_or_default();
         let alive = client.as_ref().map(|c| c.alive()).unwrap_or(false);
         let text = format!("{} {} {tail}", e.message, if e.code == Some(-32000) { "authentication required" } else { "" });
-        let msg = clip(&format!("{ctx}{}{}", e.message, if tail.is_empty() { String::new() } else { format!(" | {tail}") }), 400);
+        let msg = clip_chars(&format!("{ctx}{}{}", e.message, if tail.is_empty() { String::new() } else { format!(" | {tail}") }), 400);
         WorkerError::classify(&text, if alive { "agent" } else { "crash" }, msg)
     }
 }
@@ -129,7 +126,7 @@ impl Driver for AcpDriver {
             if sid.is_empty() {
                 return Err("工作者還沒有對話，稍後再試".into());
             }
-            client.set_model(&sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip(&e.message, 200)))?;
+            client.set_model(&sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
         })

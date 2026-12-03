@@ -78,12 +78,17 @@ pub fn valid_partner_id(s: &str) -> bool {
     s.len() == 22 && s.starts_with("p_") && s[2..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// 往來記錄請求加上夥伴 ID（#153，選填）：格式不對就不送，後台改用名字比對
-pub fn with_partner_id(mut body: Value, partner_id: Option<&str>) -> Value {
-    if let (Some(o), Some(id)) = (body.as_object_mut(), partner_id.filter(|i| valid_partner_id(i))) {
-        o.insert("partner_id".into(), json!(id));
+/// 往來記錄請求加上一個選填欄位 `key`：值沒帶或 `valid` 不認就不送
+fn with_optional(mut body: Value, key: &str, value: Option<&str>, valid: fn(&str) -> bool) -> Value {
+    if let (Some(o), Some(v)) = (body.as_object_mut(), value.filter(|v| valid(v))) {
+        o.insert(key.into(), json!(v));
     }
     body
+}
+
+/// 往來記錄請求加上夥伴 ID（#153，選填）：格式不對就不送，後台改用名字比對
+pub fn with_partner_id(body: Value, partner_id: Option<&str>) -> Value {
+    with_optional(body, "partner_id", partner_id, valid_partner_id)
 }
 
 /// 「早於」時間（往上捲載入更舊的信）：後台吃 ISO 8601（例如 2026-10-23T01:02:03.456Z）。格式明顯不對就不送（後台也會再驗一次）
@@ -93,11 +98,8 @@ pub fn valid_before(s: &str) -> bool {
 }
 
 /// 往來記錄請求加上「早於」時間（選填）：沒帶或格式不對就不送，後台回最近的那批（行為與從前相同）
-pub fn with_before(mut body: Value, before: Option<&str>) -> Value {
-    if let (Some(o), Some(t)) = (body.as_object_mut(), before.filter(|t| valid_before(t))) {
-        o.insert("before".into(), json!(t));
-    }
-    body
+pub fn with_before(body: Value, before: Option<&str>) -> Value {
+    with_optional(body, "before", before, valid_before)
 }
 
 /// 「這是某某的接班」請求內容（#153）：前任夥伴 ID、新視窗的節點與名字；格式不對就不送

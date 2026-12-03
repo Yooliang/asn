@@ -8,7 +8,7 @@
 //   資料夾內（含子資料夾）每個名為 smoke-manifest.json 的檔都算一片的清單。結束碼：0 全部相符；1 有問題（逐條列出）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from './root.mjs'
 
 /** 清單格式：{ shard: i, of: N, total: 全部情境數, names: [本片實際跑的情境名…] } */
 export const manifestProblems = m => {
@@ -79,7 +79,7 @@ export const readManifests = dir => {
   return files.map(f => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) } catch { return null } })
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isMain = isMainScript(import.meta.url)
 if (isMain) {
   const args = process.argv.slice(2)
   const dir = args.find(a => !a.startsWith('--'))

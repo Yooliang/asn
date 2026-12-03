@@ -1,14 +1,15 @@
 // 冒煙探測「手機確認框危險提示檢查」（probe.mpermDanger）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS, TERM_OPT_BTNS_JS } from '../smoke-probe-js.mjs'
 
 export const permDangerProbeSource = kind => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let panel = null;
   for (let i = 0; i < 80 && !panel; i++) { panel = document.querySelector('.m-ops-panel .m-perm-text')?.closest('.m-ops-panel'); if (!panel) { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }); await sleep(250) } }
   if (!panel) return { ok: false, why: '權限框沒有跳出來' };
   await sleep(900);   // 等 ARM_MS
   const kind = ${JSON.stringify(kind)};
   const warn = panel.querySelector('.m-perm-warn');
-  const btns = [...panel.querySelectorAll('.m-term-opt')];
+  ${TERM_OPT_BTNS_JS}
   if (btns.length !== 3) return { ok: false, why: '應該照原本的選項顯示三顆，實際 ' + btns.length };
   const holds = btns.map(b => b.classList.contains('m-hold'));
   if (kind === 'plain') {
@@ -26,7 +27,7 @@ export const permDangerProbeSource = kind => `(async () => {
     if (kind === 'danger' && !panel.textContent.includes('後面還有')) return { ok: false, why: '截斷的字數提示不見了' };
   }
   // 要按住的那一顆：點一下不送；按住不到一秒放開不送；按滿一秒才送
-  const decided = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'android_perm_req_decide');
+  ${PERM_DECIDED_JS}
   const hb = btns[1];
   hb.click(); await sleep(200);
   if (decided().length) return { ok: false, why: '要按住的按鈕點一下就送出了' };
@@ -35,9 +36,8 @@ export const permDangerProbeSource = kind => `(async () => {
   if (decided().length) return { ok: false, why: '按住不到一秒就送出了' };
   hb.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await sleep(1300);
   if (decided().length !== 1) return { ok: false, why: '按滿一秒沒有送出' };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
-  return { ok: true, why: '' };
-})()`
+  ${PAGE_OVERFLOW_JS}
+  ${OK_END_JS}`
 
 export default {
   key: 'mpermDanger',

@@ -468,13 +468,18 @@ pub fn clean_device_prefs(v: &Value) -> Result<Value, String> {
     Ok(json!({ "order": keys(v.get("order"))?, "shown": keys(v.get("shown"))?, "removed": keys(v.get("removed"))?, "rev": rev }))
 }
 
+/// 讀帳號層的設定（後台 `action` 動作，要本人登入憑證）→ { <key>: 後台那份 }；後台沒設過回 null
+async fn account_setting_get(auth: &AuthState, action: &str, key: &str) -> Result<Value, String> {
+    let c = ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let v = call(&c.client, &c.relay_url, &token, action, None, json!({})).await?;
+    Ok(json!({ key: v.get(key).cloned().unwrap_or(Value::Null) }))
+}
+
 /// 讀帳號層的設備順序設定（後台 account_device_prefs 動作，要本人登入憑證）；後台沒設過回 null
 #[tauri::command]
 pub async fn auth_device_prefs_get(auth: State<'_, AuthState>) -> Result<Value, String> {
-    let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    let v = call(&c.client, &c.relay_url, &token, "account_device_prefs", None, json!({})).await?;
-    Ok(json!({ "prefs": v.get("prefs").cloned().unwrap_or(Value::Null) }))
+    account_setting_get(&auth, "account_device_prefs", "prefs").await
 }
 
 /// 寫帳號層的設備順序設定：回 { prefs, stale? }；stale＝後台那份比較新、沒有覆蓋，前端要改採用回來的 prefs
@@ -513,10 +518,7 @@ pub fn clean_chat_pins(v: &Value) -> Result<Value, String> {
 /// 讀帳號層的對話釘選（後台 account_chat_pins 動作，要本人登入憑證）；後台沒設過回 null
 #[tauri::command]
 pub async fn auth_chat_pins_get(auth: State<'_, AuthState>) -> Result<Value, String> {
-    let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    let v = call(&c.client, &c.relay_url, &token, "account_chat_pins", None, json!({})).await?;
-    Ok(json!({ "pins": v.get("pins").cloned().unwrap_or(Value::Null) }))
+    account_setting_get(&auth, "account_chat_pins", "pins").await
 }
 
 /// 寫帳號層的對話釘選：回 { pins, stale, rate_limited }；stale＝rev 不是後台現有的＋1、沒有寫入，pins 是後台現有那份（前端合併後以它的 rev＋1 重送）；
@@ -572,16 +574,21 @@ pub async fn update_remote_request(app: State<'_, App>, auth: State<'_, AuthStat
     Ok(call(&c.client, &c.relay_url, &token, "node_update_request", None, json!({ "node": node })).await?)
 }
 
-/// 遠端更新的狀態：自己帳號下各設備 → { nodes: [{ id, update: null | { state: pending | taken | failed, detail, at } }] }。
-/// 沒登入、--shot 模式回空清單（不報錯，名單照常顯示、只是沒有「更新」鈕）。
-#[tauri::command]
-pub async fn update_remote_status(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
+/// 自己帳號下各設備的請求狀態（後台 `rpc` 動作；不帶節點金鑰）。沒登入、--shot 模式回空清單 { nodes: [] }（不報錯，名單照常顯示）
+async fn remote_status(app: &App, auth: &AuthState, rpc: &str) -> Result<Value, String> {
     if app.shot.is_some() || !auth.status().signed_in {
         return Ok(json!({ "nodes": [] }));
     }
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    Ok(call(&c.client, &c.relay_url, &token, "node_update_status", None, json!({})).await?)
+    Ok(call(&c.client, &c.relay_url, &token, rpc, None, json!({})).await?)
+}
+
+/// 遠端更新的狀態：自己帳號下各設備 → { nodes: [{ id, update: null | { state: pending | taken | failed, detail, at } }] }。
+/// 沒登入、--shot 模式回空清單（不報錯，名單照常顯示、只是沒有「更新」鈕）。
+#[tauri::command]
+pub async fn update_remote_status(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
+    remote_status(&app, &auth, "node_update_status").await
 }
 
 #[tauri::command]
@@ -627,12 +634,7 @@ fn setup_request_body(node: &str, mode: Option<&str>) -> Result<Value, String> {
 /// 沒登入、--shot 模式回空清單（不報錯）。
 #[tauri::command]
 pub async fn setup_remote_status(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
-    if app.shot.is_some() || !auth.status().signed_in {
-        return Ok(json!({ "nodes": [] }));
-    }
-    let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    Ok(call(&c.client, &c.relay_url, &token, "node_setup_status", None, json!({})).await?)
+    remote_status(&app, &auth, "node_setup_status").await
 }
 
 /// #933 PR-5b 手機端：這支手機發出、還沒取回的裝置碼登入。一次性私鑰只在這裡（記憶體），取回、過期或被拒就丟掉

@@ -1,9 +1,11 @@
 // 冒煙探測「大按鈕檢查」（probe.bar）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { opOnlyTables } from '../smoke-op-tables.mjs'
+import { SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const barProbeSource = ({ bar, badge, taskItems, header, wake }) => `(async () => {
   const want = ${JSON.stringify(bar)}, wantWake = ${JSON.stringify(wake === true)};
   const wantBadge = ${JSON.stringify(badge ?? null)}, wantItems = ${JSON.stringify(taskItems ?? null)}, wantHeader = ${JSON.stringify(header ?? null)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let why = '';
   for (let i = 0; i < 60; i++) {
     const bars = [...document.querySelectorAll('.actionbar')].filter(b => b.offsetParent !== null);
@@ -69,6 +71,6 @@ export default {
   source: probe => barProbeSource(probe),
   // 喚醒送出後後台一直處理中，提示列的文字才固定是「正在發送指令…」（#1800）
   table: scenario => scenario.name === 'list-bar-fixed-offline'
-    ? { relay_partner_op: { id: 'op-1' }, android_partner_op: { id: 'op-1' }, relay_partner_ops: { ops: [{ id: 'op-1', status: 'pending' }] }, android_partner_ops: { ops: [{ id: 'op-1', status: 'pending' }] } }
+    ? opOnlyTables({ id: 'op-1', status: 'pending' })
     : undefined,
 }

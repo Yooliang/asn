@@ -11,8 +11,12 @@
 // probe 欄位：{ setPage, skin（外觀：aero｜modern｜line；電腦版據此斷言頁內標題收起與否，#1864）, mode, key, heading（標題全文）, want（內容區必須出現的字）, row（手機清單那一列的名稱）, settle（毫秒，狀態類情境多等一下）, flow }
 import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../../ui/lib/mobile-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings-cats.mjs'
+import { SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
+import { phoneAcctList, readMinute, toMinute } from '../smoke-roster.mjs'
+import { SKIN_NAMES } from '../smoke-skins.mjs'
 
-export const SET_SKINS = ['aero', 'modern', 'line']
+export const SET_SKINS = SKIN_NAMES
 // 狀態矩陣：每一類做哪幾個狀態。做不出來的組合寫在 SET_STATE_GAPS（附原因），覆蓋清單測試要求兩者加起來涵蓋全部組合
 export const SET_STATES = ['empty', 'error', 'busy']
 export const SET_STATE_MATRIX = { devices: ['empty', 'error'], accounts: ['empty', 'error'], cloud: ['empty', 'error', 'busy'] }
@@ -60,21 +64,16 @@ export const SET_SCENARIOS = Object.freeze([
 
 // ---- 假後台資料（自給自足）----
 // 時間跟著「現在」走（畫面用瀏覽器的現在算）：ui-shots 組表時把 Date 換成固定值，所以基準與新版一致
-const toMinute = ms => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
 const desk = (id, name, agent) => ({ id, name, agents: [{ name: agent, status: 'idle', cwd_label: agent }] })
 const DESK_MEMBERS = [desk('Q', '辦公室', 'demo'), desk('M1', '擁有者的手機', 'm1'), desk('M2', '舊手機', 'm2')]
 const PHONE_MEMBERS = [desk('Q', '辦公室', 'demo'), desk('R', '工作機', 'demo')]
 const FP = '3fa2c91b7d0e4a5f8c6b2d1e0f9a8b7c'
 const claudeAcct = (account, plan, node, left5, leftWeek, now) => {
-  const read = toMinute(now - 10 * 60_000)
+  const read = readMinute(now)
   return { vendor: 'claude', account, plan, shared: true, seen_at: read, seen_node: node, nodes: [{ node, current: true, reported_at: read }],
     windows: [{ name: 'five_hour', left_pct: left5, resets_at: toMinute(now + 3 * 3600_000), read_at: read, read_node: node }, { name: 'weekly', left_pct: leftWeek, resets_at: toMinute(now + 3 * 24 * 3600_000), read_at: read, read_node: node }] }
 }
 const roster = (now, accounts) => ({ now: toMinute(now), accounts })
-const phoneAcctList = now => ({ by: 'node', values: {
-  Q: { asn_online: true, reported_at: toMinute(now - 5 * 60_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }, { vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: false }] },
-  R: { asn_online: false, reported_at: toMinute(now - 9 * 24 * 3600_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }, { vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: false }] },
-}, fallback: null })
 const cloudNodes = now => ({ nodes: [
   { id: 'C1', name: '小真', last_seen_at: new Date(now - 60_000).toISOString(), online: true },
   { id: 'C2', name: '日本VM', last_seen_at: new Date(now - 5 * 3600_000).toISOString(), online: false },
@@ -87,9 +86,9 @@ const failing = cmds => ({ __fail: Object.fromEntries(cmds.map(c => [c, FAIL_TEX
 // error＝讓那幾個指令回錯誤（表裡的 __fail：呼叫被拒絕、帶一句錯誤文字，畫面走「後台沒回應」那條路）；busy＝讓指令永遠不回（表裡的 __hang）
 export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
   const me = mode === 'desk'
-    ? { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: cat }, windows: [], panelWindows: [] } }
+    ? settingMe(cat)
     : { navTab: 'me' }
-  const patch = { store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(me) } } }
+  const patch = { store_load: storeWithMe(t, me) }
   if (cat === 'devices' || cat === 'accounts') {
     if (mode === 'desk') {
       Object.assign(patch, {
@@ -123,9 +122,9 @@ export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
 }
 
 export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [], row = '', settle = 600, flow = '' }) => `(async () => { try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const skin = ${JSON.stringify(skin)}, mode = ${JSON.stringify(mode)}, key = ${JSON.stringify(key)}, heading = ${JSON.stringify(heading)}, want = ${JSON.stringify(want)}, rowName = ${JSON.stringify(row)}, flow = ${JSON.stringify(flow)};
-  const vis = e => e && e.offsetParent !== null;
+  ${VIS_OFFSET_JS}
   let root = null;
   if (mode === 'phone') {
     let btn = null;

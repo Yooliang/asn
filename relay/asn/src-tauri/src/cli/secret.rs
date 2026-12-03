@@ -10,14 +10,11 @@ use super::{Fail, Io, R};
 use crate::secret_remote::requester::{request_secret, Failure, Opts, StartInfo};
 use std::time::Duration;
 
-fn usage() -> String {
-    "用法：
+const USAGE: &str = "用法：
   asn secret request --purpose <用途說明> [--program <程式名稱>] [--ttl <秒，30～600，預設 180>]
 向你本人的設備（電腦 ASN 或手機）要一次性密碼：你在自己的設備上確認並輸入，密碼端對端加密送回，ASN 的伺服器只轉密文。
 成功時只把密碼印到標準輸出；失敗時標準輸出是空的。程式名稱與用途說明是自報，會顯示在你的確認畫面上。
-執行時會在標準錯誤印「公鑰指紋」，你的確認畫面上有同一個指紋，高風險情境請核對。"
-        .to_string()
-}
+執行時會在標準錯誤印「公鑰指紋」，你的確認畫面上有同一個指紋，高風險情境請核對。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
@@ -34,14 +31,14 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
         let k = argv[i].as_str();
         let mut need = || -> R<String> {
             i += 1;
-            argv.get(i).cloned().ok_or_else(|| Fail::new(1, format!("{k} 缺少參數\n{}", usage())))
+            argv.get(i).cloned().ok_or_else(|| Fail::new(1, format!("{k} 缺少參數\n{}", USAGE)))
         };
         match k {
             "--purpose" => a.purpose = Some(need()?),
             "--program" => a.program = Some(need()?),
-            "--ttl" => a.ttl = Some(need()?.trim().parse::<u64>().map_err(|_| Fail::new(1, format!("--ttl 要是整數秒\n{}", usage())))?),
+            "--ttl" => a.ttl = Some(need()?.trim().parse::<u64>().map_err(|_| Fail::new(1, format!("--ttl 要是整數秒\n{}", USAGE)))?),
             "--help" | "-h" => a.help = true,
-            _ => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))),
+            _ => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", USAGE))),
         }
         i += 1;
     }
@@ -69,23 +66,23 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let (sub, rest) = match argv.split_first() {
         Some((s, r)) => (s.as_str(), r),
         None => {
-            io.errln(&usage());
+            io.errln(USAGE);
             return Ok(1);
         }
     };
     if matches!(sub, "--help" | "-h" | "help") {
-        io.outln(&usage());
+        io.outln(USAGE);
         return Ok(0);
     }
     if sub != "request" {
-        return Err(Fail::new(1, format!("不認得的子命令 secret {sub}\n{}", usage())));
+        return Err(Fail::new(1, format!("不認得的子命令 secret {sub}\n{}", USAGE)));
     }
     let a = parse_args(rest)?;
     if a.help {
-        io.outln(&usage());
+        io.outln(USAGE);
         return Ok(0);
     }
-    let purpose = a.purpose.ok_or_else(|| Fail::new(1, format!("請用 --purpose 說明要做什麼（會顯示在你的確認畫面上）\n{}", usage())))?;
+    let purpose = a.purpose.ok_or_else(|| Fail::new(1, format!("請用 --purpose 說明要做什麼（會顯示在你的確認畫面上）\n{}", USAGE)))?;
     let program = a.program.unwrap_or_else(|| default_program(env));
     let mut opts = Opts::new(&program, &purpose);
     opts.ttl_secs = a.ttl.unwrap_or(opts.ttl_secs);

@@ -93,7 +93,7 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
 /// 只有 settings/atomic.rs 可以實作原子寫入。本檔與 src_scan.rs 是 `#[cfg(test)] mod` 宣告的測試檔，已由反推排除，不用列在這裡
 const SELF_FILES: &[&str] = &["settings/atomic.rs"];
 
-const JSON_OPS: &[&str] = &["read_to_string", "fs::write", "File::create", "OpenOptions", "File::open", "fs::read(", "from_reader", "to_writer", "fs::copy", "fs::rename"];
+const JSON_OPS: &[&str] = &["read_to_string", "fs::write", "File::create", "OpenOptions", "File::open", "fs::read(", "from_reader", "to_writer", "fs::copy", "fs::rename", "load_or_default("];
 const ATOMIC_PATS: &[&str] = &["fn write_atomic", "fn atomic_write", "fn save_atomic", ".tmp\"", ".part\"", ".new\"", "NamedTempFile", ".persist_noclobber(", "with_extension(\"tmp\")", ".tmp.{"];
 
 /// 找出檔內宣告的「檔名常數」：`const`／`static` 的值裡有 `.json"`（`const NAME: &str = "x.json";`、陣列也算）。

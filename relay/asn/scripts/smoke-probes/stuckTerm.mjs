@@ -1,6 +1,7 @@
 // 冒煙探測「卡在第一次問的畫面：離線也給終端入口＋小字」（probe.stuckTerm，#1632）。由 smoke-registry.mjs 自動收集
 // 'trust'：夥伴離線、讀畫面標 trust、在共用終端服務裡 → 上排有「終端」、下方有小字；'none'：離線沒有標記 → 照舊沒有「終端」也沒有小字
 import { LTERM_NODE, LTERM_PARTNERS } from '../smoke-desk-term.mjs'
+import { SLEEP_JS, VIS_SEL_JS, pollJs } from '../smoke-probe-js.mjs'
 
 const MEMBERS = [{ id: LTERM_NODE, name: '測試機', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo', partner_id: LTERM_PARTNERS.demo }] }]
 
@@ -8,9 +9,9 @@ export default {
   key: 'stuckTerm',
   kind: '卡住夥伴的終端入口檢查',
   source: probe => `(async () => {
-    const sleep = ms => new Promise(r => setTimeout(r, ms));
-    const wait = async (fn, n = 40) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-    const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length > 0);
+    ${SLEEP_JS}
+    ${pollJs('wait', 40)}
+    ${VIS_SEL_JS}
     const term = () => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端'));
     const note = () => vis('.term-stuck-note')[0];
     if (${JSON.stringify(probe.stuckTerm)} === 'trust') {

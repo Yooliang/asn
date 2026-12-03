@@ -6,6 +6,7 @@
 //   → 成功後本機存成後台回來的那份。後台還沒有任何一份時用本機的 rev（至少 1）送；兩邊都空就什麼都不做。
 // 沒登入或後台還沒部署新動作就靜默略過，本機照舊存檔，行為跟只存本機的 0.2.26 一樣。
 import { mergePins, normalizePins } from './chat-pins.mjs'
+import { createSyncLoop } from './sync-loop.mjs'
 
 export const MAX_SEND = 3            // 一次同步最多送幾次（遇到 stale 就合併後重送）
 export const COOLDOWN_RETRY_MS = 2500 // 後台說太頻繁（2 秒冷卻）時，等這麼久再送
@@ -60,9 +61,10 @@ export async function syncPinsOnce({ getLocal, api, wait, maxSend = MAX_SEND, co
  * api＝{ get, set }；canSync()＝有登入才同步。schedule／clear／wait 可注入（測試用）。
  */
 export function createPinsSync({ getPins, setPins, api, canSync = async () => true, schedule = setTimeout, clear = clearTimeout, wait = ms => new Promise(r => schedule(r, ms)), debounceMs = PUSH_DEBOUNCE_MS, everyMs = PULL_EVERY_MS, onError = () => {} }) {
-  let lastCanon = canonPins(getPins()), timer = null, poll = null, busy = false, again = false, stopped = false
+  let lastCanon = canonPins(getPins()), busy = false, again = false
+  const { st, start, stop } = createSyncLoop({ schedule, clear, everyMs, pull: run })   // st.stopped／st.timer（排隊中的同步）／st.poll（定時看別台）；start／stop 跟設備順序同步共用
   async function run() {
-    if (stopped) return
+    if (st.stopped) return
     if (busy) { again = true; return }
     busy = true
     try {
@@ -80,12 +82,12 @@ export function createPinsSync({ getPins, setPins, api, canSync = async () => tr
       lastCanon = canonPins(getPins())
     } catch (e) { onError(e) } finally {
       busy = false
-      if (again && !stopped) { again = false; requestPush() }
+      if (again && !st.stopped) { again = false; requestPush() }
     }
   }
   function requestPush() {
-    if (stopped || timer) return
-    timer = schedule(() => { timer = null; void run() }, debounceMs)
+    if (st.stopped || st.timer) return
+    st.timer = schedule(() => { st.timer = null; void run() }, debounceMs)
   }
   /** 本機釘選可能變了（監看到 chatPins 變動就呼叫）：內容真的變了才排同步（內容沒變只是 rev 動，不送） */
   function noteLocal() {
@@ -94,11 +96,5 @@ export function createPinsSync({ getPins, setPins, api, canSync = async () => tr
     lastCanon = c
     requestPush()
   }
-  function start() {
-    stopped = false
-    void run()
-    poll = schedule(function tick() { void run(); poll = schedule(tick, everyMs) }, everyMs)
-  }
-  function stop() { stopped = true; if (timer) clear(timer); if (poll) clear(poll); timer = poll = null }
   return { start, stop, run, noteLocal, requestPush }
 }

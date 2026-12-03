@@ -43,9 +43,8 @@ pub(super) fn unmatched_note(r: &Value) -> Option<String> {
     }
     Some(format!("提醒：{} 不在這個群組，這則沒有點到他，也不會交給別人。要找他請私訊，或請主持人把他加進群組。", names.join("、")))
 }
-fn usage() -> String {
-    format!(
-        "用法：
+/// 用法說明的樣板：`{MAX_FILES}`、`{MAX_BODY}` 換成程式裡真正的上限（數字只有一份）
+const USAGE: &str = "用法：
   asn send --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>]
   asn send --room <群組id> --body \"<內文>\"
   --reply | --no-reply  寄給成員／視窗（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
@@ -59,8 +58,10 @@ fn usage() -> String {
   --whoami           不寄信，印出父行程鏈、session 對照、節點判定（除錯用）
 同一台機器上的其他視窗（含 ASN）也可以寄（--to <本機節點>/<視窗名>）；不能寄給自己這個視窗。
 只寫視窗名、而它不是成員代號時：本機剛好有一個同名視窗就改寄它（stderr 說明）；否則列出各電腦的同名視窗請你寫完整位址。所有夥伴的完整位址用 asn who 查。
-內文至多 {MAX_BODY} 字。寄件人（視窗名）由本程式自動判定，不能自填；信任一律是 member。"
-    )
+內文至多 {MAX_BODY} 字。寄件人（視窗名）由本程式自動判定，不能自填；信任一律是 member。";
+
+fn usage() -> String {
+    USAGE.replace("{MAX_FILES}", &MAX_FILES.to_string()).replace("{MAX_BODY}", &MAX_BODY.to_string())
 }
 
 #[derive(Debug, Default, PartialEq)]

@@ -1,5 +1,6 @@
 //! 畫面上的選單與輸入框怎麼判讀：grok 輸入框、選單解析、按鍵序列、提示雜湊（純函式，不碰終端）。
 use super::*;
+use crate::text_clip::clip_chars;
 
 pub(super) enum InputBox {
     /// 最近這段畫面裡沒有輸入框那一行。
@@ -215,10 +216,6 @@ pub(super) fn clean_text(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
 }
 
-pub(super) fn cap_head(s: &str, max: usize) -> String {
-    s.chars().take(max).collect()
-}
-
 pub(super) fn cap_tail(s: &str, max: usize) -> String {
     let v: Vec<char> = s.chars().collect();
     if v.len() <= max {
@@ -344,7 +341,7 @@ pub(super) fn classify_prompt(text: &str) -> Option<ScreenPrompt> {
         if nonblank_after(&lines, i) <= PROMPT_TAIL_LINES {
             return Some(ScreenPrompt {
                 kind: "trust_dialog",
-                text: cap_head(&clean_text(lines[i]), PROMPT_TEXT_CHARS),
+                text: clip_chars(&clean_text(lines[i]), PROMPT_TEXT_CHARS),
                 options: vec![
                     TermOption { n: 1, label: "Yes, proceed".into() },
                     TermOption { n: 2, label: "No, quit".into() },
@@ -447,7 +444,7 @@ pub(super) fn parse_menu_block(lines: &[&str], cursor_idx: usize) -> Option<Scre
     q.reverse();
     Some(ScreenPrompt {
         kind: "menu",
-        text: cap_head(&q.join("\n"), PROMPT_TEXT_CHARS),
+        text: clip_chars(&q.join("\n"), PROMPT_TEXT_CHARS),
         options,
         cursor,
     })

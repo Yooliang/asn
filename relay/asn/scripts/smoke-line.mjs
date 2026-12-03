@@ -2,9 +2,13 @@
 // 量的是「畫面真的長成設計稿那樣」：淡藍純色底、對方白泡泡有尾巴、自己泡泡顏色等於變數 --line-me、系統提示膠囊、
 // 清單頭像 48px、搜尋框、懸浮新增鈕；設定頁外觀三選一用「真的點擊」（window.__smokeInput，由 smoke-ui.mjs 用偵錯協定送滑鼠）切換，
 // 來回切換後頭像模式、文字底色的選單值不變（不寫回存檔）。
+import { AT_JS, CLEAR_TA_JS, SLEEP_JS, pollJs, realRetJs } from './smoke-probe-js.mjs'
+import { settingMe } from './smoke-me.mjs'
+
+const LINE_HSCROLL_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: 'LINE 外觀：' + '視窗出現橫向捲動' };`
 export const LINE_BG = 'rgb(169, 189, 226)'
 // 電腦「設定 → 外觀」：整合模式開著設定分頁；存檔裡的頭像模式與文字底色故意設成「不是 LINE 固定的值」（left／none），才看得出沒被洗掉
-export const LINE_LOOK_ME = { winMode: 'merged', dpMode: 'left', bubble: 'none', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'look' }, windows: [], panelWindows: [] } }
+export const LINE_LOOK_ME = settingMe('look', { dpMode: 'left', bubble: 'none' })
 // 群組對話樣本（relay_room_read 的格式）：對方一則、自己一則、系統提示一則
 export const LINE_GROUP_MSGS = [
   { seq: 1, from: 'P~測試機', at: '2026-11-13T01:00:00Z', body: '大家早，今天的測試已經跑完了。', relation: 'other', from_kind: 'ai' },
@@ -41,10 +45,10 @@ export const lineProbeSource = kind => `(async () => {
   try {
   const kind = ${JSON.stringify(kind)};
   const BG = ${JSON.stringify(LINE_BG)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const real = req => { globalThis.__smokeInput(JSON.stringify(req)); return sleep(450) };
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${SLEEP_JS}
+  ${pollJs('wait', 60)}
+  ${realRetJs(450)}
+  ${AT_JS}
   const cs = (el, p, pseudo) => getComputedStyle(el, pseudo).getPropertyValue(p).trim();
   const skinNow = () => document.documentElement.dataset.skin;
   if (!(await wait(() => skinNow() === 'line', 40))) return { ok: false, why: 'LINE 外觀：' + '存檔選了 LINE，畫面卻是 ' + (skinNow() || '沒有設定') };
@@ -91,7 +95,7 @@ export const lineProbeSource = kind => `(async () => {
     const meAv = document.querySelector('.msg .m-av-me');
     if (meAv && cs(meAv, 'display') !== 'none') return { ok: false, why: 'LINE 外觀：' + '自己的頭像還在' };
     if (!document.querySelector('.msg .m-av')) return { ok: false, why: 'LINE 外觀：' + '對方的頭像不見了（應該在泡泡旁）' };
-    if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: 'LINE 外觀：' + '視窗出現橫向捲動' };
+    ${LINE_HSCROLL_GUARD_JS}
     return { ok: true, why: '' };
   }
 
@@ -115,7 +119,7 @@ export const lineProbeSource = kind => `(async () => {
       const top = document.elementFromPoint(...at(fab));
       if (!top || !fab.contains(top)) return { ok: false, why: 'LINE 外觀：' + '新增鈕被別的東西蓋住了：' + (top && top.className) };
     }
-    if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: 'LINE 外觀：' + '視窗出現橫向捲動' };
+    ${LINE_HSCROLL_GUARD_JS}
     return { ok: true, why: '' };
   }
 
@@ -144,7 +148,7 @@ export const lineProbeSource = kind => `(async () => {
       const nick = row.querySelector('.b-nick').getBoundingClientRect();
       if (nick.right > tr.left + 1 && nick.bottom > tr.top && nick.top < tr.bottom) return { ok: false, why: 'LINE 外觀：' + '名字被右上角的時間蓋住' };
     }
-    if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: 'LINE 外觀：' + '視窗出現橫向捲動' };
+    ${LINE_HSCROLL_GUARD_JS}
     return { ok: true, why: '' };
   }
 
@@ -164,7 +168,7 @@ export const lineProbeSource = kind => `(async () => {
     if (R(row).bottom > R(ta).top + 1) return { ok: false, why: 'LINE 外觀：' + '按鈕區要在輸入框上方' };
     if (cs(ta, 'background-color') !== 'rgb(255, 255, 255)' || cs(main.closest('.compose-row'), 'background-color') !== 'rgb(255, 255, 255)') return { ok: false, why: 'LINE 外觀：' + '輸入區不是一整塊白色' };
     if (R(ta).width < R(main).width - 90) return { ok: false, why: 'LINE 外觀：' + '輸入框沒有撐滿整塊：' + R(ta).width + ' / ' + R(main).width };
-    if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: 'LINE 外觀：' + '視窗出現橫向捲動' };
+    ${LINE_HSCROLL_GUARD_JS}
     return { ok: true, why: '' };
   }
 
@@ -231,13 +235,13 @@ export const lineProbeSource = kind => `(async () => {
     for (const b of items) { const r = R(b); if (r.width < 20 || r.height < 20 || b.offsetParent === null) return { ok: false, why: 'LINE 外觀：' + '選單項目看不到：' + b.getAttribute('aria-label') }; if (b.disabled) return { ok: false, why: 'LINE 外觀：' + '選單項目不能按：' + b.getAttribute('aria-label') } }
     await real({ key: 'Escape' });
     // 清空：送出鈕消失、高度回到一行
-    ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ${CLEAR_TA_JS}
     if (!(await wait(() => cs(send, 'display') === 'none' && Math.abs(R(ta).height - oneH) <= 1, 20))) return { ok: false, why: 'LINE 外觀：' + '清空後送出鈕要消失、高度回一行：' + cs(send, 'display') + ' ' + R(ta).height };
     // 收尾：再打幾行字，讓截圖看得到多行的輸入框與送出鈕
     await real({ click: at(ta) });
     for (let i = 1; i <= 4; i++) { if (i > 1) await real({ shiftEnter: true }); await real({ text: '多行輸入第' + i + '行' }) }
     await sleep(250);
-    if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: 'LINE 外觀：' + '視窗出現橫向捲動' };
+    ${LINE_HSCROLL_GUARD_JS}
     return { ok: true, why: '' };
   }
 
@@ -309,7 +313,7 @@ export const lineProbeSource = kind => `(async () => {
     // 樣本是固定的舊日期，所以第一則上方一定有日期膠囊（不是「今天」）；同一天只有一個
     const pill = msgs.querySelector('.l-day');
     if (!pill || !/^(昨天|[0-9]{4}[/][0-9]{1,2}[/][0-9]{1,2}（.）)$/.test(pill.textContent.trim()) || msgs.querySelectorAll('.l-day').length !== 1) return { ok: false, why: 'LINE 外觀：' + '同一天只有一個日期膠囊：' + (pill && pill.textContent) };
-    if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: 'LINE 外觀：' + '視窗出現橫向捲動' };
+    ${LINE_HSCROLL_GUARD_JS}
     if (mobile) {
       const page = document.querySelector('.m-page'), tabs = document.querySelector('.m-tabs');
       if (!page.hasAttribute('data-line-chat') || cs(tabs, 'display') !== 'none') return { ok: false, why: 'LINE 外觀：' + '進到對話頁，底部導覽要收起來：' + cs(tabs, 'display') };
@@ -382,7 +386,7 @@ export const lineProbeSource = kind => `(async () => {
     if (!(await wait(() => onTab() === '設定', 20))) return { ok: false, why: 'LINE 外觀：' + '點底部「設定」沒有切過去：' + onTab() };
     await real({ click: at(btns[0]) });
     if (!(await wait(() => onTab() === '夥伴', 20))) return { ok: false, why: 'LINE 外觀：' + '點底部「夥伴」沒有切回：' + onTab() };
-    if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: 'LINE 外觀：' + '視窗出現橫向捲動' };
+    ${LINE_HSCROLL_GUARD_JS}
     return { ok: true, why: '' };
   }
 

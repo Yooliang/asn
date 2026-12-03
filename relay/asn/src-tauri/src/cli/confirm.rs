@@ -25,16 +25,13 @@ pub const KIND_LABEL: [(&str, &str); 7] = [
 ];
 const SUMMARY_MAX: usize = 500;
 
-fn usage() -> String {
-    "用法：
+const USAGE: &str = "用法：
   asn room confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話說明要做什麼>\"
     類別：data_change（修改或刪除既有資料）、deploy（部署）、spend（花錢或付款）、external_send（對外寄送）、account_config（動到帳號或設定）、install_software（安裝軟體）、other（其他不可回復的操作）
     會在群組點名主持人；主持人確認前一律不要執行
   asn room confirm-status <id> [--peek]
     approved＝可以做（放行只能用一次，查詢就會用掉；--peek 只看不用掉）；pending 等待中；denied 被拒絕；used 已用過；expired 過期
-結束碼：0 可以執行／請求已送出、10 等待中、11 被拒絕、12 過期或已用掉、3 不是成員、4 後端錯誤。"
-        .to_string()
-}
+結束碼：0 可以執行／請求已送出、10 等待中、11 被拒絕、12 過期或已用掉、3 不是成員、4 後端錯誤。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Req {
@@ -56,7 +53,7 @@ pub fn parse_args(sub: &str, argv: &[String]) -> R<Req> {
         let k = argv[i].as_str();
         let mut need = || -> R<String> {
             i += 1;
-            argv.get(i).cloned().ok_or_else(|| Fail::new(1, format!("{k} 缺少參數\n{}", usage())))
+            argv.get(i).cloned().ok_or_else(|| Fail::new(1, format!("{k} 缺少參數\n{}", USAGE)))
         };
         match k {
             "--room" => a.room = Some(need()?),
@@ -65,7 +62,7 @@ pub fn parse_args(sub: &str, argv: &[String]) -> R<Req> {
             "--peek" => a.peek = true,
             "--help" | "-h" => a.help = true,
             _ if sub == "confirm-status" && !k.starts_with("--") && a.id.is_none() => a.id = Some(k.to_string()),
-            _ => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))),
+            _ => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", USAGE))),
         }
         i += 1;
     }
@@ -74,26 +71,26 @@ pub fn parse_args(sub: &str, argv: &[String]) -> R<Req> {
     }
     if sub == "confirm-request" {
         if a.peek || a.id.is_some() {
-            return Err(Fail::new(1, format!("--peek 與編號只用在 confirm-status\n{}", usage())));
+            return Err(Fail::new(1, format!("--peek 與編號只用在 confirm-status\n{}", USAGE)));
         }
         let room = a.room.as_deref().map(str::trim).unwrap_or("");
         if room.is_empty() {
-            return Err(Fail::new(1, format!("請用 --room 指定群組\n{}", usage())));
+            return Err(Fail::new(1, format!("請用 --room 指定群組\n{}", USAGE)));
         }
         let kind = a.kind.as_deref().unwrap_or("");
         if !KINDS.contains(&kind) {
-            return Err(Fail::new(1, format!("--kind 要是 {} 其中之一\n{}", KINDS.join("、"), usage())));
+            return Err(Fail::new(1, format!("--kind 要是 {} 其中之一\n{}", KINDS.join("、"), USAGE)));
         }
         let n = a.summary.as_deref().map(|s| s.trim().chars().count()).unwrap_or(0);
         if n == 0 || n > SUMMARY_MAX {
-            return Err(Fail::new(1, format!("--summary 要 1 到 {SUMMARY_MAX} 字，一句話說明要做什麼\n{}", usage())));
+            return Err(Fail::new(1, format!("--summary 要 1 到 {SUMMARY_MAX} 字，一句話說明要做什麼\n{}", USAGE)));
         }
     } else {
         if a.room.is_some() || a.kind.is_some() || a.summary.is_some() {
-            return Err(Fail::new(1, format!("--room／--kind／--summary 只用在 confirm-request\n{}", usage())));
+            return Err(Fail::new(1, format!("--room／--kind／--summary 只用在 confirm-request\n{}", USAGE)));
         }
         if !a.id.as_deref().map(is_uuid).unwrap_or(false) {
-            return Err(Fail::new(1, format!("請給請求的編號（confirm-request 印出的 id）\n{}", usage())));
+            return Err(Fail::new(1, format!("請給請求的編號（confirm-request 印出的 id）\n{}", USAGE)));
         }
     }
     Ok(a)
@@ -119,7 +116,7 @@ pub fn status_line(status: &str, consumed: bool) -> (String, i32) {
 pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let a = parse_args(sub, argv)?;
     if a.help {
-        io.outln(&usage());
+        io.outln(USAGE);
         return Ok(0);
     }
     let id = identity(env, true)?;

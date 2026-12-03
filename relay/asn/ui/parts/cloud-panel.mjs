@@ -8,6 +8,7 @@
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（設定卡、說明用 small）、stack＝手機（卡片、說明用段落、文字取自殼傳進來的 text）。
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；樣式沿用原本的 class（style.css、mobile.css），沒有新增或刪除 CSS。
 import { AsnButton, AsnActions } from '../lib/ui-kit.mjs'
+import { useLayout } from './layout.mjs'
 
 export const CLOUD_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -24,10 +25,7 @@ export const AsnCloudPanel = {
   },
   emits: ['open-form', 'cancel-form', 'create', 'copy-key', 'copy-invite', 'done', 'revoke', 'open-rename', 'cancel-rename', 'rename', 'open-approve', 'cancel-approve', 'approve'],
   setup(props) {
-    const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
-    const lay = computed(() => (stack.value ? 'is-stack' : 'is-split'))
-    return { stack, lay }
+    return useLayout(props)
   },
   template: `<section v-if="!stack" class="set-card cloud-set asn-cloud-card" :class="lay" aria-label="雲端代理">
       <header class="vendor-h"><b>雲端代理</b><small>讓跑在雲端的 AI 代理加入 ASN</small></header>

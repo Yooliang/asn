@@ -4,14 +4,21 @@
 // 另造一張真實感長圖 1162×3604（彩色照片區塊＋圖示＋文字），只斷言尺寸不縮、檔案大小照實印出（不設 1.5 MB 斷言）。後備輪次另見 list-long-photo-fallback（本檔下半）。
 // 斷言：新規則下寬度不縮（1162、1080）、高度不縮，檔案 ≤ 1.5 MB；舊規則的寬度必須比新規則窄（確認這支探測真的量得到差別）。
 // 量測數字由 smoke-ui 以「量測 …」印出。
+import { CATCH_END_JS } from '../smoke-probe-js.mjs'
+
+const IMPORT_BLOB_JS = `const { imageFromBlob } = await import('/lib/photo-canvas.mjs');`
+
+const CV_JS = `const cv = document.createElement('canvas'); cv.width = 1162; cv.height = 3604;`
+const G_JS = `const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1162, 3604);`
 
 export const LONG_PHOTO_MAX_BYTES = 1.5 * 1024 * 1024
 
+const IMPORT_FIT_JS = `const { fitSize } = await import('/lib/photo.mjs');`
 export const longPhotoProbeSource = () => `(async () => {
   try {
   const MAX = ${LONG_PHOTO_MAX_BYTES};
-  const { imageFromBlob } = await import('/lib/photo-canvas.mjs');
-  const { fitSize } = await import('/lib/photo.mjs');
+  ${IMPORT_BLOB_JS}
+  ${IMPORT_FIT_JS}
   let seed = 20261126;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 };
   const WORDS = ['訂單編號', '付款方式', 'Order', 'Total', '收件人', 'Quantity', '設計稿', 'Header', '備註', 'Subtotal', '數量', 'Status'];
@@ -19,8 +26,8 @@ export const longPhotoProbeSource = () => `(async () => {
   const toPng = cv => new Promise(res => cv.toBlob(b => res(b), 'image/png'));
   // (a) 設計稿合一長圖：白底，6 格，每格排滿 12 px 細字與表格線
   const designSheet = async () => {
-    const cv = document.createElement('canvas'); cv.width = 1162; cv.height = 3604;
-    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1162, 3604);
+    ${CV_JS}
+    ${G_JS}
     const cell = 3604 / 6;
     for (let c = 0; c < 6; c++) {
       const y0 = Math.round(c * cell);
@@ -49,8 +56,8 @@ export const longPhotoProbeSource = () => `(async () => {
   };
   // (c) 真實感長圖：1162×3604，三塊彩色「照片」（漸層＋色塊＋雜訊）夾文字、圖示與表格；這張只量檔案大小並照實印出，不以 1.5 MB 為斷言（超過也不改門檻或品質）
   const photoLike = async () => {
-    const cv = document.createElement('canvas'); cv.width = 1162; cv.height = 3604;
-    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1162, 3604);
+    ${CV_JS}
+    ${G_JS}
     const photo = (x, y, w, h, hue) => {
       const gr = g.createLinearGradient(x, y, x + w, y + h);
       gr.addColorStop(0, 'hsl(' + hue + ',70%,35%)'); gr.addColorStop(0.5, 'hsl(' + (hue + 40) + ',60%,60%)'); gr.addColorStop(1, 'hsl(' + (hue + 90) + ',75%,45%)');
@@ -95,8 +102,7 @@ export const longPhotoProbeSource = () => `(async () => {
     if (!(o.w < W)) return { ok: false, why: label + '：舊規則寬度 ' + o.w + ' 應比 ' + W + ' 窄，這支探測量不到差別' };
   }
   return { ok: true, why: lines.join('｜') };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 // 後備輪次（#2331）：模擬低階手機記憶體不夠——畫布總像素超過門檻就配不出來，兩種失敗方式各跑一次：getContext 回 null、toBlob 回 null（其餘失敗方式如 drawImage 丟例外由 test/photo.test.mjs 的行為測試涵蓋）。
 // 1162×3604 的長圖：第 1 輪（新規則 1162×3604 ≈ 4.19 MP）與第 2 輪（1000×3102 ≈ 3.10 MP）都超過門檻 2 MP 而失敗，
@@ -109,8 +115,8 @@ export const longPhotoFallbackSource = () => `(async () => {
   const proto = HTMLCanvasElement.prototype;
   const origGetContext = proto.getContext, origToBlob = proto.toBlob;
   try {
-  const { imageFromBlob } = await import('/lib/photo-canvas.mjs');
-  const { fitSize } = await import('/lib/photo.mjs');
+  ${IMPORT_BLOB_JS}
+  ${IMPORT_FIT_JS}
   // 先在攔截前造好 1162×3604 的長圖
   const src = document.createElement('canvas'); src.width = 1162; src.height = 3604;
   const g0 = src.getContext('2d'); g0.fillStyle = '#fff'; g0.fillRect(0, 0, 1162, 3604);

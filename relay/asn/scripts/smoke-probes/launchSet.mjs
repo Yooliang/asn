@@ -10,6 +10,8 @@
 // 7. 工具狀態（#1548 ④）：每家一列「版本／最新版狀態／登入狀態」——已是最新版、有新版、暫時查不到；已登入、沒登入、登入狀態查不到各一個；
 //    status=fail 情境（後端查不到）全部寫「暫時查不到」、不出現「過期」；按「重新檢查」會用略過快取（force:true）再查一次
 // 5. 四區標題與順序（已安裝的工具／外掛與互通／安全限制／進階）、CLI 清單每列名稱與版本分欄（量得到不重疊）
+import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, NO_LAUNCH_BOX_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const LAUNCH_SET_TOOLS = {
   checked_at: '0',
@@ -51,20 +53,21 @@ const SUGGEST2 = 'D:\\tmp'
 const CWD_A = 'D:\\work'
 const CWD_B = 'D:\\Yooliang\\asn'
 const CWD_NEW = 'D:\\new'
-const ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'launch' }, windows: [], panelWindows: [] } }
+const ME = settingMe('launch')
 
+const CLICK_CWD_FIRST_JS = `await real({ click: at(cwdRows()[0].querySelector('button')) });`
 export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 'ok' } = {}) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const want = ${JSON.stringify({ err, mod: LAUNCH_SET_MODS[mod].text, suggest: SUGGEST, suggest2: SUGGEST2, a: CWD_A, b: CWD_B, n: CWD_NEW, status: WANT_STATUS[status], statusFail: status === 'fail' })};
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollJs('waitFor', 60)}
   const sets = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'launch_prefs_set');
   const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;   // err 情境：存檔被拒絕的次數
-  const box = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(vis));
-  if (!box) return { ok: false, why: '找不到啟動設定頁' };
+  ${LAUNCH_SET_BOX_JS}
+  ${NO_LAUNCH_BOX_GUARD_JS}
   // 0. 分區：四個標題照順序出現
   const heads = [...box.querySelectorAll('.sec-h, .set-adv > summary')].filter(vis).map(e => e.textContent.trim());
   if (heads.join('｜') !== '已安裝的工具｜外掛與互通｜安全限制｜進階') return { ok: false, why: '啟動設定的分區標題不對：' + heads.join('｜') };
@@ -149,13 +152,13 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (want.err && !errEl) return { ok: false, why: '存檔被拒絕時畫面上沒有說明' };
   if (!want.err && errEl) return { ok: false, why: '存檔成功卻顯示失敗：' + errEl.textContent };
   // 6b. 加入／移除（真的點）
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${CALLS_JS}
   const msgOf = () => { const e = [...cwdBox.querySelectorAll('[role="alert"]')].find(vis); return e ? e.textContent.trim() : '' };
   if (want.err) {
     addBtn.scrollIntoView({ block: 'center' }); await sleep(150);
     await real({ click: at(addBtn) });
     if (!(await waitFor(() => msgOf().includes('加入資料夾沒有成功'), 30))) return { ok: false, why: '加入失敗時清單下面沒有白話說明：' + msgOf() };
-    await real({ click: at(cwdRows()[0].querySelector('button')) });
+    ${CLICK_CWD_FIRST_JS}
     if (!(await waitFor(() => msgOf().includes('移除沒有成功'), 30))) return { ok: false, why: '移除失敗時清單下面沒有白話說明：' + msgOf() };
     if (cwdRows().length !== 2) return { ok: false, why: '移除失敗清單不該少列' };
     return { ok: true, why: '' };
@@ -175,13 +178,11 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (!(await waitFor(() => cwdRows().length === 4 && sugRows().length === 1, 30))) return { ok: false, why: '加入建議後，清單要多一列、那個建議列要消失（剩另一個）' };
   // 移除第一列
   globalThis.__smokeOverride = { ...globalThis.__smokeOverride, launch_cwd_remove: [want.b, want.n, want.suggest] };
-  await real({ click: at(cwdRows()[0].querySelector('button')) });
+  ${CLICK_CWD_FIRST_JS}
   if (!(await waitFor(() => cwdRows().length === 3 && !cwdRows().some(l => l.textContent.includes(want.a)), 30))) return { ok: false, why: '按「移除」後那一列沒有消失' };
   const rm = calls('launch_cwd_remove');
   if (rm.length !== 1 || rm[0][1].cwd !== want.a) return { ok: false, why: '「移除」呼叫的參數不對：' + JSON.stringify(rm) };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const scene = (name, skin, err = false, mod = 'installed', width = 900, status = 'ok') => ({ name, page: 'list.html', width, height: 760, state: { signedIn: true, launchSet: err ? 'err' : 'ok', launchMod: mod, launchStatus: status, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchSet: { err, mod, status } }, shot: `${name}.png` })
 
@@ -197,7 +198,7 @@ export default {
     const o = {
       ai_cli_detect: LAUNCH_SET_TOOLS, ...(scenario.state.launchStatus === 'fail' ? {} : { ai_cli_status: scenario.state.launchStatus === 'out' ? LAUNCH_SET_STATUS_OUT : LAUNCH_SET_STATUS }), pi_setup_status: { pi: true, ext: true, installed: true, stale: false }, askpass_helper_info: { path: 'C:/asn/asn-askpass.exe', example: 'setx SSH_ASKPASS "C:/asn/asn-askpass.exe"' }, claude_mod_report: LAUNCH_SET_MODS[scenario.state.launchMod || 'installed'].report,
       launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: [CWD_A, CWD_B], recentCwd: [SUGGEST, SUGGEST2] },   // 舊程式寫的 maxPerHour:6 不算；生效值 3（例如 launcher.json 寫的）
-      store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(ME) } },
+      store_load: storeWithMe(t, ME),
     }
     if (k === 'ok') { o.launch_prefs_set = null; o.launch_cwd_browse = null; o.launch_cwd_remove = [] }   // 探測用 __smokeOverride 換成這次要的回應
     return o

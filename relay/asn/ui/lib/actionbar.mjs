@@ -7,9 +7,9 @@
 // 反灰一律用 aria-disabled（不用原生 disabled）：滑鼠停上去看得到 title 的原因、鍵盤 Tab 停得到；點了在 handler 裡擋掉。
 import { headCallView } from './head-call.mjs'
 import { isDisplayOnly } from './display-only.mjs'
-import { AsnDialog } from './dialog.mjs'
+import { AsnDialog, closeUnlessBusy } from './dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, copyManualCommand, createModelSwitcher, modelSwitchBlock } from './model-switch.mjs'
+import { confirmText, copyManualCommand, createModelSwitcher, modelSwitchBlock, submitSwitch } from './model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from './subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from './tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from './partner-launch-ui.mjs'
@@ -415,7 +415,7 @@ export const ActionBar = {
     // 夥伴操作的進度就地顯示在功能列上（#1800），不再用擋畫面的對話框
     const opRun = reactive({ runs: {} })
     const opRunner = createOpRunner({ api: props.api, state: opRun })
-    const onOpRun = e => { void opRunner.start(props.friend, e.op, e.input) }
+    const onOpRun = opRunner.onRun(() => props.friend)
     // #2177：只回報「這位夥伴」的那一格；換對象、進度消失都會回報 null（並帶著 friendId，收的一方不認別人的）
     if (props.opLine) {
       const note = computed(() => opLineNote(runFor(opRun.runs, props.friend?.id)))
@@ -558,14 +558,9 @@ export const ActionBar = {
       Object.assign(dlg, { open: true, target: item, busy: false, error: '', manual: '', done: '', copied: false })
       model.open = false
     }
-    function closeDlg() { if (!dlg.busy) dlg.open = false }
+    const closeDlg = () => closeUnlessBusy(dlg)
     async function submit() {
-      if (dlg.busy || dlg.done) return
-      dlg.busy = true; dlg.error = ''; dlg.manual = ''
-      const r = await switcher.value.run(name.value, model.st, dlg.target.id)
-      dlg.busy = false
-      if (r.ok) dlg.done = r.message
-      else { dlg.error = r.message; dlg.manual = r.manual }
+      await submitSwitch(dlg, () => switcher.value.run(name.value, model.st, dlg.target.id))
     }
     const copyManual = () => copyManualCommand(dlg)
     function startCall() { if (slot.value.call.ok) emit('call') }

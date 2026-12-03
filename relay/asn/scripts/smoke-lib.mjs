@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { SCENARIOS } from './smoke-scenarios.mjs'
+import { RAF2_JS } from './smoke-probe-js.mjs'
 export { aboutProbeSource } from './smoke-probes/aboutCheck.mjs'
 export { barProbeSource } from './smoke-probes/bar.mjs'
 export { cameraProbeSource } from './smoke-probes/camera.mjs'
@@ -151,7 +152,7 @@ export const pagerSettleSource = () => `(async () => {
   const still = () => !p.getAnimations().length && getComputedStyle(p).willChange === 'auto';
   for (let t = 0; t < ${PAGER_SETTLE_WAIT_MS} && !still(); t += 50) await new Promise(r => setTimeout(r, 50));
   if (!still()) return { ok: false, why: '截圖前滑頁一直沒停下來：' + getComputedStyle(p).willChange + '、動畫 ' + p.getAnimations().length + ' 個' };
-  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  ${RAF2_JS}
   return { ok: true, why: '' };
 })()`
 

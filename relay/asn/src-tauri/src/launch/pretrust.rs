@@ -7,15 +7,9 @@ use crate::claude_json::{claude_json_path, claude_project_key, ensure_project_tr
 use serde_json::Value;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
-/// 機器資料夾（ui.log 所在）；啟動時設定一次，沒設就只寫 stderr
-static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
-
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub fn set_log_dir(dir: &Path) {
-    let _ = LOG_DIR.set(dir.to_path_buf());
-}
+// 機器資料夾（ui.log 所在）；啟動時設定一次，沒設就只寫 stderr
+log_dir_cell!();
 
 /// 沒寫 engine 的自訂 profile 與 Node 橋相同，視為 Claude
 pub(crate) fn is_claude_engine(engine: &str) -> bool {

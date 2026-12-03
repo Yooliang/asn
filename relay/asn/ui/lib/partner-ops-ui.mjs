@@ -135,7 +135,9 @@ export function createOpRunner({ api, state, onDone = () => {}, run = runPartner
     if (wasHeld) holding.add(to)
     if (d) arm(to, d.held ?? Math.max(0, d.at - now()))
   }
-  return { start, retry, dismiss, hold, release, move, runFor: id => runFor(state.runs, id) }
+  // 操作對話框的 @run 處理：friendOf() 到事件發生時才取是哪一位（功能列用 props.friend，名單用 opDlg.friend）
+  const onRun = friendOf => e => { void start(friendOf(), e.op, e.input) }
+  return { start, retry, dismiss, hold, release, move, onRun, runFor: id => runFor(state.runs, id) }
 }
 
 // 狀態列元件（#1907）：夥伴操作的進度與結果，每筆只有一行字，不放任何按鈕、步驟、路徑。不擋畫面、不是對話框；

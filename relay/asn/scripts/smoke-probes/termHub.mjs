@@ -10,16 +10,17 @@
 //          真的 emit_to 只送發起視窗，這裡的「沒送」就等價於「別的視窗收不到」。
 
 import { LTERM_PARTNERS } from '../smoke-desk-term.mjs'
+import { CTABS_JS, SLEEP_JS, TERM_ENTRY_JS, VIS_SEL_JS, pollJs } from '../smoke-probe-js.mjs'
 
 // 假後台：兩位夥伴各開一個畫面，編號不同（照夥伴代號）；沒有 __tvLive，所以不會自己推畫面，全由探測送
 export const TERM_HUB_IDS = { demo: 11, demo2: 12, chat: 21 }
 const FRAME = 'term-view-frame'
 
 export const termHubProbeSource = ({ kind, end = 'A' }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${pollJs('wait', 60)}
   const kind = ${JSON.stringify(kind)}, end = ${JSON.stringify(end)}, FRAME = ${JSON.stringify(FRAME)};
-  const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length > 0);
+  ${VIS_SEL_JS}
   const rowsOfScreen = s => (s.querySelector('.xterm-rows') || {}).textContent || '';
   const screens = () => [...document.querySelectorAll('.term-view-screen')];
   const lsn = evt => (globalThis.__smokeListeners || {})[evt] || [];
@@ -32,12 +33,12 @@ export const termHubProbeSource = ({ kind, end = 'A' }) => `(async () => {
   const subs = evt => { const h = hubOf(); if (!h || typeof h.subscriberCount !== 'function') '拿不到頁面的事件中心（hub=' + typeof h + '）'; return h.subscriberCount(evt) };
   const counts = () => ['term-view-frame', 'term-view-closed', 'term-view-input-error'].map(e => e + '=' + lsn(e).length).join('，');
   const openTerm = async () => {
-    const entry = await wait(() => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
+    ${TERM_ENTRY_JS}
     if (!entry) return false;
     entry.click();
     return true;
   };
-  const tabs = () => [...document.querySelectorAll('.ctab')];
+  ${CTABS_JS}
   const bad = why => ({ ok: false, why });
 
   if (kind === 'keep') {

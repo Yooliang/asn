@@ -55,6 +55,16 @@ const concat = chunks => {
   return out
 }
 
+/**
+ * 通話階段（state.phase）的重算，桌面版（這個檔）與手機版（mobile-call.mjs）共用：沒在通話＝idle、還沒開始（started() 為假）＝starting，
+ * 其餘由 phaseNow() 依各自的狀態決定（桌面版看辨識中，手機版看送出中）。回一個不帶參數的 refresh 函式。
+ */
+export const makeRefresh = (state, started, phaseNow) => () => {
+  if (!state.active) { state.phase = 'idle'; return }
+  if (!started()) { state.phase = 'starting'; return }
+  state.phase = phaseNow()
+}
+
 const safeNames = f => { try { const v = f(); return Array.isArray(v) ? v : [] } catch { return [] } }
 
 export function createCallSession({
@@ -74,11 +84,7 @@ export function createCallSession({
   let unsub = null
   let sentCalls = 0, closing = false   // sentCalls：這次通話已寄出幾封語音信（對方的結束記號只認這之後的回信）；closing：對方要掛斷，念完就結束
 
-  const refresh = () => {
-    if (!state.active) { state.phase = 'idle'; return }
-    if (!t0) { state.phase = 'starting'; return }
-    state.phase = speakFlag ? 'speaking' : pending > 0 ? 'recognizing' : awaiting > 0 ? 'waiting' : 'listening'
-  }
+  const refresh = makeRefresh(state, () => t0, () => (speakFlag ? 'speaking' : pending > 0 ? 'recognizing' : awaiting > 0 ? 'waiting' : 'listening'))
   const dropUtterance = () => { utter = null; preroll = []; prerollLen = 0; ep.reset() }
 
   function onChunk(f32) {

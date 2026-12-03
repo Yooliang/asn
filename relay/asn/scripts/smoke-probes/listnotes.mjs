@@ -4,16 +4,19 @@
 //   env-settings 設定頁終端區：改前沒有那一句，改後在「夥伴共用同一個終端服務」底下有一句
 // 電腦換名失敗的提示直接用既有情境 devname-d-note（改前是左上角紅字、改後是結果提示）。
 // 判定改前改後：讀 list.html 原文有沒有 env-notice。改前只確認畫面有出現黃條（讓截圖有東西可比），改後才檢查新行為。
+import { CATCH_END_JS, SLEEP_JS, UNKNOWN_KIND_GUARD_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
+import { listScene } from '../smoke-launch.mjs'
 
 const NOTICE = '使用者環境變數裡有 ASN 不傳給夥伴的變數（ASN_RELAY_KEY）。Claude 夥伴不會收到；建議移到別處'
 
-const SETTINGS_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'window' }, windows: [], panelWindows: [] } }
+const SETTINGS_ME = settingMe('window')
 
 export const listnotesProbeSource = ({ listnotes }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${pollJs('wait', 60)}
   const kind = ${JSON.stringify(listnotes)};
   const html = await (await fetch(new URL('./list.html', document.baseURI).href)).text();
   const after = !html.includes('env-notice');
@@ -36,14 +39,10 @@ export const listnotesProbeSource = ({ listnotes }) => `(async () => {
     if (!(note.textContent || '').includes('ASN_RELAY_KEY')) return { ok: false, why: '提醒的字不對：' + note.textContent };
     return { ok: true, why: '' };
   }
-  return { ok: false, why: '不認得的情境 ' + kind };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${UNKNOWN_KIND_GUARD_JS}
+  ${CATCH_END_JS}`
 
-const scenario = (name, kind) => ({
-  name, page: 'list.html', width: 1100, height: 700,
-  state: { signedIn: true, listnotes: kind }, ready: '#app.win', probe: { listnotes: kind }, shot: `${name}.png`,
-})
+const scenario = (name, kind) => listScene({ name, width: 1100, height: 700, state: { signedIn: true, listnotes: kind }, probe: { listnotes: kind } })
 
 export default {
   key: 'listnotes',
@@ -54,7 +53,7 @@ export default {
     if (!scenario.state.listnotes) return undefined
     // 設定頁終端區：整合模式、直接開在「@setting」分頁的「window」類別
     const store_load = scenario.state.listnotes === 'env-settings'
-      ? { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(SETTINGS_ME) } }
+      ? storeWithMe(t, SETTINGS_ME)
       : t.store_load
     return {
       store_load,

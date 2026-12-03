@@ -8,12 +8,10 @@ use super::env::Env;
 use super::{Fail, Io, R};
 use serde_json::{json, Value};
 
-fn usage() -> &'static str {
-    "用法：
+const USAGE: &str = "用法：
   asn who [名字片段] [--json]
   列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信時 --to 照第一欄寫。
-  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here）。"
-}
+  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here）。";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WhoRow {
@@ -69,13 +67,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     for a in argv {
         match a.as_str() {
             "--help" | "-h" => {
-                io.outln(usage());
+                io.outln(USAGE);
                 return Ok(0);
             }
             "--json" => json_out = true,
-            s if s.starts_with("--") => return Err(Fail::new(1, format!("不認得的參數 {s}\n{}", usage()))),
+            s if s.starts_with("--") => return Err(Fail::new(1, format!("不認得的參數 {s}\n{}", USAGE))),
             s if filter.is_empty() => filter = s.to_string(),
-            s => return Err(Fail::new(1, format!("名字片段只能給一個（多了 {s}）\n{}", usage()))),
+            s => return Err(Fail::new(1, format!("名字片段只能給一個（多了 {s}）\n{}", USAGE))),
         }
     }
     let id = identity(env, true)?;

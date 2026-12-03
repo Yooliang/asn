@@ -8,7 +8,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript, root } from './root.mjs'
 
 // 版本與雜湊的唯一來源是 scripts/wezterm-pins.json（Linux 的 Rust 程式與 CI 也讀同一份）
 const PINS = JSON.parse(fs.readFileSync(new URL('./wezterm-pins.json', import.meta.url), 'utf8'))
@@ -26,7 +26,6 @@ const ZIP_NAME = BUNDLE.zip
 export const WEZTERM_ZIP_URL = `https://github.com/${WEZTERM_BUNDLE_REPO}/releases/download/${WEZTERM_BUNDLE_TAG}/${ZIP_NAME}`
 
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = path.join(root, 'src-tauri', 'resources', 'wezterm')
 const cacheDir = path.join(root, '.cache', 'wezterm')
 
@@ -50,6 +49,17 @@ export function wezTermReady(dir = outDir) {   // 空檔（建置時的占位）
 }
 
 /** 發版用：環境裡只要有 ASN_SKIP_WEZTERM（不管值是什麼，例如從舊環境繼承下來）就不准發版。回傳錯誤訊息，沒問題回 null */
+// 發版建置用（release.mjs、release-ci.mjs）：跑一次 fetch-wezterm（run、node 由呼叫端的開子行程函式與 node 路徑傳進來），
+// 再核對 resources/wezterm 真的是這次取得的自建版；不是就呼叫 fail（打包前最後一道）
+export function ensureWezTerm({ run, node, fail }) {
+  run(node, ['scripts/fetch-wezterm.mjs'])
+  if (!wezTermReady()) fail('resources/wezterm 不是這次取得的自建版 WezTerm（SOURCE.txt 與樣板不一致或缺檔），不打包')
+}
+// 發版與候選包不准略過 WezTerm：環境裡有 ASN_SKIP_WEZTERM 就呼叫 fail（release.mjs、release-ci.mjs 共用）
+export function requireWezTermBundled(env, fail) {
+  const guard = wezTermReleaseGuard(env)
+  if (guard) fail(guard)
+}
 export function wezTermReleaseGuard(env) {
   return env.ASN_SKIP_WEZTERM !== undefined
     ? `環境裡有 ASN_SKIP_WEZTERM（值：${JSON.stringify(env.ASN_SKIP_WEZTERM)}）：發版與候選包不能略過 WezTerm，請先清掉這個環境變數`
@@ -76,10 +86,13 @@ async function download(url) {
   return Buffer.from(await res.arrayBuffer())
 }
 
+// 整個資料夾連內容砍掉（不存在也不報錯）
+const rmTree = dir => fs.rmSync(dir, { recursive: true, force: true })
+
 export async function fetchWezTerm() {
   if (process.env.ASN_SKIP_WEZTERM === '1') {
     // 略過時一定清空：不能讓舊的檔（例如上游官方版的 mux-server）留在 resources 裡被打包
-    fs.rmSync(outDir, { recursive: true, force: true })
+    rmTree(outDir)
     console.log('略過 WezTerm（ASN_SKIP_WEZTERM=1），已清空 resources/wezterm；這樣建出來的安裝檔不含 WezTerm，不能拿來發版')
     return false
   }
@@ -100,7 +113,7 @@ export async function fetchWezTerm() {
   } catch (e) { fs.rmSync(zipPath, { force: true }); throw e }
 
   const tmp = path.join(cacheDir, 'extract')
-  fs.rmSync(tmp, { recursive: true, force: true })
+  rmTree(tmp)
   fs.mkdirSync(tmp, { recursive: true })
   // Windows 內建的 tar（bsdtar）讀得懂 zip；Git 附的 GNU tar 不行，所以指名系統那支。自建的壓縮檔沒有外層資料夾
   const sysTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
@@ -110,15 +123,15 @@ export async function fetchWezTerm() {
     if (!fs.existsSync(path.join(tmp, f))) throw new Error(`壓縮檔裡找不到 ${f}`)
   }
   checkBytes(fs.readFileSync(path.join(tmp, 'LICENSE.md')), WEZTERM_LICENSE_SHA256, null, `${ZIP_NAME} 裡的 LICENSE.md`)
-  fs.rmSync(outDir, { recursive: true, force: true })
+  rmTree(outDir)
   fs.mkdirSync(outDir, { recursive: true })
   for (const f of [...WEZTERM_FILES, 'LICENSE.md']) fs.copyFileSync(path.join(tmp, f), path.join(outDir, f))
   fs.writeFileSync(path.join(outDir, 'SOURCE.txt'), SOURCE_TEXT)
-  fs.rmSync(tmp, { recursive: true, force: true })
+  rmTree(tmp)
   console.log(`WezTerm 就緒：${WEZTERM_FILES.length} 個檔 → ${path.relative(root, outDir)}（${WEZTERM_BUNDLE_TAG}）`)
   return true
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   fetchWezTerm().catch(e => { console.error(String(e.message || e)); process.exit(1) })
 }

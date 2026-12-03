@@ -15,9 +15,8 @@ use std::path::{Path, PathBuf};
 
 const MAX_LAST: u64 = 200;
 
-fn usage() -> String {
-    format!(
-        "用法：
+/// 用法說明的樣板：`{MAX_LAST}` 換成上面那個上限（數字只有一份）
+const USAGE: &str = "用法：
   asn room --rooms                                       列出我在的群組與新訊息數
   asn room --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
   asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主持人確認（見 asn room confirm-request --help）
@@ -25,8 +24,10 @@ fn usage() -> String {
     --last N     最近 N 則（預設 20，最多 {MAX_LAST}）
     --since SEQ  第 SEQ 則之後的（最多 {MAX_LAST} 則）
     --json       每則一行 JSON（seq/from/from_name/trust/at/mentions/body；後台有給標示時多 from_label：自己帳號的夥伴「夥伴名（設備名）」）
-只讀、不改已讀；身分（節點~視窗名）自動判定，不能自填。"
-    )
+只讀、不改已讀；身分（節點~視窗名）自動判定，不能自填。";
+
+fn usage() -> String {
+    USAGE.replace("{MAX_LAST}", &MAX_LAST.to_string())
 }
 
 #[derive(Debug, Default, PartialEq)]

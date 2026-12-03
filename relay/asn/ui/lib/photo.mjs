@@ -1,6 +1,7 @@
 // 傳照片的純邏輯（瀏覽器與 node 測試都能跑）：尺寸、替代文字、來信附件整理、錯誤白話。
 // 畫布處理在 photo-canvas.mjs；檢查格式與大小、上傳、寄信在 Rust（src-tauri/src/attach.rs，金鑰也只在那裡）。
 // 規則與 supabase/functions/_shared/attachments.ts 一致；設計見 docs/ATTACHMENTS.md。
+import { subscribeTo } from './subscribers.mjs'
 
 export const PHOTO_MAX_EDGE = 2048          // 長邊上限（像素）
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024   // 壓縮後上限
@@ -166,7 +167,7 @@ export function recentPhotos(max = VIEWER_RECENT_MAX, { maxChars = Infinity } = 
     },
     pin(id) { pinned.add(id) },
     unpin(id) { pinned.delete(id) },
-    subscribe(fn) { subs.add(fn); return () => subs.delete(fn) },
+    subscribe: subscribeTo(subs),
     clear() { m.clear(); chars = 0; notify() },
     get size() { return m.size },
     get chars() { return chars },

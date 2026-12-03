@@ -1,9 +1,10 @@
 // 冒煙探測「手機群組附件檢查」（probe.mattach）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 // 手機群組附件：群組（含有外部成員的群組）看得到「傳照片」「傳送檔案」，選一個檔案會送出 room 附件
 export const mattachProbeSource = ({ mattach }) => `(async () => {
   const want = ${JSON.stringify(mattach)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const labels = () => [...document.querySelectorAll('.m-chat .toolbar>.tool')].filter(b => b.offsetParent !== null).map(b => b.getAttribute('aria-label'));
   for (let i = 0; i < 60 && !document.querySelector('.m-chat .toolbar .tool'); i++) await sleep(100);
   const got = labels().filter(l => l === '傳照片' || l === '傳送檔案');
@@ -19,8 +20,7 @@ export const mattachProbeSource = ({ mattach }) => `(async () => {
   for (let i = 0; i < 40 && !call; i++) { await sleep(100); call = (globalThis.__smokeCalls || []).find(c => c[0] === 'relay_send_attachment') }
   if (!call) return { ok: false, why: '選了檔案沒有送出附件' };
   if (call[1]?.payload?.room !== 'g1') return { ok: false, why: '附件沒有帶群組代號：' + JSON.stringify(call[1]?.payload?.room) };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mattach',

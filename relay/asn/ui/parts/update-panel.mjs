@@ -11,6 +11,7 @@
 import { AsnButton } from '../lib/ui-kit.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText } from '../lib/play-update.mjs'
 import { RETRY_LABEL } from '../lib/releases.mjs'
+import { useLayout } from './layout.mjs'
 
 export const UPDATE_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -41,8 +42,7 @@ export const AsnUpdatePanel = {
   emits: ['toggle', 'check', 'open-play'],
   setup(props) {
     const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
-    const lay = computed(() => (stack.value ? 'is-stack' : 'is-split'))
+    const { stack, lay } = useLayout(props)
     const has = kind => props.items.some(i => i.kind === kind)
     const { ref, watch } = globalThis.Vue
     const local = ref(props.autoCheck)   // 手機勾選框的現值（v-model 用的本地副本，跟著 autoCheck 走）
@@ -90,10 +90,7 @@ export const AsnReleaseLog = {
   },
   emits: ['retry'],
   setup(props) {
-    const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
-    const lay = computed(() => (stack.value ? 'is-stack' : 'is-split'))
-    return { stack, lay, RETRY_LABEL }
+    return { ...useLayout(props), RETRY_LABEL }
   },
   template: `<section v-if="!stack" class="asn-update-log" :class="lay" aria-label="版本更新記錄">
     <b>版本更新記錄</b>

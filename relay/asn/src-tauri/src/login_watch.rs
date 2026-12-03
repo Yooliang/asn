@@ -471,14 +471,17 @@ static STATE: Mutex<Option<Monitor>> = Mutex::new(None);
 static WORKER_ERRORS: Mutex<Vec<i64>> = Mutex::new(Vec::new());
 /// 橋的收發室 worker 登入失效之後，試送成功（worker 真的在工作）時記一筆：下一次 [`tick_real`] 當作一筆真的模型回覆，解除失效狀態
 static WORKER_REPLIES: Mutex<Vec<i64>> = Mutex::new(Vec::new());
-pub fn record_worker_recovered(now_ms: i64) {
-    let mut v = WORKER_REPLIES.lock().unwrap_or_else(|e| e.into_inner());
+/// 記一筆時間進 `times`（橋回報的 worker 事件）：不依呼叫端傳來的時間清舊的（測試的假時間會互相清掉），只限筆數；太舊的由判定那邊的回看範圍忽略
+fn record_worker_event(times: &Mutex<Vec<i64>>, now_ms: i64) {
+    let mut v = times.lock().unwrap_or_else(|e| e.into_inner());
     v.push(now_ms);
-    // 不依呼叫端傳來的時間清舊的（測試的假時間會互相清掉）：只限筆數；太舊的由判定那邊的回看範圍忽略
     if v.len() > 20 {
         let extra = v.len() - 20;
         v.drain(..extra);
     }
+}
+pub fn record_worker_recovered(now_ms: i64) {
+    record_worker_event(&WORKER_REPLIES, now_ms);
 }
 /// （給測試看）這個時間之後記了幾筆還沒被判定拿走的恢復
 #[cfg(test)]
@@ -497,13 +500,7 @@ pub fn worker_errors_since(since_ms: i64) -> usize {
 }
 
 pub fn record_worker_login_error(now_ms: i64) {
-    let mut v = WORKER_ERRORS.lock().unwrap_or_else(|e| e.into_inner());
-    v.push(now_ms);
-    // 不依呼叫端傳來的時間清舊的（測試的假時間會互相清掉）：只限筆數；太舊的由判定那邊的回看範圍忽略
-    if v.len() > 20 {
-        let extra = v.len() - 20;
-        v.drain(..extra);
-    }
+    record_worker_event(&WORKER_ERRORS, now_ms);
 }
 /// 真實家目錄版本（給帳號回報用）：回傳目前是否登入失效
 pub fn tick_real(now_ms: i64, ctx: &NoticeCtx, notifier: &dyn OwnerNotifier) -> bool {
@@ -519,11 +516,8 @@ pub fn tick_real(now_ms: i64, ctx: &NoticeCtx, notifier: &dyn OwnerNotifier) -> 
     failed
 }
 
-/// 機器資料夾（ui.log 所在）；啟動時設定一次，沒設就只寫 stderr
-static LOG_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-pub fn set_log_dir(dir: &std::path::Path) {
-    let _ = LOG_DIR.set(dir.to_path_buf());
-}
+// 機器資料夾（ui.log 所在）；啟動時設定一次，沒設就只寫 stderr
+log_dir_cell!();
 /// 記一行到 ui.log（沒設資料夾就只寫 stderr）
 fn ui_note(line: &str, now_ms: i64) {
     match LOG_DIR.get() {

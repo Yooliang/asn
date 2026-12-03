@@ -7,6 +7,7 @@
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（chk、m-card、m-check、m-fine、m-err），沒有新增樣式，所以沒有 CSS 要搬。
 import { NOTIFY_ITEMS } from '../lib/prefs.mjs'
 import { PUSH_TEXT } from '../lib/mobile-push.mjs'
+import { useLayout } from './layout.mjs'
 
 export const NOTIFY_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -36,8 +37,7 @@ export const AsnNotifyPanel = {
   emits: ['toggle', 'push'],
   setup(props) {
     const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
-    const lay = computed(() => (stack.value ? 'is-stack' : 'is-split'))
+    const { stack, lay } = useLayout(props)
     const toggles = computed(() => props.items.filter(i => i.kind === 'toggle'))
     const pushItem = computed(() => props.items.find(i => i.kind === 'push') ?? null)
     return { stack, lay, toggles, pushItem }

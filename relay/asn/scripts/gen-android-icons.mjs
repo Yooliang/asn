@@ -5,9 +5,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { root } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { Resvg } = createRequire(path.join(root, 'package.json'))('@resvg/resvg-js')
 const logo = fs.readFileSync(path.join(root, 'ui', 'img', 'logo.svg'), 'utf8').replace(/<\?xml[^>]*>/, '')
 const inner = /<svg[^>]*>([\s\S]*)<\/svg>/.exec(logo)[1]

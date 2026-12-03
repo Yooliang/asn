@@ -66,12 +66,7 @@ impl PartnerOps {
 
     /// 本人按了「關掉」：背景關（不擋收信），做完回信、寫往來記錄與 log、ack 原信
     pub(crate) fn start_close_dup(self: &Arc<Self>, job: CommandJob, same_name: Vec<PartnerId>, pid: u32) {
-        self.mark_job_started(&job.mail_id);
-        let me = self.clone();
-        tokio::spawn(async move {
-            let (m2, name) = (me.clone(), job.window.clone());
-            let (good, text) = tokio::task::spawn_blocking(move || m2.close_dup(&same_name, &name, pid)).await.unwrap_or_else(|e| (false, format!("沒關掉：背景工作失敗：{e}")));
-            me.finish_job(&job, good, &text).await;
-        });
+        let name = job.window.clone();
+        self.spawn_job(job, "沒關掉：".to_string(), move |me| me.close_dup(&same_name, &name, pid));
     }
 }

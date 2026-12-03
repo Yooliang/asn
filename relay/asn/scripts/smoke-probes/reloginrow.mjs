@@ -1,17 +1,13 @@
 // 冒煙探測「登入失效：那一列的黃色重新登入、名單上方提示、卡片標籤」（probe.reloginrow，#2111 ⑤ #1960）。
 // scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）。不帶截圖（不動 ui-shots-diff 的基準）。
+import { BG_RGB_JS, CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
 
 export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const mobile = ${JSON.stringify(reloginrow)} === 'mobile', open = ${JSON.stringify(open)};
-  if (open) {
-    let row = null;
-    for (let i = 0; i < 60 && !row; i++) { row = [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes(open)) || null; if (!row) await sleep(100) }
-    if (!row) return { ok: false, why: '找不到「' + open + '」' };
-    row.click();
-  }
+  ${openSettingRowJs()}
   const S = mobile
     ? { box: '.m-dv-my', card: '.m-dv-acct', row: '.m-dv-devrow', btn: '.m-dv-dev', yellow: '.m-dv-dev.relogin', notes: '.m-dv-lostnotes', tag: '.m-dv-lost', why: '.m-dv-devname' }
     : { box: '.dv-my', card: '.dv-acct', row: '.dv-devrow', btn: '.dv-devbtn', yellow: '.dv-devbtn.st-relogin', notes: '.dv-lostnotes', tag: '.dv-lost', why: '.dv-devname' };
@@ -22,7 +18,7 @@ export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () =
   const b = y[0], row = b.closest(S.row), card = b.closest(S.card);
   if (b.textContent.trim() !== '重新登入') return { ok: false, why: '黃色鈕上的字是「' + b.textContent.trim() + '」，應為「重新登入」' };
   if (b.disabled) return { ok: false, why: '黃色「重新登入」鈕應該可以按' };
-  const rgb = (getComputedStyle(b).backgroundColor.match(/[0-9]+/g) || []).map(Number);
+  ${BG_RGB_JS}
   if (!(rgb[0] > 200 && rgb[1] > 180 && rgb[2] < 140)) return { ok: false, why: '重新登入鈕不是黃色：' + getComputedStyle(b).backgroundColor };
   if (!row.querySelector(S.why).textContent.includes('登入已失效')) return { ok: false, why: '失效那一列的設備名下方沒有寫「登入已失效」' };
   // 黃鈕在該列右側、和同卡其他列的鈕同一欄（右緣一致）
@@ -45,8 +41,7 @@ export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () =
   if (!tag || tag.textContent.trim() !== '登入已失效') return { ok: false, why: '帳號卡頂端沒有「登入已失效」標籤' };
   if (!card.textContent.includes('額度暫時看不到')) return { ok: false, why: '額度區沒有寫「額度暫時看不到」' };
   return { ok: true, why: (mobile ? '手機' : '電腦') + '：黃鈕 ' + Math.round(br.width) + '×' + Math.round(br.height) + '、右緣 ' + Math.round(br.right) + '（同欄），提示「' + nt.trim().slice(0, 60) + '」' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const base = { signedIn: true }
 

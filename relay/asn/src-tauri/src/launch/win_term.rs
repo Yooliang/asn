@@ -335,16 +335,7 @@ pub(crate) fn first_fallback_note() -> bool {
     !FALLBACK_NOTED.swap(true, Ordering::SeqCst)
 }
 
-fn host() -> Option<std::sync::Arc<dyn WinTermHost>> {
-    #[cfg(all(desktop, feature = "gui", not(test)))]
-    {
-        super::term::win_host()
-    }
-    #[cfg(not(all(desktop, feature = "gui", not(test))))]
-    {
-        None
-    }
-}
+term_host_fn!(WinTermHost, win_host);
 
 #[cfg(test)]
 mod tests;

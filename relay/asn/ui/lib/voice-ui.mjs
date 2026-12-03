@@ -7,6 +7,7 @@ import { createCallSession, isCallActive } from './call-session.mjs'
 import { makeVoiceApi } from './tauri.mjs'
 import { plainMessage } from './plain-errors.mjs'
 import { sttProgressText } from './progress-events.mjs'
+import { subscribeTo } from './subscribers.mjs'
 
 export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reactive = x => x, log = () => {} }) {
   const api = makeVoiceApi(invoke)   // 後端呼叫一律走 tauri.mjs 的具名出口；invoke 仍可注入（測試用）
@@ -89,7 +90,7 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
       send,
       reactive,
       log,
-      onTts: fn => { ttsListeners.add(fn); return () => ttsListeners.delete(fn) },
+      onTts: subscribeTo(ttsListeners),
       sttStatus: async () => {
         const st = await api.sttStatus()
         if (!st?.ready) state.install.needed = true   // 還沒下載辨識：顯示對話區上方現成的下載提示

@@ -1,7 +1,8 @@
 // 冒煙探測「選單圖示檢查」（probe.menuIcons）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const menuIconsProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const mobile = !!document.querySelector('#app.m');
   let opener = null;
   for (let i = 0; i < 60 && !opener; i++) { opener = document.querySelector(mobile ? '.m-chathead .m-plate:not(:disabled)' : '.mbar-more .mbtn'); if (!opener || opener.offsetParent === null) { opener = null; await sleep(100) } }
@@ -15,8 +16,7 @@ export const menuIconsProbeSource = () => `(async () => {
   if (bad.length) return { ok: false, why: '這幾項沒有圖示：' + bad.map(b => b.textContent.trim().slice(0, 12)).join('、') };
   const rm = rows.find(b => /移除/.test(b.textContent));
   if (rm && getComputedStyle(rm.querySelector('svg.lic')).color !== 'rgb(179, 38, 30)') return { ok: false, why: '「移除」的圖示應該是紅色：' + getComputedStyle(rm.querySelector('svg.lic')).color };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'menuIcons',

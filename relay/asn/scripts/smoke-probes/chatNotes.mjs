@@ -4,11 +4,12 @@
 //   - 一般視窗（「重開」不能按）：info 橫幅，沒有鈕，字寫「要恢復請在夥伴管理按重開」
 // 「要重新登入」的橫幅沒有情境：介面狀態從來不會是 login-required（roster.statusOf 把不認得的狀態都當線上），
 // 這條路在介面上走不到，要有情境得硬塞假狀態，不是真路徑，所以不做（見 PR 說明）。
+import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
 export const chatNotesProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+  ${SLEEP_JS}
+  ${VIS_STRICT_JS}
   const want = ${JSON.stringify(mode)};
   const find = () => [...document.querySelectorAll('.conv-main .asn-note-banner')].find(vis) || null;
   let note = null;
@@ -26,9 +27,7 @@ export const chatNotesProbeSource = mode => `(async () => {
     if (!text.includes('夥伴管理按「重開」')) return { ok: false, why: '沒寫怎麼恢復：' + text };
   }
   if (document.querySelector('.conv-main .warn')) return { ok: false, why: '舊的黃條還在' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const members = acp => [{ id: 'P', agents: [{ name: 'demo', status: 'stopped', cwd_label: 'demo', ...(acp ? { engine: 'gemini' } : {}) }] }]
 

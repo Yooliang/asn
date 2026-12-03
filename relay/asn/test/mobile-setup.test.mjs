@@ -189,5 +189,5 @@ test('手機送出重新登入／安裝請求時帶本機節點金鑰（#1593：
   assert.ok(fn.includes('"node_setup_request", node_key.as_deref(), body'), '金鑰交給 call 的 node_key 參數')
   assert.doesNotMatch(fn, /"node_setup_request", None/, '不再固定不帶')
   // 其他的手機端帳號呼叫不帶（只有需要的才帶）
-  assert.ok(acct.includes('"node_setup_status", None'))
+  assert.ok(acct.includes('remote_status(&app, &auth, "node_setup_status")') && acct.includes('&token, rpc, None, json!({})'))
 })

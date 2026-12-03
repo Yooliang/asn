@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
+import { isMainScript } from '../root.mjs'
 
 export const DEFAULT_URL = 'https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay'
 export const DEFAULT_QUESTIONS = [
@@ -203,6 +203,6 @@ async function main() {
   return rows.every(r => r.result.ok) ? 0 : 1
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (isMainScript(import.meta.url)) {
   main().then(c => { process.exitCode = c }, e => { console.error(`錯誤：${e.message}`); process.exitCode = 2 })
 }

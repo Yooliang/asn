@@ -2,21 +2,24 @@
 import { mtermBarProbeSource, mtermSwipeProbeSource } from '../smoke-term-swipe.mjs'
 import { mtermviewFollowProbeSource } from '../smoke-term-follow.mjs'
 import { mtermviewCursorProbeSource } from '../smoke-term-cursor.mjs'
+import { HINT_BOX_JS, M_COMPOSER_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TERM_ROWS_FAKE_GUARD_JS, VIS_OFFSET_JS, WAIT_TERM_ROWS60_JS, WAIT_TERM_ROWS80_JS, WAIT_TERM_SWITCH_JS, bigFontJs } from '../smoke-probe-js.mjs'
+
+const CALLS_JS = `const calls = (globalThis.__smokeCalls || []).map(c => c[0]);`
 
 // 看終端時輸入框要在：可見、可聚焦、在畫面內；終端區的底不超過輸入框的頂（不重疊）；不橫向溢出；切回對話也正常
 export const mtermComposerProbeSource = ({ kb }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
+  ${WAIT_TERM_SWITCH_JS}
+  ${NO_TERM_SWITCH_GUARD_JS}
   const H = window.innerHeight, W = window.innerWidth;
   sw.click();
   let rows = '';
-  for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
-  if (!rows.includes('測試通過')) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
+  ${WAIT_TERM_ROWS80_JS}
+  ${TERM_ROWS_FAKE_GUARD_JS}
   await sleep(300);
-  const ta = document.querySelector('.m-chat .composer textarea');
+  ${M_COMPOSER_JS}
   const form = document.querySelector('.m-chat .composer');
   if (!vis(ta) || !vis(form)) return { ok: false, why: '看終端時輸入框被藏起來了' };
   if (${kb ? 'true' : 'false'}) { ta.focus(); await sleep(300) }
@@ -63,26 +66,20 @@ export const mtermComposerProbeSource = ({ kb }) => `(async () => {
   // 再切到終端，讓截圖停在終端畫面
   sw.click();
   rows = '';
-  for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
+  ${WAIT_TERM_ROWS60_JS}
   if (${kb ? 'true' : 'false'}) ta.focus();
   await sleep(300);
   bad = check('再切到終端：');
   if (bad) return { ok: false, why: bad };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb, follow, statusLine, swipe }) => statusLine ? mtermBarProbeSource() : swipe ? mtermSwipeProbeSource() : follow ? mtermviewFollowProbeSource() : composer ? mtermComposerProbeSource({ kb }) : cursor ? mtermviewCursorProbeSource() : gate ? mtermviewGateProbeSource(gate) : `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
-  if (${big ? 'true' : 'false'}) {
-    const els = [...document.querySelectorAll('#app *')];
-    const sizes = els.map(e => parseFloat(getComputedStyle(e).fontSize) || 0);
-    els.forEach((e, i) => { if (sizes[i]) e.style.fontSize = (sizes[i] * 1.3) + 'px' });
-    await sleep(300);
-  }
+  ${WAIT_TERM_SWITCH_JS}
+  ${NO_TERM_SWITCH_GUARD_JS}
+  ${bigFontJs(big)}
   // 擁有者 11-10：合成一顆、放在這排最後面、不做選中樣式；字寫「按了會去哪裡」（看對話時「終端」、看終端時「對話」）
   if (document.querySelectorAll('.m-term-switch').length !== 1 || sw.tagName !== 'BUTTON') return { ok: false, why: '對話／終端切換應該只有一顆按鈕' };
   const btns = [sw];
@@ -102,7 +99,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   if (${stayChat ? 'true' : 'false'}) {
     const r = sw.getBoundingClientRect();
     if (r.width < 43.5 || r.height < 43.5 || r.left < -0.5 || r.right > window.innerWidth + 0.5) return { ok: false, why: '切換鈕跑出畫面或太小' };
-    if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
+    ${PAGE_OVERFLOW_JS}
     return { ok: true, why: '' };
   }
   // 兩個圖示都要整顆在畫面內、夠大好按（電腦版的 44px 觸控下限）
@@ -116,12 +113,12 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   for (let i = 0; i < 80 && !shown.includes('測試通過'); i++) { await sleep(100); shown = document.querySelector('.m-chat .term-view-screen .xterm-rows')?.textContent || '' }
   if (!shown.includes('測試通過')) return { ok: false, why: '點「終端」後沒看到終端畫面：' + (document.querySelector('.term-remote')?.textContent || '').slice(0, 80) };
   let rows = '';
-  for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
+  ${WAIT_TERM_ROWS60_JS}
   if (!rows.includes('測試通過')) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rows.slice(0, 60) };
   await sleep(300);
   if (vis(conv())) return { ok: false, why: '看終端時訊息列表應該收起來' };
   if (document.querySelector('.term-remote-switch')) return { ok: false, why: '不該有「打字」切換鈕（打字走下方輸入框）' };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
+  ${PAGE_OVERFLOW_JS}
   if (sw.getAttribute('aria-label') !== '對話') return { ok: false, why: '看終端時按鈕應該寫「對話」：' + sw.getAttribute('aria-label') };
   if (plain()) return { ok: false, why: '看終端時切換鈕' + plain() };
   if (!lastInRow()) return { ok: false, why: '看終端時切換鈕應該還在這排最後面' };
@@ -133,7 +130,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   if (document.querySelector('.m-chat .term-remote .term-remote-bar')) return { ok: false, why: '終端上方不該再有提示條（已移到最下面的狀態列）' };
   if (document.querySelector('.m-chat .typing.typing-info')) return { ok: false, why: '只看畫面時不該有藍色狀態列（#1865）' };
   if (document.querySelector('.m-chat').textContent.includes('只能看')) return { ok: false, why: '畫面上還有「只能看」（#1865）' };
-  const hintBox = document.querySelector('.m-chat .composer textarea');
+  ${HINT_BOX_JS}
   if (!hintBox || !hintBox.placeholder.includes('送出即打字')) return { ok: false, why: '輸入框提示字沒寫看的是哪台哪位、送出即連過去打字：' + (hintBox ? hintBox.placeholder : '找不到輸入框') };
   if (!vis(document.querySelector('.m-chat .composer'))) return { ok: false, why: '看終端時輸入框應該還在（擁有者 11-10）' };
   if (!inView()) return { ok: false, why: '看終端時切換圖示跑出畫面' };
@@ -142,26 +139,25 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   await sleep(500);
   if (!vis(conv())) return { ok: false, why: '切回「訊息」後訊息列表沒回來' };
   if (document.querySelector('.term-view-screen')) return { ok: false, why: '切回「訊息」後終端畫面還在' };
-  const calls = (globalThis.__smokeCalls || []).map(c => c[0]);
+  ${CALLS_JS}
   if (!calls.includes('term_view_remote_start')) return { ok: false, why: '沒呼叫 term_view_remote_start' };
   if ((globalThis.__smokeConfirms || []).length < 1) return { ok: false, why: '發起前沒有先跳本人確認' };
   if (!calls.includes('term_view_remote_stop')) return { ok: false, why: '切回訊息沒呼叫 term_view_remote_stop' };
   if (sw.getAttribute('aria-label') !== '終端') return { ok: false, why: '切回對話後按鈕應該寫「終端」' };
   sw.click();
   rows = '';
-  for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
+  ${WAIT_TERM_ROWS60_JS}
   if (!rows.includes('測試通過')) return { ok: false, why: '再切回「終端」後畫面沒出來' };
   await sleep(300);
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 // 本人確認沒過（PR③ 的閘門）：取消＝什麼都不送、靜默回到訊息；沒設螢幕鎖＝顯示提示、也不送。兩種都不能出現任何 start 呼叫
 export const mtermviewGateProbeSource = gate => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
+  ${WAIT_TERM_SWITCH_JS}
+  ${NO_TERM_SWITCH_GUARD_JS}
   sw.click();
   for (let i = 0; i < 30 && (globalThis.__smokeConfirms || []).length < 1; i++) await sleep(100);
   if ((globalThis.__smokeConfirms || []).length < 1) return { ok: false, why: '點「終端」沒有先跳本人確認' };
@@ -175,7 +171,7 @@ export const mtermviewGateProbeSource = gate => `(async () => {
     return { ok: true, why: '' };
   }
   await sleep(800);
-  const calls = (globalThis.__smokeCalls || []).map(c => c[0]);
+  ${CALLS_JS}
   if (calls.includes('term_view_remote_start')) return { ok: false, why: '確認沒過，卻呼叫了 term_view_remote_start' };
   const conv = document.querySelector('.m-chat .conv');
   const area = document.querySelector('.term-remote');
@@ -188,8 +184,7 @@ export const mtermviewGateProbeSource = gate => `(async () => {
   const nbar = document.querySelector('.m-chat .typing');
   if (!area || !nbar || !nbar.textContent.includes('這支手機沒有設定螢幕鎖，請先設定再查看終端')) return { ok: false, why: '沒設螢幕鎖要顯示提示（在最下面的狀態列）：' + (nbar?.textContent || '').slice(0, 80) };
   if (document.querySelector('.term-view-screen .xterm')) return { ok: false, why: '沒設螢幕鎖不該開終端畫面' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mtermview',

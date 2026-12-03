@@ -9,28 +9,25 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
-import { buildLatestJson, fail, installerName, installerUrl, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
-import { wezTermReady, wezTermReleaseGuard } from './fetch-wezterm.mjs'
+import { splitSkipFlag } from './smoke-gate.mjs'
+import { buildLatestJson, fail, installerName, installerUrl, makeNodeRun, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
+import { changelogPath, readChangelog, readVersion, requireSmokeGate, siteUpdateDir } from './release-files.mjs'
+import { ensureWezTerm, requireWezTermBundled } from './fetch-wezterm.mjs'
+import { root } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const siteUpdate = path.join(root, '..', '..', 'site', 'public', 'update')
+const siteUpdate = siteUpdateDir(root)
 
 let opts
 const { skip: skipSmoke, rest: releaseArgv } = splitSkipFlag(process.argv.slice(2))
 try { opts = parseArgs(releaseArgv) } catch (e) { fail(e.message) }
 
-const changelogFile = path.join(root, 'CHANGELOG.md')
-const readChangelog = () => (fs.existsSync(changelogFile) ? fs.readFileSync(changelogFile, 'utf8') : '')
-const readVersion = () => JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
+const changelogFile = changelogPath(root)
 const today = () => new Date().toLocaleDateString('sv-SE') // yyyy-mm-dd（本機日期）
 
 // --print-notes：只印這版會用的更新說明就結束（不 bump、不打包、不讀金鑰）
 if (opts.printNotes) {
-  const nextVer = opts.dryRun || opts.noBump ? readVersion() : readVersion().replace(/\d+$/, n => String(Number(n) + 1))
-  console.log(resolveNotes({ arg: opts.notes, changelog: readChangelog(), version: nextVer, date: today() }).notes)
+  const nextVer = opts.dryRun || opts.noBump ? readVersion(root) : readVersion(root).replace(/\d+$/, n => String(Number(n) + 1))
+  console.log(resolveNotes({ arg: opts.notes, changelog: readChangelog(root), version: nextVer, date: today() }).notes)
   process.exit(0)
 }
 
@@ -43,25 +40,21 @@ if (!fs.existsSync(keyFile)) fail(`找不到更新簽章私鑰：${keyFile}`)
 const env = { ...process.env, TAURI_SIGNING_PRIVATE_KEY: keyFile, ASN_SHIPPING_BUILD: '1' }
 if (fs.existsSync(passFile)) env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = fs.readFileSync(passFile, 'utf8').replace(/[\r\n]+$/, '')
 
-const run = (cmd, args, extra = {}) => {
-  const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, ...extra })
-  if (r.status !== 0) fail(`${path.basename(args[0] ?? cmd)} 失敗（結束碼 ${r.status}）`)
-}
+const run = makeNodeRun({ root, env, fail })
 const node = process.execPath
 
 // 發版與候選包都不准略過 WezTerm（在改版本號之前就擋）：略過會打包出沒有修補的舊 mux-server 或根本沒有 WezTerm
-const wezGuard = wezTermReleaseGuard(process.env)
-if (wezGuard) fail(wezGuard)
+requireWezTermBundled(process.env, fail)
 
 // 打包前先過啟動冒煙測試（在改版本號之前；沒過就中止）
-if (!smokeGate({ root, skip: skipSmoke }).ok) fail('啟動冒煙測試沒過（用 npm run smoke:ui 重現；確定要略過可加 --skip-smoke）')
+requireSmokeGate({ root, skip: skipSmoke, fail })
 
 if (!opts.dryRun && !opts.noBump) run(node, ['scripts/bump.mjs'])
-const version = readVersion()
+const version = readVersion(root)
 console.log(`版本 ${version}${opts.dryRun ? '（演練）' : ''}`)
 
 // 更新說明：沒給 --notes 用 CHANGELOG 最新一段；給了就先寫進 CHANGELOG 的新段落（版本號用 bump 後的；演練不改檔）
-const { notes, newChangelog } = resolveNotes({ arg: opts.notes, changelog: readChangelog(), version, date: today() })
+const { notes, newChangelog } = resolveNotes({ arg: opts.notes, changelog: readChangelog(root), version, date: today() })
 if (newChangelog !== null) {
   if (opts.dryRun) console.log('演練：不改 CHANGELOG.md（正式發版會把 --notes 寫成新段落）。')
   else { fs.writeFileSync(changelogFile, newChangelog); console.log(`已把更新說明寫進 CHANGELOG.md（${version}）`) }
@@ -69,8 +62,7 @@ if (newChangelog !== null) {
 
 run(node, ['scripts/prep.mjs'])
 // 內建終端機用的 WezTerm（ASN 自建、固定版本；先驗來源證明再驗雜湊）。打包前再核對一次資料夾內容就是這次取的那份
-run(node, ['scripts/fetch-wezterm.mjs'])
-if (!wezTermReady()) fail('resources/wezterm 不是這次取得的自建版 WezTerm（SOURCE.txt 與樣板不一致或缺檔），不打包')
+ensureWezTerm({ run, node, fail })
 run(node, [path.join('node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'build', '--bundles', 'nsis'])
 
 const bundle = path.join(root, 'src-tauri', 'target', 'release', 'bundle', 'nsis')

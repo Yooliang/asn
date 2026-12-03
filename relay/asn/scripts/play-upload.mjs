@@ -8,9 +8,9 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 import { changelogFirstSection } from './release-lib.mjs'
-import { checkAboveMax } from './play-version.mjs'
+import { requireAboveMax } from './play-version.mjs'
+import { isMainScript, root } from './root.mjs'
 
 export const PACKAGE_NAME = 'tw.yooliang.asn'
 export const SCOPE = 'https://www.googleapis.com/auth/androidpublisher'
@@ -123,6 +123,20 @@ const makeCall = request => async (what, method, url, opt) => {
   return r.text ? JSON.parse(r.text) : {}
 }
 
+// 發佈 API 的起手式（publishAab、maxPlayCode 共用）：換 token、算出這個 App 的網址、備好帶標頭的呼叫
+const openPublisher = async ({ sa, request, tokenUri, apiBase, packageName }) => {
+  const token = await getAccessToken(sa, request, tokenUri || sa.token_uri)
+  const auth = { authorization: `Bearer ${token}` }
+  return { auth, json: { ...auth, 'content-type': 'application/json' }, app: `${apiBase}/androidpublisher/v3/applications/${packageName}`, call: makeCall(request) }
+}
+
+// 建一個編輯，回編輯代號；回應沒有代號就丟錯
+const createEdit = async (call, app, headers) => {
+  const edit = await call('建立編輯', 'POST', `${app}/edits`, { headers, body: '{}' })
+  if (!edit.id) throw new Error('建立編輯失敗（回應沒有編輯代號）')
+  return edit.id
+}
+
 // 編輯裡列出 App 目前所有的 AAB（edits.bundles.list），回最大的 versionCode；一個都沒有回 null
 const maxInEdit = async (call, app, id, auth) => {
   const r = await call('查詢現有版本', 'GET', `${app}/edits/${id}/bundles`, { headers: auth })
@@ -152,22 +166,15 @@ export const publishAab = async ({ aabFile, sa, notes, version = '', expectCode 
   // tracks 優先；舊參數 track（單一軌道）仍可用；都沒給就用預設兩條
   const trackList = [...new Set(tracks ?? (track ? [track] : DEFAULT_TRACKS))]
   checkTracks(trackList)
-  const token = await getAccessToken(sa, request, tokenUri || sa.token_uri)
-  const auth = { authorization: `Bearer ${token}` }
-  const json = { ...auth, 'content-type': 'application/json' }
-  const app = `${apiBase}/androidpublisher/v3/applications/${packageName}`
-  const call = makeCall(request)
+  const { auth, json, app, call } = await openPublisher({ sa, request, tokenUri, apiBase, packageName })
   // 一輪：建編輯 → 上傳 → 設各軌道 → 提交一次。失敗就刪編輯並丟錯（軌道設定失敗丟 TrackFailure）
   const attempt = async list => {
     log('建立編輯 …')
-    const edit = await call('建立編輯', 'POST', `${app}/edits`, { headers: json, body: '{}' })
-    const id = edit.id
-    if (!id) throw new Error('建立編輯失敗（回應沒有編輯代號）')
+    const id = await createEdit(call, app, json)
     try {
       if (expectCode != null) {
         const max = await maxInEdit(call, app, id, auth)
-        const bad = checkAboveMax(expectCode, max)
-        if (bad) throw new Error(bad)
+        requireAboveMax(expectCode, max)
         log(`Play 上目前最大的 versionCode：${max ?? '（沒有）'}，這次是 ${expectCode}`)
       }
       const data = fs.readFileSync(aabFile)
@@ -241,21 +248,17 @@ export const publishAab = async ({ aabFile, sa, notes, version = '', expectCode 
 // tracks 有給就順便用 edits.tracks.get 看每條軌道在不在；查不到只呼叫 warn（不算失敗，跟封閉測試降級邏輯一致）
 export const maxPlayCode = async ({ sa, packageName = PACKAGE_NAME, apiBase = DEFAULT_BASE, tokenUri, request = makeRequester(), tracks = null, warn = () => {} }) => {
   if (tracks) checkTracks(tracks)
-  const token = await getAccessToken(sa, request, tokenUri || sa.token_uri)
-  const auth = { authorization: `Bearer ${token}` }
-  const app = `${apiBase}/androidpublisher/v3/applications/${packageName}`
-  const call = makeCall(request)
-  const edit = await call('建立編輯', 'POST', `${app}/edits`, { headers: { ...auth, 'content-type': 'application/json' }, body: '{}' })
-  if (!edit.id) throw new Error('建立編輯失敗（回應沒有編輯代號）')
+  const { auth, json, app, call } = await openPublisher({ sa, request, tokenUri, apiBase, packageName })
+  const editId = await createEdit(call, app, json)
   try {
-    const max = await maxInEdit(call, app, edit.id, auth)
+    const max = await maxInEdit(call, app, editId, auth)
     for (const t of tracks || []) {
-      const r = await request('GET', `${app}/edits/${edit.id}/tracks/${t}`, { headers: auth })
+      const r = await request('GET', `${app}/edits/${editId}/tracks/${t}`, { headers: auth })
       if (r.status < 200 || r.status >= 300) warn(`查不到${trackLabel(t)}軌道（HTTP ${r.status}），發版時該軌道可能發不出去；請擁有者到 Play Console 確認軌道已建立、服務帳戶有權限。`)
     }
     return max
   } finally {
-    try { await request('DELETE', `${app}/edits/${edit.id}`, { headers: auth }) } catch { /* 編輯會自己過期 */ }
+    try { await request('DELETE', `${app}/edits/${editId}`, { headers: auth }) } catch { /* 編輯會自己過期 */ }
   }
 }
 
@@ -275,7 +278,6 @@ ${alpha.message}
 }
 
 const main = async () => {
-  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
   const arg = process.argv.find(a => a.startsWith('--aab='))
   const aab = arg ? arg.slice(6) : path.join(root, 'src-tauri', 'target', 'play', `ASN_${version}_play.aab`)
@@ -289,8 +291,7 @@ const main = async () => {
     if (checkOnly) {
       if (expectCode == null) throw new Error('--check-only 要搭配 --expect-code')
       const max = await maxPlayCode({ sa: loadServiceAccount(defaultKeyFile()), tracks: tracks || DEFAULT_TRACKS, warn: m => { console.log(`::warning title=Play 軌道檢查::${m}`); console.log(m) } })
-      const bad = checkAboveMax(expectCode, max)
-      if (bad) throw new Error(bad)
+      requireAboveMax(expectCode, max)
       console.log(`Play 上目前最大的 versionCode：${max ?? '（沒有）'}，這次 ${expectCode} 可以用`)
       return
     }
@@ -305,4 +306,4 @@ const main = async () => {
     process.exit(1)
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMainScript(import.meta.url)) await main()

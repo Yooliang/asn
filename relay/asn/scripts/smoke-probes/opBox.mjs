@@ -2,15 +2,17 @@
 // 查詳情會在框裡列結果，所以框留著：進行中的框，右下角按鈕要寫「關閉」，不能是「不查了」或帶括號的說明。
 // 後台假資料：partner_ops 一直 pending（還在查）。
 import { opPartnerTables } from '../smoke-op-tables.mjs'
+import { SKIN_PAIRS } from '../smoke-skins.mjs'
+import { FIND_BY_TEXT_JS, NO_OPENER_GUARD_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS, phoneModeJs } from '../smoke-probe-js.mjs'
 
 export const opBoxProbeSource = ({ mode }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const phone = ${JSON.stringify(mode)} === 'phone';
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-  const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };
-  const opener = await find(phone ? '.m-head-more, .m-plate' : '.actionbar .abtn[aria-label="管理"], .mbtn[data-slot="more"]');
-  if (!opener) return { ok: false, why: '找不到管理夥伴的入口' };
+  ${SLEEP_JS}
+  ${phoneModeJs(mode)}
+  ${VIS_STRICT_JS}
+  ${FIND_BY_TEXT_JS}
+  ${OPENER_JS}
+  ${NO_OPENER_GUARD_JS}
   opener.click();
   const item = await find(phone ? '.m-ops-item:not(.off)' : '.ab-ops button:not(.off)', '詳情');
   if (!item) return { ok: false, why: '管理選單裡找不到能按的「詳情」' };
@@ -21,13 +23,10 @@ export const opBoxProbeSource = ({ mode }) => `(async () => {
   if (!btn) return { ok: false, why: '查詳情的框沒有右下角的按鈕' };
   const label = btn.textContent.trim();
   if (label !== '關閉') return { ok: false, why: '右下角按鈕只能寫「關閉」，現在是：' + label };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
-const SKINS = [['', 'aero'], ['modern', 'modern'], ['line', 'line']]
 const scenarios = []
-for (const [skin, label] of SKINS) {
+for (const [skin, label] of SKIN_PAIRS) {
   const s = skin ? { skin } : {}
   scenarios.push(
     { name: `list-opbox-${label}`, page: 'list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, opBox: true, ...s }, ready: '#app.win .actionbar', probe: { opBox: { mode: 'desk' } }, shot: `list-opbox-${label}.png` },

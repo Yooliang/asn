@@ -25,16 +25,13 @@ const FLAGS: [(&str, &str); 7] = [
     ("--rounds", "rounds"),
 ];
 
-fn usage() -> String {
-    "用法：
+const USAGE: &str = "用法：
   asn-cli usage report --file <hourly.json>
   asn-cli usage report [--hour <ISO整點>] --input-tokens N --cache-read-tokens N --cache-creation-tokens N --output-tokens N --tasks-ok N --tasks-failed N --rounds N
   asn-cli usage list [--since <ISO時間>]
 report 把某個整點的用量送到後台；同一個整點重報＝覆寫。檔案可為單一物件或陣列（最多 48 筆）。
 旗標模式：沒給的計數算 0，--hour 省略就用目前 UTC 的整點；--file 與計數旗標不能一起用。
-list 列出本節點自己的用量（新的在前，最多 200 筆），--since 只列該時間之後的。"
-        .to_string()
-}
+list 列出本節點自己的用量（新的在前，最多 200 筆），--since 只列該時間之後的。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct ReportArgs {
@@ -51,7 +48,7 @@ pub fn parse_report(argv: &[String]) -> R<ReportArgs> {
         let k = argv[i].as_str();
         let mut need = || -> R<String> {
             i += 1;
-            argv.get(i).cloned().ok_or_else(|| Fail::new(1, format!("{k} 缺少參數\n{}", usage())))
+            argv.get(i).cloned().ok_or_else(|| Fail::new(1, format!("{k} 缺少參數\n{}", USAGE)))
         };
         match k {
             "--file" => a.file = Some(need()?),
@@ -60,21 +57,21 @@ pub fn parse_report(argv: &[String]) -> R<ReportArgs> {
             _ => match FLAGS.iter().find(|(f, _)| *f == k) {
                 Some((_, field)) => {
                     let v = need()?;
-                    let n = v.trim().parse::<u64>().ok().filter(|n| *n < 1_000_000_000_000_000).ok_or_else(|| Fail::new(1, format!("{k} 要是 0 以上的整數\n{}", usage())))?;
+                    let n = v.trim().parse::<u64>().ok().filter(|n| *n < 1_000_000_000_000_000).ok_or_else(|| Fail::new(1, format!("{k} 要是 0 以上的整數\n{}", USAGE)))?;
                     a.counts.retain(|(f, _)| f != field);
                     a.counts.push((field.to_string(), n));
                 }
-                None => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))),
+                None => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", USAGE))),
             },
         }
         i += 1;
     }
     if !a.help {
         if a.file.is_some() && (!a.counts.is_empty() || a.hour.is_some()) {
-            return Err(Fail::new(1, format!("--file 不能和 --hour 或計數旗標一起用\n{}", usage())));
+            return Err(Fail::new(1, format!("--file 不能和 --hour 或計數旗標一起用\n{}", USAGE)));
         }
         if a.file.is_none() && a.counts.is_empty() {
-            return Err(Fail::new(1, format!("請用 --file，或至少給一個計數旗標\n{}", usage())));
+            return Err(Fail::new(1, format!("請用 --file，或至少給一個計數旗標\n{}", USAGE)));
         }
     }
     Ok(a)
@@ -180,18 +177,18 @@ use crate::heartbeat::now_ms;
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let Some((sub, rest)) = argv.split_first() else {
-        io.errln(&usage());
+        io.errln(USAGE);
         return Ok(1);
     };
     match sub.as_str() {
         "--help" | "-h" | "help" => {
-            io.outln(&usage());
+            io.outln(USAGE);
             Ok(0)
         }
         "report" => {
             let a = parse_report(rest)?;
             if a.help {
-                io.outln(&usage());
+                io.outln(USAGE);
                 return Ok(0);
             }
             let rows = match &a.file {
@@ -222,13 +219,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 match rest[i].as_str() {
                     "--since" => {
                         i += 1;
-                        since = Some(rest.get(i).cloned().ok_or_else(|| Fail::new(1, format!("--since 缺少參數\n{}", usage())))?);
+                        since = Some(rest.get(i).cloned().ok_or_else(|| Fail::new(1, format!("--since 缺少參數\n{}", USAGE)))?);
                     }
                     "--help" | "-h" => {
-                        io.outln(&usage());
+                        io.outln(USAGE);
                         return Ok(0);
                     }
-                    k => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))),
+                    k => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", USAGE))),
                 }
                 i += 1;
             }
@@ -242,6 +239,6 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             io.outln(&res.to_string());
             Ok(0)
         }
-        other => Err(Fail::new(1, format!("不認得的子命令 usage {other}\n{}", usage()))),
+        other => Err(Fail::new(1, format!("不認得的子命令 usage {other}\n{}", USAGE))),
     }
 }

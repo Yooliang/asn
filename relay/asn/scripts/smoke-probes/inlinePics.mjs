@@ -2,6 +2,8 @@
 // scene＝'conv'：直圖、橫圖（剩 3 天）、連續四張（兩欄方格）；scene＝'states'：下載中、沒載入成功、太大、過期；scene＝'bigclick'：按「下載照片」才下載
 // phone＝true 時另外檢查有「分享」、框最大 250×300；電腦不能有「分享」、框最大 280×320
 // 假後台：每張圖的大圖用 svg；下載中的那張永遠不回、失敗的那張回錯誤（smoke-lib 的 relay_attachment_fetch 依 id 對照，__hang／__fail）
+import { CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { SKIN_PAIRS } from '../smoke-skins.mjs'
 
 const ID = n => `00000000-0000-4000-8000-0000000019${String(n).padStart(2, '0')}`
 const THUMB = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=='
@@ -37,7 +39,7 @@ const FETCH = () => ({
 
 export const inlinePicsProbeSource = ({ scene, phone }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const PHONE = ${JSON.stringify(!!phone)}, SCENE = ${JSON.stringify(scene)};
   const MAXW = PHONE ? 250 : 280, MAXH = PHONE ? 300 : 320;
   const q = sel => [...document.querySelectorAll('.chatpane ' + sel)].filter(e => e.getClientRects().length);
@@ -107,10 +109,8 @@ export const inlinePicsProbeSource = ({ scene, phone }) => `(async () => {
     return { ok: true, why: '' };
   }
   return { ok: false, why: '不認得的 scene：' + SCENE };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
-const skins = [['', 'aero'], ['modern', 'modern'], ['line', 'line']]
 const sc = (name, page, scene, skin, extra = {}) => ({
   name, page, state: { signedIn: true, [page === 'm.html' ? 'mbar' : 'bar']: 'offline', inlinePics: scene, ...(skin ? { skin } : {}) },
   ready: page === 'm.html' ? '#app.m .m-chat .chatpane' : '#app.win .actionbar', probe: { inlinePics: { scene, phone: page === 'm.html' } }, ...extra,
@@ -121,8 +121,8 @@ export default {
   kind: '對話裡直接顯示圖片檢查',
   source: p => inlinePicsProbeSource(p.inlinePics),
   scenarios: [
-    ...skins.flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`list-inline-pics-${scene}-${label}`, 'list.html', scene, skin), width: 900, height: scene === 'conv' ? 1500 : 1350, shot: `list-inline-pics-${scene}-${label}.png` }))),
-    ...[['', 'aero'], ['modern', 'modern'], ['line', 'line']].slice(1).flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`m-inline-pics-${scene}-${label}`, 'm.html', scene, skin), height: scene === 'conv' ? 1500 : 1150, shot: `m-inline-pics-${scene}-${label}.png` }))),
+    ...SKIN_PAIRS.flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`list-inline-pics-${scene}-${label}`, 'list.html', scene, skin), width: 900, height: scene === 'conv' ? 1500 : 1350, shot: `list-inline-pics-${scene}-${label}.png` }))),
+    ...SKIN_PAIRS.slice(1).flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`m-inline-pics-${scene}-${label}`, 'm.html', scene, skin), height: scene === 'conv' ? 1500 : 1150, shot: `m-inline-pics-${scene}-${label}.png` }))),
     { ...sc('list-inline-pics-bigclick', 'list.html', 'bigclick', ''), width: 900, height: 640 },
   ],
   table: scenario => {

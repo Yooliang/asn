@@ -1,16 +1,17 @@
 // 手機看終端的兩項檢查（0.2.17）。探測在頁面裡執行，這個檔案只產生探測原始碼，字串裡不寫反斜線。
 // bar：提示（等那台電腦回應、正在看）在最下面的狀態列，終端上方沒有那一條。
 // swipe：從終端區內水平拖動不換分頁、不攔截（終端自己捲）；從終端區外拖動照舊換分頁。
+import { HINT_BOX_JS, M_PAGER_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TERM_ROWS_FAKE_GUARD_JS, WAIT_TERM_ROWS80_JS, WAIT_TERM_SWITCH_JS } from './smoke-probe-js.mjs'
 
 const COMMON = `
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
+  ${WAIT_TERM_SWITCH_JS}
+  ${NO_TERM_SWITCH_GUARD_JS}
   sw.click();
   let rows = '';
-  for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
-  if (!rows.includes('測試通過')) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
+  ${WAIT_TERM_ROWS80_JS}
+  ${TERM_ROWS_FAKE_GUARD_JS}
   await sleep(400);
 `
 
@@ -20,7 +21,7 @@ export const mtermBarProbeSource = () => `(async () => {${COMMON}
   // #1865：只看畫面時下面沒有藍色狀態列；看的是哪台哪位寫在輸入框提示字
   if (/只能看|正在看/.test(bar.textContent) || bar.classList.contains('typing-info')) return { ok: false, why: '只看畫面時不該有藍色狀態列：' + bar.textContent.slice(0, 60) };
   if (document.querySelector('.m-chat').textContent.includes('只能看')) return { ok: false, why: '畫面上還有「只能看」' };
-  const hintBox = document.querySelector('.m-chat .composer textarea');
+  ${HINT_BOX_JS}
   if (!hintBox || !hintBox.placeholder.includes('送出即打字')) return { ok: false, why: '輸入框提示字不對：' + (hintBox ? hintBox.placeholder : '找不到輸入框') };
   const top = document.querySelector('.m-chat .term-remote');
   if (!top) return { ok: false, why: '沒有終端區' };
@@ -31,15 +32,14 @@ export const mtermBarProbeSource = () => `(async () => {${COMMON}
   if (b.bottom > window.innerHeight + 0.5 || b.left < -0.5 || b.right > window.innerWidth + 0.5) return { ok: false, why: '狀態列跑出畫面' };
   const screen = document.querySelector('.m-chat .term-view-screen').getBoundingClientRect();
   if (Math.abs(screen.top - t.top) > 4) return { ok: false, why: '終端畫面頂端應該貼著終端區頂端（上方沒有提示條）：' + Math.round(screen.top) + ' vs ' + Math.round(t.top) };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
-  return { ok: true, why: '' };
-})()`
+  ${PAGE_OVERFLOW_JS}
+  ${OK_END_JS}`
 
 export const mtermSwipeProbeSource = () => `(async () => {${COMMON}
   const W = window.innerWidth;
   const tabNow = () => document.querySelector('.m-tabs [role=tab][aria-selected=true]')?.textContent.trim() || '';
   const wrap = document.querySelector('.m-pager-wrap');
-  const pager = document.querySelector('.m-pager');
+  ${M_PAGER_JS}
   const mk = (type, el, x, y) => {
     const t = new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
     const end = type === 'touchend' || type === 'touchcancel';

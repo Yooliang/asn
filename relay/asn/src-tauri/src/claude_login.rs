@@ -10,7 +10,6 @@
 //! 紅線：函式一律吃路徑參數；只有 [`spawn_watch`] 會決定真實家目錄，測試不得呼叫它。
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 /// 畫面上「讀不到目前登入的帳號」的固定文字（電腦與手機同一份，由 Rust 回給畫面）
 pub const UNREADABLE_TEXT: &str = "讀不到目前登入的帳號";
@@ -117,13 +116,8 @@ pub fn wake_report() {
 }
 
 // ---------- log ----------
-#[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
-static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
-
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub fn set_log_dir(dir: &Path) {
-    let _ = LOG_DIR.set(dir.to_path_buf());
-}
+// 不是視窗版（gui＋電腦）時沒人讀也沒人設，由 lib.rs 開頭的 allow(dead_code) 涵蓋
+log_dir_cell!();
 
 /// 寫一行到 ui.log（還沒設資料夾就只寫 stderr）。只放固定句型與 email，不放檔案內容、不放權杖
 pub fn log(line: &str) {

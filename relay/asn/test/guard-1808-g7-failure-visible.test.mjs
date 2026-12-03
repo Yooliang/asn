@@ -118,5 +118,5 @@ test('#1603 登入保存失敗：畫面給的是常數白話，錯誤碼只進 l
   assert.ok(text, '有 SAVE_FAIL_TEXT')
   assert.doesNotMatch(text, /DPAPI|0x/)
   const fn = auth.split('pub(crate) fn dpapi_protect(')[1].split('\n}\n')[0]
-  assert.match(fn, /Err\(SAVE_FAIL_TEXT\.into\(\)\)/)
+  assert.match(fn, /dpapi_run\(plain, entropy, "加密", SAVE_FAIL_TEXT, /)
 })

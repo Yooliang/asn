@@ -5,6 +5,11 @@
 //       電腦封存 → 名單的 archiveNote；電腦釘選滿 → pinNote；對話視窗功能列 → ActionBar 的 archiveNote；
 //       手機封存 → m.js 的 archiveNote；手機釘選滿 → m.js 的 toast（舊的 m-toast）
 // 字句都是 archive.mjs／chat-pins.mjs 真的會回的那幾句（改字要一起改）。
+import { CATCH_END_JS, COMPOSE_SUBMIT_JS, NO_COMPOSE_GUARD_JS, NO_TERM_ENTRY_GUARD_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+
+const TERM_SCREEN_TEXT_GUARD_JS = `if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };`
+
+const ENTRY_JS = `const entry = await wait(() => visAll('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
 
 const ARCHIVED = '已封存，這位夥伴不會再出現在名單上；它再寄信來或重新上線就會自動回來。'
 const PIN_FULL = '最多只能釘選 50 個對話，請先取消一些再釘選。'
@@ -27,13 +32,13 @@ const CASES = {
 
 export const resultToastProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
+  ${SLEEP_JS}
+  ${VIS_JS}
   const c = ${JSON.stringify(CASES[mode])};
   if (!c) return { ok: false, why: '不認得的情境 ${mode}' };
   let kit = null;
   try { kit = await import(new URL('./lib/ui-kit.mjs', document.baseURI).href) } catch (e) { kit = null }
-  const wait = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${pollJs('wait', 80)}
   const visAll = sel => [...document.querySelectorAll(sel)].filter(vis);
   const NL = String.fromCharCode(10);
   if (kit && typeof kit.showResult === 'function') {
@@ -50,10 +55,10 @@ export const resultToastProbeSource = mode => `(async () => {
       // #2452：看完終端畫面 → 切到另一個分頁、超過寬限 → 切回來，停在「已結束觀看」（畫面本體藏起來，訊息區也藏著；「重新看」在視窗最下面的狀態列）。寬限（5 分鐘）縮成 0.4 秒，只換掉這個長度的計時
       const real = globalThis.setTimeout;
       globalThis.setTimeout = (fn, ms, ...a) => real(fn, ms === 300000 ? 400 : ms, ...a);
-      const entry = await wait(() => visAll('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
-      if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
+      ${ENTRY_JS}
+      ${NO_TERM_ENTRY_GUARD_JS}
       entry.click();
-      if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
+      ${TERM_SCREEN_TEXT_GUARD_JS}
       const tabs = [...document.querySelectorAll('.ctab')];
       if (tabs.length < 2) return { ok: false, why: '分頁不到兩個' };
       tabs[1].click();
@@ -65,14 +70,14 @@ export const resultToastProbeSource = mode => `(async () => {
       if (visAll('.msgs').length || visAll('.term-view-screen').length) return { ok: false, why: '已結束時訊息區與終端畫面都該藏著（這個情境要測的狀態）' };
       if (!visAll('.chatpane .typing button').some(b => b.textContent.trim() === '重新看')) return { ok: false, why: '狀態列沒有「重新看」' };
     } else if (c.prelude) {
-      const entry = await wait(() => visAll('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
-      if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
+      ${ENTRY_JS}
+      ${NO_TERM_ENTRY_GUARD_JS}
       entry.click();
-      if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
+      ${TERM_SCREEN_TEXT_GUARD_JS}
       if (c.prelude === 'paste' || c.prelude === 'typing') {
         const ta = visAll('.chatpane .compose-row textarea')[0];
-        const go = ta && ta.closest('form').querySelector('button[type=submit]');
-        if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
+        ${COMPOSE_SUBMIT_JS}
+        ${NO_COMPOSE_GUARD_JS}
         ta.value = c.prelude === 'paste' ? 'echo a' + NL + 'echo b' : 'ls';
         ta.dispatchEvent(new Event('input'));
         await sleep(50);
@@ -138,8 +143,7 @@ export const resultToastProbeSource = mode => `(async () => {
   await sleep(250);
   const old = [...document.querySelectorAll(c.sel)].find(vis);
   return old ? { ok: true, why: '' } : { ok: false, why: '舊的提示沒有出現：' + c.sel };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const deskBar = (name, mode) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
 const deskTerm = (name, mode, width, tabs) => ({ name, page: 'list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })

@@ -10,7 +10,7 @@
 //   error 的 kind：silence（沒聽到話）｜busy｜denied（沒權限）｜network｜language（不支援中文）｜other
 // 階段（phase）：starting 準備｜listening 聽你說｜sending 傳送中｜waiting 等回覆｜speaking 念出中
 // 收音規則：只有「聽你說」這一段才開辨識；傳送、等回覆、念出時都不收音（不會聽到自己，也不會一直嗶嗶響）；靜音時不收音。
-import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey } from './call-session.mjs'
+import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey, makeRefresh } from './call-session.mjs'
 import { namesJsonOf, normalize } from './stt-text.mjs'
 import { speakableText } from './tts-player.mjs'
 import { speechSegments } from './speech-split.mjs'
@@ -19,6 +19,7 @@ import { plainMessage } from './plain-errors.mjs'
 import { isAsnWindow } from './roster.mjs'
 import { isDisplayOnly } from './display-only.mjs'
 import { CALL_END_NOTE, splitCallEnd } from './call-end.mjs'
+import { createMicPermission } from './mic-permission.mjs'
 
 export const MOBILE_PHASE_TEXT = {
   starting: '準備中…',
@@ -67,14 +68,11 @@ export function createMobileCall({
   let sentCalls = 0, closing = false   // sentCalls：這次通話已寄出幾封語音信（對方的結束記號只認這之後的回信）；closing：對方要掛斷，念完就結束
   const outstanding = new Set()
   let seen = new Set()
-  let relistenTimer = null, guardTimer = null, replyTimer = null, speakDog = null, permWait = null
+  let relistenTimer = null, guardTimer = null, replyTimer = null, speakDog = null
+  const perm = createMicPermission({ native, setTimer, clearTimer, timeoutMs: PERM_TIMEOUT_MS })   // 等使用者回答麥克風權限（跟語音輸入共用）
 
   const speakingNow = () => outstanding.size > 0
-  const refresh = () => {
-    if (!state.active) { state.phase = 'idle'; return }
-    if (!t0) { state.phase = 'starting'; return }
-    state.phase = speakingNow() ? 'speaking' : sending ? 'sending' : awaiting > 0 ? 'waiting' : 'listening'
-  }
+  const refresh = makeRefresh(state, () => t0, () => (speakingNow() ? 'speaking' : sending ? 'sending' : awaiting > 0 ? 'waiting' : 'listening'))
   const canListen = () => state.active && !!t0 && !state.muted && !closing && !speakingNow() && !guard && !sending && awaiting === 0 && !relistenTimer
 
   function listenIfDue() {
@@ -147,7 +145,7 @@ export function createMobileCall({
     if (!e || typeof e !== 'object') return
     const my = gen
     switch (e.t) {
-      case 'perm': if (permWait) permWait(e.granted === true); return
+      case 'perm': perm.answer(e.granted === true); return
       case 'level': if (state.active && !state.muted && listening) state.level = Math.max(0, Math.min(1, Number(e.v) || 0)); return
       case 'partial': if (state.active && listening && e.text) state.heard = String(e.text); return
       case 'result':
@@ -203,12 +201,6 @@ export function createMobileCall({
     if (fresh && !speakingNow()) relistenSoon(RELISTEN_MS)   // 這則沒有可以念的字：直接回到聽你說
   }
 
-  const waitPermission = () => new Promise(resolve => {
-    const timer = setTimer(() => { permWait = null; resolve(false) }, PERM_TIMEOUT_MS)
-    permWait = ok => { clearTimer(timer); permWait = null; resolve(ok) }
-    try { native.requestMic() } catch { permWait?.(false) }
-  })
-
   async function start(entries = []) {
     if (state.active) return false
     const why = canStart()
@@ -226,7 +218,7 @@ export function createMobileCall({
     if (!native || !native.available()) return fail(NO_RECOGNIZER_TEXT)
     unsub = native.onEvent(onEvent)
     if (native.micState() !== 'granted') {
-      const ok = await waitPermission()
+      const ok = await perm.wait()
       if (my !== gen) return false
       if (!ok) return fail(MIC_DENIED_TEXT)
     }
@@ -246,7 +238,7 @@ export function createMobileCall({
     if (!keepNote) state.note = ''
     if (tick) clearTick(tick)
     for (const t of [relistenTimer, guardTimer, replyTimer, speakDog]) clearTimer(t)
-    if (permWait) permWait(false)
+    perm.answer(false)
     if (unsub) unsub()
     tick = unsub = relistenTimer = guardTimer = replyTimer = speakDog = null
     listening = sending = guard = closing = false; awaiting = 0; t0 = 0; outstanding.clear()

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { baseCode, checkAboveMax, playVersionCode, suffixFromArgs, PLAY_SUFFIX } from '../scripts/play-version.mjs'
+import { baseCode, checkAboveMax, requireAboveMax, playVersionCode, suffixFromArgs, PLAY_SUFFIX } from '../scripts/play-version.mjs'
 
 test('版號換算：沿用 Tauri 預設的基底再乘 10 加尾數', () => {
   assert.equal(baseCode('0.2.6'), 2006)
@@ -39,6 +39,9 @@ test('比 Play 上最大值大才可以；Play 上沒有任何版本也可以', 
   assert.equal(checkAboveMax(20061, null), null)
   assert.match(checkAboveMax(20061, 20061), /沒有比 Play 上最大的 20061 大/)
   assert.match(checkAboveMax(20060, 20061), /--reissue/)
+  assert.doesNotThrow(() => requireAboveMax(20061, 2006))
+  assert.doesNotThrow(() => requireAboveMax(20061, null))
+  assert.throws(() => requireAboveMax(20061, 20061), { message: checkAboveMax(20061, 20061) })
 })
 
 test('守門：release-play 用 --config 帶 versionCode、不改 tauri.conf.json；要上傳時建置前先查、上傳時帶預期值', () => {

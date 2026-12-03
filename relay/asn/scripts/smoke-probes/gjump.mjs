@@ -1,15 +1,19 @@
 // 冒煙探測「群組點成員跳一對一檢查」（probe.gjump）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, CHATPANE_FN_JS, OK_CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+
+const WAIT_FRIEND_JS = `for (let i = 0; i < 20 && !isFriend(); i++) await sleep(100);`
+const WAIT_GROUP_JS = `for (let i = 0; i < 20 && !isGroup(); i++) await sleep(100);`
 
 // mode＝desk／phone；list＝也測「N 人離線」名單（只有現代外觀有那顆鈕）；shotOnly＝只截圖不點（逐像素比對用）
 export const gjumpProbeSource = ({ gjump }) => `(async () => {
   try {
   const want = ${JSON.stringify(gjump)};
   const phone = want.mode === 'phone';
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const vis = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${AT_JS}
   const real = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); globalThis.__smokeInput(JSON.stringify({ click: at(el) })); await sleep(500) };
-  const pane = () => [...document.querySelectorAll('.chatpane')].find(vis) || null;
+  ${CHATPANE_FN_JS}
   const isGroup = () => { const p = pane(); return !!p && [...p.querySelectorAll('.m-body')].some(b => b.textContent.includes('審稿這邊看完了')) };
   const isFriend = () => { const p = pane(); return !!p && !isGroup() && (phone ? (document.querySelector('.m-chathead')?.textContent || '').includes('審稿') : (p.querySelector('.to-line')?.textContent || '').includes('審稿')) };
   const spk = (cls, name) => [...(pane()?.querySelectorAll(cls) || [])].find(e => vis(e) && (cls === '.m-av-spk' ? e.closest('.msg')?.textContent.includes(name) : e.textContent.trim() === name));
@@ -50,7 +54,7 @@ export const gjumpProbeSource = ({ gjump }) => `(async () => {
   if (!n1) return { ok: false, why: '找不到群組訊息上「審稿」的名字' };
   if (n1.getAttribute('role') !== 'button' || !/開啟和 審稿 的對話/.test(n1.getAttribute('aria-label') || '')) return { ok: false, why: '名字沒有 role=button 或 aria-label' };
   await real(n1);
-  for (let i = 0; i < 20 && !isFriend(); i++) await sleep(100);
+  ${WAIT_FRIEND_JS}
   if (!isFriend()) return { ok: false, why: '點名字沒有跳到跟審稿的一對一' };
   const back = async () => {
     if (phone) { history.back(); await sleep(600); return }
@@ -61,17 +65,17 @@ export const gjumpProbeSource = ({ gjump }) => `(async () => {
     if (tab) await real(tab);
   };
   await back();
-  for (let i = 0; i < 20 && !isGroup(); i++) await sleep(100);
+  ${WAIT_GROUP_JS}
   if (!isGroup()) return { ok: false, why: phone ? '按返回沒有回到群組' : '切回群組分頁失敗' };
   if (phone && history.state && history.state.jumpFrom) return { ok: false, why: '回到群組後記錄上還留著跳轉標記' };
   // 2. 點發言者的頭像
   const a1 = spk('.m-av-spk', '審稿');
   if (!a1) return { ok: false, why: '找不到審稿的頭像' };
   await real(a1);
-  for (let i = 0; i < 20 && !isFriend(); i++) await sleep(100);
+  ${WAIT_FRIEND_JS}
   if (!isFriend()) return { ok: false, why: '點頭像沒有跳到跟審稿的一對一' };
   await back();
-  for (let i = 0; i < 20 && !isGroup(); i++) await sleep(100);
+  ${WAIT_GROUP_JS}
   if (!isGroup()) return { ok: false, why: '第二次沒回到群組' };
   // 3. 不在夥伴名單的人：不跳、出現說明
   const n2 = spk('.who-name', '報表');
@@ -87,17 +91,15 @@ export const gjumpProbeSource = ({ gjump }) => `(async () => {
     const row = [...document.querySelectorAll(phone ? '.m-offline-menu li' : '.offline-menu .menu-note')].find(e => vis(e) && e.textContent.trim() === '審稿');
     if (!row || row.getAttribute('role') !== 'button') return { ok: false, why: '名單裡的審稿不能點' };
     await real(row);
-    for (let i = 0; i < 20 && !isFriend(); i++) await sleep(100);
+    ${WAIT_FRIEND_JS}
     if (!isFriend()) return { ok: false, why: '點名單裡的人沒有跳過去' };
     if (document.querySelector(phone ? '.m-offline-menu' : '.offline-menu')) return { ok: false, why: '跳過去後名單還開著' };
     await back();
-    for (let i = 0; i < 20 && !isGroup(); i++) await sleep(100);
+    ${WAIT_GROUP_JS}
     if (!isGroup()) return { ok: false, why: '從名單跳過去後' + (phone ? '按一次返回' : '切回') + '沒回到群組（記錄層數不對）' };
     if (phone && document.querySelector('.m-offline-menu')) return { ok: false, why: '返回後名單又出現（名單那一筆沒退乾淨）' };
   }
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'gjump',
