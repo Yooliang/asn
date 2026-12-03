@@ -2,7 +2,7 @@
 // 期待的內容是改前舊程式（smoke-fixtures 的 layoutAcctList／mcloudAcctList／MCLOUD_MEMBERS）在固定時間算出來的原樣，逐字寫死，免得跟著程式一起錯。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cloudAcctList, officeMember, officeNode, phoneAcctList, readMinute, staleNode, toMinute } from '../scripts/smoke-roster.mjs'
+import { cloudAcctList, normalWin, officeMember, officeNode, phoneAcctList, readMinute, staleNode, testMachine, toMinute } from '../scripts/smoke-roster.mjs'
 import { layoutAcctList, mcloudAcctList, MCLOUD_MEMBERS } from '../scripts/smoke-fixtures.mjs'
 
 const NOW = 1_900_000_000_000
@@ -45,4 +45,10 @@ test('每次都給新物件：改了一份不會動到另一份', () => {
   assert.notEqual(officeMember(), officeMember())
   assert.deepEqual(MCLOUD_MEMBERS[0], { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: 'demo' }] })
   assert.deepEqual(officeMember(), MCLOUD_MEMBERS[0])
+})
+
+test('testMachine／normalWin：測試機（代號 P）與沒特殊狀態的 normal-win（與改前 awaiting、elevated 各抄的一份逐字相同）', () => {
+  assert.equal(JSON.stringify(normalWin()), JSON.stringify({ name: 'normal-win', status: 'idle', engine: 'claude', cwd_label: 'demo' }))
+  assert.equal(JSON.stringify(testMachine([normalWin()])), JSON.stringify([{ id: 'P', name: '測試機', agents: [{ name: 'normal-win', status: 'idle', engine: 'claude', cwd_label: 'demo' }] }]))
+  assert.notEqual(normalWin(), normalWin(), '每次都給新物件')
 })

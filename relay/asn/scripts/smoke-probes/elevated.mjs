@@ -2,6 +2,7 @@
 // 電腦版：標記來自本機現讀（local_windows 帶 elevated）；手機：標記來自後台名單帶的 elevated（後台支援後才會有，這裡用假後台驗畫面）。
 // 兩位夥伴：admin-win（系統管理員身分）要有標記與說明，normal-win 不能有。
 import { NO_NORMAL_WIN_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS, buddyRowOfJs } from '../smoke-probe-js.mjs'
+import { normalWin, testMachine } from '../smoke-roster.mjs'
 
 export const elevatedProbeSource = mode => `(async () => {
   try {
@@ -24,10 +25,10 @@ export const elevatedProbeSource = mode => `(async () => {
   if (normal.querySelector('.b-elev')) return { ok: false, why: '一般視窗不該有標記' };
   ${OK_CATCH_END_JS}`
 
-const members = [{ id: 'P', name: '測試機', agents: [
+const members = testMachine([
   { name: 'admin-win', status: 'idle', engine: 'claude', cwd_label: 'demo', elevated: true },
-  { name: 'normal-win', status: 'idle', engine: 'claude', cwd_label: 'demo' },
-] }]
+  normalWin(),
+])
 
 const desk = (name, skin) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, elevated: true, ...(skin ? { skin } : {}) }, ready: '#app.win .buddy', probe: { elevated: 'desk' }, shot: `${name}.png` })
 const phone = (name, skin) => ({ name, page: 'm.html', state: { signedIn: true, mtab: 'list', elevated: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-buddy', probe: { elevated: 'phone' }, shot: `${name}.png` })

@@ -13,6 +13,10 @@ const meAcct = () => ({ vendor: 'claude', email: 'me@example.com', plan: 'claude
 // 設備名單裡的「辦公室」（有一個 Claude 夥伴）
 export const officeMember = () => ({ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: 'demo' }] })
 
+// 設備名單裡的「測試機」（代號 P）：夥伴由呼叫端給；常搭配一個沒特殊狀態的 normal-win 當對照
+export const testMachine = agents => [{ id: 'P', name: '測試機', agents }]
+export const normalWin = () => ({ name: 'normal-win', status: 'idle', engine: 'claude', cwd_label: 'demo' })
+
 // 帳號名單裡各台電腦的一列：辦公室（ASN 在線、只有 work@）、沒有任何帳號回報的設備（雲端代理之類）、9 天前才回報過的工作機（ASN 不在線、兩個帳號）
 export const officeNode = now => ({ asn_online: true, reported_at: toMinute(now - 5 * 60_000), accounts: [workAcct()] })
 export const noAcctNode = () => ({ asn_online: false, reported_at: '', accounts: [] })
