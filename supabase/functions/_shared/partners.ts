@@ -6,12 +6,12 @@
 import type { AuthUser } from "./account.ts";
 import { signedUserId } from "./owner_sign.ts";
 
+import { PARTNER_NAME_MAX } from "./partner_name.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
 export const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/;
 export const ENGINE_RE = /^[a-z][a-z0-9_-]{0,19}$/;
-export const NAME_MAX = 60;
 export const MODEL_MAX = 60;
 export const WINDOWS_MAX = 100;
 
@@ -51,7 +51,7 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
     const o = w as Record<string, unknown>;
     if (typeof o.name !== "string") { drop(o.name, o); continue; }
     const len = Array.from(o.name).length;
-    if (len < 1 || len > NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(o.name)) { drop(o.name, o); continue; }
+    if (len < 1 || len > PARTNER_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(o.name)) { drop(o.name, o); continue; }
     if (isReservedSender(o.name, nodeId)) continue; // 寄件名保留字檢查（見 reserved_sender.ts）：保留的名字不收，其他視窗照常
     const model = typeof o.model === "string" ? o.model.trim().slice(0, MODEL_MAX) : "";
     out.push({
@@ -139,7 +139,7 @@ export function parseSucceed(b: unknown, nodeId: string | null = null): { predec
   if (typeof o.node !== "string" || !NODE_RE.test(o.node)) return null;
   if (typeof o.name !== "string") return null;
   const len = Array.from(o.name).length;
-  if (len < 1 || len > NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(o.name)) return null;
+  if (len < 1 || len > PARTNER_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(o.name)) return null;
   if (isReservedSender(o.name, nodeId)) return null; // 寄件名保留字檢查（見 reserved_sender.ts）
   return { predecessor: o.predecessor, node: o.node, name: o.name };
 }
