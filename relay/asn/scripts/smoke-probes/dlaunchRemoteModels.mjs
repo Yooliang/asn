@@ -5,33 +5,19 @@
 //   flagoff／flagoff-submit＝選了型號之後那台的 launch_model 不見：下拉消失、選擇清掉，送出不被擋也不帶型號
 // 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那一列的「開一個視窗」＝對話框在第 2 頁（這台）→ 〈 上一步 → 選「辦公室」→ 下一步 〉＝別台的第 2 頁。
 // 為了拍到選項，把下拉撐成清單（size）；收合版（closed）不撐開，拍實際畫面。
-import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { launchOkToastText } from '../../ui/lib/partner-launch-notify.mjs'
 import { hueOf, initial } from '../../ui/lib/text.mjs'
 import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, MODEL_CARDS_JS, MODEL_HINT_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_SPLIT_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
 
 const NAMEINPUT_JS = `const nameInput = dlg().querySelector('input[aria-label="夥伴名字"]');`
 
-const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
-const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
-const GEM_OK = { vendor: 'gemini', status: 'ok', models: agyModels }
-const GEM_GONE = { vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] }
-const CLAUDE_NONE = { vendor: 'claude', status: 'unavailable', code: 'unsupported', models: [] }
-const FIRST = agyModels[0]
-
-const launcher = (extra = {}) => ({
-  profiles: [{ id: 'claude', label: 'Claude', engine: 'claude', mode: 'window' }, { id: 'gemini', label: 'Gemini', engine: 'acp', mode: 'background' }],
-  cwd_allow: ['D:/work'], launch_model: true, models: [GEM_OK, CLAUDE_NONE], ...extra,
-})
-const noFlag = (() => { const { launch_model: _x, ...rest } = launcher(); return rest })()
-const GEM_STALE = { ...GEM_OK, stale: true, age_s: 900, code: 'timeout' }   // 清單是舊的：有「再查一次」，按了重新向後台問
 export const DRM_LAUNCHERS = { ready: launcher(), claude: launcher(), unavailable: launcher({ models: [GEM_GONE, CLAUDE_NONE] }), 'unavailable-retry': launcher({ models: [GEM_GONE, CLAUDE_NONE] }), noflag: noFlag, used: launcher(), flagoff: launcher({ models: [GEM_STALE, CLAUDE_NONE] }), 'flagoff-submit': launcher({ models: [GEM_STALE, CLAUDE_NONE] }) }
 const body = l => ({ machines: [{ node: 'Q', online: true, platform: 'windows', launcher: l }] })
 
 export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
   const want = ${JSON.stringify({ kase, closed })};
-  const GEM_COUNT = ${agyModels.length}, FIRST = ${JSON.stringify(FIRST.id)}, FIRST_NAME = ${JSON.stringify(FIRST.name)};
+  ${GEM_CONSTS_JS}
   const READY = ${JSON.stringify(body(DRM_LAUNCHERS.ready))};
   const NOFLAG = ${JSON.stringify(body(noFlag))};
   ${SLEEP_JS}
@@ -71,10 +57,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       if (!c) return fail('找不到 Claude 的卡片');
       if (!c.className.includes('on')) { c.click(); await sleep(250) }
       await sleep(300);
-      const o = opts();
-      if (o.length !== 5 || o[0] !== '不指定（照預設）') return fail('Claude 型號下拉應為不指定＋四個別名：' + o.join('、'));
-      if (!o.slice(1).every(x => x.endsWith('別名（最新版）'))) return fail('四個別名都要標「別名（最新版）」：' + o.join('、'));
-      if (!/fable/i.test(o[1]) || !/opus/i.test(o[2]) || !/sonnet/i.test(o[3]) || !/haiku/i.test(o[4])) return fail('別名順序不對：' + o.join('、'));
+      ${claudeAliasesJs("      ", "別名順序不對")}
       if (hint()) return fail('別名不該有狀況說明：' + txt(hint()));
       expand();
       return { ok: true, why: '' };
@@ -86,9 +69,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
     if (!g.className.includes('on')) return fail('點了 Gemini 沒有選起來');
     if (want.kase === 'ready' || want.kase === 'used') {
       if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(hint()));
-      const o = opts();
-      if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);
-      if (o.length !== 1 + GEM_COUNT) return fail('清單筆數不對：' + (o.length - 1) + '（應為 ' + GEM_COUNT + '）');
+      ${geminiListJs("      ")}
       if (hint()) return fail('ready 不該有說明：' + txt(hint()));
       if (want.kase === 'ready') { expand(); return { ok: true, why: '' } }
       // 送出：帶選的型號；開好後跳通知寫出那台回報的實際型號
@@ -143,9 +124,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
     if (want.kase === 'unavailable') {
       if (!(await waitFor(hint, 60))) return fail('讀不到時要有說明');
       const t = txt(hint());
-      if (!t.includes('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')) return fail('說明不對：' + t);
-      if (!t.includes('那台電腦約每 10 分鐘會自己更新一次清單')) return fail('要說明那台會定期更新：' + t);
-      if (/not_logged_in|unavailable/.test(t)) return fail('代碼不該上畫面：' + t);
+      ${unavailableNoteJs("      ")}
       if (!pick() || opts().length !== 1 || opts()[0] !== '不指定（照預設）') return fail('讀不到時下拉只該有「不指定」：' + opts().join('、'));
       if (!retry()) return fail('要有「再查一次」鈕');
       return { ok: true, why: '' };

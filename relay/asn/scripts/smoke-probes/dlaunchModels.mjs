@@ -7,16 +7,15 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, MODEL_CARDS_JS, MODEL_HINT_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { agyModels, claudeAliasesJs } from '../smoke-agy.mjs'
 
 const FIRST_JS = `const first = calls('agent_models')[0]?.[1];`
 
 const here = rel => fileURLToPath(new URL(rel, import.meta.url))
-const agyText = fs.readFileSync(here('../../src-tauri/tests/fixtures/agy-models/sample.txt'), 'utf8')
 const codexJson = JSON.parse(fs.readFileSync(here('../../src-tauri/tests/fixtures/codex-models/debug-models.json'), 'utf8'))
 const piText = fs.readFileSync(here('../../test/fixtures/pi-list-models-30home.txt'), 'utf8')
 
-// 解析方式跟 Rust 的 agent_tools/models/parse.rs 一樣（agy：一行「代號<Tab>顯示名」；Codex：visibility 為 list 的依 priority；pi：表格）
-const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
+// 解析方式跟 Rust 的 agent_tools/models/parse.rs 一樣（agy 的在 smoke-agy.mjs；Codex：visibility 為 list 的依 priority；pi：表格）
 const codexModels = codexJson.models.filter(m => m.visibility === 'list').sort((a, b) => (a.priority ?? 1e9) - (b.priority ?? 1e9)).map(m => ({ id: m.slug, name: m.display_name ?? '' }))
 const piRows = piText.split(/\r?\n/).slice(1).filter(l => l.trim()).map(l => { const c = l.trim().split(/\s+/); return { provider: c[0], model: c[1], thinking: c[4] === 'yes', images: c[5] === 'yes' } })
 
@@ -75,10 +74,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
     switch (want.kase) {
       case 'claude': {
         await settle();
-        const o = opts();
-        if (o.length !== 5 || o[0] !== '不指定（照預設）') return fail('Claude 型號下拉應為不指定＋四個別名：' + o.join('、'));
-        if (!o.slice(1).every(x => x.endsWith('別名（最新版）'))) return fail('四個別名都要標「別名（最新版）」：' + o.join('、'));
-        if (!/fable/i.test(o[1]) || !/opus/i.test(o[2]) || !/sonnet/i.test(o[3]) || !/haiku/i.test(o[4])) return fail('別名順序不對（haiku 要在）：' + o.join('、'));
+        ${claudeAliasesJs("        ", "別名順序不對（haiku 要在）")}
         if (calls('agent_models').length) return fail('Claude 不該向本機讀清單：' + JSON.stringify(calls('agent_models')));
         if (hint()) return fail('Claude 別名不該有狀況說明：' + txt(hint()));
         expand();

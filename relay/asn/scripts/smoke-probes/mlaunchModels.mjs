@@ -7,28 +7,16 @@
 //   flagoff／flagoff-submit＝選了型號之後那台的 launch_model 不見：下拉消失、選擇清掉，送出不被擋也不帶型號
 // 切換模型（對話頁「⋯」→ 切換模型）：sw-agy＝Gemini 讀摘要的清單（頭一秒半不能先露出輸入框）；sw-agy-pending＝那台還在讀，只有「正在讀取型號清單…」；sw-agy-unavailable＝讀不到，退回輸入框並說明；sw-claude＝四個別名
 // 收合版（closed）：實際畫面的下拉；其餘為了拍到選項，把下拉撐成清單（size），不影響檢查。
-import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { CALLS_JS, CATCH_FAIL_END_JS, CHAT_DOTS_JS, FAIL_JS, M_NEXT_BTN_JS, SLEEP_JS, TXT_SPLIT_JS, VIS_JS, pollMsJs } from '../smoke-probe-js.mjs'
+import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
 
 const BEFORE_JS = `const before = calls('android_launchers').length;`
 const GO_JS = `const go = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '開始');`
 const NAME_JS = `const name = [...root().querySelectorAll('label.m-field')].find(l => txt(l).startsWith('名字'))?.querySelector('input');`
 const SENT_JS = `const sent = await waitFor(() => calls('android_launch')[0], 30);`
 
-const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
-const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
-const GEM_OK = { vendor: 'gemini', status: 'ok', models: agyModels }
-const GEM_GONE = { vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] }
 const GEM_PENDING = { vendor: 'gemini', status: 'pending', models: [] }
-const CLAUDE_NONE = { vendor: 'claude', status: 'unavailable', code: 'unsupported', models: [] }
 
-const launcher = (extra = {}) => ({
-  profiles: [{ id: 'claude', label: 'Claude', engine: 'claude', mode: 'window' }, { id: 'gemini', label: 'Gemini', engine: 'acp', mode: 'background' }],
-  cwd_allow: ['D:/work'], launch_model: true, models: [GEM_OK, CLAUDE_NONE], ...extra,
-})
-const noFlag = (() => { const { launch_model: _x, ...rest } = launcher(); return rest })()
-const GEM_STALE = { ...GEM_OK, stale: true, age_s: 900, code: 'timeout' }   // 清單是舊的：有「再查一次」，按了重新向後台問
 export const MLM_LAUNCHERS = {
   ready: launcher(), claude: launcher(), unavailable: launcher({ models: [GEM_GONE, CLAUDE_NONE] }), 'unavailable-retry': launcher({ models: [GEM_GONE, CLAUDE_NONE] }), noflag: noFlag, pending: launcher({ models: [GEM_PENDING, CLAUDE_NONE] }),
   used: launcher(), 'used-unknown': launcher(), 'used-missing': launcher(), error: launcher(),
@@ -37,11 +25,10 @@ export const MLM_LAUNCHERS = {
 }
 const machines = l => ({ machines: [{ node: 'Q', online: true, launcher: l }] })
 const MEMBERS_WITH_NEW = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小格', status: 'idle', cwd_label: 'work' }] }]
-const FIRST = agyModels[0]
 
 export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async () => {
   const want = ${JSON.stringify({ kase, closed, expect })};
-  const GEM_COUNT = ${agyModels.length}, FIRST = ${JSON.stringify(FIRST.id)}, FIRST_NAME = ${JSON.stringify(FIRST.name)};
+  ${GEM_CONSTS_JS}
   const READY = ${JSON.stringify(machines(MLM_LAUNCHERS.ready))};
   const NOFLAG = ${JSON.stringify(machines(noFlag))};
   const NONE_NOTE = '那台電腦的 ASN 版本較舊，不能選型號，請先更新';
@@ -144,9 +131,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       if (want.kase === 'sw-agy-unavailable' || want.kase === 'sw-agy-unavailable-retry') {
         if (!(await waitFor(mnote, 60))) return fail('讀不到時要有說明');
         const t = txt(mnote());
-        if (!t.includes('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')) return fail('說明不對：' + t);
-        if (!t.includes('那台電腦約每 10 分鐘會自己更新一次清單')) return fail('要說明那台會定期更新：' + t);
-        if (/not_logged_in|unavailable/.test(t)) return fail('代碼不該上畫面：' + t);
+        ${unavailableNoteJs("        ")}
         if (!minput() || msel()) return fail('讀不到時應退回輸入框');
         if (!mretry()) return fail('要有「再查一次」鈕');
         if (want.kase === 'sw-agy-unavailable') return { ok: true, why: '' };   // 截圖拍「讀不到」的樣子；按「再查一次」另用 sw-agy-unavailable-retry 檢查
@@ -165,10 +150,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     if (want.kase === 'claude') {
       await sleep(300);
       if (txt(document.querySelector('.m-lch fieldset .m-opt[aria-pressed="true"] .m-opt-t')) !== 'Claude') return fail('預設應選 Claude');
-      const o = opts();
-      if (o.length !== 5 || o[0] !== '不指定（照預設）') return fail('Claude 型號下拉應為不指定＋四個別名：' + o.join('、'));
-      if (!o.slice(1).every(x => x.endsWith('別名（最新版）'))) return fail('四個別名都要標「別名（最新版）」：' + o.join('、'));
-      if (!/fable/i.test(o[1]) || !/opus/i.test(o[2]) || !/sonnet/i.test(o[3]) || !/haiku/i.test(o[4])) return fail('別名順序不對：' + o.join('、'));
+      ${claudeAliasesJs("      ", "別名順序不對")}
       if (note()) return fail('別名不該有狀況說明：' + txt(note()));
       expand();
       return { ok: true, why: '' };
@@ -176,9 +158,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     e = await pickCard('Gemini'); if (e) return fail(e);
     if (want.kase === 'ready') {
       if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(note()));
-      const o = opts();
-      if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);
-      if (o.length !== 1 + GEM_COUNT) return fail('清單筆數不對：' + (o.length - 1) + '（應為 ' + GEM_COUNT + '）');
+      ${geminiListJs("      ")}
       if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');
       if (note()) return fail('ready 不該有說明：' + txt(note()));
       expand();
@@ -187,9 +167,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     if (want.kase === 'unavailable' || want.kase === 'unavailable-retry') {
       if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');
       const t = txt(note());
-      if (!t.includes('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')) return fail('說明不對：' + t);
-      if (!t.includes('那台電腦約每 10 分鐘會自己更新一次清單')) return fail('要說明那台會定期更新：' + t);
-      if (/not_logged_in|unavailable/.test(t)) return fail('代碼不該上畫面：' + t);
+      ${unavailableNoteJs("      ")}
       if (!sel() || opts().length !== 1 || opts()[0] !== '不指定（照預設）') return fail('讀不到時下拉只該有「不指定」：' + opts().join('、'));
       if (!retry()) return fail('要有「再查一次」鈕');
       // 截圖要拍「讀不到」的樣子，所以按「再查一次」另外用 unavailable-retry 檢查（不截圖）

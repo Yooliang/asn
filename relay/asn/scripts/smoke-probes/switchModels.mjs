@@ -2,14 +2,10 @@
 // agy：對話上方功能列「切換模型」開夥伴管理的對話框，清單向本機讀（agent_models，假資料用 agy 實機樣本 src-tauri/tests/fixtures/agy-models/sample.txt）；
 //      讀不到時退回輸入框，並寫白話原因加「重新讀取」。
 // Claude：功能列「切換模型」的選單只有別名（Fable／Opus／Sonnet），目前用的完整名稱 claude-opus-5-5 要認得是 Opus（打勾）。
-import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { GEM_GONE, GEM_OK, agyModels } from '../smoke-agy.mjs'
 
 const O_JS = `const o = [...select().options].map(x => x.textContent.trim());`
-
-const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
-const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
 
 export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
   const kase = ${JSON.stringify(kase)}, closed = ${JSON.stringify(closed)};
@@ -105,7 +101,7 @@ export default {
     const k = scenario.state?.dlsw
     if (!k) return undefined
     if (k.startsWith('agy-remote')) {
-      const rg = k === 'agy-remote-unavailable' ? { vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] } : { vendor: 'gemini', status: 'ok', models: agyModels }
+      const rg = k === 'agy-remote-unavailable' ? GEM_GONE : GEM_OK
       return {
         relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }] },
         store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ winMode: 'merged', session: { v: 1, tabs: [{ id: 'Q/demo' }], active: { id: 'Q/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }) } },
@@ -113,7 +109,7 @@ export default {
         agent_models: { models: [] },
       }
     }
-    const gem = k === 'agy-unavailable' ? { vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] } : { vendor: 'gemini', status: 'ok', models: agyModels }
+    const gem = k === 'agy-unavailable' ? GEM_GONE : GEM_OK
     return {
       agent_models: { by: 'vendor', values: { gemini: { models: [gem] } }, fallback: { models: [] } },
       model_switch_query: { ok: true, canSwitch: true, idle: true, model: 'claude-opus-5-5', pid: 4242, sessionId: 's-1' },
