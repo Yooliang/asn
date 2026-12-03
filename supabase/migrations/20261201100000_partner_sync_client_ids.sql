@@ -4,8 +4,11 @@
 --  1. 視窗帶 partner_id（電腦發的）：這台已有的就是那一位；沒有任何人用過的就用它建夥伴；
 --     指定接班併掉的編號改用接班後那一位，回應那一列多 replaced（原本送來的編號），電腦端照著換；
 --     屬於別台設備（含別帳號）的不收，列在回應的 refused，電腦端換一個新編號。
---  2. 沒帶 partner_id（沒有電腦程式的連線方式、舊版）：帶對話編號的照對話認，認不到由後台發；
---     沒帶對話編號的認不出是哪一位，略過。任何情況都不用名字認人。
+--  2. 整批名單沒有任何一列帶合法的 partner_id（舊版電腦、沒有電腦程式的連線方式）：照上一版（20261130800000 不帶序號的做法）認人——
+--     先看對話編號，再看名字（名字相同＝同一位，換了對話記一次交接），都認不到才由後台發；
+--     沒有對話編號的視窗（包含 ASN 自己的視窗）一樣建夥伴、回編號。等電腦版普及後再拿掉這一段。
+--     整批裡只要有任何一列帶合法的 partner_id（新版電腦）：沒帶的列帶對話編號的照對話認、認不到由後台發，沒帶對話編號的略過，不用名字認人。
+--     「有沒有帶」看收到的整份名單（過濾之前）；partner_id 的格式要對（p_ 加 20 個小寫十六進位字元）才算帶。
 --  3. 帶 partner_id 的列帶對話編號時，那段對話只留在這一位身上（這台其他夥伴還沒結束的紀錄標成結束，不刪列）。
 --  4. 同一批裡同名、同一段對話、同一個 partner_id 出現兩次的列整組略過。
 --  5. 名字照舊只是顯示與寄信位址：這一位要拿的名字掛在別位身上時，對方讓出並記成舊名（不刪列）。
@@ -43,6 +46,7 @@ declare
   v_result jsonb;
   v_new boolean;
   v_replaced text;
+  v_legacy boolean;
 begin
   if not exists (select 1 from relay.nodes where id = p_node and status = 'active') then
     return jsonb_build_object('error', 'not_found');
@@ -50,6 +54,8 @@ begin
   if p_windows is null or jsonb_typeof(p_windows) <> 'array' or jsonb_array_length(p_windows) > 100 then
     return jsonb_build_object('error', 'bad_request');
   end if;
+  -- 整份名單（過濾之前）沒有任何一列帶合法的 partner_id＝舊版電腦的名單：下面照上一版的做法認人
+  v_legacy := not exists (select 1 from jsonb_array_elements(p_windows) a where (a->>'partner_id') ~ '^p_[0-9a-f]{20}$');
   -- #2505：名字不合規則的那一筆只丟那一筆，其餘照收；之後的處理都只看收下來的 p_windows
   select coalesce(jsonb_agg(c.v order by c.ord) filter (where c.reason is null), '[]'::jsonb),
          coalesce(jsonb_agg(case when jsonb_typeof(c.v->'name') = 'string' then left(c.v->>'name', 80) else '' end order by c.ord) filter (where c.reason is not null and c.reason <> 'released'), '[]'::jsonb),
@@ -150,6 +156,25 @@ begin
       else
         v_pid := w.sent;
       end if;
+    elsif v_legacy then
+      -- 舊版電腦（整批沒有任何一列帶編號）：與上一版相同。先看對話（同對話＝同一位，名字變了就是改名），
+      -- 再看名字（名字相同＝同一位，對話換了就記一次交接），都認不到才建新夥伴；沒有對話編號的視窗也一樣處理
+      if w.sess is not null then
+        select p.partner_id into v_pid
+          from relay.partner_sessions s join relay.partners p on p.partner_id = s.partner_id
+          where s.session_id = w.sess and p.node = p_node
+          order by s.ended_at desc nulls first, p.updated_at desc, p.partner_id limit 1;
+      end if;
+      if v_pid is not null then
+        select * into v_p from relay.partners where partner_id = v_pid for update;
+      else
+        select * into v_p from relay.partners where node = p_node and current_name = w.name for update;
+        v_pid := v_p.partner_id;
+        if v_pid is null then
+          v_new := true;
+          v_pid := 'p_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 20);
+        end if;
+      end if;
     else
       if w.sess is null then
         continue;
@@ -166,8 +191,8 @@ begin
         select * into v_p from relay.partners where partner_id = v_pid for update;
       end if;
     end if;
-    -- 併掉的編號指到的那一位，這一批已經有別列處理過
-    if v_pid = any(v_used) then
+    -- 併掉的編號指到的那一位，這一批已經有別列處理過（舊版電腦的名單沒有併掉的編號，照上一版不檢查）
+    if not v_legacy and v_pid = any(v_used) then
       continue;
     end if;
 

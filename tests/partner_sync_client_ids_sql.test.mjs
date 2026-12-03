@@ -45,10 +45,14 @@ test('靜態：版本號沒撞；換兩支函式、只加一欄一索引；回�
   assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261201100000_partner_sync_client_ids_down\.sql/m)
 })
 
-test('靜態：同步函式不再讀序號與去重鑰匙，也不用名字認人', () => {
+test('靜態：同步函式不再讀序號與去重鑰匙；用名字認人的查詢只在「整批都沒帶編號」那一段（舊版電腦）', () => {
   const sync = code(body(mig, SYNC[0]))
   for (const word of ['seq', 'new_partner', 'new_key', 'v_strict', 'partner_resolve']) assert.ok(!sync.includes(word), word)
-  assert.doesNotMatch(sync, /select \* into v_p from relay\.partners where node = p_node and current_name/)
+  const byName = /select \* into v_p from relay\.partners where node = p_node and current_name/g
+  assert.equal(sync.match(byName).length, 1)
+  const at = sync.search(byName)
+  assert.ok(sync.indexOf('elsif v_legacy then') > 0 && sync.indexOf('elsif v_legacy then') < at && at < sync.indexOf('if w.sess is null then'),
+    '名字認人只在 v_legacy 那一段，之後才是新版電腦那一段')
 })
 
 let PGlite = await fastPGlite()
@@ -137,18 +141,19 @@ test('別台、別帳號的編號不收：列在 refused，那位原樣不動；
   }
 })
 
-test('沒帶編號：有對話的照對話認、認不到由後台發；沒對話的略過、重送不長出夥伴', { skip }, async () => {
+test('同批有人帶編號時，沒帶編號的列：有對話的照對話認、認不到由後台發；沒對話的略過、重送不長出夥伴', { skip }, async () => {
   const db = await boot()
-  const first = await sync(db, [win('甲', 1), win('乙')])
-  assert.equal(first.partners.length, 1)
-  assert.equal(await count(db), 1)
-  const renamed = await sync(db, [win('改名', 1), win('乙')])
-  assert.deepEqual(ids(renamed), ids(first))
-  assert.equal(await count(db), 1)
-  // 同名、換了對話：不當成同一位
-  const other = await sync(db, [win('改名', 2)])
-  assert.notEqual(ids(other)[0], ids(first)[0])
+  const anchor = win('錨', 9, P(9)) // 這一批有一列帶合法編號＝新版電腦的名單（整批都沒帶的舊版電腦見 partner_sync_legacy_sql.test.mjs）
+  const first = await sync(db, [anchor, win('甲', 1), win('乙')])
+  assert.deepEqual(first.partners.map(p => p.name), ['錨', '甲'])
   assert.equal(await count(db), 2)
+  const renamed = await sync(db, [anchor, win('改名', 1), win('乙')])
+  assert.deepEqual(ids(renamed), ids(first))
+  assert.equal(await count(db), 2)
+  // 同名、換了對話：不當成同一位
+  const other = await sync(db, [anchor, win('改名', 2)])
+  assert.notEqual(ids(other)[1], ids(first)[1])
+  assert.equal(await count(db), 3)
 })
 
 test('沒帶編號的列拿不走這一批指名的夥伴', { skip }, async () => {
