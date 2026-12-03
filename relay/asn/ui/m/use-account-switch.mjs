@@ -20,8 +20,7 @@ import {
 } from '../lib/mobile-device-login.mjs'
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../lib/cloud-memory.mjs'
 import {
-  GUIDE_TEXT, GUIDE_VENDORS, guideRows, guideVisible, guideReshowVisible, loadGuideHidden,
-  saveGuideHidden
+  GUIDE_TEXT, GUIDE_VENDORS, guideRows, guideVisible, guideReshowVisible, useGuideHidden
 } from '../lib/new-computer-guide.mjs'
 import { STATE } from '../lib/device-state.mjs'
 import { createSwitchTracker, switchRowKey, switchResultOf, switchBusyNode } from '../lib/switch-result.mjs'
@@ -267,7 +266,7 @@ export function useAccountSwitch({
     const setupClose = () => setupReset()
     // ---------- 新手引導卡（#1605）：看某台自己的電腦（設備細部頁），它一個視窗也沒有時，列出四家各一個動作 ----------
     // 狀態用設備卡已經算好的（vendors／missing 的 state、action、login、relogin），規則與電腦版同一份（lib/new-computer-guide.mjs）；手機沒辦法叫那台電腦重新偵測，所以沒有「重新檢查」
-    const guideHidden = ref(loadGuideHidden())
+    const { guideHidden, setGuideHidden } = useGuideHidden(ref)
     const guideHint = ref({ key: '', text: '' })
     const guideNode = computed(() => {
       const d = acctCur.value
@@ -301,7 +300,6 @@ export function useAccountSwitch({
       if (setupSt.node === guideNode.value?.key && setupSt.stage === 'done' && !setupSt.ok) return { key: 'claude', text: GUIDE_TEXT.installSwitch }
       return null
     })
-    const setGuideHidden = v => { guideHidden.value = v === true; saveGuideHidden(guideHidden.value) }
     // 官網：交給系統瀏覽器（open_link 只放行 http／https）；只開引導卡列出的四個網址
     const guideSite = site => { if (GUIDE_VENDORS.some(v => v.url === site?.url)) openLink(site.url)?.catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e))) }
     async function guideAct(row) {

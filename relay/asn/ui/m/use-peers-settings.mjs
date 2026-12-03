@@ -11,7 +11,7 @@ import {
 } from '../lib/mobile-launch.mjs'
 import { autoRunFor, loggedOutFromStates, vendorStatesOf } from '../lib/auto-run.mjs'
 import { showResult } from '../lib/ui-kit.mjs'
-import { createModelLoader } from '../lib/local-models.mjs'
+import { createModelLoader, viewsSetter } from '../lib/local-models.mjs'
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../lib/remote-launch-models.mjs'
 import { defaultPartnerName } from '../lib/partner.mjs'
 import { noticeGoRows } from '../lib/notice.mjs'
@@ -312,7 +312,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
         if (force || retry) { await loadLaunchers(); if (!lchData.loaded) throw new Error(lchData.error || '查不到那台的設定') }
         return lchLauncher.value
       },
-      onChange: (v, view) => { lchModelViews.value = { ...lchModelViews.value, [v]: view } },
+      onChange: viewsSetter(lchModelViews),
     })
     const lchModelChoice = computed(() => remoteLaunchModelChoice(lchLauncher.value, lchRow.value, lchAuto.value.run))
     const lchModel = computed(() => launchModelView(lchModelChoice.value, lchModelViews.value[lchModelChoice.value.vendor]))

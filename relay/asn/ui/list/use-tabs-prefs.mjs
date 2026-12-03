@@ -7,8 +7,8 @@ import { AD_MS, FIXED_TABS, topOf, goAd, moreUnread, nextAd, normalizeTab, openA
 import { panelItem } from '../lib/panels.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, rosterShownGroups } from '../lib/search.mjs'
 import { plain } from '../lib/text.mjs'
-import { isAvatarDataUrl, removeAvatarUpload, uploadAvatarFile } from '../lib/avatar.mjs'
-import { avatarFromFile } from '../lib/avatar-canvas.mjs'
+import { isAvatarDataUrl, removeAvatarUpload } from '../lib/avatar.mjs'
+import { useAvatarPick } from '../lib/avatar-pick.mjs'
 import { normalizeClose, normalizeFrame } from '../lib/prefs.mjs'
 import { plainMessage } from '../lib/plain-errors.mjs'
 import { authApi, autostartApi, bridgeApi, linkApi, settingsApi } from '../lib/tauri.mjs'
@@ -105,17 +105,10 @@ export function useTabsPrefs() {
     const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))
     // 左上角的名字＝這台設備的後台名字，只顯示不能改（#1803：設備名稱只在「設定 → 設備」改，全程式只有一個改名入口）
     // 設定頁「大頭貼」：選圖 → 前端裁成正方形縮成 96×96（webp／png，≤ 32 KB）→ 上傳；也可以移除改回自動產生
-    const avBusy = ref(false), avMsg = ref(''), avFile = ref(null)
+    const { avBusy, avMsg, say, avApi, pickAvatar } = useAvatarPick(ref, v => core.setSelfAvatar(v))
+    const avFile = ref(null)
     const selfHasUpload = computed(() => isAvatarDataUrl(avatars.value[info.node]))
-    const say = t => { avMsg.value = t; setTimeout(() => { if (avMsg.value === t) avMsg.value = '' }, 6000) }
     const avMenu = ref(false)
-    const avApi = { toDataUrl: avatarFromFile, setAvatar: v => core.setSelfAvatar(v) }
-    async function pickAvatar(ev) {
-      const file = ev.target.files?.[0]; ev.target.value = ''
-      if (!file) return
-      avBusy.value = true
-      try { say((await uploadAvatarFile(file, avApi)).message) } finally { avBusy.value = false }
-    }
     async function removeAvatar() {
       avBusy.value = true
       try { say((await removeAvatarUpload(avApi)).message); setLastSyncedAvatar(''); void authApi.setLastAvatar(null).catch(() => {}) } finally { avBusy.value = false }

@@ -40,7 +40,7 @@ import { manageItems } from '../lib/archive.mjs'
 import {
   acpListWhere, acpSwitchChoices, createOpRunner, makeOpRun, opDialogText, runPartnerOp
 } from '../lib/partner-ops-ui.mjs'
-import { createModelLoader } from '../lib/local-models.mjs'
+import { createModelLoader, viewsSetter } from '../lib/local-models.mjs'
 import { PENDING_TEXT } from '../lib/remote-models.mjs'
 import { pickKeptWhenShown, usedModelLabel } from '../lib/remote-launch-models.mjs'
 import { switchModelsFor } from '../lib/model-catalog.mjs'
@@ -51,6 +51,9 @@ import { PAGE_TAB } from '../lib/mobile-fourth.mjs'
 import { opsTransport, info, nav, fourthNav, lastChat, prefs, friends, nodeNames, banner, core, go } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
+
+// 「晚點再說」：把這一筆記成已略過（下一輪不會又彈出同一筆），再退回上一頁（密碼、權限、終端三種請求共用）
+const laterOf = (st, dismissed) => () => { if (st.cur) dismissed.add(st.cur.id); history.back() }
 
 export function useOpsRequests({
   togglePinChat, rowPress, roomRowOf, groupItems, chatFriend, fourthPage, openLoginPage, lch, lchData,
@@ -135,7 +138,7 @@ export function useOpsRequests({
         if (force || retry || !lchData.loaded) { await loadLaunchers(); if (!lchData.loaded) throw new Error(lchData.error || '查不到那台的設定') }
         return lchData.machines[opsFriend.value?.node]?.launcher ?? null
       },
-      onChange: (v, view) => { opsAcpViews.value = { ...opsAcpViews.value, [v]: view } },
+      onChange: viewsSetter(opsAcpViews),
     })
     // 還沒有讀取結果的第一拍也算「正在讀取」：不能先露出一個空的輸入框，等清單回來又換成下拉
     const opsAcpView = computed(() => (opsAcpWhere.value ? opsAcpViews.value.gemini ?? { state: 'pending', models: [], note: PENDING_TEXT, canRetry: false, loading: true } : null))
@@ -289,7 +292,7 @@ export function useOpsRequests({
       try { await mobileAskApi.secretReply(cur.id, value); history.back() }
       catch (e) { sec.error = secretError(e); sec.busy = false }
     }
-    const laterSecret = () => { if (sec.cur) secDismissed.add(sec.cur.id); history.back() }
+    const laterSecret = laterOf(sec, secDismissed)
     watch(() => nav.sheet, s => { if (s !== 'secret' && sec.cur) secClose() })
     document.addEventListener('visibilitychange', () => { void reloginDrawer.tick(); void reloginDrawer.poll(); void checkSecrets() })
     setInterval(() => { void checkSecrets() }, SECRET_POLL_MS)
@@ -363,7 +366,7 @@ export function useOpsRequests({
       try { await mobileAskApi.permReqDecide(args); pqDismissed.add(cur.id); pqWaitResult(cur.id) }
       catch (e) { pq.error = pqError(e); pq.busy = false }
     }
-    const laterPermReq = () => { if (pq.cur) pqDismissed.add(pq.cur.id); history.back() }
+    const laterPermReq = laterOf(pq, pqDismissed)
     // #1445：照原本的選項顯示、危險提示（只從電腦端的代碼查表，不從本文推斷）、要小心的放行類按住一秒才算
     const permOpts = computed(() => pqOptionsView(pq.cur))
     const permRisk = computed(() => pqRiskView(pq.cur))
@@ -408,7 +411,7 @@ export function useOpsRequests({
       try { await mobileAskApi.termReqDecide(args); history.back() }
       catch (e) { tq.error = tqError(e); tq.busy = false }
     }
-    const laterTermReq = () => { if (tq.cur) tqDismissed.add(tq.cur.id); history.back() }
+    const laterTermReq = laterOf(tq, tqDismissed)
     watch(() => nav.sheet, s => { if (s !== 'termreq' && tq.cur) tqClose() })
     document.addEventListener('visibilitychange', () => { void checkTermReqs() })
     setInterval(() => { void checkTermReqs() }, TQ_POLL_MS)

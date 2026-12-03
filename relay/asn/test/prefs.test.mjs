@@ -124,7 +124,8 @@ test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同�
   assert.match(read('ui/parts/profile-panel.mjs'), /選擇圖片…/)
   assert.match(panel, /@pick-avatar="pickFile"/)
   assert.match(panel, /emit\('avatar-file', f\)/)
-  assert.match(js, /uploadAvatarFile\(file, avApi\)/)
+  assert.match(read('ui/lib/avatar-pick.mjs'), /uploadAvatarFile\(file, avApi\)/)   // 選檔後裁切上傳，電腦與手機共用（lib/avatar-pick.mjs）
+  assert.match(js, /useAvatarPick\(ref, /)
   assert.match(js, /removeAvatarUpload\(avApi\)/)
 })
 

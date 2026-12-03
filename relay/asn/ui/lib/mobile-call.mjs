@@ -11,7 +11,7 @@
 // 階段（phase）：starting 準備｜listening 聽你說｜sending 傳送中｜waiting 等回覆｜speaking 念出中
 // 收音規則：只有「聽你說」這一段才開辨識；傳送、等回覆、念出時都不收音（不會聽到自己，也不會一直嗶嗶響）；靜音時不收音。
 import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey } from './call-session.mjs'
-import { normalize } from './stt-text.mjs'
+import { namesJsonOf, normalize } from './stt-text.mjs'
 import { speakableText } from './tts-player.mjs'
 import { speechSegments } from './speech-split.mjs'
 import { engineKey } from './tabs.mjs'
@@ -77,11 +77,10 @@ export function createMobileCall({
   }
   const canListen = () => state.active && !!t0 && !state.muted && !closing && !speakingNow() && !guard && !sending && awaiting === 0 && !relistenTimer
 
-  const namesJson = () => { try { const v = hints(); return JSON.stringify(Array.isArray(v) ? v : []) } catch { return '[]' } }
   function listenIfDue() {
     if (listening || !canListen()) return
     listening = true
-    try { native.listen(namesJson()) } catch (e) { listening = false; log(`通話開始聽失敗：${e?.message}`) }
+    try { native.listen(namesJsonOf(hints)) } catch (e) { listening = false; log(`通話開始聽失敗：${e?.message}`) }
   }
   function stopListening() {
     if (!listening) return

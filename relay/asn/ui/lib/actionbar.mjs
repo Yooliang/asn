@@ -9,7 +9,7 @@ import { headCallView } from './head-call.mjs'
 import { isDisplayOnly } from './display-only.mjs'
 import { AsnDialog } from './dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, createModelSwitcher, modelSwitchBlock } from './model-switch.mjs'
+import { confirmText, copyManualCommand, createModelSwitcher, modelSwitchBlock } from './model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from './subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from './tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from './partner-launch-ui.mjs'
@@ -266,6 +266,34 @@ export function consoleButtonView(visible) {
  * 不能用時反灰（aria-disabled），原因放提示；點了不打開。
  */
 const MANAGE_TIP = '詳情、改名、邀請別人加入等管理動作'
+
+/**
+ * 三顆彈出選單鈕（管理／更多／離線名單）共用的開關、定位、點外面與 Esc 收起（setup 裡呼叫）。
+ * anchorOf：按鈕的外框 → 選單要貼的座標；blocked：回 true 時按了不打開；canPick：項目能不能送出；focusBack：Esc 收起後把焦點還給按鈕。
+ */
+function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.ok !== false, focusBack = false }) {
+  const { ref, reactive, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
+  const open = ref(false)
+  const btn = ref(null), pop = ref(null)
+  const pos = reactive({ x: 0, y: 0, ready: false })
+  async function place() {
+    await nextTick()
+    if (!btn.value || !pop.value) return
+    const p = placeMenu(anchorOf(btn.value.getBoundingClientRect()), { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, { w: window.innerWidth, h: window.innerHeight })
+    Object.assign(pos, { x: p.x, y: p.y, ready: true })
+  }
+  function toggle() { if (blocked()) return; open.value = !open.value; pos.ready = false; if (open.value) void place() }
+  // 不能用的項目只是「看起來反灰」還不夠：點了不送出任何動作（選單也不收起，使用者可以接著讀說明）
+  function pick(it) { if (!canPick(it)) return; open.value = false; emit('pick', it.key) }
+  const onDoc = e => { if (open.value && !btn.value?.contains(e.target) && !pop.value?.contains(e.target)) open.value = false }
+  const onKey = e => { if (e.key === 'Escape' && open.value) { open.value = false; if (focusBack) btn.value?.focus() } }
+  onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onKey); window.addEventListener('resize', place) })
+  onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', place) })
+  return { open, btn, pop, pos, toggle, pick }
+}
+const BELOW_LEFT = r => ({ x: r.left, y: r.bottom + 2 })     // 大按鈕：貼在按鈕左下
+const BELOW_RIGHT = r => ({ x: r.right, y: r.bottom + 4 })   // 圓鈕：貼在按鈕右下
+
 export const OpsMenuButton = {
   name: 'OpsMenuButton',
   props: {
@@ -274,24 +302,8 @@ export const OpsMenuButton = {
   },
   emits: ['pick'],
   setup(props, { emit }) {
-    const { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
-    const open = ref(false)
-    const btn = ref(null), pop = ref(null)
-    const pos = reactive({ x: 0, y: 0, ready: false })
-    async function place() {
-      await nextTick()
-      if (!btn.value || !pop.value) return
-      const r = btn.value.getBoundingClientRect(), w = pop.value.offsetWidth, h = pop.value.offsetHeight
-      const p = placeMenu({ x: r.left, y: r.bottom + 2 }, { w, h }, { w: window.innerWidth, h: window.innerHeight })
-      Object.assign(pos, { x: p.x, y: p.y, ready: true })
-    }
-    function toggle() { if (props.disabled) return; open.value = !open.value; pos.ready = false; if (open.value) void place() }
-    // 不能用的項目只是「看起來反灰」還不夠：點了不送出任何動作（選單也不收起，使用者可以接著讀說明）
-    function pick(it) { if (it.ok === false) return; open.value = false; emit('pick', it.key) }
-    const onDoc = e => { if (open.value && !btn.value?.contains(e.target) && !pop.value?.contains(e.target)) open.value = false }
-    const onKey = e => { if (e.key === 'Escape') open.value = false }
-    onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onKey); window.addEventListener('resize', place) })
-    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', place) })
+    const { computed } = globalThis.Vue
+    const { open, btn, pop, pos, toggle, pick } = usePopover({ emit, anchorOf: BELOW_LEFT, blocked: () => props.disabled })
     const view = computed(() => sharedWhy(props.items))
     return { open, btn, pop, pos, toggle, pick, view }
   },
@@ -318,23 +330,8 @@ export const MoreMenuButton = {
   props: { items: { type: Array, default: () => [] }, label: { type: String, default: '更多' } },
   emits: ['pick'],
   setup(props, { emit }) {
-    const { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
-    const open = ref(false)
-    const btn = ref(null), pop = ref(null)
-    const pos = reactive({ x: 0, y: 0, ready: false })
-    async function place() {
-      await nextTick()
-      if (!btn.value || !pop.value) return
-      const r = btn.value.getBoundingClientRect()
-      const p = placeMenu({ x: r.right, y: r.bottom + 4 }, { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, { w: window.innerWidth, h: window.innerHeight })
-      Object.assign(pos, { x: p.x, y: p.y, ready: true })
-    }
-    function toggle() { open.value = !open.value; pos.ready = false; if (open.value) void place() }
-    function pick(it) { if (it.ok === false) return; open.value = false; emit('pick', it.key) }
-    const onDoc = e => { if (open.value && !btn.value?.contains(e.target) && !pop.value?.contains(e.target)) open.value = false }
-    const onKey = e => { if (e.key === 'Escape') open.value = false }
-    onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onKey); window.addEventListener('resize', place) })
-    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', place) })
+    const { computed } = globalThis.Vue
+    const { open, btn, pop, pos, toggle, pick } = usePopover({ emit, anchorOf: BELOW_RIGHT })
     const view = computed(() => sharedWhy(props.items))
     return { open, btn, pop, pos, toggle, pick, view, iconOf: itemIcon, iconDanger: it => isDangerItem(it) }
   },
@@ -361,26 +358,11 @@ export const OfflineMenuButton = {
   props: { names: { type: Array, default: () => [] } },
   emits: ['pick'],
   setup(props, { emit }) {
-    const { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, watch } = globalThis.Vue
-    const open = ref(false)
-    const btn = ref(null), pop = ref(null)
-    const pos = reactive({ x: 0, y: 0, ready: false })
+    const { computed, watch } = globalThis.Vue
+    // 點名單裡的人（#1515）：先收起名單，再交給上層跳到跟他的一對一（不在夥伴名單的由上層說明）；沒有 key 的（不在名單）點了不送出
+    const { open, btn, pop, pos, toggle, pick } = usePopover({ emit, anchorOf: BELOW_RIGHT, canPick: it => Boolean(it?.key), focusBack: true })
     const view = computed(() => offlineView(props.names))
-    async function place() {
-      await nextTick()
-      if (!btn.value || !pop.value) return
-      const r = btn.value.getBoundingClientRect()
-      const p = placeMenu({ x: r.right, y: r.bottom + 4 }, { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, { w: window.innerWidth, h: window.innerHeight })
-      Object.assign(pos, { x: p.x, y: p.y, ready: true })
-    }
-    function toggle() { open.value = !open.value; pos.ready = false; if (open.value) void place() }
-    const onDoc = e => { if (open.value && !btn.value?.contains(e.target) && !pop.value?.contains(e.target)) open.value = false }
-    const onKey = e => { if (e.key === 'Escape' && open.value) { open.value = false; btn.value?.focus() } }
     watch(view, v => { if (!v) open.value = false })
-    onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onKey); window.addEventListener('resize', place) })
-    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', place) })
-    // 點名單裡的人（#1515）：先收起名單，再交給上層跳到跟他的一對一（不在夥伴名單的由上層說明）
-    function pick(it) { if (!it?.key) return; open.value = false; emit('pick', it.key) }
     return { open, btn, pop, pos, toggle, view, pick }
   },
   template: `
@@ -585,9 +567,7 @@ export const ActionBar = {
       if (r.ok) dlg.done = r.message
       else { dlg.error = r.message; dlg.manual = r.manual }
     }
-    async function copyManual() {
-      try { await navigator.clipboard.writeText(dlg.manual); dlg.copied = true } catch (e) { console.info('[ASN] 複製失敗', e.message) }
-    }
+    const copyManual = () => copyManualCommand(dlg)
     function startCall() { if (slot.value.call.ok) emit('call') }
     // 工作項目：打開時向本機查一次列表（狀態檔隨每輪結束更新，打開當下讀就夠）；反灰時點了什麼都不做
     async function loadTasks() {

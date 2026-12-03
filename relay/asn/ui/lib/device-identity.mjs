@@ -30,11 +30,18 @@ export const unnamedClue = ({ phone = false, node = '' } = {}) => {
 }
 
 const pad = n => String(n).padStart(2, '0')
-/** 「2026/11/05 14:32」（本機時區） */
-export const dateTimeText = ms => {
+/** 「2026/11/05」（本機時區）；沒有時間（0、不是數字）回空字串。「第一次連線」的日期（#1860）用 */
+export const dateText = ms => {
   if (!Number.isFinite(ms) || ms <= 0) return ''
   const d = new Date(ms)
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`
+}
+/** 「2026/11/05 14:32」（本機時區） */
+export const dateTimeText = ms => {
+  const day = dateText(ms)
+  if (!day) return ''
+  const d = new Date(ms)
+  return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 /**

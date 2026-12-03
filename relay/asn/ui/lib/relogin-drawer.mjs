@@ -1,7 +1,7 @@
 // 手機「重新登入」專屬抽屜（#2557）：狀態與流程。畫面在 parts/relogin-drawer.mjs。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri（後台指令由呼叫端傳進來）。
 // 電腦端沒有改：送的還是同一個重新登入要求（setup_remote_request，mode 'relogin'），登入網址還是隨「要密碼」請求送來（secret_remote），
 // 這裡只是把那兩條線接成一個四步的抽屜。授權碼只留在輸入欄與送出的參數，不存、不印。
-import { LOGIN_HOSTS, errorText, loginLinkHost, normalizeList, SECRET_MAX_BYTES, TEXT as SECRET_TEXT } from './secret-ask.mjs'
+import { LOGIN_HOSTS, countdownText, errorText, loginLinkHost, normalizeList, SECRET_MAX_BYTES, TEXT as SECRET_TEXT } from './secret-ask.mjs'
 import { setupErrorText, setupLeadOf, setupStateOf, setupStep } from './mobile-setup.mjs'
 import { displayDeviceName } from './device-known.mjs'
 
@@ -21,8 +21,8 @@ export const DRAWER_TEXT = Object.freeze({
   openLead: account => (account ? `用 ${account} 登入` : '開啟登入頁完成授權'),
   openPage: SECRET_TEXT.openLink,
   openFail: SECRET_TEXT.openFail,
-  meta: (host, fingerprint, left) => `${host} ・ ${SECRET_TEXT.fpLabel} ${fingerprint} ・ ${leftText(left)}`,
-  left: sec => leftText(sec),
+  meta: (host, fingerprint, left) => `${host} ・ ${SECRET_TEXT.fpLabel} ${fingerprint} ・ ${countdownText(left)}`,
+  left: sec => countdownText(sec),
   codeLabel: '貼上授權碼',
   codeHint: '登入頁最後給的那串字',
   codeEmpty: '請先貼上授權碼',
@@ -48,11 +48,6 @@ export const DRAWER_TEXT = Object.freeze({
   done: '完成',
   redo: '重來',
 })
-
-function leftText(sec) {
-  const s = Math.max(0, Math.floor(sec))
-  return `剩 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
 
 /** 最下方固定三顆：取消／上一步／下一步，位置不動，用不到的變灰 */
 export function buttonsOf(s) {

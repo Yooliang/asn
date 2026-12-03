@@ -15,6 +15,12 @@ export function loadGuideHidden(storage) {
 export function saveGuideHidden(hidden, storage) {
   if (hidden) setLocal(GUIDE_HIDDEN_KEY, '1', storage); else removeLocal(GUIDE_HIDDEN_KEY, storage)   // 存不進去（私密模式等）就當沒記
 }
+/** 「先不用」的畫面狀態（電腦版、手機版共用）：ref 由呼叫端傳 Vue 的 ref；回 guideHidden（要不要藏起來）與 setGuideHidden（改了就記在本機）。 */
+export function useGuideHidden(ref) {
+  const guideHidden = ref(loadGuideHidden())
+  const setGuideHidden = v => { guideHidden.value = v === true; saveGuideHidden(guideHidden.value) }
+  return { guideHidden, setGuideHidden }
+}
 
 /**
  * 同一時間只跑一份：正在跑時再呼叫，回同一個 promise（不重跑第二份）；跑完才可以再開下一份。
