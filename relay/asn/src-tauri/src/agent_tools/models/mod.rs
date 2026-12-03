@@ -417,10 +417,9 @@ pub fn agy_env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
     crate::bridge::engines::acp_clean_env(&utf8_vars(vars), &[])
 }
 
-/// Grok 的子程序環境：與工作者原生通道（ACP）相同的白名單（`acp_clean_env`；登入狀態讀的是家目錄底下 grok 自己的檔，不靠環境變數）
-pub fn grok_env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
-    crate::bridge::engines::acp_clean_env(&utf8_vars(vars), &[])
-}
+/// Grok 的子程序環境：與 agy、工作者原生通道（ACP）是同一份白名單，所以就是 [`agy_env_from`]
+/// （登入狀態讀的是家目錄底下 grok 自己的檔，不靠環境變數）；兩家的規則哪天不同，把這行換成自己的函式即可
+pub use self::agy_env_from as grok_env_from;
 
 /// Codex 的子程序環境：與其他 Codex 子程序相同（`codex_child_env`：繼承整份，黑名單擋金鑰與視窗識別，保留 CODEX_HOME）
 pub fn codex_env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
