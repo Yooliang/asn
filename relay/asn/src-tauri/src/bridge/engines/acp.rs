@@ -2,6 +2,7 @@
 //! 名單上以工作者名出現（roster 的 engine 欄位＝設定的 roster_engine，例如 gemini）；收到信就送一輪、把回覆寄回。
 //! 對應 engines/acp.mjs 與 acp-driver-acp.mjs。兩種驅動：`acp`（標準 ACP，Gemini CLI 的 --experimental-acp 等）在這個檔案，
 //! `agy-stream`（Antigravity CLI 原生 stream-json）在 acp_agy.rs。
+mod roster;
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
@@ -314,12 +315,33 @@ pub struct AcpEngine {
     queue_env: Mutex<Arc<dyn super::partner_queue::QueueEnv>>,
     /// 同一時間只有一輪在消化請求
     queue_busy: Mutex<()>,
+    /// 開機時沒讀到的名冊（被占用等）：之後每輪輪詢再讀一次，讀到了才建回裡面的工作者
+    roster_retry: Mutex<RosterRetry>,
 }
+
+/// 哪份名冊開機時沒讀到、還要再試
+#[derive(Default)]
+struct RosterRetry {
+    partners: bool,
+    adopted: bool,
+}
+
+/// 名冊一筆：開新夥伴名冊是 (名字, profile, cwd, 固定編號鍵)，接手名冊是 (名字, 對話編號, cwd, 固定編號鍵)
+type RosterRow = (String, String, String, String);
 
 impl AcpEngine {
     pub fn new(ctx: EngineCtx, make_driver: Option<MakeDriver>) -> AcpEngine {
         let env: Arc<dyn super::partner_queue::QueueEnv> = Arc::new(super::partner_queue::SystemQueueEnv { data_dir: ctx.data_dir.clone() });
-        AcpEngine { ctx, approvals: Approvals::new(), make_driver: make_driver.unwrap_or_else(default_make_driver), workers: Arc::new(Mutex::new(vec![])), store: Mutex::new(None), queue_env: Mutex::new(env), queue_busy: Mutex::new(()) }
+        AcpEngine {
+            ctx,
+            approvals: Approvals::new(),
+            make_driver: make_driver.unwrap_or_else(default_make_driver),
+            workers: Arc::new(Mutex::new(vec![])),
+            store: Mutex::new(None),
+            queue_env: Mutex::new(env),
+            queue_busy: Mutex::new(()),
+            roster_retry: Mutex::new(RosterRetry::default()),
+        }
     }
 
     /// 測試用：換掉消化請求時的本機環境
@@ -452,10 +474,8 @@ impl AcpEngine {
 pub const ADOPTED_FILE: &str = "acp-adopted.json";
 
 /// 手寫設定與兩份名冊裡，被兩筆以上用到的固定編號鍵（#2479；多半是手抄的）
-fn shared_keys(work_dir: &std::path::Path, config: &[WorkerCfg]) -> std::collections::HashSet<WorkerKey> {
-    let partners = super::partner_queue::read_partners(&work_dir.join(super::partner_queue::PARTNERS_FILE)).into_iter().map(|p| p.3);
-    let adopted = super::acp_admin::read_adopted(&work_dir.join(ADOPTED_FILE)).into_iter().map(|a| a.3);
-    let ids = config.iter().map(|c| c.worker_id.clone()).chain(partners).chain(adopted);
+fn shared_keys(config: &[WorkerCfg], partners: &[RosterRow], adopted: &[RosterRow]) -> std::collections::HashSet<WorkerKey> {
+    let ids = config.iter().map(|c| c.worker_id.clone()).chain(partners.iter().map(|p| p.3.clone())).chain(adopted.iter().map(|a| a.3.clone()));
     let mut seen = std::collections::HashSet::new();
     ids.filter_map(|id| WorkerKey::new(&id)).filter(|k| !seen.insert(k.clone())).collect()
 }
@@ -505,8 +525,15 @@ impl Engine for AcpEngine {
         let store = Store::open(self.ctx.work_dir.join(SESSIONS_FILE), self.ctx.log.clone());
         *self.store.lock().unwrap() = Some(store.clone());
         let conf = load_workers_config(&self.ctx.agents_file, &self.ctx.work_dir);
+        // 兩份名冊只在這裡讀一次（下面建回夥伴也用這一份）。讀不到的那份不能當成「沒有人」：記一行 log、之後每輪輪詢再試
+        let (partners, adopted) = self.read_rosters();
+        for e in [&partners, &adopted].into_iter().filter_map(|r| r.as_ref().err()) {
+            self.ctx.log(format!("acp: {e}，先不建回這份名冊裡的工作者，之後每輪會再試"));
+        }
+        let (partners, adopted) = (partners.ok(), adopted.ok());
+        *self.roster_retry.lock().unwrap() = RosterRetry { partners: partners.is_none(), adopted: adopted.is_none() };
         // 三個來源裡同一個固定編號鍵出現兩次以上的，帳本不接回也不記（建工作者之前就要給）
-        store.set_shared(shared_keys(&self.ctx.work_dir, &conf.workers));
+        store.set_shared(shared_keys(&conf.workers, partners.as_deref().unwrap_or_default(), adopted.as_deref().unwrap_or_default()));
         for e in &conf.errors {
             self.ctx.log(format!("acp: 設定有問題，已跳過：{e}"));
         }
@@ -518,7 +545,7 @@ impl Engine for AcpEngine {
         }
         // #2479：缺固定編號鍵的不載入（三個來源都一樣，載入時檔案一個字都不改）；主畫面的提示由 keyless() 給
         let keyed: Vec<WorkerCfg> = conf.workers.into_iter().filter(|c| !c.worker_id.is_empty()).collect();
-        let mut base_grok = keyed.iter().find(|c| c.roster_engine == "grok" && c.protocol == "acp").cloned();
+        let base_grok = keyed.iter().find(|c| c.roster_engine == "grok" && c.protocol == "acp").cloned();
         for cfg in keyed {
             if let Err(e) = std::fs::create_dir_all(&cfg.cwd) {
                 self.ctx.log(format!("acp: {} 的工作資料夾建不起來（{}）：{e}", cfg.name, cfg.cwd.display()));
@@ -540,56 +567,11 @@ impl Engine for AcpEngine {
             w.start();
             self.ctx.log(line);
         }
-        // 開新夥伴開出過的背景工作者：重啟後依 profile 重建（重驗授權與指令；現在不成立的留在名冊裡、記 log、不啟動）
-        // 名冊後面的是後來開的：倒著建，兩位同名時後開的那一位拿到名字
-        let from = self.workers.lock().unwrap().len();
-        for (name, profile, cwd, worker_id) in super::partner_queue::read_partners(&self.ctx.work_dir.join(super::partner_queue::PARTNERS_FILE)).into_iter().rev() {
-            if worker_id.is_empty() {
-                continue;
-            }
-            let req = super::partner_queue::Req { profile, name: name.clone(), cwd, model: None };
-            let env = self.queue_env.lock().unwrap().clone();
-            // 固定編號鍵沿用名冊裡記的
-            if let Err(e) = super::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| self.add_partner(WorkerCfg { worker_id, ..cfg }, false)) {
-                self.ctx.log(format!("acp: 重啟後沒能建回背景工作者「{name}」：{e}"));
-            }
+        if let Some(rows) = partners {
+            self.restore_partners(rows);
         }
-        self.back_to_file_order(from);
-        // 沒有 agents.json 的 Grok 設定時，開新夥伴開出的 grok 工作者就是接手的底
-        if base_grok.is_none() {
-            base_grok = self.workers.lock().unwrap().iter().map(|s| s.handle.cfg().clone()).find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
-        }
-        // 接手過的專屬工作者（使用者在終端機開的 grok 的對話）：重啟後建回來，對話編號已在帳本裡。同樣倒著建（後接手的拿到名字）
-        {
-            let from = self.workers.lock().unwrap().len();
-            for (name, sid, cwd, worker_id) in super::acp_admin::read_adopted(&self.ctx.work_dir.join(ADOPTED_FILE)).into_iter().rev() {
-                if worker_id.is_empty() || holding(&self.workers.lock().unwrap(), &name).is_some() {
-                    continue;
-                }
-                // 沒有現成的 Grok 工作者就用「開新夥伴」的 grok 啟動設定做底（和接手時同一條路）；建不起來就記 log 跳過，名冊留著
-                let base = match &base_grok {
-                    Some(b) => b.clone(),
-                    None => {
-                        let req = super::partner_queue::Req { profile: "grok".into(), name: name.clone(), cwd: cwd.clone(), model: None };
-                        let env = self.queue_env.lock().unwrap().clone();
-                        match super::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir) {
-                            Ok(c) => c,
-                            Err(e) => {
-                                self.ctx.log(format!("acp: 重啟後沒能建回接手的專屬工作者「{name}」：{e}"));
-                                continue;
-                            }
-                        }
-                    }
-                };
-                // 重啟建回來的不是新夥伴：固定編號鍵換回名冊裡記的；要在記帳本之前
-                let cfg = Arc::new(WorkerCfg { worker_id, ..super::grok_adopt::adopted_cfg(&base, &name, &cwd) });
-                store.set(&cfg, &sid);
-                let w = self.make_worker(cfg, store.clone());
-                self.workers.lock().unwrap().extend(Slot::of(w.clone()));
-                w.start();
-                self.ctx.log(format!("acp: 接手的專屬工作者 {name} 啟動（載入原本的對話）"));
-            }
-            self.back_to_file_order(from);
+        if let Some(rows) = adopted {
+            self.restore_adopted(&store, rows, base_grok);
         }
         // 固定編號鍵撞值（#2479；多半是手抄設定）：哪一份都不改寫，只記一行
         let (mut seen, mut shared) = (std::collections::HashSet::new(), std::collections::HashSet::new());
@@ -609,6 +591,7 @@ impl Engine for AcpEngine {
     }
 
     fn poll(&self) {
+        self.retry_rosters();
         self.consume_queue();
     }
 

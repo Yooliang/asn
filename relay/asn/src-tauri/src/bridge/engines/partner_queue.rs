@@ -142,11 +142,16 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
     Ok(cfg)
 }
 
-/// 已開出的背景工作者名冊：[(名字, profile, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補
-pub fn read_partners(file: &Path) -> Vec<(String, String, String, String)> {
-    let Ok(t) = std::fs::read_to_string(file) else { return vec![] };
-    let Ok(v) = serde_json::from_str::<Value>(&t) else { return vec![] };
-    v.get("partners")
+/// 已開出的背景工作者名冊：[(名字, profile, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
+/// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
+pub fn try_read_partners(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
+    let t = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(format!("「開新夥伴」名冊讀不到：{e}")),
+    };
+    let v: Value = serde_json::from_str(&t).map_err(|e| format!("「開新夥伴」名冊讀不懂：{e}"))?;
+    Ok(v.get("partners")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -154,7 +159,13 @@ pub fn read_partners(file: &Path) -> Vec<(String, String, String, String)> {
             let g = |k: &str| e.get(k).and_then(Value::as_str).map(String::from).filter(|s| !s.is_empty());
             Some((g("name")?, g("profile")?, g("cwd")?, g("worker_id").unwrap_or_default()))
         })
-        .collect()
+        .collect())
+}
+
+/// 同 [`try_read_partners`]，讀不到就當空。只給沒有地方記 log 的呼叫端（每輪重算的提示清單、測試）用；
+/// 開機建回與移除、改名都要用 [`try_read_partners`]，讀不到要講出來
+pub fn read_partners(file: &Path) -> Vec<(String, String, String, String)> {
+    try_read_partners(file).unwrap_or_default()
 }
 
 /// 把一筆記進名冊（新開的夥伴，帶它自己的固定編號鍵）。讓位的舊筆：同一個固定編號鍵的（同一位）、`replaced` 那一位的
@@ -182,9 +193,14 @@ pub fn remember(file: &Path, name: &str, profile: &str, cwd: &str, worker_id: &s
     crate::settings::atomic::write(file, json!({ "version": 1, "partners": arr }).to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))
 }
 
-/// 從名冊刪掉 `key` 那一位（遠端管理「移除」）。其餘各筆原樣保留（含建立時間）；名冊裡本來就沒有＝成功
+/// 從名冊刪掉 `key` 那一位（遠端管理「移除」）。其餘各筆原樣保留（含建立時間）；名冊裡本來就沒有、或根本沒有名冊檔＝成功；
+/// 檔在但讀不到（被占用、權限）或讀不懂＝回錯，不能當成已經刪掉
 pub fn forget(file: &Path, key: &WorkerKey) -> Result<(), String> {
-    let Ok(t) = std::fs::read_to_string(file) else { return Ok(()) };
+    let t = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("名冊讀不到：{e}")),
+    };
     let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
     let Some(arr) = v.get_mut("partners").and_then(Value::as_array_mut) else { return Ok(()) };
     let before = arr.len();
@@ -291,6 +307,8 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
+
+    mod roster_read;
 
     struct FakeEnv {
         allow: PathBuf,
