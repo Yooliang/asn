@@ -9,8 +9,9 @@ import { createRosterFailWatch } from './roster-fail-bar.mjs'
 export const PARTNER_SYNC_TEXT = '這台的夥伴資料暫時同步不上，其他設備看到的夥伴可能不是最新的。ASN 會繼續自動重試，也可以現在按「重試」。'
 export const PARTNER_SYNC_ACTION = '重試'
 export const PARTNER_SYNC_ACTION_BUSY = '重試中…'
-/** 另一種文案（#2479）：夥伴資料檔一直讀不成，收信暫停；ASN 每輪自己會再讀，沒有「重試」可按 */
+/** 另一種文案（#2479）：夥伴資料檔一直讀不成，收信暫停；沒有「重試」可按，按鈕改成開記錄資料夾（回報時要附記錄；#2425 守門：warn 一定要附動作） */
 export const PARTNER_DIRECTORY_TEXT = '夥伴資料檔讀不到（或是新版寫的），收信暫停了。請重開 ASN；還是不行請回報。'
+export const PARTNER_DIRECTORY_ACTION = '開啟記錄資料夾'
 
 /** 橋狀態裡的兩個欄位名 */
 export const PARTNER_SYNC_FAIL_KEY = 'partner_sync_fail'
@@ -44,9 +45,9 @@ export const PartnerSyncBar = {
     retrying: { type: Boolean, default: false },
     directory: { type: Boolean, default: false },
   },
-  emits: ['retry'],
+  emits: ['retry', 'open-log'],
   setup() {
-    return { PARTNER_SYNC_TEXT, PARTNER_SYNC_ACTION, PARTNER_SYNC_ACTION_BUSY, PARTNER_DIRECTORY_TEXT }
+    return { PARTNER_SYNC_TEXT, PARTNER_SYNC_ACTION, PARTNER_SYNC_ACTION_BUSY, PARTNER_DIRECTORY_TEXT, PARTNER_DIRECTORY_ACTION }
   },
-  template: `<asn-note v-if="directory" kind="warn" banner>{{ PARTNER_DIRECTORY_TEXT }}</asn-note><asn-note v-if="show" kind="warn" banner>{{ PARTNER_SYNC_TEXT }}<template #action><asn-button level="text" :disabled="retrying" @click="$emit('retry')">{{ retrying ? PARTNER_SYNC_ACTION_BUSY : PARTNER_SYNC_ACTION }}</asn-button></template></asn-note>`,
+  template: `<asn-note v-if="directory" kind="warn" banner>{{ PARTNER_DIRECTORY_TEXT }}<template #action><asn-button level="text" @click="$emit('open-log')">{{ PARTNER_DIRECTORY_ACTION }}</asn-button></template></asn-note><asn-note v-if="show" kind="warn" banner>{{ PARTNER_SYNC_TEXT }}<template #action><asn-button level="text" :disabled="retrying" @click="$emit('retry')">{{ retrying ? PARTNER_SYNC_ACTION_BUSY : PARTNER_SYNC_ACTION }}</asn-button></template></asn-note>`,
 }

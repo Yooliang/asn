@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PartnerSyncBar, PARTNER_DIRECTORY_TEXT, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../ui/lib/partner-sync-bar.mjs'
+import { PartnerSyncBar, PARTNER_DIRECTORY_ACTION, PARTNER_DIRECTORY_TEXT, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../ui/lib/partner-sync-bar.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
@@ -58,7 +58,9 @@ test('舊版橋的狀態沒有這個欄位：不出現', async () => {
 
 test('用既有橫幅元件 AsnNote 的 warn 橫幅版加一種文案；文案是使用者的話：講現象、影響、怎麼辦，不含檔名與代號', () => {
   const t = PartnerSyncBar.template
-  assert.match(t, /<asn-note v-if="directory" kind="warn" banner>\{\{ PARTNER_DIRECTORY_TEXT \}\}<\/asn-note>/)
+  // #2425 守門：warn 一定要附動作；沒有「重試」可按，動作是開記錄資料夾（回報時要附記錄）
+  assert.match(t, /<asn-note v-if="directory" kind="warn" banner>\{\{ PARTNER_DIRECTORY_TEXT \}\}<template #action><asn-button level="text" @click="\$emit\('open-log'\)">\{\{ PARTNER_DIRECTORY_ACTION \}\}<\/asn-button><\/template><\/asn-note>/)
+  assert.equal(PARTNER_DIRECTORY_ACTION, '開啟記錄資料夾')
   assert.match(t, /<asn-note v-if="show" kind="warn" banner>/, '原本那一條還在')
   assert.notEqual(PARTNER_DIRECTORY_TEXT, PARTNER_SYNC_TEXT)
   assert.match(PARTNER_DIRECTORY_TEXT, /收信暫停/)
