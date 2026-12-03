@@ -179,7 +179,7 @@ test('守門：手機三個指令、電腦取消指令都有註冊；畫面接�
   const lib = srcModule('lib.rs')
   for (const c of ['android::android_fp_show_request', 'android::android_fp_show_status', 'android::android_fp_show_end', 'fp_show::fp_show_cancel']) assert.ok(lib.includes(c), `${c} 要註冊`)
   const android = read('../src-tauri/src/android.rs')
-  for (const a of ['fp_show_request', 'fp_show_status', 'fp_show_end']) assert.match(android, new RegExp(`r\\.api_signed\\("${a}"`), `${a} 要帶本人簽章`)
+  for (const a of ['fp_show_request', 'fp_show_status', 'fp_show_end']) assert.match(android, new RegExp(`api_signed_by_owner\\(&app, &auth, "尚未登入，不能核對指紋", "${a}"`), `${a} 要帶本人簽章`)
   const tauri = read('../ui/lib/tauri.mjs')
   for (const c of ['android_fp_show_request', 'android_fp_show_status', 'android_fp_show_end', 'fp_show_cancel']) assert.ok(tauri.includes(`'${c}'`), c)
   const m = jsSource('ui/m.js')

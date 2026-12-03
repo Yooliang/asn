@@ -94,7 +94,7 @@ test('守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與�
   assert.match(html, /:disabled="tq\.busy \|\| \(tq\.cur\.kind === 'answer' && tq\.choice === null\)" @click="decideTermReq\('approve'\)"/, '代答沒選項時確認鈕停用')
   assert.match(rs, /android::android_term_req_list/); assert.match(rs, /android::android_term_req_decide/)
   assert.ok(!/^\s*(term_req_|android_term_req)/m.test(rs.slice(0, rs.indexOf('android::relay_attachment_save'))), '電腦版清單不放手機專用指令')
-  assert.match(and, /let Some\(t\) = token\.as_deref\(\)\.filter\(\|t\| !t\.is_empty\(\)\) else \{ return Err\("尚未登入，不能確認終端請求"/, '沒簽章憑證不打後台')
+  assert.match(and, /let Some\(t\) = token\.as_deref\(\)\.filter\(\|t\| !t\.is_empty\(\)\) else \{ return Err\(need_login\.into\(\)\) \};\n    r\.api_signed\(action, body, Some\(t\)\)/, '沒簽章憑證不打後台、有憑證才帶著它打'); assert.match(and, /api_signed_by_owner\(&app, &auth, "尚未登入，不能確認終端請求", "term_req_list"/); assert.match(and, /api_signed_by_owner\(&app, &auth, "尚未登入，不能確認終端請求", "term_req_decide"/)
   assert.match(and, /build_term_decide_body\(&id, &decision, choice_n, &hash\)\?/, '決定前先檢查欄位')
   assert.ok(TEXT.note.includes('不等於授權這個資料夾'))
 })
