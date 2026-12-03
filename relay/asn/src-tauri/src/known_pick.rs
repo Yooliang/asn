@@ -238,9 +238,7 @@ pub fn take_passed(id: &str) -> Option<(String, String)> {
     STORE.lock().unwrap_or_else(|e| e.into_inner()).take_passed(id, crate::boottime::now_boot())
 }
 
-pub fn drop_node(node: &str) {
-    STORE.lock().unwrap_or_else(|e| e.into_inner()).drop_node(node)
-}
+drop_node_fn!(STORE);
 
 #[cfg(test)]
 mod tests {

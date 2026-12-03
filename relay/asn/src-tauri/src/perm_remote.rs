@@ -6,7 +6,6 @@
 //! 夥伴畫面原本不離開電腦，這裡是唯一的例外：只有權限框和選項框的文字與選項，只有 Claude 夥伴，只有這一個入口。
 //! `term_remote` 拒絕夥伴視窗的規則不動。內容經後台、只給本人，沒有端對端加密（擁有者定，設備金鑰放 0.2.7）。
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 和後台 migration 的 expires_at 相同：到了就當這筆結束，框還在就重發
 const REQ_TTL_MS: u64 = 600_000;
@@ -23,12 +22,8 @@ const ABSENT_GRACE: u32 = 3;
 /// 同一扇視窗出現新的內容，要連續幾輪都是同一個才算換了一個框：換題的過渡畫面每輪都在變，湊不滿（#921）
 const SWITCH_STABLE: u32 = 2;
 
-/// 使用者關掉了「權限框傳到手機」（存在 bridge.json 的 perm_phone_off）
-static USER_OFF: AtomicBool = AtomicBool::new(false);
-
-pub fn set_user_off(off: bool) {
-    USER_OFF.store(off, Ordering::SeqCst);
-}
+// 使用者關掉了「權限框傳到手機」（存在 bridge.json 的 perm_phone_off）
+user_off_switch!();
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -150,7 +145,7 @@ mod live {
 
     /// 現在要傳到手機的權限框。開關關著、讀不到都算沒有，已發的那筆會被撤回
     async fn current_offers(terms: &Arc<LiveTerms>) -> Vec<PhoneOffer> {
-        if USER_OFF.load(Ordering::SeqCst) {
+        if user_off() {
             return Vec::new();
         }
         let names: Vec<String> = term::partner_notices().into_iter().filter(|n| crate::launch::claude_screen::goes_to_phone(n.code)).map(|n| n.name).collect();

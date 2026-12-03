@@ -7,7 +7,7 @@
 use crate::auth::{AuthState, ERR_LOGIN_EXPIRED, ERR_NOT_SIGNED_IN};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// 登入被清掉時發給畫面的事件（電腦與手機同一個名字；ui/lib/relogin-bar.mjs 也用這個字串）
@@ -135,13 +135,10 @@ pub fn report_fail_to(dir: &Path, memo: &FailMemo, f: SigningFail, now_ms: i64) 
     true
 }
 
-static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
 static MEMO: FailMemo = Mutex::new(None);
 
-/// 啟動時設一次：記錄放的資料夾（和 ui.log 同一處）
-pub fn set_log_dir(dir: &Path) {
-    let _ = LOG_DIR.set(dir.to_path_buf());
-}
+// 啟動時設一次：記錄放的資料夾（和 ui.log 同一處）
+log_dir_cell!();
 
 /// `signing_token` 失敗時呼叫：寫一行記錄，不影響呼叫端
 pub fn report_fail(f: SigningFail) {

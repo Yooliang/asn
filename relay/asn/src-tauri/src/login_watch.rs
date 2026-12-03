@@ -519,11 +519,8 @@ pub fn tick_real(now_ms: i64, ctx: &NoticeCtx, notifier: &dyn OwnerNotifier) -> 
     failed
 }
 
-/// 機器資料夾（ui.log 所在）；啟動時設定一次，沒設就只寫 stderr
-static LOG_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-pub fn set_log_dir(dir: &std::path::Path) {
-    let _ = LOG_DIR.set(dir.to_path_buf());
-}
+// 機器資料夾（ui.log 所在）；啟動時設定一次，沒設就只寫 stderr
+log_dir_cell!();
 /// 記一行到 ui.log（沒設資料夾就只寫 stderr）
 fn ui_note(line: &str, now_ms: i64) {
     match LOG_DIR.get() {

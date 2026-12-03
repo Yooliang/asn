@@ -2,18 +2,10 @@
 //! Windows 預設開（ASN_SCREEN_WATCH=0 或設定頁關掉），其他平台要 =1。讀畫面本身有開銷，所以有三道限制：每分鐘總量上限、讀失敗就退避、空記憶體低就整個暫停。
 #![cfg_attr(not(test), allow(dead_code))]
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const ENV_SCREEN_WATCH: &str = "ASN_SCREEN_WATCH";
-/// 使用者在設定頁關掉了（存在 bridge.json 的 screen_watch_off；啟動時和改設定時更新）
-static USER_OFF: AtomicBool = AtomicBool::new(false);
-
-pub fn set_user_off(off: bool) {
-    USER_OFF.store(off, Ordering::SeqCst);
-}
-pub fn user_off() -> bool {
-    USER_OFF.load(Ordering::SeqCst)
-}
+// 使用者在設定頁關掉了（存在 bridge.json 的 screen_watch_off；啟動時和改設定時更新）
+user_off_switch!();
 
 /// 環境變數怎麼算開（和 win_term 的開關同一套）：Windows 預設開，`0` 才關，其他值都算開；
 /// 其他平台要明講 `1`（讀畫面要 WezTerm 窗格，自帶終端目前只打包 Windows）

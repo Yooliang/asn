@@ -9,6 +9,9 @@
 // 要放在所有模組之前，後面的模組才看得到這兩個巨集
 #[macro_use]
 mod elog;
+// 模組私有的全域格子＋設定函式的巨集（log_dir_cell!／user_off_switch!／drop_node_fn!）：同樣要放在用到它們的模組之前
+#[macro_use]
+mod cell_macros;
 mod settings;
 // ---- 手機與電腦都有的模組 ----
 #[cfg(feature = "gui")]
