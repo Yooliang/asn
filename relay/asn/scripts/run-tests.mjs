@@ -7,7 +7,6 @@ import { root } from './root.mjs'
 import { webkitEnv } from './webkit-env.mjs'
 
 // 測試依「測什麼」放在 test/{ui,rust,tools,logic}/，所以要往子資料夾找；下面這幾個資料夾放的是共用小函式、固定樣本、基準檔、規則表，不是測試
-// （text-rules/text-rules.test.mjs 是一行註解的廢檔，node --test 會把它算成 1 個案例，所以整個 text-rules/ 不掃；廢檔刪掉之後這行不必動）。
 // 排序仍照檔名（不含資料夾），和搬進子資料夾之前的執行順序一致
 const NON_TEST_DIRS = new Set(['fixtures', 'helpers', 'golden', 'name-key-baseline', 'text-rules'])
 function findTests(dir, rel) {
