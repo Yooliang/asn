@@ -1862,24 +1862,30 @@ impl Core {
         format!("{text}\n{}", self.corr.path_line(partner))
     }
 
+    /// 只有收件名時：名字對到名單上的哪一位就是哪一位（同名取排前面的）
     fn deliver(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let r = self.deliver_raw(id, to, text);
-        if let (true, Some(id)) = (r.is_ok(), self.partner_at(to)) {
-            self.active.insert(id, self.now);
+        let at = self.partner_at(to);
+        self.deliver_at(id, at.as_ref(), to, text)
+    }
+
+    /// 已經知道收件是名單上的哪一位（收信路徑從信上的代號或名單認到的）：交付就照這一位，不再拿名字找人
+    fn deliver_at(&mut self, id: &str, at: Option<&PartnerId>, to: &str, text: &str) -> Result<(), String> {
+        let r = self.deliver_raw(id, at, to, text);
+        if let (true, Some(p)) = (r.is_ok(), at) {
+            self.active.insert(p.clone(), self.now);
         }
         r
     }
 
-    fn deliver_raw(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let at = self.partner_at(to);
-        let eng = self.engine_of(at.as_ref());
+    fn deliver_raw(&mut self, id: &str, at: Option<&PartnerId>, to: &str, text: &str) -> Result<(), String> {
+        let eng = self.engine_of(at);
         if eng != "claude" {
             return match &self.engines {
                 Some(e) => e.deliver(&eng, id, to, text),
                 None => Err(format!("沒有載入「{eng}」引擎")),
             };
         }
-        if self.is_respond(at.as_ref()) {
+        if self.is_respond(at) {
             // worker 自己回答，不會回 SENT：不登記追蹤，交出去就算已轉交（各呼叫處接著呼叫 on_sent）
             // 這裡刻意不經 `raw_of`（#2498 前置條件 4）：自動回信的名字來自設定 `cfg.respond`，worker 自己扮那個視窗，
             // 不是任何一個真的視窗，所以不在對照表（表只由 `claude_roster` 的視窗算出，自動回信那一筆是名單算完才插進去的）；
@@ -2020,9 +2026,11 @@ impl Core {
     /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
     /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
     pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
-        // 收件人直接寫夥伴代號（寄信位址也收代號）：先換成那位現在的視窗名，後面送進視窗、查心跳都照視窗名
-        let by_id = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok());
-        if let Some(named) = by_id.and_then(|t| self.window(self.partner_at(t).as_ref())).map(|w| w.name.clone()) {
+        // 收件人直接寫夥伴代號（寄信位址也收代號）：認出的那位（要在名單上）一路留到送出；
+        // 問引擎、查心跳、查同名、交付都用這一位，不再拿名字回頭找（同名時名字會對到名單上排第一的那位）。
+        // 信上的收件字仍換成那位現在的視窗名，給送進視窗、通知、記錄用
+        let by_id: Option<PartnerId> = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok()).and_then(|t| self.partner_at(t));
+        if let Some(named) = self.window(by_id.as_ref()).map(|w| w.name.clone()) {
             m.to_agent = Some(named);
         }
         // #2498 3b-2：舊版 asn-cli 或別台的信寫的收件人可能是視窗現名（raw）；名單上找不到、但對得回某個視窗的 ASN 用的名字，就當成寄給它
@@ -2042,7 +2050,7 @@ impl Core {
                 return Some(to);
             }
             // 這個視窗自己在收信（recv 心跳 90 秒內且 pid 活著）：橋不轉、不 ack；心跳過期就照舊轉交（只有 Claude 視窗會自己收信）
-            let at = self.partner_at(&to);
+            let at = by_id.clone().or_else(|| self.partner_at(&to));
             if self.engine_of(at.as_ref()) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
                 if self.self_handled.insert(m.id.clone().into()) {
                     self.log.line(&format!("id={} to={to} window receives by itself (recv heartbeat): bridge skips", m.id));
@@ -2093,9 +2101,18 @@ impl Core {
                 }
             },
         };
-        // 收件位址到這裡換一次代號，之後問視窗都拿它；同名時 matched 有好幾位
-        let matched = self.partners_at(None, &target);
-        let to = matched.first().cloned();
+        // 收件位址到這裡換一次代號，之後問視窗都拿它；同名時 matched 有好幾位。
+        // 寫代號寄來的：就是認出的那位（不在名單上就沒有這一位，照「找不到／先留著」處理），matched 只是同名的那幾位，給同名檢查數人頭
+        let mut matched = self.partners_at(None, &target);
+        let to = match &by_id {
+            Some(id) => {
+                if !matched.contains(id) {
+                    matched = vec![id.clone()];
+                }
+                Some(id.clone())
+            }
+            None => matched.first().cloned(),
+        };
         // 「寄回成功才 ack」的引擎（Aegis）：寄件人說不需回覆也照問、照回（和 Node 版一樣）；其他引擎維持原行為
         let always = { let eng = self.engine_of(to.as_ref()); self.engines.as_ref().is_some_and(|e| e.always_replies(&eng)) };
         let no_reply = (!wants_reply(m.expects_reply, &m.body) && !always) || m.is_system_notice();
@@ -2122,7 +2139,7 @@ impl Core {
             return None;
         };
         // 同名的 Claude 視窗有兩個以上（#584）：不交給收發員，跟寄件人講清楚，信留在信箱等剩一個時自動重送
-        if let Some(r) = self.dup_gate(&m, &matched, &target, &Origin::of(&p)).await {
+        if let Some(r) = self.dup_gate(&m, (&to, &matched), &target, &Origin::of(&p)).await {
             return r;
         }
         // 本人傳來的「/指令」：目標是有 ASN 外掛的 Claude 視窗就交給外掛執行（背景等它做完，不擋其他信）；
@@ -2199,7 +2216,7 @@ impl Core {
         let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
         let text = format!("{}\n{}{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") }, body);
         let text = self.with_path_line(text, Some(&to));
-        match self.deliver(&m.id, &target, &text) {
+        match self.deliver_at(&m.id, Some(&to), &target, &text) {
             Ok(_) => {
                 self.log.line(&format!("handed id={} from={}/{} to={target}", m.id, m.from_node, from_agent));
                 self.note_if_notice(&m.id, &m.body, m.is_system_notice());

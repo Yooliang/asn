@@ -8,10 +8,11 @@ impl Core {
         matched.iter().filter(|&id| self.engine_of(Some(id)) == "claude").count()
     }
 
-    /// 回 Some(結果)＝這封信在這裡處理完（handle_mail_raw 直接回傳它）；None＝照常往下轉交
-    pub(super) async fn dup_gate(&mut self, m: &Mail, matched: &[PartnerId], target: &str, o: &Origin) -> Option<Option<String>> {
+    /// 回 Some(結果)＝這封信在這裡處理完（handle_mail_raw 直接回傳它）；None＝照常往下轉交。
+    /// `at`＝（收件的那一位, 收件名對到的同名那幾位）：收件人寫代號時那一位就是信上寫的，不是名單排第一的
+    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), target: &str, o: &Origin) -> Option<Option<String>> {
         let po = self.partner_ops.clone()?;
-        let first = matched.first()?;
+        let (first, matched) = at;
         if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
             return None;
         }
