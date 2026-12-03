@@ -264,19 +264,7 @@ impl Record {
 
 /// 記錄檔：`<資料夾>\install.log`。超過上限就只留後半，寫不進去就算了（不影響安裝結果）
 pub fn write_record(dir: &Path, rec: &Record) {
-    const MAX: usize = 64 * 1024;
-    let _ = std::fs::create_dir_all(dir);
-    let p = dir.join("install.log");
-    let mut old = std::fs::read_to_string(&p).unwrap_or_default();
-    if old.len() > MAX {
-        let mut cut = old.len() - MAX / 2;
-        while !old.is_char_boundary(cut) {
-            cut += 1;
-        }
-        old = old[cut..].to_string();
-    }
-    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let _ = std::fs::write(&p, format!("{old}{at} {}\n", rec.line()));
+    crate::capped_log::append_line(dir, "install.log", &rec.line());
 }
 
 /// 驗證式安裝的核心：下載 `rel` → 驗 → 用 `args` 執行同一個檔 → 驗 `final_exe`。
