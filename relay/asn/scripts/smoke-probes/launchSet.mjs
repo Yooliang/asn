@@ -11,7 +11,7 @@
 //    status=fail 情境（後端查不到）全部寫「暫時查不到」、不出現「過期」；按「重新檢查」會用略過快取（force:true）再查一次
 // 5. 四區標題與順序（已安裝的工具／外掛與互通／安全限制／進階）、CLI 清單每列名稱與版本分欄（量得到不重疊）
 import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const LAUNCH_SET_TOOLS = {
   checked_at: '0',
@@ -197,7 +197,7 @@ export default {
     const o = {
       ai_cli_detect: LAUNCH_SET_TOOLS, ...(scenario.state.launchStatus === 'fail' ? {} : { ai_cli_status: scenario.state.launchStatus === 'out' ? LAUNCH_SET_STATUS_OUT : LAUNCH_SET_STATUS }), pi_setup_status: { pi: true, ext: true, installed: true, stale: false }, askpass_helper_info: { path: 'C:/asn/asn-askpass.exe', example: 'setx SSH_ASKPASS "C:/asn/asn-askpass.exe"' }, claude_mod_report: LAUNCH_SET_MODS[scenario.state.launchMod || 'installed'].report,
       launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: [CWD_A, CWD_B], recentCwd: [SUGGEST, SUGGEST2] },   // 舊程式寫的 maxPerHour:6 不算；生效值 3（例如 launcher.json 寫的）
-      store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(ME) } },
+      store_load: storeWithMe(t, ME),
     }
     if (k === 'ok') { o.launch_prefs_set = null; o.launch_cwd_browse = null; o.launch_cwd_remove = [] }   // 探測用 __smokeOverride 換成這次要的回應
     return o

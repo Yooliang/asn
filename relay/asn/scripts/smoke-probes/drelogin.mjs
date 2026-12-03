@@ -6,7 +6,7 @@
 //   healthy 別台登入正常：沒有這顆鈕
 // 全部用真的點擊（__smokeInput）。探測原始碼是字串，裡面不寫反斜線
 import { AT_JS, CALLS_JS, OK_END_JS, SLEEP_JS, TAP_120_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   const KIND = ${JSON.stringify(kind)};
@@ -96,7 +96,7 @@ export default {
     return {
       acct_roster: roster,
       relay_list: { members: MEMBERS },
-      store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(ME) } },
+      store_load: storeWithMe(t, ME),
       relay_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [] } }] },
       claude_accounts_list: [{ email: 'me@example.com', plan: 'max', current: true }],
       claude_login_failed: kind === 'local',

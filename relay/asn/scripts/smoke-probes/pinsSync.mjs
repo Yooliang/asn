@@ -5,6 +5,7 @@
 //   搜尋用真輸入：真點搜尋框、真打字（{ text }）、清空是全選後真按刪除鍵（{ key: 'Backspace' }）。
 // 電腦版（desk）：本機 asn-me.json 的 chatPins 釘了 demo，假後台已釘小工 → 開啟同步後，「對話」分頁兩個都排在最上面、都有圖釘徽章。
 import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { storeWithMe } from '../smoke-me.mjs'
 
 const SOURCE = () => `(async () => {
   try {
@@ -74,7 +75,7 @@ export default {
   table: (scenario, t) => (scenario.state?.pinsSync
     ? {
       relay_list: { members: MEMBERS },
-      store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(scenario.state.pinsSync === 'desk' ? DESK_LOCAL : LOCAL) } },
+      store_load: storeWithMe(t, scenario.state.pinsSync === 'desk' ? DESK_LOCAL : LOCAL),
       auth_chat_pins_get: { pins: REMOTE },
       auth_chat_pins_set: { pins: MERGED, stale: false, rate_limited: false },
     }

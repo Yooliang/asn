@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { deskMe, settingMe } from '../scripts/smoke-me.mjs'
+import { deskMe, settingMe, storeWithMe } from '../scripts/smoke-me.mjs'
 
 const scriptsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts')
 
@@ -30,11 +30,23 @@ test('settingMe：只開設定分頁、停在指定的類別', () => {
   assert.deepEqual(Object.keys(settingMe('look', { dpMode: 'left', bubble: 'none' })), ['winMode', 'dpMode', 'bubble', 'session'])
 })
 
-test('冒煙檔不再自己抄一份 session 物件（要用就 import smoke-me.mjs）', () => {
+test('storeWithMe：只換 me（JSON 字串）、其他鍵原樣保留，extra 的鍵放在 me 前面', () => {
+  const t = { store_load: { by: 'key', values: { chats: 'C', me: 'old' }, fallback: null } }
+  const r = storeWithMe(t, { navTab: 'me' }, { chats: 'NEW' })
+  assert.deepEqual(Object.keys(r), ['by', 'values', 'fallback'])
+  assert.deepEqual(Object.keys(r.values), ['chats', 'me'])
+  assert.equal(r.values.chats, 'NEW')
+  assert.equal(r.values.me, '{"navTab":"me"}')
+  assert.equal(t.store_load.values.me, 'old', '原本的表不能被改到')
+})
+
+test('冒煙檔不再自己抄一份 session 物件或 store_load 展開（要用就 import smoke-me.mjs）', () => {
   const files = [
     ...fs.readdirSync(scriptsDir).filter(f => /^smoke.*\.mjs$/.test(f)).map(f => path.join(scriptsDir, f)),
     ...fs.readdirSync(path.join(scriptsDir, 'smoke-probes')).filter(f => f.endsWith('.mjs')).map(f => path.join(scriptsDir, 'smoke-probes', f)),
   ].filter(f => path.basename(f) !== 'smoke-me.mjs')
-  const copies = files.filter(f => fs.readFileSync(f, 'utf8').includes('panelWindows: []')).map(f => path.relative(scriptsDir, f))
-  assert.deepEqual(copies, [], `這幾支又自己寫了 session 物件，請改用 smoke-me.mjs 的 deskMe／settingMe：${copies.join('、')}`)
+  for (const [needle, use] of [['panelWindows: []', 'deskMe／settingMe'], ['...t.store_load.values', 'storeWithMe']]) {
+    const copies = files.filter(f => fs.readFileSync(f, 'utf8').includes(needle)).map(f => path.relative(scriptsDir, f))
+    assert.deepEqual(copies, [], `這幾支又自己寫了一份，請改用 smoke-me.mjs 的 ${use}：${copies.join('、')}`)
+  }
 })

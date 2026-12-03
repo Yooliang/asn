@@ -8,7 +8,7 @@
 //   running 後端一直不回：原位寫「正在安裝／更新」、沒有鈕
 import { LAUNCH_SET_STATUS, LAUNCH_SET_TOOLS } from './launchSet.mjs'
 import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 const ME = settingMe('launch')
 const patch = (list, id, o) => list.map(t => (t.id === id ? { ...t, ...o } : t))
@@ -112,7 +112,7 @@ export default {
       ai_cli_detect: tools(k.mode), ai_cli_status: status(k.mode), pi_setup_status: { pi: true, ext: true, installed: true, stale: false },
       askpass_helper_info: { path: 'C:/asn/asn-askpass.exe', example: 'setx SSH_ASKPASS "C:/asn/asn-askpass.exe"' }, claude_mod_report: { state: 'installed', version: '1.2.3' },
       launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: ['D:\\work'], recentCwd: [] },
-      store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(ME) } },
+      store_load: storeWithMe(t, ME),
       ai_cli_install: { ok: true, message: 'fake', opened_login: false },
     }
     if (k.end === 'fail') { o.__fail = { ai_cli_install: 'boom ENOENT 0x80070005 HTTP 503 C:\\secret' } }

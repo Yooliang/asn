@@ -5,6 +5,7 @@
 //   list-rename-pin：電腦版對話分頁，乙排在最上面並有圖釘徽章
 // 做法：包一層假的 Tauri，旗標一翻 relay_list 就回新名字；名單重讀間隔調成 1.5 秒，不用等一分鐘。
 import { AT_JS, NAME_OF_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, SLEEP_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+import { storeWithMe } from '../smoke-me.mjs'
 
 const PID = 'p_00000000000000000001'
 const NAMES = { before: '甲', after: '乙' }
@@ -67,7 +68,7 @@ export default {
     return {
       relay_list: { members: membersOf(NAMES.before) },
       startup_info: { ...t.startup_info, roster_ms: 1500 },
-      store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(meOf(kind)) } },
+      store_load: storeWithMe(t, meOf(kind)),
     }
   },
 }

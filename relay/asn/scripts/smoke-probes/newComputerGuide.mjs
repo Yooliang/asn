@@ -10,6 +10,7 @@
 //   pending：偵測還沒回來 → 四列都是「正在檢查…」、沒有按鈕
 // 截圖在探測做完、卡片回到畫面之後才存。
 import { AT_JS, CALLS_JS, CATCH_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { storeWithMe } from '../smoke-me.mjs'
 
 const BTNS_JS = `const btns = k => [...rowOf(k).querySelectorAll('button')].map(b => b.textContent.trim());`
 const CARD_JS = `const card = () => [...document.querySelectorAll('.ng-card')].find(vis);`
@@ -245,7 +246,7 @@ export default {
       const fresh = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 5 * 60_000).toISOString()
       return {
         relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: '辦公室-asn', status: 'idle', engine: 'asn', cwd_label: '' }] }] },
-        store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ navTab: 'me' }) } },
+        store_load: storeWithMe(t, { navTab: 'me' }),
         android_launchers: { machines: [{ node: 'Q', online: true, platform: 'windows', launcher: { profiles: [{ id: 'claude' }, { id: 'codex' }], cwd_allow: ['D:/work'] } }] },
         android_acct_list: { by: 'node', values: { Q: { asn_online: true, reported_at: fresh, accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }] } }, fallback: null },
         android_acct_roster: null,

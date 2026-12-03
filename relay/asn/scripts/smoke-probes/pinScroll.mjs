@@ -4,6 +4,7 @@
 // 在重疊處用 elementFromPoint 看最上面的是誰：必須是搜尋列（或它裡面的東西），不能是徽章。捲動用真手指。
 // 復古 Aero、現代、line 三種外觀各一張；舊程式（徽章 z-index 和搜尋列一樣高，又排在後面）一定紅。
 import { OK_CATCH_END_JS, PARTNER_PAGE_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { storeWithMe } from '../smoke-me.mjs'
 
 export const pinScrollProbeSource = () => `(async () => {
   try {
@@ -66,7 +67,7 @@ export default {
   table: (scenario, t) => (scenario.state?.pinScroll
     ? {
       relay_list: { members: MEMBERS },
-      store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ navTab: 'list', ...(scenario.state.skin ? {} : {}), mobilePrefs: { chatPins: PINS } }) } },
+      store_load: storeWithMe(t, { navTab: 'list', ...(scenario.state.skin ? {} : {}), mobilePrefs: { chatPins: PINS } }),
     }
     : undefined),
 }

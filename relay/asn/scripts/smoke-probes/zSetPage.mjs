@@ -12,7 +12,7 @@
 import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../../ui/lib/mobile-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings-cats.mjs'
 import { SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const SET_SKINS = ['aero', 'modern', 'line']
 // 狀態矩陣：每一類做哪幾個狀態。做不出來的組合寫在 SET_STATE_GAPS（附原因），覆蓋清單測試要求兩者加起來涵蓋全部組合
@@ -91,7 +91,7 @@ export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
   const me = mode === 'desk'
     ? settingMe(cat)
     : { navTab: 'me' }
-  const patch = { store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(me) } } }
+  const patch = { store_load: storeWithMe(t, me) }
   if (cat === 'devices' || cat === 'accounts') {
     if (mode === 'desk') {
       Object.assign(patch, {

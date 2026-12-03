@@ -12,3 +12,6 @@ export const deskMe = ({ tabs, active = tabs[0], setting = '', extra = {} }) => 
 
 // 只開著設定分頁、停在某一類（devices、accounts、launch、window、about、look…）
 export const settingMe = (setting, extra = {}) => deskMe({ tabs: ['@setting'], setting, extra })
+
+// 假後台表（t）的 store_load 換上指定的 me（JSON 字串）；extra＝同一份存檔裡 me 以外要換的鍵，放在 me 前面
+export const storeWithMe = (t, me, extra = {}) => ({ ...t.store_load, values: { ...t.store_load.values, ...extra, me: JSON.stringify(me) } })

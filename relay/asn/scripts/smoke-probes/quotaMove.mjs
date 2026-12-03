@@ -4,7 +4,7 @@
 //   where＝account：開「帳號」頁 → 找不到「這台讀額度」卡、沒有任何讀額度的開關；Grok 區段寫引導句
 // 不放截圖（不進 ui-shots-diff）。
 import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const quotaMoveProbeSource = ({ where }) => `(async () => {
   try {
@@ -68,7 +68,7 @@ export default {
     const k = scenario.state?.quotaMove
     if (!k) return undefined
     const patch = { quota_readers_get: READERS, quota_readers_set: { ...READERS, grok: true } }
-    if (k === 'device') patch.store_load = { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(ME_DEVICES) } }
+    if (k === 'device') patch.store_load = storeWithMe(t, ME_DEVICES)
     return patch
   },
 }

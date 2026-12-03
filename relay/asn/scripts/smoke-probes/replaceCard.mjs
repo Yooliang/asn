@@ -2,7 +2,7 @@
 // 假後台回一張卡、兩個候選（形狀照後台 asn_device_replace_candidates 的實際輸出）：
 // 設定 → 設備清單最上面要有卡片、標題與兩顆按鈕都在、選第二個候選按鈕跟著換、畫面沒有節點代號或 email。電腦與手機各一個情境。
 import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, openPhoneDevicesJs, realFixedJs } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const replaceCardProbeSource = mode => `(async () => {
   try {
@@ -54,6 +54,6 @@ export default {
     const mode = scenario.state?.replaceCard
     if (!mode) return undefined
     const me = mode === 'desk' ? DESK_ME : PHONE_ME
-    return { relay_list: { members }, relay_device_replace_candidates: cardsOf(mode), store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(me) } } }
+    return { relay_list: { members }, relay_device_replace_candidates: cardsOf(mode), store_load: storeWithMe(t, me) }
   },
 }

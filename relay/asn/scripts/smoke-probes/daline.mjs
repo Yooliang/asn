@@ -5,7 +5,7 @@
 // 帳號只在設定的「帳號」頁；帳號頁卡片與重新登入由 reloginrow、relogin、drelogin 探針各自檢查。
 // 全部用真的點擊（__smokeInput）。探測原始碼是字串，裡面不寫反斜線
 import { AT_JS, CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const dalineProbeSource = ({ daline }) => `(async () => {
   try {
@@ -63,7 +63,7 @@ export default {
   ],
   table: (scenario, t) => {
     const k = scenario.state?.daline
-    if (k === 'desktop') return { store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(ME_DEVICES) } } }
+    if (k === 'desktop') return { store_load: storeWithMe(t, ME_DEVICES) }
     if (k === 'mobile') {
       const at = new Date().toISOString().slice(0, 16) + ':00.000Z'
       return { android_acct_list: { by: 'node', values: { Q: { asn_online: true, reported_at: at, accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true }] } }, fallback: null } }

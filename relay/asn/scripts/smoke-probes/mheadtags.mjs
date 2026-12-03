@@ -4,6 +4,7 @@
 // 假後台資料自給自足（不 import smoke-lib）。長名字的雲端節點由假後台名單給；「已隱藏」是設備被收起時才出現的標籤，
 // 假後台不易造出，探測在標籤列補一個同樣 class 的標籤（只為量排版，會在失敗訊息裡註明）。
 import { R_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
+import { storeWithMe } from '../smoke-me.mjs'
 export const LONG_NAME = '一二三四五六七八九十一二三四五六七八九十'   // 20 個中文字
 
 export const mheadtagsProbeSource = () => `(async () => {
@@ -58,7 +59,7 @@ export const mheadtagsTable = (t, now = Date.now()) => ({
     { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: 'demo' }] },
     { id: 'G', name: LONG_NAME, agents: [{ name: 'Grok正見', status: 'idle', engine: 'cloud', cwd_label: '' }] },
   ] },
-  store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ navTab: 'me' }) } },
+  store_load: storeWithMe(t, { navTab: 'me' }),
   android_launchers: { machines: [] },
   android_acct_roster: { now: toMinute(now), accounts: [] },
   android_acct_list: { by: 'node', values: {

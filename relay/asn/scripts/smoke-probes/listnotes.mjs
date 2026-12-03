@@ -5,7 +5,7 @@
 // 電腦換名失敗的提示直接用既有情境 devname-d-note（改前是左上角紅字、改後是結果提示）。
 // 判定改前改後：讀 list.html 原文有沒有 env-notice。改前只確認畫面有出現黃條（讓截圖有東西可比），改後才檢查新行為。
 import { CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 const NOTICE = '使用者環境變數裡有 ASN 不傳給夥伴的變數（ASN_RELAY_KEY）。Claude 夥伴不會收到；建議移到別處'
 
@@ -55,7 +55,7 @@ export default {
     if (!scenario.state.listnotes) return undefined
     // 設定頁終端區：整合模式、直接開在「@setting」分頁的「window」類別
     const store_load = scenario.state.listnotes === 'env-settings'
-      ? { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(SETTINGS_ME) } }
+      ? storeWithMe(t, SETTINGS_ME)
       : t.store_load
     return {
       store_load,

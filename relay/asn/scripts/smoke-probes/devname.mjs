@@ -5,7 +5,7 @@
 //   d-devices：電腦 設定 → 設備：本機（名單裡沒有夥伴）也寫真名，不寫「這台電腦」，沒有「未命名設備」
 // 截圖用：環境變數 ASN_DEVNAME_NOCHECK=1 時只把畫面走到位、不判斷（舊程式上用它拍「改前」）
 import { SLEEP_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
-import { settingMe } from '../smoke-me.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 const NAME_M = '測試手機', NAME_D = '測試電腦', NAME_NEW = '新設備名'
 
@@ -192,18 +192,18 @@ export default {
     }
     if (kind === 'd-note') {
       out.device_name_align = { state: 'failed', name: NAME_D, reason: '名字不能含控制字元' }
-      out.store_load = { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(DESK_ME) } }
+      out.store_load = storeWithMe(t, DESK_ME)
       return out
     }
     if (mobile) {
-      out.store_load = { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ navTab: 'me' }) } }
+      out.store_load = storeWithMe(t, { navTab: 'me' })
       out.android_launchers = { machines: [{ node: 'P', platform: 'android', launcher: null }] }
       out.android_acct_roster = { now: new Date().toISOString(), accounts: [] }
       out.android_known_list = { peers: [] }
       out.android_known_rename = { ok: true, name: NAME_M, changed: true }
       out.android_acct_list = { by: 'node', values: {}, fallback: null }
     } else {
-      out.store_load = { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(DESK_ME) } }
+      out.store_load = storeWithMe(t, DESK_ME)
     }
     return out
   },
