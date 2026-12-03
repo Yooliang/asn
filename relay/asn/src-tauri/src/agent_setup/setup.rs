@@ -68,25 +68,24 @@ impl Finish {
     }
 }
 
+/// 依壞掉的原因挑一句固定文字（不帶路徑與系統錯誤）：簽章不對、跑不起來各一句
+fn by_broken(k: BrokenKind, bad_signature: &'static str, cannot_run: &'static str) -> &'static str {
+    match k {
+        BrokenKind::BadSignature => bad_signature,
+        BrokenKind::CannotRun => cannot_run,
+    }
+}
+
 /// 重裝的原因，固定文字（不帶路徑與系統錯誤）
 fn replaced_before(k: BrokenKind) -> &'static str {
-    match k {
-        BrokenKind::BadSignature => "這台電腦上的 Claude Code 看起來不是官方版本，將重新安裝",
-        BrokenKind::CannotRun => "這台電腦上的 Claude Code 跑不起來，將重新安裝",
-    }
+    by_broken(k, "這台電腦上的 Claude Code 看起來不是官方版本，將重新安裝", "這台電腦上的 Claude Code 跑不起來，將重新安裝")
 }
 /// 想重裝壞掉的 claude.exe 但沒裝成：那支程式還在原位，不能讓讀的人以為已經處理好了
 fn replaced_failed(k: BrokenKind) -> &'static str {
-    match k {
-        BrokenKind::BadSignature => "原本的 Claude Code 看起來不是官方版本，重新安裝失敗，那支程式還在原位，請先不要使用",
-        BrokenKind::CannotRun => "原本的 Claude Code 跑不起來，重新安裝失敗，那支程式還在原位",
-    }
+    by_broken(k, "原本的 Claude Code 看起來不是官方版本，重新安裝失敗，那支程式還在原位，請先不要使用", "原本的 Claude Code 跑不起來，重新安裝失敗，那支程式還在原位")
 }
 fn replaced_after(k: BrokenKind) -> &'static str {
-    match k {
-        BrokenKind::BadSignature => "這次是因為原本的 Claude Code 看起來不是官方版本才重新安裝的，那支程式可能被換過",
-        BrokenKind::CannotRun => "這次是因為原本的 Claude Code 跑不起來才重新安裝的",
-    }
+    by_broken(k, "這次是因為原本的 Claude Code 看起來不是官方版本才重新安裝的，那支程式可能被換過", "這次是因為原本的 Claude Code 跑不起來才重新安裝的")
 }
 
 /// 一次安裝並登入的結果。`replaced` ＝這次重裝了壞掉的 claude.exe（不管最後成功與否都要讓本人看到）
