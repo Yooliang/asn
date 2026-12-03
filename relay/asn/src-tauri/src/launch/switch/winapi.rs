@@ -37,8 +37,16 @@ unsafe fn read<T: Copy + Default>(h: HANDLE, addr: usize) -> Option<T> {
 /// 只支援 64 位元程序（Claude 是）；讀不到、長度不合理都回 None。
 #[cfg(target_pointer_width = "64")]
 pub fn cmdline_of(pid: u32) -> Option<String> {
-    const PEB_PROCESS_PARAMETERS: usize = 0x20;
     const PARAMS_COMMAND_LINE: usize = 0x70;
+    read_params_string(pid, PARAMS_COMMAND_LINE, 32_000)
+}
+
+/// 讀別的程序 ProcessParameters 裡偏移 `offset` 的那個 UNICODE_STRING（長度 u16、緩衝位址在 +8）：
+/// NtQueryInformationProcess 拿 PEB 位址 → PEB.ProcessParameters → 該欄位。
+/// 長度是 0、是奇數、超過 `max_len` 位元組、緩衝位址是 0、讀不全，都回 None
+#[cfg(target_pointer_width = "64")]
+fn read_params_string(pid: u32, offset: usize, max_len: u16) -> Option<String> {
+    const PEB_PROCESS_PARAMETERS: usize = 0x20;
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
         if h.is_null() {
@@ -55,9 +63,9 @@ pub fn cmdline_of(pid: u32) -> Option<String> {
             if params == 0 {
                 return None;
             }
-            let len: u16 = read::<u16>(h, params + PARAMS_COMMAND_LINE)?;
-            let buf_ptr: usize = read::<usize>(h, params + PARAMS_COMMAND_LINE + 8)?;
-            if len == 0 || len % 2 != 0 || len > 32_000 || buf_ptr == 0 {
+            let len: u16 = read::<u16>(h, params + offset)?;
+            let buf_ptr: usize = read::<usize>(h, params + offset + 8)?;
+            if len == 0 || len % 2 != 0 || len > max_len || buf_ptr == 0 {
                 return None;
             }
             let mut buf = vec![0u16; (len / 2) as usize];
@@ -82,40 +90,8 @@ pub fn cmdline_of(_pid: u32) -> Option<String> {
 /// 只讀、同一個使用者的程序不需要提權；讀不到、長度不合理都回 None。結果已正規化（見 normalize_cwd）
 #[cfg(target_pointer_width = "64")]
 pub fn cwd_of(pid: u32) -> Option<String> {
-    const PEB_PROCESS_PARAMETERS: usize = 0x20;
     const PARAMS_CURRENT_DIRECTORY: usize = 0x38;
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
-        if h.is_null() {
-            return None;
-        }
-        let r = (|| {
-            let mut pbi: ProcessBasicInformation = std::mem::zeroed();
-            let mut ret = 0u32;
-            let st = NtQueryInformationProcess(h, 0, &mut pbi as *mut _ as *mut c_void, std::mem::size_of::<ProcessBasicInformation>() as u32, &mut ret);
-            if st < 0 || pbi.peb_base.is_null() {
-                return None;
-            }
-            let params: usize = read::<usize>(h, pbi.peb_base as usize + PEB_PROCESS_PARAMETERS)?;
-            if params == 0 {
-                return None;
-            }
-            let len: u16 = read::<u16>(h, params + PARAMS_CURRENT_DIRECTORY)?;
-            let buf_ptr: usize = read::<usize>(h, params + PARAMS_CURRENT_DIRECTORY + 8)?;
-            if len == 0 || len % 2 != 0 || len > 4096 || buf_ptr == 0 {
-                return None;
-            }
-            let mut buf = vec![0u16; (len / 2) as usize];
-            let mut got = 0usize;
-            let ok = ReadProcessMemory(h, buf_ptr as *const c_void, buf.as_mut_ptr() as *mut c_void, len as usize, &mut got);
-            if ok == 0 || got != len as usize {
-                return None;
-            }
-            String::from_utf16(&buf).ok().map(|p| super::normalize_cwd(&p)).filter(|p| !p.is_empty())
-        })();
-        CloseHandle(h);
-        r
-    }
+    read_params_string(pid, PARAMS_CURRENT_DIRECTORY, 4096).map(|p| super::normalize_cwd(&p)).filter(|p| !p.is_empty())
 }
 
 #[cfg(not(target_pointer_width = "64"))]

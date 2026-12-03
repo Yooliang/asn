@@ -173,6 +173,7 @@ export const roomsHook = {}   // 群組更新的入口（畫面掛上後才有�
 export const roomBells = createRoomBellGate({ refresh: () => void roomsHook.refresh?.() })   // 哪一聲門鈴要重抓群組清單（#2161 B1）
 export const lastMap = reactive({})   // 夥伴 id → 最後說的一句話（名單第三行）
 export const refreshLast = id => { lastMap[id] = lastWords(core?.logOf(id)) }
+export const pushLog = id => { logs[id] = core.viewOf(id) }   // 把某個對話目前的內容放進畫面用的 logs（收到信、切過去、送出後都用）
 export let startCore = null
 let bannerTimer = null
 
@@ -230,7 +231,6 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
   setLocalArchiver((f, a) => core.setLocalArchived(f, a))   // 後台沒有的舊好友封存時改記在本機
   const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; for (const f of s.friends) refreshLast(f.id) }
-  const pushLog = id => { logs[id] = core.viewOf(id) }
   core.on('state', sync)
   core.on('renamed', ({ from, to }) => { prefs.chatPins = renamedPinId(prefs.chatPins, from, to); lastChat.value = movedLastChat(lastChat.value, from, to) })   // 名單上同一位夥伴換了名字：釘選與最後聊天對象跟著搬（#2498 H3）
   core.on('log', id => { pushLog(id); refreshLast(id) })

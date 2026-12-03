@@ -116,6 +116,13 @@ export const releaseNotes = (changelog, version) => {
   return end > 0 ? `${t.slice(0, end).trimEnd()}\n…` : `${t.slice(0, NOTES_LIMIT - 1)}…`
 }
 
+// 打一次 Play API 並要求 2xx，回解析後的 JSON（沒有內文回 {}）；失敗只帶步驟名、HTTP 狀態與固定分類碼（publishAab、maxPlayCode 共用）
+const makeCall = request => async (what, method, url, opt) => {
+  const r = await request(method, url, opt)
+  if (r.status < 200 || r.status >= 300) throw new Error(`${what}失敗（HTTP ${r.status}，${errCode(r.text)}）`)
+  return r.text ? JSON.parse(r.text) : {}
+}
+
 // 編輯裡列出 App 目前所有的 AAB（edits.bundles.list），回最大的 versionCode；一個都沒有回 null
 const maxInEdit = async (call, app, id, auth) => {
   const r = await call('查詢現有版本', 'GET', `${app}/edits/${id}/bundles`, { headers: auth })
@@ -149,11 +156,7 @@ export const publishAab = async ({ aabFile, sa, notes, version = '', expectCode 
   const auth = { authorization: `Bearer ${token}` }
   const json = { ...auth, 'content-type': 'application/json' }
   const app = `${apiBase}/androidpublisher/v3/applications/${packageName}`
-  const call = async (what, method, url, opt) => {
-    const r = await request(method, url, opt)
-    if (r.status < 200 || r.status >= 300) throw new Error(`${what}失敗（HTTP ${r.status}，${errCode(r.text)}）`)
-    return r.text ? JSON.parse(r.text) : {}
-  }
+  const call = makeCall(request)
   // 一輪：建編輯 → 上傳 → 設各軌道 → 提交一次。失敗就刪編輯並丟錯（軌道設定失敗丟 TrackFailure）
   const attempt = async list => {
     log('建立編輯 …')
@@ -241,11 +244,7 @@ export const maxPlayCode = async ({ sa, packageName = PACKAGE_NAME, apiBase = DE
   const token = await getAccessToken(sa, request, tokenUri || sa.token_uri)
   const auth = { authorization: `Bearer ${token}` }
   const app = `${apiBase}/androidpublisher/v3/applications/${packageName}`
-  const call = async (what, method, url, opt) => {
-    const r = await request(method, url, opt)
-    if (r.status < 200 || r.status >= 300) throw new Error(`${what}失敗（HTTP ${r.status}，${errCode(r.text)}）`)
-    return r.text ? JSON.parse(r.text) : {}
-  }
+  const call = makeCall(request)
   const edit = await call('建立編輯', 'POST', `${app}/edits`, { headers: { ...auth, 'content-type': 'application/json' }, body: '{}' })
   if (!edit.id) throw new Error('建立編輯失敗（回應沒有編輯代號）')
   try {

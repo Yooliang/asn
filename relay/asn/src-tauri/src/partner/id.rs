@@ -20,8 +20,7 @@ impl PartnerId {
     pub(super) fn random() -> Self {
         let mut raw = [0u8; 10];
         getrandom::fill(&mut raw).expect("系統亂數不可用");
-        let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-        PartnerId(Arc::from(format!("p_{hex}")))
+        PartnerId(Arc::from(format!("p_{}", crate::hex_lower::hex_of(&raw))))
     }
 }
 

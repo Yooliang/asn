@@ -145,19 +145,25 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
 /// 已開出的背景工作者名冊：[(名字, profile, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
 /// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
 pub fn try_read_partners(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
+    try_read_roster(file, "「開新夥伴」名冊", "partners", "profile")
+}
+
+/// 「開新夥伴」名冊與接手名冊（acp_admin）共用的讀法：檔案是 `{ array_key: [ { name, second_key, cwd, worker_id }, … ] }`。
+/// `label` 是錯誤訊息裡的名冊名稱（「…讀不到」「…讀不懂」）；缺欄位的筆略過，沒有 worker_id 的筆補空字串
+pub(super) fn try_read_roster(file: &Path, label: &str, array_key: &str, second_key: &str) -> Result<Vec<(String, String, String, String)>, String> {
     let t = match std::fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(format!("「開新夥伴」名冊讀不到：{e}")),
+        Err(e) => return Err(format!("{label}讀不到：{e}")),
     };
-    let v: Value = serde_json::from_str(&t).map_err(|e| format!("「開新夥伴」名冊讀不懂：{e}"))?;
-    Ok(v.get("partners")
+    let v: Value = serde_json::from_str(&t).map_err(|e| format!("{label}讀不懂：{e}"))?;
+    Ok(v.get(array_key)
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|e| {
             let g = |k: &str| e.get(k).and_then(Value::as_str).map(String::from).filter(|s| !s.is_empty());
-            Some((g("name")?, g("profile")?, g("cwd")?, g("worker_id").unwrap_or_default()))
+            Some((g("name")?, g(second_key)?, g("cwd")?, g("worker_id").unwrap_or_default()))
         })
         .collect())
 }

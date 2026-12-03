@@ -3,9 +3,8 @@ use super::*;
 
 pub(super) use crate::attach::is_uuid;
 
-pub fn valid_node(s: &str) -> bool {
-    (1..=32).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
+/// 設備代號：英數、底線、連字號，1～32 字（和後台同一條規則，全專案只有 identity::valid_id 那一份）
+pub use crate::identity::valid_id as valid_node;
 
 /// 回報的內容：只有廠商、email、方案、是否使用中。
 /// Codex 只放「目前登入」那一個（用 ChatGPT 帳號登入且有 email 才放；API 金鑰模式沒有帳號可顯示就不放）；

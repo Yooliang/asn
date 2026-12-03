@@ -1,4 +1,5 @@
 {
+  "說明": "只准變少。三組同名重複＝各檔綁自己檔裡的靜態變數，函式本身搬不走；六組結構相同＝一組命令列用法說明（各自不同的字串）、一組各自綁不同型別的取得器、四組帳號／登入記錄的薄包裝（合併後膠水比省下的多）。要合併了就跑 ASN_GOLDEN_UPDATE=1 node --test test/dup-fns-guard.test.mjs 把清單往下改。",
   "groups": {
     "rs:drop_node:c35793b959": {
       "lang": "rs",
@@ -30,6 +31,86 @@
         "src-tauri/src/launch/screen_watch.rs",
         "src-tauri/src/perm_remote.rs"
       ]
+    }
+  },
+  "renamed": {},
+  "structural": {
+    "rs:6fc73bab5d": {
+      "lang": "rs",
+      "names": [
+        "claude_login_view",
+        "codex_login_view"
+      ],
+      "lines": 8,
+      "files": [
+        "src-tauri/src/agent_tools/status.rs",
+        "src-tauri/src/agent_tools/status.rs"
+      ],
+      "copies": 2
+    },
+    "rs:a6fcd5f54d": {
+      "lang": "rs",
+      "names": [
+        "record_worker_login_error",
+        "record_worker_recovered"
+      ],
+      "lines": 9,
+      "files": [
+        "src-tauri/src/login_watch.rs",
+        "src-tauri/src/login_watch.rs"
+      ],
+      "copies": 2
+    },
+    "rs:bdcbc9965a": {
+      "lang": "rs",
+      "names": [
+        "usage"
+      ],
+      "lines": 13,
+      "files": [
+        "src-tauri/src/cli/room.rs",
+        "src-tauri/src/cli/send.rs"
+      ],
+      "copies": 2
+    },
+    "rs:e0b5e12860": {
+      "lang": "rs",
+      "names": [
+        "host"
+      ],
+      "lines": 10,
+      "files": [
+        "src-tauri/src/launch/pi_term.rs",
+        "src-tauri/src/launch/win_term.rs"
+      ],
+      "copies": 2
+    },
+    "rs:e7e518cafa": {
+      "lang": "rs",
+      "names": [
+        "setup_remote_status",
+        "update_remote_status"
+      ],
+      "lines": 8,
+      "files": [
+        "src-tauri/src/account.rs",
+        "src-tauri/src/account.rs"
+      ],
+      "copies": 2
+    },
+    "rs:fe1110d0c9": {
+      "lang": "rs",
+      "names": [
+        "usage"
+      ],
+      "lines": 10,
+      "files": [
+        "src-tauri/src/cli/confirm.rs",
+        "src-tauri/src/cli/secret.rs",
+        "src-tauri/src/cli/site_cmd.rs",
+        "src-tauri/src/cli/usage_cmd.rs"
+      ],
+      "copies": 4
     }
   }
 }

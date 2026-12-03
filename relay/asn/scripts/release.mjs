@@ -12,12 +12,11 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
-import { buildLatestJson, installerName, installerUrl, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
+import { buildLatestJson, fail, installerName, installerUrl, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
 import { wezTermReady, wezTermReleaseGuard } from './fetch-wezterm.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const siteUpdate = path.join(root, '..', '..', 'site', 'public', 'update')
-const fail = m => { console.error(`發版中止：${m}`); process.exit(1) }
 
 let opts
 const { skip: skipSmoke, rest: releaseArgv } = splitSkipFlag(process.argv.slice(2))

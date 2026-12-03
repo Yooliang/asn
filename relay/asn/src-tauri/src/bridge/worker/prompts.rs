@@ -4,7 +4,7 @@
 pub fn new_nonce() -> String {
     let mut b = [0u8; 8];
     getrandom::fill(&mut b).expect("系統亂數不可用");
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    crate::hex_lower::hex_of(&b)
 }
 
 /// 轉交員的系統提示；exact＝原文替換模式開著（多一段 A2 說明），沒開就和 system_prompt 完全一樣

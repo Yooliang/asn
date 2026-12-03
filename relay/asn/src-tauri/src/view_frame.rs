@@ -44,11 +44,16 @@ pub(crate) fn aead_key(key: &SessionKey) -> Result<aead::LessSafeKey, String> {
 
 /// 加密一幅：`seq + nonce + 密文`，再 base64
 pub fn seal_frame(key: &SessionKey, session_id: &str, seq: u64, plain: &[u8]) -> Result<String, String> {
+    seal_wire(key, aad(session_id, seq), seq, plain.to_vec())
+}
+
+/// 畫面幀與打字幀（view_input）共用的加密：產生新的 nonce、用 `aad`（呼叫端依方向組好）加密 `buf`，
+/// 輸出 `seq + nonce + 密文` 再 base64
+pub(crate) fn seal_wire(key: &SessionKey, aad: Vec<u8>, seq: u64, mut buf: Vec<u8>) -> Result<String, String> {
     let mut nonce = [0u8; NONCE_LEN];
     SystemRandom::new().fill(&mut nonce).map_err(|_| "產生亂數失敗".to_string())?;
-    let mut buf = plain.to_vec();
     aead_key(key)?
-        .seal_in_place_append_tag(aead::Nonce::assume_unique_for_key(nonce), aead::Aad::from(aad(session_id, seq)), &mut buf)
+        .seal_in_place_append_tag(aead::Nonce::assume_unique_for_key(nonce), aead::Aad::from(aad), &mut buf)
         .map_err(|_| "加密失敗".to_string())?;
     let mut out = Vec::with_capacity(SEQ_LEN + NONCE_LEN + buf.len());
     out.extend_from_slice(&seq.to_be_bytes());

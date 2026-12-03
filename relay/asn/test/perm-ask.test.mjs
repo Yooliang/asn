@@ -172,7 +172,8 @@ test('守門：自動收框只在 5 秒輪詢那條、計時器會清、確認�
   assert.match(arm, /clearTimeout\(pqAutoTimer\)/, '排之前先清舊的')
   assert.match(block, /const pqClose = \(\) => \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\);/, '關框會清計時器')
   assert.match(block, /else \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\)/, '切背景會清計時器')
-  assert.match(block, /const laterPermReq = \(\) => \{ if \(pq\.cur\) pqDismissed\.add\(pq\.cur\.id\); history\.back\(\) \}/)
+  assert.match(block, /const laterPermReq = laterOf\(pq, pqDismissed\)/)
+  assert.match(js, /const laterOf = \(st, dismissed\) => \(\) => \{ if \(st\.cur\) dismissed\.add\(st\.cur\.id\); history\.back\(\) \}/)   // 先記不再問再 history.back（密碼、權限、終端三種共用）
 })
 
 test('標題：〈電腦名〉的〈夥伴名〉正在詢問；缺哪個就省哪個', () => {

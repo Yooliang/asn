@@ -8,13 +8,13 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { argText, connect, evalValue, installCleanup, makeMountCheck, makeTableAt, sleep } from './cdp-lib.mjs'
 import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, mpaneWidenProbeSource, pagerSettleSource, pathOf, probeKind, probeSource, tableFor } from './smoke-lib.mjs'
-import { PNG_1X1, realInput } from './ui-shots-input.mjs'
+import { makeSmokeFiles, realInput } from './smoke-input.mjs'
 import { readDevToolsPort } from './devtools-port.mjs'
 import { clockSource, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS } from './ui-shots-lib.mjs'
 
-const sleep = ms => new Promise(r => setTimeout(r, ms))
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
 
 let opts
@@ -61,58 +61,14 @@ const makeServer = ui => http.createServer((req, res) => {
 })
 const servers = [makeServer(baseUi), makeServer(newUi)]
 
-let child = null, profile = '', cleaned = false
-const killTree = pid => {
-  if (!pid) return
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-  else { try { process.kill(pid, 'SIGKILL') } catch { /* 已結束 */ } }
-}
-const SMOKE_FILES = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-shots-files-'))
-fs.writeFileSync(path.join(SMOKE_FILES, 'ok1.png'), PNG_1X1)
-fs.writeFileSync(path.join(SMOKE_FILES, 'ok2.png'), PNG_1X1)
-fs.writeFileSync(path.join(SMOKE_FILES, 'bad.png'), Buffer.from('這不是圖片，只是一段文字。'))
-const cleanup = () => {
-  if (cleaned) return
-  cleaned = true
-  killTree(child?.pid)   // 只關自己啟動並記下 PID 的那一棵
-  for (const s of servers) { try { s.close() } catch { /* 已關 */ } }
-  if (profile) { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* 暫存而已 */ } }
-  try { fs.rmSync(SMOKE_FILES, { recursive: true, force: true }) } catch { /* 暫存而已 */ }
-}
-process.on('exit', cleanup)
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130) })
+let child = null, profile = ''
+const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
+const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers, files: () => [SMOKE_FILES] })
 
-// ---- 最小的 DevTools 連線（同 smoke-ui，多一個 off）----
-const connect = url => new Promise((resolve, reject) => {
-  const ws = new WebSocket(url)
-  let seq = 0
-  const pending = new Map(), handlers = new Set()
-  ws.onmessage = m => {
-    const d = JSON.parse(m.data)
-    if (d.id && pending.has(d.id)) { const p = pending.get(d.id); pending.delete(d.id); d.error ? p.reject(new Error(d.error.message)) : p.resolve(d.result) } else for (const h of handlers) h(d)
-  }
-  ws.onerror = () => reject(new Error('連不上瀏覽器的偵錯連線'))
-  ws.onopen = () => resolve({
-    send: (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) }),
-    on: h => { handlers.add(h); return () => handlers.delete(h) },
-    close: () => { try { ws.close() } catch { /* 已關 */ } },
-  })
-})
-
-const argText = a => a.value !== undefined ? (typeof a.value === 'string' ? a.value : JSON.stringify(a.value)) : (a.description ?? a.type)
-const evalValue = async (S, expression, awaitPromise = false) => (await S('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })).result.value
+// 假後台表固定時間（組表時間＝SMOKE_NOW）、每個情境只組一次，基準與新版用同一份：見 cdp-lib.mjs 的 makeTableAt
+const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 
 // 跑一個情境（流程同 smoke-ui 的 runScenario：開頁→假 Tauri→等掛上→探測→widen→等滑頁停→截圖），再凍住畫面取結構快照
-// 假後台表有些時間是組表當下的真實時間（訊息時間「13:03」之類）：組表時把這個行程的 Date 暫時換成固定值（跟頁面的假時間同一個），
-// 每個情境只組一次，基準與新版用同一份。不這樣做，兩次組表差一分鐘就會誤報文字差異
-const tableCache = new Map()
-const tableAt = sc => {
-  if (tableCache.has(sc.name)) return tableCache.get(sc.name)
-  const Real = globalThis.Date
-  globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(SMOKE_NOW) } static now() { return SMOKE_NOW } }
-  try { const t = tableFor(sc); tableCache.set(sc.name, t); return t } finally { globalThis.Date = Real }
-}
-
 async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
   const errors = []
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
@@ -136,7 +92,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     await S('Page.addScriptToEvaluateOnNewDocument', { source: clockSource(SMOKE_NOW) + '\n' + injectSource(tableAt(sc)) })
     await S('Page.navigate', { url: `${base}/${sc.page}` })
     const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-    const evalCheck = async () => { try { return (await evalValue(S, expr)) ?? { ok: false, why: '頁面還沒就緒' } } catch { return { ok: false, why: '頁面還沒就緒' } } }
+    const evalCheck = makeMountCheck(S, expr)
     const deadline = Date.now() + opts.timeoutMs
     let check = await evalCheck()
     while (!check.ok && Date.now() < deadline) { await sleep(200); check = await evalCheck() }

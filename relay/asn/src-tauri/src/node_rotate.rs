@@ -21,10 +21,10 @@
 //! 紀錄只有「換節點金鑰：開始／完成／稍後重試」；金鑰與雜湊都不進 log。
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 use crate::android_keywrap::{Aead, PREFIX};
+use crate::hex_lower::sha256_hex;
 use crate::secret_file::{self, node_key_aad};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
@@ -97,7 +97,7 @@ pub trait Deps: Sync {
 
 /// 金鑰的雜湊（後台存的就是這個：金鑰字串的 SHA-256，小寫十六進位）
 pub fn key_hash(key: &str) -> String {
-    Sha256::digest(key.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    sha256_hex(key.as_bytes())
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

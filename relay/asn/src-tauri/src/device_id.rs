@@ -190,7 +190,7 @@ pub fn valid_sign_pub(sign_pub: &str) -> bool {
 
 /// 指紋：公鑰的 SHA-256 前 8 位元組，16 個小寫十六進位字元（設定頁顯示、通知信裡帶，給本人比對）
 pub fn fingerprint(sign_pub: &str) -> String {
-    Sha256::digest(format!("asn-device-fp-v1\n{sign_pub}").as_bytes())[..8].iter().map(|b| format!("{b:02x}")).collect()
+    crate::hex_lower::hex_of(&Sha256::digest(format!("asn-device-fp-v1\n{sign_pub}").as_bytes())[..8])
 }
 
 /// 認得的一台電腦
@@ -433,9 +433,14 @@ impl KnownPeers {
 
     /// 後台改名成功後，把本機記下的名字換成新的（#1388；不動公鑰、確認、四選一的紀錄），框與紅條立刻一致、不用等下次連線。名字先整理過。**只有 rename_peer 的兩個命令能叫**（守門測試）。回有沒有這台
     pub fn rename_peer(&mut self, node: &str, name: &str) -> bool {
+        self.edit_peer(node, |p| p.name = clean_owner_name(name))
+    }
+
+    /// 找到這台就交給 `f` 改，回有沒有這台（沒有就什麼都不做）
+    fn edit_peer(&mut self, node: &str, f: impl FnOnce(&mut KnownPeer)) -> bool {
         match self.peers.iter_mut().find(|p| p.node == node) {
             Some(p) => {
-                p.name = clean_owner_name(name);
+                f(p);
                 true
             }
             None => false,
@@ -510,29 +515,19 @@ impl KnownPeers {
     /// 答錯一次：第一次鎖 10 分鐘、第二次擋住。**只有 android_known_answer 能叫**（守門測試）。回有沒有這台
     #[allow(dead_code)]
     pub fn pick_record_wrong(&mut self, node: &str, now_ms: u64) -> bool {
-        match self.peers.iter_mut().find(|p| p.node == node) {
-            Some(p) => {
-                p.pick_wrong = p.pick_wrong.saturating_add(1).min(PICK_WRONG_LIMIT);
-                if p.pick_wrong < PICK_WRONG_LIMIT {
-                    p.pick_lock_set_ms = Some(now_ms);
-                    p.pick_lock_until_ms = Some(now_ms.saturating_add(PICK_LOCK_MS));
-                }
-                true
+        self.edit_peer(node, |p| {
+            p.pick_wrong = p.pick_wrong.saturating_add(1).min(PICK_WRONG_LIMIT);
+            if p.pick_wrong < PICK_WRONG_LIMIT {
+                p.pick_lock_set_ms = Some(now_ms);
+                p.pick_lock_until_ms = Some(now_ms.saturating_add(PICK_LOCK_MS));
             }
-            None => false,
-        }
+        })
     }
 
     /// 回答「都不一樣」：直接擋住。**只有 android_known_answer 能叫**（守門測試）。回有沒有這台
     #[allow(dead_code)]
     pub fn pick_block(&mut self, node: &str) -> bool {
-        match self.peers.iter_mut().find(|p| p.node == node) {
-            Some(p) => {
-                p.pick_wrong = PICK_WRONG_LIMIT;
-                true
-            }
-            None => false,
-        }
+        self.edit_peer(node, |p| p.pick_wrong = PICK_WRONG_LIMIT)
     }
 
     /// 這支手機能不能替這台登入：只有認得、而且本人在這台勾過才可以
@@ -583,6 +578,25 @@ pub mod live {
         KnownPeers::load(dir)
     }
 
+    /// 上鎖→載入→改→存，一次做完。`f` 回（結果、要不要存檔）；載入失敗直接回錯，不呼叫 `f`、不存檔
+    fn with_known<R>(dir: &Path, f: impl FnOnce(&mut KnownPeers) -> (R, bool)) -> Result<R, String> {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut k = KnownPeers::load(dir)?;
+        let (out, save) = f(&mut k);
+        if save {
+            k.save(dir)?;
+        }
+        Ok(out)
+    }
+
+    /// `with_known` 的常見形：`f` 回「有沒有改到」，改到才存檔，並把這個布林當結果回
+    fn with_known_if(dir: &Path, f: impl FnOnce(&mut KnownPeers) -> bool) -> Result<bool, String> {
+        with_known(dir, |k| {
+            let changed = f(k);
+            (changed, changed)
+        })
+    }
+
     /// 收到對方的公鑰：比對；第一次就記住。回比對結果（Changed 什麼都不寫）
     pub fn see(dir: &Path, node: &str, name: &str, sign_pub: &str, now_ms: u64) -> Result<Tofu, String> {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -597,22 +611,12 @@ pub mod live {
 
     /// 忘記一台：**只有本機設定頁的命令能叫**（守門測試）
     pub fn forget(dir: &Path, node: &str) -> Result<bool, String> {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut k = KnownPeers::load(dir)?;
-        let gone = k.forget(node);
-        k.save(dir)?;
-        Ok(gone)
+        with_known(dir, |k| (k.forget(node), true))
     }
 
     /// 後台改名成功後換本機記下的名字：**只有 device_rename、android_known_rename 能叫**（守門測試）
     pub fn rename_peer(dir: &Path, node: &str, name: &str) -> Result<bool, String> {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut k = KnownPeers::load(dir)?;
-        let found = k.rename_peer(node, name);
-        if found {
-            k.save(dir)?;
-        }
-        Ok(found)
+        with_known_if(dir, |k| k.rename_peer(node, name))
     }
 
     /// 這台在本機記的名字（可能是空的）；沒記住這台回 None
@@ -622,13 +626,7 @@ pub mod live {
 
     /// 本人在手機上按了「記住這台」：**只有手機的 android_known_confirm 能叫**（守門測試）
     pub fn confirm(dir: &Path, node: &str, fp16: &str, now_ms: u64) -> Result<bool, String> {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut k = KnownPeers::load(dir)?;
-        let done = k.confirm(node, fp16, now_ms);
-        if done {
-            k.save(dir)?;
-        }
-        Ok(done)
+        with_known_if(dir, |k| k.confirm(node, fp16, now_ms))
     }
 
     /// 出題前的準備（手機）：現在能不能出；能的話回這台固定的四個選項與答案位置（沒有就用 make 產生一次、存檔）。
@@ -659,25 +657,13 @@ pub mod live {
     /// 答錯一次（鎖 10 分鐘或擋住）：**只有 android_known_answer 能叫**（守門測試）
     #[allow(dead_code)]
     pub fn pick_record_wrong(dir: &Path, node: &str, now_ms: u64) -> Result<bool, String> {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut k = KnownPeers::load(dir)?;
-        let found = k.pick_record_wrong(node, now_ms);
-        if found {
-            k.save(dir)?;
-        }
-        Ok(found)
+        with_known_if(dir, |k| k.pick_record_wrong(node, now_ms))
     }
 
     /// 回答「都不一樣」：直接擋住。**只有 android_known_answer 能叫**（守門測試）
     #[allow(dead_code)]
     pub fn pick_block(dir: &Path, node: &str) -> Result<bool, String> {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut k = KnownPeers::load(dir)?;
-        let found = k.pick_block(node);
-        if found {
-            k.save(dir)?;
-        }
-        Ok(found)
+        with_known_if(dir, |k| k.pick_block(node))
     }
 
     /// 手機設定頁的列表（不含完整公鑰）
@@ -687,13 +673,7 @@ pub mod live {
 
     /// 允不允許這支手機替這台登入：**只有本機設定頁的命令能叫**（守門測試）
     pub fn set_login_ok(dir: &Path, node: &str, on: bool, shown_pub: Option<&str>) -> Result<bool, String> {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut k = KnownPeers::load(dir)?;
-        let found = k.set_login_ok(node, on, shown_pub);
-        if found {
-            k.save(dir)?;
-        }
-        Ok(found)
+        with_known_if(dir, |k| k.set_login_ok(node, on, shown_pub))
     }
 
     /// 設定頁要的列表：名字、指紋、第一次記住的時間、允不允許替這台登入

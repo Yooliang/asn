@@ -247,7 +247,7 @@ pub use self::profile::{HttpFail, Lookup, OrgInfo, Sub, SubLog, profile_lookup, 
 #[allow(unused_imports)]
 pub(crate) use self::profile::{PROFILE_URL, account_of_profile, fetch_json, org_of_profile};
 #[allow(unused_imports)]
-use self::scan::{Saved, Top, current_fragment, email_of_fragment, field, line_indent, scan_top, skip_string, skip_value, skip_ws, uuid_of_fragment};
+use self::scan::{Saved, Top, current_fragment, email_of_fragment, field, line_indent, scan_top, skip_value, skip_ws, uuid_of_fragment};
 #[allow(unused_imports)]
 pub use self::scan::{extract_fragment, replace_fragment};
 #[allow(unused_imports)]

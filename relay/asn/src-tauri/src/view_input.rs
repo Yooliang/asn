@@ -15,7 +15,6 @@ use crate::view_stream::End;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 use ring::aead;
-use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -70,21 +69,12 @@ fn aad(session_id: &str, seq: u64) -> Vec<u8> {
     format!("asn-view-input-v1|{session_id}|d2t|{seq}").into_bytes()
 }
 
-use crate::view_frame::aead_key;
+use crate::view_frame::{aead_key, seal_wire};
 
 /// 加密一幅打字：`seq + nonce + 密文`，再 base64
 pub fn seal(key: &SessionKey, session_id: &str, seq: u64, k: &Keys) -> Result<String, String> {
-    let mut nonce = [0u8; NONCE_LEN];
-    SystemRandom::new().fill(&mut nonce).map_err(|_| "產生亂數失敗".to_string())?;
-    let mut buf = serde_json::to_vec(k).map_err(|_| "格式不對".to_string())?;
-    aead_key(key)?
-        .seal_in_place_append_tag(aead::Nonce::assume_unique_for_key(nonce), aead::Aad::from(aad(session_id, seq)), &mut buf)
-        .map_err(|_| "加密失敗".to_string())?;
-    let mut out = Vec::with_capacity(SEQ_LEN + NONCE_LEN + buf.len());
-    out.extend_from_slice(&seq.to_be_bytes());
-    out.extend_from_slice(&nonce);
-    out.extend_from_slice(&buf);
-    Ok(B64.encode(out))
+    let buf = serde_json::to_vec(k).map_err(|_| "格式不對".to_string())?;
+    seal_wire(key, aad(session_id, seq), seq, buf)
 }
 
 /// 解開一幅打字。回（序號, 字）。失敗只回籠統原因，不帶內容

@@ -78,7 +78,8 @@ pub(crate) fn skip_ws(b: &[u8], mut i: usize) -> usize {
     i
 }
 
-fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
+pub(crate) fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
+    // b[i] == '"'；回傳結尾引號之後
     i += 1;
     while i < b.len() {
         match b[i] {
@@ -160,18 +161,19 @@ fn json_key_at(text: &str, key: &str, obj_body_start: usize, obj_close: usize) -
     }
 }
 
-struct TopObj {
-    close: usize,
-    members: usize,
-    first_key: Option<usize>,
+pub(crate) struct TopObj {
+    pub(crate) close: usize,
+    pub(crate) members: usize,
+    pub(crate) first_key: Option<usize>,
 }
 
-fn scan_top_object(text: &str) -> Result<TopObj, TrustErr> {
+/// 掃 .claude.json 的頂層物件，每個成員呼叫一次 on_member(鍵起點, 鍵結尾引號之後, 值起點, 值結尾)；
+/// 不是合法的 JSON 物件就回 None（呼叫端自己換成各自的錯誤型別）
+pub(crate) fn scan_top_members(text: &str, mut on_member: impl FnMut(usize, usize, usize, usize)) -> Option<TopObj> {
     let b = text.as_bytes();
-    let bad = || TrustErr::Corrupt(".claude.json 不是合法的 JSON 物件，已停止（沒有改任何檔案）");
     let mut i = skip_ws(b, if text.starts_with('\u{feff}') { 3 } else { 0 });
     if b.get(i) != Some(&b'{') {
-        return Err(bad());
+        return None;
     }
     i += 1;
     let mut t = TopObj { close: 0, members: 0, first_key: None };
@@ -180,27 +182,33 @@ fn scan_top_object(text: &str) -> Result<TopObj, TrustErr> {
         match b.get(i) {
             Some(b'}') => {
                 t.close = i;
-                return Ok(t);
+                return Some(t);
             }
             Some(b'"') => {
                 let ks = i;
-                let ke = skip_string(b, i).ok_or_else(bad)?;
+                let ke = skip_string(b, i)?;
                 i = skip_ws(b, ke);
                 if b.get(i) != Some(&b':') {
-                    return Err(bad());
+                    return None;
                 }
                 i = skip_ws(b, i + 1);
-                let ve = skip_value(b, i).ok_or_else(bad)?;
+                let vs = i;
+                let ve = skip_value(b, i)?;
                 t.first_key.get_or_insert(ks);
                 t.members += 1;
+                on_member(ks, ke, vs, ve);
                 i = skip_ws(b, ve);
                 if b.get(i) == Some(&b',') {
                     i += 1;
                 }
             }
-            _ => return Err(bad()),
+            _ => return None,
         }
     }
+}
+
+fn scan_top_object(text: &str) -> Result<TopObj, TrustErr> {
+    scan_top_members(text, |_, _, _, _| {}).ok_or_else(|| TrustErr::Corrupt(".claude.json 不是合法的 JSON 物件，已停止（沒有改任何檔案）"))
 }
 
 pub(crate) fn line_indent(text: &str, at: usize) -> String {

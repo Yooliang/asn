@@ -112,12 +112,7 @@ impl RemoteViews {
 
 /// 新的觀看編號（uuid v4）
 pub fn new_session_id() -> Result<String, String> {
-    let mut b = [0u8; 16];
-    getrandom::fill(&mut b).map_err(|_| "產生不了觀看編號".to_string())?;
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    Ok(format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]))
+    crate::rand_id::try_uuid_v4().map_err(|_| "產生不了觀看編號".to_string())
 }
 
 /// 這次觀看的資料。到期時間取整秒，T 拿到的也是整秒

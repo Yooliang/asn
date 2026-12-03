@@ -114,29 +114,23 @@ pub fn build_succeed_body(predecessor: &str, node: &str, name: &str) -> Result<V
     Ok(json!({ "predecessor": predecessor, "node": node, "name": name }))
 }
 
-pub fn build_sent_status_body(ids: &[String]) -> Result<Value, String> {
-    let uuid = |s: &str| {
-        let p: Vec<&str> = s.split('-').collect();
-        p.len() == 5 && [8, 4, 4, 4, 12].iter().zip(&p).all(|(n, x)| x.len() == *n && x.chars().all(|c| c.is_ascii_hexdigit()))
-    };
-    if ids.len() > 50 || !ids.iter().all(|i| uuid(i)) {
+/// 一串信件 id 的請求內容：最多 `max` 個、每個都是 UUID。超過上限回 `too_many`，格式不對回「信件 id 格式不對」
+fn mail_ids_body(ids: &[String], max: usize, too_many: &str) -> Result<Value, String> {
+    if ids.len() > max {
+        return Err(too_many.into());
+    }
+    if !ids.iter().all(|i| is_uuid_str(i)) {
         return Err("信件 id 格式不對".into());
     }
     Ok(json!({ "ids": ids }))
 }
 
+pub fn build_sent_status_body(ids: &[String]) -> Result<Value, String> {
+    mail_ids_body(ids, 50, "信件 id 格式不對")
+}
+
 pub fn build_ack_body(ids: &[String]) -> Result<Value, String> {
-    let uuid = |s: &str| {
-        let p: Vec<&str> = s.split('-').collect();
-        p.len() == 5 && [8, 4, 4, 4, 12].iter().zip(&p).all(|(n, x)| x.len() == *n && x.chars().all(|c| c.is_ascii_hexdigit()))
-    };
-    if ids.len() > 100 {
-        return Err("一次最多確認 100 封信".into());
-    }
-    if !ids.iter().all(|i| uuid(i)) {
-        return Err("信件 id 格式不對".into());
-    }
-    Ok(json!({ "ids": ids }))
+    mail_ids_body(ids, 100, "一次最多確認 100 封信")
 }
 
 /// set_name 的請求內容（驗證在後端與 names::validate_name 同規則；這裡只送視窗名）

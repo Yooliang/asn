@@ -2952,7 +2952,7 @@ mod mux_mode {
         let real = &body[body.find("#[cfg(not(test))]").unwrap()..body.find("#[cfg(test)]").unwrap()];
         assert!(real.contains("console::sessions_dir()") && real.contains("read_sessions_with(") && real.contains("session_id"), "正式建置要讀 sessions 檔：{real}");
         // 三個建構式都要用它
-        assert_eq!(src.matches("\n            session_names: default_session_names(),\n").count(), 3, "三個建構式都要接上");
+        assert_eq!(src.matches("\n            session_names: default_session_names(),\n").count(), 1, "三個建構式共用 build，只在 build 接一次"); assert_eq!(src.matches("Self::build(").count(), 3, "三個建構式都要經 build");
     }
 
     /// #2498 H2：認回換 ASN 用的名字的正式算法：關著原樣、打開走唯一出口 `effective`（最後合規名同 Core 的 `Known::last_good_for`）；
@@ -2965,7 +2965,7 @@ mod mux_mode {
         let body = &body[..body.find("\n}\n").unwrap()];
         let real = &body[body.find("#[cfg(not(test))]").unwrap()..body.find("#[cfg(test)]").unwrap()];
         assert!(real.contains("display_effective()") && real.contains("effective(raw, good.as_deref())") && real.contains(".last_good_for(sid)"), "正式建置走 effective：{real}");
-        assert_eq!(src.matches("\n            asn_name_of: default_asn_name_of(),\n").count(), 3, "三個建構式都要接上");
+        assert_eq!(src.matches("\n            asn_name_of: default_asn_name_of(),\n").count(), 1, "三個建構式共用 build，只在 build 接一次"); assert_eq!(src.matches("Self::build(").count(), 3, "三個建構式都要經 build");
         let reclaim = include_str!("../term_reclaim.rs").replace("\r\n", "\n");
         assert!(reclaim.contains("(self.asn_name_of)(&s, &n)"), "認回要經換算");
     }

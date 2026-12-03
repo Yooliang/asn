@@ -6,6 +6,9 @@ import { UNKNOWN_FAILURE_TEXT, PENDING_TEXT, codeText, modelState, remoteView } 
 export const PENDING_RETRIES = 3
 export const PENDING_INTERVAL_MS = 5000
 
+/** onChange 的常見寫法：把每家廠牌的畫面狀態收進一個 ref（{ 廠牌: 畫面狀態 }），每次換一個新物件讓畫面看得到變化。 */
+export const viewsSetter = viewsRef => (v, view) => { viewsRef.value = { ...viewsRef.value, [v]: view } }
+
 /**
  * 畫面狀態：{ state, models, note, canRetry, loading }（前四個同 modelState；loading＝正在向本機問，重新讀取鈕要停用）。
  * opts：fetch({ vendor, force }) → 本機回應；onChange(vendor, view)；narrow（濾掉切換模型窄規則不收的型號；也可給 vendor => boolean）；

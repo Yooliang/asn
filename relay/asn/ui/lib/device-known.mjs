@@ -1,4 +1,4 @@
-import { unnamedClue } from './device-identity.mjs'
+import { dateText, unnamedClue } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
 // 設備名規則（和後台一致）與「設備列表 × 認得的電腦」的對應。純函式，node 也能載入（測試）。
 export const NAME_MAX = 40
@@ -109,12 +109,7 @@ export function removedDevices(rows, peers) {
   return { items: [...restore, ...forget], count: restore.length + forget.length }
 }
 
-/** 「第一次連線」的日期：YYYY/MM/DD（本地時間）；沒有時間就回空字串（已移除的設備區用，#1860） */
-export const dateText = ms => {
-  if (!Number.isFinite(ms) || ms <= 0) return ''
-  const d = new Date(ms)
-  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
-}
+export { dateText }   // 「第一次連線」的日期 YYYY/MM/DD（已移除的設備區用，#1860）；寫法在 device-identity.mjs（和 dateTimeText 同一份）
 
 /** 手機列顯示的短指紋：前 8 字，4 個一組 */
 export const shortFp = fp => String(fp ?? '').replace(/\s+/g, '').slice(0, 8).replace(/(.{4})(?=.)/, '$1 ')

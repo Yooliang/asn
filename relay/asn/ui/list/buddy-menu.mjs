@@ -18,7 +18,7 @@ import {
   launchFailedNoticeText, shouldRestoreForeground
 } from '../lib/partner-launch-notify.mjs'
 import { friendId } from '../lib/roster.mjs'
-import { canOfferModelSwitch, confirmText, createModelSwitcher } from '../lib/model-switch.mjs'
+import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher } from '../lib/model-switch.mjs'
 import {
   WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../lib/actionbar.mjs'
@@ -175,9 +175,7 @@ export async function submitModelDlg() {
   if (r.ok) modelDlg.done = r.message
   else { modelDlg.error = r.message; modelDlg.manual = r.manual }
 }
-export async function copyModelManual() {
-  try { await navigator.clipboard.writeText(modelDlg.manual); modelDlg.copied = true } catch (e) { console.info('[ASN] 複製失敗', e.message) }
-}
+export const copyModelManual = () => copyManualCommand(modelDlg)
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱
 export const buddyPinLabel = computed(() => (buddyMenuFriend.value ? pinMenuLabel(chatPins.value, buddyMenuFriend.value.id) : '釘選'))
 export function buddyMenuTogglePin() {

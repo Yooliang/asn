@@ -51,23 +51,7 @@ pub fn resume_target(args: &[String]) -> Option<String> {
 
 /// 目前的模型：最後一個 `-m <值>`／`--model <值>`／`--model=<值>`；沒有＝None
 pub fn current_model(args: &[String]) -> Option<String> {
-    let mut found = None;
-    let mut i = 1;
-    while i < args.len() {
-        let a = &args[i];
-        if a == "-m" || a == "--model" {
-            if let Some(v) = args.get(i + 1) {
-                found = Some(v.clone());
-            }
-            i += 2;
-            continue;
-        }
-        if let Some(v) = a.strip_prefix("--model=") {
-            found = Some(v.to_string());
-        }
-        i += 1;
-    }
-    found.filter(|m| !m.is_empty())
+    crate::launch::switch::last_flag_value(args, &["-m", "--model"], "--model=")
 }
 
 /// 照原命令列重開用的新參數：去掉舊的 -m／--model（含值），在 `resume` 前面插入 `-m <新模型>`；其餘原樣。

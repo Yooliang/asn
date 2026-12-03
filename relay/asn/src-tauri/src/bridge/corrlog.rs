@@ -53,9 +53,9 @@ pub fn file_of(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{}.md", safe_name(name)))
 }
 
-/// 以夥伴 ID 為鍵的檔案（#153）
+/// 以夥伴 ID 為鍵的檔案（#153）：檔名規則同 [`file_of`]，只是鍵換成夥伴 ID
 pub fn pid_file_of(dir: &Path, partner_id: &str) -> PathBuf {
-    dir.join(format!("{}.md", safe_name(partner_id)))
+    file_of(dir, partner_id)
 }
 
 /// 換班接手／換新對話時帶給新對話的前情：這個視窗名底下往來記錄最後面的 `max_chars` 字（從完整的一筆開始切）。

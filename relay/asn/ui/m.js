@@ -11,8 +11,8 @@ import { ACTION_TEXT } from './lib/device-order.mjs'
 import { listTimeText } from './lib/line-chat.mjs'
 import { AsnAvatar } from './lib/avatar-badge.mjs'
 import { PinDot } from './lib/pin-dot.mjs'
-import { isAvatarDataUrl, removeAvatarUpload, uploadAvatarFile } from './lib/avatar.mjs'
-import { avatarFromFile } from './lib/avatar-canvas.mjs'
+import { isAvatarDataUrl, removeAvatarUpload } from './lib/avatar.mjs'
+import { useAvatarPick } from './lib/avatar-pick.mjs'
 import { PROVIDERS, canStart } from './lib/login.mjs'
 import { contextLabel } from './lib/context-usage.mjs'
 import { elevatedBadge } from './lib/elevated.mjs'
@@ -257,17 +257,9 @@ const app = createApp({
     }
 
     // 「我」：大頭貼（裁成正方形縮成 96×96 上傳）。設備名稱不在這裡改（#1803）：只有設備頁一個改名入口，這裡一行連結帶過去
-    const avBusy = ref(false), avMsg = ref('')
+    const { avBusy, avMsg, say, avApi, pickAvatar } = useAvatarPick(ref, v => core.setSelfAvatar(v))
     const selfHasUpload = computed(() => isAvatarDataUrl(avatars.value[info.node]))
     bindLate2({ selfHasUpload })
-    const say = t => { avMsg.value = t; setTimeout(() => { if (avMsg.value === t) avMsg.value = '' }, 6000) }
-    const avApi = { toDataUrl: avatarFromFile, setAvatar: v => core.setSelfAvatar(v) }
-    async function pickAvatar(ev) {
-      const file = ev.target.files?.[0]; ev.target.value = ''
-      if (!file) return
-      avBusy.value = true
-      try { say((await uploadAvatarFile(file, avApi)).message) } finally { avBusy.value = false }
-    }
     async function removeAvatar() {
       avBusy.value = true
       try { say((await removeAvatarUpload(avApi)).message) } finally { avBusy.value = false }

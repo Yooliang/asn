@@ -137,7 +137,9 @@ mod signed_calls;
 #[allow(unused_imports)]
 pub use self::bodies::{FG_TTL_MS, PRESENCE_PSM_MAX, build_ack_body, build_history_body, build_presence_body, build_presence_body_fg, build_send_body, build_sent_status_body, build_set_name_body, build_succeed_body, build_window_rename_body, clean_presence_psm, inbox_action, normalize_presence_status, partner_sync_unsupported, pending_window_renames, platform_name, push_token_ok, set_name_unsupported, valid_before, valid_partner_id, with_before, with_partner_id, without_person};
 #[allow(unused_imports)]
-use self::builders::{LAUNCH_NAME_HINT, acct_email, acct_node_ok, group_node_agent, group_room, group_seed, is_uuid_str, launch_model_field, launch_pi_fields, valid_room_agent, valid_window_key, window_keys};
+use self::builders::{LAUNCH_NAME_HINT, acct_node_ok, group_node_agent, group_room, group_seed, is_uuid_str, launch_model_field, launch_pi_fields, valid_room_agent, valid_window_key, window_keys};
+#[allow(unused_imports)]
+pub(crate) use self::builders::acct_email;
 #[allow(unused_imports)]
 pub use self::builders::{GROUP_ACTIONS, PARTNER_OPS, build_acct_list_body, build_acct_status_body, build_acct_switch_body, build_group_body, build_launch_body, build_launchers_body, build_partner_archive_body, build_partner_op_body, build_partner_ops_body, build_perm_decide_body, build_read_sync_body, build_room_post_body, build_room_read_action, build_term_decide_body, split_read_sync_marks, system_alert_body, valid_invite_code, valid_launch_name, valid_model_str, valid_room_id};
 #[allow(unused_imports)]

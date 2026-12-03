@@ -29,6 +29,7 @@ use super::config::{canonical_launch_cwd, LaunchConfig};
 pub use super::term_adopt::TermAdoptCandidate;
 use super::term_adopt::{self, AdoptedSession, AdoptedSnap};
 use super::wezterm::{self, Fs, Runner, WezTerm, WezTermDir, Window};
+use crate::hex_lower::hex_of;
 use crate::partner::id::PartnerId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -214,7 +215,7 @@ pub(super) fn new_nonce() -> String {
         b[..8].copy_from_slice(&(t as u64).to_le_bytes());
         b[8..12].copy_from_slice(&std::process::id().to_le_bytes());
     }
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    hex_of(&b)
 }
 
 const STATUS_LINES: i32 = 40;

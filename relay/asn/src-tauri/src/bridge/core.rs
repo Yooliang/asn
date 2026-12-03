@@ -18,6 +18,7 @@ use super::pending::{self, LastReq, Pending, RoomRef, State};
 use super::rooms::{self, Cursors, Held, HeldStore};
 use super::roster::{self, Window};
 use super::worker::{forward_text, forward_text_exact, Parser, WorkerEvent, WorkerLine, WorkerSink};
+use crate::hex_lower::hex_of;
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
@@ -699,19 +700,10 @@ fn json_u64(v: Option<&Value>) -> u64 {
     }
 }
 
-fn new_uuid() -> String {
-    let mut b = [0u8; 16];
-    getrandom::fill(&mut b).expect("系統亂數不可用");
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
-}
-
 /// 寄信指令（cli/send.rs）寫、橋讀的「曾寄信給某節點／視窗」記號檔名（sha1 of JSON 陣列）；算法有固定向量測試
 pub fn sent_mark_name(from_window: &str, to_node: &str, to_agent: &str) -> String {
     let j = serde_json::to_string(&[from_window, to_node, to_agent]).unwrap_or_default();
-    Sha1::digest(j.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    hex_of(&Sha1::digest(j.as_bytes()))
 }
 
 /// 正式讀 envc 的全域記錄；測試預設空的（全域記錄會被同一個測試程序裡別的測試寫到）
