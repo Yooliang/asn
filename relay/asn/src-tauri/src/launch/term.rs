@@ -2107,11 +2107,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let w = self.wez(dir);
         let dead: Vec<(String, u64, PathBuf, Option<super::mux_watch::Member>, i32)> = rows.iter().filter_map(|(id, pane, sock, nonce, who)| super::cli_gate::source(super::cli_gate::Source::MuxWatch, || super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))).map(|code| (id.clone(), *pane, sock.clone(), who.clone(), code))).collect();
-        for (id, pane, sock, _, code) in &dead {
+        for (id, pane, sock, who, code) in &dead {
             let _ = w.kill_pane(sock, *pane);
             elog!("終端：夥伴自己結束了，收掉它的窗格（編號 {id}）");
             // 上面那一行是對照表移除的紀錄；結束碼與判成哪一種另寫一行（#2578 S0）
             elog!("{}", super::mux_watch::partner_exit_line(id, *code, false));
+            // 還沒認到代號的列：下面不會記進結束名單（不接回、不退信），這件事要留一行（#2479）
+            if who.is_none() {
+                view_log(&super::mux_watch::keyless_end_line(id, *code));
+            }
         }
         if !dead.is_empty() {
             {
@@ -7390,6 +7394,11 @@ mod tests {
         /// #2578 S0：夥伴以當掉類結束碼結束（測試放在 launch/term_crash_exit_tests.rs）
         mod crash_exit {
             include!("term_crash_exit_tests.rs");
+        }
+
+        /// #2479：還沒認到代號的夥伴列結束時要留一行（測試放在 launch/term_keyless_end_tests.rs）
+        mod keyless_end {
+            include!("term_keyless_end_tests.rs");
         }
 
         /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。

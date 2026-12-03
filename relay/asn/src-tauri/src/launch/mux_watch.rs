@@ -49,6 +49,12 @@ pub fn partner_exit_line(id: &str, code: i32, record_only: bool) -> String {
     format!("終端：夥伴程式的結束碼（編號 {id}）：{code}（0x{:08X}），判成{kind}", code as u32)
 }
 
+/// 夥伴窗格結束、但這一列還沒認到代號時寫進 ui.log 的那一行（純函式，#2479）：不接回、不退信，事後要查得到。
+/// 只有窗格編號與結束碼，不放名字
+pub fn keyless_end_line(id: &str, code: i32) -> String {
+    format!("終端：第 {id} 號窗格結束（結束碼 {code}），因為還沒認到是哪位夥伴，不接回、不退信")
+}
+
 /// 監看名單上的一位（#2479）：認人只看代號；名字只拿來寫給人看與接回時用
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Member {
