@@ -12,6 +12,15 @@ import {
 } from './smoke-fixtures.mjs'
 import { ABOUT_ME, MROSTER_ME, ROSTER_GEMINI, ROSTER_ME, ROSTER_SAMPLE, ROSTERS } from './smoke-scenarios.mjs'
 import { storeWithMe } from './smoke-me.mjs'
+// 假後台表的成組設法：各情境重複的「幾個欄位一起設」收在這裡；欄位設定的先後順序不變（表的 JSON 逐字相同）
+const setRoster = (t, members, me, extra) => { t.relay_list = { members }; t.store_load = storeWithMe(t, me, extra) }   // 夥伴名單＋設定檔
+const setGroupConfirms = (t, me) => { t.relay_group = { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null }; t.store_load = storeWithMe(t, me) }   // 沒有待確認的群組＋設定檔
+const markAcked = t => { t.relay_ack = null; t.relay_read_sync = { marks: [] } }
+const openLauncher = node => ({ machines: [{ node, online: true, launcher: { profiles: [] } }] })   // 那台開放遠端管理
+const phoneMachines = () => [{ node: 'P', platform: 'android', launcher: null }]
+const setAndroidAcct = (t, machines, roster, list) => { t.android_launchers = { machines }; t.android_acct_roster = roster; if (list !== undefined) t.android_acct_list = list }
+const remoteViewOn = t => { t.term_view_remote_available = true; t.term_view_remote_start = { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 } }
+const remoteViewOff = t => { t.term_view_remote_set = null; t.term_view_remote_stop = null }
 export const tableFor = scenario => {
   let t = fakeTable(scenario.state)
   if (scenario.state.onboard) t.store_load = { by: 'name', values: {}, fallback: null }
@@ -20,43 +29,37 @@ export const tableFor = scenario => {
   // #2111 ②：帳號卡的設備列以本機帳號庫為準（本機有這個帳號、且在用，那列才畫成「使用中」）
   if (scenario.state.localAcct) t.claude_accounts_list = [{ email: 'me@example.com', plan: 'claude_max', current: true }]
   if (scenario.state.fpMark === 'desk') {   // 設備頁精簡（#1499）：電腦版
-    t.relay_list = { members: FPMARK_MEMBERS.desk }
-    t.store_load = storeWithMe(t, TASKMGR_ME)
+    setRoster(t, FPMARK_MEMBERS.desk, TASKMGR_ME)
     t.relay_launchers = { machines: [{ node: 'M1', platform: 'android', launcher: null }, { node: 'M2', platform: 'android', launcher: null }] }
     t.device_known_list = { peers: [{ node: 'M1', name: '擁有者的手機', fingerprint: '3fa2c91b7d0e4a5f8c6b2d1e0f9a8b7c', first_seen_ms: 1763000000000 }] }
   }
   if (scenario.state.fpMark === 'phone') {   // 設備頁精簡（#1499）：手機
-    t.relay_list = { members: FPMARK_MEMBERS.phone }
-    t.store_load = storeWithMe(t, MROSTER_ME)
-    t.android_launchers = { machines: [{ node: 'P', platform: 'android', launcher: null }] }
+    setRoster(t, FPMARK_MEMBERS.phone, MROSTER_ME)
+    t.android_launchers = { machines: phoneMachines() }
     t.android_known_list = { peers: [{ node: 'Q', name: '辦公室', confirmed: true, fp: '3fa2c91b7d0e4a5f8c6b2d1e0f9a8b7c', first_seen_ms: 1763000000000 }, { node: 'R', name: '工作機', confirmed: false, first_seen_ms: 1763000000000 }] }
   }
   if (scenario.state.manyDevices) t.relay_list = { members: MANY_DEVICES }
-  if (scenario.state.partnerTab) { t.relay_list = { members: PARTNER_MEMBERS }; t.store_load = storeWithMe(t, PARTNER_ME) }
+  if (scenario.state.partnerTab) setRoster(t, PARTNER_MEMBERS, PARTNER_ME)
   if (scenario.state.bar) {
-    t.relay_list = { members: BAR_MEMBERS[scenario.state.bar] }
-    t.store_load = storeWithMe(t, PARTNER_ME)
-    t.relay_launchers = { machines: [{ node: 'P', online: true, launcher: { profiles: [] } }] }   // 這台開放遠端管理：ACP 的切換模型可按
+    setRoster(t, BAR_MEMBERS[scenario.state.bar], PARTNER_ME)
+    t.relay_launchers = openLauncher('P')   // 這台開放遠端管理：ACP 的切換模型可按
     t.partner_console_query = { can_toggle: true, visible: true }
     if (scenario.state.bar === 'tasks') t.tasks_query = TASKS_SAMPLE
   }
   if (scenario.state.mbar) {
-    t.relay_list = { members: MBAR_MEMBERS[scenario.state.mbar] }
-    t.store_load = storeWithMe(t, MBAR_ME)
-    t.android_launchers = { machines: [{ node: 'Q', online: true, launcher: { profiles: [] } }] }   // 那台開放遠端管理：切換模型、管理可按
+    setRoster(t, MBAR_MEMBERS[scenario.state.mbar], MBAR_ME)
+    t.android_launchers = openLauncher('Q')   // 那台開放遠端管理：切換模型、管理可按
   }
   if (scenario.state.mgroup) {
     t.relay_rooms = { rooms: [scenario.state.external ? { ...GROUP_ROOM, external: true } : scenario.state.offline ? (scenario.state.longName ? GROUP_OFFLINE_LONG_ROOM : GROUP_OFFLINE_ROOM) : GROUP_ROOM] }
     t.relay_send_attachment = { seq: 1 }
     t.android_room_read = { messages: [] }
-    t.relay_group = { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null }
-    t.store_load = storeWithMe(t, MGROUP_ME)
+    setGroupConfirms(t, MGROUP_ME)
   }
   if (scenario.state.groupTab) {
     t.relay_rooms = { rooms: [scenario.state.offline ? (scenario.state.longName ? GROUP_OFFLINE_LONG_ROOM : GROUP_OFFLINE_ROOM) : GROUP_ROOM] }
     t.relay_room_read = { messages: [] }
-    t.relay_group = { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null }
-    t.store_load = storeWithMe(t, GROUP_ME)
+    setGroupConfirms(t, GROUP_ME)
   }
   if (scenario.state.lineDict) t.__dict = true   // LINE 手機（#1536）：有語音輸入的麥克風
   if (scenario.state.lineTable) t.relay_chat_history = { messages: LINE_TABLE_MSGS }   // LINE 手機（#1536）：寬表格與長句
@@ -77,42 +80,33 @@ export const tableFor = scenario => {
     t.relay_list = { members: UNREAD_MEMBERS }
     t.relay_inbox = { messages: unreadMails() }
     t.show_toast = null   // 電腦版收到新信會跳通知
-    t.relay_ack = null
-    t.relay_read_sync = { marks: [] }
+    markAcked(t)
   }
   if (scenario.state.mchatList) t.store_load = storeWithMe(t, { ...MBAR_ME, navChat: false })   // 上次停在對話清單（不是某一則）
   // 手機開 App 先看「對話」清單（0.2.18）：要從夥伴頁開始的情境（例如點右上角「＋」）用 mtab 指定存檔停在哪一頁
   if (scenario.state.mtab) t.store_load = storeWithMe(t, { navTab: scenario.state.mtab })
   if (scenario.state.roster) t.acct_roster = ROSTERS[scenario.state.roster] ?? ROSTER_SAMPLE   // 沒放＝後台沒部署（指令被拒），畫面要退回舊的顯示、不出錯
   if (scenario.state.macct) {
-    t.relay_list = { members: MACCT_MEMBERS[scenario.state.macct] }
-    t.store_load = storeWithMe(t, MACCT_ME)
-    t.android_launchers = { machines: [] }
-    t.android_acct_roster = ROSTER_SAMPLE
+    setRoster(t, MACCT_MEMBERS[scenario.state.macct], MACCT_ME)
+    setAndroidAcct(t, [], ROSTER_SAMPLE)
   }
   if (scenario.state.mlayout) {
-    t.relay_list = { members: MACCT_MEMBERS.two }
-    t.store_load = storeWithMe(t, MROSTER_ME)
-    t.android_launchers = { machines: [] }
-    t.android_acct_roster = layoutRoster()
-    t.android_acct_list = layoutAcctList()
+    setRoster(t, MACCT_MEMBERS.two, MROSTER_ME)
+    setAndroidAcct(t, [], layoutRoster(), layoutAcctList())
   }
   if (scenario.state.mlaunch) {
-    t.relay_list = { members: MACCT_MEMBERS.one }
-    t.store_load = storeWithMe(t, MACCT_ME)
+    setRoster(t, MACCT_MEMBERS.one, MACCT_ME)
     t.android_launchers = { machines: [{ node: 'Q', online: true, launcher: MLAUNCH_LAUNCHER }] }
   }
   if (scenario.state.mnotice) {
     t.relay_list = { members: MACCT_MEMBERS.two }
     t.relay_inbox = { messages: noticeMails() }
-    t.relay_ack = null
-    t.relay_read_sync = { marks: [] }
+    markAcked(t)
     t.store_load = storeWithMe(t, MNOTICE_ME[scenario.state.mnotice])
   }
   if (scenario.state.dnotice) {
     t.relay_inbox = { messages: dnoticeMails() }
-    t.relay_ack = null
-    t.relay_read_sync = { marks: [] }
+    markAcked(t)
     t.open_chat = null
     t.show_toast = null   // 新通知會跳右下角提示
     t.store_load = storeWithMe(t, DNOTICE_ME[scenario.state.dnotice])
@@ -125,26 +119,21 @@ export const tableFor = scenario => {
   if (scenario.state.mnoticeLegacy) {
     t.relay_list = { members: legacyMembers() }
     t.relay_inbox = { messages: legacyMails() }
-    t.relay_ack = null
-    t.relay_read_sync = { marks: [] }
+    markAcked(t)
     t.store_load = storeWithMe(t, legacyMe(scenario.state.mnoticeLegacy), { chats: JSON.stringify(legacyChats()) })
   }
   if (scenario.state.mtermview) {
-    t.relay_list = { members: MBAR_MEMBERS.claude }
-    t.store_load = storeWithMe(t, MBAR_ME)
-    t.android_launchers = { machines: [{ node: 'Q', online: true, launcher: { profiles: [] } }] }
-    t.term_view_remote_available = true
-    t.term_view_remote_start = { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 }
+    setRoster(t, MBAR_MEMBERS.claude, MBAR_ME)
+    t.android_launchers = openLauncher('Q')
+    remoteViewOn(t)
     t.__confirmViewer = scenario.state.mtermview === true || scenario.state.mtermview === 'late' ? 'ok' : scenario.state.mtermview
     if (scenario.state.mtermview === 'late') t.__confirmDelay = 1500
-    t.term_view_remote_set = null
-    t.term_view_remote_stop = null
+    remoteViewOff(t)
     t.__emitOn = { term_view_remote_start: mtermviewFrames('v1') }
   }
   if (scenario.state.dtermLocal) {
     // 電腦版本機終端：夥伴在這台、在共用終端服務裡；假後台依 paused 停推畫面（見 injectSource 的 __tvLive）
-    t.relay_list = { members: LTERM_MEMBERS }
-    t.store_load = storeWithMe(t, LTERM_ME)
+    setRoster(t, LTERM_MEMBERS, LTERM_ME)
     t.term_view_available = true
     t.term_view_open = 7
     t.term_view_close = null
@@ -155,41 +144,31 @@ export const tableFor = scenario => {
   }
   if (scenario.state.dterm) {
     // 電腦版：開著別台（Q）上夥伴的對話，按鈕列「終端」＝看那台的畫面；那台在本人帳號底下（update_remote_status 有它）
-    t.relay_list = { members: scenario.state.dtermTabs ? DTERM_MEMBERS2 : DTERM_MEMBERS }
-    t.store_load = storeWithMe(t, scenario.state.dtermTabs ? DTERM_ME2 : DTERM_ME)
+    setRoster(t, scenario.state.dtermTabs ? DTERM_MEMBERS2 : DTERM_MEMBERS, scenario.state.dtermTabs ? DTERM_ME2 : DTERM_ME)
     t.update_remote_status = { nodes: [{ id: DTERM_NODE, update: null }] }
-    t.term_view_remote_available = true
-    t.term_view_remote_start = { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 }
-    t.term_view_remote_set = null
-    t.term_view_remote_stop = null
+    remoteViewOn(t)
+    remoteViewOff(t)
     t.term_view_remote_input = null
     t.stt_status = { ready: true }   // 語音引擎已就緒：按麥克風會留下語音提示（驗證打字中的警示不被蓋掉）
     t.__emitOn = { term_view_remote_start: scenario.state.dtermColor ? mtermviewFrames('v1', true) : mtermviewFrames('v1') }
   }
   if (scenario.state.mpermreq) {
-    t.relay_list = { members: MBAR_MEMBERS.claude }
-    t.store_load = storeWithMe(t, MBAR_ME)
+    setRoster(t, MBAR_MEMBERS.claude, MBAR_ME)
     t.android_perm_req_list = { requests: scenario.state.permKind ? permDangerRows(scenario.state.permKind) : mpermreqRows(), recent: [] }
     if (scenario.state.permKind) t.android_perm_req_decide = { ok: true, status: 'decided' }
   }
   if (scenario.state.mnoself) {
-    t.relay_list = { members: MACCT_MEMBERS.two }
-    t.store_load = storeWithMe(t, MROSTER_ME)
+    setRoster(t, MACCT_MEMBERS.two, MROSTER_ME)
     // noplat：後台的設備清單沒有這支手機（平台還沒回報）；android：有，平台是 android
-    t.android_launchers = { machines: scenario.state.mnoself === 'android' ? [{ node: 'P', platform: 'android', launcher: null }] : [] }
-    t.android_acct_roster = noselfRoster()
-    t.android_acct_list = layoutAcctList()
+    setAndroidAcct(t, scenario.state.mnoself === 'android' ? phoneMachines() : [], noselfRoster(), layoutAcctList())
   }
   if (scenario.state.mcloud) {
-    t.relay_list = { members: MCLOUD_MEMBERS }
-    t.store_load = storeWithMe(t, MROSTER_ME)
-    t.android_launchers = { machines: scenario.state.mcloud === 'android' ? [{ node: 'P', platform: 'android', launcher: null }] : [] }
-    t.android_acct_roster = ROSTER_SAMPLE
-    t.android_acct_list = mcloudAcctList()
+    setRoster(t, MCLOUD_MEMBERS, MROSTER_ME)
+    setAndroidAcct(t, scenario.state.mcloud === 'android' ? phoneMachines() : [], ROSTER_SAMPLE, mcloudAcctList())
   }
   if (scenario.state.taskmgr) {
     t.relay_list = { members: TASKMGR_MEMBERS }
-    t.relay_launchers = { machines: [{ node: 'P', online: true, launcher: { profiles: [] } }] }   // 這台開放遠端管理：停止才能按
+    t.relay_launchers = openLauncher('P')   // 這台開放遠端管理：停止才能按
     t.task_manager_list = taskmgrSnapshot()
     t.term_stop = null   // 假後台：停止「接回中」那一列會呼叫它，參數記在 __smokeCalls
     t.store_load = storeWithMe(t, TASKMGR_ME)
