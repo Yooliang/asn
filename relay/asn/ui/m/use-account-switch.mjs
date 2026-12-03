@@ -155,19 +155,22 @@ export function useAccountSwitch({
       if (acctSw.page === 'detail') void loadAcct(g.node)
     }
     function openAcctDevice(key) {
-      if (acctSw.phase !== 'pick') return
-      const stale = !!fourthPage.value?.node   // 細部那台不見了（畫面退回列表）又點另一台：取代那一層，不多留一筆
+      if (pushAcctDetail(key)) return loadAcct(key)
+    }
+    // 開某一台的細部頁（底下墊一層列表）：細部那台不見了（畫面退回列表）又點另一台，取代那一層，不多留一筆。
+    // 不在選擇階段（切換進行中）就什麼都不做、回 false；beforePush（選填）在記完要看哪一台之後、推頁之前跑
+    function pushAcctDetail(key, beforePush) {
+      if (acctSw.phase !== 'pick') return false
+      const stale = !!fourthPage.value?.node
       acctSw.node = key; acctSw.picked = ''; acctSw.page = 'detail'
+      beforePush?.()
       fourthNav.pushLayer(acctPage(key), { replace: stale })
-      return loadAcct(key)
+      return true
     }
     // 設備列的「詳情」：同一層細部頁（名字、指紋、第一次見到、隱藏與移除、被擋下時的「重新認這台」）。帳號不在這裡，只在設定的「帳號」頁（#1860）；
     // 還是讀一次那台的回報：新電腦引導卡要靠它知道四家各裝了沒
     function openAcctInfo(key) {
-      if (acctSw.phase !== 'pick') return
-      const stale = !!fourthPage.value?.node
-      acctSw.node = key; acctSw.picked = ''; acctSw.page = 'detail'; reaccept.value = ''
-      fourthNav.pushLayer(acctPage(key), { replace: stale })
+      if (!pushAcctDetail(key, () => { reaccept.value = '' })) return
       void loadKnown()
       void loadAcct(key)
     }
