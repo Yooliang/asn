@@ -25,6 +25,14 @@ pub(crate) fn civil_from_days(z: i64) -> (i64, i64, i64) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
+/// 毫秒 → `2026-10-24T12:00:00Z`（電腦與手機同一個寫法；手機沒有 quota_core，所以放在這裡）
+pub(crate) fn iso_secs(ms: i64) -> String {
+    let s = ms.div_euclid(1000);
+    let (y, m, d) = civil_from_days(s.div_euclid(86400));
+    let r = s.rem_euclid(86400);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", r / 3600, r % 3600 / 60, r % 60)
+}
+
 /// 解析 ISO 8601（`2026-10-21T08:12:33.123Z`、`...+08:00`）→ 毫秒（UTC）；格式不對回 None
 pub(crate) fn parse_ts_ms(s: &str) -> Option<i64> {
     let b = s.as_bytes();
