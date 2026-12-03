@@ -104,8 +104,8 @@ impl Known {
             }
         };
         let Ok(v) = serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')) else { return k };
-        // 先看版本再解結構：較新版本的結構可能完全不同，不能當成壞檔蓋掉
-        if v.get("version").and_then(Value::as_u64).is_some_and(|n| n != VERSION) {
+        // 先看版本再解結構：較新版本的結構可能完全不同，不能當成壞檔蓋掉；版本欄位不是數字也認不得，同樣不讀不寫
+        if v.get("version").is_some_and(|n| n.as_u64() != Some(VERSION)) {
             k.disk = Disk::Newer;
             return k;
         }
@@ -132,7 +132,6 @@ impl Known {
             .into_iter()
             .flatten()
             .filter_map(|code| code.as_str()?.parse::<PartnerId>().ok())
-            .take(MAX_PARTNERS)
             .collect();
         k
     }
@@ -142,7 +141,7 @@ impl Known {
         match self.disk {
             Disk::Usable => None,
             Disk::Unread => Some("known-partners.json temporarily unreadable: will retry before writing"),
-            Disk::Newer => Some("known-partners.json written by a newer version: not used, not overwritten"),
+            Disk::Newer => Some("known-partners.json written by a newer or unrecognized version: not used, not overwritten"),
         }
     }
 
@@ -329,7 +328,10 @@ impl Known {
             body["boot_ms"] = json!(b);
         }
         if !self.archived.is_empty() {
-            let codes: Vec<String> = self.archived.iter().take(MAX_PARTNERS).map(ToString::to_string).collect();
+            // 封存記號沒有時間可比、挑不出「最近的」，截掉哪幾位就變成碰運氣（截掉的視窗重開機後會被接回）：不設上限，
+            // 數量本來就受「認得的＋看得到的＋已記為封存的」限制。排序寫出，存檔內容不隨雜湊順序變
+            let mut codes: Vec<String> = self.archived.iter().map(ToString::to_string).collect();
+            codes.sort();
             body["archived"] = json!(codes);
         }
         crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("{}：{e}", file.display()))?;
@@ -402,6 +404,9 @@ pub(crate) fn test_id(tag: &str) -> PartnerId {
     let hash = tag.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
     format!("p_{hash:020x}").parse().expect("測試代號格式")
 }
+
+#[cfg(test)]
+mod archived_tests;
 
 #[cfg(test)]
 mod tests {
