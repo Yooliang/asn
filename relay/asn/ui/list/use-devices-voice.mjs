@@ -25,8 +25,7 @@ import { createAgentInstall } from '../lib/agent-install.mjs'
 import { createReloginFlow } from '../lib/relogin-flow.mjs'
 import { buildDeviceTree } from '../lib/device-tree.mjs'
 import {
-  GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, loadGuideHidden, localVendorStates,
-  saveGuideHidden
+  GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, localVendorStates, useGuideHidden
 } from '../lib/new-computer-guide.mjs'
 import { moveDevice, reorderDevice, visibleRows } from '../lib/device-order.mjs'
 import { createUsageUi } from '../lib/usage.mjs'
@@ -232,7 +231,7 @@ export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, sh
     onBeforeUnmount(() => agentInstall.detach())
     // ---------- 新手引導卡（#1605）：這台電腦一個視窗也沒有時，取代「還沒有視窗」的空白字 ----------
     // 狀態全沿用既有偵測（ai_cli_detect 的 cliTools＋本機帳號），規則在 lib/new-computer-guide.mjs
-    const guideHidden = ref(loadGuideHidden())
+    const { guideHidden, setGuideHidden } = useGuideHidden(ref)
     const guideMsg = ref('')
     // 這台電腦的視窗數：跟名單同一套過濾（封存、通知、併進通知的舊列都不算），再加上正在開的
     const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
@@ -252,7 +251,6 @@ export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, sh
     // 「重新檢查」：重新偵測這台裝了哪些 AI（不用重開 ASN）；偵測期間鈕反灰、寫「正在檢查…」
     const guideRechecking = ref(false)
     const guideRecheck = async () => { guideRechecking.value = true; try { await refreshCliTools() } finally { guideRechecking.value = false } }
-    const setGuideHidden = v => { guideHidden.value = v === true; saveGuideHidden(guideHidden.value) }
     // 「開一個視窗」：直接開「開新夥伴」對話框，選好這台電腦與那一家（本機偵測還沒好、不能開時停在第 1 頁）
     function openGuideWindow(vendor) {
       openPartnerDlg(info.node)
