@@ -20,6 +20,10 @@ impl Core {
         self.seen_run.insert(id.clone());
         self.missing.insert(id.clone(), now);
         self.awaiting.insert(id.clone(), HashSet::from([MailId::from("m-await")]));
+        self.mux_pending.insert(id.clone());
+        self.mux_lost.insert(id.clone());
+        self.mux_exited.insert(id.clone());
+        self.notice_windows.insert(id.clone(), now);
         self.known.touch(id, "T-乙", "claude", now);
         self.just_closed.mark(id, now);
         let mut p = Pending::new("m-pend", "W", "W-政策", "T-乙", now, false);
@@ -38,7 +42,7 @@ impl Core {
     pub(in crate::bridge) fn test_tables_with(&self, id: &PartnerId) -> Vec<&'static str> {
         let key = ToldKey::Partner(id.clone());
         let [up_health, up_stranded, up_memo, up_stranded_memo] = self.up_retry.holds(id);
-        let rows: [(&'static str, bool); 21] = [
+        let rows: [(&'static str, bool); 25] = [
             ("roster", self.roster.iter().any(|w| w.partner_id.as_ref() == Some(id))),
             ("asn", self.identity.asn.as_ref() == Some(id)),
             ("directory", self.identity.directory.get(id).is_some()),
@@ -51,6 +55,10 @@ impl Core {
             ("seen_run", self.seen_run.contains(id)),
             ("missing", self.missing.contains_key(id)),
             ("awaiting", self.awaiting.contains_key(id)),
+            ("mux_pending", self.mux_pending.contains(id)),
+            ("mux_lost", self.mux_lost.contains(id)),
+            ("mux_exited", self.mux_exited.contains(id)),
+            ("notice_windows", self.notice_windows.contains_key(id)),
             ("known", self.known.contains(id)),
             ("just_closed", self.just_closed.contains(id)),
             ("pending", self.pending.iter().any(|p| p.target_id.as_ref() == Some(id))),

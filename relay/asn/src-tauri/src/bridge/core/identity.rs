@@ -250,6 +250,18 @@ impl Core {
             if let Some(held) = self.awaiting.remove(from) {
                 self.awaiting.insert(to.clone(), held);
             }
+            if self.mux_pending.remove(from) {
+                self.mux_pending.insert(to.clone());
+            }
+            if self.mux_lost.remove(from) {
+                self.mux_lost.insert(to.clone());
+            }
+            if self.mux_exited.remove(from) {
+                self.mux_exited.insert(to.clone());
+            }
+            if let Some(t) = self.notice_windows.remove(from) {
+                self.notice_windows.insert(to.clone(), t);
+            }
             self.known.rekey(from, to);
             self.just_closed.rekey(from, to);
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {
