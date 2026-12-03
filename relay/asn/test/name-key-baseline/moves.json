@@ -1,7 +1,4 @@
 {
  "note": "#2479 搬檔、拆檔放行清單。一條一行：{ \"from\": 來源檔, \"to\": 新位置, \"reason\": 理由 }。登記後手動把新路徑寫進區塊基準、來源檔改小。和 PR base 比時（base 的值取基準與 base 實際命中較小的一個）：來源基準減少量要大於等於新增量，而且新位置新增的每一行命中在 base 的來源檔找得到；正式程式區和測試區分開算。非夥伴名清單不適用。",
- "entries": [
-  { "from": "relay/asn/src-tauri/src/bridge/partner_store.rs", "to": "relay/asn/src-tauri/src/partner/sessions.rs", "reason": "#2479 C1a（#2670）搬檔，行為不變" },
-  { "from": "relay/asn/src-tauri/src/bridge/partner_store/tests.rs", "to": "relay/asn/src-tauri/src/partner/sessions/tests.rs", "reason": "#2479 C1a（#2670）測試檔跟著搬" }
- ]
+ "entries": []
 }
