@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, mpaneWidenProbeSource, pagerSettleSource, pathOf, probeKind, probeSource, tableFor } from './smoke-lib.mjs'
-import { PNG_1X1, realInput } from './ui-shots-input.mjs'
+import { makeSmokeFiles, realInput } from './smoke-input.mjs'
 import { readDevToolsPort } from './devtools-port.mjs'
 import { clockSource, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS } from './ui-shots-lib.mjs'
 
@@ -67,10 +67,7 @@ const killTree = pid => {
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
   else { try { process.kill(pid, 'SIGKILL') } catch { /* 已結束 */ } }
 }
-const SMOKE_FILES = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-shots-files-'))
-fs.writeFileSync(path.join(SMOKE_FILES, 'ok1.png'), PNG_1X1)
-fs.writeFileSync(path.join(SMOKE_FILES, 'ok2.png'), PNG_1X1)
-fs.writeFileSync(path.join(SMOKE_FILES, 'bad.png'), Buffer.from('這不是圖片，只是一段文字。'))
+const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
 const cleanup = () => {
   if (cleaned) return
   cleaned = true
