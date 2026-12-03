@@ -113,7 +113,7 @@ fn 守門_原始碼出現的每個_asn_名字都要登記() {
 #[test]
 fn 守門_登記的名字原始碼都還找得到() {
     // envc.rs 的 PAIRS 本身就寫滿所有舊相容名字，不能拿它當「還有人在用」的證據，所以不算
-    let files: Vec<(String, String)> = scan_files().into_iter().filter(|(f, _)| f != "envc.rs").collect();
+    let files: Vec<(String, String)> = scan_files().into_iter().filter(|(f, _)| f != "util/envc.rs").collect();
     let found: BTreeSet<String> = files.iter().flat_map(|(_, t)| scan_source(t)).filter(|h| !h.dynamic).map(|h| h.text).collect();
     let mut dead: Vec<String> = FLAGS.iter().filter(|f| !found.contains(f.name)).map(|f| f.name.to_string()).collect();
     dead.extend(NOT_ENV.iter().filter(|(n, _, _)| !found.contains(*n)).map(|(n, _, _)| format!("{n}（NOT_ENV）")));

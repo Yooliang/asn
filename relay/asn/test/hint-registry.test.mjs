@@ -231,16 +231,16 @@ test('#2425 偵測是真的：測試模組裡的字串、註解、字元字面�
 })
 
 test('#2425 比對邏輯：基準多、少各抓得到；清單多一列、少一列各抓得到', () => {
-  const b = flattenSites({ kinds: 27, oldClasses: 142, classKinds: { sys: { classes: ['sys'], uses: 3 } }, native: { 'rust-dialog': { 'presence.rs': 1 } } })
-  const same = flattenSites({ kinds: 27, oldClasses: 142, classKinds: { sys: { classes: ['sys'], uses: 3 } }, native: { 'rust-dialog': { 'presence.rs': 1 } } })
+  const b = flattenSites({ kinds: 27, oldClasses: 142, classKinds: { sys: { classes: ['sys'], uses: 3 } }, native: { 'rust-dialog': { 'device/presence.rs': 1 } } })
+  const same = flattenSites({ kinds: 27, oldClasses: 142, classKinds: { sys: { classes: ['sys'], uses: 3 } }, native: { 'rust-dialog': { 'device/presence.rs': 1 } } })
   assert.deepEqual(diffFlat(b, same), { grew: [], shrank: [] })
-  const more = flattenSites({ kinds: 27, oldClasses: 142, classKinds: { sys: { classes: ['sys', 'xx-sys-new'], uses: 4 } }, native: { 'rust-dialog': { 'presence.rs': 1, 'new.rs': 1 } } })
+  const more = flattenSites({ kinds: 27, oldClasses: 142, classKinds: { sys: { classes: ['sys', 'xx-sys-new'], uses: 4 } }, native: { 'rust-dialog': { 'device/presence.rs': 1, 'new.rs': 1 } } })
   assert.equal(diffFlat(b, more).grew.length, 3, '新 class、用處變多、新檔')
   assert.equal(diffFlat(b, flattenSites({ kinds: 27, oldClasses: 141 })).shrank.length > 0, true, '舊 class 少了要改基準')
   assert.equal(diffFlat(flattenSites({ oldClasses: 141 }), flattenSites({ oldClasses: 142 })).grew.length, 1, '基準改成 141，實際 142：紅')
-  const rows = [{ kind: '甲', tokens: ['.sys', 'presence.rs'] }, { kind: '乙', tokens: ['.ghost-kind'] }]
+  const rows = [{ kind: '甲', tokens: ['.sys', 'device/presence.rs'] }, { kind: '乙', tokens: ['.ghost-kind'] }]
   const ex = { sys: { classes: ['sys'], uses: 1 }, typing: { classes: [], uses: 0 } }
-  const nat = { 'rust-dialog': { 'presence.rs': 1, 'lib.rs': 2 } }
+  const nat = { 'rust-dialog': { 'device/presence.rs': 1, 'lib.rs': 2 } }
   const c = { extraClasses: ex, nativeSites: nat, classNames: new Set(), uiFiles: [], uiTextOf: () => false, fileExists: () => false }
   assert.deepEqual(missingAnchors(rows, c).map(m => m.token), ['.ghost-kind'], '清單有、程式沒有：紅')
   assert.deepEqual(unlistedSites(rows, c), ['lib.rs（rust-dialog）'], '程式有、清單沒有：紅')
@@ -264,7 +264,7 @@ test('#2425 清單格式的檢查：缺欄、重複、不認得的平台／位�
 // ── 補登記放行、真新增照擋（#2651 要把清單從 27 列補到 40 列；補的都是程式裡早就有的）──
 const fakeCtx = (over = {}) => ({ extraClasses: {}, nativeSites: {}, classNames: new Set(), uiFiles: [], uiTextOf: () => false, fileExists: () => false, ...over })
 const row = (kind, ...tokens) => ({ kind, tokens })
-const baseGolden = { kinds: 2, oldClasses: 10, classKinds: {}, native: { 'rust-dialog': { 'presence.rs': 1 } } }
+const baseGolden = { kinds: 2, oldClasses: 10, classKinds: {}, native: { 'rust-dialog': { 'device/presence.rs': 1 } } }
 
 test('#2425 補登記：清單多一列、錨點在 base 的程式裡本來就找得到 → 不算種類變多（綠）', () => {
   const baseCtx = fakeCtx({ classNames: new Set(['old-note']) })
@@ -304,14 +304,14 @@ test('#2425 補登記：原生檔與元件名也看 base；base 已有的列同�
 })
 
 test('#2425 base 的基準檔還沒記的原生類（新加的掃描樣式）：用 base 的程式掃出來的數字當基準；程式多了照樣紅', () => {
-  const golden = { ...baseGolden, native: { 'rust-dialog': { 'presence.rs': 1 }, 'kotlin-permission': { 'CallVoice.kt': 1 } } }
+  const golden = { ...baseGolden, native: { 'rust-dialog': { 'device/presence.rs': 1 }, 'kotlin-permission': { 'CallVoice.kt': 1 } } }
   assert.deepEqual(compareToBase({ mainGolden: baseGolden, golden, backfilled: 0, baseNativeSites: { 'kotlin-permission': { 'CallVoice.kt': 1 } } }), { grew: [], shrank: [] })
   const more = compareToBase({ mainGolden: baseGolden, golden, backfilled: 0, baseNativeSites: {} })
   assert.equal(more.grew.length, 1, 'base 的程式裡沒有這個呼叫點，是這張 PR 新增的')
   const grown = { ...golden, native: { ...golden.native, 'kotlin-permission': { 'CallVoice.kt': 2 } } }
   assert.equal(compareToBase({ mainGolden: baseGolden, golden: grown, backfilled: 0, baseNativeSites: { 'kotlin-permission': { 'CallVoice.kt': 1 } } }).grew.length, 1)
   // 舊的原生類照舊用 base 的基準檔：加一處就紅
-  assert.equal(compareToBase({ mainGolden: baseGolden, golden: { ...baseGolden, native: { 'rust-dialog': { 'presence.rs': 2 } } }, backfilled: 0, baseNativeSites: {} }).grew.length, 1)
+  assert.equal(compareToBase({ mainGolden: baseGolden, golden: { ...baseGolden, native: { 'rust-dialog': { 'device/presence.rs': 2 } } }, backfilled: 0, baseNativeSites: {} }).grew.length, 1)
 })
 
 test('#2425 偵測是真的：手機權限詢問、掃 QR 畫面、未知來源安裝設定頁、askpass 視窗的呼叫樣式抓得到，註解與一般字眼不誤抓', () => {

@@ -7,7 +7,7 @@
 export const LEGACY_ENV_RE = /^IRORI_[A-Z0-9_]{1,64}$/;
 export const LEGACY_ENV_MAX = 64;
 
-// 舊名白名單：要包含電腦版（含 Linux 無頭版）relay/asn/src-tauri/src/envc.rs 的 PAIRS 全部舊名
+// 舊名白名單：要包含電腦版（含 Linux 無頭版）relay/asn/src-tauri/src/util/envc.rs 的 PAIRS 全部舊名
 // （守門測試 legacy_env_test.ts 讀原始檔比對，新增改名時要一起補）。其餘名字是已刪除的舊程式用過的，還在跑舊版的節點仍會回報。
 export const LEGACY_ENV_NAMES: readonly string[] = [
   "IRORI_AEGIS_ALLOW",

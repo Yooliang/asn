@@ -19,7 +19,7 @@ const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').r
 test('登入方式只有 Google 與 GitHub，Rust 端的白名單一致', () => {
   assert.deepEqual(providerKeys(), ['google', 'github'])
   assert.deepEqual(PROVIDERS.map(p => p.label), ['用 Google 登入', '用 GitHub 登入'])
-  assert.ok(srcModule('auth.rs').includes('pub const PROVIDERS: [&str; 2] = ["google", "github"];'))
+  assert.ok(srcModule('accounts/auth.rs').includes('pub const PROVIDERS: [&str; 2] = ["google", "github"];'))
 })
 
 test('#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面，不進名單、不能再按登入', () => {
@@ -33,7 +33,7 @@ test('#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面�
   const js = read('ui/login.js'), html = read('ui/login.html')
   assert.ok(js.includes("phase.value = 'restart'") && js.includes('bindNext(out)'), 'login.js 要用 bindNext 並停在 restart')
   assert.ok(read('ui/lib/login-panel.mjs').includes('out?.restart_failed'), '設定頁也要顯示提示')
-  assert.ok(read('src-tauri/src/account.rs').includes('with_restart_result(out, restart)'), 'auth_bind 不能用 ? 吃掉綁定結果')
+  assert.ok(read('src-tauri/src/accounts/account.rs').includes('with_restart_result(out, restart)'), 'auth_bind 不能用 ? 吃掉綁定結果')
 })
 
 test('階段：等待中不能再按登入；出錯可以重來', () => {
@@ -128,13 +128,13 @@ test('守門：只有 --shot 才有假登入，而且「暫時不登入」在沒
   const lib = srcModule('lib.rs')
   const at = lib.indexOf('ASN_SHOT_LOGIN')
   assert.ok(at > 0 && lib.slice(Math.max(0, at - 200), at).includes('if shot.is_some()'))
-  const acct = read('src-tauri/src/account.rs')
+  const acct = read('src-tauri/src/accounts/account.rs')
   const fn = acct.slice(acct.indexOf('pub fn auth_skip_login'), acct.indexOf('pub fn auth_skip_login') + 400)
   assert.ok(fn.includes('app.relay.is_none()'))
 })
 
 test('守門：登出只清登入權杖，不刪節點金鑰', () => {
-  const acct = read('src-tauri/src/account.rs')
+  const acct = read('src-tauri/src/accounts/account.rs')
   const fn = acct.slice(acct.indexOf('pub async fn auth_logout'), acct.indexOf('/// 帳號資訊'))
   assert.ok(fn.includes('auth.sign_out()'))
   assert.ok(!/remove_file|\.key|relay_home/.test(fn))

@@ -252,7 +252,7 @@ test('跟 Rust 一樣算：長度是 UTF-8 位元組、U+0080～U+009F 也是控
 })
 
 test('白名單跟舊版 App（android_update.rs 的 url_allowed）同一套：前綴與禁止的字元', () => {
-  const rs = fs.readFileSync(new URL('../relay/asn/src-tauri/src/android_update.rs', import.meta.url), 'utf8')
+  const rs = fs.readFileSync(new URL('../relay/asn/src-tauri/src/android/android_update.rs', import.meta.url), 'utf8')
   assert.match(rs, new RegExp(`pub const UPDATE_PREFIX: &str = "${BASE.replace(/\./g, '\\.')}/update/";`))
   assert.match(rs, /url\.len\(\) > 300/)
   for (const c of ['contains("..")', "contains('@')", "contains('?')", "contains('#')"]) assert.ok(rs.includes(`rest.${c}`), `Rust 白名單有 rest.${c}`)

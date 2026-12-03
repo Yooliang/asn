@@ -151,7 +151,7 @@ test('手機：被擋下才出提示與「重新認這台」（原位確認，�
 
 test('各處被擋下的提示句都指到「重新認這台」，不再叫人按「忘記這台」', () => {
   for (const t of [M_KNOWN.blocked, M_KNOWN.noneMatch, M_KNOWN.scanMismatch]) assert.ok(t.includes('「重新認這台」') && !t.includes('忘記這台'), t)
-  for (const f of ['src-tauri/src/device_id.rs', 'src-tauri/src/view_remote.rs']) assert.ok(!read(f).includes('「忘記這台」'), f)
+  for (const f of ['src-tauri/src/device/device_id.rs', 'src-tauri/src/view/view_remote.rs']) assert.ok(!read(f).includes('「忘記這台」'), f)
 })
 
 // ---------- 5. 原本在帳號區的失敗與缺漏提示，改放在設定的「帳號」頁 ----------

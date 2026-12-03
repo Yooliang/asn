@@ -348,7 +348,7 @@ test('守門：金鑰只在 Rust——前端沒有任何 x-relay-key、沒有 fe
 })
 
 test('守門：Rust 端上傳前檢查格式與大小才呼叫收發室；寄信欄位的 attachment_ids 只放剛上傳的編號', () => {
-  const rs = read('src-tauri/src/attach.rs')
+  const rs = read('src-tauri/src/media/attach.rs')
   const send = rs.slice(rs.indexOf('pub async fn send_attachment'), rs.indexOf('/// 後端錯誤代碼'))
   assert.ok(send.indexOf('parse_photo(payload)') < send.indexOf('attach_init'), '先檢查再連線')
   assert.ok(send.indexOf('attach_init') < send.indexOf('.put(url)') && send.indexOf('.put(url)') < send.indexOf('attach_commit') && send.indexOf('attach_commit') < send.indexOf('"send"'))
@@ -465,7 +465,7 @@ test('看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟
   assert.match(read('ui/lib/tauri.mjs'), /call\('relay_attachment_fetch', \{ id, expiresAt \}\)/)   // 指令名在出口（#2106 ⑩）
   assert.match(jsSource('ui/m.js'), /mobilePhotoApi\.fetch\(id, expiresAt\)/)
   // Rust：登入、登出都清附件快取；看圖與另存都先對帳號
-  const acct = read('src-tauri/src/account.rs')
+  const acct = read('src-tauri/src/accounts/account.rs')
   for (const f of ['pub async fn auth_login', 'pub async fn auth_logout']) {
     const start = acct.indexOf(f)
     const body = acct.slice(start, acct.slice(start).search(/\r?\n\}/) + start)
@@ -474,7 +474,7 @@ test('看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟
   const lib = srcModule('lib.rs')
   assert.match(lib, /ATTACH_CACHE_CLEARED: &str = "attach-cache-cleared"/)
   assert.ok((lib.match(/attach_cache_of\(&handle, &app, &auth\)/g) ?? []).length >= 2)
-  assert.match(read('src-tauri/src/android.rs'), /attach_cache_of\(&handle, &app, &auth\)/)
+  assert.match(read('src-tauri/src/android/android.rs'), /attach_cache_of\(&handle, &app, &auth\)/)
 })
 
 test('一次選多張（#1497）：依序送、一張失敗不連累其他張、超過上限的不送並說明', async () => {

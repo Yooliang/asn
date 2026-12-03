@@ -68,7 +68,7 @@ test('提示詞被念回來：整句、片段、重複都丟掉；短片段與�
 test('提示詞要和 Rust 的 stt.rs 一致', async () => {
   const { STT_PROMPTS } = await import('../ui/lib/stt-text.mjs')
   const fs = await import('node:fs')
-  const rs = fs.readFileSync(new URL('../src-tauri/src/stt.rs', import.meta.url), 'utf8')
+  const rs = fs.readFileSync(new URL('../src-tauri/src/media/stt.rs', import.meta.url), 'utf8')
   for (const p of STT_PROMPTS) assert.ok(rs.includes('"' + p + '"'), p)
 })
 
@@ -104,7 +104,7 @@ test('動態提示詞回音：名字子句被念回來算回音；單獨念名�
 test('名字子句前綴與上限要和 Rust 的 stt.rs 一致', async () => {
   const { NAME_HINT_PREFIX, NAME_HINT_MAX_NAMES, NAME_HINT_MAX_EACH, NAME_HINT_MAX_TOTAL } = await import('../ui/lib/stt-text.mjs')
   const fs = await import('node:fs')
-  const rs = fs.readFileSync(new URL('../src-tauri/src/stt.rs', import.meta.url), 'utf8')
+  const rs = fs.readFileSync(new URL('../src-tauri/src/media/stt.rs', import.meta.url), 'utf8')
   assert.ok(rs.includes(`NAME_HINT_PREFIX: &str = "${NAME_HINT_PREFIX}"`))
   assert.ok(rs.includes(`NAME_HINT_MAX_NAMES: usize = ${NAME_HINT_MAX_NAMES};`))
   assert.ok(rs.includes(`NAME_HINT_MAX_EACH: usize = ${NAME_HINT_MAX_EACH};`))

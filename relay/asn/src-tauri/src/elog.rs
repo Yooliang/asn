@@ -188,14 +188,14 @@ mod tests {
         let hits: Vec<usize> = prod_lines(&text).into_iter().filter(|(_, l)| uses_banned(l, &banned())).map(|(n, _)| n).collect();
         assert_eq!(hits, vec![2, 12], "只該抓到正式程式碼的那兩行");
         assert!(exempt("cli/send.rs") && exempt("bin/asn-cli.rs") && exempt("main.rs") && exempt("bridge/tests.rs") && exempt("cli/tests/send_tests.rs"));
-        assert!(!exempt("claude_mod.rs") && !exempt("launch/term.rs") && !exempt("bridge/worker.rs"));
+        assert!(!exempt("vendors/claude/claude_mod.rs") && !exempt("launch/term.rs") && !exempt("bridge/worker.rs"));
     }
 
     #[test]
     fn 守門_視窗與背景程式碼不准用會panic的列印巨集() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let (scanned, bad) = offenders(&src);
-        for must in ["claude_mod.rs", "lib.rs", "relay.rs", "launch/term.rs", "bridge/worker.rs"] {
+        for must in ["vendors/claude/claude_mod.rs", "lib.rs", "relay.rs", "launch/term.rs", "bridge/worker.rs"] {
             assert!(scanned.iter().any(|s| s == must), "掃描漏了 {must}");
         }
         assert!(

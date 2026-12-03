@@ -94,7 +94,7 @@ test('手機：回到上次的大分頁；壞值回對話；四個分頁與手�
 })
 
 test('接線守門：電腦版存與還原、手機版存與還原、Rust 視窗清單', () => {
-  const l = jsSource('ui/list.js'), m = jsSource('ui/m.js'), w = read('src-tauri/src/wins.rs'), lib = srcModule('lib.rs')
+  const l = jsSource('ui/list.js'), m = jsSource('ui/m.js'), w = read('src-tauri/src/shell/wins.rs'), lib = srcModule('lib.rs')
   assert.ok(l.includes('session: sess.ready ? currentSession() : sess.saved'), '還原完成前不得把存檔蓋成空的')
   assert.ok(l.includes('() => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins'), '分頁變動要觸發存檔')
   assert.ok(l.includes('planRestore(sess.saved'), '開機要還原')

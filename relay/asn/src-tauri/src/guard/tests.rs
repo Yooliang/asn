@@ -212,7 +212,7 @@ fn 更新安裝失敗_撤回正常結束記號_補心跳() {
     note_still_running(d.path(), 9, NOW);
     assert!(!user_quit(d.path()));
     assert_eq!(read_alive(d.path()), Some(Alive { pid: 9, t: NOW }));
-    let up = include_str!("../updater.rs").replace("\r\n", "\n");
+    let up = include_str!("../shell/updater.rs").replace("\r\n", "\n");
     let i = up.find("if let Err(e) = update.install(bytes) {").expect("install 失敗要接住");
     assert!(up[i..].chars().take(300).collect::<String>().contains("crate::guard::note_still_running("), "install 回錯時要清掉記號");
     assert!(up[..i].rfind("crate::cleanup(app);").is_some());

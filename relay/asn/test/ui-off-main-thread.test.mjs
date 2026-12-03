@@ -94,7 +94,7 @@ test('這次改的指令都是非同步（todo-next-191）', () => {
   assert.doesNotMatch(raw.split('pub fn save_text')[1]?.split('\n}\n')[0] ?? '', /from_str|serde_json/)
   assert.doesNotMatch(raw, /std::fs::write|atomic::write/, '共用層以外不准在 raw.rs 直接寫檔')
   assert.match(mod, /fn slot_of\(path: &Path\) -> Arc<Mutex<Slot>>/)
-  assert.match(fs.readFileSync(path.join(SRC, 'ui_log.rs'), 'utf8'), /static APPEND_LOCK: std::sync::Mutex<\(\)>/)
+  assert.match(fs.readFileSync(path.join(SRC, 'logging/ui_log.rs'), 'utf8'), /static APPEND_LOCK: std::sync::Mutex<\(\)>/)
 })
 
 test('存檔：同一個存檔名照呼叫順序一支寫完才送下一支；內容在呼叫當下定好；失敗不擋後面', async () => {

@@ -19,7 +19,7 @@ export default {
     { op: 'notMatch', pat: /tw\.(irori|yooliang)|BUNDLEID|CurrentVersion\\Run|Software\\irori/, why: '安裝程式掛勾不綁識別名（登錄機碼、資料夾都不寫死）', from: 'identifier-migration.test.mjs:61', lf: true },
     { op: 'notMatch', pat: /(taskkill|nsExec|KillProcess)/i, why: '安裝掛鉤：WEZTERM_FILES 每個檔更新前都改名（清單一致）；.old 刪不掉就輪替到 .old1～.old9；裝完與解除安裝清 .old*', from: 'wezterm-bundle.test.mjs:156', msg: '掛鉤不殺任何程序', lf: true },
   ],
-  'relay/asn/src-tauri/src/account.rs': [
+  'relay/asn/src-tauri/src/accounts/account.rs': [
     { op: 'match', pat: /pub async fn auth_ai_wake_limit_get/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:35', lf: true },
     { op: 'match', pat: /"account_settings"/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:35', lf: true },
     { op: 'match', pat: /owner_name: owner_name_of\(&v\)/, why: '名字兩層、頭像圓角方形：我的名字（帳號層、唯讀）與這台設備的名稱分開；對話與「我」頂端用帳號名；.m-pic 不是圓形', from: 'android.test.mjs:363', msg: '帳號名字來自 account_bootstrap 的 tenant.owner_name', lf: true },
@@ -44,7 +44,7 @@ export default {
   'relay/asn/src-tauri/src/agent_tools/types.rs': [
     { op: 'match', pat: /pub version: String,/, why: '版本：後端偵測帶 version，畫面照原樣顯示；沒有就是空字串（畫面寫「已安裝」）', from: 'launch-settings-fix.test.mjs:14', msg: 'Rust 的偵測結果有 version 欄位', lf: true },
   ],
-  'relay/asn/src-tauri/src/android.rs': [
+  'relay/asn/src-tauri/src/android/android.rs': [
     { op: 'match', pat: /pub async fn android_push_register[\s\S]*?push_register\(&token\)/, why: 'Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', from: 'android-push.test.mjs:131', lf: true },
     { op: 'match', pat: /pub async fn android_push_unregister[\s\S]*?push_unregister\(\)/, why: 'Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', from: 'android-push.test.mjs:132', lf: true },
     { op: 'match', pat: /let dir = app\.data_dir\.join\("received"\);/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:157', lf: true },
@@ -71,12 +71,12 @@ export default {
     { op: 'match', pat: /api_signed_by_owner\(&app, &auth, "尚未登入，不能確認終端請求", "term_req_decide"/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:97', lf: true },
     { op: 'match', pat: /build_term_decide_body\(&id, &decision, choice_n, &hash\)\?/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:98', msg: '決定前先檢查欄位', lf: true },
   ],
-  'relay/asn/src-tauri/src/android_keywrap.rs': [
+  'relay/asn/src-tauri/src/android/android_keywrap.rs': [
     { op: 'match', pat: /AndroidKeyStore/, why: '手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', from: 'android.test.mjs:524', lf: true },
     { op: 'match', pat: /AES\/GCM\/NoPadding/, why: '手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', from: 'android.test.mjs:524', lf: true },
     { op: 'match', pat: /asn_device_key_wrap/, why: '手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', from: 'android.test.mjs:524', lf: true },
   ],
-  'relay/asn/src-tauri/src/appdir.rs': [
+  'relay/asn/src-tauri/src/paths/appdir.rs': [
     { op: 'match', pat: /pub const PACKAGE: &str = "tw\.yooliang\.asn";/, why: '設定：電腦版識別與視窗不變；安卓套件名固定 tw.yooliang.asn、首頁是 m.html、不帶電腦端的打包資源與更新器', from: 'android.test.mjs:89', lf: true },
   ],
   'relay/asn/src-tauri/src/bridge/compact.rs': [
@@ -109,7 +109,7 @@ export default {
     { op: 'match', pat: /pub partner_directory_fail: bool/, why: '接線：Rust 端 Status 帶這個欄位、橋有設旗標與恢復；門檻 5 分鐘；log 只寫原因類別與持續多久', from: 'partner-directory-bar-2479.test.mjs:82' },
     { op: 'match', pat: /partner_directory_fail: g\.running\.as_ref\(\)\.is_some_and\(\|r\| r\.directory_health\.failing\(\)\)/, why: '接線：Rust 端 Status 帶這個欄位、橋有設旗標與恢復；門檻 5 分鐘；log 只寫原因類別與持續多久', from: 'partner-directory-bar-2479.test.mjs:83' },
   ],
-  'relay/asn/src-tauri/src/claude_mod.rs': [
+  'relay/asn/src-tauri/src/vendors/claude/claude_mod.rs': [
     { op: 'notMatch', pat: /claude_mod_auto_|claude-mod-auto|fn auto_on|fn set_auto/, why: '設定頁：Claude 外掛區塊沒有打勾框、打勾框的指令與設定都拿掉了', from: 'mod-line.test.mjs:54' },
   ],
   'relay/asn/src-tauri/src/cli/confirm.rs': [
@@ -129,22 +129,22 @@ export default {
     { op: 'has', pat: '"--whoami"', why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:23' },
     { op: 'match', pat: /if a\.whoami \{\s*whoami\(env, io\)/, why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:24' },
   ],
-  'relay/asn/src-tauri/src/cloud_invite.rs': [
+  'relay/asn/src-tauri/src/mailroom/cloud_invite.rs': [
     { op: 'match', pat: /pub async fn cloud_agent_approve\(/, why: '核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', from: 'cloud-invite.test.mjs:113', lf: true },
     { op: 'has', pat: '"device_code_approve"', why: '核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', from: 'cloud-invite.test.mjs:114', lf: true },
     { op: 'match', pat: /auth\.access_token\(/, why: '接線守門：手機的指令清單有這四個指令、頁面接上、離開會清、說明不再寫手機不能做、文字是人話', from: 'mobile-cloud.test.mjs:312', msg: '一律用登入憑證（沒登入就不能用），手機沒有多拿權限', lf: true },
   ],
-  'relay/asn/src-tauri/src/consent.rs': [
+  'relay/asn/src-tauri/src/device/consent.rs': [
     { op: 'match', pat: /MARKER_DIR: &str = "consent"/, why: '憑證檔：檔名是憑證的 SHA-256 小寫十六進位、由外殼自己算；憑證格式先驗；位置在 filesDir/.irori-asn/consent', from: 'android.test.mjs:646', lf: true },
   ],
-  'relay/asn/src-tauri/src/datadir.rs': [
+  'relay/asn/src-tauri/src/paths/datadir.rs': [
     { op: 'match', pat: /pub const FALLBACK_NAME: &str = "\.irori-asn";/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:155', lf: true },
     { op: 'match', pat: /FALLBACK_NAME: &str = "\.irori-asn"/, why: '憑證檔：檔名是憑證的 SHA-256 小寫十六進位、由外殼自己算；憑證格式先驗；位置在 filesDir/.irori-asn/consent', from: 'android.test.mjs:644', lf: true },
     { op: 'match', pat: /if no_migrate \{\s*return new;/, why: '啟動：資料夾經 datadir::startup 決定，且在「同一個視窗名只留一個」檢查之前；截圖模式不遷移', from: 'identifier-migration.test.mjs:84', lf: true },
     { op: 'match', pat: /pub const OLD_ID: &str = "tw\.irori\.asn";/, why: '啟動：資料夾經 datadir::startup 決定，且在「同一個視窗名只留一個」檢查之前；截圖模式不遷移', from: 'identifier-migration.test.mjs:85', lf: true },
     { op: 'match', pat: /pub const NEW_ID: &str = "tw\.yooliang\.asn";/, why: '啟動：資料夾經 datadir::startup 決定，且在「同一個視窗名只留一個」檢查之前；截圖模式不遷移', from: 'identifier-migration.test.mjs:86', lf: true },
   ],
-  'relay/asn/src-tauri/src/device_id.rs': [
+  'relay/asn/src-tauri/src/device/device_id.rs': [
     { op: 'match', pat: /!cfg!\(target_os = "android"\) && /, why: '手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', from: 'android.test.mjs:530', msg: '手機的設備金鑰不能讓別台看', lf: true },
     { op: 'match', pat: /publish_body\(&k\.public_b64\(\), platform\(\)\)/, why: '上傳設備公鑰帶平台', from: 'android.test.mjs:600', lf: true },
     { op: 'match', pat: /"sign_pub": sign_pub, "platform": platform/, why: '上傳設備公鑰帶平台', from: 'android.test.mjs:601', lf: true },
@@ -155,10 +155,10 @@ export default {
   'relay/asn/src-tauri/src/guard.rs': [
     { op: 'has', pat: 'pub const REMOVE_FLAG: &str = "--guard-remove";', why: '解除安裝時刪掉自動重新開啟的排程；更新（/UPDATE 跑舊版解除安裝）時不刪（todo-next-191 B1）', from: 'settings-dialog.test.mjs:378' },
   ],
-  'relay/asn/src-tauri/src/input_consent.rs': [
+  'relay/asn/src-tauri/src/device/input_consent.rs': [
     { op: 'has', pat: '（指紋 {', why: '指紋寫法和電腦版一樣：名字後面接「（指紋 xxxxxxxx）」', from: 'mobile-known-peers.test.mjs:43', msg: '電腦版確認框的寫法', lf: true },
   ],
-  'relay/asn/src-tauri/src/invite_link.rs': [
+  'relay/asn/src-tauri/src/mailroom/invite_link.rs': [
     { op: 'match', pat: /asn:\/\/invite\//, why: 'Android App Links：manifest 有 autoVerify 的 https 邀請網址；assetlinks 是這個 App 的套件名；tauri 設定的外掛與電腦的 asn:// 一致', from: 'groups-invite-site.test.mjs:63', lf: true },
     { op: 'match', pat: /https:\/\/asnmessenger\.web\.app\/i\//, why: 'Android App Links：manifest 有 autoVerify 的 https 邀請網址；assetlinks 是這個 App 的套件名；tauri 設定的外掛與電腦的 asn:// 一致', from: 'groups-invite-site.test.mjs:63', lf: true },
   ],
@@ -185,14 +185,14 @@ export default {
     { op: 'match', pat: /pub paused: AtomicBool,/, why: 'Rust：暫停旗標、指令、註冊、迴圈裡的判斷都在（本機不能編譯，靠這個守門與 CI）', from: 'term-view-pause.test.mjs:46' },
     { op: 'match', pat: /if state\.paused\.load\(Ordering::SeqCst\) \{\s*\r?\n\s*last = None;\s*\r?\n\s*port\.sleep\(Duration::from_millis\(HIDDEN_MS\)\);\s*\n\s*continue;/, why: 'Rust：暫停旗標、指令、註冊、迴圈裡的判斷都在（本機不能編譯，靠這個守門與 CI）', from: 'term-view-pause.test.mjs:47', msg: '暫停：不讀、清掉上一幅、睡一下' },
   ],
-  'relay/asn/src-tauri/src/log_report.rs': [
+  'relay/asn/src-tauri/src/logging/log_report.rs': [
     { op: 'match', pat: /pub const RECIPIENT_ROOM: &str = "";/, why: '收件處設定值留空，而且設定值清單有登記', from: 'log-report-api.test.mjs:40', msg: '群組建好前收件處要留空（填了要同時更新這個測試與設定值清單）' },
   ],
-  'relay/asn/src-tauri/src/names.rs': [
+  'relay/asn/src-tauri/src/mailroom/names.rs': [
     { op: 'match', pat: /pub fn follow_device_rename/, why: '#1803 守門（Rust 原始碼）：沒有 set_window_name 命令；兩個改名命令都讓本機視窗名跟上；啟動對齊命令兩邊都登記', from: 'device-name-one.test.mjs:115', lf: true },
     { op: 'match', pat: /pub fn align_with_backend/, why: '#1803 守門（Rust 原始碼）：沒有 set_window_name 命令；兩個改名命令都讓本機視窗名跟上；啟動對齊命令兩邊都登記', from: 'device-name-one.test.mjs:116', lf: true },
   ],
-  'relay/asn/src-tauri/src/nowplaying.rs': [
+  'relay/asn/src-tauri/src/media/nowplaying.rs': [
     { op: 'match', pat: /pub fn poll_once\(enabled: bool, src: &dyn MediaSource\)[\s\S]*?if !enabled \{\s*return None;\s*\}/, why: 'Rust 接線：開關預設關、關著不讀、只送歌名與歌手、已登記指令與事件', from: 'now-playing.test.mjs:58' },
     { op: 'match', pat: /#\[cfg\(not\(windows\)\)\]/, why: 'Rust 接線：開關預設關、關著不讀、只送歌名與歌手、已登記指令與事件', from: 'now-playing.test.mjs:69' },
   ],
@@ -202,19 +202,19 @@ export default {
   'relay/asn/src-tauri/src/settings/raw.rs': [
     { op: 'match', pat: /text\.len\(\) > MAX_BYTES/, why: '#2043 守門：預算與 Rust 上限的關係（改 Rust 上限時要一起看）', from: 'chat-save-budget-2043.test.mjs:50' },
   ],
-  'relay/asn/src-tauri/src/tray.rs': [
+  'relay/asn/src-tauri/src/shell/tray.rs': [
     { op: 'has', pat: '開發版不能設定開機自動啟動，請用正式安裝的 ASN', why: '守門：開發版（target 資料夾底下的執行檔）不能寫開機啟動，設定頁顯示原因並反灰', from: 'tray.test.mjs:44' },
   ],
-  'relay/asn/src-tauri/src/ui_log.rs': [
+  'relay/asn/src-tauri/src/logging/ui_log.rs': [
     { op: 'has', pat: 'info [elog] ', why: '#2104 Rust 端：[elog] 前綴、輪替檔、寫檔出口遮 email 都在原始碼裡', from: 'log-guard-2104.test.mjs:68', msg: 'elog 那一行少了 [elog] 前綴' },
     { op: 'has', pat: '"ui.log.1"', why: '#2104 Rust 端：[elog] 前綴、輪替檔、寫檔出口遮 email 都在原始碼裡', from: 'log-guard-2104.test.mjs:69', msg: '少了輪替檔 ui.log.1' },
     { op: 'match', pat: /pub fn existing\(dir: &Path\)[^{]*\{\s*let p = path\(dir\);\s*if p\.is_file\(\)/, why: '路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數、只開機器資料夾的 ui.log', from: 'view-log.test.mjs:90', lf: true },
   ],
-  'relay/asn/src-tauri/src/updater.rs': [
+  'relay/asn/src-tauri/src/shell/updater.rs': [
     { op: 'match', pat: /pub async fn update_install\([^)]*\)[^{]*\{\s*install_from\(app, st, pending, Trigger::Local\)/, why: 'Rust 端：命令登錄、回報迴圈取走旗標後走內建更新器、結果回報；不經 AI', from: 'remote-update.test.mjs:74', msg: '本機按鈕也走 install_from', lf: true },
     { op: 'match', pat: /st\.shot\.is_some\(\)/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:132', msg: 'Rust 端也擋 --shot' },
   ],
-  'relay/asn/src-tauri/src/view_d.rs': [
+  'relay/asn/src-tauri/src/view/view_d.rs': [
     { op: 'match', pat: /pub async fn start_view[\s\S]*?parse_scope\(scope\)\?/, why: 'view_d 的核心：手機要打字先確認過那台的指紋、電腦版 start 走同一個核心', from: 'android.test.mjs:567', lf: true },
     { op: 'notMatch', pat: /INPUT_NOT_ON_MOBILE/, why: 'view_d 的核心：手機要打字先確認過那台的指紋、電腦版 start 走同一個核心', from: 'android.test.mjs:568', lf: true },
     { op: 'match', pat: /let old_fp = was_confirmed\.then\(\|\| crate::device_id::fp_grouped\(&old_pub\)\);/, why: 'Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', from: 'mobile-known-peers.test.mjs:354', msg: '原本那把沒確認過就不給它的指紋', lf: true },
@@ -223,12 +223,12 @@ export default {
     { op: 'match', pat: /v\["confirmed"\]/, why: 'Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', from: 'mobile-known-peers.test.mjs:357', lf: true },
     { op: 'match', pat: /if phone && scope == Scope::Input && !crate::device_id::phone_input_allowed\(/, why: 'Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', from: 'mobile-known-peers.test.mjs:368', lf: true },
   ],
-  'relay/asn/src-tauri/src/view_remote.rs': [
+  'relay/asn/src-tauri/src/view/view_remote.rs': [
     { op: 'match', pat: /\{who\}的金鑰和這支手機記住的不一樣（\{fps\}），已經擋下。/, why: 'Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', from: 'mobile-known-peers.test.mjs:350', lf: true },
     { op: 'match', pat: /Some\(old\) => format!\("原本的指紋 \{old\}，現在是 \{new_fp\}"\)/, why: 'Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', from: 'mobile-known-peers.test.mjs:351', lf: true },
     { op: 'match', pat: /None => format!\("現在的指紋是 \{new_fp\}"\)/, why: 'Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', from: 'mobile-known-peers.test.mjs:352', lf: true },
   ],
-  'relay/asn/src-tauri/src/wins.rs': [
+  'relay/asn/src-tauri/src/shell/wins.rs': [
     { op: 'has', pat: 'const PANEL_KINDS: [&str; 3] = ["guide", "setting", "fpshow"]', why: '守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', from: 'panels.test.mjs:144', lf: true },
     { op: 'has', pat: 'const DOCKABLE_PANELS: [&str; 2] = ["guide", "setting"]', why: '守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', from: 'panels.test.mjs:145', lf: true },
     { op: 'match', pat: /label == "list" \|\| label\.starts_with\("chat-"\) \|\| is_panel_label\(&label\)/, why: '守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', from: 'panels.test.mjs:146', msg: '切換外框時指引、設定視窗也跟著改', lf: true },

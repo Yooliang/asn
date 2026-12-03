@@ -189,7 +189,7 @@ test('滿版：名單、我、對話三頁左右不留外距與外框', () => {
 })
 
 test('自動更新只在自行安裝版：Rust 旗標、Gradle 管道、安裝權限、空殼分開；Play 版不含更新程式與安裝權限', () => {
-  const rs = read('src-tauri', 'src', 'android.rs')
+  const rs = read('src-tauri', 'src', 'android/android.rs')
   assert.doesNotMatch(rs.split('mod sideload')[0], /reqwest::Client::new\(\)\.get\(&m\.url/, '下載網址只在 sideload 模組裡用')
   const d = ['gen', 'android', 'app', 'src']
   const play = read('src-tauri', ...d, 'play', 'java', 'tw', 'yooliang', 'asn', 'SelfUpdate.kt')
@@ -300,7 +300,7 @@ test('名單頁：群組標題沒有開新夥伴按鈕、標題列沒有重新�
 })
 
 test('檢查更新失敗的文字：404＝目前已是最新版；連不上或其他錯誤＝暫時無法檢查更新；原始錯誤不外洩', () => {
-  const rs = read('src-tauri', 'src', 'android.rs')
+  const rs = read('src-tauri', 'src', 'android/android.rs')
   const f = /async fn fetch_manifest[\s\S]*?\n    \}\n/.exec(rs)[0]
   assert.match(f, /CheckStatus::NotFound => return Ok\(None\)/); assert.match(f, /CheckStatus::Unavailable => return Err\(MSG_UNAVAILABLE/)
   assert.doesNotMatch(f, /format!\(|連不上更新伺服器|回應異常/, '不再把狀態碼或內部說明帶給畫面')
@@ -354,7 +354,7 @@ test('文件與資源：設計文件存在，說明套件名、登入方式、�
 })
 
 test('登入完成頁（安卓）：把使用者帶回 App 的按鈕，不帶權杖或授權碼', () => {
-  const auth = srcModule('auth.rs')
+  const auth = srcModule('accounts/auth.rs')
   const m = /pub const PAGE_OK_ANDROID: &str = "((?:[^"\\]|\\.)*)";/.exec(auth)
   assert.ok(m, '找不到 PAGE_OK_ANDROID')
   assert.match(m[1], /intent:\/\/login-done#Intent;scheme=tw\.yooliang\.asn;package=tw\.yooliang\.asn;end/)
@@ -389,7 +389,7 @@ test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專�
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const names = m[1].split(',').map(s => s.trim().replace(/^\w+::/, '')).filter(Boolean)
   for (const c of ['relay_rooms', 'android_room_read', 'android_room_post']) assert.ok(names.includes(c), `手機要有 ${c}`)
-  const droid = read('src-tauri', 'src', 'android.rs')
+  const droid = read('src-tauri', 'src', 'android/android.rs')
   const post = /pub async fn android_room_post[\s\S]*?\n\}/.exec(droid)[0]
   assert.match(post, /signing_token/, '發言要取登入憑證')
   assert.match(post, /room_post_signed/, '發言走簽章版')
@@ -417,7 +417,7 @@ test('手機看電腦終端：五個指令手機也有（#1378 起手機也能�
   const entries = m[1].split(',').map(s => s.trim()).filter(Boolean)
   for (const c of REMOTE_VIEW_CMDS) assert.ok(entries.includes(`android::${c}`), `手機要有 android::${c}（手機自己的版本，不是電腦版）`)
   assert.ok(!DESKTOP_CMDS.includes('term_view_remote_input'))
-  const rs = read('src-tauri', 'src', 'android.rs')
+  const rs = read('src-tauri', 'src', 'android/android.rs')
   // 送字只送到 Rust 登記過的打字工作階段（view_d_input），畫面藏起來時不送
   const input = rs.split('pub async fn term_view_remote_input(')[1].split('\n}\n')[0]
   assert.match(input, /views\.want\(&id\) != crate::view_remote::Want::Watching/)
@@ -441,7 +441,7 @@ test('手機看電腦終端：五個指令手機也有（#1378 起手機也能�
 })
 
 test('view_d 的核心：手機要打字先確認過那台的指紋、電腦版 start 走同一個核心', () => {
-  const core = read('src-tauri', 'src', 'view_d.rs')
+  const core = read('src-tauri', 'src', 'view/view_d.rs')
   const begin = core.split('async fn begin_on<')[1].split('\n}\n')[0]
   assert.ok(begin.indexOf('phone_input_allowed(') >= 0 && begin.indexOf('phone_input_allowed(') < begin.indexOf('"term_view_start"'), '指紋沒確認過的打字，連後台都不打')
   assert.match(begin, /if phone && scope == Scope::Input && !confirmed \{/, '拿到那台的公鑰後再比一次')
@@ -496,7 +496,7 @@ test('憑證：專案沒有檔案外掛、權限沒開檔案存取，網頁自�
 })
 
 test('憑證：Rust 命令先核對憑證才動手，視窗要是主畫面（list）', () => {
-  const rs = read('src-tauri', 'src', 'android.rs')
+  const rs = read('src-tauri', 'src', 'android/android.rs')
   const fnBody = n => rs.slice(Math.max(rs.indexOf(`pub fn ${n}(`), rs.indexOf(`pub async fn ${n}(`))).split('\n}\n')[0]
   const conf = fnBody('android_known_confirm')
   assert.ok(conf.indexOf('take_passed(') < conf.indexOf('consent::redeem(') && conf.indexOf('consent::redeem(') < conf.indexOf('live::confirm('))
@@ -513,7 +513,7 @@ test('生物辨識框上的字：查看終端用固定字；帶憑證的只用 R
   for (const m of vc.matchAll(/createConfirmDeviceCredentialIntent\(([^,]*),/g)) assert.equal(m[1], 'title')
   const rd = vc.slice(vc.indexOf('fun readDescription('), vc.indexOf('private fun writeConsentMarker('))
   assert.match(rd, /hashOf\(challenge\) \+ "\.desc"/, '用憑證雜湊找說明檔，不用網頁的字組路徑')
-  const an = read('src-tauri', 'src', 'android.rs').replace(/\r\n/g, '\n')
+  const an = read('src-tauri', 'src', 'android/android.rs').replace(/\r\n/g, '\n')
   const tok = an.slice(an.indexOf('pub fn android_known_token('), an.indexOf('pub fn android_known_confirm('))
   assert.match(tok, /consent::describe\(act, crate::consent::prompt_name\(peer\), &peer\.node, &crate::device_id::fp_grouped\(&peer\.sign_pub\)\)/, '框上的字由 Rust 從本機記住的資料決定')
   assert.ok(tok.indexOf('consent::issue(') < tok.indexOf('consent::write_desc('))
@@ -565,19 +565,19 @@ test('掃 QR code：橋接方法一個都不寫檔；掃描檔與憑證檔只在
 })
 
 test('掃 QR code：Rust 命令只在手機清單、視窗要是主畫面、先用憑證再讀掃描檔；掃描檔只由 consent::take_scan 讀（讀完就刪）、Rust 不寫', () => {
-  const rs = read('src-tauri', 'src', 'android.rs')
+  const rs = read('src-tauri', 'src', 'android/android.rs')
   const body = rs.slice(rs.indexOf('pub fn android_known_scan_confirm(')).split('\n}\n')[0]
   assert.match(body, /challenge: String/)
   assert.ok(body.indexOf('consent::redeem(') < body.indexOf('consent::take_scan('))
   assert.match(body, /Action::Scan/)
   assert.doesNotMatch(body, /fs::|File::|read_to_string/, '命令自己不碰檔案')
-  const consent = read('src-tauri', 'src', 'consent.rs').split('\n#[cfg(test)]')[0]
+  const consent = read('src-tauri', 'src', 'device/consent.rs').split('\n#[cfg(test)]')[0]
   assert.equal((consent.match(/fs::write\(/g) ?? []).length, 1, 'consent.rs 只寫說明檔')
   assert.match(consent, /pub fn take_scan\(/)
   assert.match(consent, /std::fs::remove_file\(&p\)\.is_err\(\)/, '讀完要刪得掉')
-  for (const f of fs.readdirSync(path.join(root, 'src-tauri', 'src'))) {
+  for (const sub of ['', 'view', 'accounts', 'quota', 'vendors/claude', 'vendors/codex', 'vendors/gemini', 'vendors/grok', 'device', 'android', 'media', 'logging', 'util', 'paths', 'shell', 'mailroom']) for (const f of fs.readdirSync(path.join(root, 'src-tauri', 'src', sub))) {   // 原本只列 src 根目錄那一層；平放檔搬進分組資料夾後，範圍＝根目錄加各分組資料夾（各只列第一層），同一批檔
     if (!f.endsWith('.rs') || f === 'consent.rs' || f === 'fp_scan.rs' || f === 'android.rs') continue
-    assert.doesNotMatch(read('src-tauri', 'src', f).split('\n#[cfg(test)]')[0], /take_scan\(|SCAN_EXT/, `${f} 不碰掃描檔`)
+    assert.doesNotMatch(read('src-tauri', 'src', sub, f).split('\n#[cfg(test)]')[0], /take_scan\(|SCAN_EXT/, `${f} 不碰掃描檔`)
   }
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   assert.ok(phone.includes('android::android_known_scan_confirm'))
@@ -588,7 +588,7 @@ test('掃 QR code（電腦版）：QR 的格子只有電腦版有（cfg(desktop)
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   assert.ok(desk.includes('device_own_fingerprint_qr'))
   assert.ok(!lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler(')).includes('device_own_fingerprint_qr'))
-  assert.doesNotMatch(read('src-tauri', 'src', 'fp_scan.rs').split('\n#[cfg(test)]')[0].replace(/\/\/.*$/gm, ''), /image::|\.render\(/)
+  assert.doesNotMatch(read('src-tauri', 'src', 'device/fp_scan.rs').split('\n#[cfg(test)]')[0].replace(/\/\/.*$/gm, ''), /image::|\.render\(/)
 })
 
 test('#1944 開新夥伴的選項卡：標題與說明行可縮、英文詞可在任意處換行（Linux 中英混排字寬較大，字放大後會撐出卡片）', () => {

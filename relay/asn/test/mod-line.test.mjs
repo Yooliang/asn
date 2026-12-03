@@ -9,7 +9,7 @@ const STATES = ['installed', 'checking', 'no_claude', 'removed', 'failed', 'upda
 
 test('每個 Rust 會回報的 state 都有白話（對照表缺一個就紅）', () => {
   assert.deepEqual(Object.keys(MOD_LINES).sort(), [...STATES].sort())
-  const rs = fs.readFileSync(new URL('../src-tauri/src/claude_mod.rs', import.meta.url), 'utf8') + srcModule('lib.rs')   // checking 是 lib.rs 啟動時寫的
+  const rs = fs.readFileSync(new URL('../src-tauri/src/vendors/claude/claude_mod.rs', import.meta.url), 'utf8') + srcModule('lib.rs')   // checking 是 lib.rs 啟動時寫的
   for (const st of STATES) assert.ok(rs.includes(`"state": "${st}"`), `Rust 沒有回報 ${st}`)
   for (const st of STATES) assert.notEqual(modStatusLine({ state: st, version: '1.2.3' }), '', st)
 })

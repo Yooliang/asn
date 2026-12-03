@@ -8,7 +8,7 @@ import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const auth = srcModule('auth.rs')
+const auth = srcModule('accounts/auth.rs')
 const fn = name => auth.split(`pub(crate) fn ${name}(`)[1].split('\n}\n')[0]
 // 加密與解密共用的流程：失敗時取錯誤碼、寫 ui.log，回呼叫端交進來的那一句
 const run = auth.split('fn dpapi_run(')[1].split('\n}\n')[0]

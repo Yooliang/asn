@@ -44,7 +44,7 @@ test('觸發二：收到清掉登入的事件就立刻出現（按過知道了�
   await new Promise(r => setTimeout(r, 5))
   assert.equal(w.st.show, true)
   assert.equal(AUTH_LOST_EVENT, 'auth-signed-out')
-  assert.match(read('src-tauri/src/auth_notice.rs'), /pub const AUTH_LOST_EVENT: &str = "auth-signed-out"/, '前後端事件名要一樣')
+  assert.match(read('src-tauri/src/accounts/auth_notice.rs'), /pub const AUTH_LOST_EVENT: &str = "auth-signed-out"/, '前後端事件名要一樣')
 })
 
 test('觸發三：群組列表回報登入已失效、或後台回 401 就立刻出現；暫時連不上不算', async () => {
@@ -141,7 +141,7 @@ test('名單讀不到的說明本來就在原位（電腦與手機）', () => {
 })
 
 test('Rust 守門：手機也設清掉登入的記錄與事件；群組列表回 signed；簽章失敗有原因', () => {
-  const lib = srcModule('lib.rs'), acct = read('src-tauri/src/account.rs')
+  const lib = srcModule('lib.rs'), acct = read('src-tauri/src/accounts/account.rs')
   const i = lib.indexOf('auth_state.on_signout')
   assert.ok(i > 0)
   const before = lib.slice(Math.max(0, i - 700), i)

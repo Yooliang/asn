@@ -44,7 +44,7 @@ test('#1753 後台要本人簽章的動作清單讀得到，而且包含 launch�
 })
 
 // 刻意不帶簽章的（有另一條帶簽章的版本與測試）：secret_request 沒有登入網址時走 Backend::request，有登入網址才走 request_signed（secret_remote/tests.rs 鎖住）
-const ALLOWED_UNSIGNED = new Set(['secret_remote/wire.rs:secret_request', 'view_d.rs:term_view_report'])
+const ALLOWED_UNSIGNED = new Set(['secret_remote/wire.rs:secret_request', 'view/view_d.rs:term_view_report'])
 // view_d.rs 走 ViewBackend::api(action, body, token)，token 是必填參數（下面另一支測試鎖住）：term_view_start 的呼叫寫著 &token 會被掃描直接放行；
 // term_view_report 有一處把 token 綁成變數 t 再傳（view_d.rs 的 Ok(t) 分支），掃描看不出來，所以要白名單（下面斷言每一項都真的用到）
 
@@ -80,7 +80,7 @@ test('#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 
 })
 
 test('#1753 view_d 的後台介面把 token 設成必填參數；api_inner 只在 token 非空時才帶 x-asn-user 標頭', () => {
-  assert.ok(read(path.join(root, 'src-tauri/src/view_d.rs')).includes('fn api(&self, action: &str, body: Value, token: &str)'))
+  assert.ok(read(path.join(root, 'src-tauri/src/view/view_d.rs')).includes('fn api(&self, action: &str, body: Value, token: &str)'))
   const relay = srcModule('relay.rs')
   assert.ok(relay.includes('pub const SIGN_HEADER: &str = "x-asn-user";'))
   assert.ok(relay.includes('user_token.filter(|t| !t.is_empty())') && relay.includes('req.header(SIGN_HEADER, format!("Bearer {t}"))'), '空憑證不帶標頭、有憑證帶 Bearer')

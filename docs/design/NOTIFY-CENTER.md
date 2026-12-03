@@ -143,7 +143,7 @@ asn真 直接定的技術細節：環境變數用 `ASN_CLOUD_AGENTS`；#746 舊�
     - `partner_ops.rs:521`：受保護的名字
   - Rust 其他：
     - `src/relay.rs:560`：沒指定收件人的信會略過收發室寄來的
-    - `src/names.rs:30`：改名時禁止名字以「收發室」結尾。**這條要留著**，避免夥伴取到和系統通知一樣的名字。
+    - `src/mailroom/names.rs:30`：改名時禁止名字以「收發室」結尾。**這條要留著**，避免夥伴取到和系統通知一樣的名字。
   - Node 橋 `relay/machine/`
     - `bridge.mjs`：預設寄件名在第 35 行；`isMailboxSender` 在第 175 行，用在第 209、323、448 行。
     - `engines/acp.mjs:96`

@@ -78,7 +78,7 @@ test('啟動：資料夾經 datadir::startup 決定，且在「同一個視窗�
 })
 
 test('遷移是複製不是搬：datadir.rs 沒有刪除或改名舊資料夾的呼叫', () => {
-  const d = read('src-tauri', 'src', 'datadir.rs').split('#[cfg(test)]')[0]
+  const d = read('src-tauri', 'src', 'paths/datadir.rs').split('#[cfg(test)]')[0]
   const calls = [...d.matchAll(/fs::(remove_dir_all|remove_file|remove_dir|rename)\(([^)]*)\)/g)].map((m) => `${m[1]}(${m[2]})`)
   // 只准動自己的暫存資料夾：remove_dir_all(&staging)、rename(&staging, new)
   for (const c of calls) assert.match(c, /staging/, `只能動暫存資料夾：${c}`)

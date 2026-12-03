@@ -11,7 +11,7 @@ test('list 視窗關掉系統拖放攔截', () => {
 })
 
 test('程式建立的視窗都關掉系統拖放攔截', () => {
-  const s = fs.readFileSync(new URL('../src-tauri/src/wins.rs', import.meta.url), 'utf8')
+  const s = fs.readFileSync(new URL('../src-tauri/src/shell/wins.rs', import.meta.url), 'utf8')
   const builders = (s.match(/WebviewWindowBuilder::new\(/g) || []).length
   const disabled = (s.match(/\.disable_drag_drop_handler\(\)/g) || []).length
   assert.ok(builders >= 2)

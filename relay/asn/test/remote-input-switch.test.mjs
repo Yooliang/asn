@@ -29,7 +29,7 @@ test('接線：預設開（舊後端沒有欄位也顯示開著）、開關呼�
 })
 
 test('結束原因的白話：告訴對方去哪裡打開，名稱要跟設定頁實際放勾選的那一區一致', () => {
-  const rs = read('../src-tauri/src/view_remote.rs')
+  const rs = read('../src-tauri/src/view/view_remote.rs')
   const text = rs.match(/"input_off" => "([^"]*)"/)?.[1]
   assert.ok(text, '有 input_off 的白話')
   assert.ok(text.includes('設定 → 視窗與系統匣') && text.includes('允許遠端在這台打字'), text)

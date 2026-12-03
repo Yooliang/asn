@@ -101,7 +101,7 @@ test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本
 
 test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做，不要憑證、不跳本人驗證；列表讀不到就交給 Rust 擋', async () => {
   const { makeMobileRemoteInputApi, INPUT_NEEDS_CONFIRM_TEXT } = await import('../ui/lib/mobile-remote-view.mjs')
-  const rs = read('../src-tauri/src/view_d.rs')
+  const rs = read('../src-tauri/src/view/view_d.rs')
   assert.equal(INPUT_NEEDS_CONFIRM_TEXT, /pub const INPUT_NEEDS_CONFIRM: &str = "([^"]+)";/.exec(rs)[1], '和 Rust 同一句')
   for (const peers of [[], [{ node: 'H', name: '家用機', confirmed: false }], [{ node: 'X', confirmed: true }]]) {
     const rust = fakeRust({ peers })
@@ -254,7 +254,7 @@ test('確認還在等時切回訊息（那一次作廢），之後才回 ok：�
 })
 
 test('手機打字被「還沒確認指紋」擋下：Rust 回的白話直接上畫面，寫清楚去「設定 → 設備」的「詳情」確認，分頁名稱和手機畫面一致', async () => {
-  const rs = read('../src-tauri/src/view_d.rs')
+  const rs = read('../src-tauri/src/view/view_d.rs')
   const m = /pub const INPUT_NEEDS_CONFIRM: &str = "([^"]+)";/.exec(rs)
   assert.ok(m, '有這句')
   // 分頁名、設定分類名、按鈕字都從手機畫面實際用的常數組出來：哪一個改了名（例如 0.2.18 的「設置」改成「設定」），這裡就會紅，提醒對齊 Rust 的這句
@@ -280,7 +280,7 @@ test('開始打字時取消本人驗證：另外說沒有完成本人驗證，�
   assert.equal(err.code, CANCELLED)
   assert.ok(!rust.calls.some(c => c[0] === 'term_view_remote_start'), '取消就不發起')
   // Rust 用不掉憑證時回的是同一句（consent.rs 的 INPUT_NOT_VERIFIED）
-  assert.match(read('../src-tauri/src/consent.rs'), /pub const INPUT_NOT_VERIFIED: &str = "沒有完成本人驗證，這次沒有開始打字";/)
+  assert.match(read('../src-tauri/src/device/consent.rs'), /pub const INPUT_NOT_VERIFIED: &str = "沒有完成本人驗證，這次沒有開始打字";/)
   assert.equal(inputStartError(new Error(INPUT_NOT_VERIFIED)), INPUT_NOT_VERIFIED)
   assert.equal(inputStartError(err), INPUT_NOT_VERIFIED)
   assert.notEqual(inputStartError(err), REMOTE_TEXT.failed)

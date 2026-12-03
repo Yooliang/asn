@@ -528,10 +528,10 @@ mod tests {
         assert_eq!(having(STATE_FILE), ["launch/mux_watch.rs"]);
         let named: Vec<&str> = files.iter().filter(|(_, p)| words(p) > 0).map(|(r, _)| r.as_str()).collect();
         // term_crash_exit_tests.rs 是測試碼（term.rs 用 include! 掛進測試模組，掃描器認不出來）
-        assert_eq!(named, ["bridge/core/mux_notice.rs", "launch/mux_watch.rs", "launch/stuck_prompt.rs", "launch/term/watch.rs", "launch/term_crash_exit_tests.rs", "launch/watch_ledger.rs", "launch/wezterm_fetch.rs", "launch/wezterm_fetch/fail_state.rs", "node_rotate.rs"], "多了用到這個詞的檔：確認它沒有寫監看狀態檔再登記");
+        assert_eq!(named, ["bridge/core/mux_notice.rs", "device/node_rotate.rs", "launch/mux_watch.rs", "launch/stuck_prompt.rs", "launch/term/watch.rs", "launch/term_crash_exit_tests.rs", "launch/watch_ledger.rs", "launch/wezterm_fetch.rs", "launch/wezterm_fetch/fail_state.rs"], "多了用到這個詞的檔：確認它沒有寫監看狀態檔再登記");
         // 同名常數：指的是別的檔
         // wezterm_fetch.rs 切開後，常數搬到 wezterm_fetch/fail_state.rs（本檔只剩重新匯出那一行用到這個詞）
-        for rel in ["launch/stuck_prompt.rs", "launch/wezterm_fetch/fail_state.rs", "node_rotate.rs"] {
+        for rel in ["device/node_rotate.rs", "launch/stuck_prompt.rs", "launch/wezterm_fetch/fail_state.rs"] {
             assert!(prod(rel).contains("const STATE_FILE: &str = ") && !prod(rel).contains("mux_watch"), "{rel}");
         }
         let term_all: String = files.iter().filter(|(r, _)| r.as_str() == "launch/term.rs" || r.starts_with("launch/term/")).map(|(_, p)| p.as_str()).collect::<Vec<_>>().join("

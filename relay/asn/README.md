@@ -5,7 +5,7 @@ Tauri 2（Rust）＋ Vue 3；多視窗：好友名單一扇、每位好友的對
 
 ## 環境變數（`ASN_` 前綴，舊名 `IRORI_` 仍可用）
 
-本文件寫的環境變數都是新名（`ASN_<名>`；舊名 `IRORI_<名>`，`IRORI_ASN_*` 的重複 ASN 去掉，其中電腦版自己的名單輪詢間隔 `IRORI_ASN_ROSTER_MS` 改為 `ASN_APP_ROSTER_MS`，以免與橋的 `ASN_ROSTER_MS` 混用）。規則：新名優先，沒設（或只有空白）才讀舊名，兩個都設以新名為準；對照表在 `src-tauri/src/envc.rs`。ASN 開給子程序（視窗、Codex）的環境，已改名的變數兩個名字都帶，金鑰（新舊名）一律不帶。
+本文件寫的環境變數都是新名（`ASN_<名>`；舊名 `IRORI_<名>`，`IRORI_ASN_*` 的重複 ASN 去掉，其中電腦版自己的名單輪詢間隔 `IRORI_ASN_ROSTER_MS` 改為 `ASN_APP_ROSTER_MS`，以免與橋的 `ASN_ROSTER_MS` 混用）。規則：新名優先，沒設（或只有空白）才讀舊名，兩個都設以新名為準；對照表在 `src-tauri/src/util/envc.rs`。ASN 開給子程序（視窗、Codex）的環境，已改名的變數兩個名字都帶，金鑰（新舊名）一律不帶。
 
 ## 安裝與執行
 
@@ -44,7 +44,7 @@ npm run build        # 出 asn 二進位、bundle/deb/*.deb、bundle/appimage/*.
 
 ## 身分與心跳
 
-- 節點、金鑰、`ASN_RELAY_URL` 的判定（寫在 `src-tauri/src/identity.rs`）：`ASN_RELAY_ID` → `~/.asn/node` → 橋正在跑的 `machine-<ID>` → 唯一有金鑰檔的節點；金鑰讀 `ASN_RELAY_KEY` 或 `~/.asn/<節點>.key`；`ASN_RELAY_ANON_KEY` 或 `~/.asn/anon.key` 用來訂 Realtime 門鈴（沒有就只輪詢）。
+- 節點、金鑰、`ASN_RELAY_URL` 的判定（寫在 `src-tauri/src/device/identity.rs`）：`ASN_RELAY_ID` → `~/.asn/node` → 橋正在跑的 `machine-<ID>` → 唯一有金鑰檔的節點；金鑰讀 `ASN_RELAY_KEY` 或 `~/.asn/<節點>.key`；`ASN_RELAY_ANON_KEY` 或 `~/.asn/anon.key` 用來訂 Realtime 門鈴（沒有就只輪詢）。
 - **金鑰只存在 Rust 的記憶體**：HTTP（reqwest）與 WebSocket 都在 Rust 端做，前端拿不到金鑰，也不寫 log。
 - 暱稱＝視窗名＝對外寄信的 `from_agent`／收信的 agent 名：只有名單最上面那一格，預設 `<節點>-ASN`（登入時系統自動產生代號的新電腦改用 `<電腦名稱>-ASN`，畫面不會出現代號），直接改就是改對外名字（Rust 端驗證：去頭尾空白、1～40 字、不能結尾是「收發室」、不含控制字元；不合法就還原並提示），存在資料夾的 `settings.json`。介面其他地方不顯示節點代號或視窗名（設備名只在左側頁籤）。
 - 改名後舊名繼續收信：`settings.json` 的 `old_names` 記改名前用過的名字（最多 5 個、保留 7 天），每個舊名照樣用 `inbox&agent=<舊名>` 收信（ack 對同一個名字）並各寫一份心跳；過期就停。用 `inbox&agent=<視窗名>` 只收寄給這個名字的信，收到存檔後才 `ack&agent=`。
@@ -96,7 +96,7 @@ asn-cli attach --id <附件編號> [--out 路徑]
 - 群組：唯讀 `GET ?action=room_list`（只列本節點所在的群組：名稱、成員數、最後一句），不寄、不改。
 - 指引：安裝與使用說明（開始使用 ASN、讓這台電腦的 Claude 視窗出現在名單上、讓雲端 AI 代理加入、群組怎麼用、常見問題），資料在 `ui/lib/guides.mjs`（要改文字就改這個檔，不放金鑰與網址，路徑用 `%USERPROFILE%` 通用寫法）。清單只列標題，點一篇＝開「指引聊天窗」（見下一條）。
 - 設定：清單列十二個分類（個人、設備、帳號、雲端代理、外觀（含分頁依、分組依，用不到的選項依外觀藏起來）、通知、語音、視窗與系統匣、啟動設定、更新、關於），每類一行目前值摘要（`ui/lib/settings-cats.mjs`）；點一類＝開「設定聊天窗」。存檔格式與各設定的行為不變。表單元件（勾選框、下拉、輸入框、按鈕）共用 `ui/style.css` 的「設定表單統一風格」；「更新」是一張卡片（自動檢查開關一行、立即檢查＋狀態一行、下面是版本更新記錄）。
-- **帳號**（含「登入狀態」區塊 `ui/lib/login-panel.mjs`；`ui/lib/claude-accounts.mjs`、`src-tauri/src/claude_accounts.rs`、`codex_accounts.rs`、`acct_remote.rs`）：
+- **帳號**（含「登入狀態」區塊 `ui/lib/login-panel.mjs`；`ui/lib/claude-accounts.mjs`、`src-tauri/src/vendors/claude/claude_accounts.rs`、`codex_accounts.rs`、`acct_remote.rs`）：
   - **Claude 帳號**：以 email（`.claude.json` 的 `oauthAccount.emailAddress`）識別，不用取名字。「加入目前登入的帳號」把現在的登入存進帳號庫 `<家目錄>\.asn\claude-accounts\<email 正規化>\`（email 轉小寫、不安全字元改成 `_xx`；舊版以名字存的資料夾第一次讀到時自動改名）；切換前先把目前權杖回存、備份、兩個檔案原子寫入，失敗會還原。權杖只在本機搬，介面只拿得到 email／方案／使用中。
   - **OpenAI（Codex）帳號**：只顯示目前登入的 email 與方案——讀 `<CODEX_HOME 或 ~/.codex>\auth.json` 的 `tokens.id_token`（JWT）公開聲明裡的 `email` 與 `chatgpt_plan_type`，其餘欄位一律不讀、不留；**切換尚未支援**（Codex 會在使用中回寫權杖，得像 Claude 那樣先回存再換，還沒做）。Gemini 與其他廠商只留位置，顯示「尚未支援」。
   - **遠端切換**：擁有者設備可切換別台的 Claude 帳號。流程與安全設計見 `supabase/migrations/20261021040000_asn_account_switch.sql` 的開頭註解與 `supabase/functions/_shared/account_switch.ts`：每台 ASN 定期回報帳號庫清單（只有 email、方案、使用中）；發起端（帳號管理的「遠端設備」，或名單上對設備標題按右鍵）選對方的 email 送出指令；對方 ASN 取走後預設跳出確認框，按「同意切換」才在本機搬檔（設定可勾「信任我自己的設備」略過確認），並把結果回報給發起端。指令只帶 email，權杖不經過收發室；本機只處理自己剛從收發室取走的指令編號，每個編號只能用一次。
@@ -126,7 +126,7 @@ asn-cli attach --id <附件編號> [--out 路徑]
 - 設定頁有四個彼此獨立的外觀設定（記在 asn-me.json，任意組合都有效，純邏輯在 `ui/lib/merge.mjs`）：
   - **視窗模式**：分離（預設，每位好友一扇對話視窗）／整合（一個主視窗，預設約 900×640、可調整、各模式各記各的大小；左邊是名單、右邊上方一排對話分頁，可關閉、有未讀數）。整合模式下點好友、點右下角提示都是切到那個分頁；來信震動抖整個主視窗；切換模式時已開的對話接得上（視窗關掉變分頁、分頁開成視窗）。
   - **視窗外框**：自訂（預設，ASN 自畫的 Aero 風標題列與邊框，可拖曳、拖邊緣調整大小）／Windows 原生；名單、對話、整合主視窗都照這個設定，切換即時生效（存在 `asn-me.json` 的 `frame`，沒有這欄位的舊存檔＝自訂；Rust 端開視窗時讀同一份）。
-  - **關閉視窗時**：縮到系統匣（預設）／結束程式（存在 `asn-me.json` 的 `closeTo`，沒有這欄位的舊存檔＝縮到系統匣）。縮到系統匣只把名單視窗藏起來，收信、心跳、門鈴與右下角提示照常；系統匣圖示左鍵叫回名單、右鍵選單「開啟」「結束」，提示文字帶未讀總數。系統匣建不起來（例如 Linux 缺 appindicator）時關閉一律結束。程式在 `src-tauri/src/tray.rs`。
+  - **關閉視窗時**：縮到系統匣（預設）／結束程式（存在 `asn-me.json` 的 `closeTo`，沒有這欄位的舊存檔＝縮到系統匣）。縮到系統匣只把名單視窗藏起來，收信、心跳、門鈴與右下角提示照常；系統匣圖示左鍵叫回名單、右鍵選單「開啟」「結束」，提示文字帶未讀總數。系統匣建不起來（例如 Linux 缺 appindicator）時關閉一律結束。程式在 `src-tauri/src/shell/tray.rs`。
   - **登入時自動啟動 ASN**（預設關）：Windows 寫 `HKCU\...\Run` 的 `ASN` 值、Linux 寫 `~/.config/autostart/asn.desktop`，都帶 `--background`（開機只常駐系統匣、不跳名單）；其他系統隱藏這個開關。是否開啟以系統上的實際設定為準，不存在 `asn-me.json`。
   - **自己的大頭貼**：名單最上面點一下就開選圖（同設定頁的上傳流程），右鍵可「改回自動產生」。通知在設定頁是四個勾選：右下角通知、通知聲音、震動聲音、收到檔案聲音。
   - **頭像模式**：左（預設）／右＝對話區旁邊一欄放大頭貼（對方在上、自己在下），欄旁的小箭頭可收起／展開（狀態記住）；整合＝像 LINE，頭像跟著訊息（對方靠左帶小頭像、自己靠右），沒有側欄也沒有箭頭。
@@ -138,14 +138,14 @@ asn-cli attach --id <附件編號> [--out 路徑]
 - 對話中切換模型（issue #82，含使用者自己開的 Claude 視窗）：名單上本機 Claude 夥伴按右鍵「切換模型 ▸」（Claude 是別名 Fable／Opus／Sonnet／Haiku「最新版」，清單在 `ui/lib/model-catalog.mjs` 的 `CLAUDE_ALIAS_MODELS`，目前模型打勾；Gemini 夥伴的清單來自那台電腦回報的型號清單：夥伴在這台就向本機讀 `agent_models`，在別台就讀後台 `launchers` 回的那台摘要 `launcher.models`，手機「⋯ → 切換模型」同一份；讀取中只顯示「正在讀取型號清單…」，讀不到退回輸入框並可「再查一次」，邏輯在 `ui/lib/local-models.mjs`、`ui/lib/remote-launch-models.mjs`。開新夥伴第 2 步的「型號」下拉（電腦版與手機，含替別台電腦開）同一份，開好後顯示那台回報的實際型號：顯示名查那台的清單，查不到顯示代號，那台沒回報就只說沒回報、不拿選的值頂替）。Rust 端（`src-tauri/src/launch/switch.rs`，全 Rust、不帶 Node、不啟動 powershell／wmic）：讀 `~/.claude/sessions/<pid>.json`（pid、sessionId、cwd、name、status）＋該 pid 的啟動參數（`NtQueryInformationProcess` 取 PEB、`ReadProcessMemory` 讀命令列，只支援 64 位元程序）；目前模型取最後一個 `--model`，沒有就顯示「預設」。只在 status 為 `idle` 時允許；前端先跳確認窗（會關掉原視窗、正在打的字會不見、對話接續）才呼叫；後端再重驗 pid／sessionId／名字／閒置／命令列像 Claude，並由 `kill_set` 算出允許結束的清單（只含該 pid、它的後代、以及確實是 ASN 承載殼的直接父殼；絕不含自己、自己的祖先與同輩程序）。流程：優雅關閉（對傳統主控台視窗送 `WM_CLOSE`，等 4 秒）→ 否則 `TerminateProcess` 只結束允許清單內的 pid → 確認原 pid 消失 → 照原參數重開（去掉舊的 `--model`／`--resume`／`-r`／`--continue`／`-c`／`-n`／`--fork-session`／`--session-id`，加 `-n <名字> --resume <sessionId> --model <新模型>`，同 cwd；原本在 Windows Terminal 分頁就用 `wt.exe -w 0 new-tab` 開回新分頁，偵測不到才用 `launch/local.rs` 的 powershell -NoExit 承載視窗）→ 最多等 45 秒，同名且 pid 不同的新工作階段出現才回報成功。失敗會回傳可複製的手動重開指令（PowerShell）與「原視窗是否已關」。前端邏輯在 `ui/lib/model-switch.mjs`（`createModelSwitcher`，之後 #40 功能列直接重用）。測試：`test/model-switch.test.mjs`；Rust 的命令列解析、參數改寫、閒置判斷、只殺指定 PID 的守門與整條流程（假的作業系統介面）在 `switch.rs`，另有 `#[ignore]` 的真機測試（假程式讀命令列→結束→重開）。已知限制：新視窗不繼承原視窗的環境變數（例如 `CLAUDE_CONFIG_DIR`）；原命令列若帶尾端提示詞（positional prompt）會原樣帶回。
   - 使用者自己開的 Claude 視窗（#82 剩餘項目 1）：辨識方式＝收發室名單上的視窗名等於該 Claude 工作階段記錄的 `name`（`-n`、`--remote-control <名>` 或 /rename 取的名字），所以不需要 ASN 當初開它。查詢結果的 `ownWindow` 標示這是使用者自己的視窗（父殼不是 ASN 的承載 PowerShell）：只結束 claude 與它的後代，**不碰使用者的終端機殼**，新視窗開在 Windows Terminal 新分頁（原本在 WT 時）或新主控台視窗，原分頁會留一個空的命令列，確認窗會先說明。限制：沒取名的視窗（沒有 `name`）名單上本來就認不出來，無法切換；讀不到命令列（權限較高的程序、32 位元）或命令列不像 Claude 時不處理；VS Code 內建終端機等非傳統主控台的視窗送不了關閉訊息，會直接強制結束 claude；原視窗的環境變數與終端機專屬設定不帶過去。
 - 從 ASN 開同名夥伴視窗預設接續上一段對話（#82 剩餘項目 2，`src-tauri/src/launch/resume.rs`）：開 Claude 視窗前（本機「開新夥伴」與遠端 launch 兩條路徑）到 `<Claude 設定資料夾>/projects/<資料夾編碼>/*.jsonl` 找對話檔，取每個檔最後一筆標題記錄（`custom-title`／`agent-name`）等於這個夥伴名字、且最近修改的那一個，在啟動參數最前面加 `--resume <sessionId>`；沒有舊對話才新開。只讀標題那幾行；資料夾編碼＝路徑中非英數字元換成 `-`（磁碟機代號大小寫不拘）。守門：只對指令是 `claude` 的 profile 加；profile 已自帶 `--resume`／`-c`／`--session-id` 就尊重；同名視窗還活著、或那段對話正被另一個活視窗使用時不接續（避免兩個視窗寫同一段對話）；找不到或格式認不得一律退回新開，不擋啟動。`LocalLaunchReq.fresh=true` 可強制新開；回傳多一個 `resumed`。限制：標題記錄是 Claude Code 的內部格式，改版後可能認不得（退回新開）；對話檔只看最近修改的 60 個；Codex 本來就是 `resume <名字>`，Gemini／Grok 為背景工作者不適用。
-- 截圖與標註（issue #10）：對話工具列有「截圖」鈕（Windows 版；Linux 版沒有這個按鈕，因為擷取程式碼只在 Windows 編譯，`shot_supported` 回 false）。按下後 Rust 端（`src-tauri/src/shot.rs`）隱藏 ASN 所有可見視窗、等 260 ms 讓桌面重繪，再用 GDI（`BitBlt`＋`CAPTUREBLT`，只多開 `windows-sys` 兩個功能開關，不新增擷取套件）把整個虛擬桌面一次抓成凍結圖，然後每個螢幕開一扇置頂無邊框覆蓋視窗（`ui/shot.html`／`shot.js`）顯示該螢幕那一塊；拖曳框選、Esc 或右鍵取消、5 分鐘沒動作自動取消。框選範圍限在同一個螢幕內（不能跨螢幕邊界）。座標換算不信任 `devicePixelRatio`，用「視窗實際大小 ÷ 圖片實體像素」的比例（`ui/lib/shot.mjs`），所以 125%／150%／混合縮放的多螢幕都對得準；Rust 端再夾一次範圍。截圖以 PNG 位元組直接經 `tauri::ipc::Response` 傳（不經 JSON／base64）。框選完進入標註畫面（`ui/lib/annotator.mjs`，浮層在對話區內）：畫筆、螢光筆、矩形、箭頭、文字、馬賽克，8 種顏色、細／中／粗，復原／重做（Ctrl+Z／Ctrl+Y）、清除（可復原）；規則、堆疊與畫法在 `ui/lib/markup.mjs`。按「傳送」輸出 PNG（長邊超過 4096 先縮小）→ `imageFromBlob` 轉成 webp → `core.sendAttachment`（可加說明文字）；取消則整張丟掉。在輸入框貼上圖片也會進同一個標註畫面（不再直接送出）。測試：`test/shot.test.mjs`、`test/markup.test.mjs`、`test/shot-wiring.test.mjs`；Rust 的裁切、座標夾限、PNG 編碼與真的擷取桌面在 `shot.rs` 的單元測試。
+- 截圖與標註（issue #10）：對話工具列有「截圖」鈕（Windows 版；Linux 版沒有這個按鈕，因為擷取程式碼只在 Windows 編譯，`shot_supported` 回 false）。按下後 Rust 端（`src-tauri/src/media/shot.rs`）隱藏 ASN 所有可見視窗、等 260 ms 讓桌面重繪，再用 GDI（`BitBlt`＋`CAPTUREBLT`，只多開 `windows-sys` 兩個功能開關，不新增擷取套件）把整個虛擬桌面一次抓成凍結圖，然後每個螢幕開一扇置頂無邊框覆蓋視窗（`ui/shot.html`／`shot.js`）顯示該螢幕那一塊；拖曳框選、Esc 或右鍵取消、5 分鐘沒動作自動取消。框選範圍限在同一個螢幕內（不能跨螢幕邊界）。座標換算不信任 `devicePixelRatio`，用「視窗實際大小 ÷ 圖片實體像素」的比例（`ui/lib/shot.mjs`），所以 125%／150%／混合縮放的多螢幕都對得準；Rust 端再夾一次範圍。截圖以 PNG 位元組直接經 `tauri::ipc::Response` 傳（不經 JSON／base64）。框選完進入標註畫面（`ui/lib/annotator.mjs`，浮層在對話區內）：畫筆、螢光筆、矩形、箭頭、文字、馬賽克，8 種顏色、細／中／粗，復原／重做（Ctrl+Z／Ctrl+Y）、清除（可復原）；規則、堆疊與畫法在 `ui/lib/markup.mjs`。按「傳送」輸出 PNG（長邊超過 4096 先縮小）→ `imageFromBlob` 轉成 webp → `core.sendAttachment`（可加說明文字）；取消則整張丟掉。在輸入框貼上圖片也會進同一個標註畫面（不再直接送出）。測試：`test/shot.test.mjs`、`test/markup.test.mjs`、`test/shot-wiring.test.mjs`；Rust 的裁切、座標夾限、PNG 編碼與真的擷取桌面在 `shot.rs` 的單元測試。
 - 經機器橋轉回的回信若整段包著 `<cross-session-message …>…</cross-session-message>`，收信時剝掉最外層（`unwrapShell`）。
 
 ## 語音（念出訊息、語音輸入）
 
 - 對話裡對方每則訊息旁有喇叭鈕＝念出來；設定頁「語音」可選聲音、開「收到新訊息自動念」（預設關）。文字經 Rust 端送收發室後台的 `tts` 動作（需維護者在後台啟用，未啟用時按鈕會提示），回來的 MP3 在前端播放。
 - 輸入框旁的麥克風鈕＝語音輸入：按一下開始、再按一下結束；在本機用 whisper.cpp 辨識（錄音不離開電腦），結果填進輸入框，**不會自動送出**。第一次使用要先下載辨識引擎與模型（約 200 MB，存在資料夾的 `stt\`，不進 git）。
-- 設定存在資料夾的 `voice.json`；Rust 指令 `tts_voices`、`tts_speak`、`stt_status`、`stt_install`、`stt_transcribe`、`voice_cfg_get`、`voice_cfg_set`（程式在 `src-tauri/src/tts.rs`、`stt.rs`、`voicecfg.rs`）。
+- 設定存在資料夾的 `voice.json`；Rust 指令 `tts_voices`、`tts_speak`、`stt_status`、`stt_install`、`stt_transcribe`、`voice_cfg_get`、`voice_cfg_set`（程式在 `src-tauri/src/media/tts.rs`、`stt.rs`、`voicecfg.rs`）。
 - 架構、部署、隱私、需要真機驗證的項目、後續選項：[docs/VOICE.md](../../docs/VOICE.md)。
 
 ## 往來記錄（依視窗名）
@@ -212,4 +212,4 @@ npm run release -- --notes "這版改了什麼（第一行會顯示在通知列�
 - 與本機（同節點）視窗聊天：後端不擋，ASN 放行；`asn-cli send` 也放行同節點（本機 Claude 視窗可直接寄信給本機的 ASN），只擋寄給自己這個視窗。
 - 若 ASN 沒開，寄給視窗名的信會留在節點信箱，機器橋心跳過期後會當成「找不到視窗」處理（照橋的退路）。
 - 我的狀態與個人訊息會回報給收發室（`asn_presence`，每 60 秒與改動時）。
-- 正在聽的歌（#20）：設定「個人」的「顯示正在聽的歌」，**預設關**。開了才由 Rust 端（`src-tauri/src/nowplaying.rs`）每 15 秒用 Windows 系統媒體控制讀一次播放中的曲名與歌手（Spotify 桌面版、瀏覽器播放都讀得到；暫停或沒播放不顯示；非 Windows 略過），組成「♪ 正在聽：歌名 - 歌手」（最多 60 字、濾掉控制字元）蓋過個人訊息送出。只送這一串，不讀也不送專輯圖、應用程式名稱、播放進度；沿用既有的 psm 欄位，後台沒有改動。
+- 正在聽的歌（#20）：設定「個人」的「顯示正在聽的歌」，**預設關**。開了才由 Rust 端（`src-tauri/src/media/nowplaying.rs`）每 15 秒用 Windows 系統媒體控制讀一次播放中的曲名與歌手（Spotify 桌面版、瀏覽器播放都讀得到；暫停或沒播放不顯示；非 Windows 略過），組成「♪ 正在聽：歌名 - 歌手」（最多 60 字、濾掉控制字元）蓋過個人訊息送出。只送這一串，不讀也不送專輯圖、應用程式名稱、播放進度；沿用既有的 psm 欄位，後台沒有改動。

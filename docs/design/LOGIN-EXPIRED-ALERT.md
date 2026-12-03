@@ -66,7 +66,7 @@ AI 為什麼按不了：簽章只能由本人登入的手機或電腦畫面產�
 
 | 位置 | 內容 |
 |---|---|
-| `src-tauri/src/usage.rs` 或新檔 `login_watch.rs` | 認錯誤行、判定、恢復、去重 |
+| `src-tauri/src/quota/usage.rs` 或新檔 `login_watch.rs` | 認錯誤行、判定、恢復、去重 |
 | 橋接程式系統信 | 寄給擁有者本人、附開頁按鈕 |
 | 新 migration（和 `login_incomplete` 後台欄位合併） | 兩條寫入、一條讀出、舊版預設值；pglite 測試 |
 | `acct_remote.rs` 回報＋後台 `account_switch.ts` | `login_failed`、`login_incomplete` 欄位與 Edge 白名單 |

@@ -14,114 +14,114 @@ mod elog;
 mod cell_macros;
 mod settings;
 // ---- 手機與電腦都有的模組 ----
-#[cfg(feature = "gui")]
+#[path = "accounts/account.rs"] #[cfg(feature = "gui")]
 mod account;
-#[cfg(feature = "gui")]
+#[path = "android/android_update.rs"] #[cfg(feature = "gui")]
 mod android_update;
-mod appdir;
-mod attach;
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+#[path = "paths/appdir.rs"] mod appdir;
+#[path = "media/attach.rs"] mod attach;
+#[path = "media/attach_cache.rs"] #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 mod attach_cache;
-mod auth;
-mod auth_notice;   // 登入失效要看得見（#1764）
-mod avatar;
-mod bell;
-mod datadir;
-#[cfg(test)]
+#[path = "accounts/auth.rs"] mod auth;
+#[path = "accounts/auth_notice.rs"] mod auth_notice;   // 登入失效要看得見（#1764）
+#[path = "media/avatar.rs"] mod avatar;
+#[path = "mailroom/bell.rs"] mod bell;
+#[path = "paths/datadir.rs"] mod datadir;
+#[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;   // 測試隔離守衛：測試碰到真的 ASN 資料夾／mux 就 panic（只在測試編譯）
-mod device_login;
-mod envc;
+#[path = "device/device_login.rs"] mod device_login;
+#[path = "util/envc.rs"] mod envc;
 mod flags;        // 環境變數登記表與守門（#2163）：只登記，不改任何讀取行為
-#[cfg(all(desktop, feature = "gui"))]
+#[path = "shell/first_run.rs"] #[cfg(all(desktop, feature = "gui"))]
 mod first_run;   // 新裝電腦的預設值（#1617）：只在全新安裝的第一次啟動套用
-mod heartbeat;
+#[path = "mailroom/heartbeat.rs"] mod heartbeat;
 // 本人接進收發室的視窗（只有電腦版有：手機沒有終端程序與本機 session 資料夾）
-#[cfg(desktop)]
+#[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
-mod home;
-mod identity;
-mod invite_link;
-mod lastlogin;
-mod names;
+#[path = "paths/home.rs"] mod home;
+#[path = "device/identity.rs"] mod identity;
+#[path = "mailroom/invite_link.rs"] mod invite_link;
+#[path = "accounts/lastlogin.rs"] mod lastlogin;
+#[path = "mailroom/names.rs"] mod names;
 // 系統通知與寄件名保留字的判斷（純函式，電腦與手機都編；橋、改名驗證、relay 都用）
-mod notice_name;
-mod model_id;   // 模型代號的統一格式（#2386）：各平台共用，不加 cfg
-mod nowin;
-mod timeutil;
-mod nowplaying;
+#[path = "mailroom/notice_name.rs"] mod notice_name;
+#[path = "util/model_id.rs"] mod model_id;   // 模型代號的統一格式（#2386）：各平台共用，不加 cfg
+#[path = "shell/nowin.rs"] mod nowin;
+#[path = "util/timeutil.rs"] mod timeutil;
+#[path = "media/nowplaying.rs"] mod nowplaying;
 mod relay;
-mod report;   // 回報匯流排的統一送出口（#2161）：電腦與無視窗橋共用，記錄由呼叫端注入
+#[path = "logging/report.rs"] mod report;   // 回報匯流排的統一送出口（#2161）：電腦與無視窗橋共用，記錄由呼叫端注入
 mod site_releases;
 mod partner;   // 夥伴代號型別與目錄接口（#2479）：各平台都編，還沒接線
-#[cfg(desktop)]
+#[path = "mailroom/partner_repo.rs"] #[cfg(desktop)]
 mod partner_repo;   // 夥伴工作資料夾對應的 GitHub 倉庫（#1776）：只讀 .git 設定檔，不碰網路
 pub mod rt;
 // ---- 安卓版專屬 ----
-#[cfg(target_os = "android")]
+#[path = "android/android.rs"] #[cfg(target_os = "android")]
 mod android;
 // ---- 只有電腦版有的模組（內建收發室橋、開 Claude／Codex 視窗與切換模型、密碼小幫手、Claude 帳號與外掛、用量、聽歌狀態、截圖、語音、系統匣、自動更新、多視窗）。
 // 手機建置不編譯它們；守門測試 test/android.test.mjs 會檢查每一個都掛著 cfg(desktop) ----
-#[cfg(desktop)]
+#[path = "accounts/acct_remote.rs"] #[cfg(desktop)]
 mod acct_remote;
 #[cfg(desktop)]
 mod statusline_restore;
-#[cfg(desktop)]
+#[path = "view/term_remote.rs"] #[cfg(desktop)]
 mod term_remote;
-#[cfg(desktop)]
+#[path = "view/perm_remote.rs"] #[cfg(desktop)]
 mod perm_remote;
 // 手機要核對這台的指紋時自動跳出 QR Code 視窗（#1863）：開關視窗要 tauri，只在視窗版
-#[cfg(all(desktop, feature = "gui"))]
+#[path = "device/fp_show.rs"] #[cfg(all(desktop, feature = "gui"))]
 mod fp_show;
-mod device_id;
+#[path = "device/device_id.rs"] mod device_id;
 // 含睡眠的開機後時間（手機憑證、題目的到期要用它算）
-#[cfg(any(target_os = "android", test))]
+#[path = "shell/boottime.rs"] #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod boottime;
 // 手機確認電腦指紋的四選一（只在手機建置用；電腦版只編進測試）
-#[cfg(any(target_os = "android", test))]
+#[path = "device/known_pick.rs"] #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod known_pick;
 // 手機換一把新的節點金鑰（0.2.17）：只有安卓會跑；電腦版不編進去（測試在電腦上跑假依賴）
-#[cfg(any(target_os = "android", test))]
+#[path = "device/node_rotate.rs"] #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod node_rotate;
 // 手機「記住這台」「忘記」要本人在這支手機上驗證過的一次性憑證（外殼驗證通過才寫憑證檔）
-#[cfg(any(target_os = "android", test))]
+#[path = "device/consent.rs"] #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod consent;
 // 位元組轉小寫十六進位（全專案共用：憑證、四選一題目、各處雜湊字串）：各平台都編，不加 cfg
-mod hex_lower;
+#[path = "util/hex_lower.rs"] mod hex_lower;
 // 字串截到最多幾個字元（ACP 引擎、名單、終端提示判讀共用）：各平台都編，不加 cfg
-mod text_clip;
-mod json_state;   // 讀「沒有檔就用預設值」的 JSON 狀態檔（認得的電腦、用過的觀看編號共用）：壞了與讀不了都回錯誤，不當成空的
-mod rand_id;   // 隨機 UUID（第 4 版）：寄信編號、群組回覆通知、觀看編號共用
+#[path = "util/text_clip.rs"] mod text_clip;
+#[path = "util/json_state.rs"] mod json_state;   // 讀「沒有檔就用預設值」的 JSON 狀態檔（認得的電腦、用過的觀看編號共用）：壞了與讀不了都回錯誤，不當成空的
+#[path = "util/rand_id.rs"] mod rand_id;   // 隨機 UUID（第 4 版）：寄信編號、群組回覆通知、觀看編號共用
 // 用相機掃電腦畫面上的 QR code 核對指紋：QR 內容格式、掃到的字的判斷（兩端共用）；電腦版另外負責排出 QR 的格子
-#[allow(dead_code)]
+#[path = "device/fp_scan.rs"] #[allow(dead_code)]
 mod fp_scan;
 // #933 PR-5b：手機替電腦登入裝置碼型 CLI 的請求與回傳格式（電腦、手機共用）
-mod device_relay;
-mod android_keywrap;
-mod secret_file;
-mod keystore;
-mod view_handshake;
-mod view_log;   // 握手紀錄的一行格式（#1700，兩端共用）
-mod view_frame;
-mod term_frame;
-#[cfg(desktop)]
+#[path = "device/device_relay.rs"] mod device_relay;
+#[path = "android/android_keywrap.rs"] mod android_keywrap;
+#[path = "device/secret_file.rs"] mod secret_file;
+#[path = "device/keystore.rs"] mod keystore;
+#[path = "view/view_handshake.rs"] mod view_handshake;
+#[path = "view/view_log.rs"] mod view_log;   // 握手紀錄的一行格式（#1700，兩端共用）
+#[path = "view/view_frame.rs"] mod view_frame;
+#[path = "view/term_frame.rs"] mod term_frame;
+#[path = "view/view_stream.rs"] #[cfg(desktop)]
 mod view_stream;
-#[cfg(desktop)]
+#[path = "view/view_seen.rs"] #[cfg(desktop)]
 mod view_seen;
-#[cfg(desktop)]
+#[path = "view/view_wake.rs"] #[cfg(desktop)]
 mod view_wake;   // 被看那台的輪詢：門鈴一響就醒（#1762）
-mod view_remote;
-#[cfg(feature = "gui")]
+#[path = "view/view_remote.rs"] mod view_remote;
+#[path = "view/view_d.rs"] #[cfg(feature = "gui")]
 mod view_d;   // 看別台畫面（D）的共用核心：電腦與手機的命令都呼叫它
-#[cfg(all(desktop, feature = "gui"))]
+#[path = "device/presence.rs"] #[cfg(all(desktop, feature = "gui"))]
 mod presence;
-mod view_input;   // 打字的反向通道（判斷與密碼學）：電腦與手機都會打字（#1378）
-#[cfg(feature = "gui")]
+#[path = "view/view_input.rs"] mod view_input;   // 打字的反向通道（判斷與密碼學）：電腦與手機都會打字（#1378）
+#[path = "view/view_d_input.rs"] #[cfg(feature = "gui")]
 mod view_d_input;   // 打字的那台（D）的共用部分：開著的打字、送字、補送
-#[cfg(all(desktop, feature = "gui"))]
+#[path = "device/input_consent.rs"] #[cfg(all(desktop, feature = "gui"))]
 mod input_consent;
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -135,81 +135,81 @@ pub mod askpass;
 pub mod secret_remote;
 #[cfg(desktop)]
 mod bridge;
-#[cfg(test)]
+#[cfg(test)] #[path = "util/golden_util.rs"]
 mod golden_util;
 #[cfg(desktop)]
 pub mod headless;
 #[cfg(desktop)]
 pub mod inbox_mode;
 // 往資料夾裡的記錄檔加一行、超過上限只留後半（安裝記錄與 mux 記錄共用）
-#[cfg(desktop)]
+#[path = "logging/capped_log.rs"] #[cfg(desktop)]
 mod capped_log;
 #[cfg(desktop)]
 pub mod cli;
-#[cfg(desktop)]
+#[path = "vendors/claude/claude_accounts.rs"] #[cfg(desktop)]
 mod claude_accounts;
-#[cfg(desktop)]
+#[path = "vendors/claude/claude_json.rs"] #[cfg(desktop)]
 mod claude_json;
-#[cfg(desktop)]
+#[path = "vendors/claude/claude_login.rs"] #[cfg(desktop)]
 mod claude_login;
-#[cfg(desktop)]
+#[path = "vendors/claude/claude_mod.rs"] #[cfg(desktop)]
 mod claude_mod;
-#[cfg(desktop)]
+#[path = "vendors/claude/claude_quota.rs"] #[cfg(desktop)]
 mod claude_quota;
-#[cfg(desktop)]
+#[path = "quota/quota_core.rs"] #[cfg(desktop)]
 mod quota_core;
-#[cfg(feature = "gui")]
+#[path = "mailroom/cloud_invite.rs"] #[cfg(feature = "gui")]
 mod cloud_invite;   // 電腦與手機共用：邀請雲端代理（建立、清單、撤銷、核准無畫面主機的短碼）
-#[cfg(desktop)]
+#[path = "vendors/codex/codex_accounts.rs"] #[cfg(desktop)]
 mod codex_accounts;
-#[cfg(desktop)]
+#[path = "vendors/codex/codex_quota.rs"] #[cfg(desktop)]
 mod codex_quota;
-#[cfg(desktop)]
+#[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
 mod gemini_quota;
-#[cfg(desktop)]
+#[path = "quota/quota_readers.rs"] #[cfg(desktop)]
 mod quota_readers;
-#[cfg(desktop)]
+#[path = "vendors/claude/claude_extra.rs"] #[cfg(desktop)]
 mod claude_extra;
-#[cfg(desktop)]
+#[path = "vendors/gemini/gemini_session.rs"] #[cfg(desktop)]
 mod gemini_session;
-#[cfg(desktop)]
+#[path = "vendors/grok/grok_accounts.rs"] #[cfg(desktop)]
 mod grok_accounts;
 #[cfg(desktop)]
 mod launch;
-#[cfg(feature = "gui")]
+#[path = "media/shot.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod shot;
-#[cfg(feature = "gui")]
+#[path = "media/stt.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod stt;
-#[cfg(feature = "gui")]
+#[path = "shell/tray.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod tray;
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub mod guard;   // ASN 意外關閉時自動重開（工作排程每 5 分鐘跑 asn.exe --guard；預設關，todo-next-191 B1）
-#[cfg(feature = "gui")]
+#[path = "media/tts.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod tts;
-#[cfg(feature = "gui")]
+#[path = "logging/log_report.rs"] #[cfg(feature = "gui")]
 mod log_report;   // 電腦與手機共用（#2129 ②）：送記錄給開發者的預覽與寄出，遮罩只在這一層
-#[cfg(feature = "gui")]
+#[path = "shell/relaunch.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod relaunch;   // 重新啟動 ASN 的共用流程（#2204）：先確認執行檔、收橋、開新程序，開不起來不結束
-#[cfg(feature = "gui")]
+#[path = "logging/ui_log.rs"] #[cfg(feature = "gui")]
 mod ui_log;   // 電腦與手機共用（#2129 ①）：手機的 ui_log 指令與其他記錄都走同一個 append
-#[cfg(feature = "gui")]
+#[path = "shell/updater.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod updater;
-#[cfg(feature = "gui")]
+#[path = "accounts/login_watch.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod login_watch;
-#[cfg(feature = "gui")]
+#[path = "quota/usage.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod usage;
-#[cfg(desktop)]
+#[path = "media/voicecfg.rs"] #[cfg(desktop)]
 mod voicecfg;
-#[cfg(feature = "gui")]
+#[path = "shell/wins.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod wins;
 

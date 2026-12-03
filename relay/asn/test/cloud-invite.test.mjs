@@ -92,14 +92,14 @@ test('接線：前端三個指令都在 Rust 登錄；撤銷是兩段式（先�
   for (const cmd of ['cloud_agent_create', 'cloud_agent_list', 'cloud_agent_revoke', 'cloud_agent_rename']) {
     assert.ok(tauri.includes(`invoke('${cmd}'`), `${cmd} 前端有呼叫`)
     assert.ok(lib.includes(`cloud_invite::${cmd}`), `${cmd} 有登錄`)
-    assert.match(read('src-tauri/src/cloud_invite.rs'), new RegExp(`pub async fn ${cmd}\\(`))
+    assert.match(read('src-tauri/src/mailroom/cloud_invite.rs'), new RegExp(`pub async fn ${cmd}\\(`))
   }
   assert.ok(lib.includes('mod cloud_invite;'))
   assert.ok(read('ui/lib/cloud-invite.mjs').includes("confirmId.value !== id"))
 })
 
 test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作，不帶節點金鑰；說明的網址是官網技能說明', () => {
-  const rs = read('src-tauri/src/cloud_invite.rs')
+  const rs = read('src-tauri/src/mailroom/cloud_invite.rs')
   const prod = rs.slice(0, rs.indexOf('#[cfg(test)]'))
   for (const a of ['cloud_node_create', 'cloud_node_list', 'cloud_node_revoke', 'cloud_node_rename']) assert.ok(prod.includes(`"${a}"`), a)
   assert.ok(prod.includes('https://asnmessenger.web.app/skill/asn-cloud-agent.md'))

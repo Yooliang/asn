@@ -57,7 +57,7 @@ test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有�
   const js = read('ui/setup-progress.js'), html = read('ui/setup-progress.html')
   assert.match(read('ui/lib/tauri.mjs'), /invoke\('setup_progress_snapshot'\)/)   // 指令名在出口
   assert.match(read('ui/lib/tauri.mjs'), /invoke\('agent_setup_cancel'\)/)
-  const wins = read('src-tauri/src/wins.rs'), lib = srcModule('lib.rs')
+  const wins = read('src-tauri/src/shell/wins.rs'), lib = srcModule('lib.rs')
   // 只看小窗那個函式（提示視窗也有同樣的設定，不能被它們蓋過去）
   const open = wins.slice(wins.indexOf('pub fn open_setup_progress'), wins.indexOf('pub fn close_setup_progress'))
   assert.ok(open.length > 100)

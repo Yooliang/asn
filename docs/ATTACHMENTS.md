@@ -93,7 +93,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 ## 用戶端
 
 - **ASN 電腦版**：選圖（或貼上）→ 前端畫布縮到長邊 2048（長圖以短邊 1280 保底、總像素 ≤ 8 MP；`fitPhoto`）並轉 webp（逐步降品質到 ≤ 5 MB，再不行逐輪縮小，最後退回只看長邊的舊規則）、另做 256 長邊縮圖 → 交 Rust 指令 `relay_send_attachment`。Rust 檢查檔頭是 webp、大小 ≤ 5 MB、縮圖格式，才依序 `attach_init` → `PUT` → `attach_commit` → `send`（金鑰只在 Rust）。對話裡顯示縮圖，點了放大（Rust 指令 `relay_attachment_fetch` 取回整張，轉成 data URL 顯示），可「另存」（`relay_attachment_save`，存到 `下載\ASN\`）。
-- **附件快取（#1493，電腦與手機都有）**：放大看與另存都先讀本機副本（`src-tauri/src/attach_cache.rs`），沒有才換網址下載；同一張第二次打開不再連線。
+- **附件快取（#1493，電腦與手機都有）**：放大看與另存都先讀本機副本（`src-tauri/src/media/attach_cache.rs`），沒有才換網址下載；同一張第二次打開不再連線。
   - 位置：系統的 App 快取資料夾底下的 `attach-cache/<節點>/`（電腦＝`%LOCALAPPDATA%\tw.yooliang.asn`，手機＝App 的 cache，不在下載資料夾）。檔名只用附件編號（uuid，小寫），寄件人給的檔名只寫在旁邊的說明檔。
   - 只存下載後通過大小、型別、檔頭檢查的檔；讀出來時再驗一次，不對就刪掉重抓。
   - 上限 200 MB，超過先刪最久沒看的。保留到附件本身的到期時間（畫面從信件的 `expires_at` 帶來），最多存進來起算 30 天。

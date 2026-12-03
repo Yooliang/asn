@@ -42,9 +42,9 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/partner_ops/engine_ops.rs", 1), // 讀 Claude 的 sessions/<pid>.json（partner_ops.rs 切檔前合計 2 處）
     ("bridge/partner_ops/mod_ops.rs", 1), // 外掛狀態檔、寫外掛要讀的 control 檔（外部程式要讀的檔）
     ("bridge/roster.rs", 1),              // 讀 Claude 的 sessions/<pid>.json 與外掛狀態檔（唯讀）
-    ("claude_mod.rs", 2),                 // 讀自家外掛包的 plugin.json（隨安裝包、唯讀）；第 2 處是 MARKER_FILE claude-mod.json：外掛安裝標記（#2232 B 常數追蹤新增，狀態）
+    ("vendors/claude/claude_mod.rs", 2),                 // 讀自家外掛包的 plugin.json（隨安裝包、唯讀）；第 2 處是 MARKER_FILE claude-mod.json：外掛安裝標記（#2232 B 常數追蹤新增，狀態）
     ("cli/caller.rs", 1),                 // 讀 Claude 的 sessions/<pid>.json 找呼叫者（唯讀）
-    ("codex_accounts.rs", 1),             // 讀 Codex 的 auth.json（外部程式的憑證，唯讀）
+    ("vendors/codex/codex_accounts.rs", 1),             // 讀 Codex 的 auth.json（外部程式的憑證，唯讀）
     ("launch/cwds.rs", 1),                // 讀 ~/.claude.json 的 projects 當候選（唯讀；launch-prefs.json 本身走共用層，計數仍是 0）
     ("launch/pi.rs", 1),                  // 讀 pi 的 settings.json 看有沒有裝擴充（唯讀）
     ("launch/pi_setup.rs", 1),            // 讀 pi 的 settings.json（唯讀；pi-auto.json 本身走共用層）
@@ -60,14 +60,14 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/core/upstream_retry.rs", 1), // RETRY_FILE retry-pending.json：上游重試佇列（丙組）
     ("bridge/engines/partner_queue.rs", 1), // PARTNERS_FILE acp-partners.json：ACP 夥伴的登記狀態（丙組）
     ("bridge/forward_gate.rs", 1),        // INFLIGHT_FILE forward-inflight.json：轉交進行中的標記（狀態）
-    ("claude_accounts/switching.rs", 2),  // 讀寫 Claude 的 .credentials.json／.claude.json（外部程式的檔）與帳號庫的 account.json／憑證備份（憑證類，明確不搬進設定層；以前檔名在常數裡掃不到）。claude_accounts.rs 切檔前合計 9 處；切檔後檔名常數（CRED、FRAG 等）留在 claude_accounts.rs、用到的地方在子模組，守門的常數追蹤只看同一支檔，所以只剩這 2 處直接寫檔名的算得到（已知限制 7）
-    ("claude_extra.rs", 1),               // 計到的是 read_dir 裡讀 CREDENTIALS（額外帳號的 .credentials.json 憑證檔，fs::read）1 處；STOPS（claude-extra-stops.json 停用狀態）的路徑經 stops_path 函式回傳才讀，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
+    ("vendors/claude/claude_accounts/switching.rs", 2),  // 讀寫 Claude 的 .credentials.json／.claude.json（外部程式的檔）與帳號庫的 account.json／憑證備份（憑證類，明確不搬進設定層；以前檔名在常數裡掃不到）。claude_accounts.rs 切檔前合計 9 處；切檔後檔名常數（CRED、FRAG 等）留在 claude_accounts.rs、用到的地方在子模組，守門的常數追蹤只看同一支檔，所以只剩這 2 處直接寫檔名的算得到（已知限制 7）
+    ("vendors/claude/claude_extra.rs", 1),               // 計到的是 read_dir 裡讀 CREDENTIALS（額外帳號的 .credentials.json 憑證檔，fs::read）1 處；STOPS（claude-extra-stops.json 停用狀態）的路徑經 stops_path 函式回傳才讀，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
     ("cli/send_rate.rs", 2),              // FILE send-rate.json、REFUNDED send-refunded.json：送信頻率計數（計數類，丙組）
-    ("datadir.rs", 1),                    // MARKER：資料夾搬遷完成的標記檔（一次性標記，不是設定）
-    ("device_id.rs", 1),                  // KNOWN_FILE device_known.json：已知設備清單（狀態；與金鑰同一支，刻意維持自己的寫法）
-    ("grok_accounts.rs", 2),              // 讀寫 Grok 的 auth.json 與帳號庫副本（外部程式的憑證檔，憑證類）
-    ("home.rs", 1),                       // MARKER：舊資料夾搬遷完成的標記檔（一次性標記）
-    ("lastlogin.rs", 1),                  // last-login.json：上次登入的記憶（狀態；寫入已走 atomic::write(STATE)，讀取是直接讀）
+    ("paths/datadir.rs", 1),                    // MARKER：資料夾搬遷完成的標記檔（一次性標記，不是設定）
+    ("device/device_id.rs", 1),                  // KNOWN_FILE device_known.json：已知設備清單（狀態；與金鑰同一支，刻意維持自己的寫法）
+    ("vendors/grok/grok_accounts.rs", 2),              // 讀寫 Grok 的 auth.json 與帳號庫副本（外部程式的憑證檔，憑證類）
+    ("paths/home.rs", 1),                       // MARKER：舊資料夾搬遷完成的標記檔（一次性標記）
+    ("accounts/lastlogin.rs", 1),                  // last-login.json：上次登入的記憶（狀態；寫入已走 atomic::write(STATE)，讀取是直接讀）
     ("launch/auto_resume.rs", 1),         // STATUS_FILE auto-resume.json：自動接回的狀態（狀態）
     ("launch/mux_round.rs", 1),           // RESUME_NOTICE_FILE mux-resume-notice.json：接回通知（狀態）
     ("launch/mux_watch/blind_notice.rs", 2),        // 計到的是 BLIND_FILE（mux-blind.json 盲區紀錄）與 NOTICE_FILE（mux-notice.json 服務停通知）各一處 read_to_string（狀態）；STATE_FILE（mux-watch.json）的路徑由 state_file 函式回傳、以參數傳進讀寫，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
@@ -79,15 +79,15 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
     // ---- 轉接函式已全部刪除（#2232 C、D、E）：lib.rs 的 write_atomic 與 bridge/pending.rs 的 save_atomic 在 E 改成直接呼叫 atomic::write 後移除 ----
     // ---- 不是「寫設定」，只是清掃或另有用途的 .tmp ----
     ("launch/mux.rs", 1),         // 清掉舊心跳檔旁的 .tmp（只刪不寫）
-    ("stt.rs", 3),                // 語音模型下載／解壓用的 .tmp 資料夾，整個資料夾換名，不是單一檔案寫入；第 3 處是下載到 `.part` 再換名（大檔下載，#2232 B 新增）
+    ("media/stt.rs", 3),                // 語音模型下載／解壓用的 .tmp 資料夾，整個資料夾換名，不是單一檔案寫入；第 3 處是下載到 `.part` 再換名（大檔下載，#2232 B 新增）
     // ---- #2232 B 新掃出的 .part／.new 暫存：都是下載或安裝可執行檔／金鑰輪換，不是寫設定 ----
     ("agent_setup/agy_install.rs", 1),      // agy.exe.new：安裝時先放新版執行檔再換名
     ("agent_setup/verified_install.rs", 2), // 下載到 .part 驗證後換名，與清掃殘留的 .part
-    ("android.rs", 1),                      // 下載 apk 到 .part 再換名
+    ("android/android.rs", 1),                      // 下載 apk 到 .part 再換名
     // ---- 金鑰類：刻意不併，維持自己的寫法（建檔就是 0600、檔名帶 pid 與序號，不能經過預設權限）----
-    ("device_id.rs", 2),          // 設備金鑰 write_private；第 2 處是同函式的 `.new` 暫存（#2232 B 新增，同一支金鑰寫入）
-    ("node_rotate.rs", 1),        // 節點金鑰輪換的 <node>.key.new（金鑰類，同上）
-    ("secret_file.rs", 2),         // 節點金鑰／login.bin 的暫存檔命名與殘留清掃
+    ("device/device_id.rs", 2),          // 設備金鑰 write_private；第 2 處是同函式的 `.new` 暫存（#2232 B 新增，同一支金鑰寫入）
+    ("device/node_rotate.rs", 1),        // 節點金鑰輪換的 <node>.key.new（金鑰類，同上）
+    ("device/secret_file.rs", 2),         // 節點金鑰／login.bin 的暫存檔命名與殘留清掃
 ];
 
 /// 只有 settings/atomic.rs 可以實作原子寫入。本檔與 src_scan.rs 是 `#[cfg(test)] mod` 宣告的測試檔，已由反推排除，不用列在這裡
@@ -212,7 +212,7 @@ fn 已搬進共用層的甲組檔案不在清單且計數為零() {
     let json_pending: Vec<&str> = PENDING_JSON.iter().map(|(f, _)| *f).collect();
     // 注意 settings.json 這個檔名 pi／Claude 也有，所以不用檔名掃；改查「甲組檔案的擁有者」不在清單
     // （launch/cwds.rs、launch/pi_setup.rs 在清單裡，只因為它們另外唯讀外部程式的檔，已在清單註明）
-    for f in ["settings/docs.rs", "settings/raw.rs", "settings/mod.rs", "launch/prefs.rs", "bridge/mod.rs", "voicecfg.rs", "names.rs", "quota_readers.rs", "acct_remote.rs", "agent_setup/switch.rs", "me.rs"] {
+    for f in ["settings/docs.rs", "settings/raw.rs", "settings/mod.rs", "launch/prefs.rs", "bridge/mod.rs", "media/voicecfg.rs", "mailroom/names.rs", "quota/quota_readers.rs", "accounts/acct_remote.rs", "agent_setup/switch.rs", "me.rs"] {
         assert!(!json_pending.contains(&f), "{f} 已搬進共用層，不准出現在 PENDING_JSON（次數要是 0）");
     }
     let mut hits = Vec::new();
@@ -304,7 +304,7 @@ let q = \"b.json\";"), 2);
     let all = prod_sources();
     assert!(all.iter().any(|(r, p)| r == "settings/raw.rs" && !p.is_empty()));
     assert!(all.iter().all(|(r, _)| r != "settings/guard_tests.rs" && r != "settings/src_scan.rs"));
-    let account = &all.iter().find(|(r, _)| r == "account.rs").expect("account.rs 要被掃到").1;
+    let account = &all.iter().find(|(r, _)| r == "accounts/account.rs").expect("account.rs 要被掃到").1;
     assert!(!account.contains("fn 帳號名稱驗證"), "account.rs 的測試碼要切掉");
     // 測試模組（約 597 行起）之後的已知正式碼字樣（約 839 行）要在切完的結果裡；尾巴被吞掉就會紅。切法本身的同類前提在 src_scan.rs 的同名結構測試
     assert!(account.contains("pub async fn setup_remote_status("), "account.rs 測試模組後面的正式碼要掃得到");

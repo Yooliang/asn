@@ -102,7 +102,7 @@ test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面�
 test('接線守門：帳號名稱指令 Rust 端有註冊（電腦與手機兩份清單）；設定頁有帳號名稱欄位', () => {
   const lib = srcModule('lib.rs')
   assert.equal([...lib.matchAll(/account::auth_account_name_set/g)].length, 2, '電腦與手機的指令清單都要有')
-  assert.match(read('src-tauri/src/account.rs'), /"account_name", None, json!\(\{ "name": name \}\)/)
+  assert.match(read('src-tauri/src/accounts/account.rs'), /"account_name", None, json!\(\{ "name": name \}\)/)
   assert.ok(lib.includes('window_name_custom: read_settings_name(&app.data_dir).is_some()'))
   const lp = read('ui/lib/login-panel.mjs')
   assert.ok(lp.includes('authApi.setAccountName') && lp.includes('aria-label="帳號名稱"'))

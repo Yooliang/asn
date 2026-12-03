@@ -97,7 +97,7 @@ test('#1808 名單連線中：電腦與手機都只能引用 ROSTER_CONNECTING_T
 })
 
 test('#1135 #1253 #1611 #1727 後台回的失敗代碼都換成白話：對照表裡每句都有中文、沒有內部代號（真的 Rust 白話表）', () => {
-  const remote = read('src-tauri/src/view_remote.rs').split('pub fn end_text(')[1].split('\n}\n')[0]
+  const remote = read('src-tauri/src/view/view_remote.rs').split('pub fn end_text(')[1].split('\n}\n')[0]
   const launch = read('src-tauri/src/launch/mod.rs').split('pub fn launch_error_text(')[1].split('\n}\n')[0]
   for (const [name, body] of [['view_remote::end_text', remote], ['launch::launch_error_text', launch]]) {
     const texts = arms(body)
@@ -113,7 +113,7 @@ test('#1135 #1253 #1611 #1727 後台回的失敗代碼都換成白話：對照�
 })
 
 test('#1603 登入保存失敗：畫面給的是常數白話，錯誤碼只進 log', () => {
-  const auth = srcModule('auth.rs')
+  const auth = srcModule('accounts/auth.rs')
   const text = auth.match(/pub\(crate\) const SAVE_FAIL_TEXT: &str = "([^"]+)";/)?.[1]
   assert.ok(text, '有 SAVE_FAIL_TEXT')
   assert.doesNotMatch(text, /DPAPI|0x/)

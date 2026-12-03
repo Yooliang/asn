@@ -323,14 +323,14 @@ test('chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶�
 })
 
 test('Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', () => {
-  const vd = read('../src-tauri/src/view_d.rs')
+  const vd = read('../src-tauri/src/view/view_d.rs')
   assert.doesNotMatch(vd.split('pub fn started_view_json')[1].split('\n}\n')[0], /fp/, '開始資料不帶指紋')
   const lib = srcModule('lib.rs')
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   for (const c of ['android_known_list', 'android_known_challenge', 'android_known_answer', 'android_known_confirm', 'android_known_forget']) assert.ok(phone.includes(`android::${c}`), c)
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   for (const c of ['android_known_list', 'android_known_challenge', 'android_known_answer', 'android_known_confirm', 'android_known_forget']) assert.ok(!desk.includes(c), `電腦版沒有 ${c}`)
-  const rs = read('../src-tauri/src/android.rs')
+  const rs = read('../src-tauri/src/android/android.rs')
   // 手機也能打字（#1378）：android.rs 只用範圍檢查打字的上限；要先確認過那台的指紋，判斷在共用核心（view_d），指紋不經過畫面
   assert.equal(rs.split('\n').filter(l => l.includes('Scope::Input')).length, 1)
 })
@@ -349,9 +349,9 @@ test('兩端給人核對的指紋一樣：電腦版設定頁回完整 16 碼，�
 })
 
 test('守門：四選一的答案、選項不進日誌、事件；畫面層不讀沒確認電腦的指紋', () => {
-  const kp = read('../src-tauri/src/known_pick.rs').split('\n#[cfg(test)]')[0]
+  const kp = read('../src-tauri/src/device/known_pick.rs').split('\n#[cfg(test)]')[0]
   assert.doesNotMatch(kp, /elog!|println!|emit|ui_log|tracing::|log::/)
-  const rs = read('../src-tauri/src/android.rs')
+  const rs = read('../src-tauri/src/android/android.rs')
   const fnBody = n => rs.slice(rs.indexOf(`pub fn ${n}(`)).split('\n}\n')[0]
   for (const n of ['android_known_challenge', 'android_known_answer', 'android_known_confirm']) assert.doesNotMatch(fnBody(n), /emit|ui_log|println!|dbg!|tracing::|log::/, n)
   assert.doesNotMatch(fnBody('android_known_challenge'), /elog!/)

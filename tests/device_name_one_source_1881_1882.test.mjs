@@ -12,14 +12,14 @@ const rust = f => fs.readFileSync(new URL(`../relay/asn/src-tauri/src/${f}`, imp
 const prod = src => { const i = src.search(/#\[cfg\(test\)\]\s*mod tests/); return (i >= 0 ? src.slice(0, i) : src).replace(/^\s*\/\/.*$/gm, '') }
 
 test('#1881 登入失效通知不帶電腦主機名稱：Notice／NoticeCtx 沒有 computer 欄位、payload 沒有 computer 鍵', () => {
-  const p = prod(rust('login_watch.rs'))
+  const p = prod(rust('accounts/login_watch.rs'))
   assert.doesNotMatch(p, /\bcomputer\b/, 'login_watch.rs 正式程式不該再有 computer（主機名稱）')
   assert.doesNotMatch(prod(rust('lib.rs')), /computer:\s*account::computer_name/, '呼叫端不再塞主機名稱給通知')
   assert.match(p, /json!\(\{ "last_at": self\.last_at, "email": self\.email, "timeouts": self\.timeouts \}\)/)
 })
 
 test('#1882 原生視窗不再寫「未命名的電腦」「這支手機」，名字空白一律走 unnamed_clue', () => {
-  for (const f of ['consent.rs', 'input_consent.rs']) {
+  for (const f of ['device/consent.rs', 'device/input_consent.rs']) {
     const p = prod(rust(f))
     assert.doesNotMatch(p, /未命名的電腦|這支手機"/, `${f} 正式程式不該有自己發明的空白名字`)
     assert.match(p, /unnamed_clue\(/, `${f} 要用共用的辨認線索`)
@@ -28,13 +28,13 @@ test('#1882 原生視窗不再寫「未命名的電腦」「這支手機」，�
 
 test('#1882 辨認線索：Rust 的 unnamed_clue 與介面 unnamedClue 寫法一致（末 4 碼、大寫、沒代號只寫種類）', async () => {
   const { unnamedClue } = await import('../relay/asn/ui/lib/device-identity.mjs')
-  const src = rust('device_id.rs')
+  const src = rust('device/device_id.rs')
   assert.match(src, /pub fn unnamed_clue\(node: &str, phone: bool\) -> String/)
   // Rust 端 input_consent.rs 測試固定了這幾組的寫法；這裡確認介面端寫出同一串
   assert.equal(unnamedClue({ node: 'xisu7k2m' }), '電腦（7K2M）')
   assert.equal(unnamedClue({ node: 'n-q9z8', phone: true }), '手機（Q9Z8）')
   assert.equal(unnamedClue({ node: 'ab' }), '電腦（AB）')
   assert.equal(unnamedClue({ node: '--' }), '電腦')
-  const t = rust('input_consent.rs')
+  const t = rust('device/input_consent.rs')
   for (const s of ['"電腦（7K2M）"', '"手機（Q9Z8）"', '"電腦（AB）"', '"電腦"']) assert.ok(t.includes(s), `Rust 測試要固定 ${s}`)
 })

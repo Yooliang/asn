@@ -61,7 +61,7 @@ test('Rust 端：命令登錄、回報迴圈取走旗標後走內建更新器、
   assert.match(lib, /r4\.take_update_request\(\)/)
   assert.match(lib, /updater::run_remote\(&h\)/)
   assert.match(lib, /report_update_result\(true, "已是最新版"\)/)
-  const up = read('src-tauri/src/updater.rs')
+  const up = read('src-tauri/src/shell/updater.rs')
   const fn = up.slice(up.indexOf('pub async fn run_remote'), up.indexOf('async fn run_install'))
   assert.match(fn, /busy\.load/, '正在更新中不重複啟動')
   assert.match(fn, /update_check\(/)

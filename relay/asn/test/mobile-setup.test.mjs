@@ -160,7 +160,7 @@ test('失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看�
 })
 
 test('接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', () => {
-  const js = jsSource('ui/m.js'), html = read('ui/m.html'), lib = srcModule('lib.rs'), acct = read('src-tauri/src/account.rs')
+  const js = jsSource('ui/m.js'), html = read('ui/m.html'), lib = srcModule('lib.rs'), acct = read('src-tauri/src/accounts/account.rs')
   assert.match(js, /const setupAsk = node => \{ setupReset\(\); Object\.assign\(setupSt, \{ node, stage: 'confirm' \}\) \}/, '按鈕只進確認，不送出')
   const calls = js.match(/mobileSetupApi\.remoteRequest\(/g) ?? []
   assert.equal(calls.length, 1, '只有一處送出')
@@ -175,7 +175,7 @@ test('接線守門：先確認才送出、送出只在「確認安裝」、離�
 })
 
 test('手機送出重新登入／安裝請求時帶本機節點金鑰（#1593：後台靠它認出是哪支手機），金鑰還沒有就照舊不帶', () => {
-  const acct = read('src-tauri/src/account.rs')
+  const acct = read('src-tauri/src/accounts/account.rs')
   const fn = acct.slice(acct.indexOf('pub async fn setup_remote_request'), acct.indexOf('fn setup_request_body'))
   assert.ok(fn.includes('identity::resolve().ok().map(|i| i.key)'), '從本機身分取節點金鑰，取不到就是沒有')
   assert.ok(fn.includes('"node_setup_request", node_key.as_deref(), body'), '金鑰交給 call 的 node_key 參數')

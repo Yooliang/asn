@@ -11,7 +11,7 @@ import { esc } from './text.mjs'
 
 export const MAX_REF = 9_999_999
 
-// ---- GitHub 倉庫名（擁有者/repo）的驗證：前端與 Rust（src-tauri/src/partner_repo.rs）同一套規則 ----
+// ---- GitHub 倉庫名（擁有者/repo）的驗證：前端與 Rust（src-tauri/src/mailroom/partner_repo.rs）同一套規則 ----
 // 擁有者：英數與 -，1～39 字，不以 - 開頭或結尾，不連續兩個 -；repo：英數與 . _ -，1～100 字，不能是 . 或 ..
 export const validOwner = s => typeof s === 'string' && s.length >= 1 && s.length <= 39 && /^[A-Za-z0-9-]+$/.test(s) && !s.startsWith('-') && !s.endsWith('-') && !s.includes('--')
 export const validRepo = s => typeof s === 'string' && s.length >= 1 && s.length <= 100 && s !== '.' && s !== '..' && /^[A-Za-z0-9._-]+$/.test(s)

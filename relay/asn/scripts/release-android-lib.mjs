@@ -51,7 +51,7 @@ export const uploadKeyProblem = ({ required, hasKeystore, hasPassFile, keyDir })
 export const androidApkName = version => `ASN_${version}_android.apk`
 export const androidApkUrl = version => `${UPDATE_BASE}${encodeURIComponent(androidApkName(version))}`
 
-// 與 Tauri 的 Android versionCode 同一套算法（也與 src-tauri/src/android_update.rs 的 version_code_of 一致）：主 × 1,000,000 ＋ 次 × 1,000 ＋ 修訂
+// 與 Tauri 的 Android versionCode 同一套算法（也與 src-tauri/src/android/android_update.rs 的 version_code_of 一致）：主 × 1,000,000 ＋ 次 × 1,000 ＋ 修訂
 export function versionCodeOf(version) {
   const m = /^(\d{1,4})\.(\d{1,3})\.(\d{1,3})$/.exec(String(version))
   if (!m) throw new Error(`版本號格式不對：${version}`)

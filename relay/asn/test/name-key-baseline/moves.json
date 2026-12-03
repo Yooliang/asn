@@ -1086,6 +1086,222 @@
    "to": "relay/asn/scripts/smoke-probe-js.mjs",
    "reason": "#2479 清債：探測頁面內依名單上的名字找列的小函式（比對的是畫面上的字，不是認人）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/view_d.rs",
+   "to": "relay/asn/src-tauri/src/view/view_d.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/view_remote.rs",
+   "to": "relay/asn/src-tauri/src/view/view_remote.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/perm_remote.rs",
+   "to": "relay/asn/src-tauri/src/view/perm_remote.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/account.rs",
+   "to": "relay/asn/src-tauri/src/accounts/account.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/auth/tests.rs",
+   "to": "relay/asn/src-tauri/src/accounts/auth/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_core/merge/tests.rs",
+   "to": "relay/asn/src-tauri/src/quota/quota_core/merge/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota/quota_readers.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers/parse.rs",
+   "to": "relay/asn/src-tauri/src/quota/quota_readers/parse.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts/library.rs",
+   "to": "relay/asn/src-tauri/src/vendors/claude/claude_accounts/library.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_json.rs",
+   "to": "relay/asn/src-tauri/src/vendors/claude/claude_json.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_extra.rs",
+   "to": "relay/asn/src-tauri/src/vendors/claude/claude_extra.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_mod.rs",
+   "to": "relay/asn/src-tauri/src/vendors/claude/claude_mod.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_quota.rs",
+   "to": "relay/asn/src-tauri/src/vendors/claude/claude_quota.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_quota/tests.rs",
+   "to": "relay/asn/src-tauri/src/vendors/claude/claude_quota/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/codex_quota.rs",
+   "to": "relay/asn/src-tauri/src/vendors/codex/codex_quota.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/gemini_quota/proc_key.rs",
+   "to": "relay/asn/src-tauri/src/vendors/gemini/gemini_quota/proc_key.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/device_id.rs",
+   "to": "relay/asn/src-tauri/src/device/device_id.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/device_id/tests.rs",
+   "to": "relay/asn/src-tauri/src/device/device_id/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/device_login.rs",
+   "to": "relay/asn/src-tauri/src/device/device_login.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/secret_file.rs",
+   "to": "relay/asn/src-tauri/src/device/secret_file.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/consent.rs",
+   "to": "relay/asn/src-tauri/src/device/consent.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/input_consent.rs",
+   "to": "relay/asn/src-tauri/src/device/input_consent.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/android.rs",
+   "to": "relay/asn/src-tauri/src/android/android.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/attach.rs",
+   "to": "relay/asn/src-tauri/src/media/attach.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/attach/tests.rs",
+   "to": "relay/asn/src-tauri/src/media/attach/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/report.rs",
+   "to": "relay/asn/src-tauri/src/logging/report.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/envc.rs",
+   "to": "relay/asn/src-tauri/src/util/envc.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/golden_util.rs",
+   "to": "relay/asn/src-tauri/src/util/golden_util.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/home.rs",
+   "to": "relay/asn/src-tauri/src/paths/home.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/datadir.rs",
+   "to": "relay/asn/src-tauri/src/paths/datadir.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/names.rs",
+   "to": "relay/asn/src-tauri/src/mailroom/names.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/notice_name.rs",
+   "to": "relay/asn/src-tauri/src/mailroom/notice_name.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/partner_repo.rs",
+   "to": "relay/asn/src-tauri/src/mailroom/partner_repo.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cloud_invite.rs",
+   "to": "relay/asn/src-tauri/src/mailroom/cloud_invite.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/self_windows.rs",
+   "to": "relay/asn/src-tauri/src/mailroom/self_windows.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/heartbeat.rs",
+   "to": "relay/asn/src-tauri/src/mailroom/heartbeat.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
   }
  ]
 }

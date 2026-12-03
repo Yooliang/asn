@@ -184,25 +184,25 @@ test('復發標籤：要寫復發單號，而且要有以單號命名的守門�
   assert.match(recurrence({ labels: ['復發'], body: '' }).why, /復發單號/)
   const body = '## 復發單號\n復發單號：#1764\n'
   // 沒有任何測試：紅
-  assert.equal(recurrence({ labels: ['復發'], body, files: ['relay/asn/src-tauri/src/auth.rs'] }).ok, false)
+  assert.equal(recurrence({ labels: ['復發'], body, files: ['relay/asn/src-tauri/src/accounts/auth.rs'] }).ok, false)
   // 測試檔名含單號：過
   assert.equal(recurrence({ labels: ['復發'], body, files: ['relay/asn/test/auth-1764.test.mjs'] }).ok, true)
   // 新增的測試裡寫了單號（Rust 內嵌測試）：過
-  const added = new Map([['relay/asn/src-tauri/src/auth.rs', ['    async fn 回歸_1764_存檔失敗不丟新憑證() {']]])
-  assert.equal(recurrence({ labels: ['復發'], body, files: ['relay/asn/src-tauri/src/auth.rs'], added }).ok, true)
+  const added = new Map([['relay/asn/src-tauri/src/accounts/auth.rs', ['    async fn 回歸_1764_存檔失敗不丟新憑證() {']]])
+  assert.equal(recurrence({ labels: ['復發'], body, files: ['relay/asn/src-tauri/src/accounts/auth.rs'], added }).ok, true)
   // 別的單號（包含在更大的數字裡）不算：17640、11764
   assert.equal(recurrence({ labels: ['復發'], body, files: ['relay/asn/test/foo-17640.test.mjs', 'relay/asn/test/foo-11764.test.mjs'] }).ok, false)
   // 只在註解或普通程式行提到單號、沒有測試字樣：不算
-  const weak = new Map([['relay/asn/src-tauri/src/auth.rs', ['    // 見 1764']]])
-  assert.equal(recurrence({ labels: ['復發'], body, files: ['relay/asn/src-tauri/src/auth.rs'], added: weak }).ok, false)
+  const weak = new Map([['relay/asn/src-tauri/src/accounts/auth.rs', ['    // 見 1764']]])
+  assert.equal(recurrence({ labels: ['復發'], body, files: ['relay/asn/src-tauri/src/accounts/auth.rs'], added: weak }).ok, false)
 })
 
 test('整合：復發 PR 即使三項都填了，沒有守門測試仍然紅；補上就過', () => {
   const body = FILLED.replace('（沒有）', '復發單號：#1764')
-  const bad = evaluate({ title: 'x', body, headRef: 'fix/x', labels: ['復發'], files: ['relay/asn/src-tauri/src/auth.rs'] })
+  const bad = evaluate({ title: 'x', body, headRef: 'fix/x', labels: ['復發'], files: ['relay/asn/src-tauri/src/accounts/auth.rs'] })
   assert.equal(bad.pass, false)
   assert.ok(bad.errors.some(e => e.includes('#1764')))
-  const good = evaluate({ title: 'x', body, headRef: 'fix/x', labels: ['復發'], files: ['relay/asn/src-tauri/src/auth.rs', 'relay/asn/test/auth-1764.test.mjs'] })
+  const good = evaluate({ title: 'x', body, headRef: 'fix/x', labels: ['復發'], files: ['relay/asn/src-tauri/src/accounts/auth.rs', 'relay/asn/test/auth-1764.test.mjs'] })
   assert.equal(good.pass, true)
 })
 
@@ -278,7 +278,7 @@ test('只改一邊：兩邊都動、只動共用的檔、沒動畫面檔，都�
   assert.equal(oneSided(ui('m.html', 'list.html')).side, '')
   assert.equal(oneSided(ui('mobile.css', 'panel.html')).side, '')
   assert.equal(oneSided(ui('lib/chatpane.mjs', 'lib/core.mjs', 'parts/setting-parts.mjs', 'parts/parts.css', 'shells/caps-android.mjs', 'shells/caps-desktop.mjs')).side, '')
-  assert.equal(oneSided(['relay/asn/src-tauri/src/auth.rs', 'docs/a.md', 'relay/asn/test/a.test.mjs']).side, '')
+  assert.equal(oneSided(['relay/asn/src-tauri/src/accounts/auth.rs', 'docs/a.md', 'relay/asn/test/a.test.mjs']).side, '')
   assert.equal(oneSided([]).side, '')
   assert.equal(oneSidedCheck({ files: ui('m.html', 'list.html'), body: '' }).required, false)
 })
@@ -575,8 +575,8 @@ test('復發（機器比對）：申報的復發單號必須是機器比對到�
   assert.match(wrong.errors[0], /復發單號要寫機器比對到的那一張，守門測試也要用那個單號命名/)
   assert.ok(wrong.errors[0].includes(`先前那筆修正：「${PRIOR903}」`))
   // 新增的測試裡寫上 1764 也一樣不過
-  const added1764 = new Map([['relay/asn/src-tauri/src/auth.rs', ['    async fn 回歸_1764_存檔失敗不丟新憑證() {']]])
-  assert.equal(evaluate({ ...base, body: other, files: ['relay/asn/src-tauri/src/auth.rs'], added: added1764 }).pass, false)
+  const added1764 = new Map([['relay/asn/src-tauri/src/accounts/auth.rs', ['    async fn 回歸_1764_存檔失敗不丟新憑證() {']]])
+  assert.equal(evaluate({ ...base, body: other, files: ['relay/asn/src-tauri/src/accounts/auth.rs'], added: added1764 }).pass, false)
   // 單號只是包含在更大的數字裡不算同一張（#9030、#90）
   for (const n of ['9030', '90']) assert.equal(evaluate({ ...base, body: FILLED.replace('（沒有）', `復發單號：#${n}`), files: [...src, `relay/asn/test/x-${n}.test.mjs`] }).pass, false, n)
   // 寫機器比對到的那一張才過

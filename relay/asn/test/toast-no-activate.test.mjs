@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const src = fs.readFileSync(new URL('../src-tauri/src/wins.rs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const src = fs.readFileSync(new URL('../src-tauri/src/shell/wins.rs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const body = (start, end) => { const i = src.indexOf(start), j = src.indexOf(end, i); assert.ok(i >= 0 && j > i, `找不到 ${start}`); return src.slice(i, j) }
 const NON_WINDOWS_SHOW = /if !cfg!\(windows\) \{\s*let _ = w\.show\(\);\s*\}/
 

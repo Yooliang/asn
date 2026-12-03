@@ -18,13 +18,13 @@ test('只改 ui：三個都打', () => {
 })
 
 test('#4523 Rust 核心（src-tauri/**）一律三個平台都打：relay.rs 這類手機電腦共用模組不能漏發手機', () => {
-  for (const f of ['relay/asn/src-tauri/src/relay.rs', 'relay/asn/src-tauri/src/lib.rs', 'relay/asn/src-tauri/src/nowin.rs', 'relay/asn/src-tauri/src/view_d.rs', 'relay/asn/src-tauri/Cargo.toml', 'relay/asn/src-tauri/Cargo.lock', 'relay/asn/src-tauri/build.rs']) {
+  for (const f of ['relay/asn/src-tauri/src/relay.rs', 'relay/asn/src-tauri/src/lib.rs', 'relay/asn/src-tauri/src/shell/nowin.rs', 'relay/asn/src-tauri/src/view/view_d.rs', 'relay/asn/src-tauri/Cargo.toml', 'relay/asn/src-tauri/Cargo.lock', 'relay/asn/src-tauri/build.rs']) {
     assert.deepEqual(tagged(plan([{ file: f }])), ['desktop', 'linux', 'android'], f)
   }
 })
 
 test('#4523 不看 diff 內容猜平台：沒有安卓字樣的 Rust 檔照樣三個都打；安卓目錄也是三打（沒有明列只有某平台的檔）', () => {
-  assert.deepEqual(tagged(plan([{ file: 'relay/asn/src-tauri/src/auth.rs', diff: '+let x = 1;' }])), ['desktop', 'linux', 'android'])
+  assert.deepEqual(tagged(plan([{ file: 'relay/asn/src-tauri/src/accounts/auth.rs', diff: '+let x = 1;' }])), ['desktop', 'linux', 'android'])
   assert.deepEqual(tagged(plan([{ file: 'relay/asn/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/MainActivity.kt' }])), ['desktop', 'linux', 'android'])
   assert.ok(!rules.some(r => 'androidIfContent' in r), '對照表不能再有依內容加平台的規則')
   assert.deepEqual(tagged(plan([{ file: 'relay/asn/src-tauri/tests/a.rs' }])), [], 'Rust 測試不進安裝檔')

@@ -49,7 +49,7 @@ test('送不出去要說，不默默丟掉：整段沒送就照實講', () => {
   assert.equal(sendError(new Error('打太快了，這段沒有送出，請再試一次')), '打太快了，這段沒有送出，請再試一次')
   assert.equal(sendError(''), INPUT_TEXT.sendFailed)
   assert.match(INPUT_TEXT.sendFailed, /沒有送出/)
-  const rs = read('../src-tauri/src/view_input.rs')
+  const rs = read('../src-tauri/src/view/view_input.rs')
   for (const k of ['TOO_FAST', 'TOO_LONG', 'TOO_MUCH']) assert.match(rs, new RegExp(`pub const ${k}: &str = "[^"]*這段沒有送出`), k + ' 要講清楚這段沒有送出')
 })
 

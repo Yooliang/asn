@@ -691,11 +691,11 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let ext = external_test_files(&root);
         // 檔名不符慣例（不叫 tests.rs、也不是 *_tests.rs）、只靠宣告反推的測試檔也要在
-        for f in ["golden_util.rs", "test_guard.rs", "bridge/engines/golden.rs", "launch/term_live_mux.rs", "settings/guard_tests.rs", "settings/src_scan.rs", "term_remote/tests.rs"] {
+        for f in ["util/golden_util.rs", "util/test_guard.rs", "bridge/engines/golden.rs", "launch/term_live_mux.rs", "settings/guard_tests.rs", "settings/src_scan.rs", "view/term_remote/tests.rs"] {
             assert!(ext.contains(f), "{f} 沒被反推成測試檔");
         }
         // 沒有 #[cfg(test)] 宣告的檔（只是 cfg_attr 加 allow 的正式模組）不能被當成測試檔
-        assert!(!ext.contains("settings/raw.rs") && !ext.contains("account.rs") && !ext.contains("boottime.rs") && !ext.contains("known_pick.rs"));
+        assert!(!ext.contains("settings/raw.rs") && !ext.contains("accounts/account.rs") && !ext.contains("shell/boottime.rs") && !ext.contains("device/known_pick.rs"));
         eprintln!("外部測試檔共 {} 個", ext.len());
         let all = prod_files(&root);
         assert!(all.iter().any(|(r, p)| r == "settings/raw.rs" && !p.is_empty()));

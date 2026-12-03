@@ -114,7 +114,7 @@ test('發版參數', () => {
 })
 
 test('接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', () => {
-  const html = read('ui/list.html'), panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js'), rs = srcModule('lib.rs'), up = read('src-tauri/src/updater.rs')
+  const html = read('ui/list.html'), panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js'), rs = srcModule('lib.rs'), up = read('src-tauri/src/shell/updater.rs')
   // 「更新」搬進共用元件 AsnUpdatePanel（#1763 C2）：開關與立即檢查的畫面在 parts/update-panel.mjs，設定頁只接線（改了經樞紐 applySetting 寫回 autoCheck）
   assert.match(js, /case 'autoCheck': autoCheck\.value = value === true/)
   assert.match(js, /case 'check-update': await checkUpdate\(true\)/)

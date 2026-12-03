@@ -4,7 +4,7 @@
 import { ROOM_LOAD_FAIL_TEXT } from './mobile-rooms.mjs'
 import { RELOGIN_BAR_ACTION, RELOGIN_BAR_DISMISS, RELOGIN_BAR_HINT, RELOGIN_BAR_TEXT, showReloginBar } from './login.mjs'
 
-/** 後台（Rust）在登入被清掉時發的事件；字串要和 src-tauri/src/auth_notice.rs 的 AUTH_LOST_EVENT 一樣 */
+/** 後台（Rust）在登入被清掉時發的事件；字串要和 src-tauri/src/accounts/auth_notice.rs 的 AUTH_LOST_EVENT 一樣 */
 export const AUTH_LOST_EVENT = 'auth-signed-out'
 
 /** 這台是電腦或手機：只換「這台電腦」的稱呼，其餘文字兩邊一模一樣 */

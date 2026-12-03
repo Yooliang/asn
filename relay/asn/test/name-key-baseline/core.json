@@ -18,9 +18,9 @@
    "relay/asn/src-tauri/src/bridge/launcher.rs": 1,
    "relay/asn/src-tauri/src/bridge/roster.rs": 4,
    "relay/asn/src-tauri/src/headless.rs": 1,
-   "relay/asn/src-tauri/src/names.rs": 3,
-   "relay/asn/src-tauri/src/partner_repo.rs": 1,
-   "relay/asn/src-tauri/src/perm_remote.rs": 1
+   "relay/asn/src-tauri/src/mailroom/names.rs": 3,
+   "relay/asn/src-tauri/src/mailroom/partner_repo.rs": 1,
+   "relay/asn/src-tauri/src/view/perm_remote.rs": 1
   },
   "R3": {
    "relay/asn/src-tauri/src/bridge/roster.rs": 5
@@ -42,7 +42,7 @@
    "relay/asn/src-tauri/src/bridge/rooms.rs": 2
   },
   "R5": {
-   "relay/asn/src-tauri/src/android.rs": 3,
+   "relay/asn/src-tauri/src/android/android.rs": 3,
    "relay/asn/src-tauri/src/bridge/compact.rs": 2,
    "relay/asn/src-tauri/src/bridge/core.rs": 2,
    "relay/asn/src-tauri/src/bridge/core/archive_sync.rs": 1,
@@ -74,32 +74,32 @@
    "relay/asn/src-tauri/src/bridge/pending.rs": 2,
    "relay/asn/src-tauri/src/bridge/roster.rs": 8,
    "relay/asn/src-tauri/src/bridge/worker/prompts.rs": 4,
-   "relay/asn/src-tauri/src/cloud_invite.rs": 5,
+   "relay/asn/src-tauri/src/mailroom/cloud_invite.rs": 5,
    "relay/asn/src-tauri/src/flags/mod.rs": 1,
-   "relay/asn/src-tauri/src/golden_util.rs": 3,
+   "relay/asn/src-tauri/src/util/golden_util.rs": 3,
    "relay/asn/src-tauri/src/guard.rs": 3,
-   "relay/asn/src-tauri/src/heartbeat.rs": 6,
-   "relay/asn/src-tauri/src/home.rs": 1,
+   "relay/asn/src-tauri/src/mailroom/heartbeat.rs": 6,
+   "relay/asn/src-tauri/src/paths/home.rs": 1,
    "relay/asn/src-tauri/src/inbox_mode.rs": 1,
-   "relay/asn/src-tauri/src/input_consent.rs": 2,
+   "relay/asn/src-tauri/src/device/input_consent.rs": 2,
    "relay/asn/src-tauri/src/lib/partner_cmds.rs": 1,
    "relay/asn/src-tauri/src/lib/relay_cmds.rs": 1,
    "relay/asn/src-tauri/src/lib/relay_ui_cmds.rs": 4,
    "relay/asn/src-tauri/src/lib/settings_cmds.rs": 2,
    "relay/asn/src-tauri/src/lib/term_cmds.rs": 3,
    "relay/asn/src-tauri/src/lib/view_poller.rs": 1,
-   "relay/asn/src-tauri/src/names.rs": 2,
-   "relay/asn/src-tauri/src/notice_name.rs": 5,
-   "relay/asn/src-tauri/src/partner_repo.rs": 2,
-   "relay/asn/src-tauri/src/perm_remote.rs": 2,
+   "relay/asn/src-tauri/src/mailroom/names.rs": 2,
+   "relay/asn/src-tauri/src/mailroom/notice_name.rs": 5,
+   "relay/asn/src-tauri/src/mailroom/partner_repo.rs": 2,
+   "relay/asn/src-tauri/src/view/perm_remote.rs": 2,
    "relay/asn/src-tauri/src/relay/bodies.rs": 6,
    "relay/asn/src-tauri/src/relay/builders.rs": 1,
    "relay/asn/src-tauri/src/relay/client.rs": 1,
    "relay/asn/src-tauri/src/relay/signed_calls.rs": 4,
-   "relay/asn/src-tauri/src/report.rs": 1,
+   "relay/asn/src-tauri/src/logging/report.rs": 1,
    "relay/asn/src-tauri/src/settings/src_scan.rs": 1,
-   "relay/asn/src-tauri/src/view_d.rs": 3,
-   "relay/asn/src-tauri/src/view_remote.rs": 1
+   "relay/asn/src-tauri/src/view/view_d.rs": 3,
+   "relay/asn/src-tauri/src/view/view_remote.rs": 1
   }
  }
 }

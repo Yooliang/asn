@@ -629,7 +629,7 @@ fn _2470_接回結果的時間與重啟識別同單位() {
     assert!(now_fn.contains("crate::heartbeat::now_ms()"), "接回結果的 at 要取自毫秒時鐘");
     let mr = include_str!("../mux_restart.rs");
     assert!(mr.contains("begin_resume(crate::heartbeat::now_ms())"), "重啟識別要取自同一個毫秒時鐘");
-    assert!(include_str!("../../timeutil.rs").contains("pub(crate) fn iso_secs(ms: i64)"), "iso_secs 收的是毫秒，不是秒");
+    assert!(include_str!("../../util/timeutil.rs").contains("pub(crate) fn iso_secs(ms: i64)"), "iso_secs 收的是毫秒，不是秒");
 }
 
 /// 2470：collect 讀的是「資料資料夾」裡通知頁用的那份接回結果檔：用接回真的寫檔路徑寫進資料資料夾，讀得到；

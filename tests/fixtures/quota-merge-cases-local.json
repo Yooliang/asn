@@ -478,7 +478,7 @@
     },
     {
       "id": "n27",
-      "note": "Gemini 閒置的 agy 視窗一直重送同樣的數字：資料時間沿用它上次看到數值變動的時間（11:00），比別處記著的（11:30）早，不收（客戶端用 seen 記住上次的數值決定資料時間，見 gemini_quota/seen.rs）",
+      "note": "Gemini 閒置的 agy 視窗一直重送同樣的數字：資料時間沿用它上次看到數值變動的時間（11:00），比別處記著的（11:30）早，不收（客戶端用 seen 記住上次的數值決定資料時間，見 vendors/gemini/gemini_quota/seen.rs）",
       "vendor": "gemini",
       "window": "five_hour",
       "now": "2026-11-09T12:00:00Z",

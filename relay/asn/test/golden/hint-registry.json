@@ -17,10 +17,10 @@
   "kotlin-unknown-source": {"SelfUpdate.kt": 1},
   "kotlin-vibrate": {"AsnBridge.kt": 1},
   "rust-askpass-window": {"askpass/dialog.rs": 1},
-  "rust-dialog": {"input_consent.rs": 1, "lib/partner_cmds.rs": 1, "lib/relay_ui_cmds.rs": 1, "presence.rs": 1},
+  "rust-dialog": {"device/input_consent.rs": 1, "lib/partner_cmds.rs": 1, "lib/relay_ui_cmds.rs": 1, "device/presence.rs": 1},
   "rust-notification": {},
-  "rust-shake": {"wins.rs": 1},
-  "rust-toast-window": {"wins.rs": 1},
-  "rust-tray-tooltip": {"tray.rs": 2}
+  "rust-shake": {"shell/wins.rs": 1},
+  "rust-toast-window": {"shell/wins.rs": 1},
+  "rust-tray-tooltip": {"shell/tray.rs": 2}
  }
 }

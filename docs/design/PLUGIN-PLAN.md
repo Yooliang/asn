@@ -581,7 +581,7 @@ pub struct ApprovalChain { responders: Vec<Box<dyn ApprovalResponder>>, on_exhau
 
 現況（基準 main）：
 
-- 門鈴接收：`src-tauri/src/bell.rs`（連 `realtime:<bell_topic>`，收到 `bell` 就通知前端去拉信；註解 `:2`）。這是**收**，屬寄信核心，不動。
+- 門鈴接收：`src-tauri/src/mailroom/bell.rs`（連 `realtime:<bell_topic>`，收到 `bell` 就通知前端去拉信；註解 `:2`）。這是**收**，屬寄信核心，不動。
 - 後台側：`supabase/functions/_shared/signal.ts`、`relay/index.ts` 有 FCM 相關程式（grep 命中）；**Rust 與前端沒有 FCM**（推斷：0.2.12 尚在途中，開工時重對）。
 - 系統通知：Rust／前端搜 `notification` 無命中（未查實，推斷是別的做法，例如視窗閃動；開工時要找出來）。
 

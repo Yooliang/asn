@@ -39,7 +39,7 @@ test('發出請求時回 untrusted：同一句說明', () => {
 test('未確認指紋的電腦：回 untrusted，說明要先在這支手機看一次那台的終端、照畫面確認指紋', () => {
   assert.equal(LOGIN_TEXT.untrusted, '這支手機還沒有確認過這台電腦的指紋。請先在這支手機看一次那台的終端，照畫面確認指紋。')
   assert.deepEqual(fetchView({ state: 'untrusted' }), { stage: 'done', ok: false, text: LOGIN_TEXT.untrusted })
-  const acct = read('../src-tauri/src/account.rs')
+  const acct = read('../src-tauri/src/accounts/account.rs')
   const f = acct.slice(acct.indexOf('pub async fn setup_device_fetch('), acct.indexOf('\n}\n', acct.indexOf('pub async fn setup_device_fetch(')))
   assert.match(f, /known\.peer\(&pending\.req\.t_node\)\.filter\(\|p\| p\.confirmed_at\.is_some\(\)\)/, '只認確認過的')
 })
@@ -74,7 +74,7 @@ test('登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交�
   // 手機 WebView 不認 target=_blank：畫面不再放網址連結，改成按鈕、按下去才由 loginOpenPage 把 loginSt.url 交給 openLink
   assert.equal((html.match(/:href="loginSt\.url"/g) ?? []).length, 0)
   assert.match(js, /const loginOpenPage = async \(\) => \{\s*const url = loginSt\.url/)
-  const acct = read('../src-tauri/src/account.rs')
+  const acct = read('../src-tauri/src/accounts/account.rs')
   const f = acct.slice(acct.indexOf('pub async fn setup_device_fetch('), acct.indexOf('\n}\n', acct.indexOf('pub async fn setup_device_fetch(')))
   assert.ok(f.indexOf('device_relay::url_ok(') > 0 && f.indexOf('"bad_url"') < f.indexOf('"state": "ready"'))
 })
@@ -92,7 +92,7 @@ test('給人看的文字純繁體中文，不帶英文代碼或網址', () => {
 })
 
 test('守門（手機 Rust）：取回時驗章只用手機本機記住的電腦公鑰，不讀後台給的公鑰；兩個命令在手機的指令清單裡', () => {
-  const acct = read('../src-tauri/src/account.rs')
+  const acct = read('../src-tauri/src/accounts/account.rs')
   const f = acct.slice(acct.indexOf('pub async fn setup_device_fetch('), acct.indexOf('\n}\n', acct.indexOf('pub async fn setup_device_fetch(')))
   assert.ok(f.includes('crate::device_id::live::known(&app.data_dir)'), '用本機記住的')
   assert.ok(!f.includes('t_sign_pub'), '不讀後台給的電腦公鑰')
@@ -132,7 +132,7 @@ test('守門（手機畫面）：代碼不給複製、不能選取；離開頁�
 })
 
 test('登入網址主機清單：JS 與 Rust（device_relay.rs）一模一樣', () => {
-  const rs = read('../src-tauri/src/device_relay.rs')
+  const rs = read('../src-tauri/src/device/device_relay.rs')
   const rust = {}
   for (const m of rs.matchAll(/pub const (\w+)_LOGIN_HOSTS: \[&str; \d+\] = \[([^\]]*)\];/g)) {
     rust[m[1].toLowerCase()] = [...m[2].matchAll(/"([^"]+)"/g)].map(x => x[1]).sort()

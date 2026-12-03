@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 pub const EXEMPT: &[(&str, &str)] = &[];
 
 /// 整個檔案只在測試編譯才存在（由父模組用 `#[cfg(test)] mod` 宣告、或本身是測試輔助），檔名看不出來的
-const WHOLE_TEST_FILES: &[&str] = &["src/golden_util.rs", "src/test_guard.rs", "src/launch/term_live_mux.rs", "src/launch/local/sh_wrap_tests.rs"];
+const WHOLE_TEST_FILES: &[&str] = &["src/util/golden_util.rs", "src/util/test_guard.rs", "src/launch/term_live_mux.rs", "src/launch/local/sh_wrap_tests.rs"];
 
 const FNS: [&str; 2] = ["test_var", "test_var_from"];
 
@@ -81,7 +81,7 @@ pub fn check(files: &[(String, String)]) -> Vec<String> {
         }
         // 二：正式碼裡，測試類名字的字面值只准出現在 test_var 的第一個參數
         // envc.rs 的 PAIRS 是新舊名對照表，不是讀取
-        if whole_test(file) || file.as_str() == "src/envc.rs" {
+        if whole_test(file) || file.as_str() == "src/util/envc.rs" {
             continue;
         }
         let prod = &text[..test_region_start(text)];

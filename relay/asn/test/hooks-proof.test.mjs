@@ -146,6 +146,6 @@ test('需要 ASN_SHOT_LOGIN 的 e2e 都用 hooks 版 exe', () => {
 
 test('Rust 端：兩個 SHOT 變數走 test_var，例外清單是空的', () => {
   assert.match(srcModule('lib.rs'), /flags::test_var\("ASN_SHOT_LOGIN"\)/)
-  assert.match(read('src-tauri/src/wins.rs'), /flags::test_var\("ASN_SHOT_TOAST_LENIENT"\)/)
+  assert.match(read('src-tauri/src/shell/wins.rs'), /flags::test_var\("ASN_SHOT_TOAST_LENIENT"\)/)
   assert.match(read('src-tauri/src/flags/test_var_guard.rs'), /pub const EXEMPT: &\[\(&str, &str\)\] = &\[\];/)
 })

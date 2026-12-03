@@ -1,5 +1,5 @@
 // 傳照片的純邏輯（瀏覽器與 node 測試都能跑）：尺寸、替代文字、來信附件整理、錯誤白話。
-// 畫布處理在 photo-canvas.mjs；檢查格式與大小、上傳、寄信在 Rust（src-tauri/src/attach.rs，金鑰也只在那裡）。
+// 畫布處理在 photo-canvas.mjs；檢查格式與大小、上傳、寄信在 Rust（src-tauri/src/media/attach.rs，金鑰也只在那裡）。
 // 規則與 supabase/functions/_shared/attachments.ts 一致；設計見 docs/ATTACHMENTS.md。
 import { subscribeTo } from './subscribers.mjs'
 

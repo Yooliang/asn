@@ -104,7 +104,7 @@ test('#1803 守門：全 repo 只有設備頁一個改名入口（ui 沒有 set_
 })
 
 test('#1803 守門（Rust 原始碼）：沒有 set_window_name 命令；兩個改名命令都讓本機視窗名跟上；啟動對齊命令兩邊都登記', () => {
-  const lib = srcModule('lib.rs'), android = read('src-tauri/src/android.rs'), names = read('src-tauri/src/names.rs')
+  const lib = srcModule('lib.rs'), android = read('src-tauri/src/android/android.rs'), names = read('src-tauri/src/mailroom/names.rs')
   assert.doesNotMatch(lib, /fn set_window_name\b/)
   assert.doesNotMatch(lib, /\bset_window_name,/)
   assert.match(lib, /Ok\(follow_self_rename\(&app, r\.as_ref\(\), &node, v\)\)/, '電腦的 device_rename 要讓本機視窗名跟上')

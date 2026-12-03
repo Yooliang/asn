@@ -78,7 +78,7 @@ test('導覽：termreq 是合法的底部浮層，重整後還原', () => {
 })
 
 test('守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', () => {
-  const js = jsSource('ui/m.js'), html = read('../ui/m.html'), lib = read('../ui/lib/term-ask.mjs'), rs = srcModule('lib.rs'), and = read('../src-tauri/src/android.rs')
+  const js = jsSource('ui/m.js'), html = read('../ui/m.html'), lib = read('../ui/lib/term-ask.mjs'), rs = srcModule('lib.rs'), and = read('../src-tauri/src/android/android.rs')
   const ex = read('../ui/lib/tauri.mjs')   // 指令名在出口（#2106 ⑩）
   assert.match(js, /mobileAskApi\.termReqList\(\)/)
   assert.equal((js.match(/mobileAskApi\.termReqDecide\(/g) ?? []).length, 1, 'decide 只有一處呼叫')

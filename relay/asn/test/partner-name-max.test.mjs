@@ -17,7 +17,7 @@ const MAX = 60
 
 // 常數定義處：檔 → 取出數字的樣式
 const SOURCES = [
-  [`${RS}/names.rs`, /macro_rules! partner_name_max \{\s*\(\) => \{\s*(\d+)\s*\};\s*\}/],
+  [`${RS}/mailroom/names.rs`, /macro_rules! partner_name_max \{\s*\(\) => \{\s*(\d+)\s*\};\s*\}/],
   [`${UI}/lib/partner-name.mjs`, /^export const PARTNER_NAME_MAX = (\d+)$/m],
   [`${EDGE}/partner_name.ts`, /^export const PARTNER_NAME_MAX = (\d+);$/m],
   ['relay/pi-extension/inbox.mjs', /^export const MAX_NAME = (\d+)$/m],
@@ -77,7 +77,7 @@ test('#2479 夥伴名字上限：各語言的常數都是 60', () => {
     assert.equal(Number(m[1]), MAX, file)
   }
   // 電腦端的數字寫在巨集裡；邏輯用的常數一定要接這個巨集，不然改常數抓不到
-  assert.match(read(`${RS}/names.rs`), /^pub const PARTNER_NAME_MAX: usize = partner_name_max!\(\);$/m, 'names.rs 的常數要接巨集')
+  assert.match(read(`${RS}/mailroom/names.rs`), /^pub const PARTNER_NAME_MAX: usize = partner_name_max!\(\);$/m, 'names.rs 的常數要接巨集')
 })
 
 test('#2479 夥伴名字上限：管名字的位置都引用常數，不寫死數字', () => {

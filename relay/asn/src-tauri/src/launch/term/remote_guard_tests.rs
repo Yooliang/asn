@@ -98,7 +98,7 @@ fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名
     let mut files = Vec::new();
     rs_files(&root, &mut files);
     assert!(files.len() > 20, "掃得到 src");
-    let allowed = [root.join("launch").join("term.rs"), root.join("lib.rs"), root.join("perm_remote.rs")];
+    let allowed = [root.join("launch").join("term.rs"), root.join("lib.rs"), root.join("view/perm_remote.rs")];
     // launch/term/ 底下是 term.rs 切出來的子模組（含它的測試檔），一併算白名單
     let term_dir = root.join("launch").join("term");
     // lib/ 底下是 lib.rs 切出來的子模組（命令在那裡），跟 lib.rs 一樣放行
