@@ -17,7 +17,9 @@ macro_rules! log_dir_cell {
 }
 
 /// 使用者在設定頁關掉某個功能的開關（存在 bridge.json；啟動時和改設定時更新）。
-/// 產生 `static USER_OFF`（`AtomicBool`，預設 false）、`pub fn set_user_off(bool)` 與 `pub fn user_off() -> bool`
+/// 產生 `static USER_OFF`（`AtomicBool`，預設 false）、`pub fn set_user_off(bool)` 與 `pub fn user_off() -> bool`。
+/// 用的 perm_remote、screen_watch 都只編進電腦版，安卓建置沒有人用它（不當成警告）
+#[allow(unused_macros)]
 macro_rules! user_off_switch {
     () => {
         static USER_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
