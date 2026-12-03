@@ -1,6 +1,8 @@
 //! 夥伴目錄：認人的唯一出口。呼叫端一律拿 [`PartnerId`] 問它；名字只在 `resolve.rs` 的入口換代號。
 //!
-//! 還沒接線：建目錄要拿 `bridge::core` 的權杖（`DirectoryToken`），正式程式還沒有任何地方建它。
+//! 接線現況：收發橋（`bridge/core/identity.rs`）的每個 `Core` 各建一份自己的目錄、建立時領一次世代，之後每輪把整份名單交給 `ingest`。
+//! 世代作廢（`invalidate_generation`）正式程式沒有呼叫，只有測試在用；實際的防護是 `BridgeLock`（同一個工作目錄同一時間只有一個橋）
+//! 加上停橋時直接 abort（寫檔是同步程式碼，abort 只在 await 點生效，不會寫到一半）。要不要把世代作廢接到停橋流程另案決定。
 //!
 //! 代號由這台電腦發、發出來就是永久的：沒有暫時代號，也沒有新舊代號對照。
 //! 觀察的寫入口在 `bind.rs`，存檔的讀寫在 `store.rs`，世代的領取與作廢在本檔：
@@ -80,7 +82,7 @@ pub struct PartnerDirectory {
     pub(super) save_lock: Arc<std::sync::Mutex<()>>,
 }
 
-/// 世代：橋接手時領一個新的，停掉時作廢
+/// 世代：每個 `Core` 建目錄時領一次；停橋時作廢的 `invalidate_generation` 目前正式程式沒有呼叫（見檔頭）
 #[cfg(desktop)]
 impl PartnerDirectory {
     /// 領新世代（舊世代從此寫不進來）。存檔要重讀一次才發得出代號；列、對話、穩定鍵留著

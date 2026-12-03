@@ -7,7 +7,7 @@ use crate::partner::id::{SessionId, SourceName};
 use crate::partner::record::{Engine, Observation, Presence, ProcRef};
 
 /// ASN 自己的視窗（引擎 `asn`）的穩定鍵
-// 還沒有正式呼叫者：接線（C2-4）後拿掉這一行
+// 正式程式已經在用（`core/identity.rs`）；這行放行是接線前留下的，為了不動警告基準先留著
 #[allow(dead_code)]
 pub(super) const OWN_WINDOW_WORKER_ID: &str = "asn-window";
 
@@ -16,7 +16,7 @@ pub(super) const RESPOND_WORKER_ID: &str = "asn-respond";
 
 /// 名單上的一列視窗 → 一筆觀察。`proc` 是呼叫端查到的（這一列的程序編號, 建立時間）；查不到就給 None。
 /// 沒有程序的列（編號 0）與編號對不上的一律不填程序
-// 還沒有正式呼叫者：接線（C2-4）後拿掉這一行
+// 正式程式已經在用（`core/identity.rs`）；這行放行是接線前留下的，為了不動警告基準先留著
 #[allow(dead_code)]
 pub(super) fn observe(w: &Window, proc: Option<ProcRef>) -> Observation {
     Observation {
@@ -31,7 +31,7 @@ pub(super) fn observe(w: &Window, proc: Option<ProcRef>) -> Observation {
 }
 
 /// 「視窗開著、在等本人按確認」的一筆 → 觀察。程序取程序樹最上層那一個（`root_pid`）；對話編號是開窗時帶的
-// 還沒有正式呼叫者：接線（C2-4）後拿掉這一行
+// 正式程式已經在用（`core/identity.rs`）；這行放行是接線前留下的，為了不動警告基準先留著
 #[allow(dead_code)]
 pub(super) fn observe_awaiting(a: &Awaiting, proc: Option<ProcRef>) -> Observation {
     Observation {

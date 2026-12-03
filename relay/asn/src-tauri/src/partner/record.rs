@@ -35,7 +35,7 @@ pub struct Partner {
     pub terminal: Option<TermId>,
 }
 
-/// 一個來源讀到的一個視窗（目錄寫入口 `ingest` 的輸入，寫入口尚未接線）
+/// 一個來源讀到的一個視窗（目錄寫入口 `ingest` 的輸入，收發橋每輪從名單產生）
 #[derive(Clone)]
 pub struct Observation {
     /// 來源給的現名原文：只交給目錄做顯示名與現名，不拿來當鍵或比對
