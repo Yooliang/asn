@@ -34,16 +34,7 @@ const INSTALL_TIMEOUT: Duration = Duration::from_secs(900);
 pub const SPEC: Spec = Spec { vendor: "Claude Code", host: "downloads.claude.ai", path_prefix: "/claude-code-releases/", signer: EXPECTED_SIGNER, exe: "claude.exe", file_prefix: "claude", hash: HashAlgo::Sha256 };
 
 pub fn platform() -> Result<&'static str, String> {
-    if !cfg!(windows) {
-        return Err("這個平台還沒有驗證式安裝".to_string());
-    }
-    if cfg!(target_arch = "x86_64") {
-        Ok("win32-x64")
-    } else if cfg!(target_arch = "aarch64") {
-        Ok("win32-arm64")
-    } else {
-        Err("Claude Code 不支援這種處理器".to_string())
-    }
+    vi::windows_target("win32-x64", "win32-arm64", "Claude Code 不支援這種處理器")
 }
 
 fn url_channel() -> String {

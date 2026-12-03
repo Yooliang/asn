@@ -48,16 +48,7 @@ const SIGNED_EXT: [&str; 8] = ["exe", "dll", "sys", "ocx", "cpl", "scr", "node",
 const FORBIDDEN_EXT: [&str; 12] = ["ps1", "psm1", "bat", "cmd", "vbs", "vbe", "js", "jse", "wsf", "hta", "msi", "lnk"];
 
 pub fn target() -> Result<&'static str, String> {
-    if !cfg!(windows) {
-        return Err("這個平台還沒有驗證式安裝".to_string());
-    }
-    if cfg!(target_arch = "x86_64") {
-        Ok("x86_64-pc-windows-msvc")
-    } else if cfg!(target_arch = "aarch64") {
-        Ok("aarch64-pc-windows-msvc")
-    } else {
-        Err("Codex 不支援這種處理器".to_string())
-    }
+    vi::windows_target("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc", "Codex 不支援這種處理器")
 }
 
 fn url_latest() -> String {
@@ -262,16 +253,7 @@ const CURRENT_FILE: &str = "current";
 
 /// 驗證式安裝。`tools` 是 `%LOCALAPPDATA%\ASN\tools\codex`，`work` 是下載暫存資料夾
 pub fn install_with_record(d: &Deps, tools: &Path, work: &Path, target: &str) -> (Result<String, String>, Record) {
-    let mut rec = Record::start(&SPEC);
-    let r = install_inner(d, tools, work, target, &mut rec);
-    match &r {
-        Ok(m) => {
-            rec.ok = true;
-            rec.detail = m.clone();
-        }
-        Err(e) => rec.detail = e.clone(),
-    }
-    (r, rec)
+    vi::with_record(&SPEC, |rec| install_inner(d, tools, work, target, rec))
 }
 
 fn install_inner(d: &Deps, tools: &Path, work: &Path, target: &str, rec: &mut Record) -> Result<String, String> {

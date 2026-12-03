@@ -282,8 +282,13 @@ pub fn write_record(dir: &Path, rec: &Record) {
 /// 驗證式安裝的核心：下載 `rel` → 驗 → 用 `args` 執行同一個檔 → 驗 `final_exe`。
 /// `rel` 必須已經由呼叫端從官方清單解析好；這裡再驗一次網域、版本號、雜湊格式、大小。
 pub fn install(d: &Deps, spec: &Spec, rel: &Release, args: &[&str], work: &Path, final_exe: &Path, timeout: Duration) -> (Result<String, String>, Record) {
+    with_record(spec, |rec| install_inner(d, spec, rel, args, work, final_exe, timeout, rec))
+}
+
+/// 跑一次安裝並產生那一筆記錄：成功記 ok 與訊息，失敗只記原因（各家的 install_with_record 與 `install` 共用）
+pub fn with_record(spec: &Spec, run: impl FnOnce(&mut Record) -> Result<String, String>) -> (Result<String, String>, Record) {
     let mut rec = Record::start(spec);
-    let r = install_inner(d, spec, rel, args, work, final_exe, timeout, &mut rec);
+    let r = run(&mut rec);
     match &r {
         Ok(m) => {
             rec.ok = true;
@@ -292,6 +297,21 @@ pub fn install(d: &Deps, spec: &Spec, rel: &Release, args: &[&str], work: &Path,
         Err(e) => rec.detail = e.clone(),
     }
     (r, rec)
+}
+
+/// 三家安裝器共用的平台判斷：只有 Windows 有驗證式安裝，依處理器回官方清單用的名字（x86_64 給 `amd64`、aarch64 給 `arm64`）；
+/// 其他處理器回 `unsupported` 當原因
+pub fn windows_target(amd64: &'static str, arm64: &'static str, unsupported: &str) -> Result<&'static str, String> {
+    if !cfg!(windows) {
+        return Err("這個平台還沒有驗證式安裝".to_string());
+    }
+    if cfg!(target_arch = "x86_64") {
+        Ok(amd64)
+    } else if cfg!(target_arch = "aarch64") {
+        Ok(arm64)
+    } else {
+        Err(unsupported.to_string())
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

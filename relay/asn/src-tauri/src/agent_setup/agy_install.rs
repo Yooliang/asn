@@ -34,16 +34,7 @@ const VERSION_FILE: &str = "version";
 pub const SPEC: Spec = Spec { vendor: "agy", host: BIN_HOST, path_prefix: BIN_PREFIX, signer: EXPECTED_SIGNER, exe: "agy.exe", file_prefix: "agy", hash: HashAlgo::Sha512 };
 
 pub fn platform() -> Result<&'static str, String> {
-    if !cfg!(windows) {
-        return Err("這個平台還沒有驗證式安裝".to_string());
-    }
-    if cfg!(target_arch = "x86_64") {
-        Ok("windows_amd64")
-    } else if cfg!(target_arch = "aarch64") {
-        Ok("windows_arm64")
-    } else {
-        Err("agy 不支援這種處理器".to_string())
-    }
+    vi::windows_target("windows_amd64", "windows_arm64", "agy 不支援這種處理器")
 }
 
 /// manifest 網址：主機與路徑都寫死，平台只能是兩個固定值之一
@@ -87,16 +78,7 @@ fn resolve(d: &Deps, platform: &str) -> Result<Release, String> {
 
 /// 驗證式安裝。`tools` 是 `%LOCALAPPDATA%\ASN\tools\agy`，`work` 是下載暫存資料夾
 pub fn install_with_record(d: &Deps, tools: &Path, work: &Path, platform: &str) -> (Result<String, String>, Record) {
-    let mut rec = Record::start(&SPEC);
-    let r = install_inner(d, tools, work, platform, &mut rec);
-    match &r {
-        Ok(m) => {
-            rec.ok = true;
-            rec.detail = m.clone();
-        }
-        Err(e) => rec.detail = e.clone(),
-    }
-    (r, rec)
+    vi::with_record(&SPEC, |rec| install_inner(d, tools, work, platform, rec))
 }
 
 fn install_inner(d: &Deps, tools: &Path, work: &Path, platform: &str, rec: &mut Record) -> Result<String, String> {
