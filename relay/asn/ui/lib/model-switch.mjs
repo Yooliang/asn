@@ -76,6 +76,16 @@ export async function copyManualCommand(dlg) {
   try { await navigator.clipboard.writeText(dlg.manual); dlg.copied = true } catch (e) { console.info('[ASN] 複製失敗', e.message) }
 }
 
+/** 確認框的「關掉並切換」（名單右鍵與功能列共用）：dlg 要有 busy、done、error、manual；run() 是呼叫端接好名字、查詢結果與目標型號的那一步（→ resultView），同步呼叫、不另外等一輪。 */
+export async function submitSwitch(dlg, run) {
+  if (dlg.busy || dlg.done) return
+  dlg.busy = true; dlg.error = ''; dlg.manual = ''
+  const r = await run()
+  dlg.busy = false
+  if (r.ok) dlg.done = r.message
+  else { dlg.error = r.message; dlg.manual = r.manual }
+}
+
 /** 後端回報整理成一句話與（失敗時）可複製的手動指令。 */
 export function resultView(r, targetLabel = '') {
   if (r?.ok) return { ok: true, message: targetLabel ? `已切換為 ${targetLabel}` : '已切換', manual: '' }

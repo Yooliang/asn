@@ -19,7 +19,7 @@ import {
   launchFailedNoticeText, shouldRestoreForeground
 } from '../lib/partner-launch-notify.mjs'
 import { friendId } from '../lib/roster.mjs'
-import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher } from '../lib/model-switch.mjs'
+import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, submitSwitch } from '../lib/model-switch.mjs'
 import {
   WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../lib/actionbar.mjs'
@@ -169,12 +169,7 @@ export function pickBuddyModel(item) {
   closeBuddyMenu()
 }
 export async function submitModelDlg() {
-  if (modelDlg.busy || modelDlg.done) return
-  modelDlg.busy = true; modelDlg.error = ''; modelDlg.manual = ''
-  const r = await modelSwitcher.run(modelDlg.name, modelDlg.st, modelDlg.target.id)
-  modelDlg.busy = false
-  if (r.ok) modelDlg.done = r.message
-  else { modelDlg.error = r.message; modelDlg.manual = r.manual }
+  await submitSwitch(modelDlg, () => modelSwitcher.run(modelDlg.name, modelDlg.st, modelDlg.target.id))
 }
 export const copyModelManual = () => copyManualCommand(modelDlg)
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱

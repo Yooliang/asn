@@ -9,7 +9,7 @@ import { headCallView } from './head-call.mjs'
 import { isDisplayOnly } from './display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from './dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, copyManualCommand, createModelSwitcher, modelSwitchBlock } from './model-switch.mjs'
+import { confirmText, copyManualCommand, createModelSwitcher, modelSwitchBlock, submitSwitch } from './model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from './subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from './tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from './partner-launch-ui.mjs'
@@ -560,12 +560,7 @@ export const ActionBar = {
     }
     const closeDlg = () => closeUnlessBusy(dlg)
     async function submit() {
-      if (dlg.busy || dlg.done) return
-      dlg.busy = true; dlg.error = ''; dlg.manual = ''
-      const r = await switcher.value.run(name.value, model.st, dlg.target.id)
-      dlg.busy = false
-      if (r.ok) dlg.done = r.message
-      else { dlg.error = r.message; dlg.manual = r.manual }
+      await submitSwitch(dlg, () => switcher.value.run(name.value, model.st, dlg.target.id))
     }
     const copyManual = () => copyManualCommand(dlg)
     function startCall() { if (slot.value.call.ok) emit('call') }
