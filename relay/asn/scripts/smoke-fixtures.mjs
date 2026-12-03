@@ -6,6 +6,7 @@ import { LEGACY_SENDERS } from './smoke-probes/mnoticeLegacy.mjs'
 import { TASKMGR_RESUMING_SID } from './smoke-probes/taskmgr.mjs'
 import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 import { deskMe, settingMe } from './smoke-me.mjs'
+import { cloudAcctList, officeMember, phoneAcctList, readMinute, toMinute } from './smoke-roster.mjs'
 // ---- 假狀態：沿用真機會回的欄位 ----
 const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, can_skip_login: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
 
@@ -278,9 +279,8 @@ export const probeSource = probe => { const e = probeEntry(probe); return e ? e.
 
 // 兩條各自的重置時間（#374）：時間要跟著現在走（畫面用瀏覽器的現在算），所以載入時算一次，探測要找的字用同一個時間算
 export const SMOKE_NOW = Date.now()
-const toMinute = ms => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
 export function resetRoster(now = SMOKE_NOW, { passed = false } = {}) {
-  const read = toMinute(now - 10 * 60_000)
+  const read = readMinute(now)
   const five = passed ? toMinute(now - 30 * 60_000) : toMinute(now + 3 * 3600_000 + 10 * 60_000)
   const week = toMinute(now + 3 * 24 * 3600_000)
   return {
@@ -307,7 +307,7 @@ export function cardsRoster(now = SMOKE_NOW) {
 // 辦公室有兩個 Claude 帳號、ASN 在線（可以切換）；工作機也存了兩個但 ASN 不在線（按鈕停用、左邊有說明字），第 8 點的對齊才看得到
 export function layoutRoster(now = SMOKE_NOW) {
   const r = resetRoster(now)
-  const read = toMinute(now - 10 * 60_000)
+  const read = readMinute(now)
   return { ...r, accounts: [...r.accounts,
     { vendor: 'claude', account: 'work@example.com', plan: 'claude_pro', seen_at: read, seen_node: 'Q', nodes: [{ node: 'Q', current: true, reported_at: read }],
       windows: [{ name: 'five_hour', left_pct: 64, resets_at: toMinute(now + 2 * 3600_000), read_at: read, read_node: 'Q' }, { name: 'weekly', left_pct: 50, resets_at: toMinute(now + 3 * 24 * 3600_000), read_at: read, read_node: 'Q' }] }] }
@@ -315,27 +315,19 @@ export function layoutRoster(now = SMOKE_NOW) {
 // #930：這支手機也掛著 work@（不是使用中），本機若被當成切換對象就會出現「切換到這支手機」
 export function noselfRoster(now = SMOKE_NOW) {
   const r = layoutRoster(now)
-  const read = toMinute(now - 10 * 60_000)
+  const read = readMinute(now)
   return { ...r, accounts: r.accounts.map(a => (a.account === 'work@example.com' ? { ...a, nodes: [...a.nodes, { node: 'P', current: false, reported_at: read }] } : a)) }
 }
-export const layoutAcctList = (now = SMOKE_NOW) => ({ by: 'node', values: {
-  Q: { asn_online: true, reported_at: toMinute(now - 5 * 60_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }, { vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: false }] },
-  R: { asn_online: false, reported_at: toMinute(now - 9 * 24 * 3600_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }, { vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: false }] },
-}, fallback: null })
+export const layoutAcctList = (now = SMOKE_NOW) => phoneAcctList(now)
 // 手機設備列的「雲端」標示（#930，0.2.15）：一開始沒有任何帳號回報，進設備頁後讀到（不點進任何一台）→ Aegis（只有橋）、日本VM（橋＋代理）、Grok 雲端（雲端代理）各自一列、種類旁標「雲端」；
 // 實體電腦不標；這支手機一定是「手機」、不標雲端（平台還沒讀到 noplat、讀到 android 兩種都驗）
 export const MCLOUD_MEMBERS = [
-  { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: 'demo' }] },
+  officeMember(),
   { id: 'A', name: '牧陽 Aegis', agents: [{ name: '麗麗', status: 'idle', engine: 'aegis', cwd_label: '' }] },
   { id: 'J', name: '日本VM', agents: [{ name: 'jp-claude', status: 'idle', engine: 'claude', cwd_label: 'jp' }, { name: 'jp-pi', status: 'working', engine: 'pi', cwd_label: 'jp' }] },
   { id: 'G', name: 'Grok 雲端', agents: [{ name: 'Grok正見', status: 'idle', engine: 'cloud', cwd_label: '' }] },
 ]
-export const mcloudAcctList = (now = SMOKE_NOW) => ({ by: 'node', values: {
-  Q: { asn_online: true, reported_at: toMinute(now - 5 * 60_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }] },
-  A: { asn_online: false, reported_at: '', accounts: [] },
-  J: { asn_online: false, reported_at: '', accounts: [] },
-  G: { asn_online: false, reported_at: '', accounts: [] },
-}, fallback: null })
+export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G'])
 export const MCLOUD_PROBE = { mcloud: true }
 // 手機「開新夥伴」第 2 步的廠牌卡（#2354）：夥伴 → ＋ → 開新夥伴 → 選辦公室 → 下一步；412、360 寬與大字型（1.3 倍）各一張。
 // 辦公室回報的啟動設定有 Claude、Gemini：卡片只寫名稱，右邊同一行放短標示（Gemini 無終端畫面；Grok、DeepSeek、MiniMax 尚未安裝，反灰不能選）；沒有「運行」。
