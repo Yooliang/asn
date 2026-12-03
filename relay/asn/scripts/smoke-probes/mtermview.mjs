@@ -2,7 +2,7 @@
 import { mtermBarProbeSource, mtermSwipeProbeSource } from '../smoke-term-swipe.mjs'
 import { mtermviewFollowProbeSource } from '../smoke-term-follow.mjs'
 import { mtermviewCursorProbeSource } from '../smoke-term-cursor.mjs'
-import { HINT_BOX_JS, M_COMPOSER_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS, bigFontJs } from '../smoke-probe-js.mjs'
+import { HINT_BOX_JS, M_COMPOSER_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TERM_ROWS_FAKE_GUARD_JS, VIS_OFFSET_JS, bigFontJs } from '../smoke-probe-js.mjs'
 
 const CALLS_JS = `const calls = (globalThis.__smokeCalls || []).map(c => c[0]);`
 
@@ -12,12 +12,12 @@ export const mtermComposerProbeSource = ({ kb }) => `(async () => {
   ${VIS_OFFSET_JS}
   let sw = null;
   for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
+  ${NO_TERM_SWITCH_GUARD_JS}
   const H = window.innerHeight, W = window.innerWidth;
   sw.click();
   let rows = '';
   for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
-  if (!rows.includes('測試通過')) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
+  ${TERM_ROWS_FAKE_GUARD_JS}
   await sleep(300);
   ${M_COMPOSER_JS}
   const form = document.querySelector('.m-chat .composer');
@@ -78,7 +78,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   ${VIS_OFFSET_JS}
   let sw = null;
   for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
+  ${NO_TERM_SWITCH_GUARD_JS}
   ${bigFontJs(big)}
   // 擁有者 11-10：合成一顆、放在這排最後面、不做選中樣式；字寫「按了會去哪裡」（看對話時「終端」、看終端時「對話」）
   if (document.querySelectorAll('.m-term-switch').length !== 1 || sw.tagName !== 'BUTTON') return { ok: false, why: '對話／終端切換應該只有一顆按鈕' };
@@ -157,7 +157,7 @@ export const mtermviewGateProbeSource = gate => `(async () => {
   ${VIS_OFFSET_JS}
   let sw = null;
   for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
+  ${NO_TERM_SWITCH_GUARD_JS}
   sw.click();
   for (let i = 0; i < 30 && (globalThis.__smokeConfirms || []).length < 1; i++) await sleep(100);
   if ((globalThis.__smokeConfirms || []).length < 1) return { ok: false, why: '點「終端」沒有先跳本人確認' };

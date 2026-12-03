@@ -5,7 +5,7 @@
 //   - 電腦（desk）：在「對話」分頁對最後一列按右鍵 → 選單最上面是名稱、第一項「釘選」→ 釘了之後它排到最上面、有徽章 → 再按右鍵「取消釘選」→ 順序回原狀；
 //     群組列原本沒有右鍵選單：現在有名稱、釘選、邀請別人加入、加我的另一個 AI、成員與設定
 // 三種外觀（復古 Aero、現代、第三種 line 外觀）各跑一次。舊程式（沒有釘選）一定紅：長按／右鍵不會出選單。
-import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, NO_CHAT_TAB_GUARD_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_FIRST_GUARD_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const WANT_JS = `const want = ['釘選', '邀請別人加入', '加我的另一個 AI', '成員與設定'];`
 
@@ -57,7 +57,7 @@ export const chatPinsPhoneSource = () => `(async () => {
   if (tabOn() !== '夥伴') return { ok: false, why: '長按不該點進那一則對話，現在在：' + tabOn() };
   if (!(await clickItem('釘選'))) return { ok: false, why: '找不到「釘選」可以按' };
   if (!(await waitFor(() => !document.querySelector('.m-ops .m-ops-panel') && pinnedGroup()))) return { ok: false, why: '按了「釘選」，夥伴頁最上面沒有出現「釘選」那一組' };
-  if (page().querySelector('.m-group') !== pinnedGroup()) return { ok: false, why: '「釘選」那一組要在夥伴頁最上面' };
+  ${PINNED_FIRST_GUARD_JS}
   if (JSON.stringify(pinnedNames()) !== JSON.stringify(['demo'])) return { ok: false, why: '「釘選」那一組的內容不對：' + JSON.stringify(pinnedNames()) };
   const pinnedAv = pinnedGroup().querySelector('li .m-buddy .pin-dot');
   if (!pinnedAv) return { ok: false, why: '釘選的那一列頭像沒有圖釘徽章' };
@@ -93,7 +93,7 @@ export const chatPinsDeskSource = () => `(async () => {
   try {
   ${COMMON}
   ${TOP_TAB_CHAT_JS}
-  if (!tab) return { ok: false, why: '找不到「對話」分頁' };
+  ${NO_CHAT_TAB_GUARD_JS}
   await real({ click: at(tab) }, 600);
   ${CHAT_LIST_ROWS_JS}
   ${NAME_OF_JS}

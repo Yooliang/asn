@@ -1,7 +1,7 @@
 // 冒煙探測「視窗開著、還沒進到對話的夥伴」顯示檢查（probe.awaiting，#1635）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 名單上是「僅顯示」條目（kind＝process、receivable＝false、說明是固定句）：新版畫面要顯示夥伴名與「等你按確認」，
 // 不能顯示成可寄信的線上，也不能出現條目的內部名字；一般視窗照舊。
-import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS, buddyRowOfJs } from '../smoke-probe-js.mjs'
+import { NO_NORMAL_WIN_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS, buddyRowOfJs } from '../smoke-probe-js.mjs'
 
 export const awaitingProbeSource = mode => `(async () => {
   try {
@@ -15,7 +15,7 @@ export const awaitingProbeSource = mode => `(async () => {
   if (!note.includes('等你按確認')) return { ok: false, why: '狀態字不對：' + note };
   if (row.textContent.includes('#502') || row.textContent.includes('僅顯示')) return { ok: false, why: '不該露出條目的內部名字或「僅顯示」：' + row.textContent.trim() };
   const normal = rowOf('normal-win');
-  if (!normal) return { ok: false, why: '名單上找不到 normal-win' };
+  ${NO_NORMAL_WIN_GUARD_JS}
   if ((normal.querySelector('.b-st')?.textContent ?? '').includes('等你按確認')) return { ok: false, why: '一般視窗不該有等確認的字' };
   const a = row.getBoundingClientRect(), b = row.querySelector('.b-st').getBoundingClientRect();
   if (b.right > a.right + 1 || b.left < a.left) return { ok: false, why: '狀態字超出列' };

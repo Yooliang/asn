@@ -1,5 +1,5 @@
 // 冒煙探測「電腦版名單頂端精簡檢查」（probe.listTrim）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, CHAT_LIST_EL_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_STRICT_JS, realFixedJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CHATS_NO_GROUP_ACTIONS_GUARD_JS, CHAT_LIST_EL_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_STRICT_JS, realFixedJs } from '../smoke-probe-js.mjs'
 
 // 電腦版四個大分頁（0.2.18）：名單上方「夥伴／對話／設定／通知」（#1429 改順序），和手機同樣的字與順序；開窗停在夥伴（本機那台），左邊直排的設備頁籤只在夥伴裡、
 // 不再有通知、群組、指引、齒輪；對話分頁最上面有建立／加入群組；設定最後一列是使用指引，點進去有「‹ 設定」回來；點夥伴回到剛才的設備頁籤
@@ -37,7 +37,7 @@ export const listTrimProbeSource = probe => `(async () => {
   await real({ click: at(tab('對話')) });
   ${CHAT_LIST_EL_JS}
   if (!vis(chats)) return { ok: false, why: '對話分頁沒有顯示' };
-  if (chats.querySelector('.gl-actions') || [...chats.querySelectorAll('button')].some(b => /^(建立|加入)群組$/.test(b.textContent.trim()))) return { ok: false, why: '對話分頁搜尋框下面還有建立／加入群組鈕' };
+  ${CHATS_NO_GROUP_ACTIONS_GUARD_JS}
   for (const [item, want] of [['建立群組…', '建立'], ['加入群組…', '加入']]) {
     const plus = [...document.querySelectorAll('.chat-list .search-plus, .me .plus-btn')].find(vis);
     if (!plus) return { ok: false, why: '找不到「＋」' };

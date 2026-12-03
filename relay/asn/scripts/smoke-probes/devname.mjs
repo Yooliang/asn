@@ -7,6 +7,8 @@
 import { SLEEP_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
+const NO_DEVICES_PRESS_GUARD_JS = `if (!await press('設備')) return { ok: false, why: '找不到設定裡的「設備」' };`
+
 const NAME_M = '測試手機', NAME_D = '測試電腦', NAME_NEW = '新設備名'
 
 const memberOf = (id, name, agents, asn) => ({ id, name, kind: 'claude', agents, asn: asn ? [{ window_name: asn, version: '0.2.33', status: 'online', psm: '' }] : [] })
@@ -25,7 +27,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
   const press = async label => { const b = await wait(() => [...document.querySelectorAll('.m-row-btn')].find(x => x.textContent.includes(label))); if (!b) return false; b.click(); await sleep(500); return true };
   try {
     if (kind === 'm-devices') {
-      if (!await press('設備')) return { ok: false, why: '找不到設定裡的「設備」' };
+      ${NO_DEVICES_PRESS_GUARD_JS}
       const rows = await wait(() => { const r = [...document.querySelectorAll('.m-dv-row')].filter(vis); return r.length >= 2 ? r : null });
       await sleep(400);
       if (!check) return { ok: true, why: '' };
@@ -67,7 +69,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
         if (cmd === 'relay_list' && renamed) for (const m of r.members) if (m.id === 'P') m.name = renamed;
         return r;
       };
-      if (!await press('設備')) return { ok: false, why: '找不到設定裡的「設備」' };
+      ${NO_DEVICES_PRESS_GUARD_JS}
       // 列表最上面沒有改名區塊了（#1860）：進這支手機自己那一列的「詳情」再改名
       const selfRow = await wait(() => [...document.querySelectorAll('.m-dv-row')].find(r => vis(r) && r.textContent.includes('運作中')));   // 本機那一列只寫「運作中」
       if (!selfRow) return { ok: false, why: '找不到這支手機那一列' };

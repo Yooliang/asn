@@ -3,7 +3,8 @@
 // 進行中沒有任何擋畫面的框、也沒有只有一顆「先關掉」的按鈕；成功顯示結果；失敗用白話說明，不放按鈕（#1907，留著直到下一個操作蓋掉）。
 // 後台假資料：partner_op 回一個 id；partner_ops 依情境一直 pending（進行中）、回 ok（成功）、回 failed（失敗）。
 import { opPartnerTables } from '../smoke-op-tables.mjs'
-import { FIND_BY_TEXT_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
+import { SKIN_PAIRS } from '../smoke-skins.mjs'
+import { FIND_BY_TEXT_JS, NO_OPENER_GUARD_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
 export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   try {
@@ -15,7 +16,7 @@ export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   const boxSel = '.chatpane .typing.typing-op';   // #2177：進度就是對話最下面那條狀態列（取代「上次接收訊息」），電腦與手機同一條
   // 一、打開「管理」→「關閉視窗」→ 確認
   ${OPENER_JS}
-  if (!opener) return { ok: false, why: '找不到管理夥伴的入口' };
+  ${NO_OPENER_GUARD_JS}
   opener.click();
   const label = want === 'agents' ? '換班接手' : '關閉視窗';   // #1908：換班接手等子代理時的進度行
   const item = await find(phone ? '.m-ops-item:not(.off)' : '.ab-ops button:not(.off)', label);
@@ -74,10 +75,9 @@ const STATUS = {
   failed: { id: 'op-1', status: 'failed', detail: '找不到這個視窗' },
   agents: { id: 'op-1', status: 'taken', detail: 'stage:agents:2' },
 }
-const SKINS = [['', 'aero'], ['modern', 'modern'], ['line', 'line']]
 const scenarios = []
 for (const want of ['working', 'done', 'failed', 'agents']) {
-  for (const [skin, label] of SKINS) {
+  for (const [skin, label] of SKIN_PAIRS) {
     const s = skin ? { skin } : {}
     scenarios.push(
       { name: `list-op-${want}-${label}`, page: 'list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, opProgress: want, ...s }, ready: '#app.win .actionbar', probe: { opProgress: { mode: 'desk', want } }, shot: `list-op-${want}-${label}.png` },

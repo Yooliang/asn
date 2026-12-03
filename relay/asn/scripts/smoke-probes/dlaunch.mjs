@@ -5,12 +5,11 @@
 // 送出（step 'submit'）：按「開始」＝呼叫 partner_launch_local，profile 是 claude，沒有「運行」欄位
 // 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那列的「開一個視窗」＝對話框直接在第 2 頁
 import { AT_JS, CALLS_JS, CATCH_END_JS, MODEL_CARDS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_JS, VIS_JS, openLaunchDialogJs, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { CLAUDE, detectTools, listScene } from '../smoke-launch.mjs'
 
-const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_available: false, login_available: found, install_blurb: '', login_blurb: '', version: '' })
-const DETECT = { checked_at: '0', tools: ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => TOOL(id, ['claude', 'codex', 'agy'].includes(id))) }
+const DETECT = detectTools(['claude', 'codex', 'agy'])
 // 本機登入：Claude 已登入、Codex 沒登入；Gemini 偵測不到（unknown）
 const STATUS = { tools: [{ id: 'claude', installed: true, login: 'in', login_count: 1 }, { id: 'codex', installed: true, login: 'out', login_count: 0 }, { id: 'agy', installed: true, login: 'unknown', login_count: 0 }] }
-const CLAUDE = [{ email: 'me@example.com', plan: 'pro', current: true }]
 
 export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
   const want = ${JSON.stringify({ step })};
@@ -115,11 +114,7 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
     return { ok: true, why: '' };
   ${CATCH_END_JS}`
 
-const scene = (name, step, shot = true) => ({
-  name, page: 'list.html', width: 900, height: 760,
-  state: { signedIn: true, dlaunch: true },
-  ready: '#app.win', probe: { dlaunch: { step } }, ...(shot ? { shot: `${name}.png` } : {}),
-})
+const scene = (name, step, shot = true) => listScene({ name, state: { signedIn: true, dlaunch: true }, probe: { dlaunch: { step } }, shot })
 
 export default {
   key: 'dlaunch',

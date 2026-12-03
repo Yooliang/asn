@@ -206,3 +206,50 @@ export const DV_SELF_JS = `const self = await waitFor(() => [...document.querySe
 export const TOP_TAB_CHAT_JS = `const tab = await waitFor(() => [...document.querySelectorAll('.top-tabs .ttab')].find(t => txt(t).startsWith('對話')));`
 export const TAP_120_JS = `const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); await real({ click: at(el) }) };`
 export const WNAT_JS = `const wnat = (el) => { const o = el.style.width; el.style.width = 'max-content'; const w = el.getBoundingClientRect().width; el.style.width = o; return w };`
+
+// ─── 單行陳述（守衛行、等待迴圈、成對設值事件）：多支探測逐字相同，需要先有 vis、txt、sleep、real、at 等小工具 ───
+export const NO_TERM_ENTRY_GUARD_JS = `if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };`
+export const NO_TERM_SWITCH_GUARD_JS = `if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };`
+export const NO_COMPOSE_GUARD_JS = `if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };`
+export const WAIT_CHOOSER_JS = `for (let i = 0; i < 60 && globalThis.__smokeChooser === undefined; i++) await sleep(100);`
+export const MODEL_LIST_OPEN_JS = `if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);`
+export const MODEL_CLOSED_GUARD_JS = `if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');`
+export const NOTE_ON_FAIL_GUARD_JS = `if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');`
+export const ARGON_HIGH_GUARD_JS = `if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');`
+export const WAIT_M_CHATPANE_JS = `for (let i = 0; i < 60 && !document.querySelector('.m-chat .chatpane'); i++) await sleep(100);`
+export const MODEL_LIST_GUARD_JS = `if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(hint()));`
+export const ARIA_OFFLINE_GUARD_JS = `if (!/離線/.test(btn.getAttribute('aria-label') || '')) return { ok: false, why: '按鈕沒有 aria-label' };`
+export const NO_LAUNCH_BOX_GUARD_JS = `if (!box) return { ok: false, why: '找不到啟動設定頁' };`
+export const NO_SEARCH_BOX_GUARD_JS = `if (!box) return { ok: false, why: '夥伴頁沒有搜尋框' };`
+export const NO_TM_ENTRY_GUARD_JS = `if (!entry) return { ok: false, why: '這台電腦的詳情頁沒有「工作管理員」入口' };`
+export const NO_NORMAL_WIN_GUARD_JS = `if (!normal) return { ok: false, why: '名單上找不到 normal-win' };`
+export const NO_SCROLL_GUARD_JS = `if (!noScroll()) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + document.documentElement.scrollWidth };`
+export const NO_OPENER_GUARD_JS = `if (!opener) return { ok: false, why: '找不到管理夥伴的入口' };`
+export const NO_NOTICE_PANE_GUARD_JS = `if (!pane || !vis(pane)) return { ok: false, why: '看不到通知分頁的內容' };`
+export const UNPINNED_MODEL_GUARD_JS = `if (!pick() || opts().length !== 1 || opts()[0] !== '不指定（照預設）') return fail('讀不到時下拉只該有「不指定」：' + opts().join('、'));`
+export const RETRY_REQUIRED_GUARD_JS = `if (!retry()) return fail('要有「再查一次」鈕');`
+export const TERM_ROWS_FAKE_GUARD_JS = `if (!rows.includes('測試通過')) return { ok: false, why: '終端畫面沒有出現假畫面的字' };`
+export const NO_SELF_ROW_GUARD_JS = `if (!self) return { ok: false, why: '設備列表裡找不到本機那一列' };`
+export const NO_SET_DEVICES_GUARD_JS = `if (!set) return { ok: false, why: '找不到設定裡的「設備」' };`
+export const NO_TA_GUARD_JS = `if (!ta) return { ok: false, why: '找不到輸入框' };`
+export const NO_CHAT_TAB_GUARD_JS = `if (!tab) return { ok: false, why: '找不到「對話」分頁' };`
+export const BTN_LABEL_GUARD_JS = `if (btn.textContent.trim() !== want.label) return { ok: false, why: '按鈕文字不符：' + btn.textContent.trim() };`
+export const CHATS_NO_GROUP_ACTIONS_GUARD_JS = `if (chats.querySelector('.gl-actions') || [...chats.querySelectorAll('button')].some(b => /^(建立|加入)群組$/.test(b.textContent.trim()))) return { ok: false, why: '對話分頁搜尋框下面還有建立／加入群組鈕' };`
+export const FOCUS_TA_JS = `if (document.activeElement !== ta) await real({ click: at(ta) });`
+export const HSCROLL_APPEARED_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '出現橫向捲動' };`
+export const HSCROLL_WINDOW_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '視窗出現橫向捲動' };`
+export const HISTORY_DEPTH_GUARD_JS = `if (idx() !== base) return how + '：記錄深度是 ' + idx() + '，應該回到 ' + base + '（殘留了一筆）';`
+export const GROUP_MENU_GUARD_JS = `if (JSON.stringify(got) !== JSON.stringify(want)) return { ok: false, why: '群組選單不符：' + JSON.stringify(got) };`
+export const OFFLINE_NAMES_GUARD_JS = `if (JSON.stringify(rows()) !== JSON.stringify(want.names)) return { ok: false, why: '離線名單不符：' + JSON.stringify(rows()) };`
+export const NOTE_READY_GUARD_JS = `if (note()) return fail('ready 不該有說明：' + txt(note()));`
+export const TOP_TABS_ORDER_GUARD_JS = `if (order !== '夥伴|對話|設定|通知') return { ok: false, why: '上方大分頁的字或順序不對：' + order };`
+export const PINNED_FIRST_GUARD_JS = `if (page().querySelector('.m-group') !== pinnedGroup()) return { ok: false, why: '「釘選」那一組要在夥伴頁最上面' };`
+export const NOTICE_READONLY_GUARD_JS = `if (pane.querySelector('textarea, .compose-row')) return { ok: false, why: '通知是唯讀，不該有輸入列' };`
+export const RETRY_ABSENT_GUARD_JS = `if (retry()) return fail('版本較舊不該有「再查一次」');`
+export const TA_CLEARED_GUARD_JS = `if (ta.value !== '') return { ok: false, why: '送出後輸入框沒有清空' };`
+export const FLAGOFF_DONE_JS = `if (want.kase === 'flagoff') return { ok: true, why: '' };`
+export const NAMEPLATE_WIDE_GUARD_JS = `if (wdiff > 2) return { ok: false, why: '名牌被撐寬：寬 ' + p.width + '、內容需要 ' + nat + '、多出 ' + wdiff };`
+export const UNKNOWN_KIND_GUARD_JS = `return { ok: false, why: '不認得的情境 ' + kind };`
+export const UNKNOWN_CHECK_GUARD_JS = `return fail('不認得的檢查：' + want.kase);`
+export const CLEAR_TA_JS = `ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true }));`
+export const FIND_SCROLLER_JS = `while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;`

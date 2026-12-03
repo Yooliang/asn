@@ -1,11 +1,11 @@
 // 冒煙探測「手機對話頁檢查」（probe.mchat）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { CHAT_DOTS_JS, OK_END_JS, SHOWN_SEL_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { CHAT_DOTS_JS, OK_END_JS, SHOWN_SEL_JS, SLEEP_JS, WAIT_M_CHATPANE_JS } from '../smoke-probe-js.mjs'
 
 export const mchatProbeSource = ({ mchat }) => `(async () => {
   const want = ${JSON.stringify({ lead: [], present: [], absent: [], tasks: '', menu: true, wake: false, ...mchat })};
   ${SLEEP_JS}
   ${SHOWN_SEL_JS}
-  for (let i = 0; i < 60 && !document.querySelector('.m-chat .chatpane'); i++) await sleep(100);
+  ${WAIT_M_CHATPANE_JS}
   await sleep(300);
   const bars = shown('.m-chat .actionbar, .m-chat .m-abar, .m-chat .m-abar-row, .m-chat .m-abtn, .m-chat .abtn');
   if (bars.length) return { ok: false, why: '手機對話頁還有按鈕列：' + bars.map(e => e.className).join('、') };

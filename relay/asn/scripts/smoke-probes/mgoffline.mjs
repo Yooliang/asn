@@ -1,5 +1,5 @@
 // 冒煙探測「手機群組離線人數檢查」（probe.mgoffline）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { ESC_JS, HISTORY_IDX_JS, NAT_JS, OFFLINE_FIT_JS, ON_TAB_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
+import { ARIA_OFFLINE_GUARD_JS, BTN_LABEL_GUARD_JS, ESC_JS, HISTORY_DEPTH_GUARD_JS, HISTORY_IDX_JS, NAMEPLATE_WIDE_GUARD_JS, NAT_JS, OFFLINE_FIT_JS, OFFLINE_NAMES_GUARD_JS, ON_TAB_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
 
 export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
   const want = ${JSON.stringify(mgoffline)};
@@ -20,12 +20,12 @@ export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
     window.__cm = '名牌中心差 ' + diff + '、名牌寬 ' + p.width + '／內容寬 ' + nat;
     console.info('[center-m]', JSON.stringify({ plateCenter: (p.left + p.right) / 2, headCenter: (m.left + m.right) / 2, diff, width: p.width, natural: nat, wdiff }));
     if (Math.abs(diff) > 4) return { ok: false, why: '名牌沒有置中：名牌中心 ' + (p.left + p.right) / 2 + '、名牌頭中心 ' + (m.left + m.right) / 2 + '、差 ' + diff };
-    if (wdiff > 2) return { ok: false, why: '名牌被撐寬：寬 ' + p.width + '、內容需要 ' + nat + '、多出 ' + wdiff };
+    ${NAMEPLATE_WIDE_GUARD_JS}
   }
   if (want.none) return btn ? { ok: false, why: '不該出現「離線」按鈕，卻看得到' } : { ok: true, why: window.__cm || '' };
   if (!btn) return { ok: false, why: '現代外觀的群組名牌頭沒有「N 人離線」' };
-  if (btn.textContent.trim() !== want.label) return { ok: false, why: '按鈕文字不符：' + btn.textContent.trim() };
-  if (!/離線/.test(btn.getAttribute('aria-label') || '')) return { ok: false, why: '按鈕沒有 aria-label' };
+  ${BTN_LABEL_GUARD_JS}
+  ${ARIA_OFFLINE_GUARD_JS}
   if (want.fit) {
     // 字型還沒載好時量出來的寬度都不準：每 100ms 量一次、最多 6 秒，這一輪的條件全部成立才往下（#1955）
     const pl = document.querySelector('.m-plate-head .m-plate');
@@ -38,13 +38,13 @@ export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
   ${ON_TAB_JS}
   const tab0 = onTab(), base = idx();
   btn.click(); await sleep(250);
-  if (JSON.stringify(rows()) !== JSON.stringify(want.names)) return { ok: false, why: '離線名單不符：' + JSON.stringify(rows()) };
+  ${OFFLINE_NAMES_GUARD_JS}
   // 名單是蓋在對話上的一層浮層（和「⋯」選單同一套）：開＝記錄多一層，退掉＝回到原深度，各種關法都不能殘留（#1466）。
   // 實機的返回鍵＝瀏覽器上一頁（history.back()），對話分頁是記錄的底，所以不能靠自己丟 popstate 事件
   const closed = async (how) => {
     await sleep(350);
     if (rows().length) return how + '：名單沒有收起';
-    if (idx() !== base) return how + '：記錄深度是 ' + idx() + '，應該回到 ' + base + '（殘留了一筆）';
+    ${HISTORY_DEPTH_GUARD_JS}
     if (onTab() !== tab0 || !document.querySelector('.m-chat .chatpane')) return how + '：離開了對話頁';
     return '';
   };

@@ -5,7 +5,9 @@
 //       電腦封存 → 名單的 archiveNote；電腦釘選滿 → pinNote；對話視窗功能列 → ActionBar 的 archiveNote；
 //       手機封存 → m.js 的 archiveNote；手機釘選滿 → m.js 的 toast（舊的 m-toast）
 // 字句都是 archive.mjs／chat-pins.mjs 真的會回的那幾句（改字要一起改）。
-import { CATCH_END_JS, COMPOSE_SUBMIT_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, COMPOSE_SUBMIT_JS, NO_COMPOSE_GUARD_JS, NO_TERM_ENTRY_GUARD_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+
+const TERM_SCREEN_TEXT_GUARD_JS = `if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };`
 
 const ENTRY_JS = `const entry = await wait(() => visAll('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
 
@@ -54,9 +56,9 @@ export const resultToastProbeSource = mode => `(async () => {
       const real = globalThis.setTimeout;
       globalThis.setTimeout = (fn, ms, ...a) => real(fn, ms === 300000 ? 400 : ms, ...a);
       ${ENTRY_JS}
-      if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
+      ${NO_TERM_ENTRY_GUARD_JS}
       entry.click();
-      if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
+      ${TERM_SCREEN_TEXT_GUARD_JS}
       const tabs = [...document.querySelectorAll('.ctab')];
       if (tabs.length < 2) return { ok: false, why: '分頁不到兩個' };
       tabs[1].click();
@@ -69,13 +71,13 @@ export const resultToastProbeSource = mode => `(async () => {
       if (!visAll('.chatpane .typing button').some(b => b.textContent.trim() === '重新看')) return { ok: false, why: '狀態列沒有「重新看」' };
     } else if (c.prelude) {
       ${ENTRY_JS}
-      if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
+      ${NO_TERM_ENTRY_GUARD_JS}
       entry.click();
-      if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
+      ${TERM_SCREEN_TEXT_GUARD_JS}
       if (c.prelude === 'paste' || c.prelude === 'typing') {
         const ta = visAll('.chatpane .compose-row textarea')[0];
         ${COMPOSE_SUBMIT_JS}
-        if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
+        ${NO_COMPOSE_GUARD_JS}
         ta.value = c.prelude === 'paste' ? 'echo a' + NL + 'echo b' : 'ls';
         ta.dispatchEvent(new Event('input'));
         await sleep(50);

@@ -1,5 +1,5 @@
 // 冒煙探測「電腦群組離線人數檢查」（probe.goffline）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { ESC_JS, NAT_JS, OFFLINE_FIT_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
+import { ARIA_OFFLINE_GUARD_JS, BTN_LABEL_GUARD_JS, ESC_JS, NAMEPLATE_WIDE_GUARD_JS, NAT_JS, OFFLINE_FIT_JS, OFFLINE_NAMES_GUARD_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
 
 export const gofflineProbeSource = ({ goffline }) => `(async () => {
   const want = ${JSON.stringify(goffline)};
@@ -16,13 +16,13 @@ export const gofflineProbeSource = ({ goffline }) => `(async () => {
     ${WNAT_JS}
     ${NAT_JS}
     window.__center = { plateCenter: (p.left + p.right) / 2, barCenter: (m.left + m.right) / 2, diff, width: p.width, natural: nat, wdiff };
-    if (wdiff > 2) return { ok: false, why: '名牌被撐寬：寬 ' + p.width + '、內容需要 ' + nat + '、多出 ' + wdiff };
+    ${NAMEPLATE_WIDE_GUARD_JS}
     if (Math.abs(diff) > 4) return { ok: false, why: '名牌沒有置中：名牌中心 ' + (p.left + p.right) / 2 + '、標題列中心 ' + (m.left + m.right) / 2 + '、差 ' + diff };
   }
   if (want.none) return btn ? { ok: false, why: '不該出現「離線」按鈕，卻看得到' } : { ok: true, why: window.__center ? '名牌中心差 ' + window.__center.diff + '、名牌寬 ' + window.__center.width + '／內容寬 ' + window.__center.natural : '' };
   if (!btn) return { ok: false, why: '現代外觀的群組頂端沒有「N 人離線」' };
-  if (btn.textContent.trim() !== want.label) return { ok: false, why: '按鈕文字不符：' + btn.textContent.trim() };
-  if (!/離線/.test(btn.getAttribute('aria-label') || '')) return { ok: false, why: '按鈕沒有 aria-label' };
+  ${BTN_LABEL_GUARD_JS}
+  ${ARIA_OFFLINE_GUARD_JS}
   if (want.fit) {
     // 字型還沒載好時量出來的寬度都不準：先等字型，再每 100ms 量一次、最多 6 秒，這一輪的條件全部成立才往下（#1955）
     try { await document.fonts.ready } catch (e) {}
@@ -33,7 +33,7 @@ export const gofflineProbeSource = ({ goffline }) => `(async () => {
     window.__fit = { btnLeft: b.left, plateRight: p.right, btnRight: b.right, vw: innerWidth, ell };
   }
   btn.click(); await sleep(250);
-  if (JSON.stringify(rows()) !== JSON.stringify(want.names)) return { ok: false, why: '離線名單不符：' + JSON.stringify(rows()) };
+  ${OFFLINE_NAMES_GUARD_JS}
   if (btn.getAttribute('aria-expanded') !== 'true') return { ok: false, why: '打開後 aria-expanded 不是 true' };
   esc(); await sleep(200);
   if (rows().length) return { ok: false, why: 'Esc 關不掉名單' };

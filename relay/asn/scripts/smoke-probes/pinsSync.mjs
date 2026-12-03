@@ -4,8 +4,10 @@
 //   依釘選時間由早到晚（demo、小工）；有搜尋字時「釘選」那一組照搜尋條件過濾、仍在最上面（不是整組藏起來）。
 //   搜尋用真輸入：真點搜尋框、真打字（{ text }）、清空是全選後真按刪除鍵（{ key: 'Backspace' }）。
 // 電腦版（desk）：本機 asn-me.json 的 chatPins 釘了 demo，假後台已釘小工 → 開啟同步後，「對話」分頁兩個都排在最上面、都有圖釘徽章。
-import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, NO_CHAT_TAB_GUARD_JS, NO_SEARCH_BOX_GUARD_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_FIRST_GUARD_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
+
+const CLEAR_BOX_GUARD_JS = `if (!(await clearBox())) return { ok: false, why: '全選後按刪除鍵沒有清空搜尋框：' + JSON.stringify(box.value) };`
 
 const SOURCE = () => `(async () => {
   try {
@@ -20,10 +22,10 @@ const SOURCE = () => `(async () => {
   const pinnedNames = () => [...(pinnedGroup()?.querySelectorAll('li .m-buddy') || [])].filter(vis).map(b => txt(b.querySelector('.b-nick')));
   if (!(await waitFor(() => pinnedNames().length >= 2))) return { ok: false, why: '本機釘 demo、帳號層釘小工，同步後「釘選」那一組要有兩個，實際：' + JSON.stringify(pinnedNames()) };
   if (JSON.stringify(pinnedNames()) !== JSON.stringify(['demo', '小工'])) return { ok: false, why: '依釘選時間由早到晚要是 demo、小工，實際：' + JSON.stringify(pinnedNames()) };
-  if (page().querySelector('.m-group') !== pinnedGroup()) return { ok: false, why: '「釘選」那一組要在夥伴頁最上面' };
+  ${PINNED_FIRST_GUARD_JS}
   // 搜尋：釘選那一組照條件過濾、仍排最上面
   const box = page().querySelector('.m-search input');
-  if (!box) return { ok: false, why: '夥伴頁沒有搜尋框' };
+  ${NO_SEARCH_BOX_GUARD_JS}
   // 真點搜尋框、真打字；清空＝點一下、全選（只是用 DOM 設選取範圍）、真按刪除鍵
   const typeInto = async text => { await real({ click: at(box) }, 300); await real({ text }, 500) };
   const clearBox = async () => { await real({ click: at(box) }, 300); box.select(); await real({ key: 'Backspace' }, 500); return box.value === '' };
@@ -32,10 +34,10 @@ const SOURCE = () => `(async () => {
   if (!pinnedGroup()) return { ok: false, why: '有搜尋字時「釘選」那一組不該整組藏起來' };
   if (JSON.stringify(pinnedNames()) !== JSON.stringify(['小工'])) return { ok: false, why: '搜尋「小工」時，釘選那一組只該剩小工，實際：' + JSON.stringify(pinnedNames()) };
   if (page().querySelector('.m-group') !== pinnedGroup()) return { ok: false, why: '有搜尋字時「釘選」那一組仍要在最上面' };
-  if (!(await clearBox())) return { ok: false, why: '全選後按刪除鍵沒有清空搜尋框：' + JSON.stringify(box.value) };
+  ${CLEAR_BOX_GUARD_JS}
   await typeInto('不存在的名字');
   if (pinnedGroup()) return { ok: false, why: '搜尋沒有符合的釘選時，那一組要消失' };
-  if (!(await clearBox())) return { ok: false, why: '全選後按刪除鍵沒有清空搜尋框：' + JSON.stringify(box.value) };
+  ${CLEAR_BOX_GUARD_JS}
   await sleep(300);
   if (JSON.stringify(pinnedNames()) !== JSON.stringify(['demo', '小工'])) return { ok: false, why: '清掉搜尋字後兩個都要回來，實際：' + JSON.stringify(pinnedNames()) };
   ${OK_CATCH_END_JS}`
@@ -48,7 +50,7 @@ const DESK_SOURCE = () => `(async () => {
   ${AT_JS}
   ${pollJs('waitFor', 80)}
   ${TOP_TAB_CHAT_JS}
-  if (!tab) return { ok: false, why: '找不到「對話」分頁' };
+  ${NO_CHAT_TAB_GUARD_JS}
   globalThis.__smokeInput(JSON.stringify({ click: at(tab) })); await sleep(600);
   ${CHAT_LIST_ROWS_JS}
   ${NAME_OF_JS}

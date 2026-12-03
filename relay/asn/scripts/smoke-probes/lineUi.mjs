@@ -1,5 +1,5 @@
 // 冒煙探測「LINE 輸入列與標題列檢查」（probe.lineUi）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_STRICT_JS, chatPaneJs, realFixedJs } from '../smoke-probe-js.mjs'
+import { AT_JS, FOCUS_TA_JS, NO_TA_GUARD_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, TA_CLEARED_GUARD_JS, VIS_STRICT_JS, chatPaneJs, realFixedJs } from '../smoke-probe-js.mjs'
 
 // LINE 外觀（#1517 之 1）：每則時間各自貼在自己泡泡的底部旁邊——對方在泡泡右邊、自己在泡泡左邊，「已讀」疊在時間上面；時間彼此不重疊、也不能跑到畫面角落
 // LINE 外觀（#1517 之 2～4）：part＝'compose'（白底、灰框、表情在框內、麥克風最右、打字時收成「＞」，真點擊＋真打字）或 'busy'（標題列不變黃、「忙碌」是黃色小標籤）
@@ -26,7 +26,7 @@ export const lineUiProbeSource = ({ lineUi }) => `(async () => {
     return { ok: true, why: '' };
   }
   const main = pane.querySelector('.compose-main'), ta = main && main.querySelector('textarea');
-  if (!ta) return { ok: false, why: '找不到輸入框' };
+  ${NO_TA_GUARD_JS}
   // 電腦版（#1527）：按鈕區固定在輸入框上方，打字不收合、沒有「＞」（手機才有）
   if (!phone) {
     const bar = main.querySelector(':scope > .toolbar');
@@ -70,8 +70,8 @@ export const lineUiProbeSource = ({ lineUi }) => `(async () => {
     if (!send) return { ok: false, why: '有字時找不到送出鈕' };
     await real({ click: at(send) });
   } else await real({ key: 'Enter' });
-  if (ta.value !== '') return { ok: false, why: '送出後輸入框沒有清空' };
-  if (document.activeElement !== ta) await real({ click: at(ta) });
+  ${TA_CLEARED_GUARD_JS}
+  ${FOCUS_TA_JS}
   await real({ text: '再一句' });
   if (vis(plus) || vis(photo) || !vis(more)) return { ok: false, why: '送出後下一句開始打字，沒有再收成「＞」' };
   // 用鍵盤按「＞」（空白鍵）：展開後焦點要移到「＋」，不能掉到整頁

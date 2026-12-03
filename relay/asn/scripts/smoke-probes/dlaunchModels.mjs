@@ -6,8 +6,12 @@
 // 不截圖的情境：pending 自動再問後變 ready（transition）、連問都 pending 時約 15 秒後當成讀不到、按重新讀取帶 force（giveup）。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, MODEL_CARDS_JS, MODEL_HINT_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, MODEL_CARDS_JS, MODEL_CLOSED_GUARD_JS, MODEL_HINT_JS, MODEL_LIST_GUARD_JS, MODEL_LIST_OPEN_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_JS, UNPINNED_MODEL_GUARD_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 import { agyModels, claudeAliasesJs } from '../smoke-agy.mjs'
+import { detectTools, listScene } from '../smoke-launch.mjs'
+
+const READING_HINT_GUARD_JS = `if (!(await waitFor(() => hint() && txt(hint()).includes('正在讀取型號清單…'), 40))) return fail('沒看到「正在讀取型號清單…」：' + txt(hint()));`
+const FIRST_MODEL_GUARD_JS = `if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);`
 
 const FIRST_JS = `const first = calls('agent_models')[0]?.[1];`
 
@@ -32,8 +36,6 @@ export const DLM_TABLES = {
   none: { models: null },
 }
 export const DLM_READY_AFTER = reply(ok('gemini', agyModels))
-
-const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_available: false, login_available: found, install_blurb: '', login_blurb: '', version: '' })
 
 export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false }) => `(async () => {
   const want = ${JSON.stringify({ kase, card, expect, closed })};
@@ -68,8 +70,8 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
     // 收合版（want.closed）不撐開，拍實際畫面的下拉
     const expand = () => {
       const s = pick();
-      if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);
-      if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');
+      ${MODEL_LIST_OPEN_JS}
+      ${MODEL_CLOSED_GUARD_JS}
     };
     switch (want.kase) {
       case 'claude': {
@@ -84,7 +86,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
         // #2353 第④階段：本機開 Codex 可選型號（建新對話時套用）；清單不保證完整時，下方一行一般說明（info 灰字，不是警告）
         if (!(await waitFor(() => opts().length > 1, 60))) return fail('Codex 型號下拉沒有出現清單：' + opts().join('、'));
         const o = opts();
-        if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);
+        ${FIRST_MODEL_GUARD_JS}
         if (o.length !== 1 + E.count) return fail('Codex 清單筆數不對：' + (o.length - 1) + '（應為 ' + E.count + '）');
         ${FIRST_JS}
         if (!first || first.vendor !== 'codex') return fail('應向本機讀 Codex 的清單：' + JSON.stringify(first));
@@ -104,9 +106,9 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
         return { ok: true, why: '' };
       }
       case 'ready': case 'stale': {
-        if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(hint()));
+        ${MODEL_LIST_GUARD_JS}
         const o = opts();
-        if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);
+        ${FIRST_MODEL_GUARD_JS}
         if (o.length !== 1 + E.count) return fail('清單筆數不對：' + (o.length - 1) + '（應為 ' + E.count + '）');
         if (!o.some(x => x.includes(E.sample))) return fail('清單裡沒有 ' + E.sample);
         ${FIRST_JS}
@@ -129,7 +131,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
       }
       case 'unavailable': case 'none': {
         await settle();
-        if (!pick() || opts().length !== 1 || opts()[0] !== '不指定（照預設）') return fail('讀不到時下拉只該有「不指定」：' + opts().join('、'));
+        ${UNPINNED_MODEL_GUARD_JS}
         const t = txt(hint());
         if (!t.includes(E.note)) return fail('說明不對：「' + t + '」（應含 ' + E.note + '）');
         if (/not_logged_in|timeout|spawn_failed|unavailable/.test(t)) return fail('代碼不該上畫面：' + t);
@@ -139,7 +141,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
       }
       case 'transition': {
         // pending → 自動再問 → ready
-        if (!(await waitFor(() => hint() && txt(hint()).includes('正在讀取型號清單…'), 40))) return fail('沒看到「正在讀取型號清單…」：' + txt(hint()));
+        ${READING_HINT_GUARD_JS}
         globalThis.__smokeOverride = { agent_models: ${JSON.stringify(DLM_READY_AFTER)} };
         if (!(await waitFor(() => opts().length > 1, 80, 100))) return fail('等了 8 秒，自動再問之後清單還沒出來：' + opts().join('、') + '／' + txt(hint()));
         if (calls('agent_models').length < 2) return fail('沒有自動再問：' + calls('agent_models').length);
@@ -148,7 +150,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
       }
       case 'giveup': {
         // 一直 pending：自動再問 3 次（約 15 秒）後當成讀不到；按「重新讀取」帶 force，讀到就換成清單
-        if (!(await waitFor(() => hint() && txt(hint()).includes('正在讀取型號清單…'), 40))) return fail('沒看到「正在讀取型號清單…」：' + txt(hint()));
+        ${READING_HINT_GUARD_JS}
         if (!(await waitFor(() => retry(), 220, 100))) return fail('22 秒內沒有放棄等待：' + txt(hint()) + '，呼叫 ' + calls('agent_models').length + ' 次');
         if (calls('agent_models').length !== 4) return fail('應該問 4 次（第一次加自動再問 3 次），實際 ' + calls('agent_models').length);
         if (!txt(hint()).includes('讀不到型號清單：讀取逾時')) return fail('逾時的說明不對：' + txt(hint()));
@@ -164,10 +166,8 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
   ${CATCH_FAIL_END_JS}`
 
 const GEMINI_COUNT = agyModels.length
-const scene = (name, kase, { card = '', expect = {}, shot = true, skin, state = kase === 'transition' || kase === 'giveup' ? 'pending' : kase, closed = false } = {}) => ({
-  name, page: 'list.html', width: 900, height: 760,
-  state: { signedIn: true, dlaunch: true, dlm: state, ...(skin ? { skin } : {}) },
-  ready: '#app.win', probe: { dlaunchModels: { kase, card, expect, closed } }, ...(shot ? { shot: `${name}.png` } : {}),
+const scene = (name, kase, { card = '', expect = {}, shot = true, skin, state = kase === 'transition' || kase === 'giveup' ? 'pending' : kase, closed = false } = {}) => listScene({
+  name, state: { signedIn: true, dlaunch: true, dlm: state, ...(skin ? { skin } : {}) }, probe: { dlaunchModels: { kase, card, expect, closed } }, shot,
 })
 
 const READY = { count: GEMINI_COUNT, sample: 'Gemini 4 Argon (High)' }
@@ -209,9 +209,8 @@ export default {
   table: (scenario, t) => {
     const k = scenario.state?.dlm
     if (!k) return undefined
-    const tools = ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => TOOL(id, ['claude', 'codex', 'agy', 'pi'].includes(id)))
     return {
-      ai_cli_detect: { checked_at: '0', tools },
+      ai_cli_detect: detectTools(['claude', 'codex', 'agy', 'pi']),
       agent_models: DLM_TABLES[k],
       pi_models: piRows,
       pi_providers: [{ provider: 'deepseek', state: 'ready' }, { provider: 'minimax', state: 'ready' }, { provider: 'anthropic', state: 'ready' }, { provider: 'xai', state: 'ready' }, { provider: 'openai-codex', state: 'ready' }],

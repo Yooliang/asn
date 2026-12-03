@@ -118,3 +118,25 @@ test('探測檔不准再把共用小工具的行逐字抄回去', () => {
   }
   assert.deepEqual(copied, [], '改用 scripts/smoke-probe-js.mjs 的 ${...} 插進樣板字串')
 })
+
+// 單行陳述（守衛行、等待迴圈、成對設值事件）逐字相同又出現第二次，就該收成 smoke-probe-js.mjs 的常數（跨檔）或檔內常數（同檔）。
+// 不收的：呼叫既有小工具、參數是各探測自己區域變數的行（await real({…})、X.click(); await sleep(N);…），那一行本身就是「呼叫」
+test('探測／情境檔裡不再有逐字相同的單行陳述（守衛行、等待迴圈…）出現兩次以上', () => {
+  const CJK = /[\u4e00-\u9fff]/
+  const CALL_SITE = [/^await real\(/, /^\w+(\(\))?\.click\(\); await sleep\(\d+\);$/, /^\w+\[\d\]\.click\(\)|^cards\(\)\[\d\]\.click\(\)/, /^if \(bad\) return/, /^if \(!check\) return/, /^await sleep\(\d+\);/, /^await tap\(/, /^back\.click\(\)/]
+  const isStmt = t => !t.includes('${') && !t.includes('`') && !t.includes('\\') && /;(\s*\/\/.*)?$/.test(t) && !CALL_SITE.some(re => re.test(t))
+    && (t.length >= 56 || (/\b(return|throw)\b/.test(t) && CJK.test(t) && t.length >= 24))
+  const files = [
+    ...fs.readdirSync(path.join(scripts, 'smoke-probes')).filter(f => f.endsWith('.mjs')).map(f => path.join(scripts, 'smoke-probes', f)),
+    ...['smoke-desk-term', 'smoke-line', 'smoke-inject', 'smoke-term-swipe', 'smoke-term-follow', 'smoke-fixtures'].map(f => path.join(scripts, `${f}.mjs`)),
+  ]
+  const seen = new Map()
+  for (const f of files) fs.readFileSync(f, 'utf8').split(/\r?\n/).forEach((line, i) => {
+    const t = line.trim()
+    if (t.startsWith('//') || t.startsWith('import ') || !isStmt(t)) return
+    if (!seen.has(t)) seen.set(t, [])
+    seen.get(t).push(`${path.basename(f)}:${i + 1}`)
+  })
+  const dup = [...seen].filter(([, v]) => v.length >= 2).map(([t, v]) => `${v.join('、')}：${t.slice(0, 60)}`)
+  assert.deepEqual(dup, [], '收成 scripts/smoke-probe-js.mjs 的常數（或檔內常數），用 ${...} 插進樣板字串')
+})

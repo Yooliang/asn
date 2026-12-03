@@ -6,8 +6,17 @@ import { TERM_GRACE_MS } from '../ui/lib/term-grace.mjs'
 import { PASTE_TEXT } from '../ui/lib/term-view.mjs'
 import { SEND_LABEL, SEND_LABEL_TERM } from '../ui/lib/compose.mjs'
 import { TERM_BTN_MSG, TERM_BTN_TERM } from '../ui/lib/term-entry.mjs'
-import { AT_JS, COMPOSE_SUBMIT_JS, CTABS_JS, OK_END_JS, SLEEP_JS, TERM_ENTRY_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
+import { AT_JS, COMPOSE_SUBMIT_JS, CTABS_JS, NO_COMPOSE_GUARD_JS, NO_TERM_ENTRY_GUARD_JS, OK_END_JS, SLEEP_JS, TA_CLEARED_GUARD_JS, TERM_ENTRY_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
 import { deskMe } from './smoke-me.mjs'
+
+const TERM_FAKE_SCREEN_GUARD_JS = `if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };`
+const NO_AGAIN_GUARD_JS = `if (!again) return { ok: false, why: '狀態列沒有「重新看」按鈕' };`
+const CONNECTING_NOTE_GUARD_JS = `if (!note || !note.textContent.includes('正在連到那台電腦')) return { ok: false, why: '送出後沒有疊「正在連到那台電腦」' };`
+const PLACEHOLDER_TERM_GUARD_JS = `if ((vis('.chatpane .compose-row textarea')[0] || {}).placeholder?.includes('會直接打進')) return { ok: false, why: '已結束時提示字還是打進終端' };`
+const WAIT_SNAP_GUARD_JS = `if (document.querySelector('.term-wait-snap')) return { ok: false, why: '等待時還在用純文字墊圖（.term-wait-snap），顏色會不見' };`
+const GO_LABEL_GUARD_JS = `if (goNow().trim() !== '傳送') return { ok: false, why: '已結束、還沒按「重新看」時輸入框要退回「傳送」：' + goNow() };`
+const TABS_TWO_GUARD_JS = `if (tabs().length < 2) return { ok: false, why: '分頁不到兩個：' + tabs().length };`
+const LOST_AGAIN_GUARD_JS = `if (vis('.term-view-lost button').some(b => b.textContent.trim() === '再看一次')) return { ok: false, why: '終端區還有「再看一次」，和狀態列的「重新看」重複' };`
 
 const TA_JS = `const ta = document.querySelector('.chatpane .compose-row textarea');`
 const AGAIN_JS = `const again = vis('.chatpane .typing button').find(b => b.textContent.trim() === '重新看');`
@@ -35,7 +44,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   ${pollJs('wait', 80)}
   const kind = ${JSON.stringify(kind)};
   const entry = await wait(() => [...document.querySelectorAll('.actionbar button')].find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
-  if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
+  ${NO_TERM_ENTRY_GUARD_JS}
   // compose（#1642）：用真的點擊在對話與終端之間來回切，輸入列的工具（＋、表情、震動、傳照片、傳檔案、截圖、通話）只在對話模式出現；終端模式只留輸入框、送出鈕和麥克風
   if (kind === 'compose') {
     ${VIS_STRICT_JS}
@@ -62,7 +71,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     const toTerm = await wait(() => barBtn(${JSON.stringify(TERM_BTN_TERM.label)}));
     if (!toTerm) return { ok: false, why: '看得到的地方沒有「' + ${JSON.stringify(TERM_BTN_TERM.label)} + '」切換鈕' };
     await tap(toTerm);
-    if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };
+    ${TERM_FAKE_SCREEN_GUARD_JS}
     bad = await modeOf(${JSON.stringify(SEND_LABEL_TERM)}, '切到終端後不是終端模式');
     if (bad) return { ok: false, why: bad };
     if (tools().length) return { ok: false, why: '終端模式還看得到輸入列的工具：' + names(tools()) };
@@ -80,7 +89,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   }
   entry.click();
   ${ROWSOF2_JS}
-  if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };
+  ${TERM_FAKE_SCREEN_GUARD_JS}
   // multi：輸入框送多行 → 先問一次；按「取消」不送，字放回輸入框；再送一次按「送出」才送（整段＋Enter）。兩顆鈕的字取自 PASTE_TEXT（本機和看別台同字，#1378）
   // refused：輸入框送出 → 等連上那台時保留原本的畫面、上面疊「正在連到那台電腦」（#1647）→ 那台沒允許 → 自動回到只能看、寫明原因、字放回輸入框，沒有送進任何字
   if (kind === 'refused') {
@@ -95,14 +104,14 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     };
     ${TA_JS}
     ${COMPOSE_SUBMIT_JS}
-    if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
+    ${NO_COMPOSE_GUARD_JS}
     if (!ta.placeholder.includes('送出即打字') || ta.placeholder.includes('只能看')) return { ok: false, why: '輸入框的提示沒寫「送出即連過去打字」，或還寫著「只能看」：' + ta.placeholder };
     ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
     await sleep(50);
     go.click();
     ${NOTE_JS}
-    if (!note || !note.textContent.includes('正在連到那台電腦')) return { ok: false, why: '送出後沒有疊「正在連到那台電腦」' };
-    if (document.querySelector('.term-wait-snap')) return { ok: false, why: '等待時還在用純文字墊圖（.term-wait-snap），顏色會不見' };
+    ${CONNECTING_NOTE_GUARD_JS}
+    ${WAIT_SNAP_GUARD_JS}
     const xr = document.querySelector('.term-remote-input .term-view-screen .xterm-rows');
     if (!xr || !xr.textContent.includes('測試通過')) return { ok: false, why: '等對方回應時原本的畫面不見了：' + JSON.stringify(xr && xr.textContent.slice(0, 40)) };
     if (!(await wait(() => ta.value === 'ls'))) return { ok: false, why: '那台沒允許，字沒有放回輸入框：' + JSON.stringify(ta.value) };
@@ -124,13 +133,13 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     };
     ${TA_JS}
     ${COMPOSE_SUBMIT_JS}
-    if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
+    ${NO_COMPOSE_GUARD_JS}
     ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
     await sleep(50);
     go.click();
     ${NOTE_JS}
-    if (!note || !note.textContent.includes('正在連到那台電腦')) return { ok: false, why: '送出後沒有疊「正在連到那台電腦」' };
-    if (document.querySelector('.term-wait-snap')) return { ok: false, why: '等待時還在用純文字墊圖（.term-wait-snap），顏色會不見' };
+    ${CONNECTING_NOTE_GUARD_JS}
+    ${WAIT_SNAP_GUARD_JS}
     const rows = await wait(() => { const x = document.querySelector('.term-remote-input .term-view-screen .xterm-rows'); return x && x.textContent.includes('測試通過') ? x : null });
     if (!rows) return { ok: false, why: '等待時 xterm 裡沒有原本的畫面' };
     const row = [...rows.children].find(r => r.textContent.includes('測試通過'));
@@ -141,7 +150,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   if (kind === 'multi') {
     ${TA_JS}
     ${COMPOSE_SUBMIT_JS}
-    if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
+    ${NO_COMPOSE_GUARD_JS}
     const two = 'echo a' + String.fromCharCode(10) + 'echo b';
     ${SENT_JS}
     const askBtn = t => [...document.querySelectorAll('.term-remote-input .term-view-ask button')].find(b => b.textContent.trim() === t);
@@ -163,13 +172,13 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     if (sent()[0] !== two || sent()[1] !== String.fromCharCode(13)) return { ok: false, why: '送進終端的不是「整段＋Enter」：' + JSON.stringify(sent()) };
     const paste = (globalThis.__smokeCalls || []).filter(c => c[0] === 'term_view_remote_input')[0][1].paste;
     if (paste !== true) return { ok: false, why: '多行要當成貼上送：paste=' + paste };
-    if (ta.value !== '') return { ok: false, why: '送出後輸入框沒有清空' };
+    ${TA_CLEARED_GUARD_JS}
     return { ok: true, why: '' };
   }
   if (kind === 'typing') {
     ${TA_JS}
     ${COMPOSE_SUBMIT_JS}
-    if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
+    ${NO_COMPOSE_GUARD_JS}
     ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
     await sleep(50);
     go.click();
@@ -254,10 +263,10 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   const barOf = () => (vis('.chatpane .typing')[0] || {}).textContent || '';
   ${CTABS_JS}
   ${TERM_ENTRY_JS}
-  if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
+  ${NO_TERM_ENTRY_GUARD_JS}
   entry.click();
-  if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };
-  if (tabs().length < 2) return { ok: false, why: '分頁不到兩個：' + tabs().length };
+  ${TERM_FAKE_SCREEN_GUARD_JS}
+  ${TABS_TWO_GUARD_JS}
   if (kind === 'typeaway') {
     const ta = vis('.chatpane .compose-row textarea')[0];
     if (!ta) return { ok: false, why: '找不到下方的輸入框' };
@@ -277,11 +286,11 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   if (kind === 'typeaway') {
     if (!(await wait(() => barOf().includes('已結束打字')))) return { ok: false, why: '切回來狀態列沒有「已結束打字」：' + barOf().slice(0, 60) };
     ${AGAIN_JS}
-    if (!again) return { ok: false, why: '狀態列沒有「重新看」按鈕' };
-    if (vis('.term-view-lost button').some(b => b.textContent.trim() === '再看一次')) return { ok: false, why: '終端區還有「再看一次」，和狀態列的「重新看」重複' };
+    ${NO_AGAIN_GUARD_JS}
+    ${LOST_AGAIN_GUARD_JS}
     ${GONOW_JS}
-    if (goNow().trim() !== '傳送') return { ok: false, why: '已結束、還沒按「重新看」時輸入框要退回「傳送」：' + goNow() };
-    if ((vis('.chatpane .compose-row textarea')[0] || {}).placeholder?.includes('會直接打進')) return { ok: false, why: '已結束時提示字還是打進終端' };
+    ${GO_LABEL_GUARD_JS}
+    ${PLACEHOLDER_TERM_GUARD_JS}
     await sleep(800);
     if (calls('term_view_remote_start') !== starts) return { ok: false, why: '切回來自動重新發起了（要等本人按「重新看」）：start 次數 ' + starts + ' → ' + calls('term_view_remote_start') };
     if (barOf().includes('打字：') || vis('.term-remote-input').length) return { ok: false, why: '切回來還殘留打字：' + barOf().slice(0, 60) };
@@ -292,11 +301,11 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   if (kind === 'expired') {
     if (!(await wait(() => barOf().includes('已結束觀看（離開超過 5 分鐘）')))) return { ok: false, why: '切回來狀態列沒有「已結束觀看（離開超過 5 分鐘）」：' + barOf().slice(0, 60) };
     ${AGAIN_JS}
-    if (!again) return { ok: false, why: '狀態列沒有「重新看」按鈕' };
-    if (vis('.term-view-lost button').some(b => b.textContent.trim() === '再看一次')) return { ok: false, why: '終端區還有「再看一次」，和狀態列的「重新看」重複' };
+    ${NO_AGAIN_GUARD_JS}
+    ${LOST_AGAIN_GUARD_JS}
     ${GONOW_JS}
-    if (goNow().trim() !== '傳送') return { ok: false, why: '已結束、還沒按「重新看」時輸入框要退回「傳送」：' + goNow() };
-    if ((vis('.chatpane .compose-row textarea')[0] || {}).placeholder?.includes('會直接打進')) return { ok: false, why: '已結束時提示字還是打進終端' };
+    ${GO_LABEL_GUARD_JS}
+    ${PLACEHOLDER_TERM_GUARD_JS}
     again.click();
     if (!(await wait(() => calls('term_view_remote_start') === starts + 1))) return { ok: false, why: '按「重新看」沒有重新發起' };
   }
@@ -324,10 +333,10 @@ export const ltermPauseProbeSource = () => `(async () => {
   ${ROWSOF_JS}
   ${CTABS_JS}
   ${TERM_ENTRY_JS}
-  if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
+  ${NO_TERM_ENTRY_GUARD_JS}
   entry.click();
   if (!(await wait(() => rowsOf().includes('測試通過') && sent() >= 3))) return { ok: false, why: '本機終端畫面沒有出現假畫面的字，或沒有持續收到畫面：' + rowsOf().slice(0, 40) + ' / 已推 ' + sent() };
-  if (tabs().length < 2) return { ok: false, why: '分頁不到兩個：' + tabs().length };
+  ${TABS_TWO_GUARD_JS}
   tabs()[1].click();
   if (!(await wait(() => vis('.term-view-screen').length === 0))) return { ok: false, why: '切走後第一個分頁的終端還看得到' };
   await sleep(400);

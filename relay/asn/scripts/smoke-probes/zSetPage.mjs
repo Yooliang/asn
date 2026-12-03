@@ -13,8 +13,10 @@ import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../../ui/lib/mobile-set
 import { SETTING_CATS } from '../../ui/lib/settings-cats.mjs'
 import { SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
+import { phoneAcctList, readMinute, toMinute } from '../smoke-roster.mjs'
+import { SKIN_NAMES } from '../smoke-skins.mjs'
 
-export const SET_SKINS = ['aero', 'modern', 'line']
+export const SET_SKINS = SKIN_NAMES
 // 狀態矩陣：每一類做哪幾個狀態。做不出來的組合寫在 SET_STATE_GAPS（附原因），覆蓋清單測試要求兩者加起來涵蓋全部組合
 export const SET_STATES = ['empty', 'error', 'busy']
 export const SET_STATE_MATRIX = { devices: ['empty', 'error'], accounts: ['empty', 'error'], cloud: ['empty', 'error', 'busy'] }
@@ -62,21 +64,16 @@ export const SET_SCENARIOS = Object.freeze([
 
 // ---- 假後台資料（自給自足）----
 // 時間跟著「現在」走（畫面用瀏覽器的現在算）：ui-shots 組表時把 Date 換成固定值，所以基準與新版一致
-const toMinute = ms => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
 const desk = (id, name, agent) => ({ id, name, agents: [{ name: agent, status: 'idle', cwd_label: agent }] })
 const DESK_MEMBERS = [desk('Q', '辦公室', 'demo'), desk('M1', '擁有者的手機', 'm1'), desk('M2', '舊手機', 'm2')]
 const PHONE_MEMBERS = [desk('Q', '辦公室', 'demo'), desk('R', '工作機', 'demo')]
 const FP = '3fa2c91b7d0e4a5f8c6b2d1e0f9a8b7c'
 const claudeAcct = (account, plan, node, left5, leftWeek, now) => {
-  const read = toMinute(now - 10 * 60_000)
+  const read = readMinute(now)
   return { vendor: 'claude', account, plan, shared: true, seen_at: read, seen_node: node, nodes: [{ node, current: true, reported_at: read }],
     windows: [{ name: 'five_hour', left_pct: left5, resets_at: toMinute(now + 3 * 3600_000), read_at: read, read_node: node }, { name: 'weekly', left_pct: leftWeek, resets_at: toMinute(now + 3 * 24 * 3600_000), read_at: read, read_node: node }] }
 }
 const roster = (now, accounts) => ({ now: toMinute(now), accounts })
-const phoneAcctList = now => ({ by: 'node', values: {
-  Q: { asn_online: true, reported_at: toMinute(now - 5 * 60_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }, { vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: false }] },
-  R: { asn_online: false, reported_at: toMinute(now - 9 * 24 * 3600_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }, { vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: false }] },
-}, fallback: null })
 const cloudNodes = now => ({ nodes: [
   { id: 'C1', name: '小真', last_seen_at: new Date(now - 60_000).toISOString(), online: true },
   { id: 'C2', name: '日本VM', last_seen_at: new Date(now - 5 * 3600_000).toISOString(), online: false },

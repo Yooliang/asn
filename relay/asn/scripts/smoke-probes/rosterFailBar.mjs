@@ -3,7 +3,8 @@
 //   banner    橋回報 roster_fail：名單頁頂端出現橫幅，附「重試」
 //   retrying  按下「重試」：按鈕變灰寫「重試中…」，橫幅還在
 //   cleared   按下「重試」後橋回報恢復：橫幅收掉
-import { CATCH_END_JS, SLEEP_JS, pollJs } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, SLEEP_JS, UNKNOWN_KIND_GUARD_JS, pollJs } from '../smoke-probe-js.mjs'
+import { listScene } from '../smoke-launch.mjs'
 const FAIL = { enabled: true, running: true, roster_fail: true, roster_retrying: false }
 const BUSY = { enabled: true, running: true, roster_fail: true, roster_retrying: true }
 const OK = { enabled: true, running: true, roster_fail: false, roster_retrying: false }
@@ -34,13 +35,10 @@ export const rosterFailBarProbeSource = ({ rosterFailBar }) => `(async () => {
     if (!gone) return { ok: false, why: '橋回報恢復之後，橫幅沒有收掉' };
     return { ok: true, why: '' };
   }
-  return { ok: false, why: '不認得的情境 ' + kind };
+  ${UNKNOWN_KIND_GUARD_JS}
   ${CATCH_END_JS}`
 
-const scenario = (name, kind) => ({
-  name, page: 'list.html', width: 900, height: 640,
-  state: { signedIn: true, rosterFailBar: kind }, ready: '#app.win', probe: { rosterFailBar: kind }, shot: `${name}.png`,
-})
+const scenario = (name, kind) => listScene({ name, height: 640, state: { signedIn: true, rosterFailBar: kind }, probe: { rosterFailBar: kind } })
 
 export default {
   key: 'rosterFailBar',

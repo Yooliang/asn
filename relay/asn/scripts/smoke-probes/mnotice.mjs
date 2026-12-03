@@ -1,5 +1,5 @@
 // 冒煙探測「手機通知分頁檢查」（probe.mnotice）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { M_NOTICE_PANE_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TAB_BY_LABEL_JS, VIS_OFFSET_JS, bigFontJs, fourTabsJs } from '../smoke-probe-js.mjs'
+import { M_NOTICE_PANE_JS, NOTICE_READONLY_GUARD_JS, NO_NOTICE_PANE_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TAB_BY_LABEL_JS, VIS_OFFSET_JS, bigFontJs, fourTabsJs } from '../smoke-probe-js.mjs'
 
 export const mnoticeProbeSource = ({ view, big }) => `(async () => {
   ${SLEEP_JS}
@@ -34,12 +34,12 @@ export const mnoticeProbeSource = ({ view, big }) => `(async () => {
   if (dot) return { ok: false, why: '正在看通知，紅點應該清掉' };
   if (!tab('通知').classList.contains('on')) return { ok: false, why: '存檔停在通知，通知那一格卻沒選中' };
   ${M_NOTICE_PANE_JS}
-  if (!pane || !vis(pane)) return { ok: false, why: '看不到通知分頁的內容' };
+  ${NO_NOTICE_PANE_GUARD_JS}
   const msgs = [...pane.querySelectorAll('.msg')].filter(vis);
   if (msgs.length < 3) return { ok: false, why: '通知訊息少於 3 則：' + msgs.length };
   const text = pane.textContent;
   for (const w of ['Claude 額度剩 18%', '正在等你確認', '設備金鑰剛換過']) if (!text.includes(w)) return { ok: false, why: '通知內容缺「' + w + '」' };
-  if (pane.querySelector('textarea, .compose-row')) return { ok: false, why: '通知是唯讀，不該有輸入列' };
+  ${NOTICE_READONLY_GUARD_JS}
   if (pane.querySelector('.tool.call, .tool.icon.call')) return { ok: false, why: '通知不該有通話鈕' };
   ${OK_END_JS}`
 

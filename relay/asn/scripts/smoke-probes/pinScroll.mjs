@@ -3,7 +3,7 @@
 // 做法：名單捲到釘選那幾列的徽章正好和搜尋列重疊，再把徽章暫時改成可點到（它平常 pointer-events:none，點不到就量不出誰在上面），
 // 在重疊處用 elementFromPoint 看最上面的是誰：必須是搜尋列（或它裡面的東西），不能是徽章。捲動用真手指。
 // 復古 Aero、現代、line 三種外觀各一張；舊程式（徽章 z-index 和搜尋列一樣高，又排在後面）一定紅。
-import { OK_CATCH_END_JS, PARTNER_PAGE_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { FIND_SCROLLER_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
 
 export const pinScrollProbeSource = () => `(async () => {
@@ -20,7 +20,7 @@ export const pinScrollProbeSource = () => `(async () => {
   if (!search) return { ok: false, why: '找不到頂端的搜尋列' };
   // 找可以捲的外層
   let scroller = search.parentElement;
-  while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+  ${FIND_SCROLLER_JS}
   if (!scroller) return { ok: false, why: '名單沒有可以捲動的外層（情境的高度要再小一點）' };
   const stat = () => { const s = search.getBoundingClientRect(); return dots().map(d => ({ d, r: d.getBoundingClientRect() })).filter(x => x.r.bottom > s.top + 2 && x.r.top < s.bottom - 2 && x.r.right > s.left && x.r.left < s.right) };
   // 手指往上滑，慢慢滑到有徽章和搜尋列重疊（最多滑 12 次）

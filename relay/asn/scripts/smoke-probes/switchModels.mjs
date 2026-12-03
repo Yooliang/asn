@@ -2,9 +2,11 @@
 // agy：對話上方功能列「切換模型」開夥伴管理的對話框，清單向本機讀（agent_models，假資料用 agy 實機樣本 src-tauri/tests/fixtures/agy-models/sample.txt）；
 //      讀不到時退回輸入框，並寫白話原因加「重新讀取」。
 // Claude：功能列「切換模型」的選單只有別名（Fable／Opus／Sonnet），目前用的完整名稱 claude-opus-5-5 要認得是 Opus（打勾）。
-import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { ARGON_HIGH_GUARD_JS, AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, NOTE_ON_FAIL_GUARD_JS, NOTE_READY_GUARD_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 import { GEM_GONE, GEM_OK, agyModels } from '../smoke-agy.mjs'
 import { deskMe, storeWithMe } from '../smoke-me.mjs'
+
+const NO_INPUT_FALLBACK_GUARD_JS = `if (!input() || select()) return fail('讀不到時應退回輸入框');`
 
 const O_JS = `const o = [...select().options].map(x => x.textContent.trim());`
 
@@ -48,10 +50,10 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
       return { ok: true, why: '' };
     }
     if (kase === 'agy-remote-unavailable') {
-      if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');
+      ${NOTE_ON_FAIL_GUARD_JS}
       if (!txt(note()).includes('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')) return fail('說明不對：' + txt(note()));
       if (!txt(note()).includes('那台電腦約每 10 分鐘會自己更新一次清單')) return fail('要說明那台會定期更新：' + txt(note()));
-      if (!input() || select()) return fail('讀不到時應退回輸入框');
+      ${NO_INPUT_FALLBACK_GUARD_JS}
       if (![...note().querySelectorAll('button')].some(b => txt(b) === '再查一次')) return fail('要有「再查一次」鈕');
       if (calls('agent_models').length) return fail('工作者在別台，不該向本機讀清單');
       return { ok: true, why: '' };
@@ -62,16 +64,16 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
       if (!(await waitFor(select, 60))) return fail('清單沒有出現（還是輸入框？）：' + (input() ? '輸入框' : '都沒有'));
       ${O_JS}
       if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);
-      if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');
-      if (note()) return fail('ready 不該有說明：' + txt(note()));
+      ${ARGON_HIGH_GUARD_JS}
+      ${NOTE_READY_GUARD_JS}
       if (!closed) select().size = 9;   // 截圖用：把下拉撐成清單才拍得到選項；收合版（closed）不撐開，拍實際畫面
       if (closed && select().size > 1) return fail('收合版的型號應該是下拉，不是展開的清單');
       return { ok: true, why: '' };
     }
     if (kase === 'agy-unavailable') {
-      if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');
+      ${NOTE_ON_FAIL_GUARD_JS}
       if (!txt(note()).includes('讀不到型號清單：Gemini 還沒登入（登入後再試）')) return fail('說明不對：' + txt(note()));
-      if (!input() || select()) return fail('讀不到時應退回輸入框');
+      ${NO_INPUT_FALLBACK_GUARD_JS}
       if (![...note().querySelectorAll('button')].some(b => txt(b) === '重新讀取')) return fail('要有「重新讀取」鈕');
       return { ok: true, why: '' };
     }

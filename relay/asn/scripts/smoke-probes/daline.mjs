@@ -4,7 +4,7 @@
 // 手機：設定「設備」→ 辦公室的「詳情」：沒有「帳號」分頁、沒有帳號行
 // 帳號只在設定的「帳號」頁；帳號頁卡片與重新登入由 reloginrow、relogin、drelogin 探針各自檢查。
 // 全部用真的點擊（__smokeInput）。探測原始碼是字串，裡面不寫反斜線
-import { AT_JS, CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CATCH_END_JS, NO_SET_DEVICES_GUARD_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const dalineProbeSource = ({ daline }) => `(async () => {
@@ -19,7 +19,7 @@ export const dalineProbeSource = ({ daline }) => `(async () => {
   let page;
   if (mobile) {
     const set = await wait(() => [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && b.textContent.includes('設備')));
-    if (!set) return { ok: false, why: '找不到設定裡的「設備」' };
+    ${NO_SET_DEVICES_GUARD_JS}
     await tap(set);
     const row = await wait(() => [...document.querySelectorAll('.m-dv-row')].find(r => vis(r) && (r.querySelector('.m-dv-rn b')?.textContent ?? '').trim() === '辦公室'));
     if (!row) return { ok: false, why: '設備列表裡找不到辦公室' };

@@ -1,5 +1,5 @@
 // 冒煙探測「手機群組按鈕檢查」（probe.mgroup）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { GROUP_MENU_GUARD_JS, OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mgroupProbeSource = ({ mgroup }) => `(async () => {
   const want = ${JSON.stringify(mgroup)};
@@ -12,7 +12,7 @@ export const mgroupProbeSource = ({ mgroup }) => `(async () => {
   btn.click();
   let got = [];
   for (let i = 0; i < 30; i++) { await sleep(100); got = [...document.querySelectorAll('.m-ops-panel .m-ops-item .m-opt-t')].map(e => e.textContent.trim()); if (got.length) break }
-  if (JSON.stringify(got) !== JSON.stringify(want)) return { ok: false, why: '群組選單不符：' + JSON.stringify(got) };
+  ${GROUP_MENU_GUARD_JS}
   ${OK_END_JS}`
 
 export default {

@@ -1,6 +1,6 @@
 // 冒煙探測「現代外觀檢查」（probe.skinCheck）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { lineProbeSource } from '../smoke-line.mjs'
-import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { CLEAR_TA_JS, HSCROLL_APPEARED_GUARD_JS, OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const skinProbeSource = (probe = {}) => probe.line ? lineProbeSource(probe.line) : `(async () => {
   const KEYS = ${JSON.stringify(probe.keys === true)};
@@ -107,7 +107,7 @@ export const skinProbeSource = (probe = {}) => probe.line ? lineProbeSource(prob
       const prevented = press(false); await sleep(250);
       if (mobile) { if (prevented || ta.value !== '第一行' || sent() !== n0) return { ok: false, why: '手機 Enter 應該是換行（不攔、不送出）' }; }
       else if (!prevented || ta.value !== '' || sent() !== n0 + 1) return { ok: false, why: '電腦 Enter 沒有送出：輸入框＝「' + ta.value + '」、送出次數 ' + (sent() - n0) };
-      ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ${CLEAR_TA_JS}
     }
   }
   await sleep(400);
@@ -126,7 +126,7 @@ export const skinProbeSource = (probe = {}) => probe.line ? lineProbeSource(prob
     }
     plus.click(); await sleep(150);
   }
-  if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '出現橫向捲動' };
+  ${HSCROLL_APPEARED_GUARD_JS}
   ${OK_END_JS}`
 
 export default {

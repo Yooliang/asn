@@ -1,6 +1,8 @@
 // 冒煙探測「整合模式窄視窗檢查」（probe.mpane）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { CHAT_PANE_MIN_W, SIDE_OPEN_W } from '../../ui/lib/merge.mjs'
-import { NO_SCROLL_JS, OK_END_JS, Q_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { NO_SCROLL_GUARD_JS, NO_SCROLL_JS, OK_END_JS, Q_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+
+const NO_LIST_CHAT_GUARD_JS = `if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };`
 
 const BOTH_JS = `const both = shown(list) && shown(chat);`
 
@@ -11,9 +13,9 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
   ${SHOWN_JS}
   const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};
   const list = document.querySelector('.shell > .list-pane'), chat = document.querySelector('.shell > .chat-area');
-  if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
+  ${NO_LIST_CHAT_GUARD_JS}
   ${NO_SCROLL_JS}
-  if (!noScroll()) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + document.documentElement.scrollWidth };
+  ${NO_SCROLL_GUARD_JS}
   ${BOTH_JS}
   if (wantSingle && both) return { ok: false, why: '寬 ' + W + ' 應該一次只顯示一個窗格，但名單 ' + Math.round(list.getBoundingClientRect().width) + 'px、右邊 ' + Math.round(chat.getBoundingClientRect().width) + 'px 同時顯示' };
   if (!wantSingle && !both) return { ok: false, why: '寬 ' + W + ' 應該左右並排，但只顯示一個窗格' };
@@ -58,7 +60,7 @@ export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
   const list = q('.shell > .list-pane'), chat = q('.shell > .chat-area');
   const m = { W, list: R(list), chat: R(chat), side: R(q('.chat-area .dp-side')), main: R(q('.chat-area .chatpane-main')), conv: R(q('.chat-area .conv-main')), compose: R(q('.chat-area .compose-main')), ta: R(box), send: R(q('.chat-area .composer .aero-btn')), doc: document.documentElement.scrollWidth };
   if (${JSON.stringify(process.env.ASN_MEASURE || '')}) return { ok: false, why: 'MEASURE ' + JSON.stringify(m) };
-  if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
+  ${NO_LIST_CHAT_GUARD_JS}
   if (!box) return { ok: false, why: '右邊沒有輸入框：' + JSON.stringify(m) };
   ${BOTH_JS}
   if (wantSingle && both) return { ok: false, why: '寬 ' + W + ' 應該一次只顯示一個窗格：' + JSON.stringify(m) };

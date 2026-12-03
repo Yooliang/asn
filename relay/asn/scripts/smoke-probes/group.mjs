@@ -1,5 +1,5 @@
 // 冒煙探測「群組按鈕檢查」（probe.group）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { ESC_JS, OK_END_JS, SHOWN_SEL_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { ESC_JS, GROUP_MENU_GUARD_JS, OK_END_JS, SHOWN_SEL_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const groupProbeSource = ({ group }) => `(async () => {
   const want = ${JSON.stringify(group)};
@@ -13,7 +13,7 @@ export const groupProbeSource = ({ group }) => `(async () => {
   if (btn.hasAttribute('disabled')) return { ok: false, why: '「群組」按鈕不能用 disabled' };
   btn.click(); await sleep(200);
   const got = menuText();
-  if (JSON.stringify(got) !== JSON.stringify(want)) return { ok: false, why: '群組選單不符：' + JSON.stringify(got) };
+  ${GROUP_MENU_GUARD_JS}
   esc(); await sleep(150);
   const mg = shown('.actionbar .abtn[data-slot="manage"]')[0];
   if (mg) {

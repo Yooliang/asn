@@ -1,5 +1,5 @@
 // 冒煙探測「拍照鈕檢查」（probe.camera）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, chatPaneJs } from '../smoke-probe-js.mjs'
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, WAIT_CHOOSER_JS, chatPaneJs } from '../smoke-probe-js.mjs'
 
 // 拍照（#1490）：手機的對話輸入列有「拍照」鈕（三種外觀都有），按下去開的是帶 capture 的選檔（WebView 交給系統相機），拍好就送出；電腦沒有這顆鈕
 export const cameraProbeSource = mode => `(async () => {
@@ -21,7 +21,7 @@ export const cameraProbeSource = mode => `(async () => {
   globalThis.__smokeCalls = [];
   globalThis.__smokeChooser = undefined;
   globalThis.__smokeInput(JSON.stringify({ choose: [...at(btn), 'ok1.png'] }));
-  for (let i = 0; i < 60 && globalThis.__smokeChooser === undefined; i++) await sleep(100);
+  ${WAIT_CHOOSER_JS}
   if (!globalThis.__smokeChooser) return { ok: false, why: '按拍照鈕沒有打開選檔（相機）' };
   if (globalThis.__smokeChooser.mode !== 'selectSingle') return { ok: false, why: '拍照應該只拍一張：' + globalThis.__smokeChooser.mode };
   let sent = [];

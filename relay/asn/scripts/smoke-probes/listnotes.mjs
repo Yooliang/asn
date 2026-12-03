@@ -4,8 +4,9 @@
 //   env-settings 設定頁終端區：改前沒有那一句，改後在「夥伴共用同一個終端服務」底下有一句
 // 電腦換名失敗的提示直接用既有情境 devname-d-note（改前是左上角紅字、改後是結果提示）。
 // 判定改前改後：讀 list.html 原文有沒有 env-notice。改前只確認畫面有出現黃條（讓截圖有東西可比），改後才檢查新行為。
-import { CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, SLEEP_JS, UNKNOWN_KIND_GUARD_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
+import { listScene } from '../smoke-launch.mjs'
 
 const NOTICE = '使用者環境變數裡有 ASN 不傳給夥伴的變數（ASN_RELAY_KEY）。Claude 夥伴不會收到；建議移到別處'
 
@@ -38,13 +39,10 @@ export const listnotesProbeSource = ({ listnotes }) => `(async () => {
     if (!(note.textContent || '').includes('ASN_RELAY_KEY')) return { ok: false, why: '提醒的字不對：' + note.textContent };
     return { ok: true, why: '' };
   }
-  return { ok: false, why: '不認得的情境 ' + kind };
+  ${UNKNOWN_KIND_GUARD_JS}
   ${CATCH_END_JS}`
 
-const scenario = (name, kind) => ({
-  name, page: 'list.html', width: 1100, height: 700,
-  state: { signedIn: true, listnotes: kind }, ready: '#app.win', probe: { listnotes: kind }, shot: `${name}.png`,
-})
+const scenario = (name, kind) => listScene({ name, width: 1100, height: 700, state: { signedIn: true, listnotes: kind }, probe: { listnotes: kind } })
 
 export default {
   key: 'listnotes',

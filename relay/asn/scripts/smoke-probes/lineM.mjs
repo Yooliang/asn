@@ -1,5 +1,5 @@
 // 冒煙探測「LINE 手機泡泡與標題列檢查」（probe.lineM）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_JS, chatPaneJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_JS, WAIT_CHOOSER_JS, chatPaneJs, realJs } from '../smoke-probe-js.mjs'
 
 // LINE 手機（#1536）：part＝'table'（一對一，含寬表格）或 'group'（群組）。全部在頁面裡量：
 // 每個泡泡右緣、每個時間都在螢幕內，訊息區沒有橫向捲動；表格在泡泡裡，用手指真的滑得動；一般長句的泡泡放寬到約 80%；
@@ -105,7 +105,7 @@ export const lineMProbeSource = part => `(async () => {
   await real({ touch: true }, 100);
   globalThis.__smokeChooser = undefined;
   globalThis.__smokeInput(JSON.stringify({ choose: [...at(ph), ''] }));
-  for (let i = 0; i < 60 && globalThis.__smokeChooser === undefined; i++) await sleep(100);
+  ${WAIT_CHOOSER_JS}
   if (!globalThis.__smokeChooser) return { ok: false, why: '點圖片鈕沒有打開選圖' };
   await sleep(200);
   const pbg = getComputedStyle(ph).backgroundColor, noHover = matchMedia('(hover: none)').matches;

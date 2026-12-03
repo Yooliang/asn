@@ -6,6 +6,8 @@
 // 量測數字由 smoke-ui 以「量測 …」印出。
 import { CATCH_END_JS } from '../smoke-probe-js.mjs'
 
+const IMPORT_BLOB_JS = `const { imageFromBlob } = await import('/lib/photo-canvas.mjs');`
+
 const CV_JS = `const cv = document.createElement('canvas'); cv.width = 1162; cv.height = 3604;`
 const G_JS = `const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1162, 3604);`
 
@@ -14,7 +16,7 @@ export const LONG_PHOTO_MAX_BYTES = 1.5 * 1024 * 1024
 export const longPhotoProbeSource = () => `(async () => {
   try {
   const MAX = ${LONG_PHOTO_MAX_BYTES};
-  const { imageFromBlob } = await import('/lib/photo-canvas.mjs');
+  ${IMPORT_BLOB_JS}
   const { fitSize } = await import('/lib/photo.mjs');
   let seed = 20261126;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 };
@@ -112,7 +114,7 @@ export const longPhotoFallbackSource = () => `(async () => {
   const proto = HTMLCanvasElement.prototype;
   const origGetContext = proto.getContext, origToBlob = proto.toBlob;
   try {
-  const { imageFromBlob } = await import('/lib/photo-canvas.mjs');
+  ${IMPORT_BLOB_JS}
   const { fitSize } = await import('/lib/photo.mjs');
   // 先在攔截前造好 1162×3604 的長圖
   const src = document.createElement('canvas'); src.width = 1162; src.height = 3604;

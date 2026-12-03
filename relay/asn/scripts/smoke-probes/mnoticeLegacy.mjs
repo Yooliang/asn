@@ -1,5 +1,5 @@
 // 冒煙探測「手機舊收發室列併進通知檢查」（probe.mnoticeLegacy）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { M_NOTICE_PANE_JS, OK_END_JS, SLEEP_JS, TAB_BY_LABEL_JS, VIS_OFFSET_JS, fourTabsJs } from '../smoke-probe-js.mjs'
+import { M_NOTICE_PANE_JS, NOTICE_READONLY_GUARD_JS, NO_NOTICE_PANE_GUARD_JS, OK_END_JS, SLEEP_JS, TAB_BY_LABEL_JS, VIS_OFFSET_JS, fourTabsJs } from '../smoke-probe-js.mjs'
 
 // 手機舊「○○收發室」聯絡人列不再出現在夥伴頁／對話頁、改集中在「通知」分頁（#895 驗收，重現 11-06 截圖）：
 // 「30家用」節點底下本機存檔裡留著五個舊系統寄件人（沒 kind、各有信），後台另來一封新式通知（kind）與一封舊名無 kind 的信，外加兩位正常夥伴。
@@ -49,10 +49,10 @@ export const mnoticeLegacyProbeSource = ({ view }) => `(async () => {
   await sleep(900);
   if (!tab('通知').classList.contains('on')) return { ok: false, why: '點通知那一格後沒有選中通知' };
   ${M_NOTICE_PANE_JS}
-  if (!pane || !vis(pane)) return { ok: false, why: '看不到通知分頁的內容' };
+  ${NO_NOTICE_PANE_GUARD_JS}
   const text = pane.textContent;
   for (const w of MARKS) if (!text.includes(w)) return { ok: false, why: '通知裡找不到「' + w + '」' };
-  if (pane.querySelector('textarea, .compose-row')) return { ok: false, why: '通知是唯讀，不該有輸入列' };
+  ${NOTICE_READONLY_GUARD_JS}
   const W = window.innerWidth;
   if (document.documentElement.scrollWidth > W + 1 || document.body.scrollWidth > W + 1) return { ok: false, why: '整頁橫向溢出：' + document.documentElement.scrollWidth + ' > ' + W };
   if (pane.scrollWidth > pane.clientWidth + 1) return { ok: false, why: '通知內容橫向溢出：' + pane.scrollWidth + ' > ' + pane.clientWidth };

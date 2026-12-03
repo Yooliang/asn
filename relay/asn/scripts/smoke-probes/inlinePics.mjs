@@ -3,6 +3,7 @@
 // phone＝true 時另外檢查有「分享」、框最大 250×300；電腦不能有「分享」、框最大 280×320
 // 假後台：每張圖的大圖用 svg；下載中的那張永遠不回、失敗的那張回錯誤（smoke-lib 的 relay_attachment_fetch 依 id 對照，__hang／__fail）
 import { CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { SKIN_PAIRS } from '../smoke-skins.mjs'
 
 const ID = n => `00000000-0000-4000-8000-0000000019${String(n).padStart(2, '0')}`
 const THUMB = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=='
@@ -110,7 +111,6 @@ export const inlinePicsProbeSource = ({ scene, phone }) => `(async () => {
   return { ok: false, why: '不認得的 scene：' + SCENE };
   ${CATCH_END_JS}`
 
-const skins = [['', 'aero'], ['modern', 'modern'], ['line', 'line']]
 const sc = (name, page, scene, skin, extra = {}) => ({
   name, page, state: { signedIn: true, [page === 'm.html' ? 'mbar' : 'bar']: 'offline', inlinePics: scene, ...(skin ? { skin } : {}) },
   ready: page === 'm.html' ? '#app.m .m-chat .chatpane' : '#app.win .actionbar', probe: { inlinePics: { scene, phone: page === 'm.html' } }, ...extra,
@@ -121,8 +121,8 @@ export default {
   kind: '對話裡直接顯示圖片檢查',
   source: p => inlinePicsProbeSource(p.inlinePics),
   scenarios: [
-    ...skins.flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`list-inline-pics-${scene}-${label}`, 'list.html', scene, skin), width: 900, height: scene === 'conv' ? 1500 : 1350, shot: `list-inline-pics-${scene}-${label}.png` }))),
-    ...[['', 'aero'], ['modern', 'modern'], ['line', 'line']].slice(1).flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`m-inline-pics-${scene}-${label}`, 'm.html', scene, skin), height: scene === 'conv' ? 1500 : 1150, shot: `m-inline-pics-${scene}-${label}.png` }))),
+    ...SKIN_PAIRS.flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`list-inline-pics-${scene}-${label}`, 'list.html', scene, skin), width: 900, height: scene === 'conv' ? 1500 : 1350, shot: `list-inline-pics-${scene}-${label}.png` }))),
+    ...SKIN_PAIRS.slice(1).flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`m-inline-pics-${scene}-${label}`, 'm.html', scene, skin), height: scene === 'conv' ? 1500 : 1150, shot: `m-inline-pics-${scene}-${label}.png` }))),
     { ...sc('list-inline-pics-bigclick', 'list.html', 'bigclick', ''), width: 900, height: 640 },
   ],
   table: scenario => {

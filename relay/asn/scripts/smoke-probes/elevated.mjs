@@ -1,7 +1,7 @@
 // 冒煙探測「系統管理員視窗的『收不到信』標記檢查」（probe.elevated）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 電腦版：標記來自本機現讀（local_windows 帶 elevated）；手機：標記來自後台名單帶的 elevated（後台支援後才會有，這裡用假後台驗畫面）。
 // 兩位夥伴：admin-win（系統管理員身分）要有標記與說明，normal-win 不能有。
-import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS, buddyRowOfJs } from '../smoke-probe-js.mjs'
+import { NO_NORMAL_WIN_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS, buddyRowOfJs } from '../smoke-probe-js.mjs'
 
 export const elevatedProbeSource = mode => `(async () => {
   try {
@@ -20,7 +20,7 @@ export const elevatedProbeSource = mode => `(async () => {
   if (b.right > a.right + 1 || b.left < a.left || b.width < 20) return { ok: false, why: '標記超出列或太窄：列 ' + [a.left, a.right].map(Math.round) + '，標記 ' + [b.left, b.right].map(Math.round) };
   if (badge.scrollWidth > badge.clientWidth + 1) return { ok: false, why: '標記文字被截掉' };
   const normal = rowOf('normal-win');
-  if (!normal) return { ok: false, why: '名單上找不到 normal-win' };
+  ${NO_NORMAL_WIN_GUARD_JS}
   if (normal.querySelector('.b-elev')) return { ok: false, why: '一般視窗不該有標記' };
   ${OK_CATCH_END_JS}`
 

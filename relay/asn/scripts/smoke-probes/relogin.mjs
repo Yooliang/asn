@@ -14,6 +14,8 @@
 // 探測原始碼是字串，裡面不寫反斜線
 import { AT_JS, CALLS_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TAP_120_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
+const DONE_BUTTONS_GUARD_JS = `if (bottom() !== '(取消) (上一步) 完成') return { ok: false, why: '完成畫面的按鈕：' + bottom() };`
+
 export const NOT_INSTALLED = '這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」'
 export const LOGIN_OK = '這台電腦的 Claude 目前登入正常，不需要重新登入'
 const REQUEST = { id: '11111111-1111-4111-8111-111111111111', node_name: '辦公室', program: 'Claude Code 登入', purpose: '示範', fingerprint: 'c156-67ee', link: 'https://claude.com/cai/oauth/authorize?code=true', link_host: 'claude.com', seconds_left: 523 }
@@ -123,12 +125,12 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     const d = await stepIs('ok', 100);
     if (!d || !d.textContent.includes('不需要重新登入') || !d.textContent.includes('這台電腦的 Claude 目前登入正常，不需要重新登入')) return { ok: false, why: '電腦回報登入正常，抽屜沒有說不需要重新登入：' + drawer()?.textContent };
     if (d.textContent.includes('扣著') || d.textContent.includes('可以正常用了')) return { ok: false, why: '沒有重新登入就不該說重新登入成功的話：' + d.textContent };
-    if (bottom() !== '(取消) (上一步) 完成') return { ok: false, why: '完成畫面的按鈕：' + bottom() };
+    ${DONE_BUTTONS_GUARD_JS}
   } else if (KIND === 'done') {
     const d = await stepIs('ok', 100);
     if (!d || !d.textContent.includes('登入好了') || !d.textContent.includes('那台的 Claude 可以正常用了')) return { ok: false, why: '成功畫面的字不對：' + drawer()?.textContent };
     if (d.textContent.includes('扣著')) return { ok: false, why: '成功畫面不提扣信（不一定在扣）：' + d.textContent };
-    if (bottom() !== '(取消) (上一步) 完成') return { ok: false, why: '完成畫面的按鈕：' + bottom() };
+    ${DONE_BUTTONS_GUARD_JS}
     if (same('成功畫面')) return { ok: false, why: same('成功畫面') };
   } else if (KIND === 'already') {
     if (!(await wait(() => drawer() && drawer().textContent.includes('這台電腦已經有一個進行中的要求'), 80))) return { ok: false, why: '後台說已經有進行中的要求，抽屜沒有明說：' + drawer()?.textContent };

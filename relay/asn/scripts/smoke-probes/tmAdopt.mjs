@@ -2,7 +2,7 @@
 // 「把這台電腦上開著的終端納入管理」從夥伴選單搬到「設定 → 設備 → 這台電腦 → 工作管理員」：
 // 自己開的那兩列（自己開的 Claude 視窗、自己開的前景 pi）有「納入管理」，ASN 開的、終端服務、ASN 本體沒有；
 // 真點擊「納入管理」打開跟以前同一個接手清單（列出候選窗格、按鈕是「接手」）。接著名單右鍵沒有「納入管理」
-import { AT_JS, DV_SELF_JS, DV_TASKS_ENTRY_JS, OK_CATCH_END_JS, SLEEP_JS, TM_NODES_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, DV_SELF_JS, DV_TASKS_ENTRY_JS, NO_SELF_ROW_GUARD_JS, NO_TM_ENTRY_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, TM_NODES_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 // 接手清單的候選窗格（假的；只拿來確認清單真的打開、內容照舊）
 export const TM_ADOPT_CANDIDATES = [{ pid: 9100, pane_id: 3, started_ms: 1763000000000, profile: 'claude', tab_title: 'demo', cwd_raw: 'D:\\work', cwd_authorized: true, version_verified: true, version_note: '', already_adopted: false }]
@@ -16,10 +16,10 @@ export const tmAdoptProbeSource = () => `(async () => {
   const click = async el => { el.scrollIntoView({ block: 'center' }); await sleep(150); await real({ click: at(el) }) };
   ${pollJs('waitFor', 80)}
   ${DV_SELF_JS}
-  if (!self) return { ok: false, why: '設備列表裡找不到本機那一列' };
+  ${NO_SELF_ROW_GUARD_JS}
   await click([...self.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'));   // 工作管理員入口在詳情頁籤列（#1860）
   ${DV_TASKS_ENTRY_JS}
-  if (!entry) return { ok: false, why: '這台電腦的詳情頁沒有「工作管理員」入口' };
+  ${NO_TM_ENTRY_GUARD_JS}
   await click(entry);
   ${TM_NODES_JS}
   if (!rows) return { ok: false, why: '工作管理員沒有列出程式' };

@@ -9,8 +9,14 @@
 //            再點「開一個視窗」開對話框時，ai_cli_detect 又被呼叫一次（剛裝好不用重開 ASN）
 //   pending：偵測還沒回來 → 四列都是「正在檢查…」、沒有按鈕
 // 截圖在探測做完、卡片回到畫面之後才存。
-import { AT_JS, CALLS_JS, CATCH_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, CATCH_JS, NO_SET_DEVICES_GUARD_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
+import { CLAUDE, detectTools, listScene } from '../smoke-launch.mjs'
+
+const GUIDE_CARD_BACK_GUARD_JS = `if (!(await waitFor(card, 20))) return { ok: false, why: '按「顯示新手引導」之後卡片沒有回來' };`
+const CHECK_DLG_CLAUDE_GUARD_JS = `if ((bad = await checkDlg('Claude'))) return { ok: false, why: bad };`
+const EXPECT_ROW_CLAUDE_GUARD_JS = `if ((bad = await expectRow('claude', [], '找不到 Claude Code。剛裝好的話，按下面的「重新檢查」。'))) return { ok: false, why: bad };`
+const FOUR_VENDORS_ORDER_GUARD_JS = `if (order !== 'claude,codex,gemini,grok') return { ok: false, why: '四家順序不對：' + order };`
 
 const BTNS_JS = `const btns = k => [...rowOf(k).querySelectorAll('button')].map(b => b.textContent.trim());`
 const CARD_JS = `const card = () => [...document.querySelectorAll('.ng-card')].find(vis);`
@@ -19,11 +25,8 @@ const KEY_JS = `const KEY = 'asnNewComputerGuideHidden';`
 const ORDER_JS = `const order = [...card().querySelectorAll('.ng-row')].map(r => r.getAttribute('data-vendor')).join(',');`
 const ROWOF_JS = `const rowOf = k => card() && card().querySelector('.ng-row[data-vendor="' + k + '"]');`
 
-const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_available: false, login_available: found, install_blurb: '', login_blurb: '', version: '' })
-const tools = found => ({ checked_at: '0', tools: ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => TOOL(id, found.includes(id))) })
-export const GUIDE_TOOLS = { blank: tools([]), partial: tools(['claude', 'codex', 'agy']), ready: tools(['claude', 'codex', 'agy', 'grok']), recheck: tools([]) }
-const FOUND_CLAUDE = tools(['claude'])
-const CLAUDE = [{ email: 'me@example.com', plan: 'pro', current: true }]
+export const GUIDE_TOOLS = { blank: detectTools([]), partial: detectTools(['claude', 'codex', 'agy']), ready: detectTools(['claude', 'codex', 'agy', 'grok']), recheck: detectTools([]) }
+const FOUND_CLAUDE = detectTools(['claude'])
 
 export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' } = {}) => `(async () => {
   const want = ${JSON.stringify({ kind, page })};
@@ -48,7 +51,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
   if (!txt(card().querySelector('.ng-title')).includes('這台電腦還沒有 AI 夥伴，選一個開始')) return { ok: false, why: '標題不對：' + txt(card().querySelector('.ng-title')) };
   if (document.body.textContent.includes('這一頁目前沒有視窗。') || document.body.textContent.includes('還沒有對話。到「夥伴」點一位開始。')) return { ok: false, why: '出現卡片時還留著舊的空白說明' };
   ${ORDER_JS}
-  if (order !== 'claude,codex,gemini,grok') return { ok: false, why: '四家順序不對：' + order };
+  ${FOUR_VENDORS_ORDER_GUARD_JS}
   ${BTNS_JS}
   const expectRow = async (k, buttons, noteHas) => {
     const got = await waitFor(() => { const b = btns(k); return JSON.stringify(b) === JSON.stringify(buttons) ? b : null }, 40);
@@ -77,7 +80,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
   }
   if (want.kind === 'blank') {
     if (card().querySelector('button.ng-btn')) return { ok: false, why: '一家都沒裝，不該有動作按鈕' };
-    if ((bad = await expectRow('claude', [], '找不到 Claude Code。剛裝好的話，按下面的「重新檢查」。'))) return { ok: false, why: bad };
+    ${EXPECT_ROW_CLAUDE_GUARD_JS}
     for (const [k, n] of [['codex', 'Codex'], ['gemini', 'Gemini'], ['grok', 'Grok']]) { if ((bad = await expectRow(k, [], '還沒裝 ' + n + '，裝好後這裡會出現「開一個視窗」。'))) return { ok: false, why: bad } }
     for (const [k, n] of [['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini'], ['grok', 'Grok']]) { if (!txt(rowOf(k)).includes('到 ' + n + ' 官網 下載安裝')) return { ok: false, why: k + ' 少了官網說明：' + txt(rowOf(k)) } }
     for (const k of ['claude', 'codex', 'gemini', 'grok']) { const e = rowOf(k).querySelectorAll('.ng-edge'); if (e.length !== 1 || txt(e[0]) !== 'Edge 擋下載的話，按「…」→「保留」→「仍要保留」') return { ok: false, why: k + ' 官網下面應該有一行 Edge 擋下載的提醒：' + txt(rowOf(k)) } }
@@ -102,12 +105,12 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     if (lg.length !== b0 + 1 || !lg[lg.length - 1][1] || lg[lg.length - 1][1].toolId !== 'codex') return { ok: false, why: '按 Codex 的「登入」應該呼叫 ai_cli_login（toolId codex）：' + JSON.stringify(lg.slice(b0)) };
     // 開一個視窗：Claude、Gemini 各一次
     await real({ click: at(rowOf('claude').querySelector('button')) }, 500);
-    if ((bad = await checkDlg('Claude'))) return { ok: false, why: bad };
+    ${CHECK_DLG_CLAUDE_GUARD_JS}
     await real({ click: at(rowOf('gemini').querySelector('button')) }, 500);
     if ((bad = await checkDlg('Gemini'))) return { ok: false, why: bad };
   }
   if (want.kind === 'recheck') {
-    if ((bad = await expectRow('claude', [], '找不到 Claude Code。剛裝好的話，按下面的「重新檢查」。'))) return { ok: false, why: bad };
+    ${EXPECT_ROW_CLAUDE_GUARD_JS}
     const d0 = calls('ai_cli_detect').length;
     const rb = [...card().querySelectorAll('.ng-recheck')].find(vis);
     if (!rb || txt(rb) !== '重新檢查') return { ok: false, why: '卡片上沒有「重新檢查」鈕：' + txt(rb) };
@@ -118,7 +121,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     if (!(await waitFor(() => { const b = [...card().querySelectorAll('.ng-recheck')].find(vis); return b && !b.disabled && txt(b) === '重新檢查' }, 30))) return { ok: false, why: '檢查完「重新檢查」鈕沒有恢復' };
     const d1 = calls('ai_cli_detect').length;
     await real({ click: at(rowOf('claude').querySelector('button')) }, 500);
-    if ((bad = await checkDlg('Claude'))) return { ok: false, why: bad };
+    ${CHECK_DLG_CLAUDE_GUARD_JS}
     if (calls('ai_cli_detect').length <= d1) return { ok: false, why: '開新夥伴對話框時沒有再偵測一次（ai_cli_detect 沒有再被呼叫）' };
   }
   if (want.kind === 'ready') {
@@ -135,7 +138,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
   const rs = await waitFor(reshow, 20);
   if (!rs || txt(rs) !== '顯示新手引導') return { ok: false, why: '收起後沒有「顯示新手引導」：' + txt(rs) };
   await real({ click: at(rs) }, 400);
-  if (!(await waitFor(card, 20))) return { ok: false, why: '按「顯示新手引導」之後卡片沒有回來' };
+  ${GUIDE_CARD_BACK_GUARD_JS}
   if (localStorage.getItem(KEY) !== null) return { ok: false, why: '「顯示新手引導」沒有清掉本機的記號' };
   if (reshow()) return { ok: false, why: '卡片回來後「顯示新手引導」還在' };
   return { ok: true, why: '' };
@@ -160,7 +163,7 @@ export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => 
   ${BTNS_JS}
   localStorage.removeItem(KEY);
   const set = await waitFor(() => [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes('設備')));
-  if (!set) return { ok: false, why: '找不到設定裡的「設備」' };
+  ${NO_SET_DEVICES_GUARD_JS}
   set.click(); await sleep(500);
   const row = await waitFor(() => [...document.querySelectorAll('.m-dv-row')].find(r => vis(r) && txt(r).includes('辦公室')));
   if (!row) return { ok: false, why: '找不到「辦公室」那一列' };
@@ -168,7 +171,7 @@ export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => 
   if ([...document.querySelectorAll('.m-dv-subbtn')].some(vis)) return { ok: false, why: '辦公室的詳情裡不該再有「帳號」分頁' };
   if (!(await waitFor(card, 60))) return { ok: false, why: '辦公室沒有 AI 視窗，細部頁卻看不到新手引導卡：' + txt(document.querySelector('.m-dv') || document.body).slice(0, 160) };
   ${ORDER_JS}
-  if (order !== 'claude,codex,gemini,grok') return { ok: false, why: '四家順序不對：' + order };
+  ${FOUR_VENDORS_ORDER_GUARD_JS}
   const want = [['claude', ['開一個視窗']], ['codex', ['登入']], ['gemini', []], ['grok', []]];
   for (const [k, b] of want) { if (JSON.stringify(btns(k)) !== JSON.stringify(b)) return { ok: false, why: k + ' 的按鈕應為 [' + b.join('、') + ']，實際 [' + btns(k).join('、') + ']：' + txt(rowOf(k)) } }
   if (card().querySelector('.ng-recheck')) return { ok: false, why: '手機叫不動那台電腦重新偵測，不該有「重新檢查」' };
@@ -208,17 +211,13 @@ export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => 
   const rs = await waitFor(() => [...document.querySelectorAll('.ng-reshow')].find(vis), 20);
   if (!rs) return { ok: false, why: '收起後沒有「顯示新手引導」' };
   await real({ click: at(rs) }, 400);
-  if (!(await waitFor(card, 20))) return { ok: false, why: '按「顯示新手引導」之後卡片沒有回來' };
+  ${GUIDE_CARD_BACK_GUARD_JS}
   return { ok: true, why: '' };
   ${CATCH_JS}
   finally { try { localStorage.removeItem(KEY) } catch (e) {} }
 })()`
 
-const scene = (name, kind, page = 'partners', skin = '') => ({
-  name, page: 'list.html', width: 900, height: 760,
-  state: { signedIn: true, guideKind: kind, ...(skin ? { skin } : {}) },
-  ready: '#app.win', probe: { newComputerGuide: { kind, page } }, shot: `${name}.png`,
-})
+const scene = (name, kind, page = 'partners', skin = '') => listScene({ name, state: { signedIn: true, guideKind: kind, ...(skin ? { skin } : {}) }, probe: { newComputerGuide: { kind, page } } })
 
 export default {
   key: 'newComputerGuide',

@@ -1,5 +1,5 @@
 // 冒煙探測「手機設備清單每列直接有詳情」（probe.devSel）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, DV_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, DV_ROWS_JS, FIND_SCROLLER_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, realJs } from '../smoke-probe-js.mjs'
 
 // 手機設備頁（#1860）：每列右邊直接一顆「詳情」，不用先點一列展開；沒有上移／下移鈕。全部用真觸控：
 // 手指滑過列只是捲動、不會進詳情；點「詳情」進那台的頁面、返回回到清單；拖拉把手不會進詳情
@@ -24,7 +24,7 @@ export const devSelProbeSource = () => `(async () => {
   const office = row('辦公室');
   office.scrollIntoView({ block: 'center' }); await sleep(150);
   let scroller = office.parentElement;
-  while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+  ${FIND_SCROLLER_JS}
   if (!scroller) return { ok: false, why: '設備清單沒有可以捲動的外層，測不到「捲動不會進詳情」（情境的高度要再小一點）' };
   const top0 = scroller.scrollTop;
   { const c = at(office.querySelector('.m-dv-rowinfo')); await real({ gesture: [c[0], c[1], 0, -90] }, 600) }

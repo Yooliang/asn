@@ -1,5 +1,5 @@
 // 冒煙探測「電腦版四個大分頁檢查」（probe.dtabs）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { CHAT_LIST_EL_JS, OK_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { CHATS_NO_GROUP_ACTIONS_GUARD_JS, CHAT_LIST_EL_JS, HSCROLL_WINDOW_GUARD_JS, OK_END_JS, SHOWN_JS, SLEEP_JS, TOP_TABS_ORDER_GUARD_JS } from '../smoke-probe-js.mjs'
 
 export const dtabsProbeSource = () => `(async () => {
   ${SLEEP_JS}
@@ -8,7 +8,7 @@ export const dtabsProbeSource = () => `(async () => {
   for (let i = 0; i < 60 && tops().length < 4; i++) await sleep(100);
   const t = tops(), byLabel = l => t.find(e => e.querySelector('span').textContent.trim() === l);
   const order = t.map(e => e.querySelector('span').textContent.trim()).join('|');
-  if (order !== '夥伴|對話|設定|通知') return { ok: false, why: '上方大分頁的字或順序不對：' + order };
+  ${TOP_TABS_ORDER_GUARD_JS}
   if (!byLabel('夥伴').classList.contains('on')) return { ok: false, why: '開窗應該停在「夥伴」' };
   const rail = document.querySelector('.rail');
   if (!shown(rail)) return { ok: false, why: '夥伴分頁沒有左邊的設備頁籤' };
@@ -21,7 +21,7 @@ export const dtabsProbeSource = () => `(async () => {
   ${CHAT_LIST_EL_JS}
   if (!shown(chats)) return { ok: false, why: '對話分頁沒有顯示對話清單' };
   // 建立／加入群組只留在「＋」選單裡（#1531）：搜尋框下面不再有重複的兩顆鈕
-  if (chats.querySelector('.gl-actions') || [...chats.querySelectorAll('button')].some(b => /^(建立|加入)群組$/.test(b.textContent.trim()))) return { ok: false, why: '對話分頁搜尋框下面還有建立／加入群組鈕' };
+  ${CHATS_NO_GROUP_ACTIONS_GUARD_JS}
   byLabel('設定').click(); await sleep(300);
   const entry = document.querySelector('.cat-list .guide-entry');
   if (!shown(entry) || !entry.textContent.includes('使用指引')) return { ok: false, why: '設定清單最後沒有「使用指引」' };
@@ -34,7 +34,7 @@ export const dtabsProbeSource = () => `(async () => {
   byLabel('夥伴').click(); await sleep(300);
   const again = document.querySelector('.rail .rtab.on');
   if (!again || again.getAttribute('aria-label') !== devKey) return { ok: false, why: '點夥伴沒有回到剛才的設備頁籤' };
-  if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '視窗出現橫向捲動' };
+  ${HSCROLL_WINDOW_GUARD_JS}
   ${OK_END_JS}`
 
 export default {

@@ -1,5 +1,5 @@
 // 冒煙探測「工作管理員檢查」（probe.taskmgr）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { DV_SELF_JS, DV_TASKS_ENTRY_JS, SLEEP_JS, TM_NODES_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
+import { DV_SELF_JS, DV_TASKS_ENTRY_JS, NO_SELF_ROW_GUARD_JS, NO_TM_ENTRY_GUARD_JS, SLEEP_JS, TM_NODES_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
 
 export const TASKMGR_RESUMING_SID = '11111111-2222-4333-8444-555555555555'
 
@@ -8,10 +8,10 @@ export const taskmgrProbeSource = () => `(async () => {
   ${VIS_OFFSET_JS}
   ${pollJs('waitFor', 80)}
   ${DV_SELF_JS}
-  if (!self) return { ok: false, why: '設備列表裡找不到本機那一列' };
+  ${NO_SELF_ROW_GUARD_JS}
   [...self.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情').click();   // 工作管理員入口在詳情頁籤列（#1860）
   ${DV_TASKS_ENTRY_JS}
-  if (!entry) return { ok: false, why: '這台電腦的詳情頁沒有「工作管理員」入口' };
+  ${NO_TM_ENTRY_GUARD_JS}
   entry.click();
   ${TM_NODES_JS}
   if (!rows) return { ok: false, why: '工作管理員沒有列出 9 個節點（實際 ' + document.querySelectorAll('.tm-tree .tm-node').length + ' 個）' };

@@ -1,6 +1,8 @@
 // 冒煙探測「核對指紋時電腦自動跳出 QR Code」（probe.fpShow，#1863）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { FP_SHOW_MIN_VERSION } from '../../ui/lib/fp-show.mjs'
 import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS } from '../smoke-probe-js.mjs'
+
+const HSCROLL_HAS_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '有橫向捲動' };`
 //
 // 電腦（panel.html?kind=fpshow）：標題、說明、QR Code 畫布、指紋、倒數、「取消核對」（按下去會叫 fp_show_cancel 帶那筆編號），三套外觀
 // 手機（m.html）：設定 → 設備 → 工作機的「確認」→ 選「用相機掃電腦上的 QR Code」之後的畫面：
@@ -48,7 +50,7 @@ export const fpShowDeskSource = ({ skin = 'aero', click = false, swap = false } 
   if (!vis(btn) || btn.textContent.trim() !== '取消核對') return { ok: false, why: '沒有「取消核對」' };
   const r = btn.getBoundingClientRect();
   if (r.bottom > innerHeight || r.right > innerWidth) return { ok: false, why: '「取消核對」超出視窗' };
-  if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '有橫向捲動' };
+  ${HSCROLL_HAS_GUARD_JS}
   { const h = document.querySelector('.fps-h').getBoundingClientRect(), b = document.querySelector('.t-btns').getBoundingClientRect();
     if (h.top < b.bottom && b.left < h.right && h.bottom > b.top) return { ok: false, why: '標題被右上角的視窗鈕蓋到' } }
   if (btn.disabled) return { ok: false, why: '「取消核對」一開始就不能按' };
@@ -109,7 +111,7 @@ export const fpShowPhoneSource = mode => `(async () => {
   if (E.sent && (req.length < 1 || req[0][1]?.node !== 'R')) return { ok: false, why: '在線的電腦要送請求（帶那台的節點）：' + JSON.stringify(req) };
   if (!E.sent && req.length) return { ok: false, why: '不在線或版本舊不該送請求' };
   if (${JSON.stringify(mode)} === 'wait' && !vis(sheet.querySelector('.m-fps-spin'))) return { ok: false, why: '等待中要有轉圈' };
-  if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '有橫向捲動' };
+  ${HSCROLL_HAS_GUARD_JS}
   ${OK_CATCH_END_JS}`
 
 const asnRow = version => [{ window_name: 'asn', version, status: 'online', psm: '' }]

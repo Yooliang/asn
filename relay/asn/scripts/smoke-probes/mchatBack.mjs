@@ -1,5 +1,5 @@
 // 冒煙探測「手機對話返回鈕檢查」（probe.mchatBack）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { HSCROLL_APPEARED_GUARD_JS, OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mchatBackProbeSource = () => `(async () => {
   ${SLEEP_JS}
@@ -20,7 +20,7 @@ export const mchatBackProbeSource = () => `(async () => {
     const pic = head.querySelector('.m-pic');
     if (pic && b.right > pic.getBoundingClientRect().left + 1) return { ok: false, why: '返回鈕和頭像重疊' };
   }
-  if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '出現橫向捲動' };
+  ${HSCROLL_APPEARED_GUARD_JS}
   const before = history.length;
   back.click();
   let on = '';

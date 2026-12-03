@@ -5,6 +5,7 @@
 // 假後台不易造出，探測在標籤列補一個同樣 class 的標籤（只為量排版，會在失敗訊息裡註明）。
 import { R_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
+import { cloudAcctList, officeMember, toMinute } from '../smoke-roster.mjs'
 export const LONG_NAME = '一二三四五六七八九十一二三四五六七八九十'   // 20 個中文字
 
 export const mheadtagsProbeSource = () => `(async () => {
@@ -52,20 +53,15 @@ export const mheadtagsProbeSource = () => `(async () => {
   return { ok: true, why: note.join('；') };
 })()`
 
-const toMinute = ms => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
-
 export const mheadtagsTable = (t, now = Date.now()) => ({
   relay_list: { members: [
-    { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: 'demo' }] },
+    officeMember(),
     { id: 'G', name: LONG_NAME, agents: [{ name: 'Grok正見', status: 'idle', engine: 'cloud', cwd_label: '' }] },
   ] },
   store_load: storeWithMe(t, { navTab: 'me' }),
   android_launchers: { machines: [] },
   android_acct_roster: { now: toMinute(now), accounts: [] },
-  android_acct_list: { by: 'node', values: {
-    Q: { asn_online: true, reported_at: toMinute(now - 5 * 60_000), accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }] },
-    G: { asn_online: false, reported_at: '', accounts: [] },
-  }, fallback: null },
+  android_acct_list: cloudAcctList(now, ['G']),
 })
 
 export default {
