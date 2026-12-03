@@ -617,6 +617,8 @@ pub struct Core {
     self_pull_first: HashMap<MailId, u64>,
     /// 已經告訴寄件人「對方要自己收信」的（寄件人／收件視窗）：每組只說一次
     self_pull_told: HashSet<String>,
+    /// 等回覆的信只有收件名、名單上同名好幾位所以沒綁代號：已經記過 log 的信編號（每封只記一次）
+    unbound_told: HashSet<MailId>,
     /// #2475：上一輪每個 Claude 視窗（程序編號＋建立時間）的名字，下一輪重掃正本時比對有沒有改名（見 core/rename.rs）
     rename_prev: Vec<rename::Seen>,
     /// 改名被擋下、已經告訴過本人的：哪位夥伴 → 講過的（舊名, 新名），同一組只說一次
@@ -709,7 +711,7 @@ impl Core {
             last_requester: HashMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_gen: 0, name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
             identity: identity::Identity::new(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), keyless: Default::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: HashMap::new(), dup_held: HashMap::new(),
-            wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names), terms_noted: Default::default(), term_noter: term_note::real(), term_layout: term_note::layout(), window_tells: Vec::new(),
+            wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), unbound_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names), terms_noted: Default::default(), term_noter: term_note::real(), term_layout: term_note::layout(), window_tells: Vec::new(),
         };
         c.restore();
         for w in &outbox_logs {
@@ -992,8 +994,21 @@ impl Core {
         for i in 0..self.pending.len() {
             match self.pending[i].target_id.clone() {
                 None => {
-                    let found = self.partner_at(&self.pending[i].target);
-                    self.pending[i].target_id = found;
+                    // 只有收件名的紀錄（舊版存檔、群組點名）：名單上恰好一位叫這個名字才補代號。
+                    // 同名好幾位時不知道是哪一位，不綁（不取名單排第一的那位），留著沒代號，等只剩一位時再補
+                    let at = self.partners_at(None, &self.pending[i].target);
+                    match at.as_slice() {
+                        [one] => self.pending[i].target_id = Some(one.clone()),
+                        [] => {}
+                        many => {
+                            if self.unbound_told.len() > 2000 {
+                                self.unbound_told.clear();
+                            }
+                            if self.unbound_told.insert(self.pending[i].id.clone().into()) {
+                                self.log.line(&format!("pending id={}: {} windows share the target name, not bound to any of them", self.pending[i].id, many.len()));
+                            }
+                        }
+                    }
                 }
                 Some(id) if self.pending[i].state != State::Forwarding => {
                     if let Some(current) = self.roster.iter().find(|w| w.partner_id.as_ref() == Some(&id)).map(|w| w.name.clone()) {
