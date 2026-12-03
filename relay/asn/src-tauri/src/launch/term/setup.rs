@@ -3,96 +3,23 @@ use super::*;
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn fixed(dir: WezTermDir, config_file: PathBuf, store: PathBuf, home: PathBuf, runner: R, fs: F) -> Self {
-        Self {
-            source: Source::Fixed(dir),
-            config_file,
-            store,
-            home,
-            runner,
-            fs,
-            status_gap: STATUS_GAP,
-            agy_args: None,
-            use_mux: false,
-            hold_config: false,
-            partner_shell: default_partner_shell(),
-            session_names: default_session_names(),
-            asn_name_of: default_asn_name_of(),
-            session_pids: term_ident::default_session_pids(),
-            mux_base: super::mux::default_base(),
-            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
-            view_meta_cache: Mutex::new(BTreeMap::new()),
-            #[cfg(test)]
-            test_clock_offset: Mutex::new(Duration::ZERO),
-            inner: Mutex::new(Inner {
-                next: 0,
-                sessions: Vec::new(),
-                adopted: Vec::new(),
-                exited: Vec::new(),
-                crashed: Vec::new(),
-                missing_once: Default::default(),
-                last_live: None,
-                probed: BTreeMap::new(),
-                last_sweep: None,
-                hb: Default::default(),
-                parked: Vec::new(),
-                parked_info: BTreeMap::new(),
-                viewers: Vec::new(),
-                kept_view: Default::default(),
-                viewable: Vec::new(),
-            }),
-            #[cfg(test)]
-            test_launch_config: Mutex::new(None),
-        }
+        Self::build(Source::Fixed(dir), config_file, store, home, runner, fs)
     }
 
     pub(super) fn from_env(config_file: PathBuf, store: PathBuf, home: PathBuf, runner: R, fs: F) -> Self {
-        Self {
-            source: Source::FromEnv,
-            config_file,
-            store,
-            home,
-            runner,
-            fs,
-            status_gap: STATUS_GAP,
-            agy_args: None,
-            use_mux: false,
-            hold_config: false,
-            partner_shell: default_partner_shell(),
-            session_names: default_session_names(),
-            asn_name_of: default_asn_name_of(),
-            session_pids: term_ident::default_session_pids(),
-            mux_base: super::mux::default_base(),
-            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
-            view_meta_cache: Mutex::new(BTreeMap::new()),
-            #[cfg(test)]
-            test_clock_offset: Mutex::new(Duration::ZERO),
-            inner: Mutex::new(Inner {
-                next: 0,
-                sessions: Vec::new(),
-                adopted: Vec::new(),
-                exited: Vec::new(),
-                crashed: Vec::new(),
-                missing_once: Default::default(),
-                last_live: None,
-                probed: BTreeMap::new(),
-                last_sweep: None,
-                hb: Default::default(),
-                parked: Vec::new(),
-                parked_info: BTreeMap::new(),
-                viewers: Vec::new(),
-                kept_view: Default::default(),
-                viewable: Vec::new(),
-            }),
-            #[cfg(test)]
-            test_launch_config: Mutex::new(None),
-        }
+        Self::build(Source::FromEnv, config_file, store, home, runner, fs)
     }
 
     #[cfg(test)]
     pub(super) fn without_wezterm(store: PathBuf, home: PathBuf, runner: R, fs: F) -> Self {
+        Self::build(Source::Absent, PathBuf::from("cfg.lua"), store, home, runner, fs)
+    }
+
+    /// 三個建構函式共用的那一份：只有「來源」與設定檔路徑不同，其餘欄位的初值一律相同
+    fn build(source: Source, config_file: PathBuf, store: PathBuf, home: PathBuf, runner: R, fs: F) -> Self {
         Self {
-            source: Source::Absent,
-            config_file: PathBuf::from("cfg.lua"),
+            source,
+            config_file,
             store,
             home,
             runner,

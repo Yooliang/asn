@@ -256,12 +256,17 @@ pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> 
     Ok(json!({ "node": node, "vendor": "claude", "email": email }))
 }
 
-pub fn build_acct_status_body(ids: &[String]) -> Result<Value, String> {
+/// 一到二十個 UUID 的編號清單 → `{ "ids": [...] }`；不合就回 `err`
+fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
     if (1..=20).contains(&ids.len()) && ids.iter().all(|i| is_uuid_str(i)) {
         Ok(json!({ "ids": ids }))
     } else {
-        Err("指令編號不對".into())
+        Err(err.into())
     }
+}
+
+pub fn build_acct_status_body(ids: &[String]) -> Result<Value, String> {
+    uuid_ids_body(ids, "指令編號不對")
 }
 
 /// 手機決定終端請求（term_req_decide）的請求體：編號是 UUID、決定只有 approve／deny、雜湊是 64 位小寫十六進位（原樣帶回，後台比對）、選項 0..=99（拒絕時不帶）
@@ -302,11 +307,7 @@ pub fn build_term_decide_body(id: &str, decision: &str, choice_n: Option<i64>, h
 }
 
 pub fn build_partner_ops_body(ids: &[String]) -> Result<Value, String> {
-    if (1..=20).contains(&ids.len()) && ids.iter().all(|i| is_uuid_str(i)) {
-        Ok(json!({ "ids": ids }))
-    } else {
-        Err("查詢的編號格式不對".into())
-    }
+    uuid_ids_body(ids, "查詢的編號格式不對")
 }
 
 /// 群組代號：英數、底線、連字號，1～32 字（與後台同一條規則，也和設備代號同一條：identity::valid_id）

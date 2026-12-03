@@ -13,19 +13,7 @@ pub fn stopped_mark(dir: &Path) -> Option<(u32, u64)> {
 
 /// 記一行到 `<資料夾>\\mux.log`，事後查得到（視窗程式的 stderr 沒人收）。超過上限就只留後半，寫不進去就算了
 pub fn note(dir: &Path, line: &str) {
-    const MAX: usize = 64 * 1024;
-    let _ = std::fs::create_dir_all(dir);
-    let p = dir.join("mux.log");
-    let mut old = std::fs::read_to_string(&p).unwrap_or_default();
-    if old.len() > MAX {
-        let mut cut = old.len() - MAX / 2;
-        while !old.is_char_boundary(cut) {
-            cut += 1;
-        }
-        old = old[cut..].to_string();
-    }
-    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let _ = std::fs::write(&p, format!("{old}{at} {line}\n"));
+    crate::capped_log::append_line(dir, "mux.log", line);
 }
 
 /// 工作群組會帶走 mux 或讀不到旗標時，不用 mux：回（用不用 mux, 給人看的原因）。

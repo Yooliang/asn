@@ -101,23 +101,7 @@ pub fn read_header(path: &Path) -> Option<Header> {
 
 /// 命令列裡的 `--session <值>` 或 `--session=<值>`（最後一個算數）。沒有、或 `--session` 後面沒給值回 None
 pub fn session_arg(args: &[String]) -> Option<String> {
-    let mut found = None;
-    let mut i = 1;
-    while i < args.len() {
-        let a = &args[i];
-        if a == "--session" {
-            if let Some(v) = args.get(i + 1) {
-                found = Some(v.clone());
-            }
-            i += 2;
-            continue;
-        }
-        if let Some(v) = a.strip_prefix("--session=") {
-            found = Some(v.to_string());
-        }
-        i += 1;
-    }
-    found.filter(|v| !v.is_empty())
+    crate::launch::switch::last_flag_value(args, &["--session"], "--session=")
 }
 
 /// 比較用的路徑：去 verbatim 前綴與尾端斜線、反斜線換斜線、轉小寫（Windows 路徑不分大小寫）

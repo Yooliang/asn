@@ -169,6 +169,28 @@ pub(crate) fn current_model(args: &[String]) -> Option<String> {
     found.filter(|m| !m.is_empty())
 }
 
+/// 命令列裡最後一個「旗標值」：`names` 裡任何一個旗標後面的那個字，或 `<eq_prefix><值>`（例如 `--session=`）；
+/// 第一個字是程式本身不看；旗標在最後面沒給值就跳過；空值當沒有。pi 的 `--session`、Codex 的 `-m`／`--model` 共用
+pub(crate) fn last_flag_value(args: &[String], names: &[&str], eq_prefix: &str) -> Option<String> {
+    let mut found = None;
+    let mut i = 1;
+    while i < args.len() {
+        let a = &args[i];
+        if names.contains(&a.as_str()) {
+            if let Some(v) = args.get(i + 1) {
+                found = Some(v.clone());
+            }
+            i += 2;
+            continue;
+        }
+        if let Some(v) = a.strip_prefix(eq_prefix) {
+            found = Some(v.to_string());
+        }
+        i += 1;
+    }
+    found.filter(|v| !v.is_empty())
+}
+
 /// 模型名稱可接受的字元（別名如 opus、完整名稱如 claude-opus-4-5、帶 [1m] 之類後綴）。
 pub(crate) fn valid_model(m: &str) -> bool {
     !m.is_empty()
