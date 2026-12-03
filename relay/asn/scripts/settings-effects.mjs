@@ -7,12 +7,9 @@
 //   --timeout 毫秒、--browser 路徑
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1；瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
-import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { connect, evalValue, installCleanup, makeMountCheck, makeTableAt, sleep } from './cdp-lib.mjs'
-import { readDevToolsPort } from './devtools-port.mjs'
+import { closeTarget, connect, emulateReproducible, evalValue, installCleanup, launchBrowser, listenLocal, makeMountCheck, makeStaticServer, makeTableAt, openTarget, sleep, waitMounted } from './cdp-lib.mjs'
 import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, pagerSettleSource, pathOf, probeSource, tableFor } from './smoke-lib.mjs'
 import { clockSource } from './ui-shots-lib.mjs'
 import { GOLDEN_VERSION, SETTLE_AFTER_MS, buildEntry, compareEffects, describeChange, entryId, findSecrets, fxHelperSource, markPlatformOnly, recorderSource, sortEntries, stripDefaultWrites } from './settings-effects-lib.mjs'
@@ -49,15 +46,7 @@ const phoneCats = all.filter(s => platformOf(s) === 'phone').map(catOf)
 let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { console.log(`設定效果紀錄已略過（工具沒有跑，不是「沒有差異」）：${e.message}`); console.log(`::warning::設定效果紀錄沒有跑：${e.message}`); process.exit(3) }
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' }
-const server = http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x')
-  if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return }
-  const f = path.join(ui, decodeURIComponent(u.pathname))
-  if (!f.startsWith(ui) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return }
-  res.writeHead(200, { 'content-type': `${MIME[path.extname(f)] ?? 'application/octet-stream'}; charset=utf-8` })
-  res.end(fs.readFileSync(f))
-})
+const server = makeStaticServer(ui)
 let child = null, profile = ''
 const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers: [server] })
 
@@ -67,21 +56,16 @@ const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.m .m-fourth' : '#app.w
 
 // 開一頁、打開該類設定、裝上控制項輔助；fn(S) 做事；用完關掉
 async function withPage(cdp, sc, base, fn) {
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
-  const S = (m, p) => cdp.send(m, p, sessionId)
+  const { targetId, sessionId, S } = await openTarget(cdp)
   try {
     await S('Runtime.enable'); await S('Page.enable')
     await S('Emulation.setDeviceMetricsOverride', { width: sc.width ?? (platformOf(sc) === 'phone' ? 412 : 1100), height: sc.height ?? 800, deviceScaleFactor: 1, mobile: platformOf(sc) === 'phone' })
-    await S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' })
-    await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await emulateReproducible(S)
     await S('Page.addScriptToEvaluateOnNewDocument', { source: [clockSource(SMOKE_NOW), injectSource(tableAt(sc)), recorderSource()].join('\n') })
     await S('Page.navigate', { url: `${base}/${sc.page}` })
     const expr = mountCheckSource(sc.ready, pathOf(sc.page))
     const check = makeMountCheck(S, expr)
-    const deadline = Date.now() + opts.timeoutMs
-    let c = await check()
-    while (!c.ok && Date.now() < deadline) { await sleep(200); c = await check() }
+    const c = await waitMounted(check, opts.timeoutMs)
     if (!c.ok) throw new Error(`沒有掛上：${c.why}`)
     await sleep(800)
     const pv = await evalValue(S, probeSource(sc.probe), true)   // 打開該類設定並確認真的畫出來（沒畫出來不能算「沒有項目」）
@@ -89,7 +73,7 @@ async function withPage(cdp, sc, base, fn) {
     try { await evalValue(S, pagerSettleSource(), true) } catch { /* 沒有 pager 就略過 */ }
     await evalValue(S, fxHelperSource(rootSel(sc)))
     return await fn(S)
-  } finally { await cdp.send('Target.closeTarget', { targetId }).catch(() => {}) }
+  } finally { await closeTarget(cdp, targetId) }
 }
 
 const initialMeOf = sc => { try { return JSON.parse(tableAt(sc).store_load?.values?.me ?? '{}') } catch { return {} } }
@@ -129,15 +113,11 @@ const out = path.resolve(opts.out || path.join(os.tmpdir(), 'asn-settings-effect
 const entries = [], failed = []
 const t0 = Date.now()
 try {
-  await new Promise((r, j) => { server.once('error', j); server.listen(0, '127.0.0.1', r) })
-  const base = `http://127.0.0.1:${server.address().port}`
+  const base = await listenLocal(server)
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-fx-'))
-  child = spawn(browserPath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--force-device-scale-factor=1', '--font-render-hinting=none', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
-  child.on('error', e => fatal(`瀏覽器啟動失敗：${e.message}`))
-  const portFile = path.join(profile, 'DevToolsActivePort')
-  for (let i = 0; i < 400 && !fs.existsSync(portFile) && child.exitCode === null; i++) await sleep(150)
-  if (!fs.existsSync(portFile)) throw new Error('瀏覽器沒有開出偵錯連線')
-  const { port, wsPath } = await readDevToolsPort(portFile)
+  const browser = launchBrowser({ browserPath, profile, fatal, fixedScale: true })
+  child = browser.child
+  const { port, wsPath } = await browser.ready
   const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
   console.log(`設定效果紀錄：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個`)
   for (const sc of scenarios) {

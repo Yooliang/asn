@@ -6,13 +6,11 @@
 //   --timeout 毫秒（每頁等掛上的上限，預設 15000）、--browser 路徑、--verbose（印被拒絕的未註冊指令）
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1。瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
-import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn, spawnSync } from 'node:child_process'
-import { argText, connect, installCleanup, sleep } from './cdp-lib.mjs'
-import { readDevToolsPort } from './devtools-port.mjs'
-import { makeSmokeFiles, realInput } from './smoke-input.mjs'
+import { spawnSync } from 'node:child_process'
+import { closeTarget, connect, evalValue, installCleanup, launchBrowser, listenLocal, makeMountCheck, makeStaticServer, openTarget, sleep, waitMounted } from './cdp-lib.mjs'
+import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
 import { mpaneWidenProbeSource, motionMedia, findBrowser, injectSource, mountCheckSource, makeStableTracker, pagerSettleSource, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, pathOf, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
 import { root } from './root.mjs'
 
@@ -29,15 +27,7 @@ if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) {
   if (r.status !== 0) fatal('ui/vendor 產生失敗（多半是還沒 npm install）')
 }
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' }
-const server = http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x')
-  if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return }
-  const f = path.join(ui, decodeURIComponent(u.pathname))
-  if (!f.startsWith(ui) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return }
-  res.writeHead(200, { 'content-type': `${MIME[path.extname(f)] ?? 'application/octet-stream'}; charset=utf-8` })
-  res.end(fs.readFileSync(f))
-})
+const server = makeStaticServer(ui)
 
 let child = null
 let profile = ''
@@ -50,20 +40,9 @@ const chooserWaiters = []
 
 async function runScenario(cdp, sc, base) {
   const errors = []
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
-  const S = (m, p) => cdp.send(m, p, sessionId)
-  cdp.on(d => {
-    if (d.sessionId !== sessionId) return
-    if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; errors.push(`未捕捉例外：${x.exception?.description ?? x.text}`) }
-    else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(`console.error：${d.params.args.map(argText).join(' ')}`)
-    else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') errors.push(`瀏覽器錯誤：${d.params.entry.text} ${d.params.entry.url ?? ''}`.trim())
-    // 探測要「真的」滑鼠或按鍵（不是在頁面裡造事件）：頁面呼叫 __smokeInput(JSON)，這裡用偵錯協定送真的輸入
-    else if (d.method === 'Page.fileChooserOpened') { const w = chooserWaiters.shift(); if (w) w(d.params) }
-    else if (d.method === 'Runtime.bindingCalled' && d.params.name === '__smokeInput') realInput(S, d.params.payload, { SMOKE_FILES, chooserWaiters }).catch(e => errors.push(`送真的輸入失敗：${e?.message ?? e}`))
-  })
-  await S('Runtime.addBinding', { name: '__smokeInput' })
-  await S('Runtime.enable'); await S('Log.enable'); await S('Page.enable')
+  const { targetId, sessionId, S } = await openTarget(cdp)
+  listenSmokePage(cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log: true })   // 探測要「真的」滑鼠或按鍵：頁面呼叫 __smokeInput，由這裡送
+  await enableSmokePage(S)
   await S('Emulation.setDeviceMetricsOverride', { width: sc.width ?? (sc.page.startsWith('m.html') ? 412 : 1100), height: sc.height ?? 800, deviceScaleFactor: 1, mobile: sc.page.startsWith('m.html') })
   // 情境帶 reducedMotion（#1592）：用偵錯協定把「減少動態」開起來，交替動畫停住、畫面固定，截圖才每次一樣
   // 沒帶的情境也要明確設成 no-preference，免得 runner 上的 Chrome 預設回報 reduce 讓動畫檢查全部讀到 none
@@ -71,11 +50,9 @@ async function runScenario(cdp, sc, base) {
   await S('Page.addScriptToEvaluateOnNewDocument', { source: injectSource(tableFor(sc)) })
   await S('Page.navigate', { url: `${base}/${sc.page}` })
   const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-  const evalCheck = async () => { try { return (await S('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value ?? { ok: false, why: '頁面還沒就緒' } } catch { return { ok: false, why: '頁面還沒就緒' } } }
-  const pollSnapshot = async () => { try { return (await S('Runtime.evaluate', { expression: settleSnapshotSource(), returnByValue: true })).result.value } catch { return null } }
-  const deadline = Date.now() + opts.timeoutMs
-  let check = await evalCheck()
-  while (!check.ok && Date.now() < deadline) { await sleep(200); check = await evalCheck() }
+  const evalCheck = makeMountCheck(S, expr)
+  const pollSnapshot = async () => { try { return await evalValue(S, settleSnapshotSource()) } catch { return null } }
+  let check = await waitMounted(evalCheck, opts.timeoutMs)
   // 掛上後等版面穩定再留一小段靜默窗，讓首次渲染與啟動後的非同步例外跑完（#1974：取代每情境固定睡一秒）
   const settle = what => waitUntil({ scenario: sc.name, what, poll: pollSnapshot, isDone: makeStableTracker() })
   if (check.ok) {
@@ -83,13 +60,13 @@ async function runScenario(cdp, sc, base) {
   }
   let probeWhy = ''
   if (check.ok && sc.probe) {
-    try { const v = (await S('Runtime.evaluate', { expression: probeSource(sc.probe), awaitPromise: true, returnByValue: true })).result.value; if (!v?.ok) probeWhy = v?.why || '沒有回結果'; else if (v.why) console.log(`    量測 ${sc.name}：${v.why}`) } catch (e) { probeWhy = `執行失敗：${e.message}` }
+    try { const v = await evalValue(S, probeSource(sc.probe), true); if (!v?.ok) probeWhy = v?.why || '沒有回結果'; else if (v.why) console.log(`    量測 ${sc.name}：${v.why}`) } catch (e) { probeWhy = `執行失敗：${e.message}` }
   }
   // 情境帶 widen：探測完把視窗放寬到那個寬度，再確認自動收起沒有寫進設定（大頭貼欄恢復展開）
   if (check.ok && !probeWhy && sc.widen) {
     try {
       await S('Emulation.setDeviceMetricsOverride', { width: sc.widen, height: sc.height ?? 800, deviceScaleFactor: 1, mobile: false })
-      const v = (await S('Runtime.evaluate', { expression: mpaneWidenProbeSource(), awaitPromise: true, returnByValue: true })).result.value
+      const v = await evalValue(S, mpaneWidenProbeSource(), true)
       if (!v?.ok) probeWhy = v?.why || '放寬後沒有回結果'
     } catch (e) { probeWhy = `放寬後執行失敗：${e.message}` }
     await S('Emulation.setDeviceMetricsOverride', { width: sc.width, height: sc.height ?? 800, deviceScaleFactor: 1, mobile: false })
@@ -101,7 +78,7 @@ async function runScenario(cdp, sc, base) {
   if (check.ok && sc.shot) {
     // 手機頁：等滑頁停下來再截（#1565），沒停下來算失敗
     try {
-      const v = (await S('Runtime.evaluate', { expression: pagerSettleSource(), awaitPromise: true, returnByValue: true })).result.value
+      const v = await evalValue(S, pagerSettleSource(), true)
       if (!v?.ok) settleWhy = v?.why || '等滑頁停下來時沒有回結果'
     } catch (e) { settleWhy = `等滑頁停下來時執行失敗：${e.message}` }
     try {
@@ -112,7 +89,7 @@ async function runScenario(cdp, sc, base) {
     } catch (e) { shot = ''; console.log(`    截圖存不了：${e.message}`) }
   }
   let missing = []
-  try { missing = (await S('Runtime.evaluate', { expression: 'globalThis.__smokeMissing || []', returnByValue: true })).result.value ?? [] } catch { /* 頁面已離開 */ }
+  try { missing = (await evalValue(S, 'globalThis.__smokeMissing || []')) ?? [] } catch { /* 頁面已離開 */ }
   // 有指定 ASN_SMOKE_SHOTS（CI 演練）時，失敗的情境補存一張 fail-情境名.png，方便看 runner 上畫面長怎樣
   if (process.env.ASN_SMOKE_SHOTS && !shot && (errors.length || !check.ok || probeWhy || settleWhy)) {
     try {
@@ -122,7 +99,7 @@ async function runScenario(cdp, sc, base) {
       fs.writeFileSync(f, Buffer.from(data, 'base64'))
     } catch { /* 存不了就算了，不影響判定 */ }
   }
-  await cdp.send('Target.closeTarget', { targetId }).catch(() => {})
+  await closeTarget(cdp, targetId)
   const problems = [...errors]
   if (!check.ok) problems.unshift(`沒有掛上：${check.why}`)
   if (probeWhy) problems.push(`${probeKind(sc.probe)}：${probeWhy}`)
@@ -133,19 +110,12 @@ async function runScenario(cdp, sc, base) {
 let failed = 0
 const ran = []   // 這一片實際跑過的情境名（含失敗的），結束時寫進清單
 try {
-  await new Promise((r, j) => { server.once('error', j); server.listen(0, '127.0.0.1', r) })
-  const base = `http://127.0.0.1:${server.address().port}`
+  const base = await listenLocal(server)
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-smoke-'))
-  child = spawn(browserPath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
-  let browserErr = ''
-  child.stderr?.on('data', d => { browserErr = (browserErr + d).slice(-2000) })
-  child.on('error', e => fatal(`瀏覽器啟動失敗：${e.message}`))
+  const browser = launchBrowser({ browserPath, profile, fatal, detailed: true, exitNote: '無頭模式啟動失敗；' })
+  child = browser.child
   console.log(`冒煙測試：瀏覽器 ${browserPath}（PID ${child.pid}），伺服器 ${base}`)
-  const portFile = path.join(profile, 'DevToolsActivePort')
-  // 機器忙時（CI）15 秒不夠；瀏覽器提早結束就不用等滿，並把結束碼和最後的錯誤訊息印出來（#752）
-  for (let i = 0; i < 400 && !fs.existsSync(portFile) && child.exitCode === null && child.signalCode === null; i++) await sleep(150)
-  if (!fs.existsSync(portFile)) throw new Error(`瀏覽器沒有開出偵錯連線（無頭模式啟動失敗；結束碼 ${child.exitCode}、訊號 ${child.signalCode}）${browserErr ? `：${browserErr.slice(-500)}` : ''}`)
-  const { port, wsPath } = await readDevToolsPort(portFile)   // #1954：剛建檔可能還鎖著（EBUSY）或沒寫完，短輪詢重試
+  const { port, wsPath } = await browser.ready
   const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
   for (const sc of scenarios) {
     const t0 = Date.now()

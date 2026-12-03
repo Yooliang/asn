@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { argText } from './cdp-lib.mjs'
 
 // 選檔用的測試檔：兩張正常的 1×1 PNG、一張壞掉的（內容不是圖）
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
@@ -125,4 +126,22 @@ export async function realInput(S, payload, { SMOKE_FILES, chooserWaiters }) {
     await S('Input.dispatchKeyEvent', { type: 'keyUp', key: req.key, code: req.key, windowsVirtualKeyCode: code })
   }
 }
+
+// 開一頁要先接上的偵錯協定：探測呼叫 __smokeInput 的綁定，加上 Runtime、Log、Page 三組事件（smoke-ui、ui-shots 共用）
+export const enableSmokePage = async S => {
+  await S('Runtime.addBinding', { name: '__smokeInput' })
+  await S('Runtime.enable'); await S('Log.enable'); await S('Page.enable')
+}
+
+// 這一頁的偵錯協定事件：未捕捉例外與 console.error 記進 errors；探測要「真的」滑鼠或按鍵（不是在頁面裡造事件）時，
+// 頁面呼叫 __smokeInput(JSON)，這裡用偵錯協定送真的輸入；選檔對話框打開的事件依序交給 chooserWaiters。
+// log＝true（smoke-ui）：瀏覽器自己記的 error 等級日誌（Log.entryAdded）也算錯誤。回傳取消訂閱的函式。
+export const listenSmokePage = (cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log = false }) => cdp.on(d => {
+  if (d.sessionId !== sessionId) return
+  if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; errors.push(`未捕捉例外：${x.exception?.description ?? x.text}`) }
+  else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(`console.error：${d.params.args.map(argText).join(' ')}`)
+  else if (log && d.method === 'Log.entryAdded' && d.params.entry.level === 'error') errors.push(`瀏覽器錯誤：${d.params.entry.text} ${d.params.entry.url ?? ''}`.trim())
+  else if (d.method === 'Page.fileChooserOpened') { const w = chooserWaiters.shift(); if (w) w(d.params) }
+  else if (d.method === 'Runtime.bindingCalled' && d.params.name === '__smokeInput') realInput(S, d.params.payload, { SMOKE_FILES, chooserWaiters }).catch(e => errors.push(`送真的輸入失敗：${e?.message ?? e}`))
+})
 

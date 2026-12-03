@@ -5,14 +5,11 @@
 // 輸出（--out，預設暫存資料夾）：report.md；base/、new/（每情境的 .png 與 .txt 結構快照）；diff/（有差異的情境：差異圖、並排圖、結構差異 .diff）。
 // 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
-import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { argText, connect, evalValue, installCleanup, makeMountCheck, makeTableAt, sleep } from './cdp-lib.mjs'
+import { closeTarget, connect, emulateReproducible, evalValue, installCleanup, launchBrowser, listenLocal, makeMountCheck, makeStaticServer, makeTableAt, openTarget, sleep, waitMounted } from './cdp-lib.mjs'
 import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, mpaneWidenProbeSource, pagerSettleSource, pathOf, probeKind, probeSource, tableFor } from './smoke-lib.mjs'
-import { makeSmokeFiles, realInput } from './smoke-input.mjs'
-import { readDevToolsPort } from './devtools-port.mjs'
+import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
 import { clockSource, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS } from './ui-shots-lib.mjs'
 
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
@@ -50,16 +47,7 @@ for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
 for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursive: true, force: true })
 
 // ---- 靜態伺服器（每份 ui 一台）----
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' }
-const makeServer = ui => http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x')
-  if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return }
-  const f = path.join(ui, decodeURIComponent(u.pathname))
-  if (!f.startsWith(ui) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return }
-  res.writeHead(200, { 'content-type': `${MIME[path.extname(f)] ?? 'application/octet-stream'}; charset=utf-8` })
-  res.end(fs.readFileSync(f))
-})
-const servers = [makeServer(baseUi), makeServer(newUi)]
+const servers = [makeStaticServer(baseUi), makeStaticServer(newUi)]
 
 let child = null, profile = ''
 const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
@@ -71,31 +59,19 @@ const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 // 跑一個情境（流程同 smoke-ui 的 runScenario：開頁→假 Tauri→等掛上→探測→widen→等滑頁停→截圖），再凍住畫面取結構快照
 async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
   const errors = []
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
-  const S = (m, p) => cdp.send(m, p, sessionId)
+  const { targetId, sessionId, S } = await openTarget(cdp)
   const chooserWaiters = []
-  const off = cdp.on(d => {
-    if (d.sessionId !== sessionId) return
-    if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; errors.push(`未捕捉例外：${x.exception?.description ?? x.text}`) }
-    else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(`console.error：${d.params.args.map(argText).join(' ')}`)
-    else if (d.method === 'Page.fileChooserOpened') { const w = chooserWaiters.shift(); if (w) w(d.params) }
-    else if (d.method === 'Runtime.bindingCalled' && d.params.name === '__smokeInput') realInput(S, d.params.payload, { SMOKE_FILES, chooserWaiters }).catch(e => errors.push(`送真的輸入失敗：${e?.message ?? e}`))
-  })
+  const off = listenSmokePage(cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters })
   try {
-    await S('Runtime.addBinding', { name: '__smokeInput' })
-    await S('Runtime.enable'); await S('Log.enable'); await S('Page.enable')
+    await enableSmokePage(S)
     const mobile = sc.page.startsWith('m.html')
     await S('Emulation.setDeviceMetricsOverride', { width: scenarioWidth(sc), height: sc.height ?? 800, deviceScaleFactor: 1, mobile })
-    await S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' })
-    await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })   // 一律減少動態（可重現）
+    await emulateReproducible(S)   // 固定時區、一律減少動態（可重現）
     await S('Page.addScriptToEvaluateOnNewDocument', { source: clockSource(SMOKE_NOW) + '\n' + injectSource(tableAt(sc)) })
     await S('Page.navigate', { url: `${base}/${sc.page}` })
     const expr = mountCheckSource(sc.ready, pathOf(sc.page))
     const evalCheck = makeMountCheck(S, expr)
-    const deadline = Date.now() + opts.timeoutMs
-    let check = await evalCheck()
-    while (!check.ok && Date.now() < deadline) { await sleep(200); check = await evalCheck() }
+    let check = await waitMounted(evalCheck, opts.timeoutMs)
     if (check.ok) { await sleep(1000); check = await evalCheck() }
     const res = { problems: [], png: null, lines: null, cjk: null, notes: [] }
     if (!check.ok) { res.problems.push(`沒有掛上：${check.why}`); return res }
@@ -124,7 +100,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     return res
   } finally {
     off()
-    await cdp.send('Target.closeTarget', { targetId }).catch(() => {})
+    await closeTarget(cdp, targetId)
   }
 }
 
@@ -132,18 +108,12 @@ const rows = []
 const t0 = Date.now()
 let cjk = null
 try {
-  await Promise.all(servers.map(s => new Promise((r, j) => { s.once('error', j); s.listen(0, '127.0.0.1', r) })))
-  const bases = servers.map(s => `http://127.0.0.1:${s.address().port}`)
+  const bases = await Promise.all(servers.map(listenLocal))
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-shots-'))
-  child = spawn(browserPath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--force-device-scale-factor=1', '--font-render-hinting=none', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
-  let browserErr = ''
-  child.stderr?.on('data', d => { browserErr = (browserErr + d).slice(-2000) })
-  child.on('error', e => fatal(`瀏覽器啟動失敗：${e.message}`))
+  const browser = launchBrowser({ browserPath, profile, fatal, fixedScale: true, detailed: true })
+  child = browser.child
   console.log(`畫面截圖比對：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個；輸出 ${out}`)
-  const portFile = path.join(profile, 'DevToolsActivePort')
-  for (let i = 0; i < 400 && !fs.existsSync(portFile) && child.exitCode === null && child.signalCode === null; i++) await sleep(150)
-  if (!fs.existsSync(portFile)) throw new Error(`瀏覽器沒有開出偵錯連線（結束碼 ${child.exitCode}、訊號 ${child.signalCode}）${browserErr ? `：${browserErr.slice(-500)}` : ''}`)
-  const { port, wsPath } = await readDevToolsPort(portFile)   // #1954：剛建檔可能還鎖著（EBUSY）或沒寫完，短輪詢重試
+  const { port, wsPath } = await browser.ready
   const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
   const save = (side, name, r) => {
     fs.mkdirSync(path.join(out, side), { recursive: true })

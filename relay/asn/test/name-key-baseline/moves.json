@@ -1002,6 +1002,18 @@
    "to": "relay/asn/ui/list/launch-state.mjs",
    "reason": "#2479 清債：ui/list.js 切成 ui/list/ 底下的幾個檔，只搬不改",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-ui.mjs",
+   "to": "relay/asn/scripts/smoke-input.mjs",
+   "reason": "#2479 清債：smoke-ui、ui-shots 各自處理頁面事件的一段（含頁面呼叫 __smokeInput 的比對）合併成 smoke-input.mjs 的 listenSmokePage，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/ui-shots.mjs",
+   "to": "relay/asn/scripts/smoke-input.mjs",
+   "reason": "#2479 清債：smoke-ui、ui-shots 各自處理頁面事件的一段（含頁面呼叫 __smokeInput 的比對）合併成 smoke-input.mjs 的 listenSmokePage，只搬不改",
+   "countOnly": true
   }
  ]
 }

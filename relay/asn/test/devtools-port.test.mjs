@@ -58,11 +58,15 @@ test('#1954 真檔案：寫一份 Chrome 格式的檔（CRLF 也行），讀出�
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('#1954 三支開瀏覽器的腳本都改用 readDevToolsPort（兄弟副本不留直接讀檔）', () => {
-  for (const f of ['smoke-ui.mjs', 'ui-shots.mjs', 'hit-targets.mjs']) {
-    const src = fs.readFileSync(new URL(`../scripts/${f}`, import.meta.url), 'utf8')
-    assert.ok(src.includes('DevToolsActivePort'), `前提：${f} 會開瀏覽器讀偵錯連線檔`)
-    assert.match(src, /await readDevToolsPort\(portFile\)/, f)
-    assert.ok(!/readFileSync\(portFile/.test(src), `${f} 不能再直接讀 portFile`)
+test('#1954 開瀏覽器的腳本都經 launchBrowser 取得偵錯連線，而 launchBrowser 用 readDevToolsPort（兄弟副本不留直接讀檔）', () => {
+  const read = f => fs.readFileSync(new URL(`../scripts/${f}`, import.meta.url), 'utf8')
+  const lib = read('cdp-lib.mjs')
+  assert.ok(lib.includes('DevToolsActivePort'), '前提：cdp-lib 的 launchBrowser 會開瀏覽器讀偵錯連線檔')
+  assert.match(lib, /await readDevToolsPort\(portFile\)/)
+  assert.ok(!/readFileSync\(portFile/.test(lib), 'cdp-lib 不能直接讀 portFile')
+  for (const f of ['smoke-ui.mjs', 'ui-shots.mjs', 'hit-targets.mjs', 'settings-effects.mjs']) {
+    const src = read(f)
+    assert.match(src, /launchBrowser\(/, `${f} 要經 launchBrowser 開瀏覽器`)
+    assert.ok(!src.includes('DevToolsActivePort') && !/readFileSync\(portFile/.test(src), `${f} 不能自己處理偵錯連線檔`)
   }
 })

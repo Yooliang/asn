@@ -442,8 +442,8 @@ test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，8
   assert.ok(src.includes('.click()') === false, '不用 element.click()，都走真的輸入')
   assert.equal(tableFor(sc[0]).relay_list.members.length, 8)
   const runner = fs.readFileSync(new URL('../scripts/smoke-ui.mjs', import.meta.url), 'utf8')
-  assert.match(runner, /Runtime\.addBinding', \{ name: '__smokeInput' \}/)
-  assert.match(fs.readFileSync(new URL('../scripts/smoke-input.mjs', import.meta.url), 'utf8'), /Input\.dispatchMouseEvent/)   // 真的輸入搬到 smoke-input.mjs（smoke-ui、ui-shots 共用）
+  const input = fs.readFileSync(new URL('../scripts/smoke-input.mjs', import.meta.url), 'utf8')   // 真的輸入與綁定搬到 smoke-input.mjs（smoke-ui、ui-shots 共用）
+  assert.match(runner, /await enableSmokePage\(S\)/); assert.match(input, /Runtime\.addBinding', \{ name: '__smokeInput' \}/); assert.match(input, /Input\.dispatchMouseEvent/)
 })
 
 test('額度選單（#1512 A）：冒煙用的手機文字和按鈕字，跟電腦端 claude_screen.rs 送出的固定字一致', async () => {

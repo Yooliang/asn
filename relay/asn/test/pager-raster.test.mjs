@@ -52,6 +52,6 @@ test('冒煙截圖前等滑頁停下來：沒有 pager 直接過；動畫跑完�
   assert.equal(stuck.ok, false)
   assert.match(stuck.why, /截圖前滑頁一直沒停下來：transform/)
   const ui = fs.readFileSync(new URL('../scripts/smoke-ui.mjs', import.meta.url), 'utf8')
-  assert.match(ui, /expression: pagerSettleSource\(\), awaitPromise: true[\s\S]{0,400}Page\.captureScreenshot/, '在截圖之前')
+  assert.match(ui, /evalValue\(S, pagerSettleSource\(\), true\)[\s\S]{0,400}Page\.captureScreenshot/, '在截圖之前')
   assert.match(ui, /if \(settleWhy\) problems\.push\(`截圖前：\$\{settleWhy\}`\)/, '沒停下來算失敗')
 })
