@@ -357,14 +357,18 @@ impl PartnerOps {
         crate::launch::live_process::session_holders(os, &os.processes(), &console::read_sessions(&self.dirs.sessions), &t.session_id, Some(t.pid))
     }
 
-    /// 轉交前的守門：還有別的視窗在用同一段對話就回不能交接的說明
-    pub(super) fn other_window_blocks(&self, t: &switch::Target) -> Option<String> {
+    /// 這段對話除了目標視窗之外還有別的活視窗時，回那個視窗名字的片語「（名字）」（問不出名字就是空字串）；沒有別的視窗回 None
+    pub(super) fn other_window_label(&self, t: &switch::Target) -> Option<String> {
         let others = self.other_holders(t);
         if others.is_empty() {
             return None;
         }
-        let which = crate::launch::live_process::holder_name(&others).map(|n| format!("（{n}）")).unwrap_or_default();
-        Some(format!("這段對話還有另一個視窗{which}開著，請先關掉再交接"))
+        Some(crate::launch::live_process::holder_name(&others).map(|n| format!("（{n}）")).unwrap_or_default())
+    }
+
+    /// 轉交前的守門：還有別的視窗在用同一段對話就回不能交接的說明
+    pub(super) fn other_window_blocks(&self, t: &switch::Target) -> Option<String> {
+        self.other_window_label(t).map(|which| format!("這段對話還有另一個視窗{which}開著，請先關掉再交接"))
     }
 
     /// 剛結束的視窗留下的 sessions/<pid>.json 清掉：強制結束的 claude 來不及自己刪，檔案會一直留著，

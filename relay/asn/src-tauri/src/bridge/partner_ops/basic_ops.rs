@@ -162,12 +162,7 @@ impl PartnerOps {
 
     /// 關掉目標之後，這段對話如果還有別的視窗開著就不能說「原視窗已關閉」（以為關乾淨了）：回明說的那一句；沒有就是 None
     pub(super) fn still_open_note(&self, t: &switch::Target) -> Option<String> {
-        let others = self.other_holders(t);
-        if others.is_empty() {
-            return None;
-        }
-        let which = crate::launch::live_process::holder_name(&others).map(|n| format!("（{n}）")).unwrap_or_default();
-        Some(format!("這個視窗已結束，但這段對話還有另一個視窗{which}開著"))
+        self.other_window_label(t).map(|which| format!("這個視窗已結束，但這段對話還有另一個視窗{which}開著"))
     }
 
     pub(super) fn rename(&self, op: &Op, t: switch::Target) -> OpResult {
