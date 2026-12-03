@@ -1,7 +1,12 @@
 // 安卓「自行安裝版」發版（release-android.mjs）用到的純邏輯：APK 檔名、網址、android.json、versionCode。不碰檔案系統、不碰金鑰。
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { UPDATE_BASE, changelogFirstSection } from './release-lib.mjs'
 
 export const ANDROID_JSON = 'android.json'
+
+// 開子行程的函式（release-android.mjs、release-play.mjs 共用；這裡只產生函式、不動作）：結束碼不是 0 就呼叫 fail。root、env、fail 由各腳本傳（env 內容與 fail 訊息兩邊不同）
+export const makeRun = ({ root, env, fail }) => (cmd, args) => { const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, shell: false }); if (r.status !== 0) fail(`${path.basename(cmd)} 失敗（結束碼 ${r.status}）`) }
 
 /** google-services.json 相對於 relay/asn 的位置（建置機才有，不進 repo） */
 export const GOOGLE_SERVICES_REL = 'src-tauri/gen/android/app/google-services.json'

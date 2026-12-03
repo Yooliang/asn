@@ -10,11 +10,10 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
 import { playVersionCode, suffixFromArgs } from './play-version.mjs'
-import { GOOGLE_SERVICES_REL, pushConfigWarning, requireUploadKey, uploadKeyProblem } from './release-android-lib.mjs'
+import { GOOGLE_SERVICES_REL, makeRun, pushConfigWarning, requireUploadKey, uploadKeyProblem } from './release-android-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fail = m => { console.error(`建置中止：${m}`); process.exit(1) }
@@ -38,7 +37,7 @@ delete env.ORG_GRADLE_PROJECT_asnDist   // Play 版：外殼不帶安裝權限�
 if (!env.NDK_HOME && fs.existsSync(ndkDir)) env.NDK_HOME = path.join(ndkDir, fs.readdirSync(ndkDir).sort().at(-1))
 const ext = process.platform === 'win32' ? '.exe' : ''
 const jdk = tool => path.join(process.env.JAVA_HOME, 'bin', `${tool}${ext}`)
-const run = (cmd, args) => { const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, shell: false }); if (r.status !== 0) fail(`${path.basename(cmd)} 失敗（結束碼 ${r.status}）`) }
+const run = makeRun({ root, env, fail })
 
 // ---- 上傳金鑰：沒有就產生（密碼隨機，只寫進檔案，經 :file 交給 keytool／jarsigner，不出現在命令列） ----
 const keyDir = process.env.ASN_PLAY_KEY_DIR || path.join(os.homedir(), '.asn', 'play')
