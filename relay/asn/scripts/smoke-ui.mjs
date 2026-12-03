@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { argText, connect, installCleanup, sleep } from './cdp-lib.mjs'
 import { readDevToolsPort } from './devtools-port.mjs'
 import { makeSmokeFiles, realInput } from './smoke-input.mjs'
 import { mpaneWidenProbeSource, motionMedia, findBrowser, injectSource, mountCheckSource, makeStableTracker, pagerSettleSource, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, pathOf, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
@@ -41,48 +42,12 @@ const server = http.createServer((req, res) => {
 
 let child = null
 let profile = ''
-const killTree = pid => {
-  if (!pid) return
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-  else { try { process.kill(pid, 'SIGKILL') } catch { /* 已結束 */ } }
-}
-let cleaned = false
-const cleanup = () => {
-  if (cleaned) return
-  cleaned = true
-  killTree(child?.pid)
-  try { server.close() } catch { /* 已關 */ }
-  if (profile) { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* 暫存而已 */ } }
-  try { fs.rmSync(SMOKE_FILES, { recursive: true, force: true }) } catch { /* 還沒建或已刪：暫存而已 */ }
-}
-process.on('exit', cleanup)
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130) })
-
-const sleep = ms => new Promise(r => setTimeout(r, ms))
-
-// ---- 最小的 DevTools 連線 ----
-const connect = url => new Promise((resolve, reject) => {
-  const ws = new WebSocket(url)
-  let seq = 0
-  const pending = new Map(), handlers = new Set()
-  ws.onmessage = m => {
-    const d = JSON.parse(m.data)
-    if (d.id && pending.has(d.id)) { const p = pending.get(d.id); pending.delete(d.id); d.error ? p.reject(new Error(d.error.message)) : p.resolve(d.result) } else for (const h of handlers) h(d)
-  }
-  ws.onerror = () => reject(new Error('連不上瀏覽器的偵錯連線'))
-  ws.onopen = () => resolve({
-    send: (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) }),
-    on: h => handlers.add(h),
-    close: () => { try { ws.close() } catch { /* 已關 */ } },
-  })
-})
+const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers: [server], files: () => [SMOKE_FILES] })
 
 // 選檔用的測試檔（#1497）：兩張正常的 1×1 PNG、一張壞掉的（內容不是圖）
 const SMOKE_FILES = makeSmokeFiles('asn-smoke-files-')
 // 等「選檔對話框打開」的回呼（choose 用；偵錯協定的 Page.fileChooserOpened 依序交給它們）
 const chooserWaiters = []
-
-const argText = a => a.value !== undefined ? (typeof a.value === 'string' ? a.value : JSON.stringify(a.value)) : (a.description ?? a.type)
 
 async function runScenario(cdp, sc, base) {
   const errors = []
