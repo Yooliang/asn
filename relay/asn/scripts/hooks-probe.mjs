@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { parseFileFlags } from './cli-flags.mjs'
 import { isMainScript } from './root.mjs'
 
 export const PROBE_EMAIL = 'probe@example.com'
@@ -34,11 +35,9 @@ export async function probe(exe, expect, runShot) {
 }
 
 export function parseArgs(argv) {
-  const o = {}
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--release' || argv[i] === '--hooks') { o[argv[i].slice(2)] = argv[++i]; if (!o[argv[i - 1].slice(2)]) return { error: `${argv[i - 1]} 後面要接檔案` } }
-    else return { error: `不認得的參數：${argv[i]}` }
-  }
+  const parsed = parseFileFlags(argv, ['--release', '--hooks'])
+  if (parsed.error) return parsed
+  const o = Object.fromEntries(parsed.pairs.map(([a, file]) => [a.slice(2), file]))
   if (!o.release || !o.hooks) return { error: '一定要同時給 --release 與 --hooks，只驗一邊會假綠' }
   return o
 }

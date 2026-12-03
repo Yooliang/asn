@@ -5,9 +5,9 @@
 // 輸出（--out，預設暫存資料夾）：report.md；base/、new/（每情境的 .png 與 .txt 結構快照）；diff/（有差異的情境：差異圖、並排圖、結構差異 .diff）。
 // 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { closeTarget, emulateReproducible, evalValue, listenLocal, makeBrowserSession, makeStaticServer, openTarget, sleep } from './cdp-lib.mjs'
+import { closeTarget, emulateReproducible, evalValue, makeBrowserSession, openTarget, sleep } from './cdp-lib.mjs'
+import { outDirOf } from './cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from './smoke-lib.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, scenarioSource, widenProbe } from './scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
@@ -28,7 +28,7 @@ if (opts.list) {
   process.exit(0)
 }
 
-const out = path.resolve(opts.out || path.join(os.tmpdir(), 'asn-ui-shots'))
+const out = outDirOf(opts.out, 'asn-ui-shots')
 const baseUi = path.resolve(opts.base), newUi = path.resolve(opts.new)
 const writeReport = md => { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'report.md'), md) }
 const baseMeta = { base: baseUi, new: newUi }
@@ -47,12 +47,9 @@ for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
 }
 for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursive: true, force: true })
 
-// ---- 靜態伺服器（每份 ui 一台）----
-const servers = [makeStaticServer(baseUi), makeStaticServer(newUi)]
-
+// ---- 靜態伺服器（每份 ui 一台，依序是基準、新版）----
 const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
-const session = makeBrowserSession({ servers, files: () => [SMOKE_FILES] })
-const cleanup = session.cleanup
+const session = makeBrowserSession({ dirs: [baseUi, newUi], files: () => [SMOKE_FILES] })
 
 // 假後台表固定時間、每個情境只組一次，基準與新版用同一份：見 scenario-page.mjs 的 tableAt
 
@@ -99,12 +96,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
 const rows = []
 const t0 = Date.now()
 let cjk = null
-try {
-  const bases = await Promise.all(servers.map(listenLocal))
-  const cdp = await session.start({
-    browserPath, tmpPrefix: 'asn-shots-', fatal, launch: { fixedScale: true, detailed: true },
-    onLaunch: child => console.log(`畫面截圖比對：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個；輸出 ${out}`),
-  })
+async function shootAll(cdp, bases) {
   const save = (side, name, r) => {
     fs.mkdirSync(path.join(out, side), { recursive: true })
     if (r.png) fs.writeFileSync(path.join(out, side, `${name}.png`), r.png)
@@ -150,13 +142,16 @@ try {
   }
   await Promise.all(Array.from({ length: Math.min(opts.jobs, scenarios.length) }, work))
   rows.push(...rowAt)
-  cdp.close()
-} catch (e) {
-  console.error(`畫面截圖比對出錯：${e.message}`)
-  rows.push({ name: '(整體)', page: '', width: 0, skin: '', error: e.message })
-} finally {
-  cleanup()
 }
+await session.run({
+  browserPath, tmpPrefix: 'asn-shots-', fatal, launch: { fixedScale: true, detailed: true },
+  onLaunch: child => console.log(`畫面截圖比對：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個；輸出 ${out}`),
+  body: shootAll,
+  onError: e => {
+    console.error(`畫面截圖比對出錯：${e.message}`)
+    rows.push({ name: '(整體)', page: '', width: 0, skin: '', error: e.message })
+  },
+})
 
 const seconds = Math.round((Date.now() - t0) / 1000)
 const cov = coverage(scenarios)

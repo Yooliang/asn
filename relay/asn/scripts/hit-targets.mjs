@@ -7,10 +7,9 @@
 //   --timeout 毫秒、--browser 路徑
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1；瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { closeTarget, evalValue, listenLocal, makeBrowserSession, makeStaticServer, sleep } from './cdp-lib.mjs'
-import { eachFlag, takeDriverFlag } from './cli-flags.mjs'
+import { closeTarget, evalValue, makeBrowserSession, sleep } from './cdp-lib.mjs'
+import { eachFlag, outDirOf, takeDriverFlag } from './cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeSource } from './smoke-lib.mjs'
 import { openReproduciblePage, pagerSettleResult } from './scenario-page.mjs'
 import { freezeSource } from './ui-shots-lib.mjs'
@@ -36,9 +35,7 @@ let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { fatal(e.message) }
 if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) fatal('ui/vendor 不存在，先執行 node scripts/prep.mjs')
 
-const server = makeStaticServer(ui)
-const session = makeBrowserSession({ servers: [server] })
-const cleanup = session.cleanup
+const session = makeBrowserSession({ dirs: [ui] })
 
 // 跑一個情境（流程同 ui-shots：開頁→假 Tauri→等掛上→設定頁探測打開該類→等滑頁停→凍住畫面）再量
 async function measure(cdp, sc, base) {
@@ -57,13 +54,11 @@ async function measure(cdp, sc, base) {
   } finally { await closeTarget(cdp, targetId) }
 }
 
-const out = path.resolve(opts.out || path.join(os.tmpdir(), 'asn-hit-targets'))
+const out = outDirOf(opts.out, 'asn-hit-targets')
 const violations = [], measured = [], failed = []
 let targets = 0
 const t0 = Date.now()
-try {
-  const base = await listenLocal(server)
-  const cdp = await session.start({ browserPath, tmpPrefix: 'asn-hit-', fatal, launch: { fixedScale: true } })
+async function measureAll(cdp, [base]) {
   console.log(`觸控目標量測：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
   for (const sc of scenarios) {
     let r
@@ -72,8 +67,8 @@ try {
     measured.push(sc.name); targets += r.total; violations.push(...r.violations)
     console.log(`✓ ${sc.name} 可點元素 ${r.total} 個、小於 44px 的 ${r.violations.length} 個`)
   }
-  cdp.close()
-} catch (e) { failed.push(`整體：${e.message}`) } finally { cleanup() }
+}
+await session.run({ browserPath, tmpPrefix: 'asn-hit-', fatal, launch: { fixedScale: true }, body: measureAll, onError: e => failed.push(`整體：${e.message}`) })
 
 const sorted = sortViolations(violations)
 fs.mkdirSync(out, { recursive: true })

@@ -7,10 +7,9 @@
 //   --timeout 毫秒、--browser 路徑
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1；瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { closeTarget, evalValue, listenLocal, makeBrowserSession, makeStaticServer, sleep } from './cdp-lib.mjs'
-import { eachFlag, takeDriverFlag } from './cli-flags.mjs'
+import { closeTarget, evalValue, makeBrowserSession, sleep } from './cdp-lib.mjs'
+import { eachFlag, outDirOf, takeDriverFlag } from './cli-flags.mjs'
 import { SMOKE_NOW, SCENARIOS, findBrowser, probeSource } from './smoke-lib.mjs'
 import { openReproduciblePage, pagerSettleResult, scenarioMobile, tableAt } from './scenario-page.mjs'
 import { GOLDEN_VERSION, SETTLE_AFTER_MS, buildEntry, compareEffects, describeChange, entryId, findSecrets, fxHelperSource, markPlatformOnly, recorderSource, sortEntries, stripDefaultWrites } from './settings-effects-lib.mjs'
@@ -38,9 +37,7 @@ const phoneCats = all.filter(s => platformOf(s) === 'phone').map(catOf)
 let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { console.log(`設定效果紀錄已略過（工具沒有跑，不是「沒有差異」）：${e.message}`); console.log(`::warning::設定效果紀錄沒有跑：${e.message}`); process.exit(3) }
 
-const server = makeStaticServer(ui)
-const session = makeBrowserSession({ servers: [server] })
-const cleanup = session.cleanup
+const session = makeBrowserSession({ dirs: [ui] })
 
 const SAVE_LABEL = /^(儲存|套用|送出|確認|核准|建立)/
 const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.m .m-fourth' : '#app.win .panel-pane')
@@ -92,18 +89,16 @@ async function recordScenario(cdp, sc, base) {
   return entries
 }
 
-const out = path.resolve(opts.out || path.join(os.tmpdir(), 'asn-settings-effects'))
+const out = outDirOf(opts.out, 'asn-settings-effects')
 const entries = [], failed = []
 const t0 = Date.now()
-try {
-  const base = await listenLocal(server)
-  const cdp = await session.start({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true } })
+async function recordAll(cdp, [base]) {
   console.log(`設定效果紀錄：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
   for (const sc of scenarios) {
     try { const es = await recordScenario(cdp, sc, base); entries.push(...es); console.log(`✓ ${sc.name} 控制項 ${es.length} 個`) } catch (e) { failed.push(`${sc.name}：${e.message}`); console.log(`✗ ${sc.name} ${e.message}`) }
   }
-  cdp.close()
-} catch (e) { failed.push(`整體：${e.message}`) } finally { cleanup() }
+}
+await session.run({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true }, body: recordAll, onError: e => failed.push(`整體：${e.message}`) })
 
 const latest = {
   version: GOLDEN_VERSION,

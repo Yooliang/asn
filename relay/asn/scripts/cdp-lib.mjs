@@ -85,10 +85,13 @@ export const installCleanup = ({ pid, profile, servers = [], files = () => [] })
 }
 
 // 一次「伺服器＋瀏覽器」的生命週期（smoke-ui、ui-shots、hit-targets、settings-effects 共用）。
-// cleanup 只關自己記下 PID 的那一棵瀏覽器、自己建的暫存資料夾與伺服器；
-// start 起瀏覽器並接上偵錯連線、回傳 cdp。tmpPrefix＝暫存資料夾名稱開頭；launch＝launchBrowser 的其餘選項；
-// onLaunch(child)＝瀏覽器行程起來、還沒等到偵錯連線時叫一次（要印 PID 的腳本用）；pid()＝目前那棵瀏覽器的 PID
-export const makeBrowserSession = ({ servers, files = () => [] }) => {
+// dirs＝要各開一台靜態伺服器的 ui 資料夾（每份一台，依序對應 body 收到的網址）；files＝要在收尾時一併刪掉的暫存檔。
+// run 做完整的主流程：伺服器開在隨機埠 → 起瀏覽器並接上偵錯連線 → body(cdp, 各伺服器網址) → 關連線；
+// 中間任何一步丟錯都交給 onError(e)；不論成敗，最後都只關自己記下 PID 的那一棵瀏覽器、自己建的暫存資料夾與伺服器。
+// tmpPrefix＝暫存資料夾名稱開頭；launch＝launchBrowser 的其餘選項；
+// onLaunch(child, 各伺服器網址)＝瀏覽器行程起來、還沒等到偵錯連線時叫一次（要印 PID 的腳本用）；pid()＝目前那棵瀏覽器的 PID
+export const makeBrowserSession = ({ dirs, files = () => [] }) => {
+  const servers = dirs.map(makeStaticServer)
   let child = null, profile = ''
   const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers, files })
   const start = async ({ browserPath, tmpPrefix, fatal, launch = {}, onLaunch }) => {
@@ -99,7 +102,15 @@ export const makeBrowserSession = ({ servers, files = () => [] }) => {
     const { port, wsPath } = await browser.ready
     return connect(`ws://127.0.0.1:${port}${wsPath}`)
   }
-  return { cleanup, start, pid: () => child?.pid }
+  const run = async ({ body, onError, onLaunch, ...startOpts }) => {
+    try {
+      const bases = await Promise.all(servers.map(listenLocal))
+      const cdp = await start({ ...startOpts, onLaunch: onLaunch && (proc => onLaunch(proc, bases)) })
+      await body(cdp, bases)
+      cdp.close()
+    } catch (e) { onError(e) } finally { cleanup() }
+  }
+  return { run, pid: () => child?.pid }
 }
 
 // ---- 最小的 DevTools 連線（on 回傳取消訂閱的函式）----

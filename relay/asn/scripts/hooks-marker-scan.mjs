@@ -3,6 +3,7 @@
 // 發版 CI 對正式 exe 要求「掃不到」、對 hooks 版 exe 要求「掃得到」：兩邊都驗，才不會因為標記被優化掉或編碼改了而假綠。
 // 用法：node scripts/hooks-marker-scan.mjs --absent <正式 exe> --present <hooks 版 exe>（可重複給）
 import fs from 'node:fs'
+import { parseFileFlags } from './cli-flags.mjs'
 import { isMainScript } from './root.mjs'
 
 /** 標記字串。只准出現在這支腳本與測試；Rust 那邊只有 feature 開時才編進去（所以這個字面值不准寫進任何會編進 exe 的檔案） */
@@ -27,15 +28,9 @@ export function checkMarker(file, expect, readFile = f => fs.readFileSync(f)) {
 
 /** 解析命令列：回 { checks: [{ file, expect }] } 或 { error } */
 export function parseArgs(argv) {
-  const checks = []
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (a === '--absent' || a === '--present') {
-      const file = argv[++i]
-      if (!file) return { error: `${a} 後面要接檔案` }
-      checks.push({ file, expect: a.slice(2) })
-    } else return { error: `不認得的參數：${a}` }
-  }
+  const parsed = parseFileFlags(argv, ['--absent', '--present'])
+  if (parsed.error) return parsed
+  const checks = parsed.pairs.map(([a, file]) => ({ file, expect: a.slice(2) }))
   if (!checks.some(c => c.expect === 'absent') || !checks.some(c => c.expect === 'present')) return { error: '一定要同時給 --absent（正式 exe）與 --present（hooks 版 exe），只驗一邊會假綠' }
   return { checks }
 }

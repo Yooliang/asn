@@ -6,20 +6,14 @@
 import { hooksExePath, releaseExePath } from './build-hooks-exe.mjs'
 import { main as scan } from './hooks-marker-scan.mjs'
 import { main as probe } from './hooks-probe.mjs'
+import { parseFileFlags } from './cli-flags.mjs'
 import { isMainScript } from './root.mjs'
 
 /** 解析：回 { release, hooks } 或 { error } */
 export function parseArgs(argv, release = releaseExePath(), hooks = hooksExePath()) {
-  const o = { release, hooks }
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--release' || argv[i] === '--hooks') {
-      const v = argv[i + 1]
-      if (!v) return { error: `${argv[i]} 後面要接檔案` }
-      o[argv[i].slice(2)] = v
-      i++
-    } else return { error: `不認得的參數：${argv[i]}` }
-  }
-  return o
+  const parsed = parseFileFlags(argv, ['--release', '--hooks'])
+  if (parsed.error) return parsed
+  return { release, hooks, ...Object.fromEntries(parsed.pairs.map(([a, file]) => [a.slice(2), file])) }
 }
 
 export async function main(argv = process.argv.slice(2)) {

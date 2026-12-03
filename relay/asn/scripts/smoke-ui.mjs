@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { closeTarget, evalValue, listenLocal, makeBrowserSession, makeStaticServer, openTarget, sleep } from './cdp-lib.mjs'
+import { closeTarget, evalValue, makeBrowserSession, openTarget, sleep } from './cdp-lib.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, widenProbe } from './scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
 import { motionMedia, findBrowser, injectSource, makeStableTracker, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
@@ -26,10 +26,7 @@ if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) {
   if (r.status !== 0) fatal('ui/vendor 產生失敗（多半是還沒 npm install）')
 }
 
-const server = makeStaticServer(ui)
-
-const session = makeBrowserSession({ servers: [server], files: () => [SMOKE_FILES] })
-const cleanup = session.cleanup
+const session = makeBrowserSession({ dirs: [ui], files: () => [SMOKE_FILES] })
 
 // 選檔用的測試檔（#1497）：兩張正常的 1×1 PNG、一張壞掉的（內容不是圖）
 const SMOKE_FILES = makeSmokeFiles('asn-smoke-files-')
@@ -97,12 +94,7 @@ async function runScenario(cdp, sc, base) {
 
 let failed = 0
 const ran = []   // 這一片實際跑過的情境名（含失敗的），結束時寫進清單
-try {
-  const base = await listenLocal(server)
-  const cdp = await session.start({
-    browserPath, tmpPrefix: 'asn-smoke-', fatal, launch: { detailed: true, exitNote: '無頭模式啟動失敗；' },
-    onLaunch: child => console.log(`冒煙測試：瀏覽器 ${browserPath}（PID ${child.pid}），伺服器 ${base}`),
-  })
+async function runAll(cdp, [base]) {
   for (const sc of scenarios) {
     const t0 = Date.now()
     let r
@@ -117,13 +109,13 @@ try {
     if (r.shot) console.log(`    截圖：${r.shot}`)
     if (opts.verbose && r.missing.length) console.log(`    被拒絕的未註冊指令：${[...new Set(r.missing)].join('、')}`)
   }
-  cdp.close()
-} catch (e) {
-  console.error(`冒煙測試出錯：${e.message}`)
-  failed = failed || 1
-} finally {
-  cleanup()
 }
+await session.run({
+  browserPath, tmpPrefix: 'asn-smoke-', fatal, launch: { detailed: true, exitNote: '無頭模式啟動失敗；' },
+  onLaunch: (child, [base]) => console.log(`冒煙測試：瀏覽器 ${browserPath}（PID ${child.pid}），伺服器 ${base}`),
+  body: runAll,
+  onError: e => { console.error(`冒煙測試出錯：${e.message}`); failed = failed || 1 },
+})
 // 清單：片號、總片數、全部情境數、本片實際跑的情境名。沒有走到這裡（程序被砍、崩潰）就不會有檔，彙總守門會把那一片算成沒回報
 if (opts.manifest) {
   try {

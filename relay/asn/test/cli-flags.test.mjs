@@ -1,7 +1,9 @@
 // scripts/cli-flags.mjs：命令列旗標的共同讀法（#2479 清債）。鎖「--名稱=值」與「--名稱 值」兩種寫法、不認得的旗標原字串交給呼叫端。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { eachFlag, takeDriverFlag } from '../scripts/cli-flags.mjs'
+import os from 'node:os'
+import path from 'node:path'
+import { eachFlag, outDirOf, parseFileFlags, takeDriverFlag } from '../scripts/cli-flags.mjs'
 
 const collect = argv => {
   const seen = []
@@ -27,4 +29,20 @@ test('takeDriverFlag：--only 逗號分隔可重複、--out、--timeout、--brow
   eachFlag(['--only', 'a,b', '--only=c,,d', '--out=/tmp/o', '--timeout', '2000', '--browser', 'chrome'], (a, val) => assert.equal(takeDriverFlag(opts, a, val), true))
   assert.deepEqual(opts, { only: ['a', 'b', 'c', 'd'], out: '/tmp/o', timeoutMs: 2000, browser: 'chrome' })
   eachFlag(['--other'], (a, val) => assert.equal(takeDriverFlag(opts, a, val), false))
+})
+
+test('outDirOf：沒給就放系統暫存資料夾底下的指定名稱，有給就轉成絕對路徑', () => {
+  assert.equal(outDirOf('', 'asn-x'), path.join(os.tmpdir(), 'asn-x'))
+  assert.equal(outDirOf(undefined, 'asn-x'), path.join(os.tmpdir(), 'asn-x'))
+  assert.equal(outDirOf('rel/out', 'asn-x'), path.resolve('rel/out'))
+})
+
+test('parseFileFlags：旗標接檔案成對收；不認得的旗標、缺檔案各給固定訊息，先遇到哪個報哪個', () => {
+  assert.deepEqual(parseFileFlags([], ['--a']), { pairs: [] })
+  assert.deepEqual(parseFileFlags(['--a', 'x', '--b', 'y', '--a', 'z'], ['--a', '--b']), { pairs: [['--a', 'x'], ['--b', 'y'], ['--a', 'z']] })
+  assert.deepEqual(parseFileFlags(['--c', 'x'], ['--a', '--b']), { error: '不認得的參數：--c' })
+  assert.deepEqual(parseFileFlags(['--a'], ['--a']), { error: '--a 後面要接檔案' })
+  assert.deepEqual(parseFileFlags(['--a', ''], ['--a']), { error: '--a 後面要接檔案' })
+  assert.deepEqual(parseFileFlags(['--a', 'x', '--zz', '--a'], ['--a']), { error: '不認得的參數：--zz' })
+  assert.deepEqual(parseFileFlags(['x'], ['--a']), { error: '不認得的參數：x' })
 })

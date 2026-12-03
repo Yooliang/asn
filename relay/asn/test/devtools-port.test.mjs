@@ -65,10 +65,11 @@ test('#1954 開瀏覽器的腳本都經 launchBrowser 取得偵錯連線，而 l
   assert.match(lib, /await readDevToolsPort\(portFile\)/)
   assert.ok(!/readFileSync\(portFile/.test(lib), 'cdp-lib 不能直接讀 portFile')
   assert.match(lib, /launchBrowser\(\{ browserPath, profile, fatal, \.\.\.launch \}\)/, 'cdp-lib 的 makeBrowserSession.start 要經 launchBrowser 開瀏覽器')
+  assert.match(lib, /const cdp = await start\(\{ \.\.\.startOpts,/, 'cdp-lib 的 makeBrowserSession.run 要經 start 取得偵錯連線')
   for (const f of ['smoke-ui.mjs', 'ui-shots.mjs', 'hit-targets.mjs', 'settings-effects.mjs']) {
     const src = read(f)
     assert.match(src, /makeBrowserSession\(/, `${f} 要經 makeBrowserSession（它再經 launchBrowser）開瀏覽器`)
-    assert.match(src, /session\.start\(/, `${f} 要用 session.start 取得偵錯連線`)
+    assert.match(src, /session\.run\(/, `${f} 要用 session.run 取得偵錯連線（run 內部呼叫 start）`)
     assert.ok(!/launchBrowser\(|spawn\(/.test(src), `${f} 不能自己開瀏覽器行程`)
     assert.ok(!src.includes('DevToolsActivePort') && !/readFileSync\(portFile/.test(src), `${f} 不能自己處理偵錯連線檔`)
   }
