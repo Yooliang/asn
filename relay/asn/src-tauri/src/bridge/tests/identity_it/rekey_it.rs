@@ -15,7 +15,7 @@ const WINDOW_TABLES: [&str; 24] = [
     "notice_windows", "known", "just_closed", "pending", "told_withheld", "told_name_rule", "told_rename", "told_relabel", "told_clip", "told_dropped",
 ];
 /// ASN 自己的視窗：只有自己的代號與目錄裡的列
-const ASN_TABLES: [&str; 2] = ["asn", "directory"];
+const OWN_TABLES: [&str; 2] = ["asn", "directory"];
 
 fn pid(code: &str) -> PartnerId {
     code.parse().unwrap()
@@ -40,12 +40,12 @@ async fn 後台說併掉了_記在代號上的每一張表都搬到新號_舊號
     let (mut core, w, a) = ready(&rig).await;
     core.test_seed_tables(&w, T0);
     assert_eq!(core.test_tables_with(&w), WINDOW_TABLES, "前提：每一張表都有這一位");
-    assert_eq!(core.test_tables_with(&a), ASN_TABLES, "前提：ASN 自己的代號與目錄的列");
+    assert_eq!(core.test_tables_with(&a), OWN_TABLES, "前提：ASN 自己的代號與目錄的列");
     let (nw, na) = (pid(NEW), pid(NEW2));
     core.test_apply_answer(replaced(&[(&w, &nw), (&a, &na)]), T0 + 1);
     assert_eq!(core.test_tables_with(&nw), WINDOW_TABLES, "新號每一張表都要有");
     assert_eq!(core.test_tables_with(&w), Vec::<&str>::new(), "舊號每一張表都不能留");
-    assert_eq!(core.test_tables_with(&na), ASN_TABLES, "ASN 自己的代號跟著換");
+    assert_eq!(core.test_tables_with(&na), OWN_TABLES, "ASN 自己的代號跟著換");
     assert_eq!(core.test_tables_with(&a), Vec::<&str>::new());
     assert_eq!(core.test_asn_id(), Some(na));
     assert_eq!(id_of(&core).as_deref(), Some(NEW), "名單上的視窗換成新號");
@@ -61,7 +61,7 @@ async fn 後台不收_換一個新代號_每一張表也都搬過去() {
     assert!(fresh_w != w && fresh_a != a, "前提：兩個都換了新號");
     assert_eq!(core.test_tables_with(&fresh_w), WINDOW_TABLES, "新號每一張表都要有");
     assert_eq!(core.test_tables_with(&w), Vec::<&str>::new(), "舊號每一張表都不能留");
-    assert_eq!(core.test_tables_with(&fresh_a), ASN_TABLES);
+    assert_eq!(core.test_tables_with(&fresh_a), OWN_TABLES);
     assert_eq!(core.test_tables_with(&a), Vec::<&str>::new());
 }
 
