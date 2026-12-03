@@ -2,6 +2,7 @@
 // 對一位在線的夥伴按「關閉視窗」→ 確認：對話框要立刻收起、進度顯示在畫面上（電腦＝功能列下方的提示列、手機＝對話頁頂端），
 // 進行中沒有任何擋畫面的框、也沒有只有一顆「先關掉」的按鈕；成功顯示結果；失敗用白話說明，不放按鈕（#1907，留著直到下一個操作蓋掉）。
 // 後台假資料：partner_op 回一個 id；partner_ops 依情境一直 pending（進行中）、回 ok（成功）、回 failed（失敗）。
+import { opPartnerTables } from '../smoke-op-tables.mjs'
 
 export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   try {
@@ -94,12 +95,6 @@ export default {
   table: scenario => {
     const want = scenario.state?.opProgress
     if (!want) return undefined
-    const row = STATUS[want]
-    return {
-      relay_launchers: { machines: [{ node: 'P', online: true, launcher: { profiles: [{ id: 'claude' }], cwd_allow: [] } }] },
-      android_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [{ id: 'claude' }], cwd_allow: [] } }] },
-      relay_partner_op: { id: 'op-1' }, android_partner_op: { id: 'op-1' },
-      relay_partner_ops: { ops: [row] }, android_partner_ops: { ops: [row] },
-    }
+    return opPartnerTables(STATUS[want])
   },
 }

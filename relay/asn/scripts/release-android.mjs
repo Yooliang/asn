@@ -8,14 +8,13 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
-import { ANDROID_JSON, GOOGLE_SERVICES_REL, androidApkName, androidNotes, buildAndroidJson, parseAndroidArgs, pushConfigWarning } from './release-android-lib.mjs'
+import { ANDROID_JSON, GOOGLE_SERVICES_REL, androidApkName, androidNotes, buildAndroidJson, makeRun, parseAndroidArgs, pushConfigWarning } from './release-android-lib.mjs'
+import { fail } from './release-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const siteUpdate = path.join(root, '..', '..', 'site', 'public', 'update')
-const fail = m => { console.error(`發版中止：${m}`); process.exit(1) }
 let opts
 const { skip: skipSmoke, rest: androidArgv } = splitSkipFlag(process.argv.slice(2))
 try { opts = parseAndroidArgs(androidArgv) } catch (e) { fail(e.message) }
@@ -32,7 +31,7 @@ const ndkDir = path.join(sdk, 'ndk')
 // ASN_SHIPPING_BUILD=1：build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗（#2163 PR-3b）
 const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk, ORG_GRADLE_PROJECT_asnDist: 'sideload', ASN_SHIPPING_BUILD: '1' }
 if (!env.NDK_HOME && fs.existsSync(ndkDir)) env.NDK_HOME = path.join(ndkDir, fs.readdirSync(ndkDir).sort().at(-1))
-const run = (cmd, args) => { const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, shell: false }); if (r.status !== 0) fail(`${path.basename(cmd)} 失敗（結束碼 ${r.status}）`) }
+const run = makeRun({ root, env, fail })
 const node = process.execPath
 
 if (!smokeGate({ root, skip: skipSmoke }).ok) fail('啟動冒煙測試沒過（用 npm run smoke:ui 重現；確定要略過可加 --skip-smoke）')

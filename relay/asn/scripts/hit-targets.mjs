@@ -10,8 +10,9 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { connect, evalValue, installCleanup, makeMountCheck, makeTableAt, sleep } from './cdp-lib.mjs'
 import { readDevToolsPort } from './devtools-port.mjs'
 import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, pagerSettleSource, pathOf, probeSource, tableFor } from './smoke-lib.mjs'
 import { clockSource, freezeSource } from './ui-shots-lib.mjs'
@@ -55,44 +56,11 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': `${MIME[path.extname(f)] ?? 'application/octet-stream'}; charset=utf-8` })
   res.end(fs.readFileSync(f))
 })
-let child = null, profile = '', cleaned = false
-const killTree = pid => {
-  if (!pid) return
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-  else { try { process.kill(pid, 'SIGKILL') } catch { /* 已結束 */ } }
-}
-const cleanup = () => {
-  if (cleaned) return
-  cleaned = true
-  killTree(child?.pid)
-  try { server.close() } catch { /* 已關 */ }
-  if (profile) { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* 暫存而已 */ } }
-}
-process.on('exit', cleanup)
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130) })
-const sleep = ms => new Promise(r => setTimeout(r, ms))
+let child = null, profile = ''
+const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers: [server] })
 
-const connect = url => new Promise((resolve, reject) => {
-  const ws = new WebSocket(url)
-  let seq = 0
-  const pending = new Map()
-  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { const p = pending.get(d.id); pending.delete(d.id); d.error ? p.reject(new Error(d.error.message)) : p.resolve(d.result) } }
-  ws.onerror = () => reject(new Error('連不上瀏覽器的偵錯連線'))
-  ws.onopen = () => resolve({
-    send: (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) }),
-    close: () => { try { ws.close() } catch { /* 已關 */ } },
-  })
-})
-const evalValue = async (S, expression, awaitPromise = false) => (await S('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })).result.value
-
+const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 // 跑一個情境（流程同 ui-shots：開頁→假 Tauri→等掛上→設定頁探測打開該類→等滑頁停→凍住畫面）再量
-const tableCache = new Map()
-const tableAt = sc => {
-  if (tableCache.has(sc.name)) return tableCache.get(sc.name)
-  const Real = globalThis.Date
-  globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(SMOKE_NOW) } static now() { return SMOKE_NOW } }
-  try { const t = tableFor(sc); tableCache.set(sc.name, t); return t } finally { globalThis.Date = Real }
-}
 async function measure(cdp, sc, base) {
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
@@ -105,7 +73,7 @@ async function measure(cdp, sc, base) {
     await S('Page.addScriptToEvaluateOnNewDocument', { source: clockSource(SMOKE_NOW) + '\n' + injectSource(tableAt(sc)) })
     await S('Page.navigate', { url: `${base}/${sc.page}` })
     const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-    const check = async () => { try { return (await evalValue(S, expr)) ?? { ok: false, why: '頁面還沒就緒' } } catch { return { ok: false, why: '頁面還沒就緒' } } }
+    const check = makeMountCheck(S, expr)
     const deadline = Date.now() + opts.timeoutMs
     let c = await check()
     while (!c.ok && Date.now() < deadline) { await sleep(200); c = await check() }

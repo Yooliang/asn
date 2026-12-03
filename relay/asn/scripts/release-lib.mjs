@@ -6,6 +6,9 @@ import { addChangelogSection } from '../ui/lib/changelog.mjs'
 export const UPDATE_BASE = 'https://asnmessenger.web.app/update/'
 export const PLATFORM = 'windows-x86_64'
 
+// 發版腳本中止：印原因、結束碼 1（release.mjs、release-android.mjs 共用；release-play.mjs 的開頭是「建置中止」，自己留一份）
+export const fail = m => { console.error(`發版中止：${m}`); process.exit(1) }
+
 // 更新說明：參數優先；沒有就取 CHANGELOG 的第一段（第一個「## 」標題底下到下一個標題前）；都沒有給預設句
 export const changelogFirstSection = text => {
   const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n')

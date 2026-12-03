@@ -1,10 +1,21 @@
 // 真的輸入（滑鼠、觸控、按鍵、選檔）：探測靠頁面呼叫 __smokeInput，由這裡用偵錯協定送出。
-// 內容逐字取自 scripts/smoke-ui.mjs 的 realInput（那支是直接執行的腳本、不能 import，所以複製一份給 ui-shots 用；
-// 之後要統一時把兩邊都改成 import 這一支，不要讓兩份各自長）。唯一差別：SMOKE_FILES、chooserWaiters 改由參數傳入。
+// scripts/smoke-ui.mjs 與 scripts/ui-shots.mjs 共用這一份（兩支都是直接執行的腳本，不能互相 import，所以放在這支小模組）；
+// SMOKE_FILES（選檔用的測試檔資料夾）、chooserWaiters（等選檔對話框打開的回呼）由呼叫端各自持有、用參數傳進來。
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 // 選檔用的測試檔：兩張正常的 1×1 PNG、一張壞掉的（內容不是圖）
-export const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
+// 在暫存資料夾底下開一個（資料夾名稱以 prefix 開頭）放上面三個檔，回傳資料夾路徑；用完由呼叫端自己刪
+export const makeSmokeFiles = prefix => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  fs.writeFileSync(path.join(dir, 'ok1.png'), PNG_1X1)
+  fs.writeFileSync(path.join(dir, 'ok2.png'), PNG_1X1)
+  fs.writeFileSync(path.join(dir, 'bad.png'), Buffer.from('這不是圖片，只是一段文字。'))
+  return dir
+}
 
 export async function realInput(S, payload, { SMOKE_FILES, chooserWaiters }) {
   let req
