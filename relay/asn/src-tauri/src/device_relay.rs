@@ -6,12 +6,12 @@
 //! - T：[`verify_request`] 檢查請求（手機要是本機認得的那把公鑰、簽章、欄位、到期、rid 沒用過）；[`seal`] 加密網址＋代碼並簽名。
 //! - 簽的內容一律是「鍵排序」的 JSON（[`canon`]）；後台只轉交這些字串。
 use crate::device_id::{self, DeviceKey, KnownPeers};
+use crate::hex_lower::sha256_hex;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::{aead, agreement, hkdf};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 pub const REQ_V: &str = "asn-device-login-req-v1";
@@ -238,10 +238,6 @@ fn aead_key(key: &[u8; 32]) -> Result<aead::LessSafeKey, ()> {
 /// 代碼只收英數與 `-`，最長 64 字（兩端都檢查）
 fn code_ok(c: &str) -> bool {
     (1..=64).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-}
-
-fn sha256_hex(b: &[u8]) -> String {
-    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// T 送回後台的內容

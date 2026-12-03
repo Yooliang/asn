@@ -30,7 +30,7 @@ pub fn proc_pid(name: &str) -> Option<u32> {
     digits.parse::<u32>().ok().filter(|p| *p > 0)
 }
 
-fn valid_session_id(s: &str) -> bool {
+pub(super) fn valid_session_id(s: &str) -> bool {
     (8..=64).contains(&s.len()) && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 

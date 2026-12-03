@@ -5,6 +5,7 @@
 //! - 上限 200 MB（超過刪最久沒用的）；存超過 30 天的刪掉，和後台的保存期限一致。
 //! - 電腦放在 %LOCALAPPDATA%\tw.yooliang.asn\attach-cache；手機放在 App 的 cache 資料夾（系統可以清，清掉就重新下載）。
 use crate::attach::{clean_name_or, content_ok, download, ext_of, is_uuid, limit_of, Downloaded};
+use crate::hex_lower::sha256_hex;
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -23,11 +24,6 @@ const OWNER_FILE: &str = ".owner";
 
 /// 快取檔的寫法：同 STATE（不 fsync，掉了重抓就好），再加只有本人可讀（Unix 0600）；資料夾呼叫端已經建好
 const PRIVATE_STATE: crate::settings::atomic::Opts = crate::settings::atomic::Opts { fsync: false, private: true, create_dirs: false };
-
-fn sha256_hex(b: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
-}
 
 /// 讀、寫、清理、清空都排隊做（整個行程一把鎖）：同一張圖同時開兩次、兩個視窗同時看，不會互相蓋掉或刪掉剛寫好的檔。
 /// 鎖只包本機檔案操作，下載不在鎖裡

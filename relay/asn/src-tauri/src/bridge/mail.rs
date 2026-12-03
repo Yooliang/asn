@@ -3,11 +3,6 @@
 //! 沒有用規則運算式套件，全部手寫解析，行為逐項照原本的正則。
 use serde_json::Value;
 
-/// 舊式內文標記。【過渡期相容】只有欄位是 null 的信才退回看它（與 Node 橋同）
-pub fn has_legacy_no_reply_mark(body: &str) -> bool {
-    body.contains("（不需回覆）") || body.to_lowercase().contains("[no-reply]")
-}
-
 /// 欄位值 → true／false／null。接受布林，也接受字串 yes／no
 pub fn to_reply_flag(v: &Value) -> Option<bool> {
     match v {
@@ -28,10 +23,11 @@ pub fn reply_label(v: &Value) -> &'static str {
 }
 
 /// 寄件人要不要等回信：欄位有明說就只看欄位；欄位是 null 才退回看內文舊標記
+/// （「（不需回覆）」「[no-reply]」，與群組回覆判斷共用 `rooms::is_no_reply`；【過渡期相容】與 Node 橋同）
 pub fn wants_reply(field: Option<bool>, body: &str) -> bool {
     match field {
         Some(f) => f,
-        None => !has_legacy_no_reply_mark(body),
+        None => !super::rooms::is_no_reply(body),
     }
 }
 

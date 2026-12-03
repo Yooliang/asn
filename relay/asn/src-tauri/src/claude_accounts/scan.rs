@@ -4,19 +4,6 @@ use super::*;
 // ---------- .claude.json：只動 oauthAccount 這一段文字 ----------
 pub(super) use crate::claude_json::skip_ws;
 
-pub(super) fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
-    // b[i] == '"'；回傳結尾引號之後
-    i += 1;
-    while i < b.len() {
-        match b[i] {
-            b'\\' => i += 2,
-            b'"' => return Some(i + 1),
-            _ => i += 1,
-        }
-    }
-    None
-}
-
 pub(super) use crate::claude_json::skip_value;
 
 pub(super) struct Top {
@@ -32,44 +19,15 @@ pub(super) struct Top {
 }
 
 pub(super) fn scan_top(text: &str) -> R<Top> {
-    let b = text.as_bytes();
-    let bad = || AccErr::Corrupt(".claude.json 不是合法的 JSON 物件，已停止（沒有改任何檔案）");
-    let mut i = skip_ws(b, if text.starts_with('\u{feff}') { 3 } else { 0 });
-    if b.get(i) != Some(&b'{') {
-        return Err(bad());
-    }
-    i += 1;
-    let mut t = Top { val: None, key_at: None, first_key: None, close: 0, members: 0 };
-    loop {
-        i = skip_ws(b, i);
-        match b.get(i) {
-            Some(b'}') => {
-                t.close = i;
-                return Ok(t);
-            }
-            Some(b'"') => {
-                let ks = i;
-                let ke = skip_string(b, i).ok_or_else(bad)?;
-                i = skip_ws(b, ke);
-                if b.get(i) != Some(&b':') {
-                    return Err(bad());
-                }
-                i = skip_ws(b, i + 1);
-                let ve = skip_value(b, i).ok_or_else(bad)?;
-                t.first_key.get_or_insert(ks);
-                t.members += 1;
-                if &text[ks + 1..ke - 1] == KEY {
-                    t.val = Some((i, ve));
-                    t.key_at = Some(ks);
-                }
-                i = skip_ws(b, ve);
-                if b.get(i) == Some(&b',') {
-                    i += 1;
-                }
-            }
-            _ => return Err(bad()),
+    let (mut val, mut key_at) = (None, None);
+    let top = crate::claude_json::scan_top_members(text, |ks, ke, vs, ve| {
+        if &text[ks + 1..ke - 1] == KEY {
+            val = Some((vs, ve));
+            key_at = Some(ks);
         }
-    }
+    })
+    .ok_or_else(|| AccErr::Corrupt(".claude.json 不是合法的 JSON 物件，已停止（沒有改任何檔案）"))?;
+    Ok(Top { val, key_at, first_key: top.first_key, close: top.close, members: top.members })
 }
 
 pub(super) use crate::claude_json::line_indent;

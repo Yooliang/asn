@@ -643,32 +643,8 @@ mod imp {
         None
     }
 
-    /// Windows 命令列切字：雙引號包住的算同一項，其餘以空白分隔
-    pub fn split_cmdline(s: &str) -> Vec<String> {
-        let (mut out, mut cur, mut q, mut any) = (vec![], String::new(), false, false);
-        for c in s.chars() {
-            match c {
-                '"' => {
-                    q = !q;
-                    any = true;
-                }
-                c if c.is_whitespace() && !q => {
-                    if any {
-                        out.push(std::mem::take(&mut cur));
-                        any = false;
-                    }
-                }
-                c => {
-                    cur.push(c);
-                    any = true;
-                }
-            }
-        }
-        if any {
-            out.push(cur);
-        }
-        out
-    }
+    // Windows 命令列切字：雙引號包住的算同一項，其餘以空白分隔（和 pi 接手用的是同一支）
+    pub use crate::bridge::engines::pi_adopt::split_cmdline;
 }
 
 #[cfg(test)]

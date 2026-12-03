@@ -95,7 +95,7 @@ impl Core {
             self.log.line(&format!("notice to {name} not delivered: it is the bridge's own auto-reply window"));
             return;
         }
-        let id = new_uuid();
+        let id = crate::rand_id::uuid_v4();
         let now = self.now;
         self.notice_ids.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
         self.notice_windows.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);

@@ -94,12 +94,7 @@ pub const NUDGE_HINT: &str = "對方在呼叫你：先回一個震動（寄一�
 
 /// 隨機 UUID（第 4 版）：寄信的 client_id 用
 pub(crate) fn new_client_id() -> String {
-    let mut b = [0u8; 16];
-    getrandom::fill(&mut b).expect("系統亂數不可用");
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+    crate::rand_id::uuid_v4()
 }
 
 /// 寄信（動作 send）的內文補上 client_id（沒帶才補；呼叫端自己帶了就沿用）。回（內文, 這次是不是帶 client_id 的寄信）。

@@ -190,7 +190,7 @@ pub fn valid_sign_pub(sign_pub: &str) -> bool {
 
 /// 指紋：公鑰的 SHA-256 前 8 位元組，16 個小寫十六進位字元（設定頁顯示、通知信裡帶，給本人比對）
 pub fn fingerprint(sign_pub: &str) -> String {
-    Sha256::digest(format!("asn-device-fp-v1\n{sign_pub}").as_bytes())[..8].iter().map(|b| format!("{b:02x}")).collect()
+    crate::hex_lower::hex_of(&Sha256::digest(format!("asn-device-fp-v1\n{sign_pub}").as_bytes())[..8])
 }
 
 /// 認得的一台電腦

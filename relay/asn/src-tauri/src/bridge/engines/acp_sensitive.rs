@@ -47,3 +47,8 @@ pub use self::verdict::{is_sensitive_read, read_verdict};
 use self::winpath::{is_drive, split_unc, win_clean_with};
 #[allow(unused_imports)]
 pub use self::winpath::{drive_relative, opaque_device_path, win_clean};
+
+/// 解析成實際位置（捷徑與 junction 解開，還不存在的部分接在後面），用系統的 canonicalize；寫入判斷（`acp_policy::real_path`）用
+pub fn real_path_std(abs: &Path) -> Option<PathBuf> {
+    real_path_with(std_canon, abs)
+}

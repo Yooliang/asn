@@ -39,14 +39,8 @@ pub struct Parsed {
 }
 
 // ---------- 時間 ----------
-use crate::timeutil::civil_from_days;
-/// 毫秒 → `2026-10-24T12:00:00Z`
-pub fn iso_secs(ms: i64) -> String {
-    let s = ms.div_euclid(1000);
-    let (y, m, d) = civil_from_days(s.div_euclid(86400));
-    let r = s.rem_euclid(86400);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", r / 3600, r % 3600 / 60, r % 60)
-}
+/// 毫秒 → `2026-10-24T12:00:00Z`（實作在 timeutil，手機也用同一支）
+pub(crate) use crate::timeutil::iso_secs;
 
 /// `iso_secs` 寫出的格式（`2026-10-24T12:00:00Z`）→ 毫秒；其他格式回 None
 pub fn parse_iso_secs(s: &str) -> Option<i64> {

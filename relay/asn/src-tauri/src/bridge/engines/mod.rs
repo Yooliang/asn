@@ -34,6 +34,7 @@ pub mod rpc;
 mod golden;
 
 use super::roster::Window;
+use crate::hex_lower::hex_of;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -189,7 +190,7 @@ pub fn cleanup_orphans(work_dir: &Path, self_pid: u32, table: &HashMap<u32, u32>
 fn new_worker_id() -> String {
     let mut b = [0u8; 10];
     getrandom::fill(&mut b).expect("系統亂數不可用");
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    hex_of(&b)
 }
 
 // ---- 子程序環境 ---------------------------------------------------------------------------------

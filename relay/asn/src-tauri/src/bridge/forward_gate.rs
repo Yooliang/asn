@@ -7,8 +7,8 @@
 //! 2. SENT 以工具呼叫為準（見 worker.rs 的 Parser）。
 //! 這裡放兩邊共用的純函式：行尾編號的解析、inflight 檔的讀寫、hook 的判斷與 log。
 use super::mail_id::MailId;
+use crate::hex_lower::sha256_hex;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -187,7 +187,7 @@ pub fn ensure_head_id(text: &str, id: &str) -> String {
 
 /// 橋送出那一封第一行的指紋：去掉行尾的 \r 與空白後取 sha256（十六進位）。第一行就是第一個換行之前的內容
 pub fn head_hash(first_line: &str) -> String {
-    Sha256::digest(first_line.trim_end().as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    sha256_hex(first_line.trim_end().as_bytes())
 }
 
 /// inflight 檔裡的一筆：橋指定的收件人，以及第一行的指紋（舊檔沒有就不比對）
@@ -219,7 +219,7 @@ pub fn write_inflight_with(dir: &Path, items: &[(String, String, Option<String>)
 
 /// 全文雜湊（sha256，十六進位）：逐位元組，不做任何換行或空白處理
 pub fn body_hash(text: &str) -> String {
-    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    sha256_hex(text.as_bytes())
 }
 
 /// 走原文替換時交給 worker 的佔位行（第一行行尾有編號，hook 與 SENT 比對都認得）

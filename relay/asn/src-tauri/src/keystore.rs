@@ -6,6 +6,7 @@
 //! - **背景不跳解鎖提示：** 讀取、建立都只做不互動的查詢；金鑰庫鎖著就回 [`StoreErr::Locked`]，等本人按的動作再說。
 //! - 找包裝金鑰時用完整的屬性比對（[`attrs`]），不會撿到別的 ASN 資料夾的那一筆。
 #![cfg_attr(not(test), allow(dead_code))]
+use crate::hex_lower::hex_of;
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
@@ -53,7 +54,7 @@ pub trait SecretStore: Send + Sync {
 pub fn attrs(data_dir: &Path) -> Vec<(String, String)> {
     let dir = data_dir.to_string_lossy();
     let h = Sha256::digest(format!("asn-wrap-dir-v1\n{dir}").as_bytes());
-    let user_dir: String = h[..16].iter().map(|b| format!("{b:02x}")).collect();
+    let user_dir = hex_of(&h[..16]);
     vec![("app".into(), "asn".into()), ("purpose".into(), "wrap-v1".into()), ("user_dir".into(), user_dir)]
 }
 

@@ -160,7 +160,7 @@ fn serve(status: &str, body: Vec<u8>) -> (String, std::thread::JoinHandle<()>) {
     (url, th)
 }
 fn sha(b: &[u8]) -> String {
-    hex(&Sha256::digest(b))
+    hex_of(&Sha256::digest(b))
 }
 
 #[tokio::test]

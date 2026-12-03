@@ -124,16 +124,7 @@ pub struct AdoptEnv {
 /// 接手名冊（重啟後把專屬工作者建回來）：[(name, session_id, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
 /// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
 pub fn try_read_adopted(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
-    let t = match std::fs::read_to_string(file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(format!("接手名冊讀不到：{e}")),
-    };
-    let v: Value = serde_json::from_str(&t).map_err(|e| format!("接手名冊讀不懂：{e}"))?;
-    Ok(v.get("adopted").and_then(Value::as_array).into_iter().flatten().filter_map(|e| {
-        let g = |k: &str| e.get(k).and_then(Value::as_str).map(String::from).filter(|s| !s.is_empty());
-        Some((g("name")?, g("session_id")?, g("cwd")?, g("worker_id").unwrap_or_default()))
-    }).collect())
+    super::partner_queue::try_read_roster(file, "接手名冊", "adopted", "session_id")
 }
 
 /// 同 [`try_read_adopted`]，讀不到就當空。只給沒有地方記 log 的呼叫端（每輪重算的提示清單、測試）用

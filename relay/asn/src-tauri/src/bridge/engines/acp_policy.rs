@@ -307,20 +307,7 @@ pub fn valid_conv_id(sid: &str) -> bool {
 
 /// 解析成實際位置：最深一層存在的上層用 canonicalize 解開捷徑與 junction，還不存在的部分接在後面（resolve 已去掉 `.`、`..`）
 pub fn real_path(base: &Path, p: &str) -> Option<PathBuf> {
-    let abs = resolve(base, p);
-    let mut cur = abs.as_path();
-    let mut rest: Vec<&std::ffi::OsStr> = vec![];
-    loop {
-        if let Ok(c) = std::fs::canonicalize(cur) {
-            let mut out = c;
-            for r in rest.iter().rev() {
-                out.push(r);
-            }
-            return Some(out);
-        }
-        rest.push(cur.file_name()?);
-        cur = cur.parent()?;
-    }
+    super::acp_sensitive::real_path_std(&resolve(base, p))
 }
 
 /// 寫入的路徑解析成實際位置後，是不是都在 brain 底下「某一段對話的資料夾」裡的檔：`brain/<合法編號>/<檔>`（含 scratch）。

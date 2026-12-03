@@ -26,15 +26,7 @@ pub(super) fn backup_dir(home: &Path) -> PathBuf {
 /// email 正規化：去頭尾空白、轉小寫；必須剛好一個 `@`、兩邊都有字、3～120 字，
 /// 不含空白、控制字元或檔名禁用字元。不合格回 None。
 pub fn normalize_email(s: &str) -> Option<String> {
-    let t = s.trim().to_lowercase();
-    let n = t.chars().count();
-    let (user, host) = t.split_once('@')?;
-    let ok = (3..=120).contains(&n)
-        && !user.is_empty()
-        && !host.is_empty()
-        && !host.contains('@')
-        && !t.chars().any(|c| c.is_control() || c.is_whitespace() || "/\\:*?\"<>|".contains(c));
-    ok.then_some(t)
+    crate::relay::acct_email(s)
 }
 
 /// 帳號庫資料夾名：英數與 `@ . - +` 照留，其餘（含 `_` 本身、頭尾的句點）改成 `_` 加 UTF-8 十六進位，

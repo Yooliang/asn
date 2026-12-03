@@ -198,13 +198,8 @@ pub fn signout_hook(log: Box<dyn Fn(&str) + Send + Sync>, emit: Box<dyn Fn() + S
     })
 }
 
-/// 毫秒 → `2026-10-24T12:00:00Z`（手機沒有 quota_core，自己算；ui_log 也用這個，電腦與手機同一個寫法）
-pub(crate) fn iso_secs(ms: i64) -> String {
-    let s = ms.div_euclid(1000);
-    let (y, m, d) = crate::timeutil::civil_from_days(s.div_euclid(86400));
-    let r = s.rem_euclid(86400);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", r / 3600, r % 3600 / 60, r % 60)
-}
+/// 毫秒 → `2026-10-24T12:00:00Z`（手機沒有 quota_core，所以實作在 timeutil；ui_log 也用這個，電腦與手機同一個寫法）
+pub(crate) use crate::timeutil::iso_secs;
 
 #[cfg(test)]
 mod tests {
