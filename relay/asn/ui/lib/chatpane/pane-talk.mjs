@@ -12,7 +12,7 @@ import { DICT_PHASE_TEXT, DICT_TIP, appendDictation } from '../mobile-dictation.
 import { buildNameHints } from '../stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
-import { focusCompose, focusComposeNow } from './focus.mjs'
+import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
@@ -45,7 +45,7 @@ export function usePaneTalk({
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
       actAt.value = actAt.value === i ? -1 : i
     }
-    const cancelReply = () => { replying.value = null; focusCompose(composeEl) }
+    const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
     const jumpNote = ref('')
     function jumpTo(m, i) {

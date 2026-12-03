@@ -6,3 +6,6 @@ export const focusComposeNow = composeEl => composeEl.value && composeEl.value.f
 
 /** 等下一輪畫面更新後再放：剛收起的表情盤、回覆列、標註層都先拿掉了，游標才不會被搶走。 */
 export const focusCompose = composeEl => { Vue.nextTick(() => focusComposeNow(composeEl)) }
+
+/** 清掉一個「暫時的狀態」（標註中的圖、要回覆的那則）再回到輸入框：取消標註、取消回覆共用。 */
+export const clearAndFocus = (st, composeEl) => { st.value = null; focusCompose(composeEl) }

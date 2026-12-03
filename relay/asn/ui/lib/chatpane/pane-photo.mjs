@@ -13,7 +13,7 @@ import {
 } from '../photo-inline.mjs'
 import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../photo-nav.mjs'
 import { shotFileName } from '../shot.mjs'
-import { focusCompose } from './focus.mjs'
+import { clearAndFocus, focusCompose } from './focus.mjs'
 
 const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 // 看過的大圖：同一個畫面裡再點同一張不必再跨到 Rust（#1493）。登入、登出時清掉（photo.mjs）
@@ -98,7 +98,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
         focusCompose(composeEl)
       } catch (e) { a.msg = plainMessage(e); a.busy = false }
     }
-    function annotCancel() { annot.value = null; focusCompose(composeEl) }
+    function annotCancel() { clearAndFocus(annot, composeEl) }
     // ---- 放大看：點縮圖才向收發室換下載網址（Rust 端）；另存時由系統對話框選位置 ----
     const viewer = ref(null)
     // 看大圖縮放（#1498）：每次打開、關掉都回到原本大小
