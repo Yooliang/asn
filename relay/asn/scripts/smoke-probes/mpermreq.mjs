@@ -1,7 +1,8 @@
 // 冒煙探測「手機權限框分隔線檢查」（probe.mpermreq）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mpermreqProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let box = null;
   for (let i = 0; i < 80 && !box; i++) { box = document.querySelector('.m-perm-text'); if (!box) { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }); await sleep(250) } }
   if (!box) return { ok: false, why: '權限框沒有跳出來' };
@@ -18,9 +19,8 @@ export const mpermreqProbeSource = () => `(async () => {
   const panel = box.closest('.m-ops-panel');
   const bad = [box, panel].find(e => e && e.scrollWidth > e.clientWidth + 1);
   if (bad) return { ok: false, why: '卡片橫向溢出：' + bad.className };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
-  return { ok: true, why: '' };
-})()`
+  ${PAGE_OVERFLOW_JS}
+  ${OK_END_JS}`
 
 export default {
   key: 'mpermreq',

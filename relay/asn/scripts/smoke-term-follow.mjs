@@ -1,7 +1,8 @@
 // 手機看終端（鍵盤開著、區域變矮）：游標那一列要看得到；使用者自己往上捲就不拉回來。
 // 40 列的假畫面、游標在倒數第 2 列；探測在頁面裡執行，這個檔案只產生探測原始碼，字串裡不寫反斜線
+import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 export const mtermviewFollowProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const CR = String.fromCharCode(13), LF = String.fromCharCode(10), CRLF = CR + LF;
   const seen = (globalThis.__terms = []);
   let real = globalThis.Terminal;
@@ -77,5 +78,4 @@ export const mtermviewFollowProbeSource = () => `(async () => {
   await sleep(400);
   bad = inside();
   if (bad) return { ok: false, why: '捲回底部之後：' + bad };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`

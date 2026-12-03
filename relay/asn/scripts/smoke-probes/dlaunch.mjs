@@ -4,6 +4,7 @@
 // 第 3 頁（step 3）：名字、工作資料夾、第一句話，加上只有本機視窗廠牌才有的「顯示方式」（Gemini 沒有）；沒有摘要列、沒有 pi 的模型；按鈕寫「開始」；截圖拍得到顯示方式
 // 送出（step 'submit'）：按「開始」＝呼叫 partner_launch_local，profile 是 claude，沒有「運行」欄位
 // 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那列的「開一個視窗」＝對話框直接在第 2 頁
+import { AT_JS, CALLS_JS, CATCH_END_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_available: false, login_available: found, install_blurb: '', login_blurb: '', version: '' })
 const DETECT = { checked_at: '0', tools: ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => TOOL(id, ['claude', 'codex', 'agy'].includes(id))) }
@@ -13,13 +14,13 @@ const CLAUDE = [{ email: 'me@example.com', plan: 'pro', current: true }]
 
 export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
   const want = ${JSON.stringify({ step })};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const txt = e => (e ? e.textContent.replace(/\\s+/g, ' ').trim() : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollJs('waitFor', 60)}
+  ${TXT_JS}
+  ${CALLS_JS}
   const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);
   const stepNow = () => { const s = [...(dlg()?.querySelectorAll('.partner-steps li') ?? [])].find(l => l.className.includes('on')); return txt(s) };
   try {
@@ -118,8 +119,7 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
     if (req.profile !== 'claude') return { ok: false, why: '送出的 profile 應該是 claude：' + JSON.stringify(req) };
     if ('run' in req) return { ok: false, why: '送出的內容不該有 run：' + JSON.stringify(req) };
     return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const scene = (name, step, shot = true) => ({
   name, page: 'list.html', width: 900, height: 760,

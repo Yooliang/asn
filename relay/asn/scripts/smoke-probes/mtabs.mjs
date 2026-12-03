@@ -1,7 +1,8 @@
 // 冒煙探測「手機四個分頁檢查」（probe.mtabs）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mtabsProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const inView = e => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left > -2 && r.right < innerWidth + 2 };
   let tabs = [];
   for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }
@@ -46,8 +47,7 @@ export const mtabsProbeSource = () => `(async () => {
   [...document.querySelectorAll('.m-tabs button')][3].click();
   for (let i = 0; i < 60 && !inView(document.querySelector('.m-fourth')); i++) await sleep(100);   // 輪詢到內頁回到畫面，最多 6 秒
   if (!inView(document.querySelector('.m-fourth'))) return { ok: false, why: '點第四格沒有回到「關於」內頁' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mtabs',

@@ -1,10 +1,9 @@
 // 冒煙探測「手機設備列雲端標示檢查」（probe.mcloud）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
 
 export const mcloudProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  let btn = null;
-  for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes('設備')) || null; if (!btn) await sleep(100) }
-  if (!btn) return { ok: false, why: '找不到設定裡的「設備」' };
+  ${SLEEP_JS}
+  ${deviceBtnJs()}
   btn.click();
   await sleep(500);
   // 不點進任何一台：進設備頁時就會把各台的帳號回報讀進來（#930），讀到之後雲端節點才標得出來；最多等 3 秒
@@ -23,8 +22,7 @@ export const mcloudProbeSource = () => `(async () => {
   const me = rows.find(r => r.kind.includes('運作中'));   // 本機那一列只寫「手機 · 運作中」
   if (!me) return { ok: false, why: '找不到這支手機那列' };
   if (!me.kind.startsWith('手機') || me.kind.includes('雲端')) return { ok: false, why: '這支手機要是「手機」、不標雲端：' + me.kind };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mcloud',

@@ -1,18 +1,17 @@
 // 冒煙探測「新設備取代卡片」（probe.replaceCard，#1860 H）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 假後台回一張卡、兩個候選（形狀照後台 asn_device_replace_candidates 的實際輸出）：
 // 設定 → 設備清單最上面要有卡片、標題與兩顆按鈕都在、選第二個候選按鈕跟著換、畫面沒有節點代號或 email。電腦與手機各一個情境。
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, realFixedJs } from '../smoke-probe-js.mjs'
 
 export const replaceCardProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async req => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(400) };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realFixedJs(400)}
   const phone = ${JSON.stringify(mode)} === 'phone';
   if (phone) {
-    let btn = null;
-    for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && b.textContent.includes('設備')) || null; if (!btn) await sleep(100) }
-    if (!btn) return { ok: false, why: '找不到設定裡的「設備」' };
+    ${deviceBtnJs({ vis: true, indent: '    ' })}
     await real({ click: at(btn) });
   }
   const cardSel = phone ? '.m-dv-replace' : '.dv-replace', listSel = phone ? '.m-dv-list' : '.dv-list';
@@ -36,9 +35,7 @@ export const replaceCardProbeSource = mode => `(async () => {
   await real({ click: at(radios[1].closest('label')) });
   const go2 = [...card.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('取代 '));
   if (!go2 || go2.textContent.trim() !== '取代 舊筆電' || !card.textContent.includes('取代後，舊筆電 會移到')) return { ok: false, why: '選第二個候選後按鈕與說明沒有跟著換：' + (go2 && go2.textContent) };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const NOW = Date.now()
 const day = n => new Date(NOW - n * 86400000).toISOString()

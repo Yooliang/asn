@@ -1,11 +1,12 @@
 // 冒煙探測「工作管理員檢查」（probe.taskmgr）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { SLEEP_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
 
 export const TASKMGR_RESUMING_SID = '11111111-2222-4333-8444-555555555555'
 
 export const taskmgrProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
-  const waitFor = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
+  ${pollJs('waitFor', 80)}
   const self = await waitFor(() => [...document.querySelectorAll('.dv-list .dv-row')].find(r => !r.querySelector('.dv-grip')));   // 本機那一列沒有排序把手（畫面上不寫「這台」）
   if (!self) return { ok: false, why: '設備列表裡找不到本機那一列' };
   [...self.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情').click();   // 工作管理員入口在詳情頁籤列（#1860）

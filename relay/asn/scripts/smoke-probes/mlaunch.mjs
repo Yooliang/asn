@@ -1,12 +1,13 @@
 // 冒煙探測「手機開新夥伴檢查」（probe.mlaunch，#2354 改寫）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 第 2 步：廠牌卡只寫名稱，右邊同一行放短標示（無終端畫面、尚未安裝、尚未登入）；尚未安裝的反灰、點了選不起來；沒有「運行」，也沒有「前台或背景」的說明；按鈕寫「開始」
+import { OK_END_JS, SLEEP_JS, TXT_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
 
 export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const want = ${JSON.stringify({ cards, selected })};
-  const wait = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const txt = e => (e ? e.textContent.replace(/\\s+/g, ' ').trim() : '');
+  ${pollJs('wait', 80)}
+  ${TXT_JS}
   const plus = await wait(() => document.querySelector('.m-plus-wrap .m-icon-btn'));
   if (!plus) return { ok: false, why: '找不到名單頁的「新增」鈕' };
   plus.click();
@@ -74,8 +75,7 @@ export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
   if (de.scrollWidth > window.innerWidth + 1 || document.body.scrollWidth > window.innerWidth + 1) return { ok: false, why: '頁面有橫向捲動：' + de.scrollWidth + ' > ' + window.innerWidth };
   const m = /#\\d+/.exec(document.querySelector('#app').innerText);
   if (m) return { ok: false, why: '畫面出現議題編號：' + m[0] };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mlaunch',

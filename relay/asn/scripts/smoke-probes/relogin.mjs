@@ -12,6 +12,7 @@
 //   done     重新登入成功：成功畫面寫那台的 Claude 可以正常用了，不提扣信
 //   already  後台說已經有進行中的要求：第 1 步明說
 // 探測原始碼是字串，裡面不寫反斜線
+import { AT_JS, CALLS_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 export const NOT_INSTALLED = '這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」'
 export const LOGIN_OK = '這台電腦的 Claude 目前登入正常，不需要重新登入'
@@ -20,13 +21,13 @@ const REQUEST = { id: '11111111-1111-4111-8111-111111111111', node_name: '辦公
 export const reloginProbeSource = (kind = 'base') => `(async () => {
   const KIND = ${JSON.stringify(kind)};
   const REQUEST = ${JSON.stringify(REQUEST)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 400) };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(400)}
   const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); await real({ click: at(el) }) };
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${pollJs('wait', 60)}
+  ${CALLS_JS}
   const drawer = () => [...document.querySelectorAll('.m-rl')].find(vis);
   const stepIs = (step, n) => wait(() => { const d = drawer(); return d && d.dataset.step === step ? d : null }, n);
   const buttons = () => [...drawer().querySelectorAll('.m-rl-btns button')];
@@ -132,9 +133,8 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   } else if (KIND === 'already') {
     if (!(await wait(() => drawer() && drawer().textContent.includes('這台電腦已經有一個進行中的要求'), 80))) return { ok: false, why: '後台說已經有進行中的要求，抽屜沒有明說：' + drawer()?.textContent };
   }
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
-  return { ok: true, why: '' };
-})()`
+  ${PAGE_OVERFLOW_JS}
+  ${OK_END_JS}`
 
 const CASES = [
   { name: 'm-relogin', kind: 'base', shot: 'm-relogin.png' },

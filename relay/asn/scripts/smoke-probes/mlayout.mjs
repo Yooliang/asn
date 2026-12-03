@@ -1,11 +1,10 @@
 // 冒煙探測「手機設定頁排版檢查」（probe.mlayout）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, R_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
 
 export const mlayoutProbeSource = ({ tab, big }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const tab = ${JSON.stringify(tab)};
-  let btn = null;
-  for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes('設備')) || null; if (!btn) await sleep(100) }
-  if (!btn) return { ok: false, why: '找不到設定裡的「設備」' };
+  ${deviceBtnJs()}
   btn.click();
   // 帳號頁的「切換到…」要先讀過各台的帳號回報（點進那台細部才讀）：逐台點進去再返回
   if (tab === 'accounts') {
@@ -22,8 +21,8 @@ export const mlayoutProbeSource = ({ tab, big }) => `(async () => {
     els.forEach((e, i) => { if (sizes[i]) e.style.fontSize = (sizes[i] * 1.3) + 'px' });
     await sleep(300);
   }
-  const vis = e => e && e.offsetParent !== null;
-  const R = e => e.getBoundingClientRect();
+  ${VIS_OFFSET_JS}
+  ${R_JS}
   const textRect = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() };
   for (const b of document.querySelectorAll('.m-dv-segbtn')) {
     const t = textRect(b), r = R(b);
@@ -76,8 +75,7 @@ export const mlayoutProbeSource = ({ tab, big }) => `(async () => {
       for (const e of [...c.querySelectorAll('.m-dv-dev, .m-dv-devname small')].filter(vis)) if (R(e).right > box.right + 0.5 || R(e).left < box.left - 0.5) return { ok: false, why: '「' + e.textContent.trim() + '」超出帳號卡' };
     }
   }
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mlayout',

@@ -1,8 +1,9 @@
 // 冒煙探測「手機通知分頁檢查」（probe.mnotice）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
 export const mnoticeProbeSource = ({ view, big }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const view = ${JSON.stringify(view)};
   let tabs = [];
   for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }
@@ -21,7 +22,7 @@ export const mnoticeProbeSource = ({ view, big }) => `(async () => {
   // 四個字都要完整顯示：沒被省略、沒被切、沒有橫向溢出
   const nav = document.querySelector('.m-tabs');
   if (nav.scrollWidth > nav.clientWidth + 1) return { ok: false, why: '頁籤列橫向溢出：' + nav.scrollWidth + ' > ' + nav.clientWidth };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
+  ${PAGE_OVERFLOW_JS}
   for (const b of tabs) {
     const sp = b.querySelector('span'), r = b.getBoundingClientRect();
     const rg = document.createRange(); rg.selectNodeContents(sp); const t = rg.getBoundingClientRect();
@@ -47,8 +48,7 @@ export const mnoticeProbeSource = ({ view, big }) => `(async () => {
   for (const w of ['Claude 額度剩 18%', '正在等你確認', '設備金鑰剛換過']) if (!text.includes(w)) return { ok: false, why: '通知內容缺「' + w + '」' };
   if (pane.querySelector('textarea, .compose-row')) return { ok: false, why: '通知是唯讀，不該有輸入列' };
   if (pane.querySelector('.tool.call, .tool.icon.call')) return { ok: false, why: '通知不該有通話鈕' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mnotice',

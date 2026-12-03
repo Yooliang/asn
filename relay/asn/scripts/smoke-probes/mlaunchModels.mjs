@@ -9,6 +9,7 @@
 // 收合版（closed）：實際畫面的下拉；其餘為了拍到選項，把下拉撐成清單（size），不影響檢查。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_SPLIT_JS, VIS_JS, pollMsJs } from '../smoke-probe-js.mjs'
 
 const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
 const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
@@ -39,12 +40,12 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
   const READY = ${JSON.stringify(machines(MLM_LAUNCHERS.ready))};
   const NOFLAG = ${JSON.stringify(machines(noFlag))};
   const NONE_NOTE = '那台電腦的 ASN 版本較舊，不能選型號，請先更新';
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const waitFor = async (fn, n = 60, ms = 100) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(ms) } return null };
-  const txt = e => (e ? e.textContent.split(String.fromCharCode(10)).join(' ').split(' ').filter(Boolean).join(' ') : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
-  const fail = why => ({ ok: false, why });
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${pollMsJs('waitFor', 60)}
+  ${TXT_SPLIT_JS}
+  ${CALLS_JS}
+  ${FAIL_JS}
   const root = () => document.querySelector('.m-lch');
   const sel = () => [...(root()?.querySelectorAll('select[aria-label="型號"]') ?? [])].find(vis) || null;
   const note = () => [...(root()?.querySelectorAll('[aria-label="型號清單狀況"]') ?? [])].find(vis) || null;
@@ -274,8 +275,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       if (t !== '「小格」已經開好了，可以直接對話。（那台沒有回報實際使用的型號）') return fail('要照實說那台沒有回報：' + t);
     }
     return { ok: true, why: '' };
-  } catch (e) { return fail('檢查出錯：' + (e && e.message || e)) }
-})()`
+  ${CATCH_FAIL_END_JS}`
 
 const scene = (name, kase, { closed = false, shot = true, expect = {}, mbar = '' } = {}) => ({
   name, page: 'm.html', width: 390, height: 844,

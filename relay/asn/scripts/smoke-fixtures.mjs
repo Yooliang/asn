@@ -4,6 +4,7 @@ import { resetWhen } from '../ui/lib/account-quota.mjs'
 import { findProbe, loadProbes } from './smoke-registry.mjs'
 import { LEGACY_SENDERS } from './smoke-probes/mnoticeLegacy.mjs'
 import { TASKMGR_RESUMING_SID } from './smoke-probes/taskmgr.mjs'
+import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 // ---- 假狀態：沿用真機會回的欄位 ----
 const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, can_skip_login: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
 
@@ -86,7 +87,7 @@ export const PARTNER_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: 'P/
 
 // 在頁面內執行（await）：依序點開對話框，再檢查遮罩蓋滿視窗、指定區塊的左上角點下去會落在遮罩上
 export const maskProbeSource = ({ steps, mask, cover }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const find = async (sel, text) => { for (let i = 0; i < 50; i++) { const el = [...document.querySelectorAll(sel)].find(e => !text || e.textContent.includes(text)); if (el) return el; await sleep(100) } return null };
   for (const [sel, text] of ${JSON.stringify(steps)}) {
     const el = await find(sel, text);
@@ -105,8 +106,7 @@ export const maskProbeSource = ({ steps, mask, cover }) => `(async () => {
     const hit = document.elementFromPoint(x, y);
     if (!hit || !back.contains(hit)) return { ok: false, why: sel + ' 沒被遮罩蓋住（點到 ' + (hit ? hit.tagName.toLowerCase() + '.' + String(hit.className).trim().split(/\s+/).join('.') : '空白') + '）' };
   }
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 // 固定 6 顆大按鈕（#539）：依序找 .actionbar 裡的 .abtn，比對 data-slot、名稱與反灰；名單與查詢是非同步的，等到一致或逾時（回最後一次的差異）
 export const BAR_MEMBERS = {

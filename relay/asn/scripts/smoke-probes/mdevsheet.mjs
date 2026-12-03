@@ -1,12 +1,11 @@
 // 冒煙探測「手機設備詳情排版檢查」（probe.mdevsheet）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, R_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
 
 export const mdevsheetProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const W = window.innerWidth;
-  let btn = null;
-  for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes('設備')) || null; if (!btn) await sleep(100) }
-  if (!btn) return { ok: false, why: '找不到設定裡的「設備」' };
+  ${deviceBtnJs()}
   btn.click(); await sleep(500);
   let opened = false;
   for (const row of [...document.querySelectorAll('.m-dv-row')].filter(vis)) {
@@ -18,7 +17,7 @@ export const mdevsheetProbeSource = () => `(async () => {
   }
   if (!opened) return { ok: false, why: '找不到有詳情內容的電腦細部頁' };
   if ([...document.querySelectorAll('.m-dv-subbtn, .asn-aline, .m-dv-vendor')].some(vis)) return { ok: false, why: '詳情裡不該再有帳號分頁、帳號行或廠商卡片（帳號只在設定的「帳號」頁）' };
-  const R = e => e.getBoundingClientRect();
+  ${R_JS}
   const sec = [...document.querySelectorAll('.m-dv .m-dv-node')].find(vis);
   if (!sec) return { ok: false, why: '找不到設備詳情區塊' };
   const sr = R(sec);
@@ -49,8 +48,7 @@ export const mdevsheetProbeSource = () => `(async () => {
     const r = R(close), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (!top || !close.contains(top)) return { ok: false, why: '關閉鈕中心點到的不是它：' + (top ? (top.className || top.tagName) : '無') };
   }
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mdevsheet',

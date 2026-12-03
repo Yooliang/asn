@@ -1,11 +1,12 @@
 // 冒煙探測「帳號卡設備列切換結果原位顯示」（probe.rswitch，#2111 ③、#2110）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 用假後台走一次成功與失敗：按那一列的「切換」→ 鈕變「切換中…」→ 結果句出現在「那一列正下方」（成功綠、失敗紅），沒有跳框；
 // 成功時卡片頂端出現「使用中」、那一列的鈕變「使用中」。不放截圖（不進 ui-shots-diff）。
+import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
 export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const mobile = ${JSON.stringify(rswitch)} === 'mobile', mode = ${JSON.stringify(mode)}, mail = ${JSON.stringify(mail)}, label = ${JSON.stringify(label)}, open = ${JSON.stringify(open)};
   const S = mobile
     ? { card: '.m-dv-my .m-dv-acct', mail: '.m-dv-mail', row: '.m-dv-devrow', btn: '.m-dv-dev', res: '.m-dv-devres', cur: '.m-dv-cur' }
@@ -79,8 +80,7 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) =>
   }
   const info = (mobile ? '手機' : '電腦') + ' ' + mode + '：結果句「' + text + '」在列下 ' + Math.round(r.top - k.bottom) + 'px、寬 ' + Math.round(r.width) + 'px、顏色 ' + color + '、鈕 ' + [...seen].join('→') + '→' + bt;
   return { ok: true, why: info };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const base = { signedIn: true }
 const desk = (name, mode) => ({ name, page: 'list.html', state: { ...base, devicesPage: true, roster: 'resets', rswitch: 'desktop-' + mode }, ready: '#app.win .dv-my .dv-acct', probe: { rswitch: 'desktop', mode, mail: 'me@example.com' } })

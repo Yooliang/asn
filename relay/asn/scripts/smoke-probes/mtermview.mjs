@@ -2,11 +2,12 @@
 import { mtermBarProbeSource, mtermSwipeProbeSource } from '../smoke-term-swipe.mjs'
 import { mtermviewFollowProbeSource } from '../smoke-term-follow.mjs'
 import { mtermviewCursorProbeSource } from '../smoke-term-cursor.mjs'
+import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
 // 看終端時輸入框要在：可見、可聚焦、在畫面內；終端區的底不超過輸入框的頂（不重疊）；不橫向溢出；切回對話也正常
 export const mtermComposerProbeSource = ({ kb }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   let sw = null;
   for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
   if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
@@ -68,12 +69,11 @@ export const mtermComposerProbeSource = ({ kb }) => `(async () => {
   await sleep(300);
   bad = check('再切到終端：');
   if (bad) return { ok: false, why: bad };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb, follow, statusLine, swipe }) => statusLine ? mtermBarProbeSource() : swipe ? mtermSwipeProbeSource() : follow ? mtermviewFollowProbeSource() : composer ? mtermComposerProbeSource({ kb }) : cursor ? mtermviewCursorProbeSource() : gate ? mtermviewGateProbeSource(gate) : `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   let sw = null;
   for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
   if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
@@ -102,7 +102,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   if (${stayChat ? 'true' : 'false'}) {
     const r = sw.getBoundingClientRect();
     if (r.width < 43.5 || r.height < 43.5 || r.left < -0.5 || r.right > window.innerWidth + 0.5) return { ok: false, why: '切換鈕跑出畫面或太小' };
-    if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
+    ${PAGE_OVERFLOW_JS}
     return { ok: true, why: '' };
   }
   // 兩個圖示都要整顆在畫面內、夠大好按（電腦版的 44px 觸控下限）
@@ -121,7 +121,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   await sleep(300);
   if (vis(conv())) return { ok: false, why: '看終端時訊息列表應該收起來' };
   if (document.querySelector('.term-remote-switch')) return { ok: false, why: '不該有「打字」切換鈕（打字走下方輸入框）' };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
+  ${PAGE_OVERFLOW_JS}
   if (sw.getAttribute('aria-label') !== '對話') return { ok: false, why: '看終端時按鈕應該寫「對話」：' + sw.getAttribute('aria-label') };
   if (plain()) return { ok: false, why: '看終端時切換鈕' + plain() };
   if (!lastInRow()) return { ok: false, why: '看終端時切換鈕應該還在這排最後面' };
@@ -152,13 +152,12 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
   if (!rows.includes('測試通過')) return { ok: false, why: '再切回「終端」後畫面沒出來' };
   await sleep(300);
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 // 本人確認沒過（PR③ 的閘門）：取消＝什麼都不送、靜默回到訊息；沒設螢幕鎖＝顯示提示、也不送。兩種都不能出現任何 start 呼叫
 export const mtermviewGateProbeSource = gate => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   let sw = null;
   for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
   if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
@@ -188,8 +187,7 @@ export const mtermviewGateProbeSource = gate => `(async () => {
   const nbar = document.querySelector('.m-chat .typing');
   if (!area || !nbar || !nbar.textContent.includes('這支手機沒有設定螢幕鎖，請先設定再查看終端')) return { ok: false, why: '沒設螢幕鎖要顯示提示（在最下面的狀態列）：' + (nbar?.textContent || '').slice(0, 80) };
   if (document.querySelector('.term-view-screen .xterm')) return { ok: false, why: '沒設螢幕鎖不該開終端畫面' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mtermview',

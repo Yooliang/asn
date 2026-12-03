@@ -1,14 +1,15 @@
 // 冒煙探測「LINE 電腦版名單與輸入區檢查」（probe.lineDesk）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_STRICT_JS, realFixedJs } from '../smoke-probe-js.mjs'
 
 // LINE 電腦版（#1527）：真點擊走一遍——沒有設備頁籤欄、自己的卡片在名單最上面（點大頭貼出選單）、收合／展開分組、點夥伴開對話、
 // 對話區只有訊息區一條直向捲動、沒有橫向捲動、用輸入框上方的按鈕區送出表情和圖片。mode＝'wide'（900）或 'narrow'（500，開對話會換成只顯示對話）
 export const lineDeskProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async req => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(350) };
-  const R = e => e.getBoundingClientRect();
+  ${SLEEP_JS}
+  ${VIS_STRICT_JS}
+  ${AT_JS}
+  ${realFixedJs(350)}
+  ${R_JS}
   const hscroll = () => document.documentElement.scrollWidth > innerWidth + 1;
   // 窄視窗一開始停在對話，先按標題列的「返回名單」
   const back = [...document.querySelectorAll('.mbar-back')].find(vis);
@@ -68,9 +69,7 @@ export const lineDeskProbeSource = mode => `(async () => {
   if (up.length !== 1) return { ok: false, why: '選了圖片沒有送出' };
   await sleep(300);
   if (hscroll()) return { ok: false, why: '送出後視窗出現橫向捲動' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'lineDesk',

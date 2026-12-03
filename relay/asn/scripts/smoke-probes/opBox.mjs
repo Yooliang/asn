@@ -2,12 +2,13 @@
 // 查詳情會在框裡列結果，所以框留著：進行中的框，右下角按鈕要寫「關閉」，不能是「不查了」或帶括號的說明。
 // 後台假資料：partner_ops 一直 pending（還在查）。
 import { opPartnerTables } from '../smoke-op-tables.mjs'
+import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
 export const opBoxProbeSource = ({ mode }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const phone = ${JSON.stringify(mode)} === 'phone';
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+  ${VIS_STRICT_JS}
   const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };
   const opener = await find(phone ? '.m-head-more, .m-plate' : '.actionbar .abtn[aria-label="管理"], .mbtn[data-slot="more"]');
   if (!opener) return { ok: false, why: '找不到管理夥伴的入口' };
@@ -21,9 +22,7 @@ export const opBoxProbeSource = ({ mode }) => `(async () => {
   if (!btn) return { ok: false, why: '查詳情的框沒有右下角的按鈕' };
   const label = btn.textContent.trim();
   if (label !== '關閉') return { ok: false, why: '右下角按鈕只能寫「關閉」，現在是：' + label };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const SKINS = [['', 'aero'], ['modern', 'modern'], ['line', 'line']]
 const scenarios = []

@@ -1,5 +1,6 @@
 // 冒煙探測「核對指紋時電腦自動跳出 QR Code」（probe.fpShow，#1863）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { FP_SHOW_MIN_VERSION } from '../../ui/lib/fp-show.mjs'
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS } from '../smoke-probe-js.mjs'
 //
 // 電腦（panel.html?kind=fpshow）：標題、說明、QR Code 畫布、指紋、倒數、「取消核對」（按下去會叫 fp_show_cancel 帶那筆編號），三套外觀
 // 手機（m.html）：設定 → 設備 → 工作機的「確認」→ 選「用相機掃電腦上的 QR Code」之後的畫面：
@@ -27,9 +28,9 @@ function fakeRows(n = 29) {
 // 冒煙每個情境是獨立的分頁，這裡走 asn:skin 那條路把外觀交給它。click：按「取消核對」看有沒有帶編號送出（按下去會變灰，所以截圖的情境不按）
 export const fpShowDeskSource = ({ skin = 'aero', click = false, swap = false } = {}) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
   for (const fn of ((globalThis.__smokeListeners || {})['asn:skin'] || [])) fn({ event: 'asn:skin', payload: ${JSON.stringify(skin)} });
   await sleep(300);
   if (document.documentElement.getAttribute('data-skin') !== ${JSON.stringify(skin)}) return { ok: false, why: '外觀沒有換成 ' + ${JSON.stringify(skin)} };
@@ -65,9 +66,7 @@ export const fpShowDeskSource = ({ skin = 'aero', click = false, swap = false } 
   let sent = [];
   for (let i = 0; i < 30; i++) { sent = (globalThis.__smokeCalls || []).filter(c => c[0] === 'fp_show_cancel'); if (sent.length) break; await sleep(100) }
   if (sent.length !== 1 || sent[0][1]?.id !== want) return { ok: false, why: '按「取消核對」沒有帶' + (${JSON.stringify(swap)} ? '換過的新' : '那筆') + '編號送出：' + JSON.stringify(sent) };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const PHONE_EXPECT = {
   wait: { sel: '.m-fps-wait', texts: ['已通知那台電腦，請看電腦螢幕，會自動跳出一個 QR Code。', '等待中…（最多等 20 秒）'], buttons: ['取消'], sent: true },
@@ -79,9 +78,9 @@ const PHONE_EXPECT = {
 export const fpShowPhoneSource = mode => `(async () => {
   try {
   const E = ${JSON.stringify(PHONE_EXPECT)}[${JSON.stringify(mode)}];
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
   const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(150); globalThis.__smokeInput(JSON.stringify({ click: at(el) })); await sleep(400) };
   const find = async (pred, n = 60) => { for (let i = 0; i < n; i++) { const el = pred(); if (el) return el; await sleep(100) } return null };
   const setBtn = await find(() => [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && b.textContent.includes('設備')));
@@ -111,9 +110,7 @@ export const fpShowPhoneSource = mode => `(async () => {
   if (!E.sent && req.length) return { ok: false, why: '不在線或版本舊不該送請求' };
   if (${JSON.stringify(mode)} === 'wait' && !vis(sheet.querySelector('.m-fps-spin'))) return { ok: false, why: '等待中要有轉圈' };
   if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '有橫向捲動' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const asnRow = version => [{ window_name: 'asn', version, status: 'online', psm: '' }]
 const PHONE_MEMBERS = mode => [

@@ -1,11 +1,12 @@
 // 冒煙探測「系統管理員視窗的『收不到信』標記檢查」（probe.elevated）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 電腦版：標記來自本機現讀（local_windows 帶 elevated）；手機：標記來自後台名單帶的 elevated（後台支援後才會有，這裡用假後台驗畫面）。
 // 兩位夥伴：admin-win（系統管理員身分）要有標記與說明，normal-win 不能有。
+import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
 export const elevatedProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+  ${SLEEP_JS}
+  ${VIS_STRICT_JS}
   const sel = ${JSON.stringify(mode)} === 'phone' ? '.m-buddy' : '.buddy:not(.term-buddy)';
   const rowOf = name => [...document.querySelectorAll(sel)].find(b => vis(b) && (b.querySelector('.b-nick')?.textContent ?? '').trim() === name);
   let admin = null;
@@ -22,9 +23,7 @@ export const elevatedProbeSource = mode => `(async () => {
   const normal = rowOf('normal-win');
   if (!normal) return { ok: false, why: '名單上找不到 normal-win' };
   if (normal.querySelector('.b-elev')) return { ok: false, why: '一般視窗不該有標記' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const members = [{ id: 'P', name: '測試機', agents: [
   { name: 'admin-win', status: 'idle', engine: 'claude', cwd_label: 'demo', elevated: true },

@@ -11,6 +11,7 @@
 // probe 欄位：{ setPage, skin（外觀：aero｜modern｜line；電腦版據此斷言頁內標題收起與否，#1864）, mode, key, heading（標題全文）, want（內容區必須出現的字）, row（手機清單那一列的名稱）, settle（毫秒，狀態類情境多等一下）, flow }
 import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../../ui/lib/mobile-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings-cats.mjs'
+import { SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
 export const SET_SKINS = ['aero', 'modern', 'line']
 // 狀態矩陣：每一類做哪幾個狀態。做不出來的組合寫在 SET_STATE_GAPS（附原因），覆蓋清單測試要求兩者加起來涵蓋全部組合
@@ -123,9 +124,9 @@ export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
 }
 
 export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [], row = '', settle = 600, flow = '' }) => `(async () => { try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const skin = ${JSON.stringify(skin)}, mode = ${JSON.stringify(mode)}, key = ${JSON.stringify(key)}, heading = ${JSON.stringify(heading)}, want = ${JSON.stringify(want)}, rowName = ${JSON.stringify(row)}, flow = ${JSON.stringify(flow)};
-  const vis = e => e && e.offsetParent !== null;
+  ${VIS_OFFSET_JS}
   let root = null;
   if (mode === 'phone') {
     let btn = null;

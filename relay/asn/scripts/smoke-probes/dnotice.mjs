@@ -1,8 +1,9 @@
 // 冒煙探測「電腦版通知頁籤檢查」（probe.dnotice）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const shown = e => { if (!e) return false; const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0 && r.height > 0 };
+  ${SLEEP_JS}
+  ${SHOWN_JS}
   const mode = ${JSON.stringify(dnotice)}, W = window.innerWidth;
   const noScroll = () => document.documentElement.scrollWidth <= W + 1 && document.body.scrollWidth <= W + 1;
   const badge = () => { const c = document.querySelector('.top-tabs .ttab-notice .rtab-count'); return c ? c.textContent.trim() : '' };

@@ -5,14 +5,15 @@
 //   - 電腦（desk）：在「對話」分頁對最後一列按右鍵 → 選單最上面是名稱、第一項「釘選」→ 釘了之後它排到最上面、有徽章 → 再按右鍵「取消釘選」→ 順序回原狀；
 //     群組列原本沒有右鍵選單：現在有名稱、釘選、邀請別人加入、加我的另一個 AI、成員與設定
 // 三種外觀（復古 Aero、現代、第三種 line 外觀）各跑一次。舊程式（沒有釘選）一定紅：長按／右鍵不會出選單。
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const COMMON = `
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 500) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const txt = e => (e?.textContent || '').replace(/\\s+/g, ' ').trim();
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(500)}
+  ${pollJs('waitFor', 60)}
+  ${TXT_NULLSAFE_JS}
   // 釘選徽章就是狀態燈（#1729）：顏色要等於這個頭像的狀態色（在線綠、忙碌紅、離線灰），不再是固定的藍色
   const statusColor = name => { const e = document.createElement('i'); e.style.background = 'var(--' + name + ')'; document.body.appendChild(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c };
   const pinWant = dot => { const dp = dot.parentElement.querySelector('.dp'); let st = 'online'; for (const k of ['busy', 'away', 'offline']) if (dp && dp.classList.contains('st-' + k)) st = k; return statusColor(st) };
@@ -84,9 +85,7 @@ export const chatPinsPhoneSource = () => `(async () => {
   if (!(await clickItem('釘選'))) return { ok: false, why: '群組列找不到「釘選」' };
   if (!(await waitFor(() => pinnedGroup() && pinnedNames().includes('測試群')))) return { ok: false, why: '釘了群組，「釘選」那一組沒有它：' + JSON.stringify(pinnedNames()) };
   if (!pinnedGroup().querySelector('.pin-dot')) return { ok: false, why: '釘選的群組沒有徽章' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export const chatPinsDeskSource = () => `(async () => {
   try {
@@ -163,9 +162,7 @@ export const chatPinsDeskSource = () => `(async () => {
   await sleep(500);
   const r2 = rows();
   if (!r2[0].classList.contains('room-item') || !r2[0].querySelector('.pin-dot')) return { ok: false, why: '釘了群組，它要排到最上面並有徽章' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 // 假後台：一個群組（照群組情境的格式）；夥伴與未讀沿用 munread 情境（兩位夥伴、demo 兩則未讀、小工一則）
 const ROOM = { id: 'g1', name: '測試群', members: [{ member: 'P~測試機', name: '測試機' }], mine: [{ member: 'P~測試機', unread: 0 }], last_seq: 0, created_at: '2026-10-29T00:00:00Z' }

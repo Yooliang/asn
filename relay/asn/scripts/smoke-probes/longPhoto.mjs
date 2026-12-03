@@ -4,6 +4,7 @@
 // 另造一張真實感長圖 1162×3604（彩色照片區塊＋圖示＋文字），只斷言尺寸不縮、檔案大小照實印出（不設 1.5 MB 斷言）。後備輪次另見 list-long-photo-fallback（本檔下半）。
 // 斷言：新規則下寬度不縮（1162、1080）、高度不縮，檔案 ≤ 1.5 MB；舊規則的寬度必須比新規則窄（確認這支探測真的量得到差別）。
 // 量測數字由 smoke-ui 以「量測 …」印出。
+import { CATCH_END_JS } from '../smoke-probe-js.mjs'
 
 export const LONG_PHOTO_MAX_BYTES = 1.5 * 1024 * 1024
 
@@ -95,8 +96,7 @@ export const longPhotoProbeSource = () => `(async () => {
     if (!(o.w < W)) return { ok: false, why: label + '：舊規則寬度 ' + o.w + ' 應比 ' + W + ' 窄，這支探測量不到差別' };
   }
   return { ok: true, why: lines.join('｜') };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 // 後備輪次（#2331）：模擬低階手機記憶體不夠——畫布總像素超過門檻就配不出來，兩種失敗方式各跑一次：getContext 回 null、toBlob 回 null（其餘失敗方式如 drawImage 丟例外由 test/photo.test.mjs 的行為測試涵蓋）。
 // 1162×3604 的長圖：第 1 輪（新規則 1162×3604 ≈ 4.19 MP）與第 2 輪（1000×3102 ≈ 3.10 MP）都超過門檻 2 MP 而失敗，

@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { launchOkToastText } from '../../ui/lib/partner-launch-notify.mjs'
 import { hueOf, initial } from '../../ui/lib/text.mjs'
+import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_SPLIT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 
 const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
 const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
@@ -31,13 +32,13 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
   const GEM_COUNT = ${agyModels.length}, FIRST = ${JSON.stringify(FIRST.id)}, FIRST_NAME = ${JSON.stringify(FIRST.name)};
   const READY = ${JSON.stringify(body(DRM_LAUNCHERS.ready))};
   const NOFLAG = ${JSON.stringify(body(noFlag))};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60, ms = 100) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(ms) } return null };
-  const txt = e => (e ? e.textContent.split(String.fromCharCode(10)).join(' ').split(' ').filter(Boolean).join(' ') : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollMsJs('waitFor', 60)}
+  ${TXT_SPLIT_JS}
+  ${CALLS_JS}
   const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);
   const cards = () => [...dlg().querySelectorAll('.pmodel')];
   const pick = () => [...dlg().querySelectorAll('.partner-model-pick select')].find(vis) || null;
@@ -46,7 +47,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
   const opts = () => (pick() ? [...pick().options].map(o => o.textContent.trim()) : []);
   const btn = label => [...dlg().querySelectorAll('.partner-actions button')].find(b => txt(b).includes(label) && vis(b)) || null;
   const stepNow = () => txt([...dlg().querySelectorAll('.partner-steps li')].find(l => l.className.includes('on')));
-  const fail = why => ({ ok: false, why });
+  ${FAIL_JS}
   const expand = () => {
     const s = pick();
     if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);
@@ -171,8 +172,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       return { ok: true, why: '' };
     }
     return fail('不認得的檢查：' + want.kase);
-  } catch (e) { return fail('檢查出錯：' + (e && e.message || e)) }
-})()`
+  ${CATCH_FAIL_END_JS}`
 
 const scene = (name, kase, { closed = false, shot = true } = {}) => ({
   name, page: 'list.html', width: 900, height: 760,

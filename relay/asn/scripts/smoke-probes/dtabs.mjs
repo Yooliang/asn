@@ -1,8 +1,9 @@
 // 冒煙探測「電腦版四個大分頁檢查」（probe.dtabs）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const dtabsProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const shown = e => { if (!e) return false; const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0 && r.height > 0 };
+  ${SLEEP_JS}
+  ${SHOWN_JS}
   const tops = () => [...document.querySelectorAll('.top-tabs .ttab')];
   for (let i = 0; i < 60 && tops().length < 4; i++) await sleep(100);
   const t = tops(), byLabel = l => t.find(e => e.querySelector('span').textContent.trim() === l);
@@ -34,8 +35,7 @@ export const dtabsProbeSource = () => `(async () => {
   const again = document.querySelector('.rail .rtab.on');
   if (!again || again.getAttribute('aria-label') !== devKey) return { ok: false, why: '點夥伴沒有回到剛才的設備頁籤' };
   if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '視窗出現橫向捲動' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'dtabs',

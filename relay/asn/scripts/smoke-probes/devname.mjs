@@ -4,6 +4,7 @@
 //   m-me：手機 設定 → 個人：設備名稱只放設備頁（#1855），個人頁沒有設備名稱的輸入欄、那一列、說明，也沒有「到設備頁改名」按鈕
 //   d-devices：電腦 設定 → 設備：本機（名單裡沒有夥伴）也寫真名，不寫「這台電腦」，沒有「未命名設備」
 // 截圖用：環境變數 ASN_DEVNAME_NOCHECK=1 時只把畫面走到位、不判斷（舊程式上用它拍「改前」）
+import { SLEEP_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
 
 const NAME_M = '測試手機', NAME_D = '測試電腦', NAME_NEW = '新設備名'
 
@@ -15,11 +16,11 @@ const membersFor = mobile => [
 const DESK_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
 
 export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const check = ${JSON.stringify(process.env.ASN_DEVNAME_NOCHECK !== '1')};
   const kind = ${JSON.stringify(devname)};
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${pollJs('wait', 60)}
   const press = async label => { const b = await wait(() => [...document.querySelectorAll('.m-row-btn')].find(x => x.textContent.includes(label))); if (!b) return false; b.click(); await sleep(500); return true };
   try {
     if (kind === 'm-devices') {

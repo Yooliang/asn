@@ -1,11 +1,12 @@
 // 冒煙探測「手機念出訊息的喇叭鈕」（probe.mspeak，#2304）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 檢查：對方的每則訊息旁有喇叭鈕、在螢幕內；按下去外殼收到要念的文字（沒有排版符號）、鈕變成「停止」；再按一次外殼收到停止。
 // 最後留在「念出中」的樣子，讓截圖看得到停止鈕。
+import { SLEEP_JS, VIS_JS } from '../smoke-probe-js.mjs'
 
 export const mspeakProbeSource = () => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
+  ${SLEEP_JS}
+  ${VIS_JS}
   let btns = [];
   for (let i = 0; i < 60 && !btns.length; i++) { btns = [...document.querySelectorAll('.m-chat .chatpane .msg .spk')].filter(vis); if (!btns.length) await sleep(100) }
   if (!btns.length) return { ok: false, why: '對方的訊息旁沒有喇叭鈕' };

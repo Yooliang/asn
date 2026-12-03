@@ -4,15 +4,16 @@
 //   依釘選時間由早到晚（demo、小工）；有搜尋字時「釘選」那一組照搜尋條件過濾、仍在最上面（不是整組藏起來）。
 //   搜尋用真輸入：真點搜尋框、真打字（{ text }）、清空是全選後真按刪除鍵（{ key: 'Backspace' }）。
 // 電腦版（desk）：本機 asn-me.json 的 chatPins 釘了 demo，假後台已釘小工 → 開啟同步後，「對話」分頁兩個都排在最上面、都有圖釘徽章。
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const SOURCE = () => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const txt = e => (e?.textContent || '').replace(/\\s+/g, ' ').trim();
-  const waitFor = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 400) };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${TXT_NULLSAFE_JS}
+  ${pollJs('waitFor', 80)}
+  ${AT_JS}
+  ${realJs(400)}
   const page = () => document.querySelector('section.m-pg[aria-label="夥伴"]');
   const pinnedGroup = () => page()?.querySelector('.m-pinned');
   const pinnedNames = () => [...(pinnedGroup()?.querySelectorAll('li .m-buddy') || [])].filter(vis).map(b => txt(b.querySelector('.b-nick')));
@@ -36,17 +37,15 @@ const SOURCE = () => `(async () => {
   if (!(await clearBox())) return { ok: false, why: '全選後按刪除鍵沒有清空搜尋框：' + JSON.stringify(box.value) };
   await sleep(300);
   if (JSON.stringify(pinnedNames()) !== JSON.stringify(['demo', '小工'])) return { ok: false, why: '清掉搜尋字後兩個都要回來，實際：' + JSON.stringify(pinnedNames()) };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const DESK_SOURCE = () => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const txt = e => (e?.textContent || '').replace(/\\s+/g, ' ').trim();
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const waitFor = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${TXT_NULLSAFE_JS}
+  ${AT_JS}
+  ${pollJs('waitFor', 80)}
   const tab = await waitFor(() => [...document.querySelectorAll('.top-tabs .ttab')].find(t => txt(t).startsWith('對話')));
   if (!tab) return { ok: false, why: '找不到「對話」分頁' };
   globalThis.__smokeInput(JSON.stringify({ click: at(tab) })); await sleep(600);
@@ -56,9 +55,7 @@ const DESK_SOURCE = () => `(async () => {
   if (!(await waitFor(() => top2().length === 2 && top2().join() === 'demo,小工'))) return { ok: false, why: '本機釘 demo、帳號層釘小工，同步後對話分頁最上面要是 demo、小工，實際：' + JSON.stringify(rows().map(nameOf)) };
   const bare = rows().slice(0, 2).filter(li => !li.querySelector('.pin-dot'));
   if (bare.length) return { ok: false, why: '釘選的列沒有圖釘徽章：' + bare.map(nameOf).join('、') };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] }]
 const DESK_LOCAL = { chatPins: { pins: [{ id: 'Q/demo', at: 1_763_000_000_000 }], unpinned: [], rev: 1 } }

@@ -1,5 +1,6 @@
 // 冒煙探測「手機額度選單按鈕檢查」（probe.usageMenu，#1512 A）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 情境與假後台欄位都放在這個檔：手機權限框的列表換成額度選單那一筆（其餘沿用 mpermreq 的假後台）
+import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 // 額度用完的選單（#1512 A）：電腦端只送固定文字和兩個不花錢的選項（停下來等、在這裡等），付費選項與畫面原文都不送。
 // 手機的權限框不用改：照樣跳出、只有這兩顆、按第一顆就送出那一項的編號與雜湊。字跟 claude_screen.rs 的 PHONE_USAGE_* 同一組（smoke-ui.test 核對）
@@ -7,7 +8,7 @@ export const USAGE_MENU_TEXT = '額度用完了，Claude 在問接下來要怎�
 export const USAGE_MENU_LABELS = ['停下來，等額度恢復', '在這裡等，額度恢復後自動繼續']
 export const usageMenuRows = () => [{ id: '11111111-2222-3333-4444-555555555557', node: 'Q', window_name: 'demo', prompt_text: USAGE_MENU_TEXT, complete: true, options: USAGE_MENU_LABELS.map((label, i) => ({ n: i + 1, label })), body_hash: 'd'.repeat(64), expires_at: new Date(Date.now() + 600000).toISOString() }]
 export const usageMenuProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let panel = null;
   for (let i = 0; i < 80 && !panel; i++) { panel = document.querySelector('.m-ops-panel .m-perm-text')?.closest('.m-ops-panel'); if (!panel) { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }); await sleep(100) } }
   if (!panel) return { ok: false, why: '額度選單的提示框沒有跳出來' };
@@ -28,9 +29,8 @@ export const usageMenuProbeSource = () => `(async () => {
   if (d.length !== 1) return { ok: false, why: '按「停下來等」沒有送出（或送了 ' + d.length + ' 次）' };
   const a = d[0][1] || {};
   if (a.choiceN !== 1 || a.hash !== 'd'.repeat(64)) return { ok: false, why: '送出的選項或雜湊不對：' + JSON.stringify(a) };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
-  return { ok: true, why: '' };
-})()`
+  ${PAGE_OVERFLOW_JS}
+  ${OK_END_JS}`
 
 export default {
   key: 'usageMenu',

@@ -9,6 +9,7 @@
 //            再點「開一個視窗」開對話框時，ai_cli_detect 又被呼叫一次（剛裝好不用重開 ASN）
 //   pending：偵測還沒回來 → 四列都是「正在檢查…」、沒有按鈕
 // 截圖在探測做完、卡片回到畫面之後才存。
+import { AT_JS, CALLS_JS, CATCH_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_available: false, login_available: found, install_blurb: '', login_blurb: '', version: '' })
 const tools = found => ({ checked_at: '0', tools: ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => TOOL(id, found.includes(id))) })
@@ -21,15 +22,15 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
   const FOUND_CLAUDE = ${JSON.stringify(FOUND_CLAUDE)};
   const KEY = 'asnNewComputerGuideHidden';
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollJs('waitFor', 60)}
+  ${CALLS_JS}
   const card = () => [...document.querySelectorAll('.ng-card')].find(vis);
   const rowOf = k => card() && card().querySelector('.ng-row[data-vendor="' + k + '"]');
-  const txt = e => (e ? e.textContent.replace(/\\s+/g, ' ').trim() : '');
+  ${TXT_JS}
   const reshow = () => [...document.querySelectorAll('.ng-reshow')].find(vis);
   localStorage.removeItem(KEY);
   const top = document.querySelector(want.page === 'chats' ? '.ttab-chats' : '.ttab-partners');
@@ -130,7 +131,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
   if (localStorage.getItem(KEY) !== null) return { ok: false, why: '「顯示新手引導」沒有清掉本機的記號' };
   if (reshow()) return { ok: false, why: '卡片回來後「顯示新手引導」還在' };
   return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
+  ${CATCH_JS}
   finally { try { localStorage.removeItem(KEY) } catch (e) {} delete globalThis.__smokeOverride }
 })()`
 
@@ -139,12 +140,12 @@ export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => 
   const OPEN = ${open ? 'true' : 'false'};
   const KEY = 'asnNewComputerGuideHidden';
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
+  ${SLEEP_JS}
+  ${VIS_JS}
   // 引導卡在詳情裡排在「這台是哪一台」和動作區下面（#1860：詳情沒有帳號分頁了），不一定在第一屏：點之前先捲到看得見，不然真的點擊落在別的東西上
   const at = el => { el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${realJs(300)}
+  ${pollJs('waitFor', 60)}
   const txt = e => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
   const card = () => [...document.querySelectorAll('.ng-card')].find(vis);
   const rowOf = k => card() && card().querySelector('.ng-row[data-vendor="' + k + '"]');
@@ -201,7 +202,7 @@ export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => 
   await real({ click: at(rs) }, 400);
   if (!(await waitFor(card, 20))) return { ok: false, why: '按「顯示新手引導」之後卡片沒有回來' };
   return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
+  ${CATCH_JS}
   finally { try { localStorage.removeItem(KEY) } catch (e) {} }
 })()`
 

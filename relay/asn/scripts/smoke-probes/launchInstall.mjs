@@ -7,6 +7,7 @@
 //   off     旗標沒開（正式版預設）：Claude 沒裝或有新版，五家照樣都沒有鈕
 //   running 後端一直不回：原位寫「正在安裝／更新」、沒有鈕
 import { LAUNCH_SET_STATUS, LAUNCH_SET_TOOLS } from './launchSet.mjs'
+import { AT_JS, CALLS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'launch' }, windows: [], panelWindows: [] } }
 const patch = (list, id, o) => list.map(t => (t.id === id ? { ...t, ...o } : t))
@@ -18,13 +19,13 @@ const statusAfter = { ...LAUNCH_SET_STATUS, tools: patch(LAUNCH_SET_STATUS.tools
 
 export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const want = ${JSON.stringify({ mode, end, label: mode === 'install' ? '進行安裝' : '進行更新', yes: mode === 'install' ? '同意並安裝' : '同意並更新', running: mode === 'install' ? '正在安裝 Claude' : '正在更新 Claude', done: mode === 'install' ? '已安裝完成' : '已更新完成', fail: mode === 'install' ? '這次沒有安裝成功' : '這次沒有更新成功', toolsAfter, statusAfter })};
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollJs('waitFor', 60)}
+  ${CALLS_JS}
   const box = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(vis));
   if (!box) return { ok: false, why: '找不到啟動設定頁' };
   if (want.end === 'off') {   // 旗標關（正式版預設）：Claude 沒裝／有新版也一樣，五家都沒有這顆鈕，DOM 裡找不到、字也沒有
@@ -85,9 +86,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   if (want.end === 'ok') {
     if (!(await waitFor(() => !btnOf(claude) && claude.textContent.includes('已是最新版') && claude.textContent.includes('2.1.0'), 40))) return { ok: false, why: '裝好重查後鈕應消失、狀態變成已是最新版 2.1.0：' + claude.textContent.trim() };
   } else if (!btnOf(claude) || btnOf(claude).textContent.trim() !== want.label) return { ok: false, why: '失敗後鈕應還在、可以再按：' + claude.textContent.trim() };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const scene = (name, mode, end, width = 900, skin = '') => ({ name, page: 'list.html', width, height: 760, state: { signedIn: true, launchInstall: { mode, end }, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchInstall: { mode, end } }, shot: `${name}.png` })
 

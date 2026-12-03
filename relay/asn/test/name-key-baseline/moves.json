@@ -1014,6 +1014,66 @@
    "to": "relay/asn/scripts/smoke-input.mjs",
    "reason": "#2479 清債：smoke-ui、ui-shots 各自處理頁面事件的一段（含頁面呼叫 __smokeInput 的比對）合併成 smoke-input.mjs 的 listenSmokePage，只搬不改",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/dlaunch.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/dlaunchModels.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/dlaunchRemoteModels.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/drelogin.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/launchInstall.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/launchSet.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/mlaunchModels.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/newComputerGuide.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/relogin.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/switchModels.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
   }
  ]
 }

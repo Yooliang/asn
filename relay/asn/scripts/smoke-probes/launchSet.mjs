@@ -10,6 +10,7 @@
 // 7. 工具狀態（#1548 ④）：每家一列「版本／最新版狀態／登入狀態」——已是最新版、有新版、暫時查不到；已登入、沒登入、登入狀態查不到各一個；
 //    status=fail 情境（後端查不到）全部寫「暫時查不到」、不出現「過期」；按「重新檢查」會用略過快取（force:true）再查一次
 // 5. 四區標題與順序（已安裝的工具／外掛與互通／安全限制／進階）、CLI 清單每列名稱與版本分欄（量得到不重疊）
+import { AT_JS, CALLS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 export const LAUNCH_SET_TOOLS = {
   checked_at: '0',
@@ -55,12 +56,12 @@ const ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], act
 
 export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 'ok' } = {}) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const want = ${JSON.stringify({ err, mod: LAUNCH_SET_MODS[mod].text, suggest: SUGGEST, suggest2: SUGGEST2, a: CWD_A, b: CWD_B, n: CWD_NEW, status: WANT_STATUS[status], statusFail: status === 'fail' })};
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollJs('waitFor', 60)}
   const sets = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'launch_prefs_set');
   const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;   // err 情境：存檔被拒絕的次數
   const box = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(vis));
@@ -149,7 +150,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (want.err && !errEl) return { ok: false, why: '存檔被拒絕時畫面上沒有說明' };
   if (!want.err && errEl) return { ok: false, why: '存檔成功卻顯示失敗：' + errEl.textContent };
   // 6b. 加入／移除（真的點）
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${CALLS_JS}
   const msgOf = () => { const e = [...cwdBox.querySelectorAll('[role="alert"]')].find(vis); return e ? e.textContent.trim() : '' };
   if (want.err) {
     addBtn.scrollIntoView({ block: 'center' }); await sleep(150);
@@ -179,9 +180,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (!(await waitFor(() => cwdRows().length === 3 && !cwdRows().some(l => l.textContent.includes(want.a)), 30))) return { ok: false, why: '按「移除」後那一列沒有消失' };
   const rm = calls('launch_cwd_remove');
   if (rm.length !== 1 || rm[0][1].cwd !== want.a) return { ok: false, why: '「移除」呼叫的參數不對：' + JSON.stringify(rm) };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const scene = (name, skin, err = false, mod = 'installed', width = 900, status = 'ok') => ({ name, page: 'list.html', width, height: 760, state: { signedIn: true, launchSet: err ? 'err' : 'ok', launchMod: mod, launchStatus: status, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchSet: { err, mod, status } }, shot: `${name}.png` })
 

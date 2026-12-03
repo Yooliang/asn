@@ -4,6 +4,7 @@
 //   #3850＝範圍外但寫成「回 #3850」→群組；程式碼與網址裡的不處理。
 // 用真的點擊：點「asn#1751」開 https://github.com/Yooliang/asn/issues/1751（open_link）；點 #3880 跳到那一則並標亮；
 // 點 #3850 先往前載入（since 3849）再跳過去標亮。手機另外長按「asn#1751」：下方顯示「開啟 GitHub Yooliang/asn#1751」、不開網頁。探測原始碼是字串，裡面不寫反斜線
+import { AT_JS, OK_CATCH_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, pollJs } from '../smoke-probe-js.mjs'
 
 export const REF_LAST = 3920
 const msg = (seq, body, extra = {}) => ({ seq, from: 'x:r2bbbbbb', at: new Date(Date.UTC(2026, 10, 15, 0, 0, 0) + seq * 60_000).toISOString(), body, relation: 'other', from_kind: 'ai', from_name: '報表', ...extra })
@@ -16,12 +17,12 @@ export const msgRefProbeSource = ({ msgRef }) => `(async () => {
   try {
   const want = ${JSON.stringify(msgRef)};
   const phone = want.mode === 'phone';
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${AT_JS}
   const real = async (el, req) => { el.scrollIntoView({ block: 'center' }); await sleep(150); globalThis.__smokeInput(JSON.stringify(req || { click: at(el) })); await sleep(300) };
   const pane = () => [...document.querySelectorAll('.chatpane')].find(vis) || null;
-  const wait = async (fn, n = 40) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${pollJs('wait', 40)}
   const host = await wait(() => [...(pane()?.querySelectorAll('.m-body') || [])].find(b => vis(b) && b.textContent.includes('請看')), 80);
   if (!host) return { ok: false, why: '群組裡找不到那則訊息' };
   const refs = [...host.querySelectorAll('.msg-ref')];
@@ -79,15 +80,13 @@ export const msgRefProbeSource = ({ msgRef }) => `(async () => {
   why = await jumped(3850);
   if (why) return { ok: false, why: '點 #3850：' + why };
   if (!msgOf(3870) || !msgOf(3871)) return { ok: false, why: '補載的跟原本的沒有接上' };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
+  ${PAGE_OVERFLOW_JS}
   // 截圖前等畫面停下來（#1576）：標亮動畫 1.4 秒、平滑捲動都跑完，第 3850 則的位置連續 3 次量到一樣；不然截圖每次拍到淡出、捲動的不同階段
   if (!(await wait(() => !document.querySelector('.msg.flash'), 30))) return { ok: false, why: '標亮一直沒有結束' };
   let lastTop = null, same = 0;
   for (let i = 0; i < 40 && same < 3; i++) { await sleep(100); const top = msgOf(3850)?.getBoundingClientRect().top; same = top === lastTop ? same + 1 : 0; lastTop = top }
   if (same < 3) return { ok: false, why: '跳到第 3850 則之後畫面一直在捲' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const desk = (name, skin) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, msgRef: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { msgRef: { mode: 'desk' } }, shot: `${name}.png` })
 const phone = (name, skin) => ({ name, page: 'm.html', state: { signedIn: true, mgroup: true, msgRef: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-chat .chatpane', probe: { msgRef: { mode: 'phone' } }, shot: `${name}.png` })

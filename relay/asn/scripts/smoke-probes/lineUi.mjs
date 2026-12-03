@@ -1,4 +1,5 @@
 // 冒煙探測「LINE 輸入列與標題列檢查」（probe.lineUi）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_STRICT_JS, realFixedJs } from '../smoke-probe-js.mjs'
 
 // LINE 外觀（#1517 之 1）：每則時間各自貼在自己泡泡的底部旁邊——對方在泡泡右邊、自己在泡泡左邊，「已讀」疊在時間上面；時間彼此不重疊、也不能跑到畫面角落
 // LINE 外觀（#1517 之 2～4）：part＝'compose'（白底、灰框、表情在框內、麥克風最右、打字時收成「＞」，真點擊＋真打字）或 'busy'（標題列不變黃、「忙碌」是黃色小標籤）
@@ -6,11 +7,11 @@ export const lineUiProbeSource = ({ lineUi }) => `(async () => {
   try {
   const want = ${JSON.stringify(lineUi)};
   const phone = want.mode === 'phone';
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async req => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(350) };
-  const R = e => e.getBoundingClientRect();
+  ${SLEEP_JS}
+  ${VIS_STRICT_JS}
+  ${AT_JS}
+  ${realFixedJs(350)}
+  ${R_JS}
   let pane = null;
   for (let i = 0; i < 60 && !pane; i++) { pane = [...document.querySelectorAll('.chatpane')].find(vis) || null; if (!pane) await sleep(100) }
   if (!pane) return { ok: false, why: '找不到對話' };
@@ -79,9 +80,7 @@ export const lineUiProbeSource = ({ lineUi }) => `(async () => {
   more.focus();
   await real({ key: ' ' });
   if (!vis(plus) || document.activeElement !== plus) return { ok: false, why: '用鍵盤按「＞」展開後，焦點應該在「＋」上（現在在 ' + (document.activeElement && (document.activeElement.className || document.activeElement.tagName)) + '）' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'lineUi',

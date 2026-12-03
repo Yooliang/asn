@@ -1,10 +1,11 @@
 // 冒煙探測「登入失效：那一列的黃色重新登入、名單上方提示、卡片標籤」（probe.reloginrow，#2111 ⑤ #1960）。
 // scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）。不帶截圖（不動 ui-shots-diff 的基準）。
+import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
 export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const mobile = ${JSON.stringify(reloginrow)} === 'mobile', open = ${JSON.stringify(open)};
   if (open) {
     let row = null;
@@ -45,8 +46,7 @@ export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () =
   if (!tag || tag.textContent.trim() !== '登入已失效') return { ok: false, why: '帳號卡頂端沒有「登入已失效」標籤' };
   if (!card.textContent.includes('額度暫時看不到')) return { ok: false, why: '額度區沒有寫「額度暫時看不到」' };
   return { ok: true, why: (mobile ? '手機' : '電腦') + '：黃鈕 ' + Math.round(br.width) + '×' + Math.round(br.height) + '、右緣 ' + Math.round(br.right) + '（同欄），提示「' + nt.trim().slice(0, 60) + '」' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const base = { signedIn: true }
 

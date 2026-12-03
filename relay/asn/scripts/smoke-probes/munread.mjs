@@ -1,7 +1,8 @@
 // 冒煙探測「手機夥伴頁未讀檢查」（probe.munread）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const munreadProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let tabs = [];
   for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }
   const tab = l => tabs.find(b => b.querySelector('span')?.textContent.trim() === l);
@@ -31,8 +32,7 @@ export const munreadProbeSource = () => `(async () => {
   if (!tab('夥伴').querySelector('i.red')) return { ok: false, why: '搜尋時紅點不該消失' };
   box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300);
   if (!grp()) return { ok: false, why: '清掉搜尋字後「未讀」要回來' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'munread',

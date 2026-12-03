@@ -4,20 +4,21 @@
 // Claude：功能列「切換模型」的選單只有別名（Fable／Opus／Sonnet），目前用的完整名稱 claude-opus-5-5 要認得是 Opus（打勾）。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 
 const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
 const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
 
 export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
   const kase = ${JSON.stringify(kase)}, closed = ${JSON.stringify(closed)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60, ms = 100) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(ms) } return null };
-  const txt = e => (e ? e.textContent.replace(/\\s+/g, ' ').trim() : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
-  const fail = why => ({ ok: false, why });
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollMsJs('waitFor', 60)}
+  ${TXT_JS}
+  ${CALLS_JS}
+  ${FAIL_JS}
   try {
     const btn = await waitFor(() => [...document.querySelectorAll('.actionbar .abtn[data-slot="model"]')].find(vis), 80);
     if (!btn) return fail('找不到功能列的「切換模型」');
@@ -76,8 +77,7 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
       return { ok: true, why: '' };
     }
     return fail('不認得的檢查：' + kase);
-  } catch (e) { return fail('檢查出錯：' + (e && e.message || e)) }
-})()`
+  ${CATCH_FAIL_END_JS}`
 
 const scene = (name, kase, bar, closed = false) => ({
   name, page: 'list.html', width: 900, height: 700,

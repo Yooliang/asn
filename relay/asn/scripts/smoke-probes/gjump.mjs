@@ -1,13 +1,14 @@
 // 冒煙探測「群組點成員跳一對一檢查」（probe.gjump）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 // mode＝desk／phone；list＝也測「N 人離線」名單（只有現代外觀有那顆鈕）；shotOnly＝只截圖不點（逐像素比對用）
 export const gjumpProbeSource = ({ gjump }) => `(async () => {
   try {
   const want = ${JSON.stringify(gjump)};
   const phone = want.mode === 'phone';
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const vis = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${AT_JS}
   const real = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); globalThis.__smokeInput(JSON.stringify({ click: at(el) })); await sleep(500) };
   const pane = () => [...document.querySelectorAll('.chatpane')].find(vis) || null;
   const isGroup = () => { const p = pane(); return !!p && [...p.querySelectorAll('.m-body')].some(b => b.textContent.includes('審稿這邊看完了')) };
@@ -95,9 +96,7 @@ export const gjumpProbeSource = ({ gjump }) => `(async () => {
     if (!isGroup()) return { ok: false, why: '從名單跳過去後' + (phone ? '按一次返回' : '切回') + '沒回到群組（記錄層數不對）' };
     if (phone && document.querySelector('.m-offline-menu')) return { ok: false, why: '返回後名單又出現（名單那一筆沒退乾淨）' };
   }
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'gjump',

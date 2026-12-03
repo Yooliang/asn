@@ -1,13 +1,14 @@
 // 冒煙探測「下載中進度條檢查」（probe.updDl）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 // 下載中（#1526）：按通知列的「更新」（真點擊），再推下載進度事件到 pct%；進度條要直角、依百分比填滿、文字（%、MB）保留、左右和分頁對齊
 export const UPD_DL_TOTAL = Math.round(38.3 * 1048576)
 
 export const updDlProbeSource = pct => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const vis = e => !!e && e.getClientRects().length > 0;
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${AT_JS}
   const T = ${UPD_DL_TOTAL}, pct = ${pct};
   let btn = null;
   for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.upd-bar .upd-btn')].find(b => vis(b) && b.textContent.trim() === '更新') || null; if (!btn) await sleep(100) }
@@ -39,9 +40,7 @@ export const updDlProbeSource = pct => `(async () => {
     const rail = document.querySelector('.top-tabs').getBoundingClientRect(), pane = document.querySelector('.list-pane').getBoundingClientRect();
     if (Math.abs(P.left - (rail.right + 8)) > 1 || Math.abs(P.right - (pane.right - 8)) > 1) return { ok: false, why: '進度條沒對齊名單欄：' + Math.round(P.left) + '～' + Math.round(P.right) + '、名單欄 ' + Math.round(rail.right) + '～' + Math.round(pane.right) };
   }
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'updDl',

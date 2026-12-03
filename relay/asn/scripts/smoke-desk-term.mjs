@@ -6,6 +6,7 @@ import { TERM_GRACE_MS } from '../ui/lib/term-grace.mjs'
 import { PASTE_TEXT } from '../ui/lib/term-view.mjs'
 import { SEND_LABEL, SEND_LABEL_TERM } from '../ui/lib/compose.mjs'
 import { TERM_BTN_MSG, TERM_BTN_TERM } from '../ui/lib/term-entry.mjs'
+import { AT_JS, OK_END_JS, SLEEP_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
 export const DTERM_PROBES = {
   watch: { dterm: { kind: 'watch' } },
   typing: { dterm: { kind: 'typing' } },
@@ -19,15 +20,15 @@ export const DTERM_MEMBERS = [{ id: DTERM_NODE, name: '辦公室', agents: [{ na
 export const DTERM_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: DTERM_NODE + '/demo' }], active: { id: DTERM_NODE + '/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }
 
 export const dtermProbeSource = ({ kind }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${pollJs('wait', 80)}
   const kind = ${JSON.stringify(kind)};
   const entry = await wait(() => [...document.querySelectorAll('.actionbar button')].find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
   if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
   // compose（#1642）：用真的點擊在對話與終端之間來回切，輸入列的工具（＋、表情、震動、傳照片、傳檔案、截圖、通話）只在對話模式出現；終端模式只留輸入框、送出鈕和麥克風
   if (kind === 'compose') {
-    const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-    const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+    ${VIS_STRICT_JS}
+    ${AT_JS}
     const tap = async el => { el.scrollIntoView({ block: 'nearest' }); await sleep(80); globalThis.__smokeInput(JSON.stringify({ click: at(el) })); await sleep(300) };
     const row = () => document.querySelector('.chatpane .compose-row');
     const tools = () => [...row().querySelectorAll('.mc-plus, .lc-more, .lc-photo, .lc-emo, .toolbar .tool:not(.mic):not(.dict)')].filter(vis);
@@ -218,8 +219,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   if (!ta2 || !ta2.placeholder.includes(kind === 'typing' ? '會直接打進' : '送出即打字') || !ta2.placeholder.includes('demo')) return { ok: false, why: '終端畫面時輸入框的提示字不對：' + (ta2 ? ta2.placeholder : '') };
   const go2 = ta2.closest('form').querySelector('button[type=submit]');
   if (!go2 || go2.textContent.trim() !== '送出') return { ok: false, why: '終端畫面時按鈕不是「送出」：' + (go2 ? go2.textContent : '') };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 // ---- 切分頁再切回來（電腦版）：終端要還在、有內容、不重新請求同意；離開超過寬限要在到期當下結束；打字要馬上結束 ----
 export const DTERM_MEMBERS2 = [{ id: DTERM_NODE, name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: 'demo2', status: 'idle', cwd_label: 'demo2' }] }]
@@ -232,13 +232,13 @@ export const DTERM_TAB_PROBES = {
 }
 
 export const dtermTabProbeSource = ({ kind }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${pollJs('wait', 60)}
   const kind = ${JSON.stringify(kind)};
   // 寬限（${TERM_GRACE_MS} 毫秒）在探測裡縮短：只換掉這個長度的計時，其他計時照舊
   if (kind === 'expired') { const real = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...a) => real(fn, ms === ${TERM_GRACE_MS} ? 400 : ms, ...a) }
   const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name).length;
-  const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length > 0);
+  ${VIS_SEL_JS}
   const rowsOf = () => (vis('.term-view-screen .xterm-rows')[0] || {}).textContent || '';
   const barOf = () => (vis('.chatpane .typing')[0] || {}).textContent || '';
   const tabs = () => [...document.querySelectorAll('.ctab')];
@@ -294,8 +294,7 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   if (!sc || sc.clientWidth < 50) return { ok: false, why: '切回來後終端畫面寬度是 0（沒有重新排版）' };
   if (barOf().includes('只能看')) return { ok: false, why: '切回來後狀態列還寫著「只能看」：' + barOf().slice(0, 60) };
   if (kind === 'switchback' && calls('term_view_remote_start') !== starts) return { ok: false, why: '切回來又重新請求了一次（start 次數 ' + starts + ' → ' + calls('term_view_remote_start') + '）' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 // ---- 本機終端：分頁隱藏時暫停讀取（term_view_set），切回來補讀一幅再恢復 ----
 // 假後台（smoke-lib 的 injectSource）會依 paused 停推假畫面、恢復時補推一幅，並記下推了幾幅（__smokeTv.sent）
@@ -306,11 +305,11 @@ export const LTERM_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: LTERM
 export const LTERM_PROBES = { pause: { ltermPause: true } }
 
 export const ltermPauseProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${pollJs('wait', 60)}
   const sent = () => (globalThis.__smokeTv || {}).sent || 0;
   const sets = paused => (globalThis.__smokeCalls || []).filter(c => c[0] === 'term_view_set' && c[1] && c[1].paused === paused).length;
-  const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length > 0);
+  ${VIS_SEL_JS}
   const rowsOf = () => (vis('.term-view-screen .xterm-rows')[0] || {}).textContent || '';
   const tabs = () => [...document.querySelectorAll('.ctab')];
   const entry = await wait(() => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
@@ -335,5 +334,4 @@ export const ltermPauseProbeSource = () => `(async () => {
   if (!rowsOf().includes('測試通過')) return { ok: false, why: '切回來後終端沒有內容：' + rowsOf().slice(0, 40) };
   const sc = vis('.term-view-screen .xterm-screen')[0];
   if (!sc || sc.clientWidth < 50) return { ok: false, why: '切回來後終端畫面寬度是 0' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`

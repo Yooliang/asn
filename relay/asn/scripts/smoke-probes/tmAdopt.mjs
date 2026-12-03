@@ -2,18 +2,19 @@
 // 「把這台電腦上開著的終端納入管理」從夥伴選單搬到「設定 → 設備 → 這台電腦 → 工作管理員」：
 // 自己開的那兩列（自己開的 Claude 視窗、自己開的前景 pi）有「納入管理」，ASN 開的、終端服務、ASN 本體沒有；
 // 真點擊「納入管理」打開跟以前同一個接手清單（列出候選窗格、按鈕是「接手」）。接著名單右鍵沒有「納入管理」
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 // 接手清單的候選窗格（假的；只拿來確認清單真的打開、內容照舊）
 export const TM_ADOPT_CANDIDATES = [{ pid: 9100, pane_id: 3, started_ms: 1763000000000, profile: 'claude', tab_title: 'demo', cwd_raw: 'D:\\work', cwd_authorized: true, version_verified: true, version_note: '', already_adopted: false }]
 
 export const tmAdoptProbeSource = () => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 400) };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(400)}
   const click = async el => { el.scrollIntoView({ block: 'center' }); await sleep(150); await real({ click: at(el) }) };
-  const waitFor = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${pollJs('waitFor', 80)}
   const self = await waitFor(() => [...document.querySelectorAll('.dv-list .dv-row')].find(r => !r.querySelector('.dv-grip')));   // 本機那一列沒有排序把手（畫面上不寫「這台」）
   if (!self) return { ok: false, why: '設備列表裡找不到本機那一列' };
   await click([...self.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'));   // 工作管理員入口在詳情頁籤列（#1860）
@@ -37,9 +38,7 @@ export const tmAdoptProbeSource = () => `(async () => {
   if (!dlg) return { ok: false, why: '按了「納入管理」沒有打開接手清單' };
   const pick = await waitFor(() => [...dlg.querySelectorAll('button')].find(x => vis(x) && x.textContent.trim() === '接手'));
   if (!pick) return { ok: false, why: '接手清單沒有列出候選窗格（應該有一個「接手」）' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'tmAdopt',

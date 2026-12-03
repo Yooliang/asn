@@ -3,12 +3,13 @@
 // 進行中沒有任何擋畫面的框、也沒有只有一顆「先關掉」的按鈕；成功顯示結果；失敗用白話說明，不放按鈕（#1907，留著直到下一個操作蓋掉）。
 // 後台假資料：partner_op 回一個 id；partner_ops 依情境一直 pending（進行中）、回 ok（成功）、回 failed（失敗）。
 import { opPartnerTables } from '../smoke-op-tables.mjs'
+import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
 export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const phone = ${JSON.stringify(mode)} === 'phone', want = ${JSON.stringify(want)};
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+  ${VIS_STRICT_JS}
   const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };
   const blocker = () => phone ? document.querySelector('.m-ops, .gs-back') : document.querySelector('.dlg-back');
   const boxSel = '.chatpane .typing.typing-op';   // #2177：進度就是對話最下面那條狀態列（取代「上次接收訊息」），電腦與手機同一條
@@ -65,9 +66,7 @@ export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   if (/HTTP|partner_op|found|error/i.test(t)) return { ok: false, why: '失敗訊息露出英文原文：' + t };
   if (btns().length) return { ok: false, why: '失敗時狀態列不放任何按鈕（#1907）：' + btns().join('、') }
   if (blocker()) return { ok: false, why: '失敗時不該有擋畫面的框' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const STATUS = {
   working: { id: 'op-1', status: 'pending' },

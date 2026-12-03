@@ -10,16 +10,17 @@
 //          真的 emit_to 只送發起視窗，這裡的「沒送」就等價於「別的視窗收不到」。
 
 import { LTERM_PARTNERS } from '../smoke-desk-term.mjs'
+import { SLEEP_JS, VIS_SEL_JS, pollJs } from '../smoke-probe-js.mjs'
 
 // 假後台：兩位夥伴各開一個畫面，編號不同（照夥伴代號）；沒有 __tvLive，所以不會自己推畫面，全由探測送
 export const TERM_HUB_IDS = { demo: 11, demo2: 12, chat: 21 }
 const FRAME = 'term-view-frame'
 
 export const termHubProbeSource = ({ kind, end = 'A' }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${pollJs('wait', 60)}
   const kind = ${JSON.stringify(kind)}, end = ${JSON.stringify(end)}, FRAME = ${JSON.stringify(FRAME)};
-  const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length > 0);
+  ${VIS_SEL_JS}
   const rowsOfScreen = s => (s.querySelector('.xterm-rows') || {}).textContent || '';
   const screens = () => [...document.querySelectorAll('.term-view-screen')];
   const lsn = evt => (globalThis.__smokeListeners || {})[evt] || [];

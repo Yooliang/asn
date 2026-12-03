@@ -1,7 +1,8 @@
 // 冒煙探測「手機確認框危險提示檢查」（probe.mpermDanger）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const permDangerProbeSource = kind => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let panel = null;
   for (let i = 0; i < 80 && !panel; i++) { panel = document.querySelector('.m-ops-panel .m-perm-text')?.closest('.m-ops-panel'); if (!panel) { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }); await sleep(250) } }
   if (!panel) return { ok: false, why: '權限框沒有跳出來' };
@@ -35,9 +36,8 @@ export const permDangerProbeSource = kind => `(async () => {
   if (decided().length) return { ok: false, why: '按住不到一秒就送出了' };
   hb.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await sleep(1300);
   if (decided().length !== 1) return { ok: false, why: '按滿一秒沒有送出' };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
-  return { ok: true, why: '' };
-})()`
+  ${PAGE_OVERFLOW_JS}
+  ${OK_END_JS}`
 
 export default {
   key: 'mpermDanger',

@@ -5,16 +5,17 @@
 //   local   這台自己登入失效：同一顆鈕；確認後呼叫 ai_cli_login（claude），不送任何遠端請求；本機帳號變成已登入就顯示「已登入」
 //   healthy 別台登入正常：沒有這顆鈕
 // 全部用真的點擊（__smokeInput）。探測原始碼是字串，裡面不寫反斜線
+import { AT_JS, CALLS_JS, OK_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   const KIND = ${JSON.stringify(kind)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 400) };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(400)}
   const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); await real({ click: at(el) }) };
-  const wait = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${pollJs('wait', 80)}
+  ${CALLS_JS}
   // #1860：設備詳情沒有帳號了。重新登入改從設定的「帳號」頁進：登入失效的那一列有黃色「重新登入」鈕（本機那一列或別台那一列）
   const box = () => [...document.querySelectorAll('.dv-my')].find(vis);
   const entryBtn = () => { const b = box(); return b && [...b.querySelectorAll('.dv-devbtn.st-relogin')].find(vis) };
@@ -63,8 +64,7 @@ export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   if (!close) return { ok: false, why: '結果沒有關閉鈕' };
   await tap(close);
   if (!(await wait(() => entryBtn() && !prog()))) return { ok: false, why: '關閉後沒有回到只有黃色按鈕' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 const MEMBERS = [
   { id: 'P', agents: [{ name: 'asn真', status: 'idle', cwd_label: 'asn' }] },

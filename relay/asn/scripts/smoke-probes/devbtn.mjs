@@ -1,8 +1,9 @@
 // 冒煙探測「帳號設備按鈕檢查」（probe.devbtn）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
 export const devbtnProbeSource = ({ devbtn, open = '' }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const mobile = ${JSON.stringify(devbtn)} === 'mobile', open = ${JSON.stringify(open)};
   if (open) {
     let row = null;
@@ -91,8 +92,7 @@ export const devbtnProbeSource = ({ devbtn, open = '' }) => `(async () => {
   const sw = (globalThis.__smokeCalls || []).slice(before).map(c => c[0]).filter(c => /switch/i.test(c));
   if (sw.length) return { ok: false, why: '按使用中的按鈕發出了切換：' + sw.join('、') };
   if (document.querySelector('.m-sheet.open, .acct-confirm, [role="alertdialog"]')) return { ok: false, why: '按使用中的按鈕跳出了確認畫面' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'devbtn',

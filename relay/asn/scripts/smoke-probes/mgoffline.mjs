@@ -1,11 +1,12 @@
 // 冒煙探測「手機群組離線人數檢查」（probe.mgoffline）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { ESC_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
   const want = ${JSON.stringify(mgoffline)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null);
   const rows = () => [...document.querySelectorAll('.m-offline-menu li')].map(e => e.textContent.trim());
-  const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  ${ESC_JS}
   for (let i = 0; i < 40 && !document.querySelector('.m-chathead .m-plate'); i++) await sleep(100);
   try { await document.fonts.ready } catch (e) {}
   let btn = vis('.m-plate-head .m-offline-btn')[0] || null;

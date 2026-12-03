@@ -2,6 +2,7 @@
 // 量的是「畫面真的長成設計稿那樣」：淡藍純色底、對方白泡泡有尾巴、自己泡泡顏色等於變數 --line-me、系統提示膠囊、
 // 清單頭像 48px、搜尋框、懸浮新增鈕；設定頁外觀三選一用「真的點擊」（window.__smokeInput，由 smoke-ui.mjs 用偵錯協定送滑鼠）切換，
 // 來回切換後頭像模式、文字底色的選單值不變（不寫回存檔）。
+import { AT_JS, SLEEP_JS, pollJs, realRetJs } from './smoke-probe-js.mjs'
 export const LINE_BG = 'rgb(169, 189, 226)'
 // 電腦「設定 → 外觀」：整合模式開著設定分頁；存檔裡的頭像模式與文字底色故意設成「不是 LINE 固定的值」（left／none），才看得出沒被洗掉
 export const LINE_LOOK_ME = { winMode: 'merged', dpMode: 'left', bubble: 'none', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'look' }, windows: [], panelWindows: [] } }
@@ -41,10 +42,10 @@ export const lineProbeSource = kind => `(async () => {
   try {
   const kind = ${JSON.stringify(kind)};
   const BG = ${JSON.stringify(LINE_BG)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const real = req => { globalThis.__smokeInput(JSON.stringify(req)); return sleep(450) };
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${SLEEP_JS}
+  ${pollJs('wait', 60)}
+  ${realRetJs(450)}
+  ${AT_JS}
   const cs = (el, p, pseudo) => getComputedStyle(el, pseudo).getPropertyValue(p).trim();
   const skinNow = () => document.documentElement.dataset.skin;
   if (!(await wait(() => skinNow() === 'line', 40))) return { ok: false, why: 'LINE 外觀：' + '存檔選了 LINE，畫面卻是 ' + (skinNow() || '沒有設定') };

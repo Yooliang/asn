@@ -1,11 +1,12 @@
 // 冒煙探測「電腦群組離線人數檢查」（probe.goffline）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { ESC_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const gofflineProbeSource = ({ goffline }) => `(async () => {
   const want = ${JSON.stringify(goffline)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null || getComputedStyle(e).position === 'fixed');
   const rows = () => [...document.querySelectorAll('.offline-menu .menu-note')].map(e => e.textContent.trim());
-  const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  ${ESC_JS}
   let btn = null;
   for (let i = 0; i < 30 && !btn; i++) { btn = vis(".mbar .mbtn-offline")[0] || null; if (!btn) await sleep(100) }
   if (want.center) {

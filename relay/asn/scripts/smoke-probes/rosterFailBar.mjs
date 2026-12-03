@@ -3,14 +3,15 @@
 //   banner    橋回報 roster_fail：名單頁頂端出現橫幅，附「重試」
 //   retrying  按下「重試」：按鈕變灰寫「重試中…」，橫幅還在
 //   cleared   按下「重試」後橋回報恢復：橫幅收掉
+import { CATCH_END_JS, SLEEP_JS, pollJs } from '../smoke-probe-js.mjs'
 const FAIL = { enabled: true, running: true, roster_fail: true, roster_retrying: false }
 const BUSY = { enabled: true, running: true, roster_fail: true, roster_retrying: true }
 const OK = { enabled: true, running: true, roster_fail: false, roster_retrying: false }
 
 export const rosterFailBarProbeSource = ({ rosterFailBar }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${pollJs('wait', 60)}
   const kind = ${JSON.stringify(rosterFailBar)};
   const TEXT = '夥伴名單暫時傳不上去';
   const shown = () => (document.body.innerText || '').includes(TEXT);
@@ -34,8 +35,7 @@ export const rosterFailBarProbeSource = ({ rosterFailBar }) => `(async () => {
     return { ok: true, why: '' };
   }
   return { ok: false, why: '不認得的情境 ' + kind };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const scenario = (name, kind) => ({
   name, page: 'list.html', width: 900, height: 640,

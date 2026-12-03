@@ -6,6 +6,7 @@
 // 不截圖的情境：pending 自動再問後變 ready（transition）、連問都 pending 時約 15 秒後當成讀不到、按重新讀取帶 force（giveup）。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 
 const here = rel => fileURLToPath(new URL(rel, import.meta.url))
 const agyText = fs.readFileSync(here('../../src-tauri/tests/fixtures/agy-models/sample.txt'), 'utf8')
@@ -35,20 +36,20 @@ const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_avail
 
 export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false }) => `(async () => {
   const want = ${JSON.stringify({ kase, card, expect, closed })};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60, ms = 100) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(ms) } return null };
-  const txt = e => (e ? e.textContent.replace(/\\s+/g, ' ').trim() : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollMsJs('waitFor', 60)}
+  ${TXT_JS}
+  ${CALLS_JS}
   const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);
   const cards = () => [...dlg().querySelectorAll('.pmodel')];
   const pick = () => { const s = [...dlg().querySelectorAll('.partner-model-pick select')].find(vis); return s || null };
   const hint = () => [...dlg().querySelectorAll('.partner-hint[aria-label="型號清單狀況"]')].find(vis) || null;
   const retry = () => { const h = hint(); return h ? [...h.querySelectorAll('button')].find(b => txt(b) === '重新讀取' && vis(b)) || null : null };
   const opts = () => (pick() ? [...pick().options].map(o => o.textContent.trim()) : []);
-  const fail = why => ({ ok: false, why });
+  ${FAIL_JS}
   try {
     const top = document.querySelector('.ttab-partners');
     if (!top) return fail('找不到上方的分頁鈕');
@@ -168,8 +169,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
       }
       default: return fail('不認得的檢查：' + want.kase);
     }
-  } catch (e) { return fail('檢查出錯：' + (e && e.message || e)) }
-})()`
+  ${CATCH_FAIL_END_JS}`
 
 const GEMINI_COUNT = agyModels.length
 const scene = (name, kase, { card = '', expect = {}, shot = true, skin, state = kase === 'transition' || kase === 'giveup' ? 'pending' : kase, closed = false } = {}) => ({

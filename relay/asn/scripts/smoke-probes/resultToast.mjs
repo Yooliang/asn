@@ -5,6 +5,7 @@
 //       電腦封存 → 名單的 archiveNote；電腦釘選滿 → pinNote；對話視窗功能列 → ActionBar 的 archiveNote；
 //       手機封存 → m.js 的 archiveNote；手機釘選滿 → m.js 的 toast（舊的 m-toast）
 // 字句都是 archive.mjs／chat-pins.mjs 真的會回的那幾句（改字要一起改）。
+import { CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
 
 const ARCHIVED = '已封存，這位夥伴不會再出現在名單上；它再寄信來或重新上線就會自動回來。'
 const PIN_FULL = '最多只能釘選 50 個對話，請先取消一些再釘選。'
@@ -27,13 +28,13 @@ const CASES = {
 
 export const resultToastProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
+  ${SLEEP_JS}
+  ${VIS_JS}
   const c = ${JSON.stringify(CASES[mode])};
   if (!c) return { ok: false, why: '不認得的情境 ${mode}' };
   let kit = null;
   try { kit = await import(new URL('./lib/ui-kit.mjs', document.baseURI).href) } catch (e) { kit = null }
-  const wait = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${pollJs('wait', 80)}
   const visAll = sel => [...document.querySelectorAll(sel)].filter(vis);
   const NL = String.fromCharCode(10);
   if (kit && typeof kit.showResult === 'function') {
@@ -138,8 +139,7 @@ export const resultToastProbeSource = mode => `(async () => {
   await sleep(250);
   const old = [...document.querySelectorAll(c.sel)].find(vis);
   return old ? { ok: true, why: '' } : { ok: false, why: '舊的提示沒有出現：' + c.sel };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const deskBar = (name, mode) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
 const deskTerm = (name, mode, width, tabs) => ({ name, page: 'list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })

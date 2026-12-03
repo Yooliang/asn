@@ -1,4 +1,5 @@
 // 冒煙探測「手機舊收發室列併進通知檢查」（probe.mnoticeLegacy）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
 // 手機舊「○○收發室」聯絡人列不再出現在夥伴頁／對話頁、改集中在「通知」分頁（#895 驗收，重現 11-06 截圖）：
 // 「30家用」節點底下本機存檔裡留著五個舊系統寄件人（沒 kind、各有信），後台另來一封新式通知（kind）與一封舊名無 kind 的信，外加兩位正常夥伴。
@@ -12,8 +13,8 @@ export const LEGACY_SENDERS = [
 ]
 
 export const mnoticeLegacyProbeSource = ({ view }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const view = ${JSON.stringify(view)};
   const SENDERS = ${JSON.stringify(LEGACY_SENDERS.map(s => s.agent))};
   const MARKS = ${JSON.stringify([...LEGACY_SENDERS.map(s => s.text.slice(0, 8)), '設備金鑰剛換過', '舊寄件名、沒有類別'])};
@@ -61,8 +62,7 @@ export const mnoticeLegacyProbeSource = ({ view }) => `(async () => {
     const r = e.getBoundingClientRect();
     if (r.width > 0 && (r.right > W + 1 || r.left < -1)) return { ok: false, why: '通知內容超出畫面寬度：' + (e.className || e.tagName) + ' ' + Math.round(r.left) + '~' + Math.round(r.right) + ' / ' + W };
   }
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mnoticeLegacy',

@@ -4,15 +4,16 @@
 // 手機：設定「設備」→ 辦公室的「詳情」：沒有「帳號」分頁、沒有帳號行
 // 帳號只在設定的「帳號」頁；帳號頁卡片與重新登入由 reloginrow、relogin、drelogin 探針各自檢查。
 // 全部用真的點擊（__smokeInput）。探測原始碼是字串，裡面不寫反斜線
+import { AT_JS, CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 export const dalineProbeSource = ({ daline }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 400) };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(400)}
   const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(150); await real({ click: at(el) }) };
-  const wait = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${pollJs('wait', 80)}
   const mobile = ${JSON.stringify(daline)} === 'mobile';
   let page;
   if (mobile) {
@@ -47,8 +48,7 @@ export const dalineProbeSource = ({ daline }) => `(async () => {
   if (!(await wait(() => box.checked !== before, 30))) return { ok: false, why: '點了「允許別台設備替這台切換帳號」，勾選沒有變' };
   await tap(box);   // 還原
   return { ok: true, why: '電腦：詳情沒有帳號分頁，「允許別台設備替這台切換帳號」在連線安全' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const ME_DEVICES = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
 

@@ -3,13 +3,14 @@
 // 做法：名單捲到釘選那幾列的徽章正好和搜尋列重疊，再把徽章暫時改成可點到（它平常 pointer-events:none，點不到就量不出誰在上面），
 // 在重疊處用 elementFromPoint 看最上面的是誰：必須是搜尋列（或它裡面的東西），不能是徽章。捲動用真手指。
 // 復古 Aero、現代、line 三種外觀各一張；舊程式（徽章 z-index 和搜尋列一樣高，又排在後面）一定紅。
+import { OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 export const pinScrollProbeSource = () => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 500) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${realJs(500)}
+  ${pollJs('waitFor', 60)}
   const page = () => document.querySelector('section.m-pg[aria-label="夥伴"]');
   if (!(await waitFor(() => page() && page().querySelectorAll('.m-buddy').length >= 8))) return { ok: false, why: '夥伴頁沒有列出足夠的夥伴（要能捲動）' };
   const dots = () => [...page().querySelectorAll('.pin-dot')].filter(vis);
@@ -49,9 +50,7 @@ export const pinScrollProbeSource = () => `(async () => {
   // 復古 Aero 的廠商小方塊佔右下角時徽章在左下角：只看它還貼在頭像的下半部、沒跑出頭像外一個徽章寬
   const cx = (a.left + a.right) / 2, cy = (a.top + a.bottom) / 2;
   if (!(cy > w.top + w.height / 2 && cy < w.bottom + 8 && cx > w.left - 8 && cx < w.right + 8)) return { ok: false, why: '徽章不在頭像的下半部（位置被動到）' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const NAMES = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸']
 const MEMBERS = [{ id: 'Q', name: '辦公室', agents: NAMES.map(n => ({ name: '夥伴' + n, status: 'idle', cwd_label: 'w' })) }]

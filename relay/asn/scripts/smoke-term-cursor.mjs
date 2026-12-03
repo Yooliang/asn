@@ -1,9 +1,10 @@
 // #903 手機看終端：游標列／欄要對上窗格回報的位置（cursor_y、cursor_x）。
 // 真的用 xterm 的緩衝區量：游標所在列、欄，和那一列文字（含中文、全形字、emoji）寬度算完的位置。
 // 探測在頁面裡執行（注入的 Terminal 包一層，拿到實例）；這個檔案只產生探測原始碼，字串裡不寫反斜線
+import { SLEEP_JS } from './smoke-probe-js.mjs'
 export const MTERMVIEW_CURSOR_COLS = 120
 export const mtermviewCursorProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const CR = String.fromCharCode(13), LF = String.fromCharCode(10), CRLF = CR + LF;
   // 真的 WezTerm 的格數：中日韓與全形字、emoji 佔 2 格
   const wide = cp => (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff00 && cp <= 0xff60) || (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1faff) || cp === 0x2705 || cp === 0x274c || cp === 0x2728;

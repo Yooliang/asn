@@ -1,15 +1,16 @@
 // 冒煙探測「LINE 手機泡泡與標題列檢查」（probe.lineM）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_JS, realJs } from '../smoke-probe-js.mjs'
 
 // LINE 手機（#1536）：part＝'table'（一對一，含寬表格）或 'group'（群組）。全部在頁面裡量：
 // 每個泡泡右緣、每個時間都在螢幕內，訊息區沒有橫向捲動；表格在泡泡裡，用手指真的滑得動；一般長句的泡泡放寬到約 80%；
 // 標題列藍底、跟對話區同色、中間沒有細線；輸入列的圖片鈕在沒有滑鼠游標的裝置上點過之後不留灰色圓底
 export const lineMProbeSource = part => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 350) };
-  const R = e => e.getBoundingClientRect();
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(350)}
+  ${R_JS}
   let pane = null;
   for (let i = 0; i < 60 && !pane; i++) { pane = [...document.querySelectorAll('.m-chat .chatpane')].find(vis) || null; if (!pane) await sleep(100) }
   if (!pane) return { ok: false, why: '找不到對話' };
@@ -113,9 +114,7 @@ export const lineMProbeSource = part => `(async () => {
   await real({ touch: false }, 100);
   if (!noHover) return { ok: false, why: '沒有切成觸控手機（hover 不是 none），測不到點過之後的樣子' };
   if (pbg !== 'rgba(0, 0, 0, 0)' && pbg !== 'transparent') return { ok: false, why: '點過圖片鈕之後留下灰色圓底：' + pbg };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 export default {
   key: 'lineM',

@@ -1,10 +1,11 @@
 // 冒煙探測「設備「更多」收起檢查」（probe.devMore）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { AT_JS, SLEEP_JS, realRetJs } from '../smoke-probe-js.mjs'
 
 export const devMoreProbeSource = () => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const real = req => { globalThis.__smokeInput(JSON.stringify(req)); return sleep(350) };
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
+  ${SLEEP_JS}
+  ${realRetJs(350)}
+  ${AT_JS}
   let btn = null;
   for (let i = 0; i < 60 && !btn; i++) { btn = document.querySelector('.rail .more-wrap > .rtab'); if (!btn) await sleep(100) }
   if (!btn) return { ok: false, why: '設備多於 6 台，左邊應該有「⋯」' };

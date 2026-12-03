@@ -1,9 +1,10 @@
 // 手機看終端的兩項檢查（0.2.17）。探測在頁面裡執行，這個檔案只產生探測原始碼，字串裡不寫反斜線。
 // bar：提示（等那台電腦回應、正在看）在最下面的狀態列，終端上方沒有那一條。
 // swipe：從終端區內水平拖動不換分頁、不攔截（終端自己捲）；從終端區外拖動照舊換分頁。
+import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 
 const COMMON = `
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   let sw = null;
   for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
   if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
@@ -31,9 +32,8 @@ export const mtermBarProbeSource = () => `(async () => {${COMMON}
   if (b.bottom > window.innerHeight + 0.5 || b.left < -0.5 || b.right > window.innerWidth + 0.5) return { ok: false, why: '狀態列跑出畫面' };
   const screen = document.querySelector('.m-chat .term-view-screen').getBoundingClientRect();
   if (Math.abs(screen.top - t.top) > 4) return { ok: false, why: '終端畫面頂端應該貼著終端區頂端（上方沒有提示條）：' + Math.round(screen.top) + ' vs ' + Math.round(t.top) };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
-  return { ok: true, why: '' };
-})()`
+  ${PAGE_OVERFLOW_JS}
+  ${OK_END_JS}`
 
 export const mtermSwipeProbeSource = () => `(async () => {${COMMON}
   const W = window.innerWidth;

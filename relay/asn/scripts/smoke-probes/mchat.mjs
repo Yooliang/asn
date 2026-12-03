@@ -1,9 +1,10 @@
 // 冒煙探測「手機對話頁檢查」（probe.mchat）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SHOWN_SEL_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mchatProbeSource = ({ mchat }) => `(async () => {
   const want = ${JSON.stringify({ lead: [], present: [], absent: [], tasks: '', menu: true, wake: false, ...mchat })};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const shown = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null);
+  ${SLEEP_JS}
+  ${SHOWN_SEL_JS}
   for (let i = 0; i < 60 && !document.querySelector('.m-chat .chatpane'); i++) await sleep(100);
   await sleep(300);
   const bars = shown('.m-chat .actionbar, .m-chat .m-abar, .m-chat .m-abar-row, .m-chat .m-abtn, .m-chat .abtn');
@@ -33,8 +34,7 @@ export const mchatProbeSource = ({ mchat }) => `(async () => {
     if (!run) return { ok: false, why: '點了喚醒沒有送出（對話最下面那一行沒有進度）' };
     if (document.querySelector('.m-ops-panel')) return { ok: false, why: '喚醒送出後「⋯」選單沒有收起' };
   }
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mchat',
