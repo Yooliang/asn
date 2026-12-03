@@ -8,8 +8,9 @@
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1；瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
 import path from 'node:path'
-import { closeTarget, evalValue, makeBrowserSession, sleep } from './cdp-lib.mjs'
+import { closeTarget, evalValue, makeBrowserSession, secondsSince, sleep } from './cdp-lib.mjs'
 import { eachFlag, outDirOf, takeDriverFlag } from './cli-flags.mjs'
+import { crlfJson, writeFileDeep } from './file-out.mjs'
 import { SCENARIOS, findBrowser, probeSource } from './smoke-lib.mjs'
 import { openReproduciblePage, pagerSettleResult } from './scenario-page.mjs'
 import { freezeSource } from './ui-shots-lib.mjs'
@@ -74,7 +75,7 @@ const sorted = sortViolations(violations)
 fs.mkdirSync(out, { recursive: true })
 const latest = { scenarios: measured, targets, violations: sorted }
 fs.writeFileSync(path.join(out, 'hit-targets.json'), JSON.stringify(latest, null, 1))
-const seconds = Math.round((Date.now() - t0) / 1000)
+const seconds = secondsSince(t0)
 console.log(`觸控目標量測：${measured.length}/${scenarios.length} 個情境量到、可點元素 ${targets} 個、違規 ${sorted.length} 筆、耗時 ${seconds} 秒、結果 ${path.join(out, 'hit-targets.json')}`)
 if (failed.length) { console.error(`🔴 有情境沒量到（不能當成沒有違規）：\n  ${failed.join('\n  ')}`); process.exit(1) }
 
@@ -82,8 +83,7 @@ if (opts.update) {
   const b = makeBaseline({ scenarios: measured, violations: sorted })
   const bad = baselineProblems(b)
   if (bad.length) fatal(`產生的基準不一致：${bad.join('；')}`)
-  fs.mkdirSync(path.dirname(BASELINE), { recursive: true })
-  fs.writeFileSync(BASELINE, JSON.stringify(b, null, 1).replace(/\n/g, '\r\n') + '\r\n')
+  writeFileDeep(BASELINE, crlfJson(b))
   console.log(`已更新基準 ${BASELINE}：${b.total} 筆違規、${Object.keys(b.scenarios).length} 個情境`)
   process.exit(0)
 }

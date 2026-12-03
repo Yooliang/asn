@@ -10,9 +10,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { splitSkipFlag } from './smoke-gate.mjs'
-import { buildLatestJson, fail, installerName, installerUrl, makeRun, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
+import { buildLatestJson, fail, installerName, installerUrl, makeNodeRun, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
 import { changelogPath, readChangelog, readVersion, requireSmokeGate, siteUpdateDir } from './release-files.mjs'
-import { ensureWezTerm, wezTermReleaseGuard } from './fetch-wezterm.mjs'
+import { ensureWezTerm, requireWezTermBundled } from './fetch-wezterm.mjs'
 import { root } from './root.mjs'
 
 const siteUpdate = siteUpdateDir(root)
@@ -40,12 +40,11 @@ if (!fs.existsSync(keyFile)) fail(`找不到更新簽章私鑰：${keyFile}`)
 const env = { ...process.env, TAURI_SIGNING_PRIVATE_KEY: keyFile, ASN_SHIPPING_BUILD: '1' }
 if (fs.existsSync(passFile)) env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = fs.readFileSync(passFile, 'utf8').replace(/[\r\n]+$/, '')
 
-const run = makeRun({ root, env, fail, label: (cmd, args) => path.basename(args[0] ?? cmd) })   // 命令都是 node：失敗訊息寫腳本檔名
+const run = makeNodeRun({ root, env, fail })
 const node = process.execPath
 
 // 發版與候選包都不准略過 WezTerm（在改版本號之前就擋）：略過會打包出沒有修補的舊 mux-server 或根本沒有 WezTerm
-const wezGuard = wezTermReleaseGuard(process.env)
-if (wezGuard) fail(wezGuard)
+requireWezTermBundled(process.env, fail)
 
 // 打包前先過啟動冒煙測試（在改版本號之前；沒過就中止）
 requireSmokeGate({ root, skip: skipSmoke, fail })

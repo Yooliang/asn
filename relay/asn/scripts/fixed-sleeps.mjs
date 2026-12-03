@@ -11,6 +11,7 @@
 // 大寫常數解不出來（來自別的檔案）時保守地算進去。
 import fs from 'node:fs'
 import path from 'node:path'
+import { writeFileDeep } from './file-out.mjs'
 import { isMainScript, root } from './root.mjs'
 
 export const MIN_MS = 100
@@ -81,8 +82,7 @@ export function baselineText(files) {
 if (isMainScript(import.meta.url)) {
   const cur = scanFixedSleeps()
   if (process.argv.includes('--update')) {
-    fs.mkdirSync(path.dirname(BASELINE), { recursive: true })
-    fs.writeFileSync(BASELINE, baselineText(cur))
+    writeFileDeep(BASELINE, baselineText(cur))
     console.log(`已更新 ${path.relative(process.cwd(), BASELINE)}：${Object.keys(cur).length} 個檔案，共 ${Object.values(cur).reduce((a, b) => a + b, 0)} 處`)
   } else {
     for (const [f, n] of Object.entries(cur)) console.log(String(n).padStart(3), f)

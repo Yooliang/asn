@@ -3,7 +3,7 @@
 // 發版 CI 對正式 exe 要求「掃不到」、對 hooks 版 exe 要求「掃得到」：兩邊都驗，才不會因為標記被優化掉或編碼改了而假綠。
 // 用法：node scripts/hooks-marker-scan.mjs --absent <正式 exe> --present <hooks 版 exe>（可重複給）
 import fs from 'node:fs'
-import { parseFileFlags } from './cli-flags.mjs'
+import { parseFileFlags, printVerdict } from './cli-flags.mjs'
 import { isMainScript } from './root.mjs'
 
 /** 標記字串。只准出現在這支腳本與測試；Rust 那邊只有 feature 開時才編進去（所以這個字面值不准寫進任何會編進 exe 的檔案） */
@@ -41,7 +41,7 @@ export function main(argv = process.argv.slice(2)) {
   let bad = 0
   for (const c of p.checks) {
     const r = checkMarker(c.file, c.expect)
-    console.log(`${r.ok ? '通過' : '失敗'}：${r.message}`)
+    printVerdict(r)
     if (!r.ok) bad++
   }
   return bad === 0 ? 0 : 1

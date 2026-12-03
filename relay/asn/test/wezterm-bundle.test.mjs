@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {
   WEZTERM_FILES, WEZTERM_VERSION, WEZTERM_ZIP_SHA256, WEZTERM_ZIP_SIZE, WEZTERM_LICENSE_SHA256, WEZTERM_ZIP_URL,
-  WEZTERM_BUNDLE_TAG, WEZTERM_BUNDLE_REPO, WEZTERM_SIGNER_WORKFLOW, wezTermReady, verifyAttestation, checkBytes, wezTermReleaseGuard,
+  WEZTERM_BUNDLE_TAG, WEZTERM_BUNDLE_REPO, WEZTERM_SIGNER_WORKFLOW, wezTermReady, verifyAttestation, checkBytes, wezTermReleaseGuard, requireWezTermBundled,
 } from '../scripts/fetch-wezterm.mjs'
 import crypto from 'node:crypto'
 import os from 'node:os'
@@ -82,17 +82,30 @@ test('先驗來源證明、綁本 repo＋wezterm-build.yml＋main；gh 不在或
 test('ASN_SKIP_WEZTERM：取檔腳本略過時清空 resources/wezterm；發版看到這個變數（任何值）就失敗，打包前還要核對 SOURCE.txt', () => {
   const src = read('scripts', 'fetch-wezterm.mjs')
   const skip = src.slice(src.indexOf("if (process.env.ASN_SKIP_WEZTERM === '1')"), src.indexOf("if (process.platform !== 'win32')"))
-  assert.ok(skip.indexOf('fs.rmSync(outDir') >= 0 && skip.indexOf('fs.rmSync(outDir') < skip.indexOf('return false'), '略過前先清空資料夾')
+  assert.ok(skip.indexOf('rmTree(outDir') >= 0 && skip.indexOf('rmTree(outDir') < skip.indexOf('return false'), '略過前先清空資料夾')
+  assert.match(src, /const rmTree = dir => fs\.rmSync\(dir, \{ recursive: true, force: true \}\)/, 'rmTree 真的是整個資料夾砍掉')
   assert.equal(wezTermReleaseGuard({}), null)
   for (const v of ['1', '0', '']) assert.match(wezTermReleaseGuard({ ASN_SKIP_WEZTERM: v }), /不能略過 WezTerm/)
+  const failed = []
+  requireWezTermBundled({}, m => failed.push(m))
+  assert.deepEqual(failed, [], '沒有 ASN_SKIP_WEZTERM 不呼叫 fail')
+  for (const v of ['1', '0', '']) requireWezTermBundled({ ASN_SKIP_WEZTERM: v }, m => failed.push(m))
+  assert.equal(failed.length, 3, '任何值都呼叫 fail')
+  assert.ok(failed.every(m => m === wezTermReleaseGuard({ ASN_SKIP_WEZTERM: '1' }) || /不能略過 WezTerm/.test(m)))
   const rel = read('scripts', 'release.mjs')
-  const iGuard = rel.indexOf('wezTermReleaseGuard(process.env)')
+  const iGuard = rel.indexOf('requireWezTermBundled(process.env, fail)')
   const iBump = rel.indexOf("run(node, ['scripts/bump.mjs'])")
-  const iFetch = rel.indexOf("run(node, ['scripts/fetch-wezterm.mjs'])")
-  const iReady = rel.indexOf('if (!wezTermReady())')
+  const iEnsure = rel.indexOf('ensureWezTerm({ run, node, fail })')
   const iBuild = rel.indexOf("'build', '--bundles', 'nsis'")
   assert.ok(iGuard >= 0 && iGuard < iBump, '改版本號之前就擋')
-  assert.ok(iFetch >= 0 && iFetch < iReady && iReady < iBuild, '取檔後、打包前核對 SOURCE.txt')
+  assert.ok(iEnsure >= 0 && iEnsure < iBuild, '打包前先取檔並核對 SOURCE.txt（ensureWezTerm）')
+  // 「取檔 → 核對 SOURCE.txt」搬進 ensureWezTerm 之後，順序改在那個函式裡守：先跑取檔腳本，再核對，核對不過就呼叫 fail
+  const ensure = src.slice(src.indexOf('export function ensureWezTerm('), src.indexOf('export function wezTermReleaseGuard'))
+  const iFetch = ensure.indexOf("run(node, ['scripts/fetch-wezterm.mjs'])")
+  const iReady = ensure.indexOf('if (!wezTermReady())')
+  assert.ok(iFetch >= 0 && iFetch < iReady && ensure.indexOf('fail(', iReady) > iReady, '取檔後、打包前核對 SOURCE.txt，不符就 fail')
+  const ci = read('scripts', 'release-ci.mjs')
+  assert.ok(ci.indexOf('ensureWezTerm({ run, node, fail })') >= 0 && ci.indexOf('ensureWezTerm({ run, node, fail })') < ci.indexOf("'scripts/build-hooks-exe.mjs'"), 'CI 候選包也在建置前先取檔核對')
 })
 
 test('雜湊與大小核對：任一項不符都丟錯', () => {
@@ -159,7 +172,9 @@ test('Windows 專屬設定列的資源就是下載腳本取得的那些檔，放
 test('下載的檔不進 git；發版與正式建置都會先取得；只在 Windows 取', () => {
   const ig = read('.gitignore')
   assert.match(ig, /^src-tauri\/resources\/$/m); assert.match(ig, /^\.cache\/$/m)
-  assert.match(read('scripts', 'release.mjs'), /scripts\/fetch-wezterm\.mjs/)
+  assert.match(read('scripts', 'release.mjs'), /ensureWezTerm\(\{ run, node, fail \}\)/)
+  assert.match(read('scripts', 'release-ci.mjs'), /ensureWezTerm\(\{ run, node, fail \}\)/)
+  assert.match(read('scripts', 'fetch-wezterm.mjs'), /run\(node, \['scripts\/fetch-wezterm\.mjs'\]\)/)
   assert.match(JSON.parse(read('package.json')).scripts.build, /fetch-wezterm\.mjs/)
   assert.match(read('scripts', 'fetch-wezterm.mjs'), /process\.platform !== 'win32'/)
 })

@@ -8,7 +8,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { closeTarget, evalValue, makeBrowserSession, openTarget, sleep } from './cdp-lib.mjs'
+import { capturePng, closeTarget, evalValue, makeBrowserSession, openTarget, sleep } from './cdp-lib.mjs'
+import { writeFileDeep } from './file-out.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, widenProbe } from './scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
 import { motionMedia, findBrowser, injectSource, makeStableTracker, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
@@ -67,10 +68,9 @@ async function runScenario(cdp, sc, base) {
     const settled = await pagerSettleResult(S)
     if (!settled.ok) settleWhy = settled.thrown ? `等滑頁停下來時執行失敗：${settled.thrown.message}` : (settled.why || '等滑頁停下來時沒有回結果')
     try {
-      const { data } = await S('Page.captureScreenshot', { format: 'png' })
+      const png = await capturePng(S)
       shot = shotPath(sc.shot)
-      fs.mkdirSync(path.dirname(shot), { recursive: true })
-      fs.writeFileSync(shot, Buffer.from(data, 'base64'))
+      writeFileDeep(shot, png)
     } catch (e) { shot = ''; console.log(`    截圖存不了：${e.message}`) }
   }
   let missing = []
@@ -78,10 +78,8 @@ async function runScenario(cdp, sc, base) {
   // 有指定 ASN_SMOKE_SHOTS（CI 演練）時，失敗的情境補存一張 fail-情境名.png，方便看 runner 上畫面長怎樣
   if (process.env.ASN_SMOKE_SHOTS && !shot && (errors.length || !check.ok || probeWhy || settleWhy)) {
     try {
-      const { data } = await S('Page.captureScreenshot', { format: 'png' })
-      const f = shotPath(`fail-${sc.name}.png`)
-      fs.mkdirSync(path.dirname(f), { recursive: true })
-      fs.writeFileSync(f, Buffer.from(data, 'base64'))
+      const png = await capturePng(S)
+      writeFileDeep(shotPath(`fail-${sc.name}.png`), png)
     } catch { /* 存不了就算了，不影響判定 */ }
   }
   await closeTarget(cdp, targetId)
@@ -119,8 +117,7 @@ await session.run({
 // 清單：片號、總片數、全部情境數、本片實際跑的情境名。沒有走到這裡（程序被砍、崩潰）就不會有檔，彙總守門會把那一片算成沒回報
 if (opts.manifest) {
   try {
-    fs.mkdirSync(path.dirname(path.resolve(opts.manifest)), { recursive: true })
-    fs.writeFileSync(opts.manifest, JSON.stringify({ shard: opts.shard?.index ?? 1, of: opts.shard?.count ?? 1, total: allCount, names: ran }, null, 2))
+    writeFileDeep(opts.manifest, JSON.stringify({ shard: opts.shard?.index ?? 1, of: opts.shard?.count ?? 1, total: allCount, names: ran }, null, 2))
   } catch (e) { console.error(`清單寫不出來：${e.message}`); failed = failed || 1 }
 }
 if (opts.shard) console.log(`第 ${opts.shard.index}/${opts.shard.count} 片：跑了 ${ran.length} 個情境（全部共 ${allCount} 個）`)

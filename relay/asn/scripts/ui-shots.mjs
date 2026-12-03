@@ -6,7 +6,8 @@
 // 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
 import path from 'node:path'
-import { closeTarget, emulateReproducible, evalValue, makeBrowserSession, openTarget, sleep } from './cdp-lib.mjs'
+import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSession, openTarget, secondsSince, sleep } from './cdp-lib.mjs'
+import { writeFileDeep } from './file-out.mjs'
 import { outDirOf } from './cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from './smoke-lib.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, scenarioSource, widenProbe } from './scenario-page.mjs'
@@ -30,7 +31,7 @@ if (opts.list) {
 
 const out = outDirOf(opts.out, 'asn-ui-shots')
 const baseUi = path.resolve(opts.base), newUi = path.resolve(opts.new)
-const writeReport = md => { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'report.md'), md) }
+const writeReport = md => writeFileDeep(path.join(out, 'report.md'), md)
 const baseMeta = { base: baseUi, new: newUi }
 
 // 找不到瀏覽器：清楚說明後提早結束（不讓 PR 紅）；--strict 才算失敗
@@ -84,7 +85,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     if (fz?.dpr !== 1 || (fz?.scale ?? 1) !== 1) res.notes.push(`縮放不是 1（dpr ${fz?.dpr}、scale ${fz?.scale}）`)
     if (wantCjk) res.cjk = cjkVerdict(await evalValue(S, cjkProbeSource()))
     res.lines = await evalValue(S, snapshotSource())
-    res.png = Buffer.from((await S('Page.captureScreenshot', { format: 'png' })).data, 'base64')
+    res.png = await capturePng(S)
     if (errors.length) res.notes.push(`頁面錯誤 ${errors.length} 筆：${errors[0].slice(0, 100)}`)
     return res
   } finally {
@@ -153,7 +154,7 @@ await session.run({
   },
 })
 
-const seconds = Math.round((Date.now() - t0) / 1000)
+const seconds = secondsSince(t0)
 const cov = coverage(scenarios)
 const excluded = opts.includeUnstable ? [] : Object.entries(UNSTABLE_SCENARIOS).filter(([n]) => SCENARIOS.some(s => s.name === n && s.shot && (!opts.only.length || opts.only.some(f => n.includes(f)))))
 const meta = { ...baseMeta, browser: browserPath, seconds, excluded }

@@ -10,6 +10,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import { readDevToolsPort } from './devtools-port.mjs'
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
+// 從 t0（毫秒時間戳）到現在過了幾秒（四捨五入）
+export const secondsSince = t0 => Math.round((Date.now() - t0) / 1000)
 
 // ---- 靜態伺服器：把 ui 資料夾原樣提供給無頭瀏覽器（只綁 127.0.0.1，見 listenLocal）----
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' }
@@ -146,6 +148,8 @@ export const emulateReproducible = async S => {
 
 // 在頁面裡算一個運算式，回傳它的值（S＝這一頁的 send）
 export const evalValue = async (S, expression, awaitPromise = false) => (await S('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })).result.value
+// 截目前這一頁，回傳 PNG 的 Buffer
+export const capturePng = async S => Buffer.from((await S('Page.captureScreenshot', { format: 'png' })).data, 'base64')
 
 // 「頁面掛上了沒」的檢查：回傳一個每次重量的函式，結果 { ok, why }；量不到（頁面還沒就緒、評估丟錯）一律當沒掛上
 export const makeMountCheck = (S, expr) => async () => { try { return (await evalValue(S, expr)) ?? { ok: false, why: '頁面還沒就緒' } } catch { return { ok: false, why: '頁面還沒就緒' } } }

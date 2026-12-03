@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { parseFileFlags } from './cli-flags.mjs'
+import { parseFileFlags, printVerdict } from './cli-flags.mjs'
 import { isMainScript } from './root.mjs'
 
 export const PROBE_EMAIL = 'probe@example.com'
@@ -49,7 +49,7 @@ export async function main(argv = process.argv.slice(2)) {
   let bad = 0
   for (const [exe, expect] of [[p.hooks, 'claim'], [p.release, 'noclaim']]) {
     const r = await probe(exe, expect, runShot)
-    console.log(`${r.ok ? '通過' : '失敗'}：${r.message}`)
+    printVerdict(r)
     if (!r.ok) { bad++; console.log(String(r.log ?? '').trim().split('\n').slice(-30).join('\n')) }
   }
   return bad === 0 ? 0 : 1

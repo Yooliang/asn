@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { makeRun } from '../scripts/release-lib.mjs'
+import { makeNodeRun, makeRun } from '../scripts/release-lib.mjs'
 import { androidBuildEnv } from '../scripts/release-android-lib.mjs'
 
 const node = process.execPath
@@ -29,6 +29,20 @@ test('makeRun：label 決定失敗訊息裡寫的名字（release.mjs 的命令�
   // extra 的 env 蓋過 makeRun 帶的 env：子行程看得到 RELEASE_TEST_FLAG 才會以 0 結束
   run(node, ['-e', 'process.exit(process.env.RELEASE_TEST_FLAG === "1" ? 0 : 5)'], { ...quiet, env: { ...process.env, RELEASE_TEST_FLAG: '1' } })
   assert.deepEqual(failed, [])
+})
+
+test('makeNodeRun：命令都是 node 跑腳本，失敗訊息寫腳本檔名（與 makeRun 加 label 的寫法一樣）', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'node-run-'))
+  try {
+    const script = path.join(dir, 'boom.mjs')
+    fs.writeFileSync(script, 'process.exit(6)')
+    const failed = []
+    makeNodeRun({ root: dir, env: process.env, fail: m => failed.push(m) })(node, [script], quiet)
+    assert.deepEqual(failed, ['boom.mjs 失敗（結束碼 6）'])
+    failed.length = 0
+    makeNodeRun({ root: dir, env: process.env, fail: m => failed.push(m) })(node, ['-e', ''], quiet)
+    assert.deepEqual(failed, [], '結束碼 0 不呼叫 fail')
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
 // 暫時換掉 process.env 的幾個鍵再還原（androidBuildEnv 直接讀 process.env）

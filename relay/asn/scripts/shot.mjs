@@ -12,6 +12,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { FAKE_KEY, startFakeRelay } from '../test/fake-relay.mjs'
 import { demoUploadUrl, pngDataUrl } from '../test/png.mjs'
 import { isMainScript, root } from './root.mjs'
+import { webkitEnv } from './webkit-env.mjs'
 
 const releaseName = process.platform === 'win32' ? 'asn.exe' : 'asn'
 export const defaultExe = path.join(root, 'src-tauri', 'target', 'release', releaseName)
@@ -84,10 +85,7 @@ export async function runShot(outDir, exe = defaultExe, { timeoutMs = 90_000, no
   // noKey：模擬沒有節點金鑰的新電腦（只截登入畫面）；家目錄是暫存的空資料夾，這裡再把身分環境變數清掉，免得吃到使用者自己的
   if (noKey) { delete env.ASN_RELAY_ID; delete env.ASN_RELAY_KEY }
   if (signedIn) env.ASN_SHOT_LOGIN = signedIn
-  if (process.platform === 'linux') {
-    env.WEBKIT_DISABLE_COMPOSITING_MODE = '1'
-    env.WEBKIT_DISABLE_DMABUF_RENDERER = '1'
-  }
+  Object.assign(env, webkitEnv())
   fs.mkdirSync(env.USERPROFILE, { recursive: true })
   fs.mkdirSync(env.ASN_DATA, { recursive: true })
   fs.writeFileSync(path.join(env.ASN_DATA, 'settings.json'), JSON.stringify({ window_name: 'H-ASN', old_names: [{ name: 'H-舊名', t: Date.now() - 60_000 }, { name: 'H-過期', t: Date.now() - 9 * 24 * 3600_000 }] }))

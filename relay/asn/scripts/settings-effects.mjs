@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { closeTarget, evalValue, makeBrowserSession, sleep } from './cdp-lib.mjs'
 import { eachFlag, outDirOf, takeDriverFlag } from './cli-flags.mjs'
+import { crlfJson, writeFileDeep } from './file-out.mjs'
 import { SMOKE_NOW, SCENARIOS, findBrowser, probeSource } from './smoke-lib.mjs'
 import { openReproduciblePage, pagerSettleResult, scenarioMobile, tableAt } from './scenario-page.mjs'
 import { GOLDEN_VERSION, SETTLE_AFTER_MS, buildEntry, compareEffects, describeChange, entryId, findSecrets, fxHelperSource, markPlatformOnly, recorderSource, sortEntries, stripDefaultWrites } from './settings-effects-lib.mjs'
@@ -115,8 +116,7 @@ const secrets = findSecrets(JSON.stringify(latest))
 if (secrets.length) { console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號：\n  ${secrets.join('\n  ')}`); process.exit(1) }
 
 if (UPDATE) {
-  fs.mkdirSync(path.dirname(GOLDEN), { recursive: true })
-  fs.writeFileSync(GOLDEN, JSON.stringify(latest, null, 1).replace(/\n/g, '\r\n') + '\r\n')
+  writeFileDeep(GOLDEN, crlfJson(latest))
   console.log(`已重錄 ${GOLDEN}：${latest.entries.length} 筆`)
   process.exit(0)
 }

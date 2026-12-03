@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import os from 'node:os'
 import path from 'node:path'
-import { eachFlag, outDirOf, parseFileFlags, takeDriverFlag } from '../scripts/cli-flags.mjs'
+import { eachFlag, outDirOf, parseFileFlags, printVerdict, takeDriverFlag } from '../scripts/cli-flags.mjs'
 
 const collect = argv => {
   const seen = []
@@ -45,4 +45,12 @@ test('parseFileFlags：旗標接檔案成對收；不認得的旗標、缺檔案
   assert.deepEqual(parseFileFlags(['--a', ''], ['--a']), { error: '--a 後面要接檔案' })
   assert.deepEqual(parseFileFlags(['--a', 'x', '--zz', '--a'], ['--a']), { error: '不認得的參數：--zz' })
   assert.deepEqual(parseFileFlags(['x'], ['--a']), { error: '不認得的參數：x' })
+})
+
+test('printVerdict：通過或失敗開頭，冒號後面接訊息（與改前 hooks-marker-scan、hooks-probe 印的逐字相同）', () => {
+  const lines = []
+  const orig = console.log
+  console.log = m => lines.push(m)
+  try { printVerdict({ ok: true, message: '標記掃得到' }); printVerdict({ ok: false, message: '收不到 node_claim' }) } finally { console.log = orig }
+  assert.deepEqual(lines, ['通過：標記掃得到', '失敗：收不到 node_claim'])
 })

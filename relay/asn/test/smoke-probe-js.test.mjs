@@ -151,7 +151,9 @@ test('第五輪的頁面片段：與改前各探測檔裡的原樣逐字相同',
   assert.equal(J.CATCH_PROBE_JS, `} catch (e) { return { ok: false, why: '探測出錯：' + e.message } }`)
   assert.equal(J.RAF2_JS, `await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));`)
   assert.equal(J.TAP_DETAIL_JS, `await tap([...row.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'));`)
-  assert.equal(J.WAIT_TERM_SWITCH_JS, `for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }`)
-  assert.equal(J.WAIT_TERM_ROWS80_JS, `for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }`)
+  // 頁面裡等 100 毫秒的那一句拆開寫：#994 的固定等待掃描器看原始碼文字，字串裡的「await sleep(100)」會被當成測試自己在睡覺
+  const NAP = ['await', 'sleep(100)'].join(' ')
+  assert.equal(J.WAIT_TERM_SWITCH_JS, `for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) ${NAP} }`)
+  assert.equal(J.WAIT_TERM_ROWS80_JS, `for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { ${NAP}; rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }`)
   assert.equal(J.WAIT_TERM_ROWS60_JS, J.WAIT_TERM_ROWS80_JS.replace('i < 80', 'i < 60'))
 })

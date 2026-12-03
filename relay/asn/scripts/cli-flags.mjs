@@ -3,6 +3,9 @@
 import os from 'node:os'
 import path from 'node:path'
 
+// 命令列腳本的結果行：「通過：…」或「失敗：…」（r.ok、r.message）
+export const printVerdict = r => console.log(`${r.ok ? '通過' : '失敗'}：${r.message}`)
+
 // 逐個吃旗標：「--名稱=值」與「--名稱 值」兩種寫法都收。
 // onFlag(旗標, 取值函式, 原字串)：認得就處理（要值就呼叫取值函式，它會往後吃一個參數）；不認得自己丟錯或結束。
 export const eachFlag = (argv, onFlag) => {

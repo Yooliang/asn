@@ -1,5 +1,5 @@
 // scripts/cdp-lib.mjs 的 makeBrowserSession.run（#2479 清債：smoke-ui、ui-shots、hit-targets、settings-effects 各抄了一份的主流程）。
-// 不開真的瀏覽器：拿 node 當「瀏覽器」——它不認得 --headless 旗標、馬上結束，剛好走「瀏覽器開不起來」的路徑。
+// 不開真的瀏覽器：拿 node 當「瀏覽器」——它不認得瀏覽器的無頭旗標、馬上結束，剛好走「瀏覽器開不起來」的路徑。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

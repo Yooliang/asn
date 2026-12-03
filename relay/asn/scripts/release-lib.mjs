@@ -18,6 +18,8 @@ export const makeRun = ({ root, env, fail, label = cmd => path.basename(cmd) }) 
   const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, shell: false, ...extra })
   if (r.status !== 0) fail(`${label(cmd, args)} 失敗（結束碼 ${r.status}）`)
 }
+// 命令都是 node 跑腳本的版本（release.mjs、release-ci.mjs 共用）：失敗訊息寫腳本檔名，而不是 node
+export const makeNodeRun = ({ root, env, fail }) => makeRun({ root, env, fail, label: (cmd, args) => path.basename(args[0] ?? cmd) })
 
 // 更新說明：參數優先；沒有就取 CHANGELOG 的第一段（第一個「## 」標題底下到下一個標題前）；都沒有給預設句
 export const changelogFirstSection = text => {

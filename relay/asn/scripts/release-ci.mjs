@@ -6,9 +6,9 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { SKIP_FLAG } from './smoke-gate.mjs'
-import { ensureWezTerm, wezTermReleaseGuard } from './fetch-wezterm.mjs'
+import { ensureWezTerm, requireWezTermBundled } from './fetch-wezterm.mjs'
 import { readVersion, requireSmokeGate } from './release-files.mjs'
-import { installerName, makeRun } from './release-lib.mjs'
+import { installerName, makeNodeRun } from './release-lib.mjs'
 import { isMainScript, root } from './root.mjs'
 
 export const NOSIGN_CONFIG = path.join('src-tauri', 'tauri.nosign.conf.json')
@@ -48,11 +48,10 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const fail = m => { console.error(`CI 建置中止：${m}`); process.exit(1) }
   const parsed = parseCiArgs(argv)
   if (parsed.error) fail(parsed.error)
-  const run = makeRun({ root, env, fail, label: (cmd, args) => path.basename(args[0] ?? cmd) })   // 命令都是 node：失敗訊息寫腳本檔名
+  const run = makeNodeRun({ root, env, fail })
   const node = process.execPath
 
-  const wezGuard = wezTermReleaseGuard(env)
-  if (wezGuard) fail(wezGuard)
+  requireWezTermBundled(env, fail)
   requireSmokeGate({ root, skip: false, fail, canSkip: false })
 
   const version = readVersion(root)
