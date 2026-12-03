@@ -1,5 +1,6 @@
 // 共用畫面元件（#2105，規範見 docs/畫面規範.md；樣式在 ui/kit.css）。電腦與手機共用同一份。
 // 這個檔在 node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
+import { subscribeTo } from './subscribers.mjs'
 
 // ---------- 按鈕 ----------
 export const BTN_LEVELS = Object.freeze(['primary', 'secondary', 'text'])
@@ -235,7 +236,7 @@ export function resumeResult() {
   toastDeadline = Date.now() + ms
   toastTimer = globalThis.setTimeout(dismissResult, ms)
 }
-const watchResult = fn => { toastSubs.add(fn); return () => toastSubs.delete(fn) }
+const watchResult = subscribeTo(toastSubs)
 
 export const AsnToast = {
   name: 'AsnToast',

@@ -2,6 +2,7 @@
 // 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { plain } from '../lib/text.mjs'
 import { showResult } from '../lib/ui-kit.mjs'
+import { closeUnlessBusy } from '../lib/dialog.mjs'
 import { transport } from '../lib/tauri.mjs'
 import { resolvePending } from '../lib/partner.mjs'
 import { loadEnvNotice } from '../lib/env-notice.mjs'
@@ -18,7 +19,7 @@ import {
   launchFailedNoticeText, shouldRestoreForeground
 } from '../lib/partner-launch-notify.mjs'
 import { friendId } from '../lib/roster.mjs'
-import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher } from '../lib/model-switch.mjs'
+import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, submitSwitch } from '../lib/model-switch.mjs'
 import {
   WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../lib/actionbar.mjs'
@@ -101,7 +102,7 @@ export function closeOpDlg() { opDlg.open = false }
 // 夥伴操作的進度：對話框送出後收起，進度就地顯示在名單上方的提示列（#1800）；改名完成要讓釘選跟著換位址
 export const opRun = reactive({ runs: {} })
 export const opRunner = createOpRunner({ api: transport, state: opRun, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
-export const onOpRun = e => { void opRunner.start(opDlg.friend, e.op, e.input) }
+export const onOpRun = opRunner.onRun(() => opDlg.friend)
 // 喚醒找不到對話紀錄：關掉操作對話框，改開「新增夥伴」，預選原夥伴所在的電腦
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
 // 右鍵選單立刻出現（固定有「開啟對話」）；主控台切換項目先顯示「檢查中…」，查到才可按，逾時／查不到就停用
@@ -152,7 +153,7 @@ export const buddyModelLabel = computed(() => '切換模型 ▸')   // 文字固
 export const buddyModelWhy = computed(() => buddySlots.value?.model.reason ?? '')
 export const modelDlg = reactive({ open: false, name: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
 export const modelDlgText = computed(() => confirmText(modelDlg.name, modelDlg.current, modelDlg.target?.label ?? '', { ownWindow: Boolean(modelDlg.st?.raw?.ownWindow) }))
-export function closeModelDlg() { if (!modelDlg.busy) modelDlg.open = false }
+export function closeModelDlg() { closeUnlessBusy(modelDlg) }
 const buddyConsoleState = () => buddyConsole.state
 export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value = ''; buddyMenuFriend.value = null; buddyConsole.state = 'none'; resetBuddyModel() }
 async function loadBuddyModel(c) {
@@ -168,21 +169,18 @@ export function pickBuddyModel(item) {
   closeBuddyMenu()
 }
 export async function submitModelDlg() {
-  if (modelDlg.busy || modelDlg.done) return
-  modelDlg.busy = true; modelDlg.error = ''; modelDlg.manual = ''
-  const r = await modelSwitcher.run(modelDlg.name, modelDlg.st, modelDlg.target.id)
-  modelDlg.busy = false
-  if (r.ok) modelDlg.done = r.message
-  else { modelDlg.error = r.message; modelDlg.manual = r.manual }
+  await submitSwitch(modelDlg, () => modelSwitcher.run(modelDlg.name, modelDlg.st, modelDlg.target.id))
 }
 export const copyModelManual = () => copyManualCommand(modelDlg)
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱
 export const buddyPinLabel = computed(() => (buddyMenuFriend.value ? pinMenuLabel(chatPins.value, buddyMenuFriend.value.id) : '釘選'))
-export function buddyMenuTogglePin() {
+// 右鍵選單選了某一項：先記下選單的對象、關掉選單，再對那位做事（沒有對象就只關選單）
+export function onBuddyMenuPick(act) {
   const c = buddyMenuFriend.value
   closeBuddyMenu()
-  if (c) togglePinChat(c.id)
+  if (c) act(c)
 }
+export function buddyMenuTogglePin() { onBuddyMenuPick(c => togglePinChat(c.id)) }
 // 群組列的右鍵選單（#1479）：名稱、釘選、邀請別人加入／加我的另一個 AI／成員與設定
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })

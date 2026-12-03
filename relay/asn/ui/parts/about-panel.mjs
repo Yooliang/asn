@@ -4,6 +4,7 @@
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；樣式在 ui/parts/about-panel.css（原本散在 style.css／mobile.css 的 about 規則搬進來）。
 // 「檢視記錄」不是平台能力（不放 caps），有沒有由設定值清單 open-ui-log 那一列的平台欄決定，殼用 about-info.mjs 的 ABOUT_LOG_VIEWER 傳進 showLogViewer。
 import { AsnButton } from '../lib/ui-kit.mjs'
+import { useLayout } from './layout.mjs'
 
 export const ABOUT_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -19,9 +20,7 @@ export const AsnAboutPanel = {
   },
   emits: ['open-link', 'open-update', 'open-guide', 'open-log'],
   setup(props, { emit }) {
-    const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
-    const lay = computed(() => (stack.value ? 'is-stack' : 'is-split'))
+    const { stack, lay } = useLayout(props)
     // 連結列：外部連結交出網址，版本紀錄與使用指引只交出「要去哪」
     const pick = l => { if (l.kind === 'link') emit('open-link', l.url); else if (l.kind === 'update') emit('open-update'); else emit('open-guide') }
     const caret = l => (l.kind === 'link' ? '↗' : '▸')

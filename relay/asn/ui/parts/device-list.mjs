@@ -10,6 +10,7 @@
 import { AsnButton } from '../lib/ui-kit.mjs'
 import { FpMark } from '../lib/fp-mark.mjs'
 import { DEVICE_TEXT } from '../lib/device-order.mjs'
+import { useStack } from './layout.mjs'
 
 export const DEVICE_LIST_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -28,7 +29,7 @@ export const AsnDeviceRow = {
   emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-key'],
   setup(props) {
     const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
+    const stack = useStack(props)
     const cls = computed(() => ({ hid: props.d.hidden, off: !props.d.online, dragging: props.drag.key === props.d.key, 'drop-before': props.drag.over === props.d.key && !props.drag.after, 'drop-after': props.drag.over === props.d.key && props.drag.after }))
     return { stack, cls, DEVICE_TEXT }
   },
@@ -70,9 +71,7 @@ export const AsnDeviceList = {
   },
   emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-key', 'restore', 'forget'],
   setup(props) {
-    const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
-    return { stack, DEVICE_TEXT }
+    return { stack: useStack(props), DEVICE_TEXT }
   },
   template: `<template v-if="!stack">
       <small v-if="!devs.length">{{ DEVICE_TEXT.empty }}</small>

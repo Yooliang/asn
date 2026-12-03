@@ -32,6 +32,7 @@ import {
   roomIdOf, roomPseudoFriend
 } from '../lib/mobile-rooms.mjs'
 import { createGroupFlow } from '../lib/group-flow.mjs'
+import { createSendAttachTo } from '../lib/attach-send.mjs'
 import { MEMBER_NOT_FRIEND, copyText, createGroupApi, memberFriendId } from '../lib/groups.mjs'
 import { createRoomHub } from '../lib/room-hub.mjs'
 import { ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, roomsNoteText } from '../lib/relogin-bar.mjs'
@@ -253,7 +254,7 @@ export function useChats() {
     const noticeChat = computed(() => friends.value.find(isNoticeFriend) ?? null)
     const noticeLog = computed(() => logs[NOTICE_ID] ?? [])
     const noticeShown = computed(() => nav.tab === 'notice' && !nav.sheet && !!noticeChat.value)
-    function showNotice() { if (!noticeShown.value) return; core.markRead(NOTICE_ID); logs[NOTICE_ID] = core.viewOf(NOTICE_ID) }
+    function showNotice() { if (!noticeShown.value) return; core.markRead(NOTICE_ID); pushLog(NOTICE_ID) }
     watch([noticeShown, () => noticeChat.value?.unread, () => noticeLog.value.length], showNotice, { immediate: true })
     const back = () => history.back()
     // 內頁：目前的內頁與標題（標題在內頁自己的頂端）
@@ -290,16 +291,8 @@ export function useChats() {
     const onCallState = on => { callOn.value = on; if (on) speaker?.stop(); bridge?.keepAwake(on) }   // 開始通話就停掉念出（兩邊不要同時出聲）
     const sendTo = async (id, text, opts) => { if (isRoomChat(id)) return postRoom(id, text, opts); const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
     const nudgeTo = id => { if (!isRoomChat(id)) core.nudge(id) }   // 群組沒有震動與傳檔（工具列的鈕在群組畫面已藏起來）
-    // 送一張附件；done（選填）收 { ok, error }：一次選多張時等這張的結果再送下一張（#1497）
-    const sendAttachTo = async (id, item, caption, done) => {
-      let r
-      try {
-        if (isRoomChat(id)) { const ok = await hub.postAttachment(roomIdOf(id), item, caption); if (nav.tab === 'chats') void showRoom(); r = ok ? { ok: true } : { ok: false, error: hub.st.note || '沒有傳出去' } }
-        else { r = await core.sendAttachment(id, item, caption); if (!r.ok) console.info('[ASN] attachment failed', r.error) }
-      } catch (e) { r = { ok: false, error: String(e?.message ?? e) } }
-      if (typeof done === 'function') done({ ok: r.ok !== false, error: r.error ?? '' })
-      return r
-    }
+    // 送一張附件；done（選填）收 { ok, error }：一次選多張時等這張的結果再送下一張（#1497）。流程跟電腦版共用（lib/attach-send.mjs）；core 開機後才有，所以傳取得它的函式；群組送完在對話分頁時重讀那個群組
+    const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: () => { if (nav.tab === 'chats') void showRoom() } })
     const bindLate = v => {
       ({
         rel = rel, cloudSt = cloudSt, askBeforeLeave = askBeforeLeave, loadLaunchers = loadLaunchers,

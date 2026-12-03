@@ -10,6 +10,7 @@ import {
 } from '../lib/term-chat.mjs'
 import { createPartnerNoticePoller, noticeStillFor, permissionView } from '../lib/partner-notice.mjs'
 import { createHold } from '../lib/hold-press.mjs'
+import { closeUnlessBusy } from '../lib/dialog.mjs'
 import { createAutoResumePoller } from '../lib/auto-resume.mjs'
 import {
   UNLOCK_TEXT, adoptRequest, answerRequest, candidateRows, createTermPoller, promptKey, sendConfirmView,
@@ -287,7 +288,7 @@ export function onTermBarOp(key) {
   if (key !== TERM_CLOSE_KEY || !termPaneRow.value || termPaneRow.value.adopted) return
   Object.assign(termClose, { open: true, id: termPaneRow.value.id, title: termCloseTitle(termPaneRow.value), busy: false, error: '' })
 }
-export function termCloseCancel() { if (!termClose.busy) termClose.open = false }
+export function termCloseCancel() { closeUnlessBusy(termClose) }
 export async function termCloseConfirm() {
   const row = terms.rows.find(r => r.id === termClose.id)
   if (termClose.busy || !row) { termClose.open = false; return }

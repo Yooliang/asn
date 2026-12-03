@@ -28,7 +28,7 @@ import {
   decideArgs as tqDecideArgs, errorText as tqError, normalizeList as tqList, nextToAsk as tqNext
 } from '../lib/term-ask.mjs'
 import { friendId } from '../lib/roster.mjs'
-import { MODEL_NOTE, opLineNote, opStep, renamedChatId, runFor, showsInSheet } from '../lib/mobile-ops.mjs'
+import { MODEL_NOTE, opLineNote, opStep, renamedChatId, runFor, showsInSheet, viewUpdater } from '../lib/mobile-ops.mjs'
 import { buildPartnerMenu } from '../lib/partner-menu.mjs'
 import { headCallView } from '../lib/head-call.mjs'
 import {
@@ -248,7 +248,7 @@ export function useOpsRequests({
       if (!showsInSheet(op)) { await opRunner.start(f, op, input); return }
       const token = ++opsToken
       await runPartnerOp(opsTransport, f, op, input, {
-        onUpdate: v => { if (token === opsToken) ops.view = v },
+        onUpdate: viewUpdater(ops, token, () => opsToken),
         cancelled: () => token !== opsToken,
       })
     }

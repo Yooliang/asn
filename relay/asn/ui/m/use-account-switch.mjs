@@ -24,6 +24,7 @@ import {
 } from '../lib/new-computer-guide.mjs'
 import { STATE } from '../lib/device-state.mjs'
 import { createSwitchTracker, switchRowKey, switchResultOf, switchBusyNode } from '../lib/switch-result.mjs'
+import { viewUpdater } from '../lib/mobile-ops.mjs'
 import { createReportScheduler, reportsDue } from '../lib/report-reload.mjs'
 import {
   isSwitchTarget, acctPageTitle, acctHeadView, acctButtonDevices, acctRosterView, acctClaudeRemote,
@@ -155,19 +156,22 @@ export function useAccountSwitch({
       if (acctSw.page === 'detail') void loadAcct(g.node)
     }
     function openAcctDevice(key) {
-      if (acctSw.phase !== 'pick') return
-      const stale = !!fourthPage.value?.node   // 細部那台不見了（畫面退回列表）又點另一台：取代那一層，不多留一筆
+      if (pushAcctDetail(key)) return loadAcct(key)
+    }
+    // 開某一台的細部頁（底下墊一層列表）：細部那台不見了（畫面退回列表）又點另一台，取代那一層，不多留一筆。
+    // 不在選擇階段（切換進行中）就什麼都不做、回 false；beforePush（選填）在記完要看哪一台之後、推頁之前跑
+    function pushAcctDetail(key, beforePush) {
+      if (acctSw.phase !== 'pick') return false
+      const stale = !!fourthPage.value?.node
       acctSw.node = key; acctSw.picked = ''; acctSw.page = 'detail'
+      beforePush?.()
       fourthNav.pushLayer(acctPage(key), { replace: stale })
-      return loadAcct(key)
+      return true
     }
     // 設備列的「詳情」：同一層細部頁（名字、指紋、第一次見到、隱藏與移除、被擋下時的「重新認這台」）。帳號不在這裡，只在設定的「帳號」頁（#1860）；
     // 還是讀一次那台的回報：新電腦引導卡要靠它知道四家各裝了沒
     function openAcctInfo(key) {
-      if (acctSw.phase !== 'pick') return
-      const stale = !!fourthPage.value?.node
-      acctSw.node = key; acctSw.picked = ''; acctSw.page = 'detail'; reaccept.value = ''
-      fourthNav.pushLayer(acctPage(key), { replace: stale })
+      if (!pushAcctDetail(key, () => { reaccept.value = '' })) return
       void loadKnown()
       void loadAcct(key)
     }
@@ -432,7 +436,7 @@ export function useAccountSwitch({
       const token = ++acctToken, run = ++acctRunSeq, email = acctView.value.pickEmail, node = acctCur.value.key, label = acctCur.value.label
       acctSw.phase = 'run'
       // 離開進行中的畫面（退回列表、離開設備與帳號）後：指令照樣送出、照樣等結果，只是不再更新畫面；送出另一個切換才停止等這一個
-      const v = await runAcctSwitch(acctTransport, node, email, { onUpdate: v => { if (token === acctToken) acctSw.view = v }, cancelled: () => run !== acctRunSeq })
+      const v = await runAcctSwitch(acctTransport, node, email, { onUpdate: viewUpdater(acctSw, token, () => acctToken), cancelled: () => run !== acctRunSeq })
       // 結果出來時使用者已經不在那個畫面（離開了，或切到別的分頁）：跳一句提示；還在畫面上就照原本在畫面上顯示
       if (run === acctRunSeq && (token !== acctToken || nav.tab !== PAGE_TAB)) showResult(v.phase === 'done' ? 'ok' : 'fail', acctResultToast(v, { label, email }))
     }

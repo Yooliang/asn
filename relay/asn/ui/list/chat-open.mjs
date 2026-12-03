@@ -4,6 +4,7 @@ import { PANEL_KINDS, isPanelTab, panelItem, panelTabId, panelTitle, splitTabs }
 import { normalizeCatKey } from '../lib/settings-cats.mjs'
 import { plain } from '../lib/text.mjs'
 import { createGroupFlow } from '../lib/group-flow.mjs'
+import { createSendAttachTo } from '../lib/attach-send.mjs'
 import { copyText, memberFriendId } from '../lib/groups.mjs'
 import { isRoomChat, roomIdOf } from '../lib/mobile-rooms.mjs'
 import { avatarFor } from '../lib/avatar.mjs'
@@ -38,17 +39,13 @@ import {
 } from './core-roster.mjs'
 import { beingViewed, refreshLaunchersOnBell } from './launch-state.mjs'
 import {
-  buddyMenuFriend, buddyOpsCtx, closeBuddyMenu, closeRoomMenu, refreshOpsCtx, roomMenu
+  buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
 } from './buddy-menu.mjs'
 
 // ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
 let switching = false
 export function roomMenuPick(key) { const m = roomMenu.value; closeRoomMenu(); if (m) void openGroupMenu(m.chatId, key) }
-export function buddyMenuOpenChat() {
-  const c = buddyMenuFriend.value
-  closeBuddyMenu()
-  if (c) void openChat(c.id)
-}
+export function buddyMenuOpenChat() { onBuddyMenuPick(c => { void openChat(c.id) }) }
 // 工作管理員（設定 → 設備 → 這台電腦）：清單只在頁面開著時每 5 秒更新；「停止」走既有的關閉流程（lib/task-manager.mjs）
 export const taskMgr = createTaskManager({ api: transport, getFriends: () => friends.value, getSelfNode: () => info.node, getOpsCtx: () => buddyOpsCtx.value, refreshOps: refreshOpsCtx, openChat: id => void openChat(id), sendMail: (id, text) => core.send(id, text), state: reactive(initialTaskState()) })
 
@@ -237,16 +234,8 @@ export const sendMsg = async (id, text, opts) => {
   await sendTo(id, text, opts)
 }
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
-// 送一張附件；done（選填）收 { ok, error }：對話框一次選多張時，等這張的結果再送下一張（#1497）
-export const sendAttachTo = async (id, item, caption, done) => {
-  let r
-  try {
-    if (isRoomChat(id)) { const ok = await hub.postAttachment(roomIdOf(id), item, caption); pushLog(id); r = ok ? { ok: true } : { ok: false, error: hub.st.note || '沒有傳出去' } }
-    else { r = await core.sendAttachment(id, item, caption); if (!r.ok) console.info('[ASN] attachment failed', r.error) }
-  } catch (e) { r = { ok: false, error: String(e?.message ?? e) } }
-  if (typeof done === 'function') done({ ok: r.ok !== false, error: r.error ?? '' })
-  return r
-}
+// 送一張附件；done（選填）收 { ok, error }：對話框一次選多張時，等這張的結果再送下一張（#1497）。流程跟手機共用（lib/attach-send.mjs），群組送完這邊重畫那個房間
+export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
 export const activateTab = id => { ui.active = id; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }   // 指引、設定的分頁 id 不是好友，markRead 會直接略過；切到群組分頁＝現在看著它，有未讀就標已讀
 export const closeOneChatTab = id => { Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
 export const applyChatTabClose = patch => { Object.assign(ui, patch); if (ui.active) core.markRead(ui.active); sync() }

@@ -12,6 +12,7 @@
 // 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
 import { AsnButton } from '../lib/ui-kit.mjs'
 import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../lib/ai-wake-limit.mjs'
+import { useStack } from './layout.mjs'
 
 export const PROFILE_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -41,7 +42,7 @@ export const AsnProfilePanel = {
   emits: ['pick-avatar', 'remove-avatar', 'now-playing', 'commit-name', 'commit-wake', 'logout', 'update:nameDraft', 'update:wakeDraft', 'update:statusValue', 'update:psm'],
   setup(props, { emit }) {
     const { computed, ref } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
+    const stack = useStack(props)
     const fileEl = ref(null)
     const model = key => computed({ get: () => props[key], set: v => emit(`update:${key}`, v) })
     return { stack, fileEl, nameModel: model('nameDraft'), wakeModel: model('wakeDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE }

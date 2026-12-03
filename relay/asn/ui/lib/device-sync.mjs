@@ -4,6 +4,7 @@
 // 各機器自己 prune，只有內容真的變了才更新 rev 並推送，內容沒變不推（避免兩台一直互相覆蓋）。
 // 推送節流至少 5 秒、同內容不重送；本機仍照舊存 asn-me.json 當離線快取；沒登入或後台還沒部署新動作就靜默略過。
 import { normalizeKeys } from './device-order.mjs'
+import { createSyncLoop } from './sync-loop.mjs'
 
 export const PUSH_GAP_MS = 5000
 export const PULL_EVERY_MS = 120_000
@@ -49,14 +50,15 @@ export function decide({ local, remote, now }) {
  */
 export function createDeviceSync({ prefs, api, canSync = async () => true, now = () => Date.now(), schedule = setTimeout, clear = clearTimeout, gapMs = PUSH_GAP_MS, everyMs = PULL_EVERY_MS, retryMs = 2100, onError = () => {} }) {
   let pending = false   // 本機有還沒推上去的變動
-  let lastCanon = canon(prefs), lastSent = null, lastPushAt = -Infinity, timer = null, poll = null, busy = false, stopped = false
+  let lastCanon = canon(prefs), lastSent = null, lastPushAt = -Infinity, busy = false
+  const { st, start, stop } = createSyncLoop({ schedule, clear, everyMs, pull })   // st.stopped／st.timer（排隊中的推送）／st.poll（定時拉取）；start／stop 跟釘選同步共用
   const apply = next => {
     const o = { deviceOrder: next.order, deviceShown: next.shown, deviceRemoved: next.removed, deviceRev: next.rev }
     Object.assign(prefs, { deviceOrder: normalizeKeys(o.deviceOrder), deviceShown: normalizeKeys(o.deviceShown), deviceRemoved: normalizeKeys(o.deviceRemoved), deviceRev: o.deviceRev, deviceSynced: true })
     lastCanon = canon(prefs)   // 先記下，之後的變動監看就不會把「採用後台的」當成本機改動
   }
   async function push() {
-    if (stopped || busy) return
+    if (st.stopped || busy) return
     const body = toRemote(prefs)
     if (body.rev <= 0) { pending = false; return }
     const key = canon(prefs) + '|' + body.rev
@@ -77,9 +79,9 @@ export function createDeviceSync({ prefs, api, canSync = async () => true, now =
    * 沒有待推送就直接回 true；送不出去（沒登入、離線、後台冷卻中重試一次仍失敗）回 false，呼叫端不該繼續取代。
    */
   async function flush() {
-    if (stopped) return true
-    if (!pending && !timer) return true
-    if (timer) { clear(timer); timer = null }
+    if (st.stopped) return true
+    if (!pending && !st.timer) return true
+    if (st.timer) { clear(st.timer); st.timer = null }
     for (let i = 0; i < 2 && pending; i++) {
       while (busy) await new Promise(res => schedule(res, 50))
       await push()
@@ -89,9 +91,9 @@ export function createDeviceSync({ prefs, api, canSync = async () => true, now =
   }
   function requestPush() {
     pending = true
-    if (stopped || timer) return
+    if (st.stopped || st.timer) return
     const wait = Math.max(0, lastPushAt + gapMs - now())
-    timer = schedule(() => { timer = null; void push() }, wait)
+    st.timer = schedule(() => { st.timer = null; void push() }, wait)
   }
   /** 本機設定可能變了（監看到 devPrefs 變動就呼叫）：內容真的變了才更新 rev 並排推送 */
   function noteLocal() {
@@ -102,7 +104,7 @@ export function createDeviceSync({ prefs, api, canSync = async () => true, now =
     requestPush()
   }
   async function pull() {
-    if (stopped || busy) return
+    if (st.stopped || busy) return
     try {
       if (!(await canSync())) return
       const r = await api.get()
@@ -117,17 +119,11 @@ export function createDeviceSync({ prefs, api, canSync = async () => true, now =
    * 不經過本機變動監看，所以不會把它當本機改動再推上去（推上去會撞後台的冷卻）。回有沒有採用
    */
   function adoptRemote(remote) {
-    if (stopped || !remote) return false
+    if (st.stopped || !remote) return false
     const d = decide({ local: prefs, remote, now: now() })
     if (d.action !== 'adopt') return false
     apply(d.next)
     return true
   }
-  function start() {
-    stopped = false
-    void pull()
-    poll = schedule(function tick() { void pull(); poll = schedule(tick, everyMs) }, everyMs)
-  }
-  function stop() { stopped = true; if (timer) clear(timer); if (poll) clear(poll); timer = poll = null }
   return { start, stop, pull, push, noteLocal, requestPush, adoptRemote, flush }
 }

@@ -5,6 +5,7 @@
 //   native：與 mobile-call.mjs 相同的外殼橋 { available(), micState(), requestMic(), listen(namesJson), stopListen(), end(), onEvent(fn) → 取消訂閱 }
 // 階段（phase）：idle｜starting 等權限｜listening 聆聽中
 import { namesJsonOf, normalize } from './stt-text.mjs'
+import { createMicPermission } from './mic-permission.mjs'
 
 export const DICT_PHASE_TEXT = { starting: '準備中…', listening: '聆聽中…' }
 export const DICT_TIP = { idle: '語音輸入：用說的打字，辨識完放進輸入框，由你確認後再送出', starting: '準備中…按一下取消', listening: '聆聽中…說完會自動停，也可以按一下結束' }
@@ -41,12 +42,13 @@ export function createMobileDictation({
   setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = () => {},
 }) {
   const state = reactive({ phase: 'idle', note: '', heard: '' })
-  let unsub = null, permWait = null, guardTimer = null, listening = false, gen = 0
+  let unsub = null, guardTimer = null, listening = false, gen = 0
+  const perm = createMicPermission({ native, setTimer, clearTimer, timeoutMs: DICT_PERM_TIMEOUT_MS })   // 等使用者回答麥克風權限（跟通話共用）
 
   function finish() {   // 收尾：放掉外殼的辨識器、取消訂閱、回到 idle
     gen++
     clearTimer(guardTimer); guardTimer = null
-    if (permWait) permWait(false)
+    perm.answer(false)
     if (unsub) unsub()
     unsub = null; listening = false
     state.phase = 'idle'; state.heard = ''
@@ -64,7 +66,7 @@ export function createMobileDictation({
   function onEvent(e) {
     if (!e || typeof e !== 'object') return
     switch (e.t) {
-      case 'perm': if (permWait) permWait(e.granted === true); return
+      case 'perm': perm.answer(e.granted === true); return
       case 'partial': if (listening && e.text) state.heard = String(e.text); return
       case 'result': if (listening) deliver(e.text); return
       case 'error':
@@ -76,12 +78,6 @@ export function createMobileDictation({
     }
   }
 
-  const waitPermission = () => new Promise(resolve => {
-    const timer = setTimer(() => { permWait = null; resolve(false) }, DICT_PERM_TIMEOUT_MS)
-    permWait = ok => { clearTimer(timer); permWait = null; resolve(ok) }
-    try { native.requestMic() } catch { permWait?.(false) }
-  })
-
   async function start() {
     if (state.phase !== 'idle') return false
     state.note = ''; state.heard = ''
@@ -90,7 +86,7 @@ export function createMobileDictation({
     state.phase = 'starting'
     unsub = native.onEvent(onEvent)
     if (native.micState() !== 'granted') {
-      const ok = await waitPermission()
+      const ok = await perm.wait()
       if (my !== gen) return false
       if (!ok) { finish(); state.note = DICT_DENIED; return false }
     }

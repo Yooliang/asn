@@ -11,6 +11,7 @@
 import { AsnButton, AsnActions } from '../lib/ui-kit.mjs'
 import { AsnDialog } from '../lib/dialog.mjs'
 import { FpMark, phoneFpMark } from '../lib/fp-mark.mjs'
+import { useStack } from './layout.mjs'
 
 export const PEER_BLOCKED_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -29,8 +30,7 @@ export const AsnPeerBlocked = {
   },
   emits: ['ask', 'yes', 'no'],
   setup(props) {
-    const { computed } = globalThis.Vue
-    return { stack: computed(() => props.layout === 'stack') }
+    return { stack: useStack(props) }
   },
   template: `<div class="dv-block" role="alert" v-if="!stack">
       <p class="pair-warn">{{ notice }}</p>

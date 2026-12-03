@@ -145,6 +145,15 @@ export async function openTerm(Terminal, options, hostRef, tick, alive) {
   return null
 }
 
+/**
+ * 視窗藏起來／回來時通知那一台暫停／繼續送畫面（看終端的 RemoteView 與打字的 RemoteInput 共用）：
+ * 回一個 visibilitychange 的處理函式；getId() 到事件發生時才取目前這一格的連線編號，還沒連上（空字串）就什麼都不做。
+ */
+export const pauseOnHidden = (props, getId) => () => {
+  const id = getId()
+  if (id) void props.api.pause(id, document.visibilityState === 'hidden').catch(() => {})
+}
+
 /** 錯誤訊息給本人看的部分：Rust 端回的已經是白話；空的就用通用的 */
 export function startError(e) {
   // 事件中心沒準備好（readyFor 丟的）：原文只有事件名和英文狀態，呼叫端已寫進 log；畫面用白話
@@ -217,7 +226,7 @@ export const RemoteView = {
     }
     // 每次發起一個序號：這一格收掉或重新發起時，舊的就作廢。手機的本人確認可能很晚才回來，作廢的就算回 ok 也不送 start
     let gen = 0
-    const onVisible = () => { if (id) void props.api.pause(id, document.visibilityState === 'hidden').catch(() => {}) }
+    const onVisible = pauseOnHidden(props, () => id)
     const cleanup = () => {
       clearTimeout(warnTimer)
       offFrame?.(); offEnd?.(); offFrame = offEnd = null

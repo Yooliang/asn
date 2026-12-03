@@ -6,6 +6,9 @@
 // 純邏輯：這個按鍵要不要關閉對話框
 export const closesDialog = e => e?.key === 'Escape' && !e.defaultPrevented
 
+// 確認框的「取消／關閉」：st 是那個框的狀態（open、busy）；送出中不能關，其他時候關掉（功能列切換模型、名單右鍵切換模型、關閉終端視窗的確認框共用）
+export const closeUnlessBusy = st => { if (!st.busy) st.open = false }
+
 export const AsnDialog = {
   props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' } },   // initialFocus：開啟時先 focus 的子元素（CSS 選擇器）；沒給或找不到就 focus 對話框本身
   emits: ['close'],

@@ -9,6 +9,7 @@ import { PAGE_TAB, normalizePage } from './mobile-fourth.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from './skin.mjs'
 import { EMPTY_PINS, normalizePins } from './chat-pins.mjs'
 import { normalizeCfg } from './voice-prefs.mjs'
+import { subscribeTo } from './subscribers.mjs'
 
 // ---------- 單欄導覽 ----------
 // 狀態：{ tab: 'chats' | 'list' | 'notice' | 'me' | 'page', sheet: '' | 'ops' | …, chat: true | false }。sheet＝蓋在分頁上的一層：「⋯」選單（底部浮層）、要密碼、終端請求、群組對話框、換內頁前的確認（leave）。
@@ -275,20 +276,20 @@ function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
     if (!o || !Array.isArray(o.voices)) return null
     return { voices: o.voices.filter(v => v && typeof v.id === 'string'), langs: Array.isArray(o.langs) ? o.langs.filter(x => typeof x === 'string') : [] }
   }
-  const listeners = new Set()
+  const listeners = new Set(), subscribe = subscribeTo(listeners)
   const dispatch = s => { let e = null; try { e = JSON.parse(s) } catch { return } for (const f of [...listeners]) f(e) }
   win.__asnReadEvent = dispatch
   return {
     speak: (id, text, voiceId) => run('readSpeak', String(id), String(text), String(voiceId ?? '')),
     stop: () => run('readStop'),
-    onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn) },
+    onEvent: subscribe,
     voices() {
       const first = run('readVoices')
       if (first === undefined) return Promise.resolve(empty('外殼沒有回應'))
       if (first !== 'pending') { const r = parse(first); return Promise.resolve(r && r.voices.length ? r : empty(r ? '清單是空的' : '格式不對')) }
       return new Promise(resolve => {   // 引擎還在啟動：等外殼用 read-voices 事件送來
         const timer = setTimeout(() => { off(); resolve(empty('等太久')) }, VOICES_WAIT_MS)
-        const off = (() => { const f = e => { if (e?.t !== 'read-voices') return; clearTimeout(timer); off(); const r = e.error ? null : parse(e); resolve(r && r.voices.length ? r : empty(e.error || (r ? '清單是空的' : '格式不對'))) }; listeners.add(f); return () => listeners.delete(f) })()
+        const off = subscribe(e => { if (e?.t !== 'read-voices') return; clearTimeout(timer); off(); const r = e.error ? null : parse(e); resolve(r && r.voices.length ? r : empty(e.error || (r ? '清單是空的' : '格式不對'))) })
       })
     },
   }
