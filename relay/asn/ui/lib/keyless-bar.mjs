@@ -75,7 +75,7 @@ export const KeylessBar = {
     const canRemove = computed(() => props.removable.length > 0 || props.failed)
     const confirmText = computed(() => (props.removable.length
       ? `要移除 ${props.removable.length} 筆舊的內建通道夥伴嗎？移除後要另外開新夥伴。`
-      : '現在讀得到的舊筆有 0 筆，要再移除一次嗎？'))
+      : '上次移除沒成功，要再試一次嗎？'))
     const yes = () => { asking.value = false; emit('remove') }
     return { asking, lines, canRemove, confirmText, yes, ACTION, ACTION_BUSY }
   },

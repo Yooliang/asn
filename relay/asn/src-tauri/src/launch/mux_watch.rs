@@ -49,6 +49,17 @@ pub fn partner_exit_line(id: &str, code: i32, record_only: bool) -> String {
     format!("終端：夥伴程式的結束碼（編號 {id}）：{code}（0x{:08X}），判成{kind}", code as u32)
 }
 
+/// 夥伴窗格結束、但這一列還沒認到代號時寫進 ui.log 的那一行（純函式，#2479）：不接回、不退信，事後要查得到。
+/// 只有窗格編號與結束碼，不放名字
+pub fn keyless_end_line(id: &str, code: i32) -> String {
+    format!("終端：第 {id} 號窗格結束（結束碼 {code}），因為還沒認到是哪位夥伴，不接回、不退信")
+}
+
+/// 事故紀錄補的一行（純函式，#2479）：終端對照表裡還有 `n` 個夥伴視窗沒認到代號，不在事故名單內，所以沒有接回。只給數量
+pub fn keyless_incident_line(n: usize) -> String {
+    format!("另有 {n} 個視窗還沒認到是誰，沒有接回")
+}
+
 /// 監看名單上的一位（#2479）：認人只看代號；名字只拿來寫給人看與接回時用
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Member {
@@ -115,6 +126,9 @@ pub struct Observed {
     pub partners: Vec<Member>,
     /// 共用 mux 裡「暫時接不回」（parked）的列上的夥伴（#2578 P1a-1）。不併進 `partners`；監看只寫進狀態檔，判斷不讀
     pub parked: Vec<Member>,
+    /// 終端對照表裡的夥伴列（含暫時接不回的）中，還沒認到代號、所以不在 `partners` 裡的列數（#2479）。
+    /// 只給事故紀錄補一句數量（沒有接回），判斷邏輯不讀
+    pub keyless: usize,
     /// ASN 上一次自己停 mux 的記號：（程序編號, 毫秒）
     pub stopped: Option<(u32, u64)>,
     /// 終端服務記錄檔（pid 檔）裡記的（程序編號, 建立時間）；沒有記錄檔就是 None（#1887）。

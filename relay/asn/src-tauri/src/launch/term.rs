@@ -2027,8 +2027,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let m = self.mux_handle(&dir, BTreeMap::new()).ok()?;
         let live = m.live_pid();
+        // 還沒認到代號的夥伴列有幾列：要在下面 `sweep_missing` 拿掉舊服務的列之前數（服務換掉的事故才算得到），
+        // 只給事故紀錄補一句數量（#2479）
+        let keyless = self.keyless_rows();
         // 窗格被 ASN 以外收掉、或服務換成新的 mux：對照表裡對不上的列收掉，免得同名夥伴對到兩筆（#923）
-        let due = self.inner.lock().unwrap().last_sweep.is_none_or(|at| now.saturating_duration_since(at) >= SWEEP_MISSING_EVERY);
+        let due =self.inner.lock().unwrap().last_sweep.is_none_or(|at| now.saturating_duration_since(at) >= SWEEP_MISSING_EVERY);
         self.sweep_missing(&dir, live, due);
         if due && live.is_some() {
             self.inner.lock().unwrap().last_sweep = Some(now);
@@ -2048,7 +2051,16 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }));
             (in_table, waiting)
         };
-        Some(super::mux_watch::Observed { live, partners, parked, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
+        Some(super::mux_watch::Observed { live, partners, parked, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
+    }
+
+    /// 對照表裡開在 mux 的夥伴列（含暫時接不回的）中，認不出是哪位（`row_member` 回 None：還沒有代號或標題沒名字）的有幾列。
+    /// 這些列不在監看名單內，服務中斷時不會被接回；只拿來在事故紀錄補數量，不放代號與名字（#2479）
+    fn keyless_rows(&self) -> usize {
+        let g = self.inner.lock().unwrap();
+        let live_rows = g.sessions.iter().filter(|s| s.window.mux && !s.kind.is_empty()).filter(|s| row_member(s.partner_id.as_ref(), &s.id, &s.title).is_none()).count();
+        let parked_rows = g.parked.iter().filter(|t| t.mux && !t.kind.is_empty()).filter(|t| row_member(t.partner_id.as_ref(), &t.id, &t.title).is_none()).count();
+        live_rows + parked_rows
     }
 
     /// 卡死處置（#1897 ④）：心跳停了、程序還在時，確認後結束記錄的那個終端服務並清檔。九步與取消條件見 `mux::stuck`
@@ -2107,11 +2119,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let w = self.wez(dir);
         let dead: Vec<(String, u64, PathBuf, Option<super::mux_watch::Member>, i32)> = rows.iter().filter_map(|(id, pane, sock, nonce, who)| super::cli_gate::source(super::cli_gate::Source::MuxWatch, || super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))).map(|code| (id.clone(), *pane, sock.clone(), who.clone(), code))).collect();
-        for (id, pane, sock, _, code) in &dead {
+        for (id, pane, sock, who, code) in &dead {
             let _ = w.kill_pane(sock, *pane);
             elog!("終端：夥伴自己結束了，收掉它的窗格（編號 {id}）");
             // 上面那一行是對照表移除的紀錄；結束碼與判成哪一種另寫一行（#2578 S0）
             elog!("{}", super::mux_watch::partner_exit_line(id, *code, false));
+            // 還沒認到代號的列：下面不會記進結束名單（不接回、不退信），這件事要留一行（#2479）
+            if who.is_none() {
+                view_log(&super::mux_watch::keyless_end_line(id, *code));
+            }
         }
         if !dead.is_empty() {
             {
@@ -4234,7 +4250,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 // 讀到畫面才比對；讀失敗不算框消失（不重置計時）
                 if let (Some((_, name)), Ok(seen)) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
                     let text = seen.as_ref().map(|(_, t)| t.as_str());
-                    stuck.tick_session(name, partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
+                    stuck.tick_session(&id, name, partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
                 }
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
                 let code = result.as_ref().ok().copied().flatten();
@@ -7390,6 +7406,11 @@ mod tests {
         /// #2578 S0：夥伴以當掉類結束碼結束（測試放在 launch/term_crash_exit_tests.rs）
         mod crash_exit {
             include!("term_crash_exit_tests.rs");
+        }
+
+        /// #2479：還沒認到代號的夥伴列結束時要留一行（測試放在 launch/term_keyless_end_tests.rs）
+        mod keyless_end {
+            include!("term_keyless_end_tests.rs");
         }
 
         /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。

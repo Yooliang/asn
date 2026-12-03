@@ -6,7 +6,7 @@
 
 use super::mux::Disposal;
 use super::mux_heartbeat::Hb;
-use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, labels, queue_notice, Incident, Member, Observed, ProcHandle, Tracker, Watch};
+use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, keyless_incident_line, labels, queue_notice, Incident, Member, Observed, ProcHandle, Tracker, Watch};
 use super::watch_ledger::write_state;
 use std::path::Path;
 
@@ -161,13 +161,18 @@ fn round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[Member], 
         return None;
     }
     let reason = if crash_only { crash_reason(&held) } else { with_crash(reason, &held) };
-    report(&inc, &reason, last_alive, event.as_deref(), now, ctx, sink);
+    report(&inc, &reason, last_alive, event.as_deref(), o.keyless, now, ctx, sink);
     Some(inc)
 }
 
-/// 事故：寫紀錄、排通知、交給接回
-fn report(inc: &Incident, reason: &str, last_alive: Option<u64>, event: Option<&str>, now: u64, ctx: &Round, sink: &dyn Sink) {
+/// 事故：寫紀錄、排通知、交給接回。`keyless`＝終端對照表裡還沒認到代號的夥伴列數（`Observed::keyless`）：
+/// 它們不在事故名單內、不會被接回，有的話補一行數量，使用者才知道有視窗沒接回（#2479）
+#[allow(clippy::too_many_arguments)]
+fn report(inc: &Incident, reason: &str, last_alive: Option<u64>, event: Option<&str>, keyless: usize, now: u64, ctx: &Round, sink: &dyn Sink) {
     sink.record(&incident_line(inc, reason, last_alive, ctx.uptime_secs, event));
+    if keyless > 0 {
+        sink.record(&keyless_incident_line(keyless));
+    }
     queue_notice(ctx.work_dir, inc.partners.len(), inc.resume, now);
     if !inc.partners.is_empty() {
         sink.resume(inc.partners.clone(), inc.resume);
@@ -188,7 +193,7 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
         let tail = if merged.is_some() { "服務這邊不算事故（當掉的夥伴另外處理）" } else { "不算事故、沒有接回" };
         sink.record(&format!("終端服務卡住（心跳停了超過 {secs} 秒），已結束；ASN 沒有它的記錄，{tail}"));
         let (inc, _) = merged?;
-        report(&inc, &crash_reason(&held), None, None, now, ctx, sink);
+        report(&inc, &crash_reason(&held), None, None, o.keyless, now, ctx, sink);
         return Some(inc);
     }
     let gone = Observed { live: None, record: None, stopped: None, ..o.clone() };
@@ -205,13 +210,13 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
     };
     if crash_only {
         sink.record(&format!("終端服務卡住（心跳停了超過 {secs} 秒），已結束；服務這邊不算事故（當掉的夥伴另外處理）"));
-        report(&inc, &crash_reason(&held), None, None, now, ctx, sink);
+        report(&inc, &crash_reason(&held), None, None, o.keyless, now, ctx, sink);
         return Some(inc);
     }
     // 只有真的交給接回才寫「並接回」（沒有夥伴、或十分鐘內已接回過就沒有）
     let tail = if inc.resume { "已結束並接回" } else { "已結束" };
     let reason = with_crash(format!("終端服務卡住（心跳停了超過 {secs} 秒），{tail}"), &held);
-    report(&inc, &reason, last_alive, None, now, ctx, sink);
+    report(&inc, &reason, last_alive, None, o.keyless, now, ctx, sink);
     Some(inc)
 }
 
@@ -722,4 +727,7 @@ mod tests {
         e.round(&gone, 100_000, &rig);
         assert_eq!(rig.records.borrow().len(), 1, "只寫一次");
     }
+
+    // #2479：事故紀錄補「還沒認到代號的視窗」數量（測試放在 launch/mux_round_keyless_tests.rs，共用上面的 Rig／Env）
+    include!("mux_round_keyless_tests.rs");
 }

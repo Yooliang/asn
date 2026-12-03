@@ -383,6 +383,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                     elog!("{}", crate::launch::mux_watch::partner_exit_line(&term.id, code, false));
                 }
                 let exited = if partner { row_member(term.partner_id.as_ref(), &term.id, &term.title).map(|m| (m, code)) } else { None };
+                // 還沒認到代號的夥伴列：不進結束名單（不接回、不退信），這件事要留一行（#2479）
+                if partner && exited.is_none() {
+                    view_log(&crate::launch::mux_watch::keyless_end_line(&term.id, code));
+                }
                 return Row::Gone { why: "窗格已經結束".to_string(), exited };
             }
             // 只是清單裡沒有：距第一次沒看到滿 RETRY_FIRST 才移除，未滿先留著
