@@ -4250,7 +4250,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 // 讀到畫面才比對；讀失敗不算框消失（不重置計時）
                 if let (Some((_, name)), Ok(seen)) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
                     let text = seen.as_ref().map(|(_, t)| t.as_str());
-                    stuck.tick_session(name, partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
+                    stuck.tick_session(&id, name, partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
                 }
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
                 let code = result.as_ref().ok().copied().flatten();

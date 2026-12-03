@@ -226,6 +226,11 @@ pub(crate) fn key_for(partner: Option<&PartnerId>, session_id: Option<&str>) -> 
     AlertKey::of(partner, session_id)
 }
 
+/// 認不出鍵的視窗寫進 log 的那一行（純函式，#2479）：只有終端編號，不放名字與畫面
+pub(crate) fn unkeyed_line(term_id: &str) -> String {
+    format!("保底通知：終端第 {term_id} 號窗格還沒認到是哪位夥伴、也沒有對話編號，先不計時")
+}
+
 /// 每扇視窗的「這段畫面從何時起沒變」與通知紀錄。純邏輯（存檔只在呼叫 `save_if_dirty` 時動）
 #[derive(Default)]
 pub(crate) struct StuckWatch {
@@ -235,6 +240,9 @@ pub(crate) struct StuckWatch {
     sent: HashMap<AlertKey, Sent>,
     file: Option<std::path::PathBuf>,
     dirty: bool,
+    /// 認不出鍵（沒代號也沒對話編號）、已經寫過 log 的終端編號：每扇視窗只寫一次（#2479）。
+    /// 只增不減，每扇視窗一筆、量很小
+    unkeyed_logged: Vec<String>,
 }
 
 impl StuckWatch {
@@ -299,12 +307,22 @@ impl StuckWatch {
     /// 同 [`Self::tick_session`]，沒有對話編號（只留給測試）
     #[cfg(test)]
     pub(crate) fn tick(&mut self, name: &str, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
-        self.tick_session(name, Some(&crate::bridge::alert_key::test_partner(name)), None, screen, now, note);
+        self.tick_session("t", name, Some(&crate::bridge::alert_key::test_partner(name)), None, screen, now, note);
     }
 
     /// 背景讀畫面每讀到一次就呼叫一次（term.rs 的接縫）：該通知就放進佇列、記一行說明、把已寄紀錄存檔。
-    /// 抽成這個函式是為了能用假畫面與假時鐘從頭走到寄出（串接測試）
-    pub(crate) fn tick_session(&mut self, name: &str, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
+    /// 抽成這個函式是為了能用假畫面與假時鐘從頭走到寄出（串接測試）。`term_id`＝終端編號（只拿來記 log，不當鍵）。
+    ///
+    /// 沒代號也沒對話編號的視窗認不出是誰，不能計時（`observe_session` 會直接略過），這一類每扇視窗只記一行。
+    /// 這種視窗是還沒進到對話、在等本人按第一次確認的視窗：由 awaiting 路徑（launch/awaiting.rs）負責，
+    /// 它在名單上標「視窗開著，但在等你按確認」、寄信時回覆原因，不走這裡的 5 分鐘通知；
+    /// 認到代號或進了對話之後才開始計時
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn tick_session(&mut self, term_id: &str, name: &str, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
+        if key_for(partner, session_id).is_none() && !self.unkeyed_logged.iter().any(|t| t == term_id) {
+            self.unkeyed_logged.push(term_id.to_string());
+            note(&unkeyed_line(term_id));
+        }
         if let Some(p) = self.observe_session(name, partner, session_id, screen, now) {
             note(&format!("夥伴「{}」的畫面停在確認框超過 5 分鐘，已排通知", p.name));
             push_pending(p);
@@ -684,4 +702,7 @@ mod tests {
         assert_eq!(take_pending().len(), 1);
         assert!(take_pending().is_empty());
     }
+
+    // #2479：認不出鍵的視窗只記一行（測試放在 launch/stuck_prompt_unkeyed_tests.rs，共用上面的 T／BOX）
+    include!("stuck_prompt_unkeyed_tests.rs");
 }
