@@ -161,11 +161,18 @@ impl PartnerOps {
 
     /// 把 /指令交給視窗的外掛，放背景執行（不擋收信）：做完回信給寄件人（只告知）、寫往來記錄與 log，最後 ack 原信
     pub(crate) fn start_command(self: &Arc<Self>, job: CommandJob, sid: String) {
+        let (j2, fail_prefix) = (job.clone(), format!("沒執行 /{}：", job.command));
+        self.spawn_job(job, fail_prefix, move |me| me.command_blocking(&j2, &sid));
+    }
+
+    /// 信件來的指令放背景做（不擋收信）的共用骨架：記成進行中，在可阻塞的執行緒裡跑 `work`，做完回信、寫往來記錄與 log、ack 原信。
+    /// `fail_prefix`＝背景工作本身掛掉（panic、被取消）時，回給寄件人的句子開頭（後面接「背景工作失敗：…」）
+    pub(super) fn spawn_job(self: &Arc<Self>, job: CommandJob, fail_prefix: String, work: impl FnOnce(&PartnerOps) -> (bool, String) + Send + 'static) {
         self.mark_job_started(&job.mail_id);
         let me = self.clone();
         tokio::spawn(async move {
-            let (m2, j2) = (me.clone(), job.clone());
-            let (good, text) = tokio::task::spawn_blocking(move || m2.command_blocking(&j2, &sid)).await.unwrap_or_else(|e| (false, format!("沒執行 /{}：背景工作失敗：{e}", job.command)));
+            let m2 = me.clone();
+            let (good, text) = tokio::task::spawn_blocking(move || work(&m2)).await.unwrap_or_else(|e| (false, format!("{fail_prefix}背景工作失敗：{e}")));
             me.finish_job(&job, good, &text).await;
         });
     }
