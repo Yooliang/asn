@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanUi, scanSources } from './helpers/hint-classes-scan.mjs'
-import { resolveBaseRef, existsAt, showAt } from './helpers/pr-base.mjs'
+import { resolveBaseRef, existsAt, showAt, gitAt } from './helpers/pr-base.mjs'
 import {
   EXTRA_CLASS_KEYS, EXTRA_RE, NATIVE_KINDS, scanExtraClasses, scanNative, readUiTexts, parseRegistry, checkRegistryFormat,
   tokenKind, rustProd, countMatches, stripKotlin, REGISTRY_HEADER, extractBase,
@@ -89,9 +89,35 @@ export const backfilledRows = (baseRows, rows, baseCtx) => {
   const had = new Set(baseRows.map(r => r.kind))
   return rows.filter(r => !had.has(r.kind) && r.tokens.length > 0 && missingAnchors([r], baseCtx).length === 0)
 }
+// 原生呼叫點的檔鍵照改名對照（舊相對 src 路徑 → 新路徑）換掉，同一個新路徑的處數相加；沒在對照裡的檔原樣。回傳新物件，不改傳進來的
+export const renameNativeFiles = (nat, renames = {}) => Object.fromEntries(Object.entries(nat).map(([kind, files]) => {
+  const out = {}
+  for (const [file, n] of Object.entries(files)) {
+    const key = Object.hasOwn(renames, file) ? renames[file] : file
+    out[key] = (out[key] ?? 0) + n
+  }
+  return [kind, out]
+}))
+// `git diff --name-status -z -M <base> HEAD` 的輸出 → { 舊相對 src 路徑: 新相對 src 路徑 }。只收新舊都在 src-tauri/src 底下的 .rs 改名（R 開頭）。
+// 搬檔（#2479）後 base 的基準檔記的是舊路徑、這張 PR 的基準檔記新路徑，沒有這份對照就會把搬檔誤判成「新增呼叫點」
+const SRC_PREFIX = 'relay/asn/src-tauri/src/'
+export const renamesFromNameStatus = text => {
+  const f = text.split('\0')
+  const out = {}
+  for (let i = 0; i < f.length;) {
+    const status = f[i]
+    if (!status) { i++; continue }
+    const paired = status[0] === 'R' || status[0] === 'C'   // 改名與複製後面接兩個路徑，其餘接一個
+    const [from, to] = [f[i + 1], paired ? f[i + 2] : undefined]
+    i += paired ? 3 : 2
+    if (status[0] === 'R' && from?.startsWith(SRC_PREFIX) && to?.startsWith(SRC_PREFIX) && from.endsWith('.rs') && to.endsWith('.rs')) out[from.slice(SRC_PREFIX.length)] = to.slice(SRC_PREFIX.length)
+  }
+  return out
+}
 // 和 base 的基準比：種類數先扣掉補登記的列；基準裡 base 還沒記的原生類（新加的掃描樣式），用 base 的程式照現在的樣式掃出來的數字當基準
-export const compareToBase = ({ mainGolden, golden, backfilled, baseNativeSites }) => {
-  const mainNative = { ...Object.fromEntries(Object.keys(golden.native ?? {}).filter(k => !(k in (mainGolden.native ?? {}))).map(k => [k, baseNativeSites[k] ?? {}])), ...(mainGolden.native ?? {}) }
+// renames（選用）：base 的檔搬到哪（舊相對 src 路徑 → 新路徑），比之前先把 base 的檔鍵換成新路徑；沒給＝照舊
+export const compareToBase = ({ mainGolden, golden, backfilled, baseNativeSites, renames = {} }) => {
+  const mainNative = renameNativeFiles({ ...Object.fromEntries(Object.keys(golden.native ?? {}).filter(k => !(k in (mainGolden.native ?? {}))).map(k => [k, baseNativeSites[k] ?? {}])), ...(mainGolden.native ?? {}) }, renames)
   // 大檔切成「本檔＋同名資料夾的子模組」（#2479 清債）：子模組檔的處數算回 base 裡的本檔，總數照樣只准降
   const fold = (nat, baseNat) => Object.fromEntries(Object.entries(nat ?? {}).map(([kind, files]) => {
     const out = {}
@@ -180,7 +206,9 @@ test('#2425 基準檔只准往下降：每個數字都不能比 PR base（或本
     backfilled = backfilledRows(parseRegistry(baseDoc).rows, registry.rows, baseCtx).length
     baseNativeSites = baseCtx.nativeSites
   } finally { b.cleanup() }
-  const d = compareToBase({ mainGolden: main, golden, backfilled, baseNativeSites })
+  // 這張 PR 搬了哪些 Rust 檔（base → HEAD 的改名）：base 的基準檔記舊路徑，比之前先換成新路徑。CI 的 HEAD 是 PR 的合併提交，兩者之間就是這張 PR 的變動
+  const renames = renamesFromNameStatus(gitAt(REPO, ['diff', '--name-status', '-z', '-M', ref, 'HEAD']))
+  const d = compareToBase({ mainGolden: main, golden, backfilled, baseNativeSites, renames })
   assert.deepEqual(d.grew, [], `基準檔只准減少：這些數字比 base 大。清單補登記 base 程式裡本來就有的種類可以過（錨點在 base 找得到），程式新增的種類不行。${HOW}`)
 })
 
