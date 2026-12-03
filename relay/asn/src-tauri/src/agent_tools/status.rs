@@ -157,22 +157,23 @@ pub fn login_for(id: &str, force: bool) -> Login {
     }
 }
 
-pub fn claude_login_view(s: crate::agent_setup::claude_login::LoginState) -> Login {
-    use crate::agent_setup::claude_login::LoginState;
-    match s {
-        LoginState::In => ("in", 0),
-        LoginState::Out => ("out", 0),
-        LoginState::Unknown(_) => ("unknown", 0),
+/// 各 CLI 的狀態指令都是三態（登入／沒登入／查不到）：統一換成 [`Login`]（「in」「out」「unknown」的字只在這裡寫一次）
+fn login_of(answer: Option<bool>) -> Login {
+    match answer {
+        Some(true) => ("in", 0),
+        Some(false) => ("out", 0),
+        None => ("unknown", 0),
     }
 }
 
+pub fn claude_login_view(s: crate::agent_setup::claude_login::LoginState) -> Login {
+    use crate::agent_setup::claude_login::LoginState as S;
+    login_of(match s { S::In => Some(true), S::Out => Some(false), S::Unknown(_) => None })
+}
+
 pub fn codex_login_view(c: crate::agent_setup::device_login::Check) -> Login {
-    use crate::agent_setup::device_login::Check;
-    match c {
-        Check::Yes => ("in", 0),
-        Check::No => ("out", 0),
-        Check::Unknown(_) => ("unknown", 0),
-    }
+    use crate::agent_setup::device_login::Check as C;
+    login_of(match c { C::Yes => Some(true), C::No => Some(false), C::Unknown(_) => None })
 }
 
 /// `providers_real` 的每家提供者：有任何一家 ready 就是已登入（帶家數）；都不是 ready 但有明確回答 not_ready／missing 就是沒登入；其餘查不到
