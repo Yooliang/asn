@@ -142,6 +142,7 @@ test('_2479_c2_移除中按鈕變灰寫移除中_沒成功講白話且可再按'
     assert.deepEqual(text(m), [FAIL])
     assert.equal(button(m)?.disabled, false)
     await m.trigger(button(m), 'click')
+    assert.equal(m.find('.asn-confirm-text')?.textContent, '上次移除沒成功，要再試一次嗎？', '沒有舊筆可移除、只是上次沒成功時，確認句不提筆數')
     await m.trigger(m.findByText('移除全部舊筆', '.asn-confirm button'), 'click')
     assert.deepEqual(m.emitted('remove'), [[]])
   })
