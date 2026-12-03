@@ -76,3 +76,15 @@ fn _2479_沒接回那一行只有窗格編號與結束碼_沒有名字() {
     assert_eq!(line, "終端：第 12 號窗格結束（結束碼 -1073740791），因為還沒認到是哪位夥伴，不接回、不退信");
     assert!(!line.contains("小乙") && !line.contains("ASN:"), "{line}");
 }
+
+#[test]
+fn _2479_監看快照數出還沒認到代號的夥伴列_認到之後就不算() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    open_keyless(&rig);
+    let o = snap(&rig.svc).unwrap();
+    assert_eq!((o.partners.len(), o.keyless), (0, 1), "沒代號的列不在名單內，另外數一列");
+    rig.svc.test_tag_rows();
+    let o = snap(&rig.svc).unwrap();
+    assert_eq!((o.partners.len(), o.keyless), (1, 0), "認到代號之後進名單，不再算沒認到的");
+}

@@ -2027,8 +2027,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let m = self.mux_handle(&dir, BTreeMap::new()).ok()?;
         let live = m.live_pid();
+        // 還沒認到代號的夥伴列有幾列：要在下面 `sweep_missing` 拿掉舊服務的列之前數（服務換掉的事故才算得到），
+        // 只給事故紀錄補一句數量（#2479）
+        let keyless = self.keyless_rows();
         // 窗格被 ASN 以外收掉、或服務換成新的 mux：對照表裡對不上的列收掉，免得同名夥伴對到兩筆（#923）
-        let due = self.inner.lock().unwrap().last_sweep.is_none_or(|at| now.saturating_duration_since(at) >= SWEEP_MISSING_EVERY);
+        let due =self.inner.lock().unwrap().last_sweep.is_none_or(|at| now.saturating_duration_since(at) >= SWEEP_MISSING_EVERY);
         self.sweep_missing(&dir, live, due);
         if due && live.is_some() {
             self.inner.lock().unwrap().last_sweep = Some(now);
@@ -2048,7 +2051,16 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }));
             (in_table, waiting)
         };
-        Some(super::mux_watch::Observed { live, partners, parked, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
+        Some(super::mux_watch::Observed { live, partners, parked, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
+    }
+
+    /// 對照表裡開在 mux 的夥伴列（含暫時接不回的）中，認不出是哪位（`row_member` 回 None：還沒有代號或標題沒名字）的有幾列。
+    /// 這些列不在監看名單內，服務中斷時不會被接回；只拿來在事故紀錄補數量，不放代號與名字（#2479）
+    fn keyless_rows(&self) -> usize {
+        let g = self.inner.lock().unwrap();
+        let live_rows = g.sessions.iter().filter(|s| s.window.mux && !s.kind.is_empty()).filter(|s| row_member(s.partner_id.as_ref(), &s.id, &s.title).is_none()).count();
+        let parked_rows = g.parked.iter().filter(|t| t.mux && !t.kind.is_empty()).filter(|t| row_member(t.partner_id.as_ref(), &t.id, &t.title).is_none()).count();
+        live_rows + parked_rows
     }
 
     /// 卡死處置（#1897 ④）：心跳停了、程序還在時，確認後結束記錄的那個終端服務並清檔。九步與取消條件見 `mux::stuck`
