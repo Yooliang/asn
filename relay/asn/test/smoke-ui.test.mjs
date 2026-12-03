@@ -183,11 +183,11 @@ test('三支發版腳本都在打包前接了關卡；package.json 有 smoke:ui'
     const a = s.indexOf(first), b = s.indexOf(second)
     assert.ok(a > 0 && b > 0 && a < b, `${file}：${first} 要在 ${second} 之前`)
   }
-  order('scripts/release.mjs', 'smokeGate({', "'scripts/bump.mjs'")
-  order('scripts/release-android.mjs', 'smokeGate({', "'scripts/prep.mjs'")
-  order('scripts/release-play.mjs', 'smokeGate({', "'scripts/prep.mjs'")
-  order('scripts/release-play.mjs', 'smokeGate({', 'keytool')
-  for (const f of ['release', 'release-android', 'release-play']) assert.ok(read(`scripts/${f}.mjs`).includes('--skip-smoke'), `${f} 的失敗訊息要提到 --skip-smoke`)
+  order('scripts/release.mjs', 'requireSmokeGate({', "'scripts/bump.mjs'")
+  order('scripts/release-android.mjs', 'requireSmokeGate({', "'scripts/prep.mjs'")
+  order('scripts/release-play.mjs', 'requireSmokeGate({', "'scripts/prep.mjs'")
+  order('scripts/release-play.mjs', 'requireSmokeGate({', 'keytool')
+  for (const f of ['release', 'release-android', 'release-play']) assert.ok(!read(`scripts/${f}.mjs`).includes('canSkip: false'), `${f} 的失敗訊息要提到 --skip-smoke（關卡本體在 release-files.mjs，test/release-files.test.mjs 鎖訊息）`)
 })
 
 test('固定 6 顆大按鈕情境（#539）：閒置 Claude、離線 Claude、ACP 各一，6 顆依序、反灰狀態；表達式語法正確', async () => {
@@ -442,8 +442,8 @@ test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，8
   assert.ok(src.includes('.click()') === false, '不用 element.click()，都走真的輸入')
   assert.equal(tableFor(sc[0]).relay_list.members.length, 8)
   const runner = fs.readFileSync(new URL('../scripts/smoke-ui.mjs', import.meta.url), 'utf8')
-  assert.match(runner, /Runtime\.addBinding', \{ name: '__smokeInput' \}/)
-  assert.match(fs.readFileSync(new URL('../scripts/smoke-input.mjs', import.meta.url), 'utf8'), /Input\.dispatchMouseEvent/)   // 真的輸入搬到 smoke-input.mjs（smoke-ui、ui-shots 共用）
+  const input = fs.readFileSync(new URL('../scripts/smoke-input.mjs', import.meta.url), 'utf8')   // 真的輸入與綁定搬到 smoke-input.mjs（smoke-ui、ui-shots 共用）
+  assert.match(runner, /await enableSmokePage\(S\)/); assert.match(input, /Runtime\.addBinding', \{ name: '__smokeInput' \}/); assert.match(input, /Input\.dispatchMouseEvent/)
 })
 
 test('額度選單（#1512 A）：冒煙用的手機文字和按鈕字，跟電腦端 claude_screen.rs 送出的固定字一致', async () => {

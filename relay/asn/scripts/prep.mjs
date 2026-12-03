@@ -2,9 +2,8 @@
 //   vue → 直接複製；DiceBear（core＋shapes）→ 用 esbuild 打成單一 ESM 檔 dicebear.mjs（離線產生大頭貼）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+import { root } from './root.mjs'
 const src = path.join(root, 'node_modules', 'vue', 'dist', 'vue.global.prod.js')
 if (!fs.existsSync(src)) { console.error('找不到 node_modules/vue：先執行 npm install'); process.exit(1) }
 if (!fs.existsSync(path.join(root, 'node_modules', '@dicebear', 'shapes'))) { console.error('找不到 node_modules/@dicebear：先執行 npm install'); process.exit(1) }

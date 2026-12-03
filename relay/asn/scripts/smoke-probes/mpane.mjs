@@ -1,17 +1,23 @@
 // 冒煙探測「整合模式窄視窗檢查」（probe.mpane）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { CHAT_PANE_MIN_W, SIDE_OPEN_W } from '../../ui/lib/merge.mjs'
+import { NO_SCROLL_GUARD_JS, NO_SCROLL_JS, OK_END_JS, Q_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+
+const NO_LIST_CHAT_GUARD_JS = `if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };`
+
+const BOTH_JS = `const both = shown(list) && shown(chat);`
 
 export const MPANE_CHAT_MIN = CHAT_PANE_MIN_W   // 跟斷點用同一個常數（200）
 
+const widthSingleJs = single => `const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};`
 export const mpaneProbeSource = ({ single }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const shown = e => { if (!e) return false; const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0 && r.height > 0 };
-  const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};
+  ${SLEEP_JS}
+  ${SHOWN_JS}
+  ${widthSingleJs(single)}
   const list = document.querySelector('.shell > .list-pane'), chat = document.querySelector('.shell > .chat-area');
-  if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
-  const noScroll = () => document.documentElement.scrollWidth <= W + 1 && document.body.scrollWidth <= W + 1;
-  if (!noScroll()) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + document.documentElement.scrollWidth };
-  const both = shown(list) && shown(chat);
+  ${NO_LIST_CHAT_GUARD_JS}
+  ${NO_SCROLL_JS}
+  ${NO_SCROLL_GUARD_JS}
+  ${BOTH_JS}
   if (wantSingle && both) return { ok: false, why: '寬 ' + W + ' 應該一次只顯示一個窗格，但名單 ' + Math.round(list.getBoundingClientRect().width) + 'px、右邊 ' + Math.round(chat.getBoundingClientRect().width) + 'px 同時顯示' };
   if (!wantSingle && !both) return { ok: false, why: '寬 ' + W + ' 應該左右並排，但只顯示一個窗格' };
   if (!shown(chat)) return { ok: false, why: '開著設定時右窗格沒顯示' };
@@ -39,26 +45,25 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
     acct.click(); await sleep(500);
     if (!shown(chat) || shown(list) || !shown(chat.querySelector('.dv-acct'))) return { ok: false, why: '從名單開帳號後應只顯示右窗格與帳號卡' };
   }
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export const MPANE_CONV_MIN = 160
 
 export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const shown = e => { if (!e) return false; const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0 && r.height > 0 };
-  const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};
+  ${SLEEP_JS}
+  ${SHOWN_JS}
+  ${widthSingleJs(single)}
   const R = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), w: Math.round(r.width), r: Math.round(r.right) } };
-  const q = s => document.querySelector(s);
+  ${Q_JS}
   let box = null;
   for (let i = 0; i < 40 && !(box = q('.chat-area .compose-main textarea')); i++) await sleep(100);
   await sleep(300);
   const list = q('.shell > .list-pane'), chat = q('.shell > .chat-area');
   const m = { W, list: R(list), chat: R(chat), side: R(q('.chat-area .dp-side')), main: R(q('.chat-area .chatpane-main')), conv: R(q('.chat-area .conv-main')), compose: R(q('.chat-area .compose-main')), ta: R(box), send: R(q('.chat-area .composer .aero-btn')), doc: document.documentElement.scrollWidth };
   if (${JSON.stringify(process.env.ASN_MEASURE || '')}) return { ok: false, why: 'MEASURE ' + JSON.stringify(m) };
-  if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
+  ${NO_LIST_CHAT_GUARD_JS}
   if (!box) return { ok: false, why: '右邊沒有輸入框：' + JSON.stringify(m) };
-  const both = shown(list) && shown(chat);
+  ${BOTH_JS}
   if (wantSingle && both) return { ok: false, why: '寬 ' + W + ' 應該一次只顯示一個窗格：' + JSON.stringify(m) };
   if (!wantSingle && !both) return { ok: false, why: '寬 ' + W + ' 應該左右並排：' + JSON.stringify(m) };
   if (document.documentElement.scrollWidth > W + 1 || document.body.scrollWidth > W + 1) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + JSON.stringify(m) };
@@ -89,20 +94,18 @@ export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
   }
   const conv = q('.chat-area .conv-main');
   if (!conv || conv.getBoundingClientRect().width < ${MPANE_CONV_MIN}) return { ok: false, why: '對話區只有 ' + (conv ? Math.round(conv.getBoundingClientRect().width) : 0) + 'px（至少 ${MPANE_CONV_MIN}）：' + JSON.stringify(m) };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 // 放寬視窗後（smoke-ui 把寬度改成 sc.widen 再跑這個）：自動收起沒有寫進設定，所以大頭貼欄要恢復展開、收合鈕可按
 export const mpaneWidenProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   await sleep(500);
   const side = document.querySelector('.chat-area .dp-side'), bar = document.querySelector('.chat-area .dp-fold-bar');
   if (!side) return { ok: false, why: '找不到大頭貼欄' };
   if (document.querySelector('.chat-area .dp-fold-strip')) return { ok: false, why: '放寬到 ' + window.innerWidth + ' 後大頭貼欄還是收起（自動收起不該寫進設定）' };
   if (Math.round(side.getBoundingClientRect().width) !== ${SIDE_OPEN_W}) return { ok: false, why: '大頭貼欄寬 ' + side.getBoundingClientRect().width + '，應該恢復展開的 ${SIDE_OPEN_W}' };
   if (!bar || bar.disabled) return { ok: false, why: '放寬後收合鈕應該可按' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mpane',

@@ -1,22 +1,12 @@
 // 手機看終端（鍵盤開著、區域變矮）：游標那一列要看得到；使用者自己往上捲就不拉回來。
 // 40 列的假畫面、游標在倒數第 2 列；探測在頁面裡執行，這個檔案只產生探測原始碼，字串裡不寫反斜線
+import { CRLF_JS, M_COMPOSER_JS, OK_END_JS, SLEEP_JS, TERM_HOOK_JS } from './smoke-probe-js.mjs'
 export const mtermviewFollowProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const CR = String.fromCharCode(13), LF = String.fromCharCode(10), CRLF = CR + LF;
-  const seen = (globalThis.__terms = []);
-  let real = globalThis.Terminal;
-  const wrap = V => class extends V { constructor(o) { super(o); seen.push(this) } };
-  if (real) globalThis.Terminal = wrap(real);
-  else Object.defineProperty(globalThis, 'Terminal', { configurable: true, get: () => real, set: v => { real = wrap(v) } });
-  let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
-  sw.click();
-  for (let i = 0; i < 80 && !seen.length; i++) await sleep(100);
-  const term = seen[0];
-  if (!term) return { ok: false, why: '沒有拿到 xterm 實例' };
+  ${SLEEP_JS}
+  ${CRLF_JS}
+  ${TERM_HOOK_JS}
   await sleep(900);
-  const ta = document.querySelector('.m-chat .composer textarea');
+  ${M_COMPOSER_JS}
   if (ta) { ta.focus(); await sleep(300) }
   const fire = (n) => {
     const rows = Array.from({ length: 40 }, (_, i) => 'R' + (i + 1) + ' line ' + n);
@@ -77,5 +67,4 @@ export const mtermviewFollowProbeSource = () => `(async () => {
   await sleep(400);
   bad = inside();
   if (bad) return { ok: false, why: '捲回底部之後：' + bad };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`

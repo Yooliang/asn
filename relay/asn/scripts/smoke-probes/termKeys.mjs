@@ -3,17 +3,18 @@
 // 畫面出現登入網址（被折成好幾列）→ 點「開啟登入網址」在這台開 → 輸入框貼回 code 送出 → 那台只收到一次 Enter。
 // 另外驗：複製畫面文字會把折行接回來；那台回報按鍵被拿掉時要告訴本人；按鍵列不橫向溢出、在輸入框上面。
 // 探測原始碼是字串，裡面不寫反斜線（ESC、Enter 用 String.fromCharCode）
+import { AT_JS, M_COMPOSER_JS, NO_TA_GUARD_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const COLS = 60
 export const TERMKEYS_LOGIN_URL = 'https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference&state=smoke-state-1512'
 
 export const termKeysProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
   const tap = async el => { el.scrollIntoView({ block: 'nearest' }); await sleep(80); await real({ click: at(el) }) };
-  const wait = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${pollJs('wait', 80)}
   const CR = String.fromCharCode(13), ESC = String.fromCharCode(27), NL = String.fromCharCode(13, 10);
   const COLS = ${COLS};
   const LOGIN = ${JSON.stringify(TERMKEYS_LOGIN_URL)};
@@ -25,7 +26,7 @@ export const termKeysProbeSource = () => `(async () => {
   const inputs = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'term_view_remote_input').map(c => c[1] || {});
   // 終端的切換鈕：一般外觀在下方圖示列，LINE 外觀在標頭
   const sw = await wait(() => [...document.querySelectorAll('.m-term-switch, .m-head-term')].find(vis));
-  if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
+  ${NO_TERM_SWITCH_GUARD_JS}
   await tap(sw);
   if (!(await wait(() => (document.querySelector('.term-view-screen .xterm-rows')?.textContent || '').includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
   // 那台停在選登入方式
@@ -64,8 +65,8 @@ export const termKeysProbeSource = () => `(async () => {
   if (!(await wait(() => (document.querySelector('.m-term-keys .m-term-copied')?.textContent || '').includes('已複製')))) return { ok: false, why: '複製後沒有提示' };
   // 輸入框貼回 code 送出：字一次、Enter 一次
   const before = inputs().length;
-  const ta = document.querySelector('.m-chat .composer textarea');
-  if (!ta) return { ok: false, why: '找不到輸入框' };
+  ${M_COMPOSER_JS}
+  ${NO_TA_GUARD_JS}
   await tap(ta);
   await real({ text: 'abc123-smoke-code' });
   const go = ta.closest('form').querySelector('button[type=submit]');
@@ -79,9 +80,8 @@ export const termKeysProbeSource = () => `(async () => {
   // 版面：按鍵列在輸入框上面、不橫向溢出
   const row = document.querySelector('.m-term-keys').getBoundingClientRect(), form = ta.getBoundingClientRect();
   if (row.bottom > form.top + 0.5) return { ok: false, why: '按鍵列蓋到輸入框：' + Math.round(row.bottom) + ' > ' + Math.round(form.top) };
-  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };
-  return { ok: true, why: '' };
-})()`
+  ${PAGE_OVERFLOW_JS}
+  ${OK_END_JS}`
 
 export default {
   key: 'termKeys',

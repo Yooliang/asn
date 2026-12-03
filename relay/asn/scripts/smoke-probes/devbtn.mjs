@@ -1,15 +1,11 @@
 // 冒煙探測「帳號設備按鈕檢查」（probe.devbtn）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { BG_RGB_JS, OK_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
 
 export const devbtnProbeSource = ({ devbtn, open = '' }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const mobile = ${JSON.stringify(devbtn)} === 'mobile', open = ${JSON.stringify(open)};
-  if (open) {
-    let row = null;
-    for (let i = 0; i < 60 && !row; i++) { row = [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes(open)) || null; if (!row) await sleep(100) }
-    if (!row) return { ok: false, why: '找不到「' + open + '」' };
-    row.click();
-  }
+  ${openSettingRowJs()}
   const sel = mobile ? '.m-dv-my .m-dv-devrow .m-dv-dev' : '.dv-my .dv-devrow .dv-devbtn';
   let btns = [];
   for (let i = 0; i < 60; i++) { btns = [...document.querySelectorAll(sel)].filter(vis); if (btns.some(b => (b.classList.contains('current') || b.classList.contains('st-current')))) break; await sleep(100) }
@@ -33,7 +29,7 @@ export const devbtnProbeSource = ({ devbtn, open = '' }) => `(async () => {
   for (const b of on) {
     const t = b.textContent.trim();
     if (!b.disabled) return { ok: false, why: '使用中的「' + t + '」應該不能按' };
-    const rgb = (getComputedStyle(b).backgroundColor.match(/[0-9]+/g) || []).map(Number);
+    ${BG_RGB_JS}
     if (!(rgb[0] < 140 && rgb[1] < 140 && rgb[2] < 150)) return { ok: false, why: '使用中的「' + t + '」不是深灰底：' + getComputedStyle(b).backgroundColor };
   }
   const box = document.querySelector(mobile ? '.m-dv-my' : '.dv-my');
@@ -91,8 +87,7 @@ export const devbtnProbeSource = ({ devbtn, open = '' }) => `(async () => {
   const sw = (globalThis.__smokeCalls || []).slice(before).map(c => c[0]).filter(c => /switch/i.test(c));
   if (sw.length) return { ok: false, why: '按使用中的按鈕發出了切換：' + sw.join('、') };
   if (document.querySelector('.m-sheet.open, .acct-confirm, [role="alertdialog"]')) return { ok: false, why: '按使用中的按鈕跳出了確認畫面' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'devbtn',

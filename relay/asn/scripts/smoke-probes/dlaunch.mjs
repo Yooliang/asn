@@ -4,36 +4,30 @@
 // 第 3 頁（step 3）：名字、工作資料夾、第一句話，加上只有本機視窗廠牌才有的「顯示方式」（Gemini 沒有）；沒有摘要列、沒有 pi 的模型；按鈕寫「開始」；截圖拍得到顯示方式
 // 送出（step 'submit'）：按「開始」＝呼叫 partner_launch_local，profile 是 claude，沒有「運行」欄位
 // 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那列的「開一個視窗」＝對話框直接在第 2 頁
+import { AT_JS, CALLS_JS, CATCH_END_JS, MODEL_CARDS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_JS, VIS_JS, openLaunchDialogJs, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { CLAUDE, detectTools, listScene } from '../smoke-launch.mjs'
 
-const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_available: false, login_available: found, install_blurb: '', login_blurb: '', version: '' })
-const DETECT = { checked_at: '0', tools: ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => TOOL(id, ['claude', 'codex', 'agy'].includes(id))) }
+const DETECT = detectTools(['claude', 'codex', 'agy'])
 // 本機登入：Claude 已登入、Codex 沒登入；Gemini 偵測不到（unknown）
 const STATUS = { tools: [{ id: 'claude', installed: true, login: 'in', login_count: 1 }, { id: 'codex', installed: true, login: 'out', login_count: 0 }, { id: 'agy', installed: true, login: 'unknown', login_count: 0 }] }
-const CLAUDE = [{ email: 'me@example.com', plan: 'pro', current: true }]
 
 export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
   const want = ${JSON.stringify({ step })};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const txt = e => (e ? e.textContent.replace(/\\s+/g, ' ').trim() : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
-  const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollJs('waitFor', 60)}
+  ${TXT_JS}
+  ${CALLS_JS}
+  ${PARTNER_DLG_JS}
   const stepNow = () => { const s = [...(dlg()?.querySelectorAll('.partner-steps li') ?? [])].find(l => l.className.includes('on')); return txt(s) };
   try {
-    const top = document.querySelector('.ttab-partners');
-    if (!top) return { ok: false, why: '找不到上方的分頁鈕' };
-    await real({ click: at(top) }, 400);
-    const row = await waitFor(() => [...document.querySelectorAll('.ng-card .ng-row[data-vendor="claude"] button')].find(vis), 80);
-    if (!row) return { ok: false, why: '看不到新手引導卡的 Claude 那一列' };
-    await real({ click: at(row) }, 600);
-    if (!(await waitFor(dlg, 40))) return { ok: false, why: '按「開一個視窗」之後沒有開出開新夥伴對話框' };
+    ${openLaunchDialogJs({ useFail: false })}
     // ---- 第 2 頁 ----
     if (!stepNow().startsWith('2.')) return { ok: false, why: '對話框應該直接在第 2 步：' + stepNow() };
     await sleep(300);
-    const cards = () => [...dlg().querySelectorAll('.pmodel')];
+    ${MODEL_CARDS_JS}
     if (want.step === 2) {
     const steps = [...dlg().querySelectorAll('.partner-steps li')].map(txt).join('|');
     if (steps !== '1. 設備|2. 廠牌|3. 設定') return { ok: false, why: '步驟列不對：' + steps };
@@ -118,14 +112,9 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
     if (req.profile !== 'claude') return { ok: false, why: '送出的 profile 應該是 claude：' + JSON.stringify(req) };
     if ('run' in req) return { ok: false, why: '送出的內容不該有 run：' + JSON.stringify(req) };
     return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
-const scene = (name, step, shot = true) => ({
-  name, page: 'list.html', width: 900, height: 760,
-  state: { signedIn: true, dlaunch: true },
-  ready: '#app.win', probe: { dlaunch: { step } }, ...(shot ? { shot: `${name}.png` } : {}),
-})
+const scene = (name, step, shot = true) => listScene({ name, state: { signedIn: true, dlaunch: true }, probe: { dlaunch: { step } }, shot })
 
 export default {
   key: 'dlaunch',

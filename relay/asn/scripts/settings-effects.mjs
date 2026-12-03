@@ -7,34 +7,22 @@
 //   --timeout 毫秒、--browser 路徑
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1；瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
-import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { connect, evalValue, installCleanup, makeMountCheck, makeTableAt, sleep } from './cdp-lib.mjs'
-import { readDevToolsPort } from './devtools-port.mjs'
-import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, pagerSettleSource, pathOf, probeSource, tableFor } from './smoke-lib.mjs'
-import { clockSource } from './ui-shots-lib.mjs'
+import { closeTarget, evalValue, makeBrowserSession, sleep } from './cdp-lib.mjs'
+import { eachFlag, outDirOf, takeDriverFlag } from './cli-flags.mjs'
+import { crlfJson, writeFileDeep } from './file-out.mjs'
+import { SMOKE_NOW, SCENARIOS, findBrowser, probeSource } from './smoke-lib.mjs'
+import { openReproduciblePage, pagerSettleResult, scenarioMobile, tableAt } from './scenario-page.mjs'
 import { GOLDEN_VERSION, SETTLE_AFTER_MS, buildEntry, compareEffects, describeChange, entryId, findSecrets, fxHelperSource, markPlatformOnly, recorderSource, sortEntries, stripDefaultWrites } from './settings-effects-lib.mjs'
+import { root, uiDir as ui } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const ui = path.join(root, 'ui')
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
 const fatal = m => { console.error(`設定效果紀錄無法執行：${m}`); process.exit(2) }
 
 const opts = { only: [], out: '', timeoutMs: 15000, browser: '' }
-for (let i = 2; i < process.argv.length; i++) {
-  let a = process.argv[i], inline
-  const eq = a.startsWith('--') ? a.indexOf('=') : -1
-  if (eq > 0) { inline = a.slice(eq + 1); a = a.slice(0, eq) }
-  const val = () => (inline !== undefined ? inline : process.argv[++i])
-  if (a === '--only') opts.only.push(...String(val() ?? '').split(',').filter(Boolean))
-  else if (a === '--out') opts.out = val() ?? ''
-  else if (a === '--timeout') opts.timeoutMs = Number(val())
-  else if (a === '--browser') opts.browser = val() ?? ''
-  else fatal(`不認得的參數：${process.argv[i]}`)
-}
+eachFlag(process.argv.slice(2), (a, val, raw) => {
+  if (!takeDriverFlag(opts, a, val)) fatal(`不認得的參數：${raw}`)
+})
 const UPDATE = process.env.ASN_GOLDEN_UPDATE === '1'
 if (UPDATE && opts.only.length) fatal('重錄 golden 不能搭配 --only（只能全量）')
 
@@ -42,7 +30,7 @@ if (UPDATE && opts.only.length) fatal('重錄 golden 不能搭配 --only（只�
 const all = SCENARIOS.filter(s => /^(list|m)-set-[a-z]+-aero$/.test(s.name))
 const scenarios = all.filter(s => !opts.only.length || opts.only.some(f => s.name.includes(f)))
 if (!scenarios.length) fatal('沒有符合的情境')
-const platformOf = s => (s.page.startsWith('m.html') ? 'phone' : 'desk')
+const platformOf = s => (scenarioMobile(s) ? 'phone' : 'desk')
 const catOf = s => s.probe.key
 const deskCats = all.filter(s => platformOf(s) === 'desk').map(catOf)
 const phoneCats = all.filter(s => platformOf(s) === 'phone').map(catOf)
@@ -50,47 +38,23 @@ const phoneCats = all.filter(s => platformOf(s) === 'phone').map(catOf)
 let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { console.log(`設定效果紀錄已略過（工具沒有跑，不是「沒有差異」）：${e.message}`); console.log(`::warning::設定效果紀錄沒有跑：${e.message}`); process.exit(3) }
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' }
-const server = http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x')
-  if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return }
-  const f = path.join(ui, decodeURIComponent(u.pathname))
-  if (!f.startsWith(ui) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return }
-  res.writeHead(200, { 'content-type': `${MIME[path.extname(f)] ?? 'application/octet-stream'}; charset=utf-8` })
-  res.end(fs.readFileSync(f))
-})
-let child = null, profile = ''
-const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers: [server] })
+const session = makeBrowserSession({ dirs: [ui] })
 
-const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 const SAVE_LABEL = /^(儲存|套用|送出|確認|核准|建立)/
 const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.m .m-fourth' : '#app.win .panel-pane')
 
 // 開一頁、打開該類設定、裝上控制項輔助；fn(S) 做事；用完關掉
 async function withPage(cdp, sc, base, fn) {
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
-  const S = (m, p) => cdp.send(m, p, sessionId)
+  const { targetId, S, check: c } = await openReproduciblePage(cdp, sc, { base, extraSource: [recorderSource()], timeoutMs: opts.timeoutMs })
   try {
-    await S('Runtime.enable'); await S('Page.enable')
-    await S('Emulation.setDeviceMetricsOverride', { width: sc.width ?? (platformOf(sc) === 'phone' ? 412 : 1100), height: sc.height ?? 800, deviceScaleFactor: 1, mobile: platformOf(sc) === 'phone' })
-    await S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' })
-    await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-    await S('Page.addScriptToEvaluateOnNewDocument', { source: [clockSource(SMOKE_NOW), injectSource(tableAt(sc)), recorderSource()].join('\n') })
-    await S('Page.navigate', { url: `${base}/${sc.page}` })
-    const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-    const check = makeMountCheck(S, expr)
-    const deadline = Date.now() + opts.timeoutMs
-    let c = await check()
-    while (!c.ok && Date.now() < deadline) { await sleep(200); c = await check() }
     if (!c.ok) throw new Error(`沒有掛上：${c.why}`)
     await sleep(800)
     const pv = await evalValue(S, probeSource(sc.probe), true)   // 打開該類設定並確認真的畫出來（沒畫出來不能算「沒有項目」）
     if (!pv?.ok) throw new Error(`設定頁沒有畫出來：${pv?.why || '沒有回結果'}`)
-    try { await evalValue(S, pagerSettleSource(), true) } catch { /* 沒有 pager 就略過 */ }
+    await pagerSettleResult(S)   // 沒有 pager 就略過（結果不看）
     await evalValue(S, fxHelperSource(rootSel(sc)))
     return await fn(S)
-  } finally { await cdp.send('Target.closeTarget', { targetId }).catch(() => {}) }
+  } finally { await closeTarget(cdp, targetId) }
 }
 
 const initialMeOf = sc => { try { return JSON.parse(tableAt(sc).store_load?.values?.me ?? '{}') } catch { return {} } }
@@ -126,26 +90,16 @@ async function recordScenario(cdp, sc, base) {
   return entries
 }
 
-const out = path.resolve(opts.out || path.join(os.tmpdir(), 'asn-settings-effects'))
+const out = outDirOf(opts.out, 'asn-settings-effects')
 const entries = [], failed = []
 const t0 = Date.now()
-try {
-  await new Promise((r, j) => { server.once('error', j); server.listen(0, '127.0.0.1', r) })
-  const base = `http://127.0.0.1:${server.address().port}`
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-fx-'))
-  child = spawn(browserPath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--force-device-scale-factor=1', '--font-render-hinting=none', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
-  child.on('error', e => fatal(`瀏覽器啟動失敗：${e.message}`))
-  const portFile = path.join(profile, 'DevToolsActivePort')
-  for (let i = 0; i < 400 && !fs.existsSync(portFile) && child.exitCode === null; i++) await sleep(150)
-  if (!fs.existsSync(portFile)) throw new Error('瀏覽器沒有開出偵錯連線')
-  const { port, wsPath } = await readDevToolsPort(portFile)
-  const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
-  console.log(`設定效果紀錄：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個`)
+async function recordAll(cdp, [base]) {
+  console.log(`設定效果紀錄：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
   for (const sc of scenarios) {
     try { const es = await recordScenario(cdp, sc, base); entries.push(...es); console.log(`✓ ${sc.name} 控制項 ${es.length} 個`) } catch (e) { failed.push(`${sc.name}：${e.message}`); console.log(`✗ ${sc.name} ${e.message}`) }
   }
-  cdp.close()
-} catch (e) { failed.push(`整體：${e.message}`) } finally { cleanup() }
+}
+await session.run({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true }, body: recordAll, onError: e => failed.push(`整體：${e.message}`) })
 
 const latest = {
   version: GOLDEN_VERSION,
@@ -162,8 +116,7 @@ const secrets = findSecrets(JSON.stringify(latest))
 if (secrets.length) { console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號：\n  ${secrets.join('\n  ')}`); process.exit(1) }
 
 if (UPDATE) {
-  fs.mkdirSync(path.dirname(GOLDEN), { recursive: true })
-  fs.writeFileSync(GOLDEN, JSON.stringify(latest, null, 1).replace(/\n/g, '\r\n') + '\r\n')
+  writeFileDeep(GOLDEN, crlfJson(latest))
   console.log(`已重錄 ${GOLDEN}：${latest.entries.length} 筆`)
   process.exit(0)
 }

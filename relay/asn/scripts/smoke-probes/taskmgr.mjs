@@ -1,18 +1,19 @@
 // 冒煙探測「工作管理員檢查」（probe.taskmgr）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { DV_SELF_JS, DV_TASKS_ENTRY_JS, NO_SELF_ROW_GUARD_JS, NO_TM_ENTRY_GUARD_JS, SLEEP_JS, TM_NODES_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
 
 export const TASKMGR_RESUMING_SID = '11111111-2222-4333-8444-555555555555'
 
 export const taskmgrProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
-  const waitFor = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
-  const self = await waitFor(() => [...document.querySelectorAll('.dv-list .dv-row')].find(r => !r.querySelector('.dv-grip')));   // 本機那一列沒有排序把手（畫面上不寫「這台」）
-  if (!self) return { ok: false, why: '設備列表裡找不到本機那一列' };
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
+  ${pollJs('waitFor', 80)}
+  ${DV_SELF_JS}
+  ${NO_SELF_ROW_GUARD_JS}
   [...self.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情').click();   // 工作管理員入口在詳情頁籤列（#1860）
-  const entry = await waitFor(() => [...document.querySelectorAll('.dv-tabs .dv-tasks')].find(vis));
-  if (!entry) return { ok: false, why: '這台電腦的詳情頁沒有「工作管理員」入口' };
+  ${DV_TASKS_ENTRY_JS}
+  ${NO_TM_ENTRY_GUARD_JS}
   entry.click();
-  const rows = await waitFor(() => { const r = [...document.querySelectorAll('.tm-tree .tm-node')]; return r.length >= 9 ? r : null });
+  ${TM_NODES_JS}
   if (!rows) return { ok: false, why: '工作管理員沒有列出 9 個節點（實際 ' + document.querySelectorAll('.tm-tree .tm-node').length + ' 個）' };
   // 小字預設收起：沒點開之前看不到程序編號等；每個節點有帶 aria-expanded 的「詳細」鈕
   const treeText = () => document.querySelector('.tm-tree').textContent;

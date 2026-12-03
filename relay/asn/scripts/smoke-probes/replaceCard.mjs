@@ -1,20 +1,17 @@
 // 冒煙探測「新設備取代卡片」（probe.replaceCard，#1860 H）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 假後台回一張卡、兩個候選（形狀照後台 asn_device_replace_candidates 的實際輸出）：
 // 設定 → 設備清單最上面要有卡片、標題與兩顆按鈕都在、選第二個候選按鈕跟著換、畫面沒有節點代號或 email。電腦與手機各一個情境。
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, openPhoneDevicesJs, phoneModeJs, realFixedJs } from '../smoke-probe-js.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const replaceCardProbeSource = mode => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async req => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(400) };
-  const phone = ${JSON.stringify(mode)} === 'phone';
-  if (phone) {
-    let btn = null;
-    for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && b.textContent.includes('設備')) || null; if (!btn) await sleep(100) }
-    if (!btn) return { ok: false, why: '找不到設定裡的「設備」' };
-    await real({ click: at(btn) });
-  }
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realFixedJs(400)}
+  ${phoneModeJs(mode)}
+  ${openPhoneDevicesJs({ settle: false })}
   const cardSel = phone ? '.m-dv-replace' : '.dv-replace', listSel = phone ? '.m-dv-list' : '.dv-list';
   let card = null;
   for (let i = 0; i < 80 && !card; i++) { card = [...document.querySelectorAll(cardSel)].find(vis) || null; if (!card) await sleep(100) }
@@ -36,15 +33,13 @@ export const replaceCardProbeSource = mode => `(async () => {
   await real({ click: at(radios[1].closest('label')) });
   const go2 = [...card.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('取代 '));
   if (!go2 || go2.textContent.trim() !== '取代 舊筆電' || !card.textContent.includes('取代後，舊筆電 會移到')) return { ok: false, why: '選第二個候選後按鈕與說明沒有跟著換：' + (go2 && go2.textContent) };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${OK_CATCH_END_JS}`
 
 const NOW = Date.now()
 const day = n => new Date(NOW - n * 86400000).toISOString()
 const cardsOf = mode => ({ cards: [{ node: 'nodeNEW-aaaa-0001', name: mode === 'phone' ? '手機（X7K2）' : '電腦（X7K2）', platform: mode === 'phone' ? 'android' : 'windows', created_at: day(0), candidates: [{ node: 'nodeOLD-bbbb-0002', name: '40家用', last_seen: day(3) }, { node: 'nodeOLD-cccc-0003', name: '舊筆電', last_seen: day(70) }] }] })
 const members = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
-const DESK_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
+const DESK_ME = settingMe('devices')
 const PHONE_ME = { navTab: 'me' }
 
 const desk = name => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, replaceCard: 'desk' }, ready: '#app.win .dv-set', probe: { replaceCard: 'desk' }, shot: `${name}.png` })
@@ -59,6 +54,6 @@ export default {
     const mode = scenario.state?.replaceCard
     if (!mode) return undefined
     const me = mode === 'desk' ? DESK_ME : PHONE_ME
-    return { relay_list: { members }, relay_device_replace_candidates: cardsOf(mode), store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(me) } } }
+    return { relay_list: { members }, relay_device_replace_candidates: cardsOf(mode), store_load: storeWithMe(t, me) }
   },
 }

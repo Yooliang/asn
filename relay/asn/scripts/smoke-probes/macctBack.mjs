@@ -1,7 +1,8 @@
 // 冒煙探測「手機設備與帳號返回檢查」（probe.macctBack）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const macctBackProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const vis = sel => [...document.querySelectorAll(sel)].some(e => e.offsetParent !== null);
   const view = () => !vis('.m-fourth') ? 'closed' : vis('.m-dv-list') ? 'list' : 'detail';
   const waitView = async want => { for (let i = 0; i < 30 && view() !== want; i++) await sleep(100); await sleep(150); return view() };

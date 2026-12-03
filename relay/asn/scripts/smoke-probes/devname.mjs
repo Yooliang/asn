@@ -4,6 +4,10 @@
 //   m-me：手機 設定 → 個人：設備名稱只放設備頁（#1855），個人頁沒有設備名稱的輸入欄、那一列、說明，也沒有「到設備頁改名」按鈕
 //   d-devices：電腦 設定 → 設備：本機（名單裡沒有夥伴）也寫真名，不寫「這台電腦」，沒有「未命名設備」
 // 截圖用：環境變數 ASN_DEVNAME_NOCHECK=1 時只把畫面走到位、不判斷（舊程式上用它拍「改前」）
+import { CATCH_PROBE_JS, SLEEP_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
+
+const NO_DEVICES_PRESS_GUARD_JS = `if (!await press('設備')) return { ok: false, why: '找不到設定裡的「設備」' };`
 
 const NAME_M = '測試手機', NAME_D = '測試電腦', NAME_NEW = '新設備名'
 
@@ -12,18 +16,19 @@ const membersFor = mobile => [
   memberOf('P', mobile ? NAME_M : NAME_D, [], mobile ? NAME_M : NAME_D),
   memberOf('Q', '辦公室', [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: 'demo' }], 'Q-ASN'),
 ]
-const DESK_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
+const DESK_ME = settingMe('devices')
 
+const SET_NAME_NEW_JS = `inp.value = ${JSON.stringify(NAME_NEW)}; inp.dispatchEvent(new Event('input', { bubbles: true }));`
 export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const check = ${JSON.stringify(process.env.ASN_DEVNAME_NOCHECK !== '1')};
   const kind = ${JSON.stringify(devname)};
-  const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };
+  ${pollJs('wait', 60)}
   const press = async label => { const b = await wait(() => [...document.querySelectorAll('.m-row-btn')].find(x => x.textContent.includes(label))); if (!b) return false; b.click(); await sleep(500); return true };
   try {
     if (kind === 'm-devices') {
-      if (!await press('設備')) return { ok: false, why: '找不到設定裡的「設備」' };
+      ${NO_DEVICES_PRESS_GUARD_JS}
       const rows = await wait(() => { const r = [...document.querySelectorAll('.m-dv-row')].filter(vis); return r.length >= 2 ? r : null });
       await sleep(400);
       if (!check) return { ok: true, why: '' };
@@ -65,7 +70,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
         if (cmd === 'relay_list' && renamed) for (const m of r.members) if (m.id === 'P') m.name = renamed;
         return r;
       };
-      if (!await press('設備')) return { ok: false, why: '找不到設定裡的「設備」' };
+      ${NO_DEVICES_PRESS_GUARD_JS}
       // 列表最上面沒有改名區塊了（#1860）：進這支手機自己那一列的「詳情」再改名
       const selfRow = await wait(() => [...document.querySelectorAll('.m-dv-row')].find(r => vis(r) && r.textContent.includes('運作中')));   // 本機那一列只寫「運作中」
       if (!selfRow) return { ok: false, why: '找不到這支手機那一列' };
@@ -75,7 +80,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
       if (!edit) return { ok: false, why: '找不到設備頁的「改名」' };
       const inp = await wait(() => [...document.querySelectorAll('.m-known-edit input')].find(vis));
       if (!inp) return { ok: false, why: '沒有打開改名框' };
-      inp.value = ${JSON.stringify(NAME_NEW)}; inp.dispatchEvent(new Event('input', { bubbles: true }));
+      ${SET_NAME_NEW_JS}
       await sleep(100);
       document.querySelector('.m-known-edit button[type=submit]').click();
       if (mode === 'ok') {
@@ -112,7 +117,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
       T.invoke = async (cmd, args) => { if (cmd === 'device_rename' || cmd === 'android_known_rename') throw '改名沒成功，請稍後再試'; return inv(cmd, args) };
       const inp = await wait(() => [...document.querySelectorAll('.onboard-form input')].find(vis));
       if (!inp) return { ok: false, why: '沒有首次引導的輸入欄' };
-      inp.value = ${JSON.stringify(NAME_NEW)}; inp.dispatchEvent(new Event('input', { bubbles: true }));
+      ${SET_NAME_NEW_JS}
       await sleep(100);
       document.querySelector('.onboard-form button[type=submit]').click();
       const note = await wait(() => [...document.querySelectorAll('.onboard-note')].find(vis), 40);
@@ -149,7 +154,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
     if (names[0] !== ${JSON.stringify(NAME_D)}) return { ok: false, why: '本機那一列寫的是「' + names[0] + '」：' + names.join('、') };
     if (names.some(n => n.includes('未命名設備'))) return { ok: false, why: '清單裡有「未命名設備」：' + names.join('、') };
     return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '探測出錯：' + e.message } }
+  ${CATCH_PROBE_JS}
 })()`
 
 const SKINS = [['', ''], ['modern', '-modern'], ['line', '-line']]
@@ -190,18 +195,18 @@ export default {
     }
     if (kind === 'd-note') {
       out.device_name_align = { state: 'failed', name: NAME_D, reason: '名字不能含控制字元' }
-      out.store_load = { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(DESK_ME) } }
+      out.store_load = storeWithMe(t, DESK_ME)
       return out
     }
     if (mobile) {
-      out.store_load = { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ navTab: 'me' }) } }
+      out.store_load = storeWithMe(t, { navTab: 'me' })
       out.android_launchers = { machines: [{ node: 'P', platform: 'android', launcher: null }] }
       out.android_acct_roster = { now: new Date().toISOString(), accounts: [] }
       out.android_known_list = { peers: [] }
       out.android_known_rename = { ok: true, name: NAME_M, changed: true }
       out.android_acct_list = { by: 'node', values: {}, fallback: null }
     } else {
-      out.store_load = { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(DESK_ME) } }
+      out.store_load = storeWithMe(t, DESK_ME)
     }
     return out
   },

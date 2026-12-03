@@ -10,31 +10,24 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
+import { splitSkipFlag } from './smoke-gate.mjs'
 import { playVersionCode, suffixFromArgs } from './play-version.mjs'
-import { GOOGLE_SERVICES_REL, makeRun, pushConfigWarning, requireUploadKey, uploadKeyProblem } from './release-android-lib.mjs'
+import { androidBuildEnv, makePushWarner, requireUploadKey, uploadKeyProblem } from './release-android-lib.mjs'
+import { consistentVersion, requireSmokeGate } from './release-files.mjs'
+import { makeRun } from './release-lib.mjs'
+import { root } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fail = m => { console.error(`建置中止：${m}`); process.exit(1) }
 
-const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
-const conf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'))
-if (conf.version !== version) fail(`package.json（${version}）與 tauri.conf.json（${conf.version}）版本不一致`)
+const version = consistentVersion(root, fail)
 let versionCode
 try { versionCode = playVersionCode(version, suffixFromArgs(process.argv.slice(2))) } catch (e) { fail(e.message) }
 console.log(`這次的 versionCode：${versionCode}`)
 
 // 打包（含產生上傳金鑰）之前先過啟動冒煙測試；沒過就中止
-if (!smokeGate({ root, skip: splitSkipFlag(process.argv.slice(2)).skip }).ok) fail('啟動冒煙測試沒過（用 npm run smoke:ui 重現；確定要略過可加 --skip-smoke）')
+requireSmokeGate({ root, skip: splitSkipFlag(process.argv.slice(2)).skip, fail })
 
-const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(process.env.LOCALAPPDATA || os.homedir(), 'Android', 'Sdk')
-if (!process.env.JAVA_HOME) fail('沒有設 JAVA_HOME（Android Studio 的 jbr 資料夾）')
-const ndkDir = path.join(sdk, 'ndk')
-// ASN_SHIPPING_BUILD=1：build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗（#2163 PR-3b）
-const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk, ASN_SHIPPING_BUILD: '1' }
-delete env.ORG_GRADLE_PROJECT_asnDist   // Play 版：外殼不帶安裝權限與安裝程式碼
-if (!env.NDK_HOME && fs.existsSync(ndkDir)) env.NDK_HOME = path.join(ndkDir, fs.readdirSync(ndkDir).sort().at(-1))
+const { env } = androidBuildEnv({ fail })   // Play 版：不帶 ORG_GRADLE_PROJECT_asnDist（外殼不帶安裝權限與安裝程式碼）
 const ext = process.platform === 'win32' ? '.exe' : ''
 const jdk = tool => path.join(process.env.JAVA_HOME, 'bin', `${tool}${ext}`)
 const run = makeRun({ root, env, fail })
@@ -68,8 +61,8 @@ if (!fs.existsSync(passFile)) fail(`找不到上傳金鑰的密碼檔：${passFi
 if (process.argv.includes('--upload')) run(process.execPath, ['scripts/play-upload.mjs', '--check-only', `--expect-code=${versionCode}`])
 
 // 沒有 google-services.json＝這次沒有推播：建置前後各印一次，免得在不知情時發出去
-const pushWarn = pushConfigWarning(fs.existsSync(path.join(root, GOOGLE_SERVICES_REL)))
-if (pushWarn) console.warn(pushWarn)
+const warnPush = makePushWarner(root)
+warnPush()
 run(process.execPath, ['scripts/prep.mjs'])
 const out = path.join(root, 'src-tauri', 'target', 'play')
 fs.mkdirSync(out, { recursive: true })
@@ -91,4 +84,4 @@ if (process.argv.includes('--upload')) {
 } else {
   console.log('下一步：在 Play Console 的測試版本上傳這個檔，或執行 npm run publish:play 自動上傳。')
 }
-if (pushWarn) console.warn(pushWarn)
+warnPush()

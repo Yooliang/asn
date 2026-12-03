@@ -7,22 +7,22 @@
 //   flagoff／flagoff-submit＝選了型號之後那台的 launch_model 不見：下拉消失、選擇清掉，送出不被擋也不帶型號
 // 切換模型（對話頁「⋯」→ 切換模型）：sw-agy＝Gemini 讀摘要的清單（頭一秒半不能先露出輸入框）；sw-agy-pending＝那台還在讀，只有「正在讀取型號清單…」；sw-agy-unavailable＝讀不到，退回輸入框並說明；sw-claude＝四個別名
 // 收合版（closed）：實際畫面的下拉；其餘為了拍到選項，把下拉撐成清單（size），不影響檢查。
-import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { ARGON_HIGH_GUARD_JS, CALLS_JS, CATCH_FAIL_END_JS, CHAT_DOTS_JS, FAIL_JS, FLAGOFF_DONE_JS, FLAGOFF_KASE_JS, MODEL_CLOSED_GUARD_JS, MODEL_LIST_OPEN_JS, M_NEXT_BTN_JS, NOTE_ON_FAIL_GUARD_JS, NOTE_READY_GUARD_JS, RETRY_ABSENT_GUARD_JS, RETRY_REQUIRED_GUARD_JS, SLEEP_JS, TXT_SPLIT_JS, UNKNOWN_CHECK_GUARD_JS, VIS_JS, WAIT_M_CHATPANE_JS, pollMsJs } from '../smoke-probe-js.mjs'
+import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
 
-const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
-const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
-const GEM_OK = { vendor: 'gemini', status: 'ok', models: agyModels }
-const GEM_GONE = { vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] }
+const READY_OVERRIDE_JS = `globalThis.__smokeOverride = { android_launchers: READY };`
+const MODEL_LIST_NOTE_GUARD_JS = `if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + txt(note()));`
+const NO_NAME_FIELD_GUARD_JS = `if (!name) return fail('找不到名字欄');`
+const RETRY_CALLS_GUARD_JS = `if (calls('android_launchers').length <= before) return fail('再查一次沒有重新向後台問');`
+const SEL_FIRST_JS = `sel().value = FIRST; sel().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);`
+
+const BEFORE_JS = `const before = calls('android_launchers').length;`
+const GO_JS = `const go = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '開始');`
+const NAME_JS = `const name = [...root().querySelectorAll('label.m-field')].find(l => txt(l).startsWith('名字'))?.querySelector('input');`
+const SENT_JS = `const sent = await waitFor(() => calls('android_launch')[0], 30);`
+
 const GEM_PENDING = { vendor: 'gemini', status: 'pending', models: [] }
-const CLAUDE_NONE = { vendor: 'claude', status: 'unavailable', code: 'unsupported', models: [] }
 
-const launcher = (extra = {}) => ({
-  profiles: [{ id: 'claude', label: 'Claude', engine: 'claude', mode: 'window' }, { id: 'gemini', label: 'Gemini', engine: 'acp', mode: 'background' }],
-  cwd_allow: ['D:/work'], launch_model: true, models: [GEM_OK, CLAUDE_NONE], ...extra,
-})
-const noFlag = (() => { const { launch_model: _x, ...rest } = launcher(); return rest })()
-const GEM_STALE = { ...GEM_OK, stale: true, age_s: 900, code: 'timeout' }   // 清單是舊的：有「再查一次」，按了重新向後台問
 export const MLM_LAUNCHERS = {
   ready: launcher(), claude: launcher(), unavailable: launcher({ models: [GEM_GONE, CLAUDE_NONE] }), 'unavailable-retry': launcher({ models: [GEM_GONE, CLAUDE_NONE] }), noflag: noFlag, pending: launcher({ models: [GEM_PENDING, CLAUDE_NONE] }),
   used: launcher(), 'used-unknown': launcher(), 'used-missing': launcher(), error: launcher(),
@@ -31,20 +31,19 @@ export const MLM_LAUNCHERS = {
 }
 const machines = l => ({ machines: [{ node: 'Q', online: true, launcher: l }] })
 const MEMBERS_WITH_NEW = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小格', status: 'idle', cwd_label: 'work' }] }]
-const FIRST = agyModels[0]
 
 export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async () => {
   const want = ${JSON.stringify({ kase, closed, expect })};
-  const GEM_COUNT = ${agyModels.length}, FIRST = ${JSON.stringify(FIRST.id)}, FIRST_NAME = ${JSON.stringify(FIRST.name)};
+  ${GEM_CONSTS_JS}
   const READY = ${JSON.stringify(machines(MLM_LAUNCHERS.ready))};
   const NOFLAG = ${JSON.stringify(machines(noFlag))};
   const NONE_NOTE = '那台電腦的 ASN 版本較舊，不能選型號，請先更新';
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const waitFor = async (fn, n = 60, ms = 100) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(ms) } return null };
-  const txt = e => (e ? e.textContent.split(String.fromCharCode(10)).join(' ').split(' ').filter(Boolean).join(' ') : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
-  const fail = why => ({ ok: false, why });
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${pollMsJs('waitFor', 60)}
+  ${TXT_SPLIT_JS}
+  ${CALLS_JS}
+  ${FAIL_JS}
   const root = () => document.querySelector('.m-lch');
   const sel = () => [...(root()?.querySelectorAll('select[aria-label="型號"]') ?? [])].find(vis) || null;
   const note = () => [...(root()?.querySelectorAll('[aria-label="型號清單狀況"]') ?? [])].find(vis) || null;
@@ -52,8 +51,8 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
   const opts = () => (sel() ? [...sel().options].map(o => o.textContent.trim()) : []);
   const expand = () => {
     const s = sel();
-    if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);
-    if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');
+    ${MODEL_LIST_OPEN_JS}
+    ${MODEL_CLOSED_GUARD_JS}
   };
   const openStep2 = async () => {
     const plus = await waitFor(() => document.querySelector('.m-plus-wrap .m-icon-btn'), 80);
@@ -65,7 +64,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     const dev = await waitFor(() => [...document.querySelectorAll('.m-lch .m-opt')].find(b => b.textContent.includes('辦公室') && !b.disabled));
     if (!dev) return '第 1 步找不到可選的「辦公室」';
     dev.click(); await sleep(100);
-    const next = [...document.querySelectorAll('.m-lch .m-btn-big')].find(b => b.textContent.includes('下一步'));
+    ${M_NEXT_BTN_JS}
     if (!next || next.disabled) return '「下一步」不能按';
     next.click();
     if (!(await waitFor(() => [...document.querySelectorAll('.m-lch fieldset legend')].find(l => txt(l) === '廠牌')))) return '第 2 步沒有「廠牌」';
@@ -83,9 +82,9 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
   try {
     // ---------- 切換模型 ----------
     if (want.kase.startsWith('sw-')) {
-      for (let i = 0; i < 60 && !document.querySelector('.m-chat .chatpane'); i++) await sleep(100);
+      ${WAIT_M_CHATPANE_JS}
       await sleep(300);
-      const dots = document.querySelector('.m-chathead .m-icon-btn[aria-label="更多操作"]');
+      ${CHAT_DOTS_JS}
       if (!dots) return fail('找不到「⋯」');
       dots.click();
       const row = await waitFor(() => [...document.querySelectorAll('.m-ops-panel .m-ops-item')].find(b => txt(b.querySelector('.m-opt-t')) === '切換模型'), 40);
@@ -102,8 +101,8 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       const sampler = (async () => { const t0 = performance.now(); while (performance.now() - t0 < 1500) { if (minput()) sawInput = true; await new Promise(r => requestAnimationFrame(r)) } })();
       const expandM = () => {
         const s = msel();
-        if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);
-        if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');
+        ${MODEL_LIST_OPEN_JS}
+        ${MODEL_CLOSED_GUARD_JS}
       };
       if (want.kase === 'sw-claude') {
         const items = await waitFor(() => { const r = [...panel().querySelectorAll('.m-ops-item')].map(b => txt(b)); return r.join('|') === 'Fable|Opus|Sonnet|Haiku' ? r : null }, 30) || [...panel().querySelectorAll('.m-ops-item')].map(b => txt(b));
@@ -129,7 +128,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
         if (sawInput) return fail('清單出來之前，曾經先露出一個空的輸入框');
         const o = [...msel().options].map(x => x.textContent.trim());
         if (o.length !== GEM_COUNT) return fail('清單筆數不對：' + o.length + '（應為 ' + GEM_COUNT + '）');
-        if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');
+        ${ARGON_HIGH_GUARD_JS}
         if (mnote()) return fail('讀到清單不該有說明：' + txt(mnote()));
         if (msel().value !== FIRST) return fail('預設應選第一個：' + msel().value);
         expandM();
@@ -138,31 +137,26 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       if (want.kase === 'sw-agy-unavailable' || want.kase === 'sw-agy-unavailable-retry') {
         if (!(await waitFor(mnote, 60))) return fail('讀不到時要有說明');
         const t = txt(mnote());
-        if (!t.includes('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')) return fail('說明不對：' + t);
-        if (!t.includes('那台電腦約每 10 分鐘會自己更新一次清單')) return fail('要說明那台會定期更新：' + t);
-        if (/not_logged_in|unavailable/.test(t)) return fail('代碼不該上畫面：' + t);
+        ${unavailableNoteJs("        ")}
         if (!minput() || msel()) return fail('讀不到時應退回輸入框');
         if (!mretry()) return fail('要有「再查一次」鈕');
         if (want.kase === 'sw-agy-unavailable') return { ok: true, why: '' };   // 截圖拍「讀不到」的樣子；按「再查一次」另用 sw-agy-unavailable-retry 檢查
-        const before = calls('android_launchers').length;
-        globalThis.__smokeOverride = { android_launchers: READY };
+        ${BEFORE_JS}
+        ${READY_OVERRIDE_JS}
         mretry().click();
         if (!(await waitFor(msel, 60))) return fail('按了再查一次，清單沒有出來：' + txt(mnote()));
-        if (calls('android_launchers').length <= before) return fail('再查一次沒有重新向後台問');
+        ${RETRY_CALLS_GUARD_JS}
         if (mnote()) return fail('讀到之後說明該消失：' + txt(mnote()));
         return { ok: true, why: '' };
       }
-      return fail('不認得的檢查：' + want.kase);
+      ${UNKNOWN_CHECK_GUARD_JS}
     }
     // ---------- 開新夥伴 ----------
     let e = await openStep2(); if (e) return fail(e + '：' + txt(root()).slice(0, 120));
     if (want.kase === 'claude') {
       await sleep(300);
       if (txt(document.querySelector('.m-lch fieldset .m-opt[aria-pressed="true"] .m-opt-t')) !== 'Claude') return fail('預設應選 Claude');
-      const o = opts();
-      if (o.length !== 5 || o[0] !== '不指定（照預設）') return fail('Claude 型號下拉應為不指定＋四個別名：' + o.join('、'));
-      if (!o.slice(1).every(x => x.endsWith('別名（最新版）'))) return fail('四個別名都要標「別名（最新版）」：' + o.join('、'));
-      if (!/fable/i.test(o[1]) || !/opus/i.test(o[2]) || !/sonnet/i.test(o[3]) || !/haiku/i.test(o[4])) return fail('別名順序不對：' + o.join('、'));
+      ${claudeAliasesJs("      ", "別名順序不對")}
       if (note()) return fail('別名不該有狀況說明：' + txt(note()));
       expand();
       return { ok: true, why: '' };
@@ -170,36 +164,32 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     e = await pickCard('Gemini'); if (e) return fail(e);
     if (want.kase === 'ready') {
       if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(note()));
-      const o = opts();
-      if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);
-      if (o.length !== 1 + GEM_COUNT) return fail('清單筆數不對：' + (o.length - 1) + '（應為 ' + GEM_COUNT + '）');
-      if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');
-      if (note()) return fail('ready 不該有說明：' + txt(note()));
+      ${geminiListJs("      ")}
+      ${ARGON_HIGH_GUARD_JS}
+      ${NOTE_READY_GUARD_JS}
       expand();
       return { ok: true, why: '' };
     }
     if (want.kase === 'unavailable' || want.kase === 'unavailable-retry') {
-      if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');
+      ${NOTE_ON_FAIL_GUARD_JS}
       const t = txt(note());
-      if (!t.includes('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')) return fail('說明不對：' + t);
-      if (!t.includes('那台電腦約每 10 分鐘會自己更新一次清單')) return fail('要說明那台會定期更新：' + t);
-      if (/not_logged_in|unavailable/.test(t)) return fail('代碼不該上畫面：' + t);
+      ${unavailableNoteJs("      ")}
       if (!sel() || opts().length !== 1 || opts()[0] !== '不指定（照預設）') return fail('讀不到時下拉只該有「不指定」：' + opts().join('、'));
-      if (!retry()) return fail('要有「再查一次」鈕');
+      ${RETRY_REQUIRED_GUARD_JS}
       // 截圖要拍「讀不到」的樣子，所以按「再查一次」另外用 unavailable-retry 檢查（不截圖）
       if (want.kase === 'unavailable') return { ok: true, why: '' };
-      const before = calls('android_launchers').length;
-      globalThis.__smokeOverride = { android_launchers: READY };
+      ${BEFORE_JS}
+      ${READY_OVERRIDE_JS}
       retry().click();
       if (!(await waitFor(() => opts().length > 1, 60))) return fail('按了再查一次，清單沒有出來：' + txt(note()));
-      if (calls('android_launchers').length <= before) return fail('再查一次沒有重新向後台問');
+      ${RETRY_CALLS_GUARD_JS}
       return { ok: true, why: '' };
     }
     if (want.kase === 'noflag') {
       await sleep(400);
       if (sel()) return fail('那台沒有 launch_model，不該出現型號下拉：' + opts().join('、'));
       if (txt(note()) !== '那台電腦的 ASN 版本較舊，不能選型號，請先更新') return fail('說明不對：「' + txt(note()) + '」');
-      if (retry()) return fail('版本較舊不該有「再查一次」');
+      ${RETRY_ABSENT_GUARD_JS}
       return { ok: true, why: '' };
     }
     if (want.kase === 'pending') {
@@ -210,9 +200,9 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       return { ok: true, why: '' };
     }
     // ---------- 旗標消失：選了型號之後，那台的 launch_model 不見了（flagoff 看畫面、flagoff-submit 送出） ----------
-    if (want.kase === 'flagoff' || want.kase === 'flagoff-submit') {
-      if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + txt(note()));
-      sel().value = FIRST; sel().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
+    if (${FLAGOFF_KASE_JS}) {
+      ${MODEL_LIST_NOTE_GUARD_JS}
+      ${SEL_FIRST_JS}
       if (sel().value !== FIRST) return fail('選不起來：' + sel().value);
       if (!retry()) return fail('清單是舊的，要有「再查一次」：' + txt(note()));
       globalThis.__smokeOverride = { android_launchers: NOFLAG };
@@ -220,26 +210,26 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       if (!(await waitFor(() => !sel(), 60))) return fail('那台沒有 launch_model 了，下拉應該消失：' + opts().join('、'));
       if (txt(note()) !== NONE_NOTE) return fail('說明不對：「' + txt(note()) + '」');
       if ([...root().querySelectorAll('.m-err')].some(vis)) return fail('畫面上不該有錯誤：' + txt(root().querySelector('.m-err')));
-      if (want.kase === 'flagoff') return { ok: true, why: '' };
-      const name = [...root().querySelectorAll('label.m-field')].find(l => txt(l).startsWith('名字'))?.querySelector('input');
-      if (!name) return fail('找不到名字欄');
+      ${FLAGOFF_DONE_JS}
+      ${NAME_JS}
+      ${NO_NAME_FIELD_GUARD_JS}
       await setInput(name, '小格');
-      const go = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '開始');
+      ${GO_JS}
       if (!go || go.disabled) return fail('「開始」不能按：' + txt(root()).slice(0, 160));
       go.click();
-      const sent = await waitFor(() => calls('android_launch')[0], 30);
+      ${SENT_JS}
       if (!sent) return fail('按了開始卻沒送出（被舊的選擇擋住？）：' + txt(root().querySelector('.m-err')));
       const body = sent[1] && sent[1].body;
       if (!body || 'model' in body) return fail('下拉消失後的請求不該帶型號：' + JSON.stringify(body));
       return { ok: true, why: '' };
     }
     // ---------- 送出：used／used-missing／error ----------
-    if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + txt(note()));
-    sel().value = FIRST; sel().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
-    const name = [...root().querySelectorAll('label.m-field')].find(l => txt(l).startsWith('名字'))?.querySelector('input');
-    if (!name) return fail('找不到名字欄');
+    ${MODEL_LIST_NOTE_GUARD_JS}
+    ${SEL_FIRST_JS}
+    ${NAME_JS}
+    ${NO_NAME_FIELD_GUARD_JS}
     await setInput(name, '小格');
-    const go = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '開始');
+    ${GO_JS}
     if (!go || go.disabled) return fail('「開始」不能按：' + txt(root().querySelector('.m-err, .m-note:last-of-type')));
     const used = want.kase === 'used' ? FIRST : want.kase === 'used-unknown' ? 'gemini-9-unknown' : null;   // used-unknown：回報的型號不在那台的清單裡（顯示代號）；used-missing：那台沒回報 model_used
     if (want.kase !== 'error') globalThis.__smokeOverride = {
@@ -248,7 +238,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       relay_list: { members: ${JSON.stringify(MEMBERS_WITH_NEW)} },
     };
     go.click();
-    const sent = await waitFor(() => calls('android_launch')[0], 30);
+    ${SENT_JS}
     if (!sent) return fail('按了開始，沒有送出開窗請求：' + txt(root().querySelector('.m-err')));
     const body = sent[1] && sent[1].body;
     if (!body || body.model !== FIRST) return fail('送出的請求要帶選的型號：' + JSON.stringify(body));
@@ -274,8 +264,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       if (t !== '「小格」已經開好了，可以直接對話。（那台沒有回報實際使用的型號）') return fail('要照實說那台沒有回報：' + t);
     }
     return { ok: true, why: '' };
-  } catch (e) { return fail('檢查出錯：' + (e && e.message || e)) }
-})()`
+  ${CATCH_FAIL_END_JS}`
 
 const scene = (name, kase, { closed = false, shot = true, expect = {}, mbar = '' } = {}) => ({
   name, page: 'm.html', width: 390, height: 844,

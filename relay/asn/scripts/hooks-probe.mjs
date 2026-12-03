@@ -6,7 +6,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { parseFileFlags, printVerdict } from './cli-flags.mjs'
+import { isMainScript } from './root.mjs'
 
 export const PROBE_EMAIL = 'probe@example.com'
 
@@ -34,11 +35,9 @@ export async function probe(exe, expect, runShot) {
 }
 
 export function parseArgs(argv) {
-  const o = {}
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--release' || argv[i] === '--hooks') { o[argv[i].slice(2)] = argv[++i]; if (!o[argv[i - 1].slice(2)]) return { error: `${argv[i - 1]} 後面要接檔案` } }
-    else return { error: `不認得的參數：${argv[i]}` }
-  }
+  const parsed = parseFileFlags(argv, ['--release', '--hooks'])
+  if (parsed.error) return parsed
+  const o = Object.fromEntries(parsed.pairs.map(([a, file]) => [a.slice(2), file]))
   if (!o.release || !o.hooks) return { error: '一定要同時給 --release 與 --hooks，只驗一邊會假綠' }
   return o
 }
@@ -50,10 +49,10 @@ export async function main(argv = process.argv.slice(2)) {
   let bad = 0
   for (const [exe, expect] of [[p.hooks, 'claim'], [p.release, 'noclaim']]) {
     const r = await probe(exe, expect, runShot)
-    console.log(`${r.ok ? '通過' : '失敗'}：${r.message}`)
+    printVerdict(r)
     if (!r.ok) { bad++; console.log(String(r.log ?? '').trim().split('\n').slice(-30).join('\n')) }
   }
   return bad === 0 ? 0 : 1
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main())
+if (isMainScript(import.meta.url)) process.exit(await main())

@@ -1,10 +1,11 @@
 // 冒煙探測「電腦版通知頁籤檢查」（probe.dnotice）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { NO_SCROLL_GUARD_JS, NO_SCROLL_JS, SHOWN_JS, SLEEP_JS, TOP_TABS_ORDER_GUARD_JS } from '../smoke-probe-js.mjs'
 
 export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const shown = e => { if (!e) return false; const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0 && r.height > 0 };
+  ${SLEEP_JS}
+  ${SHOWN_JS}
   const mode = ${JSON.stringify(dnotice)}, W = window.innerWidth;
-  const noScroll = () => document.documentElement.scrollWidth <= W + 1 && document.body.scrollWidth <= W + 1;
+  ${NO_SCROLL_JS}
   const badge = () => { const c = document.querySelector('.top-tabs .ttab-notice .rtab-count'); return c ? c.textContent.trim() : '' };
   let bell = null;
   for (let i = 0; i < 60 && badge() !== '4'; i++) await sleep(100);
@@ -13,7 +14,7 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   if (badge() !== '4') return { ok: false, why: '通知頁籤的未讀數應是 4，實際：' + (badge() || '沒有') };
   const tops = [...document.querySelectorAll('.top-tabs .ttab')].filter(shown).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
   const order = tops.map(e => e.querySelector('span').textContent.trim()).join('|');
-  if (order !== '夥伴|對話|設定|通知') return { ok: false, why: '上方大分頁的字或順序不對：' + order };
+  ${TOP_TABS_ORDER_GUARD_JS}
   if (tops[3] !== bell) return { ok: false, why: '通知應是上方最後一個分頁（和手機一樣，#1429）' };
   if (document.querySelector('.rail .rtab-notice, .rail .rtab-groups')) return { ok: false, why: '左邊直排頁籤還有通知或群組' };
   if ([...document.querySelectorAll('.content .buddy')].some(b => b.textContent.trim().startsWith('通知'))) return { ok: false, why: '名單裡還有「通知」' };
@@ -33,7 +34,7 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   const loginRows = document.querySelectorAll('.notice-list .nt-row').length;
   if (loginRows !== 1) return { ok: false, why: '「登入」分類應只剩 1 則，實際 ' + loginRows };
   chip('全部').click(); await sleep(200);
-  if (!noScroll()) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + document.documentElement.scrollWidth };
+  ${NO_SCROLL_GUARD_JS}
   document.querySelector('.notice-list .nt-row').click(); await sleep(500);
   if (mode === 'split') {
     const calls = (globalThis.__smokeCalls || []).filter(c => c[0] === 'open_chat');

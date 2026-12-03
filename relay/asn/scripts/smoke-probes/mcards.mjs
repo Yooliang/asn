@@ -1,7 +1,8 @@
 // 冒煙探測「手機帳號卡檢查」（probe.mcards）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mcardsProbeSource = ({ open }) => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const open = ${JSON.stringify(open)};
   let btn = null;
   for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes(open)) || null; if (!btn) await sleep(100) }
@@ -40,8 +41,7 @@ export const mcardsProbeSource = ({ open }) => `(async () => {
   const last = [...foot.parentElement.children].filter(e => e.offsetParent !== null).at(-1);
   if (last !== foot) return { ok: false, why: '說明不在最下面' };
   if (Array.from(foot.textContent.trim()).length > 20) return { ok: false, why: '說明超過 20 字' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'mcards',

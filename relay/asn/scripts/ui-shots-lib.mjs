@@ -1,6 +1,8 @@
 // 畫面截圖比對（#1763 T2）的純邏輯：PNG 解碼／編碼、像素比對、結構快照的差異、中文字檢查、報告格式。
 // 不開瀏覽器、不碰檔案系統（頁面內執行的原始碼字串也在這裡，由 ui-shots.mjs 注入），所以能直接單元測試（test/ui-shots-diff.test.mjs）。
 import zlib from 'node:zlib'
+import { eachFlag } from './cli-flags.mjs'
+import { RAF2_JS } from './smoke-probe-js.mjs'
 
 // ---------- 命令列 ----------
 export const DEFAULT_PIXEL_TOLERANCE = 0.001   // 允許差異的像素比例（0.1%）
@@ -10,11 +12,7 @@ const need = (flag, v) => { if (v === undefined || v === '') throw new Error(`${
 const num = (flag, v, min, max) => { const n = Number(need(flag, v)); if (!(n >= min && n <= max)) throw new Error(`${flag} 要是 ${min}～${max} 的數字`); return n }
 export const parseShotArgs = argv => {
   const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false }
-  for (let i = 0; i < argv.length; i++) {
-    let a = argv[i], inline
-    const eq = a.startsWith('--') ? a.indexOf('=') : -1
-    if (eq > 0) { inline = a.slice(eq + 1); a = a.slice(0, eq) }
-    const val = () => inline !== undefined ? inline : argv[++i]
+  eachFlag(argv, (a, val, raw) => {
     if (a === '--strict') o.strict = true
     else if (a === '--list') o.list = true
     else if (a === '--include-unstable') o.includeUnstable = true
@@ -28,8 +26,8 @@ export const parseShotArgs = argv => {
     else if (a === '--timeout') o.timeoutMs = num(a, val(), 1000, 600000)
     else if (a === '--jobs') o.jobs = Math.floor(num(a, val(), 1, 16))
     else if (a === '--browser') o.browser = need(a, val())
-    else throw new Error(`不認得的參數：${argv[i]}`)
-  }
+    else throw new Error(`不認得的參數：${raw}`)
+  })
   if (!o.list && (!o.base || !o.new)) throw new Error('要用 --base <ui 資料夾> --new <ui 資料夾> 指定兩份 ui')
   return o
 }
@@ -263,7 +261,7 @@ export const freezeSource = () => `(async () => {
   const pos = () => { let h = 0; for (const e of document.querySelectorAll('*')) { if (e.scrollLeft || e.scrollTop) h = (h * 31 + Math.round(e.scrollLeft * 100) + 7 * Math.round(e.scrollTop * 100)) % 1000000007 } return h + ':' + scrollX + ':' + scrollY };
   let last = pos(), still = 0;
   for (let t = 0; t < 4000 && still < 4; t += 100) { await new Promise(r => setTimeout(r, 100)); const p = pos(); still = p === last ? still + 1 : 0; last = p }
-  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  ${RAF2_JS}
   return { ok: true, fonts: document.fonts.size, dpr: devicePixelRatio, scale: visualViewport ? visualViewport.scale : 1 };
 })()`
 // 結構快照：可見元素一行一個，排序固定；不列 class／id。位置取整數像素。

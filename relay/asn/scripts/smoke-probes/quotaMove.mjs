@@ -3,11 +3,13 @@
 //   where＝device：開「設備」→ 點本機那一列的「詳情」→ 找得到「這台讀額度」卡，有 Grok／Gemini／MiniMax 各一列，開關靠右；按 Grok 的開關會變成打開（假後台回已開）
 //   where＝account：開「帳號」頁 → 找不到「這台讀額度」卡、沒有任何讀額度的開關；Grok 區段寫引導句
 // 不放截圖（不進 ui-shots-diff）。
+import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const quotaMoveProbeSource = ({ where }) => `(async () => {
   try {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => e && e.offsetParent !== null;
+  ${SLEEP_JS}
+  ${VIS_OFFSET_JS}
   const where = ${JSON.stringify(where)};
   const GUIDE = '還沒開啟額度上報。到『設備 → 這台』打開『讀 Grok 額度』，這裡就會顯示額度。';
   if (where === 'account') {
@@ -48,12 +50,11 @@ export const quotaMoveProbeSource = ({ where }) => `(async () => {
   if (!sw.checked) return { ok: false, why: '按了 Grok 的開關，沒有變成打開（既有命令沒有被呼叫或結果沒套上）' };
   if (card.getBoundingClientRect().right > innerWidth + 1) return { ok: false, why: '這一區超出視窗' };
   return { ok: true, why: '電腦設備→這台：「這台讀額度」' + names.join('、') + '，Grok 開關靠右（離列右邊 ' + Math.round(rr.right - sr.right) + 'px）、按下變成打開' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${CATCH_END_JS}`
 
 const base = { signedIn: true }
 const READERS = { grok: false, agy: false, minimax: [], minimax_supported: true, status: {} }
-const ME_DEVICES = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
+const ME_DEVICES = settingMe('devices')
 
 export default {
   key: 'quotaMove',
@@ -67,7 +68,7 @@ export default {
     const k = scenario.state?.quotaMove
     if (!k) return undefined
     const patch = { quota_readers_get: READERS, quota_readers_set: { ...READERS, grok: true } }
-    if (k === 'device') patch.store_load = { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(ME_DEVICES) } }
+    if (k === 'device') patch.store_load = storeWithMe(t, ME_DEVICES)
     return patch
   },
 }

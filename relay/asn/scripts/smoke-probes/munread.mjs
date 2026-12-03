@@ -1,9 +1,9 @@
 // 冒煙探測「手機夥伴頁未讀檢查」（probe.munread）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { NO_SEARCH_BOX_GUARD_JS, OK_END_JS, SLEEP_JS, fourTabsJs } from '../smoke-probe-js.mjs'
 
 export const munreadProbeSource = () => `(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  let tabs = [];
-  for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }
+  ${SLEEP_JS}
+  ${fourTabsJs({ check: false })}
   const tab = l => tabs.find(b => b.querySelector('span')?.textContent.trim() === l);
   const grp = () => document.querySelector('section.m-pg[aria-label="夥伴"] .m-unread');
   const rows = () => [...(grp()?.querySelectorAll('li .m-buddy') || [])].map(b => [b.querySelector('.b-nick')?.textContent.trim(), b.querySelector('.unread')?.textContent.trim()]);
@@ -25,14 +25,13 @@ export const munreadProbeSource = () => `(async () => {
   if (!tab('夥伴').querySelector('i.red')) return { ok: false, why: '還有 demo 沒讀，紅點要留著' };
   // #1442：夥伴頁有搜尋字時藏起「未讀」，紅點照舊；清掉搜尋字再出現
   const box = document.querySelector('section.m-pg[aria-label="夥伴"] .m-search input');
-  if (!box) return { ok: false, why: '夥伴頁沒有搜尋框' };
+  ${NO_SEARCH_BOX_GUARD_JS}
   box.value = 'demo'; box.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300);
   if (grp()) return { ok: false, why: '有搜尋字時「未讀」應該藏起來' };
   if (!tab('夥伴').querySelector('i.red')) return { ok: false, why: '搜尋時紅點不該消失' };
   box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300);
   if (!grp()) return { ok: false, why: '清掉搜尋字後「未讀」要回來' };
-  return { ok: true, why: '' };
-})()`
+  ${OK_END_JS}`
 
 export default {
   key: 'munread',

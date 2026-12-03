@@ -44,3 +44,8 @@ export const checkAboveMax = (code, max) => {
   if (max == null) return null
   return code > max ? null : `這次的 versionCode ${code} 沒有比 Play 上最大的 ${max} 大，Play 會擋。請改版號，或用 --reissue=2～9 重出同一版。`
 }
+/** 同上，有問題就丟錯（訊息就是 checkAboveMax 回的那句） */
+export const requireAboveMax = (code, max) => {
+  const bad = checkAboveMax(code, max)
+  if (bad) throw new Error(bad)
+}

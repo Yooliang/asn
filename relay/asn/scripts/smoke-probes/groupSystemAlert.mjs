@@ -1,6 +1,7 @@
 // 冒煙探測「群組裡的系統告警」顯示檢查（probe.groupSystemAlert，#2449）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 群組讀取回一則 from_kind='system' 的告警（內文是後台模板組出來的「〔系統告警〕設備名：句子（程式、訊號、時間）」）：
 // 畫面要顯示成置中的一行，沒有寄件人名字、沒有頭像、不是對話泡泡；同一個畫面的一般夥伴發言照舊有名字與頭像。
+import { HSCROLL_WINDOW_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 // 內文的格式與 supabase/migrations/20261129200000_system_alert.sql 的 asn_relay_system_alert 組出來的一致
 export const ALERT_TEXT = '〔系統告警〕測試機：自動發佈的常駐程式沒有心跳，已視為停止運作（程式：auto_publish.mjs；訊號：SIGTERM；時間：2026-11-29 10:00）'
@@ -12,7 +13,7 @@ export const GROUP_ALERT_MSGS = [
 export const groupSystemAlertProbeSource = ({ groupSystemAlert }) => `(async () => {
   try {
   const want = ${JSON.stringify(groupSystemAlert.text)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ${SLEEP_JS}
   const find = () => [...document.querySelectorAll('.msgs .sys')].filter(e => e.textContent.trim() === want);
   let hit = [];
   for (let i = 0; i < 80 && hit.length === 0; i++) { hit = find(); if (hit.length === 0) await sleep(100) }
@@ -32,10 +33,8 @@ export const groupSystemAlertProbeSource = ({ groupSystemAlert }) => `(async () 
   if (tr.left < mr.left - 1 || tr.right > mr.right + 1) return { ok: false, why: '告警超出對話區' };
   const sr = sys.getBoundingClientRect(), nr = normal.getBoundingClientRect();
   if (sr.top < nr.bottom - 1) return { ok: false, why: '告警應該排在前一則發言的後面' };
-  if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '視窗出現橫向捲動' };
-  return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
-})()`
+  ${HSCROLL_WINDOW_GUARD_JS}
+  ${OK_CATCH_END_JS}`
 
 const desk = (name, skin) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, groupAlert: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { groupSystemAlert: { text: ALERT_TEXT } }, shot: `${name}.png` })
 

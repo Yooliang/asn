@@ -97,8 +97,9 @@ test('發版建置：tauri build 不帶 --features，環境變數設 ASN_SHIPPIN
   assert.ok(!tauriBuildArgs('tauri.js').some(a => /feature|test-hooks/.test(a)))
   assert.equal(shippingEnv({ A: '1' }).ASN_SHIPPING_BUILD, '1')
   const ci = read('scripts/release-ci.mjs')
-  assert.ok(ci.includes("shippingEnv(env))"), 'tauri build 要用 shippingEnv')
-  for (const f of ['scripts/release.mjs', 'scripts/release-android.mjs', 'scripts/release-play.mjs', 'scripts/build-linux-bridge.mjs']) assert.match(read(f), /ASN_SHIPPING_BUILD: '1'/, f)
+  assert.match(ci, /tauriBuildArgs\(path\.join\([^)]*\)\), \{ env: shippingEnv\(env\) \}\)/, 'tauri build 要用 shippingEnv')
+  for (const f of ['scripts/release.mjs', 'scripts/build-linux-bridge.mjs', 'scripts/release-android-lib.mjs']) assert.match(read(f), /ASN_SHIPPING_BUILD: '1'/, f)
+  for (const f of ['scripts/release-android.mjs', 'scripts/release-play.mjs']) assert.match(read(f), /androidBuildEnv\(\{ fail/, `${f} 的建置環境要走帶 ASN_SHIPPING_BUILD 的 androidBuildEnv`)
 })
 
 test('hooks 版的建置參數：帶 test-hooks、與 tauri build 同一組 release 設定；環境絕不帶 ASN_SHIPPING_BUILD', () => {

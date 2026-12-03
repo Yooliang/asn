@@ -5,61 +5,51 @@
 //   flagoff／flagoff-submit＝選了型號之後那台的 launch_model 不見：下拉消失、選擇清掉，送出不被擋也不帶型號
 // 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那一列的「開一個視窗」＝對話框在第 2 頁（這台）→ 〈 上一步 → 選「辦公室」→ 下一步 〉＝別台的第 2 頁。
 // 為了拍到選項，把下拉撐成清單（size）；收合版（closed）不撐開，拍實際畫面。
-import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { launchOkToastText } from '../../ui/lib/partner-launch-notify.mjs'
 import { hueOf, initial } from '../../ui/lib/text.mjs'
+import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, FLAGOFF_DONE_JS, FLAGOFF_KASE_JS, MODEL_CARDS_JS, MODEL_CLOSED_GUARD_JS, MODEL_HINT_JS, MODEL_LIST_GUARD_JS, MODEL_LIST_OPEN_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, RETRY_ABSENT_GUARD_JS, RETRY_REQUIRED_GUARD_JS, SLEEP_JS, TXT_SPLIT_JS, UNKNOWN_CHECK_GUARD_JS, UNPINNED_MODEL_GUARD_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
+import { listScene } from '../smoke-launch.mjs'
 
-const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
-const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
-const GEM_OK = { vendor: 'gemini', status: 'ok', models: agyModels }
-const GEM_GONE = { vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] }
-const CLAUDE_NONE = { vendor: 'claude', status: 'unavailable', code: 'unsupported', models: [] }
-const FIRST = agyModels[0]
+const GO_DISABLED_GUARD_JS = `if (!go || go.disabled) return fail('「開始」不能按：' + txt(dlg().querySelector('.partner-err')));`
+const NO_LAUNCH_SENT_GUARD_JS = `if (!sent) return fail('按了開始，沒有送出開窗請求：' + txt(dlg()?.querySelector('.partner-err')));`
+const OLD_VERSION_HINT_GUARD_JS = `if (txt(hint()) !== '那台電腦的 ASN 版本較舊，不能選型號，請先更新') return fail('說明不對：「' + txt(hint()) + '」');`
+const TYPE_NAME_JS = `nameInput.value = '小格'; nameInput.dispatchEvent(new Event('input', { bubbles: true })); await sleep(120);`
+const PICK_FIRST_JS = `pick().value = FIRST; pick().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);`
 
-const launcher = (extra = {}) => ({
-  profiles: [{ id: 'claude', label: 'Claude', engine: 'claude', mode: 'window' }, { id: 'gemini', label: 'Gemini', engine: 'acp', mode: 'background' }],
-  cwd_allow: ['D:/work'], launch_model: true, models: [GEM_OK, CLAUDE_NONE], ...extra,
-})
-const noFlag = (() => { const { launch_model: _x, ...rest } = launcher(); return rest })()
-const GEM_STALE = { ...GEM_OK, stale: true, age_s: 900, code: 'timeout' }   // 清單是舊的：有「再查一次」，按了重新向後台問
+const NAMEINPUT_JS = `const nameInput = dlg().querySelector('input[aria-label="夥伴名字"]');`
+
 export const DRM_LAUNCHERS = { ready: launcher(), claude: launcher(), unavailable: launcher({ models: [GEM_GONE, CLAUDE_NONE] }), 'unavailable-retry': launcher({ models: [GEM_GONE, CLAUDE_NONE] }), noflag: noFlag, used: launcher(), flagoff: launcher({ models: [GEM_STALE, CLAUDE_NONE] }), 'flagoff-submit': launcher({ models: [GEM_STALE, CLAUDE_NONE] }) }
 const body = l => ({ machines: [{ node: 'Q', online: true, platform: 'windows', launcher: l }] })
 
 export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
   const want = ${JSON.stringify({ kase, closed })};
-  const GEM_COUNT = ${agyModels.length}, FIRST = ${JSON.stringify(FIRST.id)}, FIRST_NAME = ${JSON.stringify(FIRST.name)};
+  ${GEM_CONSTS_JS}
   const READY = ${JSON.stringify(body(DRM_LAUNCHERS.ready))};
   const NOFLAG = ${JSON.stringify(body(noFlag))};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60, ms = 100) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(ms) } return null };
-  const txt = e => (e ? e.textContent.split(String.fromCharCode(10)).join(' ').split(' ').filter(Boolean).join(' ') : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
-  const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);
-  const cards = () => [...dlg().querySelectorAll('.pmodel')];
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollMsJs('waitFor', 60)}
+  ${TXT_SPLIT_JS}
+  ${CALLS_JS}
+  ${PARTNER_DLG_JS}
+  ${MODEL_CARDS_JS}
   const pick = () => [...dlg().querySelectorAll('.partner-model-pick select')].find(vis) || null;
-  const hint = () => [...dlg().querySelectorAll('.partner-hint[aria-label="型號清單狀況"]')].find(vis) || null;
+  ${MODEL_HINT_JS}
   const retry = () => { const h = hint(); return h ? [...h.querySelectorAll('button')].find(b => txt(b) === '再查一次' && vis(b)) || null : null };
-  const opts = () => (pick() ? [...pick().options].map(o => o.textContent.trim()) : []);
+  ${MODEL_OPTS_JS}
   const btn = label => [...dlg().querySelectorAll('.partner-actions button')].find(b => txt(b).includes(label) && vis(b)) || null;
   const stepNow = () => txt([...dlg().querySelectorAll('.partner-steps li')].find(l => l.className.includes('on')));
-  const fail = why => ({ ok: false, why });
+  ${FAIL_JS}
   const expand = () => {
     const s = pick();
-    if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);
-    if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');
+    ${MODEL_LIST_OPEN_JS}
+    ${MODEL_CLOSED_GUARD_JS}
   };
   try {
-    const top = document.querySelector('.ttab-partners');
-    if (!top) return fail('找不到上方的分頁鈕');
-    await real({ click: at(top) }, 400);
-    const row = await waitFor(() => [...document.querySelectorAll('.ng-card .ng-row[data-vendor="claude"] button')].find(vis), 80);
-    if (!row) return fail('看不到新手引導卡的 Claude 那一列');
-    await real({ click: at(row) }, 600);
-    if (!(await waitFor(dlg, 40))) return fail('按「開一個視窗」之後沒有開出開新夥伴對話框');
+    ${openLaunchDialogJs()}
     // 換到別台：上一步 → 選「辦公室」→ 下一步
     await real({ click: at(btn('上一步')) }, 300);
     const dev = await waitFor(() => [...dlg().querySelectorAll('.pdevice')].find(d => d.getAttribute('data-node') === 'Q'), 40);
@@ -74,10 +64,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       if (!c) return fail('找不到 Claude 的卡片');
       if (!c.className.includes('on')) { c.click(); await sleep(250) }
       await sleep(300);
-      const o = opts();
-      if (o.length !== 5 || o[0] !== '不指定（照預設）') return fail('Claude 型號下拉應為不指定＋四個別名：' + o.join('、'));
-      if (!o.slice(1).every(x => x.endsWith('別名（最新版）'))) return fail('四個別名都要標「別名（最新版）」：' + o.join('、'));
-      if (!/fable/i.test(o[1]) || !/opus/i.test(o[2]) || !/sonnet/i.test(o[3]) || !/haiku/i.test(o[4])) return fail('別名順序不對：' + o.join('、'));
+      ${claudeAliasesJs("      ", "別名順序不對")}
       if (hint()) return fail('別名不該有狀況說明：' + txt(hint()));
       expand();
       return { ok: true, why: '' };
@@ -88,24 +75,22 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
     g.click(); await sleep(300);
     if (!g.className.includes('on')) return fail('點了 Gemini 沒有選起來');
     if (want.kase === 'ready' || want.kase === 'used') {
-      if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(hint()));
-      const o = opts();
-      if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);
-      if (o.length !== 1 + GEM_COUNT) return fail('清單筆數不對：' + (o.length - 1) + '（應為 ' + GEM_COUNT + '）');
+      ${MODEL_LIST_GUARD_JS}
+      ${geminiListJs("      ")}
       if (hint()) return fail('ready 不該有說明：' + txt(hint()));
       if (want.kase === 'ready') { expand(); return { ok: true, why: '' } }
       // 送出：帶選的型號；開好後跳通知寫出那台回報的實際型號
-      pick().value = FIRST; pick().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
+      ${PICK_FIRST_JS}
       await real({ click: at(btn('下一步')) }, 400);
-      const nameInput = dlg().querySelector('input[aria-label="夥伴名字"]');
+      ${NAMEINPUT_JS}
       if (!nameInput) return fail('第 3 頁找不到名字欄');
-      nameInput.value = '小格'; nameInput.dispatchEvent(new Event('input', { bubbles: true })); await sleep(120);
+      ${TYPE_NAME_JS}
       globalThis.__smokeOverride = { relay_launch: { id: 'L1' }, relay_launchers: { ...READY, launches: [{ id: 'L1', status: 'ok', model_used: FIRST }] } };
       const go = btn('開始');
-      if (!go || go.disabled) return fail('「開始」不能按：' + txt(dlg().querySelector('.partner-err')));
+      ${GO_DISABLED_GUARD_JS}
       await real({ click: at(go) }, 400);
       const sent = calls('relay_launch')[0];
-      if (!sent) return fail('按了開始，沒有送出開窗請求：' + txt(dlg()?.querySelector('.partner-err')));
+      ${NO_LAUNCH_SENT_GUARD_JS}
       const b = sent[1] && sent[1].body;
       if (!b || b.model !== FIRST || b.profile !== 'gemini' || b.node !== 'Q') return fail('送出的請求要帶選的型號：' + JSON.stringify(b));
       if (b.pi_provider || b.pi_model) return fail('不經 pi 的請求不該帶 pi 欄位：' + JSON.stringify(b));
@@ -119,26 +104,26 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       return { ok: true, why: '' };
     }
     // 旗標消失：選了型號之後那台的 launch_model 不見了＝下拉消失、選擇清掉；送出不被擋、不帶型號
-    if (want.kase === 'flagoff' || want.kase === 'flagoff-submit') {
+    if (${FLAGOFF_KASE_JS}) {
       if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + txt(hint()));
-      pick().value = FIRST; pick().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
+      ${PICK_FIRST_JS}
       if (pick().value !== FIRST) return fail('選不起來：' + pick().value);
       if (!retry()) return fail('清單是舊的，要有「再查一次」：' + txt(hint()));
       globalThis.__smokeOverride = { relay_launchers: NOFLAG };
       await real({ click: at(retry()) }, 300);
       if (!(await waitFor(() => !pick(), 60))) return fail('那台沒有 launch_model 了，下拉應該消失');
-      if (txt(hint()) !== '那台電腦的 ASN 版本較舊，不能選型號，請先更新') return fail('說明不對：「' + txt(hint()) + '」');
-      if (want.kase === 'flagoff') return { ok: true, why: '' };
+      ${OLD_VERSION_HINT_GUARD_JS}
+      ${FLAGOFF_DONE_JS}
       await real({ click: at(btn('下一步')) }, 400);
-      const nameInput = dlg().querySelector('input[aria-label="夥伴名字"]');
+      ${NAMEINPUT_JS}
       if (!nameInput) return fail('第 3 頁找不到名字欄（被舊的選擇擋住？）：' + txt(dlg().querySelector('.partner-err')));
-      nameInput.value = '小格'; nameInput.dispatchEvent(new Event('input', { bubbles: true })); await sleep(120);
+      ${TYPE_NAME_JS}
       globalThis.__smokeOverride = { relay_launch: { id: 'L1' }, relay_launchers: { ...NOFLAG, launches: [{ id: 'L1', status: 'ok' }] } };
       const go = btn('開始');
-      if (!go || go.disabled) return fail('「開始」不能按：' + txt(dlg().querySelector('.partner-err')));
+      ${GO_DISABLED_GUARD_JS}
       await real({ click: at(go) }, 400);
       const sent = calls('relay_launch')[0];
-      if (!sent) return fail('按了開始，沒有送出開窗請求：' + txt(dlg()?.querySelector('.partner-err')));
+      ${NO_LAUNCH_SENT_GUARD_JS}
       const b = sent[1] && sent[1].body;
       if (!b || 'model' in b) return fail('下拉消失後的請求不該帶型號：' + JSON.stringify(b));
       return { ok: true, why: '' };
@@ -146,11 +131,9 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
     if (want.kase === 'unavailable') {
       if (!(await waitFor(hint, 60))) return fail('讀不到時要有說明');
       const t = txt(hint());
-      if (!t.includes('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')) return fail('說明不對：' + t);
-      if (!t.includes('那台電腦約每 10 分鐘會自己更新一次清單')) return fail('要說明那台會定期更新：' + t);
-      if (/not_logged_in|unavailable/.test(t)) return fail('代碼不該上畫面：' + t);
-      if (!pick() || opts().length !== 1 || opts()[0] !== '不指定（照預設）') return fail('讀不到時下拉只該有「不指定」：' + opts().join('、'));
-      if (!retry()) return fail('要有「再查一次」鈕');
+      ${unavailableNoteJs("      ")}
+      ${UNPINNED_MODEL_GUARD_JS}
+      ${RETRY_REQUIRED_GUARD_JS}
       return { ok: true, why: '' };
     }
     if (want.kase === 'unavailable-retry') {
@@ -166,19 +149,14 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
     if (want.kase === 'noflag') {
       await sleep(500);
       if (pick()) return fail('那台沒有 launch_model，不該出現型號下拉：' + opts().join('、'));
-      if (txt(hint()) !== '那台電腦的 ASN 版本較舊，不能選型號，請先更新') return fail('說明不對：「' + txt(hint()) + '」');
-      if (retry()) return fail('版本較舊不該有「再查一次」');
+      ${OLD_VERSION_HINT_GUARD_JS}
+      ${RETRY_ABSENT_GUARD_JS}
       return { ok: true, why: '' };
     }
-    return fail('不認得的檢查：' + want.kase);
-  } catch (e) { return fail('檢查出錯：' + (e && e.message || e)) }
-})()`
+    ${UNKNOWN_CHECK_GUARD_JS}
+  ${CATCH_FAIL_END_JS}`
 
-const scene = (name, kase, { closed = false, shot = true } = {}) => ({
-  name, page: 'list.html', width: 900, height: 760,
-  state: { signedIn: true, dlaunch: true, drm: kase },
-  ready: '#app.win', probe: { dlaunchRemoteModels: { kase, closed } }, ...(shot ? { shot: `${name}.png` } : {}),
-})
+const scene = (name, kase, { closed = false, shot = true } = {}) => listScene({ name, state: { signedIn: true, dlaunch: true, drm: kase }, probe: { dlaunchRemoteModels: { kase, closed } }, shot })
 
 // 開好後的右下角提示的實景：toast.html 吃跟 show_toast 一樣的網址參數（wins.rs 的 toast_url），內容用正式的 launchOkToastText 做，不手寫一份
 const toastScene = (() => {

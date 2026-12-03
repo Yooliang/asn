@@ -7,35 +7,24 @@
 //   --timeout 毫秒、--browser 路徑
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1；瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
-import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { connect, evalValue, installCleanup, makeMountCheck, makeTableAt, sleep } from './cdp-lib.mjs'
-import { readDevToolsPort } from './devtools-port.mjs'
-import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, pagerSettleSource, pathOf, probeSource, tableFor } from './smoke-lib.mjs'
-import { clockSource, freezeSource } from './ui-shots-lib.mjs'
+import { closeTarget, evalValue, makeBrowserSession, secondsSince, sleep } from './cdp-lib.mjs'
+import { eachFlag, outDirOf, takeDriverFlag } from './cli-flags.mjs'
+import { crlfJson, writeFileDeep } from './file-out.mjs'
+import { SCENARIOS, findBrowser, probeSource } from './smoke-lib.mjs'
+import { openReproduciblePage, pagerSettleResult } from './scenario-page.mjs'
+import { freezeSource } from './ui-shots-lib.mjs'
 import { baselineProblems, compareHitTargets, hitTargetSource, lineOf, makeBaseline, sortViolations } from './hit-targets-lib.mjs'
+import { root, uiDir as ui } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const ui = path.join(root, 'ui')
 const BASELINE = path.join(root, 'test', 'golden', 'hit-targets-baseline.json')
 const fatal = m => { console.error(`觸控目標量測無法執行：${m}`); process.exit(2) }
 
 const opts = { update: false, only: [], out: '', timeoutMs: 15000, browser: '' }
-for (let i = 2; i < process.argv.length; i++) {
-  let a = process.argv[i], inline
-  const eq = a.startsWith('--') ? a.indexOf('=') : -1
-  if (eq > 0) { inline = a.slice(eq + 1); a = a.slice(0, eq) }
-  const val = () => (inline !== undefined ? inline : process.argv[++i])
+eachFlag(process.argv.slice(2), (a, val, raw) => {
   if (a === '--update') opts.update = true
-  else if (a === '--only') opts.only.push(...String(val() ?? '').split(',').filter(Boolean))
-  else if (a === '--out') opts.out = val() ?? ''
-  else if (a === '--timeout') opts.timeoutMs = Number(val())
-  else if (a === '--browser') opts.browser = val() ?? ''
-  else fatal(`不認得的參數：${process.argv[i]}`)
-}
+  else if (!takeDriverFlag(opts, a, val)) fatal(`不認得的參數：${raw}`)
+})
 if (opts.update && opts.only.length) fatal('--update 要量全部情境，不能搭配 --only')
 if (!(opts.timeoutMs >= 1000)) fatal('--timeout 要是不小於 1000 的毫秒數')
 
@@ -47,65 +36,31 @@ let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { fatal(e.message) }
 if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) fatal('ui/vendor 不存在，先執行 node scripts/prep.mjs')
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' }
-const server = http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x')
-  if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return }
-  const f = path.join(ui, decodeURIComponent(u.pathname))
-  if (!f.startsWith(ui) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return }
-  res.writeHead(200, { 'content-type': `${MIME[path.extname(f)] ?? 'application/octet-stream'}; charset=utf-8` })
-  res.end(fs.readFileSync(f))
-})
-let child = null, profile = ''
-const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers: [server] })
+const session = makeBrowserSession({ dirs: [ui] })
 
-const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 // 跑一個情境（流程同 ui-shots：開頁→假 Tauri→等掛上→設定頁探測打開該類→等滑頁停→凍住畫面）再量
 async function measure(cdp, sc, base) {
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
-  const S = (m, p) => cdp.send(m, p, sessionId)
+  const { targetId, S, check: c } = await openReproduciblePage(cdp, sc, { base, timeoutMs: opts.timeoutMs })
   try {
-    await S('Runtime.enable'); await S('Page.enable')
-    await S('Emulation.setDeviceMetricsOverride', { width: sc.width ?? 412, height: sc.height ?? 800, deviceScaleFactor: 1, mobile: true })
-    await S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' })
-    await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-    await S('Page.addScriptToEvaluateOnNewDocument', { source: clockSource(SMOKE_NOW) + '\n' + injectSource(tableAt(sc)) })
-    await S('Page.navigate', { url: `${base}/${sc.page}` })
-    const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-    const check = makeMountCheck(S, expr)
-    const deadline = Date.now() + opts.timeoutMs
-    let c = await check()
-    while (!c.ok && Date.now() < deadline) { await sleep(200); c = await check() }
     if (!c.ok) return { error: `沒有掛上：${c.why}` }
     await sleep(1000)
     const pv = await evalValue(S, probeSource(sc.probe), true)   // 設定頁探測：點進該類內頁並確認真的畫出來（R9：沒畫出來不能算「沒有違規」）
     if (!pv?.ok) return { error: `設定頁沒有畫出來：${pv?.why || '沒有回結果'}` }
-    try { await evalValue(S, pagerSettleSource(), true) } catch { /* 沒有 pager 就略過 */ }
+    await pagerSettleResult(S)   // 沒有 pager 就略過（結果不看）
     await evalValue(S, freezeSource(), true)
     const r = await evalValue(S, hitTargetSource())
     if (!r?.ok) return { error: r?.why || '量測沒有回結果' }
     if (!(r.total > 0)) return { error: '量到 0 個可點元素（內頁是空的？）' }
     return { total: r.total, violations: r.violations.map(v => ({ scenario: sc.name, ...v })) }
-  } finally { await cdp.send('Target.closeTarget', { targetId }).catch(() => {}) }
+  } finally { await closeTarget(cdp, targetId) }
 }
 
-const out = path.resolve(opts.out || path.join(os.tmpdir(), 'asn-hit-targets'))
+const out = outDirOf(opts.out, 'asn-hit-targets')
 const violations = [], measured = [], failed = []
 let targets = 0
 const t0 = Date.now()
-try {
-  await new Promise((r, j) => { server.once('error', j); server.listen(0, '127.0.0.1', r) })
-  const base = `http://127.0.0.1:${server.address().port}`
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-hit-'))
-  child = spawn(browserPath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--force-device-scale-factor=1', '--font-render-hinting=none', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
-  child.on('error', e => fatal(`瀏覽器啟動失敗：${e.message}`))
-  const portFile = path.join(profile, 'DevToolsActivePort')
-  for (let i = 0; i < 400 && !fs.existsSync(portFile) && child.exitCode === null; i++) await sleep(150)
-  if (!fs.existsSync(portFile)) throw new Error('瀏覽器沒有開出偵錯連線')
-  const { port, wsPath } = await readDevToolsPort(portFile)   // #1954：剛建檔可能還鎖著（EBUSY）或沒寫完，短輪詢重試
-  const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
-  console.log(`觸控目標量測：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個`)
+async function measureAll(cdp, [base]) {
+  console.log(`觸控目標量測：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
   for (const sc of scenarios) {
     let r
     try { r = await measure(cdp, sc, base) } catch (e) { r = { error: `量測程序出錯：${e.message}` } }
@@ -113,14 +68,14 @@ try {
     measured.push(sc.name); targets += r.total; violations.push(...r.violations)
     console.log(`✓ ${sc.name} 可點元素 ${r.total} 個、小於 44px 的 ${r.violations.length} 個`)
   }
-  cdp.close()
-} catch (e) { failed.push(`整體：${e.message}`) } finally { cleanup() }
+}
+await session.run({ browserPath, tmpPrefix: 'asn-hit-', fatal, launch: { fixedScale: true }, body: measureAll, onError: e => failed.push(`整體：${e.message}`) })
 
 const sorted = sortViolations(violations)
 fs.mkdirSync(out, { recursive: true })
 const latest = { scenarios: measured, targets, violations: sorted }
 fs.writeFileSync(path.join(out, 'hit-targets.json'), JSON.stringify(latest, null, 1))
-const seconds = Math.round((Date.now() - t0) / 1000)
+const seconds = secondsSince(t0)
 console.log(`觸控目標量測：${measured.length}/${scenarios.length} 個情境量到、可點元素 ${targets} 個、違規 ${sorted.length} 筆、耗時 ${seconds} 秒、結果 ${path.join(out, 'hit-targets.json')}`)
 if (failed.length) { console.error(`🔴 有情境沒量到（不能當成沒有違規）：\n  ${failed.join('\n  ')}`); process.exit(1) }
 
@@ -128,8 +83,7 @@ if (opts.update) {
   const b = makeBaseline({ scenarios: measured, violations: sorted })
   const bad = baselineProblems(b)
   if (bad.length) fatal(`產生的基準不一致：${bad.join('；')}`)
-  fs.mkdirSync(path.dirname(BASELINE), { recursive: true })
-  fs.writeFileSync(BASELINE, JSON.stringify(b, null, 1).replace(/\n/g, '\r\n') + '\r\n')
+  writeFileDeep(BASELINE, crlfJson(b))
   console.log(`已更新基準 ${BASELINE}：${b.total} 筆違規、${Object.keys(b.scenarios).length} 個情境`)
   process.exit(0)
 }

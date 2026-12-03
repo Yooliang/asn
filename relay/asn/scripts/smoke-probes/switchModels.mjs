@@ -2,22 +2,25 @@
 // agy：對話上方功能列「切換模型」開夥伴管理的對話框，清單向本機讀（agent_models，假資料用 agy 實機樣本 src-tauri/tests/fixtures/agy-models/sample.txt）；
 //      讀不到時退回輸入框，並寫白話原因加「重新讀取」。
 // Claude：功能列「切換模型」的選單只有別名（Fable／Opus／Sonnet），目前用的完整名稱 claude-opus-5-5 要認得是 Opus（打勾）。
-import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { ARGON_HIGH_GUARD_JS, AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, NOTE_ON_FAIL_GUARD_JS, NOTE_READY_GUARD_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { GEM_GONE, GEM_OK, agyModels } from '../smoke-agy.mjs'
+import { deskMe, storeWithMe } from '../smoke-me.mjs'
 
-const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
-const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
+const NO_INPUT_FALLBACK_GUARD_JS = `if (!input() || select()) return fail('讀不到時應退回輸入框');`
 
+const O_JS = `const o = [...select().options].map(x => x.textContent.trim());`
+
+const LIST_COUNT_GUARD_JS = `if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);`
 export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
   const kase = ${JSON.stringify(kase)}, closed = ${JSON.stringify(closed)};
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-  const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || 300) };
-  const waitFor = async (fn, n = 60, ms = 100) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(ms) } return null };
-  const txt = e => (e ? e.textContent.replace(/\\s+/g, ' ').trim() : '');
-  const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);
-  const fail = why => ({ ok: false, why });
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(300)}
+  ${pollMsJs('waitFor', 60)}
+  ${TXT_JS}
+  ${CALLS_JS}
+  ${FAIL_JS}
   try {
     const btn = await waitFor(() => [...document.querySelectorAll('.actionbar .abtn[data-slot="model"]')].find(vis), 80);
     if (!btn) return fail('找不到功能列的「切換模型」');
@@ -41,17 +44,17 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
       // #2355 P4：工作者在別台（辦公室），清單讀那台回報的摘要（向後台問 launchers），不向本機讀
       if (!(await waitFor(select, 60))) return fail('別台工作者的清單沒有出現（還是輸入框？）：' + (input() ? '輸入框' : '都沒有') + '／' + txt(note()));
       if (calls('agent_models').length) return fail('工作者在別台，不該向本機讀清單：' + JSON.stringify(calls('agent_models')));
-      const o = [...select().options].map(x => x.textContent.trim());
-      if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);
+      ${O_JS}
+      ${LIST_COUNT_GUARD_JS}
       if (note()) return fail('讀到清單不該有說明：' + txt(note()));
       if (!closed) select().size = 9;
       return { ok: true, why: '' };
     }
     if (kase === 'agy-remote-unavailable') {
-      if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');
+      ${NOTE_ON_FAIL_GUARD_JS}
       if (!txt(note()).includes('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')) return fail('說明不對：' + txt(note()));
       if (!txt(note()).includes('那台電腦約每 10 分鐘會自己更新一次清單')) return fail('要說明那台會定期更新：' + txt(note()));
-      if (!input() || select()) return fail('讀不到時應退回輸入框');
+      ${NO_INPUT_FALLBACK_GUARD_JS}
       if (![...note().querySelectorAll('button')].some(b => txt(b) === '再查一次')) return fail('要有「再查一次」鈕');
       if (calls('agent_models').length) return fail('工作者在別台，不該向本機讀清單');
       return { ok: true, why: '' };
@@ -60,24 +63,23 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
     if (!call || call.vendor !== 'gemini' || call.force !== false) return fail('應向本機讀 gemini 的清單：' + JSON.stringify(call));
     if (kase === 'agy') {
       if (!(await waitFor(select, 60))) return fail('清單沒有出現（還是輸入框？）：' + (input() ? '輸入框' : '都沒有'));
-      const o = [...select().options].map(x => x.textContent.trim());
-      if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);
-      if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');
-      if (note()) return fail('ready 不該有說明：' + txt(note()));
+      ${O_JS}
+      ${LIST_COUNT_GUARD_JS}
+      ${ARGON_HIGH_GUARD_JS}
+      ${NOTE_READY_GUARD_JS}
       if (!closed) select().size = 9;   // 截圖用：把下拉撐成清單才拍得到選項；收合版（closed）不撐開，拍實際畫面
       if (closed && select().size > 1) return fail('收合版的型號應該是下拉，不是展開的清單');
       return { ok: true, why: '' };
     }
     if (kase === 'agy-unavailable') {
-      if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');
+      ${NOTE_ON_FAIL_GUARD_JS}
       if (!txt(note()).includes('讀不到型號清單：Gemini 還沒登入（登入後再試）')) return fail('說明不對：' + txt(note()));
-      if (!input() || select()) return fail('讀不到時應退回輸入框');
+      ${NO_INPUT_FALLBACK_GUARD_JS}
       if (![...note().querySelectorAll('button')].some(b => txt(b) === '重新讀取')) return fail('要有「重新讀取」鈕');
       return { ok: true, why: '' };
     }
     return fail('不認得的檢查：' + kase);
-  } catch (e) { return fail('檢查出錯：' + (e && e.message || e)) }
-})()`
+  ${CATCH_FAIL_END_JS}`
 
 const scene = (name, kase, bar, closed = false) => ({
   name, page: 'list.html', width: 900, height: 700,
@@ -103,15 +105,15 @@ export default {
     const k = scenario.state?.dlsw
     if (!k) return undefined
     if (k.startsWith('agy-remote')) {
-      const rg = k === 'agy-remote-unavailable' ? { vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] } : { vendor: 'gemini', status: 'ok', models: agyModels }
+      const rg = k === 'agy-remote-unavailable' ? GEM_GONE : GEM_OK
       return {
         relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }] },
-        store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ winMode: 'merged', session: { v: 1, tabs: [{ id: 'Q/demo' }], active: { id: 'Q/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }) } },
+        store_load: storeWithMe(t, deskMe({ tabs: ['Q/demo'] })),
         relay_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [{ id: 'gemini', engine: 'acp', mode: 'background' }], cwd_allow: ['D:/work'], launch_model: true, models: [rg] } }] },
         agent_models: { models: [] },
       }
     }
-    const gem = k === 'agy-unavailable' ? { vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] } : { vendor: 'gemini', status: 'ok', models: agyModels }
+    const gem = k === 'agy-unavailable' ? GEM_GONE : GEM_OK
     return {
       agent_models: { by: 'vendor', values: { gemini: { models: [gem] } }, fallback: { models: [] } },
       model_switch_query: { ok: true, canSwitch: true, idle: true, model: 'claude-opus-5-5', pid: 4242, sessionId: 's-1' },
