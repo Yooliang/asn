@@ -9,28 +9,20 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { closeTarget, connect, emulateReproducible, evalValue, installCleanup, launchBrowser, listenLocal, makeMountCheck, makeStaticServer, makeTableAt, openTarget, sleep, waitMounted } from './cdp-lib.mjs'
-import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, pagerSettleSource, pathOf, probeSource, tableFor } from './smoke-lib.mjs'
-import { clockSource } from './ui-shots-lib.mjs'
+import { closeTarget, evalValue, listenLocal, makeBrowserSession, makeStaticServer, sleep } from './cdp-lib.mjs'
+import { eachFlag, takeDriverFlag } from './cli-flags.mjs'
+import { SMOKE_NOW, SCENARIOS, findBrowser, probeSource } from './smoke-lib.mjs'
+import { openReproduciblePage, pagerSettleResult, scenarioMobile, tableAt } from './scenario-page.mjs'
 import { GOLDEN_VERSION, SETTLE_AFTER_MS, buildEntry, compareEffects, describeChange, entryId, findSecrets, fxHelperSource, markPlatformOnly, recorderSource, sortEntries, stripDefaultWrites } from './settings-effects-lib.mjs'
-import { root } from './root.mjs'
+import { root, uiDir as ui } from './root.mjs'
 
-const ui = path.join(root, 'ui')
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
 const fatal = m => { console.error(`設定效果紀錄無法執行：${m}`); process.exit(2) }
 
 const opts = { only: [], out: '', timeoutMs: 15000, browser: '' }
-for (let i = 2; i < process.argv.length; i++) {
-  let a = process.argv[i], inline
-  const eq = a.startsWith('--') ? a.indexOf('=') : -1
-  if (eq > 0) { inline = a.slice(eq + 1); a = a.slice(0, eq) }
-  const val = () => (inline !== undefined ? inline : process.argv[++i])
-  if (a === '--only') opts.only.push(...String(val() ?? '').split(',').filter(Boolean))
-  else if (a === '--out') opts.out = val() ?? ''
-  else if (a === '--timeout') opts.timeoutMs = Number(val())
-  else if (a === '--browser') opts.browser = val() ?? ''
-  else fatal(`不認得的參數：${process.argv[i]}`)
-}
+eachFlag(process.argv.slice(2), (a, val, raw) => {
+  if (!takeDriverFlag(opts, a, val)) fatal(`不認得的參數：${raw}`)
+})
 const UPDATE = process.env.ASN_GOLDEN_UPDATE === '1'
 if (UPDATE && opts.only.length) fatal('重錄 golden 不能搭配 --only（只能全量）')
 
@@ -38,7 +30,7 @@ if (UPDATE && opts.only.length) fatal('重錄 golden 不能搭配 --only（只�
 const all = SCENARIOS.filter(s => /^(list|m)-set-[a-z]+-aero$/.test(s.name))
 const scenarios = all.filter(s => !opts.only.length || opts.only.some(f => s.name.includes(f)))
 if (!scenarios.length) fatal('沒有符合的情境')
-const platformOf = s => (s.page.startsWith('m.html') ? 'phone' : 'desk')
+const platformOf = s => (scenarioMobile(s) ? 'phone' : 'desk')
 const catOf = s => s.probe.key
 const deskCats = all.filter(s => platformOf(s) === 'desk').map(catOf)
 const phoneCats = all.filter(s => platformOf(s) === 'phone').map(catOf)
@@ -47,30 +39,21 @@ let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { console.log(`設定效果紀錄已略過（工具沒有跑，不是「沒有差異」）：${e.message}`); console.log(`::warning::設定效果紀錄沒有跑：${e.message}`); process.exit(3) }
 
 const server = makeStaticServer(ui)
-let child = null, profile = ''
-const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers: [server] })
+const session = makeBrowserSession({ servers: [server] })
+const cleanup = session.cleanup
 
-const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 const SAVE_LABEL = /^(儲存|套用|送出|確認|核准|建立)/
 const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.m .m-fourth' : '#app.win .panel-pane')
 
 // 開一頁、打開該類設定、裝上控制項輔助；fn(S) 做事；用完關掉
 async function withPage(cdp, sc, base, fn) {
-  const { targetId, sessionId, S } = await openTarget(cdp)
+  const { targetId, S, check: c } = await openReproduciblePage(cdp, sc, { base, extraSource: [recorderSource()], timeoutMs: opts.timeoutMs })
   try {
-    await S('Runtime.enable'); await S('Page.enable')
-    await S('Emulation.setDeviceMetricsOverride', { width: sc.width ?? (platformOf(sc) === 'phone' ? 412 : 1100), height: sc.height ?? 800, deviceScaleFactor: 1, mobile: platformOf(sc) === 'phone' })
-    await emulateReproducible(S)
-    await S('Page.addScriptToEvaluateOnNewDocument', { source: [clockSource(SMOKE_NOW), injectSource(tableAt(sc)), recorderSource()].join('\n') })
-    await S('Page.navigate', { url: `${base}/${sc.page}` })
-    const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-    const check = makeMountCheck(S, expr)
-    const c = await waitMounted(check, opts.timeoutMs)
     if (!c.ok) throw new Error(`沒有掛上：${c.why}`)
     await sleep(800)
     const pv = await evalValue(S, probeSource(sc.probe), true)   // 打開該類設定並確認真的畫出來（沒畫出來不能算「沒有項目」）
     if (!pv?.ok) throw new Error(`設定頁沒有畫出來：${pv?.why || '沒有回結果'}`)
-    try { await evalValue(S, pagerSettleSource(), true) } catch { /* 沒有 pager 就略過 */ }
+    await pagerSettleResult(S)   // 沒有 pager 就略過（結果不看）
     await evalValue(S, fxHelperSource(rootSel(sc)))
     return await fn(S)
   } finally { await closeTarget(cdp, targetId) }
@@ -114,12 +97,8 @@ const entries = [], failed = []
 const t0 = Date.now()
 try {
   const base = await listenLocal(server)
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-fx-'))
-  const browser = launchBrowser({ browserPath, profile, fatal, fixedScale: true })
-  child = browser.child
-  const { port, wsPath } = await browser.ready
-  const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
-  console.log(`設定效果紀錄：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個`)
+  const cdp = await session.start({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true } })
+  console.log(`設定效果紀錄：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
   for (const sc of scenarios) {
     try { const es = await recordScenario(cdp, sc, base); entries.push(...es); console.log(`✓ ${sc.name} 控制項 ${es.length} 個`) } catch (e) { failed.push(`${sc.name}：${e.message}`); console.log(`✗ ${sc.name} ${e.message}`) }
   }

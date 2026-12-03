@@ -7,10 +7,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { closeTarget, connect, emulateReproducible, evalValue, installCleanup, launchBrowser, listenLocal, makeMountCheck, makeStaticServer, makeTableAt, openTarget, sleep, waitMounted } from './cdp-lib.mjs'
-import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, mpaneWidenProbeSource, pagerSettleSource, pathOf, probeKind, probeSource, tableFor } from './smoke-lib.mjs'
+import { closeTarget, emulateReproducible, evalValue, listenLocal, makeBrowserSession, makeStaticServer, openTarget, sleep } from './cdp-lib.mjs'
+import { SCENARIOS, findBrowser, probeKind, probeSource } from './smoke-lib.mjs'
+import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, scenarioSource, widenProbe } from './scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
-import { clockSource, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS } from './ui-shots-lib.mjs'
+import { cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS } from './ui-shots-lib.mjs'
 
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
 
@@ -49,12 +50,11 @@ for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursiv
 // ---- 靜態伺服器（每份 ui 一台）----
 const servers = [makeStaticServer(baseUi), makeStaticServer(newUi)]
 
-let child = null, profile = ''
 const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
-const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers, files: () => [SMOKE_FILES] })
+const session = makeBrowserSession({ servers, files: () => [SMOKE_FILES] })
+const cleanup = session.cleanup
 
-// 假後台表固定時間（組表時間＝SMOKE_NOW）、每個情境只組一次，基準與新版用同一份：見 cdp-lib.mjs 的 makeTableAt
-const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
+// 假後台表固定時間、每個情境只組一次，基準與新版用同一份：見 scenario-page.mjs 的 tableAt
 
 // 跑一個情境（流程同 smoke-ui 的 runScenario：開頁→假 Tauri→等掛上→探測→widen→等滑頁停→截圖），再凍住畫面取結構快照
 async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
@@ -64,14 +64,10 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
   const off = listenSmokePage(cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters })
   try {
     await enableSmokePage(S)
-    const mobile = sc.page.startsWith('m.html')
-    await S('Emulation.setDeviceMetricsOverride', { width: scenarioWidth(sc), height: sc.height ?? 800, deviceScaleFactor: 1, mobile })
+    await applyScenarioViewport(S, sc)
     await emulateReproducible(S)   // 固定時區、一律減少動態（可重現）
-    await S('Page.addScriptToEvaluateOnNewDocument', { source: clockSource(SMOKE_NOW) + '\n' + injectSource(tableAt(sc)) })
-    await S('Page.navigate', { url: `${base}/${sc.page}` })
-    const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-    const evalCheck = makeMountCheck(S, expr)
-    let check = await waitMounted(evalCheck, opts.timeoutMs)
+    const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: scenarioSource(sc), timeoutMs: opts.timeoutMs })
+    let check = mounted
     if (check.ok) { await sleep(1000); check = await evalCheck() }
     const res = { problems: [], png: null, lines: null, cjk: null, notes: [] }
     if (!check.ok) { res.problems.push(`沒有掛上：${check.why}`); return res }
@@ -80,17 +76,13 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
       try { const v = await evalValue(S, probeSource(sc.probe), true); if (!v?.ok) probeWhy = v?.why || '沒有回結果' } catch (e) { probeWhy = `執行失敗：${e.message}` }
     }
     if (!probeWhy && sc.widen) {
-      try {
-        await S('Emulation.setDeviceMetricsOverride', { width: sc.widen, height: sc.height ?? 800, deviceScaleFactor: 1, mobile: false })
-        const v = await evalValue(S, mpaneWidenProbeSource(), true)
-        if (!v?.ok) probeWhy = v?.why || '放寬後沒有回結果'
-      } catch (e) { probeWhy = `放寬後執行失敗：${e.message}` }
-      await S('Emulation.setDeviceMetricsOverride', { width: scenarioWidth(sc), height: sc.height ?? 800, deviceScaleFactor: 1, mobile: false })
+      probeWhy = await widenProbe(S, sc)
       await sleep(300)
     }
     if (probeWhy) res.notes.push(`${probeKind(sc.probe)}：${probeWhy}`)
     if (probeWhy && sc.probe?.setPage) res.problems.push(`設定頁沒有畫出來（${probeWhy}）`)   // 基準與新版同樣畫不出來也不能算「一致」（R9 假綠）
-    try { const v = await evalValue(S, pagerSettleSource(), true); if (!v?.ok) res.notes.push(`截圖前：${v?.why || '等滑頁停下來時沒有回結果'}`) } catch (e) { res.notes.push(`截圖前：${e.message}`) }
+    const settled = await pagerSettleResult(S)
+    if (!settled.ok) res.notes.push(`截圖前：${settled.thrown ? settled.thrown.message : (settled.why || '等滑頁停下來時沒有回結果')}`)
     const fz = await evalValue(S, freezeSource(), true)
     if (fz?.dpr !== 1 || (fz?.scale ?? 1) !== 1) res.notes.push(`縮放不是 1（dpr ${fz?.dpr}、scale ${fz?.scale}）`)
     if (wantCjk) res.cjk = cjkVerdict(await evalValue(S, cjkProbeSource()))
@@ -109,12 +101,10 @@ const t0 = Date.now()
 let cjk = null
 try {
   const bases = await Promise.all(servers.map(listenLocal))
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-shots-'))
-  const browser = launchBrowser({ browserPath, profile, fatal, fixedScale: true, detailed: true })
-  child = browser.child
-  console.log(`畫面截圖比對：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個；輸出 ${out}`)
-  const { port, wsPath } = await browser.ready
-  const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
+  const cdp = await session.start({
+    browserPath, tmpPrefix: 'asn-shots-', fatal, launch: { fixedScale: true, detailed: true },
+    onLaunch: child => console.log(`畫面截圖比對：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個；輸出 ${out}`),
+  })
   const save = (side, name, r) => {
     fs.mkdirSync(path.join(out, side), { recursive: true })
     if (r.png) fs.writeFileSync(path.join(out, side, `${name}.png`), r.png)

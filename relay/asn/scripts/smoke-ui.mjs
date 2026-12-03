@@ -6,15 +6,14 @@
 //   --timeout 毫秒（每頁等掛上的上限，預設 15000）、--browser 路徑、--verbose（印被拒絕的未註冊指令）
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1。瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { closeTarget, connect, evalValue, installCleanup, launchBrowser, listenLocal, makeMountCheck, makeStaticServer, openTarget, sleep, waitMounted } from './cdp-lib.mjs'
+import { closeTarget, evalValue, listenLocal, makeBrowserSession, makeStaticServer, openTarget, sleep } from './cdp-lib.mjs'
+import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, widenProbe } from './scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
-import { mpaneWidenProbeSource, motionMedia, findBrowser, injectSource, mountCheckSource, makeStableTracker, pagerSettleSource, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, pathOf, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
-import { root } from './root.mjs'
+import { motionMedia, findBrowser, injectSource, makeStableTracker, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
+import { root, uiDir as ui } from './root.mjs'
 
-const ui = path.join(root, 'ui')
 const fatal = m => { console.error(`冒煙測試無法執行：${m}`); process.exit(2) }
 
 let opts, scenarios, allCount, browserPath
@@ -29,9 +28,8 @@ if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) {
 
 const server = makeStaticServer(ui)
 
-let child = null
-let profile = ''
-const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers: [server], files: () => [SMOKE_FILES] })
+const session = makeBrowserSession({ servers: [server], files: () => [SMOKE_FILES] })
+const cleanup = session.cleanup
 
 // 選檔用的測試檔（#1497）：兩張正常的 1×1 PNG、一張壞掉的（內容不是圖）
 const SMOKE_FILES = makeSmokeFiles('asn-smoke-files-')
@@ -43,16 +41,13 @@ async function runScenario(cdp, sc, base) {
   const { targetId, sessionId, S } = await openTarget(cdp)
   listenSmokePage(cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log: true })   // 探測要「真的」滑鼠或按鍵：頁面呼叫 __smokeInput，由這裡送
   await enableSmokePage(S)
-  await S('Emulation.setDeviceMetricsOverride', { width: sc.width ?? (sc.page.startsWith('m.html') ? 412 : 1100), height: sc.height ?? 800, deviceScaleFactor: 1, mobile: sc.page.startsWith('m.html') })
+  await applyScenarioViewport(S, sc)
   // 情境帶 reducedMotion（#1592）：用偵錯協定把「減少動態」開起來，交替動畫停住、畫面固定，截圖才每次一樣
   // 沒帶的情境也要明確設成 no-preference，免得 runner 上的 Chrome 預設回報 reduce 讓動畫檢查全部讀到 none
   await S('Emulation.setEmulatedMedia', motionMedia(sc))
-  await S('Page.addScriptToEvaluateOnNewDocument', { source: injectSource(tableFor(sc)) })
-  await S('Page.navigate', { url: `${base}/${sc.page}` })
-  const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-  const evalCheck = makeMountCheck(S, expr)
+  const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs })
   const pollSnapshot = async () => { try { return await evalValue(S, settleSnapshotSource()) } catch { return null } }
-  let check = await waitMounted(evalCheck, opts.timeoutMs)
+  let check = mounted
   // 掛上後等版面穩定再留一小段靜默窗，讓首次渲染與啟動後的非同步例外跑完（#1974：取代每情境固定睡一秒）
   const settle = what => waitUntil({ scenario: sc.name, what, poll: pollSnapshot, isDone: makeStableTracker() })
   if (check.ok) {
@@ -64,12 +59,7 @@ async function runScenario(cdp, sc, base) {
   }
   // 情境帶 widen：探測完把視窗放寬到那個寬度，再確認自動收起沒有寫進設定（大頭貼欄恢復展開）
   if (check.ok && !probeWhy && sc.widen) {
-    try {
-      await S('Emulation.setDeviceMetricsOverride', { width: sc.widen, height: sc.height ?? 800, deviceScaleFactor: 1, mobile: false })
-      const v = await evalValue(S, mpaneWidenProbeSource(), true)
-      if (!v?.ok) probeWhy = v?.why || '放寬後沒有回結果'
-    } catch (e) { probeWhy = `放寬後執行失敗：${e.message}` }
-    await S('Emulation.setDeviceMetricsOverride', { width: sc.width, height: sc.height ?? 800, deviceScaleFactor: 1, mobile: false })
+    probeWhy = await widenProbe(S, sc)
     // 放寬後等版面穩定（#1974：取代固定睡 0.3 秒）；等不到就算這個情境失敗
     if (!probeWhy) { try { await settle('放寬視窗後版面穩定') } catch (e) { probeWhy = e.message } }
   }
@@ -77,10 +67,8 @@ async function runScenario(cdp, sc, base) {
   let shot = '', settleWhy = ''
   if (check.ok && sc.shot) {
     // 手機頁：等滑頁停下來再截（#1565），沒停下來算失敗
-    try {
-      const v = await evalValue(S, pagerSettleSource(), true)
-      if (!v?.ok) settleWhy = v?.why || '等滑頁停下來時沒有回結果'
-    } catch (e) { settleWhy = `等滑頁停下來時執行失敗：${e.message}` }
+    const settled = await pagerSettleResult(S)
+    if (!settled.ok) settleWhy = settled.thrown ? `等滑頁停下來時執行失敗：${settled.thrown.message}` : (settled.why || '等滑頁停下來時沒有回結果')
     try {
       const { data } = await S('Page.captureScreenshot', { format: 'png' })
       shot = shotPath(sc.shot)
@@ -111,12 +99,10 @@ let failed = 0
 const ran = []   // 這一片實際跑過的情境名（含失敗的），結束時寫進清單
 try {
   const base = await listenLocal(server)
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-smoke-'))
-  const browser = launchBrowser({ browserPath, profile, fatal, detailed: true, exitNote: '無頭模式啟動失敗；' })
-  child = browser.child
-  console.log(`冒煙測試：瀏覽器 ${browserPath}（PID ${child.pid}），伺服器 ${base}`)
-  const { port, wsPath } = await browser.ready
-  const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
+  const cdp = await session.start({
+    browserPath, tmpPrefix: 'asn-smoke-', fatal, launch: { detailed: true, exitNote: '無頭模式啟動失敗；' },
+    onLaunch: child => console.log(`冒煙測試：瀏覽器 ${browserPath}（PID ${child.pid}），伺服器 ${base}`),
+  })
   for (const sc of scenarios) {
     const t0 = Date.now()
     let r

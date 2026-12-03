@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 export const scriptsDir = path.dirname(fileURLToPath(import.meta.url))
 export const root = path.join(scriptsDir, '..')
+export const uiDir = path.join(root, 'ui')   // 畫面（網頁）原始檔：冒煙、截圖、量測各腳本都從這裡開
 
 // 這個檔是不是被直接執行（node scripts/x.mjs），而不是被別人 import；metaUrl 傳呼叫端自己的 import.meta.url
 export const isMainScript = metaUrl => !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(metaUrl)

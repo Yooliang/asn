@@ -9,29 +9,22 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { closeTarget, connect, emulateReproducible, evalValue, installCleanup, launchBrowser, listenLocal, makeMountCheck, makeStaticServer, makeTableAt, openTarget, sleep, waitMounted } from './cdp-lib.mjs'
-import { SMOKE_NOW, SCENARIOS, findBrowser, injectSource, mountCheckSource, pagerSettleSource, pathOf, probeSource, tableFor } from './smoke-lib.mjs'
-import { clockSource, freezeSource } from './ui-shots-lib.mjs'
+import { closeTarget, evalValue, listenLocal, makeBrowserSession, makeStaticServer, sleep } from './cdp-lib.mjs'
+import { eachFlag, takeDriverFlag } from './cli-flags.mjs'
+import { SCENARIOS, findBrowser, probeSource } from './smoke-lib.mjs'
+import { openReproduciblePage, pagerSettleResult } from './scenario-page.mjs'
+import { freezeSource } from './ui-shots-lib.mjs'
 import { baselineProblems, compareHitTargets, hitTargetSource, lineOf, makeBaseline, sortViolations } from './hit-targets-lib.mjs'
-import { root } from './root.mjs'
+import { root, uiDir as ui } from './root.mjs'
 
-const ui = path.join(root, 'ui')
 const BASELINE = path.join(root, 'test', 'golden', 'hit-targets-baseline.json')
 const fatal = m => { console.error(`觸控目標量測無法執行：${m}`); process.exit(2) }
 
 const opts = { update: false, only: [], out: '', timeoutMs: 15000, browser: '' }
-for (let i = 2; i < process.argv.length; i++) {
-  let a = process.argv[i], inline
-  const eq = a.startsWith('--') ? a.indexOf('=') : -1
-  if (eq > 0) { inline = a.slice(eq + 1); a = a.slice(0, eq) }
-  const val = () => (inline !== undefined ? inline : process.argv[++i])
+eachFlag(process.argv.slice(2), (a, val, raw) => {
   if (a === '--update') opts.update = true
-  else if (a === '--only') opts.only.push(...String(val() ?? '').split(',').filter(Boolean))
-  else if (a === '--out') opts.out = val() ?? ''
-  else if (a === '--timeout') opts.timeoutMs = Number(val())
-  else if (a === '--browser') opts.browser = val() ?? ''
-  else fatal(`不認得的參數：${process.argv[i]}`)
-}
+  else if (!takeDriverFlag(opts, a, val)) fatal(`不認得的參數：${raw}`)
+})
 if (opts.update && opts.only.length) fatal('--update 要量全部情境，不能搭配 --only')
 if (!(opts.timeoutMs >= 1000)) fatal('--timeout 要是不小於 1000 的毫秒數')
 
@@ -44,27 +37,18 @@ try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { fatal(
 if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) fatal('ui/vendor 不存在，先執行 node scripts/prep.mjs')
 
 const server = makeStaticServer(ui)
-let child = null, profile = ''
-const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers: [server] })
+const session = makeBrowserSession({ servers: [server] })
+const cleanup = session.cleanup
 
-const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 // 跑一個情境（流程同 ui-shots：開頁→假 Tauri→等掛上→設定頁探測打開該類→等滑頁停→凍住畫面）再量
 async function measure(cdp, sc, base) {
-  const { targetId, sessionId, S } = await openTarget(cdp)
+  const { targetId, S, check: c } = await openReproduciblePage(cdp, sc, { base, timeoutMs: opts.timeoutMs })
   try {
-    await S('Runtime.enable'); await S('Page.enable')
-    await S('Emulation.setDeviceMetricsOverride', { width: sc.width ?? 412, height: sc.height ?? 800, deviceScaleFactor: 1, mobile: true })
-    await emulateReproducible(S)
-    await S('Page.addScriptToEvaluateOnNewDocument', { source: clockSource(SMOKE_NOW) + '\n' + injectSource(tableAt(sc)) })
-    await S('Page.navigate', { url: `${base}/${sc.page}` })
-    const expr = mountCheckSource(sc.ready, pathOf(sc.page))
-    const check = makeMountCheck(S, expr)
-    const c = await waitMounted(check, opts.timeoutMs)
     if (!c.ok) return { error: `沒有掛上：${c.why}` }
     await sleep(1000)
     const pv = await evalValue(S, probeSource(sc.probe), true)   // 設定頁探測：點進該類內頁並確認真的畫出來（R9：沒畫出來不能算「沒有違規」）
     if (!pv?.ok) return { error: `設定頁沒有畫出來：${pv?.why || '沒有回結果'}` }
-    try { await evalValue(S, pagerSettleSource(), true) } catch { /* 沒有 pager 就略過 */ }
+    await pagerSettleResult(S)   // 沒有 pager 就略過（結果不看）
     await evalValue(S, freezeSource(), true)
     const r = await evalValue(S, hitTargetSource())
     if (!r?.ok) return { error: r?.why || '量測沒有回結果' }
@@ -79,12 +63,8 @@ let targets = 0
 const t0 = Date.now()
 try {
   const base = await listenLocal(server)
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-hit-'))
-  const browser = launchBrowser({ browserPath, profile, fatal, fixedScale: true })
-  child = browser.child
-  const { port, wsPath } = await browser.ready
-  const cdp = await connect(`ws://127.0.0.1:${port}${wsPath}`)
-  console.log(`觸控目標量測：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個`)
+  const cdp = await session.start({ browserPath, tmpPrefix: 'asn-hit-', fatal, launch: { fixedScale: true } })
+  console.log(`觸控目標量測：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
   for (const sc of scenarios) {
     let r
     try { r = await measure(cdp, sc, base) } catch (e) { r = { error: `量測程序出錯：${e.message}` } }

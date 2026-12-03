@@ -4,6 +4,7 @@
 // 不要 import smoke-lib.mjs：它載入探測檔時會等探測檔載完，繞回來會互相等待（見 smoke-registry.mjs 的說明）。
 import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { readDevToolsPort } from './devtools-port.mjs'
@@ -81,6 +82,24 @@ export const installCleanup = ({ pid, profile, servers = [], files = () => [] })
   process.on('exit', cleanup)
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130) })
   return cleanup
+}
+
+// 一次「伺服器＋瀏覽器」的生命週期（smoke-ui、ui-shots、hit-targets、settings-effects 共用）。
+// cleanup 只關自己記下 PID 的那一棵瀏覽器、自己建的暫存資料夾與伺服器；
+// start 起瀏覽器並接上偵錯連線、回傳 cdp。tmpPrefix＝暫存資料夾名稱開頭；launch＝launchBrowser 的其餘選項；
+// onLaunch(child)＝瀏覽器行程起來、還沒等到偵錯連線時叫一次（要印 PID 的腳本用）；pid()＝目前那棵瀏覽器的 PID
+export const makeBrowserSession = ({ servers, files = () => [] }) => {
+  let child = null, profile = ''
+  const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers, files })
+  const start = async ({ browserPath, tmpPrefix, fatal, launch = {}, onLaunch }) => {
+    profile = fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix))
+    const browser = launchBrowser({ browserPath, profile, fatal, ...launch })
+    child = browser.child
+    onLaunch?.(child)
+    const { port, wsPath } = await browser.ready
+    return connect(`ws://127.0.0.1:${port}${wsPath}`)
+  }
+  return { cleanup, start, pid: () => child?.pid }
 }
 
 // ---- 最小的 DevTools 連線（on 回傳取消訂閱的函式）----
