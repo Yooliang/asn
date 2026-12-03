@@ -1666,12 +1666,16 @@ impl Core {
         }
         self.note_sync_dups();
         let own = self.asn_partner_id();
-        match self.relay.api("partner_sync", Some(roster::partner_body(&self.reportable_windows(), asn.map(|n| (n, own.as_ref()))))).await {
+        let body = roster::partner_body(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())));
+        let sent = identity::sent_codes(&body);
+        match self.relay.api("partner_sync", Some(body)).await {
             Ok(v) => {
                 self.partner_warned = false;
                 self.note_partner_ok();
                 self.note_partner_dropped(roster::parse_dropped(&v));
-                self.apply_partner_answer(roster::parse_partner_answer(&v), now);
+                // 套用後台回覆前先核對代號
+                let answer = self.vet_partner_answer(roster::parse_partner_answer(&v), &sent);
+                self.apply_partner_answer(answer, now);
             }
             Err(e) if crate::relay::partner_sync_unsupported(&e) => {
                 self.partner_off = true;

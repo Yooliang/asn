@@ -8,11 +8,20 @@ use crate::partner::record::{Engine, Observation, Presence, ProcRef};
 use crate::partner::resolve::Resolve;
 use crate::partner::store::LoadNote;
 
+mod stall;
+mod vet;
+pub(super) use vet::sent_codes;
+#[cfg(test)]
+mod probe;
+
 /// 橋手上的夥伴目錄
 pub(super) struct Identity {
     directory: PartnerDirectory,
     token: DirectoryToken,
     gen: u64,
+    /// 存檔讀不成的累計與畫面旗標（見 `identity/stall.rs`）
+    stall: stall::Stall,
+    health: Arc<crate::bridge::roster_health::DirectoryHealth>,
     /// ASN 自己的視窗的代號（它不在名單裡，另外記）
     asn: Option<PartnerId>,
     /// 這次啟動以來夥伴同步成功過：在這之前「後台沒收下過」不算數（#2544）
@@ -21,6 +30,8 @@ pub(super) struct Identity {
     doubtful: bool,
     /// 這一輪沒有任何可認鍵的視窗拿到的代號（下一輪就換）：不回報給後台，免得每輪建一位新夥伴
     fleeting: HashSet<PartnerId>,
+    /// 上一輪因為代號核對不過而略過的答覆內容（同一句不重複記，見 `identity/vet.rs`）
+    skipped_told: String,
 }
 
 impl Identity {
@@ -29,7 +40,7 @@ impl Identity {
         let token = DirectoryToken(());
         let directory = PartnerDirectory::new(&token);
         let gen = directory.claim_generation(&token);
-        Identity { directory, token, gen, asn: None, synced: false, doubtful: false, fleeting: HashSet::new() }
+        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new(), skipped_told: String::new() }
     }
 
     /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
@@ -52,11 +63,14 @@ impl Core {
             identity.doubtful |= !matches!(note, LoadNote::Unreadable(_));
             self.log.line(&match note {
                 LoadNote::Bad => format!("{file} unreadable: not used"),
+                LoadNote::BadKept(Some(kept)) => format!("{file} unreadable: not used, kept as {kept}"),
+                LoadNote::BadKept(None) => format!("{file} unreadable: not used, could not keep a copy"),
                 LoadNote::UnknownVersion(v) => format!("{file} has unknown version {v}: not used, not overwritten"),
                 LoadNote::SkippedEntries(n) => format!("{file}: skipped {n} malformed entr(ies)"),
                 LoadNote::Unreadable(e) => format!("{file} temporarily unreadable ({e}): will retry"),
             });
         }
+        self.note_directory_load(now);
     }
 
     /// 這一輪的名單交給目錄認人，代號填回每個視窗。目錄存檔還沒讀成時視窗沒有代號（下一輪再試）。
@@ -80,7 +94,8 @@ impl Core {
             });
         }
         seen.extend(awaiting.iter().map(|a| partner_round::observe_awaiting(a, process(a.root_pid))));
-        let keyed: Vec<bool> = seen.iter().map(Observation::has_key).collect();
+        // 有沒有可認的鍵，照目錄認人的標準算（格式不合的對話編號不算）
+        let keyed: Vec<bool> = seen.iter().map(crate::partner::bind::has_usable_key).collect();
         let identity = &mut self.identity;
         identity.fleeting.clear();
         let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen, now) else {
@@ -239,6 +254,18 @@ impl Core {
             }
             if let Some(held) = self.awaiting.remove(from) {
                 self.awaiting.insert(to.clone(), held);
+            }
+            if self.mux_pending.remove(from) {
+                self.mux_pending.insert(to.clone());
+            }
+            if self.mux_lost.remove(from) {
+                self.mux_lost.insert(to.clone());
+            }
+            if self.mux_exited.remove(from) {
+                self.mux_exited.insert(to.clone());
+            }
+            if let Some(t) = self.notice_windows.remove(from) {
+                self.notice_windows.insert(to.clone(), t);
             }
             self.known.rekey(from, to);
             self.just_closed.rekey(from, to);

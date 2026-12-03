@@ -163,3 +163,9 @@ async fn 目錄壞檔不影響收發_記一行_換成好檔() {
     assert!(id_of(&core).is_some());
     assert!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).is_ok());
 }
+
+mod stall_it;
+mod rekey_it;
+mod keyed_it;
+mod bad_copy_it;
+mod vet_it;

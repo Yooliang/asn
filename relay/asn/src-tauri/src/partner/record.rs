@@ -35,7 +35,7 @@ pub struct Partner {
     pub terminal: Option<TermId>,
 }
 
-/// 一個來源讀到的一個視窗（目錄寫入口 `ingest` 的輸入，寫入口尚未接線）
+/// 一個來源讀到的一個視窗（目錄寫入口 `ingest` 的輸入，收發橋每輪從名單產生）
 #[derive(Clone)]
 pub struct Observation {
     /// 來源給的現名原文：只交給目錄做顯示名與現名，不拿來當鍵或比對
@@ -50,7 +50,8 @@ pub struct Observation {
 }
 
 impl Observation {
-    /// 有沒有任何一把下一輪還認得出同一位的鍵；一把都沒有的，每輪都會拿到新代號
+    /// 有沒有任何一把下一輪還認得出同一位的鍵；一把都沒有的，每輪都會拿到新代號。
+    /// 這裡只看有沒有填；格式不合的鍵目錄當沒有，所以要判斷「下一輪會不會換號」請用 `bind::has_usable_key`
     pub fn has_key(&self) -> bool {
         self.session.is_some() || self.process.is_some() || self.terminal.is_some() || self.worker_id.is_some()
     }

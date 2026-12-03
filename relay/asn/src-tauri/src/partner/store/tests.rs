@@ -105,7 +105,7 @@ fn _2479_store_壞檔回報_接舊號_蓋掉() {
     write_old(work.path());
     std::fs::write(directory_file(work.path()), "{ 壞掉").unwrap();
     let b = Bridge::new();
-    assert_eq!(b.load(work.path(), 2_000), [(PARTNER_DIRECTORY_FILE, LoadNote::Bad)]);
+    assert_eq!(b.load(work.path(), 2_000), [(PARTNER_DIRECTORY_FILE, LoadNote::BadKept(Some(format!("{PARTNER_DIRECTORY_FILE}.bad"))))]);
     assert_eq!(b.go(2_000, by_session()).map(|p| p.to_string()), Some(OLD.to_string()));
     assert_eq!(b.save(work.path(), 2_000), None);
     assert!(Bridge::new().load(work.path(), 3_000).is_empty(), "蓋成好的了");

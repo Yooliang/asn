@@ -140,6 +140,14 @@ fn usable(o: &mut Observation) {
     o.worker_id = o.worker_id.take().filter(|w| !w.is_empty());
 }
 
+/// 這筆觀察有沒有任何一把下一輪還認得出同一位的鍵：照目錄認人時的標準（`usable` 之後）算，
+/// 「下一輪就換號、不回報後台」的判斷與目錄認人只有這一份
+pub fn has_usable_key(o: &Observation) -> bool {
+    let mut cleaned = o.clone();
+    usable(&mut cleaned);
+    cleaned.has_key()
+}
+
 fn order_key(o: &Observation) -> OrderKey {
     let terminal = o.terminal.as_ref().map(|t| t.0.clone());
     let session = o.session.as_ref().map(|s| s.to_string());
