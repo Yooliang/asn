@@ -1,4 +1,5 @@
 // 冒煙探測「大按鈕檢查」（probe.bar）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { opOnlyTables } from '../smoke-op-tables.mjs'
 
 export const barProbeSource = ({ bar, badge, taskItems, header, wake }) => `(async () => {
   const want = ${JSON.stringify(bar)}, wantWake = ${JSON.stringify(wake === true)};
@@ -69,6 +70,6 @@ export default {
   source: probe => barProbeSource(probe),
   // 喚醒送出後後台一直處理中，提示列的文字才固定是「正在發送指令…」（#1800）
   table: scenario => scenario.name === 'list-bar-fixed-offline'
-    ? { relay_partner_op: { id: 'op-1' }, android_partner_op: { id: 'op-1' }, relay_partner_ops: { ops: [{ id: 'op-1', status: 'pending' }] }, android_partner_ops: { ops: [{ id: 'op-1', status: 'pending' }] } }
+    ? opOnlyTables({ id: 'op-1', status: 'pending' })
     : undefined,
 }
