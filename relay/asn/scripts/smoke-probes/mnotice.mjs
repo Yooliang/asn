@@ -1,24 +1,17 @@
 // 冒煙探測「手機通知分頁檢查」（probe.mnotice）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { M_NOTICE_PANE_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TAB_BY_LABEL_JS, VIS_OFFSET_JS, bigFontJs, fourTabsJs } from '../smoke-probe-js.mjs'
 
 export const mnoticeProbeSource = ({ view, big }) => `(async () => {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
   const view = ${JSON.stringify(view)};
-  let tabs = [];
-  for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }
-  if (tabs.length !== 4) return { ok: false, why: '頁籤應該固定四個，實際 ' + tabs.length };
+  ${fourTabsJs()}
   for (let i = 0; i < 80 && document.querySelector('.m-banner'); i++) await sleep(100);   // 新通知的橫幅幾秒後自己消失，不要蓋住頁籤列
   await sleep(600);
-  if (${big ? 'true' : 'false'}) {
-    const els = [...document.querySelectorAll('#app *')];
-    const sizes = els.map(e => parseFloat(getComputedStyle(e).fontSize) || 0);
-    els.forEach((e, i) => { if (sizes[i]) e.style.fontSize = (sizes[i] * 1.3) + 'px' });
-    await sleep(300);
-  }
+  ${bigFontJs(big)}
   const labels = tabs.map(b => b.querySelector('span')?.textContent.trim());
   if (labels.join('|') !== '夥伴|對話|設定|通知') return { ok: false, why: '四個頁籤的字不對：' + labels.join('、') };
-  const tab = l => tabs.find(b => b.querySelector('span')?.textContent.trim() === l);   // 用字找分頁，不靠位置（#1429 改過順序）
+  ${TAB_BY_LABEL_JS}
   // 四個字都要完整顯示：沒被省略、沒被切、沒有橫向溢出
   const nav = document.querySelector('.m-tabs');
   if (nav.scrollWidth > nav.clientWidth + 1) return { ok: false, why: '頁籤列橫向溢出：' + nav.scrollWidth + ' > ' + nav.clientWidth };
@@ -40,7 +33,7 @@ export const mnoticeProbeSource = ({ view, big }) => `(async () => {
   }
   if (dot) return { ok: false, why: '正在看通知，紅點應該清掉' };
   if (!tab('通知').classList.contains('on')) return { ok: false, why: '存檔停在通知，通知那一格卻沒選中' };
-  const pane = document.querySelector('.m-notice');
+  ${M_NOTICE_PANE_JS}
   if (!pane || !vis(pane)) return { ok: false, why: '看不到通知分頁的內容' };
   const msgs = [...pane.querySelectorAll('.msg')].filter(vis);
   if (msgs.length < 3) return { ok: false, why: '通知訊息少於 3 則：' + msgs.length };

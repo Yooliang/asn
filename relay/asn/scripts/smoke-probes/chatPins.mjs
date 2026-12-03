@@ -5,7 +5,9 @@
 //   - 電腦（desk）：在「對話」分頁對最後一列按右鍵 → 選單最上面是名稱、第一項「釘選」→ 釘了之後它排到最上面、有徽章 → 再按右鍵「取消釘選」→ 順序回原狀；
 //     群組列原本沒有右鍵選單：現在有名稱、釘選、邀請別人加入、加我的另一個 AI、成員與設定
 // 三種外觀（復古 Aero、現代、第三種 line 外觀）各跑一次。舊程式（沒有釘選）一定紅：長按／右鍵不會出選單。
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+
+const WANT_JS = `const want = ['釘選', '邀請別人加入', '加我的另一個 AI', '成員與設定'];`
 
 const COMMON = `
   ${SLEEP_JS}
@@ -22,10 +24,10 @@ const COMMON = `
 export const chatPinsPhoneSource = () => `(async () => {
   try {
   ${COMMON}
-  const page = () => document.querySelector('section.m-pg[aria-label="夥伴"]');
+  ${PARTNER_PAGE_JS}
   const nameOf = b => txt(b.querySelector('.b-nick'));
   const unreadBtns = () => [...(page()?.querySelectorAll('.m-unread li .m-buddy') || [])].filter(vis);
-  const pinnedGroup = () => page()?.querySelector('.m-pinned');
+  ${PINNED_GROUP_JS}
   const pinnedNames = () => [...(pinnedGroup()?.querySelectorAll('li .m-buddy') || [])].map(nameOf);
   const dots = () => [...(page()?.querySelectorAll('.pin-dot') || [])].filter(vis);
   if (!(await waitFor(() => unreadBtns().length >= 2))) return { ok: false, why: '夥伴頁沒有列出兩個有未讀的夥伴' };
@@ -80,7 +82,7 @@ export const chatPinsPhoneSource = () => `(async () => {
   const panel3 = await openByHold(roomBtn);
   if (!panel3) return { ok: false, why: '長按群組列沒有跳出選單' };
   const labels = sheetItems().map(i => txt(i.querySelector('.m-opt-t')));
-  const want = ['釘選', '邀請別人加入', '加我的另一個 AI', '成員與設定'];
+  ${WANT_JS}
   if (JSON.stringify(labels) !== JSON.stringify(want)) return { ok: false, why: '群組列選單不對，要是 ' + want.join('／') + '，實際 ' + labels.join('／') };
   if (!(await clickItem('釘選'))) return { ok: false, why: '群組列找不到「釘選」' };
   if (!(await waitFor(() => pinnedGroup() && pinnedNames().includes('測試群')))) return { ok: false, why: '釘了群組，「釘選」那一組沒有它：' + JSON.stringify(pinnedNames()) };
@@ -90,11 +92,11 @@ export const chatPinsPhoneSource = () => `(async () => {
 export const chatPinsDeskSource = () => `(async () => {
   try {
   ${COMMON}
-  const tab = await waitFor(() => [...document.querySelectorAll('.top-tabs .ttab')].find(t => txt(t).startsWith('對話')));
+  ${TOP_TAB_CHAT_JS}
   if (!tab) return { ok: false, why: '找不到「對話」分頁' };
   await real({ click: at(tab) }, 600);
-  const rows = () => [...document.querySelectorAll('.chat-list ul > li')].filter(vis);
-  const nameOf = li => txt(li.querySelector('.b-nick'));
+  ${CHAT_LIST_ROWS_JS}
+  ${NAME_OF_JS}
   if (!(await waitFor(() => rows().length >= 3))) return { ok: false, why: '對話分頁要有兩位夥伴加一個群組，實際 ' + rows().length + ' 列' };
   const order0 = rows().map(nameOf);
   if (rows().some(li => li.querySelector('.pin-dot'))) return { ok: false, why: '還沒釘任何對話，不該有徽章' };
@@ -156,7 +158,7 @@ export const chatPinsDeskSource = () => `(async () => {
   const rm = await rightClick(room);
   if (!rm) return { ok: false, why: '群組列按右鍵沒有跳出選單' };
   const rl = menuLabels(rm);
-  const want = ['釘選', '邀請別人加入', '加我的另一個 AI', '成員與設定'];
+  ${WANT_JS}
   if (!rl[0].includes('測試群') || JSON.stringify(rl.slice(1)) !== JSON.stringify(want)) return { ok: false, why: '群組列選單不對，要是 測試群／' + want.join('／') + '，實際 ' + rl.join('／') };
   if (!(await clickMenu(rm, '釘選'))) return { ok: false, why: '群組列找不到「釘選」' };
   await sleep(500);

@@ -1,7 +1,7 @@
 // 冒煙探測「帳號卡設備列切換結果原位顯示」（probe.rswitch，#2111 ③、#2110）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 用假後台走一次成功與失敗：按那一列的「切換」→ 鈕變「切換中…」→ 結果句出現在「那一列正下方」（成功綠、失敗紅），沒有跳框；
 // 成功時卡片頂端出現「使用中」、那一列的鈕變「使用中」。不放截圖（不進 ui-shots-diff）。
-import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
 
 export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) => `(async () => {
   try {
@@ -11,12 +11,7 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) =>
   const S = mobile
     ? { card: '.m-dv-my .m-dv-acct', mail: '.m-dv-mail', row: '.m-dv-devrow', btn: '.m-dv-dev', res: '.m-dv-devres', cur: '.m-dv-cur' }
     : { card: '.dv-my .dv-acct', mail: '.dv-mail', row: '.dv-devrow', btn: '.dv-devbtn', res: '.dv-devres', cur: '.dv-cur' };
-  if (open) {
-    let b = null;
-    for (let i = 0; i < 60 && !b; i++) { b = [...document.querySelectorAll('.m-row-btn')].find(x => x.textContent.includes(open)) || null; if (!b) await sleep(100) }
-    if (!b) return { ok: false, why: '找不到「' + open + '」' };
-    b.click();
-  }
+  ${openSettingRowJs('b', 'x')}
   const cardOf = () => [...document.querySelectorAll(S.card)].filter(vis).find(c => (c.querySelector(S.mail)?.textContent ?? '').includes(mail));
   let btn = null;
   for (let i = 0; i < 80 && !btn; i++) { btn = [...(cardOf()?.querySelectorAll(S.btn + (S.btn === '.dv-devbtn' ? ':not(.st-current):not(.st-busy):not(.st-blocked)' : '.switch')) ?? [])].find(vis) || null; if (!btn) await sleep(100) }

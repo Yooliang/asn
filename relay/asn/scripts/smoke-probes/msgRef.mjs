@@ -4,7 +4,7 @@
 //   #3850＝範圍外但寫成「回 #3850」→群組；程式碼與網址裡的不處理。
 // 用真的點擊：點「asn#1751」開 https://github.com/Yooliang/asn/issues/1751（open_link）；點 #3880 跳到那一則並標亮；
 // 點 #3850 先往前載入（since 3849）再跳過去標亮。手機另外長按「asn#1751」：下方顯示「開啟 GitHub Yooliang/asn#1751」、不開網頁。探測原始碼是字串，裡面不寫反斜線
-import { AT_JS, OK_CATCH_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, pollJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CHATPANE_FN_JS, OK_CATCH_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, pollJs } from '../smoke-probe-js.mjs'
 
 export const REF_LAST = 3920
 const msg = (seq, body, extra = {}) => ({ seq, from: 'x:r2bbbbbb', at: new Date(Date.UTC(2026, 10, 15, 0, 0, 0) + seq * 60_000).toISOString(), body, relation: 'other', from_kind: 'ai', from_name: '報表', ...extra })
@@ -21,7 +21,7 @@ export const msgRefProbeSource = ({ msgRef }) => `(async () => {
   const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   ${AT_JS}
   const real = async (el, req) => { el.scrollIntoView({ block: 'center' }); await sleep(150); globalThis.__smokeInput(JSON.stringify(req || { click: at(el) })); await sleep(300) };
-  const pane = () => [...document.querySelectorAll('.chatpane')].find(vis) || null;
+  ${CHATPANE_FN_JS}
   ${pollJs('wait', 40)}
   const host = await wait(() => [...(pane()?.querySelectorAll('.m-body') || [])].find(b => vis(b) && b.textContent.includes('請看')), 80);
   if (!host) return { ok: false, why: '群組裡找不到那則訊息' };

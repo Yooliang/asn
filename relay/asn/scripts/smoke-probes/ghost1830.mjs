@@ -1,6 +1,6 @@
 // 冒煙探測「設備頁不多出通知那一列」（probe.ghost1830，#1830）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 名單照「設備頁精簡」（fpMark）的，另外收到一封系統通知，名單上就會長出固定的「通知」對話（節點 notice）：設備頁不能把它當成一台設備。
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, openPhoneDevicesJs, realRetJs } from '../smoke-probe-js.mjs'
 
 const SKINS = ['aero', 'modern', 'line']
 const NOTICE_MAIL = { id: '00000000-0000-4000-8000-0000000018a0', from_node: 'Q', from_agent: 'ASN 通知', kind: 'notice:waiting', body: '辦公室：夥伴 demo 正在等你確認。', trust: 'member', to_agent: '測試機' }
@@ -21,14 +21,8 @@ export const ghost1830ProbeSource = mode => `(async () => {
     if (!noticed) await sleep(100);
   }
   if (!noticed) return { ok: false, why: '前提不成立：通知對話沒有被建出來（通知頁籤沒有未讀）' };
-  if (phone) {
-    ${deviceBtnJs({ vis: true, indent: '    ' })}
-    await real({ click: at(btn) }); await sleep(300);
-  }
-  const rowSel = phone ? '.m-dv-row' : '.dv-row';
-  let rows = [];
-  for (let i = 0; i < 60; i++) { rows = [...document.querySelectorAll(rowSel)].filter(vis); if (rows.length >= 3) break; await sleep(100) }
-  if (rows.length < 3) return { ok: false, why: '設備列不夠：' + rows.length };
+  ${openPhoneDevicesJs()}
+  ${DEVICE_ROWS_JS}
   await sleep(1500);   // 通知信收進來、名單更新都做完再數
   rows = [...document.querySelectorAll(rowSel)].filter(vis);
   const names = rows.map(r => (r.querySelector(phone ? 'b' : '.dv-name')?.textContent ?? '').trim());

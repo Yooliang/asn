@@ -3,7 +3,7 @@
 // 做法：名單捲到釘選那幾列的徽章正好和搜尋列重疊，再把徽章暫時改成可點到（它平常 pointer-events:none，點不到就量不出誰在上面），
 // 在重疊處用 elementFromPoint 看最上面的是誰：必須是搜尋列（或它裡面的東西），不能是徽章。捲動用真手指。
 // 復古 Aero、現代、line 三種外觀各一張；舊程式（徽章 z-index 和搜尋列一樣高，又排在後面）一定紅。
-import { OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { OK_CATCH_END_JS, PARTNER_PAGE_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 export const pinScrollProbeSource = () => `(async () => {
   try {
@@ -11,7 +11,7 @@ export const pinScrollProbeSource = () => `(async () => {
   ${VIS_JS}
   ${realJs(500)}
   ${pollJs('waitFor', 60)}
-  const page = () => document.querySelector('section.m-pg[aria-label="夥伴"]');
+  ${PARTNER_PAGE_JS}
   if (!(await waitFor(() => page() && page().querySelectorAll('.m-buddy').length >= 8))) return { ok: false, why: '夥伴頁沒有列出足夠的夥伴（要能捲動）' };
   const dots = () => [...page().querySelectorAll('.pin-dot')].filter(vis);
   if (dots().length < 2) return { ok: false, why: '沒有兩個以上的釘選徽章（情境沒有釘到）：' + dots().length };

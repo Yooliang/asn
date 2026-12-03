@@ -1,13 +1,11 @@
 // 冒煙探測「LINE 訊息時間位置檢查」（probe.lineTimes）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_RECT_JS } from '../smoke-probe-js.mjs'
+import { OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_RECT_JS, chatPaneJs } from '../smoke-probe-js.mjs'
 
 export const lineTimesProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_RECT_JS}
-  let pane = null;
-  for (let i = 0; i < 60 && !pane; i++) { pane = [...document.querySelectorAll('.chatpane')].find(vis) || null; if (!pane) await sleep(100) }
-  if (!pane) return { ok: false, why: '找不到對話' };
+  ${chatPaneJs()}
   await sleep(400);
   const msgs = [...pane.querySelectorAll('.msg')].filter(m => vis(m) && m.querySelector('.l-time') && m.querySelector('.m-body'));
   if (msgs.length < 3) return { ok: false, why: '有時間的訊息不夠：' + msgs.length };

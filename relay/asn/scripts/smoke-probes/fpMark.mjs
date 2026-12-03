@@ -1,5 +1,5 @@
 // 冒煙探測「設備列指紋圖示檢查」（probe.fpMark）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, openPhoneDevicesJs, realRetJs } from '../smoke-probe-js.mjs'
 
 export const fpMarkProbeSource = mode => `(async () => {
   try {
@@ -8,14 +8,8 @@ export const fpMarkProbeSource = mode => `(async () => {
   ${AT_JS}
   ${VIS_RECT_JS}
   const phone = ${JSON.stringify(mode)} === 'phone';
-  if (phone) {
-    ${deviceBtnJs({ vis: true, indent: '    ' })}
-    await real({ click: at(btn) }); await sleep(300);
-  }
-  const rowSel = phone ? '.m-dv-row' : '.dv-row';
-  let rows = [];
-  for (let i = 0; i < 60; i++) { rows = [...document.querySelectorAll(rowSel)].filter(vis); if (rows.length >= 3) break; await sleep(100) }
-  if (rows.length < 3) return { ok: false, why: '設備列不夠：' + rows.length };
+  ${openPhoneDevicesJs()}
+  ${DEVICE_ROWS_JS}
   const row = name => rows.find(r => (r.querySelector(phone ? 'b' : '.dv-name')?.textContent ?? '').trim() === name);
   for (const r of rows) {
     const t = r.textContent;

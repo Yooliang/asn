@@ -4,7 +4,7 @@
 //   m-rename-last：手機對話分頁（重開後回到的最後聊天對象）要從「甲」變成「乙」（舊程式：變成「從夥伴分頁點一位開始對話」）
 //   list-rename-pin：電腦版對話分頁，乙排在最上面並有圖釘徽章
 // 做法：包一層假的 Tauri，旗標一翻 relay_list 就回新名字；名單重讀間隔調成 1.5 秒，不用等一分鐘。
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+import { AT_JS, NAME_OF_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, SLEEP_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
 
 const PID = 'p_00000000000000000001'
 const NAMES = { before: '甲', after: '乙' }
@@ -22,11 +22,11 @@ const SOURCE = kind => `(async () => {
   const MEMBERS = ${JSON.stringify(membersOf(NAMES.after))};
   const T = globalThis.__TAURI__.core, inv = T.invoke; let renamed = false;
   T.invoke = async (cmd, args) => (cmd === 'relay_list' && renamed ? { members: MEMBERS } : inv(cmd, args));
-  const page = () => document.querySelector('section.m-pg[aria-label="夥伴"]');
+  ${PARTNER_PAGE_JS}
   const chatSec = () => document.querySelector('section.m-pg[aria-label="對話"]');
   const deskTab = async () => { const tab = await waitFor(() => [...document.querySelectorAll('.top-tabs .ttab')].find(t => txt(t).startsWith('對話'))); if (tab) { globalThis.__smokeInput(JSON.stringify({ click: at(tab) })); await sleep(600) } return tab };
   const deskRows = () => [...document.querySelectorAll('.chat-list ul > li')].filter(vis);
-  const nameOf = li => txt(li.querySelector('.b-nick'));
+  ${NAME_OF_JS}
   const state = () => {
     if (kind === 'm-rename-pin') return [...(page()?.querySelector('.m-pinned')?.querySelectorAll('li .m-buddy') || [])].filter(vis).map(b => txt(b.querySelector('.b-nick'))).join();
     if (kind === 'm-rename-last') { const s = chatSec(); return s?.querySelector('.empty-list') ? '(空白提示)' : txt(s?.querySelector('.m-chat-head, .m-head, header')) + '|' + (s?.textContent.includes('${NAMES.after}') ? '有乙' : (s?.textContent.includes('${NAMES.before}') ? '有甲' : '')) };

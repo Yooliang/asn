@@ -1,5 +1,5 @@
 // 冒煙探測「手機群組離線人數檢查」（probe.mgoffline）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { ESC_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { ESC_JS, HISTORY_IDX_JS, NAT_JS, OFFLINE_FIT_JS, ON_TAB_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
 
 export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
   const want = ${JSON.stringify(mgoffline)};
@@ -15,8 +15,8 @@ export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
     const pl = document.querySelector('.m-plate-head .m-plate'), hd = document.querySelector('.m-plate-head');
     if (!pl || !hd) return { ok: false, why: '找不到名牌或名牌頭' };
     const p = pl.getBoundingClientRect(), m = hd.getBoundingClientRect(), diff = (p.left + p.right) / 2 - (m.left + m.right) / 2;
-    const wnat = (el) => { const o = el.style.width; el.style.width = 'max-content'; const w = el.getBoundingClientRect().width; el.style.width = o; return w };
-    const nat = wnat(pl), wdiff = p.width - nat;
+    ${WNAT_JS}
+    ${NAT_JS}
     window.__cm = '名牌中心差 ' + diff + '、名牌寬 ' + p.width + '／內容寬 ' + nat;
     console.info('[center-m]', JSON.stringify({ plateCenter: (p.left + p.right) / 2, headCenter: (m.left + m.right) / 2, diff, width: p.width, natural: nat, wdiff }));
     if (Math.abs(diff) > 4) return { ok: false, why: '名牌沒有置中：名牌中心 ' + (p.left + p.right) / 2 + '、名牌頭中心 ' + (m.left + m.right) / 2 + '、差 ' + diff };
@@ -29,22 +29,13 @@ export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
   if (want.fit) {
     // 字型還沒載好時量出來的寬度都不準：每 100ms 量一次、最多 6 秒，這一輪的條件全部成立才往下（#1955）
     const pl = document.querySelector('.m-plate-head .m-plate');
-    let b = btn.getBoundingClientRect(), p = pl && pl.getBoundingClientRect(), ell = false;
-    const measure = () => {
-      b = btn.getBoundingClientRect(); p = pl && pl.getBoundingClientRect();
-      ell = !!pl && [pl, ...pl.querySelectorAll('*')].some(e => e.scrollWidth > e.clientWidth + 0.5 && getComputedStyle(e).textOverflow === 'ellipsis');
-      return !!p && b.left >= p.right - 0.5 && b.right <= innerWidth + 0.5 && b.left >= 0 && (!want.ell || ell);
-    };
-    for (let i = 0; i < 60 && !measure(); i++) await sleep(100);
-    if (!p) return { ok: false, why: '找不到名牌' };
-    if (b.left < p.right - 0.5) return { ok: false, why: '離線按鈕蓋到名牌：按鈕左緣 ' + b.left + ' < 名牌右緣 ' + p.right };
-    if (b.right > innerWidth + 0.5 || b.left < 0) return { ok: false, why: '離線按鈕超出視窗：' + b.left + '~' + b.right + ' / ' + innerWidth };
+    ${OFFLINE_FIT_JS}
     if (want.ell && !ell) return { ok: false, why: '長名字沒有出現省略號' };
     window.__cm = '按鈕左緣 ' + b.left + '／名牌右緣 ' + p.right + '／省略號 ' + ell;
     console.info('[fit-m]', JSON.stringify({ btnLeft: b.left, plateRight: p.right, btnRight: b.right, vw: innerWidth, ell }));
   }
-  const idx = () => (window.navigation ? navigation.currentEntry.index : history.length);
-  const onTab = () => (document.querySelector('.m-tabs button.on') || {}).textContent;
+  ${HISTORY_IDX_JS}
+  ${ON_TAB_JS}
   const tab0 = onTab(), base = idx();
   btn.click(); await sleep(250);
   if (JSON.stringify(rows()) !== JSON.stringify(want.names)) return { ok: false, why: '離線名單不符：' + JSON.stringify(rows()) };

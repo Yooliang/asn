@@ -5,7 +5,7 @@
 //   local   這台自己登入失效：同一顆鈕；確認後呼叫 ai_cli_login（claude），不送任何遠端請求；本機帳號變成已登入就顯示「已登入」
 //   healthy 別台登入正常：沒有這顆鈕
 // 全部用真的點擊（__smokeInput）。探測原始碼是字串，裡面不寫反斜線
-import { AT_JS, CALLS_JS, OK_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, OK_END_JS, SLEEP_JS, TAP_120_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   const KIND = ${JSON.stringify(kind)};
@@ -13,7 +13,7 @@ export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   ${VIS_JS}
   ${AT_JS}
   ${realJs(400)}
-  const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); await real({ click: at(el) }) };
+  ${TAP_120_JS}
   ${pollJs('wait', 80)}
   ${CALLS_JS}
   // #1860：設備詳情沒有帳號了。重新登入改從設定的「帳號」頁進：登入失效的那一列有黃色「重新登入」鈕（本機那一列或別台那一列）

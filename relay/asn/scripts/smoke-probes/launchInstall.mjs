@@ -7,7 +7,7 @@
 //   off     旗標沒開（正式版預設）：Claude 沒裝或有新版，五家照樣都沒有鈕
 //   running 後端一直不回：原位寫「正在安裝／更新」、沒有鈕
 import { LAUNCH_SET_STATUS, LAUNCH_SET_TOOLS } from './launchSet.mjs'
-import { AT_JS, CALLS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'launch' }, windows: [], panelWindows: [] } }
 const patch = (list, id, o) => list.map(t => (t.id === id ? { ...t, ...o } : t))
@@ -26,7 +26,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   ${realJs(300)}
   ${pollJs('waitFor', 60)}
   ${CALLS_JS}
-  const box = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(vis));
+  ${LAUNCH_SET_BOX_JS}
   if (!box) return { ok: false, why: '找不到啟動設定頁' };
   if (want.end === 'off') {   // 旗標關（正式版預設）：Claude 沒裝／有新版也一樣，五家都沒有這顆鈕，DOM 裡找不到、字也沒有
     const ready = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && !box.querySelector('.launch-tools').textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-hint') ? r : null });

@@ -6,6 +6,8 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 
+const O_JS = `const o = [...select().options].map(x => x.textContent.trim());`
+
 const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
 const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
 
@@ -42,7 +44,7 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
       // #2355 P4：工作者在別台（辦公室），清單讀那台回報的摘要（向後台問 launchers），不向本機讀
       if (!(await waitFor(select, 60))) return fail('別台工作者的清單沒有出現（還是輸入框？）：' + (input() ? '輸入框' : '都沒有') + '／' + txt(note()));
       if (calls('agent_models').length) return fail('工作者在別台，不該向本機讀清單：' + JSON.stringify(calls('agent_models')));
-      const o = [...select().options].map(x => x.textContent.trim());
+      ${O_JS}
       if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);
       if (note()) return fail('讀到清單不該有說明：' + txt(note()));
       if (!closed) select().size = 9;
@@ -61,7 +63,7 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
     if (!call || call.vendor !== 'gemini' || call.force !== false) return fail('應向本機讀 gemini 的清單：' + JSON.stringify(call));
     if (kase === 'agy') {
       if (!(await waitFor(select, 60))) return fail('清單沒有出現（還是輸入框？）：' + (input() ? '輸入框' : '都沒有'));
-      const o = [...select().options].map(x => x.textContent.trim());
+      ${O_JS}
       if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);
       if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');
       if (note()) return fail('ready 不該有說明：' + txt(note()));

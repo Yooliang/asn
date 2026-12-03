@@ -3,7 +3,7 @@
 // 每個畫面各跑兩個情境，假後台一樣（別台的夥伴、後台說看得到畫面），只差夥伴的引擎：
 //   背景夥伴（gemini）：等夠久之後入口（手機：切換鈕、標頭的終端鈕、按鍵列；電腦：按鈕列的「終端」）一個都不能有（明寫「應不存在」，不是找不到就略過）
 //   終端夥伴（claude，對照組）：同樣等待後入口一定要有；手機按下去之後按鍵列出現。對照組讓「不存在」不會是假綠（假後台根本沒開看畫面）
-import { OK_END_JS, SLEEP_JS, pollJs } from '../smoke-probe-js.mjs'
+import { OK_END_JS, Q_JS, SLEEP_JS, pollJs } from '../smoke-probe-js.mjs'
 
 const MEMBERS = engine => [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', ...(engine === 'claude' ? {} : { engine }), cwd_label: 'demo' }] }]
 
@@ -17,7 +17,7 @@ export const bgviewProbeSource = ({ phone, engine }) => `(async () => {
     const sw = bg ? null : await wait(() => document.querySelector('.m-term-switch'), 60);
     if (!bg && !sw) return { ok: false, why: '終端夥伴（對照組）對話頁沒有看畫面的切換鈕：假後台沒開看畫面？' };
     await sleep(bg ? 2500 : 300);
-    const q = s => document.querySelector(s);
+    ${Q_JS}
     if (bg) {
       if (q('.m-term-switch')) return { ok: false, why: '背景夥伴的對話頁不該有看畫面的切換鈕' };
       if (q('.m-head-term')) return { ok: false, why: '背景夥伴的標頭不該有看畫面的終端鈕' };

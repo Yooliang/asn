@@ -1,5 +1,5 @@
 // 冒煙探測「手機看大圖返回鍵檢查」（probe.photoBack）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, HISTORY_IDX_JS, OK_CATCH_END_JS, ON_TAB_JS, SLEEP_JS, realRetJs } from '../smoke-probe-js.mjs'
 
 // mode＝'mouse'（滾輪、拖曳、雙擊）或 'touch'（雙指捏合、點兩下）；最後關掉再打開要回到原本大小。全部用真的輸入（__smokeInput）
 // 手機看大圖按返回鍵（#1537）：看圖是蓋在對話上的一層浮層（跟離線名單同一套）。開＝記錄多一筆；系統返回鍵（history.back，實機的返回鍵就是這個）
@@ -9,10 +9,10 @@ export const photoBackProbeSource = () => `(async () => {
   ${SLEEP_JS}
   ${realRetJs(400)}
   ${AT_JS}
-  const idx = () => (window.navigation ? navigation.currentEntry.index : history.length);
+  ${HISTORY_IDX_JS}
   const pv = () => document.querySelector('.photo-viewer');
   const img = () => document.querySelector('.photo-viewer img.pv-img');
-  const onTab = () => (document.querySelector('.m-tabs button.on') || {}).textContent;
+  ${ON_TAB_JS}
   const chatName = () => { const e = document.querySelector('.m-chat .m-plate-name, .m-chat .m-title'); return e ? e.textContent.trim() : '' };
   let btn = null;
   for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-chat .chatpane button.photo')].find(e => e.getClientRects().length); if (!btn) await sleep(100) }

@@ -1,6 +1,6 @@
 // 冒煙探測「手機開新夥伴檢查」（probe.mlaunch，#2354 改寫）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 第 2 步：廠牌卡只寫名稱，右邊同一行放短標示（無終端畫面、尚未安裝、尚未登入）；尚未安裝的反灰、點了選不起來；沒有「運行」，也沒有「前台或背景」的說明；按鈕寫「開始」
-import { OK_END_JS, SLEEP_JS, TXT_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
+import { M_NEXT_BTN_JS, M_PAGER_JS, OK_END_JS, SLEEP_JS, TXT_JS, VIS_OFFSET_JS, bigFontJs, pollJs } from '../smoke-probe-js.mjs'
 
 export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
   ${SLEEP_JS}
@@ -18,7 +18,7 @@ export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
   if (!dev) return { ok: false, why: '第 1 步找不到可選的「辦公室」：' + (document.querySelector('.m-lch')?.innerText || '').slice(0, 120) };
   dev.click();
   await sleep(100);
-  const next = [...document.querySelectorAll('.m-lch .m-btn-big')].find(b => b.textContent.includes('下一步'));
+  ${M_NEXT_BTN_JS}
   if (!next || next.disabled) return { ok: false, why: '「下一步」不能按' };
   next.click();
   const fs = await wait(() => [...document.querySelectorAll('.m-lch fieldset')].find(f => f.querySelector('legend')?.textContent.trim() === '廠牌'));
@@ -31,11 +31,7 @@ export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
   const fieldOrder = [...document.querySelectorAll('.m-lch .m-field')].map(l => txt(l).slice(0, 5));
   const idx = w => fieldOrder.findIndex(t => t.startsWith(w));
   if (idx('名字') < 0 || !(idx('名字') < idx('工作資料夾') && idx('工作資料夾') < idx('第一句話'))) return { ok: false, why: '欄位順序不對：' + fieldOrder.join('、') + '（應為 名字、工作資料夾、第一句話）' };
-  if (${big ? 'true' : 'false'}) {
-    const els = [...document.querySelectorAll('#app *')];
-    const sizes = els.map(e => parseFloat(getComputedStyle(e).fontSize) || 0);
-    els.forEach((e, i) => { if (sizes[i]) e.style.fontSize = (sizes[i] * 1.3) + 'px' });
-  }
+  ${bigFontJs(big, { settle: false })}
   await sleep(400);
   const opts = [...fs.querySelectorAll('.m-opt')];
   const got = opts.map(o => txt(o.querySelector('.m-opt-t')) + '/' + txt(o.querySelector('.m-opt-tag')) + '/' + (o.disabled ? '灰' : '可'));
@@ -59,7 +55,7 @@ export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
   const go = [...document.querySelectorAll('.m-lch .m-btn-big')].find(b => b.textContent.includes('開始') || b.textContent.includes('開啟'));
   if (!go || txt(go) !== '開始') return { ok: false, why: '送出鈕應該寫「開始」：' + txt(go) };
   // 滑頁停下來後 pager 不留 will-change（#1565）：留著的話內頁停在轉場途中的小數位移、字偏半像素，截圖每次不一樣
-  const pager = document.querySelector('.m-pager');
+  ${M_PAGER_JS}
   if (!(await wait(() => pager && getComputedStyle(pager).willChange === 'auto', 20))) return { ok: false, why: '滑頁停下來後 pager 還留著 will-change：' + (pager ? getComputedStyle(pager).willChange : '找不到 pager') };
   fs.scrollIntoView({ block: 'start' });
   await sleep(200);

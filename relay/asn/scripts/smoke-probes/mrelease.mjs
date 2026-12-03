@@ -1,11 +1,9 @@
 // 冒煙探測「手機新版紅點重讀檢查」（probe.mrelease）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { OK_END_JS, SLEEP_JS, fourTabsJs } from '../smoke-probe-js.mjs'
 
 export const mreleaseProbeSource = () => `(async () => {
   ${SLEEP_JS}
-  let tabs = [];
-  for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }
-  if (tabs.length !== 4) return { ok: false, why: '頁籤應該固定四個，實際 ' + tabs.length };
+  ${fourTabsJs()}
   const me = () => tabs.find(b => b.querySelector('span')?.textContent.trim() === '設定');
   for (let i = 0; i < 40 && (globalThis.__smokeRelReads || 0) < 1; i++) await sleep(100);
   await sleep(400);

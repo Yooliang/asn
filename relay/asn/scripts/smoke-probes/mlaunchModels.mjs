@@ -9,7 +9,12 @@
 // 收合版（closed）：實際畫面的下拉；其餘為了拍到選項，把下拉撐成清單（size），不影響檢查。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_SPLIT_JS, VIS_JS, pollMsJs } from '../smoke-probe-js.mjs'
+import { CALLS_JS, CATCH_FAIL_END_JS, CHAT_DOTS_JS, FAIL_JS, M_NEXT_BTN_JS, SLEEP_JS, TXT_SPLIT_JS, VIS_JS, pollMsJs } from '../smoke-probe-js.mjs'
+
+const BEFORE_JS = `const before = calls('android_launchers').length;`
+const GO_JS = `const go = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '開始');`
+const NAME_JS = `const name = [...root().querySelectorAll('label.m-field')].find(l => txt(l).startsWith('名字'))?.querySelector('input');`
+const SENT_JS = `const sent = await waitFor(() => calls('android_launch')[0], 30);`
 
 const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
 const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
@@ -66,7 +71,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     const dev = await waitFor(() => [...document.querySelectorAll('.m-lch .m-opt')].find(b => b.textContent.includes('辦公室') && !b.disabled));
     if (!dev) return '第 1 步找不到可選的「辦公室」';
     dev.click(); await sleep(100);
-    const next = [...document.querySelectorAll('.m-lch .m-btn-big')].find(b => b.textContent.includes('下一步'));
+    ${M_NEXT_BTN_JS}
     if (!next || next.disabled) return '「下一步」不能按';
     next.click();
     if (!(await waitFor(() => [...document.querySelectorAll('.m-lch fieldset legend')].find(l => txt(l) === '廠牌')))) return '第 2 步沒有「廠牌」';
@@ -86,7 +91,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     if (want.kase.startsWith('sw-')) {
       for (let i = 0; i < 60 && !document.querySelector('.m-chat .chatpane'); i++) await sleep(100);
       await sleep(300);
-      const dots = document.querySelector('.m-chathead .m-icon-btn[aria-label="更多操作"]');
+      ${CHAT_DOTS_JS}
       if (!dots) return fail('找不到「⋯」');
       dots.click();
       const row = await waitFor(() => [...document.querySelectorAll('.m-ops-panel .m-ops-item')].find(b => txt(b.querySelector('.m-opt-t')) === '切換模型'), 40);
@@ -145,7 +150,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
         if (!minput() || msel()) return fail('讀不到時應退回輸入框');
         if (!mretry()) return fail('要有「再查一次」鈕');
         if (want.kase === 'sw-agy-unavailable') return { ok: true, why: '' };   // 截圖拍「讀不到」的樣子；按「再查一次」另用 sw-agy-unavailable-retry 檢查
-        const before = calls('android_launchers').length;
+        ${BEFORE_JS}
         globalThis.__smokeOverride = { android_launchers: READY };
         mretry().click();
         if (!(await waitFor(msel, 60))) return fail('按了再查一次，清單沒有出來：' + txt(mnote()));
@@ -189,7 +194,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       if (!retry()) return fail('要有「再查一次」鈕');
       // 截圖要拍「讀不到」的樣子，所以按「再查一次」另外用 unavailable-retry 檢查（不截圖）
       if (want.kase === 'unavailable') return { ok: true, why: '' };
-      const before = calls('android_launchers').length;
+      ${BEFORE_JS}
       globalThis.__smokeOverride = { android_launchers: READY };
       retry().click();
       if (!(await waitFor(() => opts().length > 1, 60))) return fail('按了再查一次，清單沒有出來：' + txt(note()));
@@ -222,13 +227,13 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       if (txt(note()) !== NONE_NOTE) return fail('說明不對：「' + txt(note()) + '」');
       if ([...root().querySelectorAll('.m-err')].some(vis)) return fail('畫面上不該有錯誤：' + txt(root().querySelector('.m-err')));
       if (want.kase === 'flagoff') return { ok: true, why: '' };
-      const name = [...root().querySelectorAll('label.m-field')].find(l => txt(l).startsWith('名字'))?.querySelector('input');
+      ${NAME_JS}
       if (!name) return fail('找不到名字欄');
       await setInput(name, '小格');
-      const go = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '開始');
+      ${GO_JS}
       if (!go || go.disabled) return fail('「開始」不能按：' + txt(root()).slice(0, 160));
       go.click();
-      const sent = await waitFor(() => calls('android_launch')[0], 30);
+      ${SENT_JS}
       if (!sent) return fail('按了開始卻沒送出（被舊的選擇擋住？）：' + txt(root().querySelector('.m-err')));
       const body = sent[1] && sent[1].body;
       if (!body || 'model' in body) return fail('下拉消失後的請求不該帶型號：' + JSON.stringify(body));
@@ -237,10 +242,10 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     // ---------- 送出：used／used-missing／error ----------
     if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + txt(note()));
     sel().value = FIRST; sel().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
-    const name = [...root().querySelectorAll('label.m-field')].find(l => txt(l).startsWith('名字'))?.querySelector('input');
+    ${NAME_JS}
     if (!name) return fail('找不到名字欄');
     await setInput(name, '小格');
-    const go = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '開始');
+    ${GO_JS}
     if (!go || go.disabled) return fail('「開始」不能按：' + txt(root().querySelector('.m-err, .m-note:last-of-type')));
     const used = want.kase === 'used' ? FIRST : want.kase === 'used-unknown' ? 'gemini-9-unknown' : null;   // used-unknown：回報的型號不在那台的清單裡（顯示代號）；used-missing：那台沒回報 model_used
     if (want.kase !== 'error') globalThis.__smokeOverride = {
@@ -249,7 +254,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       relay_list: { members: ${JSON.stringify(MEMBERS_WITH_NEW)} },
     };
     go.click();
-    const sent = await waitFor(() => calls('android_launch')[0], 30);
+    ${SENT_JS}
     if (!sent) return fail('按了開始，沒有送出開窗請求：' + txt(root().querySelector('.m-err')));
     const body = sent[1] && sent[1].body;
     if (!body || body.model !== FIRST) return fail('送出的請求要帶選的型號：' + JSON.stringify(body));

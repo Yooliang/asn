@@ -1,7 +1,7 @@
 // 手機看終端的兩項檢查（0.2.17）。探測在頁面裡執行，這個檔案只產生探測原始碼，字串裡不寫反斜線。
 // bar：提示（等那台電腦回應、正在看）在最下面的狀態列，終端上方沒有那一條。
 // swipe：從終端區內水平拖動不換分頁、不攔截（終端自己捲）；從終端區外拖動照舊換分頁。
-import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from './smoke-probe-js.mjs'
+import { HINT_BOX_JS, M_PAGER_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 
 const COMMON = `
   ${SLEEP_JS}
@@ -21,7 +21,7 @@ export const mtermBarProbeSource = () => `(async () => {${COMMON}
   // #1865：只看畫面時下面沒有藍色狀態列；看的是哪台哪位寫在輸入框提示字
   if (/只能看|正在看/.test(bar.textContent) || bar.classList.contains('typing-info')) return { ok: false, why: '只看畫面時不該有藍色狀態列：' + bar.textContent.slice(0, 60) };
   if (document.querySelector('.m-chat').textContent.includes('只能看')) return { ok: false, why: '畫面上還有「只能看」' };
-  const hintBox = document.querySelector('.m-chat .composer textarea');
+  ${HINT_BOX_JS}
   if (!hintBox || !hintBox.placeholder.includes('送出即打字')) return { ok: false, why: '輸入框提示字不對：' + (hintBox ? hintBox.placeholder : '找不到輸入框') };
   const top = document.querySelector('.m-chat .term-remote');
   if (!top) return { ok: false, why: '沒有終端區' };
@@ -39,7 +39,7 @@ export const mtermSwipeProbeSource = () => `(async () => {${COMMON}
   const W = window.innerWidth;
   const tabNow = () => document.querySelector('.m-tabs [role=tab][aria-selected=true]')?.textContent.trim() || '';
   const wrap = document.querySelector('.m-pager-wrap');
-  const pager = document.querySelector('.m-pager');
+  ${M_PAGER_JS}
   const mk = (type, el, x, y) => {
     const t = new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
     const end = type === 'touchend' || type === 'touchcancel';

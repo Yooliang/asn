@@ -1,5 +1,5 @@
 // 冒煙探測「手機設定頁排版檢查」（probe.mlayout）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, R_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
+import { OK_END_JS, R_JS, SLEEP_JS, VIS_OFFSET_JS, bigFontJs, deviceBtnJs } from '../smoke-probe-js.mjs'
 
 export const mlayoutProbeSource = ({ tab, big }) => `(async () => {
   ${SLEEP_JS}
@@ -15,12 +15,7 @@ export const mlayoutProbeSource = ({ tab, big }) => `(async () => {
   if (!seg) return { ok: false, why: '找不到「' + tab + '」分頁鈕' };
   seg.click();
   await sleep(600);
-  if (${big ? 'true' : 'false'}) {
-    const els = [...document.querySelectorAll('#app *')];
-    const sizes = els.map(e => parseFloat(getComputedStyle(e).fontSize) || 0);
-    els.forEach((e, i) => { if (sizes[i]) e.style.fontSize = (sizes[i] * 1.3) + 'px' });
-    await sleep(300);
-  }
+  ${bigFontJs(big)}
   ${VIS_OFFSET_JS}
   ${R_JS}
   const textRect = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() };

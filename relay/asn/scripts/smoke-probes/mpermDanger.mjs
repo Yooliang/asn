@@ -1,5 +1,5 @@
 // 冒煙探測「手機確認框危險提示檢查」（probe.mpermDanger）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS, TERM_OPT_BTNS_JS } from '../smoke-probe-js.mjs'
 
 export const permDangerProbeSource = kind => `(async () => {
   ${SLEEP_JS}
@@ -9,7 +9,7 @@ export const permDangerProbeSource = kind => `(async () => {
   await sleep(900);   // 等 ARM_MS
   const kind = ${JSON.stringify(kind)};
   const warn = panel.querySelector('.m-perm-warn');
-  const btns = [...panel.querySelectorAll('.m-term-opt')];
+  ${TERM_OPT_BTNS_JS}
   if (btns.length !== 3) return { ok: false, why: '應該照原本的選項顯示三顆，實際 ' + btns.length };
   const holds = btns.map(b => b.classList.contains('m-hold'));
   if (kind === 'plain') {
@@ -27,7 +27,7 @@ export const permDangerProbeSource = kind => `(async () => {
     if (kind === 'danger' && !panel.textContent.includes('後面還有')) return { ok: false, why: '截斷的字數提示不見了' };
   }
   // 要按住的那一顆：點一下不送；按住不到一秒放開不送；按滿一秒才送
-  const decided = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'android_perm_req_decide');
+  ${PERM_DECIDED_JS}
   const hb = btns[1];
   hb.click(); await sleep(200);
   if (decided().length) return { ok: false, why: '要按住的按鈕點一下就送出了' };

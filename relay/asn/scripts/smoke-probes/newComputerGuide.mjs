@@ -11,6 +11,13 @@
 // 截圖在探測做完、卡片回到畫面之後才存。
 import { AT_JS, CALLS_JS, CATCH_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
+const BTNS_JS = `const btns = k => [...rowOf(k).querySelectorAll('button')].map(b => b.textContent.trim());`
+const CARD_JS = `const card = () => [...document.querySelectorAll('.ng-card')].find(vis);`
+const HIDE_JS = `const hide = card().querySelector('.ng-hide');`
+const KEY_JS = `const KEY = 'asnNewComputerGuideHidden';`
+const ORDER_JS = `const order = [...card().querySelectorAll('.ng-row')].map(r => r.getAttribute('data-vendor')).join(',');`
+const ROWOF_JS = `const rowOf = k => card() && card().querySelector('.ng-row[data-vendor="' + k + '"]');`
+
 const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_available: false, login_available: found, install_blurb: '', login_blurb: '', version: '' })
 const tools = found => ({ checked_at: '0', tools: ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => TOOL(id, found.includes(id))) })
 export const GUIDE_TOOLS = { blank: tools([]), partial: tools(['claude', 'codex', 'agy']), ready: tools(['claude', 'codex', 'agy', 'grok']), recheck: tools([]) }
@@ -20,7 +27,7 @@ const CLAUDE = [{ email: 'me@example.com', plan: 'pro', current: true }]
 export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' } = {}) => `(async () => {
   const want = ${JSON.stringify({ kind, page })};
   const FOUND_CLAUDE = ${JSON.stringify(FOUND_CLAUDE)};
-  const KEY = 'asnNewComputerGuideHidden';
+  ${KEY_JS}
   try {
   ${SLEEP_JS}
   ${VIS_JS}
@@ -28,8 +35,8 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
   ${realJs(300)}
   ${pollJs('waitFor', 60)}
   ${CALLS_JS}
-  const card = () => [...document.querySelectorAll('.ng-card')].find(vis);
-  const rowOf = k => card() && card().querySelector('.ng-row[data-vendor="' + k + '"]');
+  ${CARD_JS}
+  ${ROWOF_JS}
   ${TXT_JS}
   const reshow = () => [...document.querySelectorAll('.ng-reshow')].find(vis);
   localStorage.removeItem(KEY);
@@ -39,9 +46,9 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
   if (!(await waitFor(card, 80))) return { ok: false, why: '看不到新手引導卡（頁面：' + want.page + '）：' + txt(document.querySelector('.list-pane') || document.body).slice(0, 120) };
   if (!txt(card().querySelector('.ng-title')).includes('這台電腦還沒有 AI 夥伴，選一個開始')) return { ok: false, why: '標題不對：' + txt(card().querySelector('.ng-title')) };
   if (document.body.textContent.includes('這一頁目前沒有視窗。') || document.body.textContent.includes('還沒有對話。到「夥伴」點一位開始。')) return { ok: false, why: '出現卡片時還留著舊的空白說明' };
-  const order = [...card().querySelectorAll('.ng-row')].map(r => r.getAttribute('data-vendor')).join(',');
+  ${ORDER_JS}
   if (order !== 'claude,codex,gemini,grok') return { ok: false, why: '四家順序不對：' + order };
-  const btns = k => [...rowOf(k).querySelectorAll('button')].map(b => b.textContent.trim());
+  ${BTNS_JS}
   const expectRow = async (k, buttons, noteHas) => {
     const got = await waitFor(() => { const b = btns(k); return JSON.stringify(b) === JSON.stringify(buttons) ? b : null }, 40);
     if (!got) return k + ' 這一列的按鈕應該是 [' + buttons.join('、') + ']，實際是 [' + btns(k).join('、') + ']：' + txt(rowOf(k));
@@ -119,7 +126,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     if ((bad = await checkDlg('Grok'))) return { ok: false, why: bad };
   }
   // 先不用：卡片收起、出現「顯示新手引導」、記在本機；再點回來
-  const hide = card().querySelector('.ng-hide');
+  ${HIDE_JS}
   if (!hide || txt(hide) !== '先不用') return { ok: false, why: '卡片上沒有「先不用」' };
   await real({ click: at(hide) }, 400);
   if (!(await waitFor(() => !card(), 60))) return { ok: false, why: '按「先不用」之後卡片還在' };
@@ -138,7 +145,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
 // 手機：設定 → 設備 → 辦公室（只有 ASN 程式本身的視窗、沒有 AI 夥伴）的細部頁：Claude 已登入、Codex 已裝沒登入、Gemini／Grok 沒裝
 export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => {
   const OPEN = ${open ? 'true' : 'false'};
-  const KEY = 'asnNewComputerGuideHidden';
+  ${KEY_JS}
   try {
   ${SLEEP_JS}
   ${VIS_JS}
@@ -147,9 +154,9 @@ export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => 
   ${realJs(300)}
   ${pollJs('waitFor', 60)}
   const txt = e => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
-  const card = () => [...document.querySelectorAll('.ng-card')].find(vis);
-  const rowOf = k => card() && card().querySelector('.ng-row[data-vendor="' + k + '"]');
-  const btns = k => [...rowOf(k).querySelectorAll('button')].map(b => b.textContent.trim());
+  ${CARD_JS}
+  ${ROWOF_JS}
+  ${BTNS_JS}
   localStorage.removeItem(KEY);
   const set = await waitFor(() => [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes('設備')));
   if (!set) return { ok: false, why: '找不到設定裡的「設備」' };
@@ -159,7 +166,7 @@ export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => 
   [...row.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情')?.click(); await sleep(600);   // 列上的「詳情」：新手引導卡直接放在詳情裡（#1860：詳情沒有帳號分頁了）
   if ([...document.querySelectorAll('.m-dv-subbtn')].some(vis)) return { ok: false, why: '辦公室的詳情裡不該再有「帳號」分頁' };
   if (!(await waitFor(card, 60))) return { ok: false, why: '辦公室沒有 AI 視窗，細部頁卻看不到新手引導卡：' + txt(document.querySelector('.m-dv') || document.body).slice(0, 160) };
-  const order = [...card().querySelectorAll('.ng-row')].map(r => r.getAttribute('data-vendor')).join(',');
+  ${ORDER_JS}
   if (order !== 'claude,codex,gemini,grok') return { ok: false, why: '四家順序不對：' + order };
   const want = [['claude', ['開一個視窗']], ['codex', ['登入']], ['gemini', []], ['grok', []]];
   for (const [k, b] of want) { if (JSON.stringify(btns(k)) !== JSON.stringify(b)) return { ok: false, why: k + ' 的按鈕應為 [' + b.join('、') + ']，實際 [' + btns(k).join('、') + ']：' + txt(rowOf(k)) } }
@@ -194,7 +201,7 @@ export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => 
   const no = [...conf.querySelectorAll('button')].find(b => txt(b) === '先不要');
   if (no) { await real({ click: at(no) }, 300) }
   // 先不用／顯示新手引導
-  const hide = card().querySelector('.ng-hide');
+  ${HIDE_JS}
   await real({ click: at(hide) }, 400);
   if (card()) return { ok: false, why: '按「先不用」之後卡片還在' };
   const rs = await waitFor(() => [...document.querySelectorAll('.ng-reshow')].find(vis), 20);

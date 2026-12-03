@@ -9,7 +9,9 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { launchOkToastText } from '../../ui/lib/partner-launch-notify.mjs'
 import { hueOf, initial } from '../../ui/lib/text.mjs'
-import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_SPLIT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, MODEL_CARDS_JS, MODEL_HINT_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_SPLIT_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+
+const NAMEINPUT_JS = `const nameInput = dlg().querySelector('input[aria-label="夥伴名字"]');`
 
 const agyText = fs.readFileSync(fileURLToPath(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url)), 'utf8')
 const agyModels = agyText.split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: (name ?? '').trim() } })
@@ -39,12 +41,12 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
   ${pollMsJs('waitFor', 60)}
   ${TXT_SPLIT_JS}
   ${CALLS_JS}
-  const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);
-  const cards = () => [...dlg().querySelectorAll('.pmodel')];
+  ${PARTNER_DLG_JS}
+  ${MODEL_CARDS_JS}
   const pick = () => [...dlg().querySelectorAll('.partner-model-pick select')].find(vis) || null;
-  const hint = () => [...dlg().querySelectorAll('.partner-hint[aria-label="型號清單狀況"]')].find(vis) || null;
+  ${MODEL_HINT_JS}
   const retry = () => { const h = hint(); return h ? [...h.querySelectorAll('button')].find(b => txt(b) === '再查一次' && vis(b)) || null : null };
-  const opts = () => (pick() ? [...pick().options].map(o => o.textContent.trim()) : []);
+  ${MODEL_OPTS_JS}
   const btn = label => [...dlg().querySelectorAll('.partner-actions button')].find(b => txt(b).includes(label) && vis(b)) || null;
   const stepNow = () => txt([...dlg().querySelectorAll('.partner-steps li')].find(l => l.className.includes('on')));
   ${FAIL_JS}
@@ -54,13 +56,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
     if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');
   };
   try {
-    const top = document.querySelector('.ttab-partners');
-    if (!top) return fail('找不到上方的分頁鈕');
-    await real({ click: at(top) }, 400);
-    const row = await waitFor(() => [...document.querySelectorAll('.ng-card .ng-row[data-vendor="claude"] button')].find(vis), 80);
-    if (!row) return fail('看不到新手引導卡的 Claude 那一列');
-    await real({ click: at(row) }, 600);
-    if (!(await waitFor(dlg, 40))) return fail('按「開一個視窗」之後沒有開出開新夥伴對話框');
+    ${openLaunchDialogJs()}
     // 換到別台：上一步 → 選「辦公室」→ 下一步
     await real({ click: at(btn('上一步')) }, 300);
     const dev = await waitFor(() => [...dlg().querySelectorAll('.pdevice')].find(d => d.getAttribute('data-node') === 'Q'), 40);
@@ -98,7 +94,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       // 送出：帶選的型號；開好後跳通知寫出那台回報的實際型號
       pick().value = FIRST; pick().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
       await real({ click: at(btn('下一步')) }, 400);
-      const nameInput = dlg().querySelector('input[aria-label="夥伴名字"]');
+      ${NAMEINPUT_JS}
       if (!nameInput) return fail('第 3 頁找不到名字欄');
       nameInput.value = '小格'; nameInput.dispatchEvent(new Event('input', { bubbles: true })); await sleep(120);
       globalThis.__smokeOverride = { relay_launch: { id: 'L1' }, relay_launchers: { ...READY, launches: [{ id: 'L1', status: 'ok', model_used: FIRST }] } };
@@ -131,7 +127,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       if (txt(hint()) !== '那台電腦的 ASN 版本較舊，不能選型號，請先更新') return fail('說明不對：「' + txt(hint()) + '」');
       if (want.kase === 'flagoff') return { ok: true, why: '' };
       await real({ click: at(btn('下一步')) }, 400);
-      const nameInput = dlg().querySelector('input[aria-label="夥伴名字"]');
+      ${NAMEINPUT_JS}
       if (!nameInput) return fail('第 3 頁找不到名字欄（被舊的選擇擋住？）：' + txt(dlg().querySelector('.partner-err')));
       nameInput.value = '小格'; nameInput.dispatchEvent(new Event('input', { bubbles: true })); await sleep(120);
       globalThis.__smokeOverride = { relay_launch: { id: 'L1' }, relay_launchers: { ...NOFLAG, launches: [{ id: 'L1', status: 'ok' }] } };

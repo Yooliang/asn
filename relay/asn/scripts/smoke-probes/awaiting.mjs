@@ -1,14 +1,13 @@
 // 冒煙探測「視窗開著、還沒進到對話的夥伴」顯示檢查（probe.awaiting，#1635）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 名單上是「僅顯示」條目（kind＝process、receivable＝false、說明是固定句）：新版畫面要顯示夥伴名與「等你按確認」，
 // 不能顯示成可寄信的線上，也不能出現條目的內部名字；一般視窗照舊。
-import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
+import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS, buddyRowOfJs } from '../smoke-probe-js.mjs'
 
 export const awaitingProbeSource = mode => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_STRICT_JS}
-  const sel = ${JSON.stringify(mode)} === 'phone' ? '.m-buddy' : '.buddy:not(.term-buddy)';
-  const rowOf = name => [...document.querySelectorAll(sel)].find(b => vis(b) && (b.querySelector('.b-nick')?.textContent ?? '').trim() === name);
+  ${buddyRowOfJs(mode)}
   let row = null;
   for (let i = 0; i < 80 && !row; i++) { row = rowOf('小乙'); if (!row) await sleep(100) }
   if (!row) return { ok: false, why: '名單上找不到「小乙」（等確認的夥伴要用夥伴名顯示）' };

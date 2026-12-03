@@ -1,5 +1,5 @@
 // 冒煙探測「群組點成員跳一對一檢查」（probe.gjump）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { AT_JS, CHATPANE_FN_JS, OK_CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 // mode＝desk／phone；list＝也測「N 人離線」名單（只有現代外觀有那顆鈕）；shotOnly＝只截圖不點（逐像素比對用）
 export const gjumpProbeSource = ({ gjump }) => `(async () => {
@@ -10,7 +10,7 @@ export const gjumpProbeSource = ({ gjump }) => `(async () => {
   const vis = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   ${AT_JS}
   const real = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); globalThis.__smokeInput(JSON.stringify({ click: at(el) })); await sleep(500) };
-  const pane = () => [...document.querySelectorAll('.chatpane')].find(vis) || null;
+  ${CHATPANE_FN_JS}
   const isGroup = () => { const p = pane(); return !!p && [...p.querySelectorAll('.m-body')].some(b => b.textContent.includes('審稿這邊看完了')) };
   const isFriend = () => { const p = pane(); return !!p && !isGroup() && (phone ? (document.querySelector('.m-chathead')?.textContent || '').includes('審稿') : (p.querySelector('.to-line')?.textContent || '').includes('審稿')) };
   const spk = (cls, name) => [...(pane()?.querySelectorAll(cls) || [])].find(e => vis(e) && (cls === '.m-av-spk' ? e.closest('.msg')?.textContent.includes(name) : e.textContent.trim() === name));

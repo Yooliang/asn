@@ -2,7 +2,9 @@
 import { mtermBarProbeSource, mtermSwipeProbeSource } from '../smoke-term-swipe.mjs'
 import { mtermviewFollowProbeSource } from '../smoke-term-follow.mjs'
 import { mtermviewCursorProbeSource } from '../smoke-term-cursor.mjs'
-import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { HINT_BOX_JS, M_COMPOSER_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS, bigFontJs } from '../smoke-probe-js.mjs'
+
+const CALLS_JS = `const calls = (globalThis.__smokeCalls || []).map(c => c[0]);`
 
 // 看終端時輸入框要在：可見、可聚焦、在畫面內；終端區的底不超過輸入框的頂（不重疊）；不橫向溢出；切回對話也正常
 export const mtermComposerProbeSource = ({ kb }) => `(async () => {
@@ -17,7 +19,7 @@ export const mtermComposerProbeSource = ({ kb }) => `(async () => {
   for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
   if (!rows.includes('測試通過')) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
   await sleep(300);
-  const ta = document.querySelector('.m-chat .composer textarea');
+  ${M_COMPOSER_JS}
   const form = document.querySelector('.m-chat .composer');
   if (!vis(ta) || !vis(form)) return { ok: false, why: '看終端時輸入框被藏起來了' };
   if (${kb ? 'true' : 'false'}) { ta.focus(); await sleep(300) }
@@ -77,12 +79,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   let sw = null;
   for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
   if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };
-  if (${big ? 'true' : 'false'}) {
-    const els = [...document.querySelectorAll('#app *')];
-    const sizes = els.map(e => parseFloat(getComputedStyle(e).fontSize) || 0);
-    els.forEach((e, i) => { if (sizes[i]) e.style.fontSize = (sizes[i] * 1.3) + 'px' });
-    await sleep(300);
-  }
+  ${bigFontJs(big)}
   // 擁有者 11-10：合成一顆、放在這排最後面、不做選中樣式；字寫「按了會去哪裡」（看對話時「終端」、看終端時「對話」）
   if (document.querySelectorAll('.m-term-switch').length !== 1 || sw.tagName !== 'BUTTON') return { ok: false, why: '對話／終端切換應該只有一顆按鈕' };
   const btns = [sw];
@@ -133,7 +130,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   if (document.querySelector('.m-chat .term-remote .term-remote-bar')) return { ok: false, why: '終端上方不該再有提示條（已移到最下面的狀態列）' };
   if (document.querySelector('.m-chat .typing.typing-info')) return { ok: false, why: '只看畫面時不該有藍色狀態列（#1865）' };
   if (document.querySelector('.m-chat').textContent.includes('只能看')) return { ok: false, why: '畫面上還有「只能看」（#1865）' };
-  const hintBox = document.querySelector('.m-chat .composer textarea');
+  ${HINT_BOX_JS}
   if (!hintBox || !hintBox.placeholder.includes('送出即打字')) return { ok: false, why: '輸入框提示字沒寫看的是哪台哪位、送出即連過去打字：' + (hintBox ? hintBox.placeholder : '找不到輸入框') };
   if (!vis(document.querySelector('.m-chat .composer'))) return { ok: false, why: '看終端時輸入框應該還在（擁有者 11-10）' };
   if (!inView()) return { ok: false, why: '看終端時切換圖示跑出畫面' };
@@ -142,7 +139,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   await sleep(500);
   if (!vis(conv())) return { ok: false, why: '切回「訊息」後訊息列表沒回來' };
   if (document.querySelector('.term-view-screen')) return { ok: false, why: '切回「訊息」後終端畫面還在' };
-  const calls = (globalThis.__smokeCalls || []).map(c => c[0]);
+  ${CALLS_JS}
   if (!calls.includes('term_view_remote_start')) return { ok: false, why: '沒呼叫 term_view_remote_start' };
   if ((globalThis.__smokeConfirms || []).length < 1) return { ok: false, why: '發起前沒有先跳本人確認' };
   if (!calls.includes('term_view_remote_stop')) return { ok: false, why: '切回訊息沒呼叫 term_view_remote_stop' };
@@ -174,7 +171,7 @@ export const mtermviewGateProbeSource = gate => `(async () => {
     return { ok: true, why: '' };
   }
   await sleep(800);
-  const calls = (globalThis.__smokeCalls || []).map(c => c[0]);
+  ${CALLS_JS}
   if (calls.includes('term_view_remote_start')) return { ok: false, why: '確認沒過，卻呼叫了 term_view_remote_start' };
   const conv = document.querySelector('.m-chat .conv');
   const area = document.querySelector('.term-remote');

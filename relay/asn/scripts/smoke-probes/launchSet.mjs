@@ -10,7 +10,7 @@
 // 7. 工具狀態（#1548 ④）：每家一列「版本／最新版狀態／登入狀態」——已是最新版、有新版、暫時查不到；已登入、沒登入、登入狀態查不到各一個；
 //    status=fail 情境（後端查不到）全部寫「暫時查不到」、不出現「過期」；按「重新檢查」會用略過快取（force:true）再查一次
 // 5. 四區標題與順序（已安裝的工具／外掛與互通／安全限制／進階）、CLI 清單每列名稱與版本分欄（量得到不重疊）
-import { AT_JS, CALLS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 export const LAUNCH_SET_TOOLS = {
   checked_at: '0',
@@ -64,7 +64,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   ${pollJs('waitFor', 60)}
   const sets = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'launch_prefs_set');
   const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;   // err 情境：存檔被拒絕的次數
-  const box = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(vis));
+  ${LAUNCH_SET_BOX_JS}
   if (!box) return { ok: false, why: '找不到啟動設定頁' };
   // 0. 分區：四個標題照順序出現
   const heads = [...box.querySelectorAll('.sec-h, .set-adv > summary')].filter(vis).map(e => e.textContent.trim());

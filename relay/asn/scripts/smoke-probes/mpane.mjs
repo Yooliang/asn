@@ -1,6 +1,8 @@
 // 冒煙探測「整合模式窄視窗檢查」（probe.mpane）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { CHAT_PANE_MIN_W, SIDE_OPEN_W } from '../../ui/lib/merge.mjs'
-import { OK_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { NO_SCROLL_JS, OK_END_JS, Q_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+
+const BOTH_JS = `const both = shown(list) && shown(chat);`
 
 export const MPANE_CHAT_MIN = CHAT_PANE_MIN_W   // 跟斷點用同一個常數（200）
 
@@ -10,9 +12,9 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
   const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};
   const list = document.querySelector('.shell > .list-pane'), chat = document.querySelector('.shell > .chat-area');
   if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
-  const noScroll = () => document.documentElement.scrollWidth <= W + 1 && document.body.scrollWidth <= W + 1;
+  ${NO_SCROLL_JS}
   if (!noScroll()) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + document.documentElement.scrollWidth };
-  const both = shown(list) && shown(chat);
+  ${BOTH_JS}
   if (wantSingle && both) return { ok: false, why: '寬 ' + W + ' 應該一次只顯示一個窗格，但名單 ' + Math.round(list.getBoundingClientRect().width) + 'px、右邊 ' + Math.round(chat.getBoundingClientRect().width) + 'px 同時顯示' };
   if (!wantSingle && !both) return { ok: false, why: '寬 ' + W + ' 應該左右並排，但只顯示一個窗格' };
   if (!shown(chat)) return { ok: false, why: '開著設定時右窗格沒顯示' };
@@ -49,7 +51,7 @@ export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
   ${SHOWN_JS}
   const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};
   const R = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), w: Math.round(r.width), r: Math.round(r.right) } };
-  const q = s => document.querySelector(s);
+  ${Q_JS}
   let box = null;
   for (let i = 0; i < 40 && !(box = q('.chat-area .compose-main textarea')); i++) await sleep(100);
   await sleep(300);
@@ -58,7 +60,7 @@ export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
   if (${JSON.stringify(process.env.ASN_MEASURE || '')}) return { ok: false, why: 'MEASURE ' + JSON.stringify(m) };
   if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
   if (!box) return { ok: false, why: '右邊沒有輸入框：' + JSON.stringify(m) };
-  const both = shown(list) && shown(chat);
+  ${BOTH_JS}
   if (wantSingle && both) return { ok: false, why: '寬 ' + W + ' 應該一次只顯示一個窗格：' + JSON.stringify(m) };
   if (!wantSingle && !both) return { ok: false, why: '寬 ' + W + ' 應該左右並排：' + JSON.stringify(m) };
   if (document.documentElement.scrollWidth > W + 1 || document.body.scrollWidth > W + 1) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + JSON.stringify(m) };

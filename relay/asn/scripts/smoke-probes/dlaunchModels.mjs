@@ -6,7 +6,9 @@
 // 不截圖的情境：pending 自動再問後變 ready（transition）、連問都 pending 時約 15 秒後當成讀不到、按重新讀取帶 force（giveup）。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, MODEL_CARDS_JS, MODEL_HINT_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+
+const FIRST_JS = `const first = calls('agent_models')[0]?.[1];`
 
 const here = rel => fileURLToPath(new URL(rel, import.meta.url))
 const agyText = fs.readFileSync(here('../../src-tauri/tests/fixtures/agy-models/sample.txt'), 'utf8')
@@ -43,21 +45,15 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
   ${pollMsJs('waitFor', 60)}
   ${TXT_JS}
   ${CALLS_JS}
-  const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);
-  const cards = () => [...dlg().querySelectorAll('.pmodel')];
+  ${PARTNER_DLG_JS}
+  ${MODEL_CARDS_JS}
   const pick = () => { const s = [...dlg().querySelectorAll('.partner-model-pick select')].find(vis); return s || null };
-  const hint = () => [...dlg().querySelectorAll('.partner-hint[aria-label="型號清單狀況"]')].find(vis) || null;
+  ${MODEL_HINT_JS}
   const retry = () => { const h = hint(); return h ? [...h.querySelectorAll('button')].find(b => txt(b) === '重新讀取' && vis(b)) || null : null };
-  const opts = () => (pick() ? [...pick().options].map(o => o.textContent.trim()) : []);
+  ${MODEL_OPTS_JS}
   ${FAIL_JS}
   try {
-    const top = document.querySelector('.ttab-partners');
-    if (!top) return fail('找不到上方的分頁鈕');
-    await real({ click: at(top) }, 400);
-    const row = await waitFor(() => [...document.querySelectorAll('.ng-card .ng-row[data-vendor="claude"] button')].find(vis), 80);
-    if (!row) return fail('看不到新手引導卡的 Claude 那一列');
-    await real({ click: at(row) }, 600);
-    if (!(await waitFor(dlg, 40))) return fail('按「開一個視窗」之後沒有開出開新夥伴對話框');
+    ${openLaunchDialogJs()}
     const stepNow = txt([...dlg().querySelectorAll('.partner-steps li')].find(l => l.className.includes('on')));
     if (!stepNow.startsWith('2.')) return fail('對話框應該直接在第 2 步：' + stepNow);
     if (want.card) {
@@ -94,7 +90,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
         const o = opts();
         if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);
         if (o.length !== 1 + E.count) return fail('Codex 清單筆數不對：' + (o.length - 1) + '（應為 ' + E.count + '）');
-        const first = calls('agent_models')[0]?.[1];
+        ${FIRST_JS}
         if (!first || first.vendor !== 'codex') return fail('應向本機讀 Codex 的清單：' + JSON.stringify(first));
         const note = [...dlg().querySelectorAll('[aria-label="型號清單說明"]')].find(vis);
         if (!note || txt(note) !== '清單來自這台的 Codex，預設用的型號可能不在裡面') return fail('Codex 清單下方要有說明：' + txt(note));
@@ -117,7 +113,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
         if (o[0] !== '不指定（照預設）') return fail('第一項應是「不指定（照預設）」：' + o[0]);
         if (o.length !== 1 + E.count) return fail('清單筆數不對：' + (o.length - 1) + '（應為 ' + E.count + '）');
         if (!o.some(x => x.includes(E.sample))) return fail('清單裡沒有 ' + E.sample);
-        const first = calls('agent_models')[0]?.[1];
+        ${FIRST_JS}
         if (!first || first.vendor !== 'gemini' || first.force !== false) return fail('第一次讀取的參數不對：' + JSON.stringify(first));
         if (want.kase === 'ready' && hint()) return fail('ready 不該有說明：' + txt(hint()));
         if (want.kase === 'stale') {

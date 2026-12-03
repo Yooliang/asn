@@ -1,5 +1,5 @@
 // 冒煙探測「手機設備清單每列直接有詳情」（probe.devSel）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, DV_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, realJs } from '../smoke-probe-js.mjs'
 
 // 手機設備頁（#1860）：每列右邊直接一顆「詳情」，不用先點一列展開；沒有上移／下移鈕。全部用真觸控：
 // 手指滑過列只是捲動、不會進詳情；點「詳情」進那台的頁面、返回回到清單；拖拉把手不會進詳情
@@ -12,7 +12,7 @@ export const devSelProbeSource = () => `(async () => {
   const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(150); await real({ hold: [...at(el), 60] }) };
   ${deviceBtnJs({ vis: true })}
   await real({ click: at(btn) });
-  const rows = () => [...document.querySelectorAll('.m-dv-row')].filter(vis);
+  ${DV_ROWS_JS}
   for (let i = 0; i < 60 && rows().length < 3; i++) await sleep(100);
   if (rows().length < 3) return { ok: false, why: '設備列少於 3 列' };
   const row = name => rows().find(r => (r.querySelector('.m-dv-rn b')?.textContent ?? '').trim() === name);

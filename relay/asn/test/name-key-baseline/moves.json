@@ -1074,6 +1074,18 @@
    "to": "relay/asn/scripts/smoke-probe-js.mjs",
    "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/awaiting.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內依名單上的名字找列的小函式（比對的是畫面上的字，不是認人）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/elevated.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內依名單上的名字找列的小函式（比對的是畫面上的字，不是認人）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
   }
  ]
 }

@@ -3,18 +3,18 @@
 // 進行中沒有任何擋畫面的框、也沒有只有一顆「先關掉」的按鈕；成功顯示結果；失敗用白話說明，不放按鈕（#1907，留著直到下一個操作蓋掉）。
 // 後台假資料：partner_op 回一個 id；partner_ops 依情境一直 pending（進行中）、回 ok（成功）、回 failed（失敗）。
 import { opPartnerTables } from '../smoke-op-tables.mjs'
-import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
+import { FIND_BY_TEXT_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
 export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   try {
   ${SLEEP_JS}
   const phone = ${JSON.stringify(mode)} === 'phone', want = ${JSON.stringify(want)};
   ${VIS_STRICT_JS}
-  const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };
+  ${FIND_BY_TEXT_JS}
   const blocker = () => phone ? document.querySelector('.m-ops, .gs-back') : document.querySelector('.dlg-back');
   const boxSel = '.chatpane .typing.typing-op';   // #2177：進度就是對話最下面那條狀態列（取代「上次接收訊息」），電腦與手機同一條
   // 一、打開「管理」→「關閉視窗」→ 確認
-  const opener = await find(phone ? '.m-head-more, .m-plate' : '.actionbar .abtn[aria-label="管理"], .mbtn[data-slot="more"]');
+  ${OPENER_JS}
   if (!opener) return { ok: false, why: '找不到管理夥伴的入口' };
   opener.click();
   const label = want === 'agents' ? '換班接手' : '關閉視窗';   // #1908：換班接手等子代理時的進度行

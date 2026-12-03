@@ -1,12 +1,12 @@
 // 冒煙探測「手機不能切到本機檢查」（probe.mnoself）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
+import { DV_ROWS_JS, M_BACK_BTN_JS, OK_END_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
 
 export const mnoselfProbeSource = () => `(async () => {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
   ${deviceBtnJs()}
   btn.click(); await sleep(500);
-  const rows = () => [...document.querySelectorAll('.m-dv-row')].filter(vis);
+  ${DV_ROWS_JS}
   const n = rows().length;
   if (n < 3) return { ok: false, why: '設備列少於 3 列：' + n };
   let sawSelf = false;
@@ -18,7 +18,7 @@ export const mnoselfProbeSource = () => `(async () => {
       sawSelf = true;
       if ([...document.querySelectorAll('.m-dv-sw')].some(vis)) return { ok: false, why: '「這支手機」的細部頁出現切換鈕' };
     }
-    const back = [...document.querySelectorAll('.m-icon-btn[aria-label="返回"]')].find(vis);
+    ${M_BACK_BTN_JS}
     if (back) { back.click(); await sleep(400) }
   }
   if (!sawSelf) return { ok: false, why: '設備列表沒有「這支手機」' };

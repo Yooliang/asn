@@ -4,7 +4,7 @@
 // 第 3 頁（step 3）：名字、工作資料夾、第一句話，加上只有本機視窗廠牌才有的「顯示方式」（Gemini 沒有）；沒有摘要列、沒有 pi 的模型；按鈕寫「開始」；截圖拍得到顯示方式
 // 送出（step 'submit'）：按「開始」＝呼叫 partner_launch_local，profile 是 claude，沒有「運行」欄位
 // 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那列的「開一個視窗」＝對話框直接在第 2 頁
-import { AT_JS, CALLS_JS, CATCH_END_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, CATCH_END_JS, MODEL_CARDS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_JS, VIS_JS, openLaunchDialogJs, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const TOOL = (id, found) => ({ id, label: id, binary_found: found, install_available: false, login_available: found, install_blurb: '', login_blurb: '', version: '' })
 const DETECT = { checked_at: '0', tools: ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => TOOL(id, ['claude', 'codex', 'agy'].includes(id))) }
@@ -21,20 +21,14 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
   ${pollJs('waitFor', 60)}
   ${TXT_JS}
   ${CALLS_JS}
-  const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);
+  ${PARTNER_DLG_JS}
   const stepNow = () => { const s = [...(dlg()?.querySelectorAll('.partner-steps li') ?? [])].find(l => l.className.includes('on')); return txt(s) };
   try {
-    const top = document.querySelector('.ttab-partners');
-    if (!top) return { ok: false, why: '找不到上方的分頁鈕' };
-    await real({ click: at(top) }, 400);
-    const row = await waitFor(() => [...document.querySelectorAll('.ng-card .ng-row[data-vendor="claude"] button')].find(vis), 80);
-    if (!row) return { ok: false, why: '看不到新手引導卡的 Claude 那一列' };
-    await real({ click: at(row) }, 600);
-    if (!(await waitFor(dlg, 40))) return { ok: false, why: '按「開一個視窗」之後沒有開出開新夥伴對話框' };
+    ${openLaunchDialogJs({ useFail: false })}
     // ---- 第 2 頁 ----
     if (!stepNow().startsWith('2.')) return { ok: false, why: '對話框應該直接在第 2 步：' + stepNow() };
     await sleep(300);
-    const cards = () => [...dlg().querySelectorAll('.pmodel')];
+    ${MODEL_CARDS_JS}
     if (want.step === 2) {
     const steps = [...dlg().querySelectorAll('.partner-steps li')].map(txt).join('|');
     if (steps !== '1. 設備|2. 廠牌|3. 設定') return { ok: false, why: '步驟列不對：' + steps };

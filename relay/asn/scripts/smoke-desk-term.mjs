@@ -6,7 +6,17 @@ import { TERM_GRACE_MS } from '../ui/lib/term-grace.mjs'
 import { PASTE_TEXT } from '../ui/lib/term-view.mjs'
 import { SEND_LABEL, SEND_LABEL_TERM } from '../ui/lib/compose.mjs'
 import { TERM_BTN_MSG, TERM_BTN_TERM } from '../ui/lib/term-entry.mjs'
-import { AT_JS, OK_END_JS, SLEEP_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
+import { AT_JS, COMPOSE_SUBMIT_JS, CTABS_JS, OK_END_JS, SLEEP_JS, TERM_ENTRY_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
+
+const TA_JS = `const ta = document.querySelector('.chatpane .compose-row textarea');`
+const AGAIN_JS = `const again = vis('.chatpane .typing button').find(b => b.textContent.trim() === '重新看');`
+const CORE_JS = `const core = globalThis.__TAURI__.core, orig = core.invoke;`
+const GONOW_JS = `const goNow = () => (vis('.chatpane .compose-row button[type=submit]')[0] || {}).textContent || '';`
+const NOTE_JS = `const note = await wait(() => document.querySelector('.term-wait-note'));`
+const ROWSOF_JS = `const rowsOf = () => (vis('.term-view-screen .xterm-rows')[0] || {}).textContent || '';`
+const ROWSOF2_JS = `const rowsOf = () => document.querySelector('.term-view-screen .xterm-rows')?.textContent || '';`
+const SC_JS = `const sc = vis('.term-view-screen .xterm-screen')[0];`
+const SENT_JS = `const sent = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'term_view_remote_input').map(c => (c[1] || {}).data);`
 export const DTERM_PROBES = {
   watch: { dterm: { kind: 'watch' } },
   typing: { dterm: { kind: 'typing' } },
@@ -34,7 +44,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     const tools = () => [...row().querySelectorAll('.mc-plus, .lc-more, .lc-photo, .lc-emo, .toolbar .tool:not(.mic):not(.dict)')].filter(vis);
     const mic = () => [...row().querySelectorAll('.mc-mic, .mc-dict, .toolbar .tool.mic, .toolbar .tool.dict')].filter(vis);
     const send = () => row().querySelector('form button[type=submit]');
-    const rowsOf = () => document.querySelector('.term-view-screen .xterm-rows')?.textContent || '';
+    ${ROWSOF2_JS}
     const names = list => list.map(e => (e.getAttribute('aria-label') || e.className)).join('、');
     // 看得到的那顆切換鈕：一般外觀在下方按鈕列，現代外觀按鈕列整排藏起來、換成標頭的圖示鈕，所以只挑看得到的
     const barBtn = label => [...document.querySelectorAll('.chatpane button')].find(b => vis(b) && [b.getAttribute('aria-label'), b.title, b.textContent].some(s => (s || '').trim() === label));
@@ -68,12 +78,12 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     return { ok: true, why: '' };
   }
   entry.click();
-  const rowsOf = () => document.querySelector('.term-view-screen .xterm-rows')?.textContent || '';
+  ${ROWSOF2_JS}
   if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };
   // multi：輸入框送多行 → 先問一次；按「取消」不送，字放回輸入框；再送一次按「送出」才送（整段＋Enter）。兩顆鈕的字取自 PASTE_TEXT（本機和看別台同字，#1378）
   // refused：輸入框送出 → 等連上那台時保留原本的畫面、上面疊「正在連到那台電腦」（#1647）→ 那台沒允許 → 自動回到只能看、寫明原因、字放回輸入框，沒有送進任何字
   if (kind === 'refused') {
-    const core = globalThis.__TAURI__.core, orig = core.invoke;
+    ${CORE_JS}
     core.invoke = async (cmd, args) => {
       if (cmd === 'term_view_remote_start' && args && args.scope === 'input') {
         (globalThis.__smokeCalls ||= []).push([cmd, args]);
@@ -82,14 +92,14 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
       }
       return orig(cmd, args);
     };
-    const ta = document.querySelector('.chatpane .compose-row textarea');
-    const go = ta && ta.closest('form').querySelector('button[type=submit]');
+    ${TA_JS}
+    ${COMPOSE_SUBMIT_JS}
     if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
     if (!ta.placeholder.includes('送出即打字') || ta.placeholder.includes('只能看')) return { ok: false, why: '輸入框的提示沒寫「送出即連過去打字」，或還寫著「只能看」：' + ta.placeholder };
     ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
     await sleep(50);
     go.click();
-    const note = await wait(() => document.querySelector('.term-wait-note'));
+    ${NOTE_JS}
     if (!note || !note.textContent.includes('正在連到那台電腦')) return { ok: false, why: '送出後沒有疊「正在連到那台電腦」' };
     if (document.querySelector('.term-wait-snap')) return { ok: false, why: '等待時還在用純文字墊圖（.term-wait-snap），顏色會不見' };
     const xr = document.querySelector('.term-remote-input .term-view-screen .xterm-rows');
@@ -106,18 +116,18 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   // waitcolor（#1762）：送出後等那台連上的這段，保留原本 xterm 的彩色畫面、上面只疊一條「正在連到那台電腦」；不再有純文字的 .term-wait-snap。
   // 發起一直不回（卡在連線中），探測在等待中就收尾，讓截圖拍到等待畫面
   if (kind === 'waitcolor') {
-    const core = globalThis.__TAURI__.core, orig = core.invoke;
+    ${CORE_JS}
     core.invoke = async (cmd, args) => {
       if (cmd === 'term_view_remote_start' && args && args.scope === 'input') return await new Promise(() => {});
       return orig(cmd, args);
     };
-    const ta = document.querySelector('.chatpane .compose-row textarea');
-    const go = ta && ta.closest('form').querySelector('button[type=submit]');
+    ${TA_JS}
+    ${COMPOSE_SUBMIT_JS}
     if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
     ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
     await sleep(50);
     go.click();
-    const note = await wait(() => document.querySelector('.term-wait-note'));
+    ${NOTE_JS}
     if (!note || !note.textContent.includes('正在連到那台電腦')) return { ok: false, why: '送出後沒有疊「正在連到那台電腦」' };
     if (document.querySelector('.term-wait-snap')) return { ok: false, why: '等待時還在用純文字墊圖（.term-wait-snap），顏色會不見' };
     const rows = await wait(() => { const x = document.querySelector('.term-remote-input .term-view-screen .xterm-rows'); return x && x.textContent.includes('測試通過') ? x : null });
@@ -128,11 +138,11 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     return { ok: true, why: '' };
   }
   if (kind === 'multi') {
-    const ta = document.querySelector('.chatpane .compose-row textarea');
-    const go = ta && ta.closest('form').querySelector('button[type=submit]');
+    ${TA_JS}
+    ${COMPOSE_SUBMIT_JS}
     if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
     const two = 'echo a' + String.fromCharCode(10) + 'echo b';
-    const sent = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'term_view_remote_input').map(c => (c[1] || {}).data);
+    ${SENT_JS}
     const askBtn = t => [...document.querySelectorAll('.term-remote-input .term-view-ask button')].find(b => b.textContent.trim() === t);
     ta.value = two; ta.dispatchEvent(new Event('input'));
     await sleep(50);
@@ -156,14 +166,14 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     return { ok: true, why: '' };
   }
   if (kind === 'typing') {
-    const ta = document.querySelector('.chatpane .compose-row textarea');
-    const go = ta && ta.closest('form').querySelector('button[type=submit]');
+    ${TA_JS}
+    ${COMPOSE_SUBMIT_JS}
     if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
     ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
     await sleep(50);
     go.click();
     if (!(await wait(() => document.querySelector('.typing')?.textContent.includes('打字：')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
-    const sent = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'term_view_remote_input').map(c => (c[1] || {}).data);
+    ${SENT_JS}
     if (!(await wait(() => sent().length >= 2))) return { ok: false, why: '輸入框的字沒有送進終端：' + JSON.stringify(sent()) };
     if (sent()[0] !== 'ls' || sent()[1] !== String.fromCharCode(13)) return { ok: false, why: '送進終端的不是「整句＋Enter」：' + JSON.stringify(sent()) };
     if (ta.value !== '') return { ok: false, why: '送出後輸入框沒有清空：' + ta.value };
@@ -239,10 +249,10 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   if (kind === 'expired') { const real = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...a) => real(fn, ms === ${TERM_GRACE_MS} ? 400 : ms, ...a) }
   const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name).length;
   ${VIS_SEL_JS}
-  const rowsOf = () => (vis('.term-view-screen .xterm-rows')[0] || {}).textContent || '';
+  ${ROWSOF_JS}
   const barOf = () => (vis('.chatpane .typing')[0] || {}).textContent || '';
-  const tabs = () => [...document.querySelectorAll('.ctab')];
-  const entry = await wait(() => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
+  ${CTABS_JS}
+  ${TERM_ENTRY_JS}
   if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
   entry.click();
   if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };
@@ -265,10 +275,10 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   tabs()[0].click();
   if (kind === 'typeaway') {
     if (!(await wait(() => barOf().includes('已結束打字')))) return { ok: false, why: '切回來狀態列沒有「已結束打字」：' + barOf().slice(0, 60) };
-    const again = vis('.chatpane .typing button').find(b => b.textContent.trim() === '重新看');
+    ${AGAIN_JS}
     if (!again) return { ok: false, why: '狀態列沒有「重新看」按鈕' };
     if (vis('.term-view-lost button').some(b => b.textContent.trim() === '再看一次')) return { ok: false, why: '終端區還有「再看一次」，和狀態列的「重新看」重複' };
-    const goNow = () => (vis('.chatpane .compose-row button[type=submit]')[0] || {}).textContent || '';
+    ${GONOW_JS}
     if (goNow().trim() !== '傳送') return { ok: false, why: '已結束、還沒按「重新看」時輸入框要退回「傳送」：' + goNow() };
     if ((vis('.chatpane .compose-row textarea')[0] || {}).placeholder?.includes('會直接打進')) return { ok: false, why: '已結束時提示字還是打進終端' };
     await sleep(800);
@@ -280,17 +290,17 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   }
   if (kind === 'expired') {
     if (!(await wait(() => barOf().includes('已結束觀看（離開超過 5 分鐘）')))) return { ok: false, why: '切回來狀態列沒有「已結束觀看（離開超過 5 分鐘）」：' + barOf().slice(0, 60) };
-    const again = vis('.chatpane .typing button').find(b => b.textContent.trim() === '重新看');
+    ${AGAIN_JS}
     if (!again) return { ok: false, why: '狀態列沒有「重新看」按鈕' };
     if (vis('.term-view-lost button').some(b => b.textContent.trim() === '再看一次')) return { ok: false, why: '終端區還有「再看一次」，和狀態列的「重新看」重複' };
-    const goNow = () => (vis('.chatpane .compose-row button[type=submit]')[0] || {}).textContent || '';
+    ${GONOW_JS}
     if (goNow().trim() !== '傳送') return { ok: false, why: '已結束、還沒按「重新看」時輸入框要退回「傳送」：' + goNow() };
     if ((vis('.chatpane .compose-row textarea')[0] || {}).placeholder?.includes('會直接打進')) return { ok: false, why: '已結束時提示字還是打進終端' };
     again.click();
     if (!(await wait(() => calls('term_view_remote_start') === starts + 1))) return { ok: false, why: '按「重新看」沒有重新發起' };
   }
   if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '切回來後終端不見了或沒有內容：' + rowsOf().slice(0, 40) };
-  const sc = vis('.term-view-screen .xterm-screen')[0];
+  ${SC_JS}
   if (!sc || sc.clientWidth < 50) return { ok: false, why: '切回來後終端畫面寬度是 0（沒有重新排版）' };
   if (barOf().includes('只能看')) return { ok: false, why: '切回來後狀態列還寫著「只能看」：' + barOf().slice(0, 60) };
   if (kind === 'switchback' && calls('term_view_remote_start') !== starts) return { ok: false, why: '切回來又重新請求了一次（start 次數 ' + starts + ' → ' + calls('term_view_remote_start') + '）' };
@@ -310,9 +320,9 @@ export const ltermPauseProbeSource = () => `(async () => {
   const sent = () => (globalThis.__smokeTv || {}).sent || 0;
   const sets = paused => (globalThis.__smokeCalls || []).filter(c => c[0] === 'term_view_set' && c[1] && c[1].paused === paused).length;
   ${VIS_SEL_JS}
-  const rowsOf = () => (vis('.term-view-screen .xterm-rows')[0] || {}).textContent || '';
-  const tabs = () => [...document.querySelectorAll('.ctab')];
-  const entry = await wait(() => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
+  ${ROWSOF_JS}
+  ${CTABS_JS}
+  ${TERM_ENTRY_JS}
   if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
   entry.click();
   if (!(await wait(() => rowsOf().includes('測試通過') && sent() >= 3))) return { ok: false, why: '本機終端畫面沒有出現假畫面的字，或沒有持續收到畫面：' + rowsOf().slice(0, 40) + ' / 已推 ' + sent() };
@@ -332,6 +342,6 @@ export const ltermPauseProbeSource = () => `(async () => {
   await sleep(1000);
   if (sent() < resumed + 3) return { ok: false, why: '切回來之後沒有恢復持續推畫面：' + resumed + ' → ' + sent() };
   if (!rowsOf().includes('測試通過')) return { ok: false, why: '切回來後終端沒有內容：' + rowsOf().slice(0, 40) };
-  const sc = vis('.term-view-screen .xterm-screen')[0];
+  ${SC_JS}
   if (!sc || sc.clientWidth < 50) return { ok: false, why: '切回來後終端畫面寬度是 0' };
   ${OK_END_JS}`

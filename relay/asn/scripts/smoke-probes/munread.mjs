@@ -1,10 +1,9 @@
 // 冒煙探測「手機夥伴頁未讀檢查」（probe.munread）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { OK_END_JS, SLEEP_JS, fourTabsJs } from '../smoke-probe-js.mjs'
 
 export const munreadProbeSource = () => `(async () => {
   ${SLEEP_JS}
-  let tabs = [];
-  for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }
+  ${fourTabsJs({ check: false })}
   const tab = l => tabs.find(b => b.querySelector('span')?.textContent.trim() === l);
   const grp = () => document.querySelector('section.m-pg[aria-label="夥伴"] .m-unread');
   const rows = () => [...(grp()?.querySelectorAll('li .m-buddy') || [])].map(b => [b.querySelector('.b-nick')?.textContent.trim(), b.querySelector('.unread')?.textContent.trim()]);

@@ -1,5 +1,5 @@
 // 冒煙探測「手機舊收發室列併進通知檢查」（probe.mnoticeLegacy）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { M_NOTICE_PANE_JS, OK_END_JS, SLEEP_JS, TAB_BY_LABEL_JS, VIS_OFFSET_JS, fourTabsJs } from '../smoke-probe-js.mjs'
 
 // 手機舊「○○收發室」聯絡人列不再出現在夥伴頁／對話頁、改集中在「通知」分頁（#895 驗收，重現 11-06 截圖）：
 // 「30家用」節點底下本機存檔裡留著五個舊系統寄件人（沒 kind、各有信），後台另來一封新式通知（kind）與一封舊名無 kind 的信，外加兩位正常夥伴。
@@ -19,10 +19,8 @@ export const mnoticeLegacyProbeSource = ({ view }) => `(async () => {
   const SENDERS = ${JSON.stringify(LEGACY_SENDERS.map(s => s.agent))};
   const MARKS = ${JSON.stringify([...LEGACY_SENDERS.map(s => s.text.slice(0, 8)), '設備金鑰剛換過', '舊寄件名、沒有類別'])};
   const legacyName = t => { const s = String(t || '').trim(); return s.endsWith('收發室') || s === 'ASN 通知' };
-  let tabs = [];
-  for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }
-  if (tabs.length !== 4) return { ok: false, why: '頁籤應該固定四個，實際 ' + tabs.length };
-  const tab = l => tabs.find(b => b.querySelector('span')?.textContent.trim() === l);   // 用字找分頁，不靠位置（#1429 改過順序）
+  ${fourTabsJs()}
+  ${TAB_BY_LABEL_JS}
   const pg = label => document.querySelector('section.m-pg[aria-label="' + label + '"]');
   const nicks = () => [...pg('夥伴').querySelectorAll('.m-buddy .b-nick')].map(e => e.textContent.trim());
   for (let i = 0; i < 80 && !(nicks().includes('小工') && nicks().includes('alpha')); i++) await sleep(100);
@@ -50,7 +48,7 @@ export const mnoticeLegacyProbeSource = ({ view }) => `(async () => {
   tab('通知').click();
   await sleep(900);
   if (!tab('通知').classList.contains('on')) return { ok: false, why: '點通知那一格後沒有選中通知' };
-  const pane = document.querySelector('.m-notice');
+  ${M_NOTICE_PANE_JS}
   if (!pane || !vis(pane)) return { ok: false, why: '看不到通知分頁的內容' };
   const text = pane.textContent;
   for (const w of MARKS) if (!text.includes(w)) return { ok: false, why: '通知裡找不到「' + w + '」' };

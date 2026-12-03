@@ -1,5 +1,5 @@
 // 冒煙探測「電腦版四個大分頁檢查」（probe.dtabs）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { CHAT_LIST_EL_JS, OK_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const dtabsProbeSource = () => `(async () => {
   ${SLEEP_JS}
@@ -18,7 +18,7 @@ export const dtabsProbeSource = () => `(async () => {
   if (!devKey) return { ok: false, why: '夥伴分頁沒有選中的設備頁籤' };
   byLabel('對話').click(); await sleep(300);
   if (document.querySelector('.rail')) return { ok: false, why: '對話分頁不該有左邊的設備頁籤' };
-  const chats = document.querySelector('.chat-list');
+  ${CHAT_LIST_EL_JS}
   if (!shown(chats)) return { ok: false, why: '對話分頁沒有顯示對話清單' };
   // 建立／加入群組只留在「＋」選單裡（#1531）：搜尋框下面不再有重複的兩顆鈕
   if (chats.querySelector('.gl-actions') || [...chats.querySelectorAll('button')].some(b => /^(建立|加入)群組$/.test(b.textContent.trim()))) return { ok: false, why: '對話分頁搜尋框下面還有建立／加入群組鈕' };

@@ -5,7 +5,9 @@
 //       電腦封存 → 名單的 archiveNote；電腦釘選滿 → pinNote；對話視窗功能列 → ActionBar 的 archiveNote；
 //       手機封存 → m.js 的 archiveNote；手機釘選滿 → m.js 的 toast（舊的 m-toast）
 // 字句都是 archive.mjs／chat-pins.mjs 真的會回的那幾句（改字要一起改）。
-import { CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, COMPOSE_SUBMIT_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+
+const ENTRY_JS = `const entry = await wait(() => visAll('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
 
 const ARCHIVED = '已封存，這位夥伴不會再出現在名單上；它再寄信來或重新上線就會自動回來。'
 const PIN_FULL = '最多只能釘選 50 個對話，請先取消一些再釘選。'
@@ -51,7 +53,7 @@ export const resultToastProbeSource = mode => `(async () => {
       // #2452：看完終端畫面 → 切到另一個分頁、超過寬限 → 切回來，停在「已結束觀看」（畫面本體藏起來，訊息區也藏著；「重新看」在視窗最下面的狀態列）。寬限（5 分鐘）縮成 0.4 秒，只換掉這個長度的計時
       const real = globalThis.setTimeout;
       globalThis.setTimeout = (fn, ms, ...a) => real(fn, ms === 300000 ? 400 : ms, ...a);
-      const entry = await wait(() => visAll('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
+      ${ENTRY_JS}
       if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
       entry.click();
       if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
@@ -66,13 +68,13 @@ export const resultToastProbeSource = mode => `(async () => {
       if (visAll('.msgs').length || visAll('.term-view-screen').length) return { ok: false, why: '已結束時訊息區與終端畫面都該藏著（這個情境要測的狀態）' };
       if (!visAll('.chatpane .typing button').some(b => b.textContent.trim() === '重新看')) return { ok: false, why: '狀態列沒有「重新看」' };
     } else if (c.prelude) {
-      const entry = await wait(() => visAll('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
+      ${ENTRY_JS}
       if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };
       entry.click();
       if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };
       if (c.prelude === 'paste' || c.prelude === 'typing') {
         const ta = visAll('.chatpane .compose-row textarea')[0];
-        const go = ta && ta.closest('form').querySelector('button[type=submit]');
+        ${COMPOSE_SUBMIT_JS}
         if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };
         ta.value = c.prelude === 'paste' ? 'echo a' + NL + 'echo b' : 'ls';
         ta.dispatchEvent(new Event('input'));

@@ -2,15 +2,15 @@
 // 查詳情會在框裡列結果，所以框留著：進行中的框，右下角按鈕要寫「關閉」，不能是「不查了」或帶括號的說明。
 // 後台假資料：partner_ops 一直 pending（還在查）。
 import { opPartnerTables } from '../smoke-op-tables.mjs'
-import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
+import { FIND_BY_TEXT_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
 export const opBoxProbeSource = ({ mode }) => `(async () => {
   try {
   ${SLEEP_JS}
   const phone = ${JSON.stringify(mode)} === 'phone';
   ${VIS_STRICT_JS}
-  const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };
-  const opener = await find(phone ? '.m-head-more, .m-plate' : '.actionbar .abtn[aria-label="管理"], .mbtn[data-slot="more"]');
+  ${FIND_BY_TEXT_JS}
+  ${OPENER_JS}
   if (!opener) return { ok: false, why: '找不到管理夥伴的入口' };
   opener.click();
   const item = await find(phone ? '.m-ops-item:not(.off)' : '.ab-ops button:not(.off)', '詳情');

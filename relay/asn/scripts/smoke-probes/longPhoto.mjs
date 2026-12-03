@@ -6,6 +6,9 @@
 // 量測數字由 smoke-ui 以「量測 …」印出。
 import { CATCH_END_JS } from '../smoke-probe-js.mjs'
 
+const CV_JS = `const cv = document.createElement('canvas'); cv.width = 1162; cv.height = 3604;`
+const G_JS = `const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1162, 3604);`
+
 export const LONG_PHOTO_MAX_BYTES = 1.5 * 1024 * 1024
 
 export const longPhotoProbeSource = () => `(async () => {
@@ -20,8 +23,8 @@ export const longPhotoProbeSource = () => `(async () => {
   const toPng = cv => new Promise(res => cv.toBlob(b => res(b), 'image/png'));
   // (a) 設計稿合一長圖：白底，6 格，每格排滿 12 px 細字與表格線
   const designSheet = async () => {
-    const cv = document.createElement('canvas'); cv.width = 1162; cv.height = 3604;
-    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1162, 3604);
+    ${CV_JS}
+    ${G_JS}
     const cell = 3604 / 6;
     for (let c = 0; c < 6; c++) {
       const y0 = Math.round(c * cell);
@@ -50,8 +53,8 @@ export const longPhotoProbeSource = () => `(async () => {
   };
   // (c) 真實感長圖：1162×3604，三塊彩色「照片」（漸層＋色塊＋雜訊）夾文字、圖示與表格；這張只量檔案大小並照實印出，不以 1.5 MB 為斷言（超過也不改門檻或品質）
   const photoLike = async () => {
-    const cv = document.createElement('canvas'); cv.width = 1162; cv.height = 3604;
-    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1162, 3604);
+    ${CV_JS}
+    ${G_JS}
     const photo = (x, y, w, h, hue) => {
       const gr = g.createLinearGradient(x, y, x + w, y + h);
       gr.addColorStop(0, 'hsl(' + hue + ',70%,35%)'); gr.addColorStop(0.5, 'hsl(' + (hue + 40) + ',60%,60%)'); gr.addColorStop(1, 'hsl(' + (hue + 90) + ',75%,45%)');

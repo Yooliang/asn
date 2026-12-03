@@ -4,7 +4,7 @@
 //   依釘選時間由早到晚（demo、小工）；有搜尋字時「釘選」那一組照搜尋條件過濾、仍在最上面（不是整組藏起來）。
 //   搜尋用真輸入：真點搜尋框、真打字（{ text }）、清空是全選後真按刪除鍵（{ key: 'Backspace' }）。
 // 電腦版（desk）：本機 asn-me.json 的 chatPins 釘了 demo，假後台已釘小工 → 開啟同步後，「對話」分頁兩個都排在最上面、都有圖釘徽章。
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const SOURCE = () => `(async () => {
   try {
@@ -14,8 +14,8 @@ const SOURCE = () => `(async () => {
   ${pollJs('waitFor', 80)}
   ${AT_JS}
   ${realJs(400)}
-  const page = () => document.querySelector('section.m-pg[aria-label="夥伴"]');
-  const pinnedGroup = () => page()?.querySelector('.m-pinned');
+  ${PARTNER_PAGE_JS}
+  ${PINNED_GROUP_JS}
   const pinnedNames = () => [...(pinnedGroup()?.querySelectorAll('li .m-buddy') || [])].filter(vis).map(b => txt(b.querySelector('.b-nick')));
   if (!(await waitFor(() => pinnedNames().length >= 2))) return { ok: false, why: '本機釘 demo、帳號層釘小工，同步後「釘選」那一組要有兩個，實際：' + JSON.stringify(pinnedNames()) };
   if (JSON.stringify(pinnedNames()) !== JSON.stringify(['demo', '小工'])) return { ok: false, why: '依釘選時間由早到晚要是 demo、小工，實際：' + JSON.stringify(pinnedNames()) };
@@ -46,11 +46,11 @@ const DESK_SOURCE = () => `(async () => {
   ${TXT_NULLSAFE_JS}
   ${AT_JS}
   ${pollJs('waitFor', 80)}
-  const tab = await waitFor(() => [...document.querySelectorAll('.top-tabs .ttab')].find(t => txt(t).startsWith('對話')));
+  ${TOP_TAB_CHAT_JS}
   if (!tab) return { ok: false, why: '找不到「對話」分頁' };
   globalThis.__smokeInput(JSON.stringify({ click: at(tab) })); await sleep(600);
-  const rows = () => [...document.querySelectorAll('.chat-list ul > li')].filter(vis);
-  const nameOf = li => txt(li.querySelector('.b-nick'));
+  ${CHAT_LIST_ROWS_JS}
+  ${NAME_OF_JS}
   const top2 = () => rows().slice(0, 2).map(nameOf);
   if (!(await waitFor(() => top2().length === 2 && top2().join() === 'demo,小工'))) return { ok: false, why: '本機釘 demo、帳號層釘小工，同步後對話分頁最上面要是 demo、小工，實際：' + JSON.stringify(rows().map(nameOf)) };
   const bare = rows().slice(0, 2).filter(li => !li.querySelector('.pin-dot'));

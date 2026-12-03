@@ -1,5 +1,5 @@
 // 冒煙探測「拍照鈕檢查」（probe.camera）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS } from '../smoke-probe-js.mjs'
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, chatPaneJs } from '../smoke-probe-js.mjs'
 
 // 拍照（#1490）：手機的對話輸入列有「拍照」鈕（三種外觀都有），按下去開的是帶 capture 的選檔（WebView 交給系統相機），拍好就送出；電腦沒有這顆鈕
 export const cameraProbeSource = mode => `(async () => {
@@ -7,9 +7,7 @@ export const cameraProbeSource = mode => `(async () => {
   ${SLEEP_JS}
   ${AT_JS}
   ${VIS_RECT_JS}
-  let pane = null;
-  for (let i = 0; i < 60 && !pane; i++) { pane = [...document.querySelectorAll('.chatpane')].find(vis) || null; if (!pane) await sleep(100) }
-  if (!pane) return { ok: false, why: '找不到對話' };
+  ${chatPaneJs()}
   await sleep(300);
   let btn = pane.querySelector('button.cam');
   if (${JSON.stringify(mode)} === 'desk') return btn ? { ok: false, why: '電腦版不該有拍照鈕' } : { ok: true, why: '' };

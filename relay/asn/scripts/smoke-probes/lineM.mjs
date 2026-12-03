@@ -1,5 +1,5 @@
 // 冒煙探測「LINE 手機泡泡與標題列檢查」（probe.lineM）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_JS, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_JS, chatPaneJs, realJs } from '../smoke-probe-js.mjs'
 
 // LINE 手機（#1536）：part＝'table'（一對一，含寬表格）或 'group'（群組）。全部在頁面裡量：
 // 每個泡泡右緣、每個時間都在螢幕內，訊息區沒有橫向捲動；表格在泡泡裡，用手指真的滑得動；一般長句的泡泡放寬到約 80%；
@@ -11,9 +11,7 @@ export const lineMProbeSource = part => `(async () => {
   ${AT_JS}
   ${realJs(350)}
   ${R_JS}
-  let pane = null;
-  for (let i = 0; i < 60 && !pane; i++) { pane = [...document.querySelectorAll('.m-chat .chatpane')].find(vis) || null; if (!pane) await sleep(100) }
-  if (!pane) return { ok: false, why: '找不到對話' };
+  ${chatPaneJs('.m-chat .chatpane')}
   const msgs = pane.querySelector('.msgs');
   for (let i = 0; i < 60 && msgs.querySelectorAll('.msg .m-body').length < 2; i++) await sleep(100);
   await sleep(300);

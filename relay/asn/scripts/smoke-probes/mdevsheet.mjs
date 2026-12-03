@@ -1,5 +1,5 @@
 // 冒煙探測「手機設備詳情排版檢查」（probe.mdevsheet）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, R_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
+import { M_BACK_BTN_JS, OK_END_JS, R_JS, SLEEP_JS, VIS_OFFSET_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
 
 export const mdevsheetProbeSource = () => `(async () => {
   ${SLEEP_JS}
@@ -12,7 +12,7 @@ export const mdevsheetProbeSource = () => `(async () => {
     if ((row.textContent ?? '').includes('運作中')) continue;   // 本機那一列只寫「運作中」
     [...row.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情')?.click(); await sleep(600);   // 列上的「詳情」（#1860：詳情裡沒有帳號分頁了，改量詳情自己的區塊）
     if ([...document.querySelectorAll('.m-dv-info .dvid')].some(vis)) { opened = true; break }
-    const back = [...document.querySelectorAll('.m-icon-btn[aria-label="返回"]')].find(vis);
+    ${M_BACK_BTN_JS}
     if (back) { back.click(); await sleep(400) }
   }
   if (!opened) return { ok: false, why: '找不到有詳情內容的電腦細部頁' };

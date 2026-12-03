@@ -1,15 +1,10 @@
 // 冒煙探測「額度畫面檢查」（probe.quota）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { SLEEP_JS } from '../smoke-probe-js.mjs'
+import { SLEEP_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
 
 export const quotaProbeSource = ({ quota, open = '', want, absent = {}, trackPx = 0 }) => `(async () => {
   const sel = ${JSON.stringify(quota)}, open = ${JSON.stringify(open)}, want = ${JSON.stringify(want)}, absent = ${JSON.stringify(absent)};
   ${SLEEP_JS}
-  if (open) {
-    let btn = null;
-    for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes(open)) || null; if (!btn) await sleep(100) }
-    if (!btn) return { ok: false, why: '找不到「' + open + '」' };
-    btn.click();
-  }
+  ${openSettingRowJs('btn')}
   let why = '';
   for (let i = 0; i < 60; i++) {
     const box = document.querySelector(sel);

@@ -1,5 +1,5 @@
 // 冒煙探測「手機對話頁檢查」（probe.mchat）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, SHOWN_SEL_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { CHAT_DOTS_JS, OK_END_JS, SHOWN_SEL_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mchatProbeSource = ({ mchat }) => `(async () => {
   const want = ${JSON.stringify({ lead: [], present: [], absent: [], tasks: '', menu: true, wake: false, ...mchat })};
@@ -13,7 +13,7 @@ export const mchatProbeSource = ({ mchat }) => `(async () => {
     const conn = document.querySelector('.m-chathead .m-conn')?.textContent ?? '';
     if (!conn.includes(want.tasks)) return { ok: false, why: '標頭沒有「' + want.tasks + '」：' + conn };
   }
-  const dots = document.querySelector('.m-chathead .m-icon-btn[aria-label="更多操作"]');
+  ${CHAT_DOTS_JS}
   if (!dots) return { ok: false, why: '找不到「⋯」' };
   if (!want.menu) return { ok: true, why: '' };
   dots.click();
