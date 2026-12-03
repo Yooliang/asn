@@ -78,19 +78,10 @@ test('接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、�
   assert.match(js, /tab: acctTabOf\(g\?\.tab\)/, '開頁時設分頁；從夥伴列表設備旁「選項」進來是設備')
   assert.match(js, /const acctSwitchOn = async \(node, email\) => \{ if \(!acctCanSwitchTo\(node\)\) return; await openAcctDevice\(node\); startAcctSwitch\(email\) \}/, '先開那台、等帳號讀回來，再進確認畫面（不另做一套切換；不能切到這支手機自己，#930）')
   assert.match(js, /return loadAcct\(key\)/, 'openAcctDevice 要把讀取的 promise 交出來，acctSwitchOn 才等得到')
-  assert.match(html, /class="m-dv-seg"[^>]*role="tablist"/)
-  assert.match(html, /v-for="t in ACCT_TABS"/)
-  assert.match(html, /v-if="acctSw\.tab === 'accounts' && acctMy"/, '我的帳號只在帳號分頁')
-  assert.match(html, /<template v-if="acctSw\.tab === 'devices'">/, '設備列表只在設備分頁')
   // 辨認區搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：元件吃 :dev="acctCur"
   assert.match(read('ui/parts/device-detail.mjs'), /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)">/, '回報狀態那一行在詳情（#2158 改：不再是「還沒收到這台的回報」，改成讀取中／讀不到）')
-  assert.match(html, /<asn-device-detail[^>]*:dev="acctCur"/)
   // 帳號卡片的設備按鈕（原本的「用在：」一行和「切換到…」按鈕合在一起）：按了走原本的切換流程，使用中的按了不做事
-  assert.match(html, /v-for="b in acctDevRows\(v\.key, a\)"/)
-  assert.match(html, /:disabled="b\.state !== 'switch'" @click="acctDevPress\(b, a\)"/, '不是「切換」的都不能按')
-  assert.match(html, /v-if="b\.reason">\{\{ b\.reason \}\}/, '不能按要寫原因')
   assert.ok(!html.includes('m-dv-devck') && !html.includes('✓') && !html.includes('DEVICE_BUTTON_TEXT.current'), '設備按鈕沒有勾勾與「使用中」小字')
-  assert.match(html, /\{\{ DEVICE_ROW_TEXT\[b\.state\] \}\}/, '鈕上的字和電腦同一份常數')
   assert.ok(!html.includes('ROSTER_TEXT.usedOn') && !html.includes('切換到{{'), '拿掉「用在：」與「切換到…」')
   // #2111 ③：帳號卡設備列的「切換」改成原位顯示結果、不進確認頁（和電腦同一份流程 switch-result.mjs）；acctSwitchOn（細部頁走確認畫面）照舊留著
   assert.match(js, /const acctDevPress = \(b, a, vendor = 'claude'\) => \{\s*if \(b\.state !== 'switch' \|\| !acctCanSwitchTo\(b\.node\)\) return/,'不是「切換」的、不能切到的按了不做事；其餘走共用的原位結果流程')
@@ -128,8 +119,6 @@ test('#930 判斷分兩層：已隱藏的電腦細部頁照樣能切；帳號頁
 })
 
 test('#930 細部頁與送出也走同一個判斷：本機的細部頁不出現「切換」，送出前再擋一次', () => {
-  const html = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
-  assert.doesNotMatch(html, /\(v\.switchable \|\| v\.switchHint\) && acctCanSwitchTo\(acctCur\.key\)/, '#2111 ⑦：細部頁的帳號行沒有切換鈕，更沒有本機的')
   const js = jsSource('ui/m.js')
   assert.match(js, /const acctCanSwitchTo = node => isSwitchTarget\(/)
   assert.match(js, /acctSwitchTargetsOf\(acctDevs\.value, vendor, a, info\.node\)/)

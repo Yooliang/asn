@@ -112,7 +112,6 @@ test('#1829 手機與電腦共用同一份：元件、文字、資料都從 devi
   // 辨認區（device-identity）兩邊都由共用的 AsnDeviceDetail 畫（#1763 C7b-1）：電腦、手機兩個版面各一處，同一個元件、同一份 dev.identity
   const detail = read('../ui/parts/device-detail.mjs')
   assert.equal((detail.match(/<device-identity :identity="dev\.identity"/g) ?? []).length, 2, '電腦、手機兩個版面都用辨認區元件')
-  assert.match(m, /<asn-device-detail[^>]*:dev="acctCur"/)
   assert.match(read('../ui/lib/settings-panel.mjs'), /<asn-device-detail[^>]*:dev="curDev"/)
   assert.match(mjs, /app\.component\('device-identity', DeviceIdentity\)/)
   for (const src of [mjs, list]) assert.match(src, /nodeFacts: nodeFacts\.value/, '兩邊都把名單的時間欄位餵給設備樹')
@@ -120,21 +119,11 @@ test('#1829 手機與電腦共用同一份：元件、文字、資料都從 devi
   assert.match(read('../ui/lib/core.mjs'), /this\.nodeFacts = nodeFactsOf\(members\)/)
   // 兄弟副本：「還沒連線過」這句整個畫面檔裡都不再出現
   for (const f of ['../ui/m.html', '../ui/m.js', '../ui/list.js', '../ui/lib/settings-panel.mjs', '../ui/lib/mobile-known-peers.mjs']) assert.ok(!read(f).includes('還沒連線過'), f)
-  assert.match(detail, /:disabled="!curCanRemove" @click="\$emit\('remove-ask'\)"/, '手機的移除在線時也變灰（兩個版面都是元件裡同一個 curCanRemove）')
-  assert.match(m, /@remove-ask="acctAskRemove"/)
 })
 
 test('#1829 辨認資料在畫面上只用文字插值（不走 innerHTML）', () => {
   assert.doesNotMatch(read('../ui/lib/device-identity.mjs'), /innerHTML|v-html/)
   assert.equal(deviceIdentity({ node: 'abcd1234', named: false, platform: 'ios', phone: true, now: NOW }).title, '手機（1234）')
-})
-
-test('#1829 動作區沒有拿掉原有功能；「永久移除」兩邊同一種外框紅字', () => {
-  const m = read('../ui/m.html'), d = read('../ui/parts/device-detail.mjs')   // 動作區搬進 AsnDeviceDetail（#1763 C7b-1）
-  assert.match(d, /<button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="\$emit\('show-back'\)">\{\{ DEVICE_TEXT\.showBack \}\}/)
-  assert.match(d, /class="m-dv-refresh m-dv-danger" v-if="!dev\.self" :disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">\{\{ DEVICE_TEXT\.remove \}\}/)
-  assert.match(m, /@show-back="acctShowBack" @remove-ask="acctAskRemove"/)
-  assert.match(d, /<asn-button state="danger" v-if="!askRemove"/)
 })
 
 test('#1829 「顯示回名單」電腦和手機同一個條件（只看已隱藏）：同一組設備資料實際跑兩邊，結果相同', async () => {

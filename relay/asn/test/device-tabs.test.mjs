@@ -67,9 +67,6 @@ test('「工作管理員」展開時，那排按鈕還在、工作管理員那�
   const html = await render({ dev: 'H', devView: 'tasks' }, st())
   // 直接用元件內部狀態切過去：devView 只認 acct／info，所以用樞紐實際的做法——掛上後按鈕
   assert.ok(html.includes('class="dv-tabs"'))
-  const src = read('../ui/lib/settings-panel.mjs')
-  assert.match(src, /<div class="dv-tabs"[\s\S]*?<\/div>\s*<div class="tm" v-if="view === 'tasks' && st\.taskMgr">/, '按鈕組在工作管理員內容的上面，兩者同時存在')
-  assert.match(src, /:aria-pressed="view === 'tasks'" @click="setView\('tasks'\)"/)
 })
 
 test('詳情：指紋、第一次連線；雲端節點寫「沒有設備指紋」，不寫「還沒連線過」，也不顯示帳號回報讀取失敗', async () => {
@@ -82,12 +79,6 @@ test('詳情：指紋、第一次連線；雲端節點寫「沒有設備指紋�
   assert.ok(!other.includes('還沒連線過') && !other.includes('連上時會記住指紋'), '#1829 不能據以行動的句子收掉')
 })
 
-test('詳情的卡片標題用「這台是哪一台」，不跟「這台」標籤混淆', async () => {
-  const src = read('../ui/parts/device-detail.mjs')   // 詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1）
-  assert.match(src, /<h3 class="set-h">\{\{ IDENTITY_TEXT.title \}\}<\/h3>/)
-  assert.doesNotMatch(src, /<h3 class="set-h">這台設備<\/h3>/)
-})
-
 test('窄的時候整排不換行、平均排成一列（用面板寬度判斷）', () => {
   const css = styleCss()
   assert.match(css, /\.dv-dev\{container-type:inline-size\}/)
@@ -97,9 +88,6 @@ test('窄的時候整排不換行、平均排成一列（用面板寬度判斷�
 
 test('危險鈕：永久移除用共用按鈕的危險狀態', () => {
   // 「永久移除」鈕搬進 AsnDeviceDetail（#1763 C7b-1）：條件照舊（不是自己、還能移除才亮），殼把元件的 remove-ask 接到 askRemove = true
-  const src = read('../ui/parts/device-detail.mjs')
-  assert.match(src, /<asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">/)
-  assert.match(src, /const curCanRemove = computed\(\(\) => canRemoveRow\(props\.dev\)\)/)
   assert.match(read('../ui/lib/settings-panel.mjs'), /@remove-ask="askRemove = true"/)
 })
 

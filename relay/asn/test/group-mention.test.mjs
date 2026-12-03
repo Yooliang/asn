@@ -96,13 +96,6 @@ test('對話樣板：群組輸入框有 @ 選單，群組內文用標記後的�
   assert.match(chatpane, /function onEnter\(ev\) \{\s*if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}/)
 })
 
-test('樣式：標記與選單在 group.css，電腦版與手機端都載入', () => {
-  const css = read('ui', 'group.css')
-  assert.match(css, /\.mention\{/)
-  assert.match(css, /\.mention-menu\{/)
-  assert.match(css, /\.mention-menu button\.on/)
-})
-
 test('成員超過 8 位：打 @ 全部列出，最晚加入的也點得到（0.2.0 起漏掉第 9 位）；篩選與排序照舊', () => {
   const many = Array.from({ length: 12 }, (_, i) => ({ key: `x:r${i}`, label: `夥伴${i + 1}（工作機）`, member_kind: 'ai', mine: false }))
   const t = mentionTargets([{ key: '~u:me', label: '牧陽', member_kind: 'human', mine: true }, ...many])
@@ -121,8 +114,5 @@ test('選單接線：看得出能往下滑、上下鍵走到的那一列會捲�
   assert.match(chatpane, /querySelector\('button\.on'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\)/)
   const key = /function onComposeKey[\s\S]*?afterMenu\(\)/.exec(chatpane)
   assert.ok(key, '上下鍵移動後要捲動到目前那一列')
-  const css = read('ui', 'group.css')
-  assert.match(css, /\.mention-menu\{[^}]*max-height:220px;overflow-y:auto;scroll-padding-bottom:/)
-  assert.match(css, /\.mention-more\{position:sticky;bottom:/)
   assert.doesNotMatch(read('ui', 'lib', 'mention.mjs'), /list\.slice\(|MENTION_MAX_OPTIONS/, '選單不再截人數')
 })

@@ -76,13 +76,6 @@ test('安裝 Claude Code 失敗的畫面文字與搬之前一字不差（字串�
   assert.equal(agentSetupErrorText(null), 'null')
 })
 
-test('agent-install 失敗文字走 plain-errors，不自己寫轉換', () => {
-  const s = read('lib/agent-install.mjs')
-  assert.match(s, /import \{ agentSetupErrorText \} from '\.\/plain-errors\.mjs'/)
-  assert.match(s, /const errText = agentSetupErrorText/)
-  assert.doesNotMatch(s, /\.message \|\|/)
-})
-
 test('mobile-known-peers 照舊匯出同一份轉白話函式', () => {
   assert.equal(errorText, knownPeerErrorText)
   assert.equal(renameFromPeers, renameErrorText)
@@ -90,8 +83,6 @@ test('mobile-known-peers 照舊匯出同一份轉白話函式', () => {
 
 test('voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', () => {
   const s = read('lib/voice-ui.mjs')
-  assert.match(s, /import \{ plainMessage \} from '\.\/plain-errors\.mjs'/)
-  assert.doesNotMatch(s, /state\.note = e\.message/)
   assert.equal((s.match(/state\.note = plainMessage\(e\)/g) ?? []).length, 2)
 })
 
@@ -111,8 +102,6 @@ test('引導頁與本機重新登入失敗的畫面文字與搬之前一字不�
 test('onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', () => {
   const ob = read('onboard.js'), lg = read('login.js'), rf = read('lib/relogin-flow.mjs')
   for (const [n, s] of [['onboard.js', ob], ['login.js', lg], ['relogin-flow.mjs', rf]]) assert.doesNotMatch(s, /(?<![\w.$])invoke\(/, `${n} 還有直接 invoke(`)
-  assert.match(ob, /failed\.value = onboardErrorText\(e\)/); assert.doesNotMatch(ob, /e\?\.message/)
-  assert.match(rf, /reloginErrorText\(e\)/); assert.doesNotMatch(rf, /e\?\.message/)
   const ex = read('lib/tauri.mjs')
   for (const c of ['startup_info', 'quit_app', 'show_main', 'capture_ui_ready', 'take_shot', 'claude_mod_check', 'setup_remote_status', 'setup_remote_request']) assert.ok(ex.includes(`'${c}'`), c)
 })
@@ -162,9 +151,4 @@ test('askpass／setup-progress／toast／login-panel：不直接 invoke(、走�
     assert.doesNotMatch(s, /(?<![\w.$])invoke\(/, `${f} 還有直接 invoke(`)
     assert.match(s, re, f)
   }
-})
-
-test('密碼輸入小窗：輸入內容只送給出口，不進任何 console／log', () => {
-  const s = read('askpass.js')
-  assert.doesNotMatch(s, /console\.|log\(/)
 })

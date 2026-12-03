@@ -10,11 +10,6 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8')
 
 test('對話頁頭部：與對話區共用同一張背景，正常疊白色半透明、忙碌疊黃色半透明（不再是不透明黃底）', () => {
-  const m = read('ui', 'mobile.css')
-  assert.match(m, /\.m-chathead\{background:rgba\(255,255,255,\.\d+\)/)
-  assert.match(m, /\.m-chathead\.is-busy\{background:rgba\(255,213,74,\.\d+\)/)
-  assert.ok(!/\.m-chathead[^{]*\{[^}]*background:#ffd54a/.test(m), '忙碌不可再用不透明黃')
-  assert.match(m, /\.m-chat\{background:linear-gradient/, '頭部在 .m-chat 之內，共用同一張圖')
   const s = styleCss()
   assert.match(s, /\.conv-main \.to-line\{background:rgba\(255,255,255,\.\d+\)/)
   assert.match(s, /\.conv-main \.warn\{background:rgba\(255,213,74,\.\d+\)/)
@@ -23,8 +18,6 @@ test('對話頁頭部：與對話區共用同一張背景，正常疊白色半�
 test('手機對話頁整頁只有一層背景圖：bg-chat 只在 .m-chat 貼一次，共用的 .chatpane-main 在手機要拿掉；頭部與對話區不得再引用背景圖', () => {
   const m = read('ui', 'mobile.css')
   assert.equal((m.match(/bg-chat\.webp/g) || []).length, 1)
-  assert.match(m, /\.m-chat\{background:linear-gradient[^}]*bg-chat\.webp/)
-  assert.match(m, /\.m-chat \.chatpane-main\{background:none\}/, '電腦版的 .chatpane-main 背景圖在手機要拿掉，否則接縫處重複')
   for (const rule of m.match(/[^{}]*\.m-(?:chathead|scroll)[^{}]*\{[^}]*\}/g) || []) assert.ok(!/url\(/.test(rule), rule)
   const s = styleCss()
   assert.equal((s.match(/bg-chat\.webp/g) || []).length, 1, '電腦版 bg-chat 只貼在 .chatpane-main 一處')

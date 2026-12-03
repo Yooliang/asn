@@ -2,7 +2,6 @@
 // 用雲端節點的真實形狀：沒有設備公鑰（認得的電腦裡沒有它）、夥伴沒帶 device 欄、夥伴狀態 idle、帳號回報讀取失敗；本機記得它上次被判成雲端。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
@@ -46,7 +45,4 @@ test('#1707 同一份資料，手機和電腦的種類標籤都是「雲端」�
   assert.match(await render({ dev: CLOUD, devView: 'info' }), /<span class="dv-tag kind">雲端<\/span>/)
   // #1864 起手機詳情的種類標籤搬到標題列（acctHeadView），讀的仍是 kindLabel
   assert.deepEqual(acctHeadView('devices', phone).tags.find(t => t.cls === 'kind'), { text: '雲端', cls: 'kind' })
-  const m = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
-  assert.match(m, /v-for="t in acctHead\.tags"/, '手機標題列畫的是 acctHeadView 的標籤')
-  assert.doesNotMatch(m, /\{\{ acctCur\.kind \}\}/)
 })

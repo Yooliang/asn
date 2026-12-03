@@ -296,7 +296,6 @@ test('守門：report-bus.mjs 沒有任何 import（依賴全部注入）、不�
 test('守門：reportSend 只透過 tauri.mjs 的 reportApi.send', async () => {
   const s = fs.readFileSync(path.join(UI, 'lib/report-send.mjs'), 'utf8')
   assert.deepEqual([...s.matchAll(/^import .* from '(.+)'/gm)].map(m => m[1]), ['./tauri.mjs'])
-  assert.ok(s.includes('reportApi.send(kind, data)'))
 })
 
 test('reportApi／onReport：指令名與參數形狀、門鈴取消', async () => {

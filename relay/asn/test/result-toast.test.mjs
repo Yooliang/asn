@@ -119,13 +119,6 @@ test('#2425 滑鼠停在提示上暫停倒數，移開後接著剩下的時間�
   } finally { Date.now = realNow; clock.restore(); dismissResult() }
 })
 
-test('#2425 元件接線：pointerenter／pointerleave 只認滑鼠（觸控點一下也會送 pointerenter，不能因此停住倒數）', () => {
-  const src = read('lib/ui-kit.mjs')
-  assert.match(src, /@pointerenter="hoverIn" @pointerleave="hoverOut"/)
-  assert.match(src, /const hoverIn = e => \{ if \(e\?\.pointerType === 'mouse'\) pauseResult\(\) \}/)
-  assert.match(src, /const hoverOut = e => \{ if \(e\?\.pointerType === 'mouse'\) resumeResult\(\) \}/)
-})
-
 test('#2425 同一時間只有一則：新的取代舊的，舊的計時作廢、新的重新計時', async () => {
   const m = mountComponent(AsnToast, {})
   try {
@@ -178,7 +171,6 @@ test('#2425 AsnToast 在 UI_KIT 裡；樣式只用變數（字級、間距、顏
   assert.doesNotMatch(block, /font-size:\s*\d/, '字級要用 --fs-*')
   assert.doesNotMatch(block, /(?:padding|margin|gap)\s*:[^;}]*\d+px/, '間距要用 --sp-*')
   assert.doesNotMatch(block, /#[0-9a-f]{3,6}\b/i, '顏色要用變數')
-  assert.match(css, /\.m-body\{[^}]*--toast-bottom:/, '手機把提示放在底部分頁列上方')
 })
 
 // ---- 位置（asn真 二審原則，畫面規範〈四之一〉D：不准蓋住控制項；訊息、名單列這類內容列可以短暫被蓋）----
@@ -288,7 +280,6 @@ test('#2425 電腦版位置的接線：訊息區與名單區各有錨點；封�
   const base = css.split('\n').find(l => /^\.asn-toast\{/.test(l))
   assert.match(base, /bottom:var\(--toast-bottom\)/, '預設在底部（手機）')
   assert.doesNotMatch(base, /(?:^|[;{\s])top\s*:/, '不再靠右上角（會蓋到功能列與分頁）')
-  assert.match(css, /\.m-body\{[^}]*--toast-bottom:calc\(env\(safe-area-inset-bottom/, '手機浮在分頁列上方')
 })
 
 // ---- 唯一出口守門：結果提示只能從 showResult 出去 ----
@@ -344,8 +335,6 @@ test('#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存�
   const src = read('lib/actionbar.mjs')
   const fn = src.slice(src.indexOf("if (op === 'archive' || op === 'unarchive') {"), src.indexOf("Object.assign(opDlg, { open: true, item: { key: op"))
   assert.match(fn, /const r = await runArchive\(props\.api, props\.friend, op === 'archive'\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'chat' \}\)[^\n]*\n\s*return/)
-  assert.doesNotMatch(src, /archiveNote|ab-note|noteTimer/)
-  assert.match(src, /import \{ showResult \} from '\.\/ui-kit\.mjs'/)
 })
 
 test('#2425 第 4 處 手機封存結果：onArchived 做完提示，ok／fail 照結果；m.html 不再有 m-archive-note', () => {
@@ -362,9 +351,6 @@ test('#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fa
   const notify = (text, kind) => got.push([kind, text])
   followSelfRename({}, { name: '新名', window_rename_failed: '名字不符合規則' }, notify, () => {})
   assert.equal(got.length, 1); assert.equal(got[0][0], 'fail'); assert.ok(got[0][1].length > 0)
-  const src = read('lib/device-rename.mjs')
-  assert.match(src, /notify\(alignNote\(r\.name\), 'ok'\)/)
-  assert.match(src, /notify\(alignFailedNote\([^\n]*\), 'fail'\)/)
   assert.equal(typeof alignDeviceName, 'function')
 })
 

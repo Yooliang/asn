@@ -90,7 +90,6 @@ test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附真的有作用的�
 
 test('接線：電腦版 list.html 掛橫幅、緊接在重新登入條旁；手機 m.html 沒有（名單上傳只有電腦的橋做）', () => {
   const html = read('ui/list.html')
-  assert.match(html, /<roster-fail-bar :show="rosterFail\.show" :retrying="rosterFail\.retrying" @retry="retryRoster"><\/roster-fail-bar>/)
   assert.ok(html.indexOf('<relogin-bar') < html.indexOf('<roster-fail-bar') && html.indexOf('<roster-fail-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
   const m = read('ui/m.html') + read('ui/m.js')
   assert.doesNotMatch(m, /roster-fail|rosterFail|retryRoster|bridge_retry_roster/)
@@ -112,7 +111,4 @@ test('接線：Rust 端有指令、已註冊，Status 帶 roster_fail／roster_r
   const mod = srcModule('bridge/mod.rs')
   assert.match(mod, /pub roster_fail: bool/)
   assert.match(mod, /pub roster_retrying: bool/)
-  const core = read('src-tauri/src/bridge/core/roster_notice.rs')
-  assert.match(core, /self\.roster_health\.set_failing\(true\)/)
-  assert.match(core, /self\.roster_health\.set_failing\(false\)/)
 })

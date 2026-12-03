@@ -151,7 +151,6 @@ test('_2479_c2_移除中按鈕變灰寫移除中_沒成功講白話且可再按'
 
 test('_2479_c2_只有電腦版掛橫幅_指令有登記且不帶參數', () => {
   const html = read('ui/list.html')
-  assert.match(html, /<keyless-bar :removable="keyless\.removable" :config="keyless\.config" :removing="keyless\.removing" :failed="keyless\.failed" @remove="removeKeyless"><\/keyless-bar>/)
   assert.ok(html.indexOf('<partner-sync-bar') < html.indexOf('<keyless-bar') && html.indexOf('<keyless-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
   assert.doesNotMatch(read('ui/m.html') + read('ui/m.js'), /keyless|bridge_remove_keyless/i)
   const js = jsSource('ui/list.js')

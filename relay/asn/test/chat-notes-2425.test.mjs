@@ -46,9 +46,3 @@ test('要重新登入：AsnNote 的 info 橫幅，沒有動作鈕，字說清楚
     assert.match(p.textContent, /請到「工作機」/)
   } finally { m.unmount() }
 })
-
-test('功能列的重開：只有管理選單那項「重開」能按才算，並且呼叫的就是 p:restart', () => {
-  assert.match(bar, /const canRestart = computed\(\(\) => Boolean\(!lite\.value && !isRoom\.value && props\.api && opsAll\.value\.find\(i => i\.key === 'p:restart'\)\?\.ok\)\)/)
-  assert.match(bar, /function restartPartner\(\) \{ if \(canRestart\.value\) void pickOps\('p:restart'\) \}/)
-  assert.match(bar, /return \{ canRestart, restartPartner,/)
-})

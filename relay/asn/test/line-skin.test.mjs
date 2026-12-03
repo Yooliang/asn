@@ -52,9 +52,6 @@ test('設定頁摘要（#1547）：LINE 外觀不列被藏起來的頭像、底�
 })
 
 test('設定頁（#1547）：被當前外觀用不到的選項整個藏起來，不再變灰加說明；選單顯示存檔的原值', async () => {
-  const panel = read('ui/lib/settings-panel.mjs')
-  assert.doesNotMatch(panel, /:disabled="st\.skin === '(line|modern)'"/, '不再用變灰')
-  assert.doesNotMatch(panel, /set-note-(dp|bubble|toolbar)/, '不再有變灰的說明')
   // 「外觀」頁已搬進共用元件 AsnLookPanel（#1763 C3）：原本比對原始碼字串的那幾行，改成真的掛載電腦設定頁，數畫出來的選單（意圖不變：LINE 藏頭像、底色、分頁依；選單顯示存檔的原值）
   const { SettingsPanel } = await import('../ui/lib/settings-panel.mjs')
   const { mountComponent } = await import('./helpers/render.mjs')

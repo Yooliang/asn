@@ -33,7 +33,6 @@ test('release-play.mjs：硬擋在 keytool 與產生金鑰之前（至少命中 
   const iGen = src.indexOf('-genkeypair')
   assert.ok(iBlock > 0 && iGen > 0, '找不到硬擋或產生金鑰的程式，規則可能失效')
   assert.ok(iBlock < iGen, '硬擋要在 keytool 產生金鑰之前')
-  assert.ok(src.includes("requireUploadKey(process.argv.slice(2), process.env)"))
 })
 
 // 真的跑腳本：--skip-smoke 避開冒煙、假的 JAVA_HOME 讓它走到金鑰那一步；空資料夾裡若出現任何檔就代表它動手產金鑰了

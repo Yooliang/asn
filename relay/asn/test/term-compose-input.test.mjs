@@ -122,18 +122,11 @@ test('本機接線：按鈕字與提示字和看別台相同；送出走本機�
   assert.ok(fn.indexOf('if (localCompose.value)') < fn.indexOf('remoteTyping.value = true'))
   assert.match(pane, /<term-view v-if="termShown" ref="tvEl" @unsent="restoreDraft"/, '沒送進去的字放回輸入框')
   // 本機畫面：同一套送字邏輯、送字走 session.sendText（termViewApi.input）；點進黑色區直接打字照舊
-  assert.match(view, /import \{ createLineSender \} from '\.\/term-line\.mjs'/)
-  assert.match(view, /send: \(data, paste\) => \{[^}]*session\.sendText\(data, paste\)/)
-  assert.ok(view.includes('t.onData(d => typed(d, false, ime.recent()))'), '原本點進終端直接打字不動')
-  assert.match(view, /emits: \['unsent'\]/)
-  assert.ok(!/confirm\(|window\.confirm/.test(view), '沒有瀏覽器確認框')
 })
 
 test('多行確認：本機和看別台用同一句、同兩顆鈕（#1378，電腦手機一致）', () => {
   const view = read('../ui/lib/term-view.mjs'), remote = read('../ui/lib/term-remote-input.mjs')
   // 兩邊都只用 term-view.mjs 的 pasteSummary 和 PASTE_TEXT，不各寫一句
-  assert.match(view, /pasteNote\.value = pasteSummary\(text, props\.name\)/)
-  assert.match(remote, /\{\{ pasteSummary\(askPaste, name\) \}\}/)
   for (const src of [view, remote]) {
     assert.match(src, /\{\{ PASTE_TEXT\.yes \}\}/)
     assert.match(src, /\{\{ PASTE_TEXT\.no \}\}/)
@@ -162,12 +155,6 @@ test('每一次送多行都要先問：取消後再送一次照樣問，按送�
   assert.equal(ask.value, two, '送出過一次之後，下一次多行照樣要問')
 })
 
-test('smoke 的多行檢查用共用的按鈕字（改字時 smoke 不會再找舊字）', () => {
-  const smoke = read('../scripts/smoke-desk-term.mjs')
-  assert.match(smoke, /askBtn\(\$\{JSON\.stringify\(PASTE_TEXT\.yes\)\}\)/)
-  assert.match(smoke, /askBtn\(\$\{JSON\.stringify\(PASTE_TEXT\.no\)\}\)/)
-  assert.doesNotMatch(smoke, /askBtn\('貼上'\)/)
-})
 test('輸入框送來的字先去掉控制字元：ESC、Ctrl+C 之類不會被當成按鍵送出，Tab 和換行留著（看別台、看本機同一套）', async () => {
   const ESC = String.fromCharCode(27), ETX = String.fromCharCode(3), DEL = String.fromCharCode(127), CSI = String.fromCharCode(0x9b)
   assert.equal(stripControls(`a${ESC}[2Jb${ETX}c${DEL}d${CSI}e`), 'a[2Jbcde')

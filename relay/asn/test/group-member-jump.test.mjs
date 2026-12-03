@@ -18,24 +18,11 @@ test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字
   assert.match(p, /@back="\$emit\('back'\)" @member="jumpMember"><\/action-bar>/, '電腦頂部「N 人離線」名單點的人也走同一條')
 })
 
-test('「N 人離線」名單：能點的列（有成員鍵）有 role、aria-label、Enter／空白鍵；點了先收起名單再交給上層', () => {
-  const ab = read('ui/lib/actionbar.mjs')
-  assert.match(ab, /function pick\(it\) \{ if \(!canPick\(it\)\) return; open\.value = false; emit\('pick', it\.key\) \}/)
-  assert.match(ab, /canPick: it => Boolean\(it\?\.key\), focusBack: true/)
-  assert.match(ab, /<li class="menu-note" v-for="it in view\.items"[^>]*:role="it\.key \? 'button' : null"[^>]*@click="pick\(it\)" @keydown\.enter\.prevent="pick\(it\)" @keydown\.space\.prevent="pick\(it\)">\{\{ it\.label \}\}<\/li>/)
-  assert.match(ab, /<offline-menu-button v-if="isRoom" :names="offlineNames" @pick="k => \$emit\('member', k\)"><\/offline-menu-button>/)
-  const html = read('ui/m.html')
-  assert.match(html, /<li v-for="it in chatOffline\.items"[^>]*:role="it\.key \? 'button' : null"[^>]*@click="pickOffline\(it\)"/)
-})
-
 test('電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', () => {
   const js = jsSource('ui/list.js')
   assert.match(js, /function openMember\(key\) \{\n?\s*const id = memberFriendId\(key, core\.friends\)\n?\s*if \(!id\) return false\n?\s*void openChat\(id\)\n?\s*return true\n?\s*\}/)
   assert.match(js, /else if \(c\.op === 'open-chat'\) \{ if \(typeof c\.id === 'string' && core\.friends\.has\(c\.id\)\) await openChat\(c\.id\) \}/)
   assert.match(read('ui/list.html'), /:open-member="openMember"/)
-  const chat = read('ui/chat.js')
-  assert.match(chat, /const id = memberFriendId\(key, snap\.value\?\.friends \?\? \[\]\)/)
-  assert.match(chat, /emit\('asn:cmd', \{ op: 'open-chat', id \}\)/)
   assert.match(read('ui/chat.html'), /<chat-pane :open-member="openMember"/)
 })
 

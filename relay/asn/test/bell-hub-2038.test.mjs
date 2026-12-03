@@ -1,7 +1,6 @@
 // #2038 PR-5：relay-bell 門鈴改走事件中心——多個處理器共用一個底層 listener、順序＝訂閱順序、接線守門
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { createEventHub } from '../ui/lib/event-hub.mjs'
 import { HUB_MIGRATED } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -41,13 +40,11 @@ test('接線：m.js 有 4 個門鈴接收處，各自對應的動作都在', () 
 // 「先不要，回名單」(backFromLogin) 只在 !info.needs_login 時顯示，也就是一開始就在 main、core 已存在。所以根元件不會在 core 是 null 的情況下進到 main。
 test('接線：m.js 根元件三處門鈴在沒登入（core 是 null）時不會拋錯', () => {
   const lines = m.split('\n')
-  const mHtml = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
   const fn = (name) => { const i = m.indexOf(name); return i < 0 ? '' : m.slice(i, i + 600) }
   const login = fn('async function finishLogin()').split('async function startLogin')[0]
   const onboard = fn('const finishOnboard =').split('\n')[0]
   assert.ok(login.includes('location.reload()') && login.includes('bridge.relaunch()'), 'finishLogin 必須整頁重跑（reload／relaunch）')
   assert.ok(onboard.includes('location.reload()'), 'finishOnboard 必須整頁重跑')
-  assert.ok(/v-if="[^"]*!info\.needs_login[^"]*"[^>]*@click="backFromLogin"/.test(mHtml), '回名單按鈕只能在 !info.needs_login 時顯示')
   assert.equal(lines.filter(l => /^\s*core\.hub\.on\('relay-bell'/.test(l)).length, 0, '有沒加守門的 core.hub.on，沒登入時會拋錯')
   assert.equal(lines.filter(l => /^\s*core\?\.hub\.on\('relay-bell'/.test(l)).length, 3)
 })

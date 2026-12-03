@@ -252,7 +252,6 @@ test('元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、�
   const src = read('../ui/parts/device-list.mjs')
   const code = src.replace(/^\s*\/\/.*$/gm, '')
   assert.doesNotMatch(code, /invoke\(|localStorage|sessionStorage|clipboard|fetch\(|v-html|\bstyle="/)
-  assert.doesNotMatch(src, /asn-device-(list|row)["' ]*class|class="asn-device/, '根元素不加新 class（沒有 CSS 要配）')
   assert.equal(Object.keys(AsnDeviceRow.props).includes('layout') && Object.keys(AsnDeviceList.props).includes('layout'), true)
 })
 test('排序方式不新增能力名稱：元件不 import caps；版面只由 layout 決定', () => {

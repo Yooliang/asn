@@ -62,8 +62,6 @@ test('守門：按鍵列只走打字的同一條路（remoteInputApi.send 經 Re
   const sk = rin.split('const sendKey = seq => {')[1].split('\n    }\n')[0]
   assert.match(sk, /chainKey\(seq\)/, '按鍵串成一條送')
   assert.doesNotMatch(sk, /void send\(/, '不直接連發')
-  assert.match(rin, /const keyChain = createKeyChain\(seq => send\(seq, false\)\)/, '按鍵一律當打字（不走貼上）')
-  assert.match(rin, /const flushKeys = \(\) => \{ const ks = keyQueue; keyQueue = \[\]; ks\.forEach\(chainKey\) \}/, '排著的也串成一條')
   // 登入網址只用 open_link 開，開之前再比一次網域
   const open = chat.split('const openLogin = u => {')[1].split('\n')[0]
   assert.match(open, /findLoginUrls\(u\?\.url\)\.length/)

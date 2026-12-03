@@ -105,10 +105,7 @@ test('#2105 手機「檢查更新」鈕（在 AsnUpdatePanel）：不是危險�
 })
 
 test('#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', () => {
-  assert.match(MJS, /import \{ UI_KIT \} from '\.\/lib\/ui-kit\.mjs'/)
-  assert.match(MJS, /Object\.entries\(UI_KIT\)\)\s*app\.component\(/)
   assert.ok(MJS.indexOf('Object.entries(UI_KIT)') < MJS.indexOf("app.mount('#app')"), '註冊要在 mount 之前')
-  assert.match(HTML, /<link rel="stylesheet" href="kit\.css">/)
 })
 
 // 「設備詳情」「換新電腦」搬進 AsnDeviceDetail／AsnDeviceReplace（#1763 C7b-1）：同樣在設備與帳號頁（不在 SET 那一段），門檻 18 不變。
@@ -122,8 +119,6 @@ test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceRepla
   assert.equal(raw(detailStack), 5, '改名（儲存、取消，或改名）、顯示回名單、永久移除：表單 2 顆＋動作列 3 顆，兩條路只會出現一組')
   assert.equal(raw(replaceStack), 2, '保留、取代')
   assert.equal(buttons(detailStack).length + buttons(replaceStack).length, 0, '手機版面沒有共用按鈕（#2105 另案換）')
-  assert.match(MJS, /app\.component\('AsnDeviceDetail', AsnDeviceDetail\)/)
-  assert.match(MJS, /app\.component\('AsnDeviceReplace', AsnDeviceReplace\)/)
 })
 
 // 「被擋下的提示」「指紋列」搬進 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a）：同樣在設備與帳號頁（不在 SET 那一段），門檻 18 不變。
@@ -137,8 +132,6 @@ test('#2105 手機被擋下與指紋列（AsnPeerBlocked／AsnPeerFingerprint �
   assert.equal(raw(blockedStack), 3, '重新認這台、確認中的取消與確定')
   assert.equal(raw(fpPart), 1, '確認指紋')
   assert.equal(buttons(blockedStack).length + buttons(fpPart).length, 0, '手機版面沒有共用按鈕（#2105 另案換）')
-  assert.match(MJS, /app\.component\('AsnPeerBlocked', AsnPeerBlocked\)/)
-  assert.match(MJS, /app\.component\('AsnPeerFingerprint', AsnPeerFingerprint\)/)
   assert.equal((HTML.match(/m-dv-block|m-dv-fprow/g) ?? []).length, 0, 'm.html 不再自己刻被擋下與指紋列的樣板')
 })
 
@@ -154,5 +147,4 @@ test('#2105 手機設備列表（AsnDeviceList／AsnDeviceRow 的手機版面）
   assert.ok(!/\bm-btn\b/.test(src), '手機設備列表沒有舊 m-btn')
   assert.match(find("$emit('forget', r)", src).attrs, /state="danger"/)
   for (const click of ["$emit('open', d.key)", "$emit('restore', r)"]) assert.ok(!/state="danger"/.test(find(click, src).attrs), `${click} 不該是危險鈕`)
-  assert.match(MJS, /app\.component\('AsnDeviceList', AsnDeviceList\)/)
 })

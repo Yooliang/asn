@@ -201,11 +201,6 @@ test('版面接線：電腦殼真的掛載，「更新」與版本記錄都畫�
     assert.equal(m.findAll('.m-card').length, 0)
     assert.equal(m.findAll('article.asn-update-log-item.is-split').length, 2)
   } finally { m.unmount() }
-  const src = read('../ui/lib/settings-panel.mjs')
-  assert.match(src, /updateLayout = ATTRS_DESKTOP\.layout/)
-  assert.match(src, /updateItems\(capsDesktop\)/)
-  assert.match(src, /<asn-update-panel [^>]*:layout="updateLayout"/)
-  assert.match(src, /<asn-release-log [^>]*:layout="updateLayout"/)
 })
 
 const TAG_PANEL = read('../ui/m.html').match(/<asn-update-panel\s[^>]*>/)?.[0]

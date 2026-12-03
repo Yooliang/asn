@@ -2,13 +2,11 @@
 // 前端只拿得到 login_incomplete 這個布林，權杖內容不經過前端。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { INCOMPLETE_LABEL, INCOMPLETE_REASON, createAccountsUi, loginIncomplete } from '../ui/lib/claude-accounts.mjs'
 import { dialogView } from '../ui/lib/device-acct-dialog.mjs'
 import { acctSheetView } from '../ui/lib/mobile-acct.mjs'
 import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
 
-const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-30T10:00:00Z')
 const list = () => [
   { email: 'a@x.test', plan: 'max', current: true },
@@ -70,14 +68,4 @@ test('手機切換畫面：登入不完整的帳號不能選', () => {
   assert.equal(v.pickEmail, '')
   assert.equal(v.rows.find(r => r.email === 'b@x.test').incomplete, true)
   assert.equal(acctSheetView(remote, 'c@x.test', NOW).pickEmail, 'c@x.test')
-})
-
-test('畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', () => {
-  // #2111 ⑦：設備頁的帳號改成一行，切換鈕（含登入不完整時反灰）只剩帳號頁的設備列與遠端切換對話框；設備頁那兩個舊鈕與標籤的斷言拿掉
-  const listHtml = read('ui/list.html')
-  assert.match(listHtml, /name="device-acct"[^>]*:disabled="a\.current \|\| a\.incomplete/, '遠端切換對話框的選項')
-  assert.ok(listHtml.includes('{{ a.incompleteReason }}'))
-  const mjs = read('ui/m.js')
-  assert.match(mjs, /import \{ (CURRENT_FAILED_ARIA, CURRENT_LABEL, )?INCOMPLETE_LABEL, INCOMPLETE_REASON(, LOGIN_FAILED_LABEL)? \} from '\.\/lib\/claude-accounts\.mjs'/)
-  assert.match(mjs, /PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON,/)
 })

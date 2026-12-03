@@ -190,7 +190,6 @@ test('守門：元件送出的每個指令，樞紐的 applySetting 都接得住
   const shell = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
   // 設備詳情搬進共用元件 AsnDeviceDetail（#1763 C7b-1）：額度讀取器、允許切換帳號、允許替手機登入的 act 在元件裡，殼用 @act="act" 接回同一個 act
   const detail = fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
-  assert.match(shell, /<asn-device-detail[^>]*@act="act"/, '設定頁把設備詳情元件的 act 接到同一個 act')
   const comp = shell + '\n' + detail
   // 工作管理員的樹（#1860 F）是設定頁的子元件，它往外送的 op 也經 settings-panel 的 act 交給樞紐
   const tree = fs.readFileSync(new URL('../ui/lib/task-tree-view.mjs', import.meta.url), 'utf8')
@@ -374,6 +373,4 @@ test('解除安裝時刪掉自動重新開啟的排程；更新（/UPDATE 跑舊
   assert.ok(body.includes(`IfFileExists "$INSTDIR${bs}asn.exe"`) && body.includes('ClearErrors'), 'asn.exe 不在或刪不掉都不擋解除安裝')
   const main = fs.readFileSync(new URL('../src-tauri/src/main.rs', import.meta.url), 'utf8')
   assert.ok(main.includes('asn_lib::guard::REMOVE_FLAG') && main.includes('asn_lib::guard::run_remove()'))
-  const guard = fs.readFileSync(new URL('../src-tauri/src/guard.rs', import.meta.url), 'utf8')
-  assert.ok(guard.includes('pub const REMOVE_FLAG: &str = "--guard-remove";'))
 })

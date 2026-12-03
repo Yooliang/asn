@@ -106,10 +106,7 @@ test('release.mjs --dry-run --print-notes：沒給 --notes 印 CHANGELOG 最新�
 })
 
 test('打包：prep.mjs 不再產生 vendor/changelog.*；畫面改從後台資料庫讀（#462），CHANGELOG.md 只給發版腳本用', async () => {
-  const prep = fs.readFileSync(path.join(root, 'scripts', 'prep.mjs'), 'utf8')
-  assert.doesNotMatch(prep, /changelog\.(json|mjs)|parseChangelog/)
   const list = fs.readFileSync(path.join(root, 'ui', 'list.js'), 'utf8')
-  assert.doesNotMatch(list, /vendor\/changelog/)
   assert.ok(list.includes('buildLogView(') && list.includes('loadReleases('))
   assert.ok(fs.existsSync(path.join(root, 'CHANGELOG.md')), 'CHANGELOG.md 保留（發版腳本產更新說明用）')
 })

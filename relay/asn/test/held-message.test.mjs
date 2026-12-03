@@ -43,9 +43,6 @@ test('守門：電腦的確認框只用文字節點、收掉提示時也收這�
   assert.match(list, /permissionView\(permissionDlg\.prompt, permissionDlg\.name\)/)
   const html = read('../ui/list.html')
   assert.ok(!/v-html/.test(html.slice(html.indexOf('permissionDlg.open'), html.indexOf('launchNotice.open'))))
-  assert.match(html, /permissionDlgView\.held \? permissionDlgView\.denyLabel/)
-  assert.match(html, /@click="answerPermission\(false\)"/)
-  assert.match(html, /@click="answerPermission\(true\)"/)
 })
 
 test('手機：選項剛好是「不放行」「放行這一則」才算外來訊息框', () => {

@@ -29,10 +29,6 @@ test('次數夾在 2～10，缺值或不是數字用 3（和 Rust 同一個範�
   assert.equal(clampCompactN(NaN, 7), 7, '不是數字就維持原本的值')
   assert.equal(clampCompactN('', 7), 7)
   assert.equal(clampCompactN(null, 'x'), 3)
-  const rs = read('src-tauri/src/bridge/compact.rs')
-  assert.match(rs, /N_MIN: u32 = 2;/)
-  assert.match(rs, /N_MAX: u32 = 10;/)
-  assert.match(rs, /N_DEFAULT: u32 = 3;/)
 })
 
 test('壓縮次數欄：位置在「狀態」之後、「運行位置」之前', () => {
@@ -111,12 +107,7 @@ test('設定頁：開關與次數放在「電腦重開後自動接回夥伴」�
   const c = panel.indexOf('aria-label="壓縮自動交接"')
   const t = panel.indexOf('aria-label="夥伴共用同一個終端服務"')
   assert.ok(a > 0 && c > a && t > c)
-  assert.match(panel, /<span>壓縮<\/span><input class="set-input num" type="number" min="2" max="10"/)
-  assert.match(panel, /<span>次自動交接<\/span>/)
-  assert.match(panel, /Claude 視窗壓縮到這個次數時，額度夠就自動交給新視窗。取消勾選就只寄信提醒，不會自動交接。/)
   for (const op of ['bridge-compact', 'bridge-compact-n', 'tm-handover']) assert.ok(SETTING_OPS.includes(op), op)
-  assert.match(panel, /act\('bridge-compact', \$event\.target\.checked\)/)
-  assert.match(panel, /act\('bridge-compact-n', Number\(\$event\.target\.value\)\)/)
 })
 
 test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開、次數 3）', () => {

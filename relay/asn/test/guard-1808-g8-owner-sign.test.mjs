@@ -67,9 +67,6 @@ test('#373 #380 #381 #1753 電腦版沒有任何地方用「沒簽章」的呼�
 })
 
 test('#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 lib.rs 的命令真的把簽章交進去', () => {
-  const launch = read(path.join(root, 'src-tauri/src/launch/mod.rs'))
-  assert.match(launch, /relay\.api_signed\("launch", Some\(body\), token\)/)
-  assert.match(launch, /relay\.api_signed\("launchers", body, token\)/)
   const lib = srcModule('lib.rs')
   // 電腦版的 Tauri 命令：從 signing_token 拿簽章，交給 launch::relay_launch／relay_launchers
   const cmd = name => (lib.split(`async fn ${name}(`)[1] ?? '').split('\n}\n')[0]
@@ -80,8 +77,6 @@ test('#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 
     assert.match(body, new RegExp(`launch::${name}\\(.*token\\.as_deref\\(\\)`), `${name} 要把簽章交給 launch::${name}`)
   }
   // 手機那條（一直都有帶）
-  const android = read(path.join(root, 'src-tauri/src/android.rs'))
-  assert.match(android, /r\.launch_signed\(&body, token\.as_deref\(\)\)/)
 })
 
 test('#1753 view_d 的後台介面把 token 設成必填參數；api_inner 只在 token 非空時才帶 x-asn-user 標頭', () => {

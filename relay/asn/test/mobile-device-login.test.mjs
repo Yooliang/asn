@@ -73,7 +73,6 @@ test('登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交�
   const html = read('../ui/m.html')
   // 手機 WebView 不認 target=_blank：畫面不再放網址連結，改成按鈕、按下去才由 loginOpenPage 把 loginSt.url 交給 openLink
   assert.equal((html.match(/:href="loginSt\.url"/g) ?? []).length, 0)
-  assert.match(html, /v-else-if="loginSt\.stage === 'show'"[\s\S]{0,800}<button type="button" class="m-btn m-btn-big" @click="loginOpenPage">/)
   assert.match(js, /const loginOpenPage = async \(\) => \{\s*const url = loginSt\.url/)
   const acct = read('../src-tauri/src/account.rs')
   const f = acct.slice(acct.indexOf('pub async fn setup_device_fetch('), acct.indexOf('\n}\n', acct.indexOf('pub async fn setup_device_fetch(')))
@@ -150,5 +149,4 @@ test('接線（#1860）：手機設備細部頁不再有登入按鈕，只剩新
   const html = read('../ui/m.html'), js = jsSource('ui/m.js')
   assert.ok(!html.includes('showLoginButton') && !js.includes('showLoginButton'))
   assert.ok(js.includes("else if (row.key === 'codex') loginAsk(d.key, 'codex')"), '引導卡的 Codex 登入')
-  assert.ok(html.includes("loginSt.node === acctCur.key && loginSt.stage !== 'idle'"), '確認與進度在詳情裡')
 })

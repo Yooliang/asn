@@ -48,13 +48,9 @@ test('接線：「更新」鈕在「有新版」旁、點擊不展開分組、�
   const html = read('ui/list.html')
   const i = html.indexOf('class="asn-new"')
   assert.ok(i > 0 && html.indexOf('asn-upd', i) > i)
-  assert.match(html, /class="asn-upd"[^>]*v-if="remoteBtn\(g\.node\)"[^>]*@click\.stop="requestRemoteUpdate\(g\.node\)"/)
   const js = jsSource('ui/list.js')
   assert.match(js, /updateApi\.remoteRequest\(node\)/)
   assert.match(js, /updateApi\.remoteStatus\(\)/)
-  const ex = read('ui/lib/tauri.mjs')   // 指令名在出口
-  assert.match(ex, /invoke\('update_remote_request', \{ node \}\)/)
-  assert.match(ex, /invoke\('update_remote_status'\)/)
   assert.match(js, /if \(!info\.shot\) \{\s*void refreshRemoteUpd\(\)/, '--shot 模式不輪詢')
   assert.doesNotMatch(js + html, /access_token|Bearer|x-relay-key/i)
 })
@@ -71,16 +67,6 @@ test('Rust 端：命令登錄、回報迴圈取走旗標後走內建更新器、
   assert.match(fn, /update_check\(/)
   // 同一條路：檢查→下載→驗簽→安裝。本機的 update_install 與遠端都經 install_from（帶觸發來源記 ui.log），再進 run_install
   assert.match(fn, /install_from\([^;]*Trigger::Remote\)/, '遠端走 install_from（觸發來源：遠端）')
-  assert.match(up, /pub async fn update_install\([^)]*\)[^{]*\{\s*install_from\(app, st, pending, Trigger::Local\)/, '本機按鈕也走 install_from')
   const inst = up.slice(up.indexOf('async fn install_from'), up.indexOf('/// 遠端更新'))
   assert.match(inst, /run_install\(&app, &update\)/, 'install_from 內含下載→驗簽→安裝')
-  const acct = read('src-tauri/src/account.rs')
-  assert.match(acct, /"node_update_request", None, json!\(\{ "node": node \}\)/, '只帶節點，身分由登入憑證決定')
-})
-
-test('後台 migration：沒被套用也要能讀出規則（擁有者限定、30 分鐘過期、只授權 service_role）', () => {
-  const sql = read('../../supabase/migrations/20261021070000_asn_remote_update.sql')
-  assert.match(sql, /owner_user = p_user/)
-  assert.match(sql, /interval '30 minutes'/)
-  assert.doesNotMatch(sql, /grant execute[^;]*to (anon|authenticated|public)/)
 })

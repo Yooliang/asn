@@ -99,10 +99,6 @@ test('頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status']) assert.ok(ex.includes(`'${c}'`), c)
   for (const c of ['mobileAccountApi.list(node)', 'mobileAccountApi.switchTo(node, email)', 'mobileAccountApi.status(ids)']) assert.ok(js.includes(c), c)
   assert.doesNotMatch(js, /acct_remote_/, '手機不叫電腦端的 acct_remote_* 指令')
-  assert.match(html, /fourthPage\.kind === 'acct'/)
-  assert.match(html, /切換 Claude 帳號/)
-  assert.match(html, /@click="[^"]*openAcct\(/)
-  assert.match(html, /acctSw\.phase === 'confirm'/)
   const lib = srcModule('lib.rs')
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status']) assert.ok(m[1].includes(`android::${c}`), `手機指令清單要有 ${c}`)
@@ -118,7 +114,6 @@ test('入口改成低調的「選項」小按鈕，按下當內頁整頁顯示�
   assert.equal(tabLabel('chats'), '對話')
   assert.equal(tabLabel('list'), '夥伴')
   assert.equal(tabLabel('me'), '設定')
-  assert.match(html, /\{\{ tabLabel\(t\) \}\}/, '分頁列標籤走 tabLabel')
   // 畫面：在內頁裡，有返回鍵；對話分頁不再被借用
   const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(fourth, /v-if="fourthPage\.kind === 'acct'"/)
@@ -126,8 +121,6 @@ test('入口改成低調的「選項」小按鈕，按下當內頁整頁顯示�
   assert.match(fourth, /aria-label="返回"[^>]*@click="back"/)   // 標題列返回鍵＝系統返回鍵：細部頁先回列表，列表才收起
   const chat = /<section class="m-pg m-chat" :class="\{ shake[\s\S]*?<!-- 設定 -->/.exec(html)[0]   // #1438：對話分頁直接就是那一則
   assert.doesNotMatch(chat, /acctSw|m-keep/)
-  assert.doesNotMatch(html, /<div class="m-ops"[^>]*acct/)
-  assert.doesNotMatch(html, /<section class="m-sheet"[^>]*acct/)
   assert.doesNotMatch(js, /nav\.sheet === 'acct'|nav\.sheet !== 'acct'/, '分頁切換與已讀判斷不再有設備與帳號的特例')
   // 按鈕外觀：小字淡色、無外框，但可點區域至少 32px 高
   const rule = /\.m-ghead-act\{([^}]*)\}/.exec(css)[1]

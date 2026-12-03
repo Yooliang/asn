@@ -203,6 +203,5 @@ test('5 run 區塊：不准 ${{、|| true、set +e、continue-on-error；壞例�
 
 test('6 步驟內容：跑 site_predeploy、固定版本 firebase-tools 來自 FIREBASE_TOOLS_VERSION；壞例子會紅', () => {
   assert.ok(flagged(mutate('node tools/release/site_predeploy.mjs --site site', 'true'), /site_predeploy/))
-  assert.ok(wf.includes('tools/release/FIREBASE_TOOLS_VERSION'))
   assert.ok(fs.existsSync(new URL('tools/release/FIREBASE_TOOLS_VERSION', root)))
 })

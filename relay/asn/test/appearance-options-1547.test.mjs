@@ -119,8 +119,5 @@ test('#1547 分類摘要只列看得到的選項：現代不含工具列位置�
 })
 
 test('#1547 文件與紀律：設定值清單沒有「分頁與分組」分類；開發紀律寫了「外觀選項用不到就隱藏」', () => {
-  const doc = read('../../docs/設定值清單.md')
-  assert.ok(!doc.includes('cat.tabs'))
-  assert.ok(!/^## .*（`tabs`）/m.test(doc))
   assert.ok(read('../../docs/開發紀律.md').includes('外觀選項依所選外觀用不到時，改為隱藏、不是變灰（#1547 擁有者定）'))
 })

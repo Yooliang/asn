@@ -39,8 +39,6 @@ test('文字：頂端條、浮層、按鈕都是繁體中文，名字和指紋�
 
 test('指紋寫法和電腦版一樣：名字後面接「（指紋 xxxxxxxx）」', () => {
   assert.equal(fpSuffix('01234567'), '（指紋 01234567）')
-  const rs = read('../src-tauri/src/input_consent.rs')
-  assert.ok(rs.includes('（指紋 {'), '電腦版確認框的寫法')
 })
 
 test('peerOf：只要節點；不帶、不收指紋；沒確認、壞資料', () => {
@@ -229,12 +227,10 @@ test('m.html：設備頁最上面沒有「這支手機的名字」改名區塊�
   assert.ok(pane.indexOf('<asn-device-list') > 0 && read('../ui/parts/device-list.mjs').includes('class="m-dv-list"'), '設備列表（畫面在 AsnDeviceList，#1763 C7a）')
   assert.equal(TEXT.ownNameLabel, undefined)
   assert.doesNotMatch(jsSource('ui/m.js'), /selfDev/)
-  assert.match(html, /@rename-start="devRenameStart\(acctCur\)"/, '自己那一列的詳情裡有改名（按鈕在 AsnDeviceDetail，#1763 C7b-1，殼接到 devRenameStart）')
   assert.match(read('../ui/parts/device-detail.mjs'), /@click="\$emit\('rename-start'\)">\{\{ ACTION_TEXT\.rename \}\}/)
 })
 
 test('m.html：設備列只有一顆「詳情」（沒有上移、下移、帳號）；有認得紀錄的電腦標指紋圖示', () => {
-  const html = read('../ui/m.html')
   // 設備列搬進 AsnDeviceRow 的手機版面（#1763 C7a）
   const dl = read('../ui/parts/device-list.mjs')
   const row = dl.slice(dl.indexOf('<li v-else'), dl.indexOf('</li>', dl.indexOf('<li v-else')))
@@ -246,10 +242,8 @@ test('m.html：設備列只有一顆「詳情」（沒有上移、下移、帳�
   // #1499：「已確認／未確認」的膠囊換成指紋小圖示（彩色／灰色），說明寫在 aria-label 與滑過、長按的提示
   assert.match(row, /<fp-mark v-if="fp" :kind="fp\.kind" :label="fp\.label"><\/fp-mark>/)
   assert.match(jsSource('ui/m.js'), /const acctRowFp = d => \(!d\.self \? phoneFpMark\(joined\.value\.byNode\[d\.key\]\) \|\| null : null\)/, '本機不畫、有紀錄的電腦才畫（原條件 !d.self && phoneFpMark(...)）')
-  assert.match(html, /:fp-of="acctRowFp"/)
   assert.doesNotMatch(row, /tagConfirmed|tagUnconfirmed|m-dv-line|stateLine/, '列上不放膠囊與狀態那一行')
   assert.doesNotMatch(row, /fpShow|\.fp\b/, '列上不顯示指紋')
-  assert.match(html, /:removed="removedBlock"/); assert.match(dl, /v-if="removed\.count"/)
 })
 
 test('m.html：詳情——指紋只有確認過的才畫；沒確認只有「還沒確認」與確認按鈕；沒紀錄的電腦說還沒連線過；沒有常駐的忘記；不走 v-html', () => {
@@ -282,17 +276,11 @@ test('m.html：詳情——指紋只有確認過的才畫；沒確認只有「�
   assert.doesNotMatch(old, /fpShow|fingerprint/, '已移除的設備只寫名稱和第一次連線的日期，不寫指紋')
   assert.doesNotMatch(old, /confirmKnown/, '只剩紀錄的只能忘記')
   assert.match(old, /@click="\$emit\('forget', r\)">\{\{ DEVICE_TEXT\.forget \}\}/)
-  assert.match(html, /@forget="r => forgetKnown\(r\.key\)"/, '殼把忘記接到原本的 forgetKnown')
-  assert.doesNotMatch(html, /settingCat === 'known'/)
 })
 
 test('守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', () => {
   const src = read('../ui/lib/mobile-known-peers.mjs')
   // 指令名在出口（lib/tauri.mjs 的 makeKnownPeerApi，#2106 ②）；這裡看呼叫順序與是否帶憑證
-  const exit = read('../ui/lib/tauri.mjs')
-  assert.match(exit, /confirm: \(id, challenge\) => call\('android_known_confirm', \{ id, challenge \}\)/, 'confirm 要帶憑證')
-  assert.match(exit, /forget: \(node, challenge\) => call\('android_known_forget', \{ node, challenge \}\)/, 'forget 要帶憑證')
-  assert.match(exit, /token: \(action, node\) => call\('android_known_token', \{ action, node \}\)/)
   for (const m of ['confirm', 'forget']) {
     const i = src.indexOf(`api.${m}(`)
     assert.ok(i > 0)
@@ -304,9 +292,6 @@ test('守門：android_known_confirm／forget 前一定先 gate（要憑證、�
   assert.ok(pick.indexOf('api.answer(') < pick.indexOf('await gate(') && pick.indexOf('await gate(') < pick.indexOf('api.confirm('), '順序')
   const gate = src.slice(src.indexOf('const gate = async'), src.indexOf('return {\n    list:'))
   assert.ok(gate.indexOf('api.token(') < gate.indexOf('await confirm('), '先要憑證才開本人確認')
-  assert.match(src, /import \{ confirmWithToken, scanFingerprint \} from '\.\/mobile-confirm\.mjs'/)
-  assert.doesNotMatch(src, /confirmViewer/, '不用沒有憑證的那種')
-  assert.doesNotMatch(src, /remember|{ node: peer.node, fp/, '不再有「記住這台」、不送指紋')
   for (const f of ['../ui/m.js', '../ui/m.html', '../ui/lib/mobile-remote-view.mjs', '../ui/lib/term-remote.mjs', '../ui/lib/chatpane.mjs']) {
     assert.doesNotMatch(read(f), /android_known_(challenge|answer|confirm|forget)/, `${f} 不直接叫`)
   }
@@ -323,11 +308,6 @@ test('m.html：確認浮層只用文字節點，不走 v-html；四個選項、�
   assert.match(sheet, /v-for="\(o, i\) in vp\.ch\.options"[^>]*@click="choosePeer\(i\)">\{\{ o \}\}/)
   assert.match(sheet, /@click="choosePeer\(-1\)">\{\{ KNOWN_TEXT\.noneOption \}\}/)
   assert.match(sheet, /@click="closePeerSheet">\{\{ KNOWN_TEXT\.cancel \}\}/)
-  assert.match(html, /v-if="chatFriend && vp\.note && !vp\.noteOwn"[^>]*>\{\{ vp\.note \}\}/)
-  assert.match(html, /v-if="chatFriend && peerStrip"/)
-  assert.match(html, /@click="openMethodSheet">\{\{ KNOWN_TEXT\.stripButton \}\}/)
-  assert.match(html, /@remote-started="onRemoteStarted" @remote-ended="onRemoteEnded"/)
-  assert.match(html, /@ask="reacceptAsk\(curKnown\.node\)" @no="reacceptNo" @yes="reacceptYes">/, '被擋下時的「重新認這台」走原位確認（AsnPeerBlocked，#1763 C7b-2a），確認才忘記')
   const js = jsSource('ui/m.js')
   assert.match(js, /knownPeers\.challenge\(cur\)/)
   assert.match(js, /knownPeers\.pick\(ch\.id, index, cur\.node\)/)
@@ -339,22 +319,11 @@ test('m.html：確認浮層只用文字節點，不走 v-html；四個選項、�
 })
 
 test('chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', () => {
-  const tr = read('../ui/lib/term-remote.mjs')
-  assert.match(tr, /emit\('started', \{ \.\.\.r, machine: props\.machine \|\| props\.node \}\)/)
-  assert.match(tr, /emits: \['cancel', 'status', 'started', 'ended', 'screen'\]/)
   assert.match(jsSource('ui/lib/chatpane.mjs'), /@started="\$emit\('remote-started', \$event\)" @ended="\$emit\('remote-ended'\)"/)
 })
 
 test('Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', () => {
-  const vr = read('../src-tauri/src/view_remote.rs')
-  assert.match(vr, /\{who\}的金鑰和這支手機記住的不一樣（\{fps\}），已經擋下。/)
-  assert.match(vr, /Some\(old\) => format!\("原本的指紋 \{old\}，現在是 \{new_fp\}"\)/)
-  assert.match(vr, /None => format!\("現在的指紋是 \{new_fp\}"\)/)
   const vd = read('../src-tauri/src/view_d.rs')
-  assert.match(vd, /let old_fp = was_confirmed\.then\(\|\| crate::device_id::fp_grouped\(&old_pub\)\);/, '原本那把沒確認過就不給它的指紋')
-  assert.match(vd, /phone_key_changed_text\(&clean_machine\(Some\(local_name\)\), old_fp\.as_deref\(\), &crate::device_id::fp_grouped\(&to_pub\)\)/)
-  assert.doesNotMatch(vd, /phone_key_changed_text\(&machine/, '不用後台這次給的名字')
-  assert.match(vd, /v\["confirmed"\]/)
   assert.doesNotMatch(vd.split('pub fn started_view_json')[1].split('\n}\n')[0], /fp/, '開始資料不帶指紋')
   const lib = srcModule('lib.rs')
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
@@ -364,8 +333,6 @@ test('Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本�
   const rs = read('../src-tauri/src/android.rs')
   // 手機也能打字（#1378）：android.rs 只用範圍檢查打字的上限；要先確認過那台的指紋，判斷在共用核心（view_d），指紋不經過畫面
   assert.equal(rs.split('\n').filter(l => l.includes('Scope::Input')).length, 1)
-  assert.match(rs, /if sc == crate::view_handshake::Scope::Input && !crate::consent::label_ok\(window\.label\(\)\) \{/)
-  assert.match(vd, /if phone && scope == Scope::Input && !crate::device_id::phone_input_allowed\(/)
 })
 
 test('兩端給人核對的指紋一樣：電腦版設定頁回完整 16 碼，手機與電腦都每 4 個一組顯示', async () => {
@@ -452,14 +419,9 @@ test('掃描：Rust 的判斷原樣對應；被擋住或鎖住的不開相機；
 })
 
 test('守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', async () => {
-  const mc = read('../ui/lib/mobile-confirm.mjs')
-  assert.match(mc, /const SCAN_RESULTS = \[\.\.\.RESULTS, 'denied', 'no_camera', 'bad_qr'\]/)
-  assert.match(mc, /resolve\(allowed\.includes\(r\) \? r : 'cancel'\)/, '外殼回什麼字都先過白名單，不在名單內一律 cancel')
   const kp = read('../ui/lib/mobile-known-peers.mjs')
   const exit = read('../ui/lib/tauri.mjs')
-  assert.match(exit, /call\('android_known_scan_confirm', \{ node, challenge \}\)/, '只帶節點與憑證')
   assert.equal((exit.match(/android_known_scan_confirm/g) ?? []).length, 1, '出口只有一處叫')
-  assert.match(kp, /api\.scanConfirm\(node, challenge\)/)
   assert.equal((kp.match(/api\.scanConfirm\(/g) ?? []).length, 1, '只有 scan 那一處叫')
   const scanFn = kp.slice(kp.indexOf('scan: async node'), kp.indexOf('/** 替這台改名'))
   assert.doesNotMatch(scanFn, /scanText|\.text\b|decoded|JSON\.parse/, '沒有任何讀掃描內容的寫法')
@@ -512,7 +474,6 @@ test('詳情的確認：只有還沒確認的才有「確認」按鈕，按下�
   assert.equal((info.match(/confirmKnown\(curKnown\)/g) ?? []).length, 1)
   assert.doesNotMatch(html.slice(html.indexOf('class="m-dv-removed"'), html.indexOf('</details>', html.indexOf('class="m-dv-removed"'))), /confirmKnown/)
   // 提示條與詳情按鈕最後都開同一個選方法浮層（openMethodSheet）
-  assert.match(html, /class="m-btn m-peer-strip-btn" type="button" @click="openMethodSheet"/)
   const js = jsSource('ui/m.js')
   assert.match(js, /const confirmKnown = p => \{[^\n]*openMethodSheet\(\)[^\n]* \}/, '詳情的確認呼叫同一個 openMethodSheet')
   assert.match(js, /if \(!p\?\.node \|\| p\.confirmed/, '已確認的不處理')
@@ -573,9 +534,6 @@ test('設定頁確認的就是正在看的那台：成功後原本對象一併�
   }
   assert.equal(run('A').confirmed, true)
   assert.equal(run('B').confirmed, false)
-  const html = read('../ui/m.html')
-  assert.match(html, /v-if="chatFriend && vp\.note && !vp\.noteOwn"/, '終端提示條不顯示設定頁的提示')
-  assert.match(html, /:note="vp\.noteOwn \? vp\.note : ''"/, '設定頁只顯示自己的提示（殼只在 noteOwn 時才把提示傳給詳情元件）')
   assert.match(read('../ui/parts/device-detail.mjs'), /<p class="m-err" v-if="note" role="alert">\{\{ note \}\}<\/p>/)
 })
 

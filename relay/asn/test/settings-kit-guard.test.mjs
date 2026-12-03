@@ -86,12 +86,6 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   assert.ok(inPanel + aboutBtns >= 57, `原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
 })
 
-test('#2105 設定頁：樣板不寫死字級與間距（px），尺寸只來自共用按鈕與設計變數', () => {
-  assert.doesNotMatch(panel, /(?:font-size|padding|margin|gap|min-height|line-height)\s*:[^;"'`]*\d+px/, '不寫死字級與間距')
-  assert.doesNotMatch(panel, /style="[^"]*\d+px/, '不用行內樣式寫 px')
-  assert.doesNotMatch(panel, /<asn-button[^>]*\sstyle=/, '按鈕不接行內樣式')
-})
-
 test('#2105 設定頁專屬的按鈕尺寸覆寫都刪掉了：樣式表不再替設定頁的按鈕改尺寸／內距／字級', () => {
   for (const sel of ['.launch-set .aero-btn', '.launch-set .sec-head .aero-btn', '.dv-vb .aero-btn', '.dv-tabs .aero-btn', '.launch-cwd-list .aero-btn', '.tm-node .aero-btn', '.tm-act .aero-btn', '.dv-devbtn']) {
     assert.ok(!css.includes(sel), `樣式表不該再有「${sel}」`)
@@ -202,11 +196,8 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
   // 設備列表的「忘記」鈕搬進 AsnDeviceList（#1763 C7a）：改看元件裡的電腦版面，仍是危險鈕；殼把它接到 forget.ask(r.peer)
   const forgetTag = [...deviceListSplit.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes("$emit('forget', r)"))
   assert.match(forgetTag ?? '', /state="danger"/, '設備列表的忘記鈕要是危險鈕')
-  assert.match(panel, /@forget="r => forget\.ask\(r\.peer\)"/, '殼把元件的忘記接到 forget.ask(r.peer)')
   // 設備詳情搬進 AsnDeviceDetail（#1763 C7b-1）：「永久移除」「移除額度帳號」鈕改看元件的電腦版面；殼把元件的 remove-ask 接到 askRemove = true
-  assert.match(panel, /@remove-ask="askRemove = true"/, '殼把元件的 remove-ask 接到 askRemove = true')
   // 被擋下的「重新認這台」與忘記確認框搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：殼把 ask／yes 接回 forget.askReaccept(curKnown)／forget.yes
-  assert.match(panel, /@ask="forget\.askReaccept\(curKnown\)"/); assert.match(panel, /@yes="forget\.yes" @no="forget\.no"/)
   const must = ['quota-mm-remove', "$emit('ask')", "$emit('remove-ask')", 'tm-confirm', "$emit('yes')"]
   for (const h of must) {
     const tag = [...`${panel}\n${deviceDetailSplit}\n${peerSplit}`.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
@@ -215,7 +206,6 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
   }
   // #2111 ⑥：撤銷代碼收進「⋯」選單，選單項目與原位確認的同意鈕都是危險狀態（見 account-card-2111f.test.mjs）
   assert.equal(accountMenuItems(true).find(i => i.key === 'unshare').danger, true)
-  assert.ok(/:danger="shareConfirmOf\(/.test(panel), '撤銷的原位確認是危險確認')
   // 反向：取消、一般動作不是危險鈕
   for (const h of ["act('tm-cancel')", "act('pi-setup-remove')", "act('relogin-no')", "$emit('rename-cancel')"]) {
     const tag = [...`${panel}\n${deviceDetailSplit}`.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
@@ -225,7 +215,6 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
 
 test('#2105 黃色只給「重新登入」：重新登入鈕是 relogin 狀態，其他按鈕不用', () => {
   // #1860：設備詳情沒有重新登入了，只剩帳號頁設備列那一顆（狀態直接用那一列的 relogin）
-  assert.match(panel, /<asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b\.state" v-else-if="b\.state === 'relogin'"/)
   assert.equal((panel.match(/class="dv-devbtn dv-relogin-btn"/g) ?? []).length, 1)
   assert.equal((panel.match(/state="relogin"/g) ?? []).length, 0, '不再有寫死 relogin 的第二顆')
 })

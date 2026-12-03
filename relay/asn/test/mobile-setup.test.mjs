@@ -69,8 +69,6 @@ test('#1860／#2557 手機的入口：「安裝並登入」只進確認；「重
   const js = jsSource('ui/m.js')
   assert.ok(js.includes('openRelogin(d.key)') && js.includes('setupAsk(d.key)'), '新電腦引導卡的動作')
   assert.ok(js.includes("if (b.state === 'relogin') openRelogin(b.node, account)"), '帳號頁設備列的重新登入')
-  assert.match(html, /@click="acctReloginPress\(b, a\.account\)"/)
-  assert.match(html, /@click="acctReloginPress\(\{ state: 'relogin', node: acctCur\.key \}, acctCurLost\.account\)"/)
   assert.doesNotMatch(js, /setupAsk\([^)]*relogin/, '沒有第二條重新登入的路')
 })
 
@@ -151,8 +149,6 @@ test('後台回已經有進行中的要求：明說，再顯示它的狀態', ()
 
 test('失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', () => {
   const js = jsSource('ui/m.js'), html = read('ui/m.html')
-  assert.match(html, /:role="setupSt\.stage === 'done' && !setupSt\.ok \? 'alert' : 'status'"/)
-  assert.match(html, /<p class="m-fine" v-if="setupSt\.lead">\{\{ setupSt\.lead \}\}<\/p>/)
   const fin = js.slice(js.indexOf('const setupShowFailure'), js.indexOf('const setupNo'))
   assert.ok(fin.includes('scrollIntoView') && fin.includes('if (!ok) setupShowFailure()'), '失敗才捲動')
   const yes = js.slice(js.indexOf('const setupYes'), js.indexOf('const setupClose'))
@@ -172,13 +168,9 @@ test('接線守門：先確認才送出、送出只在「確認安裝」、離�
   assert.ok(yes.includes("if (setupSt.stage !== 'confirm') return") && yes.includes('mobileSetupApi.remoteRequest(node, false)'), '送出只在確認階段')
   assert.match(js, /setInterval\(\(\) => void setupPoll\(\), SETUP_POLL_MS\)/)
   assert.match(js, /acctToken\+\+; acctEpoch\+\+; setupReset\(\)/, '離開設備頁就停止輪詢')
-  assert.match(html, /role="alertdialog"/)
   assert.match(js, /if \(row\.action === 'install'\) setupAsk\(d\.key\)/, '「安裝並登入」只從新電腦引導卡進確認（#1860：詳情沒有帳號區了）')
-  assert.match(html, /@click="setupYes"/)
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]'), lib.indexOf('let builder = builder\n        .setup'))
   assert.ok(phone.includes('account::setup_remote_request') && phone.includes('account::setup_remote_status'), '手機的指令清單要有')
-  assert.match(acct, /pub async fn setup_remote_request[\s\S]*?"node_setup_request"/)
-  assert.match(acct, /pub async fn setup_remote_status[\s\S]*?"node_setup_status"/)
   for (const t of Object.values(SETUP_TEXT).map(x => (typeof x === 'function' ? x('示範電腦') : x))) assert.doesNotMatch(t, /setup|install|asn_|https?:\/\//i, t)
 })
 

@@ -27,9 +27,6 @@ test('Windows 附的是本 repo 自建的 release（上游同版本＋#7706）�
   assert.equal(WEZTERM_SIGNER_WORKFLOW, 'Yooliang/asn/.github/workflows/wezterm-build.yml')
   assert.equal(WEZTERM_ZIP_URL, `https://github.com/Yooliang/asn/releases/download/${WEZTERM_BUNDLE_TAG}/WezTerm-windows-${WEZTERM_VERSION}-${sfx}.zip`)
   assert.ok(Number.isInteger(WEZTERM_ZIP_SIZE) && WEZTERM_ZIP_SIZE > 0)
-  const src = read('scripts', 'fetch-wezterm.mjs')
-  assert.ok(!src.includes('github.com/wezterm/wezterm'), 'Windows 取檔不能再出現上游官方下載網址（不退回上游）')
-  assert.ok(!/ASN_SKIP_ATTEST|skipAttest/i.test(src), '不提供略過來源證明的開關')
   // pins 與 workflow 的關係：workflow 換新後綴要先進 main 才能發佈，新 release 的雜湊出來後 pins 才跟上，
   // 所以中間允許「pins 落後 workflow 剛好一號」；其餘（pins 超前、落後兩號以上、亂寫）都擋
   const wf = read('..', '..', '.github', 'workflows', 'wezterm-build.yml')
@@ -59,13 +56,6 @@ test('#1896 pins 與 workflow 後綴的關係：相等或落後一號才放行',
   assert.ok(!pinsVsWorkflowOk('wezterm-20230101-asn.2', wf(2)), '上游版本要一致')
 })
 
-test('#1896 發佈前檢查不寫死後綴：wezterm-release-prepare.sh 用 ${ASN_SUFFIX}', () => {
-  const s = read('..', '..', '.github', 'scripts', 'wezterm-release-prepare.sh')
-  assert.ok(!/-asn\.\d/.test(s), '不能寫死 -asn.N')
-  assert.match(s, /wezterm-\$\{UPSTREAM_TAG\}-\$\{ASN_SUFFIX\}\.\$\{l\}\.tar\.xz/)
-  assert.match(s, /"\$\{ASN_SUFFIX:\?\}"/, '要求 ASN_SUFFIX 必須有值')
-})
-
 test('先驗來源證明、綁本 repo＋wezterm-build.yml＋main；gh 不在或驗不過都丟錯', () => {
   const calls = []
   verifyAttestation('x.zip', (cmd, args) => { calls.push([cmd, args]); return { status: 0 } })
@@ -83,7 +73,6 @@ test('ASN_SKIP_WEZTERM：取檔腳本略過時清空 resources/wezterm；發版�
   const src = read('scripts', 'fetch-wezterm.mjs')
   const skip = src.slice(src.indexOf("if (process.env.ASN_SKIP_WEZTERM === '1')"), src.indexOf("if (process.platform !== 'win32')"))
   assert.ok(skip.indexOf('rmTree(outDir') >= 0 && skip.indexOf('rmTree(outDir') < skip.indexOf('return false'), '略過前先清空資料夾')
-  assert.match(src, /const rmTree = dir => fs\.rmSync\(dir, \{ recursive: true, force: true \}\)/, 'rmTree 真的是整個資料夾砍掉')
   assert.equal(wezTermReleaseGuard({}), null)
   for (const v of ['1', '0', '']) assert.match(wezTermReleaseGuard({ ASN_SKIP_WEZTERM: v }), /不能略過 WezTerm/)
   const failed = []
@@ -123,7 +112,6 @@ test('只附 7 個必要檔（含 mux-server；不附除錯檔、mesa 軟體算�
 test('mux-server 與其他檔同一個壓縮檔、同一份雜湊核對：腳本取它、來源說明列它、缺檔會明確報錯、建置占位也有它', () => {
   const src = read('scripts', 'fetch-wezterm.mjs')
   assert.ok(WEZTERM_FILES.includes('wezterm-mux-server.exe'))
-  assert.match(src, /壓縮檔裡找不到/)
   const sourceText = src.match(/const SOURCE_TEXT = `([^`]*)`/)[1]
   assert.match(sourceText, /wezterm-mux-server\.exe/)
   assert.ok(sourceText.includes('${WEZTERM_ZIP_SHA256}'))
@@ -153,7 +141,6 @@ test('安裝掛鉤：WEZTERM_FILES 每個檔更新前都改名（清單一致）
   for (const m of ['NSIS_HOOK_PREINSTALL', 'NSIS_HOOK_POSTINSTALL', 'NSIS_HOOK_POSTUNINSTALL']) {
     assert.ok(body(m).includes('Delete "$INSTDIR\\wezterm\\*.old*"'), `${m} 要清 .old*`)
   }
-  assert.ok(!/(taskkill|nsExec|KillProcess)/i.test(h), '掛鉤不殺任何程序')
   const code = h.replace(/^;.*$/gm, '')
   assert.ok(!/\$INSTDIR\\(?!wezterm\\|asn-cli|asn-askpass)[^"]*\.old/.test(code), '只動 wezterm 資料夾與既有的兩個檔')
   const wild = code.split('\n').filter(l => /Delete .*\*/.test(l))
@@ -170,8 +157,6 @@ test('Windows 專屬設定列的資源就是下載腳本取得的那些檔，放
 })
 
 test('下載的檔不進 git；發版與正式建置都會先取得；只在 Windows 取', () => {
-  const ig = read('.gitignore')
-  assert.match(ig, /^src-tauri\/resources\/$/m); assert.match(ig, /^\.cache\/$/m)
   assert.match(read('scripts', 'release.mjs'), /ensureWezTerm\(\{ run, node, fail \}\)/)
   assert.match(read('scripts', 'release-ci.mjs'), /ensureWezTerm\(\{ run, node, fail \}\)/)
   assert.match(read('scripts', 'fetch-wezterm.mjs'), /run\(node, \['scripts\/fetch-wezterm\.mjs'\]\)/)

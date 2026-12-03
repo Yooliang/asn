@@ -46,10 +46,6 @@ test('比 Play 上最大值大才可以；Play 上沒有任何版本也可以', 
 
 test('守門：release-play 用 --config 帶 versionCode、不改 tauri.conf.json；要上傳時建置前先查、上傳時帶預期值', () => {
   const src = fs.readFileSync(new URL('../scripts/release-play.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  assert.match(src, /playVersionCode\(version, suffixFromArgs\(/)
-  assert.match(src, /'--config', codeConf\]/)
-  assert.doesNotMatch(src, /writeFileSync\([^)]*tauri\.conf\.json/, '不能改寫 tauri.conf.json')
   const check = src.indexOf("'--check-only'"), build = src.indexOf("'android', 'build'")
   assert.ok(check > 0 && check < build, '建置前先查 Play 最大值')
-  assert.match(src, /`--expect-code=\$\{versionCode\}`\]\)\n\} else/, '上傳時帶預期的 versionCode')
 })

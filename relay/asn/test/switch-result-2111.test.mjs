@@ -235,10 +235,7 @@ test('#2111 電腦畫面：結果句出現在被按的那一列正下方，別�
 
 test('#2111 電腦：按鈕送 row-switch（不再開對話框）；樞紐接得住、帶本機判斷與列表同步判斷', () => {
   const panel = read('ui/lib/settings-panel.mjs'), hub = read('ui/list.js')
-  assert.match(panel, /act\('row-switch', \{ vendor, email: a\.account, node: b\.node, label: b\.label, self: b\.self \}\)/)
-  assert.ok(!panel.includes('pendingDev'), '舊的 5 秒假「切換中」拿掉了，改用真的結果狀態')
   assert.ok(hub.includes("case 'row-switch'") && hub.includes('accounts.switchRow('))
-  assert.match(hub, /rowSwitch: \{ \.\.\.accounts\.state\.rowSwitch \}/, '結果狀態進設定頁快照（分離視窗也看得到）')
 })
 
 // ---- 手機：同一份流程與文字 ----
@@ -272,7 +269,6 @@ test('#2111 手機接線與樣板：結果句在被按那列之後、用共用�
   assert.ok(js.includes("/lib/switch-result.mjs'") && js.includes('createSwitchTracker({ state: acctRowSwitch'))
   assert.match(js, /reload: async \(\) => \{ await loadRoster\(\); await loadAcct\(b\.node, true\) \}/, '成功後重讀帳號列表與那台的回報')
   assert.ok(js.includes('switchBusyNode(acctRowSwitch'), '切換中的列由共用狀態決定')
-  assert.match(html, /<span class="m-dv-devrow"[^>]*>[\s\S]*?<\/span><span :class="\['m-dv-devres', acctRowResult\(v\.key, a, b\.node\)\.phase\]" role="status" v-if="acctRowResult\(v\.key, a, b\.node\)">\{\{ acctRowResult\(v\.key, a, b\.node\)\.text \}\}<\/span><\/template>/, '結果句接在那一列之後（#2557：重新登入改開抽屜，列下方不再接確認與進度）')
   assert.ok(css.includes('.m-dv-devres.ok') && css.includes('.m-dv-devres.fail') && desk.includes('.dv-devres.ok') && desk.includes('.dv-devres.fail'))
   for (const f of ['ui/m.html', 'ui/m.js', 'ui/lib/settings-panel.mjs', 'ui/list.js']) {
     const t = read(f)

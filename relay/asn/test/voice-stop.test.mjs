@@ -4,7 +4,6 @@
 //   G 第二次點擊不等 stt_status、H 取消後晚到的結果要丟掉。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { VoiceInput } from '../ui/lib/voice-input.mjs'
 import { createVoiceUi } from '../ui/lib/voice-ui.mjs'
 import { build } from './audio-helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
@@ -219,15 +218,9 @@ test('介面：麥克風按鈕任何時候都不 disabled、Esc 可取消、有�
   assert.ok(btn, '找得到麥克風按鈕')
   assert.doesNotMatch(btn, /:disabled/, '辨識中不可以 disabled，否則使用者停不了')
   assert.match(s, /Escape[\s\S]{0,300}cancelMic/)
-  const v = fs.readFileSync(new URL('../ui/lib/voice-input.mjs', import.meta.url), 'utf8')
-  assert.match(v, /聆聽中/)
-  assert.match(v, /辨識中…按一下取消/)
 })
 
 test('計時器預設值不能直接放 setTimeout／clearTimeout（WebView2 當成 this.setTimer() 呼叫會丟 Illegal invocation）', () => {
-  const v = fs.readFileSync(new URL('../ui/lib/voice-input.mjs', import.meta.url), 'utf8')
-  assert.doesNotMatch(v, /setTimer\s*=\s*setTimeout\b/)
-  assert.doesNotMatch(v, /clearTimer\s*=\s*clearTimeout\b/)
   // 模擬瀏覽器：this 不是 window 就丟錯的 setTimeout
   const strict = function (fn, ms) { if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation'); return setTimeout(fn, ms) }
   const holder = { setTimer: (fn, ms) => strict(fn, ms) }

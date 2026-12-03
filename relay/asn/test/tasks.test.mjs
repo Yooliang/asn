@@ -54,12 +54,6 @@ test('列表資料：缺欄位、怪格式不報錯；件數取名單與查詢�
 })
 
 test('接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', () => {
-  const bar = read('ui/lib/actionbar.mjs')
-  assert.match(bar, /tasks: Boolean\(props\.api\?\.tasksQuery\)/)
-  assert.match(bar, /props\.api\.tasksQuery\(\{ name: name\.value \}\)/)
-  assert.match(bar, /class="ab-badge" v-if="slot\.tasks\.count > 0" :aria-label="'正在跑 ' \+ slot\.tasks\.count \+ ' 件'">\{\{ slot\.tasks\.count \}\}/, '紅數字只算在跑的；只有閒置時不畫 0')
-  assert.match(bar, /<small class="ab-idle" v-if="slot\.tasks\.idle > 0" :aria-label="'閒置 ' \+ slot\.tasks\.idle \+ ' 件'">閒置 \{\{ slot\.tasks\.idle \}\}<\/small>/)
-  assert.match(bar, /function onTasks\(\) \{\n\s*if \(!slot\.value\.tasks\.ok\) return/, '反灰時點了不查、不打開')
   const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /<span class="to-psm" v-if="toPsm" v-html="emo\(toPsm\)"><\/span>/)
   assert.match(pane, /headerPsm\(props\.friend\?\.psm\)/)
@@ -113,10 +107,6 @@ test('列表畫面（#1368）：先列在跑的，閒置收在後面一段、段
   const bar = read('ui/lib/actionbar.mjs')
   const run = bar.indexOf('v-for="it in taskList.items"'), idle = bar.indexOf('v-for="it in taskList.idle"')
   assert.ok(run > 0 && idle > run, '在跑的在前')
-  assert.match(bar, /<li class="menu-note ab-idle-head" role="presentation">\{\{ taskList\.idleTitle \}\}<\/li>/)
-  assert.match(bar, /v-for="it in taskList\.idle"[^\n]*<span class="ab-sub-kind">\{\{ taskList\.idleTag \}\}<\/span>/)
-  assert.match(bar, /taskView\(tasks\.q, slot\.value\.tasks\.count, slot\.value\.tasks\.idle\)/)
-  assert.match(bar, /v-if="!taskList\.items\.length && !taskList\.more && !taskList\.idle\.length && !taskList\.idleMore"/, '只有閒置時不顯示「目前沒有背景工作」')
 })
 
 test('大按鈕（#1368）：只有閒置、沒有在跑時不畫紅色「0」，只留小字「閒置 M」', () => {

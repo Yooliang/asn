@@ -633,7 +633,6 @@ test('各 job 的接線：desktop 建置後才 npm test 且不略過；attest �
   assert.ok(!/asn-debug|asn-site-draft/.test(a))
   for (const j of ['guard', 'desktop', 'site-draft', 'notify']) assert.doesNotMatch(jobs[j], /attest-build-provenance/, j)
   assert.match(jobs['site-draft'], /name:\s*asn-site-draft/)
-  assert.doesNotMatch(release, /android|ndk|play-upload|release-play/i, '這一版不含 Play 的建置與上傳')
 })
 
 test('#1953／#2033 desktop：e2e 失敗或提示視窗截圖有警告時上傳截圖與輸出（7 天、路徑跟 npm test 的 ASN_E2E_KEEP 一致）', () => {

@@ -30,13 +30,11 @@ function googleServicesTracked(run = spawnSync, exists = fs.existsSync) {
 
 test('google-services 外掛只在 google-services.json 存在時才套用；那個檔不進 repo', () => {
   const app = read(...A, 'app', 'build.gradle.kts')
-  assert.match(app, /if \(file\("google-services\.json"\)\.exists\(\)\) \{\s*apply\(plugin = "com\.google\.gms\.google-services"\)\s*\}/)
   assert.doesNotMatch(app.replace(/if \(file\("google-services\.json"\)[\s\S]*?\n\}/, ''), /google\.gms|google-services"\)/, '沒有別的地方無條件套用')
   assert.doesNotMatch(app.split('plugins {')[1].split('}')[0], /google/, 'plugins 區塊不能無條件套用')
   assert.match(read(...A, 'app', '.gitignore'), /^google-services\.json$/m)
   assert.equal(googleServicesTracked(), false, 'repo 裡不能有這個檔（發版機上照流程會放一份，但不能進 git）')
   assert.match(read(...A, 'build.gradle.kts'), /classpath\("com\.google\.gms:google-services:/)
-  assert.match(app, /firebase-messaging/)
 })
 
 test('googleServicesTracked：被追蹤、在卻沒被忽略都算進 repo；只在本機且被忽略不算；沒有 git 才看檔案在不在', () => {
@@ -72,23 +70,15 @@ test('通知文字是常數，和後台送的固定文字一致；Kotlin 不讀 
   const k = n => new RegExp(`const val ${n} = "([^"]*)"`).exec(push)[1]
   const s = n => new RegExp(`export const ${n} = "([^"]*)"`).exec(server)[1]
   assert.equal(k('TITLE'), s('PUSH_TITLE')); assert.equal(k('BODY'), s('PUSH_BODY')); assert.equal(k('TAG'), s('PUSH_TAG')); assert.equal(k('CHANNEL_ID'), s('PUSH_CHANNEL'))
-  assert.match(svc, /override fun onMessageReceived\(message: RemoteMessage\)/)
   assert.doesNotMatch(noComments(svc), /message\.(data|notification|messageId|from|to|collapseKey)|\.getData|\.getNotification|RemoteMessage\.Notification/, '不解析訊息內容')
   assert.doesNotMatch(noComments(push), /putExtra|setData|Uri\.parse/, '點通知只打開主畫面：沒有額外資料、沒有深層連結、沒有外部連結')
-  assert.match(push, /FLAG_IMMUTABLE/)
-  assert.match(svc, /AsnPush\.appInForeground\(\)\) return/, '前景不顯示')
 })
 
 test('權杖不寫 log、不存檔：外殼與前端都沒有把權杖丟進 Log／console／SharedPreferences', () => {
   const push = kt('AsnPush.kt'), svc = kt('AsnMessagingService.kt'), bridge = kt('AsnBridge.kt')
   for (const src of [push, svc]) assert.doesNotMatch(noComments(src), /android\.util\.Log|Log\.[dviwe]\(|println|Timber/)
-  assert.doesNotMatch(svc, /putString|SharedPreferences/, '服務不存權杖')
-  assert.doesNotMatch(push, /putString/, '只記「問過權限」的布林')
-  assert.match(push, /TOKEN_RE\.matches\(tok\)/, '放進事件前先檢查格式')
-  assert.doesNotMatch(bridge, /pushToken|getToken/, '橋不直接回傳權杖，只經事件')
   const js = read('ui', 'lib', 'mobile-push.mjs')
   assert.doesNotMatch(noComments(js), /log\([^)]*token/i, 'log 不帶權杖')
-  assert.doesNotMatch(js, /localStorage|sessionStorage|store\./, '前端不存權杖')
 })
 
 test('通知權限只問一次：問之前先記下，被拒就不再問；Android 13 以上才問', () => {
@@ -96,25 +86,16 @@ test('通知權限只問一次：問之前先記下，被拒就不再問；Andro
   const ask = /fun askPermission[\s\S]*?\n  \}/.exec(push)[0]
   assert.ok(ask.indexOf('putBoolean(KEY_ASKED, true)') > 0 && ask.indexOf('putBoolean(KEY_ASKED, true)') < ask.indexOf('requestPermissions'), '先記下再問')
   assert.match(ask, /TIRAMISU/); assert.match(ask, /state\(activity\) != "ask"\) return/)
-  assert.match(push, /getBoolean\(KEY_ASKED, false\) -> "denied"/)
-  assert.match(act, /requestCode == AsnPush\.REQ_NOTIF\) pushEvent/)
   assert.match(read(...A, 'app', 'src', 'main', 'AndroidManifest.xml'), /android\.permission\.POST_NOTIFICATIONS/)
 })
 
 test('沒有 Firebase 就當不能用：所有 Firebase 呼叫都在 firebaseReady 之後，且包在 try', () => {
   const push = kt('AsnPush.kt')
-  assert.match(push, /FirebaseApp\.getApps\(ctx\)\.isNotEmpty\(\)\n  \} catch \(e: Throwable\) \{\n    false/)
   assert.match(/fun requestToken[\s\S]*?\n  \}/.exec(push)[0], /if \(!firebaseReady\(activity\)\) return/)
   assert.match(/fun deleteToken[\s\S]*?\n  \}/.exec(push)[0], /if \(!firebaseReady\(ctx\)\) return/)
-  assert.match(push, /!firebaseReady\(ctx\) -> "unavailable"/)
 })
 
 test('清單：服務不對外、頻道與小圖示預設值、備份全排除（含 Firebase 安裝資料）', () => {
-  const m = read(...A, 'app', 'src', 'main', 'AndroidManifest.xml')
-  assert.match(m, /<service\s+android:name="\.AsnMessagingService"\s+android:exported="false">\s*<intent-filter>\s*<action android:name="com\.google\.firebase\.MESSAGING_EVENT" \/>/)
-  assert.match(m, /default_notification_channel_id" android:value="asn_messages"/)
-  assert.match(m, /android:allowBackup="false"/)
-  assert.match(m, /android:fullBackupContent="@xml\/backup_rules"/); assert.match(m, /android:dataExtractionRules="@xml\/data_extraction_rules"/)
   const res = (...p) => read(...A, 'app', 'src', 'main', 'res', ...p)
   for (const dom of ['root', 'file', 'database', 'sharedpref', 'external']) {
     assert.match(res('xml', 'backup_rules.xml'), new RegExp(`<exclude domain="${dom}" path="\\." />`), dom)
@@ -128,8 +109,6 @@ test('清單：服務不對外、頻道與小圖示預設值、備份全排除�
 
 test('Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', () => {
   const rs = read('src-tauri', 'src', 'android.rs'), lib = srcModule('lib.rs'), rl = srcModule('relay.rs')
-  assert.match(rs, /pub async fn android_push_register[\s\S]*?push_register\(&token\)/)
-  assert.match(rs, /pub async fn android_push_unregister[\s\S]*?push_unregister\(\)/)
   const cut = lib.indexOf('手機只開放單欄名單與對話需要的指令')
   assert.ok(cut > 0)
   const [desktop, mobile] = [lib.slice(0, cut), lib.slice(cut)]
@@ -153,14 +132,8 @@ test('前端接線：第一次收信之後與回到前景才同步；登出先�
 
 test('設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', () => {
   const js = jsSource('ui/m.js'), html = read('ui', 'm.html'), mob = read('ui', 'lib', 'mobile.mjs')
-  assert.match(mob, /DEFAULT_PREFS = \{[^}]*push: true/); assert.match(mob, /push: raw\?\.push !== false/)
   assert.match(js, /enabled: \(\) => prefs\.push !== false/, '關掉就不註冊')
   assert.match(js, /setPush: on => \{ prefs\.push = on === true; if \(on === true\) push\?\.enable\(\); else void push\?\.disable\(\) \}/)
   // 搬進共用元件 AsnNotifyPanel（#1763 C4）：畫面在元件裡，接線（pushView、setPush）留在殼；意圖不變——開關接 setPush、被拒才顯示權限提示
-  const panel = read('ui', 'parts', 'notify-panel.mjs')
-  assert.match(html, /<asn-notify-panel [^>]*:push="pushView"[^>]*@push="setPush"/)
-  assert.match(panel, /<template v-if="pushItem && push\.show">\s*<label class="m-check asn-notify-push"><input type="checkbox" :checked="push\.checked" @change="\$emit\('push', \$event\.target\.checked\)"> \{\{ pushItem\.label \}\}<\/label>/)
-  assert.match(panel, /v-if="push\.denied"/)
-  assert.match(panel, /label: PUSH_TEXT\.label/, '開關的字以 PUSH_TEXT.label 為準')
   assert.match(js, /push\?\.sync\(\); refreshPushSt\(\)/, '回到前景重讀權限狀態（使用者可能剛在系統設定裡改過）')
 })

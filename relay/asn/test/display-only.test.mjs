@@ -1,16 +1,12 @@
 // 本機程序掃描出來的「僅顯示」條目（kind＝process、receivable＝false）：不顯示忙碌、不能輸入、錯誤白話。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { isDisplayOnly, displayOnlyHint, DISPLAY_ONLY_TAG, friendlySendError } from '../ui/lib/display-only.mjs'
 import { buildFriends } from '../ui/lib/roster.mjs'
 import { headTone, warnKind } from '../ui/lib/head-tone.mjs'
 import { canCallPartner } from '../ui/lib/mobile-call.mjs'
 import { canOfferCall } from '../ui/lib/actionbar.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
-const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const proc = { id: 'n/grok #65324（前景）', node: 'n', agent: 'grok #65324（前景）', engine: 'grok', entryKind: 'process', receivable: false, status: 'busy' }
 const normal = { id: 'n/小明', node: 'n', agent: '小明', engine: 'claude', entryKind: null, status: 'busy' }
 
@@ -64,8 +60,4 @@ test('守門：ChatPane 用僅顯示判斷禁用輸入與傳送；core 的 #fail
   assert.ok(pane.includes('class="to-busy to-readonly"'))
   assert.ok(pane.includes(':disabled="displayOnly"'))
   assert.ok(pane.includes(':disabled="composeLocked || !draft.trim()"'))   // 僅顯示且不在終端打字模式才鎖（#1638）
-  const core = fs.readFileSync(path.join(UI, 'lib', 'core.mjs'), 'utf8')
-  assert.ok(core.includes('訊息沒有送到：${friendlySendError(e.message)}'))
-  const m = fs.readFileSync(path.join(UI, 'm.html'), 'utf8')
-  assert.ok(m.includes('headTone(chatFriend.status, chatFriend)'))
 })

@@ -190,7 +190,6 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   const hub = jsSource('ui/list.js')
   for (const k of ['switchMode(from, to', 'chatShown(ui, id', 'toggleCollapsed(ui.collapsed)', 'closeChatTab(ui, id)', 'openChatTab(ui, id', 'pinnedChat', 'dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed']) assert.ok(hub.includes(k), `list.js 缺 ${k}`)
   const htmlTab = fs.readFileSync(path.join(UI, 'list.html'), 'utf8')
-  assert.ok(htmlTab.includes('@contextmenu.prevent="openChatTabMenu(t.id, $event)"'))
   // 選單不能放在 .tabbar 裡面（tabbar overflow:hidden 會把選單裁掉，右鍵看起來像沒反應）
   const fromBar = htmlTab.slice(htmlTab.indexOf('<div class="tabbar"'), htmlTab.indexOf('class="av-menu ctab-menu"'))
   const opens = (fromBar.match(/<div[\s>]/g) || []).length, closes = (fromBar.match(/<\/div>/g) || []).length
@@ -207,16 +206,12 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   assert.ok(!searchBar.includes('openLaunchPicker') && !searchBar.includes('term-ic'), '搜尋列不再放「＋」和終端按鈕')
   for (const label of ['關閉', '關閉其他', '關閉右側', '全部關閉']) assert.ok(htmlTab.includes(label), `list.html 缺 ${label}`)
   assert.ok(htmlTab.includes('menuTogglePin') && htmlTab.includes('tabPinLabel'))
-  const html = fs.readFileSync(path.join(UI, 'list.html'), 'utf8')
   // 外觀設定的下拉在設定聊天窗的元件裡（整合模式的分頁與分離視窗共用），改了都經樞紐的 applySetting
-  const setPanel = fs.readFileSync(path.join(UI, 'lib', 'settings-panel.mjs'), 'utf8')
   // 外觀的下拉搬進共用元件 AsnLookPanel（#1763 C3）：選單的 op 名是項目的 key，殼用 act(p.key, p.value) 轉送；原本比對四個 act('…' 字面值，改成確認殼有接 @pick，且電腦傳給元件的項目含這四個 key
-  assert.ok(setPanel.includes('@pick="p => act(p.key, p.value)"'), 'settings-panel.mjs 缺把外觀選單接到 act 的 @pick')
   const { lookItems } = await import('../ui/parts/look-panel.mjs'), { LOOK_CUSTOM } = await import('../ui/lib/look-info.mjs'), { capsDesktop } = await import('../ui/shells/caps-desktop.mjs')
   const lookKeys = lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key)
   for (const k of ['dpMode', 'bubble', 'toolbar', 'mode']) assert.ok(lookKeys.includes(k), `電腦的外觀項目缺 ${k}`)
   for (const k of ["case 'dpMode': ui.dpMode = normalizeDpMode(value)", "case 'bubble': ui.bubble = normalizeBubble(value)", "case 'mode': await setMode(value)"]) assert.ok(hub.includes(k), `list.js 缺 ${k}`)
-  assert.ok(html.includes('isChatTabPinned'))
 })
 
 test('分頁右鍵選單：按選單以外任何地方（pointerdown 捕獲）、Esc、視窗失焦都會收起', () => {

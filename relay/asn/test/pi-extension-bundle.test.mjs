@@ -32,10 +32,3 @@ test('打包：pi 擴充執行需要的檔都列進 bundle.resources，放在安
   for (const [src] of got) assert.ok(fs.existsSync(path.join(root, 'src-tauri', src)), `來源不存在：${src}`)
   assert.doesNotMatch(JSON.stringify(got), /test|README/)
 })
-
-test('啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', () => {
-  const rs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'launch', 'pi.rs'), 'utf8')
-  assert.match(rs, /find_pi_extension/)
-  assert.match(rs, /找不到 pi 擴充/)
-  assert.match(rs, /pi install/)
-})

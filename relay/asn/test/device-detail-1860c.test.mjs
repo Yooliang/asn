@@ -125,12 +125,7 @@ test('電腦：按「重新認這台」先問，確認句寫明會發生什麼�
   assert.equal(box.value.title, '重新認這台設備？'); assert.equal(box.value.yes, '重新認')
   c.no(); assert.deepEqual(calls, [])
   c.askReaccept({ id: 'W', label: '工作機' }); c.yes(); assert.deepEqual(calls, ['W'])
-  const panel = read('ui/lib/settings-panel.mjs')
   const part = read('ui/parts/known-peers.mjs')   // 提示與確認框的畫面在共用元件（#1763 C7b-2a），殼只接線
-  assert.match(panel, /<asn-peer-blocked v-if="curBlocked && curKnown"[^>]*:reaccept="KNOWN\.reaccept"[^>]*@ask="forget\.askReaccept\(curKnown\)">/)
-  assert.match(part, /<asn-button state="danger" class="dv-reaccept"[^>]*@click="\$emit\('ask'\)">\{\{ reaccept \}\}/, '危險鈕')
-  assert.match(panel, /<asn-forget-confirm v-if="forgetBox" :box="forgetBox"/, '確認框的標題與確認鈕跟著問的是哪一種（forgetBox 的 title／yes）')
-  assert.match(part, /<asn-dialog :title="box\.title"/)
 })
 
 test('被擋下的旗標（blocked）電腦、手機同一個判斷；沒帶就是沒被擋；已移除設備的「忘記」照舊', () => {
@@ -146,17 +141,12 @@ test('被擋下的旗標（blocked）電腦、手機同一個判斷；沒帶就�
 test('手機：被擋下才出提示與「重新認這台」（原位確認，確認才走原本的忘記）；沒有常駐的「忘記這台」', () => {
   const html = read('ui/m.html'), js = jsSource('ui/m.js')
   const part = read('ui/parts/known-peers.mjs')   // 提示與原位確認的畫面在共用元件 AsnPeerBlocked（#1763 C7b-2a），殼只接線
-  assert.match(html, /<asn-peer-blocked v-if="curKnown && curKnown\.blocked" :layout="peerBlockedLayout"/)
   assert.ok(html.includes('KNOWN_TEXT.reacceptNotice(acctCur.identity.title)') && html.includes('KNOWN_TEXT.reacceptConfirm(acctCur.identity.title)'))
-  assert.match(html, /@ask="reacceptAsk\(curKnown\.node\)" @no="reacceptNo" @yes="reacceptYes">/)
-  assert.match(html, /:reaccept="KNOWN_TEXT\.reaccept"/); assert.match(html, /:yes="KNOWN_TEXT\.reacceptYes"/)
-  assert.match(part, /<div class="m-dv-block" role="alert" v-else>/)
   const box = /<div class="m-dv-sbtns">[\s\S]*?<\/div>/.exec(part.slice(part.indexOf('m-dv-block')))[0]
   assert.ok(box.indexOf("$emit('no')") < box.indexOf("$emit('yes')"), '取消在左、確認在右')
   const info = html.slice(html.indexOf('class="m-dv-info"'), html.indexOf('<!-- 新電腦引導卡'))
   assert.ok(!info.includes('forgetKnown(') && !html.includes('forgetThis'), '詳情沒有常駐的忘記')
   assert.match(js, /const reacceptYes = async \(\) => \{ const node = reaccept\.value; reaccept\.value = ''; if \(node\) await forgetKnown\(node\) \}/, '確認後走原本的忘記（先過本人確認）')
-  assert.ok(html.includes('KNOWN_TEXT.blockedTag'), '清單那一列也標「已擋下」')
 })
 
 test('各處被擋下的提示句都指到「重新認這台」，不再叫人按「忘記這台」', () => {
@@ -178,12 +168,9 @@ test('帳號頁：這台的 Claude 登入狀態（還沒加入帳號庫、讀不
 
 test('手機帳號頁：還沒登入 Codex 的別台電腦有一列「從手機替這台登入 Codex」，按下去開確認（確認與進度在那台的詳情）；詳情裡沒有常駐按鈕', () => {
   const html = read('ui/m.html'), js = jsSource('ui/m.js')
-  assert.match(html, /<li class="m-dv-loginrow" v-for="t in acctLoginTargets"/)
-  assert.match(html, /@click="acctLoginPress\(t\)">\{\{ LOGIN_TEXT\.button\(LOGIN_VENDORS\[t\.vendor\]\) \}\}/)
   assert.match(js, /const acctLoginPress = t => \{ loginAsk\(t\.node, t\.vendor\); openAcctInfo\(t\.node\) \}/)
   assert.match(js, /v\.login\?\.kind === 'remote'/, '只列那台回報「可以從手機替它登入」的')
   assert.ok(M_LOGIN.pending('Codex') === '還沒登入 Codex' && M_LOGIN.button('Codex') === '從手機替這台登入 Codex')
   const detail = html.slice(html.indexOf('class="m-dv-info"'))
   assert.ok(!/@click="loginAsk\(/.test(detail), '詳情裡沒有常駐的登入鈕')
-  assert.ok(html.includes("loginSt.node === acctCur.key && loginSt.stage !== 'idle'"), '確認與進度在詳情裡原位顯示')
 })

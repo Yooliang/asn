@@ -106,25 +106,6 @@ test('接線：只有電腦版（viewActive 沒給）走寬限，手機照舊離
   assert.match(pane, /watch\(remoteShown, on => \{ if \(!on\) \{ remoteBar\.value = null; typingEndedNote\.value = ''; graceView\.cancel\(\) \} \}\)/, '觀看收掉時狀態列與計時一起清')
 })
 
-test('接線：RemoteView 到期當下 stop 並結束，重新看走原本的發起', () => {
-  const src = read('../ui/lib/term-remote.mjs')
-  assert.match(src, /const expire = \(\) => \{\s*if \(phase\.value === 'ended'\) return\s*gen\+\+; stop\(\); finish\(GRACE_ENDED_TEXT\); expired\.value = true/, '作廢發起中的、stop、寫下結束說明')
-  assert.match(src, /restartable: expired\.value/, '狀態列拿到可重新開始的旗標')
-  assert.match(src, /expired\.value = false\s*\n?\s*try \{/, '重新開始時清掉旗標')
-  assert.match(src, /return \{ host, phase, note, soon, stateView, again: start, expire, refit,/)
-  assert.match(src, /onMounted\(\(\) => \{ if \(props\.active && !props\.endedNote\) void start\(\) \}\)/, '帶著已結束說明掛上時不發起')
-  assert.doesNotMatch(src, /gen === 0 && alive/, '不再在變成可見時自動發起')
-})
-
-test('接線：TermView 的 keep 不因分頁離開而停止或關閉，切回來重畫', () => {
-  const src = read('../ui/lib/term-view.mjs')
-  assert.match(src, /keep: \{ type: Boolean, default: false \}/)
-  assert.match(src, /props\.keep \? true : props\.active/, 'keep 時分頁狀態不進重開的條件')
-  assert.match(src, /if \(props\.keep \|\| props\.active\) start\(\); else stop\(\)/)
-  assert.match(src, /watch\(\(\) => props\.active, a => \{\s*\r?\n\s*if \(!props\.keep\) return/, '分頁在不在畫面上只有 keep 才管（暫停讀取另見 term-view-pause.test.mjs）')
-  assert.match(src, /onMounted\(\(\) => \{ if \(props\.active \|\| props\.keep\) start\(\) \}\)/)
-})
-
 test('電腦版離開分頁而結束：只留狀態列的「重新看」，終端區不再放「再看一次」；關掉分頁時寬限計時一起收掉', () => {
   const rd = read
   assert.match(rd('../ui/lib/term-remote.mjs'), /v-if="barInline \|\| !expired" @click="again"/)

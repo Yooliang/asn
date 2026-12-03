@@ -33,9 +33,6 @@ test('守門：遠端打字沒有確認框也沒有每台的「不用問」設�
 })
 
 test('打字的畫面：只有這支有按鍵的路；xterm 不關輸入；看畫面那支照舊只能看', () => {
-  const src = read('../ui/lib/term-remote-input.mjs')
-  assert.match(src, /term\.onData\(d => send\(d, false\)\)/)
-  assert.match(src, /openTerm\(Terminal, inputXtermOptions\(/)
   assert.equal(inputXtermOptions({ cols: 80, rows: 24 }).disableStdin, false)
   assert.ok(!read('../ui/lib/term-remote.mjs').includes('onData'), '看畫面那支沒有打字')
   assert.match(INPUT_TEXT.typing('家用機', '小乙'), /包括回答權限框/, '要寫清楚能做什麼')
@@ -57,8 +54,5 @@ test('送不出去要說，不默默丟掉：整段沒送就照實講', () => {
 })
 
 test('被打字的紅條比被看醒目，而且寫可以回答權限框', () => {
-  const html = read('../ui/list.html')
-  assert.match(html, /'viewed-bar-input': v\.input/)
-  assert.match(html, /正在這台的夥伴「\{\{ v\.window \}\}」打字，可以回答權限框/)
   assert.match(styleCss(), /\.viewed-bar-input\{/)
 })

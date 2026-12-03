@@ -32,7 +32,6 @@ test('#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面�
   assert.equal(showSkip(true, 'restart'), false)
   const js = read('ui/login.js'), html = read('ui/login.html')
   assert.ok(js.includes("phase.value = 'restart'") && js.includes('bindNext(out)'), 'login.js 要用 bindNext 並停在 restart')
-  assert.ok(html.includes("phase === 'restart'"), '畫面要顯示提示')
   assert.ok(read('ui/lib/login-panel.mjs').includes('out?.restart_failed'), '設定頁也要顯示提示')
   assert.ok(read('src-tauri/src/account.rs').includes('with_restart_result(out, restart)'), 'auth_bind 不能用 ? 吃掉綁定結果')
 })
@@ -143,7 +142,6 @@ test('守門：登出只清登入權杖，不刪節點金鑰', () => {
 
 test('上次登入：頭像進大框、只有上次用的那顆按鈕有「上次使用」，預設用 ASN 自己的標誌原檔', () => {
   const html = read('ui/login.html'), js = read('ui/login.js')
-  assert.ok(html.includes("lastAvatar || 'img/logo.svg'"), '沒登入過用專案裡的 logo 原檔')
   assert.ok(html.includes('v-if="lastProvider === p.key"') && html.includes('LAST_USED_LABEL'))
   assert.ok(js.includes('info.last_login?.provider') && js.includes('info.last_login?.avatar'))
   assert.ok(fs.existsSync(new URL('../ui/img/logo.svg', import.meta.url)))

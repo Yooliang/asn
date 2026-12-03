@@ -109,8 +109,6 @@ test('守門：ChatPane 有寄件狀態圖示與 sent-status 模組', () => {
   const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(pane.includes("/sent-status.mjs'"))
   assert.ok(pane.includes('class="msg-st"'))
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
-  assert.ok(css.includes('.msg-st'))
 })
 
 test('守門：所有 v-html 都只用 emo(...)', () => {

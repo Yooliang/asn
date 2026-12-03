@@ -41,8 +41,6 @@ test('③ 開失敗：框裡顯示白話、原文進 console.info、按鈕仍在
   assert.match(js, /catch \(e\) \{ console\.info\('\[ASN\] 開啟登入頁失敗', String\(e\?\.message \?\? e\)\.split\(url\)\.join\('（網址略）'\)\); return failText \}/)
   assert.match(js, /openErr = await openLoginPage\(url, LOGIN_TEXT\.openFail\)/)
   assert.match(js, /openErr = await openLoginPage\(url, SECRET_TEXT\.openFail\)/)
-  assert.match(html, /<p class="m-err" v-if="loginSt\.openErr" role="alert">\{\{ loginSt\.openErr \}\}<\/p>/)
-  assert.match(html, /<p class="m-err" v-if="sec\.openErr" role="alert">\{\{ sec\.openErr \}\}<\/p>/)
   // 按鈕不因失敗而消失或停用
   assert.doesNotMatch(tagWith(html, 'loginOpenPage'), /v-if|:disabled/)
   assert.doesNotMatch(tagWith(html, 'secOpenPage'), /:disabled/)

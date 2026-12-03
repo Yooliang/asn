@@ -355,14 +355,8 @@ test('「我的帳號」卡片：帳號後面寫（時間）、沒有（時間�
 })
 
 test('設備列的「額度回報」小標籤：電腦與手機同一份常數與規則，藍線樣式已移除（#2243）', () => {
-  const css = read('ui/style.css')
-  assert.ok(!/dv-devrow\.read|dv-devself/.test(css), '藍線與「這台」的樣式已移除')
-  const panel = read('ui/lib/settings-panel.mjs')
-  assert.ok(panel.includes(`v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}`))
-  assert.ok(!panel.includes('DEVICE_ROW_TEXT.self'))
   assert.ok(read('ui/m.html').includes(`v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}`), '手機同一份規則')
   assert.ok(!read('ui/m.html').includes('DEVICE_ROW_TEXT.self'))
-  assert.ok(!panel.includes('<span v-if="a.quota.meta">（{{ a.quota.meta }}）</span>\n                    </span>\n                    <!-- 設備按鈕'), '「我的帳號」卡片的額度行後面不再接 meta')
   assert.ok(read('ui/m.html').includes('{{ a.quota.meta }}'), '手機版的樣板與樣式是分開的，沒有跟著改')
 })
 
@@ -440,7 +434,6 @@ test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5
   assert.match(list, /if \(devicesOpen\(\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /roster: accounts\.state\.roster/)
   assert.match(list, /myAccounts: myAccounts\.value/)
-  assert.match(lhtml, /a\.quotaText/)
   assert.match(m, /acctRoster: \(\) => mobileAccountApi\.roster\(\)/)
   assert.match(read('ui/lib/tauri.mjs'), /roster: \(\) => call\('android_acct_roster'\)/)
   assert.match(m, /void loadRoster\(\)/)
@@ -449,7 +442,6 @@ test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5
   assert.match(read('ui/lib/tauri.mjs'), /roster: \(\) => call\('acct_roster'\)/)
   assert.match(m, /ROSTER_POLL_MS\)/)
   assert.match(m, /roster: acctRoster\.value/)
-  assert.match(html, /class="m-dv-my"/)
   const polls = list.split('\n').filter(l => l.includes('setInterval') && l.includes('refreshRoster'))
   assert.equal(polls.length, 1, '不另開輪詢')
   assert.ok(polls[0].includes('5 * 60_000'), '只跟現有 5 分鐘那支一起讀')

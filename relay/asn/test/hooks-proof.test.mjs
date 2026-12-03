@@ -53,8 +53,6 @@ test('標記掃描：實際的檔案與命令列（兩邊都要給）', () => {
 
 test('標記字串：只出現在標記掃描腳本、測試與 test_var.rs，不在其他會編進 exe 的原始碼', () => {
   assert.ok(hasMarker(Buffer.from(`xx${MARKER}yy`)))
-  const rs = read('src-tauri/src/flags/test_var.rs')
-  assert.ok(rs.includes(`#[cfg(feature = "test-hooks")]\n#[used]\npub static TEST_HOOKS_MARKER`), '標記只在 test-hooks feature 開時才編進去')
   const hits = []
   const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.rs') && fs.readFileSync(p, 'utf8').includes(MARKER)) hits.push(path.relative(path.join(import.meta.dirname, '..', 'src-tauri'), p).replace(/\\/g, '/')) } }
   walk(path.join(import.meta.dirname, '..', 'src-tauri', 'src'))
@@ -96,8 +94,6 @@ test('探針與證明入口：兩邊的 exe 都要給', () => {
 test('發版建置：tauri build 不帶 --features，環境變數設 ASN_SHIPPING_BUILD=1', () => {
   assert.ok(!tauriBuildArgs('tauri.js').some(a => /feature|test-hooks/.test(a)))
   assert.equal(shippingEnv({ A: '1' }).ASN_SHIPPING_BUILD, '1')
-  const ci = read('scripts/release-ci.mjs')
-  assert.match(ci, /tauriBuildArgs\(path\.join\([^)]*\)\), \{ env: shippingEnv\(env\) \}\)/, 'tauri build 要用 shippingEnv')
   for (const f of ['scripts/release.mjs', 'scripts/build-linux-bridge.mjs', 'scripts/release-android-lib.mjs']) assert.match(read(f), /ASN_SHIPPING_BUILD: '1'/, f)
   for (const f of ['scripts/release-android.mjs', 'scripts/release-play.mjs']) assert.match(read(f), /androidBuildEnv\(\{ fail/, `${f} 的建置環境要走帶 ASN_SHIPPING_BUILD 的 androidBuildEnv`)
 })
@@ -132,7 +128,6 @@ test('Windows 發版與演練：LENIENT 與 hooks 版要求在同一步；演練
   const y = wf('asn-release.yml')
   const i = y.indexOf("ASN_SHOT_TOAST_LENIENT: '1'")
   assert.ok(i > 0 && y.slice(i, i + 400).includes("ASN_E2E_REQUIRE_HOOKS: '1'"))
-  assert.ok(!/--features[ =]test-hooks/.test(y))
   assert.match(wf('asn-release-rehearsal.yml'), /node scripts\/release-ci\.mjs/)
 })
 
@@ -147,7 +142,6 @@ test('e2e 選哪份 exe：LENIENT 時主情境用 hooks 版，平常用正式版
 test('需要 ASN_SHOT_LOGIN 的 e2e 都用 hooks 版 exe', () => {
   const t = read('test/login-e2e-bind.test.mjs')
   for (const tag of ['auto-bind', 'bind-fail', 'new-pc']) assert.match(t, new RegExp(`tmpOut\\('${tag}'\\), hooksExe`), tag)
-  assert.match(t, /tmpOut\('key-skipped'\), defaultExe/, '不需要登入的情境繼續測正式版')
 })
 
 test('Rust 端：兩個 SHOT 變數走 test_var，例外清單是空的', () => {

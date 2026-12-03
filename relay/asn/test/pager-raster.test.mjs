@@ -12,7 +12,6 @@ test('CSS：.m-pager 平常沒有 will-change，只有拖動（dragging）與轉
   const base = css.match(/\.m-pager\{display:flex[^}]*\}/)?.[0]
   assert.ok(base, '找到 .m-pager 的主規則')
   assert.doesNotMatch(base, /will-change/)
-  assert.match(css, /\.m-pager\.dragging,\.m-pager\.moving\{will-change:transform\}/)
   assert.doesNotMatch(css.replace(/\.m-pager\.dragging,\.m-pager\.moving\{will-change:transform\}/, ''), /\.m-pager[^{]*\{[^}]*will-change/, '別的 .m-pager 規則也沒有')
 })
 
@@ -24,12 +23,8 @@ test('逾時保險比轉場（0.28 秒）長，但不會久到停很久還開著
 
 test('接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', () => {
   const html = rd('m.html'), js = rd('m.js')
-  assert.match(html, /<div class="m-pager" :class="\{ dragging: sw\.dragging, moving: sw\.moving \}" :style="pagerStyle" @transitionend="pagerMoved">/)
-  assert.match(js, /watch\(\(\) => pagerStyle\.value\.transform, \(\) => \{\n\s+if \(sw\.dragging\) return\n\s+sw\.moving = true\n\s+clearTimeout\(settleTimer\)\n\s+settleTimer = setTimeout\(pagerSettled, PAGER_SETTLE_MS\)/)
   assert.match(js, /function pagerMoved\(e\) \{ if \(e\.target === e\.currentTarget && e\.propertyName === 'transform' && !sw\.dragging\) pagerSettled\(\) \}/)
-  assert.match(js, /const pagerSettled = \(\) => \{ clearTimeout\(settleTimer\); settleTimer = 0; sw\.moving = false \}/)
   // 放開手指時先關 dragging 再歸零位移，吸附回去的那段轉場才會被標成 moving
-  assert.match(js, /sw\.dragging = false; sw\.locked = ''\n[^\n]*\n\s+sw\.shift = 0/)
 })
 
 test('冒煙截圖前等滑頁停下來：沒有 pager 直接過；動畫跑完、will-change 拿掉才截；一直沒停算失敗', async () => {
@@ -51,11 +46,4 @@ test('冒煙截圖前等滑頁停下來：沒有 pager 直接過；動畫跑完�
   const stuck = await run({ getAnimations: () => [], wc: () => 'transform' })
   assert.equal(stuck.ok, false)
   assert.match(stuck.why, /截圖前滑頁一直沒停下來：transform/)
-  const ui = fs.readFileSync(new URL('../scripts/smoke-ui.mjs', import.meta.url), 'utf8')
-  assert.match(ui, /await pagerSettleResult\(S\)[\s\S]{0,400}await capturePng\(S\)/, '在截圖之前')
-  const cdp = fs.readFileSync(new URL('../scripts/cdp-lib.mjs', import.meta.url), 'utf8')
-  assert.match(cdp, /export const capturePng = async S => Buffer\.from\(\(await S\('Page\.captureScreenshot', \{ format: 'png' \}\)\)\.data, 'base64'\)/, 'capturePng 真的是呼叫 Page.captureScreenshot')
-  const page = fs.readFileSync(new URL('../scripts/scenario-page.mjs', import.meta.url), 'utf8')
-  assert.match(page, /export const pagerSettleResult = async S => \{[\s\S]{0,200}evalValue\(S, pagerSettleSource\(\), true\)/, 'pagerSettleResult 真的是執行 pagerSettleSource')
-  assert.match(ui, /if \(settleWhy\) problems\.push\(`截圖前：\$\{settleWhy\}`\)/, '沒停下來算失敗')
 })

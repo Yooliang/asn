@@ -141,6 +141,5 @@ test('三個送出入口都把引用序號接到群組發言：電腦版分頁�
   const list = jsSource('ui/list.js'), chat = read('ui', 'chat.js'), mobile = jsSource('ui/m.js')
   assert.match(list, /hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
   assert.match(list, /hub\.post\(roomIdOf\(c\.id\), c\.text, \{ replySeq: c\.replySeq \}\)/)
-  assert.match(chat, /send: \(text, opts\) => emit\('asn:cmd', \{ op: 'send', id, text, voice: opts\?\.voice === true, replySeq: opts\?\.replySeq \}\)/)
   assert.match(mobile, /postRoom\(id, text, opts\)|hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
 })

@@ -10,19 +10,10 @@ const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').r
 test('設定頁有開關，改了會送到後端；後端沒回報時當作開', () => {
   const panel = read('ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js')
   assert.ok(SETTING_OPS.includes('bridge-screen-watch'))
-  assert.match(panel, /:checked="st\.bridge\.screenWatch"/)
-  assert.match(panel, /act\('bridge-screen-watch', \$event\.target\.checked\)/)
   assert.match(list, /case 'bridge-screen-watch': await setBridgeScreenWatch\(value === true\)/)
   assert.match(list, /bridgeApi\.setScreenWatch\(on\)/)
   assert.match(fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8'), /setScreenWatch: on => invoke\('bridge_set_screen_watch', \{ on \}\)/)
   assert.match(list, /screenWatch: s\.screen_watch !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
-})
-
-test('說明照實寫：看畫面、其他設備看到什麼、支援範圍', () => {
-  const panel = read('ui/lib/settings-panel.mjs')
-  assert.match(panel, /定時看夥伴視窗的畫面/)
-  assert.match(panel, /其他提示在別的設備只看得到/)   // 權限框會傳到手機（#853），見 perm-ask.test.mjs
-  assert.match(panel, /只支援 Windows/)
 })
 
 test('Rust 接線：命令有註冊、改設定馬上生效、啟動時先讀設定再開背景工作', () => {

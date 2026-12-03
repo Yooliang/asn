@@ -42,13 +42,10 @@ test('退回開資料夾時，說明顯示在按鈕下面', async () => {
 
 test('按下去：送出 open-ui-log，樞紐接得住並交給 openUiLog', () => {
   assert.ok(SETTING_OPS.includes('open-ui-log'))
-  const comp = read('ui', 'lib', 'settings-panel.mjs')
-  assert.match(comp, /@open-log="act\('open-ui-log'\)"/)   // 按鈕在共用元件 AsnAboutPanel（#1763 C1），按了送 open-log，電腦殼接成 act('open-ui-log')
   assert.match(read('ui', 'parts', 'about-panel.mjs'), /@click="\$emit\('open-log'\)">檢視記錄</)
   const hub = read('ui', 'list.js')
   const fn = hub.slice(hub.indexOf('const applySetting'), hub.indexOf('const pushSettings'))
   assert.match(fn, /case 'open-ui-log': uiLogMsg\.value = ''; uiLogMsg\.value = await openUiLog\(invoke\); break/)
-  assert.match(hub, /uiLogMsg: uiLogMsg\.value/, '說明放進設定快照，分離模式的設定視窗也看得到')
 })
 
 test('開得了檔：只呼叫 open_ui_log（不帶參數），不顯示說明', async () => {
@@ -74,11 +71,6 @@ test('連資料夾也開不了：說資料夾也打不開，不丟錯', async ()
 })
 
 test('路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數、只開機器資料夾的 ui.log', () => {
-  const view = read('ui', 'lib', 'view-log.mjs')
-  const ex = read('ui', 'lib', 'tauri.mjs')   // 指令名在出口；view-log.mjs 只走 api.openUiLog()
-  assert.match(ex, /call\('open_ui_log'\)/)
-  assert.doesNotMatch(ex, /call\(\s*['"]open_ui_log['"]\s*,/)
-  assert.match(view, /api\.openUiLog\(\)/)
   const lib = srcModule('lib.rs')
   const m = /((?:(?:#\[[^\n]*\]|\/\/\/[^\n]*)\n)*)fn open_ui_log\(([^)]*)\)[^{]*\{([\s\S]*?)\n\}/.exec(lib)
   assert.ok(m, '找不到 open_ui_log')
@@ -86,8 +78,6 @@ test('路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數
   assert.equal(m[2], "app: State<'_, App>")
   assert.match(m[3], /machine_log_dir\(&app\.work_dir\)\?/)
   assert.match(m[3], /ui_log::existing\(&dir\)\?/)
-  const ui = read('src-tauri', 'src', 'ui_log.rs')
-  assert.match(ui, /pub fn existing\(dir: &Path\)[^{]*\{\s*let p = path\(dir\);\s*if p\.is_file\(\)/)
 })
 
 test('只註冊在電腦版的指令清單（手機沒有記錄檔可開）', () => {

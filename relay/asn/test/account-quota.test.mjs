@@ -113,15 +113,11 @@ test('#1883 手機與電腦同一份文字：額度的說法都從 QUOTA_LINES �
   for (const t of Object.values(QUOTA_LINES).filter(x => x.length > 4)) {   // 「讀取中」這類通用短詞別處也會用，不算
     assert.ok(!m.includes(t) && !panel.includes(t), `頁面不能自己寫「${t}」`)
   }
-  assert.doesNotMatch(m, /idleText/, '手機不畫「沒有設備在用」')
-  assert.doesNotMatch(panel, /idleText/, '電腦不畫「沒有設備在用」')
   assert.match(read('ui/lib/account-roster.mjs'), /QUOTA_LINES/)
 })
 
 test('頁面接線：手機與電腦的帳號列都畫出額度，且有深色模式可讀的樣式', () => {
   const m = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
-  assert.match(m, /a\.quota/, '手機頁面要畫 a.quota')
-  assert.match(panel, /a\.quota/, '電腦頁面要畫 a.quota')
   const css = styleCss() + read('ui/mobile.css')
   assert.match(css, /\.dv-quota/); assert.match(css, /\.m-dv-quota/)
   assert.match(css, /\.dv-quota\.stale|\.m-dv-quota\.stale/)

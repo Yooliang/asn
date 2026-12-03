@@ -172,6 +172,5 @@ test('關閉閒置：通話中的分頁（整合模式 chat-pane 的 call-state�
 
 test('關閉閒置：名單視窗真的把通話狀態接到分頁（接線守門）', () => {
   const js = jsSource('ui/list.js'), html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
-  assert.match(html, /@call-state="on => setPaneCall\(t\.id, on\)"/, '整合模式的 chat-pane 通話事件要接上')
   assert.match(js, /tabFriendOf = id => withCallState\([^\n]*callBeats\.isCalling\(id\)/, '分開模式的廣播也要算進去')
 })

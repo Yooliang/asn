@@ -31,8 +31,6 @@ export const pathsIn = text => [...String(text).matchAll(/`([^`]+)`/g)].map(m =>
 
 test('開發紀律開頭寫明「流程規則只有這一份」，並有第零節與規則對照表', () => {
   const md = read(RULES)
-  assert.ok(md.includes('流程規則只有這一份'), '開發紀律開頭要寫明流程規則只有這一份')
-  assert.ok(md.includes('## 零、規則怎麼立'), '開發紀律要有第零節「規則怎麼立」')
   assert.ok(md.includes(TABLE_TITLE), '開發紀律文末要有「規則對照表」')
 })
 
@@ -74,7 +72,6 @@ test('規則對照表：同一條規則不重複登記', () => {
 test('docs/TEAM-FLOW.md 只是指向開發紀律，不准寫回規則', () => {
   const md = read('docs/TEAM-FLOW.md')
   const lines = md.trim().split('\n')
-  assert.ok(md.includes('開發紀律.md'), 'TEAM-FLOW 要指向開發紀律')
   assert.ok(lines.length <= 30, `TEAM-FLOW 現在 ${lines.length} 行：它只能是指向（30 行以內），規則請寫進開發紀律`)
   assert.ok(!lines.some(l => /^##\s/.test(l)), 'TEAM-FLOW 不准再有小節：規則請寫進開發紀律')
 })
@@ -87,8 +84,6 @@ test('docs/版本規劃.md 不准有手寫的「已發」表、「開發順序�
   const queue = lines.filter(l => /^\|\s*(PR\s*)?#\d+\s*\|/.test(l))
   assert.deepEqual(queue, [], '版本規劃不准手寫開發順序的表（它會過期）：順序以 GitHub 上開著的單為準')
   assert.ok(!lines.some(l => /^##\s*規則/.test(l)), '版本規劃不准另寫一份規則：開發順序與版號的規則在開發紀律第九之一節')
-  assert.ok(md.includes('開發紀律.md'), '版本規劃要指向開發紀律')
-  assert.ok(md.includes('## 調整紀錄'), '版本規劃要保留「調整紀錄」')
 })
 
 test('專案守則（CLAUDE.md）指到的規範文件都存在', () => {

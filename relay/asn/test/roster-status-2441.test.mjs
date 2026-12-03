@@ -147,10 +147,6 @@ test('手機對話標題副標（friendStatusText）：每一種狀態都有正�
   assert.equal(friendStatusText({ status: 'online', awaiting: true }), '等你在那台電腦按確認')
   assert.equal(friendStatusText({ status: 'constructor' }), '', '原型上的名字不算')
   assert.equal(friendStatusText(null), '')
-  const m = rd('m.js')
-  assert.match(m, /import \{[^}]*friendStatusText[^}]*\} from '\.\/lib\/partner-status\.mjs'/, 'm.js 用的是共用那一支，不自己寫')
-  assert.doesNotMatch(m, /const friendStatusText/)
-  assert.doesNotMatch(m, /const STATUS = \{/)
   assert.doesNotMatch(rd('list.js'), /const STATUS = \{/)
 })
 

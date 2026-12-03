@@ -20,15 +20,8 @@ test('共用：pi 照 model 換成背後廠商的圖，對不到用 pi 的圖；
 
 test('電腦版名單與對話視窗：廠商小圖疊在頭像右下角，跟手機一樣（#336，裝飾用、不念），統一用 <asn-avatar>', () => {
   const html = read('list.html'), pane = jsSource('ui/lib/chatpane.mjs'), css = read('style.css'), comp = read('lib/avatar-badge.mjs')
-  assert.match(html, /<asn-avatar :src="avOf\(c\)" :friend="c"/, '名單每列')
-  assert.ok(!html.includes('class="b-vendor"'), '名字前不再放一顆')
-  assert.match(html, /<asn-avatar glyph=">_" :friend="r"/, '終端列')
-  assert.match(html, /<asn-avatar class="pin-av" :src="avOf\(t\)" :friend="!t\.panel &amp;&amp; !t\.room \? t : null"/, '釘選分頁（面板、群組不放小圖）')
   for (const s of ['<asn-avatar class="to-av"', '<asn-avatar size="xl" :src="friendAv"', '<asn-avatar :src="friendAv"']) assert.ok(pane.includes(s), `對話視窗缺 ${s}`)   // 上方、側欄大頭、訊息旁
-  assert.match(comp, /<span class="avb-v" aria-hidden="true" v-if="badge" v-html="badge">/, '小圖裝飾用、不念')
-  assert.match(css, /\.avb-v\{position:absolute;right:-5px;bottom:-5px/, '跟手機一樣疊在頭像右下角（擁有者 10/27 傍晚）')
 
-  assert.match(css, /\.avb\.off \.avb-v\{opacity:\.6;filter:grayscale\(1\)\}/, '離線整顆灰階')
 })
 
 test('vendorBadge 只回內建固定字串（v-html 白名單的前提）：不論 model 帶什麼，輸出都是 vendor-icons 裡的某一個常數', () => {

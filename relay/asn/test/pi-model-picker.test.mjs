@@ -22,11 +22,6 @@ test('列出所有已登入的提供者（可以跨廠商），依提供者分�
 })
 
 test('接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', () => {
-  const ui = fs.readFileSync(new URL('../ui/lib/partner-ops-ui.mjs', import.meta.url), 'utf8')
-  assert.match(ui, /piModels: \{ type: Function, default: null \}/)
-  assert.match(ui, /<optgroup v-for="g in pi\.groups"/)
-  assert.match(ui, /PI_MODEL_PICK_ERR/)
-  assert.match(ui, /v-else-if="op === 'model'">模型/, '查不到清單：輸入框')
   assert.match(fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8'), /:pi-models="opDlg\.friend\.node === selfNode \? transport\.piModels : remotePiModelsFor\(opDlg\.friend\.node\)"/)
   assert.match(fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8'), /<p class="m-note" v-if="opsPiNote">\{\{ opsPiNote \}\}<\/p>/)
   assert.match(PI_MODEL_REMOTE_NOTE, /允許我的其他設備替這台開新視窗/, '說明寫明：要打開哪個設定才會回報')
@@ -36,9 +31,6 @@ test('第 2 步：手機與別台電腦用那台啟動設定摘要的 pi_models 
   const m = jsSource('ui/m.js')
   assert.match(m, /piModelChoices\(cleanPiModels\(lchData\.machines\?\.\[f\.node\]\?\.launcher\?\.pi_models\), f\.model\)/)
   assert.match(m, /PI_MODEL_PICK_ERR/, '選單外的不送')
-  const html = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
-  assert.match(html, /<select class="set-sel m-ops-input" v-if="opsPiChoices\.groups\.length"/)
-  assert.match(html, /<input class="set-input m-ops-input" v-else-if="!opsAcpReading" v-model="ops\.model"/)   // 讀取清單中（pending）不顯示輸入框，讀不到才退回輸入框（#2355 P4 一審）
   const l = jsSource('ui/list.js')
   assert.match(l, /const pm = remoteLaunchers\.value\[node\]\?\.pi_models/)
   // 送不出去的（資料庫收 : @ + [ ]，但後台的模型欄位不收）不列

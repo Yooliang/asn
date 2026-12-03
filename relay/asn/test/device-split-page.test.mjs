@@ -151,7 +151,6 @@ test('守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與�
   const dev = panel.slice(panel.indexOf("<template v-if=\"cat === 'devices'\">"), panel.indexOf("<template v-if=\"catKey === 'look'\">"))
   const acc = panel.slice(panel.indexOf("<template v-if=\"cat === 'accounts'\">"), panel.indexOf("<template v-if=\"cat === 'devices'\">"))
   assert.ok(!dev.includes('<cloud-invite-panel>') && !acc.includes('<cloud-invite-panel>'), '設備頁、帳號頁都不放雲端代理（搬到自己一類，跟手機一樣）')
-  assert.match(panel, /<template v-if="cat === 'cloud'">\s*<cloud-invite-panel><\/cloud-invite-panel>\s*<\/template>/)
   assert.equal((panel.match(/<cloud-invite-panel>/g) || []).length, 1, '整個設定只有一處')
   assert.ok(!read('ui/parts/cloud-panel.mjs').includes('上面的「登入狀態」'), '拆頁後上面沒有登入狀態，改請先在「個人」登入（畫面搬進共用元件，#1763 C6）')
   assert.ok(read('ui/parts/cloud-panel.mjs').includes('請先在「個人」登入'))

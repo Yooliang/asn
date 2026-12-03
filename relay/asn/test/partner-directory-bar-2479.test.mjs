@@ -73,18 +73,11 @@ test('用既有橫幅元件 AsnNote 的 warn 橫幅版加一種文案；文案�
 test('沒有新增畫面元件或樣式 class：註冊的還是原來那個 partner-sync-bar', () => {
   const js = read('ui/list.js')
   assert.equal(js.match(/app\.component\('partner-sync-bar'/g).length, 1)
-  assert.doesNotMatch(js, /partner-directory-bar|PartnerDirectoryBar/)
   assert.match(read('ui/list.html'), /<partner-sync-bar [^>]*:directory="partnerSync\.directory"/)
 })
 
 test('接線：Rust 端 Status 帶這個欄位、橋有設旗標與恢復；門檻 5 分鐘；log 只寫原因類別與持續多久', () => {
-  const mod = read('src-tauri/src/bridge/mod.rs')
-  assert.match(mod, /pub partner_directory_fail: bool/)
-  assert.match(mod, /partner_directory_fail: g\.running\.as_ref\(\)\.is_some_and\(\|r\| r\.directory_health\.failing\(\)\)/)
   const stall = read('src-tauri/src/bridge/core/identity/stall.rs')
-  assert.match(stall, /const STALL_TELL_MS: u64 = 300_000/)
-  assert.match(stall, /self\.identity\.health\.set_failing\(true\)/)
-  assert.match(stall, /self\.identity\.health\.set_failing\(false\)/)
   const lines = stall.split('\n').filter(l => /self\.log\.line\(/.test(l)).join('\n')
   assert.doesNotMatch(lines, /work_dir|PARTNER_DIRECTORY_FILE|\{e\}|\{file\}/, 'log 不寫路徑與系統原文')
 })

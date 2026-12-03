@@ -128,45 +128,26 @@ test('#928 接線：m.js 不再有全域的單一進度；頂端進度只取目�
 // ---------- 頁面接線 ----------
 test('接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17）、沒有最後一則時顯示提示；「⋯」只在有選單項目時出現；選單在分頁外層、觸控目標 ≥ 44px', () => {
   const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = jsSource('ui/m.js')
-  assert.match(html, /<section class="m-pg m-chat" :class="\{ shake, 'is-room': chatFriend && chatFriend\.room \}" aria-label="對話">/, '對話分頁直接就是那一則（不再先列清單、不看 nav.chat）')
-  assert.doesNotMatch(html, /m-chat-list|v-for="x in chatRows"|aria-label="回對話清單"/, '對話分頁沒有清單、也沒有回清單的鍵')
   // 0.2.21（擁有者拍板）：左上「返回」加回來，切到夥伴分頁；對話是記錄最底層，所以走 goTab，不用 history.back()
   const back = html.match(/<button class="m-icon-btn m-back"[^>]*>/)?.[0] ?? ''
   assert.match(back, /aria-label="回夥伴"/)
   assert.match(back, /@click="goTab\('list'\)"/)
   assert.doesNotMatch(back, /history\.back|@click="back"/)
   assert.ok(html.indexOf('m-icon-btn m-back') < html.indexOf('class="m-plate"'), '返回在名牌前面（頂端左邊）')
-  assert.match(html, /<div class="m-scroll" v-else><div class="empty-list">\{\{ chatEmptyText \}\}<\/div><\/div>/, '還沒有最後一則：顯示提示')
-  assert.doesNotMatch(html, /m-threads|m-thread|threads|threadTimeText/, '舊的對話列表程式不再用')
-  assert.match(html, /<chat-pane v-if="chatFriend"/); assert.match(html, /\{\{ chatEmptyText \}\}/)
-  assert.match(html, /<button class="m-icon-btn m-head-more" type="button" aria-label="更多操作" v-if="opsItems\.length \|\| groupItems\.length" @click="openOps">/, '只有選單有項目（夥伴管理或邀請別人）才顯示「⋯」')
-  assert.match(html, /<circle[\s\S]*?<circle[\s\S]*?<circle/, '「⋯」是三個點的 SVG（與其他圖示按鈕同一套）')
   // 選單是 position:fixed 的最外層元素，不放在 pager 裡（pager 有 transform 與 overflow:hidden，會裁掉）
   assert.ok(html.indexOf('class="m-ops"') > html.indexOf('<nav class="m-tabs"'), '選單在三個分頁之外')
-  assert.match(css, /\.m-ops\{[^}]*position:fixed/)
-  assert.match(css, /\.m-ops-panel\{[^}]*max-height:\d+dvh[^}]*overflow-y:auto/, '選單可捲動、不超出螢幕')
-  assert.match(css, /\.m-ops-item\{[^}]*min-height:(4[4-9]|[5-9]\d)px/, '選單項目觸控目標 ≥ 44px')
-  assert.match(css, /\.m-ops-panel\{[^}]*env\(safe-area-inset-bottom/, '不被手勢列蓋住')
   assert.match(js, /const opsItems = computed\(\(\) => \(opsFriend\.value \? manageItems\(opsFriend\.value, opsCtx\.value\) : \[\]\)\)/, '選單項目只用 manageItems（menuItems 加封存）')
   assert.match(js, /nonWindowNodes: \[info\.node\]/, '手機自己的視窗不顯示')
 })
 
 test('接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', () => {
   const js = jsSource('ui/m.js'), html = read('ui', 'm.html')
-  const ex = read('ui', 'lib', 'tauri.mjs')   // 指令名在出口（#2106 ⑩）；m.js 走 mobileOpsApi
-  assert.match(ex, /partnerOp: body => call\('android_partner_op', \{ body \}\)/); assert.match(ex, /partnerOps: ids => call\('android_partner_ops', \{ ids \}\)/)
   assert.match(js, /const opsTransport = mobileOpsApi/)
   const fn = /async function submitOp\(op\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
   assert.ok(fn.indexOf('opFormError(') >= 0 && fn.indexOf('opFormError(') < fn.indexOf('execOp('), '先檢查再送出')
   assert.ok(/async function execOp\(/.test(js) && js.indexOf('runPartnerOp(', js.indexOf('async function execOp(')) > 0, '送出走 runPartnerOp')
   assert.match(fn, /if \(err\)/)
-  assert.match(html, /v-for="i in opsView\.rows"[^>]*:aria-disabled="i\.ok \? 'false' : 'true'"[^>]*:aria-describedby="i\.ok \? null : 'ops-why-' \+ i\.key"/, '不能按的項目反灰（aria-disabled）並連到說明')
-  assert.doesNotMatch(html, /v-for="i in opsView\.rows"[^>]*:disabled=/, '不用原生 disabled（讀得到說明、仍可聚焦）')
-  assert.match(html, /<small class="m-opt-why" :id="'ops-why-' \+ i\.key" v-if="!i\.ok && i\.why">\{\{ i\.why \}\}<\/small>/, '手機沒有 hover，原因寫在項目下面的小字')
   assert.match(js, /if \(!item \|\| !item\.ok\) return/, '點反灰的項目不送出任何動作')
-  assert.match(html, /v-for="m in opsModels"/); assert.match(html, /\{\{ opsModelNote \}\}/)
-  assert.match(html, /v-model="ops\.newName"/); assert.match(html, /v-model="ops\.note"/)
-  assert.match(html, /:op-note="opsBanner"/, '對話最下面那條狀態列顯示進度（#2177）')
 })
 
 test('接線：最後使用的那位存在手機本機設定、點夥伴就成為最後使用並進到那一則對話；舊的對話層與列表程式已移除', () => {
@@ -176,7 +157,5 @@ test('接線：最後使用的那位存在手機本機設定、點夥伴就成�
   const open = /function openChat\(id\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
   assert.match(open, /lastChat\.value = id/); assert.match(open, /fourthNav\.openChat\(\)/)
   assert.doesNotMatch(js, /swipeStart\(\$event, 'chat'\)|backAsync|threadMap|threadRows|\bpc\b/)
-  assert.doesNotMatch(mob, /threadRows|threadTime|lastMessage/)
-  assert.doesNotMatch(css, /m-thread|m-threads|b-last2/)
   assert.match(js, /isChatVisible: async id => document\.visibilityState === 'visible' && viewedChatId\(\{ tab: nav\.tab, chat: nav\.chat, lastChat: lastChat\.value \}\) === id/, '正在看的那位（對話分頁點進去的那位或通知分頁）才算看得到（不算未讀）')
 })

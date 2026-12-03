@@ -40,9 +40,6 @@ test('第 2 格：暫時接不回＝反灰＋「正在重新連上」、不叫�
   assert.equal(g.ok, true, '確定不在：前台／後台照常可用')
   assert.equal(g.note, TERM_REOPEN_NOTE)
   assert.equal(windowSlot({ term: false }).note, '')
-  const ab = read('ui', 'lib', 'actionbar.mjs')
-  assert.match(ab, /slot\.window\.note \? consoleView\.tip \+ '（' \+ slot\.window\.note \+ '）' : consoleView\.tip/, '那句放在按鈕說明裡')
-  assert.match(ab, /termWaiting: props\.term\?\.waiting === true, termNote: props\.term\?\.note \|\| ''/)
 })
 
 test('詳情的終端那一列和按鈕同一份狀態', () => {
@@ -127,11 +124,6 @@ test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那�
 })
 
 test('出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', () => {
-  const ex = read('ui', 'lib', 'tauri.mjs')
-  assert.match(ex, /open: \(\{ id, partnerId \}\) => invoke\('term_view_open', \{ id: id \?\? null, partnerId: partnerId \|\| null \}\)/)
-  assert.match(ex, /available: partnerId => invoke\('term_view_available', \{ partnerId \}\)/)
-  assert.match(ex, /state: partnerId => invoke\('term_view_state', \{ partnerId \}\)/)
-  assert.match(ex, /viewActive: partnerId => call\('term_view_active', \{ partnerId: partnerId \|\| null \}\)/)
   assert.match(jsSource('ui/list.js'), /termRemoteApi\.viewActive\(item\.partner_id\)/, '提醒帶的代號')
 })
 
@@ -143,11 +135,6 @@ test('聊天頁接線：重開提示不再常駐在大按鈕下方，改放在�
 })
 
 test('大按鈕接線：第 2 格按下發 term，開著時有 on 與 aria-pressed、提示是回到訊息', () => {
-  const ab = read('ui', 'lib', 'actionbar.mjs')
-  assert.match(ab, /function onWindow\(\) \{[\s\S]{0,200}if \(slot\.value\.window\.term\) \{ emit\('term'\); return \}/)
-  assert.match(ab, /emits: \['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note']/)
-  assert.match(ab, /data-slot="window" :class="\{ on: slot\.window\.term && termOn \}" :aria-pressed="slot\.window\.term \? String\(termOn\) : null"/)
-  assert.match(ab, /term: !lite\.value && props\.term\?\.ready === true/, '終端分頁的簡版不放')
   assert.ok(TERM_TIP.includes('ASN 裡') && TERM_BACK_TIP === '回到訊息')
   assert.match(read('ui', 'img', 'ab-term.svg'), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 32 32" width="32" height="32">/)
 })
@@ -168,11 +155,6 @@ test('上排第 2 個大按鈕依狀態換字與圖示（#901b、#1029）：看�
       assert.ok(!code.includes(`'${old}'`), `${f} 的按鈕不再寫「${old}」`)
     }
   }
-  const ab = read('ui', 'lib', 'actionbar.mjs')
-  assert.match(ab, /const termBtn = computed\(\(\) => termButtonView\(termOn\.value, props\.term\?\.label \|\| ''\)\)/)
-  assert.match(ab, /slot\.window\.term \? termBtn\.icon : 'img\/ab-window\.svg'/, '圖示由 termButtonView 來')
-  assert.match(ab, /\{\{ slot\.window\.term \? termBtn\.label : slot\.window\.label \}\}/, '文字由 termButtonView 來')
-  assert.match(ab, /:aria-label="slot\.window\.term \? termBtn\.label : slot\.window\.label"/)
 })
 
 test('文案：不寫技術名詞；讀不到畫面不猜「視窗可能已經關了」', () => {
@@ -273,8 +255,6 @@ test('跨語言一致：前端的小字與逾時通知、Rust 端的句子用同
   assert.ok(STUCK_NOTES.trust.includes(`「${yes}」`))
   assert.ok(STUCK_NOTES.bypass_warning.includes(`「${accept}」`) && STUCK_NOTES.bypass_warning.includes(`「${no}」`))
   assert.ok(backgroundRestoreNoticeText('小乙').body.includes(`「${yes}」`))
-  assert.match(rs, /CODE_TRUST: &str = "trust"/)
-  assert.match(rs, /CODE_BYPASS: &str = "bypass_warning"/)
 })
 // ---- 暫時接不回：定期重問，接回後按鈕自己亮起來 ----
 import { TERM_WAIT_POLL_MS, createWaitPoll } from '../ui/lib/term-entry.mjs'

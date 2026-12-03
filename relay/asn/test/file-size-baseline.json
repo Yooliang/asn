@@ -46,21 +46,20 @@
     "src-tauri/src/settings/bridge_prefs_tests.rs": 568,
     "src-tauri/src/settings/moved_tests.rs": 534,
     "src-tauri/src/view_stream/tests.rs": 830,
-    "test/account-roster.test.mjs": 555,
-    "test/android.test.mjs": 801,
+    "test/account-roster.test.mjs": 547,
+    "test/android.test.mjs": 602,
     "test/auto-publish-daemon.test.mjs": 1072,
     "test/event-gate.test.mjs": 566,
     "test/local-sign-publish.test.mjs": 554,
-    "test/mobile-known-peers.test.mjs": 590,
+    "test/mobile-known-peers.test.mjs": 548,
     "test/name-key-guard.test.mjs": 772,
-    "test/photo.test.mjs": 534,
+    "test/photo.test.mjs": 530,
     "test/play-upload.test.mjs": 514,
     "test/post-pending-cmd.test.mjs": 759,
     "test/post-pending.test.mjs": 564,
-    "test/pr-checklist.test.mjs": 805,
+    "test/pr-checklist.test.mjs": 795,
     "test/release-android-workflow-guard.test.mjs": 556,
-    "test/release-workflow-guard.test.mjs": 930,
-    "test/smoke-ui.test.mjs": 517,
-    "test/term-view.test.mjs": 502
+    "test/release-workflow-guard.test.mjs": 929,
+    "test/smoke-ui.test.mjs": 508
   }
 }

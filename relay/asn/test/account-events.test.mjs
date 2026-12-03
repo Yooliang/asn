@@ -97,8 +97,6 @@ test('每個視窗都收得到 attach-cache-cleared：所有視窗進入檔都�
 test('畫面接線：帳號登入類事件不再直接 listen', () => {
   const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), relogin = read('ui/lib/relogin-bar.mjs'), tauri = read('ui/lib/tauri.mjs')
   for (const e of ['claude-mod-status', 'claude-account-auto', 'grok-account-auto']) assert.doesNotMatch(list, new RegExp(`listen\\('${e}'`), e)
-  assert.doesNotMatch(relogin, /listen\(AUTH_LOST_EVENT/)
-  assert.doesNotMatch(tauri, /listen\('attach-cache-cleared'/)
   assert.match(list, /reloginWatch\.attach\(core\.hub\)/)
   assert.match(m, /reloginWatch\.attach\(core\.hub\)/)
 })

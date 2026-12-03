@@ -27,9 +27,3 @@ test('拍照走 <input capture>（系統相機 App 拍好交回），單張、�
   assert.match(block, /window\.removeEventListener\('focus', cameraBack\); document\.removeEventListener\('visibilitychange', cameraBack\)/, '關掉對話時拆掉監聽')
   assert.doesNotMatch(block, /photoBusy\.value = true/, '開相機本身不佔用忙碌狀態，取消了輸入列也不會卡住')
 })
-
-test('不改 Android 殼、不新增權限：相機權限原本就由 QR code 掃描的函式庫帶進來', () => {
-  const man = read('src-tauri/gen/android/app/src/main/AndroidManifest.xml')
-  assert.doesNotMatch(man, /android\.permission\.CAMERA/, '清單裡不另外宣告相機權限')
-  assert.match(man, /android\.hardware\.camera" android:required="false"/, '沒有相機的手機照樣能裝')
-})

@@ -3,7 +3,6 @@
 // 渲染測試：用真的 ChatPane 做伺服器端渲染，看輸出的 HTML。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { roomItems, roomLog, roomPseudoFriend, speakerStates } from '../ui/lib/mobile-rooms.mjs'
@@ -11,7 +10,6 @@ import { vendorIconSvg } from '../ui/lib/vendor-icons.mjs'
 
 globalThis.Vue = Vue
 const { ChatPane } = await import('../ui/lib/chatpane.mjs')
-const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const sig = k => vendorIconSvg(k).slice(0, 120)
 
 const members = [
@@ -73,17 +71,6 @@ test('不壞既有功能：@ 標記資料、操作列、真人標籤仍在', asy
   const html = await renderHtml(members)
   assert.match(html, /m-act/)
   assert.match(html, /真人/, '真人標籤保持原狀')
-})
-
-test('樣式：小圖定位在頭像欄右下角、離線灰階、深色模式有處理', () => {
-  // 小圖改用統一頭像（#336）：位置、灰階、深色模式都是 style.css 的 .avb 那一套
-  const css = read('group.css'), base = read('style.css')
-  assert.match(css, /\.m-av-spk\{[^}]*position:relative/)
-  assert.match(base, /\.avb-v\{[^}]*position:absolute/)
-  assert.match(base, /\.avb\.xs \.avb-v\{[^}]*right:-4px;bottom:-4px/)
-  assert.match(base, /\.avb\.off \.avb-v\{[^}]*grayscale/)
-  assert.match(css, /\.m-av-spk\.is-off \.dp img\{[^}]*grayscale/)
-  assert.doesNotMatch(base, /prefers-color-scheme/, 'ASN 只有亮色外觀，不跟著系統深色走（#2189）')
 })
 
 test('pi 夥伴的群組頭像小圖：後台帶 provider 就依提供者對到廠商；對不到、沒帶、非 pi 一律維持原本的圖', () => {

@@ -1,7 +1,6 @@
 // 群組訊息顯示大頭照（#223）：每位發言的成員（人與 AI）都有大頭貼種子，與個人名單同一套預設圖；畫面不外露成員鍵。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +11,6 @@ import { roomLog } from '../ui/lib/mobile-rooms.mjs'; import { jsSource } from '
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
-const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
 const chatpane = jsSource('ui/lib/chatpane.mjs')
 const tpl = /CHATPANE_TEMPLATE = `([\s\S]*?)`\n/.exec(chatpane)[1]
 
@@ -52,9 +50,4 @@ test('群組訊息樣板：每則對方訊息放發言者自己的大頭貼（�
   assert.match(chatpane, /const speakerAv = m => autoAvatarDataUrl\(m\.av\)/)
   // 個人聊天那一顆照舊：只在頭像模式 inline 且不是群組發言者時畫
   assert.match(tpl, /v-if="lay\(m\.k\)\.avatar && !m\.badge && !m\.av"/)
-})
-
-test('樣式：群組發言者的大頭貼不論頭像模式都排在訊息左側、不被擠扁', () => {
-  const css = read('ui', 'group.css')
-  assert.match(css, /\.m-av-spk\{[^}]*flex:none/)
 })

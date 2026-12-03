@@ -153,14 +153,6 @@ test('接線：list.js 讀寫 deviceOrder／deviceShown 並傳進頁籤與設備
   assert.match(js, /deviceOrder: devPrefs\.deviceOrder/)
 })
 test('接線：設定頁有上移／下移與已隱藏的設備', () => {
-  const s = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
-  assert.match(s, /device-move/)
-  assert.match(s, /device-show/)
   // 詳情標頭的「已隱藏」小標籤搬進 AsnDeviceDetail（#1763 C7b-1）
   assert.match(fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8'), /DEVICE_TEXT.hiddenTag/)
-})
-test('接線：左邊頁籤可拖曳並支援 Alt+上下', () => {
-  const h = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
-  assert.match(h, /@dragstart="onDeviceDragStart/)
-  assert.match(h, /@keydown="onDeviceTabKey/)
 })

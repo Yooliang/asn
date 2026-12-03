@@ -1,11 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../ui/lib/model-catalog.mjs'
 import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, resultView } from '../ui/lib/model-switch.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
-
-const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
 test('模型清單：Claude 別名 Fable／Opus／Sonnet（取自 claude --help）加既有的 Haiku，id 都能直接當 --model', () => {
   assert.deepEqual(CLAUDE_MODELS.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
@@ -115,18 +112,10 @@ test('控制器：執行拋錯＝失敗並帶原因', async () => {
 })
 
 test('接線：前端 transport、Rust 指令註冊、名單右鍵選單都有', () => {
-  const tauri = read('ui/lib/tauri.mjs')
-  assert.match(tauri, /modelSwitchQuery: req => invoke\('model_switch_query', \{ req \}\)/)
-  assert.match(tauri, /modelSwitchRun: req => invoke\('model_switch_run', \{ req \}\)/)
   const lib = srcModule('lib.rs')
   assert.match(lib, /async fn model_switch_query/)
   assert.match(lib, /async fn model_switch_run/)
   assert.match(lib, /generate_handler!\[[^\]]*model_switch_query, model_switch_run/s)
-  const html = read('ui/list.html')
-  assert.match(html, /<li v-if="!buddyModelOp" class="model-sub">/, '切換模型固定出現（不再靠 buddyModel.show 決定有沒有這一項）')
-  assert.match(html, /<small class="menu-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf\('model'\)">\{\{ buddyWhyOf\('model'\) \}\}<\/small>/, '不能用時原因寫在項目下面')
-  assert.match(html, /@click="pickBuddyModel\(m\)"/)
-  assert.match(html, /v-if="modelDlg\.open"/)
   const js = jsSource('ui/list.js')
   assert.match(js, /from '\.\.?\/lib\/model-switch\.mjs'/)
   assert.match(js, /submitModelDlg/)

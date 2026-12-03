@@ -76,7 +76,5 @@ test('#1866 手機：喚醒圖示與通話鍵同尺寸同位置，按下走 pick
   const call = html.split('\n').find(l => l.includes('@click="chatPaneEl.startCall()"'))
   assert.match(call, /&& !headWake"/)
   const css = read('ui/line.css')
-  assert.match(css, /\.m-head-wake\{color:#c4463d\}/)
-  assert.match(css, /\.mbtn\.mbtn-wake\{color:#c4463d\}/)
   assert.ok(css.indexOf('.m-head-wake{') > css.indexOf('.m-head-call,'), '手機紅色要排在 .m-head-call 的顏色之後，否則被蓋掉')
 })

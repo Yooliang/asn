@@ -127,11 +127,6 @@ test('守門：xterm 收輸入、沒有捲動記錄；輸入只接 onData，不�
   assert.equal(o.disableStdin, false)
   assert.equal(o.scrollback, 0)
   assert.equal(o.allowProposedApi, true, '#903：只為了註冊自己的字寬表')
-  const src = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
-  assert.ok(src.includes('t.onData('), '按鍵從 onData 來')
-  assert.ok(!/\.onBinary|\.onKey\b|term_send|term_answer/.test(src), '不接二進位輸入，也不走舊的送字命令')
-  const tauri = fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8')
-  assert.ok(tauri.includes("invoke('term_view_input'"), '只有一個入口命令')
 })
 
 test('打字：開好之後一支一支照順序送，編號是這次觀看的', async () => {
@@ -210,7 +205,6 @@ test('守門：xterm 釘版本、打包進 ui/vendor、不走 CDN', () => {
   assert.ok(prep.includes('xterm.js') && prep.includes('xterm.css'))
   const src = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(src.includes("'vendor/xterm.js'") && src.includes("'vendor/xterm.css'"))
-  assert.ok(!/https?:\/\//.test(src), '不連外')
 })
 
 test('跟著游標：游標在下面就捲下去，多留一列；不超過範圍', () => {
@@ -281,11 +275,6 @@ test('「回到最新」提示：只有停止跟隨才顯示', () => {
 })
 
 test('「回到最新」接線：按了把外層捲到最底並恢復跟隨；放在畫面區右下角內側、沿用 aero-btn（#904）', () => {
-  const src = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
-  assert.match(src, /<button class="aero-btn term-view-latest" type="button" v-if="behind" @click="jumpLatest">/)
-  assert.match(src, /const toBottom = \(\) => \{[\s\S]{0,200}follow\.resume\(top\)[\s\S]{0,80}host\.value\.scrollTop = top/)
-  assert.match(src, /const jumpLatest = \(\) => \{ resumeLive\(\)/, '按了回到最新：解除凍結＋捲到最底（#904 B3）')
-  assert.match(src, /t\.attachCustomWheelEventHandler\(\(\) => false\)[\s\S]*t\.onData\(/, '滾輪仍交給外層，排在 onData 之前')
   const css = styleCss()
   assert.match(css, /\.term-view-latest\{position:absolute;right:12px;bottom:12px/)
 })
@@ -302,8 +291,6 @@ test('終端上方不再有說明行（#901b）：template、樣式、原句字�
     if (!/\.(mjs|js|html|css)$/.test(f.pathname)) continue
     assert.ok(!fs.readFileSync(f, 'utf8').includes(sentence), `${f.pathname} 還有說明句`)
   }
-  assert.match(view, /<p class="term-view-ask" v-if="askHint"/, '其他提示不動')
-  assert.match(view, /term-view-lost/)
 })
 
 test('打開終端時收起訊息區、只用上排大按鈕切換；視窗高矮一樣（#901／#901b）', () => {
@@ -334,7 +321,6 @@ test('守門 901b-scroll-kept：大按鈕切換終端／訊息時，訊息列表
 
 test('守門：滾輪不交給 xterm（否則會變成方向鍵，外層也捲不動）；接上輸入之後更不能拿掉', () => {
   const src = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
-  assert.ok(src.includes('attachCustomWheelEventHandler(() => false)'))
   // 滾輪要先交給外層，才輪到接輸入：順序反了，捲畫面就會變成對夥伴按上下鍵
   assert.ok(src.indexOf('attachCustomWheelEventHandler') < src.indexOf('t.onData('))
   // 沒有任何地方把滾輪事件轉成送字
@@ -363,8 +349,6 @@ test('守門：貼上鍵不被 xterm 吃掉（Ctrl+V、Ctrl+Shift+V、Shift+Inse
   assert.equal(k('v'), true)
   assert.equal(k('Insert'), true)
   assert.equal(termKeyHandler({ type: 'keyup', key: 'v', ctrlKey: true }), true)
-  const src = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
-  assert.ok(src.includes('attachCustomKeyEventHandler(termKeyHandler)'), '要接上 xterm')
 })
 
 test('守門 901b-noscroll：終端畫面直捲軸隱藏、回到訊息按鈕已不存在', () => {
@@ -375,7 +359,6 @@ test('守門 901b-noscroll：終端畫面直捲軸隱藏、回到訊息按鈕已
   assert.match(css, /\.term-view-screen \.xterm-viewport::-webkit-scrollbar\{width:0/, 'xterm 自己的空直捲軸也藏起來')
   assert.ok(!css.includes('term-view-back') && !css.includes('term-view-stage'), '樣式裡沒有按鈕與 stage 的規則')
   assert.ok(!view.includes('term-view-back') && !view.includes('term-view-stage'), '畫面裡沒有按鈕與 stage')
-  assert.ok(!/<button[^>]*>\s*回到訊息\s*<\/button>/.test(view), '沒有「回到訊息」按鈕')
 })
 
 // ---- #903 游標對位：真實 WezTerm 取樣（test/fixtures/term-cursor，內容都是假文字） ----

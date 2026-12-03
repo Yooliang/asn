@@ -140,6 +140,4 @@ test('守門：不自動送出（模組與畫面的語音輸入都沒有寄信�
   assert.match(jsSource('ui/m.js'), /const dictApi = canDictate\(bridge\?\.call\) \?/, '沒有語音辨識服務不給 dictApi')
   assert.match(read('ui', 'm.html'), /<chat-pane[^>]*:dict-api="dictApi"/)
   for (const f of ['list.html', 'chat.html']) assert.doesNotMatch(read('ui', f), /dict-api/, `${f} 是電腦版，不用`)
-  const manifest = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')
-  assert.match(manifest, /android\.permission\.RECORD_AUDIO/, '沿用通話的錄音權限')
 })

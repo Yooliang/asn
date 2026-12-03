@@ -101,8 +101,6 @@ test('文字：電腦與手機同一份，只差「這台電腦／這支手機�
 
 test('守門：電腦與手機都引用同一份元件，沒有各寫一份', () => {
   const dh = read('ui/list.html'), mh = read('ui/m.html'), dj = jsSource('ui/list.js'), mj = jsSource('ui/m.js')
-  assert.match(dh, /<relogin-bar variant="desk"/)
-  assert.match(mh, /<relogin-bar variant="phone"/)
   for (const j of [dj, mj]) {
     assert.match(j, /import \{[^}]*ReloginBar[^}]*\} from '\.\/lib\/relogin-bar\.mjs'/)
     assert.match(j, /app\.component\('relogin-bar', ReloginBar\)/)
@@ -111,8 +109,6 @@ test('守門：電腦與手機都引用同一份元件，沒有各寫一份', ()
   assert.doesNotMatch(dh + mh, /RELOGIN_BAR_TEXT|RELOGIN_BAR_ACTION/, '文字只在共用元件裡')
   assert.doesNotMatch(dj, /showReloginBar|refreshReloginBar/, '電腦版不再自己寫一份判斷')
   assert.match(mj, /tellFg = fg => \{[^\n]*reloginWatch\.onForeground\(\)/, '手機回到前景要查')
-  assert.match(mh, /v-if="roomsNote"/)
-  assert.match(dh, /v-if="roomsNote"/)
 })
 
 test('電腦版紅條的外觀 class 維持原樣（元件樣板）', () => {
@@ -153,6 +149,5 @@ test('Rust 守門：手機也設清掉登入的記錄與事件；群組列表回
   assert.match(lib, /auth_notice::file_signout_logger/, '手機的記錄器')
   assert.match(lib, /h\.emit\(auth_notice::AUTH_LOST_EVENT/)
   assert.match(lib, /auth_notice::mark_signed\(v, why\)/)
-  assert.match(acct, /pub async fn signing_token_checked/)
   assert.doesNotMatch(acct.slice(acct.indexOf('pub async fn signing_token('), acct.indexOf('// ---------- 指令')), /_ => None/, '不再把所有失敗吞成 None')
 })

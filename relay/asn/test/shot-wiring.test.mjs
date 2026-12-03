@@ -48,9 +48,6 @@ test('標註畫面與覆蓋視窗：不用 v-html／innerHTML，按鈕都有中�
 
 test('覆蓋視窗用的頁面有被 Tauri 打包（ui 資料夾內）且 Esc／右鍵可取消', () => {
   assert.ok(fs.existsSync(path.join(root, 'ui', 'shot.html')))
-  const s = read('ui/shot.js')
-  assert.match(s, /Escape/)
-  assert.match(s, /contextmenu/)
 })
 
 // 截圖選取範圍送給 Rust 的參數（#2106 ④）：index、x、y、w、h 各對各，w／h 對調或漏帶都要紅

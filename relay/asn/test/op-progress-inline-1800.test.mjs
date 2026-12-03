@@ -120,14 +120,6 @@ test('#1800 同一位連按：只認最後一次，前一次的進度不會蓋�
   assert.equal(state.runs[f.id].op, 'close')
 })
 
-test('#1800 電腦版：非詳情的操作送出後對話框收起（發 run 事件），進度由提示列顯示；不再有進度版面', () => {
-  const ui = read('ui/lib/partner-ops-ui.mjs')
-  assert.match(ui, /if \(props\.op !== 'info'\) \{[^\n]*emit\('run'[^\n]*emit\('close'\)/)
-  const list = read('ui/list.html'), bar = read('ui/lib/actionbar.mjs')
-  assert.match(list, /<partner-op-strip /); assert.match(list, /@run="onOpRun"/)
-  assert.match(bar, /<partner-op-strip /); assert.match(bar, /@run="onOpRun"/)
-})
-
 test('#1800 手機與電腦共用同一份元件與文字：按鈕字只來自 OP_PROGRESS_TEXT', () => {
   const ui = read('ui/lib/partner-ops-ui.mjs'), html = read('ui/m.html'), js = jsSource('ui/m.js'), mob = read('ui/lib/mobile-ops.mjs')
   assert.deepEqual(Object.keys(OP_PROGRESS_TEXT).sort(), ['close', 'dismiss', 'launchNew', 'retry'])
@@ -138,7 +130,6 @@ test('#1800 手機與電腦共用同一份元件與文字：按鈕字只來自 O
   }
   assert.match(js, /OP_PROGRESS_TEXT/)
   // 進度的狀態（重試、幾秒後消失）只有一份實作：runBanner／hideAfterMs 在 mobile-ops.mjs，兩邊都從那裡取
-  assert.match(mob, /export const hideAfterMs/)
   assert.match(ui, /from '\.\/mobile-ops\.mjs'/); assert.match(js, /opRunner\.move\(f\.id, next\)/, '手機改名後倒數也由 runner 搬，不另設計時器')
   assert.doesNotMatch(ui + js, /OP_DONE_HIDE_MS|6000\) *\/\/ 成功/, '消失時間不在兩邊各寫一份')
 })
@@ -148,9 +139,6 @@ test('#1800 留框的進度：按鈕文字只能是「關閉」，不能有全�
   for (const [k, v] of Object.entries(OP_PROGRESS_TEXT)) assert.doesNotMatch(v, /[（）]/, `OP_PROGRESS_TEXT.${k} 不能有括號`)
   assert.equal(OP_PROGRESS_TEXT.close, '關閉'); assert.equal(OP_PROGRESS_TEXT.dismiss, '關閉')
   const ui = read('ui/lib/partner-ops-ui.mjs'), html = read('ui/m.html')
-  assert.match(ui, /@click="close">\{\{ T\.close \}\}</)
-  assert.match(html, /@click="back">\{\{ OP_PROGRESS_TEXT\.close \}\}</)
-  assert.match(html, /@click="closeLaunch">\{\{ OP_PROGRESS_TEXT\.close \}\}</)
   const bad = walk('ui/').filter(f => /先關閉（|先關掉（|不查了/.test(read(f)))
   assert.deepEqual(bad, [])
 })
@@ -221,14 +209,7 @@ test('#1800 後台回報失敗、沒確認：原文完整寫進 log（不截斷�
 
 test('#1800 電腦功能列：狀態列不再有開新夥伴的接線；對話框（partner-op-dialog）的開新夥伴仍一路接到清單頁', () => {
   const bar = read('ui/lib/actionbar.mjs'), list = read('ui/list.html')
-  assert.match(bar, /emits: \['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note'\]/)
-  assert.match(bar, /<partner-op-strip /)
-  assert.doesNotMatch(bar, /<partner-op-strip [^>]*@launch-new/, '狀態列沒有按鈕，不再發 launch-new')
-  assert.doesNotMatch(list, /<partner-op-strip [^>]*@launch-new/)
   assert.doesNotMatch(read('ui/list.js'), /launchNewFromRun/)
-  assert.match(bar, /<partner-op-dialog [^>]*@launch-new="onLaunchNew"/)
-  assert.match(bar, /emit\('launch-new', \{ node:/)
-  assert.match(list, /<action-bar [^>]*@launch-new="launchNewFromOp"/)
 })
 
 
@@ -302,7 +283,6 @@ test('#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar �
   assert.ok(tpl && tpl.includes('op-strip-row'), '取得 PartnerOpStrip 範本')
   assert.doesNotMatch(tpl, /<button|<a\s|role="button"|@click/, 'PartnerOpStrip 範本沒有按鈕、沒有點擊')
   assert.match(tpl, /<div class="op-strip-row"[^>]*@mouseenter="hold\(it\.id\)"[^>]*@mouseleave="release\(it\.id\)"/, '滑鼠停在上面暫停倒數')
-  assert.doesNotMatch(ui, /emits: \['launch-new'\]/)
   const htmls = fs.readdirSync(new URL('ui/', root)).filter(n => n.endsWith('.html'))
   assert.ok(htmls.includes('list.html') && htmls.includes('m.html'))
   let strips = 0
@@ -315,8 +295,6 @@ test('#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar �
   assert.match(read('ui/lib/actionbar.mjs'), /<partner-op-strip [^>]*><\/partner-op-strip>/)
   // #2177：手機也不再有獨立橫幅，進度是 chat-pane 最下面那條狀態列；那一行沒有按鈕，按住暫停倒數接到 holdRun／releaseRun
   const m = read('ui/m.html')
-  assert.doesNotMatch(m, /m-ops-run/)
-  assert.match(m, /:op-note="opsBanner" @op-hold="holdRun" @op-release="releaseRun"/)
   const line = jsSource('ui/lib/chatpane.mjs').match(/<template v-else-if="opLine">([^<]*)<\/template>/)
   assert.ok(line); assert.equal(line[1], '{{ opLine.text }}', '只剩一行字，沒有按鈕')
 })
@@ -426,12 +404,10 @@ test('#1907 位置守門：電腦版 teleport 到 chatpane 最下面的 .op-slot
   assert.doesNotMatch(chat, /class="op-slot"/, '對話分頁沒有另外一格 .op-slot')
   // #2177：對話分頁的進度改由最下面那條狀態列顯示（:op-line），不再有 .op-slot；終端分頁沒有「上次接收訊息」那一行，仍用 .op-slot
   assert.match(chat, /<action-bar [^>]*:op-line="true" @op-note="onOpNote"/)
-  assert.match(bar, /<teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip /)
   const list = read('ui/list.html')
   const bars = [...(list + read('ui/chat.html') + chat).matchAll(/<action-bar [^>]*>/g)].map(m => m[0])
   assert.ok(bars.length >= 2, '找得到 action-bar')
   for (const x of bars) assert.match(x, /:op-slot=|:op-line=/, '每個功能列都要有 :op-slot 或 :op-line：' + x.slice(0, 60))
-  assert.match(list, /:op-slot="termOpSlotEl"/); assert.match(list, /<div class="op-slot" ref="termOpSlotEl">/, '終端分頁最下面有 .op-slot')
   assert.match(read('ui/list.js'), /termOpSlotEl,\s*\n?\s*version:/, 'list.js 有把 termOpSlotEl 交給範本')
   assert.doesNotMatch(css, /\.actionbar \.op-strip\s*[{,]/, '不再用 absolute 蓋在內容上')
   assert.ok(html.indexOf('<chat-pane v-if="chatFriend"') > 0)

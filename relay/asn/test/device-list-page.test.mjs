@@ -207,8 +207,6 @@ test('永久移除要二次確認：確認區寫明對話與帳號資料不會�
   assert.ok(html.includes('確定永久移除「舊電腦」嗎？它的對話與帳號資料不會被刪除，只是不再顯示。'))
   assert.match(html, /<div[^>]*class="asn-confirm"[^>]*role="alert"/, '危險確認要讓讀屏念出來'); assert.match(html, /class="asn-confirm"/); assert.match(html, />確定移除</); assert.match(html, />取消</)
   assert.ok(!html.includes('>顯示回名單<'), '確認時收起其他動作')
-  const src = read('ui/lib/settings-panel.mjs')
-  assert.match(src, /act\('device-remove', k\)/)
   assert.ok(!/@click="act\('device-remove'/.test(SettingsPanel.template), '永久移除不能一鍵直達，必須經過確認')
   assert.match(SettingsPanel.template, /@remove-ask="askRemove = true"/)   // 永久移除鈕在 AsnDeviceDetail（#1763 C7b-1），按下只送 remove-ask，殼才把 askRemove 設成 true
   assert.match(read('ui/parts/device-detail.mjs'), /@click="\$emit\('remove-ask'\)"/)
@@ -289,7 +287,6 @@ test('手機列表：每列右邊直接一顆「詳情」（不展開、沒有�
   assert.match(/\.m-dv-grip\{([^}]*)\}/.exec(css)[1], /width:\s*4\dpx/)
   const gripW = /\.m-dv-grip\{[^}]*width:\s*(\d+)px/.exec(css)[1]
   assert.equal(/\.m-dv-grip-gap\{[^}]*width:\s*(\d+)px/.exec(css)[1], gripW, '「這支手機」左邊的空位和把手同寬，圓點才對齊（#930）')
-  assert.ok(!/\.m-dv-list\{[^}]*overflow:\s*hidden/.test(css), '設備列表不能用 overflow:hidden 裁掉列的第三行（#930）')
   assert.match(/\.m-dv-row\.hid\{([^}]*)\}/.exec(css)[1], /opacity/)
   assert.match(read('ui/lib/mobile.mjs'), /SWIPE_BLOCK_SELECTOR = '[^']*\.m-dv-grip/, '拖把手時不能被分頁左右滑手勢搶走')
   for (const gone of ['重新整理', 'refreshAcct', 'm-dv-hidden', '已隱藏的設備（', 'm-dv-tabs']) assert.ok(!pane.includes(gone) && !css.includes(gone === 'm-dv-hidden' ? '.m-dv-hidden' : '@@'), `手機不該還有「${gone}」`)

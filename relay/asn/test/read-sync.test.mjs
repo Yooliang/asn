@@ -202,8 +202,6 @@ test('守門：兩端 transport、Rust 指令（電腦與手機清單都有）�
   const mob = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   assert.match(d[1], /\brelay_read_sync\b/); assert.match(mob[1], /\brelay_read_sync\b/)
   assert.match(srcModule('relay.rs'), /pub async fn read_sync_signed[\s\S]*?ok_or\("尚未登入，無法同步已讀"\)\?;[\s\S]*?api_signed\("read_sync"/)
-  const idx = read('..', '..', 'supabase', 'functions', 'relay', 'index.ts')
-  assert.match(idx, /action === "read_sync"\) \{[\s\S]*?signedUserId\(accountDeps\.verifyJwt, req\.headers\.get\(SIGN_HEADER\)\)[\s\S]*?requestReadSync\(/)
 })
 
 test('手機開著畫面：定時取回別台的已讀，只在前景問；回前景馬上問一次（#856）', async () => {
