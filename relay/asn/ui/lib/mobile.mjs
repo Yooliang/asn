@@ -200,11 +200,20 @@ const bannerOf = n => ({ id: n.friend.id, nick: n.friend.nick, line: String(n.li
 export const BANNER_MS = 4000
 export const CONTEXT_BANNER_MS = 10000   // 帶按鈕的橫幅多留一會兒，來得及按
 
+// 外殼橋共用的兩個小工具：呼叫外殼的方法（沒有這個方法或丟例外都回 undefined，外殼比較舊時不能壞掉）；
+// 外殼用 window[key](json字串) 把事件推進來——onEvent(fn) 掛上接收者（壞掉的 JSON 丟掉），回傳的函式只在接收者還是自己時才拿掉。
+const bridgeCaller = b => (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
+const bridgeEvents = (win, key) => fn => {
+  const h = s => { let e = null; try { e = JSON.parse(s) } catch { return } fn(e) }
+  win[key] = h
+  return () => { if (win[key] === h) win[key] = null }
+}
+
 // ---------- 安卓外殼橋（MainActivity 掛上的 window.AsnAndroid；沒有就是在一般瀏覽器或測試裡） ----------
 export function androidBridge(win) {
   const b = win?.AsnAndroid
   if (!b || typeof b.vibrate !== 'function') return null
-  const call = (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
+  const call = bridgeCaller(b)
   return {
     vibrate: ms => call('vibrate', ms),
     exportFile: path => String(call('exportFile', path) ?? ''),
@@ -223,17 +232,13 @@ export function androidBridge(win) {
 // 外殼太舊（沒有這些方法）就回 null。權杖只經過事件，這裡不存、不寫 log。
 function pushBridge(win, b) {
   if (typeof b.pushState !== 'function') return null
-  const run = (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
+  const run = bridgeCaller(b)
   return {
     state: () => { const s = run('pushState'); return s === 'ask' || s === 'granted' || s === 'denied' ? s : 'unavailable' },
     askPermission: () => run('pushAskPermission'),
     requestToken: () => run('pushRequestToken'),
     deleteToken: () => run('pushDeleteToken'),
-    onEvent(fn) {
-      const h = s => { let e = null; try { e = JSON.parse(s) } catch { return } fn(e) }
-      win.__asnPushEvent = h
-      return () => { if (win.__asnPushEvent === h) win.__asnPushEvent = null }
-    },
+    onEvent: bridgeEvents(win, '__asnPushEvent'),
   }
 }
 
@@ -241,7 +246,7 @@ function pushBridge(win, b) {
 // 外殼太舊（沒有這些方法）就回 null。
 function callBridge(win, b) {
   if (typeof b.callAvailable !== 'function') return null
-  const run = (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
+  const run = bridgeCaller(b)
   return {
     available: () => run('callAvailable') === true,
     micState: () => (run('callMicState') === 'granted' ? 'granted' : 'ask'),
@@ -251,11 +256,7 @@ function callBridge(win, b) {
     speak: (id, text) => run('callSpeak', String(id), String(text)),
     stopSpeak: () => run('callStopSpeak'),
     end: () => run('callEnd'),
-    onEvent(fn) {
-      const h = s => { let e = null; try { e = JSON.parse(s) } catch { return } fn(e) }
-      win.__asnCallEvent = h
-      return () => { if (win.__asnCallEvent === h) win.__asnCallEvent = null }
-    },
+    onEvent: bridgeEvents(win, '__asnCallEvent'),
   }
 }
 
@@ -265,7 +266,7 @@ function callBridge(win, b) {
 export const VOICES_WAIT_MS = 5000
 function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
   if (typeof b.readAvailable !== 'function') return null
-  const run = (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
+  const run = bridgeCaller(b)
   if (run('readAvailable') !== true) return null
   const empty = why => { log(`念出：取不到聲音清單（${why}）`); return { voices: [], langs: [] } }
   const parse = raw => {
