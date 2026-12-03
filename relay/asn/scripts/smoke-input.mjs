@@ -18,56 +18,66 @@ export const makeSmokeFiles = prefix => {
   return dir
 }
 
+// 偵錯協定呼叫的小零件：滑鼠移到（x, y）、手指按下、手指全放開、按鍵（先按後放）、等幾毫秒、左鍵點一下
+const mouseMove = (S, x, y) => S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+const touchStart = (S, x, y) => S('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] })
+const touchEnd = S => S('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+const wait = ms => new Promise(r => setTimeout(r, ms))
+const pressKey = async (S, k, { down = 'keyDown', text } = {}) => {
+  await S('Input.dispatchKeyEvent', { type: down, ...(text === undefined ? {} : { text }), ...k })
+  await S('Input.dispatchKeyEvent', { type: 'keyUp', ...k })
+}
+const leftClick = async (S, x, y) => {
+  await mouseMove(S, x, y)
+  await S('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+  await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+}
+
 export async function realInput(S, payload, { SMOKE_FILES, chooserWaiters }) {
   let req
   try { req = JSON.parse(payload) } catch { return }
   if (Array.isArray(req.click)) {
-    const [x, y] = req.click
-    await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-    await S('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
-    await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+    await leftClick(S, ...req.click)
   } else if (Array.isArray(req.move)) {
     // { move: [x, y] }：滑鼠移到那個位置（不按）
-    await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: req.move[0], y: req.move[1] })
+    await mouseMove(S, req.move[0], req.move[1])
   } else if (Array.isArray(req.rightClick)) {
     // { rightClick: [x, y] }：滑鼠右鍵點一下（叫出右鍵選單）
     const [x, y] = req.rightClick
-    await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    await mouseMove(S, x, y)
     await S('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 })
     await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', buttons: 0, clickCount: 1 })
   } else if (Array.isArray(req.hold)) {
     // { hold: [x, y, ms] }：手指按住 ms 毫秒再放開（長按）
     const [x, y, ms] = req.hold
-    await S('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] })
-    await new Promise(r => setTimeout(r, ms))
-    await S('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await touchStart(S, x, y)
+    await wait(ms)
+    await touchEnd(S)
   } else if (typeof req.text === 'string') {
     await S('Input.insertText', { text: req.text })   // 真的打字（插入文字）
   } else if (req.shiftEnter === true) {
     const k = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8 }   // Shift+Enter：輸入框換行
-    await S('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...k })
-    await S('Input.dispatchKeyEvent', { type: 'keyUp', ...k })
+    await pressKey(S, k, { text: '\r' })
   } else if (req.key === 'Backspace') {
     // { key: 'Backspace' }：按一下刪除鍵（真的按鍵；先全選再按就是清空輸入框）
     const k = { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 }
-    await S('Input.dispatchKeyEvent', { type: 'keyDown', ...k })
-    await S('Input.dispatchKeyEvent', { type: 'keyUp', ...k })
+    await pressKey(S, k)
   } else if (Array.isArray(req.wheel)) {
     // { wheel: [x, y, deltaY] }：在那個位置轉一次滾輪（負數＝往前）
     const [x, y, deltaY] = req.wheel
-    await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    await mouseMove(S, x, y)
     await S('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY })
   } else if (Array.isArray(req.drag)) {
     // { drag: [x0, y0, x1, y1] }：按住左鍵從起點拖到終點（分幾步移動）
     const [x0, y0, x1, y1] = req.drag
-    await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0 })
+    await mouseMove(S, x0, y0)
     await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 })
     for (let i = 1; i <= 5; i++) await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / 5, y: y0 + (y1 - y0) * i / 5, button: 'left', buttons: 1 })
     await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', buttons: 0, clickCount: 1 })
   } else if (Array.isArray(req.dblclick)) {
     // { dblclick: [x, y] }：滑鼠雙擊
     const [x, y] = req.dblclick
-    await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    await mouseMove(S, x, y)
     for (const clickCount of [1, 2]) {
       await S('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount })
       await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount })
@@ -78,14 +88,14 @@ export async function realInput(S, payload, { SMOKE_FILES, chooserWaiters }) {
     const at = d => [{ x: cx - d / 2, y: cy, id: 1 }, { x: cx + d / 2, y: cy, id: 2 }]
     await S('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(d0) })
     for (let i = 1; i <= 6; i++) await S('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(d0 + (d1 - d0) * i / 6) })
-    await S('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await touchEnd(S)
   } else if (Array.isArray(req.tap2)) {
     // { tap2: [x, y] }：手指快速點兩下
     const [x, y] = req.tap2
     for (let i = 0; i < 2; i++) {
-      await S('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] })
-      await S('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-      if (!i) await new Promise(r => setTimeout(r, 80))
+      await touchStart(S, x, y)
+      await touchEnd(S)
+      if (!i) await wait(80)
     }
   } else if (Array.isArray(req.files)) {
     // { files: [selector, 檔名…] }：像使用者在選檔對話框選了這些檔（偵錯協定 DOM.setFileInputFiles，會觸發 change）。
@@ -102,9 +112,7 @@ export async function realInput(S, payload, { SMOKE_FILES, chooserWaiters }) {
     const [x, y, name] = req.choose
     await S('Page.setInterceptFileChooserDialog', { enabled: true })
     const opened = new Promise(resolve => { chooserWaiters.push(resolve); setTimeout(() => resolve(null), 3000) })
-    await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-    await S('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
-    await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+    await leftClick(S, x, y)
     const ev = await opened
     chooserWaiters.length = 0
     await S('Runtime.evaluate', { expression: `window.__smokeChooser = ${JSON.stringify(ev ? { mode: ev.mode } : null)}` })
@@ -114,16 +122,15 @@ export async function realInput(S, payload, { SMOKE_FILES, chooserWaiters }) {
     // { gesture: [x, y, dx, dy] }：手指按在 (x, y)，分十步滑 (dx, dy) 再放開（瀏覽器真的捲動，跟手機滑表格一樣）；dx 負數＝往左滑（內容往右捲）
     const [x, y, dx, dy = 0] = req.gesture
     await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })   // 先開觸控（只影響這一頁），觸控事件才會變成捲動
-    await S('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] })
-    for (let i = 1; i <= 10; i++) { await S('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 10, y: y + dy * i / 10, id: 1 }] }); await new Promise(r => setTimeout(r, 16)) }
-    await S('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await touchStart(S, x, y)
+    for (let i = 1; i <= 10; i++) { await S('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 10, y: y + dy * i / 10, id: 1 }] }); await wait(16) }
+    await touchEnd(S)
   } else if (typeof req.touch === 'boolean') {
     // { touch: true }：把這一頁當成觸控手機（沒有滑鼠游標：(hover: none)、(pointer: coarse)）；{ touch: false } 改回來。只影響這一頁
     await S('Emulation.setTouchEmulationEnabled', { enabled: req.touch, maxTouchPoints: req.touch ? 5 : 1 })
   } else if (typeof req.key === 'string') {
     const code = { Escape: 27, Enter: 13 }[req.key] ?? 0
-    await S('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: req.key, code: req.key, windowsVirtualKeyCode: code })
-    await S('Input.dispatchKeyEvent', { type: 'keyUp', key: req.key, code: req.key, windowsVirtualKeyCode: code })
+    await pressKey(S, { key: req.key, code: req.key, windowsVirtualKeyCode: code }, { down: 'rawKeyDown' })
   }
 }
 
