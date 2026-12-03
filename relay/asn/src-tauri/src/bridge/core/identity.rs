@@ -9,6 +9,8 @@ use crate::partner::resolve::Resolve;
 use crate::partner::store::LoadNote;
 
 mod stall;
+mod vet;
+pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
 
@@ -28,6 +30,8 @@ pub(super) struct Identity {
     doubtful: bool,
     /// 這一輪沒有任何可認鍵的視窗拿到的代號（下一輪就換）：不回報給後台，免得每輪建一位新夥伴
     fleeting: HashSet<PartnerId>,
+    /// 上一輪因為代號核對不過而略過的答覆內容（同一句不重複記，見 `identity/vet.rs`）
+    skipped_told: String,
 }
 
 impl Identity {
@@ -36,7 +40,7 @@ impl Identity {
         let token = DirectoryToken(());
         let directory = PartnerDirectory::new(&token);
         let gen = directory.claim_generation(&token);
-        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new() }
+        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new(), skipped_told: String::new() }
     }
 
     /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
