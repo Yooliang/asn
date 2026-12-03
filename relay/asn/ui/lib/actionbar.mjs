@@ -7,7 +7,7 @@
 // 反灰一律用 aria-disabled（不用原生 disabled）：滑鼠停上去看得到 title 的原因、鍵盤 Tab 停得到；點了在 handler 裡擋掉。
 import { headCallView } from './head-call.mjs'
 import { isDisplayOnly } from './display-only.mjs'
-import { AsnDialog } from './dialog.mjs'
+import { AsnDialog, closeUnlessBusy } from './dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
 import { confirmText, copyManualCommand, createModelSwitcher, modelSwitchBlock } from './model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from './subagents.mjs'
@@ -558,7 +558,7 @@ export const ActionBar = {
       Object.assign(dlg, { open: true, target: item, busy: false, error: '', manual: '', done: '', copied: false })
       model.open = false
     }
-    function closeDlg() { if (!dlg.busy) dlg.open = false }
+    const closeDlg = () => closeUnlessBusy(dlg)
     async function submit() {
       if (dlg.busy || dlg.done) return
       dlg.busy = true; dlg.error = ''; dlg.manual = ''

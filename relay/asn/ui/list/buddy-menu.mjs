@@ -2,6 +2,7 @@
 // 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { plain } from '../lib/text.mjs'
 import { showResult } from '../lib/ui-kit.mjs'
+import { closeUnlessBusy } from '../lib/dialog.mjs'
 import { transport } from '../lib/tauri.mjs'
 import { resolvePending } from '../lib/partner.mjs'
 import { loadEnvNotice } from '../lib/env-notice.mjs'
@@ -152,7 +153,7 @@ export const buddyModelLabel = computed(() => '切換模型 ▸')   // 文字固
 export const buddyModelWhy = computed(() => buddySlots.value?.model.reason ?? '')
 export const modelDlg = reactive({ open: false, name: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
 export const modelDlgText = computed(() => confirmText(modelDlg.name, modelDlg.current, modelDlg.target?.label ?? '', { ownWindow: Boolean(modelDlg.st?.raw?.ownWindow) }))
-export function closeModelDlg() { if (!modelDlg.busy) modelDlg.open = false }
+export function closeModelDlg() { closeUnlessBusy(modelDlg) }
 const buddyConsoleState = () => buddyConsole.state
 export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value = ''; buddyMenuFriend.value = null; buddyConsole.state = 'none'; resetBuddyModel() }
 async function loadBuddyModel(c) {
