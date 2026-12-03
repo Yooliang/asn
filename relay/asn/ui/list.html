@@ -59,7 +59,7 @@
     <asn-note v-if="reloginBar.notSavedShow" kind="warn" banner><template #action><asn-button level="text" @click="goLogin">{{ LOGIN_NOT_SAVED_ACTION }}</asn-button><asn-button level="text" @click="dismissNotSaved">{{ LOGIN_NOT_SAVED_DISMISS }}</asn-button></template>{{ LOGIN_NOT_SAVED_TEXT }}</asn-note>
     <roster-fail-bar :show="rosterFail.show" :retrying="rosterFail.retrying" @retry="retryRoster"></roster-fail-bar>
     <sys-alert-bar :show="sysAlert.show" :retrying="sysAlert.retrying" @retry="retrySysAlert"></sys-alert-bar>
-    <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" @retry="retryPartnerSync"></partner-sync-bar>
+    <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" :directory="partnerSync.directory" @retry="retryPartnerSync"></partner-sync-bar>
     <keyless-bar :removable="keyless.removable" :config="keyless.config" :removing="keyless.removing" :failed="keyless.failed" @remove="removeKeyless"></keyless-bar>
     <div class="upd-bar" v-if="upd.phase !== 'idle'" role="status" :class="{ failed: upd.phase === 'failed', dl: upd.phase === 'installing' }">
       <span class="upd-text" v-if="upd.phase === 'available'">{{ updateNoticeText(upd.info) }}</span>

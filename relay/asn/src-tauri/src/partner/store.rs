@@ -59,6 +59,19 @@ pub(super) enum Disk {
     },
 }
 
+/// 本世代存檔讀到哪裡（給橋判斷「讀不成」持續多久）
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiskState {
+    /// 還沒讀（世代剛換、或世代已過期）
+    NotRead,
+    /// 暫時讀不到，每輪重讀
+    Retrying,
+    /// 版本不認得，這次啟動不再讀
+    Locked,
+    /// 讀成了，可以發代號
+    Ready,
+}
+
 /// 檔裡的一位夥伴
 #[derive(Serialize, Deserialize)]
 struct SavedPartner {
@@ -128,6 +141,16 @@ impl PartnerDirectory {
             return Vec::new();
         }
         state.read_files(work_dir, now)
+    }
+
+    /// 本世代存檔現在讀到哪裡
+    pub fn disk_state(&self) -> DiskState {
+        match self.read().disk {
+            None => DiskState::NotRead,
+            Some(Disk::Retry) => DiskState::Retrying,
+            Some(Disk::Locked) => DiskState::Locked,
+            Some(Disk::Ready { .. }) => DiskState::Ready,
+        }
     }
 
     /// 目錄檔該寫就寫回去。寫不進去回錯誤文字（只回第一次）。世代過期、或本世代沒讀成，什麼都不做

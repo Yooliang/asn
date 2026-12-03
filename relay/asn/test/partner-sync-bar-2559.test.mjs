@@ -72,7 +72,7 @@ test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附「重試」；文�
 
 test('接線：電腦版 list.html 掛橫幅、在既有橫幅帶裡；手機 m.html／m.js 沒有', () => {
   const html = read('ui/list.html')
-  assert.match(html, /<partner-sync-bar :show="partnerSync\.show" :retrying="partnerSync\.retrying" @retry="retryPartnerSync"><\/partner-sync-bar>/)
+  assert.match(html, /<partner-sync-bar :show="partnerSync\.show" :retrying="partnerSync\.retrying" :directory="partnerSync\.directory" @retry="retryPartnerSync"><\/partner-sync-bar>/)
   assert.ok(html.indexOf('<sys-alert-bar') < html.indexOf('<partner-sync-bar') && html.indexOf('<partner-sync-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
   assert.doesNotMatch(html, /<\/partner-sync-bar>[ \t]*<div/, '橫幅標籤與更新列標籤不擠在同一行')
   const m = read('ui/m.html') + read('ui/m.js')

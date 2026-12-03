@@ -33,7 +33,7 @@ fn fake_with(work: impl std::future::Future<Output = ()> + Send + 'static) -> (R
         sd.notified().await;
     });
     let lock = lock::BridgeLock::acquire(dir.path(), std::process::id(), |_| false).unwrap();
-    let r = Running { shutdown, worker: None, lock, tasks: vec![t], engines: None, log: Arc::new(BridgeLog::new(None)), loop_done, roster_health: Arc::default(), sys_alert_health: Arc::default(), partner_health: Arc::default(), keyless: Arc::default(), directory: None };
+    let r = Running { shutdown, worker: None, lock, tasks: vec![t], engines: None, log: Arc::new(BridgeLog::new(None)), loop_done, roster_health: Arc::default(), sys_alert_health: Arc::default(), partner_health: Arc::default(), directory_health: Arc::default(), keyless: Arc::default(), directory: None };
     (r, finished_send, dir)
 }
 

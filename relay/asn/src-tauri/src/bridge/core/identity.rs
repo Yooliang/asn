@@ -8,11 +8,16 @@ use crate::partner::record::{Engine, Observation, Presence, ProcRef};
 use crate::partner::resolve::Resolve;
 use crate::partner::store::LoadNote;
 
+mod stall;
+
 /// 橋手上的夥伴目錄
 pub(super) struct Identity {
     directory: PartnerDirectory,
     token: DirectoryToken,
     gen: u64,
+    /// 存檔讀不成的累計與畫面旗標（見 `identity/stall.rs`）
+    stall: stall::Stall,
+    health: Arc<crate::bridge::roster_health::DirectoryHealth>,
     /// ASN 自己的視窗的代號（它不在名單裡，另外記）
     asn: Option<PartnerId>,
     /// 這次啟動以來夥伴同步成功過：在這之前「後台沒收下過」不算數（#2544）
@@ -29,7 +34,7 @@ impl Identity {
         let token = DirectoryToken(());
         let directory = PartnerDirectory::new(&token);
         let gen = directory.claim_generation(&token);
-        Identity { directory, token, gen, asn: None, synced: false, doubtful: false, fleeting: HashSet::new() }
+        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new() }
     }
 
     /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
@@ -57,6 +62,7 @@ impl Core {
                 LoadNote::Unreadable(e) => format!("{file} temporarily unreadable ({e}): will retry"),
             });
         }
+        self.note_directory_load(now);
     }
 
     /// 這一輪的名單交給目錄認人，代號填回每個視窗。目錄存檔還沒讀成時視窗沒有代號（下一輪再試）。
