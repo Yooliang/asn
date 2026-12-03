@@ -9,6 +9,8 @@ use crate::partner::resolve::Resolve;
 use crate::partner::store::LoadNote;
 
 mod stall;
+#[cfg(test)]
+mod probe;
 
 /// 橋手上的夥伴目錄
 pub(super) struct Identity {

@@ -235,6 +235,12 @@ impl Book {
     pub fn waiting_len(&self) -> usize {
         self.waiting.len()
     }
+
+    /// 測試用：這個代號各記在哪四處（健康記錄、留著重送的那一則的鍵、記著的點名的收件人、留著重送的點名的收件人）
+    #[cfg(test)]
+    pub fn holds(&self, id: &PartnerId) -> [bool; 4] {
+        [self.health.contains_key(id), self.stranded.contains_key(id), self.memos.values().any(|m| &m.to == id), self.stranded.values().any(|(_, m)| &m.to == id)]
+    }
 }
 
 impl Core {
