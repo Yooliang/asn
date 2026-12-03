@@ -13,7 +13,7 @@ import {
   launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
 } from '../lib/remote-launch-models.mjs'
 import { launchModelChoices, vendorRows } from '../lib/model-catalog.mjs'
-import { createModelLoader } from '../lib/local-models.mjs'
+import { createModelLoader, viewsSetter } from '../lib/local-models.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../lib/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../lib/mobile-launch.mjs'
 import { autoRunFor, vendorCards } from '../lib/auto-run.mjs'
@@ -81,11 +81,11 @@ export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
 // Codex 的型號代號走統一規則（後端 launch_model_plan 對 Codex 也只驗統一規則），不套切換模型的窄規則（narrow）
-const modelLoader = createModelLoader({ fetch: a => transport.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: (v, view) => { launchModelViews.value = { ...launchModelViews.value, [v]: view } } })
+const modelLoader = createModelLoader({ fetch: a => transport.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
   where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
-  onChange: (v, view) => { remoteModelViews.value = { ...remoteModelViews.value, [v]: view } },
+  onChange: viewsSetter(remoteModelViews),
 })
 const launchModelOnThisPc = computed(() => partnerDlg.node === info.node)
 const launchModelChoice = computed(() => (launchModelOnThisPc.value
