@@ -19,6 +19,7 @@ import { plainMessage } from './plain-errors.mjs'
 import { isAsnWindow } from './roster.mjs'
 import { isDisplayOnly } from './display-only.mjs'
 import { CALL_END_NOTE, splitCallEnd } from './call-end.mjs'
+import { createMicPermission } from './mic-permission.mjs'
 
 export const MOBILE_PHASE_TEXT = {
   starting: '準備中…',
@@ -67,7 +68,8 @@ export function createMobileCall({
   let sentCalls = 0, closing = false   // sentCalls：這次通話已寄出幾封語音信（對方的結束記號只認這之後的回信）；closing：對方要掛斷，念完就結束
   const outstanding = new Set()
   let seen = new Set()
-  let relistenTimer = null, guardTimer = null, replyTimer = null, speakDog = null, permWait = null
+  let relistenTimer = null, guardTimer = null, replyTimer = null, speakDog = null
+  const perm = createMicPermission({ native, setTimer, clearTimer, timeoutMs: PERM_TIMEOUT_MS })   // 等使用者回答麥克風權限（跟語音輸入共用）
 
   const speakingNow = () => outstanding.size > 0
   const refresh = makeRefresh(state, () => t0, () => (speakingNow() ? 'speaking' : sending ? 'sending' : awaiting > 0 ? 'waiting' : 'listening'))
@@ -143,7 +145,7 @@ export function createMobileCall({
     if (!e || typeof e !== 'object') return
     const my = gen
     switch (e.t) {
-      case 'perm': if (permWait) permWait(e.granted === true); return
+      case 'perm': perm.answer(e.granted === true); return
       case 'level': if (state.active && !state.muted && listening) state.level = Math.max(0, Math.min(1, Number(e.v) || 0)); return
       case 'partial': if (state.active && listening && e.text) state.heard = String(e.text); return
       case 'result':
@@ -199,12 +201,6 @@ export function createMobileCall({
     if (fresh && !speakingNow()) relistenSoon(RELISTEN_MS)   // 這則沒有可以念的字：直接回到聽你說
   }
 
-  const waitPermission = () => new Promise(resolve => {
-    const timer = setTimer(() => { permWait = null; resolve(false) }, PERM_TIMEOUT_MS)
-    permWait = ok => { clearTimer(timer); permWait = null; resolve(ok) }
-    try { native.requestMic() } catch { permWait?.(false) }
-  })
-
   async function start(entries = []) {
     if (state.active) return false
     const why = canStart()
@@ -222,7 +218,7 @@ export function createMobileCall({
     if (!native || !native.available()) return fail(NO_RECOGNIZER_TEXT)
     unsub = native.onEvent(onEvent)
     if (native.micState() !== 'granted') {
-      const ok = await waitPermission()
+      const ok = await perm.wait()
       if (my !== gen) return false
       if (!ok) return fail(MIC_DENIED_TEXT)
     }
@@ -242,7 +238,7 @@ export function createMobileCall({
     if (!keepNote) state.note = ''
     if (tick) clearTick(tick)
     for (const t of [relistenTimer, guardTimer, replyTimer, speakDog]) clearTimer(t)
-    if (permWait) permWait(false)
+    perm.answer(false)
     if (unsub) unsub()
     tick = unsub = relistenTimer = guardTimer = replyTimer = speakDog = null
     listening = sending = guard = closing = false; awaiting = 0; t0 = 0; outstanding.clear()
