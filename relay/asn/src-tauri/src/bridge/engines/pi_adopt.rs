@@ -214,7 +214,7 @@ pub fn resolve(f: &Facts, files: &[SessionFile], header: &dyn Fn(&Path) -> Optio
     }
 }
 
-/// 命令列切字（`Os::cmdline` 回的是整串）：雙引號包住的算同一項，其餘以空白分隔（與 procscan 的 Windows 版同規則，這裡不分平台）
+/// 命令列切字（`Os::cmdline` 回的是整串）：雙引號包住的算同一項，其餘以空白分隔（不分平台；procscan 的 Windows 版也用這一支）
 pub fn split_cmdline(s: &str) -> Vec<String> {
     let (mut out, mut cur, mut q, mut any) = (vec![], String::new(), false, false);
     for c in s.chars() {
