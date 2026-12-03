@@ -10,6 +10,7 @@
 //!
 //! 隱私：只讀對話檔的「第一行」（id、cwd，最多 8KB），絕不讀對話內容、不讀 auth。檔案只限 pi 的 sessions 資料夾底下。
 //! 純函式為主，檔案存取靠傳進來的清單與讀檔函式，測試用假資料。
+use super::grok_adopt::valid_session_id;
 use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -53,10 +54,6 @@ pub struct Header {
     pub cwd: String,
 }
 
-fn valid_id(s: &str) -> bool {
-    (8..=64).contains(&s.len()) && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
-}
-
 /// 列 sessions 底下（一層資料夾）所有 `.jsonl`；資料夾不存在＝空。最多列 20000 個，免得資料夾異常大時卡住
 pub fn list_session_files(dir: &Path) -> Vec<SessionFile> {
     let mut out = vec![];
@@ -70,7 +67,7 @@ pub fn list_session_files(dir: &Path) -> Vec<SessionFile> {
             let name = f.file_name().to_string_lossy().to_string();
             let Some(stem) = name.strip_suffix(".jsonl") else { continue };
             let Some((_, id)) = stem.rsplit_once('_') else { continue };
-            if !valid_id(id) {
+            if !valid_session_id(id) {
                 continue;
             }
             let Ok(meta) = f.metadata() else { continue };
@@ -97,7 +94,7 @@ pub fn read_header(path: &Path) -> Option<Header> {
     if v.get("type").and_then(Value::as_str) != Some("session") {
         return None;
     }
-    let id = v.get("id").and_then(Value::as_str).filter(|s| valid_id(s))?.to_string();
+    let id = v.get("id").and_then(Value::as_str).filter(|s| valid_session_id(s))?.to_string();
     let cwd = v.get("cwd").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 1024)?.to_string();
     Some(Header { id, cwd })
 }
