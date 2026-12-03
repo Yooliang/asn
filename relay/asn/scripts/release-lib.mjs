@@ -1,6 +1,8 @@
 // 發版腳本（release.mjs）用到的純邏輯，獨立出來好測：latest.json 內容、更新說明、安裝檔名與網址。
 // 不碰檔案系統、不碰金鑰。
 
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { addChangelogSection } from '../ui/lib/changelog.mjs'
 
 export const UPDATE_BASE = 'https://asnmessenger.web.app/update/'
@@ -8,6 +10,14 @@ export const PLATFORM = 'windows-x86_64'
 
 // 發版腳本中止：印原因、結束碼 1（release.mjs、release-android.mjs 共用；release-play.mjs 的開頭是「建置中止」，自己留一份）
 export const fail = m => { console.error(`發版中止：${m}`); process.exit(1) }
+
+// 開子行程的函式（release.mjs、release-android.mjs、release-play.mjs 共用；這裡只產生函式、不動作）：結束碼不是 0 就呼叫 fail。
+// root、env、fail 由各腳本傳（env 內容與 fail 訊息各腳本不同）；label(cmd, args) 決定失敗訊息裡寫哪個名字（預設是命令本身的檔名；
+// release.mjs 的命令都是 node，改寫腳本檔名）。回傳的函式第三個參數 extra 可蓋掉 spawnSync 的選項
+export const makeRun = ({ root, env, fail, label = cmd => path.basename(cmd) }) => (cmd, args, extra = {}) => {
+  const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, shell: false, ...extra })
+  if (r.status !== 0) fail(`${label(cmd, args)} 失敗（結束碼 ${r.status}）`)
+}
 
 // 更新說明：參數優先；沒有就取 CHANGELOG 的第一段（第一個「## 」標題底下到下一個標題前）；都沒有給預設句
 export const changelogFirstSection = text => {

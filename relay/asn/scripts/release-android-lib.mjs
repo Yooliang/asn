@@ -1,12 +1,25 @@
-// 安卓「自行安裝版」發版（release-android.mjs）用到的純邏輯：APK 檔名、網址、android.json、versionCode。不碰檔案系統、不碰金鑰。
+// 安卓發版（release-android.mjs 自行安裝版、release-play.mjs Play 版）用到的共用邏輯：APK 檔名、網址、android.json、versionCode、建置環境。不碰金鑰；除了 androidBuildEnv 讀 SDK 資料夾，不碰檔案系統。
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { UPDATE_BASE, changelogFirstSection } from './release-lib.mjs'
 
 export const ANDROID_JSON = 'android.json'
 
-// 開子行程的函式（release-android.mjs、release-play.mjs 共用；這裡只產生函式、不動作）：結束碼不是 0 就呼叫 fail。root、env、fail 由各腳本傳（env 內容與 fail 訊息兩邊不同）
-export const makeRun = ({ root, env, fail }) => (cmd, args) => { const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, shell: false }); if (r.status !== 0) fail(`${path.basename(cmd)} 失敗（結束碼 ${r.status}）`) }
+// 安卓建置的環境（release-android.mjs、release-play.mjs 共用）：找 Android SDK、確認有 JAVA_HOME、組出建置用的環境變數（含 NDK_HOME）；回傳 { sdk, env }。
+// 沒設 JAVA_HOME 就呼叫 fail 中止（fail 訊息兩邊不同，由各腳本傳）。
+// sideload＝自行安裝版：帶 ORG_GRADLE_PROJECT_asnDist=sideload（外殼才有安裝權限與安裝程式碼）；Play 版不帶，連繼承來的同名變數也拿掉。
+// ASN_SHIPPING_BUILD=1：build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗（#2163 PR-3b）
+export const androidBuildEnv = ({ fail, sideload = false }) => {
+  const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(process.env.LOCALAPPDATA || os.homedir(), 'Android', 'Sdk')
+  if (!process.env.JAVA_HOME) fail('沒有設 JAVA_HOME（Android Studio 的 jbr 資料夾）')
+  const ndkDir = path.join(sdk, 'ndk')
+  const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk, ASN_SHIPPING_BUILD: '1' }
+  if (sideload) env.ORG_GRADLE_PROJECT_asnDist = 'sideload'
+  else delete env.ORG_GRADLE_PROJECT_asnDist
+  if (!env.NDK_HOME && fs.existsSync(ndkDir)) env.NDK_HOME = path.join(ndkDir, fs.readdirSync(ndkDir).sort().at(-1))
+  return { sdk, env }
+}
 
 /** google-services.json 相對於 relay/asn 的位置（建置機才有，不進 repo） */
 export const GOOGLE_SERVICES_REL = 'src-tauri/gen/android/app/google-services.json'

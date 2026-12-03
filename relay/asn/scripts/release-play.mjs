@@ -12,7 +12,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
 import { playVersionCode, suffixFromArgs } from './play-version.mjs'
-import { GOOGLE_SERVICES_REL, makeRun, pushConfigWarning, requireUploadKey, uploadKeyProblem } from './release-android-lib.mjs'
+import { GOOGLE_SERVICES_REL, androidBuildEnv, pushConfigWarning, requireUploadKey, uploadKeyProblem } from './release-android-lib.mjs'
+import { makeRun } from './release-lib.mjs'
 import { root } from './root.mjs'
 
 const fail = m => { console.error(`建置中止：${m}`); process.exit(1) }
@@ -27,13 +28,7 @@ console.log(`這次的 versionCode：${versionCode}`)
 // 打包（含產生上傳金鑰）之前先過啟動冒煙測試；沒過就中止
 if (!smokeGate({ root, skip: splitSkipFlag(process.argv.slice(2)).skip }).ok) fail('啟動冒煙測試沒過（用 npm run smoke:ui 重現；確定要略過可加 --skip-smoke）')
 
-const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(process.env.LOCALAPPDATA || os.homedir(), 'Android', 'Sdk')
-if (!process.env.JAVA_HOME) fail('沒有設 JAVA_HOME（Android Studio 的 jbr 資料夾）')
-const ndkDir = path.join(sdk, 'ndk')
-// ASN_SHIPPING_BUILD=1：build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗（#2163 PR-3b）
-const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk, ASN_SHIPPING_BUILD: '1' }
-delete env.ORG_GRADLE_PROJECT_asnDist   // Play 版：外殼不帶安裝權限與安裝程式碼
-if (!env.NDK_HOME && fs.existsSync(ndkDir)) env.NDK_HOME = path.join(ndkDir, fs.readdirSync(ndkDir).sort().at(-1))
+const { env } = androidBuildEnv({ fail })   // Play 版：不帶 ORG_GRADLE_PROJECT_asnDist（外殼不帶安裝權限與安裝程式碼）
 const ext = process.platform === 'win32' ? '.exe' : ''
 const jdk = tool => path.join(process.env.JAVA_HOME, 'bin', `${tool}${ext}`)
 const run = makeRun({ root, env, fail })

@@ -9,9 +9,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
-import { buildLatestJson, fail, installerName, installerUrl, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
+import { buildLatestJson, fail, installerName, installerUrl, makeRun, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
 import { wezTermReady, wezTermReleaseGuard } from './fetch-wezterm.mjs'
 import { root } from './root.mjs'
 
@@ -42,10 +41,7 @@ if (!fs.existsSync(keyFile)) fail(`找不到更新簽章私鑰：${keyFile}`)
 const env = { ...process.env, TAURI_SIGNING_PRIVATE_KEY: keyFile, ASN_SHIPPING_BUILD: '1' }
 if (fs.existsSync(passFile)) env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = fs.readFileSync(passFile, 'utf8').replace(/[\r\n]+$/, '')
 
-const run = (cmd, args, extra = {}) => {
-  const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env, ...extra })
-  if (r.status !== 0) fail(`${path.basename(args[0] ?? cmd)} 失敗（結束碼 ${r.status}）`)
-}
+const run = makeRun({ root, env, fail, label: (cmd, args) => path.basename(args[0] ?? cmd) })   // 命令都是 node：失敗訊息寫腳本檔名
 const node = process.execPath
 
 // 發版與候選包都不准略過 WezTerm（在改版本號之前就擋）：略過會打包出沒有修補的舊 mux-server 或根本沒有 WezTerm

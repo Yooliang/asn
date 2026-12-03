@@ -9,8 +9,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
-import { ANDROID_JSON, GOOGLE_SERVICES_REL, androidApkName, androidNotes, buildAndroidJson, makeRun, parseAndroidArgs, pushConfigWarning } from './release-android-lib.mjs'
-import { fail } from './release-lib.mjs'
+import { ANDROID_JSON, GOOGLE_SERVICES_REL, androidApkName, androidBuildEnv, androidNotes, buildAndroidJson, parseAndroidArgs, pushConfigWarning } from './release-android-lib.mjs'
+import { fail, makeRun } from './release-lib.mjs'
 import { root } from './root.mjs'
 
 const siteUpdate = path.join(root, '..', '..', 'site', 'public', 'update')
@@ -24,12 +24,7 @@ if (conf.version !== version) fail(`package.json（${version}）與 tauri.conf.j
 const changelogFile = path.join(root, 'CHANGELOG.md')
 const notes = androidNotes({ arg: opts.notes, changelog: fs.existsSync(changelogFile) ? fs.readFileSync(changelogFile, 'utf8') : '', version })
 
-const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(process.env.LOCALAPPDATA || os.homedir(), 'Android', 'Sdk')
-if (!process.env.JAVA_HOME) fail('沒有設 JAVA_HOME（Android Studio 的 jbr 資料夾）')
-const ndkDir = path.join(sdk, 'ndk')
-// ASN_SHIPPING_BUILD=1：build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗（#2163 PR-3b）
-const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk, ORG_GRADLE_PROJECT_asnDist: 'sideload', ASN_SHIPPING_BUILD: '1' }
-if (!env.NDK_HOME && fs.existsSync(ndkDir)) env.NDK_HOME = path.join(ndkDir, fs.readdirSync(ndkDir).sort().at(-1))
+const { sdk, env } = androidBuildEnv({ fail, sideload: true })   // 自行安裝版：帶 ORG_GRADLE_PROJECT_asnDist=sideload
 const run = makeRun({ root, env, fail })
 const node = process.execPath
 

@@ -265,7 +265,7 @@ test('自動更新只在自行安裝版：Rust 旗標、Gradle 管道、安裝�
   assert.ok(!main.includes('SelfUpdate.kt'), '安裝程式不能放進共用的 main')
   // 發版腳本：自行安裝版帶 sideload 旗標與管道變數；只用 debug 金鑰，不產生金鑰
   const rel = read('scripts', 'release-android.mjs')
-  assert.match(rel, /ORG_GRADLE_PROJECT_asnDist: 'sideload'/); assert.match(rel, /'--features', 'sideload'/)
+  assert.match(rel, /androidBuildEnv\(\{ fail, sideload: true \}\)/); assert.match(read('scripts', 'release-android-lib.mjs'), /env\.ORG_GRADLE_PROJECT_asnDist = 'sideload'/); assert.match(rel, /'--features', 'sideload'/)
   assert.match(rel, /debug\.keystore/); assert.doesNotMatch(rel, /keytool|genkey|-genkeypair/, '不產生金鑰')
 })
 
