@@ -13,6 +13,7 @@ import { FRAMES, FRAME_LABEL } from '../lib/prefs.mjs'
 import { DIMS, groupOptions } from '../lib/dims.mjs'
 import { lookShows } from '../lib/settings-cats.mjs'
 import { settingNeeds } from '../lib/setting-needs.mjs'
+import { useStack } from './layout.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -54,7 +55,7 @@ export const AsnSkinPicker = {
   emits: ['pick'],
   setup(props, { emit }) {
     const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
+    const stack = useStack(props)
     const cur = computed(() => props.skin || 'aero')
     // 手機版面的單選維持原本 v-model 的寫法（只改元素的勾選狀態、不寫 checked 屬性，畫面零差異）；選了送 pick，由殼寫 prefs.skin
     const model = computed({ get: () => cur.value, set: k => emit('pick', k) })

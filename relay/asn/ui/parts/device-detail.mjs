@@ -14,6 +14,7 @@ import { TEXT as KNOWN } from '../lib/known-peers.mjs'
 import { ACTION_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device-order.mjs'
 import { NAME_MAX, deviceNameError } from '../lib/device-known.mjs'
 import { REPLACE_TEXT } from '../lib/device-replace.mjs'
+import { useStack } from './layout.mjs'
 
 export const DEVICE_DETAIL_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -47,7 +48,7 @@ export const AsnDeviceDetail = {
   emits: ['back', 'act', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
   setup(props, { emit }) {
     const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
+    const stack = useStack(props)
     const act = (op, value) => emit('act', op, value)
     const renameText = computed({ get: () => props.nameModel, set: v => emit('update:nameModel', v) })
     const mmOpen = computed({ get: () => props.mmOpenModel, set: v => emit('update:mmOpenModel', v) })
@@ -221,9 +222,7 @@ export const AsnDeviceReplace = {
   },
   emits: ['pick', 'keep', 'replace'],
   setup(props) {
-    const { computed } = globalThis.Vue
-    const stack = computed(() => props.layout === 'stack')
-    return { stack, REPLACE_TEXT }
+    return { stack: useStack(props), REPLACE_TEXT }
   },
   template: `<template v-if="!stack">
       <section class="dv-replace" v-for="c in cards" :key="c.id" :data-replace="c.id" role="region" :aria-label="c.title">
