@@ -12,6 +12,8 @@
 --  3. 帶 partner_id 的列帶對話編號時，那段對話只留在這一位身上（這台其他夥伴還沒結束的紀錄標成結束，不刪列）。
 --  4. 同一批裡同名、同一段對話、同一個 partner_id 出現兩次的列整組略過。
 --  5. 名字照舊只是顯示與寄信位址：這一位要拿的名字掛在別位身上時，對方讓出並記成舊名（不刪列）。
+--  6. 兩台不同節點同時用同一個還沒人用過的編號建夥伴：整批的編號先按固定順序加鎖（交易結束才放），後到的等先到的提交後
+--     看到那位夥伴、列在 refused，不會撞主鍵回 500。
 -- seq、new_partner、new_key 不再讀。relay.partners 的 new_key 欄與索引保留不動（不刪欄位），本函式不讀不寫。
 -- 指定接班：併掉的那個編號記在接班紀錄的 replaced_id，原本指向它的紀錄改指接班後那一位；其餘不變。
 -- 套用時不轉換、不刪任何既有資料列。security definer、search_path 照原函式，權限沿用（create or replace）。
@@ -47,6 +49,7 @@ declare
   v_new boolean;
   v_replaced text;
   v_legacy boolean;
+  v_lock integer;
 begin
   if not exists (select 1 from relay.nodes where id = p_node and status = 'active') then
     return jsonb_build_object('error', 'not_found');
@@ -77,6 +80,14 @@ begin
   -- 同一個節點的同步一次一個（避免兩次回報互相搶著建夥伴）
   perform pg_advisory_xact_lock(hashtext('partner_sync:' || p_node));
   select tenant_id into v_tenant from relay.nodes where id = p_node;
+  -- 兩台不同節點同時拿同一個還沒人用過的編號建夥伴時，後到的等先到的提交，再往下看到那位夥伴（走 refused），不撞主鍵。
+  -- 整批的編號先按固定順序全部鎖好、再處理任何一列（兩批各帶幾個同樣的編號也不會互等）
+  for v_lock in
+    select distinct hashtext('partner_id:' || (a->>'partner_id')) from jsonb_array_elements(p_windows) a
+      where (a->>'partner_id') ~ '^p_[0-9a-f]{20}$' order by 1
+  loop
+    perform pg_advisory_xact_lock(v_lock);
+  end loop;
 
   -- 被丟掉那幾位（帶合規對話編號的）讓出現名（記成舊名），同名的新視窗才拿得到名字、寄給那個名字的信不會到舊的那位。
   -- 這一輪收下的條目裡也有的對話編號不讓出；沒有夥伴正在用的對話編號什麼都不做。重複上傳時現名已經是空的，不會再記
