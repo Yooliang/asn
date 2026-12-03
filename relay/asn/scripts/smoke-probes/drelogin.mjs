@@ -6,6 +6,7 @@
 //   healthy 別台登入正常：沒有這顆鈕
 // 全部用真的點擊（__smokeInput）。探測原始碼是字串，裡面不寫反斜線
 import { AT_JS, CALLS_JS, OK_END_JS, SLEEP_JS, TAP_120_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { settingMe } from '../smoke-me.mjs'
 
 export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   const KIND = ${JSON.stringify(kind)};
@@ -70,7 +71,7 @@ const MEMBERS = [
   { id: 'P', agents: [{ name: 'asn真', status: 'idle', cwd_label: 'asn' }] },
   { id: 'Q', agents: [{ name: '雯', status: 'idle', cwd_label: 'asn' }] },
 ]
-const ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'accounts' }, windows: [], panelWindows: [] } }   // 設定的「帳號」頁（#1860：設備詳情沒有帳號了）
+const ME = settingMe('accounts')   // 設定的「帳號」頁（#1860：設備詳情沒有帳號了）
 
 const CASES = [
   { name: 'list-drelogin-remote', kind: 'remote', shot: 'list-drelogin-remote.png' },

@@ -5,6 +5,7 @@ import { findProbe, loadProbes } from './smoke-registry.mjs'
 import { LEGACY_SENDERS } from './smoke-probes/mnoticeLegacy.mjs'
 import { TASKMGR_RESUMING_SID } from './smoke-probes/taskmgr.mjs'
 import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
+import { deskMe, settingMe } from './smoke-me.mjs'
 // ---- 假狀態：沿用真機會回的欄位 ----
 const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, can_skip_login: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
 
@@ -83,7 +84,7 @@ export const FPMARK_MEMBERS = {
   desk: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'M1', name: '擁有者的手機', agents: [{ name: 'm1', status: 'idle', cwd_label: 'm' }] }, { id: 'M2', name: '舊手機', agents: [{ name: 'm2', status: 'idle', cwd_label: 'm' }] }],
   phone: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
 }
-export const PARTNER_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: 'P/demo' }], active: { id: 'P/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }
+export const PARTNER_ME = deskMe({ tabs: ['P/demo'] })
 
 // 在頁面內執行（await）：依序點開對話框，再檢查遮罩蓋滿視窗、指定區塊的左上角點下去會落在遮罩上
 export const maskProbeSource = ({ steps, mask, cover }) => `(async () => {
@@ -166,7 +167,7 @@ export const MCHAT_PROBES = {
 // 群組分頁（#539 之二）：按鈕列有「群組」，選單是三項（#539 收尾拿掉「輸入邀請碼加入」）；「管理」不再有這些（沒有管理也可以）
 export const GROUP_ITEMS = ['邀請別人加入', '加我的另一個 AI', '成員與設定']
 export const GROUP_ROOM = { id: 'g1', name: '測試群', members: [{ member: 'P~測試機', name: '測試機' }], mine: [{ member: 'P~測試機', unread: 0 }], last_seq: 0, created_at: '2026-10-29T00:00:00Z' }
-export const GROUP_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: 'room:g1' }], active: { id: 'room:g1' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }
+export const GROUP_ME = deskMe({ tabs: ['room:g1'] })
 // 群組頂端「N 人離線」（#1460）：現代外觀才有。want＝{ count, names }：按鈕出現、人數、點開列名單、Esc 關閉、點外面關閉；want.none＝不該出現（全員在線，或復古外觀被藏起來）
 export const GROUP_OFFLINE_ROOM = { ...GROUP_ROOM, members: [
   { key: '~u:me', name: '我', member_kind: 'human', kind: 'owner', mine: true },
@@ -222,7 +223,7 @@ export const MLAYOUT_PROBES = {
 // 帳號卡片的設備按鈕（擁有者 11-09）：用過這個帳號的每台一顆；使用中＝黃色、選中（aria-pressed）、有勾與「使用中」（不能只靠顏色）、
 // 不停用但按了不做事（不發出任何切換指令）；「用在：」一行與「切換到…」按鈕都拿掉；按鈕不超出卡片；手機不能切換自己
 // 工作管理員（0.2.21）：設定 → 設備 → 這台電腦 → 工作管理員。兩個同名的 asn真（重複）、一般視窗、pi、內建工作者、自己開的前景程式、終端服務、ASN 本體
-export const TASKMGR_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
+export const TASKMGR_ME = settingMe('devices')
 export const TASKMGR_MEMBERS = [{ id: 'P', agents: [
   { name: 'asn真', status: 'idle', cwd_label: 'asn' }, { name: '西川', status: 'busy', cwd_label: 'asn' },
   { name: '小東', status: 'idle', engine: 'pi', cwd_label: 'pi' }, { name: '小雙', status: 'idle', engine: 'gemini', cwd_label: 'agy' },

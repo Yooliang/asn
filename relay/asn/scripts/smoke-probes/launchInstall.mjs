@@ -8,8 +8,9 @@
 //   running 後端一直不回：原位寫「正在安裝／更新」、沒有鈕
 import { LAUNCH_SET_STATUS, LAUNCH_SET_TOOLS } from './launchSet.mjs'
 import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { settingMe } from '../smoke-me.mjs'
 
-const ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'launch' }, windows: [], panelWindows: [] } }
+const ME = settingMe('launch')
 const patch = (list, id, o) => list.map(t => (t.id === id ? { ...t, ...o } : t))
 const tools = mode => ({ ...LAUNCH_SET_TOOLS, tools: patch(LAUNCH_SET_TOOLS.tools, 'claude', mode === 'install' ? { binary_found: false, version: '' } : {}) })
 const status = mode => ({ ...LAUNCH_SET_STATUS, tools: patch(LAUNCH_SET_STATUS.tools, 'claude', mode === 'install' ? { installed: false, version: '', version_state: 'unknown' } : { version_state: 'behind', latest: '2.1.0' }) })

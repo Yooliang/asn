@@ -5,6 +5,7 @@
 // 帳號只在設定的「帳號」頁；帳號頁卡片與重新登入由 reloginrow、relogin、drelogin 探針各自檢查。
 // 全部用真的點擊（__smokeInput）。探測原始碼是字串，裡面不寫反斜線
 import { AT_JS, CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { settingMe } from '../smoke-me.mjs'
 
 export const dalineProbeSource = ({ daline }) => `(async () => {
   try {
@@ -50,7 +51,7 @@ export const dalineProbeSource = ({ daline }) => `(async () => {
   return { ok: true, why: '電腦：詳情沒有帳號分頁，「允許別台設備替這台切換帳號」在連線安全' };
   ${CATCH_END_JS}`
 
-const ME_DEVICES = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
+const ME_DEVICES = settingMe('devices')
 
 export default {
   key: 'daline',

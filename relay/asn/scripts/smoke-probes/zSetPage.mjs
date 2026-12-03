@@ -12,6 +12,7 @@
 import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../../ui/lib/mobile-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings-cats.mjs'
 import { SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { settingMe } from '../smoke-me.mjs'
 
 export const SET_SKINS = ['aero', 'modern', 'line']
 // 狀態矩陣：每一類做哪幾個狀態。做不出來的組合寫在 SET_STATE_GAPS（附原因），覆蓋清單測試要求兩者加起來涵蓋全部組合
@@ -88,7 +89,7 @@ const failing = cmds => ({ __fail: Object.fromEntries(cmds.map(c => [c, FAIL_TEX
 // error＝讓那幾個指令回錯誤（表裡的 __fail：呼叫被拒絕、帶一句錯誤文字，畫面走「後台沒回應」那條路）；busy＝讓指令永遠不回（表裡的 __hang）
 export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
   const me = mode === 'desk'
-    ? { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: cat }, windows: [], panelWindows: [] } }
+    ? settingMe(cat)
     : { navTab: 'me' }
   const patch = { store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(me) } } }
   if (cat === 'devices' || cat === 'accounts') {

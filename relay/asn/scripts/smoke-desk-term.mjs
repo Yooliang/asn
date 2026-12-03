@@ -7,6 +7,7 @@ import { PASTE_TEXT } from '../ui/lib/term-view.mjs'
 import { SEND_LABEL, SEND_LABEL_TERM } from '../ui/lib/compose.mjs'
 import { TERM_BTN_MSG, TERM_BTN_TERM } from '../ui/lib/term-entry.mjs'
 import { AT_JS, COMPOSE_SUBMIT_JS, CTABS_JS, OK_END_JS, SLEEP_JS, TERM_ENTRY_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
+import { deskMe } from './smoke-me.mjs'
 
 const TA_JS = `const ta = document.querySelector('.chatpane .compose-row textarea');`
 const AGAIN_JS = `const again = vis('.chatpane .typing button').find(b => b.textContent.trim() === '重新看');`
@@ -27,7 +28,7 @@ export const DTERM_PROBES = {
 }
 export const DTERM_NODE = 'Q'
 export const DTERM_MEMBERS = [{ id: DTERM_NODE, name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
-export const DTERM_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: DTERM_NODE + '/demo' }], active: { id: DTERM_NODE + '/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }
+export const DTERM_ME = deskMe({ tabs: [DTERM_NODE + '/demo'] })
 
 export const dtermProbeSource = ({ kind }) => `(async () => {
   ${SLEEP_JS}
@@ -233,7 +234,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
 
 // ---- 切分頁再切回來（電腦版）：終端要還在、有內容、不重新請求同意；離開超過寬限要在到期當下結束；打字要馬上結束 ----
 export const DTERM_MEMBERS2 = [{ id: DTERM_NODE, name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: 'demo2', status: 'idle', cwd_label: 'demo2' }] }]
-export const DTERM_ME2 = { winMode: 'merged', session: { v: 1, tabs: [{ id: DTERM_NODE + '/demo' }, { id: DTERM_NODE + '/demo2' }], active: { id: DTERM_NODE + '/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }
+export const DTERM_ME2 = deskMe({ tabs: [DTERM_NODE + '/demo', DTERM_NODE + '/demo2'] })
 // switchback：開終端 → 切到第二個分頁 → 切回；expired：離開超過寬限；typeaway：打字中離開
 export const DTERM_TAB_PROBES = {
   switchback: { dtermTab: { kind: 'switchback' } },
@@ -311,7 +312,7 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
 export const LTERM_NODE = 'P'   // 假 Tauri 的 startup_info 裡這台的節點代號：夥伴在這台，才走本機看終端
 export const LTERM_PARTNERS = { demo: 'p_000000000000000000d1', demo2: 'p_000000000000000000d2' }   // 本機看終端照夥伴代號認人
 export const LTERM_MEMBERS = [{ id: LTERM_NODE, name: '測試機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', partner_id: LTERM_PARTNERS.demo }, { name: 'demo2', status: 'idle', cwd_label: 'demo2', partner_id: LTERM_PARTNERS.demo2 }] }]
-export const LTERM_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: LTERM_NODE + '/demo' }, { id: LTERM_NODE + '/demo2' }], active: { id: LTERM_NODE + '/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }
+export const LTERM_ME = deskMe({ tabs: [LTERM_NODE + '/demo', LTERM_NODE + '/demo2'] })
 export const LTERM_PROBES = { pause: { ltermPause: true } }
 
 export const ltermPauseProbeSource = () => `(async () => {

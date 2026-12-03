@@ -5,6 +5,7 @@
 //   d-devices：電腦 設定 → 設備：本機（名單裡沒有夥伴）也寫真名，不寫「這台電腦」，沒有「未命名設備」
 // 截圖用：環境變數 ASN_DEVNAME_NOCHECK=1 時只把畫面走到位、不判斷（舊程式上用它拍「改前」）
 import { SLEEP_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
+import { settingMe } from '../smoke-me.mjs'
 
 const NAME_M = '測試手機', NAME_D = '測試電腦', NAME_NEW = '新設備名'
 
@@ -13,7 +14,7 @@ const membersFor = mobile => [
   memberOf('P', mobile ? NAME_M : NAME_D, [], mobile ? NAME_M : NAME_D),
   memberOf('Q', '辦公室', [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: 'demo' }], 'Q-ASN'),
 ]
-const DESK_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
+const DESK_ME = settingMe('devices')
 
 export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
   ${SLEEP_JS}

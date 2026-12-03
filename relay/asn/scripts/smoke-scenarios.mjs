@@ -12,6 +12,7 @@ import {
   MPANE_PROBES, MRELEASE_PROBE, MTABS_PROBE, MTERMVIEW_PROBES, MUNREAD_PROBE, PROBES, QUOTA_PROBES, RESET_PROBES, resetRoster, SKIN_KEYS_PROBE,
   SKIN_PROBE, SMOKE_NOW, TASKMGR_PROBES
 } from './smoke-fixtures.mjs'
+import { settingMe } from './smoke-me.mjs'
 // ---- 入口頁清單：每個情境載一頁，指定假狀態、等待的畫面特徵 ----
 // ready：頁面掛上後必須存在的選擇器；頁面不能被導走（導走＝流程錯）
 const BASE_SCENARIOS = [
@@ -314,8 +315,8 @@ export const EXCLUDED_PAGES = {
 
 // 這個情境的完整假回應表（引導情境不預設「已引導」，讓引導畫面出現）
 // 帳號列表（#374）情境：整合模式、上次開著「設定：帳號」，開機就會讀 acct_roster
-export const ABOUT_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'about' }, windows: [], panelWindows: [] } }
-export const ROSTER_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'accounts' }, windows: [], panelWindows: [] } }
+export const ABOUT_ME = settingMe('about')
+export const ROSTER_ME = settingMe('accounts')
 export const ROSTER_SAMPLE = {
   now: '2026-10-29T00:00:00Z',
   accounts: [

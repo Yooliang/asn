@@ -3,9 +3,10 @@
 // 清單頭像 48px、搜尋框、懸浮新增鈕；設定頁外觀三選一用「真的點擊」（window.__smokeInput，由 smoke-ui.mjs 用偵錯協定送滑鼠）切換，
 // 來回切換後頭像模式、文字底色的選單值不變（不寫回存檔）。
 import { AT_JS, SLEEP_JS, pollJs, realRetJs } from './smoke-probe-js.mjs'
+import { settingMe } from './smoke-me.mjs'
 export const LINE_BG = 'rgb(169, 189, 226)'
 // 電腦「設定 → 外觀」：整合模式開著設定分頁；存檔裡的頭像模式與文字底色故意設成「不是 LINE 固定的值」（left／none），才看得出沒被洗掉
-export const LINE_LOOK_ME = { winMode: 'merged', dpMode: 'left', bubble: 'none', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'look' }, windows: [], panelWindows: [] } }
+export const LINE_LOOK_ME = settingMe('look', { dpMode: 'left', bubble: 'none' })
 // 群組對話樣本（relay_room_read 的格式）：對方一則、自己一則、系統提示一則
 export const LINE_GROUP_MSGS = [
   { seq: 1, from: 'P~測試機', at: '2026-11-13T01:00:00Z', body: '大家早，今天的測試已經跑完了。', relation: 'other', from_kind: 'ai' },

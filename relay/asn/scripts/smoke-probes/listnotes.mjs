@@ -5,10 +5,11 @@
 // 電腦換名失敗的提示直接用既有情境 devname-d-note（改前是左上角紅字、改後是結果提示）。
 // 判定改前改後：讀 list.html 原文有沒有 env-notice。改前只確認畫面有出現黃條（讓截圖有東西可比），改後才檢查新行為。
 import { CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
+import { settingMe } from '../smoke-me.mjs'
 
 const NOTICE = '使用者環境變數裡有 ASN 不傳給夥伴的變數（ASN_RELAY_KEY）。Claude 夥伴不會收到；建議移到別處'
 
-const SETTINGS_ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'window' }, windows: [], panelWindows: [] } }
+const SETTINGS_ME = settingMe('window')
 
 export const listnotesProbeSource = ({ listnotes }) => `(async () => {
   try {

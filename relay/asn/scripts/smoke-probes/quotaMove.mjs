@@ -4,6 +4,7 @@
 //   where＝account：開「帳號」頁 → 找不到「這台讀額度」卡、沒有任何讀額度的開關；Grok 區段寫引導句
 // 不放截圖（不進 ui-shots-diff）。
 import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { settingMe } from '../smoke-me.mjs'
 
 export const quotaMoveProbeSource = ({ where }) => `(async () => {
   try {
@@ -53,7 +54,7 @@ export const quotaMoveProbeSource = ({ where }) => `(async () => {
 
 const base = { signedIn: true }
 const READERS = { grok: false, agy: false, minimax: [], minimax_supported: true, status: {} }
-const ME_DEVICES = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'devices' }, windows: [], panelWindows: [] } }
+const ME_DEVICES = settingMe('devices')
 
 export default {
   key: 'quotaMove',

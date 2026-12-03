@@ -11,6 +11,7 @@
 //    status=fail 情境（後端查不到）全部寫「暫時查不到」、不出現「過期」；按「重新檢查」會用略過快取（force:true）再查一次
 // 5. 四區標題與順序（已安裝的工具／外掛與互通／安全限制／進階）、CLI 清單每列名稱與版本分欄（量得到不重疊）
 import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { settingMe } from '../smoke-me.mjs'
 
 export const LAUNCH_SET_TOOLS = {
   checked_at: '0',
@@ -52,7 +53,7 @@ const SUGGEST2 = 'D:\\tmp'
 const CWD_A = 'D:\\work'
 const CWD_B = 'D:\\Yooliang\\asn'
 const CWD_NEW = 'D:\\new'
-const ME = { winMode: 'merged', session: { v: 1, tabs: [{ id: '@setting' }], active: { id: '@setting' }, panel: { guide: '', setting: 'launch' }, windows: [], panelWindows: [] } }
+const ME = settingMe('launch')
 
 export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 'ok' } = {}) => `(async () => {
   try {

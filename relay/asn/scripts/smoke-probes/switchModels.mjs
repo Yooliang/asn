@@ -4,6 +4,7 @@
 // Claude：功能列「切換模型」的選單只有別名（Fable／Opus／Sonnet），目前用的完整名稱 claude-opus-5-5 要認得是 Opus（打勾）。
 import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 import { GEM_GONE, GEM_OK, agyModels } from '../smoke-agy.mjs'
+import { deskMe } from '../smoke-me.mjs'
 
 const O_JS = `const o = [...select().options].map(x => x.textContent.trim());`
 
@@ -104,7 +105,7 @@ export default {
       const rg = k === 'agy-remote-unavailable' ? GEM_GONE : GEM_OK
       return {
         relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }] },
-        store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify({ winMode: 'merged', session: { v: 1, tabs: [{ id: 'Q/demo' }], active: { id: 'Q/demo' }, panel: { guide: '', setting: '' }, windows: [], panelWindows: [] } }) } },
+        store_load: { ...t.store_load, values: { ...t.store_load.values, me: JSON.stringify(deskMe({ tabs: ['Q/demo'] })) } },
         relay_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [{ id: 'gemini', engine: 'acp', mode: 'background' }], cwd_allow: ['D:/work'], launch_model: true, models: [rg] } }] },
         agent_models: { models: [] },
       }
