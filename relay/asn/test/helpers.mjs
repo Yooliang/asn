@@ -1,6 +1,6 @@
 // 測試共用：打本機假 relay 的最小呼叫端，組成 AsnCore 的 transport。
 import { FAKE_KEY } from './fake-relay.mjs'
-import { nudgeBody } from '../ui/lib/text.mjs'
+import { nudgeBody } from '../ui/lib/chat/text.mjs'
 
 /** 照後台協定呼叫一次：?action=…、x-relay-key；非 2xx 丟帶 status 的錯誤（不重試、不帶 client_id，那些是 Rust 端的行為） */
 export function relayApi(url, key = FAKE_KEY) {

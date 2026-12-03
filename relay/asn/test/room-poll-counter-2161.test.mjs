@@ -1,9 +1,9 @@
 // #2161 F3 第一步：群組輪詢的本機計數。只記數、不改行為；未讀紅點的行為要被鎖住（asn真 的要求）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRoomPollCounter } from '../ui/lib/room-poll-counter.mjs'
-import { createRoomHub } from '../ui/lib/room-hub.mjs'
-import { createGroupApi } from '../ui/lib/groups.mjs'
+import { createRoomPollCounter } from '../ui/lib/rooms/room-poll-counter.mjs'
+import { createRoomHub } from '../ui/lib/rooms/room-hub.mjs'
+import { createGroupApi } from '../ui/lib/rooms/groups.mjs'
 
 // ---------- 計數器本身 ----------
 function counterOf(over = {}) {

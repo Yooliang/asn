@@ -1,6 +1,6 @@
 // 冒煙測試的假資料（自 smoke-lib.mjs 搬出，#2479 清債，只搬不改）：假回應表、各探測的參數、假名冊、通知與終端畫面樣本。
 // 這支不 import smoke-lib.mjs：smoke-lib 會用 export * 把這裡轉出去，互相 import 載入時會卡住。
-import { resetWhen } from '../ui/lib/account-quota.mjs'
+import { resetWhen } from '../ui/lib/account/account-quota.mjs'
 import { findProbe, loadProbes } from './smoke-registry.mjs'
 import { LEGACY_SENDERS } from './smoke-probes/mnoticeLegacy.mjs'
 import { TASKMGR_RESUMING_SID } from './smoke-probes/taskmgr.mjs'

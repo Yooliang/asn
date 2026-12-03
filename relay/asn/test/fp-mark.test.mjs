@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from './skin-css.mjs'
-import { FP_KINDS, FP_MARK_TEXT, deskFpMark, phoneFpMark } from '../ui/lib/fp-mark.mjs'
-import { hasIcon, iconShapes } from '../ui/lib/line-icons.mjs'
+import { FP_KINDS, FP_MARK_TEXT, deskFpMark, phoneFpMark } from '../ui/lib/device/fp-mark.mjs'
+import { hasIcon, iconShapes } from '../ui/lib/chat/line-icons.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
@@ -40,7 +40,7 @@ test('有顏色的彼此不同、灰色的一定帶記號：綠色只給確認�
   for (const k of GRAY) assert.ok(!COLORED.map(color).includes(color(k)), `${k} 是灰色，不跟有顏色的混`)
   assert.doesNotMatch(rule(css, '.fpm.unknown') + rule(css, '.fpm.unconfirmed'), /opacity/, '不做成反灰（看起來像沒作用）')
   // 形狀：記號跟著狀態走（不只靠顏色）
-  const src = read('ui/lib/fp-mark.mjs')
+  const src = read('ui/lib/device/fp-mark.mjs')
   const badge = src.slice(src.indexOf('const BADGE'), src.indexOf('const LONG_MS'))
   assert.match(badge, /confirmed: \[\['path', \{ d: 'M3\.2 6\.2l1\.9 1\.9 3\.7-4' \}\]\]/, '確認過：勾')
   for (const k of ['unconfirmed', 'unknown']) assert.match(badge, new RegExp(`${k}: \\[\\['path', \\{ d: 'M6 2\\.8v3\\.6' \\}\\]`), `${k}：「!」`)
@@ -55,16 +55,16 @@ test('指紋圖形放在線條圖示裡（同一份給現代外觀與復古 Aero
   assert.doesNotMatch(rule(css, '.fpm'), /display:none/, 'Aero 也要看得到（不像 .lic 只給現代外觀）')
   assert.match(rule(css, '.fpm-tip'), /right:calc\(100% \+ 6px\);top:50%/, '說明放在圖示左邊')
   assert.match(skinCss('modern'), /:root\[data-skin="modern"\] \.fpm\{background:none;border:0/, '現代：線條版、不加底圈')
-  const src = read('ui/lib/fp-mark.mjs')
+  const src = read('ui/lib/device/fp-mark.mjs')
   for (const k of ["role: 'img'", "'aria-label': props.label", 'title: props.label', 'onPointerdown', "class: 'fpm-tip'"]) assert.ok(src.includes(k), `少了 ${k}`)
 })
 
 test('接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件；沒有舊膠囊與狀態行的死碼', () => {
   // 設備列搬進 AsnDeviceRow（#1763 C7a）：殼只替手機（不含本機）算 deskFpMark，元件畫 <fp-mark>
   assert.match(read('ui/parts/device-list.mjs'), /<fp-mark v-if="fp" :kind="fp\.kind" :label="fp\.label">/)
-  assert.match(read('ui/m.js'), /app\.component\('fp-mark', FpMark\)/)
-  assert.doesNotMatch(read('ui/m.html'), /:on="|tagConfirmed|tagUnconfirmed/)
-  assert.doesNotMatch(styleCss() + read('ui/mobile.css'), /\.dv-line\{|\.m-dv-line\{|\.dv-tag\.fp\{/)
+  assert.match(read('ui/pages/m/m.js'), /app\.component\('fp-mark', FpMark\)/)
+  assert.doesNotMatch(read('ui/pages/m/m.html'), /:on="|tagConfirmed|tagUnconfirmed/)
+  assert.doesNotMatch(styleCss() + read('ui/themes/base/mobile.css'), /\.dv-line\{|\.m-dv-line\{|\.dv-tag\.fp\{/)
 })
 
 // #2158 改：#1499 的「沒回報」標籤拿掉（在線又沒回報會讓人誤會）；列上只剩連續讀不到時的「讀不到帳號資料」警告標籤（沿用 warn 樣式）
@@ -75,6 +75,6 @@ test('列上不再有「沒回報」標籤與提示；只有連續讀不到時�
     assert.ok(src.includes(`<span class="${cls}" v-if="d.reportTag">{{ d.reportTag }}</span>`), f)
     assert.doesNotMatch(src, /noReportTag|noReportTip|d\.noReport\b/, f)
   }
-  assert.doesNotMatch(read('ui/lib/device-order.mjs'), /沒回報|還沒收到這台的回報/)
+  assert.doesNotMatch(read('ui/lib/device/device-order.mjs'), /沒回報|還沒收到這台的回報/)
   assert.match(styleCss(), /\.dv-tag\.warn\{background:#fff3d6/)
 })

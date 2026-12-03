@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { encodeWav, resample, takeToWavBase64, toBase64 } from '../ui/lib/wav.mjs'
+import { encodeWav, resample, takeToWavBase64, toBase64 } from '../ui/lib/voice/wav.mjs'
 
 test('WAV 檔頭：RIFF／PCM／單聲道／16 kHz／16 位元，長度欄位對得上（Rust 端 check_wav 的規格）', () => {
   const w = encodeWav(Float32Array.from([0, 0.5, -0.5, 1, -1, 2, -2]))

@@ -1,7 +1,7 @@
 // 名單的 detail（Claude Code 外掛狀態說明）：接在資料夾後面當個人訊息；舊後台沒有 detail 時和以前一樣。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildFriends, psmOf, statusOf } from '../ui/lib/roster.mjs'
+import { buildFriends, psmOf, statusOf } from '../ui/lib/roster/roster.mjs'
 
 test('psmOf：資料夾加說明用「・」連接，只有其一就單獨顯示，沒有就空', () => {
   assert.equal(psmOf({ cwd_label: 'proj', detail: '背景工作 2 件' }), 'proj・背景工作 2 件')

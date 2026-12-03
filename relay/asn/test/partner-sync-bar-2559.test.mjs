@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PartnerSyncBar, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../ui/lib/partner-sync-bar.mjs'
+import { PartnerSyncBar, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../ui/lib/partner/partner-sync-bar.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -72,19 +72,19 @@ test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附「重試」；文�
 })
 
 test('接線：電腦版 list.html 掛橫幅、在既有橫幅帶裡；手機 m.html／m.js 沒有', () => {
-  const html = read('ui/list.html')
+  const html = read('ui/pages/list/list.html')
   assert.ok(html.indexOf('<sys-alert-bar') < html.indexOf('<partner-sync-bar') && html.indexOf('<partner-sync-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
-  const m = read('ui/m.html') + read('ui/m.js')
+  const m = read('ui/pages/m/m.html') + read('ui/pages/m/m.js')
   assert.doesNotMatch(m, /partner-sync|partnerSync|retryPartnerSync|bridge_retry_partner_sync|partner_sync_fail/)
 })
 
 test('接線：list.js 的計時器與重試走 bridgeApi；既有那幾行原樣保留（守門逐字釘住）', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /setInterval\(\(\) => void partnerSyncWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /retry: \(\) => bridgeApi\.retryPartnerSync\(\)/)
   assert.match(js, /app\.component\('partner-sync-bar', PartnerSyncBar\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /retryPartnerSync: \(\) => invoke\('bridge_retry_partner_sync'\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /retryPartnerSync: \(\) => invoke\('bridge_retry_partner_sync'\)/)
 })
 
 test('接線：Rust 端有指令、已註冊（既有那段連續字串沒被切斷）、Status 帶兩個欄位、橋有設旗標；門檻 30 分鐘', () => {

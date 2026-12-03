@@ -42,7 +42,7 @@ const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中�
 pub(crate) const RESULT_MAX_BYTES: usize = 4096;
 pub(crate) const CONSENT_OFF: &str = super::launcher::TERM_NO_CONSENT; // 與 asn終端的閘門共用同一句
 pub(crate) const HANDOFF_SUBDIR: &str = "交接";
-/// 換班接手等前任寫完交接的上限（#1908）。畫面端的放棄上限（ui/lib/partner-ops.mjs 的 HANDOVER_GIVE_UP_MS）必須比它長
+/// 換班接手等前任寫完交接的上限（#1908）。畫面端的放棄上限（ui/lib/partner/partner-ops.mjs 的 HANDOVER_GIVE_UP_MS）必須比它長
 pub(crate) const HANDOFF_WAIT_MS: u64 = 3 * 60 * 60 * 1000;
 /// ACP 工作者（收發室自己跑的背景工作者）只支援詳情、重開、換班接手；其他操作與 Claude 以外的夥伴一律回這句
 pub(crate) const UNSUPPORTED: &str = "這類夥伴不支援這個操作";

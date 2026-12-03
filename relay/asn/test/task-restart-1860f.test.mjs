@@ -3,10 +3,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { treeView, restartAsnText, restartMuxText, TREE_TEXT, ROOT_KEY, muxKey } from '../ui/lib/task-tree.mjs'
-import { createTaskManager, initialState, mergeRows, viewRow, RESUME_WAIT_MS, ASN_RESTART_WAIT_MS } from '../ui/lib/task-manager.mjs'
-import { TaskTree } from '../ui/lib/task-tree-view.mjs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { treeView, restartAsnText, restartMuxText, TREE_TEXT, ROOT_KEY, muxKey } from '../ui/lib/tasks/task-tree.mjs'
+import { createTaskManager, initialState, mergeRows, viewRow, RESUME_WAIT_MS, ASN_RESTART_WAIT_MS } from '../ui/lib/tasks/task-manager.mjs'
+import { TaskTree } from '../ui/lib/tasks/task-tree-view.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
 import { taskmgrSnapshot } from '../scripts/smoke-lib.mjs'
 import { mountComponent } from './helpers/render.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
@@ -331,9 +331,9 @@ test('#1860F-3 畫面：重啟鈕送 act、確認框原位展開（取消在左�
 })
 
 test('#1860F-3 接線：指令名、op 清單、設定值清單、文字只有一份', () => {
-  assert.match(read('../ui/lib/tauri.mjs'), /taskManagerRestartAsn: \(\) => invoke\('task_manager_restart_asn'\)/)
-  assert.match(read('../ui/lib/tauri.mjs'), /taskManagerRestartMux: \(confirmed = false\) => invoke\('task_manager_restart_mux', \{ confirmed \}\)/)
-  const list = read('../ui/list.js')
+  assert.match(read('../ui/lib/core/tauri.mjs'), /taskManagerRestartAsn: \(\) => invoke\('task_manager_restart_asn'\)/)
+  assert.match(read('../ui/lib/core/tauri.mjs'), /taskManagerRestartMux: \(confirmed = false\) => invoke\('task_manager_restart_mux', \{ confirmed \}\)/)
+  const list = read('../ui/pages/list/list.js')
   for (const [op, call] of [['tm-restart-ask', 'askRestart'], ['tm-restart-cancel', 'cancelRestart'], ['tm-restart-confirm', 'confirmRestart']]) {
     assert.ok(SETTING_OPS.includes(op), op)
     assert.match(list, new RegExp(`case '${op}': .*taskMgr\\.${call}\\(`))
@@ -342,7 +342,7 @@ test('#1860F-3 接線：指令名、op 清單、設定值清單、文字只有�
   assert.match(lib, /[\s,]task_manager_restart_asn,\s*task_manager_restart_mux[\s,]/)
   assert.ok(read('../../../docs/設定值清單.md').includes('`tm-restart-confirm`'))
   // 文字只有 task-tree.mjs 一份：畫面元件與控制器都不另寫
-  for (const f of ['../ui/lib/task-tree-view.mjs', '../ui/lib/task-manager.mjs', '../ui/list.js', '../ui/m.js']) {
+  for (const f of ['../ui/lib/tasks/task-tree-view.mjs', '../ui/lib/tasks/task-manager.mjs', '../ui/pages/list/list.js', '../ui/pages/m/m.js']) {
     const s = read(f).split('\n').map(l => l.replace(/\s\/\/.*$/, '')).filter(l => !l.trim().startsWith('//')).join('\n')   // 註解不算畫面上的字
     assert.ok(!s.includes('會暫時斷線') && !s.includes('正在重啟…'), `${f} 不另寫重啟的字`)
   }

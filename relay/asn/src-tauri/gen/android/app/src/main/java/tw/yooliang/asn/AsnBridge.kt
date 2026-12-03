@@ -21,7 +21,7 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
 
-// 網頁（ui/m.js）能呼叫的系統功能。方法都在 WebView 的背景執行緒上被叫到，要碰畫面的一律丟回主執行緒。
+// 網頁（ui/pages/m/m.js）能呼叫的系統功能。方法都在 WebView 的背景執行緒上被叫到，要碰畫面的一律丟回主執行緒。
 // 這個物件只交給本 App 內建的頁面；收到的檔案路徑一律先檢查是在 App 私有資料夾底下才動。
 class AsnBridge(private val activity: MainActivity) {
   private val filesRoot: File = activity.filesDir.canonicalFile

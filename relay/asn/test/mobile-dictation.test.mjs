@@ -1,11 +1,11 @@
-// 手機版語音輸入（lib/mobile-dictation.mjs）：權限、聽完放進輸入框（不自動送出）、錯誤中文說明、按鈕顯示條件、守門。
+// 手機版語音輸入（lib/mobile/mobile-dictation.mjs）：權限、聽完放進輸入框（不自動送出）、錯誤中文說明、按鈕顯示條件、守門。
 // 外殼用假的；不開麥克風。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_DENIED, DICT_MAX_MS } from '../ui/lib/mobile-dictation.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_DENIED, DICT_MAX_MS } from '../ui/lib/mobile/mobile-dictation.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (...p) => fs.readFileSync(path.join(here, '..', ...p), 'utf8')
@@ -128,16 +128,16 @@ test('切到背景會停；保險計時到了自己收掉；聽的時候再 star
 })
 
 test('守門：不自動送出（模組與畫面的語音輸入都沒有寄信）；權限沿用錄音權限；按鈕條件、44px、中文標籤', () => {
-  const mod = read('ui', 'lib', 'mobile-dictation.mjs')
+  const mod = read('ui', 'lib', 'mobile/mobile-dictation.mjs')
   assert.doesNotMatch(mod.replace(/^\s*\/\/.*$/gm, ''), /\bsend\b|emit\(|fetch\(|invoke\(/, '語音輸入模組不寄信、不連網')
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   const block = pane.slice(pane.indexOf('語音輸入（手機）'), pane.indexOf('const voiceNote'))
   assert.match(block, /onText: text => \{ draft\.value = appendDictation\(draft\.value, text\)/, '結果只放進輸入框')
   assert.doesNotMatch(block, /emit\('send'|send\(/, '不自動送出')
   assert.match(pane, /v-if="showDictBtn"[^>]*aria-label="語音輸入"/, '中文標籤')
   assert.match(pane, /const showDictBtn = computed\(\(\) => !!dict\)/)
-  assert.match(read('ui', 'mobile.css'), /\.m-chat \.tool\.icon\.dict\{min-width:44px/, '至少 44px（高度沿用 .tool.icon 的 44px）')
-  assert.match(jsSource('ui/m.js'), /const dictApi = canDictate\(bridge\?\.call\) \?/, '沒有語音辨識服務不給 dictApi')
-  assert.match(read('ui', 'm.html'), /<chat-pane[^>]*:dict-api="dictApi"/)
-  for (const f of ['list.html', 'chat.html']) assert.doesNotMatch(read('ui', f), /dict-api/, `${f} 是電腦版，不用`)
+  assert.match(read('ui', 'themes/base/mobile.css'), /\.m-chat \.tool\.icon\.dict\{min-width:44px/, '至少 44px（高度沿用 .tool.icon 的 44px）')
+  assert.match(jsSource('ui/pages/m/m.js'), /const dictApi = canDictate\(bridge\?\.call\) \?/, '沒有語音辨識服務不給 dictApi')
+  assert.match(read('ui', 'pages/m/m.html'), /<chat-pane[^>]*:dict-api="dictApi"/)
+  for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.doesNotMatch(read('ui', f), /dict-api/, `${f} 是電腦版，不用`)
 })

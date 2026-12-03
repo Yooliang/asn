@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnDeviceList, AsnDeviceRow, DEVICE_LIST_LAYOUTS } from '../ui/parts/device-list.mjs'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../ui/shells/platform-attrs.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
@@ -29,7 +29,7 @@ const DEVICES = () => [
 const mountDesk = (devices = DEVICES(), props = {}) => mountComponent(SettingsPanel, { st: { devices, accounts: ACCT }, meAv: '', catKey: 'devices', ...props })
 
 // 手機殼：用 m.html 裡真的那一段標籤；處理函式換成記錄呼叫的假函式（真的處理函式在 m.js，由 device-list-page 等測試掃原始碼守）
-const HTML = read('../ui/m.html')
+const HTML = read('../ui/pages/m/m.html')
 const TAG = /<asn-device-list[\s\S]*?<\/asn-device-list>/.exec(HTML)?.[0]
 const phoneHost = ({ drag, removed, devs = DEVICES().filter(d => !d.removed) } = {}) => {
   const calls = []
@@ -88,13 +88,13 @@ test('版面接線（手機）：真的掛載 m.html 的標籤，畫出 stack �
 test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；m.html 傳 :layout，且不再有自己刻的設備列樣板', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
   assert.deepEqual([...DEVICE_LIST_LAYOUTS], ['split', 'stack'])
-  assert.match(read('../ui/lib/settings-panel.mjs'), /const deviceListLayout = ATTRS_DESKTOP\.layout/)
-  assert.match(jsSource('ui/m.js'), /const deviceListLayout = ATTRS_ANDROID\.layout/)
+  assert.match(read('../ui/lib/settings/settings-panel.mjs'), /const deviceListLayout = ATTRS_DESKTOP\.layout/)
+  assert.match(jsSource('ui/pages/m/m.js'), /const deviceListLayout = ATTRS_ANDROID\.layout/)
   assert.match(TAG, /\s:layout="deviceListLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
-  assert.match(read('../ui/lib/settings-panel.mjs'), /<asn-device-list :layout="deviceListLayout"/)
+  assert.match(read('../ui/lib/settings/settings-panel.mjs'), /<asn-device-list :layout="deviceListLayout"/)
   assert.equal((HTML.match(/m-dv-row|m-dv-removed|m-dv-list/g) || []).length, 0, 'm.html 不再有自己刻的設備列樣板')
   assert.equal((HTML.match(/<asn-device-list[\s>]/g) || []).length, 1)
-  const desk = read('../ui/lib/settings-panel.mjs')
+  const desk = read('../ui/lib/settings/settings-panel.mjs')
   assert.equal((desk.match(/class="dv-row|dv-removed-row|class="dv-list"/g) || []).length, 0, 'settings-panel 不再有自己刻的設備列樣板')
 })
 

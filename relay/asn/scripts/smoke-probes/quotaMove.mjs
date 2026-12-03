@@ -61,8 +61,8 @@ export default {
   kind: '讀額度的開關位置檢查（設備→這台有、帳號頁沒有）',
   source: probe => quotaMoveProbeSource(probe),
   scenarios: [
-    { name: 'list-quota-device', page: 'list.html', state: { ...base, devicesPage: true, quotaMove: 'device' }, ready: '#app.win .dv-set', probe: { quotaMove: 'x', where: 'device' } },
-    { name: 'list-quota-account', page: 'list.html', state: { ...base, devicesPage: true, roster: 'resets', quotaMove: 'account' }, ready: '#app.win .dv-my .dv-acct', probe: { quotaMove: 'x', where: 'account' } },
+    { name: 'list-quota-device', page: 'pages/list/list.html', state: { ...base, devicesPage: true, quotaMove: 'device' }, ready: '#app.win .dv-set', probe: { quotaMove: 'x', where: 'device' } },
+    { name: 'list-quota-account', page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', quotaMove: 'account' }, ready: '#app.win .dv-my .dv-acct', probe: { quotaMove: 'x', where: 'account' } },
   ],
   table: (scenario, t) => {
     const k = scenario.state?.quotaMove

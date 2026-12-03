@@ -5,14 +5,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { AsnNote } from '../ui/lib/ui-kit.mjs'
-import { loginNote } from '../ui/lib/head-tone.mjs'
+import { AsnNote } from '../ui/lib/core/ui-kit.mjs'
+import { loginNote } from '../ui/lib/call/head-tone.mjs'
 import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const read = f => fs.readFileSync(path.join(ui, f), 'utf8').replace(/\r\n/g, '\n')
-const pane = jsSource('ui/lib/chatpane.mjs')
-const bar = read('lib/actionbar.mjs')
+const pane = jsSource('ui/lib/chat/chatpane.mjs')
+const bar = read('lib/chat/actionbar.mjs')
 
 test('忙碌／暫離的純資訊標籤「可能無法馬上回應」拿掉（狀態本來就在名字旁的頭像上）', () => {
   assert.doesNotMatch(pane, /可能無法馬上回應/)

@@ -2,9 +2,9 @@
 // 規則：沒有電腦版 ASN、只有橋或雲端代理的節點才算雲端夥伴；資料不夠就回 null，不猜。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isCloudNode } from '../ui/lib/device-state.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
+import { isCloudNode } from '../ui/lib/device/device-state.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { acctDeviceTree } from '../ui/lib/mobile/mobile-acct.mjs'
 
 const REPORTED = { error: '', reportedAt: '2026-11-07T10:00:00Z', asnOnline: false, accounts: [] }
 const NEVER = { error: '', reportedAt: '', asnOnline: false, accounts: [] }

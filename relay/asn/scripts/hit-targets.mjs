@@ -29,7 +29,7 @@ if (opts.update && opts.only.length) fatal('--update 要量全部情境，不能
 if (!(opts.timeoutMs >= 1000)) fatal('--timeout 要是不小於 1000 的毫秒數')
 
 // 量的情境：手機的設定頁基準情境（m-set-*）
-const scenarios = SCENARIOS.filter(s => s.page.startsWith('m.html') && s.probe?.setPage && (!opts.only.length || opts.only.some(f => s.name.includes(f))))
+const scenarios = SCENARIOS.filter(s => s.page.startsWith('pages/m/m.html') && s.probe?.setPage && (!opts.only.length || opts.only.some(f => s.name.includes(f))))
 if (!scenarios.length) fatal('沒有符合的手機設定頁情境')
 
 let browserPath

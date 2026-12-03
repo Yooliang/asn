@@ -9,7 +9,7 @@ const { compile } = require('@vue/compiler-dom')
 const read = p => readFileSync(new URL(`../ui/${p}`, import.meta.url), 'utf8')
 
 test('list.html 用到的名字都有從 setup 回傳', () => {
-  const html = read('list.html'), js = read('list.js')
+  const html = read('pages/list/list.html'), js = read('pages/list/list.js')
   const m = html.match(/<div id="app"[^>]*>([\s\S]*)<\/div>\s*<script/)
   const { code } = compile(m[1], { prefixIdentifiers: true, mode: 'function', onError: () => {} })
   const used = new Set([...code.matchAll(/_ctx\.([A-Za-z_$][\w$]*)/g)].map(x => x[1]))

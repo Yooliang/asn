@@ -1,9 +1,9 @@
 // 語音接線（假 Tauri、假麥克風）：沒下載辨識就先問；辨識完只把字交給輸入框；念出訊息只送文字；全程不呼叫寄信。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createVoiceUi } from '../ui/lib/voice-ui.mjs'
-import { createEventHub } from '../ui/lib/event-hub.mjs'
-import { AUTO_CHOICES, DEFAULT_CFG, normalizeCfg, shouldAutoSpeak, sttStatusText } from '../ui/lib/voice-prefs.mjs'
+import { createVoiceUi } from '../ui/lib/voice/voice-ui.mjs'
+import { createEventHub } from '../ui/lib/core/event-hub.mjs'
+import { AUTO_CHOICES, DEFAULT_CFG, normalizeCfg, shouldAutoSpeak, sttStatusText } from '../ui/lib/voice/voice-prefs.mjs'
 import { build } from './audio-helpers.mjs'
 
 function rig({ ready = true } = {}) {
@@ -91,13 +91,13 @@ test('語音設定：壞值退回預設；自動念預設關；只有對方的�
 test('前端語音程式不碰金鑰、不直接連網', async () => {
   const fs = await import('node:fs')
   for (const f of ['voice-ui', 'voice-input', 'tts-player', 'mic', 'voice-prefs']) {
-    const s = fs.readFileSync(new URL(`../ui/lib/${f}.mjs`, import.meta.url), 'utf8')
+    const s = fs.readFileSync(new URL(`../ui/lib/voice/${f}.mjs`, import.meta.url), 'utf8')
     assert.doesNotMatch(s, /x-relay-key|x-asn-tts-secret|ASN_EDGE_TTS|\bfetch\(|XMLHttpRequest|WebSocket/, f)
   }
 })
 
 test('辨識送出的參數：沒有名字只帶 wav（不帶 names），有名字才帶（#2106 ③，直接斷言、不經麥克風）', async () => {
-  const { makeVoiceApi } = await import('../ui/lib/tauri.mjs')
+  const { makeVoiceApi } = await import('../ui/lib/core/tauri.mjs')
   const seen = []
   const api = makeVoiceApi(async (cmd, args) => { seen.push([cmd, args]); return '字' })
   await api.sttTranscribe('WAV')

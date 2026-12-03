@@ -1,4 +1,4 @@
-// #2162 ⑧：localStorage 只准經過 ui/lib/local-prefs.mjs（允許清單＋try/catch），其他檔不准直接用。
+// #2162 ⑧：localStorage 只准經過 ui/lib/settings/local-prefs.mjs（允許清單＋try/catch），其他檔不准直接用。
 // 明列例外：skin-boot.js 是不經打包的純腳本（畫面出來前就要套外觀，不能 import），保留內嵌的 localStorage.getItem('asnSkin')。
 // 新增鍵：改 local-prefs.mjs 的 LOCAL_KEYS，並在 docs/設定值清單.md 登記 file.local.<鍵>（沒登記守門就紅），這樣新增會被審到。
 import { test } from 'node:test'
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOCAL_KEYS, getLocal, setLocal, removeLocal } from '../ui/lib/local-prefs.mjs'
+import { LOCAL_KEYS, getLocal, setLocal, removeLocal } from '../ui/lib/settings/local-prefs.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
@@ -14,9 +14,9 @@ const rel = f => path.relative(UI, f).split(path.sep).join('/')
 const files = walk(UI).filter(f => /\.(m?js|html)$/.test(f)).filter(f => !/(^|\/)vendor\//.test(rel(f)))
 const src = f => fs.readFileSync(f, 'utf8')
 
-// 允許清單的唯一來源是 ui/lib/local-prefs.mjs 的 LOCAL_KEYS（#1853 第 2 張：原本這裡與 prefs-keys.test.mjs 各抄一份，合成同一份）。
+// 允許清單的唯一來源是 ui/lib/settings/local-prefs.mjs 的 LOCAL_KEYS（#1853 第 2 張：原本這裡與 prefs-keys.test.mjs 各抄一份，合成同一份）。
 // 新增鍵時「會被審到」改由 settings-list.test.mjs 負責：LOCAL_KEYS 多一個鍵，docs/設定值清單.md 沒登記 file.local.<鍵> 就紅。
-const EXCEPTIONS = ['lib/local-prefs.mjs', 'skin-boot.js']
+const EXCEPTIONS = ['lib/settings/local-prefs.mjs', 'themes/skin-boot.js']
 
 test('local-prefs 的鍵清單：沒有重複、都是 asn 開頭的字串', () => {
   assert.equal(new Set(LOCAL_KEYS).size, LOCAL_KEYS.length)
@@ -26,7 +26,7 @@ test('local-prefs 的鍵清單：沒有重複、都是 asn 開頭的字串', () 
 test('ui/ 底下除 local-prefs.mjs 與 skin-boot.js 外，不准出現 localStorage／sessionStorage／indexedDB', () => {
   assert.ok(files.length > 50, '掃得到檔案')
   const bad = files.filter(f => !EXCEPTIONS.includes(rel(f))).filter(f => /localStorage|sessionStorage|indexedDB/.test(src(f))).map(rel)
-  assert.deepEqual(bad, [], `這些檔直接用了瀏覽器儲存：${bad.join(', ')}（改走 lib/local-prefs.mjs；要跨裝置或可靠保存的走 store）`)
+  assert.deepEqual(bad, [], `這些檔直接用了瀏覽器儲存：${bad.join(', ')}（改走 lib/settings/local-prefs.mjs；要跨裝置或可靠保存的走 store）`)
 })
 
 test('明列例外都還在用（沒用了就從例外清單拿掉）', () => {

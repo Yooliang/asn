@@ -2,9 +2,9 @@
 // #2354：畫面上已經沒有「運行」選項，運行名稱只留在內部規則裡；畫面上看得到的是廠牌卡的標示與「不能開」的原因（autoRunFor 的 why）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MODEL_CATALOG, RUN_OPTION_LABEL, customRunOptions, runOptions } from '../ui/lib/model-catalog.mjs'
-import { BADGE_TEXT, autoRunFor } from '../ui/lib/auto-run.mjs'
-import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, PI_REMOTE_NO_PI, PI_REMOTE_VERSION_NOTE } from '../ui/lib/mobile-launch.mjs'
+import { MODEL_CATALOG, RUN_OPTION_LABEL, customRunOptions, runOptions } from '../ui/lib/launch/model-catalog.mjs'
+import { BADGE_TEXT, autoRunFor } from '../ui/lib/launch/auto-run.mjs'
+import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, PI_REMOTE_NO_PI, PI_REMOTE_VERSION_NOTE } from '../ui/lib/mobile/mobile-launch.mjs'
 
 const DEV_WORDS = [/#\d+/, /\d+\.\d+\.\d+/, /真機/, /帳務風險/, /沒實測|還沒有實際用過|刻意不做/]
 

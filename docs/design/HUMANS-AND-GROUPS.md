@@ -41,7 +41,7 @@
 ### 1.3 本人怎麼發言
 
 - 本人沒有專屬節點；在 ASN 視窗打的字走「這台電腦的節點金鑰」，加標頭 `x-asn-user: Bearer <登入憑證>`；後台驗過憑證並核對「節點與租戶都是這個人的」才把訊息標 `trust=owner`（`asn_user_owns_node`，`20261021060000_owner_signed.sql` 第 11～30 行；`20261023050000_trust_owner_signed_only.sql` 第 89～140 行 `asn_relay_room_post`）。
-- 手機版走 `android_room_post`（要本人簽章，`relay.rs` 第 681～684 行）；身分挑選見 `ui/lib/mobile-rooms.mjs` 的 `memberIdentity`（挑「本機節點~這支手機的視窗名」）。
+- 手機版走 `android_room_post`（要本人簽章，`relay.rs` 第 681～684 行）；身分挑選見 `ui/lib/mobile/mobile-rooms.mjs` 的 `memberIdentity`（挑「本機節點~這支手機的視窗名」）。
 - 限流：非 `~owner` 的成員每群組每小時 20 則（`room_post` 的 `v_recent >= 20`）；每則最多 @ 8 位（同函式 `limit 8`、`rooms.ts` 的 `MAX_MENTIONS`）。**本人 `~owner` 不限流**。
 
 ### 1.4 群組信怎麼投遞給 AI
@@ -54,7 +54,7 @@
 
 ### 1.5 手機與電腦版的群組畫面
 
-| 功能 | 電腦版（`ui/list.js` 第 256～258 行、`list.html` 第 107～115 行、`tabs.mjs` `groupRows`） | 手機版（`ui/m.js` 第 241～304 行、`m.html` 第 99～143 行、`mobile-rooms.mjs`） |
+| 功能 | 電腦版（`ui/pages/list/list.js` 第 256～258 行、`list.html` 第 107～115 行、`tabs.mjs` `groupRows`） | 手機版（`ui/pages/m/m.js` 第 241～304 行、`m.html` 第 99～143 行、`mobile-rooms.mjs`） |
 |---|---|---|
 | 看群組列表（名稱、人數、最後一句） | 有（只讀，列不能點） | 有，但**整個「群組對話」分組只在 `roomRows.length > 0` 才顯示**（`m.html` 第 99 行 `v-if="roomRows.length"`）；搜尋字過濾後為空也會整組消失 |
 | 打開看訊息、發言 | **沒有**（只能從視窗用 `asn room` 讀） | 有（每 60 秒輪詢＋門鈴＋回前景刷新） |
@@ -292,13 +292,13 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 
 ### 2.9 手機與電腦介面
 
-**電腦版（`ui/list.html` 現為只讀列表）**
+**電腦版（`ui/pages/list/list.html` 現為只讀列表）**
 - 「群組」分頁：列可點進對話；上方「＋建立群組」「加入群組」；每列顯示未讀與有人 @ 我的標記；沒有群組時也顯示這兩個入口。
 - 所有對話標頭（一對一與群組）：「邀請」鈕（2.2）。
 - 群組對話畫面：沿用對話窗格；每則顯示發言者行與徽章（2.6）；輸入框 @ 後跳出成員選單（真人與 AI 分區，AI 帶主人名）。
 - 群組設定頁：改名、置頂（管理員）、成員清單（真人在前，AI 掛在主人底下）、邀請（產生連結，可撤銷）、我的夥伴勾選、每個我的 AI 的「接受別人點名」開關、靜音、退出群組、封存（建立者）。
 
-**手機版（`ui/m.html`、`mobile-rooms.mjs`）**
+**手機版（`ui/pages/m/m.html`、`mobile-rooms.mjs`）**
 - 「群組對話」分組**永遠顯示**（拿掉 `m.html` 第 99 行的 `v-if="roomRows.length"` 與第 116 行的空名單判斷中對群組的排除）；沒有群組時顯示「還沒有群組」＋「＋建立群組」「加入群組」。
 - **手機建群組**：名稱＋勾選「我的夥伴」，建立後直接開啟；之後在對話標頭「邀請」。
 - 對話標頭「邀請」鈕（含一對一）、貼碼或點連結加入（Android App Links）。

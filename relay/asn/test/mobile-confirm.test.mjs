@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { confirmViewer, NO_LOCK_TEXT } from '../ui/lib/mobile-confirm.mjs'
+import { confirmViewer, NO_LOCK_TEXT } from '../ui/lib/mobile/mobile-confirm.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -43,7 +43,7 @@ test('每次都真的問一次，不記住上一次的 ok；別人的回呼不�
 
 test('文案與原始碼守門', () => {
   assert.equal(NO_LOCK_TEXT, '這支手機沒有設定螢幕鎖，請先設定再查看終端')
-  const src = fs.readFileSync(path.join(root, 'ui', 'lib', 'mobile-confirm.mjs'), 'utf8')
+  const src = fs.readFileSync(path.join(root, 'ui', 'lib', 'mobile/mobile-confirm.mjs'), 'utf8')
   const noBridge = src.split('if (!bridge')[1].split('\n')[0]
   assert.match(noBridge, /return 'cancel'/, '橋不存在要回 cancel')
   assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /resolve\('ok'\)|return 'ok'/, '只有外殼回的 ok 才算')

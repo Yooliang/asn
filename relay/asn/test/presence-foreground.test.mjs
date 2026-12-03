@@ -8,14 +8,14 @@ import fs from 'node:fs'; import { jsSource } from './helpers/js-module.mjs'
 
 const rd = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const act = rd('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'MainActivity.kt')
-const m = jsSource('ui/m.js')
+const m = jsSource('ui/pages/m/m.js')
 const lib = srcModule('lib.rs')
 const relay = srcModule('relay.rs')
 
 test('網頁：外殼事件與 visibilitychange 都呼叫 set_foreground，啟動時也告知一次', () => {
   assert.match(m, /window\.__asnFgEvent = tellFg/)
   assert.match(m, /mobileStateApi\.foreground\(fg\)/)
-  assert.match(rd('ui', 'lib', 'tauri.mjs'), /foreground: fg => call\('set_foreground', \{ foreground: fg === true \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
+  assert.match(rd('ui', 'lib', 'core/tauri.mjs'), /foreground: fg => call\('set_foreground', \{ foreground: fg === true \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
   assert.match(m, /addEventListener\('visibilitychange', \(\) => tellFg\(document\.visibilityState === 'visible'\)\)/)
   assert.match(m, /\n  tellFg\(document\.visibilityState === 'visible'\)\n/)
 })

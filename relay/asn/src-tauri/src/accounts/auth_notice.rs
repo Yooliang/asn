@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// 登入被清掉時發給畫面的事件（電腦與手機同一個名字；ui/lib/relogin-bar.mjs 也用這個字串）
+/// 登入被清掉時發給畫面的事件（電腦與手機同一個名字；ui/lib/account/relogin-bar.mjs 也用這個字串）
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub const AUTH_LOST_EVENT: &str = "auth-signed-out";
 

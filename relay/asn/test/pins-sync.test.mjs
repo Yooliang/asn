@@ -1,12 +1,12 @@
-// 對話釘選的帳號層同步（#1479 第二部分，0.2.27）：ui/lib/pins-sync.mjs 的流程與控制器、封存優先、搜尋時釘選照條件過濾、接線。
+// 對話釘選的帳號層同步（#1479 第二部分，0.2.27）：ui/lib/chat/pins-sync.mjs 的流程與控制器、封存優先、搜尋時釘選照條件過濾、接線。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { EMPTY_PINS, normalizePins, pinChat, pinnedTargets, unpinChat } from '../ui/lib/chat-pins.mjs'
-import { COOLDOWN_RETRY_MS, MAX_SEND, canonPins, createPinsSync, syncPinsOnce } from '../ui/lib/pins-sync.mjs'
-import { activeFriends } from '../ui/lib/archive.mjs'
-import { filterChatRows } from '../ui/lib/recent.mjs'
-import { friendMatchesQuery } from '../ui/lib/search.mjs'
+import { EMPTY_PINS, normalizePins, pinChat, pinnedTargets, unpinChat } from '../ui/lib/chat/chat-pins.mjs'
+import { COOLDOWN_RETRY_MS, MAX_SEND, canonPins, createPinsSync, syncPinsOnce } from '../ui/lib/chat/pins-sync.mjs'
+import { activeFriends } from '../ui/lib/partner/archive.mjs'
+import { filterChatRows } from '../ui/lib/roster/recent.mjs'
+import { friendMatchesQuery } from '../ui/lib/chat/search.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
@@ -266,7 +266,7 @@ test('搜尋時釘選照搜尋條件過濾、仍在最上面（手機與電腦�
 
 // ---- 接線（讀檔檢查）----
 test('接線：電腦與手機都接上同步；手機搜尋時不再藏起釘選那一組；封存優先', () => {
-  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), tauri = read('ui/lib/tauri.mjs'), rs = srcModule('lib.rs')
+  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), tauri = read('ui/lib/core/tauri.mjs'), rs = srcModule('lib.rs')
   assert.match(list, /createPinsSync\(\{ getPins: \(\) => chatPins\.value/)
   assert.match(list, /watch\(chatPins, \(\) => pinsSync\.noteLocal\(\)/)
   assert.match(list, /if \(!info\.shot\) pinsSync\.start\(\)/, '截圖模式不動後台')

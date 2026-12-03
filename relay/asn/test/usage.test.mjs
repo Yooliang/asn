@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { fmtCost, fmtTokens, createUsageUi, usageView } from '../ui/lib/usage.mjs'
+import { fmtCost, fmtTokens, createUsageUi, usageView } from '../ui/lib/account/usage.mjs'
 
 const src = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -57,8 +57,8 @@ test('守門：Rust 指令有註冊、前端呼叫的指令名與參數名對得
   assert.ok(src('src-tauri/src/lib.rs').includes('usage::usage_summary'), 'lib.rs 沒註冊 usage_summary')
   assert.ok(src('src-tauri/src/lib.rs').includes('mod usage;'))
   assert.ok(src('src-tauri/src/quota/usage.rs').includes('pub async fn usage_summary(tz_offset_min: i32)'))
-  assert.ok(src('ui/lib/tauri.mjs').includes("call('usage_summary', { tzOffsetMin"))   // 指令名與參數名在出口
-  assert.ok(src('ui/lib/usage.mjs').includes('api.summary(now().getTimezoneOffset())'))
+  assert.ok(src('ui/lib/core/tauri.mjs').includes("call('usage_summary', { tzOffsetMin"))   // 指令名與參數名在出口
+  assert.ok(src('ui/lib/account/usage.mjs').includes('api.summary(now().getTimezoneOffset())'))
 })
 
 test('守門：用量掃描不啟動外部程式、不連網、不碰登入檔與 ASN 資料', () => {
@@ -66,5 +66,5 @@ test('守門：用量掃描不啟動外部程式、不連網、不碰登入檔�
   for (const bad of ['Command::new', 'reqwest', 'std::process', 'NoWindow', '.credentials', '.claude.json', 'claude-accounts', 'npx', 'ccusage']) {
     assert.ok(!rs.includes(bad), `usage.rs 不該出現「${bad}」`)
   }
-  assert.ok(!/Command|fetch\(|XMLHttp/.test(src('ui/lib/usage.mjs')), 'usage.mjs 不該連網或啟動程式')
+  assert.ok(!/Command|fetch\(|XMLHttp/.test(src('ui/lib/account/usage.mjs')), 'usage.mjs 不該連網或啟動程式')
 })

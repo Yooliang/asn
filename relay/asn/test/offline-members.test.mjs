@@ -1,7 +1,7 @@
 // #167：離線成員（offline_agents）也列在名單上，標離線、排在後面；不重複、舊後台照舊。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildFriends, mergeFriends, groupByDevice } from '../ui/lib/roster.mjs'
+import { buildFriends, mergeFriends, groupByDevice } from '../ui/lib/roster/roster.mjs'
 
 const members = [{ id: 'C', name: '雲端', kind: 'cloud', agents: [{ name: '小甲', status: 'idle', online: true }],
   offline_agents: [{ name: '小真', status: 'offline', online: false, cwd_label: 'proj', engine: 'grok' }, { name: '小甲', status: 'offline', online: false }] }]

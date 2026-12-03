@@ -2,10 +2,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { QUOTA_TEXT, createQuotaReaders, normalizeReaders, quotaReadersView, shareKey, vendorSections } from '../ui/lib/quota-readers.mjs'
-import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { QUOTA_TEXT, createQuotaReaders, normalizeReaders, quotaReadersView, shareKey, vendorSections } from '../ui/lib/account/quota-readers.mjs'
+import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 import { AsnDeviceDetail } from '../ui/parts/device-detail.mjs'
-import { rosterQuota, rosterView } from '../ui/lib/account-roster.mjs'
+import { rosterQuota, rosterView } from '../ui/lib/account/account-roster.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const SECRET = 'test-key-value'
@@ -145,9 +145,9 @@ test('畫面文字：agy 帳號判斷、key 不再顯示、代碼只顯示一次
 
 test('設定頁：指令都在清單；key 欄位是密碼欄且只綁元件內部；樞紐接得住', () => {
   const ops = ['quota-source', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close']
-  const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const list = fs.readFileSync(new URL('../ui/pages/list/list.js', import.meta.url), 'utf8')
   // 設定指令的畫面一部分搬進 AsnDeviceDetail（#1763 C7b-1）：兩個檔一起看
-  const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
+  const panel = fs.readFileSync(new URL('../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
   for (const op of ops) {
     assert.ok(SETTING_OPS.includes(op), op)
     assert.ok(panel.includes(`act('${op}'`), `${op} 元件`)

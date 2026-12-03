@@ -2,8 +2,8 @@
 // 時間用 node 的假計時器快轉（不真的等 3 秒）。
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { markOnboarded, planOnboarding } from '../ui/lib/onboard.mjs'
-import { clearPendingDeviceName, setDeviceNameOnboard, syncPendingDeviceName, PENDING_KEY, PENDING_BASE_KEY } from '../ui/lib/device-rename.mjs'
+import { markOnboarded, planOnboarding } from '../ui/lib/onboard/onboard.mjs'
+import { clearPendingDeviceName, setDeviceNameOnboard, syncPendingDeviceName, PENDING_KEY, PENDING_BASE_KEY } from '../ui/lib/device/device-rename.mjs'
 import { memStore } from './helpers.mjs'
 
 const codeErr = (code, message) => Object.assign(new Error(message), { code })

@@ -36,7 +36,7 @@ export const groupSystemAlertProbeSource = ({ groupSystemAlert }) => `(async () 
   ${HSCROLL_WINDOW_GUARD_JS}
   ${OK_CATCH_END_JS}`
 
-const desk = (name, skin) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, groupAlert: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { groupSystemAlert: { text: ALERT_TEXT } }, shot: `${name}.png` })
+const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, groupAlert: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { groupSystemAlert: { text: ALERT_TEXT } }, shot: `${name}.png` })
 
 export default {
   key: 'groupSystemAlert',

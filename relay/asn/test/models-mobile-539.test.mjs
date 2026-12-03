@@ -2,15 +2,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAUDE_ALIAS_MODELS, launchModelChoices, switchModelsFor } from '../ui/lib/model-catalog.mjs'
-import { CLAUDE_ALIAS_LABEL } from '../ui/lib/remote-models.mjs'
-import { createModelSwitcher } from '../ui/lib/model-switch.mjs'
-import { acpSwitchChoices, opDialogText } from '../ui/lib/partner-ops-ui.mjs'
-import * as mobileOps from '../ui/lib/mobile-ops.mjs'
-import { ACP_ONLY_OPS, PHONE_LEAD_OPS, phoneOpApplies, phoneOpsRows } from '../ui/lib/mobile-ops.mjs'
-import { manageItems } from '../ui/lib/archive.mjs'
-import { headerPsm } from '../ui/lib/tasks.mjs'
-import { MODEL_RE } from '../ui/lib/partner-ops.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { CLAUDE_ALIAS_MODELS, launchModelChoices, switchModelsFor } from '../ui/lib/launch/model-catalog.mjs'
+import { CLAUDE_ALIAS_LABEL } from '../ui/lib/launch/remote-models.mjs'
+import { createModelSwitcher } from '../ui/lib/launch/model-switch.mjs'
+import { acpSwitchChoices, opDialogText } from '../ui/lib/partner/partner-ops-ui.mjs'
+import * as mobileOps from '../ui/lib/mobile/mobile-ops.mjs'
+import { ACP_ONLY_OPS, PHONE_LEAD_OPS, phoneOpApplies, phoneOpsRows } from '../ui/lib/mobile/mobile-ops.mjs'
+import { manageItems } from '../ui/lib/partner/archive.mjs'
+import { headerPsm } from '../ui/lib/tasks/tasks.mjs'
+import { MODEL_RE } from '../ui/lib/partner/partner-ops.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -29,7 +29,7 @@ test('switchModelsFor：Claude 只有別名（fable、opus、sonnet、haiku）�
 test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別名、Gemini 讀摘要；手機自己的清單（PHONE_*）已拿掉', () => {
   assert.deepEqual(createModelSwitcher({ transport: {} }).models, switchModelsFor('claude'))
   // 手機的 Claude 按鈕直接用 switchModelsFor('claude')：跟電腦版一樣是 fable、opus、sonnet、haiku 四個
-  const m = jsSource('ui/m.js')
+  const m = jsSource('ui/pages/m/m.js')
   assert.match(m, /const opsModels = switchModelsFor\('claude'\)/, '手機 Claude 的按鈕用電腦版同一份清單')
   assert.deepEqual(switchModelsFor('claude').map(x => x.id), ['fable', 'opus', 'sonnet', 'haiku'])
   // 手機自己的暫時清單整段拿掉：mobile-ops 不再有，m.js 也不再用
@@ -71,12 +71,12 @@ test('開新夥伴選型號：Claude 開成視窗放別名、Gemini 內建通道
 })
 
 test('開新夥伴接線：第 2 頁有型號下拉（預設不指定），本機開時帶 model', () => {
-  const html = read('ui/list.html'), js = jsSource('ui/list.js')
+  const html = read('ui/pages/list/list.html'), js = jsSource('ui/pages/list/list.js')
   assert.match(js, /launchModelChoices\(dlgRow\.value\?\.id, dlgAuto\.value\.run, \{ engine: localProfileEngine\(partnerDlg\.profile, remoteLaunchers\.value\[info\.node\]\) \}\)/)
   assert.match(js, /: remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/, '別台電腦：清單讀那台回報的摘要（P4）')
   assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{[^}]*model: launchModelPick\.value,/, '選了型號就帶進送出內容')
-  assert.match(read('ui/lib/auto-run.mjs'), /\.\.\.\(model \? \{ model \} : \{\}\)/, '有選才帶 model')
-  assert.match(read('ui/lib/partner-ops-ui.mjs'), /<label class="op-field" v-if="op === 'model' && acpView\.models\.length">模型/)
+  assert.match(read('ui/lib/launch/auto-run.mjs'), /\.\.\.\(model \? \{ model \} : \{\}\)/, '有選才帶 model')
+  assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /<label class="op-field" v-if="op === 'model' && acpView\.models\.length">模型/)
   assert.match(read('src-tauri/src/launch/mod.rs'), /pub model: String,/)
 })
 
@@ -128,11 +128,11 @@ test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用�
 test('大按鈕列的手機版已拿掉：mobile-ops 不再匯出格子／圖示，mobile-bar.mjs 刪除', () => {
   for (const k of ['phoneBarSlots', 'BAR_ICON', 'slotTip', 'GROUP_SLOT_LABEL', 'PHONE_MOVED_OPS', 'BAR_LABEL']) assert.equal(k in mobileOps, false, k)
   assert.equal(fs.existsSync(new URL('../ui/lib/mobile-bar.mjs', import.meta.url)), false)
-  assert.doesNotMatch(read('ui/mobile.css'), /\.m-abar|\.m-abtn/)
+  assert.doesNotMatch(read('ui/themes/base/mobile.css'), /\.m-abar|\.m-abtn/)
 })
 
 test('手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', () => {
-  const mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js'), pane = jsSource('ui/lib/chatpane.mjs')
+  const mhtml = read('ui/pages/m/m.html'), mjs = jsSource('ui/pages/m/m.js'), pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.doesNotMatch(mjs, /barView|onBar|phoneBarSlots/)
   assert.doesNotMatch(pane, /mobile-bar|MobileBar|phoneBar/)
   assert.match(pane, /noBar: \{ type: Boolean, default: false \}/, '電腦版預設照舊有功能列')
@@ -142,9 +142,9 @@ test('手機接線：對話頁不放任何按鈕列（手機版、電腦版都�
 })
 
 test('個人訊息的「背景工作 N 件」：手機（noBar）保留，電腦版照舊拿掉', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /const toPsm = computed\(\(\) => \(props\.friend\?\.room === true \|\| props\.noBar \? props\.friend\?\.psm \?\? '' : headerPsm\(props\.friend\?\.psm\)\)\)/)
   assert.equal(headerPsm('demo・背景工作 3 件'), 'demo', '電腦版照舊剝')
   assert.equal(headerPsm('demo・背景工作 1 件・閒置 2 件'), 'demo', '電腦版連閒置那段一起剝（#1368）')
-  assert.match(read('ui/m.html'), /<template v-if="chatFriend\.psm"> · <span v-html="emo\(chatFriend\.psm\)"><\/span><\/template>/, '手機標頭直接顯示個人訊息（含件數）')
+  assert.match(read('ui/pages/m/m.html'), /<template v-if="chatFriend\.psm"> · <span v-html="emo\(chatFriend\.psm\)"><\/span><\/template>/, '手機標頭直接顯示個人訊息（含件數）')
 })

@@ -1,18 +1,18 @@
-// 「外觀」頁共用元件 AsnLookPanel（加外觀三選一 AsnSkinPicker）（#1763 C3，規格 U5）：電腦設定（lib/settings-panel.mjs）與手機設定（m.html）都用這一個。
+// 「外觀」頁共用元件 AsnLookPanel（加外觀三選一 AsnSkinPicker）（#1763 C3，規格 U5）：電腦設定（lib/settings/settings-panel.mjs）與手機設定（m.html）都用這一個。
 // 項目清單由 lookItems(caps, custom) 產生：外觀三選一每個平台都有；視窗外框…分組依這一組「自訂選項」只在 custom 為 true 時才有，
-// custom 看設定值清單的平台欄（lib/look-info.mjs 的 LOOK_CUSTOM），不是能力，所以不放 caps；視窗外框另外還要能力 desktopWindow（settingNeeds('frame')）。
-// 依所選外觀用不到的選項整個藏起來（不是變灰，#1547，規則在 lib/settings-cats.mjs 的 lookShows）；存檔的值不動。
+// custom 看設定值清單的平台欄（lib/settings/look-info.mjs 的 LOOK_CUSTOM），不是能力，所以不放 caps；視窗外框另外還要能力 desktopWindow（settingNeeds('frame')）。
+// 依所選外觀用不到的選項整個藏起來（不是變灰，#1547，規則在 lib/settings/settings-cats.mjs 的 lookShows）；存檔的值不動。
 // 這個元件只負責畫與發事件：不碰 Tauri、不存任何東西。選外觀發 skin（外觀代號）、其他選單發 pick（{ key, value }），由殼接到原本的函式
 // （電腦 act('skin', k)、act(key, value)；手機 prefs.skin = k）。
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（外觀縮圖橫排在欄位組裡、選單一個一個）、stack＝手機（外觀放在一張卡裡直排）。
 // 這一張只搬不改：標籤、選項、順序、字都跟搬家前逐字相同；沿用原本的 class（skin-pick、skin-opt、skin-mini、chk、set-sel、m-card、m-form、m-check），
 // 另外加 asn-look-* 與 is-split／is-stack 當記號（沒有任何樣式選擇器用到），所以沒有 CSS 要搬。縮圖 skin-mini 本來就是兩邊共用。
-import { BUBBLES, BUBBLE_LABEL, DP_LABEL, DP_MODES, MODES, MODE_LABEL, TOOLBARS, TOOLBAR_LABEL } from '../lib/merge.mjs'
-import { SKINS, SKIN_LABEL } from '../lib/skin.mjs'
-import { FRAMES, FRAME_LABEL } from '../lib/prefs.mjs'
-import { DIMS, groupOptions } from '../lib/dims.mjs'
-import { lookShows } from '../lib/settings-cats.mjs'
-import { settingNeeds } from '../lib/setting-needs.mjs'
+import { BUBBLES, BUBBLE_LABEL, DP_LABEL, DP_MODES, MODES, MODE_LABEL, TOOLBARS, TOOLBAR_LABEL } from '../lib/roster/merge.mjs'
+import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
+import { FRAMES, FRAME_LABEL } from '../lib/settings/prefs.mjs'
+import { DIMS, groupOptions } from '../lib/roster/dims.mjs'
+import { lookShows } from '../lib/settings/settings-cats.mjs'
+import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])

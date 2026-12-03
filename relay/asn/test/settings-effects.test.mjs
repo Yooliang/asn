@@ -11,9 +11,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile-settings.mjs'
-import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile/mobile-settings.mjs'
+import { SETTING_CATS } from '../ui/lib/settings/settings-cats.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
 import { baselineMe, compareEffects, diffPrefs, diffStorage, dropNoise, entryId, findSecrets, maskTime, sortEntries, stripDefaultWrites } from '../scripts/settings-effects-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')

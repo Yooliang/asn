@@ -3,8 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const listSrc = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
-const panelSrc = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
+const listSrc = fs.readFileSync(new URL('../ui/pages/list/list.js', import.meta.url), 'utf8')
+const panelSrc = fs.readFileSync(new URL('../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8')
 const m = listSrc.match(/bridge: bridge\.shown \? \{([^}]*)\} : null/)
 
 test('list.js 組給設定頁的 bridge 物件找得到', () => {

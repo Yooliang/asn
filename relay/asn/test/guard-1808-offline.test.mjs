@@ -1,10 +1,10 @@
 // #1808 守門（第 13 組：離線的對象被當成可用）。測試名稱帶原 issue 號；刪掉原修正這些測試必須變紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { OFFLINE_REASON, launchDisableReason, canLaunchOnNode } from '../ui/lib/partner-launch-ui.mjs'
-import { isDeviceOnline } from '../ui/lib/device-order.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { wakeTags, roomLog } from '../ui/lib/mobile-rooms.mjs'
+import { OFFLINE_REASON, launchDisableReason, canLaunchOnNode } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { isDeviceOnline } from '../ui/lib/device/device-order.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { wakeTags, roomLog } from '../ui/lib/mobile/mobile-rooms.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude', label: 'Claude' }], cwd_allow: ['D:/a'] }
 const F = (node, status) => ({ id: `${node}/x`, node, agent: 'x', nick: 'x', status, device: `設備${node}` })

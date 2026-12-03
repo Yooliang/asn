@@ -1,5 +1,5 @@
 //! 設備大頭貼：上傳前在 Rust 端檢查格式與大小（金鑰也只在這裡），通過才送給收發室。
-//! 規則與 ui/lib/avatar.mjs、supabase/functions/_shared/avatar.ts 一致：`data:image/png;base64,` 或 `data:image/webp;base64,`
+//! 規則與 ui/lib/avatar/avatar.mjs、supabase/functions/_shared/avatar.ts 一致：`data:image/png;base64,` 或 `data:image/webp;base64,`
 //! 開頭、base64 字元、全長 ≤ 48000 字、圖檔 ≤ 32 KB、檔頭要跟格式對得上。
 
 pub const MAX_CHARS: usize = 48_000;

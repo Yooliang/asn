@@ -1,7 +1,7 @@
-// 手機「重新登入」抽屜的畫面（#2557）。狀態與流程在 lib/relogin-drawer.mjs（createReloginDrawer），這個元件只畫狀態、把按了什麼交回去。
+// 手機「重新登入」抽屜的畫面（#2557）。狀態與流程在 lib/account/relogin-drawer.mjs（createReloginDrawer），這個元件只畫狀態、把按了什麼交回去。
 // 每一步抽屜同高、最下方固定三顆等寬按鈕（取消／上一步／下一步），用不到的變灰、位置不動。樣式在 parts/relogin-drawer.css。
-import { AsnButton, AsnStatus } from '../lib/ui-kit.mjs'
-import { DRAWER_TEXT, HEALTHY_TEXT, buttonsOf, progressOf } from '../lib/relogin-drawer.mjs'
+import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { DRAWER_TEXT, HEALTHY_TEXT, buttonsOf, progressOf } from '../lib/account/relogin-drawer.mjs'
 
 export const AsnReloginDrawer = {
   name: 'AsnReloginDrawer',

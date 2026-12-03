@@ -2,9 +2,9 @@
 // 用假的 api 涵蓋：成功、merge（壞檔→退回整份存一次）、unreadable（等 3 秒只再試一次、不整份存）、其他錯誤（照丟）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { patchWithFallback, UNREADABLE_WAIT_MS, hasCode } from '../ui/lib/settings-save.mjs'
-import { makeSettingsApi, makeStore } from '../ui/lib/tauri.mjs'
-import { stripCode, plainMessage, onboardErrorText } from '../ui/lib/plain-errors.mjs'
+import { patchWithFallback, UNREADABLE_WAIT_MS, hasCode } from '../ui/lib/settings/settings-save.mjs'
+import { makeSettingsApi, makeStore } from '../ui/lib/core/tauri.mjs'
+import { stripCode, plainMessage, onboardErrorText } from '../ui/lib/notice/plain-errors.mjs'
 import { memStore } from './helpers.mjs'
 
 const MERGE = '[settings:merge] 設定檔內容無法合併，這次沒有存'

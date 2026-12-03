@@ -21,7 +21,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 /// 名單上這類條目的說明（kind＝process、receivable＝false 的「僅顯示」條目帶這句）。
-/// 後台只保留 detail 等少數欄位，所以新版畫面靠這句認出它；ui/lib/awaiting.mjs 有同一句，test/awaiting.test.mjs 檢查兩邊一致
+/// 後台只保留 detail 等少數欄位，所以新版畫面靠這句認出它；ui/lib/partner/awaiting.mjs 有同一句，test/awaiting.test.mjs 檢查兩邊一致
 pub(crate) const DETAIL: &str = "視窗開著，但在等你按確認";
 
 /// 啟動要超過這麼久才算（剛開的視窗還沒來得及寫出 sessions 檔）

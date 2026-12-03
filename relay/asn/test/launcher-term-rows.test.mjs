@@ -3,9 +3,9 @@
 // 資料夾白名單與 pi 模型清單有本機路徑，換成短的。以前的測試自己造帶 mode: 'term' 的假資料，沒經過後台那道過濾，所以沒抓到
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { remoteModelRows, remoteTermProfile } from '../ui/lib/partner-launch-ui.mjs'
-import { vendorProfilesOf } from '../ui/lib/device-tree.mjs'
-import { isTermProfile } from '../ui/lib/model-catalog.mjs'
+import { remoteModelRows, remoteTermProfile } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { vendorProfilesOf } from '../ui/lib/device/device-tree.mjs'
+import { isTermProfile } from '../ui/lib/launch/model-catalog.mjs'
 
 const STORED_H = {
   profiles: [

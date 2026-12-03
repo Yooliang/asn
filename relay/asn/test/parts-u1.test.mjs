@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PARTS_U1, selectOptions } from '../ui/parts/setting-parts.mjs'
-import { UI_KIT } from '../ui/lib/ui-kit.mjs'
+import { UI_KIT } from '../ui/lib/core/ui-kit.mjs'
 import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
@@ -168,12 +168,12 @@ const missingAliasResets = (partsCss, kitCss) => {
 }
 
 test('守門：kit.css 在非根元素（例如手機 .m-body）改到的變數，parts.css 同一個選擇器也要重設對應的別名', () => {
-  const kit = read('../ui/kit.css')
+  const kit = read('../ui/themes/base/kit.css')
   assert.deepEqual(missingAliasResets(CSS, kit), [])
 })
 
 test('別名重設守門的偵測是真的：拿掉 .m-body 那一行會被抓到', () => {
-  const kit = read('../ui/kit.css')
+  const kit = read('../ui/themes/base/kit.css')
   const without = CSS.replace(/\n\.m-body\{[^}]*\}/, '')
   assert.notEqual(without, CSS, '前提：parts.css 有 .m-body 那一行')
   const miss = missingAliasResets(without, kit)
@@ -208,7 +208,7 @@ const aliasProblems = (partsCss, knownVars) => {
   }
   return { bad, count: srcOf.size }
 }
-const definedVars = () => new Set(['../ui/kit.css', '../ui/style.css'].flatMap(p => [...read(p).matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1])))
+const definedVars = () => new Set(['../ui/themes/base/kit.css', '../ui/themes/base/style.css'].flatMap(p => [...read(p).matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1])))
 
 test('守門：parts.css 的 --asn-*（--asn-hit、--asn-check 以外）都是既有變數的別名；.m-body 重設的來源跟 :root 一致', () => {
   const { bad, count } = aliasProblems(CSS, definedVars())
@@ -231,15 +231,16 @@ test('別名守門的偵測是真的：改成字面值、指到不存在的變�
 
 // ---- 不改變現有畫面 ----
 test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts.css 沒有被任何頁面載入', () => {
+  // 搬進 themes/<組>/、pages/<頁>/ 後（#2479 畫面批）：搬前掃 ui/ 根上的 .css 與 .html（17 個），現在是 themes/<組>/ 裡的 .css（7 個）與 pages/<頁>/ 裡跟頁同名的 .html（10 個）
   const dir = new URL('../ui/', import.meta.url)
-  for (const f of fs.readdirSync(dir)) {
-    if (!/\.(css|html)$/.test(f)) continue
+  const rootFiles = [...fs.readdirSync(new URL('themes/', dir), { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(e => fs.readdirSync(new URL(`themes/${e.name}/`, dir)).filter(f => f.endsWith('.css')).map(f => `themes/${e.name}/${f}`)), ...fs.readdirSync(new URL('pages/', dir)).map(p => `pages/${p}/${p}.html`)]
+  for (const f of rootFiles) {
     const s = fs.readFileSync(new URL(f, dir), 'utf8')
     assert.ok(!/data-input|data-layout/.test(s), `${f} 用到了 data-input／data-layout`)
     assert.ok(!/parts\.css/.test(s), `${f} 載入了 parts.css（F2 還不該有頁面使用）`)
   }
   // 入口只加屬性：list.js、panel.js 設電腦值，m.js 設手機值
-  for (const [f, name] of [['list.js', 'ATTRS_DESKTOP'], ['panel.js', 'ATTRS_DESKTOP'], ['m.js', 'ATTRS_ANDROID']]) {
+  for (const [f, name] of [['pages/list/list.js', 'ATTRS_DESKTOP'], ['pages/panel/panel.js', 'ATTRS_DESKTOP'], ['pages/m/m.js', 'ATTRS_ANDROID']]) {
     assert.match(jsSource(`ui/${f}`), new RegExp(`applyPlatformAttrs\\(document\\.documentElement, ${name}\\)`), f)
   }
 })

@@ -48,7 +48,7 @@ test('啟動時把 ui.log 資料夾交給 auth（拿不到 app handle 的那條�
 })
 
 test('登入頁原樣顯示錯誤字串：不加前綴、不截斷', async () => {
-  const { errorText } = await import('../ui/lib/login.mjs')
+  const { errorText } = await import('../ui/lib/account/login.mjs')
   assert.equal(errorText(TEXT), TEXT)
   assert.equal(errorText(new Error(TEXT)), TEXT)
 })

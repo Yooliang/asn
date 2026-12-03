@@ -1,7 +1,7 @@
 // #351 開新夥伴「運行」四選一（#931 起 asn終端（原生 cli）＞acp通道＞asn終端（pi shell）＞原始 cli 視窗，名稱與順序 #931 定案）與「pi 是通道不是廠家」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MODEL_CATALOG, RUN_OPTION_LABEL, runOptions, vendorRows } from '../ui/lib/model-catalog.mjs'
+import { MODEL_CATALOG, RUN_OPTION_LABEL, runOptions, vendorRows } from '../ui/lib/launch/model-catalog.mjs'
 
 const row = id => MODEL_CATALOG.find(m => m.id === id)
 const keys = r => r.options.map(o => `${o.key}:${o.ok ? 'ok' : 'no'}`)
@@ -69,8 +69,8 @@ test('沒偵測到 pi 的說明（#394）：講清楚是「沒有 pi」、找過
 test('畫面上沒有「運行」：規則還在（上面的測試），但手機與電腦版的開新夥伴畫面都不再顯示它（避免規則綠、畫面卻還留著選項的假綠）', async () => {
   const fs = await import('node:fs')
   const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
-  const mLaunch = read('m.html').slice(read('m.html').indexOf('class="m-pgin m-lch"'), read('m.html').indexOf('<!-- /內頁 -->'))
-  const dlg = read('list.html').slice(read('list.html').indexOf('id="partner-dlg-title"'), read('list.html').indexOf('<!-- 終端：等你回答的提示框'))
+  const mLaunch = read('pages/m/m.html').slice(read('pages/m/m.html').indexOf('class="m-pgin m-lch"'), read('pages/m/m.html').indexOf('<!-- /內頁 -->'))
+  const dlg = read('pages/list/list.html').slice(read('pages/list/list.html').indexOf('id="partner-dlg-title"'), read('pages/list/list.html').indexOf('<!-- 終端：等你回答的提示框'))
   assert.ok(mLaunch.length > 1000 && dlg.length > 1000, '截到兩個畫面的範圍')
   for (const [name, html] of [['手機第 2 頁', mLaunch], ['電腦版對話框', dlg]]) {
     for (const label of Object.values(RUN_OPTION_LABEL)) assert.ok(!html.includes(label), `${name} 不該出現「${label}」`)

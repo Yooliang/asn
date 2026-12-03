@@ -1,8 +1,8 @@
 // issue #16：對方視窗的 AI 在回信開頭自己加的「[回覆 id=<uuid> → <節點/視窗>]」抬頭，顯示時剝掉。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { esc, stripReplyHead } from '../ui/lib/text.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { esc, stripReplyHead } from '../ui/lib/chat/text.mjs'
 import { memStore } from './helpers.mjs'
 import { U } from './fake-relay.mjs'
 

@@ -2,12 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
-import { normalizeView } from '../ui/lib/known-peers.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
+import { normalizeView } from '../ui/lib/device/known-peers.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = read('../ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
+const panel = read('../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
 
 
 test('設定頁：有「允許遠端在這台打字」勾選，說明寫清楚紅條與關掉的效果，沒有內部名詞', () => {
@@ -23,7 +23,7 @@ test('接線：預設開（舊後端沒有欄位也顯示開著）、開關呼�
   assert.match(list, /remoteInput: s\.remote_input !== false/)
   assert.match(list, /case 'bridge-remote-input': await setBridgeRemoteInput\(value === true\)/)
   assert.match(list, /bridgeApi\.setRemoteInput\(on\)/)
-  assert.match(fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8'), /setRemoteInput: on => invoke\('bridge_set_remote_input', \{ on \}\)/)
+  assert.match(fs.readFileSync(new URL('../ui/lib/core/tauri.mjs', import.meta.url), 'utf8'), /setRemoteInput: on => invoke\('bridge_set_remote_input', \{ on \}\)/)
   assert.match(list, /remoteInput: bridge\.remoteInput/, '傳給設定面板')
   assert.ok(!list.includes('input-consent-'), '畫面不再聽確認框的事件')
 })

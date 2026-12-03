@@ -4,13 +4,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BAR_KEYS, barSlots } from '../ui/lib/actionbar.mjs'
-import { TERM_BAR_WHY, TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termFriends, termManageItems } from '../ui/lib/term-chat.mjs'
+import { BAR_KEYS, barSlots } from '../ui/lib/chat/actionbar.mjs'
+import { TERM_BAR_WHY, TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termFriends, termManageItems } from '../ui/lib/term/term-chat.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
-const html = read('ui/list.html')
+const html = read('ui/pages/list/list.html')
 const pane = html.slice(html.indexOf('<div class="pane term-pane"'), html.indexOf('<!-- 指引、設定的聊天窗'))
 const compose = pane.slice(pane.indexOf('<div class="tp-compose"'))
 
@@ -31,7 +31,7 @@ test('終端分頁：自己開的分頁讓 term-view 占滿剩餘高度', () => 
 
 test('終端分頁：上方掛和夥伴對話同一個功能列，自己開的分頁只有「管理」可用，其餘 5 格反灰並有說明', () => {
   assert.ok(pane.includes('<action-bar') && pane.includes(':blocked="termBarBlocked"') && pane.includes(':ops="termBarOps"') && pane.includes('@ops="onTermBarOp"'))
-  assert.match(jsSource('ui/list.js'), /app\.component\('action-bar', ActionBar\)/)
+  assert.match(jsSource('ui/pages/list/list.js'), /app\.component\('action-bar', ActionBar\)/)
   const own = { id: '4', profile: 'agy', title: 'agy #4', folder: 'proj', state: 'idle' }
   const slotsOf = row => {
     const f = termFriends([row], { selfNode: 'H' })[0]
@@ -50,7 +50,7 @@ test('終端分頁：上方掛和夥伴對話同一個功能列，自己開的�
   assert.match(adopted.find(s => s.key === 'manage').reason, /解除接手/, '接手窗格的管理說明指向「解除接手」')
   assert.deepEqual(Object.keys(TERM_BAR_WHY).sort(), [...BAR_KEYS].sort())
   assert.match(TERM_BAR_WHY.call, /不支援通話/)
-  const bar = read('ui/lib/actionbar.mjs')
+  const bar = read('ui/lib/chat/actionbar.mjs')
   assert.ok(bar.includes('props.blocked?.[s.key]') && bar.includes('lite.value'), '簡版不向後端查詢')
 })
 
@@ -61,7 +61,7 @@ test('#910 管理選單：自己開的分頁有「關閉視窗」，接手窗格
 })
 
 test('#910 關閉視窗：先確認（取消不呼叫），確認後用正確的編號呼叫 termStop；失敗給使用者看得懂的話', async () => {
-  const js = jsSource('ui/list.js'), html2 = read('ui/list.html')
+  const js = jsSource('ui/pages/list/list.js'), html2 = read('ui/pages/list/list.html')
   // 選單只會打開確認框，不會直接呼叫 termStop；真的呼叫只在確認鈕的流程裡
   const open = js.slice(js.indexOf('function onTermBarOp'), js.indexOf('function termCloseCancel'))
   assert.ok(open.includes('open: true') && !open.includes('termStop') && !open.includes('closeTermRun'), '選單只開確認框')
@@ -82,7 +82,7 @@ test('#910 接手窗格不會被這條路關掉', async () => {
   const calls = []
   const r = await closeTermRun({ termStop: async q => { calls.push(q) } }, { id: '9', adopted: true })
   assert.equal(r.ok, false); assert.equal(calls.length, 0)
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   const fn = js.slice(js.indexOf('function onTermBarOp'), js.indexOf('function termCloseCancel'))
   assert.ok(fn.includes('termPaneRow.value.adopted) return'), '接手窗格連確認框都不開')
 })

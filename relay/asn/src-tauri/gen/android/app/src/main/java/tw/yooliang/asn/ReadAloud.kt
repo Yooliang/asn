@@ -12,7 +12,7 @@ import java.util.Locale
 // 念出訊息（#2304）：對話裡的喇叭鈕與「收到新訊息自動念」用的語音合成。
 // 與通話用的 CallVoice.kt 各用各的 TextToSpeech 引擎：通話結束時關掉它的引擎，不會把正在念的訊息一起關掉。
 // 事件走自己的 window.__asnReadEvent(json 字串)：read-done／read-error／read-voices。
-// 網頁（ui/lib/mobile-speak.mjs）決定念什麼、念哪一段；這裡只負責把系統的結果變成事件推回網頁，不碰金鑰、不碰收信。
+// 網頁（ui/lib/mobile/mobile-speak.mjs）決定念什麼、念哪一段；這裡只負責把系統的結果變成事件推回網頁，不碰金鑰、不碰收信。
 class ReadAloud(private val activity: MainActivity) {
   private var tts: TextToSpeech? = null
   @Volatile private var ready = false

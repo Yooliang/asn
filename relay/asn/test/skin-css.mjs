@@ -15,7 +15,7 @@ function splitTop(s) {
   out.push(cur); return out.map(x => x.trim()).filter(Boolean)
 }
 export function commonFor(skin) {
-  const css = rd('skin-common.css'); const prefix = `:root[data-skin="${skin}"] `
+  const css = rd('themes/shared/skin-common.css'); const prefix = `:root[data-skin="${skin}"] `
   let out = '', i = 0
   while (i < css.length) {
     if (css.startsWith('/*', i)) { const j = css.indexOf('*/', i) + 2; out += css.slice(i, j) + '\n'; i = j; continue }
@@ -27,4 +27,4 @@ export function commonFor(skin) {
   }
   return out
 }
-export const skinCss = (skin, own = skin === 'line' ? 'line.css' : 'modern.css') => commonFor(skin) + rd(own)
+export const skinCss = (skin, own = skin === 'line' ? 'themes/line/line.css' : 'themes/modern/modern.css') => commonFor(skin) + rd(own)

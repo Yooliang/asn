@@ -2,10 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ACCT_TEXT, acctButtonDevices, acctErrorText, acctSheetView, confirmText, runAcctSwitch } from '../ui/lib/mobile-acct.mjs'
-import { normalizeNav, pageNav, tabLabel, tabNav } from '../ui/lib/mobile.mjs'
-import { PAGE_TAB, acctPage } from '../ui/lib/mobile-fourth.mjs'
-import { pageTitle } from '../ui/lib/mobile-nav.mjs'
+import { ACCT_TEXT, acctButtonDevices, acctErrorText, acctSheetView, confirmText, runAcctSwitch } from '../ui/lib/mobile/mobile-acct.mjs'
+import { normalizeNav, pageNav, tabLabel, tabNav } from '../ui/lib/mobile/mobile.mjs'
+import { PAGE_TAB, acctPage } from '../ui/lib/mobile/mobile-fourth.mjs'
+import { pageTitle } from '../ui/lib/mobile/mobile-nav.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -94,8 +94,8 @@ test('送出並等結果：成功、對方拒絕、失敗原因、逾時都有�
 })
 
 test('頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', () => {
-  const js = jsSource('ui/m.js'), html = read('ui', 'm.html')
-  const ex = read('ui', 'lib', 'tauri.mjs')   // 指令名在出口（#2106 ⑬），m.js 走 mobileAccountApi
+  const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
+  const ex = read('ui', 'lib', 'core/tauri.mjs')   // 指令名在出口（#2106 ⑬），m.js 走 mobileAccountApi
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status']) assert.ok(ex.includes(`'${c}'`), c)
   for (const c of ['mobileAccountApi.list(node)', 'mobileAccountApi.switchTo(node, email)', 'mobileAccountApi.status(ids)']) assert.ok(js.includes(c), c)
   assert.doesNotMatch(js, /acct_remote_/, '手機不叫電腦端的 acct_remote_* 指令')
@@ -105,7 +105,7 @@ test('頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.
 })
 
 test('入口改成低調的「選項」小按鈕，按下當內頁整頁顯示（#461：不再借用對話分頁），不是浮層', () => {
-  const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = jsSource('ui/m.js')
+  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
   assert.equal(ACCT_TEXT.button, '選項')
   assert.doesNotMatch(ACCT_TEXT.button, /Claude|切換/)
   // 導覽：內頁的標題＝頁標題（#268）；分頁列的四個字固定（設備卡上的按鈕仍叫「選項」）

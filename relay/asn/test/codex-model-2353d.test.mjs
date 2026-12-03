@@ -2,12 +2,12 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { PARTIAL_LIST_NOTE, modelState } from '../ui/lib/remote-models.mjs'
-import { LAUNCH_MODEL_RUN, NO_ENGINE_NOTE, launchModelChoices } from '../ui/lib/model-catalog.mjs'
-import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../ui/lib/remote-launch-models.mjs'
-import { createModelLoader } from '../ui/lib/local-models.mjs'
-import { buildLaunchRequest } from '../ui/lib/mobile-launch.mjs'
-import { existingPartnerNoticeText, modelNotAppliedNoticeText } from '../ui/lib/partner-launch-notify.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { PARTIAL_LIST_NOTE, modelState } from '../ui/lib/launch/remote-models.mjs'
+import { LAUNCH_MODEL_RUN, NO_ENGINE_NOTE, launchModelChoices } from '../ui/lib/launch/model-catalog.mjs'
+import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../ui/lib/launch/remote-launch-models.mjs'
+import { createModelLoader } from '../ui/lib/launch/local-models.mjs'
+import { buildLaunchRequest } from '../ui/lib/mobile/mobile-launch.mjs'
+import { existingPartnerNoticeText, modelNotAppliedNoticeText } from '../ui/lib/partner/partner-launch-notify.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 mock.method(console, 'info', () => {})
 afterEach(() => {})
@@ -39,7 +39,7 @@ test('隱藏的型號不在清單：解析只認 list（後端 Rust 測試鎖住
   const v = modelState({ models: [entry()] }, 'codex', { where: 'local', narrow: false })
   assert.deepEqual(v.models.map(m => m.id), ['m-1', 'm-2'])
   // 下拉第一項固定「不指定（照預設）」，其後才是清單
-  assert.match(read('ui/m.html'), /<option value="">不指定（照預設）<\/option><option v-for="mo in lchModel\.models"/, '手機同一個寫法')
+  assert.match(read('ui/pages/m/m.html'), /<option value="">不指定（照預設）<\/option><option v-for="mo in lchModel\.models"/, '手機同一個寫法')
 })
 
 test('清單不保證完整：探測帶 partial 才出那句；沒有標記（含後台丟掉）、非 true 都不出、也不出錯', () => {
@@ -66,8 +66,8 @@ test('launchModelView 把 hint 帶到畫面；別的 kind 沒有 hint；畫面�
   assert.equal(view.hint, PARTIAL_LIST_NOTE); assert.equal(view.models.length, 2)
   assert.equal(launchModelView({ show: true, kind: 'list', vendor: 'codex', models: [], note: '' }, undefined).hint, '', '還沒讀到：沒有說明')
   assert.equal(launchModelView({ show: true, kind: 'aliases', vendor: '', models: [], note: '' }, ready).hint, '')
-  assert.match(read('ui/list.html'), /launchModel\.show &amp;&amp; launchModel\.hint/)
-  assert.match(read('ui/m.html'), /lchModel\.show && lchModel\.hint/)
+  assert.match(read('ui/pages/list/list.html'), /launchModel\.show &amp;&amp; launchModel\.hint/)
+  assert.match(read('ui/pages/m/m.html'), /lchModel\.show && lchModel\.hint/)
 })
 
 test('選的型號必須在目前清單裡（沿用 pickedModel）；不在就當不指定', () => {
@@ -85,7 +85,7 @@ test('本機讀 Codex 清單：代號走統一規則（不套切換模型的窄�
   await loader.load('codex'); await loader.load('gemini')
   assert.deepEqual(seen.codex.models.map(m => m.id), ['gpt-a-1', wide])
   assert.deepEqual(seen.gemini.models.map(m => m.id), ['gpt-a-1'], '切換模型的窄規則仍套在其他家')
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /narrow: v => v !== 'codex'/)
   // 本機對話框的 launchModelChoices 呼叫不能加 remote（那會讓 Codex 沒有下拉）
   assert.match(js, /launchModelChoices\(dlgRow\.value\?\.id, dlgAuto\.value\.run, \{ engine: localProfileEngine\(partnerDlg\.profile, remoteLaunchers\.value\[info\.node\]\) \}\)/)
@@ -104,7 +104,7 @@ test('開窗結果的 model_note：接舊對話沒套用時顯示一句白話；
   assert.equal(ex.title, '夥伴已在跑'); assert.ok(ex.body.endsWith(`${note}。`))
   assert.equal(existingPartnerNoticeText('小乙', '', false).body, '「小乙」已經在跑，已切到前景。', '沒有 model_note 不變')
   // 開窗結果的出口真的有接上
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /opened\.model_note/)
   assert.match(js, /modelNotAppliedNoticeText\(partnerDlg\.name, opened\.model_note\)/)
 })

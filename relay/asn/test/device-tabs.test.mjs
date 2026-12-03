@@ -6,7 +6,7 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記（<!--[-->、<!--]-->），比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 import { withIdentity } from './helpers/with-identity.mjs'
@@ -88,7 +88,7 @@ test('窄的時候整排不換行、平均排成一列（用面板寬度判斷�
 
 test('危險鈕：永久移除用共用按鈕的危險狀態', () => {
   // 「永久移除」鈕搬進 AsnDeviceDetail（#1763 C7b-1）：條件照舊（不是自己、還能移除才亮），殼把元件的 remove-ask 接到 askRemove = true
-  assert.match(read('../ui/lib/settings-panel.mjs'), /@remove-ask="askRemove = true"/)
+  assert.match(read('../ui/lib/settings/settings-panel.mjs'), /@remove-ask="askRemove = true"/)
 })
 
 test('詳情的欄位：最後在線只寫在線與否；平台、ASN 版本；帳號的事不寫在裡面', async () => {

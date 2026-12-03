@@ -5,16 +5,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from './helpers/render.mjs'
-import { AsnButton, AsnNote } from '../ui/lib/ui-kit.mjs'
-import { LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, LOGIN_NOT_SAVED_TEXT, ReloginBar, createReloginWatch } from '../ui/lib/relogin-bar.mjs'
+import { AsnButton, AsnNote } from '../ui/lib/core/ui-kit.mjs'
+import { LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, LOGIN_NOT_SAVED_TEXT, ReloginBar, createReloginWatch } from '../ui/lib/account/relogin-bar.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const TEXT = '這次登入沒能保存，下次開啟需要重新登入'
 const TAG_RE = /<asn-note v-if="reloginBar\.notSavedShow"[^>]*>[\s\S]*?<\/asn-note>/
 
 const SHELLS = [
-  ['手機', 'ui/m.html', 'ui/m.js', 'phone', /<relogin-bar variant="phone"[^>]*><\/relogin-bar>\n\s*<asn-note v-if="reloginBar\.notSavedShow"/],
-  ['電腦', 'ui/list.html', 'ui/list.js', 'desk', /<relogin-bar variant="desk"[^>]*><\/relogin-bar>\n\s*<asn-note v-if="reloginBar\.notSavedShow"/],
+  ['手機', 'ui/pages/m/m.html', 'ui/pages/m/m.js', 'phone', /<relogin-bar variant="phone"[^>]*><\/relogin-bar>\n\s*<asn-note v-if="reloginBar\.notSavedShow"/],
+  ['電腦', 'ui/pages/list/list.html', 'ui/pages/list/list.js', 'desk', /<relogin-bar variant="desk"[^>]*><\/relogin-bar>\n\s*<asn-note v-if="reloginBar\.notSavedShow"/],
 ]
 
 // 兩條橫幅一起掛：relogin-bar 在前、提示在後，跟殼裡的順序一樣
@@ -113,7 +113,7 @@ for (const [name, html, js, variant, placement] of SHELLS) {
   test(`${name}殼：提示接在「需要重新登入」那條的正下方、字從共用常數來、AsnNote 與 AsnButton 有註冊`, () => {
     const h = read(html), s = read(js)
     assert.match(h, placement, '放在原本重新登入提醒條的旁邊（位置 C）')
-    assert.match(s, /import \{[^}]*\bLOGIN_NOT_SAVED_TEXT\b[^}]*\} from '\.\/lib\/relogin-bar\.mjs'/)
+    assert.match(s, /import \{[^}]*\bLOGIN_NOT_SAVED_TEXT\b[^}]*\} from '\.\.\/\.\.\/lib\/account\/relogin-bar\.mjs'/)
     assert.match(s, /reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved,/, '殼把字和動作交給畫面')
     if (name === '電腦') {
       assert.match(s, /app\.component\('AsnNote', AsnNote\)/)

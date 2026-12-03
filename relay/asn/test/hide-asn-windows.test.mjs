@@ -1,14 +1,14 @@
 // 名單上「ASN 程式本身」的視窗（engine＝asn）一律隱藏；設備分組、設備頁籤仍在，人數與未讀不算它。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildFriends, isAsnWindow, withoutAsn } from '../ui/lib/roster.mjs'
-import { deviceItems, deviceTabs, groupHeading } from '../ui/lib/tabs.mjs'
-import { pageItems, pageTabs } from '../ui/lib/dims.mjs'
-import { rosterListItems, rosterShownGroups } from '../ui/lib/search.mjs'
-import { rosterGroups, totalUnread } from '../ui/lib/mobile.mjs'
-import { totalUnread as prefsUnread } from '../ui/lib/prefs.mjs'
-import { activeFriends, archivedFriends } from '../ui/lib/archive.mjs'
-import { isManageable } from '../ui/lib/partner-ops.mjs'
+import { buildFriends, isAsnWindow, withoutAsn } from '../ui/lib/roster/roster.mjs'
+import { deviceItems, deviceTabs, groupHeading } from '../ui/lib/roster/tabs.mjs'
+import { pageItems, pageTabs } from '../ui/lib/roster/dims.mjs'
+import { rosterListItems, rosterShownGroups } from '../ui/lib/chat/search.mjs'
+import { rosterGroups, totalUnread } from '../ui/lib/mobile/mobile.mjs'
+import { totalUnread as prefsUnread } from '../ui/lib/settings/prefs.mjs'
+import { activeFriends, archivedFriends } from '../ui/lib/partner/archive.mjs'
+import { isManageable } from '../ui/lib/partner/partner-ops.mjs'
 
 const F = (node, nick, engine, extra = {}) => ({ id: `${node}/${nick}`, node, agent: nick, nick, device: `設備${node}`, engine, status: 'online', unread: 0, ...extra })
 const FRIENDS = [

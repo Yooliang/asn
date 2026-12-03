@@ -10,8 +10,8 @@ import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { mountComponent } from './helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const HTML = read('../ui/m.html')
-const MJS = read('../ui/m.js')
+const HTML = read('../ui/pages/m/m.html')
+const MJS = read('../ui/pages/m/m.js')
 const A = HTML.indexOf(`fourthPage.kind === 'setting'`)
 const B = HTML.indexOf(`fourthPage.kind === 'guide'`)
 const SET = HTML.slice(A, B)

@@ -1,5 +1,5 @@
 // 設定頁測試用：把手寫的設備列補上 buildDeviceTree 一定會帶的 named／identity（#1829）。
-import { deviceIdentity } from '../../ui/lib/device-identity.mjs'
+import { deviceIdentity } from '../../ui/lib/device/device-identity.mjs'
 
 export const withIdentity = d => ({
   named: true,

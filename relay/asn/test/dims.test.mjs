@@ -1,9 +1,9 @@
 // 分頁依／分組依：維度計算、選項連動、舊設定轉換、廠商推斷。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_DIMS, groupItems, groupOptions, loadDims, normalizeDims, pageItems, pageTabs, withTabDim } from '../ui/lib/dims.mjs'
-import { displayVendorKey, engineKey, groupHeading, groupInDevice } from '../ui/lib/tabs.mjs'
-import { buildFriends } from '../ui/lib/roster.mjs'
+import { DEFAULT_DIMS, groupItems, groupOptions, loadDims, normalizeDims, pageItems, pageTabs, withTabDim } from '../ui/lib/roster/dims.mjs'
+import { displayVendorKey, engineKey, groupHeading, groupInDevice } from '../ui/lib/roster/tabs.mjs'
+import { buildFriends } from '../ui/lib/roster/roster.mjs'
 
 const F = (node, device, nick, status = 'online', engine = null, kind = null, unread = 0) => ({ id: `${node}/${nick}`, node, device, nick, status, engine, kind, unread })
 const SAMPLE = [
@@ -105,7 +105,7 @@ test('分組：設備組用設備名、本機排第一；標題規則照 groupHe
 })
 
 test('設備順序規則共用：設定的設備頁籤與手機也是本機第一、有人在線的在前、整台離線的在後', async () => {
-  const { launchDeviceRows } = await import('../ui/lib/partner-launch-ui.mjs')
+  const { launchDeviceRows } = await import('../ui/lib/partner/partner-launch-ui.mjs')
   const friends = [
     { node: 'W', device: '工作機', status: 'offline' }, { node: 'H', device: '家用機', status: 'online' },
     { node: 'G', device: 'Grok', status: 'online' }, { node: 'A', device: 'Aegis', status: 'busy' },

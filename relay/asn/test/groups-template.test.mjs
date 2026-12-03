@@ -19,8 +19,8 @@ const compiles = (tpl, name) => {
   assert.deepEqual(errs, [], name)
 }
 
-const sheet = read('ui', 'lib', 'group-sheet.mjs')
-const chatpane = jsSource('ui/lib/chatpane.mjs')
+const sheet = read('ui', 'lib', 'rooms/group-sheet.mjs')
+const chatpane = jsSource('ui/lib/chat/chatpane.mjs')
 
 test('群組對話框與確認卡片的樣板能編譯', () => {
   const tpls = [...sheet.matchAll(/template: `([\s\S]*?)`,/g)].map(m => m[1])
@@ -30,12 +30,12 @@ test('群組對話框與確認卡片的樣板能編譯', () => {
 })
 
 test('電腦版 list.html、chat.html 與手機版 m.html 能編譯', () => {
-  for (const f of ['list.html', 'chat.html', 'm.html']) {
+  for (const f of ['pages/list/list.html', 'pages/chat/chat.html', 'pages/m/m.html']) {
     const html = read('ui', f)
-    const m = /<div id="app"[^>]*>([\s\S]*)<\/div>\s*<script src="vendor\//.exec(html)
+    const m = /<div id="app"[^>]*>([\s\S]*)<\/div>\s*<script src="\.\.\/\.\.\/vendor\//.exec(html)
     assert.ok(m, f)
     compiles(m[1], f)
-    assert.match(html, /href="group\.css"/, `${f} 要載入 group.css`)
+    assert.match(html, /href="\.\.\/\.\.\/themes\/base\/group\.css"/, `${f} 要載入 group.css`)
   }
 })
 
@@ -55,16 +55,16 @@ test('畫面不顯示成員鍵與代號：樣板的插值裡沒有 key／ref／m
 })
 
 test('入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', () => {
-  const m = read('ui', 'm.html')
+  const m = read('ui', 'pages/m/m.html')
   // 手機：建立／加入在右上角「＋」選單；群組對話分組在各設備分組之前，沒有群組就整組不顯示（不放空提示列）
   assert.ok(m.indexOf('m-group m-rooms') < m.indexOf('v-for="g in groups"'), '群組對話排在設備分組之前')
   const plus = m.slice(m.indexOf('m-plus-wrap'), m.indexOf('</header>', m.indexOf('m-plus-wrap')))
   assert.match(plus, /pickPlus\('create'\)/); assert.match(plus, /pickPlus\('join'\)/); assert.match(plus, /pickPlus\('launch'\)/)
   assert.match(plus, /建立群組/); assert.match(plus, /加入群組／貼邀請碼/); assert.match(plus, /開新夥伴/)
-  assert.match(jsSource('ui/m.js'), /pickPlus = op => \{[^}]*groupFlow\.openCreate\(\)[^}]*groupFlow\.openJoin\(\)[^}]*openLaunch\(''\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /pickPlus = op => \{[^}]*groupFlow\.openCreate\(\)[^}]*groupFlow\.openJoin\(\)[^}]*openLaunch\(''\)/)
   // 本人資訊列：第一行帳號名稱、第二行「狀態・設備名稱」
-  const mj = jsSource('ui/m.js'); const lj = jsSource('ui/list.js')
-  assert.match(mj, /chatGroupItems\(f\)/); assert.match(read('ui', 'lib', 'actionbar.mjs'), /label: '邀請別人加入'/, '手機的邀請項目由共用的 chatGroupItems 提供（#1421）'); assert.match(sheet + chatpane, /邀請別人加入/)
+  const mj = jsSource('ui/pages/m/m.js'); const lj = jsSource('ui/pages/list/list.js')
+  assert.match(mj, /chatGroupItems\(f\)/); assert.match(read('ui', 'lib', 'chat/actionbar.mjs'), /label: '邀請別人加入'/, '手機的邀請項目由共用的 chatGroupItems 提供（#1421）'); assert.match(sheet + chatpane, /邀請別人加入/)
   assert.match(lj, /watchInvite\(core\.hub, onInviteCode\)/); assert.match(mj, /watchInvite\(core\.hub, onInviteCode\)/)
 })
 
@@ -74,24 +74,24 @@ test('簽章動作只走 relay_group／帶簽章的讀寫指令；Rust 端指令
   const handler = lib.match(/generate_handler!\[([\s\S]*?)\]\);/g) ?? []
   assert.equal(handler.length, 2)
   assert.ok(handler.every(h => /\brelay_group\b/.test(h) && /\binvite_pending\b/.test(h)), '電腦與手機的指令清單都要有')
-  const ui = ['list.js', 'm.js'].map(f => read('ui', f)).join('\n') + read('ui', 'lib', 'room-hub.mjs') + read('ui', 'lib', 'group-flow.mjs')
+  const ui = ['pages/list/list.js', 'pages/m/m.js'].map(f => read('ui', f)).join('\n') + read('ui', 'lib', 'rooms/room-hub.mjs') + read('ui', 'lib', 'rooms/group-flow.mjs')
   assert.doesNotMatch(ui, /invoke\('relay_group'/, 'relay_group 只在 groups.mjs 的包裝裡呼叫一次')
-  assert.equal((read('ui', 'lib', 'tauri.mjs').match(/call\('relay_group'/g) ?? []).length, 1)   // 指令名在出口
-  assert.match(read('ui', 'lib', 'groups.mjs'), /makeGroupActApi\(invoke\)/)
+  assert.equal((read('ui', 'lib', 'core/tauri.mjs').match(/call\('relay_group'/g) ?? []).length, 1)   // 指令名在出口
+  assert.match(read('ui', 'lib', 'rooms/groups.mjs'), /makeGroupActApi\(invoke\)/)
 })
 
 test('頁面腳本語法正確（list.js、m.js、chat.js 與群組模組）：語法錯誤在真機上的樣子是整頁沒掛載、露出 {{ }} 原文', () => {
   const { transformSync } = require('esbuild')
-  for (const f of ['ui/list.js', 'ui/m.js', 'ui/chat.js', 'ui/lib/chatpane.mjs', 'ui/lib/groups.mjs', 'ui/lib/group-flow.mjs', 'ui/lib/group-sheet.mjs', 'ui/lib/room-hub.mjs', 'ui/lib/mobile-rooms.mjs']) {
+  for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js', 'ui/pages/chat/chat.js', 'ui/lib/chat/chatpane.mjs', 'ui/lib/rooms/groups.mjs', 'ui/lib/rooms/group-flow.mjs', 'ui/lib/rooms/group-sheet.mjs', 'ui/lib/rooms/room-hub.mjs', 'ui/lib/mobile/mobile-rooms.mjs']) {
     assert.doesNotThrow(() => transformSync(read(...f.split('/')), { loader: 'js', format: 'esm', target: 'esnext' }), f)
   }
 })
 
 test('加我的另一個 AI 入口＋群組附件放行：選單項目、聚焦區塊、旗標不再整個群組禁用', () => {
-  assert.match(read('ui', 'lib', 'actionbar.mjs'), /key: 'addai', label: '加我的另一個 AI'/)
-  assert.match(jsSource('ui/list.js'), /what === 'addai'\) groupFlow\.openManage\(rid, \{ focusAdd: true \}\)/)
-  assert.match(jsSource('ui/m.js'), /return chatGroupItems\(f\)/, '手機群組選單跟電腦版同一份（含加我的另一個 AI；#1421 起經共用函式 chatGroupItems）'); assert.match(jsSource('ui/m.js'), /key === 'addai' && f\.room\) groupFlow\.openManage/)
-  assert.match(read('ui', 'lib', 'group-sheet.mjs'), /<h3 class="gs-h"[^>]*>加我的另一個 AI<\/h3>/)
-  assert.doesNotMatch(read('ui', 'lib', 'mobile-rooms.mjs'), /attachments: false/, '假夥伴不再寫死 attachments:false（只有 external 才隱藏附件鈕）')
-  assert.match(read('ui', 'lib', 'attach-send.mjs'), /hub\.postAttachment\(roomIdOf\(id\), item, caption\)/, '群組附件走 hub.postAttachment（電腦與手機共用 createSendAttachTo）'); for (const f of ['ui/list.js', 'ui/m.js']) assert.match(jsSource(f), /createSendAttachTo\(\{ hub, /, f)
+  assert.match(read('ui', 'lib', 'chat/actionbar.mjs'), /key: 'addai', label: '加我的另一個 AI'/)
+  assert.match(jsSource('ui/pages/list/list.js'), /what === 'addai'\) groupFlow\.openManage\(rid, \{ focusAdd: true \}\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /return chatGroupItems\(f\)/, '手機群組選單跟電腦版同一份（含加我的另一個 AI；#1421 起經共用函式 chatGroupItems）'); assert.match(jsSource('ui/pages/m/m.js'), /key === 'addai' && f\.room\) groupFlow\.openManage/)
+  assert.match(read('ui', 'lib', 'rooms/group-sheet.mjs'), /<h3 class="gs-h"[^>]*>加我的另一個 AI<\/h3>/)
+  assert.doesNotMatch(read('ui', 'lib', 'mobile/mobile-rooms.mjs'), /attachments: false/, '假夥伴不再寫死 attachments:false（只有 external 才隱藏附件鈕）')
+  assert.match(read('ui', 'lib', 'photo/attach-send.mjs'), /hub\.postAttachment\(roomIdOf\(id\), item, caption\)/, '群組附件走 hub.postAttachment（電腦與手機共用 createSendAttachTo）'); for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js']) assert.match(jsSource(f), /createSendAttachTo\(\{ hub, /, f)
 })

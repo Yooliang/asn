@@ -82,7 +82,7 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
   ${CATCH_FAIL_END_JS}`
 
 const scene = (name, kase, bar, closed = false) => ({
-  name, page: 'list.html', width: 900, height: 700,
+  name, page: 'pages/list/list.html', width: 900, height: 700,
   state: { signedIn: true, bar, dlsw: kase },
   ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: { switchModels: { kase, closed } }, shot: `${name}.png`,
 })

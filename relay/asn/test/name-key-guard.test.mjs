@@ -178,7 +178,7 @@ test('#2479 R2：左邊、右邊、JSON 取值、Some(name) 都抓得到', () =>
   }
   assert.equal(rs('R2', 'fn a(){ if w.name == other.name {} }'), 1, '一個比對算一次')
   for (const line of ['a.agent === f.agent', "m.to_agent === me", 'x?.name !== peer', 'f.agent?.trim() === n']) assert.equal(js('R2', `const k = ${line}`), 1, line)
-  assert.equal(count('R2', 'relay/asn/ui/m.html', '<i v-if="f.agent === cur">'), 1, '樣板屬性裡的比對')
+  assert.equal(count('R2', 'relay/asn/ui/pages/m/m.html', '<i v-if="f.agent === cur">'), 1, '樣板屬性裡的比對')
 })
 
 test('#2479 R2：型別檢查、空值、程序與檔名字面、長度、函式呼叫、註解不誤抓', () => {
@@ -303,7 +303,7 @@ test('#2479 R8：呼叫處抓得到、宣告不算；沒登記、登記多於實
 test('#2479 區塊分法與要掃的檔', () => {
   const cases = {
     [`${SRC}/bridge/core.rs`]: 'core', [`${SRC}/lib.rs`]: 'core', [`${SRC}/launch/term.rs`]: 'launch', [`${SRC}/cli/send.rs`]: 'ops-cli',
-    [`${SRC}/bridge/partner_ops.rs`]: 'ops-cli', [`${SRC}/bridge/engines/pi.rs`]: 'ops-cli', 'relay/asn/ui/list.js': 'ui', 'supabase/functions/relay/index.ts': 'supabase',
+    [`${SRC}/bridge/partner_ops.rs`]: 'ops-cli', [`${SRC}/bridge/engines/pi.rs`]: 'ops-cli', 'relay/asn/ui/pages/list/list.js': 'ui', 'supabase/functions/relay/index.ts': 'supabase',
     'relay/pi-extension/a.test.mjs': 'tests', [`${SRC}/bridge/tests/a_it.rs`]: 'tests', [`${SRC}/settings/raw_tests.rs`]: 'tests',
     'supabase/functions/_shared/a_test.ts': 'tests', 'tests/a_sql.test.mjs': 'tests',
   }
@@ -426,7 +426,7 @@ test('#2479 入口值寫死：允許的三個值過；別的檔、別的函式�
   const env = { fileExists: () => true }
   const allowed = { ...ok, rust: { files: [`${SRC}/partner/resolve.rs`] }, js: { files: ['relay/asn/ui/lib/partner-id.mjs'], functions: ['resolveTyped'] }, sql: { functions: ['relay.partner_resolve'] } }
   assert.deepEqual(checkEntries(allowed, env), [])
-  for (const bad of [{ rust: { files: [`${SRC}/bridge/core.rs`] } }, { js: { files: ['relay/asn/ui/lib/roster.mjs'], functions: [] } }, { sql: { functions: ['public.asn_relay_send'] } }]) {
+  for (const bad of [{ rust: { files: [`${SRC}/bridge/core.rs`] } }, { js: { files: ['relay/asn/ui/lib/roster/roster.mjs'], functions: [] } }, { sql: { functions: ['public.asn_relay_send'] } }]) {
     assert.equal(checkEntries({ ...allowed, ...bad }, env).length, 1, JSON.stringify(bad))
   }
 })
@@ -470,7 +470,7 @@ test('#2479 R2：事件的 target 對 currentTarget 排除；全域 window 只�
   for (const line of ['e.target === other.currentTarget', 'e.target === me', 'e.target === e.currentTarget.owner', 'p.target === e.currentTarget']) assert.equal(js('R2', `if (${line}) f()`), 1, line)
   assert.equal(rs('R2', 'fn a(){ if e.target == e.current_target {} }'), 1)
   const line = 'if (e.source === window) f()'
-  for (const file of ['relay/asn/ui/m.js', 'relay/asn/ui/lib/x.mjs', 'site/app.js']) assert.equal(count('R2', file, line), 0, file)
+  for (const file of ['relay/asn/ui/pages/m/m.js', 'relay/asn/ui/lib/x.mjs', 'site/app.js']) assert.equal(count('R2', file, line), 0, file)
   for (const file of ['relay/pi-extension/x.mjs', 'relay/claude-mod/hooks/x.ts', 'supabase/functions/_shared/x.ts', 'tools/release/x.mjs']) assert.equal(count('R2', file, line), 1, file)
 })
 

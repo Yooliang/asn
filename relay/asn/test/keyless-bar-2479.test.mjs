@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { mountComponent } from './helpers/render.mjs'
-import { KeylessBar, createKeylessWatch } from '../ui/lib/keyless-bar.mjs'
+import { KeylessBar, createKeylessWatch } from '../ui/lib/partner/keyless-bar.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -150,16 +150,16 @@ test('_2479_c2_移除中按鈕變灰寫移除中_沒成功講白話且可再按'
 })
 
 test('_2479_c2_只有電腦版掛橫幅_指令有登記且不帶參數', () => {
-  const html = read('ui/list.html')
+  const html = read('ui/pages/list/list.html')
   assert.ok(html.indexOf('<partner-sync-bar') < html.indexOf('<keyless-bar') && html.indexOf('<keyless-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
-  assert.doesNotMatch(read('ui/m.html') + read('ui/m.js'), /keyless|bridge_remove_keyless/i)
-  const js = jsSource('ui/list.js')
+  assert.doesNotMatch(read('ui/pages/m/m.html') + read('ui/pages/m/m.js'), /keyless|bridge_remove_keyless/i)
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /app\.component\('keyless-bar', KeylessBar\)/)
   assert.match(js, /void keylessWatch\.refresh\(\)\n  setInterval/)
   assert.match(js, /setInterval\(\(\) => void keylessWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /remove: \(\) => bridgeApi\.removeKeyless\(\)/)
   assert.match(js, /keyless, removeKeyless, /)
-  assert.match(read('ui/lib/tauri.mjs'), /removeKeyless: \(\) => invoke\('bridge_remove_keyless'\),/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /removeKeyless: \(\) => invoke\('bridge_remove_keyless'\),/)
   const lib = srcModule('lib.rs')
   assert.match(lib, /fn bridge_remove_keyless\(m: State<'_, bridge::Manager>\) -> Result<bridge::Status, String>/)
   assert.match(lib, /bridge_retry_partner_sync, bridge_remove_keyless, /)

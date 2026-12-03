@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { HISTORY_COOLDOWN_MS, HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from '../ui/lib/term-history.mjs'
+import { HISTORY_COOLDOWN_MS, HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from '../ui/lib/term/term-history.mjs'
 import { rigHub } from './helpers/rig-hub.mjs'
-import { createTermViewSession, frameToWrite, latestVisible } from '../ui/lib/term-view.mjs'
+import { createTermViewSession, frameToWrite, latestVisible } from '../ui/lib/term/term-view.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const SRC = name => fs.readFileSync(new URL('../ui/lib/' + name, import.meta.url), 'utf8')
@@ -242,7 +242,7 @@ test('session：沒有給 history 的 api（舊版）完全不動', async () => 
 
 // ---- 原始碼守門（標記字串唯一） ----
 test('守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', () => {
-  const v = SRC('term-view.mjs'), h = SRC('term-history.mjs'), tauri = SRC('tauri.mjs')
+  const v = SRC('term/term-view.mjs'), h = SRC('term/term-history.mjs'), tauri = SRC('core/tauri.mjs')
   assert.equal((v.match(/@wheel\.passive="onPullUp"/g) || []).length, 1)
   const css = styleCss()
   assert.match(css, /\.term-view-loading\{position:absolute/)

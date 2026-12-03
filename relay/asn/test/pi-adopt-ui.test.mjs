@@ -1,8 +1,8 @@
 // 0.2 A5：接手使用者自己開的 pi（前景程序條目）。選單叫「接手」（跟 Grok 一致，用詞放在常數），要勾選確認才送；對話框照實寫會先關掉原本的 pi
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ADOPT_LABEL, PI_ADOPT_ACK, buildOpRequest, dialogEngine, isPiAdoptable, menuItems, opFormError, progressView } from '../ui/lib/partner-ops.mjs'
-import { opDialogText } from '../ui/lib/partner-ops-ui.mjs'
+import { ADOPT_LABEL, PI_ADOPT_ACK, buildOpRequest, dialogEngine, isPiAdoptable, menuItems, opFormError, progressView } from '../ui/lib/partner/partner-ops.mjs'
+import { opDialogText } from '../ui/lib/partner/partner-ops-ui.mjs'
 
 const ctx = { machines: { H: { online: true, launcher: { profiles: [{ id: 'pi' }] } } }, loaded: true, signedIn: true }
 const proc = (agent, extra = {}) => ({ node: 'H', agent, entryKind: 'process', engine: 'pi', status: 'online', ...extra })

@@ -1,8 +1,8 @@
-// 手機推播的前端流程（lib/mobile-push.mjs，#797 PR③）：外殼、註冊、計時都用假的。
+// 手機推播的前端流程（lib/mobile/mobile-push.mjs，#797 PR③）：外殼、註冊、計時都用假的。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPushSync, isPushToken, pushSettingView, PUSH_MAX_RETRY, PUSH_RETRY_MS, PUSH_SYNC_MIN_MS, PUSH_TEXT, PUSH_UNREGISTER_MS } from '../ui/lib/mobile-push.mjs'
-import { androidBridge } from '../ui/lib/mobile.mjs'
+import { createPushSync, isPushToken, pushSettingView, PUSH_MAX_RETRY, PUSH_RETRY_MS, PUSH_SYNC_MIN_MS, PUSH_TEXT, PUSH_UNREGISTER_MS } from '../ui/lib/mobile/mobile-push.mjs'
+import { androidBridge } from '../ui/lib/mobile/mobile.mjs'
 
 const TOK = 'f'.repeat(40) + ':APA91b_tok-1'
 

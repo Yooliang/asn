@@ -4,15 +4,15 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { launchErrorText as backendErrorText, sanitizeLauncher } from "./launch.ts";
 // @ts-ignore 前端的純函式模組，沒有型別宣告
-import { remoteModelRows, remoteTermProfile } from "../../../relay/asn/ui/lib/partner-launch-ui.mjs";
+import { remoteModelRows, remoteTermProfile } from "../../../relay/asn/ui/lib/partner/partner-launch-ui.mjs";
 // @ts-ignore
-import { isTermProfile } from "../../../relay/asn/ui/lib/model-catalog.mjs";
+import { isTermProfile } from "../../../relay/asn/ui/lib/launch/model-catalog.mjs";
 // @ts-ignore
-import { NARROW_RE, NONE_TEXT, modelState } from "../../../relay/asn/ui/lib/remote-models.mjs";
+import { NARROW_RE, NONE_TEXT, modelState } from "../../../relay/asn/ui/lib/launch/remote-models.mjs";
 // @ts-ignore
-import { launchModelView, remoteLaunchModelChoice } from "../../../relay/asn/ui/lib/remote-launch-models.mjs";
+import { launchModelView, remoteLaunchModelChoice } from "../../../relay/asn/ui/lib/launch/remote-launch-models.mjs";
 // @ts-ignore
-import { CODE_TEXT as phoneErrorText, launchErrorText as phoneLaunchErrorText } from "../../../relay/asn/ui/lib/mobile-launch.mjs";
+import { CODE_TEXT as phoneErrorText, launchErrorText as phoneLaunchErrorText } from "../../../relay/asn/ui/lib/mobile/mobile-launch.mjs";
 
 const LAUNCHER_RS = new URL("../../../relay/asn/src-tauri/src/bridge/launcher.rs", import.meta.url);
 

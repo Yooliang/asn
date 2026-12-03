@@ -3,10 +3,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { QUOTA_LINES, QUOTA_NOTE, STALE_MS } from '../ui/lib/account-quota.mjs'
-import { ROSTER_TEXT, normalizeQuotaState, rosterView, selfClaudeQuota } from '../ui/lib/account-roster.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { acctDeviceTree, ACCT_TEXT } from '../ui/lib/mobile-acct.mjs'
+import { QUOTA_LINES, QUOTA_NOTE, STALE_MS } from '../ui/lib/account/account-quota.mjs'
+import { ROSTER_TEXT, normalizeQuotaState, rosterView, selfClaudeQuota } from '../ui/lib/account/account-roster.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { acctDeviceTree, ACCT_TEXT } from '../ui/lib/mobile/mobile-acct.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -75,7 +75,7 @@ test('#1883 帳號沒有任何一台在用：照樣顯示最後一次讀數與�
 test('#1883 「額度讀不到」只有一個說法：列表沒有數字、別台沒有紀錄、本機沒有指令都是同一個常數', () => {
   assert.equal(ROSTER_TEXT.noQuota, QUOTA_LINES.unread)
   assert.equal(QUOTA_LINES.unread, '額度讀不到')
-  for (const f of ['ui/lib/account-quota.mjs', 'ui/lib/account-roster.mjs', 'ui/lib/device-tree.mjs', 'ui/lib/mobile-acct.mjs', 'ui/lib/settings-panel.mjs', 'ui/m.html']) assert.doesNotMatch(read(f), /額度未知/, `${f} 不再有第二種說法`)
+  for (const f of ['ui/lib/account/account-quota.mjs', 'ui/lib/account/account-roster.mjs', 'ui/lib/device/device-tree.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/m/m.html']) assert.doesNotMatch(read(f), /額度未知/, `${f} 不再有第二種說法`)
 })
 
 test('設備樹：別台電腦回報的舊四欄不再用，只看列表', () => {
@@ -109,25 +109,25 @@ test('手機：設備樹照樣讀列表，提示是老實的說明（不再說�
 })
 
 test('#1883 手機與電腦同一份文字：額度的說法都從 QUOTA_LINES 引用，頁面不各寫一次', () => {
-  const m = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
+  const m = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
   for (const t of Object.values(QUOTA_LINES).filter(x => x.length > 4)) {   // 「讀取中」這類通用短詞別處也會用，不算
     assert.ok(!m.includes(t) && !panel.includes(t), `頁面不能自己寫「${t}」`)
   }
-  assert.match(read('ui/lib/account-roster.mjs'), /QUOTA_LINES/)
+  assert.match(read('ui/lib/account/account-roster.mjs'), /QUOTA_LINES/)
 })
 
 test('頁面接線：手機與電腦的帳號列都畫出額度，且有深色模式可讀的樣式', () => {
-  const m = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
-  const css = styleCss() + read('ui/mobile.css')
+  const m = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
+  const css = styleCss() + read('ui/themes/base/mobile.css')
   assert.match(css, /\.dv-quota/); assert.match(css, /\.m-dv-quota/)
   assert.match(css, /\.dv-quota\.stale|\.m-dv-quota\.stale/)
-  assert.doesNotMatch(read('ui/lib/account-quota.mjs'), /[A-Za-z]{4,} 剩|remaining/, '給人看的字純中文')
+  assert.doesNotMatch(read('ui/lib/account/account-quota.mjs'), /[A-Za-z]{4,} 剩|remaining/, '給人看的字純中文')
 })
 
 test('#1883 不再有狀態列掛鉤與本機額度檔：前端沒有任何地方呼叫 claude_quota_all、quotaHook、claude_quota_hook_*', () => {
-  const files = ['ui/list.js', 'ui/onboard.js', 'ui/lib/claude-accounts.mjs', 'ui/lib/tauri.mjs', 'ui/lib/settings-panel.mjs', 'ui/lib/connect-tools.mjs', 'ui/lib/quota-readers.mjs', 'ui/lib/account-quota.mjs', 'ui/lib/account-roster.mjs', 'ui/lib/device-tree.mjs']
+  const files = ['ui/pages/list/list.js', 'ui/pages/onboard/onboard.js', 'ui/lib/account/claude-accounts.mjs', 'ui/lib/core/tauri.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/lib/launch/connect-tools.mjs', 'ui/lib/account/quota-readers.mjs', 'ui/lib/account/account-quota.mjs', 'ui/lib/account/account-roster.mjs', 'ui/lib/device/device-tree.mjs']
   for (const f of files) assert.doesNotMatch(read(f), /claude_quota_all|quotaHook|quota-hook|claude_quota_hook|quotaConnect|hookOn|NOT_CONNECTED|LEGACY_TEXT/, f)
   assert.ok(!fs.existsSync(new URL('../ui/lib/quota-hook.mjs', import.meta.url)), 'quota-hook.mjs 已刪')
-  assert.match(read('ui/lib/claude-accounts.mjs'), /claude_quota_state/)
-  assert.match(read('ui/lib/tauri.mjs'), /claude_quota_state/)
+  assert.match(read('ui/lib/account/claude-accounts.mjs'), /claude_quota_state/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /claude_quota_state/)
 })

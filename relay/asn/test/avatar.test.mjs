@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS, autoAvatarDataUrl, autoAvatarSvg, avatarFor, avatarSrc, checkAvatarDataUrl, friendlyAvatarError, selfAvatarFor, selfAvatarSrc, squareCrop } from '../ui/lib/avatar.mjs'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { buildFriends, mergeFriends } from '../ui/lib/roster.mjs'
+import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS, autoAvatarDataUrl, autoAvatarSvg, avatarFor, avatarSrc, checkAvatarDataUrl, friendlyAvatarError, selfAvatarFor, selfAvatarSrc, squareCrop } from '../ui/lib/avatar/avatar.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { buildFriends, mergeFriends } from '../ui/lib/roster/roster.mjs'
 import { startFakeRelay } from './fake-relay.mjs'
 import { httpTransport, memStore } from './helpers.mjs'
 import { demoUploadUrl, pngDataUrl } from './png.mjs'; import { jsSource } from './helpers/js-module.mjs'
@@ -53,8 +53,8 @@ test('自動產生：離線，不呼叫 fetch／XMLHttpRequest', () => {
 })
 
 test('守門：自動產生用的是打包好的 DiceBear shapes（ui/vendor/dicebear.mjs），不連 api.dicebear.com', () => {
-  const src = fs.readFileSync(path.join(UI, 'lib', 'avatar.mjs'), 'utf8')
-  assert.ok(src.includes("from '../vendor/dicebear.mjs'") && src.includes('createAvatar') && src.includes('shapes'))
+  const src = fs.readFileSync(path.join(UI, 'lib', 'avatar/avatar.mjs'), 'utf8')
+  assert.ok(src.includes("from '../../vendor/dicebear.mjs'") && src.includes('createAvatar') && src.includes('shapes'))
   const prep = fs.readFileSync(path.join(UI, '..', 'scripts', 'prep.mjs'), 'utf8')
   assert.ok(prep.includes('esbuild') && prep.includes('dicebear.mjs'))
   const pkg = JSON.parse(fs.readFileSync(path.join(UI, '..', 'package.json'), 'utf8'))
@@ -232,11 +232,11 @@ test('存檔：好友在不在名單上的旗標會存下來，重開後離線�
 // 守門：介面真的用了這些規則（拿掉就紅）
 test('守門：名單、對話區、提示、設定頁都接上大頭貼；上傳走 Rust 指令、不在前端直連', () => {
   const read = f => fs.readFileSync(path.join(UI, f), 'utf8')
-  assert.ok(read('list.html').includes('avOf(c)') && read('list.html').includes('meAv') && read('list.html').includes('removeAvatar'))
-  assert.ok(jsSource('ui/lib/chatpane.mjs').includes('friendAv') && jsSource('ui/lib/chatpane.mjs').includes('meAv'))
-  assert.ok(!/\{\{\s*(friend\.dp|initial\(me\.nick\))\s*\}\}/.test(jsSource('ui/lib/chatpane.mjs')), '對話區不該再用單字色塊')
-  assert.ok(read('toast.js').includes('autoAvatarDataUrl') && read('toast.html').includes('t.src'))
-  assert.ok(read('lib/tauri.mjs').includes("invoke('relay_set_avatar'") && read('lib/tauri.mjs').includes("invoke('relay_avatar'"))
-  assert.ok(jsSource('ui/list.js').includes('avatarFor(n.friend'), '提示帶的圖要照顯示規則')
-  assert.ok(read('lib/avatar-canvas.mjs').includes('squareCrop') && read('lib/avatar-canvas.mjs').includes('checkAvatarDataUrl'))
+  assert.ok(read('pages/list/list.html').includes('avOf(c)') && read('pages/list/list.html').includes('meAv') && read('pages/list/list.html').includes('removeAvatar'))
+  assert.ok(jsSource('ui/lib/chat/chatpane.mjs').includes('friendAv') && jsSource('ui/lib/chat/chatpane.mjs').includes('meAv'))
+  assert.ok(!/\{\{\s*(friend\.dp|initial\(me\.nick\))\s*\}\}/.test(jsSource('ui/lib/chat/chatpane.mjs')), '對話區不該再用單字色塊')
+  assert.ok(read('pages/toast/toast.js').includes('autoAvatarDataUrl') && read('pages/toast/toast.html').includes('t.src'))
+  assert.ok(read('lib/core/tauri.mjs').includes("invoke('relay_set_avatar'") && read('lib/core/tauri.mjs').includes("invoke('relay_avatar'"))
+  assert.ok(jsSource('ui/pages/list/list.js').includes('avatarFor(n.friend'), '提示帶的圖要照顯示規則')
+  assert.ok(read('lib/avatar/avatar-canvas.mjs').includes('squareCrop') && read('lib/avatar/avatar-canvas.mjs').includes('checkAvatarDataUrl'))
 })

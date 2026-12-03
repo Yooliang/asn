@@ -12,7 +12,7 @@ const plan = changes => planPlatforms({ changes, rules })
 const tagged = r => PLATFORMS.filter(p => r.platforms[p].tag)
 
 test('只改 ui：三個都打', () => {
-  const r = plan([{ file: 'relay/asn/ui/chat.js' }])
+  const r = plan([{ file: 'relay/asn/ui/pages/chat/chat.js' }])
   assert.deepEqual(tagged(r), ['desktop', 'linux', 'android'])
   assert.deepEqual(r.unknown, [])
 })
@@ -47,7 +47,7 @@ test('新目錄：三個都打並列出原因', () => {
 })
 
 test('混合：ui 加 docs 三個都打；docs 不列入依據', () => {
-  const r = plan([{ file: 'relay/asn/ui/m.js' }, { file: 'docs/a.md' }])
+  const r = plan([{ file: 'relay/asn/ui/pages/m/m.js' }, { file: 'docs/a.md' }])
   assert.deepEqual(tagged(r), ['desktop', 'linux', 'android'])
   assert.ok(!r.platforms.desktop.files.includes('docs/a.md'))
 })
@@ -104,7 +104,7 @@ test('#1979 官網檔（site/）和後台（supabase/）不發版：發版後才
   const r = plan([{ file: 'site/public/update/latest.json' }, { file: 'site/public/index.html' }, { file: 'supabase/migrations/20261120200000_compact_notice.sql' }])
   assert.deepEqual(tagged(r), [])
   assert.deepEqual(r.unknown, [])
-  assert.deepEqual(tagged(plan([{ file: 'site/public/index.html' }, { file: 'relay/asn/ui/m.html' }])), [...PLATFORMS], '混到共用畫面照樣三個都打')
+  assert.deepEqual(tagged(plan([{ file: 'site/public/index.html' }, { file: 'relay/asn/ui/pages/m/m.html' }])), [...PLATFORMS], '混到共用畫面照樣三個都打')
 })
 test('#1979 領隊 #4501 的歸類：claude-mod、pi-extension＝電腦＋Linux；package*.json、shared＝三個；web、cloudflare 維持判斷不出來', () => {
   assert.deepEqual(tagged(plan([{ file: 'relay/claude-mod/hooks/lib.ts' }])), ['desktop', 'linux'])
@@ -131,8 +131,8 @@ test('#1979 版號提交（release: x.y.z）不算改動：手機上一版沒發
 })
 
 test('#1979 二審：標題像版號提交、但夾帶版號六檔以外的檔 → 整筆照算，不能漏發', () => {
-  const log = '\x1erelease: 0.2.42 網站檔（夾帶）\n\nrelay/asn/package.json\nrelay/asn/ui/m.html\n'
-  assert.deepEqual(changedFilesSince(() => log, 'v0.2.41').sort(), ['relay/asn/package.json', 'relay/asn/ui/m.html'])
+  const log = '\x1erelease: 0.2.42 網站檔（夾帶）\n\nrelay/asn/package.json\nrelay/asn/ui/pages/m/m.html\n'
+  assert.deepEqual(changedFilesSince(() => log, 'v0.2.41').sort(), ['relay/asn/package.json', 'relay/asn/ui/pages/m/m.html'])
   const git = args => args[0] === 'tag' ? ({ 'v*': 'v0.2.41', 'linux-v*': 'linux-v0.2.41', 'android-v*': 'android-v0.2.41' })[args[2]] : args[0] === 'log' ? log : ''
   const r = collectFromTags(git, rules)
   assert.equal(r.perPlatform.android.plan.platforms.android.tag, true, '夾帶 ui 改動，手機要發')

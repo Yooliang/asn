@@ -112,7 +112,7 @@ test('存檔：同一個存檔名照呼叫順序一支寫完才送下一支；�
     },
   }
   try {
-    const { store } = await import(`../ui/lib/tauri.mjs?t=${Date.now()}`)
+    const { store } = await import(`../ui/lib/core/tauri.mjs?t=${Date.now()}`)
     const me = store('me'), other = store('other')
     const data = { n: 1 }
     const p1 = me.save(data)

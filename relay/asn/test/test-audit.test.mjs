@@ -6,44 +6,44 @@ import test from 'node:test'
 import { analyzeTest, auditDir, renderTable, summarize } from '../scripts/test-audit.mjs'
 
 // 假的 ui 檔清單：分析函式不依賴真實檔案
-const UI = new Set(['list.js', 'list.html', 'm.html', 'm.js', 'lib/settings-panel.mjs', 'lib/about-info.mjs', 'style.css'])
+const UI = new Set(['pages/list/list.js', 'pages/list/list.html', 'pages/m/m.html', 'pages/m/m.js', 'lib/settings/settings-panel.mjs', 'lib/update/about-info.mjs', 'themes/base/style.css'])
 const run = (src, name = 'x.test.mjs') => analyzeTest(src, name, UI)
 
 test('讀 ui 原始碼：各種寫法都解析成 ui/ 相對路徑', () => {
   const r = run(`
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-const a = read('../ui/lib/settings-panel.mjs')
-const b = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
-const c = fs.readFileSync(path.join(root, 'ui', 'm.html'), 'utf8')
+const a = read('../ui/lib/settings/settings-panel.mjs')
+const b = fs.readFileSync(new URL('../ui/pages/list/list.js', import.meta.url), 'utf8')
+const c = fs.readFileSync(path.join(root, 'ui', 'pages/m/m.html'), 'utf8')
 const d = srcModule('lib.rs')
 assert.match(a, /x/)
 `)
-  assert.deepEqual(r.reads, ['ui/lib/settings-panel.mjs', 'ui/list.js', 'ui/m.html'])
-  assert.deepEqual(r.fragile, ['ui/lib/settings-panel.mjs', 'ui/list.js', 'ui/m.html'].filter(x => x !== 'ui/list.js'))
+  assert.deepEqual(r.reads, ['ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.js', 'ui/pages/m/m.html'])
+  assert.deepEqual(r.fragile, ['ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.js', 'ui/pages/m/m.html'].filter(x => x !== 'ui/pages/list/list.js'))
 })
 
 test('ui 目錄 helper：無前綴字面值才算，沒有 helper 時不誤抓', () => {
-  const withHelper = run("const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')\nconst h = read('list.html')\nassert.ok(h.includes('a'))")
-  assert.deepEqual(withHelper.reads, ['ui/list.html'])
-  const noHelper = run("assert.equal(name, 'list.html')\nassert.ok(x.includes('a'))")
+  const withHelper = run("const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')\nconst h = read('pages/list/list.html')\nassert.ok(h.includes('a'))")
+  assert.deepEqual(withHelper.reads, ['ui/pages/list/list.html'])
+  const noHelper = run("assert.equal(name, 'pages/list/list.html')\nassert.ok(x.includes('a'))")
   assert.deepEqual(noHelper.reads, [])
   assert.equal(noHelper.stringAsserts, 0)
 })
 
 test('import 與讀原始碼分開列', () => {
   const r = run(`
-import { aboutInfo } from '../ui/lib/about-info.mjs'
+import { aboutInfo } from '../ui/lib/update/about-info.mjs'
 import fs from 'node:fs'
 assert.equal(aboutInfo(1), 1)
 `)
-  assert.deepEqual(r.imports, ['ui/lib/about-info.mjs'])
+  assert.deepEqual(r.imports, ['ui/lib/update/about-info.mjs'])
   assert.deepEqual(r.reads, [])
   assert.equal(r.class, 'A')
 })
 
 test('字串斷言計數（粗估）', () => {
   const r = run(`
-const js = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+const js = fs.readFileSync(new URL('../ui/pages/m/m.js', import.meta.url), 'utf8')
 assert.match(js, /a/)
 assert.doesNotMatch(js, /b/)
 assert.ok(js.includes('c'))
@@ -55,14 +55,14 @@ const m = js.match(/f/)
 })
 
 test('分類 A：純邏輯', () => {
-  assert.equal(run("import { f } from '../ui/lib/about-info.mjs'\nassert.equal(f(), 1)").class, 'A')
+  assert.equal(run("import { f } from '../ui/lib/update/about-info.mjs'\nassert.equal(f(), 1)").class, 'A')
 })
 
 test('分類 B：可渲染（含混合備註）', () => {
   const r = run(`
 import { renderToString } from 'vue/server-renderer'
 import { srcModule } from './helpers/rs-module.mjs'
-const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+const js = fs.readFileSync(new URL('../ui/pages/list/list.js', import.meta.url), 'utf8')
 assert.match(js, /x/)
 `)
   assert.equal(r.class, 'B')
@@ -107,13 +107,13 @@ test('#1975 真實的彙總守門腳本不算真瀏覽器、真實的 smoke-ui �
 })
 
 test('分類 D：原始碼字串', () => {
-  const r = run("const h = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')\nassert.match(h, /a/)")
+  const r = run("const h = fs.readFileSync(new URL('../ui/themes/base/style.css', import.meta.url), 'utf8')\nassert.match(h, /a/)")
   assert.equal(r.class, 'D')
   assert.equal(r.render, false)
 })
 
 test('讀了 ui 檔但沒有字串斷言 -> A 加備註', () => {
-  const r = run("const h = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')\nassert.equal(h.length > 0, true)")
+  const r = run("const h = fs.readFileSync(new URL('../ui/themes/base/style.css', import.meta.url), 'utf8')\nassert.equal(h.length > 0, true)")
   assert.equal(r.class, 'A')
   assert.ok(r.notes.some(n => n.includes('無字串斷言')))
 })

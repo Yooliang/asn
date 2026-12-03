@@ -18,7 +18,7 @@ const MAX = 60
 // 常數定義處：檔 → 取出數字的樣式
 const SOURCES = [
   [`${RS}/mailroom/names.rs`, /macro_rules! partner_name_max \{\s*\(\) => \{\s*(\d+)\s*\};\s*\}/],
-  [`${UI}/lib/partner-name.mjs`, /^export const PARTNER_NAME_MAX = (\d+)$/m],
+  [`${UI}/lib/partner/partner-name.mjs`, /^export const PARTNER_NAME_MAX = (\d+)$/m],
   [`${EDGE}/partner_name.ts`, /^export const PARTNER_NAME_MAX = (\d+);$/m],
   ['relay/pi-extension/inbox.mjs', /^export const MAX_NAME = (\d+)$/m],
 ]
@@ -41,12 +41,12 @@ const SPOTS = {
   [`${RS}/bridge/partner_ops.rs`]: [/^const NEW_NAME_HINT/, /clean\((?:&self\.new_name|&op\.name|&job\.window|new|&t\.name), [^)]*\)/g],
   [`${RS}/bridge/partner_ops/compact.rs`]: [/clean\((?:&?name|&w\.name|m), [^)]*\)/g],
   [`${RS}/bridge/partner_ops/handoff_wait.rs`]: [/clean\(name, [^)]*\)/g],
-  [`${UI}/list.html`]: [/v-model="partnerDlg\.name"/],
-  [`${UI}/m.html`]: [/v-model="lch\.name"/, /v-model="ops\.newName"/],
-  [`${UI}/lib/partner-ops-ui.mjs`]: [/v-model="form\.newName"/, /要改成什麼名字|改成什麼名字？/],
-  [`${UI}/lib/mobile-launch.mjs`]: [/^export const NAME_RE\b/, /^export const NAME_RULE_ERR/, /NAME_RE\.test\(/, /^\s*bad_name:/],
-  [`${UI}/lib/partner-ops.mjs`]: [/NAME_RE\.test\(/, /^\s*bad_name:/],
-  [`${UI}/lib/reply-quote.mjs`]: [/^const cleanAuthor/, /^const QUOTE_RE/],
+  [`${UI}/pages/list/list.html`]: [/v-model="partnerDlg\.name"/],
+  [`${UI}/pages/m/m.html`]: [/v-model="lch\.name"/, /v-model="ops\.newName"/],
+  [`${UI}/lib/partner/partner-ops-ui.mjs`]: [/v-model="form\.newName"/, /要改成什麼名字|改成什麼名字？/],
+  [`${UI}/lib/mobile/mobile-launch.mjs`]: [/^export const NAME_RE\b/, /^export const NAME_RULE_ERR/, /NAME_RE\.test\(/, /^\s*bad_name:/],
+  [`${UI}/lib/partner/partner-ops.mjs`]: [/NAME_RE\.test\(/, /^\s*bad_name:/],
+  [`${UI}/lib/chat/reply-quote.mjs`]: [/^const cleanAuthor/, /^const QUOTE_RE/],
   [`${EDGE}/launch.ts`]: [/^export const LAUNCH_NAME_RE/, /^\s*bad_name:/],
   [`${EDGE}/partner_ops.ts`]: [/^\s*bad_name:/],
   [`${EDGE}/rooms.ts`]: [/const name = rest\.slice\(0,/],

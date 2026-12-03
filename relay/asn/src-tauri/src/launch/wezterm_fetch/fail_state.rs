@@ -3,7 +3,7 @@ use super::*;
 
 // ---------- 失敗的分類與紀錄 ----------
 
-/// 取得失敗的原因分類。畫面上每一類各有一句給使用者看的話（ui/lib/term-server-setting.mjs）；
+/// 取得失敗的原因分類。畫面上每一類各有一句給使用者看的話（ui/lib/term/term-server-setting.mjs）；
 /// 網址、雜湊、錯誤碼等細節只進 log（`FetchError::detail`），不出現在畫面上
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FailKind {

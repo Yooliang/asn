@@ -1,7 +1,7 @@
 // 按住一秒（#1445）：按滿才送、放開或移開就取消、鍵盤自動重複不重算、只送一次
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { HOLD_MS, createHold } from '../ui/lib/hold-press.mjs'
+import { HOLD_MS, createHold } from '../ui/lib/notice/hold-press.mjs'
 
 function rig() {
   const timers = new Map()

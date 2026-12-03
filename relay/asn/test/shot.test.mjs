@@ -1,7 +1,7 @@
 // 截圖框選：座標換算、高 DPI、多螢幕、尺寸標籤、檔名。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MIN_SEL, dragRect, monitorAt, monitorInFrame, normRect, physicalToCss, selectionToPhysical, shotFileName, sizeLabelPos, validSelection, virtualBounds } from '../ui/lib/shot.mjs'
+import { MIN_SEL, dragRect, monitorAt, monitorInFrame, normRect, physicalToCss, selectionToPhysical, shotFileName, sizeLabelPos, validSelection, virtualBounds } from '../ui/lib/photo/shot.mjs'
 
 test('正規化：任意方向拖曳都得到左上角＋寬高', () => {
   assert.deepEqual(normRect({ x: 50, y: 40 }, { x: 10, y: 90 }), { x: 10, y: 40, w: 40, h: 50 })

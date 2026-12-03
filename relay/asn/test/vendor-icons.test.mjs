@@ -3,7 +3,7 @@ import test from 'node:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { modelVendorKey, vendorIconSvg } from '../ui/lib/vendor-icons.mjs'
+import { modelVendorKey, vendorIconSvg } from '../ui/lib/roster/vendor-icons.mjs'
 
 test('廠商圖示：gemini 與 grok 不同、皆為 SVG', () => {
   const g = vendorIconSvg('gemini')
@@ -14,8 +14,8 @@ test('廠商圖示：gemini 與 grok 不同、皆為 SVG', () => {
 })
 
 test('依廠商分頁：ASN 自己那一格用小機器人（logo.svg），不是「其他」的三個點', () => {
-  const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../ui/list.html'), 'utf8')
-  const asn = html.indexOf(`d.vendorKey === 'asn'" src="img/logo.svg"`)
+  const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../ui/pages/list/list.html'), 'utf8')
+  const asn = html.indexOf(`d.vendorKey === 'asn'" src="../../img/logo.svg"`)
   const generic = html.indexOf('v-html="vendorIcon(d.vendorKey)"')
   assert.ok(asn > 0, '要有 ASN 專用的機器人分支')
   assert.ok(asn < generic, 'ASN 分支要排在一般廠商圖示之前，否則會先落到三個點')

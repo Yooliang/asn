@@ -7,7 +7,7 @@ import { srcModule } from './helpers/rs-module.mjs'
 async function load(invoke) {
   const prev = globalThis.__TAURI__
   globalThis.__TAURI__ = { core: { invoke } }
-  try { return await import(`../ui/lib/tauri.mjs?t=${Math.random()}`) } finally { globalThis.__TAURI__ = prev }
+  try { return await import(`../ui/lib/core/tauri.mjs?t=${Math.random()}`) } finally { globalThis.__TAURI__ = prev }
 }
 
 test('電腦版：agentModels 帶 vendor／force 原樣交給 agent_models；不帶就是 null 與 false', async () => {

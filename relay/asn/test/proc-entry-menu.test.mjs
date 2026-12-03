@@ -1,9 +1,9 @@
 // 只顯示的程序條目（kind＝process）：選單沒有「封存」；狀態寫「執行中・僅顯示」、灰點，不寫「忙碌」也不用綠點。一般視窗不受影響。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { manageItems } from '../ui/lib/archive.mjs'
-import { buildFriends, statusOf } from '../ui/lib/roster.mjs'
-import { statusNote } from '../ui/lib/tabs.mjs'
+import { manageItems } from '../ui/lib/partner/archive.mjs'
+import { buildFriends, statusOf } from '../ui/lib/roster/roster.mjs'
+import { statusNote } from '../ui/lib/roster/tabs.mjs'
 
 const members = [{ id: 'H', name: '家用機', agents: [
   { name: 'codex #1234（前景）', kind: 'process', receivable: false, status: 'running', engine: 'codex' },
@@ -34,10 +34,10 @@ test('程序條目的狀態是「執行中・僅顯示」；一般 running 視�
 
 test('程序條目用灰點，不用代表可寄信的綠點（電腦版與手機版）', async () => {
   const { readFile } = await import('node:fs/promises')
-  const css = await readFile(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = await readFile(new URL('../ui/themes/base/style.css', import.meta.url), 'utf8')
   const online = css.match(/([^{}]*)\{--frame:var\(--online\)\}/)[1]
   assert.ok(!online.includes('st-running'), online)
   assert.match(css, /\.dot\.st-running[^{}]*\{--frame:var\(--offline\)\}/)
-  const mcss = await readFile(new URL('../ui/mobile.css', import.meta.url), 'utf8')
+  const mcss = await readFile(new URL('../ui/themes/base/mobile.css', import.meta.url), 'utf8')
   assert.match(mcss, /\.m-pic\.st-running\{--frame:var\(--offline\)\}/)
 })

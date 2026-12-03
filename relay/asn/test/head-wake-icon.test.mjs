@@ -3,9 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ActionBar } from '../ui/lib/actionbar.mjs'
-import { headCallView } from '../ui/lib/head-call.mjs'
-import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { ActionBar } from '../ui/lib/chat/actionbar.mjs'
+import { headCallView } from '../ui/lib/call/head-call.mjs'
+import { machinesByNode } from '../ui/lib/mobile/mobile-launch.mjs'
 import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -60,12 +60,12 @@ test('#1866 手機與電腦對同一輸入給出同樣的 kind（兩邊都只呼
   const cases = [[friend({ status: 'online' }), ctxOf(), 'call'], [friend(), ctxOf(), 'wake'], [friend({ person: true }), ctxOf(), 'asis'],
     [friend(), ctxOf({ machines: machines(false) }), 'asis'], [friend({ engine: 'gemini' }), ctxOf(), 'asis']]
   for (const [f, c, want] of cases) assert.equal(headCallView(f, c).kind, want)
-  assert.match(read('ui/lib/actionbar.mjs'), /headCallView\(props\.friend, opsCtx\)\.kind === 'wake'/)
-  assert.match(jsSource('ui/m.js'), /headCallView\(chatFriend\.value, opsCtx\.value\)\.kind === 'wake'/)
+  assert.match(read('ui/lib/chat/actionbar.mjs'), /headCallView\(props\.friend, opsCtx\)\.kind === 'wake'/)
+  assert.match(jsSource('ui/pages/m/m.js'), /headCallView\(chatFriend\.value, opsCtx\.value\)\.kind === 'wake'/)
 })
 
 test('#1866 手機：喚醒圖示與通話鍵同尺寸同位置，按下走 pickOp(resume)，通話鍵在 wake 時讓位', () => {
-  const html = read('ui/m.html')
+  const html = read('ui/pages/m/m.html')
   const wake = html.split('\n').find(l => l.includes('m-head-wake'))
   assert.ok(wake)
   assert.match(wake, /class="m-icon-btn m-head-call m-head-wake"/)
@@ -75,6 +75,6 @@ test('#1866 手機：喚醒圖示與通話鍵同尺寸同位置，按下走 pick
   assert.match(wake, /name="wake" :size="22"/)
   const call = html.split('\n').find(l => l.includes('@click="chatPaneEl.startCall()"'))
   assert.match(call, /&& !headWake"/)
-  const css = read('ui/line.css')
+  const css = read('ui/themes/line/line.css')
   assert.ok(css.indexOf('.m-head-wake{') > css.indexOf('.m-head-call,'), '手機紅色要排在 .m-head-call 的顏色之後，否則被蓋掉')
 })

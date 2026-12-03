@@ -1,10 +1,10 @@
 // #331 終端整合進對話視窗：純邏輯（名單列、輸入區、確認列狀態機、時間軸、畫面文字）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { termFriendId, isTermFriend, termIdOf, termFriends, composerView, confirmReduce, confirmBarView, IDLE, timelineAdd, timelineSet, TIMELINE_MAX, entryLabel, remoteStatusToEntry, screenText, SCREEN_LINES, SCREEN_MAX, TERM_START_PROFILES, termStartChoices, termStartRequest } from '../ui/lib/term-chat.mjs'
+import { termFriendId, isTermFriend, termIdOf, termFriends, composerView, confirmReduce, confirmBarView, IDLE, timelineAdd, timelineSet, TIMELINE_MAX, entryLabel, remoteStatusToEntry, screenText, SCREEN_LINES, SCREEN_MAX, TERM_START_PROFILES, termStartChoices, termStartRequest } from '../ui/lib/term/term-chat.mjs'
 import fs from 'node:fs'
-import { rowsOf } from '../ui/lib/term-panel.mjs'
-import { vendorBadgeHtml } from '../ui/lib/vendor-icons.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { rowsOf } from '../ui/lib/term/term-panel.mjs'
+import { vendorBadgeHtml } from '../ui/lib/roster/vendor-icons.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const listed = [
   { id: '1', profile: 'grok', cwd: 'D:\\Github\\asn-term-test' },
@@ -156,8 +156,8 @@ test('開終端：只有 grok 與 agy；沒偵測到的反灰；請求要種類�
 
 test('接線：term_start 只在開新夥伴對話框選「ASN 開的終端」（Grok／Gemini）時呼叫一次', () => {
   const ui = new URL('../ui/', import.meta.url)
-  const js = jsSource('ui/list.js')
-  const html = fs.readFileSync(new URL('list.html', ui), 'utf8')
+  const js = jsSource('ui/pages/list/list.js')
+  const html = fs.readFileSync(new URL('pages/list/list.html', ui), 'utf8')
   assert.equal((js.match(/transport\.termStart\(/g) ?? []).length, 1, 'list.js 只有一處呼叫 termStart')
   const submit = js.slice(js.indexOf('async function submitTermViaDialog'), js.indexOf('const termRoster'))
   assert.ok(submit.includes('termStartRequest(') && submit.includes('transport.termStart(req)'), '先過 termStartRequest 才呼叫')

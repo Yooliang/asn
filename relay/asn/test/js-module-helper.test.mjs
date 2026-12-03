@@ -10,10 +10,10 @@ const NL = String.fromCharCode(10)
 const CR = String.fromCharCode(13)
 
 test('沒有同名資料夾：原樣讀本檔（換行統一成 LF），零件清單是空的', () => {
-  const text = jsSource('ui/lib/avatar-badge.mjs')
+  const text = jsSource('ui/lib/avatar/avatar-badge.mjs')
   assert.ok(text.length > 100)
   assert.ok(!text.includes(CR))
-  assert.deepEqual(jsParts('ui/lib/avatar-badge.mjs'), [])
+  assert.deepEqual(jsParts('ui/lib/avatar/avatar-badge.mjs'), [])
 })
 
 test('有同名資料夾：子檔在前、本檔在最後；子資料夾也讀；只認 .js／.mjs', () => {

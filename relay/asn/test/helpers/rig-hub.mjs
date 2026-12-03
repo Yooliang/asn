@@ -1,6 +1,6 @@
 // 終端畫面的測試共用（#2038 PR-6）：真的事件中心＋假的底層 listen（記下註冊、取消，可延遲放行）
 // 用法：const rh = rigHub(); 把 rh.hub 交給元件／工作階段；rh.fire(事件, 內容) 模擬 Rust 送來；rh.handlers[事件](內容) 是同一件事的簡寫
-import { createEventHub } from '../../ui/lib/event-hub.mjs'
+import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 // failOn：這些事件名的底層 listen 會被拒絕（模擬沒有事件通道／註冊失敗）；warn：收橋記的 warn 那一行
 export function rigHub({ gated = false, failOn = [], warns = [] } = {}) {

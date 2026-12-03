@@ -36,7 +36,7 @@ export default {
   // 假後台多一封系統通知（名單照 fpMark 情境）
   table: scenario => (scenario.state.noticeMail ? { relay_inbox: { messages: [{ ...NOTICE_MAIL, created_at: new Date().toISOString() }] }, relay_ack: null, relay_read_sync: { marks: [] }, show_toast: null } : undefined),
   scenarios: SKIN_NAMES.flatMap(skin => [
-    { name: `list-dev-ghost-${skin}`, page: 'list.html', width: 900, height: 640, state: { signedIn: true, fpMark: 'desk', skin, noticeMail: true }, ready: '#app.win .dv-set', probe: { ghost1830: 'desk' }, shot: `list-dev-ghost-${skin}.png` },
-    { name: `m-dev-ghost-${skin}`, page: 'm.html', state: { signedIn: true, fpMark: 'phone', skin, noticeMail: true }, ready: '#app.m .m-row-btn', probe: { ghost1830: 'phone' }, shot: `m-dev-ghost-${skin}.png` },
+    { name: `list-dev-ghost-${skin}`, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, fpMark: 'desk', skin, noticeMail: true }, ready: '#app.win .dv-set', probe: { ghost1830: 'desk' }, shot: `list-dev-ghost-${skin}.png` },
+    { name: `m-dev-ghost-${skin}`, page: 'pages/m/m.html', state: { signedIn: true, fpMark: 'phone', skin, noticeMail: true }, ready: '#app.m .m-row-btn', probe: { ghost1830: 'phone' }, shot: `m-dev-ghost-${skin}.png` },
   ]),
 }

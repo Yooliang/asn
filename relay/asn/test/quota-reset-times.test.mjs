@@ -3,8 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { planLabel, resetWhen } from '../ui/lib/account-quota.mjs'
-import { rosterAccountsOn, rosterQuota, rosterView } from '../ui/lib/account-roster.mjs'
+import { planLabel, resetWhen } from '../ui/lib/account/account-quota.mjs'
+import { rosterAccountsOn, rosterQuota, rosterView } from '../ui/lib/account/account-roster.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = new Date(2026, 9, 28, 10, 0, 0).getTime()   // 本地時間 2026-10-28（週三）10:00
@@ -64,12 +64,12 @@ test('Gemini：後台有 nodes 時只列在使用中那台、標使用中；沒�
 })
 
 test('接線：電腦設定頁與手機的帳號卡都畫兩條額度、各自的重置時間；不再整段斜體', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), m = read('ui/m.html')
+  const panel = read('ui/lib/settings/settings-panel.mjs'), m = read('ui/pages/m/m.html')
   for (const src of [panel, m]) {
     assert.match(src, /b\.reset/)
     assert.doesNotMatch(src, /oldText/)
     assert.match(src, /role="progressbar"/)
   }
-  const css = read('ui/style.css') + read('ui/mobile.css')
+  const css = read('ui/themes/base/style.css') + read('ui/themes/base/mobile.css')
   assert.doesNotMatch(css, /quota\.stale\{[^}]*italic/)
 })

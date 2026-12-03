@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { rigHub } from './helpers/rig-hub.mjs'
-import { TERM_VIEW_LATEST, createFollow, createTermViewSession, followScrollTo, followTarget, frameToWrite, latestVisible, pasteNeedsConfirm, pasteSummary, termKeyHandler, xtermOptions } from '../ui/lib/term-view.mjs'
+import { TERM_VIEW_LATEST, createFollow, createTermViewSession, followScrollTo, followTarget, frameToWrite, latestVisible, pasteNeedsConfirm, pasteSummary, termKeyHandler, xtermOptions } from '../ui/lib/term/term-view.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const meta = (o = {}) => ({ cursor_x: 3, cursor_y: 4, cols: 120, rows: 40, ...o })
@@ -193,7 +193,7 @@ test('貼上：單行直接送、多行要先問；摘要寫行數與字數', ()
 })
 
 test('守門：貼上由元件自己接手（多行確認），不讓 xterm 自己處理', () => {
-  const src = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
+  const src = fs.readFileSync(new URL('../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(src.includes('@paste.capture="onPaste"') && src.includes('ev.preventDefault()') && src.includes('ev.stopPropagation()'))
   assert.ok(src.includes('pasteNeedsConfirm(text)') && src.includes('confirmPaste') && src.includes('cancelPaste'))
 })
@@ -203,8 +203,8 @@ test('守門：xterm 釘版本、打包進 ui/vendor、不走 CDN', () => {
   assert.match(pkg.dependencies['@xterm/xterm'], /^\d+\.\d+\.\d+$/, '要釘死版本')
   const prep = fs.readFileSync(new URL('../scripts/prep.mjs', import.meta.url), 'utf8')
   assert.ok(prep.includes('xterm.js') && prep.includes('xterm.css'))
-  const src = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
-  assert.ok(src.includes("'vendor/xterm.js'") && src.includes("'vendor/xterm.css'"))
+  const src = fs.readFileSync(new URL('../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
+  assert.ok(src.includes("'../../vendor/xterm.js'") && src.includes("'../../vendor/xterm.css'"))
 })
 
 test('跟著游標：游標在下面就捲下去，多留一列；不超過範圍', () => {
@@ -280,7 +280,7 @@ test('「回到最新」接線：按了把外層捲到最底並恢復跟隨；�
 })
 
 test('終端上方不再有說明行（#901b）：template、樣式、原句字串全專案都不在', () => {
-  const view = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
+  const view = fs.readFileSync(new URL('../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(!view.includes('term-view-note') && !view.includes('TERM_VIEW_NOTE'), 'term-view 裡沒有說明行')
   const css = styleCss()
   assert.ok(!css.includes('term-view-note'))
@@ -294,7 +294,7 @@ test('終端上方不再有說明行（#901b）：template、樣式、原句字�
 })
 
 test('打開終端時收起訊息區、只用上排大按鈕切換；視窗高矮一樣（#901／#901b）', () => {
-  const chat = jsSource('ui/lib/chatpane.mjs')
+  const chat = jsSource('ui/lib/chat/chatpane.mjs')
   const termLine = chat.split('\n').find(l => l.includes('<term-view '))
   assert.ok(termLine && !termLine.includes('can-back') && !termLine.includes('@back='), '終端畫面不再有回到訊息的接線')
   const remoteLine = chat.split('\n').find(l => l.includes('<remote-view '))
@@ -303,7 +303,7 @@ test('打開終端時收起訊息區、只用上排大按鈕切換；視窗高�
   assert.ok(chat.includes('@term="toggleTerm"'), '上排大按鈕負責切換')
   assert.ok(chat.includes('<div class="conv" v-show="!paneTermShown">'), '終端開著時訊息列表收起')
   assert.ok(chat.includes('const paneTermShown = computed(() => termShown.value || remoteShown.value)'), '#1029：看別台的終端也一樣收起訊息列表、占滿整塊，不是只佔上半部')
-  const view = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
+  const view = fs.readFileSync(new URL('../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(!view.includes('回到訊息') && !view.includes('canBack') && !view.includes("emit('back')"), '終端畫面裡沒有回到訊息按鈕')
   const css = styleCss()
   assert.doesNotMatch(css, /max-height:620px/, '不再只有矮視窗才收起')
@@ -311,7 +311,7 @@ test('打開終端時收起訊息區、只用上排大按鈕切換；視窗高�
 })
 
 test('守門 901b-scroll-kept：大按鈕切換終端／訊息時，訊息列表的捲動位置照舊保留', () => {
-  const chat = jsSource('ui/lib/chatpane.mjs')
+  const chat = jsSource('ui/lib/chat/chatpane.mjs')
   // 打開（termShown 變 true）時記下，關掉時還原；只看 termShown 的變化，與哪顆按鈕無關
   assert.match(chat, /watch\(paneTermShown, on => \{\s*if \(on\) \{ termScroll = scrollMemo\(msgsEl\.value\); return \}/)
   assert.match(chat, /el\.scrollTop = restoreTop\(memo, el\)/)
@@ -320,7 +320,7 @@ test('守門 901b-scroll-kept：大按鈕切換終端／訊息時，訊息列表
 })
 
 test('守門：滾輪不交給 xterm（否則會變成方向鍵，外層也捲不動）；接上輸入之後更不能拿掉', () => {
-  const src = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
+  const src = fs.readFileSync(new URL('../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
   // 滾輪要先交給外層，才輪到接輸入：順序反了，捲畫面就會變成對夥伴按上下鍵
   assert.ok(src.indexOf('attachCustomWheelEventHandler') < src.indexOf('t.onData('))
   // 沒有任何地方把滾輪事件轉成送字
@@ -353,7 +353,7 @@ test('守門：貼上鍵不被 xterm 吃掉（Ctrl+V、Ctrl+Shift+V、Shift+Inse
 
 test('守門 901b-noscroll：終端畫面直捲軸隱藏、回到訊息按鈕已不存在', () => {
   const css = styleCss()
-  const view = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
+  const view = fs.readFileSync(new URL('../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
   assert.match(css, /\.term-view-screen::-webkit-scrollbar\{width:0;/, '直捲軸寬度為 0')
   assert.match(css, /\.term-view-screen\{[^}]*overflow:auto/, '仍可捲動')
   assert.match(css, /\.term-view-screen \.xterm-viewport::-webkit-scrollbar\{width:0/, 'xterm 自己的空直捲軸也藏起來')

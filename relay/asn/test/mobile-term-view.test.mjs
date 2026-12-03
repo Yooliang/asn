@@ -9,7 +9,7 @@ const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const tag = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, `找不到 ${start}`); return src.slice(i, src.indexOf('</chat-pane>', i)) }
 
 test('m.html：對話分頁的 chat-pane 給看畫面三樣，打字只接手機那一份（#1378）', () => {
-  const html = read('../ui/m.html')
+  const html = read('../ui/pages/m/m.html')
   const t = tag(html, '<chat-pane v-if="chatFriend"')
   assert.match(t, /:view-active="nav\.tab === 'chats'"/, '在對話分頁上就是正在看那一則（#1438）')
   assert.match(t, /:self-node="selfNode"/)
@@ -19,8 +19,8 @@ test('m.html：對話分頁的 chat-pane 給看畫面三樣，打字只接手機
   assert.deepEqual(inputs, ['mobileRemoteInputApi'], '只有對話分頁那一個、只接手機那一份')
   assert.match(t, /:remote-input-api="mobileRemoteInputApi"/)
   assert.doesNotMatch(tag(html, '<chat-pane v-if="noticeChat"'), /remote-view-api|remote-input-api/, '通知分頁不看終端也不打字')
-  assert.match(read('../ui/m.js'), /mobileRemoteViewApi/)
-  assert.match(read('../ui/m.js'), /import \{ mobileRemoteInputApi, mobileRemoteViewApi \} from '\.\/lib\/mobile-remote-view\.mjs'/)
+  assert.match(read('../ui/pages/m/m.js'), /mobileRemoteViewApi/)
+  assert.match(read('../ui/pages/m/m.js'), /import \{ mobileRemoteInputApi, mobileRemoteViewApi \} from '\.\.\/\.\.\/lib\/mobile\/mobile-remote-view\.mjs'/)
 })
 
 const TOKEN = 'a'.repeat(64)
@@ -37,8 +37,8 @@ const fakeRust = ({ peers = [{ node: 'H', name: '家用機', confirmed: true }],
 }
 
 test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本人驗證通過才帶憑證發起；cancel／no_lock／作廢的一次不發起', async () => {
-  const { makeMobileRemoteInputApi, CANCELLED } = await import('../ui/lib/mobile-remote-view.mjs')
-  const { NO_LOCK_TEXT } = await import('../ui/lib/mobile-confirm.mjs')
+  const { makeMobileRemoteInputApi, CANCELLED } = await import('../ui/lib/mobile/mobile-remote-view.mjs')
+  const { NO_LOCK_TEXT } = await import('../ui/lib/mobile/mobile-confirm.mjs')
   const make = (results, opts) => {
     const rust = fakeRust(opts), asks = [], sent = []
     const api = makeMobileRemoteInputApi({ confirm: async c => { asks.push(c); return results.shift() }, invoke: rust.invoke, send: async (...a) => { sent.push(a) } })
@@ -96,11 +96,11 @@ test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本
   await q
   assert.deepEqual(order, ['android_known_list', 'android_known_token', 'confirm', 'term_view_remote_start'])
   // 打字元件把「這一次還算不算數」交給 start
-  assert.match(read('../ui/lib/term-remote-input.mjs'), /props\.api\.start\(props\.node, props\.name, props\.machine, \{ wanted: current \}\)/)   // current＝還在、沒被收掉、沒被重新發起、active 還是 true（#1760）
+  assert.match(read('../ui/lib/term/term-remote-input.mjs'), /props\.api\.start\(props\.node, props\.name, props\.machine, \{ wanted: current \}\)/)   // current＝還在、沒被收掉、沒被重新發起、active 還是 true（#1760）
 })
 
 test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做，不要憑證、不跳本人驗證；列表讀不到就交給 Rust 擋', async () => {
-  const { makeMobileRemoteInputApi, INPUT_NEEDS_CONFIRM_TEXT } = await import('../ui/lib/mobile-remote-view.mjs')
+  const { makeMobileRemoteInputApi, INPUT_NEEDS_CONFIRM_TEXT } = await import('../ui/lib/mobile/mobile-remote-view.mjs')
   const rs = read('../src-tauri/src/view/view_d.rs')
   assert.equal(INPUT_NEEDS_CONFIRM_TEXT, /pub const INPUT_NEEDS_CONFIRM: &str = "([^"]+)";/.exec(rs)[1], '和 Rust 同一句')
   for (const peers of [[], [{ node: 'H', name: '家用機', confirmed: false }], [{ node: 'X', confirmed: true }]]) {
@@ -111,7 +111,7 @@ test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做
     assert.deepEqual(rust.calls.map(c => c[0]), ['android_known_list'], '只看了列表')
     assert.deepEqual(asks, [], '不跳本人驗證')
   }
-  const { inputStartError } = await import('../ui/lib/term-remote-input.mjs')
+  const { inputStartError } = await import('../ui/lib/term/term-remote-input.mjs')
   assert.equal(inputStartError(Object.assign(new Error(INPUT_NEEDS_CONFIRM_TEXT), { code: 'need_confirm' })), INPUT_NEEDS_CONFIRM_TEXT, '畫面上就是這句')
   // 列表讀不到：照樣要憑證（Rust 發憑證時也會擋沒確認的電腦）
   const rust = fakeRust({ peers: null })
@@ -121,7 +121,7 @@ test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做
 })
 
 test('chatpane：切換鈕只在手機且看得到時出現，字與電腦版同一份', () => {
-  const src = jsSource('ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(src, /const mSwitch = computed\(\(\) => props\.noBar && canRemote\.value\)/)
   // 擁有者 11-10：一顆按鈕、放在這排最後面（emoji 選單之前）、不做選中樣式；字與圖示寫按了會去哪裡
   assert.match(src, /<button class="tool icon m-sw m-term-switch" type="button" v-if="mSwitch" :aria-label="mToggle\.label"/)
@@ -175,8 +175,8 @@ test('冒煙情境：五個手機看終端情境帶齊假指令與假的本人�
 })
 
 test('mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，cancel／no_lock 什麼都不送', async () => {
-  const { makeMobileRemoteViewApi, CANCELLED } = await import('../ui/lib/mobile-remote-view.mjs')
-  const { NO_LOCK_TEXT } = await import('../ui/lib/mobile-confirm.mjs')
+  const { makeMobileRemoteViewApi, CANCELLED } = await import('../ui/lib/mobile/mobile-remote-view.mjs')
+  const { NO_LOCK_TEXT } = await import('../ui/lib/mobile/mobile-confirm.mjs')
   const run = async results => {
     const calls = [], asks = []
     const api = makeMobileRemoteViewApi({ confirm: async () => { asks.push(1); return results.shift() }, invoke: async (cmd, args) => { calls.push([cmd, args]); return { id: 'v1', expires_s: 1 } } })
@@ -202,29 +202,30 @@ test('mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，c
   await avail.api.available('H')
   assert.deepEqual(avail.calls, [['term_view_remote_available', { node: 'H' }]])
   // 畫面：取消時 RemoteView 不顯示錯誤，交給外層切回訊息
-  assert.match(jsSource('ui/lib/chatpane.mjs'), /:active="remoteLive" :bar-inline="false" @cancel="showMsgs"/)
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /:active="remoteLive" :bar-inline="false" @cancel="showMsgs"/)
 })
 
 test('守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', () => {
   // m.js、m.html 裡出現的 remoteViewApi 一律要是 mobileRemoteViewApi（註解除外）
   const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
   // 手機頁：m.js、m.html，以及 ui/lib 下所有 mobile*.mjs（mobile-remote-view.mjs 本身除外：只有它能包裝電腦版的 available／pause／stop）
-  const mobileLibs = fs.readdirSync(new URL('../ui/lib/', import.meta.url)).filter(x => /^mobile.*\.mjs$/.test(x) && x !== 'mobile-remote-view.mjs').map(x => `../ui/lib/${x}`)
+  // lib 搬進分組資料夾後（#2479 畫面批）：搬前掃 ui/lib/ 這一層，現在掃每個分組資料夾 lib/<組>/ 這一層（拆檔資料夾不掃，和搬前一樣）
+  const mobileLibs = fs.readdirSync(new URL('../ui/lib/', import.meta.url)).flatMap(g => fs.readdirSync(new URL(`../ui/lib/${g}/`, import.meta.url)).filter(x => /^mobile.*\.mjs$/.test(x) && x !== 'mobile-remote-view.mjs').map(x => `../ui/lib/${g}/${x}`))
   assert.ok(mobileLibs.length >= 5, '有找到手機的模組')
-  for (const f of ['../ui/m.js', '../ui/m.html', ...mobileLibs]) {
+  for (const f of ['../ui/pages/m/m.js', '../ui/pages/m/m.html', ...mobileLibs]) {
     const code = strip(read(f))
     // 大小寫有別：mobileRemoteViewApi（大寫 R）不會被 \bremoteViewApi 比到
     assert.equal([...code.matchAll(/\bremoteViewApi\b/g)].length, 0, `${f} 直接用了 remoteViewApi`)
-    assert.doesNotMatch(code, /from '\.\/lib\/tauri\.mjs'[^\n]*\bremoteViewApi\b/, `${f} 不能從 tauri.mjs 匯入 remoteViewApi`)
+    assert.doesNotMatch(code, /from '\.\.\/\.\.\/lib\/core\/tauri\.mjs'[^\n]*\bremoteViewApi\b/, `${f} 不能從 tauri.mjs 匯入 remoteViewApi`)
   }
   // 打字也一樣（#1378）：m.js、m.html、mobile*.mjs 不准引用電腦版的 remoteInputApi（大寫 I 的 mobileRemoteInputApi 不會被比到）
-  for (const f of ['../ui/m.js', '../ui/m.html', ...mobileLibs]) {
+  for (const f of ['../ui/pages/m/m.js', '../ui/pages/m/m.html', ...mobileLibs]) {
     const code = strip(read(f))
     assert.equal([...code.matchAll(/\bremoteInputApi\b/g)].length, 0, `${f} 直接用了 remoteInputApi`)
     assert.doesNotMatch(code, /\.\.\.remoteInputApi/, `${f} 不能展開 remoteInputApi`)
   }
   // 手機那一份的發起不能是電腦版的 start（電腦版不過生物辨識）
-  const mob = read('../ui/lib/mobile-remote-view.mjs')
+  const mob = read('../ui/lib/mobile/mobile-remote-view.mjs')
   const inputApi = mob.replace(/\r\n/g, '\n').split('export function makeMobileRemoteInputApi(')[1].split('\n}\n')[0]
   // 打字的發起：先看指紋確認過、要 Rust 發的一次性憑證、拿憑證驗證本人，ok 才帶憑證發起；每一步之後作廢就不再往下
   const order = ['peersApi.list()', "peersApi.token('input', toNode)", 'await confirm(challenge)', "if (r === 'ok') return api.startInput(toNode, partner, machine, challenge)"].map(x => inputApi.indexOf(x))
@@ -232,11 +233,11 @@ test('守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生
   assert.ok(inputApi.indexOf('if (!wanted()) throw cancelled()', inputApi.indexOf('await confirm(challenge)')) > 0, '驗證回來時那一次已作廢就不發起')
   assert.match(inputApi, /confirm = challenge => confirmWithToken\(challenge\)/, '預設的本人驗證是帶憑證的那一種')
   assert.equal((inputApi.match(/api\.start(Input)?\(/g) || []).length, 1)
-  // 指令名與參數形狀在出口（lib/tauri.mjs，#2106 ③）：打字的發起帶 scope 與憑證
+  // 指令名與參數形狀在出口（lib/core/tauri.mjs，#2106 ③）：打字的發起帶 scope 與憑證
 })
 
 test('確認還在等時切回訊息（那一次作廢），之後才回 ok：完全沒有 start 呼叫（被看的那台不跳允許框、不閃紅條、不寄通知信）', async () => {
-  const { makeMobileRemoteViewApi, CANCELLED } = await import('../ui/lib/mobile-remote-view.mjs')
+  const { makeMobileRemoteViewApi, CANCELLED } = await import('../ui/lib/mobile/mobile-remote-view.mjs')
   const calls = []
   let answer
   const api = makeMobileRemoteViewApi({ confirm: () => new Promise(r => { answer = r }), invoke: async (cmd, args) => { calls.push([cmd, args]); return { id: 'v1', expires_s: 1 } } })
@@ -258,21 +259,21 @@ test('手機打字被「還沒確認指紋」擋下：Rust 回的白話直接上
   const m = /pub const INPUT_NEEDS_CONFIRM: &str = "([^"]+)";/.exec(rs)
   assert.ok(m, '有這句')
   // 分頁名、設定分類名、按鈕字都從手機畫面實際用的常數組出來：哪一個改了名（例如 0.2.18 的「設置」改成「設定」），這裡就會紅，提醒對齊 Rust 的這句
-  const { TAB_LABEL } = await import('../ui/lib/mobile.mjs')
-  const { mobileSettingTitle } = await import('../ui/lib/mobile-settings.mjs')
-  const { TEXT: KNOWN } = await import('../ui/lib/mobile-known-peers.mjs')
+  const { TAB_LABEL } = await import('../ui/lib/mobile/mobile.mjs')
+  const { mobileSettingTitle } = await import('../ui/lib/mobile/mobile-settings.mjs')
+  const { TEXT: KNOWN } = await import('../ui/lib/mobile/mobile-known-peers.mjs')
   assert.equal(m[1], `先在「${TAB_LABEL.me} → ${mobileSettingTitle('devices')}」打開這台電腦的「${KNOWN.detail}」，確認它的指紋，才能在它的終端打字`, '分頁、分類、按鈕的名稱用畫面上看得到的')
   // 前端不轉碼：開始失敗的話就是 Rust 回的那句
-  const { inputStartError } = await import('../ui/lib/term-remote-input.mjs')
+  const { inputStartError } = await import('../ui/lib/term/term-remote-input.mjs')
   assert.equal(inputStartError(m[1]), m[1])
   assert.equal(inputStartError(new Error(m[1])), m[1])
 })
 
 test('開始打字時取消本人驗證：另外說沒有完成本人驗證，不用通用的「沒開始」；那句放回輸入框', async () => {
-  const { inputStartError, INPUT_NOT_VERIFIED } = await import('../ui/lib/term-remote-input.mjs')
-  const { REMOTE_TEXT } = await import('../ui/lib/term-remote.mjs')
-  const { CANCELLED, makeMobileRemoteInputApi } = await import('../ui/lib/mobile-remote-view.mjs')
-  const { NO_LOCK_TEXT } = await import('../ui/lib/mobile-confirm.mjs')
+  const { inputStartError, INPUT_NOT_VERIFIED } = await import('../ui/lib/term/term-remote-input.mjs')
+  const { REMOTE_TEXT } = await import('../ui/lib/term/term-remote.mjs')
+  const { CANCELLED, makeMobileRemoteInputApi } = await import('../ui/lib/mobile/mobile-remote-view.mjs')
+  const { NO_LOCK_TEXT } = await import('../ui/lib/mobile/mobile-confirm.mjs')
   assert.equal(INPUT_NOT_VERIFIED, '沒有完成本人驗證，這次沒有開始打字')
   const rust = fakeRust()
   const api = makeMobileRemoteInputApi({ confirm: async () => 'cancel', invoke: rust.invoke })
@@ -289,11 +290,11 @@ test('開始打字時取消本人驗證：另外說沒有完成本人驗證，�
   assert.equal(inputStartError(new Error('那台不允許')), '那台不允許')
   assert.equal(inputStartError(''), REMOTE_TEXT.failed)
   // 接線：開始失敗走 inputStartError，結束時把輸入框送來的那句交還（unsent）
-  assert.match(jsSource('ui/lib/chatpane.mjs'), /<remote-input [^>]*@unsent="restoreDraft"/, '交還的那句放回輸入框')
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /<remote-input [^>]*@unsent="restoreDraft"/, '交還的那句放回輸入框')
 })
 
 test('手機對話／終端切換鈕的字：看對話時「終端」、看終端時「對話」（寫按了會去哪裡）', async () => {
-  const { M_TERM_TOGGLE, mTermToggle } = await import('../ui/lib/term-entry.mjs')
+  const { M_TERM_TOGGLE, mTermToggle } = await import('../ui/lib/term/term-entry.mjs')
   assert.deepEqual(mTermToggle(false), M_TERM_TOGGLE.toTerm)
   assert.equal(mTermToggle(false).label, '終端')
   assert.equal(mTermToggle(true).label, '對話')

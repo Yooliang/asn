@@ -149,79 +149,79 @@ test('#2425 基準檔只准刪不准加：必須是 PR base（或本機 origin/m
 })
 
 // ── 搬家的純邏輯（假資料；形狀照 #1763 C4 的真實情況）──
-// C4：m-err 在 ui/m.html（25 處）和 ui/mobile.css（1 處）；搬走 1 處到 ui/parts/notify-panel.mjs，m.html 剩 24 處、仍在用
+// C4：m-err 在 ui/pages/m/m.html（25 處）和 ui/themes/base/mobile.css（1 處）；搬走 1 處到 ui/parts/notify-panel.mjs，m.html 剩 24 處、仍在用
 const DEST = 'ui/parts/notify-panel.mjs'
 const KEY = `m-err（${DEST}）`
 const G = (classes, moved) => ({ note: 'x', classes, ...(moved ? { moved } : {}) })
-const NOTE = { note: MOVE_NOTE, from: 'ui/m.html' }
-const BASE_FILES = { 'm-err': { 'ui/m.html': 25, 'ui/mobile.css': 1 } }
-const BASE = G({ 'm-err': ['ui/m.html', 'ui/mobile.css'] })
-const HEAD = G({ 'm-err': ['ui/m.html', 'ui/mobile.css', DEST] }, { [KEY]: NOTE })
-const HEAD_FILES = { 'm-err': { 'ui/m.html': 24, 'ui/mobile.css': 1, [DEST]: 1 } }
+const NOTE = { note: MOVE_NOTE, from: 'ui/pages/m/m.html' }
+const BASE_FILES = { 'm-err': { 'ui/pages/m/m.html': 25, 'ui/themes/base/mobile.css': 1 } }
+const BASE = G({ 'm-err': ['ui/pages/m/m.html', 'ui/themes/base/mobile.css'] })
+const HEAD = G({ 'm-err': ['ui/pages/m/m.html', 'ui/themes/base/mobile.css', DEST] }, { [KEY]: NOTE })
+const HEAD_FILES = { 'm-err': { 'ui/pages/m/m.html': 24, 'ui/themes/base/mobile.css': 1, [DEST]: 1 } }
 const total = f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, Object.values(v).reduce((a, b) => a + b, 0)]))
 const move = ({ base = BASE, head = HEAD, baseFiles = BASE_FILES, headFiles = HEAD_FILES } = {}) =>
   evaluateMoves({ baseGolden: base, headGolden: head, baseUses: total(baseFiles), headUses: total(headFiles), baseByFile: baseFiles, headByFile: headFiles })
-const withFiles = (extra, m = HEAD.moved) => G({ 'm-err': ['ui/m.html', 'ui/mobile.css', ...extra] }, m)
+const withFiles = (extra, m = HEAD.moved) => G({ 'm-err': ['ui/pages/m/m.html', 'ui/themes/base/mobile.css', ...extra] }, m)
 
 test('#2425 搬家（綠）：C4 的真實形狀——m.html 25→24、mobile.css 還在、notify-panel.mjs 新增 1 處，有註記並寫明來源', () => {
   assert.deepEqual(move(), EMPTY)
 })
 test('#2425 搬家（綠）：整個搬空的一對一換檔——到 ui/parts/ 要註記；不在 ui/parts/ 不需要註記', () => {
-  const baseFiles = { 'm-err': { 'ui/m.html': 1 } }
-  const one = f => move({ baseFiles, base: G({ 'm-err': ['ui/m.html'] }), headFiles: { 'm-err': { [f]: 1 } }, head: G({ 'm-err': [f] }, f === DEST ? { [KEY]: NOTE } : undefined) })
+  const baseFiles = { 'm-err': { 'ui/pages/m/m.html': 1 } }
+  const one = f => move({ baseFiles, base: G({ 'm-err': ['ui/pages/m/m.html'] }), headFiles: { 'm-err': { [f]: 1 } }, head: G({ 'm-err': [f] }, f === DEST ? { [KEY]: NOTE } : undefined) })
   assert.deepEqual(one(DEST), EMPTY)
   assert.deepEqual(one('ui/lib/x.mjs'), EMPTY)
 })
 test('#2425 搬家（紅）：總用處數增加（搬家之外又在 B 多加一處）', () => {
-  assert.deepEqual(move({ headFiles: { 'm-err': { 'ui/m.html': 24, 'ui/mobile.css': 1, [DEST]: 2 } } }).usesGrew, ['m-err（26 → 27）'])
+  assert.deepEqual(move({ headFiles: { 'm-err': { 'ui/pages/m/m.html': 24, 'ui/themes/base/mobile.css': 1, [DEST]: 2 } } }).usesGrew, ['m-err（26 → 27）'])
 })
 test('#2425 搬家（紅）：目的地不在 ui/parts/，檔案數增加（來源檔還在）', () => {
   const dest = 'ui/lib/x.mjs'
-  const r = move({ head: withFiles([dest], {}), headFiles: { 'm-err': { 'ui/m.html': 24, 'ui/mobile.css': 1, [dest]: 1 } } })
+  const r = move({ head: withFiles([dest], {}), headFiles: { 'm-err': { 'ui/pages/m/m.html': 24, 'ui/themes/base/mobile.css': 1, [dest]: 1 } } })
   assert.deepEqual(r, { ...EMPTY, moreFiles: [`m-err（${dest}）`] })
 })
 test('#2425 搬家（紅）：同一個 class 多出兩個以上的新檔，即使都在 ui/parts/ 也紅', () => {
   const d2 = 'ui/parts/other.mjs'
-  const r = move({ head: withFiles([DEST, d2], { [KEY]: NOTE, [`m-err（${d2}）`]: NOTE }), headFiles: { 'm-err': { 'ui/m.html': 23, 'ui/mobile.css': 1, [DEST]: 1, [d2]: 1 } } })
+  const r = move({ head: withFiles([DEST, d2], { [KEY]: NOTE, [`m-err（${d2}）`]: NOTE }), headFiles: { 'm-err': { 'ui/pages/m/m.html': 23, 'ui/themes/base/mobile.css': 1, [DEST]: 1, [d2]: 1 } } })
   assert.deepEqual(r.moreFiles, [`m-err（${d2}）`, KEY].sort())
 })
 test('#2425 搬家（紅）：搬到 ui/parts/ 但基準沒寫註記，或註記文字寫錯', () => {
   assert.deepEqual(move({ head: withFiles([DEST], {}) }), { ...EMPTY, missingNote: [KEY] })
-  assert.deepEqual(move({ head: withFiles([DEST], { [KEY]: { note: '待換', from: 'ui/m.html' } }) }).missingNote, [KEY])
+  assert.deepEqual(move({ head: withFiles([DEST], { [KEY]: { note: '待換', from: 'ui/pages/m/m.html' } }) }).missingNote, [KEY])
 })
 test('#2425 搬家（紅）：註記沒寫來源檔', () => {
   assert.deepEqual(move({ head: withFiles([DEST], { [KEY]: { note: MOVE_NOTE } }) }), { ...EMPTY, noFrom: [KEY] })
 })
 test('#2425 搬家（紅）：來源檔寫錯（那個檔的用處數沒減少，或根本不是這個 class 記著的檔）', () => {
-  const wrong = move({ head: withFiles([DEST], { [KEY]: { note: MOVE_NOTE, from: 'ui/mobile.css' } }) })
+  const wrong = move({ head: withFiles([DEST], { [KEY]: { note: MOVE_NOTE, from: 'ui/themes/base/mobile.css' } }) })
   assert.deepEqual(wrong.badSource.length, 1, '寫 mobile.css：它沒減少')
   const nope = move({ head: withFiles([DEST], { [KEY]: { note: MOVE_NOTE, from: 'ui/never.html' } }) })
   assert.match(nope.badSource[0], /不是 base 上這個 class 記著的檔/)
 })
 test('#2425 搬家（紅）：來源檔減少的量比目的地新增的少（總用處數沒增加，但搬的比寫的少）', () => {
   // 來源只少 1，目的地多了 2，另一個檔（mobile.css）少 1 讓總數不增加：總數守得住，來源守不住
-  const r = move({ headFiles: { 'm-err': { 'ui/m.html': 24, 'ui/mobile.css': 0, [DEST]: 2 } } })
+  const r = move({ headFiles: { 'm-err': { 'ui/pages/m/m.html': 24, 'ui/themes/base/mobile.css': 0, [DEST]: 2 } } })
   assert.deepEqual(r.usesGrew, [])
   assert.match(r.badSource[0], /減少 1 處，少於新增的 2 處/)
 })
 test('#2425 搬家（紅）：搬家了但基準沒把 A 換成 B（還記著 A、沒記 B）——檔案層「基準有、實際沒有」那條會紅', () => {
   // 假資料：基準還是 A，實際找到的是 B。compareHintFiles 一邊抓到擴散、一邊抓到已不用
-  assert.deepEqual(compareHintFiles({ 'm-err': ['ui/m.html'] }, new Map([['m-err', ['ui/parts/notify-panel.mjs']]])),
-    { spread: ['m-err（ui/parts/notify-panel.mjs）'], stale: ['m-err（ui/m.html）'] })
+  assert.deepEqual(compareHintFiles({ 'm-err': ['ui/pages/m/m.html'] }, new Map([['m-err', ['ui/parts/notify-panel.mjs']]])),
+    { spread: ['m-err（ui/parts/notify-panel.mjs）'], stale: ['m-err（ui/pages/m/m.html）'] })
 })
 test('#2425 搬家（紅）：新 class、孤兒註記、偷刪既有註記', () => {
-  assert.deepEqual(move({ head: G({ 'm-err': ['ui/m.html', 'ui/mobile.css', DEST], 'n-new': ['ui/x.mjs'] }, { [KEY]: NOTE }) }).extra, ['n-new'])
+  assert.deepEqual(move({ head: G({ 'm-err': ['ui/pages/m/m.html', 'ui/themes/base/mobile.css', DEST], 'n-new': ['ui/x.mjs'] }, { [KEY]: NOTE }) }).extra, ['n-new'])
   assert.deepEqual(move({ head: withFiles([DEST], { [KEY]: NOTE, 'm-err（ui/gone.html）': NOTE }) }).orphanNote, ['m-err（ui/gone.html）'])
-  const had = G({ 'm-err': ['ui/m.html', DEST] }, { [KEY]: NOTE })
-  const hadFiles = { 'm-err': { 'ui/m.html': 24, [DEST]: 1 } }
-  const stay = G({ 'm-err': ['ui/m.html', DEST] })
+  const had = G({ 'm-err': ['ui/pages/m/m.html', DEST] }, { [KEY]: NOTE })
+  const hadFiles = { 'm-err': { 'ui/pages/m/m.html': 24, [DEST]: 1 } }
+  const stay = G({ 'm-err': ['ui/pages/m/m.html', DEST] })
   assert.deepEqual(evaluateMoves({ baseGolden: had, headGolden: stay, baseUses: total(hadFiles), headUses: total(hadFiles), baseByFile: hadFiles, headByFile: hadFiles }), { ...EMPTY, droppedNote: [KEY] })
-  assert.deepEqual(evaluateMoves({ baseGolden: had, headGolden: G({ 'm-err': ['ui/m.html'] }), baseUses: total(hadFiles), headUses: { 'm-err': 24 }, baseByFile: hadFiles, headByFile: { 'm-err': { 'ui/m.html': 24 } } }), EMPTY, '換成共用元件、那一列連註記一起清掉：綠')
+  assert.deepEqual(evaluateMoves({ baseGolden: had, headGolden: G({ 'm-err': ['ui/pages/m/m.html'] }), baseUses: total(hadFiles), headUses: { 'm-err': 24 }, baseByFile: hadFiles, headByFile: { 'm-err': { 'ui/pages/m/m.html': 24 } } }), EMPTY, '換成共用元件、那一列連註記一起清掉：綠')
   assert.equal(move({ baseFiles: {}, headFiles: {} }).usesGrew.length, 1, '讀不到用處數時不放行')
 })
 // #1763 C7a：電腦與手機兩邊的設備列合進同一個元件，同一個 class 的來源有兩個檔；from 可以寫成陣列，減少量加總
 test('#2425 搬家（來源兩個檔）：減少量加總夠就綠；加總不夠、來源不是記著的檔、重複寫同一個檔都紅', () => {
-  const A = 'ui/lib/a.mjs', B = 'ui/m.html'
+  const A = 'ui/lib/a.mjs', B = 'ui/pages/m/m.html'
   const base = G({ warn: [A, B] })
   const baseFiles = { warn: { [A]: 2, [B]: 2 } }
   const key = 'warn（ui/parts/p.mjs）'
@@ -236,16 +236,16 @@ test('#2425 搬家（來源兩個檔）：減少量加總夠就綠；加總不�
 })
 test('#2425 接線：用假的 base／head 提交內容走一遍「掃描 → evaluateMoves」，C4 形狀綠；把用處數接錯就紅', () => {
   const html = n => Array.from({ length: n }, () => '<i class="m-err">x</i>').join('\n')
-  const baseScan = scanSources([{ rel: 'ui/m.html', text: html(25) }, { rel: 'ui/mobile.css', text: '.m-err{color:red}' }])
+  const baseScan = scanSources([{ rel: 'ui/pages/m/m.html', text: html(25) }, { rel: 'ui/themes/base/mobile.css', text: '.m-err{color:red}' }])
   const headScan = scanSources([
-    { rel: 'ui/m.html', text: html(24) }, { rel: 'ui/mobile.css', text: '.m-err{color:red}' },
+    { rel: 'ui/pages/m/m.html', text: html(24) }, { rel: 'ui/themes/base/mobile.css', text: '.m-err{color:red}' },
     { rel: DEST, text: '// 這一行說明 m-err 從 m.html 搬來，註解不算用處\nexport const t = `<p class="m-err">${x}</p>`' },
   ])
   assert.equal(baseScan.uses.get('m-err'), 26)
   assert.equal(headScan.uses.get('m-err'), 26)
   assert.deepEqual(wire(BASE, baseScan, HEAD, headScan), EMPTY)
   const more = scanSources([
-    { rel: 'ui/m.html', text: html(24) }, { rel: 'ui/mobile.css', text: '.m-err{color:red}' },
+    { rel: 'ui/pages/m/m.html', text: html(24) }, { rel: 'ui/themes/base/mobile.css', text: '.m-err{color:red}' },
     { rel: DEST, text: 'export const t = `<p class="m-err">a</p><p class="m-err">b</p>`' },
   ])
   assert.deepEqual(wire(BASE, baseScan, HEAD, more).usesGrew, ['m-err（26 → 27）'], '目的地多一處：用處數與各檔次數都有接到比對')
@@ -264,7 +264,7 @@ test('#2425 用處數：只數 class 位置——註解、一般字串、屬性�
   assert.equal(n(`h('p', { class: ['x-err', ok && 'x-note'] }); el.className = 'x-err'`, '.mjs', 'x-err'), 2)
   assert.equal(n(`el.classList.add('q-why', 'q-why')`, '.js', 'q-why'), 2, 'classList 兩個字串各算一次')
   assert.equal(n('.x-hint:hover{color:red} .x-hint .y{} <style>.q{}</style>', '.css', 'x-hint'), 2, 'CSS 選擇器每出現一次算一次')
-  const a = scanSources([{ rel: 'ui/m.html', text: '<p class="m-err">x</p>' }])
+  const a = scanSources([{ rel: 'ui/pages/m/m.html', text: '<p class="m-err">x</p>' }])
   const b = scanSources([{ rel: DEST, text: 'const t = `<p class="m-err">${x}</p>`' }])
   assert.equal(a.uses.get('m-err'), b.uses.get('m-err'), 'html 屬性 → mjs 模板字串，同一把尺')
 })

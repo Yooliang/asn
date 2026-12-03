@@ -1,7 +1,7 @@
 // 人聲偵測與頭尾修剪（移植自 Irori 的 VoiceActivityTests）：沒人聲不送辨識、修掉頭尾的安靜。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MIN_KEEP_SECONDS, PAD_SECONDS, SILENCE_PEAK, analyze, hasSpeech, peakOf, secondsOf, trim } from '../ui/lib/voice-activity.mjs'
+import { MIN_KEEP_SECONDS, PAD_SECONDS, SILENCE_PEAK, analyze, hasSpeech, peakOf, secondsOf, trim } from '../ui/lib/voice/voice-activity.mjs'
 import { RATE, build } from './audio-helpers.mjs'
 
 const tone = sec => build([sec, 0.1, true])

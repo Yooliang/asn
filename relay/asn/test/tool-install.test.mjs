@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AGENT_INSTALL_UI, LAUNCH_INSTALL_BTN } from '../ui/lib/flags.mjs'
-import { TOOL_INSTALL_TEXT, createToolInstall, installBtnKind, installRowView } from '../ui/lib/tool-install.mjs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { AGENT_INSTALL_UI, LAUNCH_INSTALL_BTN } from '../ui/lib/core/flags.mjs'
+import { TOOL_INSTALL_TEXT, createToolInstall, installBtnKind, installRowView } from '../ui/lib/launch/tool-install.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -105,13 +105,13 @@ test('#1548 ⑤ 失敗（回 ok:false 或丟錯）：白話顯示、原文只進
 
 test('#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', () => {
   for (const op of ['launch-install-ask', 'launch-install-yes', 'launch-install-no']) assert.ok(SETTING_OPS.includes(op), op)
-  assert.match(rd('ui/lib/tauri.mjs'), /cliInstall: toolId => invoke\('ai_cli_install', \{ toolId \}\)/)
-  assert.match(rd('ui/lib/flags.mjs'), /LAUNCH_INSTALL_BTN === true \|\| globalThis\.__smokeLaunchInstallBtn === true/, '冒煙掛勾行為不變')
+  assert.match(rd('ui/lib/core/tauri.mjs'), /cliInstall: toolId => invoke\('ai_cli_install', \{ toolId \}\)/)
+  assert.match(rd('ui/lib/core/flags.mjs'), /LAUNCH_INSTALL_BTN === true \|\| globalThis\.__smokeLaunchInstallBtn === true/, '冒煙掛勾行為不變')
   assert.equal(AGENT_INSTALL_UI, false)
   const css = styleCss()
   assert.match(css, /\.launch-tools \.launch-act\{flex:none;margin-left:auto\}/)
   assert.doesNotMatch(css, /launch-install-btns/, '確認的兩顆鈕改用共用元件（取消在左、同意在右），舊的排版規則已刪')
-  assert.doesNotMatch(rd('ui/lib/tool-install.mjs'), /怎麼安裝|怎麼更新/)
+  assert.doesNotMatch(rd('ui/lib/launch/tool-install.mjs'), /怎麼安裝|怎麼更新/)
 })
 
 test('#1548 ⑤ 同意關卡：沒按過「進行安裝」就直接 confirm()（殘留事件、連點）不會呼叫後端；進行中、做完後再 confirm() 也不重複安裝', async () => {

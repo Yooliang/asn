@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MD_TAGS, handleLinkClick, renderMarkdown as md, sanitize } from '../ui/lib/markdown.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { MD_TAGS, handleLinkClick, renderMarkdown as md, sanitize } from '../ui/lib/chat/markdown.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 
@@ -137,7 +137,7 @@ test('連結點擊：攔下預設導覽、只把 http(s)／mailto 交給系統�
 })
 
 test('守門：對話區只有一般訊息內文走 Markdown；震動、系統提示、照片、檔案不走', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   // 系統提示（含震動）用文字插值，不用 v-html
   assert.match(pane, /<div v-if="m\.k === 'sys'" class="sys"[^>]*>\{\{ m\.text \}\}<\/div>/)
   // 內文走 renderMarkdown；模板只有這一處
@@ -151,11 +151,11 @@ test('守門：對話區只有一般訊息內文走 Markdown；震動、系統�
 })
 
 test('守門：Markdown 模組不碰網路、不用 innerHTML／eval、不支援圖片標籤', () => {
-  const src = fs.readFileSync(path.join(UI, 'lib', 'markdown.mjs'), 'utf8')
+  const src = fs.readFileSync(path.join(UI, 'lib', 'chat/markdown.mjs'), 'utf8')
   assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /\bfetch\(|XMLHttpRequest|innerHTML|\beval\(|new Function|<img/)
   assert.ok(!('img' in MD_TAGS) && !('script' in MD_TAGS) && !('iframe' in MD_TAGS) && !('style' in MD_TAGS))
 })
 
 test('守門：樣式（電腦＋手機）有 Markdown 區塊；程式碼與表格可橫捲', () => {
-  assert.match(fs.readFileSync(path.join(UI, 'mobile.css'), 'utf8'), /\.m-chat \.msg \.m-body\.md-on/)
+  assert.match(fs.readFileSync(path.join(UI, 'themes/base/mobile.css'), 'utf8'), /\.m-chat \.msg \.m-body\.md-on/)
 })

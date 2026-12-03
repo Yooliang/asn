@@ -1,7 +1,7 @@
 // #374：電腦版設定頁的 Claude 額度條（5 小時、每週），重置時間「約 N 小時後」；Codex／Grok 寫沒有額度資料（#1883 起額度條都由列表資料畫，這裡只剩共用的小工具與接線）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LOW_PCT, NO_QUOTA_TEXT, resetIn } from '../ui/lib/account-quota.mjs'
+import { LOW_PCT, NO_QUOTA_TEXT, resetIn } from '../ui/lib/account/account-quota.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const NOW = Date.parse('2026-10-28T10:00:00Z')

@@ -57,7 +57,7 @@ const NAMES = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '�
 const MEMBERS = [{ id: 'Q', name: '辦公室', agents: NAMES.map(n => ({ name: '夥伴' + n, status: 'idle', cwd_label: 'w' })) }]
 const PINS = { pins: [{ id: 'Q/夥伴甲', at: 1000 }, { id: 'Q/夥伴乙', at: 2000 }, { id: 'Q/夥伴丙', at: 3000 }], unpinned: [], rev: 3 }
 
-const phone = (name, skin) => ({ name, page: 'm.html', height: 520, state: { signedIn: true, pinScroll: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-buddy', probe: { pinScroll: true }, shot: `${name}.png` })
+const phone = (name, skin) => ({ name, page: 'pages/m/m.html', height: 520, state: { signedIn: true, pinScroll: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-buddy', probe: { pinScroll: true }, shot: `${name}.png` })
 
 export default {
   key: 'pinScroll',

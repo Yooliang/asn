@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { planRestore, snapshotSession } from '../ui/lib/session.mjs'
-import { createRoomHub } from '../ui/lib/room-hub.mjs'
-import { createGroupApi } from '../ui/lib/groups.mjs'
+import { planRestore, snapshotSession } from '../ui/lib/chat/session.mjs'
+import { createRoomHub } from '../ui/lib/rooms/room-hub.mjs'
+import { createGroupApi } from '../ui/lib/rooms/groups.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const F = new Map([['A/a', { id: 'A/a', partnerId: 'p-a' }], ['A/b', { id: 'A/b', partnerId: 'p-b' }]])
@@ -63,7 +63,7 @@ test('背景還原的群組不標已讀：open 帶 mark:false 就不叫後台標
 })
 
 test('接線守門：還原帶群組、等群組列表、整合模式讀進群組訊息但不拉主視窗', () => {
-  const l = read('ui/list.js')
+  const l = read('ui/pages/list/list.js')
   assert.ok(l.includes('roomsLoaded: hub.st.loaded') && l.includes('roomsErr: hub.st.err'), '要等群組列表載完、讀取失敗不還原')
   const fn = l.slice(l.indexOf('async function restoreOpenSession'), l.indexOf('if (!info.shot) {', l.indexOf('async function restoreOpenSession')))
   assert.ok(fn.includes('openedRooms.add(id)') && fn.includes('hub.open('), '整合模式還原群組要讀訊息')

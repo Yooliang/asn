@@ -5,11 +5,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account-roster.mjs'
-import { accountMenuItems, QUOTA_TEXT } from '../ui/lib/quota-readers.mjs'
-import { AsnMoreMenu } from '../ui/lib/ui-kit.mjs'
-import { inDevicePageOrder, visibleRows } from '../ui/lib/device-order.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account/account-roster.mjs'
+import { accountMenuItems, QUOTA_TEXT } from '../ui/lib/account/quota-readers.mjs'
+import { AsnMoreMenu } from '../ui/lib/core/ui-kit.mjs'
+import { inDevicePageOrder, visibleRows } from '../ui/lib/device/device-order.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -58,7 +58,7 @@ test('#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「�
   assert.deepEqual(accountMenuItems(true).map(i => [i.label, i.danger === true]), [['重新產生查詢代碼', false], ['撤銷代碼', true]])
   // 動作說法：不是疑問句、沒有括號自白
   for (const i of [...accountMenuItems(false), ...accountMenuItems(true)]) assert.doesNotMatch(i.label, /[？?（(]/)
-  const panel = read('ui/lib/settings-panel.mjs')
+  const panel = read('ui/lib/settings/settings-panel.mjs')
   assert.ok(!panel.includes('刪除這個帳號') && !accountMenuItems(true).some(i => /刪除/.test(i.label)), '帳號頁沒有既有的刪除帳號流程，不放刪除')
 })
 
@@ -82,7 +82,7 @@ test('#2111 時間不加括號：「6 天前」不是「（6 天前）」', asyn
   const html = await render(devices())
   assert.match(html, /<span class="dv-age">\d+ (分鐘|小時|天)前<\/span>/)
   assert.doesNotMatch(html, /（\d+ (分鐘|小時|天)前）/)
-  assert.ok(!read('ui/lib/settings-panel.mjs').includes('（{{ a.quota.ageLabel }}）'))
+  assert.ok(!read('ui/lib/settings/settings-panel.mjs').includes('（{{ a.quota.ageLabel }}）'))
 })
 
 test('#2111 三張不同帳號卡的設備順序一致，「這台」第一，其餘照「設備」頁的順序，不看誰在用', () => {
@@ -101,8 +101,8 @@ test('#2111 三張不同帳號卡的設備順序一致，「這台」第一，�
   assert.deepEqual(rowsOf(odd, cards()[2]).map(r => r.node), ['H', 'A', 'B', 'C'])
   // 排序函式與「設備」頁用的是同一個
   assert.deepEqual(visibleRows(odd).map(d => d.key), inDevicePageOrder(odd).map(d => d.key))
-  assert.match(read('ui/lib/account-roster.mjs'), /for \(const d of inDevicePageOrder\(devices\)\)/)
-  assert.match(read('ui/lib/device-order.mjs'), /visibleRows = rows => inDevicePageOrder\(rows\)/)
+  assert.match(read('ui/lib/account/account-roster.mjs'), /for \(const d of inDevicePageOrder\(devices\)\)/)
+  assert.match(read('ui/lib/device/device-order.mjs'), /visibleRows = rows => inDevicePageOrder\(rows\)/)
 })
 
 test('#2111 離線：鈕上「離線中」、不能按、設備名下方沒有原因；每張帳號卡一律「離線中」，即使舊回報說正在用', async () => {
@@ -129,7 +129,7 @@ test('#2111 離線：鈕上「離線中」、不能按、設備名下方沒有�
 })
 
 test('#2111 電腦與手機一致：手機也走同一個設備列函式、同一份文字、同一個鈕樣式欄位，沒有自己的「離線」判斷', () => {
-  const mjs = jsSource('ui/m.js'), mhtml = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
+  const mjs = jsSource('ui/pages/m/m.js'), mhtml = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
   assert.match(mjs, /accountDeviceRows\(acctDevs\.value, vendor, a\?\.account, a\?\.usedOn/)
   assert.match(mjs, /const acctDevs = computed\(\(\) => visibleRows\(acctAllDevs\.value\)\)/)
   assert.ok(!/ASN 尚未開啟|離線中/.test(mjs + mhtml + panel), '離線的文字只在共用的常數裡')

@@ -2,14 +2,14 @@
 import test, { mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { buildFriends, statusOf, isDeviceLiveStatus } from '../ui/lib/roster.mjs'
-import { SCREEN_STATUS, RAW_STATUS, announcesLogin, friendStatusText, MY_STATUS_OPTIONS } from '../ui/lib/partner-status.mjs'
-import { loginNote, warnKind } from '../ui/lib/head-tone.mjs'
-import { nameplateView } from '../ui/lib/actionbar.mjs'
-import { statusNote } from '../ui/lib/tabs.mjs'
-import { aiChoices } from '../ui/lib/groups.mjs'
-import { infoRows } from '../ui/lib/partner-ops.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { buildFriends, statusOf, isDeviceLiveStatus } from '../ui/lib/roster/roster.mjs'
+import { SCREEN_STATUS, RAW_STATUS, announcesLogin, friendStatusText, MY_STATUS_OPTIONS } from '../ui/lib/partner/partner-status.mjs'
+import { loginNote, warnKind } from '../ui/lib/call/head-tone.mjs'
+import { nameplateView } from '../ui/lib/chat/actionbar.mjs'
+import { statusNote } from '../ui/lib/roster/tabs.mjs'
+import { aiChoices } from '../ui/lib/rooms/groups.mjs'
+import { infoRows } from '../ui/lib/partner/partner-ops.mjs'
 import { memStore, sleep } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const rd = f => readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
@@ -82,7 +82,7 @@ test('對話視窗：login-required 帶到 friend.status，「要重新登入」
   const friend = buildFriends([{ id: 'T', name: '甲機', agents: [{ name: 'Gemini', status: 'login-required', engine: 'gemini' }] }], { selfNode: 'X', selfName: 'X-ASN' })[0]
   assert.equal(warnKind(friend.status), 'login')
   assert.match(loginNote(friend), /Gemini 需要重新登入/)
-  const cp = jsSource('ui/lib/chatpane.mjs')
+  const cp = jsSource('ui/lib/chat/chatpane.mjs')
   const loginBanner = cp.match(/<asn-note v-if="warn === 'login'"([^>]*)>\{\{ loginText \}\}<\/asn-note>/)
   assert.ok(loginBanner, '要重新登入的橫幅接在 warn === login 上，字句沿用 loginNote')
   assert.match(loginBanner[1], /\bbanner\b/, '是橫幅')
@@ -147,7 +147,7 @@ test('手機對話標題副標（friendStatusText）：每一種狀態都有正�
   assert.equal(friendStatusText({ status: 'online', awaiting: true }), '等你在那台電腦按確認')
   assert.equal(friendStatusText({ status: 'constructor' }), '', '原型上的名字不算')
   assert.equal(friendStatusText(null), '')
-  assert.doesNotMatch(rd('list.js'), /const STATUS = \{/)
+  assert.doesNotMatch(rd('pages/list/list.js'), /const STATUS = \{/)
 })
 
 test('「我的狀態」下拉的選項字取自同一份對照表', () => {
@@ -157,13 +157,13 @@ test('「我的狀態」下拉的選項字取自同一份對照表', () => {
 test('對照表自身一致：每個狀態都有字、都有圓點樣式；各檔不再各寫一份清單', () => {
   for (const [k, v] of Object.entries(SCREEN_STATUS)) assert.ok(v.label && v.plate, k)
   for (const [raw, v] of Object.entries(RAW_STATUS)) assert.ok(SCREEN_STATUS[v.to] && v.text, raw)
-  const css = rd('style.css')
+  const css = rd('themes/base/style.css')
   for (const k of Object.keys(SCREEN_STATUS)) assert.ok(css.includes(`.dp.st-${k}`), `style.css 少了 .dp.st-${k}`)
   assert.ok(Object.keys(SCREEN_STATUS).includes('login-required') && Object.keys(SCREEN_STATUS).includes('quota') && Object.keys(SCREEN_STATUS).includes('unknown'))
-  assert.doesNotMatch(jsSource('ui/lib/chatpane.mjs'), /const STATUS = \{/)
-  assert.doesNotMatch(rd('lib/actionbar.mjs'), /const PLATE_STATUS = \{/)
-  assert.doesNotMatch(rd('lib/partner-ops.mjs'), /const STATUS_TEXT = \{/)
-  assert.doesNotMatch(rd('lib/groups.mjs'), /const STATUS_RANK = \{/)
-  assert.doesNotMatch(rd('lib/tabs.mjs'), /const NOTE = \{/)
-  assert.doesNotMatch(rd('lib/roster.mjs'), /const (BUSY|AWAY) = new Set/)
+  assert.doesNotMatch(jsSource('ui/lib/chat/chatpane.mjs'), /const STATUS = \{/)
+  assert.doesNotMatch(rd('lib/chat/actionbar.mjs'), /const PLATE_STATUS = \{/)
+  assert.doesNotMatch(rd('lib/partner/partner-ops.mjs'), /const STATUS_TEXT = \{/)
+  assert.doesNotMatch(rd('lib/rooms/groups.mjs'), /const STATUS_RANK = \{/)
+  assert.doesNotMatch(rd('lib/roster/tabs.mjs'), /const NOTE = \{/)
+  assert.doesNotMatch(rd('lib/roster/roster.mjs'), /const (BUSY|AWAY) = new Set/)
 })

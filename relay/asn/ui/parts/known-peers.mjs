@@ -1,16 +1,16 @@
-// 「認得的電腦」的三塊共用畫面（#1763 C7b-2a，規格 U10）：電腦設定（lib/settings-panel.mjs）與手機設定（m.html）原本各刻一份，現在用同一組元件。
+// 「認得的電腦」的三塊共用畫面（#1763 C7b-2a，規格 U10）：電腦設定（lib/settings/settings-panel.mjs）與手機設定（m.html）原本各刻一份，現在用同一組元件。
 //   AsnPeerBlocked＝被擋下（指紋對不上）的提示與「重新認這台」；AsnPeerFingerprint＝手機設備詳情的指紋列；AsnForgetConfirm＝電腦「忘記／重新接受」的確認框。
 // 只負責畫與發事件：不碰 Tauri、不存任何東西，也不呼叫任何後端。忘記、重新接受、生物辨識、指紋確認的邏輯一行都沒動，仍在各殼：
-//   電腦＝lib/known-peers.mjs 的 createForgetConfirm（ask／askReaccept／yes／no，yes 才送 act('known-forget', id)）；
-//   手機＝m.js 的 reacceptAsk／reacceptNo／reacceptYes（reacceptYes 才呼叫 forgetKnown）、confirmKnown（仍用 lib/mobile-confirm.mjs，那個檔與 lib/hold-press.mjs 這一張一行都沒動）。
+//   電腦＝lib/device/known-peers.mjs 的 createForgetConfirm（ask／askReaccept／yes／no，yes 才送 act('known-forget', id)）；
+//   手機＝m.js 的 reacceptAsk／reacceptNo／reacceptYes（reacceptYes 才呼叫 forgetKnown）、confirmKnown（仍用 lib/mobile/mobile-confirm.mjs，那個檔與 lib/notice/hold-press.mjs 這一張一行都沒動）。
 // 電腦與手機的差異由版面（platform-attrs 的 layout）與平台能力（shells/caps-*.mjs 的 biometric／qrScan，布林）決定，不新增能力名稱：
 //   split＝電腦（提示下面一顆危險鈕，按了開確認框）；stack＝手機（提示下面一顆危險鈕，按了就地換成確認）。
 //   AsnPeerFingerprint 的「確認」鈕只在平台有本人確認的辦法（生物辨識或掃 QR）時才畫：手機（caps-android）兩個都是 true，所以畫面跟搬家前逐字相同；電腦（caps-desktop）兩個都是 false，
 //   而電腦本來就沒有這一列（電腦的「連線安全」卡在 AsnDeviceDetail 裡只有指紋與第一次連線，沒有確認鈕），所以電腦不使用這個元件。
 // 沿用原本的 class，沒有新增或刪除 CSS。
-import { AsnButton, AsnActions } from '../lib/ui-kit.mjs'
-import { AsnDialog } from '../lib/dialog.mjs'
-import { FpMark, phoneFpMark } from '../lib/fp-mark.mjs'
+import { AsnButton, AsnActions } from '../lib/core/ui-kit.mjs'
+import { AsnDialog } from '../lib/core/dialog.mjs'
+import { FpMark, phoneFpMark } from '../lib/device/fp-mark.mjs'
 import { useStack } from './layout.mjs'
 
 export const PEER_BLOCKED_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -71,7 +71,7 @@ export const AsnForgetConfirm = {
   name: 'AsnForgetConfirm',
   components: { AsnDialog, AsnButton, AsnActions },
   props: {
-    box: { type: Object, required: true },            // 要問的內容 { title, text, yes }（lib/known-peers.mjs 的 createForgetConfirm 算出來的）
+    box: { type: Object, required: true },            // 要問的內容 { title, text, yes }（lib/device/known-peers.mjs 的 createForgetConfirm 算出來的）
     cancel: { type: String, default: '' },            // 「取消」鈕的字
   },
   emits: ['yes', 'no'],

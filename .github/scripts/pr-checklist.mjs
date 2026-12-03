@@ -105,12 +105,12 @@ export function declared(body, key) {
 // 代價：只改腳本或共用畫面模組（ui/lib、ui/parts、style.css）的單邊改動，這一項看不出來，要靠審查的人看，報告那一行會寫明這個範圍。
 const UI_DIR = 'relay/asn/ui/'
 /** 手機的頁面與樣式檔：只有手機版載入 */
-export const MOBILE_UI = ['m.html', 'mobile.css']
+export const MOBILE_UI = ['pages/m/m.html', 'themes/base/mobile.css']
 /**
  * 電腦的頁面檔：只有電腦版載入、而且手機在 m.html 裡有對應畫面的頁面（名單、設定與指引、聊天窗、登入、首次引導）。
  * 電腦沒有自己專屬的樣式檔。通知小窗、密碼框、安裝進度、截圖（toast／askpass／setup-progress／shot）是電腦才有的小視窗，手機沒有對應的頁面，不列。
  */
-export const DESKTOP_UI = ['list.html', 'panel.html', 'chat.html', 'login.html', 'onboard.html']
+export const DESKTOP_UI = ['pages/list/list.html', 'pages/panel/panel.html', 'pages/chat/chat.html', 'pages/login/login.html', 'pages/onboard/onboard.html']
 const SIDE_NAME = { mobile: '手機', desktop: '電腦' }
 /** 報告那一行最後一定帶這一句，讓審查的人知道這一項看了什麼、沒看什麼 */
 export const ONE_SIDED_SCOPE = '這項只看頁面與樣式檔；腳本檔與共用的畫面模組（ui/lib、ui/parts、style.css）不在檢查範圍，要靠審查的人看。'

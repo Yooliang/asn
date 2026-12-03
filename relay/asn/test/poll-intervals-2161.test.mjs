@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import * as lp from '../ui/lib/launcher-poll.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import * as lp from '../ui/lib/launch/launcher-poll.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
-const js = jsSource('ui/list.js')
+const js = jsSource('ui/pages/list/list.js')
 const denied = new Error('launchers HTTP 403 forbidden')
 
 test('常數：列表 60 秒、追進度 15 秒、帳號切換請求 60 秒、門鈴節流 5 秒', () => {

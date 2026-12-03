@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createEventHub } from '../ui/lib/event-hub.mjs'
-import { watchAccountEvents } from '../ui/lib/account-events.mjs'
-import { createReloginWatch, AUTH_LOST_EVENT } from '../ui/lib/relogin-bar.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { createEventHub } from '../ui/lib/core/event-hub.mjs'
+import { watchAccountEvents } from '../ui/lib/account/account-events.mjs'
+import { createReloginWatch, AUTH_LOST_EVENT } from '../ui/lib/account/relogin-bar.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -73,8 +73,8 @@ test('attach-cache-cleared：tauri.mjs 一載入就註冊，事件來了清掉�
   const prev = globalThis.__TAURI__
   globalThis.__TAURI__ = { event: { listen: (evt, h) => t.listen(evt, e => h({ payload: e })) } }
   try {
-    const { shownPhotos } = await import('../ui/lib/photo.mjs')
-    await import(`../ui/lib/tauri.mjs?pr3=${Date.now()}`)
+    const { shownPhotos } = await import('../ui/lib/photo/photo.mjs')
+    await import(`../ui/lib/core/tauri.mjs?pr3=${Date.now()}`)
     await new Promise(r => setTimeout(r, 5))
     assert.equal(t.live('attach-cache-cleared'), 1, '載入就註冊，不用等任何呼叫')
     shownPhotos.set('k', 'data')
@@ -87,15 +87,15 @@ test('attach-cache-cleared：tauri.mjs 一載入就註冊，事件來了清掉�
 test('每個視窗都收得到 attach-cache-cleared：所有視窗進入檔都載入 tauri.mjs（模組載入即註冊），含沒有 AsnCore 的子視窗', () => {
   const entries = ['askpass', 'chat', 'list', 'login', 'm', 'onboard', 'panel', 'setup-progress', 'shot', 'toast']
   for (const e of entries) {
-    const src = read(`ui/${e}.js`)
-    const direct = /from '\.\/lib\/tauri\.mjs'/.test(src)
-    assert.ok(direct, `${e}.js 要載入 lib/tauri.mjs（attach-cache-cleared 靠載入就註冊）`)
+    const src = read(`ui/pages/${e}/${e}.js`)
+    const direct = /from '\.\.\/\.\.\/lib\/core\/tauri\.mjs'/.test(src)
+    assert.ok(direct, `${e}.js 要載入 lib/core/tauri.mjs（attach-cache-cleared 靠載入就註冊）`)
   }
-  assert.match(read('ui/lib/tauri.mjs'), /^if \(H\(\)\.hasEvent\) createWindowHub\(\)\.subscribe\('attach-cache-cleared'/m)
+  assert.match(read('ui/lib/core/tauri.mjs'), /^if \(H\(\)\.hasEvent\) createWindowHub\(\)\.subscribe\('attach-cache-cleared'/m)
 })
 
 test('畫面接線：帳號登入類事件不再直接 listen', () => {
-  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), relogin = read('ui/lib/relogin-bar.mjs'), tauri = read('ui/lib/tauri.mjs')
+  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), relogin = read('ui/lib/account/relogin-bar.mjs'), tauri = read('ui/lib/core/tauri.mjs')
   for (const e of ['claude-mod-status', 'claude-account-auto', 'grok-account-auto']) assert.doesNotMatch(list, new RegExp(`listen\\('${e}'`), e)
   assert.match(list, /reloginWatch\.attach\(core\.hub\)/)
   assert.match(m, /reloginWatch\.attach\(core\.hub\)/)

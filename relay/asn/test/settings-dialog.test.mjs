@@ -4,9 +4,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from './helpers/render.mjs'
-import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../ui/lib/settings-cats.mjs'
-import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { closesDialog } from '../ui/lib/dialog.mjs'
+import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../ui/lib/settings/settings-cats.mjs'
+import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { closesDialog } from '../ui/lib/core/dialog.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
@@ -187,26 +187,26 @@ test('設定表單：認不得的類別不顯示任何表單項目', async () =>
 })
 
 test('守門：元件送出的每個指令，樞紐的 applySetting 都接得住；元件裡 act 的每個 op 都在清單裡', async () => {
-  const shell = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
+  const shell = fs.readFileSync(new URL('../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8')
   // 設備詳情搬進共用元件 AsnDeviceDetail（#1763 C7b-1）：額度讀取器、允許切換帳號、允許替手機登入的 act 在元件裡，殼用 @act="act" 接回同一個 act
   const detail = fs.readFileSync(new URL('../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
   const comp = shell + '\n' + detail
   // 工作管理員的樹（#1860 F）是設定頁的子元件，它往外送的 op 也經 settings-panel 的 act 交給樞紐
-  const tree = fs.readFileSync(new URL('../ui/lib/task-tree-view.mjs', import.meta.url), 'utf8')
+  const tree = fs.readFileSync(new URL('../ui/lib/tasks/task-tree-view.mjs', import.meta.url), 'utf8')
   assert.match(comp, /<task-tree[^>]*@act="act"/, '設定頁把樹的 act 接到同一個 act')
   // 「外觀」頁的選單搬進共用元件（#1763 C3），op 名就是項目的 key，殼用 act(p.key, p.value) 轉送：這裡改列電腦殼傳給元件的項目 key（意圖不變）
   assert.match(comp, /@pick="p => act\(p\.key, p\.value\)"/, '設定頁把外觀選單的 pick 接到 act')
-  const { lookItems } = await import('../ui/parts/look-panel.mjs'), { LOOK_CUSTOM } = await import('../ui/lib/look-info.mjs'), { capsDesktop } = await import('../ui/shells/caps-desktop.mjs')
+  const { lookItems } = await import('../ui/parts/look-panel.mjs'), { LOOK_CUSTOM } = await import('../ui/lib/settings/look-info.mjs'), { capsDesktop } = await import('../ui/shells/caps-desktop.mjs')
   const used = new Set([...comp.matchAll(/act\('([a-zA-Z-]+)'/g), ...tree.matchAll(/emit\('act', *'([a-zA-Z-]+)'/g)].map(m => m[1]).concat(lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key)))
   assert.deepEqual([...used].sort(), [...SETTING_OPS].sort(), '元件實際送出的 op 與 SETTING_OPS 一致')
-  const hub = jsSource('ui/list.js')
+  const hub = jsSource('ui/pages/list/list.js')
   const fn = hub.slice(hub.indexOf('const applySetting'), hub.indexOf('const pushSettings'))
   for (const op of SETTING_OPS) assert.ok(fn.includes(`case '${op}'`), `applySetting 缺 ${op}`)
   assert.ok(fn.includes("case 'avatar-upload'"), '分離視窗裁好的大頭貼也由樞紐上傳')
 })
 
 test('守門：每個舊設定項目的行為綁定都還在（改走樞紐指令，存檔欄位不變）', () => {
-  const hub = jsSource('ui/list.js')
+  const hub = jsSource('ui/pages/list/list.js')
   for (const k of ['setFrame(value)', 'setMode(value)', 'setTabDim(value)', 'saveVoice(value)', 'installFromSettings()', 'accounts.switchTo(value)', 'accounts.remove(value)', 'accounts.remoteSwitch(', 'accounts.setAllowSwitch(',
     'setCloseTo(value)', 'setAutostart(', 'checkUpdate(true)', 'saveLaunchPrefs()', 'addLaunchCwd()', 'removeLaunchCwd(', 'addSuggestedCwd(', 'removeAvatar()', 'notifyWith(notifyPrefs.value', 'normalizeDpMode(value)', 'normalizeBubble(value)']) {
     assert.ok(hub.includes(k), `樞紐缺 ${k}`)
@@ -218,7 +218,7 @@ test('守門：每個舊設定項目的行為綁定都還在（改走樞紐指�
 })
 
 test('守門：設定不再用彈出對話框，點分類列表的一項就開設定聊天窗；設定頁本身只剩分類列表', () => {
-  const html = read('list.html'), js = jsSource('ui/list.js')
+  const html = read('pages/list/list.html'), js = jsSource('ui/pages/list/list.js')
   const list = /<div class="list cat-list"[\s\S]*?<\/ul>/.exec(html)[0]
   assert.ok(!/<select|<input|<textarea/.test(list), '設定頁本身沒有表單控制項')
   assert.ok(list.includes("openPanel('setting', c.key)") && list.includes('catSub(c.key)'))
@@ -229,14 +229,14 @@ test('守門：設定不再用彈出對話框，點分類列表的一項就開�
   assert.match(js, /app\.component\('asn-dialog', AsnDialog\)/)
   // 整合模式右邊的設定窗用同一個元件
   assert.ok(html.includes('<settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState"') && js.includes("app.component('settings-panel', SettingsPanel)"))
-  assert.ok(read('panel.js').includes("app.component('settings-panel', SettingsPanel)"), '分離視窗用同一個元件')
+  assert.ok(read('pages/panel/panel.js').includes("app.component('settings-panel', SettingsPanel)"), '分離視窗用同一個元件')
 })
 
 test('守門：分離視窗不持有設定狀態或金鑰——只收快照、用 asn:set 下指令', () => {
-  const panel = read('panel.js')
+  const panel = read('pages/panel/panel.js')
   assert.ok(panel.includes("eventHub.subscribe('asn:settings'") && panel.includes("emit('asn:set'"))
   assert.ok(!/store\(|transport|relay_|invoke\(/.test(panel.replace(/^\/\/.*$/gm, '')), '視窗裡沒有存檔、收發室或 Rust 指令的呼叫')
-  const hub = jsSource('ui/list.js')
+  const hub = jsSource('ui/pages/list/list.js')
   assert.ok(hub.includes("emit('asn:settings', settingsState.value)") && hub.includes("core.hub.on('asn:set'"))
 })
 
@@ -302,7 +302,7 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
 })
 
 test('守門：手機設定頁——分類列表在上、使用指引在列表後；登出在「個人」內頁最下面（#1093）；帳號在名字下（個人頁）、版本在關於頁', () => {
-  const html = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const html = fs.readFileSync(new URL('../ui/pages/m/m.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const a = html.indexOf('<section class="m-pg" aria-label="設定">')
   const b = html.indexOf('<div class="m-pgin m-set"', a)   // #461：分類頁是內頁
   const list = html.slice(a, b)
@@ -324,7 +324,7 @@ test('守門：手機設定頁——分類列表在上、使用指引在列表�
   assert.ok(nameAt > 0 && acctAt > nameAt && stackPart.slice(nameAt, acctAt).indexOf('m-card') < 0, '帳號文字緊接在我的名字之後、同一張卡')
   const updAt = detail.indexOf('<asn-update-panel'), verAt = detail.indexOf(':version="info.version"')   // 版本號改由共用元件 AsnAboutPanel 畫（#1763 C1），手機把 info.version 傳進去
   assert.ok(updAt > 0 && verAt > updAt && verAt > detail.indexOf("settingCat === 'about'"), '檢查更新（共用元件 AsnUpdatePanel，「檢查更新」字樣在元件裡）在「更新」頁、版本號在「關於」頁')
-  assert.match(fs.readFileSync(new URL('../ui/mobile.css', import.meta.url), 'utf8'), /\.m-logout\{[^}]*margin-top:(2[4-9]|[3-9]\d)px/)
+  assert.match(fs.readFileSync(new URL('../ui/themes/base/mobile.css', import.meta.url), 'utf8'), /\.m-logout\{[^}]*margin-top:(2[4-9]|[3-9]\d)px/)
 })
 
 test('視窗與系統匣：「ASN 意外關閉時自動重新開啟」預設關、說明寫清楚、暫停時有人話提示與恢復鈕；不支援就不顯示（todo-next-191 B1）', async () => {
@@ -353,9 +353,9 @@ test('視窗與系統匣：「ASN 意外關閉時自動重新開啟」預設關�
   st.guard = { supported: false, on: false, busy: false, paused: '', blocked: '' }
   await withCat('window', st, (m) => assert.ok(!seen(m).includes('自動重新開啟'), '不支援的系統不顯示'))
   // 接線：預設關（以系統上的排程為準，不另存）；讀狀態、開關、恢復都走後端指令
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const guard = reactive\(\{ supported: false, on: false, busy: false, paused: '', blocked: '' \}\)/)
-  const ex = fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8')   // 指令名在出口
+  const ex = fs.readFileSync(new URL('../ui/lib/core/tauri.mjs', import.meta.url), 'utf8')   // 指令名在出口
   for (const c of ["invoke('guard_get')", "invoke('guard_set', { on })", "invoke('guard_resume')"]) assert.ok(ex.includes(c), c)
   for (const c of ['settingsApi.guardGet()', 'settingsApi.guardSet(on)', 'settingsApi.guardResume()']) assert.ok(js.includes(c), c)
   const lib = srcModule('lib.rs')

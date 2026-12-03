@@ -10,7 +10,7 @@ export const CLAUDE = [{ email: 'me@example.com', plan: 'pro', current: true }]
 
 // 桌面版（list.html）探測的情境外形：名稱、尺寸、狀態、探測；shot 預設照名稱存一張截圖
 export const listScene = ({ name, width = 900, height = 760, state, probe, shot = true }) => ({
-  name, page: 'list.html', width, height,
+  name, page: 'pages/list/list.html', width, height,
   state,
   ready: '#app.win', probe, ...(shot ? { shot: `${name}.png` } : {}),
 })

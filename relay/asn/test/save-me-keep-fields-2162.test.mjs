@@ -5,11 +5,11 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { deviceFieldsToSave } from '../ui/lib/device-order.mjs'
-import { patchWithFallback } from '../ui/lib/settings-save.mjs'
+import { deviceFieldsToSave } from '../ui/lib/device/device-order.mjs'
+import { patchWithFallback } from '../ui/lib/settings/settings-save.mjs'
 import { memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
-const src = jsSource('ui/list.js')
+const src = jsSource('ui/pages/list/list.js')
 const m = /const saveMe = trailingThrottle\((\(\) => \{.*\}), 600\)/.exec(src)
 
 // 跑一次桌面版的存檔：file 是檔案裡原有的內容（假資料），patch 是這次改動的狀態
@@ -99,10 +99,10 @@ test('#2162⓪ 檔案不存在（第一次執行）也能存', async () => {
 })
 
 test('#2162⑦ 手機版 m.js 的存檔也走 patch（只送自己的欄位），不再整份存', () => {
-  const mjs = jsSource('ui/m.js')
+  const mjs = jsSource('ui/pages/m/m.js')
   assert.match(mjs, /void patchWithFallback\(meStore, f, \(\) => \(\{ \.\.\.saved, \.\.\.f \}\)\)/)
   assert.doesNotMatch(mjs, /meStore\.save\(/)
-  assert.match(mjs, /import \{ patchWithFallback \} from '\.\.?\/lib\/settings-save\.mjs'/)
+  assert.match(mjs, /import \{ patchWithFallback \} from '\.\.\/\.\.\/lib\/settings\/settings-save\.mjs'/)
 })
 
 test('#2162⑦ saveMe 碰到「暫時讀不到」：等 3 秒再 patch 一次，不改成整份存，不連續重試', async () => {
@@ -146,7 +146,7 @@ test('#2162⑦ session 在 sess.ready 為假且 sess.saved 是 undefined 時也�
 
 // 手機版（m.js）存 me：watch 回呼裡用 patchWithFallback 送欄位；lastChat 等欄位是 undefined 時，送出去的要是 null（後端才會刪欄）
 test('#2162⑧ 手機端存檔：lastChat 是 undefined 時，送出的 patch 那一欄是 null、檔案裡的欄位被刪', async () => {
-  const msrc = jsSource('ui/m.js')
+  const msrc = jsSource('ui/pages/m/m.js')
   const mm = /watch\(\[me, prefs, devPrefs, ownerName, lastChat[^\n]*?\], \(\) => (\{.*\}), \{ deep: true \}\)/.exec(msrc)
   assert.ok(mm, '找不到手機版存 me 的 watch 回呼（原始碼改版要跟著改這支）')
   assert.match(mm[1], /patchWithFallback\(meStore, f, /, '手機版存檔要走 patchWithFallback')

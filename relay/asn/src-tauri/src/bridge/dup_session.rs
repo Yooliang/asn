@@ -6,7 +6,7 @@
 
 /// 本人按「關掉」時寄出的指令名（`/asn-close-dup <pid>`；只認本人簽章的信，見 slash.rs）
 pub const CLOSE_CMD: &str = "asn-close-dup";
-/// 說明信最後一行的記號開頭；畫面認得它就不顯示這行，改成每個視窗一顆「關掉」按鈕（ui/lib/dup-windows.mjs）
+/// 說明信最後一行的記號開頭；畫面認得它就不顯示這行，改成每個視窗一顆「關掉」按鈕（ui/lib/partner/dup-windows.mjs）
 pub const MARK_PREFIX: &str = "〔重複視窗";
 /// 原信最多留多久等使用者關掉其中一個；過了就說明沒送出、ack 掉
 pub const HOLD_MAX_MS: u64 = 6 * 3_600_000;

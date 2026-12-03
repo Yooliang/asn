@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { NEXT, PREV, SWIPE_MIN_PX, keyDir, locate, navState, photoSeq, stepIndex, swipeDir } from '../ui/lib/photo-nav.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { NEXT, PREV, SWIPE_MIN_PX, keyDir, locate, navState, photoSeq, stepIndex, swipeDir } from '../ui/lib/photo/photo-nav.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = rel => fs.readFileSync(path.join(here, '..', rel), 'utf8')
@@ -38,7 +38,7 @@ test('同對話限定：照片串只看傳進來的那一份 log，別的對話�
   assert.deepEqual(ids(photoSeq(chatB, { now: NOW })), ['p2'])
   assert.equal(locate(photoSeq(chatA, { now: NOW }), 'p2'), -1)
   // 接線：看大圖的串只由這個畫面的 log 算，沒有第二個來源
-  assert.match(jsSource('ui/lib/chatpane.mjs'), /photoSeq\(props\.log/)
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /photoSeq\(props\.log/)
 })
 
 test('上一張、下一張、到頭到尾停住不繞回', () => {
@@ -88,8 +88,8 @@ test('鍵盤：← 上一張、→ 下一張；輸入框裡、有組合鍵、別
 })
 
 test('接線守門：切換用到純函式；方向鍵只在大圖開著時攔；關閉的圖示鈕有名字', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
-  assert.match(pane, /from '\.\.?\/photo-nav\.mjs'/)
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
+  assert.match(pane, /from '\.\.\/\.\.\/photo\/photo-nav\.mjs'/)
   assert.match(pane, /if \(viewer\.value\) \{\s*const dir = keyDir\(e\)/)
   assert.match(pane, /swipeDir\(/)
   assert.match(pane, /class="aero-btn pv-btn pv-close"[\s\S]{0,120}aria-label="關閉"/)

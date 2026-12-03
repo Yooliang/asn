@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { canOfferCall, canOfferConsole, consoleButtonView, friendEngine, groupMenuItems, opsMenuItems } from '../ui/lib/actionbar.mjs'
-import { roomHue, roomInitial } from '../ui/lib/groups.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { canOfferCall, canOfferConsole, consoleButtonView, friendEngine, groupMenuItems, opsMenuItems } from '../ui/lib/chat/actionbar.mjs'
+import { roomHue, roomInitial } from '../ui/lib/rooms/groups.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -40,15 +40,15 @@ test('代理用哪家指令：名單寫的優先，沒寫看啟動設定，再�
 })
 
 test('功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', () => {
-  const t = read('ui/lib/actionbar.mjs')
-  const imgs = [...t.matchAll(/(?:src="|icon: \{ type: String, default: '|icon="|\? ')(img\/[^"']+)["']/g)].map(m => m[1])
-  assert.deepEqual(imgs, ['img/ab-more.svg', 'img/ab-call.svg', 'img/ab-wake.svg', 'img/ab-model.svg', 'img/ab-agent.svg', 'img/ab-tasks.svg', 'img/ab-group.svg'])
-  imgs.push('img/ab-window.svg')
-  for (const m of imgs) assert.match(fs.readFileSync(path.join(root, 'ui', m), 'utf8'), /^<svg/, m)
+  const t = read('ui/lib/chat/actionbar.mjs')
+  const imgs = [...t.matchAll(/(?:src="|icon: \{ type: String, default: '|icon="|\? ')(\.\.\/\.\.\/img\/[^"']+)["']/g)].map(m => m[1])
+  assert.deepEqual(imgs, ['../../img/ab-more.svg', '../../img/ab-call.svg', '../../img/ab-wake.svg', '../../img/ab-model.svg', '../../img/ab-agent.svg', '../../img/ab-tasks.svg', '../../img/ab-group.svg'])
+  imgs.push('../../img/ab-window.svg')
+  for (const m of imgs) assert.match(fs.readFileSync(path.join(root, 'ui', 'pages/list', m), 'utf8'), /^<svg/, m)
 })
 
 test('固定 6 顆（#539）：通話、前台／後台、切換模型、子代理、工作項目、管理；樣板不用 v-if 藏單顆，反灰用 aria-disabled', () => {
-  const t = read('ui/lib/actionbar.mjs')
+  const t = read('ui/lib/chat/actionbar.mjs')
   assert.equal([...t.matchAll(/class="abtn"/g)].length, 6)
   const order = ['call', 'window', 'model', 'subs', 'tasks'].map(k => t.indexOf(`data-slot="${k}"`))
   assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `順序固定：${order}`)
@@ -56,10 +56,10 @@ test('固定 6 顆（#539）：通話、前台／後台、切換模型、子代�
 })
 
 test('兩種對話視窗都把 transport 與本機節點傳給對話區，對話區放了功能列', () => {
-  assert.match(read('ui/chat.html'), /:agent-api="transport" :self-node="selfNode"/)
-  assert.match(read('ui/list.html'), /:agent-api="transport" :self-node="selfNode"/)
-  assert.match(jsSource('ui/lib/chatpane.mjs'), /<action-bar :friend="friend" :self-node="selfNode" :api="agentApi"/)
-  assert.ok(read('ui/style.css').includes('.actionbar'))
+  assert.match(read('ui/pages/chat/chat.html'), /:agent-api="transport" :self-node="selfNode"/)
+  assert.match(read('ui/pages/list/list.html'), /:agent-api="transport" :self-node="selfNode"/)
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /<action-bar :friend="friend" :self-node="selfNode" :api="agentApi"/)
+  assert.ok(read('ui/themes/base/style.css').includes('.actionbar'))
 })
 
 test('管理按鈕：可邀請的一對一一項，群組與其他沒有（群組的搬到「群組」按鈕，#539 之二）；群組不放通話與主控台', () => {
@@ -74,21 +74,21 @@ test('管理按鈕：可邀請的一對一一項，群組與其他沒有（群�
 })
 
 test('「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!/to-menu/.test(pane), '收件人列不該再有「⋯」')
-  assert.ok(!/to-menu/.test(read('ui/group.css')))
+  assert.ok(!/to-menu/.test(read('ui/themes/base/group.css')))
   assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom \|\| opsItems\.length \|\| groupItems\.length\)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu"/, '群組對話也要有大按鈕區')
   assert.match(pane, /groupMenu: \{ type: Boolean, default: false \},\s+\/\/ 電腦版：對話上方大按鈕區/, 'groupMenu 的說明在自己那行（#1570）')
   assert.doesNotMatch(pane, /piModelsFor: \{[^\n]*\/\/[^\n]*\/\//, 'piModelsFor 那行不再接著別的註解')
-  assert.match(read('ui/style.css'), /\.ab-ops\{position:fixed;z-index:70/)
+  assert.match(read('ui/themes/base/style.css'), /\.ab-ops\{position:fixed;z-index:70/)
   // 一對一的 6 格只在不是群組時出現；群組只有「群組」一顆（管理沒有項目就不顯示）
   // 對話上方不再有「輸入邀請碼加入」；名單「＋」的「加入群組…」照舊
-  assert.doesNotMatch(read('ui/list.js'), /what === 'join'/)
-  assert.match(read('ui/list.html'), /groupFlow\.openJoin\(\)/)
+  assert.doesNotMatch(read('ui/pages/list/list.js'), /what === 'join'/)
+  assert.match(read('ui/pages/list/list.html'), /groupFlow\.openJoin\(\)/)
 })
 
 test('群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', () => {
-  const html = read('ui/list.html'), css = read('ui/group.css')
+  const html = read('ui/pages/list/list.html'), css = read('ui/themes/base/group.css')
   assert.equal(roomInitial('  擁有者 團隊'), '擁')
   assert.equal(roomInitial(''), '群')
   assert.equal(roomHue('abc'), roomHue('abc'))
@@ -96,7 +96,7 @@ test('群組列表：未讀徽章垂直置中、不被拉長；大頭像與個�
 })
 
 test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', async () => {
-  const { managePanelItems } = await import('../ui/lib/actionbar.mjs')
+  const { managePanelItems } = await import('../ui/lib/chat/actionbar.mjs')
   const f = { id: 'H/a', node: 'H', agent: 'asn-2', window: 'w1', status: 'online' }
   const ctx = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: true } } }
   const inv = opsMenuItems(f)
@@ -118,7 +118,7 @@ test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切
 })
 
 test('大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反灰有原因、點了在 handler 擋掉；樣式跟著改', () => {
-  const t = read('ui/lib/actionbar.mjs')
+  const t = read('ui/lib/chat/actionbar.mjs')
   const btns = [...t.matchAll(/<button class="abtn"[^>]*>/g)].map(m => m[0])
   assert.equal(btns.length, 6)
   for (const b of btns) {
@@ -130,7 +130,7 @@ test('大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反�
 })
 
 test('反灰點了不觸發：OpsMenuButton 反灰時點了不打開，反灰項目點了不送出', async () => {
-  const { OpsMenuButton } = await import('../ui/lib/actionbar.mjs')
+  const { OpsMenuButton } = await import('../ui/lib/chat/actionbar.mjs')
   const prev = globalThis.Vue
   globalThis.Vue = { ref: v => ({ value: v }), reactive: o => o, computed: f => ({ get value() { return f() } }), nextTick: async () => {}, onMounted() {}, onBeforeUnmount() {} }
   try {

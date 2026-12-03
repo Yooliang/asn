@@ -69,7 +69,7 @@ export default {
   kind: '手機設備細部頁標題列檢查',
   source: probe => mheadtagsProbeSource(probe),
   scenarios: [
-    { name: 'm-dvhead-360-long', page: 'm.html', width: 360, state: { signedIn: true, mheadtags: true }, ready: '#app.m .m-row-btn', probe: { mheadtags: true }, shot: 'm-dvhead-360-long.png' },
+    { name: 'm-dvhead-360-long', page: 'pages/m/m.html', width: 360, state: { signedIn: true, mheadtags: true }, ready: '#app.m .m-row-btn', probe: { mheadtags: true }, shot: 'm-dvhead-360-long.png' },
   ],
   table: (scenario, t) => (scenario.state.mheadtags ? mheadtagsTable(t) : undefined),
 }

@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { expectsReplyTo, showsWaiting } from '../ui/lib/roster.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { expectsReplyTo, showsWaiting } from '../ui/lib/roster/roster.mjs'
 import { startFakeRelay } from './fake-relay.mjs'
 import { httpTransport, memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -42,7 +42,7 @@ test('寄給 ASN 視窗：expects_reply＝false、waiting＝false；一般視窗
 })
 
 test('畫面接線：chatpane 的等待提示與未回都以 ASN 判斷把關', () => {
-  const src = jsSource('ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(src.includes('<template v-else-if="showWaiting">'))
   assert.ok(src.includes("m.unanswered != null && !isAsn"))
 })

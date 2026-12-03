@@ -3,21 +3,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { accountMenuItems } from '../ui/lib/quota-readers.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { accountMenuItems } from '../ui/lib/account/quota-readers.mjs'
 import { AsnAboutPanel } from '../ui/parts/about-panel.mjs'
 import { AsnProfilePanel } from '../ui/parts/profile-panel.mjs'
 import { AsnDeviceList } from '../ui/parts/device-list.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../ui/parts/update-panel.mjs'
 import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
-import { aboutView } from '../ui/lib/about-info.mjs'
+import { aboutView } from '../ui/lib/update/about-info.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { mountComponent } from './helpers/render.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
-const panel = read('../ui/lib/settings-panel.mjs')
+const panel = read('../ui/lib/settings/settings-panel.mjs')
 const css = styleCss()
 
 // ---------- 原始碼 ----------
@@ -191,7 +191,7 @@ test('#2105 改由 ASN 負責的確認：處理中兩顆都不能按（原本的
 
 test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動作，按鈕都是危險狀態', () => {
   // 工作管理員的「停止」鈕搬到共用的樹元件（#1860 F），在那個檔裡也要是危險鈕
-  const treeTag = [...read('../ui/lib/task-tree-view.mjs').matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes("'tm-ask'"))
+  const treeTag = [...read('../ui/lib/tasks/task-tree-view.mjs').matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes("'tm-ask'"))
   assert.match(treeTag ?? '', /state="danger"/, '停止鈕要是危險鈕')
   // 設備列表的「忘記」鈕搬進 AsnDeviceList（#1763 C7a）：改看元件裡的電腦版面，仍是危險鈕；殼把它接到 forget.ask(r.peer)
   const forgetTag = [...deviceListSplit.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes("$emit('forget', r)"))

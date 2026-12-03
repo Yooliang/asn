@@ -2,9 +2,9 @@
 // 夥伴 ID 與「n:節點/名字」兩種鍵都能命中；取消封存（鍵消失）立刻回來；舊後台沒有 archived_keys＝照舊。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { archivedKeysOf, buildFriends, isKeyArchived, mergeFriends } from '../ui/lib/roster.mjs'
-import { activeFriends, archivedFriends } from '../ui/lib/archive.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { archivedKeysOf, buildFriends, isKeyArchived, mergeFriends } from '../ui/lib/roster/roster.mjs'
+import { activeFriends, archivedFriends } from '../ui/lib/partner/archive.mjs'
 import { memStore } from './helpers.mjs'
 
 const PID = 'p_fdddfe7beb8947ba8643'

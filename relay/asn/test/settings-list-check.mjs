@@ -295,7 +295,7 @@ export function checkList(text, truth) {
   if (!nd) err('needs-truth', '缺 needs 標準答案（truth.needs），平台欄沒辦法跟能力表比對')
   else {
     for (const r of rows) {
-      for (const t of r.tokens) if (!nd.registered(t)) err('needs-unregistered', `${t} 沒有在 needs 登記（ui/lib/setting-needs.mjs；沒有特殊需求也要寫 []）`, r, t)
+      for (const t of r.tokens) if (!nd.registered(t)) err('needs-unregistered', `${t} 沒有在 needs 登記（ui/lib/settings/setting-needs.mjs；沒有特殊需求也要寫 []）`, r, t)
       const base = nd.of(r.tokens[0]).join(',')
       for (const t of r.tokens.slice(1)) if (nd.of(t).join(',') !== base) err('needs-row-mismatch', `${r.tokens[0]} 與 ${t} 在同一列，needs 卻不同（${base || '空'} ／ ${nd.of(t).join(',') || '空'}）`, r, t)
     }

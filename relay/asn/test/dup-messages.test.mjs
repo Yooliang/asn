@@ -3,8 +3,8 @@
 // #incoming 沒查記錄就直接再推一列。震動的系統提示列沒有 id，兩邊更對不上。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { nudgeBody } from '../ui/lib/text.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { nudgeBody } from '../ui/lib/chat/text.mjs'
 import { startFakeRelay, U } from './fake-relay.mjs'
 import { httpTransport, memStore, relayApi } from './helpers.mjs'
 

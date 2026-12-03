@@ -3,10 +3,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { MODEL_CATALOG, RUN_OPTION_LABEL } from '../ui/lib/model-catalog.mjs'
-import { autoRunFor } from '../ui/lib/auto-run.mjs'
-import * as mobileLaunch from '../ui/lib/mobile-launch.mjs'
-import { launchPiChoice, launchVendorCards, launchVendors, remotePi } from '../ui/lib/mobile-launch.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { MODEL_CATALOG, RUN_OPTION_LABEL } from '../ui/lib/launch/model-catalog.mjs'
+import { autoRunFor } from '../ui/lib/launch/auto-run.mjs'
+import * as mobileLaunch from '../ui/lib/mobile/mobile-launch.mjs'
+import { launchPiChoice, launchVendorCards, launchVendors, remotePi } from '../ui/lib/mobile/mobile-launch.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
 const LABELS = Object.values(RUN_OPTION_LABEL)
@@ -14,7 +14,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.
 
 test('四個運行名稱只留在 model-catalog 內部：兩邊的頁面與邏輯檔都不寫、也不顯示（反向：原本這裡斷言「兩邊直接顯示 c.label」）', () => {
   assert.equal(LABELS.length, 4)
-  for (const f of ['m.html', 'm.js', 'lib/mobile-launch.mjs', 'list.html', 'list.js', 'lib/partner-launch-ui.mjs', 'lib/auto-run.mjs']) {
+  for (const f of ['pages/m/m.html', 'pages/m/m.js', 'lib/mobile/mobile-launch.mjs', 'pages/list/list.html', 'pages/list/list.js', 'lib/partner/partner-launch-ui.mjs', 'lib/launch/auto-run.mjs']) {
     const src = stripComments(read(f))
     for (const l of LABELS) {
       assert.ok(!src.includes(`'${l}'`) && !src.includes(`"${l}"`) && !src.includes(`\`${l}\``), `${f} 不該自己寫「${l}」`)
@@ -22,16 +22,16 @@ test('四個運行名稱只留在 model-catalog 內部：兩邊的頁面與邏�
     }
     assert.ok(!/RUN_OPTION_LABEL/.test(src), `${f} 不該碰運行名稱`)
   }
-  assert.ok(!/partnerRun|lchRun|runOptions|launchRun|pickedRun/.test(stripComments(read('m.html')) + stripComments(read('list.html'))), '頁面不再列運行選項')
+  assert.ok(!/partnerRun|lchRun|runOptions|launchRun|pickedRun/.test(stripComments(read('pages/m/m.html')) + stripComments(read('pages/list/list.html'))), '頁面不再列運行選項')
 })
 
 test('兩邊都用同一個 autoRunFor 決定開法，不再有 launchRun／pickedRun／partnerRun／lch.run', () => {
-  const m = jsSource('ui/m.js'), l = jsSource('ui/list.js')
+  const m = jsSource('ui/pages/m/m.js'), l = jsSource('ui/pages/list/list.js')
   assert.match(m, /const lchAuto = computed\(\(\) => autoRunFor\(lchRow\.value, \{ local: false, /)
   assert.match(l, /const dlgAuto = computed\(\(\) => autoRunFor\(dlgRow\.value, \{/)
   assert.match(m, /buildLaunchRequest\(lch, \{ run: lchAuto\.value\.run,/)
   assert.match(l, /remoteLaunchRequest\([\s\S]*?\{ run: dlgAuto\.value\.run, row: dlgRow\.value,/)
-  for (const [f, src] of [['m.js', m], ['list.js', l]]) {
+  for (const [f, src] of [['pages/m/m.js', m], ['pages/list/list.js', l]]) {
     assert.ok(!/launchRun|pickedRun|partnerRun\b|partnerRunChoice|lchRunKey|lch\.run|partnerDlg\.run|runOptions\(|customRunOptions/.test(src), `${f} 不該再有運行選項的狀態`)
   }
   assert.equal(mobileLaunch.launchRun, undefined)
@@ -39,18 +39,18 @@ test('兩邊都用同一個 autoRunFor 決定開法，不再有 launchRun／pick
 })
 
 test('別台電腦的廠牌卡：手機與電腦版都用 launchVendorCards，同一份標示與可選與否', () => {
-  assert.match(jsSource('ui/m.js'), /launchVendorCards\(lchData\.machines\[node\]\?\.launcher, \{ loggedOut:/)
-  assert.match(jsSource('ui/list.js'), /if \(dlgRemote\.value\) return launchVendorCards\(dlgRemoteLauncher\.value, \{ loggedOut: dlgLoginOut\.value \}\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /launchVendorCards\(lchData\.machines\[node\]\?\.launcher, \{ loggedOut:/)
+  assert.match(jsSource('ui/pages/list/list.js'), /if \(dlgRemote\.value\) return launchVendorCards\(dlgRemoteLauncher\.value, \{ loggedOut: dlgLoginOut\.value \}\)/)
 })
 
 test('「前台或背景」的說明整段拿掉：常數、判斷函式、畫面元素都不在（手機原本才有；電腦版有自己的「顯示方式」）', () => {
   assert.equal(mobileLaunch.LAUNCH_DISPLAY_NOTE, undefined)
   assert.equal(mobileLaunch.showDisplayNote, undefined)
-  for (const f of ['m.html', 'm.js', 'list.html', 'list.js', 'lib/mobile-launch.mjs']) {
+  for (const f of ['pages/m/m.html', 'pages/m/m.js', 'pages/list/list.html', 'pages/list/list.js', 'lib/mobile/mobile-launch.mjs']) {
     const s = read(f)
     assert.ok(!s.includes('LAUNCH_DISPLAY_NOTE') && !s.includes('showDisplayNote') && !s.includes('m-lch-display') && !s.includes('會照那台電腦的設定'), `${f} 不該有這行說明`)
   }
-  assert.ok(!read('mobile.css').includes('m-lch-display'))
+  assert.ok(!read('themes/base/mobile.css').includes('m-lch-display'))
 })
 
 // #931 PR-2：別台摘要裡的 asn終端（gemini-term／grok-term，mode: term）不另外列成模型

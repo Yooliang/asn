@@ -1,9 +1,9 @@
 // 手機（Play 安裝）新版提示（#1437）：Play 上最新的版本比自己新才亮；只算標了 Play 的版本。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PLAY_WEB_URL, latestPlayVersion, openPlayStore, playUpdateVersion, playUpdateView } from '../ui/lib/play-update.mjs'
-import { sortReleases } from '../ui/lib/releases.mjs'
-import { tabDot } from '../ui/lib/mobile.mjs'
+import { PLAY_WEB_URL, latestPlayVersion, openPlayStore, playUpdateVersion, playUpdateView } from '../ui/lib/update/play-update.mjs'
+import { sortReleases } from '../ui/lib/update/releases.mjs'
+import { tabDot } from '../ui/lib/mobile/mobile.mjs'
 
 const rows = [
   { version: '0.2.18', date: '', lines: [], platforms: ['官網'] },
@@ -57,7 +57,7 @@ test('開 Play：直接開 https 網址；失敗回 false', async () => {
   assert.equal(await openPlayStore(async () => { throw new Error('no') }), false)
 })
 test('設定列表「更新」列摘要：跟更新頁同一個判斷（有新版／已是最新／讀不到維持原句），自動更新版不變', async () => {
-  const { mobileCatSummary } = await import('../ui/lib/mobile-settings.mjs')
+  const { mobileCatSummary } = await import('../ui/lib/mobile/mobile-settings.mjs')
   const s = playView => mobileCatSummary('update', { updateEnabled: false, playView })
   assert.equal(s(playUpdateView(ok(rows), '0.2.10')), '有新版本 0.2.14')
   assert.equal(s(playUpdateView(ok(rows), '0.2.14')), '已是最新版本')

@@ -1,7 +1,7 @@
 // 手機版群組對話的純邏輯：名單列、未讀併入總未讀、用哪個成員身分發言、訊息轉對話記錄、讀取區間、發言前檢查、錯誤文字。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ROOM_FIRST_LOAD, ROOM_KEEP, ROOM_BODY_MAX, isRoomChat, memberIdentity, mergeRoomLog, needsRead, postError, readSince, roomChatId, roomErrorText, roomIdOf, roomItems, roomLog, roomPseudoFriend, roomUnread, totalUnreadWithRooms } from '../ui/lib/mobile-rooms.mjs'
+import { ROOM_FIRST_LOAD, ROOM_KEEP, ROOM_BODY_MAX, isRoomChat, memberIdentity, mergeRoomLog, needsRead, postError, readSince, roomChatId, roomErrorText, roomIdOf, roomItems, roomLog, roomPseudoFriend, roomUnread, totalUnreadWithRooms } from '../ui/lib/mobile/mobile-rooms.mjs'
 
 const R = (id, name, over = {}) => ({ id, name, last_seq: 10, last_at: '2026-10-20T10:00:00Z', last_body: '大家好\n再說一次', last_from_name: '小文', mine: [{ member: '~u:P', unread: 2 }], members: [{}, {}, {}], ...over })
 

@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { INPUT_TEXT, inputXtermOptions, pasteLines, sendError } from '../ui/lib/term-remote-input.mjs'
-import { normalizeView, TEXT as KNOWN } from '../ui/lib/known-peers.mjs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { INPUT_TEXT, inputXtermOptions, pasteLines, sendError } from '../ui/lib/term/term-remote-input.mjs'
+import { normalizeView, TEXT as KNOWN } from '../ui/lib/device/known-peers.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
@@ -13,7 +13,7 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isD
 const uiFiles = () => walk(new URL('../ui', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')).filter(f => /\.(m?js|html)$/.test(f) && !f.includes('vendor'))
 
 test('守門：送字的命令只在打字的 API；看畫面那份照舊沒有', () => {
-  const api = read('../ui/lib/tauri.mjs')
+  const api = read('../ui/lib/core/tauri.mjs')
   const view = api.split('export const remoteViewApi = {')[1].split('\n}')[0]
   assert.doesNotMatch(view, /input|send/, '看畫面的 API 沒有送字')
   const input = api.split('export const remoteInputApi = {')[1].split('\n}')[0]
@@ -34,7 +34,7 @@ test('守門：遠端打字沒有確認框也沒有每台的「不用問」設�
 
 test('打字的畫面：只有這支有按鍵的路；xterm 不關輸入；看畫面那支照舊只能看', () => {
   assert.equal(inputXtermOptions({ cols: 80, rows: 24 }).disableStdin, false)
-  assert.ok(!read('../ui/lib/term-remote.mjs').includes('onData'), '看畫面那支沒有打字')
+  assert.ok(!read('../ui/lib/term/term-remote.mjs').includes('onData'), '看畫面那支沒有打字')
   assert.match(INPUT_TEXT.typing('家用機', '小乙'), /包括回答權限框/, '要寫清楚能做什麼')
 })
 

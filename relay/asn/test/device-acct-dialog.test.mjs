@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLOSE_NOTE, CONFIRM_NOTE, dialogTitle, dialogView } from '../ui/lib/device-acct-dialog.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { CLOSE_NOTE, CONFIRM_NOTE, dialogTitle, dialogView } from '../ui/lib/device/device-acct-dialog.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const NOW = Date.parse('2026-10-23T10:00:00Z')
@@ -43,7 +43,7 @@ test('說明文字講清楚對方會跳出確認', () => {
 })
 
 test('接線：右鍵項目打開專屬對話框，不再打開設定頁；切換走原本的 remoteSwitch', () => {
-  const js = jsSource('ui/list.js'), html = read('ui/list.html')
+  const js = jsSource('ui/pages/list/list.js'), html = read('ui/pages/list/list.html')
   const fn = js.slice(js.indexOf('const openDeviceAcct'), js.indexOf('const installFromSettings'))
   assert.ok(fn.includes('deviceAcct.node = node'), '右鍵要設定對話框對象')
   assert.ok(fn.includes('accounts.remoteSelect(node, vendor)'), '要沿用 remoteSelect 載入清單')

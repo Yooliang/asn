@@ -3,13 +3,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LOGIN_TEXT } from '../ui/lib/mobile-device-login.mjs'
-import { TEXT as SECRET_TEXT } from '../ui/lib/secret-ask.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { LOGIN_TEXT } from '../ui/lib/mobile/mobile-device-login.mjs'
+import { TEXT as SECRET_TEXT } from '../ui/lib/notice/secret-ask.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = new URL('../ui/', import.meta.url)
 const read = p => fs.readFileSync(new URL(p, UI), 'utf8').replace(/\r\n/g, '\n')
-const html = read('m.html')
-const js = jsSource('ui/m.js')
+const html = read('pages/m/m.html')
+const js = jsSource('ui/pages/m/m.js')
 
 // 取出含某段文字的那個標籤（從 < 到 >，不跨行）
 const tagWith = (src, needle) => {
@@ -62,7 +62,7 @@ test('④ 守門：畫面檔與會產生連結的模板字串，不准再有 tar
     }
   }
   walk('')
-  assert.ok(files.includes('m.html') && files.includes('list.html') && files.includes('lib/connect-tools.mjs'))
+  assert.ok(files.includes('pages/m/m.html') && files.includes('pages/list/list.html') && files.includes('lib/launch/connect-tools.mjs'))
   const bad = files.filter(f => /target\s*=\s*\\?["']_blank/.test(read(f)))
   assert.deepEqual(bad, [], `這些檔還有 target="_blank" 的裸連結：${bad.join('、')}`)
 })

@@ -25,8 +25,8 @@ globalThis.Terminal = class {
 }
 globalThis.document ??= { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' }
 import { rigHub } from './helpers/rig-hub.mjs'
-const { RemoteInput, INPUT_TEXT } = await import('../ui/lib/term-remote-input.mjs')
-const { FRAME_EVENT, END_EVENT } = await import('../ui/lib/term-remote.mjs')
+const { RemoteInput, INPUT_TEXT } = await import('../ui/lib/term/term-remote-input.mjs')
+const { FRAME_EVENT, END_EVENT } = await import('../ui/lib/term/term-remote.mjs')
 
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms))
 const until = async (fn, what) => { for (let i = 0; i < 200 && !fn(); i++) await tick(); assert.ok(fn(), what) }

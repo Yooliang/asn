@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createStateLog } from '../ui/lib/state-log.mjs'
+import { createStateLog } from '../ui/lib/core/state-log.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 

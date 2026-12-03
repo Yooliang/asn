@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { TEXT, errorText, normalizeView } from '../ui/lib/known-peers.mjs'
+import { TEXT, errorText, normalizeView } from '../ui/lib/device/known-peers.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('認得的電腦：欄位壞的丟掉，名字清掉控制字元', () => {
@@ -32,7 +32,7 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
   assert.equal(normalizeView({ peers: [{ node: 'a', name: '長'.repeat(60) }] }).peers[0].name.length, 40)
   const fs = await import('node:fs')
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const panel = read('../ui/lib/settings-panel.mjs')
+  const panel = read('../ui/lib/settings/settings-panel.mjs')
   const dp = read('../ui/parts/device-detail.mjs')   // 詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1）
   const info = dp.slice(dp.indexOf('<div class="dv-cards" v-if="!tasksOpen">'), dp.indexOf('</section>', dp.indexOf('<div class="dv-cards" v-if="!tasksOpen">')))
   const dl = read('../ui/parts/device-list.mjs')   // 「已移除的設備」搬進 AsnDeviceList（#1763 C7a）
@@ -46,9 +46,9 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
   assert.match(info, /v-model="renameText"/)
   assert.match(old, /<span class="dv-name">\{\{ r\.label \}\}<\/span>/)
   assert.doesNotMatch(panel, /known-rename|renameKnown|KNOWN\.rename/)
-  const { SETTING_OPS } = await import('../ui/lib/settings-panel.mjs')
+  const { SETTING_OPS } = await import('../ui/lib/settings/settings-panel.mjs')
   assert.ok(SETTING_OPS.includes('device-rename') && !SETTING_OPS.includes('known-rename'))
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /case 'device-rename': if \(value\?\.node\) await renameDevice\(value\.node, value\.name\)/)
   assert.match(list, /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\), \{ node, name \}\)/)
   assert.doesNotMatch(list, /device_known_rename/)
@@ -57,7 +57,7 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
 
 test('設定「設備」的詳情頁：「重新認這台」只在被擋下時出現（危險鈕）；「已移除的設備」收合、有 N、只剩紀錄的可忘記（不寫指紋）；整個畫面沒有「已確認／未確認」', async () => {
   const fs = await import('node:fs')
-  const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const panel = fs.readFileSync(new URL('../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   // 被擋下的提示搬進 AsnPeerBlocked（#1763 C7b-2a）：殼只在被擋下時畫它，按鈕送 ask，殼接回 forget.askReaccept
   const peerPart = fs.readFileSync(new URL('../ui/parts/known-peers.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(panel, /<asn-peer-blocked v-if="curBlocked && curKnown"[^>]*@ask="forget\.askReaccept\(curKnown\)">/)

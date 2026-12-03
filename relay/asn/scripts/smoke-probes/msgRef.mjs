@@ -88,8 +88,8 @@ export const msgRefProbeSource = ({ msgRef }) => `(async () => {
   if (same < 3) return { ok: false, why: '跳到第 3850 則之後畫面一直在捲' };
   ${OK_CATCH_END_JS}`
 
-const desk = (name, skin) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, msgRef: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { msgRef: { mode: 'desk' } }, shot: `${name}.png` })
-const phone = (name, skin) => ({ name, page: 'm.html', state: { signedIn: true, mgroup: true, msgRef: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-chat .chatpane', probe: { msgRef: { mode: 'phone' } }, shot: `${name}.png` })
+const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, msgRef: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { msgRef: { mode: 'desk' } }, shot: `${name}.png` })
+const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, mgroup: true, msgRef: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-chat .chatpane', probe: { msgRef: { mode: 'phone' } }, shot: `${name}.png` })
 
 export default {
   key: 'msgRef',

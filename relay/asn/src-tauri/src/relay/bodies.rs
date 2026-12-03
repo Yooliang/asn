@@ -11,7 +11,7 @@ pub fn build_send_body(payload: &Value, window: &str) -> Result<Value, String> {
     }
     // 震動：前端只說 nudge:true，內文由這裡用視窗名組成「（某某 傳送了一個震動）」（視窗名以本程式為準，前端不能自填）
     let nudge = o.get("nudge").and_then(Value::as_bool).unwrap_or(false);
-    // 第二行請收到的 AI 回一個震動（與 ui/lib/text.mjs 的 NUDGE_HINT 同一句）
+    // 第二行請收到的 AI 回一個震動（與 ui/lib/chat/text.mjs 的 NUDGE_HINT 同一句）
     let nudge_body = format!("（{window} 傳送了一個震動）\n{NUDGE_HINT}");
     let body = if nudge { nudge_body.as_str() } else { o.get("body").and_then(Value::as_str).unwrap_or("").trim_end() };
     if body.is_empty() {

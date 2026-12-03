@@ -88,8 +88,8 @@ export default {
   kind: '手機看終端按鍵列檢查',
   source: () => termKeysProbeSource(),
   scenarios: [
-    { name: 'm-term-keys', page: 'm.html', state: { signedIn: true, mtermview: true, termKeys: true }, ready: '#app.m .m-pager .m-search', probe: { termKeys: true }, shot: 'm-term-keys.png' },
-    { name: 'm-term-keys-line', page: 'm.html', state: { signedIn: true, mtermview: true, termKeys: true, skin: 'line' }, ready: '#app.m .m-pager .m-search', probe: { termKeys: true }, shot: 'm-term-keys-line.png' },
+    { name: 'm-term-keys', page: 'pages/m/m.html', state: { signedIn: true, mtermview: true, termKeys: true }, ready: '#app.m .m-pager .m-search', probe: { termKeys: true }, shot: 'm-term-keys.png' },
+    { name: 'm-term-keys-line', page: 'pages/m/m.html', state: { signedIn: true, mtermview: true, termKeys: true, skin: 'line' }, ready: '#app.m .m-pager .m-search', probe: { termKeys: true }, shot: 'm-term-keys-line.png' },
   ],
   // 打字要先過：那台的指紋確認過、拿得到一次性憑證；送字、開網址都只記下來
   table: scenario => (scenario.state?.termKeys ? {

@@ -27,8 +27,8 @@ const members = testMachine([
   normalWin(),
 ])
 
-const desk = (name, skin) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, awaiting: true, ...(skin ? { skin } : {}) }, ready: '#app.win .buddy', probe: { awaiting: 'desk' }, shot: `${name}.png` })
-const phone = (name, skin) => ({ name, page: 'm.html', state: { signedIn: true, mtab: 'list', awaiting: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-buddy', probe: { awaiting: 'phone' }, shot: `${name}.png` })
+const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, awaiting: true, ...(skin ? { skin } : {}) }, ready: '#app.win .buddy', probe: { awaiting: 'desk' }, shot: `${name}.png` })
+const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, mtab: 'list', awaiting: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-buddy', probe: { awaiting: 'phone' }, shot: `${name}.png` })
 
 export default {
   key: 'awaiting',

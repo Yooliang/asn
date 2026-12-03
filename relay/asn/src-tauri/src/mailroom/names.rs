@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// 夥伴名字最多幾個字元（不是位元組，#2479 T05）。電腦端只有這一份數字；給人看的固定句子用 `concat!` 接這個巨集。
-/// 和前端 `ui/lib/partner-name.mjs`、後台 `supabase/functions/_shared/partner_name.ts` 要一致（守門 `test/partner-name-max.test.mjs`）。
+/// 和前端 `ui/lib/partner/partner-name.mjs`、後台 `supabase/functions/_shared/partner_name.ts` 要一致（守門 `test/partner-name-max.test.mjs`）。
 /// 放在這支是因為手機版也要編譯（launch 模組只有電腦版有）。設備名、帳號名、下面 ASN 自己的暱稱是別的規則，不用這個
 macro_rules! partner_name_max {
     () => {

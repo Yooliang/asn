@@ -5,11 +5,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { TEXT as KNOWN, createForgetConfirm, isBlockedPeer, normalizeView } from '../ui/lib/known-peers.mjs'
-import { TEXT as M_KNOWN, normalizeList } from '../ui/lib/mobile-known-peers.mjs'
-import { LOGIN_TEXT as M_LOGIN } from '../ui/lib/mobile-device-login.mjs'
-import { IDENTITY_TEXT, deviceIdentity, unnamedClue } from '../ui/lib/device-identity.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { TEXT as KNOWN, createForgetConfirm, isBlockedPeer, normalizeView } from '../ui/lib/device/known-peers.mjs'
+import { TEXT as M_KNOWN, normalizeList } from '../ui/lib/mobile/mobile-known-peers.mjs'
+import { LOGIN_TEXT as M_LOGIN } from '../ui/lib/mobile/mobile-device-login.mjs'
+import { IDENTITY_TEXT, deviceIdentity, unnamedClue } from '../ui/lib/device/device-identity.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const renderToString = async app => (await ssrRender(app)).replace(/<!--[\s\S]*?-->/g, '')
@@ -33,12 +33,12 @@ test('電腦詳情沒有「帳號」分頁、帳號行、廠商卡片；這台�
     assert.ok(!tabLabels(html).includes('帳號'), `${dev}：不該有「帳號」分頁`)
     for (const bad of ['asn-aline', 'dv-vendor', 'dv-accts', 'acct@example.test', 'dv-body']) assert.ok(!html.includes(bad), `${dev}：詳情不該有 ${bad}`)
   }
-  const src = read('ui/lib/settings-panel.mjs')
+  const src = read('ui/lib/settings/settings-panel.mjs')
   assert.ok(!src.includes("setView('acct')") && !src.includes("view === 'acct'") && !src.includes('hasAcct'))
 })
 
 test('手機詳情沒有「詳情｜帳號」分頁；設備列也沒有帳號鈕', () => {
-  const html = read('ui/m.html'), js = jsSource('ui/m.js')
+  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   assert.ok(!html.includes('m-dv-subbtn') && !html.includes('data-sub') && !html.includes('acctLines') && !html.includes('acctCardGo'))
   assert.ok(!js.includes('setAcctSub') && !js.includes('acctSw.sub') && !js.includes('acctCardGo'))
   const detail = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<template v-else-if="acctSw.phase === \'rm\'">')) + read('ui/parts/device-detail.mjs')   // 手機詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1），殼的插槽內容也一起掃
@@ -47,12 +47,12 @@ test('手機詳情沒有「詳情｜帳號」分頁；設備列也沒有帳號�
 })
 
 test('設備詳情的帳號相關程式與樣式沒人用就刪掉（setAcctSub、m-dv-subbtn、帳號行樣式、open-accounts）', () => {
-  assert.ok(!read('ui/mobile.css').includes('m-dv-subbtn'))
-  const kit = read('ui/kit.css')
+  assert.ok(!read('ui/themes/base/mobile.css').includes('m-dv-subbtn'))
+  const kit = read('ui/themes/base/kit.css')
   for (const gone of ['asn-aline', 'data-flash', 'asn-tag-ok', 'asn-tag-warn']) assert.ok(!kit.includes(gone), `kit.css 不該還有 ${gone}`)
-  const lines = read('ui/lib/device-account-lines.mjs')
+  const lines = read('ui/lib/device/device-account-lines.mjs')
   assert.ok(!lines.includes('deviceAccountLines') && !lines.includes('ACCOUNT_REMOVE'), '只剩帳號頁還在用的判斷函式')
-  assert.ok(!read('ui/list.js').includes("case 'open-accounts'"))
+  assert.ok(!read('ui/pages/list/list.js').includes("case 'open-accounts'"))
 })
 
 // ---------- 2. 允許別台設備替這台切換帳號：在連線安全 ----------
@@ -68,14 +68,14 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在「連�
   // 行為：勾選照舊送 acct-allow-switch（值是布林），樞紐照舊接
   assert.ok(read('ui/parts/device-detail.mjs').includes("@change=\"act('acct-allow-switch', $event.target.checked)\""), '畫面在 AsnDeviceDetail（#1763 C7b-1），照舊送 acct-allow-switch')
   assert.ok(/<asn-device-detail\b[^>]*:accounts="st\.accounts"[^>]*@act="act"/.test(SettingsPanel.template.replace(/\s+/g, ' ')), '殼把 st.accounts 傳進元件，並把元件的 act 接回原本的 act')
-  assert.ok(read('ui/list.js').includes("case 'acct-allow-switch': await accounts.setAllowSwitch(value === true)"))
+  assert.ok(read('ui/pages/list/list.js').includes("case 'acct-allow-switch': await accounts.setAllowSwitch(value === true)"))
   const off = await render({ dev: 'H' }, st({ accounts: { ...st().accounts, allowSwitch: false } }))
   assert.doesNotMatch(off.slice(off.indexOf('連線安全')), /<input type="checkbox" checked>/)
 })
 
 test('別台與手機的詳情沒有這個設定（只有被切換的那台自己能設）', async () => {
   for (const dev of ['W', 'P']) assert.ok(!(await render({ dev })).includes('允許別台設備替這台切換帳號'), dev)
-  assert.ok(!read('ui/m.html').includes('允許別台設備替這台切換帳號') && !read('ui/m.html').includes('acct-allow-switch'))
+  assert.ok(!read('ui/pages/m/m.html').includes('允許別台設備替這台切換帳號') && !read('ui/pages/m/m.html').includes('acct-allow-switch'))
 })
 
 // ---------- 3. 詳情不列代號末 4 碼 ----------
@@ -89,7 +89,7 @@ test('詳情的辨認區沒有「代號」那一列；名字空白時的標題�
   assert.match(html, /<h3 class="dv-name">電腦（X7K2）<\/h3>/, '標題的線索還在')
   assert.ok(!html.includes('<dt>代號</dt>') && !html.includes('dvid-code'), '詳情裡沒有代號那一列')
   assert.equal((html.match(/X7K2/g) ?? []).length, 2, '只剩標題與無障礙名稱（section 的 aria-label）有它，詳情內容沒有')
-  assert.ok(!read('ui/style.css').includes('.dvid-code'))
+  assert.ok(!read('ui/themes/base/style.css').includes('.dvid-code'))
 })
 
 // ---------- 4. 重新認這台：只在被擋下時出現 ----------
@@ -135,11 +135,11 @@ test('被擋下的旗標（blocked）電腦、手機同一個判斷；沒帶就�
   assert.equal(normalizeList({ peers: [{ node: 'a', name: 'x', blocked: true }, { node: 'b', name: 'y' }] }).map(p => isBlockedPeer(p)).join(), 'true,false')
   assert.equal(M_KNOWN.reaccept, KNOWN.reaccept, '手機的字就是電腦那一份')
   assert.equal(KNOWN.forgetTitle, '忘記這台設備？'); assert.equal(KNOWN.forgetYes, '忘記')
-  assert.ok(read('ui/lib/settings-panel.mjs').includes('forget.ask(r.peer)'), '已移除的設備只剩紀錄的照舊用「忘記」')
+  assert.ok(read('ui/lib/settings/settings-panel.mjs').includes('forget.ask(r.peer)'), '已移除的設備只剩紀錄的照舊用「忘記」')
 })
 
 test('手機：被擋下才出提示與「重新認這台」（原位確認，確認才走原本的忘記）；沒有常駐的「忘記這台」', () => {
-  const html = read('ui/m.html'), js = jsSource('ui/m.js')
+  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   const part = read('ui/parts/known-peers.mjs')   // 提示與原位確認的畫面在共用元件 AsnPeerBlocked（#1763 C7b-2a），殼只接線
   assert.ok(html.includes('KNOWN_TEXT.reacceptNotice(acctCur.identity.title)') && html.includes('KNOWN_TEXT.reacceptConfirm(acctCur.identity.title)'))
   const box = /<div class="m-dv-sbtns">[\s\S]*?<\/div>/.exec(part.slice(part.indexOf('m-dv-block')))[0]
@@ -167,7 +167,7 @@ test('帳號頁：這台的 Claude 登入狀態（還沒加入帳號庫、讀不
 })
 
 test('手機帳號頁：還沒登入 Codex 的別台電腦有一列「從手機替這台登入 Codex」，按下去開確認（確認與進度在那台的詳情）；詳情裡沒有常駐按鈕', () => {
-  const html = read('ui/m.html'), js = jsSource('ui/m.js')
+  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const acctLoginPress = t => \{ loginAsk\(t\.node, t\.vendor\); openAcctInfo\(t\.node\) \}/)
   assert.match(js, /v\.login\?\.kind === 'remote'/, '只列那台回報「可以從手機替它登入」的')
   assert.ok(M_LOGIN.pending('Codex') === '還沒登入 Codex' && M_LOGIN.button('Codex') === '從手機替這台登入 Codex')

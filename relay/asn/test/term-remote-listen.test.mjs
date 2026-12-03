@@ -19,7 +19,7 @@ globalThis.Vue = {
 }
 globalThis.Terminal = class { attachCustomWheelEventHandler() {} open() {} write() {} dispose() {} }
 globalThis.document ??= { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' }
-const { RemoteView, FRAME_EVENT, END_EVENT } = await import('../ui/lib/term-remote.mjs')
+const { RemoteView, FRAME_EVENT, END_EVENT } = await import('../ui/lib/term/term-remote.mjs')
 
 const tick = () => new Promise(r => setTimeout(r, 0))
 

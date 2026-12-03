@@ -2,7 +2,7 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAUDE_ALIASES, CLAUDE_HELP_ALIASES, CLAUDE_KEPT_ALIASES, CLAUDE_ALIAS_LABEL, CODE_TEXT, NONE_TEXT, NONE_TEXT_LOCAL, PENDING_TEXT, PENDING_TIMEOUT_MS, UNKNOWN_FAILURE_TEXT, codeText, modelState } from '../ui/lib/remote-models.mjs'
+import { CLAUDE_ALIASES, CLAUDE_HELP_ALIASES, CLAUDE_KEPT_ALIASES, CLAUDE_ALIAS_LABEL, CODE_TEXT, NONE_TEXT, NONE_TEXT_LOCAL, PENDING_TEXT, PENDING_TIMEOUT_MS, UNKNOWN_FAILURE_TEXT, codeText, modelState } from '../ui/lib/launch/remote-models.mjs'
 
 const logs = []
 mock.method(console, 'info', (...a) => { logs.push(a.join(' ')) })

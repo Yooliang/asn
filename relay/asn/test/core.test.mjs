@@ -1,11 +1,11 @@
 // AsnCore 對本機假 relay 的端到端（傳輸層在 helpers.mjs）：收信歸屬、未讀、震動、寄信格式、離線／上線、已送出等回信。
-import { nudgeBody } from '../ui/lib/text.mjs'
+import { nudgeBody } from '../ui/lib/chat/text.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore, BACKLOG_READ_WAIT_MS } from '../ui/lib/core.mjs'
+import { AsnCore, BACKLOG_READ_WAIT_MS } from '../ui/lib/core/core.mjs'
 import { startFakeRelay, U } from './fake-relay.mjs'
-import { modelVendorKey, vendorBadgeHtml, vendorIconSvg } from '../ui/lib/vendor-icons.mjs'
-import { groupByDevice } from '../ui/lib/roster.mjs'
+import { modelVendorKey, vendorBadgeHtml, vendorIconSvg } from '../ui/lib/roster/vendor-icons.mjs'
+import { groupByDevice } from '../ui/lib/roster/roster.mjs'
 import { httpTransport, memStore, sleep } from './helpers.mjs'
 
 const NAME = 'T-ASN'
@@ -304,7 +304,7 @@ test('未指定收件人的信（橋交給本人）：對話先顯示「XX 寄�
 })
 
 // ---- #339：一封壞信、ack 超過 100 個、連線原因 ----
-import { connReason } from '../ui/lib/core.mjs'
+import { connReason } from '../ui/lib/core/core.mjs'
 
 test('連線中斷的簡短原因：逾時、憑證、後台出錯、連不上、存檔失敗各自說清楚；認不得的留空', () => {
   assert.equal(connReason(new Error('inbox 逾時')), '請求逾時')

@@ -7,7 +7,7 @@ import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './hel
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
 test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字與頭像有 role、aria-label、鍵盤；不在名單用輸入列下方那行說明', () => {
-  const p = jsSource('ui/lib/chatpane.mjs')
+  const p = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(p, /openMember: \{ type: Function, default: null \}/)
   assert.match(p, /const canJump = m => !!\(isRoom\.value && props\.openMember && m && m\.k === 'them' && m\.fk\)/, '自己的訊息、一對一、沒有成員鍵都不能點')
   assert.match(p, /if \(!ok\) photoMsg\.value = MEMBER_NOT_FRIEND/)
@@ -19,15 +19,15 @@ test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字
 })
 
 test('電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /function openMember\(key\) \{\n?\s*const id = memberFriendId\(key, core\.friends\)\n?\s*if \(!id\) return false\n?\s*void openChat\(id\)\n?\s*return true\n?\s*\}/)
   assert.match(js, /else if \(c\.op === 'open-chat'\) \{ if \(typeof c\.id === 'string' && core\.friends\.has\(c\.id\)\) await openChat\(c\.id\) \}/)
-  assert.match(read('ui/list.html'), /:open-member="openMember"/)
-  assert.match(read('ui/chat.html'), /<chat-pane :open-member="openMember"/)
+  assert.match(read('ui/pages/list/list.html'), /:open-member="openMember"/)
+  assert.match(read('ui/pages/chat/chat.html'), /<chat-pane :open-member="openMember"/)
 })
 
 test('手機：跳之前在群組那一筆記錄記 jumpFrom／jumpTo、記憶體記 memberJump；返回時三個條件都成立才換回群組，標記用一次就拿掉；名單開著先退掉名單那一筆', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /history\.replaceState\(\{ \.\.\.\(history\.state \?\? \{\}\), jumpFrom: from, jumpTo: id \}, ''\)\n?\s*setMemberJump\(\{ from, to: id \}\)/)
   // 換到 from／to 以外的人，記憶體裡的這一次就作廢（審查 #1516：之後的返回鍵不能把人拉回群組）
   assert.match(js, /watch\(lastChat, v => \{ if \(memberJump && v !== memberJump\.from && v !== memberJump\.to\) memberJump = null \}\)/)
@@ -36,9 +36,9 @@ test('手機：跳之前在群組那一筆記錄記 jumpFrom／jumpTo、記憶�
   assert.ok(pop.indexOf("history.replaceState(rest, '')") < pop.indexOf('if (back)'), '標記不管有沒有用到都拿掉')
   assert.match(pop, /if \(back\) \{ memberJump = null; lastChat\.value = jumpFrom \}/)
   assert.match(js, /if \(offlineClosing \|\| fourthNav\.busy\(\)\) return true[^\n]*\n\s*afterOffline = jump; closeOffline\(\)/, '名單收不起來時不留著等')
-  assert.match(read('ui/m.html'), /@click="pickOffline\(it\)" @keydown\.enter\.prevent="pickOffline\(it\)" @keydown\.space\.prevent="pickOffline\(it\)"/)
+  assert.match(read('ui/pages/m/m.html'), /@click="pickOffline\(it\)" @keydown\.enter\.prevent="pickOffline\(it\)" @keydown\.space\.prevent="pickOffline\(it\)"/)
   assert.match(js, /if \(openMember\(it\.key\) === false\) \{ closeOffline\(\); roomNote\.value = MEMBER_NOT_FRIEND \}/)
-  assert.match(read('ui/m.html'), /:open-member="openMember" :skin="prefs\.skin"/)
+  assert.match(read('ui/pages/m/m.html'), /:open-member="openMember" :skin="prefs\.skin"/)
 })
 
 test('樣式：可點的名字、頭像只多游標與焦點框（靜止時畫面不變）', () => {

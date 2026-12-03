@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ACTIVE_CHAT_MAX, ACTIVE_CHAT_WINDOW_MS, RECENT_MAX, RECENT_WINDOW_MS, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, activeChats, chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt, recentActivity, rowUnread, showUnreadGroup, unreadChatRows } from '../ui/lib/recent.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { ACTIVE_CHAT_MAX, ACTIVE_CHAT_WINDOW_MS, RECENT_MAX, RECENT_WINDOW_MS, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, activeChats, chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt, recentActivity, rowUnread, showUnreadGroup, unreadChatRows } from '../ui/lib/roster/recent.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const read = (...p) => fs.readFileSync(path.join(ui, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -73,20 +73,20 @@ test('未讀那一組（#1438，擁有者定）：只放有未讀的夥伴與群
 })
 
 test('接線守門（#1438）：對話分頁直接是最後那一則、沒有清單；夥伴名單最上面是「未讀」→ 群組對話 → 設備分組；紅點和「未讀」同一份', () => {
-  const m = read('m.html')
+  const m = read('pages/m/m.html')
   const chats = m.slice(m.indexOf('aria-label="對話">'), m.indexOf('<section class="m-pg" aria-label="設定">'))   // #1429 起對話後面接設定
   assert.doesNotMatch(chats, /m-recent|v-for="x in chatRows"|m-search/, '對話分頁不再列清單（直接是那一則）')
   assert.match(chats, /<chat-pane v-if="chatFriend"/); assert.match(chats, /\{\{ chatEmptyText \}\}/, '沒有最後一則：提示到夥伴挑一位')
   const list = m.slice(m.indexOf('<section class="m-pg" aria-label="夥伴">'), m.indexOf('<section class="m-pg m-chat" :class="{ shake'))   // #1429 起夥伴是第一頁、後面接對話
   assert.match(list, /<div class="m-group m-recent" :class="grp\.cls" v-for="grp in topGroups"/, '最上面的組（釘選、未讀）用同一份標記畫（#1479）')
-  assert.match(jsSource('ui/m.js'), /\{ key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL, cls: 'm-unread', rows: unreadRows\.value, shown: unreadShown\.value \}/, '「未讀」全部讀完、或夥伴頁有搜尋字時整組不顯示（#1442）')
+  assert.match(jsSource('ui/pages/m/m.js'), /\{ key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL, cls: 'm-unread', rows: unreadRows\.value, shown: unreadShown\.value \}/, '「未讀」全部讀完、或夥伴頁有搜尋字時整組不顯示（#1442）')
   assert.match(list, /\{\{ grp\.label \}\}（\{\{ grp\.rows\.length \}\}）/)
   assert.match(list, /<li v-for="x in grp\.rows" :key="x\.id">/)
   assert.match(list, /<span class="unread" v-if="x\.friend\.unread">\{\{ x\.friend\.unread \}\}<\/span>/); assert.match(list, /<span class="unread" v-if="x\.room\.unread">\{\{ x\.room\.unread \}\}<\/span>/)
   assert.doesNotMatch(list, /recentRows|RECENT_GROUP/, '不是「最近有活動」')
   const iU = list.indexOf('v-for="grp in topGroups"'), iR = list.indexOf('m-group m-rooms'), iG = list.indexOf('v-for="g in groups"')
   assert.ok(iU > 0 && iU < iR && iR < iG, '未讀 → 群組對話 → 設備分組')
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const chatAll = computed\(\(\) => chatListRows\(\{ friends: activeFriends\(friends\.value\)\.filter\(f => !isNoticeFriend\(f\) && !isMergedAway\(f\)\)/, '不含已封存、通知、已併進通知的舊列')
   assert.match(js, /lastId: lastChat\.value \}\)\)/)
   assert.match(js, /rooms: hub\.rows\(\{ plainText: plain \}\)/, '群組不套夥伴頁的搜尋字')

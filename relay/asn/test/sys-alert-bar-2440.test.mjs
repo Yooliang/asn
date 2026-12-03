@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SysAlertBar, SYS_ALERT_TEXT, createSysAlertWatch } from '../ui/lib/sys-alert-bar.mjs'
+import { SysAlertBar, SYS_ALERT_TEXT, createSysAlertWatch } from '../ui/lib/notice/sys-alert-bar.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -71,9 +71,9 @@ test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附真的有作用的�
 })
 
 test('接線：電腦版 list.html 掛橫幅、在名單橫幅旁；手機 m.html／m.js 沒有（代寄只有電腦版的橋做）', () => {
-  const html = read('ui/list.html')
+  const html = read('ui/pages/list/list.html')
   assert.ok(html.indexOf('<roster-fail-bar') < html.indexOf('<sys-alert-bar') && html.indexOf('<sys-alert-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
-  const m = read('ui/m.html') + read('ui/m.js')
+  const m = read('ui/pages/m/m.html') + read('ui/pages/m/m.js')
   assert.doesNotMatch(m, /sys-alert|sysAlert|retrySysAlert|bridge_retry_sys_alert|sys_alert_fail/)
 })
 
@@ -82,13 +82,13 @@ test('排版：巡檢告警那段結尾的括號各占一行；運行手冊的 -
 })
 
 test('接線：list.js 的計時器與重試走 bridgeApi；登入提醒與名單橫幅那兩行原樣保留（守門逐字釘住）', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /setInterval\(\(\) => void rosterFailWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /setInterval\(\(\) => void sysAlertWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /retry: \(\) => bridgeApi\.retrySysAlert\(\)/)
   assert.match(js, /app\.component\('sys-alert-bar', SysAlertBar\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /retrySysAlert: \(\) => invoke\('bridge_retry_sys_alert'\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /retrySysAlert: \(\) => invoke\('bridge_retry_sys_alert'\)/)
 })
 
 test('接線：Rust 端有指令、已註冊（既有那段連續字串沒被切斷）、Status 帶兩個欄位、橋有送系統告警狀態', () => {

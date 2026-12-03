@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { fetchErrClass, fetchLogLine, stepLogLine } from '../ui/lib/photo-nav.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { fetchErrClass, fetchLogLine, stepLogLine } from '../ui/lib/photo/photo-nav.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('切換那一行：入口、方向、第幾張到第幾張，[ASN] 開頭才會進 ui.log', () => {
   assert.equal(stepLogLine('箭頭', 1, 0, 1, 3), '[ASN] 看圖切換 箭頭 下一張：第 1 → 2 張／共 3 張')
@@ -23,7 +23,7 @@ test('抓圖那一行：成功、失敗、毫秒取整，失敗類別只收固�
 })
 
 test('chatpane：三個入口都帶自己的名字呼叫 stepViewer，抓圖成功與失敗都寫一行', () => {
-  const src = jsSource('ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(src, /console\.info\(stepLogLine\(via, dir, i, j, seq\.length\)\)/, 'stepViewer 要先記切換結果（包含到頭沒切的情況）')
   assert.match(src, /stepViewer\(dir, '鍵盤'\)/)
   assert.match(src, /stepViewer\(dir, '滑動'\)/)

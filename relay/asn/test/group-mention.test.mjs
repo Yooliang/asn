@@ -5,15 +5,15 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MENTION_MORE_HINT, applyMention, markMentions, mentionOptions, mentionQuery, mentionTargets } from '../ui/lib/mention.mjs'
-import { renderMarkdown } from '../ui/lib/markdown.mjs'
-import { roomItems, roomPseudoFriend } from '../ui/lib/mobile-rooms.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { MENTION_MORE_HINT, applyMention, markMentions, mentionOptions, mentionQuery, mentionTargets } from '../ui/lib/chat/mention.mjs'
+import { renderMarkdown } from '../ui/lib/chat/markdown.mjs'
+import { roomItems, roomPseudoFriend } from '../ui/lib/mobile/mobile-rooms.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const chatpane = jsSource('ui/lib/chatpane.mjs')
+const chatpane = jsSource('ui/lib/chat/chatpane.mjs')
 const tpl = /CHATPANE_TEMPLATE = `([\s\S]*?)`\n/.exec(chatpane)[1]
 
 const MEMBERS = [
@@ -114,5 +114,5 @@ test('選單接線：看得出能往下滑、上下鍵走到的那一列會捲�
   assert.match(chatpane, /querySelector\('button\.on'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\)/)
   const key = /function onComposeKey[\s\S]*?afterMenu\(\)/.exec(chatpane)
   assert.ok(key, '上下鍵移動後要捲動到目前那一列')
-  assert.doesNotMatch(read('ui', 'lib', 'mention.mjs'), /list\.slice\(|MENTION_MAX_OPTIONS/, '選單不再截人數')
+  assert.doesNotMatch(read('ui', 'lib', 'chat/mention.mjs'), /list\.slice\(|MENTION_MAX_OPTIONS/, '選單不再截人數')
 })

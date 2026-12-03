@@ -2,11 +2,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LAUNCH_MAX_NOTE } from '../ui/lib/launch-prefs.mjs'
+import { LAUNCH_MAX_NOTE } from '../ui/lib/launch/launch-prefs.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = rd('ui/lib/settings-panel.mjs')
+const panel = rd('ui/lib/settings/settings-panel.mjs')
 const launch = panel.slice(panel.indexOf(`<template v-if="catKey === 'launch'">`), panel.indexOf(`<template v-if="catKey === 'usage'">`))
 const pos = s => { const i = launch.indexOf(s); assert.ok(i > 0, `啟動設定頁找不到：${s}`); return i }
 

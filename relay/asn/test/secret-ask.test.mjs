@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { normalizeList, nextToAsk, countdownText, secretError, errorText, loginLinkHost, POLL_MS, TEXT } from '../ui/lib/secret-ask.mjs'
-import { viewModel } from '../ui/lib/askpass-dialog.mjs'
-import { secretNav, normalizeNav } from '../ui/lib/mobile.mjs'
+import { normalizeList, nextToAsk, countdownText, secretError, errorText, loginLinkHost, POLL_MS, TEXT } from '../ui/lib/notice/secret-ask.mjs'
+import { viewModel } from '../ui/lib/notice/askpass-dialog.mjs'
+import { secretNav, normalizeNav } from '../ui/lib/mobile/mobile.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -59,7 +59,7 @@ test('電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手�
 })
 
 test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', () => {
-  const js = jsSource('ui/m.js'), html = read('../ui/m.html'), lib = read('../ui/lib/secret-ask.mjs')
+  const js = jsSource('ui/pages/m/m.js'), html = read('../ui/pages/m/m.html'), lib = read('../ui/lib/notice/secret-ask.mjs')
   assert.match(js, /mobileAskApi\.secretPending\(\)/); assert.match(js, /mobileAskApi\.secretReply\(cur\.id, value\)/)
   const from = js.indexOf('別台電腦／雲端代理要密碼'); const block = js.slice(from, js.indexOf("core?.hub.on('relay-bell', () => { void checkTermReqs() })", from))
   assert.ok(block.length > 500)
@@ -74,7 +74,7 @@ test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸�
 })
 
 test('守門：後台沒有登入時手機不打確認動作（Rust 端驗簽章，畫面也先看 signed_in）', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /async function checkSecrets\(\) \{\s*if \(sec\.busy \|\| sec\.cur \|\| nav\.sheet \|\| !acct\.value\.signed_in/)
 })
 
@@ -117,7 +117,7 @@ test('清單：有附官方登入網址的留下網址與網域；附了不官�
 })
 
 test('畫面：有網址才顯示網域與「開啟登入頁」；連結只用驗過的網址、新分頁開啟、不帶來源', () => {
-  const html = read('../ui/m.html')
+  const html = read('../ui/pages/m/m.html')
   const panel = html.slice(html.indexOf("nav.sheet === 'secret'"), html.indexOf('SECRET_TEXT.later'))
   assert.match(panel, /<button type="button" v-if="sec\.cur\.link" class="m-btn m-btn-big" @click="secOpenPage">\{\{ SECRET_TEXT\.openLink \}\}<\/button>/)   // 手機 WebView 不認 target=_blank，改由 secOpenPage 走 openLink
   assert.match(panel, /<dd v-if="sec\.cur\.link">\{\{ sec\.cur\.linkHost \}\}<\/dd>/)

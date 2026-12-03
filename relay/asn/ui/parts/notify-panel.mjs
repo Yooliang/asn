@@ -1,12 +1,12 @@
-// 「提醒與聲音」頁共用元件 AsnNotifyPanel（#1763 C4，規格 U6）：電腦設定（lib/settings-panel.mjs）與手機設定（m.html）都用這一個。
+// 「提醒與聲音」頁共用元件 AsnNotifyPanel（#1763 C4，規格 U6）：電腦設定（lib/settings/settings-panel.mjs）與手機設定（m.html）都用這一個。
 // 項目清單由 notifyItems(caps) 產生，只用 F1 定好的能力名稱（shells/caps-*.mjs）：desktopToast＝右下角通知與提示音（電腦）、vibrate＝振動（手機）、push＝推播（手機的安卓外殼）。
-// 「聲音」那三項（通知聲音、震動聲音、收到檔案聲音）在 lib/setting-needs.mjs 跟右下角通知同一列登記（notify，需要 desktopToast），所以歸 desktopToast，不另外加能力。
+// 「聲音」那三項（通知聲音、震動聲音、收到檔案聲音）在 lib/settings/setting-needs.mjs 跟右下角通知同一列登記（notify，需要 desktopToast），所以歸 desktopToast，不另外加能力。
 // 這個元件只負責畫與發事件：不碰 Tauri、不存任何東西。勾選用 toggle（{ key, on }）、推播用 push（on）交給殼；
 // 手機的 prefs.vibrate*、推播開關與 Android 外殼的接線（權限、註冊）都留在殼（m.js）。
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（一個一個勾選）、stack＝手機（放在一張卡裡，推播底下有說明與權限提示）。
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（chk、m-card、m-check、m-fine、m-err），沒有新增樣式，所以沒有 CSS 要搬。
-import { NOTIFY_ITEMS } from '../lib/prefs.mjs'
-import { PUSH_TEXT } from '../lib/mobile-push.mjs'
+import { NOTIFY_ITEMS } from '../lib/settings/prefs.mjs'
+import { PUSH_TEXT } from '../lib/mobile/mobile-push.mjs'
 import { useLayout } from './layout.mjs'
 
 export const NOTIFY_LAYOUTS = Object.freeze(['split', 'stack'])

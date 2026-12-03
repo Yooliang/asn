@@ -103,6 +103,6 @@ test('UI：沒有舊內文標記規則（系統通知只看 kind 與寄件名）
     assert.ok(!ID.test(read(p)), `${p} 不該用舊內文標記規則`); ID.lastIndex = 0
   } }
   walk('relay/asn/ui/')
-  const n = read('relay/asn/ui/lib/notice.mjs')
+  const n = read('relay/asn/ui/lib/notice/notice.mjs')
   assert.ok(!/收發室\]/.test(bodyOfJs(n, 'isSystemNotice')))
 })

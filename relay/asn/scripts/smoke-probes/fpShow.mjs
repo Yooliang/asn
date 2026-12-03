@@ -1,5 +1,5 @@
 // 冒煙探測「核對指紋時電腦自動跳出 QR Code」（probe.fpShow，#1863）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { FP_SHOW_MIN_VERSION } from '../../ui/lib/fp-show.mjs'
+import { FP_SHOW_MIN_VERSION } from '../../ui/lib/device/fp-show.mjs'
 import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, TAP_DETAIL_JS, VIS_JS } from '../smoke-probe-js.mjs'
 
 const HSCROLL_HAS_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '有橫向捲動' };`
@@ -122,8 +122,8 @@ const PHONE_MEMBERS = mode => [
 ]
 
 // until 給很遠的未來：視窗的倒數最多顯示 5 分鐘（panel.js 夾住），截圖每次一樣
-const desk = (name, skin, click = false, swap = false) => ({ name, page: `panel.html?kind=fpshow&id=${REQ_ID}&until=4102444800000`, width: 480, height: 560, state: { signedIn: true, fpShowDesk: true, ...(skin ? { skin } : {}) }, ready: '#app.win .fps', probe: { fpShow: 'desk', skin: skin ?? 'aero', click, swap }, ...(click ? {} : { shot: `${name}.png` }) })
-const phone = (name, mode, skin) => ({ name, page: 'm.html', reducedMotion: true, state: { signedIn: true, fpMark: 'phone', fpShowPhone: mode, ...(skin ? { skin } : {}) }, ready: '#app.m .m-row-btn', probe: { fpShow: mode }, shot: `${name}.png` })
+const desk = (name, skin, click = false, swap = false) => ({ name, page: `pages/panel/panel.html?kind=fpshow&id=${REQ_ID}&until=4102444800000`, width: 480, height: 560, state: { signedIn: true, fpShowDesk: true, ...(skin ? { skin } : {}) }, ready: '#app.win .fps', probe: { fpShow: 'desk', skin: skin ?? 'aero', click, swap }, ...(click ? {} : { shot: `${name}.png` }) })
+const phone = (name, mode, skin) => ({ name, page: 'pages/m/m.html', reducedMotion: true, state: { signedIn: true, fpMark: 'phone', fpShowPhone: mode, ...(skin ? { skin } : {}) }, ready: '#app.m .m-row-btn', probe: { fpShow: mode }, shot: `${name}.png` })
 
 export default {
   key: 'fpShow',

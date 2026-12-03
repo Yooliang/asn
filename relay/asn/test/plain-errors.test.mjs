@@ -6,14 +6,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { agentSetupErrorText, KNOWN_PEER_FAILED_TEXT, knownPeerErrorText, plainMessage, renameErrorText } from '../ui/lib/plain-errors.mjs'
-import { TEXT, errorText, renameErrorText as renameFromPeers } from '../ui/lib/mobile-known-peers.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { agentSetupErrorText, KNOWN_PEER_FAILED_TEXT, knownPeerErrorText, plainMessage, renameErrorText } from '../ui/lib/notice/plain-errors.mjs'
+import { TEXT, errorText, renameErrorText as renameFromPeers } from '../ui/lib/mobile/mobile-known-peers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const read = f => fs.readFileSync(UI + f, 'utf8').replace(/\r\n/g, '\n')
 
 // 已清理檔案：搬完一張就加進來
-export const CLEANED = ['lib/voice-ui.mjs', 'lib/room-hub.mjs', 'lib/mobile-known-peers.mjs', 'lib/agent-install.mjs', 'lib/mobile-remote-view.mjs', 'shot.js', 'onboard.js', 'login.js', 'lib/relogin-flow.mjs', 'askpass.js', 'setup-progress.js', 'toast.js', 'lib/device-rename.mjs', 'lib/term-chat.mjs', 'lib/view-log.mjs', 'lib/groups.mjs', 'lib/login-panel.mjs', 'lib/usage.mjs', 'lib/ui-log.mjs', 'lib/claude-accounts.mjs', 'lib/quota-readers.mjs', 'lib/account-roster.mjs']
+export const CLEANED = ['lib/voice/voice-ui.mjs', 'lib/rooms/room-hub.mjs', 'lib/mobile/mobile-known-peers.mjs', 'lib/launch/agent-install.mjs', 'lib/mobile/mobile-remote-view.mjs', 'pages/shot/shot.js', 'pages/onboard/onboard.js', 'pages/login/login.js', 'lib/account/relogin-flow.mjs', 'pages/askpass/askpass.js', 'pages/setup-progress/setup-progress.js', 'pages/toast/toast.js', 'lib/device/device-rename.mjs', 'lib/term/term-chat.mjs', 'lib/settings/view-log.mjs', 'lib/rooms/groups.mjs', 'lib/account/login-panel.mjs', 'lib/account/usage.mjs', 'lib/core/ui-log.mjs', 'lib/account/claude-accounts.mjs', 'lib/account/quota-readers.mjs', 'lib/account/account-roster.mjs']
 
 // 沒有任何內容（連註解都沒有）的空 catch：catch { }、catch (e) { }、.catch(() => { })、.catch(e => { })
 export const EMPTY_CATCH = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}|\.catch\(\s*(?:\([^)]*\)|\w+)\s*=>\s*\{\s*\}\s*\)/g
@@ -33,7 +33,7 @@ const LIST_PART1 = [
   ['const ttsVoices = ref', '// 設定頁「帳號」'],           // 語音設定
 ]
 test('list.js 第一批搬過的區段：沒有沒註解的空 catch、畫面不直接放 e.message', () => {
-  const s = jsSource('ui/list.js')
+  const s = jsSource('ui/pages/list/list.js')
   for (const [a, b] of LIST_PART1) {
     const i = s.indexOf(a), j = s.indexOf(b, i)
     assert.ok(i >= 0 && j > i, `找不到區段 ${a}`)
@@ -82,13 +82,13 @@ test('mobile-known-peers 照舊匯出同一份轉白話函式', () => {
 })
 
 test('voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', () => {
-  const s = read('lib/voice-ui.mjs')
+  const s = read('lib/voice/voice-ui.mjs')
   assert.equal((s.match(/state\.note = plainMessage\(e\)/g) ?? []).length, 2)
 })
 
 // ---- ④：onboard／login／relogin-flow ----
 test('引導頁與本機重新登入失敗的畫面文字與搬之前一字不差', async () => {
-  const { onboardErrorText, reloginErrorText } = await import('../ui/lib/plain-errors.mjs')
+  const { onboardErrorText, reloginErrorText } = await import('../ui/lib/notice/plain-errors.mjs')
   assert.equal(onboardErrorText(new Error('寫入失敗')), '寫入失敗')
   assert.equal(onboardErrorText('字串'), '字串')
   assert.equal(onboardErrorText(null), 'null')
@@ -100,14 +100,14 @@ test('引導頁與本機重新登入失敗的畫面文字與搬之前一字不�
 })
 
 test('onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', () => {
-  const ob = read('onboard.js'), lg = read('login.js'), rf = read('lib/relogin-flow.mjs')
-  for (const [n, s] of [['onboard.js', ob], ['login.js', lg], ['relogin-flow.mjs', rf]]) assert.doesNotMatch(s, /(?<![\w.$])invoke\(/, `${n} 還有直接 invoke(`)
-  const ex = read('lib/tauri.mjs')
+  const ob = read('pages/onboard/onboard.js'), lg = read('pages/login/login.js'), rf = read('lib/account/relogin-flow.mjs')
+  for (const [n, s] of [['pages/onboard/onboard.js', ob], ['pages/login/login.js', lg], ['account/relogin-flow.mjs', rf]]) assert.doesNotMatch(s, /(?<![\w.$])invoke\(/, `${n} 還有直接 invoke(`)
+  const ex = read('lib/core/tauri.mjs')
   for (const c of ['startup_info', 'quit_app', 'show_main', 'capture_ui_ready', 'take_shot', 'claude_mod_check', 'setup_remote_status', 'setup_remote_request']) assert.ok(ex.includes(`'${c}'`), c)
 })
 
 test('重新登入出口：指令名與參數形狀不變', async () => {
-  const { makeReloginApi } = await import('../ui/lib/tauri.mjs')
+  const { makeReloginApi } = await import('../ui/lib/core/tauri.mjs')
   const calls = []
   const api = makeReloginApi(async (c, a) => { calls.push([c, a]); return null })
   await api.remoteStatus(); await api.remoteRequest('N1'); await api.cliLogin('claude')
@@ -116,18 +116,18 @@ test('重新登入出口：指令名與參數形狀不變', async () => {
 
 // ---- ⑤：剩下的小檔 ----
 test('onboardErrorText 收到 Error 物件要回 e.message，不能變成 "Error: 壞了"', async () => {
-  const { onboardErrorText } = await import('../ui/lib/plain-errors.mjs')
+  const { onboardErrorText } = await import('../ui/lib/notice/plain-errors.mjs')
   assert.equal(onboardErrorText(new Error('壞了')), '壞了')
   assert.notEqual(onboardErrorText(new Error('壞了')), 'Error: 壞了')
 })
 
 test('用量讀取失敗：畫面只給白話，不含 Rust 原文', async () => {
-  const { usageErrorText } = await import('../ui/lib/plain-errors.mjs')
+  const { usageErrorText } = await import('../ui/lib/notice/plain-errors.mjs')
   for (const e of [new Error('壞了'), '字串', null, { message: '' }]) assert.equal(usageErrorText(e), '暫時讀不到用量，稍後再試一次。')
 })
 
 test('小檔的出口：指令名與參數形狀不變', async () => {
-  const m = await import('../ui/lib/tauri.mjs')
+  const m = await import('../ui/lib/core/tauri.mjs')
   const calls = []
   const call = async (c, a) => { calls.push([c, a]); return null }
   await m.makeDeviceNameApi(call).rename(true, 'N', '名'); await m.makeDeviceNameApi(call).rename(false, 'N', '名'); await m.makeDeviceNameApi(call).align()
@@ -146,7 +146,7 @@ test('小檔的出口：指令名與參數形狀不變', async () => {
 })
 
 test('askpass／setup-progress／toast／login-panel：不直接 invoke(、走具名出口', () => {
-  for (const [f, re] of [['askpass.js', /askpassApi\.answer\(id, payload\)/], ['askpass.js', /askpassApi\.info\(id\)/], ['setup-progress.js', /setupProgressApi\.snapshot\(\)/], ['setup-progress.js', /setupProgressApi\.cancel\(\)/], ['toast.js', /toastApi\.click\(t\.cid\)/], ['toast.js', /toastApi\.painted\(\)/], ['lib/login-panel.mjs', /autostartApi\.get\(\)/]]) {
+  for (const [f, re] of [['pages/askpass/askpass.js', /askpassApi\.answer\(id, payload\)/], ['pages/askpass/askpass.js', /askpassApi\.info\(id\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.snapshot\(\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.cancel\(\)/], ['pages/toast/toast.js', /toastApi\.click\(t\.cid\)/], ['pages/toast/toast.js', /toastApi\.painted\(\)/], ['lib/account/login-panel.mjs', /autostartApi\.get\(\)/]]) {
     const s = read(f)
     assert.doesNotMatch(s, /(?<![\w.$])invoke\(/, `${f} 還有直接 invoke(`)
     assert.match(s, re, f)

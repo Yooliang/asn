@@ -10,7 +10,7 @@ import {
   hasTrustNotice,
   launchFailedNoticeText,
   shouldRestoreForeground,
-} from '../ui/lib/partner-launch-notify.mjs'; import { jsSource } from './helpers/js-module.mjs'
+} from '../ui/lib/partner/partner-launch-notify.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('背景逾時通知文案', () => {
   const n = backgroundRestoreNoticeText('夥伴-3')
@@ -122,7 +122,7 @@ test('#884 表格：非 Windows 設定頁開著但讀畫面沒在跑（partnerNo
 })
 
 test('#884 守門：逾時切前台之前一定經過 partnerNoticesActive 與 shouldRestoreForeground，不看設定頁的值，不另寫文字比對', () => {
-  const src = jsSource('ui/list.js')
+  const src = jsSource('ui/pages/list/list.js')
   const at = src.indexOf('findBackgroundTimeouts(launchPending.value')
   assert.ok(at > 0, '找不到逾時處理')
   const seg = src.slice(at, at + 1800)

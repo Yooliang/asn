@@ -16,7 +16,7 @@ test('對話頁頭部：與對話區共用同一張背景，正常疊白色半�
 })
 
 test('手機對話頁整頁只有一層背景圖：bg-chat 只在 .m-chat 貼一次，共用的 .chatpane-main 在手機要拿掉；頭部與對話區不得再引用背景圖', () => {
-  const m = read('ui', 'mobile.css')
+  const m = read('ui', 'themes/base/mobile.css')
   assert.equal((m.match(/bg-chat\.webp/g) || []).length, 1)
   for (const rule of m.match(/[^{}]*\.m-(?:chathead|scroll)[^{}]*\{[^}]*\}/g) || []) assert.ok(!/url\(/.test(rule), rule)
   const s = styleCss()
@@ -26,10 +26,10 @@ test('手機對話頁整頁只有一層背景圖：bg-chat 只在 .m-chat 貼一
 })
 
 test('看圖檢視層：搬到 body、固定蓋滿視窗、層級高過頭部，手機與電腦版共用', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /<teleport to="body" v-if="viewer">\s*<div class="photo-viewer"/)
   const css = styleCss()
   const z = /\.photo-viewer\{position:fixed;inset:0;z-index:(\d+);/.exec(css)
   assert.ok(z && Number(z[1]) >= 1000)
-  assert.match(read('ui', 'mobile.css'), /\.m-body \.photo-viewer \.aero-btn/)
+  assert.match(read('ui', 'themes/base/mobile.css'), /\.m-body \.photo-viewer \.aero-btn/)
 })

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_SEGMENTS, SEG_MAX, speechSegments, splitSentences } from '../ui/lib/speech-split.mjs'
-import { TtsPlayer } from '../ui/lib/tts-player.mjs'
+import { MAX_SEGMENTS, SEG_MAX, speechSegments, splitSentences } from '../ui/lib/voice/speech-split.mjs'
+import { TtsPlayer } from '../ui/lib/voice/tts-player.mjs'
 
 const tick = () => new Promise(res => setImmediate(res))
 

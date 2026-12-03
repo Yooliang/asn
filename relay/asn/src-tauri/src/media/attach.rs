@@ -1,5 +1,5 @@
 //! 傳照片：格式與大小在 Rust 端檢查（金鑰也只在這裡），通過才向收發室要上傳網址、上傳、確認、寄信。
-//! 規則與 ui/lib/photo.mjs、supabase/functions/_shared/attachments.ts 一致：只收 webp（檔頭 RIFF….WEBP）、≤ 5 MB，
+//! 規則與 ui/lib/photo/photo.mjs、supabase/functions/_shared/attachments.ts 一致：只收 webp（檔頭 RIFF….WEBP）、≤ 5 MB，
 //! 縮圖是 `data:image/webp;base64,…` ≤ 12000 字，檔名清掉控制字元與括號。設計見 docs/ATTACHMENTS.md。
 use crate::relay::{encode_component, Relay};
 use base64::{engine::general_purpose::STANDARD, Engine};

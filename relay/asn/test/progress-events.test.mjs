@@ -2,12 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createEventHub } from '../ui/lib/event-hub.mjs'
-import { watchUpdateProgress, watchAndroidUpdateProgress, sttProgressText } from '../ui/lib/progress-events.mjs'
-import { initialUpdateState, withProgress as withDesktopProgress, withInstalling } from '../ui/lib/update.mjs'
-import { initialUpdate, withProgress as withPhoneProgress } from '../ui/lib/mobile.mjs'
-import { createVoiceUi } from '../ui/lib/voice-ui.mjs'
-import { createAgentInstall } from '../ui/lib/agent-install.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { createEventHub } from '../ui/lib/core/event-hub.mjs'
+import { watchUpdateProgress, watchAndroidUpdateProgress, sttProgressText } from '../ui/lib/core/progress-events.mjs'
+import { initialUpdateState, withProgress as withDesktopProgress, withInstalling } from '../ui/lib/update/update.mjs'
+import { initialUpdate, withProgress as withPhoneProgress } from '../ui/lib/mobile/mobile.mjs'
+import { createVoiceUi } from '../ui/lib/voice/voice-ui.mjs'
+import { createAgentInstall } from '../ui/lib/launch/agent-install.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -108,7 +108,7 @@ test('agent-setup：同一個 hub 重複 attach，hub 內處理器只有一個',
 })
 
 test('畫面接線：三種進度都走事件中心，不再直接 listen', () => {
-  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), voice = read('ui/lib/voice-ui.mjs')
+  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), voice = read('ui/lib/voice/voice-ui.mjs')
   assert.doesNotMatch(list, /listen\('update-progress'/)
   assert.doesNotMatch(m, /listen\('android-update-progress'/)
   assert.match(list, /watchUpdateProgress\(core\.hub,/)

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { BAR_PROBES, QUOTA_PROBES, SCENARIOS, barProbeSource, mcardsProbeSource, probeKind, probeSource, resetRoster, shotPath, tableFor } from '../scripts/smoke-lib.mjs'
-import { resetWhen } from '../ui/lib/account-quota.mjs'
+import { resetWhen } from '../ui/lib/account/account-quota.mjs'
 
 test('大按鈕探測式：去掉「▾」的正規式保留 \s（不會變成字母 s）', () => {
   const src = barProbeSource(BAR_PROBES.claude)
@@ -34,7 +34,7 @@ test('情境：電腦「我的帳號」兩條各自重置時間；已過的那�
 test('情境：手機「設備與帳號」三行卡片、Max 方案、舊資料淡色、只有一個返回、說明在最下面，並存截圖', () => {
   const sc = SCENARIOS.find(s => s.name === 'm-acct-cards')
   assert.ok(sc)
-  assert.equal(sc.page, 'm.html')
+  assert.equal(sc.page, 'pages/m/m.html')
   assert.equal(probeKind(sc.probe), '手機帳號卡檢查')
   assert.doesNotThrow(() => new vm.Script(mcardsProbeSource(sc.probe)))
   assert.equal(sc.shot, 'm-acct-cards.png')

@@ -28,15 +28,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { jsEventNames, rustEventNames, RUST_EVENTS } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { jsEventNames, rustEventNames, RUST_EVENTS } from '../ui/lib/core/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
-const readDir = (sub) => {
-  const dir = path.join(UI, sub)
-  if (!fs.existsSync(dir)) return []
-  return [...fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && /\.m?js$/.test(e.name)).map((e) => e.name).sort()
-    .map((f) => ({ name: sub ? `${sub}/${f}` : f, src: (sub === '' && f === 'list.js' ? jsSource('ui/list.js').replace(/from '\.\.\//g, "from './") : fs.readFileSync(path.join(dir, f), 'utf8')).replace(/\r\n/g, '\n') })), ...(sub === 'lib' ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => readDir(`lib/${e.name}`)) : [])]   // 拆檔資料夾（#2479，例如 lib/chatpane/）的子模組一起掃，名字帶資料夾，import 才解得對
-}
+const ls = (rel, dirs) => fs.readdirSync(path.join(UI, rel), { withFileTypes: true }).filter((e) => dirs ? e.isDirectory() : e.isFile() && /\.m?js$/.test(e.name)).map((e) => e.name).sort()
+const scan = (name) => ({ name, src: (name === 'pages/list/list.js' ? jsSource('ui/pages/list/list.js') : fs.readFileSync(path.join(UI, name), 'utf8')).replace(/\r\n/g, '\n') })
+const readDir = (sub) => sub === '' ? [...ls('pages', true).filter((p) => fs.existsSync(path.join(UI, 'pages', p, `${p}.js`))).map((p) => scan(`pages/${p}/${p}.js`)), scan('themes/skin-boot.js')]
+  : sub === 'm' ? ls('pages/m').filter((f) => f !== 'm.js').map((f) => scan(`pages/m/${f}`))
+  : [...ls('lib').map((f) => scan(`lib/${f}`)), ...ls('lib', true).flatMap((g) => [...ls(`lib/${g}`).map((f) => scan(`lib/${g}/${f}`)), ...ls(`lib/${g}`, true).flatMap((d) => ls(`lib/${g}/${d}`).map((f) => scan(`lib/${g}/${d}/${f}`)))])]
+// ↑ 搬進 pages/<頁>/、lib/<組>/ 後（#2479 畫面批）各範圍對回搬前掃的檔：''＝搬前 ui/ 根的 .js（各頁入口＋themes/skin-boot.js；list.js 連同同資料夾的子模組一起讀，import 寫法已和入口一致，不必再把 '../' 改成 './'）；'m'＝搬前 ui/m/（pages/m/ 除了入口）；'lib'＝搬前 lib/ 與拆檔資料夾（lib/ 根、lib/<組>/、lib/<組>/<同名檔>/），名字帶資料夾，import 才解得對
 export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
 
 const TABLE = new Set([...rustEventNames(), ...jsEventNames()])
@@ -57,13 +57,13 @@ const hits = (files, rule) => files.filter((f) => DETECT[rule](stripComments(f.s
 const ALLOW = {
   importListen: {},
   tauriEvent: {
-    'lib/host.mjs': '主機接縫（#1763 F3）：全前端唯一向 Tauri 註冊事件、送事件的地方',
-    'skin-boot.js': 'classic script：要早於 Vue 套好外觀、不能 import，只聽 asn:skin',
+    'lib/core/host.mjs': '主機接縫（#1763 F3）：全前端唯一向 Tauri 註冊事件、送事件的地方',
+    'themes/skin-boot.js': 'classic script：要早於 Vue 套好外觀、不能 import，只聽 asn:skin',
   },
   foreignListen: {
-    'lib/tauri.mjs': '橋的出口：自己定義 listen（轉給 host.listen）並注入事件中心',
-    'lib/host.mjs': '主機接縫：定義 listen（轉給 Tauri 的事件 API）',
-    'skin-boot.js': 'classic script：直接聽 asn:skin（同 G2 的例外）',
+    'lib/core/tauri.mjs': '橋的出口：自己定義 listen（轉給 host.listen）並注入事件中心',
+    'lib/core/host.mjs': '主機接縫：定義 listen（轉給 Tauri 的事件 API）',
+    'themes/skin-boot.js': 'classic script：直接聽 asn:skin（同 G2 的例外）',
   },
 }
 const checkRatchet = (rule, found, allow) => {
@@ -79,8 +79,8 @@ const HUB_ON_RECV = /^(?:core|h|[\w$.?]*(?:hub|Hub))$/
 // 事件名引數：單引號／雙引號／反引號字面值（後面要緊接 , 或 )，不然是「'a' + b」這種運算式），其餘一律當運算式
 const ARG = "(?:'([^'\\n]*)'(?=\\s*[,)])|\"([^\"\\n]*)\"(?=\\s*[,)])|`([^`]*)`(?=\\s*[,)])|([^,)]+))"
 const QUOTED = /^(?:'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`)$/
-const INFRA = new Set(['lib/event-hub.mjs', 'lib/rust-bridge.mjs', 'lib/core.mjs'])   // 事件中心本身：名字是參數，不是畫面檔
-const isEntry = (n) => /^[^/]+\.js$/.test(n) && n !== 'skin-boot.js'
+const INFRA = new Set(['lib/core/event-hub.mjs', 'lib/core/rust-bridge.mjs', 'lib/core/core.mjs'])   // 事件中心本身：名字是參數，不是畫面檔
+const isEntry = (n) => /^(?:pages\/[^/]+\/)?[^/]+\.js$/.test(n) && n !== 'themes/skin-boot.js'   // 搬前是 ui/ 根上的 .js；現在的視窗入口在 pages/<頁>/（readDir 只放進跟頁同名的入口檔），測試用的假檔（w.js）照舊寫在根上
 const resolveImports = (src) => [...src.matchAll(/from\s+['"](\.[^'"]+)['"]|import\s+['"](\.[^'"]+)['"]/g)].map((m) => m[1] ?? m[2])
 const normName = (from, rel) => path.posix.normalize(path.posix.join(path.posix.dirname(from), rel))
 export const closureOf = (files, entry) => {
@@ -195,16 +195,16 @@ export const emitSitesOf = (files, file) => {
 
 // 哪些 lib 檔的 hub 是呼叫端傳進來的：lib 檔 → { 視窗入口檔: 該視窗傳給它的 hub }。原因都寫在這裡；新增訂閱的 lib 檔沒登記就紅，登記了卻沒訂閱也紅（棘輪）
 export const LIB_WIRING = {
-  'lib/account-events.mjs': { 'list.js': 'core' },
-  'lib/agent-install.mjs': { 'list.js': 'core' }, 'm/boot.mjs': { 'm.js': 'core' }, 'm/use-ops-requests.mjs': { 'm.js': 'core' },
-  'lib/notice-events.mjs': { 'list.js': 'core', 'm.js': 'core' },
+  'lib/account/account-events.mjs': { 'pages/list/list.js': 'core' },
+  'lib/launch/agent-install.mjs': { 'pages/list/list.js': 'core' }, 'pages/m/boot.mjs': { 'pages/m/m.js': 'core' }, 'pages/m/use-ops-requests.mjs': { 'pages/m/m.js': 'core' },
+  'lib/notice/notice-events.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core' },
   // chat.js 只經 voice-ui.mjs 借 sttProgressText（純函式），不呼叫 watchUpdateProgress／watchAndroidUpdateProgress
-  'lib/progress-events.mjs': { 'list.js': 'core', 'm.js': 'core', 'chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
-  'lib/relogin-bar.mjs': { 'list.js': 'core', 'm.js': 'core' },
-  'lib/voice-ui.mjs': { 'list.js': 'core', 'chat.js': 'win:eventHub' },
-  'lib/term-view.mjs': { 'list.js': 'core', 'm.js': 'core', 'chat.js': 'win:eventHub' },
-  'lib/term-remote.mjs': { 'list.js': 'core', 'm.js': 'core', 'chat.js': 'win:eventHub' },
-  'lib/term-remote-input.mjs': { 'list.js': 'core', 'm.js': 'core', 'chat.js': 'win:eventHub' },
+  'lib/core/progress-events.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
+  'lib/account/relogin-bar.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core' },
+  'lib/voice/voice-ui.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
+  'lib/term/term-view.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
+  'lib/term/term-remote.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
+  'lib/term/term-remote-input.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
 }
 // 同一視窗同一事件名被兩座以上 hub 訂閱、但分析不精確或有正當理由的：'入口檔:事件名' → 原因。只准少、不准多
 const HUB_DUP_ALLOW = {}
@@ -212,11 +212,11 @@ const HUB_DUP_ALLOW = {}
 // 整個分析：回傳各視窗的 事件名 → hub 集合，以及不能判定的地方
 export const analyze = (files, wiring = LIB_WIRING) => {
   const problems = []
-  const tauriFile = files.find((f) => f.name === 'lib/tauri.mjs')
+  const tauriFile = files.find((f) => f.name === 'lib/core/tauri.mjs')
   const windows = {}
   const libSites = new Map()
   for (const f of files) {
-    if (INFRA.has(f.name) || f.name === 'lib/tauri.mjs' || isEntry(f.name)) continue
+    if (INFRA.has(f.name) || f.name === 'lib/core/tauri.mjs' || isEntry(f.name)) continue
     const all = sitesOf(files, f)
     for (const x of all.filter((y) => y.chain)) problems.push(`${f.name}：${x.recv}.${x.how}(${x.evt ?? x.id}) 接在別的呼叫後面，看不出是哪一座 hub（請拆成 const X = …，再用 X.subscribe／X.on）`)
     const ss = all.filter((x) => !x.chain && (x.how === 'subscribe' || HUB_ON_RECV.test(x.recv)))
@@ -229,7 +229,7 @@ export const analyze = (files, wiring = LIB_WIRING) => {
     const entrySrc = stripComments(entry.src)
     const winVars = winVarsOf(entrySrc)
     problems.push(...hubCreationProblems(entry))
-    if (tauriFile && close.has('lib/tauri.mjs')) {
+    if (tauriFile && close.has('lib/core/tauri.mjs')) {
       for (const t of tauriSites(tauriFile)) if (t.hub !== 'initFrame' || /\binitFrame\s*\(/.test(entrySrc)) add(t.evt, t.hub)
     }
     let inline = 0   // 直接 createWindowHub().subscribe('x'…) 的寫法：每一處都是獨立的一座 hub
@@ -260,24 +260,24 @@ const uiFiles = [...readDir(''), ...readDir('lib'), ...readDir('m')]
 
 test('掃描範圍不是空的（防假綠）：找得到入口檔、tauri.mjs、事件表與事件中心', () => {
   assert.ok(uiFiles.length > 50, `ui 檔太少（${uiFiles.length}），掃描範圍可能壞了`)
-  for (const n of ['list.js', 'm.js', 'chat.js', 'panel.js', 'skin-boot.js', 'lib/tauri.mjs', 'lib/rust-events.mjs', 'lib/event-hub.mjs']) assert.ok(uiFiles.some((f) => f.name === n), `找不到 ${n}`)
+  for (const n of ['pages/list/list.js', 'pages/m/m.js', 'pages/chat/chat.js', 'pages/panel/panel.js', 'themes/skin-boot.js', 'lib/core/tauri.mjs', 'lib/core/rust-events.mjs', 'lib/core/event-hub.mjs']) assert.ok(uiFiles.some((f) => f.name === n), `找不到 ${n}`)
   assert.ok(TABLE.size >= 30, '事件表讀不到')
   for (const sub of ['', 'lib']) {
     const dir = path.join(UI, sub)
     const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'vendor' && e.name !== 'img').map((e) => e.name)
-    if (sub === 'lib') assert.deepEqual(subdirs.filter((d) => !uiFiles.some((f) => f.name.startsWith(`lib/${d}/`))), [], `lib/ 出現沒掃到的子目錄 ${subdirs.join('、')}：守門只掃 lib/ 底下一層的拆檔資料夾，其他子目錄請先讓 readDir 遞迴`)
+    if (sub === 'lib') assert.deepEqual(subdirs.flatMap((g) => [g, ...ls(`lib/${g}`, true).map((d) => `${g}/${d}`)]).filter((d) => !uiFiles.some((f) => f.name.startsWith(`lib/${d}/`))), [], `lib/ 出現沒掃到的子目錄 ${subdirs.join('、')}：守門只掃 lib/ 底下一層的拆檔資料夾，其他子目錄請先讓 readDir 遞迴`)
   }
 })
 
 // ---------- 偵測器自我測試（守門自己要有牙齒） ----------
 test('偵測器：壞字每一條都抓得到、好字不誤抓、註解裡不算', () => {
   const bad = {
-    importListen: ["import { listen } from './lib/tauri.mjs'", "import { emit, listen as l } from './tauri.mjs'", "import {\n  once,\n  invoke } from './lib/host.mjs'"],
+    importListen: ["import { listen } from './lib/core/tauri.mjs'", "import { emit, listen as l } from '../core/tauri.mjs'", "import {\n  once,\n  invoke } from './lib/core/host.mjs'"],
     tauriEvent: ["window.__TAURI__.event.listen('x', f)", "T.event.once('x', f)", "const { listen } = window.__TAURI__.event", "import { listen } from '@tauri-apps/api/event'", "event.listen('x', f)", 'globalThis.__TAURI__?.event?.emit(1)'],
     foreignListen: ["props.api.listen('term-view-frame', f)", 'deps.listen(evt, fn)', "const u = await listen('relay-bell', f)", "api.listen('x', f)", "ev.listen('asn:skin', f)"],
   }
   const good = {
-    importListen: ["import { invoke, emit } from './lib/tauri.mjs'", "import { listenAll } from './lib/x.mjs'", "// import { listen } from './lib/tauri.mjs'"],
+    importListen: ["import { invoke, emit } from './lib/core/tauri.mjs'", "import { listenAll } from './lib/x.mjs'", "// import { listen } from './lib/core/tauri.mjs'"],
     tauriEvent: ["window.addEventListener('focus', f)", "core.on('relay-bell', f)", "// T.event.listen('x')", 'const prevent = 1', "const s = 'a __TAURI__ here'"],
     foreignListen: ['native.listen(namesJson)', "window.addEventListener('focus', f)", "// listen('relay-bell') 只在註解", "core.on('relay-bell', f)", 'const unlistened = 1', 'stopListen()'],
   }
@@ -308,7 +308,7 @@ test('G4 hub 的 on／subscribe／readyFor 用到的事件名都在事件表裡'
   for (const f of uiFiles) {
     if (INFRA.has(f.name)) continue
     for (const x of sitesOf(uiFiles, f)) {
-      if (/^lib\/tauri\.mjs$/.test(f.name)) continue
+      if (/^lib\/core\/tauri\.mjs$/.test(f.name)) continue
       if (x.chain) { chained.push(`${f.name}:${x.recv}.${x.how}(${x.evt ?? x.id})`); continue }
       if (x.evt === null) { unresolved.push(`${f.name}:${x.recv}.${x.how}(${x.id})`); continue }
       const internal = INTERNAL.has(x.evt) && /^core$/.test(x.recv)
@@ -316,10 +316,10 @@ test('G4 hub 的 on／subscribe／readyFor 用到的事件名都在事件表裡'
     }
     for (const n of readyForNames(uiFiles, f)) if (n === null || !TABLE.has(n)) unknown.push(`${f.name}:readyFor ${n}`)
   }
-  for (const t of tauriSites(uiFiles.find((f) => f.name === 'lib/tauri.mjs'))) if (!TABLE.has(t.evt)) unknown.push(`lib/tauri.mjs:${t.evt}`)
+  for (const t of tauriSites(uiFiles.find((f) => f.name === 'lib/core/tauri.mjs'))) if (!TABLE.has(t.evt)) unknown.push(`lib/core/tauri.mjs:${t.evt}`)
   assert.deepEqual(chained, [], `這些 .on／.subscribe 接在別的呼叫後面，看不出是哪一座 hub（請拆成 const X = …，再用 X.subscribe／X.on）：${chained.join('、')}`)
   assert.deepEqual(unresolved, [], `這些訂閱的事件名解不出來（請用字串或同檔／import 的常數）：${unresolved.join('、')}`)
-  assert.deepEqual(unknown, [], `這些事件名不在 lib/rust-events.mjs 的表裡（先登記再用）：${unknown.join('、')}`)
+  assert.deepEqual(unknown, [], `這些事件名不在 lib/core/rust-events.mjs 的表裡（先登記再用）：${unknown.join('、')}`)
 })
 
 test('G4 視窗之間送出的事件名（emit／broadcast／sendTo）都是表裡登記的 JS 事件', () => {
@@ -327,7 +327,7 @@ test('G4 視窗之間送出的事件名（emit／broadcast／sendTo）都是表�
   const bad = []
   const unresolved = []
   for (const f of uiFiles) {
-    if (INFRA.has(f.name) || f.name === 'lib/tauri.mjs') continue
+    if (INFRA.has(f.name) || f.name === 'lib/core/tauri.mjs') continue
     for (const { evt, raw } of emitSitesOf(uiFiles, f)) {
       if (evt === null) unresolved.push(`${f.name}:${raw}`)
       else if (!js.has(evt)) bad.push(`${f.name}:${evt}`)
@@ -344,11 +344,11 @@ const NO_SUBSCRIBER_ALLOW = {
 test('G5 事件表裡登記的事件，前端真的有人接（listeners:0 與白名單除外）', () => {
   const got = new Set()
   for (const f of uiFiles) {
-    if (INFRA.has(f.name) || f.name === 'lib/tauri.mjs') continue
+    if (INFRA.has(f.name) || f.name === 'lib/core/tauri.mjs') continue
     for (const x of sitesOf(uiFiles, f)) if (x.evt) got.add(x.evt)
     for (const n of readyForNames(uiFiles, f)) if (n) got.add(n)
   }
-  for (const t of tauriSites(uiFiles.find((f) => f.name === 'lib/tauri.mjs'))) got.add(t.evt)
+  for (const t of tauriSites(uiFiles.find((f) => f.name === 'lib/core/tauri.mjs'))) got.add(t.evt)
   const missing = [...TABLE].filter((n) => !got.has(n) && RUST_EVENTS[n].listeners !== 0 && !(n in NO_SUBSCRIBER_ALLOW))
   assert.deepEqual(missing, [], `表裡登記了、前端卻沒人接（要嘛補接收處，要嘛在表裡標 listeners:0）：${missing.join('、')}`)
   const stale = Object.keys(NO_SUBSCRIBER_ALLOW).filter((n) => got.has(n))
@@ -369,8 +369,8 @@ test('G6 同一個事件名在同一扇視窗只被一座 hub 訂閱（tauri 模
   assert.deepEqual(stale, [], `白名單裡這些已經沒有重複，請刪掉：${stale.join('、')}`)
   // 有掃到東西才算數（防假綠）
   assert.ok(Object.keys(windows).length >= 5, '視窗入口檔太少')
-  assert.ok(windows['list.js'].size > 10 && windows['chat.js'].size > 5 && windows['m.js'].size > 5, '各視窗的訂閱表是空的，分析壞了')
-  assert.ok(windows['chat.js'].has('term-view-frame') && windows['list.js'].has('asn:cmd'), '常數與 core.hub 的訂閱要解得出來')
+  assert.ok(windows['pages/list/list.js'].size > 10 && windows['pages/chat/chat.js'].size > 5 && windows['pages/m/m.js'].size > 5, '各視窗的訂閱表是空的，分析壞了')
+  assert.ok(windows['pages/chat/chat.js'].has('term-view-frame') && windows['pages/list/list.js'].has('asn:cmd'), '常數與 core.hub 的訂閱要解得出來')
 })
 
 test('G6 LIB_WIRING 棘輪：登記的 lib 檔真的有訂閱、真的被該視窗載入；有訂閱的 lib 檔都登記了', () => {
@@ -386,8 +386,8 @@ test('G6 LIB_WIRING 棘輪：登記的 lib 檔真的有訂閱、真的被該視�
 
 test('G6 注入式測試：餵假的 ui 檔，兩座 hub 訂同名事件要紅，移掉就轉綠', () => {
   const tauri = "export const createWindowHub = () => 1\nif (T?.event) createWindowHub().subscribe('relay-bell', f)\nexport async function initFrame(hub = createWindowHub()) {\n  hub.on('asn:frame', f)\n}\n"
-  const entry = (extra) => `import { createWindowHub, initFrame } from './lib/tauri.mjs'\nawait initFrame()\nconst eventHub = createWindowHub()\neventHub.subscribe('asn:state', f)\n${extra}\n`
-  const mk = (extra, libSrc = '') => [{ name: 'lib/tauri.mjs', src: tauri }, { name: 'w.js', src: entry(extra) + (libSrc ? "import './lib/x.mjs'\n" : '') }, { name: 'lib/x.mjs', src: libSrc }]
+  const entry = (extra) => `import { createWindowHub, initFrame } from './lib/core/tauri.mjs'\nawait initFrame()\nconst eventHub = createWindowHub()\neventHub.subscribe('asn:state', f)\n${extra}\n`
+  const mk = (extra, libSrc = '') => [{ name: 'lib/core/tauri.mjs', src: tauri }, { name: 'w.js', src: entry(extra) + (libSrc ? "import './lib/x.mjs'\n" : '') }, { name: 'lib/x.mjs', src: libSrc }]
   // 壞：視窗自己的 hub 又訂了 tauri.mjs 模組層那座已經訂的事件
   assert.deepEqual(dupsOf(analyze(mk("eventHub.subscribe('relay-bell', g)")).windows), ['w.js:relay-bell（tauri-module、win:eventHub）'])
   // 壞：視窗另外直接 createWindowHub().subscribe 一座，訂了 initFrame 已訂的事件
@@ -408,8 +408,8 @@ test('G6 注入式測試：餵假的 ui 檔，兩座 hub 訂同名事件要紅�
 
 test('G6 注入式測試：第二座 hub 改用 .on、createWindowHub 非單純用法、lib 沒登記，都要紅，移掉就轉綠', () => {
   const tauri = 'export const createWindowHub = () => 1\n'
-  const entry = (extra) => `import { createWindowHub } from './lib/tauri.mjs'\nconst eventHub = createWindowHub()\neventHub.subscribe('asn:state', f)\n${extra}\n`
-  const mk = (extra, libSrc = '') => [{ name: 'lib/tauri.mjs', src: tauri }, { name: 'w.js', src: entry(extra) + (libSrc ? "import './lib/x.mjs'\n" : '') }, { name: 'lib/x.mjs', src: libSrc }]
+  const entry = (extra) => `import { createWindowHub } from './lib/core/tauri.mjs'\nconst eventHub = createWindowHub()\neventHub.subscribe('asn:state', f)\n${extra}\n`
+  const mk = (extra, libSrc = '') => [{ name: 'lib/core/tauri.mjs', src: tauri }, { name: 'w.js', src: entry(extra) + (libSrc ? "import './lib/x.mjs'\n" : '') }, { name: 'lib/x.mjs', src: libSrc }]
   const libSub = "export const w = (hub) => hub.subscribe('asn:log', f)"
   // 壞：第二座 hub 用 .on 訂同名事件（原本只有 .subscribe 才抓得到）
   assert.deepEqual(dupsOf(analyze(mk("const hub2 = createWindowHub()\nhub2.on('asn:state', g)")).windows), ['w.js:asn:state（win:eventHub、win:hub2）'])
@@ -436,7 +436,7 @@ test('G6 注入式測試：第二座 hub 改用 .on、createWindowHub 非單純�
 })
 
 test('G4 注入式測試：事件名三種引號都認、反引號帶 ${}／變數事件名要點名（訂閱端與 emit 一致）', () => {
-  const files = (src) => [{ name: 'w.js', src: "import { emit } from './lib/tauri.mjs'\nconst eventHub = createWindowHub()\nconst NAME = `asn:state`\n" + src }]
+  const files = (src) => [{ name: 'w.js', src: "import { emit } from './lib/core/tauri.mjs'\nconst eventHub = createWindowHub()\nconst NAME = `asn:state`\n" + src }]
   const evts = (src) => { const f = files(src); return sitesOf(f, f[0]).map((x) => x.evt) }
   assert.deepEqual(evts("eventHub.subscribe('a-x', f)\neventHub.subscribe(\"b-x\", f)\neventHub.on(`c-x`, f)\neventHub.on(NAME, f)"), ['a-x', 'b-x', 'c-x', 'asn:state'])
   assert.deepEqual(evts('createWindowHub().subscribe("d-x", f)'), ['d-x'])
@@ -458,9 +458,9 @@ test('G4 注入式測試：事件名三種引號都認、反引號帶 ${}／變�
 // ---------- G7 lib 檔不自己建 hub ----------
 // lib 檔的 hub 都是呼叫端傳進來的（LIB_WIRING 登記的就是這個假設）；自己 createWindowHub() 會多出一座 hub，登記就失真。
 // 本來就要建 hub 的只有 event-hub.mjs（定義）與 tauri.mjs（橋的出口）。其他例外寫在這張表（只准少、不准多）：檔名 → 原因
-const LIB_HUB_BUILDERS = new Set(['lib/event-hub.mjs', 'lib/tauri.mjs'])
+const LIB_HUB_BUILDERS = new Set(['lib/core/event-hub.mjs', 'lib/core/tauri.mjs'])
 const LIB_CREATE_HUB_ALLOW = {
-  'lib/core.mjs': 'AsnCore 建構時沒人傳 hub 才建預設那座（this.hub = hub ?? createEventHub(…)）；各視窗的 core.hub 就是這座，是 core.hub 的出處',
+  'lib/core/core.mjs': 'AsnCore 建構時沒人傳 hub 才建預設那座（this.hub = hub ?? createEventHub(…)）；各視窗的 core.hub 就是這座，是 core.hub 的出處',
 }
 // createWindowHub( 與 createEventHub( 都算（後者是前者底下的建構函式，自己建一樣會多出一座）；?.( 的寫法也算
 const libCreatesHub = (f) => f.name.startsWith('lib/') && !LIB_HUB_BUILDERS.has(f.name) && /\bcreate(?:Window|Event)Hub\s*(?:\?\.)?\s*\(/.test(stripComments(f.src))
@@ -474,28 +474,28 @@ test('G7 lib 檔不自己呼叫 createWindowHub()／createEventHub()（hub 由�
 })
 
 test('G7 注入式測試：lib 檔自己 createWindowHub() 要紅，改成收參數要綠', () => {
-  assert.equal(libCreatesHub({ name: 'lib/voice-ui.mjs', src: "const h = createWindowHub()\nh.subscribe('asn:state', f)" }), true)
-  assert.equal(libCreatesHub({ name: 'lib/voice-ui.mjs', src: "createWindowHub().subscribe('asn:state', f)" }), true)
-  assert.equal(libCreatesHub({ name: 'lib/voice-ui.mjs', src: "export const w = (hub) => hub.subscribe('asn:state', f)" }), false)
-  assert.equal(libCreatesHub({ name: 'lib/voice-ui.mjs', src: "// createWindowHub() 只在註解" }), false)
-  assert.equal(libCreatesHub({ name: 'lib/tauri.mjs', src: 'const h = createWindowHub()' }), false)
+  assert.equal(libCreatesHub({ name: 'lib/voice/voice-ui.mjs', src: "const h = createWindowHub()\nh.subscribe('asn:state', f)" }), true)
+  assert.equal(libCreatesHub({ name: 'lib/voice/voice-ui.mjs', src: "createWindowHub().subscribe('asn:state', f)" }), true)
+  assert.equal(libCreatesHub({ name: 'lib/voice/voice-ui.mjs', src: "export const w = (hub) => hub.subscribe('asn:state', f)" }), false)
+  assert.equal(libCreatesHub({ name: 'lib/voice/voice-ui.mjs', src: "// createWindowHub() 只在註解" }), false)
+  assert.equal(libCreatesHub({ name: 'lib/core/tauri.mjs', src: 'const h = createWindowHub()' }), false)
   assert.equal(libCreatesHub({ name: 'w.js', src: 'const h = createWindowHub()' }), false)
   // createEventHub( 也算（自建 hub 的另一個入口）
   for (const bad of ["const h = createEventHub({ listen })", "createEventHub().subscribe('asn:state', f)", "const h = createEventHub ( { } )", "const h = createEventHub?.({})"]) {
-    assert.equal(libCreatesHub({ name: 'lib/voice-ui.mjs', src: bad }), true, `要紅：${bad}`)
+    assert.equal(libCreatesHub({ name: 'lib/voice/voice-ui.mjs', src: bad }), true, `要紅：${bad}`)
   }
-  assert.equal(libCreatesHub({ name: 'lib/voice-ui.mjs', src: "import { createEventHub } from './event-hub.mjs'\nexport const w = (hub) => hub.subscribe('asn:state', f)" }), false, '只 import 沒呼叫不算')
-  assert.equal(libCreatesHub({ name: 'lib/voice-ui.mjs', src: "// createEventHub() 只在註解" }), false)
-  assert.equal(libCreatesHub({ name: 'lib/event-hub.mjs', src: 'const h = createEventHub()' }), false, 'event-hub.mjs 本身是定義處')
-  assert.equal(libCreatesHub({ name: 'lib/tauri.mjs', src: 'const h = createEventHub()' }), false)
+  assert.equal(libCreatesHub({ name: 'lib/voice/voice-ui.mjs', src: "import { createEventHub } from './event-hub.mjs'\nexport const w = (hub) => hub.subscribe('asn:state', f)" }), false, '只 import 沒呼叫不算')
+  assert.equal(libCreatesHub({ name: 'lib/voice/voice-ui.mjs', src: "// createEventHub() 只在註解" }), false)
+  assert.equal(libCreatesHub({ name: 'lib/core/event-hub.mjs', src: 'const h = createEventHub()' }), false, 'event-hub.mjs 本身是定義處')
+  assert.equal(libCreatesHub({ name: 'lib/core/tauri.mjs', src: 'const h = createEventHub()' }), false)
   assert.equal(libCreatesHub({ name: 'w.js', src: 'const h = createEventHub()' }), false, '入口檔不歸 G7 管')
   // 例外只有登記在 LIB_CREATE_HUB_ALLOW 的 core.mjs：它沒登記就紅（棘輪由上面的 G7 測試負責）
-  assert.equal(libCreatesHub({ name: 'lib/core.mjs', src: 'this.hub = hub ?? createEventHub({})' }), true)
-  assert.deepEqual(Object.keys(LIB_CREATE_HUB_ALLOW), ['lib/core.mjs'])
+  assert.equal(libCreatesHub({ name: 'lib/core/core.mjs', src: 'this.hub = hub ?? createEventHub({})' }), true)
+  assert.deepEqual(Object.keys(LIB_CREATE_HUB_ALLOW), ['lib/core/core.mjs'])
 })
 
 test('偵測器：?. 可選呼叫的 readyFor／emit／broadcast／sendTo 不能繞過（壞字抓得到、好字不誤抓）', () => {
-  const files = (src) => [{ name: 'w.js', src: "import { emit } from './lib/tauri.mjs'\nconst NAME = 'asn:state'\n" + src }]
+  const files = (src) => [{ name: 'w.js', src: "import { emit } from './lib/core/tauri.mjs'\nconst NAME = 'asn:state'\n" + src }]
   const rf = (src) => { const f = files(src); return readyForNames(f, f[0]) }
   const em = (src) => { const f = files(src); return emitSitesOf(f, f[0]).map((x) => x.evt) }
   const badReady = ["x.readyFor?.(['not-in-table'])", "x?.readyFor(['not-in-table'])", "x.readyFor ?. (['not-in-table'])", "x\n  ?.readyFor?.(['not-in-table'])", "readyFor?.(['not-in-table'])"]
@@ -531,8 +531,8 @@ test('G4 注入式測試：readyFor／emit 用 ?. 寫、事件名不在表就紅
 
 test('G4／G6 注入式測試：串接、換行、?. 三種寫法不能繞過（要紅），改成正常寫法要綠', () => {
   const tauri = 'export const createWindowHub = () => 1\n'
-  const entry = (extra) => `import { createWindowHub } from './lib/tauri.mjs'\nconst eventHub = createWindowHub()\neventHub.subscribe('asn:state', f)\n${extra}\n`
-  const mk = (extra, libSrc = '') => [{ name: 'lib/tauri.mjs', src: tauri }, { name: 'w.js', src: entry(extra) + (libSrc ? "import './lib/x.mjs'\n" : '') }, { name: 'lib/x.mjs', src: libSrc }]
+  const entry = (extra) => `import { createWindowHub } from './lib/core/tauri.mjs'\nconst eventHub = createWindowHub()\neventHub.subscribe('asn:state', f)\n${extra}\n`
+  const mk = (extra, libSrc = '') => [{ name: 'lib/core/tauri.mjs', src: tauri }, { name: 'w.js', src: entry(extra) + (libSrc ? "import './lib/x.mjs'\n" : '') }, { name: 'lib/x.mjs', src: libSrc }]
   const w = (extra) => { const f = mk(extra); return sitesOf(f, f[1]) }
   // 事件名解析：三種寫法都要抓得到事件名
   assert.deepEqual(w("eventHub.on('asn:log', f).on('not-in-table', g)").map((x) => x.evt), ['asn:state', 'asn:log', 'not-in-table'])
@@ -561,6 +561,6 @@ test('G4／G6 注入式測試：串接、換行、?. 三種寫法不能繞過（
 
 test('G1～G3 注入式測試：餵假檔，違規要紅，移掉轉綠', () => {
   const run = (src) => ['importListen', 'tauriEvent', 'foreignListen'].filter((r) => hits([{ name: 'fake.js', src }], r).length)
-  assert.deepEqual(run("import { listen } from './lib/tauri.mjs'\nawait listen('relay-bell', f)\nT.event.once('x', f)"), ['importListen', 'tauriEvent', 'foreignListen'])
-  assert.deepEqual(run("import { invoke } from './lib/tauri.mjs'\ncore.hub.on('relay-bell', f)\nnative.listen('[]')"), [])
+  assert.deepEqual(run("import { listen } from './lib/core/tauri.mjs'\nawait listen('relay-bell', f)\nT.event.once('x', f)"), ['importListen', 'tauriEvent', 'foreignListen'])
+  assert.deepEqual(run("import { invoke } from './lib/core/tauri.mjs'\ncore.hub.on('relay-bell', f)\nnative.listen('[]')"), [])
 })

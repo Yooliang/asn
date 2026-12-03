@@ -2,11 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { applyDeviceOrder, deviceFieldsFromSaved, deviceFieldsToSave, hiddenDeviceNodes, isDeviceHidden, moveDevice, normalizeKeys, reorderDevice, showDevice } from '../ui/lib/device-order.mjs'
-import { deviceTabs } from '../ui/lib/tabs.mjs'
-import { pageTabs } from '../ui/lib/dims.mjs'
-import { launchDeviceRows } from '../ui/lib/partner-launch-ui.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { applyDeviceOrder, deviceFieldsFromSaved, deviceFieldsToSave, hiddenDeviceNodes, isDeviceHidden, moveDevice, normalizeKeys, reorderDevice, showDevice } from '../ui/lib/device/device-order.mjs'
+import { deviceTabs } from '../ui/lib/roster/tabs.mjs'
+import { pageTabs } from '../ui/lib/roster/dims.mjs'
+import { launchDeviceRows } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const F = (node, device, nick, status = 'online', extra = {}) => ({ id: `${node}/${nick}`, node, device, nick, status, unread: 0, archived: false, ...extra })
 const keys = rows => rows.map(r => r.key)
@@ -39,7 +39,7 @@ test('順序存檔後可原樣還原', () => {
   const saved = JSON.parse(JSON.stringify(deviceFieldsToSave({ deviceOrder: ['B', 'A'], deviceShown: ['Z'], deviceRemoved: ['R'] })))
   assert.deepEqual(saved, { deviceOrder: ['B', 'A'], deviceShown: ['Z'], deviceRemoved: ['R'], deviceRev: 0, deviceSynced: false })
   assert.deepEqual(deviceFieldsFromSaved(saved), { deviceOrder: ['B', 'A'], deviceShown: ['Z'], deviceRemoved: ['R'], deviceRev: 0, deviceSynced: false })
-  // 帳號層同步用的兩個欄位（lib/device-sync.mjs）：版本是正整數毫秒、已同步是 true 才算；壞值當 0／false
+  // 帳號層同步用的兩個欄位（lib/device/device-sync.mjs）：版本是正整數毫秒、已同步是 true 才算；壞值當 0／false
   const synced = JSON.parse(JSON.stringify(deviceFieldsToSave({ deviceOrder: ['A'], deviceRev: 1761350000000, deviceSynced: true })))
   assert.deepEqual(deviceFieldsFromSaved(synced), { deviceOrder: ['A'], deviceShown: [], deviceRemoved: [], deviceRev: 1761350000000, deviceSynced: true })
   assert.deepEqual(deviceFieldsFromSaved({ deviceRev: -5, deviceSynced: 'yes' }), { deviceOrder: [], deviceShown: [], deviceRemoved: [], deviceRev: 0, deviceSynced: false })
@@ -147,7 +147,7 @@ test('buildDeviceTree：隱藏旗標（設定頁保留該設備，只標記）',
 
 // ---------- 接線守門 ----------
 test('接線：list.js 讀寫 deviceOrder／deviceShown 並傳進頁籤與設備樹', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /deviceFieldsFromSaved\(savedMe\)/)
   assert.match(js, /deviceFieldsToSave\(/)
   assert.match(js, /deviceOrder: devPrefs\.deviceOrder/)

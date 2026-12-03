@@ -1,7 +1,7 @@
 // 語音輸入流程（假麥克風、假辨識）：只填文字、永遠不送信；沒人聲不送辨識；幻覺字丟掉；修掉頭尾；可取消。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { VoiceInput } from '../ui/lib/voice-input.mjs'
+import { VoiceInput } from '../ui/lib/voice/voice-input.mjs'
 import { build } from './audio-helpers.mjs'
 
 function rig({ take, say = '你好嗎', tailMs = 0, micStartError = null } = {}) {

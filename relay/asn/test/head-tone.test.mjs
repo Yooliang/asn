@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { headTone, warnKind } from '../ui/lib/head-tone.mjs'
+import { headTone, warnKind } from '../ui/lib/call/head-tone.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
@@ -17,11 +17,11 @@ test('標題列色調：忙碌疊黃、離線疊灰，其餘維持原樣', () =>
 })
 
 test('離線疊灰：手機標題列與電腦收件人列都掛 is-offline，樣式是半透明灰、沒有 url 背景；暫離不受影響', () => {
-  assert.match(read('m.html'), /'is-offline': chatFriend && !chatFriend\.room && headTone\(chatFriend\.status, chatFriend\) === 'offline'/)
-  const css = read('mobile.css')
+  assert.match(read('pages/m/m.html'), /'is-offline': chatFriend && !chatFriend\.room && headTone\(chatFriend\.status, chatFriend\) === 'offline'/)
+  const css = read('themes/base/mobile.css')
   const rule = css.match(/\.m-chathead\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(rule, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(rule, /url\(/)
-  assert.match(jsSource('ui/lib/chatpane.mjs'), /class="to-line" :class="\{ 'is-offline': !isRoom && friend\.status === 'offline' \}"/)
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /class="to-line" :class="\{ 'is-offline': !isRoom && friend\.status === 'offline' \}"/)
   const sty = styleCss().match(/\.conv-main \.to-line\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(sty, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(sty, /url\(/)
 })
@@ -41,9 +41,9 @@ test('提醒條（手機版 hideBusy）：只拿掉忙碌，暫離與離線照�
 })
 
 test('接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式存在；共用元件用 warnKind 且預設不隱藏', () => {
-  assert.match(read('m.js'), /headTone/)
-  assert.match(read('mobile.css'), /\.m-chathead\.is-busy\{background:rgba\(255,213,74,\.\d+\)/)
-  const cp = jsSource('ui/lib/chatpane.mjs')
+  assert.match(read('pages/m/m.js'), /headTone/)
+  assert.match(read('themes/base/mobile.css'), /\.m-chathead\.is-busy\{background:rgba\(255,213,74,\.\d+\)/)
+  const cp = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(cp, /hideBusyWarn: \{ type: Boolean, default: false \}/)
   assert.match(cp, /<div class="warn" v-if="warn === 'offline'">/)   // 離線仍是整排說明條
   // 忙碌／暫離：狀態本來就在名字旁的頭像與名牌上，純資訊的「可能無法馬上回應」標籤拿掉了（#2425，畫面規範〈訊息與提示的位置〉）
@@ -52,5 +52,5 @@ test('接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式
   // 已停止（0.2 B3）：整排說明條，講清楚信不會處理、怎麼恢復；現在是 AsnNote 的 warn 橫幅，附「重開」鈕（#2425）
   assert.match(cp, /<asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">/)
   assert.match(cp, /warnKind\(props\.friend\?\.status, \{ hideBusy: props\.hideBusyWarn \}\)/)   // 僅顯示條目另有專屬標籤（display-only.test.mjs）
-  assert.doesNotMatch(read('chat.html'), /hide-busy-warn/)
+  assert.doesNotMatch(read('pages/chat/chat.html'), /hide-busy-warn/)
 })

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { rigHub } from './helpers/rig-hub.mjs'
-import { HUB_MIGRATED, RUST_EVENTS } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { HUB_MIGRATED, RUST_EVENTS } from '../ui/lib/core/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const hooks = { mounted: [], unmount: [] }
 globalThis.Vue = {
@@ -24,11 +24,11 @@ globalThis.Terminal = class {
   dispose() {}
 }
 globalThis.document ??= { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' }
-const { createTermViewSession } = await import('../ui/lib/term-view.mjs')
-const { RemoteView, FRAME_EVENT, END_EVENT, REMOTE_TEXT } = await import('../ui/lib/term-remote.mjs')
+const { createTermViewSession } = await import('../ui/lib/term/term-view.mjs')
+const { RemoteView, FRAME_EVENT, END_EVENT, REMOTE_TEXT } = await import('../ui/lib/term/term-remote.mjs')
 // 順序守門退化（拿掉 await readyFor）時，有幾支會一直等而不是紅：給逾時，CI 才不會卡住
 const GUARD_TIMEOUT = { timeout: 15_000 }
-const { RemoteInput } = await import('../ui/lib/term-remote-input.mjs')
+const { RemoteInput } = await import('../ui/lib/term/term-remote-input.mjs')
 
 const read = rel => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms))
@@ -244,51 +244,51 @@ test('stop 先於 start：不訂閱、不 open、也不算讀不到', async () =
 
 // ---------- 接線守門（讀原始碼） ----------
 test('接線：三個 api 物件、手機兩個 api 不再帶 listen；終端畫面檔不直接 listen', () => {
-  const tauri = read('ui/lib/tauri.mjs')
+  const tauri = read('ui/lib/core/tauri.mjs')
   for (const name of ['termViewApi', 'remoteViewApi', 'remoteInputApi']) {
     const body = tauri.slice(tauri.indexOf(`export const ${name} = {`)).split('\n}\n')[0]
     assert.ok(body.length > 100 && body.includes('invoke('), `${name} 抓得到內容`)
     assert.ok(!/^\s*listen,?\s*$/m.test(body), `${name} 不再帶 listen`)
   }
-  const mobile = read('ui/lib/mobile-remote-view.mjs')
+  const mobile = read('ui/lib/mobile/mobile-remote-view.mjs')
   assert.ok(!/\blisten\b/.test(mobile.replace(/^\s*\/\/.*$/gm, '')), 'mobile-remote-view 不碰 listen')
   for (const f of ['term-view', 'term-remote', 'term-remote-input']) {
-    const code = read(`ui/lib/${f}.mjs`).replace(/^\s*\/\/.*$/gm, '')
+    const code = read(`ui/lib/term/${f}.mjs`).replace(/^\s*\/\/.*$/gm, '')
     assert.ok(!/api\.listen|deps\.listen|listenWhile/.test(code), `${f} 不再走 api.listen`)
     assert.ok(!/eventHub\?\./.test(code), `${f} 不用 ?.（缺 hub 要丟錯，不能靜默）`)
   }
   // 要用只等指定事件、註冊失敗會丟錯的版本（不是一定 resolve 的 ready）
-  assert.match(read('ui/lib/term-view.mjs'), /await deps\.hub\.readyFor\(\[FRAME_EVENT, INPUT_ERROR_EVENT, CLOSED_EVENT\]\)/)
-  assert.match(read('ui/lib/term-remote.mjs'), /await props\.eventHub\.readyFor\(\[FRAME_EVENT, END_EVENT\]\)/)
-  assert.match(read('ui/lib/term-remote-input.mjs'), /await props\.eventHub\.readyFor\(\[FRAME_EVENT, END_EVENT\]\)/)
-  for (const f of ['term-view', 'term-remote', 'term-remote-input']) assert.ok(!/\.ready\(\)/.test(read(`ui/lib/${f}.mjs`).replace(/^\s*\/\/.*$/gm, '')), `${f} 不用一定 resolve 的 ready()`)
+  assert.match(read('ui/lib/term/term-view.mjs'), /await deps\.hub\.readyFor\(\[FRAME_EVENT, INPUT_ERROR_EVENT, CLOSED_EVENT\]\)/)
+  assert.match(read('ui/lib/term/term-remote.mjs'), /await props\.eventHub\.readyFor\(\[FRAME_EVENT, END_EVENT\]\)/)
+  assert.match(read('ui/lib/term/term-remote-input.mjs'), /await props\.eventHub\.readyFor\(\[FRAME_EVENT, END_EVENT\]\)/)
+  for (const f of ['term-view', 'term-remote', 'term-remote-input']) assert.ok(!/\.ready\(\)/.test(read(`ui/lib/term/${f}.mjs`).replace(/^\s*\/\/.*$/gm, '')), `${f} 不用一定 resolve 的 ready()`)
 })
 
 test('接線：三個元件的 eventHub 是必填、chat-pane 的是選填並傳給三個標籤；三種視窗都有傳', () => {
   for (const f of ['term-view', 'term-remote', 'term-remote-input']) {
-    assert.match(read(`ui/lib/${f}.mjs`), /eventHub: \{ type: Object, required: true \}/, f)
+    assert.match(read(`ui/lib/term/${f}.mjs`), /eventHub: \{ type: Object, required: true \}/, f)
   }
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /eventHub: \{ type: Object, default: null \}/)
   for (const tag of ['term-view v-if', 'remote-view v-if', 'remote-input v-if']) {
     const line = pane.split('\n').find(l => l.includes(`<${tag}`))
     assert.ok(line?.includes(':event-hub="eventHub"'), `chat-pane 的 <${tag}…> 要傳 eventHub`)
   }
-  assert.match(read('ui/list.html'), /<chat-pane v-for="t in mergedTabs"[^>]*:event-hub="eventHub"/)
-  assert.match(read('ui/list.html'), /<term-view [^>]*:event-hub="eventHub"/)
-  assert.match(read('ui/m.html'), /<chat-pane v-if="chatFriend"[^>]*:event-hub="eventHub"/)
-  assert.match(read('ui/chat.html'), /<chat-pane [^>]*:event-hub="eventHub"/)
+  assert.match(read('ui/pages/list/list.html'), /<chat-pane v-for="t in mergedTabs"[^>]*:event-hub="eventHub"/)
+  assert.match(read('ui/pages/list/list.html'), /<term-view [^>]*:event-hub="eventHub"/)
+  assert.match(read('ui/pages/m/m.html'), /<chat-pane v-if="chatFriend"[^>]*:event-hub="eventHub"/)
+  assert.match(read('ui/pages/chat/chat.html'), /<chat-pane [^>]*:event-hub="eventHub"/)
   // 屬性之間要有空白：`:event-hub="eventHub":skin="skin"` 這種黏在一起的寫法瀏覽器雖然讀得過，但是壞習慣、容易被改壞
   for (const f of ['list', 'm', 'chat']) {
-    const flat = read(`ui/${f}.html`).replace(/="[^"]*"/g, '=V')
+    const flat = read(`ui/pages/${f}/${f}.html`).replace(/="[^"]*"/g, '=V')
     for (const tag of flat.match(/<(chat-pane|term-view|remote-view|remote-input)\b[^>]*>/g) ?? []) assert.ok(!/=V[^\s>\/]/.test(tag), `${f}.html 的標籤屬性黏在一起：${tag.slice(0, 80)}`)
   }
-  assert.match(read('ui/list.js'), /eventHub: core\.hub,/)
-  assert.match(read('ui/m.js'), /eventHub: core\?\.hub \?\? null,/)
+  assert.match(read('ui/pages/list/list.js'), /eventHub: core\.hub,/)
+  assert.match(read('ui/pages/m/m.js'), /eventHub: core\?\.hub \?\? null,/)
 })
 
 test('接線：chat.js 終端與語音共用同一座事件中心（tauri.mjs、initFrame 另有各自的，只訂不相干的事件）', () => {
-  const chat = read('ui/chat.js')
+  const chat = read('ui/pages/chat/chat.js')
   assert.equal([...chat.matchAll(/createWindowHub\(\)/g)].length, 1, 'chat.js 自己只建一座')
 })
 
@@ -353,7 +353,7 @@ test('底層註冊失敗：看別台、別台打字畫面顯示白話（不是�
 })
 
 test('舊的寫法（不帶 code 的錯）照舊顯示原文：Rust 端回的已經是白話', async () => {
-  const { startError } = await import('../ui/lib/term-remote.mjs')
+  const { startError } = await import('../ui/lib/term/term-remote.mjs')
   assert.equal(startError(new Error('那台電腦沒有回應')), '那台電腦沒有回應')
   assert.equal(startError(''), REMOTE_TEXT.failed)
 })
@@ -421,6 +421,6 @@ test('ready()（不帶參數）：某個事件註冊失敗照樣 resolve；橋�
   await rh.hub.ready()   // 不丟
   assert.ok(warns.length === 1 && warns[0].includes('listen term-view-closed failed'), warns.join('|'))
   await assert.rejects(() => rh.hub.readyFor(['term-view-frame', 'term-view-closed']), /term-view-closed（failed/)
-  assert.match(read('ui/lib/tauri.mjs'), /warn: m => console\.warn\('\[ASN\]', m\)/)
-  assert.match(read('ui/lib/core.mjs'), /warn: m => console\.warn\('\[ASN\]', m\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /warn: m => console\.warn\('\[ASN\]', m\)/)
+  assert.match(read('ui/lib/core/core.mjs'), /warn: m => console\.warn\('\[ASN\]', m\)/)
 })

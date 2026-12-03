@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { UI_LOG_BUFFER_MAX, UI_LOG_LINE_MAX, formatUiLogLine, installUiLog, isAsnLog } from '../ui/lib/ui-log.mjs'
+import { UI_LOG_BUFFER_MAX, UI_LOG_LINE_MAX, formatUiLogLine, installUiLog, isAsnLog } from '../ui/lib/core/ui-log.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const T = new Date('2026-10-28T01:00:00Z')
@@ -43,8 +43,8 @@ test('一行限長、換行換成空白；寫檔失敗就丟掉這批，不重�
 })
 
 test('接線：主視窗在 import 之後馬上裝；Rust 有註冊 ui_log、寫在機器資料夾', () => {
-  const js = jsSource('ui/list.js')
-  assert.match(js, /import \{ installUiLog \} from '\.\.?\/lib\/ui-log\.mjs'/)
+  const js = jsSource('ui/pages/list/list.js')
+  assert.match(js, /import \{ installUiLog \} from '\.\.\/\.\.\/lib\/core\/ui-log\.mjs'/)
   assert.match(js, /\ninstallUiLog\(\{ invoke \}\)/)
   const rs = srcModule('lib.rs')
   assert.match(rs, /fn ui_log\(app: State<'_, App>, lines: Vec<String>\)[^{]*\{\s*ui_log::append\(&app\.work_dir, &lines\)/)
@@ -57,7 +57,7 @@ test('走真的 invoke 出口：ui_log 寫不進去時不呼叫任何 console.*�
   const calls = []
   const orig = { info: console.info, warn: console.warn, error: console.error }
   try {
-    const { invoke } = await import('../ui/lib/tauri.mjs?uilog-exit')
+    const { invoke } = await import('../ui/lib/core/tauri.mjs?uilog-exit')
     const timers = []
     const target = { info() {}, warn() {}, error() {} }
     const log = installUiLog({ invoke, target, setTimer: fn => { timers.push(fn); return 1 } })

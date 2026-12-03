@@ -267,7 +267,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
   ${CATCH_FAIL_END_JS}`
 
 const scene = (name, kase, { closed = false, shot = true, expect = {}, mbar = '' } = {}) => ({
-  name, page: 'm.html', width: 390, height: 844,
+  name, page: 'pages/m/m.html', width: 390, height: 844,
   state: { signedIn: true, mlm: kase, ...(mbar ? { mbar } : { mlaunch: true }) },
   ready: mbar ? '#app.m .m-chat .chatpane' : '#app.m .m-plus-wrap', probe: { mlaunchModels: { kase, closed, expect } }, ...(shot ? { shot: `${name}.png` } : {}),
 })

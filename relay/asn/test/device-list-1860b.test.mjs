@@ -1,10 +1,10 @@
 // #1860 PR-B 設備清單：手機（沒有夥伴視窗）也有一列、「已移除的設備」一塊、報告重讀不打離線與背景
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { launchDeviceRows } from '../ui/lib/partner-launch-ui.mjs'
-import { dateText, removedDevices } from '../ui/lib/device-known.mjs'
-import { createReportScheduler, reportsDue } from '../ui/lib/report-reload.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { launchDeviceRows } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { dateText, removedDevices } from '../ui/lib/device/device-known.mjs'
+import { createReportScheduler, reportsDue } from '../ui/lib/core/report-reload.mjs'
 
 const S = 'aaaaaaaa-0000-4000-8000-000000000001'   // 本機
 const W = 'bbbbbbbb-0000-4000-8000-000000000002'   // 有夥伴視窗的電腦
@@ -75,9 +75,9 @@ test('報告重讀排程：App 在背景不跑；回到前景立刻補一次；�
 
 test('手機的設備詳情只有詳情，沒有「詳情｜帳號」分頁（#1860 PR-C 拿掉）；設備列上也沒有「帳號」鈕', async () => {
   const fs = await import('node:fs')
-  const html = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
-  const js = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
-  const css = fs.readFileSync(new URL('../ui/mobile.css', import.meta.url), 'utf8')
+  const html = fs.readFileSync(new URL('../ui/pages/m/m.html', import.meta.url), 'utf8')
+  const js = fs.readFileSync(new URL('../ui/pages/m/m.js', import.meta.url), 'utf8')
+  const css = fs.readFileSync(new URL('../ui/themes/base/mobile.css', import.meta.url), 'utf8')
   assert.ok(!html.includes('data-sub') && !html.includes('m-dv-subbtn') && !html.includes('setAcctSub'), '細部頁沒有分頁')
   assert.ok(!js.includes('setAcctSub') && !js.includes('acctSw.sub') && !css.includes('m-dv-subbtn'), '分頁的程式與樣式一起刪掉')
   const row = html.slice(html.indexOf('<li v-for="d in acctDevs"'), html.indexOf('</li>', html.indexOf('<li v-for="d in acctDevs"')))

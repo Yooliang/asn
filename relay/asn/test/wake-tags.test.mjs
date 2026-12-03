@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { roomLog, wakeTags } from '../ui/lib/mobile-rooms.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { roomLog, wakeTags } from '../ui/lib/mobile/mobile-rooms.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const E = (label, rank, hold = false) => ({ key: 'x:' + label, label, rank, hold })
 const M = (seq, over = {}) => ({ seq, from: 'P', from_name: '擁有者', from_kind: 'human', relation: 'mine', body: '嗨', at: '2026-10-24T10:00:00Z', mentions: [], ...over })
@@ -36,11 +36,11 @@ test('對話記錄：人發的與 AI 發的訊息都帶 wake；舊後台沒有�
 })
 
 test('畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /class="wake-tags" v-if="m\.wake && m\.wake\.length"/)
   assert.match(pane, /class="wake-tag" :class="\{ off: w\.off, offline: w\.offline \}"/)
   assert.ok(pane.indexOf('class="wake-tags"') > pane.indexOf('class="m-body"'), '標籤在內文下方')
-  for (const h of ['chat.html', 'm.html']) assert.match(fs.readFileSync(new URL('../ui/' + h, import.meta.url), 'utf8'), /group\.css/, h + ' 要載入 group.css')
+  for (const h of ['pages/chat/chat.html', 'pages/m/m.html']) assert.match(fs.readFileSync(new URL('../ui/' + h, import.meta.url), 'utf8'), /group\.css/, h + ' 要載入 group.css')
 })
 
 test('離線（#1656）：被略過、而且成員鍵在離線名單裡的那位多標 offline；在線的略過者（分數低）不標；沒給名單照舊', () => {
@@ -52,13 +52,13 @@ test('離線（#1656）：被略過、而且成員鍵在離線名單裡的那位
 })
 
 test('離線（#1656）：applyWakes 把離線名單帶進標籤；畫面灰色加「離線」並有說明；room-hub 兩處都傳目前的離線名單', async () => {
-  const { applyWakes } = await import('../ui/lib/mobile-rooms.mjs')
+  const { applyWakes } = await import('../ui/lib/mobile/mobile-rooms.mjs')
   const log = [{ k: 'me', seq: 7, t: 1, wk: false }]
   const out = applyWakes(log, [{ seq: 7, wake_info: [{ key: 'W~甲', label: '甲', rank: 1, hold: false }, { key: 'N~乙', label: '乙', rank: 0, hold: true }] }], new Set(['N~乙']))
   assert.deepEqual(out[0].wake, [{ label: '甲', off: false }, { label: '乙', off: true, offline: true }])
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /:title="w\.offline \? '目前離線，上線後會看到' : w\.off \? '不通知' : ''">\{\{ w\.label \}\}<small class="wake-off" v-if="w\.offline">（離線）<\/small>/)
-  const hub = fs.readFileSync(new URL('../ui/lib/room-hub.mjs', import.meta.url), 'utf8')
+  const hub = fs.readFileSync(new URL('../ui/lib/rooms/room-hub.mjs', import.meta.url), 'utf8')
   assert.equal((hub.match(/offlineKeysOf\(/g) ?? []).length, 2, '兩處套用')
 })
 

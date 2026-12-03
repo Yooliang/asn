@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRoomHub } from '../ui/lib/room-hub.mjs'
-import { ROOM_LOAD_FAIL_TEXT } from '../ui/lib/mobile-rooms.mjs'
-import { ROOMS_NEED_LOGIN_TEXT, ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, roomsNoteText } from '../ui/lib/relogin-bar.mjs'
+import { createRoomHub } from '../ui/lib/rooms/room-hub.mjs'
+import { ROOM_LOAD_FAIL_TEXT } from '../ui/lib/mobile/mobile-rooms.mjs'
+import { ROOMS_NEED_LOGIN_TEXT, ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, roomsNoteText } from '../ui/lib/account/relogin-bar.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -42,7 +42,7 @@ function ancestors(lines, idx) {
 }
 
 test('#1764 版面：群組讀不到的說明在電腦版與手機版都不在「有資料才畫」的區塊裡面', () => {
-  for (const [file, cls] of [['ui/m.html', 'm-rooms-note'], ['ui/list.html', 'gl-empty-hint']]) {
+  for (const [file, cls] of [['ui/pages/m/m.html', 'm-rooms-note'], ['ui/pages/list/list.html', 'gl-empty-hint']]) {
     const lines = read(file).split('\n')
     const i = lines.findIndex(l => l.includes('v-if="roomsNote"'))
     assert.ok(i >= 0, `${file} 有 roomsNote 的位置（#1764 補上的那一行）`)
@@ -74,9 +74,9 @@ const arms = src => [...src.matchAll(/=>\s*"([^"]+)"/g)].map(m => m[1])
 const INTERNAL = /[a-z]+_[a-z_]+|HTTP|\b[45]\d\d\b|\blaunch\b/
 
 test('#1808 名單讀不到：電腦與手機引用同一個常數，畫面上不再有各寫各的內聯字串', () => {
-  const list = jsSource('ui/list.js'), mobile = jsSource('ui/m.js')
-  for (const [name, src] of [['list.js', list], ['m.js', mobile]]) {
-    assert.match(src, /import \{[^}]*\bROSTER_LOAD_FAIL_TEXT\b[^}]*\} from '\.\.?\/lib\/relogin-bar\.mjs'/, `${name} 要從 relogin-bar.mjs 引用名單讀不到的常數`)
+  const list = jsSource('ui/pages/list/list.js'), mobile = jsSource('ui/pages/m/m.js')
+  for (const [name, src] of [['pages/list/list.js', list], ['pages/m/m.js', mobile]]) {
+    assert.match(src, /import \{[^}]*\bROSTER_LOAD_FAIL_TEXT\b[^}]*\} from '\.\.\/\.\.\/lib\/account\/relogin-bar\.mjs'/, `${name} 要從 relogin-bar.mjs 引用名單讀不到的常數`)
     assert.match(src, /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT/,`${name} 連不上時要顯示這個常數`)
     assert.ok(!src.includes('還沒連上 ASN。') && !/'連不上 ASN，請檢查網路。'/.test(src), `${name} 不能再有內聯的名單讀不到字串`)
   }
@@ -85,9 +85,9 @@ test('#1808 名單讀不到：電腦與手機引用同一個常數，畫面上�
 
 test('#1808 名單連線中：電腦與手機都只能引用 ROSTER_CONNECTING_TEXT，不能內聯「正在連上」', () => {
   assert.equal(ROSTER_CONNECTING_TEXT, '正在連上 ASN…')
-  for (const f of ['ui/list.js', 'ui/m.js']) {
+  for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js']) {
     const src = jsSource(f)
-    assert.match(src, /\bROSTER_CONNECTING_TEXT\b[^\n]*from '\.\.?\/lib\/relogin-bar\.mjs'/, `${f} 要從 relogin-bar.mjs 引用連線中的常數`)
+    assert.match(src, /\bROSTER_CONNECTING_TEXT\b[^\n]*from '\.\.\/\.\.\/lib\/account\/relogin-bar\.mjs'/, `${f} 要從 relogin-bar.mjs 引用連線中的常數`)
     assert.match(src, /conn\.value (?:!== 'on'|=== 'connecting') \? ROSTER_CONNECTING_TEXT/, `${f} 連線中要顯示這個常數`)
     assert.ok(!src.includes('正在連上'), `${f} 不能內聯「正在連上」字串`)
   }

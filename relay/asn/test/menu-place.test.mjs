@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { placeMenu, placeSubmenu, submenuNext } from '../ui/lib/menu-place.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { placeMenu, placeSubmenu, submenuNext } from '../ui/lib/roster/menu-place.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const VIEW = { w: 400, h: 600 }
 const A = { left: 20, top: 100, right: 160, bottom: 126 }   // 父選單那一項
@@ -57,12 +57,12 @@ test('二級選單開關：滑過、點一下（切換）、鍵盤右鍵打開�
 })
 
 test('list.html：主選單與二級選單都是最外層的 fixed 元素，不放在 .tabbar／可捲動容器裡；二級選單被點到不會關主選單', () => {
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const html = fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const sub = /<ul class="av-menu buddy-menu buddy-subpop"[^>]*>/.exec(html)?.[0] ?? ''
   assert.match(sub, /ref="buddySubEl"/); assert.match(sub, /position|left: buddySubPos\.x/)
   // 兩個選單與其他最外層的對話框同一層縮排（兩格）：不在 .tabbar 或任何 overflow 容器裡面
   for (const re of [/^  <ul class="av-menu buddy-menu" v-if="buddyMenu"/m, /^  <ul class="av-menu buddy-menu buddy-subpop"/m, /^  <partner-op-dialog /m]) assert.match(html, re, String(re))
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /closest\('\.buddy-menu'\)/, '點到二級選單（也有 buddy-menu 樣式類別）不算點外面')
   assert.match(js, /submenuNext\(\{ open: buddyModel\.open \}, 'escape'\)/, 'Esc 先收子選單')
   assert.match(js, /placeSubmenu\(a, \{ w: r\.width, h: r\.height \}, viewSize\(\)\)/); assert.match(js, /placeMenu\(buddyMenuOrigin/)

@@ -15,7 +15,7 @@ export const capsAndroid = Object.freeze({
   desktopToast: false,     // 手機沒有右下角通知；提示改走推播與震動
   quotaReader: false,      // 額度是電腦本機讀的，手機只顯示回報的數字
   taskManager: false,      // 手機沒有可管理的本機程式
-  biometric: true,         // 本人確認：外殼的 confirmViewer／confirmWithToken 跳生物辨識或螢幕鎖（lib/mobile-confirm.mjs）
-  qrShow: false,           // 手機不顯示指紋 QR Code；核對時是請電腦跳出視窗（lib/fp-show.mjs 的流程），畫 QR 的 fp-qr.mjs 只有電腦的 panel.js 用
-  qrScan: true,            // 掃 QR：外殼的 scanFingerprint 開相機（lib/mobile-confirm.mjs，mobile-known-peers.mjs 使用）
+  biometric: true,         // 本人確認：外殼的 confirmViewer／confirmWithToken 跳生物辨識或螢幕鎖（lib/mobile/mobile-confirm.mjs）
+  qrShow: false,           // 手機不顯示指紋 QR Code；核對時是請電腦跳出視窗（lib/device/fp-show.mjs 的流程），畫 QR 的 fp-qr.mjs 只有電腦的 panel.js 用
+  qrScan: true,            // 掃 QR：外殼的 scanFingerprint 開相機（lib/mobile/mobile-confirm.mjs，mobile-known-peers.mjs 使用）
 })

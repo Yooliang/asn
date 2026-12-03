@@ -2,11 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { BAR_KEYS, WAKE_LABEL, barSlots, groupMenuItems, managePanelItems, partnerMenuItems } from '../ui/lib/actionbar.mjs'
-import { phoneOpsRows } from '../ui/lib/mobile-ops.mjs'
-import { launchModelChoices } from '../ui/lib/model-catalog.mjs'
-import { localProfileEngine } from '../ui/lib/partner-launch-ui.mjs'
-import { manageItems } from '../ui/lib/archive.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { BAR_KEYS, WAKE_LABEL, barSlots, groupMenuItems, managePanelItems, partnerMenuItems } from '../ui/lib/chat/actionbar.mjs'
+import { phoneOpsRows } from '../ui/lib/mobile/mobile-ops.mjs'
+import { launchModelChoices } from '../ui/lib/launch/model-catalog.mjs'
+import { localProfileEngine } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { manageItems } from '../ui/lib/partner/archive.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const F = (o = {}) => ({ id: 'H/a', node: 'H', agent: 'a', nick: 'a', status: 'idle', engine: 'claude', ...o })
@@ -44,7 +44,7 @@ test('名單右鍵不用第 2 格當喚醒（wake:false）：照舊「前台／�
   assert.deepEqual([w.label, w.ok, w.reason, Boolean(w.wake)], ['前台／後台', false, '夥伴離線，要先喚醒', false])
   const right = partnerMenuItems(F({ status: 'offline' }), ops, 'H')
   assert.equal(right.find(i => i.key === 'p:resume')?.ok, true, '右鍵沒有大按鈕列，喚醒留著')
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /barSlots\(c, \{ selfNode: info\.node, api: true, wake: false,/, '右鍵呼叫 barSlots 時關掉喚醒')
 })
 
@@ -54,7 +54,7 @@ test('對話頁「管理」選單拿掉喚醒（已在第 2 格）；說明文�
   assert.ok(items.length > 0)
   assert.equal(items.some(i => i.key === 'p:resume'), false)
   assert.equal(managePanelItems(F(), ops, [], { selfNode: 'H' }).some(i => i.key === 'p:resume'), false, '在線時也不列')
-  const t = read('ui/lib/actionbar.mjs')
+  const t = read('ui/lib/chat/actionbar.mjs')
   const tip = t.match(/const MANAGE_TIP = '([^']*)'/)[1]
   assert.doesNotMatch(tip, /喚醒/)
 })
@@ -69,21 +69,21 @@ test('手機「⋯」：離線的喚醒排第一、可按；按下去走 resume�
   const rows = phoneOpsRows(manageItems(F({ node: 'Q', status: 'offline' }), pops), F({ node: 'Q', status: 'offline' }))
   assert.equal(phoneOpsRows(manageItems(F({ node: 'Q' }), pops), F({ node: 'Q' })).some(i => i.key === 'resume'), false, '在線不列喚醒')
   assert.deepEqual([rows[0].key, rows[0].ok], ['resume', true])
-  const m = jsSource('ui/m.js')
+  const m = jsSource('ui/pages/m/m.js')
   assert.match(m, /function pickOp\(op\) \{\s*\n\s*const item = opsItems\.value\.find\(i => i\.key === op\)/)
 })
 
 test('群組按鈕拿掉「輸入邀請碼加入」（電腦與手機同一份）；提示不提邀請碼；加入別的群組照舊走「＋」', () => {
   assert.deepEqual(groupMenuItems({ room: true }).map(i => i.key), ['invite', 'addai', 'manage'])
   assert.equal(groupMenuItems({ room: true }).some(i => /邀請碼/.test(i.label)), false)
-  const t = read('ui/lib/actionbar.mjs')
-  const tip = t.match(/slot-key="group" label="群組" icon="img\/ab-group\.svg" tip="([^"]*)"/)[1]
+  const t = read('ui/lib/chat/actionbar.mjs')
+  const tip = t.match(/slot-key="group" label="群組" icon="\.\.\/\.\.\/img\/ab-group\.svg" tip="([^"]*)"/)[1]
   assert.doesNotMatch(tip, /邀請碼/)
   assert.ok(tip.length <= 20, tip)
-  assert.doesNotMatch(jsSource('ui/list.js'), /what === 'join'/, '對話上方不再有 join，名單的「＋」另有自己的入口')
-  assert.doesNotMatch(jsSource('ui/m.js'), /key === 'join' && f\.room/)
-  assert.match(jsSource('ui/m.js'), /pickPlus\('join'\)|op === 'join'\) groupFlow\.openJoin\(\)/, '手機「＋」的加入群組不動')
-  assert.match(read('ui/list.html'), /groupFlow\.openJoin\(\)/, '電腦名單「＋」的加入群組不動')
+  assert.doesNotMatch(jsSource('ui/pages/list/list.js'), /what === 'join'/, '對話上方不再有 join，名單的「＋」另有自己的入口')
+  assert.doesNotMatch(jsSource('ui/pages/m/m.js'), /key === 'join' && f\.room/)
+  assert.match(jsSource('ui/pages/m/m.js'), /pickPlus\('join'\)|op === 'join'\) groupFlow\.openJoin\(\)/, '手機「＋」的加入群組不動')
+  assert.match(read('ui/pages/list/list.html'), /groupFlow\.openJoin\(\)/, '電腦名單「＋」的加入群組不動')
 })
 
 test('開新夥伴型號下拉跟後端 launch_model_plan 同一個判斷：視窗只認 profile 明寫 engine "claude"；背景（內建通道）照記', () => {
@@ -108,6 +108,6 @@ test('本機 profile 的 engine：有回報就用回報的（含空字串）；�
   assert.equal(localProfileEngine('codex', null), 'codex')
   assert.equal(localProfileEngine('my-custom', null), '')
   assert.equal(localProfileEngine('my-custom', { profiles: [{ id: 'claude', engine: 'claude' }] }), '')
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /launchModelChoices\(dlgRow\.value\?\.id, dlgAuto\.value\.run, \{ engine: localProfileEngine\(partnerDlg\.profile, remoteLaunchers\.value\[info\.node\]\) \}\)/)
 })

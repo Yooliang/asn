@@ -46,7 +46,7 @@ test('#1305 #1703 唯一還在的確認框：同時只開一個，但位子由 D
 test('#1649 #1745 開關是唯一關卡：預設開、舊後端沒有欄位也當開著；舊的「不用每次問」設定直接忽略', () => {
   const bridge = srcModule('bridge/mod.rs')
   assert.match(bridge, /remote_input: !s\.remote_input_off/, '存的是「關」，沒有檔案或沒有欄位就是開')
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /remoteInput: true/, '畫面預設開')
   assert.match(list, /remoteInput: s\.remote_input !== false/, '後端沒回欄位也當開')
   // 舊資料裡 #1289／#1649 的欄位：讀進來不影響任何事

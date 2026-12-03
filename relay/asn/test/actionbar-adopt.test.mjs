@@ -3,8 +3,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { managePanelItems, moreMenuItems, partnerMenuItems } from '../ui/lib/actionbar.mjs'
-import { TEXT, canAdopt, viewRow } from '../ui/lib/task-manager.mjs'
+import { managePanelItems, moreMenuItems, partnerMenuItems } from '../ui/lib/chat/actionbar.mjs'
+import { TEXT, canAdopt, viewRow } from '../ui/lib/tasks/task-manager.mjs'
 
 const read = p => readFileSync(new URL(`../ui/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -15,7 +15,7 @@ test('夥伴選單三個電腦版入口都沒有納入管理（它跟點到的�
     assert.ok(!managePanelItems(f, ctx, []).some(i => i.key === 'p:adopt'))
     assert.ok(!moreMenuItems(f, { ops: ctx, selfNode: 'H', slots: {} }).some(i => i.key === 'p:adopt'))
   }
-  const bar = read('lib/actionbar.mjs'), js = read('list.js')
+  const bar = read('lib/chat/actionbar.mjs'), js = read('pages/list/list.js')
 })
 
 test('工作管理員：自己開的、還沒交給 ASN 的那一列才有「納入管理」', () => {
@@ -41,8 +41,8 @@ test('工作管理員：自己開的、還沒交給 ASN 的那一列才有「納
 })
 
 test('接線：工作管理員那一列的按鈕送 tm-adopt，名單視窗打開同一個接手清單；「＋」選單不再有接手', () => {
-  const panel = read('lib/settings-panel.mjs'), js = read('list.js'), html = read('list.html')
-  assert.match(read('lib/task-tree-view.mjs'), /<asn-button class="tm-adopt" v-if="node\.canAdopt"[^>]*@click="\$emit\('act', 'tm-adopt', node\.key\)">\{\{ TM\.adopt \}\}<\/asn-button>/)
+  const panel = read('lib/settings/settings-panel.mjs'), js = read('pages/list/list.js'), html = read('pages/list/list.html')
+  assert.match(read('lib/tasks/task-tree-view.mjs'), /<asn-button class="tm-adopt" v-if="node\.canAdopt"[^>]*@click="\$emit\('act', 'tm-adopt', node\.key\)">\{\{ TM\.adopt \}\}<\/asn-button>/)
   const menu = html.slice(html.indexOf('class="av-menu launch-picker"'), html.indexOf('</ul>', html.indexOf('class="av-menu launch-picker"')))
   assert.ok(!menu.includes('adoptLoad'))
 })

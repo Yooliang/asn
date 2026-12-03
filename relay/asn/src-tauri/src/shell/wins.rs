@@ -76,7 +76,7 @@ pub fn open_setup_progress(app: &AppHandle) -> Result<u64, String> {
         let (x, y) = progress_origin(wa.position.x, wa.position.y, wa.size.width as i32, wa.size.height as i32, sf);
         (x, y, sf)
     });
-    let mut builder = WebviewWindowBuilder::new(app, PROG_LABEL, WebviewUrl::App("setup-progress.html".into()))
+    let mut builder = WebviewWindowBuilder::new(app, PROG_LABEL, WebviewUrl::App("pages/setup-progress/setup-progress.html".into()))
         .title("ASN 安裝並登入")
         .inner_size(PROG_W, PROG_H)
         .decorations(false)
@@ -203,7 +203,7 @@ pub async fn open_chat(app: AppHandle, frame: State<'_, Frame>, id: String, titl
     }
     // 有多扇對話時錯開位置，不要疊在一起
     let n = app.webview_windows().keys().filter(|k| k.starts_with("chat-")).count() as f64;
-    let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(format!("chat.html?id={}", q(&id)).into()))
+    let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(format!("pages/chat/chat.html?id={}", q(&id)).into()))
         .title(title)
         .inner_size(720.0, 600.0)
         .min_inner_size(520.0, 440.0)
@@ -256,7 +256,7 @@ pub fn open_fp_show(app: &AppHandle, id: &str, until_ms: u64) -> Result<String, 
     }
     let label = format!("{FP_SHOW_LABEL}-{}", FP_SHOW_GEN.fetch_add(1, Ordering::Relaxed) + 1);
     let native = app.try_state::<Frame>().map(|f| f.0.load(Ordering::Relaxed)).unwrap_or(false);
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::App(format!("panel.html?kind=fpshow&id={}&until={until_ms}", q(id)).into()))
+    WebviewWindowBuilder::new(app, &label, WebviewUrl::App(format!("pages/panel/panel.html?kind=fpshow&id={}&until={until_ms}", q(id)).into()))
         .title("核對這台電腦")
         .inner_size(480.0, 540.0)
         .min_inner_size(360.0, 460.0)
@@ -300,7 +300,7 @@ pub async fn open_panel(app: AppHandle, frame: State<'_, Frame>, kind: String, t
         return Ok(());
     }
     let (w, h) = (w.clamp(360.0, 8000.0), h.clamp(320.0, 8000.0));
-    let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(format!("panel.html?kind={kind}").into()))
+    let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(format!("pages/panel/panel.html?kind={kind}").into()))
         .title(title)
         .inner_size(w, h)
         .min_inner_size(360.0, 320.0)
@@ -447,7 +447,7 @@ fn clip(s: &str, n: usize) -> String {
 /// 提示視窗的網址；大頭貼（av）只有通過格式與大小檢查才帶，否則不帶（提示視窗會改用自動產生的）
 fn toast_url(toast: &Toast, status: &str) -> String {
     let mut url = format!(
-        "toast.html?cid={}&title={}&line={}&status={}&hue={}&dp={}",
+        "pages/toast/toast.html?cid={}&title={}&line={}&status={}&hue={}&dp={}",
         q(&toast.cid), q(&clip(&toast.title, 40)), q(&clip(&toast.line, 60)), status, toast.hue as i64, q(&clip(&toast.dp, 2))
     );
     if let Some(av) = toast.av.as_deref().filter(|a| crate::avatar::validate(a).is_ok()) {

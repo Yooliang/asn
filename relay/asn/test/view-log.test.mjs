@@ -7,8 +7,8 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記，比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { VIEW_LOG_TEXT, openUiLog } from '../ui/lib/view-log.mjs'
+import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { VIEW_LOG_TEXT, openUiLog } from '../ui/lib/settings/view-log.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -43,7 +43,7 @@ test('退回開資料夾時，說明顯示在按鈕下面', async () => {
 test('按下去：送出 open-ui-log，樞紐接得住並交給 openUiLog', () => {
   assert.ok(SETTING_OPS.includes('open-ui-log'))
   assert.match(read('ui', 'parts', 'about-panel.mjs'), /@click="\$emit\('open-log'\)">檢視記錄</)
-  const hub = read('ui', 'list.js')
+  const hub = read('ui', 'pages/list/list.js')
   const fn = hub.slice(hub.indexOf('const applySetting'), hub.indexOf('const pushSettings'))
   assert.match(fn, /case 'open-ui-log': uiLogMsg\.value = ''; uiLogMsg\.value = await openUiLog\(invoke\); break/)
 })
@@ -88,5 +88,5 @@ test('只註冊在電腦版的指令清單（手機沒有記錄檔可開）', ()
   const mobile = lib.slice(at[1], lib.indexOf('.setup(', at[1]))
   assert.match(desktop, /\bopen_ui_log\b/)
   assert.doesNotMatch(mobile, /\bopen_ui_log\b/)
-  assert.ok(!read('ui', 'm.js').includes('open_ui_log'), '手機版畫面不用這個入口')
+  assert.ok(!read('ui', 'pages/m/m.js').includes('open_ui_log'), '手機版畫面不用這個入口')
 })

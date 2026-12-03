@@ -58,7 +58,7 @@ export const NATIVE_KINDS = Object.freeze({
   // 手機自我更新的「允許安裝未知來源」設定頁跳轉（只有 sideload 版有，SelfUpdate.kt）
   'kotlin-unknown-source': { lang: 'kotlin', re: /\bACTION_MANAGE_UNKNOWN_APP_SOURCES\b|\bACTION_REQUEST_INSTALL_PACKAGES\b/g },
   // 電腦的 askpass 密碼／確認視窗（askpass/dialog.rs 開 askpass.html）
-  'rust-askpass-window': { lang: 'rust', re: /WebviewUrl::App\([^"]*"askpass\.html/g },
+  'rust-askpass-window': { lang: 'rust', re: /WebviewUrl::App\([^"]*"pages\/askpass\/askpass\.html/g },
 })
 
 function walkFiles(dir, keep, skipDirs = ['tests', 'build']) {

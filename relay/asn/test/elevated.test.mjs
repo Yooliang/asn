@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ELEVATED_BADGE, ELEVATED_TIP, elevatedBadge } from '../ui/lib/elevated.mjs'
-import { overlayLocal } from '../ui/lib/local-status.mjs'
-import { buildFriends } from '../ui/lib/roster.mjs'
+import { ELEVATED_BADGE, ELEVATED_TIP, elevatedBadge } from '../ui/lib/partner/elevated.mjs'
+import { overlayLocal } from '../ui/lib/partner/local-status.mjs'
+import { buildFriends } from '../ui/lib/roster/roster.mjs'
 
 const fr = (id, node, status, extra = {}) => [id, { id, node, agent: id.split('/')[1], nick: id.split('/')[1], status, psm: 'asn', contextPct: null, ...extra }]
 
@@ -39,10 +39,10 @@ test('buildFriends：後台名單帶 elevated:true 才算（手機等後台支�
 })
 
 test('接線：電腦版與手機的名單列都有標記，且畫面元件有匯出函式', () => {
-  for (const [html, js] of [['ui/list.html', 'ui/list.js'], ['ui/m.html', 'ui/m.js']]) {
+  for (const [html, js] of [['ui/pages/list/list.html', 'ui/pages/list/list.js'], ['ui/pages/m/m.html', 'ui/pages/m/m.js']]) {
     assert.match(fs.readFileSync(html, 'utf8'), /elevatedBadge\(c\)/, html)
     const code = fs.readFileSync(js, 'utf8')
-    assert.match(code, /import \{ elevatedBadge \} from '\.\/lib\/elevated\.mjs'/, js)
+    assert.match(code, /import \{ elevatedBadge \} from '\.\.\/\.\.\/lib\/partner\/elevated\.mjs'/, js)
     assert.match(code, /[ ,]elevatedBadge,/, js)
   }
 })

@@ -66,8 +66,8 @@ const LOCAL = { navTab: 'list', mobilePrefs: { chatPins: { pins: [{ id: 'Q/demo'
 const REMOTE = { pins: [{ id: 'Q/小工', at: 1_763_000_100_000 }], unpinned: [], rev: 4, at: 1_763_000_100_000 }
 const MERGED = { pins: [{ id: 'Q/demo', at: 1_763_000_000_000 }, { id: 'Q/小工', at: 1_763_000_100_000 }], unpinned: [], rev: 5, at: 1_763_000_200_000 }
 
-const desk = (name, skin) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, pinsSync: 'desk', ...(skin ? { skin } : {}) }, ready: '#app.win .top-tabs .ttab', probe: { pinsSync: 'desk' }, shot: `${name}.png` })
-const phone = (name, skin) => ({ name, page: 'm.html', state: { signedIn: true, pinsSync: 'phone', ...(skin ? { skin } : {}) }, ready: '#app.m .m-pager .m-search', probe: { pinsSync: 'phone' }, shot: `${name}.png` })
+const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, pinsSync: 'desk', ...(skin ? { skin } : {}) }, ready: '#app.win .top-tabs .ttab', probe: { pinsSync: 'desk' }, shot: `${name}.png` })
+const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, pinsSync: 'phone', ...(skin ? { skin } : {}) }, ready: '#app.m .m-pager .m-search', probe: { pinsSync: 'phone' }, shot: `${name}.png` })
 
 export default {
   key: 'pinsSync',

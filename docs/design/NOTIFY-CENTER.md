@@ -16,7 +16,7 @@
   - 雲端設定收發室
   - 看畫面收發室
 - 每台電腦的橋另外用 `<節點>-收發室` 寄「找不到視窗」「先留著」「額度扣住」「轉交失敗」這類通知。
-- 用戶端（電腦和手機共用 `ui/lib/core.mjs` 的 `#incoming`）遇到沒見過的寄件人，會用 `routing.mjs` 的 `stubFriend` 建一列聯絡人。狀態寫死成 offline，而且會一直留著。所以名單上多出好幾個「離線」對話，看起來像夥伴。
+- 用戶端（電腦和手機共用 `ui/lib/core/core.mjs` 的 `#incoming`）遇到沒見過的寄件人，會用 `routing.mjs` 的 `stubFriend` 建一列聯絡人。狀態寫死成 offline，而且會一直留著。所以名單上多出好幾個「離線」對話，看起來像夥伴。
 - 「不回信」的判斷靠寄件名結尾是「收發室」，或內文開頭是 `[收發室]`。這個判斷散在 Rust 橋、Node 橋、雲端代理、UI 大約 15 處（見附錄）。
 
 ## 二、目標
@@ -44,7 +44,7 @@
 
 ### 3.2 用戶端（PR-B，先發版）
 
-- **共用判斷**：新增 `ui/lib/notice.mjs`，提供 `isSystemNotice(mail)`，供 `core.mjs`、`text.mjs`、電腦和手機的畫面使用。
+- **共用判斷**：新增 `ui/lib/notice/notice.mjs`，提供 `isSystemNotice(mail)`，供 `core.mjs`、`text.mjs`、電腦和手機的畫面使用。
 - **Rust 和 Node 橋**：`is_mailbox_sender` 改名成 `is_system_notice`，判斷規則同 3.1（只信 `kind`，名字和內文開頭 `[收發室]` 只用於切換日期前的舊信）。呼叫點照舊。
 - **雲端代理**（`config.mjs:92,124`、`grok-agents.mjs:52`）也做同樣的改動。
 - **`core.mjs` 的 `#incoming`**：遇到系統通知不建 stub 好友，一律放進固定的對話 `notice:<帳號>`，畫面上顯示成「通知」。
@@ -155,10 +155,10 @@ asn真 直接定的技術細節：環境變數用 `ASN_CLOUD_AGENTS`；#746 舊�
     - `text.mjs:101`：`noReplyNoticeOf`
     - `roster.mjs:22`：`isRelayRoom`，用在 `roster.mjs:95`、`groups.mjs:71`、`partner-ops.mjs:178`。這幾處把收發室排除在名單、群組候選和夥伴操作之外，改成新的判斷時也要一起改。
 - **名單**：
-  - `ui/lib/core.mjs`：第 13 行引入，第 351–353 行的 `#incoming` 用 `routeMail` 和 `stubFriend` 建出 stub 好友。
-  - `ui/lib/routing.mjs`：第 6 行 `routeMail`，第 15 行 `stubFriend`。
+  - `ui/lib/core/core.mjs`：第 13 行引入，第 351–353 行的 `#incoming` 用 `routeMail` 和 `stubFriend` 建出 stub 好友。
+  - `ui/lib/partner/routing.mjs`：第 6 行 `routeMail`，第 15 行 `stubFriend`。
 - **手機導覽**：
-  - `ui/lib/mobile.mjs:15,20`
+  - `ui/lib/mobile/mobile.mjs:15,20`
   - `mobile-fourth.mjs`
   - `mobile-nav.mjs`
   - `m.js` 的 `checkFourth` 和 `tabs`

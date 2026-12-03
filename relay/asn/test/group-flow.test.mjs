@@ -2,9 +2,9 @@
 // 全用假後台：確認呼叫的動作與內容、錯誤變中文、危險操作只經過 group_confirm_decide（本人簽章）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createGroupFlow } from '../ui/lib/group-flow.mjs'
-import { createGroupApi } from '../ui/lib/groups.mjs'
-import { createRoomHub } from '../ui/lib/room-hub.mjs'
+import { createGroupFlow } from '../ui/lib/rooms/group-flow.mjs'
+import { createGroupApi } from '../ui/lib/rooms/groups.mjs'
+import { createRoomHub } from '../ui/lib/rooms/room-hub.mjs'
 
 const CODE = 'AbCdEf0123456789_-xyz'
 const F = (node, agent, over = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, status: 'online', device: '工作機', ...over })
@@ -239,6 +239,6 @@ test('加我的另一個 AI：⋯ 選單（電腦版與手機版）有入口，�
 
 test('畫面上沒有「接受別人點名」勾選：AI 永遠可被點名（#119）', async () => {
   const fs = await import('node:fs')
-  const sheet = fs.readFileSync(new URL('../ui/lib/group-sheet.mjs', import.meta.url), 'utf8')
+  const sheet = fs.readFileSync(new URL('../ui/lib/rooms/group-sheet.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(sheet, /接受別人點名|gs-allow|setAllow/)
 })

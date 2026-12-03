@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { viewModel, countdownText, parseId } from '../ui/lib/askpass-dialog.mjs'
+import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { viewModel, countdownText, parseId } from '../ui/lib/notice/askpass-dialog.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -60,13 +60,13 @@ test('設定：顯示一行說明與設定指令，按鈕「複製路徑」送�
 
 test('守門：askpass-copy 在指令清單裡、樞紐接得住且複製的是路徑；前端呼叫的命令在 Rust 端都有註冊', () => {
   assert.ok(SETTING_OPS.includes('askpass-copy'))
-  const list = jsSource('ui/list.js')
-  assert.ok(list.includes("case 'askpass-copy'") && list.includes('settingsApi.askpassHelperInfo()') && read('../ui/lib/tauri.mjs').includes("invoke('askpass_helper_info')"))
+  const list = jsSource('ui/pages/list/list.js')
+  assert.ok(list.includes("case 'askpass-copy'") && list.includes('settingsApi.askpassHelperInfo()') && read('../ui/lib/core/tauri.mjs').includes("invoke('askpass_helper_info')"))
   assert.ok(list.includes('writeText(askpassInfo.path)'), '複製的是路徑，不是整行指令')
   const lib = srcModule('lib.rs')
-  const js = read('../ui/askpass.js')
+  const js = read('../ui/pages/askpass/askpass.js')
   for (const cmd of ['askpass_helper_info', 'askpass_info', 'askpass_answer']) assert.ok(lib.includes(`askpass::dialog::${cmd}`), cmd)
-  const ex = read('../ui/lib/tauri.mjs')   // 指令名在出口；askpass.js 走 askpassApi
+  const ex = read('../ui/lib/core/tauri.mjs')   // 指令名在出口；askpass.js 走 askpassApi
   for (const cmd of ['askpass_info', 'askpass_answer']) assert.ok(ex.includes(`invoke('${cmd}'`), cmd)
   assert.ok(js.includes('askpassApi.info(id)') && js.includes('askpassApi.answer(id, payload)'))
 })
@@ -82,10 +82,10 @@ test('守門：設定頁面不自動改使用者的環境變數或 git 設定', 
 })
 
 test('守門：確認窗頁面的畫面文字是純中文（沒有英文單字夾雜在句子裡）', () => {
-  const html = read('../ui/askpass.html')
+  const html = read('../ui/pages/askpass/askpass.html')
   const visible = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\{\{[^}]*\}\}/g, ' ').replace(/ASN|AI/g, " ")
   assert.ok(!/[A-Za-z]{2,}/.test(visible), `畫面文字含英文：${visible.match(/[A-Za-z]{2,}/)}`)
-  const model = read('../ui/lib/askpass-dialog.mjs').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(l => l.split(' // ')[0]).filter(l => !l.trim().startsWith('//')).join('\n')
+  const model = read('../ui/lib/notice/askpass-dialog.mjs').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(l => l.split(' // ')[0]).filter(l => !l.trim().startsWith('//')).join('\n')
   const strings = [...model.matchAll(/'([^'\n`]*[\u4e00-\u9fff][^'\n`]*)'/g)].map(m => m[1])
   assert.ok(strings.length >= 8)
   for (const s of strings) assert.ok(!/[A-Za-z]{2,}/.test(s), s)

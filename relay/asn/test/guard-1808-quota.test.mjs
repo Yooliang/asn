@@ -3,7 +3,7 @@
 // 這裡守的是畫面端（account-roster.mjs）：不能把舊讀數當現值、沒有 5 小時窗的帳號不能被舊 5 小時拖成「資料較舊」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rosterQuota, FIVE_ONLY_WEEKLY_TEXT } from '../ui/lib/account-roster.mjs'
+import { rosterQuota, FIVE_ONLY_WEEKLY_TEXT } from '../ui/lib/account/account-roster.mjs'
 
 const NOW = Date.parse('2026-11-18T12:00:00Z')
 const MIN = 60_000, H = 60 * MIN

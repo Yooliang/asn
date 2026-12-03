@@ -1,7 +1,7 @@
 // 截圖標註：操作清單（堆疊／復原／重做／清除）、整理規則、幾何、輸出尺寸、畫圖（記錄用假 ctx）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { COLORS, TEXT_MAX, arrowHead, createMarkup, drawOp, exportSize, fitView, mosaicCell, normalizeOp, renderAll, strokeScale, strokeWidth, placeTextBox, textBackdrop, textSize, textStroke, toImagePoint } from '../ui/lib/markup.mjs'
+import { COLORS, TEXT_MAX, arrowHead, createMarkup, drawOp, exportSize, fitView, mosaicCell, normalizeOp, renderAll, strokeScale, strokeWidth, placeTextBox, textBackdrop, textSize, textStroke, toImagePoint } from '../ui/lib/chat/markup.mjs'
 
 const rect = (x = 0) => ({ type: 'rect', color: '#e53935', width: 4, x, y: 0, w: 50, h: 40 })
 

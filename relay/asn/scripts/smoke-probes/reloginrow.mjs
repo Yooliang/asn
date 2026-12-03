@@ -50,8 +50,8 @@ export default {
   kind: '登入失效的重新登入鈕與提示檢查',
   source: probe => reloginrowProbeSource(probe),
   scenarios: [
-    { name: 'list-acct-relogin', page: 'list.html', state: { ...base, devicesPage: true, roster: 'resets', localAcct: true, reloginrow: 'desktop' }, ready: '#app.win .dv-my .dv-acct', probe: { reloginrow: 'desktop' } },
-    { name: 'm-acct-relogin', page: 'm.html', state: { ...base, mnoself: 'android', reloginrow: 'mobile' }, ready: '#app.m .m-row-btn', probe: { reloginrow: 'mobile', open: '帳號' } },
+    { name: 'list-acct-relogin', page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', localAcct: true, reloginrow: 'desktop' }, ready: '#app.win .dv-my .dv-acct', probe: { reloginrow: 'desktop' } },
+    { name: 'm-acct-relogin', page: 'pages/m/m.html', state: { ...base, mnoself: 'android', reloginrow: 'mobile' }, ready: '#app.m .m-row-btn', probe: { reloginrow: 'mobile', open: '帳號' } },
   ],
   table: scenario => {
     const k = scenario.state?.reloginrow

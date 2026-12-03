@@ -3,10 +3,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
-import { COMPACT_N_DEFAULT, COMPACT_N_MAX, COMPACT_N_MIN, clampCompactN } from '../ui/lib/compact-handoff.mjs'
-import { COLUMNS, DASH, TEXT, compactCell, createTaskManager, stopPlan, stopRequest, viewRow } from '../ui/lib/task-manager.mjs'
-import { noticeCategory } from '../ui/lib/notice.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
+import { COMPACT_N_DEFAULT, COMPACT_N_MAX, COMPACT_N_MIN, clampCompactN } from '../ui/lib/settings/compact-handoff.mjs'
+import { COLUMNS, DASH, TEXT, compactCell, createTaskManager, stopPlan, stopRequest, viewRow } from '../ui/lib/tasks/task-manager.mjs'
+import { noticeCategory } from '../ui/lib/notice/notice.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -50,7 +50,7 @@ test('原因小字拿掉了（11-20 擁有者改設計）：欄位只有次數�
   const v = viewRow(row({ compact: { count: 3, state: 'remind' } }), NOW, ctx())
   assert.deepEqual(Object.keys(v).filter(k => k.startsWith('cmp')).sort(), ['cmpState', 'cmpTag', 'cmpText'])
   const banned = /cmp-note|額度不夠，只提醒|讀不到額度，只提醒|額度夠，正在/
-  for (const f of [read('ui/lib/settings-panel.mjs'), read('ui/lib/task-manager.mjs'), styleCss(), readRepo('docs/design/1852-compact-handoff/tasks.html'), readRepo('docs/design/1852-compact-handoff/draft.css')]) assert.ok(!banned.test(f))
+  for (const f of [read('ui/lib/settings/settings-panel.mjs'), read('ui/lib/tasks/task-manager.mjs'), styleCss(), readRepo('docs/design/1852-compact-handoff/tasks.html'), readRepo('docs/design/1852-compact-handoff/draft.css')]) assert.ok(!banned.test(f))
 })
 
 test('「交接」鈕只在「請交接」的列；交接中的列不能停止（沒有停止鈕、停止請求為空）', () => {
@@ -79,7 +79,7 @@ test('交接中的列只顯示原因；整個工作管理員的範本裡沒有�
   const own = viewRow(row({ by_asn: false }), NOW, ctx())
   assert.equal(own.viewOnly, true)
   assert.ok(!own.why.includes('只能看'), '原因用白話寫、不再寫「只能看」')
-  const view = read('ui/lib/task-tree-view.mjs')   // #1860 F：節點畫面搬到共用的樹元件
+  const view = read('ui/lib/tasks/task-tree-view.mjs')   // #1860 F：節點畫面搬到共用的樹元件
   assert.ok(!view.includes('只能看') && !view.includes('tm-viewonly') && !view.includes('showViewOnly'), '範本裡不再有「只能看」')
 })
 
@@ -102,7 +102,7 @@ test('控制器：交接中的列按停止不會開確認框；按「交接」�
 })
 
 test('設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', () => {
-  const panel = read('ui/lib/settings-panel.mjs')
+  const panel = read('ui/lib/settings/settings-panel.mjs')
   const a = panel.indexOf('aria-label="電腦重開後自動接回夥伴"')
   const c = panel.indexOf('aria-label="壓縮自動交接"')
   const t = panel.indexOf('aria-label="夥伴共用同一個終端服務"')
@@ -111,14 +111,14 @@ test('設定頁：開關與次數放在「電腦重開後自動接回夥伴」�
 })
 
 test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開、次數 3）', () => {
-  const list = jsSource('ui/list.js'), lib = srcModule('lib.rs'), mod = srcModule('bridge/mod.rs')
+  const list = jsSource('ui/pages/list/list.js'), lib = srcModule('lib.rs'), mod = srcModule('bridge/mod.rs')
   assert.match(list, /case 'bridge-compact': await setBridgeCompact\(value === true, bridge\.compactN\)/)
   assert.match(list, /case 'bridge-compact-n': await setBridgeCompact\(bridge\.compactHandoff, value\)/)
   assert.match(list, /case 'tm-handover': await taskMgr\.handover\(/)
   assert.match(list, /compactHandoff: s\.compact_handoff !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
   assert.match(list, /bridgeApi\.setCompactHandoff\(on, clampCompactN\(n, bridge\.compactN\)\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /setCompactHandoff: \(on, n\) => invoke\('bridge_set_compact_handoff', \{ on, n \}\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /compactHandoffRequest: name => invoke\('compact_handoff_request', \{ name \}\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /setCompactHandoff: \(on, n\) => invoke\('bridge_set_compact_handoff', \{ on, n \}\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /compactHandoffRequest: name => invoke\('compact_handoff_request', \{ name \}\)/)
   const desktop = lib.slice(lib.indexOf('.invoke_handler('), lib.lastIndexOf('.invoke_handler('))
   assert.match(desktop, /[\s,]bridge_set_compact_handoff[\s,]/)
   assert.match(desktop, /[\s,]compact_handoff_request[\s,]/)

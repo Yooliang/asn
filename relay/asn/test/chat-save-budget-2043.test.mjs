@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnCore, LOG_KEEP_MIN, SAVE_BUDGET } from '../ui/lib/core.mjs'
+import { AsnCore, LOG_KEEP_MIN, SAVE_BUDGET } from '../ui/lib/core/core.mjs'
 import { memStore } from './helpers.mjs'
 
 const RUST_LIMIT = 8_000_000   // relay/asn/src-tauri/src/lib.rs 的 store_save 上限

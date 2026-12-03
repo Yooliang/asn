@@ -1,7 +1,7 @@
 // #2038：Rust 事件橋——每個事件名最多一個底層 listener、退訂要真的取消、非同步競態不漏
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRustBridge } from '../ui/lib/rust-bridge.mjs'
+import { createRustBridge } from '../ui/lib/core/rust-bridge.mjs'
 
 // 假 listen：立刻成功；記每次註冊與取消
 function fakeListen() {

@@ -8,10 +8,10 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { addChangelogSection, buildLogView, notesToLines, parseChangelog } from '../ui/lib/changelog.mjs'
+import { addChangelogSection, buildLogView, notesToLines, parseChangelog } from '../ui/lib/update/changelog.mjs'
 import { changelogFirstSection, resolveNotes } from '../scripts/release-lib.mjs'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { updateStatus } from '../ui/lib/update.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { updateStatus } from '../ui/lib/update/update.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const realLog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
@@ -106,7 +106,7 @@ test('release.mjs --dry-run --print-notes：沒給 --notes 印 CHANGELOG 最新�
 })
 
 test('打包：prep.mjs 不再產生 vendor/changelog.*；畫面改從後台資料庫讀（#462），CHANGELOG.md 只給發版腳本用', async () => {
-  const list = fs.readFileSync(path.join(root, 'ui', 'list.js'), 'utf8')
+  const list = fs.readFileSync(path.join(root, 'ui', 'pages/list/list.js'), 'utf8')
   assert.ok(list.includes('buildLogView(') && list.includes('loadReleases('))
   assert.ok(fs.existsSync(path.join(root, 'CHANGELOG.md')), 'CHANGELOG.md 保留（發版腳本產更新說明用）')
 })

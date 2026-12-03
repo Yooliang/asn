@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createPartnerNoticePoller, nextNotices, noticeStillFor, noticeText, permissionView } from '../ui/lib/partner-notice.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { createPartnerNoticePoller, nextNotices, noticeStillFor, noticeText, permissionView } from '../ui/lib/partner/partner-notice.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -38,7 +38,7 @@ test('提示不完整就不給允許', () => {
 })
 
 test('守門：確認框的文字只用純文字顯示', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'ui', 'list.html'), 'utf8')
+  const html = fs.readFileSync(path.join(here, '..', 'ui', 'pages/list/list.html'), 'utf8')
   const i = html.indexOf('v-if="permissionDlg.open"')
   assert.ok(i > 0)
   const block = html.slice(i, html.indexOf('</asn-dialog>', i))
@@ -78,9 +78,9 @@ test('查失敗不影響下一輪，不會誤跳', async () => {
 })
 
 test('守門：命令只接在本機畫面，截圖模式不輪詢', () => {
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /if \(!info\.shot\) createPartnerNoticePoller/)
-  const mobile = fs.readFileSync(path.join(here, '..', 'ui', 'm.js'), 'utf8')
+  const mobile = fs.readFileSync(path.join(here, '..', 'ui', 'pages/m/m.js'), 'utf8')
   assert.ok(!mobile.includes('partner-notice') && !mobile.includes('partnerNotices'))
 })
 
@@ -105,7 +105,7 @@ test('夥伴回答了：開著的提醒要收掉，別的提醒不動', async ()
 })
 
 test('畫面開著時：同意框這次先不跳，下一輪再問；畫面關了才跳', async () => {
-  const { createPartnerNoticePoller } = await import('../ui/lib/partner-notice.mjs')
+  const { createPartnerNoticePoller } = await import('../ui/lib/partner/partner-notice.mjs')
   let open = true
   const shown = []
   const p = createPartnerNoticePoller({ fetch: async () => [{ code: 'permission', name: '甲' }], show: () => {}, onItem: async i => { if (open) return false; shown.push(i.name) }, setTimer: () => 0 })
@@ -119,7 +119,7 @@ test('畫面開著時：同意框這次先不跳，下一輪再問；畫面關�
 })
 
 test('畫面上的提示：只對這位夥伴、只有要回答的代號；沒有畫面內容', async () => {
-  const { viewHint } = await import('../ui/lib/partner-notice.mjs')
+  const { viewHint } = await import('../ui/lib/partner/partner-notice.mjs')
   assert.match(viewHint([{ code: 'permission', name: '甲' }], '甲'), /直接在下面的畫面按數字鍵回答/)
   assert.equal(viewHint([{ code: 'permission', name: '乙' }], '甲'), '')
   assert.equal(viewHint([{ code: 'login', name: '甲' }], '甲'), '', '登入、額度不是在畫面回答的')
@@ -127,10 +127,10 @@ test('畫面上的提示：只對這位夥伴、只有要回答的代號；沒�
 })
 
 test('守門：同意框跳之前先問畫面有沒有開著；畫面元件會顯示提示', () => {
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   const fn = list.slice(list.indexOf('async function openPermissionDlg'), list.indexOf('async function answerPermission'))
   assert.match(fn, /termRemoteApi\.viewActive\(item\.partner_id\)\.catch\(\(\) => false\)\) return false/)
-  const view = fs.readFileSync(new URL('../ui/lib/term-view.mjs', import.meta.url), 'utf8')
+  const view = fs.readFileSync(new URL('../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(view.includes('term-view-ask') && view.includes('viewHint('))
 })
 
@@ -184,11 +184,11 @@ test('有危險判斷時「不再詢問」類要按住；沒危險、或一般�
 })
 
 test('守門：按住的選項接了指標與鍵盤事件，點一下不送要按住的', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'ui', 'list.html'), 'utf8')
+  const html = fs.readFileSync(path.join(here, '..', 'ui', 'pages/list/list.html'), 'utf8')
   const i = html.indexOf('v-for="o in permissionDlgView.options"')
   const btn = html.slice(i, html.indexOf('</button>', i))
   for (const ev of ['@click="permPress(o)"', '@pointerdown="permHoldStart(o)"', '@pointerup="permHold.cancel()"', '@pointerleave="permHold.cancel()"', '@pointercancel="permHold.cancel()"', '@keydown="permHoldKey(o, $event)"', '@keyup="permHold.keyUp($event)"']) assert.ok(btn.includes(ev), ev)
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const permPress = o => \{ if \(!o\.hold\)/)
 })
 
@@ -196,7 +196,7 @@ test('守門：沒有雜湊或選項格式不對就退回舊的兩顆；選項�
   assert.equal(permissionView({ text: 'x', complete: true, options: OPTS }).options, undefined)
   const bad = permissionView({ text: 'x', complete: true, options: [{ n: 0, label: 'a' }, { n: 12, label: 'b' }, { n: 1, label: '' }], choice_hash: 'h' })
   assert.equal(bad.options, undefined)
-  const html = fs.readFileSync(path.join(here, '..', 'ui', 'list.html'), 'utf8')
+  const html = fs.readFileSync(path.join(here, '..', 'ui', 'pages/list/list.html'), 'utf8')
   const i = html.indexOf('v-if="permissionDlg.open"')
   const block = html.slice(i, html.indexOf('</asn-dialog>', i))
   assert.match(block, /permissionDlgView\.risk/)

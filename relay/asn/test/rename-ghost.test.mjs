@@ -1,8 +1,8 @@
 // 改名後名單不該出現兩筆：同一個夥伴 ID 只留目前名字那筆，舊名的記錄／未讀／最後時間併過去。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { buildFriends } from '../ui/lib/roster.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { buildFriends } from '../ui/lib/roster/roster.mjs'
 import { memStore } from './helpers.mjs'
 
 const PID = 'p_0123456789abcdef0123'

@@ -1,11 +1,11 @@
-// 各引擎目前能不能「關閉」「切換模型」（管理夥伴視窗的選單，ui/lib/partner-ops.mjs 的 menuItems）。
+// 各引擎目前能不能「關閉」「切換模型」（管理夥伴視窗的選單，ui/lib/partner/partner-ops.mjs 的 menuItems）。
 // 這份是「現況盤點」：用測試把表釘住，哪天有人改了行為（不管好壞）就會看到。表與證據見對應的 issue。
 // 電腦端對應：bridge/partner_ops.rs 的 execute——照指令帶的夥伴代號問夥伴目錄是哪個引擎再分流。ACP 工作者做 acp_admin 管的那幾件事，其餘回「這類夥伴不支援」；
 // Claude 走 find_target（只找 ~/.claude/sessions 裡的互動視窗）；pi 走擴充的控制檔管道；Codex 等其他引擎回「這類夥伴不支援」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, menuItems, opFormError, partnerEngine } from '../ui/lib/partner-ops.mjs'
-import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, menuItems, opFormError, partnerEngine } from '../ui/lib/partner/partner-ops.mjs'
+import { machinesByNode } from '../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }, online: true }] })

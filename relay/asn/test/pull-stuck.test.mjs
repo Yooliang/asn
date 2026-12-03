@@ -3,7 +3,7 @@
 // start() 裡啟動那一次 pull 若卡住，連定時器都不會建立。這裡用永遠不回的假步驟重現，並驗證逾時後能繼續收、繼續 ack。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
 import { memStore, sleep } from './helpers.mjs'
 import { U } from './fake-relay.mjs'
 

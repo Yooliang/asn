@@ -2,8 +2,8 @@
 // 不能因為 want 是空的就恆真、一出現服務列就太早解除。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { muxKey } from '../ui/lib/task-tree.mjs'
-import { createTaskManager, initialState } from '../ui/lib/task-manager.mjs'
+import { muxKey } from '../ui/lib/tasks/task-tree.mjs'
+import { createTaskManager, initialState } from '../ui/lib/tasks/task-manager.mjs'
 import { taskmgrSnapshot } from '../scripts/smoke-lib.mjs'
 
 const NOW = 1_800_000_000_000

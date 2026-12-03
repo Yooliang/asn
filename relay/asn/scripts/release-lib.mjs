@@ -3,7 +3,7 @@
 
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { addChangelogSection } from '../ui/lib/changelog.mjs'
+import { addChangelogSection } from '../ui/lib/update/changelog.mjs'
 
 export const UPDATE_BASE = 'https://asnmessenger.web.app/update/'
 export const PLATFORM = 'windows-x86_64'

@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
-const html = fs.readFileSync(path.join(root, 'ui', 'm.html'), 'utf8').replace(/\r\n/g, '\n')
-const m = /<div id="app"([^>]*)>([\s\S]*)<\/div>\s*<script src="vendor\//.exec(html)
+const html = fs.readFileSync(path.join(root, 'ui', 'pages/m/m.html'), 'utf8').replace(/\r\n/g, '\n')
+const m = /<div id="app"([^>]*)>([\s\S]*)<\/div>\s*<script src="\.\.\/\.\.\/vendor\//.exec(html)
 
 test('m.html：#app 的內容能被 Vue 編譯，沒有任何編譯錯誤', () => {
   assert.ok(m, '找不到 #app 根元素或它後面的 vue 腳本')
@@ -27,7 +27,7 @@ test('m.html：根元素 #app 自己的屬性不含 Vue 指令（只有內容會
 })
 
 test('m.html：樣板用到的 setup 變數都有放進 return（漏回傳＝真機一開就白屏，電腦看不出來）', () => {
-  const js = fs.readFileSync(path.join(root, 'ui', 'm.js'), 'utf8').replace(/\r\n/g, '\n')
+  const js = fs.readFileSync(path.join(root, 'ui', 'pages/m/m.js'), 'utf8').replace(/\r\n/g, '\n')
   const ret = /\n    return \{([\s\S]*?)\n    \}\n  \},/.exec(js)
   assert.ok(ret, '找不到 setup 的 return 區塊')
   const returned = new Set(ret[1].match(/[A-Za-z_$][\w$]*/g))
@@ -77,7 +77,7 @@ test('m.html：設定分頁只列分類（每列一行摘要）加使用指引�
 })
 
 test('開新夥伴畫面：只選廠牌，沒有「運行」（電腦版對話框與手機第 2 頁，#2354；原本的運行四選一 D1 #421 拿掉了）', () => {
-  const list = fs.readFileSync(path.join(root, 'ui', 'list.html'), 'utf8').replace(/\r\n/g, '\n')
+  const list = fs.readFileSync(path.join(root, 'ui', 'pages/list/list.html'), 'utf8').replace(/\r\n/g, '\n')
   const d = list.slice(list.indexOf('id="partner-dlg-title"'), list.indexOf('<!-- 終端：等你回答的提示框'))
   assert.ok(d.length > 500, '截到對話框範圍')
   // 反向：畫面上不再有運行的任何東西（原本這裡是「運行存在」的正向斷言）

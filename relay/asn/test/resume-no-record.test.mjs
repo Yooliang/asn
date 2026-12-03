@@ -3,9 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NO_RECORD_TEXT, progressView } from '../ui/lib/partner-ops.mjs'
-import { runPartnerOp } from '../ui/lib/partner-ops-ui.mjs'
-import { runBanner } from '../ui/lib/mobile-ops.mjs'
+import { NO_RECORD_TEXT, progressView } from '../ui/lib/partner/partner-ops.mjs'
+import { runPartnerOp } from '../ui/lib/partner/partner-ops-ui.mjs'
+import { runBanner } from '../ui/lib/mobile/mobile-ops.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -57,16 +57,16 @@ test('手機橫幅：只有 phase／done／text／hideMs，沒有 action', () =>
 
 test('模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', () => {
   // 狀態列（提示列／手機橫幅）：沒有
-  assert.doesNotMatch(read('ui/list.html'), /@launch-new="launchNewFromRun"/)
-  assert.doesNotMatch(jsSource('ui/list.js'), /launchNewFromRun/)
-  assert.doesNotMatch(read('ui/lib/actionbar.mjs'), /<partner-op-strip [^>]*@launch-new/)
+  assert.doesNotMatch(read('ui/pages/list/list.html'), /@launch-new="launchNewFromRun"/)
+  assert.doesNotMatch(jsSource('ui/pages/list/list.js'), /launchNewFromRun/)
+  assert.doesNotMatch(read('ui/lib/chat/actionbar.mjs'), /<partner-op-strip [^>]*@launch-new/)
   // #2177：手機的進度改顯示在對話最下面那條狀態列（chat-pane 的 .typing），不再有獨立橫幅；那一行沒有按鈕
-  const typing = jsSource('ui/lib/chatpane.mjs').match(/<div class="typing"[\s\S]*?<template v-else-if="opLine">([^<]*)<\/template>/)?.[1] ?? ''
+  const typing = jsSource('ui/lib/chat/chatpane.mjs').match(/<div class="typing"[\s\S]*?<template v-else-if="opLine">([^<]*)<\/template>/)?.[1] ?? ''
   assert.ok(typing.includes('opLine.text'))
   assert.doesNotMatch(typing, /launchNewFromBanner|開新夥伴|<button/)
-  assert.doesNotMatch(read('ui/m.html'), /launchNewFromBanner/)
-  assert.doesNotMatch(read('ui/m.js'), /launchNewFromBanner/)
+  assert.doesNotMatch(read('ui/pages/m/m.html'), /launchNewFromBanner/)
+  assert.doesNotMatch(read('ui/pages/m/m.js'), /launchNewFromBanner/)
   // 對話框：原本的鈕與接線仍在
-  assert.match(read('ui/list.html'), /@launch-new="launchNewFromOp"/)
-  assert.match(jsSource('ui/list.js'), /function launchNewFromOp\(e\) \{ closeOpDlg\(\); openPartnerDlg\(e\?\.node \|\| ''\) \}/)
+  assert.match(read('ui/pages/list/list.html'), /@launch-new="launchNewFromOp"/)
+  assert.match(jsSource('ui/pages/list/list.js'), /function launchNewFromOp\(e\) \{ closeOpDlg\(\); openPartnerDlg\(e\?\.node \|\| ''\) \}/)
 })

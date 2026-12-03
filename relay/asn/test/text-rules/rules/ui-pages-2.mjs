@@ -1,9 +1,9 @@
 // 文字規則表（ui-pages）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
-  'relay/asn/ui/mobile.css': [
+  'relay/asn/ui/themes/base/mobile.css': [
     { op: 'match', pat: /\.m-dv-bar\{display:grid;grid-template-columns:3\.4em minmax\(40px,130px\) 4\.2em/, why: '#2111 額度條固定長度：電腦 200px、手機 130px，兩邊樣式都沒有可伸縮的軌道', from: 'account-copy-2111.test.mjs:77', lf: true },
-    { op: 'match', pat: /html,body\.m-body\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(img\/bg-app\.webp\) top center\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:33' },
-    { op: 'match', pat: /\.m-chat\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(img\/bg-chat\.webp\) left top\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:34' },
+    { op: 'match', pat: /html,body\.m-body\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(\.\.\/\.\.\/img\/bg-app\.webp\) top center\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:33' },
+    { op: 'match', pat: /\.m-chat\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(\.\.\/\.\.\/img\/bg-chat\.webp\) left top\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:34' },
     { op: 'match', pat: /\.m-scroll\{background:rgba\(255,255,255,\.\d+\)\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:35' },
     { op: 'match', pat: /min-height:\s*44px/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:200', msg: '觸控目標至少 44px', lf: true },
     { op: 'match', pat: /\.m button,\.m input,\.m select,\.m textarea\{font-size:16px\}/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:201', msg: '16px 以上，輸入時不會被放大', lf: true },
@@ -30,7 +30,7 @@ export default {
     { op: 'notMatch', pat: /\.m-chathead \.m-icon-btn/, why: '名單頁：群組標題沒有開新夥伴按鈕、標題列沒有重新整理鈕、圖示按鈕同尺寸；下拉重整有接上', from: 'android.test.mjs:391', msg: '返回鍵不另外放大，與「＋」同尺寸', lf: true },
     { op: 'match', pat: /prefers-reduced-motion[\s\S]*?m-ptr/, why: '名單頁：群組標題沒有開新夥伴按鈕、標題列沒有重新整理鈕、圖示按鈕同尺寸；下拉重整有接上', from: 'android.test.mjs:402', lf: true },
     { op: 'match', pat: /\.m-login-card \.login-avatar::after\{display:none\}/, why: '登入畫面 logo 只有一層框；App 圖示是機器人（自適應圖示＋各密度）', from: 'android.test.mjs:420', lf: true },
-    { op: 'match', pat: /\.m\.is-login\{[^}]*url\(img\/login-bg-mobile\.webp\) center bottom\/cover no-repeat/, why: '登入畫面背景：電腦版與手機版各用一張 MSN 風背景，cover＋草地對齊底部；表單區有半透明白底保持可讀', from: 'android.test.mjs:450', lf: true },
+    { op: 'match', pat: /\.m\.is-login\{[^}]*url\(\.\.\/\.\.\/img\/login-bg-mobile\.webp\) center bottom\/cover no-repeat/, why: '登入畫面背景：電腦版與手機版各用一張 MSN 風背景，cover＋草地對齊底部；表單區有半透明白底保持可讀', from: 'android.test.mjs:450', lf: true },
     { op: 'match', pat: /\.m-login-card\{[^}]*background:rgba\(255,255,255,\.\d+\)/, why: '登入畫面背景：電腦版與手機版各用一張 MSN 風背景，cover＋草地對齊底部；表單區有半透明白底保持可讀', from: 'android.test.mjs:453', lf: true },
     { op: 'match', pat: /\.m-chat\.is-room \.toolbar>\.tool\.dict,\.m-chat\.is-room \.toolbar>\.tool\.mic\{display:none\}/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:518', msg: '群組沒有語音輸入、麥克風：這兩顆藏起來；傳照片、傳檔案照常（0.1.111）', lf: true },
     { op: 'notMatch', pat: /\.is-room \.toolbar>\.tool\{display:none\}/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:519', msg: '群組工具列不能整排藏掉', lf: true },
@@ -73,26 +73,26 @@ export default {
     { op: 'match', pat: /\.m-dv-devrow\.lost\{[^}]*var\(--kit-relogin-line\)[^}]*var\(--kit-relogin-bg\)/, why: '#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', from: 'relogin-1960.test.mjs:128', lf: true },
     { op: 'notMatch', pat: /\.is-room \.toolbar>\.tool\s*\{\s*display:\s*none/, why: '手機群組附件情境（0.1.111）：沒有外部成員、有外部成員的群組兩顆都在且送得出去；假回應表帶 external；表達式語法正確', from: 'smoke-ui.test.mjs:262', msg: '群組工具列不能整排藏掉（附件鈕要看得到）' },
   ],
-  'relay/asn/ui/onboard.html': [
+  'relay/asn/ui/pages/onboard/onboard.html': [
     { op: 'match', pat: /<connect-step v-if="connect" :api="connectApi" @done="finish"><\/connect-step>/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:46' },
     { op: 'match', pat: /@done="connect = true"/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:47' },
   ],
-  'relay/asn/ui/onboard.js': [
+  'relay/asn/ui/pages/onboard/onboard.js': [
     { op: 'match', pat: /modInstall: \(\) => claudeModApi\.check\(\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:50' },
     { op: 'match', pat: /piLogin: \(\) => makeAgentSetupApi\(\)\.cliLogin\('pi'\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:51' },
     { op: 'match', pat: /failed\.value = onboardErrorText\(e\)/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
     { op: 'notMatch', pat: /e\?\.message/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
   ],
-  'relay/asn/ui/panel.html': [
+  'relay/asn/ui/pages/panel/panel.html': [
     { op: 'has', pat: '<guide-doc v-if="kind === \'guide\' && guide"', why: '守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', from: 'guides.test.mjs:72', msg: '分離模式內容放在獨立視窗', lf: true },
   ],
-  'relay/asn/ui/panel.js': [
+  'relay/asn/ui/pages/panel/panel.js': [
     { op: 'has', pat: 'await initFrame()', why: '守門（獨立視窗）：panel.html／panel.js 有自訂外框、標題、可移動與調整大小，並回報大小', from: 'panels.test.mjs:134', msg: '外框跟著設定（自訂／原生）', lf: true },
   ],
-  'relay/asn/ui/setup-progress.html': [
+  'relay/asn/ui/pages/setup-progress/setup-progress.html': [
     { op: 'match', pat: /@click="cancel"/, why: '接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', from: 'setup-progress.test.mjs:66', lf: true },
   ],
-  'relay/asn/ui/setup-progress.js': [
+  'relay/asn/ui/pages/setup-progress/setup-progress.js': [
     { op: 'match', pat: /setupProgressApi\.snapshot\(\)/, why: '接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', from: 'setup-progress.test.mjs:58', lf: true },
     { op: 'match', pat: /hub\.on\('agent-setup', apply\)/, why: '接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', from: 'setup-progress.test.mjs:60', lf: true },
     { op: 'match', pat: /hub\.on\('agent-setup-remote', apply\)/, why: '接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', from: 'setup-progress.test.mjs:61', lf: true },
@@ -100,18 +100,18 @@ export default {
     { op: 'notMatch', pat: /\blisten\(/, why: '接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', from: 'setup-progress.test.mjs:63', msg: '畫面檔不再直接 listen（#2038）', lf: true },
     { op: 'match', pat: /setupProgressApi\.cancel\(\)/, why: '接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', from: 'setup-progress.test.mjs:64', lf: true },
   ],
-  'relay/asn/ui/shot.js': [
+  'relay/asn/ui/pages/shot/shot.js': [
     { op: 'match', pat: /Escape/, why: '覆蓋視窗用的頁面有被 Tauri 打包（ui 資料夾內）且 Esc／右鍵可取消', from: 'shot-wiring.test.mjs:52' },
     { op: 'match', pat: /contextmenu/, why: '覆蓋視窗用的頁面有被 Tauri 打包（ui 資料夾內）且 Esc／右鍵可取消', from: 'shot-wiring.test.mjs:53' },
   ],
-  'relay/asn/ui/skin-boot.js': [
+  'relay/asn/ui/themes/skin-boot.js': [
     { op: 'match', pat: /localStorage\.getItem\('asnSkin'\)/, why: '樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern"]（選復古 Aero 時完全不作用）；每個用 style.css 的頁面都載入 modern.css 與 skin-boot.js', from: 'skin.test.mjs:55', lf: true },
     { op: 'match', pat: /addEventListener\('storage'/, why: '樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern"]（選復古 Aero 時完全不作用）；每個用 style.css 的頁面都載入 modern.css 與 skin-boot.js', from: 'skin.test.mjs:55', lf: true },
     { op: 'match', pat: /ev\.listen\('asn:skin'/, why: '樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern"]（選復古 Aero 時完全不作用）；每個用 style.css 的頁面都載入 modern.css 與 skin-boot.js', from: 'skin.test.mjs:56', msg: '跨視窗另有 Tauri 事件當保險（storage 事件不是每個平台都送）', lf: true },
     { op: 'match', pat: /var pick = function \(v\) \{ return v === 'modern' \|\| v === 'line' \? v : 'aero' \}/, why: '樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern"]（選復古 Aero 時完全不作用）；每個用 style.css 的頁面都載入 modern.css 與 skin-boot.js', from: 'skin.test.mjs:57', msg: '只認白名單裡的值（aero／modern／line）', lf: true },
     { op: 'notMatch', pat: /setItem|fetch|invoke/, why: '樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern"]（選復古 Aero 時完全不作用）；每個用 style.css 的頁面都載入 modern.css 與 skin-boot.js', from: 'skin.test.mjs:58', msg: '開機腳本只讀不寫', lf: true },
   ],
-  'relay/asn/ui/style.css': [
+  'relay/asn/ui/themes/base/style.css': [
     { op: 'notMatch', pat: /dv-devrow\.read|dv-devself/, why: '設備列的「額度回報」小標籤：電腦與手機同一份常數與規則，藍線樣式已移除（#2243）', from: 'account-roster.test.mjs:359', msg: '藍線與「這台」的樣式已移除', lf: true },
     { op: 'match', pat: /\.abtn\[aria-disabled="true"\]\{opacity:\.5;cursor:default\}/, why: '大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反灰有原因、點了在 handler 擋掉；樣式跟著改', from: 'actionbar.test.mjs:169' },
     { op: 'notMatch', pat: /\.abtn:disabled|\.abtn:[a-z]+:not\(:disabled\)/, why: '大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反灰有原因、點了在 handler 擋掉；樣式跟著改', from: 'actionbar.test.mjs:170' },
@@ -142,7 +142,7 @@ export default {
     { op: 'match', pat: /\.avb\.off \.avb-v\{opacity:\.6;filter:grayscale\(1\)\}/, why: '電腦版名單與對話視窗：廠商小圖疊在頭像右下角，跟手機一樣（#336，裝飾用、不念），統一用 <asn-avatar>', from: 'roster-vendor-badge.test.mjs:31', msg: '離線整顆灰階' },
     { op: 'match', pat: /\.t-btns\{[^}]*flex:none/, why: '標題列文字太長時縮略（ellipsis、不換行、可收縮），按鈕區不縮', from: 'title.test.mjs:22', msg: '按鈕區不被擠壓' },
   ],
-  'relay/asn/ui/toast.js': [
+  'relay/asn/ui/pages/toast/toast.js': [
     { op: 'match', pat: /\.mount\('#app'\)[\s\S]*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{ toastApi\.painted\(\)/, why: '#1953 toast.js 掛載後等兩個 requestAnimationFrame 才呼叫 toast_painted', from: 'toast-painted.test.mjs:14', lf: true },
   ],
 }

@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { rosterView, nodeLabelOf } from '../ui/lib/account-roster.mjs'
-import { acctRosterView } from '../ui/lib/mobile-acct.mjs'
-import { QUOTA_TEXT } from '../ui/lib/quota-readers.mjs'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { rosterView, nodeLabelOf } from '../ui/lib/account/account-roster.mjs'
+import { acctRosterView } from '../ui/lib/mobile/mobile-acct.mjs'
+import { QUOTA_TEXT } from '../ui/lib/account/quota-readers.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -38,8 +38,8 @@ test('#2111 (a) 電腦與手機吃同一份帳號資料，兩邊都不出現被�
   const html = await render({ devices: [], accounts: ACCT, myAccounts: desk, quotaReaders: { grok: false, extra: false, extraDirs: [], busy: false, minimax: [], minimaxSupported: true, confirm: '', extraRefresh: false } })
   for (const t of BANNED) assert.ok(!html.includes(t), `電腦畫面不能有「${t}」`)
   assert.ok(!('note' in QUOTA_TEXT))
-  const m = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
-  const src = [m, panel, read('ui/lib/quota-readers.mjs'), read('ui/lib/account-quota.mjs'), read('ui/lib/account-roster.mjs'), read('ui/lib/mobile-acct.mjs')].join('\n')
+  const m = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
+  const src = [m, panel, read('ui/lib/account/quota-readers.mjs'), read('ui/lib/account/account-quota.mjs'), read('ui/lib/account/account-roster.mjs'), read('ui/lib/mobile/mobile-acct.mjs')].join('\n')
   for (const t of ['都是關的', '開新視窗就會更新', '目前沒有設備在用', '資料較舊']) assert.ok(!src.includes(t), `程式裡不能還有「${t}」`)
   assert.doesNotMatch(m + panel, /oldText|idleText|QUOTA_TEXT\.note/)
 })
@@ -56,8 +56,8 @@ test('#2111 (b) 過期時額度區有淡色 class、沒有「舊資料」字樣�
   assert.match(card('old'), /class="stale dv-quota"/)
   assert.ok(!html.includes('舊資料'))
   // 手機同一條規則：同一個 stale 旗標掛成 .m-dv-quota.stale，樣式把整個額度條（含百分比與重置時間）淡掉
-  assert.match(read('ui/m.html'), /class="m-dv-quota" :class="\{ stale: a\.quota\.stale/)
-  assert.match(read('ui/mobile.css'), /\.m-dv-quota\.stale \.m-dv-bars\{opacity:/)
+  assert.match(read('ui/pages/m/m.html'), /class="m-dv-quota" :class="\{ stale: a\.quota\.stale/)
+  assert.match(read('ui/themes/base/mobile.css'), /\.m-dv-quota\.stale \.m-dv-bars\{opacity:/)
   assert.match(styleCss(), /\.dv-quota\.stale \.dv-bars\{opacity:/)
 })
 
@@ -72,7 +72,7 @@ test('#2111 (c) 帳號後面的時間只有「N 天前」之類', async () => {
 })
 
 test('#2111 額度條固定長度：電腦 200px、手機 130px，兩邊樣式都沒有可伸縮的軌道', () => {
-  const css = styleCss(), mcss = read('ui/mobile.css')
+  const css = styleCss(), mcss = read('ui/themes/base/mobile.css')
   assert.match(css, /\.dv-track\{flex:0 1 200px;/)
   assert.doesNotMatch(css, /\.dv-track\{[^}]*(flex:1|max-width:220px)/)
 })

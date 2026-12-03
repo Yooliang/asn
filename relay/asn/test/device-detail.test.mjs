@@ -8,10 +8,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnDeviceDetail, AsnDeviceReplace, DEVICE_DETAIL_LAYOUTS, DEVICE_REPLACE_LAYOUTS } from '../ui/parts/device-detail.mjs'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { QUOTA_TEXT } from '../ui/lib/quota-readers.mjs'
-import { IDENTITY_TEXT } from '../ui/lib/device-identity.mjs'
-import { ACTION_TEXT } from '../ui/lib/device-order.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { QUOTA_TEXT } from '../ui/lib/account/quota-readers.mjs'
+import { IDENTITY_TEXT } from '../ui/lib/device/device-identity.mjs'
+import { ACTION_TEXT } from '../ui/lib/device/device-order.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../ui/shells/platform-attrs.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
@@ -33,7 +33,7 @@ const DEVICES = () => [
 const mountDesk = (st = {}, props = {}) => mountComponent(SettingsPanel, { st: { devices: DEVICES(), accounts: ACCT, known: KNOWN(), ...st }, meAv: '', catKey: 'devices', ...props })
 
 // ---- 手機殼：用 m.html 裡真的那個開頭標籤；處理函式換成記錄呼叫的假函式（真的處理函式在 m.js，由 mobile-known-peers／device-list-page 等測試掃原始碼守） ----
-const HTML = read('../ui/m.html')
+const HTML = read('../ui/pages/m/m.html')
 const OPEN = /<asn-device-detail[^>]*>/.exec(HTML)?.[0]
 const phoneHost = ({ cur = dev('W', '工作機'), renamingNode = '', kpError = '', vpNote = '', noteOwn = false, text = '', err = '', busy = false } = {}) => {
   const calls = []
@@ -114,8 +114,8 @@ test('插槽位置（電腦）：被擋下的提示、分頁鈕留在殼裡，�
 test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；兩個殼都傳 :layout，不再自己刻詳情與換新電腦樣板', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
   assert.deepEqual([...DEVICE_DETAIL_LAYOUTS], ['split', 'stack']); assert.deepEqual([...DEVICE_REPLACE_LAYOUTS], ['split', 'stack'])
-  const desk = read('../ui/lib/settings-panel.mjs')
-  assert.match(jsSource('ui/m.js'), /const deviceDetailLayout = ATTRS_ANDROID\.layout/)
+  const desk = read('../ui/lib/settings/settings-panel.mjs')
+  assert.match(jsSource('ui/pages/m/m.js'), /const deviceDetailLayout = ATTRS_ANDROID\.layout/)
   assert.match(OPEN, /\s:layout="deviceDetailLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
   assert.equal((HTML.match(/<asn-device-detail[\s>]/g) || []).length, 1); assert.equal((HTML.match(/<asn-device-replace[\s>]/g) || []).length, 1)
   assert.equal((HTML.match(/m-dv-node|m-dv-info|m-known-edit|m-dv-sech|m-dv-replace/g) || []).length, 0, 'm.html 不再有自己刻的詳情與換新電腦樣板')

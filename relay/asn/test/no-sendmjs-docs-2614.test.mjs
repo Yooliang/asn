@@ -14,7 +14,7 @@ const DOCS = [
   ['relay', 'claude-mod', 'skills', 'asn', 'SKILL.md'],
   ['relay', 'claude-mod', '.claude-plugin', 'plugin.json'],
   ['relay', 'pi-extension', 'README.md'],
-  ['relay', 'asn', 'ui', 'lib', 'guides.mjs'],
+  ['relay', 'asn', 'ui', 'lib', 'settings/guides.mjs'],
 ]
 // 讀舊設定的退路程式
 const CODE = [

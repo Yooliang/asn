@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { EMPTY_CHAT_TEXT, LOADING_CHAT_TEXT, MODEL_NOTE, OP_STEP, chatPageState, clearRun, moveRun, normalizeLastChat, opStep, renamedChatId, runBanner, runFor, setRun, showsInSheet } from '../ui/lib/mobile-ops.mjs'
-import { MODEL_RE, OPS, buildOpRequest, menuItems } from '../ui/lib/partner-ops.mjs'
-import { switchModelsFor } from '../ui/lib/model-catalog.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { EMPTY_CHAT_TEXT, LOADING_CHAT_TEXT, MODEL_NOTE, OP_STEP, chatPageState, clearRun, moveRun, normalizeLastChat, opStep, renamedChatId, runBanner, runFor, setRun, showsInSheet } from '../ui/lib/mobile/mobile-ops.mjs'
+import { MODEL_RE, OPS, buildOpRequest, menuItems } from '../ui/lib/partner/partner-ops.mjs'
+import { switchModelsFor } from '../ui/lib/launch/model-catalog.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const F = (node, agent, extra = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, status: 'online', engine: 'claude', device: `設備${node}`, ...extra })
@@ -108,7 +108,7 @@ test('#928 改名完成：進度搬到新位址，舊位址清掉；沒有進度
 })
 
 test('#928 接線：m.js 不再有全域的單一進度；頂端進度只取目前對話那位，送出、封存、知道了都帶夥伴位址', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.doesNotMatch(js, /\bopsRun\b/, '單一全域進度拿掉')
   assert.match(js, /const opsBanner = computed\(\(\) => opLineNote\(runFor\(opsRuns\.value, chatFriend\.value\?\.id\)\)\)/)   // #2177：進度顯示在對話最下面那條狀態列
   // #1800：非詳情的操作（含封存）改走電腦版共用的 createOpRunner，進度存在下指令那位（連同送出的內容，重試用）；行為測試在 op-progress-inline-1800.test.mjs
@@ -121,13 +121,13 @@ test('#928 接線：m.js 不再有全域的單一進度；頂端進度只取目�
   assert.match(js, /const releaseRun = \(\) => \{ const f = chatFriend\.value; if \(f\) opRunner\.release\(f\.id\) \}/)
   assert.match(js, /retryInfo = \(\) => \{ const f = opsFriend\.value; if \(f\) void execOp\(f, 'info', \{\}\) \}/, '詳情的重試照舊')
   // #2177：按住暫停倒數改掛在 chat-pane 最下面那條狀態列（@touchstart／@touchend 在 chatpane.mjs），手機頁接 op-hold／op-release
-  assert.match(read('ui', 'm.html'), /@op-hold="holdRun" @op-release="releaseRun"/)
-  assert.match(jsSource('ui/lib/chatpane.mjs'), /@pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease"/)
+  assert.match(read('ui', 'pages/m/m.html'), /@op-hold="holdRun" @op-release="releaseRun"/)
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /@pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease"/)
 })
 
 // ---------- 頁面接線 ----------
 test('接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17）、沒有最後一則時顯示提示；「⋯」只在有選單項目時出現；選單在分頁外層、觸控目標 ≥ 44px', () => {
-  const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = jsSource('ui/m.js')
+  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
   // 0.2.21（擁有者拍板）：左上「返回」加回來，切到夥伴分頁；對話是記錄最底層，所以走 goTab，不用 history.back()
   const back = html.match(/<button class="m-icon-btn m-back"[^>]*>/)?.[0] ?? ''
   assert.match(back, /aria-label="回夥伴"/)
@@ -141,7 +141,7 @@ test('接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17�
 })
 
 test('接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', () => {
-  const js = jsSource('ui/m.js'), html = read('ui', 'm.html')
+  const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
   assert.match(js, /const opsTransport = mobileOpsApi/)
   const fn = /async function submitOp\(op\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
   assert.ok(fn.indexOf('opFormError(') >= 0 && fn.indexOf('opFormError(') < fn.indexOf('execOp('), '先檢查再送出')
@@ -151,7 +151,7 @@ test('接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 r
 })
 
 test('接線：最後使用的那位存在手機本機設定、點夥伴就成為最後使用並進到那一則對話；舊的對話層與列表程式已移除', () => {
-  const js = jsSource('ui/m.js'), mob = read('ui', 'lib', 'mobile.mjs'), css = read('ui', 'mobile.css')
+  const js = jsSource('ui/pages/m/m.js'), mob = read('ui', 'lib', 'mobile/mobile.mjs'), css = read('ui', 'themes/base/mobile.css')
   assert.match(js, /lastChat: lastChat\.value/, '存進本機設定')
   assert.match(js, /lastChat\.value = normalizeLastChat\(saved\.lastChat\)/, '重開 App 讀回來')
   const open = /function openChat\(id\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]

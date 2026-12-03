@@ -1,8 +1,8 @@
 // #903：終端字寬表（emoji、全形、中文佔 2 格，組合字 0 格）與 frameToWrite 的游標位置矩陣
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cellWidth, installWideChars, stringWidth, wezTermWidthProvider } from '../ui/lib/term-width.mjs'
-import { frameToWrite, xtermOptions } from '../ui/lib/term-view.mjs'
+import { cellWidth, installWideChars, stringWidth, wezTermWidthProvider } from '../ui/lib/term/term-width.mjs'
+import { frameToWrite, xtermOptions } from '../ui/lib/term/term-view.mjs'
 
 test('字寬：ASCII 1 格；中文、全形字、全形逗號、emoji 2 格；組合字與零寬 0 格', () => {
   assert.equal(stringWidth('abc'), 3)
@@ -105,7 +105,7 @@ test('903 矩陣：最後一列寫滿整列時，沒有多的換行（不會多�
 })
 
 test('預設是文字樣式的符號（🖥 🌡 🗨）照 1 格，預設彩色的 emoji（✅ 🙂 🚀 🤖）2 格', async () => {
-  const { cellWidth } = await import('../ui/lib/term-width.mjs')
+  const { cellWidth } = await import('../ui/lib/term/term-width.mjs')
   for (const ch of ['\u{1F5A5}', '\u{1F321}', '\u{1F5E8}']) assert.equal(cellWidth(ch.codePointAt(0)), 1, ch)
   for (const ch of ['\u2705', '\u{1F642}', '\u{1F680}', '\u{1F916}']) assert.equal(cellWidth(ch.codePointAt(0)), 2, ch)
 })

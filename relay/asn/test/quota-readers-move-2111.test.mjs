@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { SettingsPanel, SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { SettingsPanel, SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
 import { AsnDeviceDetail } from '../ui/parts/device-detail.mjs'
-import { QUOTA_TEXT, createQuotaReaders, quotaGuideFor, quotaGuide, vendorSections } from '../ui/lib/quota-readers.mjs'
+import { QUOTA_TEXT, createQuotaReaders, quotaGuideFor, quotaGuide, vendorSections } from '../ui/lib/account/quota-readers.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const GUIDE = '還沒開啟額度上報。到『設備 → 這台』打開『讀 Grok 額度』，這裡就會顯示額度。'
@@ -51,7 +51,7 @@ test('#2111 ④ 開關呼叫的是既有命令：樣板送 quota-source，樞紐
   assert.match(tpl, /class="dv-qsw" type="checkbox" :checked="quota\.extra"[^>]*@change="act\('quota-source', \{ source: 'extra_claude', on: \$event\.target\.checked \}\)"/)
   assert.match(SettingsPanel.template, /:quota="st\.quotaReaders"[^>]*@act="act"/)
   for (const op of ['quota-source', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove']) assert.ok(SETTING_OPS.includes(op), op)
-  assert.match(read('ui/list.js'), /case 'quota-source': await quotaReaders\.setSource\(value\?\.source, value\?\.on\)/)
+  assert.match(read('ui/pages/list/list.js'), /case 'quota-source': await quotaReaders\.setSource\(value\?\.source, value\?\.on\)/)
   const calls = []
   const ui = createQuotaReaders({ invoke: async (c, a) => { calls.push([c, a]); return { grok: true } } })
   await ui.setSource('grok', true)
@@ -86,7 +86,7 @@ test('#2111 ④ MiniMax：沒有開關只有「加入帳號」；只能在 Windo
 })
 
 test('#2111 ④ 手機沒有讀額度的設定，所以手機的「設備 → 這台」不放這一區', () => {
-  for (const f of ['ui/m.js', 'ui/m.html']) assert.doesNotMatch(read(f), /quota_readers|quotaReaders|這台讀額度|quota-source/, f)
+  for (const f of ['ui/pages/m/m.js', 'ui/pages/m/m.html']) assert.doesNotMatch(read(f), /quota_readers|quotaReaders|這台讀額度|quota-source/, f)
   assert.match(fs.readFileSync(new URL('../../../docs/設定值清單.md', import.meta.url), 'utf8'), /手機沒有這些設定/)
 })
 

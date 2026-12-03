@@ -4,14 +4,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from './skin-css.mjs'
-import { nameplateView } from '../ui/lib/actionbar.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { nameplateView } from '../ui/lib/chat/actionbar.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../ui/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const html = read('m.html'), js = jsSource('ui/m.js'), css = read('mobile.css'), modern = skinCss('modern')
+const html = read('pages/m/m.html'), js = jsSource('ui/pages/m/m.js'), css = read('themes/base/mobile.css'), modern = skinCss('modern')
 const head = html.slice(html.indexOf('<header class="m-head m-chathead"'), html.indexOf('</header>', html.indexOf('<header class="m-head m-chathead"')))
 
 test('名牌的字和電腦頂部共用 nameplateView：名字、哪台電腦・狀態；離線標灰；群組寫「群組」', () => {
-  assert.match(js, /import \{ chatGroupItems, nameplateView \} from '\.\.?\/lib\/actionbar\.mjs'/)
+  assert.match(js, /import \{ chatGroupItems, nameplateView \} from '\.\.\/\.\.\/lib\/chat\/actionbar\.mjs'/)
   assert.match(js, /const chatPlate = computed\(\(\) => \(chatFriend\.value \? nameplateView\(chatFriend\.value\) : null\)\)/)
   const on = nameplateView({ id: 'Q/demo', nick: 'demo', device: '辦公室', status: 'online' })
   assert.equal(on.sub, '辦公室・在線'); assert.equal(on.offline, false)

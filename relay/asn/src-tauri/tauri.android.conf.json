@@ -3,7 +3,7 @@
   "identifier": "tw.yooliang.asn",
   "app": {
     "windows": [
-      { "label": "list", "url": "m.html", "title": "ASN" }
+      { "label": "list", "url": "pages/m/m.html", "title": "ASN" }
     ]
   },
   "bundle": {

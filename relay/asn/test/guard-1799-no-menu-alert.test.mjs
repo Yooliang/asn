@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import { readModule } from './helpers/rs-module.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { nextNotices, noticeText, viewHint } from '../ui/lib/partner-notice.mjs'
+import { nextNotices, noticeText, viewHint } from '../ui/lib/partner/partner-notice.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
@@ -47,6 +47,6 @@ test('#1799 這張不影響權限確認轉手機與夥伴自己的確認畫面',
     assert.ok(!/PARTNER_NOTICES|notice_for/.test(b), f)
   }
   // 手機端沒有輪詢這份提醒，權限轉手機走 perm_remote
-  assert.ok(!read('ui/m.js').includes('partnerNotices'))
+  assert.ok(!read('ui/pages/m/m.js').includes('partnerNotices'))
   assert.match(read('src-tauri/src/view/perm_remote.rs'), /partner_phone_offer/)
 })

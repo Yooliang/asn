@@ -1,0 +1,354 @@
+// list.js 的「聊天分頁選單與拖曳、語音、帳號與設備選單」（#2479 清債，只搬不改）：setup() 的中間一段，原本在 list.js 第 316～613 行（catSub～otherDeviceNodes）。
+// 組合函式：主檔的 setup() 依原順序呼叫；不 import list.js（互相 import 載入會卡住），需要的東西由外面傳進來或從前面的檔案 import。
+import { isMergedAway } from '../../lib/notice/notice.mjs'
+import { AD_PAGE_MS, adPageUrl } from '../../lib/roster/tabs.mjs'
+import { isPanelTab, panelTabItem } from '../../lib/settings/panels.mjs'
+import { catSummary, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
+import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../../lib/account/cloud-memory.mjs'
+import { singlePane, autoFoldSide, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import {
+  chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
+  closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
+} from '../../lib/roster/ctabs.mjs'
+import { termIdOf } from '../../lib/term/term-chat.mjs'
+import { plainMessage } from '../../lib/notice/plain-errors.mjs'
+import { authApi, cliLoginApi, invoke, linkApi, voiceApi, shellApi, transport } from '../../lib/core/tauri.mjs'
+import { cliInstalled } from '../../lib/partner/partner.mjs'
+import { submenuNext } from '../../lib/roster/menu-place.mjs'
+import { ACCT_INCOMING_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
+import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
+import { activeFriends } from '../../lib/partner/archive.mjs'
+import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
+import { watchAccountEvents } from '../../lib/account/account-events.mjs'
+import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
+import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
+import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
+import { buildDeviceTree } from '../../lib/device/device-tree.mjs'
+import {
+  GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, localVendorStates, useGuideHidden
+} from '../../lib/device/new-computer-guide.mjs'
+import { moveDevice, reorderDevice, visibleRows } from '../../lib/device/device-order.mjs'
+import { createUsageUi } from '../../lib/account/usage.mjs'
+import { normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
+import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
+import {
+  autoCheck, autostart, closeTo, devPrefs, frame, info, notifyPrefs, showNowPlaying, skin, trayOk
+} from './startup-prefs.mjs'
+import {
+  asnMap, conn, core, dims, friends, friendsAct, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  tabFriend, ui
+} from './core-roster.mjs'
+import {
+  cliStatus, cliTools, launchPending, launchPrefs, refreshCliTools, remoteLaunchers, remoteMachines,
+  stateLog
+} from './launch-state.mjs'
+import {
+  closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker,
+  openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
+} from './partner-dialog.mjs'
+import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
+import { applyChatTabClose, callBeats, callTick, mergedCalls, openPanel, voiceCfg } from './chat-open.mjs'
+import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
+
+// 拖放排序的狀態（左邊設備頁籤與上方聊天分頁共用）：drag＝正在拖的是誰；drop＝拖到哪一個上面、左半還是右半（右半＝插在它後面，才放得到最後一個）；clear＝放掉或取消時全部清空
+const dragState = () => {
+  const drag = ref(''), drop = reactive({ over: '', after: false })
+  return { drag, drop, clear: () => { drag.value = ''; drop.over = ''; drop.after = false } }
+}
+
+export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload }) {
+    const catSub = key => catSummary(key, {
+      devices: visibleRows(deviceTree.value),
+      hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: accounts.state.list.length, accountCurrent: accounts.state.current?.email ?? '',
+      skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim,
+      notify: notifyPrefs.value, voiceEnabled: ttsVoices.value.enabled, ttsAuto: voiceCfg.tts_auto, sttLang: voiceCfg.stt_lang,
+      closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
+      maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
+    })
+    const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
+    // 窄視窗（#1192）：兩個窗格放不下就一次只顯示一個。從名單開對話、群組、設定、終端時（每個 openChatTab 之後）直接設 pane.showList = false 切到右邊；
+    // 不監看 ui.tabs／ui.active：終端消失自動關分頁也會改到它們，使用者在名單看到一半會被切走。按「返回名單」回名單
+    const winW = ref(window.innerWidth)
+    window.addEventListener('resize', () => { winW.value = window.innerWidth })
+    const paneOnly = computed(() => singlePane({ mode: ui.mode, width: winW.value, hasTabs: ui.tabs.length > 0, showList: pane.showList }))
+    // 並排但右邊放不下展開的大頭貼欄時，自動收起（不改存檔的設定）
+    const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: winW.value }))
+    const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: winW.value, collapsed: ui.collapsed }))
+    // 自動收起鎖定時不改 ui.collapsed（鈕已反灰，這裡再擋一次，鍵盤或程式觸發也一樣）
+    const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
+    const backToList = () => { pane.showList = true }
+    // 大幅廣告的網頁（iframe）：--shot 不載入；載入失敗或 5 秒內沒載入完就退回樣板（load 事件才算成功）
+    const pageSrc = a => (info.shot || pageFail[a.key] ? '' : adPageUrl(a))
+    const pageLoaded = reactive({})
+    let pageTimer = null
+    watch([adI, ads, view], () => {
+      clearTimeout(pageTimer)
+      const a = ads.value[adI.value]
+      if (view.value !== 'home' || !a || !pageSrc(a)) return
+      pageLoaded[a.key] = false
+      pageTimer = setTimeout(() => { if (!pageLoaded[a.key]) pageFail[a.key] = true }, AD_PAGE_MS)
+    }, { immediate: true })
+    const pageDone = a => { pageLoaded[a.key] = true }
+    const pageBroken = a => { pageFail[a.key] = true }
+    // 分頁列：好友的對話分頁，加上「指引：…」「設定：…」兩種面板分頁（各最多一個）
+    const tabItems = computed(() => ui.tabs.map(id => (id === NOTICE_TAB ? { id, panel: 'notice', nick: '通知', status: '', unread: 0 } : isPanelTab(id) ? panelTabItem(id.slice(1), ui.panel[id.slice(1)]) : isTermTab(id) ? termTabItem(terms.rows.find(r => r.id === termIdOf(id))) : tabFriend(id))).filter(Boolean))
+    const mergedTabs = computed(() => tabItems.value.filter(t => !t.panel))   // 只有好友的對話才有對話窗
+    const chatTabMenu = ref('')
+    const chatTabMenuPin = computed(() => (chatTabMenu.value ? isPinned(chatTabMenu.value, ui.pinnedChat) : false))
+    const closeChatTabMenu = () => { chatTabMenu.value = '' }
+    const chatTabMenuPos = reactive({ x: 0, y: 0 })   // 選單出現在滑鼠位置（position:fixed），不受分頁列裁切
+    const openChatTabMenu = (id, e) => { chatTabMenuPos.x = e?.clientX ?? 0; chatTabMenuPos.y = e?.clientY ?? 0; chatTabMenu.value = id }
+    // 按選單以外任何地方（含拖曳區、別的元件攔掉 click 的地方、右鍵）、按 Esc、視窗失焦都收起選單。
+    // 用 pointerdown 捕獲階段：不靠 click 冒泡到 #app（有些區域會 stopPropagation 或是拖曳區不送 click）。
+    document.addEventListener('pointerdown', e => {
+      const el = e.target instanceof Element ? e.target : null
+      if (chatTabMenu.value && !el?.closest('.ctab-menu')) closeChatTabMenu()
+      if (buddyMenu.value && !el?.closest('.buddy-menu')) closeBuddyMenu()
+      if (roomMenu.value && !el?.closest('.room-menu')) closeRoomMenu()
+      if (launchPicker.value && !el?.closest('.launch-picker') && !el?.closest('.search-ic')) closeLaunchPicker()
+      if (deviceMenu.value && !el?.closest('.device-menu')) closeDeviceMenu()
+    }, true)
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu() })
+    // Esc：先收二級選單，再按一次才關主選單
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !buddyMenu.value) return
+      const r = submenuNext({ open: buddyModel.open }, 'escape')
+      if (r.consumed) buddyModel.open = false
+      else closeBuddyMenu()
+      e.preventDefault(); e.stopPropagation()
+    }, true)
+    window.addEventListener('blur', () => { if (chatTabMenu.value) closeChatTabMenu(); if (buddyMenu.value) closeBuddyMenu(); if (roomMenu.value) closeRoomMenu(); if (launchPicker.value) closeLaunchPicker(); if (deviceMenu.value) closeDeviceMenu() })
+    const tabPinLabel = computed(() => (chatTabMenuPin.value ? '取消固定分頁' : '固定分頁'))
+    const runTabMenu = fn => { const id = chatTabMenu.value; closeChatTabMenu(); if (id) fn(id) }
+    const menuCloseTab = () => runTabMenu(id => applyChatTabClose(closeChatTab(ui, id)))
+    const menuCloseOther = () => runTabMenu(id => applyChatTabClose(closeOtherChatTabs(ui, id, ui.pinnedChat)))
+    const menuCloseRight = () => runTabMenu(id => applyChatTabClose(closeRightChatTabs(ui, id, ui.pinnedChat)))
+    const menuCloseAll = () => { closeChatTabMenu(); applyChatTabClose(closeAllChatTabs(ui, ui.pinnedChat)) }
+    const tabFriendOf = id => withCallState(tabFriend(id), mergedCalls[id] || callBeats.isCalling(id))   // 通話中的分頁算忙碌，關閉閒置不關
+    const hasIdleTabs = computed(() => callTick.value >= 0 && idleTabIds(ui.tabs, ui.pinnedChat, tabFriendOf).length > 0)
+    const menuCloseIdle = () => { closeChatTabMenu(); applyChatTabClose(closeIdleChatTabs(ui, ui.pinnedChat, tabFriendOf)) }
+    // 「通知」內容分頁不能固定（還原時本來就會丟掉，釘了看起來像壞了）
+    const menuTogglePin = () => runTabMenu(id => { if (id === NOTICE_TAB) return; const r = toggleChatPin(ui, id, ui.pinnedChat); ui.pinnedChat = r.pinned; ui.tabs = r.tabs })
+    const chatTabMenuPanel = computed(() => isPanelTab(chatTabMenu.value) || chatTabMenu.value === NOTICE_TAB)   // 指引、設定、通知的分頁不能固定，選單不給「固定分頁」
+    const isChatTabPinned = id => isPinned(id, ui.pinnedChat)
+    // 左邊設備頁籤的手動排序：滑鼠拖放，或聚焦頁籤後按 Alt+上／下（設定的「設備與帳號」也有上移／下移鈕）。本機固定第一、不能拖
+    const { drag: deviceDrag, drop: deviceDrop, clear: clearDeviceDrag } = dragState()
+    const applyDeviceMove = (key, dir) => { devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), key, dir, { selfNode: info.node, visible: dev.value.all.map(d => d.key) }) }
+    const onDeviceDragStart = (key, e) => { if (key === info.node) { e.preventDefault(); return } deviceDrag.value = key; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', key) }
+    const onDeviceDragOver = (key, e) => {
+      if (!deviceDrag.value || deviceDrag.value === key) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      const r = e.currentTarget.getBoundingClientRect()
+      deviceDrop.over = key
+      deviceDrop.after = e.clientY > r.top + r.height / 2
+    }
+    const onDeviceDrop = (key, e) => {
+      e.preventDefault()
+      const drag = deviceDrag.value
+      if (drag) devPrefs.deviceOrder = reorderDevice(deviceTree.value.map(d => d.key), drag, key, deviceDrop.over === key && deviceDrop.after, { selfNode: info.node })
+      clearDeviceDrag()
+    }
+    const onDeviceTabKey = (key, e) => {
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || key === info.node || dims.tabDim !== 'device') return
+      e.preventDefault()
+      applyDeviceMove(key, e.key === 'ArrowUp' ? -1 : 1)
+      setTimeout(() => document.querySelector(`[data-dev="${CSS.escape(key)}"]`)?.focus(), 0)
+    }
+    const { drag: tabDragId, drop: tabDrop, clear: clearTabDrag } = dragState()
+    const onTabDragStart = (id, e) => {
+      tabDragId.value = id
+      tabDrop.over = ''
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData('text/plain', id)
+    }
+    const onTabDragEnd = () => clearTabDrag()
+    const onTabDragOver = (beforeId, e) => {
+      const dragId = tabDragId.value
+      if (!dragId || dragId === beforeId) return
+      if (!chatTabSameZone(dragId, beforeId, ui.pinnedChat)) {
+        e.dataTransfer.dropEffect = 'none'
+        return
+      }
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      const r = e.currentTarget.getBoundingClientRect()
+      tabDrop.over = beforeId
+      tabDrop.after = e.clientX > r.left + r.width / 2
+    }
+    const onTabDrop = (beforeId, e) => {
+      e.preventDefault()
+      const dragId = tabDragId.value || e.dataTransfer.getData('text/plain')
+      if (!dragId || dragId === beforeId || !chatTabSameZone(dragId, beforeId, ui.pinnedChat)) {
+        clearTabDrag()
+        return
+      }
+      const r = moveChatTab(ui.tabs, ui.pinnedChat, dragId, dropInsertBefore(ui.tabs, ui.pinnedChat, beforeId, tabDrop.over === beforeId && tabDrop.after))
+      ui.pinnedChat = r.pinned
+      ui.tabs = r.tabs
+      clearTabDrag()
+    }
+    const tabDragClass = id => ({
+      'tab-dragging': tabDragId.value === id,
+      'tab-drop-before': tabDrop.over === id && !tabDrop.after,
+      'tab-drop-after': tabDrop.over === id && tabDrop.after,
+    })
+    // 設定頁「語音」：改了就寫回 Rust 端（驗證在那裡；失敗就還原成存檔的值並提示）
+    const ttsVoices = ref({ enabled: true, voices: [], default: '' }), sttSt = ref(null), voiceMsg = ref('')
+    const sttText = computed(() => sttStatusText(sttSt.value))
+    const refreshVoice = async () => {
+      try { ttsVoices.value = await voiceApi.ttsVoices() } catch (e) { voiceMsg.value = plainMessage(e) }
+      try { sttSt.value = await voiceApi.sttStatus() } catch { /* 取不到就不顯示 */ }
+    }
+    void refreshVoice()
+    const saveVoice = async patch => {
+      const next = normalizeCfg({ ...voiceCfg, ...patch })
+      try { await voiceApi.cfgSet(next); Object.assign(voiceCfg, next); voiceMsg.value = ''; void refreshVoice() }
+      catch (e) { voiceMsg.value = plainMessage(e) }
+    }
+    // 設定頁「帳號」（檔案操作全在 Rust 端）：Claude 帳號庫、Codex 目前登入、遠端設備的 Claude 帳號切換
+    const accounts = createAccountsUi({
+      invoke, transport, reactive,
+      devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
+      nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
+    })
+    watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })   // Claude 外掛狀態（啟動後的安裝檢查、設定頁讀取、claude-mod-status 事件）都走這一個出口
+    const acctReady = ref(false)   // 帳號讀過一輪了（新手引導卡判斷已登入／沒登入要等它）
+    void accounts.refresh().finally(() => { acctReady.value = true })
+    // 設定頁「用量」：打開那一頁才讀本機記錄（Rust 端有快取，不會每次重掃）
+    const usage = createUsageUi({ invoke, reactive })
+    void accounts.loadTrust()
+    // 設備細部頁「安裝並登入 Claude Code」：確認窗、進度（agent-setup 事件，手機要求的那一輪也會來）、取消、結果
+    const agentInstall = createAgentInstall({ invoke, reactive, signedIn: async () => (await authApi.status().catch(() => null))?.signed_in === true })
+    void agentInstall.load()
+    // 設備細部頁「重新登入 Claude」（#1645）：別台走和手機同一套請求，本機開官方登入終端；本機登入好了才停（每幾秒讀一次帳號）
+    const reloginFlow = createReloginFlow({
+      invoke, reactive,
+      checkLoggedIn: async () => { await accounts.refresh(); const cur = accounts.state.list.find(a => a.current === true); return !!cur && accounts.state.loginFailed !== true },
+      // 登入成功後重讀列表與那台的帳號回報，帳號頁的「登入已失效」提示與標籤才會一起消失（#1960）
+      onDone: (ok, node) => { if (!ok) return; void accounts.refreshRoster(); if (node && node !== info.node) void accounts.loadReports([node]) },
+    })
+    onBeforeUnmount(() => reloginFlow.stop())
+    agentInstall.attach(core.hub)   // 只訂一次（再呼叫會先退訂舊的）；hub 把事件內容（payload）直接交給函式
+    onBeforeUnmount(() => agentInstall.detach())
+    // ---------- 新手引導卡（#1605）：這台電腦一個視窗也沒有時，取代「還沒有視窗」的空白字 ----------
+    // 狀態全沿用既有偵測（ai_cli_detect 的 cliTools＋本機帳號），規則在 lib/device/new-computer-guide.mjs
+    const { guideHidden, setGuideHidden } = useGuideHidden(ref)
+    const guideMsg = ref('')
+    // 這台電腦的視窗數：跟名單同一套過濾（封存、通知、併進通知的舊列都不算），再加上正在開的
+    const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
+    const guideCtx = q => ({ conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
+    const guideStates = computed(() => localVendorStates({
+      detected: Object.keys(cliTools.value).length > 0, accountsReady: acctReady.value,
+      installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
+      accounts: { claude: accounts.state.list, grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
+    }))
+    const guideRowList = computed(() => guideRows({ states: guideStates.value, installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])) }))
+    // 夥伴頁：這一頁沒有視窗、而且看的是這台電腦那一頁（或不分設備頁）才出現
+    const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
+    const guideOnPartners = computed(() => !shown.value.length && guideHereTab.value && guideVisible(guideCtx(query.value)))
+    const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
+    const guideReshowPartners = computed(() => !shown.value.length && guideHereTab.value && guideReshowVisible(guideCtx(query.value)))
+    const guideReshowChats = computed(() => !chatRowsPinned.value.length && guideReshowVisible(guideCtx(chatQuery.value)))
+    // 「重新檢查」：重新偵測這台裝了哪些 AI（不用重開 ASN）；偵測期間鈕反灰、寫「正在檢查…」
+    const guideRechecking = ref(false)
+    const guideRecheck = async () => { guideRechecking.value = true; try { await refreshCliTools() } finally { guideRechecking.value = false } }
+    // 「開一個視窗」：直接開「開新夥伴」對話框，選好這台電腦與那一家（本機偵測還沒好、不能開時停在第 1 頁）
+    function openGuideWindow(vendor) {
+      openPartnerDlg(info.node)
+      if (partnerDlg.node !== info.node) return
+      const m = dlgModels.value.find(x => x.id === vendor && x.installed)
+      if (m) pickPartnerModel(m)
+      partnerDlg.step = 2
+    }
+    async function guideAct(row) {
+      guideMsg.value = ''
+      const v = GUIDE_VENDORS.find(x => x.key === row?.key)
+      if (!v) return
+      if (row.action === 'open') { openGuideWindow(v.key); return }
+      if (row.action === 'login') {
+        // 登入：跟設定裡同一條路（ai_cli_login 開登入）
+        if (v.key === 'claude') { await agentInstall.openTerminal(); guideMsg.value = agentInstall.state.msg; return }
+        try { await cliLoginApi.login(v.tool) } catch (e) { guideMsg.value = String(e?.message ?? e) }
+        return
+      }
+      if (row.action === 'install') { await agentInstall.ask(); await openPanel('setting', 'devices') }   // 安裝並登入：跟設備頁同一個確認窗與進度
+    }
+    // 官網：用系統瀏覽器開（open_link 只放行 http／https）；只開引導卡列出的那四個網址
+    function guideSite(site) {
+      if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
+      linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
+    }
+    // 本機帳號庫清單定期回報給收發室在 Rust 背景工作（report_loop），停在登入畫面也照跑；別台送來的切換指令定期取走（預設要本機按確認才切）。--shot 不輪詢指令。
+    // 每 5 分鐘回報時順便重讀這台的額度紀錄，設備卡的額度條才不會停在開機那時的數字
+    // 帳號列表（#374）也跟著這個節奏，但只在「設備與帳號」開著時讀（打開那一刻另讀一次，見下面監看設定頁那段）
+    const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting))
+    setInterval(() => { void accounts.refreshQuota(); if (devicesOpen()) void accounts.refreshRoster() }, 5 * 60_000)
+    // 帳號類事件走事件中心（#2038 PR-3）；兩處 Rust 送同名 claude-mod-status，前端一個訂閱
+    const offAccountEvents = watchAccountEvents(core.hub, accounts)
+    onBeforeUnmount(offAccountEvents)
+    if (!info.shot) {
+      setInterval(() => void accounts.pollIncoming(), ACCT_INCOMING_POLL_MS)
+      core.hub.on('relay-bell', () => void accounts.pollIncoming())
+    }
+    // 有人要求切換這台的帳號：把視窗叫到前面，讓使用者看得到確認框
+    watch(() => accounts.state.incoming.length, n => { if (n) void shellApi.showMain().catch(() => {}) })
+    // 免確認切好之後也叫到前面，讓使用者看得到「已切換／還原」
+    watch(() => accounts.state.done.length, n => { if (n) void shellApi.showMain().catch(() => {}) })
+    // 名單設備標題右鍵：切換那台設備的 Claude 帳號
+    const deviceMenu = ref('')
+    const deviceMenuPos = reactive({ x: 0, y: 0 })
+    const deviceAcct = reactive({ node: '', label: '', selected: '' })   // 右鍵「切換這台的 Claude 帳號」的專屬對話框
+    const openDeviceMenu = (g, e) => {
+      if (g.kind !== 'device' || g.node === info.node || !asnMap.value[g.node]) return
+      closeBuddyMenu(); closeLaunchPicker()
+      deviceMenuPos.x = e?.clientX ?? 0; deviceMenuPos.y = e?.clientY ?? 0
+      deviceMenu.value = g.node
+    }
+    const closeDeviceMenu = () => { deviceMenu.value = '' }
+    // 打開「切換這台的 Claude 帳號」專屬對話框（名單右鍵與設定的「設備」分類共用）
+    const openDeviceAcct = async (node, email = '', vendor = 'claude') => {
+      if (!node) return
+      deviceAcct.node = node; deviceAcct.label = deviceTree.value.find(d => d.key === node)?.label ?? accounts.remoteNodes().find(d => d.key === node)?.label ?? ''; deviceAcct.selected = email   // 設備頁籤上點某個帳號的「切換」＝預先選好那個帳號，仍要在對話框按送出
+      void shellApi.showMain().catch(() => {})
+      if (!accounts.state.roster) void accounts.refreshRoster()   // 從名單右鍵直接開、還沒讀過帳號列表：讀一次讓各帳號帶額度
+      await accounts.remoteSelect(node, vendor)
+    }
+    const deviceMenuSwitch = async () => {
+      const node = deviceMenu.value
+      closeDeviceMenu()
+      await openDeviceAcct(node)
+    }
+    // 設定「設備」分類：設備 → 廠商 → 帳號。其他設備的帳號回報在有新設備出現時讀一次，也可按「重新整理」
+    const cloudMem = ref(loadCloudNodes())   // 本機記住「上次判成雲端」的節點，離線時標示才不會消失
+    const deviceTree = computed(() => buildDeviceTree({
+      cloudNodes: cloudMem.value,
+      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, launchers: {
+        ...remoteLaunchers.value,
+        [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
+      }, machines: remoteMachines.value,
+      reports: accounts.state.reports, roster: accounts.state.roster, claudeState: accounts.state.quotaState,
+      self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
+    }))
+    watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
+    // 開新夥伴第 2 頁廠牌卡的「尚未登入」（#2354）：本機看偵測得到的登入（Claude、Codex）加帳號庫（Grok）；別台看它的帳號回報，回報沒收到、過期的不標。Gemini 偵測不到登入，永遠不標
+    watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node], () => {
+      const node = partnerDlg.node
+      const states = vendorStatesOf(deviceTree.value.find(d => d.key === node))
+      dlgLoginOut.value = !node ? {} : node === info.node
+        ? { ...(acctReady.value ? loggedOutFromStates(states, ['grok']) : {}), ...loggedOutFromCli(cliStatus.value) }
+        : loggedOutFromStates(states)
+    }, { immediate: true })
+    // 選著的廠牌變成不能選（剛查到沒登入）：改選第一個能選的，不停在反灰的卡片上
+    watch(dlgVendors, rows => {
+      if (!partnerDlg.open || !partnerDlg.node) return
+      const cur = rows.find(m => m.id === partnerDlg.vendor)
+      if (cur?.disabled) { const f = rows.find(m => !m.disabled); if (f) pickPartnerModel(f) }
+    })
+    const otherDeviceNodes = () => launchDeviceRowsList.value.map(d => d.key).filter(k => k && k !== info.node).slice(0, 20)
+    watch(() => otherDeviceNodes().join(','), () => {
+      const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
+      if (missing.length) void accounts.loadReports(missing)
+    }, { immediate: true })
+  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes }
+}

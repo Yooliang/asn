@@ -2,9 +2,9 @@
 // 真資料：冒煙腳本 taskmgrSnapshot 的形狀；另外自造三種沒有「重啟」鈕的情況（沒給 restart 欄位、沒有終端服務、遠端／Linux 沒有 ASN 本體列）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { treeView } from '../ui/lib/task-tree.mjs'
-import { mergeRows, viewRow } from '../ui/lib/task-manager.mjs'
-import { TaskTree, TaskNode } from '../ui/lib/task-tree-view.mjs'
+import { treeView } from '../ui/lib/tasks/task-tree.mjs'
+import { mergeRows, viewRow } from '../ui/lib/tasks/task-manager.mjs'
+import { TaskTree, TaskNode } from '../ui/lib/tasks/task-tree-view.mjs'
 import { taskmgrSnapshot } from '../scripts/smoke-lib.mjs'
 import { mountComponent } from './helpers/render.mjs'
 

@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "list",
-        "url": "list.html",
+        "url": "pages/list/list.html",
         "title": "Agent Sync Network Messenger",
         "width": 360,
         "height": 660,

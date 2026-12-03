@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mineFromStatus, remoteUpdateView } from '../ui/lib/remote-update.mjs'
+import { mineFromStatus, remoteUpdateView } from '../ui/lib/update/remote-update.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -45,10 +45,10 @@ test('remoteUpdateView：進度文字（已送出→更新中→失敗可重試�
 })
 
 test('接線：「更新」鈕在「有新版」旁、點擊不展開分組、只呼叫 Rust 命令（不碰金鑰與憑證）', () => {
-  const html = read('ui/list.html')
+  const html = read('ui/pages/list/list.html')
   const i = html.indexOf('class="asn-new"')
   assert.ok(i > 0 && html.indexOf('asn-upd', i) > i)
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /updateApi\.remoteRequest\(node\)/)
   assert.match(js, /updateApi\.remoteStatus\(\)/)
   assert.match(js, /if \(!info\.shot\) \{\s*void refreshRemoteUpd\(\)/, '--shot 模式不輪詢')

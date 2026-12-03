@@ -6,10 +6,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, RATE } from './audio-helpers.mjs'
-import { CALL_END_MARKER, CALL_END_NOTE, splitCallEnd } from '../ui/lib/call-end.mjs'
-import { CALL_MARKER, createCallSession } from '../ui/lib/call-session.mjs'
-import { createMobileCall } from '../ui/lib/mobile-call.mjs'
-import { isVoiceMsg } from '../ui/lib/voice-mark.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { CALL_END_MARKER, CALL_END_NOTE, splitCallEnd } from '../ui/lib/call/call-end.mjs'
+import { CALL_MARKER, createCallSession } from '../ui/lib/call/call-session.mjs'
+import { createMobileCall } from '../ui/lib/mobile/mobile-call.mjs'
+import { isVoiceMsg } from '../ui/lib/voice/voice-mark.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (...p) => fs.readFileSync(path.join(here, '..', ...p), 'utf8')
@@ -36,7 +36,7 @@ test('通話提示行告訴 AI 怎麼掛斷，且不是會被收發室跳脫的�
 })
 
 test('顯示：對話區把對方回信的記號拿掉，改顯示小提示（只處理對方的信）', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /const shownBody = m => \{\s*const b = m\?\.k === 'them' \? splitCallEnd\(m\.text\)/)   // 之後再拆引用行（reply-quote.mjs）
   assert.match(pane, /bodyHtml\(shownBody\(m\)\.text\)/)   // bodyHtml 內部走 renderMarkdown
   assert.match(pane, /v-if="shownBody\(m\)\.ends">\{\{ CALL_END_NOTE \}\}/)

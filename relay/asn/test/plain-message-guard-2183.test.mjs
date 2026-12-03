@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { KNOWN_PEER_FAILED_TEXT, plainMessage } from '../ui/lib/plain-errors.mjs'
+import { KNOWN_PEER_FAILED_TEXT, plainMessage } from '../ui/lib/notice/plain-errors.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 

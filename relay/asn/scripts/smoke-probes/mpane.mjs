@@ -1,5 +1,5 @@
 // 冒煙探測「整合模式窄視窗檢查」（probe.mpane）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { CHAT_PANE_MIN_W, SIDE_OPEN_W } from '../../ui/lib/merge.mjs'
+import { CHAT_PANE_MIN_W, SIDE_OPEN_W } from '../../ui/lib/roster/merge.mjs'
 import { NO_SCROLL_GUARD_JS, NO_SCROLL_JS, OK_END_JS, Q_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 const NO_LIST_CHAT_GUARD_JS = `if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };`

@@ -1,8 +1,8 @@
 // 系統通知的舊寄件名規則只對同一個帳號的節點有效；「通知」對話的每則通知標出是哪台設備寄的。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { NOTICE_ID, NOTICE_SENDER, isSystemNotice } from '../ui/lib/notice.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { NOTICE_ID, NOTICE_SENDER, isSystemNotice } from '../ui/lib/notice/notice.mjs'
 import { memStore } from './helpers.mjs'
 
 const NAME = 'T-ASN'

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { readModule, srcModule } from './helpers/rs-module.mjs'
 import { fileURLToPath } from 'node:url'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { hasCwd, suggestCwds } from '../ui/lib/launch-prefs.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { hasCwd, suggestCwds } from '../ui/lib/launch/launch-prefs.mjs'
 import { mountComponent } from './helpers/render.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -75,7 +75,7 @@ test('建議資料夾：只列最近用過、還不在清單裡的（Windows 斜
 })
 
 test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並在畫面顯示、移除失敗後重讀清單', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /case 'launch-cwd-add': await addLaunchCwd\(\); break/)
   assert.match(js, /case 'launch-cwd-remove': await removeLaunchCwd\(String\(value \?\? ''\)\); break/)
   assert.match(js, /case 'launch-cwd-suggest': await addSuggestedCwd\(String\(value \?\? ''\)\); break/)
@@ -83,7 +83,7 @@ test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並�
   assert.match(js, /launchCwdMsg\.value = `移除沒有成功：/)
   assert.match(js, /launchCwdMsg\.value = `加入資料夾沒有成功：/)
   assert.match(js, /console\.info\('\[ASN\] 移除工作資料夾'/)
-  assert.match(rd('ui/lib/tauri.mjs'), /launchCwdRemove: cwd => invoke\('launch_cwd_remove', \{ cwd \}\)/)
+  assert.match(rd('ui/lib/core/tauri.mjs'), /launchCwdRemove: cwd => invoke\('launch_cwd_remove', \{ cwd \}\)/)
   assert.match(srcModule('lib.rs'), /launch_cwd_candidates, launch_cwd_browse, launch_cwd_remove,/)
 })
 

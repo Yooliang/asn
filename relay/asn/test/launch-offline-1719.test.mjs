@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { OFFLINE_REASON, launchDisableReason } from '../ui/lib/partner-launch-ui.mjs'
-import { isDeviceOnline } from '../ui/lib/device-order.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { OFFLINE_REASON, launchDisableReason } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { isDeviceOnline } from '../ui/lib/device/device-order.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude', label: 'Claude' }], cwd_allow: ['D:\a'] }
 const F = (node, status) => ({ id: `${node}/x`, node, agent: 'x', nick: 'x', status, device: `設備${node}` })
@@ -47,6 +47,6 @@ test('isDeviceOnline 與原本 device-tree 的寫法對多組資料結論完全�
 })
 
 test('畫面接線：電腦版把名單與 ASN 在線資料傳進 launchDisableReason', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const launchCtx = computed\(\(\) => \(\{[^\n]*friends: friends\.value, asn: asnMap\.value/)
 })

@@ -3,15 +3,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { noticeFriend } from '../ui/lib/notice.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
-import { launchDeviceRows } from '../ui/lib/partner-launch-ui.mjs'
-import { launchDevices } from '../ui/lib/mobile-launch.mjs'
-import { DEVICE_LIVE_STATUSES, buildFriends, isDeviceLiveStatus } from '../ui/lib/roster.mjs'
-import { REASON, launchEligibility } from '../ui/lib/mobile-launch.mjs'
-import { deviceTabs } from '../ui/lib/tabs.mjs'
-import { applyDeviceOrder, isDeviceHidden, deviceFieldsFromSaved, deviceFieldsToSave, deviceFriends, isDeviceOnline, normalizeKeys, pruneRemoved } from '../ui/lib/device-order.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { noticeFriend } from '../ui/lib/notice/notice.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { acctDeviceTree } from '../ui/lib/mobile/mobile-acct.mjs'
+import { launchDeviceRows } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { launchDevices } from '../ui/lib/mobile/mobile-launch.mjs'
+import { DEVICE_LIVE_STATUSES, buildFriends, isDeviceLiveStatus } from '../ui/lib/roster/roster.mjs'
+import { REASON, launchEligibility } from '../ui/lib/mobile/mobile-launch.mjs'
+import { deviceTabs } from '../ui/lib/roster/tabs.mjs'
+import { applyDeviceOrder, isDeviceHidden, deviceFieldsFromSaved, deviceFieldsToSave, deviceFriends, isDeviceOnline, normalizeKeys, pruneRemoved } from '../ui/lib/device/device-order.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const F = (node, device, status = 'online', extra = {}) => ({ id: `${node}/a`, node, device, agent: 'a', nick: 'a', engine: 'claude', status, ...extra })
 const real = [F('H', '家用機'), F('W', '工作機', 'offline')]
@@ -69,23 +69,26 @@ test('#1830 設備順序：notice 讀與存都忽略，其他照舊', () => {
 
 test('#1830 守門：手機與電腦的設備列都經過同一個過濾函式 deviceFriends，沒有各寫一份', () => {
   const src = f => readFileSync(new URL(`../ui/lib/${f}`, import.meta.url), 'utf8')
-  for (const f of ['device-tree.mjs', 'partner-launch-ui.mjs', 'mobile-launch.mjs', 'tabs.mjs']) assert.match(src(f), /deviceFriends\(/, f)
-  assert.match(src('mobile-acct.mjs'), /buildDeviceTree\(/, '手機設備樹走 buildDeviceTree')
-  assert.match(jsSource('ui/list.js'), /buildDeviceTree\(/, '電腦設備樹走 buildDeviceTree')
+  for (const f of ['device/device-tree.mjs', 'partner/partner-launch-ui.mjs', 'mobile/mobile-launch.mjs', 'roster/tabs.mjs']) assert.match(src(f), /deviceFriends\(/, f)
+  assert.match(src('mobile/mobile-acct.mjs'), /buildDeviceTree\(/, '手機設備樹走 buildDeviceTree')
+  assert.match(jsSource('ui/pages/list/list.js'), /buildDeviceTree\(/, '電腦設備樹走 buildDeviceTree')
   // 設備在線／隱藏／自動解除只看 isLiveStatus，不再各自寫 status !== 'offline'
-  assert.doesNotMatch(src('device-order.mjs'), /status !== 'offline'/)
-  assert.doesNotMatch(src('partner-launch-ui.mjs'), /status !== 'offline'/)
-  assert.doesNotMatch(src('mobile-launch.mjs'), /f.node === node && f.status !== 'offline'/, '手機開新夥伴的在線判斷走 isDeviceOnline')
-  assert.doesNotMatch(src('tabs.mjs'), /isNotice === true|mergedInto/, 'deviceTabs 不自己寫通知過濾，走 deviceFriends')
+  assert.doesNotMatch(src('device/device-order.mjs'), /status !== 'offline'/)
+  assert.doesNotMatch(src('partner/partner-launch-ui.mjs'), /status !== 'offline'/)
+  assert.doesNotMatch(src('mobile/mobile-launch.mjs'), /f.node === node && f.status !== 'offline'/, '手機開新夥伴的在線判斷走 isDeviceOnline')
+  assert.doesNotMatch(src('roster/tabs.mjs'), /isNotice === true|mergedInto/, 'deviceTabs 不自己寫通知過濾，走 deviceFriends')
 })
 
 test('#1830 守門：isDeviceLiveStatus（stopped 也算在線）只有設備層級的檔案可以引用，不能拿來判斷夥伴能不能收信', () => {
-  const dirs = ['../ui/', '../ui/lib/', '../scripts/']
+  // 搬進 pages/<頁>/、lib/<組>/ 後（#2479 畫面批）：搬前掃 ui/ 根的 .js、ui/lib/ 這一層、scripts/；現在對應 pages/<頁>/ 裡跟頁同名的 .js（同資料夾的子模組不掃，和搬前一樣）、themes/、lib/<組>/、scripts/
+  const ui = new URL('../ui/', import.meta.url)
+  const dirs = ['../ui/themes/', ...readdirSync(new URL('pages/', ui)).map(p => `../ui/pages/${p}/`), ...readdirSync(new URL('lib/', ui)).map(g => `../ui/lib/${g}/`), '../scripts/']
   const allowed = new Set(['roster.mjs', 'device-order.mjs', 'partner-launch-ui.mjs', 'tabs.mjs', 'mobile-launch.mjs'])   // 都是設備層級的用途（設備在線、頁籤排序、開新夥伴的設備清單）
   const users = []
   for (const d of dirs) {
     for (const f of readdirSync(new URL(d, import.meta.url))) {
       if (!/\.(mjs|js)$/.test(f)) continue
+      if (d.includes('/pages/') && f !== `${d.split('/').slice(-2)[0]}.js`) continue
       if (/isDeviceLiveStatus|DEVICE_LIVE_STATUSES/.test(readFileSync(new URL(d + f, import.meta.url), 'utf8'))) users.push(f)
     }
   }

@@ -2,10 +2,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AWAITING_DETAIL, AWAITING_STATUS } from '../ui/lib/awaiting.mjs'
-import { buildFriends } from '../ui/lib/roster.mjs'
-import { isDisplayOnly, remoteComposeOn, remoteInputAllowed } from '../ui/lib/display-only.mjs'
-import { remoteEntry } from '../ui/lib/term-remote.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { AWAITING_DETAIL, AWAITING_STATUS } from '../ui/lib/partner/awaiting.mjs'
+import { buildFriends } from '../ui/lib/roster/roster.mjs'
+import { isDisplayOnly, remoteComposeOn, remoteInputAllowed } from '../ui/lib/partner/display-only.mjs'
+import { remoteEntry } from '../ui/lib/term/term-remote.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const awaitingFriend = { node: 'hom7a1', status: AWAITING_STATUS, awaiting: true, awaitName: '小乙', receivable: false, entryKind: 'process' }
@@ -49,7 +49,7 @@ test('不是等確認的僅顯示條目進不了終端打字模式；等確認�
 })
 
 test('守門：chatpane 的遠端打字用 remoteInputAllowed、寄信路徑不經它，也沒有自動按鍵', () => {
-  const src = jsSource('ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(src, /const remoteCompose = computed\(\(\) => remoteComposeOn\(\{ canInput: canRemoteInput\.value, isRoom: isRoom\.value, friend: props\.friend, restartable: viewRestartable\.value \}\)\)/)
   assert.match(src, /const composeLocked = computed\(\(\) => displayOnly\.value && !termCompose\.value\)/)
   // 寄信：send() 先走終端、其餘仍被 displayOnly 擋

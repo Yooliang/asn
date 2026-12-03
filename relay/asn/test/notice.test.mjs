@@ -1,10 +1,10 @@
 // 系統通知的共用判斷（notice.mjs）與 core.mjs 的「通知」對話：新舊寄件人、截止時間、舊對話併入。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { NOTICE_ID, NOTICE_SENDER, foldName, isSystemNotice, withNoticeGroup, LEGACY_NOTICE_UNTIL } from '../ui/lib/notice.mjs'
-import { withoutAsn } from '../ui/lib/roster.mjs'
-import { deviceTabs } from '../ui/lib/tabs.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { NOTICE_ID, NOTICE_SENDER, foldName, isSystemNotice, withNoticeGroup, LEGACY_NOTICE_UNTIL } from '../ui/lib/notice/notice.mjs'
+import { withoutAsn } from '../ui/lib/roster/roster.mjs'
+import { deviceTabs } from '../ui/lib/roster/tabs.mjs'
 import { memStore } from './helpers.mjs'
 
 test('截止時間預設沒設：舊寄件名規則對所有信有效', () => {

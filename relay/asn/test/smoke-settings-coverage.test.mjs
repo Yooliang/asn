@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
-import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../ui/lib/mobile-settings.mjs'
-import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
+import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../ui/lib/mobile/mobile-settings.mjs'
+import { SETTING_CATS } from '../ui/lib/settings/settings-cats.mjs'
 import { SCENARIOS, SET_SCENARIOS, SET_STATE_GAPS, SET_STATE_MATRIX, injectSource, probeKind, probeSource, tableFor } from '../scripts/smoke-lib.mjs'
 
 const SKINS = ['aero', 'modern', 'line']
@@ -34,9 +34,9 @@ test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、�
   assert.equal(phone360.length, 4)
   const missing = [...deskNames, ...phoneNames, ...phone360].filter(n => !byName.has(n))
   assert.deepEqual(missing, [], `少了這些設定頁情境：${missing.join('、')}`)
-  for (const n of deskNames) { const s = byName.get(n); assert.equal(s.page, 'list.html', n); assert.equal(s.width, 900, n); assert.equal(s.state.skin ?? 'aero', n.split('-').pop(), n) }
-  for (const n of phoneNames) { const s = byName.get(n); assert.equal(s.page, 'm.html', n); assert.equal(s.width, 412, n); assert.equal(s.state.skin ?? 'aero', n.split('-').pop(), n) }
-  for (const n of phone360) { const s = byName.get(n); assert.equal(s.page, 'm.html', n); assert.equal(s.width, 360, n); assert.equal(s.state.skin ?? 'aero', 'aero', n) }
+  for (const n of deskNames) { const s = byName.get(n); assert.equal(s.page, 'pages/list/list.html', n); assert.equal(s.width, 900, n); assert.equal(s.state.skin ?? 'aero', n.split('-').pop(), n) }
+  for (const n of phoneNames) { const s = byName.get(n); assert.equal(s.page, 'pages/m/m.html', n); assert.equal(s.width, 412, n); assert.equal(s.state.skin ?? 'aero', n.split('-').pop(), n) }
+  for (const n of phone360) { const s = byName.get(n); assert.equal(s.page, 'pages/m/m.html', n); assert.equal(s.width, 360, n); assert.equal(s.state.skin ?? 'aero', 'aero', n) }
 })
 
 test('多狀態：設備、帳號、雲端代理三類的每個狀態，不是有情境就是有寫明做不出來的原因（沒有第三種）', () => {

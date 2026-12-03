@@ -2,13 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { MODEL_CATALOG } from '../ui/lib/model-catalog.mjs'
-import { AUTO_RUN, BADGE_TEXT, autoRunFor, launchBadge, loggedOutFromCli, loggedOutFromStates, localLaunchRequest, vendorCards, vendorStatesOf } from '../ui/lib/auto-run.mjs'
-import { PI_ONLY_CHANNELS, buildLaunchRequest, launchPiChoice, launchVendorCards, remotePi } from '../ui/lib/mobile-launch.mjs'
-import { PI_ONLY_VENDORS, piLaunchArgs, piVendorState } from '../ui/lib/pi-models.mjs'
-import { STATE } from '../ui/lib/device-state.mjs'
-import { isBackgroundPartner } from '../ui/lib/partner-ops.mjs'
-import { modelUiRow } from '../ui/lib/partner.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { MODEL_CATALOG } from '../ui/lib/launch/model-catalog.mjs'
+import { AUTO_RUN, BADGE_TEXT, autoRunFor, launchBadge, loggedOutFromCli, loggedOutFromStates, localLaunchRequest, vendorCards, vendorStatesOf } from '../ui/lib/launch/auto-run.mjs'
+import { PI_ONLY_CHANNELS, buildLaunchRequest, launchPiChoice, launchVendorCards, remotePi } from '../ui/lib/mobile/mobile-launch.mjs'
+import { PI_ONLY_VENDORS, piLaunchArgs, piVendorState } from '../ui/lib/launch/pi-models.mjs'
+import { STATE } from '../ui/lib/device/device-state.mjs'
+import { isBackgroundPartner } from '../ui/lib/partner/partner-ops.mjs'
+import { modelUiRow } from '../ui/lib/partner/partner.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const cat = id => MODEL_CATALOG.find(m => m.id === id)
@@ -132,8 +132,8 @@ test('選了「尚未登入」的廠牌：卡片能選，別台、本機送出�
   assert.equal(la.ok, true)
   assert.deepEqual(localLaunchRequest(la, { name: ' helper ', cwd: 'D:/work' }), { profile: 'claude', name: 'helper', cwd: 'D:/work', display: 'foreground', first_message: '' })
   // 電腦版選卡（pickPartnerModel）只看 m.disabled；手機也是
-  assert.match(jsSource('ui/list.js'), /function pickPartnerModel\(m\) \{\s+if \(m\.disabled\) return/)
-  assert.match(jsSource('ui/m.js'), /function pickLaunchVendor\(v\) \{ if \(v\.disabled\) return;/)
+  assert.match(jsSource('ui/pages/list/list.js'), /function pickPartnerModel\(m\) \{\s+if \(m\.disabled\) return/)
+  assert.match(jsSource('ui/pages/m/m.js'), /function pickLaunchVendor\(v\) \{ if \(v\.disabled\) return;/)
 })
 
 test('別台的廠牌卡：那台沒有的標尚未安裝（反灰）；只能經 pi 的廠牌永遠列出，沒有 pi＝尚未安裝、pi 沒登入這家＝尚未登入', () => {
@@ -174,7 +174,7 @@ test('背景夥伴（Gemini、Grok 的內建通道）沒有看畫面入口；終
   assert.equal(isBackgroundPartner({}), false, '名單沒寫引擎（舊資料）當 Claude，不誤傷')
   assert.equal(isBackgroundPartner(null), false)
   // chatpane 只有一個出口：canRemote 加上背景判斷；其餘入口（切換鈕、標頭終端鈕、按鍵列、打字、終端格）都由 canRemote 供電
-  const src = jsSource('ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(src, /const canRemote = computed\(\(\) => !canTermView\.value && !isBackgroundPartner\(props\.friend\) && remoteEntry\(/)
   assert.match(src, /const mSwitch = computed\(\(\) => props\.noBar && canRemote\.value\)/)
   assert.match(src, /const remoteShown = computed\(\(\) => remoteOn\.value && canRemote\.value\)/)

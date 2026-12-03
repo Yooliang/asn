@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { HELD_HINT, HELD_LABELS, heldTitle, isHeldOptions } from '../ui/lib/held.mjs'
-import { createPartnerNoticePoller, nextNotices, noticeText, permissionView, viewHint } from '../ui/lib/partner-notice.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { HELD_HINT, HELD_LABELS, heldTitle, isHeldOptions } from '../ui/lib/notice/held.mjs'
+import { createPartnerNoticePoller, nextNotices, noticeText, permissionView, viewHint } from '../ui/lib/partner/partner-notice.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -38,10 +38,10 @@ test('外來訊息：提醒有固定字、開確認框而不是一般提醒、�
 })
 
 test('守門：電腦的確認框只用文字節點、收掉提示時也收這個框、按鈕呼叫既有的回答命令', () => {
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /\(item\.code === 'permission' \|\| item\.code === 'held_message'\) && permissionDlg\.open/)
   assert.match(list, /permissionView\(permissionDlg\.prompt, permissionDlg\.name\)/)
-  const html = read('../ui/list.html')
+  const html = read('../ui/pages/list/list.html')
   assert.ok(!/v-html/.test(html.slice(html.indexOf('permissionDlg.open'), html.indexOf('launchNotice.open'))))
 })
 
@@ -59,11 +59,11 @@ test('手機：選項剛好是「不放行」「放行這一則」才算外來�
 })
 
 test('守門：手機的請求單改標題與提醒，文字節點顯示、不走 v-html', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const permHeld = computed\(\(\) => isHeldOptions\(pq\.cur\?\.options\)\)/)
   assert.match(js, /permShownTitle = computed\(\(\) => permHeld\.value \? heldTitle\(pq\.cur\?\.window\)/)
   assert.match(js, /permShownTitle, permHeld, HELD_HINT/)
-  const html = read('../ui/m.html')
+  const html = read('../ui/pages/m/m.html')
   const sheet = html.slice(html.indexOf("nav.sheet === 'permreq'"), html.indexOf('<group-sheet'))
   assert.match(sheet, /\{\{ permShownTitle \}\}/)
   assert.match(sheet, /v-if="permHeld">\{\{ HELD_HINT \}\}/)

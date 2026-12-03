@@ -3,12 +3,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { acctPageTitle, acctClaudeRemote, acctDeviceTree, acctNeedsLoad, acctPickDevice, acctReportOf, acctSheetView } from '../ui/lib/mobile-acct.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { tabLabel } from '../ui/lib/mobile.mjs'
-import { PAGE_TAB, acctPage } from '../ui/lib/mobile-fourth.mjs'
-import { pageTitle } from '../ui/lib/mobile-nav.mjs'
-import { nodeTail } from '../ui/lib/device-identity.mjs'
+import { acctPageTitle, acctClaudeRemote, acctDeviceTree, acctNeedsLoad, acctPickDevice, acctReportOf, acctSheetView } from '../ui/lib/mobile/mobile-acct.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { tabLabel } from '../ui/lib/mobile/mobile.mjs'
+import { PAGE_TAB, acctPage } from '../ui/lib/mobile/mobile-fourth.mjs'
+import { pageTitle } from '../ui/lib/mobile/mobile-nav.mjs'
+import { nodeTail } from '../ui/lib/device/device-identity.mjs'
 import { AsnDeviceRow } from '../ui/parts/device-list.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -82,7 +82,7 @@ test('Claude 的確認畫面資料：只取 Claude 帳號交給既有的 acctShe
 })
 
 test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未回報、離線偏灰、整台空狀態；設備列表與排序見 device-list-page.test.mjs', () => {
-  const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = jsSource('ui/m.js')
+  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
   // 設備列表搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：殼傳 acctDevs，列的畫面（詳情鈕、圓點）在元件的手機版面
   assert.match(pane, /<asn-device-list[^>]*:devs="acctDevs"/, '先是設備列表')
@@ -105,7 +105,7 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.match(pane, /\{\{ acctHead\.title \}\}/, '標題用 acctHead.title（跟著分頁；看某台細部時是設備名，#1864），不再寫死')
   assert.doesNotMatch(pane.replace(/<!--[\s\S]*?-->/g, ''), /ACCT_PAGE_TITLE|設備與帳號/)
   // 資料只走電腦版的整理函式，手機端不另寫一套
-  assert.match(read('ui', 'lib', 'mobile-acct.mjs'), /from '\.\/device-tree\.mjs'/)
+  assert.match(read('ui', 'lib', 'mobile/mobile-acct.mjs'), /from '\.\.\/device\/device-tree\.mjs'/)
   assert.match(js, /acctDeviceTree\(/)
   assert.doesNotMatch(js, /buildDeviceTree|vendorLabel|VENDOR_LABEL/)
   // 樣式：觸控區至少 40px、離線偏灰、虛線框（橫向頁籤已被列表取代）
@@ -113,11 +113,11 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.match(/\.m-dv-sw\{([^}]*)\}/.exec(css)[1], /min-height:\s*4\dpx/)
   for (const gone of ['m-dv-vendor', 'm-dv-none', 'm-dv-empty', 'm-dv-subbtn']) assert.ok(!css.includes(`.${gone}`), `#1860：沒人用的 ${gone} 樣式已刪`)
   assert.match(/\.m-dv-body\.off\{([^}]*)\}/.exec(css)[1], /grayscale/)
-  assert.match(read('ui', 'lib', 'mobile.mjs'), /SWIPE_BLOCK_SELECTOR = '[^']*\.m-dv-grip/, '拖排序把手時不能被分頁手勢搶走')
+  assert.match(read('ui', 'lib', 'mobile/mobile.mjs'), /SWIPE_BLOCK_SELECTOR = '[^']*\.m-dv-grip/, '拖排序把手時不能被分頁手勢搶走')
 })
 
 test('流程行為：點「切換」＝選好帳號進確認畫面；從夥伴列表進來直接開那台的細部頁；導覽與分頁標籤維持', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /async function openAcctNow\(g\)[\s\S]*?acctSw\.node = g\.node/, '直接開點進來的那台設備')
   assert.match(js, /const openAcct = g => askBeforeLeave\(acctPage\(\), \(\) => void openAcctNow\(g\)\)/, '開新夥伴第 2 步還沒送出時先問一句')
   assert.match(js, /function startAcctSwitch\(email\)[\s\S]*?acctSw\.phase = 'confirm'/)

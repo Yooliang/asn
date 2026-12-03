@@ -614,8 +614,8 @@ fn 守門_小幫手送出請求之前一定先驗對面是asn() {
 #[test]
 fn 守門_確認窗頁面不留存輸入() {
     let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("ui");
-    let js = std::fs::read_to_string(ui.join("askpass.js")).unwrap();
-    let html = std::fs::read_to_string(ui.join("askpass.html")).unwrap();
+    let js = std::fs::read_to_string(ui.join("pages/askpass/askpass.js")).unwrap();
+    let html = std::fs::read_to_string(ui.join("pages/askpass/askpass.html")).unwrap();
     for banned in ["localStorage", "sessionStorage", "clipboard", "console.", "location.hash", "history.", "indexedDB", "document.cookie"] {
         assert!(!js.contains(banned), "確認窗不能用「{banned}」");
     }

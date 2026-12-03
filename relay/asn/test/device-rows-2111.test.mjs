@@ -7,9 +7,9 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記（<!--[-->、<!--]-->），比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account-roster.mjs'
-import { ACCT_SWITCH_REASON } from '../ui/lib/mobile-acct.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account/account-roster.mjs'
+import { ACCT_SWITCH_REASON } from '../ui/lib/mobile/mobile-acct.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -50,7 +50,7 @@ test('#2110 每種不能切換的原因都說清楚、說怎麼辦；沒有籠�
   assert.deepEqual(brief(rows([dev('W', '工作機', [])], [used('W', '工作機')])), [['W', 'blocked', '暫時切不了，請稍後再試']])
   assert.deepEqual(one(dev('W', '工作機', [claude([acc(), acc(OTHER)], { switchable: true })])), [['W', 'switch', '']])
   for (const t of [...Object.values(R), ...Object.values(ACCT_SWITCH_REASON), ...Object.values(DEVICE_ROW_TEXT)]) assert.ok(!t.includes('目前不能切換') && !/node|uuid/.test(t), t)
-  for (const f of ['ui/lib/account-roster.mjs', 'ui/lib/mobile-acct.mjs', 'ui/lib/settings-panel.mjs', 'ui/m.html', 'ui/m.js']) assert.ok(!read(f).includes('目前不能切換'), `${f} 不再有「目前不能切換」`)
+  for (const f of ['ui/lib/account/account-roster.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/m/m.html', 'ui/pages/m/m.js']) assert.ok(!read(f).includes('目前不能切換'), `${f} 不再有「目前不能切換」`)
 })
 
 test('#2111 切換中的那台：寫「切換中…」、不能按；別台不受影響；使用中的不會被蓋成切換中', () => {
@@ -115,7 +115,7 @@ test('#2111 電腦與手機用同一個判斷函式、同一份文字：同一�
   for (const r of expected.filter(x => x.reason)) assert.ok(html.includes(r.reason), `電腦畫面有原因：${r.reason}`)
   assert.deepEqual(expected.map(r => r.reason), ['', '', ''])
   // 手機的設備列也走同一個函式與同一份文字常數，沒有自己再寫一份判斷
-  const mjs = jsSource('ui/m.js'), mhtml = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
+  const mjs = jsSource('ui/pages/m/m.js'), mhtml = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
   assert.match(mjs, /accountDeviceRows\(acctDevs\.value, vendor, a\?\.account, a\?\.usedOn, \{ vendors: \['claude'\]/)
   assert.ok(!/deviceBlockReason|deviceButtons/.test(mjs + mhtml + panel), '舊的兩套判斷都拿掉了')
   assert.equal(ACCT_SWITCH_REASON.offline, DEVICE_BLOCK_REASON.offline)
@@ -123,7 +123,7 @@ test('#2111 電腦與手機用同一個判斷函式、同一份文字：同一�
 })
 
 test('#2111 鈕的樣式：電腦 92×28、手機 100×40 固定尺寸靠右；使用中深灰、不能切換虛線；黃色不在這裡出現', () => {
-  const css = styleCss(), m = read('ui/mobile.css')
+  const css = styleCss(), m = read('ui/themes/base/mobile.css')
   // 尺寸與狀態色由共用按鈕（kit.css）負責：設備列的鈕是 fixed（92 寬）＋ st-current／st-busy／st-blocked，頁面樣式不再自己覆寫
   assert.doesNotMatch(css, /\.dv-devbtn\{|\.dv-devbtn\./, '頁面樣式不再覆寫設備鈕的尺寸與狀態色')
   const dvBlock = css.slice(css.indexOf('.dv-devs{'), css.indexOf('.dv-code{'))
@@ -132,9 +132,9 @@ test('#2111 鈕的樣式：電腦 92×28、手機 100×40 固定尺寸靠右；�
 })
 
 test('#2110 手機卡片頂端的「使用中」與設備列用同一個判斷（acctInUseOf），兩處樣板都換了', () => {
-  const html = read('ui/m.html'), js = jsSource('ui/m.js')
+  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const acctInUseOf = \(vendor, a\) => accountInUse\(acctDevRows\(vendor, a\), a\?\.current\)/)
-  assert.match(read('ui/lib/settings-panel.mjs'), /<span class="dv-cur" v-if="accountInUseOf\(v\.key, a\)">使用中<\/span>/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<span class="dv-cur" v-if="accountInUseOf\(v\.key, a\)">使用中<\/span>/)
 })
 
 test('#2111 手機 Claude 卡：後台說手機（P）在用、手機設備樹裡沒有 Claude 帳號庫，那列仍要列出且為使用中（CI 截圖 m-acct-cards 的同一份資料）', async () => {

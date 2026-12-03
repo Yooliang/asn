@@ -61,5 +61,5 @@ test('沒有金鑰的新電腦登入後：自動 node_create，把新金鑰寫�
 
 test('#1991 noTabs 的接線：shot.mjs 寫進設定檔，名單頁照它跳過逐頁籤截圖迴圈（不靠 exe，沒建置也會跑）', () => {
   assert.ok(read('scripts/shot.mjs').includes('noTabs ? { ...(me ?? {}), shotNoTabs: true } : me'))
-  assert.ok(read('ui/list.js').includes("savedMe.shotNoTabs ? [] : [['local'"))
+  assert.ok(read('ui/pages/list/list.js').includes("savedMe.shotNoTabs ? [] : [['local'"))
 })

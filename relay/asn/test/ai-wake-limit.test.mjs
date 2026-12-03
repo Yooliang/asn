@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { checkAiWakeLimit, AI_WAKE_LIMIT_DEFAULT, AI_WAKE_LIMIT_LABEL } from '../ui/lib/ai-wake-limit.mjs'
+import { checkAiWakeLimit, AI_WAKE_LIMIT_DEFAULT, AI_WAKE_LIMIT_LABEL } from '../ui/lib/settings/ai-wake-limit.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -21,8 +21,8 @@ test('設定頁標題用詞固定', () => {
 })
 
 test('電腦版、手機版設定頁與外殼指令都接上同一個設定', () => {
-  const login = read('../ui/lib/login-panel.mjs'), mhtml = read('../ui/m.html'), mjs = read('../ui/m.js')
-  const tauri = read('../ui/lib/tauri.mjs'), lib = srcModule('lib.rs'), acct = read('../src-tauri/src/accounts/account.rs')
+  const login = read('../ui/lib/account/login-panel.mjs'), mhtml = read('../ui/pages/m/m.html'), mjs = read('../ui/pages/m/m.js')
+  const tauri = read('../ui/lib/core/tauri.mjs'), lib = srcModule('lib.rs'), acct = read('../src-tauri/src/accounts/account.rs')
   // 手機的輸入框改由共用元件 AsnProfilePanel 畫（#1763 C5）：元件放字、數字框，殼把 wakeDraft、commitWake 接進去
   assert.match(read('../ui/parts/profile-panel.mjs'), /AI_WAKE_LIMIT_LABEL[\s\S]{0,200}v-model="wakeModel"[^>]*@change="\$emit\('commit-wake'\)"/)
   // 兩份指令清單（桌面、安卓）都要註冊

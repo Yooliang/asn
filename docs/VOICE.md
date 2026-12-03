@@ -123,9 +123,9 @@ Rust stt.rs：驗 WAV 規格 → 寫暫存檔 → whisper-cli.exe（無視窗、
 
 Irori 移植過來的部分（各有測試，位置 `relay/asn/test/`）：
 
-- 幻覺字過濾 `ui/lib/stt-text.mjs`：整句都是「字幕製作:貝爾」「謝謝觀看」「請不吝點贊訂閱」「Amara.org 社群提供的字幕」這類片尾才丟掉；句子裡只是提到（「字幕太小了」「我在做字幕製作的工作」）不丟。測試 `stt-text.test.mjs` 是 Irori 的 15 句應丟、11 句應留的案例。
-- 簡轉繁表 `ui/lib/s2t-table.mjs`：OpenCC STCharacters（Apache-2.0）的一對一字表，2571 字，與 Irori 同一份。
-- 人聲偵測與頭尾修剪 `ui/lib/voice-activity.mjs`：門檻與測試案例同 Irori `VoiceActivity`。
+- 幻覺字過濾 `ui/lib/voice/stt-text.mjs`：整句都是「字幕製作:貝爾」「謝謝觀看」「請不吝點贊訂閱」「Amara.org 社群提供的字幕」這類片尾才丟掉；句子裡只是提到（「字幕太小了」「我在做字幕製作的工作」）不丟。測試 `stt-text.test.mjs` 是 Irori 的 15 句應丟、11 句應留的案例。
+- 簡轉繁表 `ui/lib/voice/s2t-table.mjs`：OpenCC STCharacters（Apache-2.0）的一對一字表，2571 字，與 Irori 同一份。
+- 人聲偵測與頭尾修剪 `ui/lib/voice/voice-activity.mjs`：門檻與測試案例同 Irori `VoiceActivity`。
 
 ### 首次使用與下載
 

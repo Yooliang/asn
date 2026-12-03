@@ -1,7 +1,7 @@
-// 設備順序同步（ui/lib/device-sync.mjs）：合併規則與控制器（節流、同內容不重送、stale 採用後台的、沒登入不打後台）。
+// 設備順序同步（ui/lib/device/device-sync.mjs）：合併規則與控制器（節流、同內容不重送、stale 採用後台的、沒登入不打後台）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PUSH_GAP_MS, canon, createDeviceSync, decide, toRemote, unionSeed } from '../ui/lib/device-sync.mjs'
+import { PUSH_GAP_MS, canon, createDeviceSync, decide, toRemote, unionSeed } from '../ui/lib/device/device-sync.mjs'
 
 const L = (o = {}) => ({ deviceOrder: [], deviceShown: [], deviceRemoved: [], deviceRev: 0, deviceSynced: false, ...o })
 const R = (o = {}) => ({ order: [], shown: [], removed: [], rev: 1000, ...o })

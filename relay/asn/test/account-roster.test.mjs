@@ -9,12 +9,12 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import {
   ROSTER_TEXT, FIVE_ONLY_WEEKLY_TEXT, ROSTER_POLL_MS, DEVICE_MAX, fetchRoster, nodeLabelOf, rosterLookup, rosterOk, rosterQuota, rosterQuotaFor, rosterView, shortDevice, windowLabel,
-} from '../ui/lib/account-roster.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { dialogView } from '../ui/lib/device-acct-dialog.mjs'
-import { acctDeviceTree, acctRosterView, acctSheetView } from '../ui/lib/mobile-acct.mjs'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { createAccountsUi } from '../ui/lib/claude-accounts.mjs'
+} from '../ui/lib/account/account-roster.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { dialogView } from '../ui/lib/device/device-acct-dialog.mjs'
+import { acctDeviceTree, acctRosterView, acctSheetView } from '../ui/lib/mobile/mobile-acct.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { createAccountsUi } from '../ui/lib/account/claude-accounts.mjs'
 import { ROSTER_SAMPLE, SCENARIOS, tableFor } from '../scripts/smoke-lib.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -355,9 +355,9 @@ test('「我的帳號」卡片：帳號後面寫（時間）、沒有（時間�
 })
 
 test('設備列的「額度回報」小標籤：電腦與手機同一份常數與規則，藍線樣式已移除（#2243）', () => {
-  assert.ok(read('ui/m.html').includes(`v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}`), '手機同一份規則')
-  assert.ok(!read('ui/m.html').includes('DEVICE_ROW_TEXT.self'))
-  assert.ok(read('ui/m.html').includes('{{ a.quota.meta }}'), '手機版的樣板與樣式是分開的，沒有跟著改')
+  assert.ok(read('ui/pages/m/m.html').includes(`v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}`), '手機同一份規則')
+  assert.ok(!read('ui/pages/m/m.html').includes('DEVICE_ROW_TEXT.self'))
+  assert.ok(read('ui/pages/m/m.html').includes('{{ a.quota.meta }}'), '手機版的樣板與樣式是分開的，沒有跟著改')
 })
 
 test('電腦設定頁：「帳號」頁有「我的帳號」，按廠牌列出帳號與額度；沒有列表寫提示', async () => {
@@ -378,7 +378,7 @@ test('電腦設定頁：「帳號」頁有「我的帳號」，按廠牌列出�
   const past = rosterView(roster([entry({ windows: [win('five_hour', 3, H, { resets_at: iso(NOW - H) }), win('weekly', 60, 2 * D)] })]), { nodeLabel, now: NOW })
   const h2 = await render({ devices: [], accounts: ACCT, myAccounts: past })
   assert.ok(!h2.includes('可能已恢復') && h2.includes('剩 60%') && !h2.includes('剩 3%'))
-  assert.ok(read('ui/m.html').includes('{{ a.quota.meta }}'))
+  assert.ok(read('ui/pages/m/m.html').includes('{{ a.quota.meta }}'))
 })
 
 test('電腦設定頁：「我的帳號」只在「帳號」頁，「設備」頁沒有；設備列表只在「設備」頁', async () => {
@@ -428,18 +428,18 @@ test('電腦：先讀成功一次、再讀失敗 → 設備卡與「我的帳號
 })
 
 test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', () => {
-  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), html = read('ui/m.html'), lhtml = read('ui/list.html')
+  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html'), lhtml = read('ui/pages/list/list.html')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(k\)\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /5 \* 60_000\)/)
   assert.match(list, /if \(devicesOpen\(\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /roster: accounts\.state\.roster/)
   assert.match(list, /myAccounts: myAccounts\.value/)
   assert.match(m, /acctRoster: \(\) => mobileAccountApi\.roster\(\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /roster: \(\) => call\('android_acct_roster'\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /roster: \(\) => call\('android_acct_roster'\)/)
   assert.match(m, /void loadRoster\(\)/)
   assert.match(m, /fetchRoster\(acctTransport\.acctRoster, undefined, acctRoster\.value\)/, '手機讀不到也沿用上一次讀成功的')
-  assert.match(read('ui/lib/claude-accounts.mjs'), /fetchRoster\(\(\) => api\.roster\(\), undefined, s\.roster\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /roster: \(\) => call\('acct_roster'\)/)
+  assert.match(read('ui/lib/account/claude-accounts.mjs'), /fetchRoster\(\(\) => api\.roster\(\), undefined, s\.roster\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /roster: \(\) => call\('acct_roster'\)/)
   assert.match(m, /ROSTER_POLL_MS\)/)
   assert.match(m, /roster: acctRoster\.value/)
   const polls = list.split('\n').filter(l => l.includes('setInterval') && l.includes('refreshRoster'))
@@ -541,7 +541,7 @@ test('沒有 5 小時窗的帳號（#1736）：舊 5 小時不列、不拖累標
 })
 
 test('「只回報每週額度」說明（#1736）：電腦設備卡與「我的帳號」、手機兩處樣板都有畫', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), html = read('ui/m.html')
+  const panel = read('ui/lib/settings/settings-panel.mjs'), html = read('ui/pages/m/m.html')
   assert.equal(panel.match(/v-if="a\.quota\.fiveNote">\{\{ a\.quota\.fiveNote \}\}/g)?.length, 1, '電腦：只剩帳號頁一處（#2111 ⑦：設備頁的帳號改成一行，不畫額度）')
   assert.equal(html.match(/v-if="a\.quota\.fiveNote">\{\{ a\.quota\.fiveNote \}\}/g)?.length, 1, '手機：只剩帳號頁一處（#2111 ⑦）')
 })

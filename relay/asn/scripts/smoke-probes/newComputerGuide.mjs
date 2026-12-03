@@ -234,8 +234,8 @@ export default {
     scene('list-guide-chats-partial', 'partial', 'chats'),
     scene('list-guide-modern', 'partial', 'partners', 'modern'),
     scene('list-guide-line', 'blank', 'partners', 'line'),
-    { name: 'm-guide-open', page: 'm.html', state: { signedIn: true, guideKind: 'phone' }, ready: '#app.m .m-pager', probe: { newComputerGuide: { phone: true, open: true } } },
-    { name: 'm-guide', page: 'm.html', state: { signedIn: true, guideKind: 'phone' }, ready: '#app.m .m-pager', probe: { newComputerGuide: { phone: true } }, shot: 'm-guide.png' },
+    { name: 'm-guide-open', page: 'pages/m/m.html', state: { signedIn: true, guideKind: 'phone' }, ready: '#app.m .m-pager', probe: { newComputerGuide: { phone: true, open: true } } },
+    { name: 'm-guide', page: 'pages/m/m.html', state: { signedIn: true, guideKind: 'phone' }, ready: '#app.m .m-pager', probe: { newComputerGuide: { phone: true } }, shot: 'm-guide.png' },
   ],
   // 假後台：偵測結果與本機帳號（pending 不放 ai_cli_detect，偵測回不來）；官網、登入都收下
   table: (scenario, t) => {

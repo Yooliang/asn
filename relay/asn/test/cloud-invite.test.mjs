@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { CloudInvitePanel, COPY_NOTE, DEFAULT_NAME, INVITE_NOTE, agoText, cleanName, joined, rowView, rowsFromList } from '../ui/lib/cloud-invite.mjs'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { CloudInvitePanel, COPY_NOTE, DEFAULT_NAME, INVITE_NOTE, agoText, cleanName, joined, rowView, rowsFromList } from '../ui/lib/account/cloud-invite.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -75,7 +75,7 @@ test('設定「雲端代理」自己一類，跟手機一樣；設備、帳號�
 })
 
 test('守門：金鑰只在元件記憶體——不寫 localStorage／檔案／記錄，也不放進給代理的說明', () => {
-  const js = read('ui/lib/cloud-invite.mjs').split(String.fromCharCode(10)).filter(l => !l.trim().startsWith('//')).join(String.fromCharCode(10))   // 註解不算
+  const js = read('ui/lib/account/cloud-invite.mjs').split(String.fromCharCode(10)).filter(l => !l.trim().startsWith('//')).join(String.fromCharCode(10))   // 註解不算
   const panel = read('ui/parts/cloud-panel.mjs').split(String.fromCharCode(10)).filter(l => !l.trim().startsWith('//')).join(String.fromCharCode(10))   // 畫面搬進共用元件（#1763 C6）：兩個檔都不准有
   for (const banned of ['localStorage', 'sessionStorage', 'indexedDB', 'console.', 'store_save', 'store(', 'navigator.clipboard', 'invoke(']) assert.ok(!panel.includes(banned), `共用元件不該出現 ${banned}（它只畫、不存、不碰剪貼簿）`)
   for (const banned of ['localStorage', 'sessionStorage', 'indexedDB', 'console.', 'store_save', 'store(']) assert.ok(!js.includes(banned), `不該出現 ${banned}`)
@@ -87,7 +87,7 @@ test('守門：金鑰只在元件記憶體——不寫 localStorage／檔案／�
 })
 
 test('接線：前端三個指令都在 Rust 登錄；撤銷是兩段式（先「撤銷」再「確認撤銷」）', () => {
-  const tauri = read('ui/lib/tauri.mjs')
+  const tauri = read('ui/lib/core/tauri.mjs')
   const lib = srcModule('lib.rs')
   for (const cmd of ['cloud_agent_create', 'cloud_agent_list', 'cloud_agent_revoke', 'cloud_agent_rename']) {
     assert.ok(tauri.includes(`invoke('${cmd}'`), `${cmd} 前端有呼叫`)
@@ -95,7 +95,7 @@ test('接線：前端三個指令都在 Rust 登錄；撤銷是兩段式（先�
     assert.match(read('src-tauri/src/mailroom/cloud_invite.rs'), new RegExp(`pub async fn ${cmd}\\(`))
   }
   assert.ok(lib.includes('mod cloud_invite;'))
-  assert.ok(read('ui/lib/cloud-invite.mjs').includes("confirmId.value !== id"))
+  assert.ok(read('ui/lib/account/cloud-invite.mjs').includes("confirmId.value !== id"))
 })
 
 test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作，不帶節點金鑰；說明的網址是官網技能說明', () => {
@@ -107,19 +107,19 @@ test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作�
 })
 
 test('核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', async () => {
-  assert.ok(read('ui/lib/tauri.mjs').includes("invoke('cloud_agent_approve'"))
+  assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('cloud_agent_approve'"))
   assert.ok(srcModule('lib.rs').includes('cloud_invite::cloud_agent_approve'))
-  const js = read('ui/lib/cloud-invite.mjs')
+  const js = read('ui/lib/account/cloud-invite.mjs')
   assert.ok(read('ui/parts/cloud-panel.mjs').includes('輸入短碼核准主機') && js.includes('@open-approve="openApprove"') && js.includes('cloudApi.approve('))   // 畫面在共用元件（#1763 C6），接線在這個檔
   const ap = js.slice(js.indexOf('const approve = async'), js.indexOf('const justJoined'))
   assert.ok(!/\.key\b/.test(ap), '核准流程不碰金鑰')
 })
 
 test('改名：電腦版有入口、走 cloudApi.rename、名字不合格不送、Rust 端有指令', () => {
-  const js = read('ui/lib/cloud-invite.mjs')
+  const js = read('ui/lib/account/cloud-invite.mjs')
   assert.ok(js.includes('cloudApi.rename(') && js.includes('@open-rename="openRename"') && read('ui/parts/cloud-panel.mjs').includes("$emit('open-rename', r.id)"))   // 畫面在共用元件（#1763 C6）
   const rn = js.slice(js.indexOf('const rename = async'), js.indexOf('// 核准無畫面主機'))
   assert.ok(rn.indexOf("if (!n)") < rn.indexOf('cloudApi.rename('), '先檢查名字才送')
   assert.ok(!/\.key\b/.test(rn), '改名流程不碰金鑰')
-  assert.ok(read('ui/lib/tauri.mjs').includes("invoke('cloud_agent_rename'"))
+  assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('cloud_agent_rename'"))
 })

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { rigHub } from './helpers/rig-hub.mjs'
-import { IME_RECENT_MS, createTermViewSession, imeTracker } from '../ui/lib/term-view.mjs'
+import { IME_RECENT_MS, createTermViewSession, imeTracker } from '../ui/lib/term/term-view.mjs'
 
 function fakeTextarea() {
   const on = {}

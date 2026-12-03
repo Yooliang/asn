@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { MOD_LINES, modStatusLine } from '../ui/lib/mod-line.mjs'
+import { MOD_LINES, modStatusLine } from '../ui/lib/settings/mod-line.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const STATES = ['installed', 'checking', 'no_claude', 'removed', 'failed', 'update_failed']
@@ -43,7 +43,7 @@ test('每一行都不是疑問句、不含工程字眼', () => {
 })
 
 test('設定頁：Claude 外掛區塊沒有打勾框、打勾框的指令與設定都拿掉了', () => {
-  const sp = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
+  const sp = fs.readFileSync(new URL('../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8')
   const a = sp.indexOf('aria-label="Claude 外掛"')
   assert.ok(a > 0)
   const block = sp.slice(a, sp.indexOf('</section>', a))

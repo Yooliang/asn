@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ACP_OPS, HANDOVER_GIVE_UP_MS, MENU_KEYS, ONLINE_OPS, OPS, OP_GIVE_UP_MS, QUEUE_GIVE_UP_MS, REASON, STALE_TEXT, buildOpRequest, infoRows, isAiPartner, isManageable, menuItems, opErrorText, opFormError, partnerEngine, progressView } from '../ui/lib/partner-ops.mjs'
-import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { ACP_OPS, HANDOVER_GIVE_UP_MS, MENU_KEYS, ONLINE_OPS, OPS, OP_GIVE_UP_MS, QUEUE_GIVE_UP_MS, REASON, STALE_TEXT, buildOpRequest, infoRows, isAiPartner, isManageable, menuItems, opErrorText, opFormError, partnerEngine, progressView } from '../ui/lib/partner/partner-ops.mjs'
+import { machinesByNode } from '../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\Github\\asn'] }
@@ -15,7 +15,7 @@ const W = (node, agent, extra = {}) => ({ id: `${node}/${agent}`, node, agent, n
 const GROK = (extra = {}) => ({ id: 'H/grok #65324（前景）', node: 'H', agent: 'grok #65324（前景）', nick: 'grok #65324（前景）', status: 'busy', engine: 'grok', entryKind: 'process', receivable: false, device: '設備H', ...extra })
 
 test('接手：前景 grok 程序條目的「換班接手」位置變成可用的「接手」，其餘項目仍反灰（自己開的，只能顯示）', async () => {
-  const { isGrokAdoptable, ADOPT_LABEL } = await import('../ui/lib/partner-ops.mjs')
+  const { isGrokAdoptable, ADOPT_LABEL } = await import('../ui/lib/partner/partner-ops.mjs')
   assert.equal(ADOPT_LABEL, '接手')
   assert.equal(isGrokAdoptable(GROK()), true)
   const items = menuItems(GROK(), ctx)
@@ -26,7 +26,7 @@ test('接手：前景 grok 程序條目的「換班接手」位置變成可用�
 })
 
 test('接手：背景 grok、其他引擎的程序條目、沒登入、電腦沒開放遠端管理時都不能用，並說明原因', async () => {
-  const { isGrokAdoptable } = await import('../ui/lib/partner-ops.mjs')
+  const { isGrokAdoptable } = await import('../ui/lib/partner/partner-ops.mjs')
   const h = (f, c = ctx) => menuItems(f, c).find(i => i.key === 'handover')
   assert.equal(isGrokAdoptable(GROK({ agent: 'grok #9（背景）', nick: 'grok #9（背景）' })), false)
   assert.equal(h(GROK({ agent: 'grok #9（背景）', nick: 'grok #9（背景）' })).ok, false)
@@ -41,7 +41,7 @@ test('接手：背景 grok、其他引擎的程序條目、沒登入、電腦沒
 })
 
 test('接手：送出前一定要勾「我已了解」（二次確認），沒勾回中文原因；請求內容仍是 handover', async () => {
-  const { ADOPT_ACK } = await import('../ui/lib/partner-ops.mjs')
+  const { ADOPT_ACK } = await import('../ui/lib/partner/partner-ops.mjs')
   const f = GROK()
   const item = menuItems(f, ctx).find(i => i.key === 'handover')
   assert.match(ADOPT_ACK, /關掉終端機/)
@@ -396,7 +396,7 @@ test('內建通道工作者的改名（B5，#266）：在線可用、已停止�
 })
 
 test('需要登入：提醒條種類是 login、說明講清楚要到哪台電腦做什麼；沒有設備名也說得通', async () => {
-  const { warnKind, loginNote } = await import('../ui/lib/head-tone.mjs')
+  const { warnKind, loginNote } = await import('../ui/lib/call/head-tone.mjs')
   assert.equal(warnKind('login-required'), 'login'); assert.equal(warnKind('stopped'), 'stopped'); assert.equal(warnKind('busy'), 'status')
   const n = loginNote({ nick: 'Gemini審查', device: '家用機', engine: 'gemini', agent: 'Gemini審查' })
   assert.match(n, /「家用機」/); assert.match(n, /agy/); assert.match(n, /Google/); assert.ok(!/[A-Za-z]{4,}/.test(n.replace(/agy|Google/g, '').replace('Gemini審查', '')), `純中文：${n}`)
@@ -405,7 +405,7 @@ test('需要登入：提醒條種類是 login、說明講清楚要到哪台電�
 })
 
 test('接進收發室：只有前景的 agy 程序條目，選單項目叫「接進收發室」，對話框走本機', async () => {
-  const m = await import('../ui/lib/partner-ops.mjs')
+  const m = await import('../ui/lib/partner/partner-ops.mjs')
   const agy = { node: 'W', agent: 'gemini #4321（前景）', nick: 'gemini #4321（前景）', engine: 'gemini', kind: 'process', status: 'running' }
   assert.equal(m.isSelfPullable(agy), true)
   assert.equal(m.selfPullPid(agy), 4321)
@@ -416,7 +416,7 @@ test('接進收發室：只有前景的 agy 程序條目，選單項目叫「接
   assert.equal(m.selfPullPid({ agent: 'gemini' }), 0)
   const item = m.menuItems(agy, { loaded: true, signedIn: true, machines: { W: {} } }).find(i => i.key === 'handover')
   assert.equal(item?.label, m.SELF_PULL_LABEL)
-  const ui = await import('../ui/lib/partner-ops-ui.mjs')
+  const ui = await import('../ui/lib/partner/partner-ops-ui.mjs')
   const t = ui.opDialogText('handover', agy.agent, '', 'self_pull')
   assert.equal(t.title, '接進收發室')
   assert.ok(t.points.some(x => x.includes('要它自己收')), '說明信不會自動送進去')

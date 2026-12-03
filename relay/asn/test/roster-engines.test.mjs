@@ -2,12 +2,12 @@
 // 三種分頁依（設備／廠商／狀態）算出來的人數也要對得上；廠商標誌有對照的用官方圖，沒有的用通用圖。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { pageItems, pageTabs, groupItems } from '../ui/lib/dims.mjs'
-import { groupHeading, engineLabel } from '../ui/lib/tabs.mjs'
-import { VENDOR_ICON_KEYS, vendorIconSvg } from '../ui/lib/vendor-icons.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { pageItems, pageTabs, groupItems } from '../ui/lib/roster/dims.mjs'
+import { groupHeading, engineLabel } from '../ui/lib/roster/tabs.mjs'
+import { VENDOR_ICON_KEYS, vendorIconSvg } from '../ui/lib/roster/vendor-icons.mjs'
 import { memStore } from './helpers.mjs'
-import { buildFriends, hiddenPsm, procDisplayName } from '../ui/lib/roster.mjs'
+import { buildFriends, hiddenPsm, procDisplayName } from '../ui/lib/roster/roster.mjs'
 
 const claude = n => ({ name: n, status: 'idle', cwd_label: 'proj', engine: 'claude', detail: null })
 const MEMBERS = [

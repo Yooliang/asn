@@ -2,12 +2,12 @@
 //! `agent_tools::models` 只是 re-export，既有呼叫端不用改。
 
 /// 英數開頭（不會被當成旗標）、其後只收 `. _ : / @ + [ ] -`、最多 100 字。
-/// 與前端 `ui/lib/model-id.mjs`、pi 的 SAFE 同一條；向量在 `relay/shared/test-vectors/model-id.json`，兩邊讀同一份。
+/// 與前端 `ui/lib/launch/model-id.mjs`、pi 的 SAFE 同一條；向量在 `relay/shared/test-vectors/model-id.json`，兩邊讀同一份。
 /// （SQL 與 Edge Function 在第②階段才改。）
 ///
 /// 字元集之外另加一條：以 `/` 切開後，每一段都不能是空字串、`.`、`..`
 /// （所以 `a/../x`、`a//b`、`a/`、`./a` 都不合法；`a.b/c.d`、`openrouter/meta/llama-3` 合法）。
-/// 前端 `ui/lib/model-id.mjs` 另寫一份同樣的分段檢查，兩邊讀同一份向量。
+/// 前端 `ui/lib/launch/model-id.mjs` 另寫一份同樣的分段檢查，兩邊讀同一份向量。
 /// 即使如此，要拿代號組檔案路徑的地方仍應自己再檢查（或編碼）。
 pub const MODEL_ID_PATTERN: &str = r"^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,99}$";
 
@@ -52,7 +52,7 @@ mod tests {
     #[test]
     fn 前端_pi_的_safe_規則字串與統一規則相同() {
         // pi-models.mjs 的 SAFE 正規式與這裡的規則字串逐字相同（守門：兩邊有一邊改了就紅）
-        let mjs = include_str!("../../../ui/lib/pi-models.mjs");
+        let mjs = include_str!("../../../ui/lib/launch/pi-models.mjs");
         assert!(mjs.contains(&format!("const SAFE = /{MODEL_ID_PATTERN}/")), "pi-models.mjs 的 SAFE 與統一規則不同");
     }
 }

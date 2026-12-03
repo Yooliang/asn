@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { DESK_RELOGIN_TEXT, LOCAL_GIVE_UP_MS, LOCAL_POLL_MS, createReloginFlow, reloginSnap } from '../ui/lib/relogin-flow.mjs'
-import { SETUP_TEXT, PENDING_WAIT_MS } from '../ui/lib/mobile-setup.mjs'
-import { STATE, localReloginAction, reloginAction } from '../ui/lib/device-state.mjs'
+import { DESK_RELOGIN_TEXT, LOCAL_GIVE_UP_MS, LOCAL_POLL_MS, createReloginFlow, reloginSnap } from '../ui/lib/account/relogin-flow.mjs'
+import { SETUP_TEXT, PENDING_WAIT_MS } from '../ui/lib/mobile/mobile-setup.mjs'
+import { STATE, localReloginAction, reloginAction } from '../ui/lib/device/device-state.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -132,16 +132,16 @@ test('接線：電腦版指令清單補了兩個註冊（指令本身沒改）�
   // 本機的登入失效判定：只讀的小指令，和手機要求重新登入時看的是同一個（claude_relogin_evidence），只在電腦版清單
   assert.match(lib, /fn claude_login_failed\(\) -> bool \{\s+claude_relogin_evidence\(\)\.is_some\(\)\s+\}/)
   assert.equal((lib.match(/claude_login_failed,/g) ?? []).length, 1, '只註冊在電腦版清單')
-  const panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js')
+  const panel = read('ui/lib/settings/settings-panel.mjs'), js = jsSource('ui/pages/list/list.js')
   for (const op of ['relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close']) assert.ok(js.includes(`case '${op}'`), op)
   assert.match(js, /createReloginFlow\(\{/)
-  const flow = read('ui/lib/relogin-flow.mjs')
+  const flow = read('ui/lib/account/relogin-flow.mjs')
   assert.equal((flow.match(/api\.remoteRequest\(/g) ?? []).length, 1, '只有一處送出')   // 指令名在 tauri.mjs 的 makeReloginApi（#2106 ④）
   for (const t of Object.values(DESK_RELOGIN_TEXT).map(x => (typeof x === 'function' ? x('示範電腦') : x))) assert.doesNotMatch(t, /setup|install|asn_|https?:\/\//i, t)
 })
 
 test('設備樹：本機帳號被標登入失效時，這台的 Claude 狀態是登入失效、帶本機入口；沒標就是已登入、沒有入口', async () => {
-  const { buildDeviceTree } = await import('../ui/lib/device-tree.mjs')
+  const { buildDeviceTree } = await import('../ui/lib/device/device-tree.mjs')
   const mk = failed => buildDeviceTree({ friends: [], selfNode: 'P', self: { claude: [{ email: 'me@example.com', plan: 'max', current: true, ...(failed ? { login_failed: true } : {}) }] }, reports: {}, launchers: {}, machines: [] }).find(d => d.self)
   const bad = mk(true).vendors.find(v => v.key === 'claude')
   assert.deepEqual([bad.state, bad.relogin], [STATE.LOGIN_FAILED, { kind: 'local' }])

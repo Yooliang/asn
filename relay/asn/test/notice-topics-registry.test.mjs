@@ -15,12 +15,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { NOTICE_CATS, NOTICE_CAT_ALL, noticeCategory } from '../ui/lib/notice.mjs'
+import { NOTICE_CATS, NOTICE_CAT_ALL, noticeCategory } from '../ui/lib/notice/notice.mjs'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const DOC = 'docs/通知種類.md'
 const MIGRATIONS = 'supabase/migrations'
-const NOTICE_SRC = 'relay/asn/ui/lib/notice.mjs'
+const NOTICE_SRC = 'relay/asn/ui/lib/notice/notice.mjs'
 const RUST_SRC = 'relay/asn/src-tauri/src'
 const RUST_DIRS = ['bridge', 'partner']   // 數前綴時掃 RUST_SRC 底下的這幾個資料夾
 const read = rel => fs.readFileSync(path.join(REPO, rel), 'utf8').replace(/\r\n/g, '\n')

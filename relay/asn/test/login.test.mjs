@@ -7,8 +7,8 @@ import os from 'node:os'
 import path from 'node:path'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { bindNext, PENDING_HINT, PROVIDERS, SKIP_LABEL, accountView, canStart, errorText, needsDeviceSetup, phaseText, providerKeys, showSkip } from '../ui/lib/login.mjs'
-import { LoginPanel } from '../ui/lib/login-panel.mjs'
+import { bindNext, PENDING_HINT, PROVIDERS, SKIP_LABEL, accountView, canStart, errorText, needsDeviceSetup, phaseText, providerKeys, showSkip } from '../ui/lib/account/login.mjs'
+import { LoginPanel } from '../ui/lib/account/login-panel.mjs'
 import { defaultExe, runShot, shotCaptureSupported } from '../scripts/shot.mjs'
 import { assertShotNotBlank } from './shot-png.mjs'
 import { demoUploadUrl } from './png.mjs'
@@ -30,9 +30,9 @@ test('#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面�
   for (const s of ['bound', 'pending']) assert.deepEqual(bindNext({ state: s }), { action: 'enter' })
   assert.equal(canStart('restart'), false)
   assert.equal(showSkip(true, 'restart'), false)
-  const js = read('ui/login.js'), html = read('ui/login.html')
+  const js = read('ui/pages/login/login.js'), html = read('ui/pages/login/login.html')
   assert.ok(js.includes("phase.value = 'restart'") && js.includes('bindNext(out)'), 'login.js 要用 bindNext 並停在 restart')
-  assert.ok(read('ui/lib/login-panel.mjs').includes('out?.restart_failed'), '設定頁也要顯示提示')
+  assert.ok(read('ui/lib/account/login-panel.mjs').includes('out?.restart_failed'), '設定頁也要顯示提示')
   assert.ok(read('src-tauri/src/accounts/account.rs').includes('with_restart_result(out, restart)'), 'auth_bind 不能用 ? 吃掉綁定結果')
 })
 
@@ -96,28 +96,28 @@ test('設定頁登入區塊元件：未登入時有兩個登入鈕、沒有登�
   const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(LoginPanel) }))
   assert.ok(html.includes('用 Google 登入') && html.includes('用 GitHub 登入'))
   assert.ok(!html.includes('登出') && !html.includes('連到我的帳號'))
-  assert.ok(!read('ui/lib/login-panel.mjs').includes('連到我的帳號'), '拿掉「把這台電腦連到我的帳號」按鈕')
+  assert.ok(!read('ui/lib/account/login-panel.mjs').includes('連到我的帳號'), '拿掉「把這台電腦連到我的帳號」按鈕')
 })
 
 test('守門：前端用到的帳號指令，Rust 端都有註冊；前端檔案不碰權杖與金鑰', () => {
-  const api = read('ui/lib/tauri.mjs')
+  const api = read('ui/lib/core/tauri.mjs')
   const used = [...api.slice(api.indexOf('export const authApi')).matchAll(/invoke\('(auth_[a-z_]+)'/g)].map(m => m[1])
   assert.ok(used.length >= 6)
   assert.ok(used.includes('auth_bind') && used.includes('auth_skip_login'))
   assert.ok(!used.includes('auth_claim_this') && !used.includes('auth_setup_device'), '手動連到帳號的指令已拿掉')
   const lib = srcModule('lib.rs')
   for (const c of used) assert.ok(lib.includes(`account::${c}`), `lib.rs 沒註冊 ${c}`)
-  for (const f of ['ui/login.js', 'ui/login.html', 'ui/lib/login.mjs', 'ui/lib/login-panel.mjs']) {
+  for (const f of ['ui/pages/login/login.js', 'ui/pages/login/login.html', 'ui/lib/account/login.mjs', 'ui/lib/account/login-panel.mjs']) {
     assert.ok(!/access_token|refresh_token|x-relay-key|localStorage|auth_token|device_id/.test(read(f)), `${f} 不該碰權杖或金鑰`)
   }
 })
 
 test('守門：沒登入（且沒選暫時不登入）或沒有節點金鑰時，名單視窗轉去登入畫面，而且在「無法啟動」之前', () => {
-  const hub = jsSource('ui/list.js')
+  const hub = jsSource('ui/pages/list/list.js')
   const a = hub.indexOf('if (info.needs_login)')
   const b = hub.indexOf('if (info.error)')
   assert.ok(a > 0 && b > a)
-  assert.ok(hub.slice(a, b).includes("location.replace('login.html')"))
+  assert.ok(hub.slice(a, b).includes("location.replace('../login/login.html')"))
   const lib = srcModule('lib.rs')
   assert.ok(lib.includes('needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in, account::login_skipped(&app.data_dir))'))
   assert.ok(lib.includes('can_skip_login: app.relay.is_some()'), '只有已有節點金鑰才給「暫時不登入」')
@@ -141,7 +141,7 @@ test('守門：登出只清登入權杖，不刪節點金鑰', () => {
 })
 
 test('上次登入：頭像進大框、只有上次用的那顆按鈕有「上次使用」，預設用 ASN 自己的標誌原檔', () => {
-  const html = read('ui/login.html'), js = read('ui/login.js')
+  const html = read('ui/pages/login/login.html'), js = read('ui/pages/login/login.js')
   assert.ok(html.includes('v-if="lastProvider === p.key"') && html.includes('LAST_USED_LABEL'))
   assert.ok(js.includes('info.last_login?.provider') && js.includes('info.last_login?.avatar'))
   assert.ok(fs.existsSync(new URL('../ui/img/logo.svg', import.meta.url)))

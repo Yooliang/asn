@@ -4,10 +4,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { DEFAULT_PANEL_SIZE, MIN_PANEL_SIZE, PANEL_KINDS, isPanelTab, normalizePanelSize, panelItem, panelKindOf, panelTabId, panelTabItem, panelTitle, splitTabs } from '../ui/lib/panels.mjs'
-import { GUIDES } from '../ui/lib/guides.mjs'
-import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
-import { closeAllChatTabs, closeChatTab, closeOtherChatTabs, moveChatTab, normalizePinned, openChatTab, orderTabs, toggleChatPin } from '../ui/lib/ctabs.mjs'
+import { DEFAULT_PANEL_SIZE, MIN_PANEL_SIZE, PANEL_KINDS, isPanelTab, normalizePanelSize, panelItem, panelKindOf, panelTabId, panelTabItem, panelTitle, splitTabs } from '../ui/lib/settings/panels.mjs'
+import { GUIDES } from '../ui/lib/settings/guides.mjs'
+import { SETTING_CATS } from '../ui/lib/settings/settings-cats.mjs'
+import { closeAllChatTabs, closeChatTab, closeOtherChatTabs, moveChatTab, normalizePinned, openChatTab, orderTabs, toggleChatPin } from '../ui/lib/roster/ctabs.mjs'
 
 import { Window } from 'happy-dom'
 import { srcModule } from './helpers/rs-module.mjs'
@@ -104,7 +104,7 @@ test('分離模式視窗大小：預設 480×560；壞值、太小、不是數�
 })
 
 test('守門（樞紐）：openPanel 兩種模式都有、大小記在 asn-me.json、跨視窗走事件', () => {
-  const hub = jsSource('ui/list.js')
+  const hub = jsSource('ui/pages/list/list.js')
   assert.ok(/async function openPanel\(kind, key\)/.test(hub) && hub.includes('openChatTab(ui, panelTabId(kind), ui.pinnedChat)'), '整合＝開分頁')
   assert.ok(hub.includes('windowApi.openPanel(kind, panelTitle(kind, key), w, h)') && hub.includes("emit('asn:panel', { kind, key })"), '分離＝開視窗並換內容')
   assert.ok(hub.includes('guideSize: sizes.guide, settingSize: sizes.setting') && hub.includes('normalizePanelSize(savedMe.guideSize)'), '視窗大小存檔與讀回')
@@ -112,7 +112,7 @@ test('守門（樞紐）：openPanel 兩種模式都有、大小記在 asn-me.js
   // 設定一變就把快照推給設定視窗（只在分離模式）
   assert.ok(hub.includes("if (ui.mode === 'split') emit('asn:settings', settingsState.value)") && hub.includes('watch(settingsState, pushSettings, { deep: true })'))
   // 分頁列、右鍵選單
-  const { doc } = loadDoc('ui/list.html')
+  const { doc } = loadDoc('ui/pages/list/list.html')
   assert.ok(doc.querySelector('[v-for="t in tabItems"].ctab'), '分頁列一個分頁一格')
   const pin = doc.querySelector('[v-if="!chatTabMenuPanel"]')
   assert.ok(pin && pin.querySelector('button[role=menuitem]'), '面板分頁沒有「固定分頁」選項（固定鈕只在不是面板分頁時才顯示）')
@@ -124,7 +124,7 @@ test('守門（樞紐）：openPanel 兩種模式都有、大小記在 asn-me.js
 })
 
 test('守門（獨立視窗）：panel.html／panel.js 有自訂外框、標題、可移動與調整大小，並回報大小', () => {
-  const { doc } = loadDoc('ui/panel.html'), js = read('ui/panel.js')
+  const { doc } = loadDoc('ui/pages/panel/panel.html'), js = read('ui/pages/panel/panel.js')
   const bar = doc.querySelector('header.titlebar[data-tauri-drag-region]')
   assert.ok(bar, '自訂標題列可以拖')
   const btns = Object.fromEntries([...bar.querySelectorAll('button.tb')].map(b => [b.getAttribute('aria-label'), b.getAttribute('@click')]))
@@ -140,7 +140,7 @@ test('守門（Rust）：open_panel／close_panels 有註冊、只認兩種視�
   const lib = srcModule('lib.rs'), wins = read('src-tauri/src/shell/wins.rs')
   assert.ok(lib.includes('wins::open_panel') && lib.includes('wins::close_panels'))
   // #1863：panel.html 多一種「手機核對指紋時自動跳出的 QR Code」視窗，但只有指引、設定能變分頁、能由畫面叫開
-  assert.ok(wins.includes('panel.html?kind={kind}') && wins.includes('.min_inner_size(360.0, 320.0)'))
+  assert.ok(wins.includes('pages/panel/panel.html?kind={kind}') && wins.includes('.min_inner_size(360.0, 320.0)'))
   const caps = JSON.parse(read('src-tauri/capabilities/default.json'))
   assert.deepEqual(caps.windows, ['*'], '新視窗自動有事件與拖曳權限')
 })
@@ -159,7 +159,7 @@ test('守門（樣式）：分頁圖示與面板版面的 CSS 都在', () => {
 })
 
 test('「開始」頁籤只在完全沒有分頁時出現：開了設定或指引分頁也要收掉（跟開對話一樣）', async () => {
-  const { doc } = loadDoc('ui/list.html')
+  const { doc } = loadDoc('ui/pages/list/list.html')
   const homes = doc.querySelectorAll('.ctab.home')
   assert.equal(homes.length, 1)
   assert.equal(homes[0].getAttribute('v-if'), '!tabItems.length', '只在沒有任何分頁（對話、設定、指引都算）時出現')

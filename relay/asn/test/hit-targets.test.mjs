@@ -101,7 +101,7 @@ test('基準檔：存在、格式一致、涵蓋每個手機設定頁情境（�
   const b = readJson(BASELINE)
   assert.deepEqual(baselineProblems(b), [])
   assert.equal(b.min, MIN_TARGET_PX)
-  const phone = SCENARIOS.filter(s => s.page.startsWith('m.html') && s.probe?.setPage).map(s => s.name).sort()
+  const phone = SCENARIOS.filter(s => s.page.startsWith('pages/m/m.html') && s.probe?.setPage).map(s => s.name).sort()
   assert.ok(phone.length >= 30, `手機設定頁情境只有 ${phone.length} 個`)
   assert.deepEqual(Object.keys(b.scenarios).sort(), phone, '基準涵蓋的情境和 SCENARIOS 裡的手機設定頁情境不同：新增或拿掉情境後要用 node scripts/hit-targets.mjs --update 重量')
   for (const x of b.violations) assert.ok(minSide(x) < MIN_TARGET_PX, `基準裡有不是違規的一筆：${lineOf(x)}`)

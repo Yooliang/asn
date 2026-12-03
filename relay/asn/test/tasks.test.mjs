@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { headerPsm, idleCountOf, taskCountOf, taskView } from '../ui/lib/tasks.mjs'
-import { buildFriends, psmOf } from '../ui/lib/roster.mjs'
-import { overlayLocal } from '../ui/lib/local-status.mjs'
+import { headerPsm, idleCountOf, taskCountOf, taskView } from '../ui/lib/tasks/tasks.mjs'
+import { buildFriends, psmOf } from '../ui/lib/roster/roster.mjs'
+import { overlayLocal } from '../ui/lib/partner/local-status.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -54,10 +54,10 @@ test('列表資料：缺欄位、怪格式不報錯；件數取名單與查詢�
 })
 
 test('接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /<span class="to-psm" v-if="toPsm" v-html="emo\(toPsm\)"><\/span>/)
   assert.match(pane, /headerPsm\(props\.friend\?\.psm\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /tasksQuery: req => invoke\('tasks_query', \{ req \}\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /tasksQuery: req => invoke\('tasks_query', \{ req \}\)/)
   const lib = srcModule('lib.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn tasks_query\(/)
   assert.match(lib, /subagents_query, tasks_query,/)
@@ -104,13 +104,13 @@ test('列表資料（#1368）：分在跑與閒置兩組，各自補「還有 N 
 })
 
 test('列表畫面（#1368）：先列在跑的，閒置收在後面一段、段落標題與每件標「閒置」', () => {
-  const bar = read('ui/lib/actionbar.mjs')
+  const bar = read('ui/lib/chat/actionbar.mjs')
   const run = bar.indexOf('v-for="it in taskList.items"'), idle = bar.indexOf('v-for="it in taskList.idle"')
   assert.ok(run > 0 && idle > run, '在跑的在前')
 })
 
 test('大按鈕（#1368）：只有閒置、沒有在跑時不畫紅色「0」，只留小字「閒置 M」', () => {
-  const bar = read('ui/lib/actionbar.mjs')
+  const bar = read('ui/lib/chat/actionbar.mjs')
   const badgeIf = /class="ab-badge" v-if="([^"]+)"/.exec(bar)[1]
   const idleIf = /class="ab-idle" v-if="([^"]+)"/.exec(bar)[1]
   const show = (expr, tasks) => Function('slot', `return (${expr})`)({ tasks })

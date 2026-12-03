@@ -2,8 +2,8 @@
 // 只有「最近 10 分鐘內發出、還沒有叫醒順序」的訊息才值得補問；補問沿用 reads 的呼叫（不標已讀、只讀最後一則之後）；超時就停；舊後台不再問。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { WAKE_WAIT_MS, applyWakes, hasPendingWakes, roomLog } from '../ui/lib/mobile-rooms.mjs'
-import { createRoomHub } from '../ui/lib/room-hub.mjs'
+import { WAKE_WAIT_MS, applyWakes, hasPendingWakes, roomLog } from '../ui/lib/mobile/mobile-rooms.mjs'
+import { createRoomHub } from '../ui/lib/rooms/room-hub.mjs'
 
 const NOW = Date.parse('2026-10-24T10:05:00Z')
 const M = (seq, over = {}) => ({ seq, from: 'P', from_name: '擁有者', from_kind: 'human', relation: 'mine', body: '嗨', at: '2026-10-24T10:00:00Z', mentions: [], ...over })

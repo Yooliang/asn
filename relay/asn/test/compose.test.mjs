@@ -6,7 +6,7 @@ import {
   COMPOSE_HINT_MERGED,
   composeHintTitle,
   composePlaceholder,
-} from '../ui/lib/compose.mjs'
+} from '../ui/lib/chat/compose.mjs'
 
 test('輸入提示：整合模式用較短 placeholder，完整說明放在 title', () => {
   assert.equal(composePlaceholder('merged'), COMPOSE_HINT_MERGED)
@@ -17,7 +17,7 @@ test('輸入提示：整合模式用較短 placeholder，完整說明放在 titl
 })
 
 test('守門：ChatPane 接上 compose 提示與 win-mode；輸入列大頭貼條件與 main 相同', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(pane.includes('composePlaceholder(props.winMode)'))
   assert.ok(pane.includes(':placeholder="composeHint"'))
   assert.ok(pane.includes('v-if="sideCol"'))

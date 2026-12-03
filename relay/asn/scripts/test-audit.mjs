@@ -7,7 +7,7 @@
 // ── 轉換規則（issue 3.1；這裡是機械判定，審查者再核對）──────────────────────────
 //  先決條件：所有計數都是靜態文字分析的「粗估」，不執行測試；只用來排序與提醒，不是精確數字。
 //  「讀 ui 原始碼」＝測試用字串字面值指到一個實際存在於 ui/ 底下的檔案（readFileSync／read()／new URL／path.join(…,'ui',…)）。
-//     ・字面值含 ui/ 前綴（'../ui/list.js'、'ui/m.html'、join(root,'ui','m.html')）一律算。
+//     ・字面值含 ui/ 前綴（'../ui/pages/list/list.js'、'ui/pages/m/m.html'、join(root,'ui','m.html')）一律算。
 //     ・不含 ui/ 前綴的字面值（'list.js'）只在該測試有「ui 目錄 helper」（出現 `ui/${`、'../ui/' 目錄字面值、'ui' 目錄字面值）時才算，避免誤抓。
 //     ・含 ${…} 的動態路徑無法解析，不計入（只會少算，不會多算）。
 //  「import ui 模組」＝ import … from '../ui/…'：當模組用，不算讀原始碼字串，另列欄位。
@@ -25,7 +25,7 @@ import process from 'node:process'
 import { isMainScript, root as ROOT, scriptsDir as SCRIPTS_DIR } from './root.mjs'
 
 const UI_DIR = path.join(ROOT, 'ui')
-const FRAGILE = ['ui/m.html', 'ui/lib/settings-panel.mjs', 'ui/list.html', 'ui/m.js']
+const FRAGILE = ['ui/pages/m/m.html', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.html', 'ui/pages/m/m.js']
 /** 腳本內容有這些字，就是會自己啟動／操作瀏覽器（smoke-ui 靠 findBrowser 找 Chrome）。 */
 const BROWSER_SCRIPT_RE = /findBrowser|puppeteer|--headless|Page\.navigate|Runtime\.evaluate/
 const SPAWN_SMOKE_RE = /(?:spawn|spawnSync|execFile|execFileSync|fork)\([^)]*?(smoke-[\w-]+\.mjs)/g

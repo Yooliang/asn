@@ -1,8 +1,8 @@
 // #351 開新夥伴「經 pi」：廠牌→提供者、能不能經 pi、模型清單、開 pi 參數。資料形狀照 asn西川 #748 的 pi 1.4.0 實測。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PI_VIA_READY } from '../ui/lib/flags.mjs'
-import { VENDOR_PI_PROVIDER, PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piOnlyVendorRows, piLaunchArgs } from '../ui/lib/pi-models.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { PI_VIA_READY } from '../ui/lib/core/flags.mjs'
+import { VENDOR_PI_PROVIDER, PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piOnlyVendorRows, piLaunchArgs } from '../ui/lib/launch/pi-models.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const MODELS = [
   { provider: 'anthropic', model: 'claude-x', thinking: 'yes', images: 'yes' },
@@ -56,7 +56,7 @@ test('開 pi 參數：模型一定要在這次查到的清單裡，否則不送'
 })
 
 test('後端 pi_providers 格式轉換（#363）：missing＝這版 pi 沒有；unknown 與壞資料不放', async () => {
-  const { providerStates } = await import('../ui/lib/pi-models.mjs')
+  const { providerStates } = await import('../ui/lib/launch/pi-models.mjs')
   const m = providerStates([{ provider: 'anthropic', state: 'ready' }, { provider: 'google', state: 'not_ready' }, { provider: 'qwen', state: 'missing' }, { provider: 'xai', state: 'unknown' }, { provider: 'x;y', state: 'ready' }, null])
   assert.deepEqual(m, { anthropic: 'ready', google: 'not_ready', qwen: 'provider_not_found' })
   assert.deepEqual(providerStates('oops'), {})
@@ -65,16 +65,16 @@ test('後端 pi_providers 格式轉換（#363）：missing＝這版 pi 沒有；
 
 test('接線（#351）：經 pi 開新夥伴一律用 pi 的啟動設定，帶 piLaunchArgs 驗過的提供者與模型；清單外不送；打開對話框才查、60 秒內不重查', async () => {
   const fs = await import('node:fs')
-  const js = jsSource('ui/list.js')
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
+  const js = jsSource('ui/pages/list/list.js')
+  const html = fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8')
   const submit = js.slice(js.indexOf('async function submitPartnerDlg'), js.indexOf('async function submitTermViaDialog'))
   assert.ok(submit.includes("dlgAuto.value.run === 'pi' ? piLaunchArgs("), '送出前先過 piLaunchArgs')
-  const lib = fs.readFileSync(new URL('../ui/lib/auto-run.mjs', import.meta.url), 'utf8')
+  const lib = fs.readFileSync(new URL('../ui/lib/launch/auto-run.mjs', import.meta.url), 'utf8')
   assert.ok(submit.includes('localLaunchRequest(dlgAuto.value,') && submit.includes('viaPi }'), '送出內容由 localLaunchRequest 組，帶驗過的 viaPi')
   assert.ok(lib.includes("profile: 'pi'") && lib.includes('pi_provider: viaPi.provider') && lib.includes('pi_model: viaPi.model'), '帶 pi_provider／pi_model')
   assert.ok(submit.includes("throw new Error('pi 的模型清單裡沒有這個模型"), '清單外不送')
   assert.ok(js.includes('if (Date.now() - piInfo.at < 60_000) return'), '60 秒內不重查')
-  assert.equal(PI_VIA_READY, true, '旗標值在 ui/lib/flags.mjs')
+  assert.equal(PI_VIA_READY, true, '旗標值在 ui/lib/core/flags.mjs')
   assert.ok(!js.includes('const PI_VIA_READY'), '旗標不在 list.js 宣告')
   assert.ok(js.includes('piReady: PI_VIA_READY && piChoice.value.ok'), 'autoRunFor 的 piReady 看 pi 自己回答的狀態')
   assert.ok(html.includes('v-model="partnerDlg.piModel"') && html.includes('v-for="m in piChoice.models"'), '第 2 頁「型號」那一格列 pi 的模型（#2354：只能經 pi 的廠牌，原本在第 3 頁）')
@@ -85,8 +85,8 @@ test('接線（#351）：經 pi 開新夥伴一律用 pi 的啟動設定，帶 p
 
 test('接線（#351）：DeepSeek、MiniMax 以「只能經 pi」列進開新夥伴廠牌；選廠牌照 vendor 找，不會跟 pi 搞混', async () => {
   const fs = await import('node:fs')
-  const js = jsSource('ui/list.js')
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
+  const js = jsSource('ui/pages/list/list.js')
+  const html = fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8')
   // #2354：永遠列出（沒有 pi＝尚未安裝、沒登入＝尚未登入），不再「列得到才出現」
   assert.ok(js.includes('PI_ONLY_VENDORS.map(v =>') && js.includes('piVendorState(v.id, piInfo.models, piInfo.providers,'), '永遠列出，帶狀態')
   assert.ok(!js.includes('piOnlyVendorRows('), '本機不再用「列得到才出現」的版本')

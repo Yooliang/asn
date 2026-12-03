@@ -1,14 +1,14 @@
-// #1853 第 2 張：前端的存檔鍵名常數（ui/lib/storage-keys.mjs）要跟 Rust 設定層（src-tauri/src/settings/docs.rs）逐一對齊。
+// #1853 第 2 張：前端的存檔鍵名常數（ui/lib/core/storage-keys.mjs）要跟 Rust 設定層（src-tauri/src/settings/docs.rs）逐一對齊。
 // 做法：直接解析 Rust 原始碼（rustDocs），不編譯 Rust——這台機器記憶體吃緊，而且 docs.rs 的欄位宣告是單行 `pub 名字: 型別,`，解析穩定。
 // 另一條路是寫一支 Rust 測試輸出欄位名單再讓 JS 讀，要多編一次 Rust，沒有選。
 // Rust 改名、多一個、少一個欄位，這裡都會紅；同時 settings-list.test.mjs 會拿同一份 Rust 解析結果去對設定值清單。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { DOC_FIELDS, LAUNCH_PREFS_FIELDS, ME_FIELDS_PENDING, ONBOARD_FIELDS } from '../ui/lib/storage-keys.mjs'
-import { PENDING_KEY, PENDING_BASE_KEY } from '../ui/lib/device-rename.mjs'
-import { launchPrefsToSave, normalizeLaunchPrefs } from '../ui/lib/launch-prefs.mjs'
-import { DEFAULT_CFG } from '../ui/lib/voice-prefs.mjs'
+import { DOC_FIELDS, LAUNCH_PREFS_FIELDS, ME_FIELDS_PENDING, ONBOARD_FIELDS } from '../ui/lib/core/storage-keys.mjs'
+import { PENDING_KEY, PENDING_BASE_KEY } from '../ui/lib/device/device-rename.mjs'
+import { launchPrefsToSave, normalizeLaunchPrefs } from '../ui/lib/launch/launch-prefs.mjs'
+import { DEFAULT_CFG } from '../ui/lib/voice/voice-prefs.mjs'
 import { diffKeys, rustDocs } from './settings-list-check.mjs'
 
 const read = rel => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -60,7 +60,7 @@ test('asn-me.json 待送名字的欄位 ＝ device-rename.mjs 的常數', () => 
 })
 
 test('asn-onboard.json：存檔欄位 ＝ ONBOARD_FIELDS（onboard.mjs 只送 done）', () => {
-  const src = read('ui/lib/onboard.mjs')
+  const src = read('ui/lib/onboard/onboard.mjs')
   const sent = new Set([...src.matchAll(/patchWithFallback\(store, \{ (\w+): /g)].map(m => m[1]))
   assert.deepEqual([...sent], [...ONBOARD_FIELDS])
 })

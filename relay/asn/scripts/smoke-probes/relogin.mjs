@@ -167,7 +167,7 @@ export default {
   kind: '手機重新登入 Claude 檢查',
   source: probe => reloginProbeSource(typeof probe.relogin === 'string' ? probe.relogin : 'base'),
   // 都開減少動態：截圖固定
-  scenarios: CASES.map(c => ({ name: c.name, page: 'm.html', state: { signedIn: true, mlayout: true, relogin: c.kind, ...(c.skin ? { skin: c.skin } : {}) }, ready: '#app.m .m-row-btn', probe: { relogin: c.kind }, ...(c.shot ? { shot: c.shot } : {}), reducedMotion: true })),
+  scenarios: CASES.map(c => ({ name: c.name, page: 'pages/m/m.html', state: { signedIn: true, mlayout: true, relogin: c.kind, ...(c.skin ? { skin: c.skin } : {}) }, ready: '#app.m .m-row-btn', probe: { relogin: c.kind }, ...(c.shot ? { shot: c.shot } : {}), reducedMotion: true })),
   // 辦公室（Q）回報目前的 Claude 帳號登入失效；送出要求與查狀態都只記下來
   table: (scenario, t) => {
     if (!scenario.state?.relogin) return undefined

@@ -1,10 +1,10 @@
 // #347 名單「活躍度」：三級、8 小時門檻、離開活躍的 5 分鐘緩衝、離線 3 分鐘去抖、忙閒切換不換組。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ACTIVE_WINDOW_MS, LEAVE_GRACE_MS, OFFLINE_DEBOUNCE_MS, ACTIVITY_LEVELS, rawActivity, nextActivity, activityRound, withActivity } from '../ui/lib/activity.mjs'
-import { groupInDevice } from '../ui/lib/tabs.mjs'
-import { pageTabs, pageItems, DIMS } from '../ui/lib/dims.mjs'
-import { RECENT_WINDOW_MS } from '../ui/lib/recent.mjs'
+import { ACTIVE_WINDOW_MS, LEAVE_GRACE_MS, OFFLINE_DEBOUNCE_MS, ACTIVITY_LEVELS, rawActivity, nextActivity, activityRound, withActivity } from '../ui/lib/roster/activity.mjs'
+import { groupInDevice } from '../ui/lib/roster/tabs.mjs'
+import { pageTabs, pageItems, DIMS } from '../ui/lib/roster/dims.mjs'
+import { RECENT_WINDOW_MS } from '../ui/lib/roster/recent.mjs'
 
 const H = 60 * 60 * 1000, M = 60 * 1000
 const NOW = 1_800_000_000_000

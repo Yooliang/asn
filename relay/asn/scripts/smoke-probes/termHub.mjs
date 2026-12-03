@@ -121,9 +121,9 @@ export default {
     term_view_open: { by: 'partnerId', values: { [LTERM_PARTNERS.demo]: TERM_HUB_IDS.demo, [LTERM_PARTNERS.demo2]: TERM_HUB_IDS.demo2 }, fallback: TERM_HUB_IDS.chat },
   } : undefined),
   scenarios: [
-    { name: 'list-term-hub-keep', page: 'list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'keep', end: 'A' } }, shot: 'list-term-hub-keep-a.png' },
-    { name: 'list-term-hub-keep-b', page: 'list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'keep', end: 'B' } }, shot: 'list-term-hub-keep-b.png' },
-    { name: 'chat-term-hub', page: 'chat.html?id=P%2Fdemo', state: { signedIn: true, dtermLocal: true }, ready: '#app.win', probe: { termHub: { kind: 'chat' } }, shot: 'chat-term-hub.png' },
-    { name: 'list-term-hub-other-window', page: 'list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'other' } }, shot: 'list-term-hub-other.png' },
+    { name: 'list-term-hub-keep', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'keep', end: 'A' } }, shot: 'list-term-hub-keep-a.png' },
+    { name: 'list-term-hub-keep-b', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'keep', end: 'B' } }, shot: 'list-term-hub-keep-b.png' },
+    { name: 'chat-term-hub', page: 'pages/chat/chat.html?id=P%2Fdemo', state: { signedIn: true, dtermLocal: true }, ready: '#app.win', probe: { termHub: { kind: 'chat' } }, shot: 'chat-term-hub.png' },
+    { name: 'list-term-hub-other-window', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'other' } }, shot: 'list-term-hub-other.png' },
   ],
 }

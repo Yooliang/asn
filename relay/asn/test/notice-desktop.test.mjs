@@ -2,12 +2,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { FIXED_TABS, TOP_TABS } from '../ui/lib/tabs.mjs'
+import { FIXED_TABS, TOP_TABS } from '../ui/lib/roster/tabs.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 import {
   NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_ID, NOTICE_TAB,
   filterNoticeRows, noticeCategory, noticeLines, noticeRest, noticeRows, noticeTime, noticeUnreadCount, withoutNoticeItems, withoutNoticeTabs,
-} from '../ui/lib/notice.mjs'; import { jsSource } from './helpers/js-module.mjs'
+} from '../ui/lib/notice/notice.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = new URL('../ui/', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, UI), 'utf8')
@@ -97,7 +97,7 @@ test('withoutNoticeTabs：拿掉通知對話與通知內容分頁，其他照順
 test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429）；名單不再放通知組；通知內容用 {{ }} 不用 v-html', () => {
   assert.deepEqual(TOP_TABS[3], { key: 'notice', label: '通知' })
   assert.ok(FIXED_TABS.some(t => t.key === 'notice'))
-  const js = jsSource('ui/list.js'), html = read('list.html'), css = styleCss()
+  const js = jsSource('ui/pages/list/list.js'), html = read('pages/list/list.html'), css = styleCss()
   assert.ok(!/withNoticeGroup/.test(js), '電腦版名單不再用 withNoticeGroup')
   assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)\)/, '名單（含搜尋）拿掉通知對話')
   assert.match(js, /archivedFriends\(friendsAct\.value\), o\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
@@ -115,7 +115,7 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
 })
 
 test('守門：通知不會變成一般對話分頁；存檔與還原都拿掉通知分頁', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /if \(id === NOTICE_ID \|\| id === NOTICE_TAB\) return openNoticeFromChat\(\)/, 'openChat 遇到通知改走通知頁籤')
   assert.match(js, /snapshotSession\(\{ tabs: withoutNoticeTabs\(ui\.tabs\)/, '存檔不存通知分頁')
   assert.match(js, /const saved = withoutNoticeTabs\(r\.tabs\)/, '還原時丟掉舊存檔的通知分頁')
@@ -130,13 +130,13 @@ test('守門：通知不會變成一般對話分頁；存檔與還原都拿掉�
 })
 
 test('「通知」分頁不能固定：右鍵選單不給「固定分頁」，就算叫到也不動', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const chatTabMenuPanel = computed\(\(\) => isPanelTab\(chatTabMenu\.value\) \|\| chatTabMenu\.value === NOTICE_TAB\)/)
   assert.match(js, /const menuTogglePin = \(\) => runTabMenu\(id => \{ if \(id === NOTICE_TAB\) return;/)
 })
 
 test('正在看通知（左邊選著通知頁籤，或右邊開著通知內容）時，新通知不算未讀、不跳提示', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const noticeOnScreen = \(\) => railTabNow\(\) === 'notice' \|\| \(ui\.mode === 'merged' && ui\.active === NOTICE_TAB\)/)
   assert.match(js, /const chatShownId = async id => \(id === NOTICE_ID && noticeOnScreen\(\) \? Boolean\(await windowApi\.mainVisible\(\)\) : chatShown\(/)
   assert.match(js, /setRailTabNow\(\(\) => shotTab\.value\)/)

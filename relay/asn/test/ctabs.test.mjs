@@ -19,7 +19,7 @@ import {
   chatTabSameZone,
   dropInsertBefore,
   moveChatTab,
-} from '../ui/lib/ctabs.mjs'; import { jsSource } from './helpers/js-module.mjs'
+} from '../ui/lib/roster/ctabs.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('固定清單：只收字串、去重、上限', () => {
   assert.deepEqual(normalizePinned(null), [])
@@ -151,7 +151,7 @@ test('關閉閒置：全是閒置＝同全部關閉；沒有閒置＝不動；�
 })
 
 test('關閉閒置：通話中的分頁（整合模式 chat-pane 的 call-state、分開模式對話視窗的廣播）算忙碌，不被關', async () => {
-  const { createCallBeats, CALL_BEAT_EXPIRE_MS } = await import('../ui/lib/call-beats.mjs')
+  const { createCallBeats, CALL_BEAT_EXPIRE_MS } = await import('../ui/lib/call/call-beats.mjs')
   let t = 1000
   const beats = createCallBeats({ now: () => t })
   const merged = { b: true }
@@ -171,6 +171,6 @@ test('關閉閒置：通話中的分頁（整合模式 chat-pane 的 call-state�
 })
 
 test('關閉閒置：名單視窗真的把通話狀態接到分頁（接線守門）', () => {
-  const js = jsSource('ui/list.js'), html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
+  const js = jsSource('ui/pages/list/list.js'), html = fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8')
   assert.match(js, /tabFriendOf = id => withCallState\([^\n]*callBeats\.isCalling\(id\)/, '分開模式的廣播也要算進去')
 })

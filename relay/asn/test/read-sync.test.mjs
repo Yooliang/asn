@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { batchOf, cleanMarks, lastIncomingAt, mergeMarks, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../ui/lib/read-sync.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { batchOf, cleanMarks, lastIncomingAt, mergeMarks, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../ui/lib/chat/read-sync.mjs'
 import { memStore, sleep } from './helpers.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -23,8 +23,8 @@ test('對話鍵：夥伴 ID 優先；否則 n:節點/名字；群組 g:代號；
   // 與封存同一套寫法（後台 archive 鍵）
   assert.equal(readKey({ node: 'H', agent: '沒夥伴' }), 'n:H/沒夥伴')
   // 兩端都用 core.mjs 的同一個函式，不得各寫一份
-  assert.match(read('ui', 'lib', 'core.mjs'), /import \{[^}]*readKey[^}]*\} from '\.\/read-sync\.mjs'/)
-  assert.doesNotMatch(jsSource('ui/m.js') + read('ui', 'list.js'), /readKey\s*=|function readKey/)
+  assert.match(read('ui', 'lib', 'core/core.mjs'), /import \{[^}]*readKey[^}]*\} from '\.\.\/chat\/read-sync\.mjs'/)
+  assert.doesNotMatch(jsSource('ui/pages/m/m.js') + read('ui', 'pages/list/list.js'), /readKey\s*=|function readKey/)
 })
 
 test('純函式：最後一則收到的信、已讀位置之後還有幾則、合併只往前、整理外部資料', () => {
@@ -193,9 +193,9 @@ test('相容：舊後台（404）靜默退回本機行為且這次不再問；�
 })
 
 test('守門：兩端 transport、Rust 指令（電腦與手機清單都有）、本人簽章、後台只對 read_sync 讀簽章', () => {
-  assert.match(read('ui', 'lib', 'tauri.mjs'), /readSync: body => invoke\('relay_read_sync', \{ body \}\)/)
-  assert.match(read('ui', 'lib', 'tauri.mjs'), /readSync: body => call\('relay_read_sync', \{ body \}\)/)   // 手機的在 mobileRelayApi（#2106 ⑩）
-  assert.match(jsSource('ui/m.js'), /const transport = mobileRelayApi/)
+  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /readSync: body => invoke\('relay_read_sync', \{ body \}\)/)
+  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /readSync: body => call\('relay_read_sync', \{ body \}\)/)   // 手機的在 mobileRelayApi（#2106 ⑩）
+  assert.match(jsSource('ui/pages/m/m.js'), /const transport = mobileRelayApi/)
   const lib = srcModule('lib.rs')
   assert.match(lib, /#\[tauri::command\]\nasync fn relay_read_sync\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    r\.read_sync_signed\(&body, token\.as_deref\(\)\)\.await/)
   const d = /#\[cfg\(desktop\)\]\n\s*let builder = builder\s*\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
@@ -205,9 +205,9 @@ test('守門：兩端 transport、Rust 指令（電腦與手機清單都有）�
 })
 
 test('手機開著畫面：定時取回別台的已讀，只在前景問；回前景馬上問一次（#856）', async () => {
-  const { READ_VISIBLE_POLL_MS } = await import('../ui/lib/read-sync.mjs')
+  const { READ_VISIBLE_POLL_MS } = await import('../ui/lib/chat/read-sync.mjs')
   assert.ok(READ_VISIBLE_POLL_MS >= 10_000 && READ_VISIBLE_POLL_MS <= 30_000, '不用等 60 秒，也不要太頻繁')
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /setInterval\(\(\) => \{ if \(document\.visibilityState === 'visible'\) void core\.syncReads\(\) \}, READ_VISIBLE_POLL_MS\)/)
   assert.match(js, /core\.refreshRosterSoon\(\); void core\.syncReads\(\); void roomsHook\.refresh\?\.\(\)/)
 })

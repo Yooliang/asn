@@ -1,8 +1,8 @@
 // 2429 三審：重啟終端服務時，核對遇到服務沒有回應 → 電腦端回一句話，畫面問本人再確認一次，確認後帶 confirmed=true 再呼叫。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { muxKey } from '../ui/lib/task-tree.mjs'
-import { createTaskManager, initialState } from '../ui/lib/task-manager.mjs'
+import { muxKey } from '../ui/lib/tasks/task-tree.mjs'
+import { createTaskManager, initialState } from '../ui/lib/tasks/task-manager.mjs'
 import { taskmgrSnapshot } from '../scripts/smoke-lib.mjs'
 
 const NOW = 1_800_000_000_000

@@ -1,5 +1,5 @@
 // #1829 設備詳情頁要看得出是哪一台：建立時間、平台、最後在線、代號末 4 碼；名字空白時用辨認線索；下面有「改名」「移除」。
-// 電腦版設定頁與手機設備頁共用 lib/device-identity.mjs（一份文字、一份整理資料的規則、一個元件）。
+// 電腦版設定頁與手機設備頁共用 lib/device/device-identity.mjs（一份文字、一份整理資料的規則、一個元件）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -7,17 +7,17 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記（<!--[-->、<!--]-->），比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
-import { nodeFactsOf } from '../ui/lib/device-known.mjs'
-import { canShowBackRow } from '../ui/lib/device-order.mjs'
-import { deviceTabs } from '../ui/lib/tabs.mjs'
-import { groupItems } from '../ui/lib/dims.mjs'
-import { groupByDevice } from '../ui/lib/roster.mjs'
-import { nodeLabelOf } from '../ui/lib/account-roster.mjs'
-import { launchDevices } from '../ui/lib/mobile-launch.mjs'
-import { deviceIdentity, nodeTail, unnamedClue, IDENTITY_TEXT } from '../ui/lib/device-identity.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { acctDeviceTree } from '../ui/lib/mobile/mobile-acct.mjs'
+import { nodeFactsOf } from '../ui/lib/device/device-known.mjs'
+import { canShowBackRow } from '../ui/lib/device/device-order.mjs'
+import { deviceTabs } from '../ui/lib/roster/tabs.mjs'
+import { groupItems } from '../ui/lib/roster/dims.mjs'
+import { groupByDevice } from '../ui/lib/roster/roster.mjs'
+import { nodeLabelOf } from '../ui/lib/account/account-roster.mjs'
+import { launchDevices } from '../ui/lib/mobile/mobile-launch.mjs'
+import { deviceIdentity, nodeTail, unnamedClue, IDENTITY_TEXT } from '../ui/lib/device/device-identity.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-19T12:00:00+08:00')
@@ -101,28 +101,28 @@ test('#1829 在線的設備不能移除：按鈕變灰並說明原因（本機�
 })
 
 test('#1829 名字空白時，改名框預設是空的，不把「未命名設備」「這台電腦」塞進去', () => {
-  assert.match(read('../ui/lib/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.named \? curDev\.value\.label : ''/)
-  assert.doesNotMatch(read('../ui/lib/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.label \?\? ''/)
-  assert.match(jsSource('ui/m.js'), /text: d\.named \? \(d\.label \?\? ''\) : ''/)
-  assert.doesNotMatch(jsSource('ui/m.js'), /text: d\.label \?\? ''/)
+  assert.match(read('../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.named \? curDev\.value\.label : ''/)
+  assert.doesNotMatch(read('../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.label \?\? ''/)
+  assert.match(jsSource('ui/pages/m/m.js'), /text: d\.named \? \(d\.label \?\? ''\) : ''/)
+  assert.doesNotMatch(jsSource('ui/pages/m/m.js'), /text: d\.label \?\? ''/)
 })
 
 test('#1829 手機與電腦共用同一份：元件、文字、資料都從 device-identity／同一條資料路徑來', () => {
-  const m = read('../ui/m.html'), mjs = jsSource('ui/m.js'), list = jsSource('ui/list.js')
+  const m = read('../ui/pages/m/m.html'), mjs = jsSource('ui/pages/m/m.js'), list = jsSource('ui/pages/list/list.js')
   // 辨認區（device-identity）兩邊都由共用的 AsnDeviceDetail 畫（#1763 C7b-1）：電腦、手機兩個版面各一處，同一個元件、同一份 dev.identity
   const detail = read('../ui/parts/device-detail.mjs')
   assert.equal((detail.match(/<device-identity :identity="dev\.identity"/g) ?? []).length, 2, '電腦、手機兩個版面都用辨認區元件')
-  assert.match(read('../ui/lib/settings-panel.mjs'), /<asn-device-detail[^>]*:dev="curDev"/)
+  assert.match(read('../ui/lib/settings/settings-panel.mjs'), /<asn-device-detail[^>]*:dev="curDev"/)
   assert.match(mjs, /app\.component\('device-identity', DeviceIdentity\)/)
   for (const src of [mjs, list]) assert.match(src, /nodeFacts: nodeFacts\.value/, '兩邊都把名單的時間欄位餵給設備樹')
   for (const src of [mjs, list]) assert.match(src, /nodeFacts\.value = s\.nodeFacts \?\? \{\}/)
-  assert.match(read('../ui/lib/core.mjs'), /this\.nodeFacts = nodeFactsOf\(members\)/)
+  assert.match(read('../ui/lib/core/core.mjs'), /this\.nodeFacts = nodeFactsOf\(members\)/)
   // 兄弟副本：「還沒連線過」這句整個畫面檔裡都不再出現
-  for (const f of ['../ui/m.html', '../ui/m.js', '../ui/list.js', '../ui/lib/settings-panel.mjs', '../ui/lib/mobile-known-peers.mjs']) assert.ok(!read(f).includes('還沒連線過'), f)
+  for (const f of ['../ui/pages/m/m.html', '../ui/pages/m/m.js', '../ui/pages/list/list.js', '../ui/lib/settings/settings-panel.mjs', '../ui/lib/mobile/mobile-known-peers.mjs']) assert.ok(!read(f).includes('還沒連線過'), f)
 })
 
 test('#1829 辨認資料在畫面上只用文字插值（不走 innerHTML）', () => {
-  assert.doesNotMatch(read('../ui/lib/device-identity.mjs'), /innerHTML|v-html/)
+  assert.doesNotMatch(read('../ui/lib/device/device-identity.mjs'), /innerHTML|v-html/)
   assert.equal(deviceIdentity({ node: 'abcd1234', named: false, platform: 'ios', phone: true, now: NOW }).title, '手機（1234）')
 })
 
@@ -136,7 +136,7 @@ test('#1829 「顯示回名單」電腦和手機同一個條件（只看已隱�
     assert.equal(desk, want, `電腦：${name}`)
     assert.equal(phone, want, `手機：${name}`)
   }
-  assert.match(jsSource('ui/m.js'), /const acctCanShowBack = computed\(\(\) => canShowBackRow\(acctCur\.value\)\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /const acctCanShowBack = computed\(\(\) => canShowBackRow\(acctCur\.value\)\)/)
   assert.match(read('../ui/parts/device-detail.mjs'), /v-if="curCanShowBack && !askRemove"/)   // 電腦版在元件裡（#1763 C7b-1），和手機版同一個 canShowBackRow
   assert.match(read('../ui/parts/device-detail.mjs'), /const curCanShowBack = computed\(\(\) => canShowBackRow\(props\.dev\)\)/)
 })
@@ -160,16 +160,20 @@ test('#1829 名字空白的線索全畫面同一個函式：設備列表、頁�
 
 test('#1829 畫面檔裡不再有自己寫死的「未命名設備」（只剩三處，各有理由）', () => {
   const hits = []
-  for (const dir of ['../ui', '../ui/lib']) for (const f of fs.readdirSync(new URL(`${dir}/`, import.meta.url))) {
+  // 搬進 pages/<頁>/、lib/<組>/ 後（#2479 畫面批）：搬前掃 ui/ 根（各頁的 .js／.html＋skin-boot.js）與 ui/lib/ 這一層（拆檔資料夾不掃）；
+  // 現在對應的是 pages/<頁>/ 裡跟頁同名的 .js／.html（同資料夾的子模組不掃，和搬前一樣）、themes/skin-boot.js、lib/<組>/ 這一層
+  const uiDirs = ['themes', ...fs.readdirSync(new URL('../ui/pages/', import.meta.url)).map(p => `pages/${p}`), ...fs.readdirSync(new URL('../ui/lib/', import.meta.url)).map(g => `lib/${g}`)]
+  for (const dir of uiDirs) for (const f of fs.readdirSync(new URL(`../ui/${dir}/`, import.meta.url))) {
     if (!/\.(m?js|html)$/.test(f)) continue
-    const src = read(`${dir}/${f}`)
+    if (dir.startsWith('pages/') && !f.startsWith(`${dir.slice('pages/'.length)}.`)) continue
+    const src = read(`../ui/${dir}/${f}`)
     if (/UNNAMED_DEVICE|'未命名設備'/.test(src.replace(/\/\/.*$/gm, ''))) hits.push(f)
   }
   // 白名單每一項的理由：
   //   device-known.mjs：LEGACY_UNNAMED，舊版畫面上的「沒名字」字樣；讀回來被當成名字存著的，一律當沒名字（通知、認得的電腦共用）
   //   text.mjs：UNNAMED_DEVICE 常數本身的定義（標 LEGACY，畫面不輸出；#1860 起 shortDevice 也改用辨認線索）
   assert.deepEqual(hits.sort(), ['device-known.mjs', 'text.mjs'])
-  assert.match(read('../ui/lib/text.mjs'), /LEGACY（#1860）[\s\S]*export const UNNAMED_DEVICE/)
+  assert.match(read('../ui/lib/chat/text.mjs'), /LEGACY（#1860）[\s\S]*export const UNNAMED_DEVICE/)
 })
 
 test('#1829 設備細部頁整頁只有一行頁首：「設定：設備」那一行（外層標題）列表頁與細部頁都不疊（#1864）', async () => {
@@ -178,7 +182,7 @@ test('#1829 設備細部頁整頁只有一行頁首：「設定：設備」那�
   const detail = await withTitle({ dev: 'node-old-pc-X7K2', devView: 'info' })
   assert.ok(!detail.includes('panel-h') && !detail.includes('設定：設備'))
   assert.match(detail, /<div class="dv-dev-h"><button[^>]*dv-back/)
-  assert.ok(!read('../ui/list.html').includes('<h2 class="panel-h">') && !read('../ui/panel.html').includes('<h2 class="panel-h">'), '兩個外層都不再自己疊一層標題')
+  assert.ok(!read('../ui/pages/list/list.html').includes('<h2 class="panel-h">') && !read('../ui/pages/panel/panel.html').includes('<h2 class="panel-h">'), '兩個外層都不再自己疊一層標題')
 })
 
 test('#1829 電腦版細部頁的返回鈕只放「‹」（和手機一樣），讀屏與鍵盤用 aria-label="返回"', async () => {

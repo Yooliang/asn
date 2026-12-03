@@ -1,8 +1,8 @@
 // 多設備對話連貫（#108）：往來記錄合併、以人寄出的旗標、扇出回信後補看別台說的話。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { cleanRow, entriesOf, historyUnsupported, mergeHistory } from '../ui/lib/history.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { cleanRow, entriesOf, historyUnsupported, mergeHistory } from '../ui/lib/chat/history.mjs'
 import { startFakeRelay, U } from './fake-relay.mjs'
 import { httpTransport, memStore, relayApi } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -212,6 +212,6 @@ test('自己寄的信：寄出設備不是這台就標設備名；這台寄的�
 })
 
 test('守門：對話版面有「從 …」標記、只標自己寄的；core 把本機節點與名單傳給合併', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /v-if="m\.k === 'me' && m\.from">從 \{\{ plain\(m\.from\) \}\}/)
 })

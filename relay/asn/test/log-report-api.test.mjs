@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { makeLogReportApi } from '../ui/lib/tauri.mjs'
+import { makeLogReportApi } from '../ui/lib/core/tauri.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 test('logReportApi：指令名與參數形狀', async () => {

@@ -169,8 +169,8 @@ export const chatPinsDeskSource = () => `(async () => {
 // 假後台：一個群組（照群組情境的格式）；夥伴與未讀沿用 munread 情境（兩位夥伴、demo 兩則未讀、小工一則）
 const ROOM = { id: 'g1', name: '測試群', members: [{ member: 'P~測試機', name: '測試機' }], mine: [{ member: 'P~測試機', unread: 0 }], last_seq: 0, created_at: '2026-10-29T00:00:00Z' }
 
-const phone = (name, skin) => ({ name, page: 'm.html', state: { signedIn: true, munread: true, mtab: 'list', chatPins: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-unread', probe: { chatPins: 'phone' }, shot: `${name}.png` })
-const desk = (name, skin) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, munread: true, chatPins: true, ...(skin ? { skin } : {}) }, ready: '#app.win .top-tabs .ttab', probe: { chatPins: 'desk' }, shot: `${name}.png` })
+const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, munread: true, mtab: 'list', chatPins: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-unread', probe: { chatPins: 'phone' }, shot: `${name}.png` })
+const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, munread: true, chatPins: true, ...(skin ? { skin } : {}) }, ready: '#app.win .top-tabs .ttab', probe: { chatPins: 'desk' }, shot: `${name}.png` })
 
 export default {
   key: 'chatPins',
@@ -181,6 +181,6 @@ export default {
     desk('list-chat-pins'), desk('list-chat-pins-modern', 'modern'), desk('list-chat-pins-line', 'line'),
   ],
   table: scenario => (scenario.state?.chatPins
-    ? { ...(scenario.page === 'list.html' ? { relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }, { name: '閒置', status: 'idle', cwd_label: 'idle' }] }] } } : {}), relay_rooms: { rooms: [ROOM] }, relay_room_read: { messages: [] }, android_room_read: { messages: [] }, relay_group: { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null } }
+    ? { ...(scenario.page === 'pages/list/list.html' ? { relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }, { name: '閒置', status: 'idle', cwd_label: 'idle' }] }] } } : {}), relay_rooms: { rooms: [ROOM] }, relay_room_read: { messages: [] }, android_room_read: { messages: [] }, relay_group: { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null } }
     : undefined),
 }

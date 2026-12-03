@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { claudeModText, infoRows } from '../ui/lib/partner-ops.mjs'
-import { buildFriends, modOf } from '../ui/lib/roster.mjs'
+import { claudeModText, infoRows } from '../ui/lib/partner/partner-ops.mjs'
+import { buildFriends, modOf } from '../ui/lib/roster/roster.mjs'
 
 const INST = { state: 'installed', version: '0.4.2', reason: '' }
 
@@ -54,6 +54,6 @@ test('infoRows：有電腦回報就顯示「Claude 外掛」一列（取代舊�
 
 test('守門：電腦版詳情把名單上的那位傳給 infoRows；名單合併每輪以最新為準', () => {
   const read = p => fs.readFileSync(new URL('../ui/lib/' + p, import.meta.url), 'utf8')
-  assert.match(read('partner-ops-ui.mjs'), /infoRows\(row\.result, friend\)/)
-  assert.match(read('core.mjs'), /modLoaded: m\.modLoaded \?\? null, deviceMod: m\.deviceMod \?\? null/)
+  assert.match(read('partner/partner-ops-ui.mjs'), /infoRows\(row\.result, friend\)/)
+  assert.match(read('core/core.mjs'), /modLoaded: m\.modLoaded \?\? null, deviceMod: m\.deviceMod \?\? null/)
 })

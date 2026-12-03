@@ -31,7 +31,7 @@ export const chatNotesProbeSource = mode => `(async () => {
 
 const members = acp => [{ id: 'P', agents: [{ name: 'demo', status: 'stopped', cwd_label: 'demo', ...(acp ? { engine: 'gemini' } : {}) }] }]
 
-const desk = (name, bar, mode) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, bar, chatNote: mode }, ready: '#app.win .actionbar', probe: { chatNotes: mode }, shot: `${name}.png` })
+const desk = (name, bar, mode) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar, chatNote: mode }, ready: '#app.win .actionbar', probe: { chatNotes: mode }, shot: `${name}.png` })
 
 export default {
   key: 'chatNotes',

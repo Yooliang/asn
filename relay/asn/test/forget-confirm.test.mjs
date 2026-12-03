@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { TEXT, createForgetConfirm } from '../ui/lib/known-peers.mjs'
+import { TEXT, createForgetConfirm } from '../ui/lib/device/known-peers.mjs'
 
-const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const panel = fs.readFileSync(new URL('../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const TAIL = '之後這台再連上，要重新確認指紋。'
 
 test('確認句：有名字＋指紋、缺指紋、缺名字，都不出現 undefined 或空括號', () => {

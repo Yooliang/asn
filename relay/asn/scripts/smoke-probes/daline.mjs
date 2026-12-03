@@ -58,8 +58,8 @@ export default {
   kind: '設備詳情沒有帳號、允許切換在連線安全檢查',
   source: probe => dalineProbeSource(probe),
   scenarios: [
-    { name: 'list-device-aline', page: 'list.html', state: { signedIn: true, roster: 'resets', localAcct: true, daline: 'desktop' }, ready: '#app.win .dv-set', probe: { daline: 'desktop' } },
-    { name: 'm-device-aline', page: 'm.html', state: { signedIn: true, mnoself: 'android', daline: 'mobile' }, ready: '#app.m .m-row-btn', probe: { daline: 'mobile' } },
+    { name: 'list-device-aline', page: 'pages/list/list.html', state: { signedIn: true, roster: 'resets', localAcct: true, daline: 'desktop' }, ready: '#app.win .dv-set', probe: { daline: 'desktop' } },
+    { name: 'm-device-aline', page: 'pages/m/m.html', state: { signedIn: true, mnoself: 'android', daline: 'mobile' }, ready: '#app.m .m-row-btn', probe: { daline: 'mobile' } },
   ],
   table: (scenario, t) => {
     const k = scenario.state?.daline

@@ -8,7 +8,7 @@ import { clockSource, scenarioWidth } from './ui-shots-lib.mjs'
 // 假後台表固定時間（組表時間＝SMOKE_NOW）、每個情境只組一次：見 cdp-lib.mjs 的 makeTableAt（每支腳本是獨立行程，共用一份快取沒有差別）
 export const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 
-export const scenarioMobile = sc => sc.page.startsWith('m.html')
+export const scenarioMobile = sc => sc.page.startsWith('pages/m/m.html')
 export const setViewport = (S, { width, height, mobile }) => S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
 // 這個情境一開始的視窗：寬度沒指定時手機 412、電腦 1100（scenarioWidth），高度預設 800
 export const applyScenarioViewport = (S, sc) => setViewport(S, { width: scenarioWidth(sc), height: sc.height ?? 800, mobile: scenarioMobile(sc) })

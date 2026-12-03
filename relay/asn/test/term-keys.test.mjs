@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, joinWrapped, stripAnsi, findLoginUrls, droppedGrew } from '../ui/lib/term-keys.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, joinWrapped, stripAnsi, findLoginUrls, droppedGrew } from '../ui/lib/term/term-keys.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -54,11 +54,11 @@ test('那台回報拿掉按鍵的次數：變大才算', () => {
 })
 
 test('守門：按鍵列只走打字的同一條路（remoteInputApi.send 經 RemoteInput.send），不另開入口', () => {
-  const chat = jsSource('ui/lib/chatpane.mjs')
+  const chat = jsSource('ui/lib/chat/chatpane.mjs')
   const press = chat.split('const pressKey = k => {')[1].split('\n    }\n')[0]
   assert.match(press, /rinEl\.value\?\.sendKey\?\.\(k\.seq\)/)
   assert.doesNotMatch(press, /invoke|api\.send/, '不直接呼叫後端')
-  const rin = fs.readFileSync(path.join(root, 'ui/lib/term-remote-input.mjs'), 'utf8').replace(/\r\n/g, '\n')
+  const rin = fs.readFileSync(path.join(root, 'ui/lib/term/term-remote-input.mjs'), 'utf8').replace(/\r\n/g, '\n')
   const sk = rin.split('const sendKey = seq => {')[1].split('\n    }\n')[0]
   assert.match(sk, /chainKey\(seq\)/, '按鍵串成一條送')
   assert.doesNotMatch(sk, /void send\(/, '不直接連發')
@@ -66,11 +66,11 @@ test('守門：按鍵列只走打字的同一條路（remoteInputApi.send 經 Re
   const open = chat.split('const openLogin = u => {')[1].split('\n')[0]
   assert.match(open, /findLoginUrls\(u\?\.url\)\.length/)
   assert.match(open, /openLink\(u\.url\)/)   // 開連結只走出口的 openLink（#2106）
-  assert.match(fs.readFileSync(path.join(root, 'ui/lib/tauri.mjs'), 'utf8'), /openLink = url => .*invoke\('open_link', \{ url \}\)/)
+  assert.match(fs.readFileSync(path.join(root, 'ui/lib/core/tauri.mjs'), 'utf8'), /openLink = url => .*invoke\('open_link', \{ url \}\)/)
 })
 
 test('按鍵串成一條：前一顆確認回來才送下一顆，順序不看誰先回（#1561 必修①）', async () => {
-  const { createKeyChain } = await import('../ui/lib/term-keys.mjs')
+  const { createKeyChain } = await import('../ui/lib/term/term-keys.mjs')
   const started = [], done = []
   // 第一顆回得最慢、第二顆最快：還是要照按的順序一顆一顆送
   const delays = { down: 40, enter: 1, one: 5 }
@@ -82,7 +82,7 @@ test('按鍵串成一條：前一顆確認回來才送下一顆，順序不看�
 })
 
 test('按鍵串成一條：有一顆沒送出（或出錯），後面排著的都不送；之後新按的照常', async () => {
-  const { createKeyChain } = await import('../ui/lib/term-keys.mjs')
+  const { createKeyChain } = await import('../ui/lib/term/term-keys.mjs')
   const sent = []
   const chain = createKeyChain(async seq => { sent.push(seq); if (seq === 'bad') return false; if (seq === 'boom') throw new Error('x'); return true })
   chain.push('a'); chain.push('bad'); chain.push('enter')
@@ -95,7 +95,7 @@ test('按鍵串成一條：有一顆沒送出（或出錯），後面排著的�
 })
 
 test('按鍵串成一條：結束打字時排著還沒送的作廢', async () => {
-  const { createKeyChain } = await import('../ui/lib/term-keys.mjs')
+  const { createKeyChain } = await import('../ui/lib/term/term-keys.mjs')
   const sent = []
   let release
   const chain = createKeyChain(seq => { sent.push(seq); return seq === 'slow' ? new Promise(r => { release = r }) : Promise.resolve(true) })

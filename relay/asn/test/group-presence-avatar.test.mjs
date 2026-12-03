@@ -5,11 +5,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { roomItems, roomLog, roomPseudoFriend, speakerStates } from '../ui/lib/mobile-rooms.mjs'
-import { vendorIconSvg } from '../ui/lib/vendor-icons.mjs'
+import { roomItems, roomLog, roomPseudoFriend, speakerStates } from '../ui/lib/mobile/mobile-rooms.mjs'
+import { vendorIconSvg } from '../ui/lib/roster/vendor-icons.mjs'
 
 globalThis.Vue = Vue
-const { ChatPane } = await import('../ui/lib/chatpane.mjs')
+const { ChatPane } = await import('../ui/lib/chat/chatpane.mjs')
 const sig = k => vendorIconSvg(k).slice(0, 120)
 
 const members = [

@@ -1,8 +1,8 @@
 // 0.2 E3（#397）：名單改看後台的最後活動時間；後台沒有這個欄位時退回本機往來的算法。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ACTIVE_WINDOW_MS, activityRound } from '../ui/lib/activity.mjs'
-import { activeAtOf, buildFriends } from '../ui/lib/roster.mjs'
+import { ACTIVE_WINDOW_MS, activityRound } from '../ui/lib/roster/activity.mjs'
+import { activeAtOf, buildFriends } from '../ui/lib/roster/roster.mjs'
 
 const NOW = Date.parse('2026-10-28T12:00:00Z')
 const H = 3_600_000

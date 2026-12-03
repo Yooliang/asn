@@ -21,7 +21,7 @@ test('參數：預設值、--only、--timeout、--browser，不認得的就報�
 })
 
 test('入口頁清單：ui/ 下每個 html 都有情境，或明列為刻意不測（含理由）', () => {
-  const pages = fs.readdirSync(path.join(root, 'ui')).filter(f => f.endsWith('.html'))
+  const pages = fs.readdirSync(path.join(root, 'ui', 'pages')).flatMap(p => fs.readdirSync(path.join(root, 'ui', 'pages', p)).filter(f => f.endsWith('.html')).map(f => `pages/${p}/${f}`))   // 頁面搬進 pages/<頁>/ 後（#2479 畫面批）：搬前掃 ui/ 根上的 .html，現在掃每個頁面資料夾裡的 .html，名字帶 pages/<頁>/ 跟情境的 page 寫法一致
   const covered = new Set(SCENARIOS.map(s => s.page.split('?')[0]))
   for (const p of pages) assert.ok(covered.has(p) || EXCLUDED_PAGES[p], `${p} 沒有冒煙情境，也沒列在 EXCLUDED_PAGES（新增入口頁要補情境）`)
   for (const p of covered) assert.ok(pages.includes(p), `情境指向不存在的頁面：${p}`)
@@ -76,12 +76,12 @@ test('引導情境：store_load 不預設「已引導」，其他情境預設已
 })
 
 test('掛上判斷的表達式：語法正確、帶入選擇器與預期路徑', () => {
-  const src = mountCheckSource('#app.m .m-pager', pathOf('m.html?x=1'))
-  assert.equal(pathOf('chat.html?id=1'), '/chat.html')
-  assert.ok(src.includes('"/m.html"') && src.includes('#app.m .m-pager'))
+  const src = mountCheckSource('#app.m .m-pager', pathOf('pages/m/m.html?x=1'))
+  assert.equal(pathOf('pages/chat/chat.html?id=1'), '/pages/chat/chat.html')
+  assert.ok(src.includes('"/pages/m/m.html"') && src.includes('#app.m .m-pager'))
   assert.doesNotThrow(() => new vm.Script(src))
   // 空頁面：找不到 #app 要判失敗
-  const ctx = vm.createContext({ location: { pathname: '/m.html', search: '' }, document: { querySelector: () => null } })
+  const ctx = vm.createContext({ location: { pathname: '/pages/m/m.html', search: '' }, document: { querySelector: () => null } })
   const r = vm.runInContext(src, ctx)
   assert.equal(r.ok, false)
   assert.match(r.why, /#app/)
@@ -105,7 +105,7 @@ test('手機對話頁情境（不放按鈕列）：412 寬、Claude／ACP／離�
   const sc = SCENARIOS.filter(s => s.probe?.mchat)
   assert.deepEqual(sc.map(s => s.name), ['m-chat-plain', 'm-chat-claude', 'm-chat-acp', 'm-chat-offline-menu', 'm-chat-offline'])
   for (const s of sc) {
-    assert.ok(s.page.startsWith('m.html'), '手機頁以 412 寬開')
+    assert.ok(s.page.startsWith('pages/m/m.html'), '手機頁以 412 寬開')
     assert.doesNotMatch(s.ready, /m-abar/, '不再等大按鈕列')
     assert.doesNotThrow(() => new vm.Script(probeSource(s.probe)))
     assert.equal(probeKind(s.probe), '手機對話頁檢查')
@@ -132,7 +132,7 @@ test('手機對話頁情境（不放按鈕列）：412 寬、Claude／ACP／離�
 
 test('手機群組對話情境：最後使用的是群組、假群組列表；「⋯」裡是群組三項、沒有「輸入邀請碼加入」；表達式語法正確', async () => {
   const sc = SCENARIOS.find(s => s.name === 'm-group-chat')
-  assert.ok(sc && sc.page.startsWith('m.html'))
+  assert.ok(sc && sc.page.startsWith('pages/m/m.html'))
   assert.deepEqual(sc.probe.mgroup, GROUP_ITEMS)
   assert.ok(!GROUP_ITEMS.includes('輸入邀請碼加入'))
   assert.equal(probeKind(sc.probe), '手機群組按鈕檢查')
@@ -249,7 +249,7 @@ test('群組分頁情境（#539 之二）：假群組列表＋session 帶 room: 
 
 test('手機群組附件情境（0.1.111）：沒有外部成員、有外部成員的群組兩顆都在且送得出去；假回應表帶 external；表達式語法正確', async () => {
   const yes = SCENARIOS.find(s => s.name === 'm-group-attach'), no = SCENARIOS.find(s => s.name === 'm-group-attach-external')
-  assert.ok(yes && no && yes.page.startsWith('m.html') && no.page.startsWith('m.html'))
+  assert.ok(yes && no && yes.page.startsWith('pages/m/m.html') && no.page.startsWith('pages/m/m.html'))
   assert.deepEqual(yes.probe.mattach.labels, ['傳照片', '傳送檔案'])
   assert.deepEqual(no.probe.mattach.labels, ['傳照片', '傳送檔案'], '有外部成員的群組也能傳附件（0.1.111）')
   assert.equal(tableFor(yes).relay_rooms.rooms[0].external, undefined)
@@ -258,8 +258,8 @@ test('手機群組附件情境（0.1.111）：沒有外部成員、有外部成�
     assert.equal(probeKind(sc.probe), '手機群組附件檢查')
     assert.doesNotThrow(() => new vm.Script(probeSource(sc.probe)))
   }
-  const css = fs.readFileSync(fileURLToPath(new URL('../ui/mobile.css', import.meta.url)), 'utf8')
-  const mjs = jsSource('ui/m.js')
+  const css = fs.readFileSync(fileURLToPath(new URL('../ui/themes/base/mobile.css', import.meta.url)), 'utf8')
+  const mjs = jsSource('ui/pages/m/m.js')
   assert.ok(/createRoomHub\(\{.*photos: true/.test(mjs), '手機群組要帶 photos:true，附件照片才看得到')
   assert.ok(/\.is-room \.toolbar>\.tool\.dict/.test(css) && /\.is-room \.toolbar>\.tool\.mic/.test(css), '群組只藏語音輸入與麥克風')
 })
@@ -280,7 +280,7 @@ test('手機設備列雲端標示情境（#930）：平台未讀到與 android �
 
 test('帳號卡片設備按鈕情境：桌面兩種寬度、手機兩種寬度；手機先點「帳號」；表達式語法正確', () => {
   const d = SCENARIOS.filter(s => s.probe && s.probe.devbtn)
-  assert.deepEqual(d.map(s => [s.name, s.page, s.width ?? null, s.probe.devbtn]), [['list-acct-devbtn', 'list.html', null, 'desktop'], ['list-acct-devbtn-520', 'list.html', 520, 'desktop'], ['m-acct-devbtn', 'm.html', null, 'mobile'], ['m-acct-devbtn-360', 'm.html', 360, 'mobile']])
+  assert.deepEqual(d.map(s => [s.name, s.page, s.width ?? null, s.probe.devbtn]), [['list-acct-devbtn', 'pages/list/list.html', null, 'desktop'], ['list-acct-devbtn-520', 'pages/list/list.html', 520, 'desktop'], ['m-acct-devbtn', 'pages/m/m.html', null, 'mobile'], ['m-acct-devbtn-360', 'pages/m/m.html', 360, 'mobile']])
   for (const s of d) {
     assert.equal(probeKind(s.probe), '帳號設備按鈕檢查')
     const src = probeSource(s.probe)
@@ -288,7 +288,7 @@ test('帳號卡片設備按鈕情境：桌面兩種寬度、手機兩種寬度�
     assert.ok(src.includes('current') && src.includes('使用中') && src.includes('switch') && src.includes('92') && src.includes('100'), '檢查四種鈕的字、深灰底、同尺寸同一欄、按了不發出切換')
     assert.ok(src.includes('帳號卡超出窗格'), '卡片不超出窗格')
   }
-  assert.equal(d.find(s => s.page === 'm.html').probe.open, '帳號')
+  assert.equal(d.find(s => s.page === 'pages/m/m.html').probe.open, '帳號')
 })
 
 test('電腦版通知頁籤情境（方案 A）：整合、分離、窄視窗 360 各一張截圖；四則通知（含一則內文夾角括號）；表達式語法正確', async () => {
@@ -296,7 +296,7 @@ test('電腦版通知頁籤情境（方案 A）：整合、分離、窄視窗 36
   assert.deepEqual(sc.map(s => s.name), ['list-notice-merged', 'list-notice-split', 'list-notice-narrow'])
   assert.deepEqual(sc.map(s => s.shot), ['list-notice-merged.png', 'list-notice-split.png', 'list-notice-narrow-360.png'])
   for (const s of sc) {
-    assert.equal(s.page, 'list.html')
+    assert.equal(s.page, 'pages/list/list.html')
     assert.equal(probeKind(s.probe), '電腦版通知頁籤檢查')
     const src = probeSource(s.probe)
     assert.doesNotThrow(() => new vm.Script(src))

@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { defaultExe, e2eMainExe, e2eTmpDir, hooksExeSkip, maskSecrets, runShot, shotCaptureSupported } from '../scripts/shot.mjs'
 import { FAKE_KEY, U } from './fake-relay.mjs'
-import { nudgeBody } from '../ui/lib/text.mjs'
+import { nudgeBody } from '../ui/lib/chat/text.mjs'
 import { assertShotNotBlank, checkShot } from './shot-png.mjs'
 
 // 發版機設 ASN_SHOT_TOAST_LENIENT=1（#2033），這個變數只有 test-hooks 版 exe 讀得到（#2163 PR-3b），所以那時主情境改用 hooks 版；

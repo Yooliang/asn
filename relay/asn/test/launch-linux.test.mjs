@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LINUX_CLOSED, closedReasonOf, launchDisableReason } from '../ui/lib/partner-launch-ui.mjs'
-import { REASON, launchEligibility } from '../ui/lib/mobile-launch.mjs'
+import { LINUX_CLOSED, closedReasonOf, launchDisableReason } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { REASON, launchEligibility } from '../ui/lib/mobile/mobile-launch.mjs'
 
 const ctx = machines => ({ machines, loaded: true, signedIn: true })
 
@@ -31,7 +31,7 @@ test('那台寫的原因是外部資料：HTML 標籤照原樣當文字（不解
   assert.equal([...closedReasonOf({ launch_closed_reason: '字'.repeat(300) }, 'x')].length, '這台設備不開放開新夥伴：'.length + 120)
   assert.equal(closedReasonOf({ launch_closed_reason: '   ' }, '一般'), '一般')
   const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
-  assert.match(read('list.html'), /<small class="launch-why" v-if="launchDisableReason\(d\.key\)">\{\{ launchDisableReason\(d\.key\) \}\}<\/small>/)
-  assert.match(read('m.html'), /<small class="m-opt-why" v-if="!d\.ok">\{\{ d\.reason \}\}<\/small>/)
-  for (const f of ['list.html', 'm.html']) assert.doesNotMatch(read(f), /v-html="[^"]*(reason|Reason|why)/, f)
+  assert.match(read('pages/list/list.html'), /<small class="launch-why" v-if="launchDisableReason\(d\.key\)">\{\{ launchDisableReason\(d\.key\) \}\}<\/small>/)
+  assert.match(read('pages/m/m.html'), /<small class="m-opt-why" v-if="!d\.ok">\{\{ d\.reason \}\}<\/small>/)
+  for (const f of ['pages/list/list.html', 'pages/m/m.html']) assert.doesNotMatch(read(f), /v-html="[^"]*(reason|Reason|why)/, f)
 })

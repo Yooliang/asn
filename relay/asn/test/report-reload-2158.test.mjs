@@ -5,12 +5,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { createAccountsUi } from '../ui/lib/claude-accounts.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { acctDeviceTree, acctReportEntry } from '../ui/lib/mobile-acct.mjs'
-import { REPORT_FAIL_LIMIT, REPORT_FRESH_MS, REPORT_RELOAD_MS, REPORT_STATUS, REPORT_TEXT, deviceReportStatus } from '../ui/lib/device-state.mjs'
-import { createReportScheduler, nextReport, reportsDue } from '../ui/lib/report-reload.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { createAccountsUi } from '../ui/lib/account/claude-accounts.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { acctDeviceTree, acctReportEntry } from '../ui/lib/mobile/mobile-acct.mjs'
+import { REPORT_FAIL_LIMIT, REPORT_FRESH_MS, REPORT_RELOAD_MS, REPORT_STATUS, REPORT_TEXT, deviceReportStatus } from '../ui/lib/device/device-state.mjs'
+import { createReportScheduler, nextReport, reportsDue } from '../ui/lib/core/report-reload.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
@@ -94,7 +94,7 @@ test('#2158 在線時永遠不會同時出現「在線」與「沒回報」：�
     assert.ok(!('noReport' in d), '舊的 noReport 欄位已拿掉')
     if (!online) assert.equal(d.reportNote, null, '離線不寫回報字樣')
   }
-  for (const f of ['ui/m.html', 'ui/lib/settings-panel.mjs', 'ui/lib/device-order.mjs', 'ui/lib/device-identity.mjs']) assert.ok(!read(f).includes('沒回報') && !read(f).includes(OLD_TEXT), f)
+  for (const f of ['ui/pages/m/m.html', 'ui/lib/settings/settings-panel.mjs', 'ui/lib/device/device-order.mjs', 'ui/lib/device/device-identity.mjs']) assert.ok(!read(f).includes('沒回報') && !read(f).includes(OLD_TEXT), f)
 })
 
 test('#2158 連續失敗兩次才顯示「讀不到」；讀到新的回報就歸零', async () => {
@@ -162,9 +162,9 @@ test('#2158 同一台正在讀就不再發；頁面關閉後不再排程', async
   assert.equal(timers.size, 0, '頁面已關：自己把計時器清掉')
   assert.equal(runs, 2, '關掉之後不再讀')
   // 接線：電腦版與手機版都是「頁面開著才 start、關掉就 stop」
-  assert.match(read('ui/list.js'), /watch\(devicesOpen, open => \{ if \(open\) reportScheduler\.start\(\); else reportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
-  assert.match(jsSource('ui/m.js'), /watch\(\(\) => fourthPage\.value\?\.kind === 'acct', open => \{ if \(open\) acctReportScheduler\.start\(\{ immediate: false \}\); else acctReportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
-  assert.match(jsSource('ui/m.js'), /filter\(n => !acctReloading\.has\(n\)\)/, '手機：同一台正在讀不重發')
+  assert.match(read('ui/pages/list/list.js'), /watch\(devicesOpen, open => \{ if \(open\) reportScheduler\.start\(\); else reportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /watch\(\(\) => fourthPage\.value\?\.kind === 'acct', open => \{ if \(open\) acctReportScheduler\.start\(\{ immediate: false \}\); else acctReportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /filter\(n => !acctReloading\.has\(n\)\)/, '手機：同一台正在讀不重發')
 })
 
 test('#2158 電腦與手機同一份判斷與文字：同樣的回報，兩邊的狀態、標籤、灰字一模一樣', () => {
@@ -180,7 +180,7 @@ test('#2158 電腦與手機同一份判斷與文字：同樣的回報，兩邊�
   assert.deepEqual([e.failCount, e2.failCount, e2.msg], [1, 2, '暫時讀不到'])
   assert.equal(acctReportEntry(e2, { value: { asn_online: true, reported_at: iso(T0), accounts: [] } }, T0).failCount, 0)
   // 文字只有一份：樣板與設定頁都讀 row.reportTag／reportNote，不寫死
-  for (const f of ['ui/m.html', 'ui/lib/settings-panel.mjs']) for (const s of Object.values(REPORT_TEXT)) assert.ok(!read(f).includes(s), `${f} 不寫死「${s}」`)
+  for (const f of ['ui/pages/m/m.html', 'ui/lib/settings/settings-panel.mjs']) for (const s of Object.values(REPORT_TEXT)) assert.ok(!read(f).includes(s), `${f} 不寫死「${s}」`)
   assert.equal(REPORT_RELOAD_MS, 5 * 60_000)
   assert.equal(REPORT_FAIL_LIMIT, 2)
 })

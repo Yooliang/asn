@@ -2,8 +2,8 @@
 // 守門：簽章動作都走 relay_group（Rust 端帶本人簽章）、外部成員的群組不能傳附件、畫面上不出現節點代號與 x: 代號。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { INVITE_NOTE, SEED_DEFAULT, SEED_MAX, addableAi, aiChoices, buildCreate, canInviteFrom, clampSeed, confirmCards, createError, createGroupApi, groupErrorText, inviteAsnLink, inviteBody, inviteLead, inviteLink, inviteView, memberRows, parseInviteInput, pendingCount, previewView, safeLabel, seedPreview, speakerLabels, windowKeyOf } from '../ui/lib/groups.mjs'
-import { roomLog } from '../ui/lib/mobile-rooms.mjs'
+import { INVITE_NOTE, SEED_DEFAULT, SEED_MAX, addableAi, aiChoices, buildCreate, canInviteFrom, clampSeed, confirmCards, createError, createGroupApi, groupErrorText, inviteAsnLink, inviteBody, inviteLead, inviteLink, inviteView, memberRows, parseInviteInput, pendingCount, previewView, safeLabel, seedPreview, speakerLabels, windowKeyOf } from '../ui/lib/rooms/groups.mjs'
+import { roomLog } from '../ui/lib/mobile/mobile-rooms.mjs'
 
 const CODE = 'AbCdEf0123456789_-xyz'
 const NODE_RE = /(^|[\s（(])x:[0-9a-f-]{6,}|\b[\w-]+~[\w-]+/i   // x: 代號，或「節點~視窗」格式
@@ -107,7 +107,7 @@ test('訊息轉對話記錄：真人與 AI 用不同徽章；我的 AI 也有發
 })
 
 test('附件：有外部成員的群組也能傳（0.1.111 起不再有 roomAttachAllowed 這道擋）', async () => {
-  const groups = await import('../ui/lib/groups.mjs')
+  const groups = await import('../ui/lib/rooms/groups.mjs')
   assert.equal('roomAttachAllowed' in groups, false)
 })
 

@@ -3,9 +3,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { buildTree, treeView, toggleCollapsed, isCollapsed, muxKey, ROOT_KEY, TREE_TEXT } from '../ui/lib/task-tree.mjs'
-import { confirmView, createTaskManager, initialState, mergeRows, viewRow } from '../ui/lib/task-manager.mjs'
-import { TaskTree, nodeFields } from '../ui/lib/task-tree-view.mjs'
+import { buildTree, treeView, toggleCollapsed, isCollapsed, muxKey, ROOT_KEY, TREE_TEXT } from '../ui/lib/tasks/task-tree.mjs'
+import { confirmView, createTaskManager, initialState, mergeRows, viewRow } from '../ui/lib/tasks/task-manager.mjs'
+import { TaskTree, nodeFields } from '../ui/lib/tasks/task-tree-view.mjs'
 import { taskmgrSnapshot } from '../scripts/smoke-lib.mjs'
 import { mountComponent } from './helpers/render.mjs'
 
@@ -322,7 +322,7 @@ test('#2219 拿掉的東西不存在：「詳細」鈕、共 N 個那一行、�
     assert.ok(![...m.container.querySelectorAll('button')].some(b => /詳細/.test(b.textContent)))
   } finally { m.unmount() }
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-  const tm = read('../ui/lib/task-manager.mjs')
+  const tm = read('../ui/lib/tasks/task-manager.mjs')
   for (const w of ['關閉視窗」。', '封存只是從名單隱藏', '整個視窗（含底下的程式）合計', '壓縮次數只算']) assert.ok(!tm.includes(w), `說明「${w}」的文字常數不留`)
   // 重複的警示仍在：黃色提示與列上標籤
 })

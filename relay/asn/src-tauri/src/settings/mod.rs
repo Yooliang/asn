@@ -135,7 +135,7 @@ pub struct Loaded<T> {
     pub status: LoadStatus,
 }
 
-/// 給畫面的錯誤，開頭固定帶 `[settings:代號]`，前端（`ui/lib/settings-save.mjs`）靠代號判斷、不比對中文；
+/// 給畫面的錯誤，開頭固定帶 `[settings:代號]`，前端（`ui/lib/settings/settings-save.mjs`）靠代號判斷、不比對中文；
 /// 顯示給人看時由 `plain-errors.mjs` 的 `stripCode` 拿掉代號，log 保留。代號清單：merge、unreadable、too_big、backup、write、name、dir、shape
 pub const CODE_MERGE: &str = "[settings:merge]";
 pub const CODE_UNREADABLE: &str = "[settings:unreadable]";

@@ -2,11 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { GUIDE_HIDDEN_KEY, GUIDE_TEXT, GUIDE_VENDORS, guideApplies, guideReshowVisible, guideRows, guideVisible, loadGuideHidden, localVendorStates, saveGuideHidden, singleFlight } from '../ui/lib/new-computer-guide.mjs'
-import { STATE } from '../ui/lib/device-state.mjs'
-import { AGENT_INSTALL_UI } from '../ui/lib/flags.mjs'
-import { REASON } from '../ui/lib/mobile-launch.mjs'
-import { INSTALL_TEXT } from '../ui/lib/agent-install.mjs'
+import { GUIDE_HIDDEN_KEY, GUIDE_TEXT, GUIDE_VENDORS, guideApplies, guideReshowVisible, guideRows, guideVisible, loadGuideHidden, localVendorStates, saveGuideHidden, singleFlight } from '../ui/lib/device/new-computer-guide.mjs'
+import { STATE } from '../ui/lib/device/device-state.mjs'
+import { AGENT_INSTALL_UI } from '../ui/lib/core/flags.mjs'
+import { REASON } from '../ui/lib/mobile/mobile-launch.mjs'
+import { INSTALL_TEXT } from '../ui/lib/launch/agent-install.mjs'
 
 const ctx = (o = {}) => ({ conn: 'on', rosterLoaded: true, query: '', localWindows: 0, hidden: false, ...o })
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
@@ -96,7 +96,7 @@ test('偵測還沒回來：四列都是正在檢查、沒有按鈕', () => {
 
 test('安裝入口（AGENT_INSTALL_UI）開了、而且裝得動：沒裝的 Claude 給「安裝並登入」；關著或裝不動就是說明', () => {
   const st = all({})
-  assert.equal(AGENT_INSTALL_UI, false, '旗標（ui/lib/flags.mjs）預設關')
+  assert.equal(AGENT_INSTALL_UI, false, '旗標（ui/lib/core/flags.mjs）預設關')
   assert.equal(view(guideRows({ states: st })), 'claude:- codex:- gemini:- grok:-', '入口預設關')
   const on = guideRows({ states: st, installUi: true, installAvail: { grok: true } })
   assert.equal(on[0].action, 'install', 'Claude 本機裝得動（installAction local）')
@@ -155,7 +155,7 @@ test('Edge 擋下載的小提醒：只在有官網連結的列，樣板放在官
   const partial = guideRows({ states: all({ claude: true, gemini: true }, { claude: [{ email: 'a@b.c', current: true }] }) })
   assert.deepEqual(partial.map(r => !!r.site), [false, true, false, true])
   assert.ok(guideRows({ states: {} }).every(r => !r.site))
-  const view = readFileSync(new URL('../ui/lib/new-computer-guide-view.mjs', import.meta.url), 'utf8')
+  const view = readFileSync(new URL('../ui/lib/device/new-computer-guide-view.mjs', import.meta.url), 'utf8')
   const lines = view.split(/\r?\n/)
   const siteAt = lines.findIndex(l => l.includes('v-if="r.site"') && l.includes('ng-link'))
   assert.ok(siteAt >= 0)
@@ -171,7 +171,7 @@ test('引導卡的字沒有技術名詞', () => {
   ].filter(Boolean)
   for (const t of texts) assert.ok(!/CLI|PATH|token|指令|終端機|curl|npm/i.test(t), `技術名詞：${t}`)
   // 畫面元件的樣板也不放
-  const view = readFileSync(new URL('../ui/lib/new-computer-guide-view.mjs', import.meta.url), 'utf8')
+  const view = readFileSync(new URL('../ui/lib/device/new-computer-guide-view.mjs', import.meta.url), 'utf8')
   const tpl = view.slice(view.indexOf('template:'))
   assert.ok(!/CLI|PATH|token|指令|終端機/.test(tpl))
 })

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SPEAK_MAX, TtsPlayer, speakableText } from '../ui/lib/tts-player.mjs'
+import { SPEAK_MAX, TtsPlayer, speakableText } from '../ui/lib/voice/tts-player.mjs'
 
 test('念出前整理文字：程式碼區塊、網址、表情代碼、排版符號都拿掉', () => {
   assert.equal(speakableText('你好 :) 世界'), '你好 世界')

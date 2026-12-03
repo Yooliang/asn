@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { buildDeviceTree, deviceSummary, piBackends, NOT_REPORTED } from '../ui/lib/device-tree.mjs'
-import { nodeTail } from '../ui/lib/device-identity.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { buildDeviceTree, deviceSummary, piBackends, NOT_REPORTED } from '../ui/lib/device/device-tree.mjs'
+import { nodeTail } from '../ui/lib/device/device-identity.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const SELF = 'aaaaaaaa-0000-4000-8000-000000000001'
 const W = 'bbbbbbbb-0000-4000-8000-000000000002'
@@ -112,8 +112,8 @@ test('沒有名稱的設備寫辨認線索「電腦（代號末 4 碼）」，�
 })
 
 test('守門：設備分頁的畫面接線——設定表單用 st.devices，樞紐接得住兩個新指令，並沿用專屬對話框', () => {
-  const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
-  const hub = jsSource('ui/list.js')
+  const panel = fs.readFileSync(new URL('../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8')
+  const hub = jsSource('ui/pages/list/list.js')
   assert.ok(panel.includes("cat === 'devices'") && !panel.includes('open-accounts'), '設備頁不再送 open-accounts（#1860）')
   assert.ok(hub.includes("case 'device-switch'") && hub.includes('openDeviceAcct('))
   assert.ok(hub.includes('deviceAcct.node = node'), '沿用右鍵切換的專屬對話框')

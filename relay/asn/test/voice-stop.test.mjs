@@ -4,8 +4,8 @@
 //   G 第二次點擊不等 stt_status、H 取消後晚到的結果要丟掉。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { VoiceInput } from '../ui/lib/voice-input.mjs'
-import { createVoiceUi } from '../ui/lib/voice-ui.mjs'
+import { VoiceInput } from '../ui/lib/voice/voice-input.mjs'
+import { createVoiceUi } from '../ui/lib/voice/voice-ui.mjs'
 import { build } from './audio-helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const speech = () => build([1, 0.003, false], [1.5, 0.1, true], [3, 0.003, false])
@@ -213,7 +213,7 @@ test('辨識卡住時 cancelMic（Esc）：回到 idle、呼叫 stt_cancel、字
 })
 
 test('介面：麥克風按鈕任何時候都不 disabled、Esc 可取消、有狀態文字', () => {
-  const s = jsSource('ui/lib/chatpane.mjs')
+  const s = jsSource('ui/lib/chat/chatpane.mjs')
   const btn = s.split('\n').find(l => l.includes('class="tool icon mic"'))
   assert.ok(btn, '找得到麥克風按鈕')
   assert.doesNotMatch(btn, /:disabled/, '辨識中不可以 disabled，否則使用者停不了')
@@ -228,7 +228,7 @@ test('計時器預設值不能直接放 setTimeout／clearTimeout（WebView2 當
 })
 
 test('語音狀態文字放在底下狀態列，不放在輸入框上方', () => {
-  const s = jsSource('ui/lib/chatpane.mjs')
+  const s = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!s.includes('class="voice-note"'), '輸入框上方不再有 voice-note')
   // 打字中、送不出去（danger）的警示排在語音提示前面（語音提示並列在後面，不蓋掉警示與「結束打字」）；其他等級在語音提示之後
   const bar = s.slice(s.indexOf('<div class="typing"'), s.indexOf('<teleport'))

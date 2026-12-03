@@ -3,9 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from './skin-css.mjs'
-import { MORE_OWN_KEYS, barSlots, chatGroupItems, groupMenuItems, managePanelItems, moreMenuItems, nameplateView, opsMenuItems } from '../ui/lib/actionbar.mjs'
-import { manageItems } from '../ui/lib/archive.mjs'
-import { phoneOpsRows } from '../ui/lib/mobile-ops.mjs'
+import { MORE_OWN_KEYS, barSlots, chatGroupItems, groupMenuItems, managePanelItems, moreMenuItems, nameplateView, opsMenuItems } from '../ui/lib/chat/actionbar.mjs'
+import { manageItems } from '../ui/lib/partner/archive.mjs'
+import { phoneOpsRows } from '../ui/lib/mobile/mobile-ops.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -92,10 +92,10 @@ test('新節點在復古 Aero 下預設藏起來（style.css）；現代下才�
 })
 
 test('樣板：名牌列在 .actionbar 之外；list.html 新節點與選取態', () => {
-  const ab = read('ui', 'lib', 'actionbar.mjs')
+  const ab = read('ui', 'lib', 'chat/actionbar.mjs')
   assert.doesNotMatch(ab.slice(ab.indexOf('export const MoreMenuButton'), ab.indexOf('const CALL_TIP')), /class="abtn"/, '新按鈕不用 abtn')
   assert.ok(ab.slice(ab.indexOf('<div class="mbar"')).includes('class="mbtn"'))
-  const html = read('ui', 'list.html')
+  const html = read('ui', 'pages/list/list.html')
   assert.equal([...html.matchAll(/class="search-plus"/g)].length, 2, '夥伴、對話兩個搜尋列各一顆「＋」')
   assert.ok([...html.matchAll(/on: ui\.mode === 'merged' && view === 'chat' && ui\.active === /g)].length >= 3)
 })

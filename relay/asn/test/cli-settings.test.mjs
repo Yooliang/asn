@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 
 const base = () => ({
   closeTo: 'tray', trayOk: true, autostart: { supported: true, on: false, busy: false },
@@ -26,7 +26,7 @@ test('即使後端回報了命令列資訊，視窗與系統匣也不顯示任�
 test('守門：寄信指令的複製操作整個拿掉（元件、指令清單、樞紐都沒有）', () => {
   assert.ok(!SETTING_OPS.includes('cli-copy'))
   assert.ok(!SettingsPanel.template.includes('cli-copy'))
-  const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const list = fs.readFileSync(new URL('../ui/pages/list/list.js', import.meta.url), 'utf8')
   assert.ok(!list.includes("case 'cli-copy'") && !list.includes('cliInfo'))
 })
 

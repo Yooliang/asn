@@ -4,9 +4,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { SETTING_CATS, SETTING_KEYS, catSummary, lookOptions } from '../ui/lib/settings-cats.mjs'
-import { withTabDim } from '../ui/lib/dims.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { SETTING_CATS, SETTING_KEYS, catSummary, lookOptions } from '../ui/lib/settings/settings-cats.mjs'
+import { withTabDim } from '../ui/lib/roster/dims.mjs'
 import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -55,7 +55,7 @@ test('#1547 外觀分類裡選項的順序：外觀、視窗外框、視窗模�
 test('#1547 「分頁與分組」分類不存在；分頁依、分組依出現在外觀', () => {
   assert.ok(!SETTING_KEYS.includes('tabs'))
   assert.ok(!SETTING_CATS.some(c => c.title === '分頁與分組'))
-  assert.ok(!/catKey === 'tabs'/.test(read('ui/lib/settings-panel.mjs')), '設定表單不再有 tabs 區塊')
+  assert.ok(!/catKey === 'tabs'/.test(read('ui/lib/settings/settings-panel.mjs')), '設定表單不再有 tabs 區塊')
   const m = mountComponent(SettingsPanel, { st: baseState('aero'), catKey: 'look' })
   try { assert.ok(m.find('select[aria-label="分頁依"]') && m.find('select[aria-label="分組依"]')) } finally { m.unmount() }
 })
@@ -94,7 +94,7 @@ test('#1547 切到 LINE／現代再切回，被藏選項的值不變（存檔內
 })
 
 test('#1547 切外觀的後台寫法：skin 指令只改 skin，不碰分頁依、分組依與其他被藏的值（list.js）', () => {
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.ok(list.includes("case 'skin': skin.value = normalizeSkin(value); break"), "applySetting 的 'skin' 只設 skin")
   assert.ok(!/watch\(skin,[^\n]*(dims|ui\.(dpMode|toolbar|bubble))/.test(list), '切外觀的監看不寫回分頁依／分組依／頭像／工具列／底色')
   assert.ok(list.includes('const setTabDim = v => Object.assign(dims, withTabDim(dims, v))') && list.includes("case 'tabDim': setTabDim(value); break"), '只有使用者自己改分頁依才連帶調分組依')

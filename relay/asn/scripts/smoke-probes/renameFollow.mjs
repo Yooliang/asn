@@ -44,8 +44,8 @@ const SOURCE = kind => `(async () => {
   ${OK_CATCH_END_JS}`
 
 const ME_PIN = { id: 'Q/' + NAMES.before, at: 1_763_000_000_000 }
-const phone = (name, kind, me) => ({ name, page: 'm.html', state: { signedIn: true, renameFollow: kind, ...me }, ready: '#app.m .m-pager .m-search', probe: { renameFollow: kind }, shot: `${name}.png` })
-const desk = name => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, renameFollow: 'list-rename-pin' }, ready: '#app.win .top-tabs .ttab', probe: { renameFollow: 'list-rename-pin' }, shot: `${name}.png` })
+const phone = (name, kind, me) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, renameFollow: kind, ...me }, ready: '#app.m .m-pager .m-search', probe: { renameFollow: kind }, shot: `${name}.png` })
+const desk = name => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, renameFollow: 'list-rename-pin' }, ready: '#app.win .top-tabs .ttab', probe: { renameFollow: 'list-rename-pin' }, shot: `${name}.png` })
 
 const meOf = kind => {
   if (kind === 'm-rename-last') return { lastChat: 'Q/' + NAMES.before, navTab: 'chats' }

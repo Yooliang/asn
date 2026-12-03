@@ -1,7 +1,7 @@
 // LINE 外觀對話區的純邏輯（#1449 第二張）：時間、已讀、日期膠囊、連續訊息。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clockLabel, dayPillText, sentStateText, lineRows, CONT_GAP_MS } from '../ui/lib/line-chat.mjs'
+import { clockLabel, dayPillText, sentStateText, lineRows, CONT_GAP_MS } from '../ui/lib/chat/line-chat.mjs'
 import { skinCss } from './skin-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).getTime()
@@ -71,7 +71,7 @@ const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').r
 const linesWith = (src, re) => src.split('\n').filter(l => re.test(l))
 
 test('對話區：LINE 專用的節點都帶 isLine 條件，原本的名字列只在非 LINE 輸出', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   for (const cls of ['l-day', 'l-name', 'l-line']) {
     const hits = linesWith(pane, new RegExp(`<div class="${cls}"`))
     assert.equal(hits.length, 1, cls)
@@ -84,23 +84,23 @@ test('對話區：LINE 專用的節點都帶 isLine 條件，原本的名字列�
 })
 
 test('標題列：返回、人數、通話鍵只在 LINE；通話鍵走既有的 startCall，不新增通話邏輯', () => {
-  const bar = read('ui/lib/actionbar.mjs')
+  const bar = read('ui/lib/chat/actionbar.mjs')
   for (const cls of ['mbar-back', 'mbar-count', 'mbtn mbtn-call']) {
     const hits = linesWith(bar, new RegExp(`class="${cls}"`))
     assert.equal(hits.length, 1, cls)
     assert.match(hits[0], /v-if="skin === 'line'/, `${cls} 只在 LINE 才輸出`)
   }
   assert.match(linesWith(bar, /mbtn-call/)[0], /@click="startCall"/)
-  const m = read('ui/m.html')
+  const m = read('ui/pages/m/m.html')
   const call = linesWith(m, /m-head-call/)[0]
   assert.match(call, /v-if="prefs\.skin === 'line'/); assert.match(call, /@click="chatPaneEl\.startCall\(\)"/)
-  const list = read('ui/list.html')
+  const list = read('ui/pages/list/list.html')
   assert.match(linesWith(list, /ttab-ic/)[0], /v-if="skin === 'line'"/)
 })
 
 // ---- #1449 第三張：清單時間、輸入框高度、輸入列與清單列的節點守門 ----
-import { listTimeText, composeFieldHeight, COMPOSE_MAX_LINES } from '../ui/lib/line-chat.mjs'
-import { roomPseudoFriend } from '../ui/lib/mobile-rooms.mjs'
+import { listTimeText, composeFieldHeight, COMPOSE_MAX_LINES } from '../ui/lib/chat/line-chat.mjs'
+import { roomPseudoFriend } from '../ui/lib/mobile/mobile-rooms.mjs'
 
 test('listTimeText：今天「下午 3:52」、昨天、一週內星期、更早月/日、跨年帶年份；沒有時間回空字串', () => {
   const now = at(2026, 11, 14, 16, 0)   // 星期六
@@ -132,7 +132,7 @@ test('composeFieldHeight：最少一行、隨內容變高、最多六行後固�
 })
 
 test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按鈕一顆不少、沿用既有 handler 與 disabled 條件', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   for (const cls of ['lc-photo', 'lc-emo', 'picker lc-picker']) {
     const hits = linesWith(pane, new RegExp(`class="${cls}"`))
     assert.equal(hits.length, 1, cls)
@@ -146,12 +146,12 @@ test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按�
   assert.match(pane, /@click="startShot"/); assert.match(pane, /@click="nudge"/); assert.match(pane, /@click="startCall"/); assert.match(pane, /@click="dictClick"/); assert.match(pane, /@click="micClick"/)
   // 送出鈕的樣板一個字不動（「有字才出現」純靠 line.css 的 :placeholder-shown）；輸入框高度只在 LINE 才寫 style
   assert.match(pane, /<button class="aero-btn" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">/)
-  assert.match(read('ui/line.css'), /\.composer:has\(textarea:placeholder-shown\) \.aero-btn\{display:none\}/)
+  assert.match(read('ui/themes/line/line.css'), /\.composer:has\(textarea:placeholder-shown\) \.aero-btn\{display:none\}/)
   assert.match(pane, /if \(!isLine\.value\) \{ if \(el\.style\.height \|\| el\.style\.overflowY\)/, '其他外觀不寫輸入框的 style')
 })
 
 test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt／at，未讀圓圈仍是原本的 .unread', () => {
-  const list = read('ui/list.html'), m = read('ui/m.html')
+  const list = read('ui/pages/list/list.html'), m = read('ui/pages/m/m.html')
   const lt = linesWith(list, /class="l-time"/), mt = linesWith(m, /class="l-time"/)
   assert.equal(lt.length, 3); assert.equal(mt.length, 4)
   for (const l of lt) assert.match(l, /v-if="skin === 'line' && listTimeText\(/)
@@ -162,14 +162,14 @@ test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt�
 
 test('標題列人數：電腦與手機都顯示同一份 psm（「N 位成員」），離線人數兩邊都走 offlineView', () => {
   assert.equal(roomPseudoFriend({ chatId: 'g1', name: '測試群', count: 3 }).psm, '3 位成員')
-  const bar = read('ui/lib/actionbar.mjs'), m = read('ui/m.html'), mjs = jsSource('ui/m.js')
+  const bar = read('ui/lib/chat/actionbar.mjs'), m = read('ui/pages/m/m.html'), mjs = jsSource('ui/pages/m/m.js')
   assert.match(linesWith(bar, /class="mbar-count"/)[0], /\{\{ friend\.psm \}\}/)
   assert.match(linesWith(m, /class="m-plate-count"/)[0], /\{\{ chatFriend\.psm \}\}/)
   assert.match(bar, /offlineView\(props\.names\)/); assert.match(mjs, /offlineView\(chatFriend\.value\.offline\)/)
 })
 
 test('LINE 外觀：空白的系統提示不畫成一條小橫槓', () => {
-  assert.match(read('ui/line.css'), /\[data-skin="line"\] \.sys:empty\{display:none\}/)
+  assert.match(read('ui/themes/line/line.css'), /\[data-skin="line"\] \.sys:empty\{display:none\}/)
 })
 
 // 「工具列位置：輸入框下方」要對 LINE 外觀有作用：LINE 的 #app.win .compose-main.lc-row 把工具列固定在輸入框上方（flex-direction:column），
@@ -204,18 +204,18 @@ test('LINE 外觀：工具列位置「輸入框下方」（.tb-bottom）有作�
 })
 
 // ---- #1785：電腦版 LINE 左欄「通知、設定」靠下，其他外觀與手機不動 ----
-import { TOP_TABS, TOP_TABS_LINE } from '../ui/lib/tabs.mjs'
+import { TOP_TABS, TOP_TABS_LINE } from '../ui/lib/roster/tabs.mjs'
 
 test('#1785：LINE 左欄順序是 夥伴、對話、通知、設定（DOM 順序＝畫面順序＝焦點順序）；其他外觀仍是 夥伴、對話、設定、通知', () => {
   assert.deepEqual(TOP_TABS_LINE.map(t => t.key), ['partners', 'chats', 'notice', 'settings'])
   assert.deepEqual(TOP_TABS.map(t => t.key), ['partners', 'chats', 'settings', 'notice'], '其他外觀與手機的順序照舊')
-  assert.match(read('ui/list.html'), /v-for="t in \(skin === 'line' \? TOP_TABS_LINE : TOP_TABS\)"/, '只有 LINE 外觀換順序')
+  assert.match(read('ui/pages/list/list.html'), /v-for="t in \(skin === 'line' \? TOP_TABS_LINE : TOP_TABS\)"/, '只有 LINE 外觀換順序')
 })
 
 test('#1785：通知鈕用 margin-top:auto 把通知與設定一起推到欄底，規則只作用於 LINE 外觀', () => {
-  const css = read('ui/line.css')
+  const css = read('ui/themes/line/line.css')
   const hit = css.split('\n').filter(l => /\.ttab-notice\{[^}]*margin-top:auto/.test(l))
   assert.equal(hit.length, 1)
   assert.ok(hit[0].startsWith(':root[data-skin="line"] '), '選擇器要掛在 LINE 外觀底下')
-  for (const f of ['ui/style.css', 'ui/modern.css', 'ui/skin-common.css']) assert.doesNotMatch(read(f), /ttab-notice\{[^}]*margin-top:auto/, `${f} 不能動到其他外觀`)
+  for (const f of ['ui/themes/base/style.css', 'ui/themes/modern/modern.css', 'ui/themes/shared/skin-common.css']) assert.doesNotMatch(read(f), /ttab-notice\{[^}]*margin-top:auto/, `${f} 不能動到其他外觀`)
 })

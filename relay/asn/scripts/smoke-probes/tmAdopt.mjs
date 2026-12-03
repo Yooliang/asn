@@ -45,8 +45,8 @@ export default {
   kind: '工作管理員納入管理檢查',
   source: () => tmAdoptProbeSource(),
   scenarios: [
-    { name: 'list-tm-adopt', page: 'list.html', width: 1100, height: 760, state: { signedIn: true, taskmgr: true, tmAdopt: true }, ready: '#app.win .dv-set', probe: { tmAdopt: true }, shot: 'list-tm-adopt.png' },
-    { name: 'list-tm-adopt-modern', page: 'list.html', width: 1100, height: 760, state: { signedIn: true, taskmgr: true, tmAdopt: true, skin: 'modern' }, ready: '#app.win .dv-set', probe: { tmAdopt: true }, shot: 'list-tm-adopt-modern.png' },
+    { name: 'list-tm-adopt', page: 'pages/list/list.html', width: 1100, height: 760, state: { signedIn: true, taskmgr: true, tmAdopt: true }, ready: '#app.win .dv-set', probe: { tmAdopt: true }, shot: 'list-tm-adopt.png' },
+    { name: 'list-tm-adopt-modern', page: 'pages/list/list.html', width: 1100, height: 760, state: { signedIn: true, taskmgr: true, tmAdopt: true, skin: 'modern' }, ready: '#app.win .dv-set', probe: { tmAdopt: true }, shot: 'list-tm-adopt-modern.png' },
   ],
   table: scenario => (scenario.state?.tmAdopt ? { term_adopt_candidates: TM_ADOPT_CANDIDATES } : undefined),
 }

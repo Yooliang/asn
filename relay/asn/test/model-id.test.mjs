@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { MODEL_ID_PATTERN, isValidModelId } from '../ui/lib/model-id.mjs'
+import { MODEL_ID_PATTERN, isValidModelId } from '../ui/lib/launch/model-id.mjs'
 
 const V = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/model-id.json', import.meta.url), 'utf8'))
 
@@ -18,6 +18,6 @@ test('合法與不合法的都照共用向量', () => {
 })
 
 test('pi 的 SAFE 規則與統一規則是同一條（pi-models.mjs 裡的字面值）', () => {
-  const src = fs.readFileSync(new URL('../ui/lib/pi-models.mjs', import.meta.url), 'utf8')
+  const src = fs.readFileSync(new URL('../ui/lib/launch/pi-models.mjs', import.meta.url), 'utf8')
   assert.ok(src.includes(`const SAFE = /${MODEL_ID_PATTERN}/`), 'pi-models.mjs 的 SAFE 與統一規則不同')
 })

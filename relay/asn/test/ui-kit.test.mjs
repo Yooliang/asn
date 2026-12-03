@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AsnButton, AsnConfirm, AsnNote, AsnStatus, BTN_LEVELS, BTN_STATES, NOTE_KINDS, STATUS_KINDS, STATUS_TEXT, btnView, noteView, statusView } from '../ui/lib/ui-kit.mjs'
+import { AsnButton, AsnConfirm, AsnNote, AsnStatus, BTN_LEVELS, BTN_STATES, NOTE_KINDS, STATUS_KINDS, STATUS_TEXT, btnView, noteView, statusView } from '../ui/lib/core/ui-kit.mjs'
 import { mountComponent } from './helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -222,7 +222,7 @@ test('#2425 AsnNote：有條件的 #action 插槽會跟著出現／消失；消�
 })
 
 test('#2105 設計變數守門：kit.css 的字級、間距、鈕高都走變數，不寫死 px（變數表本身除外）', () => {
-  const css = read('../ui/kit.css')
+  const css = read('../ui/themes/base/kit.css')
   const noVars = css.replace(/:root\{[^}]*\}/g, '').replace(/\.m-body\{[^}]*\}/g, '')
   assert.doesNotMatch(noVars, /font-size:\s*\d/, '字級要用 --fs-*')
   assert.doesNotMatch(noVars, /(?:^|[;{\s])(?:padding|margin|gap|row-gap|column-gap)\s*:[^;}]*\d+px/, '間距要用 --sp-*')
@@ -233,5 +233,5 @@ test('#2105 設計變數守門：kit.css 的字級、間距、鈕高都走變數
 })
 
 test('#2105 三個頁面都載入 kit.css（電腦主視窗、手機、分離的對話視窗）', () => {
-  for (const f of ['list.html', 'm.html', 'chat.html']) assert.match(read(`../ui/${f}`), /<link rel="stylesheet" href="kit\.css">/, f)
+  for (const f of ['pages/list/list.html', 'pages/m/m.html', 'pages/chat/chat.html']) assert.match(read(`../ui/${f}`), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/kit\.css">/, f)
 })

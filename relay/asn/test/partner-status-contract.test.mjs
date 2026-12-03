@@ -1,4 +1,4 @@
-// #2441 守門：橋會送進名單的夥伴狀態字串 ⇄ ui/lib/partner-status.mjs 的唯一對照表，雙向對得上。
+// #2441 守門：橋會送進名單的夥伴狀態字串 ⇄ ui/lib/partner/partner-status.mjs 的唯一對照表，雙向對得上。
 // 橋送了、表裡沒有 → 紅（前端會把它顯示成「狀態不明」，要先登記）；表裡標「橋會送」、橋其實不送 → 紅；
 // 表裡標「外部來源」（Claude 外掛、舊版、別的工具）、橋卻送了 → 紅（要改標成橋會送）。做法比照 rust-events-contract.test.mjs。
 // 另外：整個 ui/ 不准再出現第二份夥伴狀態字表（狀態字一律從對照表取）。
@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { RAW_STATUS, SCREEN_STATUS, STATUS_LABEL } from '../ui/lib/partner-status.mjs'
+import { RAW_STATUS, SCREEN_STATUS, STATUS_LABEL } from '../ui/lib/partner/partner-status.mjs'
 
 const BRIDGE = fileURLToPath(new URL('../src-tauri/src/bridge/', import.meta.url))
 const PARTNER = fileURLToPath(new URL('../src-tauri/src/partner/', import.meta.url))
@@ -86,7 +86,7 @@ const tableExternal = Object.entries(RAW_STATUS).filter(([, v]) => v.origin === 
 
 test('橋送出的每一種狀態，前端對照表都有登記（橋多送一種、前端沒接就紅）', () => {
   const missing = [...sent.keys()].filter(v => !Object.prototype.hasOwnProperty.call(RAW_STATUS, v)).sort()
-  assert.deepEqual(missing, [], `橋送了、ui/lib/partner-status.mjs 的 RAW_STATUS 沒有：${missing.map(v => `${v}（${sent.get(v)}）`).join('、')}`)
+  assert.deepEqual(missing, [], `橋送了、ui/lib/partner/partner-status.mjs 的 RAW_STATUS 沒有：${missing.map(v => `${v}（${sent.get(v)}）`).join('、')}`)
 })
 
 test('標成「橋會送」的狀態，橋真的會送（對照表不放橋不會送的值）', () => {
@@ -133,7 +133,7 @@ test('整個 ui/ 不再有第二份夥伴狀態字表：每一份「線上／忙
       if (n >= 2) hits.push(`${path.relative(UI, f)}:${i + 1}`)
     })
   }
-  assert.deepEqual(hits, [], `這些地方自己寫了一份狀態字表，改從 ui/lib/partner-status.mjs 取：${hits.join('、')}`)
+  assert.deepEqual(hits, [], `這些地方自己寫了一份狀態字表，改從 ui/lib/partner/partner-status.mjs 取：${hits.join('、')}`)
 })
 
 test('掃描器自我測試（Rust）：各種寫法都抓得到，測試模組（含檔案中段的）與註解不算', () => {

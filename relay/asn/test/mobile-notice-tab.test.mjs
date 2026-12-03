@@ -1,12 +1,12 @@
 // 手機「通知」分頁（#895 PR-H；0.2.18 起是固定的一格，不再和內頁共用一格；#1429 起在最後）：永遠是通知、內頁不會取代它、雲端金鑰 30 分鐘、舊狀態還原、未讀紅點、看得到才標已讀。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FOURTH_KEEP_MS, PAGE_TAB, guidePage, launchPage, needsLeaveAsk, openFourth, settingPage } from '../ui/lib/mobile-fourth.mjs'
-import { createMobileNav, pageTitle } from '../ui/lib/mobile-nav.mjs'
-import { HOME_TAB, TABS, chatsUnread, initialNav, noticeUnread, normalizeNav, pageNav, tabDot, tabLabel, tabList, tabNav, totalUnread, viewedChatId } from '../ui/lib/mobile.mjs'
-import { restoreMobileTab } from '../ui/lib/session.mjs'
-import { NOTICE_ID } from '../ui/lib/notice.mjs'
-import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
+import { FOURTH_KEEP_MS, PAGE_TAB, guidePage, launchPage, needsLeaveAsk, openFourth, settingPage } from '../ui/lib/mobile/mobile-fourth.mjs'
+import { createMobileNav, pageTitle } from '../ui/lib/mobile/mobile-nav.mjs'
+import { HOME_TAB, TABS, chatsUnread, initialNav, noticeUnread, normalizeNav, pageNav, tabDot, tabLabel, tabList, tabNav, totalUnread, viewedChatId } from '../ui/lib/mobile/mobile.mjs'
+import { restoreMobileTab } from '../ui/lib/chat/session.mjs'
+import { NOTICE_ID } from '../ui/lib/notice/notice.mjs'
+import { SETTING_CATS } from '../ui/lib/settings/settings-cats.mjs'
 
 const CLOUD_KEEP = 30 * 60 * 1000
 

@@ -1,11 +1,11 @@
 // #2038 PR-5：relay-bell 門鈴改走事件中心——多個處理器共用一個底層 listener、順序＝訂閱順序、接線守門
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createEventHub } from '../ui/lib/event-hub.mjs'
-import { HUB_MIGRATED } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { createEventHub } from '../ui/lib/core/event-hub.mjs'
+import { HUB_MIGRATED } from '../ui/lib/core/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
-const list = jsSource('ui/list.js')
-const m = jsSource('ui/m.js')
+const list = jsSource('ui/pages/list/list.js')
+const m = jsSource('ui/pages/m/m.js')
 
 test('hub 上訂 4 個 relay-bell 處理器：一聲門鈴各跑 1 次、順序＝訂閱順序、底層只有 1 個 listener', async () => {
   const recs = []

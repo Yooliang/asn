@@ -12,7 +12,7 @@
 | 層 | 共用 | 只有電腦版 | 只有手機版 |
 | --- | --- | --- | --- |
 | Rust（`src-tauri/src/`） | 收寄信（`relay`）、登入與權杖（`auth`、`account`）、附件（`attach`）、大頭貼、門鈴（`bell`）、心跳與改名、`identity` | `bridge`、`launch`、`askpass`、`cli`、`claude_*`、`codex_accounts`、`acct_remote`、`usage`、`tray`、`updater`、`wins`（多視窗）、`shot`、`stt`／`tts`／`voicecfg`、`ads`、`agent_tools`、`cloud_invite` | `android`（私有資料夾、開瀏覽器、收到的檔案）、`appdir`（算私有資料夾，電腦上也能測） |
-| 前端（`ui/`） | `lib/core.mjs`（收寄信與記錄）、`lib/chatpane.mjs`（對話版面）、頭像、照片、文字、登入文字 | `list.html`／`chat.html`／`login.html` 等多視窗頁面與設定面板 | `m.html`、`m.js`、`mobile.css`、`lib/mobile.mjs`（單欄、導覽、提示規則、外殼橋） |
+| 前端（`ui/`） | `lib/core/core.mjs`（收寄信與記錄）、`lib/chat/chatpane.mjs`（對話版面）、頭像、照片、文字、登入文字 | `list.html`／`chat.html`／`login.html` 等多視窗頁面與設定面板 | `m.html`、`m.js`、`mobile.css`、`lib/mobile/mobile.mjs`（單欄、導覽、提示規則、外殼橋） |
 | 殼 | — | Windows／Linux 打包 | `src-tauri/gen/android/`（Kotlin 外殼 `MainActivity`、`AsnBridge`） |
 
 隔開的方式：
@@ -222,7 +222,7 @@ Play 版（不設 asnDist）的合併後 manifest 已實測沒有 `REQUEST_INSTA
 做法與取捨：
 
 - **共用的**：畫面 `CallView`（加一個 `phaseText` 屬性讓手機用自己的狀態文字，電腦版不傳＝不變）、`speakableText` 與 `speech-split` 的分段、`call-session.mjs` 的常數（寄信前綴、念出字數上限、回信逾時）、`call-poll.mjs`（通話中每 2 秒收一次信）、`ChatPane` 的 `newCall` 掛點（手機傳新屬性 `callApi`，電腦仍走 `voice.newCall`）。
-- **手機自己的**：`lib/mobile-call.mjs`（階段機：聽你說 → 傳送中 → 等回覆 → 念出中，純邏輯，外殼與寄信都注入）＋ Kotlin `CallVoice.kt`。
+- **手機自己的**：`lib/mobile/mobile-call.mjs`（階段機：聽你說 → 傳送中 → 等回覆 → 念出中，純邏輯，外殼與寄信都注入）＋ Kotlin `CallVoice.kt`。
 - **聽**：安卓內建 `SpeechRecognizer`，`zh-TW`，一次聽一句，句子好了給文字。電腦版是自己收音再丟本機 whisper（`stt.rs`），那是電腦端模組，手機沒有也不該有。取捨：辨識品質與是否上傳雲端取決於手機的系統語音服務（Google 語音服務通常會連網），聲音不經過 ASN 的伺服器。
 - **念**：安卓內建 `TextToSpeech`（`zh-TW`，沒有就退 `Locale.CHINESE`）。**沒有沿用**電腦版的 `tts.rs`＋後台代理：那段 Rust 在 `#[cfg(desktop)]` 模組裡，守門測試（`android.test.mjs`）規定手機不得編進，且手機要另外把金鑰與頻率限制搬一份。系統念出最穩（不用網路、沒有頻率限制），代價是聲音較機械、要手機有中文語音資料（缺的時候畫面會說怎麼裝）。
 - **不同時收音和念出**：只有「聽你說」那一段開辨識；傳送、等回覆、念出時都不收音（不會聽到自己，也避免辨識器反覆嗶聲），念完再等 0.6 秒才聽。代價：等回覆的時候不能插話。
@@ -236,9 +236,9 @@ Google Play 資料安全性申報要補：「音訊：語音或聲音錄音」�
 
 ## 十八、群組對話與使用指引
 
-- **群組對話**：不新增分頁，放在「夥伴」分頁各設備分組之後的一個分組「群組對話」（可收合，搜尋字比對群組名）。每列：群組名、人數、最後一句、未讀數；群組未讀併入「對話」頁籤的總未讀紅點。點進去＝對話分頁（`lastChat` 記成 `room:<代號>`），版面沿用 `ChatPane`；群組沒有震動、傳照片、傳檔案，工具列的鈕以 CSS 藏起來，只留表情符號。純邏輯在 `ui/lib/mobile-rooms.mjs`。
+- **群組對話**：不新增分頁，放在「夥伴」分頁各設備分組之後的一個分組「群組對話」（可收合，搜尋字比對群組名）。每列：群組名、人數、最後一句、未讀數；群組未讀併入「對話」頁籤的總未讀紅點。點進去＝對話分頁（`lastChat` 記成 `room:<代號>`），版面沿用 `ChatPane`；群組沒有震動、傳照片、傳檔案，工具列的鈕以 CSS 藏起來，只留表情符號。純邏輯在 `ui/lib/mobile/mobile-rooms.mjs`。
 - **資料與發言**：列表沿用電腦版的 `relay_rooms`（節點金鑰、限成員，每 60 秒與門鈴、回到前景時更新）；訊息讀取走新指令 `android_room_read`（動作 `room_read`，一定帶 since，讀完標已讀）；發言走新指令 `android_room_post`（動作 `room_post`，**要本人簽章**，沒登入在打後台前就回錯；內容只放行 room、body、from_agent）。發言用的成員身分：優先「這台節點~這支手機的視窗名」，其次節點本身，其次節點底下任一個。群組上限（每人每群組每小時 20 則）由後台擋，畫面顯示中文說明。
-- **使用指引**：「設定」分頁的一個項目，點進去是滿版獨立一頁（左上返回；先列篇目，再看內文），篇目與內文沿用 `lib/guides.mjs`（不複製），內文用 `guide-doc`（不用 v-html）。`lib/mobile-guides.mjs` 替每一篇標示手機適用程度：安裝收發室橋、讓雲端代理加入標「電腦版功能」，開始使用標「部分是電腦版功能」，群組、常見問題手機也適用。導覽 `{ tab: 'me', sheet: 'guide', guide: <篇目> }`，系統返回鍵先回篇目列表再回設置。
+- **使用指引**：「設定」分頁的一個項目，點進去是滿版獨立一頁（左上返回；先列篇目，再看內文），篇目與內文沿用 `lib/settings/guides.mjs`（不複製），內文用 `guide-doc`（不用 v-html）。`lib/mobile/mobile-guides.mjs` 替每一篇標示手機適用程度：安裝收發室橋、讓雲端代理加入標「電腦版功能」，開始使用標「部分是電腦版功能」，群組、常見問題手機也適用。導覽 `{ tab: 'me', sheet: 'guide', guide: <篇目> }`，系統返回鍵先回篇目列表再回設置。
 
 ## 十九、自動上傳 Play
 

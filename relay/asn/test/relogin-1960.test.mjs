@@ -6,8 +6,8 @@ import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { LOGIN_LOST_TEXT, accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, rosterView } from '../ui/lib/account-roster.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { LOGIN_LOST_TEXT, accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, rosterView } from '../ui/lib/account/account-roster.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-22T12:00:00Z')
@@ -97,13 +97,13 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
   for (const t of ['dv-lostnotes', 'dv-lost"', 'st-relogin', '額度暫時看不到', '登入已失效']) assert.ok(!html.includes(t), `不應再有：${t}`)
   assert.ok(html.includes('剩 80%'))
   // 完成後要重讀列表：電腦的流程有 onDone，手機的重新登入抽屜（#2557）onDone 重讀列表與那台的回報
-  assert.match(read('ui/lib/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
-  assert.match(jsSource('ui/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
-  assert.match(jsSource('ui/m.js'), /onDone: node => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
+  assert.match(read('ui/lib/account/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
+  assert.match(jsSource('ui/pages/list/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /onDone: node => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
 })
 
 test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式、同一份文字，鈕用黃色變數、不寫死色碼', () => {
-  const m = jsSource('ui/m.js'), mh = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs'), css = read('ui/mobile.css'), kit = read('ui/kit.css')
+  const m = jsSource('ui/pages/m/m.js'), mh = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs'), css = read('ui/themes/base/mobile.css'), kit = read('ui/themes/base/kit.css')
   for (const src of [m, panel]) { assert.match(src, /loginLostNotices\(/); assert.match(src, /accountLoginLost\(/) }
   for (const src of [mh, panel]) for (const k of ['tag', 'quota', 'button']) assert.ok(src.includes(`LOGIN_LOST_TEXT.${k}`), k)
   assert.ok(!css.split(String.fromCharCode(10)).filter(l => l.includes('.relogin') || l.includes('m-dv-lost')).some(l => /#[0-9a-f]{3,6}/i.test(l)), '黃色與警告色的色碼只在 kit.css 的變數裡')
@@ -120,7 +120,7 @@ test('#2557 設備細部頁那一列：失效才有；能遠端重新登入就�
 })
 
 test('#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', () => {
-  const m = jsSource('ui/m.js'), mh = read('ui/m.html'), css = read('ui/mobile.css')
+  const m = jsSource('ui/pages/m/m.js'), mh = read('ui/pages/m/m.html'), css = read('ui/themes/base/mobile.css')
   assert.match(m, /app\.component\('asn-relogin-drawer', AsnReloginDrawer\)/)
   assert.match(m, /secretNext\(list\.filter\(r => !reloginDrawer\.claims\(r\)\), secDismissed\)/)
   assert.match(m, /go\(\{ tab: nav\.tab, sheet: 'relogin' \}\)/)

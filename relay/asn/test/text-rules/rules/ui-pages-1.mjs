@@ -1,6 +1,6 @@
 // 文字規則表（ui-pages）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
-  'relay/asn/ui/askpass.html': [
+  'relay/asn/ui/pages/askpass/askpass.html': [
     { op: 'match', pat: /v-if="vm\.remote"/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
     { op: 'match', pat: /哪台電腦/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
     { op: 'match', pat: /核對碼/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
@@ -8,10 +8,10 @@ export default {
     { op: 'match', pat: /type="password"/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:61', lf: true },
     { op: 'match', pat: /autocomplete="off"/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:61', lf: true },
   ],
-  'relay/asn/ui/askpass.js': [
+  'relay/asn/ui/pages/askpass/askpass.js': [
     { op: 'notMatch', pat: /console\.|log\(/, why: '密碼輸入小窗：輸入內容只送給出口，不進任何 console／log', from: 'plain-errors.test.mjs:169', lf: true },
   ],
-  'relay/asn/ui/chat.js': [
+  'relay/asn/ui/pages/chat/chat.js': [
     { op: 'match', pat: /const id = memberFriendId\(key, snap\.value\?\.friends \?\? \[\]\)/, why: '電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', from: 'group-member-jump.test.mjs:37' },
     { op: 'match', pat: /emit\('asn:cmd', \{ op: 'open-chat', id \}\)/, why: '電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', from: 'group-member-jump.test.mjs:38' },
     { op: 'match', pat: /send: \(text, opts\) => emit\('asn:cmd', \{ op: 'send', id, text, voice: opts\?\.voice === true, replySeq: opts\?\.replySeq \}\)/, why: '三個送出入口都把引用序號接到群組發言：電腦版分頁、電腦版分開視窗、手機', from: 'reply-quote.test.mjs:144', lf: true },
@@ -25,7 +25,7 @@ export default {
     { op: 'notMatch', pat: /\bun\b\s*=|if \(un\)/, why: '接線：older／attach-done 的退訂在 done／finish 裡同步 off()（不再有 un 變數）', from: 'window-events-2038.test.mjs:235', msg: '舊的 un 變數整段刪掉' },
     { op: 'match', pat: /if \(!over\) emit\('asn:cmd', \{ op: 'older'/, why: '接線：older 等 readyFor 期間已逾時結束，就不送 asn:cmd（emit 包在 if (!over) 裡）', from: 'window-events-2038.test.mjs:249', msg: 'older 的送出要包在 if (!over) 裡' },
   ],
-  'relay/asn/ui/group.css': [
+  'relay/asn/ui/themes/base/group.css': [
     { op: 'match', pat: /\.room-btn\{display:flex;align-items:center;/, why: '群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', from: 'actionbar.test.mjs:112' },
     { op: 'match', pat: /\.room-btn \.unread\{align-self:center;height:18px/, why: '群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', from: 'actionbar.test.mjs:113' },
     { op: 'match', pat: /\.dup-act\{display:flex/, why: '對話窗：只拆對方私信的記號、按鈕一直看得到、按一次就反灰、按了寄出關閉指令', from: 'dup-windows.test.mjs:50', lf: true },
@@ -50,7 +50,7 @@ export default {
     { op: 'match', pat: /\.wake-tag\.off\{color:#a9b4c0;background:rgba\(169,180,192,\.12\)\}/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:46' },
     { op: 'notMatch', pat: /prefers-color-scheme/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:47', msg: 'ASN 只有亮色外觀，不跟著系統深色走（#2189）' },
   ],
-  'relay/asn/ui/kit.css': [
+  'relay/asn/ui/themes/base/kit.css': [
     { op: 'match', pat: /\.m-body\{[^}]*--menu-h:44px/, why: '#2111 「⋯」選單：開、選項目、Esc、點外面都會收起；選項目送出對應的 key；沒有項目就不畫', from: 'account-card-2111f.test.mjs:87', msg: '手機選單項目高 44', lf: true },
     { op: 'match', pat: /\.asn-more-item\.danger\{color:var\(--kit-fail\)\}/, why: '#2111 「⋯」選單：開、選項目、Esc、點外面都會收起；選項目送出對應的 key；沒有項目就不畫', from: 'account-card-2111f.test.mjs:88', msg: '危險項用危險色', lf: true },
     { op: 'match', pat: /\.asn-btn\.fixed\{width:92px\}/, why: '#2111 鈕的樣式：電腦 92×28、手機 100×40 固定尺寸靠右；使用中深灰、不能切換虛線；黃色不在這裡出現', from: 'device-rows-2111.test.mjs:132', lf: true },
@@ -67,12 +67,12 @@ export default {
     { op: 'match', pat: /--shadow-pop:0 4px 14px rgba\(0,0,0,\.18\)/, why: '#2111 ⑥b 建議 4：選單 CSS 的圓角與陰影走 kit.css 變數，不寫死', from: 'sub-expired-2111.test.mjs:134', lf: true },
     { op: 'match', pat: /\.m-body\{[^}]*--btn-h:40px/, why: '#2105 設計變數守門：kit.css 的字級、間距、鈕高都走變數，不寫死 px（變數表本身除外）', from: 'ui-kit.test.mjs:233', msg: '手機鈕高 40', lf: true },
   ],
-  'relay/asn/ui/line.css': [
+  'relay/asn/ui/themes/line/line.css': [
     { op: 'match', pat: /\.m-head-wake\{color:#c4463d\}/, why: '#1866 手機：喚醒圖示與通話鍵同尺寸同位置，按下走 pickOp(resume)，通話鍵在 wake 時讓位', from: 'head-wake-icon.test.mjs:79', lf: true },
     { op: 'match', pat: /\.mbtn\.mbtn-wake\{color:#c4463d\}/, why: '#1866 手機：喚醒圖示與通話鍵同尺寸同位置，按下走 pickOp(resume)，通話鍵在 wake 時讓位', from: 'head-wake-icon.test.mjs:80', lf: true },
     { op: 'notMatch', pat: /\.toolbar \.tool\s*\{[^}]*display:\s*none/, why: '輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按鈕一顆不少、沿用既有 handler 與 disabled 條件', from: 'line-chat.test.mjs:154', msg: 'LINE 的 CSS 不一刀切藏工具列按鈕（之後新增的按鈕才不會被藏起來）', lf: true },
   ],
-  'relay/asn/ui/list.html': [
+  'relay/asn/ui/pages/list/list.html': [
     { op: 'match', pat: /a\.quotaText/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', from: 'account-roster.test.mjs:443', lf: true },
     { op: 'match', pat: /<span class="dp xs room-av/, why: '群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', from: 'actionbar.test.mjs:109' },
     { op: 'match', pat: /<asn-avatar :src="avOf\(c\)" :friend="c" :status="g\.kind === 'archived' \? 'offline' : c\.status"/, why: '群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', from: 'actionbar.test.mjs:110', msg: '個人名單用統一頭像（預設 xs，同 dp xs 尺寸；已封存群組一律灰）' },
@@ -199,7 +199,7 @@ export default {
     { op: 'match', pat: /@click\.stop="installUpdate"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:125', msg: '只有按「更新」才安裝' },
     { op: 'match', pat: /class="brand">[^<]*<span class="ver">\(\{\{ version \}\}\)<\/span>/, why: '版本號：標題列與設定頁都有顯示', from: 'version.test.mjs:18' },
   ],
-  'relay/asn/ui/list.js': [
+  'relay/asn/ui/pages/list/list.js': [
     { op: 'match', pat: /case 'quota-share': await quotaReaders\.share\(value\)/, why: '#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「⋯」選單有對應項目、呼叫原本的命令', from: 'account-card-2111f.test.mjs:67', lf: true },
     { op: 'match', pat: /case 'quota-unshare': await quotaReaders\.unshare\(value\)/, why: '#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「⋯」選單有對應項目、呼叫原本的命令', from: 'account-card-2111f.test.mjs:68', lf: true },
     { op: 'notMatch', pat: /what === 'adopt'|it\.key === 'adopt'/, why: '夥伴選單三個電腦版入口都沒有納入管理（它跟點到的那位夥伴無關）', from: 'actionbar-adopt.test.mjs:20', msg: '名單視窗不再從選單打開接手清單', lf: true },
@@ -216,21 +216,21 @@ export default {
     { op: 'has', pat: 'rooms: roomFriends.value', why: '接線守門：還原帶群組、等群組列表、整合模式讀進群組訊息但不拉主視窗', from: 'session-rooms.test.mjs:67', msg: '還原名單要帶群組' },
     { op: 'match', pat: /watch\(\(\) => \[hub\.st\.loaded, hub\.st\.err\]/, why: '接線守門：還原帶群組、等群組列表、整合模式讀進群組訊息但不拉主視窗', from: 'session-rooms.test.mjs:69', msg: '群組列表載完也要觸發還原' },
     { op: 'match', pat: /rowSwitch: \{ \.\.\.accounts\.state\.rowSwitch \}/, why: '#2111 電腦：按鈕送 row-switch（不再開對話框）；樞紐接得住、帶本機判斷與列表同步判斷', from: 'switch-result-2111.test.mjs:241', msg: '結果狀態進設定頁快照（分離視窗也看得到）', lf: true },
-    { op: 'match', pat: /import \{[^}]*launchInstallOn[^}]*\} from '\.\/lib\/flags\.mjs'/, why: '#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', from: 'tool-install.test.mjs:113', msg: 'list.js 的開關來自 flags.mjs', lf: true },
+    { op: 'match', pat: /import \{[^}]*launchInstallOn[^}]*\} from '\.\.\/\.\.\/lib\/core\/flags\.mjs'/, why: '#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', from: 'tool-install.test.mjs:113', msg: 'list.js 的開關來自 flags.mjs', lf: true },
     { op: 'match', pat: /case 'launch-install-yes': await toolInstall\.confirm\(\)/, why: '#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', from: 'tool-install.test.mjs:115', lf: true },
     { op: 'match', pat: /case 'launch-recheck': toolInstall\.clear\(\); await Promise\.all\(\[refreshCliTools\(\), refreshCliStatus\(true\)\]\)/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:57', lf: true },
     { op: 'match', pat: /if \(normalizeCatKey\(k\) === 'launch'\) void refreshCliStatus\(false\)/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:58', lf: true },
     { op: 'match', pat: /uiLogMsg: uiLogMsg\.value/, why: '按下去：送出 open-ui-log，樞紐接得住並交給 openUiLog', from: 'view-log.test.mjs:51', msg: '說明放進設定快照，分離模式的設定視窗也看得到', lf: true },
   ],
-  'relay/asn/ui/login.html': [
+  'relay/asn/ui/pages/login/login.html': [
     { op: 'match', pat: /v-if="canSkip"[^>]*>\{\{ STILL_RUNNING_NOTE \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:39', msg: '新電腦（沒金鑰）不能說「還在收發信」', lf: true },
     { op: 'has', pat: "phase === 'restart'", why: '#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面，不進名單、不能再按登入', from: 'login.test.mjs:35', msg: '畫面要顯示提示', lf: true },
-    { op: 'has', pat: "lastAvatar || 'img/logo.svg'", why: '上次登入：頭像進大框、只有上次用的那顆按鈕有「上次使用」，預設用 ASN 自己的標誌原檔', from: 'login.test.mjs:146', msg: '沒登入過用專案裡的 logo 原檔', lf: true },
+    { op: 'has', pat: "lastAvatar || '../../img/logo.svg'", why: '上次登入：頭像進大框、只有上次用的那顆按鈕有「上次使用」，預設用 ASN 自己的標誌原檔', from: 'login.test.mjs:146', msg: '沒登入過用專案裡的 logo 原檔', lf: true },
   ],
-  'relay/asn/ui/login.js': [
+  'relay/asn/ui/pages/login/login.js': [
     { op: 'match', pat: /STILL_RUNNING_NOTE/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:40', lf: true },
   ],
-  'relay/asn/ui/m.html': [
+  'relay/asn/ui/pages/m/m.html': [
     { op: 'match', pat: /@open-link="openAboutLink"/, why: '電腦、手機都讀同一份（不各寫一次）', from: 'about-info.test.mjs:38' },
     { op: 'match', pat: /@open-update="openSetting\('update'\)"/, why: '使用指引、版本紀錄：開 App 內的頁，不開外部瀏覽器', from: 'about-info.test.mjs:48', msg: '手機：版本紀錄切到更新頁' },
     { op: 'match', pat: /@open-guide="openGuides\(\)"/, why: '使用指引、版本紀錄：開 App 內的頁，不開外部瀏覽器', from: 'about-info.test.mjs:49', msg: '手機：使用指引開內頁' },
@@ -311,7 +311,7 @@ export default {
     { op: 'match', pat: /<line-icon class="m-row-lic" :name="r\.lic" :size="24">/, why: '第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', from: 'line-icons.test.mjs:150', lf: true },
     { op: 'hasNot', pat: 'm-dv-cur-b', why: '手機頁接線（#1592→#2111 ⑦）：設備頁的帳號改成一行＋狀態標籤，不再有獨立的紅色標籤與「使用中」交替格', from: 'login-failed-badge.test.mjs:52', msg: '設備頁沒有「使用中」交替格', lf: true },
     { op: 'notMatch', pat: /acctLines/, why: '手機頁接線（#1592→#2111 ⑦）：設備頁的帳號改成一行＋狀態標籤，不再有獨立的紅色標籤與「使用中」交替格', from: 'login-failed-badge.test.mjs:53', msg: '#1860：詳情沒有帳號行；登入失效只在帳號頁的卡片標籤與設備列表達', lf: true },
-    { op: 'match', pat: /<link rel="stylesheet" href="kit\.css">/, why: '#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', from: 'm-settings-kit-guard.test.mjs:111', lf: true },
+    { op: 'match', pat: /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/kit\.css">/, why: '#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', from: 'm-settings-kit-guard.test.mjs:111', lf: true },
     { op: 'match', pat: /v-for="i in opsView\.rows"/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:96', lf: true },
     { op: 'match', pat: /fourthPage\.kind === 'acct'/, why: '頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', from: 'mobile-acct.test.mjs:102', lf: true },
     { op: 'match', pat: /切換 Claude 帳號/, why: '頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', from: 'mobile-acct.test.mjs:103', lf: true },
@@ -404,7 +404,7 @@ export default {
     { op: 'match', pat: /<span class="m-dv-devrow" :class="\{ lost: b\.state === 'relogin' \|\| b\.state === 'expired' \}">/, why: '#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', from: 'relogin-1960.test.mjs:126', lf: true },
     { op: 'match', pat: /<div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost">/, why: '#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', from: 'relogin-1960.test.mjs:127', lf: true },
     { op: 'match', pat: /<asn-relogin-drawer :flow="reloginDrawer"><\/asn-relogin-drawer>/, why: '#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', from: 'relogin-1960.test.mjs:129', lf: true },
-    { op: 'match', pat: /<link rel="stylesheet" href="parts\/relogin-drawer\.css">/, why: '#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', from: 'relogin-1960.test.mjs:130', lf: true },
+    { op: 'match', pat: /<link rel="stylesheet" href="\.\.\/\.\.\/parts\/relogin-drawer\.css">/, why: '#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', from: 'relogin-1960.test.mjs:130', lf: true },
     { op: 'match', pat: /<relogin-bar variant="phone"/, why: '守門：電腦與手機都引用同一份元件，沒有各寫一份', from: 'relogin-bar.test.mjs:105', lf: true },
     { op: 'match', pat: /v-if="roomsNote"/, why: '守門：電腦與手機都引用同一份元件，沒有各寫一份', from: 'relogin-bar.test.mjs:114', lf: true },
     { op: 'match', pat: /v-if="lchModel\.show"[^>]*>型號<select[^>]*v-model="lch\.model"/, why: '接線：手機開新夥伴有型號下拉與「再查一次」、電腦版別台也有；手機切換模型的 Gemini 清單讀摘要', from: 'remote-launch-models-2355p4.test.mjs:311', lf: true },
@@ -421,13 +421,13 @@ export default {
     { op: 'match', pat: /nav\.sheet === 'termreq'/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:93', lf: true },
     { op: 'match', pat: /:disabled="tq\.busy \|\| \(tq\.cur\.kind === 'answer' && tq\.choice === null\)" @click="decideTermReq\('approve'\)"/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:94', msg: '代答沒選項時確認鈕停用', lf: true },
   ],
-  'relay/asn/ui/m.js': [
+  'relay/asn/ui/pages/m/m.js': [
     { op: 'match', pat: /checkAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
     { op: 'match', pat: /authApi\.setAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
     { op: 'match', pat: /authApi\.getAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
-    { op: 'match', pat: /import \{ (CURRENT_FAILED_ARIA, CURRENT_LABEL, )?INCOMPLETE_LABEL, INCOMPLETE_REASON(, LOGIN_FAILED_LABEL)? \} from '\.\/lib\/claude-accounts\.mjs'/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:81', lf: true },
+    { op: 'match', pat: /import \{ (CURRENT_FAILED_ARIA, CURRENT_LABEL, )?INCOMPLETE_LABEL, INCOMPLETE_REASON(, LOGIN_FAILED_LABEL)? \} from '\.\.\/\.\.\/lib\/account\/claude-accounts\.mjs'/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:81', lf: true },
     { op: 'match', pat: /PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON,/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:82', lf: true },
-    { op: 'match', pat: /import \{ UI_KIT \} from '\.\/lib\/ui-kit\.mjs'/, why: '#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', from: 'm-settings-kit-guard.test.mjs:108', lf: true },
+    { op: 'match', pat: /import \{ UI_KIT \} from '\.\.\/\.\.\/lib\/core\/ui-kit\.mjs'/, why: '#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', from: 'm-settings-kit-guard.test.mjs:108', lf: true },
     { op: 'match', pat: /Object\.entries\(UI_KIT\)\)\s*app\.component\(/, why: '#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', from: 'm-settings-kit-guard.test.mjs:109', lf: true },
     { op: 'match', pat: /app\.component\('AsnDeviceDetail', AsnDeviceDetail\)/, why: '#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕數量照搬（詳情 4＋2、換新電腦 2）、沒有共用按鈕；m.js 註冊元件', from: 'm-settings-kit-guard.test.mjs:125', lf: true },
     { op: 'match', pat: /app\.component\('AsnDeviceReplace', AsnDeviceReplace\)/, why: '#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕數量照搬（詳情 4＋2、換新電腦 2）、沒有共用按鈕；m.js 註冊元件', from: 'm-settings-kit-guard.test.mjs:126', lf: true },
@@ -437,7 +437,7 @@ export default {
     { op: 'match', pat: /watch\(\(\) => pagerStyle\.value\.transform, \(\) => \{\n\s+if \(sw\.dragging\) return\n\s+sw\.moving = true\n\s+clearTimeout\(settleTimer\)\n\s+settleTimer = setTimeout\(pagerSettled, PAGER_SETTLE_MS\)/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:28', lf: true },
     { op: 'match', pat: /const pagerSettled = \(\) => \{ clearTimeout\(settleTimer\); settleTimer = 0; sw\.moving = false \}/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:30', lf: true },
     { op: 'match', pat: /sw\.dragging = false; sw\.locked = ''\n[^\n]*\n\s+sw\.shift = 0/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:32', lf: true },
-    { op: 'match', pat: /import \{[^}]*friendStatusText[^}]*\} from '\.\/lib\/partner-status\.mjs'/, why: '手機對話標題副標（friendStatusText）：每一種狀態都有正確白話字，不再是空白', from: 'roster-status-2441.test.mjs:151', msg: 'm.js 用的是共用那一支，不自己寫' },
+    { op: 'match', pat: /import \{[^}]*friendStatusText[^}]*\} from '\.\.\/\.\.\/lib\/partner\/partner-status\.mjs'/, why: '手機對話標題副標（friendStatusText）：每一種狀態都有正確白話字，不再是空白', from: 'roster-status-2441.test.mjs:151', msg: 'm.js 用的是共用那一支，不自己寫' },
     { op: 'notMatch', pat: /const friendStatusText/, why: '手機對話標題副標（friendStatusText）：每一種狀態都有正確白話字，不再是空白', from: 'roster-status-2441.test.mjs:152' },
     { op: 'notMatch', pat: /const STATUS = \{/, why: '手機對話標題副標（friendStatusText）：每一種狀態都有正確白話字，不再是空白', from: 'roster-status-2441.test.mjs:153' },
     { op: 'match', pat: /SUB_LAPSED_TEXT/, why: '#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', from: 'sub-expired-2111.test.mjs:82', lf: true },

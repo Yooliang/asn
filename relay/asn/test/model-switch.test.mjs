@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../ui/lib/model-catalog.mjs'
-import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, resultView } from '../ui/lib/model-switch.mjs'
+import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../ui/lib/launch/model-catalog.mjs'
+import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, resultView } from '../ui/lib/launch/model-switch.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('模型清單：Claude 別名 Fable／Opus／Sonnet（取自 claude --help）加既有的 Haiku，id 都能直接當 --model', () => {
@@ -116,13 +116,13 @@ test('接線：前端 transport、Rust 指令註冊、名單右鍵選單都有',
   assert.match(lib, /async fn model_switch_query/)
   assert.match(lib, /async fn model_switch_run/)
   assert.match(lib, /generate_handler!\[[^\]]*model_switch_query, model_switch_run/s)
-  const js = jsSource('ui/list.js')
-  assert.match(js, /from '\.\.?\/lib\/model-switch\.mjs'/)
+  const js = jsSource('ui/pages/list/list.js')
+  assert.match(js, /from '\.\.\/\.\.\/lib\/launch\/model-switch\.mjs'/)
   assert.match(js, /submitModelDlg/)
 })
 
 test('守門：要先確認才會執行（確認鈕才呼叫 run；選單點選只開確認窗）', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   const pick = js.slice(js.indexOf('function pickBuddyModel'), js.indexOf('async function submitModelDlg'))
   assert.doesNotMatch(pick, /modelSwitcher\.run/, '點選單不能直接執行')
   assert.match(js.slice(js.indexOf('async function submitModelDlg')), /modelSwitcher\.run\(/)
@@ -138,6 +138,6 @@ test('確認窗：使用者自己開的視窗多一句說明終端機分頁會�
 })
 
 test('列表右鍵把後端的 ownWindow 傳進確認窗', () => {
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /confirmText\(modelDlg\.name[^\n]*ownWindow: Boolean\(modelDlg\.st\?\.raw\?\.ownWindow\)/)
 })

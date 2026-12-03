@@ -3,9 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from './skin-css.mjs'
-import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuLabel, pinnedRows, renamedChatId, sortPinned, togglePin, unpinChat, validChatId } from '../ui/lib/chat-pins.mjs'
-import { normalizePrefs } from '../ui/lib/mobile.mjs'
-import { createRowPress, rowPressBind } from '../ui/lib/row-press.mjs'
+import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuLabel, pinnedRows, renamedChatId, sortPinned, togglePin, unpinChat, validChatId } from '../ui/lib/chat/chat-pins.mjs'
+import { normalizePrefs } from '../ui/lib/mobile/mobile.mjs'
+import { createRowPress, rowPressBind } from '../ui/lib/roster/row-press.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
@@ -227,7 +227,7 @@ test('長按：v-bind 用的事件組含 pointer 與 contextmenu，contextmenu �
 
 // ---------- 接線（讀檔檢查）----------
 test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /normalizePins\(savedMe\.chatPins\)/)
   assert.match(js, /chatPins: chatPins\.value/, '存進 asn-me.json')
   assert.match(js, /const pinnedExtra = computed/, '沒有近期往來的釘選照樣列出')
@@ -238,8 +238,8 @@ test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組�
   assert.match(js, /renamedPinId\(chatPins\.value/, '改名後釘選跟著搬')
 })
 test('接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', () => {
-  const js = jsSource('ui/m.js')
-  const html = read('ui/m.html')
+  const js = jsSource('ui/pages/m/m.js')
+  const html = read('ui/pages/m/m.html')
   assert.match(js, /prefs\.chatPins = r\.state/)
   assert.match(js, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
   assert.match(js, /renamedPinId\(prefs\.chatPins/)
@@ -252,7 +252,7 @@ test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註�
   assert.match(styleCss(), /\.avb\.pinned \.dp::before,\.room-av-wrap:has\(\.pin-dot\) \.dp::before\{display:none\}/, '現代、line 外觀釘選時原本的狀態點不畫，由圖釘接手')
   assert.match(skinCss('modern'), /data-skin="modern"\] \.avb-v~\.pin-dot/)
   assert.match(skinCss('line'), /data-skin="line"\] \.avb-v~\.pin-dot/)
-  assert.match(jsSource('ui/list.js'), /app\.component\('pin-dot', PinDot\)/)
-  assert.match(jsSource('ui/m.js'), /app\.component\('pin-dot', PinDot\)/)
-  assert.match(read('ui/lib/avatar-badge.mjs'), /<pin-dot v-if="pinned" :status="status">/)
+  assert.match(jsSource('ui/pages/list/list.js'), /app\.component\('pin-dot', PinDot\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /app\.component\('pin-dot', PinDot\)/)
+  assert.match(read('ui/lib/avatar/avatar-badge.mjs'), /<pin-dot v-if="pinned" :status="status">/)
 })

@@ -2,17 +2,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { SEND_LABEL, SEND_LABEL_TERM, composeTermHint } from '../ui/lib/compose.mjs'
-import { ENTER_DELAY_MS } from '../ui/lib/term-remote-input.mjs'
-import { createLineSender, stripControls } from '../ui/lib/term-line.mjs'
-import { createTermViewSession } from '../ui/lib/term-view.mjs'
+import { SEND_LABEL, SEND_LABEL_TERM, composeTermHint } from '../ui/lib/chat/compose.mjs'
+import { ENTER_DELAY_MS } from '../ui/lib/term/term-remote-input.mjs'
+import { createLineSender, stripControls } from '../ui/lib/term/term-line.mjs'
+import { createTermViewSession } from '../ui/lib/term/term-view.mjs'
 import { rigHub } from './helpers/rig-hub.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const pane = jsSource('ui/lib/chatpane.mjs')
+const pane = jsSource('ui/lib/chat/chatpane.mjs')
 // 送一整句的邏輯（Enter 延遲、排隊、多行先問、交還）抽到 term-line.mjs，看別台和看本機共用（#1378）
-const input = read('../ui/lib/term-remote-input.mjs') + read('../ui/lib/term-line.mjs')
-const view = read('../ui/lib/term-view.mjs')
+const input = read('../ui/lib/term/term-remote-input.mjs') + read('../ui/lib/term/term-line.mjs')
+const view = read('../ui/lib/term/term-view.mjs')
 
 test('按鈕字跟著模式：對話寫「傳送」、終端寫「送出」；提示字寫會打進誰的終端', () => {
   assert.equal(SEND_LABEL, '傳送')
@@ -125,7 +125,7 @@ test('本機接線：按鈕字與提示字和看別台相同；送出走本機�
 })
 
 test('多行確認：本機和看別台用同一句、同兩顆鈕（#1378，電腦手機一致）', () => {
-  const view = read('../ui/lib/term-view.mjs'), remote = read('../ui/lib/term-remote-input.mjs')
+  const view = read('../ui/lib/term/term-view.mjs'), remote = read('../ui/lib/term/term-remote-input.mjs')
   // 兩邊都只用 term-view.mjs 的 pasteSummary 和 PASTE_TEXT，不各寫一句
   for (const src of [view, remote]) {
     assert.match(src, /\{\{ PASTE_TEXT\.yes \}\}/)
@@ -172,8 +172,8 @@ test('輸入框送來的字先去掉控制字元：ESC、Ctrl+C 之類不會被�
   lines.sendLine(`a${ESC}\nb`)
   assert.equal(ask.value, 'a\nb', '多行先問的那段也已去掉控制字元')
   // 兩條路都走 createLineSender：看別台與看本機
-  assert.match(read('../ui/lib/term-remote-input.mjs'), /createLineSender\(/)
-  assert.match(read('../ui/lib/term-view.mjs'), /createLineSender\(/)
+  assert.match(read('../ui/lib/term/term-remote-input.mjs'), /createLineSender\(/)
+  assert.match(read('../ui/lib/term/term-view.mjs'), /createLineSender\(/)
 })
 
 test('前一段多行還在等確認時又送一段：前一段交還給輸入框，不被蓋掉', () => {

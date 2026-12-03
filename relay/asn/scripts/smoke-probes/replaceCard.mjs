@@ -42,8 +42,8 @@ const members = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 
 const DESK_ME = settingMe('devices')
 const PHONE_ME = { navTab: 'me' }
 
-const desk = name => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, replaceCard: 'desk' }, ready: '#app.win .dv-set', probe: { replaceCard: 'desk' }, shot: `${name}.png` })
-const phone = name => ({ name, page: 'm.html', width: 360, state: { signedIn: true, replaceCard: 'phone' }, ready: '#app.m .m-row-btn', probe: { replaceCard: 'phone' }, shot: `${name}.png` })
+const desk = name => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, replaceCard: 'desk' }, ready: '#app.win .dv-set', probe: { replaceCard: 'desk' }, shot: `${name}.png` })
+const phone = name => ({ name, page: 'pages/m/m.html', width: 360, state: { signedIn: true, replaceCard: 'phone' }, ready: '#app.m .m-row-btn', probe: { replaceCard: 'phone' }, shot: `${name}.png` })
 
 export default {
   key: 'replaceCard',

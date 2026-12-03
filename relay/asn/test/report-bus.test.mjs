@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createReportBus, isNewer, backoffMs, BATCH_MAX, POLL_MS, FAIL_WAIT_MS, BACKOFF_MAX_MS } from '../ui/lib/report-bus.mjs'
+import { createReportBus, isNewer, backoffMs, BATCH_MAX, POLL_MS, FAIL_WAIT_MS, BACKOFF_MAX_MS } from '../ui/lib/core/report-bus.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
 
@@ -280,21 +280,21 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDi
 const rel = f => path.relative(UI, f).split(path.sep).join('/')
 
 test('守門：ui/ 底下除 tauri.mjs（與事件名唯一來源 rust-events.mjs）外沒有 report_send／report_get／relay-report 字串', () => {
-  const bad = walk(UI).filter(f => /\.(m?js|html)$/.test(f) && !['lib/tauri.mjs', 'lib/rust-events.mjs'].includes(rel(f)))   // #2038：事件表登記所有 Rust 事件名
+  const bad = walk(UI).filter(f => /\.(m?js|html)$/.test(f) && !['lib/core/tauri.mjs', 'lib/core/rust-events.mjs'].includes(rel(f)))   // #2038：事件表登記所有 Rust 事件名
     .filter(f => /report_send|report_get|relay-report/.test(fs.readFileSync(f, 'utf8'))).map(rel)
   assert.deepEqual(bad, [])
-  const ex = fs.readFileSync(path.join(UI, 'lib/tauri.mjs'), 'utf8')
+  const ex = fs.readFileSync(path.join(UI, 'lib/core/tauri.mjs'), 'utf8')
   for (const c of ["'report_send'", "'report_get'", "'relay-report-bell'"]) assert.ok(ex.includes(c), c)
 })
 
 test('守門：report-bus.mjs 沒有任何 import（依賴全部注入）、不碰 __TAURI__', () => {
-  const s = fs.readFileSync(path.join(UI, 'lib/report-bus.mjs'), 'utf8')
+  const s = fs.readFileSync(path.join(UI, 'lib/core/report-bus.mjs'), 'utf8')
   assert.ok(!/^\s*import\b/m.test(s) && !/\bimport\(/.test(s), 'report-bus.mjs 不該 import 任何東西')
   assert.ok(!s.includes('__TAURI__') && !/(?<![\w.$])invoke\(/.test(s))
 })
 
 test('守門：reportSend 只透過 tauri.mjs 的 reportApi.send', async () => {
-  const s = fs.readFileSync(path.join(UI, 'lib/report-send.mjs'), 'utf8')
+  const s = fs.readFileSync(path.join(UI, 'lib/core/report-send.mjs'), 'utf8')
   assert.deepEqual([...s.matchAll(/^import .* from '(.+)'/gm)].map(m => m[1]), ['./tauri.mjs'])
 })
 
@@ -306,7 +306,7 @@ test('reportApi／onReport：指令名與參數形狀、門鈴取消', async () 
     event: { listen: async (evt, fn) => { assert.equal(evt, 'relay-report-bell'); handler = fn; return () => { unlistened++ } }, emit: async () => {} },
   }
   try {
-    const m = await import(`../ui/lib/tauri.mjs?t=report-${Date.now()}`)
+    const m = await import(`../ui/lib/core/tauri.mjs?t=report-${Date.now()}`)
     await m.reportApi.send('k', { a: 1 }); await m.reportApi.get('k', ['n1'])
     assert.deepEqual(calls, [['report_send', { kind: 'k', data: { a: 1 } }], ['report_get', { kind: 'k', nodes: ['n1'] }]])
     const got = []; const off = m.onReport(p => got.push(p)); await flush()
@@ -331,7 +331,7 @@ test('invoke 出口：[report:代號] 拆成 err.code、message 只留白話句�
   globalThis.__TAURI__ = { core: { invoke: async () => { throw msg } }, event: { listen: async () => () => {}, emit: async () => {} } }
   const logs = []; const w = console.warn; console.warn = (...a) => logs.push(a.join(' '))
   try {
-    const m = await import(`../ui/lib/tauri.mjs?t=code-${Date.now()}`)
+    const m = await import(`../ui/lib/core/tauri.mjs?t=code-${Date.now()}`)
     for (const c of ['unknown_kind', 'bad_request', 'rate', 'network', 'server', 'not_ready']) {
       msg = `[report:${c}] 白話句 ${c}`; const e = await m.reportApi.get('k', ['n']).catch(x => x)
       assert.equal(e.code, `report:${c}`); assert.equal(e.message, `白話句 ${c}`)

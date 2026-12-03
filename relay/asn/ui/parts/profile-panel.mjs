@@ -1,17 +1,17 @@
-// 「個人」頁共用元件 AsnProfilePanel（#1763 C5，規格 U7）：電腦設定（lib/settings-panel.mjs 的 me 頁）與手機設定（m.html 的 settingCat === 'me'）都用這一個。
+// 「個人」頁共用元件 AsnProfilePanel（#1763 C5，規格 U7）：電腦設定（lib/settings/settings-panel.mjs 的 me 頁）與手機設定（m.html 的 settingCat === 'me'）都用這一個。
 // 這個元件只負責畫與發事件：不碰 Tauri、不存任何東西、不自己驗證。驗證與存檔全留在殼裡（沒有動）：
-//   名字：手機 m.js 的 commitName（onboard.checkName）；電腦在 lib/login-panel.mjs 的 LoginPanel（同一個 checkName）。
+//   名字：手機 m.js 的 commitName（onboard.checkName）；電腦在 lib/account/login-panel.mjs 的 LoginPanel（同一個 checkName）。
 //   AI 叫醒上限：手機 m.js 的 commitWake；電腦在 LoginPanel（同一個 checkAiWakeLimit，規則沒動）。
 //   登出：手機 m.js 的 doLogout；電腦在 LogoutPanel（二次確認照舊）。
 //   大頭貼：選檔後的裁切與上傳流程兩邊各留各的（電腦 panel.js、手機 m.js 的 pickAvatar）；元件只把 change 事件原封送出（pick-avatar）。
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：
 //   split＝電腦：登入狀態＋名字＋上限（LoginPanel，由殼用 login 插槽放進來）→ 大頭貼 → 正在聽的歌（電腦限定）→ 登出（LogoutPanel，logout 插槽）。
 //   stack＝手機：大頭貼卡（名字、換大頭貼）→ 表單卡（名字、上限、帳號、狀態、個人訊息）→ 登出。
-// LoginPanel／LogoutPanel 自己呼叫 Rust 指令（lib/tauri.mjs），parts/ 不能 import 它，所以用插槽由電腦殼放進來，沒有重寫。
+// LoginPanel／LogoutPanel 自己呼叫 Rust 指令（lib/core/tauri.mjs），parts/ 不能 import 它，所以用插槽由電腦殼放進來，沒有重寫。
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（av-set、m-card-av 等），沒有搬動樣式，所以沒有 CSS 要搬。
 // 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
-import { AsnButton } from '../lib/ui-kit.mjs'
-import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../lib/ai-wake-limit.mjs'
+import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../lib/settings/ai-wake-limit.mjs'
 import { useStack } from './layout.mjs'
 
 export const PROFILE_LAYOUTS = Object.freeze(['split', 'stack'])

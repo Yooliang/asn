@@ -7,28 +7,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'; import { jsSource } from './helpers/js-module.mjs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
-import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
-import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile-settings.mjs'
-import { DEFAULT_PREFS, normalizePrefs } from '../ui/lib/mobile.mjs'
-import { AGENT_INSTALL_UI } from '../ui/lib/flags.mjs'
-import { DEFAULT_DIMS, DIMS } from '../ui/lib/dims.mjs'
-import { DEFAULT_SKIN, SKIN_LABEL } from '../ui/lib/skin.mjs'
-import { FRAME_LABEL, CLOSE_LABEL, NOTIFY_ITEMS, normalizeFrame, normalizeClose, notifyFromSaved } from '../ui/lib/prefs.mjs'
-import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, normalizeMode } from '../ui/lib/merge.mjs'
-import { DEFAULT_CFG, STT_LANG_LABEL, STT_MODEL_LABEL } from '../ui/lib/voice-prefs.mjs'
-import { normalizeLaunchPrefs } from '../ui/lib/launch-prefs.mjs'
-import { autoCheckFromSaved } from '../ui/lib/update.mjs'
-import { normalizeNowPlaying } from '../ui/lib/now-playing.mjs'
-import { AI_WAKE_LIMIT_DEFAULT } from '../ui/lib/ai-wake-limit.mjs'
-import { LAUNCH_INSTALL_BTN } from '../ui/lib/flags.mjs'
-import { RESUME_WAIT_MS, ASN_RESTART_WAIT_MS } from '../ui/lib/task-manager.mjs'
-import { LOCAL_KEYS } from '../ui/lib/local-prefs.mjs'
-import { LAUNCH_PREFS_FIELDS, ME_FIELDS_DESKTOP, ME_FIELDS_MOBILE, ME_FIELDS_PENDING, ONBOARD_FIELDS } from '../ui/lib/storage-keys.mjs'
-import { ITEM_NEEDS, isRegistered, missingCatNeeds, settingNeeds } from '../ui/lib/setting-needs.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
+import { SETTING_CATS } from '../ui/lib/settings/settings-cats.mjs'
+import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile/mobile-settings.mjs'
+import { DEFAULT_PREFS, normalizePrefs } from '../ui/lib/mobile/mobile.mjs'
+import { AGENT_INSTALL_UI } from '../ui/lib/core/flags.mjs'
+import { DEFAULT_DIMS, DIMS } from '../ui/lib/roster/dims.mjs'
+import { DEFAULT_SKIN, SKIN_LABEL } from '../ui/lib/settings/skin.mjs'
+import { FRAME_LABEL, CLOSE_LABEL, NOTIFY_ITEMS, normalizeFrame, normalizeClose, notifyFromSaved } from '../ui/lib/settings/prefs.mjs'
+import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, normalizeMode } from '../ui/lib/roster/merge.mjs'
+import { DEFAULT_CFG, STT_LANG_LABEL, STT_MODEL_LABEL } from '../ui/lib/voice/voice-prefs.mjs'
+import { normalizeLaunchPrefs } from '../ui/lib/launch/launch-prefs.mjs'
+import { autoCheckFromSaved } from '../ui/lib/update/update.mjs'
+import { normalizeNowPlaying } from '../ui/lib/roster/now-playing.mjs'
+import { AI_WAKE_LIMIT_DEFAULT } from '../ui/lib/settings/ai-wake-limit.mjs'
+import { LAUNCH_INSTALL_BTN } from '../ui/lib/core/flags.mjs'
+import { RESUME_WAIT_MS, ASN_RESTART_WAIT_MS } from '../ui/lib/tasks/task-manager.mjs'
+import { LOCAL_KEYS } from '../ui/lib/settings/local-prefs.mjs'
+import { LAUNCH_PREFS_FIELDS, ME_FIELDS_DESKTOP, ME_FIELDS_MOBILE, ME_FIELDS_PENDING, ONBOARD_FIELDS } from '../ui/lib/core/storage-keys.mjs'
+import { ITEM_NEEDS, isRegistered, missingCatNeeds, settingNeeds } from '../ui/lib/settings/setting-needs.mjs'
 import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
 import { lookItems } from '../ui/parts/look-panel.mjs'
-import { LOOK_CUSTOM } from '../ui/lib/look-info.mjs'
+import { LOOK_CUSTOM } from '../ui/lib/settings/look-info.mjs'
 import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
@@ -75,8 +75,8 @@ const defaults = () => {
     { token: 'autoCheck', startsWith: autoCheckFromSaved(undefined) ? '開' : '關' },
     { token: 'now-playing', startsWith: normalizeNowPlaying(undefined) ? '開' : '關' },
     { token: 'app.ai-wake-limit', startsWith: String(AI_WAKE_LIMIT_DEFAULT) },
-    { token: 'app.me-status', includes: ['在線'], code: [['ui/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
-    { token: 'app.me-psm', startsWith: '空白', code: [['ui/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
+    { token: 'app.me-status', includes: ['在線'], code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
+    { token: 'app.me-psm', startsWith: '空白', code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'known-login-ok', startsWith: '關', code: [['src-tauri/src/device/device_id.rs', /login_ok: false/]] },
     { token: 'acct-allow-switch', startsWith: '開', code: [['src-tauri/src/accounts/acct_remote.rs', /remote_allow_switch\.unwrap_or\(p\.remote_trust_own \|\| p\.remote_trust_signed\)/]] },
     { token: 'quota-source', startsWith: '關', code: [['src-tauri/src/quota/quota_readers.rs', /一律當成全關/]] },
@@ -93,7 +93,7 @@ const defaults = () => {
     // 設備順序、顯示、移除：存檔欄位讀進來都是 normalizeKeys，沒存過就是空陣列
     ...['device-move:deviceOrder', 'device-show:deviceShown', 'device-remove:deviceRemoved', 'device-restore:deviceRemoved'].map(s => {
       const [token, field] = s.split(':')
-      return { token, startsWith: '空', code: [['ui/lib/device-order.mjs', new RegExp(`${field}: normalizeKeys\\(saved\\?\\.${field}\\)`)]] }
+      return { token, startsWith: '空', code: [['ui/lib/device/device-order.mjs', new RegExp(`${field}: normalizeKeys\\(saved\\?\\.${field}\\)`)]] }
     }),
     { token: 'bridge-term-server', includes: ['Windows 開', 'Linux 關'], code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\bterm_server_off: false, term_server_on: false/]] },
     { token: 'launch-cwd-add', startsWith: lp.cwdAllow.length === 0 ? '空清單' : '' },
@@ -101,7 +101,7 @@ const defaults = () => {
     { token: 'tm-open', includes: [`最多等 ${RESUME_WAIT_MS / 1000} 秒`, `最多等 ${ASN_RESTART_WAIT_MS / 1000} 秒`] },
     { token: 'flag.LOG_REPORT_ROOM', startsWith: '空白', code: [['src-tauri/src/logging/log_report.rs', /pub const RECIPIENT_ROOM: &str = "";/]] },
     // 內部存檔欄位（十三）：能從程式取到的預設比對，其餘在清單標〔人工：原因〕
-    { token: 'file.me.autoAddClaude', startsWith: '開', code: [['ui/list.js', /const autoAddClaude = ref\(true\)/]] },
+    { token: 'file.me.autoAddClaude', startsWith: '開', code: [['ui/pages/list/list.js', /const autoAddClaude = ref\(true\)/]] },
     { token: 'file.pi-auto.auto', startsWith: '允許自動安裝＝開', code: [[DOCS_RS, /PiAutoDoc \{ auto: true, done: false/]] },
     { token: 'file.bridge.enabled', startsWith: '檔案裡預設關', code: [[DOCS_RS, /enabled: false,\s*allow_takeover: false/]] },
   ]
@@ -171,10 +171,10 @@ test('#1853 checkList 輸出 { token, cat, platforms }，給之後的合約表�
 test('#1853 SETTING_OPS 跟元件原始碼實際送出的指令一致（含 tm-* 七個）', () => {
   const src = f => readFile(f) ?? assert.fail(`缺 ${f}`)
   const sent = new Set([
-    ...scanOpLiterals(src('ui/lib/settings-panel.mjs')),
+    ...scanOpLiterals(src('ui/lib/settings/settings-panel.mjs')),
     ...scanOpLiterals(src('ui/parts/device-detail.mjs')),   // 設備詳情搬進共用元件（#1763 C7b-1）：額度讀取器、允許切換帳號、允許替手機登入的指令由元件送出（emit act），殼 @act="act" 接回
-    ...scanOpLiterals(src('ui/lib/task-tree-view.mjs')),
-    ...scanOpLiterals(src('ui/lib/quota-readers.mjs'), { opProps: true }),   // 帳號卡「⋯」選單的項目是 { op: '…' } 物件
+    ...scanOpLiterals(src('ui/lib/tasks/task-tree-view.mjs')),
+    ...scanOpLiterals(src('ui/lib/account/quota-readers.mjs'), { opProps: true }),   // 帳號卡「⋯」選單的項目是 { op: '…' } 物件
     // 「外觀」頁搬進共用元件 AsnLookPanel（#1763 C3）：選單的 op 名就是項目的 key，殼用 act(p.key, p.value) 轉送（test/look-panel.test.mjs 守著那一行）。
     // 所以這裡改列「電腦殼實際傳給元件的項目」的 key，意圖不變：元件會送的指令都要登記在 SETTING_OPS
     ...lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key),
@@ -184,7 +184,7 @@ test('#1853 SETTING_OPS 跟元件原始碼實際送出的指令一致（含 tm-*
 })
 
 test('#1853 每個設定指令在名單視窗的樞紐（list.js）都有 case', () => {
-  const hub = readFile('ui/list.js')
+  const hub = readFile('ui/pages/list/list.js')
   const miss = SETTING_OPS.filter(op => !hub.includes(`case '${op}':`))
   assert.deepEqual(miss, [], '這些指令元件會送、樞紐卻沒接')
 })
@@ -198,7 +198,7 @@ test('還原驗證：刪掉一列（指令、手機偏好、分類）→ 報缺�
 
 test('還原驗證：清單多寫一個程式沒有的指令／偏好／分類 → 報多出來', () => {
   const bad = (text, extra) => text.replace('| `autostart` |', `${extra}\n| \`autostart\` |`)
-  const row = tok => `| \`${tok}\` | x | 開關 | 關 | 這台自己 | 有 | 無（未做）：手機沒有 | 無（未做）：尚無網頁版 | 《ui/list.js#case 'skin':》 |`
+  const row = tok => `| \`${tok}\` | x | 開關 | 關 | 這台自己 | 有 | 無（未做）：手機沒有 | 無（未做）：尚無網頁版 | 《ui/pages/list/list.js#case 'skin':》 |`
   assert.ok(kinds(bad(doc, row('not-a-real-op'))).has('op-extra'))
   assert.ok(kinds(bad(doc, row('prefs.ghost'))).has('pref-extra'))
   assert.ok(kinds(bad(doc, row('cat.ghost'))).has('cat-extra'))
@@ -291,11 +291,11 @@ test('#1853 needs 標準答案取得到（登記表與類別表都有內容、�
 })
 
 test('還原驗證：錨點——內容對不上、檔案不存在、沒寫錨點、還在用行號 → 各報錯', () => {
-  assert.ok(kinds(editRow(doc, 'skin', '誰會讀它', '《ui/lib/skin.mjs＃這段話絕對不在檔案裡》')).has('anchor-miss'))
+  assert.ok(kinds(editRow(doc, 'skin', '誰會讀它', '《ui/lib/settings/skin.mjs＃這段話絕對不在檔案裡》')).has('anchor-miss'))
   assert.ok(kinds(editRow(doc, 'skin', '誰會讀它', '《ui/lib/no-such-file.mjs＃applySkin》')).has('anchor-file'))
   assert.ok(kinds(editRow(doc, 'skin', '誰會讀它', '每個視窗開起來先套樣式')).has('anchor-none'))
-  assert.ok(kinds(editRow(doc, 'skin', '誰會讀它', '《ui/lib/skin.mjs＃applySkin》ui/lib/skin.mjs:15')).has('anchor-linenum'))
-  assert.ok(kinds(editRow(doc, 'skin', '預設值', '復古 Aero（ui/lib/skin.mjs:8）')).has('anchor-linenum'))
+  assert.ok(kinds(editRow(doc, 'skin', '誰會讀它', '《ui/lib/settings/skin.mjs＃applySkin》ui/lib/settings/skin.mjs:15')).has('anchor-linenum'))
+  assert.ok(kinds(editRow(doc, 'skin', '預設值', '復古 Aero（ui/lib/settings/skin.mjs:8）')).has('anchor-linenum'))
 })
 
 test('還原驗證：錨點的真實案例——bridge-launch 的預設位置曾經寫成 mod.rs:110，實際在 Default 初值', () => {

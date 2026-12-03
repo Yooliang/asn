@@ -6,11 +6,11 @@ import fs from 'node:fs'
 import { readModule } from './helpers/rs-module.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { TERM_BACK_TIP, TERM_LABEL, TERM_REOPEN_NOTE, TERM_STATE_TEXT, TERM_TIP, TERM_WAITING_NOTE, askTermService, nextTermState, restoreTop, scrollMemo, termButtonView, termEntry } from '../ui/lib/term-entry.mjs'
-import { infoRows } from '../ui/lib/partner-ops.mjs'
-import { WINDOW_LABEL, barSlots } from '../ui/lib/actionbar.mjs'
-import { TERM_VIEW_LOST } from '../ui/lib/term-view.mjs'
-import { REMOTE_LABEL } from '../ui/lib/term-remote.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { TERM_BACK_TIP, TERM_LABEL, TERM_REOPEN_NOTE, TERM_STATE_TEXT, TERM_TIP, TERM_WAITING_NOTE, askTermService, nextTermState, restoreTop, scrollMemo, termButtonView, termEntry } from '../ui/lib/term/term-entry.mjs'
+import { infoRows } from '../ui/lib/partner/partner-ops.mjs'
+import { WINDOW_LABEL, barSlots } from '../ui/lib/chat/actionbar.mjs'
+import { TERM_VIEW_LOST } from '../ui/lib/term/term-view.mjs'
+import { REMOTE_LABEL } from '../ui/lib/term/term-remote.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -110,7 +110,7 @@ test('捲動位置：關掉終端回到原本看的那裡；原本在底部就�
 })
 
 test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那排', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!pane.includes('看終端畫面'), '輸入框旁的終端圖示拿掉了')
   assert.match(pane, /<action-bar [^>]*:term="termBar"[^>]*@term="toggleTerm"/)
   assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: Boolean\(stuckNoteText\.value\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
@@ -120,15 +120,15 @@ test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那�
   assert.match(pane, /const termPartnerId = computed\(\(\) => props\.friend\?\.partnerId \|\| ''\)/, '認人用名單帶的夥伴代號')
   assert.match(pane, /<term-view [^>]*:partner-id="termPartnerId"/)
   assert.match(pane, /return \{[^\n]*\btermPartnerId\b/, '畫面樣板拿得到代號')
-  assert.match(read('ui', 'lib', 'term-view.mjs'), /const target = props\.id \? \{ id: props\.id \} : \{ partnerId: props\.partnerId \}/, '開畫面給編號或代號')
+  assert.match(read('ui', 'lib', 'term/term-view.mjs'), /const target = props\.id \? \{ id: props\.id \} : \{ partnerId: props\.partnerId \}/, '開畫面給編號或代號')
 })
 
 test('出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', () => {
-  assert.match(jsSource('ui/list.js'), /termRemoteApi\.viewActive\(item\.partner_id\)/, '提醒帶的代號')
+  assert.match(jsSource('ui/pages/list/list.js'), /termRemoteApi\.viewActive\(item\.partner_id\)/, '提醒帶的代號')
 })
 
 test('聊天頁接線：重開提示不再常駐在大按鈕下方，改放在按鈕說明；狀態帶進按鈕', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!pane.includes('termEntryView.note" role="note"'), '按鈕下方不再有常駐小字')
   assert.match(pane, /waiting: termEntryView\.value\.waiting, note: termEntryView\.value\.note \}/, '狀態帶進按鈕')
   assert.equal(TERM_REOPEN_NOTE, '重新開一次這位夥伴，就能在 ASN 裡看終端')
@@ -140,17 +140,17 @@ test('大按鈕接線：第 2 格按下發 term，開著時有 on 與 aria-press
 })
 
 test('上排第 2 個大按鈕依狀態換字與圖示（#901b、#1029）：看訊息時「終端」＋終端圖示，看終端時「訊息」＋對話圖示', () => {
-  assert.deepEqual(termButtonView(false), { label: '終端', icon: 'img/ab-term.svg' })
-  assert.deepEqual(termButtonView(true), { label: '訊息', icon: 'img/ab-window.svg' })
+  assert.deepEqual(termButtonView(false), { label: '終端', icon: '../../img/ab-term.svg' })
+  assert.deepEqual(termButtonView(true), { label: '訊息', icon: '../../img/ab-window.svg' })
   assert.notEqual(termButtonView(true).icon, termButtonView(false).icon, '圖示不同，不只靠按下的顏色')
   assert.notEqual(termButtonView(true).label, termButtonView(false).label)
   // 別台夥伴（#968）：字和本機一樣（#1029），開著時一律「訊息」
   assert.deepEqual(termButtonView(false, REMOTE_LABEL), termButtonView(false), '別台夥伴：關著時和本機一樣是「終端」＋終端圖示')
   assert.deepEqual(termButtonView(true, REMOTE_LABEL), termButtonView(true), '別台夥伴：開著時和本機一樣是「訊息」＋對話圖示')
-  assert.deepEqual(termButtonView(false, ''), { label: '終端', icon: 'img/ab-term.svg' })
-  assert.deepEqual(termButtonView(true, ''), { label: '訊息', icon: 'img/ab-window.svg' })
+  assert.deepEqual(termButtonView(false, ''), { label: '終端', icon: '../../img/ab-term.svg' })
+  assert.deepEqual(termButtonView(true, ''), { label: '訊息', icon: '../../img/ab-window.svg' })
   for (const old of ['看畫面', '看終端', '看訊息']) {
-    for (const f of ['../ui/lib/term-entry.mjs', '../ui/lib/term-remote.mjs']) {
+    for (const f of ['../ui/lib/term/term-entry.mjs', '../ui/lib/term/term-remote.mjs']) {
       const code = fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '')
       assert.ok(!code.includes(`'${old}'`), `${f} 的按鈕不再寫「${old}」`)
     }
@@ -191,10 +191,10 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、照�
   }
 })
 // ---- 卡在第一次問的畫面（#1632）：離線也給終端入口，本人自己在 Claude 的畫面上選 ----
-import { STUCK_NOTES, stuckCodeOf, stuckNote, termBaseOk } from '../ui/lib/term-entry.mjs'
-import { backgroundRestoreNoticeText } from '../ui/lib/partner-launch-notify.mjs'
-import { AWAITING_DETAIL } from '../ui/lib/awaiting.mjs'
-import { buildFriends } from '../ui/lib/roster.mjs'
+import { STUCK_NOTES, stuckCodeOf, stuckNote, termBaseOk } from '../ui/lib/term/term-entry.mjs'
+import { backgroundRestoreNoticeText } from '../ui/lib/partner/partner-launch-notify.mjs'
+import { AWAITING_DETAIL } from '../ui/lib/partner/awaiting.mjs'
+import { buildFriends } from '../ui/lib/roster/roster.mjs'
 
 test('等你按確認的條目：名單帶夥伴代號就拿代號問終端；沒帶就不問（沒有終端鈕、也不叫人重開）', async () => {
   const code = 'p_0123456789abcdef0123'
@@ -240,12 +240,12 @@ test('入口＋小字：離線卡在 trust 且在共用終端服務裡才出現�
 })
 
 test('聊天頁接線：離線入口例外與小字', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /const termBase = computed\(\(\) => termBaseOk\(\{ hasApi: !!props\.termViewApi, canOffer: canOfferConsole\(props\.friend, props\.selfNode\), status: props\.friend\?\.status, stuck: stuckCode\.value \}\)\)/)
   assert.match(pane, /stuckCodeOf\(await props\.termViewApi\.notices\(\), termViewName\.value\)/)
   assert.match(pane, /if \(code && termInService\.value !== 'ok'\) void probeTerm\(\)/, '看到卡住、終端還沒接上：每輪再問一次')
   assert.match(pane, /<p class="term-reopen-note term-stuck-note" v-if="!noBar && !isRoom && stuckNoteText" role="note">\{\{ stuckNoteText \}\}<\/p>/)
-  assert.ok(!/termViewApi\??\.(input|send)\([^)]*(\r|\n|Enter)/.test(pane + read('ui', 'lib', 'term-entry.mjs')), '不替本人送任何按鍵')
+  assert.ok(!/termViewApi\??\.(input|send)\([^)]*(\r|\n|Enter)/.test(pane + read('ui', 'lib', 'term/term-entry.mjs')), '不替本人送任何按鍵')
 })
 
 test('跨語言一致：前端的小字與逾時通知、Rust 端的句子用同一組選項字樣', () => {
@@ -257,7 +257,7 @@ test('跨語言一致：前端的小字與逾時通知、Rust 端的句子用同
   assert.ok(backgroundRestoreNoticeText('小乙').body.includes(`「${yes}」`))
 })
 // ---- 暫時接不回：定期重問，接回後按鈕自己亮起來 ----
-import { TERM_WAIT_POLL_MS, createWaitPoll } from '../ui/lib/term-entry.mjs'
+import { TERM_WAIT_POLL_MS, createWaitPoll } from '../ui/lib/term/term-entry.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 /** 假計時器：tick() 觸發所有還活著的計時器一次 */
@@ -329,7 +329,7 @@ test('暫時接不回期間 api 回 null：狀態仍 waiting、輪詢不停；�
   assert.equal(p.t.count(), 0)
   assert.equal(nextTermState('waiting', null), 'waiting')
   assert.equal(nextTermState('ok', null), null, '不在 waiting 時照回答')
-  assert.match(jsSource('ui/lib/chatpane.mjs'), /termInService\.value = nextTermState\(termInService\.value, r\)/, '聊天頁用同一份')
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /termInService\.value = nextTermState\(termInService\.value, r\)/, '聊天頁用同一份')
 })
 
 test('暫時接不回：切換夥伴（狀態被清掉）或離開畫面後，舊計時器不再呼叫', async () => {
@@ -357,7 +357,7 @@ test('暫時接不回的說明經過 briefWhy 不會被截成 20 字', () => {
 })
 
 test('聊天頁接線：waiting 時才開重查計時器，離開畫面清掉', () => {
-  const src = jsSource('ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(src, /createWaitPoll\(\{ probe: \(\) => probeTerm\(\) \}\)/)
   assert.match(src, /waitPoll\.sync\(termInService\.value === 'waiting' && props\.active === true\)/)
   assert.match(src, /onBeforeUnmount\(\(\) => waitPoll\.stop\(\)\)/)

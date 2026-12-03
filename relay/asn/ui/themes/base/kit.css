@@ -1,0 +1,87 @@
+/* 共用畫面元件與設計變數（#2105，規範見 docs/畫面規範.md）。電腦與手機共用這一份；元件在 lib/core/ui-kit.mjs。
+   新增的樣式一律用下面的變數，不寫死 px 的字級與間距（有守門測試：test/ui-kit.test.mjs）。 */
+:root{
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
+  --fs-1:11px; --fs-2:12px; --fs-3:14px; --fs-4:16px;
+  --btn-h:28px; --menu-h:28px; --btn-px:var(--sp-3);
+  --kit-ok:#2e7d32; --kit-fail:#b3261e; --kit-current:#4b5058;
+  --radius-1:4px; --shadow-pop:0 4px 14px rgba(0,0,0,.18);   /* 圓角、浮出層（選單）的陰影 */
+  --kit-warn:#a86f00; --kit-warn-line:#d9b25a;   /* 警告色（登入已失效的提示與標籤）；黃色鈕另用 --kit-relogin-* */
+  --kit-toast-bg:#1c2430; --kit-toast-fg:#fff; --toast-bottom:var(--sp-5); --toast-max:480px;   /* 結果提示（AsnToast）：深底白字、預設離底部的距離（手機與找不到錨點時用）、最寬 */
+  --kit-relogin-bg:#ffd84d; --kit-relogin-fg:#3b2c00; --kit-relogin-line:#c79a00;
+}
+/* 手機：字級各加大一檔、鈕高 40（最小觸控目標） */
+.m-body{
+  --fs-1:12px; --fs-2:14px; --fs-3:16px; --fs-4:18px;
+  --btn-h:40px; --menu-h:44px; --btn-px:14px;
+  --toast-bottom:calc(env(safe-area-inset-bottom,0px) + 72px);   /* 手機：浮在底部分頁列上方 */
+}
+
+/* ---- 按鈕：三級（primary／secondary／text），尺寸固定，不依所在位置覆寫 ---- */
+.asn-btn{
+  box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:none;
+  min-height:var(--btn-h); padding:0 var(--btn-px); font:inherit; font-size:var(--fs-2); line-height:1;
+  white-space:nowrap; border:1px solid var(--line); border-radius:4px; background:var(--panel); color:var(--fg); cursor:pointer;
+}
+.asn-btn:hover:not(:disabled){border-color:var(--accent)}
+.asn-btn:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+.asn-btn.lv-primary{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600}
+.asn-btn.lv-text{border-color:transparent; background:transparent; color:var(--link); padding:0 var(--sp-2)}
+.asn-btn.lv-text:hover:not(:disabled){text-decoration:underline; border-color:transparent}
+/* 狀態（只給規範裡的用途）：危險（紅）、使用中（深灰）、切換中（淡）、不能做（虛線淡色）、重新登入（黃，只給重新登入） */
+.asn-btn.st-danger{border-color:var(--kit-fail); color:var(--kit-fail); font-weight:600}
+.asn-btn.st-current,.asn-btn.st-current:disabled{background:var(--kit-current); border-color:var(--kit-current); color:#fff; font-weight:600; opacity:1; cursor:default}
+.asn-btn.st-busy,.asn-btn.st-busy:disabled{opacity:.55; cursor:default}
+.asn-btn.st-blocked,.asn-btn.st-blocked:disabled{background:transparent; border:1px dashed var(--muted); color:var(--muted); opacity:.8; cursor:default}
+.asn-btn.st-relogin{background:var(--kit-relogin-bg); border-color:var(--kit-relogin-line); color:var(--kit-relogin-fg); font-weight:600}
+.asn-btn:disabled:not(.st-current):not(.st-busy):not(.st-blocked){opacity:.55; cursor:default}
+.asn-btn.fixed{width:92px}
+.m-body .asn-btn.fixed{width:100px}
+
+/* ---- 動作列：靠右，取消在左、確定在右；窄版放不下才換行，換行後仍靠右 ---- */
+.asn-actions{display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:var(--sp-2); min-width:0}
+
+/* ---- 原位確認（一律在那顆鈕所在的那一列下方，不跳框） ---- */
+.asn-confirm{display:flex; flex-direction:column; gap:var(--sp-2); padding:var(--sp-2) var(--sp-3); border:1px solid var(--line); border-radius:4px; background:var(--panel-soft); min-width:0}
+.asn-confirm-text{margin:0; font-size:var(--fs-2); color:var(--fg); overflow-wrap:anywhere}
+
+/* ---- 狀態行：進行中／成功／失敗／空／讀不到，各一種寫法 ---- */
+.asn-status{display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); margin:0; font-size:var(--fs-2); line-height:1.5; min-width:0; overflow-wrap:anywhere}
+.asn-status.k-busy,.asn-status.k-empty,.asn-status.k-unreadable{color:var(--muted)}
+.asn-status.k-ok{color:var(--kit-ok)}
+.asn-status.k-fail{color:var(--kit-fail)}
+/* ---- 提示 AsnNote（#2425）：info 灰字、warn 警告色；warn 一定附動作；橫幅版給視窗頂端 ---- */
+.asn-note{display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); margin:0; font-size:var(--fs-2); line-height:1.5; min-width:0; overflow-wrap:anywhere}
+.asn-note-text{min-width:0}
+.asn-note-action{display:inline-flex; flex:none}
+.asn-note-info{color:var(--muted)}
+.asn-note-warn{color:var(--kit-warn)}
+.asn-note-banner{box-sizing:border-box; width:100%; padding:var(--sp-2) var(--sp-3); border-bottom:1px solid var(--line); background:var(--panel-soft)}
+.asn-note-banner .asn-note-text{flex:1 1 auto}
+.asn-note-banner.asn-note-warn{border-bottom-color:var(--kit-warn-line)}
+/* ---- 結果提示 AsnToast（#2425 位置 D）：成功 4 秒、失敗 6 秒自己消失；成功綠邊、失敗紅邊；字級與觸控尺寸跟著 .m-body 走。
+   位置：手機在底部、浮在分頁列上方（下面的預設）；電腦由 ui-kit 依錨點寫行內的 left／bottom／max-width——對話視窗在輸入區上方（訊息區下緣）、名單頁在名單區下緣，不蓋到按鈕、輸入區、分頁 ---- */
+.asn-toast{position:fixed; z-index:calc(var(--z-mask, 100) + 10); left:50%; bottom:var(--toast-bottom); transform:translateX(-50%); box-sizing:border-box; display:flex; align-items:center; gap:var(--sp-2); width:max-content; max-width:min(var(--toast-max), calc(100vw - 2 * var(--sp-4))); padding:var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); border-radius:var(--radius-1); border-left:var(--sp-1) solid var(--kit-ok); background:var(--kit-toast-bg); color:var(--kit-toast-fg); font-size:var(--fs-3); line-height:1.4; box-shadow:var(--shadow-pop); overflow-wrap:anywhere}
+.asn-toast.k-fail{border-left-color:var(--kit-fail)}
+.asn-toast-text{min-width:0; flex:1 1 auto}
+.asn-toast-close{flex:none; box-sizing:border-box; min-width:var(--btn-h); min-height:var(--btn-h); padding:0; border:0; border-radius:var(--radius-1); background:transparent; color:inherit; font:inherit; font-size:var(--fs-4); line-height:1; cursor:pointer}
+.asn-toast-close:hover{background:rgba(255,255,255,.16)}
+.asn-toast-close:focus-visible{outline:2px solid var(--kit-toast-fg); outline-offset:-2px}
+.asn-spin{display:inline-block; box-sizing:border-box; width:var(--fs-2); height:var(--fs-2); border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:asn-spin 1s linear infinite}
+@keyframes asn-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.asn-spin{animation:none}}
+
+/* ---- 「⋯」選單：卡片右上角；項目是動作說法，危險項用紅色；手機項目高 44（觸控目標） ---- */
+.asn-more{position:relative; display:inline-flex; flex:none}
+.asn-more-btn{box-sizing:border-box; min-width:var(--menu-h); min-height:var(--menu-h); padding:0; font:inherit; font-size:var(--fs-4); line-height:1; border:1px solid transparent; border-radius:var(--radius-1); background:transparent; color:var(--fg); cursor:pointer}
+.asn-more-btn:hover:not(:disabled){border-color:var(--accent)}
+.asn-more-btn:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+.asn-more-back{position:fixed; inset:0; z-index:20}
+.asn-more-list{position:absolute; right:0; top:100%; z-index:21; margin:0; padding:var(--sp-1) 0; list-style:none; min-width:max-content; border:1px solid var(--line); border-radius:var(--radius-1); background:var(--panel); box-shadow:var(--shadow-pop)}
+.asn-more-item{box-sizing:border-box; display:block; width:100%; min-height:var(--menu-h); padding:0 var(--sp-4); font:inherit; font-size:var(--fs-3); text-align:left; white-space:nowrap; border:0; background:transparent; color:var(--fg); cursor:pointer}
+.asn-more-item:hover,.asn-more-item:focus-visible{background:var(--panel-soft)}
+.asn-more-item.danger{color:var(--kit-fail)}
+
+/* ---- 訂閱已失效（#1646 F）：卡片頂端的紅色標籤與一句紅色說明；電腦、手機共用這一份 ---- */
+.asn-tag-fail{display:inline-block; padding:0 var(--sp-1); font-size:var(--fs-1); font-weight:600; line-height:1.6; color:var(--kit-fail); border:1px solid var(--kit-fail); border-radius:var(--radius-1)}
+.asn-note-fail{display:block; font-size:var(--fs-2); line-height:1.5; color:var(--kit-fail); overflow-wrap:anywhere}

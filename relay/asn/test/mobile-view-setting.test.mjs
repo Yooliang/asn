@@ -5,14 +5,14 @@ import fs from 'node:fs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = read('../ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
+const panel = read('../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
 
 test('接線：預設開（舊後端沒有欄位也顯示開著）、開關呼叫 Rust 指令', () => {
   assert.match(list, /mobileView: true/)
   assert.match(list, /mobileView: s\.mobile_view !== false/)
   assert.match(list, /case 'bridge-mobile-view': await setBridgeMobileView\(value === true\)/)
   assert.match(list, /bridgeApi\.setMobileView\(on\)/)
-  assert.match(fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8'), /setMobileView: on => invoke\('bridge_set_mobile_view', \{ on \}\)/)
+  assert.match(fs.readFileSync(new URL('../ui/lib/core/tauri.mjs', import.meta.url), 'utf8'), /setMobileView: on => invoke\('bridge_set_mobile_view', \{ on \}\)/)
   assert.match(list, /mobileView: bridge\.mobileView/, '傳給設定面板')
 })
 

@@ -1,13 +1,13 @@
-// 「雲端代理」頁共用元件 AsnCloudPanel（#1763 C6，規格 U8）：電腦設定（lib/cloud-invite.mjs 的 CloudInvitePanel）與手機設定（m.html）都用這一個。
+// 「雲端代理」頁共用元件 AsnCloudPanel（#1763 C6，規格 U8）：電腦設定（lib/account/cloud-invite.mjs 的 CloudInvitePanel）與手機設定（m.html）都用這一個。
 // 這個元件只負責畫與發事件：不碰 Tauri、不存任何東西、不碰剪貼簿。所有行為（建立、複製、撤銷、剪貼簿 60 秒清除、離開前詢問…）仍在各殼自己的邏輯裡：
-//   電腦＝lib/cloud-invite.mjs 的 setup；手機＝lib/mobile-cloud.mjs 的 createMobileCloud。這一張不改任何行為，也沒有新增任何顯示、記錄或傳送金鑰的路徑。
+//   電腦＝lib/account/cloud-invite.mjs 的 setup；手機＝lib/mobile/mobile-cloud.mjs 的 createMobileCloud。這一張不改任何行為，也沒有新增任何顯示、記錄或傳送金鑰的路徑。
 // 金鑰規矩（照原樣，這裡只是畫出來）：金鑰只存在殼的記憶體（st.created.key），這裡只在「已建立」那一段畫成唯讀欄位，預設遮住（password），按「顯示」才看得到；
 // 按「完成」或離開，殼就把 st.created 丟掉，這個元件就不再畫金鑰。撤銷是兩段式：第一次按只把 st.confirmId 設成那一列，畫面變成「確認撤銷」；第二次才發 revoke。
 // 資料用 st（殼傳進來的狀態物件，欄位名稱兩邊一致）：signedIn、msg、rows、busy、stage（list｜form｜created）、created、reveal、copiedKey、copiedInvite、clipNote、
 // name、approveForm、code、hostName、hostId、approved、renameId、renameName、confirmId。勾選與輸入用 v-model 直接寫回 st（跟搬家前一樣）。
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（設定卡、說明用 small）、stack＝手機（卡片、說明用段落、文字取自殼傳進來的 text）。
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；樣式沿用原本的 class（style.css、mobile.css），沒有新增或刪除 CSS。
-import { AsnButton, AsnActions } from '../lib/ui-kit.mjs'
+import { AsnButton, AsnActions } from '../lib/core/ui-kit.mjs'
 import { useLayout } from './layout.mjs'
 
 export const CLOUD_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -19,9 +19,9 @@ export const AsnCloudPanel = {
     st: { type: Object, required: true },                                     // 殼的狀態（見檔頭）
     layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
     joined: { type: Boolean, default: false },                                // 剛建立的代理已經連上來了（殼算：justJoined）
-    copyNote: { type: String, default: '' },                                  // 金鑰只會顯示一次的說明（lib/cloud-invite.mjs 的 COPY_NOTE）
+    copyNote: { type: String, default: '' },                                  // 金鑰只會顯示一次的說明（lib/account/cloud-invite.mjs 的 COPY_NOTE）
     inviteNote: { type: String, default: '' },                                // 給代理的說明沒有金鑰的說明（INVITE_NOTE）
-    text: { type: Object, default: () => ({}) },                              // 手機版面用的字（lib/mobile-cloud.mjs 的 CLOUD_TEXT）；電腦版面的字直接寫在樣板裡
+    text: { type: Object, default: () => ({}) },                              // 手機版面用的字（lib/mobile/mobile-cloud.mjs 的 CLOUD_TEXT）；電腦版面的字直接寫在樣板裡
   },
   emits: ['open-form', 'cancel-form', 'create', 'copy-key', 'copy-invite', 'done', 'revoke', 'open-rename', 'cancel-rename', 'rename', 'open-approve', 'cancel-approve', 'approve'],
   setup(props) {

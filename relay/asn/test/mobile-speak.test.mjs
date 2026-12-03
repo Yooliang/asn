@@ -3,9 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { AUTO_SPEAK_MAX_AGE_MS, AUTO_QUEUE_MAX, autoSpeakPlan, createMobileSpeaker } from '../ui/lib/mobile-speak.mjs'
-import { speakableText } from '../ui/lib/tts-player.mjs'
-import { androidBridge, normalizePrefs, DEFAULT_PREFS } from '../ui/lib/mobile.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { AUTO_SPEAK_MAX_AGE_MS, AUTO_QUEUE_MAX, autoSpeakPlan, createMobileSpeaker } from '../ui/lib/mobile/mobile-speak.mjs'
+import { speakableText } from '../ui/lib/voice/tts-player.mjs'
+import { androidBridge, normalizePrefs, DEFAULT_PREFS } from '../ui/lib/mobile/mobile.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const NOW = 1_000_000_000_000
 const ON = { tts_auto: true }
@@ -147,9 +147,9 @@ test('設定：mobilePrefs.voice 預設關、壞值退回預設、只存手機�
 })
 
 test('接線：對話區同一顆喇叭鈕吃 speakApi，手機頁面有傳；Kotlin 外殼有對應方法', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /speakApi: \{ type: Object/); assert.doesNotMatch(pane, /v-if="voice && m\.k === 'them'/)
-  assert.match(readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8'), /:speak-api="speakApi"/)
+  assert.match(readFileSync(new URL('../ui/pages/m/m.html', import.meta.url), 'utf8'), /:speak-api="speakApi"/)
   const kt = readFileSync(new URL('../src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt', import.meta.url), 'utf8')
   for (const f of ['readAvailable', 'readSpeak', 'readStop', 'readVoices']) assert.match(kt, new RegExp(`fun ${f}\\(`))
 })

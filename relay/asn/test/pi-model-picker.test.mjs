@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { PI_MODEL_REMOTE_NOTE, piModelChoices, piModelWire } from '../ui/lib/partner-ops.mjs'
-import { cleanPiModels } from '../ui/lib/pi-models.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { PI_MODEL_REMOTE_NOTE, piModelChoices, piModelWire } from '../ui/lib/partner/partner-ops.mjs'
+import { cleanPiModels } from '../ui/lib/launch/pi-models.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const MODELS = [
   { provider: 'minimax', model: 'MiniMax-M2.7' }, { provider: 'minimax', model: 'MiniMax-M3.1-Flash' },
@@ -22,16 +22,16 @@ test('列出所有已登入的提供者（可以跨廠商），依提供者分�
 })
 
 test('接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', () => {
-  assert.match(fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8'), /:pi-models="opDlg\.friend\.node === selfNode \? transport\.piModels : remotePiModelsFor\(opDlg\.friend\.node\)"/)
-  assert.match(fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8'), /<p class="m-note" v-if="opsPiNote">\{\{ opsPiNote \}\}<\/p>/)
+  assert.match(fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8'), /:pi-models="opDlg\.friend\.node === selfNode \? transport\.piModels : remotePiModelsFor\(opDlg\.friend\.node\)"/)
+  assert.match(fs.readFileSync(new URL('../ui/pages/m/m.html', import.meta.url), 'utf8'), /<p class="m-note" v-if="opsPiNote">\{\{ opsPiNote \}\}<\/p>/)
   assert.match(PI_MODEL_REMOTE_NOTE, /允許我的其他設備替這台開新視窗/, '說明寫明：要打開哪個設定才會回報')
 })
 
 test('第 2 步：手機與別台電腦用那台啟動設定摘要的 pi_models 給下拉選單；沒有就退回輸入框', () => {
-  const m = jsSource('ui/m.js')
+  const m = jsSource('ui/pages/m/m.js')
   assert.match(m, /piModelChoices\(cleanPiModels\(lchData\.machines\?\.\[f\.node\]\?\.launcher\?\.pi_models\), f\.model\)/)
   assert.match(m, /PI_MODEL_PICK_ERR/, '選單外的不送')
-  const l = jsSource('ui/list.js')
+  const l = jsSource('ui/pages/list/list.js')
   assert.match(l, /const pm = remoteLaunchers\.value\[node\]\?\.pi_models/)
   // 送不出去的（資料庫收 : @ + [ ]，但後台的模型欄位不收）不列
   assert.deepEqual(piModelChoices(cleanPiModels([{ provider: 'p', model: 'a@b' }, { provider: 'p', model: 'ok-1' }])).groups[0].options.map(o => o.value), ['p/ok-1'])

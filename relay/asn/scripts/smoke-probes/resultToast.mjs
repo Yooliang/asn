@@ -37,7 +37,7 @@ export const resultToastProbeSource = mode => `(async () => {
   const c = ${JSON.stringify(CASES[mode])};
   if (!c) return { ok: false, why: '不認得的情境 ${mode}' };
   let kit = null;
-  try { kit = await import(new URL('./lib/ui-kit.mjs', document.baseURI).href) } catch (e) { kit = null }
+  try { kit = await import(new URL('../../lib/core/ui-kit.mjs', document.baseURI).href) } catch (e) { kit = null }
   ${pollJs('wait', 80)}
   const visAll = sel => [...document.querySelectorAll(sel)].filter(vis);
   const NL = String.fromCharCode(10);
@@ -145,9 +145,9 @@ export const resultToastProbeSource = mode => `(async () => {
   return old ? { ok: true, why: '' } : { ok: false, why: '舊的提示沒有出現：' + c.sel };
   ${CATCH_END_JS}`
 
-const deskBar = (name, mode) => ({ name, page: 'list.html', width: 900, height: 640, state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
-const deskTerm = (name, mode, width, tabs) => ({ name, page: 'list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
-const phone = (name, mode) => ({ name, page: 'm.html', state: { signedIn: true, munread: true, mtab: 'list' }, ready: '#app.m .m-unread', probe: { resultToast: mode }, shot: `${name}.png` })
+const deskBar = (name, mode) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
+const deskTerm = (name, mode, width, tabs) => ({ name, page: 'pages/list/list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
+const phone = (name, mode) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, munread: true, mtab: 'list' }, ready: '#app.m .m-unread', probe: { resultToast: mode }, shot: `${name}.png` })
 
 export default {
   key: 'resultToast',

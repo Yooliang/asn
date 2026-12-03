@@ -1,9 +1,9 @@
 // 設備 ASN 在線狀態：名單的 asn 列整理、版本比較、設備分組標題旁的標記。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { asnByNode, compareVersion, deviceAsn } from '../ui/lib/presence.mjs'
-import { groupItems } from '../ui/lib/dims.mjs'
-import { AsnCore } from '../ui/lib/core.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { asnByNode, compareVersion, deviceAsn } from '../ui/lib/device/presence.mjs'
+import { groupItems } from '../ui/lib/roster/dims.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('asnByNode：只留格式對的列、狀態只認忙碌／暫離（其餘當線上）、沒有 asn 的節點不列', () => {
   const r = asnByNode([
@@ -59,6 +59,6 @@ test('AsnCore：名單的 asn 進快照，換一輪名單就更新', async () =>
 })
 
 test('介面接線：設備分組標題旁有小綠點與有新版小字；狀態下拉與個人訊息交給 set_presence；工具列窄寬度會換行', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /trayApi\.setPresence\(me\.status, me\.psm/)
 })

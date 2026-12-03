@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as CK from '../ui/lib/confirm-kind.mjs'
-import { CONFIRM_KEYWORDS, confirmKindOf, confirmNoteOf } from '../ui/lib/confirm-kind.mjs'
-import { STUCK_NOTES } from '../ui/lib/term-entry.mjs'
+import * as CK from '../ui/lib/notice/confirm-kind.mjs'
+import { CONFIRM_KEYWORDS, confirmKindOf, confirmNoteOf } from '../ui/lib/notice/confirm-kind.mjs'
+import { STUCK_NOTES } from '../ui/lib/term/term-entry.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -51,15 +51,15 @@ test('關鍵字和 Rust 端 claude_screen.rs 一致（兩邊各寫一份，改�
 })
 
 test('只做顯示、不代按：這個模組沒有任何送鍵／呼叫後台的字；聊天頁只把它算成說明字', () => {
-  const mod = read('ui', 'lib', 'confirm-kind.mjs')
+  const mod = read('ui', 'lib', 'notice/confirm-kind.mjs')
   assert.doesNotMatch(mod.replace(/\/\/.*$/gm, ''), /invoke|sendKey|sendLine|remoteInputApi|fetch\(/)
-  const cp = jsSource('ui/lib/chatpane.mjs')
+  const cp = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(cp, /const confirmNote = computed\(\(\) => \(remoteShown\.value \? confirmNoteOf\(confirmKindOf\(screenPlain\.value\)\) : ''\)\)/)
   assert.match(cp, /v-if="confirmNote" role="note">\{\{ confirmNote \}\}<\/p>/)
 })
 
 test('不再有「那台需要先設免問／有人按允許」的提醒（0.2.33 起遠端打字沒有確認框，這句只用在遠端打字等待，沒有別的用途）', () => {
   assert.equal(CK.AWAITING_CONSENT_HINT, undefined)
-  const cp = jsSource('ui/lib/chatpane.mjs')
+  const cp = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!cp.includes('consentHint') && !cp.includes('AWAITING_CONSENT_HINT'))
 })

@@ -78,8 +78,8 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) =>
   ${CATCH_END_JS}`
 
 const base = { signedIn: true }
-const desk = (name, mode) => ({ name, page: 'list.html', state: { ...base, devicesPage: true, roster: 'resets', rswitch: 'desktop-' + mode }, ready: '#app.win .dv-my .dv-acct', probe: { rswitch: 'desktop', mode, mail: 'me@example.com' } })
-const phone = (name, mode) => ({ name, page: 'm.html', state: { ...base, mnoself: 'android', rswitch: 'mobile-' + mode }, ready: '#app.m .m-row-btn', probe: { rswitch: 'mobile', mode, mail: 'me@example.com', open: '帳號' } })
+const desk = (name, mode) => ({ name, page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', rswitch: 'desktop-' + mode }, ready: '#app.win .dv-my .dv-acct', probe: { rswitch: 'desktop', mode, mail: 'me@example.com' } })
+const phone = (name, mode) => ({ name, page: 'pages/m/m.html', state: { ...base, mnoself: 'android', rswitch: 'mobile-' + mode }, ready: '#app.m .m-row-btn', probe: { rswitch: 'mobile', mode, mail: 'me@example.com', open: '帳號' } })
 
 export default {
   key: 'rswitch',

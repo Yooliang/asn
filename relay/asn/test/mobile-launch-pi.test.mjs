@@ -1,8 +1,8 @@
 // 手機開新夥伴：自動開法（#2354，原本的運行四選一 D1 #421 拿掉了）與遠端經 pi 帶提供者和模型（D2 #422）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, PI_REMOTE_NO_PI, buildLaunchRequest, launchFormError, launchPiChoice, launchVendors, remotePi } from '../ui/lib/mobile-launch.mjs'
-import { autoRunFor } from '../ui/lib/auto-run.mjs'
+import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, PI_REMOTE_NO_PI, buildLaunchRequest, launchFormError, launchPiChoice, launchVendors, remotePi } from '../ui/lib/mobile/mobile-launch.mjs'
+import { autoRunFor } from '../ui/lib/launch/auto-run.mjs'
 
 // 手機畫面用的自動開法（m.js 的 lchAuto）：那台有沒有 pi、pi 能不能帶這家的模型
 const autoOf = (row, launcher) => { const pc = launchPiChoice(row, launcher); return autoRunFor(row, { local: false, piInstalled: remotePi(launcher).installed, piReady: pc.ok, piWhy: pc.why }) }
@@ -66,7 +66,7 @@ test('送出前檢查：沒有能用的開法、經 pi 沒選到清單裡的模�
 })
 
 test('舊版電腦提醒與開好時寫出實際模型（asn真 審 #471）', async () => {
-  const { PI_REMOTE_VERSION_NOTE, appearedModel, progressView } = await import('../ui/lib/mobile-launch.mjs')
+  const { PI_REMOTE_VERSION_NOTE, appearedModel, progressView } = await import('../ui/lib/mobile/mobile-launch.mjs')
   assert.match(PI_REMOTE_VERSION_NOTE, /預設模型/)
   assert.doesNotMatch(PI_REMOTE_VERSION_NOTE, /\d+\.\d+\.\d+/, '畫面上不寫版本號')
   const friends = [{ node: 'H', agent: '小皮', status: 'online', model: 'minimax/MiniMax-M3' }, { node: 'H', agent: '舊的', status: 'offline', model: 'x' }]
@@ -75,8 +75,8 @@ test('舊版電腦提醒與開好時寫出實際模型（asn真 審 #471）', as
   assert.equal(progressView(null, true, '小皮', 'minimax/MiniMax-M3').text, '「小皮」已經開好了（型號：minimax/MiniMax-M3），可以直接對話。')
   assert.equal(progressView(null, true, '小皮').text, '「小皮」已經開好了，可以直接對話。', '沒回報模型：照舊')
   const fs = await import('node:fs')
-  const m = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
-  const l = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
+  const m = fs.readFileSync(new URL('../ui/pages/m/m.html', import.meta.url), 'utf8')
+  const l = fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8')
   assert.ok(m.includes(`<p class="m-note" v-if="lchAuto.run === 'pi' && lchPi.ok">{{ PI_REMOTE_VERSION_NOTE }}</p>`), '手機：選經 pi 時寫提醒')
   assert.ok(l.includes('dlgRemote">{{ PI_REMOTE_VERSION_NOTE }}</p>'), '電腦版替別台開也寫')
 })

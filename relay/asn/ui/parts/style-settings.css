@@ -79,7 +79,7 @@
 .dv-grip.asn-btn:hover:not(:disabled){text-decoration:none}
 .dv-grip:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .dv-row.dragging .dv-grip{cursor:grabbing}
-/* 設備列的指紋小圖示（#1499，lib/fp-mark.mjs）：復古 Aero 加一圈淺色底讓它在灰底上看得清楚。長按出現的說明是 .fpm-tip（放在圖示左邊，最上面那列也不會被切掉） */
+/* 設備列的指紋小圖示（#1499，lib/device/fp-mark.mjs）：復古 Aero 加一圈淺色底讓它在灰底上看得清楚。長按出現的說明是 .fpm-tip（放在圖示左邊，最上面那列也不會被切掉） */
 .fpm{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border-radius:50%;background:linear-gradient(#fff,#e8eef5);border:1px solid #b9c6d4;box-shadow:inset 0 1px 0 #fff;vertical-align:middle;cursor:help;-webkit-touch-callout:none;user-select:none}
 .fpm svg{display:block}
 .fpm > svg:first-child{stroke-width:2}
@@ -368,7 +368,7 @@
 .notice-pane .nt-h{overflow-wrap:anywhere}
 .notice-pane .nt-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 .notice-pane .nt-go{display:flex;margin-top:var(--sp-3)}
-/* ---------- 設定 → 外觀：復古 Aero／現代二選一（0.2.18，lib/skin.mjs）；兩套都看得到這一塊，小圖示意兩種樣子 ---------- */
+/* ---------- 設定 → 外觀：復古 Aero／現代二選一（0.2.18，lib/settings/skin.mjs）；兩套都看得到這一塊，小圖示意兩種樣子 ---------- */
 .skin-pick{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:0;border:0}
 .skin-pick legend{padding:0;margin-bottom:6px;font-weight:600}
 .skin-opt{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
@@ -427,7 +427,7 @@
 .tm-known li{display:flex;align-items:center;gap:8px}
 .tm-facts{padding:8px 10px;border-radius:6px;background:var(--panel-head);margin-bottom:8px}
 .tm-facts p{margin:2px 0;font-size:12px}
-/* #1461 線條圖示（lib/line-icons.mjs）只給現代外觀；復古 Aero 一律不顯示，照舊用原本的圖（版面與像素不變） */
+/* #1461 線條圖示（lib/chat/line-icons.mjs）只給現代外觀；復古 Aero 一律不顯示，照舊用原本的圖（版面與像素不變） */
 .lic{display:none}
 /* 群組裡點成員跳一對一（#1515）：名字、頭像只多滑過的游標與鍵盤焦點框，靜止時畫面完全不變；「N 人離線」名單能點的列滑過有底色 */
 .can-jump{cursor:pointer}
@@ -464,7 +464,7 @@
 .ng-recheck:disabled{opacity:.6;cursor:default}
 .ng-hide,.ng-reshow{margin-top:0;padding:2px 0;border:0;background:none;color:var(--link);text-decoration:underline;cursor:pointer;font-size:.95em}
 .ng-reshow-wrap{padding:8px 14px;text-align:center}
-/* 設備詳情的辨認區與動作區（#1829，lib/device-identity.mjs）：電腦、手機共用，三套外觀都吃這份（只用共用的顏色變數） */
+/* 設備詳情的辨認區與動作區（#1829，lib/device/device-identity.mjs）：電腦、手機共用，三套外觀都吃這份（只用共用的顏色變數） */
 .dvid{margin:0 0 4px}
 .dvid-kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0;align-items:baseline}
 .dvid-kv dt{color:var(--muted,#6b7785);font-size:12px;white-space:nowrap}

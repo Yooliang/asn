@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { styleCss } from './helpers/ui-css.mjs'
-import { COLUMNS, DASH, PATH, REFRESH_MS, TEXT, confirmView, createTaskManager, dupBanner, dupGroups, formatMemory, formatUptime, initialState, markDuplicates, mergeRows, stopPlan, stopRequest, viewRow } from '../ui/lib/task-manager.mjs'
+import { COLUMNS, DASH, PATH, REFRESH_MS, TEXT, confirmView, createTaskManager, dupBanner, dupGroups, formatMemory, formatUptime, initialState, markDuplicates, mergeRows, stopPlan, stopRequest, viewRow } from '../ui/lib/tasks/task-manager.mjs'
 
 const NOW = 1_800_000_000_000
 const SELF = 'P'
@@ -249,8 +249,8 @@ test('認得但沒在跑：折疊區列出，在跑的不重複', async () => {
 test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
   const rd = p => fs.readFileSync(path.join(root, p), 'utf8')
-  for (const op of ['tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake']) assert.ok(rd('ui/list.js').includes(`case '${op}'`), op)
-  assert.match(rd('ui/lib/tauri.mjs'), /taskManagerList: \(\) => invoke\('task_manager_list'\)/)
+  for (const op of ['tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake']) assert.ok(rd('ui/pages/list/list.js').includes(`case '${op}'`), op)
+  assert.match(rd('ui/lib/core/tauri.mjs'), /taskManagerList: \(\) => invoke\('task_manager_list'\)/)
   const lib = srcModule('lib.rs')
   const desktopList = lib.slice(lib.indexOf('.invoke_handler('), lib.lastIndexOf('.invoke_handler('))
   assert.match(desktopList, /[\s,]task_manager_list[\s,]/)
@@ -413,7 +413,7 @@ test('#1909 運行位置欄：三種值各自的字、缺欄位落「不明」�
 
 test('#1909 運行位置：黃標籤只在「運行位置」那一行，其餘不加料（#1860 F 樹狀後每個節點一處）', () => {
   const here = path.dirname(fileURLToPath(import.meta.url))
-  const view = fs.readFileSync(path.join(here, '../ui/lib/task-tree-view.mjs'), 'utf8')
+  const view = fs.readFileSync(path.join(here, '../ui/lib/tasks/task-tree-view.mjs'), 'utf8')
   const css = styleCss()
   assert.equal((view.match(/tm-tag native" v-if="node\.native"/g) || []).length, 1, '每個節點只在運行位置那一行標')
   assert.match(css, /\.tm-tag\.native\{[^}]*#e0c36b/)

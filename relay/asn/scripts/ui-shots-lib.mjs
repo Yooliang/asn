@@ -33,7 +33,7 @@ export const parseShotArgs = argv => {
 }
 
 // ---------- 情境挑選 ----------
-export const scenarioWidth = s => s.width ?? (s.page.startsWith('m.html') ? 412 : 1100)
+export const scenarioWidth = s => s.width ?? (s.page.startsWith('pages/m/m.html') ? 412 : 1100)
 export const scenarioSkin = s => s.state?.skin ?? 'aero'
 // 設定頁基準情境（#1763 T3）自成一組：不然它們都落在「電腦 900 aero」之類的大組裡，--limit 60 輪流各取時永遠輪不到
 export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|${scenarioSkin(s)}${s.probe?.setPage ? '|設定頁' : ''}`
@@ -59,9 +59,9 @@ export const sampleScenarios = (list, n) => {
 }
 // 矩陣：每個「頁面×寬度×外觀」有幾個情境；missing＝要求涵蓋但沒有的項目
 export const REQUIRED_COVERAGE = [
-  { label: '手機 412', test: s => s.page.startsWith('m.html') && scenarioWidth(s) === 412 },
-  { label: '手機 360', test: s => s.page.startsWith('m.html') && scenarioWidth(s) === 360 },
-  { label: '電腦 900', test: s => s.page.startsWith('list.html') && scenarioWidth(s) === 900 },
+  { label: '手機 412', test: s => s.page.startsWith('pages/m/m.html') && scenarioWidth(s) === 412 },
+  { label: '手機 360', test: s => s.page.startsWith('pages/m/m.html') && scenarioWidth(s) === 360 },
+  { label: '電腦 900', test: s => s.page.startsWith('pages/list/list.html') && scenarioWidth(s) === 900 },
   { label: '外觀 aero', test: s => scenarioSkin(s) === 'aero' },
   { label: '外觀 modern', test: s => scenarioSkin(s) === 'modern' },
   { label: '外觀 line', test: s => scenarioSkin(s) === 'line' },

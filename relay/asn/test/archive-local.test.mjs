@@ -2,9 +2,9 @@
 // 封存時後台回 404 not_found → 改在本機標記：進「已封存」、往來記錄不動、重開還在、取消封存回原位、不再說「不用封存」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { activeFriends, archivedFriends, runArchive } from '../ui/lib/archive.mjs'
-import { mergeFriends, buildFriends } from '../ui/lib/roster.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { activeFriends, archivedFriends, runArchive } from '../ui/lib/partner/archive.mjs'
+import { mergeFriends, buildFriends } from '../ui/lib/roster/roster.mjs'
 import { memStore } from './helpers.mjs'
 
 const members = () => ({ members: [{ id: 'H', name: '家用機', agents: [{ name: '別位', status: 'idle' }], offline_agents: [], archived_keys: [] }] })

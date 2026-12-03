@@ -5,9 +5,9 @@ import fs from 'node:fs'
 import { readModule } from './helpers/rs-module.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CLOSED_REASONS, REASON, closedWhy, menuItems } from '../ui/lib/partner-ops.mjs'
-import { WHY_MAX, briefWhy } from '../ui/lib/partner-menu.mjs'
-import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { CLOSED_REASONS, REASON, closedWhy, menuItems } from '../ui/lib/partner/partner-ops.mjs'
+import { WHY_MAX, briefWhy } from '../ui/lib/partner/partner-menu.mjs'
+import { machinesByNode } from '../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))

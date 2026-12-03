@@ -160,16 +160,16 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
 const SKINS = [['', ''], ['modern', '-modern'], ['line', '-line']]
 const wide = k => k === 'd-devices' || k === 'd-note' || k === 'o-offline'
 const scenarios = SKINS.flatMap(([skin, suffix]) => [
-  ['m-devices', 'm.html', '#app.m .m-row-btn'],
-  ['m-me', 'm.html', '#app.m .m-row-btn'],
-  ['m-me-page', 'm.html', '#app.m .m-row-btn'],
-  ['m-rename', 'm.html', '#app.m .m-row-btn'],
-  ['m-rename-fail', 'm.html', '#app.m .m-row-btn'],
-  ['m-rename-blocked', 'm.html', '#app.m .m-row-btn'],
-  ['d-devices', 'list.html', '#app.win'],
-  ['d-note', 'list.html', '#app.win'],
-  ['o-offline', 'onboard.html', '#app.win'],
-  ['mo-offline', 'm.html', '.onboard-form'],
+  ['m-devices', 'pages/m/m.html', '#app.m .m-row-btn'],
+  ['m-me', 'pages/m/m.html', '#app.m .m-row-btn'],
+  ['m-me-page', 'pages/m/m.html', '#app.m .m-row-btn'],
+  ['m-rename', 'pages/m/m.html', '#app.m .m-row-btn'],
+  ['m-rename-fail', 'pages/m/m.html', '#app.m .m-row-btn'],
+  ['m-rename-blocked', 'pages/m/m.html', '#app.m .m-row-btn'],
+  ['d-devices', 'pages/list/list.html', '#app.win'],
+  ['d-note', 'pages/list/list.html', '#app.win'],
+  ['o-offline', 'pages/onboard/onboard.html', '#app.win'],
+  ['mo-offline', 'pages/m/m.html', '.onboard-form'],
 ].map(([kind, page, ready]) => ({
   name: `devname-${kind}${suffix}`, page, width: wide(kind) ? 1100 : 412, height: wide(kind) ? 700 : 800,
   state: { signedIn: true, devname: kind, ...(skin ? { skin } : {}) }, ready, probe: { devname: kind, skin }, shot: `devname-${kind}${suffix}.png`,

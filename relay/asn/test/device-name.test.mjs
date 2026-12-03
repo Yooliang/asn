@@ -2,11 +2,11 @@
 // 收發室「沒有收到回覆」提醒信：不是對話訊息，改在自己寄出的那則標「未回」資料欄位。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { UNNAMED_DEVICE, noReplyNoticeOf } from '../ui/lib/text.mjs'
-import { buildFriends, groupByDevice } from '../ui/lib/roster.mjs'
-import { deviceTabs } from '../ui/lib/tabs.mjs'
-import { groupItems, pageTabs } from '../ui/lib/dims.mjs'
-import { AsnCore } from '../ui/lib/core.mjs'
+import { UNNAMED_DEVICE, noReplyNoticeOf } from '../ui/lib/chat/text.mjs'
+import { buildFriends, groupByDevice } from '../ui/lib/roster/roster.mjs'
+import { deviceTabs } from '../ui/lib/roster/tabs.mjs'
+import { groupItems, pageTabs } from '../ui/lib/roster/dims.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
 import { startFakeRelay, U } from './fake-relay.mjs'
 import { httpTransport, memStore } from './helpers.mjs'
 

@@ -89,7 +89,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   } else if (!btnOf(claude) || btnOf(claude).textContent.trim() !== want.label) return { ok: false, why: '失敗後鈕應還在、可以再按：' + claude.textContent.trim() };
   ${OK_CATCH_END_JS}`
 
-const scene = (name, mode, end, width = 900, skin = '') => ({ name, page: 'list.html', width, height: 760, state: { signedIn: true, launchInstall: { mode, end }, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchInstall: { mode, end } }, shot: `${name}.png` })
+const scene = (name, mode, end, width = 900, skin = '') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchInstall: { mode, end }, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchInstall: { mode, end } }, shot: `${name}.png` })
 
 export default {
   key: 'launchInstall',

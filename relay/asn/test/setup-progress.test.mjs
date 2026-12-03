@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { TITLE, CANCEL_HINT, FIRST_LINE, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../ui/lib/setup-progress.mjs'
+import { TITLE, CANCEL_HINT, FIRST_LINE, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../ui/lib/onboard/setup-progress.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -54,9 +54,9 @@ test('壞輸入不會炸，控制字元被清掉', () => {
 })
 
 test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', () => {
-  const js = read('ui/setup-progress.js'), html = read('ui/setup-progress.html')
-  assert.match(read('ui/lib/tauri.mjs'), /invoke\('setup_progress_snapshot'\)/)   // 指令名在出口
-  assert.match(read('ui/lib/tauri.mjs'), /invoke\('agent_setup_cancel'\)/)
+  const js = read('ui/pages/setup-progress/setup-progress.js'), html = read('ui/pages/setup-progress/setup-progress.html')
+  assert.match(read('ui/lib/core/tauri.mjs'), /invoke\('setup_progress_snapshot'\)/)   // 指令名在出口
+  assert.match(read('ui/lib/core/tauri.mjs'), /invoke\('agent_setup_cancel'\)/)
   const wins = read('src-tauri/src/shell/wins.rs'), lib = srcModule('lib.rs')
   // 只看小窗那個函式（提示視窗也有同樣的設定，不能被它們蓋過去）
   const open = wins.slice(wins.indexOf('pub fn open_setup_progress'), wins.indexOf('pub fn close_setup_progress'))
@@ -72,5 +72,5 @@ test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有�
   assert.match(lib, /wins::setup_progress_snapshot/)
   assert.match(read('scripts/smoke-scenarios.mjs'), /setup-progress\.html/)
   // 畫面文字是人話：不出現檔名、網址、授權碼
-  assert.doesNotMatch(read('ui/lib/setup-progress.mjs'), /claude\.exe|https?:\/\//)
+  assert.doesNotMatch(read('ui/lib/onboard/setup-progress.mjs'), /claude\.exe|https?:\/\//)
 })

@@ -1,9 +1,9 @@
 // 頁籤、群組列、廣告輪播的純邏輯。
-import { groupsUnread } from '../ui/lib/tabs.mjs'
+import { groupsUnread } from '../ui/lib/roster/tabs.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AD_CONTACT_URL, ADS, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, groupRows, moreUnread, nextAd, shortOf, statusNote } from '../ui/lib/tabs.mjs'
+import { AD_CONTACT_URL, ADS, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, groupRows, moreUnread, nextAd, shortOf, statusNote } from '../ui/lib/roster/tabs.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -88,8 +88,8 @@ test('四個大分頁「夥伴／對話／設定／通知」（0.2.18，和手�
 
 test('守門：通知頁籤與通知紀錄的程式與畫面都拿掉了（右下角提示與未讀數還在）', () => {
   const dir = new URL('../ui/', import.meta.url)
-  const html = fs.readFileSync(new URL('list.html', dir), 'utf8'), js = jsSource('ui/list.js'), tabs = fs.readFileSync(new URL('lib/tabs.mjs', dir), 'utf8')
-  for (const [name, t] of [['list.html', html], ['list.js', js], ['tabs.mjs', tabs]]) assert.ok(!/notices|addNotice|fmtTime|NOTICE_MAX|'notices'/.test(t), `${name} 還有通知紀錄的東西`)
+  const html = fs.readFileSync(new URL('pages/list/list.html', dir), 'utf8'), js = jsSource('ui/pages/list/list.js'), tabs = fs.readFileSync(new URL('lib/roster/tabs.mjs', dir), 'utf8')
+  for (const [name, t] of [['pages/list/list.html', html], ['pages/list/list.js', js], ['roster/tabs.mjs', tabs]]) assert.ok(!/notices|addNotice|fmtTime|NOTICE_MAX|'notices'/.test(t), `${name} 還有通知紀錄的東西`)
   assert.ok(js.includes('windowApi.showToast(') && js.includes('n.toast'), '右下角提示照舊')
   assert.ok(html.includes('class="unread"') && html.includes('class="red"'), '未讀數與紅點照舊')
 })
@@ -134,7 +134,7 @@ test('廣告輪播：循環一圈回到起點；連結只有官網與正見的�
 })
 
 test('groupInDevice：依活躍度分活躍／閒置／離線（#347，不看忙閒），空組不列；依類型 Claude、Gemini、Grok 在前，沒回報的歸其他排最後', async () => {
-  const { groupInDevice, groupHeading } = await import('../ui/lib/tabs.mjs')
+  const { groupInDevice, groupHeading } = await import('../ui/lib/roster/tabs.mjs')
   const f = (nick, status, engine) => ({ id: nick, nick, status, engine })
   const items = [f('a', 'online', 'claude'), f('b', 'busy', 'gemini'), f('c', 'away', null), f('d', 'offline', 'claude'), f('e', 'online', 'grok')]
   const st = groupInDevice(items, 'status')
@@ -147,7 +147,7 @@ test('groupInDevice：依活躍度分活躍／閒置／離線（#347，不看忙
 })
 
 test('statusOf：waiting 之類＝暫離', async () => {
-  const { statusOf } = await import('../ui/lib/roster.mjs')
+  const { statusOf } = await import('../ui/lib/roster/roster.mjs')
   assert.equal(statusOf('waiting'), 'away')
   assert.equal(statusOf('idle'), 'online')
   assert.equal(statusOf('working'), 'busy')
@@ -218,7 +218,7 @@ test('線上抓不到（回空、不是陣列）就用打包備用；有內容�
 })
 
 test('守門：廣告大頁的 iframe 一律 sandbox（空＝全部關）、不送 referrer、不開權限；畫面模板與 CSP 的網域只有官網', () => {
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
+  const html = fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8')
   const frames = html.match(/<iframe\b[^>]*>/g) ?? []
   assert.equal(frames.length, 1, '整個畫面只有大幅廣告那一個 iframe')
   const f = frames[0]
@@ -239,7 +239,7 @@ test('守門：廣告大頁的 iframe 一律 sandbox（空＝全部關）、不�
 })
 
 test('守門：大頁載入失敗或逾時、--shot 模式、沒有圖片時都退回樣板；線上內容不進 v-html', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const pageSrc = a => \(info\.shot \|\| pageFail\[a\.key\] \? '' : adPageUrl\(a\)\)/, '--shot 或失敗＝不給網址＝樣板')
   assert.match(js, /setTimeout\(\(\) => \{ if \(!pageLoaded\[a\.key\]\) pageFail\[a\.key\] = true \}, AD_PAGE_MS\)/, '逾時＝失敗')
   assert.ok(AD_PAGE_MS <= 5000)
@@ -290,14 +290,14 @@ test('廣告位招租：聯絡網址還沒給（空字串）時照常輪播，�
 
 test('守門：廣告不用任何 AdSense／外部廣告程式碼；點廣告一律走 openAdWith；招租沒網址時按鈕是停用的', () => {
   const dir = new URL('../ui/', import.meta.url)
-  for (const f of ['list.html', 'list.js', 'toast.html', 'chat.html', 'lib/tabs.mjs']) {
+  for (const f of ['pages/list/list.html', 'pages/list/list.js', 'pages/toast/toast.html', 'pages/chat/chat.html', 'lib/roster/tabs.mjs']) {
     const t = fs.readFileSync(new URL(f, dir), 'utf8')
     assert.ok(!/adsbygoogle|googlesyndication|pagead|doubleclick|adservice/i.test(t), `${f} 不該有外部廣告程式碼`)
   }
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.ok(js.includes("openAdWith(a, url => void linkApi.openUrl(url))"))
   assert.ok(!js.includes("if (a.url) void linkApi.openUrl("))
-  const html = fs.readFileSync(new URL('list.html', dir), 'utf8')
+  const html = fs.readFileSync(new URL('pages/list/list.html', dir), 'utf8')
   assert.equal(html.split(':disabled="!a.url"').length - 1, 3, '底部小廣告、「開始」頁大幅廣告（樣板與網頁版各一顆）的按鈕，沒網址時都要停用')
   assert.equal(html.split('@click="openAd(a)"').length - 1, 3, '各處點廣告都走 openAd')
 })
@@ -307,7 +307,7 @@ test('群組的未讀：所有群組未讀加總；沒有未讀、壞資料都�
   assert.equal(groupsUnread([{ unread: 0 }, {}]), 0)
   assert.equal(groupsUnread([null, { unread: 'x' }]), 0)
   assert.equal(groupsUnread(null), 0)
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   // #1429：聊天的紅點掛在「夥伴」（和設備頁籤的未讀一起），「對話」分頁不掛紅點
   assert.match(js, /const chatsUnreadN = computed\(\(\) => chatRowsUnread\(chatAll\.value\)\)/, '夥伴分頁的聊天紅點和對話清單用同一份（群組的未讀也在裡面）')
   assert.match(js, /const partnersUnread = computed\(\(\) => dev\.value\.all\.some\(d => d\.unread\)\)/, '任一台設備有未讀，夥伴分頁也亮紅點')
@@ -315,8 +315,8 @@ test('群組的未讀：所有群組未讀加總；沒有未讀、壞資料都�
 })
 
 test('電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', () => {
-  const js = jsSource('ui/list.js').replace(/\r\n/g, '\n')
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const js = jsSource('ui/pages/list/list.js').replace(/\r\n/g, '\n')
+  const html = fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(js, /chatListRows\(\{ friends: activeFriends\(friendsAct\.value\)\.filter\(f => !isNoticeFriend\(f\) && !isMergedAway\(f\)\), logOf: id => core\.viewOf\(id\) \?\? \[\], rooms: roomRows\.value/, '不含已封存、通知、已併進通知的舊列；群組全部列出（chatListRows）')
   assert.match(js, /filterChatRows\(chatAll\.value, normalizeSearchQuery\(chatQuery\.value\), \(f, q\) => friendMatchesQuery\(f, q, plain\)\)/)
   assert.match(js, /function goTop\(key\) \{[\s\S]*?keys\.includes\(lastDevTab\) \? lastDevTab : keys\[0\]/, '點夥伴回到上次看的設備頁籤')
@@ -331,9 +331,9 @@ test('電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群�
 })
 
 test('電腦版設定的「使用指引」列和手機用同一組字（GUIDE_ENTRY_LABEL／GUIDE_ENTRY_SUB）；指引裡不再提左邊的群組頁籤，設定分類叫「提醒與聲音」', async () => {
-  const { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } = await import('../ui/lib/mobile-guides.mjs')
+  const { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } = await import('../ui/lib/mobile/mobile-guides.mjs')
   assert.equal(GUIDE_ENTRY_LABEL, '使用指引'); assert.doesNotMatch(GUIDE_ENTRY_SUB, /電腦版|手機/, '兩邊共用，不寫是哪一邊')
-  const { GUIDES } = await import('../ui/lib/guides.mjs')
+  const { GUIDES } = await import('../ui/lib/settings/guides.mjs')
   const all = JSON.stringify(GUIDES)
   assert.doesNotMatch(all, /左邊的「群組」|「群組」頁籤/, '群組頁籤已併進對話分頁')
   assert.match(all, /上方的「對話」分頁，最上面有「建立群組」「加入群組」/)

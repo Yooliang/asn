@@ -64,7 +64,7 @@ test('電腦本機的 Claude 登入（claude_login.rs）收的主機等於 JSON 
 })
 
 test('手機畫面：secret-ask.mjs 的兩份清單等於 JSON', async () => {
-  const m = await import('../relay/asn/ui/lib/secret-ask.mjs')
+  const m = await import('../relay/asn/ui/lib/notice/secret-ask.mjs')
   assert.deepEqual(m.LOGIN_HOSTS, D.suffix)
   assert.deepEqual(m.LOGIN_EXACT_HOSTS, D.exact)
 })

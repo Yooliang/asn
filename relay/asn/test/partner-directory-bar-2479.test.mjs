@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PartnerSyncBar, PARTNER_DIRECTORY_ACTION, PARTNER_DIRECTORY_TEXT, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../ui/lib/partner-sync-bar.mjs'
+import { PartnerSyncBar, PARTNER_DIRECTORY_ACTION, PARTNER_DIRECTORY_TEXT, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../ui/lib/partner/partner-sync-bar.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
@@ -71,9 +71,9 @@ test('用既有橫幅元件 AsnNote 的 warn 橫幅版加一種文案；文案�
 })
 
 test('沒有新增畫面元件或樣式 class：註冊的還是原來那個 partner-sync-bar', () => {
-  const js = read('ui/list.js')
+  const js = read('ui/pages/list/list.js')
   assert.equal(js.match(/app\.component\('partner-sync-bar'/g).length, 1)
-  assert.match(read('ui/list.html'), /<partner-sync-bar [^>]*:directory="partnerSync\.directory"/)
+  assert.match(read('ui/pages/list/list.html'), /<partner-sync-bar [^>]*:directory="partnerSync\.directory"/)
 })
 
 test('接線：Rust 端 Status 帶這個欄位、橋有設旗標與恢復；門檻 5 分鐘；log 只寫原因類別與持續多久', () => {

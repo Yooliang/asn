@@ -7,11 +7,11 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記，比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary, normalizeCatKey } from '../ui/lib/settings-cats.mjs'
-import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { panelTitle } from '../ui/lib/panels.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { VENDOR_ICON_KEYS, vendorIconSvg } from '../ui/lib/vendor-icons.mjs'
+import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary, normalizeCatKey } from '../ui/lib/settings/settings-cats.mjs'
+import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { panelTitle } from '../ui/lib/settings/panels.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { VENDOR_ICON_KEYS, vendorIconSvg } from '../ui/lib/roster/vendor-icons.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -117,9 +117,9 @@ test('第 2 層：設備標題（名稱、類型標籤、在線標籤）；詳�
 test('設備頁不再送帳號相關的指令：沒有 open-accounts／device-switch 的鈕，切換只在帳號頁的設備列（row-switch）', () => {
   const t = SettingsPanel.template, devicesPage = t.slice(t.indexOf("cat === 'devices'"))
   assert.ok(!devicesPage.includes("act('device-switch'"), '設備頁不再有 device-switch 的鈕')
-  assert.ok(!read('ui/lib/settings-panel.mjs').includes('open-accounts'), '帳號行拿掉之後，沒有人再送 open-accounts')
-  assert.ok(!read('ui/list.js').includes("case 'open-accounts'"), '樞紐也不再留 open-accounts')
-  assert.ok(read('ui/list.js').includes("case 'device-switch'") && read('ui/list.js').includes('openDeviceAcct('), 'device-switch 本身留給右鍵選單等其他入口')
+  assert.ok(!read('ui/lib/settings/settings-panel.mjs').includes('open-accounts'), '帳號行拿掉之後，沒有人再送 open-accounts')
+  assert.ok(!read('ui/pages/list/list.js').includes("case 'open-accounts'"), '樞紐也不再留 open-accounts')
+  assert.ok(read('ui/pages/list/list.js').includes("case 'device-switch'") && read('ui/pages/list/list.js').includes('openDeviceAcct('), 'device-switch 本身留給右鍵選單等其他入口')
 })
 
 test('對方 ASN 沒在線：離線設備的詳情照常打開，在線標籤寫離線；沒回報任何廠商的設備也一樣', async () => {
@@ -159,17 +159,17 @@ test('「設備」和「帳號」是兩頁：各畫各的，不混在一起；�
 
 test('遠端設備下拉選單已被頁籤取代：元件與樞紐不再有 acct-remote-node／acct-remote-switch，其餘指令清單一致', () => {
   assert.ok(!SETTING_OPS.includes('acct-remote-node') && !SETTING_OPS.includes('acct-remote-switch'))
-  assert.ok(!read('ui/lib/settings-panel.mjs').includes('acct-remote'))
-  assert.ok(!read('ui/list.js').includes("case 'acct-remote"))
+  assert.ok(!read('ui/lib/settings/settings-panel.mjs').includes('acct-remote'))
+  assert.ok(!read('ui/pages/list/list.js').includes("case 'acct-remote"))
   for (const op of ['acct-allow-switch', 'device-reorder', 'device-remove']) assert.ok(SETTING_OPS.includes(op), op)
   for (const op of ['acct-switch', 'grok-switch', 'device-switch', 'acct-remove', 'open-accounts']) assert.ok(!SETTING_OPS.includes(op), `#2111 ⑦／#1860：設備頁不再送 ${op}（切換只在帳號頁；帳號行與它的刪除隨設備詳情的帳號區拿掉）`)
 })
 
 test('守門：不引入 Tailwind 或外部網址；樣式只用既有的 CSS 變數；畫面不顯示節點代號', () => {
-  const css = styleCss(), panel = read('ui/lib/settings-panel.mjs')
+  const css = styleCss(), panel = read('ui/lib/settings/settings-panel.mjs')
   const dv = css.split('\n').filter(l => /\.dv-/.test(l)).join('\n')
   assert.ok(dv.length > 400, '有 dv- 樣式')
-  assert.ok(!/tailwind|cdn\.|googleapis|https?:\/\//i.test(dv + panel + read('ui/lib/device-tree.mjs')))
+  assert.ok(!/tailwind|cdn\.|googleapis|https?:\/\//i.test(dv + panel + read('ui/lib/device/device-tree.mjs')))
   assert.ok(/var\(--line\)/.test(dv) && /var\(--panel/.test(dv) && /var\(--accent\)/.test(dv) && /var\(--online\)/.test(dv))
   const block = panel.slice(panel.indexOf('class="dv-set"'), panel.indexOf("catKey === 'look'")) + read('ui/parts/device-detail.mjs')   // 設備詳情與換新電腦的畫面搬進共用元件（#1763 C7b-1，同一個檔），也一起掃
   assert.ok(!/\{\{[^}]*\.key\s*}}|partnerId|\.node\b/.test(block))
@@ -180,7 +180,7 @@ test('守門：廠商圖示鍵齊全（claude、codex、gemini、grok、deepseek
 })
 
 test('手機版沒有設定的帳號／設備分類：只做電腦版（手機設定頁維持原狀）', () => {
-  const js = read('ui/m.js') + read('ui/m.html')
+  const js = read('ui/pages/m/m.js') + read('ui/pages/m/m.html')
   assert.ok(!js.includes('settings-panel') && !js.includes('SETTING_CATS'))
 })
 

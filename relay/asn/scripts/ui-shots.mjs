@@ -43,7 +43,7 @@ try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) {
   process.exit(3)   // 工具壞了固定非 0（步驟是 continue-on-error，不擋 PR，但會顯示警告）
 }
 for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
-  if (!fs.existsSync(path.join(dir, 'm.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 m.html）`)
+  if (!fs.existsSync(path.join(dir, 'pages/m/m.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 m.html）`)
   if (!fs.existsSync(path.join(dir, 'vendor', 'vue.global.prod.js'))) fatal(`${label} ${dir} 沒有 vendor/（先在那份程式碼裡執行 node scripts/prep.mjs）`)
 }
 for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursive: true, force: true })

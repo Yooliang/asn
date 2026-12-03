@@ -36,13 +36,13 @@ export const LAUNCH_SET_STATUS = {
 }
 // 「沒有登入」那種情境：Codex 改成沒登入
 export const LAUNCH_SET_STATUS_OUT = { ...LAUNCH_SET_STATUS, tools: LAUNCH_SET_STATUS.tools.map(t => (t.id === 'codex' ? { ...t, login: 'out' } : t)) }
-// 畫面上每列該看到的兩格字（這裡寫死，不引用 ui/lib/tool-status.mjs，免得自己驗自己）
+// 畫面上每列該看到的兩格字（這裡寫死，不引用 ui/lib/launch/tool-status.mjs，免得自己驗自己）
 const WANT_STATUS = {
   ok: [['Claude', '已是最新版', '已登入'], ['Codex', '有新版 0.48.0', '登入狀態查不到'], ['Grok', '暫時查不到', '登入狀態查不到'], ['pi', '暫時查不到', '已登入 2 家']],
   out: [['Claude', '已是最新版', '已登入'], ['Codex', '有新版 0.48.0', '沒有登入'], ['Grok', '暫時查不到', '登入狀態查不到'], ['pi', '暫時查不到', '已登入 2 家']],
   fail: [['Claude', '暫時查不到', '登入狀態查不到'], ['Codex', '暫時查不到', '登入狀態查不到'], ['Grok', '暫時查不到', '登入狀態查不到'], ['pi', '暫時查不到', '登入狀態查不到']],
 }
-// 外掛狀態情境：Rust 回報的 {state,...} 與畫面上該看到的那一行（這裡寫死字，不引用 ui/lib/mod-line.mjs，免得自己驗自己）
+// 外掛狀態情境：Rust 回報的 {state,...} 與畫面上該看到的那一行（這裡寫死字，不引用 ui/lib/settings/mod-line.mjs，免得自己驗自己）
 export const LAUNCH_SET_MODS = {
   installed: { report: { state: 'installed', version: '1.2.3' }, text: '已安裝 v1.2.3，ASN 更新時會一起更新' },
   no_claude: { report: { state: 'no_claude' }, text: '這台電腦沒有 Claude，裝好 Claude 後重新開啟 ASN 會自動安裝' },
@@ -184,7 +184,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (rm.length !== 1 || rm[0][1].cwd !== want.a) return { ok: false, why: '「移除」呼叫的參數不對：' + JSON.stringify(rm) };
   ${OK_CATCH_END_JS}`
 
-const scene = (name, skin, err = false, mod = 'installed', width = 900, status = 'ok') => ({ name, page: 'list.html', width, height: 760, state: { signedIn: true, launchSet: err ? 'err' : 'ok', launchMod: mod, launchStatus: status, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchSet: { err, mod, status } }, shot: `${name}.png` })
+const scene = (name, skin, err = false, mod = 'installed', width = 900, status = 'ok') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchSet: err ? 'err' : 'ok', launchMod: mod, launchStatus: status, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchSet: { err, mod, status } }, shot: `${name}.png` })
 
 export default {
   key: 'launchSet',

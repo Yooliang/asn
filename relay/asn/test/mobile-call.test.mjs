@@ -1,11 +1,11 @@
-// 手機版偽通話（lib/mobile-call.mjs）：階段轉換、權限、錯誤處理、念出分段、掛斷與背景結束、按鈕顯示條件。
+// 手機版偽通話（lib/mobile/mobile-call.mjs）：階段轉換、權限、錯誤處理、念出分段、掛斷與背景結束、按鈕顯示條件。
 // 外殼（安卓的語音辨識與念出）、寄信、計時都用假的；計時器手動撥時間。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createMobileCall, canCallPartner, MOBILE_PHASE_TEXT, MIC_DENIED_TEXT, NO_RECOGNIZER_TEXT, BACKGROUND_TEXT, MAX_SILENT, MAX_ERRORS } from '../ui/lib/mobile-call.mjs'
-import { CALL_MARKER, ECHO_GUARD_MS, REPLY_TIMEOUT_MS } from '../ui/lib/call-session.mjs'
-import { CALL_POLL_MS, startCallPoll } from '../ui/lib/call-poll.mjs'
-import { androidBridge } from '../ui/lib/mobile.mjs'
+import { createMobileCall, canCallPartner, MOBILE_PHASE_TEXT, MIC_DENIED_TEXT, NO_RECOGNIZER_TEXT, BACKGROUND_TEXT, MAX_SILENT, MAX_ERRORS } from '../ui/lib/mobile/mobile-call.mjs'
+import { CALL_MARKER, ECHO_GUARD_MS, REPLY_TIMEOUT_MS } from '../ui/lib/call/call-session.mjs'
+import { CALL_POLL_MS, startCallPoll } from '../ui/lib/call/call-poll.mjs'
+import { androidBridge } from '../ui/lib/mobile/mobile.mjs'
 
 function clock() {
   let t = 0, seq = 0

@@ -1,10 +1,10 @@
 // 群組頂端「N 人離線」（#1460）：人數與名單的純函式
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { offlineNames, offlineView } from '../ui/lib/group-offline.mjs'
-import { MEMBER_NOT_FRIEND, memberFriendId } from '../ui/lib/groups.mjs'
+import { offlineNames, offlineView } from '../ui/lib/rooms/group-offline.mjs'
+import { MEMBER_NOT_FRIEND, memberFriendId } from '../ui/lib/rooms/groups.mjs'
 const labels = list => list.map(n => n.label)
-import { roomItems, roomPseudoFriend } from '../ui/lib/mobile-rooms.mjs'
+import { roomItems, roomPseudoFriend } from '../ui/lib/mobile/mobile-rooms.mjs'
 
 const me = { key: '~u:me', name: '我', member_kind: 'human', kind: 'owner', mine: true }
 const ai = (key, name, online, extra = {}) => ({ key, name, member_kind: 'ai', kind: 'window', mine: true, engine: 'claude', online, ...extra })

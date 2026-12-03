@@ -3,11 +3,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { manageItems } from '../ui/lib/archive.mjs'
-import { MENU_KEYS } from '../ui/lib/partner-ops.mjs'
-import { phoneOpApplies } from '../ui/lib/mobile-ops.mjs'
-import { consoleBlock, canOfferConsole, managePanelItems, partnerMenuItems, wakeButtonView } from '../ui/lib/actionbar.mjs'
-import { canOfferModelSwitch, modelSwitchBlock } from '../ui/lib/model-switch.mjs'
+import { manageItems } from '../ui/lib/partner/archive.mjs'
+import { MENU_KEYS } from '../ui/lib/partner/partner-ops.mjs'
+import { phoneOpApplies } from '../ui/lib/mobile/mobile-ops.mjs'
+import { consoleBlock, canOfferConsole, managePanelItems, partnerMenuItems, wakeButtonView } from '../ui/lib/chat/actionbar.mjs'
+import { canOfferModelSwitch, modelSwitchBlock } from '../ui/lib/launch/model-switch.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -80,7 +80,7 @@ test('離線的背景工作者、其他引擎不會冒出「喚醒」大按鈕�
 })
 
 test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', () => {
-  const lhtml = read('ui/list.html'), ljs = jsSource('ui/list.js'), mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js')
+  const lhtml = read('ui/pages/list/list.html'), ljs = jsSource('ui/pages/list/list.js'), mhtml = read('ui/pages/m/m.html'), mjs = jsSource('ui/pages/m/m.js')
   // 電腦版右鍵：每一列都有 aria-disabled 與說明；切換模型與背景／前台切換不再 v-if 隱藏
   // 守門：點反灰項目在送出之前就返回，而且先返回、後關選單
   const open = ljs.slice(ljs.indexOf('function openPartnerOp'), ljs.indexOf('// 封存／取消封存'))
@@ -94,7 +94,7 @@ test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；
 })
 
 test('樣式：反灰只淡化項目名稱，說明維持完整對比；手機說明可換行', () => {
-  const css = styleCss(), m = read('ui/mobile.css')
+  const css = styleCss(), m = read('ui/themes/base/mobile.css')
   assert.match(css, /\.av-menu button\.off \.mi-t,\.ab-menu button\.off \.mi-t\{opacity:\.\d+\}/)
   assert.match(css, /\.menu-why\{[^}]*color:var\(--muted\)[^}]*white-space:normal/)
 })

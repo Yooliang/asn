@@ -2,10 +2,10 @@
 // @ 選單、輸入的 @名字、發言者名字、回覆引用的作者必須是同一個字串；舊後台（沒有新欄位）退回 label／from_label。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mentionTargets, markMentions } from '../ui/lib/mention.mjs'
-import { memberRows, speakerLabels } from '../ui/lib/groups.mjs'
-import { roomLog } from '../ui/lib/mobile-rooms.mjs'
-import { replyTarget } from '../ui/lib/reply-quote.mjs'
+import { mentionTargets, markMentions } from '../ui/lib/chat/mention.mjs'
+import { memberRows, speakerLabels } from '../ui/lib/rooms/groups.mjs'
+import { roomLog } from '../ui/lib/mobile/mobile-rooms.mjs'
+import { replyTarget } from '../ui/lib/chat/reply-quote.mjs'
 
 const MEMBERS = [
   { key: '~u:me', label: '擁有者', display_label: '擁有者', member_kind: 'human', mine: true },

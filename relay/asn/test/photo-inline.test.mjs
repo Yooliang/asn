@@ -7,8 +7,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   AUTO_BYTES_DESK, AUTO_BYTES_PHONE, MAX_PARALLEL, MB, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, daysLeft, gridCell, inlineBox, inlineState, remainText, sharePhoto, useGrid,
-} from '../ui/lib/photo-inline.mjs'
-import { formatBytes, recentPhotos } from '../ui/lib/photo.mjs'; import { jsSource } from './helpers/js-module.mjs'
+} from '../ui/lib/photo/photo-inline.mjs'
+import { formatBytes, recentPhotos } from '../ui/lib/photo/photo.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = rel => fs.readFileSync(path.join(here, '..', rel), 'utf8')
@@ -157,7 +157,7 @@ test('分享：這支手機沒有分享功能丟白話；交給系統分享面�
 })
 
 test('守門：圖片下方有動作列；過期沒有任何動作；電腦沒有「分享」；手機才傳 phone', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   const tpl = pane.slice(pane.indexOf('<div class="photos"'), pane.indexOf('<div class="compose-row"'))
   // 單張圖：att-photo 後面緊接 att-actions，且動作列只在狀態不是 none 時畫（過期、失敗、太大都是 none）
   assert.match(tpl, /<att-photo [^>]*><\/att-photo>\s*<att-actions v-if="photoApi && picActs\(p\) !== 'none'"/)
@@ -165,9 +165,9 @@ test('守門：圖片下方有動作列；過期沒有任何動作；電腦沒�
   // 分享只在手機且外殼給了 share 才出現
   assert.match(pane, /const canShare = computed\(\(\) => !!\(props\.phone && props\.photoApi && typeof props\.photoApi\.share === 'function'\)\)/)
   assert.match(pane, /actionItems\(\{ phone: canShare\.value \}\)/)
-  assert.match(read('ui/m.html'), /:camera="true" :phone="true"/)
-  assert.doesNotMatch(read('ui/list.js') + read('ui/chat.js') + read('ui/list.html') + read('ui/chat.html'), /:phone=|photoApi[^\n]*share/, '電腦版不傳 phone、也沒有 share')
-  assert.match(jsSource('ui/m.js'), /share: \(id, name\) => sharePhoto\(/)
+  assert.match(read('ui/pages/m/m.html'), /:camera="true" :phone="true"/)
+  assert.doesNotMatch(read('ui/pages/list/list.js') + read('ui/pages/chat/chat.js') + read('ui/pages/list/list.html') + read('ui/pages/chat/chat.html'), /:phone=|photoApi[^\n]*share/, '電腦版不傳 phone、也沒有 share')
+  assert.match(jsSource('ui/pages/m/m.js'), /share: \(id, name\) => sharePhoto\(/)
   // 動作列元件只發事件、反灰時不發
   // 沒有新增 Rust 命令：下載走原本的 photoApi.fetch
   assert.match(pane, /props\.photoApi\.fetch\(p\.id, expiryMs\(p\)\)/)

@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { AsnReloginDrawer } from '../ui/parts/relogin-drawer.mjs'
-import { LOGIN_PROGRAM, TIMED_OUT_TEXT, HEALTHY_TEXT, RENEW_MAX, DRAWER_TEXT, buttonsOf, pickRequest, createReloginDrawer } from '../ui/lib/relogin-drawer.mjs'
+import { LOGIN_PROGRAM, TIMED_OUT_TEXT, HEALTHY_TEXT, RENEW_MAX, DRAWER_TEXT, buttonsOf, pickRequest, createReloginDrawer } from '../ui/lib/account/relogin-drawer.mjs'
 
 const rust = p => fs.readFileSync(new URL('../src-tauri/src/' + p, import.meta.url), 'utf8')
 const LINK = 'https://claude.ai/oauth/authorize?abc'

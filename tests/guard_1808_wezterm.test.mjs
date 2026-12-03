@@ -71,7 +71,7 @@ test('#1253 服務停了：沒有夥伴也要記一次事故；監看連續看�
 })
 
 test('#1253 通知種類 mux_down／mux_blind 在介面通知中心與後台 relay 都有接', () => {
-  const notice = rd('relay/asn/ui/lib/notice.mjs')
+  const notice = rd('relay/asn/ui/lib/notice/notice.mjs')
   assert.match(notice, /mux_down: 'stuck'/)
   assert.match(notice, /mux_blind: 'stuck'/)
   const relay = rd('supabase/functions/relay/index.ts')

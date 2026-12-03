@@ -71,7 +71,7 @@
 
 ### 2.3 代答（沿用 term.rs 的審查約束，一條不放寬）
 
-1. 只經 UI 確認：電腦版名單（`ui/list.js:1063`、`1094`）或手機確認流程（`term_remote.rs` 的 `offer_*`／`local_confirm_*`）。AI 夥伴的信不能觸發代答。
+1. 只經 UI 確認：電腦版名單（`ui/pages/list/list.js:1063`、`1094`）或手機確認流程（`term_remote.rs` 的 `offer_*`／`local_confirm_*`）。AI 夥伴的信不能觸發代答。
 2. 送前重讀畫面：提示還在、種類相符、選項合法才送（`answer`，`term.rs:611-654`）。按鍵只從固定對照表產生（`term.rs:1160-1184`）。
 3. 資料夾授權：要有授權記錄才可代送（`confirm_send`，`term.rs:425-448`、`656-674`）。
 
@@ -123,7 +123,7 @@
 ### 4.4 確認框與別台顯示
 
 - 確認框（#1677 定案，寫實際行為）：「會結束你原本視窗裡的 claude，改由 ASN 的視窗接著同一段對話。原本的終端視窗會留著。」
-- 名單加一欄 `managed`（`asn`／`self`，第 2 階段做；「支援的動作」清單留到第 3 階段，見 5.6），比照 `hidden` 的加法（`roster.rs:297-317`、`roster.ts`、migration 仿 `20261026000000_roster_hidden.sql`、`ui/lib/roster.mjs:104-112`）。舊版電腦不送 → 別台顯示反灰「請先更新那台」。
+- 名單加一欄 `managed`（`asn`／`self`，第 2 階段做；「支援的動作」清單留到第 3 階段，見 5.6），比照 `hidden` 的加法（`roster.rs:297-317`、`roster.ts`、migration 仿 `20261026000000_roster_hidden.sql`、`ui/lib/roster/roster.mjs:104-112`）。舊版電腦不送 → 別台顯示反灰「請先更新那台」。
 - 判斷盲點：npm 版 claude 外面多一層 node、或使用者自己用 WezTerm 開，`asn_host_of` 可能判錯；改用對照表後只會把「不認得的」當外部，不會把外部當成 ASN 開的。要實測（第九節）。
 
 ## 五、跨設備遠端指令（asn西川）
@@ -221,8 +221,8 @@
 
 反灰（滑過寫原因，20 字內）：「未開遠端」（那台沒允許遠端管理）、「電腦離線」、「檢查中…」；外部但不在線、或舊版電腦沒送 `managed` 時寫「請先更新那台」。
 
-- 跨設備：夥伴在別台（含從手機按）時一樣顯示上表，經遠端管理送到那台執行（第五節）。手機的 `barSlots` 第 2 格（`ui/lib/actionbar.mjs:120`，現在一律反灰）改成照上表。
-- 用詞一起改：「管理」選單、名單右鍵、手機「⋯」：喚醒→接回對話、重開→恢復運行、ACP 的關閉→停止運行（`ui/lib/partner-ops.mjs:17`、`93`；`actionbar.mjs:99-100`、`292`；`ui/list.html:281-288`；`ui/lib/partner-launch-ui.mjs:135`；對話框 `ui/lib/partner-ops-ui.mjs:63-100`）。
+- 跨設備：夥伴在別台（含從手機按）時一樣顯示上表，經遠端管理送到那台執行（第五節）。手機的 `barSlots` 第 2 格（`ui/lib/chat/actionbar.mjs:120`，現在一律反灰）改成照上表。
+- 用詞一起改：「管理」選單、名單右鍵、手機「⋯」：喚醒→接回對話、重開→恢復運行、ACP 的關閉→停止運行（`ui/lib/partner/partner-ops.mjs:17`、`93`；`actionbar.mjs:99-100`、`292`；`ui/pages/list/list.html:281-288`；`ui/lib/partner/partner-launch-ui.mjs:135`；對話框 `ui/lib/partner/partner-ops-ui.mjs:63-100`）。
 - 舊的「把這台電腦上開著的終端納入管理…」（`actionbar.mjs:202-212`）由接手管理取代；名單「＋」裡的「ASN 開的終端（進階）」照舊。
 
 ## 七、分階段與發版
@@ -356,7 +356,7 @@ Linux 沒有安裝檔可以附帶 WezTerm。本人開了夥伴共用終端服務
 - Windows 安裝檔附的 WezTerm 改取本 repo 自建的 release（pins 的 `windows_bundle`：上游同版本加上上游 #7706 與 ASN 修補 0001、0002、0003，修 mux-server 的堆疊溢位與 PID 重用錯接，並加上定時寫存活訊號 heartbeat.json；0.2.45 起是 asn.2、0.2.46 起是 asn.3、asn.4 起含心跳補丁，修改清單見 [WEZTERM-自建修改清單.md](WEZTERM-自建修改清單.md)）。`fetch-wezterm.mjs` 先用 `gh attestation verify --repo Yooliang/asn --signer-workflow …/wezterm-build.yml --source-ref refs/heads/main` 驗建置來源證明，再核對 SHA-256 與大小，任何一項不符就刪快取、讓建置失敗，不退回上游。pins 頂層的 `windows_zip_sha256`／`windows_zip_size` 是上游官方壓縮檔，只給 CI 自建時核對現成檔用。
 - 大小核對：實收位元組數必須等於 pins 的 `size`（Windows 是 `windows_bundle.size`），不等就當失敗，和雜湊不符一樣刪檔、報錯。
 - 失敗會記下原因分類與時間（`<資料目錄>/ASN/wezterm/fetch-state.json`），一天內不自動重下；設定頁按「重試」才忽略退避。成功就清掉紀錄。
-- 原因分類（`network`／`disk`／`mismatch`／`unsupported`／`unrunnable`／`other`）各有一句給使用者看的話（`ui/lib/term-server-setting.mjs`）；網址、雜湊、錯誤碼只寫進 log。
+- 原因分類（`network`／`disk`／`mismatch`／`unsupported`／`unrunnable`／`other`）各有一句給使用者看的話（`ui/lib/term/term-server-setting.mjs`）；網址、雜湊、錯誤碼只寫進 log。
 - Linux 找不到 wezterm 但這台能自動取得時，設定頁照樣顯示「夥伴共用同一個終端服務」開關；打開後馬上在背景取得，狀態與重試鈕顯示在開關底下。Windows 的畫面不變。
 
 ### 缺少系統函式庫與中途斷線的分類（#893 第 5 張）

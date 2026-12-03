@@ -1,15 +1,15 @@
-// 「設備列表」共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a，規格 U9 前半）：電腦設定（lib/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一組。
+// 「設備列表」共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a，規格 U9 前半）：電腦設定（lib/settings/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一組。
 // 只負責畫與發事件：不碰 Tauri、不存任何東西。排序、隱藏、永久移除、忘記、恢復的邏輯一行都沒動，仍在各殼：
-//   電腦＝lib/settings-panel.mjs 的 dragStart／dragOver／drop／gripKey／act('device-reorder'｜'device-move'｜'device-restore')、forget.ask；
+//   電腦＝lib/settings/settings-panel.mjs 的 dragStart／dragOver／drop／gripKey／act('device-reorder'｜'device-move'｜'device-restore')、forget.ask；
 //   手機＝m.js 的 gripDown／gripMove／gripUp／gripKey、acctMove、acctRestore、forgetKnown。
 // 排序方式（不新增能力名稱）：兩邊其實都是「把手拖曳＋鍵盤上下鍵」，差別只在輸入事件——電腦用 HTML5 拖放（dragstart／dragover／drop），手機用指標事件（pointerdown／move／up）。
 //   這是輸入方式的差異，不放進 caps；版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（滑鼠，HTML5 拖放）、stack＝手機（觸控，指標事件）。
 //   元件把每個原生事件原封往外送（連同 $event），殼接著呼叫原本的處理函式，所以兩邊的排序效果與搬家前相同。
 // 這一張只搬列表與列（含「已移除的設備」摺疊區）；設備詳情、認得的電腦、改名、QR、忘記的確認屬於 C7b，仍在殼裡。「換新電腦」的取代卡片（dv-replace）也不在這裡。
 // 兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（dv-*、m-dv-*），沒有新增或刪除 CSS。根元素不加任何新 class，也不多包一層（多根），所以版面不受影響。
-import { AsnButton } from '../lib/ui-kit.mjs'
-import { FpMark } from '../lib/fp-mark.mjs'
-import { DEVICE_TEXT } from '../lib/device-order.mjs'
+import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { FpMark } from '../lib/device/fp-mark.mjs'
+import { DEVICE_TEXT } from '../lib/device/device-order.mjs'
 import { useStack } from './layout.mjs'
 
 export const DEVICE_LIST_LAYOUTS = Object.freeze(['split', 'stack'])

@@ -165,7 +165,7 @@ test('情境：種子是帶 shot 的子集；矩陣涵蓋 412／360／900 與三
   assert.ok(all.length > 100 && all.every(s => s.shot))
   assert.equal(new Set(all.map(s => s.name)).size, all.length, '情境名稱不重複（輸出檔用名稱）')
   assert.deepEqual(coverage(all).missing, [])
-  assert.deepEqual(coverage(all.filter(s => s.page.startsWith('m.html'))).missing, ['電腦 900'])
+  assert.deepEqual(coverage(all.filter(s => s.page.startsWith('pages/m/m.html'))).missing, ['電腦 900'])
   assert.ok(!all.some(s => s.name in UNSTABLE_SCENARIOS), '不穩定的情境預設排除')
   assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length > all.length)
   for (const n of Object.keys(UNSTABLE_SCENARIOS)) assert.ok(SCENARIOS.some(s => s.name === n && s.shot), `${n} 要真的存在，不然排除名單是死的`)
@@ -180,16 +180,16 @@ test('情境：種子是帶 shot 的子集；矩陣涵蓋 412／360／900 與三
 
 test('報告：每情境一行；有差異標出；中文字警告在最上面；耗時；錯誤與單色', () => {
   const rows = [
-    { name: 'a', page: 'm.html', width: 412, skin: 'aero', structDiff: 0, pixel: { ratio: 0, sizeMismatch: false } },
-    { name: 'b', page: 'list.html', width: 900, skin: 'modern', structDiff: 4, pixel: { ratio: 0.0123, sizeMismatch: false } },
-    { name: 'c', page: 'm.html', width: 360, skin: 'line', error: '沒有掛上 | x' },
-    { name: 'd', page: 'm.html', width: 360, skin: 'line', structDiff: 0, pixel: { ratio: 0, sizeMismatch: false }, blank: true },
-    { name: 'e', page: 'm.html', width: 360, skin: 'line', structDiff: 0, pixel: { ratio: 0.0005, sizeMismatch: false } },
+    { name: 'a', page: 'pages/m/m.html', width: 412, skin: 'aero', structDiff: 0, pixel: { ratio: 0, sizeMismatch: false } },
+    { name: 'b', page: 'pages/list/list.html', width: 900, skin: 'modern', structDiff: 4, pixel: { ratio: 0.0123, sizeMismatch: false } },
+    { name: 'c', page: 'pages/m/m.html', width: 360, skin: 'line', error: '沒有掛上 | x' },
+    { name: 'd', page: 'pages/m/m.html', width: 360, skin: 'line', structDiff: 0, pixel: { ratio: 0, sizeMismatch: false }, blank: true },
+    { name: 'e', page: 'pages/m/m.html', width: 360, skin: 'line', structDiff: 0, pixel: { ratio: 0.0005, sizeMismatch: false } },
   ]
   const md = formatReport({ rows, meta: { base: 'B', new: 'N', seconds: 50 }, cjk: { ok: false, why: '沒有 CJK 字型' }, opts: {} })
   assert.match(md.split('\n').slice(0, 4).join('\n'), /🔴 警告：中文字沒有確實畫出來/)
-  assert.match(md, /\| a \| m\.html \| 412 \| aero \| 0 \| 0\.000% \| 通過 \|/)
-  assert.match(md, /\| b \| list\.html \| 900 \| modern \| 4 \| 1\.230% \| \*\*有差異\*\* \|/)
+  assert.match(md, /\| a \| pages\/m\/m\.html \| 412 \| aero \| 0 \| 0\.000% \| 通過 \|/)
+  assert.match(md, /\| b \| pages\/list\/list\.html \| 900 \| modern \| 4 \| 1\.230% \| \*\*有差異\*\* \|/)
   assert.match(md, /\*\*錯誤\*\*：沒有掛上 \\\| x/)
   assert.match(md, /單色/)
   assert.match(md, /\| e \|.*\| 通過 \|/, '0.05% 在容忍度 0.1% 以內')
@@ -214,7 +214,7 @@ test('--limit 60（CI 用）：設定頁基準情境自成一組，輪得到；�
   assert.ok(set.length >= 8, `限量 60 時設定頁情境太少：${set.length}`)
   // 設定頁情境在各個「頁面×寬度×外觀」都至少輪到一個，不能全擠在同一種外觀
   const kinds = new Set(set.map(s => `${s.page}|${s.width ?? 412}|${s.state.skin ?? 'aero'}`))
-  for (const k of ['list.html|900|aero', 'list.html|900|modern', 'list.html|900|line', 'm.html|412|aero', 'm.html|412|modern', 'm.html|412|line', 'm.html|360|aero']) assert.ok(kinds.has(k), `限量 60 時設定頁情境沒有輪到 ${k}`)
+  for (const k of ['pages/list/list.html|900|aero', 'pages/list/list.html|900|modern', 'pages/list/list.html|900|line', 'pages/m/m.html|412|aero', 'pages/m/m.html|412|modern', 'pages/m/m.html|412|line', 'pages/m/m.html|360|aero']) assert.ok(kinds.has(k), `限量 60 時設定頁情境沒有輪到 ${k}`)
   // 設定頁自成一組之後，原本非設定頁的各組（頁面×寬度×外觀）仍然每組都有代表
   const old = new Set(all.filter(s => !s.probe?.setPage).map(scenarioGroup))
   const got = new Set(pick.filter(s => !s.probe?.setPage).map(scenarioGroup))

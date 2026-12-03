@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { NOTICE_ID, noticeGoOf, noticeGoRows, noticeRows } from '../ui/lib/notice.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { NOTICE_ID, noticeGoOf, noticeGoRows, noticeRows } from '../ui/lib/notice/notice.mjs'
 import { memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
@@ -68,7 +68,7 @@ test('收信一路到去處（真資料形狀）：通知的寄件節點存進�
 })
 
 test('畫面：手機與電腦共用 noticeGoRows／noticeRows 的 go；手機開「設備與帳號」那台、電腦開設備頁', () => {
-  assert.match(jsSource('ui/m.js'), /go\?\.page === 'acct'\) void openAcct\(\{ tab: 'devices', node: go\.node \}\)/)
-  assert.match(jsSource('ui/list.js'), /go\?\.page === 'devices' \|\| go\?\.page === 'acct'/)
-  assert.match(src('lib/core.mjs'), /node: m\.from_node\.slice\(0, 64\)/)
+  assert.match(jsSource('ui/pages/m/m.js'), /go\?\.page === 'acct'\) void openAcct\(\{ tab: 'devices', node: go\.node \}\)/)
+  assert.match(jsSource('ui/pages/list/list.js'), /go\?\.page === 'devices' \|\| go\?\.page === 'acct'/)
+  assert.match(src('lib/core/core.mjs'), /node: m\.from_node\.slice\(0, 64\)/)
 })

@@ -2,8 +2,8 @@
 // 自己寄出的指令顯示白話；說明頁寫上「不要用 /resume」與暫時做法。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DUP_SENT_TEXT, dupCloseLabel, dupCloseText, shownMine, splitDupMark } from '../ui/lib/dup-windows.mjs'
-import { guideByKey } from '../ui/lib/guides.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { DUP_SENT_TEXT, dupCloseLabel, dupCloseText, shownMine, splitDupMark } from '../ui/lib/partner/dup-windows.mjs'
+import { guideByKey } from '../ui/lib/settings/guides.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const NOTICE = '「甲」同一段對話開了兩個視窗，這封信沒送出。\n請按下面的「關掉」關掉其中一個，剩一個時會自動重送。\n1. 約 3 小時前開的，ASN 開的，有遠端控制\n2. 剛剛開的，自己開的，沒有遠端控制\n〔重複視窗 1=1234 2=5678〕'
 
@@ -34,7 +34,7 @@ test('按鈕字樣與寄出的指令；自己寄出的指令顯示白話，其�
 })
 
 test('對話窗：只拆對方私信的記號、按鈕一直看得到、按一次就反灰、按了寄出關閉指令', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /const d = m\?\.k === 'them' && !isRoom\.value \? splitDupMark\(b\.text\)/, '群組不拆')
   assert.match(pane, /text: shownMine\(m\?\.text\)/, '自己寄出的指令顯示白話')
   assert.match(pane, /<div class="dup-act" v-if="shownBody\(m\)\.dup\.length"/)

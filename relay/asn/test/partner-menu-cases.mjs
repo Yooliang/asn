@@ -1,9 +1,9 @@
 // 夥伴選單對照表的情境（#1559）：夥伴種類 × 狀態 × 所在電腦 × 登入／電腦設定。
 // 對照表（fixtures/partner-menu-matrix.json）是用合併前（main 8a5d8034）的實際輸出產生的；重構後各入口的輸出要跟它逐格相同。
-import { barSlots, managePanelItems, moreMenuItems, opsMenuItems, partnerMenuItems, chatGroupItems } from '../ui/lib/actionbar.mjs'
-import { manageItems } from '../ui/lib/archive.mjs'
-import { phoneOpsRows } from '../ui/lib/mobile-ops.mjs'
-import { CLOSED_REASONS } from '../ui/lib/partner-ops.mjs'
+import { barSlots, managePanelItems, moreMenuItems, opsMenuItems, partnerMenuItems, chatGroupItems } from '../ui/lib/chat/actionbar.mjs'
+import { manageItems } from '../ui/lib/partner/archive.mjs'
+import { phoneOpsRows } from '../ui/lib/mobile/mobile-ops.mjs'
+import { CLOSED_REASONS } from '../ui/lib/partner/partner-ops.mjs'
 
 export const SELF = 'P'
 

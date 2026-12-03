@@ -7,9 +7,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnCloudPanel } from '../ui/parts/cloud-panel.mjs'
-import { CloudInvitePanel, COPY_NOTE, INVITE_NOTE, rowsFromList } from '../ui/lib/cloud-invite.mjs'
-import { CLOUD_TEXT, createMobileCloud } from '../ui/lib/mobile-cloud.mjs'
-import { makeHost, setHost, host as originalHost } from '../ui/lib/host.mjs'
+import { CloudInvitePanel, COPY_NOTE, INVITE_NOTE, rowsFromList } from '../ui/lib/account/cloud-invite.mjs'
+import { CLOUD_TEXT, createMobileCloud } from '../ui/lib/mobile/mobile-cloud.mjs'
+import { makeHost, setHost, host as originalHost } from '../ui/lib/core/host.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../ui/shells/platform-attrs.mjs'
 import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -48,11 +48,11 @@ async function desktopShell(opts) {
   await settle()
   return { m, be, written, root: '.cloud-set', layoutClass: 'is-split', other: '.is-stack', done: () => { m.unmount(); setHost(originalHost) } }
 }
-const TAG = read('../ui/m.html').match(/<asn-cloud-panel\s[^>]*>/)?.[0]
+const TAG = read('../ui/pages/m/m.html').match(/<asn-cloud-panel\s[^>]*>/)?.[0]
 async function phoneShell(opts) {
   const be = fakeBackend(opts)
   const written = []
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.equal(/\bcloudLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 cloudLayout 要取自 ATTRS_ANDROID')
   let held = () => 'unset'   // 殼的狀態裡還留著的金鑰物件（手機：createMobileCloud 的 state.created）
   const Host = {
@@ -95,9 +95,9 @@ for (const [name, mk] of SHELLS) {
 }
 test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；m.html 傳 :layout，且手機不再有自己的 m-cloud-* 樣板', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
-  assert.match(read('../ui/lib/cloud-invite.mjs'), /layout: ATTRS_DESKTOP\.layout/)
+  assert.match(read('../ui/lib/account/cloud-invite.mjs'), /layout: ATTRS_DESKTOP\.layout/)
   assert.match(TAG, /\s:layout="cloudLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
-  const html = read('../ui/m.html')
+  const html = read('../ui/pages/m/m.html')
   assert.equal((html.match(/m-cloud/g) || []).length, 0, 'm.html 不再有自己刻的雲端代理樣板（約 68 行）')
   assert.ok(!/cloudSt\./.test(html.slice(html.indexOf("settingCat === 'cloud'"), html.indexOf("settingCat === 'look'"))), '手機只把 cloudSt 整個傳給元件，不在 m.html 裡拆欄位')
   assert.equal((html.match(/<asn-cloud-panel[\s>]/g) || []).length, 1)

@@ -256,7 +256,7 @@ async fn run(app: &AppHandle, st: &ShotState) -> Result<Option<Vec<u8>>, String>
         if mon_in_frame(&frame, i).is_none() {
             continue;
         }
-        let win = WebviewWindowBuilder::new(app, overlay_label(i), WebviewUrl::App(format!("shot.html?m={i}").into()))
+        let win = WebviewWindowBuilder::new(app, overlay_label(i), WebviewUrl::App(format!("pages/shot/shot.html?m={i}").into()))
             .title("ASN 截圖")
             .decorations(false)
             .resizable(false)

@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { createAccountsUi } from '../ui/lib/claude-accounts.mjs'
+import { createAccountsUi } from '../ui/lib/account/claude-accounts.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -81,9 +81,9 @@ test('設定頁：外掛狀態由 claude_mod_report 帶進來、事件會更新�
   const old = createAccountsUi({ invoke: async cmd => { if (cmd === 'claude_mod_report') throw new Error('x'); return null }, reactive: o => o })
   await old.refresh()
   assert.equal(old.state.mod, null, '舊版 Rust 沒這個指令就不顯示')
-  assert.match(read('ui/lib/settings-panel.mjs'), /aria-label="Claude 外掛" v-if="modLine\(st\.accounts && st\.accounts\.mod\)"/)
-  assert.match(read('ui/lib/account-events.mjs'), /subscribe\('claude-mod-status'/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /aria-label="Claude 外掛" v-if="modLine\(st\.accounts && st\.accounts\.mod\)"/)
+  assert.match(read('ui/lib/account/account-events.mjs'), /subscribe\('claude-mod-status'/)
   const lib = srcModule('lib.rs')
   assert.ok(lib.includes('claude_mod::claude_mod_report') && lib.includes('claude_mod::claude_mod_check'))
-  assert.ok(!/claude_mod_auto_(get|set)|claude_mod::claude_mod_status/.test(lib + read('ui/list.js') + read('ui/onboard.js')), '打勾框用的指令已拿掉')
+  assert.ok(!/claude_mod_auto_(get|set)|claude_mod::claude_mod_status/.test(lib + read('ui/pages/list/list.js') + read('ui/pages/onboard/onboard.js')), '打勾框用的指令已拿掉')
 })

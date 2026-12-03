@@ -2,10 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ARCHIVE_GROUP_KEY, activeFriends, archiveHeading, archiveMenuItem, archivedFriends, archivedGroup, buildArchiveRequest, isGroupCollapsed, manageItems, runArchive, withArchivedGroup } from '../ui/lib/archive.mjs'
-import { buildFriends } from '../ui/lib/roster.mjs'
-import { groupHeading } from '../ui/lib/tabs.mjs'
-import { rosterGroups } from '../ui/lib/mobile.mjs'
+import { ARCHIVE_GROUP_KEY, activeFriends, archiveHeading, archiveMenuItem, archivedFriends, archivedGroup, buildArchiveRequest, isGroupCollapsed, manageItems, runArchive, withArchivedGroup } from '../ui/lib/partner/archive.mjs'
+import { buildFriends } from '../ui/lib/roster/roster.mjs'
+import { groupHeading } from '../ui/lib/roster/tabs.mjs'
+import { rosterGroups } from '../ui/lib/mobile/mobile.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -90,20 +90,20 @@ test('送出：內容只含節點、名字、旗標與（有的話）夥伴 ID�
 })
 
 test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存另成群組；取消封存有入口；介面名單與 Rust 指令', () => {
-  const list = jsSource('ui/list.js'), lhtml = read('ui/list.html'), m = jsSource('ui/m.js'), mhtml = read('ui/m.html')
+  const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html'), m = jsSource('ui/pages/m/m.js'), mhtml = read('ui/pages/m/m.html')
   assert.match(list, /rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)/, '電腦版名單只放沒封存的')
   assert.match(list, /withArchivedGroup\(injectPendingGroups\(/)
   assert.match(list, /collapsed = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/, '已封存預設收合')
   assert.match(list, /it\.key === 'archive' \|\| it\.key === 'unarchive'\) \{ void setArchived\(f, it\.key === 'archive'\)/)
-  assert.match(read('ui/lib/partner-menu.mjs'), /const NO_DOTS = \['close', 'archive', 'unarchive', 'resume'\]/, '封存與取消封存不加刪節號（直接執行；右鍵與「管理」共用 buildPartnerMenu，#1559）')
+  assert.match(read('ui/lib/partner/partner-menu.mjs'), /const NO_DOTS = \['close', 'archive', 'unarchive', 'resume'\]/, '封存與取消封存不加刪節號（直接執行；右鍵與「管理」共用 buildPartnerMenu，#1559）')
   assert.match(list, /partnerMenuItems\(buddyMenuFriend\.value/)
   assert.match(m, /rosterGroups\(activeFriends\(friends\.value\), o\)/, '手機名單只放沒封存的')
   assert.match(m, /collapsed = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/)
   assert.match(m, /op === 'archive' \|\| op === 'unarchive'\) \{ history\.back\(\); void setArchived\(opsFriend\.value, op === 'archive'\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /partnerArchive: body => invoke\('relay_partner_archive', \{ body \}\)/)
-  assert.match(read('ui/lib/tauri.mjs'), /partnerArchive: body => call\('android_partner_archive', \{ body \}\)/)   // 指令名在出口（#2106 ⑩）
+  assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => invoke\('relay_partner_archive', \{ body \}\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => call\('android_partner_archive', \{ body \}\)/)   // 指令名在出口（#2106 ⑩）
   assert.match(m, /const opsTransport = mobileOpsApi/)
-  for (const f of [lhtml, mhtml, read('ui/lib/archive.mjs')]) assert.doesNotMatch(f, /archive[^>]*\{\{\s*c\.(node|partnerId)/, '不顯示節點與夥伴 ID')
+  for (const f of [lhtml, mhtml, read('ui/lib/partner/archive.mjs')]) assert.doesNotMatch(f, /archive[^>]*\{\{\s*c\.(node|partnerId)/, '不顯示節點與夥伴 ID')
 })
 
 test('守門：Rust 指令——電腦版只在電腦清單、手機只在手機清單；都走本人簽章，沒憑證在打後台之前就回錯；後台只對簽章動作讀簽章', () => {
@@ -120,7 +120,7 @@ test('守門：Rust 指令——電腦版只在電腦清單、手機只在手機
 })
 
 test('守門：m.js 裡 watch 的來源只能取用「已經定義」的變數（來源函式會立刻執行；放在 const 之前會踩到初始化前取用，整個監看失效）', () => {
-  const lines = jsSource('ui/m.js').split('\n')
+  const lines = jsSource('ui/pages/m/m.js').split('\n')
   const declAt = name => lines.findIndex(l => new RegExp(`^\\s*const ${name}\\b`).test(l))
   let checked = 0
   lines.forEach((l, i) => {

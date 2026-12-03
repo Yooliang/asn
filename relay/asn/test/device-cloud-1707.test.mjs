@@ -4,9 +4,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { acctDeviceTree, acctHeadView } from '../ui/lib/mobile-acct.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { acctDeviceTree, acctHeadView } from '../ui/lib/mobile/mobile-acct.mjs'
 
 const CLOUD = 'cloud-node-aegis-7Q2M'
 const friends = [{ id: `${CLOUD}/麗麗`, node: CLOUD, agent: '麗麗', nick: '麗麗', status: 'idle', engine: 'aegis', kind: 'claude' }]   // 存檔還原的夥伴列：沒有 device

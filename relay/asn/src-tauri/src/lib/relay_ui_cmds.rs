@@ -158,7 +158,7 @@ pub(super) async fn relay_send_attachment(app: State<'_, App>, auth: State<'_, a
     attach::send_attachment_signed(&r, &reqwest::Client::new(), &payload, token.as_deref()).await
 }
 
-/// 附件快取清空了：通知所有視窗把記在記憶體裡的圖丟掉（ui/lib/photo.mjs 的 shownPhotos）
+/// 附件快取清空了：通知所有視窗把記在記憶體裡的圖丟掉（ui/lib/photo/photo.mjs 的 shownPhotos）
 #[cfg(feature = "gui")]
 pub(crate) const ATTACH_CACHE_CLEARED: &str = "attach-cache-cleared";
 

@@ -3,9 +3,9 @@ import { srcModule } from './helpers/rs-module.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { toolStatusView, TOOL_STATUS_TEXT } from '../ui/lib/tool-status.mjs'
-import { STATE, STATE_TEXT, SHORT_TEXT } from '../ui/lib/device-state.mjs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { toolStatusView, TOOL_STATUS_TEXT } from '../ui/lib/launch/tool-status.mjs'
+import { STATE, STATE_TEXT, SHORT_TEXT } from '../ui/lib/device/device-state.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -50,7 +50,7 @@ test('#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打�
   assert.ok(SETTING_OPS.includes('launch-recheck'))
   assert.match(styleCss(), /\.launch-set \.sec-head>\.asn-btn\{margin-left:auto\}/, '窄版按鈕靠右')
   assert.match(styleCss(), /\.launch-tools \.launch-login\{flex:none;margin-left:auto/, '登入狀態靠右、窄版換行後也靠右')
-  assert.match(rd('ui/lib/tauri.mjs'), /cliStatus: force => invoke\('ai_cli_status', \{ force: force === true \}\)/)
+  assert.match(rd('ui/lib/core/tauri.mjs'), /cliStatus: force => invoke\('ai_cli_status', \{ force: force === true \}\)/)
 })
 
 test('#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', () => {

@@ -1,7 +1,7 @@
 // 設定項目基本件 U1（#1763 F2）：卡片、一列、開關、下拉、輸入框、按鈕、說明。樣式在 ui/parts/parts.css（只用 --asn-* 變數）。
-// 寫法同 lib/ui-kit.mjs：物件式元件、template 是字串、Vue 只在 setup 裡取用（node 也能載入）；按鈕直接用 #2105 的 AsnButton，不另做一套。
+// 寫法同 lib/core/ui-kit.mjs：物件式元件、template 是字串、Vue 只在 setup 裡取用（node 也能載入）；按鈕直接用 #2105 的 AsnButton，不另做一套。
 // 目前沒有任何頁面使用，只有測試在用；之後搬頁面時，確認才送出（change 事件），畫面暫存留在元件內。
-import { AsnButton, AsnNote } from '../lib/ui-kit.mjs'
+import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
 
 // ---------- 卡片 ----------
 export const AsnSettingCard = {

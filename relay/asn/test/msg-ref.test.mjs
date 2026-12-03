@@ -3,11 +3,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { renderMarkdown } from '../ui/lib/markdown.mjs'
-import { markMentions } from '../ui/lib/mention.mjs'
-import { githubUrl, groupCue, linkRefs, parseRepo, refKind, refOf, refRange, refTip, validOwner, validRepo } from '../ui/lib/msg-ref.mjs'
-import { DEFAULT_PREFS, normalizePrefs } from '../ui/lib/mobile.mjs'
-import { SETTING_KEYS, lookOptions } from '../ui/lib/settings-cats.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { renderMarkdown } from '../ui/lib/chat/markdown.mjs'
+import { markMentions } from '../ui/lib/chat/mention.mjs'
+import { githubUrl, groupCue, linkRefs, parseRepo, refKind, refOf, refRange, refTip, validOwner, validRepo } from '../ui/lib/chat/msg-ref.mjs'
+import { DEFAULT_PREFS, normalizePrefs } from '../ui/lib/mobile/mobile.mjs'
+import { SETTING_KEYS, lookOptions } from '../ui/lib/settings/settings-cats.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const refs = html => [...String(html).matchAll(/<span class="msg-ref" role="link" tabindex="0" data-ref="(group|github)" data-n="(\d+)"(?: data-repo="([^"]*)")? title="([^"]*)">([^<]*)<\/span>/g)].map(m => ({ kind: m[1], n: Number(m[2]), repo: m[3] ?? '', title: m[4], text: m[5] }))
 const room = { room: true, lo: 3880, hi: 3931 }
@@ -149,26 +149,26 @@ test('設定勾選已拿掉（#1776）：沒有 ghRefs／gh-refs／GH_REFS 的�
   assert.doesNotThrow(() => normalizePrefs({ ghRefs: 'x', vibrateMsg: true }))
   assert.equal(normalizePrefs({ ghRefs: true, vibrateMsg: true }).vibrateMsg, true, '其他欄位照讀')
   assert.ok(!lookOptions('aero').includes('ghRefs')); assert.ok(!SETTING_KEYS.includes('gh-refs'))
-  for (const f of ['list.js', 'list.html', 'chat.js', 'chat.html', 'm.js', 'm.html', 'lib/settings-panel.mjs', 'lib/settings-cats.mjs', 'lib/chatpane.mjs', 'lib/mobile.mjs', 'lib/msg-ref.mjs']) {
+  for (const f of ['pages/list/list.js', 'pages/list/list.html', 'pages/chat/chat.js', 'pages/chat/chat.html', 'pages/m/m.js', 'pages/m/m.html', 'lib/settings/settings-panel.mjs', 'lib/settings/settings-cats.mjs', 'lib/chat/chatpane.mjs', 'lib/mobile/mobile.mjs', 'lib/chat/msg-ref.mjs']) {
     assert.doesNotMatch(rd(f).replace(/舊存檔裡的 ghRefs[^\n]*/, ''), /ghRefs|gh-refs|GH_REFS/, f)
   }
-  assert.doesNotMatch(jsSource('ui/lib/chatpane.mjs'), /ghRefs/)
+  assert.doesNotMatch(jsSource('ui/lib/chat/chatpane.mjs'), /ghRefs/)
 })
 
 test('夥伴的 repo：只有電腦版的一對一、本機視窗才去查；查到的要驗過才用；手機不查', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /typeof props\.agentApi\?\.partnerRepo !== 'function'/, '手機沒有這個指令＝不查')
   assert.match(pane, /f\.node !== props\.selfNode/, '只查這台電腦上的視窗')
   assert.match(pane, /f\.room === true/, '群組不查')
   assert.match(pane, /partnerRepo\.value = parseRepo\(r\) \? r : ''/, '查到的要驗過')
   assert.match(pane, /const refCtx = computed\(\(\) => \(isRoom\.value \? \{ room: true, \.\.\.refRange\(props\.log, props\.friend\?\.lastSeq\) \} : \{ room: false, repo: partnerRepo\.value \}\)\)/)
   assert.match(pane, /const url = githubUrl\(ref\.repo, ref\.n\)/, '點的時候再驗一次才開')
-  assert.match(rd('lib/tauri.mjs'), /partnerRepo: name => invoke\('partner_repo', \{ name \}\)/)
-  assert.doesNotMatch(rd('m.js'), /partner_repo|partnerRepo/)
+  assert.match(rd('lib/core/tauri.mjs'), /partnerRepo: name => invoke\('partner_repo', \{ name \}\)/)
+  assert.doesNotMatch(rd('pages/m/m.js'), /partner_repo|partnerRepo/)
 })
 
 test('長按只算手指；空白鍵跟 Enter 一樣能開', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /if \(!r \|\| ev\.pointerType !== 'touch'\) return/)
   assert.equal((pane.match(/@keydown\.enter="onRefKey" @keydown\.space="onRefKey"/g) || []).length, 2)
 })

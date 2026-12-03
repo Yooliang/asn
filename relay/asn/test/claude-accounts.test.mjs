@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { OTHER_VENDORS, SWITCH_NOTICE, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../ui/lib/claude-accounts.mjs'
+import { OTHER_VENDORS, SWITCH_NOTICE, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../ui/lib/account/claude-accounts.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
@@ -160,7 +160,7 @@ test('免確認切好之後：留一筆讓使用者看一眼，可按還原（�
 })
 
 test('接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js'), lib = read('ui/lib/claude-accounts.mjs'), ex = read('ui/lib/tauri.mjs'), rs = srcModule('lib.rs')   // 指令名在出口 tauri.mjs（#2106 ⑫），claude-accounts 走 makeAccountsApi
+  const panel = read('ui/lib/settings/settings-panel.mjs'), js = jsSource('ui/pages/list/list.js'), lib = read('ui/lib/account/claude-accounts.mjs'), ex = read('ui/lib/core/tauri.mjs'), rs = srcModule('lib.rs')   // 指令名在出口 tauri.mjs（#2106 ⑫），claude-accounts 走 makeAccountsApi
   assert.match(js, /createAccountsUi/)
   for (const c of ['claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete']) {
     assert.ok(rs.includes(`claude_accounts::${c}`), c)
@@ -194,12 +194,12 @@ test('登入檔被其他程式換過：顯示實際帳號一行小字並回報',
 })
 
 test('自動加入接線守門：開關預設開、存進 asn-me.json、設定頁有開關、Rust 背景工作已啟動', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js'), rs = srcModule('lib.rs')
+  const panel = read('ui/lib/settings/settings-panel.mjs'), js = jsSource('ui/pages/list/list.js'), rs = srcModule('lib.rs')
   assert.match(js, /autoAddClaude = ref\(true\)/, '固定開啟，不看舊存檔')
   assert.match(js, /const f = \{[^]*?autoAddClaude: autoAddClaude\.value[^]*?patchWithFallback\(meStore, f, /, '開關要寫進 asn-me.json（走 patch，只送自己的欄位）')
   assert.ok(!js.includes("case 'acct-auto'"), '設定頁沒有開關了')
   assert.match(js, /watchAccountEvents\(core\.hub, accounts\)/)
-  assert.match(read('ui/lib/account-events.mjs'), /subscribe\('claude-account-auto'/)
+  assert.match(read('ui/lib/account/account-events.mjs'), /subscribe\('claude-account-auto'/)
   assert.ok(!panel.includes("act('acct-auto'") && !panel.includes('<span>自動加入</span>'), '設定頁沒有自動加入勾選')
   assert.ok(rs.includes('claude_accounts::auto_loop') && rs.includes('"claude-account-auto"'))
 })
@@ -225,7 +225,7 @@ test('Grok：帳號庫清單進狀態；切換呼叫本機指令並重抓；遠�
 
 test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉的舊選項，指到現在的「允許切換帳號」（Grok 照舊要重開）', async () => {
   const fs = await import('node:fs')
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
+  const html = fs.readFileSync(new URL('../ui/pages/list/list.html', import.meta.url), 'utf8')
   const block = html.slice(html.indexOf('accounts.state.incoming.length'), html.indexOf('av-menu launch-picker'))
   assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許切換帳號」')
   assert.ok(block.includes('「允許切換帳號」'))
@@ -254,7 +254,7 @@ test('#1883 只重讀額度查詢狀態：不重抓帳號清單；讀不到（�
 })
 
 test('重讀額度接線：每 5 分鐘重讀、打開設定頁時重讀；帳號回報不靠畫面定時', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /setInterval\(\(\) => \{ void accounts\.refreshQuota\(\);[^\n]*\}, 5 \* 60_000\)/)
   assert.doesNotMatch(js, /accounts\.report\(\)/)   // #374 起同一支也順便讀帳號列表
   assert.match(js, /watch\(\(\) => ui\.panel\.setting, k => \{[^]*?if \(k\) void accounts\.refreshQuota\(\)[^]*?\}, \{ immediate: true \}\)/)
@@ -291,24 +291,24 @@ test('設備分類讀帳號回報：失敗後過了一分鐘會再讀；成功�
 })
 
 test('守門：電腦版每分鐘檢查、只在設備分類開著時重讀；登入事件接上', () => {
-  const src = jsSource('ui/list.js')
+  const src = jsSource('ui/pages/list/list.js')
   // #2158 改：排程換成共用的 createReportScheduler（每分鐘檢查、頁面關掉就停、讀成功的每 5 分鐘也重讀）
   // #1860：離線的設備不排重讀（isOnline），背景不排程（排程預設看 document.visibilityState，見 report-reload.mjs）；仍只在設備分類開著時重讀（isOpen: devicesOpen）
   assert.match(src, /createReportScheduler\(\{ run: \(\) => accounts\.retryReports\(otherDeviceNodes\(\), \{ isOnline: deviceOnline \}\), isOpen: devicesOpen \}\)/)
   assert.match(src, /const deviceOnline = n => isDeviceOnline\(n, friends\.value, \{ selfNode: info\.node, asn: asnMap\.value \}\)/)
-  assert.match(read('ui/lib/report-reload.mjs'), /isVisible = docVisible/, '背景不排程')
+  assert.match(read('ui/lib/core/report-reload.mjs'), /isVisible = docVisible/, '背景不排程')
   assert.match(src, /watch\(devicesOpen, open => \{ if \(open\) reportScheduler\.start\(\); else reportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
   assert.match(src, /setOnSignedIn\(\(\) => void accounts\.retryReports\(otherDeviceNodes\(\), \{ force: true \}\)\)/)
 })
 
 test('上次確認可用（#1512 C）：只顯示 Rust 給的毫秒數，沒有或不合理就不顯示', async () => {
-  const { usableAtText, USABLE_AT_LABEL } = await import('../ui/lib/claude-accounts.mjs')
+  const { usableAtText, USABLE_AT_LABEL } = await import('../ui/lib/account/claude-accounts.mjs')
   assert.equal(usableAtText({ usable_at_ms: Date.UTC(2026, 10, 15, 8, 5) }, 'Asia/Taipei'), `${USABLE_AT_LABEL}：2026/11/15 16:05`)
   for (const a of [{}, null, { usable_at_ms: 0 }, { usable_at_ms: -1 }, { usable_at_ms: 'x' }, { usable_at_ms: 1e20 }]) assert.equal(usableAtText(a, 'Asia/Taipei'), '', JSON.stringify(a))
 })
 
 test('上次確認可用（#1512 C2）：別台經後台回報的是 UTC 字串，一樣顯示成當地時間；設備頁的列帶出這行', async () => {
-  const { usableAtText, USABLE_AT_LABEL } = await import('../ui/lib/claude-accounts.mjs')
+  const { usableAtText, USABLE_AT_LABEL } = await import('../ui/lib/account/claude-accounts.mjs')
   assert.equal(usableAtText({ usable_at: '2026-11-15T08:05:00Z' }, 'Asia/Taipei'), `${USABLE_AT_LABEL}：2026/11/15 16:05`)
   assert.equal(usableAtText({ usable_at: '不是時間' }, 'Asia/Taipei'), '')
   assert.equal(usableAtText({ usable_at: 12345 }, 'Asia/Taipei'), '', '型別不對不顯示')
@@ -325,7 +325,7 @@ test('#1880 讀不到目前登入的帳號：畫面寫讀不到，不當成沒�
   await ui.refresh()
   assert.equal(ui.state.current, null, '不沿用舊值')
   assert.equal(ui.state.currentErr, '讀不到目前登入的帳號')
-  assert.match(read('ui/lib/settings-panel.mjs'), /st\.accounts\.currentErr/, '設定的帳號頁有顯示這句（#1860：從設備詳情搬來）')
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /st\.accounts\.currentErr/, '設定的帳號頁有顯示這句（#1860：從設備詳情搬來）')
   cur = { email: 'b@x.test', saved: true }
   await ui.refresh()
   assert.equal(ui.state.currentErr, '', '恢復後清掉')
@@ -346,5 +346,5 @@ test('帳號卡「這台」那一列的切換走 tauri.mjs 的 transport 出口�
   await ui.switchRow({ vendor: 'grok', email: 'g@x.test', node: 'H', label: '家用機', self: true })
   assert.deepEqual(sw, [['claude', 'b@x.test'], ['grok', 'g@x.test']])
   assert.equal(f.calls.some(c => /_account_switch$/.test(c[0])), false, '切換指令不經注入的 invoke')
-  assert.match(jsSource('ui/list.js'), /createAccountsUi\(\{\s*invoke, transport,/)
+  assert.match(jsSource('ui/pages/list/list.js'), /createAccountsUi\(\{\s*invoke, transport,/)
 })

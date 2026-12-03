@@ -17,7 +17,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 // 偽通話（#99）的語音：聽用安卓內建的 SpeechRecognizer（zh-TW，一次聽一句），念用安卓內建的 TextToSpeech（zh-TW）。
-// 網頁（ui/lib/mobile-call.mjs）決定什麼時候聽、什麼時候念；這裡只負責把系統的結果變成事件推回網頁：
+// 網頁（ui/lib/mobile/mobile-call.mjs）決定什麼時候聽、什麼時候念；這裡只負責把系統的結果變成事件推回網頁：
 //   window.__asnCallEvent(json 字串)，事件有 perm／level／partial／result／error／tts-done／tts-error／background。
 // 麥克風權限（RECORD_AUDIO）第一次按「通話」才詢問，不是安裝時；拒絕了網頁會顯示怎麼到系統設定開。
 // 聲音不經過本 App 的伺服器：辨識是系統的語音服務做的（可能連到它自己的雲端，這是系統行為）。

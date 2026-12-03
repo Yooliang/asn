@@ -1,6 +1,6 @@
 // 文字規則表（ui-lib）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
-  'relay/asn/ui/lib/term-view.mjs': [
+  'relay/asn/ui/lib/term/term-view.mjs': [
     { op: 'match', pat: /import \{ createLineSender \} from '\.\/term-line\.mjs'/, why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:125', lf: true },
     { op: 'match', pat: /send: \(data, paste\) => \{[^}]*session\.sendText\(data, paste\)/, why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:126', lf: true },
     { op: 'has', pat: 't.onData(d => typed(d, false, ime.recent()))', why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:127', msg: '原本點進終端直接打字不動', lf: true },
@@ -39,22 +39,22 @@ export default {
     { op: 'has', pat: 'attachCustomKeyEventHandler(termKeyHandler)', why: '守門：貼上鍵不被 xterm 吃掉（Ctrl+V、Ctrl+Shift+V、Shift+Insert 回 false）；其他鍵照舊', from: 'term-view.test.mjs:367', msg: '要接上 xterm' },
     { op: 'notMatch', pat: /<button[^>]*>\s*回到訊息\s*<\/button>/, why: '守門 901b-noscroll：終端畫面直捲軸隱藏、回到訊息按鈕已不存在', from: 'term-view.test.mjs:378', msg: '沒有「回到訊息」按鈕' },
   ],
-  'relay/asn/ui/lib/ui-kit.mjs': [
+  'relay/asn/ui/lib/core/ui-kit.mjs': [
     { op: 'match', pat: /@pointerenter="hoverIn" @pointerleave="hoverOut"/, why: '#2425 元件接線：pointerenter／pointerleave 只認滑鼠（觸控點一下也會送 pointerenter，不能因此停住倒數）', from: 'result-toast.test.mjs:124', lf: true },
     { op: 'match', pat: /const hoverIn = e => \{ if \(e\?\.pointerType === 'mouse'\) pauseResult\(\) \}/, why: '#2425 元件接線：pointerenter／pointerleave 只認滑鼠（觸控點一下也會送 pointerenter，不能因此停住倒數）', from: 'result-toast.test.mjs:125', lf: true },
     { op: 'match', pat: /const hoverOut = e => \{ if \(e\?\.pointerType === 'mouse'\) resumeResult\(\) \}/, why: '#2425 元件接線：pointerenter／pointerleave 只認滑鼠（觸控點一下也會送 pointerenter，不能因此停住倒數）', from: 'result-toast.test.mjs:126', lf: true },
   ],
-  'relay/asn/ui/lib/view-log.mjs': [
+  'relay/asn/ui/lib/settings/view-log.mjs': [
     { op: 'match', pat: /api\.openUiLog\(\)/, why: '路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數、只開機器資料夾的 ui.log', from: 'view-log.test.mjs:81', lf: true },
   ],
-  'relay/asn/ui/lib/voice-input.mjs': [
+  'relay/asn/ui/lib/voice/voice-input.mjs': [
     { op: 'match', pat: /聆聽中/, why: '介面：麥克風按鈕任何時候都不 disabled、Esc 可取消、有狀態文字', from: 'voice-stop.test.mjs:223' },
     { op: 'match', pat: /辨識中…按一下取消/, why: '介面：麥克風按鈕任何時候都不 disabled、Esc 可取消、有狀態文字', from: 'voice-stop.test.mjs:224' },
     { op: 'notMatch', pat: /setTimer\s*=\s*setTimeout\b/, why: '計時器預設值不能直接放 setTimeout／clearTimeout（WebView2 當成 this.setTimer() 呼叫會丟 Illegal invocation）', from: 'voice-stop.test.mjs:229' },
     { op: 'notMatch', pat: /clearTimer\s*=\s*clearTimeout\b/, why: '計時器預設值不能直接放 setTimeout／clearTimeout（WebView2 當成 this.setTimer() 呼叫會丟 Illegal invocation）', from: 'voice-stop.test.mjs:230' },
   ],
-  'relay/asn/ui/lib/voice-ui.mjs': [
-    { op: 'match', pat: /import \{ plainMessage \} from '\.\/plain-errors\.mjs'/, why: 'voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', from: 'plain-errors.test.mjs:93', lf: true },
+  'relay/asn/ui/lib/voice/voice-ui.mjs': [
+    { op: 'match', pat: /import \{ plainMessage \} from '\.\.\/notice\/plain-errors\.mjs'/, why: 'voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', from: 'plain-errors.test.mjs:93', lf: true },
     { op: 'notMatch', pat: /state\.note = e\.message/, why: 'voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', from: 'plain-errors.test.mjs:94', lf: true },
     { op: 'notMatch', pat: /listen\('asn:stt-progress'/, why: '畫面接線：三種進度都走事件中心，不再直接 listen', from: 'progress-events.test.mjs:114', lf: true },
   ],

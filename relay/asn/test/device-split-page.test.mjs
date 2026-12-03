@@ -7,10 +7,10 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記（<!--[-->、<!--]-->），比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, rosterView, usedOnText } from '../ui/lib/account-roster.mjs'
-import { deviceStateLine, STATE } from '../ui/lib/device-state.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, rosterView, usedOnText } from '../ui/lib/account/account-roster.mjs'
+import { deviceStateLine, STATE } from '../ui/lib/device/device-state.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-02T12:00:00Z')
@@ -145,9 +145,9 @@ test('設備摘要一行：手機沒有、離線看不到、沒收到回報只�
 })
 
 test('守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與帳號」；雲端代理自己一類、不在設備或帳號頁', () => {
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(ui\.panel\.setting\)\)/)
-  const panel = read('ui/lib/settings-panel.mjs')
+  const panel = read('ui/lib/settings/settings-panel.mjs')
   const dev = panel.slice(panel.indexOf("<template v-if=\"cat === 'devices'\">"), panel.indexOf("<template v-if=\"catKey === 'look'\">"))
   const acc = panel.slice(panel.indexOf("<template v-if=\"cat === 'accounts'\">"), panel.indexOf("<template v-if=\"cat === 'devices'\">"))
   assert.ok(!dev.includes('<cloud-invite-panel>') && !acc.includes('<cloud-invite-panel>'), '設備頁、帳號頁都不放雲端代理（搬到自己一類，跟手機一樣）')
@@ -155,7 +155,7 @@ test('守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與�
   assert.ok(!read('ui/parts/cloud-panel.mjs').includes('上面的「登入狀態」'), '拆頁後上面沒有登入狀態，改請先在「個人」登入（畫面搬進共用元件，#1763 C6）')
   assert.ok(read('ui/parts/cloud-panel.mjs').includes('請先在「個人」登入'))
   assert.ok(acc.includes('dv-my') && !dev.includes('dv-my'))
-  assert.ok(!/設備與帳號/.test(read('ui/lib/settings-cats.mjs').replace(/\/\/.*$/gm, '')))
+  assert.ok(!/設備與帳號/.test(read('ui/lib/settings/settings-cats.mjs').replace(/\/\/.*$/gm, '')))
 })
 
 test('帳號卡片：「開放查詢」是右上 tag 列（和方案、使用中同一排）的標示，不在下方按鈕列；沒開放就不出現', async () => {

@@ -6,11 +6,11 @@ import fs from 'node:fs'
 import { skinCss } from './skin-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const pane = jsSource('ui/lib/chatpane.mjs'), style = read('ui/style.css'), modern = skinCss('modern')
+const pane = jsSource('ui/lib/chat/chatpane.mjs'), style = read('ui/themes/base/style.css'), modern = skinCss('modern')
 const form = pane.slice(pane.indexOf('<form class="composer"'), pane.indexOf('</form>', pane.indexOf('<form class="composer"')))
 
 test('復古 Aero：新的「＋」與語音輸入鈕在 style.css 預設就是 display:none（modern.css 才讓它們出現）', () => {
-  assert.ok(!/\.mc-/.test(read('ui/mobile.css')), 'mobile.css 不碰新節點')
+  assert.ok(!/\.mc-/.test(read('ui/themes/base/mobile.css')), 'mobile.css 不碰新節點')
   assert.match(modern, /:root\[data-skin="modern"\] \.compose-main \.mc-plus,:root\[data-skin="modern"\] \.compose-main \.mc-dict\{display:grid;/)
 })
 
@@ -18,7 +18,7 @@ test('modern.css：膠囊（單列 52／手機 50、26／25px 圓角、#e6e4df �
   const at = '/* ---------- #1421 B2：輸入框膠囊'
   assert.ok(modern.includes(at), '檔尾要有 B2 區塊')
   // B2 區塊的規則一部分已抽到 skin-common.css（與 LINE 逐字相同）：整份「現代實際生效的規則」都當作這一區塊來比對
-  const own = read('ui/modern.css')
+  const own = read('ui/themes/modern/modern.css')
   const blk = own.slice(own.indexOf(at)) + String.fromCharCode(10) + modern
   const main = blk.match(/\.compose-main\{[^}]*\}/)[0]
   for (const part of ['min-height:52px', 'max-width:760px', 'border:1px solid #e6e4df', 'border-radius:26px', 'box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06)']) assert.ok(main.includes(part), '膠囊要有 ' + part)

@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { noticeText, viewHint } from '../ui/lib/partner-notice.mjs'
+import { noticeText, viewHint } from '../ui/lib/partner/partner-notice.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -36,7 +36,7 @@ test('#1813 #1254 #1512 #1632 #1792 每一種畫面種類在唯一的清單（sc
   assert.deepEqual(noCode, [], 'SCREEN_CATALOG 沒有這一列的種類（代號、名單說明、提醒都從這一列來）')
   assert.deepEqual(Object.keys(codeOf).filter(k => !kinds.includes(k)).sort(), [], '清單有已經不存在的種類')
   // 前端檔案（由 Rust 清單產出）的代號要和清單完全一致；內容一致由 Rust 測試「前端清單檔和_rust_清單一致」守
-  const gen = read('ui/lib/stuck-screens.mjs')
+  const gen = read('ui/lib/launch/stuck-screens.mjs')
   assert.deepEqual([...gen.matchAll(/\{ code: "([a-z_]+)", label:/g)].map(m => m[1]), Object.values(codeOf), 'stuck-screens.mjs 和 Rust 清單的代號不一致')
   // #1799：認不得種類的選單（attention）不跳提醒，只寫 ui.log；其餘種類都要有提醒文字（本人不在電腦前也能知道）
   const noNotice = kinds.filter(k => codeOf[k] !== 'attention' && !noticeText({ code: codeOf[k], name: '甲' }))

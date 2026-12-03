@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { GUIDES, GUIDE_KEYS, guideByKey, numbered } from '../ui/lib/guides.mjs'
+import { GUIDES, GUIDE_KEYS, guideByKey, numbered } from '../ui/lib/settings/guides.mjs'
 
 test('指引清單：五篇、順序與鍵固定、每篇有標題與副標、內容有步驟', () => {
   assert.deepEqual(GUIDE_KEYS, ['start', 'bridge', 'cloud', 'groups', 'faq'])
@@ -59,7 +59,7 @@ test('步驟編號：連續的步驟從 1 數，遇到小標、指令或注意�
 test('守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', () => {
   const dir = new URL('../ui/', import.meta.url)
   const read = f => fs.readFileSync(new URL(f, dir), 'utf8').replace(/\r\n/g, '\n')
-  const html = read('list.html'), js = read('list.js'), doc = read('lib/guide-doc.mjs'), panelHtml = read('panel.html'), panelJs = read('panel.js')
+  const html = read('pages/list/list.html'), js = read('pages/list/list.js'), doc = read('lib/settings/guide-doc.mjs'), panelHtml = read('pages/panel/panel.html'), panelJs = read('pages/panel/panel.js')
   const guideBlock = /<div class="list guide-list"[\s\S]*?<\/ul>/.exec(html)[0]
   assert.ok(!/v-html/.test(guideBlock), '指引清單不用 v-html')
   assert.ok(doc.includes('numbered(props.guide.blocks)') && /export const GuideDoc/.test(doc))

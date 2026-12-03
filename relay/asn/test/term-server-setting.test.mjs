@@ -9,8 +9,8 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記，比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { termFetchLine, safeLibName, termFetchMissingLibNote, TERM_FETCH_FAIL_NOTES, TERM_FETCH_FETCHING_NOTE, TERM_FETCH_RETRYABLE, termServerNote, TERM_SERVER_LOCKED_NOTE, TERM_SERVER_OFF_NOTE, TERM_SERVER_ON_NOTE, TERM_SERVER_RESTART_NOTE } from '../ui/lib/term-server-setting.mjs'
+import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { termFetchLine, safeLibName, termFetchMissingLibNote, TERM_FETCH_FAIL_NOTES, TERM_FETCH_FETCHING_NOTE, TERM_FETCH_RETRYABLE, termServerNote, TERM_SERVER_LOCKED_NOTE, TERM_SERVER_OFF_NOTE, TERM_SERVER_ON_NOTE, TERM_SERVER_RESTART_NOTE } from '../ui/lib/term/term-server-setting.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const base = () => ({
@@ -68,10 +68,10 @@ test('畫面：忙碌時也停用，避免連按', async () => {
 
 test('接線：指令在清單裡、樞紐會分派、前端只呼叫存檔的命令', () => {
   assert.ok(SETTING_OPS.includes('bridge-term-server'), 'SETTING_OPS 要有這個指令（樞紐要接得住）')
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.ok(list.includes("case 'bridge-term-server': await setBridgeTermServer(value === true); break"))
   assert.ok(list.includes('bridgeApi.setTermServer(on)'))
-  assert.ok(fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8').includes("invoke('bridge_set_term_server', { on })"))
+  assert.ok(fs.readFileSync(new URL('../ui/lib/core/tauri.mjs', import.meta.url), 'utf8').includes("invoke('bridge_set_term_server', { on })"))
   const rust = srcModule('lib.rs')
   assert.ok(rust.includes('fn bridge_set_term_server') && rust.includes('bridge_set_term_server, bridge_retry_term_fetch, startup_info'), '命令要註冊')
 })
@@ -109,7 +109,7 @@ test('守門：背景夥伴人數真的有人去查、真的帶進狀態、畫�
   assert.ok(rust.includes('launch::term::start_background_partner_watch(terms.clone())'), '啟動時要開背景查詢')
   const bridge = srcModule('bridge/mod.rs')
   assert.ok(bridge.includes('term_server_background: crate::launch::term::background_partners_cached()'), 'Status 要帶出人數')
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.ok(list.includes('termServerBackground: Number.isInteger(s.term_server_background)'), '前端要收這個欄位')
   const term = readModule(fileURLToPath(new URL('../src-tauri/src/launch/term.rs', import.meta.url)))
   const watch = term.split('pub fn start_background_partner_watch(')[1].split(/\r?\n\}\r?\n/)[0]
@@ -170,10 +170,10 @@ test('畫面：重試鈕在忙碌時停用，避免連按', async () => {
 
 test('接線：重試指令在清單裡、樞紐會分派、後端命令有註冊；狀態欄位有帶到畫面', () => {
   assert.ok(SETTING_OPS.includes('bridge-term-fetch-retry'))
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.ok(list.includes("case 'bridge-term-fetch-retry': await retryBridgeTermFetch(); break"))
   assert.ok(list.includes('bridgeApi.retryTermFetch()'))
-  assert.ok(fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8').includes("invoke('bridge_retry_term_fetch')"))
+  assert.ok(fs.readFileSync(new URL('../ui/lib/core/tauri.mjs', import.meta.url), 'utf8').includes("invoke('bridge_retry_term_fetch')"))
   assert.ok(list.includes("termFetch: typeof s.term_fetch === 'string'") && list.includes("termFetchKind: typeof s.term_fetch_kind === 'string'"), '後端的狀態欄位要讀進畫面')
   assert.ok(list.includes('termFetch: bridge.termFetch, termFetchKind: bridge.termFetchKind'), '設定頁快照要帶這兩個欄位')
   const rust = srcModule('lib.rs')
@@ -212,7 +212,7 @@ test('畫面：缺函式庫時顯示名稱與重試鈕；名稱裡的特殊字�
 })
 
 test('接線：細節欄位從後端讀進畫面、帶進設定頁快照；後端只放過濾過的名稱', () => {
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   assert.ok(list.includes("termFetchDetail: typeof s.term_fetch_detail === 'string'"))
   assert.ok(list.includes('termFetchDetail: bridge.termFetchDetail'))
   const mod = srcModule('bridge/mod.rs')
@@ -220,7 +220,7 @@ test('接線：細節欄位從後端讀進畫面、帶進設定頁快照；後�
 })
 
 test('啟動方式會讓夥伴跟著 ASN 一起關閉時：設定頁用人話說明並教怎麼恢復，不出現技術名詞（含三種原因）', async () => {
-  const { termServerWhyLine, TERM_SERVER_WHY_HINT } = await import('../ui/lib/term-server-setting.mjs')
+  const { termServerWhyLine, TERM_SERVER_WHY_HINT } = await import('../ui/lib/term/term-server-setting.mjs')
   // 原因的三種寫法照抄 Rust 的 mux_after_job（測試守著兩邊一致）
   const rs = srcModule('launch/mux.rs')
   const takes = '這次的啟動方式會讓夥伴跟著 ASN 一起關閉，所以夥伴開在一般視窗'
@@ -243,6 +243,6 @@ test('啟動方式會讓夥伴跟著 ASN 一起關閉時：設定頁用人話說
   // 接線
   const brs = srcModule('bridge/mod.rs')
   assert.ok(brs.includes('term_server_why: crate::launch::term::mux_off_reason()'))
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.ok(js.includes("termServerWhy: typeof s.term_server_why === 'string' ? s.term_server_why : ''") && js.includes('termServerWhy: bridge.termServerWhy'))
 })

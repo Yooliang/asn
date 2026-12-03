@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { autoAvatarDataUrl, avatarSrc } from '../ui/lib/avatar.mjs'
-import { speakerAvatarSeed } from '../ui/lib/groups.mjs'
-import { roomLog } from '../ui/lib/mobile-rooms.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { autoAvatarDataUrl, avatarSrc } from '../ui/lib/avatar/avatar.mjs'
+import { speakerAvatarSeed } from '../ui/lib/rooms/groups.mjs'
+import { roomLog } from '../ui/lib/mobile/mobile-rooms.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
-const chatpane = jsSource('ui/lib/chatpane.mjs')
+const chatpane = jsSource('ui/lib/chat/chatpane.mjs')
 const tpl = /CHATPANE_TEMPLATE = `([\s\S]*?)`\n/.exec(chatpane)[1]
 
 test('大頭貼種子：自己名下的 AI 與個人聊天同一張（節點/視窗名）；別人的與真人用對外代號，缺資料回空字串', () => {
@@ -46,7 +46,7 @@ test('群組訊息樣板：每則對方訊息放發言者自己的大頭貼（�
   assert.match(tpl, /<div class="m-av m-av-spk"[^>]* v-if="m\.av"><asn-avatar :src="speakerAv\(m\)"[^>]*><\/asn-avatar><\/div>/)
   assert.doesNotMatch(tpl, /av-tag/)
   assert.match(tpl, /<span class="spk-av" :class="'is-' \+ m\.kind" v-if="m\.badge && !m\.av"/, '有大頭貼就不再畫首字徽章')
-  assert.match(chatpane, /import \{[^}]*autoAvatarDataUrl[^}]*\} from '\.\.?\/avatar\.mjs'/)
+  assert.match(chatpane, /import \{[^}]*autoAvatarDataUrl[^}]*\} from '\.\.\/\.\.\/avatar\/avatar\.mjs'/)
   assert.match(chatpane, /const speakerAv = m => autoAvatarDataUrl\(m\.av\)/)
   // 個人聊天那一顆照舊：只在頭像模式 inline 且不是群組發言者時畫
   assert.match(tpl, /v-if="lay\(m\.k\)\.avatar && !m\.badge && !m\.av"/)

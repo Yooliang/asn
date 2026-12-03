@@ -9,13 +9,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as flagsMod from '../ui/lib/flags.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import * as flagsMod from '../ui/lib/core/flags.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const { FLAGS } = flagsMod
 const ROOT = new URL('../', import.meta.url)
 const UI = new URL('ui/', ROOT)
 const DOC = new URL('../../../docs/設定值清單.md', import.meta.url)
-const FLAGS_FILE = 'ui/lib/flags.mjs'
+const FLAGS_FILE = 'ui/lib/core/flags.mjs'
 
 const DECL = /^(?:export\s+)?(?:const|let|var)\s+([A-Z][A-Z0-9_]*)\s*=\s*([^\n]*)/gm
 const FLAG_NAME = /(?:_UI|_BTN|_READY|_ENABLED|_ON|_OFF)$|^ENABLE_/
@@ -79,7 +79,7 @@ test('#2163 ui/（vendor 除外）flags.mjs 以外沒有旗標常數，也沒有
     if (rel(f) === FLAGS_FILE) continue
     for (const v of scanFlagViolations(fs.readFileSync(f, 'utf8'))) bad.push(`${rel(f)}：${v}`)
   }
-  assert.deepEqual(bad, [], '旗標要宣告在 ui/lib/flags.mjs（並登記在 FLAGS 與設定值清單），不能散在別處')
+  assert.deepEqual(bad, [], '旗標要宣告在 ui/lib/core/flags.mjs（並登記在 FLAGS 與設定值清單），不能散在別處')
 })
 
 test('#2163 flags.mjs：每個旗標常數都登記在 FLAGS，登記的值跟常數一致、有用途與讀者', () => {
@@ -93,7 +93,7 @@ test('#2163 flags.mjs：每個旗標常數都登記在 FLAGS，登記的值跟�
     assert.ok(f.purpose, `${f.name} 缺用途`)
     assert.ok(f.readers.length > 0, `${f.name} 缺讀者`)
     for (const r of f.readers) {
-      const t = (r === 'ui/list.js' ? jsSource(r) : fs.readFileSync(new URL(r, ROOT), 'utf8'))
+      const t = (r === 'ui/pages/list/list.js' ? jsSource(r) : fs.readFileSync(new URL(r, ROOT), 'utf8'))
       assert.ok([f.name, ...(f.via ?? [])].some(n => t.includes(n)), `${f.name} 登記的讀者 ${r} 沒有用到它`)
     }
   }

@@ -9,8 +9,8 @@
 //   電腦（mode: 'desk'）：存檔就停在該分類，等 .panel-h 出現「設定：<分類名>」，再確認內容區有字、含該類的代表字。
 //   手機（mode: 'phone'）：先在設定清單點那一列，等內頁標題（.m-fourth .m-title）出現，再確認內頁有字、含該類的代表字。
 // probe 欄位：{ setPage, skin（外觀：aero｜modern｜line；電腦版據此斷言頁內標題收起與否，#1864）, mode, key, heading（標題全文）, want（內容區必須出現的字）, row（手機清單那一列的名稱）, settle（毫秒，狀態類情境多等一下）, flow }
-import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../../ui/lib/mobile-settings.mjs'
-import { SETTING_CATS } from '../../ui/lib/settings-cats.mjs'
+import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../../ui/lib/mobile/mobile-settings.mjs'
+import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 import { phoneAcctList, readMinute, toMinute } from '../smoke-roster.mjs'
@@ -45,7 +45,7 @@ const setScenario = ({ name, mode, cat, skin, width, fx }) => {
   const title = desk ? SETTING_CATS.find(c => c.key === cat).title : mobileSettingTitle(cat)
   const want = fx ? SET_WANT_STATE[`${mode}:${cat}`]?.[fx] ?? [] : (desk ? SET_WANT_DESK : SET_WANT_PHONE)[cat]
   return {
-    name, page: desk ? 'list.html' : 'm.html', ...(desk ? { width: width ?? 900, height: 640 } : width ? { width } : {}),
+    name, page: desk ? 'pages/list/list.html' : 'pages/m/m.html', ...(desk ? { width: width ?? 900, height: 640 } : width ? { width } : {}),
     state: { signedIn: true, ...(skin && skin !== 'aero' ? { skin } : {}), setPage: { mode, cat, fx: fx ?? 'data' } },
     ready: desk ? (cat === 'devices' ? '#app.win .panel-pane .dv-set' : '#app.win .panel-pane .panel-h') : '#app.m .m-row-btn',
     probe: { setPage: true, skin: skin ?? 'aero', ...(fx === 'busy' && cat === 'cloud' ? { flow: 'cloud-busy' } : {}), mode, key: cat, heading: desk ? `設定：${title}` : title, want, row: title, settle: fx ? 1500 : 600 },

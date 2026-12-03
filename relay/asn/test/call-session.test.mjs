@@ -3,10 +3,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { build, RATE } from './audio-helpers.mjs'
-import { createEndpointer, rmsOf, END_SILENCE_SECONDS } from '../ui/lib/call-vad.mjs'
-import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, createCallSession, formatCallTime, isCallActive } from '../ui/lib/call-session.mjs'
-import { createCallBeats } from '../ui/lib/call-beats.mjs'
-import { createVoiceUi } from '../ui/lib/voice-ui.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { createEndpointer, rmsOf, END_SILENCE_SECONDS } from '../ui/lib/call/call-vad.mjs'
+import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, createCallSession, formatCallTime, isCallActive } from '../ui/lib/call/call-session.mjs'
+import { createCallBeats } from '../ui/lib/call/call-beats.mjs'
+import { createVoiceUi } from '../ui/lib/voice/voice-ui.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const CHUNK = 1600   // 0.1 秒
 
@@ -248,15 +248,15 @@ test('分開模式的通話廣播：通話中暫停名單視窗的自動念，�
 test('守門：通話程式不碰金鑰、不直接連網；按鈕與畫面接上、文字純中文、不用 v-html', () => {
   const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
   for (const f of ['call-session', 'call-vad', 'call-view', 'call-beats']) {
-    assert.doesNotMatch(read(`lib/${f}.mjs`), /x-relay-key|x-asn-tts-secret|ASN_EDGE_TTS|\bfetch\(|XMLHttpRequest|WebSocket|v-html|innerHTML/, f)
+    assert.doesNotMatch(read(`lib/call/${f}.mjs`), /x-relay-key|x-asn-tts-secret|ASN_EDGE_TTS|\bfetch\(|XMLHttpRequest|WebSocket|v-html|innerHTML/, f)
   }
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /<call-view v-if="callActive"/)
   assert.match(pane, /newCall\(\{ send: \(t, o\) => emit\('send', t, o\), hints: \(\) => buildNameHints\(props\.friend, props\.hintNames\) \}\)/, '寄信走對話區原本的 send 事件')
-  assert.match(read('lib/actionbar.mjs'), /aria-label="通話" :title="slot\.call\.ok \? CALL_TIP : slot\.call\.reason"/)
-  assert.match(read('lib/actionbar.mjs'), /const CALL_TIP = '[^']*[一-鿿]/)
-  assert.match(jsSource('ui/list.js'), /!callBeats\.anyCall\(\)/, '自動念要讓路給通話')
-  assert.match(read('chat.html'), /@call-state="callState"/)
+  assert.match(read('lib/chat/actionbar.mjs'), /aria-label="通話" :title="slot\.call\.ok \? CALL_TIP : slot\.call\.reason"/)
+  assert.match(read('lib/chat/actionbar.mjs'), /const CALL_TIP = '[^']*[一-鿿]/)
+  assert.match(jsSource('ui/pages/list/list.js'), /!callBeats\.anyCall\(\)/, '自動念要讓路給通話')
+  assert.match(read('pages/chat/chat.html'), /@call-state="callState"/)
   assert.match(fs.readFileSync(new URL('../ui/img/ab-call.svg', import.meta.url), 'utf8'), /^<svg/)
 })
 

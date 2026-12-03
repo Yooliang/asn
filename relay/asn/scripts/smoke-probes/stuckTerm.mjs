@@ -31,7 +31,7 @@ export default {
     partner_notices: scenario.probe.stuckTerm === 'trust' ? [{ name: 'demo', code: 'trust' }] : [],
   } : undefined),
   scenarios: [
-    { name: 'list-term-stuck-trust', page: 'list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { stuckTerm: 'trust' }, shot: 'list-term-stuck-trust-1100.png' },
-    { name: 'list-term-stuck-none', page: 'list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { stuckTerm: 'none' }, shot: 'list-term-stuck-none-1100.png' },
+    { name: 'list-term-stuck-trust', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { stuckTerm: 'trust' }, shot: 'list-term-stuck-trust-1100.png' },
+    { name: 'list-term-stuck-none', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { stuckTerm: 'none' }, shot: 'list-term-stuck-none-1100.png' },
   ],
 }

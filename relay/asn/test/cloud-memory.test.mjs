@@ -1,9 +1,9 @@
 // 記住上次判成雲端、雲端的第三行說明、本機儲存
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLOUD_STATE_LINE, deviceStateLine, rememberCloud, STATE } from '../ui/lib/device-state.mjs'
-import { CLOUD_MEMORY_KEY, loadCloudNodes, nextCloudNodes, saveCloudNodes } from '../ui/lib/cloud-memory.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
+import { CLOUD_STATE_LINE, deviceStateLine, rememberCloud, STATE } from '../ui/lib/device/device-state.mjs'
+import { CLOUD_MEMORY_KEY, loadCloudNodes, nextCloudNodes, saveCloudNodes } from '../ui/lib/account/cloud-memory.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
 
 test('rememberCloud 三種轉換：true 記住、null 沿用記住的、false 取消記住', () => {
   assert.deepEqual(rememberCloud(false, true), { cloud: true, store: true })

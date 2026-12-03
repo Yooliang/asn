@@ -80,8 +80,8 @@ for (const want of ['working', 'done', 'failed', 'agents']) {
   for (const [skin, label] of SKIN_PAIRS) {
     const s = skin ? { skin } : {}
     scenarios.push(
-      { name: `list-op-${want}-${label}`, page: 'list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, opProgress: want, ...s }, ready: '#app.win .actionbar', probe: { opProgress: { mode: 'desk', want } }, shot: `list-op-${want}-${label}.png` },
-      { name: `m-op-${want}-${label}`, page: 'm.html', state: { signedIn: true, mbar: 'claude', chatMsgs: true, opProgress: want, ...s }, ready: '#app.m .m-chat .chatpane', probe: { opProgress: { mode: 'phone', want } }, shot: `m-op-${want}-${label}.png` },
+      { name: `list-op-${want}-${label}`, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, opProgress: want, ...s }, ready: '#app.win .actionbar', probe: { opProgress: { mode: 'desk', want } }, shot: `list-op-${want}-${label}.png` },
+      { name: `m-op-${want}-${label}`, page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', chatMsgs: true, opProgress: want, ...s }, ready: '#app.m .m-chat .chatpane', probe: { opProgress: { mode: 'phone', want } }, shot: `m-op-${want}-${label}.png` },
     )
   }
 }

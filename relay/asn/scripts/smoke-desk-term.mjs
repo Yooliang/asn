@@ -2,10 +2,10 @@
 // 探測在頁面裡執行；這個檔案只產生探測原始碼，字串裡不寫反斜線。
 // kind：'watch'＝只能看；'typing'＝在下方輸入框打字按「送出」，直接打進那個終端（#1288；狀態列要用醒目的紅色警示）；
 // 'compose'＝用真的點擊在對話與終端間切換，終端模式輸入列拿掉「＋」等工具、切回對話照舊（#1642）
-import { TERM_GRACE_MS } from '../ui/lib/term-grace.mjs'
-import { PASTE_TEXT } from '../ui/lib/term-view.mjs'
-import { SEND_LABEL, SEND_LABEL_TERM } from '../ui/lib/compose.mjs'
-import { TERM_BTN_MSG, TERM_BTN_TERM } from '../ui/lib/term-entry.mjs'
+import { TERM_GRACE_MS } from '../ui/lib/term/term-grace.mjs'
+import { PASTE_TEXT } from '../ui/lib/term/term-view.mjs'
+import { SEND_LABEL, SEND_LABEL_TERM } from '../ui/lib/chat/compose.mjs'
+import { TERM_BTN_MSG, TERM_BTN_TERM } from '../ui/lib/term/term-entry.mjs'
 import { AT_JS, CALL_LOG_JS, COMPOSE_SUBMIT_JS, CTABS_JS, NO_COMPOSE_GUARD_JS, NO_TERM_ENTRY_GUARD_JS, OK_END_JS, SLEEP_JS, TA_CLEARED_GUARD_JS, TERM_ENTRY_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
 import { deskMe } from './smoke-me.mjs'
 

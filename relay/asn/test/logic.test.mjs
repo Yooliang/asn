@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { esc, emo, plain, initial, hasNudge, stripNudge, NUDGE_TAG, NUDGE_HINT, nudgeBody, hueOf } from '../ui/lib/text.mjs'
-import { cleanPsm, buildFriends, mergeFriends, statusOf, isRelayRoom, friendId, groupByDevice } from '../ui/lib/roster.mjs'
-import { routeMail } from '../ui/lib/routing.mjs'
+import { esc, emo, plain, initial, hasNudge, stripNudge, NUDGE_TAG, NUDGE_HINT, nudgeBody, hueOf } from '../ui/lib/chat/text.mjs'
+import { cleanPsm, buildFriends, mergeFriends, statusOf, isRelayRoom, friendId, groupByDevice } from '../ui/lib/roster/roster.mjs'
+import { routeMail } from '../ui/lib/partner/routing.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
@@ -106,13 +106,14 @@ test('routeMail：對到好友就歸他；對不到標為新增；沒有視窗�
 
 // 守門：介面模板裡的 v-html 只准吃 emo(...) 的輸出（先跳脫），不准直接放原文
 test('守門：ChatPane 有寄件狀態圖示與 sent-status 模組', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(pane.includes("/sent-status.mjs'"))
   assert.ok(pane.includes('class="msg-st"'))
 })
 
 test('守門：所有 v-html 都只用 emo(...)', () => {
-  const files = [...fs.readdirSync(UI).filter(f => f.endsWith('.html')), 'lib/chatpane.mjs']   // 對話區的模板在 lib/chatpane.mjs
+  const pages = fs.readdirSync(path.join(UI, 'pages'))   // 頁面搬進 pages/<頁>/（#2479 畫面批）：搬前掃的是 ui/ 根上的 .html 與 .js
+  const files = [...pages.map(p => `pages/${p}/${p}.html`), 'lib/chat/chatpane.mjs']   // 對話區的模板在 lib/chat/chatpane.mjs
   assert.ok(files.length >= 4, `找不到介面檔：${files}`)
   let count = 0
   for (const f of files) {
@@ -122,7 +123,7 @@ test('守門：所有 v-html 都只用 emo(...)', () => {
     }
   }
   assert.ok(count >= 4, `v-html 數量異常：${count}`)
-  for (const f of fs.readdirSync(UI).filter(f => f.endsWith('.js'))) assert.ok(!/innerHTML\s*=/.test(fs.readFileSync(path.join(UI, f), 'utf8')), `${f} 不准用 innerHTML`)
+  for (const f of [...pages.map(p => `pages/${p}/${p}.js`), 'themes/skin-boot.js']) assert.ok(!/innerHTML\s*=/.test(fs.readFileSync(path.join(UI, f), 'utf8')), `${f} 不准用 innerHTML`)
 })
 
 test('groupByDevice：一台設備一組、自己那台排第一、組內離線排後、標題用設備名', () => {

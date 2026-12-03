@@ -1,4 +1,4 @@
-// #2038 契約：Rust 原始碼送出的事件名 ⇄ ui/lib/rust-events.mjs 的事件表，雙向對得上
+// #2038 契約：Rust 原始碼送出的事件名 ⇄ ui/lib/core/rust-events.mjs 的事件表，雙向對得上
 // Rust 送了表裡沒有 → 紅（新增事件要先登記）；表裡有但 Rust 不送 → 紅；前端沒人接的列白名單（附原因）
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { RUST_EVENTS, isJsEvent, jsEventNames, rustEventNames } from '../ui/lib/rust-events.mjs'
+import { RUST_EVENTS, isJsEvent, jsEventNames, rustEventNames } from '../ui/lib/core/rust-events.mjs'
 
 const SRC = fileURLToPath(new URL('../src-tauri/src/', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.rs') ? [path.join(d, e.name)] : []))
@@ -40,7 +40,7 @@ const NO_LISTENER_OK = new Set(['window-spool', 'term-req-update', 'term-view-re
 
 test('Rust 送的每個事件都在事件表裡（新增事件要先登記）', () => {
   const missing = [...rustNames].filter(n => !tableNames.has(n)).sort()
-  assert.deepEqual(missing, [], 'Rust 送了、事件表沒有：請加進 ui/lib/rust-events.mjs')
+  assert.deepEqual(missing, [], 'Rust 送了、事件表沒有：請加進 ui/lib/core/rust-events.mjs')
 })
 
 test('事件表的每一種 Rust 都真的會送（表不放死事件）', () => {

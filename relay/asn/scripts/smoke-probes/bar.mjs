@@ -36,7 +36,7 @@ export const barProbeSource = ({ bar, badge, taskItems, header, wake }) => `(asy
         const wb = btns.find(b => b.dataset.slot === 'window');
         const wimg = wb?.querySelector('img')?.getAttribute('src') ?? '';
         if (wantWake) {
-          if (wimg !== 'img/ab-wake.svg') return { ok: false, why: '喚醒的圖示是「' + wimg + '」' };
+          if (wimg !== '../../img/ab-wake.svg') return { ok: false, why: '喚醒的圖示是「' + wimg + '」' };
           const mg = btns.find(b => b.dataset.slot === 'manage');
           mg.click(); await sleep(200);
           const left = [...document.querySelectorAll('.ab-menu .mi-t')].map(e => e.textContent.trim()).filter(t => /喚醒/.test(t));
@@ -50,7 +50,7 @@ export const barProbeSource = ({ bar, badge, taskItems, header, wake }) => `(asy
           if (!row) return { ok: false, why: '點了喚醒，提示列沒有出現進度' };
           const rt = row.textContent.replace(/\s+/g, ' ').trim();
           if (!/正在發送指令/.test(rt)) return { ok: false, why: '提示列的文字不是喚醒的進度：' + rt };
-          } else if (wb && wimg !== 'img/ab-window.svg') return { ok: false, why: '第 2 格圖示是「' + wimg + '」' };
+          } else if (wb && wimg !== '../../img/ab-window.svg') return { ok: false, why: '第 2 格圖示是「' + wimg + '」' };
         if (wantItems) {
           tb.click();
           let items = [];

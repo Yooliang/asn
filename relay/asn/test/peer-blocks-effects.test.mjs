@@ -3,7 +3,7 @@
 // 每一步都記「畫面上看到什麼、殼送出什麼 act」：點「重新認這台」（先問、不送）→ 取消（不送）→ 再點 → 確認（才送 known-forget，參數是那台的 id）；Esc 與點遮罩都等於取消。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { mountComponent } from './helpers/render.mjs'
 

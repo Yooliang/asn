@@ -351,7 +351,7 @@ test('#2425 偵測是真的：手機權限詢問、掃 QR 畫面、未知來源�
   const unk = NATIVE_KINDS['kotlin-unknown-source'].re
   assert.equal(countMatches(stripKotlin('val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, uri)\n// ACTION_MANAGE_UNKNOWN_APP_SOURCES\n'), unk), 1)
   const ask = NATIVE_KINDS['rust-askpass-window'].re
-  assert.equal(countMatches(rustProd('let b = WebviewWindowBuilder::new(&a, label(id), WebviewUrl::App(format!("askpass.html?id={id}").into()));\n// WebviewUrl::App("askpass.html")\nlet c = WebviewUrl::App("other.html".into());\n'), ask), 1)
+  assert.equal(countMatches(rustProd('let b = WebviewWindowBuilder::new(&a, label(id), WebviewUrl::App(format!("pages/askpass/askpass.html?id={id}").into()));\n// WebviewUrl::App("pages/askpass/askpass.html")\nlet c = WebviewUrl::App("other.html".into());\n'), ask), 1)
 })
 
 test('#2425 真的程式：四個原生溝通點在清單和基準裡都有，且掃得到', () => {

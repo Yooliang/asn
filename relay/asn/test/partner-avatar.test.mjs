@@ -1,8 +1,8 @@
 // 夥伴自己換的頭像（#446）：顯示優先序（自訂 > 自動產生，設備頭像不套在 AI 視窗上）與用戶端同步（名單帶更新時間才取圖、改名不斷、不再有圖就清掉、壞圖略過）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { autoAvatarDataUrl, avatarFor, avatarSrc, partnerAvatarKey } from '../ui/lib/avatar.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { autoAvatarDataUrl, avatarFor, avatarSrc, partnerAvatarKey } from '../ui/lib/avatar/avatar.mjs'
 import { memStore } from './helpers.mjs'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=='

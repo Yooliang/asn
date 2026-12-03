@@ -169,9 +169,9 @@ const uiFiles = walk(UI_DIR)
 
 // 允許清單：目前 main 上就有的「新鮮度常數」定義（檔名::常數名）。新增新的要先想能不能共用既有常數，不能才加進來。
 const FRESH_DEFS = [
-  'lib/account-quota.mjs::STALE_MS',
-  'lib/account-roster.mjs::FIVE_HOUR_STALE_MS',
-  'lib/device-state.mjs::REPORT_FRESH_MS',
+  'lib/account/account-quota.mjs::STALE_MS',
+  'lib/account/account-roster.mjs::FIVE_HOUR_STALE_MS',
+  'lib/device/device-state.mjs::REPORT_FRESH_MS',
 ]
 
 // 目前 main 上「名字含 fresh／online／stale／seen／alive 的行」裡出現 3 分鐘字面量的既有命中（檔名::行內容摘要）。

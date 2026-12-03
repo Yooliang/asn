@@ -1,6 +1,6 @@
-// 「設備詳情」共用元件 AsnDeviceDetail（#1763 C7b-1，規格 U9 後半）：電腦設定（lib/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一個。
+// 「設備詳情」共用元件 AsnDeviceDetail（#1763 C7b-1，規格 U9 後半）：電腦設定（lib/settings/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一個。
 // 只負責畫與發事件：不碰 Tauri、不存任何東西。改名、永久移除、顯示回來、額度讀取器、允許切換帳號、允許替手機登入的邏輯一行都沒動，仍在各殼：
-//   電腦＝lib/settings-panel.mjs 的 renameStart／renameSave／renameCancel、removeNow、addMinimax、act('device-show'｜'quota-*'｜'acct-allow-switch'｜'known-login-ok')；
+//   電腦＝lib/settings/settings-panel.mjs 的 renameStart／renameSave／renameCancel、removeNow、addMinimax、act('device-show'｜'quota-*'｜'acct-allow-switch'｜'known-login-ok')；
 //   手機＝m.js 的 devRenameStart／devRenameSave／devRenameCancel、acctShowBack、acctAskRemove。
 // 電腦與手機的差異只由版面決定（platform-attrs 的 layout，不新增能力名稱）：split＝電腦（細部頁的標頭、身份卡、額度讀取器、連線安全、信任、改名／隱藏／移除各一張卡），
 //   stack＝手機（身份、改名／顯示回來／移除，接在同一塊「m-dv-info」裡）。手機的頁面標頭是整個「設備與帳號」頁共用的（列表、確認、進度都用同一條），不屬於詳情，仍在殼裡。
@@ -8,12 +8,12 @@
 //   電腦＝「before」插槽（被擋下的提示與重新接受、「工作管理員／詳情」分頁鈕、工作管理員內容）；
 //   手機＝「block」（被擋下的提示與重新接受）、「fp」（指紋列、確認這支手機、第一次見到）、「after」（Claude 登入失效列、新電腦引導卡、安裝與登入的確認／進度）。
 // 兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class，沒有新增或刪除 CSS。輸入框的值用 v-model（更新事件 update:*），checkbox 沿用原本的 :checked 寫法。
-import { AsnButton, AsnActions, AsnConfirm } from '../lib/ui-kit.mjs'
-import { DeviceIdentity, IDENTITY_TEXT } from '../lib/device-identity.mjs'
-import { TEXT as KNOWN } from '../lib/known-peers.mjs'
-import { ACTION_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device-order.mjs'
-import { NAME_MAX, deviceNameError } from '../lib/device-known.mjs'
-import { REPLACE_TEXT } from '../lib/device-replace.mjs'
+import { AsnButton, AsnActions, AsnConfirm } from '../lib/core/ui-kit.mjs'
+import { DeviceIdentity, IDENTITY_TEXT } from '../lib/device/device-identity.mjs'
+import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
+import { ACTION_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device/device-order.mjs'
+import { NAME_MAX, deviceNameError } from '../lib/device/device-known.mjs'
+import { REPLACE_TEXT } from '../lib/device/device-replace.mjs'
 import { useStack } from './layout.mjs'
 
 export const DEVICE_DETAIL_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -28,7 +28,7 @@ export const AsnDeviceDetail = {
     deviceFp: { type: String, default: '' },                                   // 電腦：指紋（本機看自己的、別台看認得的；沒有就不畫那一列）
     knownSt: { type: Object, default: null },                                  // 電腦：st.known（busy、error、renameError）
     quota: { type: Object, default: null },                                    // 電腦：st.quotaReaders（額度讀取器；只有這台電腦才畫）
-    quotaText: { type: Object, default: () => ({}) },                          // 電腦：額度讀取器的字（lib/quota-readers.mjs 的 QUOTA_TEXT，殼傳進來，元件不自己 import 後台）
+    quotaText: { type: Object, default: () => ({}) },                          // 電腦：額度讀取器的字（lib/account/quota-readers.mjs 的 QUOTA_TEXT，殼傳進來，元件不自己 import 後台）
     accounts: { type: Object, default: null },                                 // 電腦：st.accounts（允許別台設備替這台切換帳號）
     tasksOpen: { type: Boolean, default: false },                              // 電腦：目前停在工作管理員（卡片就不畫）
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
@@ -204,9 +204,9 @@ export const AsnDeviceDetail = {
     </section>`,
 }
 
-// 「換新電腦」取代卡片共用元件 AsnDeviceReplace（#1763 C7b-1，規格 U9）：電腦設定（lib/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備頁）都用這一個。
+// 「換新電腦」取代卡片共用元件 AsnDeviceReplace（#1763 C7b-1，規格 U9）：電腦設定（lib/settings/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備頁）都用這一個。
 // 和 AsnDeviceDetail 放在同一個檔：兩個元件用到的舊提示 class（m-err 等）搬家時只多一個新檔，符合 #2457 的搬家規則（同一個 class 最多多出一個新檔）。
-// 新設備第一次連上時問「是不是取代舊的」：卡片的資料整理與操作流程只有一份，在 lib/device-replace.mjs（樞紐／m.js 的 replaceFlow），這裡只畫、只把「選了誰、按了什麼」原封往外送。
+// 新設備第一次連上時問「是不是取代舊的」：卡片的資料整理與操作流程只有一份，在 lib/device/device-replace.mjs（樞紐／m.js 的 replaceFlow），這裡只畫、只把「選了誰、按了什麼」原封往外送。
 // 殼接到事件後做的事一行都沒動：電腦＝act('replace-pick'｜'replace-keep'｜'replace-do')，手機＝replacePick／replaceKeep／replaceDo。
 // 電腦與手機的差異只在版面（platform-attrs 的 layout）：split＝電腦、stack＝手機；兩種版面的 class、順序、字都跟搬家前逐字相同，沒有新增或刪除 CSS。
 // 多根元件（每張卡一個 section，後面接兩行提示），不多包一層，所以版面不受影響。
@@ -216,7 +216,7 @@ export const AsnDeviceReplace = {
   name: 'AsnDeviceReplace',
   components: { AsnButton },
   props: {
-    cards: { type: Array, default: () => [] },                                 // 要畫的卡（lib/device-replace.mjs 的 replaceCardsView 算出來的）
+    cards: { type: Array, default: () => [] },                                 // 要畫的卡（lib/device/device-replace.mjs 的 replaceCardsView 算出來的）
     state: { type: Object, default: () => ({ busy: '', note: '', error: '' }) }, // 流程狀態（busy＝處理中的那張卡 id、note、error）
     layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
   },

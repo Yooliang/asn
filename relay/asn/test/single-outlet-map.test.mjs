@@ -147,7 +147,7 @@ test('同一個「要做的事」不重複出現', () => {
 test('三個路徑欄裡的反引號只包路徑或函式名（看不懂的不會被悄悄略過）', () => {
   const bad = of(real, 'token')
   assert.equal(bad.length, 0, `\n${fmt(bad)}`)
-  assert.equal(isPathLike('relay/asn/ui/lib/event-hub.mjs'), true)
+  assert.equal(isPathLike('relay/asn/ui/lib/core/event-hub.mjs'), true)
   assert.equal(isPathLike('CLAUDE.md'), true)
   assert.equal(isPathLike('invoke'), false)
   for (const ok of ['invoke', 'createWindowHub()', 'ui_log::append', 'elog!', 'RUST_EVENTS', 'asn_relay_send_notice']) assert.equal(isNameLike(ok), true, ok)

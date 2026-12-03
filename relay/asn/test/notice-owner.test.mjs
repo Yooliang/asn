@@ -1,8 +1,8 @@
 // 信上帶 from_owner 時，UI 直接用它判斷舊寄件名的信是不是系統通知；沒有欄位（舊後台）才看名單。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { NOTICE_ID, isSystemNotice } from '../ui/lib/notice.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { NOTICE_ID, isSystemNotice } from '../ui/lib/notice/notice.mjs'
 import { memStore } from './helpers.mjs'
 
 const NAME = 'T-ASN'

@@ -1,11 +1,11 @@
 //! 夥伴卡住的畫面種類清單：全程式只有這一份（#1813）。
 //!
 //! 以前「畫面種類 → 固定代號」（`claude_screen::status_code`）、名單上的說明（`bridge::roster`）、
-//! 電腦版的提醒文字（`ui/lib/partner-notice.mjs`）各寫一份，新增一種畫面要補三處，漏一處就是「卡著沒人知道」（#1792）。
+//! 電腦版的提醒文字（`ui/lib/partner/partner-notice.mjs`）各寫一份，新增一種畫面要補三處，漏一處就是「卡著沒人知道」（#1792）。
 //! 現在三處都從這裡查：
 //! - 代號：`code_of(kind)`（`status_code` 直接呼叫它）
 //! - 名單上的說明：`label_of(code)`
-//! - 提醒與終端畫面上的一行提示：產出 `ui/lib/stuck-screens.mjs`（前端不能呼叫 Rust 的同步函式，
+//! - 提醒與終端畫面上的一行提示：產出 `ui/lib/launch/stuck-screens.mjs`（前端不能呼叫 Rust 的同步函式，
 //!   而且網頁與手機版也要能用，所以由本檔的測試產出一份進版控的檔案；內容不一致測試就紅）
 //!
 //! 新增一種畫面：在 `ClaudeScreenKind` 加變體，再在 `SCREEN_CATALOG` 加一列，然後執行
@@ -106,7 +106,7 @@ pub(crate) fn label_of(code: &str) -> Option<&'static str> {
     SCREEN_CATALOG.iter().find(|e| e.code == code).map(|e| e.label)
 }
 
-/// 前端檔案 `ui/lib/stuck-screens.mjs` 應有的內容（由清單產出）
+/// 前端檔案 `ui/lib/launch/stuck-screens.mjs` 應有的內容（由清單產出）
 pub(crate) fn render_frontend_module() -> String {
     let q = |s: &str| serde_json::to_string(s).expect("字串可轉 JSON");
     let opt = |s: Option<&str>| s.map_or("null".to_string(), q);
@@ -128,7 +128,7 @@ pub(crate) fn render_frontend_module() -> String {
 mod tests {
     use super::*;
 
-    const FRONTEND_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ui/lib/stuck-screens.mjs");
+    const FRONTEND_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ui/lib/launch/stuck-screens.mjs");
 
     #[test]
     fn 每個畫面種類都在清單裡_代號不重複() {
@@ -170,6 +170,6 @@ mod tests {
             std::fs::write(FRONTEND_FILE, &want).expect("寫得出前端清單檔");
         }
         let got = std::fs::read_to_string(FRONTEND_FILE).expect("前端清單檔存在").replace("\r\n", "\n");
-        assert_eq!(got, want, "ui/lib/stuck-screens.mjs 和 Rust 清單不一致：執行 ASN_REGEN_SCREENS=1 cargo test --lib screen_catalog 重產");
+        assert_eq!(got, want, "ui/lib/launch/stuck-screens.mjs 和 Rust 清單不一致：執行 ASN_REGEN_SCREENS=1 cargo test --lib screen_catalog 重產");
     }
 }

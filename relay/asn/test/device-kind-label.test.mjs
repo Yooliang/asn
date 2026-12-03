@@ -2,9 +2,9 @@
 // 手機版的本機一定是手機（平台還沒讀到也一樣），不標雲端。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLOUD_TAG, deviceKindLabel } from '../ui/lib/device-state.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
-import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
+import { CLOUD_TAG, deviceKindLabel } from '../ui/lib/device/device-state.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
+import { acctDeviceTree } from '../ui/lib/mobile/mobile-acct.mjs'
 
 test('種類字：雲端 true 在後面加「雲端」；false／null 照舊（null＝資料還不夠，不標示）', () => {
   assert.equal(CLOUD_TAG, '雲端')

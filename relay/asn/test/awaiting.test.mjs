@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AWAITING_DETAIL, AWAITING_LABEL, AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../ui/lib/awaiting.mjs'
-import { buildFriends, statusOf } from '../ui/lib/roster.mjs'
-import { displayOnlyHint, isDisplayOnly } from '../ui/lib/display-only.mjs'
-import { statusNote } from '../ui/lib/tabs.mjs'
-import { PATH, TEXT, confirmView, createTaskManager, initialState, mergeRows, stopPlan, stopRequest, viewRow } from '../ui/lib/task-manager.mjs'
+import { AWAITING_DETAIL, AWAITING_LABEL, AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../ui/lib/partner/awaiting.mjs'
+import { buildFriends, statusOf } from '../ui/lib/roster/roster.mjs'
+import { displayOnlyHint, isDisplayOnly } from '../ui/lib/partner/display-only.mjs'
+import { statusNote } from '../ui/lib/roster/tabs.mjs'
+import { PATH, TEXT, confirmView, createTaskManager, initialState, mergeRows, stopPlan, stopRequest, viewRow } from '../ui/lib/tasks/task-manager.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const rust = fs.readFileSync(path.join(root, 'src-tauri/src/launch/awaiting.rs'), 'utf8').replace(/\r\n/g, '\n')

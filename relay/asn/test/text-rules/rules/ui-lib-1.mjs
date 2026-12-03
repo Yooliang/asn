@@ -1,16 +1,16 @@
 // 文字規則表（ui-lib）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
-  'relay/asn/ui/lib/account-roster.mjs': [
+  'relay/asn/ui/lib/account/account-roster.mjs': [
     { op: 'notMatch', pat: /(?<![\w.$])invoke\(/, why: '⑭：account-roster 不再有 invoke( 字樣，待搬清單為空，指令名在出口', from: 'invoke-exit.test.mjs:361', msg: 'account-roster.mjs 還有 invoke(' },
   ],
-  'relay/asn/ui/lib/actionbar.mjs': [
+  'relay/asn/ui/lib/chat/actionbar.mjs': [
     { op: 'notMatch', pat: /adoptItem|withAdoptItem|op === 'adopt'/, why: '夥伴選單三個電腦版入口都沒有納入管理（它跟點到的那位夥伴無關）', from: 'actionbar-adopt.test.mjs:19', msg: 'actionbar 不再組這一項，也不再轉送', lf: true },
     { op: 'match', pat: /aria-label="切換模型" :title="slot\.model\.ok \? MODEL_TIP : slot\.model\.reason"/, why: '功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', from: 'actionbar.test.mjs:44' },
     { op: 'match', pat: /const MODEL_TIP = '[^']*[一-鿿]/, why: '功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', from: 'actionbar.test.mjs:45' },
     { op: 'match', pat: /:aria-label="slot\.window\.term \? termBtn\.label : slot\.window\.label" :title="slot\.window\.ok \? \(slot\.window\.wake \? WAKE_TIP : slot\.window\.term \? termTip : slot\.window\.note \? consoleView\.tip \+ '（' \+ slot\.window\.note \+ '）' : consoleView\.tip\) : slot\.window\.reason"/, why: '功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', from: 'actionbar.test.mjs:46' },
     { op: 'match', pat: /aria-label="工作項目" :title="slot\.tasks\.ok \? TASKS_TIP : slot\.tasks\.reason"/, why: '功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', from: 'actionbar.test.mjs:47' },
     { op: 'match', pat: /role="toolbar" aria-label="代理功能列"/, why: '功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', from: 'actionbar.test.mjs:48' },
-    { op: 'match', pat: /:src="slot\.window\.wake \? 'img\/ab-wake\.svg' : slot\.window\.term \? termBtn\.icon : 'img\/ab-window\.svg'"/, why: '功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', from: 'actionbar.test.mjs:51', msg: '第 2 格離線時換喚醒圖示、在共用終端服務裡由 termButtonView 決定圖示' },
+    { op: 'match', pat: /:src="slot\.window\.wake \? '\.\.\/\.\.\/img\/ab-wake\.svg' : slot\.window\.term \? termBtn\.icon : '\.\.\/\.\.\/img\/ab-window\.svg'"/, why: '功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', from: 'actionbar.test.mjs:51', msg: '第 2 格離線時換喚醒圖示、在共用終端服務裡由 termButtonView 決定圖示' },
     { op: 'notMatch', pat: /v-html|innerHTML/, why: '功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', from: 'actionbar.test.mjs:54' },
     { op: 'match', pat: /:data-slot="slotKey"[^>]*:aria-disabled="disabled \? 'true' : null"/, why: '固定 6 顆（#539）：通話、前台／後台、切換模型、子代理、工作項目、管理；樣板不用 v-if 藏單顆，反灰用 aria-disabled', from: 'actionbar.test.mjs:63' },
     { op: 'match', pat: /slotKey: \{ type: String, default: 'manage' \}, label: \{ type: String, default: '管理' \}/, why: '固定 6 顆（#539）：通話、前台／後台、切換模型、子代理、工作項目、管理；樣板不用 v-if 藏單顆，反灰用 aria-disabled', from: 'actionbar.test.mjs:64', msg: '管理是 OpsMenuButton 的預設' },
@@ -19,9 +19,9 @@ export default {
     { op: 'match', pat: /:aria-label="label"/, why: '「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', from: 'actionbar.test.mjs:95' },
     { op: 'match', pat: /<teleport to="body">/, why: '「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', from: 'actionbar.test.mjs:96' },
     { op: 'match', pat: /<template v-if="!isRoom && api">/, why: '「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', from: 'actionbar.test.mjs:99' },
-    { op: 'match', pat: /<ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="img\/ab-group\.svg"[^>]*:items="groupAll" @pick="pickGroup">/, why: '「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', from: 'actionbar.test.mjs:100' },
+    { op: 'match', pat: /<ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="\.\.\/\.\.\/img\/ab-group\.svg"[^>]*:items="groupAll" @pick="pickGroup">/, why: '「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', from: 'actionbar.test.mjs:100' },
     { op: 'match', pat: /<ops-menu-button v-if="\(!isRoom && api\) \|\| opsAll\.length"/, why: '「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', from: 'actionbar.test.mjs:101' },
-    { op: 'match', pat: /from '\.\/archive\.mjs'/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:140' },
+    { op: 'match', pat: /from '\.\.\/partner\/archive\.mjs'/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:140' },
     { op: 'match', pat: /<partner-op-dialog v-if="opDlg\.open" :friend="friend" :op="opDlg\.item\.key"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:141' },
     { op: 'match', pat: /role="separator"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:142' },
     { op: 'match', pat: /:aria-disabled="it\.ok === false \? 'true' : 'false'"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:144' },
@@ -58,10 +58,10 @@ export default {
     { op: 'notMatch', pat: /phoneOpsRows\(|manageItems\(/, why: '四個入口只負責畫出來：手機 m.js 用 buildPartnerMenu，不再自己組', from: 'partner-menu.test.mjs:68', msg: 'actionbar 不再直接組管理段' },
     { op: 'notMatch', pat: /class="abtn"[^>]*aria-label="喚醒"/, why: '接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模型）；喚醒按鈕與圖示；接班舊介面已清掉', from: 'partner-ops-ui.test.mjs:129', msg: '#539：喚醒不放大按鈕，改在「管理」裡（p:resume，離線才可按）', lf: true },
     { op: 'notMatch', pat: /archiveNote|ab-note|noteTimer/, why: '#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', from: 'result-toast.test.mjs:347', lf: true },
-    { op: 'match', pat: /import \{ showResult \} from '\.\/ui-kit\.mjs'/, why: '#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', from: 'result-toast.test.mjs:348', lf: true },
+    { op: 'match', pat: /import \{ showResult \} from '\.\.\/core\/ui-kit\.mjs'/, why: '#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', from: 'result-toast.test.mjs:348', lf: true },
     { op: 'match', pat: /const showSubs = computed\(\(\) => slot\.value\.subs\.ok\)/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:46', msg: '#539：子代理那一格由 barSlots 把關，固定顯示、用不到就反灰' },
     { op: 'match', pat: /data-slot="subs"[^>]*:aria-disabled="slot\.subs\.ok \? null : 'true'"/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:47' },
-    { op: 'match', pat: /src="img\/ab-agent\.svg"/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:48' },
+    { op: 'match', pat: /src="\.\.\/\.\.\/img\/ab-agent\.svg"/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:48' },
     { op: 'match', pat: /onBeforeUnmount\(\(\) => \{[^\n]*stopSubs\(\)/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:50' },
     { op: 'notMatch', pat: /v-html|innerHTML/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:51' },
     { op: 'match', pat: /tasks: Boolean\(props\.api\?\.tasksQuery\)/, why: '接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', from: 'tasks.test.mjs:58', lf: true },
@@ -80,80 +80,80 @@ export default {
     { op: 'match', pat: /data-slot="window" :class="\{ on: slot\.window\.term && termOn \}" :aria-pressed="slot\.window\.term \? String\(termOn\) : null"/, why: '大按鈕接線：第 2 格按下發 term，開著時有 on 與 aria-pressed、提示是回到訊息', from: 'term-entry.test.mjs:149', lf: true },
     { op: 'match', pat: /term: !lite\.value && props\.term\?\.ready === true/, why: '大按鈕接線：第 2 格按下發 term，開著時有 on 與 aria-pressed、提示是回到訊息', from: 'term-entry.test.mjs:150', msg: '終端分頁的簡版不放', lf: true },
     { op: 'match', pat: /const termBtn = computed\(\(\) => termButtonView\(termOn\.value, props\.term\?\.label \|\| ''\)\)/, why: '上排第 2 個大按鈕依狀態換字與圖示（#901b、#1029）：看訊息時「終端」＋終端圖示，看終端時「訊息」＋對話圖示', from: 'term-entry.test.mjs:172', lf: true },
-    { op: 'match', pat: /slot\.window\.term \? termBtn\.icon : 'img\/ab-window\.svg'/, why: '上排第 2 個大按鈕依狀態換字與圖示（#901b、#1029）：看訊息時「終端」＋終端圖示，看終端時「訊息」＋對話圖示', from: 'term-entry.test.mjs:173', msg: '圖示由 termButtonView 來', lf: true },
+    { op: 'match', pat: /slot\.window\.term \? termBtn\.icon : '\.\.\/\.\.\/img\/ab-window\.svg'/, why: '上排第 2 個大按鈕依狀態換字與圖示（#901b、#1029）：看訊息時「終端」＋終端圖示，看終端時「訊息」＋對話圖示', from: 'term-entry.test.mjs:173', msg: '圖示由 termButtonView 來', lf: true },
     { op: 'match', pat: /\{\{ slot\.window\.term \? termBtn\.label : slot\.window\.label \}\}/, why: '上排第 2 個大按鈕依狀態換字與圖示（#901b、#1029）：看訊息時「終端」＋終端圖示，看終端時「訊息」＋對話圖示', from: 'term-entry.test.mjs:174', msg: '文字由 termButtonView 來', lf: true },
     { op: 'match', pat: /:aria-label="slot\.window\.term \? termBtn\.label : slot\.window\.label"/, why: '上排第 2 個大按鈕依狀態換字與圖示（#901b、#1029）：看訊息時「終端」＋終端圖示，看終端時「訊息」＋對話圖示', from: 'term-entry.test.mjs:175', lf: true },
     { op: 'match', pat: /lite\.value \? props\.ops\.map/, why: '終端分頁：上方掛和夥伴對話同一個功能列，自己開的分頁只有「管理」可用，其餘 5 格反灰並有說明', from: 'term-tab-unify.test.mjs:55', msg: '簡版的管理選單用外面給的項目' },
     { op: 'match', pat: /data-slot="window"[^>]*@click="onWindow"/, why: '電腦版第 2 格樣板：喚醒時換圖示、點了開喚醒對話框（p:resume 那條路）；圖示檔存在', from: 'wake-slot-539.test.mjs:64' },
-    { op: 'match', pat: /:src="slot\.window\.wake \? 'img\/ab-wake\.svg' : slot\.window\.term \? termBtn\.icon : 'img\/ab-window\.svg'"/, why: '電腦版第 2 格樣板：喚醒時換圖示、點了開喚醒對話框（p:resume 那條路）；圖示檔存在', from: 'wake-slot-539.test.mjs:65' },
+    { op: 'match', pat: /:src="slot\.window\.wake \? '\.\.\/\.\.\/img\/ab-wake\.svg' : slot\.window\.term \? termBtn\.icon : '\.\.\/\.\.\/img\/ab-window\.svg'"/, why: '電腦版第 2 格樣板：喚醒時換圖示、點了開喚醒對話框（p:resume 那條路）；圖示檔存在', from: 'wake-slot-539.test.mjs:65' },
     { op: 'match', pat: /function onWindow\(\) \{[\s\S]{0,200}slot\.value\.window\.wake[\s\S]{0,200}pickOps\('p:resume'\)/, why: '電腦版第 2 格樣板：喚醒時換圖示、點了開喚醒對話框（p:resume 那條路）；圖示檔存在', from: 'wake-slot-539.test.mjs:66' },
     { op: 'match', pat: /const wakeItem = slot\.value\.window/, why: 'pickOps 的喚醒不能因為管理選單拿掉喚醒就失效：找項目要用含喚醒的那份', from: 'wake-slot-539.test.mjs:73' },
   ],
-  'relay/asn/ui/lib/agent-install.mjs': [
-    { op: 'match', pat: /import \{ agentSetupErrorText \} from '\.\/plain-errors\.mjs'/, why: 'agent-install 失敗文字走 plain-errors，不自己寫轉換', from: 'plain-errors.test.mjs:81', lf: true },
+  'relay/asn/ui/lib/launch/agent-install.mjs': [
+    { op: 'match', pat: /import \{ agentSetupErrorText \} from '\.\.\/notice\/plain-errors\.mjs'/, why: 'agent-install 失敗文字走 plain-errors，不自己寫轉換', from: 'plain-errors.test.mjs:81', lf: true },
     { op: 'match', pat: /const errText = agentSetupErrorText/, why: 'agent-install 失敗文字走 plain-errors，不自己寫轉換', from: 'plain-errors.test.mjs:82', lf: true },
     { op: 'notMatch', pat: /\.message \|\|/, why: 'agent-install 失敗文字走 plain-errors，不自己寫轉換', from: 'plain-errors.test.mjs:83', lf: true },
   ],
-  'relay/asn/ui/lib/att-actions.mjs': [
+  'relay/asn/ui/lib/photo/att-actions.mjs': [
     { op: 'match', pat: /!off && \$emit\('act', it\.key\)/, why: '守門：圖片下方有動作列；過期沒有任何動作；電腦沒有「分享」；手機才傳 phone', from: 'photo-inline.test.mjs:173' },
   ],
-  'relay/asn/ui/lib/auto-run.mjs': [
+  'relay/asn/ui/lib/launch/auto-run.mjs': [
     { op: 'match', pat: /first_message: foregroundOnly \? String\(firstMessage\)\.trim\(\) : ''/, why: '開新夥伴對話框：選 pi 不動使用者的顯示方式偏好、第一句話交給啟動端', from: 'partner-launch-ui.test.mjs:124', msg: '只能前台的（pi）第一句話走啟動參數' },
   ],
-  'relay/asn/ui/lib/avatar-badge.mjs': [
+  'relay/asn/ui/lib/avatar/avatar-badge.mjs': [
     { op: 'match', pat: /<span class="avb-v" aria-hidden="true" v-if="badge" v-html="badge">/, why: '電腦版名單與對話視窗：廠商小圖疊在頭像右下角，跟手機一樣（#336，裝飾用、不念），統一用 <asn-avatar>', from: 'roster-vendor-badge.test.mjs:28', msg: '小圖裝飾用、不念' },
   ],
-  'relay/asn/ui/lib/avatar.mjs': [
+  'relay/asn/ui/lib/avatar/avatar.mjs': [
     { op: 'notMatch', pat: /https?:\/\/|fetch\(/, why: '守門：自動產生用的是打包好的 DiceBear shapes（ui/vendor/dicebear.mjs），不連 api.dicebear.com', from: 'avatar.test.mjs:58', msg: 'avatar.mjs 不該有網址或 fetch' },
   ],
-  'relay/asn/ui/lib/call-session.mjs': [
+  'relay/asn/ui/lib/call/call-session.mjs': [
     { op: 'match', pat: /player\.enqueue\(`call:\$\{\+\+spoken\}`, say, \{ stream: true \}\)/, why: '守門：通話念回信走分段', from: 'speech-stream.test.mjs:87' },
   ],
-  'relay/asn/ui/lib/call-view.mjs': [
+  'relay/asn/ui/lib/call/call-view.mjs': [
     { op: 'notMatch', pat: /節點/, why: '守門：通話程式不碰金鑰、不直接連網；按鈕與畫面接上、文字純中文、不用 v-html', from: 'call-session.test.mjs:262' },
   ],
-  'relay/asn/ui/lib/claude-accounts.mjs': [
+  'relay/asn/ui/lib/account/claude-accounts.mjs': [
     { op: 'has', pat: 'makeAccountsApi(invoke)', why: '接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', from: 'claude-accounts.test.mjs:170' },
     { op: 'notMatch', pat: /accessToken|refreshToken|credentials|\bfetch\(|localStorage/, why: '接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', from: 'claude-accounts.test.mjs:176' },
     { op: 'notMatch', pat: /(?<![\w.$])invoke\(/, why: '⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', from: 'invoke-exit.test.mjs:322', msg: 'claude-accounts.mjs 還有直接 invoke(' },
     { op: 'has', pat: 'makeAccountsApi(invoke)', why: '⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', from: 'invoke-exit.test.mjs:324' },
   ],
-  'relay/asn/ui/lib/cloud-invite.mjs': [
+  'relay/asn/ui/lib/account/cloud-invite.mjs': [
     { op: 'match', pat: /components: \{ AsnCloudPanel \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:42', msg: '雲端邀請面板註冊共用元件', lf: true },
   ],
-  'relay/asn/ui/lib/connect-tools.mjs': [
+  'relay/asn/ui/lib/launch/connect-tools.mjs': [
     { op: 'notMatch', pat: /會自動安裝或更新/, why: '外掛結果照 Rust 實際回報顯示（和設定頁同一份文字）；查不到結果就不寫成功字樣', from: 'connect-tools.test.mjs:77', msg: '不再寫死成功字串' },
   ],
-  'relay/asn/ui/lib/core.mjs': [
+  'relay/asn/ui/lib/core/core.mjs': [
     { op: 'match', pat: /mergeHistory\(.*selfNode: this\.selfNode, deviceOf/, why: '守門：對話版面有「從 …」標記、只標自己寄的；core 把本機節點與名單傳給合併', from: 'account-me.test.mjs:219' },
     { op: 'has', pat: '訊息沒有送到：${friendlySendError(e.message)}', why: '守門：ChatPane 用僅顯示判斷禁用輸入與傳送；core 的 #fail 走白話轉換；m.html 頁首色調傳好友', from: 'display-only.test.mjs:68' },
     { op: 'match', pat: /k: 'sys', nudge: true/, why: '守門：對話區只有一般訊息內文走 Markdown；震動、系統提示、照片、檔案不走', from: 'markdown.test.mjs:152' },
   ],
-  'relay/asn/ui/lib/device-known.mjs': [
+  'relay/asn/ui/lib/device/device-known.mjs': [
     { op: 'notMatch', pat: /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/, why: '守門：檔案裡沒有看不見的字元（零寬、雙向）直接寫進來', from: 'device-known.test.mjs:69' },
   ],
-  'relay/asn/ui/lib/device-rename.mjs': [
+  'relay/asn/ui/lib/device/device-rename.mjs': [
     { op: 'match', pat: /notify\(alignNote\(r\.name\), 'ok'\)/, why: '#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fail；對齊成功＝ok、對齊失敗＝fail（手機 notifyResult 接收第二個參數）', from: 'result-toast.test.mjs:366', lf: true },
     { op: 'match', pat: /notify\(alignFailedNote\([^\n]*\), 'fail'\)/, why: '#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fail；對齊成功＝ok、對齊失敗＝fail（手機 notifyResult 接收第二個參數）', from: 'result-toast.test.mjs:367', lf: true },
   ],
-  'relay/asn/ui/lib/device-state.mjs': [
+  'relay/asn/ui/lib/device/device-state.mjs': [
     { op: 'notMatch', pat: /document\.|window\.|invoke\(|fetch\(|localStorage/, why: '守門：device-state 是純邏輯，不碰 DOM、不呼叫後端', from: 'device-state.test.mjs:170' },
   ],
-  'relay/asn/ui/lib/device-tree.mjs': [
+  'relay/asn/ui/lib/device/device-tree.mjs': [
     { op: 'match', pat: /\.\.\.\(k === 'claude' && usableAtText\(a\) \? \{ usableAt: usableAtText\(a\) \} : \{\}\)/, why: '上次確認可用（#1512 C2）：別台經後台回報的是 UTC 字串，一樣顯示成當地時間；設備頁的列帶出這行', from: 'claude-accounts.test.mjs:319', msg: '只有 Claude 的列帶' },
     { op: 'match', pat: /const named = deviceNameOf\(/, why: '顯示用名字：像指紋或含「指紋」的當成沒有名字（設備列表、認得的電腦都套）', from: 'device-known.test.mjs:85' },
   ],
-  'relay/asn/ui/lib/group-sheet.mjs': [
+  'relay/asn/ui/lib/rooms/group-sheet.mjs': [
     { op: 'match', pat: /\{\{ m\.label \}\}/, why: '畫面不顯示成員鍵與代號：樣板的插值裡沒有 key／ref／member／node（邀請碼 code 是給人貼的，可以顯示）', from: 'groups-template.test.mjs:55', lf: true },
   ],
-  'relay/asn/ui/lib/guide-doc.mjs': [
+  'relay/asn/ui/lib/settings/guide-doc.mjs': [
     { op: 'notMatch', pat: /v-html/, why: '守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', from: 'guides.test.mjs:65', msg: '指引內文不用 v-html', lf: true },
     { op: 'notMatch', pat: /v-html/, why: '頁面：指引是設定分頁的一個項目、是獨立的內頁有返回；內文只用文字插值，手機頁面不用 v-html 顯示指引', from: 'mobile-guides.test.mjs:53', msg: '內文元件沿用電腦版的守門：不用 v-html', lf: true },
   ],
-  'relay/asn/ui/lib/host.mjs': [
-    { op: 'match', pat: /listen: \(evt, fn\) => raw\.event\.listen\(evt, e => fn\(e\.payload\)\)/, why: '#1029 收到的畫面直接是內容（拆 payload 在 lib/host.mjs，lib/tauri.mjs 的 listen 原樣轉交）：收到第一幅就算開始看，結束也收得到', from: 'term-remote.test.mjs:121', msg: 'host.listen 交給回呼的是 payload 本身' },
+  'relay/asn/ui/lib/core/host.mjs': [
+    { op: 'match', pat: /listen: \(evt, fn\) => raw\.event\.listen\(evt, e => fn\(e\.payload\)\)/, why: '#1029 收到的畫面直接是內容（拆 payload 在 lib/core/host.mjs，lib/core/tauri.mjs 的 listen 原樣轉交）：收到第一幅就算開始看，結束也收得到', from: 'term-remote.test.mjs:121', msg: 'host.listen 交給回呼的是 payload 本身' },
   ],
-  'relay/asn/ui/lib/login-panel.mjs': [
+  'relay/asn/ui/lib/account/login-panel.mjs': [
     { op: 'match', pat: /checkAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:26', lf: true },
     { op: 'match', pat: /authApi\.setAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:26', lf: true },
     { op: 'match', pat: /authApi\.getAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:26', lf: true },
@@ -165,28 +165,28 @@ export default {
     { op: 'match', pat: /autostartApi\.get\(\)/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:52', lf: true },
     { op: 'match', pat: /@click="ask"/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:53', msg: '按「登出」先說明，不直接登出', lf: true },
   ],
-  'relay/asn/ui/lib/mobile-cloud.mjs': [
+  'relay/asn/ui/lib/mobile/mobile-cloud.mjs': [
     { op: 'notMatch', pat: /reissue|revokeOld/, why: '沒有重發金鑰（電腦版也沒有）：畫面寫明金鑰弄丟就撤銷後重新邀請', from: 'mobile-cloud.test.mjs:301', lf: true },
   ],
-  'relay/asn/ui/lib/mobile-confirm.mjs': [
+  'relay/asn/ui/lib/mobile/mobile-confirm.mjs': [
     { op: 'match', pat: /NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再查看終端'/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:583', lf: true },
     { op: 'match', pat: /if \(!bridge \|\| typeof bridge\[method\] !== 'function'\) return 'cancel'/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:584', msg: '橋不存在不能回 ok', lf: true },
     { op: 'match', pat: /const SCAN_RESULTS = \[\.\.\.RESULTS, 'denied', 'no_camera', 'bad_qr'\]/, why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:456', lf: true },
     { op: 'match', pat: /resolve\(allowed\.includes\(r\) \? r : 'cancel'\)/, why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:457', msg: '外殼回什麼字都先過白名單，不在名單內一律 cancel', lf: true },
   ],
-  'relay/asn/ui/lib/mobile-known-peers.mjs': [
+  'relay/asn/ui/lib/mobile/mobile-known-peers.mjs': [
     { op: 'match', pat: /import \{ confirmWithToken, scanFingerprint \} from '\.\/mobile-confirm\.mjs'/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:307', lf: true },
     { op: 'notMatch', pat: /confirmViewer/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:308', msg: '不用沒有憑證的那種', lf: true },
     { op: 'notMatch', pat: /remember|{ node: peer.node, fp/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:309', msg: '不再有「記住這台」、不送指紋', lf: true },
     { op: 'match', pat: /api\.scanConfirm\(node, challenge\)/, why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:462', lf: true },
   ],
-  'relay/asn/ui/lib/mobile-ops.mjs': [
+  'relay/asn/ui/lib/mobile/mobile-ops.mjs': [
     { op: 'match', pat: /export const hideAfterMs/, why: '#1800 手機與電腦共用同一份元件與文字：按鈕字只來自 OP_PROGRESS_TEXT', from: 'op-progress-inline-1800.test.mjs:141', lf: true },
   ],
-  'relay/asn/ui/lib/mobile-push.mjs': [
+  'relay/asn/ui/lib/mobile/mobile-push.mjs': [
     { op: 'notMatch', pat: /localStorage|sessionStorage|store\./, why: '權杖不寫 log、不存檔：外殼與前端都沒有把權杖丟進 Log／console／SharedPreferences', from: 'android-push.test.mjs:91', msg: '前端不存權杖', lf: true },
   ],
-  'relay/asn/ui/lib/mobile-remote-view.mjs': [
+  'relay/asn/ui/lib/mobile/mobile-remote-view.mjs': [
     { op: 'notMatch', pat: /start:\s*remoteViewApi\.start/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:230' },
     { op: 'notMatch', pat: /\.\.\.remoteViewApi/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:231', msg: '不能整包展開電腦版的介面（會帶進電腦版的 start）' },
     { op: 'notMatch', pat: /start:\s*remoteInputApi\.start/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:232', msg: '打字的發起也不能是電腦版的 start' },
@@ -194,20 +194,20 @@ export default {
     { op: 'match', pat: /const r = await confirm\(\)\s+if \(typeof opts\?\.wanted === 'function' && !opts\.wanted\(\)\) throw [^\n]+\s+if \(r === 'ok'\) return api\.start\(toNode, partner, machine\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:245', msg: '發起前一定先本人確認；確認回來時那一次已作廢就不送；ok 才送' },
     { op: 'match', pat: /confirm = \(\) => confirmViewer\(\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:246', msg: '預設的確認就是 PR③ 的 confirmViewer' },
   ],
-  'relay/asn/ui/lib/mobile.mjs': [
+  'relay/asn/ui/lib/mobile/mobile.mjs': [
     { op: 'match', pat: /DEFAULT_PREFS = \{[^}]*push: true/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:156', lf: true },
     { op: 'match', pat: /push: raw\?\.push !== false/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:156', lf: true },
     { op: 'notMatch', pat: /threadRows|threadTime|lastMessage/, why: '接線：最後使用的那位存在手機本機設定、點夥伴就成為最後使用並進到那一則對話；舊的對話層與列表程式已移除', from: 'mobile-ops.test.mjs:179', lf: true },
   ],
-  'relay/asn/ui/lib/model-catalog.mjs': [
+  'relay/asn/ui/lib/launch/model-catalog.mjs': [
     { op: 'notMatch', pat: /GEMINI_MODELS|CLAUDE_MODELS/, why: '接線：第 2 頁用本機清單，切換模型的對話框也讀 agent_models；寫死的清單已拿掉', from: 'local-models-2355p3.test.mjs:138' },
     { op: 'notMatch', pat: /function launchModelChoices\([^)]*local/, why: '接線：第 2 頁用本機清單，切換模型的對話框也讀 agent_models；寫死的清單已拿掉', from: 'local-models-2355p3.test.mjs:139', msg: 'launchModelChoices 不再有 local 條件' },
   ],
-  'relay/asn/ui/lib/partner-notice.mjs': [
-    { op: 'match', pat: /from '\.\/stuck-screens\.mjs'/, why: '#1813 只有一份來源：status_code、名單 screen_label、前端提醒都不准再寫死畫面代號的清單', from: 'guard-1808-g15-stuck-screens.test.mjs:66', lf: true },
+  'relay/asn/ui/lib/partner/partner-notice.mjs': [
+    { op: 'match', pat: /from '\.\.\/launch\/stuck-screens\.mjs'/, why: '#1813 只有一份來源：status_code、名單 screen_label、前端提醒都不准再寫死畫面代號的清單', from: 'guard-1808-g15-stuck-screens.test.mjs:66', lf: true },
     { op: 'notMatch', pat: /NOTICES\s*=\s*\{|VIEW_HINTS\s*=\s*\{/, why: '#1813 只有一份來源：status_code、名單 screen_label、前端提醒都不准再寫死畫面代號的清單', from: 'guard-1808-g15-stuck-screens.test.mjs:67', msg: 'partner-notice 不准再自己列提醒或提示的清單', lf: true },
   ],
-  'relay/asn/ui/lib/partner-ops-ui.mjs': [
+  'relay/asn/ui/lib/partner/partner-ops-ui.mjs': [
     { op: 'match', pat: /if \(props\.op !== 'info'\) \{[^\n]*emit\('run'[^\n]*emit\('close'\)/, why: '#1800 電腦版：非詳情的操作送出後對話框收起（發 run 事件），進度由提示列顯示；不再有進度版面', from: 'op-progress-inline-1800.test.mjs:125', lf: true },
     { op: 'match', pat: /@click="close">\{\{ T\.close \}\}</, why: '#1800 留框的進度：按鈕文字只能是「關閉」，不能有全形括號', from: 'op-progress-inline-1800.test.mjs:151', lf: true },
     { op: 'notMatch', pat: /emits: \['launch-new'\]/, why: '#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar 的 partner-op-strip、m.html 的 .m-ops-run）沒有任何按鈕', from: 'op-progress-inline-1800.test.mjs:305', lf: true },
@@ -221,34 +221,34 @@ export default {
     { op: 'match', pat: /v-if="st\.view && st\.view\.action && st\.view\.action\.kind === 'launch-new'" @click="launchNew">\{\{ T\.launchNew \}\}</, why: '模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', from: 'resume-no-record.test.mjs:73', lf: true },
     { op: 'match', pat: /emits: \['close', 'done', 'launch-new', 'run'\]/, why: '模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', from: 'resume-no-record.test.mjs:74', lf: true },
   ],
-  'relay/asn/ui/lib/quota-readers.mjs': [
+  'relay/asn/ui/lib/account/quota-readers.mjs': [
     { op: 'notMatch', pat: /(?<![\w.$])invoke\(/, why: '⑬：m.js 與 quota-readers 不再直接 invoke、走具名出口', from: 'invoke-exit.test.mjs:349', msg: 'quota-readers.mjs 還有直接 invoke(' },
     { op: 'has', pat: 'makeQuotaReadersApi(invoke)', why: '⑬：m.js 與 quota-readers 不再直接 invoke、走具名出口', from: 'invoke-exit.test.mjs:352' },
   ],
-  'relay/asn/ui/lib/relogin-bar.mjs': [
+  'relay/asn/ui/lib/account/relogin-bar.mjs': [
     { op: 'notMatch', pat: /listen\(AUTH_LOST_EVENT/, why: '畫面接線：帳號登入類事件不再直接 listen', from: 'account-events.test.mjs:100', lf: true },
   ],
-  'relay/asn/ui/lib/relogin-flow.mjs': [
+  'relay/asn/ui/lib/account/relogin-flow.mjs': [
     { op: 'match', pat: /reloginErrorText\(e\)/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:115', lf: true },
     { op: 'notMatch', pat: /e\?\.message/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:115', lf: true },
     { op: 'notMatch', pat: /node_setup|setup_device/, why: '接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', from: 'relogin-flow.test.mjs:144', msg: '不繞過原本的指令', lf: true },
   ],
-  'relay/asn/ui/lib/report-send.mjs': [
+  'relay/asn/ui/lib/core/report-send.mjs': [
     { op: 'has', pat: 'reportApi.send(kind, data)', why: '守門：reportSend 只透過 tauri.mjs 的 reportApi.send', from: 'report-bus.test.mjs:299' },
   ],
-  'relay/asn/ui/lib/room-hub.mjs': [
+  'relay/asn/ui/lib/rooms/room-hub.mjs': [
     { op: 'match', pat: /api\.post\(/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:512', lf: true },
     { op: 'match', pat: /api\.read\(/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:512', lf: true },
     { op: 'match', pat: /api\.rooms\(/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:512', lf: true },
     { op: 'match', pat: /const offlineKeysOf = room => new Set\(offlineNames\(room\?\.members\)\.map\(n => n\.key\)\)/, why: '離線（#1656）：applyWakes 把離線名單帶進標籤；畫面灰色加「離線」並有說明；room-hub 兩處都傳目前的離線名單', from: 'wake-tags.test.mjs:68' },
   ],
-  'relay/asn/ui/lib/roster.mjs': [
+  'relay/asn/ui/lib/roster/roster.mjs': [
     { op: 'match', pat: /entryKind: typeof a\.kind === 'string'/, why: '主控台查詢請求帶明確欄位（引擎、名字、條目種類、選填 pid），不從顯示名解析', from: 'partner-launch-ui.test.mjs:103', msg: '名單要把條目自己的 kind 帶進好友物件' },
   ],
-  'relay/asn/ui/lib/settings-cats.mjs': [
+  'relay/asn/ui/lib/settings/settings-cats.mjs': [
     { op: 'match', pat: /key: 'window', title: '視窗與系統匣'/, why: '結束原因的白話：告訴對方去哪裡打開，名稱要跟設定頁實際放勾選的那一區一致', from: 'remote-input-switch.test.mjs:42', lf: true },
   ],
-  'relay/asn/ui/lib/settings-panel.mjs': [
+  'relay/asn/ui/lib/settings/settings-panel.mjs': [
     { op: 'match', pat: /@open-link="url => act\('open-link', url\)"/, why: '電腦、手機都讀同一份（不各寫一次）', from: 'about-info.test.mjs:38' },
     { op: 'match', pat: /'open-update'/, why: '電腦、手機都讀同一份（不各寫一次）', from: 'about-info.test.mjs:38' },
     { op: 'match', pat: /key === 'share'\) act\('quota-share', \{ vendor, account: a\.account, shared: a\.shared \}\)/, why: '#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「⋯」選單有對應項目、呼叫原本的命令', from: 'account-card-2111f.test.mjs:64', lf: true },
@@ -367,7 +367,7 @@ export default {
     { op: 'match', pat: /<template v-if="t\.install">/, why: '#1548 ⑤ 旗標預設關：五家都沒有鈕（整個不渲染，不是灰掉）', from: 'tool-install.test.mjs:23', lf: true },
     { op: 'notMatch', pat: /launch-act"[^>]*:disabled/, why: '#1548 ⑤ 旗標預設關：五家都沒有鈕（整個不渲染，不是灰掉）', from: 'tool-install.test.mjs:24', lf: true },
     { op: 'match', pat: /act\('launch-recheck'\)">\{\{ st\.launch\.checking \? '正在檢查…' : '重新檢查' \}\}/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:51', lf: true },
-    { op: 'notMatch', pat: /怎麼安裝|怎麼更新|進行安裝|進行更新/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:52', msg: '文字只放在 lib/tool-install.mjs 一份，畫面樣板不寫死', lf: true },
+    { op: 'notMatch', pat: /怎麼安裝|怎麼更新|進行安裝|進行更新/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:52', msg: '文字只放在 lib/launch/tool-install.mjs 一份，畫面樣板不寫死', lf: true },
     { op: 'match', pat: /關閉視窗時/, why: '接線：設定頁有兩個控制項，存檔欄位 closeTo，Rust 端註冊了對應指令', from: 'tray.test.mjs:28' },
     { op: 'match', pat: /登入時自動啟動 ASN/, why: '接線：設定頁有兩個控制項，存檔欄位 closeTo，Rust 端註冊了對應指令', from: 'tray.test.mjs:29' },
     { op: 'match', pat: /v-if="st\.autostart\.supported"/, why: '接線：設定頁有兩個控制項，存檔欄位 closeTo，Rust 端註冊了對應指令', from: 'tray.test.mjs:30', msg: '不支援的系統隱藏自動啟動開關' },
@@ -383,12 +383,12 @@ export default {
     { op: 'match', pat: /<asn-update-panel [^>]*:auto-check="st\.autoCheck"[^>]*@toggle="on => act\('autoCheck', on\)" @check="act\('check-update'\)"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:122' },
     { op: 'match', pat: /@open-log="act\('open-ui-log'\)"/, why: '按下去：送出 open-ui-log，樞紐接得住並交給 openUiLog', from: 'view-log.test.mjs:46', lf: true },
   ],
-  'relay/asn/ui/lib/task-tree-view.mjs': [
+  'relay/asn/ui/lib/tasks/task-tree-view.mjs': [
     { op: 'match', pat: /<small class="tm-where">/, why: '#1909 運行位置：黃標籤只在「運行位置」那一行，其餘不加料（#1860 F 樹狀後每個節點一處）', from: 'task-manager.test.mjs:426' },
     { op: 'notMatch', pat: /class="tm-node"[^>]*native/, why: '#1909 運行位置：黃標籤只在「運行位置」那一行，其餘不加料（#1860 F 樹狀後每個節點一處）', from: 'task-manager.test.mjs:427', msg: '不標整個節點' },
     { op: 'notMatch', pat: /invoke\(|fetch\(|taskManagerList|partnerOp/, why: '#1860F 設定頁用樹、不再有表格；元件不直接呼叫後端', from: 'task-tree-1860f.test.mjs:261', msg: '元件只吃資料、只送 act' },
   ],
-  'relay/asn/ui/lib/tauri.mjs': [
+  'relay/asn/ui/lib/core/tauri.mjs': [
     { op: 'notMatch', pat: /listen\('attach-cache-cleared'/, why: '畫面接線：帳號登入類事件不再直接 listen', from: 'account-events.test.mjs:101', lf: true },
     { op: 'match', pat: /'auth_ai_wake_limit_get'/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:32', lf: true },
     { op: 'match', pat: /'auth_ai_wake_limit_set'/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:32', lf: true },
@@ -430,16 +430,16 @@ export default {
     { op: 'match', pat: /export const listen = /, why: '接線：三個 api 物件、手機兩個 api 不再帶 listen；終端畫面檔不直接 listen', from: 'term-hub-2038.test.mjs:253', msg: 'listen 本身還匯出給別處（asn:* 事件）' },
     { op: 'match', pat: /invoke\('term_view_input', \{ viewId, data, paste: !!paste, ime: !!ime \}\)/, why: 'tauri 的 input 把組字旗標傳給 term_view_input；紀錄只在 Rust 端記數量', from: 'term-input-log.test.mjs:49' },
     { op: 'has', pat: "termSend: req => invoke('term_send', { req })", why: '接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', from: 'term-panel.test.mjs:224', lf: true },
-    { op: 'match', pat: /export const listen = \(evt, fn\) => H\(\)\.listen\(evt, fn\)/, why: '#1029 收到的畫面直接是內容（拆 payload 在 lib/host.mjs，lib/tauri.mjs 的 listen 原樣轉交）：收到第一幅就算開始看，結束也收得到', from: 'term-remote.test.mjs:122', msg: 'tauri.mjs 的 listen 原樣轉交給 host（不再包一層）' },
+    { op: 'match', pat: /export const listen = \(evt, fn\) => H\(\)\.listen\(evt, fn\)/, why: '#1029 收到的畫面直接是內容（拆 payload 在 lib/core/host.mjs，lib/core/tauri.mjs 的 listen 原樣轉交）：收到第一幅就算開始看，結束也收得到', from: 'term-remote.test.mjs:122', msg: 'tauri.mjs 的 listen 原樣轉交給 host（不再包一層）' },
     { op: 'match', pat: /pause: \(viewId, paused\) => invoke\('term_view_set', \{ viewId, paused: !!paused \}\)/, why: '前端 API：pause 對應到 term_view_set，帶觀看編號與旗標', from: 'term-view-pause.test.mjs:13' },
     { op: 'has', pat: "invoke('term_view_input'", why: '守門：xterm 收輸入、沒有捲動記錄；輸入只接 onData，不走舊的 term_send／term_answer', from: 'term-view.test.mjs:134', msg: '只有一個入口命令' },
     { op: 'match', pat: /call\('open_ui_log'\)/, why: '路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數、只開機器資料夾的 ui.log', from: 'view-log.test.mjs:79', lf: true },
     { op: 'notMatch', pat: /call\(\s*['"]open_ui_log['"]\s*,/, why: '路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數、只開機器資料夾的 ui.log', from: 'view-log.test.mjs:80', lf: true },
   ],
-  'relay/asn/ui/lib/term-history.mjs': [
+  'relay/asn/ui/lib/term/term-history.mjs': [
     { op: 'match', pat: /return Number\(deltaY\) < 0 && Number\(scrollTop\) <= 0/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:248' },
   ],
-  'relay/asn/ui/lib/term-remote-input.mjs': [
+  'relay/asn/ui/lib/term/term-remote-input.mjs': [
     { op: 'match', pat: /term\.write\(frameToWrite\(\{ text: props\.snap \}\)\)/, why: '#1647 #1699 #1761 #1784 接線：chatpane 的等待底圖那一行不能經過去顏色／接折行的函式', from: 'guard-1808-g4-term-screen.test.mjs:68', lf: true },
     { op: 'notMatch', pat: /<pre/, why: '#1647 #1699 #1761 #1784 接線：chatpane 的等待底圖那一行不能經過去顏色／接折行的函式', from: 'guard-1808-g4-term-screen.test.mjs:69', lf: true },
     { op: 'match', pat: /finish\(inputStartError\(e\)\)/, why: '開始打字時取消本人驗證：另外說沒有完成本人驗證，不用通用的「沒開始」；那句放回輸入框', from: 'mobile-term-view.test.mjs:304', lf: true },
@@ -458,7 +458,7 @@ export default {
     { op: 'match', pat: /term\.onData\(d => send\(d, false\)\)/, why: '打字的畫面：只有這支有按鍵的路；xterm 不關輸入；看畫面那支照舊只能看', from: 'term-remote-input.test.mjs:37' },
     { op: 'match', pat: /openTerm\(Terminal, inputXtermOptions\(/, why: '打字的畫面：只有這支有按鍵的路；xterm 不關輸入；看畫面那支照舊只能看', from: 'term-remote-input.test.mjs:38' },
   ],
-  'relay/asn/ui/lib/term-remote.mjs': [
+  'relay/asn/ui/lib/term/term-remote.mjs': [
     { op: 'match', pat: /emit\('started', \{ \.\.\.r, machine: props\.machine \|\| props\.node \}\)/, why: 'chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', from: 'mobile-known-peers.test.mjs:343', lf: true },
     { op: 'match', pat: /emits: \['cancel', 'status', 'started', 'ended', 'screen'\]/, why: 'chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', from: 'mobile-known-peers.test.mjs:344', lf: true },
     { op: 'match', pat: /if \(e\?\.code === 'cancel'\) \{ cleanup\(\); emit\('cancel'\); return \}/, why: 'mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，cancel／no_lock 什麼都不送', from: 'mobile-term-view.test.mjs:206' },

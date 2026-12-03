@@ -1,11 +1,11 @@
 // 本機程序掃描出來的「僅顯示」條目（kind＝process、receivable＝false）：不顯示忙碌、不能輸入、錯誤白話。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isDisplayOnly, displayOnlyHint, DISPLAY_ONLY_TAG, friendlySendError } from '../ui/lib/display-only.mjs'
-import { buildFriends } from '../ui/lib/roster.mjs'
-import { headTone, warnKind } from '../ui/lib/head-tone.mjs'
-import { canCallPartner } from '../ui/lib/mobile-call.mjs'
-import { canOfferCall } from '../ui/lib/actionbar.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { isDisplayOnly, displayOnlyHint, DISPLAY_ONLY_TAG, friendlySendError } from '../ui/lib/partner/display-only.mjs'
+import { buildFriends } from '../ui/lib/roster/roster.mjs'
+import { headTone, warnKind } from '../ui/lib/call/head-tone.mjs'
+import { canCallPartner } from '../ui/lib/mobile/mobile-call.mjs'
+import { canOfferCall } from '../ui/lib/chat/actionbar.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const proc = { id: 'n/grok #65324（前景）', node: 'n', agent: 'grok #65324（前景）', engine: 'grok', entryKind: 'process', receivable: false, status: 'busy' }
 const normal = { id: 'n/小明', node: 'n', agent: '小明', engine: 'claude', entryKind: null, status: 'busy' }
@@ -55,7 +55,7 @@ test('名單：receivable＝false 會帶進好友物件，沒給的不多出欄�
 })
 
 test('守門：ChatPane 用僅顯示判斷禁用輸入與傳送；core 的 #fail 走白話轉換；m.html 頁首色調傳好友', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(pane.includes('displayOnly'))
   assert.ok(pane.includes('class="to-busy to-readonly"'))
   assert.ok(pane.includes(':disabled="displayOnly"'))

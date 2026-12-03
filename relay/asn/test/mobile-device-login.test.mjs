@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LOGIN_TEXT, VENDORS, VENDOR_HOSTS, fetchView, requestView, safeLoginUrl, secondsLeft } from '../ui/lib/mobile-device-login.mjs'
+import { LOGIN_TEXT, VENDORS, VENDOR_HOSTS, fetchView, requestView, safeLoginUrl, secondsLeft } from '../ui/lib/mobile/mobile-device-login.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -66,11 +66,11 @@ test('登入網址：只有 https、ASCII、沒有帳密、埠只能 443、主�
 })
 
 test('登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交出去之前也再驗一次', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const v = fetchView\(r, loginSt\.vendor\)/)
   assert.equal((js.match(/loginSt\.url\s*=|url: v\.url|\burl:\s*r\.url/g) ?? []).length, 1, 'loginSt.url 只從 fetchView 的結果來')
   assert.match(js, /if \(v\.stage === 'show'\) \{ Object\.assign\(loginSt, \{ stage: 'show', url: v\.url,/)
-  const html = read('../ui/m.html')
+  const html = read('../ui/pages/m/m.html')
   // 手機 WebView 不認 target=_blank：畫面不再放網址連結，改成按鈕、按下去才由 loginOpenPage 把 loginSt.url 交給 openLink
   assert.equal((html.match(/:href="loginSt\.url"/g) ?? []).length, 0)
   assert.match(js, /const loginOpenPage = async \(\) => \{\s*const url = loginSt\.url/)
@@ -113,12 +113,12 @@ test('守門（手機 Rust）：取回時驗章只用手機本機記住的電腦
 })
 
 test('守門（手機畫面）：代碼不給複製、不能選取；離開頁面與進背景就清；送出只在確認階段；不寫 log', () => {
-  const html = read('../ui/m.html')
+  const html = read('../ui/pages/m/m.html')
   const blk = html.slice(html.indexOf('<div class="m-dv-login"'), html.indexOf('</div>', html.indexOf('<div class="m-dv-login"')))
   assert.ok(blk.includes('{{ loginSt.code }}') && blk.includes('@click="loginOpenPage"'))
   assert.doesNotMatch(blk, /copy|複製|clipboard/i, '沒有複製')
-  assert.match(read('../ui/mobile.css'), /\.m-dv-code\{[^}]*user-select:none/)
-  const js = jsSource('ui/m.js')
+  assert.match(read('../ui/themes/base/mobile.css'), /\.m-dv-code\{[^}]*user-select:none/)
+  const js = jsSource('ui/pages/m/m.js')
   const sec = js.slice(js.indexOf('const loginSt = reactive('), js.indexOf('const loginClose = () => loginReset()'))
   assert.doesNotMatch(sec, /console\.|clipboard|localStorage|sessionStorage|store_save/, '網址代碼不進 log、不存')
   assert.ok(sec.includes("if (loginSt.stage !== 'confirm') return") && sec.includes('mobileSetupApi.deviceRequest(node, vendor)'), '送出只在確認階段')
@@ -126,7 +126,7 @@ test('守門（手機畫面）：代碼不給複製、不能選取；離開頁�
   assert.match(js, /setupReset\(\); loginReset\(\)/, '離開設備頁就清')
   assert.match(sec, /const loginWipe = \(\) => \{ Object\.assign\(loginSt, \{ url: '', code: '', exp: 0, left: 0 \}\) \}/)
   assert.match(sec, /const loginStop = \(\) => \{[^\n]*mobileSetupApi\.deviceCancel\(loginSt\.rid\)/, '停止時連 Rust 記著的私鑰也丟掉')
-  assert.match(read('../ui/lib/tauri.mjs'), /deviceCancel: rid => call\('setup_device_cancel', \{ rid \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
+  assert.match(read('../ui/lib/core/tauri.mjs'), /deviceCancel: rid => call\('setup_device_cancel', \{ rid \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
   assert.match(sec, /const loginReset = \(\) => \{ loginStop\(\);/)
   assert.match(sec, /const loginEnd = \(text, good = false\) => \{ loginStop\(\);/)
 })
@@ -146,7 +146,7 @@ test('登入網址主機清單：JS 與 Rust（device_relay.rs）一模一樣', 
 })
 
 test('接線（#1860）：手機設備細部頁不再有登入按鈕，只剩新電腦引導卡的「登入」開確認；確認與進度仍在詳情裡原位顯示', () => {
-  const html = read('../ui/m.html'), js = jsSource('ui/m.js')
+  const html = read('../ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   assert.ok(!html.includes('showLoginButton') && !js.includes('showLoginButton'))
   assert.ok(js.includes("else if (row.key === 'codex') loginAsk(d.key, 'codex')"), '引導卡的 Codex 登入')
 })

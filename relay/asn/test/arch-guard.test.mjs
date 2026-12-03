@@ -18,10 +18,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
+// lib 搬進分組資料夾後（#2479 畫面批）：lib/ 底下一層是「分組資料夾」，掃的是分組資料夾裡的檔（＝原本直接放在 lib/ 底下的那批）；
+// 同名子模組資料夾（lib/<組>/chatpane/）仍由 jsSource 一起讀，不單獨掃
+const scanFolders = (sub) => sub === 'lib'
+  ? fs.readdirSync(path.join(UI, sub), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${sub}/${e.name}`).sort()
+  : [sub]
 const readDir = (sub) => {
   const dir = path.join(UI, sub)
   if (!fs.existsSync(dir)) return []
-  return fs.readdirSync(dir).filter((f) => /\.m?js$/.test(f)).sort().map((f) => ({ name: `${sub}/${f}`, src: jsSource(`ui/${sub}/${f}`) }))
+  return scanFolders(sub).flatMap((folder) => fs.readdirSync(path.join(UI, folder)).filter((f) => /\.m?js$/.test(f)).sort().map((f) => ({ name: `${folder}/${f}`, src: jsSource(`ui/${folder}/${f}`) })))
 }
 
 // 去掉註解再掃（註解裡提到這些字不算違規）。// 前面是冒號或引號的（網址）不當成註解。
@@ -45,38 +50,38 @@ const hits = (files, rule) => files.filter((f) => DETECT[rule](stripComments(f.s
 const LIB_ALLOW = {
   android: {
     // mobile-call.mjs 只在註解提到，不算
-    'lib/mobile.mjs': '手機殼：androidBridge 的唯一定義處，階段 1 的 F3 會併入 shells/caps-android',
-    'lib/mobile-confirm.mjs': '手機確認框的橋接呼叫，F3 併入 caps-android',
+    'lib/mobile/mobile.mjs': '手機殼：androidBridge 的唯一定義處，階段 1 的 F3 會併入 shells/caps-android',
+    'lib/mobile/mobile-confirm.mjs': '手機確認框的橋接呼叫，F3 併入 caps-android',
   },
   tauriGlobal: {
-    'lib/host.mjs': '主機接縫（#1763 F3）：前端讀主機物件的唯一處（skin-boot.js 不在 lib 內；test/host-seam.test.mjs 守整個 ui/）',
+    'lib/core/host.mjs': '主機接縫（#1763 F3）：前端讀主機物件的唯一處（skin-boot.js 不在 lib 內；test/host-seam.test.mjs 守整個 ui/）',
   },
   storage: {
-    'lib/local-prefs.mjs': '本機偏好的唯一存取處（鍵名由 prefs-keys 測試鎖住）',
+    'lib/settings/local-prefs.mjs': '本機偏好的唯一存取處（鍵名由 prefs-keys 測試鎖住）',
   },
   document: {
-    'lib/actionbar.mjs': '動作列：量測與焦點，屬 DOM 工具，非設定層',
-    'lib/annotator.mjs': '圖片標註畫布',
-    'lib/avatar-canvas.mjs': '大頭貼裁切畫布',
-    'lib/chatpane.mjs': '聊天窗：捲動、焦點、選取',
-    'lib/core.mjs': '核心 DOM 輔助（剪貼簿、焦點）',
-    'lib/dialog.mjs': '彈出框：焦點陷阱',
-    'lib/photo-canvas.mjs': '圖片畫布',
-    'lib/report-bus.mjs': '回報匯流排：全域事件',
-    'lib/report-reload.mjs': '回報重載：全域事件',
-    'lib/tauri.mjs': '出口：拖曳、全域事件',
-    'lib/term-remote-input.mjs': '遠端終端輸入：鍵盤事件',
-    'lib/term-remote.mjs': '遠端終端：DOM',
-    'lib/term-view.mjs': '終端畫面：DOM',
+    'lib/chat/actionbar.mjs': '動作列：量測與焦點，屬 DOM 工具，非設定層',
+    'lib/photo/annotator.mjs': '圖片標註畫布',
+    'lib/avatar/avatar-canvas.mjs': '大頭貼裁切畫布',
+    'lib/chat/chatpane.mjs': '聊天窗：捲動、焦點、選取',
+    'lib/core/core.mjs': '核心 DOM 輔助（剪貼簿、焦點）',
+    'lib/core/dialog.mjs': '彈出框：焦點陷阱',
+    'lib/photo/photo-canvas.mjs': '圖片畫布',
+    'lib/core/report-bus.mjs': '回報匯流排：全域事件',
+    'lib/core/report-reload.mjs': '回報重載：全域事件',
+    'lib/core/tauri.mjs': '出口：拖曳、全域事件',
+    'lib/term/term-remote-input.mjs': '遠端終端輸入：鍵盤事件',
+    'lib/term/term-remote.mjs': '遠端終端：DOM',
+    'lib/term/term-view.mjs': '終端畫面：DOM',
   },
 }
 // 現在已是「只收快照、只送 act」的元件檔（規則 R4）
-const SNAPSHOT_COMPONENTS = ['lib/settings-panel.mjs', 'lib/task-tree-view.mjs']
+const SNAPSHOT_COMPONENTS = ['lib/settings/settings-panel.mjs', 'lib/tasks/task-tree-view.mjs']
 // R5：lib 裡有畫面樣板、又直接 import tauri.mjs 的元件
 const COMPONENT_TAURI_ALLOW = {
-  'lib/chatpane.mjs': '聊天窗整個面板，尚未搬進 shells；階段 5 處理',
-  'lib/login-panel.mjs': '登入／登出元件：設定「個人」頁的子元件，C 系列搬家時改成快照＋act',
-  'lib/cloud-invite.mjs': '雲端代理邀請元件：設定「雲端」頁的子元件，C 系列搬家時改成快照＋act',
+  'lib/chat/chatpane.mjs': '聊天窗整個面板，尚未搬進 shells；階段 5 處理',
+  'lib/account/login-panel.mjs': '登入／登出元件：設定「個人」頁的子元件，C 系列搬家時改成快照＋act',
+  'lib/account/cloud-invite.mjs': '雲端代理邀請元件：設定「雲端」頁的子元件，C 系列搬家時改成快照＋act',
 }
 
 const lib = readDir('lib')
@@ -93,7 +98,7 @@ const checkRatchet = (rule, found, allow) => {
 }
 
 test('規則偵測器抓得到壞字、不會誤抓註解與一般字（守門自己要有牙齒）', () => {
-  const bad = { android: 'const a = window.AsnAndroid', tauriGlobal: 'const T = globalThis.__TAURI__', storage: "localStorage.getItem('x')", document: 'document.querySelector("a")', invoke: "await invoke('x')", importsTauri: "import { authApi } from './tauri.mjs'", userAgent: 'navigator.userAgent' }
+  const bad = { android: 'const a = window.AsnAndroid', tauriGlobal: 'const T = globalThis.__TAURI__', storage: "localStorage.getItem('x')", document: 'document.querySelector("a")', invoke: "await invoke('x')", importsTauri: "import { authApi } from '../core/tauri.mjs'", userAgent: 'navigator.userAgent' }
   for (const [rule, code] of Object.entries(bad)) {
     assert.equal(DETECT[rule](stripComments(code)), true, `${rule} 要抓得到`)
     assert.equal(DETECT[rule](stripComments(`// ${code}`)), false, `${rule}：註解裡不算`)
@@ -111,10 +116,14 @@ test('規則偵測器抓得到壞字、不會誤抓註解與一般字（守門�
 
 test('掃描範圍：lib／parts／layouts／shells 底下只能有「拆檔資料夾」（#2479，同名檔案的子模組，readDir 用 jsSource 一起讀），其他子目錄的檔案會漏掃', () => {
   for (const sub of ['lib', 'parts', 'layouts', 'shells']) {
-    const dir = path.join(UI, sub)
-    if (!fs.existsSync(dir)) continue
-    const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !fs.existsSync(path.join(dir, `${e.name}.mjs`)) && !fs.existsSync(path.join(dir, `${e.name}.js`))).map((e) => `${sub}/${e.name}`)
-    assert.deepEqual(subdirs, [], `${sub}/ 出現子目錄：${subdirs.join('、')}。守門只掃一層，要放子目錄請先讓 readDir 改成遞迴`)
+    if (!fs.existsSync(path.join(UI, sub))) continue
+    // lib 底下一層是分組資料夾（#2479 畫面批）：lib/ 根上不准再有散檔（會漏掃），要檢查的是每個分組資料夾裡有沒有「不是拆檔資料夾」的子目錄
+    if (sub === 'lib') assert.deepEqual(fs.readdirSync(path.join(UI, sub)).filter((f) => /\.m?js$/.test(f)), [], 'lib/ 根上有散檔：守門只掃分組資料夾裡的檔，請放進對應的分組資料夾')
+    for (const folder of scanFolders(sub)) {
+      const dir = path.join(UI, folder)
+      const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !fs.existsSync(path.join(dir, `${e.name}.mjs`)) && !fs.existsSync(path.join(dir, `${e.name}.js`))).map((e) => `${folder}/${e.name}`)
+      assert.deepEqual(subdirs, [], `${folder}/ 出現子目錄：${subdirs.join('、')}。守門只掃一層，要放子目錄請先讓 readDir 改成遞迴`)
+    }
   }
 })
 

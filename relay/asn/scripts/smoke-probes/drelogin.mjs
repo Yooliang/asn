@@ -83,7 +83,7 @@ export default {
   key: 'drelogin',
   kind: '電腦版重新登入 Claude 檢查',
   source: probe => dreloginProbeSource(typeof probe.drelogin === 'string' ? probe.drelogin : 'remote'),
-  scenarios: CASES.map(c => ({ name: c.name, page: 'list.html', width: 1100, height: 760, state: { signedIn: true, drelogin: c.kind }, ready: '#app.win .dv-my .dv-acct', probe: { drelogin: c.kind }, ...(c.shot ? { shot: c.shot } : {}) })),
+  scenarios: CASES.map(c => ({ name: c.name, page: 'pages/list/list.html', width: 1100, height: 760, state: { signedIn: true, drelogin: c.kind }, ready: '#app.win .dv-my .dv-acct', probe: { drelogin: c.kind }, ...(c.shot ? { shot: c.shot } : {}) })),
   // 這台（P）與辦公室（Q）：本機情境讓這台的 Claude 登入失效；別台情境讓 Q 回報登入失效（healthy 是正常）；送出要求與查狀態都只記下來
   table: (scenario, t) => {
     const kind = scenario.state?.drelogin

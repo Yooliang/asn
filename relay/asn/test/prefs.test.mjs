@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { FRAMES, FRAME_LABEL, NOTIFY_ITEMS, NOTIFY_KEYS, isNativeFrame, normalizeFrame, notifyFromSaved, notifyPlan, notifySummary, notifyWith } from '../ui/lib/prefs.mjs'
-import { removeAvatarUpload, uploadAvatarFile } from '../ui/lib/avatar.mjs'
+import { FRAMES, FRAME_LABEL, NOTIFY_ITEMS, NOTIFY_KEYS, isNativeFrame, normalizeFrame, notifyFromSaved, notifyPlan, notifySummary, notifyWith } from '../ui/lib/settings/prefs.mjs'
+import { removeAvatarUpload, uploadAvatarFile } from '../ui/lib/avatar/avatar.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
@@ -76,7 +76,7 @@ test('通知：每個開關各自管一件事（右下角通知／一般訊息�
 })
 
 test('守門：樞紐用 notifyPlan 決定聲音與右下角通知，存檔寫 notify，不再有「音效」', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const plan = notifyPlan\(n, notifyPrefs\.value, me\.status\)/)
   assert.match(js, /if \(plan\.sound\) SOUNDS\[plan\.sound\]/)
   assert.match(js, /if \(plan\.toast\) void windowApi\.showToast\(/)
@@ -84,7 +84,7 @@ test('守門：樞紐用 notifyPlan 決定聲音與右下角通知，存檔寫 n
   assert.match(js, /notifyFromSaved\(savedMe\)/)
   assert.match(js, /\bfile: \(\) =>/, '收到檔案有自己的聲音')
   assert.doesNotMatch(js, /soundOn/)
-  assert.doesNotMatch(read('ui/lib/settings-panel.mjs'), /音效/)
+  assert.doesNotMatch(read('ui/lib/settings/settings-panel.mjs'), /音效/)
 })
 
 test('點自己的大頭貼：選到圖 → 縮圖 → 上傳，成功與失敗都回中文訊息', async () => {
@@ -115,18 +115,18 @@ test('改回自動產生：送 null', async () => {
 })
 
 test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', () => {
-  const html = read('ui/list.html'), js = jsSource('ui/list.js'), panel = read('ui/lib/settings-panel.mjs')
+  const html = read('ui/pages/list/list.html'), js = jsSource('ui/pages/list/list.js'), panel = read('ui/lib/settings/settings-panel.mjs')
   assert.equal(html.match(/ref="avFile"/g).length, 1, '只有一個檔案輸入')
   // 設定聊天窗的大頭貼區保留（它有自己的檔案輸入，把選到的檔案交給樞紐）；畫面搬進共用元件 AsnProfilePanel（#1763 C5），選檔後仍由設定頁的 pickFile 交出 avatar-file
   assert.match(read('ui/parts/profile-panel.mjs'), /選擇圖片…/)
-  assert.match(read('ui/lib/avatar-pick.mjs'), /uploadAvatarFile\(file, avApi\)/)   // 選檔後裁切上傳，電腦與手機共用（lib/avatar-pick.mjs）
+  assert.match(read('ui/lib/avatar/avatar-pick.mjs'), /uploadAvatarFile\(file, avApi\)/)   // 選檔後裁切上傳，電腦與手機共用（lib/avatar/avatar-pick.mjs）
   assert.match(js, /useAvatarPick\(ref, /)
   assert.match(js, /removeAvatarUpload\(avApi\)/)
 })
 
 test('守門：設定頁的通知是四個勾選、視窗外框是下拉，不再是按鈕', async () => {
   // 通知那四個勾選已搬進共用元件 AsnNotifyPanel（#1763 C4）：改成真的掛載電腦設定頁，數畫出來的是四個勾選框、沒有任何按鈕，勾了會送 act('notify', { key, on })
-  const { SettingsPanel } = await import('../ui/lib/settings-panel.mjs')
+  const { SettingsPanel } = await import('../ui/lib/settings/settings-panel.mjs')
   const { mountComponent } = await import('./helpers/render.mjs')
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: false, nudge: true, file: false } }, catKey: 'notify' })
   try {
@@ -143,14 +143,14 @@ test('守門：設定頁的通知是四個勾選、視窗外框是下拉，不�
     assert.equal(look.findAll('select[aria-label="視窗外框"]').length, 1, '視窗外框是下拉')
     assert.equal(look.findAll('button').length, 0)
   } finally { look.unmount() }
-  const html = read('ui/lib/settings-panel.mjs') + read('ui/list.html')
+  const html = read('ui/lib/settings/settings-panel.mjs') + read('ui/pages/list/list.html')
   assert.doesNotMatch(html, /aria-label="音效"/)
 })
 
 test('守門：名單與對話視窗都有調整大小把手與外框切換；原生外框時藏起自畫的標題列', () => {
-  for (const f of ['ui/list.html', 'ui/chat.html']) assert.match(read(f), /class="rz"/, f)
-  assert.match(read('ui/chat.js'), /initFrame\(\)/)
-  assert.match(jsSource('ui/list.js'), /initFrame\(\)/)
+  for (const f of ['ui/pages/list/list.html', 'ui/pages/chat/chat.html']) assert.match(read(f), /class="rz"/, f)
+  assert.match(read('ui/pages/chat/chat.js'), /initFrame\(\)/)
+  assert.match(jsSource('ui/pages/list/list.js'), /initFrame\(\)/)
   const css = styleCss()
   assert.match(css, /html\.frame-native \.titlebar,html\.frame-native \.rz\{display:none\}/)
 })
@@ -165,5 +165,5 @@ test('守門：整合模式分頁列和對話區之間沒有間隙，選中的�
 
 test('守門：拖邊緣調整大小需要的權限有開', () => {
   assert.match(read('src-tauri/capabilities/default.json'), /core:window:allow-start-resize-dragging/)
-  assert.match(read('ui/lib/tauri.mjs'), /startResizeDragging/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /startResizeDragging/)
 })

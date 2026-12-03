@@ -1,9 +1,9 @@
 // 名單即時：本機視窗直接讀本機狀態、門鈴／回前景合併重拉。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { coalesced, overlayLocal } from '../ui/lib/local-status.mjs'
-import { isTabBusy } from '../ui/lib/ctabs.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { coalesced, overlayLocal } from '../ui/lib/partner/local-status.mjs'
+import { isTabBusy } from '../ui/lib/roster/ctabs.mjs'
 import { memStore } from './helpers.mjs'
 
 const fr = (id, node, status, extra = {}) => [id, { id, node, agent: id.split('/')[1], nick: id.split('/')[1], status, psm: 'asn', contextPct: null, ...extra }]

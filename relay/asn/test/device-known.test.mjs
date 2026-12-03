@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NAME_RULE_HINT, deviceNameError, joinKnown, shortFp } from '../ui/lib/device-known.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { NAME_RULE_HINT, deviceNameError, joinKnown, shortFp } from '../ui/lib/device/device-known.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const U = n => String.fromCharCode(n)
 
@@ -26,7 +26,7 @@ test('joinKnown：列的 key＝紀錄的 node；不在畫面列表裡的（含�
 })
 
 test('改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', () => {
-  const list = jsSource('ui/list.js')
+  const list = jsSource('ui/pages/list/list.js')
   const fn = list.slice(list.indexOf('async function renameDevice('), list.indexOf('async function forgetKnown('))
   assert.ok(fn.indexOf('renameDeviceCall(invoke') < fn.indexOf('return null') && fn.indexOf('return null') < fn.indexOf('core.refreshRoster()'), '重讀名單在改名成功之後、另外接錯誤')
   assert.doesNotMatch(list, /commitNick|nickFocus|nickText/, '#1803：電腦左上角的設備名只顯示，不能改')
@@ -38,7 +38,7 @@ test('shortFp：前 8 字，4 個一組', () => {
 })
 
 test('守門：設備列表每列只有 1 顆按鈕「詳情」（沒有上移／下移／帳號），電腦版畫面沒有「已確認／未確認」', () => {
-  const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const panel = fs.readFileSync(new URL('../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   // 設備列搬進 AsnDeviceRow 的電腦版面（#1763 C7a）；指紋小圖示的判斷在殼的 deskRowFp
   const dl = fs.readFileSync(new URL('../ui/parts/device-list.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const li = dl.slice(dl.indexOf('<li v-if="!stack"'), dl.indexOf('</li>', dl.indexOf('<li v-if="!stack"')))
@@ -51,8 +51,8 @@ test('守門：設備列表每列只有 1 顆按鈕「詳情」（沒有上移�
 })
 
 test('顯示用名字：像指紋或含「指紋」的當成沒有名字（設備列表、認得的電腦都套）', async () => {
-  const { displayDeviceName } = await import('../ui/lib/device-known.mjs')
+  const { displayDeviceName } = await import('../ui/lib/device/device-known.mjs')
   for (const [n, want] of [['工作機', '工作機'], ['  Oppo 手機 ', 'Oppo 手機'], ['aaaaaaaa', 'aaaaaaaa'], ['12d01662', ''], ['我的指紋', ''], ['81be 4164', ''], ['', '']]) assert.equal(displayDeviceName(n), want, n)
-  const { normalizeView } = await import('../ui/lib/known-peers.mjs')
+  const { normalizeView } = await import('../ui/lib/device/known-peers.mjs')
   assert.equal(normalizeView({ peers: [{ node: 'pc', name: '工作機 a93cc519', fingerprint: 'a93cc519' }] }).peers[0].label, '電腦（PC）')
 })

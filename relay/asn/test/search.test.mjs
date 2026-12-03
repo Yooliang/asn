@@ -1,7 +1,7 @@
 // 名單全域搜尋：跨分頁比對、分組仍照設定。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { friendMatchesQuery, normalizeSearchQuery, rosterListItems, rosterShownGroups } from '../ui/lib/search.mjs'
+import { friendMatchesQuery, normalizeSearchQuery, rosterListItems, rosterShownGroups } from '../ui/lib/chat/search.mjs'
 
 const plain = s => String(s ?? '')
 const F = (node, device, nick, status = 'online', engine = null) => ({ id: `${node}/${nick}`, node, device, nick, status, engine })

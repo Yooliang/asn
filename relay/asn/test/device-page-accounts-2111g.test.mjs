@@ -6,10 +6,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { createAccountsUi } from '../ui/lib/claude-accounts.mjs'
-import { rosterView } from '../ui/lib/account-roster.mjs'
-import { accountCardKey, accountStatusOf } from '../ui/lib/device-account-lines.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { createAccountsUi } from '../ui/lib/account/claude-accounts.mjs'
+import { rosterView } from '../ui/lib/account/account-roster.mjs'
+import { accountCardKey, accountStatusOf } from '../ui/lib/device/device-account-lines.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
@@ -39,7 +39,7 @@ test('#2111 #1879 狀態只有一個判斷函式：登入失效 > 訂閱失效 >
   assert.equal(accountStatusOf({ exhausted: true }), 'out')
   assert.equal(accountStatusOf({ exhausted: true, subLapsed: true }), 'lapsed')
   assert.equal(accountStatusOf({ exhausted: true, subLapsed: true, loginLost: true }), 'lost')
-  const panel = read('ui/lib/settings-panel.mjs'), mhtml = read('ui/m.html')
+  const panel = read('ui/lib/settings/settings-panel.mjs'), mhtml = read('ui/pages/m/m.html')
   for (const src of [panel, mhtml]) assert.ok(src.includes('accountStatusOf('), '帳號頁卡片用同一個函式')
 })
 
@@ -70,5 +70,5 @@ test('#2111 #1879 刪除：帳號庫收到 confirmed 就直接刪（不再要按
   const m2 = mkUi()
   await m2.ui.remove('a@x.test')
   assert.equal(m2.f.calls.length, 0, '沒帶 confirmed 仍然先要確認')
-  assert.ok(read('ui/list.js').includes("accounts.remove(String(value.email ?? ''), value.confirmed === true)"))
+  assert.ok(read('ui/pages/list/list.js').includes("accounts.remove(String(value.email ?? ''), value.confirmed === true)"))
 })

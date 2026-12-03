@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { splitTabs } from '../ui/lib/panels.mjs'
-import { DEFAULT_LOOK, DEFAULT_SIZE, closeTab, foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../ui/lib/merge.mjs'
+import { splitTabs } from '../ui/lib/settings/panels.mjs'
+import { DEFAULT_LOOK, DEFAULT_SIZE, closeTab, foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../ui/lib/roster/merge.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
@@ -66,7 +66,7 @@ test('切模式：指引、設定的分頁不是好友——先拆開，好友�
   assert.deepEqual(r.openWindows, ['W/a', 'W/b'], '面板分頁不會被當成好友開對話視窗')
   const back = switchMode('split', 'merged', { windowIds: ['W/a'] })
   assert.deepEqual(back.tabs, ['W/a'])
-  const hub = jsSource('ui/list.js')
+  const hub = jsSource('ui/pages/list/list.js')
   assert.ok(hub.includes('await windowApi.closeAllPanels()') && hub.includes('closedPanels.map(panelTabId)') && hub.includes('await openPanel(kind, ui.panel[kind])'), '樞紐切模式時也轉指引、設定')
 })
 
@@ -172,7 +172,7 @@ test('工具列位置：預設在輸入框上方；只有 top／bottom，壞值�
 
 // 守門：對話區元件真的用了這些純函式決定版面；樞紐有接上設定與分頁（拿掉就紅）
 test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 switchMode／chatShown 並存三個設定', async () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(pane.includes('paneClasses({ dpMode: props.dpMode, bubble: props.bubble, collapsed: props.dpCollapsed, toolbar: props.toolbar })'))
   assert.ok(pane.includes('msgLayout(k, { dpMode: props.dpMode, bubble: props.bubble })'))
   assert.ok(pane.includes('foldBarArrow(side.value, collapsed.value)'))
@@ -187,9 +187,9 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   assert.ok(css.includes('.dp-left .conv,.dp-left .compose-row{flex-direction:row-reverse}'))
   assert.ok(css.includes('.tb-bottom .compose-main{flex-direction:column-reverse}'))
   for (const t of ['tone-same', 'tone-me', 'tone-them']) assert.ok(css.includes('.m-body.' + t), `style.css 缺 ${t}`)
-  const hub = jsSource('ui/list.js')
+  const hub = jsSource('ui/pages/list/list.js')
   for (const k of ['switchMode(from, to', 'chatShown(ui, id', 'toggleCollapsed(ui.collapsed)', 'closeChatTab(ui, id)', 'openChatTab(ui, id', 'pinnedChat', 'dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed']) assert.ok(hub.includes(k), `list.js 缺 ${k}`)
-  const htmlTab = fs.readFileSync(path.join(UI, 'list.html'), 'utf8')
+  const htmlTab = fs.readFileSync(path.join(UI, 'pages/list/list.html'), 'utf8')
   // 選單不能放在 .tabbar 裡面（tabbar overflow:hidden 會把選單裁掉，右鍵看起來像沒反應）
   const fromBar = htmlTab.slice(htmlTab.indexOf('<div class="tabbar"'), htmlTab.indexOf('class="av-menu ctab-menu"'))
   const opens = (fromBar.match(/<div[\s>]/g) || []).length, closes = (fromBar.match(/<\/div>/g) || []).length
@@ -208,14 +208,14 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   assert.ok(htmlTab.includes('menuTogglePin') && htmlTab.includes('tabPinLabel'))
   // 外觀設定的下拉在設定聊天窗的元件裡（整合模式的分頁與分離視窗共用），改了都經樞紐的 applySetting
   // 外觀的下拉搬進共用元件 AsnLookPanel（#1763 C3）：選單的 op 名是項目的 key，殼用 act(p.key, p.value) 轉送；原本比對四個 act('…' 字面值，改成確認殼有接 @pick，且電腦傳給元件的項目含這四個 key
-  const { lookItems } = await import('../ui/parts/look-panel.mjs'), { LOOK_CUSTOM } = await import('../ui/lib/look-info.mjs'), { capsDesktop } = await import('../ui/shells/caps-desktop.mjs')
+  const { lookItems } = await import('../ui/parts/look-panel.mjs'), { LOOK_CUSTOM } = await import('../ui/lib/settings/look-info.mjs'), { capsDesktop } = await import('../ui/shells/caps-desktop.mjs')
   const lookKeys = lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key)
   for (const k of ['dpMode', 'bubble', 'toolbar', 'mode']) assert.ok(lookKeys.includes(k), `電腦的外觀項目缺 ${k}`)
   for (const k of ["case 'dpMode': ui.dpMode = normalizeDpMode(value)", "case 'bubble': ui.bubble = normalizeBubble(value)", "case 'mode': await setMode(value)"]) assert.ok(hub.includes(k), `list.js 缺 ${k}`)
 })
 
 test('分頁右鍵選單：按選單以外任何地方（pointerdown 捕獲）、Esc、視窗失焦都會收起', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /addEventListener\('pointerdown'[\s\S]*closest\('\.ctab-menu'\)[\s\S]*closeChatTabMenu\(\)[\s\S]*true\)/)
   assert.match(js, /Escape' && chatTabMenu\.value\) closeChatTabMenu\(\)/)
   assert.match(js, /addEventListener\('blur'[\s\S]*closeChatTabMenu\(\)/)
@@ -231,7 +231,7 @@ test('守門：側欄寬度不小於大頭貼 xl 尺寸；對方在上、自己�
   assert.ok(!/\.dp-side\{[^}]*;width:\d+px/.test(css), '側欄不得寫死像素寬度')
   assert.ok(/\.dp-side-stack\{[^}]*justify-content:space-between/.test(css), '兩顆大頭貼上下分開，不擠在最上面')
   assert.ok(/\.dp-fold-strip\{flex:1/.test(css), '收起時留一條整欄高的可點條')
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   const i = pane.indexOf('<aside class="dp-side"')
   const f = pane.indexOf('<asn-avatar size="xl" :src="friendAv"', i), bar1 = pane.indexOf('class="dp-fold-bar"', f), m = pane.indexOf("'st-' + me.status", i), bar2 = pane.indexOf('class="dp-fold-bar"', m)
   assert.ok(i > 0 && f > i && bar1 > f && m > bar1 && bar2 > m, '順序：對方大頭貼、其下橫條、自己大頭貼、其下橫條')
@@ -245,7 +245,7 @@ test('「點一下換大頭貼」提示不被左側頁籤與名單蓋住：.me �
 })
 
 test('換大頭貼只出現一個提示：有自訂 data-tip 就不再加原生 title', () => {
-  const html = fs.readFileSync(path.join(UI, 'list.html'), 'utf8')
+  const html = fs.readFileSync(path.join(UI, 'pages/list/list.html'), 'utf8')
   const btn = html.split(/\r?\n/).find(l => l.includes('class="dp me-dp"'))
   assert.ok(btn.includes('data-tip="點一下換大頭貼"'))
   assert.ok(!/\stitle="/.test(btn), '不能同時有 title（會出現兩個提示）')
@@ -276,7 +276,7 @@ test('窄視窗：並排但放不下展開的大頭貼欄就自動收起', () =>
 })
 
 test('守門（#1192）：list.js 每個從名單開分頁的入口（openChatTab）之後都設 pane.showList = false，也不監看 tabs／active 來切窗格', () => {
-  const src = jsSource('ui/list.js')
+  const src = jsSource('ui/pages/list/list.js')
   const lines = src.split(/\r?\n/)
   const calls = lines.map((l, i) => [l, i]).filter(([l]) => /Object\.assign\(ui, openChatTab\(/.test(l))
   assert.ok(calls.length >= 4, `openChatTab 的入口太少（${calls.length}），規則可能失效`)
@@ -293,22 +293,22 @@ test('大頭貼欄自動收起時展開鈕反灰（#1293）：只在窄視窗且
 })
 
 test('守門（#1293）：chatpane 三顆收合鈕都吃 foldLocked 反灰，提示用 foldTip（title 與 aria-label）；list.html 傳 dp-locked', () => {
-  const src = jsSource('ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chat/chatpane.mjs')
   const btns = src.split(/\r?\n/).filter(l => /class="dp-fold-(bar|strip)"/.test(l))
   assert.equal(btns.length, 3)
   for (const l of btns) { assert.ok(l.includes(':disabled="foldLocked"'), l.trim()); assert.ok(l.includes(':aria-label="foldTip"') && l.includes(':title="foldTip"'), l.trim()) }
-  assert.match(fs.readFileSync(path.join(UI, 'list.html'), 'utf8'), /:dp-locked="sideLocked"/)
+  assert.match(fs.readFileSync(path.join(UI, 'pages/list/list.html'), 'utf8'), /:dp-locked="sideLocked"/)
 })
 
 test('守門（followups）：asn:cmd 的 dp 指令鎖定時直接 return、不改 ui.collapsed', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.equal((js.match(/c\.op === 'dp'/g) || []).length, 1)
   assert.match(js, /else if \(c\.op === 'dp'\) \{ if \(sideAutoFolded\(\{ mode: ui\.mode, width: window\.innerWidth, collapsed: ui\.collapsed \}\)\) return; ui\.collapsed = toggleCollapsed\(ui\.collapsed\) \}/)
   assert.ok(!/c\.op === 'dp'\) ui\.collapsed/.test(js), '不可回到沒看鎖定的寫法')
 })
 
 test('守門（#1293）：list.js 的 toggleDp 鎖定時直接 return、不改 ui.collapsed；style.css 有反灰樣式且 hover 排除 :disabled', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const toggleDp = \(\) => \{ if \(sideLocked\.value\) return; ui\.collapsed = toggleCollapsed\(ui\.collapsed\) \}/)
   assert.equal((js.match(/const toggleDp\b/g) || []).length, 1)
   const css = styleCss()

@@ -6,14 +6,14 @@
 // 量測數字由 smoke-ui 以「量測 …」印出。
 import { CATCH_END_JS } from '../smoke-probe-js.mjs'
 
-const IMPORT_BLOB_JS = `const { imageFromBlob } = await import('/lib/photo-canvas.mjs');`
+const IMPORT_BLOB_JS = `const { imageFromBlob } = await import('/lib/photo/photo-canvas.mjs');`
 
 const CV_JS = `const cv = document.createElement('canvas'); cv.width = 1162; cv.height = 3604;`
 const G_JS = `const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1162, 3604);`
 
 export const LONG_PHOTO_MAX_BYTES = 1.5 * 1024 * 1024
 
-const IMPORT_FIT_JS = `const { fitSize } = await import('/lib/photo.mjs');`
+const IMPORT_FIT_JS = `const { fitSize } = await import('/lib/photo/photo.mjs');`
 export const longPhotoProbeSource = () => `(async () => {
   try {
   const MAX = ${LONG_PHOTO_MAX_BYTES};
@@ -163,7 +163,7 @@ export default {
   kind: p => (p.fallback ? '長圖寄出後備輪次檢查' : '長圖寄出檢查'),
   source: p => (p.fallback ? longPhotoFallbackSource() : longPhotoProbeSource()),
   scenarios: [
-    { name: 'list-long-photo', page: 'list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline' }, ready: '#app.win .actionbar', probe: { longPhoto: true } },
-    { name: 'list-long-photo-fallback', page: 'list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline' }, ready: '#app.win .actionbar', probe: { longPhoto: true, fallback: true } },
+    { name: 'list-long-photo', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline' }, ready: '#app.win .actionbar', probe: { longPhoto: true } },
+    { name: 'list-long-photo-fallback', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline' }, ready: '#app.win .actionbar', probe: { longPhoto: true, fallback: true } },
   ],
 }

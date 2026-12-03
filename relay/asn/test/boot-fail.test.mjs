@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const read = name => fs.readFileSync(path.join(ui, name), 'utf8')
-const css = read('style.css')
+const css = read('themes/base/style.css')
 // 小提醒視窗（toast）一下就關，不放
 const PAGES = ['list', 'chat', 'login', 'onboard', 'panel', 'm', 'askpass', 'setup-progress']
 
@@ -20,10 +20,10 @@ test('提示預設不顯示；只有 #app 還帶 v-cloak 才顯示，而且先�
 
 for (const page of PAGES) {
   test(`${page}.html：提示和 #app 同一層、排在後面，而且不需要程式就有字`, () => {
-    const html = read(`${page}.html`).replace(/\r\n/g, '\n')
+    const html = read(`pages/${page}/${page}.html`).replace(/\r\n/g, '\n')
     const hint = '<div class="boot-fail" role="alert">畫面載入失敗，請重開 ASN</div>\n</body>'
     assert.ok(html.includes(hint), '直接放在 </body> 前，是 body 的子元素')
     assert.ok(html.indexOf(hint) > html.indexOf('<div id="app"'), '要在 #app 之後，~ 選擇器才選得到')
-    assert.match(html, /<link rel="stylesheet" href="style\.css">/)
+    assert.match(html, /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/style\.css">/)
   })
 }

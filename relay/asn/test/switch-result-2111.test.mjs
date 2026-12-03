@@ -1,5 +1,5 @@
 // #2111 ③ #2110 帳號卡設備列「切換」：結果在那一列下方原位顯示（成功綠、失敗紅、不跳框），成功後重讀列表讓頂端與設備列一起變。
-// 電腦（claude-accounts.switchRow＋settings-panel）與手機（m.js 的 acctDevPress＋m.html）共用 lib/switch-result.mjs 的流程與文字。
+// 電腦（claude-accounts.switchRow＋settings-panel）與手機（m.js 的 acctDevPress＋m.html）共用 lib/account/switch-result.mjs 的流程與文字。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -7,11 +7,11 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記（<!--[-->、<!--]-->），比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { createAccountsUi } from '../ui/lib/claude-accounts.mjs'
-import { accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account-roster.mjs'
-import { runAcctSwitch } from '../ui/lib/mobile-acct.mjs'
-import { SWITCH_RESULT_TEXT, SWITCH_SYNC_MS, createSwitchTracker, switchFailReason, switchResultOf, switchRowKey } from '../ui/lib/switch-result.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { createAccountsUi } from '../ui/lib/account/claude-accounts.mjs'
+import { accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account/account-roster.mjs'
+import { runAcctSwitch } from '../ui/lib/mobile/mobile-acct.mjs'
+import { SWITCH_RESULT_TEXT, SWITCH_SYNC_MS, createSwitchTracker, switchFailReason, switchResultOf, switchRowKey } from '../ui/lib/account/switch-result.mjs'
 import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -234,7 +234,7 @@ test('#2111 電腦畫面：結果句出現在被按的那一列正下方，別�
 })
 
 test('#2111 電腦：按鈕送 row-switch（不再開對話框）；樞紐接得住、帶本機判斷與列表同步判斷', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), hub = read('ui/list.js')
+  const panel = read('ui/lib/settings/settings-panel.mjs'), hub = read('ui/pages/list/list.js')
   assert.ok(hub.includes("case 'row-switch'") && hub.includes('accounts.switchRow('))
 })
 
@@ -265,12 +265,12 @@ test('#2111 手機：用同一個 tracker 與 runAcctSwitch；成功／失敗句
 })
 
 test('#2111 手機接線與樣板：結果句在被按那列之後、用共用流程、重讀列表；文字只放一份', () => {
-  const js = jsSource('ui/m.js'), html = read('ui/m.html'), css = read('ui/mobile.css'), desk = styleCss()
-  assert.ok(js.includes("/lib/switch-result.mjs'") && js.includes('createSwitchTracker({ state: acctRowSwitch'))
+  const js = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html'), css = read('ui/themes/base/mobile.css'), desk = styleCss()
+  assert.ok(js.includes("/lib/account/switch-result.mjs'") && js.includes('createSwitchTracker({ state: acctRowSwitch'))
   assert.match(js, /reload: async \(\) => \{ await loadRoster\(\); await loadAcct\(b\.node, true\) \}/, '成功後重讀帳號列表與那台的回報')
   assert.ok(js.includes('switchBusyNode(acctRowSwitch'), '切換中的列由共用狀態決定')
   assert.ok(css.includes('.m-dv-devres.ok') && css.includes('.m-dv-devres.fail') && desk.includes('.dv-devres.ok') && desk.includes('.dv-devres.fail'))
-  for (const f of ['ui/m.html', 'ui/m.js', 'ui/lib/settings-panel.mjs', 'ui/list.js']) {
+  for (const f of ['ui/pages/m/m.html', 'ui/pages/m/m.js', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.js']) {
     const t = read(f)
     assert.ok(!t.includes('現在用這個帳號') && !t.includes('沒有切換成功'), `${f} 不自己寫結果句子，只引用 switch-result.mjs`)
   }

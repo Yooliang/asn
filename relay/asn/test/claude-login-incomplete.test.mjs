@@ -2,10 +2,10 @@
 // 前端只拿得到 login_incomplete 這個布林，權杖內容不經過前端。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { INCOMPLETE_LABEL, INCOMPLETE_REASON, createAccountsUi, loginIncomplete } from '../ui/lib/claude-accounts.mjs'
-import { dialogView } from '../ui/lib/device-acct-dialog.mjs'
-import { acctSheetView } from '../ui/lib/mobile-acct.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
+import { INCOMPLETE_LABEL, INCOMPLETE_REASON, createAccountsUi, loginIncomplete } from '../ui/lib/account/claude-accounts.mjs'
+import { dialogView } from '../ui/lib/device/device-acct-dialog.mjs'
+import { acctSheetView } from '../ui/lib/mobile/mobile-acct.mjs'
+import { buildDeviceTree } from '../ui/lib/device/device-tree.mjs'
 
 const NOW = Date.parse('2026-10-30T10:00:00Z')
 const list = () => [

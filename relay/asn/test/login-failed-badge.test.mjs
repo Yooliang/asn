@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
-import { CURRENT_FAILED_ARIA, CURRENT_LABEL, INCOMPLETE_LABEL, LOGIN_FAILED_LABEL, loginFailed } from '../ui/lib/claude-accounts.mjs'
+import { acctDeviceTree } from '../ui/lib/mobile/mobile-acct.mjs'
+import { CURRENT_FAILED_ARIA, CURRENT_LABEL, INCOMPLETE_LABEL, LOGIN_FAILED_LABEL, loginFailed } from '../ui/lib/account/claude-accounts.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-31T12:00:00Z')
@@ -47,14 +47,14 @@ test('只有 Claude 帳號會標登入失效（其他廠牌帶了也不理）', 
 })
 
 test('手機頁接線（#1592→#2111 ⑦）：設備頁的帳號改成一行＋狀態標籤，不再有獨立的紅色標籤與「使用中」交替格', () => {
-  const html = read('ui', 'm.html')
+  const html = read('ui', 'pages/m/m.html')
   assert.equal((html.match(/m-dv-failed/g) ?? []).length, 0, '設備頁沒有獨立的紅色「登入失效」標籤')
-  assert.match(read('ui', 'mobile.css'), /\.m-dv-failed\{[^}]*background:#b3261e[^}]*color:#fff/)
-  assert.match(read('ui', 'm.js'), /CURRENT_LABEL, CURRENT_FAILED_ARIA/)
+  assert.match(read('ui', 'themes/base/mobile.css'), /\.m-dv-failed\{[^}]*background:#b3261e[^}]*color:#fff/)
+  assert.match(read('ui', 'pages/m/m.js'), /CURRENT_LABEL, CURRENT_FAILED_ARIA/)
 })
 
 test('手機頁樣式（#1592）：純 CSS 交替、兩字疊同一格不推版面、減少動態時固定顯示紅色「登入失效」', () => {
-  const css = read('ui', 'mobile.css')
+  const css = read('ui', 'themes/base/mobile.css')
   const rm = css.match(/@media \(prefers-reduced-motion:reduce\)\{\.m-dv-cur\.failed[^\r\n]*/)?.[0] ?? ''
   assert.match(rm, /\.m-dv-cur\.failed\{animation:none;background:#b3261e\}/)
   assert.match(rm, /\.m-dv-cur\.failed>\.m-dv-cur-a\{animation:none;opacity:0\}/)

@@ -70,7 +70,7 @@ AI 為什麼按不了：簽章只能由本人登入的手機或電腦畫面產�
 | 橋接程式系統信 | 寄給擁有者本人、附開頁按鈕 |
 | 新 migration（和 `login_incomplete` 後台欄位合併） | 兩條寫入、一條讀出、舊版預設值；pglite 測試 |
 | `acct_remote.rs` 回報＋後台 `account_switch.ts` | `login_failed`、`login_incomplete` 欄位與 Edge 白名單 |
-| 手機 `ui/m.js` | 信裡按鈕開到該機細部；帳號標「登入失效」 |
+| 手機 `ui/pages/m/m.js` | 信裡按鈕開到該機細部；帳號標「登入失效」 |
 | 測試 | 用上面那筆真實格式的紀錄做樣本；判定／恢復／去重；沒簽章被拒 |
 
 約 2～3 天（含 migration 與第六節兩項）。前提 #576（手機設備與帳號返回鍵防呆）已合進 main（4a2a01fd）。

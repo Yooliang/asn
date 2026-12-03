@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { MODEL_CATALOG as sharedCatalog } from '../../shared/launcher-profiles.mjs'
-import { MODEL_CATALOG as uiCatalog, RUN_OPTION_LABEL, customRunOptions } from '../ui/lib/model-catalog.mjs'
-import { remoteModelRows } from '../ui/lib/partner-launch-ui.mjs'
-import { defaultPartnerName, injectPendingGroups, pendingFriend, resolvePending } from '../ui/lib/partner.mjs'
-import { bumpRecentCwd, cwdChoices, normalizeLaunchPrefs } from '../ui/lib/launch-prefs.mjs'
+import { MODEL_CATALOG as uiCatalog, RUN_OPTION_LABEL, customRunOptions } from '../ui/lib/launch/model-catalog.mjs'
+import { remoteModelRows } from '../ui/lib/partner/partner-launch-ui.mjs'
+import { defaultPartnerName, injectPendingGroups, pendingFriend, resolvePending } from '../ui/lib/partner/partner.mjs'
+import { bumpRecentCwd, cwdChoices, normalizeLaunchPrefs } from '../ui/lib/launch/launch-prefs.mjs'
 
 test('WebView 用 model-catalog 與 shared MODEL_CATALOG 一致', () => {
   assert.deepEqual(uiCatalog, sharedCatalog)
@@ -52,7 +52,7 @@ test('自訂設定的運行（#931）：只看那台回報的 mode，背景＝ac
 })
 
 test('三條通道（#351 第 1 步）：每個模型都有 term／acp／pi 的狀態與原因；兩份目錄一致；只是說明不改運行選項', async () => {
-  const { channelRows, CHANNEL_STATUS_TEXT } = await import('../ui/lib/model-catalog.mjs')
+  const { channelRows, CHANNEL_STATUS_TEXT } = await import('../ui/lib/launch/model-catalog.mjs')
   for (const m of uiCatalog) {
     const rows = channelRows(m)
     assert.deepEqual(rows.map(r => r.key), ['acp', 'pi', 'term'], `${m.id}：照優先序排（內建通道＞經 pi＞終端機）`)

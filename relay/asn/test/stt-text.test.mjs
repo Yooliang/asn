@@ -1,8 +1,8 @@
 // 語音辨識文字整理（移植自 Irori 的 VoiceActivityTests／SttText 測試）：整句靜音幻覺丟掉，真正的話（就算提到這些字）保留。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fullWidthPunctuation, isHallucination, normalize, s2t } from '../ui/lib/stt-text.mjs'
-import { SIMPLIFIED, TRADITIONAL } from '../ui/lib/s2t-table.mjs'
+import { fullWidthPunctuation, isHallucination, normalize, s2t } from '../ui/lib/voice/stt-text.mjs'
+import { SIMPLIFIED, TRADITIONAL } from '../ui/lib/voice/s2t-table.mjs'
 
 const DROPPED = [
   '（字幕製作:貝爾）', '字幕製作：貝爾', '(字幕製作:貝爾）', '字幕by索蘭婭', '中文字幕志愿者 李宗盛',
@@ -55,7 +55,7 @@ test('中文字之間的空白拿掉、中英交界保留；半形標點接在�
 })
 
 test('提示詞被念回來：整句、片段、重複都丟掉；短片段與真的話保留', async () => {
-  const { isPromptEcho } = await import('../ui/lib/stt-text.mjs')
+  const { isPromptEcho } = await import('../ui/lib/voice/stt-text.mjs')
   for (const raw of ['請使用正確的標點符號。', '以下是繁体中文的句子，请使用正確的標點符號。', '以下是繁體中文的句子，', '請使用正確的標點符號。 請使用正確的標點符號。', ' 請使用正確的標點符號 ']) {
     assert.equal(isPromptEcho(raw), true, raw)
     assert.equal(isHallucination(raw), true, raw)
@@ -66,14 +66,14 @@ test('提示詞被念回來：整句、片段、重複都丟掉；短片段與�
 })
 
 test('提示詞要和 Rust 的 stt.rs 一致', async () => {
-  const { STT_PROMPTS } = await import('../ui/lib/stt-text.mjs')
+  const { STT_PROMPTS } = await import('../ui/lib/voice/stt-text.mjs')
   const fs = await import('node:fs')
   const rs = fs.readFileSync(new URL('../src-tauri/src/media/stt.rs', import.meta.url), 'utf8')
   for (const p of STT_PROMPTS) assert.ok(rs.includes('"' + p + '"'), p)
 })
 
 test('名字提示：通話對象排第一、去重、上限、過長與空的略過', async () => {
-  const { buildNameHints, NAME_HINT_MAX_NAMES, NAME_HINT_MAX_TOTAL } = await import('../ui/lib/stt-text.mjs')
+  const { buildNameHints, NAME_HINT_MAX_NAMES, NAME_HINT_MAX_TOTAL } = await import('../ui/lib/voice/stt-text.mjs')
   const roster = [{ nick: '正見' }, { nick: '希緒' }, { nick: ' 正見 ' }, { nick: 'ASN' }, { nick: 'asn' }, { nick: '' }, { nick: '（好友）' }, {}, null]
   assert.deepEqual(buildNameHints({ nick: '希緒' }, roster), ['希緒', '正見', 'ASN', '好友'])
   assert.deepEqual(buildNameHints(null, []), [])
@@ -87,7 +87,7 @@ test('名字提示：通話對象排第一、去重、上限、過長與空的�
 })
 
 test('動態提示詞回音：名字子句被念回來算回音；單獨念名字是正常說話', async () => {
-  const { isPromptEcho, isHallucination, normalize, STT_PROMPTS } = await import('../ui/lib/stt-text.mjs')
+  const { isPromptEcho, isHallucination, normalize, STT_PROMPTS } = await import('../ui/lib/voice/stt-text.mjs')
   const names = ['正見', '希緒', 'Claude 夥伴小幫手']
   for (const raw of ['相關人名：正見、希緒。', '相關人名正見希緒', '請使用正確的標點符號。相關人名：正見、希緒。', STT_PROMPTS[0]]) {
     assert.equal(isPromptEcho(raw, names), true, raw)
@@ -102,7 +102,7 @@ test('動態提示詞回音：名字子句被念回來算回音；單獨念名�
 })
 
 test('名字子句前綴與上限要和 Rust 的 stt.rs 一致', async () => {
-  const { NAME_HINT_PREFIX, NAME_HINT_MAX_NAMES, NAME_HINT_MAX_EACH, NAME_HINT_MAX_TOTAL } = await import('../ui/lib/stt-text.mjs')
+  const { NAME_HINT_PREFIX, NAME_HINT_MAX_NAMES, NAME_HINT_MAX_EACH, NAME_HINT_MAX_TOTAL } = await import('../ui/lib/voice/stt-text.mjs')
   const fs = await import('node:fs')
   const rs = fs.readFileSync(new URL('../src-tauri/src/media/stt.rs', import.meta.url), 'utf8')
   assert.ok(rs.includes(`NAME_HINT_PREFIX: &str = "${NAME_HINT_PREFIX}"`))

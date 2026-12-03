@@ -1,8 +1,8 @@
 // #2161 F2：寄出狀態查詢降頻（最小間隔、年齡分級、可見才打）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { collectPollIds, pollEveryMs } from '../ui/lib/sent-status.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { collectPollIds, pollEveryMs } from '../ui/lib/chat/sent-status.mjs'
 
 const H = 3600_000
 const T0 = 1_700_000_000_000

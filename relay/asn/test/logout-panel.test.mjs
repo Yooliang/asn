@@ -24,8 +24,8 @@ globalThis.__TAURI__ = {
     },
   },
 }
-const { LogoutPanel } = await import('../ui/lib/login-panel.mjs')
-const { LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_DONE_TEXT } = await import('../ui/lib/login.mjs')
+const { LogoutPanel } = await import('../ui/lib/account/login-panel.mjs')
+const { LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_DONE_TEXT } = await import('../ui/lib/account/login.mjs')
 
 const withPanel = async (fn, { in: inState = true } = {}) => {
   calls.length = 0; release = null; signedIn = inState

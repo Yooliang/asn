@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import { mountComponent } from './helpers/render.mjs'
 import { waitFor } from './helpers/wait-for.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../ui/shells/platform-attrs.mjs'
-import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, checkAiWakeLimit } from '../ui/lib/ai-wake-limit.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, checkAiWakeLimit } from '../ui/lib/settings/ai-wake-limit.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const calls = []
 globalThis.__TAURI__ = {
@@ -26,10 +26,10 @@ globalThis.__TAURI__ = {
     },
   },
 }
-const { checkName } = await import('../ui/lib/onboard.mjs')
-const { LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL } = await import('../ui/lib/login.mjs')
+const { checkName } = await import('../ui/lib/onboard/onboard.mjs')
+const { LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL } = await import('../ui/lib/account/login.mjs')
 const { AsnProfilePanel } = await import('../ui/parts/profile-panel.mjs')
-const { SettingsPanel } = await import('../ui/lib/settings-panel.mjs')
+const { SettingsPanel } = await import('../ui/lib/settings/settings-panel.mjs')
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PLATFORMS = [['desktop', ATTRS_DESKTOP], ['android', ATTRS_ANDROID], ['web', ATTRS_WEB]]
@@ -229,7 +229,7 @@ test('名字錯誤訊息、上限邊界值、登出二次確認：電腦殼的�
 })
 
 // ---- 殼的接線：手機 ----
-const TAG = read('../ui/m.html').match(/<asn-profile-panel\s[^>]*>/)?.[0]
+const TAG = read('../ui/pages/m/m.html').match(/<asn-profile-panel\s[^>]*>/)?.[0]
 
 // 用 m.html 裡真的那一行標籤當樣板；函式換成記錄器，標籤把哪個事件接到哪個函式、哪個屬性接到哪個值，接錯就紅
 function hostFor() {
@@ -253,7 +253,7 @@ function hostFor() {
 test('版面接線（手機殼）：標籤傳 ATTRS_ANDROID.layout（stack）；用 m.html 裡真的那一行掛載，畫出 stack，沒有電腦版面', () => {
   assert.ok(TAG, 'm.html 找不到 asn-profile-panel')
   assert.match(TAG, /\s:layout="profileLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.equal(/\bprofileLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 profileLayout 要取自 ATTRS_ANDROID')
   assert.match(js, /app\.component\('AsnProfilePanel', AsnProfilePanel\)/)
   assert.equal(ATTRS_ANDROID.layout, 'stack')
@@ -292,7 +292,7 @@ test('手機殼的標籤：屬性一個都沒少（登出中變灰、名字錯�
 
 // ---- 舊畫面已拿掉 ----
 test('殼的模板不再自己畫「個人」頁：電腦沒有 av-set／np-set，手機沒有 m-card-av／m-logout／換大頭貼；字只在元件裡', () => {
-  const panel = read('../ui/lib/settings-panel.mjs'), html = read('../ui/m.html')
+  const panel = read('../ui/lib/settings/settings-panel.mjs'), html = read('../ui/pages/m/m.html')
   const comp = read('../ui/parts/profile-panel.mjs')
   for (const s of ['av-set', 'np-set', 'm-card-av', 'm-logout', '點一下換大頭貼', '個人訊息']) assert.ok(comp.includes(s), `元件缺 ${s}`)
   // 元件是介面層：不碰 Tauri（arch-guard R2 也守；這裡再看一次登入與登出沒被搬進來）

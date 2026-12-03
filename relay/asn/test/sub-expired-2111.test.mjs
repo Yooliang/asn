@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { SUB_LAPSED_TEXT, accountDeviceRows, rosterView, subLapsedOf } from '../ui/lib/account-roster.mjs'
-import { QUOTA_TEXT, shareConfirmOf, shareKey } from '../ui/lib/quota-readers.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { SUB_LAPSED_TEXT, accountDeviceRows, rosterView, subLapsedOf } from '../ui/lib/account/account-roster.mjs'
+import { QUOTA_TEXT, shareConfirmOf, shareKey } from '../ui/lib/account/quota-readers.mjs'
 
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -70,7 +70,7 @@ test('#2111 #1646 未知值、缺欄位、active 一律照現況顯示（方案�
 })
 
 test('#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', () => {
-  const m = read('ui/m.html'), mjs = read('ui/m.js'), panel = read('ui/lib/settings-panel.mjs'), css = read('ui/kit.css')
+  const m = read('ui/pages/m/m.html'), mjs = read('ui/pages/m/m.js'), panel = read('ui/lib/settings/settings-panel.mjs'), css = read('ui/themes/base/kit.css')
   for (const src of [m, panel]) {
     assert.ok(src.includes('SUB_LAPSED_TEXT.tag') && src.includes('SUB_LAPSED_TEXT.note'), '標籤與說明都走常數')
     assert.match(src, /class="asn-tag-fail" v-if="a\.subLapsed"/)
@@ -103,7 +103,7 @@ test('#2111 ⑥b 建議 1：產生／撤銷代碼進行中（busy），「⋯」
   assert.ok(more(idle).every(b => !/disabled/.test(b)), '不忙時可按')
   assert.equal(more(busy).length, 1)
   assert.ok(more(busy).every(b => /disabled/.test(b)), '忙碌時不能按')
-  assert.match(read('ui/lib/settings-panel.mjs'), /<asn-more-menu v-if="st\.quotaReaders" :items="accountMenuItems\(a\.shared\)" :disabled="st\.quotaReaders\.busy"/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-more-menu v-if="st\.quotaReaders" :items="accountMenuItems\(a\.shared\)" :disabled="st\.quotaReaders\.busy"/)
 })
 
 test('#2111 ⑥b 建議 2：原位確認的同意鈕文字是動作說法——重新產生查詢代碼、撤銷代碼；取消在左；busy 時兩顆都不能按', async () => {
@@ -124,7 +124,7 @@ test('#2111 ⑥b 建議 2：原位確認的同意鈕文字是動作說法——�
 })
 
 test('#2111 ⑥b 建議 4：選單 CSS 的圓角與陰影走 kit.css 變數，不寫死', () => {
-  const css = read('ui/kit.css')
+  const css = read('ui/themes/base/kit.css')
   const menu = css.split('\n').filter(l => /^\.asn-more/.test(l)).join('\n')
   assert.match(menu, /\.asn-more-list\{[^}]*border-radius:var\(--radius-1\)[^}]*box-shadow:var\(--shadow-pop\)/)
   assert.match(menu, /\.asn-more-btn\{[^}]*border-radius:var\(--radius-1\)/)

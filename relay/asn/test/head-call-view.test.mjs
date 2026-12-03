@@ -1,8 +1,8 @@
 // #1866 ①：對話頁右上角通話／喚醒的共用判斷。輸入用真的 menuItems 的輸出（headCallView 內部直接呼叫它）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { headCallView } from '../ui/lib/head-call.mjs'
-import { CLOSED_REASONS, menuItems } from '../ui/lib/partner-ops.mjs'
+import { headCallView } from '../ui/lib/call/head-call.mjs'
+import { CLOSED_REASONS, menuItems } from '../ui/lib/partner/partner-ops.mjs'
 
 const machine = (o = {}) => ({ online: true, launcher: true, ...o })
 const ctxOf = (o = {}) => ({ loaded: true, signedIn: true, machines: { M1: machine() }, ...o })

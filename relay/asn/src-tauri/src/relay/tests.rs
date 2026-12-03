@@ -381,9 +381,9 @@ fn 查詢進度的編號要是_uuid_最多_20_個() {
     assert!(build_launchers_body(Some(&vec![id; 21])).is_err());
 }
 
-/// 從 ui/lib/partner-ops.mjs 取出每一行 `export const XXX_OPS = [...]`（含 OPS）裡的操作名稱
+/// 從 ui/lib/partner/partner-ops.mjs 取出每一行 `export const XXX_OPS = [...]`（含 OPS）裡的操作名稱
 fn ui_partner_ops() -> Vec<(String, Vec<String>)> {
-    let src = include_str!("../../../ui/lib/partner-ops.mjs");
+    let src = include_str!("../../../ui/lib/partner/partner-ops.mjs");
     let mut out = Vec::new();
     for line in src.lines() {
         let Some(rest) = line.trim_start().strip_prefix("export const ") else { continue };

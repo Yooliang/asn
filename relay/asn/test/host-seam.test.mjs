@@ -1,20 +1,20 @@
-// 主機接縫守門（#1763 F3）：前端讀主機物件（__TAURI__）只准在 ui/lib/host.mjs 一處。
-// 例外只有 ui/skin-boot.js：它是不經打包的純腳本（classic script，要早於 Vue 套好外觀），不能 import host.mjs，只聽 asn:skin。
+// 主機接縫守門（#1763 F3）：前端讀主機物件（__TAURI__）只准在 ui/lib/core/host.mjs 一處。
+// 例外只有 ui/themes/skin-boot.js：它是不經打包的純腳本（classic script，要早於 Vue 套好外觀），不能 import host.mjs，只聽 asn:skin。
 // 註解裡出現這個字也算違規（改寫成「不碰主機物件」之類的說法），這樣守門不必去判斷註解。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { makeHost, host, setHost } from '../ui/lib/host.mjs'
-import * as tauri from '../ui/lib/tauri.mjs'
+import { makeHost, host, setHost } from '../ui/lib/core/host.mjs'
+import * as tauri from '../ui/lib/core/tauri.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
 const rel = f => path.relative(UI, f).split(path.sep).join('/')
 const all = walk(UI).filter(f => /\.(m?js|html)$/.test(f))
 const src = f => fs.readFileSync(f, 'utf8')
-const ALLOW = { 'lib/host.mjs': '主機接縫本身', 'skin-boot.js': '不經打包的純腳本，不能 import' }
+const ALLOW = { 'lib/core/host.mjs': '主機接縫本身', 'themes/skin-boot.js': '不經打包的純腳本，不能 import' }
 
 // 與 arch-guard.test.mjs 的 tauriGlobal 同一個樣式：__TAURI__、__TAURI_INTERNALS__、__TAURI_IPC__ 都算
 const TAURI_GLOBAL = /\b__TAURI(?:_[A-Z]+)*__\b/
@@ -24,8 +24,8 @@ test('守門前提：掃得到足夠多的檔案，且 host.mjs 與 skin-boot.js
   assert.ok(all.length > 50, `只掃到 ${all.length} 個檔`)
   const names = all.map(rel)
   for (const n of Object.keys(ALLOW)) assert.ok(names.includes(n), `找不到 ${n}`)
-  assert.ok(hasTauri(src(path.join(UI, 'lib/host.mjs'))), 'host.mjs 應該命中主機物件樣式')
-  assert.ok(hasTauri(src(path.join(UI, 'skin-boot.js'))), 'skin-boot.js 應該命中主機物件樣式')
+  assert.ok(hasTauri(src(path.join(UI, 'lib/core/host.mjs'))), 'host.mjs 應該命中主機物件樣式')
+  assert.ok(hasTauri(src(path.join(UI, 'themes/skin-boot.js'))), 'skin-boot.js 應該命中主機物件樣式')
 })
 
 test('守門樣式：字面、INTERNALS、IPC、括號取值、寫在字串或註解裡都抓得到；名稱只是一部分的不算', () => {
@@ -35,17 +35,17 @@ test('守門樣式：字面、INTERNALS、IPC、括號取值、寫在字串或�
   assert.equal(hasTauri('const x = my__TAURI__thing'), false)
 })
 
-test('除了 lib/host.mjs 與 skin-boot.js，ui/ 底下（含註解）都不准出現 __TAURI__ 一類的主機物件', () => {
+test('除了 lib/core/host.mjs 與 skin-boot.js，ui/ 底下（含註解）都不准出現 __TAURI__ 一類的主機物件', () => {
   const bad = all.filter(f => !(rel(f) in ALLOW)).filter(f => hasTauri(src(f))).map(rel)
-  assert.deepEqual(bad, [], `這些檔直接碰了主機物件：${bad.join('、')}（改走 lib/tauri.mjs，底層是 lib/host.mjs）`)
+  assert.deepEqual(bad, [], `這些檔直接碰了主機物件：${bad.join('、')}（改走 lib/core/tauri.mjs，底層是 lib/core/host.mjs）`)
 })
 
 test('tauri.mjs 只 import photo.mjs、event-hub.mjs、host.mjs，不准多', () => {
-  const s = src(path.join(UI, 'lib/tauri.mjs'))
+  const s = src(path.join(UI, 'lib/core/tauri.mjs'))
   const froms = [...s.matchAll(/^\s*import\s[^'"]*from\s*['"]([^'"]+)['"]/gm)].map(m => m[1])
   const bare = [...s.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)].map(m => m[1])
   assert.deepEqual(bare, [])
-  assert.deepEqual(froms.sort(), ['./event-hub.mjs', './host.mjs', './photo.mjs'])
+  assert.deepEqual(froms.sort(), ['../photo/photo.mjs', './event-hub.mjs', './host.mjs'])
 })
 
 // ---- host 的純函式行為（假的 raw 物件） ----

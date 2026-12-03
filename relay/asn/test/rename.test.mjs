@@ -2,8 +2,8 @@
 // 舊名真的用 inbox&agent=<舊名> 收信與 ack，由 e2e.test.mjs 跑真的 asn.exe 驗。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { emo, esc, unwrapShell } from '../ui/lib/text.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { emo, esc, unwrapShell } from '../ui/lib/chat/text.mjs'
 import { memStore } from './helpers.mjs'
 import { U } from './fake-relay.mjs'
 

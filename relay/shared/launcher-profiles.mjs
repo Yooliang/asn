@@ -1,4 +1,4 @@
-// 開新夥伴的模型目錄（對照基準；前端那份在 relay/asn/ui/lib/model-catalog.mjs，test/partner.test.mjs 逐項比對）。
+// 開新夥伴的模型目錄（對照基準；前端那份在 relay/asn/ui/lib/launch/model-catalog.mjs，test/partner.test.mjs 逐項比對）。
 
 /** UI 用：各模型的展示資訊 */
 export const MODEL_CATALOG = [

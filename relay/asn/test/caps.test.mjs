@@ -6,11 +6,11 @@ import { readFileSync } from 'node:fs'
 import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
-import { CAT_NEEDS, ITEM_NEEDS, catsFor, isRegistered, missingCatNeeds, settingNeeds } from '../ui/lib/setting-needs.mjs'
-import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
-import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile-settings.mjs'
-import { confirmViewer, confirmWithToken, scanFingerprint } from '../ui/lib/mobile-confirm.mjs'
-import { normalizeQr } from '../ui/lib/fp-qr.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { CAT_NEEDS, ITEM_NEEDS, catsFor, isRegistered, missingCatNeeds, settingNeeds } from '../ui/lib/settings/setting-needs.mjs'
+import { SETTING_CATS } from '../ui/lib/settings/settings-cats.mjs'
+import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile/mobile-settings.mjs'
+import { confirmViewer, confirmWithToken, scanFingerprint } from '../ui/lib/mobile/mobile-confirm.mjs'
+import { normalizeQr } from '../ui/lib/device/fp-qr.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 // 11-26 依調查員審查定案，之後不改（#1853 會引用）
 const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'qrScan']
@@ -43,12 +43,12 @@ test('電腦與手機的能力互補（這幾個本來就一邊有一邊沒有�
 })
 
 test('入口：panel.js 與 list.js 拿到的是同一張（電腦），m.js 拿到手機那張', () => {
-  assert.match(src('panel.js'), /import \{ capsDesktop \} from '\.\/shells\/caps-desktop\.mjs'/)
-  assert.match(src('panel.js'), /export const caps = capsDesktop\b/)
-  assert.match(src('list.js'), /import \{ capsDesktop \} from '\.\/shells\/caps-desktop\.mjs'/)
-  assert.match(src('list.js'), /export const caps = capsDesktop\b/)
-  assert.match(jsSource('ui/m.js'), /import \{ capsAndroid \} from '\.\/shells\/caps-android\.mjs'/)
-  assert.match(jsSource('ui/m.js'), /export const caps = capsAndroid\b/)
+  assert.match(src('pages/panel/panel.js'), /import \{ capsDesktop \} from '\.\.\/\.\.\/shells\/caps-desktop\.mjs'/)
+  assert.match(src('pages/panel/panel.js'), /export const caps = capsDesktop\b/)
+  assert.match(src('pages/list/list.js'), /import \{ capsDesktop \} from '\.\.\/\.\.\/shells\/caps-desktop\.mjs'/)
+  assert.match(src('pages/list/list.js'), /export const caps = capsDesktop\b/)
+  assert.match(jsSource('ui/pages/m/m.js'), /import \{ capsAndroid \} from '\.\.\/\.\.\/shells\/caps-android\.mjs'/)
+  assert.match(jsSource('ui/pages/m/m.js'), /export const caps = capsAndroid\b/)
 })
 
 test('needs 裡出現的每個能力名稱都在表裡；類別層每一類都有登記', () => {
@@ -116,8 +116,8 @@ test('電腦與網頁 biometric／qrScan 為 false 的依據：沒有安卓外�
 
 test('qrShow 的依據：畫 QR 的資料驗證在，只有電腦的 panel.js 用，手機 m.js 不畫 QR', () => {
   assert.ok(normalizeQr(QR21), '合規的格子要能通過驗證')
-  assert.match(src('panel.js'), /from '\.\/lib\/fp-qr\.mjs'/)
-  assert.doesNotMatch(jsSource('ui/m.js'), /fp-qr\.mjs/)
-  assert.doesNotMatch(src('list.js'), /fp-qr\.mjs/)
+  assert.match(src('pages/panel/panel.js'), /from '\.\.\/\.\.\/lib\/device\/fp-qr\.mjs'/)
+  assert.doesNotMatch(jsSource('ui/pages/m/m.js'), /fp-qr\.mjs/)
+  assert.doesNotMatch(src('pages/list/list.js'), /fp-qr\.mjs/)
   assert.deepEqual([capsDesktop.qrShow, capsAndroid.qrShow, capsWeb.qrShow], [true, false, false])
 })

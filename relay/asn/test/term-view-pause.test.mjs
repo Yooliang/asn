@@ -1,7 +1,7 @@
 // 本機看終端：分頁不在畫面上時暫停讀取窗格（term_view_set），切回來先重畫再恢復
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createTermViewSession } from '../ui/lib/term-view.mjs'
+import { createTermViewSession } from '../ui/lib/term/term-view.mjs'
 import { rigHub } from './helpers/rig-hub.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 

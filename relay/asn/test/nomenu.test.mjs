@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { keepNativeMenu, blockContextMenu } from '../ui/lib/nomenu.mjs'
+import { keepNativeMenu, blockContextMenu } from '../ui/lib/core/nomenu.mjs'
 
 const el = sel => ({ closest: q => (sel && q.split(',').map(s => s.trim()).includes(sel) ? {} : null) })
 
@@ -20,7 +20,7 @@ test('右鍵選單：輸入欄位保留，其他地方擋掉', () => {
 test('三個視窗的進入點都有掛上', async () => {
   const fs = await import('node:fs')
   for (const f of ['chat', 'list', 'toast']) {
-    const s = fs.readFileSync(new URL(`../ui/${f}.js`, import.meta.url), 'utf8')
+    const s = fs.readFileSync(new URL(`../ui/pages/${f}/${f}.js`, import.meta.url), 'utf8')
     assert.match(s, /blockContextMenu\(document\)/, f)
   }
 })

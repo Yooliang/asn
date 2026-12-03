@@ -3,8 +3,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { QR_TEXT, QUIET, MODULE_PX, drawPlan, normalizeQr, paint } from '../ui/lib/fp-qr.mjs'
-import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { QR_TEXT, QUIET, MODULE_PX, drawPlan, normalizeQr, paint } from '../ui/lib/device/fp-qr.mjs'
+import { SETTING_OPS } from '../ui/lib/settings/settings-panel.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -64,13 +64,13 @@ test('守門（#1863）：設定頁不再有 QR Code 分頁，樞紐也沒有 kn
 })
 
 test('跳出的視窗：只用 canvas（沒有 v-html）、QR 向本機要、Rust 命令內容是這台的節點與完整指紋', () => {
-  const html = read('../ui/panel.html')
+  const html = read('../ui/pages/panel/panel.html')
   const sec = html.slice(html.indexOf('<section class="fps"'), html.indexOf('</section>', html.indexOf('<section class="fps"')))
   assert.ok(sec.length > 0, '找得到 fpshow 區塊（找不到時 slice 是空字串，測試會變成永遠綠）')
   assert.match(sec, /<fp-qr-canvas v-if="fps\.qr" :qr="fps\.qr"/)
-  assert.doesNotMatch(sec + read('../ui/lib/fp-qr.mjs').replace(/^\s*\/\/.*$/gm, ''), /v-html|innerHTML|toDataURL|insertAdjacentHTML/)
-  assert.match(read('../ui/lib/fp-qr.mjs'), /<canvas /)
-  assert.match(read('../ui/panel.js'), /knownDeviceApi\.ownFingerprintQr\(\)/)
+  assert.doesNotMatch(sec + read('../ui/lib/device/fp-qr.mjs').replace(/^\s*\/\/.*$/gm, ''), /v-html|innerHTML|toDataURL|insertAdjacentHTML/)
+  assert.match(read('../ui/lib/device/fp-qr.mjs'), /<canvas /)
+  assert.match(read('../ui/pages/panel/panel.js'), /knownDeviceApi\.ownFingerprintQr\(\)/)
   const lib = srcModule('lib.rs')
   const own = lib.slice(lib.indexOf('async fn device_own_fingerprint_qr('), lib.indexOf('async fn device_own_fingerprint_qr(') + 500).split('\n}\n')[0]
   assert.match(own, /fp_scan::qr_rows\(&app\.node, &device_id::fingerprint\(&k\.public_b64\(\)\)\)/, '內容是這台的節點與完整指紋')

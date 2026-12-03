@@ -1,14 +1,14 @@
-// 線條圖示（0.2.21，#1461）：一份共用來源（ui/lib/line-icons.mjs），電腦與手機都讀；只給現代外觀，復古 Aero 一律不顯示。
+// 線條圖示（0.2.21，#1461）：一份共用來源（ui/lib/chat/line-icons.mjs），電腦與手機都讀；只給現代外觀，復古 Aero 一律不顯示。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from './skin-css.mjs'
-import { ALIAS, ICONS, MENU_ICON, TAB_ICON, hasIcon, iconShapes, isDangerItem, itemIcon, tabIcon } from '../ui/lib/line-icons.mjs'
-import { ADOPT_LABEL, MENU_KEYS, OP_LABEL, SELF_PULL_LABEL } from '../ui/lib/partner-ops.mjs'
-import { MORE_OWN_KEYS, WINDOW_LABEL, chatGroupItems } from '../ui/lib/actionbar.mjs'
-import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
-import { TABS } from '../ui/lib/mobile.mjs'
-import { M_TERM_TOGGLE } from '../ui/lib/term-entry.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { ALIAS, ICONS, MENU_ICON, TAB_ICON, hasIcon, iconShapes, isDangerItem, itemIcon, tabIcon } from '../ui/lib/chat/line-icons.mjs'
+import { ADOPT_LABEL, MENU_KEYS, OP_LABEL, SELF_PULL_LABEL } from '../ui/lib/partner/partner-ops.mjs'
+import { MORE_OWN_KEYS, WINDOW_LABEL, chatGroupItems } from '../ui/lib/chat/actionbar.mjs'
+import { SETTING_CATS } from '../ui/lib/settings/settings-cats.mjs'
+import { TABS } from '../ui/lib/mobile/mobile.mjs'
+import { M_TERM_TOGGLE } from '../ui/lib/term/term-entry.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -63,7 +63,7 @@ test('選單：夥伴管理的每一項、群組三項、電腦獨有的幾項�
 })
 
 test('電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（同一個 key 對到同一個圖）', () => {
-  const ab = read('ui/lib/actionbar.mjs')
+  const ab = read('ui/lib/chat/actionbar.mjs')
   const more = ab.slice(ab.indexOf("name: 'MoreMenuButton'"), ab.indexOf("export const ActionBar"))
   assert.match(more, /<line-icon class="mi-ic"[^>]*:name="iconOf\(it\)"/)
   assert.match(more, /iconOf: itemIcon/)
@@ -83,7 +83,7 @@ test('設定列表每一類、使用指引、手機四大分頁、終端與訊�
 })
 
 test('輸入框工具列：每一顆在原本的彩色圖後面加線條圖示（Aero 的圖原樣保留）', () => {
-  const cp = jsSource('ui/lib/chatpane.mjs')
+  const cp = jsSource('ui/lib/chat/chatpane.mjs')
   for (const [label, key] of [['表情符號', 'emoji'], ['傳送震動', 'nudge'], ['傳照片', 'photo'], ['傳送檔案', 'file'], ['截圖', 'shot']]) {
     const i = cp.indexOf(`aria-label="${label}"`)
     const seg = cp.slice(i, cp.indexOf('</button>', i))
@@ -104,17 +104,17 @@ test('復古 Aero 零差異：style.css 把 .lic 一律藏起來；新的現代�
 })
 
 test('每個用到 <line-icon> 的頁面都有註冊元件', () => {
-  for (const [page, js] of [['list.html', 'list.js'], ['m.html', 'm.js'], ['chat.html', 'chat.js'], ['panel.html', 'panel.js']]) {
+  for (const [page, js] of [['pages/list/list.html', 'pages/list/list.js'], ['pages/m/m.html', 'pages/m/m.js'], ['pages/chat/chat.html', 'pages/chat/chat.js'], ['pages/panel/panel.html', 'pages/panel/panel.js']]) {
     const src = read(`ui/${js}`)
-    assert.match(src, /import \{ LineIcon[^}]*\} from '\.\/lib\/line-icons\.mjs'/, js)
+    assert.match(src, /import \{ LineIcon[^}]*\} from '\.\.\/\.\.\/lib\/chat\/line-icons\.mjs'/, js)
     assert.match(src, /app\.component\('line-icon', LineIcon\)/, js)
     void page
   }
 })
 
 // ---- #1710：第四格換成設定的某一頁時，分頁列也要有那一頁的圖示（和設定清單同一份對應）----
-import { MOBILE_SETTING_KEYS, mobileSettingRows, settingIcon } from '../ui/lib/mobile-settings.mjs'
-import { guidePage, launchPage, pageIcon, settingPage } from '../ui/lib/mobile-fourth.mjs'
+import { MOBILE_SETTING_KEYS, mobileSettingRows, settingIcon } from '../ui/lib/mobile/mobile-settings.mjs'
+import { guidePage, launchPage, pageIcon, settingPage } from '../ui/lib/mobile/mobile-fourth.mjs'
 import { styleCss } from './helpers/ui-css.mjs'
 
 test('第四格圖示：設定清單的每一頁（從來源 MOBILE_SETTING_KEYS 列舉，不寫死）都對得到存在的圖，且和設定清單那一列同一個', () => {
@@ -142,6 +142,6 @@ test('第四格圖示：新增設定頁卻沒給圖示會紅（拿掉任何一�
 })
 
 test('第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', () => {
-  const m = read('ui/m.html'), js = jsSource('ui/m.js')
+  const m = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const tabIconOf = t => \(t === PAGE_TAB \? pageIcon\(/)
 })

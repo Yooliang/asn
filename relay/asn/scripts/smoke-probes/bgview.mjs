@@ -39,7 +39,7 @@ export const bgviewProbeSource = ({ phone, engine }) => `(async () => {
   ${OK_END_JS}`
 
 const scene = (name, phone, engine) => ({
-  name, page: phone ? 'm.html' : 'list.html', ...(phone ? {} : { width: 1100 }),
+  name, page: phone ? 'pages/m/m.html' : 'pages/list/list.html', ...(phone ? {} : { width: 1100 }),
   state: { signedIn: true, ...(phone ? { mtermview: true } : { dterm: true }), bgview: engine },
   ready: phone ? '#app.m .m-pager' : '#app.win .chatpane .actionbar',
   probe: { bgview: { phone, engine } }, shot: `${name}.png`,

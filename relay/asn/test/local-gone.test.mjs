@@ -1,8 +1,8 @@
 // 關閉視窗／換班接手之後，本機名單不留殘影：本機現讀曾經看到、這次不見的視窗，立刻轉離線（不等後台下一輪名單）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { overlayLocal } from '../ui/lib/local-status.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { overlayLocal } from '../ui/lib/partner/local-status.mjs'
 import { memStore } from './helpers.mjs'
 
 const fr = (id, node, status, extra = {}) => [id, { id, node, agent: id.split('/')[1], nick: id.split('/')[1], status, psm: 'asn', contextPct: null, ...extra }]

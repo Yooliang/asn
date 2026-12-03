@@ -1,11 +1,11 @@
 // 上下文用量：名單小字（70％顯示、90％變紅）與升破 90％的提醒（一次升破只提醒一次、降回去再升才再提醒）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CONTEXT_BANNER_MS, notifyPlan as mobilePlan } from '../ui/lib/mobile.mjs'
-import { notifyPlan as desktopPlan } from '../ui/lib/prefs.mjs'
-import { AsnCore } from '../ui/lib/core.mjs'
-import { buildFriends } from '../ui/lib/roster.mjs'
-import { contextAlertText, contextLabel, createContextWatch, pctOf } from '../ui/lib/context-usage.mjs'
+import { CONTEXT_BANNER_MS, notifyPlan as mobilePlan } from '../ui/lib/mobile/mobile.mjs'
+import { notifyPlan as desktopPlan } from '../ui/lib/settings/prefs.mjs'
+import { AsnCore } from '../ui/lib/core/core.mjs'
+import { buildFriends } from '../ui/lib/roster/roster.mjs'
+import { contextAlertText, contextLabel, createContextWatch, pctOf } from '../ui/lib/account/context-usage.mjs'
 import { memStore, sleep } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('pctOf：0～100 的數字四捨五入成整數，其餘當沒有', () => {
@@ -95,10 +95,10 @@ test('核心：名單升破 90％才發提醒事件，點開用的好友帶在�
 test('接線：電腦版與手機版名單都顯示用量小字；手機橫幅有「換班接手」按鈕並接到同一個換手流程', async () => {
   const { readFileSync } = await import('node:fs')
   const rd = f => readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
-  for (const f of ['list.html', 'm.html']) assert.match(rd(f), /<span class="b-ctx" :class="\{ danger: contextLabel\(c\)\.danger \}" v-if="contextLabel\(c\)">\{\{ contextLabel\(c\)\.text \}\}<\/span>/, f)
-  assert.match(rd('m.html'), /<button class="m-banner-act"[^>]*v-if="banner\.handover" @click\.stop="bannerHandover">換班接手<\/button>/)
-  const js = jsSource('ui/m.js')
+  for (const f of ['pages/list/list.html', 'pages/m/m.html']) assert.match(rd(f), /<span class="b-ctx" :class="\{ danger: contextLabel\(c\)\.danger \}" v-if="contextLabel\(c\)">\{\{ contextLabel\(c\)\.text \}\}<\/span>/, f)
+  assert.match(rd('pages/m/m.html'), /<button class="m-banner-act"[^>]*v-if="banner\.handover" @click\.stop="bannerHandover">換班接手<\/button>/)
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /async function bannerHandover\(\)[\s\S]*pickOp\('handover'\)/, '直接帶到換班接手的確認框')
   assert.match(js, /bannerHandover, contextLabel/, '要交給樣板')
-  assert.match(rd('list.js'), /contextLabel, avOf/, '電腦版要交給樣板')
+  assert.match(rd('pages/list/list.js'), /contextLabel, avOf/, '電腦版要交給樣板')
 })

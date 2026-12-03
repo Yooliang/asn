@@ -6,8 +6,8 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記，比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { PI_SETUP_TEXT, normalizePiSetup, piSetupError, piSetupView } from '../ui/lib/pi-setup.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
+import { PI_SETUP_TEXT, normalizePiSetup, piSetupError, piSetupView } from '../ui/lib/launch/pi-setup.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8')
@@ -96,12 +96,12 @@ test('文案：對使用者不說「收發室」（擁有者 #38），每一句�
 })
 
 test('接線：設定頁有區塊與四個指令；樞紐只在使用者按同意才安裝，沒有任何自動安裝', () => {
-  const panel = read('ui', 'lib', 'settings-panel.mjs')
+  const panel = read('ui', 'lib', 'settings/settings-panel.mjs')
   for (const op of ['pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove']) assert.ok(panel.includes(`act('${op}'`), op)
-  const hub = read('ui', 'list.js')
+  const hub = read('ui', 'pages/list/list.js')
   const calls = [...hub.matchAll(/transport\.piSetupInstall\(\)/g)].length
   assert.equal(calls, 1, '安裝只從「同意並安裝」那個指令呼叫')
-  const tauri = read('ui', 'lib', 'tauri.mjs')
+  const tauri = read('ui', 'lib', 'core/tauri.mjs')
   for (const c of ['pi_setup_status', 'pi_setup_install', 'pi_setup_remove']) assert.ok(tauri.includes(`'${c}'`), c)
   const lib = srcModule('lib.rs')
   for (const c of ['pi_setup_status', 'pi_setup_install', 'pi_setup_remove']) assert.ok(lib.includes(`async fn ${c}(`) && lib.includes(`${c},`), `${c} 要定義也要註冊`)

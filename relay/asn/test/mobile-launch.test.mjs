@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LAUNCH_GIVE_UP_MS, REASON, appearedIn, buildLaunchRequest, initialLaunch, launchChoices, launchDevices, launchEligibility, launchErrorText, launchFormError, machinesByNode, progressView } from '../ui/lib/mobile-launch.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { LAUNCH_GIVE_UP_MS, REASON, appearedIn, buildLaunchRequest, initialLaunch, launchChoices, launchDevices, launchEligibility, launchErrorText, launchFormError, machinesByNode, progressView } from '../ui/lib/mobile/mobile-launch.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude', label: 'Claude' }, { id: 'gemini', label: 'Gemini' }], cwd_allow: ['D:\\Github\\asn', 'D:\\Github\\irori'], max_per_hour: 6 }
 const BODY = { machines: [{ node: 'H', name: '擁有者的家用機', launcher: LAUNCHER, online: true }, { node: 'W', name: '公司', launcher: LAUNCHER, online: false }, { node: 'C', name: '關著的', launcher: null, online: true }, { node: 'E', launcher: { profiles: [], cwd_allow: ['x'] }, online: true }, { node: 'D', launcher: { profiles: [{ id: 'claude' }], cwd_allow: [] }, online: true }] }
@@ -116,6 +116,6 @@ test('手機開新夥伴的電腦清單不列「永久移除」的設備', () =>
   const friends = [{ node: 'H', device: '家用機' }, { node: 'VM', device: 'VM測試機' }, { node: 'P', device: '手機' }]
   assert.deepEqual(launchDevices(friends, { selfNode: 'P' }).map(d => d.key), ['H', 'VM'])
   assert.deepEqual(launchDevices(friends, { selfNode: 'P', removed: ['VM'] }).map(d => d.key), ['H'])
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /launchDevices\(friends\.value, \{[^}]*removed: devPrefs\.deviceRemoved/, '手機版帶上移除清單')
 })

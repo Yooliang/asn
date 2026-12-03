@@ -2,7 +2,7 @@
 // 並確認卸載後不留全域、連續掛兩次互不影響。（T1 實驗，見 issue #1763）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 import { mountComponent } from './helpers/render.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 

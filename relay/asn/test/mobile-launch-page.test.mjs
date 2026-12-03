@@ -2,11 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { FOURTH_KEEP_MS, LEAVE_ASK_TEXT, PAGE_TAB, acctPage, guidePage, launchPage, needsLeaveAsk, normalizePage, openFourth, pageLayers, settingPage } from '../ui/lib/mobile-fourth.mjs'
-import { createLeaveAsk, createMobileNav, pageTitle } from '../ui/lib/mobile-nav.mjs'
-import { HOME_TAB, chatNav, initialNav, normalizeNav, pageNav, tabNav } from '../ui/lib/mobile.mjs'
-import { initialLaunch, launchInProgress } from '../ui/lib/mobile-launch.mjs'
-import { acctResultToast } from '../ui/lib/mobile-acct.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { FOURTH_KEEP_MS, LEAVE_ASK_TEXT, PAGE_TAB, acctPage, guidePage, launchPage, needsLeaveAsk, normalizePage, openFourth, pageLayers, settingPage } from '../ui/lib/mobile/mobile-fourth.mjs'
+import { createLeaveAsk, createMobileNav, pageTitle } from '../ui/lib/mobile/mobile-nav.mjs'
+import { HOME_TAB, chatNav, initialNav, normalizeNav, pageNav, tabNav } from '../ui/lib/mobile/mobile.mjs'
+import { initialLaunch, launchInProgress } from '../ui/lib/mobile/mobile-launch.mjs'
+import { acctResultToast } from '../ui/lib/mobile/mobile-acct.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -66,7 +66,7 @@ test('「關閉」一次收起兩步；「開始對話」收起後直接切到�
   const m = harness('me')
   m.r.openPage(launchPage()); m.r.closePage(HOME_TAB); m.flush()
   assert.equal(m.nav.tab, 'chats'); assert.equal(m.nav.chat, false); assert.deepEqual(m.stack(), [initialNav()], '從設定進來的也一樣')
-  assert.match(jsSource('ui/m.js'), /function openLaunched\(\) \{[\s\S]*?fourthNav\.closePage\(HOME_TAB\)\n/, 'm.js 的「開始對話」不帶 chat')
+  assert.match(jsSource('ui/pages/m/m.js'), /function openLaunched\(\) \{[\s\S]*?fourthNav\.closePage\(HOME_TAB\)\n/, 'm.js 的「開始對話」不帶 chat')
 })
 
 test('3 分鐘到了收起、卸載畫面時，背景的開窗照常；再進「開新夥伴」接著顯示進度', () => {
@@ -83,7 +83,7 @@ test('3 分鐘到了收起、卸載畫面時，背景的開窗照常；再進「
   for (const v of ['done', 'failed']) assert.equal(launchInProgress({ ...lch, vphase: v }), false, `${v} 之後重新開始`)
   assert.equal(launchInProgress(initialLaunch()), false)
   // 接線：追蹤只看 lch.id，不看畫面；開好時只要不是正在看開新夥伴就跳橫幅；表單與進度由 lch.phase 決定
-  const js = jsSource('ui/m.js'), html = read('ui', 'm.html')
+  const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
   const track = /async function trackLaunch\(t\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
   assert.match(track, /while \(lch\.id === t\.id && Date\.now\(\) < stop\)/)
   assert.doesNotMatch(track.replace(/if \(!\(nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'launch'\)\) banner\.value =/, ''), /fourth|nav\./, '追蹤不受內頁影響')
@@ -137,7 +137,7 @@ test('第 2 步還沒送出時換別的內頁先問：選留下不換、選離�
 })
 
 test('畫面接線：開新夥伴在內頁裡、不再是滿版層；先問的浮層用「⋯」選單的樣式，不用瀏覽器的 confirm', () => {
-  const html = read('ui', 'm.html'), js = jsSource('ui/m.js')
+  const html = read('ui', 'pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(fourth, /<div class="m-pgin m-lch" v-else-if="fourthPage\.kind === 'launch'">/)
   assert.match(fourth, /<div class="m-title">\{\{ lchTitle \}\}<\/div>/)
@@ -160,10 +160,10 @@ test('帳號切換的結果提示：離開進行中的畫面後，完成或失�
   assert.equal(acctResultToast({ phase: 'failed', done: true, text: '' }, { email: 'b@x.test' }), '切換沒有成功：原因不明')
   assert.equal(acctResultToast({ phase: 'waiting', done: false, text: '' }, { email: 'b@x.test' }), '', '還沒結束（例如被新的切換取代）不跳')
   assert.equal(acctResultToast(null), '')
-  const js = jsSource('ui/m.js'), html = read('ui', 'm.html')
+  const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
   const submit = /async function submitAcct\(\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
   assert.match(submit, /cancelled: \(\) => run !== acctRunSeq/, '離開畫面不停止等結果')
-  assert.match(submit, /onUpdate: viewUpdater\(acctSw, token, \(\) => acctToken\)/, '還在畫面上才更新畫面'); assert.match(read('ui', 'lib', 'mobile-ops.mjs'), /viewUpdater = \(st, token, currentToken\) => v => \{ if \(token === currentToken\(\)\) st\.view = v \}/, '只有最新那一次才寫進畫面')
+  assert.match(submit, /onUpdate: viewUpdater\(acctSw, token, \(\) => acctToken\)/, '還在畫面上才更新畫面'); assert.match(read('ui', 'lib', 'mobile/mobile-ops.mjs'), /viewUpdater = \(st, token, currentToken\) => v => \{ if \(token === currentToken\(\)\) st\.view = v \}/, '只有最新那一次才寫進畫面')
   assert.match(submit, /if \(run === acctRunSeq && \(token !== acctToken \|\| nav\.tab !== PAGE_TAB\)\) showResult\(v\.phase === 'done' \? 'ok' : 'fail', acctResultToast\(v, \{ label, email \}\)\)/, '離開了（或切到別的分頁）才跳提示')
   assert.match(js, /if \(old\?\.kind === 'acct' && old\.node\) acctToken\+\+/, '細部退回列表＝離開進行中的畫面')
 })

@@ -2,8 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ARM_MS, AUTOCLOSE_MS, TEXT, ruleSegments, askTitle, WATCH_MS, decideArgs, nextToAsk, normalizeList, resultOf, stillPending, watchOutcome } from '../ui/lib/perm-ask.mjs'
-import { normalizeNav, permReqNav } from '../ui/lib/mobile.mjs'
+import { ARM_MS, AUTOCLOSE_MS, TEXT, ruleSegments, askTitle, WATCH_MS, decideArgs, nextToAsk, normalizeList, resultOf, stillPending, watchOutcome } from '../ui/lib/notice/perm-ask.mjs'
+import { normalizeNav, permReqNav } from '../ui/lib/mobile/mobile.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const ID = '11111111-2222-3333-4444-555555555555'
@@ -56,7 +56,7 @@ test('#2256 手機只給拒絕（指令不完整）時，說明為什麼只能�
   assert.ok(TEXT.incomplete.includes('指令太長，要核准請到電腦上看完整內容'), TEXT.incomplete)
   assert.ok(TEXT.incomplete.includes('只能拒絕'), TEXT.incomplete)
   // 畫面真的有顯示這句：不完整、舊選項（只剩拒絕）的那條路
-  assert.match(read('../ui/m.html'), /v-else-if="!pq\.cur\.complete && !pq\.cur\.full\.length">\{\{ PERMREQ_TEXT\.incomplete \}\}/)
+  assert.match(read('../ui/pages/m/m.html'), /v-else-if="!pq\.cur\.complete && !pq\.cur\.full\.length">\{\{ PERMREQ_TEXT\.incomplete \}\}/)
 })
 
 test('導覽', () => {
@@ -65,12 +65,12 @@ test('導覽', () => {
 })
 
 test('守門：全文不進儲存、網址、console；只有選項按鈕，沒有輸入框；按鈕要等一下才能按', () => {
-  const js = jsSource('ui/m.js'), html = read('../ui/m.html')
+  const js = jsSource('ui/pages/m/m.js'), html = read('../ui/pages/m/m.html')
   const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   assert.ok(from > 0 && block.length > 500)
   for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'console.', 'indexedDB', 'cookie', 'location.', 'notify']) assert.ok(!block.includes(banned), banned)
   assert.equal((js.match(/mobileAskApi\.permReqDecide\(/g) ?? []).length, 1, 'decide 只有一處呼叫')
-  assert.equal((read('../ui/lib/tauri.mjs').match(/call\('android_perm_req_decide', \{ id: args\.id, choiceN: args\.choiceN, hash: args\.hash \}\)/g) ?? []).length, 1, '指令名與參數形狀在出口')
+  assert.equal((read('../ui/lib/core/tauri.mjs').match(/call\('android_perm_req_decide', \{ id: args\.id, choiceN: args\.choiceN, hash: args\.hash \}\)/g) ?? []).length, 1, '指令名與參數形狀在出口')
   assert.match(block, /pqDecideArgs\(/, '送出前先過 decideArgs')
   const sheet = html.slice(html.indexOf("nav.sheet === 'permreq'"), html.indexOf('<group-sheet'))
   assert.ok(sheet.length > 200)
@@ -97,7 +97,7 @@ test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', ()
 })
 
 test('設定：獨立開關，預設開；說明要講內容會經後台', () => {
-  const panel = read('../ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
+  const panel = read('../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
   assert.match(list, /permPhone: s\.perm_phone !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
   assert.match(list, /case 'bridge-perm-phone': await setBridgePermPhone\(value === true\)/)
   assert.match(mod, /perm_phone: !s\.perm_phone_off/)
@@ -114,7 +114,7 @@ test('還在不在：在清單裡 true、不在 false、查不到 null（不能�
 })
 
 test('守門：框開著時才輪詢、只在前景、關框或切背景就停', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   const body = (head, to) => { const i = block.indexOf(head); assert.ok(i > 0, head); return block.slice(i, block.indexOf(to, i)) }
   assert.ok(WATCH_MS >= 3000 && WATCH_MS <= 10000)
@@ -154,7 +154,7 @@ test('撤回後框自己收：輪詢發現已處理（沒按過）→ handled＋
 })
 
 test('守門：自動收框只在 5 秒輪詢那條、計時器會清、確認同一筆才關', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   const body = (head, to) => { const i = block.indexOf(head); assert.ok(i > 0, head); return block.slice(i, block.indexOf(to, i)) }
   // 排程只有 pqAutoArm 一處建立，只有輪詢本體呼叫它（回前景重排也是 auto 結果才會排）
@@ -219,13 +219,13 @@ test('分隔線：Windows 換行', () => {
 })
 
 test('分隔線：畫面都走 ruleSegments、不用 v-html', () => {
-  assert.match(read('../ui/m.html'), /permSegs\(pq\.cur\.text\)/)
-  const list = read('../ui/list.html')
+  assert.match(read('../ui/pages/m/m.html'), /permSegs\(pq\.cur\.text\)/)
+  const list = read('../ui/pages/list/list.html')
   for (const e of ['termPaneRow.prompt.text', 'termPrompt.pv.text', 'permissionDlgView.text']) assert.ok(list.includes(`ruleSegs(${e})`), e)
 })
 
 test('分隔線：ASCII 的 - _ = 要至少 8 個才算，寫檔內容裡的 --- 與 === 照原樣顯示；框線字元 3 個就算', async () => {
-  const { ruleSegments } = await import('../ui/lib/perm-ask.mjs')
+  const { ruleSegments } = await import('../ui/lib/notice/perm-ask.mjs')
   const yaml = 'cat > a.yml <<EOF\n---\nname: x\n---\nEOF'
   assert.deepEqual(ruleSegments(yaml), [{ text: yaml }], 'YAML 的 --- 不動')
   const md = 'Title\n===\nbody\n_______'
@@ -236,7 +236,7 @@ test('分隔線：ASCII 的 - _ = 要至少 8 個才算，寫檔內容裡的 ---
 })
 
 // ---------- #1445：照原本的選項顯示＋危險提示＋按住一秒 ----------
-import { RISK_TEXT, needsCare, normalizeRisk, optionsView, riskView, truncNote } from '../ui/lib/perm-ask.mjs'
+import { RISK_TEXT, needsCare, normalizeRisk, optionsView, riskView, truncNote } from '../ui/lib/notice/perm-ask.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 const FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again for git", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
 const one = o => list(row({ options_full: FULL, risk: { codes: [], uncertain: false }, full_len: 15, ...o }))[0]
@@ -285,7 +285,7 @@ test('#1445 截斷：電腦送來的全文比截斷前短才寫還有幾字', ()
 })
 
 test('#1445 守門：警告在本文框外面（之前）、按住的按鈕綁好取消事件、點一下不送要按住的', () => {
-  const js = jsSource('ui/m.js'), html = read('../ui/m.html')
+  const js = jsSource('ui/pages/m/m.js'), html = read('../ui/pages/m/m.html')
   const sheet = html.slice(html.indexOf("nav.sheet === 'permreq'"), html.indexOf('<group-sheet'))
   assert.ok(sheet.indexOf('m-perm-warn') > 0 && sheet.indexOf('m-perm-warn') < sheet.indexOf('m-perm-text'), '警告在本文之前、在本文框外面')
   assert.match(sheet, /v-for="l in permRisk\.lines"/)

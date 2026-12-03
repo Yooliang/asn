@@ -2,10 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NOW_PLAYING_PREFIX, normalizeNowPlaying, nowPlayingLine } from '../ui/lib/now-playing.mjs'
-import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { NOW_PLAYING_PREFIX, normalizeNowPlaying, nowPlayingLine } from '../ui/lib/roster/now-playing.mjs'
+import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings/settings-panel.mjs'
 import { AsnProfilePanel } from '../ui/parts/profile-panel.mjs'
-import { catSummary } from '../ui/lib/settings-cats.mjs'
+import { catSummary } from '../ui/lib/settings/settings-cats.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
@@ -37,14 +37,14 @@ test('設定頁：個人分類有「顯示正在聽的歌」開關，預設未�
 })
 
 test('介面接線：存檔值進 me 存檔、開關交給 set_now_playing、歌由 asn:now-playing 事件推來', () => {
-  const js = jsSource('ui/list.js')
+  const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /showNowPlaying = ref\(normalizeNowPlaying\(savedMe\.showNowPlaying\)\)/)
   assert.match(js, /trayApi\.setNowPlaying\(on\)/)
   assert.match(js, /watchNowPlaying\(core\.hub,/)   // 改走事件中心（#2038 PR-4）；事件名由 notice-events.mjs 訂閱
-  assert.match(read('ui/lib/notice-events.mjs'), /hub\.subscribe\('asn:now-playing'/)
+  assert.match(read('ui/lib/notice/notice-events.mjs'), /hub\.subscribe\('asn:now-playing'/)
   assert.match(js, /case 'now-playing': showNowPlaying\.value = value === true/)
   assert.match(js, /showNowPlaying: showNowPlaying\.value/)
-  assert.match(read('ui/list.html'), /class="me-np" v-if="nowPlayingText"/)
+  assert.match(read('ui/pages/list/list.html'), /class="me-np" v-if="nowPlayingText"/)
 })
 
 test('Rust 接線：開關預設關、關著不讀、只送歌名與歌手、已登記指令與事件', () => {

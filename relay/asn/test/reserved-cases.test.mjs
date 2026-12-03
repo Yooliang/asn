@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { foldName, isLegacyNoticeName } from '../ui/lib/notice.mjs'
+import { foldName, isLegacyNoticeName } from '../ui/lib/notice/notice.mjs'
 
 const cases = JSON.parse(fs.readFileSync(new URL('../../../supabase/functions/_shared/reserved_sender_cases.json', import.meta.url), 'utf8'))
 

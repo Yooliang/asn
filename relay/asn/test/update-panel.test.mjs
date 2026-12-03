@@ -1,14 +1,14 @@
 // 「更新」頁共用元件 AsnUpdatePanel 與版本記錄 AsnReleaseLog（#1763 C2，U4）：電腦（split）與手機（stack）用同一個元件，畫面只搬不改。
 // 守門：三張能力表 × 三套外觀都渲染得出來；網頁（shellSelfUpdate 是 false）更新項目不出現；updateItems 的結果跟 setting-needs／設定值清單的平台欄一致；
-// Play 版與自行安裝版的分支照舊（判斷在 lib/play-update.mjs，殼只把 upd.enabled 傳成 selfInstall）；版本記錄照舊顯示、重試送事件；
+// Play 版與自行安裝版的分支照舊（判斷在 lib/update/play-update.mjs，殼只把 upd.enabled 傳成 selfInstall）；版本記錄照舊顯示、重試送事件；
 // 兩個殼真的掛載確認版面（電腦 is-split、手機 is-stack）；舊的 chlog／m-rel／upd-status 樣式規則已從 style.css、mobile.css 刪掉，新規則只在 parts/update-panel.css。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../ui/parts/update-panel.mjs'
-import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText, playUpdateView } from '../ui/lib/play-update.mjs'
-import { RETRY_LABEL, UNREADABLE_TEXT } from '../ui/lib/releases.mjs'
-import { settingNeeds } from '../ui/lib/setting-needs.mjs'
+import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText, playUpdateView } from '../ui/lib/update/play-update.mjs'
+import { RETRY_LABEL, UNREADABLE_TEXT } from '../ui/lib/update/releases.mjs'
+import { settingNeeds } from '../ui/lib/settings/setting-needs.mjs'
 import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
@@ -187,12 +187,12 @@ test('沒有新增能力名稱：三張表都是 17 個（#2627 加了 biometric
   for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 17)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, true, false])
   assert.ok(!Object.keys(capsAndroid).some(k => /play|store|selfUpdate$/i.test(k) && k !== 'shellSelfUpdate'))
-  assert.match(jsSource('ui/m.js'), /updateItems\(capsAndroid, \{ selfInstall: !!upd\.enabled \}\)/, '手機把外殼執行時的 selfUpdateEnabled（upd.enabled）傳成 selfInstall')
+  assert.match(jsSource('ui/pages/m/m.js'), /updateItems\(capsAndroid, \{ selfInstall: !!upd\.enabled \}\)/, '手機把外殼執行時的 selfUpdateEnabled（upd.enabled）傳成 selfInstall')
 })
 
 // ---- 版面接線：手機一定畫 stack、電腦一定畫 split；元件預設是 split，所以手機漏傳 :layout 會靜默畫成電腦版面 ----
 test('版面接線：電腦殼真的掛載，「更新」與版本記錄都畫成 split（is-split）', async () => {
-  const { SettingsPanel } = await import('../ui/lib/settings-panel.mjs')
+  const { SettingsPanel } = await import('../ui/lib/settings/settings-panel.mjs')
   const m = mountComponent(SettingsPanel, { st: { autoCheck: true, upd: { checking: false, installing: false, status: STATUS }, log: LOG, logNote: '', logRetry: false }, catKey: 'update' })
   try {
     assert.ok(m.find('section.asn-update-card.is-split'), '電腦的更新卡要帶 is-split')
@@ -203,12 +203,12 @@ test('版面接線：電腦殼真的掛載，「更新」與版本記錄都畫�
   } finally { m.unmount() }
 })
 
-const TAG_PANEL = read('../ui/m.html').match(/<asn-update-panel\s[^>]*>/)?.[0]
-const TAG_LOG = read('../ui/m.html').match(/<asn-release-log\s[^>]*>/)?.[0]
+const TAG_PANEL = read('../ui/pages/m/m.html').match(/<asn-update-panel\s[^>]*>/)?.[0]
+const TAG_LOG = read('../ui/pages/m/m.html').match(/<asn-release-log\s[^>]*>/)?.[0]
 
 // 用 m.html 裡真的那兩行標籤當樣板；updateList、setAutoUpdate 從 m.js 原始碼取出來照原樣執行，殼的接線改壞測試會紅
 function hostFor(updEnabled, rel = { phase: 'ok', entries: [] }) {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   const listSrc = /const (updateList = computed\([^\n]*?\)\)), updateLayout = (\w+)\.layout/.exec(js)
   const setSrc = /const (setAutoUpdate = [^\n]*)/.exec(js)?.[1]
   assert.ok(listSrc && setSrc, 'm.js 找不到 updateList／updateLayout／setAutoUpdate')
@@ -231,12 +231,12 @@ function hostFor(updEnabled, rel = { phase: 'ok', entries: [] }) {
 }
 
 test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給兩個元件；用殼裡同一份接線真的掛載，畫出 is-stack', () => {
-  const js = jsSource('ui/m.js')
+  const js = jsSource('ui/pages/m/m.js')
   assert.ok(TAG_PANEL && TAG_LOG, 'm.html 找不到 asn-update-panel／asn-release-log')
   assert.match(TAG_PANEL, /\s:layout="updateLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
   assert.match(TAG_LOG, /\s:layout="updateLayout"/)
   assert.equal(/\bupdateLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 updateLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.?\/shells\/platform-attrs\.mjs'/)
+  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.\/\.\.\/shells\/platform-attrs\.mjs'/)
   assert.equal(ATTRS_ANDROID.layout, 'stack')
   for (const enabled of [true, false]) {
     const { Host } = hostFor(enabled)
@@ -273,12 +273,12 @@ test('殼裡的接線（手機）：自行安裝版有勾選與檢查更新，�
 // ---- 舊樣式已刪、新樣式只在一個檔 ----
 test('舊的 chlog／m-rel／upd-status 樣式規則已從 style.css、mobile.css、三套外觀刪掉，新規則只在 parts/update-panel.css；模板不再用舊 class', () => {
   const OLD = /\.chlog|\.m-rel\b|\.m-rel-|\.upd-status|\.upd-card/
-  for (const f of ['style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css', 'mobile.css', 'modern.css', 'line.css', 'skin-common.css', 'group.css', 'kit.css']) assert.ok(!OLD.test(read(`../ui/${f}`)), `${f} 還有舊的更新規則`)
+  for (const f of ['themes/base/style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css', 'themes/base/mobile.css', 'themes/modern/modern.css', 'themes/line/line.css', 'themes/shared/skin-common.css', 'themes/base/group.css', 'themes/base/kit.css']) assert.ok(!OLD.test(read(`../ui/${f}`)), `${f} 還有舊的更新規則`)
   const css = read('../ui/parts/update-panel.css')
   for (const sel of ['.asn-update-log.is-split', '.asn-update-log-item:where(.is-split)', '.asn-update-log-item.current:where(.is-split)', '.asn-update-log-item.update:where(.is-split)', '.asn-update-log-tag.upd:where(.is-split)', '.upd-status', '.upd-status.tone-ok b', '.upd-status.tone-new b', '.upd-status.tone-err b', '.asn-update-log:where(.is-stack)', '.asn-update-log-item:where(.is-stack)', '.asn-update-log-tag:where(.is-stack),.asn-update-log-date:where(.is-stack)']) assert.ok(css.includes(sel), `update-panel.css 少了 ${sel}`)
-  const html = read('../ui/m.html'), panel = read('../ui/lib/settings-panel.mjs')
+  const html = read('../ui/pages/m/m.html'), panel = read('../ui/lib/settings/settings-panel.mjs')
   assert.doesNotMatch(html + panel, /\bchlog\b|chlog-item|m-rel\b|m-rel-item|upd-card/, '殼的模板不再寫舊的更新 class')
   // 載入位置：電腦頁在 style.css 之後、手機頁在 mobile.css 之後（維持原本跟其他規則的先後）
-  for (const f of ['list.html', 'panel.html']) { const h = read(`../ui/${f}`); assert.ok(h.indexOf('href="style.css"') < h.indexOf('href="parts/update-panel.css"') && h.indexOf('href="parts/update-panel.css"') < h.indexOf('href="skin-common.css"'), f) }
-  assert.ok(html.indexOf('href="mobile.css"') < html.indexOf('href="parts/update-panel.css"') && html.indexOf('href="parts/update-panel.css"') < html.indexOf('href="group.css"'))
+  for (const f of ['pages/list/list.html', 'pages/panel/panel.html']) { const h = read(`../ui/${f}`); assert.ok(h.indexOf('href="../../themes/base/style.css"') < h.indexOf('href="../../parts/update-panel.css"') && h.indexOf('href="../../parts/update-panel.css"') < h.indexOf('href="../../themes/shared/skin-common.css"'), f) }
+  assert.ok(html.indexOf('href="../../themes/base/mobile.css"') < html.indexOf('href="../../parts/update-panel.css"') && html.indexOf('href="../../parts/update-panel.css"') < html.indexOf('href="../../themes/base/group.css"'))
 })

@@ -172,7 +172,7 @@ fn 帳號變了的通知接上回報與額度重查() {
 fn 畫面文字_讀不到與切換失敗_都是白話() {
     assert_eq!(UNREADABLE_TEXT, "讀不到目前登入的帳號");
     assert!(SWITCH_FAILED_TEXT.starts_with("切換沒有成功"));
-    let js = include_str!("../../../../../ui/lib/claude-accounts.mjs");
+    let js = include_str!("../../../../../ui/lib/account/claude-accounts.mjs");
     assert!(js.contains(&format!("CURRENT_UNREADABLE = '{UNREADABLE_TEXT}'")), "前端與 Rust 同一句");
 }
 

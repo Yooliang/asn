@@ -1,7 +1,7 @@
-// #1863 核對指紋時請電腦自動跳出 QR Code：手機與電腦共用的純函式（ui/lib/fp-show.mjs）
+// #1863 核對指紋時請電腦自動跳出 QR Code：手機與電腦共用的純函式（ui/lib/device/fp-show.mjs）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FP_SHOW_MIN_VERSION, FP_SHOW_RATE_LIMIT_MS, FP_SHOW_TEXT, FP_SHOW_WAIT_MS, FP_SHOW_WINDOW_MS, createFpShowFlow, fpShowPhaseOf, fpShowRateLimitedId, fpShowPrecheck, fpShowRequestError, groupFp16, newFpShowState } from '../ui/lib/fp-show.mjs'
+import { FP_SHOW_MIN_VERSION, FP_SHOW_RATE_LIMIT_MS, FP_SHOW_TEXT, FP_SHOW_WAIT_MS, FP_SHOW_WINDOW_MS, createFpShowFlow, fpShowPhaseOf, fpShowRateLimitedId, fpShowPrecheck, fpShowRequestError, groupFp16, newFpShowState } from '../ui/lib/device/fp-show.mjs'
 import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -180,14 +180,14 @@ test('守門：手機三個指令、電腦取消指令都有註冊；畫面接�
   for (const c of ['android::android_fp_show_request', 'android::android_fp_show_status', 'android::android_fp_show_end', 'fp_show::fp_show_cancel']) assert.ok(lib.includes(c), `${c} 要註冊`)
   const android = read('../src-tauri/src/android/android.rs')
   for (const a of ['fp_show_request', 'fp_show_status', 'fp_show_end']) assert.match(android, new RegExp(`api_signed_by_owner\\(&app, &auth, "尚未登入，不能核對指紋", "${a}"`), `${a} 要帶本人簽章`)
-  const tauri = read('../ui/lib/tauri.mjs')
+  const tauri = read('../ui/lib/core/tauri.mjs')
   for (const c of ['android_fp_show_request', 'android_fp_show_status', 'android_fp_show_end', 'fp_show_cancel']) assert.ok(tauri.includes(`'${c}'`), c)
-  const m = jsSource('ui/m.js')
+  const m = jsSource('ui/pages/m/m.js')
   assert.match(m, /createFpShowFlow\(\{ state: fs, api: makeFpShowApi\(\)/)
   assert.match(m, /fpShow\.start\(cur\.node, core\?\.asn\?\.\[cur\.node\]\)/, '送之前看名單上那台的 ASN 在不在線、版本')
-  const html = read('../ui/m.html')
+  const html = read('../ui/pages/m/m.html')
   for (const ph of ["fs.phase === 'wait'", "fs.phase === 'shown'", "fs.phase === 'noreply'", "fs.phase === 'pc_cancelled'"]) assert.ok(html.includes(ph), ph)
-  const panel = read('../ui/panel.js')
+  const panel = read('../ui/pages/panel/panel.js')
   assert.match(panel, /q === 'fpshow' \? 'fpshow'/, 'panel.js 認得 fpshow')
   assert.match(panel, /fpShowCancel\(fps\.id\)/, '取消核對交給 Rust 回報')
   assert.match(panel, /if \(kind === 'fpshow'\) return   \/\/ 這扇不跟樞紐要內容/, '不跟樞紐打招呼（不會被當成設定、指引視窗）')

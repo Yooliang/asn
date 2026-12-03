@@ -8,8 +8,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { stripAnsi, joinWrapped } from '../ui/lib/term-keys.mjs'
-import { frameToWrite } from '../ui/lib/term-view.mjs'; import { jsSource } from './helpers/js-module.mjs'
+import { stripAnsi, joinWrapped } from '../ui/lib/term/term-keys.mjs'
+import { frameToWrite } from '../ui/lib/term/term-view.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const fixture = name => fs.readFileSync(new URL(`./fixtures/term-cursor/${name}`, import.meta.url), 'utf8')
 
@@ -56,7 +56,7 @@ test('#1761 #1784 等待底圖寫畫面原文：真實折行畫面的列數不�
 })
 
 test('#1647 #1699 #1761 #1784 接線：chatpane 的等待底圖那一行不能經過去顏色／接折行的函式', () => {
-  const pane = jsSource('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   const line = pane.split('\n').find(l => l.includes('const waitSnap = computed('))
   assert.ok(line, '有 waitSnap')
   const code = line.split('//')[0]

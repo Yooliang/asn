@@ -1,4 +1,4 @@
-//! 正式版的確認窗：開一扇 Tauri 視窗（ui/askpass.html），使用者輸入密碼按確定、或按取消／關窗／逾時。
+//! 正式版的確認窗：開一扇 Tauri 視窗（ui/pages/askpass/askpass.html），使用者輸入密碼按確定、或按取消／關窗／逾時。
 //! 密碼的路徑：視窗的輸入欄 → `askpass_answer` 命令 → 這裡的 oneshot → 管道。視窗一送出就清空輸入欄並關窗；
 //! 這一端的字串用 `Zeroizing`，用完立刻清。盡力而為：網頁引擎與行程間通訊自己持有的暫存沒有辦法清（見 docs/design/SECRETS.md）。
 use super::server::{BoxFut, ConfirmKind, ConfirmRequest, Confirmer, Verdict};
@@ -115,7 +115,7 @@ impl Confirmer for TauriConfirmer {
             }
             let rx = self.state.register(req);
             let _cleanup = Cleanup { app: self.app.clone(), state: self.state.clone(), id };
-            let built = WebviewWindowBuilder::new(&self.app, label(id), WebviewUrl::App(format!("askpass.html?id={id}").into()))
+            let built = WebviewWindowBuilder::new(&self.app, label(id), WebviewUrl::App(format!("pages/askpass/askpass.html?id={id}").into()))
                 .title("ASN 密碼請求")
                 .inner_size(460.0, 400.0)
                 .resizable(false)
