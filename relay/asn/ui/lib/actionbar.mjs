@@ -9,7 +9,7 @@ import { headCallView } from './head-call.mjs'
 import { isDisplayOnly } from './display-only.mjs'
 import { AsnDialog } from './dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, createModelSwitcher, modelSwitchBlock } from './model-switch.mjs'
+import { confirmText, copyManualCommand, createModelSwitcher, modelSwitchBlock } from './model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from './subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from './tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from './partner-launch-ui.mjs'
@@ -567,9 +567,7 @@ export const ActionBar = {
       if (r.ok) dlg.done = r.message
       else { dlg.error = r.message; dlg.manual = r.manual }
     }
-    async function copyManual() {
-      try { await navigator.clipboard.writeText(dlg.manual); dlg.copied = true } catch (e) { console.info('[ASN] 複製失敗', e.message) }
-    }
+    const copyManual = () => copyManualCommand(dlg)
     function startCall() { if (slot.value.call.ok) emit('call') }
     // 工作項目：打開時向本機查一次列表（狀態檔隨每輪結束更新，打開當下讀就夠）；反灰時點了什麼都不做
     async function loadTasks() {

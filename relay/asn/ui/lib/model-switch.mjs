@@ -71,6 +71,11 @@ export function confirmText(name, currentLabel, targetLabel, { ownWindow = false
   }
 }
 
+/** 確認框的「複製指令」（切換失敗時給的手動指令；名單右鍵與功能列共用）：dlg 要有 manual、copied；複製成功才標已複製，失敗只寫一行 log。到呼叫時才用 navigator.clipboard。 */
+export async function copyManualCommand(dlg) {
+  try { await navigator.clipboard.writeText(dlg.manual); dlg.copied = true } catch (e) { console.info('[ASN] 複製失敗', e.message) }
+}
+
 /** 後端回報整理成一句話與（失敗時）可複製的手動指令。 */
 export function resultView(r, targetLabel = '') {
   if (r?.ok) return { ok: true, message: targetLabel ? `已切換為 ${targetLabel}` : '已切換', manual: '' }
