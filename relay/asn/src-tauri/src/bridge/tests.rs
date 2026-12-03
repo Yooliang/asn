@@ -2879,6 +2879,7 @@ mod name_gate_it;
 mod name_map_it;
 mod name_tables_it;
 mod identity_it;
+mod reply_same_name_it;
 
 
 // ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------

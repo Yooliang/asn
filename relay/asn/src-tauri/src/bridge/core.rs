@@ -2505,10 +2505,16 @@ impl Core {
 
     /// 對不上任何來信的回覆：該視窗 24 小時內有最近一次交辦它的寄件人，就轉給他；沒有才丟棄
     async fn forward_unmatched(&mut self, from: &str, text: &str, expects: Option<bool>) {
-        let lr = self.partner_at(from).and_then(|id| self.last_requester.get(&id).cloned());
+        // 名單上同名好幾位時不知道是哪一位在回，不能拿排第一那位的最近交辦者
+        let at = self.partners_at(None, from);
+        let lr = match at.as_slice() {
+            [one] => self.last_requester.get(one).cloned(),
+            _ => None,
+        };
         let keep = self.cfg.late_keep_ms;
         let Some(lr) = lr.filter(|l| self.now.saturating_sub(l.t) <= keep) else {
-            self.log.line(&format!("unmatched reply from {from} ({} chars) dropped: no pending mail and no requester within {}h", text.chars().count(), keep / 3_600_000));
+            let why = if at.len() > 1 { format!("{} windows share this name, requester unknown", at.len()) } else { format!("no pending mail and no requester within {}h", keep / 3_600_000) };
+            self.log.line(&format!("unmatched reply from {from} ({} chars) dropped: {why}", text.chars().count()));
             return;
         };
         let o = Origin { id: lr.mail_id.clone(), from_node: lr.from_node.clone(), from_agent: lr.from_agent.clone() };
@@ -2659,6 +2665,11 @@ impl Core {
         // 候選：這個視窗的、已轉交完成的信。還在等的優先；沒有才輪到已通知過「沒回」仍保留的（遲到的回覆，先進先出）。
         // 照代號對（同名的別位對不上）；回覆的視窗剛關掉、名單上沒有了，目錄還認得它是哪位
         let replier = self.partner_seen(from);
+        // 名單上同名好幾位：只憑視窗名認不出是誰在回，不配到任何一封信（不取名單排第一的那位），照對不上的回覆處理
+        let same_name = self.partners_at(None, from).len();
+        if same_name > 1 {
+            self.log.line(&format!("reply from {from}: {same_name} windows share this name, cannot tell which one replied: not matched to any mail (re={})", mail_id.as_deref().unwrap_or("-")));
+        }
         let theirs = |p: &Pending| replier.is_some() && p.target_id == replier;
         let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| theirs(&self.pending[i]) && self.pending[i].state != State::Forwarding).collect();
         let active: Vec<usize> = cands.iter().copied().filter(|&i| self.pending[i].state != State::Notified).collect();
