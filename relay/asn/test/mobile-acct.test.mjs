@@ -6,6 +6,7 @@ import { ACCT_TEXT, acctButtonDevices, acctErrorText, acctSheetView, confirmText
 import { normalizeNav, pageNav, tabLabel, tabNav } from '../ui/lib/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../ui/lib/mobile-fourth.mjs'
 import { pageTitle } from '../ui/lib/mobile-nav.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const ID = '11111111-1111-1111-1111-111111111111'
@@ -93,7 +94,7 @@ test('送出並等結果：成功、對方拒絕、失敗原因、逾時都有�
 })
 
 test('頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', () => {
-  const js = read('ui', 'm.js'), html = read('ui', 'm.html')
+  const js = jsSource('ui/m.js'), html = read('ui', 'm.html')
   const ex = read('ui', 'lib', 'tauri.mjs')   // 指令名在出口（#2106 ⑬），m.js 走 mobileAccountApi
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status']) assert.ok(ex.includes(`'${c}'`), c)
   for (const c of ['mobileAccountApi.list(node)', 'mobileAccountApi.switchTo(node, email)', 'mobileAccountApi.status(ids)']) assert.ok(js.includes(c), c)
@@ -102,13 +103,13 @@ test('頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.
   assert.match(html, /切換 Claude 帳號/)
   assert.match(html, /@click="[^"]*openAcct\(/)
   assert.match(html, /acctSw\.phase === 'confirm'/)
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status']) assert.ok(m[1].includes(`android::${c}`), `手機指令清單要有 ${c}`)
 })
 
 test('入口改成低調的「選項」小按鈕，按下當內頁整頁顯示（#461：不再借用對話分頁），不是浮層', () => {
-  const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = read('ui', 'm.js')
+  const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = jsSource('ui/m.js')
   assert.equal(ACCT_TEXT.button, '選項')
   assert.doesNotMatch(ACCT_TEXT.button, /Claude|切換/)
   // 導覽：內頁的標題＝頁標題（#268）；分頁列的四個字固定（設備卡上的按鈕仍叫「選項」）

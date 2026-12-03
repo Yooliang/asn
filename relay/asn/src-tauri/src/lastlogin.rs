@@ -176,7 +176,7 @@ mod tests {
         let body = &acct[a..];
         let body = &body[..body.find("\n}").unwrap()];
         assert!(!body.contains("lastlogin") && !body.contains("last-login"));
-        let au = include_str!("auth.rs");
+        let au = crate::settings::src_scan::module_source("auth.rs");
         let b = au.find("pub fn sign_out").unwrap();
         let sb = &au[b..];
         let sb = &sb[..sb.find("\n    }").unwrap()];

@@ -136,9 +136,11 @@ export function consoleToggleLabel(visible) {
   return visible ? '切到背景' : '叫回前台'
 }
 
-/** 查詢／切換主控台的請求：引擎、名字、條目種類（名單的 kind，例如 process＝本機掃到的程式）、選填 pid；不從顯示名字串硬解析 */
+/** 查詢／切換主控台的請求：認人用名單帶的夥伴代號（partner_id），名字只拿來顯示；
+ *  另帶引擎、條目種類（名單的 kind，例如 process＝本機掃到的程式）、選填 pid；不從顯示名字串硬解析 */
 export function consoleReq(friend, engine) {
   const req = { engine, name: friend?.agent || friend?.nick || '' }
+  if (friend?.partnerId) req.partner_id = friend.partnerId
   if (friend?.entryKind) req.kind = String(friend.entryKind)
   const pid = Number(friend?.pid)
   if (Number.isInteger(pid) && pid > 0) req.pid = pid

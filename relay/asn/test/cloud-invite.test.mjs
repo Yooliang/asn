@@ -6,6 +6,7 @@ import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { CloudInvitePanel, COPY_NOTE, DEFAULT_NAME, INVITE_NOTE, agoText, cleanName, joined, rowView, rowsFromList } from '../ui/lib/cloud-invite.mjs'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-22T12:00:00Z')
@@ -87,7 +88,7 @@ test('守門：金鑰只在元件記憶體——不寫 localStorage／檔案／�
 
 test('接線：前端三個指令都在 Rust 登錄；撤銷是兩段式（先「撤銷」再「確認撤銷」）', () => {
   const tauri = read('ui/lib/tauri.mjs')
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   for (const cmd of ['cloud_agent_create', 'cloud_agent_list', 'cloud_agent_revoke', 'cloud_agent_rename']) {
     assert.ok(tauri.includes(`invoke('${cmd}'`), `${cmd} 前端有呼叫`)
     assert.ok(lib.includes(`cloud_invite::${cmd}`), `${cmd} 有登錄`)
@@ -107,7 +108,7 @@ test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作�
 
 test('核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', async () => {
   assert.ok(read('ui/lib/tauri.mjs').includes("invoke('cloud_agent_approve'"))
-  assert.ok(read('src-tauri/src/lib.rs').includes('cloud_invite::cloud_agent_approve'))
+  assert.ok(srcModule('lib.rs').includes('cloud_invite::cloud_agent_approve'))
   const rs = read('src-tauri/src/cloud_invite.rs')
   assert.match(rs, /pub async fn cloud_agent_approve\(/)
   assert.ok(rs.includes('"device_code_approve"'))

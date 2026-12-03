@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PENDING_INTERVAL_MS, PENDING_RETRIES, createModelLoader } from '../ui/lib/local-models.mjs'
 import { acpListVendor } from '../ui/lib/partner-ops-ui.mjs'
-import { NONE_TEXT_LOCAL, PENDING_TEXT } from '../ui/lib/remote-models.mjs'
+import { NONE_TEXT_LOCAL, PENDING_TEXT } from '../ui/lib/remote-models.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const logs = []
 mock.method(console, 'info', (...a) => { logs.push(a.join(' ')) })
@@ -130,7 +130,7 @@ test('acpListVendor：只有這台的 Gemini 內建通道向本機讀；Grok、�
 })
 
 test('接線：第 2 頁用本機清單，切換模型的對話框也讀 agent_models；寫死的清單已拿掉', () => {
-  const list = read('ui/list.js'), html = read('ui/list.html'), cat = read('ui/lib/model-catalog.mjs')
+  const list = jsSource('ui/list.js'), html = read('ui/list.html'), cat = read('ui/lib/model-catalog.mjs')
   assert.match(list, /createModelLoader\(\{ fetch: a => transport\.agentModels\(a\)/)
   assert.match(list, /\(launchModelOnThisPc\.value \? modelLoader : remoteModelLoader\)\.load\(c\.vendor, \{ force: true \}\)/, '重新讀取帶 force（本機與別台各用自己的讀取器）')
   assert.match(html, /@click="reloadLaunchModels"/)

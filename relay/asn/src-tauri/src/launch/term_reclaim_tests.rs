@@ -52,7 +52,7 @@ fn _2578_p1_暫時接不回的服務列進_parked_舊服務的不算() {
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
     svc2.reclaim().unwrap();
     assert_eq!(svc2.waiting_count(), 1, "前提：暫時接不回");
-    // 同名的再放一列
+    // 同一位（代號相同）的再放一列
     let mut twin = svc2.inner.lock().unwrap().parked[0].clone();
     twin.id = "99".into();
     twin.title = "ASN:99 小乙".into();
@@ -60,7 +60,7 @@ fn _2578_p1_暫時接不回的服務列進_parked_舊服務的不算() {
     let o = snap(&svc2).unwrap();
     assert_eq!(o.live, Some((MUX_PID, 1000)), "前提：服務還活著");
     assert!(o.partners.is_empty(), "不併進現有名單：{:?}", o.partners);
-    assert_eq!(o.parked, vec!["小乙".to_string()]);
+    assert_eq!(o.parked, ["小乙"]);
     // 服務換成新的：舊服務的列不算
     std::fs::write(&paths.pid, "4001 1000").unwrap();
     let o = snap(&svc2).unwrap();
@@ -370,7 +370,7 @@ fn 重試迴圈_某一輪當掉只記_log_下一輪照試() {
 /// 使用者動作（按允許、代答、看畫面、開窗後的早退偵測）絕不能標
 #[test]
 fn 例行標記的接線_只在背景工作_使用者動作不標() {
-    let term = include_str!("term.rs").replace("\r\n", "\n");
+    let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let prod = term.split("#[cfg(test)]\nmod tests").next().unwrap();
     assert!(prod.contains("cli_gate::routine(|| terms.partner_screen_view(&id))"), "背景監看讀畫面要標例行");
     assert!(prod.contains("cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))"), "掃已結束窗格要標例行");
@@ -380,7 +380,7 @@ fn 例行標記的接線_只在背景工作_使用者動作不標() {
     let skip_block = after.split("\n                }\n").next().unwrap();
     let (a, b, c) = (skip_block.find("cli_gate::is_skipped(e)"), skip_block.find("schedule.skipped(&id, now);"), skip_block.find("continue;"));
     assert!(matches!((a, b, c), (Some(a), Some(b), Some(c)) if a < b && b < c), "背景讀畫面被略過要 schedule.skipped 後 continue：{skip_block}");
-    for f in ["fn partner_screen_checked", "fn permission_checked", "fn early_exit", "pub fn answer", "pub fn partner_term_id"] {
+    for f in ["fn partner_screen_checked", "fn permission_checked", "fn early_exit", "pub fn answer", "pub fn partner_term_id", "pub fn term_id_of_partner", "fn live_partner_row"] {
         let body = prod.split(f).nth(1).unwrap_or_else(|| panic!("找不到 {f}"));
         let body = body.split("\n    }\n").next().unwrap();
         assert!(!body.contains("routine("), "{f} 是使用者動作，不能標例行");
@@ -394,7 +394,7 @@ fn 重試的接線_啟動要接上_重試與啟動認回用同一份單列判斷
     let src = include_str!("term_reclaim.rs").replace("\r\n", "\n");
     let f = src.split("pub fn start_reclaim_retry").nth(1).unwrap();
     assert!(f.contains("terms.retry_parked()") && f.contains("terms.adopt_viewers()") && f.contains("longest_cooldown()"));
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("launch::term::start_reclaim_retry(terms.clone())"), "啟動要接上重試");
     let body = src.split("pub fn retry_parked").nth(1).unwrap().split("/// 單列嘗試").next().unwrap();
     assert!(body.contains("self.reclaim_row("), "重試與啟動認回用同一份單列判斷");

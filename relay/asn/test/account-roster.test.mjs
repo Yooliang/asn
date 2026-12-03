@@ -15,7 +15,7 @@ import { dialogView } from '../ui/lib/device-acct-dialog.mjs'
 import { acctDeviceTree, acctRosterView, acctSheetView } from '../ui/lib/mobile-acct.mjs'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { createAccountsUi } from '../ui/lib/claude-accounts.mjs'
-import { ROSTER_SAMPLE, SCENARIOS, tableFor } from '../scripts/smoke-lib.mjs'
+import { ROSTER_SAMPLE, SCENARIOS, tableFor } from '../scripts/smoke-lib.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-29T12:00:00Z')
@@ -434,7 +434,7 @@ test('電腦：先讀成功一次、再讀失敗 → 設備卡與「我的帳號
 })
 
 test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', () => {
-  const list = read('ui/list.js'), m = read('ui/m.js'), html = read('ui/m.html'), lhtml = read('ui/list.html')
+  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js'), html = read('ui/m.html'), lhtml = read('ui/list.html')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(k\)\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /5 \* 60_000\)/)
   assert.match(list, /if \(devicesOpen\(\)\) void accounts\.refreshRoster\(\)/)

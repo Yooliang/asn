@@ -16,10 +16,11 @@
 //!   本機偵測得到那個 CLI」三者都成立時才帶；執行前再驗一次同樣三件事，加上既有的名字／重名／資料夾白名單／每小時上限。
 //!   遠端只能給 profile、名稱、資料夾（不收模型、型號、第一句話）；指令來自本機設定。
 //! - 遠端指定型號（`model`，#2353）：先驗統一規則再用；Claude 視窗帶單一參數 `--model=<值>`、Gemini 背景夥伴核對 agy 清單後把型號放進佇列項目，工作者建立時優先採用，
-//!   用它啟動成功後才記進 acp-models.json；pi 改用 pi 的欄位、asn終端、Grok、沒寫引擎的自訂設定一律明確拒絕，不退回預設型號。開好後把實際採用的型號隨結果回報。
+//!   用它啟動成功後才照固定編號鍵記下；pi 改用 pi 的欄位、asn終端、Grok、沒寫引擎的自訂設定一律明確拒絕，不退回預設型號。開好後把實際採用的型號隨結果回報。
 use super::core::BridgeLog;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
 use crate::launch::profiles::{LaunchMode, Profile};
+use super::engines::acp_config::WorkerKey;
 use super::engines::partner_queue as pq;
 use crate::relay::Relay;
 use serde_json::{json, Value};
@@ -32,28 +33,8 @@ const HOUR_MS: u64 = 3_600_000;
 const MAX_CWD: usize = 50;
 /// 背景夥伴開出來後，最多再等這麼久讓工作者記下實際用的型號
 const BG_MODEL_GRACE_MS: u64 = 10_000;
-pub const TRUST_HINT: &str = "視窗已開，但 30 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。請到 ASN 打開這個夥伴的終端，看清楚後自己選（直接按 Enter 會選到預設的「No, exit」）";
-pub const NO_CONFIG: &str = "這台電腦還沒有可用的啟動設定";
-pub const PI_HINT: &str = "pi 視窗已開，但 30 秒內沒出現在名單上：pi 可能在問要不要信任這個資料夾，或要登入、選模型，請到那台電腦選一次；也可能是 pi 的 ASN 擴充沒載入";
-pub const BG_HINT: &str = "背景夥伴已排入，但 30 秒內還沒開出來：請確認這台電腦的 ASN 還在執行；稍後會自動補上結果";
-pub const TERM_EXTRA: &str = "asn終端只收名稱與資料夾，不支援指定模型或第一句話";
-pub const MODEL_TERM: &str = "asn終端不能指定型號，請不要選型號再開一次";
-pub const MODEL_WITH_PI: &str = "經 pi 開的夥伴請用 pi 的提供者與模型，不能另外指定型號";
-pub const MODEL_BG_UNSUPPORTED: &str = "這個背景夥伴開新夥伴時還不能指定型號，請不要選型號再開一次";
-pub const MODEL_BG_FORMAT: &str = "這個型號代號背景夥伴還不能用（只能用英數與 . _ -），請換一個";
-pub const AGY_LIST_UNREADABLE: &str = "這台電腦現在讀不到 agy 的型號清單，請稍後再試";
-pub const TERM_NO_CONSENT: &str = "這台電腦沒有開啟「允許我的其他設備替這台開新視窗」";
-pub const TERM_NO_SERVICE: &str = "這台電腦的 asn終端服務目前沒有在使用";
-pub const NO_REMOTE_PROFILE: &str = "沒有可以從遠端開啟的設定（目前支援 Claude、pi、Grok、Gemini）";
-pub const NO_CWD: &str = "工作資料夾白名單是空的";
-/// 「不開放遠端開新視窗」時給使用者看的原因句（經名單回報的 launch_closed_reason 到別台與手機）；前端 ui/lib/partner-ops.mjs 的 CLOSED_REASONS 要逐字相同
-pub const CLOSED_NO_CONSENT: &str = "到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」";
-pub const CLOSED_NO_PROFILE: &str = "那台還找不到 Claude，裝好後約一分鐘會自動更新";
-pub const CLOSED_NO_CWD: &str = "到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾";
 
-fn now_ms() -> u64 {
-    crate::heartbeat::now_ms()
-}
+use crate::heartbeat::now_ms;
 
 /// 視窗出現後交給核心處理的事件（刷新名單、送第一句話）
 #[derive(Clone, Debug, PartialEq)]
@@ -86,7 +67,7 @@ pub trait LaunchEnv: Send + Sync {
         false
     }
     /// 背景工作者：再驗一次（授權資料夾、名字、執行檔）後排進佇列，由引擎消化。work_dir＝橋的工作資料夾。
-    /// model＝遠端指定的型號：跟著佇列項目走，工作者建立時優先採用（這裡不寫 acp-models.json）
+    /// model＝遠端指定的型號：跟著佇列項目走，工作者建立時優先採用（這裡不寫型號紀錄）
     fn enqueue_background(&self, _config: &LaunchConfig, _profile: &str, _name: &str, _cwd: &str, _model: Option<&str>, _work_dir: &Path) -> Result<(), String> {
         Err("這台電腦不能開背景夥伴".into())
     }
@@ -207,63 +188,6 @@ pub fn remote_pi_args(l: &Value, is_pi: bool, listed: &dyn Fn(&str, &str) -> boo
         return Err(format!("這台電腦的 pi 沒有「{p}/{m}」這個模型（可能沒登入那一家，或清單剛換過），請重新選一次"));
     }
     Ok(args)
-}
-
-/// 遠端指定的型號怎麼用（#2353 第③階段）
-#[derive(Debug, Clone, PartialEq)]
-pub enum RemoteModel {
-    /// 沒指定：行為跟以前完全相同
-    None,
-    /// Claude 視窗：開窗時帶單一參數 `--model=<值>`
-    Arg(String),
-    /// Gemini（agy）背景夥伴：型號放進佇列項目，工作者建起來時優先採用；工作者用它啟動成功才記進 acp-models.json
-    Record(String),
-}
-
-/// 請求裡的 `model`：沒帶或 null＝沒指定；帶了就一定要是字串且符合統一規則，不合格回錯（不丟掉、不改成預設型號）
-pub fn remote_model_field(l: &Value) -> Result<Option<String>, String> {
-    match l.get("model") {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) if crate::model_id::valid_model_id(s) => Ok(Some(s.clone())),
-        Some(_) => Err(crate::launch::local::MODEL_BAD.into()),
-    }
-}
-
-/// 遠端指定型號 → 怎麼用。先驗格式（統一規則，不信任後台已驗過）、再依 profile 分流：
-/// pi 與 `pi_*` 欄位不並存；Claude 視窗（明寫 engine）→ Arg；Gemini 背景（先核對 agy 清單）→ Record；
-/// Grok、沒寫 engine 的自訂 profile、其他廠牌 → 回中文原因，不退回預設型號。
-/// agy_listed＝這台 agy 列不列得出這個型號（Err＝讀不到清單）
-pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &dyn Fn(&str) -> Result<bool, String>) -> Result<RemoteModel, String> {
-    let Some(m) = remote_model_field(l)? else { return Ok(RemoteModel::None) };
-    let has = |k: &str| l.get(k).is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|x| !x.trim().is_empty()));
-    if p.engine == "pi" || has("pi_provider") || has("pi_model") {
-        return Err(MODEL_WITH_PI.into());
-    }
-    if p.mode == LaunchMode::Background {
-        if profile_id != "gemini" {
-            return Err(MODEL_BG_UNSUPPORTED.into());
-        }
-        // acp-models.json 載入時會濾掉不合窄規則的代號，所以先擋下，不讓它被無聲丟掉
-        if !bg_model_valid(&m) {
-            return Err(MODEL_BG_FORMAT.into());
-        }
-        return match agy_listed(&m)? {
-            true => Ok(RemoteModel::Record(m)),
-            false => Err(format!("這台電腦的 agy 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),
-        };
-    }
-    crate::launch::local::remote_model_args(&p.engine, &[], &m)?;
-    Ok(RemoteModel::Arg(m))
-}
-
-fn bg_model_valid(m: &str) -> bool {
-    super::engines::acp_models::valid_model(m)
-}
-
-/// 工作者啟動成功後記在 acp-models.json 的型號，且跟請求指定的一致才算（舊的別的值不算）；沒有就 None
-pub fn confirmed_bg_model(work_dir: &Path, name: &str, model: &str) -> Option<String> {
-    let rec = super::engines::acp_models::read(&work_dir.join(super::engines::acp_models::MODELS_FILE)).ok()?;
-    rec.get(name).filter(|m| m.as_str() == model).cloned()
 }
 
 /// 給仲介的摘要：不含指令內容。profile 排序固定（claude 在最前）
@@ -658,8 +582,6 @@ impl Launcher {
         if is_bg {
             let since = now_ms();
             let wd = self.work_dir.clone();
-            // 排入之前就先看一次：記錄裡這個名字的舊值已經等於請求的型號，事後從檔案分不出是不是這次工作者寫的，就不回報 model_used
-            let stale = bg_model.as_deref().is_some_and(|m| confirmed_bg_model(&self.work_dir, &name, m).is_some());
             let m2 = bg_model.clone();
             let queued = tokio::task::spawn_blocking(move || env.enqueue_background(&cfg2, &p2, &n2, &c2, m2.as_deref(), &wd)).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r);
             if let Err(e) = queued {
@@ -669,7 +591,7 @@ impl Launcher {
             self.record(&l, "queued", "");
             let me = self.clone();
             tokio::spawn(async move {
-                me.wait_for_background(l, since, bg_model, stale).await;
+                me.wait_for_background(l, since, bg_model).await;
                 me.inflight.lock().unwrap().remove(&lower);
             });
             return;
@@ -751,10 +673,9 @@ impl Launcher {
     }
 
     /// 背景夥伴：等引擎消化佇列。記進名冊＝開出來了（回 ok、通知核心刷新名單與送第一句話）；引擎記了失敗＝回中文原因
-    /// model＝請求指定的型號：開好後不直接拿請求值回報，而是等工作者啟動成功記進 acp-models.json 的值（見 [`confirmed_bg_model`]），
-    /// 寬限時間內等不到就照常回報 ok、不帶 model_used。失敗不碰 acp-models.json（工作者沒啟動成功就沒寫過）
-    /// stale＝排入前記錄裡就已經是這個型號：分不出是不是這次寫的，一律不帶 model_used
-    async fn wait_for_background(&self, l: Value, since: u64, model: Option<String>, stale: bool) {
+    /// model＝請求指定的型號：開好後不直接拿請求值回報，而是等工作者啟動成功照它的固定編號鍵記下的值（見 [`confirmed_bg_model`]），
+    /// 寬限時間內等不到就照常回報 ok、不帶 model_used。失敗不寫型號紀錄（工作者沒啟動成功就沒寫過）
+    async fn wait_for_background(&self, l: Value, since: u64, model: Option<String>) {
         let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let name = s("name");
         let t0 = std::time::Instant::now();
@@ -762,13 +683,9 @@ impl Launcher {
         while t0.elapsed().as_millis() < self.late_ms as u128 {
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
             match pq::find_outcome(&self.work_dir, &name, since) {
-                Some(Ok(())) => {
-                    let used = match &model {
-                        Some(_) if stale => {
-                            self.log.line(&format!("launcher: 背景夥伴 {name} 記錄裡原本就是這個型號，分不出是不是這次寫的，回報不帶 model_used"));
-                            None
-                        }
-                        Some(m) => self.await_bg_model(&name, m).await,
+                Some(Ok(key)) => {
+                    let used = match model.as_deref().zip(key.as_ref()) {
+                        Some((m, k)) => self.await_bg_model(&name, k, m).await,
                         None => None,
                     };
                     self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
@@ -787,13 +704,13 @@ impl Launcher {
         self.record(&l, "gave-up", &format!("{} 分鐘內背景夥伴都沒開出來", self.late_ms / 60_000));
     }
 
-    /// 工作者開出來後，等它用指定型號啟動成功（它會把型號記進 acp-models.json）。最多等 BG_MODEL_GRACE_MS；
-    /// 等到就回工作者記下的值，等不到回 None（不拿請求值頂替）
-    async fn await_bg_model(&self, name: &str, model: &str) -> Option<String> {
+    /// 工作者開出來後，等它用指定型號啟動成功（它會照固定編號鍵把型號記下來）。最多等 BG_MODEL_GRACE_MS；
+    /// 等到就回工作者記下的值，等不到回 None（不拿請求值頂替）。name 只寫進 log
+    async fn await_bg_model(&self, name: &str, key: &WorkerKey, model: &str) -> Option<String> {
         let t0 = std::time::Instant::now();
         let grace = self.late_ms.min(BG_MODEL_GRACE_MS) as u128;
         loop {
-            if let Some(m) = confirmed_bg_model(&self.work_dir, name, model) {
+            if let Some(m) = confirmed_bg_model(&self.work_dir, key, model) {
                 return Some(m);
             }
             if t0.elapsed().as_millis() >= grace {
@@ -806,269 +723,16 @@ impl Launcher {
 }
 
 #[cfg(test)]
-mod tests {
-    /// #1636：還沒進到對話的夥伴只算進「撞名」，不能混進給 wait_for_window 判斷「開好了沒」的名單
-    #[test]
-    fn 等確認的名字只進撞名檢查_不混進開好了沒的名單() {
-        let bridge = include_str!("mod.rs");
-        let closure = bridge.split("let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {").nth(1).expect("有 names 閉包").split("});").next().unwrap();
-        assert!(!closure.contains("awaiting"), "names 閉包不能帶等確認的名字：{closure}");
-        let me = include_str!("launcher.rs");
-        let verify = me.split("fn verify(&self").nth(1).expect("有 verify").split("fn remote_pi_args").next().unwrap();
-        assert!(verify.contains("awaiting::real_holds_name(name, true)"), "verify 的撞名要算等確認的夥伴");
-    }
+mod tests;
 
-    use super::*;
-    use crate::launch::profiles::Profile;
-    use std::collections::HashMap;
+mod hints;
+mod remote_model;
+#[allow(unused_imports)]
+pub use self::hints::{AGY_LIST_UNREADABLE, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT};
+#[allow(unused_imports)]
+use self::remote_model::{bg_model_valid};
+#[allow(unused_imports)]
+pub use self::remote_model::{RemoteModel, confirmed_bg_model, remote_model_field, remote_model_plan};
 
-    fn prof(label: &str, engine: &str, mode: LaunchMode) -> Profile {
-        Profile { label: label.into(), command: "C:\\fake\\tool.exe".into(), args: vec!["-n".into(), "{name}".into()], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() }
-    }
-    fn bootstrap(allow: Vec<PathBuf>) -> Bootstrap {
-        let mut m = HashMap::new();
-        m.insert("claude".to_string(), prof("Claude（互動視窗）", "claude", LaunchMode::Window));
-        m.insert("codex".to_string(), prof("Codex（互動視窗）", "codex", LaunchMode::Window));
-        m.insert("gemini".to_string(), prof("Gemini（背景運行、內建通道）", "acp", LaunchMode::Background));
-        m.insert("grok".to_string(), prof("Grok（背景運行、內建通道）", "acp", LaunchMode::Background));
-        m.insert("pi".to_string(), prof("pi（互動視窗）", "pi", LaunchMode::Window));
-        (m, allow, 6)
-    }
-    fn write_launcher(dir: &Path, allow: &[&Path], max: u32) -> PathBuf {
-        let f = dir.join("launcher.json");
-        let j = json!({
-            "profiles": {
-                "default": { "label": "一般（含 Chrome）", "command": "C:\\secret\\claude.exe", "args": ["--dangerously-skip-permissions", "-n", "{name}"] },
-                "cx": { "label": "別的引擎", "command": "codex.exe", "args": ["{name}"], "engine": "codex" },
-                "bg": { "label": "背景", "command": "x", "mode": "background" }
-            },
-            "cwd_allow": allow.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
-            "max_per_hour": max
-        });
-        std::fs::write(&f, format!("\u{feff}{j}")).unwrap();
-        f
-    }
-
-    #[test]
-    fn 沒有_launcher_json_也沒同意_整個功能關閉() {
-        let d = tempfile::tempdir().unwrap();
-        let allow = d.path().join("proj");
-        std::fs::create_dir_all(&allow).unwrap();
-        let r = build_remote_config(&d.path().join("launcher.json"), Some(bootstrap(vec![allow.clone()])), vec![allow.display().to_string()], false);
-        assert_eq!(r.err().as_deref(), Some(NO_CONFIG), "就算有偵測到 CLI 也不能自動開放遠端開視窗");
-    }
-
-    #[test]
-    fn 不開放原因_四種分類() {
-        let d = tempfile::tempdir().unwrap();
-        let allow = d.path().join("proj");
-        std::fs::create_dir_all(&allow).unwrap();
-        // 沒勾開關、沒有 launcher.json
-        let r = build_remote_config(&d.path().join("launcher.json"), Some(bootstrap(vec![allow.clone()])), vec![], false);
-        assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」"));
-        // 沒有可從遠端開的設定（只剩 Codex）
-        let mut b = bootstrap(vec![allow.clone()]);
-        b.0.retain(|id, _| id == "codex");
-        let r = build_remote_config(&d.path().join("x.json"), Some(b), vec![], true);
-        assert_eq!(closed_reason_of(&r), Some("那台還找不到 Claude，裝好後約一分鐘會自動更新"));
-        // 勾了開關、但一個 CLI 都沒偵測到（沒有 launcher.json）：錯誤從 config.rs 的 loader 出來，仍算「找不到 Claude」
-        let r = build_remote_config(&d.path().join("x.json"), Some((HashMap::new(), vec![allow.clone()], 6)), vec![], true);
-        assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_NO_SETUP));
-        assert_eq!(closed_reason_of(&r), Some("那台還找不到 Claude，裝好後約一分鐘會自動更新"));
-        // 沒勾開關、沒有 launcher.json：就算也沒偵測到 CLI，以開關沒開為準
-        let r = build_remote_config(&d.path().join("x.json"), Some((HashMap::new(), vec![], 6)), vec![], false);
-        assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」"));
-        // 白名單空：有可開的 profile，錯誤從 config.rs 的 loader 出來
-        let r = build_remote_config(&d.path().join("x.json"), Some(bootstrap(vec![])), vec![], true);
-        assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_CWD_ALLOW_EMPTY));
-        assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾"));
-        // 白名單空：loader 過了（launcher.json 寫的資料夾不存在），launcher.rs 濾掉後才空
-        let gone = d.path().join("gone");
-        let f = write_launcher(d.path(), &[&gone], 3);
-        let r = build_remote_config(&f, None, vec![], false);
-        assert_eq!(r.as_ref().err().map(String::as_str), Some(NO_CWD));
-        assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾"));
-        // launcher.json 壞掉：原因不明
-        let bad = d.path().join("bad.json");
-        std::fs::write(&bad, "{ 壞掉").unwrap();
-        let r = build_remote_config(&bad, None, vec![], false);
-        assert!(r.is_err());
-        assert_eq!(closed_reason_of(&r), None);
-        // 開放中
-        let ok = build_remote_config(&d.path().join("x.json"), Some(bootstrap(vec![allow.clone()])), vec![allow.display().to_string()], true);
-        assert!(ok.is_ok());
-        assert_eq!(closed_reason_of(&ok), None);
-    }
-
-    #[test]
-    fn 只有_launcher_json_時只認它_自動偵測的_profile_與額外資料夾都不加() {
-        let d = tempfile::tempdir().unwrap();
-        let (a, b) = (d.path().join("a"), d.path().join("b"));
-        std::fs::create_dir_all(&a).unwrap();
-        std::fs::create_dir_all(&b).unwrap();
-        let f = write_launcher(d.path(), &[&a, &d.path().join("不存在")], 3);
-        let c = build_remote_config(&f, Some(bootstrap(vec![b.clone()])), vec![b.display().to_string()], false).unwrap();
-        assert_eq!(c.profiles.keys().collect::<Vec<_>>(), vec!["default"], "其他引擎、背景型的 profile 這一段不開放");
-        assert_eq!(c.cwd_allow.len(), 1, "不存在的資料夾不列");
-        assert!(c.cwd_allow[0].ends_with("a"));
-        assert_eq!(c.max_per_hour, 3);
-        let s = summary(&c);
-        assert_eq!(s["profiles"], json!([{ "id": "default", "label": "一般（含 Chrome）", "engine": "claude", "mode": "window" }]));
-        assert_eq!(s["max_per_hour"], 3);
-        let text = s.to_string();
-        assert!(!text.contains("secret") && !text.contains("skip-permissions") && !text.contains("claude.exe"), "摘要不含指令：{text}");
-    }
-
-    #[test]
-    fn 同意後加上偵測到的_claude_與額外資料夾_去重_claude_排第一() {
-        let d = tempfile::tempdir().unwrap();
-        let (a, b) = (d.path().join("a"), d.path().join("b"));
-        std::fs::create_dir_all(&a).unwrap();
-        std::fs::create_dir_all(&b).unwrap();
-        let f = d.path().join("none.json");
-        let extra = vec![b.display().to_string(), a.display().to_string(), b.display().to_string(), d.path().join("沒這個").display().to_string()];
-        let c = build_remote_config(&f, Some(bootstrap(vec![a.clone()])), extra, true).unwrap();
-        let mut keys: Vec<&String> = c.profiles.keys().collect();
-        keys.sort();
-        assert_eq!(keys, vec!["claude", "gemini", "grok", "pi"], "Claude、pi 視窗與 Grok、Gemini 背景；Codex 尚未實機驗證不收");
-        assert_eq!(c.cwd_allow.len(), 2, "去重＋略過不存在的");
-        let s = summary(&c);
-        assert_eq!(s["profiles"][0]["id"], "claude");
-        // 有 launcher.json 時同意只是「再加上」，檔案裡的 profile 仍在，排在 claude 後面
-        let f2 = write_launcher(d.path(), &[&a], 4);
-        let c2 = build_remote_config(&f2, Some(bootstrap(vec![b.clone()])), vec![], true).unwrap();
-        assert_eq!(summary(&c2)["profiles"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect::<Vec<_>>(), vec!["claude", "default", "gemini", "grok", "pi"]);
-        assert_eq!(c2.max_per_hour, 4);
-    }
-
-    #[test]
-    fn 白名單全空或沒有可用_profile_回原因() {
-        let d = tempfile::tempdir().unwrap();
-        let gone = d.path().join("gone");
-        let f = write_launcher(d.path(), &[&gone], 3);
-        assert_eq!(build_remote_config(&f, None, vec![], false).err().as_deref(), Some(NO_CWD));
-        let mut b = bootstrap(vec![d.path().to_path_buf()]);
-        b.0.retain(|k, _| k == "codex");
-        assert_eq!(build_remote_config(&d.path().join("x.json"), Some(b), vec![], true).err().as_deref(), Some(NO_REMOTE_PROFILE), "只剩 Codex 就是沒有可開的");
-    }
-
-    #[test]
-    fn 可開項目矩陣_claude_pi_視窗_grok_gemini_背景_codex_與自訂背景_停用_都不開() {
-        let p = |engine: &str, mode: LaunchMode, disabled: bool| Profile { disabled, ..prof("x", engine, mode) };
-        assert!(remote_allowed("claude", &p("claude", LaunchMode::Window, false)));
-        assert!(remote_allowed("default", &p("", LaunchMode::Window, false)), "沒寫引擎視為 Claude");
-        assert!(remote_allowed("pi", &p("pi", LaunchMode::Window, false)));
-        assert!(remote_allowed("grok", &p("acp", LaunchMode::Background, false)));
-        assert!(remote_allowed("gemini", &p("acp", LaunchMode::Background, false)));
-        assert!(!remote_allowed("codex", &p("codex", LaunchMode::Window, false)), "Codex 尚未實機驗證");
-        assert!(!remote_allowed("bg", &p("acp", LaunchMode::Background, false)), "自訂 id 的背景設定不開放");
-        assert!(!remote_allowed("grok", &p("acp", LaunchMode::Background, true)));
-        assert!(!remote_allowed("grok", &p("claude", LaunchMode::Background, false)), "引擎不對");
-    }
-
-    #[test]
-    fn 摘要帶引擎與模式_排序_claude_第一_不含指令() {
-        let d = tempfile::tempdir().unwrap();
-        let a = d.path().join("a");
-        std::fs::create_dir_all(&a).unwrap();
-        let c = build_remote_config(&d.path().join("none.json"), Some(bootstrap(vec![a])), vec![], true).unwrap();
-        let s = summary(&c);
-        let rows: Vec<(String, String, String)> = s["profiles"].as_array().unwrap().iter().map(|p| (p["id"].as_str().unwrap().into(), p["engine"].as_str().unwrap().into(), p["mode"].as_str().unwrap().into())).collect();
-        assert_eq!(
-            rows,
-            vec![("claude".into(), "claude".into(), "window".into()), ("gemini".into(), "acp".into(), "background".into()), ("grok".into(), "acp".into(), "background".into()), ("pi".into(), "pi".into(), "window".into())]
-        );
-        assert_eq!(s["profiles"][2]["label"], "Grok（背景運行、內建通道）");
-        assert!(!s.to_string().contains("tool.exe"), "摘要不含指令");
-    }
-
-    struct FakeQ {
-        allow: PathBuf,
-        bin: bool,
-    }
-    impl pq::QueueEnv for FakeQ {
-        fn config(&self) -> Result<LaunchConfig, String> {
-            let mut profiles = HashMap::new();
-            profiles.insert("grok".to_string(), prof("Grok（背景運行、內建通道）", "acp", LaunchMode::Background));
-            profiles.insert("claude".to_string(), prof("Claude", "claude", LaunchMode::Window));
-            Ok(LaunchConfig { profiles, cwd_allow: vec![crate::launch::config::canonical_launch_cwd(&self.allow.to_string_lossy()).unwrap()], max_per_hour: 6 })
-        }
-        fn binary_ok(&self, _command: &str) -> bool {
-            self.bin
-        }
-    }
-
-    #[test]
-    fn 排進佇列前先驗_缺執行檔_未授權資料夾_壞名字_不是背景設定_都回中文原因且不寫佇列() {
-        let d = tempfile::tempdir().unwrap();
-        let (work, cwd, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let ok = FakeQ { allow: cwd.path().to_path_buf(), bin: true };
-        let cwd_s = cwd.path().to_string_lossy().to_string();
-        let queue = work.path().join(pq::QUEUE_FILE);
-        let no_bin = FakeQ { allow: cwd.path().to_path_buf(), bin: false };
-        let e = queue_background(&no_bin, "grok", "小格", &cwd_s, None, work.path()).unwrap_err();
-        assert!(e.contains("這台電腦找不到「grok」") && e.contains("請先安裝"), "{e}");
-        let e = queue_background(&ok, "grok", "小格", &other.path().to_string_lossy(), None, work.path()).unwrap_err();
-        assert!(e.contains("不在允許清單"), "{e}");
-        assert!(queue_background(&ok, "grok", "-壞", &cwd_s, None, work.path()).unwrap_err().contains("視窗名格式不對"));
-        assert!(queue_background(&ok, "claude", "小格", &cwd_s, None, work.path()).unwrap_err().contains("不是內建通道"));
-        assert!(queue_background(&ok, "nope", "小格", &cwd_s, None, work.path()).unwrap_err().contains("沒有這個啟動設定"));
-        assert!(!queue.exists(), "驗不過一行都不能寫進佇列");
-        queue_background(&ok, "grok", "小格", &cwd_s, None, work.path()).unwrap();
-        let text = std::fs::read_to_string(&queue).unwrap();
-        let v: Value = serde_json::from_str(text.trim()).unwrap();
-        assert_eq!((v["profile"].as_str(), v["name"].as_str()), (Some("grok"), Some("小格")));
-        assert!(v.get("model").is_none(), "沒指定型號時佇列那一行不能有 model 這個鍵");
-        let _ = d;
-    }
-
-    #[test]
-    fn 排進佇列_型號寫進那一行_消化端_parse_line_讀得回同一個型號() {
-        let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let ok = FakeQ { allow: cwd.path().to_path_buf(), bin: true };
-        let cwd_s = cwd.path().to_string_lossy().to_string();
-        let queue = work.path().join(pq::QUEUE_FILE);
-        queue_background(&ok, "grok", "小格", &cwd_s, Some("grok-4.1-fast"), work.path()).unwrap();
-        queue_background(&ok, "grok", "小格二", &cwd_s, None, work.path()).unwrap();
-        let text = std::fs::read_to_string(&queue).unwrap();
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 2);
-        let with = pq::parse_line(lines[0]).unwrap();
-        assert_eq!(with.model.as_deref(), Some("grok-4.1-fast"), "寫的一端帶了型號，讀的一端要讀得回");
-        assert_eq!(with.name, "小格");
-        let without = pq::parse_line(lines[1]).unwrap();
-        assert_eq!(without.model, None, "沒帶型號就讀回 None");
-        let v: Value = serde_json::from_str(lines[1]).unwrap();
-        assert!(v.get("model").is_none());
-    }
-
-    #[test]
-    fn agy_清單核對_不是_ok_讀不到_清單沒有回_false_有才放行() {
-        use crate::agent_tools::models::Status;
-        for st in [Status::Unavailable, Status::Error, Status::Pending] {
-            assert_eq!(agy_listed(st, ["gemini-3-pro"], "gemini-3-pro").unwrap_err(), AGY_LIST_UNREADABLE, "{st:?} 要回讀不到，就算清單裡有也一樣");
-        }
-        assert_eq!(agy_listed(Status::Ok, ["a", "b"], "gemini-3-pro"), Ok(false), "清單沒有這個型號不能放行");
-        assert_eq!(agy_listed(Status::Ok, ["a", "gemini-3-pro"], "gemini-3-pro"), Ok(true));
-        assert_eq!(agy_listed(Status::Ok, Vec::<&str>::new(), "x"), Ok(false));
-    }
-
-    /// SystemEnv 的轉傳不能在測試裡開真視窗、寫真佇列，用原始碼守門：型號要原樣傳下去，agy 核對要經 agy_listed
-    #[test]
-    fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
-        let src = include_str!("launcher.rs").replace("\r\n", "\n");
-        let imp = &src[src.find("impl LaunchEnv for SystemEnv").unwrap()..];
-        let imp = &imp[..imp.find("\n}\n").unwrap()];
-        let fn_body = |sig: &str| -> String {
-            let from = imp.find(sig).unwrap_or_else(|| panic!("找不到 {sig}"));
-            let rest = &imp[from..];
-            rest[..rest.find("\n    }\n").unwrap()].to_string()
-        };
-        let start = fn_body("fn start(&self, config");
-        assert!(start.contains("RemoteShow::real(bg), pi_args, model)"), "SystemEnv::start 要把 model 原樣傳給 start_remote_window：{start}");
-        let enq = fn_body("fn enqueue_background(&self");
-        assert!(enq.contains("profile, name, cwd, model, work_dir)"), "SystemEnv::enqueue_background 要把 model 原樣傳給 queue_background：{enq}");
-        let agy = fn_body("fn agy_model_listed(&self");
-        assert!(agy.contains("agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)"), "SystemEnv::agy_model_listed 要經 agy_listed 核對：{agy}");
-    }
-}
+// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
+use super::engines;

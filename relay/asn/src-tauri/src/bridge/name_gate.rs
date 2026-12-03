@@ -1,6 +1,6 @@
 //! 「ASN 實際用哪個名字」的出口（#2498 PR-3a）。
 //!
-//! 夥伴視窗的名字（Claude 的 sessions 檔裡的 name）使用者可以隨便改：含空格、底線、超過 40 字都收。
+//! 夥伴視窗的名字（Claude 的 sessions 檔裡的 name）使用者可以隨便改：含空格、底線、超過名字上限（`names::PARTNER_NAME_MAX`）都收。
 //! ASN 自己（名單、各表、寄信、接回）只認 [`is_compliant`] 的名字；這個出口把「視窗現在的名字」（raw）
 //! 換成「ASN 實際用的名字」（name），規則只留這一份：
 //! - 合規 → 用 raw；
@@ -70,7 +70,7 @@ pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
 /// 名單上傳前，這個視窗這一筆要不要先扣下不傳（#2544）。三個條件同時成立才扣：
 /// ①現名超過後台名字上限（`roster::ROSTER_NAME_MAX`）；②沒有合規的舊名可用（[`effective`] 判成「待改」且不是沿用舊名）；
 /// ③後台從沒認得這段對話（`backend_knew == Some(false)`）。
-/// `backend_knew` 是 None（存檔讀不到、壞檔、沒有對話編號）就不猜，照傳；後台認得過的照傳，交給後台只丟那一筆（#2500），免得被當成離開。
+/// `backend_knew` 是 None（這次啟動還沒同步成功過、沒有代號或對話編號）就不猜，照傳；後台認得過的照傳，交給後台只丟那一筆（#2500），免得被當成離開。
 /// 純函式，判斷只有這一份，名單上傳與通知都問它
 pub fn withhold_from_roster(raw: &str, last_good: Option<&str>, backend_knew: Option<bool>) -> bool {
     if backend_knew != Some(false) || raw.chars().count() <= super::roster::ROSTER_NAME_MAX {
@@ -134,7 +134,7 @@ mod tests {
         assert!(!withhold_from_roster(&long, Some("T-甲"), Some(false)), "有合規舊名：不扣");
         assert!(withhold_from_roster(&long, Some("also bad"), Some(false)), "舊名本身不合規則：當沒有");
         assert!(!withhold_from_roster(&"長".repeat(60), None, Some(false)), "剛好 60 字：不超過");
-        assert!(!withhold_from_roster(&"長".repeat(45), None, Some(false)), "不合規但沒超過上限：不扣");
+        assert!(!withhold_from_roster(&format!("a_{}", "長".repeat(43)), None, Some(false)), "不合規但沒超過上限：不扣");
         assert!(!withhold_from_roster("T-甲", None, Some(false)), "合規：不扣");
     }
 
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn 出口的規則就是入口的規則() {
-        for n in ["T-甲", "-甲", "a b", "a_b", "", &"長".repeat(41), &"長".repeat(40)] {
+        for n in ["T-甲", "-甲", "a b", "a_b", "", &"長".repeat(61), &"長".repeat(60)] {
             assert_eq!(is_compliant(n), crate::launch::config::valid_partner_name(n), "{n:?}");
         }
     }
@@ -178,8 +178,13 @@ mod tests {
 
     /// 函式本體（從簽名往後第一個 `{` 起，數到配對的 `}`）。找不到就 panic，不會悄悄變綠
     fn fn_body(file: &str, sig: &str) -> String {
-        let (_, src) = prod_sources().into_iter().find(|(r, _)| r == file).unwrap_or_else(|| panic!("找不到檔 {file}"));
-        let at = src.find(sig).unwrap_or_else(|| panic!("{file} 找不到 {sig}"));
+        // 一支檔切成「本檔＋同名資料夾的子模組」之後，簽名可能在子模組檔裡：先找本檔，再找子模組
+        let dir = format!("{}/", file.trim_end_matches(".rs"));
+        let mut cands: Vec<(String, String)> = prod_sources().into_iter().filter(|(r, _)| r == file || r.starts_with(&dir)).collect();
+        assert!(!cands.is_empty(), "找不到檔 {file}");
+        cands.sort_by_key(|(r, _)| r != file);
+        let (_, src) = cands.into_iter().find(|(_, s)| s.contains(sig)).unwrap_or_else(|| panic!("{file}（含子模組）找不到 {sig}"));
+        let at = src.find(sig).unwrap();
         let rest = &src[at..];
         let open = rest.find('{').unwrap_or_else(|| panic!("{sig} 沒有本體"));
         let mut depth = 0usize;
@@ -215,7 +220,7 @@ mod tests {
             ("bridge/engines/acp_config.rs", 1),
             ("bridge/engines/grok_adopt.rs", 1),
             ("bridge/engines/pi_adopt.rs", 1),
-            ("relay.rs", 1),
+            ("relay/builders.rs", 1),
         ]);
         assert_eq!(counts(&["'\\u{4e00}'..='\\u{9fff}'"]), want, "名字規則本體的副本變了：只准變少，要新增請改問 is_compliant；變少請同步改這份清單與 docs/唯一出口.md");
     }
@@ -249,10 +254,10 @@ mod tests {
             }
         }
         let want = expect(&[
-            ("bridge/partner_ops.rs == op.name", 1),
-            ("bridge/partner_ops.rs == t.name", 1),
-            ("bridge/partner_ops.rs == new_name", 1),
-            ("bridge/partner_ops.rs != Some(new_name)", 1),
+            ("bridge/partner_ops/engine_ops.rs == op.name", 1),
+            ("bridge/partner_ops/basic_ops.rs == t.name", 1),
+            ("bridge/partner_ops/basic_ops.rs == new_name", 1),
+            ("bridge/partner_ops/basic_ops.rs != Some(new_name)", 1),
         ]);
         assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_is／claude_name_taken");
     }
@@ -264,7 +269,7 @@ mod tests {
         let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
         // 前四個檔是唯一出口列 59 登記的；後三個是這次掃出來的，各 1 處：dup_session 只是讀參數看有沒有 --remote-control；forward_selftest 與 worker 是自己啟動 headless 工作者時用固定名字，不是夥伴接回
         let want = expect(&[
-            ("launch/switch.rs", 6),
+            ("launch/switch/cmdline.rs", 6),   // switch.rs 切開後，重組參數那幾個函式在 switch/cmdline.rs
             ("launch/resume_name.rs", 5),
             ("launch/profiles.rs", 2),
             ("launch/live_process.rs", 2),
@@ -342,35 +347,32 @@ mod tests {
         out
     }
 
-    /// G8（#2498 3c-2）：「同一個視窗一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵只准經 `lock_key`，
-    /// 現名與 ASN 用的名字才是同一把鎖；#1908「換班等待中按關閉」的出口靠兩邊鍵相同
+    /// G8（#2498 3c-2、#2479）：「同一位夥伴一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵是夥伴代號，
+    /// 名字與名字對照表都不參與；#1908「換班等待中按關閉」的出口靠兩邊鍵相同
     #[test]
     fn 守門_互斥鍵只經_lock_key() {
-        // 鍵是「找到的視窗身分」（對話編號、程序編號），不是名字對照表的快照（#2498 第 10 項）：名字只在找不到視窗時當退路
+        let key = fn_body("bridge/partner_ops.rs", "fn lock_key(");
+        assert!(key.contains("parse::<PartnerId>()"), "指令的互斥鍵要從夥伴代號算");
         let ident = fn_body("bridge/partner_ops.rs", "fn window_ident(");
-        assert!(ident.contains("self.live_hits(") && ident.contains("identity_key("), "window_ident 要用找到的視窗算身分鍵");
-        assert!(ident.contains("self.name_key("), "找不到視窗才退回名字鍵");
-        assert!(fn_body("bridge/partner_ops.rs", "fn lock_key_of(").contains("identity_key("), "已有目標視窗時也用同一種身分鍵");
-        let name_key = fn_body("bridge/partner_ops.rs", "fn name_key(");
-        assert!(name_key.contains("effective_of_raw("), "退路的名字鍵要經對照表換成 ASN 用的名字");
-        let claim = fn_body("bridge/partner_ops.rs", "fn claim(");
-        assert!(claim.contains("id.key") && claim.contains("id.name_key"), "搶位要身分鍵與名字鍵一起看、一起佔");
+        assert!(ident.contains("lock_key(") && ident.contains("self.partner_windows("), "window_ident 的鍵與現名都照夥伴代號");
+        assert!(!ident.contains("self.names()") && !ident.contains("self.live_hits("), "window_ident 不准拿名字找視窗");
         assert!(fn_body("bridge/partner_ops.rs", "fn take_turn_with(").contains("self.claim("), "一般操作搶位只經 claim");
-        assert!(fn_body("bridge/partner_ops.rs", "fn command_blocking(").contains("self.window_ident(") && fn_body("bridge/partner_ops.rs", "fn command_blocking(").contains("self.claim("), "斜線指令與一般操作共用同一份 inflight，一樣先算視窗身分再 claim");
-        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &self.lock_key_of("), "換班等待的鍵要問 lock_key_of（與搶位同一種身分）");
+        let command = fn_body("bridge/partner_ops.rs", "fn command_blocking(");
+        assert!(command.contains("job.partner") && command.contains("self.claim("), "斜線指令與一般操作共用同一份 inflight，鍵是指定那一位的代號");
+        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &lock_key(&op.partner_id)"), "換班等待的鍵要與搶位同一把");
         let begin = fn_body("bridge/partner_ops.rs", "fn begin(");
-        assert!(begin.contains("window_ident(") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 先算視窗身分再搶位，做完 release");
+        assert!(begin.contains("window_ident(&op.partner_id)") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 照代號算身分再搶位，做完 release");
         // 寫入口只有這幾處：自己動 inflight／HandingGuard::new 都不准另外出現
         let close_dup = fn_body("bridge/partner_ops/dup.rs", "fn close_dup(");
-        assert!(close_dup.contains("self.window_ident(") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight");
+        assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
         // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
         let ops_inflight: BTreeMap<String, usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
-        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
-        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops.rs", 1)]));
+        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
+        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/resume_ops.rs", 1)]));
         // 鍵不准再直接拿手機給的名字轉小寫
         for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
             let body = fn_body(file, sig);
-            assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：請問 window_ident");
+            assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：鍵是夥伴代號（lock_key）");
         }
     }
 
@@ -406,18 +408,17 @@ mod tests {
         assert!(fn_body("bridge/name_files.rs", "pub fn sync(").contains("FILE_OPTS"), "對照檔要用只有本人可讀寫的寫法");
     }
 
-    /// G11（#2498 H1）：以名字當鍵的表（known、pending、last_requester 等）換名時的鍵只准經 `Core::table_key`（由 `rename_keys` 呼叫），
-    /// 搬表只准在 `apply_rename`；群組成員找視窗只准經 `Core::member_target`。直接 `rooms::member_window(` 的只剩對後台讀群組用的
+    /// G11（#2498 H1）：改名時 ASN 用的名字只經 `Core::table_key`（由 `rename_keys` 呼叫）；認得夥伴的存檔與橋的各張表以夥伴代號為鍵
+    /// （#2479），改名不搬列、不搬表；群組成員找視窗只准經 `Core::member_target`。直接 `rooms::member_window(` 的只剩對後台讀群組用的
     /// 成員原字串（`as_agent`／後台認的名字，刻意不換），清單只准變少
     #[test]
     fn 守門_名字當鍵的表與群組成員只經換算出口() {
         assert!(fn_body("bridge/core/rename.rs", "fn rename_keys(").contains("self.table_key("), "換名的鍵要經 table_key");
         assert!(fn_body("bridge/core/names.rs", "fn table_key(").contains("effective("), "table_key 要經 effective 算 ASN 用的名字");
         assert!(fn_body("bridge/core/names.rs", "fn member_target(").contains("effective_of_raw("), "member_target 要先換成名單上的名字");
-        assert_eq!(counts(&["known.rename("]), expect(&[("bridge/core/rename.rs", 1)]), "known 的搬鍵只准在 apply_rename");
-        assert_eq!(counts(&["move_name_tables("]), expect(&[("bridge/core/rename.rs", 2)]), "搬表只准在 apply_rename（呼叫一處＋定義一處）");
+        assert_eq!(counts(&["known.rename(", "move_name_tables("]), expect(&[]), "鍵是夥伴代號：改名不搬列、不搬表");
         let raw_member = counts(&["rooms::member_window("]);
-        let want = expect(&[("bridge/core.rs", 4), ("bridge/core/names.rs", 1), ("bridge/core/quota.rs", 1)]);
+        let want = expect(&[("bridge/core/room_msgs.rs", 4), ("bridge/core/names.rs", 1), ("bridge/core/quota.rs", 1)]);
         assert_eq!(raw_member, want, "直接取群組成員原字串的地方變了：找視窗請改用 member_target；只准變少（剩下的是對後台讀群組的 as_agent）");
     }
 
@@ -518,16 +519,18 @@ mod tests {
     /// G12（#2498 H4b）：前端命令入口的夥伴名字都要登記——要換成現名，或不換並寫理由。
     /// 掃 lib.rs 所有前端命令，參數帶夥伴名字的（規則見 `carries_partner_name`）一定要在下面兩份表之一，
     /// 新增命令漏了登記就紅；登記的命令必須真的存在、真的帶名字（不留過期項）；
-    /// 要換的本體要有指定的字樣（`raw_name(`，主控台請求再加 `.with_session_name(`），不換的本體不准呼叫 `raw_name(`
+    /// 要換的本體要有指定的字樣（`raw_name(`；主控台請求再加 `.with_session_name(`，以及照夥伴代號認人的 `.addressed(`），
+    /// 不換的本體不准呼叫 `raw_name(`
     #[test]
     fn 守門_前端命令的夥伴名字都登記了要換或不換() {
-        // 要換：下游拿名字去比 sessions 檔的現名。(命令, 本體必須出現的字樣)
+        // 要換：下游拿名字去比 sessions 檔的現名。主控台兩個命令只有剛開、還沒有代號的請求照名字找，其他照代號。
+        // (命令, 本體必須出現的字樣)
         const CONVERT: &[(&str, &[&str])] = &[
             ("partner_repo", &["raw_name("]),
             ("subagents_query", &["raw_name("]),
             ("tasks_query", &["raw_name("]),
-            ("partner_console_query", &["raw_name(", ".with_session_name("]),
-            ("partner_console_set", &["raw_name(", ".with_session_name("]),
+            ("partner_console_query", &["raw_name(", ".with_session_name(", ".addressed("]),
+            ("partner_console_set", &["raw_name(", ".with_session_name(", ".addressed("]),
             ("model_switch_query", &["raw_name("]),
             ("model_switch_run", &["raw_name("]),
             ("compact_handoff_request", &["raw_name("]),
@@ -537,10 +540,6 @@ mod tests {
             ("partner_launch_local", "開新夥伴，名字是新名字；同名檢查在 live_partner_pid／bring_partner_to_front 內經共用對照表換算（現名、ASN 用的名字任一個相同都算）"),
             ("partner_permission_prompt", "內部找活視窗已由 live_pid_named 兩種名字都認"),
             ("partner_permission_choose", "內部找活視窗已由 live_pid_named 兩種名字都認"),
-            ("term_view_open", "比的是終端對照表的標題，標題記的是 ASN 用的名字"),
-            ("term_view_active", "比的是終端對照表的標題，標題記的是 ASN 用的名字"),
-            ("term_view_available", "比的是終端對照表的標題，標題記的是 ASN 用的名字"),
-            ("term_view_state", "比的是終端對照表的標題，標題記的是 ASN 用的名字"),
             ("term_view_remote_start", "送去別台，對方用 ASN 用的名字"),
             ("bridge_set_unaddressed_to", "存的是名單上的名字，不比 sessions"),
             ("term_stop", "awaiting_name 是還沒上線、等人按確認的視窗，沒有 sessions 檔可比，比的是視窗標題上的名字"),
@@ -568,7 +567,9 @@ mod tests {
             (split("relay_chat_", "history"), "agent 是後台聊天記錄用的名單上的名字，不比 sessions"),
         ];
         let keep: Vec<(String, &str)> = KEEP.iter().map(|(n, w)| (n.to_string(), *w)).chain(extra).collect();
-        let (_, lib) = prod_sources().into_iter().find(|(r, _)| r == "lib.rs").expect("掃不到 lib.rs");
+        let lib: String = prod_sources().into_iter().filter(|(r, _)| r == "lib.rs" || r.starts_with("lib/")).map(|(_, t)| t).collect::<Vec<_>>().join("
+");
+        assert!(!lib.is_empty(), "掃不到 lib.rs");
         let cmds = tauri_commands(&lib);
         assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
         let by_name = |n: &str| cmds.iter().find(|c| c.name == n);

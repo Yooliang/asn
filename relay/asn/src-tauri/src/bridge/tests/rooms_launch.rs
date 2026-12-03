@@ -71,7 +71,7 @@ async fn 信帶附件_轉給視窗的文字多一行提示_替代文字行不重
     assert_eq!(lines[2], crate::bridge::mail::RESPONSIVE_NOTE, "#494：說明行最後一行是保持能回應的提醒");
     assert_eq!(lines[3], "看這隻");
     assert_eq!(lines[4], format!("〔照片〕cat.webp（image/webp，179 KB，1536×2048）下載：/x/asn-cli attach --id {}", uid(0x50)));
-    assert_eq!(lines[5], crate::bridge::corrlog::path_line(&h.core.cfg.handoff_dir, "T-乙"), "最後多一行往來記錄的路徑");
+    assert_eq!(lines[5], crate::bridge::corrlog::path_line_of(&crate::bridge::corrlog::pid_file_of(&h.core.cfg.handoff_dir, &h.core.partner_names()["T-乙"])), "最後多一行往來記錄的路徑");
     assert_eq!(lines.len(), 6);
     assert!(!h.said().join("\n").contains("SECRETTHUMB"));
     assert_eq!(f[1].2.lines().count(), 5, "沒附件的信：抬頭＋寄件人說明＋提醒＋內文＋往來記錄路徑，沒有多餘的行");
@@ -109,7 +109,7 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
     // 標頭、提示、內文、上下文（前面最近的幾則，舊→新）、往回翻的指令
     let j3 = &f.iter().find(|x| key(x) == "T-視窗甲#3").unwrap().2;
     assert_eq!(j3, &format!("[群組 專案群] trust=member from=W/W-政策 #3 id={}\n{ROOM_HINT}\n{}\n群組內文-3\n---- 前面 1 則（舊→新）----\n#2 政策：群組內文-2\n（要看更多：/x/asn-cli room --room-read R1 --last 20）
-{}", room_uuid("R1", 3, "T~T-視窗甲"), crate::bridge::mail::RESPONSIVE_NOTE, crate::bridge::corrlog::path_line(&h.core.cfg.handoff_dir, "T-視窗甲")));
+{}", room_uuid("R1", 3, "T~T-視窗甲"), crate::bridge::mail::RESPONSIVE_NOTE, crate::bridge::corrlog::path_line_of(&crate::bridge::corrlog::pid_file_of(&h.core.cfg.handoff_dir, &h.core.partner_names()["T-視窗甲"]))));
     assert!(d4.2.contains("---- 前面 2 則（舊→新）----\n#2 政策：群組內文-2\n#3 政策：群組內文-3\n（要看更多"));
     assert!(d4.2.starts_with("[群組 專案群] trust=owner from=主人 #4 id="));
     // 所有 room_read 都帶 since、不帶 mark（不動後端已讀）；視窗帶 as_agent、節點本身不帶；起算點是 read_seq
@@ -577,7 +577,7 @@ struct FakeEnv {
     enqueued: Mutex<Vec<(String, String, String)>>,
     /// 排佇列時帶進項目的型號（跟 enqueued 同一個順序）
     enqueued_models: Mutex<Vec<Option<String>>>,
-    /// 假工作者啟動成功：引擎記進名冊後，把項目帶的型號記進 acp-models.json（真的工作者在驅動啟動成功時才寫）
+    /// 假工作者啟動成功：引擎記進名冊後，把項目帶的型號照固定編號鍵記下（真的工作者在驅動啟動成功時才寫）
     bg_worker_records: bool,
     started: Mutex<Vec<(String, String, String)>>,
     /// start 時實際會執行的命令（取自本機設定，展開 {name} 後）
@@ -707,11 +707,11 @@ impl LaunchEnv for FakeEnv {
                 std::thread::sleep(std::time::Duration::from_millis(80));
                 match o {
                     Ok(()) => {
-                        crate::bridge::engines::partner_queue::remember(&wd.join(crate::bridge::engines::partner_queue::PARTNERS_FILE), &name, &profile, &cwd);
+                        crate::bridge::engines::partner_queue::remember(&wd.join(crate::bridge::engines::partner_queue::PARTNERS_FILE), &name, &profile, &cwd, "k", None).unwrap();
                         if let Some(m) = record {
                             // 假工作者晚一點才啟動成功：報 ok 之後才記，驗證啟動端等得到
                             std::thread::sleep(std::time::Duration::from_millis(60));
-                            let _ = crate::bridge::engines::acp_models::set(&wd.join(crate::bridge::engines::acp_models::MODELS_FILE), &name, &m);
+                            let _ = crate::bridge::engines::acp_models::set(&wd.join(crate::bridge::engines::acp_models::MODELS_FILE), &worker_key("k"), &m);
                         }
                     }
                     Err(e) => crate::bridge::engines::partner_queue::record_failure(&wd, &name, &profile, &e),
@@ -965,11 +965,11 @@ async fn 遠端開終端_終端開不起來回報_failed_並留紀錄() {
 
 #[test]
 fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_只收工具_名稱_資料夾() {
-    let launcher_src = &crate::settings::src_scan::prod_source(include_str!("../launcher.rs"));
+    let launcher_src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs"));
     assert!(!launcher_src.contains("grant_local_cwd") && !launcher_src.contains("start_live"), "遠端不能替資料夾補授權，也不走本機點按的入口");
     assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String>"), "start_term 只收 config、tool、name、cwd");
     assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String>"));
-    let term_src = include_str!("../../launch/term.rs");
+    let term_src = crate::settings::src_scan::module_source("launch/term.rs");
     let body = term_src.split("pub fn start_remote(").nth(1).unwrap().split("\n}").next().unwrap();
     assert!(!body.contains("grant_local_cwd") && !body.contains("start_live"), "{body}");
     assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");
@@ -1164,7 +1164,7 @@ async fn 遠端開視窗_背景夥伴不在這裡查同名活視窗_交給引擎
 
 #[test]
 fn 守門_遠端開窗先即時查同名活視窗_用本機開窗同一套查法_在記開窗次數之前() {
-    let src = &crate::settings::src_scan::prod_source(include_str!("../launcher.rs"));
+    let src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs"));
     assert!(src.contains("crate::launch::console::live_partner_pid(engine, name).is_some()"), "要用 #653 本機開窗同一套 live_partner_pid（含程序編號重用核對）");
     let begin = src.find("async fn begin(").unwrap();
     let check = src[begin..].find("env1.live_window(").expect("遠端開窗前要查同名活視窗");
@@ -1325,17 +1325,17 @@ async fn 遠端開_codex_與沒列在清單的設定_一律驗不過() {
 /// 守門：遠端 start 的 pi 要走擴充載入（launch/pi.rs），不能當一般視窗直接開（會開出不收信的 pi）
 #[test]
 fn 守門_遠端啟動的_pi_走_plan() {
-    let src = include_str!("../../launch/local.rs");
+    let src = crate::settings::src_scan::module_source("launch/local.rs");
     let f = src.split("pub fn start_remote_window").nth(1).unwrap().split("pub fn start_pi_session").next().unwrap();
     assert!(f.contains("prof.engine == \"pi\"") && f.contains("super::pi::plan("), "start_remote_window 要有 pi 分支");
-    let l = crate::settings::src_scan::prod_source(include_str!("../launcher.rs")).to_string();
+    let l = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs")).to_string();
     assert!(l.contains("queue_background") && l.contains("pq::build_cfg(env, &req, work_dir)"), "背景夥伴要先用消化端同一套規則驗");
 }
 
 /// 守門：遠端請求裡只有 profile／name／cwd（與 first_message 當內容、id 當編號）會被讀；指令、參數、環境一律不從請求拿
 #[test]
 fn 守門_啟動請求的處理程式不讀任何指令類欄位() {
-    let src = include_str!("../launcher.rs");
+    let src = crate::settings::src_scan::module_source("bridge/launcher.rs");
     let body = &crate::settings::src_scan::prod_source(&src);
     for field in ["\"command\"", "\"args\"", "\"env\"", "\"cmd\"", "\"script\"", "\"shell\""] {
         for line in body.lines().filter(|l| l.contains(".get(") && !l.trim_start().starts_with("//")) {
@@ -1567,12 +1567,7 @@ async fn 群組_一輪只交一封_同一視窗連來兩則_第一則做完才�
 #[tokio::test]
 async fn 群組_同房等接回的那位不動_其他在線成員照常轉交() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    let mut k = crate::bridge::known::Known::default();
-    k.touch("T-乙", "claude", T0 - 1000);
-    k.touch("T-丙", "claude", T0 - 1000);
-    k.save_if_dirty(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 - 1000).unwrap();
-    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
-    h.core.refresh_roster(T0).await;
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
     set_rooms(
         &h,
         vec![room(
@@ -1592,12 +1587,7 @@ async fn 群組_同房等接回的那位不動_其他在線成員照常轉交() 
 #[tokio::test]
 async fn 群組_重開後被點名的夥伴還沒接回來_游標不前進_接回來才轉交() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    let mut k = crate::bridge::known::Known::default();
-    k.touch("T-乙", "claude", T0 - 1000);
-    k.touch("T-丙", "claude", T0 - 1000);
-    k.save_if_dirty(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 - 1000).unwrap();
-    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
-    h.core.refresh_roster(T0).await;
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
     set_rooms(
         &h,
         vec![room(vec![rmsg(2, json!({"forMe": {"T-丙": true}}))], json!([{"member": "T~T-丙", "read_seq": 1}]))],
@@ -1616,12 +1606,7 @@ async fn 群組_重開後被點名的夥伴還沒接回來_游標不前進_接�
 #[tokio::test]
 async fn 群組順位_排隊的訊息遇到對方還在等接回_超過_120_次也不放棄_接回來就轉交() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    let mut k = crate::bridge::known::Known::default();
-    k.touch("T-乙", "claude", T0 - 1000);
-    k.touch("T-丙", "claude", T0 - 1000);
-    k.save_if_dirty(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 - 1000).unwrap();
-    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
-    h.core.refresh_roster(T0).await;
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
     set_rooms(
         &h,
         vec![room(
@@ -1649,12 +1634,7 @@ async fn 群組順位_排隊的訊息遇到對方還在等接回_超過_120_次�
 #[tokio::test]
 async fn 群組順位_等接回逾_12_小時還沒回來_排隊的訊息才放掉() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    let mut k = crate::bridge::known::Known::default();
-    k.touch("T-乙", "claude", T0 - 1000);
-    k.touch("T-丙", "claude", T0 - 1000);
-    k.save_if_dirty(&h.work.path().join(crate::bridge::known::KNOWN_FILE), T0 - 1000).unwrap();
-    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
-    h.core.refresh_roster(T0).await;
+    restart_with_known(&mut h, &["T-乙", "T-丙"], T0).await;
     set_rooms(
         &h,
         vec![room(
@@ -1685,6 +1665,14 @@ fn model_env(s: &Path, p: &Path, f: impl FnOnce(&mut FakeEnv)) -> Arc<FakeEnv> {
 }
 fn models_file(h: &H) -> std::path::PathBuf {
     h.work.path().join(crate::bridge::engines::acp_models::MODELS_FILE)
+}
+fn worker_key(k: &str) -> crate::bridge::engines::acp_config::WorkerKey {
+    crate::bridge::engines::acp_config::WorkerKey::new(k).unwrap()
+}
+/// 先放一筆別位（同名的舊夥伴，固定編號鍵不同）記下的型號，回寫好的檔案內容
+fn record_old_partner(h: &H, model: &str) -> String {
+    crate::bridge::engines::acp_models::set(&models_file(h), &worker_key("old"), model).unwrap();
+    std::fs::read_to_string(models_file(h)).unwrap()
 }
 
 #[tokio::test]
@@ -1811,21 +1799,21 @@ async fn 遠端指定型號_gemini_背景夥伴_型號放進佇列項目_啟動�
         (30_000, 60_000, 20),
     )
     .await;
-    crate::bridge::engines::acp_models::set(&models_file(&l.h), "小格", "gemini-old").unwrap();
+    let before = record_old_partner(&l.h, "gemini-old");
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0).await;
-    // 排進去了、型號跟著項目走；工作者還沒啟動成功之前，acp-models.json 一個字都沒動
+    // 排進去了、型號跟著項目走；工作者還沒啟動成功之前，型號紀錄一個字都沒動
     assert_eq!(*l.env.enqueued_models.lock().unwrap(), vec![Some("gemini-3.8-flash".to_string())]);
-    let m = crate::bridge::engines::acp_models::read(&models_file(&l.h)).unwrap();
-    assert_eq!(m.get("小格").map(String::as_str), Some("gemini-old"), "排入佇列後、工作者啟動前不能寫型號記錄");
+    assert_eq!(std::fs::read_to_string(models_file(&l.h)).unwrap(), before, "排入佇列後、工作者啟動前不能寫型號記錄");
     assert!(results(&l.h).is_empty());
     l.env.bg_hold.store(false, std::sync::atomic::Ordering::SeqCst);
     wait_until(|| !results(&l.h).is_empty()).await;
     let r = results(&l.h);
     assert_eq!((r[0]["status"].as_str(), r[0]["model_used"].as_str()), (Some("ok"), Some("gemini-3.8-flash")));
     let m = crate::bridge::engines::acp_models::read(&models_file(&l.h)).unwrap();
-    assert_eq!(m.get("小格").map(String::as_str), Some("gemini-3.8-flash"), "工作者啟動成功後才記");
+    assert_eq!(m.get(&worker_key("k")).map(String::as_str), Some("gemini-3.8-flash"), "工作者啟動成功後才記");
+    assert_eq!(m.get(&worker_key("old")).map(String::as_str), Some("gemini-old"));
     let _ = l.rx.recv().await;
 }
 
@@ -1833,7 +1821,7 @@ async fn 遠端指定型號_gemini_背景夥伴_型號放進佇列項目_啟動�
 async fn 遠端指定型號_gemini_背景夥伴_拿不到工作者實際用的型號_照常_ok_但不帶_model_used() {
     // 工作者沒記下型號（沒啟動成功）：寬限時間到了照常回 ok，但不能拿請求值頂替；原本的記錄不動
     let mut l = lharness(|s, p| model_env(s, p, |e| e.bg_outcome = Some(Ok(()))), (30_000, 400, 20)).await;
-    crate::bridge::engines::acp_models::set(&models_file(&l.h), "小格", "gemini-old").unwrap();
+    let before = record_old_partner(&l.h, "gemini-old");
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0).await;
@@ -1841,60 +1829,70 @@ async fn 遠端指定型號_gemini_背景夥伴_拿不到工作者實際用的�
     let r = results(&l.h);
     assert_eq!(r[0]["status"], "ok");
     assert!(r[0].get("model_used").is_none(), "拿不到實際值就不帶：{}", r[0]);
-    let m = crate::bridge::engines::acp_models::read(&models_file(&l.h)).unwrap();
-    assert_eq!(m.get("小格").map(String::as_str), Some("gemini-old"));
+    assert_eq!(std::fs::read_to_string(models_file(&l.h)).unwrap(), before);
     let _ = l.rx.recv().await;
 }
 
 #[tokio::test]
-async fn 遠端指定型號_同名夥伴原本就記著同一個型號_這次工作者沒啟動成功_不帶_model_used() {
-    let mut l = lharness(|s, p| model_env(s, p, |e| e.bg_outcome = Some(Ok(()))), (30_000, 400, 20)).await;
-    crate::bridge::engines::acp_models::set(&models_file(&l.h), "小格", "gemini-3.8-flash").unwrap();
-    let cwd = l.proj.path().to_path_buf();
-    l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
-    l.h.core.pull("bell", T0).await;
-    wait_until(|| !results(&l.h).is_empty()).await;
-    let r = results(&l.h);
-    assert_eq!(r[0]["status"], "ok");
-    assert!(r[0].get("model_used").is_none(), "舊值剛好相同：分不出是不是這次寫的，不能帶：{}", r[0]);
-    let _ = l.rx.recv().await;
+async fn 遠端指定型號_同名舊夥伴記著同一個型號_只認這一位自己記下的() {
+    // 這次的工作者沒啟動成功（沒記）：別位記著的值剛好相同也不能帶
+    for (records, want) in [(false, None), (true, Some("gemini-3.8-flash"))] {
+        let mut l = lharness(
+            |s, p| {
+                model_env(s, p, |e| {
+                    e.bg_outcome = Some(Ok(()));
+                    e.bg_worker_records = records;
+                })
+            },
+            (30_000, 400, 20),
+        )
+        .await;
+        record_old_partner(&l.h, "gemini-3.8-flash");
+        let cwd = l.proj.path().to_path_buf();
+        l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
+        l.h.core.pull("bell", T0).await;
+        wait_until(|| !results(&l.h).is_empty()).await;
+        let r = results(&l.h);
+        assert_eq!(r[0]["status"], "ok");
+        assert_eq!(r[0].get("model_used").and_then(Value::as_str), want, "{records}：{}", r[0]);
+        let _ = l.rx.recv().await;
+    }
 }
 
 #[test]
 fn 工作者記下的型號跟請求不同_或沒記_都不算確認() {
     let d = tempfile::tempdir().unwrap();
-    assert_eq!(launcher::confirmed_bg_model(d.path(), "小格", "m-1"), None, "沒有檔案");
+    let k = worker_key("k");
+    assert_eq!(launcher::confirmed_bg_model(d.path(), &k, "m-1"), None, "沒有檔案");
     let f = d.path().join(crate::bridge::engines::acp_models::MODELS_FILE);
-    crate::bridge::engines::acp_models::set(&f, "小格", "m-old").unwrap();
-    assert_eq!(launcher::confirmed_bg_model(d.path(), "小格", "m-1"), None, "舊的別的值不能頂替");
-    crate::bridge::engines::acp_models::set(&f, "小格", "m-1").unwrap();
-    assert_eq!(launcher::confirmed_bg_model(d.path(), "小格", "m-1").as_deref(), Some("m-1"));
+    crate::bridge::engines::acp_models::set(&f, &k, "m-old").unwrap();
+    assert_eq!(launcher::confirmed_bg_model(d.path(), &k, "m-1"), None, "舊的別的值不能頂替");
+    crate::bridge::engines::acp_models::set(&f, &worker_key("other"), "m-1").unwrap();
+    assert_eq!(launcher::confirmed_bg_model(d.path(), &k, "m-1"), None, "別位記的不能頂替");
+    crate::bridge::engines::acp_models::set(&f, &k, "m-1").unwrap();
+    assert_eq!(launcher::confirmed_bg_model(d.path(), &k, "m-1").as_deref(), Some("m-1"));
 }
 
 #[tokio::test]
 async fn 遠端指定型號_排佇列失敗不留記錄_也不蓋掉同名夥伴先前記下的型號() {
     let mut l = lharness(|s, p| model_env(s, p, |e| e.enq_err = Some("這台電腦找不到「agy」的執行檔".into())), (30_000, 60_000, 20)).await;
-    crate::bridge::engines::acp_models::set(&models_file(&l.h), "小格", "gemini-old").unwrap();
+    let before = record_old_partner(&l.h, "gemini-old");
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0).await;
     assert_eq!(results(&l.h)[0]["status"], "failed");
-    let m = crate::bridge::engines::acp_models::read(&models_file(&l.h)).unwrap();
-    assert_eq!(m.get("小格").map(String::as_str), Some("gemini-old"), "排佇列失敗：原本的記錄不能被蓋掉");
-    // 沒有先前記錄的名字：失敗後檔案裡也不會有它
+    assert_eq!(std::fs::read_to_string(models_file(&l.h)).unwrap(), before, "排佇列失敗：原本的記錄不能被蓋掉");
+    // 沒有先前記錄的另一個名字：失敗後檔案一樣不動
     l.h.fr.st.lock().unwrap().launches.push(lreq(2, "小乙", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0 + 1).await;
-    let m = crate::bridge::engines::acp_models::read(&models_file(&l.h)).unwrap();
-    assert!(!m.contains_key("小乙"));
+    assert_eq!(std::fs::read_to_string(models_file(&l.h)).unwrap(), before);
 }
 
 #[tokio::test]
 async fn 遠端指定型號_引擎消化時失敗_型號記錄維持寫入前的樣子() {
     for prev in [Some("gemini-old"), None] {
         let mut l = lharness(|s, p| model_env(s, p, |e| e.bg_outcome = Some(Err("已經有叫「小格」的工作者".into()))), (30_000, 60_000, 20)).await;
-        if let Some(p) = prev {
-            crate::bridge::engines::acp_models::set(&models_file(&l.h), "小格", p).unwrap();
-        }
+        let before = prev.map(|p| record_old_partner(&l.h, p));
         let cwd = l.proj.path().to_path_buf();
         l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
         l.h.core.pull("bell", T0).await;
@@ -1902,8 +1900,7 @@ async fn 遠端指定型號_引擎消化時失敗_型號記錄維持寫入前的
         let r = results(&l.h);
         assert_eq!(r[0]["status"], "failed");
         assert!(r[0].get("model_used").is_none());
-        let m = crate::bridge::engines::acp_models::read(&models_file(&l.h)).unwrap_or_default();
-        assert_eq!(m.get("小格").map(String::as_str), prev, "失敗後記錄回到原樣");
+        assert_eq!(std::fs::read_to_string(models_file(&l.h)).ok(), before, "失敗後記錄是原樣");
     }
 }
 
@@ -1956,8 +1953,8 @@ fn 遠端型號_純函式_各_profile_的分流() {
 
 #[test]
 fn 守門_啟動端不寫型號記錄_型號只放佇列項目由工作者啟動成功後寫() {
-    let src = crate::settings::src_scan::prod_source(include_str!("../launcher.rs")).to_string();
-    assert!(!src.contains("acp_models::set(") && !src.contains("record_background_model") && !src.contains("restore_background_model"), "啟動端（launcher）不能寫 acp-models.json");
+    let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs")).to_string();
+    assert!(!src.contains("acp_models::set(") && !src.contains("record_background_model") && !src.contains("restore_background_model"), "啟動端（launcher）不能寫型號紀錄");
     let begin = src.split("async fn begin(self: &Arc<Self>").nth(1).unwrap().split("async fn begin_term").next().unwrap();
     assert!(begin.contains("m2.as_deref()"), "型號要帶進 enqueue_background");
     // 工作者端：啟動成功（ensure_driver 的 r? 之後）才記

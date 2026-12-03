@@ -413,6 +413,110 @@ pub(crate) fn prod_files(root: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// 一支檔拆成「本檔＋同名資料夾裡的子模組檔」之後，掃原始碼找字的守門改讀這個：
+/// 回那個檔與它資料夾底下所有子模組檔（不含外部測試檔）接起來的原文，子檔照路徑排在前、本檔在最後
+/// （舊測試常「切到測試模組為止」，本檔的測試模組宣告在尾巴，這樣子檔不會被切掉）。
+/// 同一個 `rel`（相對 src，例如 "launch/term.rs"）只讀一次。
+pub(crate) fn module_source(rel: &str) -> &'static str {
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<std::collections::BTreeMap<String, &'static str>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(s) = cache.lock().unwrap().get(rel) {
+        return s;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let skip = external_test_files(&root);
+    let main = root.join(rel);
+    let mut files = Vec::new();
+    let dir = main.with_extension("");
+    if dir.is_dir() {
+        let mut kids = Vec::new();
+        walk(&dir, &mut kids);
+        kids.sort();
+        files.extend(kids.into_iter().filter(|k| !skip.contains(&rel_of(&root, k))));
+    }
+    files.push(main.clone());
+    // 切檔腳本替沒寫 pub 的項目加了 pub(super)；掃原始碼找字的測試看的是切之前的寫法，子模組檔讀進來時把它拿掉（本檔最後一個、原樣）
+    let un_split = |t: String| -> String {
+        let mut out = String::with_capacity(t.len());
+        let mut rest = t.as_str();
+        while let Some(i) = rest.find("pub(super) ") {
+            let after = &rest[i + "pub(super) ".len()..];
+            let is_item = ["fn ", "async fn ", "unsafe fn ", "struct ", "enum ", "const ", "static ", "type ", "trait "].iter().any(|k| after.starts_with(k));
+            out.push_str(&rest[..i]);
+            if !is_item {
+                out.push_str("pub(super) ");
+            }
+            rest = after;
+        }
+        out.push_str(rest);
+        out
+    };
+    let last = files.len().saturating_sub(1);
+    // lib.rs 的 generate_handler! 清單裡，命令名前面的「子模組::」是切檔加的；看原文的測試要的是切之前的清單，讀進來時拿掉
+    let kid_names: Vec<String> = files.iter().take(last).filter_map(|f| f.file_stem().map(|s| s.to_string_lossy().to_string())).collect();
+    // 本檔裡切檔腳本加的重新匯出（`use self::子模組::{…};`，連同它上面的屬性行）也拿掉，免得名字在文字裡多出現一次
+    let drop_reexports = |t: String| -> String {
+        let is_reexport = |l: &str| {
+            let l = l.trim_start_matches("pub(crate) ").trim_start_matches("pub ");
+            l.starts_with("use self::") && l.ends_with("};") && kid_names.iter().any(|n| l.starts_with(&format!("use self::{n}::{{")))
+        };
+        let lines: Vec<&str> = t.lines().collect();
+        let mut keep = vec![true; lines.len()];
+        for (i, l) in lines.iter().enumerate() {
+            if is_reexport(l) {
+                keep[i] = false;
+                let mut j = i;
+                while j > 0 && (lines[j - 1].starts_with("#[allow(unused_imports)]") || lines[j - 1].starts_with("#[cfg")) {
+                    j -= 1;
+                    keep[j] = false;
+                }
+            }
+        }
+        lines.iter().zip(keep).filter(|(_, k)| *k).map(|(l, _)| *l).collect::<Vec<_>>().join("\n")
+    };
+    let strip_paths = |t: String| -> String {
+        let t = drop_reexports(t);
+        if rel != "lib.rs" {
+            return t;
+        }
+        let mut out = t;
+        for n in &kid_names {
+            let pat = format!("{n}::");
+            let mut res = String::with_capacity(out.len());
+            let mut rest = out.as_str();
+            while let Some(i) = rest.find(&pat) {
+                let before_ok = !rest[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':');
+                let after_ok = rest[i + pat.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+                res.push_str(&rest[..i]);
+                if !(before_ok && after_ok) {
+                    res.push_str(&pat);
+                }
+                rest = &rest[i + pat.len()..];
+            }
+            res.push_str(rest);
+            out = res;
+        }
+        out
+    };
+    let text = files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let t = std::fs::read_to_string(f).unwrap().replace("\r\n", "\n");
+            if i == last {
+                strip_paths(t)
+            } else {
+                un_split(t)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let leaked: &'static str = Box::leak(text.into_boxed_str());
+    cache.lock().unwrap().insert(rel.to_string(), leaked);
+    leaked
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,18 +567,14 @@ mod tests {
         let s = "fn head() {}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    fn t() {}\n}\n\nfn tail_prod() { std::fs::write(\"x.json\", \"\"); }\n";
         let p = prod_source(s);
         assert!(p.contains("fn head()") && p.contains("tail_prod") && !p.contains("fn t()"), "{p}");
-        // 真實檔案：account.rs 測試模組之後（約 828 行之後）的正式碼要掃得到
-        let real = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/account.rs")).unwrap().replace("\r\n", "\n");
+        // 真實檔案：bridge/core/fail_notice.rs 的行內測試模組（notice_tests）後面還有 `note_if_notice` 這些正式碼，要掃得到
+        // （account.rs 的測試搬出去之後，換用這支檔當真實樣本）
+        let real = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/bridge/core/fail_notice.rs")).unwrap().replace("\r\n", "\n");
         let prod = prod_source(&real);
-        let test_start = real.find("#[cfg(test)]\nmod tests {").expect("account.rs 的測試模組");
-        let tail = &real[test_start..];
-        let lines_before = real[..test_start].lines().count();
-        assert!(real.lines().count() > 828 && lines_before < 700, "account.rs 的結構變了，這個前提要重新確認");
-        // 切點之後的正式碼（測試模組結束後）還在：找測試模組之後第一個頂格 fn
-        let after_marker = tail.lines().skip(1).skip_while(|l| *l != "}").skip(1).find(|l| l.starts_with("pub fn ") || l.starts_with("pub async fn ") || l.starts_with("fn ") || l.starts_with("async fn "));
-        let after_marker = after_marker.expect("account.rs 測試模組後面應該還有正式碼");
-        assert!(prod.contains(after_marker), "測試模組後面的正式碼被切掉了：{after_marker}");
-        assert!(!prod.contains("fn 帳號名稱驗證"), "測試碼沒切乾淨");
+        let test_start = real.find("#[cfg(test)]\nmod notice_tests {").expect("fail_notice.rs 的行內測試模組");
+        assert!(real[test_start..].contains("fn note_if_notice("), "fail_notice.rs 的結構變了，這個前提要重新確認");
+        assert!(prod.contains("fn note_if_notice("), "測試模組後面的正式碼被切掉了");
+        assert!(!prod.contains("fn 廠商名稱的寫法"), "測試碼沒切乾淨");
         assert!(prod.lines().count() == real.lines().count(), "行號要保持不變");
     }
 

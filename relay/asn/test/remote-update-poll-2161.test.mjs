@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { ACTIVE_POLL_MS, IDLE_POLL_MS, POLL_MS, nextPollMs } from '../ui/lib/remote-update.mjs'
+import { ACTIVE_POLL_MS, IDLE_POLL_MS, POLL_MS, nextPollMs } from '../ui/lib/remote-update.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
-const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+const js = jsSource('ui/list.js')
 const NOW = 10_000_000
 
 test('常數：進行中 15000、平時 300000、POLL_MS 仍匯出且等於進行中', () => {

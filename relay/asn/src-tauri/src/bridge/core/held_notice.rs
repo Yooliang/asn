@@ -14,6 +14,8 @@ const HELD_OPEN_TTL_MS: u64 = 86_400_000;
 #[derive(Clone)]
 pub(super) struct Forwarded {
     target: String,
+    /// 收件夥伴代號（群組通知的冷卻照它算）
+    to: Option<PartnerId>,
     /// 轉交那一刻送進視窗用的名字（視窗現名）；CLI 回報的收件人是它，不是 `target`（#2498 3b-1）
     raw_target: String,
     origin: Origin,
@@ -43,7 +45,7 @@ impl Core {
         // 登記與這裡之間視窗若改了名、對照表換了，再查會取到別的名字，CLI 回報的收件人就對不回來。
         // parser 沒有這個編號（重開之後、不經 worker 的引擎）才退回現查
         let raw_target = self.parser.sent_to(&p.id).map(|r| r.trim_start_matches('@').to_string()).unwrap_or_else(|| self.raw_of(p.target.trim_start_matches('@')));
-        self.recent_forwards.push(Forwarded { target: p.target.clone(), raw_target, origin: Origin::of(p), room: p.room.clone(), is_notice, at: self.now });
+        self.recent_forwards.push(Forwarded { target: p.target.clone(), to: p.target_id.clone(), raw_target, origin: Origin::of(p), room: p.room.clone(), is_notice, at: self.now });
     }
 
     /// 時間窗內最新一封還沒通知過的
@@ -87,7 +89,7 @@ impl Core {
             return;
         }
         if let Some(room) = &f.room {
-            self.room_delivery_notice(room, &f.target, kind).await;
+            self.room_delivery_notice(room, f.to.as_ref(), &f.target, kind).await;
             return;
         }
         // 通知寫寄件人當初指定的那個名字（ASN 用的名字）；CLI 回報的是視窗現名，不能照抄

@@ -10,7 +10,7 @@ import { createAccountsUi } from '../ui/lib/claude-accounts.mjs'
 import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
 import { acctDeviceTree, acctReportEntry } from '../ui/lib/mobile-acct.mjs'
 import { REPORT_FAIL_LIMIT, REPORT_FRESH_MS, REPORT_RELOAD_MS, REPORT_STATUS, REPORT_TEXT, deviceReportStatus } from '../ui/lib/device-state.mjs'
-import { createReportScheduler, nextReport, reportsDue } from '../ui/lib/report-reload.mjs'
+import { createReportScheduler, nextReport, reportsDue } from '../ui/lib/report-reload.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
@@ -163,8 +163,8 @@ test('#2158 同一台正在讀就不再發；頁面關閉後不再排程', async
   assert.equal(runs, 2, '關掉之後不再讀')
   // 接線：電腦版與手機版都是「頁面開著才 start、關掉就 stop」
   assert.match(read('ui/list.js'), /watch\(devicesOpen, open => \{ if \(open\) reportScheduler\.start\(\); else reportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
-  assert.match(read('ui/m.js'), /watch\(\(\) => fourthPage\.value\?\.kind === 'acct', open => \{ if \(open\) acctReportScheduler\.start\(\{ immediate: false \}\); else acctReportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
-  assert.match(read('ui/m.js'), /filter\(n => !acctReloading\.has\(n\)\)/, '手機：同一台正在讀不重發')
+  assert.match(jsSource('ui/m.js'), /watch\(\(\) => fourthPage\.value\?\.kind === 'acct', open => \{ if \(open\) acctReportScheduler\.start\(\{ immediate: false \}\); else acctReportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
+  assert.match(jsSource('ui/m.js'), /filter\(n => !acctReloading\.has\(n\)\)/, '手機：同一台正在讀不重發')
 })
 
 test('#2158 電腦與手機同一份判斷與文字：同樣的回報，兩邊的狀態、標籤、灰字一模一樣', () => {

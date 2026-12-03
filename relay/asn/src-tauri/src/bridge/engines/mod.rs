@@ -72,6 +72,15 @@ pub struct Notice {
 }
 pub type Notifier = Arc<dyn Fn(Notice) + Send + Sync>;
 
+/// 缺固定編號鍵、沒載入的舊筆名字（#2479）。一筆一個名字（兩份名冊各有一筆同名的就列兩次）
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub struct KeylessList {
+    /// 記在名冊裡、可以整批移除的
+    pub removable: Vec<String>,
+    /// 寫在手寫設定檔裡、要本人改檔的
+    pub config: Vec<String>,
+}
+
 /// 一個引擎。deliver 同步失敗＝引擎沒起來（核心把信留在 inbox 不 ack）；其餘結果經事件通道非同步回來
 pub trait Engine: Send + Sync {
     fn id(&self) -> &'static str;
@@ -83,6 +92,14 @@ pub trait Engine: Send + Sync {
     fn stop(&self);
     /// 橋的定時檢查（每幾秒一次）呼叫：引擎順手處理自己的待辦（ACP：消化「開新夥伴」寫下的背景工作者請求）。預設什麼都不做
     fn poll(&self) {}
+    /// 缺固定編號鍵、沒載入的舊筆（只有 ACP 有，#2479）：只給主畫面的提示，不進名單
+    fn keyless(&self) -> KeylessList {
+        KeylessList::default()
+    }
+    /// 把名冊裡缺固定編號鍵的舊筆整批移除；手寫的設定檔不動
+    fn remove_keyless(&self) -> Result<(), String> {
+        Ok(())
+    }
     /// 遠端管理這個引擎的工作者（只有 ACP 有）
     fn acp_admin(&self) -> Option<Arc<dyn acp_admin::AcpAdmin>> {
         None
@@ -164,6 +181,15 @@ pub fn cleanup_orphans(work_dir: &Path, self_pid: u32, table: &HashMap<u32, u32>
     }
     let _ = std::fs::remove_file(&file);
     logs
+}
+
+// ---- 內建通道夥伴的固定編號鍵 --------------------------------------------------------------------
+
+/// 新建內建通道夥伴時給的固定編號鍵（#2479）：20 個十六進位字元亂數，不由名字推導。只在新建那一刻呼叫（開新夥伴、接手）
+fn new_worker_id() -> String {
+    let mut b = [0u8; 10];
+    getrandom::fill(&mut b).expect("系統亂數不可用");
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 // ---- 子程序環境 ---------------------------------------------------------------------------------
@@ -299,6 +325,21 @@ impl EngineSet {
     pub fn unaddressed_reply(&self) -> Option<String> {
         self.engines.iter().find_map(|e| e.unaddressed_reply())
     }
+    /// 各引擎缺固定編號鍵的舊筆（現讀）
+    pub fn keyless(&self) -> KeylessList {
+        let mut all = KeylessList::default();
+        for e in &self.engines {
+            let one = e.keyless();
+            all.removable.extend(one.removable);
+            all.config.extend(one.config);
+        }
+        all
+    }
+    /// 各引擎各自移除；有一個沒成功就回錯（其他的照做）
+    pub fn remove_keyless(&self) -> Result<(), String> {
+        let errors: Vec<String> = self.engines.iter().filter_map(|e| e.remove_keyless().err()).collect();
+        if errors.is_empty() { Ok(()) } else { Err(errors.join("；")) }
+    }
     /// ACP 工作者的遠端管理入口（沒載入 ACP 引擎回 None）
     pub fn acp_admin(&self) -> Option<Arc<dyn acp_admin::AcpAdmin>> {
         self.engines.iter().find_map(|e| e.acp_admin())
@@ -411,6 +452,13 @@ mod tests {
 
     fn kv(v: &[(&str, &str)]) -> Vec<(String, String)> {
         v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    #[test]
+    fn _2479_c2_新的固定編號是二十個十六進位字元_兩次不同() {
+        let (a, b) = (new_worker_id(), new_worker_id());
+        assert!([&a, &b].iter().all(|x| x.len() == 20 && x.chars().all(|c| c.is_ascii_hexdigit())), "{a} {b}");
+        assert_ne!(a, b);
     }
 
     #[test]

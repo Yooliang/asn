@@ -31,20 +31,16 @@ impl PartnerDirectory {
     ///
     /// 順序：信上的 `to_id` → `name` 本身就是代號 → 現在叫這個名字的夥伴。
     /// **有代號就以代號為準**：目錄不認得那個代號就是找不到，不退回用名字猜。
-    /// 暫時代號（`t_`）不是收件地址：`to_id` 或 `name` 帶著它就是找不到。
     /// 用名字找時先看在線與待確認的，恰好一位就是它；一位都沒有才看離線的。同一層兩位以上回 `Ambiguous`。
     /// 找不到之後的轉寄規則在後台；解析出的夥伴仍要由呼叫端過既有的可轉交與白名單檢查。
     pub fn resolve_address(&self, to_id: Option<&PartnerId>, name: &str) -> Resolve {
         let typed_id = name.parse::<PartnerId>().ok();
-        if to_id.is_some_and(PartnerId::is_temporary) || typed_id.as_ref().is_some_and(PartnerId::is_temporary) {
-            return Resolve::NotFound;
-        }
         let Some(id) = to_id.or(typed_id.as_ref()) else {
             let (live, offline): (Vec<_>, Vec<_>) = self.named(name).into_iter().partition(|(_, p)| !matches!(p, Presence::Offline { .. }));
             let pool = if live.is_empty() { offline } else { live };
             return verdict(pool.into_iter().map(|(id, _)| id).collect());
         };
-        let hit = self.read().row(id).map(|r| r.partner.id.clone());
+        let hit = self.read().rows.get(id).map(|r| r.partner.id.clone());
         hit.map_or(Resolve::NotFound, Resolve::One)
     }
 

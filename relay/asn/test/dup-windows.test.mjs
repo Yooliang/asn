@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DUP_SENT_TEXT, dupCloseLabel, dupCloseText, shownMine, splitDupMark } from '../ui/lib/dup-windows.mjs'
-import { guideByKey } from '../ui/lib/guides.mjs'
+import { guideByKey } from '../ui/lib/guides.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (...p) => fs.readFileSync(path.join(here, '..', ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -40,7 +40,7 @@ test('按鈕字樣與寄出的指令；自己寄出的指令顯示白話，其�
 })
 
 test('對話窗：只拆對方私信的記號、按鈕一直看得到、按一次就反灰、按了寄出關閉指令', () => {
-  const pane = read('ui', 'lib', 'chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /const d = m\?\.k === 'them' && !isRoom\.value \? splitDupMark\(b\.text\)/, '群組不拆')
   assert.match(pane, /text: shownMine\(m\?\.text\)/, '自己寄出的指令顯示白話')
   assert.match(pane, /<div class="dup-act" v-if="shownBody\(m\)\.dup\.length"/)

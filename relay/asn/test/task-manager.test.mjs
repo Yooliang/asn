@@ -1,9 +1,11 @@
 // 工作管理員（0.2.21）的純邏輯：重複判定、停止走哪條既有的路、只能看的沒有停止鈕、記憶體與時長格式、提示文字、5 秒更新與停止流程。
+import { srcModule } from './helpers/rs-module.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { styleCss } from './helpers/ui-css.mjs'
 import { COLUMNS, DASH, PATH, REFRESH_MS, TEXT, confirmView, createTaskManager, dupBanner, dupGroups, formatMemory, formatUptime, initialState, markDuplicates, mergeRows, stopPlan, stopRequest, viewRow } from '../ui/lib/task-manager.mjs'
 
 const NOW = 1_800_000_000_000
@@ -252,7 +254,7 @@ test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在',
   assert.match(panel, /if \(v === 'tasks'\) act\('tm-open'\)/)
   for (const op of ['tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake']) assert.ok(rd('ui/list.js').includes(`case '${op}'`), op)
   assert.match(rd('ui/lib/tauri.mjs'), /taskManagerList: \(\) => invoke\('task_manager_list'\)/)
-  const lib = rd('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const desktopList = lib.slice(lib.indexOf('.invoke_handler('), lib.lastIndexOf('.invoke_handler('))
   assert.match(desktopList, /[\s,]task_manager_list[\s,]/)
   // Rust 清單模組只讀：不呼叫任何結束程序、關視窗的方法
@@ -419,7 +421,7 @@ test('#1909 運行位置欄：三種值各自的字、缺欄位落「不明」�
 test('#1909 運行位置：黃標籤只在「運行位置」那一行，其餘不加料（#1860 F 樹狀後每個節點一處）', () => {
   const here = path.dirname(fileURLToPath(import.meta.url))
   const view = fs.readFileSync(path.join(here, '../ui/lib/task-tree-view.mjs'), 'utf8')
-  const css = fs.readFileSync(path.join(here, '../ui/style.css'), 'utf8')
+  const css = styleCss()
   assert.equal((view.match(/tm-tag native" v-if="node\.native"/g) || []).length, 1, '每個節點只在運行位置那一行標')
   assert.match(view, /<small class="tm-where">/)
   assert.doesNotMatch(view, /class="tm-node"[^>]*native/, '不標整個節點')

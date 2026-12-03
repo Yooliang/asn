@@ -4,6 +4,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AD_CONTACT_URL, ADS, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, groupRows, moreUnread, nextAd, shortOf, statusNote } from '../ui/lib/tabs.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const F = (node, device, nick, status = 'online', unread = 0) => ({ id: `${node}/${nick}`, node, device, nick, status, unread })
 
@@ -86,7 +88,7 @@ test('四個大分頁「夥伴／對話／設定／通知」（0.2.18，和手�
 
 test('守門：通知頁籤與通知紀錄的程式與畫面都拿掉了（右下角提示與未讀數還在）', () => {
   const dir = new URL('../ui/', import.meta.url)
-  const html = fs.readFileSync(new URL('list.html', dir), 'utf8'), js = fs.readFileSync(new URL('list.js', dir), 'utf8'), tabs = fs.readFileSync(new URL('lib/tabs.mjs', dir), 'utf8')
+  const html = fs.readFileSync(new URL('list.html', dir), 'utf8'), js = jsSource('ui/list.js'), tabs = fs.readFileSync(new URL('lib/tabs.mjs', dir), 'utf8')
   for (const [name, t] of [['list.html', html], ['list.js', js], ['tabs.mjs', tabs]]) assert.ok(!/notices|addNotice|fmtTime|NOTICE_MAX|'notices'/.test(t), `${name} 還有通知紀錄的東西`)
   assert.ok(js.includes('windowApi.showToast(') && js.includes('n.toast'), '右下角提示照舊')
   assert.ok(html.includes('class="unread"') && html.includes('class="red"'), '未讀數與紅點照舊')
@@ -188,7 +190,7 @@ test('守門：Rust 端的網域允許清單只有官網與正見，沒有 Irori
   const hosts = [...(/ALLOWED_HOSTS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rs)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map(m => m[1])
   assert.deepEqual(hosts, ['asnmessenger.web.app', 'policy-tw.web.app'])
   for (const u of [...adUrls(), ...siteAds().ads.map(a => a.url).filter(Boolean)]) assert.ok(hosts.includes(new URL(u).hostname), `${u} 不在允許清單`)
-  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   assert.ok(lib.includes('ads::url_allowed(&url)'), 'open_url 要走網域允許清單')
   assert.ok(!/OPEN_ALLOW/.test(lib))
 })
@@ -226,7 +228,7 @@ test('守門：廣告大頁的 iframe 一律 sandbox（空＝全部關）、不�
   assert.match(f, /\sallow=""/, '不開任何權限')
   assert.match(f, /:src="pageSrc\(a\)"/, 'src 只來自檢查過的 pageSrc')
   assert.ok(!/allow-same-origin|allow-top-navigation|allow-forms|allow-popups/.test(html))
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = styleCss()
   assert.match(css, /\.hero-page\{[^}]*pointer-events:none/, 'iframe 不接收滑鼠，頁面裡的連結點不到')
   const conf = JSON.parse(fs.readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
   const csp = conf.app.security.csp
@@ -238,7 +240,7 @@ test('守門：廣告大頁的 iframe 一律 sandbox（空＝全部關）、不�
 })
 
 test('守門：大頁載入失敗或逾時、--shot 模式、沒有圖片時都退回樣板；線上內容不進 v-html', () => {
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   assert.match(js, /const pageSrc = a => \(info\.shot \|\| pageFail\[a\.key\] \? '' : adPageUrl\(a\)\)/, '--shot 或失敗＝不給網址＝樣板')
   assert.match(js, /setTimeout\(\(\) => \{ if \(!pageLoaded\[a\.key\]\) pageFail\[a\.key\] = true \}, AD_PAGE_MS\)/, '逾時＝失敗')
@@ -298,7 +300,7 @@ test('守門：廣告不用任何 AdSense／外部廣告程式碼；點廣告一
     const t = fs.readFileSync(new URL(f, dir), 'utf8')
     assert.ok(!/adsbygoogle|googlesyndication|pagead|doubleclick|adservice/i.test(t), `${f} 不該有外部廣告程式碼`)
   }
-  const js = fs.readFileSync(new URL('list.js', dir), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.ok(js.includes("openAdWith(a, url => void linkApi.openUrl(url))"))
   assert.ok(!js.includes("if (a.url) void linkApi.openUrl("))
   const html = fs.readFileSync(new URL('list.html', dir), 'utf8')
@@ -314,7 +316,7 @@ test('群組的未讀：所有群組未讀加總；沒有未讀、壞資料都�
   assert.equal(groupsUnread([null, { unread: 'x' }]), 0)
   assert.equal(groupsUnread(null), 0)
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   // #1429：聊天的紅點掛在「夥伴」（和設備頁籤的未讀一起），「對話」分頁不掛紅點
   assert.match(html, /<span class="red" v-if="t\.key === 'partners' && \(chatsUnreadN \|\| partnersUnread\)"><\/span>/)
   assert.doesNotMatch(html, /t\.key === 'chats' && chatsUnreadN/, '對話分頁不再掛紅點')
@@ -324,7 +326,7 @@ test('群組的未讀：所有群組未讀加總；沒有未讀、壞資料都�
 })
 
 test('電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', () => {
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const js = jsSource('ui/list.js').replace(/\r\n/g, '\n')
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(js, /chatListRows\(\{ friends: activeFriends\(friendsAct\.value\)\.filter\(f => !isNoticeFriend\(f\) && !isMergedAway\(f\)\), logOf: id => core\.viewOf\(id\) \?\? \[\], rooms: roomRows\.value/, '不含已封存、通知、已併進通知的舊列；群組全部列出（chatListRows）')
   assert.match(js, /filterChatRows\(chatAll\.value, normalizeSearchQuery\(chatQuery\.value\), \(f, q\) => friendMatchesQuery\(f, q, plain\)\)/)

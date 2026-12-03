@@ -2,9 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { readModule, srcModule } from './helpers/rs-module.mjs'
+import { fileURLToPath } from 'node:url'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { hasCwd, suggestCwds } from '../ui/lib/launch-prefs.mjs'
 import { mountComponent } from './helpers/render.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -72,7 +75,7 @@ test('建議資料夾：只列最近用過、還不在清單裡的（Windows 斜
 })
 
 test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並在畫面顯示、移除失敗後重讀清單', () => {
-  const js = rd('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /case 'launch-cwd-add': await addLaunchCwd\(\); break/)
   assert.match(js, /case 'launch-cwd-remove': await removeLaunchCwd\(String\(value \?\? ''\)\); break/)
   assert.match(js, /case 'launch-cwd-suggest': await addSuggestedCwd\(String\(value \?\? ''\)\); break/)
@@ -81,7 +84,7 @@ test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並�
   assert.match(js, /launchCwdMsg\.value = `加入資料夾沒有成功：/)
   assert.match(js, /console\.info\('\[ASN\] 移除工作資料夾'/)
   assert.match(rd('ui/lib/tauri.mjs'), /launchCwdRemove: cwd => invoke\('launch_cwd_remove', \{ cwd \}\)/)
-  assert.match(rd('src-tauri/src/lib.rs'), /launch_cwd_candidates, launch_cwd_browse, launch_cwd_remove,/)
+  assert.match(srcModule('lib.rs'), /launch_cwd_candidates, launch_cwd_browse, launch_cwd_remove,/)
 })
 
 test('Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', () => {
@@ -89,13 +92,13 @@ test('Rust 接線：加入與整份存檔都經過驗證函式；使用時的三
   assert.match(mod, /cwds::add_validated\(&data_dir, &cwd\)/)
   assert.match(mod, /cwds::check_prefs_write\(current, &prefs\)/)
   assert.match(rd('src-tauri/src/launch/config.rs'), /工作資料夾不在允許清單裡/)
-  assert.match(rd('src-tauri/src/launch/term.rs'), /fn authorize_cwd/)
+  assert.match(readModule(fileURLToPath(new URL('../src-tauri/src/launch/term.rs', import.meta.url))), /fn authorize_cwd/)
   assert.match(rd('src-tauri/src/bridge/launcher.rs'), /const MAX_CWD: usize = 50;/)
   assert.match(rd('src-tauri/src/launch/cwds.rs'), /pub const MAX_ALLOW: usize = 50;/)
 })
 
 test('樣式：清單列、按鈕靠右（列內 margin-left:auto）、窄版加入鈕靠右', () => {
-  const css = rd('ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.launch-cwd-list \.asn-btn\{[^}]*margin-left:auto/)
   assert.match(css, /@media \(max-width:560px\)\{\.launch-cwd-add\{justify-content:flex-end\}\}/)
 })

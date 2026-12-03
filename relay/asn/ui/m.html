@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#8fbfec">
 <title>ASN</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="parts/style-shell.css">
+<link rel="stylesheet" href="parts/style-chat-media.css">
+<link rel="stylesheet" href="parts/style-settings.css">
 <link rel="stylesheet" href="kit.css">
 <link rel="stylesheet" href="mobile.css">
 <link rel="stylesheet" href="parts/about-panel.css">
@@ -483,7 +486,7 @@
                       <p class="m-note" role="status" aria-label="型號清單狀況">{{ lchModel.note }}</p>
                       <button class="m-btn" type="button" v-if="lchModel.canRetry" @click="reloadLchModels">{{ lchModel.retryLabel || '再查一次' }}</button>
                     </template>
-                    <label class="m-field">名字<input class="set-input" v-model="lch.name" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                    <label class="m-field">名字<input class="set-input" v-model="lch.name" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
                     <label class="m-field">工作資料夾<select class="set-sel" v-model="lch.cwd"><option v-for="c in lchChoices.cwds" :key="c" :value="c">{{ c }}</option></select></label>
                     <label class="m-field">第一句話（選填）<textarea class="set-area" v-model="lch.first" rows="3" maxlength="4000"></textarea></label>
                   </template>
@@ -532,7 +535,7 @@
         </template>
         <template v-else-if="ops.phase === 'rename'">
           <p class="m-ops-lead">{{ opsText.lead }}</p>
-          <input class="set-input m-ops-input" v-model="ops.newName" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="新名字" @keydown.enter.prevent="submitOp('rename')">
+          <input class="set-input m-ops-input" v-model="ops.newName" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="新名字" @keydown.enter.prevent="submitOp('rename')">
           <p class="m-err" v-if="ops.error" role="alert">{{ ops.error }}</p>
           <button type="button" class="m-btn m-btn-big" @click="submitOp('rename')">{{ opsText.ok }}</button>
           <button type="button" class="m-btn m-ops-cancel" @click="ops.phase = 'menu'; ops.error = ''">返回</button>

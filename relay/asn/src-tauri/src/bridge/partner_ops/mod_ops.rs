@@ -1,0 +1,240 @@
+//! PartnerOps：經 Claude 外掛下控制指令（讀狀態、等回應）與斜線指令的處理。
+use super::*;
+
+impl PartnerOps {
+    /// 外掛寫的狀態檔（有效才回）：存在、完整 JSON、sessionId 相符、沒過期、不是「已結束」
+    pub(super) fn mod_status(&self, sid: &str) -> Option<Value> {
+        if !roster::valid_sid(sid) {
+            return None;
+        }
+        let path = self.dirs.status.join(format!("{sid}.json"));
+        if std::fs::metadata(&path).ok()?.len() > 16 * 1024 {
+            return None;
+        }
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+        if v.get("sessionId").and_then(Value::as_str) != Some(sid) {
+            return None;
+        }
+        let at = v.get("at").and_then(Value::as_u64)?;
+        if self.env.now_ms().abs_diff(at) > roster::MOD_STATUS_MAX_AGE_MS {
+            return None;
+        }
+        if v.get("detail").and_then(Value::as_str).map(str::trim) == Some(roster::MOD_ENDED_DETAIL) {
+            return None;
+        }
+        Some(v)
+    }
+
+    /// 控制用途的外掛判斷：狀態檔存在、完整、sessionId 相符、沒標結束；新鮮度不設限，
+    /// 但過期的必須該視窗的程序還活著（pid 為 0 或已死＝不算）。
+    pub(super) fn mod_live(&self, sid: &str, pid: u32) -> Option<ModLive> {
+        match self.read_status(sid, pid) {
+            StatusRead::Live(l) => Some(l),
+            StatusRead::Torn | StatusRead::Gone => None,
+        }
+    }
+
+    /// 讀一次狀態檔就判斷完。「外掛在不在」和「是不是寫到一半」不能分兩次讀：
+    /// 第一次讀到半份、第二次讀到已寫完的完整內容時，會把正常的外掛誤判成沒了（#735）
+    pub(super) fn read_status(&self, sid: &str, pid: u32) -> StatusRead {
+        if !roster::valid_sid(sid) {
+            return StatusRead::Gone;
+        }
+        let path = self.dirs.status.join(format!("{sid}.json"));
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(_) => return if path.exists() { StatusRead::Torn } else { StatusRead::Gone }, // Windows 上寫入中可能讀不到
+        };
+        if text.len() > 16 * 1024 {
+            return StatusRead::Gone;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&text) else {
+            return StatusRead::Torn;
+        };
+        if v.get("sessionId").and_then(Value::as_str) != Some(sid) {
+            return StatusRead::Gone;
+        }
+        let Some(at) = v.get("at").and_then(Value::as_u64) else {
+            return StatusRead::Gone;
+        };
+        if v.get("detail").and_then(Value::as_str).map(str::trim) == Some(roster::MOD_ENDED_DETAIL) {
+            return StatusRead::Gone;
+        }
+        let fresh = self.env.now_ms().abs_diff(at) <= roster::MOD_STATUS_MAX_AGE_MS;
+        if !fresh && (pid == 0 || !self.env.os().alive(pid)) {
+            return StatusRead::Gone;
+        }
+        StatusRead::Live(ModLive { status: v, fresh })
+    }
+
+    /// 寫好控制檔後等外掛回報。視窗忙碌時外掛會排隊到閒置才執行，所以最多等 `mod_wait_ms`（預設 10 分鐘）。
+    /// 等的期間狀態檔變無效（過期、已結束）＝外掛真的沒了（Lost）；到時間還沒回報＝Timeout。
+    /// `on_slow` 在等了一小段時間（約 2 秒）還沒回報時呼叫一次（回報「排隊中」用）。結束後一律刪掉控制檔。
+    pub(super) fn await_control(&self, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut()) -> Awaited {
+        let file = self.dirs.control.join(format!("{sid}.json"));
+        let mut res: Option<Awaited> = None;
+        let mut polls = 0u32;
+        // 探測中（狀態檔已過期的閒置視窗）：外掛有任何動靜（狀態檔 at 變了）就解除探測，照常等；一直沒動靜到時間就當外掛不在
+        let mut probing = probe_at;
+        let t0 = std::time::Instant::now();
+        let probe_ms = self.env.mod_probe_ms();
+        // 外掛寫狀態檔不一定是原子的：剛好讀到寫到一半（空檔、JSON 不完整）時先當作「正在寫」，下一輪再讀；
+        // 一直是半份超過 TORN_READ_GRACE_MS 才算外掛沒了（#472：全套平行跑時這個時間差被放大，誤判成 Lost）
+        let mut torn_since: Option<std::time::Instant> = None;
+        switch::wait_until(self.env.os(), self.env.mod_wait_ms(), 500, || {
+            let live = match self.read_status(sid, pid) {
+                StatusRead::Live(l) => l,
+                StatusRead::Torn if torn_since.get_or_insert_with(std::time::Instant::now).elapsed() < std::time::Duration::from_millis(TORN_READ_GRACE_MS) => return false,
+                StatusRead::Torn | StatusRead::Gone => {
+                    res = Some(Awaited::Lost);
+                    return true;
+                }
+            };
+            torn_since = None;
+            let st = live.status;
+            if let Some(c) = st.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
+                let detail = keep_text(c.get("detail").and_then(Value::as_str).unwrap_or(""), COMMAND_DETAIL_MAX);
+                res = Some(Awaited::Got(c.get("ok").and_then(Value::as_bool).unwrap_or(false), detail));
+                return true;
+            }
+            if let Some(at0) = probing {
+                if st.get("at").and_then(Value::as_u64) != Some(at0) {
+                    probing = None;
+                } else if t0.elapsed() >= std::time::Duration::from_millis(probe_ms) {
+                    res = Some(Awaited::Lost);
+                    return true;
+                }
+            }
+            polls += 1;
+            if polls == 4 {
+                on_slow();
+            }
+            false
+        });
+        // 不論結果都收掉控制檔：之後新視窗的外掛不能再執行一次舊指令
+        let _ = std::fs::remove_file(&file);
+        res.unwrap_or(Awaited::Timeout)
+    }
+
+    pub(super) fn write_control(&self, sid: &str, body: &Value) -> bool {
+        crate::settings::atomic::write(&self.dirs.control.join(format!("{sid}.json")), body.to_string().as_bytes(), crate::settings::atomic::STATE).is_ok()
+    }
+
+    /// 有外掛的視窗（改名、切換模型）：寫控制檔，等外掛在狀態檔回報 control:{id, ok, detail}，視窗忙碌就排隊等（回報 stage:queued）。
+    /// Fallback＝沒外掛或外掛真的沒回應，呼叫端退回重開；其餘都由外掛處理完（成功、明確失敗、等太久還在忙）。
+    pub(super) fn via_mod(&self, op: &Op, t: &switch::Target, arg: &str) -> ModRes {
+        let Some(live) = self.mod_live(&t.session_id, t.pid) else {
+            return ModRes::Fallback;
+        };
+        let body = json!({ "id": op.id, "op": op.op, "arg": arg, "at": self.env.now_ms() });
+        if !self.write_control(&t.session_id, &body) {
+            return ModRes::Fallback;
+        }
+        match self.await_control(&t.session_id, t.pid, &op.id, live.probe_baseline(), &mut || self.stage(op, "queued")) {
+            Awaited::Lost => ModRes::Fallback,
+            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(self.env.mod_wait_ms()), if op.op == "rename" { "改名" } else { "切換模型" }))),
+            Awaited::Got(good, detail) => ModRes::Done(if good {
+                ok(if detail.is_empty() { "已由視窗內的外掛完成".to_string() } else { clean(&detail, 200) }, Some(json!({ "pid": t.pid, "via": "mod" })))
+            } else {
+                failed(if detail.is_empty() { "視窗內的外掛回報失敗".to_string() } else { clean(&detail, 200) })
+            }),
+        }
+    }
+
+    /// 這一位現在能不能收 /指令：只有「照夥伴目錄找得到唯一一個活著的互動式 Claude 視窗，而且有有效的外掛狀態檔」才回它的 sessionId。
+    /// 收發室視窗與 ASN 自己的視窗一律不行。
+    pub(crate) fn command_target(&self, partner: &PartnerId) -> Option<String> {
+        let hits = self.partner_windows(std::slice::from_ref(partner));
+        let [w] = hits.as_slice() else {
+            return None;
+        };
+        if (self.protect)(&w.raw, w.pid) {
+            return None;
+        }
+        self.mod_live(&w.session_id, w.pid).map(|_| w.session_id.clone())
+    }
+
+    /// 這封信的 /指令處理到哪：None＝還沒開始；Some(false)＝進行中；Some(true)＝做完了
+    pub(crate) fn command_state(&self, mail_id: &str) -> Option<bool> {
+        self.cmds.lock().unwrap().get(mail_id).copied()
+    }
+
+    /// 把 /指令交給視窗的外掛，放背景執行（不擋收信）：做完回信給寄件人（只告知）、寫往來記錄與 log，最後 ack 原信
+    pub(crate) fn start_command(self: &Arc<Self>, job: CommandJob, sid: String) {
+        self.mark_job_started(&job.mail_id);
+        let me = self.clone();
+        tokio::spawn(async move {
+            let (m2, j2) = (me.clone(), job.clone());
+            let (good, text) = tokio::task::spawn_blocking(move || m2.command_blocking(&j2, &sid)).await.unwrap_or_else(|e| (false, format!("沒執行 /{}：背景工作失敗：{e}", job.command)));
+            me.finish_job(&job, good, &text).await;
+        });
+    }
+
+    /// 信件來的指令開始處理：記成進行中（之後再看到同一封信不再執行）
+    pub(super) fn mark_job_started(&self, mail_id: &str) {
+        let mut c = self.cmds.lock().unwrap();
+        if c.len() > 2000 {
+            c.retain(|_, done| !*done);
+        }
+        c.insert(mail_id.to_string(), false);
+    }
+
+    /// 信件來的指令做完：寫往來記錄與 log、回信給寄件人（只告知），最後 ack 原信
+    pub(super) async fn finish_job(&self, job: &CommandJob, good: bool, text: &str) {
+        self.record_command(job, good, text);
+        let mut b = json!({ "to_node": job.from_node, "body": text, "reply_to": job.mail_id, "from_agent": job.reply_from, "expects_reply": false });
+        if !job.from_agent.is_empty() {
+            b["to_agent"] = json!(job.from_agent);
+        }
+        if let Err(e) = self.relay.api("send", Some(b)).await {
+            self.log.line(&format!("slash command reply failed id={}: {e}", job.mail_id));
+        }
+        if let Err(e) = self.relay.api("ack", Some(json!({ "ids": [job.mail_id] }))).await {
+            // 沒 ack 成功：一樣標成做完，下次再看到這封信時由橋重 ack，絕不再執行一次
+            self.log.line(&format!("slash command ack failed id={}: {e}", job.mail_id));
+        }
+        self.cmds.lock().unwrap().insert(job.mail_id.clone(), true);
+    }
+
+    /// 等同一位夥伴前面的操作做完（控制檔一次只放一筆），再寫控制檔、等外掛回報。回要寄給寄件人的內文
+    pub(super) fn command_blocking(&self, job: &CommandJob, sid: &str) -> (bool, String) {
+        let cmd = format!("/{}", job.command);
+        let keys = [job.partner.to_string()];
+        let got_turn = switch::wait_until(self.env.os(), self.env.mod_wait_ms(), 500, || self.claim(&keys));
+        if !got_turn {
+            return (false, format!("等了 {} 視窗還在忙，沒執行 {cmd}", wait_text(self.env.mod_wait_ms())));
+        }
+        let text = self.command_turn(job, sid, &cmd);
+        self.release(&keys);
+        text
+    }
+
+    pub(super) fn command_turn(&self, job: &CommandJob, sid: &str, cmd: &str) -> (bool, String) {
+        // 輪到的時候視窗還得是同一個、外掛還在
+        if self.command_target(&job.partner).as_deref() != Some(sid) {
+            return (false, format!("沒執行 {cmd}：視窗已經關了、換了，或外掛沒有回報"));
+        }
+        let body = json!({ "id": job.mail_id, "op": "command", "command": job.command, "args": job.args, "at": self.env.now_ms() });
+        if !self.write_control(sid, &body) {
+            return (false, format!("沒執行 {cmd}：寫不出控制檔"));
+        }
+        let probe = self.session_pid(sid).and_then(|pid| self.mod_live(sid, pid)).and_then(|l| l.probe_baseline());
+        let pid = self.session_pid(sid).unwrap_or(0);
+        match self.await_control(sid, pid, &job.mail_id, probe, &mut || {}) {
+            Awaited::Got(true, d) => (true, if d.is_empty() { format!("已執行 {cmd}") } else { d }),
+            Awaited::Got(false, d) => (false, format!("沒執行 {cmd}：{}", if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d })),
+            Awaited::Lost => (false, format!("沒執行 {cmd}：視窗的外掛已經沒有回應")),
+            Awaited::Timeout => (false, format!("等了 {} 視窗還在忙，沒執行 {cmd}", wait_text(self.env.mod_wait_ms()))),
+        }
+    }
+
+    /// 往來記錄與 log（照 record 的風格）：誰、何時、什麼指令、結果
+    pub(super) fn record_command(&self, job: &CommandJob, ok_: bool, result: &str) {
+        self.log.line(&format!("slash_command id={} window={} command={} args_len={} by={} -> {}{}", clean(&job.mail_id, 40), clean(&job.window, PARTNER_NAME_MAX), clean(&job.command, 64), job.args.chars().count(), clean(&job.sender, 40), if ok_ { "ok" } else { "failed" }, if ok_ { String::new() } else { format!(" ({})", clean(result, 120)) }));
+        let body = format!("下令：{}（從信件傳來的 /指令）
+動作：/{}{}
+結果：{}
+{}", clean(&job.sender, 40), clean(&job.command, 64), if job.args.is_empty() { String::new() } else { format!(" {}", clean(&job.args, 200)) }, if ok_ { "成功" } else { "失敗" }, keep_text(result, COMMAND_DETAIL_MAX));
+        self.corr_op(Some(job.partner.clone()), &job.window, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &job.sender, to: &job.window, id: &clean(&job.mail_id, 40), body: &body, attachments: &[] });
+    }
+}

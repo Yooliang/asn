@@ -1,0 +1,84 @@
+#[test]
+fn 守門_紀錄只寫機器資料夾的_ui_log_不寫_data_dir() {
+    let src = crate::settings::src_scan::module_source("lib.rs");
+    let code = &crate::settings::src_scan::prod_source(&src);
+    for bad in ["ui_log::append(&self.data_dir", "ui_log::append(&data_dir", "ui_log::append(&app.data_dir"] {
+        assert!(!code.contains(bad), "紀錄要寫到 work_dir 的 ui.log：{bad}");
+    }
+}
+
+#[test]
+fn 守門_截圖模式不登記_asn_協定_不改使用者的登錄檔() {
+    let src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("lib.rs"));
+    let at = src.find("dl.register(\"asn\")").expect("有登記 asn:// 的地方");
+    let before = &src[at.saturating_sub(120)..at];
+    assert!(before.contains("if !is_shot"), "登記 asn:// 前要擋掉截圖模式：{before}");
+}
+
+use super::*;
+
+#[test]
+fn 訊息連結只准一般網址() {
+    assert!(link_allowed("https://example.com/a?b=1&c=2#x") && link_allowed("http://example.org:8080/"));
+    for bad in ["", "javascript:alert(1)", "data:text/html,<script>1</script>", "file:///C:/Windows/system32/calc.exe", "ftp://x.com/", "mailto:a@b.c",
+                "https://u:p@example.com/", "https://example.com/a b", "https://example.com/\n", "//example.com", "calc.exe", "\\\\server\\share"] {
+        assert!(!link_allowed(bad), "{bad:?} 不該放行");
+    }
+    assert!(!link_allowed(&format!("https://example.com/{}", "a".repeat(2000))));
+}
+
+#[test]
+fn 視窗名規則與預設值() {
+    assert_eq!(default_window_name("H"), "H-ASN");
+    assert!(valid_window_name("家用-ASN"));
+    assert!(!valid_window_name("") && !valid_window_name(" x") && !valid_window_name("a\nb") && !valid_window_name(&"字".repeat(61)));
+}
+
+#[test]
+fn 自動產生的節點代號辨識_舊電腦手動代號不受影響() {
+    for id in ["t5-ab12cd34", "t12-00000000", "n1a2b3c4d"] {
+        assert!(is_auto_node_id(id), "{id}");
+    }
+    for id in ["H", "w02", "cloud", "t5-ab12cd3", "t5-ab12cd345", "t-ab12cd34", "t5ab12cd34", "n1a2b3c4", "t5-AB12CD34", "n1a2b3c4g", "home-pc", ""] {
+        assert!(!is_auto_node_id(id), "{id}");
+    }
+}
+
+#[test]
+fn 視窗名預設值_新電腦用電腦名稱_不含節點代號() {
+    assert_eq!(default_window_name_for("H", "PC-1"), "H-ASN", "手動代號照舊");
+    assert_eq!(default_window_name_for("w02", "PC-1"), "w02-ASN");
+    let n = default_window_name_for("t5-ab12cd34", "  擁有者的電腦\n");
+    assert_eq!(n, "擁有者的電腦-ASN");
+    assert!(!n.contains("ab12cd34") && !n.contains("t5"));
+    assert!(valid_window_name(&n));
+    // 電腦名稱太長或空白：視窗名仍合格
+    let long = default_window_name_for("n1a2b3c4d", &"字".repeat(80));
+    assert!(valid_window_name(&long) && long.chars().count() <= 40);
+    assert_eq!(default_window_name_for("n1a2b3c4d", "  "), "我的電腦-ASN");
+}
+
+#[test]
+fn 設定檔讀寫_壞檔或不合格就當沒設() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(read_settings_name(d.path()), None);
+    crate::settings::atomic::write(&d.path().join("settings.json"), r#"{"window_name":"我的ASN"}"#.as_bytes(), crate::settings::atomic::STATE).unwrap();
+    assert_eq!(read_settings_name(d.path()).as_deref(), Some("我的ASN"));
+    crate::settings::atomic::write(&d.path().join("settings.json"), r#"{"window_name":" bad"}"#.as_bytes(), crate::settings::atomic::STATE).unwrap();
+    assert_eq!(read_settings_name(d.path()), None);
+    crate::settings::atomic::write(&d.path().join("settings.json"), "{壞掉".as_bytes(), crate::settings::atomic::STATE).unwrap();
+    assert_eq!(read_settings_name(d.path()), None);
+}
+
+#[test]
+fn machine_log_dir_只准_relay_home_底下的_machine_節點() {
+    let root = tempfile::tempdir().unwrap();
+    let relay = root.path().join("relay-home");
+    std::fs::create_dir_all(relay.join("machine-H")).unwrap();
+    let ok = relay.join("machine-H");
+    assert_eq!(machine_log_dir_for(&ok, &relay).unwrap(), ok);
+    assert!(machine_log_dir_for(root.path().join("etc/passwd").as_path(), &relay).is_err());
+    assert!(machine_log_dir_for(&relay.join("machine-../etc"), &relay).is_err());
+    assert!(machine_log_dir_for(&relay.join("machine-bad!"), &relay).is_err());
+    assert!(machine_log_dir_for(&relay.join("other-H"), &relay).is_err());
+}

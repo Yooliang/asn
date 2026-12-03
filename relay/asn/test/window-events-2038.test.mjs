@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { createWindowHub } from '../ui/lib/event-hub.mjs'
 import { HUB_MIGRATED, RUST_EVENTS, isJsEvent, jsEventNames } from '../ui/lib/rust-events.mjs'
 import { HUB_NOT_READY_CODE } from '../ui/lib/rust-bridge.mjs'
-import { applyFpShow } from '../ui/lib/fp-show.mjs'
+import { applyFpShow } from '../ui/lib/fp-show.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const read = f => fs.readFileSync(path.join(UI, f), 'utf8')
@@ -193,7 +193,7 @@ test('asn:fpshow（Rust 對那扇視窗送的）：hub 收得到並交給 applyF
 // ---------- 接線（讀原始碼）----------
 test('接線：chat／panel／list／m 都不再 import listen', () => {
   for (const f of ['chat.js', 'panel.js', 'list.js', 'm.js']) {
-    const src = read(f)
+    const src = (f === 'list.js' ? jsSource('ui/list.js') : read(f))
     assert.ok(/from '\.\/lib\/tauri\.mjs'/.test(src), `${f} 有 import tauri.mjs（正向）`)
     assert.ok(!/import \{[^}]*\blisten\b[^}]*\} from '\.\/lib\/tauri\.mjs'/.test(src), `${f} 不該再 import listen`)
     assert.ok(!/(?<![.\w])listen\(/.test(src), `${f} 不該再直接 listen(`)
@@ -203,11 +203,11 @@ test('接線：chat／panel／list／m 都不再 import listen', () => {
 test('接線：chat.js 只有 1 座 createWindowHub、panel.js 恰好 1 座；initFrame 都還在', () => {
   assert.equal((read('chat.js').match(/createWindowHub\(\)/g) ?? []).length, 1)
   assert.equal((read('panel.js').match(/createWindowHub\(\)/g) ?? []).length, 1)
-  for (const f of ['chat.js', 'panel.js', 'list.js']) assert.match(read(f), /await initFrame\(\)/, f)
+  for (const f of ['chat.js', 'panel.js', 'list.js']) assert.match((f === 'list.js' ? jsSource('ui/list.js') : read(f)), /await initFrame\(\)/, f)
 })
 
 test('接線：chat 的四個接收處、older、attach-done 都掛在 eventHub；panel 的五個接收處掛在 eventHub；list 掛在 core.hub', () => {
-  const chat = read('chat.js'), panel = read('panel.js'), list = read('list.js')
+  const chat = read('chat.js'), panel = read('panel.js'), list = jsSource('ui/list.js')
   for (const n of ['asn:avatars', 'asn:state', 'asn:log', 'asn:room', 'asn:older', 'asn:attach-done']) assert.ok(chat.includes(`eventHub.subscribe('${n}'`), `chat.js ${n}`)
   for (const n of ['asn:panel', 'asn:settings', 'asn:state', 'asn:avatars', 'asn:fpshow']) assert.ok(panel.includes(`eventHub.subscribe('${n}'`), `panel.js ${n}`)
   assert.ok(list.includes("core.hub.on('asn:call'") && list.includes("core.hub.on('asn:set'"))
@@ -224,7 +224,7 @@ test('接線：hello／panel-hello／older／attach 都先 readyFor 才 emit；�
   before(panel, "readyFor(['asn:panel', 'asn:settings', 'asn:state', 'asn:avatars'])", "emit('asn:cmd', { op: 'panel-hello', kind })", 'panel-hello')
   assert.ok(chat.includes('console.warn(`[ASN] 事件 asn:older 沒掛好'))
   assert.ok(chat.includes('console.warn(`[ASN] 事件 asn:attach-done 沒掛好'))
-  const list = read('list.js')
+  const list = jsSource('ui/list.js')
   before(list, "core.hub.on('asn:cmd', async c =>", 'await core.hub.ready()   // 這個接收處註冊完', 'list 的 asn:cmd 註冊完才往下')
 })
 
@@ -250,7 +250,7 @@ test('接線：older 等 readyFor 期間已逾時結束，就不送 asn:cmd（em
 })
 
 test('接線：list.js 的 asn:cmd 接收處後面緊接 await core.hub.ready()（第一扇對話視窗的 hello 不能比它早到）', () => {
-  const js = read('list.js').replace(/\r\n/g, '\n')   // Windows 簽出是 CRLF
+  const js = jsSource('ui/list.js').replace(/\r\n/g, '\n')   // Windows 簽出是 CRLF
   const iOn = js.indexOf("core.hub.on('asn:cmd', async c => {")
   assert.ok(iOn >= 0, '找得到 list.js 的 asn:cmd 接收處')
   const iEnd = js.indexOf('\n})\n', iOn)

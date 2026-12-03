@@ -2,7 +2,7 @@
 // 判斷全部用 lib/partner-ops.mjs 的 menuItems／buildOpRequest／opFormError／progressView／infoRows，這裡不另寫一套。
 // 純繁體中文；不顯示節點代號與夥伴 ID。node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
 import { AsnDialog } from './dialog.mjs'
-import { machinesByNode } from './mobile-launch.mjs'
+import { PARTNER_NAME_MAX, machinesByNode } from './mobile-launch.mjs'
 import { launchersErrorText } from './launcher-poll.mjs'
 import { NO_RECORD_CODE, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, piModelChoices, progressView, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from './pi-models.mjs'
@@ -200,7 +200,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       points: ['只換這個視窗目前用的模型，視窗不會關，對話保留', 'pi 正在工作時會先排隊，做完這一輪就換'],
     }
     case 'rename': return {
-      title, lead: `要把「${name}」改成什麼名字？名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭。`, ok: '改名', auto: false,
+      title, lead: `要把「${name}」改成什麼名字？名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭。`, ok: '改名', auto: false,
       points: engine === 'pi' ? ['視窗不會關，對話保留；pi 重開、接回同一段對話後名字還在', 'pi 正在工作時會先排隊，做完這一輪就改', '要新版的 pi ASN 擴充；舊的會請你先更新']
         : engine === 'acp' ? ['對話保留，工作者會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試', '寫在這台電腦 agents.json 裡的工作者不能從這裡改名，要到電腦上改設定檔'] : [],
     }
@@ -326,17 +326,17 @@ export const PartnerOpDialog = {
       if (acpLoader) void acpLoader.load(acpVendor)
     })
     onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, T: OP_PROGRESS_TEXT, launchNew, name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull }
+    return { text, form, st, submit, close, T: OP_PROGRESS_TEXT, launchNew, name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX }
   },
   template: `
 <asn-dialog :title="text.title" @close="close">
   <template v-if="st.phase === 'form'">
     <p class="launch-notice-body">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字
-      <input class="set-input" type="text" v-model="form.newName" maxlength="60" aria-label="接進收發室的名字" @keydown.enter.prevent="submit">
+      <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" aria-label="接進收發室的名字" @keydown.enter.prevent="submit">
     </label>
     <label class="op-field" v-if="op === 'rename'">新名字
-      <input class="set-input" type="text" v-model="form.newName" maxlength="40" aria-label="新名字" @keydown.enter.prevent="submit">
+      <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" aria-label="新名字" @keydown.enter.prevent="submit">
     </label>
     <label class="op-field" v-if="op === 'model' && acpView.models.length">模型
       <select class="set-sel" v-model="form.model" aria-label="模型">

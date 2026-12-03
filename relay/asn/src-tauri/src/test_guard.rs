@@ -139,13 +139,13 @@ mod tests {
     /// 例外清單：(檔案結尾, 禁用字串, 放行範圍, 理由)。每一條都要有理由；新增前先想能不能改用假的 Runner
     const ALLOW: &[(&str, &str, Scope, &str)] = &[
         // claude_mod／pi_setup 各自有同名但無關的 RealRunner（只跑 claude／pi 的小指令，與 mux 無關）
-        ("src/claude_mod.rs", "RealRunner", Scope::File, "claude_mod 自己的 RealRunner：只啟動測試自備的暫存腳本／逾時行為"),
-        ("src/launch/pi_setup.rs", "RealRunner", Scope::File, "pi_setup 自己的 RealRunner（同名、與 wezterm 無關）：不碰 mux"),
+        ("src/claude_mod/tests.rs", "RealRunner", Scope::File, "同上（claude_mod 的測試搬到獨立檔）"),
+        ("src/launch/pi_setup/tests.rs", "RealRunner", Scope::File, "同上（pi_setup 的測試搬到獨立檔）"),
         ("src/launch/config.rs", "RealRunner", Scope::File, "只做原始碼字串檢查（assert 內文），不執行"),
-        ("src/launch/cli_gate.rs", "RealRunner", Scope::File, "只做原始碼字串檢查（讀 wezterm.rs 的內文確認出口經過閘門），不執行"),
+        ("src/launch/cli_gate/tests.rs", "RealRunner", Scope::File, "同上（cli_gate 的測試搬到獨立檔）"),
         // wezterm 真機測試：全部 #[ignore] 或在沒有 WezTerm 的機器上直接略過
-        ("src/launch/wezterm.rs", "RealRunner", Scope::File, "wezterm 的 Runner 實作與它自己的真程序測試（只啟動測試自備的暫存程式）"),
-        ("src/launch/term.rs", "RealRunner", Scope::IgnoredFnsOnly, "#[ignore] 的真機測試：用 TermService::fixed 指到暫存資料夾與獨立的 WezTerm，mux 資料夾已注入暫存位置"),
+        ("src/launch/wezterm/tests.rs", "RealRunner", Scope::File, "同上（wezterm 的測試搬到獨立檔）"),
+        ("src/launch/term/tests.rs", "RealRunner", Scope::IgnoredFnsOnly, "#[ignore] 的真機測試（term.rs 的測試搬到獨立檔）：用 TermService::fixed 指到暫存資料夾與獨立的 WezTerm，mux 資料夾已注入暫存位置"),
         ("src/launch/term_live_mux.rs", "RealRunner", Scope::File, "整份是 #[ignore] 的真 WezTerm 測試：set_mux_base 注入暫存位置"),
         ("src/launch/mux/tests.rs", "RealRunner", Scope::File, "測試自己的暫存 mux（paths 用暫存資料夾）；真 WezTerm 的整合測試 #[ignore]，其餘跑無害的程序"),
     ];
@@ -320,7 +320,7 @@ mod tests {
     const HOOKS: &[(&str, &str, Hook, &str)] = &[
         ("src/launch/term_reclaim.rs", "KICKS", Hook::Record, "只在 kick_retry 裡加一，數「叫了幾次背景重試」；不影響是否要叫（#2424 B）"),
         ("src/launch/term.rs", "TEST_TERM_STATE", Hook::Inject, "只取代 partner_term_state_of 查到的終端狀態；詳情後面怎麼判斷、怎麼顯示照正式版走（#2424 C）"),
-        ("src/launch/term.rs", "TEST_TERM_TITLE", Hook::Inject, "只決定「拿哪個標題問才查得到」：標題對不上就給 Gone，對上就給 TEST_TERM_STATE 指定的狀態；詳情後面照正式版走（#2498 H4a）"),
+        ("src/launch/term.rs", "TEST_TERM_PID", Hook::Inject, "只決定「拿哪個程序問才查得到」：程序對不上就給 Gone，對上就給 TEST_TERM_STATE 指定的狀態；詳情後面照正式版走（#2479）"),
         ("src/agent_setup/login.rs", "WIPES", Hook::Record, "只在 wipe() 開頭加一，之後照舊清零；沒有任何判斷讀它（#2435）"),
         ("src/launch/term.rs", "TEST_NONCE", Hook::Inject, "只取代 new_nonce() 的亂數；呼叫端照正式版走（#2435）"),
         ("src/launch/term.rs", "TEST_LOG", Hook::Record, "只在 env_log 開頭把那一行存起來給測試看「原文有沒有進 ui.log」；env_log 後面照舊寫 log，沒有任何判斷讀它（#2485）"),

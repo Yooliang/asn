@@ -1,0 +1,361 @@
+//! Core：群組訊息的拉取、扣住、補送與投遞。
+use super::*;
+
+impl Core {
+    // ---- 群組 ----
+    pub(super) fn save_cursor(&mut self, key: &str, v: u64) {
+        if let Err(e) = self.cursors.set(key, v) {
+            if !self.cursor_warned {
+                self.cursor_warned = true;
+                self.log.line(&format!("rooms cursor save failed: {e}"));
+            }
+        }
+    }
+
+    /// 拉一次群組：room_list → 每個 mine 項目用本地游標 room_read(since) → 只處理後端標 for_me=true 的訊息 → 推進游標。
+    /// 游標不用 mark、不動後端已讀位置；轉交失敗（回 false）就停在那則前面，下次再來。
+    pub async fn pull_rooms(&mut self, now: u64) {
+        self.now = now;
+        let list = match self.relay.api("room_list", None).await {
+            Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
+            Err(e) => {
+                self.log.line(&format!("room_list failed: {e}"));
+                return;
+            }
+        };
+        for room in list {
+            let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
+            let last_seq = json_u64(room.get("last_seq"));
+            for mine in room.get("mine").and_then(Value::as_array).cloned().unwrap_or_default() {
+                let Some(member) = mine.get("member").and_then(Value::as_str).map(String::from) else { continue };
+                let ck = Cursors::key(&room_id, &member);
+                let mut cur = match self.cursors.get(&ck) {
+                    Some(c) => c,
+                    None => {
+                        // 第一次看到：從已讀位置起算（沒有就從最新起算，不補播舊訊息）
+                        let c = Some(json_u64(mine.get("read_seq"))).filter(|n| *n > 0).or(Some(last_seq).filter(|n| *n > 0)).unwrap_or(0);
+                        self.save_cursor(&ck, c);
+                        c
+                    }
+                };
+                if last_seq <= cur {
+                    continue;
+                }
+                let window = rooms::member_window(&member);
+                let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
+                let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit=100", crate::relay::encode_component(&room_id)), None).await {
+                    Ok(r) => r,
+                    Err(e) => {
+                        self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
+                        continue;
+                    }
+                };
+                let mut msgs: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+                msgs.sort_by_key(|m| json_u64(m.get("seq")));
+                let mut done = true;
+                for msg in msgs {
+                    let seq = json_u64(msg.get("seq"));
+                    if seq <= cur {
+                        continue;
+                    }
+                    // 重開後游標退回過：退回範圍裡不是「要補的」那幾則，重開前就處理過了，不再轉交（否則群組會收到第二次回覆）
+                    let skip = self.room_redo.get(&ck).is_some_and(|(hi, ids)| seq <= *hi && !ids.contains(&rooms::room_uuid(&room_id, seq, &member)));
+                    if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, &msg).await {
+                        done = false;
+                        break;
+                    }
+                    cur = seq;
+                    self.save_cursor(&ck, cur);
+                }
+                if self.room_redo.get(&ck).is_some_and(|(hi, _)| cur >= *hi) {
+                    self.room_redo.remove(&ck);
+                    self.save_room_redo();
+                }
+                let tail = json_u64(res.get("last_seq"));
+                if done && tail > cur {
+                    self.save_cursor(&ck, tail);
+                }
+            }
+        }
+    }
+
+    /// 轉交一則群組訊息。true＝處理完（可推進游標）；false＝先留著，下次再來
+    pub(super) async fn handle_room_msg(&mut self, room: &Value, member: &str, msg: &Value) -> bool {
+        if !self.roster_ok {
+            return false;
+        }
+        // Jev 分數低於門檻的人暫不通知（#230）：略過這則，游標照常前進
+        if rooms::wake_hold(msg) {
+            self.log.line(&format!("room={} #{} member={member}: skipped (Jev score below threshold)", room.get("id").and_then(Value::as_str).unwrap_or(""), json_u64(msg.get("seq"))));
+            return true;
+        }
+        // 收發室 worker 額度還沒重置：群組訊息不即時通知，先扣住（存檔，游標照常前進），重置後再轉交
+        if self.quota_active(self.now) {
+            let w = self.member_target("room", member);
+            let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
+            if target.is_empty() || self.via_worker(self.partner_at(&target).as_ref()) {
+                return self.quota_hold_room(room, member, msg).await;
+            }
+        }
+        // 順位延遲（#230）：同時被叫醒多位時，第 N 順位先排隊 (N-1) × 間隔；排隊（已存檔）就算處理完，游標照常前進
+        if let Some(w) = rooms::wake_of(msg) {
+            let delay = rooms::stagger_delay_ms(&w, self.cfg.room_stagger_ms);
+            if delay > 0 {
+                return self.hold_room_msg(room, member, msg, w, delay);
+            }
+        }
+        // 收發室 worker 一輪只交一封：這一輪還沒結束就先留著（游標不前進，下一次拉信再來，順序不變）
+        let w = self.member_target("room", member);
+        let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
+        let to = self.partner_at(&target);
+        if !target.is_empty() && self.via_worker(to.as_ref()) && !self.is_respond(to.as_ref()) && self.fwd_busy(&format!("room #{}", json_u64(msg.get("seq")))) {
+            return false;
+        }
+        self.deliver_room_msg(room, member, msg, 0, &[]).await
+    }
+
+    pub(super) fn hold_room_msg(&mut self, room: &Value, member: &str, msg: &Value, wake: rooms::Wake, delay_ms: u64) -> bool {
+        let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let seq = json_u64(msg.get("seq"));
+        let id = rooms::room_uuid(&room_id, seq, member);
+        if self.idx(&id).is_some() || self.held.contains(&room_id, seq, member) {
+            return true;
+        }
+        let h = Held { room_id: room_id.clone(), room_name: room.get("name").and_then(Value::as_str).unwrap_or("").to_string(), member: member.to_string(), seq, due: self.now + delay_ms, delay_ms, wake: wake.clone(), fails: 0, held_at: 0 };
+        match self.held.add(h) {
+            Ok(_) => {
+                self.log.line(&format!("room={room_id} #{seq} member={member} rank {}/{}: held {}s before handing", wake.rank, wake.total, delay_ms / 1000));
+                true
+            }
+            Err(e) => {
+                self.log.line(&format!("rooms held save failed: {e} (cursor not advanced)"));
+                false
+            }
+        }
+    }
+
+    pub(super) fn drop_held(&mut self, h: &Held, why: &str) {
+        self.log.line(&format!("room={} #{} member={}: held entry dropped ({why})", h.room_id, h.seq, h.member));
+        if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
+            self.log.line(&format!("rooms held save failed: {e}"));
+        }
+    }
+
+    /// 到期的順位訊息：重讀群組（自該則之後），把延遲期間新到的訊息附上再轉交。轉交成功才移除；失敗退避 30 秒再試，連續 120 次放棄
+    pub async fn release_held(&mut self, now: u64) {
+        self.now = now;
+        // 收發室 worker 額度扣住中：經過 worker 的項目先不轉交（額度扣住的由 quota_probe 一次一則試送）；
+        // 其他引擎（Gemini、Codex 等）的視窗不經 worker，順位延遲到時間照常轉交
+        let hold = self.quota_until > 0;
+        // 額度扣住過的群組訊息（held_at > 0）恢復後馬上轉交，不看原本的到期時間；轉交失敗過（fails > 0）的照退避時間（due）再試
+        let due: Vec<Held> = self.held.items().iter().filter(|h| (h.due <= now || (h.held_at > 0 && h.fails == 0)) && (!hold || (h.held_at == 0 && !self.room_item_via_worker(h)))).cloned().collect();
+        let mut expired: Vec<Held> = vec![];
+        for h in due {
+            // 收發室 worker 一輪只交一封：這一輪還沒結束，經過 worker 的先不轉交（不算失敗，下一輪結束後的 tick 再來）
+            if self.room_item_via_worker(&h) && self.fwd_busy(&format!("held room #{}", h.seq)) {
+                continue;
+            }
+            self.release_held_item(&h, now, &mut expired).await;
+        }
+        if !expired.is_empty() {
+            self.quota_room_summary(&expired);
+        }
+    }
+
+    /// 轉交一則排隊中的群組訊息（超過額度保留期的放進 expired，由呼叫端發摘要）
+    pub(super) async fn release_held_item(&mut self, h: &Held, now: u64, expired: &mut Vec<Held>) -> RelOutcome {
+        if self.idx(&rooms::room_uuid(&h.room_id, h.seq, &h.member)).is_some() {
+            self.drop_held(h, "already handed");
+            return RelOutcome::Gone;
+        }
+        // 額度扣住超過保留期：不轉交，恢復時改發一則摘要
+        if h.held_at > 0 && now.saturating_sub(h.held_at) > self.cfg.late_keep_ms {
+            self.drop_held(h, "quota hold over keep time: summarized");
+            expired.push(h.clone());
+            return RelOutcome::Gone;
+        }
+        if !self.roster_ok {
+            return RelOutcome::Gone;
+        }
+        let window = rooms::member_window(&h.member);
+        let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
+        let since = h.seq.saturating_sub(1);
+        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100", crate::relay::encode_component(&h.room_id)), None).await;
+        let mut delivered = false;
+        match res {
+            Err(e) => self.log.line(&format!("held room_read failed room={} #{}: {e}", h.room_id, h.seq)),
+            Ok(r) => {
+                let mut msgs: Vec<Value> = r.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+                msgs.sort_by_key(|m| json_u64(m.get("seq")));
+                let Some(orig) = msgs.iter().find(|m| json_u64(m.get("seq")) == h.seq).cloned() else {
+                    self.drop_held(h, "message no longer readable");
+                    return RelOutcome::Gone;
+                };
+                let extras: Vec<Value> = msgs.into_iter().filter(|m| json_u64(m.get("seq")) > h.seq && m.get("from").and_then(Value::as_str) != Some(h.member.as_str())).collect();
+                let mut orig = orig;
+                orig["wake"] = json!({ "rank": h.wake.rank, "total": h.wake.total, "before": h.wake.before });
+                let room = json!({ "id": h.room_id, "name": h.room_name });
+                self.late_from = (h.held_at > 0).then_some(h.held_at);
+                delivered = self.deliver_room_msg(&room, &h.member, &orig, h.delay_ms.max(1), &extras).await;
+                self.late_from = None;
+            }
+        }
+        if delivered {
+            if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
+                self.log.line(&format!("rooms held save failed: {e}"));
+            }
+        } else if h.fails + 1 >= 120 && !self.awaiting_return(&self.member_target("held", &h.member)) {
+            self.drop_held(h, "gave up after repeated failures");
+            if h.held_at > 0 {
+                expired.push(h.clone()); // 額度扣住的項目被放棄：改發群組摘要，不無聲丟掉
+            }
+        } else if let Err(e) = self.held.defer(&h.room_id, h.seq, &h.member, now + 30_000) {
+            self.log.line(&format!("rooms held save failed: {e}"));
+        }
+        if delivered { RelOutcome::Delivered } else { RelOutcome::Failed }
+    }
+
+    /// 實際轉交一則群組訊息給視窗。waited_ms＞0＝這是依順位延遲後的轉交，附上 extras（延遲期間新到的訊息）。true＝處理完
+    pub(super) async fn deliver_room_msg(&mut self, room: &Value, member: &str, msg: &Value, waited_ms: u64, extras: &[Value]) -> bool {
+        let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let room_name = room.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        let seq = json_u64(msg.get("seq"));
+        let late = self.late_from.take();
+        // 成員代號（slug）也認：換成名單上的名字（Aegis；其他引擎原樣）
+        let window = self.member_target(&format!("room:{seq}"), member);
+        let mut note = String::new();
+        let target;
+        let to;
+        if window.is_empty() {
+            // 節點本身的成員沒有對應的視窗：只交給使用者在設定指定的視窗；沒有就留著（游標不前進），不丟給隨便一個 session
+            let Some(w) = self.unaddressed_window() else {
+                let key = format!("room:{room_id}:{seq}:{member}");
+                if self.unrouted.insert(key) {
+                    self.log.line(&format!("room={room_id} #{seq} member has no window and no configured window online: kept (cursor not advanced)"));
+                }
+                return false;
+            };
+            note = unaddressed_window_note(&w);
+            to = self.partner_at(&w);
+            target = w;
+        } else {
+            to = self.partner_at(&window);
+            if to.is_none() {
+                // 重開後夥伴視窗還沒接回來：游標不前進，下一次拉信再來（等太久才略過）
+                if self.awaiting_return(&window) {
+                    if self.unrouted.insert(format!("room-wait:{room_id}:{seq}:{member}")) {
+                        self.log.line(&format!("room={room_id} #{seq} window {window} not back yet after restart: kept (cursor not advanced)"));
+                    }
+                    return false;
+                }
+                self.log.line(&format!("room={room_id} #{seq} window {window} not forwardable: skipped{}", self.unreachable_note(&window)));
+                return true;
+            }
+            target = window.clone();
+        }
+        let id = rooms::room_uuid(&room_id, seq, member);
+        if self.idx(&id).is_some() {
+            return true;
+        }
+        let mut p = Pending::new(&id, "", "", &target, self.now, false);
+        // RoomRef.window 之後拿去對後台讀群組（as_agent）：留後台成員字串裡的名字（和以前同一個值），不是名單上的名字
+        let backend_window = self.canonical_target(&format!("room:{seq}"), &rooms::member_window(member));
+        p.room = Some(RoomRef { id: room_id.clone(), seq, window: backend_window, member: member.to_string() });
+        p.target_id = to.clone();
+        self.room_trig.insert(id.clone().into(), RoomTrig { name: room_name.clone(), from: msg.get("from").and_then(Value::as_str).unwrap_or("").to_string() });
+        self.pending.push(p);
+        self.persist();
+        // 視窗是系統管理員身分開的、worker 轉不進去：群組貼一則說明（沿用群組失敗通知的冷卻），這則算處理完
+        if self.via_worker(to.as_ref()) && !self.is_respond(to.as_ref()) && self.is_elevated(to.as_ref()) {
+            self.log.line(&format!("room={room_id} #{seq} to={target}: window is elevated (higher integrity than ASN), not handed to the worker"));
+            self.note_if_notice(&id, msg.get("body").and_then(Value::as_str).unwrap_or(""), false);
+            self.on_fail(&id, ELEVATED_WHY).await;
+            return true;
+        }
+        let prev = self.room_context(&room_id, member, seq).await; // 前面最近 5 則當上下文（只讀；失敗就不附）
+        // 自動回信的 worker 由橋代寄回答：不附「保持能回應」的提醒（與個人信同一個判斷）
+        let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
+        let text = format!(
+            "{}{}\n{}",
+            rooms::room_text_waited(&room_name, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine),
+            if note.is_empty() { String::new() } else { format!("\n{note}") },
+            {
+                let late = rooms::late_text(extras, waited_ms);
+                let ctx = rooms::context_text(&room_id, &prev, self.cfg.room_cmd.as_deref());
+                if late.is_empty() { ctx } else { format!("{ctx}\n{late}") }
+            }
+        );
+        let text = match late {
+            Some(t) => Self::with_late_line(text, t, self.hold_auth),
+            None => text,
+        };
+        let text = self.with_path_line(text, to.as_ref());
+        match self.deliver(&id, &target, &text) {
+            Ok(_) => {
+                self.log.line(&format!("handed room={room_id} #{seq} member={member} to={target}"));
+                self.note_if_notice(&id, msg.get("body").and_then(Value::as_str).unwrap_or(""), false);
+                // 要在 note_if_notice 之後：收發室通知類的訊息（bounce_notices）不記、不排補送（#1670 一審）
+                self.up_remember(&id, &text, &room_name, msg.get("from").and_then(Value::as_str).unwrap_or(""));
+                if !self.is_respond(to.as_ref()) && self.via_worker(to.as_ref()) {
+                    self.fwd_rooms.insert(id.clone().into(), RoomFwd { room_id: room_id.clone(), room_name: room_name.clone(), member: member.to_string(), seq, received_at: late.unwrap_or(self.now) });
+                }
+                let names: Vec<String> = attach::normalize(msg.get("attachments")).iter().map(|a| a.name.clone()).collect();
+                let from = rooms::from_text(msg);
+                self.corr_note(to.as_ref(), Dir::Received, &format!("群組 {room_name} {from}"), &target, &id, msg.get("body").and_then(Value::as_str).unwrap_or(""), &names);
+                if self.is_respond(to.as_ref()) {
+                    self.on_sent(&id).await; // 交給自己的 worker＝已轉交，開始等回覆
+                }
+                true
+            }
+            Err(e) => {
+                self.remove(&id);
+                self.log.line(&format!("cannot hand room={room_id} #{seq}: {e} (cursor not advanced)"));
+                false
+            }
+        }
+    }
+
+    /// 某則訊息前面最近 n 則（只讀：一定帶 since，不動後端已讀）；失敗回空陣列，不擋轉交
+    pub(super) async fn room_context(&self, room_id: &str, member: &str, seq: u64) -> Vec<Value> {
+        let n = rooms::CONTEXT_COUNT as u64;
+        let window = rooms::member_window(member);
+        let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
+        let since = seq.saturating_sub(1 + n);
+        match self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={n}", crate::relay::encode_component(room_id)), None).await {
+            Ok(res) => {
+                let mut v: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().filter(|m| json_u64(m.get("seq")) > since && json_u64(m.get("seq")) < seq).collect();
+                v.sort_by_key(|m| json_u64(m.get("seq")));
+                let skip = v.len().saturating_sub(n as usize);
+                v.split_off(skip)
+            }
+            Err(e) => {
+                self.log.line(&format!("room context failed room={room_id} #{seq}: {e}"));
+                vec![]
+            }
+        }
+    }
+
+    /// 回覆貼回群組（429 只記 log，不重試）
+    pub(super) async fn post_room(&self, r: &RoomRef, body: &str) -> bool {
+        self.post_room_why(r, body).await.is_ok()
+    }
+
+    /// 同 post_room，失敗時回後台的錯誤字串（#1135：群組回信貼不進去要告訴人，需要原因）
+    pub(super) async fn post_room_why(&self, r: &RoomRef, body: &str) -> Result<(), String> {
+        let mut b = json!({ "room": r.id, "body": body });
+        if !r.window.is_empty() {
+            b["from_agent"] = json!(r.window);
+        }
+        match self.relay.api("room_post", Some(b)).await {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                if e.contains("HTTP 429") {
+                    self.log.line(&format!("room_post rate-limited room={} (dropped, no retry)", r.id));
+                } else {
+                    self.log.line(&format!("room_post failed room={}: {e}", r.id));
+                }
+                Err(e)
+            }
+        }
+    }
+}

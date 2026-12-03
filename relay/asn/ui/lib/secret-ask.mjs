@@ -15,11 +15,15 @@ const ERR = [
   ['已經結束', '這筆請求已經結束（過期或已處理）'],
   ['bad_cipher', '送出的內容格式不對，請再試一次'],
 ]
-export function errorText(e) {
-  const s = String(e?.message ?? e ?? '')
-  for (const [k, t] of ERR) if (s.includes(k)) return t
-  return '送出失敗，請稍後再試'
+// 錯誤字串 → 中文：照對照表找第一個出現在字串裡的代碼，都沒有就給預設句。term-ask.mjs 也用這個，各帶自己的對照表
+export function makeErrorText(table) {
+  return e => {
+    const s = String(e?.message ?? e ?? '')
+    for (const [k, t] of table) if (s.includes(k)) return t
+    return '送出失敗，請稍後再試'
+  }
 }
+export const errorText = makeErrorText(ERR)
 
 // 登入網址（#628）：請求可以附一個官方登入頁的網址，讓本人在手機上打開、授權、把授權碼貼回。
 // 不信 Rust 端或後台回來的內容，這裡再驗一次（與 Rust 的 secret_remote/link.rs、資料庫約束、Edge Function 同一條規則）：

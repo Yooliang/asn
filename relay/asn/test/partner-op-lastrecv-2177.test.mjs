@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import * as mobileOps from '../ui/lib/mobile-ops.mjs'
 import { OP_DONE_HIDE_MS, OP_POLL_MS, OP_UNCONFIRMED_HIDE_MS } from '../ui/lib/partner-ops.mjs'
 import { mountComponent } from './helpers/render.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 // chatpane.mjs、annotator.mjs 在載入當下就解構全域 Vue，要用 mountComponent 共用的那一份真的 Vue（不然 ref 之類是空殼）
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -134,7 +135,7 @@ test('#2177 opLineNote：沒有進度回 null、有進度帶夥伴名、失敗�
 })
 
 test('#2177 守門：手機與電腦只有一份畫面（chatpane 的 .typing）；獨立的進度列只剩終端分頁與名單頁在用', () => {
-  const chat = read('ui/lib/chatpane.mjs'), html = read('ui/m.html'), css = read('ui/style.css') + read('ui/mobile.css')
+  const chat = jsSource('ui/lib/chatpane.mjs'), html = read('ui/m.html'), css = styleCss() + read('ui/mobile.css')
   assert.match(chat, /<template v-else-if="opLine">\{\{ opLine\.text \}\}<\/template>\s*\n\s*<template v-else-if="remoteBar">/, '進度之後才是純資訊的遠端狀態')
   assert.ok(chat.indexOf('v-else-if="barFirst"') < chat.indexOf('v-else-if="opLine"') && chat.indexOf('v-else-if="voiceNote"') < chat.indexOf('v-else-if="opLine"'), '要動手的提示排在進度前面')
   assert.match(chat, /@pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease"/, '用 pointer 事件')

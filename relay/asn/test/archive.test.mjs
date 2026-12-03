@@ -6,6 +6,7 @@ import { ARCHIVE_GROUP_KEY, activeFriends, archiveHeading, archiveMenuItem, arch
 import { buildFriends } from '../ui/lib/roster.mjs'
 import { groupHeading } from '../ui/lib/tabs.mjs'
 import { rosterGroups } from '../ui/lib/mobile.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PID = 'p_0123456789abcdef0123'
@@ -89,7 +90,7 @@ test('送出：內容只含節點、名字、旗標與（有的話）夥伴 ID�
 })
 
 test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存另成群組；取消封存有入口；介面名單與 Rust 指令', () => {
-  const list = read('ui/list.js'), lhtml = read('ui/list.html'), m = read('ui/m.js'), mhtml = read('ui/m.html')
+  const list = jsSource('ui/list.js'), lhtml = read('ui/list.html'), m = jsSource('ui/m.js'), mhtml = read('ui/m.html')
   assert.match(list, /rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)/, '電腦版名單只放沒封存的')
   assert.match(list, /withArchivedGroup\(injectPendingGroups\(/)
   assert.match(list, /collapsed = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/, '已封存預設收合')
@@ -108,7 +109,7 @@ test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存�
 })
 
 test('守門：Rust 指令——電腦版只在電腦清單、手機只在手機清單；都走本人簽章，沒憑證在打後台之前就回錯；後台只對簽章動作讀簽章', () => {
-  const lib = read('src-tauri/src/lib.rs'), rs = read('src-tauri/src/android.rs'), relay = read('src-tauri/src/relay.rs')
+  const lib = srcModule('lib.rs'), rs = read('src-tauri/src/android.rs'), relay = srcModule('relay.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn relay_partner_archive\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    let res = r\.partner_archive_signed\(&body, token\.as_deref\(\)\)\.await;/, '先 relay_of、再 signing_token、再呼叫簽章封存')
   const archiveFn = /async fn relay_partner_archive\([^)]*\) -> Result<Value, String> \{[\s\S]*?\n\}\n/.exec(lib)[0]
   assert.match(archiveFn, /if res\.is_ok\(\) \{[\s\S]*?bridge::known::request_archive_refresh\(\);[\s\S]*?\}\n    res\n\}/, '封存成功才請收發室立刻重查封存名單，回傳值照原樣給畫面')
@@ -122,7 +123,7 @@ test('守門：Rust 指令——電腦版只在電腦清單、手機只在手機
 })
 
 test('守門：m.js 裡 watch 的來源只能取用「已經定義」的變數（來源函式會立刻執行；放在 const 之前會踩到初始化前取用，整個監看失效）', () => {
-  const lines = read('ui/m.js').split('\n')
+  const lines = jsSource('ui/m.js').split('\n')
   const declAt = name => lines.findIndex(l => new RegExp(`^\\s*const ${name}\\b`).test(l))
   let checked = 0
   lines.forEach((l, i) => {

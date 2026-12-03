@@ -1,12 +1,11 @@
 //! 往來記錄（issue #107）：橋每轉交一封信、每收到視窗的一則回覆，就追加到
 //! `%USERPROFILE%\.asn\handoff\<檔名>.md`，同名的新 session 接手時可以先讀。檔案只在本機。
-//! - 檔名（#153）：後台認得這個視窗是哪位夥伴（有夥伴 ID）就用 `<夥伴ID>.md`，視窗改名、換 session 都續寫同一份；
-//!   後台沒有夥伴 ID（舊後台、尚未回報）就維持 `<視窗名>.md`。舊檔以檔頭的夥伴 ID 對回、併進去，不丟資料（見 `reconcile`）。
+//! - 檔名（#153、#2479）：一律 `<夥伴代號>.md`，視窗改名、換 session 都續寫同一份。以前用視窗名當檔名的舊檔留在原地，不併、不刪。
 //! - 每筆記錄以「▌」開頭的標頭行起頭；內文裡以「▌」開頭的行會被縮排一格，所以數筆數不會被內文騙。
 //! - 單筆內文超過 4 KB 截斷並加「（以下省略）」。
 //! - 檔案超過 1 MB 或 200 筆：舊的搬到 `archive/<視窗名>-<yyyymmdd-HHMMSS>.md`，活檔只留最近的（最多 200 筆、不超過 1 MB）。
 //! - 寫檔用 write_atomic；行程內用一把互斥鎖串起來（一台電腦只有一個橋）。
-use std::collections::{BTreeMap, HashSet};
+use crate::partner::id::PartnerId;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -15,29 +14,18 @@ pub const MAX_ENTRIES: usize = 200;
 pub const MAX_FILE_BYTES: usize = 1024 * 1024;
 pub const TRUNC_MARK: &str = "（以下省略）";
 const MARK: char = '▌';
-/// 檔頭行（#109）：記這個視窗名目前對應的夥伴 ID，之後記錄改以夥伴 ID 為鍵時（#108）可以接上；檔名仍用視窗名
+/// 檔頭行（#109）：記這份記錄是哪位夥伴、目前叫什麼
 pub const HEADER_PREFIX: &str = "# 夥伴 ID：";
+
+/// 寫進標頭的名字、代號整理成單行：換行與其他控制字元（含 U+2028／U+2029）換成空白，頭尾空白去掉。
+/// 內文的行首記號靠縮排處理（見 `clip_body`），標頭沒有內文那一套，所以名字一律先走這裡
+pub fn one_line(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).collect::<String>().trim().to_string()
+}
 
 /// 檔頭行內容：`# 夥伴 ID：p_xxx｜目前名字：甲`
 pub fn header_line(partner_id: &str, name: &str) -> String {
-    format!("{HEADER_PREFIX}{partner_id}｜目前名字：{name}")
-}
-
-/// 檔頭行裡的夥伴 ID（格式不對回 None）
-fn header_pid(line: &str) -> Option<&str> {
-    let rest = line.strip_prefix(HEADER_PREFIX)?;
-    let id = rest.split('｜').next()?.trim();
-    (id.len() == 22 && id.starts_with("p_") && id[2..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).then_some(id)
-}
-
-/// 讀檔案最前面一行的夥伴 ID（只讀前 256 位元組，掃資料夾時不必整檔讀進來）
-fn file_header_pid(path: &Path) -> Option<String> {
-    use std::io::Read;
-    let mut buf = [0u8; 256];
-    let n = std::fs::File::open(path).ok()?.read(&mut buf).ok()?;
-    let head = String::from_utf8_lossy(&buf[..n]);
-    let line = head.lines().next()?;
-    header_pid(line).map(String::from)
+    format!("{HEADER_PREFIX}{}｜目前名字：{}", one_line(partner_id), one_line(name))
 }
 
 /// 切出檔頭行（有的話）與其餘內容
@@ -78,7 +66,7 @@ pub fn history_tail(dir: &Path, name: &str, max_chars: usize, skip_id: Option<&s
     let file = if direct.is_file() {
         Some(direct)
     } else {
-        let want = format!("目前名字：{name}");
+        let want = format!("目前名字：{}", one_line(name)); // 檔頭寫入時名字已整理成單行，比對也要走同一個整理
         std::fs::read_dir(dir)
             .into_iter()
             .flatten()
@@ -124,11 +112,6 @@ pub fn path_line_of(file: &Path) -> String {
     format!("你與收發室的往來記錄在：{}（接手前請先讀）", file.display())
 }
 
-/// 沒有夥伴 ID 時（舊後台）的路徑行：檔名是視窗名
-pub fn path_line(dir: &Path, name: &str) -> String {
-    path_line_of(&file_of(dir, name))
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Dir {
     /// 收發室轉交給這個視窗
@@ -154,10 +137,6 @@ pub struct Entry<'a> {
 pub struct CorrLog {
     dir: PathBuf,
     lock: Mutex<()>,
-    /// 視窗名 → 夥伴 ID（橋回報名單時由後端回傳；沒有就不寫檔頭，已有的檔頭保持原樣）
-    partners: Mutex<BTreeMap<String, String>>,
-    /// 這次執行已經把舊檔對回過的夥伴 ID（每位夥伴每次執行只掃一次資料夾）
-    reconciled: Mutex<HashSet<String>>,
 }
 
 /// 本地時間 (年,月,日,時,分,秒)。Windows 用系統時區；其他平台退回 UTC
@@ -254,7 +233,7 @@ fn render(e: &Entry) -> String {
         Dir::Direct => "自行回信",
         Dir::Op => "視窗管理",
     };
-    let mut s = format!("{MARK} {} {label}｜{} → {}｜id={}\n", stamp(e.ts_ms), e.from, e.to, e.id);
+    let mut s = format!("{MARK} {} {label}｜{} → {}｜id={}\n", stamp(e.ts_ms), one_line(e.from), one_line(e.to), one_line(e.id));
     if !e.attachments.is_empty() {
         s.push_str(&format!("附件：{}\n", e.attachments.join("、")));
     }
@@ -287,118 +266,33 @@ fn split_entries(text: &str) -> Vec<&str> {
 
 impl CorrLog {
     pub fn new(dir: PathBuf) -> CorrLog {
-        CorrLog { dir, lock: Mutex::new(()), partners: Mutex::new(BTreeMap::new()), reconciled: Mutex::new(HashSet::new()) }
-    }
-    /// 更新視窗名對夥伴 ID 的對照（整份換掉）；下一次追加時寫進檔頭
-    pub fn set_partners(&self, m: BTreeMap<String, String>) {
-        *self.partners.lock().unwrap_or_else(|p| p.into_inner()) = m;
+        CorrLog { dir, lock: Mutex::new(()) }
     }
     #[cfg(test)]
     pub fn dir(&self) -> &Path {
         &self.dir
     }
-    /// 附在轉交信最後的路徑行：指向這個視窗現在實際寫的那個檔（有夥伴 ID 就是 `<夥伴ID>.md`，並先把舊檔對回來）
-    pub fn path_line(&self, name: &str) -> String {
+    /// 附在轉交信最後的路徑行：指向這位夥伴的記錄檔
+    pub fn path_line(&self, partner: &PartnerId) -> String {
+        path_line_of(&pid_file_of(&self.dir, &partner.to_string()))
+    }
+
+    /// 追加一筆到這位夥伴的記錄；`shown` 是寫進檔頭的目前名字。失敗回錯誤字串（呼叫端只記 log，不擋轉交）
+    pub fn append(&self, partner: &PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
         let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        path_line_of(&self.file_for(name))
-    }
-
-    /// 這個視窗名現在對應的夥伴 ID：後台回報的優先；後台暫時沒回，就看視窗名舊檔的檔頭
-    pub(crate) fn pid_of(&self, name: &str) -> Option<String> {
-        if let Some(id) = self.partners.lock().unwrap_or_else(|p| p.into_inner()).get(name) {
-            return Some(id.clone());
-        }
-        file_header_pid(&file_of(&self.dir, name))
-    }
-
-    /// 這個視窗的往來記錄檔（呼叫端要持有 `self.lock`）。有夥伴 ID → `<夥伴ID>.md`（第一次先 `reconcile`）；沒有 → `<視窗名>.md`
-    fn file_for(&self, name: &str) -> PathBuf {
-        match self.pid_of(name) {
-            Some(pid) => {
-                self.reconcile(&pid, name);
-                pid_file_of(&self.dir, &pid)
-            }
-            None => file_of(&self.dir, name),
-        }
-    }
-
-    /// 舊檔對回夥伴 ID（#153）：資料夾裡檔頭夥伴 ID 等於 `pid` 的舊檔（改名前的視窗名檔）、以及這個視窗名底下沒有檔頭的舊檔
-    /// （第一期以前寫的），依修改時間由舊到新併到 `<pid>.md` 前面（記錄原樣、不重排、不去重），併完才刪舊檔；
-    /// 寫不進去就留著舊檔，下次再試。每位夥伴每次執行只掃一次（寫了沒有夥伴 ID 的檔會重新開放）。
-    fn reconcile(&self, pid: &str, name: &str) {
-        if self.reconciled.lock().unwrap_or_else(|p| p.into_inner()).contains(pid) {
-            return;
-        }
-        let target = pid_file_of(&self.dir, pid);
-        let own = file_of(&self.dir, name);
-        let mut srcs: Vec<(std::time::SystemTime, PathBuf)> = vec![];
-        if let Ok(rd) = std::fs::read_dir(&self.dir) {
-            for f in rd.flatten() {
-                let p = f.path();
-                if p == target || !p.is_file() || p.extension().map_or(true, |x| x != "md") {
-                    continue;
-                }
-                let hp = file_header_pid(&p);
-                if hp.as_deref() == Some(pid) || (p == own && hp.is_none()) {
-                    let t = f.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
-                    srcs.push((t, p));
-                }
-            }
-        }
-        if !srcs.is_empty() {
-            srcs.sort();
-            // 舊檔（依修改時間由舊到新）加上現有的 <pid>.md，記錄原樣，再依標頭行的時間穩定排序（同一秒維持原順序）
-            // 任何一份讀不到就這次先不合，之後再試：不能合完把讀不到的來源刪掉（#994）
-            let Ok(mut texts) = srcs.iter().map(|(_, p)| read_existing(p)).collect::<Result<Vec<String>, String>>() else { return };
-            let Ok(own_text) = read_existing(&target) else { return };
-            texts.push(own_text);
-            let bodies: Vec<String> = texts.iter().map(|t| {
-                let b = split_header(t).1.trim_start_matches(['\r', '\n']).to_string();
-                if !b.is_empty() && !b.ends_with('\n') { format!("{b}\n") } else { b }
-            }).collect();
-            let mut chunks: Vec<&str> = bodies.iter().flat_map(|b| split_entries(b)).collect();
-            chunks.sort_by_key(|c| c.chars().skip(2).take(19).collect::<String>());
-            let text: String = chunks.concat();
-            let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-            let Ok(merged) = self.rotate(pid, text, ms) else { return };
-            let out = format!("{}\n\n{}", header_line(pid, name), merged);
-            if crate::settings::atomic::write(&target, out.as_bytes(), crate::settings::atomic::STATE).is_err() {
-                return;
-            }
-            for (_, p) in &srcs {
-                let _ = std::fs::remove_file(p);
-            }
-        }
-        self.reconciled.lock().unwrap_or_else(|p| p.into_inner()).insert(pid.to_string());
-    }
-
-    /// 追加一筆。失敗回錯誤字串（呼叫端只記 log，不擋轉交）
-    pub fn append(&self, name: &str, e: &Entry) -> Result<(), String> {
-        if name.trim().is_empty() {
-            return Ok(());
-        }
-        let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        let file = self.file_for(name);
+        let id = partner.to_string();
+        let file = pid_file_of(&self.dir, &id);
         let existing = read_existing(&file)?;
-        // 檔頭行先拆開：輪替只認記錄，不能把檔頭當雜訊丟掉；寫回時用最新的夥伴 ID，沒有就保留原本的
-        let (old_head, rest) = split_header(&existing);
+        // 檔頭行先拆開：輪替只認記錄，不能把檔頭當雜訊丟掉
+        let (_, rest) = split_header(&existing);
         let mut text = rest.trim_start_matches(['\r', '\n']).to_string();
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
         text.push_str(&render(e));
-        let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| safe_name(name));
-        let text = self.rotate(&stem, text, e.ts_ms)?;
-        // 檔頭：用最新的夥伴 ID 與目前名字（視窗改名後續寫同一份，檔頭名字跟著更新）；沒有夥伴 ID 就保留原本的
-        let head = self.partners.lock().unwrap_or_else(|p| p.into_inner()).get(name).map(|id| header_line(id, name)).or_else(|| old_head.map(String::from));
-        if head.is_none() {
-            // 寫了一份沒有夥伴 ID 的檔：之後拿到夥伴 ID 時要能重新對回來
-            self.reconciled.lock().unwrap_or_else(|p| p.into_inner()).clear();
-        }
-        let text = match head {
-            Some(h) => format!("{h}\n\n{text}"),
-            None => text,
-        };
+        let text = self.rotate(&id, text, e.ts_ms)?;
+        // 檔頭每次照目前名字重寫（視窗改名後續寫同一份，檔頭名字跟著更新）
+        let text = format!("{}\n\n{text}", header_line(&id, shown));
         crate::settings::atomic::write(&file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄 {}：{e}", file.display()))
     }
 
@@ -435,6 +329,14 @@ mod tests {
         Entry { ts_ms: ts, dir, from: "H/甲", to: "乙", id, body, attachments: &[] }
     }
 
+    fn pid(n: u8) -> String {
+        format!("p_{}", format!("{n:02x}").repeat(10))
+    }
+
+    fn who(n: u8) -> PartnerId {
+        pid(n).parse().unwrap()
+    }
+
     #[test]
     fn 前情_取往來記錄最後面一段_從完整一筆開始_沒記錄是空_找得到改名後的檔() {
         let t = tempfile::tempdir().unwrap();
@@ -443,7 +345,7 @@ mod tests {
         assert_eq!(history_tail(&dir, "甲", 1000, None), "", "沒有檔");
         let c = CorrLog::new(dir.clone());
         for i in 0..30 {
-            c.append("甲", &Entry { ts_ms: 1_000 * (i + 1), dir: Dir::Received, from: "乙", to: "甲", id: &format!("m{i}"), body: &format!("第{i}封的內容"), attachments: &[] }).unwrap();
+            c.append(&who(2), "甲", &Entry { ts_ms: 1_000 * (i + 1), dir: Dir::Received, from: "乙", to: "甲", id: &format!("m{i}"), body: &format!("第{i}封的內容"), attachments: &[] }).unwrap();
         }
         let all = history_tail(&dir, "甲", 1_000_000, None);
         assert!(all.contains("第0封的內容") && all.contains("第29封的內容") && !all.contains("夥伴 ID"), "全部都在、檔頭不帶：{all}");
@@ -470,7 +372,7 @@ mod tests {
 
     #[test]
     fn 路徑行格式固定() {
-        let l = path_line(Path::new("/h"), "乙");
+        let l = path_line_of(&file_of(Path::new("/h"), "乙"));
         assert!(l.starts_with("你與收發室的往來記錄在："));
         assert!(l.ends_with("乙.md（接手前請先讀）"));
     }
@@ -480,9 +382,9 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().join("handoff"));
         let att = vec!["a.png".to_string(), "b.pdf".to_string()];
-        c.append("乙", &Entry { ts_ms: 1_700_000_000_000, dir: Dir::Received, from: "H/甲", to: "乙", id: "id-1", body: "你好\n第二行", attachments: &att }).unwrap();
-        c.append("乙", &e(1_700_000_060_000, Dir::Replied, "id-1", "好的")).unwrap();
-        let s = std::fs::read_to_string(file_of(c.dir(), "乙")).unwrap();
+        c.append(&who(1), "乙", &Entry { ts_ms: 1_700_000_000_000, dir: Dir::Received, from: "H/甲", to: "乙", id: "id-1", body: "你好\n第二行", attachments: &att }).unwrap();
+        c.append(&who(1), "乙", &e(1_700_000_060_000, Dir::Replied, "id-1", "好的")).unwrap();
+        let s = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         assert!(s.contains("收到｜H/甲 → 乙｜id=id-1"));
         assert!(s.contains("附件：a.png、b.pdf"));
         assert!(s.contains("你好\n第二行"));
@@ -495,21 +397,21 @@ mod tests {
     fn 內文過長截斷並標示_不切斷中文() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().to_path_buf());
-        c.append("乙", &e(1, Dir::Received, "i", &"字".repeat(5000))).unwrap();
-        let s = std::fs::read_to_string(file_of(c.dir(), "乙")).unwrap();
+        c.append(&who(1), "乙", &e(1, Dir::Received, "i", &"字".repeat(5000))).unwrap();
+        let s = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         assert!(s.contains(TRUNC_MARK));
         assert!(s.len() < MAX_BODY_BYTES + 400);
         let c2 = CorrLog::new(t.path().join("b"));
-        c2.append("乙", &e(1, Dir::Received, "i", "短")).unwrap();
-        assert!(!std::fs::read_to_string(file_of(c2.dir(), "乙")).unwrap().contains(TRUNC_MARK));
+        c2.append(&who(1), "乙", &e(1, Dir::Received, "i", "短")).unwrap();
+        assert!(!std::fs::read_to_string(pid_file_of(c2.dir(), &pid(1))).unwrap().contains(TRUNC_MARK));
     }
 
     #[test]
     fn 內文裡的標頭符號不會被當成新的一筆() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().to_path_buf());
-        c.append("乙", &e(1, Dir::Received, "i", "▌ 假的標頭\n正文")).unwrap();
-        let s = std::fs::read_to_string(file_of(c.dir(), "乙")).unwrap();
+        c.append(&who(1), "乙", &e(1, Dir::Received, "i", "▌ 假的標頭\n正文")).unwrap();
+        let s = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         assert_eq!(split_entries(&s).len(), 1);
     }
 
@@ -535,9 +437,9 @@ mod tests {
         assert!(direct[0].contains("let text = std::fs::read_to_string(&file).unwrap_or_default();"), "{direct:?}");
         let tail = prod.split("pub fn history_tail(").nth(1).unwrap();
         assert!(tail.find("std::fs::read_to_string(&file)") < tail.find("\npub fn "), "唯一那處要在 history_tail 裡");
-        // 活檔、封存檔、合併時的舊檔與目標檔：四處都經過 read_existing（不算定義那一行）
+        // 活檔與封存檔：兩處都經過 read_existing（不算定義那一行）
         let calls = prod.matches("read_existing(").count() - prod.matches("fn read_existing(").count();
-        assert!(calls >= 4, "read_existing 只被呼叫 {calls} 次");
+        assert!(calls >= 2, "read_existing 只被呼叫 {calls} 次");
     }
 
     #[test]
@@ -545,16 +447,16 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().join("handoff"));
         for i in 0..205u32 {
-            c.append("乙", &e(1_700_000_000_000, Dir::Received, &format!("id-{i:03}"), "x")).unwrap();
+            c.append(&who(1), "乙", &e(1_700_000_000_000, Dir::Received, &format!("id-{i:03}"), "x")).unwrap();
         }
-        let live = std::fs::read_to_string(file_of(c.dir(), "乙")).unwrap();
+        let live = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         let n = split_entries(&live).len();
         assert!(n <= MAX_ENTRIES && n >= MAX_ENTRIES - 5, "n={n}");
         assert!(live.contains("id=id-204") && !live.contains("id=id-000"));
         let arch: Vec<_> = std::fs::read_dir(c.dir().join("archive")).unwrap().flatten().collect();
         assert_eq!(arch.len(), 1);
         let name = arch[0].file_name().to_string_lossy().to_string();
-        assert!(name.starts_with("乙-") && name.ends_with(".md"), "{name}");
+        assert!(name.starts_with(&format!("{}-", pid(1))) && name.ends_with(".md"), "{name}");
         let a = std::fs::read_to_string(arch[0].path()).unwrap();
         assert!(a.contains("id=id-000"));
         // 封存＋活檔＝全部，沒有掉也沒有重複
@@ -567,32 +469,25 @@ mod tests {
         let c = CorrLog::new(t.path().to_path_buf());
         let body = "字".repeat(1300); // 約 3.9 KB／筆
         for i in 0..300u32 {
-            c.append("乙", &e(1_700_000_000_000 + i as u64, Dir::Received, &format!("id-{i:03}"), &body)).unwrap();
+            c.append(&who(1), "乙", &e(1_700_000_000_000 + i as u64, Dir::Received, &format!("id-{i:03}"), &body)).unwrap();
         }
-        let live = std::fs::read_to_string(file_of(c.dir(), "乙")).unwrap();
+        let live = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         assert!(live.len() <= MAX_FILE_BYTES + 5000);
         assert!(live.contains("id=id-299"));
         assert!(c.dir().join("archive").exists());
-    }
-
-    fn pid(n: u8) -> String {
-        format!("p_{}", format!("{n:02x}").repeat(10))
     }
 
     #[test]
     fn 夥伴_id_寫在檔頭行_檔名是夥伴_id_每次追加只留一行檔頭() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().join("handoff"));
-        c.set_partners(BTreeMap::from([("乙".to_string(), pid(1))]));
-        c.append("乙", &e(1_700_000_000_000, Dir::Received, "id-1", "你好")).unwrap();
-        c.append("乙", &e(1_700_000_001_000, Dir::Replied, "id-1", "好")).unwrap();
+        c.append(&who(1), "乙", &e(1_700_000_000_000, Dir::Received, "id-1", "你好")).unwrap();
+        c.append(&who(1), "乙", &e(1_700_000_001_000, Dir::Replied, "id-1", "好")).unwrap();
         let f = pid_file_of(c.dir(), &pid(1));
         assert_eq!(f.file_name().unwrap().to_string_lossy(), format!("{}.md", pid(1)));
-        assert!(!file_of(c.dir(), "乙").exists(), "有夥伴 ID 就不再寫視窗名檔");
+        assert!(!file_of(c.dir(), "乙").exists(), "不寫視窗名檔");
         let s = std::fs::read_to_string(f).unwrap();
-        assert!(s.starts_with(&format!("{HEADER_PREFIX}{}｜目前名字：乙
-
-{MARK} ", pid(1))), "{s}");
+        assert!(s.starts_with(&format!("{HEADER_PREFIX}{}｜目前名字：乙\n\n{MARK} ", pid(1))), "{s}");
         assert_eq!(s.matches(HEADER_PREFIX).count(), 1);
         assert_eq!(split_entries(&s).len(), 2);
     }
@@ -601,12 +496,10 @@ mod tests {
     fn 視窗改名後續寫同一份_檔頭名字跟著更新_舊名檔不會冒出來() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().join("handoff"));
-        c.set_partners(BTreeMap::from([("甲".to_string(), pid(1))]));
-        c.append("甲", &e(1, Dir::Received, "i1", "x")).unwrap();
-        c.append("甲", &e(2, Dir::Replied, "i1", "y")).unwrap();
-        c.set_partners(BTreeMap::from([("乙".to_string(), pid(1))]));
-        assert_eq!(c.path_line("乙"), path_line_of(&pid_file_of(c.dir(), &pid(1))), "路徑行指向夥伴 ID 檔");
-        c.append("乙", &e(3, Dir::Received, "i2", "z")).unwrap();
+        c.append(&who(1), "甲", &e(1, Dir::Received, "i1", "x")).unwrap();
+        c.append(&who(1), "甲", &e(2, Dir::Replied, "i1", "y")).unwrap();
+        assert_eq!(c.path_line(&who(1)), path_line_of(&pid_file_of(c.dir(), &pid(1))), "路徑行指向夥伴 ID 檔");
+        c.append(&who(1), "乙", &e(3, Dir::Received, "i2", "z")).unwrap();
         let s = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         assert!(s.starts_with(&header_line(&pid(1), "乙")));
         assert_eq!(split_entries(&s).len(), 3);
@@ -615,101 +508,25 @@ mod tests {
     }
 
     #[test]
-    fn 舊的視窗名檔以檔頭夥伴_id_對回_併進夥伴_id_檔_不丟資料_順序依時間() {
-        let t = tempfile::tempdir().unwrap();
-        let dir = t.path().join("handoff");
-        // 第一期寫的舊檔：檔名是舊的視窗名，檔頭記夥伴 ID
-        let old = CorrLog::new(dir.clone());
-        std::fs::create_dir_all(&dir).unwrap();
-        let mk = |name: &str, ids: &[(u64, &str)], head: Option<String>| {
-            let mut body = String::new();
-            for (ts, id) in ids {
-                body.push_str(&render(&e(*ts, Dir::Received, id, "舊")));
-            }
-            let text = match head {
-                Some(h) => format!("{h}
-
-{body}"),
-                None => body,
-            };
-            std::fs::write(file_of(&dir, name), text).unwrap();
-        };
-        mk("甲", &[(1_700_000_000_000, "a1"), (1_700_000_100_000, "a2")], Some(header_line(&pid(1), "甲")));
-        // 別位夥伴的檔不能被動到
-        mk("丙", &[(1_700_000_050_000, "c1")], Some(header_line(&pid(7), "丙")));
-        // 已經有夥伴 ID 檔（改名後新寫的）
-        let tgt = pid_file_of(&dir, &pid(1));
-        std::fs::write(&tgt, format!("{}\n\n{}", header_line(&pid(1), "乙"), render(&e(1_700_000_200_000, Dir::Received, "a3", "新")))).unwrap();
-        old.set_partners(BTreeMap::from([("乙".to_string(), pid(1))]));
-        old.append("乙", &e(1_700_000_300_000, Dir::Replied, "a4", "更新")).unwrap();
-        let s = std::fs::read_to_string(&tgt).unwrap();
-        let ids: Vec<&str> = split_entries(&s).iter().map(|c| c.split("id=").nth(1).unwrap().lines().next().unwrap()).collect();
-        assert_eq!(ids, vec!["a1", "a2", "a3", "a4"], "{s}");
-        assert!(s.starts_with(&header_line(&pid(1), "乙")) && s.matches(HEADER_PREFIX).count() == 1);
-        assert!(!file_of(&dir, "甲").exists(), "舊檔併完就刪");
-        assert!(file_of(&dir, "丙").exists(), "別位夥伴的檔不動");
-        assert!(std::fs::read_to_string(file_of(&dir, "丙")).unwrap().contains("id=c1"));
-    }
-
-    #[test]
-    fn 第一期以前沒有檔頭的舊檔_視窗名對上夥伴_id_就併過去() {
+    fn 同名的兩位各有各的檔_以前的視窗名檔原封不動() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().to_path_buf());
-        c.append("乙", &e(1_700_000_000_000, Dir::Received, "i1", "舊")).unwrap();
-        assert!(file_of(c.dir(), "乙").exists());
-        c.set_partners(BTreeMap::from([("乙".to_string(), pid(3))]));
-        c.append("乙", &e(1_700_000_100_000, Dir::Received, "i2", "新")).unwrap();
-        let s = std::fs::read_to_string(pid_file_of(c.dir(), &pid(3))).unwrap();
-        assert!(s.starts_with(&header_line(&pid(3), "乙")));
-        assert_eq!(split_entries(&s).len(), 2);
-        assert!(!file_of(c.dir(), "乙").exists());
-    }
-
-    #[test]
-    fn 同一個視窗名換了夥伴_各有各的檔_舊夥伴的記錄原封不動() {
-        let t = tempfile::tempdir().unwrap();
-        let c = CorrLog::new(t.path().to_path_buf());
-        c.set_partners(BTreeMap::from([("乙".to_string(), pid(1))]));
-        c.append("乙", &e(1, Dir::Received, "i1", "x")).unwrap();
-        c.set_partners(BTreeMap::from([("乙".to_string(), pid(9))]));
-        c.append("乙", &e(2, Dir::Received, "i2", "y")).unwrap();
+        std::fs::write(file_of(c.dir(), "乙"), "舊內容").unwrap();
+        c.append(&who(1), "乙", &e(1, Dir::Received, "i1", "x")).unwrap();
+        c.append(&who(9), "乙", &e(2, Dir::Received, "i2", "y")).unwrap();
         let s1 = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         let s9 = std::fs::read_to_string(pid_file_of(c.dir(), &pid(9))).unwrap();
-        assert!(s1.contains("id=i1") && !s1.contains("id=i2"));
+        assert!(s1.contains("id=i1") && !s1.contains("id=i2") && !s1.contains("舊內容"));
         assert!(s9.contains("id=i2") && !s9.contains("id=i1"));
-        assert!(s9.starts_with(&header_line(&pid(9), "乙")));
-    }
-
-    #[test]
-    fn 沒有夥伴_id_不寫檔頭_後台暫時沒回照寫視窗名檔_回來後併回夥伴檔() {
-        let t = tempfile::tempdir().unwrap();
-        let c = CorrLog::new(t.path().to_path_buf());
-        c.append("乙", &e(1_700_000_000_000, Dir::Received, "i1", "x")).unwrap();
-        assert!(!std::fs::read_to_string(file_of(c.dir(), "乙")).unwrap().contains(HEADER_PREFIX));
-        // 先有 ID：寫夥伴檔
-        c.set_partners(BTreeMap::from([("丙".to_string(), pid(2))]));
-        c.append("丙", &e(1_700_000_100_000, Dir::Received, "i2", "y")).unwrap();
-        // 暫時沒對照（例如重啟後第一輪名單還沒回）：記錄照寫，不擋、不掉
-        c.set_partners(BTreeMap::new());
-        c.append("丙", &e(1_700_000_200_000, Dir::Received, "i3", "z")).unwrap();
-        assert!(file_of(c.dir(), "丙").exists());
-        // 對照回來：視窗名檔併回夥伴檔，依時間排好
-        c.set_partners(BTreeMap::from([("丙".to_string(), pid(2))]));
-        c.append("丙", &e(1_700_000_300_000, Dir::Received, "i4", "w")).unwrap();
-        let s = std::fs::read_to_string(pid_file_of(c.dir(), &pid(2))).unwrap();
-        let ids: Vec<&str> = split_entries(&s).iter().map(|c| c.split("id=").nth(1).unwrap().lines().next().unwrap()).collect();
-        assert_eq!(ids, vec!["i2", "i3", "i4"], "{s}");
-        assert!(!file_of(c.dir(), "丙").exists());
-        assert!(s.starts_with(&header_line(&pid(2), "丙")));
+        assert_eq!(std::fs::read_to_string(file_of(c.dir(), "乙")).unwrap(), "舊內容", "不併、不刪");
     }
 
     #[test]
     fn 輪替時檔頭不會被當雜訊丟掉_封存檔不帶檔頭() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().join("handoff"));
-        c.set_partners(BTreeMap::from([("乙".to_string(), pid(1))]));
         for i in 0..205u32 {
-            c.append("乙", &e(1_700_000_000_000, Dir::Received, &format!("id-{i:03}"), "x")).unwrap();
+            c.append(&who(1), "乙", &e(1_700_000_000_000, Dir::Received, &format!("id-{i:03}"), "x")).unwrap();
         }
         let live = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         assert!(live.starts_with(&header_line(&pid(1), "乙")));

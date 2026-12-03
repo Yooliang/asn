@@ -16,8 +16,9 @@
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
+use crate::hex_lower::hex_of;
 use crate::view_handshake::Scope;
 
 /// 憑證的有效時間
@@ -60,12 +61,6 @@ impl Action {
 /// 只接受主畫面（手機只有一個畫面，這條主要是防將來多視窗時誤用）
 pub fn label_ok(label: &str) -> bool {
     label == MAIN_LABEL
-}
-
-const HEX: &[u8; 16] = b"0123456789abcdef";
-
-fn hex_of(bytes: &[u8]) -> String {
-    bytes.iter().flat_map(|b| [HEX[(b >> 4) as usize] as char, HEX[(b & 15) as usize] as char]).collect()
 }
 
 /// 憑證字串的 SHA-256，小寫十六進位（64 字元）。外殼用同樣的算法（字串的 UTF-8 位元組）命名憑證檔
@@ -147,10 +142,7 @@ impl Store {
     }
 }
 
-fn store() -> &'static Mutex<Store> {
-    static S: OnceLock<Mutex<Store>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(Store::default()))
-}
+static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| Mutex::new(Store::default()));
 
 fn is_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -171,7 +163,7 @@ pub fn take_marker(data_dir: &Path, hash: &str) -> bool {
 /// 發憑證（亂數取不到回錯誤）
 pub fn issue(action: Action, node: &str) -> Result<String, String> {
     let mut failed = false;
-    let mut g = store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut g = STORE.lock().unwrap_or_else(|e| e.into_inner());
     let c = g.issue(action, node, crate::boottime::now_boot(), |b: &mut [u8]| {
         if getrandom::fill(b).is_err() {
             failed = true;
@@ -188,7 +180,7 @@ pub fn issue(action: Action, node: &str) -> Result<String, String> {
 
 /// 用憑證：成功回 true（憑證檔已刪、紀錄已用掉）
 pub fn redeem(data_dir: &Path, action: Action, node: &str, challenge: &str) -> bool {
-    let ok = store().lock().unwrap_or_else(|e| e.into_inner()).redeem(action, node, challenge, crate::boottime::now_boot(), |h| take_marker(data_dir, h));
+    let ok = STORE.lock().unwrap_or_else(|e| e.into_inner()).redeem(action, node, challenge, crate::boottime::now_boot(), |h| take_marker(data_dir, h));
     // 說明檔用不到了：不管成不成功都收掉
     if is_hash(&hash_hex(challenge)) {
         let _ = std::fs::remove_file(desc_path(data_dir, &hash_hex(challenge)));
@@ -201,7 +193,7 @@ pub fn gate_start(data_dir: &Path, scope: Scope, node: &str, challenge: Option<&
     if scope != Scope::Input {
         return Ok(());
     }
-    let r = store().lock().unwrap_or_else(|e| e.into_inner()).gate_start(scope, node, challenge, crate::boottime::now_boot(), |h| take_marker(data_dir, h));
+    let r = STORE.lock().unwrap_or_else(|e| e.into_inner()).gate_start(scope, node, challenge, crate::boottime::now_boot(), |h| take_marker(data_dir, h));
     if let Some(c) = challenge {
         let _ = std::fs::remove_file(desc_path(data_dir, &hash_hex(c)));
     }
@@ -300,7 +292,7 @@ pub fn take_scan(data_dir: &Path, challenge: &str) -> Option<String> {
 }
 
 pub fn drop_node(node: &str) {
-    store().lock().unwrap_or_else(|e| e.into_inner()).drop_node(node)
+    STORE.lock().unwrap_or_else(|e| e.into_inner()).drop_node(node)
 }
 
 #[cfg(test)]

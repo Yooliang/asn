@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { AsnCore } from '../ui/lib/core.mjs'
 import { cleanRow, entriesOf, historyUnsupported, mergeHistory } from '../ui/lib/history.mjs'
 import { startFakeRelay, U } from './fake-relay.mjs'
-import { httpTransport, memStore, relayApi } from './helpers.mjs'
+import { httpTransport, memStore, relayApi } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const NAME = 'T-ASN'
 const row = (n, dir, body, at, extra = {}) => ({ id: U(n), ids: [U(n)], dir, body, created_at: at, reply_to: null, delivered_at: null, acked_at: null, ...extra })
@@ -213,7 +213,7 @@ test('自己寄的信：寄出設備不是這台就標設備名；這台寄的�
 })
 
 test('守門：對話版面有「從 …」標記、只標自己寄的；core 把本機節點與名單傳給合併', () => {
-  const pane = fs.readFileSync(new URL('../ui/lib/chatpane.mjs', import.meta.url), 'utf8')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /v-if="m\.k === 'me' && m\.from">從 \{\{ plain\(m\.from\) \}\}/)
   const core = fs.readFileSync(new URL('../ui/lib/core.mjs', import.meta.url), 'utf8')
   assert.match(core, /mergeHistory\(.*selfNode: this\.selfNode, deviceOf/)

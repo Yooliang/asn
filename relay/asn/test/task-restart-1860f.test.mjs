@@ -9,6 +9,7 @@ import { TaskTree } from '../ui/lib/task-tree-view.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
 import { taskmgrSnapshot } from '../scripts/smoke-lib.mjs'
 import { mountComponent } from './helpers/render.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const NOW = 1_800_000_000_000
 const SELF = 'P'
@@ -337,7 +338,7 @@ test('#1860F-3 接線：指令名、op 清單、設定值清單、文字只有�
     assert.ok(SETTING_OPS.includes(op), op)
     assert.match(list, new RegExp(`case '${op}': .*taskMgr\\.${call}\\(`))
   }
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /[\s,]task_manager_restart_asn,\s*task_manager_restart_mux[\s,]/)
   assert.ok(read('../../../docs/設定值清單.md').includes('`tm-restart-confirm`'))
   // 文字只有 task-tree.mjs 一份：畫面元件與控制器都不另寫

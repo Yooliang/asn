@@ -9,10 +9,7 @@ const ACK_RETRY_MAX_GAP_MS: u64 = 600_000;
 /// 後台一次最多收 100 筆，而且每筆都要是 UUID，否則整批回 400
 const ACK_BATCH_MAX: usize = 100;
 
-fn is_uuid(s: &str) -> bool {
-    let groups: Vec<&str> = s.split('-').collect();
-    groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12]) && groups.iter().all(|g| g.chars().all(|c| c.is_ascii_hexdigit()))
-}
+use crate::attach::is_uuid;
 
 impl Core {
     pub(super) fn is_ack_retry(&self, id: &str) -> bool {
@@ -40,7 +37,7 @@ impl Core {
     /// ack 成功：從清單拿掉；清空了就重設退避
     pub(super) fn note_acked(&mut self, ids: &[String]) {
         for id in ids {
-            self.seen.insert(id.clone());
+            self.seen.insert(id.into());
             self.held_first.remove(id);
             self.held_auth.remove(id);
         }

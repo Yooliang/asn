@@ -4,10 +4,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const auth = read('src-tauri', 'src', 'auth.rs')
+const auth = srcModule('auth.rs')
 const fn = name => auth.split(`pub(crate) fn ${name}(`)[1].split('\n}\n')[0]
 
 const TEXT = '這台電腦的 Windows 沒辦法保存登入資料。請用平常的方式登入 Windows 再開 ASN（不要用系統管理員或排程啟動）；如果最近被重設過 Windows 密碼，請先用舊密碼登入一次'
@@ -39,7 +40,7 @@ test('dpapi_log 寫進 ui.log（不是只有 stderr），錯誤碼格式由純�
 })
 
 test('啟動時把 ui.log 資料夾交給 auth（拿不到 app handle 的那條路）', () => {
-  assert.match(read('src-tauri', 'src', 'lib.rs'), /auth::set_dpapi_log_dir\(&exit_log_dir\)/)
+  assert.match(srcModule('lib.rs'), /auth::set_dpapi_log_dir\(&exit_log_dir\)/)
 })
 
 test('登入頁原樣顯示錯誤字串：不加前綴、不截斷', async () => {

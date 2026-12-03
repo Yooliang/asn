@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { CLIP_CLEAR_MS, CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, CLOUD_TEXT, createMobileCloud } from '../ui/lib/mobile-cloud.mjs'
 import { fourthExpired, fourthMsLeft, FOURTH_KEEP_MS } from '../ui/lib/mobile-fourth.mjs'
 import { phoneGuideList } from '../ui/lib/mobile-guides.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const KEY = 'SECRETKEY_once_only'
@@ -116,9 +117,9 @@ test('輪詢讀取失敗的提示：下一輪讀成功就消掉，不一直掛�
 
 test('金鑰還在畫面上時離開（含系統返回鍵）：先問一次；問的是金鑰那句，選離開才丟', () => {
   assert.match(CLOUD_LEAVE_TEXT.lead, /不能重發/)
-  const js = read('ui/m.js'), html = read('ui/m.html')
+  const js = jsSource('ui/m.js'), html = read('ui/m.html')
   assert.match(js, /needs: next => !!cloudSt\.created \|\|/, '離開詢問對金鑰也成立')
-  assert.match(js, /keyBackGuard = \(\) => \{[\s\S]*?!cloudSt\.created[\s\S]*?leave\.ask\(null, \(\) => \{ cloud\.confirmLeave\(\); void cloud\.leave\(\); history\.back\(\) \}\)/, '返回鍵先取消、問、選離開才丟金鑰再返回')
+  assert.match(js, /setKeyBackGuard\(\(\) => \{[\s\S]*?!cloudSt\.created[\s\S]*?leave\.ask\(null, \(\) => \{ cloud\.confirmLeave\(\); void cloud\.leave\(\); history\.back\(\) \}\)/, '返回鍵先取消、問、選離開才丟金鑰再返回')
   assert.ok(js.includes("window.addEventListener('popstate', e => {\n  if (keyBackGuard()) return"), '返回鍵一進來就先問')
   assert.match(html, /leaveText\.lead/)
 })
@@ -174,8 +175,8 @@ test('沒經過確認就丟掉金鑰（任何沒先問的離開路徑）：一�
   n.ui.confirmLeave()   // 本人在「要離開嗎」按了離開
   await n.ui.leave()
   assert.equal(n.s.msg, '')
-  assert.match(read('ui/m.js'), /askBeforeLeave = \(next, run\) => \{ leave\.ask\(next, \(\) => \{ cloud\.confirmLeave\(\); run\(\) \}\) \}/)
-  assert.match(read('ui/m.js'), /const openLaunch = \(node, vendor = ''\) => askBeforeLeave\(launchPage\(\)/, '開新夥伴也先問')
+  assert.match(jsSource('ui/m.js'), /askBeforeLeave = \(next, run\) => \{ leave\.ask\(next, \(\) => \{ cloud\.confirmLeave\(\); run\(\) \}\) \}/)
+  assert.match(jsSource('ui/m.js'), /const openLaunch = \(node, vendor = ''\) => askBeforeLeave\(launchPage\(\)/, '開新夥伴也先問')
 })
 
 test('頁面保留時間：預設 3 分鐘；金鑰還在畫面上給 30 分鐘，超過才過期', () => {
@@ -189,9 +190,9 @@ test('頁面保留時間：預設 3 分鐘；金鑰還在畫面上給 30 分鐘�
 })
 
 test('內頁「關閉」與頁面過期都走金鑰的判斷（接線）', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /const closePage = \(\) => askBeforeLeave\(null, \(\) => fourthNav\.closePage\(\)\)/, '關閉先問')
-  assert.match(js, /checkFourth = \(\) => \{ if \(cloudSt\.created && fourthExpired\(.*?CLOUD_KEY_KEEP_MS\)\) cloud\.markExpired\(\); return fourthNav\.check\(fourthKeepMs\(\)\) \}/)
+  assert.match(js, /setCheckFourth\(\(\) => \{ if \(cloudSt\.created && fourthExpired\(.*?CLOUD_KEY_KEEP_MS\)\) cloud\.markExpired\(\); return fourthNav\.check\(fourthKeepMs\(\)\) \}/)
   assert.match(js, /cloud\.leave\(\)\.then\(\(\) => \{ if \(cloudSt\.msg\) showResult\('fail', cloudSt\.msg\) \}\)/, '頁面關了就用一句話提示')
 })
 
@@ -303,13 +304,13 @@ test('沒有重發金鑰（電腦版也沒有）：畫面寫明金鑰弄丟就�
 })
 
 test('接線守門：手機的指令清單有這四個指令、頁面接上、離開會清、說明不再寫手機不能做、文字是人話', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const mobile = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)[1]
   for (const c of ['cloud_agent_create', 'cloud_agent_list', 'cloud_agent_revoke', 'cloud_agent_approve']) assert.ok(mobile.includes(`cloud_invite::${c}`), `手機要有 ${c}`)
   assert.match(lib, /#\[cfg\(feature = "gui"\)\]\nmod cloud_invite;/, '電腦與手機共用，不能掛 cfg(desktop)')
   const rs = read('src-tauri/src/cloud_invite.rs')
   assert.match(rs, /auth\.access_token\(/, '一律用登入憑證（沒登入就不能用），手機沒有多拿權限')
-  const js = read('ui/m.js'), html = read('ui/m.html')
+  const js = jsSource('ui/m.js'), html = read('ui/m.html')
   assert.match(js, /createMobileCloud\(\{/)
   assert.match(js, /if \(c === 'cloud'\)/)
   assert.match(js, /else if \(old === 'cloud'\)[\s\S]{0,120}cloud\.leave\(\)/, '離開這一頁金鑰與剪貼簿都清掉')

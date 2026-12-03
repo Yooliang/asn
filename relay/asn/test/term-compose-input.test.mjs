@@ -6,10 +6,10 @@ import { SEND_LABEL, SEND_LABEL_TERM, composeTermHint } from '../ui/lib/compose.
 import { ENTER_DELAY_MS } from '../ui/lib/term-remote-input.mjs'
 import { createLineSender, stripControls } from '../ui/lib/term-line.mjs'
 import { createTermViewSession } from '../ui/lib/term-view.mjs'
-import { rigHub } from './helpers/rig-hub.mjs'
+import { rigHub } from './helpers/rig-hub.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const pane = read('../ui/lib/chatpane.mjs')
+const pane = jsSource('ui/lib/chatpane.mjs')
 // 送一整句的邏輯（Enter 延遲、排隊、多行先問、交還）抽到 term-line.mjs，看別台和看本機共用（#1378）
 const input = read('../ui/lib/term-remote-input.mjs') + read('../ui/lib/term-line.mjs')
 const view = read('../ui/lib/term-view.mjs')

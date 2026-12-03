@@ -9,6 +9,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { VIEW_LOG_TEXT, openUiLog } from '../ui/lib/view-log.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -78,7 +79,7 @@ test('路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數
   assert.match(ex, /call\('open_ui_log'\)/)
   assert.doesNotMatch(ex, /call\(\s*['"]open_ui_log['"]\s*,/)
   assert.match(view, /api\.openUiLog\(\)/)
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   const m = /((?:(?:#\[[^\n]*\]|\/\/\/[^\n]*)\n)*)fn open_ui_log\(([^)]*)\)[^{]*\{([\s\S]*?)\n\}/.exec(lib)
   assert.ok(m, '找不到 open_ui_log')
   assert.match(m[1], /cfg\(desktop\)/)
@@ -90,7 +91,7 @@ test('路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數
 })
 
 test('只註冊在電腦版的指令清單（手機沒有記錄檔可開）', () => {
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   const at = [...lib.matchAll(/\.invoke_handler\(/g)].map(m => m.index)
   assert.equal(at.length, 2)
   const desktop = lib.slice(at[0], at[1])

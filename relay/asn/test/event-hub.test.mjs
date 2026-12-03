@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createEventHub, createWindowHub } from '../ui/lib/event-hub.mjs'
 import { AsnCore } from '../ui/lib/core.mjs'
-import { RUST_EVENTS, HUB_MIGRATED, jsEventNames, rustEventNames } from '../ui/lib/rust-events.mjs'
+import { RUST_EVENTS, HUB_MIGRATED, jsEventNames, rustEventNames } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 function fakeListen() {
   const recs = []
@@ -197,7 +197,7 @@ test('子視窗用 createWindowHub 訂 asn:frame，Rust 廣播時收得到（cha
 test('chat／panel／list／login／onboard 都還是呼叫 initFrame()（asn:frame 的接收點沒掉）', async () => {
   const fs = await import('node:fs')
   for (const f of ['chat', 'panel', 'list', 'login', 'onboard']) {
-    const src = fs.readFileSync(new URL(`../ui/${f}.js`, import.meta.url), 'utf8')
+    const src = (f === 'list' ? jsSource('ui/list.js') : fs.readFileSync(new URL(`../ui/${f}.js`, import.meta.url), 'utf8'))
     assert.match(src, /await initFrame\(\)/, `${f}.js 要呼叫 initFrame`)
   }
 })

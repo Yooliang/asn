@@ -1,4 +1,5 @@
 // 帳號方案變動與非登入類錯誤代碼寫進記錄（方便排查）：靜態守門，鎖住登入類清單不變、記錄只寫固定句型
+import { srcModule, srcProdModule } from './helpers/rs-module.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -14,10 +15,10 @@ test('登入類錯誤清單不變，其餘錯誤只記代碼', () => {
 })
 
 test('方案記錄只用既有分支結果，不新增讀取、不上報', () => {
-  const s = prod('claude_accounts.rs')
+  const s = srcProdModule('claude_accounts.rs')
   assert.equal(s.split('read_to_string(cred_file)').length - 1, 1, 'info_of 內讀權杖檔仍只有一處')
   assert.ok(s.includes('#[serde(skip)]\n    pub plan_from'))
-  const lib = read('lib.rs')
+  const lib = srcModule('lib.rs')
   assert.ok(lib.includes('.observe(&cur.plan, cur.plan_from)'))
   assert.ok(/#\[cfg\(desktop\)\]\n\s*login_watch::set_log_dir\(&work_dir\);/.test(lib))
 })

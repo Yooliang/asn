@@ -10,7 +10,7 @@ import {
   hasTrustNotice,
   launchFailedNoticeText,
   shouldRestoreForeground,
-} from '../ui/lib/partner-launch-notify.mjs'
+} from '../ui/lib/partner-launch-notify.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('背景逾時通知文案', () => {
   const n = backgroundRestoreNoticeText('夥伴-3')
@@ -122,12 +122,13 @@ test('#884 表格：非 Windows 設定頁開著但讀畫面沒在跑（partnerNo
 })
 
 test('#884 守門：逾時切前台之前一定經過 partnerNoticesActive 與 shouldRestoreForeground，不看設定頁的值，不另寫文字比對', () => {
-  const src = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const src = jsSource('ui/list.js')
   const at = src.indexOf('findBackgroundTimeouts(launchPending.value')
   assert.ok(at > 0, '找不到逾時處理')
   const seg = src.slice(at, at + 1800)
   const iW = seg.indexOf('transport.partnerNoticesActive()'), iN = seg.indexOf('transport.partnerNotices()'), iCheck = seg.indexOf('shouldRestoreForeground({'), iSet = seg.indexOf('transport.partnerConsoleSet')
   assert.ok(iW > 0 && iN > iW && iCheck > iN && iSet > iCheck, '順序：partnerNoticesActive → partnerNotices → shouldRestoreForeground → 切前台')
+  assert.match(seg, /partnerConsoleSet\(\{[^}]*launching: true/, '剛開、還沒有夥伴代號的請求要講明（#2479），沒講的請求不照名字找')
   assert.ok(!seg.includes('bridge.screenWatch'), '不能再用設定頁的值當依據')
   assert.ok(!/do you trust|trust this folder/i.test(seg), '不要在前端寫信任框文字比對')
 })

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { injectSource, tableFor, SCENARIOS, mtermviewFrames } from '../scripts/smoke-lib.mjs'
+import { injectSource, tableFor, SCENARIOS, mtermviewFrames } from '../scripts/smoke-lib.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const tag = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, `找不到 ${start}`); return src.slice(i, src.indexOf('</chat-pane>', i)) }
@@ -121,7 +121,7 @@ test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做
 })
 
 test('chatpane：切換鈕只在手機且看得到時出現，字與電腦版同一份', () => {
-  const src = read('../ui/lib/chatpane.mjs')
+  const src = jsSource('ui/lib/chatpane.mjs')
   assert.match(src, /const mSwitch = computed\(\(\) => props\.noBar && canRemote\.value\)/)
   // 擁有者 11-10：一顆按鈕、放在這排最後面（emoji 選單之前）、不做選中樣式；字與圖示寫按了會去哪裡
   assert.match(src, /<button class="tool icon m-sw m-term-switch" type="button" v-if="mSwitch" :aria-label="mToggle\.label"/)
@@ -204,7 +204,7 @@ test('mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，c
   // 畫面：取消時 RemoteView 不顯示錯誤，交給外層切回訊息
   const rv = read('../ui/lib/term-remote.mjs')
   assert.match(rv, /if \(e\?\.code === 'cancel'\) \{ cleanup\(\); emit\('cancel'\); return \}/)
-  assert.match(read('../ui/lib/chatpane.mjs'), /:active="remoteLive" :bar-inline="false" @cancel="showMsgs"/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /:active="remoteLive" :bar-inline="false" @cancel="showMsgs"/)
 })
 
 test('守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', () => {
@@ -303,7 +303,7 @@ test('開始打字時取消本人驗證：另外說沒有完成本人驗證，�
   const src = read('../ui/lib/term-remote-input.mjs').replace(/\r\n/g, '\n')
   assert.match(src, /finish\(inputStartError\(e\)\)/)
   assert.match(src, /const finish = text => \{\n\s+cleanup\(\); phase\.value = 'ended'; note\.value = text; id = ''\n\s+const left = takeLeft\(\)[^\n]*\n\s+if \(left\) emit\('unsent', left\)/, '還沒送出的那句由共用的 createLineSender 交還')
-  assert.match(read('../ui/lib/chatpane.mjs'), /<remote-input [^>]*@unsent="restoreDraft"/, '交還的那句放回輸入框')
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /<remote-input [^>]*@unsent="restoreDraft"/, '交還的那句放回輸入框')
 })
 
 test('手機對話／終端切換鈕的字：看對話時「終端」、看終端時「對話」（寫按了會去哪裡）', async () => {

@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { readModule } from './helpers/rs-module.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8')
@@ -33,7 +35,8 @@ function bodyOf(src, name) {
 
 test('Rust：舊內文標記只出現在三個「不回頭通知寄件人」的函式（外加它自己的定義與測試）', () => {
   const allowed = {
-    [RS + 'bridge/core.rs']: new Set(['tell_sender_waiting', 'hold_for_self_pull']),
+    [RS + 'bridge/core/windows_known.rs']: new Set(['tell_sender_waiting']),
+    [RS + 'bridge/core/marks.rs']: new Set(['hold_for_self_pull']),
     [RS + 'bridge/core/quota.rs']: new Set(['quota_notify_sender']),
     [RS + 'bridge/mail.rs']: new Set(['has_legacy_notice_mark']),   // 方法定義
   }
@@ -51,7 +54,7 @@ test('Rust：舊內文標記只出現在三個「不回頭通知寄件人」的�
     for (const u of uses) assert.ok(ok.has(u.fn), `${f}：${u.id} 出現在 ${u.fn}，不在允許的函式裡`)
   }
   assert.ok(seen >= 4, '三個通知處和方法定義都找得到（守門本身沒有失效）')
-  const core = usesOf(RS + 'bridge/core.rs').map(u => u.fn)
+  const core = [...usesOf(RS + 'bridge/core/windows_known.rs'), ...usesOf(RS + 'bridge/core/marks.rs')].map(u => u.fn)
   assert.ok(core.includes('tell_sender_waiting') && core.includes('hold_for_self_pull'))
   assert.ok(usesOf(RS + 'bridge/core/quota.rs').some(u => u.fn === 'quota_notify_sender'))
 })
@@ -59,7 +62,7 @@ test('Rust：舊內文標記只出現在三個「不回頭通知寄件人」的�
 test('Rust：is_system_notice、sender_line 與不回信的判斷不含舊內文標記規則', () => {
   const mail = read(RS + 'bridge/mail.rs')
   const notice = read(RS + 'notice_name.rs')
-  const core = read(RS + 'bridge/core.rs')
+  const core = readModule(fileURLToPath(new URL(RS + 'bridge/core.rs', root)))
   for (const [src, name] of [[mail, 'is_system_notice'], [mail, 'sender_line'], [notice, 'is_system_notice'], [notice, 'is_system_notice_at'], [notice, 'is_system_notice_name'], [core, 'is_system_notice']]) {
     const b = bodyOf(src, name)
     assert.ok(b.length > 20, name)

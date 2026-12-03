@@ -112,6 +112,8 @@ fn room_delivery_text(seq: u64, target: &str, kind: &str, skipped: u32) -> Strin
 mod notice_tests {
     use super::*;
 
+    mod key;
+
     #[test]
     fn 群組失敗通知三種說法_沒轉交_可能沒轉交_收到了但回覆被擋下() {
         let a = room_notice_text(5, "@甲", 0, false, false, "", None);
@@ -210,13 +212,32 @@ mod notice_tests {
     }
 }
 
+/// 群組通知冷卻的鍵：哪個群組、哪一種通知、哪位收件夥伴（照代號，改名不重新計）
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) struct NoticeKey {
+    room: String,
+    /// 空字串＝轉交失敗；`retry`＝排了補送；其他＝卡住或被拒的種類
+    kind: String,
+    to: Option<PartnerId>,
+    /// 收件人不在名單上（沒有代號）時寫的收件字串：不同的缺席收件人各自通知、各自冷卻。有代號時留空
+    absent: String,
+}
+
+impl NoticeKey {
+    /// `to`＝名單上認出的那一位；沒有（收件人不在名單上）就改用收件字串 `written` 分開
+    pub(super) fn of(room: &str, kind: &str, to: Option<&PartnerId>, written: &str) -> NoticeKey {
+        let absent = if to.is_some() { String::new() } else { written.to_string() };
+        NoticeKey { room: room.to_string(), kind: kind.to_string(), to: to.cloned(), absent }
+    }
+}
+
 impl Core {
     /// 記下這封信本身是不是收發室通知：之後被退就不再發通知。
     /// 主要看寄件名／kind（is_notice，由呼叫端用 Mail::is_system_notice 判斷）；內文字頭只是備援，
     /// 因為代夥伴寄的「轉交失敗」說明寄件名是夥伴名，只有字頭認得出來
     pub(super) fn note_if_notice(&mut self, id: &str, body: &str, is_notice: bool) {
         if is_notice || body.starts_with(MAIL_NOTICE_HEAD) || body.starts_with(ROOM_NOTICE_HEAD) {
-            self.bounce_notices.insert(id.to_string());
+            self.bounce_notices.insert(id.into());
         }
     }
 
@@ -243,12 +264,12 @@ impl Core {
             self.log.line(&format!("room failure notice not posted id={id}: the failed message is itself a notice"));
             return;
         }
-        let key = (room.id.clone(), p.target.clone());
+        let key = NoticeKey::of(&room.id, "", p.target_id.as_ref(), &p.target);
         let Some(skipped) = self.room_notice_turn(&key) else {
             self.log.line(&format!("room failure notice skipped id={id}: posted recently for {}", p.target));
             return;
         };
-        let vendor = self.worker_vendor(&p.target);
+        let vendor = self.worker_vendor(p.target_id.as_ref());
         let posted = self.post_room(&room, &room_notice_text(room.seq, &p.target, skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref())).await;
         self.log.line(&format!("room failure notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
@@ -260,12 +281,12 @@ impl Core {
     pub(super) async fn room_retry_wait_notice(&mut self, id: &str, why: &str) {
         let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return };
         let (Some(room), Some(code)) = (p.room, upstream_5xx(why)) else { return };
-        let key = (room.id.clone(), format!("retry:{}", p.target));
+        let key = NoticeKey::of(&room.id, "retry", p.target_id.as_ref(), &p.target);
         if self.room_notice_turn(&key).is_none() {
             self.log.line(&format!("room retry-wait notice skipped id={id}: posted recently for {}", p.target));
             return;
         }
-        let vendor = self.worker_vendor(&p.target);
+        let vendor = self.worker_vendor(p.target_id.as_ref());
         let posted = self.post_room(&room, &room_retry_wait_text(room.seq, &p.target, code, vendor.as_deref())).await;
         self.log.line(&format!("room retry-wait notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
@@ -274,8 +295,8 @@ impl Core {
     }
 
     /// 群組訊息卡在對方視窗或被拒：貼一則說明。每種情況各自冷卻，卡住之後被拒絕還是貼得出來
-    pub(super) async fn room_delivery_notice(&mut self, room: &RoomRef, target: &str, kind: &str) {
-        let key = (room.id.clone(), format!("{kind}:{target}"));
+    pub(super) async fn room_delivery_notice(&mut self, room: &RoomRef, to: Option<&PartnerId>, target: &str, kind: &str) {
+        let key = NoticeKey::of(&room.id, kind, to, target);
         let Some(skipped) = self.room_notice_turn(&key) else {
             self.log.line(&format!("room delivery {kind} notice skipped room={} #{}: posted recently for {target}", room.id, room.seq));
             return;
@@ -287,15 +308,14 @@ impl Core {
         }
     }
 
-    /// 收件工作者實際用的那家：名單上這個名字的引擎名（ACP 工作者回報的 gemini 等），沒有就用引擎代號；找不到這個工作者回 None
-    fn worker_vendor(&self, target: &str) -> Option<String> {
-        let ws = self.engines.as_ref()?.windows();
-        let w = ws.iter().find(|w| w.name == target)?;
+    /// 收件工作者實際用的那家：名單上這位的引擎名（ACP 工作者回報的 gemini 等），沒有就用引擎代號；名單上沒有這個工作者回 None
+    fn worker_vendor(&self, to: Option<&PartnerId>) -> Option<String> {
+        let w = self.window(to).filter(|w| w.engine != "claude")?;
         Some(w.engine_label.clone().filter(|l| !l.trim().is_empty()).unwrap_or_else(|| w.engine.clone()))
     }
 
     /// 這個群組、這個對象現在能不能貼通知：冷卻中回 None 並記一則；能貼就回冷卻期間略過了幾則
-    fn room_notice_turn(&mut self, key: &(String, String)) -> Option<u32> {
+    fn room_notice_turn(&mut self, key: &NoticeKey) -> Option<u32> {
         let now = self.now;
         self.room_fail_notices.retain(|_, (t, _)| now.saturating_sub(*t) < ROOM_NOTICE_GAP_MS * 6);
         match self.room_fail_notices.get_mut(key) {

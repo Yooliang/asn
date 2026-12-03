@@ -10,6 +10,7 @@ pub mod engines;
 pub mod forward_gate;
 pub mod forward_selftest;
 pub mod handoff;
+pub mod keyless;
 pub mod known;
 pub mod launcher;
 pub mod compact;
@@ -21,10 +22,10 @@ pub mod alert_key;
 pub mod login_alert;
 pub mod wait_alert;
 pub mod mail;
+pub mod mail_id;
 pub mod notice_route;
 pub mod orphans;
 pub mod partner_ops;
-pub mod partner_store;
 pub mod pending;
 pub mod procscan;
 pub mod roster;
@@ -47,6 +48,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, Notify};
 use worker::{ProcWorker, WorkerLine, WorkerSink, WorkerSpec};
+
+#[path = "mod/start_run.rs"]
+mod start_run;
+#[allow(unused_imports)]
+use self::start_run::{LoopDone, NoWorker, now};
+#[allow(unused_imports)]
+pub use self::start_run::{Running, StartError, run_loop, start_shared, start_with};
+#[allow(unused_imports)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub use self::start_run::{start};
+#[allow(unused_imports)]
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) use self::start_run::{wait_flag};
 
 // ---- 設定檔（data_dir/bridge.json，與 settings.json 分開，改名流程不會蓋掉它）-------------------------
 
@@ -172,298 +186,6 @@ pub fn write_settings(data_dir: &Path, s: BridgeSettings) -> Result<(), String> 
     update_settings(data_dir, |cur| *cur = s)
 }
 
-// ---- 執行 --------------------------------------------------------------------------------------
-
-/// 「只有引擎」模式用的空殼：沒有收發室 worker，要交給它的信一律回失敗（核心會照轉交失敗處理）
-struct NoWorker;
-impl WorkerSink for NoWorker {
-    fn say(&self, _text: String) -> Result<(), String> {
-        Err("沒有啟用收發室 worker（只有引擎模式）".into())
-    }
-    fn kill(&self) {}
-}
-
-pub struct Running {
-    shutdown: Arc<Notify>,
-    worker: Option<ProcWorker>,
-    lock: lock::BridgeLock,
-    tasks: Vec<crate::rt::JoinHandle<()>>,
-    engines: Option<Arc<EngineSet>>,
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub log: Arc<BridgeLog>,
-    /// 主迴圈（收信、送回信、ack 都在裡面依序處理）結束了：正常跑完、被 abort、panic 都會設（由 [`LoopDone`] 的 drop 設）
-    loop_done: Arc<std::sync::atomic::AtomicBool>,
-    /// 名單上傳的健康狀態（#2504）：和橋（Core）共用同一個，設定頁／主畫面的橫幅從這裡讀
-    roster_health: Arc<roster_health::RosterHealth>,
-    /// 系統告警代寄寄不出去的狀態（#2440）：主畫面橫幅從這裡讀（和名單橫幅同一種機制）
-    sys_alert_health: Arc<roster_health::SysAlertHealth>,
-    /// 夥伴資料同步連續失敗的狀態（#2559）：主畫面橫幅從這裡讀（同一種機制）
-    partner_health: Arc<roster_health::PartnerSyncHealth>,
-}
-
-/// 主迴圈任務結束時（不管怎麼結束）把旗標設起來，給 [`Running::drain`] 等
-struct LoopDone(Arc<std::sync::atomic::AtomicBool>);
-impl Drop for LoopDone {
-    fn drop(&mut self) {
-        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
-    }
-}
-
-/// 等旗標變 true，最多 `timeout`（每 `step` 看一次）。回傳旗標是否在時限內變 true。
-/// 重新啟動前等「進行中的送出／ack 做完」用：主迴圈一次只處理一個動作，旗標變 true＝手上的動作做完、迴圈已離開
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(crate) async fn wait_flag(flag: &std::sync::atomic::AtomicBool, timeout: std::time::Duration, step: std::time::Duration) -> bool {
-    let end = tokio::time::Instant::now() + timeout;
-    loop {
-        if flag.load(std::sync::atomic::Ordering::SeqCst) {
-            return true;
-        }
-        if tokio::time::Instant::now() >= end {
-            return false;
-        }
-        tokio::time::sleep(step).await;
-    }
-}
-
-impl Running {
-    /// 停止收新信並等進行中的動作做完（重新啟動用）：通知主迴圈離開，迴圈會先把手上的送出／ack 處理完才檢查離開訊號，
-    /// 所以等到迴圈結束＝進行中的送出都有結果了。回傳是否在 `timeout` 內做完；逾時的由之後的 [`Running::stop`] 照舊 abort。
-    /// 不改 `stop` 的語意：一般結束仍然直接 abort
-    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-    pub async fn drain(&self, timeout: std::time::Duration) -> bool {
-        self.shutdown.notify_one();
-        wait_flag(&self.loop_done, timeout, std::time::Duration::from_millis(50)).await
-    }
-
-    /// 結束：停掉迴圈與門鈴，關掉自己啟動的 worker（只關記下的 PID），刪 mailbox.pid，釋放鎖（只刪自己的 bridge.pid）
-    pub fn stop(&self) {
-        self.shutdown.notify_one();
-        for t in &self.tasks {
-            t.abort();
-        }
-        if let Some(e) = &self.engines {
-            e.stop(); // 只關自己啟動並記下 PID 的引擎子程序
-        }
-        if let Some(w) = &self.worker {
-            w.stop();
-        }
-        self.lock.release();
-    }
-}
-
-#[derive(Debug)]
-pub enum StartError {
-    /// 另一個收信者（舊橋）的 pid
-    #[allow(dead_code)]
-    HeldBy(u32),
-    Other(String),
-}
-
-/// 啟動內建橋（要在 tokio 執行環境裡呼叫）。anon_url＝門鈴的 WebSocket 網址（沒有就只剩輪詢）。不接遠端開視窗
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn start(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>) -> Result<Running, StartError> {
-    start_with(cfg, relay, anon_url, None)
-}
-
-/// 同 [`start`]，launch_env 有值就接上遠端開視窗（第三段）
-pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>) -> Result<Running, StartError> {
-    start_shared(cfg, relay, anon_url, launch_env, None)
-}
-
-/// 同 [`start_with`]；`names` 有值就讓橋的名字對照表用這一份（`Manager` 持有、本機視窗清單讀同一份，#2498 H4a），沒有就橋自己一份
-pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>, names: Option<name_map::SharedNames>) -> Result<Running, StartError> {
-    let lock = lock::BridgeLock::acquire(&cfg.work_dir, std::process::id(), lock::holder_alive(&cfg.work_dir)).map_err(|e| match e {
-        lock::LockError::HeldBy(p) => StartError::HeldBy(p),
-        lock::LockError::Io(m) => StartError::Other(format!("拿不到收信鎖：{m}")),
-    })?;
-    let log = Arc::new(BridgeLog::new(Some(cfg.work_dir.join("bridge.log"))));
-    // 上一個橋（被硬砍的 ASN）留下的收發室 worker 與引擎子程序先收掉，免得兩組同時收信；然後把自己的 pid 記進 bridge.last
-    for l in engines::cleanup_orphans(&cfg.work_dir, std::process::id(), &orphans::process_table(), orphans::kill_tree) {
-        log.line(&l);
-    }
-    for l in orphans::cleanup_and_mark(&cfg.work_dir, std::process::id(), orphans::process_table, orphans::kill_tree) {
-        log.line(&l);
-    }
-    let nonce = worker::new_nonce();
-    let spec = WorkerSpec {
-        bin: cfg.claude_bin.clone(),
-        pre_args: cfg.claude_pre.clone(),
-        mailbox_name: cfg.mailbox_name.clone(),
-        model: cfg.model.clone(),
-        work_dir: cfg.work_dir.clone(),
-        nonce: nonce.clone(),
-        extra_env: cfg.extra_env.clone(),
-        respond: cfg.respond.as_ref().map(|name| worker::RespondSpec {
-            name: name.clone(),
-            node: cfg.node.clone(),
-            tools: crate::envc::get("ASN_RESPOND_TOOLS").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| worker::RESPOND_TOOLS_DEFAULT.to_string()),
-        }),
-    };
-    let wlog = log.clone();
-    // 只有引擎（無視窗橋）：不啟動 claude -p 的自動回信 worker；核心拿到不會做事的空殼，通道的送端不留，等於永遠沒有 worker 輸出
-    let (w, sink, lines): (Option<ProcWorker>, Arc<dyn WorkerSink>, mpsc::UnboundedReceiver<WorkerLine>) = if cfg.engine_only {
-        log.line("engine-only mode: no claude mailbox worker");
-        (None, Arc::new(NoWorker), mpsc::unbounded_channel().1)
-    } else {
-        let (w, lines) = ProcWorker::spawn(spec, move |l| wlog.line(&l));
-        let sink: Arc<dyn WorkerSink> = Arc::new(w.clone());
-        (Some(w), sink, lines)
-    };
-    log.line(&format!("bridge starting node={} mailbox={} (ASN built-in)", cfg.node, cfg.mailbox_name));
-    if let Some(n) = &cfg.respond {
-        log.line(&format!("auto-reply mode: the mailbox worker answers as window {n}"));
-    }
-    let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(crate::heartbeat::pid_alive);
-    let wake = Arc::new(Notify::new());
-    let shutdown = Arc::new(Notify::new());
-    let mut core = Core::new(cfg.clone(), relay.clone(), sink, &nonce, log.clone(), alive.clone(), crate::heartbeat::now_ms());
-    // 對照表換成 Manager 持有的那一份（要在接上 PartnerOps 之前，它才跟著讀同一份）
-    if let Some(n) = names {
-        core.share_names(n);
-    }
-    // 遠端開視窗：視窗名單（本機 session ＋ ASN 自己的視窗名）給「不重名」與「等它出現」用
-    let launched_rx = launch_env.map(|env| {
-        let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());
-        let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {
-            let ws = roster::read_sessions_with(&sessions, |p, _| alive2(p) && claude2(p), sink2.pid(), &mailbox)?;
-            Some(ws.into_iter().map(|w| w.name).chain(r2.active_names()).collect())
-        });
-        let (l, rx) = Launcher::new(relay.clone(), log.clone(), cfg.work_dir.clone(), env, names);
-        core.set_launcher(l);
-        if let Some(dd) = cfg.data_dir.clone() {
-            let sink3 = core.sink();
-            core.set_partner_ops(PartnerOps::system(relay.clone(), log.clone(), dd, cfg.handoff_dir.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.mailbox_name.clone(), Arc::new(move || sink3.pid())));
-        }
-        rx
-    });
-    // 其他引擎（ACP 背景工作者、Codex）：沒有設定檔也沒有 ~/.codex 就是 None，行為和以前完全一樣
-    let (ev_tx, ev_rx) = mpsc::unbounded_channel::<EngineEvent>();
-    let notify: engines::Notifier = {
-        let (r, l) = (relay.clone(), log.clone());
-        Arc::new(move |n: Notice| {
-            let (r, l) = (r.clone(), l.clone());
-            crate::rt::spawn(async move {
-                let mut b = json!({ "to_node": n.to_node, "body": n.body, "from_agent": n.from_agent });
-                if let Some(a) = &n.to_agent {
-                    b["to_agent"] = json!(a);
-                }
-                if let Err(e) = r.api("send", Some(b)).await {
-                    l.line(&format!("engine notice to {} failed: {e}", n.to_node));
-                }
-            });
-        })
-    };
-    let ectx = EngineCtx {
-        log: {
-            let l = log.clone();
-            Arc::new(move |m: String| l.line(&m))
-        },
-        work_dir: cfg.work_dir.clone(),
-        home: cfg.home.clone(),
-        agents_file: cfg.agents_file.clone(),
-        env: Arc::new(cfg.engine_env.clone()),
-        events: ev_tx,
-        notify,
-        pids: engines::PidBook::new(&cfg.work_dir),
-        data_dir: cfg.data_dir.clone(),
-        handoff_dir: Some(cfg.handoff_dir.clone()),
-    };
-    if cfg.engines_pi_added {
-        log.line("engines: 舊名 IRORI_ENGINES 的清單沒列 pi（那時還沒有 pi），自動載入 pi；要關掉 pi 請改設 ASN_ENGINES");
-    } else if !engines::want_pi(cfg.engines.as_deref()) {
-        // 名單上只說「這台的設定把 pi 關掉了」，是哪個設定記在這裡
-        log.line("engines: ASN_ENGINES 沒列 pi，不載入 pi 視窗（名單上的前景 pi 會標「這台的設定把 pi 關掉了」）");
-    }
-    let engine_set = engines::build(&ectx, cfg.engines.as_deref());
-    if let Some(e) = &engine_set {
-        core.set_engines(e.clone());
-    }
-    let roster_health = core.roster_health();
-    let sys_alert_health = core.sys_alert_health();
-    let partner_health = core.partner_health();
-    let mut tasks = vec![];
-    let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let done_guard = LoopDone(loop_done.clone());
-    let (loop_wake, loop_shutdown) = (wake.clone(), shutdown.clone());
-    tasks.push(crate::rt::spawn(async move {
-        let _done = done_guard;
-        run_loop(core, lines, launched_rx, ev_rx, loop_wake, loop_shutdown).await
-    }));
-    if let Some(e) = &engine_set {
-        tasks.push(e.spawn_refresher(cfg.engine_refresh_ms));
-    }
-    match anon_url {
-        Some(url) => {
-            let (w2, l2) = (wake, log.clone());
-            tasks.push(crate::rt::spawn(async move {
-                let topic = loop {
-                    match relay.api("whoami", None).await {
-                        Ok(v) => match v.get("bell_topic").and_then(Value::as_str) {
-                            Some(t) => break t.to_string(),
-                            None => tokio::time::sleep(std::time::Duration::from_secs(10)).await,
-                        },
-                        Err(e) => {
-                            l2.line(&format!("whoami failed: {e}"));
-                            tokio::time::sleep(std::time::Duration::from_secs(5)).await
-                        }
-                    }
-                };
-                crate::bell::run(url, topic, move |ring| if crate::bell::wakes_mail(ring) { w2.notify_one() }).await;
-            }));
-        }
-        None => log.line("no anon key: doorbell off, polling only"),
-    }
-    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health })
-}
-
-fn now() -> u64 {
-    crate::heartbeat::now_ms()
-}
-
-/// 主迴圈：worker 輸出、門鈴、2 分鐘輪詢、名單、逾時檢查，全部在同一個任務裡依序處理
-pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerLine>, launched: Option<mpsc::UnboundedReceiver<Launched>>, mut engine_events: mpsc::UnboundedReceiver<EngineEvent>, wake: Arc<Notify>, shutdown: Arc<Notify>) {
-    // 沒接遠端開視窗就給一個永遠不會有東西的接收端（送端留在這裡，不會關）
-    let (_keep, idle) = mpsc::unbounded_channel::<Launched>();
-    let mut launched = launched.unwrap_or(idle);
-    let every = |ms: u64| {
-        let mut i = tokio::time::interval(std::time::Duration::from_millis(ms.max(10)));
-        i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        i
-    };
-    let (mut poll, mut roster, mut tick) = (every(core.cfg.poll_ms), every(core.cfg.roster_ms), every(core.cfg.tick_ms));
-    // 本機視窗狀態監看（0＝關）：狀態一變就立刻回報名單
-    let watch_on = core.cfg.watch_ms > 0;
-    let mut watch = every(core.cfg.watch_ms);
-    poll.tick().await;
-    roster.tick().await;
-    tick.tick().await;
-    watch.tick().await;
-    // 其他引擎先啟動並列一次名單（最多等 8 秒，慢的引擎之後由背景重列補上），第一次回報的名單才不缺 Gemini／Codex
-    if let Some(e) = core.engines.clone() {
-        e.start();
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(8), e.refresh_all()).await;
-    }
-    core.refresh_roster(now()).await;
-    core.pull("startup", now()).await;
-    loop {
-        tokio::select! {
-            Some(l) = lines.recv() => core.on_worker_line(l, now()).await,
-            Some(ev) = launched.recv() => core.on_launched(ev, now()).await,
-            Some(ev) = engine_events.recv() => core.on_engine_event(ev, now()).await,
-            _ = wake.notified() => core.pull("bell", now()).await,
-            _ = poll.tick() => core.pull("poll", now()).await,
-            _ = roster.tick() => core.refresh_roster(now()).await,
-            _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }
-            _ = tick.tick() => {
-                core.tick(now()).await;
-                if core.retry_due(now()) { core.pull("retry", now()).await }
-            }
-            _ = shutdown.notified() => break,
-        }
-    }
-    core.flush();
-}
-
 // ---- 管理（給設定頁用）---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -526,6 +248,14 @@ pub struct Status {
     pub partner_sync_fail: bool,
     /// 按了「重試」、重新同步還在進行中
     pub partner_sync_retrying: bool,
+    /// 夥伴資料檔一直讀不成（滿 5 分鐘）、收信暫停（主畫面橫幅依這個顯示；讀成了就回 false，#2479）。橋沒在跑＝false
+    pub partner_directory_fail: bool,
+    /// 缺固定編號鍵、沒載入的內建通道舊筆（主畫面橫幅依這個顯示，#2479）。橋沒在跑＝兩份都空
+    pub keyless: engines::KeylessList,
+    /// 按了「移除全部舊筆」、橋還沒做完
+    pub keyless_removing: bool,
+    /// 上一次移除有沒成功的（原因在 log）
+    pub keyless_remove_fail: bool,
     pub error: Option<String>,
 }
 
@@ -561,6 +291,11 @@ impl Manager {
         self.names.clone()
     }
 
+    /// 現在這個橋的夥伴目錄（唯讀把手，寫目錄的權杖不在這裡）：畫面命令照夥伴代號找人用。橋沒在跑＝`None`
+    pub fn partner_directory(&self) -> Option<crate::partner::directory::PartnerDirectory> {
+        self.inner.lock().unwrap().running.as_ref().and_then(|r| r.directory.clone())
+    }
+
     fn legacy(&self) -> bool {
         !self.node.is_empty() && matches!(handoff::legacy_status(&self.work_dir, std::process::id(), lock::holder_alive(&self.work_dir)), handoff::Legacy::Running { .. })
     }
@@ -576,7 +311,7 @@ impl Manager {
         let s = read_settings(&self.data_dir);
         let g = self.inner.lock().unwrap();
         let fetch = term_fetch_status();
-        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), error: g.error.clone() }
+        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
     }
 
     /// 主畫面橫幅的「重試」（#2504）：要求橋馬上重傳一次名單。橋沒在跑、或上一次重傳還沒做完就什麼都不做；
@@ -615,6 +350,19 @@ impl Manager {
                 Ok(self.status())
             }
             None => Err("收發信功能目前沒有在運作，沒辦法重試".into()),
+        }
+    }
+
+    /// 主畫面橫幅「舊的內建通道夥伴要重新建立」的「移除全部舊筆」（#2479）：要求橋在下一次定時檢查移除。
+    /// 橋沒在跑就回錯、上一次還沒做完就不多觸發；結果從 `status()` 看
+    pub fn remove_keyless(&self) -> Result<Status, String> {
+        let state = self.inner.lock().unwrap().running.as_ref().map(|r| r.keyless.clone());
+        match state {
+            Some(k) => {
+                let _ = k.act.request_retry(); // false＝上一次還在進行，不多觸發
+                Ok(self.status())
+            }
+            None => Err("收發信功能目前沒有在運作，沒辦法移除".into()),
         }
     }
 

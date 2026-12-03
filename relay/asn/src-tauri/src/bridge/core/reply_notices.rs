@@ -1,0 +1,226 @@
+//! Core：新信、回信、通知視窗與寄不出去的說明。
+use super::*;
+
+impl Core {
+    /// 視窗主動寄信（代寄）：寄件人是這個視窗
+    pub(super) async fn send_new(&self, from: &str, h: &SendHead) {
+        if h.body.is_empty() {
+            self.log.line(&format!("new mail from {from} to {} dropped: empty body", h.to_node));
+            return;
+        }
+        let mut b = json!({ "to_node": h.to_node, "body": h.body, "from_agent": from, "expects_reply": h.reply.as_deref() == Some("yes") });
+        if let Some(a) = &h.to_agent {
+            b["to_agent"] = json!(a);
+        }
+        match self.relay.api("send", Some(b)).await {
+            Ok(r) => {
+                let nid = r.get("id").and_then(Value::as_str).unwrap_or("?");
+                self.log.line(&format!("new mail from {from} -> {}/{} id={nid} sent=true reply={}", h.to_node, h.to_agent.clone().unwrap_or_default(), h.reply.clone().unwrap_or_default()));
+                self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or("")), nid, &h.body, &[]);
+            }
+            Err(e) => self.log.line(&format!("new mail from {from} -> {} failed: {e}", h.to_node)),
+        }
+    }
+
+    pub(super) fn refuse_send(&mut self, from: &str, h: &SendHead) {
+        self.log.line(&format!("new mail from {from} to {} refused: no reply=yes|no in [RELAY 寄信] head (not sent)", h.to_node));
+        let head: String = h.body.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你傳給收發室的代寄信沒有寄出：第一行 [RELAY 寄信] to=… 少了 reply=yes 或 reply=no。等對方回信就寫 reply=yes、只是告知就寫 reply=no（回信 re=<id> 也一樣要寫），補上後請重傳一次。（這是系統通知，不用回覆。）內文開頭：{head}"));
+    }
+
+    /// 這個名字是不是引擎（Aegis、內建通道、pi 等）管的視窗：通知會變成它的一輪工作，不適合
+    pub(super) fn is_engine_window(&self, name: &str) -> bool {
+        self.engines.as_ref().is_some_and(|e| e.windows().iter().any(|w| w.name == name))
+    }
+
+    /// 回信寄不出去的通知：收件人、回的是哪封信、怎麼重寄（#1135）
+    pub(super) fn tell_reply_failed(&mut self, from: &str, o: &Origin, text: &str) {
+        let to = if o.from_agent.is_empty() { o.from_node.clone() } else { format!("{}/{}", o.from_node, o.from_agent) };
+        let head: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+        self.log.line(&format!("reply from {from} id={} not sent: told the window", o.id));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。要重寄請再傳一次，第一行寫 [RELAY 寄信] to={to} re={} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, o.id));
+    }
+
+    /// 群組回信貼不進去（後台拒絕、寄太快 429、連線或後台出錯）：不默默丟掉，也不自動重貼（#1135）。
+    /// 一般視窗：告訴那個視窗，要重寄請再傳一次。引擎視窗（內建通道工作者）：通知觸發這則回覆的人，每則群組訊息只通知一次。
+    /// 觸發者只有真人帳號或查不到時，只記 log（沒有可寄的節點）
+    pub(super) async fn tell_room_reply_failed(&mut self, from: &str, id: &str, err: &str) {
+        let why = room_post_reason(err);
+        if !self.is_engine_window(from) {
+            let label = match self.room_trig.get(id) {
+                Some(t) if !t.name.is_empty() => format!("群組「{}」", t.name),
+                _ => "某個群組".to_string(),
+            };
+            self.log.line(&format!("room reply from {from} id={id} not posted: told the window"));
+            self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你在{label}的回信沒有送出去（{why}）。要重寄請再傳一次。（這是系統通知，不用回覆。）"));
+            return;
+        }
+        let Some(t) = self.room_trig.remove(id) else {
+            self.log.line(&format!("room reply from {from} id={id} not posted: trigger unknown (or already told), only logged"));
+            return;
+        };
+        let Some((node, agent)) = trigger_target(&t.from) else {
+            self.log.line(&format!("room reply from {from} id={id} not posted: trigger is not an addressable node, only logged"));
+            return;
+        };
+        let name = if t.name.is_empty() { "群組".to_string() } else { format!("群組「{}」", t.name) };
+        // 沒有原信可掛（群組訊息不是信）：空編號會跳過 bridge_notice，走寄信那條，由收發室的信箱寄出，不含回信內文
+        let o = Origin { id: String::new(), from_node: node, from_agent: agent };
+        // 標成不用回信（同 --no-reply）：觸發者多半也是 AI 視窗，收到告知不該再回一輪
+        let sent = self.send_back(&o, &format!("收發室：{from} 在{name}的回覆沒能貼進去（{why}）。要它再答請重新點名。這封不用回覆。"), None, Some(false)).await;
+        self.log.line(&format!("room reply from {from} id={id} not posted: notified the trigger sent={sent}"));
+    }
+
+    /// 這個程序現在在名單上是哪位夥伴（Claude 視窗）
+    pub(super) fn partner_of_pid(&self, pid: u32) -> Option<PartnerId> {
+        self.roster.iter().find(|w| w.pid == pid && w.engine == "claude").and_then(|w| w.partner_id.clone())
+    }
+
+    /// 排著的通知送給那些程序現在對應的夥伴
+    pub(super) fn flush_window_tells(&mut self) {
+        for (pid, text) in std::mem::take(&mut self.window_tells) {
+            let to = self.partner_of_pid(pid);
+            self.tell_window(to.as_ref(), &text);
+        }
+    }
+
+    /// 通知信的編號／收件夥伴記一下（TTL 10 分鐘）：他若回了這則通知，那則回覆不是給任何人的，丟掉
+    pub(super) fn tell_window(&mut self, to: Option<&PartnerId>, text: &str) {
+        let Some(to) = to else {
+            self.log.line("notice not delivered: the window is not on the roster");
+            return;
+        };
+        let name = self.shown_of(to);
+        if self.is_respond(Some(to)) {
+            self.log.line(&format!("notice to {name} not delivered: it is the bridge's own auto-reply window"));
+            return;
+        }
+        let id = new_uuid();
+        let now = self.now;
+        self.notice_ids.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
+        self.notice_windows.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
+        self.notice_ids.insert(id.clone().into(), now);
+        self.notice_windows.insert(to.clone(), now);
+        if let Err(e) = self.deliver(&id, &name, text) {
+            self.log.line(&format!("cannot tell window {name}: {e}"));
+        }
+    }
+
+    pub async fn on_reply(&mut self, from: &str, text: &str, mail_id: Option<String>) {
+        let mut text = text.to_string();
+        let mut mail_id = mail_id;
+        let mut expects: Option<bool> = None;
+        let head = parse_send_head(&text);
+        if let Some(h) = &head {
+            if h.re.is_none() && mail_id.is_none() {
+                if h.reply.is_some() {
+                    self.send_new(from, h).await;
+                } else {
+                    self.refuse_send(from, h);
+                }
+                return;
+            }
+            if let Some(re) = &h.re {
+                if h.reply.is_none() {
+                    self.refuse_send(from, h);
+                    return;
+                }
+                mail_id = Some(re.clone());
+                if !h.body.is_empty() {
+                    text = h.body.clone();
+                }
+                expects = Some(h.reply.as_deref() == Some("yes"));
+            }
+        }
+        let (sid, body) = strip_reply_head(&text);
+        if let Some(sid) = sid {
+            text = body;
+            if mail_id.is_none() {
+                mail_id = Some(sid);
+            }
+        }
+        // 候選：這個視窗的、已轉交完成的信。還在等的優先；沒有才輪到已通知過「沒回」仍保留的（遲到的回覆，先進先出）。
+        // 照代號對（同名的別位對不上）；回覆的視窗剛關掉、名單上沒有了，目錄還認得它是哪位
+        let replier = self.partner_seen(from);
+        // 名單上同名好幾位：只憑視窗名認不出是誰在回，不配到任何一封信（不取名單排第一的那位），照對不上的回覆處理
+        let same_name = self.partners_at(None, from).len();
+        if same_name > 1 {
+            self.log.line(&format!("reply from {from}: {same_name} windows share this name, cannot tell which one replied: not matched to any mail (re={})", mail_id.as_deref().unwrap_or("-")));
+        }
+        let theirs = |p: &Pending| replier.is_some() && p.target_id == replier;
+        let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| theirs(&self.pending[i]) && self.pending[i].state != State::Forwarding).collect();
+        let active: Vec<usize> = cands.iter().copied().filter(|&i| self.pending[i].state != State::Notified).collect();
+        let by_id = mail_id.as_ref().and_then(|m| cands.iter().copied().find(|&i| &self.pending[i].id == m));
+        let pick = by_id
+            .or_else(|| active.iter().copied().find(|&i| !self.pending[i].replied))
+            .or_else(|| active.last().copied())
+            .or_else(|| cands.iter().copied().find(|&i| self.pending[i].state == State::Notified));
+        let Some(i) = pick else {
+            let by_notice = self.fresh(mail_id.as_ref().and_then(|m| self.notice_ids.get(m))) || self.fresh(replier.as_ref().and_then(|id| self.notice_windows.get(id)));
+            if by_notice {
+                if let Some(m) = &mail_id {
+                    self.notice_ids.remove(m);
+                }
+                if let Some(id) = &replier {
+                    self.notice_windows.remove(id);
+                }
+                self.log.line(&format!("reply from {from} dropped: answer to a bridge notice (not forwarded)"));
+                return;
+            }
+            self.forward_unmatched(from, &text, expects).await;
+            return;
+        };
+        let late = self.pending[i].state == State::Notified;
+        self.pending[i].replied = true;
+        let (o, t0) = (Origin::of(&self.pending[i]), self.pending[i].t0);
+        let room = self.pending[i].room.clone();
+        if late {
+            self.remove(&o.id); // 遲到的回覆寄回後就清掉
+        } else {
+            self.persist();
+        }
+        if let Some(r) = room {
+            if rooms::is_no_reply(&text) {
+                self.log.line(&format!("room reply from {from} room={} #{} marked no-reply: not posted", r.id, r.seq));
+                return;
+            }
+            // 節點本身是成員時以節點發言；視窗是成員時以「節點~視窗」發言
+            let posted = self.post_room_why(&r, &text).await;
+            let ok = posted.is_ok();
+            match &posted {
+                Ok(()) => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &format!("群組 {}", r.id), &o.id, &text, &[]),
+                // 不能默默丟掉（#1135）：不自動重貼（後台沒有去重，可能貼兩次），只告訴人
+                Err(e) => self.tell_room_reply_failed(from, &o.id, e).await,
+            }
+            self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
+            return;
+        }
+        let body = text.clone();
+        let deferred = self.ack_wait.contains(&o.id);
+        if deferred && self.reply_fail.contains(&o.id) {
+            self.log.line(&format!("reply from {from} id={} not sent: an earlier part failed (mail stays in inbox)", o.id));
+            return;
+        }
+        // 回信走寄件匣（#1135）：暫時寄不出去＝已保管（Stored），不算失敗，原信照常 ack；後台明確拒絕或寄件匣寫不進去才算失敗。
+        // 例外：同一封信前段已進寄件匣、後段存不進去時，send_reply 內部把整封信標記放棄並通知，仍回 Stored（不回 Failed）——
+        // 回 Failed 會讓原信留在信箱重新投遞、視窗用新的 client_id 重答，前段就重複寄了
+        let outcome = self.send_reply(from, &o, &body, expects).await;
+        let failed = matches!(outcome, outbox::ReplyOutcome::Failed);
+        let ok: &str = match outcome { outbox::ReplyOutcome::Sent => "true", outbox::ReplyOutcome::Stored => "queued", outbox::ReplyOutcome::Failed => "false" };
+        if deferred && failed {
+            self.reply_fail.insert(o.id.clone().into());
+        }
+        match outcome {
+            outbox::ReplyOutcome::Sent => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, &text, &[]),
+            outbox::ReplyOutcome::Stored => {}
+            outbox::ReplyOutcome::Failed => {
+                if !deferred && !self.is_engine_window(from) {
+                    // 後台明確拒絕：不能默默丟掉，告訴那個視窗，讓它自己決定要不要重寄（#1135）。
+                    // 寄回成功才 ack 的（Aegis、內建通道）信還留在信箱或另有處理，引擎視窗收到通知會白跑一輪，這兩種先不通知
+                    self.tell_reply_failed(from, &o, &text);
+                }
+            }
+        }
+        self.log.line(&format!("{}reply from {from} -> {} id={} sent={ok} ({}ms total)", if late { "late " } else { "" }, o.from_node, o.id, self.now.saturating_sub(t0)));
+    }
+}

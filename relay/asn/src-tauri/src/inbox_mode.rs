@@ -233,9 +233,7 @@ impl InboxCfg {
     }
 }
 
-fn now_ms() -> u64 {
-    crate::heartbeat::now_ms()
-}
+use crate::heartbeat::now_ms;
 
 async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u64, warned: &mut bool, log: &(dyn Fn(&str) + Sync)) {
     if now_ms() < *blocked_until {

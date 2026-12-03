@@ -219,8 +219,8 @@ mod tests {
     /// 守門：每一條開 Claude 的路都要在開之前呼叫統一入口（舊程式：喚醒／交接／改名／換模型的重開沒有呼叫）
     #[test]
     fn 守門_所有開_claude_的路都先信任() {
-        let local = &crate::settings::src_scan::prod_source(include_str!("local.rs"));
-        let switch = include_str!("switch.rs");
+        let local = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs"));
+        let switch = crate::settings::src_scan::module_source("launch/switch.rs");
         let body = |from: &str, to: &str| local.split(from).nth(1).unwrap().split(to).next().unwrap().to_string();
         let new_local = body("pub fn partner_launch_local", "pub(crate) enum ModelPlan");
         assert!(new_local.contains("pretrust::ensure_claude_cwd_trusted(prof.engine.as_str(), &launch_req.cwd)"), "本機新增");

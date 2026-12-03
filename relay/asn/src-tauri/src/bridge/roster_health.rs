@@ -17,6 +17,9 @@ pub type SysAlertHealth = RosterHealth;
 /// 夥伴資料同步連續失敗的狀態（#2559）：同一種機制，不另寫第二份
 pub type PartnerSyncHealth = RosterHealth;
 
+/// 夥伴目錄存檔一直讀不成、收信暫停的狀態（#2479）：同一種機制，只用 `failing`（沒有「重試」，橋每輪自己重讀）
+pub type DirectoryHealth = RosterHealth;
+
 impl RosterHealth {
     pub fn failing(&self) -> bool {
         self.failing.load(Ordering::SeqCst)

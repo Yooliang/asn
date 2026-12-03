@@ -112,15 +112,22 @@ pub struct LocalLaunchReq {
     pub pi_provider: String,
     #[serde(default)]
     pub pi_model: String,
-    /// 開新夥伴選的型號（#539 之四，空＝不指定）：Claude 視窗帶 `--model`，內建通道記進 acp-models.json；其他廠牌給了就報錯
+    /// 開新夥伴選的型號（#539 之四，空＝不指定）：Claude 視窗帶 `--model`，內建通道啟動成功後記進 acp-model-choices.json；其他廠牌給了就報錯
     #[serde(default)]
     pub model: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct PartnerConsoleReq {
     pub engine: String,
+    /// ASN 用的名字。畫面帶了夥伴代號的請求只拿它顯示、寫記錄
     pub name: String,
+    /// 畫面指的是哪一位夥伴（#2479）：入口照它到目錄找那一位現在的程序
+    #[serde(default)]
+    pub partner_id: Option<crate::partner::id::PartnerId>,
+    /// 剛開的新夥伴、名單上還沒有代號：照開窗時打的名字找
+    #[serde(default)]
+    pub launching: bool,
     #[serde(default)]
     pub visible: Option<bool>,
     /// 名單條目種類（kind）；「process」＝程序掃描列出的本機程式
@@ -129,10 +136,13 @@ pub struct PartnerConsoleReq {
     /// 名單條目明確帶的 pid（選填；一定會再比對本機掃描結果才採用）
     #[serde(default)]
     pub pid: Option<u32>,
-    /// 入口換好的視窗現名（#2498 H4b）：拿去比 sessions 檔用；`name` 仍是 ASN 用的名字，比終端標題用。
+    /// 入口換好的視窗現名（#2498 H4b）：照名字找程序時拿去比 sessions 檔用。
     /// 不從前端收；沒填（開關關著、內部呼叫）就用 `name`
     #[serde(skip)]
     pub session_name: Option<String>,
+    /// 入口照代號認出的程序，或找不到的原因（見 console 的 `addressed`）；`None`＝這個請求照名字或程序編號找。不從前端收
+    #[serde(skip)]
+    pub window: Option<Result<u32, String>>,
 }
 
 impl PartnerConsoleReq {
@@ -273,7 +283,7 @@ pub fn launch_error_text(e: &str, signed: bool) -> String {
         "forbidden" => "這台沒有權限替那台開夥伴，請確認兩台登入同一個帳號",
         "not_found" => "找不到那台電腦，它可能離線太久或已被移除",
         "no_launcher" => "那台電腦還沒開放遠端開新夥伴，請到那台的設定打開「允許我的其他設備替這台開新視窗」",
-        "bad_name" => "夥伴名稱只能用英數、連字號與中文，1～40 字，不能以連字號開頭",
+        "bad_name" => concat!("夥伴名稱只能用英數、連字號與中文，1～", crate::names::partner_name_max!(), " 字，不能以連字號開頭"),
         "bad_profile" => "那台電腦沒有這個啟動設定，請換一個模型",
         "bad_cwd" => "工作資料夾不在那台電腦允許的清單裡，請換一個資料夾",
         "bad_first_message" => "第一句話太長了，最多 4000 字",
@@ -309,7 +319,7 @@ mod tests {
             ("launch HTTP 403 forbidden", "這台沒有權限替那台開夥伴，請確認兩台登入同一個帳號"),
             ("launch HTTP 404 not_found", "找不到那台電腦，它可能離線太久或已被移除"),
             ("launch HTTP 409 no_launcher", "那台電腦還沒開放遠端開新夥伴，請到那台的設定打開「允許我的其他設備替這台開新視窗」"),
-            ("launch HTTP 400 bad_name", "夥伴名稱只能用英數、連字號與中文，1～40 字，不能以連字號開頭"),
+            ("launch HTTP 400 bad_name", "夥伴名稱只能用英數、連字號與中文，1～60 字，不能以連字號開頭"),
             ("launch HTTP 400 bad_profile", "那台電腦沒有這個啟動設定，請換一個模型"),
             ("launch HTTP 400 bad_cwd", "工作資料夾不在那台電腦允許的清單裡，請換一個資料夾"),
             ("launch HTTP 400 bad_first_message", "第一句話太長了，最多 4000 字"),

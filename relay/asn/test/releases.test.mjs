@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { EMPTY_TEXT, LOADING_TEXT, UNREADABLE_TEXT, initialReleases, loadReleases, releasesNote, sortReleases } from '../ui/lib/releases.mjs'
 import { buildLogView } from '../ui/lib/changelog.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
@@ -53,8 +54,8 @@ test('接進既有的條目排法：目前版本標出來、比目前新又還�
 test('接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', () => {
   const tauri = read('ui/lib/tauri.mjs')
   assert.match(tauri, /siteReleases: force => invoke\('site_releases', \{ force: force === true \}\)/)
-  assert.match(read('src-tauri/src/lib.rs'), /site_releases::site_releases,/)
-  const list = read('ui/list.js'), m = read('ui/m.js')
+  assert.match(srcModule('lib.rs'), /site_releases::site_releases,/)
+  const list = read('ui/list.js'), m = jsSource('ui/m.js')
   assert.doesNotMatch(list, /vendor\/changelog/)
   assert.match(list, /loadReleases\(/)
   assert.match(m, /loadReleases\(f => mobileSiteApi\.releases\(f\)/)   // 指令名在出口 mobileSiteApi（#2106 ⑪）；電腦版的 siteReleases 在 transport

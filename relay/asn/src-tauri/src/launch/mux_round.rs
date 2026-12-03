@@ -6,7 +6,7 @@
 
 use super::mux::Disposal;
 use super::mux_heartbeat::Hb;
-use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, queue_notice, Incident, Observed, ProcHandle, Tracker, Watch};
+use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, keyless_incident_line, labels, queue_notice, Incident, Member, Observed, ProcHandle, Tracker, Watch};
 use super::watch_ledger::write_state;
 use std::path::Path;
 
@@ -40,7 +40,7 @@ pub trait Sink {
     /// 寫一行事故紀錄（程式紀錄與 mux.log）
     fn record(&self, line: &str);
     /// 把夥伴交給自動接回（`resume` 為假＝十分鐘內第二次，只通知）。正式環境丟到另一條執行緒
-    fn resume(&self, partners: Vec<String>, resume: bool);
+    fn resume(&self, partners: Vec<Member>, resume: bool);
     /// 卡死處置（#1897 ④）：確認後結束記錄的終端服務；`expected`、`seq`＝判成心跳停了那一輪，心跳所屬的（程序編號, 建立時間）與停在的 seq。預設不處置（不接這個功能的環境、舊的測試用接收端）
     fn dispose_stuck(&self, _expected: (u32, u64), _seq: u64) -> Disposal {
         Disposal::Cancelled("這個環境不處理卡死".to_string())
@@ -56,10 +56,10 @@ pub struct Round<'a> {
 }
 
 /// 看一輪：記下確定結束的夥伴、算事故、存狀態檔；有事故就寫紀錄、排通知、交給接回。
-/// `crashed`＝以當掉類結束碼結束的夥伴（名字, 結束碼），併進事故（#2578 S0）。
+/// `crashed`＝以當掉類結束碼結束的夥伴（誰, 結束碼），併進事故（#2578 S0）。
 /// 回這一輪處理的事故（正常結束的空服務略過，回 None）。不處理卡死（心跳不參與判斷）；正式監看走 [`run_round_stuck`]
 #[allow(clippy::too_many_arguments)]
-pub fn run_round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[String], crashed: &[(String, i32)], now: u64, ctx: &Round, sink: &dyn Sink) -> Option<Incident> {
+pub fn run_round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[Member], crashed: &[(Member, i32)], now: u64, ctx: &Round, sink: &dyn Sink) -> Option<Incident> {
     round(w, tracker, o, exited, crashed, now, ctx, sink, true)
 }
 
@@ -68,7 +68,7 @@ pub fn run_round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[S
 /// 心跳停了而且程序還在：先處置（在 `Watch::tick` 之前）——
 /// 成功就經「已確認消失」入口直接成事故；取消、失敗、額度未到、冷卻中，這一輪等同心跳還在動（而且不更新 Tracker：它沒有真的活著）
 #[allow(clippy::too_many_arguments)]
-pub fn run_round_stuck(w: &mut Watch, tracker: &mut Tracker, guard: &mut StuckGuard, o: &Observed, exited: &[String], crashed: &[(String, i32)], now: u64, ctx: &Round, sink: &dyn Sink) -> Option<Incident> {
+pub fn run_round_stuck(w: &mut Watch, tracker: &mut Tracker, guard: &mut StuckGuard, o: &Observed, exited: &[Member], crashed: &[(Member, i32)], now: u64, ctx: &Round, sink: &dyn Sink) -> Option<Incident> {
     // 心跳恢復了：下次再卡住要能再通知、再寫一次（每次卡住通知一次）
     if o.hb == Hb::Fresh {
         guard.notified = None;
@@ -111,23 +111,23 @@ pub fn run_round_stuck(w: &mut Watch, tracker: &mut Tracker, guard: &mut StuckGu
 
 /// `Watch::tick` 之前：記下正常結束的，當掉的擱一邊（回要併進事故的那幾位）。
 /// 手上沒有紀錄（例如本人上次結束了 ASN）就不接回：當掉的照舊當自己結束，只寫紀錄（#2578 S0）
-fn take_in_ended(w: &mut Watch, exited: &[String], crashed: &[(String, i32)], now: u64, sink: &dyn Sink) -> Vec<(String, i32)> {
+fn take_in_ended(w: &mut Watch, exited: &[Member], crashed: &[(Member, i32)], now: u64, sink: &dyn Sink) -> Vec<(Member, i32)> {
     let had_record = w.has_record();
     w.note_exited(exited, now);
     if crashed.is_empty() {
         return Vec::new();
     }
     if !had_record {
-        let names: Vec<String> = crashed.iter().map(|(n, _)| n.clone()).collect();
-        w.note_exited(&names, now);
-        sink.record(&format!("{}：{}；啟動時沒有監看紀錄，不接回", crash_reason(crashed), names.join("、")));
+        let ended: Vec<Member> = crashed.iter().map(|(m, _)| m.clone()).collect();
+        w.note_exited(&ended, now);
+        sink.record(&format!("{}：{}；啟動時沒有監看紀錄，不接回", crash_reason(crashed), labels(&ended).join("、")));
         return Vec::new();
     }
     w.set_aside_crashed(crashed)
 }
 
 /// 事故原因：服務的原因後面接「夥伴當掉」那一句；沒有當掉的就是原本那一句
-fn with_crash(service: String, crashed: &[(String, i32)]) -> String {
+fn with_crash(service: String, crashed: &[(Member, i32)]) -> String {
     if crashed.is_empty() {
         service
     } else {
@@ -136,7 +136,7 @@ fn with_crash(service: String, crashed: &[(String, i32)]) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[String], crashed: &[(String, i32)], now: u64, ctx: &Round, sink: &dyn Sink, observe: bool) -> Option<Incident> {
+fn round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[Member], crashed: &[(Member, i32)], now: u64, ctx: &Round, sink: &dyn Sink, observe: bool) -> Option<Incident> {
     let held = take_in_ended(w, exited, crashed, now, sink);
     let service = w.tick(o, now);
     // 併入要早於下面「空名單且正常結束不算事故」的判斷
@@ -161,13 +161,18 @@ fn round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[String], 
         return None;
     }
     let reason = if crash_only { crash_reason(&held) } else { with_crash(reason, &held) };
-    report(&inc, &reason, last_alive, event.as_deref(), now, ctx, sink);
+    report(&inc, &reason, last_alive, event.as_deref(), o.keyless, now, ctx, sink);
     Some(inc)
 }
 
-/// 事故：寫紀錄、排通知、交給接回
-fn report(inc: &Incident, reason: &str, last_alive: Option<u64>, event: Option<&str>, now: u64, ctx: &Round, sink: &dyn Sink) {
+/// 事故：寫紀錄、排通知、交給接回。`keyless`＝終端對照表裡還沒認到代號的夥伴列數（`Observed::keyless`）：
+/// 它們不在事故名單內、不會被接回，有的話補一行數量，使用者才知道有視窗沒接回（#2479）
+#[allow(clippy::too_many_arguments)]
+fn report(inc: &Incident, reason: &str, last_alive: Option<u64>, event: Option<&str>, keyless: usize, now: u64, ctx: &Round, sink: &dyn Sink) {
     sink.record(&incident_line(inc, reason, last_alive, ctx.uptime_secs, event));
+    if keyless > 0 {
+        sink.record(&keyless_incident_line(keyless));
+    }
     queue_notice(ctx.work_dir, inc.partners.len(), inc.resume, now);
     if !inc.partners.is_empty() {
         sink.resume(inc.partners.clone(), inc.resume);
@@ -178,7 +183,7 @@ fn report(inc: &Incident, reason: &str, last_alive: Option<u64>, event: Option<&
 /// 原因是帶入的那句，不用 Tracker 讀到的結束碼（那是我們自己殺的）；Tracker 的控制代碼丟掉、最後活著的時間不更新。
 /// 這個服務不是監看記著的那個（例如 ASN 剛啟動、狀態檔沒有記錄）：只寫紀錄，不報事故、不接回
 #[allow(clippy::too_many_arguments)]
-fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u32, u64), secs: u64, exited: &[String], crashed: &[(String, i32)], now: u64, ctx: &Round, sink: &dyn Sink) -> Option<Incident> {
+fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u32, u64), secs: u64, exited: &[Member], crashed: &[(Member, i32)], now: u64, ctx: &Round, sink: &dyn Sink) -> Option<Incident> {
     let held = take_in_ended(w, exited, crashed, now, sink);
     let last_alive = tracker.last_alive_ms;
     let _ = tracker.take_reason();
@@ -188,7 +193,7 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
         let tail = if merged.is_some() { "服務這邊不算事故（當掉的夥伴另外處理）" } else { "不算事故、沒有接回" };
         sink.record(&format!("終端服務卡住（心跳停了超過 {secs} 秒），已結束；ASN 沒有它的記錄，{tail}"));
         let (inc, _) = merged?;
-        report(&inc, &crash_reason(&held), None, None, now, ctx, sink);
+        report(&inc, &crash_reason(&held), None, None, o.keyless, now, ctx, sink);
         return Some(inc);
     }
     let gone = Observed { live: None, record: None, stopped: None, ..o.clone() };
@@ -205,13 +210,13 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
     };
     if crash_only {
         sink.record(&format!("終端服務卡住（心跳停了超過 {secs} 秒），已結束；服務這邊不算事故（當掉的夥伴另外處理）"));
-        report(&inc, &crash_reason(&held), None, None, now, ctx, sink);
+        report(&inc, &crash_reason(&held), None, None, o.keyless, now, ctx, sink);
         return Some(inc);
     }
     // 只有真的交給接回才寫「並接回」（沒有夥伴、或十分鐘內已接回過就沒有）
     let tail = if inc.resume { "已結束並接回" } else { "已結束" };
     let reason = with_crash(format!("終端服務卡住（心跳停了超過 {secs} 秒），{tail}"), &held);
-    report(&inc, &reason, last_alive, None, now, ctx, sink);
+    report(&inc, &reason, last_alive, None, o.keyless, now, ctx, sink);
     Some(inc)
 }
 
@@ -287,7 +292,7 @@ mod tests {
         dispose: RefCell<Disposal>,
         disposed: Cell<u32>,
         records: RefCell<Vec<String>>,
-        resumes: RefCell<Vec<(Vec<String>, bool)>>,
+        resumes: RefCell<Vec<(Vec<Member>, bool)>>,
         /// 最後一次處置收到的（心跳所屬的 mux, seq）
         args: Cell<Option<((u32, u64), u64)>>,
         /// 開得到控制代碼時，讀出來的結束碼（None＝開不到控制代碼）
@@ -317,7 +322,7 @@ mod tests {
         fn record(&self, line: &str) {
             self.records.borrow_mut().push(line.to_string());
         }
-        fn resume(&self, partners: Vec<String>, resume: bool) {
+        fn resume(&self, partners: Vec<Member>, resume: bool) {
             self.resumes.borrow_mut().push((partners, resume));
         }
         fn dispose_stuck(&self, expected: (u32, u64), seq: u64) -> Disposal {
@@ -329,7 +334,7 @@ mod tests {
 
     fn obs(live: Option<(u32, u64)>, hb: Hb) -> Observed {
         let hb_at = matches!(hb, Hb::Stale { .. }).then_some((M1, 50));
-        Observed { live, partners: if live.is_some() { vec!["甲".to_string(), "乙".to_string()] } else { vec![] }, hb, hb_at, ..Default::default() }
+        Observed { live, partners: if live.is_some() { s(&["甲", "乙"]) } else { vec![] }, hb, hb_at, ..Default::default() }
     }
 
     struct Env {
@@ -349,14 +354,14 @@ mod tests {
         fn ended(&mut self, o: &Observed, exited: &[&str], crashed: &[&str], now: u64, sink: &Rig) -> Option<Incident> {
             let file = self.dir.path().join(crate::launch::mux_watch::STATE_FILE);
             let ctx = Round { state_file: &file, work_dir: self.dir.path(), uptime_secs: 600 };
-            let exited: Vec<String> = exited.iter().map(|s| s.to_string()).collect();
-            let crashed: Vec<(String, i32)> = crashed.iter().map(|s| (s.to_string(), CRASH)).collect();
+            let exited: Vec<Member> = s(exited);
+            let crashed: Vec<(Member, i32)> = s(crashed).into_iter().map(|m| (m, CRASH)).collect();
             run_round_stuck(&mut self.w, &mut self.tr, &mut self.guard, o, &exited, &crashed, now, &ctx, sink)
         }
         /// 收發室讀到的（確定中斷還沒接回的, 確定自己結束的）
-        fn mail_view(&self, now: u64) -> (Vec<String>, Vec<String>) {
+        fn mail_view(&self, now: u64) -> (Vec<Member>, Vec<Member>) {
             let file = self.dir.path().join(crate::launch::mux_watch::STATE_FILE);
-            (crate::launch::mux_watch::pending_split(&file, now).0, crate::launch::mux_watch::exited_names(&file, now))
+            (crate::launch::mux_watch::pending_split(&file, now).0, crate::launch::mux_watch::exited_members(&file, now))
         }
         /// 活著且心跳正常兩輪（記下 mux 與夥伴）
         fn warm(&mut self, sink: &Rig) {
@@ -373,7 +378,7 @@ mod tests {
         let (mut e, rig) = (Env::new(), Rig::new(Disposal::Done));
         e.warm(&rig);
         let inc = e.round(&obs(Some(M1), Hb::Stale { secs: 120 }), STALE_AT, &rig).expect("處置成功，這一輪就是事故（不用等兩輪）");
-        assert_eq!((inc.partners.clone(), inc.resume), (vec!["甲".to_string(), "乙".to_string()], true));
+        assert_eq!((inc.partners.clone(), inc.resume), (s(&["甲", "乙"]), true));
         assert_eq!(rig.disposed.get(), 1);
         let line = rig.log();
         assert!(line.contains("終端服務卡住（心跳停了超過 120 秒），已結束並接回"), "{line}");
@@ -559,11 +564,11 @@ mod tests {
 
     /// 服務 `mux` 活著、裡面看得到 `names`
     fn at(mux: (u32, u64), names: &[&str]) -> Observed {
-        Observed { live: Some(mux), partners: names.iter().map(|s| s.to_string()).collect(), ..Default::default() }
+        Observed { live: Some(mux), partners: s(names), ..Default::default() }
     }
 
-    fn s(names: &[&str]) -> Vec<String> {
-        names.iter().map(|n| n.to_string()).collect()
+    fn s(names: &[&str]) -> Vec<Member> {
+        names.iter().map(|n| Member::from(*n)).collect()
     }
 
     #[test]
@@ -646,7 +651,7 @@ mod tests {
         let now = 2 * TICK_MS;
         let second = e.ended(&at(M1, &["丙"]), &[], &["乙"], now, &rig).unwrap();
         assert!(!second.resume, "十分鐘內第二次只通知");
-        assert!(e.mail_view(now).0.contains(&"乙".to_string()), "仍保留");
+        assert!(e.mail_view(now).0.contains(&"乙".into()), "仍保留");
         assert_eq!(read_notice(e.dir.path()).map(|n| (n.0, n.1)), Some((1, false)));
         let service = e.round(&at(M2, &[]), 3 * TICK_MS, &rig).unwrap();
         assert_eq!((service.partners.clone(), service.resume), (s(&["丙"]), true));
@@ -722,4 +727,7 @@ mod tests {
         e.round(&gone, 100_000, &rig);
         assert_eq!(rig.records.borrow().len(), 1, "只寫一次");
     }
+
+    // #2479：事故紀錄補「還沒認到代號的視窗」數量（測試放在 launch/mux_round_keyless_tests.rs，共用上面的 Rig／Env）
+    include!("mux_round_keyless_tests.rs");
 }

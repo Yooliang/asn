@@ -10,6 +10,7 @@ import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 import { withIdentity } from './helpers/with-identity.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 const dev = (key, label, o = {}) => withIdentity({ key, label, self: false, kind: '電腦', online: true, onlineText: '在線', reportedText: '', stateLine: '', empty: '', vendors: [], ...o })
 const devices = () => [
   dev('H', '工作機', { self: true, version: '0.2.31', platform: 'windows', stateLine: 'Claude 已登入', vendors: [{ key: 'claude', label: 'Claude', accounts: [], account: '', reported: false, extra: '', switchable: false, switchHint: '' }] }),
@@ -88,7 +89,7 @@ test('詳情的卡片標題用「這台是哪一台」，不跟「這台」標�
 })
 
 test('窄的時候整排不換行、平均排成一列（用面板寬度判斷）', () => {
-  const css = read('../ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.dv-dev\{container-type:inline-size\}/)
   assert.match(css, /\.dv-tabs\{display:flex;align-items:center;flex-wrap:nowrap;/)
   assert.match(css, /@container \(max-width:480px\)\{[^\n]*\.dv-tabs\{gap:4px\}\.dv-tabs \.asn-btn\{flex:1 1 auto;min-width:0\}/)
@@ -116,7 +117,7 @@ test('詳情的欄位：最後在線只寫在線與否；平台、ASN 版本；�
 })
 
 test('指紋跟同一張表的其他值一樣大（只保留等寬字）；工作管理員是樹，按鈕與小字窄的時候自己換行', () => {
-  const css = read('../ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.dv-kv \.pair-fp\{font-size:inherit;/)
   assert.match(css, /\.tm-act\{[^}]*flex-wrap:wrap;[^}]*justify-content:flex-end/, '按鈕靠右、放不下換行仍靠右')
   assert.match(css, /\.tm-meta\{[^}]*flex-wrap:wrap/, '小字欄位放不下就換行')

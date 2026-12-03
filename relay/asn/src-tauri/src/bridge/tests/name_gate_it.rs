@@ -23,7 +23,7 @@ struct Rig {
     reject: Arc<Mutex<Option<String>>>,
 }
 
-/// windows＝(程序編號, 名字, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號），模擬重開 ASN 前記過的
+/// windows＝(程序編號, 名字, 對話編號)；seed＝先存進 known-partners.json 的（合規名, 對話編號），模擬重開 ASN 前記過的
 async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)]) -> Rig {
     rig_ps(windows, seed, &[], None, false).await
 }
@@ -37,25 +37,15 @@ async fn rig_ps(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], known_sids
     }
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
-    let store_file = work.path().join(crate::bridge::partner_store::PARTNER_SESSIONS_FILE);
+    let store_file = work.path().join(crate::partner::store::OLD_SESSIONS_FILE);
     if !known_sids.is_empty() {
-        let mut ps = crate::bridge::partner_store::PartnerStore::default();
-        for sid in known_sids {
-            assert!(ps.record(sid, PID_B, T0), "前提：存檔收得下這筆");
-        }
-        assert!(ps.save_if_dirty(&store_file, T0).is_none());
+        let entries: serde_json::Map<String, Value> = known_sids.iter().map(|sid| (sid.to_string(), json!({ "partner_id": PID_B, "seen": T0 }))).collect();
+        std::fs::write(&store_file, json!({ "version": 1, "sessions": entries }).to_string()).unwrap();
     }
     if let Some(t) = store_text {
         std::fs::write(&store_file, t).unwrap();
     }
-    if !seed.is_empty() {
-        let mut k = Known::default();
-        for (n, sid) in seed {
-            k.touch(n, "claude", T0);
-            k.set_facts(n, WindowFacts { session: sid.to_string(), cwd: "D:\\x".into(), ..Default::default() });
-        }
-        k.save_if_dirty(&work.path().join(KNOWN_FILE), T0).unwrap();
-    }
+    seed_known(work.path(), seed);
     for (pid, name, sid) in windows {
         put_session_with_id(sessions.path(), *pid, name, sid);
     }
@@ -139,10 +129,10 @@ async fn _2544_後台認得過_70字沒有舊名_照傳_由後台_dropped_那支
     assert_eq!(r.tips("/rename"), 1);
 }
 
-/// 沒超過上限（45 字，不合規但不到 60）：照傳
+/// 沒超過上限（45 字，含空格不合規但不到 60）：照傳
 #[tokio::test]
 async fn _2544_沒超過上限_沒舊名也照傳() {
-    let n45 = "長".repeat(45);
+    let n45 = format!("長 {}", "長".repeat(43));
     let mut r = rig_ps(&[(5001, &n45, SID_A)], &[], &[], None, true).await;
     r.h.core.refresh_roster(T0 + 1_000).await; // 同步成功過之後
     assert!(r.last_posted().contains(&n45));
@@ -281,12 +271,12 @@ async fn _2498_終端清單沒跟上改名_原因進通知_同一組只講一次
     assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 1);
 }
 
-/// 同一次改名，新名既不合 ASN 命名規則（45 字）、終端標題規則又拒：視窗只收到「不合命名規則」那一則，不另收「終端清單沒跟著改」
+/// 同一次改名，新名既不合 ASN 命名規則（含空格）、終端標題規則又拒：視窗只收到「不合命名規則」那一則，不另收「終端清單沒跟著改」
 #[tokio::test]
 async fn _2498_新名不合命名規則又被終端拒_同一件事只講一次() {
     let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
     *r.reject.lock().unwrap() = Some("標題最多 40 個字".into());
-    let n45 = "長".repeat(45);
+    let n45 = format!("長 {}", "長".repeat(43));
     r.rename_in_file(5000, &n45, SID_A);
     r.h.core.refresh_roster(T0 + 1_000).await;
     assert_eq!(r.h.core.log.count("relabel rejected"), 1, "原因仍進 log");
@@ -303,8 +293,9 @@ fn _2498_同對話最後一個合規名_挑最新的一列_不合規的列不算
     let mut k = Known::default();
     let facts = |sid: &str| WindowFacts { session: sid.into(), cwd: "D:\\x".into(), ..Default::default() };
     for (n, at, sid) in [("T-舊", 100u64, SID_A), ("T-新", 200, SID_A), ("my partner", 300, SID_A), ("T-別段", 400, SID_B)] {
-        k.touch(n, "claude", at);
-        k.set_facts(n, facts(sid));
+        let id = crate::bridge::known::test_id(n);
+        k.touch(&id, n, "claude", at);
+        k.set_facts(&id, facts(sid));
     }
     k.save_if_dirty(&dir.path().join(KNOWN_FILE), 500).unwrap();
     let back = Known::load(&dir.path().join(KNOWN_FILE), 500);

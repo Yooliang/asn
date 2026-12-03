@@ -7,7 +7,7 @@ import vm from 'node:vm'
 import { SKINS, SKIN_LABEL, SKIN_SHORT, DEFAULT_SKIN, effectiveLook, normalizeSkin } from '../ui/lib/skin.mjs'
 import { catSummary } from '../ui/lib/settings-cats.mjs'
 import { normalizePrefs } from '../ui/lib/mobile.mjs'
-import { SCENARIOS, probeKind, probeSource, tableFor } from '../scripts/smoke-lib.mjs'
+import { SCENARIOS, probeKind, probeSource, tableFor } from '../scripts/smoke-lib.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -35,7 +35,7 @@ test('切到 LINE 再切回：使用者存的頭像模式、文字底色不變�
   for (const skin of ['aero', 'line', 'modern', 'aero']) { seen.push(effectiveLook(skin, saved)); assert.deepEqual(saved, { dpMode: 'left', bubble: 'none' }, `切到 ${skin} 後`) }
   assert.deepEqual(seen.map(x => x.dpMode), ['left', 'inline', 'left', 'left'])
   // 程式端：存檔與設定快照用 ui.dpMode／ui.bubble 自己的值；有效值只給對話窗格與獨立對話視窗用
-  const list = read('ui/list.js')
+  const list = jsSource('ui/list.js')
   assert.match(list, /const lookNow = computed\(\(\) => effectiveLook\(skin\.value, \{ dpMode: ui\.dpMode, bubble: ui\.bubble \}\)\)/)
   assert.match(list, /winMode: ui\.mode, dpMode: ui\.dpMode, bubble: ui\.bubble, toolbar: ui\.toolbar/, '存檔用使用者自己的值')
   assert.match(list, /mode: ui\.mode, dpMode: ui\.dpMode, toolbar: ui\.toolbar, bubble: ui\.bubble,\n\s+tabDim/, '設定快照用使用者自己的值')

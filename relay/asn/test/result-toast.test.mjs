@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AsnToast, TOAST_KINDS, TOAST_MS, UI_KIT, currentResult, dismissResult, pauseResult, resumeResult, showResult, toastAnchorStyle, toastDuration, toastPlace, toastView } from '../ui/lib/ui-kit.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const read = p => fs.readFileSync(path.join(UI, p), 'utf8').replace(/\r\n/g, '\n')
@@ -238,8 +238,8 @@ test('#2425 終端與對方畫面的錨點掛在 .term-view-screen（畫面本�
     assert.match(src, /<div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top"/, `${f}：畫面本體是貼上緣的對話錨點`)
     assert.doesNotMatch(src, /<div class="term-view(?: [^"]*)?"[^>]*[ "]data-toast-anchor=/, `${f}：外層容器不能一直是錨點（只有已結束時才是，見下一條）`)
   }
-  assert.match(read('lib/chatpane.mjs'), /<div class="msgs" data-toast-anchor="chat" ref/, '訊息區貼下緣（沒有 edge）')
-  assert.doesNotMatch(read('lib/chatpane.mjs'), /data-toast-edge/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /<div class="msgs" data-toast-anchor="chat" ref/, '訊息區貼下緣（沒有 edge）')
+  assert.doesNotMatch(jsSource('ui/lib/chatpane.mjs'), /data-toast-edge/)
 })
 
 test('#2452 終端「已結束觀看」：畫面本體與訊息區都藏著時，整塊終端區當對話錨點（貼下緣，在輸入區上面、「重新看」狀態列的上方）；沒結束時不是錨點', () => {
@@ -252,7 +252,7 @@ test('#2452 終端「已結束觀看」：畫面本體與訊息區都藏著時�
   }
   // 優先順序靠「第一個看得到的」自然排出：訊息區看得到時終端區不看（一邊顯示終端時 .conv 整個藏起來）；畫面本體看得到時終端區不是錨點（phase 不是 ended）；
   // 兩者都藏、只剩已結束的終端區時才輪到它。「重新看」在 chatpane 最下面的狀態列（.typing），終端區在輸入區上面，所以貼終端區下緣不蓋到
-  const pane = read('lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(pane.indexOf('<remote-view') < pane.indexOf('<div class="typing"'), '終端區在狀態列之前（上面）')
   assert.match(pane, /GRACE_AGAIN_LABEL \}\}<\/button>/, '「重新看」鈕畫在狀態列')
 })
@@ -278,12 +278,12 @@ test('#2425 AsnToast 依 at 寫行內位置：給 at 才有，手機（沒給）
 })
 
 test('#2425 電腦版位置的接線：訊息區與名單區各有錨點；封存／釘選滿的呼叫端各自說 at；CSS 預設只給手機與找不到錨點時用（底部）', () => {
-  assert.match(read('lib/chatpane.mjs'), /<div class="msgs" data-toast-anchor="chat"/, '訊息區（輸入區正上方）是對話錨點')
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /<div class="msgs" data-toast-anchor="chat"/, '訊息區（輸入區正上方）是對話錨點')
   assert.match(read('list.html'), /<div class="content" role="tabpanel" data-toast-anchor="list">/, '名單區（搜尋框與分頁列下面）是名單錨點')
   assert.match(read('lib/actionbar.mjs'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'chat' \}\)/, '功能列的封存：對話視窗')
-  assert.match(read('list.js'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/, '名單的封存：名單區')
-  assert.match(read('list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')
-  assert.doesNotMatch(read('m.js'), /\bat: '(?:chat|list)'/, '手機不給 at，維持底部')
+  assert.match(jsSource('ui/list.js'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/, '名單的封存：名單區')
+  assert.match(jsSource('ui/list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')
+  assert.doesNotMatch(jsSource('ui/m.js'), /\bat: '(?:chat|list)'/, '手機不給 at，維持底部')
   const css = read('kit.css')
   const base = css.split('\n').find(l => /^\.asn-toast\{/.test(l))
   assert.match(base, /bottom:var\(--toast-bottom\)/, '預設在底部（手機）')
@@ -324,7 +324,7 @@ test('#2425 三個頁面根部各掛一個 <asn-toast>，並註冊元件（電�
 
 // ---- 五處搬遷：條件與字不變，種類帶對 ----
 test('#2425 第 1 處 電腦釘選滿：togglePin 失敗（滿 50 個）才提示，種類 fail、字用 togglePin 回的原文；成功不提示', () => {
-  const src = read('list.js')
+  const src = jsSource('ui/list.js')
   const fn = src.slice(src.indexOf('function togglePinChat'), src.indexOf('// 設備順序同步到帳號層'))
   assert.match(fn, /if \(r\.ok\) chatPins\.value = r\.state\s*\n\s*else showResult\('fail', r\.text, \{ at: 'list' \}\)/)
   assert.doesNotMatch(src, /pinNote/, '舊的常駐 pin-note 不留')
@@ -332,7 +332,7 @@ test('#2425 第 1 處 電腦釘選滿：togglePin 失敗（滿 50 個）才提�
 })
 
 test('#2425 第 2 處 電腦封存結果：封存／取消封存做完都提示，成功 ok、失敗 fail，字用 runArchive 回的原文', () => {
-  const src = read('list.js')
+  const src = jsSource('ui/list.js')
   const fn = src.slice(src.indexOf('async function setArchived'), src.indexOf('function closeOpDlg'))
   assert.match(fn, /const r = await runArchive\(transport, f, archived\)\s*\n\s*if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/)
   assert.doesNotMatch(src, /archiveNote/)
@@ -349,7 +349,7 @@ test('#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存�
 })
 
 test('#2425 第 4 處 手機封存結果：onArchived 做完提示，ok／fail 照結果；m.html 不再有 m-archive-note', () => {
-  const src = read('m.js')
+  const src = jsSource('ui/m.js')
   const fn = src.slice(src.indexOf('const onArchived = async r => {'), src.indexOf('const opRunner = createOpRunner'))
   assert.match(fn, /if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', r\.text\)/)
   assert.doesNotMatch(src, /archiveNote/)
@@ -369,7 +369,7 @@ test('#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fa
 })
 
 test('#2425 第 5 處 手機釘選滿與其餘 showToast 呼叫端：全部改走 showResult，種類帶對；本機不再留一套浮動提示', () => {
-  const src = read('m.js')
+  const src = jsSource('ui/m.js')
   assert.match(src, /else showResult\('fail', r\.text\)/, '釘選滿')
   assert.match(src, /if \(cloudSt\.msg\) showResult\('fail', cloudSt\.msg\)/, '離開雲端頁的提示')
   assert.match(src, /showResult\(v\.phase === 'done' \? 'ok' : 'fail', acctResultToast\(v, \{ label, email \}\)\)/, '切換帳號結果：成功 ok、其餘 fail')

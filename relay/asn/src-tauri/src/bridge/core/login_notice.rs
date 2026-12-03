@@ -30,15 +30,15 @@ impl Core {
         names
             .iter()
             .map(|n| {
-                // 終端標題上的名字可能是現名也可能是 ASN 用的名字：用現名（或它對到的 ASN 用的名字）找對話編號，
-                // 上傳與記錄用 ASN 用的名字（和名單同名）
+                // 終端標題上的名字可能是現名也可能是 ASN 用的名字：換成 ASN 用的名字再認人（和名單同名，上傳與記錄也用它）
                 let shown = self.effective_of_raw(n);
-                let mut same = self.claude_roster.iter().filter(|w| same_name(&w.name, n) || same_name(&self.effective_of_raw(&w.name), &shown));
+                let matched = self.partners_at(None, &shown);
+                let mut same = matched.iter().filter_map(|id| self.window(Some(id))).filter(|w| w.engine == "claude");
                 let sid = match (same.next(), same.next()) {
                     (Some(w), None) => w.session_id.as_deref(),
                     _ => None,
                 };
-                LoginWin::new(&shown, sid)
+                LoginWin::new(&shown, sid).of(matched.first().cloned())
             })
             .collect()
     }

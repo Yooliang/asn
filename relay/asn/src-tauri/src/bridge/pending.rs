@@ -1,7 +1,9 @@
 //! 回覆對應表持久化（WORK_DIR/pending.json）：格式沿用舊 Node 橋，
 //! 所以裝過舊版的電腦換手時，對應表接得上。只存轉回覆需要的最小欄位，不存信件內文。
 //! 檔案損毀或欄位怪異時安全忽略（回傳空狀態）。
+use crate::partner::id::PartnerId;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::path::Path;
 
 pub const VERSION: u64 = 1;
@@ -43,6 +45,8 @@ pub struct Pending {
     pub from_node: String,
     pub from_agent: String,
     pub target: String,
+    /// 收件夥伴的代號：改名後 `target` 照它換成現在的名字（收件人不在名單上時還沒有）
+    pub target_id: Option<PartnerId>,
     pub state: State,
     pub t0: u64,
     pub t: u64,
@@ -63,7 +67,7 @@ impl Pending {
     pub fn new(id: &str, from_node: &str, from_agent: &str, target: &str, now: u64, no_reply: bool) -> Pending {
         Pending {
             id: id.into(), from_node: from_node.into(), from_agent: from_agent.into(), target: target.into(),
-            state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false,
+            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false,
         }
     }
 }
@@ -78,7 +82,7 @@ pub struct LastReq {
 
 pub fn to_record(p: &Pending) -> Value {
     json!({
-        "id": p.id, "from_node": p.from_node, "from_agent": p.from_agent, "target": p.target,
+        "id": p.id, "from_node": p.from_node, "from_agent": p.from_agent, "target": p.target, "target_id": p.target_id,
         "state": p.state.name(), "t0": p.t0, "t": p.t, "noReply": p.no_reply, "replied": p.replied,
         "notifiedAt": p.notified_at, "nudged": p.nudged, "channel": p.channel,
         "room": p.room.as_ref().map(|r| json!({ "id": r.id, "seq": r.seq, "window": if r.window.is_empty() { Value::Null } else { json!(r.window) }, "member": if r.member.is_empty() { Value::Null } else { json!(r.member) } })),
@@ -86,11 +90,11 @@ pub fn to_record(p: &Pending) -> Value {
 }
 
 /// 快照：只含 waiting／notified／held（forwarding 重啟後由 inbox 重送；done 不用留）
-pub fn snapshot(pending: &[Pending], last: &std::collections::BTreeMap<String, LastReq>) -> Value {
+pub fn snapshot(pending: &[Pending], last: &HashMap<PartnerId, LastReq>) -> Value {
     let items: Vec<Value> = pending.iter().filter(|p| matches!(p.state, State::Waiting | State::Notified | State::Held)).map(to_record).collect();
     let mut lr = Map::new();
     for (k, v) in last {
-        lr.insert(k.clone(), json!({ "from_node": v.from_node, "from_agent": v.from_agent, "mail_id": v.mail_id, "t": v.t }));
+        lr.insert(k.to_string(), json!({ "from_node": v.from_node, "from_agent": v.from_agent, "mail_id": v.mail_id, "t": v.t }));
     }
     json!({ "version": VERSION, "pending": items, "lastRequester": lr })
 }
@@ -121,6 +125,7 @@ fn from_record(r: &Value) -> Option<Pending> {
     });
     Some(Pending {
         id: id.into(), from_node: s("from_node").unwrap_or("").into(), from_agent: s("from_agent").unwrap_or("").into(), target: target.into(),
+        target_id: s("target_id").and_then(|i| i.parse().ok()),
         state, t0, t, no_reply: r.get("noReply").and_then(Value::as_bool).unwrap_or(false), replied: r.get("replied").and_then(Value::as_bool).unwrap_or(false),
         notified_at: if state == State::Notified { notified_at } else { None }, nudged: r.get("nudged").and_then(Value::as_bool).unwrap_or(false), channel: r.get("channel").and_then(Value::as_bool).unwrap_or(false), sender_desc: String::new(), room,
     })
@@ -128,7 +133,8 @@ fn from_record(r: &Value) -> Option<Pending> {
 
 pub struct Loaded {
     pub pending: Vec<Pending>,
-    pub last: std::collections::BTreeMap<String, LastReq>,
+    /// 上一位寄件人（鍵是收件夥伴的代號；舊版以名字為鍵的不讀）
+    pub last: HashMap<PartnerId, LastReq>,
     pub dropped: usize,
     pub error: Option<String>,
     /// 收發室 worker 額度重置時間（毫秒，0＝沒有；範圍由呼叫端驗）
@@ -174,19 +180,20 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
         }
     }
     if let Some(lr) = data.get("lastRequester").and_then(Value::as_object) {
-        for (target, v) in lr {
+        for (key, v) in lr {
             let ok = (|| {
+                let partner = key.parse::<PartnerId>().ok()?;
                 let from_node = v.get("from_node")?.as_str()?;
                 let mail_id = v.get("mail_id")?.as_str()?;
                 let t = num(v.get("t")?)?;
                 if now.saturating_sub(t) > keep_ms {
                     return None;
                 }
-                Some(LastReq { from_node: from_node.into(), from_agent: v.get("from_agent").and_then(Value::as_str).unwrap_or("").into(), mail_id: mail_id.into(), t })
+                Some((partner, LastReq { from_node: from_node.into(), from_agent: v.get("from_agent").and_then(Value::as_str).unwrap_or("").into(), mail_id: mail_id.into(), t }))
             })();
             match ok {
-                Some(l) => {
-                    out.last.insert(target.clone(), l);
+                Some((partner, l)) => {
+                    out.last.insert(partner, l);
                 }
                 None => out.dropped += 1,
             }
@@ -198,7 +205,6 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
 
     fn p(id: &str, state: State, t0: u64) -> Pending {
         let mut x = Pending::new(id, "W", "W-政策", "T-甲", t0, false);
@@ -212,8 +218,8 @@ mod tests {
     #[test]
     fn 快照只含_waiting_與_notified_來回一致_不含內文() {
         let list = vec![p("a", State::Forwarding, 10), p("b", State::Waiting, 10), p("c", State::Notified, 10), p("d", State::Done, 10)];
-        let mut last = BTreeMap::new();
-        last.insert("T-甲".to_string(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "b".into(), t: 11 });
+        let mut last = HashMap::new();
+        last.insert("p_00000000000000000001".parse::<PartnerId>().unwrap(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "b".into(), t: 11 });
         let snap = snapshot(&list, &last);
         assert_eq!(snap["pending"].as_array().unwrap().len(), 2);
         assert!(!snap.to_string().contains("body"));
@@ -224,7 +230,7 @@ mod tests {
         let l = load_state(&f, 100, 1000);
         assert_eq!(l.pending.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec!["b", "c"]);
         assert_eq!(l.pending[1].notified_at, Some(15));
-        assert_eq!(l.last["T-甲"].mail_id, "b");
+        assert_eq!(l.last[&"p_00000000000000000001".parse::<PartnerId>().unwrap()].mail_id, "b");
         assert_eq!((l.dropped, l.error), (0, None));
     }
 
@@ -234,7 +240,7 @@ mod tests {
         a.room = Some(RoomRef { id: "R1".into(), seq: 4, window: "T-視窗甲".into(), member: "T~T-視窗甲".into() });
         let mut b = p("room-b", State::Waiting, 10);
         b.room = Some(RoomRef { id: "R1".into(), seq: 5, window: String::new(), member: String::new() });
-        let snap = snapshot(&[a, b], &BTreeMap::new());
+        let snap = snapshot(&[a, b], &HashMap::new());
         assert_eq!(snap["pending"][0]["room"], json!({"id": "R1", "seq": 4, "window": "T-視窗甲", "member": "T~T-視窗甲"}));
         assert_eq!(snap["pending"][1]["room"]["window"], Value::Null, "與 Node 橋相同：節點本身存 null");
         let d = tempfile::tempdir().unwrap();
@@ -249,11 +255,11 @@ mod tests {
     fn 過期_欄位怪異_損毀檔案都安全忽略() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("pending.json");
-        std::fs::write(&f, r#"{"version":1,"pending":[{"id":"old","target":"x","state":"waiting","t0":1,"t":1},{"id":"bad","state":"waiting"},{"id":"n","target":"x","state":"notified","t0":5,"t":5},{"id":"room1","target":"x","state":"waiting","t0":900,"t":900,"room":{"id":"r","seq":1}}],"lastRequester":{"x":{"from_node":"W","mail_id":"m","t":1},"y":{"from_node":"W","mail_id":"m","t":950}}}"#).unwrap();
+        std::fs::write(&f, r#"{"version":1,"pending":[{"id":"old","target":"x","state":"waiting","t0":1,"t":1},{"id":"bad","state":"waiting"},{"id":"n","target":"x","state":"notified","t0":5,"t":5},{"id":"room1","target":"x","state":"waiting","t0":900,"t":900,"room":{"id":"r","seq":1}}],"lastRequester":{"p_0000000000000000000a":{"from_node":"W","mail_id":"m","t":1},"p_0000000000000000000b":{"from_node":"W","mail_id":"m","t":950}}}"#).unwrap();
         let l = load_state(&f, 1000, 500);
         assert_eq!(l.pending.len(), 1, "過期的、欄位不全的、notified 沒有 notifiedAt 的都不載入");
         assert_eq!(l.pending[0].room, Some(RoomRef { id: "r".into(), seq: 1, window: String::new(), member: String::new() }), "群組項目載回來（第二段）");
-        assert_eq!(l.last.keys().collect::<Vec<_>>(), vec!["y"]);
+        assert_eq!(l.last.keys().map(|k| k.to_string()).collect::<Vec<_>>(), ["p_0000000000000000000b"]);
         assert_eq!(l.dropped, 4);
         std::fs::write(&f, "{壞掉").unwrap();
         assert!(load_state(&f, 1, 1).error.unwrap().contains("損毀"));

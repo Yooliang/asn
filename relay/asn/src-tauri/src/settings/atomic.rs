@@ -302,12 +302,13 @@ mod tests {
     // 每處以「呼叫的開頭」當錨點，檢查同一行用的是哪個 Opts。
     #[test]
     fn 佇列與設定的寫入點用的是會fsync的類別() {
-        let sites: [(&str, &str, &str, &str); 5] = [
-            ("acct_remote.rs outbox", include_str!("../acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE"),
+        let sites: [(&str, &str, &str, &str); 6] = [
+            ("acct_remote.rs outbox", crate::settings::src_scan::module_source("acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE"),
             ("account.rs login_skipped", include_str!("../account.rs"), "atomic::write(&f, b\"1\"", "SETTINGS"),
             ("account.rs device_id", include_str!("../account.rs"), "atomic::write(&f, id.as_bytes()", "SETTINGS"),
             ("bridge/engines/partner_queue.rs 名冊", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS"),
-            ("bridge/core.rs pending 存檔", include_str!("../bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE"),
+            ("bridge/core.rs pending 存檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE"),
+            ("partner/store.rs 夥伴目錄檔", include_str!("../partner/store.rs"), "atomic::write(&work_dir.join(PARTNER_DIRECTORY_FILE)", "SETTINGS"),
         ];
         for (name, src, anchor, want) in sites {
             let i = src.find(anchor).unwrap_or_else(|| panic!("{name}：找不到寫入呼叫（{anchor}）"));
@@ -325,14 +326,14 @@ mod tests {
         assert!(r.contains(r#"MeDoc, "asn-me", 1, true, atomic::SETTINGS, true"#) && r.contains(r#"OnboardDoc, "asn-onboard", 1, true, atomic::SETTINGS, true"#));
         // 這幾處不准再有舊的 STATE 包裝呼叫（同檔其他處留給 2b，所以只查這幾處的檔案路徑）
         for (src, bad) in [
-            (include_str!("../acct_remote.rs"), "crate::write_atomic(&outbox_path("),
-            (include_str!("../acct_remote.rs"), "crate::write_atomic(&prefs_path("),
+            (crate::settings::src_scan::module_source("acct_remote.rs"), "crate::write_atomic(&outbox_path("),
+            (crate::settings::src_scan::module_source("acct_remote.rs"), "crate::write_atomic(&prefs_path("),
             (include_str!("../agent_setup/switch.rs"), "crate::write_atomic("),
             (include_str!("../account.rs"), "crate::write_atomic("),
-            (include_str!("../bridge/mod.rs"), "crate::write_atomic(&settings_path("),
+            (crate::settings::src_scan::module_source("bridge/mod.rs"), "crate::write_atomic(&settings_path("),
             (include_str!("../bridge/engines/partner_queue.rs"), "crate::write_atomic(file, &json!("),
-            (include_str!("../bridge/core.rs"), "crate::write_atomic("),
-            (include_str!("../bridge/core.rs"), "pending::save_atomic("),
+            (crate::settings::src_scan::module_source("bridge/core.rs"), "crate::write_atomic("),
+            (crate::settings::src_scan::module_source("bridge/core.rs"), "pending::save_atomic("),
         ] {
             assert!(!src.contains(bad), "還有走 {bad}（STATE）的呼叫");
         }
@@ -374,7 +375,7 @@ mod tests {
     #[test]
     fn 收發室設定與啟動偏好的正式碼不准自己寫檔() {
         for (name, src) in [
-            ("bridge/mod.rs", include_str!("../bridge/mod.rs")),
+            ("bridge/mod.rs", crate::settings::src_scan::module_source("bridge/mod.rs")),
             ("launch/prefs.rs", include_str!("../launch/prefs.rs")),
             ("launch/cwds.rs", include_str!("../launch/cwds.rs")),
         ] {
@@ -391,7 +392,7 @@ mod tests {
     #[test]
     fn 內嵌寫入改走統一寫入後每處的類別() {
         let sites: [(&str, &str, &str, &str, usize); 32] = [
-            ("partner_queue 名冊 forget／rename", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, v.to_string()", "SETTINGS", 2),
+            ("partner_queue 名冊 forget／rename", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, v.to_string()", "SETTINGS", 3),
             ("upstream_retry 補送名單", include_str!("../bridge/core/upstream_retry.rs"), "atomic::write(&file, t.as_bytes()", "QUEUE", 1),
             ("pi.rs 收件匣", include_str!("../bridge/engines/pi.rs"), "atomic::write(&target, body.as_bytes()", "QUEUE", 1),
             ("grok_accounts write_bytes（帳號 auth，只有本人可讀）", include_str!("../grok_accounts.rs"), "atomic::write(path, bytes", "SECRET_SETTINGS", 1),
@@ -407,23 +408,23 @@ mod tests {
             ("cli/room.rs room-seen", include_str!("../cli/room.rs"), "atomic::write(&f, serde_json", "STATE", 1),
             ("invite_link 信箱檔", include_str!("../invite_link.rs"), "atomic::write(&dir.join(INBOX_FILE)", "STATE", 1),
             ("mux_round 接回通知", include_str!("../launch/mux_round.rs"), "atomic::write(&work_dir.join(RESUME_NOTICE_FILE)", "STATE", 1),
-            ("mux_watch 看不到通知", include_str!("../launch/mux_watch.rs"), "atomic::write(&work_dir.join(BLIND_FILE)", "STATE", 1),
-            ("mux_watch 服務停通知", include_str!("../launch/mux_watch.rs"), "atomic::write(&work_dir.join(NOTICE_FILE)", "STATE", 1),
-            ("wezterm_fetch 退避紀錄", include_str!("../launch/wezterm_fetch.rs"), "atomic::write(&root.join(STATE_FILE)", "STATE", 1),
+            ("mux_watch 看不到通知", crate::settings::src_scan::module_source("launch/mux_watch.rs"), "atomic::write(&work_dir.join(BLIND_FILE)", "STATE", 1),
+            ("mux_watch 服務停通知", crate::settings::src_scan::module_source("launch/mux_watch.rs"), "atomic::write(&work_dir.join(NOTICE_FILE)", "STATE", 1),
+            ("wezterm_fetch 退避紀錄", crate::settings::src_scan::module_source("launch/wezterm_fetch.rs"), "atomic::write(&root.join(STATE_FILE)", "STATE", 1),
             ("pi_control 控制請求", include_str!("../bridge/engines/pi_control.rs"), "atomic::write(&target, v.to_string()", "STATE", 1),
-            ("term.rs 畫面判斷", include_str!("../launch/term.rs"), "atomic::write(&path, body.as_bytes()", "STATE", 1),
+            ("term.rs 畫面判斷", crate::settings::src_scan::module_source("launch/term.rs"), "atomic::write(&path, body.as_bytes()", "STATE", 1),
             ("claude_extra stops", include_str!("../claude_extra.rs"), "atomic::write(&stops_path(home)", "STATE", 1),
-            ("launcher launch-history", include_str!("../bridge/launcher.rs"), "atomic::write(&self.history_file()", "STATE", 1),
+            ("launcher launch-history", crate::settings::src_scan::module_source("bridge/launcher.rs"), "atomic::write(&self.history_file()", "STATE", 1),
             ("orphans bridge.last", include_str!("../bridge/orphans.rs"), "atomic::write(&last_file(work_dir)", "STATE", 1),
             ("channel_turns 記號", include_str!("../bridge/channel_turns.rs"), "atomic::write(&p, b\"1\"", "STATE", 1),
             ("auth_notice 日誌截半", include_str!("../auth_notice.rs"), "atomic::write(&p, keep.as_bytes()", "STATE", 1),
-            ("acct_remote 日誌截半", include_str!("../acct_remote.rs"), "atomic::write(&p, keep.as_bytes()", "STATE", 1),
+            ("acct_remote 日誌截半", crate::settings::src_scan::module_source("acct_remote.rs"), "atomic::write(&p, keep.as_bytes()", "STATE", 1),
             ("quota_core/merge 日誌截半", include_str!("../quota_core/merge.rs"), "atomic::write(p, keep.as_bytes()", "STATE", 1),
             // 2a 已改、這張順手把「名冊與補送」以外的同檔舊呼叫也釘住
             ("partner_queue 名冊 remember", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS", 1),
-            ("bridge/core.rs pending 存檔", include_str!("../bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE", 1),
-            ("bridge/core.rs room_redo 補送檔", include_str!("../bridge/core.rs"), "atomic::write(&f, Value::Object(m)", "STATE", 1),
-            ("acct_remote outbox", include_str!("../acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE", 1),
+            ("bridge/core.rs pending 存檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE", 1),
+            ("bridge/core.rs room_redo 補送檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&f, Value::Object(m)", "STATE", 1),
+            ("acct_remote outbox", crate::settings::src_scan::module_source("acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE", 1),
         ];
         for (name, src, anchor, want, times) in sites {
             let prod_src = crate::settings::src_scan::prod_source(src);
@@ -441,22 +442,22 @@ mod tests {
             ("pi.rs", include_str!("../bridge/engines/pi.rs")),
             ("pi_control", include_str!("../bridge/engines/pi_control.rs")),
             ("grok_accounts", include_str!("../grok_accounts.rs")),
-            ("quota_readers", include_str!("../quota_readers.rs")),
+            ("quota_readers", crate::settings::src_scan::module_source("quota_readers.rs")),
             ("lastlogin", include_str!("../lastlogin.rs")),
             ("heartbeat", include_str!("../heartbeat.rs")),
             ("cli/room.rs", include_str!("../cli/room.rs")),
             ("invite_link", include_str!("../invite_link.rs")),
             ("mux_round", include_str!("../launch/mux_round.rs")),
-            ("mux_watch", include_str!("../launch/mux_watch.rs")),
+            ("mux_watch", crate::settings::src_scan::module_source("launch/mux_watch.rs")),
             ("watch_ledger", include_str!("../launch/watch_ledger.rs")),
-            ("wezterm_fetch", include_str!("../launch/wezterm_fetch.rs")),
+            ("wezterm_fetch", crate::settings::src_scan::module_source("launch/wezterm_fetch.rs")),
             ("pi_setup", include_str!("../launch/pi_setup.rs")),
             ("claude_extra", include_str!("../claude_extra.rs")),
-            ("launcher", include_str!("../bridge/launcher.rs")),
+            ("launcher", crate::settings::src_scan::module_source("bridge/launcher.rs")),
             ("orphans", include_str!("../bridge/orphans.rs")),
             ("channel_turns", include_str!("../bridge/channel_turns.rs")),
             ("auth_notice", include_str!("../auth_notice.rs")),
-            ("acct_remote", include_str!("../acct_remote.rs")),
+            ("acct_remote", crate::settings::src_scan::module_source("acct_remote.rs")),
             ("account", include_str!("../account.rs")),
             ("agy_install", include_str!("../agent_setup/agy_install.rs")),
             ("codex_install", include_str!("../agent_setup/codex_install.rs")),

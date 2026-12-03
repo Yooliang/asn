@@ -296,6 +296,7 @@ impl Engine for AegisEngine {
                 .map(|slug| {
                     let mut w = Window::claude(&self.i.display_name(slug), Some("idle".into()), "", 0, now, None);
                     w.engine = "aegis".into();
+                    w.worker_id = Some(slug.clone()); // #2479：夥伴目錄認它用的穩定鍵；顯示名改了鍵不換
                     w.no_fallback = true;
                     w.cwd_label_override = Some(String::new()); // 畫面會把它當標題副標露出，slug 是內部代號不給人看
                     w

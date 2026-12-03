@@ -93,21 +93,23 @@ impl Rig {
         let args = vec!["-t".to_string(), "127.0.0.1".to_string()];
         let spec = crate::launch::win_term::spec_for(name, "ping.exe", &args, false, env);
         self.svc.start_window(&self.work(), &spec).unwrap_or_else(|e| panic!("開夥伴 {name} 失敗：{e:?}"));
+        self.svc.test_tag_rows();
         self.live();
     }
 
     /// 接回（注入）：名單裡每位在新 mux 開一個窗格
-    fn resume<'a>(&'a self, got: &'a RefCell<Vec<String>>) -> impl FnOnce(Vec<String>) + 'a {
-        move |n| {
-            for name in &n {
-                self.open(name);
+    fn resume<'a>(&'a self, got: &'a RefCell<Vec<String>>) -> impl FnOnce(Vec<crate::launch::mux_watch::Member>) + 'a {
+        move |list| {
+            let shown = crate::launch::mux_watch::labels(&list);
+            for label in &shown {
+                self.open(label);
             }
-            got.borrow_mut().extend(n);
+            got.borrow_mut().extend(shown);
         }
     }
 
     fn partners(&self) -> Vec<String> {
-        sorted(self.svc.mux_snapshot().expect("讀 mux 狀態").partners)
+        sorted(crate::launch::mux_watch::labels(&self.svc.mux_snapshot().expect("讀 mux 狀態").partners))
     }
 
     fn hide_server(&self) {
@@ -148,7 +150,9 @@ fn windows_real_mux_restart() {
     for name in NAMES {
         rig.open(name);
     }
-    let (m1, _) = rig.live().expect("第一個 mux 起來了");
+    // 是不是同一個 mux 要連建立時間一起比：Windows 會把結束掉的程序編號再配給新程序
+    let first = rig.live().expect("第一個 mux 起來了");
+    let m1 = first.0;
     assert_eq!(rig.panes(), n, "舊 mux 裡有 {n} 個窗格");
     assert_eq!(rig.partners(), want, "名單上有 {n} 位");
     assert_eq!(mux_restart::pending_count(), 0);
@@ -158,8 +162,9 @@ fn windows_real_mux_restart() {
     let r = rig.svc.restart_mux(false, rig.resume(&got), |_| panic!("起得來就不該通知斷線"));
     assert_eq!(r, Ok(()), "(a) 正常重啟");
     wait("(a) 舊 mux 程序已不在", || !crate::heartbeat::pid_alive(m1));
-    let (m2, _) = rig.live().expect("(a) 新 mux 活著");
-    assert_ne!(m1, m2, "(a) 新 mux 不是舊的那一個");
+    let second = rig.live().expect("(a) 新 mux 活著");
+    let m2 = second.0;
+    assert_ne!(first, second, "(a) 新 mux 不是舊的那一個");
     assert!(crate::heartbeat::pid_alive(m2));
     assert_eq!(sorted(got.borrow().clone()), want, "(a) 交給接回的名單");
     wait("(a) 新 mux 窗格數＝名單", || rig.svc.restart_mux_handle().unwrap().pane_count() == Ok(n));
@@ -178,7 +183,7 @@ fn windows_real_mux_restart() {
     wait("(b) 舊 mux 程序已不在", || !crate::heartbeat::pid_alive(m2));
     assert!(rig.live().is_none(), "(b) 沒有新的 mux");
     assert!(got.borrow().is_empty(), "(b) 起不來不接回");
-    assert_eq!(sorted(STASH.get()), want, "(b) STASH 存著 {n} 位");
+    assert_eq!(sorted(crate::launch::mux_watch::labels(&STASH.get())), want, "(b) STASH 存著 {n} 位");
     assert_eq!(mux_restart::pending_count(), n);
     assert_eq!(sorted(downed.borrow().clone()), want, "(b) down 通知收到 {n} 位");
     let notice = crate::launch::mux_round::read_resume_notice(&rig.work()).expect("(b) 接回結果通知檔有排");
@@ -189,8 +194,8 @@ fn windows_real_mux_restart() {
     let got = RefCell::new(Vec::new());
     let r = rig.svc.restart_mux(false, rig.resume(&got), |_| panic!("起得來就不該通知斷線"));
     assert_eq!(r, Ok(()), "(c) 重按要成功");
-    let (m3, _) = rig.live().expect("(c) 新 mux 活著");
-    assert!(m3 != m1 && m3 != m2, "(c) 又是一個新的 mux");
+    let third = rig.live().expect("(c) 新 mux 活著");
+    assert!(third != first && third != second, "(c) 又是一個新的 mux");
     assert_eq!(sorted(got.borrow().clone()), want, "(c) 用 STASH 的名單接回");
     wait("(c) 新 mux 窗格數＝名單", || rig.svc.restart_mux_handle().unwrap().pane_count() == Ok(n));
     assert_eq!(rig.partners(), want, "(c) 名單全接回");

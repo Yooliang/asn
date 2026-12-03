@@ -14,7 +14,7 @@ import { IDENTITY_TEXT } from '../ui/lib/device-identity.mjs'
 import { ACTION_TEXT } from '../ui/lib/device-order.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../ui/shells/platform-attrs.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -116,7 +116,7 @@ test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取
   assert.deepEqual([...DEVICE_DETAIL_LAYOUTS], ['split', 'stack']); assert.deepEqual([...DEVICE_REPLACE_LAYOUTS], ['split', 'stack'])
   const desk = read('../ui/lib/settings-panel.mjs')
   assert.match(desk, /const deviceDetailLayout = ATTRS_DESKTOP\.layout/)
-  assert.match(read('../ui/m.js'), /const deviceDetailLayout = ATTRS_ANDROID\.layout/)
+  assert.match(jsSource('ui/m.js'), /const deviceDetailLayout = ATTRS_ANDROID\.layout/)
   assert.match(OPEN, /\s:layout="deviceDetailLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
   assert.match(desk, /<asn-device-detail v-else :layout="deviceDetailLayout"/)
   assert.match(desk, /<asn-device-replace :layout="deviceDetailLayout"/)

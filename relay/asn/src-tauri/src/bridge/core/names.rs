@@ -171,7 +171,8 @@ impl Core {
     /// 名單上的名字不再有測試專用的改寫：開關用 `set_show_effective(true)` 打開，名單走正式的 `refresh_roster`
     #[cfg(test)]
     pub fn test_seed_last_good(&mut self, name: &str, session: &str) {
-        self.known.touch(name, "claude", self.now);
-        self.known.set_facts(name, crate::bridge::known::WindowFacts { session: session.to_string(), cwd: "D:\\x".into(), ..Default::default() });
+        let id = crate::bridge::known::test_id(session);
+        self.known.touch(&id, name, "claude", self.now);
+        self.known.set_facts(&id, crate::bridge::known::WindowFacts { session: session.to_string(), cwd: "D:\\x".into(), ..Default::default() });
     }
 }

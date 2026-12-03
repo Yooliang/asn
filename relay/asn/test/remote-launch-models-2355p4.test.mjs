@@ -9,7 +9,7 @@ import { acpListVendor, acpListWhere } from '../ui/lib/partner-ops-ui.mjs'
 import { collectLaunchModelUsed, launchOkToastText } from '../ui/lib/partner-launch-notify.mjs'
 import { NARROW_RE, NONE_TEXT, REMOTE_REFRESH_HINT, REMOTE_RETRY_LABEL, modelState, remoteView } from '../ui/lib/remote-models.mjs'
 import { NO_ENGINE_NOTE } from '../ui/lib/model-catalog.mjs'
-import * as Vue from 'vue'
+import * as Vue from 'vue'; import { jsSource } from './helpers/js-module.mjs'
 
 const logs = []
 mock.method(console, 'info', (...a) => { logs.push(a.join(' ')) })
@@ -178,8 +178,8 @@ test('旗標消失、選擇清掉：下拉不顯示時 pickKeptWhenShown 回空�
 })
 
 test('接線：手機與電腦版都在下拉不顯示時清掉選擇', () => {
-  assert.match(read('ui/m.js'), /watch\(\(\) => lchModel\.value\.show, \(\) => \{ lch\.model = pickKeptWhenShown\(lchModel\.value, lch\.model\) \}\)/)
-  assert.match(read('ui/list.js'), /watch\(\(\) => launchModel\.value\.show, \(\) => \{ const kept = pickKeptWhenShown\(launchModel\.value, partnerDlg\.model\); if \(kept !== partnerDlg\.model\) partnerDlg\.model = kept \}\)/)
+  assert.match(jsSource('ui/m.js'), /watch\(\(\) => lchModel\.value\.show, \(\) => \{ lch\.model = pickKeptWhenShown\(lchModel\.value, lch\.model\) \}\)/)
+  assert.match(jsSource('ui/list.js'), /watch\(\(\) => launchModel\.value\.show, \(\) => \{ const kept = pickKeptWhenShown\(launchModel\.value, partnerDlg\.model\); if \(kept !== partnerDlg\.model\) partnerDlg\.model = kept \}\)/)
 })
 
 test('launchFormError：選的型號不在清單裡就請他重選', () => {
@@ -243,7 +243,7 @@ test('電腦版開好提示：只有那台回報了 model_used 才通知，內�
   assert.deepEqual(got, [{ id: 'a', node: 'Q', name: '小格', modelUsed: 'gemini-4-argon-high' }], '沒回報的（b）、格式不對的（c）、失敗的（d）都不通知；也不拿選的 gemini-x 頂替')
   assert.deepEqual(launchOkToastText('小格', 'Gemini 4 Argon (High)'), { title: '「小格」在那台開好了', line: '型號：Gemini 4 Argon (High)' })
   assert.equal(launchOkToastText('', 'x').title, '「夥伴」在那台開好了')
-  const list = read('ui/list.js')
+  const list = jsSource('ui/list.js')
   assert.match(list, /for \(const ok of collectLaunchModelUsed\(body\?\.launches, trackSnap\)\) showLaunchOkToast\(ok\)/, 'pollLaunchResults 接上開好的提示')
   assert.doesNotMatch(list, /launchOkNoticeText/, '不再用擋畫面的對話框')
   assert.match(list, /function showLaunchOkToast\(ok\) \{[\s\S]*?usedModelLabel\(remoteLaunchers\.value\[ok\.node\], ok\.modelUsed\)[\s\S]*?windowApi\.showToast\(/, '顯示名用那台的清單查、用右下角提示')
@@ -307,7 +307,7 @@ test('acpListWhere：工作者在這台＝本機、在別台＝摘要；Grok、�
 
 // ---- 接線 ----
 test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦版別台也有；手機切換模型的 Gemini 清單讀摘要', () => {
-  const html = read('ui/m.html'), m = read('ui/m.js'), list = read('ui/list.js'), lhtml = read('ui/list.html')
+  const html = read('ui/m.html'), m = jsSource('ui/m.js'), list = jsSource('ui/list.js'), lhtml = read('ui/list.html')
   assert.match(html, /v-if="lchModel\.show"[^>]*>型號<select[^>]*v-model="lch\.model"/)
   assert.match(html, /@click="reloadLchModels"/)
   assert.match(m, /buildLaunchRequest\(lch, \{[^}]*model: lchModelPick\.value/, '送出帶選的型號')
@@ -326,7 +326,7 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
 
 // ---- 二審：三處「拿掉也全綠」的守門（畫面元件不好單測，照原始碼守門的老作法）----
 test('守門：電腦版送出別台前，選的型號已不在清單裡就擋下（不悄悄改成不指定型號），且擋在組請求之前', () => {
-  const list = read('ui/list.js')
+  const list = jsSource('ui/list.js')
   const guard = list.indexOf('if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)')
   assert.ok(guard > 0, '送出時要有「選了卻不在清單」的把關')
   const build = list.indexOf('remoteLaunchRequest({ node: partnerDlg.node', guard)
@@ -334,7 +334,7 @@ test('守門：電腦版送出別台前，選的型號已不在清單裡就擋�
 })
 
 test('守門：換電腦時型號清單重置——電腦版 watch 要盯 partnerDlg.node 並清掉兩個讀取器與兩份結果', () => {
-  const list = read('ui/list.js')
+  const list = jsSource('ui/list.js')
   const m = list.match(/watch\(\(\) => \[partnerDlg\.open, partnerDlg\.node\], \(\) => \{([^\n]*)\}\)/)
   assert.ok(m, 'watch 的來源要含 partnerDlg.open 與 partnerDlg.node')
   for (const part of ['modelLoader.reset()', 'remoteModelLoader.reset()', 'launchModelViews.value = {}', 'remoteModelViews.value = {}']) {
@@ -343,7 +343,7 @@ test('守門：換電腦時型號清單重置——電腦版 watch 要盯 partne
 })
 
 test('守門：換電腦時型號清單重置——手機 resetLchModels 清讀取器與結果，換電腦與重開新夥伴都要呼叫', () => {
-  const m = read('ui/m.js')
+  const m = jsSource('ui/m.js')
   assert.match(m, /const resetLchModels = \(\) => \{ lchModelLoader\.reset\(\); lchModelViews\.value = \{\} \}/)
   const pick = m.slice(m.indexOf('function pickLaunchDevice(node)'), m.indexOf('function openLaunchNow('))
   assert.match(pick, /if \(node !== lch\.node\) \{ lch\.model = ''; resetLchModels\(\) \}/, '換一台電腦：清選擇與清單')
@@ -352,6 +352,6 @@ test('守門：換電腦時型號清單重置——手機 resetLchModels 清讀�
 })
 
 test('守門：手機離開「切換模型」時丟掉讀取結果，換看另一位夥伴不沿用上一台的清單', () => {
-  const m = read('ui/m.js')
+  const m = jsSource('ui/m.js')
   assert.match(m, /if \(phase === 'model' && where\) opsAcpLoader\.ensure\('gemini'\)\n\s*else if \(phase !== 'model'\) \{ opsAcpLoader\.reset\(\); opsAcpViews\.value = \{\} \}/)
 })

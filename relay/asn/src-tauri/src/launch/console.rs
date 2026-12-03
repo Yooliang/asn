@@ -4,8 +4,30 @@
 //! - 確認還活著：Win32 OpenProcess＋GetExitCodeProcess；
 //! - 找視窗與顯示／隱藏：Win32 EnumWindows／ShowWindow（必要時用 AttachConsole 取 GetConsoleWindow）。
 use super::PartnerConsoleReq;
+use crate::partner::directory::PartnerDirectory;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+
+impl PartnerConsoleReq {
+    /// 命令入口定下要切哪一位（#2479），之後只認這個結果、不拿名字找人。
+    /// 帶夥伴代號：問目錄那一位現在的程序；橋沒在跑、目錄沒有這一位的程序、程序已經不在＝找不到。
+    /// 沒帶代號：只有帶程序編號（由掃描結果核對）與剛開、還沒有代號（`launching`）兩種往下找，其他回找不到
+    pub(crate) fn addressed(self, directory: Option<&PartnerDirectory>, started: &dyn Fn(u32) -> Option<u64>) -> Self {
+        use super::console_resolve::{NOT_FOUND, WORKER_REASON};
+        let window = match &self.partner_id {
+            _ if self.engine.trim().eq_ignore_ascii_case("acp") => Some(Err(WORKER_REASON.to_string())),
+            Some(id) => Some(directory.and_then(|d| d.live_pid(id, started)).ok_or_else(|| NOT_FOUND.to_string())),
+            None if self.pid.is_some() || self.launching => None,
+            None => Some(Err(NOT_FOUND.to_string())),
+        };
+        Self { window, ..self }
+    }
+
+    /// 這個請求指得出一位：入口認過了（含找不到的原因），或帶了名字
+    fn identifies(&self) -> bool {
+        self.window.is_some() || !self.name.is_empty()
+    }
+}
 
 pub fn partner_console_query(req: PartnerConsoleReq) -> Result<Value, String> {
     Ok(json!(query_console(&req)?))
@@ -67,16 +89,6 @@ pub(crate) fn read_sessions(dir: &Path) -> Vec<Value> {
         out.push(v);
     }
     out
-}
-
-/// 工作階段記錄裡這個 pid 的名字（B2c：由程序反查它是哪個夥伴）。沒有這筆或沒有名字＝None
-pub(crate) fn session_name_of(sessions: &[Value], pid: u32) -> Option<String> {
-    sessions
-        .iter()
-        .find(|s| s.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)))
-        .and_then(|s| s.get("name").and_then(Value::as_str))
-        .filter(|n| !n.is_empty())
-        .map(String::from)
 }
 
 /// 從工作階段記錄挑出名字相符、互動式、而且程序還活著的 pid；同名多筆取最近啟動的
@@ -158,42 +170,44 @@ impl super::console_resolve::ConsoleOs for RealConsoleOs {
     }
 }
 
-/// B2c：這個夥伴若開在共用終端服務（mux）裡，回對照表的終端編號。先照原本的方式找到程序，再看它是不是在 mux 底下、
-/// 而且是對照表記的那個 mux 裡同名的夥伴窗格；不是就照第 1 階段的做法（回 None）
+/// B2c：這個夥伴若開在共用終端服務（mux）裡，回對照表的終端編號。先照原本的方式找到程序，再照程序認它在哪一個夥伴窗格
+/// （#2479：不看視窗叫什麼、不比終端標題）；認不到就照第 1 階段的做法（回 None）
 #[cfg(windows)]
 fn mux_target(req: &PartnerConsoleReq) -> Option<(u32, String)> {
     let src = load_sources(req);
-    mux_target_in(
-        req,
-        &src,
-        &win::pid_alive,
-        &|pid| super::switch::mux_ancestor(&super::switch::winapi::process_table(), pid, &|p| crate::heartbeat::process_started_ms(p)),
-        &super::term::mux_partner_in,
-    )
+    mux_target_in(req, &src, &win::pid_alive, &|pid| super::term::mux_row_of_process(&super::switch::RealOs, pid))
 }
 
-/// 找主控台請求指的程序（H4b）：比 sessions 檔用入口換好的現名（`session_name()`）。
-/// `mux_target`、`query_console` 都只經這一支，「找程序用現名」只有這一份
+/// 找主控台請求指的程序。入口認過的（`window`）只認那個程序；程序掃描列出的條目再核對掃描結果（在背景執行的照舊拒絕）。
+/// 其他（開窗流程的呼叫、剛開的夥伴、帶程序編號的）照請求找，比 sessions 檔用入口換好的現名（`session_name()`，H4b）。
+/// `mux_target`、`query_console` 都只經這一支，「找程序」只有這一份
 #[cfg_attr(not(windows), allow(dead_code))]
 fn resolve_console_pid(req: &PartnerConsoleReq, src: &super::console_resolve::Sources, alive: &dyn Fn(u32) -> bool) -> Result<u32, String> {
-    use super::console_resolve::{resolve_pid, Ask};
-    let ask = Ask { engine: &req.engine, name: req.session_name(), kind: req.kind.as_deref().unwrap_or(""), pid: req.pid };
+    use super::console_resolve::{resolve_pid, Ask, NOT_FOUND};
+    let kind = req.kind.as_deref().unwrap_or("");
+    let ask = match &req.window {
+        Some(found) => {
+            let pid = found.clone()?;
+            if kind != "process" {
+                return if alive(pid) { Ok(pid) } else { Err(NOT_FOUND.to_string()) };
+            }
+            Ask { engine: &req.engine, name: "", kind, pid: Some(pid) }
+        }
+        None => Ask { engine: &req.engine, name: req.session_name(), kind, pid: req.pid },
+    };
     resolve_pid(&ask, src, alive)
 }
 
-/// `mux_target` 的判斷本體（不碰系統，測試直接走這一支）：找程序用現名，比終端窗格標題仍用 `req.name`（ASN 用的名字）。
-/// `mux_of` 由程序往上找共用終端服務，`title_of` 用服務與名字找窗格編號
+/// `mux_target` 的判斷本體（不碰系統，測試直接走這一支）：找到程序之後，`row_of` 照程序回它所在的夥伴窗格編號
 #[cfg_attr(not(windows), allow(dead_code))]
 fn mux_target_in(
     req: &PartnerConsoleReq,
     src: &super::console_resolve::Sources,
     alive: &dyn Fn(u32) -> bool,
-    mux_of: &dyn Fn(u32) -> Option<(u32, u64)>,
-    title_of: &dyn Fn((u32, u64), &str) -> Option<String>,
+    row_of: &dyn Fn(u32) -> Option<String>,
 ) -> Option<(u32, String)> {
     let pid = resolve_console_pid(req, src, alive).ok()?;
-    let mux = mux_of(pid)?;
-    Some((pid, title_of(mux, &req.name)?))
+    Some((pid, row_of(pid)?))
 }
 
 /// 純邏輯：同名而且還活著的夥伴 pid。和 `partner_console_query` 同一個 `resolve_pid`，
@@ -236,7 +250,7 @@ pub(crate) fn resolve_live_partner_any(engine: &str, name: &str, raw_of: &dyn Fn
 pub(crate) fn live_partner_pid(engine: &str, name: &str) -> Option<u32> {
     #[cfg(windows)]
     {
-        let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: None, kind: None, pid: None, session_name: None };
+        let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), ..Default::default() };
         let src = load_sources(&req);
         // 名單顯示開關打開後 `name` 可能是 ASN 用的名字，視窗現名換算只問共用對照表（H4b）
         resolve_live_partner_any(engine, name, &super::term::raw_name_of, &src, &win::pid_alive, &super::live_process::real_is_claude)
@@ -252,7 +266,7 @@ pub(crate) fn live_partner_pid(engine: &str, name: &str) -> Option<u32> {
 /// 有開出來的程序編號就用它找（找視窗前一定會再和本機的程序掃描結果比對）；回有沒有顯示成功
 pub(crate) fn show_partner_window(engine: &str, name: &str, pid: Option<u32>) -> bool {
     // 先走和名單「前台」同一條（共用終端服務的窗格、已經上線的視窗）；還沒上線的視窗名單找不到它，再用開窗時的程序編號直接找它的主控台視窗
-    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), kind: None, pid: None, session_name: None };
+    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), ..Default::default() };
     if set_console_visible(&req, true).ok().and_then(|v| v.get("ok").and_then(Value::as_bool)).unwrap_or(false) {
         return true;
     }
@@ -281,19 +295,33 @@ pub(crate) fn bring_partner_to_front(engine: &str, name: &str) -> Value {
     set_console_visible(&req, true).unwrap_or_else(|e| json!({ "ok": false, "reason": e }))
 }
 
-/// 切前景的請求（H4b）：`name` 可能是 ASN 用的名字，找程序要用現名（`session_name`），比終端窗格標題仍用 `name`
+/// 切前景的請求（H4b）：`name` 可能是 ASN 用的名字，找程序要用現名（`session_name`）
 fn bring_req(engine: &str, name: &str, raw_of: &dyn Fn(&str) -> String) -> PartnerConsoleReq {
-    PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), kind: None, pid: None, session_name: None }.with_session_name(raw_of(name))
+    PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), ..Default::default() }.with_session_name(raw_of(name))
+}
+
+/// Linux：這個請求指的夥伴在共用終端服務裡的哪個窗格。入口認出程序的照程序認；
+/// 其他（開窗流程的呼叫、剛開的夥伴）仍比終端標題上的名字
+#[cfg(not(windows))]
+fn service_pane(req: &PartnerConsoleReq) -> Option<String> {
+    match &req.window {
+        Some(found) => super::term::mux_row_of_process(&super::term::term_ident::ProcOs::new(), *found.as_ref().ok()?),
+        None => super::term::mux_partner_named(&req.name),
+    }
 }
 
 fn query_console(req: &PartnerConsoleReq) -> Result<ConsoleQuery, String> {
-    if req.name.is_empty() {
+    if !req.identifies() {
         return Ok(ConsoleQuery { ok: false, can_toggle: None, visible: None, reason: Some("缺少名字".into()), pid: None, hwnd: None });
+    }
+    // 入口就找不到的：原因照回
+    if let Some(Err(reason)) = &req.window {
+        return Ok(ConsoleQuery::no(reason, None));
     }
     // Linux：只有共用終端服務裡的夥伴能切：前台＝開看畫面的視窗、背景＝收掉它（夥伴照常跑）
     #[cfg(not(windows))]
     {
-        if let Some(id) = super::term::mux_partner_named(&req.name) {
+        if let Some(id) = service_pane(req) {
             let q = super::term::mux_console_query(&id);
             return Ok(match q.get("visible").and_then(Value::as_bool) {
                 Some(v) => ConsoleQuery { ok: true, can_toggle: Some(true), visible: Some(v), reason: None, pid: None, hwnd: None },
@@ -330,8 +358,8 @@ const NOT_IN_SERVICE: &str = "這個夥伴不在共用終端服務裡，不能�
 
 fn set_console_visible(req: &PartnerConsoleReq, visible: bool) -> Result<Value, String> {
     #[cfg(not(windows))]
-    if !req.name.is_empty() {
-        if let Some(id) = super::term::mux_partner_named(&req.name) {
+    if req.identifies() {
+        if let Some(id) = service_pane(req) {
             let r = super::term::mux_console_set(&id, visible);
             super::term::view_log(&format!("mux-view set name={} visible={visible} result={r}", req.name));
             return Ok(r);
@@ -339,7 +367,7 @@ fn set_console_visible(req: &PartnerConsoleReq, visible: bool) -> Result<Value, 
     }
     // B2c：開在共用終端服務裡的夥伴沒有自己的視窗：前台＝開看畫面的 GUI、背景＝收掉它（窗格照常跑）
     #[cfg(windows)]
-    if !req.name.is_empty() {
+    if req.identifies() {
         let target = mux_target(req);
         super::term::view_log(&format!("mux-view set name={} visible={visible} target={target:?}", req.name));
         if let Some((_, id)) = target {
@@ -695,254 +723,4 @@ pub(crate) mod win {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// #2464：名單的 hidden 優先讀 visible_for_resume（重啟收掉的舊畫面仍算開著）；沒有這欄才讀 visible
-    #[test]
-    fn _2464_名單的看畫面旗標_優先讀_visible_for_resume() {
-        assert_eq!(view_flag(&json!({ "visible": false, "visible_for_resume": true })), Some(true));
-        assert_eq!(view_flag(&json!({ "visible": true, "visible_for_resume": false })), Some(false));
-        assert_eq!(view_flag(&json!({ "visible": true })), Some(true), "舊格式沒有這欄就看 visible");
-        assert_eq!(view_flag(&json!({ "ok": false })), None);
-    }
-
-    /// 接線：mux_views 一定經 view_flag 取旗標（不能自己只讀 visible）
-    #[test]
-    fn _2464_守門_mux_views_經_view_flag_取旗標() {
-        let src = include_str!("console.rs").replace("\r\n", "\n");
-        let body = src.split("fn mux_views() -> Vec<(String, bool)> {").nth(1).unwrap().split("\n}\n").next().unwrap();
-        assert!(body.contains("view_flag(&super::term::mux_console_query("), "mux_views 要經 view_flag：{body}");
-        assert!(!body.contains("\"visible\""), "mux_views 不能自己只讀 visible");
-    }
-
-    /// #596：列名單每次都可能走到 via_attach，`console-attach` 紀錄同一次執行只記第一次，之後只有前後代號不同才再記，不灌滿 ui.log
-    #[cfg(windows)]
-    #[test]
-    fn console_attach_紀錄_只記第一次_之後只有前後代號不同才再記() {
-        use std::sync::atomic::AtomicBool;
-        let seen = AtomicBool::new(false);
-        let same = (0isize, 0isize, 0isize);
-        let first = win::attach_log_decide(&seen, 100, same, same).expect("第一次要記（實機驗證要看到走過）");
-        assert!(first.contains("console-attach pid=100") && !first.contains("不相同"), "{first}");
-        for pid in [101, 102, 103] {
-            assert!(win::attach_log_decide(&seen, pid, same, same).is_none(), "之後前後相同就不再記，免得每次列名單都寫");
-        }
-        // 還原沒成功（前後不同）才再記，而且要講清楚
-        let bad = win::attach_log_decide(&seen, 104, same, (168, 172, 200)).expect("前後不同要記");
-        assert!(bad.contains("不相同：還原沒成功") && bad.contains("168"), "{bad}");
-    }
-
-    /// 真機手動驗收（#476）：走 ASN 開夥伴的同一條路（明確用 conhost.exe），在 Windows Terminal 開著別的視窗時，
-    /// 開出來的是一個程序一扇的原生主控台視窗，現有的切換找得到它、能隱藏、能叫回來。只結束自己開的那一個（記下的 PID）。
-    /// 執行：cargo test --lib -- --ignored 真機_原生主控台 --nocapture
-    #[cfg(windows)]
-    #[test]
-    #[ignore]
-    fn 真機_原生主控台開的夥伴_能隱藏能叫回來() {
-        let dir = std::env::temp_dir();
-        let pid = super::super::local::start_window("ASN-雯驗收", "ping.exe", &["-n".into(), "120".into(), "127.0.0.1".into()], &dir, false).expect("開得起來");
-        println!("ASN_TEST_PID={pid}");
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        let found = super::super::console_resolve::find_for(pid, &RealConsoleOs);
-        let result = (|| -> Result<(), String> {
-            let (owner, w) = found.clone()?;
-            println!("視窗擁有者={owner} hwnd={} visible={}", w.hwnd, w.visible);
-            win::set_visible(w.hwnd, false)?;
-            std::thread::sleep(std::time::Duration::from_millis(500));
-            if win::is_visible(w.hwnd) {
-                return Err("隱藏後還看得到".into());
-            }
-            win::set_visible(w.hwnd, true)?;
-            std::thread::sleep(std::time::Duration::from_millis(500));
-            if !win::is_visible(w.hwnd) {
-                return Err("叫回後還是看不到".into());
-            }
-            Ok(())
-        })();
-        use crate::nowin::NoWindow;
-        let _ = std::process::Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
-        result.unwrap();
-    }
-
-    fn sess(pid: u64, name: &str, started: u64, kind: &str) -> Value {
-        json!({ "pid": pid, "name": name, "sessionId": "s", "status": "idle", "startedAt": started, "kind": kind })
-    }
-
-    #[test]
-    fn 依名字挑活著的互動式工作階段_同名取最近啟動() {
-        let all = vec![sess(10, "甲", 100, "interactive"), sess(11, "甲", 200, "interactive"), sess(12, "乙", 50, "interactive"), sess(13, "甲", 300, "background")];
-        assert_eq!(pick_session_pid(&all, "甲", |_| true), Some(11));
-        assert_eq!(pick_session_pid(&all, "甲", |p| p != 11), Some(10), "最近那筆程序已不在就退到次近的");
-        assert_eq!(pick_session_pid(&all, "甲", |_| false), None);
-        assert_eq!(pick_session_pid(&all, "丙", |_| true), None);
-        assert_eq!(pick_session_pid(&all, "乙", |_| true), Some(12));
-    }
-
-    #[test]
-    fn 由_pid_反查夥伴名字() {
-        let all = vec![sess(10, "甲", 100, "interactive"), sess(11, "乙", 200, "interactive"), json!({ "pid": 12, "name": "" })];
-        assert_eq!(session_name_of(&all, 11), Some("乙".to_string()));
-        assert_eq!(session_name_of(&all, 12), None, "沒有名字不猜");
-        assert_eq!(session_name_of(&all, 99), None);
-    }
-
-    #[test]
-    fn 沒有kind欄位也算_pid缺欄位時用檔名() {
-        let d = tempfile::tempdir().unwrap();
-        std::fs::write(d.path().join("77.json"), r#"{"name":"丁","status":"idle"}"#).unwrap();
-        std::fs::write(d.path().join("88.json"), "壞掉的 json").unwrap();
-        std::fs::write(d.path().join("99.txt"), r#"{"pid":99,"name":"丁"}"#).unwrap();
-        let s = read_sessions(d.path());
-        assert_eq!(s.len(), 1);
-        assert_eq!(pick_session_pid(&s, "丁", |_| true), Some(77));
-    }
-
-    #[test]
-    fn 沒有記錄資料夾_回空() {
-        assert!(read_sessions(Path::new("Z:/不存在的資料夾/sessions")).is_empty());
-    }
-
-    #[test]
-    fn 找不到視窗的原因_Windows_Terminal_要講清楚() {
-        let wt = no_window_reason(true);
-        assert!(wt.contains("Windows Terminal") && wt.contains("分頁"));
-        assert_ne!(wt, no_window_reason(false));
-        assert!(!no_window_reason(false).contains("Windows Terminal"));
-    }
-
-    #[test]
-    fn 空名字_回說明_不當成找不到() {
-        let q = query_console(&PartnerConsoleReq { engine: "claude".into(), name: String::new(), visible: None, kind: None, pid: None, session_name: None }).unwrap();
-        assert!(!q.ok);
-    }
-
-    // ---- H4b：主控台請求的兩個名字、開新夥伴前的同名檢查（都走正式碼，不在測試裡自己組） ----
-
-    const H4B_RAW: &str = "my partner";
-
-    fn h4b_src() -> super::super::console_resolve::Sources {
-        super::super::console_resolve::Sources { sessions: vec![json!({ "pid": 5000, "name": H4B_RAW, "kind": "interactive", "startedAt": 1 })], ..Default::default() }
-    }
-
-    fn h4b_req() -> PartnerConsoleReq {
-        PartnerConsoleReq { engine: "claude".into(), name: "T-甲".into(), visible: None, kind: None, pid: None, session_name: None }
-    }
-
-    /// 找程序比 sessions 的現名：入口記下現名（session_name）就找得到，沒記（修正前）找不到
-    #[test]
-    fn h4b_主控台_找程序用入口換好的現名() {
-        let src = h4b_src();
-        assert_eq!(resolve_console_pid(&h4b_req().with_session_name(H4B_RAW.into()), &src, &|_| true), Ok(5000));
-        assert!(resolve_console_pid(&h4b_req(), &src, &|_| true).is_err(), "沒有現名就拿 ASN 用的名字去比 sessions：找不到");
-    }
-
-    /// 比終端窗格標題用 ASN 用的名字（name），不能改拿現名去比
-    #[test]
-    fn h4b_主控台_比終端標題仍用_asn_名() {
-        let src = h4b_src();
-        let req = h4b_req().with_session_name(H4B_RAW.into());
-        let titled = mux_target_in(&req, &src, &|_| true, &|p| Some((p, 7)), &|mux, n| (n == "T-甲").then(|| format!("term-{}", mux.0)));
-        assert_eq!(titled, Some((5000, "term-5000".to_string())), "標題要用 ASN 用的名字去找");
-        let by_raw = mux_target_in(&req, &src, &|_| true, &|p| Some((p, 7)), &|_, n| (n == H4B_RAW).then(|| "term".to_string()));
-        assert_eq!(by_raw, None, "拿現名去比標題是錯的");
-    }
-
-    /// 只在入口記現名：`mux_target`、`query_console` 兩處都要經 `resolve_console_pid`、不能各自組 Ask（拿掉任何一處會紅）
-    #[test]
-    fn h4b_主控台_兩個入口都經同一個找程序函式() {
-        let src = include_str!("console.rs").replace("\r\n", "\n");
-        let body = |sig: &str| -> String {
-            let at = src.find(sig).unwrap_or_else(|| panic!("找不到 {sig}"));
-            let end = src[at..].find("\n}\n").unwrap_or_else(|| panic!("{sig} 沒有結尾"));
-            src[at..at + end].to_string()
-        };
-        let mux = body("fn mux_target(");
-        assert!(mux.contains("mux_target_in("), "mux_target 要經 mux_target_in");
-        let query = body("fn query_console(");
-        assert!(query.contains("resolve_console_pid("), "query_console 要經 resolve_console_pid");
-        assert!(!query.contains("Ask {") && !mux.contains("Ask {"), "不准各自組 Ask（找程序用現名只有 resolve_console_pid 一份）");
-        assert!(body("fn mux_target_in(").contains("resolve_console_pid("), "mux_target_in 要經 resolve_console_pid");
-        assert!(body("fn resolve_console_pid(").contains("req.session_name()"), "找程序用的名字是 session_name()");
-    }
-
-    /// 開新夥伴前的同名檢查：現名、ASN 用的名字任一個相同都算同名；開關關著（對照是空的）行為不變
-    #[test]
-    fn h4b_同名檢查_現名與_asn_名任一個相同都算() {
-        let src = h4b_src();
-        let mapped = |n: &str| if n == "T-甲" { H4B_RAW.to_string() } else { n.to_string() };
-        let any = |name: &str, raw_of: &dyn Fn(&str) -> String| resolve_live_partner_any("claude", name, raw_of, &src, &|_| true, &|_| true);
-        assert_eq!(any("T-甲", &mapped), Some(5000), "用 ASN 用的名字開新夥伴：要找到既有的視窗（修正前比不到、會開出第二個）");
-        assert_eq!(any(H4B_RAW, &mapped), Some(5000), "用現名也找得到");
-        assert_eq!(any("別人", &mapped), None);
-        let identity = |n: &str| n.to_string();
-        assert_eq!(any("T-甲", &identity), None, "開關關著對照表是空的：ASN 用的名字比不到，與以前相同");
-        assert_eq!(any(H4B_RAW, &identity), Some(5000));
-    }
-
-    /// 切前景的請求：找程序用現名、比標題用 ASN 用的名字
-    #[test]
-    fn h4b_切前景_請求帶現名() {
-        let req = bring_req("claude", "T-甲", &|n| if n == "T-甲" { H4B_RAW.to_string() } else { n.to_string() });
-        assert_eq!((req.name.as_str(), req.session_name(), req.visible), ("T-甲", H4B_RAW, Some(true)));
-        let plain = bring_req("claude", H4B_RAW, &|n| n.to_string());
-        assert_eq!((plain.name.as_str(), plain.session_name()), (H4B_RAW, H4B_RAW), "對照是空的：原樣");
-    }
-
-    /// 正式的 `live_partner_pid`、`bring_partner_to_front` 要經上面兩支（真的找 sessions 的部分碰系統，只能守接線）
-    #[test]
-    fn h4b_同名檢查與切前景_接上共用對照表() {
-        let src = include_str!("console.rs").replace("\r\n", "\n");
-        let body = |sig: &str| -> String {
-            let at = src.find(sig).unwrap_or_else(|| panic!("找不到 {sig}"));
-            let end = src[at..].find("\n}\n").unwrap_or_else(|| panic!("{sig} 沒有結尾"));
-            src[at..at + end].to_string()
-        };
-        let live = body("pub(crate) fn live_partner_pid(");
-        assert!(live.contains("resolve_live_partner_any(") && live.contains("term::raw_name_of"), "live_partner_pid 要經 resolve_live_partner_any，換算接共用對照表");
-        let front = body("pub(crate) fn bring_partner_to_front(");
-        assert!(front.contains("bring_req(") && front.contains("term::raw_name_of"), "bring_partner_to_front 要經 bring_req，換算接共用對照表");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn 自己的程序算活著_不存在的pid不算() {
-        assert!(win::pid_alive(std::process::id()));
-        assert!(!win::pid_alive(0x7fff_fff0));
-    }
-
-
-    /// 真的開一個隱藏的主控台子程序（跟 App 開夥伴同一招：powershell Start-Process -WindowStyle Hidden），
-    /// 查詢、顯示一下、再隱藏、結束。只結束自己啟動並記下 PID 的那一個。
-    /// 手動跑：cargo test --manifest-path src-tauri/Cargo.toml console_real -- --ignored --nocapture
-    #[cfg(windows)]
-    #[test]
-    #[ignore]
-    fn console_real_假主控台子程序查詢與切換() {
-        // 會在桌面上冒出主控台視窗（預設終端機是 Windows Terminal 時藏不住），只准人手動跑
-        if std::env::var("ASN_MANUAL_TEST").as_deref() != Ok("1") { eprintln!("略過：要手動跑請設 ASN_MANUAL_TEST=1"); return; }
-        use crate::nowin::NoWindow;
-        let script = "$p = Start-Process -FilePath ping.exe -ArgumentList '-n','60','127.0.0.1' -WindowStyle Hidden -PassThru; [Console]::Out.Write($p.Id)";
-        let out = std::process::Command::new("powershell").no_window().args(["-NoProfile", "-NonInteractive", "-Command", script]).output().unwrap();
-        let pid: u32 = String::from_utf8_lossy(&out.stdout).trim().parse().expect("拿到 PID");
-        struct Reap(u32);
-        impl Drop for Reap {
-            fn drop(&mut self) {
-                let _ = std::process::Command::new("taskkill").no_window().args(["/PID", &self.0.to_string(), "/F"]).output();
-            }
-        }
-        let reap = Reap(pid);
-        std::thread::sleep(std::time::Duration::from_millis(800));
-        assert!(win::pid_alive(pid));
-        let w = win::find_console(pid).expect("應該找得到主控台視窗");
-        eprintln!("pid={pid} hwnd={} 一開始可見={}", w.hwnd, w.visible);
-        assert!(!w.visible, "Hidden 啟動的");
-        win::set_visible(w.hwnd, true).unwrap();
-        assert!(win::find_console(pid).unwrap().visible);
-        win::set_visible(w.hwnd, false).unwrap();
-        assert!(!win::find_console(pid).unwrap().visible);
-        drop(reap);
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(!win::pid_alive(pid));
-    }
-}
+mod tests;

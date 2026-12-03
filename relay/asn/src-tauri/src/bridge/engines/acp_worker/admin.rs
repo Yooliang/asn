@@ -1,6 +1,6 @@
 //! 工作者的遠端管理（詳情、重開、換班接手）。放在 acp_worker 的子模組，才讀得到它的私有欄位。
 //! 只動收發室自己啟動、記錄在案的驅動程序：結束的是驅動回報的那個 pid（帳本上的那一個），絕不用名稱比對找程序。
-use super::{Store, Worker};
+use super::Worker;
 use crate::bridge::engines::acp_config::WorkerCfg;
 use std::path::Path;
 use std::sync::Arc;
@@ -69,16 +69,6 @@ pub struct WorkerSnapshot {
     pub status: &'static str,
     pub has_session: bool,
     pub load_session: Option<bool>,
-}
-
-impl Store {
-    /// 清掉某個工作者的對話編號（換班接手）。下次啟動時會開全新的對話
-    pub fn clear(&self, cfg: &WorkerCfg) {
-        let mut g = self.state.lock().unwrap();
-        if g.remove(&cfg.name).is_some() {
-            self.persist(&g);
-        }
-    }
 }
 
 impl Worker {
@@ -163,7 +153,7 @@ impl Worker {
         if let Some(d) = d {
             d.stop();
         }
-        self.i.approvals.cancel_all(&self.i.cfg.name);
+        self.cancel_approvals();
         self.log(format!("遠端管理：關閉（結束程序 pid={pid}，本次執行不再收信）"));
         let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged);
         Ok(pid)
@@ -181,13 +171,13 @@ impl Worker {
         if let Some(d) = d {
             d.stop();
         }
-        self.i.approvals.cancel_all(&self.i.cfg.name);
+        self.cancel_approvals();
         self.i.store.clear(&self.i.cfg);
         self.log(format!("遠端管理：移除（結束程序 pid={pid}，對話編號已清掉；工作資料夾的檔案留著）"));
         Ok(pid)
     }
 
-    /// 改名的第一步（給 acp_admin 用）：正在處理信件、啟動中就拒絕；結束驅動程序、不再收信、取消等著的授權，**不清對話編號**（要搬到新名字）。
+    /// 改名的第一步（給 acp_admin 用）：正在處理信件、啟動中就拒絕；結束驅動程序、不再收信、取消等著的授權，**不清對話編號**（改名後照同一個固定編號鍵接回）。
     /// 改名失敗時呼叫 [`Worker::start`] 就用原名原樣重開。回被結束的 pid（本來就沒在跑 0）
     pub fn admin_detach(self: &Arc<Self>) -> Result<u32, String> {
         let (pid, d) = {
@@ -200,7 +190,7 @@ impl Worker {
         if let Some(d) = d {
             d.stop();
         }
-        self.i.approvals.cancel_all(&self.i.cfg.name);
+        self.cancel_approvals();
         self.log(format!("遠端管理：改名前先停下（結束程序 pid={pid}，對話編號留著）"));
         Ok(pid)
     }
@@ -250,7 +240,7 @@ impl Worker {
     /// 切換模型。模型一律先比對可選清單，不在清單裡就拒絕；正在處理信件就直接回「等它做完再試」，不排隊。
     /// 標準 ACP（Grok）：用 agent 原生的 session/set_model，不重啟、對話不斷；可選清單＝agent 在 session/new 回的 availableModels。
     /// agy 原生：換掉模型後帶同一個對話編號重開（停幾秒）；可選清單＝`agy models`。
-    /// 成功就把模型記進 acp-models.json（重開 ASN 也照新模型）。回 (驅動 pid, 有沒有重開, 有沒有記下來)
+    /// 成功就以固定編號鍵記下模型（見 acp_models；重開 ASN 也照新模型）。回 (驅動 pid, 有沒有重開, 有沒有記下來)
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
         if !crate::bridge::engines::acp_models::valid_model(model) {
             return Err("模型代號只能用英數與 . _ -，開頭要是英數，最多 60 字".into());
@@ -300,7 +290,7 @@ impl Worker {
     }
 
     fn save_model(&self, file: &Path, model: &str) -> bool {
-        match crate::bridge::engines::acp_models::set(file, &self.i.cfg.name, model) {
+        match self.record_model(file, model) {
             Ok(()) => true,
             Err(e) => {
                 self.log(format!("切換模型：{e}（這次執行照新模型，重開 ASN 後會回到原本的）"));
@@ -337,28 +327,28 @@ impl Worker {
 mod tests {
     use super::*;
     use crate::bridge::engines::acp_config::normalize_worker;
-    use crate::bridge::engines::acp_worker::{preamble_fingerprint, preamble_for};
+    use crate::bridge::engines::acp_worker::{preamble_fingerprint, preamble_for, Store, SESSIONS_FILE};
 
     fn cfg_of(command: &str) -> WorkerCfg {
-        normalize_worker(&serde_json::json!({"name": "A", "engine": "acp", "command": command, "protocol": "acp"}), std::path::Path::new("/wd"), 0).unwrap().0
+        normalize_worker(&serde_json::json!({"name": "A", "engine": "acp", "command": command, "protocol": "acp", "worker_id": "ka"}), std::path::Path::new("/wd"), 0).unwrap().0
     }
     fn open(file: &std::path::Path) -> Arc<Store> {
         Store::open(file.to_path_buf(), Arc::new(|_| {}))
     }
 
-    /// #2351：帳本多存「上次送出的開場說明的指紋」。舊帳本沒有這欄要讀得進來（＝缺），寫出去的檔仍有舊版用戶端要讀的欄位
+    /// #2351：帳本記「上次送出的開場說明的指紋」。沒有這欄的一筆要讀得進來（＝缺）
     #[test]
-    fn 帳本_舊格式沒有指紋讀得進來_新格式向後相容_換對話或換指令就清掉() {
+    fn 帳本_沒有指紋的一筆讀得進來_換對話或換指令就清掉() {
         let d = tempfile::tempdir().unwrap();
-        let file = d.path().join("acp-workers.json");
-        std::fs::write(&file, r#"{"version":1,"workers":{"A":{"session_id":"s1","protocol":"acp","command":"x","updated":1}}}"#).unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        std::fs::write(&file, r#"{"version":1,"workers":{"ka":{"session_id":"s1","protocol":"acp","command":"x","updated":1}}}"#).unwrap();
         let (a, store) = (cfg_of("x"), open(&file));
-        assert_eq!((store.get(&a).as_str(), store.preamble_fp(&a).as_str()), ("s1", ""), "舊帳本：對話照讀、指紋缺");
+        assert_eq!((store.get(&a).as_str(), store.preamble_fp(&a).as_str()), ("s1", ""), "對話照讀、指紋缺");
         store.set_preamble_fp(&a, "fp1");
         assert_eq!(open(&file).preamble_fp(&a), "fp1", "重開後讀得回來");
         let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let w = &saved["workers"]["A"];
-        assert_eq!((saved["version"].clone(), w["session_id"].as_str(), w["protocol"].as_str(), w["command"].as_str(), w["preamble_fp"].as_str()), (serde_json::json!(1), Some("s1"), Some("acp"), Some("x"), Some("fp1")), "版本不變、舊欄位都在、只多一個欄位");
+        let w = &saved["workers"]["ka"];
+        assert_eq!((saved["version"].clone(), w["session_id"].as_str(), w["protocol"].as_str(), w["command"].as_str(), w["preamble_fp"].as_str()), (serde_json::json!(1), Some("s1"), Some("acp"), Some("x"), Some("fp1")), "欄位都在");
         store.set(&a, "s1");
         assert_eq!(store.preamble_fp(&a), "fp1", "編號沒變就保留指紋");
         store.set(&a, "s2");
@@ -371,6 +361,31 @@ mod tests {
         assert_eq!(store.preamble_fp(&a), "");
         store.set_preamble_fp(&a, "fp4");
         assert_eq!(store.preamble_fp(&a), "", "帳本裡沒有這一筆（還沒有對話編號）就不記");
+    }
+
+    /// #2479：同名另開的是另一位，固定編號鍵不同就接不到舊對話與指紋；改名的是同一位，照樣接得回
+    #[test]
+    fn _2479_c2_帳本固定編號不符就不沿用對話與指紋() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        let keyed = |k: &str| WorkerCfg { worker_id: k.into(), ..cfg_of("x") };
+        let (old, fresh) = (keyed("k1"), keyed("k2"));
+        let read = |s: &Store, c: &WorkerCfg| (s.get(c), s.preamble_fp(c));
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let store = open(&file);
+        store.set(&old, "s1");
+        store.set_preamble_fp(&old, "fp1");
+        assert_eq!(read(&store, &old), pair("s1", "fp1"), "前提：原本那位接得回來");
+        assert_eq!(read(&store, &fresh), pair("", ""), "同名同指令、編號不同：不接");
+        store.set_preamble_fp(&fresh, "fp2");
+        assert_eq!(read(&open(&file), &old), pair("s1", "fp1"), "重開讀得回來，別人也蓋不掉它的指紋");
+        assert_eq!(read(&open(&file), &fresh), pair("", ""));
+        assert_eq!(read(&open(&file), &keyed("")), pair("", ""), "沒有編號的設定也不接有編號的帳");
+        store.set(&fresh, "s1");
+        assert_eq!(read(&store, &fresh), pair("s1", ""), "對話編號相同、換了一位：指紋不沿用");
+        assert_eq!(read(&store, &old), pair("s1", "fp1"), "兩位各記各的");
+        let renamed = WorkerCfg { name: "改名後".into(), ..old };
+        assert_eq!(read(&open(&file), &renamed), pair("s1", "fp1"), "改名不用搬，照鍵接回");
     }
 
     #[test]

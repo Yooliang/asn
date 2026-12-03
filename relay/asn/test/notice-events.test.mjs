@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createEventHub } from '../ui/lib/event-hub.mjs'
 import { watchInvite, watchNowPlaying, watchBeingViewed } from '../ui/lib/notice-events.mjs'
-import { HUB_MIGRATED } from '../ui/lib/rust-events.mjs'
+import { HUB_MIGRATED } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -61,7 +61,7 @@ test('被看畫面提示：收到陣列 → 名單更新；不是陣列 → 當�
 })
 
 test('接線：list.js／m.js 用 core.hub 訂閱這三種，不再直接 listen；沒另外建 hub；沒新增 term-req-update／window-spool 接收者', () => {
-  const lj = read('ui/list.js'), mj = read('ui/m.js'), tj = read('ui/lib/tauri.mjs')
+  const lj = jsSource('ui/list.js'), mj = jsSource('ui/m.js'), tj = read('ui/lib/tauri.mjs')
   assert.match(lj, /watchInvite\(core\.hub, onInviteCode\)/)
   assert.match(lj, /watchBeingViewed\(core\.hub,/)
   assert.match(lj, /watchNowPlaying\(core\.hub,/)

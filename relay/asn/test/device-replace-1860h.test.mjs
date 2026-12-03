@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { REPLACE_TEXT, createReplaceFlow, lastSeenText, newReplaceState, replaceCardsView, replaceDoneNote, syncAfterReplace } from '../ui/lib/device-replace.mjs'
 import { createDeviceSync } from '../ui/lib/device-sync.mjs'
 import { NOTICE_CAT_LABEL, noticeCategory, noticeGoOf, noticeGoRows, noticeRows } from '../ui/lib/notice.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 const src = f => fs.readFileSync(path.join(UI, f), 'utf8')
@@ -63,7 +64,7 @@ test('#1860H 畫面字串不含節點代號與 email（節點只留在 id／sel 
 
 test('#1860H 文案只有一份：畫面檔裡沒有自己寫一次', () => {
   for (const f of ['m.html', 'm.js', 'list.js', 'list.html', 'lib/settings-panel.mjs', 'parts/device-detail.mjs']) {
-    const s = src(f).replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '')   // 註解不算
+    const s = (f === 'list.js' ? jsSource('ui/list.js') : src(f)).replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '')   // 註解不算
     for (const phrase of ['不是，兩台都留', '第一次連上', '有一台新的', '會移到「已移除的設備」']) assert.ok(!s.includes(phrase), `${f} 不該自己寫「${phrase}」`)
   }
   const s = src('lib/device-replace.mjs')
@@ -249,7 +250,7 @@ test('#1860H flush：沒有待推送直接放行；推送被後台冷卻擋下�
 })
 
 test('#1860H 接線：兩邊的取代流程都帶 beforeReplace: devSync.flush()', () => {
-  for (const f of ['list.js', 'm.js']) assert.match(src(f), /beforeReplace:\s*\(\)\s*=>\s*devSync\.flush\(\)/, f)
+  for (const f of ['list.js', 'm.js']) assert.match(jsSource('ui/' + f), /beforeReplace:\s*\(\)\s*=>\s*devSync\.flush\(\)/, f)
 })
 
 // ---- 通知 ----
@@ -262,7 +263,7 @@ test('#1860H 手機通知去處：按鈕掛在每一則新設備通知上，後�
   assert.deepEqual(rows.map(r => [r.key, r.go.label, r.title]), [['nd', '查看設備', '有一台新的電腦連上了']])
   assert.deepEqual(noticeGoRows([log[1]]), [])
   assert.equal(noticeGoRows([...log, { ...log[0], t: 3, id: 'nd2' }, { ...log[0], t: 4, id: 'nd3' }, { ...log[0], t: 5, id: 'nd4' }]).length, 3, '最多 3 則')
-  const m = src('m.html'); assert.match(m, /v-for="r in noticeGos"/); assert.match(src('m.js'), /noticeGoRows\(noticeLog\.value\)/)
+  const m = src('m.html'); assert.match(m, /v-for="r in noticeGos"/); assert.match(jsSource('ui/m.js'), /noticeGoRows\(noticeLog\.value\)/)
 })
 test('#1860H 通知 notice:new_device：歸「安全」、帶「查看設備」去處；其他通知沒有去處', () => {
   assert.equal(noticeCategory('notice:new_device'), 'security')
@@ -276,8 +277,8 @@ test('#1860H 通知 notice:new_device：歸「安全」、帶「查看設備」�
 // ---- 接線守門（電腦、手機兩邊都用同一份流程） ----
 test('#1860H 接線：list.js 與 m.js 都用同一個 createReplaceFlow／syncAfterReplace／出口，畫面接上卡片與通知去處', () => {
   for (const f of ['list.js', 'm.js']) {
-    const s = src(f)
-    assert.match(s, /from '\.\/lib\/device-replace\.mjs'/, f)
+    const s = jsSource('ui/' + f)
+    assert.match(s, /from '\.\.?\/lib\/device-replace\.mjs'/, f)
     assert.match(s, /createReplaceFlow\(\{/, f); assert.match(s, /syncAfterReplace\(\{[^}]*devSync/, f + ' 取代後併入後台的設定')
     assert.match(s, /deviceReplaceApi/, f); assert.match(s, /replaceFlow\.load\(\)/, f); assert.match(s, /goNotice/, f)
     assert.doesNotMatch(s.replace(/\/\/.*$/gm, ''), /invoke\('relay_device_replace/, f + ' 要走出口')
@@ -285,7 +286,7 @@ test('#1860H 接線：list.js 與 m.js 都用同一個 createReplaceFlow／syncA
   assert.match(src('parts/device-detail.mjs'), /data-replace/); assert.match(src('m.html'), /noticeGo/)   // 卡片畫面在 AsnDeviceReplace（#1763 C7b-1），兩個殼都掛它
   assert.match(src('m.html'), /<asn-device-replace\b[^>]*:cards="replaceCards"[^>]*@pick="replacePick" @keep="replaceKeep" @replace="replaceDo"/)
   assert.match(src('lib/settings-panel.mjs'), /<asn-device-replace\b[^>]*:cards="rp\.cards"[^>]*@pick="\(id, old\) => act\('replace-pick'/); assert.match(src('list.html'), /goNotice\(noticeSelRow\.go\)/)
-  assert.match(src('list.js'), /case 'replace-do'/); assert.match(src('list.js'), /case 'replace-keep'/)
+  assert.match(jsSource('ui/list.js'), /case 'replace-do'/); assert.match(jsSource('ui/list.js'), /case 'replace-keep'/)
   // 卡片放在清單前面：設備頁模板裡卡片區塊在設備列表（#1763 C7a 起是 <asn-device-list>，裡面才有 <ul aria-label="設備">）之前
   // 卡片區塊現在是 <asn-device-replace>（#1763 C7b-1）：兩個殼都要排在 <asn-device-list> 之前
   const m = src('m.html'); assert.ok(m.indexOf('<asn-device-list') > 0 && m.indexOf('<asn-device-replace') > 0 && m.indexOf('<asn-device-replace') < m.indexOf('<asn-device-list'))
@@ -293,7 +294,7 @@ test('#1860H 接線：list.js 與 m.js 都用同一個 createReplaceFlow／syncA
 })
 
 test('#1860H 出口的命令都在 Rust 兩份指令清單裡', () => {
-  const t = src('lib/tauri.mjs'); const lib = fs.readFileSync(path.join(UI, '..', 'src-tauri', 'src', 'lib.rs'), 'utf8')
+  const t = src('lib/tauri.mjs'); const lib = srcModule('lib.rs')
   for (const c of ['relay_device_replace_candidates', 'relay_device_replace', 'relay_device_replace_dismiss']) {
     assert.ok(t.includes(`'${c}'`), c)
     assert.equal((lib.match(new RegExp(`[ ,]${c}[,\\n]`, 'g')) ?? []).length, 2, `${c} 電腦與手機各一份清單`)

@@ -6,6 +6,7 @@ import { NOW_PLAYING_PREFIX, normalizeNowPlaying, nowPlayingLine } from '../ui/l
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { AsnProfilePanel } from '../ui/parts/profile-panel.mjs'
 import { catSummary } from '../ui/lib/settings-cats.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -36,7 +37,7 @@ test('設定頁：個人分類有「顯示正在聽的歌」開關，預設未�
 })
 
 test('介面接線：存檔值進 me 存檔、開關交給 set_now_playing、歌由 asn:now-playing 事件推來', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /showNowPlaying = ref\(normalizeNowPlaying\(savedMe\.showNowPlaying\)\)/)
   assert.match(js, /trayApi\.setNowPlaying\(on\)/)
   assert.match(js, /watchNowPlaying\(core\.hub,/)   // 改走事件中心（#2038 PR-4）；事件名由 notice-events.mjs 訂閱
@@ -48,8 +49,8 @@ test('介面接線：存檔值進 me 存檔、開關交給 set_now_playing、歌
 
 test('Rust 接線：開關預設關、關著不讀、只送歌名與歌手、已登記指令與事件', () => {
   const rs = read('src-tauri/src/nowplaying.rs')
-  const lib = read('src-tauri/src/lib.rs')
-  const relay = read('src-tauri/src/relay.rs')
+  const lib = srcModule('lib.rs')
+  const relay = srcModule('relay.rs')
   assert.match(lib, /fn set_now_playing\(/)
   assert.match(lib, /generate_handler!\[[^\]]*set_now_playing/)
   assert.match(lib, /"asn:now-playing"/)

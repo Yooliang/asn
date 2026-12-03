@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createOpRunner, makeOpRun, runPartnerOp } from '../ui/lib/partner-ops-ui.mjs'
 import { OP_DONE_HIDE_MS, OP_GIVE_UP_MS, OP_PROGRESS_TEXT, OP_UNCONFIRMED_HIDE_MS, progressView } from '../ui/lib/partner-ops.mjs'
-import { hideAfterMs, runBanner } from '../ui/lib/mobile-ops.mjs'
+import { hideAfterMs, runBanner } from '../ui/lib/mobile-ops.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = new URL('../', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n')
@@ -129,7 +129,7 @@ test('#1800 電腦版：非詳情的操作送出後對話框收起（發 run 事
 })
 
 test('#1800 手機與電腦共用同一份元件與文字：按鈕字只來自 OP_PROGRESS_TEXT', () => {
-  const ui = read('ui/lib/partner-ops-ui.mjs'), html = read('ui/m.html'), js = read('ui/m.js'), mob = read('ui/lib/mobile-ops.mjs')
+  const ui = read('ui/lib/partner-ops-ui.mjs'), html = read('ui/m.html'), js = jsSource('ui/m.js'), mob = read('ui/lib/mobile-ops.mjs')
   assert.deepEqual(Object.keys(OP_PROGRESS_TEXT).sort(), ['close', 'dismiss', 'launchNew', 'retry'])
   for (const [name, src] of [['電腦元件', ui], ['手機頁面', html]]) {
     assert.match(src, /OP_PROGRESS_TEXT\.retry|T\.retry/, `${name}的重試用共用文字`)
@@ -195,7 +195,7 @@ test('#1800 連按只認最後一次：舊的最後才回來，畫面仍是新�
 })
 
 test('#1800 手機非詳情操作走共用 runner（不再自己 set 進度、沒有第二份「只認最後一次」）', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /createOpRunner\(\{ api: opsTransport/)
   assert.match(js, /opRunner\.start\(f, op, input\)/)
   assert.doesNotMatch(js, /setRun\(opsRuns\.value, f\.id, \{ op, view: v, input \}\)/)
@@ -317,7 +317,7 @@ test('#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar �
   const m = read('ui/m.html')
   assert.doesNotMatch(m, /m-ops-run/)
   assert.match(m, /:op-note="opsBanner" @op-hold="holdRun" @op-release="releaseRun"/)
-  const line = read('ui/lib/chatpane.mjs').match(/<template v-else-if="opLine">([^<]*)<\/template>/)
+  const line = jsSource('ui/lib/chatpane.mjs').match(/<template v-else-if="opLine">([^<]*)<\/template>/)
   assert.ok(line); assert.equal(line[1], '{{ opLine.text }}', '只剩一行字，沒有按鈕')
 })
 
@@ -422,7 +422,7 @@ test('#1907 失敗但再按也沒用（找不到對話紀錄）：不接「再�
 
 // #1907 位置：夥伴操作的狀態列在畫面最下面（電腦＝對話窗最下面的 .op-slot；手機＝輸入區下面、導覽列上面）
 test('#1907 位置守門：電腦版 teleport 到 chatpane 最下面的 .op-slot；手機橫幅在 chat-pane 之後；不再蓋在功能列下面', () => {
-  const chat = read('ui/lib/chatpane.mjs'), bar = read('ui/lib/actionbar.mjs'), html = read('ui/m.html'), css = read('ui/style.css') + read('ui/skin-common.css')
+  const chat = jsSource('ui/lib/chatpane.mjs'), bar = read('ui/lib/actionbar.mjs'), html = read('ui/m.html'), css = read('ui/style.css') + read('ui/skin-common.css')
   assert.doesNotMatch(chat, /class="op-slot"/, '對話分頁沒有另外一格 .op-slot')
   // #2177：對話分頁的進度改由最下面那條狀態列顯示（:op-line），不再有 .op-slot；終端分頁沒有「上次接收訊息」那一行，仍用 .op-slot
   assert.match(chat, /<action-bar [^>]*:op-line="true" @op-note="onOpNote"/)

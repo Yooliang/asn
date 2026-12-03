@@ -46,13 +46,13 @@ export function termEntry(base, state) {
   }
 }
 
-/** 問電腦端這位夥伴的終端狀態：'ok'／'waiting'／'gone'；問不到回 null（原因只進 console）。舊版電腦端沒有 state 指令時，退回「在不在」 */
-export async function askTermService(api, name) {
-  if (!api || !name) return null
+/** 問電腦端這位夥伴（認人用夥伴代號）的終端狀態：'ok'／'waiting'／'gone'；沒有代號、問不到回 null（原因只進 console）。舊版電腦端沒有 state 指令時，退回「在不在」 */
+export async function askTermService(api, partnerId) {
+  if (!api || !partnerId) return null
   try {
     if (typeof api.state === 'function') {
       try {
-        const r = await api.state(name)
+        const r = await api.state(partnerId)
         if (r && typeof r === 'object' && ['ok', 'waiting', 'gone'].includes(r.state)) {
           if (r.reason) console.info('[ASN] 終端狀態', r.state, String(r.reason))
           return r.state
@@ -62,7 +62,7 @@ export async function askTermService(api, name) {
       }
     }
     if (typeof api.available !== 'function') return null
-    const r = await api.available(name)
+    const r = await api.available(partnerId)
     return typeof r === 'boolean' ? (r ? 'ok' : 'gone') : null
   } catch (e) {
     console.info('[ASN] 查不到這位夥伴在不在共用終端服務裡', String(e?.message ?? e))

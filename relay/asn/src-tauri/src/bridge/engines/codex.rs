@@ -24,9 +24,7 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
-fn now_ms() -> u64 {
-    crate::heartbeat::now_ms()
-}
+use crate::heartbeat::now_ms;
 
 fn num(env: &[(String, String)], k: &str, d: u64) -> u64 {
     env_get(env, k).and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n > 0).unwrap_or(d)
@@ -465,6 +463,7 @@ impl Inner {
                     kind: None,
                     elevated: false,
                     partner_id: None,
+                    worker_id: None,
                 },
                 CW { thread_id: id.clone(), path: th.get("path").and_then(Value::as_str).map(String::from) },
             ));

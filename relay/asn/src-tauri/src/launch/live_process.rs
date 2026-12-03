@@ -200,9 +200,9 @@ pub(crate) fn session_holders(os: &dyn super::switch::Os, table: &[super::switch
     out
 }
 
-/// 給人看的視窗名：第一個有名字的（去掉控制字元、最多 40 字）
+/// 給人看的視窗名：第一個有名字的（去掉控制字元、最多到夥伴名字上限）
 pub(crate) fn holder_name(holders: &[Holder]) -> Option<String> {
-    let n: String = holders.iter().find_map(|h| h.name.as_deref())?.chars().filter(|c| !c.is_control()).take(40).collect();
+    let n: String = holders.iter().find_map(|h| h.name.as_deref())?.chars().filter(|c| !c.is_control()).take(crate::names::PARTNER_NAME_MAX).collect();
     (!n.is_empty()).then_some(n)
 }
 
@@ -249,6 +249,14 @@ mod tests {
     use super::*;
 
     const NOW: u64 = 1_800_000_000_000;
+
+    /// #2479：提示裡給人看的視窗名放得下上限 60 字的夥伴名，超過才截
+    #[test]
+    fn 夥伴名顯示截短_佔用提示的視窗名保住60字() {
+        let name = "長".repeat(60);
+        let holders = [Holder { pid: 1, name: Some(format!("{name}尾")) }];
+        assert_eq!(holder_name(&holders), Some(name));
+    }
 
     #[test]
     fn 啟動未滿五分鐘_維持原句() {

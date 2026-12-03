@@ -5,8 +5,9 @@
 //! 這個檔案不寫任何日誌、不發事件（守門測試鎖住）。
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
+use crate::hex_lower::hex_of;
 
 /// 題目的有效時間
 pub const CHALLENGE_TTL: Duration = Duration::from_secs(120);
@@ -57,12 +58,6 @@ impl Outcome {
 /// 題目都被「選對、等著記住」的占滿了，這次不出新題
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Busy;
-
-const HEX: &[u8; 16] = b"0123456789abcdef";
-
-fn hex_of(bytes: &[u8]) -> String {
-    bytes.iter().flat_map(|b| [HEX[(b >> 4) as usize] as char, HEX[(b & 15) as usize] as char]).collect()
-}
 
 /// 每 4 個字元一組、空格隔開（和 device_id::fp_grouped 同一種寫法）
 fn grouped(fp16: &str) -> String {
@@ -193,10 +188,7 @@ impl Store {
     }
 }
 
-fn store() -> &'static Mutex<Store> {
-    static S: OnceLock<Mutex<Store>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(Store::default()))
-}
+static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| Mutex::new(Store::default()));
 
 /// 系統亂數取不到時回錯誤（不 panic）
 pub const NO_RANDOM: &str = "系統亂數不可用";
@@ -227,7 +219,7 @@ pub fn options_for(fp16: &str) -> Result<(Vec<String>, usize), String> {
 pub const BUSY: &str = "busy";
 
 pub fn issue(node: &str, sign_pub: &str, answer: usize) -> Result<String, String> {
-    let mut g = store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut g = STORE.lock().unwrap_or_else(|e| e.into_inner());
     match with_os_rng(|rng| g.issue(node, sign_pub, answer, crate::boottime::now_boot(), rng)) {
         Ok(r) => r.map_err(|_| BUSY.to_string()),
         Err(e) => Err(e),
@@ -235,19 +227,19 @@ pub fn issue(node: &str, sign_pub: &str, answer: usize) -> Result<String, String
 }
 
 pub fn node_of(id: &str) -> Option<String> {
-    store().lock().unwrap_or_else(|e| e.into_inner()).node_of(id, crate::boottime::now_boot())
+    STORE.lock().unwrap_or_else(|e| e.into_inner()).node_of(id, crate::boottime::now_boot())
 }
 
 pub fn answer(id: &str, pick: i64) -> Outcome {
-    store().lock().unwrap_or_else(|e| e.into_inner()).answer(id, pick, crate::boottime::now_boot())
+    STORE.lock().unwrap_or_else(|e| e.into_inner()).answer(id, pick, crate::boottime::now_boot())
 }
 
 pub fn take_passed(id: &str) -> Option<(String, String)> {
-    store().lock().unwrap_or_else(|e| e.into_inner()).take_passed(id, crate::boottime::now_boot())
+    STORE.lock().unwrap_or_else(|e| e.into_inner()).take_passed(id, crate::boottime::now_boot())
 }
 
 pub fn drop_node(node: &str) {
-    store().lock().unwrap_or_else(|e| e.into_inner()).drop_node(node)
+    STORE.lock().unwrap_or_else(|e| e.into_inner()).drop_node(node)
 }
 
 #[cfg(test)]

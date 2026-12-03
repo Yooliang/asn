@@ -6,6 +6,7 @@
 //! 重啟中用一個共用記號：兩種重啟（ASN、終端服務）互斥、各自防重入；完成或失敗（含中途當掉）都會清掉。
 #![cfg(desktop)]
 
+use super::mux_watch::{first_of_each, labels, Member};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -77,18 +78,18 @@ pub fn resume_id() -> Option<u64> {
     }
 }
 
-/// 起新服務失敗時存下來的夥伴名單：重按時合併進名單，起得來就接回。只放記憶體（ASN 重開後 known-windows 會接回）
-pub struct Stash(Mutex<Vec<String>>);
+/// 起新服務失敗時存下來的夥伴名單：重按時合併進名單，起得來就接回。只放記憶體（ASN 重開後認得夥伴的存檔會接回）
+pub struct Stash(Mutex<Vec<Member>>);
 
 impl Stash {
     pub const fn new() -> Stash {
         Stash(Mutex::new(Vec::new()))
     }
-    pub fn get(&self) -> Vec<String> {
+    pub fn get(&self) -> Vec<Member> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
-    pub fn set(&self, names: Vec<String>) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = names;
+    pub fn set(&self, list: Vec<Member>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = list;
     }
 }
 
@@ -170,17 +171,6 @@ pub fn notify_down(work_dir: &std::path::Path, names: &[String], now_ms: u64) {
     super::mux_round::queue_resume_notice(work_dir, names.len(), names, now_ms);
 }
 
-/// 兩份名單合併、同名只留一位（先出現的在前）
-fn merge(first: Vec<String>, second: Vec<String>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for n in first.into_iter().chain(second) {
-        if !out.contains(&n) {
-            out.push(n);
-        }
-    }
-    out
-}
-
 /// 重啟的步驟（純流程，動作由呼叫端傳進來，好測）。
 /// - `has_mux`：這台有沒有終端服務；沒有就什麼都不做
 /// - `stash`：上次起不來時存下的名單；本次成功起來才清掉
@@ -197,18 +187,18 @@ fn merge(first: Vec<String>, second: Vec<String>) -> Vec<String> {
 pub fn run_steps(
     has_mux: bool,
     stash: &Stash,
-    snapshot: impl FnOnce() -> Option<Vec<String>>,
+    snapshot: impl FnOnce() -> Option<Vec<Member>>,
     verify: impl FnOnce() -> Result<(), RestartError>,
     stop: impl FnOnce() -> Result<(), String>,
     ensure: impl FnOnce() -> Result<(), String>,
-    resume: impl FnOnce(Vec<String>),
+    resume: impl FnOnce(Vec<Member>),
     down: impl FnOnce(&[String]),
     note: &dyn Fn(&str),
 ) -> Result<(), RestartError> {
     if !has_mux {
         return Err(RestartError::NoMux);
     }
-    let Some(now_names) = snapshot() else {
+    let Some(seen_now) = snapshot() else {
         let e = "讀不到終端服務裡的夥伴名單，不重啟（免得停掉後沒有名單可接回）".to_string();
         note(&format!("工作管理員重啟終端服務：{e}"));
         return Err(RestartError::Failed(e));
@@ -219,25 +209,26 @@ pub fn run_steps(
         }
         return Err(e);
     }
-    let names = merge(stash.get(), now_names);
-    note(&format!("工作管理員重啟終端服務：重啟前有 {} 位夥伴", names.len()));
+    // 存下的名單與現有名單合併：同一位（看代號）只留先出現的
+    let members = first_of_each(stash.get().into_iter().chain(seen_now));
+    note(&format!("工作管理員重啟終端服務：重啟前有 {} 位夥伴", members.len()));
     if let Err(e) = stop() {
         note(&format!("工作管理員重啟終端服務：停不掉，不起新的：{e}"));
         return Err(RestartError::Failed(e));
     }
     if let Err(e) = ensure() {
-        stash.set(names.clone());
+        stash.set(members.clone());
         note(&format!("工作管理員重啟終端服務：新的起不來：{e}"));
-        if !names.is_empty() {
-            note(&format!("工作管理員重啟終端服務沒有完成，{} 個代理目前斷線，請到工作管理員再按一次重啟", names.len()));
-            down(&names);
+        if !members.is_empty() {
+            note(&format!("工作管理員重啟終端服務沒有完成，{} 個代理目前斷線，請到工作管理員再按一次重啟", members.len()));
+            down(&labels(&members));
         }
         return Err(RestartError::Down(e));
     }
     stash.set(Vec::new());
     note("工作管理員重啟終端服務：新的已起來，接回夥伴");
     begin_resume(crate::heartbeat::now_ms());
-    resume(names);
+    resume(members);
     Ok(())
 }
 
@@ -246,11 +237,11 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
 
-    fn flow_with(stash: &Stash, snap: Option<Vec<String>>, stop: Result<(), String>, ensure: Result<(), String>) -> (Result<(), RestartError>, Vec<String>) {
+    fn flow_with(stash: &Stash, snap: Option<Vec<Member>>, stop: Result<(), String>, ensure: Result<(), String>) -> (Result<(), RestartError>, Vec<String>) {
         flow_full(stash, snap, Ok(()), stop, ensure)
     }
 
-    fn flow_full(stash: &Stash, snap: Option<Vec<String>>, verify: Result<(), RestartError>, stop: Result<(), String>, ensure: Result<(), String>) -> (Result<(), RestartError>, Vec<String>) {
+    fn flow_full(stash: &Stash, snap: Option<Vec<Member>>, verify: Result<(), RestartError>, stop: Result<(), String>, ensure: Result<(), String>) -> (Result<(), RestartError>, Vec<String>) {
         let calls = RefCell::new(Vec::<String>::new());
         let r = run_steps(
             true,
@@ -271,14 +262,14 @@ mod tests {
                 calls.borrow_mut().push("起".into());
                 ensure
             },
-            |n| calls.borrow_mut().push(format!("接回{}", n.join("、"))),
+            |n| calls.borrow_mut().push(format!("接回{}", labels(&n).join("、"))),
             |n| calls.borrow_mut().push(format!("通知{}位{}", n.len(), n.join("、"))),
             &|_| {},
         );
         (r, calls.into_inner())
     }
 
-    fn two() -> Option<Vec<String>> {
+    fn two() -> Option<Vec<Member>> {
         Some(vec!["甲".into(), "乙".into()])
     }
 
@@ -335,7 +326,7 @@ mod tests {
     /// 二審 1：指令真的把斷線通知接上（起不來時由 run_steps 呼叫 down）
     #[test]
     fn _1860f_指令接上斷線通知() {
-        let lib = include_str!("../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         let cmd = lib.split("async fn task_manager_restart_mux").nth(1).unwrap().split("async fn ").next().unwrap();
         assert!(cmd.contains("notify_down("), "起不來要通知本人");
     }
@@ -401,7 +392,7 @@ mod tests {
     #[test]
     fn _1860f_失敗記號_起不來設真_成功清掉() {
         // 記號是全域的，別的測試也會跑重啟；這裡不碰全域值，只驗指令端有把重啟結果寫進去
-        let term = include_str!("term.rs");
+        let term = crate::settings::src_scan::module_source("launch/term.rs");
         let f = term.split("fn restart_mux_with").nth(1).unwrap().split("fn restart_mux_handle").next().unwrap();
         assert!(f.contains("set_last_failed(true)") && f.contains("set_last_failed(false)"), "重啟結果要寫進失敗記號");
     }
@@ -420,12 +411,20 @@ mod tests {
     }
 
     #[test]
-    fn _1860f_重按時存下的名單與現有名單合併_同名只一位() {
+    fn _1860f_重按時存下的名單與現有名單合併_同一位只一次() {
         let stash = Stash::new();
         stash.set(vec!["甲".into(), "丙".into()]);
         let (r, calls) = flow_with(&stash, two(), Ok(()), Ok(()));
         assert!(r.is_ok());
         assert_eq!(calls.last().unwrap(), "接回甲、丙、乙");
+        // #2479：認人看代號——同一位（改了顯示的字）只留先出現的；顯示的字一樣但不是同一位，兩位都留
+        let old = Member { id: "p_00000000000000000001".parse().unwrap(), label: "甲".into() };
+        let same = Member { label: "新甲".into(), ..old.clone() };
+        let other = Member { id: "p_00000000000000000002".parse().unwrap(), label: "甲".into() };
+        stash.set(vec![old]);
+        let (r, calls) = flow_with(&stash, Some(vec![same, other]), Ok(()), Ok(()));
+        assert!(r.is_ok());
+        assert_eq!(calls.last().unwrap(), "接回甲、甲");
     }
 
     /// 審查 #2：名單讀不到（None）不是「沒有夥伴」：不停、不起、不接回，回錯
@@ -466,7 +465,7 @@ mod tests {
             let r = run_steps(
                 true,
                 &Stash::new(),
-                || Some(vec!["甲".to_string()]),
+                || Some(vec!["甲".into()]),
                 || Ok(()),
                 || {
                     blocked.borrow_mut().push(Restarting::begin_asn().is_none());
@@ -490,7 +489,7 @@ mod tests {
     /// 指令真的有拿記號（防重入／互斥靠它）：兩個指令都要在動手前拿，重啟 ASN 失敗要讓記號隨函式放掉
     #[test]
     fn _1860f_兩個指令動手前都先拿記號() {
-        let lib = include_str!("../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         let asn = lib.split("async fn task_manager_restart_asn").nth(1).unwrap().split("async fn ").next().unwrap();
         let (take, go) = (asn.find("Restarting::begin_asn()").expect("重啟 ASN 要拿記號"), asn.find("relaunch_and_exit(").unwrap());
         assert!(take < go, "要先拿記號才能重啟");
@@ -502,7 +501,7 @@ mod tests {
     /// 2429 二審：指令把呼叫端給的 confirmed 傳下去（不是固定 false）；需要確認時回確認框的字（Ok(Some)）
     #[test]
     fn _2429_指令把確認傳下去_需要確認時回確認框文字() {
-        let lib = include_str!("../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         let cmd = lib.split("async fn task_manager_restart_mux").nth(1).unwrap().split("async fn ").next().unwrap();
         assert!(cmd.contains("confirmed: Option<bool>") && cmd.contains("confirmed.unwrap_or(false)"), "要收呼叫端給的 confirmed");
         let after = cmd.split("restart_mux(").nth(1).expect("要呼叫 restart_mux");

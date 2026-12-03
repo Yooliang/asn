@@ -1,8 +1,8 @@
 // 冒煙探測「卡在第一次問的畫面：離線也給終端入口＋小字」（probe.stuckTerm，#1632）。由 smoke-registry.mjs 自動收集
 // 'trust'：夥伴離線、讀畫面標 trust、在共用終端服務裡 → 上排有「終端」、下方有小字；'none'：離線沒有標記 → 照舊沒有「終端」也沒有小字
-import { LTERM_NODE } from '../smoke-desk-term.mjs'
+import { LTERM_NODE, LTERM_PARTNERS } from '../smoke-desk-term.mjs'
 
-const MEMBERS = [{ id: LTERM_NODE, name: '測試機', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }]
+const MEMBERS = [{ id: LTERM_NODE, name: '測試機', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo', partner_id: LTERM_PARTNERS.demo }] }]
 
 export default {
   key: 'stuckTerm',

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { AsnCore } from '../ui/lib/core.mjs'
 import { isPinned, normalizePins, renamedChatId, togglePin } from '../ui/lib/chat-pins.mjs'
 import { movedLastChat } from '../ui/lib/mobile-ops.mjs'
-import { memStore } from './helpers.mjs'
+import { memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const PID = 'p_0123456789abcdef0123'
 const member = agents => ({ members: [{ id: 'N1', name: '電腦', agents: agents.filter(a => a.online !== false), offline_agents: agents.filter(a => a.online === false) }] })
@@ -48,7 +48,7 @@ test('#2498 H3 手機：最後聊天對象是舊名那位就跟到新名，別�
 })
 
 test('#2498 H3 接線：電腦與手機的入口都收 renamed 並走既有的 renamedChatId 搬釘選', () => {
-  const list = read('../ui/list.js'), m = read('../ui/m.js')
+  const list = jsSource('ui/list.js'), m = jsSource('ui/m.js')
   assert.match(list, /core\.on\('renamed'[^\n]*renamedPinId\(chatPins\.value/)
   assert.match(m, /core\.on\('renamed'[^\n]*renamedPinId\(prefs\.chatPins[^\n]*movedLastChat\(lastChat\.value/)
 })

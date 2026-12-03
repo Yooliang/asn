@@ -7,8 +7,11 @@
 //! 只讀記憶體裡的對照表，不叫終端、不讀畫面（聊天頁一打開就問，要快）。
 #![cfg_attr(not(feature = "gui"), allow(dead_code))]
 
+use super::term_ident::{parked_key, session_key};
 use super::wezterm::{Fs, Runner};
-use super::{partner_label, TermService};
+use super::{Session, StoreTerm, TermService};
+use crate::partner::id::PartnerId;
+use crate::partner::record::TermId;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -31,35 +34,46 @@ pub struct TermStateInfo {
     pub reason: String,
 }
 
+fn gone(why: &str) -> TermStateInfo {
+    TermStateInfo { state: TermState::Gone, reason: why.to_string() }
+}
+
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 這位夥伴的終端狀態。名字不合夥伴名規則、沒開共用終端模式、對照表裡沒有它：確定不在
-    pub fn partner_term_state(&self, name: &str) -> TermStateInfo {
-        let gone = |why: &str| TermStateInfo { state: TermState::Gone, reason: why.to_string() };
-        if !self.use_mux || !crate::bridge::name_gate::is_compliant(name) {
+    /// 這位夥伴的終端狀態，照夥伴代號查（列上記的與看畫面那份記錄，見 `term_ident` 的 `view_key`）。
+    /// 沒有代號、沒開共用終端模式、對照表裡沒有這一位：確定不在
+    pub fn partner_term_state(&self, partner_id: Option<&PartnerId>) -> TermStateInfo {
+        let Some(wanted) = self.view_key(partner_id).filter(|_| self.use_mux) else {
             return gone("不在共用終端服務裡");
+        };
+        self.state_of_rows(|s| wanted.current(s), |t| wanted.parked(t), "對照表裡沒有這位夥伴的終端")
+    }
+
+    /// 詳情用的終端狀態，照終端鍵查（#2479；鍵由 `term_ident` 照程序認出）：共用終端開關關著就是 `Off`（沒有使用終端服務，不能說「沒有接上」）；
+    /// 沒有鍵、鍵對不到共用終端服務裡的夥伴列：確定不在
+    pub(crate) fn partner_term_state_for_info(&self, term: Option<&TermId>) -> TermStateInfo {
+        if !self.use_mux {
+            return TermStateInfo { state: TermState::Off, reason: "沒有使用共用終端服務".to_string() };
         }
+        let wanted = |key: Option<TermId>| key.is_some_and(|k| term == Some(&k));
+        self.state_of_rows(|s| wanted(session_key(s)), |t| wanted(parked_key(t)), "認不出這個視窗在哪個終端窗格")
+    }
+
+    /// 兩種查法共用，只看共用終端服務裡的夥伴列：`current`／`parked` 挑出要問的那一列。
+    /// 對照表裡有是 `Ok`，在暫時接不回的列裡是 `Waiting`，都沒有是 `Gone`（原因用 `missing`）
+    fn state_of_rows(&self, current: impl Fn(&Session) -> bool, parked: impl Fn(&StoreTerm) -> bool, missing: &str) -> TermStateInfo {
         let g = self.inner.lock().unwrap();
-        if g.sessions.iter().any(|s| s.window.mux && !s.kind.is_empty() && partner_label(&s.id, &s.title) == Some(name)) {
+        if g.sessions.iter().any(|s| s.window.mux && !s.kind.is_empty() && current(s)) {
             return TermStateInfo { state: TermState::Ok, reason: String::new() };
         }
         // 放在 parked 裡的列一律當「暫時接不回」：有記原因就用它，沒記（理論上不會發生）也不能叫人重開——
         // 重開會再開出一個，而原本那個可能還在
-        let parked = g.parked.iter().find(|t| t.mux && !t.kind.is_empty() && partner_label(&t.id, &t.title) == Some(name));
-        match parked {
+        match g.parked.iter().find(|t| t.mux && !t.kind.is_empty() && parked(t)) {
             Some(t) => {
                 let reason = g.parked_info.get(&t.id).map_or_else(|| "對照表有這位夥伴的終端，還沒接回".to_string(), |i| i.reason.clone());
                 TermStateInfo { state: TermState::Waiting, reason }
             }
-            None => gone("對照表裡沒有這位夥伴的終端"),
+            None => gone(missing),
         }
-    }
-
-    /// 詳情用的終端狀態：共用終端開關關著就是 `Off`（沒有使用終端服務，不能說「沒有接上」），其餘照 `partner_term_state`
-    pub fn partner_term_state_for_info(&self, name: &str) -> TermStateInfo {
-        if !self.use_mux {
-            return TermStateInfo { state: TermState::Off, reason: "沒有使用共用終端服務".to_string() };
-        }
-        self.partner_term_state(name)
     }
 
     /// 夥伴視窗的數量：（已登記, 暫時接不回）。啟動紀錄與「還沒接回幾位」都讀這一份

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 pub const EXEMPT: &[(&str, &str)] = &[];
 
 /// 整個檔案只在測試編譯才存在（由父模組用 `#[cfg(test)] mod` 宣告、或本身是測試輔助），檔名看不出來的
-const WHOLE_TEST_FILES: &[&str] = &["src/golden_util.rs", "src/test_guard.rs", "src/launch/term_live_mux.rs"];
+const WHOLE_TEST_FILES: &[&str] = &["src/golden_util.rs", "src/test_guard.rs", "src/launch/term_live_mux.rs", "src/launch/local/sh_wrap_tests.rs"];
 
 const FNS: [&str; 2] = ["test_var", "test_var_from"];
 

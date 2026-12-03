@@ -6,6 +6,7 @@ import { INSTALL_TEXT, createAgentInstall, installButton, installView, resultKin
 import { applyEvent, initialView } from '../ui/lib/setup-progress.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
 import { AGENT_INSTALL_UI } from '../ui/lib/flags.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const plain = o => JSON.parse(JSON.stringify(o))
@@ -135,7 +136,7 @@ test('「允許從手機替這台安裝並登入」：預設關，讀不到也�
 
 test('接線守門：七個操作都有接、按鈕與確認窗在同一個畫面、自己這台才有、文字是人話', () => {
   const ops = ['install-ask', 'install-yes', 'install-no', 'install-cancel', 'install-terminal', 'install-close', 'install-allow']
-  const list = read('ui/list.js'), panel = read('ui/lib/settings-panel.mjs')
+  const list = jsSource('ui/list.js'), panel = read('ui/lib/settings-panel.mjs')
   for (const op of ops) {
     assert.ok(!SETTING_OPS.includes(op), `${op} 畫面沒有入口，不在元件的操作清單（#1860）`)
     assert.match(list, new RegExp(`case '${op}':`), `${op} 樞紐仍接著（旗標開起來時給新入口用）`)
@@ -155,7 +156,7 @@ test('入口預設關：旗標仍是關，電腦版設定頁（設備詳情拿�
 })
 
 test('電腦上按的那一輪也用右下角小窗；已有一輪在跑就不去動它的小窗', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const start = lib.slice(lib.indexOf('async fn agent_setup_start'), lib.indexOf('async fn agent_setup_start') + 2500)
   assert.ok(start.indexOf('is_busy()') > 0 && start.indexOf('is_busy()') < start.indexOf('open_setup_progress'), '先看有沒有在跑再開小窗')
   assert.match(start, /wins::progress_emit\(&h1, e\.to_json\(\)\)/)

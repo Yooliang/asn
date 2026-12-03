@@ -92,7 +92,17 @@ export const backfilledRows = (baseRows, rows, baseCtx) => {
 // 和 base 的基準比：種類數先扣掉補登記的列；基準裡 base 還沒記的原生類（新加的掃描樣式），用 base 的程式照現在的樣式掃出來的數字當基準
 export const compareToBase = ({ mainGolden, golden, backfilled, baseNativeSites }) => {
   const mainNative = { ...Object.fromEntries(Object.keys(golden.native ?? {}).filter(k => !(k in (mainGolden.native ?? {}))).map(k => [k, baseNativeSites[k] ?? {}])), ...(mainGolden.native ?? {}) }
-  return diffFlat(flattenSites({ ...mainGolden, native: mainNative }), flattenSites({ ...golden, kinds: golden.kinds - backfilled }))
+  // 大檔切成「本檔＋同名資料夾的子模組」（#2479 清債）：子模組檔的處數算回 base 裡的本檔，總數照樣只准降
+  const fold = (nat, baseNat) => Object.fromEntries(Object.entries(nat ?? {}).map(([kind, files]) => {
+    const out = {}
+    for (const [file, n] of Object.entries(files)) {
+      const parent = file.replace(/\/[^/]+\.rs$/, '.rs')
+      const key = parent !== file && (baseNat?.[kind]?.[parent] ?? 0) > 0 ? parent : file
+      out[key] = (out[key] ?? 0) + n
+    }
+    return [kind, out]
+  }))
+  return diffFlat(flattenSites({ ...mainGolden, native: mainNative }), flattenSites({ ...golden, native: fold(golden.native, mainNative), kinds: golden.kinds - backfilled }))
 }
 export const buildCtx = rootDir => {
   const texts = readUiTexts(rootDir)

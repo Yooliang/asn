@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LAUNCH_GIVE_UP_MS, REASON, appearedIn, buildLaunchRequest, initialLaunch, launchChoices, launchDevices, launchEligibility, launchErrorText, launchFormError, machinesByNode, progressView } from '../ui/lib/mobile-launch.mjs'
+import { LAUNCH_GIVE_UP_MS, REASON, appearedIn, buildLaunchRequest, initialLaunch, launchChoices, launchDevices, launchEligibility, launchErrorText, launchFormError, machinesByNode, progressView } from '../ui/lib/mobile-launch.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude', label: 'Claude' }, { id: 'gemini', label: 'Gemini' }], cwd_allow: ['D:\\Github\\asn', 'D:\\Github\\irori'], max_per_hour: 6 }
 const BODY = { machines: [{ node: 'H', name: '擁有者的家用機', launcher: LAUNCHER, online: true }, { node: 'W', name: '公司', launcher: LAUNCHER, online: false }, { node: 'C', name: '關著的', launcher: null, online: true }, { node: 'E', launcher: { profiles: [], cwd_allow: ['x'] }, online: true }, { node: 'D', launcher: { profiles: [{ id: 'claude' }], cwd_allow: [] }, online: true }] }
@@ -51,7 +51,8 @@ test('送出前檢查：不能開的電腦、缺欄位、名字格式、第一�
   assert.match(launchFormError({ ...ok, node: '' }, elig), /選一台電腦/)
   assert.match(launchFormError({ ...ok, profile: '' }, elig), /模型/)
   assert.match(launchFormError({ ...ok, cwd: '' }, elig), /資料夾/)
-  for (const bad of ['', '-rf', 'a b', 'a;b', 'x'.repeat(41)]) assert.match(launchFormError({ ...ok, name: bad }, elig), /名字/, bad)
+  for (const good of ['x'.repeat(60), '長'.repeat(60)]) assert.equal(launchFormError({ ...ok, name: good }, elig), '', `剛好 60 字通過：${good}`)
+  for (const bad of ['', '-rf', 'a b', 'a;b', 'x'.repeat(61), '長'.repeat(61)]) assert.match(launchFormError({ ...ok, name: bad }, elig), /名字/, bad)
   assert.match(launchFormError({ ...ok, first: 'x'.repeat(4001) }, elig), /4000/)
 })
 
@@ -63,7 +64,7 @@ test('錯誤翻成中文：後台代碼、沒登入、斷線；看不懂的給�
   assert.match(launchErrorText('launch HTTP 400 bad_cwd'), /資料夾/)
   assert.equal(launchErrorText('尚未登入，無法替電腦開新夥伴'), REASON.needLogin)
   assert.match(launchErrorText('launch 連線失敗：error sending request'), /連不上/)
-  assert.equal(launchErrorText('名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭'), '名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭')
+  assert.equal(launchErrorText('名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭'), '名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭')
   assert.equal(launchErrorText('launch HTTP 500 weird'), '送出失敗，請稍後再試')
   assert.equal(launchErrorText(undefined), '送出失敗，請稍後再試')
 })
@@ -115,6 +116,6 @@ test('手機開新夥伴的電腦清單不列「永久移除」的設備', () =>
   const friends = [{ node: 'H', device: '家用機' }, { node: 'VM', device: 'VM測試機' }, { node: 'P', device: '手機' }]
   assert.deepEqual(launchDevices(friends, { selfNode: 'P' }).map(d => d.key), ['H', 'VM'])
   assert.deepEqual(launchDevices(friends, { selfNode: 'P', removed: ['VM'] }).map(d => d.key), ['H'])
-  const js = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/m.js')
   assert.match(js, /launchDevices\(friends\.value, \{[^}]*removed: devPrefs\.deviceRemoved/, '手機版帶上移除清單')
 })

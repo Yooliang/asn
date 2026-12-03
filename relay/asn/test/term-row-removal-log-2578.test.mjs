@@ -29,12 +29,10 @@ function loadSources() {
   return out
 }
 
-/** 只留正式程式碼：term.rs 切到測試模組之前 */
+/** 只留正式程式碼：測試模組已經是獨立檔（`#[cfg(test)] mod x;`），loadSources 不會讀它們 */
 function prod(file, src) {
-  if (file !== 'term.rs') return stripComments(src)
-  const parts = src.split('\n#[cfg(test)]\nmod tests {')
-  assert.equal(parts.length, 2, 'term.rs 的測試模組開頭找不到（或不只一個），掃描範圍要跟著改')
-  return stripComments(parts[0])
+  assert.ok(!/\n#\[cfg\(test\)\]\nmod [a-z_0-9]+ \{/.test(src), `${file} 又長出行內的測試模組：搬到獨立檔，掃描才看得到正式碼的全部`)
+  return stripComments(src)
 }
 
 const REMOVALS = [
@@ -64,26 +62,25 @@ const startupLogs = [
 
 // 清單：檔 函式 名單.寫法 → 次數與必須有的紀錄。新增移除點要先補紀錄，再登記在這裡
 const POINTS = {
-  'term.rs stop_gui sessions.retain': { count: 1, need: viaHelper },
-  'term.rs open_staged sessions.retain': { count: 1, need: viaHelper },
-  'term.rs open_mux sessions.retain': { count: 1, need: viaHelper },
-  'term.rs stop_p sessions.retain': { count: 1, need: viaHelper },
-  'term.rs partner_in_mux sessions.retain': { count: 1, need: viaHelper },
-  'term.rs verify_mux sessions.retain': { count: 1, need: viaHelper },
-  'term.rs verify_window sessions.retain': { count: 1, need: viaHelper },
-  'term.rs stop_p adopted.retain': {
+  'term/open.rs stop_gui sessions.retain': { count: 1, need: viaHelper },
+  'term/open.rs open_staged sessions.retain': { count: 1, need: viaHelper },
+  'term/open.rs open_mux sessions.retain': { count: 1, need: viaHelper },
+  'term/lookup.rs stop_p sessions.retain': { count: 1, need: viaHelper },
+  'term/store_ops.rs verify_mux sessions.retain': { count: 1, need: viaHelper },
+  'term/store_ops.rs verify_window sessions.retain': { count: 1, need: viaHelper },
+  'term/lookup.rs stop_p adopted.retain': {
     count: 1,
     need: [/g\.adopted\.retain\([^;]*;[\s\S]*?if removed \{\s*elog!\("終端對照表：拿掉一列接手的窗格（編號 \{id\}），原因：[^"]+"\);/],
   },
-  'term.rs verify_window adopted.retain': {
+  'term/store_ops.rs verify_window adopted.retain': {
     count: 1,
     need: [/g\.adopted\.retain\([^;]*;[\s\S]*?if adopted_removed \{\s*elog!\("終端對照表：拿掉一列接手的窗格（編號 \{\}），原因：[^"]+", snap\.id\);/],
   },
-  'term.rs sweep_exited sessions.retain': {
+  'term/mux_ops.rs sweep_exited sessions.retain': {
     count: 1,
     need: [/for \([^)]*\) in &dead \{[^}]*?elog!\("終端：夥伴自己結束了，收掉它的窗格（編號 \{id\}）"\);[\s\S]*?g\.sessions\.retain\(/],
   },
-  'term.rs sweep_missing sessions.retain': {
+  'term/mux_ops.rs sweep_missing sessions.retain': {
     count: 1,
     need: [/g\.sessions\.retain\([\s\S]*?for id in &gone \{\s*elog!\("終端：服務裡已經沒有這個窗格，拿掉對照表的列（編號 \{id\}）"\);/],
   },
@@ -131,7 +128,7 @@ function problems(sources) {
     else for (const re of want.need) if (!re.test(hit.body)) bad.push(`缺紀錄：${key}，找不到 ${re}`)
   }
   for (const key of Object.keys(POINTS)) if (!found.has(key)) bad.push(`清單過期：${key} 在原始碼裡找不到了`)
-  const term = prod('term.rs', sources['term.rs'])
+  const term = prod('term/helpers.rs', sources['term/helpers.rs'])
   for (const [what, re] of HELPERS) if (!re.test(term)) bad.push(`共用寫法不對：${what}`)
   return bad
 }
@@ -139,7 +136,7 @@ function problems(sources) {
 const SOURCES = loadSources()
 
 test('#2578 每一條拿掉終端對照表列的路都寫進 ui.log', () => {
-  for (const f of ['term.rs', 'term_reclaim.rs', 'term_spawn_recover.rs', 'term_state.rs']) assert.ok(f in SOURCES, `掃描漏了 ${f}`)
+  for (const f of ['term.rs', 'term/open.rs', 'term/lookup.rs', 'term/store_ops.rs', 'term/mux_ops.rs', 'term/helpers.rs', 'term_reclaim.rs', 'term_spawn_recover.rs', 'term_state.rs']) assert.ok(f in SOURCES, `掃描漏了 ${f}`)
   assert.deepEqual(problems(SOURCES), [])
 })
 
@@ -149,7 +146,7 @@ const LOG_LINE = /log_rows_removed\(&removed, |elog!\("終端對照表：拿掉�
 function eachLogLine(change) {
   let n = 0
   for (const [file, src] of Object.entries(SOURCES)) {
-    const code = file === 'term.rs' ? src.split('\n#[cfg(test)]\nmod tests {')[0] : src
+    const code = src
     const lines = code.split('\n')
     lines.forEach((line, i) => {
       if (line.trim().startsWith('//') || !LOG_LINE.test(line)) return
@@ -162,8 +159,8 @@ function eachLogLine(change) {
   return n
 }
 
-// 7 處經共用寫法、共用寫法本身 1 行、接手窗格 2 行、原本就有的 2 行、認回與重試 4 行
-const LOG_LINES = 16
+// 6 處經共用寫法、共用寫法本身 1 行、接手窗格 2 行、原本就有的 2 行、認回與重試 4 行
+const LOG_LINES = 15
 
 test('#2578 還原驗證：任何一行紀錄拿掉就紅', () => {
   assert.equal(eachLogLine(() => ''), LOG_LINES)
@@ -176,21 +173,23 @@ test('#2578 還原驗證：紀錄被註解掉也紅', () => {
 test('#2578 還原驗證：新增沒紀錄的移除點會紅', () => {
   const inject = (file, extra) => {
     const src = SOURCES[file]
-    const marker = '\nfn partner_label<'
-    const next = file === 'term.rs' ? src.replace(marker, () => `\n${extra}\n${marker}`) : `${src}\n${extra}\n`
+    const marker = '\npub(super) fn partner_label<'
+    const next = file === 'term/helpers.rs' ? src.replace(marker, () => `\n${extra}\n${marker}`) : `${src}\n${extra}\n`
     assert.notEqual(next, src)
     return problems({ ...SOURCES, [file]: next })
   }
   const cases = [
-    ['term.rs', 'fn 新的路(g: &mut Inner) { g.sessions.retain(|_| false); }'],
-    ['term.rs', 'fn 新的路(g: &mut Inner) {\n    g.sessions\n        .remove(0);\n}'],
-    ['term.rs', 'fn 新的路(g: &mut Inner) { let _ = std::mem::take(&mut g.sessions); }'],
+    ['term/helpers.rs', 'fn 新的路(g: &mut Inner) { g.sessions.retain(|_| false); }'],
+    ['term/helpers.rs', 'fn 新的路(g: &mut Inner) {\n    g.sessions\n        .remove(0);\n}'],
+    ['term/helpers.rs', 'fn 新的路(g: &mut Inner) { let _ = std::mem::take(&mut g.sessions); }'],
     ['term_reclaim.rs', 'fn 新的路(g: &mut Inner) { g.parked.clear(); }'],
     ['term_state.rs', 'fn 新的路(g: &mut Inner) { g.adopted.drain(..); }'],
     ['term_spawn_recover.rs', 'fn 新的路(g: &mut Inner) { g.sessions = Vec::new(); }'],
   ]
   for (const [file, extra] of cases) assert.ok(inject(file, extra).some(p => p.startsWith('沒登記的移除點')), `${file} 塞了沒紀錄的移除點卻沒紅：${extra}`)
   // 在已登記的函式裡多拿一次也要紅（不能靠同一個函式裡原本那行紀錄混過去）
-  const twice = SOURCES['term.rs'].replace('g.sessions.retain(|s| s.id != id);', m => `${m} g.sessions.retain(|s| s.id != id);`)
-  assert.ok(problems({ ...SOURCES, 'term.rs': twice }).some(p => p.startsWith('移除點次數不對')))
+  const host = Object.keys(SOURCES).find(f => SOURCES[f].includes('g.sessions.retain(|s| s.id != id);'))
+  assert.ok(host, '找不到含 g.sessions.retain(|s| s.id != id); 的檔')
+  const twice = SOURCES[host].replace('g.sessions.retain(|s| s.id != id);', m => `${m} g.sessions.retain(|s| s.id != id);`)
+  assert.ok(problems({ ...SOURCES, [host]: twice }).some(p => p.startsWith('移除點次數不對')))
 })

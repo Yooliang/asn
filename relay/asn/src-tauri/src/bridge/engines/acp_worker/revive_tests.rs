@@ -104,7 +104,7 @@ fn rig(fail_spawn: bool, hold: bool) -> Rig {
         notify: Arc::new(move |_| {
             n2.fetch_add(1, Ordering::SeqCst);
         }),
-        store: super::Store::open(dir.path().join("acp-workers.json"), Arc::new(|_| {})),
+        store: super::Store::open(dir.path().join(super::SESSIONS_FILE), Arc::new(|_| {})),
         make_driver,
         events: tx,
         pids: PidBook::new(dir.path()),

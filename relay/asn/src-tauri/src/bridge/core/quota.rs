@@ -72,8 +72,8 @@ impl Core {
     }
 
     /// 這個收件人的信要經過收發室 worker（Claude 引擎）才送得到；其他引擎不受額度影響
-    pub(super) fn via_worker(&self, target: &str) -> bool {
-        self.engine_of(target) == "claude"
+    pub(super) fn via_worker(&self, to: Option<&PartnerId>) -> bool {
+        self.engine_of(to) == "claude"
     }
 
     /// 在轉交文字的第一行（抬頭）後面加一行延遲說明
@@ -178,11 +178,11 @@ impl Core {
                 self.pending[i].state = State::Held;
                 self.pending[i].t0 = it.received_at;
                 newly.push(it.mail.clone());
-                self.held_first.entry(id.clone()).or_insert(it.received_at);
+                self.held_first.entry(id.clone().into()).or_insert(it.received_at);
                 if self.hold_auth {
-                    self.held_auth.insert(id.clone());
+                    self.held_auth.insert(id.clone().into());
                 }
-                self.held_items.insert(id.clone(), it);
+                self.held_items.insert(id.clone().into(), it);
                 self.log.line(&format!("mail id={id} held for quota (not acked)"));
             }
         }
@@ -193,7 +193,7 @@ impl Core {
     pub(super) fn room_item_via_worker(&self, h: &Held) -> bool {
         let w = self.member_target(&format!("room:{}", h.room_id), &h.member);
         let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
-        target.is_empty() || self.via_worker(&target)
+        target.is_empty() || self.via_worker(self.partner_at(&target).as_ref())
     }
 
     /// 通知私信原寄件人：同一寄件人同一次額度用完只通知一次；收發室寄來的與收發室自己寫的通知不回
@@ -236,15 +236,15 @@ impl Core {
         }
         // 第一次收到的時間：重送中用 late_from；信被重新拉回再扣住時用 held_first（延遲抬頭才不會變成最後一次拉到的時間）
         let received = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied()).unwrap_or(self.now);
-        self.held_first.insert(m.id.clone(), received);
+        self.held_first.insert(m.id.clone().into(), received);
         if self.hold_auth {
-            self.held_auth.insert(m.id.clone());
+            self.held_auth.insert(m.id.clone().into());
         }
         p.state = State::Held;
         p.t0 = received;
         p.t = received;
         self.pending.push(p);
-        self.held_items.insert(m.id.clone(), HeldItem { mail: m.clone(), raw, received_at: received });
+        self.held_items.insert(m.id.clone().into(), HeldItem { mail: m.clone(), raw, received_at: received });
         self.persist();
         self.log.line(&format!("mail id={} held for quota (not acked)", m.id));
         self.quota_notify_sender(m).await;
@@ -291,20 +291,21 @@ impl Core {
             }
             let why = if self.hold_auth { "收發室登入失效" } else { "額度用完" };
             let text = format!("（收發室）{why}期間群組 {} 有 {n} 則沒有轉交，範圍 #{lo}～#{hi}，要看請讀群組", rooms::clean_label(&name));
-            if window.is_empty() || !self.forwardable(&window) {
+            let to = self.partner_at(&window);
+            if window.is_empty() || to.is_none() {
                 self.log.line(&format!("quota room summary room={room_id} not delivered (no window): {n} messages #{lo}-#{hi}"));
                 continue;
             }
             self.log.line(&format!("quota room summary room={room_id} -> {window}: {n} messages #{lo}-#{hi} not forwarded (over keep time)"));
-            self.tell_window(&window, &text);
+            self.tell_window(to.as_ref(), &text);
         }
     }
 
     /// 定時：整理暫存、重置後依原收到順序重送扣住的信
     pub(super) async fn quota_tick(&mut self, now: u64) {
         // 已不在轉交中的暫存不留
-        self.fwd_items.retain(|id, _| self.pending.iter().any(|p| &p.id == id && p.state == State::Forwarding));
-        self.fwd_rooms.retain(|id, _| self.pending.iter().any(|p| &p.id == id && p.state == State::Forwarding));
+        self.fwd_items.retain(|id, _| self.pending.iter().any(|p| p.id == id.as_str() && p.state == State::Forwarding));
+        self.fwd_rooms.retain(|id, _| self.pending.iter().any(|p| p.id == id.as_str() && p.state == State::Forwarding));
         // 只剩存檔、沒有內文的扣住信（重啟後）：保留期內等重新拉到的同一封補回，過了就放棄
         let keep = self.cfg.late_keep_ms;
         let stale: Vec<String> = self.pending.iter().filter(|p| p.state == State::Held && !self.held_items.contains_key(&p.id) && now.saturating_sub(p.t0) > keep).map(|p| p.id.clone()).collect();

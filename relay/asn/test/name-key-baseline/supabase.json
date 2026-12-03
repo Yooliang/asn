@@ -3,7 +3,6 @@
  "rules": {
   "R2": {
    "supabase/functions/_shared/account_switch.ts": 1,
-   "supabase/functions/_shared/partners.ts": 4,
    "supabase/functions/_shared/reserved_sender.ts": 1
   },
   "R7": {

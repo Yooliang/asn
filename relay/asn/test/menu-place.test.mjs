@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { placeMenu, placeSubmenu, submenuNext } from '../ui/lib/menu-place.mjs'
+import { placeMenu, placeSubmenu, submenuNext } from '../ui/lib/menu-place.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const VIEW = { w: 400, h: 600 }
 const A = { left: 20, top: 100, right: 160, bottom: 126 }   // 父選單那一項
@@ -66,7 +66,7 @@ test('list.html：主選單與二級選單都是最外層的 fixed 元素，不�
   // 兩個選單與其他最外層的對話框同一層縮排（兩格）：不在 .tabbar 或任何 overflow 容器裡面
   for (const re of [/^  <ul class="av-menu buddy-menu" v-if="buddyMenu"/m, /^  <ul class="av-menu buddy-menu buddy-subpop"/m, /^  <partner-op-dialog /m]) assert.match(html, re, String(re))
   assert.match(html, /<li v-if="!buddyModelOp" class="model-sub">\s*<button[^>]*@mouseenter="subEvent\('hover'\)"[^>]*@click="subEvent\('click'\)"[^>]*@keydown\.right\.prevent="subEvent\('right'\)"/, '滑過、點一下、鍵盤右鍵都會開')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /closest\('\.buddy-menu'\)/, '點到二級選單（也有 buddy-menu 樣式類別）不算點外面')
   assert.match(js, /submenuNext\(\{ open: buddyModel\.open \}, 'escape'\)/, 'Esc 先收子選單')
   assert.match(js, /placeSubmenu\(a, \{ w: r\.width, h: r\.height \}, viewSize\(\)\)/); assert.match(js, /placeMenu\(buddyMenuOrigin/)

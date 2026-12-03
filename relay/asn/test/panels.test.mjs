@@ -10,6 +10,8 @@ import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { closeAllChatTabs, closeChatTab, closeOtherChatTabs, moveChatTab, normalizePinned, openChatTab, orderTabs, toggleChatPin } from '../ui/lib/ctabs.mjs'
 
 import { Window } from 'happy-dom'
+import { srcModule } from './helpers/rs-module.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -102,7 +104,7 @@ test('分離模式視窗大小：預設 480×560；壞值、太小、不是數�
 })
 
 test('守門（樞紐）：openPanel 兩種模式都有、大小記在 asn-me.json、跨視窗走事件', () => {
-  const hub = read('ui/list.js')
+  const hub = jsSource('ui/list.js')
   assert.ok(/async function openPanel\(kind, key\)/.test(hub) && hub.includes('openChatTab(ui, panelTabId(kind), ui.pinnedChat)'), '整合＝開分頁')
   assert.ok(hub.includes('windowApi.openPanel(kind, panelTitle(kind, key), w, h)') && hub.includes("emit('asn:panel', { kind, key })"), '分離＝開視窗並換內容')
   assert.ok(hub.includes('guideSize: sizes.guide, settingSize: sizes.setting') && hub.includes('normalizePanelSize(savedMe.guideSize)'), '視窗大小存檔與讀回')
@@ -136,7 +138,7 @@ test('守門（獨立視窗）：panel.html／panel.js 有自訂外框、標題�
 })
 
 test('守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', () => {
-  const lib = read('src-tauri/src/lib.rs'), wins = read('src-tauri/src/wins.rs')
+  const lib = srcModule('lib.rs'), wins = read('src-tauri/src/wins.rs')
   assert.ok(lib.includes('wins::open_panel') && lib.includes('wins::close_panels'))
   // #1863：panel.html 多一種「手機核對指紋時自動跳出的 QR Code」視窗，但只有指引、設定能變分頁、能由畫面叫開
   assert.ok(wins.includes('const PANEL_KINDS: [&str; 3] = ["guide", "setting", "fpshow"]'))
@@ -151,7 +153,7 @@ test('守門（Rust）：open_panel／close_panels 有註冊、只認兩種視�
 test('守門（樣式）：分頁圖示與面板版面的 CSS 都在', () => {
   const win = new Window({ url: 'http://localhost/' })
   const doc = win.document
-  const style = doc.createElement('style'); style.textContent = read('ui/style.css'); doc.head.appendChild(style)
+  const style = doc.createElement('style'); style.textContent = styleCss(); doc.head.appendChild(style)
   doc.body.innerHTML = '<div class="pane panel-pane"></div><div class="ctab"><svg class="panel-ic"></svg></div><div class="pane"></div>'
   const pane = win.getComputedStyle(doc.querySelector('.pane.panel-pane'))
   assert.equal(pane.overflowY, 'auto', '面板窗格可以捲動')

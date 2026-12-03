@@ -1,0 +1,270 @@
+//! Core：處理一封收到的信（解析收件人、分流、扣住、退回）。
+use super::*;
+
+impl Core {
+    pub async fn handle_mail(&mut self, m: Mail) {
+        self.handle_mail_raw(m, None).await;
+    }
+
+    /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
+    /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
+    pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
+        // 收件人直接寫夥伴代號（寄信位址也收代號）：認出的那位（要在名單上）一路留到送出；
+        // 問引擎、查心跳、查同名、交付都用這一位，不再拿名字回頭找（同名時名字會對到名單上排第一的那位）。
+        // 信上的收件字仍換成那位現在的視窗名，給送進視窗、通知、記錄用
+        let by_id: Option<PartnerId> = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok()).and_then(|t| self.partner_at(t));
+        if let Some(named) = self.window(by_id.as_ref()).map(|w| w.name.clone()) {
+            m.to_agent = Some(named);
+        }
+        // #2498 3b-2：舊版 asn-cli 或別台的信寫的收件人可能是視窗現名（raw）；名單上找不到、但對得回某個視窗的 ASN 用的名字，就當成寄給它
+        if let Some(to) = m.to_agent.clone().filter(|t| self.partner_at(t).is_none()) {
+            let eff = self.effective_of_raw(&to);
+            if eff != to && self.partner_at(&eff).is_some() {
+                self.log.line(&format!("id={} to={to} is a window's own name: treated as {eff}", m.id));
+                m.to_agent = Some(eff);
+            }
+        }
+        if let Some(to) = m.to_agent.clone() {
+            // 寄給 ASN 自己視窗的信：留給 ASN 自己的畫面收（不轉交、不 ack）
+            if self.relay.active_names().contains(&to) {
+                if self.self_handled.insert(m.id.clone().into()) {
+                    self.log.line(&format!("id={} to={to} is ASN's own window: bridge skips ({})", m.id, crate::relay::ui_seen_text(crate::heartbeat::now_ms(), self.relay.ui_inbox_at())));
+                }
+                return Some(to);
+            }
+            // 這個視窗自己在收信（recv 心跳 90 秒內且 pid 活著）：橋不轉、不 ack；心跳過期就照舊轉交（只有 Claude 視窗會自己收信）
+            let at = by_id.clone().or_else(|| self.partner_at(&to));
+            if self.engine_of(at.as_ref()) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
+                if self.self_handled.insert(m.id.clone().into()) {
+                    self.log.line(&format!("id={} to={to} window receives by itself (recv heartbeat): bridge skips", m.id));
+                }
+                return Some(to);
+            }
+            // 只能自己收信的視窗（本人接進收發室的）：信留在信箱等它自己收；寄件人說一次；太久沒收就退回
+            if self.pulls_own_mail(at.as_ref()) {
+                return self.hold_for_self_pull(&m, &to).await;
+            }
+            // 剛接進來、名單還沒重讀：名單上沒有這個名字，但登記已經有效 → 馬上重讀名單，這封照「只能自己收信」留著，不退回「找不到」。
+            // 名單上已有同名的活視窗時不走這條（既有的視窗優先，和名單那邊一致）
+            if at.is_none() && self.self_pull_registered(&to) {
+                self.log.line(&format!("id={} to={to}: just added as self-pull window, refreshing roster", m.id));
+                self.refresh_roster(self.now).await;
+                if self.pulls_own_mail(self.partner_at(&to).as_ref()) {
+                    return self.hold_for_self_pull(&m, &to).await;
+                }
+            }
+        }
+        let from_agent = m.from_agent.clone().unwrap_or_default();
+        let mut note = String::new();
+        let target = match m.to_agent.clone() {
+            Some(t) => self.canonical_target(&m.id, &t),
+            None => match self.unaddressed_window() {
+                // 使用者指定了「沒指定收件人的信交給誰」而且那個視窗在線：照設定給它
+                Some(w) => {
+                    note = unaddressed_window_note(&w);
+                    self.log.line(&format!("id={} has no to_agent: handed to configured window {w}", m.id));
+                    w
+                }
+                // 否則交給本人（ASN 視窗）：信留在信箱不 ack，ASN 畫面收下才 ack。不再丟給隨便一個 session
+                None => {
+                    // 僅引擎模式（Aegis 主機沒有本人視窗）：引擎自己說明怎麼指定收件人，不留在信箱
+                    if let Some(text) = self.engine_only_reply(|e| e.unaddressed_reply()) {
+                        self.log.line(&format!("id={} has no to_agent: engine asked sender to specify", m.id));
+                        if !m.is_system_notice() {
+                            let o = Origin { id: m.id.clone(), from_node: m.from_node.clone(), from_agent: from_agent.clone() };
+                            if !self.send_back(&o, &text, None, None).await {
+                                return None; // 寄回失敗：留在信箱，下次補拉再來
+                            }
+                        }
+                        self.ack_ids(&[m.id.clone()]).await;
+                        return None;
+                    }
+                    self.hand_to_owner(&m, raw, &from_agent).await;
+                    return None;
+                }
+            },
+        };
+        // 收件位址到這裡換一次代號，之後問視窗都拿它；同名時 matched 有好幾位。
+        // 寫代號寄來的：就是認出的那位（不在名單上就沒有這一位，照「找不到／先留著」處理），matched 只是同名的那幾位，給同名檢查數人頭
+        let mut matched = self.partners_at(None, &target);
+        let to = match &by_id {
+            Some(id) => {
+                if !matched.contains(id) {
+                    matched = vec![id.clone()];
+                }
+                Some(id.clone())
+            }
+            None => matched.first().cloned(),
+        };
+        // 「寄回成功才 ack」的引擎（Aegis）：寄件人說不需回覆也照問、照回（和 Node 版一樣）；其他引擎維持原行為
+        let always = { let eng = self.engine_of(to.as_ref()); self.engines.as_ref().is_some_and(|e| e.always_replies(&eng)) };
+        let no_reply = (!wants_reply(m.expects_reply, &m.body) && !always) || m.is_system_notice();
+        let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
+        p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
+        p.target_id = to.clone();
+        // 重開後夥伴視窗還沒接回來：信留在後台信箱（不退回、不 ack），等它接回來再照順序送；等太久或留太多才退回
+        if to.is_none() && self.awaiting_return(&target) && self.hold_for_return(&target, &m.id) {
+            self.tell_sender_waiting(&m, &target).await;
+            return Some(target);
+        }
+        let Some(to) = to else {
+            let names = if self.roster.is_empty() { "(無)".to_string() } else { self.roster.iter().map(|w| w.name.as_str()).collect::<Vec<_>>().join("、") };
+            p.state = State::Done;
+            if m.is_system_notice() {
+                self.log.line(&format!("id={} target {target} not found; notice to mailbox sender not sent", m.id));
+            } else {
+                // 視窗開著、但卡在第一次確認畫面還沒進到對話：不是「找不到」，直接說明；信不暫存（本人看清楚後自己選，再寄一次）
+                let awaiting = self.is_awaiting_partner(&target).await;
+                let text = awaiting.then(|| crate::launch::awaiting::mail_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&target)));
+                self.send_back(&Origin::of(&p), &text, None, None).await;
+            }
+            self.ack_ids(&[m.id.clone()]).await;
+            return None;
+        };
+        // 同名的 Claude 視窗有兩個以上（#584）：不交給收發員，跟寄件人講清楚，信留在信箱等剩一個時自動重送
+        if let Some(r) = self.dup_gate(&m, (&to, &matched), &target, &Origin::of(&p)).await {
+            return r;
+        }
+        // 本人傳來的「/指令」：目標是有 ASN 外掛的 Claude 視窗就交給外掛執行（背景等它做完，不擋其他信）；
+        // 其他視窗（沒有外掛、Codex、Gemini 等）照舊當普通信投遞，並另外回一封說明
+        let mut no_mod_notice = false;
+        if let Some(cmd) = slash::parse(&m) {
+            let po = self.partner_ops.clone();
+            if let Some(done) = po.as_ref().and_then(|po| po.command_state(&m.id)) {
+                // 已經在處理或做完了：不再執行；做完了但 ack 沒成功的，這裡補 ack
+                if done {
+                    self.ack_ids(&[m.id.clone()]).await;
+                    return None;
+                }
+                return Some(target);
+            }
+            let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
+            match (po, sid) {
+                (Some(po), Some(sid)) => {
+                    self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handed to the window's plugin", m.id, m.from_node, from_agent, cmd.command));
+                    let sender = p.sender_desc.clone();
+                    po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone() }, sid);
+                    return Some(target);
+                }
+                _ => no_mod_notice = true,
+            }
+        }
+        // 視窗是系統管理員身分開的、收發室（一般權限）轉不進去：不交給 worker，直接回寄件人原因（走一般的轉交失敗通知，信 ack 掉）
+        if self.via_worker(Some(&to)) && !self.is_respond(Some(&to)) && self.is_elevated(Some(&to)) {
+            self.log.line(&format!("id={} to={target}: window is elevated (higher integrity than ASN), not handed to the worker", m.id));
+            self.note_if_notice(&m.id, &m.body, m.is_system_notice());
+            self.pending.push(p);
+            self.on_fail(&m.id, ELEVATED_WHY).await;
+            return None;
+        }
+        // 收發室 worker 額度還沒重置：先扣住（不送 worker、不 ack），重置後依序重送
+        if self.quota_active(self.now) && self.via_worker(Some(&to)) && !self.probing && !self.is_respond(Some(&to)) {
+            // 已達扣住上限的信不收：回傳收件視窗名，下一輪拉信排除它，才拉得到信箱裡其他視窗的信
+            return if self.quota_hold_mail(p, &m, raw).await { None } else { Some(target) };
+        }
+        // 收發室 worker 一輪只交一封：它這一輪還沒結束就先不收這封（留在信箱，這一輪結束馬上再拉；順序不變）
+        if self.via_worker(Some(&to)) && !self.is_respond(Some(&to)) && self.fwd_busy(&format!("id={}", m.id)) {
+            return Some(target);
+        }
+        let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
+        // 註明的時間：後台記的寄出時間優先（半夜寄來、早上才接回，不能寫成早上）；沒有才用收發室先留著的時間
+        let await_at = self.await_first.remove(&m.id).map(|t| m.sent_ms.unwrap_or(t));
+        let origin = Origin::of(&p);
+        self.pending.push(p);
+        // 重開前沒做完的通道信：同一封最多重送一次，再沒做完就通知寄件人（#828）
+        let mut resend_note = "";
+        if self.channel_back.remove(&m.id) {
+            if channel_turns::resent(&self.cfg.work_dir, &m.id) {
+                self.log.line(&format!("id={} channel mail unfinished after one resend: giving up", m.id));
+                self.on_fail(&m.id, CHANNEL_GIVE_UP).await;
+                return None;
+            }
+            if channel_turns::started(&self.cfg.work_dir, &m.id) {
+                resend_note = CHANNEL_RESEND_NOTE;
+            }
+            self.log.line(&format!("id={} channel mail resent after restart (started before: {})", m.id, !resend_note.is_empty()));
+            channel_turns::clear_started(&self.cfg.work_dir, &m.id);
+            if let Err(e) = channel_turns::mark_resent(&self.cfg.work_dir, &m.id) {
+                self.log.line(&format!("id={} cannot record the resend: {e}", m.id));
+            }
+        }
+        self.refund_owner_mail(&m, &target);
+        if !no_reply {
+            self.last_requester.insert(to.clone(), LastReq { from_node: m.from_node.clone(), from_agent: from_agent.clone(), mail_id: m.id.clone(), t: self.now });
+        }
+        self.persist();
+        // 照片／檔案：內文後面多一行「〔照片〕檔名＋下載指令」，和內文一起在外部資料區塊內
+        let body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
+        // 自動回信的 worker 由橋代寄回答：不附「請用 asn_send 回信」那行
+        let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
+        let text = format!("{}\n{}{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") }, body);
+        let text = self.with_path_line(text, Some(&to));
+        match self.deliver_at(&m.id, Some(&to), &target, &text) {
+            Ok(_) => {
+                self.log.line(&format!("handed id={} from={}/{} to={target}", m.id, m.from_node, from_agent));
+                self.note_if_notice(&m.id, &m.body, m.is_system_notice());
+                if self.fwd_origin.len() >= 400 {
+                    self.fwd_origin.clear();
+                }
+                self.fwd_origin.insert(m.id.clone().into(), origin.clone());
+                if !self.is_respond(Some(&to)) && self.via_worker(Some(&to)) {
+                    self.fwd_items.insert(m.id.clone().into(), HeldItem { mail: m.clone(), raw: raw.clone(), received_at: late.unwrap_or(self.now) });
+                }
+                let names: Vec<String> = m.attachments.iter().map(|a| a.name.clone()).collect();
+                self.corr_note(Some(&to), Dir::Received, &Self::node_agent(&m.from_node, &from_agent), &target, &m.id, &m.body, &names);
+                if no_mod_notice && !self.is_respond(Some(&to)) {
+                    self.send_back(&origin, NO_MOD_NOTICE, None, Some(false)).await;
+                }
+                if self.is_respond(Some(&to)) {
+                    self.on_sent(&m.id).await; // 交給自己的 worker＝已轉交：沿用既有的 ack／等回覆／逾時流程
+                }
+            }
+            Err(e) => {
+                self.remove(&m.id);
+                self.log.line(&format!("cannot hand id={}: {e} (left in inbox)", m.id));
+                return Some(target);
+            }
+        }
+        None
+    }
+
+    /// 沒指定收件視窗的信交給本人：留在信箱（不 ack、不轉交），ASN 畫面以「寄件人 → 未指定收件人」顯示並由本人決定；寄件人（要回覆的話）收到一次說明
+    pub(super) async fn hand_to_owner(&mut self, m: &Mail, raw: Option<Value>, from_agent: &str) {
+        let raw = raw.unwrap_or_else(|| {
+            json!({ "id": m.id, "from_node": m.from_node, "from_agent": m.from_agent, "to_agent": null, "body": m.body, "trust": m.trust, "expects_reply": m.expects_reply,
+                "created_at": null })
+        });
+        if !self.relay.hold_unaddressed(raw) || !self.unrouted.insert(m.id.clone()) {
+            return;
+        }
+        let owner = self.relay.window_name();
+        self.log.line(&format!("id={} has no to_agent: kept in inbox for the owner ({owner}), not acked", m.id));
+        if wants_reply(m.expects_reply, &m.body) && !m.is_system_notice() {
+            let p = Pending::new(&m.id, &m.from_node, from_agent, &owner, self.now, true);
+            self.owner_receipts.push((self.now + OWNER_RECEIPT_GRACE_MS, Origin::of(&p)));
+        }
+    }
+
+    /// 到期的「交給本人」說明：信已被本人收下就不寄；同一寄件人十分鐘內只寄一次。信本身不動（不 ack、不移除）
+    pub(super) async fn flush_owner_receipts(&mut self, now: u64) {
+        if self.owner_receipts.is_empty() {
+            return;
+        }
+        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.owner_receipts).into_iter().partition(|(t, _)| *t <= now);
+        self.owner_receipts = rest;
+        let held = self.relay.unaddressed_ids();
+        let owner = self.relay.window_name();
+        for (_, o) in due {
+            if !held.contains(&o.id) {
+                continue; // 本人已收下
+            }
+            let key = format!("{}/{}", o.from_node, o.from_agent);
+            if self.owner_receipt_at.get(&key).is_some_and(|t| now.saturating_sub(*t) < OWNER_RECEIPT_GAP_MS) {
+                continue;
+            }
+            self.owner_receipt_at.insert(key, now);
+            self.send_back(&o, &unaddressed_receipt(&owner), None, Some(false)).await;
+        }
+        self.owner_receipt_at.retain(|_, t| now.saturating_sub(*t) < OWNER_RECEIPT_GAP_MS);
+    }
+}

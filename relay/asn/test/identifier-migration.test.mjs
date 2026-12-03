@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -75,7 +76,7 @@ test('原始碼：舊識別只准出現在 datadir.rs（遷移用），其他地
 })
 
 test('啟動：資料夾經 datadir::startup 決定，且在「同一個視窗名只留一個」檢查之前；截圖模式不遷移', () => {
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /datadir::startup\(&work_dir, shot\.is_some\(\)\)/)
   assert.ok(lib.includes('mod datadir;'))
   assert.ok(lib.indexOf('datadir::startup') < lib.indexOf('heartbeat::other_instance('), '先決定資料夾（內含舊版仍在跑的判斷），再做視窗名單一執行個體檢查')

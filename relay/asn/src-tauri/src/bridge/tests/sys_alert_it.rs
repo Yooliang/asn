@@ -579,6 +579,6 @@ fn 守門_system_alert_動作名只出現在登記的出口檔() {
 
 #[test]
 fn 守門_tick_有呼叫系統告警巡檢() {
-    let core = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bridge/core.rs")).unwrap();
+    let core = crate::settings::src_scan::module_source("bridge/core.rs");
     assert!(core.contains("self.sys_alert_tick(now).await;"), "拿掉 tick 裡的呼叫，上面各個送出測試都會紅；這裡再擋一次原始碼");
 }

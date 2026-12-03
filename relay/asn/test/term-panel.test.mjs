@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BUSY_LONG_MIN, PROMPT_TEXT_MAX, SEND_MAX, UNLOCK_TEXT, WAIT_LONG_MIN, adoptRequest, answerRequest, candidateRows, createTermPoller, folderName, kindTitle, promptKey, promptView, rowsOf, sendConfirmView, sendDraftView, sendRequest, sentText, stateView, trackHeld, unlockRequest, willSendText } from '../ui/lib/term-panel.mjs'
+import { BUSY_LONG_MIN, PROMPT_TEXT_MAX, SEND_MAX, UNLOCK_TEXT, WAIT_LONG_MIN, adoptRequest, answerRequest, candidateRows, createTermPoller, folderName, kindTitle, promptKey, promptView, rowsOf, sendConfirmView, sendDraftView, sendRequest, sentText, stateView, trackHeld, unlockRequest, willSendText } from '../ui/lib/term-panel.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const MENU = { kind: 'menu', text: '要信任這個資料夾嗎？', options: [{ n: 2, label: 'No, quit' }, { n: 1, label: 'Yes, proceed' }] }
 
@@ -124,7 +124,7 @@ const readUi = f => fs.readFileSync(path.join(UI, f), 'utf8').replace(/\r\n/g, '
 const count = (text, needle) => text.split(needle).length - 1
 
 test('接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只有「送出」按鈕觸發，且要先選了選項', () => {
-  const js = readUi('list.js'), html = readUi('list.html')
+  const js = jsSource('ui/list.js'), html = readUi('list.html')
   assert.equal(count(js, 'transport.termAnswer('), 1, '整支 list.js 只能有一處呼叫 termAnswer')
   const at = js.indexOf('transport.termAnswer(')
   const fnStart = js.lastIndexOf('async function termConfirm', at)
@@ -136,7 +136,7 @@ test('接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只�
 })
 
 test('接線：提示框有選項清單（逐項按鈕）、說明「將選擇…」、「我自己在視窗裡處理」只關框；用語不出現「收發室」', () => {
-  const html = readUi('list.html'), js = readUi('list.js')
+  const html = readUi('list.html'), js = jsSource('ui/list.js')
   const a = html.indexOf('id="term-prompt-title"'), b = html.indexOf('id="term-list-title"')
   assert.ok(a > 0 && b > a)
   const dlg = html.slice(a, b)
@@ -149,7 +149,7 @@ test('接線：提示框有選項清單（逐項按鈕）、說明「將選擇�
 
 test('接線：終端入口併進「＋」選單（#349）；有終端等你回答時「＋」上有紅點、選單可直接跳過去', () => {
   const html = readUi('list.html')
-  const js = readUi('list.js')
+  const js = jsSource('ui/list.js')
   assert.ok(!html.includes('term-ic'), '搜尋列不再有終端按鈕')
   assert.ok(html.includes('class="search-ic plus-btn"') && html.includes('<span class="term-badge" v-if="termWaitCount"'), '「＋」上的紅點')
   const menu = html.slice(html.indexOf('class="av-menu launch-picker"'), html.indexOf('</ul>', html.indexOf('class="av-menu launch-picker"')))
@@ -203,7 +203,7 @@ test('送字請求：只有編號、文字、是否換行三個欄位；草稿�
 })
 
 test('接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', () => {
-  const js = readUi('list.js'), html = readUi('list.html'), tauri = readUi('lib/tauri.mjs')
+  const js = jsSource('ui/list.js'), html = readUi('list.html'), tauri = readUi('lib/tauri.mjs')
   assert.equal(count(js, 'transport.termSend('), 1, '整支 list.js 只能有一處呼叫 termSend')
   const at = js.indexOf('transport.termSend(')
   const fnStart = js.lastIndexOf('async function termSendConfirm', at)
@@ -262,7 +262,7 @@ test('忙碌／等你回答太久：從第一次看到這個狀態起算，超�
 test('卡太久的提示：只有狀態與時間，不帶終端畫面文字；接線在輪詢更新裡', () => {
   const t = trackHeld({}, [{ id: '1', state: 'waiting_user', prompt: { text: '機密畫面文字' } }], 0).rows[0]
   assert.ok(!t.held.includes('機密'), '提示文字不含畫面內容')
-  const js = readUi('list.js'), html = readUi('list.html')
+  const js = jsSource('ui/list.js'), html = readUi('list.html')
   assert.ok(js.includes('trackHeld(termSince, raw, Date.now())'))
   assert.ok(html.includes('class="term-held" v-if="r.held"'))
 })
@@ -318,7 +318,7 @@ test('清單：接手窗格的「已允許」照 term_list 的 answer_unlocked�
 })
 
 test('接線：term_adopt_unlock 只在 adoptUnlockConfirm 裡呼叫一次、只有「允許」按鈕觸發（先跳確認）；term_adopt 只在 adoptDo；寫入開關預設關', () => {
-  const js = readUi('list.js'), html = readUi('list.html'), tauri = readUi('lib/tauri.mjs')
+  const js = jsSource('ui/list.js'), html = readUi('list.html'), tauri = readUi('lib/tauri.mjs')
   assert.equal(count(js, 'transport.termAdoptUnlock('), 1)
   const at = js.indexOf('transport.termAdoptUnlock(')
   const fnStart = js.lastIndexOf('async function adoptUnlockConfirm', at)

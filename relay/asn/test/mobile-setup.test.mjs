@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { GIVE_UP_MS, PENDING_WAIT_MS, POLL_FAIL_MAX, POLL_MS, SETUP_TEXT, setupErrorText, setupLeadOf, setupStateOf, setupStep, setupView } from '../ui/lib/mobile-setup.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -65,7 +66,7 @@ test('#1860／#2557 手機的入口：「安裝並登入」只進確認；「重
   const html = read('ui/m.html')
   assert.ok(!html.includes('showSetupButton') && !html.includes('showReloginButton'), '詳情裡的按鈕判斷拿掉了')
   assert.equal((html.match(/setupAsk\(/g) ?? []).length, 0, '畫面樣板不直接開確認')
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.ok(js.includes('openRelogin(d.key)') && js.includes('setupAsk(d.key)'), '新電腦引導卡的動作')
   assert.ok(js.includes("if (b.state === 'relogin') openRelogin(b.node, account)"), '帳號頁設備列的重新登入')
   assert.match(html, /@click="acctReloginPress\(b, a\.account\)"/)
@@ -133,7 +134,7 @@ test('每輪查狀態：連續失敗 3 次就說暫時讀不到；中間成功�
 })
 
 test('等待時間要大於一個在線回報週期：電腦跟著回報才來取請求，不能把正常開著的電腦誤報成沒有回應', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const m = lib.match(/env_ms\("ASN_PRESENCE_MS",\s*([0-9_]+)\)/)
   assert.ok(m, '找不到 ASN_PRESENCE_MS 的預設值：lib.rs 改了寫法，這個測試要跟著改，不能默默通過')
   const every = Number(m[1].replaceAll('_', ''))
@@ -149,7 +150,7 @@ test('後台回已經有進行中的要求：明說，再顯示它的狀態', ()
 })
 
 test('失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', () => {
-  const js = read('ui/m.js'), html = read('ui/m.html')
+  const js = jsSource('ui/m.js'), html = read('ui/m.html')
   assert.match(html, /:role="setupSt\.stage === 'done' && !setupSt\.ok \? 'alert' : 'status'"/)
   assert.match(html, /<p class="m-fine" v-if="setupSt\.lead">\{\{ setupSt\.lead \}\}<\/p>/)
   const fin = js.slice(js.indexOf('const setupShowFailure'), js.indexOf('const setupNo'))
@@ -163,7 +164,7 @@ test('失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看�
 })
 
 test('接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', () => {
-  const js = read('ui/m.js'), html = read('ui/m.html'), lib = read('src-tauri/src/lib.rs'), acct = read('src-tauri/src/account.rs')
+  const js = jsSource('ui/m.js'), html = read('ui/m.html'), lib = srcModule('lib.rs'), acct = read('src-tauri/src/account.rs')
   assert.match(js, /const setupAsk = node => \{ setupReset\(\); Object\.assign\(setupSt, \{ node, stage: 'confirm' \}\) \}/, '按鈕只進確認，不送出')
   const calls = js.match(/mobileSetupApi\.remoteRequest\(/g) ?? []
   assert.equal(calls.length, 1, '只有一處送出')

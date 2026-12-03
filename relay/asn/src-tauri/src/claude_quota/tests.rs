@@ -323,7 +323,7 @@ fn 程式裡沒有_refresh_的呼叫_只用現成的_access_token() {
         assert!(!code.to_lowercase().contains(&bad.to_lowercase()), "claude_quota.rs 不能有換新的路徑：{bad}");
     }
     // 共用的查詢程式（fetch_json）也只有 GET
-    let acc = prod(include_str!("../claude_accounts.rs"));
+    let acc = prod(crate::settings::src_scan::module_source("claude_accounts.rs"));
     let def = &acc[acc.find("pub(crate) fn fetch_json(").unwrap()..acc.find("fn fetch_profile(").unwrap()];
     assert!(def.contains(".get(&url)") && !def.contains(".post(") && !def.to_lowercase().contains("refresh"), "fetch_json 只有 GET");
     // 網址寫死、只走 HTTPS、只連 Anthropic 自己的網域

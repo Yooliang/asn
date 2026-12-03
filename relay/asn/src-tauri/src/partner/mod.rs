@@ -6,16 +6,22 @@
 //!
 //! 電腦版換代號的程式集中在 `resolve.rs` 這一處。群組用群組名稱查（群組不是夥伴），照舊。
 //!
-//! 這裡只有型別、接口與可獨立成立的邏輯，**還沒接線**：現有程式沒有任何地方呼叫它，行為不變。
-// 還沒人呼叫：接上之後拿掉這一行
+//! 寫目錄的只有收發橋（`bridge/core/identity.rs`）。
+// 這個模組先整個放行「沒用到」的警告：已知 `invalidate_generation` 正式程式沒有呼叫（見 `directory.rs` 檔頭）；
+// 接上或移除（另案決定）之後再拿掉這一行
 #![allow(dead_code)]
 
+// 寫入口要拿 `bridge` 的權杖，手機不編
+#[cfg(desktop)]
+pub(crate) mod bind;
 pub(crate) mod directory;
 pub(crate) mod id;
 pub(crate) mod record;
 // 名字入口要問電腦版的同名判斷（`bridge::name_gate::same_name`）；手機沒有 `bridge`，不編
 #[cfg(desktop)]
 pub(crate) mod resolve;
+// 目錄的讀寫出口要拿 `bridge` 的權杖與名單判斷，手機不編
+#[cfg(desktop)]
 pub(crate) mod store;
 
 #[cfg(all(test, desktop))]

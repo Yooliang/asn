@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn 守門_登記一定在驗過對方簽章_導出送字金鑰之後() {
         // 電腦版（lib.rs 的 start_remote_view）與手機版（view_d.rs 的 run_view）：inputs.add 只能在 view_input::d_finish 成功之後
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let desk = lib.split("\nfn start_remote_view(").nth(1).expect("有 start_remote_view").split("\n}\n").next().unwrap();
         let core = include_str!("view_d.rs").replace("\r\n", "\n");
         let phone = core.split("\nasync fn run_view<").nth(1).expect("有 run_view").split("\n}\n").next().unwrap();

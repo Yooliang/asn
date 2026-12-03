@@ -10,7 +10,7 @@ const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, rosterView, usedOnText } from '../ui/lib/account-roster.mjs'
 import { deviceStateLine, STATE } from '../ui/lib/device-state.mjs'
-import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
+import { buildDeviceTree } from '../ui/lib/device-tree.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-02T12:00:00Z')
@@ -145,7 +145,7 @@ test('設備摘要一行：手機沒有、離線看不到、沒收到回報只�
 })
 
 test('守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與帳號」；雲端代理自己一類、不在設備或帳號頁', () => {
-  const list = read('ui/list.js')
+  const list = jsSource('ui/list.js')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(ui\.panel\.setting\)\)/)
   const panel = read('ui/lib/settings-panel.mjs')
   const dev = panel.slice(panel.indexOf("<template v-if=\"cat === 'devices'\">"), panel.indexOf("<template v-if=\"catKey === 'look'\">"))

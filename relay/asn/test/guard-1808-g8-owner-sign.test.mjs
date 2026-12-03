@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repo = path.join(root, '..', '..')
@@ -69,7 +70,7 @@ test('#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 
   const launch = read(path.join(root, 'src-tauri/src/launch/mod.rs'))
   assert.match(launch, /relay\.api_signed\("launch", Some\(body\), token\)/)
   assert.match(launch, /relay\.api_signed\("launchers", body, token\)/)
-  const lib = read(path.join(root, 'src-tauri/src/lib.rs'))
+  const lib = srcModule('lib.rs')
   // 電腦版的 Tauri 命令：從 signing_token 拿簽章，交給 launch::relay_launch／relay_launchers
   const cmd = name => (lib.split(`async fn ${name}(`)[1] ?? '').split('\n}\n')[0]
   for (const name of ['relay_launch', 'relay_launchers']) {
@@ -85,7 +86,7 @@ test('#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 
 
 test('#1753 view_d 的後台介面把 token 設成必填參數；api_inner 只在 token 非空時才帶 x-asn-user 標頭', () => {
   assert.ok(read(path.join(root, 'src-tauri/src/view_d.rs')).includes('fn api(&self, action: &str, body: Value, token: &str)'))
-  const relay = read(path.join(root, 'src-tauri/src/relay.rs'))
+  const relay = srcModule('relay.rs')
   assert.ok(relay.includes('pub const SIGN_HEADER: &str = "x-asn-user";'))
   assert.ok(relay.includes('user_token.filter(|t| !t.is_empty())') && relay.includes('req.header(SIGN_HEADER, format!("Bearer {t}"))'), '空憑證不帶標頭、有憑證帶 Bearer')
 })

@@ -1,0 +1,242 @@
+/* 自 style.css 搬出（#2479 清債，只搬不改）：照片與大圖、語音、截圖標註、設定頁帳號、共用對話框、設備頁頁籤、通話、密碼請求。載入順序見各頁 <link>，緊接在 style.css 後面。 */
+/* ---------- 照片：對話裡的縮圖與放大檢視 ---------- */
+.chatpane{position:relative}
+.msg .photos{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 2px 12px}
+.photo{padding:0;border:1px solid #9bb8d6;border-radius:4px;background:#f4f8fc;cursor:zoom-in;overflow:hidden;line-height:0}
+.photo:hover:not(:disabled){border-color:var(--accent)}
+.photo img{display:block;max-width:220px;max-height:180px;object-fit:contain}
+.photo.gone,.photo:disabled{cursor:default}
+.photo-ph{display:flex;align-items:center;justify-content:center;width:150px;height:84px;line-height:1.4;color:var(--muted);font-size:12px}
+/* 對話裡的圖片直接顯示（#1911）：框的大小由程式依原圖比例算（電腦最大 280×320、手機 250×300）；兩張以上排兩欄方格 */
+:root{--att-r:4px}
+.msg .photos{align-items:flex-start}
+.att,.att-acts-wrap{display:inline-flex;flex-direction:column;gap:4px;max-width:100%}
+.att-acts-wrap{gap:2px}
+.att-frame{position:relative;display:block;padding:0;border-radius:var(--att-r);overflow:hidden;background:#dfe5ec;border:1px solid rgba(0,0,0,.10);cursor:zoom-in;line-height:0;max-width:100%;color:inherit;font:inherit}
+.att-frame>img{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover}
+.att-frame.nodim>img{object-fit:contain}
+.att-frame.blur>img{filter:blur(7px) brightness(.85);transform:scale(1.08)}
+.att-ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;font:13px/1.4 sans-serif;text-align:center;padding:10px}
+.att-ov small{font-size:12px;opacity:.9}
+.att-spin{width:30px;height:30px;border-radius:50%;border:3px solid rgba(255,255,255,.45);border-top-color:#fff;animation:att-spin .9s linear infinite}
+@keyframes att-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.att-spin{animation-duration:3s}}
+.att-pill{border:0;border-radius:999px;background:rgba(255,255,255,.95);color:#223;padding:7px 16px;font:600 13px/1.2 sans-serif;cursor:pointer}
+.att-pill.alt{background:var(--accent);color:#fff}
+.att-frame.st-failed,.att-frame.st-big,.att-frame.gone{cursor:default}
+.att-frame.st-loading .att-ov{background:rgba(20,28,40,.30)}
+.att-frame.st-failed .att-ov{background:rgba(40,20,20,.45)}
+.att-frame.st-big .att-ov{background:rgba(20,28,40,.38)}
+.att-frame.gone{background:#f1f3f6;border:1px dashed #aab4c0}
+.att-frame.gone .att-ov{color:#5b6673}
+.att-frame.gone svg{width:34px;height:34px}
+.att-frame.cell.st-failed .att-ov,.att-frame.cell.st-big .att-ov,.att-frame.cell.gone .att-ov{gap:5px;padding:6px;font-size:12px}
+.att-frame.cell .att-ov small,.att-frame.cell .att-ov .att-spin+.att-t{display:none}
+.att-frame.cell .att-pill{padding:6px 10px;font-size:12px}
+.att-frame.cell.gone svg{width:24px;height:24px}
+.att-grid{display:grid;grid-template-columns:repeat(2,var(--gw));gap:3px}
+.att-acts{display:flex;align-items:center;font-size:12px;line-height:1.2;color:var(--muted)}
+.att-acts button{border:0;background:none;color:var(--accent);font:inherit;padding:3px 6px;cursor:pointer;border-radius:4px}
+.att-acts button:first-of-type{padding-left:0}
+.att-acts i{font-style:normal;color:#b3bcc7}
+.att-acts.off button{color:#a8b0ba;cursor:default}
+.att-meta{font-size:11px;color:var(--muted)}
+.att-meta.soon{color:#b4570f}
+/* 搬到 body 下、固定蓋滿整個視窗，壓過對話頁頭部與所有分頁（手機頭部、忙碌條都在它底下） */
+.photo-viewer{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;background:rgba(10,24,40,.96)}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;color:#fff;flex:none}
+.pv-meta{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.pv-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600}
+.pv-sub{font-size:12px;opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-count{flex:none;font-size:13px;padding:3px 12px;border-radius:12px;background:rgba(255,255,255,.14);white-space:nowrap}
+/* 看大圖的另存、關閉與左右切換（#1728）：全用圖示。復古 Aero 是彩色圓章（藍＝另存與切換、紅＝關閉），別的外觀換成線條圖示（見 modern.css、line.css）。
+   多張時照片左右各留 64px 的走道，箭頭放走道裡置中，不壓在照片上；到頭的那一顆變淡（透明度 .35）但還在 */
+.pv-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;padding:0}
+.pv-btn svg:not(.lic){width:26px;height:26px}
+.pv-btn .lic,.pv-nav .lic{display:none}
+.pv-multi .pv-body{padding-left:64px;padding-right:64px}
+.pv-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:1;display:flex;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;color:#fff}
+.pv-nav svg:not(.lic){width:40px;height:40px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.pv-nav:hover:not(:disabled) svg:not(.lic){filter:brightness(1.12) drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.pv-prev{left:8px}
+.pv-next{right:8px}
+.pv-nav:disabled{opacity:.35;cursor:default}
+.pv-nav:focus-visible,.pv-btn:focus-visible{outline:2px solid #8ec5f2;outline-offset:2px}
+.pv-body{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:6px 10px 12px}
+.pv-body img{max-width:100%;max-height:100%;object-fit:contain;background:#fff}
+.pv-body img.pv-thumb{opacity:.75;image-rendering:auto}
+/* 看大圖縮放（#1498）：觸控交給程式處理（不讓瀏覽器捲動或整頁縮放）；放大後可以拖 */
+.pv-body{overflow:hidden}
+.pv-body img.pv-img{touch-action:none;user-select:none;-webkit-user-select:none;cursor:zoom-in;transform-origin:center center;will-change:transform}
+.pv-body img.pv-img.zoomed{cursor:grab}
+.pv-body img.pv-img.zoomed:active{cursor:grabbing}
+.pv-msg{color:#fff;font-size:13px;text-align:center;overflow-wrap:anywhere}
+.filecard{display:flex;align-items:center;gap:8px;max-width:300px;padding:6px 10px;border:1px solid #9bb8d6;border-radius:4px;background:#f4f8fc;cursor:pointer;text-align:left}
+.filecard:hover:not(:disabled){border-color:var(--accent);background:#eaf3fc}
+.filecard:disabled,.filecard.gone{cursor:default;opacity:.65}
+.filecard svg{flex:none}
+.fc-text{display:flex;flex-direction:column;min-width:0}
+.fc-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-sub{font-size:12px;color:var(--muted)}
+/* 語音：訊息旁的喇叭鈕、工具列的麥克風、輸入框上方的提示 */
+.spk{border:1px solid transparent;background:none;border-radius:3px;padding:0 3px;margin-left:4px;cursor:pointer;color:var(--muted);vertical-align:middle;line-height:1}
+.spk:hover,.spk.on{border-color:#8fb6de;background:linear-gradient(#fbfdff,#d6e8fa);color:var(--title-fg)}
+.tool.mic.rec{border-color:#d9302b;background:linear-gradient(#fff3f2,#f6c9c6);color:#c0211c;animation:micpulse 1.1s ease-in-out infinite}
+.tool.mic.busy{opacity:.6}
+@keyframes micpulse{50%{box-shadow:0 0 0 3px rgba(217,48,43,.25)}}
+@media (prefers-reduced-motion:reduce){.tool.mic.rec{animation:none}}
+.voice-note{padding:3px 10px;font-size:12px;color:var(--muted)}
+.voice-install{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;font-size:12px;background:#fffbe6;border-top:1px solid var(--line)}
+.voice-install>span{flex:1 1 220px}
+.voice-set{display:flex;flex-direction:column;gap:6px}
+
+.titlebar .ver { opacity: .7; font-weight: normal; }
+/* 「關於」頁的規則已搬到 parts/about-panel.css（#1763 C1） */
+
+/* 截圖標註畫面（對話區全區浮層） */
+.annot{position:fixed;inset:0;z-index:var(--z-mask);display:flex;flex-direction:column;background:rgba(10,24,40,.9);color:#fff}
+.an-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:6px 10px;flex:none;background:linear-gradient(var(--panel-soft),var(--panel-head));color:var(--title-fg);border-bottom:1px solid var(--line)}
+.an-group{display:inline-flex;align-items:center;gap:3px}
+.an-btn,.an-size{border:1px solid transparent;background:none;border-radius:3px;padding:3px 6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;color:inherit;min-width:28px;min-height:26px}
+.an-btn:hover:not(:disabled),.an-size:hover{border-color:#8fb6de;background:linear-gradient(#fbfdff,#d6e8fa)}
+.an-btn.on,.an-size.on{border-color:var(--accent);background:linear-gradient(#e3f0fd,#c3dcf5)}
+.an-btn:disabled{opacity:.4;cursor:default}
+.an-size i{display:block;width:18px;background:#4a5d73;border-radius:2px}
+.an-color{width:20px;height:20px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #6b7f95;cursor:pointer;padding:0}
+.an-color.on{box-shadow:0 0 0 2px var(--accent)}
+.an-box{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:4px}
+.an-stage{position:relative;flex:none;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.4)}
+.an-cv{position:absolute;inset:0;width:100%;height:100%}
+.an-top{touch-action:none}
+.an-top.tool-text{cursor:text}
+.an-top:not(.tool-text){cursor:crosshair}
+.an-text{position:absolute;z-index:2;box-sizing:border-box;min-width:0;max-width:100%;font-weight:600;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif;line-height:1.25;white-space:pre;overflow:hidden;border:0;outline:1px dashed var(--accent);outline-offset:0;resize:none;padding:0;margin:0;caret-color:#1e88e5}
+.an-msg{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:4px 10px;border-radius:4px;background:rgba(160,30,25,.9);font-size:13px}
+.an-foot{display:flex;align-items:center;gap:8px;padding:6px 10px;flex:none}
+.an-cap{flex:1;min-width:0;padding:4px 8px;border:1px solid var(--line);border-radius:3px;font:inherit;background:var(--panel);color:var(--fg)}
+/* 設定頁：Claude 帳號 */
+.acct-set{display:flex;flex-direction:column;gap:10px}
+.acct-set .set-card{gap:8px}
+.usage-set{display:flex;flex-direction:column;gap:10px}
+.usage-card{gap:6px}
+.usage-cost{font-weight:600}
+.usage-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.usage-tbl th,.usage-tbl td{padding:3px 6px;text-align:right;border-top:1px solid var(--line)}
+.usage-tbl th:first-child,.usage-tbl td:first-child{text-align:left;word-break:break-all}
+.vendor-h{display:flex;align-items:baseline;gap:8px}
+.vendor-h small{color:var(--muted)}
+.acct-warn{color:#a86f00}
+.acct-add{display:flex;gap:6px}
+.acct-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.acct-list li{display:flex;align-items:center;gap:6px}
+.acct-txt{flex:1;min-width:0;display:flex;flex-direction:column}
+.acct-name em{font-style:normal;margin-left:6px;font-size:11px;color:#2a7a3a}
+.acct-txt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct-add{display:flex;gap:6px}
+.acct-list .chk{display:flex;flex-direction:row;align-items:center;gap:8px;flex:1;min-width:0}
+.upd-bar{display:flex;gap:6px;align-items:center;padding:4px 8px;background:#fff6d6;border-bottom:1px solid #d9c26a;font-size:12px}
+.upd-bar.failed{background:#fde4e0;border-bottom-color:#d98a80}
+.logout-ask{display:flex;flex-direction:column;gap:6px}
+.logout-ask .av-btns{flex-wrap:wrap}
+.upd-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.upd-btn{flex:none}
+/* 下載中（#1526）：整條換成直角進度條；左右內距跟 .top-tabs 一樣（6px），進度條的左右緣就和分頁對齊 */
+.upd-bar.dl{padding:4px 6px;background:transparent;border-bottom:0}
+.upd-prog{position:relative;flex:1;min-width:0;height:18px;box-sizing:border-box;border:1px solid #9bb3cc;border-radius:0;background:#fff;overflow:hidden}
+.upd-fill{position:absolute;left:0;top:0;bottom:0;border-radius:0;background:linear-gradient(#d4f1c6,#9bd884);transition:width .2s linear}
+.upd-prog > .upd-text{position:relative;display:block;padding:0 6px;line-height:16px;text-align:center;color:#1d2b3a}
+.settings .upd-set{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+/* 版本更新記錄的規則已搬到 parts/update-panel.css（#1763 C2） */
+
+/* 共用對話框（設定分類、指引內容、夥伴管理）：teleport 到 body、position:fixed、層級 --z-mask，遮罩蓋滿整個視窗；內容區自己捲動 */
+.dlg-back{position:fixed;inset:0;z-index:var(--z-mask);background:rgba(10,24,40,.45);display:flex;align-items:center;justify-content:center;padding:12px}
+.dlg{width:min(520px,100%);max-height:100%;display:flex;flex-direction:column;border:1px solid #7a9ec4;border-radius:6px;background:var(--panel);color:var(--fg);box-shadow:0 8px 28px rgba(0,30,70,.35);overflow:hidden;outline:0}
+.dlg-head{flex:none;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-bottom:1px solid var(--line);background:linear-gradient(var(--panel-soft),var(--panel-head))}
+.dlg-head h3{flex:1;min-width:0;margin:0;font-size:14px;color:var(--title-fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlg-x{flex:none;width:26px;height:22px;border:1px solid transparent;border-radius:3px;background:none;color:var(--title-fg);cursor:pointer;font-size:13px;line-height:1}
+.dlg-x:hover{border-color:#d9726a;background:var(--close);color:#fff}
+.dlg-body{flex:1;min-height:0;overflow-y:auto;padding:10px 14px 14px}
+.dlg-body > .guide-article{padding:0}
+.dlg-body .list.settings{flex:none;overflow:visible;padding:0;background:none}
+.cat-ic{flex:none;width:22px;height:22px;fill:none;stroke:var(--accent);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.cat-list{padding:6px 0}
+
+/* ---------- 指引、設定的聊天窗：整合模式的右邊分頁內容，與分離模式的獨立視窗共用 ---------- */
+.pane.panel-pane{display:block;overflow-y:auto;padding:12px 16px}
+.panel-pane .list.settings{flex:none;overflow:visible;padding:0;background:none}
+.panel-pane > .guide-article{padding:0}
+.panel-h{margin:0 0 12px;font-size:var(--fs-4);color:var(--title-fg)}
+/* #1864 設備頁：有分頁標籤的外觀（復古）標籤就是標題，頁內不疊第二層；現代與 LINE 外觀沒有分頁標籤，頁內標題是唯一一層，照舊顯示 */
+:root:not([data-skin="modern"]):not([data-skin="line"]) .panel-h-tabbed{display:none}
+.win > .pane.panel-win{flex:1}
+.ctab .panel-ic{flex:none;width:14px;height:14px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 設定表單統一風格（勾選框、下拉、輸入框、按鈕） ----------
+   原本的 `label.chk` 輸給 `.list.settings label`（直排）與 `.settings input`（flex:1＋外框）：兩條的權重都比它高，
+   所以勾選框被撐到右邊、文字掉到下一行。這裡的選擇器都帶 `.settings` 前綴，權重一定贏過那兩條。 */
+.settings select,.settings textarea,.settings input:not([type=checkbox]):not([type=radio]):not([type=file]){
+  border:1px solid var(--line);border-radius:4px;padding:4px 8px;min-height:26px;background:var(--panel);color:var(--fg);font:inherit}
+.settings select:hover,.settings textarea:hover,.settings input:not([type=checkbox]):not([type=radio]):not([type=file]):hover{border-color:#8fb6de}
+.settings select:focus-visible,.settings textarea:focus-visible,.settings input:not([type=checkbox]):not([type=radio]):not([type=file]):focus-visible{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent)}
+.settings select:disabled,.settings input:disabled{opacity:.55}
+.list.settings label.chk{display:flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer}
+.list.settings label.chk input[type=checkbox],.settings input[type=checkbox]{flex:none;width:16px;height:16px;margin:0;padding:0;border:0;accent-color:var(--accent);cursor:pointer;background:none}
+.list.settings label.chk span{flex:0 1 auto;min-width:0}
+.set-card{display:flex;flex-direction:column;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel-soft)}
+.set-code{display:block;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--panel-soft);font:12px/1.5 Consolas,monospace;word-break:break-all;user-select:text}
+.upd-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+/* 檢查狀態（upd-status）的規則已搬到 parts/update-panel.css（#1763 C2） */
+.ad-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}
+.hero-page{position:absolute;left:0;top:0;width:100%;height:calc(100% - 58px);border:0;background:transparent;pointer-events:none}
+.hero-page-cta{position:absolute;z-index:3;left:64px;bottom:10px;margin:0}
+
+/* 通話畫面（#99）：蓋在對話區上面 */
+.chatpane{position:relative}
+.callview{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 18px;background:linear-gradient(#f4f9ff,var(--panel-head));overflow:auto}
+.call-top{align-self:stretch;display:flex;justify-content:space-between;color:var(--title-fg);font-weight:bold}
+.call-time{font-variant-numeric:tabular-nums}
+.call-who{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.call-who .dp.speaking{animation:call-pulse 1.2s ease-in-out infinite}
+.call-name{font-size:18px;font-weight:bold}
+.call-status{color:var(--title-fg)}
+.call-meter{width:140px;height:6px;border-radius:3px;background:rgba(0,0,0,.12);overflow:hidden}
+.call-meter i{display:block;height:100%;background:#2f9a45;transition:width .1s}
+.call-caps{align-self:stretch;max-height:35%;overflow:auto;font-size:13px}
+.call-cap{margin:2px 0}
+.call-note{margin:4px 0;color:#b3261e}
+.call-actions{display:flex;gap:12px}
+.call-hang{background:linear-gradient(#f08a84,#d9302b);color:#fff;border-color:#a8201c}
+@keyframes call-pulse{50%{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){.call-who .dp.speaking{animation:none}}
+
+/* 密碼請求確認窗（#26） */
+html.askpass-page,html.askpass-page body{margin:0;background:var(--panel)}
+.ap-win{padding:14px 18px}
+.ap-form{display:flex;flex-direction:column;gap:8px}
+.ap-h{margin:0;font-size:16px;color:var(--title-fg)}
+.ap-info{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
+.ap-info dt{color:var(--muted)}
+.ap-info dd{margin:0;word-break:break-all;user-select:text}
+.ap-input{border:1px solid var(--line);border-radius:3px;padding:6px 8px;font-size:14px}
+.ap-note,.ap-left{margin:0;font-size:12px;color:var(--muted)}
+.ap-btns{display:flex;justify-content:flex-end;gap:8px}
+
+/* 首次登入引導、設定頁的帳號名稱 */
+.onboard-form{display:flex;flex-direction:column;gap:10px;text-align:left}
+.connect-card{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--panel-soft)}
+.connect-card>span{display:flex;flex-direction:column;gap:3px}
+.connect-card.off{opacity:.7}
+.connect-card .aero-btn{align-self:flex-start;margin-top:2px}
+.onboard-field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--title-fg)}
+.onboard-field .set-input{min-height:32px;padding:4px 8px;font-size:14px}
+.onboard-progress{text-align:center;color:var(--muted)}
+.onboard-hint{margin:0;text-align:center}
+.onboard-form .login-note{text-align:center;color:var(--muted)}
+.login-name{display:flex;flex-direction:column;gap:4px}
+.login-name-row{display:flex;gap:6px}
+.login-name-row .set-input{flex:1;min-width:0}
+.autostart-blocked{color:#b3261e}
+
+.logout-set{margin-top:32px;display:flex;flex-direction:column;gap:6px}
+
+.set-adv{margin-top:4px}.set-adv>summary{cursor:pointer;color:var(--muted,inherit);font-size:12px;margin-bottom:8px}

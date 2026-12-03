@@ -111,7 +111,7 @@ fn find_transcript(projects: &Path, session_id: &str) -> Option<PathBuf> {
     std::fs::read_dir(projects).ok()?.flatten().map(|e| e.path().join(&file)).find(|p| p.is_file())
 }
 
-fn alive(pid: u32) -> bool {
+pub(super) fn alive(pid: u32) -> bool {
     #[cfg(windows)]
     {
         console::win::pid_alive(pid)

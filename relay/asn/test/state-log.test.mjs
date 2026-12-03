@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LOG_HEAD, createStateLog } from '../ui/lib/state-log.mjs'
-import { installUiLog } from '../ui/lib/ui-log.mjs'
+import { installUiLog } from '../ui/lib/ui-log.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const mk = () => { const lines = []; return { lines, log: createStateLog(t => lines.push(t)) } }
 const row = (o = {}) => ({ id: 'claude', installed: true, version: '1.2.3', version_state: 'latest', latest: '1.2.3', login: 'in', login_count: 1, ...o })
@@ -76,7 +76,7 @@ test('管道：用 console.info 帶 [ASN] 就會進 ui.log 佇列（console.log 
 })
 
 test('list.js 真的接上：每個來源都呼叫對應的記錄', () => {
-  const src = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const src = jsSource('ui/list.js')
   for (const needle of ['stateLog.aiCliStatus(', 'stateLog.aiCliDetect(', 'stateLog.claudeMod(', 'stateLog.cwdAdded(', 'stateLog.cwdRemoved(', 'stateLog.cwdRejected(', "console.info('[ASN]', text)"]) {
     assert.ok(src.includes(needle), `list.js 少了 ${needle}`)
   }

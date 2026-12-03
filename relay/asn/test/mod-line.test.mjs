@@ -3,12 +3,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { MOD_LINES, modStatusLine } from '../ui/lib/mod-line.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const STATES = ['installed', 'checking', 'no_claude', 'removed', 'failed', 'update_failed']
 
 test('每個 Rust 會回報的 state 都有白話（對照表缺一個就紅）', () => {
   assert.deepEqual(Object.keys(MOD_LINES).sort(), [...STATES].sort())
-  const rs = fs.readFileSync(new URL('../src-tauri/src/claude_mod.rs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')   // checking 是 lib.rs 啟動時寫的
+  const rs = fs.readFileSync(new URL('../src-tauri/src/claude_mod.rs', import.meta.url), 'utf8') + srcModule('lib.rs')   // checking 是 lib.rs 啟動時寫的
   for (const st of STATES) assert.ok(rs.includes(`"state": "${st}"`), `Rust 沒有回報 ${st}`)
   for (const st of STATES) assert.notEqual(modStatusLine({ state: st, version: '1.2.3' }), '', st)
 })

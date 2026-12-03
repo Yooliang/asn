@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agent Sync Network Messenger</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="parts/style-shell.css">
+<link rel="stylesheet" href="parts/style-chat-media.css">
+<link rel="stylesheet" href="parts/style-settings.css">
 <link rel="stylesheet" href="parts/about-panel.css">
 <link rel="stylesheet" href="parts/update-panel.css">
 <link rel="stylesheet" href="kit.css">
@@ -59,7 +62,8 @@
     <asn-note v-if="reloginBar.notSavedShow" kind="warn" banner><template #action><asn-button level="text" @click="goLogin">{{ LOGIN_NOT_SAVED_ACTION }}</asn-button><asn-button level="text" @click="dismissNotSaved">{{ LOGIN_NOT_SAVED_DISMISS }}</asn-button></template>{{ LOGIN_NOT_SAVED_TEXT }}</asn-note>
     <roster-fail-bar :show="rosterFail.show" :retrying="rosterFail.retrying" @retry="retryRoster"></roster-fail-bar>
     <sys-alert-bar :show="sysAlert.show" :retrying="sysAlert.retrying" @retry="retrySysAlert"></sys-alert-bar>
-    <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" @retry="retryPartnerSync"></partner-sync-bar>
+    <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" :directory="partnerSync.directory" @retry="retryPartnerSync" @open-log="openLaunchLogFolder"></partner-sync-bar>
+    <keyless-bar :removable="keyless.removable" :config="keyless.config" :removing="keyless.removing" :failed="keyless.failed" @remove="removeKeyless"></keyless-bar>
     <div class="upd-bar" v-if="upd.phase !== 'idle'" role="status" :class="{ failed: upd.phase === 'failed', dl: upd.phase === 'installing' }">
       <span class="upd-text" v-if="upd.phase === 'available'">{{ updateNoticeText(upd.info) }}</span>
       <!-- 下載中（#1526）：直角進度條，依百分比往右填滿，文字（%、MB）疊在上面；左右和下方那排分頁對齊（樣式在 style.css 與各外觀） -->
@@ -533,7 +537,7 @@
       <p class="partner-hint" v-else-if="!dlgAuto.ok &amp;&amp; dlgAuto.why">{{ dlgAuto.why }}</p>
       </div>
       <div v-show="partnerDlg.step === 3">
-      <label>名字<input class="set-input" v-model="partnerDlg.name" maxlength="40" aria-label="夥伴名字"></label>
+      <label>名字<input class="set-input" v-model="partnerDlg.name" :maxlength="PARTNER_NAME_MAX" aria-label="夥伴名字"></label>
       <label>工作資料夾
         <span class="partner-cwd-row">
           <select class="set-sel" v-model="partnerDlg.cwd" aria-label="工作資料夾">

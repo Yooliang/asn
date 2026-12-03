@@ -10,7 +10,7 @@ import { AsnCore } from '../ui/lib/core.mjs'
 import { buildFriends, mergeFriends } from '../ui/lib/roster.mjs'
 import { startFakeRelay } from './fake-relay.mjs'
 import { httpTransport, memStore } from './helpers.mjs'
-import { demoUploadUrl, pngDataUrl } from './png.mjs'
+import { demoUploadUrl, pngDataUrl } from './png.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 
@@ -234,10 +234,10 @@ test('存檔：好友在不在名單上的旗標會存下來，重開後離線�
 test('守門：名單、對話區、提示、設定頁都接上大頭貼；上傳走 Rust 指令、不在前端直連', () => {
   const read = f => fs.readFileSync(path.join(UI, f), 'utf8')
   assert.ok(read('list.html').includes('avOf(c)') && read('list.html').includes('meAv') && read('list.html').includes('removeAvatar'))
-  assert.ok(read('lib/chatpane.mjs').includes('friendAv') && read('lib/chatpane.mjs').includes('meAv'))
-  assert.ok(!/\{\{\s*(friend\.dp|initial\(me\.nick\))\s*\}\}/.test(read('lib/chatpane.mjs')), '對話區不該再用單字色塊')
+  assert.ok(jsSource('ui/lib/chatpane.mjs').includes('friendAv') && jsSource('ui/lib/chatpane.mjs').includes('meAv'))
+  assert.ok(!/\{\{\s*(friend\.dp|initial\(me\.nick\))\s*\}\}/.test(jsSource('ui/lib/chatpane.mjs')), '對話區不該再用單字色塊')
   assert.ok(read('toast.js').includes('autoAvatarDataUrl') && read('toast.html').includes('t.src'))
   assert.ok(read('lib/tauri.mjs').includes("invoke('relay_set_avatar'") && read('lib/tauri.mjs').includes("invoke('relay_avatar'"))
-  assert.ok(read('list.js').includes('avatarFor(n.friend'), '提示帶的圖要照顯示規則')
+  assert.ok(jsSource('ui/list.js').includes('avatarFor(n.friend'), '提示帶的圖要照顯示規則')
   assert.ok(read('lib/avatar-canvas.mjs').includes('squareCrop') && read('lib/avatar-canvas.mjs').includes('checkAvatarDataUrl'))
 })

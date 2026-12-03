@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 async function load(invoke) {
   const prev = globalThis.__TAURI__
@@ -28,7 +29,7 @@ test('手機：沒有本機探測，agentModels 回 { models: null }（畫面端
 })
 
 test('agent_models 在 lib.rs 註冊、且只有電腦版有（掛 cfg(desktop)）', () => {
-  const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\r?\n#\[tauri::command\]\r?\nasync fn agent_models\(/)
   const handlers = [...lib.matchAll(/generate_handler!\[([\s\S]*?)\]\)/g)].map(x => x[1])
   assert.ok(handlers.some(h => /\bagent_models\b/.test(h)), '電腦的指令清單要有 agent_models')

@@ -1,16 +1,17 @@
-//! 夥伴改名時，把所有「以名字記的副本」一起對齊（#2475）。
+//! 夥伴改名時，把「以名字記的副本」跟著對齊（#2475）。
 //!
-//! 規則：名字的**正本**是對話實際的名字（Claude 的 sessions 檔的 name），其餘（終端對照表標題、分頁標題、
-//! known-windows.json、記憶體裡以名字為鍵的各張表）都是副本，**只能由這裡跟著正本對齊**，副本不准往回蓋正本。
+//! 規則：名字的**正本**是對話實際的名字（Claude 的 sessions 檔的 name），其餘（終端對照表標題、分頁標題）
+//! 都是副本，**只能由這裡跟著正本對齊**，副本不准往回蓋正本。認得夥伴的存檔與橋裡的各張表以夥伴代號為鍵（#2479），
+//! 改名不用搬；存檔裡的顯示名由每輪的名單更新照現在的名字重記。
 //! 視窗內自己打 /rename、信件下 /rename、後台下的改名，結果都是正本變了，所以全在這一個點接：
 //! `refresh_roster` 每輪重掃正本之後，跟上一輪比對**同一個視窗**的名字，不同＝改名。
 //!
 //! 「同一個視窗」＝程序編號和程序建立時間都相同（編號會被別的程序重用，不能只看編號）。
 //! 同一個視窗換了對話（/clear、接續別段，sessionId 變了）：只看名字——名字變了就當成改名、名字沒變就不動
-//! （終端那一列、known 那一列跟的是視窗，不是對話；對話編號變了由 known 的事實每輪重記，認回查不到舊對話會退回存檔標題）。
+//! （終端那一列跟的是視窗，不是對話；對話編號變了由認得夥伴存檔的事實每輪重記，認回查不到舊對話會退回存檔標題）。
+use super::name_notice::{told_before, ToldKey};
 use super::*;
 use crate::launch::term::Relabel;
-use std::collections::BTreeSet;
 
 /// 這一輪沒在名單裡的視窗，最多記住這麼久（毫秒）；期間它回來而且名字變了，仍能比對出改名
 pub(super) const ABSENT_KEEP_MS: u64 = 600_000;
@@ -32,7 +33,7 @@ pub(super) struct Seen {
 /// 一次改名的處理結果
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Verdict {
-    /// 照做：呼叫出口、搬 known、搬或清各張表
+    /// 照做：呼叫出口對齊終端標題
     Go,
     /// 新名現在有另一個視窗也在用（撞名）：不對齊，告訴本人
     Collision,
@@ -142,12 +143,12 @@ impl Core {
                 Verdict::Unsure => self.log.line(&format!("rename seen pid={} {} -> {}: process start time unknown, cannot prove it is the same window; copies left alone", ch.pid, ch.old, ch.new)),
                 Verdict::Collision | Verdict::Chained => self.rename_blocked(ch, &cur),
             }
-            self.note_bad_rename(&ch.new);
+            self.note_bad_rename(ch.pid, &ch.new);
         }
         self.forget_fixed_names();
-        // 已經不在被擋狀態的組合忘掉（之後同一組再被擋要再說一次）
-        let still: BTreeSet<(String, String)> = changes.iter().filter(|c| matches!(c.verdict, Verdict::Collision | Verdict::Chained)).map(|c| (c.old.clone(), c.new.clone())).collect();
-        self.rename_told.retain(|k| still.contains(k));
+        // 已經不在被擋狀態的視窗忘掉（之後再被擋要再說一次）
+        let still: HashSet<ToldKey> = changes.iter().filter(|c| matches!(c.verdict, Verdict::Collision | Verdict::Chained)).map(|c| self.told_key(c.pid)).collect();
+        self.rename_told.retain(|k, _| still.contains(k));
         let (next, gone) = next_prev(&self.rename_prev, &cur, &changes, now);
         for g in &gone {
             self.log.line(&format!("rename watch: window pid={} ({}) is not in this round's roster (session file unreadable, empty name, or it ended); copies left alone", g.pid, g.name));
@@ -157,10 +158,10 @@ impl Core {
         self.align_term_titles().await;
     }
 
-    /// 改名照做：出口對齊終端對照表，再搬 known 與各張以名字為鍵的記憶體表。
+    /// 改名照做：出口對齊終端對照表。
     /// 注意：這裡沒有持任何鎖呼叫出口（出口自己會拿終端服務的鎖），出口放背景執行緒跑（它會下 wezterm 指令）
-    /// `old`／`new` 是視窗現名（終端對照表、偵測都用現名）；`old_key`／`new_key` 是各張表現在用的名字（名單顯示開著時是
-    /// ASN 用的名字，關著時就是現名）。ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）就不搬表，鍵本來就是對的
+    /// `old`／`new` 是視窗現名（終端對照表、偵測都用現名）；`old_key`／`new_key` 是 ASN 用的名字（名單顯示開著時；
+    /// 關著時就是現名）。ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）就不呼叫出口
     async fn apply_rename(&mut self, old: &str, new: &str, pid: u32, old_key: &str, new_key: &str) {
         // #2498 H2（B2）：終端標題一律記 ASN 用的名字（`old_key`／`new_key`，開關關著時就是現名，行為與以前相同）。
         // ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）：標題本來就是對的，不呼叫
@@ -177,15 +178,10 @@ impl Core {
         };
         let rows = result.rows();
         // 終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log 並講一次，不再只寫 stderr
-        self.note_relabel_result(old_key, new_key, &result);
-        // 逐字比對：沒有舊名可沿用時 ASN 用的名字就是現名，全形半形空格互改仍要搬
-        if old_key == new_key {
-            self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, name-keyed copies kept (the name ASN uses did not change)"));
-            return;
-        }
-        let moved = self.known.rename(old_key, new_key);
-        self.move_name_tables(old_key, new_key);
-        self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}, known-windows moved={moved}"));
+        self.note_relabel_result(pid, old_key, new_key, &result);
+        // 逐字比對：沒有舊名可沿用時 ASN 用的名字就是現名，全形半形空格互改也算改了
+        let kept = if old_key == new_key { ", name-keyed copies kept (the name ASN uses did not change)" } else { "" };
+        self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}{kept}"));
     }
 
     /// 呼叫終端對照表的出口（放背景執行緒，它會下 wezterm 指令）
@@ -210,8 +206,12 @@ impl Core {
             }
             let result = self.relabel_titles(&title, &asn).await;
             if let Relabel::Rejected(why) = &result {
-                // 標題規則比 ASN 的名字規則寬，合規名一定過；理論上才會走到這裡。不通知，同一組只記一行 log
-                if self.relabel_told.insert((title.clone(), asn.clone())) {
+                // 標題規則比 ASN 的名字規則寬，合規名一定過；理論上才會走到這裡。不通知，同一位夥伴同一組只記一行 log；
+                // 認不出是哪位的照記 log、不記帳
+                let said = (title.clone(), asn.clone());
+                let key = self.window(self.partner_at(&asn).as_ref()).map(|w| self.key_of(w));
+                let again = key.is_some_and(|k| self.relabel_told.insert(k, said.clone()) == Some(said));
+                if !again {
                     self.log.line(&format!("term titles not aligned: {} -> {}: {why}", super::roster_notice::show_name(&title), super::roster_notice::show_name(&asn)));
                 }
             } else if let Relabel::Done { rows } = result {
@@ -228,47 +228,9 @@ impl Core {
         (self.table_key(&ch.old, prev_good.as_deref()), self.table_key(&ch.new, cur_good.as_deref()))
     }
 
-    /// 以名字為鍵的記憶體表：搬還是清（決定與理由見 PR 說明的小表）
-    fn move_name_tables(&mut self, old: &str, new: &str) {
-        // 搬：看過的視窗名（這次跑著的期間）。舊名留著會讓「不見滿 5 分鐘」的計時白算、也讓舊名被當成「還在等接回」
-        if self.seen_run.remove(old) {
-            self.seen_run.insert(new.to_string());
-        }
-        // 清：消失計時只對「不見了」的名字有意義，這個視窗還在
-        self.missing.remove(old);
-        // 清：先留著等接回的信是記在舊名底下的（寄給舊名的信）。視窗還在、只是換名，舊名已不存在；
-        // 這些信還在後台信箱沒 ack，下次拉信時會照規則退回（說找不到舊名），不會被默默吞掉，也不會被送到沒被指名的新名
-        self.awaiting.remove(old);
-        // 清：終端服務監看的三張名單每幾秒由狀態檔整份重建，狀態檔的名字來自剛對齊過的終端對照表，舊名不再出現
-        self.mux_pending.remove(old);
-        self.mux_lost.remove(old);
-        self.mux_exited.remove(old);
-        // 搬：剛關掉的記號（關這個視窗的意圖不因改名消失）
-        self.just_closed.rename(old, new);
-        // 搬：程序編號沒變，查過的「是不是 ASN 開的、權限旗標」仍有效，搬過去才不用重查
-        if let Some(p) = self.probed.remove(old) {
-            self.probed.insert(new.to_string(), p);
-        }
-        // 搬：最後活動時間是這個視窗的，不因改名歸零
-        if let Some(a) = self.active.remove(old) {
-            let t = self.active.get(new).copied().unwrap_or(0).max(a);
-            self.active.insert(new.to_string(), t);
-        }
-        // 清：名字對夥伴編號的對照每次回報名單向後台重對（本輪回報後就是新名）；舊名鍵不留，免得回報失敗時舊名指著這個視窗
-        self.partners.remove(old);
-        // 搬：誰最後寄信給這個視窗（回信、催回信要找得到）
-        if let Some(r) = self.last_requester.remove(old) {
-            self.last_requester.insert(new.to_string(), r);
-        }
-        // 搬：已轉交、還在等回覆（等待中、已通知沒回、扣住）的信，收件視窗改成新名，之後新名回信才對得上，不會被當成沒人回而退信或催信。
-        // 轉交中（Forwarding）的不搬：它幾秒內就會確認或失敗，轉交核對（hook）記的是舊名，硬改會讓核對把它當送錯
-        for p in self.pending.iter_mut().filter(|p| p.target == old && p.state != State::Forwarding) {
-            p.target = new.to_string();
-        }
-    }
-
     fn rename_blocked(&mut self, ch: &Change, cur: &[Seen]) {
-        if !self.rename_told.insert((ch.old.clone(), ch.new.clone())) {
+        let key = self.told_key(ch.pid);
+        if told_before(&mut self.rename_told, key, ch.pid, (ch.old.clone(), ch.new.clone())) {
             return;
         }
         let why = if ch.verdict == Verdict::Collision { "another window already uses the new name" } else { "the new name was another window's name last round (swap or chained rename)" };
@@ -277,13 +239,12 @@ impl Core {
         // 改記進 bridge.log 與 ui.log（桌面版），不能只是沒反應
         let holders: Vec<u32> = self.claude_roster.iter().filter(|w| w.name == ch.new).map(|w| w.pid).collect();
         if holders == [ch.pid] {
-            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table and known-windows left alone, window told", ch.pid, ch.old, ch.new));
-            // 寄給視窗在名單上的名字（ASN 用的名字）；文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上的名字（ASN 用的名字）
+            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table left alone, window told", ch.pid, ch.old, ch.new));
+            // 文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上的名字（ASN 用的名字）
             let (old_shown, _) = self.rename_keys(ch, cur);
-            let to = self.effective_of_raw(&ch.new);
-            self.tell_window(&to, &blocked_text(&old_shown, &ch.new, ch.verdict));
+            self.window_tells.push((ch.pid, blocked_text(&old_shown, &ch.new, ch.verdict)));
         } else {
-            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name; terminal table and known-windows left alone", ch.pid, ch.old, ch.new, holders.len()));
+            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name; terminal table left alone", ch.pid, ch.old, ch.new, holders.len()));
             #[cfg(feature = "gui")]
             {
                 let line = format!("[ASN] 夥伴改名：有 {} 個視窗都叫「{}」，其中一個剛從「{}」改名，終端清單先沒有跟著改，請把其中一個改成不同的名字", holders.len(), ch.new, ch.old);
@@ -304,10 +265,6 @@ pub(in crate::bridge) struct NameTables {
     pub mux_pending: Vec<String>,
     pub mux_lost: Vec<String>,
     pub mux_exited: Vec<String>,
-    pub probed: Vec<String>,
-    pub active: Vec<String>,
-    pub partners: Vec<String>,
-    pub last_requester: Vec<String>,
     pub pending_targets: Vec<String>,
 }
 
@@ -322,27 +279,31 @@ impl Core {
         self.title_names = f;
     }
 
-    /// 在各張以名字為鍵的表裡都種一筆這個名字（測試用，驗改名後各表是搬還是清）
+    /// 在各張表裡都種一筆這位夥伴（測試用，驗改名後各表是搬、清還是不動）
     pub(in crate::bridge) fn plant_name_tables(&mut self, name: &str, now: u64) {
-        self.missing.insert(name.to_string(), now);
-        self.awaiting.entry(name.to_string()).or_default().insert("00000000-0000-0000-0000-0000000000aa".into());
-        self.mux_pending.insert(name.to_string());
-        self.mux_lost.insert(name.to_string());
-        self.mux_exited.insert(name.to_string());
-        self.probed.insert(name.to_string(), (5000, true, vec!["--permission-mode".into()]));
-        self.active.insert(name.to_string(), now);
-        self.partners.insert(name.to_string(), "p_aaaaaaaaaaaaaaaaaaaa".into());
-        self.last_requester.insert(name.to_string(), LastReq { from_node: "W".into(), from_agent: "W-政策".into(), mail_id: "m1".into(), t: now });
+        if let Some(id) = self.partner_at(name) {
+            self.missing.insert(id.clone(), now);
+            self.awaiting.entry(id.clone()).or_default().insert("00000000-0000-0000-0000-0000000000aa".into());
+            self.mux_pending.insert(id.clone());
+            self.mux_lost.insert(id.clone());
+            self.mux_exited.insert(id);
+        }
+        // 探測快取以程序編號為鍵：種在測試視窗的程序上，改名後應該原樣還在
+        self.probed.insert(5000, (true, vec!["--permission-mode".into()]));
         let mut p = Pending::new("00000000-0000-0000-0000-0000000000bb", "W", "W-政策", name, now, false);
         p.state = State::Waiting;
         self.pending.push(p);
         let mut f = Pending::new("00000000-0000-0000-0000-0000000000cc", "W", "W-政策", name, now, false);
         f.state = State::Forwarding;
         self.pending.push(f);
+        // 種在改名之前：先照當時的名單記上收件代號
+        self.follow_pending_targets();
     }
 
     pub(in crate::bridge) fn mark_just_closed(&mut self, name: &str, now: u64) {
-        self.just_closed.mark(name, now);
+        for id in self.partners_seen(name) {
+            self.just_closed.mark(&id, now);
+        }
     }
 
     pub(in crate::bridge) fn known_entry(&self, name: &str) -> Option<super::super::known::KnownEntry> {
@@ -357,27 +318,23 @@ impl Core {
         };
         NameTables {
             known: sorted(self.known.entries().into_iter().map(|e| e.name).collect()),
-            seen_run: sorted(self.seen_run.iter().cloned().collect()),
-            missing: sorted(self.missing.keys().cloned().collect()),
-            awaiting: sorted(self.awaiting.keys().cloned().collect()),
-            mux_pending: sorted(self.mux_pending.iter().cloned().collect()),
-            mux_lost: sorted(self.mux_lost.iter().cloned().collect()),
-            mux_exited: sorted(self.mux_exited.iter().cloned().collect()),
-            probed: sorted(self.probed.keys().cloned().collect()),
-            active: sorted(self.active.keys().cloned().collect()),
-            partners: sorted(self.partners.keys().cloned().collect()),
-            last_requester: sorted(self.last_requester.keys().cloned().collect()),
+            seen_run: sorted(self.seen_run.iter().map(|id| self.shown_of(id)).collect()),
+            missing: sorted(self.missing.keys().map(|id| self.shown_of(id)).collect()),
+            awaiting: sorted(self.awaiting.keys().map(|id| self.shown_of(id)).collect()),
+            mux_pending: sorted(self.mux_pending.iter().map(|id| self.shown_of(id)).collect()),
+            mux_lost: sorted(self.mux_lost.iter().map(|id| self.shown_of(id)).collect()),
+            mux_exited: sorted(self.mux_exited.iter().map(|id| self.shown_of(id)).collect()),
             pending_targets: sorted(self.pending.iter().map(|p| format!("{}:{:?}", p.target, p.state)).collect()),
         }
     }
 
     /// 通知信寄給這個名字了嗎（記在 `notice_windows`，視窗回這則通知時用它認出「這不是給任何人的回覆」）
     pub(in crate::bridge) fn notice_told(&self, name: &str) -> bool {
-        self.notice_windows.contains_key(name)
+        self.partner_at(name).is_some_and(|id| self.notice_windows.contains_key(&id))
     }
 
     pub(in crate::bridge) fn just_closed_has(&self, name: &str) -> bool {
-        self.just_closed.contains(name)
+        self.partners_seen(name).iter().any(|id| self.just_closed.contains(id))
     }
 }
 
@@ -495,7 +452,8 @@ mod tests {
     /// 行為測試看不到接線，所以釘原始碼）；偵測點也要在 refresh_roster 裡
     #[test]
     fn 守門_改名出口與偵測點接線() {
-        let src = include_str!("../core.rs").replace("\r\n", "\n");
+        // 子模組檔裡也有本檔的測試字串：先去掉測試碼再找
+        let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core.rs")).replace("\r\n", "\n");
         let ctor = src.find("c.restore();").expect("建構式");
         let head = &src[..ctor];
         assert!(head.contains("relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new))"), "Core.relabel 預設要接 crate::launch::term::relabel_partner");

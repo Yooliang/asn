@@ -9,6 +9,7 @@ import {
 import crypto from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -183,7 +184,7 @@ test('建置占位：沒取過時先放空檔讓 Tauri 建置過得去，但空�
 })
 
 test('Rust 預設找安裝資料夾裡的 wezterm；環境變數有設就只認它', () => {
-  const rs = read('src-tauri', 'src', 'launch', 'wezterm.rs')
+  const rs = srcModule('launch/wezterm.rs')
   assert.match(rs, /join\("wezterm"\)/)
   assert.match(rs, /pub fn locate_with\(/)
 })

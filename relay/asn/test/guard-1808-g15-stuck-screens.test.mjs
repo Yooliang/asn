@@ -14,12 +14,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { noticeText, viewHint } from '../ui/lib/partner-notice.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
 
-const screen = read('src-tauri/src/launch/claude_screen.rs')
+const screen = srcModule('launch/claude_screen.rs')
+const screenTests = read('src-tauri/src/launch/claude_screen/tests.rs')   // 行內測試搬到獨立檔之後
 const prod = screen.split('#[cfg(test)]')[0]
 const catalogSrc = read('src-tauri/src/launch/screen_catalog.rs').split('#[cfg(test)]')[0]
 
@@ -131,7 +133,7 @@ test('#1792 登入逾時：Rust 原始碼用行首比對、轉小寫、排除 �
   assert.match(body, /LOGIN_TIME_LIMIT_HEADS\.iter\(\)\.any\(\|h\| rest\.starts_with\(h\)\)/)
   assert.ok(!/\.contains\(|\.find\(/.test(body), '不能用包含比對：AI 回覆或文件引用這句話就會誤判成要登入')
   // Rust 測試裡那批真實句子（Claude Code 真的會顯示的四種）與誤判案例，直接取來跑，不另外造
-  const t = screen.split('fn 登入逾時_認字不認行位置_暫時性的更新失敗不算登入')[1].split('\n    }\n')[0]
+  const t = screenTests.split('fn 登入逾時_認字不認行位置_暫時性的更新失敗不算登入')[1].split('\n}\n')[0]
   const block = (from, to) => [...t.split(from)[1].split(to)[0].matchAll(/^\s+"((?:[^"\\]|\\.)*)",?$/gm)].map(m => m[1].replace(/\\"/g, '"'))
   const ok = block('for ok in [', '] {')
   const quoted = block('for quoted in [', '] {')

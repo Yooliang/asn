@@ -2,6 +2,8 @@
 // 只有桌面能建立請求，手機只能「確認／拒絕」；內容雜湊由桌面算、這裡原樣帶回，後台比對，不一樣就不會執行。
 // 預覽文字只用來給本人看（不寫儲存、不放網址、不進 console）；通知只敲門鈴、不帶內容。手機確認不等於授權資料夾，也不能解鎖接手窗格的寫入。
 
+import { countdownText, makeErrorText } from './secret-ask.mjs'
+
 export const POLL_MS = 30_000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const HASH_RE = /^[0-9a-f]{64}$/
@@ -19,11 +21,7 @@ const ERR = [
   ['尚未登入', '請先登入再確認'],
   ['unauthorized', '請先登入再確認'],
 ]
-export function errorText(e) {
-  const s = String(e?.message ?? e ?? '')
-  for (const [k, t] of ERR) if (s.includes(k)) return t
-  return '送出失敗，請稍後再試'
-}
+export const errorText = makeErrorText(ERR)
 
 /**
  * 後台清單 → 畫面用的列。nameOf(node)＝設備名稱（沒有就空字串）；nowMs＝現在（毫秒，測試可注入）。
@@ -54,10 +52,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
 // 下一筆要問本人的：跳過「先不處理」的
 export const nextToAsk = (list, dismissed) => list.find(r => !dismissed.has(r.id)) ?? null
 
-export function countdownText(sec) {
-  const s = Math.max(0, Math.floor(sec))
-  return `剩 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
+export { countdownText }   // 和 secret-ask.mjs 同一份（手機上兩種確認的倒數字樣一致）
 
 /**
  * 本人按了「確認」或「拒絕」：回給 android_term_req_decide 的參數；不合格回 null（不送）。

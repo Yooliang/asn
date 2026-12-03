@@ -8,6 +8,7 @@ import { MENU_KEYS } from '../ui/lib/partner-ops.mjs'
 import { phoneOpApplies } from '../ui/lib/mobile-ops.mjs'
 import { consoleBlock, canOfferConsole, managePanelItems, partnerMenuItems, wakeButtonView } from '../ui/lib/actionbar.mjs'
 import { canOfferModelSwitch, modelSwitchBlock } from '../ui/lib/model-switch.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const F = (node, agent, o = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
@@ -79,7 +80,7 @@ test('離線的背景工作者、其他引擎不會冒出「喚醒」大按鈕�
 })
 
 test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', () => {
-  const lhtml = read('ui/list.html'), ljs = read('ui/list.js'), mhtml = read('ui/m.html'), mjs = read('ui/m.js')
+  const lhtml = read('ui/list.html'), ljs = jsSource('ui/list.js'), mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js')
   // 電腦版右鍵：每一列都有 aria-disabled 與說明；切換模型與背景／前台切換不再 v-if 隱藏
   assert.match(lhtml, /:aria-disabled="it\.ok \? 'false' : 'true'"[^>]*>[\s\S]*?<small class="menu-why"[^>]*v-if="!it\.ok && buddyWhyOf\(it\.key\)">\{\{ buddyWhyOf\(it\.key\) \}\}<\/small>/)
   assert.match(lhtml, /aria-describedby="buddy-why-console"/)
@@ -89,7 +90,7 @@ test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；
   const open = ljs.slice(ljs.indexOf('function openPartnerOp'), ljs.indexOf('// 封存／取消封存'))
   assert.ok(open.indexOf('!it?.ok') >= 0 && open.indexOf('!it?.ok') < open.indexOf('closeBuddyMenu()'), '反灰先返回，不收起選單')
   assert.ok(open.indexOf('!it?.ok') < open.indexOf('setArchived(') && open.indexOf('!it?.ok') < open.indexOf('opDlg'), '反灰不會開對話框也不會封存')
-  const tog = ljs.slice(ljs.indexOf('async function toggleBuddyConsole'), ljs.indexOf('async function submitPartnerDlg'))
+  const tog = ljs.slice(ljs.indexOf('async function toggleBuddyConsole'), ljs.indexOf('async function pollLaunchResults'))
   assert.match(tog, /buddyConsole\.state !== 'toggle'\) return/, '反灰的前景／背景切換什麼都不做')
   // 手機
   assert.match(mhtml, /v-for="i in opsView\.rows"/)
@@ -98,7 +99,7 @@ test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；
 })
 
 test('樣式：反灰只淡化項目名稱，說明維持完整對比；手機說明可換行', () => {
-  const css = read('ui/style.css'), m = read('ui/mobile.css')
+  const css = styleCss(), m = read('ui/mobile.css')
   assert.match(css, /\.av-menu button\.off \.mi-t,\.ab-menu button\.off \.mi-t\{opacity:\.\d+\}/)
   assert.match(css, /\.menu-why\{[^}]*color:var\(--muted\)[^}]*white-space:normal/)
   assert.match(m, /\.m-ops-item\.off \.m-opt-t\{opacity:/)

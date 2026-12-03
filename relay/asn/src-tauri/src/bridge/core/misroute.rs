@@ -15,7 +15,7 @@ impl Core {
         if self.misroute_notified.len() >= 1000 {
             self.misroute_notified.clear();
         }
-        if self.misroute_notified.insert(id.to_string()) {
+        if self.misroute_notified.insert(id.into()) {
             self.misroute_notify_owner(id).await;
             self.misroute_notify_sender(id, expected).await;
             self.misroute_correct_receiver(id, expected, actual);
@@ -28,7 +28,7 @@ impl Core {
         if self.misrouted_once.len() >= 1000 {
             self.misrouted_once.clear();
         }
-        if self.misrouted_once.insert(id.to_string()) {
+        if self.misrouted_once.insert(id.into()) {
             let Some((to, text)) = self.fwd_text.get(id).cloned() else {
                 self.on_fail(id, MISROUTE_FAIL).await;
                 return;
@@ -84,10 +84,11 @@ impl Core {
 
     /// 拿錯信的視窗收到一封固定文字的更正（這封有自己的編號，hook 才放行）
     fn misroute_correct_receiver(&mut self, id: &str, expected: &str, actual: &str) {
-        if same_name(actual, expected) || !self.forwardable(actual) {
+        let wrong = self.partner_at(actual);
+        if wrong.is_none() || wrong == self.partner_at(expected) {
             return;
         }
-        self.tell_window(actual, &format!("（收發室更正）剛才編號 {id} 那封信不是寄給你的，請不要照做，也不要回覆寄件人。"));
+        self.tell_window(wrong.as_ref(), &format!("（收發室更正）剛才編號 {id} 那封信不是寄給你的，請不要照做，也不要回覆寄件人。"));
     }
 
     /// 這個編號是額度扣住中的群組訊息（已從 pending 移除、排在清單裡）：它的轉交結果可能還在路上，編號要留到它真的放行或放棄
@@ -102,7 +103,7 @@ impl Core {
             self.parser.forget(&id);
         }
         let live: HashSet<String> = self.parser.inflight_pairs().into_iter().map(|(id, _)| id).collect();
-        self.fwd_text.retain(|id, _| live.contains(id));
+        self.fwd_text.retain(|id, _| live.contains(id.as_str()));
         self.write_inflight();
     }
 }

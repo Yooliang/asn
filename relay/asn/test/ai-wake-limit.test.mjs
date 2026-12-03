@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { checkAiWakeLimit, AI_WAKE_LIMIT_DEFAULT, AI_WAKE_LIMIT_LABEL } from '../ui/lib/ai-wake-limit.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -21,7 +22,7 @@ test('設定頁標題用詞固定', () => {
 
 test('電腦版、手機版設定頁與外殼指令都接上同一個設定', () => {
   const login = read('../ui/lib/login-panel.mjs'), mhtml = read('../ui/m.html'), mjs = read('../ui/m.js')
-  const tauri = read('../ui/lib/tauri.mjs'), lib = read('../src-tauri/src/lib.rs'), acct = read('../src-tauri/src/account.rs')
+  const tauri = read('../ui/lib/tauri.mjs'), lib = srcModule('lib.rs'), acct = read('../src-tauri/src/account.rs')
   assert.match(login, /checkAiWakeLimit/); assert.match(login, /authApi\.setAiWakeLimit/); assert.match(login, /authApi\.getAiWakeLimit/)
   assert.match(login, /AI_WAKE_LIMIT_LABEL/)
   assert.match(mjs, /checkAiWakeLimit/); assert.match(mjs, /authApi\.setAiWakeLimit/); assert.match(mjs, /authApi\.getAiWakeLimit/)

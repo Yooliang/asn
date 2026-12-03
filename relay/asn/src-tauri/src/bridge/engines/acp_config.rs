@@ -2,6 +2,7 @@
 //! 一個壞掉的工作者條目只跳過那一條（log 寫原因），不影響其他條目；
 //! 整個檔案壞掉或不存在＝沒有工作者。
 use super::acp_policy::{normalize_permissions, resolve, Permissions, Verdict};
+use crate::names::{partner_name_max, PARTNER_NAME_MAX};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -41,6 +42,46 @@ pub struct WorkerCfg {
     pub queue_max: usize,
     /// 接手別人（例如使用者在終端機開的 grok）的對話：載入指定的對話失敗時不准偷偷開新對話，直接回報失敗
     pub adopted: bool,
+    /// 這位內建通道夥伴的固定編號鍵（#2479）：新建夥伴時產生，重啟、改名沿用；設定或名冊裡沒寫就是空字串，不自動補，引擎也不載入。
+    /// 對話帳本靠它分辨「同一位」和「同名另開的另一位」
+    pub worker_id: String,
+}
+
+/// 內建通道工作者的固定編號鍵（#2479）：工作者清單、管理入口與兩份名冊認同一位只比它；名字只拿來顯示、當收件地址與擋撞名
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct WorkerKey(String);
+
+impl WorkerKey {
+    /// 空字串不是鍵：缺 `worker_id` 的認不成任何一位
+    pub fn new(worker_id: &str) -> Option<WorkerKey> {
+        (!worker_id.is_empty()).then(|| WorkerKey(worker_id.to_string()))
+    }
+
+    /// 名冊裡的一筆記的鍵
+    pub fn of_row(row: &Value) -> Option<WorkerKey> {
+        row.get("worker_id").and_then(Value::as_str).and_then(WorkerKey::new)
+    }
+
+    /// 這份紀錄上寫的編號是不是這一把
+    pub fn is(&self, worker_id: &str) -> bool {
+        self.0 == worker_id
+    }
+
+    /// 名冊裡的一筆是不是這一位
+    pub fn is_row(&self, row: &Value) -> bool {
+        WorkerKey::of_row(row).as_ref() == Some(self)
+    }
+
+    /// 寫進存檔用的字串
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl WorkerCfg {
+    pub fn key(&self) -> Option<WorkerKey> {
+        WorkerKey::new(&self.worker_id)
+    }
 }
 
 fn num(v: Option<&Value>, d: u64, min: u64) -> u64 {
@@ -54,7 +95,7 @@ pub(crate) fn valid_name(s: &str) -> bool {
     let ok = |c: char| c.is_ascii_alphanumeric() || ('\u{4e00}'..='\u{9fff}').contains(&c);
     let mut it = s.chars();
     let Some(first) = it.next() else { return false };
-    s.chars().count() <= 40 && ok(first) && it.all(|c| ok(c) || c == '-')
+    s.chars().count() <= PARTNER_NAME_MAX && ok(first) && it.all(|c| ok(c) || c == '-')
 }
 
 fn secret_like(n: &str) -> bool {
@@ -94,7 +135,7 @@ pub fn normalize_worker(raw: &Value, work_dir: &Path, index: usize) -> Result<(W
     }
     let name = match raw.get("name").and_then(Value::as_str) {
         Some(n) if valid_name(n) => n.to_string(),
-        _ => return Err(fail("name 只能是字母、數字、中文、連字號，最長 40 字，且不能以 - 開頭")),
+        _ => return Err(fail(concat!("name 只能是字母、數字、中文、連字號，最長 ", partner_name_max!(), " 字，且不能以 - 開頭"))),
     };
     let protocol = raw.get("protocol").and_then(Value::as_str).unwrap_or("agy-stream").to_string();
     if !PROTOCOLS.contains(&protocol.as_str()) {
@@ -153,6 +194,7 @@ pub fn normalize_worker(raw: &Value, work_dir: &Path, index: usize) -> Result<(W
         turn_max_ms: num(raw.get("turn_max_ms"), 1_800_000, 100),
         queue_max: num(raw.get("queue_max"), 10, 1) as usize,
         adopted: false,
+        worker_id: s("worker_id").unwrap_or_default(),
     };
     Ok((cfg, warnings))
 }
@@ -227,6 +269,21 @@ mod tests {
         // 沒寫 protocol＝agy-stream；沒寫 roster_engine＝acp
         let (w, _) = one(json!({"name": "G2", "engine": "acp", "command": "agy"})).unwrap();
         assert_eq!((w.protocol.as_str(), w.roster_engine.as_str()), ("agy-stream", "acp"));
+    }
+
+    #[test]
+    fn _2479_c2_固定編號照設定讀_沒寫就是空的() {
+        let base = json!({"name": "A", "engine": "acp", "command": "x", "protocol": "acp"});
+        let with = |v: Value| {
+            let mut raw = base.clone();
+            raw["worker_id"] = v;
+            one(raw).unwrap().0.worker_id
+        };
+        assert_eq!(with(json!("0123456789abcdef0123")), "0123456789abcdef0123");
+        assert_eq!(one(base.clone()).unwrap().0.worker_id, "", "沒寫就是空的，不從名字推");
+        for bad in [json!(""), json!("  "), json!(5), Value::Null] {
+            assert_eq!(with(bad.clone()), "", "{bad}");
+        }
     }
 
     #[test]

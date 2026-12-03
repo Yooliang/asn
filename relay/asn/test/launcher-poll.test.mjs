@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { LAUNCHERS_LIST_POLL_MS, LAUNCHERS_POLL_MAX_MS, isAuthDenied, launchersErrorText, nextLaunchersDelay } from '../ui/lib/launcher-poll.mjs'
-import { loadOpsContext } from '../ui/lib/partner-ops-ui.mjs'
+import { loadOpsContext } from '../ui/lib/partner-ops-ui.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const denied = new Error('launchers HTTP 403 forbidden')
 
@@ -43,7 +43,7 @@ test('管理選單的「查不到這台電腦的設定」用改寫後的說明�
 })
 
 test('接線：名單視窗用退避的節奏查啟動設定，不再每 15 秒固定打；開新夥伴查完 CLI 後補選本機', () => {
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.ok(js.includes('launchersDelay = nextLaunchersDelay(launchersDelay, err)'))
   assert.ok(js.includes('setTimeout(() => void launchersLoop(), launchersDelay)') && js.includes('void launchersLoop()'))
   assert.ok(!/setInterval\(\(\) => \{ void refreshLaunchers\(\)/.test(js), '舊的固定 15 秒已拿掉')

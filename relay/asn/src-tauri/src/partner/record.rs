@@ -1,8 +1,5 @@
-//! 一位夥伴的紀錄、一個來源的一筆觀察、以代號為鍵的表。
-use super::directory::PartnerDirectory;
+//! 一位夥伴的紀錄，和一個來源的一筆觀察。
 use super::id::{DisplayName, PartnerId, SessionId, SourceName};
-use std::collections::hash_map::Entry;
-use std::collections::HashMap;
 
 /// 引擎名：值一律照抄 `bridge::roster::Window` 的 `engine`（claude、codex、acp、agy……），不另取叫法
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -38,7 +35,7 @@ pub struct Partner {
     pub terminal: Option<TermId>,
 }
 
-/// 一個來源讀到的一個視窗（目錄寫入口 `ingest` 的輸入，寫入口尚未接線）
+/// 一個來源讀到的一個視窗（目錄寫入口 `ingest` 的輸入，收發橋每輪從名單產生）
 #[derive(Clone)]
 pub struct Observation {
     /// 來源給的現名原文：只交給目錄做顯示名與現名，不拿來當鍵或比對
@@ -52,109 +49,10 @@ pub struct Observation {
     pub worker_id: Option<String>,
 }
 
-/// 以代號為鍵的表：每次存取都先問目錄換成正名，別名成立前存的資料用新代號照樣拿得到。
-///
-/// 一位算一筆：別名成立前分開存的兩筆併到同一位之後，查詢（`get`、`len`、`iter` 等）看到的是固定的一筆
-/// （正名鍵優先，其次是代號最小的舊鍵；不代表新舊），另一筆還在。`insert`、`remove` 把這位原有的**每一筆**交回來
-/// （查詢看得到的那一筆排第一），要不要合併內容由用表的人決定；`retain` 每一筆都會問到。
-pub struct PartnerMap<V> {
-    directory: PartnerDirectory,
-    rows: HashMap<PartnerId, V>,
-}
-
-impl<V> PartnerMap<V> {
-    pub fn new(directory: &PartnerDirectory) -> Self {
-        PartnerMap { directory: directory.clone(), rows: HashMap::new() }
-    }
-
-    /// 回（正名, 這位現在放著資料的每一個鍵）；查詢看得到的那一個鍵排第一。整趟只拿一次讀鎖
-    fn keys_of(&self, id: &PartnerId) -> (PartnerId, Vec<PartnerId>) {
-        let state = self.directory.read();
-        let want = state.canon(id);
-        let mut keys: Vec<PartnerId> = self.rows.keys().filter(|k| state.canon(k) == want).cloned().collect();
-        keys.sort_by_key(|k| (*k != want, k.to_string()));
-        (want, keys)
-    }
-
-    /// 每位一列（正名, 查詢看得到的那一筆），依正名排。整趟只拿一次讀鎖
-    fn people(&self) -> Vec<(PartnerId, &V)> {
-        let state = self.directory.read();
-        let mut all: Vec<(PartnerId, &PartnerId, &V)> = self.rows.iter().map(|(k, v)| (state.canon(k), k, v)).collect();
-        all.sort_by_key(|(canon, key, _)| (canon.to_string(), *key != canon, key.to_string()));
-        all.dedup_by(|a, b| a.0 == b.0);
-        all.into_iter().map(|(canon, _, v)| (canon, v)).collect()
-    }
-
-    pub fn get(&self, id: &PartnerId) -> Option<&V> {
-        let key = self.keys_of(id).1.into_iter().next()?;
-        self.rows.get(&key)
-    }
-
-    pub fn get_mut(&mut self, id: &PartnerId) -> Option<&mut V> {
-        let key = self.keys_of(id).1.into_iter().next()?;
-        self.rows.get_mut(&key)
-    }
-
-    pub fn contains_key(&self, id: &PartnerId) -> bool {
-        !self.keys_of(id).1.is_empty()
-    }
-
-    /// 幾位（不是幾筆）
-    pub fn len(&self) -> usize {
-        self.people().len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
-    }
-
-    /// 每位一次（正名, 資料），依正名排
-    pub fn iter(&self) -> impl Iterator<Item = (PartnerId, &V)> {
-        self.people().into_iter()
-    }
-
-    pub fn keys(&self) -> impl Iterator<Item = PartnerId> + '_ {
-        self.people().into_iter().map(|(id, _)| id)
-    }
-
-    pub fn values(&self) -> impl Iterator<Item = &V> {
-        self.people().into_iter().map(|(_, v)| v)
-    }
-
-    /// 這位的欄位（鍵是正名）：查詢看得到的那一筆還在舊鍵上就先搬到正名鍵。其他舊鍵的資料不動，
-    /// 所以經它刪掉的只有這一筆；要整位刪掉用 [`Self::remove`]
-    pub fn entry(&mut self, id: &PartnerId) -> Entry<'_, PartnerId, V> {
-        let (want, keys) = self.keys_of(id);
-        if let Some(value) = keys.first().filter(|k| **k != want).and_then(|k| self.rows.remove(k)) {
-            self.rows.insert(want.clone(), value);
-        }
-        self.rows.entry(want)
-    }
-
-    /// 存在正名鍵底下。回傳這位原有的每一筆（查詢看得到的那一筆排第一），原本沒有就是空的
-    pub fn insert(&mut self, id: &PartnerId, value: V) -> Vec<V> {
-        let (want, keys) = self.keys_of(id);
-        let old = self.take(&keys);
-        self.rows.insert(want, value);
-        old
-    }
-
-    /// 這位的每一個鍵都拿掉，整批交回來（查詢看得到的那一筆排第一）
-    pub fn remove(&mut self, id: &PartnerId) -> Vec<V> {
-        let (_, keys) = self.keys_of(id);
-        self.take(&keys)
-    }
-
-    fn take(&mut self, keys: &[PartnerId]) -> Vec<V> {
-        keys.iter().filter_map(|k| self.rows.remove(k)).collect()
-    }
-
-    /// 每一筆都問（鍵給正名；同一位有兩筆就問兩次），回 false 的那一筆拿掉。
-    /// 呼叫 `keep` 時沒有持著目錄的鎖
-    pub fn retain(&mut self, mut keep: impl FnMut(&PartnerId, &mut V) -> bool) {
-        let state = self.directory.read();
-        let canon: HashMap<PartnerId, PartnerId> = self.rows.keys().map(|k| (k.clone(), state.canon(k))).collect();
-        drop(state);
-        self.rows.retain(|k, v| keep(&canon[k], v));
+impl Observation {
+    /// 有沒有任何一把下一輪還認得出同一位的鍵；一把都沒有的，每輪都會拿到新代號。
+    /// 這裡只看有沒有填；格式不合的鍵目錄當沒有，所以要判斷「下一輪會不會換號」請用 `bind::has_usable_key`
+    pub fn has_key(&self) -> bool {
+        self.session.is_some() || self.process.is_some() || self.terminal.is_some() || self.worker_id.is_some()
     }
 }

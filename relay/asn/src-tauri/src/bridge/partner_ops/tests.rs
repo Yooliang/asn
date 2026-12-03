@@ -11,14 +11,9 @@ const NOW: u64 = 1_800_000_000_000;
 
 // 測試用的入口放在這裡，不放進 partner_ops.rs：原始碼守門以檔案裡第一個 `#[cfg(test)]` 切出正式碼
 impl PartnerOps {
-    /// 視窗身分的鍵
-    fn lock_key(&self, name: &str) -> String {
-        self.window_ident(name).key
-    }
-
-    /// 直接用手機給的名字搶位
-    fn take_turn(&self, name: &str, op: &str) -> (String, Turn) {
-        let id = self.window_ident(name);
+    /// 照指令帶的夥伴代號搶位
+    fn take_turn(&self, partner_id: &str, op: &str) -> (String, Turn) {
+        let id = self.window_ident(partner_id);
         let turn = self.take_turn_with(&id, op);
         (id.key, turn)
     }
@@ -46,9 +41,6 @@ struct FakeOs {
     /// 開在共用終端服務（mux）裡、對照表認得的程序 → 終端編號；關掉的窗格記在 mux_stopped
     mux_sess: Mutex<HashMap<u32, String>>,
     mux_stopped: Mutex<Vec<String>>,
-    /// 同上，但照正式版的認法（H4a）：程序 → (sessions 檔裡的現名, 終端編號, 終端標題)；現名先換成 ASN 用的名字（`mux_names`）才拿去對標題
-    mux_titled: Mutex<HashMap<u32, (String, String, String)>>,
-    mux_names: Mutex<crate::bridge::name_map::NameMap>,
     /// 假時鐘：累計「睡過」的毫秒數（sleep 不真的睡，只把時鐘往前推）
     slept: std::sync::atomic::AtomicU64,
 }
@@ -90,10 +82,6 @@ impl Os for FakeOs {
         }
     }
     fn mux_session_of(&self, pid: u32) -> Option<String> {
-        if let Some((raw, id, title)) = self.mux_titled.lock().unwrap().get(&pid).cloned() {
-            let names = self.mux_names.lock().unwrap().clone();
-            return switch::mux_session_by_asn(&raw, &|n| names.effective_of_raw(n), &|n| (n == title).then(|| id.clone()));
-        }
         self.mux_sess.lock().unwrap().get(&pid).cloned()
     }
     fn stop_mux_session(&self, id: &str) -> Result<(), String> {
@@ -315,8 +303,98 @@ impl Rig {
         std::fs::write(self.status.join(format!("{sid}.json")), v.to_string()).unwrap();
     }
     fn run(&self, op: &str, extra: Value) -> OpResult {
-        self.ops.execute(&mk_op(op, extra))
+        self.ops.execute(&self.with_partner(mk_op(op, extra)))
     }
+    /// 遠端操作照夥伴代號認人（#2479）：指令沒帶代號時，照手機的做法補上「名單上叫這個名字的那一位」。
+    /// Claude 視窗那條路的動作先找 Claude 視窗，再找內建通道工作者與 pi 視窗；重開、移除反過來；喚醒只找工作者與 pi
+    /// （Claude 夥伴的喚醒走 `resume`）。找不到就不補
+    fn with_partner(&self, op: Op) -> Op {
+        if !op.partner_id.is_empty() {
+            return op;
+        }
+        let found = if CLAUDE_PATH_OPS.contains(&op.op.as_str()) {
+            self.claude_partner(&op).or_else(|| self.other_partner(&op))
+        } else if op.op == "resume" {
+            self.other_partner(&op)
+        } else {
+            self.other_partner(&op).or_else(|| self.claude_partner(&op))
+        };
+        match found {
+            Some(id) => Op { partner_id: id.to_string(), ..op },
+            None => op,
+        }
+    }
+
+    /// 叫這個名字的 Claude 視窗那一位。目錄裡還沒有那一扇，就照 sessions 檔現在的樣子接一份（每扇一位）
+    fn claude_partner(&self, op: &Op) -> Option<PartnerId> {
+        let names = self.ops.names();
+        let records = console::read_sessions(&self.sessions);
+        let windows: Vec<(u32, &str)> = records.iter().filter_map(|s| Some((u32::try_from(s.get("pid")?.as_u64()?).ok()?, s.get("name")?.as_str()?))).collect();
+        let at = windows.iter().position(|(_, raw)| names.window_is(raw, &op.name))?;
+        let pid = windows[at].0;
+        let directory = self.ops.directory.lock().unwrap().clone();
+        let known = directory.and_then(|d| d.list().into_iter().find(|x| matches!(x.process, Some(ProcRef(q, _)) if q == pid)).map(|x| x.id));
+        Some(known.unwrap_or_else(|| rig_partners(self, &windows)[at].clone()))
+    }
+
+    /// 叫這個名字的內建通道工作者或 pi 視窗那一位（接一份只有這一位的目錄）
+    fn other_partner(&self, op: &Op) -> Option<PartnerId> {
+        use crate::bridge::engines::{pi, pi_control};
+        if self.ops.acp_admin().is_some_and(|a| a.name_in_use(&op.name)) {
+            return Some(rig_engine(self, "acp", &op.name, None, None));
+        }
+        let alive = |pid: u32| self.os().alive(pid);
+        let sid = pi_control::window_session_id(&self.env.pi_home, &op.name, NOW, alive)?;
+        let window = pi::read_windows(&pi::windows_dir(&self.env.pi_home), NOW, alive).into_iter().find(|w| w.session_id.as_deref() == Some(sid.as_str()))?;
+        Some(rig_engine(self, "pi", &op.name, Some(&sid), Some(window.pid)))
+    }
+}
+
+/// 走 Claude 視窗那條路、要照夥伴代號找視窗的動作
+const CLAUDE_PATH_OPS: [&str; 5] = ["info", "close", "rename", "model", "handover"];
+
+/// 給 rig 接一份夥伴目錄，裡面有一位名叫 `shown` 的 Claude 視窗（220；往來記錄與交接檔照它的代號）；回代號
+fn rig_partner(r: &Rig, shown: &str) -> String {
+    rig_partners(r, &[(220, shown)])[0].to_string()
+}
+
+/// 給 rig 接一份夥伴目錄：`windows` 每一項（程序編號, 名字）是一位 Claude 視窗，程序建立時間用假作業系統記的那個（沒記就隨便給一個）。
+/// 依序回各位的代號
+fn rig_partners(r: &Rig, windows: &[(u32, &str)]) -> Vec<PartnerId> {
+    rig_directory(r, windows.iter().map(|&(pid, shown)| rig_seen(r, "claude", shown, None, Some(pid))).collect())
+}
+
+/// 給 rig 接一份夥伴目錄，裡面只有一位 `engine` 引擎、叫 `shown` 的夥伴（對話編號、程序給了才帶）；回代號
+fn rig_engine(r: &Rig, engine: &str, shown: &str, session: Option<&str>, pid: Option<u32>) -> PartnerId {
+    rig_directory(r, vec![rig_seen(r, engine, shown, session, pid)]).remove(0)
+}
+
+/// 給 rig 接一份夥伴目錄，裡面只有一位已經關掉、記著對話編號 `sid` 的夥伴；回代號
+fn rig_closed(r: &Rig, engine: &str, shown: &str, sid: &str) -> PartnerId {
+    use crate::partner::record::{Observation, Presence};
+    let seen = Observation { presence: Presence::Offline { last_seen: 10 }, ..rig_seen(r, engine, shown, Some(sid), None) };
+    rig_directory(r, vec![seen]).remove(0)
+}
+
+/// 一位開著的夥伴的一筆觀察
+fn rig_seen(r: &Rig, engine: &str, shown: &str, session: Option<&str>, pid: Option<u32>) -> crate::partner::record::Observation {
+    use crate::partner::id::SourceName;
+    use crate::partner::record::{Engine, Observation, Presence, ProcRef};
+    let created = |pid: u32| r.os().started.lock().unwrap().get(&pid).copied().unwrap_or(1_000);
+    let worker_id = (engine == "acp").then(|| worker_id_of(shown));
+    Observation { name: SourceName::from(shown.to_string()), engine: Engine(engine.into()), presence: Presence::Online, session: session.and_then(|s| s.parse().ok()), process: pid.map(|p| ProcRef(p, created(p))), terminal: None, worker_id }
+}
+
+fn rig_directory(r: &Rig, seen: Vec<crate::partner::record::Observation>) -> Vec<PartnerId> {
+    use crate::bridge::core::DirectoryToken;
+    use crate::partner::directory::PartnerDirectory;
+    let token = DirectoryToken::for_test();
+    let directory = PartnerDirectory::new(&token);
+    let generation = directory.claim_generation(&token);
+    directory.load(&token, generation, r.tmp.path(), 1);
+    let ids = directory.ingest(&token, generation, seen, 10).unwrap();
+    r.ops.set_directory(directory);
+    ids
 }
 
 fn mk_op(op: &str, extra: Value) -> Op {
@@ -381,8 +459,6 @@ fn rig(o: Opt) -> Rig {
         immortal: Mutex::new(HashSet::new()),
         mux_sess: Mutex::new(HashMap::new()),
         mux_stopped: Mutex::new(Vec::new()),
-        mux_titled: Mutex::new(HashMap::new()),
-        mux_names: Mutex::new(Default::default()),
         slept: std::sync::atomic::AtomicU64::new(0),
     });
     let env = Arc::new(FakeEnv {
@@ -587,7 +663,30 @@ fn 規則1_找不到工作階段記錄_就算有命令列長得像的程序也�
         assert_eq!(res.status, "failed", "{name}");
         assert!(res.detail.contains("找不到"), "{}", res.detail);
     }
+    // 目錄認得的那一位沒有工作階段記錄也一樣
+    let id = rig_partners(&r, &[(231, "幽靈")]).remove(0).to_string();
+    std::fs::remove_file(r.sessions.join("231.json")).unwrap();
+    let res = r.ops.execute(&mk_op("close", json!({ "partner_id": id })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_WINDOW));
     assert!(r.terminated().is_empty());
+}
+
+#[test]
+fn _2479_遠端操作照代號找視窗_沒帶_格式不對_認不到_都不改用名字() {
+    let r = rig(Opt::default());
+    let id = rig_partner(&r, "目標");
+    let cases = [(json!({}), NO_PARTNER_ID), (json!({ "partner_id": "亂寫" }), addressed::UNKNOWN_PARTNER), (json!({ "partner_id": nobody().to_string() }), NO_PARTNER_WINDOW)];
+    for (extra, want) in cases {
+        for op in CLAUDE_PATH_OPS {
+            // 指令帶的名字「目標」對得上一扇活視窗，照樣不拿它找人
+            let res = r.ops.execute(&mk_op(op, extra.clone()));
+            assert_eq!((res.status, res.detail.as_str()), ("failed", want), "{op}");
+        }
+    }
+    assert!(r.terminated().is_empty() && r.launched().is_empty() && r.env.told.lock().unwrap().is_empty() && !r.control.exists());
+    // 帶了代號：指令帶的名字只拿來顯示
+    let res = r.ops.execute(&mk_op("info", json!({ "partner_id": id, "name": "別人" })));
+    assert_eq!(res.result.unwrap()["pid"], 220, "{}", res.detail);
 }
 
 #[test]
@@ -595,11 +694,35 @@ fn 規則1_同名不只一個活視窗_不猜() {
     let r = rig(Opt::default());
     write_session(&r.sessions, 232, "sid-232", "目標", "idle", r.work.to_str().unwrap());
     r.os().alive.lock().unwrap().insert(232);
+    r.os().table.lock().unwrap().push(p(232, 100, "claude.exe"));
     r.os().cmd.lock().unwrap().insert(232, "claude.exe -n 目標".into());
-    let res = r.run("close", json!({}));
+    // 沒帶夥伴代號：不拿名字挑一扇
+    let res = r.ops.execute(&mk_op("close", json!({})));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_ID));
+    // 換班接手的交接請求照名字送：同名兩扇時不做
+    let second = rig_partners(&r, &[(220, "目標"), (232, "目標")])[1].to_string();
+    let res = r.ops.execute(&mk_op("handover", json!({ "partner_id": second.clone() })));
     assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("不只一個"), "{}", res.detail);
-    assert!(r.terminated().is_empty());
+    assert!(res.detail.contains("不只一個同名"), "{}", res.detail);
+    assert!(r.terminated().is_empty() && r.env.told.lock().unwrap().is_empty());
+    // 帶代號：只動那一位
+    let res = r.ops.execute(&mk_op("close", json!({ "partner_id": second })));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(r.terminated(), vec![232]);
+}
+
+#[test]
+fn _2479_同名兩扇改名其中一扇_只動那一扇_終端對照表不照舊名改() {
+    let r = rig(Opt::default());
+    write_session(&r.sessions, 232, "sid-232", "目標", "idle", r.work.to_str().unwrap());
+    r.os().alive.lock().unwrap().insert(232);
+    r.os().table.lock().unwrap().push(p(232, 100, "claude.exe"));
+    r.os().cmd.lock().unwrap().insert(232, "claude.exe -n 目標".into());
+    let second = rig_partners(&r, &[(220, "目標"), (232, "目標")])[1].to_string();
+    let res = r.ops.execute(&mk_op("rename", json!({ "partner_id": second, "new_name": "新名字" })));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(r.terminated(), vec![232]);
+    assert!(r.env.relabeled.lock().unwrap().is_empty(), "另一扇還叫舊名：照名字改終端標題會連它一起改");
 }
 
 #[test]
@@ -733,11 +856,15 @@ fn 規則5_收發室與_asn_自己的視窗不能動() {
             assert_eq!(res.detail, PROTECTED);
         }
     }
+    // 代號指到受保護的視窗、指令帶別的名字：照找到的視窗現名擋
+    let mailbox = rig_partners(&r, &[(240, "T-ASN")]).remove(0).to_string();
+    assert_eq!(r.ops.execute(&mk_op("close", json!({ "partner_id": mailbox, "name": "普通名" }))).detail, PROTECTED);
     // 照 pid 保護（ASN 自己的 worker）：名字再普通也不行
     write_session(&r.sessions, 777, "sid-777", "普通名", "idle", r.work.to_str().unwrap());
     r.os().alive.lock().unwrap().insert(777);
     r.os().cmd.lock().unwrap().insert(777, "claude.exe".into());
-    assert_eq!(r.ops.execute(&mk_op("close", json!({ "name": "普通名" }))).detail, PROTECTED);
+    let worker = rig_partners(&r, &[(777, "普通名")]).remove(0).to_string();
+    assert_eq!(r.ops.execute(&mk_op("close", json!({ "partner_id": worker, "name": "普通名" }))).detail, PROTECTED);
     assert!(r.terminated().is_empty() && r.launched().is_empty());
 }
 
@@ -965,6 +1092,7 @@ fn write_old_transcript(r: &Rig) -> PathBuf {
 fn 換班接手_請前任寫交接_等檔案_關前任_同名開新_不帶_resume_第一句話指向對話紀錄與交接檔() {
     let r = rig(Opt::default());
     let transcript = write_old_transcript(&r);
+    let id = rig_partner(&r, "目標");
     let res = r.run("handover", json!({ "note": "先看 PR 12。
 再跑測試。" }));
     assert_eq!(res.status, "ok", "{}", res.detail);
@@ -972,7 +1100,7 @@ fn 換班接手_請前任寫交接_等檔案_關前任_同名開新_不帶_resum
     let told = r.env.told.lock().unwrap().clone();
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].0, "目標");
-    let root = r.handoff.join(HANDOFF_SUBDIR).join("目標");
+    let root = r.handoff.join(HANDOFF_SUBDIR).join(&id);
     let first_line = told[0].1.lines().next().unwrap();
     let path = first_line.strip_prefix("要換手了：請把交接寫到 ").and_then(|s| s.strip_suffix("，寫完回覆『交接完成』。")).unwrap().to_string();
     assert!(Path::new(&path).starts_with(&root) && path.ends_with(".md"), "{path}");
@@ -1171,15 +1299,16 @@ fn 換班接手_等待中收到本人按的關閉_等待收手_回報失敗_不�
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     let ops = r.ops.clone();
-    let key = r.ops.lock_key("目標");
+    let key = rig_partner(&r, "目標");
     let key2 = key.clone();
     let closed = Arc::new(Mutex::new(None::<OpResult>));
     let c2 = closed.clone();
+    let close_op = r.with_partner(mk_op("close", json!({ "id": "op-close" })));
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
         let mut slot = c2.lock().unwrap();
         if slot.is_none() {
             assert!(ops.close_allowed_during_handoff("close", &key2), "等待中才放行");
-            *slot = Some(ops.execute(&mk_op("close", json!({ "id": "op-close" }))));
+            *slot = Some(ops.execute(&close_op));
         }
     }));
     let res = r.run("handover", json!({}));
@@ -1297,7 +1426,8 @@ fn 換班接手_等待中放行本人按關閉_換班結束後恢復一次一件
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     let ops = r.ops.clone();
-    let (k_target, k_other) = (r.ops.lock_key("目標"), r.ops.lock_key("別人"));
+    let ids = rig_partners(&r, &[(220, "目標"), (231, "別人")]);
+    let (k_target, k_other) = (ids[0].to_string(), ids[1].to_string());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let s2 = seen.clone();
     let told = r.env.told_path.clone();
@@ -1312,7 +1442,7 @@ fn 換班接手_等待中放行本人按關閉_換班結束後恢復一次一件
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert!(!seen.lock().unwrap().is_empty(), "等待期間至少輪詢過一次");
     assert!(seen.lock().unwrap().iter().all(|x| *x == (true, false, false)), "等待中只放行這個視窗的關閉：{:?}", seen.lock().unwrap());
-    assert!(!r.ops.close_allowed_during_handoff("close", &r.ops.lock_key("目標")), "換班結束後不再放行");
+    assert!(!r.ops.close_allowed_during_handoff("close", &ids[0].to_string()), "換班結束後不再放行");
 }
 
 #[test]
@@ -1371,11 +1501,11 @@ fn 換班接手守門_交接檔路徑只在規範資料夾內_檔名只有安全
     assert_eq!(handoff_path(base, "p_0123456789abcdef0123", 0).unwrap().parent().unwrap().file_name().unwrap(), "p_0123456789abcdef0123");
     // 有夥伴 ID 時資料夾用夥伴 ID，不是視窗名
     let r = rig(Opt::default());
-    r.ops.set_partners(std::collections::BTreeMap::from([("目標".to_string(), "p_00000000000000000042".to_string())]));
+    let id = rig_partner(&r, "目標");
     let res = r.run("handover", json!({}));
     assert_eq!(res.status, "ok", "{}", res.detail);
     let told = r.env.told.lock().unwrap()[0].1.clone();
-    assert!(told.contains("p_00000000000000000042") && !told.contains("交接\\目標") && !told.contains("交接/目標"), "{told}");
+    assert!(told.contains(&id) && !told.contains("交接\\目標") && !told.contains("交接/目標"), "{told}");
 }
 
 
@@ -1386,9 +1516,16 @@ fn 換班接手守門_交接檔路徑只在規範資料夾內_檔名只有安全
 #[test]
 fn 規則6_log_與往來記錄_有誰下令_何時_做了什麼_結果() {
     let r = rig(Opt::default());
-    let op = mk_op("rename", json!({ "new_name": "新名字" }));
+    let id = rig_partner(&r, "目標");
+    // 沒帶代號、格式不對、目錄認不得：指令帶的名字「目標」就算對得上目錄裡那一位，也只記 log、不寫往來記錄
+    for extra in [json!({}), json!({ "partner_id": "亂寫" }), json!({ "partner_id": nobody().to_string() })] {
+        r.ops.record(&mk_op("close", extra), &failed("認不出是哪一位"));
+    }
+    assert_eq!(std::fs::read_dir(&r.handoff).map(|d| d.count()).unwrap_or(0), 0, "認不出是哪一位不寫往來記錄");
+    assert_eq!(r.log.count("corr log skipped"), 3);
+    let op = mk_op("rename", json!({ "new_name": "新名字", "partner_id": id.clone() }));
     r.ops.record(&op, &ok("新視窗已出現", None));
-    r.ops.record(&mk_op("close", json!({})), &failed("守門：這個程序不允許結束"));
+    r.ops.record(&mk_op("close", json!({ "partner_id": id })), &failed("守門：這個程序不允許結束"));
     let lines = r.log.recent().join("\n");
     assert!(lines.contains("partner_op op-1") && lines.contains("op=rename") && lines.contains("擁有者的手機") && lines.contains("-> ok"), "{lines}");
     assert!(lines.contains("-> failed"), "{lines}");
@@ -1489,11 +1626,12 @@ async fn wait_results(st: &Arc<Mutex<Srv>>, n: usize) -> Vec<Value> {
 #[tokio::test]
 async fn 輪詢_取走待辦_執行_回報結果_並寫紀錄() {
     let st = Arc::new(Mutex::new(Srv::default()));
-    st.lock().unwrap().ops = vec![
-        json!({ "id": "a1", "name": "目標", "op": "info", "requested_by": "U1", "requested_by_label": "手機甲", "created_at": "t" }),
-        json!({ "id": "a2", "name": "目標", "op": "close", "requested_by": "U1", "requested_by_label": "手機甲", "created_at": "t" }),
-    ];
     let r = rig_with_server(Opt::default(), st.clone());
+    let id = rig_partner(&r, "目標");
+    st.lock().unwrap().ops = vec![
+        json!({ "id": "a1", "name": "目標", "partner_id": id.clone(), "op": "info", "requested_by": "U1", "requested_by_label": "手機甲", "created_at": "t" }),
+        json!({ "id": "a2", "name": "目標", "partner_id": id, "op": "close", "requested_by": "U1", "requested_by_label": "手機甲", "created_at": "t" }),
+    ];
     r.ops.pull().await;
     let res = wait_results(&st, 2).await;
     assert_eq!(res.len(), 2, "{res:?}");
@@ -1561,8 +1699,11 @@ fn resume_rig(o: Opt) -> Rig {
     r
 }
 
-fn resume(r: &Rig, name: &str, sid: &str) -> OpResult {
-    r.ops.execute(&mk_op("resume", json!({ "name": name, "session_id": sid })))
+/// 喚醒 `shown` 那一位：目錄裡是一位已經關掉、記著對話編號 `sid` 的夥伴（假的 pi 資料夾在＝pi 那一位），指令帶它的代號
+fn resume(r: &Rig, shown: &str, sid: &str) -> OpResult {
+    let engine = if r.env.pi_home.join(".pi").exists() { "pi" } else { "claude" };
+    let id = rig_closed(r, engine, shown, sid).to_string();
+    r.ops.execute(&mk_op("resume", json!({ "name": shown, "session_id": sid, "partner_id": id })))
 }
 
 #[test]
@@ -1715,10 +1856,12 @@ fn 喚醒守門_已經在線_同名或同_sessionid_都不開() {
     // 同名（活著的「目標」視窗）
     let res = resume(&r, "目標", SID);
     assert_eq!((res.status, res.detail.as_str()), ("failed", "這位夥伴已經在線上"));
-    // 同 sessionId（活著的 sid-220 被別的名字用著）
+    // 同 sessionId（活著的視窗被別的名字用著）；對話編號要是夥伴目錄記得住的格式（8 字以上）
+    let live_sid = "sid-220-live";
+    write_session(&r.sessions, 220, live_sid, "目標", "idle", r.work.to_str().unwrap());
     let dir = r.projects.join("D--Github-工作");
-    std::fs::write(dir.join("sid-220.jsonl"), json!({ "cwd": r.work.to_string_lossy() }).to_string()).unwrap();
-    let res = resume(&r, "離線夥伴", "sid-220");
+    std::fs::write(dir.join(format!("{live_sid}.jsonl")), json!({ "cwd": r.work.to_string_lossy() }).to_string()).unwrap();
+    let res = resume(&r, "離線夥伴", live_sid);
     assert_eq!(res.status, "failed");
     assert!(res.detail.contains("原本的視窗還開著（視窗名「目標」）"), "{}", res.detail);
     assert!(r.launched().is_empty());
@@ -1937,7 +2080,7 @@ fn _2493_名字不合規則就不用_換模型與換班_視窗現名不合規則
         let r = rig(Opt::default());
         write_session(&r.sessions, 220, "sid-220", "含 空格", "idle", r.work.to_str().unwrap());
         let extra = if op == "model" { json!({ "name": "含 空格", "model": "sonnet" }) } else { json!({ "name": "含 空格" }) };
-        let res = r.ops.execute(&mk_op(op, extra));
+        let res = r.run(op, extra);
         assert_eq!(res.status, "failed", "{op}：{}", res.detail);
         assert!(res.detail.contains("不合 ASN 的命名規則") && !res.detail.contains("含 空格"), "{op}：{}", res.detail);
         assert!(r.launched().is_empty() && r.terminated().is_empty(), "{op}：不重開、不結束任何程序");
@@ -1972,8 +2115,18 @@ fn _2493_重組參數時_遙控的值換成目前的名字() {
 // 信件來的 /指令（slash）
 // ================================================================================================
 
+/// 目錄裡沒有的代號
+fn nobody() -> PartnerId {
+    "p_00000000000000000000".parse().unwrap()
+}
+
 fn job(cmd: &str, args: &str) -> CommandJob {
-    CommandJob { mail_id: "mail-1".into(), window: "目標".into(), command: cmd.into(), args: args.into(), from_node: "T".into(), from_agent: "u:3cda66252c34".into(), sender: "擁有者（本人）".into(), reply_from: "T-收發室".into() }
+    CommandJob { mail_id: "mail-1".into(), partner: nobody(), window: "目標".into(), command: cmd.into(), args: args.into(), from_node: "T".into(), from_agent: "u:3cda66252c34".into(), sender: "擁有者（本人）".into(), reply_from: "T-收發室".into() }
+}
+
+/// 給「目標」(220) 的指令：順便接上認得它的夥伴目錄
+fn job_for_220(r: &Rig, cmd: &str, args: &str) -> CommandJob {
+    CommandJob { partner: rig_partners(r, &[(220, "目標")]).remove(0), ..job(cmd, args) }
 }
 
 /// 第 n 次輪詢時外掛回報 control
@@ -1994,7 +2147,8 @@ fn with_mod(r: &Rig) {
 fn 指令_有外掛_控制檔欄位_等閒置後成功_內文直接放外掛的輸出_保留換行() {
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
-    assert_eq!(r.ops.command_target("目標").as_deref(), Some("sid-220"));
+    let job = job_for_220(&r, "compact", "全部 重點");
+    assert_eq!(r.ops.command_target(&job.partner).as_deref(), Some("sid-220"));
     let (control, seen) = (r.control.clone(), Arc::new(Mutex::new(None::<Value>)));
     let (status, calls, seen2) = (r.status.clone(), Arc::new(AtomicUsize::new(0)), seen.clone());
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
@@ -2003,7 +2157,7 @@ fn 指令_有外掛_控制檔欄位_等閒置後成功_內文直接放外掛的�
             std::fs::write(status.join("sid-220.json"), json!({ "sessionId": "sid-220", "at": NOW, "state": "idle", "control": { "id": "mail-1", "ok": true, "detail": "第一行\n第二行\r\n第三行" } }).to_string()).unwrap();
         }
     }));
-    let (good, text) = r.ops.command_blocking(&job("compact", "全部 重點"), "sid-220");
+    let (good, text) = r.ops.command_blocking(&job, "sid-220");
     assert!(good);
     assert_eq!(text, "第一行\n第二行\n第三行", "內文直接放 detail、保留換行");
     let c = seen.lock().unwrap().clone().expect("等待期間控制檔在");
@@ -2021,11 +2175,11 @@ fn 指令_外掛沒輸出_回已執行_輸出超過_1500_字截斷() {
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
     reply_at(&r, 1, true, "");
-    assert_eq!(r.ops.command_blocking(&job("clear", ""), "sid-220"), (true, "已執行 /clear".to_string()));
+    assert_eq!(r.ops.command_blocking(&job_for_220(&r, "clear", ""), "sid-220"), (true, "已執行 /clear".to_string()));
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
     reply_at(&r, 1, true, &"字".repeat(1800));
-    let (_, t) = r.ops.command_blocking(&job("cost", ""), "sid-220");
+    let (_, t) = r.ops.command_blocking(&job_for_220(&r, "cost", ""), "sid-220");
     assert_eq!(t.chars().count(), 1500);
 }
 
@@ -2034,14 +2188,14 @@ fn 指令_外掛回失敗_回沒執行加原因() {
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
     reply_at(&r, 1, false, "不認得這個指令");
-    assert_eq!(r.ops.command_blocking(&job("zzz", ""), "sid-220"), (false, "沒執行 /zzz：不認得這個指令".to_string()));
+    assert_eq!(r.ops.command_blocking(&job_for_220(&r, "zzz", ""), "sid-220"), (false, "沒執行 /zzz：不認得這個指令".to_string()));
 }
 
 #[test]
 fn 指令_等到時間視窗還在忙_回逾時說明_並收掉控制檔() {
     let r = rig(Opt { mod_wait: 30, ..Opt::default() });
     with_mod(&r);
-    let (good, t) = r.ops.command_blocking(&job("compact", ""), "sid-220");
+    let (good, t) = r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-220");
     assert!(!good);
     assert_eq!(t, "等了 0 秒 視窗還在忙，沒執行 /compact");
     assert!(!r.control.join("sid-220.json").exists(), "逾時後外掛不能再補做");
@@ -2056,38 +2210,40 @@ fn 指令_外掛等待中沒了_回沒執行() {
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
         std::fs::write(status.join("sid-220.json"), json!({ "sessionId": "sid-220", "at": NOW, "detail": "已結束" }).to_string()).unwrap();
     }));
-    let (good, t) = r.ops.command_blocking(&job("compact", ""), "sid-220");
+    let (good, t) = r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-220");
     assert!(!good && t.contains("沒執行 /compact") && t.contains("沒有回應"), "{t}");
 }
 
 #[test]
 fn 指令_沒有外掛_過期_換成別人_收發室視窗_都不算有外掛() {
     let r = rig(Opt::default());
-    assert_eq!(r.ops.command_target("目標"), None, "沒有狀態檔");
+    let ids = rig_partners(&r, &[(220, "目標"), (240, "T-收發室")]);
+    let (me, mailbox) = (&ids[0], &ids[1]);
+    assert_eq!(r.ops.command_target(me), None, "沒有狀態檔");
     r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW - 3_600_000, "state": "idle" }));
-    assert_eq!(r.ops.command_target("目標").as_deref(), Some("sid-220"), "過期但視窗還活著：外掛只在狀態改變時寫檔，先試外掛");
+    assert_eq!(r.ops.command_target(me).as_deref(), Some("sid-220"), "過期但視窗還活著：外掛只在狀態改變時寫檔，先試外掛");
     r.os().alive.lock().unwrap().remove(&220);
-    assert_eq!(r.ops.command_target("目標"), None, "過期而且視窗程序已死");
+    assert_eq!(r.ops.command_target(me), None, "過期而且視窗程序已死");
     r.os().alive.lock().unwrap().insert(220);
     r.status_file("sid-220", json!({ "sessionId": "sid-999", "at": NOW, "state": "idle" }));
-    assert_eq!(r.ops.command_target("目標"), None, "sessionId 不符");
+    assert_eq!(r.ops.command_target(me), None, "sessionId 不符");
     r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW, "detail": "已結束" }));
-    assert_eq!(r.ops.command_target("目標"), None, "已結束");
-    assert_eq!(r.ops.command_target("幽靈"), None);
+    assert_eq!(r.ops.command_target(me), None, "已結束");
+    assert_eq!(r.ops.command_target(&nobody()), None, "目錄裡沒有這一位");
     write_session(&r.sessions, 240, "sid-240", "T-收發室", "idle", r.work.to_str().unwrap());
     r.os().alive.lock().unwrap().insert(240);
     r.os().table.lock().unwrap().push(p(240, 100, "claude.exe"));
     r.status_file("sid-240", json!({ "sessionId": "sid-240", "at": NOW, "state": "idle" }));
-    assert_eq!(r.ops.command_target("T-收發室"), None, "收發室視窗不收");
+    assert_eq!(r.ops.command_target(mailbox), None, "收發室視窗不收");
     r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW, "state": "idle" }));
-    assert_eq!(r.ops.command_target("目標").as_deref(), Some("sid-220"));
+    assert_eq!(r.ops.command_target(me).as_deref(), Some("sid-220"));
 }
 
 #[test]
 fn 指令_輪到時視窗已換掉_不寫控制檔() {
     let r = rig(Opt { mod_wait: 60_000, ..Opt::default() });
     with_mod(&r);
-    let (good, t) = r.ops.command_blocking(&job("compact", ""), "sid-OLD");
+    let (good, t) = r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-OLD");
     assert!(!good && t.contains("沒執行"), "{t}");
     assert!(!r.control.join("sid-220.json").exists() && !r.control.join("sid-OLD.json").exists());
 }
@@ -2195,11 +2351,12 @@ fn 過期_指令_外掛還活著就送_沒動靜短逾時回沒有回應() {
             std::fs::write(status.join("sid-220.json"), json!({ "sessionId": "sid-220", "at": NOW, "state": "idle", "control": { "id": "mail-1", "ok": true, "detail": "ok了" } }).to_string()).unwrap();
         }
     }));
-    assert_eq!(r.ops.command_blocking(&job("compact", ""), "sid-220"), (true, "ok了".to_string()));
+    assert_eq!(r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-220"), (true, "ok了".to_string()));
     let r = rig(Opt { mod_wait: 600_000, ..Opt::default() });
     stale_status(&r, "idle");
+    let job = job_for_220(&r, "compact", "");
     let t0 = std::time::Instant::now();
-    let (good, t) = r.ops.command_blocking(&job("compact", ""), "sid-220");
+    let (good, t) = r.ops.command_blocking(&job, "sid-220");
     assert!(!good && t.contains("沒有回應"), "{t}");
     assert!(t0.elapsed() < std::time::Duration::from_secs(5));
     assert!(!r.control.join("sid-220.json").exists());
@@ -2215,50 +2372,70 @@ struct FakeAcp {
     fail_with: Mutex<Option<String>>,
 }
 
+/// 假工作者清單裡叫 `shown` 的那一位的固定編號鍵（rig 接的目錄也照這個給）
+fn worker_id_of(shown: &str) -> String {
+    format!("wid-{shown}")
+}
+
+impl FakeAcp {
+    /// 這一把鍵是清單裡的哪一位（記呼叫用顯示名，斷言好讀）
+    fn shown(&self, key: &WorkerKey) -> String {
+        self.names.iter().find(|n| WorkerKey::new(&worker_id_of(n)).as_ref() == Some(key)).cloned().unwrap_or_default()
+    }
+}
+
 impl AcpAdmin for FakeAcp {
-    fn has_worker(&self, name: &str) -> bool {
-        self.names.iter().any(|n| n == name)
+    fn has_worker(&self, key: &WorkerKey) -> bool {
+        !self.shown(key).is_empty()
     }
-    fn info(&self, name: &str) -> Option<Value> {
-        self.has_worker(name).then(|| json!({ "pid": 4321, "engine": "gemini", "model": null, "cwd": "D:/w", "status": "idle", "permissions": { "read": "allow", "write": "deny", "execute": "deny", "network": "allow" }, "process_running": true, "has_session": true, "load_session": true }))
+    fn name_in_use(&self, shown: &str) -> bool {
+        self.names.iter().any(|n| n == shown)
     }
-    fn restart(&self, name: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("restart {name}"));
+    fn key_of(&self, shown: &str) -> Option<WorkerKey> {
+        self.name_in_use(shown).then(|| worker_id_of(shown)).and_then(|w| WorkerKey::new(&w))
+    }
+    fn info(&self, key: &WorkerKey) -> Option<Value> {
+        self.has_worker(key).then(|| json!({ "pid": 4321, "engine": "gemini", "model": null, "cwd": "D:/w", "status": "idle", "permissions": { "read": "allow", "write": "deny", "execute": "deny", "network": "allow" }, "process_running": true, "has_session": true, "load_session": true }))
+    }
+    fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("restart {}", self.shown(key)));
         match self.fail_with.lock().unwrap().clone() {
             Some(e) => Err(e),
             None => Ok(json!({ "kind": "acp", "pid": 4321, "kept_session": true })),
         }
     }
-    fn stop(&self, name: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("stop {name}"));
+    fn stop(&self, key: &WorkerKey) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("stop {}", self.shown(key)));
         match self.fail_with.lock().unwrap().clone() {
             Some(e) => Err(e),
             None => Ok(json!({ "kind": "acp", "pid": 4321, "stopped": true })),
         }
     }
-    fn remove(&self, name: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("remove {name}"));
-        if name == "Gemini" {
+    fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
+        let shown = self.shown(key);
+        self.calls.lock().unwrap().push(format!("remove {shown}"));
+        if shown == "Gemini" {
             return Err("這位寫在這台電腦的 agents.json，不能從這裡移除；請在電腦上改設定檔".into());
         }
         Ok(json!({ "kind": "acp", "pid": 4321, "removed": true }))
     }
-    fn set_model(&self, name: &str, model: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("model {name} {model}"));
+    fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("model {} {model}", self.shown(key)));
         if model == "grok-9" {
             return Err("「grok-9」不在這個工作者可選的模型裡。可選：grok-4.7".into());
         }
         Ok(json!({ "kind": "acp", "pid": 4321, "model": model, "restarted": model.starts_with("gemini"), "saved": true }))
     }
-    fn rename(&self, name: &str, new_name: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("rename {name} {new_name}"));
+    fn rename(&self, key: &WorkerKey, new_name: &str) -> Result<Value, String> {
+        let shown = self.shown(key);
+        self.calls.lock().unwrap().push(format!("rename {shown} {new_name}"));
         match self.fail_with.lock().unwrap().clone() {
             Some(e) => Err(e),
-            None => Ok(json!({ "kind": "acp", "pid": 4321, "old_name": name, "new_name": new_name })),
+            None => Ok(json!({ "kind": "acp", "pid": 4321, "old_name": shown, "new_name": new_name })),
         }
     }
-    fn handover(&self, name: &str, note: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("handover {name} [{note}]"));
+    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("handover {} [{note}]", self.shown(key)));
         Ok(json!({ "kind": "acp", "pid": 4321, "handoff_done": false }))
     }
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
@@ -2461,7 +2638,7 @@ fn acp_改名_交給工作者管理入口_回報階段_不碰任何程序_被拒
 fn acp_改名_名字不合格_和現在一樣_只差大小寫_都不叫工作者() {
     let r = rig(Opt::default());
     let a = with_acp(&r, &["Gemini"]);
-    for (new, want) in [("-壞", "英數"), ("", "英數"), (&"長".repeat(41), "英數"), ("Gemini", "一樣"), ("gemini", "一樣"), ("GEMINI", "一樣")] {
+    for (new, want) in [("-壞", "英數"), ("", "英數"), (&"長".repeat(61), "英數"), ("Gemini", "一樣"), ("gemini", "一樣"), ("GEMINI", "一樣")] {
         let res = acp_run(&r, "rename", json!({ "new_name": new }));
         assert!(res.status == "failed" && res.detail.contains(want), "{new}：{}", res.detail);
     }
@@ -2582,7 +2759,8 @@ fn acp_工作者忙碌等原因由管理入口回報_原樣當失敗() {
 #[test]
 fn 沒接_acp_管理入口_restart_一律不支援() {
     let r = rig(Opt::default());
-    let res = acp_run(&r, "restart", json!({}));
+    let id = rig_engine(&r, "acp", "Gemini", None, None).to_string();
+    let res = acp_run(&r, "restart", json!({ "partner_id": id }));
     assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED));
 }
 
@@ -2687,11 +2865,12 @@ fn reuse_220(r: &Rig) {
 fn 手開接回的視窗_交接找得到目標_不是_claude_的同號程序找不到() {
     let r = rig(Opt::default());
     hand_resumed_220(&r);
-    let t = r.ops.find_target("目標").expect("手開接回的視窗要找得到（舊程式回「找不到這個夥伴的 Claude 視窗」）");
+    let op = r.with_partner(mk_op("handover", json!({})));
+    let t = r.ops.find_target(&op).expect("手開接回的視窗要找得到（舊程式回找不到）");
     assert_eq!((t.pid, t.session_id.as_str()), (220, "sid-220"));
     reuse_220(&r);
-    let e = r.ops.find_target("目標").unwrap_err();
-    assert!(e.contains("找不到這個夥伴的 Claude 視窗"), "{e}");
+    let e = r.ops.find_target(&op).unwrap_err();
+    assert_eq!(e, NO_PARTNER_WINDOW);
 }
 
 #[test]
@@ -2699,9 +2878,10 @@ fn 手開接回的視窗_指令目標找得到_同號程序不是_claude_就不�
     let r = rig(Opt::default());
     hand_resumed_220(&r);
     with_mod(&r);
-    assert_eq!(r.ops.command_target("目標").as_deref(), Some("sid-220"));
+    let me = rig_partners(&r, &[(220, "目標")]).remove(0);
+    assert_eq!(r.ops.command_target(&me).as_deref(), Some("sid-220"));
     reuse_220(&r);
-    assert_eq!(r.ops.command_target("目標"), None);
+    assert_eq!(r.ops.command_target(&me), None);
 }
 
 #[test]
@@ -2728,7 +2908,7 @@ fn 手開接回的視窗_同名視窗清單照常列出_仍依開啟時間排序
     r.os().table.lock().unwrap().push(p(240, 100, "claude.exe"));
     r.os().cmd.lock().unwrap().insert(240, "claude.exe --resume sid-220".into());
     // 220 的 startedAt（NOW-10 分鐘）比 240 的（1240）晚：排序仍照 startedAt，不因為換判活而改變
-    let w = r.ops.dup_windows("目標");
+    let w = r.ops.dup_windows(&rig_partners(&r, &[(220, "目標"), (240, "目標")]));
     assert_eq!(w.iter().map(|w| w.pid).collect::<Vec<_>>(), vec![240, 220], "{w:?}");
 }
 
@@ -2768,7 +2948,7 @@ fn pi_改名_新擴充_成功_同名拒絕_名字不合規則_忙時排隊_遠�
 /// #2471 二審：正式環境的接線（FakeEnv 換掉了它，行為測試看不到）：SystemOpsEnv::relabel_terminal 要呼叫終端服務的 relabel_partner
 #[test]
 fn 守門_正式環境的改名同步接到終端服務() {
-    let src = include_str!("../partner_ops.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("bridge/partner_ops.rs").replace("\r\n", "\n");
     let impl_start = src.find("impl OpsEnv for SystemOpsEnv {").expect("有 SystemOpsEnv 的實作");
     let from = &src[impl_start..];
     let f = &from[from.find("    fn relabel_terminal(&self, old: &str, new: &str) {").expect("SystemOpsEnv 有覆寫 relabel_terminal")..];
@@ -2871,11 +3051,102 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
 }
 
 #[test]
-fn pi_同名的_claude_視窗存在時不當成_pi() {
+fn pi_同名的_claude_視窗存在時_照代號分得開() {
     let r = rig(Opt::default());
     put_pi_window(&r, "目標", 4001);   // Claude 視窗也叫「目標」
-    assert!(!r.ops.is_pi_window("目標"));
-    assert!(!r.ops.is_pi_window("沒這個"));
+    *r.env.pi_reply.lock().unwrap() = Some(json!({ "ok": true, "model": "m", "provider": "p", "at": NOW }));
+    let ctl = r.env.pi_home.join(".asn").join("pi-control");
+    // Claude 那一位的代號：走 Claude 那條路，pi 收不到任何請求
+    let claude = rig_partner(&r, "目標");
+    let res = r.ops.execute(&mk_op("info", json!({ "partner_id": claude })));
+    assert_eq!(res.result.expect("有詳情")["pid"], 220, "{}", res.detail);
+    assert!(!ctl.exists());
+    // pi 那一位的代號：切換模型送給 pi
+    let pi = rig_engine(&r, "pi", "目標", None, Some(4001)).to_string();
+    let res = r.ops.execute(&mk_op("model", json!({ "partner_id": pi, "model": "m" })));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(res.result.unwrap()["engine"], "pi");
+    assert!(ctl.join("psid").is_dir() && r.terminated().is_empty() && r.launched().is_empty());
+}
+
+#[test]
+fn _2479_內建通道照目錄記的固定編號鍵找工作者_顯示名對得上不算() {
+    use crate::partner::record::Observation;
+    let r = rig(Opt::default());
+    let a = with_acp(&r, &["Gemini"]);
+    let with_key = |shown: &str, key: Option<String>| {
+        let seen = Observation { worker_id: key, ..rig_seen(&r, "acp", shown, None, None) };
+        rig_directory(&r, vec![seen]).remove(0).to_string()
+    };
+    let restart = |id: String| r.ops.execute(&mk_op("restart", json!({ "name": "Gemini", "partner_id": id })));
+    // 目錄那一位記著的鍵不在工作者清單、或沒有鍵：顯示名和清單裡某一位一樣也不碰
+    for key in [Some(worker_id_of("別把")), None] {
+        let res = restart(with_key("Gemini", key));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", NO_WORKER));
+    }
+    assert!(a.calls.lock().unwrap().is_empty());
+    // 目錄記的顯示名過時，鍵對得上照樣找得到
+    let res = restart(with_key("舊顯示名", Some(worker_id_of("Gemini"))));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(*a.calls.lock().unwrap(), vec!["restart Gemini".to_string()]);
+}
+
+#[test]
+fn _2479_pi_與內建通道照代號認人_手機帶的名字不算數() {
+    let r = rig(Opt::default());
+    let a = with_acp(&r, &["Gemini", "別的工作者"]);
+    // 內建通道：照目錄那一位記的固定編號鍵交給工作者
+    let id = rig_engine(&r, "acp", "Gemini", None, None).to_string();
+    assert_eq!(r.ops.execute(&mk_op("restart", json!({ "name": "別的工作者", "partner_id": id }))).status, "ok");
+    assert_eq!(*a.calls.lock().unwrap(), vec!["restart Gemini".to_string()]);
+    // 沒帶代號：同名的工作者與 pi 視窗都不碰
+    put_pi_window(&r, "小丙", 4001);
+    for (op, shown) in [("restart", "Gemini"), ("close", "小丙")] {
+        let res = r.ops.execute(&mk_op(op, json!({ "name": shown })));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_ID), "{op}");
+    }
+    // 目錄裡那一位 pi 沒有登記著的視窗：不拿手機帶的名字找別扇
+    let gone = rig_engine(&r, "pi", "小丁", None, Some(4900)).to_string();
+    let res = r.ops.execute(&mk_op("close", json!({ "name": "小丙", "partner_id": gone })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", PI_WINDOW_GONE));
+    // 其他引擎沒有管理項目
+    let codex = rig_engine(&r, "codex", "小丙", None, None).to_string();
+    let res = r.ops.execute(&mk_op("close", json!({ "name": "小丙", "partner_id": codex })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED));
+    assert!(r.terminated().is_empty() && a.calls.lock().unwrap().len() == 1);
+}
+
+#[test]
+fn _2479_喚醒用目錄記的現名與對話編號_不用手機帶的() {
+    let r = resume_rig(Opt::default());
+    let id = rig_closed(&r, "claude", "離線夥伴", SID).to_string();
+    let res = r.ops.execute(&mk_op("resume", json!({ "name": "舊名", "session_id": "sid-phone-0001", "partner_id": id })));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    let (shown, _, argv) = r.launched().remove(0);
+    assert_eq!(shown, "離線夥伴");
+    assert!(argv_has(&argv, &["--resume", SID]), "{argv:?}");
+}
+
+#[test]
+fn _2479_指令帶_claude_夥伴代號_同名的_pi_視窗與內建通道工作者搶不走() {
+    let r = rig(Opt::default());
+    // 目錄認得的 Claude 那一位（999）沒有開著的視窗；叫同一個名字的 pi 視窗與內建通道工作者開著
+    let id = rig_partners(&r, &[(999, "小丙")]).remove(0).to_string();
+    put_pi_window(&r, "小丙", 4001);
+    let a = with_acp(&r, &["小丙"]);
+    for op in CLAUDE_PATH_OPS {
+        let res = r.ops.execute(&mk_op(op, json!({ "name": "小丙", "partner_id": id, "model": "sonnet", "new_name": "新名" })));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_WINDOW), "{op}");
+    }
+    for op in ["restart", "remove"] {
+        let res = r.ops.execute(&mk_op(op, json!({ "name": "小丙", "partner_id": id })));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED), "{op}");
+    }
+    assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty() && r.launched().is_empty());
+    assert!(!r.env.pi_home.join(".asn").join("pi-control").exists(), "沒有送任何請求給 pi");
+    // 沒帶代號：不照名字交給同名的內建通道工作者
+    let res = r.ops.execute(&mk_op("info", json!({ "name": "小丙" })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_ID));
 }
 
 // ================================================================================================
@@ -3300,7 +3571,7 @@ mod dup;
 mod compact;
 mod names;
 mod resume_names;
-mod lock_identity;
+mod lock_identity; mod corr_names;
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

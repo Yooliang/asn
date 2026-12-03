@@ -298,7 +298,8 @@ export const TermView = {
     api: { type: Object, required: true },    // lib/tauri.mjs 的 termViewApi
     eventHub: { type: Object, required: true },   // 事件中心（#2038）：收畫面、收結束、打字失敗都走它
     id: { type: String, default: '' },        // 終端編號（ASN 開的 grok、agy）
-    name: { type: String, default: '' },      // 夥伴視窗名（Claude）
+    name: { type: String, default: '' },      // 夥伴視窗名（Claude）：只用在畫面上的提示
+    partnerId: { type: String, default: '' },   // 夥伴代號：沒給終端編號時照它開畫面
     active: { type: Boolean, default: true },   // 看不到時不讀窗格
     keep: { type: Boolean, default: false },    // 電腦版：離開分頁時畫面與連線都留著（不停止、不關閉），切回來重畫一次；沒有時間上限（本機沒有對方的紅條、不用同意）
   },
@@ -426,7 +427,7 @@ export const TermView = {
       follow = createFollow()
       behind.value = false
       histLoading.value = false
-      const target = props.id ? { id: props.id } : { name: props.name }
+      const target = props.id ? { id: props.id } : { partnerId: props.partnerId }
       session = createTermViewSession({
         open: () => props.api.open(target),
         close: viewId => props.api.close(viewId),
@@ -458,7 +459,7 @@ export const TermView = {
       void session.start()
     }
     // keep：只有換了窗格才重開，分頁在不在畫面上不影響連線
-    watch(() => [props.keep ? true : props.active, props.id, props.name].join('\n'), () => { if (props.keep || props.active) start(); else stop() })
+    watch(() => [props.keep ? true : props.active, props.id, props.partnerId].join('\n'), () => { if (props.keep || props.active) start(); else stop() })
     // 切回來：隱藏期間沒有版面，重畫一次並照跟隨的設定把游標那一列捲到看得到
     const refit = () => nextTick(() => {
       const t = xtermRef

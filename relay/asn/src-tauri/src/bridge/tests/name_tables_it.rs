@@ -3,7 +3,6 @@
 //! 視窗現名「my partner」，ASN 用的名字「T-甲」（從存檔查到的最後一個合規名）。每一項都另有「開關關著、行為不變」的對照。
 use super::rooms_launch::{rmsg, room, set_rooms};
 use super::*;
-use crate::bridge::known::{Known, WindowFacts, KNOWN_FILE};
 use crate::bridge::login_alert::LoginWin;
 use crate::launch::term::Relabel;
 use std::collections::HashMap;
@@ -20,21 +19,14 @@ struct Rig {
     calls: Calls,
 }
 
-/// windows＝(程序編號, 現名, 對話編號)；seed＝先存進 known-windows.json 的（合規名, 對話編號）；on＝名單顯示開關
+/// windows＝(程序編號, 現名, 對話編號)；seed＝先存進 known-partners.json 的（合規名, 對話編號）；on＝名單顯示開關
 async fn rig(windows: &[(u32, &str, &str)], seed: &[(&str, &str)], on: bool) -> Rig {
     let fr = FakeRelay::start();
     // 後台認得 partner_sync（回空清單）：不然第一輪就會被當成「後台沒這個動作」而停用，B8 要的「同步成功過」就不會發生
     fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": []}));
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
-    if !seed.is_empty() {
-        let mut k = Known::default();
-        for (n, sid) in seed {
-            k.touch(n, "claude", T0);
-            k.set_facts(n, WindowFacts { session: sid.to_string(), cwd: "D:\\x".into(), ..Default::default() });
-        }
-        k.save_if_dirty(&work.path().join(KNOWN_FILE), T0).unwrap();
-    }
+    seed_known(work.path(), seed);
     for (pid, name, sid) in windows {
         put_session_with_id(sessions.path(), *pid, name, sid);
     }
@@ -88,12 +80,9 @@ async fn h1_b1_不合規改成合規_各表從_asn_名搬到新名() {
     assert_eq!(r.calls(), vec![pair("T-甲", "T-乙")], "終端標題記 ASN 用的名字（H2）：從 T-甲 換成 T-乙，不是現名「my partner」");
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-乙"], "{t:?}");
-    assert_eq!(t.probed, ["T-乙"], "{t:?}");
-    assert_eq!(t.active, ["T-乙"], "{t:?}");
-    assert_eq!(t.last_requester, ["T-乙"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-乙:Waiting", "T-甲:Forwarding"], "等回覆的信改收件名；轉交中的不動：{t:?}");
     assert!(!t.seen_run.contains(&"T-甲".to_string()), "{t:?}");
-    assert!(t.missing.is_empty() && t.awaiting.is_empty() && t.partners.is_empty(), "{t:?}");
+    assert!(t.missing.is_empty() && t.awaiting.is_empty(), "{t:?}");
 }
 
 /// 合規的 T-丙 改成不合規的名字、沒有別的舊名：ASN 用的名字沿用 T-丙，沒變 → 各表不搬；終端標題也不動（H2：ASN 名沒變就不呼叫）
@@ -107,9 +96,6 @@ async fn h1_b1_合規改成不合規_asn_名沒變_各表不動() {
     assert!(r.calls().is_empty(), "ASN 用的名字沒變，標題本來就是對的，不呼叫終端出口：{:?}", r.calls());
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-丙"], "{t:?}");
-    assert_eq!(t.probed, ["T-丙"], "{t:?}");
-    assert_eq!(t.active, ["T-丙"], "{t:?}");
-    assert_eq!(t.last_requester, ["T-丙"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-丙:Forwarding", "T-丙:Waiting"], "{t:?}");
     assert_eq!(r.last_posted().iter().filter(|n| n.as_str() == "T-丙").count(), 1, "名單上還是 T-丙");
     assert!(r.h.core.log.has("name-keyed copies kept"), "log 記一行：ASN 用的名字沒變、表沒搬");
@@ -127,7 +113,6 @@ async fn h1_b1_沒有舊名_全形半形空格互改_仍搬() {
     r.h.core.refresh_roster(T0 + 1_000).await;
     let t = r.h.core.name_tables();
     assert_eq!(t.known, [full], "{t:?}");
-    assert_eq!(t.last_requester, [full], "{t:?}");
     assert!(t.pending_targets.contains(&format!("{full}:Waiting")), "{t:?}");
 }
 
@@ -141,7 +126,6 @@ async fn h1_b1_開關關著_各表照現名搬_行為不變() {
     r.h.core.refresh_roster(T0 + 1_000).await;
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["bad name"], "{t:?}");
-    assert_eq!(t.last_requester, ["bad name"], "{t:?}");
     assert_eq!(t.pending_targets, ["T-丙:Forwarding", "bad name:Waiting"], "{t:?}");
     assert!(!r.h.core.log.has("name-keyed copies kept"));
     r.h.core.plant_name_tables("bad name", T0 + 1_000);
@@ -149,7 +133,6 @@ async fn h1_b1_開關關著_各表照現名搬_行為不變() {
     r.h.core.refresh_roster(T0 + 2_000).await;
     let t = r.h.core.name_tables();
     assert_eq!(t.known, ["T-丁"], "{t:?}");
-    assert_eq!(t.last_requester, ["T-丁"], "{t:?}");
 }
 
 // ---- H2：終端標題記 ASN 用的名字（B2）與一次性標題對齊（D2）-------------------------------------
@@ -438,7 +421,7 @@ async fn h4a_開關關著_找活著的視窗只認現名() {
     assert_eq!(live_pid_named(&live, &names, "T-甲"), None, "行為與以前相同");
 }
 
-/// 工作管理員：視窗名單上的名字換成 ASN 用的名字，和「認得的名字」（known-windows.json 的鍵）才是同一個鍵，同一位不會列成開著又沒開
+/// 工作管理員：視窗名單上的名字換成 ASN 用的名字，和「認得的夥伴」存檔裡的顯示名才一致，同一位不會列成開著又沒開
 #[tokio::test]
 async fn h4a_工作管理員_視窗名換成_asn_名() {
     let on = rig(&[(5000, RAW, SID_A)], &[("T-甲", SID_A)], true).await;
@@ -472,7 +455,7 @@ fn h4a_接線_登記共用對照表與各呼叫處都用換算() {
         let rest = &text[at..];
         rest[..rest.find("\n}\n").unwrap_or_else(|| panic!("{sig} 找不到結尾"))].to_string()
     };
-    let lib = src("lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs").to_string();
     // 登記：建好 Manager 之後、同一個 Manager 的對照表，整個 lib.rs 只能一次
     let mgr_at = lib.find("bridge::Manager::new(").expect("lib.rs 要建 Manager");
     let reg = "launch::term::set_shared_names(bridge_mgr.names())";
@@ -492,16 +475,16 @@ fn h4a_接線_登記共用對照表與各呼叫處都用換算() {
     let collect = chunk(&src("launch/taskmgr.rs"), "pub(crate) fn collect(");
     assert!(collect.contains("claude_named(claude_read, names)"), "collect 的視窗名單要經 claude_named 換算：{collect}");
     // 讀畫面監看、找活著的視窗
-    let term = src("launch/term.rs");
+    let term = crate::settings::src_scan::module_source("launch/term.rs");
     let live = chunk(&term, "fn live_session_named(");
     assert!(live.contains("with_names(") && live.contains("live_pid_named("), "live_session_named 要經共用對照表比對：{live}");
     let watch = chunk(&term, "pub fn start_screen_watch(");
     assert!(watch.contains("with_names(") && watch.contains("sessions_by_asn("), "讀畫面監看的 sessions 要換成 ASN 名：{watch}");
-    // 切換／關閉找窗格：RealOs 要走 mux_session_by_asn
+    // 切換／關閉找窗格（#2479）：RealOs 照程序認窗格，不讀視窗叫什麼
     let sw = src("launch/switch.rs");
-    let at = sw.find("fn mux_session_of(&self, pid: u32) -> Option<String> {\n        // 名字從").expect("RealOs::mux_session_of");
+    let at = sw.find("fn mux_session_of(&self, pid: u32) -> Option<String> {\n        // 照程序認").expect("RealOs::mux_session_of");
     let body = &sw[at..sw[at..].find("\n    }\n").map(|i| at + i).unwrap()];
-    assert!(body.contains("mux_session_by_asn(") && body.contains("effective_name_of"), "RealOs::mux_session_of 要先把現名換成 ASN 名：{body}");
+    assert!(body.contains("mux_row_of_process(self, pid)") && !body.contains("read_sessions("), "RealOs::mux_session_of 要照程序認窗格：{body}");
 }
 
 /// 型別保證只有橋能寫（不靠字串比對）：對外只有 read；寫入把手 `write` 只開放給 `bridge::core`
@@ -548,16 +531,16 @@ fn h4b_開關關著_入口名字原樣_行為不變() {
     assert_eq!(crate::bridge::name_map::raw_name(&names, RAW), RAW, "現名也原樣");
 }
 
-/// 主控台前台／背景：找程序比現名、比終端標題仍用 ASN 用的名字，兩個名字各管各的
+/// 主控台前台／背景照名字找程序時（剛開、還沒有代號的）比現名，請求上的 ASN 用的名字不動
 #[test]
-fn h4b_主控台請求_找程序用現名_終端標題用_asn_名() {
+fn h4b_主控台請求_照名字找程序用現名() {
     use crate::launch::console_resolve::{resolve_pid, Ask, Sources};
     let src = Sources { sessions: vec![session_json(5000, RAW)], ..Default::default() };
     let names = shared_of(&[("T-甲", RAW)]);
-    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-甲".into(), visible: None, kind: None, pid: None, session_name: None };
+    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-甲".into(), ..Default::default() };
     let raw = crate::bridge::name_map::raw_name(&names, &req.name);
     let req = req.with_session_name(raw);
-    assert_eq!(req.name, "T-甲", "比終端標題的名字不動");
+    assert_eq!(req.name, "T-甲", "顯示用的名字不動");
     assert_eq!(req.session_name(), RAW);
     let ask = Ask { engine: &req.engine, name: req.session_name(), kind: "", pid: None };
     assert_eq!(resolve_pid(&ask, &src, &|_| true), Ok(5000));
@@ -570,7 +553,7 @@ fn h4b_開關關著_主控台請求照原名() {
     use crate::launch::console_resolve::{resolve_pid, Ask, Sources};
     let src = Sources { sessions: vec![session_json(5000, "T-乙")], ..Default::default() };
     let names = shared_of(&[]);
-    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-乙".into(), visible: None, kind: None, pid: None, session_name: None };
+    let req = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "T-乙".into(), ..Default::default() };
     let raw = crate::bridge::name_map::raw_name(&names, &req.name);
     let req = req.with_session_name(raw);
     assert_eq!(req.session_name(), "T-乙");
@@ -582,11 +565,12 @@ fn h4b_開關關著_主控台請求照原名() {
 #[test]
 fn h4b_前端帶的_session_name_不收() {
     use crate::launch::PartnerConsoleReq;
-    let req: PartnerConsoleReq = serde_json::from_value(json!({ "engine": "claude", "name": "T-甲", "session_name": "別人的視窗現名" })).unwrap();
+    let req: PartnerConsoleReq = serde_json::from_value(json!({ "engine": "claude", "name": "T-甲", "session_name": "別人的視窗現名", "window": { "Ok": 5000 } })).unwrap();
     assert_eq!(req.session_name, None, "前端塞進來的 session_name 要被忽略");
+    assert_eq!(req.window, None, "認出來的程序只由入口記");
     assert_eq!(req.session_name(), "T-甲", "沒記現名就用 name");
     let out = serde_json::to_value(req.with_session_name(RAW.into())).unwrap();
-    assert!(out.get("session_name").is_none(), "也不寫出去");
+    assert!(out.get("session_name").is_none() && out.get("window").is_none(), "也不寫出去");
 }
 
 /// 橋重啟（開關打開）：換上 Manager 那份共用表時不清空，第一輪重算之前本機視窗清單仍回 ASN 用的名字，畫面不會閃「離線」

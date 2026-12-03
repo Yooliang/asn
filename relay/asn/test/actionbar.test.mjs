@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canOfferCall, canOfferConsole, consoleButtonView, friendEngine, groupMenuItems, opsMenuItems } from '../ui/lib/actionbar.mjs'
-import { roomHue, roomInitial } from '../ui/lib/groups.mjs'
+import { roomHue, roomInitial } from '../ui/lib/groups.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -69,7 +69,7 @@ test('固定 6 顆（#539）：通話、前台／後台、切換模型、子代�
 test('兩種對話視窗都把 transport 與本機節點傳給對話區，對話區放了功能列', () => {
   assert.match(read('ui/chat.html'), /:agent-api="transport" :self-node="selfNode"/)
   assert.match(read('ui/list.html'), /:agent-api="transport" :self-node="selfNode"/)
-  assert.match(read('ui/lib/chatpane.mjs'), /<action-bar :friend="friend" :self-node="selfNode" :api="agentApi"/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /<action-bar :friend="friend" :self-node="selfNode" :api="agentApi"/)
   assert.ok(read('ui/style.css').includes('.actionbar'))
 })
 
@@ -85,7 +85,7 @@ test('管理按鈕：可邀請的一對一一項，群組與其他沒有（群�
 })
 
 test('「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(!/to-menu/.test(pane), '收件人列不該再有「⋯」')
   assert.ok(!/to-menu/.test(read('ui/group.css')))
   assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom \|\| opsItems\.length \|\| groupItems\.length\)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu"/, '群組對話也要有大按鈕區')

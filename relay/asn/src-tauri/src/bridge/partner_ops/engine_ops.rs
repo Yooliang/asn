@@ -1,0 +1,388 @@
+//! PartnerOps：內建通道、pi、接手（grok 等）各引擎的遠端操作。
+use super::*;
+
+impl PartnerOps {
+    /// 收發室管理的 ACP 工作者（`key` 是它的固定編號鍵，`op.name` 是夥伴目錄記的現名）：只支援詳情、重開、換班接手、關閉（停止本次執行）、切換模型、移除、改名，其餘回「這類夥伴不支援」。
+    /// 動的是工作者驅動記錄在案的 pid，不找程序、不比對名稱；同名的 Claude 視窗還活著時不猜
+    pub(super) fn execute_acp(&self, op: &Op, key: &WorkerKey, acp: &dyn AcpAdmin) -> OpResult {
+        if (self.protect)(&op.name, 0) {
+            return failed(PROTECTED);
+        }
+        if self.claude_name_taken(&op.name, None) {
+            return failed("有同名的 Claude 視窗，無法確定是哪一個，請先在電腦上處理");
+        }
+        match op.op.as_str() {
+            "info" => match acp.info(key) {
+                Some(r) => ok("", Some(r)),
+                None => failed(NO_WORKER),
+            },
+            "restart" | "handover" | "close" | "model" | "remove" | "rename" => {
+                if op.op == "rename" {
+                    return self.rename_acp(op, key, acp);
+                }
+                // 守門 4：動手前再驗一次本機開關
+                if !self.env.allow_remote() {
+                    return failed(CONSENT_OFF);
+                }
+                if op.op == "model" {
+                    // 模型代號由工作者再比對可選清單（Grok：agent 列出的；agy：agy models），不在清單裡就拒絕
+                    return match acp.set_model(key, op.model.trim()) {
+                        Ok(r) => {
+                            let how = if r["restarted"] == json!(true) { "工作者帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
+                            let keep = if r["saved"] == json!(false) { "；但沒能記下來，重開 ASN 後會回到原本的模型" } else { "" };
+                            ok(&format!("已切換模型：{how}{keep}"), Some(r))
+                        }
+                        Err(e) => failed(e),
+                    };
+                }
+                if op.op == "remove" {
+                    self.stage(op, "closing");
+                    return match acp.remove(key) {
+                        Ok(r) => ok("已移除：結束了工作者的程序，從名冊刪掉；工作資料夾的檔案留著", Some(r)),
+                        Err(e) => failed(e),
+                    };
+                }
+                if op.op == "close" {
+                    self.stage(op, "closing");
+                    return match acp.stop(key) {
+                        Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定檔）", Some(r)),
+                        Err(e) => failed(e),
+                    };
+                }
+                if op.op == "restart" {
+                    self.stage(op, "closing");
+                    return match acp.restart(key) {
+                        Ok(r) => ok("已結束工作者的程序，ASN 會重新啟動它，對話保留", Some(r)),
+                        Err(e) => failed(e),
+                    };
+                }
+                self.stage(op, "closing");
+                match acp.handover(key, &op.note) {
+                    Ok(r) => {
+                        self.stage(op, "opening");
+                        ok("已清掉前任的對話並重開；這類夥伴沒有請前任寫交接，新對話收到接班說明", Some(r))
+                    }
+                    Err(e) => failed(e),
+                }
+            }
+            _ => failed(UNSUPPORTED),
+        }
+    }
+
+    /// 內建通道工作者「改名」（B5，#266）：名字格式與撞名檢查同 pi 改名，但撞名不分大小寫，而且收發室與 ASN 自己的視窗名也算。
+    /// 內建通道工作者之間（含名冊裡沒開起來的）的撞名、能不能改（設定檔裡的、沒對話的、已停止的）由工作者管理入口判斷
+    pub(super) fn rename_acp(&self, op: &Op, key: &WorkerKey, acp: &dyn AcpAdmin) -> OpResult {
+        let new = op.new_name.trim();
+        if !is_compliant(new) {
+            return failed(super::engines::acp_admin::BAD_NAME);
+        }
+        if new.eq_ignore_ascii_case(&op.name) {
+            return failed("新名字和現在的一樣");
+        }
+        // 守門 4：動手前再驗一次本機開關
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        if self.name_taken_ci(new) {
+            return failed("這台電腦已經有同名的視窗，換個名字");
+        }
+        self.stage(op, "closing");
+        match acp.rename(key, new) {
+            Ok(r) => {
+                self.stage(op, "opening");
+                ok("已改名，對話保留", Some(r))
+            }
+            Err(e) => failed(e),
+        }
+    }
+
+    /// 不分大小寫：這台電腦上有沒有這個名字的 Claude 視窗（活著的）、pi 視窗，或它是收發室／ASN 自己的視窗名
+    pub(super) fn name_taken_ci(&self, name: &str) -> bool {
+        let os = self.env.os();
+        let same = |n: Option<&str>| n.is_some_and(|n| n.eq_ignore_ascii_case(name));
+        // 現名或 ASN 用的名字任一撞到都算（不分大小寫那一路照舊，另外加上「同一個名字」的判斷）
+        let names = self.names();
+        let claude = console::read_sessions(&self.dirs.sessions).iter().any(|s| {
+            let raw = s.get("name").and_then(Value::as_str);
+            (same(raw) || same(raw.map(|r| names.effective_of_raw(r)).as_deref()) || raw.is_some_and(|r| names.window_is(r, name)))
+                && s.get("pid").and_then(Value::as_u64).map(|p| os.alive(p as u32)).unwrap_or(false)
+        });
+        let pi_dir = super::engines::pi::windows_dir(&self.env.pi_home());
+        let pi = super::engines::pi::read_windows(&pi_dir, self.env.now_ms(), |p| os.alive(p)).iter().any(|w| same(Some(w.name.as_str())));
+        // 等本人按確認的夥伴視窗（還沒有 sessions 檔）也占著名字（#1636）
+        claude || pi || (self.protect)(name, 0) || name.ends_with("收發室") || crate::launch::awaiting::real_holds_name(name, true)
+    }
+
+    /// 改名成功才同步終端對照表（#2471）：Claude 視窗（外掛路與重開路）與 pi 視窗的改名都經過這一個函式；失敗不動，結果原樣回傳。
+    /// pi 視窗開的終端列沒有種類也沒有名字（標題只有 `ASN:{編號}`），所以 pi 改名的同步是空動作（不會改到任何列）；
+    /// 保留這個呼叫是為了日後 pi 的列帶名字時兩條路一致。
+    /// pi 正在忙時改名會排隊、照樣回成功：一排上隊就同步，因為 ASN 已回報改名成功、名單也是新名，對照表跟著換才對得上。
+    /// 已知窗口：pi 這一輪還沒做完就當掉或被關掉時，排隊的改名沒做成，pi 留著舊名、對照表卻已是新名（要不要處理見 #2475）
+    /// `old` 是改名前視窗真正的名字（現名）；手機傳來的名字可能是 ASN 用的名字，不能拿去對終端對照表（3b-3）
+    pub(super) fn relabel_if_ok(&self, op: &Op, old: &str, r: OpResult) -> OpResult {
+        if r.status == "ok" {
+            self.env.relabel_terminal(old, &op.new_name);
+        }
+        r
+    }
+
+    /// pi 視窗：開放「切換模型」「改名」（走擴充的控制檔管道，見 engines/pi_control.rs；pi 忙碌時排隊）與「關閉」
+    pub(super) fn execute_pi(&self, op: &Op) -> OpResult {
+        if op.op == "close" {
+            return self.close_pi(op);
+        }
+        if op.op == "rename" {
+            let r = self.rename_pi(op);
+            return self.relabel_if_ok(op, &op.name, r);
+        }
+        if op.op != "model" {
+            return failed("pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放");
+        }
+        let os = self.env.os();
+        let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
+        match super::engines::pi_control::set_model(&self.env.pi_home(), &op.name, &pi_model_spec(&op.model), &env) {
+            Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok(
+                "pi 正在忙，已排隊：做完這一輪就會切換模型",
+                Some(json!({ "engine": "pi", "queued": true, "model": v.get("model"), "provider": v.get("provider") })),
+            ),
+            Ok(v) => ok("已切換模型", Some(json!({ "engine": "pi", "model": v.get("model"), "provider": v.get("provider") }))),
+            Err(e) => failed(e),
+        }
+    }
+
+    /// pi 視窗「改名」（0.2 A4）：名字格式與 Claude 視窗同一套；這台電腦上已經有同名的（Claude 視窗、pi 視窗、內建通道的工作者）就拒絕。
+    /// 實際改名由 pi 的 ASN 擴充做（pi.setSessionName＋記一筆「ASN 改過名」，重開後還在）；擴充太舊回「請更新擴充」
+    pub(super) fn rename_pi(&self, op: &Op) -> OpResult {
+        let new = op.new_name.trim();
+        if !is_compliant(new) {
+            return failed(NEW_NAME_HINT);
+        }
+        if same_name(new, &op.name) {
+            return failed("新名字和現在的一樣");
+        }
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        let os = self.env.os();
+        let claude_taken = self.claude_name_taken(new, None);
+        let pi_taken = super::engines::pi_control::window_session_id(&self.env.pi_home(), new, self.env.now_ms(), |p| os.alive(p)).is_some();
+        let acp_taken = self.acp_admin().is_some_and(|a| a.name_in_use(new));
+        if claude_taken || pi_taken || acp_taken {
+            return failed("這台電腦已經有同名的視窗，換個名字");
+        }
+        let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
+        match super::engines::pi_control::set_name(&self.env.pi_home(), &op.name, new, &env) {
+            Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok("pi 正在忙，已排隊：做完這一輪就會改名", Some(json!({ "engine": "pi", "queued": true, "new_name": new }))),
+            Ok(_) => ok("已改名", Some(json!({ "engine": "pi", "new_name": new }))),
+            Err(e) => failed(e),
+        }
+    }
+
+    /// pi 視窗「關閉」（0.2 A2）：守門同 Claude 視窗——只結束 pi 擴充登記的那個 pi 程序與它的子孫，
+    /// 永遠不碰 ASN 自己與它的祖先、不碰同輩程序；登記的 pid 現在跑的不是 pi（名單過期、pid 被重用）就不動。
+    /// ASN 開的（有承載殼）先送關閉訊息、連殼一起收；使用者自己開的不送（會把整個終端機關掉），只結束 pi，留下終端機
+    pub(super) fn close_pi(&self, op: &Op) -> OpResult {
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        let os = self.env.os();
+        let dir = super::engines::pi::windows_dir(&self.env.pi_home());
+        let Some(w) = super::engines::pi::read_windows(&dir, self.env.now_ms(), |p| os.alive(p)).into_iter().find(|w| w.name == op.name) else {
+            return failed(PI_WINDOW_GONE);
+        };
+        if (self.protect)(&w.name, w.pid) {
+            return failed(PROTECTED);
+        }
+        let table = os.processes();
+        if !table.iter().any(|p| p.pid == w.pid && PI_PROC_STEMS.contains(&switch::exe_stem(&p.name).as_str())) {
+            return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有關閉");
+        }
+        // 身分核對（asn真 審 #433）：登記檔 5 分鐘內有心跳就算有效，pi 若在這段時間當掉、pid 又被別的 node 拿去用，
+        // 只看程序名分不出來。程序的啟動時間一定要早於（或等於）最後一次心跳；查不到啟動時間也拒絕——寧可關不掉，也不要關錯
+        if !os.started_ms(w.pid).is_some_and(|st| st <= w.updated_at) {
+            return failed("這個 pi 已經不在執行了（程序跟登記的對不上），所以沒有關閉");
+        }
+        let host = switch::asn_host_of(os, &table, w.pid);
+        let allowed = switch::kill_set_with(&table, w.pid, host, os.own_pid(), &|p| os.started_ms(p));
+        if !allowed.contains(&w.pid) {
+            return failed("守門：這個程序不允許結束");
+        }
+        // 使用者自己開的才會留下終端機分頁；ASN 開的（自帶終端或舊式主控台）整扇收掉
+        let kept = !switch::opened_by_asn(os, &table, w.pid);
+        self.stage(op, "closing");
+        if let Err(e) = switch::close_session(os, &self.env.timing(), w.pid, &allowed, host, host.is_some()) {
+            return failed(e);
+        }
+        ok(if kept { "已結束 pi；原本的終端機分頁會留下" } else { "已關閉視窗" }, Some(json!({ "engine": "pi", "pid": w.pid, "kept_terminal": kept })))
+    }
+
+    /// 接手使用者自己開的 pi（0.2 A5）。順序照 asn真 定的：先關舊的、確認真的結束，才帶 --session 開新的（原本的 pi 沒有 ASN 擴充，
+    /// 不知道它是不是正在回覆；先開新的會有一段時間兩邊同時寫同一段對話）。
+    /// 1. 找出它在用的對話（pi_adopt::resolve；不唯一、剛開還沒講話都拒絕）  2. 名字、資料夾白名單、上限照開新夥伴的檢查
+    /// 3. 用 A2「關閉 pi」那套結束舊的（只結束那個 pi 與子孫，終端機留著）  4. 確認舊程序結束  5. 帶 --session 開新的  6. 等新的登記上名單。
+    /// 第 5、6 步失敗：對話檔還在，照實回報「原本的 pi 已關閉，新的沒開起來」並附手動接回的指令
+    pub(super) fn execute_pi_adopt(&self, op: &Op, pid: u32) -> OpResult {
+        use super::engines::pi_adopt as pa;
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        let os = self.env.os();
+        let table = os.processes();
+        let Some(me) = table.iter().find(|p| p.pid == pid) else { return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有接手") };
+        let args = pa::split_cmdline(&os.cmdline(pid).unwrap_or_default());
+        if !super::procscan::is_pi_process(&me.name, &args) {
+            return failed("這個程序不是 pi（名單可能過期，或 pid 被別的程式用了），所以沒有接手");
+        }
+        let cwd = os.cwd(pid);
+        // 同一個資料夾裡別的 pi（不含它自己）：有就無法確定是哪一段對話
+        let others = table.iter().filter(|p| p.pid != pid && os.cwd(p.pid).is_some_and(|c| Some(&c) == cwd.as_ref()) && super::procscan::is_pi_process(&p.name, &pa::split_cmdline(&os.cmdline(p.pid).unwrap_or_default()))).count();
+        let facts = pa::Facts { args: &args, cwd: cwd.as_deref(), started_ms: os.started_ms(pid), others_same_cwd: others };
+        let files = pa::list_session_files(&pa::sessions_dir(&self.env.pi_agent_dir()));
+        let found = match pa::resolve(&facts, &files, &pa::read_header) {
+            Ok(f) => f,
+            Err(e) => return failed(e),
+        };
+        // 名字與資料夾：照開新夥伴的檢查（白名單、名字規則、每小時上限）；同台已有同名的就拒絕
+        let name = if op.new_name.trim().is_empty() { pa::default_name(&found.cwd) } else { op.new_name.trim().to_string() };
+        if !is_compliant(&name) {
+            return failed(NEW_NAME_HINT);
+        }
+        let config = match self.env.launch_config() {
+            Ok(c) => c,
+            Err(e) => return failed(format!("啟動設定不可用：{e}")),
+        };
+        if !config.profiles.contains_key("pi") {
+            return failed("這台電腦的啟動設定裡沒有 pi，無法接手");
+        }
+        let mut req = LaunchReq { profile: "pi", name: &name, cwd: found.cwd.clone() };
+        if let Err(e) = check_launch(&config, &mut req, &[], self.env.now_ms()) {
+            return failed(e);
+        }
+        if self.name_taken_here(&name) {
+            return failed("這台電腦已經有同名的視窗，換個名字");
+        }
+        // 3. 結束舊的（守門同 A2：程序要對得上、查不到啟動時間就不動）
+        if (self.protect)(&op.name, pid) || os.started_ms(pid).is_none() {
+            return failed("守門：這個程序不允許結束，所以沒有接手");
+        }
+        let host = switch::asn_host_of(os, &table, pid);
+        let allowed = switch::kill_set_with(&table, pid, host, os.own_pid(), &|p| os.started_ms(p));
+        if !allowed.contains(&pid) {
+            return failed("守門：這個程序不允許結束，所以沒有接手");
+        }
+        self.stage(op, "closing");
+        if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, host, host.is_some()) {
+            return failed(format!("原本的 pi 沒能關掉，沒有接手：{e}"));
+        }
+        // 4. 確認舊程序真的結束了，才開新的
+        if os.alive(pid) {
+            return failed("原本的 pi 還沒結束，為了不讓兩邊同時寫同一段對話，沒有開新的");
+        }
+        let manual = pa::manual_command(&found);
+        let kept = host.is_none();
+        // 5. 帶 --session 開新的
+        self.stage(op, "opening");
+        let session = crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy());
+        let new_pid = match self.env.launch_pi_session(&config, &name, &req.cwd, &session) {
+            Ok(p) => p,
+            Err(e) => return failed(format!("原本的 pi 已關閉，新的沒開起來（{e}）。對話檔還在，可以手動接回：{manual}")),
+        };
+        // 6. 等新的 pi 由 ASN 擴充登記上名單
+        let home = self.env.pi_home();
+        let appeared = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || {
+            super::engines::pi_control::window_session_id(&home, &name, self.env.now_ms(), |p| os.alive(p)).is_some()
+        });
+        if !appeared {
+            return failed(format!("原本的 pi 已關閉，新的 pi 開了但還沒出現在名單上（可能卡在啟動，或 ASN 的 pi 擴充沒載入）。對話檔還在，可以手動接回：{manual}"));
+        }
+        ok(
+            if kept { "已接手：原本的 pi 已關閉（終端機留著），用同一段對話開了由 ASN 管理的 pi" } else { "已接手：用同一段對話開了由 ASN 管理的 pi" },
+            Some(json!({ "kind": "pi_adopt", "name": name, "pid": new_pid, "old_pid": pid, "session_id": found.session_id, "kept_terminal": kept })),
+        )
+    }
+
+    /// 這台電腦上有沒有這個名字的視窗（Claude 視窗、pi 視窗、內建通道工作者）
+    pub(super) fn name_taken_here(&self, name: &str) -> bool {
+        let os = self.env.os();
+        let claude = self.claude_name_taken(name, None);
+        let pi = super::engines::pi_control::window_session_id(&self.env.pi_home(), name, self.env.now_ms(), |p| os.alive(p)).is_some();
+        claude || pi || self.acp_admin().is_some_and(|a| a.name_in_use(name)) || crate::launch::awaiting::real_holds_name(name, false)
+    }
+
+    /// 接手使用者自己開的 grok：用名單上的 pid 查 grok 自己的使用中對話登記，唯一才採用，再讓專屬的 Grok 工作者載入同一段對話。
+    /// 絕不結束、不操作那個 grok 程序（接手後請使用者自己先關掉）；只讀登記檔與 sessions 的資料夾名稱，不讀對話內容。
+    pub(super) fn execute_adopt(&self, op: &Op, pid: u32) -> OpResult {
+        use super::engines::grok_adopt as ga;
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        let os = self.env.os();
+        // 那個 pid 現在還是一個 grok 程序（名單過期、pid 被別的程式重用都擋掉）
+        if !os.processes().iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") {
+            return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
+        }
+        let Some(acp) = self.acp_admin() else { return failed("這台電腦的 ASN 沒有載入內建通道功能，無法接手") };
+        let Some(home) = self.grok_home.lock().unwrap().clone() else { return failed("找不到 grok 的資料夾位置，無法接手") };
+        let active = match ga::read_active(&home) {
+            Ok(t) => t,
+            Err(e) => return failed(e),
+        };
+        let found = match ga::resolve(&active, pid, &|sid| ga::session_dir_exists(&home, sid), os.started_ms(pid)) {
+            Ok(f) => f,
+            Err(e) => return failed(e),
+        };
+        self.stage(op, "opening");
+        match acp.adopt(&found.session_id, &found.cwd) {
+            Ok(r) => {
+                let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+                let already = r.get("already").and_then(Value::as_bool) == Some(true);
+                let detail = format!("{}專屬工作者「{name}」，之後寄給它的信會接在同一段對話後面。請先關掉終端機那個 grok（ASN 不會替你關），兩邊同時用同一段對話可能互相覆蓋", if already { "已經接手過了：" } else { "已開好" });
+                ok(detail, Some(json!({ "kind": "adopt", "name": name, "already": already })))
+            }
+            Err(e) => failed(e),
+        }
+    }
+
+    /// sessions/<pid>.json 的這一筆現在是一個活著的 claude 程序（pid 被別的程式重用不算）。
+    /// 和名單、喚醒的同一段對話判斷共用 live_process::live_claude_pid，不看 startedAt
+    /// 程序表由呼叫端在入口抓一次傳進來
+    pub(super) fn session_live(&self, s: &Value, table: &[switch::Proc]) -> bool {
+        let Some(pid) = s.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()) else { return false };
+        crate::launch::live_process::live_claude_pid(self.env.os(), table, pid)
+    }
+
+    /// 這段對話除了目標視窗之外，還有沒有別的活著的 Claude 視窗（共用判斷，略過目標與它的外殼子程序）
+    pub(super) fn other_holders(&self, t: &switch::Target) -> Vec<crate::launch::live_process::Holder> {
+        let os = self.env.os();
+        crate::launch::live_process::session_holders(os, &os.processes(), &console::read_sessions(&self.dirs.sessions), &t.session_id, Some(t.pid))
+    }
+
+    /// 轉交前的守門：還有別的視窗在用同一段對話就回不能交接的說明
+    pub(super) fn other_window_blocks(&self, t: &switch::Target) -> Option<String> {
+        let others = self.other_holders(t);
+        if others.is_empty() {
+            return None;
+        }
+        let which = crate::launch::live_process::holder_name(&others).map(|n| format!("（{n}）")).unwrap_or_default();
+        Some(format!("這段對話還有另一個視窗{which}開著，請先關掉再交接"))
+    }
+
+    /// 剛結束的視窗留下的 sessions/<pid>.json 清掉：強制結束的 claude 來不及自己刪，檔案會一直留著，
+    /// 日後 pid 被別的程序重用就會被當成活著的視窗。只刪「檔名 pid＝內容 pid＝剛結束的 pid、sessionId 相同、而且該 pid 已經不在」的那一個檔。
+    pub(super) fn forget_session(&self, t: &switch::Target) {
+        if t.pid == 0 || self.env.os().alive(t.pid) {
+            return;
+        }
+        let path = self.dirs.sessions.join(format!("{}.json", t.pid));
+        let Ok(text) = std::fs::read_to_string(&path) else { return };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else { return };
+        let same_sid = v.get("sessionId").and_then(Value::as_str).map(|x| x == t.session_id).unwrap_or(t.session_id.is_empty());
+        if v.get("pid").and_then(Value::as_u64) == Some(t.pid as u64) && same_sid {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    pub(super) fn stage(&self, op: &Op, stage: &str) {
+        self.env.progress(&op.id, &format!("stage:{stage}"));
+    }
+}

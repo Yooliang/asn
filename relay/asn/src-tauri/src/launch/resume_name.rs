@@ -1,8 +1,9 @@
 //! 接回一位 Claude 夥伴時要用的名字與帶不帶 `-n`（#2493，唯一出口）。
-//! 名字的正本是對話檔裡最後一筆標題（`custom-title`／`agent-name`）；known-windows、終端對照表、手機名單裡的名字都是副本，
+//! 名字的正本是對話檔裡最後一筆標題（`custom-title`／`agent-name`）；認得夥伴的存檔、終端對照表、手機名單裡的名字都是副本，
 //! 可能還是舊名。接回時帶 `-n <舊名>` 會把對話名字改回舊的，所以：對話有名字就**不帶 -n**（Claude 接續時保留原名），
 //! 之後 ASN 這邊用到名字的地方（視窗標題、登記、`--remote-control`）一律用這裡回的 `name`。
 //! 只有對話本身沒有名字、或讀不到對話檔時，才維持舊做法（帶 `-n <存檔名>`）。
+use crate::names::partner_name_max;
 use std::path::{Path, PathBuf};
 
 /// 名字從哪來（只給記錄用）
@@ -19,13 +20,13 @@ pub(crate) enum Source {
 }
 
 /// 視窗現在的名字不合規則、因此不能重開時給使用者看的白話（不放名字原文）
-pub(crate) const NAME_RULE_TEXT: &str = "這個視窗的名字不合 ASN 的命名規則，請先把它改成只用中文字、英文字母、數字和連字號（-）、最多 40 字、第一個字不能是連字號，再試一次";
+pub(crate) const NAME_RULE_TEXT: &str = concat!("這個視窗的名字不合 ASN 的命名規則，請先把它改成只用中文字、英文字母、數字和連字號（-）、最多 ", partner_name_max!(), " 字、第一個字不能是連字號，再試一次");
 
 /// 夥伴的視窗已經關了、名字（現名與存檔名）又都不合規則時給使用者看的白話（#2498 Q1，不放名字原文）。
 /// 接回維持拒絕：視窗不在了，ASN 沒辦法替它改名，也不自動換一個名字（會改到使用者對話的名字，另案）。
 /// 所以要講使用者能做的事：到那台電腦用 Claude 自己接回這段對話、改名，之後就能從名單喚醒。
 /// 手機喚醒與重開機後的自動接回共用這一句
-pub(crate) const CLOSED_NAME_RULE_TEXT: &str = "這位夥伴的名字不合 ASN 的命名規則，視窗又已經關了，ASN 沒辦法替它改名。請到那台電腦用 Claude 自己接回這段對話，在視窗裡用 /rename 改成只用中文字、英文字母、數字和連字號（-）、最多 40 字、第一個字不能是連字號的名字，改好之後就能從名單喚醒";
+pub(crate) const CLOSED_NAME_RULE_TEXT: &str = concat!("這位夥伴的名字不合 ASN 的命名規則，視窗又已經關了，ASN 沒辦法替它改名。請到那台電腦用 Claude 自己接回這段對話，在視窗裡用 /rename 改成只用中文字、英文字母、數字和連字號（-）、最多 ", partner_name_max!(), " 字、第一個字不能是連字號的名字，改好之後就能從名單喚醒");
 
 /// 要用的名字被別的活視窗佔著（同名、但不是同一段對話）。`live`＝目前活著的視窗（名字，對話編號）
 pub(crate) fn name_held_by_other(live: &[(String, Option<String>)], name: &str, session: &str) -> bool {
@@ -247,7 +248,7 @@ mod tests {
     /// 名字不合規則就不用：現名不通過就改用存檔名並帶 -n（把對話的名字改回存檔名）
     #[test]
     fn 名字不合規則就不用_現名不通過_改用存檔名_帶n() {
-        let long = "長".repeat(41);
+        let long = "長".repeat(61);
         for bad in ["-開頭", "含 空格", "帶;分號", long.as_str()] {
             let d = tempfile::tempdir().unwrap();
             mk_transcript(d.path(), "/w/p", SID, &[bad]);
@@ -275,7 +276,7 @@ mod tests {
     /// Q1：視窗已經關了、名字又不合規則時的提示要講使用者能做的事，而且不能把使用者引去做做不到的事
     #[test]
     fn 視窗已關名字不合規則_提示講到電腦前自己接回再改名() {
-        for must in ["不合 ASN 的命名規則", "已經關了", "沒辦法替它改名", "那台電腦", "自己接回這段對話", "/rename", "中文字", "英文字母", "數字", "連字號", "最多 40 字", "第一個字不能是連字號", "從名單喚醒"] {
+        for must in ["不合 ASN 的命名規則", "已經關了", "沒辦法替它改名", "那台電腦", "自己接回這段對話", "/rename", "中文字", "英文字母", "數字", "連字號", "最多 60 字", "第一個字不能是連字號", "從名單喚醒"] {
             assert!(CLOSED_NAME_RULE_TEXT.contains(must), "{must}");
         }
         // 視窗關了，不是「請先把視窗改名再試一次」；也不放名字原文可放的位置（沒有佔位符）
@@ -286,9 +287,9 @@ mod tests {
     #[test]
     fn 名字不合規則就不用_提示文字照規則寫() {
         use crate::bridge::name_gate::is_compliant;
-        assert!(is_compliant("中文abc-123") && is_compliant(&"長".repeat(40)));
-        assert!(!is_compliant(&"長".repeat(41)) && !is_compliant("-開頭") && !is_compliant("底_線") && !is_compliant("含 空格"));
-        for must in ["中文字", "英文字母", "數字", "連字號", "最多 40 字", "第一個字不能是連字號"] {
+        assert!(is_compliant("中文abc-123") && is_compliant(&"長".repeat(60)));
+        assert!(!is_compliant(&"長".repeat(61)) && !is_compliant("-開頭") && !is_compliant("底_線") && !is_compliant("含 空格"));
+        for must in ["中文字", "英文字母", "數字", "連字號", "最多 60 字", "第一個字不能是連字號"] {
             assert!(NAME_RULE_TEXT.contains(must), "{must}");
         }
         assert!(!NAME_RULE_TEXT.contains("一般字元") && !NAME_RULE_TEXT.contains("底線"));
@@ -355,7 +356,7 @@ mod tests {
     /// 接線守門：開窗前的撞名檢查一定經 `live_seen_as`，開關問 `display_effective()`（存檔只在開著時讀）
     #[test]
     fn _2498_守門_開窗前撞名檢查經過同一個換算() {
-        let local = crate::settings::src_scan::prod_source(include_str!("local.rs")).replace("\r\n", "\n");
+        let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs")).replace("\r\n", "\n");
         let start = local.split("pub fn start_resumed_window(").nth(1).expect("找得到 start_resumed_window").split("\n}\n").next().unwrap().to_string();
         let (a, b, c) = (start.find("display_effective()"), start.find("live_seen_as("), start.find("ensure_name_free("));
         assert!(matches!((a, b, c), (Some(a), Some(b), Some(c)) if a < b && b < c), "要先問開關、換算，才查撞名：{start}");

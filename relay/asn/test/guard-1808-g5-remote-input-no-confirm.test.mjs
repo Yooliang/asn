@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
@@ -27,7 +28,7 @@ test('#1303 #1703 #1745 系統確認框（message dialog）只在兩個地方出
     const src = prod(path.join(root, 'src-tauri/src', f))
     assert.ok(!/\.dialog\(\)|show_with_result|input_consent::ask\(/.test(src), `${f} 不能彈框`)
   }
-  const lib = read(path.join(root, 'src-tauri/src/lib.rs'))
+  const lib = srcModule('lib.rs')
   const poller = lib.split('fn start_view_poller(')[1]?.split('\n}\n')[0] ?? ''
   assert.ok(poller.length > 500, '找得到 start_view_poller')
   assert.ok(!/input_consent::ask\(|confirm_input|view_still_pending/.test(poller), '打字的分支不問人、不等人')
@@ -43,13 +44,13 @@ test('#1305 #1703 唯一還在的確認框：同時只開一個，但位子由 D
 })
 
 test('#1649 #1745 開關是唯一關卡：預設開、舊後端沒有欄位也當開著；舊的「不用每次問」設定直接忽略', () => {
-  const bridge = read(path.join(root, 'src-tauri/src/bridge/mod.rs'))
+  const bridge = srcModule('bridge/mod.rs')
   assert.match(bridge, /remote_input: !s\.remote_input_off/, '存的是「關」，沒有檔案或沒有欄位就是開')
-  const list = read(path.join(root, 'ui/list.js'))
+  const list = jsSource('ui/list.js')
   assert.match(list, /remoteInput: true/, '畫面預設開')
   assert.match(list, /remoteInput: s\.remote_input !== false/, '後端沒回欄位也當開')
   // 舊資料裡 #1289／#1649 的欄位：讀進來不影響任何事
-  const dev = read(path.join(root, 'src-tauri/src/device_id.rs'))
+  const dev = read(path.join(root, 'src-tauri/src/device_id.rs')) + read(path.join(root, 'src-tauri/src/device_id/tests.rs'))
   assert.match(dev, /input_no_ask／input_confirmed／input_always_ask 讀進來直接忽略/)
 })
 

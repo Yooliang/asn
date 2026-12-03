@@ -78,7 +78,7 @@ impl Core {
         }
     }
 
-    /// 讀共用終端服務監看的名單（至多每 5 秒一次）：中斷後還沒接回來的、和最近還看得到的夥伴名字
+    /// 讀共用終端服務監看的名單（至多每 5 秒一次）：中斷後還沒接回來的、和最近還看得到的夥伴代號
     fn refresh_mux_pending(&mut self, now: u64) {
         if now.saturating_sub(self.mux_pending_at) < 5_000 {
             return;
@@ -87,18 +87,19 @@ impl Core {
         let file = self.cfg.work_dir.join(mux_watch::STATE_FILE);
         let wall = crate::heartbeat::now_ms();
         let (lost, recent) = mux_watch::pending_split(&file, wall);
-        self.mux_lost = lost.iter().cloned().collect();
-        self.mux_pending = lost.into_iter().chain(recent).collect();
+        self.mux_lost = lost.iter().map(|m| m.id.clone()).collect();
+        self.mux_pending = lost.into_iter().chain(recent).map(|m| m.id).collect();
         // 確定自己結束的：忘掉它（不再等它接回），寄給它的信馬上退回「找不到」
-        // 同名的又開起來、已經在名單上的不算（監看下一輪也會拿掉）
-        self.mux_exited = mux_watch::exited_names(&file, wall).into_iter().filter(|n| !self.roster.iter().any(|w| w.name == *n)).collect();
-        for n in self.mux_exited.clone() {
-            if self.known.contains(&n) {
-                self.log.line(&format!("window {n} exited on its own: forgotten, mail to it is bounced"));
-                self.known.forget(&n);
+        // 同一位又開起來、已經在名單上的不算（監看下一輪也會拿掉）
+        let ended: Vec<mux_watch::Member> = mux_watch::exited_members(&file, wall).into_iter().filter(|m| self.window(Some(&m.id)).is_none()).collect();
+        self.mux_exited = ended.iter().map(|m| m.id.clone()).collect();
+        for m in ended {
+            if self.known.contains(&m.id) {
+                self.log.line(&format!("window {} exited on its own: forgotten, mail to it is bounced", m.label));
+                self.known.forget(&m.id);
             }
-            self.seen_run.remove(&n);
-            self.missing.remove(&n);
+            self.seen_run.remove(&m.id);
+            self.missing.remove(&m.id);
         }
     }
 

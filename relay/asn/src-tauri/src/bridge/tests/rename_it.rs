@@ -57,7 +57,7 @@ fn pair(a: &str, b: &str) -> (String, String) {
 }
 
 /// 視窗內自己改：sessions 先「甲」跑一輪、改「乙」再跑一輪 → 出口被呼叫（甲→乙）；known 無甲有乙、事實保留；
-/// 以名字為鍵的記憶體表照決定搬或清（逐張寫在 core/rename.rs 的 move_name_tables）
+/// 認得夥伴的存檔與橋裡的各張表以代號為鍵，同一位改名後照現在的名字顯示
 #[tokio::test]
 async fn _2475_視窗內自己改名_下一輪名單出口被呼叫_known_搬到新名_各表搬或清() {
     let mut r = rig(&[(5000, "T-甲", SID_A)]).await;
@@ -78,14 +78,12 @@ async fn _2475_視窗內自己改名_下一輪名單出口被呼叫_known_搬到
     // 搬（舊名沒有、新名有）
     assert_eq!(t.known, ["T-乙"]);
     assert_eq!(t.seen_run, ["T-乙"]);
-    assert_eq!(t.probed, ["T-乙"]);
-    assert_eq!(t.active, ["T-乙"]);
-    assert_eq!(t.last_requester, ["T-乙"]);
     assert_eq!(t.pending_targets, ["T-乙:Waiting", "T-甲:Forwarding"], "等回覆的信改收件名；轉交中的不動");
     // 清（舊名沒有、新名也沒有）
     assert!(t.missing.is_empty() && t.awaiting.is_empty(), "{t:?}");
-    assert!(t.mux_pending.is_empty() && t.mux_lost.is_empty() && t.mux_exited.is_empty(), "{t:?}");
-    assert!(t.partners.is_empty(), "{t:?}");
+    // 終端服務監看的三張名單以代號為鍵：改名不動，名字照現在的顯示
+    let kept = vec!["T-乙".to_string()];
+    assert_eq!((&t.mux_pending, &t.mux_lost, &t.mux_exited), (&kept, &kept, &kept), "{t:?}");
     // 之後名字不變：不再呼叫
     r.h.core.refresh_roster(T0 + 2_000).await;
     assert_eq!(r.calls().len(), 1);

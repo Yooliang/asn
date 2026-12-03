@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SUBAGENT_POLL_MS, canOfferSubagents, subagentView } from '../ui/lib/subagents.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -52,7 +53,7 @@ test('功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存�
 
 test('前端指令名稱和後端一致，且註冊進 invoke_handler；後端只讀記錄檔、不啟動子程序', () => {
   assert.match(read('ui/lib/tauri.mjs'), /subagentsQuery: req => invoke\('subagents_query', \{ req \}\)/)
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /async fn subagents_query\(/)
   assert.match(lib, /model_switch_run, subagents_query,/)
   const rs = read('src-tauri/src/launch/subagents.rs')

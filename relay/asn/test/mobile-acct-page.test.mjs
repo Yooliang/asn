@@ -9,7 +9,7 @@ import { tabLabel } from '../ui/lib/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../ui/lib/mobile-fourth.mjs'
 import { pageTitle } from '../ui/lib/mobile-nav.mjs'
 import { nodeTail } from '../ui/lib/device-identity.mjs'
-import { AsnDeviceRow } from '../ui/parts/device-list.mjs'
+import { AsnDeviceRow } from '../ui/parts/device-list.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const S = 'aaaaaaaa-0000-4000-8000-000000000001', W = 'bbbbbbbb-0000-4000-8000-000000000002', P = 'cccccccc-0000-4000-8000-000000000003', E = 'dddddddd-0000-4000-8000-000000000004'
@@ -82,7 +82,7 @@ test('Claude 的確認畫面資料：只取 Claude 帳號交給既有的 acctShe
 })
 
 test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未回報、離線偏灰、整台空狀態；設備列表與排序見 device-list-page.test.mjs', () => {
-  const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = read('ui', 'm.js')
+  const html = read('ui', 'm.html'), css = read('ui', 'mobile.css'), js = jsSource('ui/m.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
   // 設備列表搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：殼傳 acctDevs，列的畫面（詳情鈕、圓點）在元件的手機版面
   assert.match(pane, /<asn-device-list[^>]*:devs="acctDevs"/, '先是設備列表')
@@ -117,7 +117,7 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
 })
 
 test('流程行為：點「切換」＝選好帳號進確認畫面；從夥伴列表進來直接開那台的細部頁；導覽與分頁標籤維持', () => {
-  const js = read('ui', 'm.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /async function openAcctNow\(g\)[\s\S]*?acctSw\.node = g\.node/, '直接開點進來的那台設備')
   assert.match(js, /const openAcct = g => askBeforeLeave\(acctPage\(\), \(\) => void openAcctNow\(g\)\)/, '開新夥伴第 2 步還沒送出時先問一句')
   assert.match(js, /function startAcctSwitch\(email\)[\s\S]*?acctSw\.phase = 'confirm'/)

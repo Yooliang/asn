@@ -1,0 +1,171 @@
+//! #2479：夥伴目錄接到橋上。名單上每個視窗帶電腦發的代號；回報給後台時帶著；後台併掉或不收的編號套回目錄。
+use super::*;
+use crate::partner::store::{OLD_SESSIONS_FILE, PARTNER_DIRECTORY_FILE};
+
+const SID: &str = "sess-0001-aaaa";
+const NEW: &str = "p_ffeeddccbbaa99887766";
+
+struct Rig {
+    fr: FakeRelay,
+    work: tempfile::TempDir,
+    sessions: tempfile::TempDir,
+}
+
+impl Rig {
+    /// 一個叫 T-乙 的 Claude 視窗；`answer`＝後台 partner_sync 回什麼（None＝後台沒這個動作）
+    fn new(answer: Option<Value>) -> Rig {
+        let fr = FakeRelay::start();
+        fr.st.lock().unwrap().partner_resp = answer;
+        let work = tempfile::tempdir().unwrap();
+        let sessions = tempfile::tempdir().unwrap();
+        put_session_with_id(sessions.path(), 5001, "T-乙", SID);
+        Rig { fr, work, sessions }
+    }
+
+    /// 之前的版本留下的「對話編號 → 夥伴編號」
+    fn seed(&self, id: &str) {
+        let body = json!({ "version": 1, "sessions": { SID: { "partner_id": id, "seen": T0 } } });
+        std::fs::write(self.work.path().join(OLD_SESSIONS_FILE), body.to_string()).unwrap();
+    }
+
+    fn core(&self, now: u64) -> Core {
+        new_core(&self.fr, self.work.path(), self.sessions.path(), Arc::new(FakeSink::default()), now)
+    }
+
+    /// 最近一次夥伴同步送出的那幾筆：第 0 筆是那個 Claude 視窗，最後一筆是 ASN 自己
+    fn posted(&self) -> Vec<Value> {
+        let posts = self.fr.st.lock().unwrap().partner_posts.clone();
+        posts.last().expect("送過夥伴同步")["windows"].as_array().unwrap().clone()
+    }
+}
+
+/// 名單上那個 Claude 視窗的代號
+fn id_of(core: &Core) -> Option<String> {
+    core.roster.first().and_then(|w| w.partner_id.as_ref().map(|id| id.to_string()))
+}
+
+fn ok() -> Option<Value> {
+    Some(json!({"ok": true, "partners": []}))
+}
+
+#[tokio::test]
+async fn 名單上每位都有電腦發的代號_回報帶著_asn_視窗也是() {
+    let rig = Rig::new(ok());
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    let id = id_of(&core).expect("有代號");
+    assert!(crate::relay::valid_partner_id(&id));
+    assert_eq!(rig.posted()[0], json!({"name": "T-乙", "engine": "claude", "session_id": SID, "partner_id": id}));
+    let own = rig.posted()[1]["partner_id"].as_str().expect("ASN 視窗也帶代號").to_string();
+    assert_ne!(own, id);
+    for r in rig.fr.rosters() {
+        assert!(!r.to_string().contains("partner_id"), "名單上傳不帶代號：{r}");
+    }
+    core.refresh_roster(T0 + 10_000).await;
+    assert_eq!(id_of(&core), Some(id));
+    assert_eq!(rig.posted()[1]["partner_id"], json!(own), "ASN 視窗每輪同一個");
+}
+
+#[tokio::test]
+async fn 沒有任何可認鍵的視窗_代號不回報給後台() {
+    let rig = Rig::new(ok());
+    let bare = json!({"pid": 5001, "name": "T-乙", "cwd": "D:/x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1});
+    std::fs::write(rig.sessions.path().join("5001.json"), bare.to_string()).unwrap();
+    let mut core = rig.core(T0);
+    core.set_created(Arc::new(|_| None));
+    core.refresh_roster(T0).await;
+    assert!(id_of(&core).is_some(), "本機照樣有代號");
+    assert_eq!(rig.posted()[0], json!({"name": "T-乙", "engine": "claude"}));
+    // 查得到程序建立時間就是有鍵：代號固定、回報帶著
+    core.set_created(Arc::new(|pid| Some(u64::from(pid))));
+    core.refresh_roster(T0 + 10_000).await;
+    let id = id_of(&core).expect("有代號");
+    assert_eq!(rig.posted()[0]["partner_id"], json!(id));
+}
+
+#[tokio::test]
+async fn 後台不通也有代號_重建橋之後同一位_改名不換() {
+    let rig = Rig::new(None);
+    let first = {
+        let mut core = rig.core(T0);
+        core.refresh_roster(T0).await;
+        id_of(&core).expect("不靠後台")
+    };
+    put_session_with_id(rig.sessions.path(), 5001, "T-新名", SID);
+    let mut core = rig.core(T0 + 60_000);
+    core.refresh_roster(T0 + 60_000).await;
+    assert_eq!(core.roster[0].name, "T-新名", "前提：名單上已經是新名字");
+    assert_eq!(id_of(&core), Some(first));
+}
+
+#[tokio::test]
+async fn 舊版存下的編號接得上() {
+    let rig = Rig::new(ok());
+    rig.seed(PID_B);
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    assert_eq!(id_of(&core).as_deref(), Some(PID_B));
+}
+
+#[tokio::test]
+async fn 後台說併掉了_名單當輪換號_下一輪送新號_重開還是新號() {
+    let rig = Rig::new(Some(json!({"ok": true, "partners": [{"name": "T-乙", "partner_id": NEW, "replaced": PID_B}]})));
+    rig.seed(PID_B);
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    assert_eq!(rig.posted()[0]["partner_id"], json!(PID_B), "前提：這一輪送的是舊號");
+    assert_eq!(id_of(&core).as_deref(), Some(NEW));
+    assert_eq!(core.log.count(&format!("rekeyed {PID_B} -> {NEW}")), 1);
+    core.refresh_roster(T0 + 10_000).await;
+    assert_eq!(rig.posted()[0]["partner_id"], json!(NEW));
+    drop(core);
+    let mut again = rig.core(T0 + 20_000);
+    again.refresh_roster(T0 + 20_000).await;
+    assert_eq!(id_of(&again).as_deref(), Some(NEW));
+}
+
+#[tokio::test]
+async fn 後台不收的編號換一個新的() {
+    let rig = Rig::new(Some(json!({"ok": true, "partners": [], "refused": [PID_B]})));
+    rig.seed(PID_B);
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    let fresh = id_of(&core).expect("換了新的");
+    assert_ne!(fresh, PID_B);
+    core.refresh_roster(T0 + 10_000).await;
+    assert_eq!(rig.posted()[0]["partner_id"], json!(fresh));
+}
+
+#[tokio::test]
+async fn 目錄檔暫時讀不到_沒有代號也不送_讀到了才有() {
+    let rig = Rig::new(ok());
+    let file = rig.work.path().join(PARTNER_DIRECTORY_FILE);
+    std::fs::create_dir(&file).unwrap();
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    assert_eq!(id_of(&core), None);
+    assert_eq!(rig.posted()[0], json!({"name": "T-乙", "engine": "claude", "session_id": SID}));
+    assert_eq!(core.log.count("temporarily unreadable"), 1, "一直讀不到只記一次");
+    std::fs::remove_dir(&file).unwrap();
+    core.refresh_roster(T0 + 10_000).await;
+    assert!(id_of(&core).is_some());
+    assert!(file.is_file(), "存下來了");
+}
+
+#[tokio::test]
+async fn 目錄壞檔不影響收發_記一行_換成好檔() {
+    let rig = Rig::new(ok());
+    let file = rig.work.path().join(PARTNER_DIRECTORY_FILE);
+    std::fs::write(&file, "壞掉了{").unwrap();
+    let mut core = rig.core(T0);
+    assert_eq!(core.log.count("partner-directory.json unreadable"), 1);
+    core.refresh_roster(T0).await;
+    assert!(id_of(&core).is_some());
+    assert!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).is_ok());
+}
+
+mod stall_it;
+mod rekey_it;
+mod keyed_it;
+mod bad_copy_it;
+mod vet_it;

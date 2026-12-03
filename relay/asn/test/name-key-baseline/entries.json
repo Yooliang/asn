@@ -22,5 +22,7 @@
   "functions": ["relay.partner_resolve"]
  },
  "callsNote": "resolve_typed／resolve_address／畫面端入口函式的呼叫處登記：{ \"file\": 路徑, \"fn\": 函式名, \"count\": 處數, \"kind\": \"typed 或 address\", \"why\": 理由 }",
- "calls": []
+ "calls": [
+    { "file": "relay/asn/src-tauri/src/bridge/core/identity.rs", "fn": "resolve_address", "count": 1, "kind": "address", "why": "收信路徑唯一換代號處：信件收件名、群組成員名、收發室回報的收件與寄件視窗名（寄信位址）在這裡換成名單上的夥伴代號" }
+  ]
 }

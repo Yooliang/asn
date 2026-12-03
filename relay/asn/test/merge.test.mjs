@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { splitTabs } from '../ui/lib/panels.mjs'
 import { DEFAULT_LOOK, DEFAULT_SIZE, closeTab, foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../ui/lib/merge.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 
@@ -65,7 +66,7 @@ test('切模式：指引、設定的分頁不是好友——先拆開，好友�
   assert.deepEqual(r.openWindows, ['W/a', 'W/b'], '面板分頁不會被當成好友開對話視窗')
   const back = switchMode('split', 'merged', { windowIds: ['W/a'] })
   assert.deepEqual(back.tabs, ['W/a'])
-  const hub = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const hub = jsSource('ui/list.js')
   assert.ok(hub.includes('await windowApi.closeAllPanels()') && hub.includes('closedPanels.map(panelTabId)') && hub.includes('await openPanel(kind, ui.panel[kind])'), '樞紐切模式時也轉指引、設定')
 })
 
@@ -171,7 +172,7 @@ test('工具列位置：預設在輸入框上方；只有 top／bottom，壞值�
 
 // 守門：對話區元件真的用了這些純函式決定版面；樞紐有接上設定與分頁（拿掉就紅）
 test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 switchMode／chatShown 並存三個設定', async () => {
-  const pane = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(pane.includes('paneClasses({ dpMode: props.dpMode, bubble: props.bubble, collapsed: props.dpCollapsed, toolbar: props.toolbar })'))
   assert.ok(pane.includes('msgLayout(k, { dpMode: props.dpMode, bubble: props.bubble })'))
   assert.ok(pane.includes('foldBarArrow(side.value, collapsed.value)'))
@@ -182,11 +183,11 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   for (const label of ['表情符號', '傳送震動']) assert.ok(pane.includes(`aria-label="${label}"`), `缺 aria-label ${label}`)
   assert.ok(!pane.includes('class="tool caret"') && !pane.includes('>▾</button>'), '表情鈕旁不放重複的 ▾')
   assert.ok(!/>\s*(🙂|〰)?\s*(表情符號|傳送震動)\s*</.test(pane), '工具列按鈕不該再有文字')
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   assert.ok(css.includes('.dp-left .conv,.dp-left .compose-row{flex-direction:row-reverse}'))
   assert.ok(css.includes('.tb-bottom .compose-main{flex-direction:column-reverse}'))
   for (const t of ['tone-same', 'tone-me', 'tone-them']) assert.ok(css.includes('.m-body.' + t), `style.css 缺 ${t}`)
-  const hub = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const hub = jsSource('ui/list.js')
   for (const k of ['switchMode(from, to', 'chatShown(ui, id', 'toggleCollapsed(ui.collapsed)', 'closeChatTab(ui, id)', 'openChatTab(ui, id', 'pinnedChat', 'dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed']) assert.ok(hub.includes(k), `list.js 缺 ${k}`)
   const htmlTab = fs.readFileSync(path.join(UI, 'list.html'), 'utf8')
   assert.ok(htmlTab.includes('@contextmenu.prevent="openChatTabMenu(t.id, $event)"'))
@@ -194,8 +195,8 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   const fromBar = htmlTab.slice(htmlTab.indexOf('<div class="tabbar"'), htmlTab.indexOf('class="av-menu ctab-menu"'))
   const opens = (fromBar.match(/<div[\s>]/g) || []).length, closes = (fromBar.match(/<\/div>/g) || []).length
   assert.ok(closes >= opens, '分頁選單必須在 .tabbar 結束之後')
-  assert.ok(/\.ctab-menu\{position:fixed/.test(fs.readFileSync(path.join(UI, 'style.css'), 'utf8')), '分頁選單要 position:fixed')
-  assert.ok(/\.buddy-menu[\s\S]*position:fixed/.test(fs.readFileSync(path.join(UI, 'style.css'), 'utf8')), '名單右鍵選單要 position:fixed')
+  assert.ok(/\.ctab-menu\{position:fixed/.test(styleCss()), '分頁選單要 position:fixed')
+  assert.ok(/\.buddy-menu[\s\S]*position:fixed/.test(styleCss()), '名單右鍵選單要 position:fixed')
   assert.ok(!htmlTab.includes('g-launch') && !htmlTab.includes('開新夥伴…'), '組標題旁與右鍵不保留舊入口')
   // 「＋」在個人訊息右邊（#349），搜尋列只留搜尋
   const psmRow = htmlTab.slice(htmlTab.indexOf('class="me-psm-row"'), htmlTab.indexOf('class="me-np"'))
@@ -219,7 +220,7 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
 })
 
 test('分頁右鍵選單：按選單以外任何地方（pointerdown 捕獲）、Esc、視窗失焦都會收起', () => {
-  const js = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /addEventListener\('pointerdown'[\s\S]*closest\('\.ctab-menu'\)[\s\S]*closeChatTabMenu\(\)[\s\S]*true\)/)
   assert.match(js, /Escape' && chatTabMenu\.value\) closeChatTabMenu\(\)/)
   assert.match(js, /addEventListener\('blur'[\s\S]*closeChatTabMenu\(\)/)
@@ -227,7 +228,7 @@ test('分頁右鍵選單：按選單以外任何地方（pointerdown 捕獲）�
 
 // 守門：#60 改壞過——欄寬不夠把大頭貼裁一半、兩顆擠在最上面、收合鈕變成欄底小箭頭
 test('守門：側欄寬度不小於大頭貼 xl 尺寸；對方在上、自己在下；橫條收合鈕在兩顆大頭貼之後；收起時仍可點', () => {
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   const xl = Number(/\.dp\.xl\{width:(\d+)px/.exec(css)[1])
   const varXl = Number(/\.dp-side\{--dp-xl:(\d+)px/.exec(css)[1])
   assert.ok(varXl >= xl, '側欄大頭貼尺寸變數不得小於 xl')
@@ -235,7 +236,7 @@ test('守門：側欄寬度不小於大頭貼 xl 尺寸；對方在上、自己�
   assert.ok(!/\.dp-side\{[^}]*;width:\d+px/.test(css), '側欄不得寫死像素寬度')
   assert.ok(/\.dp-side-stack\{[^}]*justify-content:space-between/.test(css), '兩顆大頭貼上下分開，不擠在最上面')
   assert.ok(/\.dp-fold-strip\{flex:1/.test(css), '收起時留一條整欄高的可點條')
-  const pane = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   const i = pane.indexOf('<aside class="dp-side"')
   const f = pane.indexOf('<asn-avatar size="xl" :src="friendAv"', i), bar1 = pane.indexOf('class="dp-fold-bar"', f), m = pane.indexOf("'st-' + me.status", i), bar2 = pane.indexOf('class="dp-fold-bar"', m)
   assert.ok(i > 0 && f > i && bar1 > f && m > bar1 && bar2 > m, '順序：對方大頭貼、其下橫條、自己大頭貼、其下橫條')
@@ -244,7 +245,7 @@ test('守門：側欄寬度不小於大頭貼 xl 尺寸；對方在上、自己�
 })
 
 test('「點一下換大頭貼」提示不被左側頁籤與名單蓋住：.me 自成較高的堆疊層', () => {
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   assert.match(css, /\.me\{position:relative;z-index:50;/)
 })
 
@@ -280,7 +281,7 @@ test('窄視窗：並排但放不下展開的大頭貼欄就自動收起', () =>
 })
 
 test('守門（#1192）：list.js 每個從名單開分頁的入口（openChatTab）之後都設 pane.showList = false，也不監看 tabs／active 來切窗格', () => {
-  const src = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const src = jsSource('ui/list.js')
   const lines = src.split(/\r?\n/)
   const calls = lines.map((l, i) => [l, i]).filter(([l]) => /Object\.assign\(ui, openChatTab\(/.test(l))
   assert.ok(calls.length >= 4, `openChatTab 的入口太少（${calls.length}），規則可能失效`)
@@ -297,7 +298,7 @@ test('大頭貼欄自動收起時展開鈕反灰（#1293）：只在窄視窗且
 })
 
 test('守門（#1293）：chatpane 三顆收合鈕都吃 foldLocked 反灰，提示用 foldTip（title 與 aria-label）；list.html 傳 dp-locked', () => {
-  const src = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
+  const src = jsSource('ui/lib/chatpane.mjs')
   const btns = src.split(/\r?\n/).filter(l => /class="dp-fold-(bar|strip)"/.test(l))
   assert.equal(btns.length, 3)
   for (const l of btns) { assert.ok(l.includes(':disabled="foldLocked"'), l.trim()); assert.ok(l.includes(':aria-label="foldTip"') && l.includes(':title="foldTip"'), l.trim()) }
@@ -305,24 +306,24 @@ test('守門（#1293）：chatpane 三顆收合鈕都吃 foldLocked 反灰，提
 })
 
 test('守門（followups）：asn:cmd 的 dp 指令鎖定時直接 return、不改 ui.collapsed', () => {
-  const js = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.equal((js.match(/c\.op === 'dp'/g) || []).length, 1)
   assert.match(js, /else if \(c\.op === 'dp'\) \{ if \(sideAutoFolded\(\{ mode: ui\.mode, width: window\.innerWidth, collapsed: ui\.collapsed \}\)\) return; ui\.collapsed = toggleCollapsed\(ui\.collapsed\) \}/)
   assert.ok(!/c\.op === 'dp'\) ui\.collapsed/.test(js), '不可回到沒看鎖定的寫法')
 })
 
 test('守門（#1293）：list.js 的 toggleDp 鎖定時直接 return、不改 ui.collapsed；style.css 有反灰樣式且 hover 排除 :disabled', () => {
-  const js = fs.readFileSync(path.join(UI, 'list.js'), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /const toggleDp = \(\) => \{ if \(sideLocked\.value\) return; ui\.collapsed = toggleCollapsed\(ui\.collapsed\) \}/)
   assert.equal((js.match(/const toggleDp\b/g) || []).length, 1)
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   assert.match(css, /\.dp-fold-bar:disabled,\.dp-fold-strip:disabled\{opacity:\.45;cursor:not-allowed\}/)
   assert.match(css, /\.dp-fold-strip:hover:not\(:disabled\)/)
   assert.match(css, /\.dp-fold-bar:hover:not\(:disabled\)/)
 })
 
 test('守門：style.css 寫死的寬度跟 merge.mjs 常數一致（大頭貼欄、收起、名單）', () => {
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
+  const css = styleCss()
   const xl = Number(css.match(/\.dp-side\{--dp-xl:(\d+)px;[^}]*width:calc\(var\(--dp-xl\) \+ (\d+)px\)/)?.slice(1).map(Number).reduce((a, b) => a + b))
   assert.equal(xl, SIDE_OPEN_W)
   assert.equal(Number(css.match(/\.dp-collapsed \.dp-side\{width:(\d+)px\}/)?.[1]), SIDE_FOLDED_W)

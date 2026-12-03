@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { clockLabel, dayPillText, sentStateText, lineRows, CONT_GAP_MS } from '../ui/lib/line-chat.mjs'
-import { skinCss } from './skin-css.mjs'
+import { skinCss } from './skin-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).getTime()
 
@@ -71,7 +71,7 @@ const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').r
 const linesWith = (src, re) => src.split('\n').filter(l => re.test(l))
 
 test('對話區：LINE 專用的節點都帶 isLine 條件，原本的名字列只在非 LINE 輸出', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   for (const cls of ['l-day', 'l-name', 'l-line']) {
     const hits = linesWith(pane, new RegExp(`<div class="${cls}"`))
     assert.equal(hits.length, 1, cls)
@@ -134,7 +134,7 @@ test('composeFieldHeight：最少一行、隨內容變高、最多六行後固�
 })
 
 test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按鈕一顆不少、沿用既有 handler 與 disabled 條件', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   for (const cls of ['lc-photo', 'lc-emo', 'picker lc-picker']) {
     const hits = linesWith(pane, new RegExp(`class="${cls}"`))
     assert.equal(hits.length, 1, cls)
@@ -166,7 +166,7 @@ test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt�
 
 test('標題列人數：電腦與手機都顯示同一份 psm（「N 位成員」），離線人數兩邊都走 offlineView', () => {
   assert.equal(roomPseudoFriend({ chatId: 'g1', name: '測試群', count: 3 }).psm, '3 位成員')
-  const bar = read('ui/lib/actionbar.mjs'), m = read('ui/m.html'), mjs = read('ui/m.js')
+  const bar = read('ui/lib/actionbar.mjs'), m = read('ui/m.html'), mjs = jsSource('ui/m.js')
   assert.match(linesWith(bar, /class="mbar-count"/)[0], /\{\{ friend\.psm \}\}/)
   assert.match(linesWith(m, /class="m-plate-count"/)[0], /\{\{ chatFriend\.psm \}\}/)
   assert.match(bar, /offlineView\(props\.names\)/); assert.match(mjs, /offlineView\(chatFriend\.value\.offline\)/)

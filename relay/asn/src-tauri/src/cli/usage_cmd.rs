@@ -176,9 +176,7 @@ pub fn row_from_flags(a: &ReportArgs, now_ms: u64) -> Value {
     Value::Object(o)
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
+use crate::heartbeat::now_ms;
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let Some((sub, rest)) = argv.split_first() else {

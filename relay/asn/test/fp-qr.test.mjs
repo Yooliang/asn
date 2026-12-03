@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { QR_TEXT, QUIET, MODULE_PX, drawPlan, normalizeQr, paint } from '../ui/lib/fp-qr.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -75,7 +76,7 @@ test('跳出的視窗：只用 canvas（沒有 v-html）、QR 向本機要、Rus
   assert.doesNotMatch(sec + read('../ui/lib/fp-qr.mjs').replace(/^\s*\/\/.*$/gm, ''), /v-html|innerHTML|toDataURL|insertAdjacentHTML/)
   assert.match(read('../ui/lib/fp-qr.mjs'), /<canvas /)
   assert.match(read('../ui/panel.js'), /knownDeviceApi\.ownFingerprintQr\(\)/)
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const own = lib.slice(lib.indexOf('async fn device_own_fingerprint_qr('), lib.indexOf('async fn device_own_fingerprint_qr(') + 500).split('\n}\n')[0]
   assert.match(own, /fp_scan::qr_rows\(&app\.node, &device_id::fingerprint\(&k\.public_b64\(\)\)\)/, '內容是這台的節點與完整指紋')
 })

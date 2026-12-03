@@ -1,0 +1,272 @@
+//! 內建通道工作者的對話帳本：工作資料夾的 acp-sessions.json
+//! （{"version":1,"workers":{固定編號鍵: {session_id, protocol, command, preamble_fp, updated}}}），重啟後靠它接回同一段對話。
+//! 以固定編號鍵認人（#2479）：改名不用搬，同名另開的是另一位、接不到舊對話。指令或協定換了也不沿用。
+//! 每筆的 `preamble_fp`（#2351）是上次成功送出的開場說明全文的指紋；接回舊對話時，指紋缺或跟這次要送的不同就重送開場說明，
+//! 免得舊對話裡還留著「你目前是唯讀的」之類過時的說明。
+use crate::bridge::engines::acp_config::{WorkerCfg, WorkerKey};
+use crate::bridge::engines::rpc::Log;
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+/// 帳本的檔名（工作資料夾底下）
+pub const SESSIONS_FILE: &str = "acp-sessions.json";
+const VERSION: u64 = 1;
+
+#[derive(Clone)]
+struct Entry {
+    session_id: String,
+    protocol: String,
+    command: String,
+    preamble_fp: String,
+}
+
+impl Entry {
+    /// 這一筆可以給這個設定沿用嗎：協定、指令都相同（是不是同一位由鍵決定）
+    fn fits(&self, cfg: &WorkerCfg) -> bool {
+        self.protocol == cfg.protocol && self.command == cfg.command
+    }
+}
+
+/// 帳本檔讀到哪裡（和夥伴目錄存檔同樣的分法）
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Disk {
+    /// 讀成了、沒有檔、或壞檔（當沒有，之後蓋掉）
+    #[default]
+    Usable,
+    /// 暫時讀不到：下次用到帳本時再讀一次，讀成之前不寫
+    Unread,
+    /// 較新版本寫的：不用、不覆寫
+    Newer,
+}
+
+#[derive(Default)]
+struct Ledger {
+    disk: Disk,
+    rows: HashMap<WorkerKey, Entry>,
+    /// 暫時讀不到的期間清掉的：之後讀成了也不接回來
+    cleared: HashSet<WorkerKey>,
+    /// 不接回也不記對話的鍵：同一個值有兩位以上在用
+    shared: HashSet<WorkerKey>,
+}
+
+/// 讀帳本檔：回 (讀到哪裡, 各筆, 要寫進 log 的話)
+fn load(file: &Path) -> (Disk, HashMap<WorkerKey, Entry>, Option<String>) {
+    let none = |disk, note: String| (disk, HashMap::new(), Some(note));
+    let damaged = |e: &dyn std::fmt::Display| none(Disk::Usable, format!("{SESSIONS_FILE} 讀不懂，當作沒有：{e}"));
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Disk::Usable, HashMap::new(), None),
+        // 內容不是合法文字＝壞檔；其餘（被占用、權限…）是暫時讀不到
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return damaged(&e),
+        Err(e) => return none(Disk::Unread, format!("{SESSIONS_FILE} 暫時讀不到，讀成之前不寫：{e}")),
+    };
+    let v: Value = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+        Ok(v) => v,
+        Err(e) => return damaged(&e),
+    };
+    // 先看版本再解結構：較新版本的結構可能完全不同，不能當成壞檔蓋掉
+    if v.get("version").and_then(Value::as_u64).is_some_and(|n| n != VERSION) {
+        return none(Disk::Newer, format!("{SESSIONS_FILE} 是較新版本寫的：不用、不覆寫"));
+    }
+    let rows = v.get("workers").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, s)| {
+        let g = |f: &str| s.get(f).and_then(Value::as_str).unwrap_or("").to_string();
+        Some((WorkerKey::new(k)?, Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp") }))
+    });
+    (Disk::Usable, rows.collect(), None)
+}
+
+pub struct Store {
+    file: PathBuf,
+    state: Mutex<Ledger>,
+    log: Log,
+}
+
+impl Store {
+    pub fn open(file: PathBuf, log: Log) -> Arc<Store> {
+        let (disk, rows, note) = load(&file);
+        if let Some(n) = note {
+            log(n);
+        }
+        Arc::new(Store { file, state: Mutex::new(Ledger { disk, rows, ..Default::default() }), log })
+    }
+
+    /// 拿帳本。先前暫時讀不到的，這裡再讀一次；讀成了把檔裡的接回來（這段時間記下與清掉的以記憶體為準）
+    fn ledger(&self) -> MutexGuard<'_, Ledger> {
+        let mut g = self.state.lock().unwrap();
+        if g.disk != Disk::Unread {
+            return g;
+        }
+        let (disk, rows, note) = load(&self.file);
+        if disk != Disk::Unread {
+            if let Some(n) = note {
+                (self.log)(n);
+            }
+            let l = &mut *g;
+            l.disk = disk;
+            for (key, e) in rows {
+                if !l.cleared.contains(&key) {
+                    l.rows.entry(key).or_insert(e);
+                }
+            }
+            l.cleared.clear();
+            self.persist(l);
+        }
+        g
+    }
+
+    /// 同一個固定編號鍵有兩位以上在用（多半是手抄設定）：這些鍵不接回也不記對話，免得兩位接上同一段
+    pub fn set_shared(&self, keys: HashSet<WorkerKey>) {
+        self.state.lock().unwrap().shared = keys;
+    }
+
+    /// 這個固定編號鍵是不是有兩位以上在用
+    pub fn is_shared(&self, key: &WorkerKey) -> bool {
+        self.state.lock().unwrap().shared.contains(key)
+    }
+
+    fn entry(&self, cfg: &WorkerCfg) -> Option<Entry> {
+        let key = cfg.key()?;
+        let g = self.ledger();
+        g.rows.get(&key).filter(|e| e.fits(cfg) && !g.shared.contains(&key)).cloned()
+    }
+
+    pub fn get(&self, cfg: &WorkerCfg) -> String {
+        self.entry(cfg).map(|e| e.session_id).unwrap_or_default()
+    }
+
+    /// 上次成功送出的開場說明的指紋；沒有這一筆、指令或協定換了、這一筆沒這欄，都是空字串（＝缺）
+    pub fn preamble_fp(&self, cfg: &WorkerCfg) -> String {
+        self.entry(cfg).map(|e| e.preamble_fp).unwrap_or_default()
+    }
+
+    /// 記對話編號。編號沒變（同協定、同指令）就保留指紋；換了新對話，指紋清空（新對話還沒收過開場說明）
+    pub fn set(&self, cfg: &WorkerCfg, id: &str) {
+        let Some(key) = cfg.key() else { return };
+        let mut g = self.ledger();
+        if g.shared.contains(&key) {
+            return;
+        }
+        let fp = g.rows.get(&key).filter(|e| e.session_id == id && e.fits(cfg)).map(|e| e.preamble_fp.clone()).unwrap_or_default();
+        g.cleared.remove(&key);
+        g.rows.insert(key, Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp });
+        self.persist(&g);
+    }
+
+    /// 開場說明成功送出後記下指紋。這個工作者在帳本裡沒有對話編號（沒有這一筆）就不記
+    pub fn set_preamble_fp(&self, cfg: &WorkerCfg, fp: &str) {
+        let Some(key) = cfg.key() else { return };
+        let mut g = self.ledger();
+        if g.shared.contains(&key) {
+            return;
+        }
+        let Some(e) = g.rows.get_mut(&key).filter(|e| e.fits(cfg) && e.preamble_fp != fp) else { return };
+        e.preamble_fp = fp.to_string();
+        self.persist(&g);
+    }
+
+    /// 清掉某個工作者的對話編號（換班接手、移除）。下次啟動時會開全新的對話
+    pub fn clear(&self, cfg: &WorkerCfg) {
+        let Some(key) = cfg.key() else { return };
+        let mut g = self.ledger();
+        if g.disk == Disk::Unread {
+            g.cleared.insert(key.clone());
+        }
+        if g.rows.remove(&key).is_some() {
+            self.persist(&g);
+        }
+    }
+
+    fn persist(&self, l: &Ledger) {
+        if l.disk != Disk::Usable {
+            return;
+        }
+        let workers: Map<String, Value> = l
+            .rows
+            .iter()
+            .map(|(k, e)| (k.as_str().to_string(), json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "updated": crate::heartbeat::now_ms() })))
+            .collect();
+        let text = json!({ "version": VERSION, "workers": workers }).to_string();
+        if let Err(e) = crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::STATE) {
+            (self.log)(format!("{SESSIONS_FILE} 存不了：{e}"));
+        }
+    }
+
+    /// 記一行 log（改名時檔案寫不進去的細節記在這裡，畫面只給簡短原因）
+    pub fn note(&self, m: String) {
+        (self.log)(m)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bridge::engines::acp_config::normalize_worker;
+
+    fn keyed(key: &str) -> WorkerCfg {
+        let raw = json!({"name": "A", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": key});
+        normalize_worker(&raw, Path::new("/wd"), 0).unwrap().0
+    }
+    fn open(file: &Path) -> Arc<Store> {
+        Store::open(file.to_path_buf(), Arc::new(|_| {}))
+    }
+    const ONE: &str = r#"{"version":1,"workers":{"k1":{"session_id":"s1","protocol":"acp","command":"x","preamble_fp":"fp1"}}}"#;
+
+    #[test]
+    fn _2479_帳本版本不認得就不用也不覆寫() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        let newer = ONE.replace("\"version\":1", "\"version\":2");
+        std::fs::write(&file, &newer).unwrap();
+        let store = open(&file);
+        assert_eq!(store.get(&keyed("k1")), "");
+        store.set(&keyed("k2"), "s2");
+        store.clear(&keyed("k1"));
+        assert_eq!(store.get(&keyed("k2")), "s2", "這次執行內照記在記憶體");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
+    }
+
+    #[test]
+    fn _2479_帳本壞檔當沒有_之後蓋掉() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        std::fs::write(&file, "{壞").unwrap();
+        let store = open(&file);
+        assert_eq!(store.get(&keyed("k1")), "");
+        store.set(&keyed("k1"), "s1");
+        assert_eq!(open(&file).get(&keyed("k1")), "s1");
+    }
+
+    #[test]
+    fn _2479_帳本暫時讀不到_讀成之前不寫_讀成後接回_期間清掉的不接回() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        std::fs::create_dir_all(&file).unwrap(); // 同名資料夾：讀不到、但不是沒有檔
+        let store = open(&file);
+        let two = r#"{"version":1,"workers":{"k1":{"session_id":"s1","protocol":"acp","command":"x"},"k3":{"session_id":"s3","protocol":"acp","command":"x"}}}"#;
+        store.set(&keyed("k2"), "s2");
+        store.clear(&keyed("k3"));
+        assert!(file.is_dir(), "讀成之前不寫");
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, two).unwrap();
+        let got = ["k1", "k2", "k3"].map(|k| store.get(&keyed(k)));
+        assert_eq!(got, ["s1".to_string(), "s2".to_string(), String::new()]);
+        assert_eq!(open(&file).get(&keyed("k2")), "s2", "接回後寫得進去");
+    }
+
+    #[test]
+    fn _2479_沒有鍵的不記_撞值的鍵不接回也不記() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        std::fs::write(&file, ONE).unwrap();
+        let store = open(&file);
+        store.set(&keyed(""), "s0");
+        assert_eq!(store.get(&keyed("")), "");
+        store.set_shared([WorkerKey::new("k1").unwrap()].into_iter().collect());
+        assert_eq!((store.get(&keyed("k1")).as_str(), store.preamble_fp(&keyed("k1")).as_str()), ("", ""));
+        store.set(&keyed("k1"), "s9");
+        store.set_preamble_fp(&keyed("k1"), "fp9");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), ONE, "檔案沒動");
+    }
+}

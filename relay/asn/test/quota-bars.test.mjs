@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LOW_PCT, NO_QUOTA_TEXT, resetIn } from '../ui/lib/account-quota.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const NOW = Date.parse('2026-10-28T10:00:00Z')
 
@@ -21,5 +22,5 @@ test('接線：設定頁自己這台的 Claude 帳號畫額度條（讀 a.quota�
   assert.match(src, /<span class="dv-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="b\.pct"/)
   // #2111 ⑦：設備頁不畫額度（含 Codex／Grok 的「沒有額度資料」），額度只在帳號頁
   assert.equal(NO_QUOTA_TEXT, '沒有額度資料')
-  assert.match(fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8'), /\.dv-fill\.low\{/)
+  assert.match(styleCss(), /\.dv-fill\.low\{/)
 })

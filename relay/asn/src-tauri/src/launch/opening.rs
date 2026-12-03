@@ -58,12 +58,7 @@ fn global() -> &'static Mutex<Opening> {
     G.get_or_init(|| Mutex::new(Opening::default()))
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
+use crate::heartbeat::now_ms;
 
 /// 全程序共用的登記（現在時間取系統時鐘）
 pub(crate) fn claim(session: &str, name: &str) -> bool {

@@ -42,8 +42,8 @@ test('重開 pi、接回同一段對話：從對話檔的紀錄找回 ASN 改的
 })
 
 test('改名的名字格式：與電腦端同一套', () => {
-  for (const ok of ['小葛', 'pi-2', 'A']) assert.ok(validRename(ok), ok)
-  for (const bad of ['', '-x', 'a b', 'a/b', 'x'.repeat(41), 'a;b']) assert.ok(!validRename(bad), bad)
+  for (const ok of ['小葛', 'pi-2', 'A', 'x'.repeat(60), '長'.repeat(60)]) assert.ok(validRename(ok), ok)
+  for (const bad of ['', '-x', 'a b', 'a/b', 'x'.repeat(61), '長'.repeat(61), 'a;b']) assert.ok(!validRename(bad), bad)
 })
 
 test('控制檔：set_name 請求讀得到、壞名字略過；結果帶 name', () => {

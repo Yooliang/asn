@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createTermViewSession } from '../ui/lib/term-view.mjs'
 import { rigHub } from './helpers/rig-hub.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(['..', ...p].join('/'), import.meta.url), 'utf8')
 
@@ -41,7 +42,7 @@ test('接線：keep 離開分頁先請後台暫停；切回來先重畫再恢復
 
 test('Rust：暫停旗標、指令、註冊、迴圈裡的判斷都在（本機不能編譯，靠這個守門與 CI）', () => {
   const view = read('src-tauri', 'src', 'launch', 'term_view.rs')
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(view, /pub paused: AtomicBool,/)
   assert.match(view, /if state\.paused\.load\(Ordering::SeqCst\) \{\s*\r?\n\s*last = None;\s*\r?\n\s*port\.sleep\(Duration::from_millis\(HIDDEN_MS\)\);\s*\n\s*continue;/, '暫停：不讀、清掉上一幅、睡一下')
   assert.match(lib, /#\[cfg\(feature = "gui"\)\]\r?\n#\[cfg\(desktop\)\]\r?\n#\[tauri::command\]\r?\nfn term_view_set\(views: State<'_, Arc<TermViews>>, view_id: u64, paused: bool\)/, '只在電腦版')

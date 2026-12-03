@@ -65,7 +65,7 @@ test('導覽', () => {
 })
 
 test('守門：全文不進儲存、網址、console；只有選項按鈕，沒有輸入框；按鈕要等一下才能按', () => {
-  const js = read('../ui/m.js'), html = read('../ui/m.html')
+  const js = jsSource('ui/m.js'), html = read('../ui/m.html')
   const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   assert.ok(from > 0 && block.length > 500)
   for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'console.', 'indexedDB', 'cookie', 'location.', 'notify']) assert.ok(!block.includes(banned), banned)
@@ -88,7 +88,7 @@ test('守門：全文不進儲存、網址、console；只有選項按鈕，沒�
 })
 
 test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', () => {
-  const lib = read('../src-tauri/src/lib.rs'), and = read('../src-tauri/src/android.rs'), rel = read('../src-tauri/src/relay.rs')
+  const lib = srcModule('lib.rs'), and = read('../src-tauri/src/android.rs'), rel = srcModule('relay.rs')
   assert.match(lib, /android::android_perm_req_list/); assert.match(lib, /android::android_perm_req_decide/)
   assert.ok(!/^\s*android_perm_req/m.test(lib.slice(0, lib.indexOf('android::relay_attachment_save'))))
   assert.match(and, /build_perm_decide_body\(&id, choice_n, &hash\)\?/)
@@ -99,7 +99,7 @@ test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', ()
 })
 
 test('設定：獨立開關，預設開；說明要講內容會經後台', () => {
-  const panel = read('../ui/lib/settings-panel.mjs'), list = read('../ui/list.js'), mod = read('../src-tauri/src/bridge/mod.rs'), lib = read('../src-tauri/src/lib.rs')
+  const panel = read('../ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
   assert.match(panel, /act\('bridge-perm-phone', \$event\.target\.checked\)/)
   assert.match(list, /permPhone: s\.perm_phone !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
   assert.match(list, /case 'bridge-perm-phone': await setBridgePermPhone\(value === true\)/)
@@ -119,7 +119,7 @@ test('還在不在：在清單裡 true、不在 false、查不到 null（不能�
 })
 
 test('守門：框開著時才輪詢、只在前景、關框或切背景就停', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   const body = (head, to) => { const i = block.indexOf(head); assert.ok(i > 0, head); return block.slice(i, block.indexOf(to, i)) }
   assert.ok(WATCH_MS >= 3000 && WATCH_MS <= 10000)
@@ -159,7 +159,7 @@ test('撤回後框自己收：輪詢發現已處理（沒按過）→ handled＋
 })
 
 test('守門：自動收框只在 5 秒輪詢那條、計時器會清、確認同一筆才關', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   const body = (head, to) => { const i = block.indexOf(head); assert.ok(i > 0, head); return block.slice(i, block.indexOf(to, i)) }
   // 排程只有 pqAutoArm 一處建立，只有輪詢本體呼叫它（回前景重排也是 auto 結果才會排）
@@ -241,6 +241,7 @@ test('分隔線：ASCII 的 - _ = 要至少 8 個才算，寫檔內容裡的 ---
 
 // ---------- #1445：照原本的選項顯示＋危險提示＋按住一秒 ----------
 import { RISK_TEXT, needsCare, normalizeRisk, optionsView, riskView, truncNote } from '../ui/lib/perm-ask.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 const FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again for git", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
 const one = o => list(row({ options_full: FULL, risk: { codes: [], uncertain: false }, full_len: 15, ...o }))[0]
 
@@ -288,7 +289,7 @@ test('#1445 截斷：電腦送來的全文比截斷前短才寫還有幾字', ()
 })
 
 test('#1445 守門：警告在本文框外面（之前）、按住的按鈕綁好取消事件、點一下不送要按住的', () => {
-  const js = read('../ui/m.js'), html = read('../ui/m.html')
+  const js = jsSource('ui/m.js'), html = read('../ui/m.html')
   const sheet = html.slice(html.indexOf("nav.sheet === 'permreq'"), html.indexOf('<group-sheet'))
   assert.ok(sheet.indexOf('m-perm-warn') > 0 && sheet.indexOf('m-perm-warn') < sheet.indexOf('m-perm-text'), '警告在本文之前、在本文框外面')
   assert.match(sheet, /v-for="l in permRisk\.lines"/)

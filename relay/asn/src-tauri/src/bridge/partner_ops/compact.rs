@@ -113,7 +113,20 @@ impl PartnerOps {
     pub(crate) fn local_twin(&self) -> Arc<PartnerOps> {
         let twin = PartnerOps::new(self.relay.clone(), self.log.clone(), self.handoff_dir.clone(), Arc::new(LocalEnv(self.env.clone())), self.dirs.clone(), self.protect.clone());
         twin.share_names(self.names_arc());
+        if let Some(directory) = self.directory.lock().unwrap().clone() {
+            twin.set_directory(directory);
+        }
         twin
+    }
+
+    /// 本機發起的交接只知道對話編號：照夥伴目錄認出是哪一位（先看這段對話那扇視窗的程序，認不到再看對話編號）。
+    /// 沒接目錄、認不出來回 None，交接就照「沒帶代號」失敗，不拿名字找人
+    pub(crate) fn partner_of_session(&self, sid: &str) -> Option<PartnerId> {
+        let directory = self.directory.lock().unwrap().clone()?;
+        let os = self.env.os();
+        self.session_pid(sid)
+            .and_then(|pid| os.started_ms(pid).and_then(|at| directory.by_process(ProcRef(pid, at))))
+            .or_else(|| directory.by_session(&sid.parse().ok()?))
     }
 
     /// 掃本機活著的互動式 Claude 視窗，各自數壓縮次數（讀不到對話紀錄的略過，畫面顯示「—」）
@@ -152,7 +165,7 @@ impl PartnerOps {
                     };
                     wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom })
                 }
-                Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, 40), clean(&e.to_string(), 80))),
+                Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
         }
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
@@ -185,14 +198,14 @@ impl PartnerOps {
                 if let Some(r) = why {
                     // 額度資料沒有 5 小時窗、改只看每週：每個視窗記一次，讓人分得出走的是哪條路（只有代碼，不含帳號）
                     if r == compact::REASON_WEEKLY_ONLY && prev.get(&w.sid) != Some(&r) {
-                        me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, 40)));
+                        me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, PARTNER_NAME_MAX)));
                     }
                     st.reasons.insert(w.sid.clone(), r);
                 }
             }
             for m in &manual {
                 if !wins.iter().any(|w| w.name == *m) {
-                    me.log.line(&format!("compact: 按了「交接」但找不到視窗「{}」", clean(m, 40)));
+                    me.log.line(&format!("compact: 按了「交接」但找不到視窗「{}」", clean(m, PARTNER_NAME_MAX)));
                 }
             }
             let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual });
@@ -215,8 +228,9 @@ impl PartnerOps {
     /// 走現有的換班接手流程（寫交接檔 → 開新視窗 → 關舊視窗），做完回報給狀態機，自動交接再寄信
     async fn run_handover(self: Arc<Self>, sid: String, name: String, count: u32, auto: bool) {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new() };
-        self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, 40), if auto { "自動" } else { "手動" }));
+        let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id };
+        self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {
             let r = twin.execute(&op);
@@ -227,7 +241,7 @@ impl PartnerOps {
         .unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
         // 新視窗開了但一直沒看到（unconfirmed）時舊視窗已經關了，仍算交接完成
         let ok = r.status != "failed";
-        self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, 40), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
+        self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, PARTNER_NAME_MAX), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
         let next = {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
             let next = st.tracker.finish(&sid, ok);
@@ -245,7 +259,7 @@ impl PartnerOps {
         let (k, reason, pct) = compact::mail_fields(kind);
         // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
         let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
-        let mut body = json!({ "window": clean(name, 40), "count": count, "kind": k });
+        let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": count, "kind": k });
         if let Some(r) = reason {
             body["reason"] = json!(r);
         }
@@ -253,8 +267,8 @@ impl PartnerOps {
             body["pct"] = json!(p);
         }
         match self.relay.api_status("compact_notice", body).await {
-            Ok((200, v)) => self.log.line(&compact::notice_line(&clean(name, 40), k, v.get("notify").and_then(Value::as_str).unwrap_or(""), why.as_deref())),
-            Ok((status, _)) => self.log.line(&format!("compact-notice: 後台回 {status}，只記 log window={} kind={k}{}", clean(name, 40), why.as_deref().map(|r| format!(" reason={r}")).unwrap_or_default())),
+            Ok((200, v)) => self.log.line(&compact::notice_line(&clean(name, PARTNER_NAME_MAX), k, v.get("notify").and_then(Value::as_str).unwrap_or(""), why.as_deref())),
+            Ok((status, _)) => self.log.line(&format!("compact-notice: 後台回 {status}，只記 log window={} kind={k}{}", clean(name, PARTNER_NAME_MAX), why.as_deref().map(|r| format!(" reason={r}")).unwrap_or_default())),
             Err(e) => self.log.line(&format!("compact-notice failed: {}", clean(&e, 120))),
         }
     }

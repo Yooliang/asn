@@ -24,8 +24,37 @@ fn partner_rig() -> Rig {
     rig
 }
 
+/// 照代號問「小乙」的終端狀態。問之前讓收發橋認一次人（走正式的入口，照開窗帶的對話編號認列）
 fn state_of(rig: &Rig) -> TermStateInfo {
-    rig.svc.partner_term_state("小乙")
+    note_by_session(&rig.svc, "sid-1", "小乙", false);
+    rig.svc.partner_term_state(Some(&code_of("小乙")))
+}
+
+#[test]
+fn 開窗逾時的列_認到人就是暫時接不回_監看不多算_接回後馬上看得到() {
+    let rig = partner_rig();
+    *rig.runner.inner.clean_err.borrow_mut() = Some(TIMEOUT.into());
+    *rig.runner.inner.list_json.borrow_mut() = "[]".into();
+    rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap_err();
+    let me = code_of("小乙");
+    assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Gone, "收發橋還沒認到");
+    let layout = rig.svc.table_layout();
+    note_by_session(&rig.svc, "sid-1", "小乙", false);
+    assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Waiting, "不叫人重開");
+    assert!(rig.svc.inner.lock().unwrap().parked.iter().all(|t| t.partner_id.is_none()), "暫時接不回的列不寫代號");
+    let seen = rig.svc.mux_snapshot().expect("監看快照");
+    assert!(seen.partners.is_empty() && seen.parked.is_empty(), "監看照舊不算這一列");
+    assert_eq!(rig.svc.table_layout(), layout, "認人不改變有哪些列");
+    // 窗格出現、接回：收發橋還沒再認一次之前就看得到；列有進出，收發橋會不等間隔馬上再認
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "", 9, 0);
+    rig.svc.retry_parked();
+    assert_ne!(rig.svc.table_layout(), layout, "從暫時接不回搬回現行");
+    assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Ok);
+    assert!(rig.svc.in_service_of_partner(Some(&me)));
+    assert!(rig.svc.term_id_of_partner(Some(&me)).is_ok());
+    note_by_session(&rig.svc, "sid-1", "小乙", false);
+    assert_eq!(rig.svc.inner.lock().unwrap().sessions[0].partner_id, Some(me), "現行的列寫上代號，監看認得");
+    assert_eq!(rig.svc.mux_snapshot().expect("監看快照").partners.len(), 1);
 }
 
 #[test]
@@ -268,28 +297,29 @@ fn 三種狀態_已登記_暫時接不回_確定不在() {
     let rig = partner_rig();
     // 確定不在：什麼都沒有
     assert_eq!(state_of(&rig).state, TermState::Gone, "還沒開");
-    assert_eq!(rig.svc.partner_term_state("").state, TermState::Gone, "沒給名字");
-    assert_eq!(rig.svc.partner_term_state("agy").state, TermState::Gone, "不合夥伴名規則");
+    assert_eq!(rig.svc.partner_term_state(None).state, TermState::Gone, "沒給代號");
+    assert_eq!(rig.svc.partner_term_state(Some(&code_of("agy"))).state, TermState::Gone, "對照表裡沒有的代號");
     // 已登記
     open_partner(&rig);
     assert_eq!(state_of(&rig).state, TermState::Ok);
-    assert_eq!(rig.svc.partner_term_state("小甲").state, TermState::Gone, "別的名字");
+    assert_eq!(rig.svc.partner_term_state(Some(&code_of("小甲"))).state, TermState::Gone, "別的代號");
     // 重開 ASN、終端服務讀不到清單：暫時接不回
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "ASN:1 小乙", 9, 0);
     let mut svc2 = restarted(&rig, true);
     svc2.set_hold_config(true);
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
     svc2.reclaim().unwrap();
-    let w = svc2.partner_term_state("小乙");
-    assert_eq!(w.state, TermState::Waiting);
+    let me = code_of("小乙");
+    let w = svc2.partner_term_state(Some(&me));
+    assert_eq!(w.state, TermState::Waiting, "列上的代號跟著存檔");
     assert!(!w.reason.is_empty());
     // 清單讀成功卻沒有這個窗格：確定不在
     *rig.runner.inner.fail_substr.borrow_mut() = None;
     *rig.runner.inner.list_json.borrow_mut() = "[]".into();
     svc2.retry_parked();
-    assert_eq!(svc2.partner_term_state("小乙").state, TermState::Waiting, "第一輪沒看到只是待確認，不提示重開");
+    assert_eq!(svc2.partner_term_state(Some(&me)).state, TermState::Waiting, "第一輪沒看到只是待確認，不提示重開");
     svc2.retry_parked_at(after_first());
-    assert_eq!(svc2.partner_term_state("小乙").state, TermState::Gone);
+    assert_eq!(svc2.partner_term_state(Some(&me)).state, TermState::Gone);
     // 給畫面的是小寫字串
     assert_eq!(serde_json::to_value(TermStateInfo { state: TermState::Waiting, reason: String::new() }).unwrap()["state"], "waiting");
 }
@@ -298,11 +328,12 @@ fn 三種狀態_已登記_暫時接不回_確定不在() {
 fn 詳情用的狀態_開關關著是沒有使用終端服務_開著照三態_按鈕用的狀態不變() {
     let rig = partner_rig();
     open_partner(&rig);
-    assert_eq!(rig.svc.partner_term_state_for_info("小乙").state, TermState::Ok, "開關開著：照三態");
-    assert_eq!(rig.svc.partner_term_state_for_info("小甲").state, TermState::Gone, "開關開著、確定不在：照舊 Gone");
+    let key = rig.svc.partner_rows()[0].term_key();
+    assert_eq!(rig.svc.partner_term_state_for_info(key.as_ref()).state, TermState::Ok, "開關開著：照三態");
+    assert_eq!(rig.svc.partner_term_state_for_info(None).state, TermState::Gone, "開關開著、認不出終端列：照舊 Gone");
     let off = restarted(&rig, false);
-    assert_eq!(off.partner_term_state_for_info("小乙").state, TermState::Off, "開關關著：沒有使用終端服務");
-    assert_eq!(off.partner_term_state("小乙").state, TermState::Gone, "聊天頁按鈕用的狀態維持原樣");
+    assert_eq!(off.partner_term_state_for_info(key.as_ref()).state, TermState::Off, "開關關著：沒有使用終端服務");
+    assert_eq!(off.partner_term_state(Some(&code_of("小乙"))).state, TermState::Gone, "聊天頁按鈕用的狀態維持原樣");
     assert_eq!(serde_json::to_value(TermStateInfo { state: TermState::Off, reason: String::new() }).unwrap()["state"], "off");
 }
 
@@ -317,7 +348,7 @@ fn 夥伴數與還沒接回數_和狀態讀同一份資料() {
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
     svc2.reclaim().unwrap();
     assert_eq!(svc2.partner_term_counts(), (0, 1), "暫時接不回的算在還沒接回裡");
-    assert_eq!(svc2.partner_term_state("小乙").state, TermState::Waiting, "跟狀態一致");
+    assert_eq!(svc2.partner_term_state(Some(&code_of("小乙"))).state, TermState::Waiting, "跟狀態一致");
     *rig.runner.inner.fail_substr.borrow_mut() = None;
     svc2.retry_parked();
     assert_eq!(svc2.partner_term_counts(), (1, 0));
@@ -325,14 +356,14 @@ fn 夥伴數與還沒接回數_和狀態讀同一份資料() {
 
 #[test]
 fn 接線_開窗逾時用工作區找回_監看啟動紀錄讀終端對照表() {
-    let term = include_str!("term.rs").replace("\r\n", "\n");
+    let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let open: String = term.split("fn open_mux(").nth(1).unwrap().chars().take(9000).collect();
     assert!(open.contains("spawn_recover::find_spawned("), "逾時後要去清單找窗格");
     // 找窗格要在放開開窗鎖之前做：放開之後別的夥伴可能同時開窗，清單裡會混進別人剛開的窗格，也會與收空終端服務搶
     let (find_at, drop_at) = (open.find("spawn_recover::find_spawned(").unwrap(), open.find("drop(open_guard)").expect("開窗鎖要明確放開"));
     assert!(find_at < drop_at, "find_spawned 必須在 drop(open_guard) 之前（鎖內）");
-    let watch = include_str!("mux_watch.rs").replace("\r\n", "\n");
+    let watch = crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n");
     assert!(watch.contains("log_startup_state(&w, age, terms.partner_term_counts())"), "啟動紀錄讀終端對照表");
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("term_view_state, "), "新指令要掛上");
 }

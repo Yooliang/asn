@@ -57,7 +57,7 @@ pub(crate) trait ConsoleOs {
     fn own_pid(&self) -> u32;
 }
 
-const WORKER_REASON: &str = "這是 ASN 內建通道的工作者，沒有終端機視窗";
+pub(crate) const WORKER_REASON: &str = "這是 ASN 內建通道的工作者，沒有終端機視窗";
 const BACKGROUND_REASON: &str = "這是在背景執行的程式（沒有人在前面操作），沒有自己的終端機視窗";
 const GONE_REASON: &str = "這個程式已經結束";
 const PROC_MISSING_REASON: &str = "找不到這個程式，可能剛好結束，或不是這台電腦上的程式";
@@ -180,7 +180,7 @@ mod tests {
     use std::cell::RefCell;
 
     fn proc(pid: u32, engine: &str, label: Option<&str>, background: bool) -> ProcAgent {
-        ProcAgent { pid, engine: engine.into(), model: None, label: label.map(String::from), background, hidden: None, detail: None, place_unknown: false }
+        ProcAgent { pid, engine: engine.into(), model: None, label: label.map(String::from), background, hidden: None, detail: None, place_unknown: false, partner_id: None }
     }
     fn ask<'a>(engine: &'a str, name: &'a str, kind: &'a str, pid: Option<u32>) -> Ask<'a> {
         Ask { engine, name, kind, pid }

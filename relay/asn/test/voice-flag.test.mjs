@@ -7,7 +7,7 @@ import { AsnCore } from '../ui/lib/core.mjs'
 import { CALL_MARKER } from '../ui/lib/call-session.mjs'
 import { isVoiceMsg } from '../ui/lib/voice-mark.mjs'
 import { startFakeRelay } from './fake-relay.mjs'
-import { httpTransport, memStore } from './helpers.mjs'
+import { httpTransport, memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const NAME = 'T-ASN'
 const members = [
@@ -50,12 +50,12 @@ test('小標示：本機旗標或舊記錄的通話提示行都算語音；對�
 
 test('守門：通話兩條路徑（電腦、手機）都帶 voice 旗標；各層 send 事件把第二個參數傳下去；畫面有標示且文字純中文', () => {
   for (const f of ['lib/call-session.mjs', 'lib/mobile-call.mjs']) assert.match(read(f), /send\(`\$\{CALL_MARKER\}\\n\$\{text\}`, \{ voice: true \}\)/, f)
-  assert.match(read('lib/chatpane.mjs'), /isVoiceMsg\(m\)[^>]*>🎤 語音</)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /isVoiceMsg\(m\)[^>]*>🎤 語音</)
   assert.match(read('chat.js'), /voice: opts\?\.voice === true/)
-  assert.match(read('list.js'), /core\.send\(c\.id, c\.text, \{ voice: c\.voice === true \}\)/)
-  assert.match(read('list.js'), /const sendTo = async \(id, text, opts\) => \{ const r = await core\.send\(id, text, opts\)/)
+  assert.match(jsSource('ui/list.js'), /core\.send\(c\.id, c\.text, \{ voice: c\.voice === true \}\)/)
+  assert.match(jsSource('ui/list.js'), /const sendTo = async \(id, text, opts\) => \{ const r = await core\.send\(id, text, opts\)/)
   assert.match(read('list.html'), /\(text, opts\) => sendTo\(t\.id, text, opts\)/)
   assert.match(read('m.html'), /\(text, opts\) => sendTo\(chatFriend\.id, text, opts\)/)
-  assert.match(read('m.js'), /send: async \(text, opts\) => \{ const r = await core\.send\(lastChat\.value, text, opts\)/)
-  assert.match(read('m.js'), /const sendTo = async \(id, text, opts\) =>/)
+  assert.match(jsSource('ui/m.js'), /send: async \(text, opts\) => \{ const r = await core\.send\(lastChat\.value, text, opts\)/)
+  assert.match(jsSource('ui/m.js'), /const sendTo = async \(id, text, opts\) =>/)
 })

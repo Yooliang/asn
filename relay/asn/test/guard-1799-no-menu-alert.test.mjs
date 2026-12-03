@@ -4,6 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { readModule } from './helpers/rs-module.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { nextNotices, noticeText, viewHint } from '../ui/lib/partner-notice.mjs'
@@ -25,7 +26,7 @@ test('#1799 前端沒有任何路徑會顯示「停在一個選單」提醒（�
 })
 
 test('#1799 後端不把「認不得的選單」放進提醒清單，只寫 ui.log', () => {
-  const term = read('src-tauri/src/launch/term.rs')
+  const term = readModule(path.join(root, 'src-tauri/src/launch/term.rs'))
   const body = term.split('pub fn start_screen_watch(')[1].split('pub fn live(')[0]
   assert.match(body, /notice_for\(name, code\)/, '提醒清單要經過 notice_for（attention 回 None）')
   assert.ok(!body.includes('PartnerNotice { name: name.clone(), code }'), '不能繞過 notice_for')
@@ -40,7 +41,7 @@ test('#1799 這張不影響權限確認轉手機與夥伴自己的確認畫面',
   }
   assert.deepEqual(nextNotices([{ code: 'permission', name: '甲' }]).freshItems, [{ code: 'permission', name: '甲' }], '本機同意框照舊')
   // 後端：手機與本機確認走的函式不讀提醒清單
-  const term = read('src-tauri/src/launch/term.rs')
+  const term = readModule(path.join(root, 'src-tauri/src/launch/term.rs'))
   for (const f of ['pub fn partner_phone_offer(', 'pub fn partner_phone_answer(', 'pub fn partner_permission_prompt(', 'pub fn partner_permission_answer(', 'pub fn partner_permission_choose(']) {
     const b = term.split(f)[1].split('\n}\n')[0]
     assert.ok(!/PARTNER_NOTICES|notice_for/.test(b), f)

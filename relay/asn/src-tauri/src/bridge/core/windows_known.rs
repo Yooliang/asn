@@ -1,0 +1,174 @@
+//! Core：視窗資料、認得的夥伴、重開後等它接回的信。
+use super::*;
+
+impl Core {
+    /// #767：查一個視窗程序是不是 ASN 開的、用了哪些權限旗標（正式版接真的程序表，測試與沒有桌面時為空）
+    pub(super) fn default_window_probe() -> Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>> {
+        #[cfg(all(feature = "gui", not(test)))]
+        return Some(Arc::new(crate::launch::probe_window));
+        #[allow(unreachable_code)]
+        None
+    }
+
+    /// #767：把 Claude 視窗接回要用的資料記進存檔。程序編號沒變就不重查（查程序表有開銷）
+    pub(super) fn note_window_facts(&mut self) {
+        let windows: Vec<(PartnerId, u32, String, String, bool)> = self
+            .roster
+            .iter()
+            .filter(|w| w.name != self.cfg.mailbox_name && w.engine == "claude")
+            .filter_map(|w| {
+                let id = w.partner_id.clone().filter(|id| !self.identity.is_fleeting(id) && !self.just_closed.contains(id))?;
+                Some((id, w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true)))
+            })
+            .collect();
+        self.probed.retain(|pid, _| windows.iter().any(|w| w.1 == *pid));
+        for (id, pid, session, cwd, hidden) in windows {
+            let cached = self.probed.get(&pid).cloned();
+            let (asn_opened, perm) = match cached {
+                Some(c) => c,
+                None => {
+                    let got = self.window_probe.as_ref().map_or((false, Vec::new()), |f| f(pid));
+                    self.probed.insert(pid, got.clone());
+                    got
+                }
+            };
+            self.known.set_facts(&id, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
+        }
+    }
+
+    /// 名單更新：記下看得到的視窗；這次收發室跑著的期間看過、現在不見的，先記下不見的時間（寄給它的信照原本的做法立刻退回），
+    /// 收發室繼續跑過 FORGET_AFTER_MS 它都沒回來，才當成本人關掉、從存檔拿掉。關機時視窗比收發室早結束，收發室活不到那時候，名字會留著
+    pub(super) fn note_known_windows(&mut self, now: u64) {
+        // 只能自己收信的視窗不記進「認得的夥伴」：它結束後信照一般規則退回，重開收發室也不會當成「還沒接回來」留信
+        let rows: Vec<(String, String, Option<PartnerId>)> = self.roster.iter().filter(|w| w.name != self.cfg.mailbox_name && !w.is_self_pull()).map(|w| (w.name.clone(), w.engine.clone(), w.partner_id.clone())).collect();
+        let here: HashSet<PartnerId> = rows.iter().filter_map(|(.., id)| id.clone()).collect();
+        // 剛關掉的：這一輪名單還有它就繼續略過（關閉成功到名單掃不到之間的空檔），沒有了或過 120 秒就移出
+        self.just_closed.sweep(|id| here.contains(id), now);
+        let gone: Vec<PartnerId> = self.seen_run.iter().filter(|id| !here.contains(id)).cloned().collect();
+        for id in gone {
+            // 同一個收件位址已經換一位接上（同名、新代號）：舊的這一位不用再追（存檔裡它那一列在下面拿掉）
+            if self.address_back(&id, &here) {
+                self.missing.remove(&id);
+                self.seen_run.remove(&id);
+                continue;
+            }
+            let since = *self.missing.entry(id.clone()).or_insert(now);
+            let shown = self.shown_of(&id);
+            if now.saturating_sub(since) >= FORGET_AFTER_MS && !self.partners_seen(&shown).iter().any(|w| self.mux_pending.contains(w)) {
+                self.missing.remove(&id);
+                self.seen_run.remove(&id);
+                self.known.forget(&id);
+                self.awaiting.remove(&id);
+            }
+        }
+        // 存檔裡不在名單上、收件位址已經換一位接上的列拿掉：一個位址重開後只接回現在這一位
+        let replaced: Vec<PartnerId> = self.known.entries().into_iter().filter_map(|e| e.id).filter(|id| !here.contains(id) && self.address_back(id, &here)).collect();
+        for id in replaced {
+            self.known.forget(&id);
+        }
+        // 沒有代號的列（目錄存檔還沒讀成）下一輪再記；下一輪就換號的不記進存檔
+        for (n, e, id) in &rows {
+            let Some(id) = id else { continue };
+            if self.just_closed.contains(id) {
+                continue;
+            }
+            self.missing.remove(id);
+            self.seen_run.insert(id.clone());
+            if !self.identity.is_fleeting(id) {
+                self.known.touch(id, n, e, now);
+            }
+        }
+        // 接回來了（同一位，或同一個收件位址換一位接上）：先留著的信下一輪拉信就會照順序送
+        let back: Vec<PartnerId> = self.awaiting.keys().filter(|id| self.address_back(id, &here)).cloned().collect();
+        for id in back {
+            self.awaiting.remove(&id);
+        }
+        self.note_window_facts();
+        if let Err(e) = self.known.save_if_dirty(&self.cfg.work_dir.join(super::known::KNOWN_FILE), now) {
+            self.log.line(&format!("known-partners.json save failed: {e}"));
+        }
+    }
+
+    /// 這一位的收件位址現在有沒有人在名單上（`here`）：同一位在，或同名的另一位接上了
+    pub(super) fn address_back(&self, id: &PartnerId, here: &HashSet<PartnerId>) -> bool {
+        self.partners_at(None, &self.shown_of(id)).iter().any(|w| here.contains(w))
+    }
+
+    /// 這幾位（同一個收件位址對得到的）重開前有在線（認得夥伴的存檔有它的代號），而且收發室這次跑起來還沒看過這個位址。
+    /// 位址看過沒有，連同名的別位一起算：位址現在指到卡在確認畫面的新一位時，這次看過又不見的舊一位仍算看過
+    pub(super) fn not_seen_since_restart(&self, who: &[PartnerId]) -> bool {
+        let seen = self.seen_run.iter().any(|id| self.partners_seen(&self.shown_of(id)).iter().any(|w| who.contains(w)));
+        !seen && who.iter().any(|id| self.known.contains(id))
+    }
+
+    /// 這個收件位址現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）。目錄查不到代號的位址不等
+    pub(super) fn awaiting_return(&self, name: &str) -> bool {
+        let who = self.partners_seen(name);
+        if who.iter().any(|id| self.mux_pending.contains(id)) {
+            return true;
+        }
+        if who.iter().any(|id| self.mux_exited.contains(id)) {
+            return false;
+        }
+        self.not_seen_since_restart(&who) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS
+    }
+
+    /// 先留著這封信（留在後台信箱，不 ack）。回 false＝這個夥伴已經留了太多封（或目錄查不到代號），這封照原本的做法退回
+    pub(super) fn hold_for_return(&mut self, name: &str, id: &str) -> bool {
+        let who = self.partners_seen(name);
+        // 同名另開過、都不在名單上時不只一位：已經替它留著信的那一位優先，沒有就記在第一位
+        let Some(key) = who.iter().find(|w| self.awaiting.contains_key(w)).or_else(|| who.first()).cloned() else {
+            return false;
+        };
+        let total: usize = self.awaiting.values().map(HashSet::len).sum();
+        let n = self.awaiting.entry(key).or_default();
+        if !n.contains(id) && (n.len() >= AWAIT_MAIL_MAX || total >= AWAIT_TOTAL_MAX) {
+            return false;
+        }
+        if n.insert(id.into()) {
+            if self.await_first.len() >= 400 {
+                self.await_first.clear();
+            }
+            self.await_first.entry(id.into()).or_insert(self.now);
+            let why = if who.iter().any(|w| self.mux_lost.contains(w)) {
+                "terminal service went down, not back yet"
+            } else if who.iter().any(|w| self.mux_pending.contains(w)) {
+                "window just disappeared (service may be down or it exited), checking"
+            } else {
+                "window not back yet after restart"
+            };
+            self.log.line(&format!("id={id} to={name}: {why}, kept in inbox (waiting up to {} h)", AWAIT_GRACE_MS / 3_600_000));
+        }
+        true
+    }
+
+    /// 告訴寄件人「先留著」：同一次重開、同一位寄件人對同一位夥伴只說一次；收發室寄的、通知本身都不回
+    pub(super) async fn tell_sender_waiting(&mut self, m: &Mail, target: &str) {
+        let from_agent = m.from_agent.clone().unwrap_or_default();
+        if m.is_system_notice() || m.has_legacy_notice_mark() {
+            return;
+        }
+        if !self.awaiting_told.insert(format!("{}/{}->{target}", m.from_node, from_agent)) {
+            return;
+        }
+        let who = self.partners_seen(target);
+        let lost = who.iter().any(|id| self.mux_lost.contains(id));
+        if who.iter().any(|id| self.mux_pending.contains(id)) && !lost {
+            // 還沒確定：可能服務剛掛，也可能夥伴自己結束了（下一輪監看就知道，接著送出或退回）。不先說服務中斷
+            self.awaiting_told.remove(&format!("{}/{}->{target}", m.from_node, from_agent));
+            return;
+        }
+        if !lost && self.now.saturating_sub(self.started_at) < TELL_SETTLE_MS {
+            // 剛開好：還不知道它是不是自己結束了。信先留著，下一輪拉信再決定說「先留著」還是退回
+            self.awaiting_told.remove(&format!("{}/{}->{target}", m.from_node, from_agent));
+            return;
+        }
+        let text = if lost {
+            format!("「{target}」所在的共用終端服務中斷了，正在接回；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
+        } else {
+            format!("「{target}」在收發室重開前有在線，還沒接回來；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
+        };
+        let o = Origin { id: m.id.clone(), from_node: m.from_node.clone(), from_agent };
+        self.send_back(&o, &text, None, Some(false)).await;
+    }
+}

@@ -6,6 +6,7 @@ import { skinCss } from './skin-css.mjs'
 import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuLabel, pinnedRows, renamedChatId, sortPinned, togglePin, unpinChat, validChatId } from '../ui/lib/chat-pins.mjs'
 import { normalizePrefs } from '../ui/lib/mobile.mjs'
 import { createRowPress, rowPressBind } from '../ui/lib/row-press.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const ids = list => list.map(x => x.id)
@@ -226,7 +227,7 @@ test('長按：v-bind 用的事件組含 pointer 與 contextmenu，contextmenu �
 
 // ---------- 接線（讀檔檢查）----------
 test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   const html = read('ui/list.html')
   assert.match(js, /normalizePins\(savedMe\.chatPins\)/)
   assert.match(js, /chatPins: chatPins\.value/, '存進 asn-me.json')
@@ -244,7 +245,7 @@ test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組�
   assert.match(html, /<pin-dot v-if="isChatPinned\(x\.id\)">/, '群組頭像也有徽章')
 })
 test('接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   const html = read('ui/m.html')
   assert.match(js, /prefs\.chatPins = r\.state/)
   assert.match(js, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
@@ -255,13 +256,13 @@ test('接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」�
   assert.match(html, /:pinned="isChatPinned\(c\.id\)"/)
 })
 test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註冊', () => {
-  assert.match(read('ui/style.css'), /\.pin-dot\{[^}]*background:var\(--frame\)/, '#1729：釘選徽章就是狀態燈，顏色照狀態，不再是固定的藍色')
-  assert.doesNotMatch(read('ui/style.css'), /#2f7fe0/, '藍色圖釘圈拿掉了')
-  assert.match(read('ui/style.css'), /\.pin-dot\.st-online\{--frame:var\(--online\)\} \.pin-dot\.st-busy\{--frame:var\(--busy\)\} \.pin-dot\.st-away\{--frame:var\(--away\)\} \.pin-dot\.st-offline/, '在線綠、忙碌紅、離線灰')
-  assert.match(read('ui/style.css'), /\.avb\.pinned \.dp::before,\.room-av-wrap:has\(\.pin-dot\) \.dp::before\{display:none\}/, '現代、line 外觀釘選時原本的狀態點不畫，由圖釘接手')
+  assert.match(styleCss(), /\.pin-dot\{[^}]*background:var\(--frame\)/, '#1729：釘選徽章就是狀態燈，顏色照狀態，不再是固定的藍色')
+  assert.doesNotMatch(styleCss(), /#2f7fe0/, '藍色圖釘圈拿掉了')
+  assert.match(styleCss(), /\.pin-dot\.st-online\{--frame:var\(--online\)\} \.pin-dot\.st-busy\{--frame:var\(--busy\)\} \.pin-dot\.st-away\{--frame:var\(--away\)\} \.pin-dot\.st-offline/, '在線綠、忙碌紅、離線灰')
+  assert.match(styleCss(), /\.avb\.pinned \.dp::before,\.room-av-wrap:has\(\.pin-dot\) \.dp::before\{display:none\}/, '現代、line 外觀釘選時原本的狀態點不畫，由圖釘接手')
   assert.match(skinCss('modern'), /data-skin="modern"\] \.avb-v~\.pin-dot/)
   assert.match(skinCss('line'), /data-skin="line"\] \.avb-v~\.pin-dot/)
-  assert.match(read('ui/list.js'), /app\.component\('pin-dot', PinDot\)/)
-  assert.match(read('ui/m.js'), /app\.component\('pin-dot', PinDot\)/)
+  assert.match(jsSource('ui/list.js'), /app\.component\('pin-dot', PinDot\)/)
+  assert.match(jsSource('ui/m.js'), /app\.component\('pin-dot', PinDot\)/)
   assert.match(read('ui/lib/avatar-badge.mjs'), /<pin-dot v-if="pinned" :status="status">/)
 })

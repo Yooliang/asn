@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { autoResumeNotice, createAutoResumePoller, isMuxCrashResult, launchNoticeLogPath } from '../ui/lib/auto-resume.mjs'
+import { autoResumeNotice, createAutoResumePoller, isMuxCrashResult, launchNoticeLogPath } from '../ui/lib/auto-resume.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('接回完成：顯示位數，說明權限相同、收到信才工作、會用額度', () => {
   const n = autoResumeNotice({ state: 'done', resumed: ['甲', '乙'], failed: [] })
@@ -108,7 +108,7 @@ test('#1895 重開機後的接回：目前沒有通知，框保留，但框上�
 })
 
 test('#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在一起', () => {
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /logPath: launchNoticeLogPath\(notice, launchLogPaths\.bridgeLog\)/)
   assert.match(js, /createAutoResumePoller\(\{[^}]*log:/)
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')

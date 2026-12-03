@@ -4,8 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
-const lib = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src-tauri', 'src', 'lib.rs'), 'utf8')
+const lib = srcModule('lib.rs')
 // 兩個 invoke_handler：第一個是電腦版（#[cfg(desktop)]），第二個是手機版（#[cfg(not(desktop))]）
 const at = [...lib.matchAll(/\.invoke_handler\(/g)].map(m => m.index)
 assert.equal(at.length, 2, '預期有電腦版與手機版兩個指令清單')

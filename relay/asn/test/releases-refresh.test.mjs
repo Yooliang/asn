@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { RELEASES_MAX_AGE_MS, createReleasesRefresher, initialReleases, loadReleases, releasesStale, retryDelayMs, stampReleases } from '../ui/lib/releases.mjs'
 import { playUpdateVersion } from '../ui/lib/play-update.mjs'
-import { tabDot } from '../ui/lib/mobile.mjs'
+import { tabDot } from '../ui/lib/mobile.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const MIN = 60_000
 const T0 = 1_000_000_000_000
@@ -150,7 +150,7 @@ test('已有舊資料時重讀失敗：紅點不掉，照退避再試', async ()
 })
 
 test('接線：m.js 的前景事件走既有的 tellFg，手機只有 Play 版才自動重讀', () => {
-  const m = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+  const m = jsSource('ui/m.js')
   assert.match(m, /fgListener\?\.\(fg === true\)/)
   assert.match(m, /enabled: \(\) => upd\.enabled === false/)
   assert.match(m, /nav\.tab, t => \{ if \(t === 'me'\) relRefresh\.check\(\)/)

@@ -258,15 +258,15 @@ mod tests {
     use std::sync::Arc;
 
     const BOOT: u64 = 5_000_000;
-    /// 舊版寫的狀態檔：沒有 `ledger`
-    const OLD: &str = r#"{"seen":{"mux":[100,20000000],"partners":["甲"],"at":0},"last_resume_at":7,"lost":["乙"],"lost_at":1000,"exited":[]}"#;
+    /// 缺欄位的狀態檔：沒有 `ledger`
+    const OLD: &str = r#"{"seen":{"mux":[100,20000000],"partners":[{"id":"p_00000000000000000001","label":"甲"}],"at":0},"last_resume_at":7,"lost":[{"id":"p_00000000000000000002","label":"乙"}],"lost_at":1000,"exited":[]}"#;
 
     fn closed(name: &str) -> Basis {
         Basis::Closed { row: "1".into(), name: name.into() }
     }
 
     fn obs(name: &str) -> Observed {
-        Observed { live: Some((100, 20_000_000)), partners: vec![name.to_string()], ..Default::default() }
+        Observed { live: Some((100, 20_000_000)), partners: vec![name.into()], ..Default::default() }
     }
 
     fn saved(f: &Path) -> Value {
@@ -312,7 +312,7 @@ mod tests {
         w.attach(l.clone());
         let check = |name: &str, at: u64, events: usize| {
             let v = saved(&f);
-            assert_eq!((v["seen"]["partners"][0].as_str(), v["watch_at"].as_u64()), (Some(name), Some(at)), "{v}");
+            assert_eq!((v["seen"]["partners"][0]["label"].as_str(), v["watch_at"].as_u64()), (Some(name), Some(at)), "{v}");
             assert_eq!(v["ledger"]["events"].as_array().map_or(0, Vec::len), events, "{v}");
         };
         w.tick(&obs("甲"), 0);
@@ -374,7 +374,7 @@ mod tests {
             assert!(l.events().is_empty(), "{text}");
             assert_eq!(l.record(closed("丙")), 1);
             let v = saved(&f);
-            assert_eq!((v["lost"][0].as_str(), v["last_resume_at"].as_u64()), (Some("乙"), Some(7)), "{v}");
+            assert_eq!((v["lost"][0]["label"].as_str(), v["last_resume_at"].as_u64()), (Some("乙"), Some(7)), "{v}");
         }
         // 對照：版本對的那一份讀得進
         let (d, f) = setup();
@@ -528,17 +528,22 @@ mod tests {
         assert_eq!(having(STATE_FILE), ["launch/mux_watch.rs"]);
         let named: Vec<&str> = files.iter().filter(|(_, p)| words(p) > 0).map(|(r, _)| r.as_str()).collect();
         // term_crash_exit_tests.rs 是測試碼（term.rs 用 include! 掛進測試模組，掃描器認不出來）
-        assert_eq!(named, ["bridge/core/mux_notice.rs", "launch/mux_watch.rs", "launch/stuck_prompt.rs", "launch/term.rs", "launch/term_crash_exit_tests.rs", "launch/watch_ledger.rs", "launch/wezterm_fetch.rs", "node_rotate.rs"], "多了用到這個詞的檔：確認它沒有寫監看狀態檔再登記");
+        assert_eq!(named, ["bridge/core/mux_notice.rs", "launch/mux_watch.rs", "launch/stuck_prompt.rs", "launch/term/watch.rs", "launch/term_crash_exit_tests.rs", "launch/watch_ledger.rs", "launch/wezterm_fetch.rs", "launch/wezterm_fetch/fail_state.rs", "node_rotate.rs"], "多了用到這個詞的檔：確認它沒有寫監看狀態檔再登記");
         // 同名常數：指的是別的檔
-        for rel in ["launch/stuck_prompt.rs", "launch/wezterm_fetch.rs", "node_rotate.rs"] {
+        // wezterm_fetch.rs 切開後，常數搬到 wezterm_fetch/fail_state.rs（本檔只剩重新匯出那一行用到這個詞）
+        for rel in ["launch/stuck_prompt.rs", "launch/wezterm_fetch/fail_state.rs", "node_rotate.rs"] {
             assert!(prod(rel).contains("const STATE_FILE: &str = ") && !prod(rel).contains("mux_watch"), "{rel}");
         }
-        let term = prod("launch/term.rs");
+        let term_all: String = files.iter().filter(|(r, _)| r.as_str() == "launch/term.rs" || r.starts_with("launch/term/")).map(|(_, p)| p.as_str()).collect::<Vec<_>>().join("
+");
+        let term = term_all.as_str();
         assert_eq!(words(term), term.matches("stuck_prompt::STATE_FILE").count(), "term.rs 只用畫面停住那一個");
         let reader = prod("bridge/core/mux_notice.rs");
         assert!(!reader.contains("atomic::write") && !reader.contains("fs::write"), "收發室只讀");
         // 監看那一支只剩兩個通知檔自己寫
-        let watch = prod("launch/mux_watch.rs");
+        // mux_watch.rs 切成 mux_watch/ 底下的子模組後，寫兩個通知檔的 queue_blind／queue_notice 在 blind_notice.rs
+        let watch_all = [prod("launch/mux_watch.rs"), prod("launch/mux_watch/blind_notice.rs")].join("\n");
+        let watch = watch_all.as_str();
         assert!(!watch.contains("fn save(") && !watch.contains("fn write_state("), "舊的寫法不能加回來");
         assert_eq!(watch.matches("atomic::write(").count(), 2);
         assert!(watch.contains("atomic::write(&work_dir.join(BLIND_FILE)") && watch.contains("atomic::write(&work_dir.join(NOTICE_FILE)"));
@@ -559,10 +564,10 @@ mod tests {
     #[test]
     fn _2578_p1_守門_認領前掛上紀錄_監看用同一個_結束時封存() {
         let src = |rel: &str, text: &str| crate::settings::src_scan::prod_source_of(rel, text.replace("\r\n", "\n"));
-        let term = src("launch/term.rs", include_str!("term.rs"));
+        let term = src("launch/term.rs", crate::settings::src_scan::module_source("launch/term.rs"));
         let body = |text: &str, head: &str| text.split(head).nth(1).expect(head).split("\n}\n").next().unwrap().to_string();
         // 兩個參數同型別，傳反編譯擋不下來：呼叫端與載入端都比對完整引數
-        let lib = src("lib.rs", include_str!("../lib.rs"));
+        let lib = src("lib.rs", crate::settings::src_scan::module_source("lib.rs"));
         assert!(lib.contains(concat!("Arc::new(launch::term::", "live(&term_data_dir, &work_dir));")));
         let live = body(&term, "pub fn live(data_dir: &Path, work_dir: &Path) -> LiveTerms {");
         let gate = live.find("if cfg!(test) || std::env::args().any(|a| a == \"--shot\") {").expect("測試與截圖模式");
@@ -572,7 +577,7 @@ mod tests {
         let with = body(&term, "fn live_with(");
         let attach = with.find("svc.set_watch_ledger(ledger);").expect("掛上紀錄");
         assert!(attach < with.find("svc.reclaim()").unwrap() && attach < with.find("stop_if_empty(").unwrap(), "要早於認回與啟動收空服務");
-        let watch = src("launch/mux_watch.rs", include_str!("mux_watch.rs"));
+        let watch = src("launch/mux_watch.rs", crate::settings::src_scan::module_source("launch/mux_watch.rs"));
         let start = body(&watch, "pub fn start(terms");
         let attach = start.find("w.attach(terms.watch_ledger());").expect("監看用終端服務那一個");
         assert!(start.find("Watch::load(&file, ").unwrap() < attach && attach < start.find("loop {").unwrap());
