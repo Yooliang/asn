@@ -2,7 +2,7 @@
 // 用法：
 //   node scripts/fixed-sleeps.mjs            列出現況（每個檔案幾處）
 //   node scripts/fixed-sleeps.mjs --update   把現況寫成基準 test/golden/fixed-sleeps-baseline.json（只在「減少」時更新；增加要改成 waitFor）
-// 守門在 test/no-fixed-sleep-994.test.mjs：任何檔案的次數增加、或出現新的檔案就紅。
+// 守門在 test/tools/no-fixed-sleep-994.test.mjs：任何檔案的次數增加、或出現新的檔案就紅。
 //
 // 算進去的寫法（毫秒數 ≥ 100 才算；字面數字，或同檔 const 大寫常數（可加減乘一個字面數字）解得出來的值）：
 //   await new Promise(r => setTimeout(r, N))
@@ -15,7 +15,7 @@ import { writeFileDeep } from './file-out.mjs'
 import { isMainScript, root } from './root.mjs'
 
 export const MIN_MS = 100
-const SELF_TEST = 'no-fixed-sleep-994.test.mjs'   // 守門測試自己的樣本字串含有被掃的寫法，不掃它
+const SELF_TEST = 'tools/no-fixed-sleep-994.test.mjs'   // 守門測試自己的樣本字串含有被掃的寫法，不掃它
 export const TEST_DIR = path.join(root, 'test')
 export const BASELINE = path.join(TEST_DIR, 'golden', 'fixed-sleeps-baseline.json')
 
@@ -56,10 +56,22 @@ export function countFixedSleeps(text) {
   return n
 }
 
-/** 掃 test/*.test.mjs、test/helpers.mjs、test/helpers/*.mjs；回 { 'test/xxx.test.mjs': 次數 }（只列次數 > 0，鍵排序固定） */
+// 測試依「測什麼」放在 test/{ui,rust,tools,logic}/，要往子資料夾找；這幾個資料夾放的是共用小函式、固定樣本、基準檔、規則表，不是測試（和 run-tests.mjs 同一份名單；helpers/ 另外照舊只掃第一層）
+const NON_TEST_DIRS = new Set(['fixtures', 'helpers', 'golden', 'name-key-baseline', 'text-rules'])
+function testFilesUnder(dir, rel = '') {
+  const found = []
+  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name
+    if (e.isDirectory()) { if (!NON_TEST_DIRS.has(e.name)) found.push(...testFilesUnder(dir, r)) }
+    else if (/\.test\.mjs$/.test(e.name)) found.push(r)
+  }
+  return found
+}
+
+/** 掃 test/ 底下（含子資料夾）的 *.test.mjs、test/helpers.mjs、test/helpers/*.mjs；回 { 'test/ui/xxx.test.mjs': 次數 }（只列次數 > 0，鍵排序固定） */
 export function scanFixedSleeps(testDir = TEST_DIR) {
-  const files = []
-  for (const f of fs.readdirSync(testDir)) if ((/\.test\.mjs$/.test(f) && f !== SELF_TEST) || f === 'helpers.mjs') files.push(f)
+  const files = testFilesUnder(testDir).filter(f => f !== SELF_TEST)
+  if (fs.existsSync(path.join(testDir, 'helpers.mjs'))) files.push('helpers.mjs')
   const hd = path.join(testDir, 'helpers')
   if (fs.existsSync(hd)) for (const f of fs.readdirSync(hd)) if (f.endsWith('.mjs')) files.push(`helpers/${f}`)
   const out = {}

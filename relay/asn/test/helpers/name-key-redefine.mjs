@@ -10,7 +10,7 @@ import { MIGRATIONS, sourcesOf, versionOf } from './name-key-scan.mjs'
 
 export const REMOVE_TASK = 'E2'
 const isMigration = f => f.startsWith(MIGRATIONS) && f.endsWith('.sql')
-const isCaller = f => /^supabase\/functions\/.+\.ts$/.test(f) || /^tests\/\w+_sql\.test\.mjs$/.test(f)
+const isCaller = f => /^supabase\/functions\/.+\.ts$/.test(f) || /^supabase\/test\/\w+_sql\.test\.mjs$/.test(f)
 const within = ranges => index => ranges.some(([a, b]) => index >= a && index < b)
 const codeOf = source => sourcesOf(source.file, source.text)[0].code
 
@@ -20,7 +20,7 @@ const shapeErrors = (e, i, all) => [
   !(e.reason && e.reason.trim().length >= 2) && '要寫 reason（理由）',
   e.task !== REMOVE_TASK && `task 要寫移除任務 ${REMOVE_TASK}`,
   all.findIndex(o => o.file === e.file && o.fn === e.fn) !== i && '一個檔的同一支函式只能有一條',
-  !(isMigration(e.file ?? '') || isCaller(e.file ?? '')) && 'file 只能是 migration、supabase/functions 底下的 .ts、或 tests/ 的 *_sql.test.mjs',
+  !(isMigration(e.file ?? '') || isCaller(e.file ?? '')) && 'file 只能是 migration、supabase/functions 底下的 .ts、或 supabase/test/ 的 *_sql.test.mjs',
 ].filter(Boolean)
 
 /** 一個 SQL 檔裡函式 fn 的每一份定義：範圍、簽名、參數名、輸入參數與名字類參數（名字加型別）、本體範圍內的 R7 命中數 */

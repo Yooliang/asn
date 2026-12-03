@@ -1,5 +1,5 @@
 // 畫面截圖比對（#1763 T2）的純邏輯：PNG 解碼／編碼、像素比對、結構快照的差異、中文字檢查、報告格式。
-// 不開瀏覽器、不碰檔案系統（頁面內執行的原始碼字串也在這裡，由 ui-shots.mjs 注入），所以能直接單元測試（test/ui-shots-diff.test.mjs）。
+// 不開瀏覽器、不碰檔案系統（頁面內執行的原始碼字串也在這裡，由 ui-shots.mjs 注入），所以能直接單元測試（test/ui/ui-shots-diff.test.mjs）。
 import zlib from 'node:zlib'
 import { eachFlag } from './cli-flags.mjs'
 import { RAF2_JS } from './smoke-probe-js.mjs'

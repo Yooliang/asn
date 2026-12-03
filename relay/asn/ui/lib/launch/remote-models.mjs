@@ -22,7 +22,7 @@ export const PENDING_TIMEOUT_MS = 10 * 60 * 1000
 
 /**
  * 固定代碼 → 白話，每個代碼分 local（本機，說「這台電腦」）與 remote（別台，說「那台電腦」）兩句。
- * 鍵必須等於 Rust 端 `Code` 的全部值（test/remote-models.test.mjs 讀原始碼守門）。
+ * 鍵必須等於 Rust 端 `Code` 的全部值（test/ui/remote-models.test.mjs 讀原始碼守門）。
  * {廠牌} 由 codeText 換成廠牌名稱。不提到電腦的代碼兩句相同。
  */
 const same = (s) => Object.freeze({ local: s, remote: s })

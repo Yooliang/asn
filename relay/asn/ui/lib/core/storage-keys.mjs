@@ -1,5 +1,5 @@
 // 存檔鍵名（#1853 第 2 張）：前端要用到的「存檔欄位名」集中在這一份，只放名字，不放行為，也沒有任何程式 import 它去做事；
-// 它的用途是讓測試把「程式實際存的欄位」跟「Rust 設定層宣告的欄位」逐一對齊（見 test/storage-keys.test.mjs、test/prefs-keys.test.mjs）。
+// 它的用途是讓測試把「程式實際存的欄位」跟「Rust 設定層宣告的欄位」逐一對齊（見 test/ui/storage-keys.test.mjs、test/ui/prefs-keys.test.mjs）。
 //
 // 鍵名以 Rust 設定層（src-tauri/src/settings/docs.rs 的各個 Doc 型別）為準：DOC_FIELDS 是從那裡照抄的，不在前端另外自己定義；
 // 抄錯、Rust 改名、Rust 多了或少了欄位，對齊測試都會變紅（改 Rust 的人要同時改這裡與 docs/設定值清單.md）。
@@ -22,7 +22,7 @@ export const ONBOARD_FIELDS = Object.freeze(['done'])
 // launch-prefs.json 存檔時會有的欄位（lib/launch/launch-prefs.mjs 的 launchPrefsToSave；maxPerHourSet 只有設定頁改過才有）
 export const LAUNCH_PREFS_FIELDS = Object.freeze(['cwdAllow', 'launchDisplay', 'maxPerHourSet', 'recentCwd', 'showAdvanced'])
 
-// 各設定檔的欄位（不含 `extra`），檔名＝Doc 的 NAME。照抄 src-tauri/src/settings/docs.rs，由 test/storage-keys.test.mjs 逐一比對
+// 各設定檔的欄位（不含 `extra`），檔名＝Doc 的 NAME。照抄 src-tauri/src/settings/docs.rs，由 test/ui/storage-keys.test.mjs 逐一比對
 export const DOC_FIELDS = Object.freeze({
   'acct-prefs': ['remote_trust_own', 'remote_trust_signed', 'remote_allow_switch'],
   'agent-setup-prefs': ['remote_allow_install'],

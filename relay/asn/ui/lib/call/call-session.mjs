@@ -1,6 +1,6 @@
 // 偽通話（#99）：對話視窗按「通話」後，麥克風一直開著，說完一句（停頓約 1 秒）就在本機辨識、經現有的寄信路徑寄給這位夥伴；
 // 對方回信一到就用現有的念出功能念出來，念完回到聆聽。再按掛斷結束。
-// 不碰瀏覽器與 Tauri：麥克風、辨識、念出、寄信、計時都從外面注入，好測（見 test/call-session.test.mjs）。
+// 不碰瀏覽器與 Tauri：麥克風、辨識、念出、寄信、計時都從外面注入，好測（見 test/ui/call-session.test.mjs）。
 //   mic：{ start({ onChunk }) → Promise<void>, stop() → Promise<…>, rate }（lib/voice/mic.mjs 的 createMic）
 //   transcribe(wavBase64) → Promise<string>；sttStatus() → Promise<{ ready }>
 //   player：TtsPlayer（enqueue／stop／phase／error）；onTts(fn) → 取消訂閱函式：念出狀態改變時通知

@@ -22,7 +22,7 @@
 //!    例：`launch/config.rs` 在第 16 行組出 launcher.json 的路徑並回傳，到第 63 行起才以參數接手去讀，兩處相隔太遠；agents.json 則是把路徑
 //!    交給 `load_workers_config` 處理，實作沒有追進去。這兩個都是使用者手寫、不搬進設定層的檔（乙組），靠審查補。
 //!
-//! 兩份待搬／例外清單的規則比照 `test/invoke-exit.test.mjs`：次數只准變少、不准變多；
+//! 兩份待搬／例外清單的規則比照 `test/ui/invoke-exit.test.mjs`：次數只准變少、不准變多；
 //! 變少時清單也要同步改，否則一樣紅（讓清單只會縮、不會留著過期的空白支票）。
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

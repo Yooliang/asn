@@ -1,5 +1,5 @@
 // 設定項目「效果紀錄」（#1763 T4）的純邏輯：頁面內的控制項列舉與操作（原始碼字串，由 settings-effects.mjs 注入）、
-// 指令參數正規化、prefs／localStorage 前後差異、金鑰掃描、跟 golden 的比對。不開瀏覽器、不碰檔案，所以能直接單元測試（test/settings-effects.test.mjs）。
+// 指令參數正規化、prefs／localStorage 前後差異、金鑰掃描、跟 golden 的比對。不開瀏覽器、不碰檔案，所以能直接單元測試（test/ui/settings-effects.test.mjs）。
 //
 // 做法：在真瀏覽器開設定頁（電腦每一類、手機每一類），對頁內每個控制項「真的操作一次」（勾選、選一項、輸入後 change、按鈕），
 // 記下操作後假 Tauri 收到的指令（名稱＋參數）、設定檔（me）欄位的前後差異、localStorage 的前後差異。

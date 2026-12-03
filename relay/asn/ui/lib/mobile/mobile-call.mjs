@@ -3,7 +3,7 @@
 //   聽：安卓內建的語音辨識（SpeechRecognizer，zh-TW），一次聽一句，句子辨識好直接給文字；
 //   念：安卓內建的語音合成（TextToSpeech，zh-TW）。電腦版的念出（tts.rs 經後台）是電腦端模組，不能編進手機，所以手機用系統的。
 // 兩者都在 Kotlin 外殼（CallVoice.kt），經 window.AsnAndroid 交給網頁；外殼的事件用 native.onEvent 收。
-// 這個檔案不碰瀏覽器、不碰 Tauri：外殼（native）、寄信（send）、計時都從外面注入，好測（見 test/mobile-call.test.mjs）。
+// 這個檔案不碰瀏覽器、不碰 Tauri：外殼（native）、寄信（send）、計時都從外面注入，好測（見 test/ui/mobile-call.test.mjs）。
 //   native：{ available(), micState(), requestMic(), listen(), stopListen(), speak(id, text), stopSpeak(), end(), onEvent(fn) → 取消訂閱 }
 //   外殼事件：{t:'perm',granted} {t:'level',v} {t:'partial',text} {t:'result',text} {t:'error',kind}
 //             {t:'tts-done',id} {t:'tts-error',id,message} {t:'background'}

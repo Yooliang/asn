@@ -1,5 +1,5 @@
 /* 共用畫面元件與設計變數（#2105，規範見 docs/畫面規範.md）。電腦與手機共用這一份；元件在 lib/core/ui-kit.mjs。
-   新增的樣式一律用下面的變數，不寫死 px 的字級與間距（有守門測試：test/ui-kit.test.mjs）。 */
+   新增的樣式一律用下面的變數，不寫死 px 的字級與間距（有守門測試：test/ui/ui-kit.test.mjs）。 */
 :root{
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
   --fs-1:11px; --fs-2:12px; --fs-3:14px; --fs-4:16px;

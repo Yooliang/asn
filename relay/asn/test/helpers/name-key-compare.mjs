@@ -82,7 +82,7 @@ export function overMessage(over, hits, block) {
   })
   return `名字當鍵／拿名字找人的寫法變多了：\n${parts.join('\n')}\n怎麼改：${ADVICE}`
 }
-export const underMessage = (under, block) => `名字當鍵的寫法變少了（好事），基準沒跟著改（區塊 ${block}）：\n${under.map(r => `  ${r.rule} ${r.file}：基準 ${r.base}、現在 ${r.now}`).join('\n')}\n請跑 ASN_GOLDEN_UPDATE=1 node --test test/name-key-guard.test.mjs 代刪（只減不加）`
+export const underMessage = (under, block) => `名字當鍵的寫法變少了（好事），基準沒跟著改（區塊 ${block}）：\n${under.map(r => `  ${r.rule} ${r.file}：基準 ${r.base}、現在 ${r.now}`).join('\n')}\n請跑 ASN_GOLDEN_UPDATE=1 node --test test/ui/name-key-guard.test.mjs 代刪（只減不加）`
 
 /** 只准減少的更新：基準與實際取小的，歸零的拿掉 */
 export function shrinkRules(baseRules, nowRules) {

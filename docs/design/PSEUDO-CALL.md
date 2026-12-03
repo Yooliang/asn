@@ -49,7 +49,7 @@
 
 ## 改動範圍（避開 #125 設定頁）
 
-新增 `ui/lib/call/call-vad.mjs`、`call-session.mjs`、`call-view.mjs`、`call-beats.mjs`、`ui/img/ab-call.svg`；小改 `mic.mjs`（`start({ onChunk })` 與 `rate`）、`voice-ui.mjs`（`newCall`、念出狀態訂閱）、`actionbar.mjs`、`chatpane.mjs`、`chat.js`、`chat.html`、`list.js`（只在自動念加一個條件）、`style.css`（檔尾）。沒動設定頁相關檔案。測試：`test/call-session.test.mjs`。
+新增 `ui/lib/call/call-vad.mjs`、`call-session.mjs`、`call-view.mjs`、`call-beats.mjs`、`ui/img/ab-call.svg`；小改 `mic.mjs`（`start({ onChunk })` 與 `rate`）、`voice-ui.mjs`（`newCall`、念出狀態訂閱）、`actionbar.mjs`、`chatpane.mjs`、`chat.js`、`chat.html`、`list.js`（只在自動念加一個條件）、`style.css`（檔尾）。沒動設定頁相關檔案。測試：`test/ui/call-session.test.mjs`。
 
 ## 真機要驗
 

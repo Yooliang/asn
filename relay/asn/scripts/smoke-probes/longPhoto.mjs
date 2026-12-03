@@ -104,7 +104,7 @@ export const longPhotoProbeSource = () => `(async () => {
   return { ok: true, why: lines.join('｜') };
   ${CATCH_END_JS}`
 
-// 後備輪次（#2331）：模擬低階手機記憶體不夠——畫布總像素超過門檻就配不出來，兩種失敗方式各跑一次：getContext 回 null、toBlob 回 null（其餘失敗方式如 drawImage 丟例外由 test/photo.test.mjs 的行為測試涵蓋）。
+// 後備輪次（#2331）：模擬低階手機記憶體不夠——畫布總像素超過門檻就配不出來，兩種失敗方式各跑一次：getContext 回 null、toBlob 回 null（其餘失敗方式如 drawImage 丟例外由 test/ui/photo.test.mjs 的行為測試涵蓋）。
 // 1162×3604 的長圖：第 1 輪（新規則 1162×3604 ≈ 4.19 MP）與第 2 輪（1000×3102 ≈ 3.10 MP）都超過門檻 2 MP 而失敗，
 // 第 3 輪（舊規則長邊 2048 → 660×2048 ≈ 1.35 MP）成功。斷言：寄得出去、落在「長邊 2048 的舊規則那一級」（寬高 = fitSize(1162,3604,2048)）、
 // 新規則那兩輪確實被試過也確實失敗（攔截器計數 ≥ 2，且看到過 1162×3604 這個尺寸），避免假綠。攔截在 finally 還原，並驗證還原後與原函式相同。

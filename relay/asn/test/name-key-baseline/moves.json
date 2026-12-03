@@ -1476,6 +1476,558 @@
    "to": "relay/asn/ui/pages/onboard/onboard.js",
    "reason": "#2479 目錄整理：只搬位置，內容不變",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/account-roster.test.mjs",
+   "to": "relay/asn/test/ui/account-roster.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/activity-backend.test.mjs",
+   "to": "relay/asn/test/ui/activity-backend.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/agent-tools.test.mjs",
+   "to": "relay/asn/test/ui/agent-tools.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/archive-local.test.mjs",
+   "to": "relay/asn/test/ui/archive-local.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/archive-stale.test.mjs",
+   "to": "relay/asn/test/ui/archive-stale.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/archive.test.mjs",
+   "to": "relay/asn/test/ui/archive.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/closed-reason-1611.test.mjs",
+   "to": "relay/asn/test/ui/closed-reason-1611.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/cloud-panel.test.mjs",
+   "to": "relay/asn/test/ui/cloud-panel.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/core.test.mjs",
+   "to": "relay/asn/test/ui/core.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-list-page.test.mjs",
+   "to": "relay/asn/test/ui/device-list-page.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-name.test.mjs",
+   "to": "relay/asn/test/ui/device-name.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-order.test.mjs",
+   "to": "relay/asn/test/ui/device-order.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-page-accounts-2111g.test.mjs",
+   "to": "relay/asn/test/ui/device-page-accounts-2111g.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-split-page.test.mjs",
+   "to": "relay/asn/test/ui/device-split-page.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/dims.test.mjs",
+   "to": "relay/asn/test/ui/dims.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/display-only.test.mjs",
+   "to": "relay/asn/test/ui/display-only.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/e2e.test.mjs",
+   "to": "relay/asn/test/ui/e2e.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/elevated.test.mjs",
+   "to": "relay/asn/test/ui/elevated.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/event-gate.test.mjs",
+   "to": "relay/asn/test/ui/event-gate.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/flags-guard.test.mjs",
+   "to": "relay/asn/test/ui/flags-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/foundation-list.test.mjs",
+   "to": "relay/asn/test/logic/foundation-list.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/gemini-quota-ui.test.mjs",
+   "to": "relay/asn/test/ui/gemini-quota-ui.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/group-flow.test.mjs",
+   "to": "relay/asn/test/ui/group-flow.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/groups.test.mjs",
+   "to": "relay/asn/test/ui/groups.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/hide-asn-windows.test.mjs",
+   "to": "relay/asn/test/ui/hide-asn-windows.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/line-skin.test.mjs",
+   "to": "relay/asn/test/ui/line-skin.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/local-sign-publish.test.mjs",
+   "to": "relay/asn/test/rust/local-sign-publish.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/logic.test.mjs",
+   "to": "relay/asn/test/ui/logic.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/login-not-saved.test.mjs",
+   "to": "relay/asn/test/ui/login-not-saved.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/menu-fixed.test.mjs",
+   "to": "relay/asn/test/ui/menu-fixed.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile-launch.test.mjs",
+   "to": "relay/asn/test/ui/mobile-launch.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile-notice-tab.test.mjs",
+   "to": "relay/asn/test/ui/mobile-notice-tab.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile-ops.test.mjs",
+   "to": "relay/asn/test/ui/mobile-ops.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile-term-view.test.mjs",
+   "to": "relay/asn/test/ui/mobile-term-view.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile.test.mjs",
+   "to": "relay/asn/test/ui/mobile.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/modern-top.test.mjs",
+   "to": "relay/asn/test/ui/modern-top.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/no-partial-dark-2189.test.mjs",
+   "to": "relay/asn/test/ui/no-partial-dark-2189.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/op-progress-inline-1800.test.mjs",
+   "to": "relay/asn/test/ui/op-progress-inline-1800.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/pager-raster.test.mjs",
+   "to": "relay/asn/test/ui/pager-raster.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/partner-ops-ui.test.mjs",
+   "to": "relay/asn/test/ui/partner-ops-ui.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/partner-ops.test.mjs",
+   "to": "relay/asn/test/ui/partner-ops.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/plain-message-guard-2183.test.mjs",
+   "to": "relay/asn/test/ui/plain-message-guard-2183.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/profile-panel.test.mjs",
+   "to": "relay/asn/test/ui/profile-panel.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/release-android-workflow-guard.test.mjs",
+   "to": "relay/asn/test/tools/release-android-workflow-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/release-linux-workflow-guard.test.mjs",
+   "to": "relay/asn/test/tools/release-linux-workflow-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/release-rehearsal-guard.test.mjs",
+   "to": "relay/asn/test/rust/release-rehearsal-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/release-workflow-guard.test.mjs",
+   "to": "relay/asn/test/tools/release-workflow-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/result-toast.test.mjs",
+   "to": "relay/asn/test/ui/result-toast.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/roster-engines.test.mjs",
+   "to": "relay/asn/test/ui/roster-engines.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/search.test.mjs",
+   "to": "relay/asn/test/ui/search.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/settings-list.test.mjs",
+   "to": "relay/asn/test/ui/settings-list.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/site-deploy-workflow-guard.test.mjs",
+   "to": "relay/asn/test/logic/site-deploy-workflow-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/smoke-registry.test.mjs",
+   "to": "relay/asn/test/tools/smoke-registry.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/smoke-reset-times.test.mjs",
+   "to": "relay/asn/test/ui/smoke-reset-times.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/smoke-ui.test.mjs",
+   "to": "relay/asn/test/ui/smoke-ui.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/tabs.test.mjs",
+   "to": "relay/asn/test/ui/tabs.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/task-manager.test.mjs",
+   "to": "relay/asn/test/ui/task-manager.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/task-restart-placeholder-1860f.test.mjs",
+   "to": "relay/asn/test/ui/task-restart-placeholder-1860f.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/term-remote-listen.test.mjs",
+   "to": "relay/asn/test/ui/term-remote-listen.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/ui-shots-diff.test.mjs",
+   "to": "relay/asn/test/ui/ui-shots-diff.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/wezterm-linux-pins-guard.test.mjs",
+   "to": "relay/asn/test/logic/wezterm-linux-pins-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/acct_quota_drop_missing_expired_sql.test.mjs",
+   "to": "supabase/test/acct_quota_drop_missing_expired_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/acct_quota_rules_simplify_sql.test.mjs",
+   "to": "supabase/test/acct_quota_rules_simplify_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/acct_quota_week_confirm_sql.test.mjs",
+   "to": "supabase/test/acct_quota_week_confirm_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/acct_roster_sql.test.mjs",
+   "to": "supabase/test/acct_roster_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/claude_quota_e2e_sql.test.mjs",
+   "to": "supabase/test/claude_quota_e2e_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/drop_xisu_sql.test.mjs",
+   "to": "supabase/test/drop_xisu_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/group_ai_wake_sql.test.mjs",
+   "to": "supabase/test/group_ai_wake_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/groups_p1a_sql.test.mjs",
+   "to": "supabase/test/groups_p1a_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/guard_2161_online_window_sql.test.mjs",
+   "to": "supabase/test/guard_2161_online_window_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/inbox_exclude_sql.test.mjs",
+   "to": "supabase/test/inbox_exclude_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/last_active_sql.test.mjs",
+   "to": "supabase/test/last_active_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/launch_model_sql.test.mjs",
+   "to": "supabase/test/launch_model_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/member_device_label_sql.test.mjs",
+   "to": "supabase/test/member_device_label_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/mod_status_sql.test.mjs",
+   "to": "supabase/test/mod_status_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/notice_center_sql.test.mjs",
+   "to": "supabase/test/notice_center_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/owner_mail_phone_sql.test.mjs",
+   "to": "supabase/test/owner_mail_phone_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_avatar_sql.test.mjs",
+   "to": "supabase/test/partner_avatar_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_id_sql.test.mjs",
+   "to": "supabase/test/partner_id_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_ops_partner_id_sql.test.mjs",
+   "to": "supabase/test/partner_ops_partner_id_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_succession_sql.test.mjs",
+   "to": "supabase/test/partner_succession_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_sync_drop_bad_entry_sql.test.mjs",
+   "to": "supabase/test/partner_sync_drop_bad_entry_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_sync_rename_dup_names_sql.test.mjs",
+   "to": "supabase/test/partner_sync_rename_dup_names_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/report_roster_mirror_sql.test.mjs",
+   "to": "supabase/test/report_roster_mirror_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/roadmap_page.test.mjs",
+   "to": "supabase/test/roadmap_page.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/room_member_presence_sql.test.mjs",
+   "to": "supabase/test/room_member_presence_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/roster_context_pct_sql.test.mjs",
+   "to": "supabase/test/roster_context_pct_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/roster_kind_sql.test.mjs",
+   "to": "supabase/test/roster_kind_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/roster_partner_id_sql.test.mjs",
+   "to": "supabase/test/roster_partner_id_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/trust_owner_signed_sql.test.mjs",
+   "to": "supabase/test/trust_owner_signed_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/web_sessions_sql.test.mjs",
+   "to": "supabase/test/web_sessions_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/window_rename_members_sql.test.mjs",
+   "to": "supabase/test/window_rename_members_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
   }
  ]
 }

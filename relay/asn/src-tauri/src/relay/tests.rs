@@ -357,7 +357,7 @@ fn 遠端開視窗_指定型號照統一型號規則的向量放行或擋下() {
 
 #[test]
 fn 遠端開視窗_手機畫面送出的請求經過_build_launch_body_仍帶_pi_欄位() {
-    // 與前端 test/mobile-launch-pi.test.mjs 讀同一份：前端的 buildLaunchRequest 輸出必須等於這份 request
+    // 與前端 test/ui/mobile-launch-pi.test.mjs 讀同一份：前端的 buildLaunchRequest 輸出必須等於這份 request
     let sample: Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/mobile-launch-pi-request.json")).unwrap();
     let b = build_launch_body(&sample["request"]).unwrap();
     assert_eq!(b, sample["request"], "手機送出的每個欄位（含 pi_provider、pi_model）都要原樣到後台");

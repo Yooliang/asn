@@ -62,13 +62,13 @@ cd relay/asn && npm ci && npm test          # Rust 端另有 npm run test:rust
 cd relay/asn && npm start                   # 開發模式
 
 # 官網雲端代理技能守門
-node --test tests/skill_doc.test.mjs
+node --test supabase/test/skill_doc.test.mjs
 
 # 後端共用邏輯
 cd supabase/functions && deno test -A _shared/
 
 # 念出訊息代理的簽章守門測試
-node --test tests/edge_tts_drm.test.mjs
+node --test supabase/test/edge_tts_drm.test.mjs
 
 # 根目錄測試（部分仍相依 Irori 其他檔案，搬家期間可能失敗）
 node --test tests/*.test.mjs

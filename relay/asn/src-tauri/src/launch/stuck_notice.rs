@@ -5,7 +5,7 @@
 //!
 //! 畫面代號來自背景讀畫面（term.rs 的 `partner_notices`，代號定義在 claude_screen.rs 的 `status_code`），
 //! 這裡只認 `trust` 與 `bypass_warning`；讀不到畫面、或是別的代號，呼叫端照原本的說法。
-//! 前端的小字（ui/lib/term/term-entry.mjs）與這裡的句子用同一組選項字樣，test/term-entry.test.mjs 有跨語言的一致性測試。
+//! 前端的小字（ui/lib/term/term-entry.mjs）與這裡的句子用同一組選項字樣，test/ui/term-entry.test.mjs 有跨語言的一致性測試。
 
 /// 第一次問「是否信任這個資料夾」的畫面代號
 pub(crate) const CODE_TRUST: &str = "trust";

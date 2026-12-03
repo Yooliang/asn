@@ -377,7 +377,7 @@ WantedBy=multi-user.target
 | # | 風險 | 影響 | 對策 |
 |---|---|---|---|
 | 1 | **`tauri` 相依拆不乾淨**，headless 版仍連 webkit2gtk | 無法在 Aegis 執行（缺系統庫）或要在正式機裝一堆 GUI 套件 | 階段 0 的驗收項「無 webkit／gtk」用 `ldd` 與 `strings` 自動檢查，放進 CI |
-| 2 | 動到 `lib.rs`／`bridge` 的非同步執行環境，影響 Windows／安卓正式版 | 現有用戶回歸 | `rt` 版 `gui` 路徑原樣轉呼叫 `tauri::async_runtime`；Windows 全部 Rust 測試＋端到端必跑；安卓建置也要編過（已有 `cfg` 守門測試 `test/android.test.mjs`） |
+| 2 | 動到 `lib.rs`／`bridge` 的非同步執行環境，影響 Windows／安卓正式版 | 現有用戶回歸 | `rt` 版 `gui` 路徑原樣轉呼叫 `tauri::async_runtime`；Windows 全部 Rust 測試＋端到端必跑；安卓建置也要編過（已有 `cfg` 守門測試 `test/ui/android.test.mjs`） |
 | 3 | **ack 時機語意差異**（§5.3） | 橋當機時 Aegis 的信遺失，或重複問成員（每次問都會花成員帳號額度） | 引擎在寄回成功後才 ack；契約測試「ask 完成前殺行程→重啟後必須重問且不重複回覆」 |
 | 4 | Aegis API 沒有認證、且介面屬 OneStack 另一個專案（`app/api/agent_chat.py`），可能改版 | 橋靜默壞掉 | 契約測試固定回應格式；對 `status` 未知值照實回報（Node 版已如此）；在 Aegis 側加一條回報給 aegis 維護者的備忘：此介面有外部呼叫者 |
 | 5 | Grok 沙盒可能不允許執行外來二進位、或架構未知 | 階段 1 做不起來 | 階段 0 先驗證；失敗則 Grok 維持官網「技能自產腳本」路線 |

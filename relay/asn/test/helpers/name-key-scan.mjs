@@ -15,8 +15,8 @@ const LANG = Object.freeze({ '.rs': 'rs', '.js': 'js', '.mjs': 'js', '.cjs': 'js
 // 守門自己的檔：裡面滿是拿來驗規則的假程式碼。逐一列名，新增守門檔要加在這裡
 const SELF_HELPERS = ['base', 'calls', 'compare', 'entries', 'moves', 'parens', 'r2', 'redefine', 'rules', 'scan', 'sql', 'strip', 'words']
 const SELF = new Set([
-  'relay/asn/test/name-key-guard.test.mjs',
-  'relay/asn/test/name-key-base.test.mjs',
+  'relay/asn/test/ui/name-key-guard.test.mjs',
+  'relay/asn/test/rust/name-key-base.test.mjs',
   ...SELF_HELPERS.map(n => `relay/asn/test/helpers/name-key-${n}.mjs`),
 ])
 // supabase/sql 是舊後台已套用的編號 SQL 與回復檔：歷史，不掃（回復檔本來就是把舊定義放回去）

@@ -1,5 +1,5 @@
 // 看畫面、權限框、等待與交接通知、夥伴頭像收夥伴編號（#2479 B4）：Edge 的格式檢查與轉送。
-// 歸屬與名字的判斷在資料庫（tests/term_perm_notice_partner_id_sql.test.mjs）。
+// 歸屬與名字的判斷在資料庫（supabase/test/term_perm_notice_partner_id_sql.test.mjs）。
 import { assertEquals } from "jsr:@std/assert@1";
 import { parseCompactNotice } from "./mux_down_notice.ts";
 import { parseSetPartnerAvatar } from "./partner_avatar.ts";

@@ -206,7 +206,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 
 ### 名字只在兩類入口換成代號
 
-2026-11-30 定案（擁有者同意）。名字進來當場換成代號，之後只傳代號。換代號的程式在電腦版、畫面、後台各集中一處。守門（`relay/asn/test/name-key-guard.test.mjs`）擋常見寫法，其餘一審；守門的型別部分掛在 T06（調查員，C3 之後、Z1 前）。畫面端換代號的入口 `partner-id.mjs` 掛在 F1（小悠，Z1 前）。
+2026-11-30 定案（擁有者同意）。名字進來當場換成代號，之後只傳代號。換代號的程式在電腦版、畫面、後台各集中一處。守門（`relay/asn/test/ui/name-key-guard.test.mjs`）擋常見寫法，其餘一審；守門的型別部分掛在 T06（調查員，C3 之後、Z1 前）。畫面端換代號的入口 `partner-id.mjs` 掛在 F1（小悠，Z1 前）。
 
 後台只有一處：Edge（`parseMentions`）只負責抓出 `@` 字串，換代號一律呼叫資料庫函式 `relay.partner_resolve`，Edge 不自己比名字（後台的這段改接排在分批的第 2 步，掛在 B6，雯，F4 前）。
 
@@ -318,7 +318,7 @@ migration `20261130740000_term_perm_notice_partner_id.sql`。五個動作（`ter
 ## 測試
 
 - Edge Function：`cd supabase/functions && deno test -A _shared/partners_test.ts`（格式整理、錯誤對應、動作排在金鑰驗證之後且節點取自金鑰）。
-- 現行同步與接班：`node --test tests/partner_sync_client_ids_sql.test.mjs`（有 pglite 才實跑）。
-- SQL：`node --test tests/partner_id_sql.test.mjs`（靜態檢查；若以 `npm i --no-save @electric-sql/pglite` 裝了記憶體內 Postgres，會真的套用 migration 逐條跑規則 1～4、冪等、轉寄期、寄信解析，沒裝則略過）。
-- 第二期（#153）SQL：`node --test tests/partner_succession_sql.test.mjs`（同上，有 pglite 才實跑：轉寄、接班、跨設備、往來記錄、名單與清單）；Edge Function：`deno test -A _shared/partners_test.ts _shared/account_me_test.ts`；ASN 前端：`node --test test/succession.test.mjs`；橋：`cargo test corrlog`。
+- 現行同步與接班：`node --test supabase/test/partner_sync_client_ids_sql.test.mjs`（有 pglite 才實跑）。
+- SQL：`node --test supabase/test/partner_id_sql.test.mjs`（靜態檢查；若以 `npm i --no-save @electric-sql/pglite` 裝了記憶體內 Postgres，會真的套用 migration 逐條跑規則 1～4、冪等、轉寄期、寄信解析，沒裝則略過）。
+- 第二期（#153）SQL：`node --test supabase/test/partner_succession_sql.test.mjs`（同上，有 pglite 才實跑：轉寄、接班、跨設備、往來記錄、名單與清單）；Edge Function：`deno test -A _shared/partners_test.ts _shared/account_me_test.ts`；ASN 前端：`node --test test/succession.test.mjs`；橋：`cargo test corrlog`。
 - 橋：`cargo test --manifest-path relay/asn/src-tauri/Cargo.toml 夥伴`（請求內容、回應解析、不支援時靜默停用、檔頭行與輪替）。

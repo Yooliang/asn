@@ -1,5 +1,5 @@
 // 手機觸控目標棘輪（#1763 T3，hitTarget 探測）：在無頭 Chrome 開手機設定頁的每一個情境（m-set-*：每類內容頁 × 外觀 × 412／360、狀態類），
-// 量所有可點元素（button、a、input、select…）的大小，列出寬或高小於 44px 的。純邏輯在 hit-targets-lib.mjs，守門測試在 test/hit-targets.test.mjs。
+// 量所有可點元素（button、a、input、select…）的大小，列出寬或高小於 44px 的。純邏輯在 hit-targets-lib.mjs，守門測試在 test/tools/hit-targets.test.mjs。
 //   node scripts/hit-targets.mjs                     量一次，跟基準（test/golden/hit-targets-baseline.json）比，有新增或惡化就結束碼 1
 //   node scripts/hit-targets.mjs --update            量一次，把結果寫成新基準（只在確定違規變少、或情境有增減時用）
 //   --only <名稱片段,…>   只量部分情境（只能比對、不能 --update）

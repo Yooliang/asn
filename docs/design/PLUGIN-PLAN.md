@@ -94,7 +94,7 @@
 
 | 差異面向 | 現在寫在哪 | 備註 |
 |---|---|---|
-| 目錄與顯示（廠牌名、可選運行、為什麼不能選） | `ui/lib/launch/model-catalog.mjs:6-12`（`MODEL_CATALOG`）、`:62-87`（`runOptions`）、`:58`（`vendorRows`）；`shared/launcher-profiles.mjs:123-129`（**同一份複製**，`test/partner.test.mjs:9-10` 逐項比對） | 兩份要手動同步 |
+| 目錄與顯示（廠牌名、可選運行、為什麼不能選） | `ui/lib/launch/model-catalog.mjs:6-12`（`MODEL_CATALOG`）、`:62-87`（`runOptions`）、`:58`（`vendorRows`）；`shared/launcher-profiles.mjs:123-129`（**同一份複製**，`test/ui/partner.test.mjs:9-10` 逐項比對） | 兩份要手動同步 |
 | 型號清單 | `ui/lib/launch/model-catalog.mjs:93-125`（Claude 別名、`GEMINI_MODELS`、`switchModelsFor`）、`:134-139`（`launchModelChoices`）；後端 `launch/local.rs:112-142`（`launch_model_plan`） | 前後端各判一次，註解要求「跟後端同一個判斷」（`model-catalog.mjs:131`） |
 | 預設啟動設定（指令、參數） | `shared/launcher-profiles.mjs:11-99`（Node 舊版）、`src-tauri/src/launch/profiles.rs:39-156`（Rust，字串次數 15） | 又是兩份 |
 | 偵測、安裝、登入 | `agent_tools/catalog.rs:5`（`include_str!("…/shared/agent-tools.catalog.json")`）、`agent_tools/detect.rs`、`install.rs`、`mod.rs:59,70`；`agent_setup/claude_install.rs`、`claude_login.rs:113-154` | **已經有資料驅動的先例**（catalog json），是 0.2.20 manifest 的範本 |
@@ -613,7 +613,7 @@ pub struct Notification { pub kind: NoticeKind, pub title: String, pub deep_link
 - Windows 開窗：`launch/local.rs:297`（`start_window_windows`）、`:581`（`start_console_window_windows`）；`launch/win_term.rs`（`WinTermHost` trait `:114`）、`launch/pi_term.rs`（`PiTermHost` trait `:15`）：**兩個長得很像的 trait 並存**，0.2.27 合併成一個。
 - Unix 開窗：`local.rs:640`（`start_window_unix`）、`:674`（`pick_linux_terminal`）。
 - 終端服務（WezTerm mux）：`launch/mux.rs`、`wezterm.rs`、`mux_watch.rs`、`term_live_mux.rs`，整片用 `#[cfg(desktop)]` 圈起來（`launch/mod.rs:25-38`）。
-- Linux 終端服務（0.2.11）：main 上尚未見到完整實作；已有 `test/launch-linux.test.mjs`、`docs/design/LINUX-HEADLESS.md`、`.github/workflows/asn-linux-build.yml`。開工前以屆時 main 為準。
+- Linux 終端服務（0.2.11）：main 上尚未見到完整實作；已有 `test/ui/launch-linux.test.mjs`、`docs/design/LINUX-HEADLESS.md`、`.github/workflows/asn-linux-build.yml`。開工前以屆時 main 為準。
 
 介面草案：
 

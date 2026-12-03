@@ -5,7 +5,7 @@
 //   * 系統通知權限只問一次（外殼記下已問過）：被拒之後不再問，使用者要自己到系統設定開。
 //   * 登出、換帳號：先取消後台的權杖，再請外殼刪掉 Firebase 的權杖；取消失敗也照樣刪。
 //   * 沒有 Firebase（沒放 google-services.json 的建置、沒有 Google 服務的手機）：state 是 unavailable，什麼都不做。
-// 這個檔案不碰瀏覽器、不碰 Tauri：外殼（native）、註冊與取消（register／unregister）、計時都從外面注入，好測（見 test/mobile-push.test.mjs）。
+// 這個檔案不碰瀏覽器、不碰 Tauri：外殼（native）、註冊與取消（register／unregister）、計時都從外面注入，好測（見 test/ui/mobile-push.test.mjs）。
 //   native：{ state() → unavailable|ask|granted|denied, askPermission(), requestToken(), deleteToken(), onEvent(fn) → 取消訂閱 }
 //   外殼事件：{t:'perm',granted} {t:'token',token} {t:'token-error'} {t:'refresh'}（Firebase 換了新權杖，要重新取）
 export const PUSH_RETRY_MS = 15_000

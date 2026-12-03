@@ -1,5 +1,5 @@
 // 手機觸控目標棘輪（#1763 T3，hitTarget 探測）的純邏輯：頁面內的量測原始碼、違規清單的正規化與比對。
-// 不開瀏覽器、不碰檔案系統，所以能直接單元測試（test/hit-targets.test.mjs）。真的量測由 scripts/hit-targets.mjs 在瀏覽器裡跑。
+// 不開瀏覽器、不碰檔案系統，所以能直接單元測試（test/tools/hit-targets.test.mjs）。真的量測由 scripts/hit-targets.mjs 在瀏覽器裡跑。
 //
 // 規矩：手機設定頁（每一類的內容頁）上，所有「可以點」的元素（button、a、input、select、textarea、role=button／tab／switch、summary）
 // 寬或高小於 44px 的算違規。先把現況違規量成基準（test/golden/hit-targets-baseline.json），之後只准減少、不准增加：

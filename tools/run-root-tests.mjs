@@ -1,5 +1,5 @@
-// 跑根目錄 tests/*.test.mjs：每支測試檔一個獨立程序、各自逾時（#284），多支並行（#1383）。
-// 為什麼不直接 `node --test tests/*.test.mjs`：整批一次丟出去，其中一支卡住（沒關假後台、連不到資料庫…）整批就掛著不動，也看不出是哪一支；
+// 跑 supabase/test/*.test.mjs（原本在根目錄 tests/）：每支測試檔一個獨立程序、各自逾時（#284），多支並行（#1383）。
+// 為什麼不直接 `node --test supabase/test/*.test.mjs`：整批一次丟出去，其中一支卡住（沒關假後台、連不到資料庫…）整批就掛著不動，也看不出是哪一支；
 // 而 `--test-force-exit` 在 Windows 結束時會觸發 libuv 斷言崩潰，造成假的「取消」，所以這裡不用它。
 // 用法：node tools/run-root-tests.mjs [檔名片段…] [--timeout=秒] [--jobs=並行數] [--shard=i/n]   例：node tools/run-root-tests.mjs tenants roadmap --timeout=30
 // 並行數：--jobs=N ＞ 環境變數 ROOT_TESTS_JOBS ＞ CPU 數（os.availableParallelism()）。--jobs=1 就是一支一支跑。
@@ -67,7 +67,7 @@ export function pgliteSkips(out) {
   return String(out ?? '').split(/\r?\n/).map(l => l.trim()).filter(l => (/^ok \d+ - .*# SKIP\b/.test(l) || /^﹣ /.test(l)) && /pglite/i.test(l.slice(l.lastIndexOf('#'))))
 }
 
-/** tests/ 底下的 *.test.mjs（排序固定）；有篩選字就只留檔名含任一個的 */
+/** supabase/test/ 底下的 *.test.mjs（排序固定）；有篩選字就只留檔名含任一個的 */
 export function pickFiles(names, filters = []) {
   return names.filter(f => f.endsWith('.test.mjs')).sort().filter(f => !filters.length || filters.some(k => f.toLowerCase().includes(k)))
 }
@@ -166,11 +166,11 @@ export function formatResult(f, kind, secs, r, pskips = []) {
 
 /** 跑一批測試檔，最多 jobs 支同時跑。回傳 { res: {passed, failed, timeout}, times: [[檔名, 秒]], code }。
  *  dir：測試檔所在目錄（相對 cwd）；log：印一整組文字的函式；runArgs：交給 runOne 的 node 參數（測試用）。 */
-export async function runAll(files, { jobs = 1, timeoutSec = 60, requirePglite = false, cwd = root, dir = 'tests', log = s => console.log(s), runArgs, graceSec, baseEnv = process.env } = {}) {
+export async function runAll(files, { jobs = 1, timeoutSec = 60, requirePglite = false, cwd = root, dir = 'supabase/test', log = s => console.log(s), runArgs, graceSec, baseEnv = process.env } = {}) {
   const res = { passed: [], failed: [], timeout: [] }
   const times = []
   const queue = [...files]
-  // 整批共用的快取目錄：只放「建一次、之後只讀」的東西（例如 PGlite 空資料庫的匯出檔，見 tests/_pglite_close.mjs），跑完刪掉
+  // 整批共用的快取目錄：只放「建一次、之後只讀」的東西（例如 PGlite 空資料庫的匯出檔，見 supabase/test/_pglite_close.mjs），跑完刪掉
   const sharedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-rrt-shared-'))
   const runEnv = { ...baseEnv, ROOT_TESTS_SHARED_DIR: sharedDir }
   const worker = async () => {
@@ -201,7 +201,7 @@ async function main() {
   if (requirePglite) {
     try { await import('@electric-sql/pglite') } catch (e) { console.error(`--require-pglite：載不到 @electric-sql/pglite（${e.code ?? e.message}），不跑`); process.exit(1) }
   }
-  const testsDir = path.join(root, 'tests')
+  const testsDir = path.join(root, 'supabase', 'test')
   const picked = pickFiles(fs.readdirSync(testsDir), filters)
   if (!picked.length) { console.error('沒有符合的測試檔'); process.exit(1) }
   const sizeOf = f => { try { return fs.statSync(path.join(testsDir, f)).size } catch { return 0 } }

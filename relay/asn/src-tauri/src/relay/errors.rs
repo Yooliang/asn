@@ -89,7 +89,7 @@ pub const SIGN_HEADER: &str = "x-asn-user";
 
 pub const MAX_BODY: usize = 20000;
 
-/// 震動信第二行：請收到的 AI 回一個震動（與 ui/lib/chat/text.mjs 的 NUDGE_HINT 同一句，test/logic.test.mjs 會比對）
+/// 震動信第二行：請收到的 AI 回一個震動（與 ui/lib/chat/text.mjs 的 NUDGE_HINT 同一句，test/ui/logic.test.mjs 會比對）
 pub const NUDGE_HINT: &str = "對方在呼叫你：先回一個震動（寄一封內文只有「（你的名字 傳送了一個震動）」的信）。再想一下有沒有需要向對方報告的事——目前進度、卡住的地方、等對方決定的事；有的話另外寄一封簡短的信，沒有就只回震動。";
 
 /// 隨機 UUID（第 4 版）：寄信的 client_id 用

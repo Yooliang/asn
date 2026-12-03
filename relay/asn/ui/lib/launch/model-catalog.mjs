@@ -1,5 +1,5 @@
 // 開新夥伴 UI 用模型清單（瀏覽器可載入；勿 import Node 模組）。
-// 與 relay/shared/launcher-profiles.mjs 的 MODEL_CATALOG 保持同步（test/partner.test.mjs 會比對）。
+// 與 relay/shared/launcher-profiles.mjs 的 MODEL_CATALOG 保持同步（test/ui/partner.test.mjs 會比對）。
 
 import { CLAUDE_ALIASES, CLAUDE_ALIAS_LABEL } from './remote-models.mjs'
 

@@ -1,7 +1,7 @@
 // 把「搬進資料庫之前」的藍圖頁內容轉成種子 SQL（第一期，一次性搬家用；之後資料以資料庫為準）。
 // 來源是凍結的快照：site/tools/seed-source/roadmap.html（搬家前的 site/public/roadmap.html）與 seed-source/meetings.json。
 // 產出：supabase/migrations/20261027100100_site_content_seed.sql。執行：node site/tools/extract-roadmap-seed.mjs
-// 守門測試 tests/roadmap_page.test.mjs 會重跑這支並比對已提交的 SQL，兩邊不一致會變紅。
+// 守門測試 supabase/test/roadmap_page.test.mjs 會重跑這支並比對已提交的 SQL，兩邊不一致會變紅。
 //
 // 內文格式（不存 HTML）：**粗體**、`程式碼`、#123（議題編號，只當文字樣式），以換行開頭的「- 」行是子項目。
 // 頁面上的 <span class="refs"> 抽成 refs 陣列；<span class="tag">已隨 X 發佈</span> 抽成 version。

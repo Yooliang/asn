@@ -1,4 +1,4 @@
-// 提示種類清單守門（#2425 擴大）的掃描：給 test/hint-registry.test.mjs 用。
+// 提示種類清單守門（#2425 擴大）的掃描：給 test/ui/hint-registry.test.mjs 用。
 // 現有守門（hint-classes）只看名字帶 note／hint／err…的 class，擋不到 .sys、.typing、.unread、.dlg、獨立 toast 視窗、
 // Rust 的原生對話框與系統匣提示、Kotlin 的系統通知與生物辨識。這裡把這些「不帶關鍵字」的類型掃出來，
 // 每一類記呼叫點／class 數，跟 docs/提示清單.md 與 test/golden/hint-registry.json 對。

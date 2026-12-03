@@ -2,7 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanChatPins, handleAccountAction } from "./account.ts";
 
 // 對話釘選同步（migration 20261116100000_account_chat_pins.sql）：Edge 動作 account_chat_pins 與 migration 靜態檢查。
-// SQL 實跑在 tests/account_chat_pins_sql.test.mjs。
+// SQL 實跑在 supabase/test/account_chat_pins_sql.test.mjs。
 
 const UID = "11111111-1111-1111-1111-111111111111";
 const JWT = "j".repeat(40);

@@ -1,4 +1,4 @@
-// 找「逐位元組相同」的頂層函式（只看正式碼）：給重複函式守門（test/dup-fns-guard.test.mjs）用。
+// 找「逐位元組相同」的頂層函式（只看正式碼）：給重複函式守門（test/tools/dup-fns-guard.test.mjs）用。
 //   Rust：src-tauri/src 底下每支非測試檔的 column-0 `fn`（pub／pub(crate)／pub(super)／async／const／unsafe 都算），
 //         從函式那一行到 column-0 的 `}`（單行函式就是那一行）；第一個 `#[cfg(test)] mod x {` 之後不算。
 //   JS：  ui、scripts 底下每支 .mjs／.js 的 column-0 `function`（含 export、async），以及 column-0 的 `const x = (…) => {`（多行箭頭函式），

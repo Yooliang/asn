@@ -96,7 +96,7 @@ export function restoreTop(memo, { scrollHeight, clientHeight }) {
 // ---- 卡在「第一次問」畫面的夥伴（#1632）----
 // 安全上的同意（信任資料夾、略過權限模式）一律由本人在 Claude 自己的畫面上按：ASN 不代按、不寫設定、不送任何按鍵，
 // 只讓本人看得到那個畫面、告訴他要按什麼。這種夥伴還沒有 session 檔，名單上是離線，所以「終端」入口要例外開給它。
-// 選項字樣與 Rust 端 launch/stuck_notice.rs 的逾時訊息一致（test/term-entry.test.mjs 有跨語言一致性測試）。
+// 選項字樣與 Rust 端 launch/stuck_notice.rs 的逾時訊息一致（test/ui/term-entry.test.mjs 有跨語言一致性測試）。
 export const STUCK_NOTES = {
   trust: '卡在「是否信任這個資料夾」，打開終端選「Yes, I trust this folder」',
   bypass_warning: '卡在「是否同意略過權限模式」，打開終端看清楚警告後自己選「Yes, I accept」（不同意選「No, exit」）',

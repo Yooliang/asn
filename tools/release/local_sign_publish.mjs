@@ -454,7 +454,7 @@ function realDeps(repoRoot, env) {
     publishRelease: realPublishRelease,
     attachRelease: realAttachToRelease,
     runTests: () => {
-      const files = ['tests/site_predeploy.test.mjs', 'tests/github_release.test.mjs', 'relay/asn/test/ci-workflow-guard.test.mjs', 'relay/asn/test/release-workflow-guard.test.mjs', 'relay/asn/test/local-sign-publish-linux.test.mjs'].filter(f => fs.existsSync(path.join(repoRoot, f)))
+      const files = ['supabase/test/site_predeploy.test.mjs', 'supabase/test/github_release.test.mjs', 'relay/asn/test/ui/ci-workflow-guard.test.mjs', 'relay/asn/test/tools/release-workflow-guard.test.mjs', 'relay/asn/test/rust/local-sign-publish-linux.test.mjs'].filter(f => fs.existsSync(path.join(repoRoot, f)))
       const r = spawnSync(process.execPath, ['--test', ...files], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
       return { ok: r.status === 0, output: r.stdout }
     },

@@ -156,7 +156,7 @@ export function buildLaunchRequest(f, { run = '', row = null, launcher = null, m
 }
 
 // Rust／後台的錯誤字串（例如「launch HTTP 409 name_taken」）→ 給人看的中文
-// bad_model、model_unsupported 兩句跟後台 launch.ts 的 ERROR_TEXT 逐字相同（test/remote-launch-models-2355p4.test.mjs 讀原始碼比對；supabase 的 deno 測試 launch_chain_1752_test.ts 再比一次）
+// bad_model、model_unsupported 兩句跟後台 launch.ts 的 ERROR_TEXT 逐字相同（test/ui/remote-launch-models-2355p4.test.mjs 讀原始碼比對；supabase 的 deno 測試 launch_chain_1752_test.ts 再比一次）
 export const CODE_TEXT = {
   forbidden: '只有本人能替電腦開新夥伴，請確認已登入同一個帳號',
   not_found: '找不到這台電腦',

@@ -3,7 +3,7 @@
 // 標籤只是輔助，原畫面一定照樣顯示在上面，認不出就什麼都不加。
 // 判斷方式和 Rust 端 launch/claude_screen.rs 的 judge（TrustFolder／BypassWarning）一致：選單要在畫面最底、頁尾是最後一列、
 // 選項恰好是那兩項（有編號或游標都行）、上面有問題標題。對話內容剛好貼了那幾句、或選項多一個，都不算。
-// test/confirm-kind.test.mjs 用 Rust 測試用的畫面檔跑同一批畫面，並檢查關鍵字與 Rust 端一致。
+// test/ui/confirm-kind.test.mjs 用 Rust 測試用的畫面檔跑同一批畫面，並檢查關鍵字與 Rust 端一致。
 import { STUCK_NOTES } from '../term/term-entry.mjs'
 
 const TRUST = { question: 'Quick safety check', options: ['No, exit', 'Yes, I trust this folder'] }

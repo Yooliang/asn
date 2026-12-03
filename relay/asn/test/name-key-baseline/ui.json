@@ -1,5 +1,5 @@
 {
- "note": "#2479 名字當鍵的現有寫法（規則 → 檔 → 處數）。只准減少；見 test/name-key-guard.test.mjs",
+ "note": "#2479 名字當鍵的現有寫法（規則 → 檔 → 處數）。只准減少；見 test/ui/name-key-guard.test.mjs",
  "rules": {
   "R2": {
    "relay/asn/ui/lib/core/core.mjs": 2,

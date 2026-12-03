@@ -344,7 +344,7 @@ fn 不再讀舊的本機額度檔與狀態列資料() {
 }
 
 // ---------- 端到端（#1883）：假憑證＋假查詢回應 → 送後台的回報 → （後台 SQL）→ 兩個頁面 ----------
-// 這一段產生「送後台的回報」並與黃金檔逐字比對；後台那段（tests/claude_quota_e2e_sql.test.mjs）與畫面那段
+// 這一段產生「送後台的回報」並與黃金檔逐字比對；後台那段（supabase/test/claude_quota_e2e_sql.test.mjs）與畫面那段
 // （relay/asn/test/claude-quota-e2e.test.mjs）讀同一份黃金檔。任何一段改了格式或行為，另一邊的測試就會紅。
 #[test]
 fn e2e_1_假憑證加假查詢回應_產生送後台的回報_跟黃金檔一致() {
@@ -356,7 +356,7 @@ fn e2e_1_假憑證加假查詢回應_產生送後台的回報_跟黃金檔一致
     assert!(lp.tick_at(0, h.path(), NOW, &f.net, &idle, &log));
     let acct = crate::claude_accounts::AccountInfo { email: "a@x.test".into(), plan: "max".into(), current: true, saved: true, ..Default::default() };
     let report = crate::acct_remote::build_report_with_quota(&[acct], None, &report_windows(h.path(), NOW));
-    let golden: Value = serde_json::from_str(include_str!("../../../../../../../tests/fixtures/claude-quota-report.golden.json")).unwrap();
+    let golden: Value = serde_json::from_str(include_str!("../../../../../../../supabase/test/fixtures/claude-quota-report.golden.json")).unwrap();
     assert_eq!(report, golden, "送後台的回報跟黃金檔不一致：{report}");
     assert!(l.lock().unwrap().is_empty(), "成功時不寫 log");
 }

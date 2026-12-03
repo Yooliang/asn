@@ -45,9 +45,9 @@
 |---|---|
 | 成環不會無限遞迴（綠燈）；只有上游 tag 原版會溢位（紅燈對照） | `.github/scripts/wezterm-procinfo-cycle-test.sh`（Linux、Windows） |
 | 2000 層長鏈：套了補丁 2 會停在 64 層（綠燈）；只套 #7706 會溢位（紅燈對照） | 同上，只有 Windows（`PROCINFO_FAKE=chain`） |
-| 補丁和 manifest 一一對應，動到的檔等於宣告 | `relay/asn/test/wezterm-apply-patches.test.mjs` |
+| 補丁和 manifest 一一對應，動到的檔等於宣告 | `relay/asn/test/tools/wezterm-apply-patches.test.mjs` |
 | 心跳（補丁 0003）：單元測試（格式、seq 遞增、原子寫入、沒設變數不寫、旗標在任務取消／panic 時復位、寫檔只能經注入的主執行緒排程器觸發）；實測（起建好的 mux-server：檔案出現、格式與 pid 正確、seq 增加、窗格環境沒有 `ASN_MUX_HEARTBEAT`、沒設變數不產生檔案） | `wezterm-mux-server/src/asn_heartbeat.rs` 的 `#[cfg(test)]`、`.github/scripts/wezterm-heartbeat-test.sh`（接在 `wezterm-build.yml` 的 build-windows 與 `wezterm-build-linux.sh`；Linux 五個發行版、Windows 都跑）；守門的宣告檢查在 `wezterm-apply-patches.test.mjs` |
-| PDB 有產生、對得上 exe、不會被撿進 release | `relay/asn/test/wezterm-pdb-artifact.test.mjs` |
+| PDB 有產生、對得上 exe、不會被撿進 release | `relay/asn/test/logic/wezterm-pdb-artifact.test.mjs` |
 
 ## 合上游時的步驟
 

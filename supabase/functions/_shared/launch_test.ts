@@ -191,7 +191,7 @@ Deno.test("#2353 sanitizeModels：型號走統一規則；name 1～80 字、不�
   assertEquals(out.map((m) => m.id), ["openrouter/meta/llama-3", "ok5"]);
 });
 
-// name 規則的共用向量：SQL 測試（tests/launcher_models_sql.test.mjs）讀同一份，每一筆答案要一致
+// name 規則的共用向量：SQL 測試（supabase/test/launcher_models_sql.test.mjs）讀同一份，每一筆答案要一致
 const NV = JSON.parse(await Deno.readTextFile(new URL("../../../relay/shared/test-vectors/model-name.json", import.meta.url)));
 // 向量的每一筆是字串，或碼點數字的陣列
 const nameOf = (x: string | number[]): string => (typeof x === "string" ? x : String.fromCodePoint(...x));

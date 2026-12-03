@@ -1,7 +1,7 @@
 // 手機版「念出訊息」（#2304）：對話裡每則對方訊息旁的喇叭鈕，以及「收到新訊息自動念」。
 // 念出用安卓內建的語音合成（ReadAloud.kt，與通話用的 CallVoice.kt 各自一個引擎，互不影響）；
 // 念出前的整理沿用電腦版與通話模式同一支 speakableText、同一支 speechSegments，不另寫一份去格式規則。
-// 這個檔案不碰瀏覽器、不碰 Tauri：外殼（native）、計時都從外面注入，好測（見 test/mobile-speak.test.mjs）。
+// 這個檔案不碰瀏覽器、不碰 Tauri：外殼（native）、計時都從外面注入，好測（見 test/ui/mobile-speak.test.mjs）。
 //   native：{ speak(id, text, voiceId), stop(), onEvent(fn) → 取消訂閱 }
 //   外殼事件：{t:'read-done',id} {t:'read-error',id?,message}
 import { speakableText, SPEAK_MAX } from '../voice/tts-player.mjs'

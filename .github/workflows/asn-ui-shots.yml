@@ -95,7 +95,7 @@ jobs:
           node scripts/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/relay/asn/ui" --new "$GITHUB_WORKSPACE/new/relay/asn/ui" --out "$RUNNER_TEMP/ui-shots" --limit 60
 
       # 手機觸控目標棘輪（T3）：在 CI 上真的量一次，跟 test/golden/hit-targets-baseline.json 比；只報告（continue-on-error），
-      # 有新增或惡化時步驟轉黃、摘要最上面寫明；本機要擋的檢查見 node --test test/hit-targets.test.mjs（設 ASN_HIT_TARGETS_LATEST）
+      # 有新增或惡化時步驟轉黃、摘要最上面寫明；本機要擋的檢查見 node --test test/tools/hit-targets.test.mjs（設 ASN_HIT_TARGETS_LATEST）
       - name: 量手機觸控目標（只報告）
         id: hit
         continue-on-error: true
@@ -104,7 +104,7 @@ jobs:
         run: |
           set -o pipefail
           node scripts/hit-targets.mjs --out "$RUNNER_TEMP/ui-hit-targets"
-          ASN_HIT_TARGETS_LATEST="$RUNNER_TEMP/ui-hit-targets/hit-targets.json" node --test test/hit-targets.test.mjs
+          ASN_HIT_TARGETS_LATEST="$RUNNER_TEMP/ui-hit-targets/hit-targets.json" node --test test/tools/hit-targets.test.mjs
 
       # 設定項目效果紀錄（T4）：每個設定項目真的操作一次，比「假 Tauri 收到的指令、設定檔欄位差異、localStorage 差異」跟 test/golden/settings-effects.json；
       # 只報告（continue-on-error），跟 T2、T3 一樣；有差異時步驟轉黃、摘要最上面寫明。本機重錄：ASN_GOLDEN_UPDATE=1 node scripts/settings-effects.mjs

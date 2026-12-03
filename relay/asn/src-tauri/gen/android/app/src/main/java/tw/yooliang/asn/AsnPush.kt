@@ -18,7 +18,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 
 // 推播（#797，FCM）：App 關著時手機也要響。設計見 docs/design/PUSH-FCM.md；安全檢查點見私有文件 todo-next-797-push.md ③。
-// 規則（有守門測試 test/android-push.test.mjs）：
+// 規則（有守門測試 test/ui/android-push.test.mjs）：
 //   * **通知文字是這裡的常數**，和後台（push_fcm.ts）送的固定文字一致；不讀 FCM 訊息裡的任何欄位（data、notification 都不看），點下去只是打開主畫面。
 //   * 沒有 Firebase（建置時沒放 google-services.json，或手機沒有 Google 服務）：一律當作不能用，什麼都不做，也不會出錯。
 //   * 系統通知權限（Android 13 以上）只問一次：被拒之後不再問，使用者要自己到系統設定開。

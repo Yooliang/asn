@@ -1,5 +1,5 @@
 // Rust 端送到畫面的事件表（#2038）：事件名的唯一來源。
-// 新增 Rust 事件時要先在這裡登記，test/rust-events-contract.test.mjs 會雙向比對 src-tauri/src 的 emit。
+// 新增 Rust 事件時要先在這裡登記，test/ui/rust-events-contract.test.mjs 會雙向比對 src-tauri/src 的 emit。
 //   scope：'all'＝廣播（所有視窗都收到）；'window'＝只送給發起的那一個視窗（emit_to）
 //   platform：'desktop'｜'mobile'｜'both'，只當文件與測試資料，執行期不擋
 //   shape：payload 的形狀（文件用；本版不正規化，原樣交給訂閱者）

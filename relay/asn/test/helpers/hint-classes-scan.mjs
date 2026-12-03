@@ -1,4 +1,4 @@
-// 提示類 class 掃描（#2425）：給 test/hint-classes.test.mjs 用。掃 ui 底下的 html／js／mjs／css，
+// 提示類 class 掃描（#2425）：給 test/ui/hint-classes.test.mjs 用。掃 ui 底下的 html／js／mjs／css，
 // 找出「名稱像提示」或「掛在 role=status／alert／note 元素上」的 class。規範見 docs/畫面規範.md〈四之一、訊息與提示的位置〉。
 import fs from 'node:fs'
 import path from 'node:path'

@@ -9,7 +9,7 @@ import path from 'node:path'
 
 const SID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
-// 夥伴名字最多幾個字（#2479 T05）。擴充單獨安裝、import 不到畫面的模組，所以這裡有自己的一份；守門 relay/asn/test/partner-name-max.test.mjs 要求和電腦端一致
+// 夥伴名字最多幾個字（#2479 T05）。擴充單獨安裝、import 不到畫面的模組，所以這裡有自己的一份；守門 relay/asn/test/rust/partner-name-max.test.mjs 要求和電腦端一致
 export const MAX_NAME = 60
 export const MAX_INJECT_CHARS = 60000
 // 擴充的功能版本（寫進視窗登記檔的 ext）：2＝收得下「改名」（0.2 A4）。橋看到沒有 ext 或比 2 小，就知道要請使用者更新擴充

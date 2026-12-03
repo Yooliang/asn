@@ -93,7 +93,7 @@ export function analyzeTest(source, fileName, uiFiles = listUiFiles(), scriptsDi
     .replace(/import\(\s*['"][^'"]+['"]\s*\)/g, '')
 
   // 2) 是否有 ui 目錄 helper（才允許無 ui/ 前綴的字面值）
-  const hasUiHelper = /ui\/\$\{|['"`]\.\.\/ui\/?['"`]|['"]ui['"]\s*[,)]|['"`]ui\/['"`]/.test(code)
+  const hasUiHelper = /ui\/\$\{|['"`](?:\.\.\/)+ui\/?['"`]|['"]ui['"]\s*[,)]|['"`]ui\/['"`]/.test(code)
   // 3) 字面值 → ui 檔
   const reads = new Set()
   const lits = []
@@ -158,12 +158,23 @@ export function analyzeTest(source, fileName, uiFiles = listUiFiles(), scriptsDi
   }
 }
 
-/** 掃 test 目錄，回傳每支測試的分析結果。 */
+// 測試依「測什麼」放在 test/{ui,rust,tools,logic}/，要往子資料夾找；這幾個資料夾放的是共用小函式、固定樣本、基準檔、規則表，不是測試（和 run-tests.mjs 同一份名單）
+const NON_TEST_DIRS = new Set(['fixtures', 'helpers', 'golden', 'name-key-baseline', 'text-rules'])
+function listTestFiles(dir) {
+  const found = []
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isDirectory()) { if (!NON_TEST_DIRS.has(e.name)) found.push(...listTestFiles(path.join(dir, e.name))) }
+    else if (e.name.endsWith('.test.mjs')) found.push({ name: e.name, abs: path.join(dir, e.name) })
+  }
+  return found
+}
+
+/** 掃 test 目錄（含子資料夾），回傳每支測試的分析結果；檔名欄仍只寫檔名、照檔名排序。 */
 export function auditDir(testDir = path.join(ROOT, 'test'), uiDir = UI_DIR) {
   const uiFiles = listUiFiles(uiDir)
   // 自己的測試裡有拿來當樣本的假原始碼（含 Runtime.evaluate 等字），掃進去會被誤判成真瀏覽器測試
-  return fs.readdirSync(testDir).filter(f => f.endsWith('.test.mjs') && f !== 'test-audit.test.mjs').sort()
-    .map(f => analyzeTest(fs.readFileSync(path.join(testDir, f), 'utf8'), f, uiFiles))
+  return listTestFiles(testDir).filter(t => t.name !== 'test-audit.test.mjs').sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map(t => analyzeTest(fs.readFileSync(t.abs, 'utf8'), t.name, uiFiles))
 }
 
 export function summarize(rows) {

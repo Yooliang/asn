@@ -51,7 +51,7 @@ export default {
     { op: 'match', pat: /^src-tauri\/resources\/$/m, why: '下載的檔不進 git；發版與正式建置都會先取得；只在 Windows 取', from: 'wezterm-bundle.test.mjs:174', lf: true },
     { op: 'match', pat: /^\.cache\/$/m, why: '下載的檔不進 git；發版與正式建置都會先取得；只在 Windows 取', from: 'wezterm-bundle.test.mjs:174', lf: true },
   ],
-  'relay/asn/test/login-e2e-bind.test.mjs': [
+  'relay/asn/test/ui/login-e2e-bind.test.mjs': [
     { op: 'match', pat: /tmpOut\('key-skipped'\), defaultExe/, why: '需要 ASN_SHOT_LOGIN 的 e2e 都用 hooks 版 exe', from: 'hooks-proof.test.mjs:150', msg: '不需要登入的情境繼續測正式版', lf: true },
   ],
   'relay/claude-mod/skills/asn/SKILL.md': [

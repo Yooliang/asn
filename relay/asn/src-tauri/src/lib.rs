@@ -60,7 +60,7 @@ pub mod rt;
 #[path = "android/android.rs"] #[cfg(target_os = "android")]
 mod android;
 // ---- 只有電腦版有的模組（內建收發室橋、開 Claude／Codex 視窗與切換模型、密碼小幫手、Claude 帳號與外掛、用量、聽歌狀態、截圖、語音、系統匣、自動更新、多視窗）。
-// 手機建置不編譯它們；守門測試 test/android.test.mjs 會檢查每一個都掛著 cfg(desktop) ----
+// 手機建置不編譯它們；守門測試 test/ui/android.test.mjs 會檢查每一個都掛著 cfg(desktop) ----
 #[path = "accounts/acct_remote.rs"] #[cfg(desktop)]
 mod acct_remote;
 #[cfg(desktop)]
@@ -348,7 +348,7 @@ use self::view_poller::{ViewNet};
 #[cfg(desktop)]
 use self::view_poller::{LiveTPort, term_view_remote_available, term_view_remote_input, term_view_remote_set, term_view_remote_start, term_view_remote_stop, term_viewed_stop};
 
-/// 所有視窗共用的瀏覽器啟動參數（必須一致，否則第二扇視窗建不起來）。WebView2 才支援這些參數（自動播放，以及關掉隱藏／被遮住時的計時器節流與背景降權，讓縮在系統匣的名單畫面照常收信）；Linux WebKitGTK 略過。必須與 tauri.conf.json 名單視窗的 additionalBrowserArgs 一字不差（test/window-throttling.test.mjs 守著）。
+/// 所有視窗共用的瀏覽器啟動參數（必須一致，否則第二扇視窗建不起來）。WebView2 才支援這些參數（自動播放，以及關掉隱藏／被遮住時的計時器節流與背景降權，讓縮在系統匣的名單畫面照常收信）；Linux WebKitGTK 略過。必須與 tauri.conf.json 名單視窗的 additionalBrowserArgs 一字不差（test/rust/window-throttling.test.mjs 守著）。
 #[cfg(windows)]
 pub const BROWSER_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion";
 #[cfg(all(not(windows), desktop))]

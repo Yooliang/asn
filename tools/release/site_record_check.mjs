@@ -1,7 +1,7 @@
 // 官網版本紀錄草稿（#1892 規格 2.4）：由 CHANGELOG 的一段產出 { version, date, commit, items, platforms }，並用與
 // supabase/functions/_shared/site_write.ts（parseRelease、checkText）相同的規則預檢。CI 的 guard 與 site-draft 都用它。
 // 規則不與 site_write.ts 共用同一份檔（那邊是 Deno 的 .ts 且含型別與 Deno 專用註解，Node 不能直接載入）；
-// 改以測試把 site_write.ts 的規則字面（正則、上限）讀出來與這裡逐項比對，兩邊漂移就會紅（見 test/site-record-check.test.mjs）。
+// 改以測試把 site_write.ts 的規則字面（正則、上限）讀出來與這裡逐項比對，兩邊漂移就會紅（見 test/logic/site-record-check.test.mjs）。
 // 全部是純函式，檔案內容與 git 結果由呼叫端傳入；錯誤訊息只寫第幾條與原因，不複述內容（CI log 與 issue 留言是公開的）。
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'

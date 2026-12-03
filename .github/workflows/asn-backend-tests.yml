@@ -69,7 +69,7 @@ jobs:
           node-version: '22'
 
       - name: 雲端代理技能守門
-        run: node --test --test-force-exit --test-timeout=120000 tests/skill_doc.test.mjs
+        run: node --test --test-force-exit --test-timeout=120000 supabase/test/skill_doc.test.mjs
 
   # #1841：公開 repo 不准出現擁有者的稱呼（開發紀律七之一第 3 條）。掃全部追蹤的文字檔，約 2 秒；
   # 每張 PR 都跑（含只改文件的），所以放在這支不篩路徑的 workflow
@@ -84,4 +84,4 @@ jobs:
           node-version: '22'
 
       - name: 擁有者稱呼守門
-        run: node --test tests/owner_names_1841.test.mjs
+        run: node --test supabase/test/owner_names_1841.test.mjs

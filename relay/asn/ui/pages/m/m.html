@@ -418,7 +418,7 @@
                 </template>
                 <template v-else-if="settingCat === 'look'">
                       <!-- 外觀（0.2.18）：復古 Aero／現代二選一，同一份畫面只換樣式與圖示；選了馬上換，不用重開 -->
-                      <!-- 畫面在共用元件 AsnLookPanel（#1763 C3）；設定值清單：自訂選項手機「無（未做）」，所以 LOOK_CUSTOM.mobile 是 false，只有外觀三選一（test/look-panel.test.mjs 比對清單） -->
+                      <!-- 畫面在共用元件 AsnLookPanel（#1763 C3）；設定值清單：自訂選項手機「無（未做）」，所以 LOOK_CUSTOM.mobile 是 false，只有外觀三選一（test/ui/look-panel.test.mjs 比對清單） -->
                       <asn-look-panel :items="lookList" :skin="prefs.skin" :values="prefs" :layout="lookLayout" @skin="setSkin"></asn-look-panel>
                 </template>
                 <template v-else-if="settingCat === 'notify'">
@@ -429,7 +429,7 @@
                   <asn-release-log :log="relLog" :note="relNote" :retry="rel.phase === 'error'" :layout="updateLayout" @retry="loadRel(true)"></asn-release-log>
                 </template>
                 <template v-else-if="settingCat === 'about'">
-                  <!-- 檢視記錄：設定值清單 open-ui-log 的手機欄是「無（未做）」，所以 ABOUT_LOG_VIEWER.mobile 是 false（test/about-panel.test.mjs 比對清單） -->
+                  <!-- 檢視記錄：設定值清單 open-ui-log 的手機欄是「無（未做）」，所以 ABOUT_LOG_VIEWER.mobile 是 false（test/ui/about-panel.test.mjs 比對清單） -->
                   <asn-about-panel :about="about" :version="info.version" :layout="aboutLayout" :show-log-viewer="aboutLogViewer" @open-link="openAboutLink" @open-update="openSetting('update')" @open-guide="openGuides()"></asn-about-panel>
                 </template>
               </div>

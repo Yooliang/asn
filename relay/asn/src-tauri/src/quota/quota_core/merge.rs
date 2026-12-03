@@ -6,7 +6,7 @@
 //! - `older_read`：資料時間比記著的那條更早＝舊的數字，不收。
 //! - `reset_out_of_range`：新的重置時間不在「現在 −1 天」到「現在 +8 天」之間＝不收（不然一個 2099 年的重置時間存進來會鎖死）。
 //! 其餘一律照收。各條另記自己的資料時間 `five_at`／`week_at`；記錄時間 `at`：只有真的收進新值時才更新成現在；兩條都不收就整筆不動。
-//! 判斷規則的案例在 tests/fixtures/quota-merge-cases-local.json。
+//! 判斷規則的案例在 supabase/test/fixtures/quota-merge-cases-local.json。
 use super::{iso_secs, parse_iso_secs, pick_reset, Parsed, Quota};
 use std::path::Path;
 

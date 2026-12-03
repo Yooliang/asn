@@ -2,7 +2,7 @@
 // 所以還沒寫出對話紀錄檔，名單原本看不到它。電腦端把它列成名單的「僅顯示」條目（kind＝process、receivable＝false），
 // 後台只保留 detail 等少數欄位，所以新版畫面靠 detail 的固定句認出它（舊版畫面照舊顯示灰點「執行中・僅顯示」加這句說明）。
 // 條目的名字固定是「claude · <夥伴名> #<程序編號>」，不會和任何視窗名相撞。
-// 這句要和 Rust 端 launch/awaiting.rs 的 DETAIL 一模一樣（test/awaiting.test.mjs 有跨語言一致性測試）。
+// 這句要和 Rust 端 launch/awaiting.rs 的 DETAIL 一模一樣（test/ui/awaiting.test.mjs 有跨語言一致性測試）。
 export const AWAITING_DETAIL = '視窗開著，但在等你按確認'
 /** 新版畫面給這類夥伴的狀態值（只在畫面內用，不會回報給後台） */
 export const AWAITING_STATUS = 'awaiting'
