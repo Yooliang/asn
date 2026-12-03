@@ -102,7 +102,7 @@ export function closeOpDlg() { opDlg.open = false }
 // 夥伴操作的進度：對話框送出後收起，進度就地顯示在名單上方的提示列（#1800）；改名完成要讓釘選跟著換位址
 export const opRun = reactive({ runs: {} })
 export const opRunner = createOpRunner({ api: transport, state: opRun, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
-export const onOpRun = e => { void opRunner.start(opDlg.friend, e.op, e.input) }
+export const onOpRun = opRunner.onRun(() => opDlg.friend)
 // 喚醒找不到對話紀錄：關掉操作對話框，改開「新增夥伴」，預選原夥伴所在的電腦
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
 // 右鍵選單立刻出現（固定有「開啟對話」）；主控台切換項目先顯示「檢查中…」，查到才可按，逾時／查不到就停用
