@@ -29,7 +29,7 @@ Deno.test("parsePartnerSync（#2507）：被丟的條目帶合規對話編號才
 Deno.test("parsePartnerSync：不是陣列或超過 100 筆整份拒絕；多餘欄位丟掉（不收節點）", () => {
   for (const b of [null, "x", {}, { windows: "x" }]) assertEquals(parsePartnerSync(b), null, JSON.stringify(b));
   assertEquals(parsePartnerSync({ windows: Array.from({ length: 101 }, (_, i) => ({ name: "n" + i })) }), null);
-  assertEquals(Object.keys(parsePartnerSync({ windows: [{ name: "甲", node: "別人", partner_id: "p_x" }] })!.windows[0]).sort(), ["engine", "model", "name", "session_id"]);
+  assertEquals(Object.keys(parsePartnerSync({ windows: [{ name: "甲", node: "別人" }] })!.windows[0]).sort(), ["engine", "model", "name", "session_id"]);
 });
 
 Deno.test("parsePartnerSync（#2505）：名字不合格的那一筆只丟那一筆、其餘照收，dropped 記原始名字", () => {
@@ -111,22 +111,20 @@ Deno.test("handlePartnerSync：資料庫還沒套用 migration＝404（橋靜默
   assertEquals((await handlePartnerSync({ rpc: mk(null, null) }, { id: "T" }, ok)).body, { ok: true, partners: [] });
 });
 
-Deno.test("#2479 B2 partner_id：格式對的原樣帶給資料庫；格式錯、型別錯、沒帶就沒有這個鍵，視窗照收、不算 dropped", async () => {
+Deno.test("#2479 B2 partner_id：格式對的原樣帶給資料庫；沒帶（沒有、null、空字串）就沒有這個鍵，視窗照收、不算 dropped（格式不對的整列丟掉，見 partners_id_drop_test.ts）", async () => {
   const PID = "p_" + "a".repeat(20);
   const windows = [
     { name: "甲", partner_id: PID },
-    { name: "乙", partner_id: "t_" + "a".repeat(20) },
-    { name: "丙", partner_id: "p_" + "A".repeat(20) },
-    { name: "丁", partner_id: 7 },
     { name: "戊", partner_id: null },
     { name: "己" },
+    { name: "庚", partner_id: "" },
   ];
   const calls: Record<string, unknown>[] = [];
   const rpc: RpcFn = (_fn, args) => { calls.push(args); return Promise.resolve({ data: { partners: [] }, error: null }); };
   const r = await handlePartnerSync({ rpc }, { id: "H" }, { windows });
   assertEquals(r, { status: 200, body: { ok: true, partners: [] } });
   const sent = calls[0].p_windows as Record<string, unknown>[];
-  assertEquals(sent.map((w) => w.name), ["甲", "乙", "丙", "丁", "戊", "己"]);
+  assertEquals(sent.map((w) => w.name), ["甲", "戊", "己", "庚"]);
   assertEquals(sent[0].partner_id, PID);
   for (const w of sent.slice(1)) assertEquals("partner_id" in w, false, String(w.name));
 });
