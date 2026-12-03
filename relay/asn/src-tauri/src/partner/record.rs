@@ -50,7 +50,8 @@ pub struct Observation {
 }
 
 impl Observation {
-    /// 有沒有任何一把下一輪還認得出同一位的鍵；一把都沒有的，每輪都會拿到新代號
+    /// 有沒有任何一把下一輪還認得出同一位的鍵；一把都沒有的，每輪都會拿到新代號。
+    /// 這裡只看有沒有填；格式不合的鍵目錄當沒有，所以要判斷「下一輪會不會換號」請用 `bind::has_usable_key`
     pub fn has_key(&self) -> bool {
         self.session.is_some() || self.process.is_some() || self.terminal.is_some() || self.worker_id.is_some()
     }

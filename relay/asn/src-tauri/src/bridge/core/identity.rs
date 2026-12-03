@@ -88,7 +88,8 @@ impl Core {
             });
         }
         seen.extend(awaiting.iter().map(|a| partner_round::observe_awaiting(a, process(a.root_pid))));
-        let keyed: Vec<bool> = seen.iter().map(Observation::has_key).collect();
+        // 有沒有可認的鍵，照目錄認人的標準算（格式不合的對話編號不算）
+        let keyed: Vec<bool> = seen.iter().map(crate::partner::bind::has_usable_key).collect();
         let identity = &mut self.identity;
         identity.fleeting.clear();
         let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen, now) else {
