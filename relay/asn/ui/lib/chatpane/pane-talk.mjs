@@ -12,6 +12,7 @@ import { DICT_PHASE_TEXT, DICT_TIP, appendDictation } from '../mobile-dictation.
 import { buildNameHints } from '../stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
+import { focusCompose, focusComposeNow } from './focus.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
@@ -22,21 +23,21 @@ export function usePaneTalk({
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
       pickerOpen.value = false
-      nextTick(() => composeEl.value && composeEl.value.focus())
+      focusCompose(composeEl)
     }
     // 語音輸入：辨識完的字接在輸入框後面讓人確認，不自動送出
     function micClick() {
       if (!props.voice) return
       void props.voice.toggleMic(text => {
         draft.value = draft.value && !/\s$/.test(draft.value) ? draft.value + ' ' + text : draft.value + text
-        nextTick(() => composeEl.value && composeEl.value.focus())
+        focusCompose(composeEl)
       })
     }
     // ---- 針對某則訊息回覆（#225）：引用顯示在訊息上方，點引用跳回原訊息；群組自動 @ 原作者 ----
     const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: props.me.nick, index: 0 })
     function startReply(m, i) {
       replying.value = replyTarget(m, { friend: props.friend, meName: props.me.nick, index: i })
-      nextTick(() => composeEl.value && composeEl.value.focus())
+      focusCompose(composeEl)
     }
     // 手機沒有滑過：點訊息切換下方的回覆與叫醒順序（點到連結、按鈕、引用不算）
     const actAt = ref(-1)
@@ -44,7 +45,7 @@ export function usePaneTalk({
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
       actAt.value = actAt.value === i ? -1 : i
     }
-    const cancelReply = () => { replying.value = null; nextTick(() => composeEl.value && composeEl.value.focus()) }
+    const cancelReply = () => { replying.value = null; focusCompose(composeEl) }
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
     const jumpNote = ref('')
     function jumpTo(m, i) {
@@ -128,7 +129,7 @@ export function usePaneTalk({
     // ---- 語音輸入（手機）：辨識完的字接在輸入框後面，不自動送出；通話中不給按（外殼的事件接收者只有一個） ----
     const dict = props.dictApi?.newDictation ? props.dictApi.newDictation({
       hints: () => buildNameHints(props.friend, props.hintNames),
-      onText: text => { draft.value = appendDictation(draft.value, text); nextTick(() => composeEl.value && composeEl.value.focus()) },
+      onText: text => { draft.value = appendDictation(draft.value, text); focusCompose(composeEl) },
     }) : null
     const showDictBtn = computed(() => !!dict)
     const dictPhase = computed(() => dict?.state.phase || 'idle')
@@ -157,7 +158,7 @@ export function usePaneTalk({
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
     onMounted(() => {
-      scrollDown(); if (props.active) composeEl.value && composeEl.value.focus()
+      scrollDown(); if (props.active) focusComposeNow(composeEl)
       if (props.shotApi) props.shotApi.supported().then(v => { shotOk.value = v === true }).catch(() => {})
       window.addEventListener('keydown', onKey)
     })

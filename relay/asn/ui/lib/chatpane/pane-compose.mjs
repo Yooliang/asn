@@ -15,6 +15,7 @@ import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../display-only
 import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
 import { composeFieldHeight, lineRows } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
+import { focusComposeNow } from './focus.mjs'
 
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted } = Vue
 
@@ -93,7 +94,7 @@ export function usePaneCompose({
     }
     watch(() => props.log, () => { if (!keep) scrollDown(); nextTick(checkTop) })   // 載入中的更新由載入完成後補償位置，不跳到底
     watch(() => props.friend?.id, () => { armed = true; nextTick(checkTop) })
-    watch(() => props.active, a => { if (a) { scrollDown(); nextTick(() => { composeEl.value && composeEl.value.focus(); checkTop() }) } })
+    watch(() => props.active, a => { if (a) { scrollDown(); nextTick(() => { focusComposeNow(composeEl); checkTop() }) } })
     // 終端畫面：整句打進那個終端。還沒在打字就先開始（第一次那台會跳確認框），字由打字元件排著、開始了才送
     function sendToTerm(text) {
       draft.value = ''; pickerOpen.value = false
