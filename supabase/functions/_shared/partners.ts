@@ -20,7 +20,7 @@ export interface PartnerWindow {
   session_id: string | null;
   engine: string | null;
   model: string | null;
-  /** 電腦發的夥伴編號（沒帶或格式不對就沒有這個鍵；屬不屬於呼叫節點由資料庫判斷） */
+  /** 電腦發的夥伴編號（沒帶就沒有這個鍵；帶了但格式不對的整列丟掉，不會走到這裡；屬不屬於呼叫節點由資料庫判斷） */
   partner_id?: string;
 }
 
@@ -33,7 +33,9 @@ export const DROPPED_NAME_MAX = 80;
  * 某一筆的名字不合規則（不是物件、名字不是字串、長度不在 1～60、含控制字元）＝只丟那一筆、其餘照收，被丟的原始名字記在 dropped（截 80 字、不是字串＝空字串）。
  * 被丟的那一筆若帶合規的對話編號（session_id），記在 released：資料庫要讓正在用這個對話編號的夥伴先讓出現名，
  * 同名的新視窗才不會被當成「同名＝同一位」接走它的編號（#2507 二審）。不帶或格式不對＝不記。
- * session／引擎／模型／夥伴編號格式不對只當沒帶。保留的寄件名不收但不算 dropped（既有行為）
+ * 帶了 partner_id 但格式不對（不是 p_ 加 20 個小寫十六進位字元，型別不對也算）：這一列整列丟掉、記在 dropped，不當成沒帶；
+ * 不記 released（那一列的名字與對話沒有問題）。沒帶（沒有、null、空字串）才是沒帶。
+ * session／引擎／模型格式不對只當沒帶。保留的寄件名不收但不算 dropped（既有行為）
  */
 export function parsePartnerSync(b: unknown, nodeId: string | null = null): { windows: PartnerWindow[]; dropped: string[]; released: string[] } | null {
   if (!b || typeof b !== "object") return null;
@@ -53,13 +55,17 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
     const len = Array.from(o.name).length;
     if (len < 1 || len > PARTNER_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(o.name)) { drop(o.name, o); continue; }
     if (isReservedSender(o.name, nodeId)) continue; // 寄件名保留字檢查（見 reserved_sender.ts）：保留的名字不收，其他視窗照常
+    // 帶了 partner_id 但格式不對（大寫、型別錯…）＝這一列的編號壞了，不當成沒帶（沒帶會退回用對話編號認人）：整列丟掉、記在 dropped（日誌看得到）。
+    // 不記 released（這一列的名字與對話都沒問題，不該讓別位讓出名字）
+    const pid = optionalPartnerId(o.partner_id);
+    if (pid === false) { drop(o.name); continue; }
     const model = typeof o.model === "string" ? o.model.trim().slice(0, MODEL_MAX) : "";
     out.push({
       name: o.name,
       session_id: typeof o.session_id === "string" && SESSION_RE.test(o.session_id) ? o.session_id : null,
       engine: typeof o.engine === "string" && ENGINE_RE.test(o.engine) ? o.engine : null,
       model: model === "" ? null : model,
-      ...(typeof o.partner_id === "string" && PARTNER_ID_RE.test(o.partner_id) ? { partner_id: o.partner_id } : {}),
+      ...(pid ? { partner_id: pid } : {}),
     });
   }
   // 收下的條目裡也有的對話編號以收下的為準，不讓出
