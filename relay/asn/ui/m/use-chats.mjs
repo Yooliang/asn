@@ -254,7 +254,7 @@ export function useChats() {
     const noticeChat = computed(() => friends.value.find(isNoticeFriend) ?? null)
     const noticeLog = computed(() => logs[NOTICE_ID] ?? [])
     const noticeShown = computed(() => nav.tab === 'notice' && !nav.sheet && !!noticeChat.value)
-    function showNotice() { if (!noticeShown.value) return; core.markRead(NOTICE_ID); logs[NOTICE_ID] = core.viewOf(NOTICE_ID) }
+    function showNotice() { if (!noticeShown.value) return; core.markRead(NOTICE_ID); pushLog(NOTICE_ID) }
     watch([noticeShown, () => noticeChat.value?.unread, () => noticeLog.value.length], showNotice, { immediate: true })
     const back = () => history.back()
     // 內頁：目前的內頁與標題（標題在內頁自己的頂端）
