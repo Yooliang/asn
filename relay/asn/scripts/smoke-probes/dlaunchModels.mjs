@@ -37,6 +37,7 @@ export const DLM_TABLES = {
 }
 export const DLM_READY_AFTER = reply(ok('gemini', agyModels))
 
+const READY_AFTER_OVERRIDE_JS = `globalThis.__smokeOverride = { agent_models: ${JSON.stringify(DLM_READY_AFTER)} };`
 export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false }) => `(async () => {
   const want = ${JSON.stringify({ kase, card, expect, closed })};
   ${SLEEP_JS}
@@ -142,7 +143,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
       case 'transition': {
         // pending → 自動再問 → ready
         ${READING_HINT_GUARD_JS}
-        globalThis.__smokeOverride = { agent_models: ${JSON.stringify(DLM_READY_AFTER)} };
+        ${READY_AFTER_OVERRIDE_JS}
         if (!(await waitFor(() => opts().length > 1, 80, 100))) return fail('等了 8 秒，自動再問之後清單還沒出來：' + opts().join('、') + '／' + txt(hint()));
         if (calls('agent_models').length < 2) return fail('沒有自動再問：' + calls('agent_models').length);
         if (hint()) return fail('讀到清單後說明該消失：' + txt(hint()));
@@ -154,7 +155,7 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
         if (!(await waitFor(() => retry(), 220, 100))) return fail('22 秒內沒有放棄等待：' + txt(hint()) + '，呼叫 ' + calls('agent_models').length + ' 次');
         if (calls('agent_models').length !== 4) return fail('應該問 4 次（第一次加自動再問 3 次），實際 ' + calls('agent_models').length);
         if (!txt(hint()).includes('讀不到型號清單：讀取逾時')) return fail('逾時的說明不對：' + txt(hint()));
-        globalThis.__smokeOverride = { agent_models: ${JSON.stringify(DLM_READY_AFTER)} };
+        ${READY_AFTER_OVERRIDE_JS}
         await real({ click: at(retry()) }, 300);
         if (!(await waitFor(() => opts().length > 1, 60))) return fail('按了重新讀取，清單沒有出來：' + txt(hint()));
         const last = calls('agent_models').pop()[1];

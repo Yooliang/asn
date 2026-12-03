@@ -28,6 +28,7 @@ const ROWOF_JS = `const rowOf = k => card() && card().querySelector('.ng-row[dat
 export const GUIDE_TOOLS = { blank: detectTools([]), partial: detectTools(['claude', 'codex', 'agy']), ready: detectTools(['claude', 'codex', 'agy', 'grok']), recheck: detectTools([]) }
 const FOUND_CLAUDE = detectTools(['claude'])
 
+const CLICK_CLAUDE_ROW_500_JS = `await real({ click: at(rowOf('claude').querySelector('button')) }, 500);`
 export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' } = {}) => `(async () => {
   const want = ${JSON.stringify({ kind, page })};
   const FOUND_CLAUDE = ${JSON.stringify(FOUND_CLAUDE)};
@@ -104,7 +105,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     const lg = calls('ai_cli_login');
     if (lg.length !== b0 + 1 || !lg[lg.length - 1][1] || lg[lg.length - 1][1].toolId !== 'codex') return { ok: false, why: '按 Codex 的「登入」應該呼叫 ai_cli_login（toolId codex）：' + JSON.stringify(lg.slice(b0)) };
     // 開一個視窗：Claude、Gemini 各一次
-    await real({ click: at(rowOf('claude').querySelector('button')) }, 500);
+    ${CLICK_CLAUDE_ROW_500_JS}
     ${CHECK_DLG_CLAUDE_GUARD_JS}
     await real({ click: at(rowOf('gemini').querySelector('button')) }, 500);
     if ((bad = await checkDlg('Gemini'))) return { ok: false, why: bad };
@@ -120,7 +121,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     if ((bad = await expectRow('claude', ['開一個視窗']))) return { ok: false, why: '重新檢查後 Claude 沒有變成可開視窗：' + bad };
     if (!(await waitFor(() => { const b = [...card().querySelectorAll('.ng-recheck')].find(vis); return b && !b.disabled && txt(b) === '重新檢查' }, 30))) return { ok: false, why: '檢查完「重新檢查」鈕沒有恢復' };
     const d1 = calls('ai_cli_detect').length;
-    await real({ click: at(rowOf('claude').querySelector('button')) }, 500);
+    ${CLICK_CLAUDE_ROW_500_JS}
     ${CHECK_DLG_CLAUDE_GUARD_JS}
     if (calls('ai_cli_detect').length <= d1) return { ok: false, why: '開新夥伴對話框時沒有再偵測一次（ai_cli_detect 沒有再被呼叫）' };
   }

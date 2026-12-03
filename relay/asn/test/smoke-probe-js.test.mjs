@@ -140,3 +140,18 @@ test('探測／情境檔裡不再有逐字相同的單行陳述（守衛行、�
   const dup = [...seen].filter(([, v]) => v.length >= 2).map(([t, v]) => `${v.join('、')}：${t.slice(0, 60)}`)
   assert.deepEqual(dup, [], '收成 scripts/smoke-probe-js.mjs 的常數（或檔內常數），用 ${...} 插進樣板字串')
 })
+
+// 第五輪收進來的片段：期待值是改前各探測檔裡那一行的原樣，逐字寫死（頁面程式碼逐字不變，探測的行為才不變）
+test('第五輪的頁面片段：與改前各探測檔裡的原樣逐字相同', () => {
+  assert.equal(J.phoneModeJs('phone'), `const phone = "phone" === 'phone';`)
+  assert.equal(J.phoneModeJs('desk'), `const phone = "desk" === 'phone';`)
+  assert.equal(J.CALL_LOG_JS, `(globalThis.__smokeCalls ||= []).push([cmd, args]);`)
+  assert.equal(J.FONTS_READY_JS, `try { await document.fonts.ready } catch (e) {}`)
+  assert.equal(J.FLAGOFF_KASE_JS, `want.kase === 'flagoff' || want.kase === 'flagoff-submit'`)
+  assert.equal(J.CATCH_PROBE_JS, `} catch (e) { return { ok: false, why: '探測出錯：' + e.message } }`)
+  assert.equal(J.RAF2_JS, `await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));`)
+  assert.equal(J.TAP_DETAIL_JS, `await tap([...row.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'));`)
+  assert.equal(J.WAIT_TERM_SWITCH_JS, `for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }`)
+  assert.equal(J.WAIT_TERM_ROWS80_JS, `for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }`)
+  assert.equal(J.WAIT_TERM_ROWS60_JS, J.WAIT_TERM_ROWS80_JS.replace('i < 80', 'i < 60'))
+})

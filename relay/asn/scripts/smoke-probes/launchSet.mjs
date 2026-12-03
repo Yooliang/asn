@@ -55,6 +55,7 @@ const CWD_B = 'D:\\Yooliang\\asn'
 const CWD_NEW = 'D:\\new'
 const ME = settingMe('launch')
 
+const CLICK_CWD_FIRST_JS = `await real({ click: at(cwdRows()[0].querySelector('button')) });`
 export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 'ok' } = {}) => `(async () => {
   try {
   ${SLEEP_JS}
@@ -157,7 +158,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
     addBtn.scrollIntoView({ block: 'center' }); await sleep(150);
     await real({ click: at(addBtn) });
     if (!(await waitFor(() => msgOf().includes('加入資料夾沒有成功'), 30))) return { ok: false, why: '加入失敗時清單下面沒有白話說明：' + msgOf() };
-    await real({ click: at(cwdRows()[0].querySelector('button')) });
+    ${CLICK_CWD_FIRST_JS}
     if (!(await waitFor(() => msgOf().includes('移除沒有成功'), 30))) return { ok: false, why: '移除失敗時清單下面沒有白話說明：' + msgOf() };
     if (cwdRows().length !== 2) return { ok: false, why: '移除失敗清單不該少列' };
     return { ok: true, why: '' };
@@ -177,7 +178,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (!(await waitFor(() => cwdRows().length === 4 && sugRows().length === 1, 30))) return { ok: false, why: '加入建議後，清單要多一列、那個建議列要消失（剩另一個）' };
   // 移除第一列
   globalThis.__smokeOverride = { ...globalThis.__smokeOverride, launch_cwd_remove: [want.b, want.n, want.suggest] };
-  await real({ click: at(cwdRows()[0].querySelector('button')) });
+  ${CLICK_CWD_FIRST_JS}
   if (!(await waitFor(() => cwdRows().length === 3 && !cwdRows().some(l => l.textContent.includes(want.a)), 30))) return { ok: false, why: '按「移除」後那一列沒有消失' };
   const rm = calls('launch_cwd_remove');
   if (rm.length !== 1 || rm[0][1].cwd !== want.a) return { ok: false, why: '「移除」呼叫的參數不對：' + JSON.stringify(rm) };

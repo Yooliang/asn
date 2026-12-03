@@ -3,12 +3,12 @@
 // 後台假資料：partner_ops 一直 pending（還在查）。
 import { opPartnerTables } from '../smoke-op-tables.mjs'
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
-import { FIND_BY_TEXT_JS, NO_OPENER_GUARD_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
+import { FIND_BY_TEXT_JS, NO_OPENER_GUARD_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS, phoneModeJs } from '../smoke-probe-js.mjs'
 
 export const opBoxProbeSource = ({ mode }) => `(async () => {
   try {
   ${SLEEP_JS}
-  const phone = ${JSON.stringify(mode)} === 'phone';
+  ${phoneModeJs(mode)}
   ${VIS_STRICT_JS}
   ${FIND_BY_TEXT_JS}
   ${OPENER_JS}

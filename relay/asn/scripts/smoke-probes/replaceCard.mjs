@@ -1,7 +1,7 @@
 // 冒煙探測「新設備取代卡片」（probe.replaceCard，#1860 H）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 假後台回一張卡、兩個候選（形狀照後台 asn_device_replace_candidates 的實際輸出）：
 // 設定 → 設備清單最上面要有卡片、標題與兩顆按鈕都在、選第二個候選按鈕跟著換、畫面沒有節點代號或 email。電腦與手機各一個情境。
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, openPhoneDevicesJs, realFixedJs } from '../smoke-probe-js.mjs'
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, deviceBtnJs, openPhoneDevicesJs, phoneModeJs, realFixedJs } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const replaceCardProbeSource = mode => `(async () => {
@@ -10,7 +10,7 @@ export const replaceCardProbeSource = mode => `(async () => {
   ${VIS_JS}
   ${AT_JS}
   ${realFixedJs(400)}
-  const phone = ${JSON.stringify(mode)} === 'phone';
+  ${phoneModeJs(mode)}
   ${openPhoneDevicesJs({ settle: false })}
   const cardSel = phone ? '.m-dv-replace' : '.dv-replace', listSel = phone ? '.m-dv-list' : '.dv-list';
   let card = null;

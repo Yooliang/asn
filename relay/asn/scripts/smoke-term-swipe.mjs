@@ -1,16 +1,16 @@
 // 手機看終端的兩項檢查（0.2.17）。探測在頁面裡執行，這個檔案只產生探測原始碼，字串裡不寫反斜線。
 // bar：提示（等那台電腦回應、正在看）在最下面的狀態列，終端上方沒有那一條。
 // swipe：從終端區內水平拖動不換分頁、不攔截（終端自己捲）；從終端區外拖動照舊換分頁。
-import { HINT_BOX_JS, M_PAGER_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TERM_ROWS_FAKE_GUARD_JS } from './smoke-probe-js.mjs'
+import { HINT_BOX_JS, M_PAGER_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TERM_ROWS_FAKE_GUARD_JS, WAIT_TERM_ROWS80_JS, WAIT_TERM_SWITCH_JS } from './smoke-probe-js.mjs'
 
 const COMMON = `
   ${SLEEP_JS}
   let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
+  ${WAIT_TERM_SWITCH_JS}
   ${NO_TERM_SWITCH_GUARD_JS}
   sw.click();
   let rows = '';
-  for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
+  ${WAIT_TERM_ROWS80_JS}
   ${TERM_ROWS_FAKE_GUARD_JS}
   await sleep(400);
 `

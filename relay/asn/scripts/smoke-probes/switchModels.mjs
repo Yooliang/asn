@@ -10,6 +10,7 @@ const NO_INPUT_FALLBACK_GUARD_JS = `if (!input() || select()) return fail('讀�
 
 const O_JS = `const o = [...select().options].map(x => x.textContent.trim());`
 
+const LIST_COUNT_GUARD_JS = `if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);`
 export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
   const kase = ${JSON.stringify(kase)}, closed = ${JSON.stringify(closed)};
   ${SLEEP_JS}
@@ -44,7 +45,7 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
       if (!(await waitFor(select, 60))) return fail('別台工作者的清單沒有出現（還是輸入框？）：' + (input() ? '輸入框' : '都沒有') + '／' + txt(note()));
       if (calls('agent_models').length) return fail('工作者在別台，不該向本機讀清單：' + JSON.stringify(calls('agent_models')));
       ${O_JS}
-      if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);
+      ${LIST_COUNT_GUARD_JS}
       if (note()) return fail('讀到清單不該有說明：' + txt(note()));
       if (!closed) select().size = 9;
       return { ok: true, why: '' };
@@ -63,7 +64,7 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
     if (kase === 'agy') {
       if (!(await waitFor(select, 60))) return fail('清單沒有出現（還是輸入框？）：' + (input() ? '輸入框' : '都沒有'));
       ${O_JS}
-      if (o.length !== ${agyModels.length}) return fail('清單筆數不對：' + o.length);
+      ${LIST_COUNT_GUARD_JS}
       ${ARGON_HIGH_GUARD_JS}
       ${NOTE_READY_GUARD_JS}
       if (!closed) select().size = 9;   // 截圖用：把下拉撐成清單才拍得到選項；收合版（closed）不撐開，拍實際畫面

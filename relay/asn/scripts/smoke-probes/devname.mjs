@@ -4,7 +4,7 @@
 //   m-me：手機 設定 → 個人：設備名稱只放設備頁（#1855），個人頁沒有設備名稱的輸入欄、那一列、說明，也沒有「到設備頁改名」按鈕
 //   d-devices：電腦 設定 → 設備：本機（名單裡沒有夥伴）也寫真名，不寫「這台電腦」，沒有「未命名設備」
 // 截圖用：環境變數 ASN_DEVNAME_NOCHECK=1 時只把畫面走到位、不判斷（舊程式上用它拍「改前」）
-import { SLEEP_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
+import { CATCH_PROBE_JS, SLEEP_JS, VIS_OFFSET_JS, pollJs } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 const NO_DEVICES_PRESS_GUARD_JS = `if (!await press('設備')) return { ok: false, why: '找不到設定裡的「設備」' };`
@@ -18,6 +18,7 @@ const membersFor = mobile => [
 ]
 const DESK_ME = settingMe('devices')
 
+const SET_NAME_NEW_JS = `inp.value = ${JSON.stringify(NAME_NEW)}; inp.dispatchEvent(new Event('input', { bubbles: true }));`
 export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
@@ -79,7 +80,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
       if (!edit) return { ok: false, why: '找不到設備頁的「改名」' };
       const inp = await wait(() => [...document.querySelectorAll('.m-known-edit input')].find(vis));
       if (!inp) return { ok: false, why: '沒有打開改名框' };
-      inp.value = ${JSON.stringify(NAME_NEW)}; inp.dispatchEvent(new Event('input', { bubbles: true }));
+      ${SET_NAME_NEW_JS}
       await sleep(100);
       document.querySelector('.m-known-edit button[type=submit]').click();
       if (mode === 'ok') {
@@ -116,7 +117,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
       T.invoke = async (cmd, args) => { if (cmd === 'device_rename' || cmd === 'android_known_rename') throw '改名沒成功，請稍後再試'; return inv(cmd, args) };
       const inp = await wait(() => [...document.querySelectorAll('.onboard-form input')].find(vis));
       if (!inp) return { ok: false, why: '沒有首次引導的輸入欄' };
-      inp.value = ${JSON.stringify(NAME_NEW)}; inp.dispatchEvent(new Event('input', { bubbles: true }));
+      ${SET_NAME_NEW_JS}
       await sleep(100);
       document.querySelector('.onboard-form button[type=submit]').click();
       const note = await wait(() => [...document.querySelectorAll('.onboard-note')].find(vis), 40);
@@ -153,7 +154,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
     if (names[0] !== ${JSON.stringify(NAME_D)}) return { ok: false, why: '本機那一列寫的是「' + names[0] + '」：' + names.join('、') };
     if (names.some(n => n.includes('未命名設備'))) return { ok: false, why: '清單裡有「未命名設備」：' + names.join('、') };
     return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '探測出錯：' + e.message } }
+  ${CATCH_PROBE_JS}
 })()`
 
 const SKINS = [['', ''], ['modern', '-modern'], ['line', '-line']]

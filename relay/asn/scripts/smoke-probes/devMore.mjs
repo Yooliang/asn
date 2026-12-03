@@ -1,5 +1,5 @@
 // 冒煙探測「設備「更多」收起檢查」（probe.devMore）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, SLEEP_JS, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CATCH_PROBE_JS, SLEEP_JS, realRetJs } from '../smoke-probe-js.mjs'
 
 export const devMoreProbeSource = () => `(async () => {
   try {
@@ -42,7 +42,7 @@ export const devMoreProbeSource = () => `(async () => {
   if (open()) return { ok: false, why: '點清單裡的一台，小清單要收起' };
   if (!btn.classList.contains('on')) return { ok: false, why: '點清單裡的一台，應該切到那台（「⋯」標成目前所在）' };
   return { ok: true, why: '' };
-  } catch (e) { return { ok: false, why: '探測出錯：' + e.message } }
+  ${CATCH_PROBE_JS}
 })()`
 
 export default {

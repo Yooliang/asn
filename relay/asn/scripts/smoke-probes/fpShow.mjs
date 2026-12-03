@@ -1,6 +1,6 @@
 // 冒煙探測「核對指紋時電腦自動跳出 QR Code」（probe.fpShow，#1863）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { FP_SHOW_MIN_VERSION } from '../../ui/lib/fp-show.mjs'
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS } from '../smoke-probe-js.mjs'
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, TAP_DETAIL_JS, VIS_JS } from '../smoke-probe-js.mjs'
 
 const HSCROLL_HAS_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '有橫向捲動' };`
 //
@@ -90,7 +90,7 @@ export const fpShowPhoneSource = mode => `(async () => {
   await tap(setBtn);
   const row = await find(() => [...document.querySelectorAll('.m-dv-row')].filter(vis).find(r => (r.querySelector('.m-dv-rn b')?.textContent ?? '').trim() === '工作機'));
   if (!row) return { ok: false, why: '找不到「工作機」那一列' };
-  await tap([...row.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'));
+  ${TAP_DETAIL_JS}
   const confirm = await find(() => [...document.querySelectorAll('.m-dv-fprow button')].find(b => vis(b) && b.textContent.trim() === '確認'));
   if (!confirm) return { ok: false, why: '詳情裡沒有「確認」' };
   await tap(confirm);

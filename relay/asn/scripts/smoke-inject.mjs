@@ -12,6 +12,7 @@ import {
 } from './smoke-fixtures.mjs'
 import { ABOUT_ME, MROSTER_ME, ROSTER_GEMINI, ROSTER_ME, ROSTER_SAMPLE, ROSTERS } from './smoke-scenarios.mjs'
 import { storeWithMe } from './smoke-me.mjs'
+import { CALL_LOG_JS } from './smoke-probe-js.mjs'
 // 假後台表的成組設法：各情境重複的「幾個欄位一起設」收在這裡；欄位設定的先後順序不變（表的 JSON 逐字相同）
 const setRoster = (t, members, me, extra) => { t.relay_list = { members }; t.store_load = storeWithMe(t, me, extra) }   // 夥伴名單＋設定檔
 const setGroupConfirms = (t, me) => { t.relay_group = { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null }; t.store_load = storeWithMe(t, me) }   // 沒有待確認的群組＋設定檔
@@ -219,10 +220,10 @@ export const injectSource = table => `(() => {
     },
     window: { getCurrentWindow: () => ({ startResizeDragging() {}, label: 'smoke' }) },
     core: { invoke: async (cmd, args) => {
-      if (T.__fail && Object.prototype.hasOwnProperty.call(T.__fail, cmd)) { (globalThis.__smokeCalls ||= []).push([cmd, args]); throw T.__fail[cmd] }   // 後台回錯誤（#1763 T3）：表裡的 __fail[指令]＝錯誤文字
-      if (T.__hang && T.__hang.indexOf(cmd) >= 0) { (globalThis.__smokeCalls ||= []).push([cmd, args]); return new Promise(() => {}) }   // 讀取中的畫面（#1763 T3）：這個指令永遠不回
+      if (T.__fail && Object.prototype.hasOwnProperty.call(T.__fail, cmd)) { ${CALL_LOG_JS} throw T.__fail[cmd] }   // 後台回錯誤（#1763 T3）：表裡的 __fail[指令]＝錯誤文字
+      if (T.__hang && T.__hang.indexOf(cmd) >= 0) { ${CALL_LOG_JS} return new Promise(() => {}) }   // 讀取中的畫面（#1763 T3）：這個指令永遠不回
       if (!Object.prototype.hasOwnProperty.call(T, cmd)) { missing.push(cmd); throw 'command ' + cmd + ' not found' }
-      (globalThis.__smokeCalls ||= []).push([cmd, args]);
+      ${CALL_LOG_JS}
       if (Array.isArray(T.__hang) && T.__hang.includes(cmd)) return new Promise(() => {});   // 一直不回：核心停在連線中
       // 本機終端的假後台（__tvLive）：開了就每 100 毫秒推一幅，paused 時不推、恢復時補推一幅；__smokeTv.sent＝一共推了幾幅
       if (tv) {

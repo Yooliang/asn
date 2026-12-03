@@ -6,7 +6,7 @@ import { TERM_GRACE_MS } from '../ui/lib/term-grace.mjs'
 import { PASTE_TEXT } from '../ui/lib/term-view.mjs'
 import { SEND_LABEL, SEND_LABEL_TERM } from '../ui/lib/compose.mjs'
 import { TERM_BTN_MSG, TERM_BTN_TERM } from '../ui/lib/term-entry.mjs'
-import { AT_JS, COMPOSE_SUBMIT_JS, CTABS_JS, NO_COMPOSE_GUARD_JS, NO_TERM_ENTRY_GUARD_JS, OK_END_JS, SLEEP_JS, TA_CLEARED_GUARD_JS, TERM_ENTRY_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
+import { AT_JS, CALL_LOG_JS, COMPOSE_SUBMIT_JS, CTABS_JS, NO_COMPOSE_GUARD_JS, NO_TERM_ENTRY_GUARD_JS, OK_END_JS, SLEEP_JS, TA_CLEARED_GUARD_JS, TERM_ENTRY_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
 import { deskMe } from './smoke-me.mjs'
 
 const TERM_FAKE_SCREEN_GUARD_JS = `if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };`
@@ -39,6 +39,7 @@ export const DTERM_NODE = 'Q'
 export const DTERM_MEMBERS = [{ id: DTERM_NODE, name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
 export const DTERM_ME = deskMe({ tabs: [DTERM_NODE + '/demo'] })
 
+const TYPE_LS_JS = `ta.value = 'ls'; ta.dispatchEvent(new Event('input'));`
 export const dtermProbeSource = ({ kind }) => `(async () => {
   ${SLEEP_JS}
   ${pollJs('wait', 80)}
@@ -96,7 +97,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     ${CORE_JS}
     core.invoke = async (cmd, args) => {
       if (cmd === 'term_view_remote_start' && args && args.scope === 'input') {
-        (globalThis.__smokeCalls ||= []).push([cmd, args]);
+        ${CALL_LOG_JS}
         setTimeout(() => { for (const fn of ((globalThis.__smokeListeners || {})['term-view-remote-end'] || [])) fn({ event: 'term-view-remote-end', payload: { id: 'v2', text: '那邊的人沒有允許' } }) }, 900);
         return { id: 'v2', expires_s: Math.floor(Date.now() / 1000) + 600 };
       }
@@ -106,7 +107,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     ${COMPOSE_SUBMIT_JS}
     ${NO_COMPOSE_GUARD_JS}
     if (!ta.placeholder.includes('送出即打字') || ta.placeholder.includes('只能看')) return { ok: false, why: '輸入框的提示沒寫「送出即連過去打字」，或還寫著「只能看」：' + ta.placeholder };
-    ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
+    ${TYPE_LS_JS}
     await sleep(50);
     go.click();
     ${NOTE_JS}
@@ -134,7 +135,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     ${TA_JS}
     ${COMPOSE_SUBMIT_JS}
     ${NO_COMPOSE_GUARD_JS}
-    ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
+    ${TYPE_LS_JS}
     await sleep(50);
     go.click();
     ${NOTE_JS}
@@ -179,7 +180,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     ${TA_JS}
     ${COMPOSE_SUBMIT_JS}
     ${NO_COMPOSE_GUARD_JS}
-    ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
+    ${TYPE_LS_JS}
     await sleep(50);
     go.click();
     if (!(await wait(() => document.querySelector('.typing')?.textContent.includes('打字：')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
@@ -270,7 +271,7 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   if (kind === 'typeaway') {
     const ta = vis('.chatpane .compose-row textarea')[0];
     if (!ta) return { ok: false, why: '找不到下方的輸入框' };
-    ta.value = 'ls'; ta.dispatchEvent(new Event('input'));
+    ${TYPE_LS_JS}
     await sleep(50);
     ta.closest('form').querySelector('button[type=submit]').click();
     if (!(await wait(() => barOf().includes('打字：')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + barOf().slice(0, 60) };

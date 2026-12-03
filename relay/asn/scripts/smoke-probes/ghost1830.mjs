@@ -1,6 +1,6 @@
 // 冒煙探測「設備頁不多出通知那一列」（probe.ghost1830，#1830）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 名單照「設備頁精簡」（fpMark）的，另外收到一封系統通知，名單上就會長出固定的「通知」對話（節點 notice）：設備頁不能把它當成一台設備。
-import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, openPhoneDevicesJs, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, openPhoneDevicesJs, phoneModeJs, realRetJs } from '../smoke-probe-js.mjs'
 import { SKIN_NAMES } from '../smoke-skins.mjs'
 
 const NOTICE_MAIL = { id: '00000000-0000-4000-8000-0000000018a0', from_node: 'Q', from_agent: 'ASN 通知', kind: 'notice:waiting', body: '辦公室：夥伴 demo 正在等你確認。', trust: 'member', to_agent: '測試機' }
@@ -11,7 +11,7 @@ export const ghost1830ProbeSource = mode => `(async () => {
   ${realRetJs(400)}
   ${AT_JS}
   ${VIS_RECT_JS}
-  const phone = ${JSON.stringify(mode)} === 'phone';
+  ${phoneModeJs(mode)}
   // 前提：通知對話真的被建出來了（假後台的通知信有收進來）。前提不成立就失敗，不讓「根本沒有通知」也綠
   let noticed = false;
   for (let i = 0; i < 80 && !noticed; i++) {

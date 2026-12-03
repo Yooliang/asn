@@ -8,10 +8,11 @@ const BOTH_JS = `const both = shown(list) && shown(chat);`
 
 export const MPANE_CHAT_MIN = CHAT_PANE_MIN_W   // 跟斷點用同一個常數（200）
 
+const widthSingleJs = single => `const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};`
 export const mpaneProbeSource = ({ single }) => `(async () => {
   ${SLEEP_JS}
   ${SHOWN_JS}
-  const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};
+  ${widthSingleJs(single)}
   const list = document.querySelector('.shell > .list-pane'), chat = document.querySelector('.shell > .chat-area');
   ${NO_LIST_CHAT_GUARD_JS}
   ${NO_SCROLL_JS}
@@ -51,7 +52,7 @@ export const MPANE_CONV_MIN = 160
 export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
   ${SLEEP_JS}
   ${SHOWN_JS}
-  const W = window.innerWidth, wantSingle = ${single ? 'true' : 'false'};
+  ${widthSingleJs(single)}
   const R = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), w: Math.round(r.width), r: Math.round(r.right) } };
   ${Q_JS}
   let box = null;

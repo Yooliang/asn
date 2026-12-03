@@ -2,7 +2,7 @@
 import { mtermBarProbeSource, mtermSwipeProbeSource } from '../smoke-term-swipe.mjs'
 import { mtermviewFollowProbeSource } from '../smoke-term-follow.mjs'
 import { mtermviewCursorProbeSource } from '../smoke-term-cursor.mjs'
-import { HINT_BOX_JS, M_COMPOSER_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TERM_ROWS_FAKE_GUARD_JS, VIS_OFFSET_JS, bigFontJs } from '../smoke-probe-js.mjs'
+import { HINT_BOX_JS, M_COMPOSER_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TERM_ROWS_FAKE_GUARD_JS, VIS_OFFSET_JS, WAIT_TERM_ROWS60_JS, WAIT_TERM_ROWS80_JS, WAIT_TERM_SWITCH_JS, bigFontJs } from '../smoke-probe-js.mjs'
 
 const CALLS_JS = `const calls = (globalThis.__smokeCalls || []).map(c => c[0]);`
 
@@ -11,12 +11,12 @@ export const mtermComposerProbeSource = ({ kb }) => `(async () => {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
   let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
+  ${WAIT_TERM_SWITCH_JS}
   ${NO_TERM_SWITCH_GUARD_JS}
   const H = window.innerHeight, W = window.innerWidth;
   sw.click();
   let rows = '';
-  for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
+  ${WAIT_TERM_ROWS80_JS}
   ${TERM_ROWS_FAKE_GUARD_JS}
   await sleep(300);
   ${M_COMPOSER_JS}
@@ -66,7 +66,7 @@ export const mtermComposerProbeSource = ({ kb }) => `(async () => {
   // 再切到終端，讓截圖停在終端畫面
   sw.click();
   rows = '';
-  for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
+  ${WAIT_TERM_ROWS60_JS}
   if (${kb ? 'true' : 'false'}) ta.focus();
   await sleep(300);
   bad = check('再切到終端：');
@@ -77,7 +77,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
   let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
+  ${WAIT_TERM_SWITCH_JS}
   ${NO_TERM_SWITCH_GUARD_JS}
   ${bigFontJs(big)}
   // 擁有者 11-10：合成一顆、放在這排最後面、不做選中樣式；字寫「按了會去哪裡」（看對話時「終端」、看終端時「對話」）
@@ -113,7 +113,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   for (let i = 0; i < 80 && !shown.includes('測試通過'); i++) { await sleep(100); shown = document.querySelector('.m-chat .term-view-screen .xterm-rows')?.textContent || '' }
   if (!shown.includes('測試通過')) return { ok: false, why: '點「終端」後沒看到終端畫面：' + (document.querySelector('.term-remote')?.textContent || '').slice(0, 80) };
   let rows = '';
-  for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
+  ${WAIT_TERM_ROWS60_JS}
   if (!rows.includes('測試通過')) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rows.slice(0, 60) };
   await sleep(300);
   if (vis(conv())) return { ok: false, why: '看終端時訊息列表應該收起來' };
@@ -146,7 +146,7 @@ export const mtermviewProbeSource = ({ big, gate, stayChat, cursor, composer, kb
   if (sw.getAttribute('aria-label') !== '終端') return { ok: false, why: '切回對話後按鈕應該寫「終端」' };
   sw.click();
   rows = '';
-  for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }
+  ${WAIT_TERM_ROWS60_JS}
   if (!rows.includes('測試通過')) return { ok: false, why: '再切回「終端」後畫面沒出來' };
   await sleep(300);
   ${OK_END_JS}`
@@ -156,7 +156,7 @@ export const mtermviewGateProbeSource = gate => `(async () => {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
   let sw = null;
-  for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }
+  ${WAIT_TERM_SWITCH_JS}
   ${NO_TERM_SWITCH_GUARD_JS}
   sw.click();
   for (let i = 0; i < 30 && (globalThis.__smokeConfirms || []).length < 1; i++) await sleep(100);

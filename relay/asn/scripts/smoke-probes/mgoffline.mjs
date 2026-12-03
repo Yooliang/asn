@@ -1,5 +1,5 @@
 // 冒煙探測「手機群組離線人數檢查」（probe.mgoffline）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { ARIA_OFFLINE_GUARD_JS, BTN_LABEL_GUARD_JS, ESC_JS, HISTORY_DEPTH_GUARD_JS, HISTORY_IDX_JS, NAMEPLATE_WIDE_GUARD_JS, NAT_JS, OFFLINE_FIT_JS, OFFLINE_NAMES_GUARD_JS, ON_TAB_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
+import { ARIA_OFFLINE_GUARD_JS, BTN_LABEL_GUARD_JS, ESC_JS, FONTS_READY_JS, HISTORY_DEPTH_GUARD_JS, HISTORY_IDX_JS, NAMEPLATE_WIDE_GUARD_JS, NAT_JS, OFFLINE_FIT_JS, OFFLINE_NAMES_GUARD_JS, ON_TAB_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
 
 export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
   const want = ${JSON.stringify(mgoffline)};
@@ -8,7 +8,7 @@ export const mgofflineProbeSource = ({ mgoffline }) => `(async () => {
   const rows = () => [...document.querySelectorAll('.m-offline-menu li')].map(e => e.textContent.trim());
   ${ESC_JS}
   for (let i = 0; i < 40 && !document.querySelector('.m-chathead .m-plate'); i++) await sleep(100);
-  try { await document.fonts.ready } catch (e) {}
+  ${FONTS_READY_JS}
   let btn = vis('.m-plate-head .m-offline-btn')[0] || null;
   for (let i = 0; i < 60 && !btn && !want.none; i++) { await sleep(100); btn = vis('.m-plate-head .m-offline-btn')[0] || null }
   if (want.center) {

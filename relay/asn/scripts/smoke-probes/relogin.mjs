@@ -20,6 +20,7 @@ export const NOT_INSTALLED = '這台電腦還沒安裝 Claude Code，重新登�
 export const LOGIN_OK = '這台電腦的 Claude 目前登入正常，不需要重新登入'
 const REQUEST = { id: '11111111-1111-4111-8111-111111111111', node_name: '辦公室', program: 'Claude Code 登入', purpose: '示範', fingerprint: 'c156-67ee', link: 'https://claude.com/cai/oauth/authorize?code=true', link_host: 'claude.com', seconds_left: 523 }
 
+const TAP_RELOGIN_JS = `await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .m-dv-dev.relogin')].find(vis)));`
 export const reloginProbeSource = (kind = 'base') => `(async () => {
   const KIND = ${JSON.stringify(kind)};
   const REQUEST = ${JSON.stringify(REQUEST)};
@@ -91,7 +92,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     if (!(await wait(() => !drawer()))) return { ok: false, why: '「先關掉」沒有關掉抽屜' };
     if (calls('android_secret_reply').length !== 1) return { ok: false, why: '「先關掉」不該回絕請求' };
     // 截圖要留抽屜：再開一次，會接回進行中的第 4 步
-    await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .m-dv-dev.relogin')].find(vis)));
+    ${TAP_RELOGIN_JS}
     if (!(await stepIs('signing'))) return { ok: false, why: '再按「重新登入」沒有接回進行中的那一步' };
   } else if (KIND === 'failed') {
     if (!(await stepIs('fail', 100))) return { ok: false, why: '電腦回報失敗，抽屜沒有到失敗畫面：' + drawer()?.textContent };
@@ -119,7 +120,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     history.back();   // 系統返回鍵
     if (!(await wait(() => !drawer()))) return { ok: false, why: '返回鍵沒有關掉抽屜' };
     if (![...document.querySelectorAll('.m-dv-my')].some(vis)) return { ok: false, why: '返回鍵應該只關抽屜、留在帳號頁' };
-    await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .m-dv-dev.relogin')].find(vis)));
+    ${TAP_RELOGIN_JS}
     if (!(await stepIs('prepare'))) return { ok: false, why: '關掉後再按沒有重新開抽屜' };
   } else if (KIND === 'healthy') {
     const d = await stepIs('ok', 100);

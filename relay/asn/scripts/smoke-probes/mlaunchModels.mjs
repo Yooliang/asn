@@ -7,7 +7,7 @@
 //   flagoff／flagoff-submit＝選了型號之後那台的 launch_model 不見：下拉消失、選擇清掉，送出不被擋也不帶型號
 // 切換模型（對話頁「⋯」→ 切換模型）：sw-agy＝Gemini 讀摘要的清單（頭一秒半不能先露出輸入框）；sw-agy-pending＝那台還在讀，只有「正在讀取型號清單…」；sw-agy-unavailable＝讀不到，退回輸入框並說明；sw-claude＝四個別名
 // 收合版（closed）：實際畫面的下拉；其餘為了拍到選項，把下拉撐成清單（size），不影響檢查。
-import { ARGON_HIGH_GUARD_JS, CALLS_JS, CATCH_FAIL_END_JS, CHAT_DOTS_JS, FAIL_JS, FLAGOFF_DONE_JS, MODEL_CLOSED_GUARD_JS, MODEL_LIST_OPEN_JS, M_NEXT_BTN_JS, NOTE_ON_FAIL_GUARD_JS, NOTE_READY_GUARD_JS, RETRY_ABSENT_GUARD_JS, RETRY_REQUIRED_GUARD_JS, SLEEP_JS, TXT_SPLIT_JS, UNKNOWN_CHECK_GUARD_JS, VIS_JS, WAIT_M_CHATPANE_JS, pollMsJs } from '../smoke-probe-js.mjs'
+import { ARGON_HIGH_GUARD_JS, CALLS_JS, CATCH_FAIL_END_JS, CHAT_DOTS_JS, FAIL_JS, FLAGOFF_DONE_JS, FLAGOFF_KASE_JS, MODEL_CLOSED_GUARD_JS, MODEL_LIST_OPEN_JS, M_NEXT_BTN_JS, NOTE_ON_FAIL_GUARD_JS, NOTE_READY_GUARD_JS, RETRY_ABSENT_GUARD_JS, RETRY_REQUIRED_GUARD_JS, SLEEP_JS, TXT_SPLIT_JS, UNKNOWN_CHECK_GUARD_JS, VIS_JS, WAIT_M_CHATPANE_JS, pollMsJs } from '../smoke-probe-js.mjs'
 import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
 
 const READY_OVERRIDE_JS = `globalThis.__smokeOverride = { android_launchers: READY };`
@@ -200,7 +200,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       return { ok: true, why: '' };
     }
     // ---------- 旗標消失：選了型號之後，那台的 launch_model 不見了（flagoff 看畫面、flagoff-submit 送出） ----------
-    if (want.kase === 'flagoff' || want.kase === 'flagoff-submit') {
+    if (${FLAGOFF_KASE_JS}) {
       ${MODEL_LIST_NOTE_GUARD_JS}
       ${SEL_FIRST_JS}
       if (sel().value !== FIRST) return fail('選不起來：' + sel().value);

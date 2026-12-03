@@ -7,7 +7,7 @@
 // 為了拍到選項，把下拉撐成清單（size）；收合版（closed）不撐開，拍實際畫面。
 import { launchOkToastText } from '../../ui/lib/partner-launch-notify.mjs'
 import { hueOf, initial } from '../../ui/lib/text.mjs'
-import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, FLAGOFF_DONE_JS, MODEL_CARDS_JS, MODEL_CLOSED_GUARD_JS, MODEL_HINT_JS, MODEL_LIST_GUARD_JS, MODEL_LIST_OPEN_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, RETRY_ABSENT_GUARD_JS, RETRY_REQUIRED_GUARD_JS, SLEEP_JS, TXT_SPLIT_JS, UNKNOWN_CHECK_GUARD_JS, UNPINNED_MODEL_GUARD_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, FLAGOFF_DONE_JS, FLAGOFF_KASE_JS, MODEL_CARDS_JS, MODEL_CLOSED_GUARD_JS, MODEL_HINT_JS, MODEL_LIST_GUARD_JS, MODEL_LIST_OPEN_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, RETRY_ABSENT_GUARD_JS, RETRY_REQUIRED_GUARD_JS, SLEEP_JS, TXT_SPLIT_JS, UNKNOWN_CHECK_GUARD_JS, UNPINNED_MODEL_GUARD_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
 import { listScene } from '../smoke-launch.mjs'
 
@@ -104,7 +104,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       return { ok: true, why: '' };
     }
     // 旗標消失：選了型號之後那台的 launch_model 不見了＝下拉消失、選擇清掉；送出不被擋、不帶型號
-    if (want.kase === 'flagoff' || want.kase === 'flagoff-submit') {
+    if (${FLAGOFF_KASE_JS}) {
       if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + txt(hint()));
       ${PICK_FIRST_JS}
       if (pick().value !== FIRST) return fail('選不起來：' + pick().value);

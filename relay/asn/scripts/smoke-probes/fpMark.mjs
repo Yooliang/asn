@@ -1,5 +1,5 @@
 // 冒煙探測「設備列指紋圖示檢查」（probe.fpMark）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, openPhoneDevicesJs, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, openPhoneDevicesJs, phoneModeJs, realRetJs } from '../smoke-probe-js.mjs'
 
 export const fpMarkProbeSource = mode => `(async () => {
   try {
@@ -7,7 +7,7 @@ export const fpMarkProbeSource = mode => `(async () => {
   ${realRetJs(400)}
   ${AT_JS}
   ${VIS_RECT_JS}
-  const phone = ${JSON.stringify(mode)} === 'phone';
+  ${phoneModeJs(mode)}
   ${openPhoneDevicesJs()}
   ${DEVICE_ROWS_JS}
   const row = name => rows.find(r => (r.querySelector(phone ? 'b' : '.dv-name')?.textContent ?? '').trim() === name);

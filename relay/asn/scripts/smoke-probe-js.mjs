@@ -148,6 +148,10 @@ export const OFFLINE_FIT_JS = [
   `if (b.right > innerWidth + 0.5 || b.left < 0) return { ok: false, why: '離線按鈕超出視窗：' + b.left + '~' + b.right + ' / ' + innerWidth };`,
 ].join('\n    ')
 
+// 手機看終端：等「對話／終端」切換鈕出現、等終端畫面出現假畫面的字（80 次＝8 秒、60 次＝6 秒）
+export const WAIT_TERM_SWITCH_JS = `for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }`
+export const WAIT_TERM_ROWS80_JS = `for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }`
+export const WAIT_TERM_ROWS60_JS = `for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }`
 // 手機看終端：把注入的 Terminal 包一層、點「終端」切換鈕、等拿到 xterm 實例（游標與跟隨兩支探測共用）
 export const TERM_HOOK_JS = [
   `const seen = (globalThis.__terms = []);`,
@@ -156,7 +160,7 @@ export const TERM_HOOK_JS = [
   `if (real) globalThis.Terminal = wrap(real);`,
   `else Object.defineProperty(globalThis, 'Terminal', { configurable: true, get: () => real, set: v => { real = wrap(v) } });`,
   `let sw = null;`,
-  `for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }`,
+  WAIT_TERM_SWITCH_JS,
   `if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };`,
   `sw.click();`,
   `for (let i = 0; i < 80 && !seen.length; i++) await sleep(100);`,
@@ -253,3 +257,12 @@ export const UNKNOWN_KIND_GUARD_JS = `return { ok: false, why: '不認得的情�
 export const UNKNOWN_CHECK_GUARD_JS = `return fail('不認得的檢查：' + want.kase);`
 export const CLEAR_TA_JS = `ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true }));`
 export const FIND_SCROLLER_JS = `while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;`
+
+// 第五輪：多支腳本逐字相同的頁面內片段（點「詳情」、記呼叫、字型載入、改名事件…）
+export const TAP_DETAIL_JS = `await tap([...row.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'));`
+export const CALL_LOG_JS = `(globalThis.__smokeCalls ||= []).push([cmd, args]);`
+export const FONTS_READY_JS = `try { await document.fonts.ready } catch (e) {}`
+export const FLAGOFF_KASE_JS = `want.kase === 'flagoff' || want.kase === 'flagoff-submit'`
+export const CATCH_PROBE_JS = `} catch (e) { return { ok: false, why: '探測出錯：' + e.message } }`
+export const RAF2_JS = `await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));`
+export const phoneModeJs = mode => `const phone = ${JSON.stringify(mode)} === 'phone';`

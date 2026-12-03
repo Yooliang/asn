@@ -13,11 +13,12 @@ const G_JS = `const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,
 
 export const LONG_PHOTO_MAX_BYTES = 1.5 * 1024 * 1024
 
+const IMPORT_FIT_JS = `const { fitSize } = await import('/lib/photo.mjs');`
 export const longPhotoProbeSource = () => `(async () => {
   try {
   const MAX = ${LONG_PHOTO_MAX_BYTES};
   ${IMPORT_BLOB_JS}
-  const { fitSize } = await import('/lib/photo.mjs');
+  ${IMPORT_FIT_JS}
   let seed = 20261126;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 };
   const WORDS = ['訂單編號', '付款方式', 'Order', 'Total', '收件人', 'Quantity', '設計稿', 'Header', '備註', 'Subtotal', '數量', 'Status'];
@@ -115,7 +116,7 @@ export const longPhotoFallbackSource = () => `(async () => {
   const origGetContext = proto.getContext, origToBlob = proto.toBlob;
   try {
   ${IMPORT_BLOB_JS}
-  const { fitSize } = await import('/lib/photo.mjs');
+  ${IMPORT_FIT_JS}
   // 先在攔截前造好 1162×3604 的長圖
   const src = document.createElement('canvas'); src.width = 1162; src.height = 3604;
   const g0 = src.getContext('2d'); g0.fillStyle = '#fff'; g0.fillRect(0, 0, 1162, 3604);

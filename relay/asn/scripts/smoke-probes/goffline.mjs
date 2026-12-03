@@ -1,5 +1,5 @@
 // 冒煙探測「電腦群組離線人數檢查」（probe.goffline）。scripts/smoke-probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { ARIA_OFFLINE_GUARD_JS, BTN_LABEL_GUARD_JS, ESC_JS, NAMEPLATE_WIDE_GUARD_JS, NAT_JS, OFFLINE_FIT_JS, OFFLINE_NAMES_GUARD_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
+import { ARIA_OFFLINE_GUARD_JS, BTN_LABEL_GUARD_JS, ESC_JS, FONTS_READY_JS, NAMEPLATE_WIDE_GUARD_JS, NAT_JS, OFFLINE_FIT_JS, OFFLINE_NAMES_GUARD_JS, SLEEP_JS, WNAT_JS } from '../smoke-probe-js.mjs'
 
 export const gofflineProbeSource = ({ goffline }) => `(async () => {
   const want = ${JSON.stringify(goffline)};
@@ -25,7 +25,7 @@ export const gofflineProbeSource = ({ goffline }) => `(async () => {
   ${ARIA_OFFLINE_GUARD_JS}
   if (want.fit) {
     // 字型還沒載好時量出來的寬度都不準：先等字型，再每 100ms 量一次、最多 6 秒，這一輪的條件全部成立才往下（#1955）
-    try { await document.fonts.ready } catch (e) {}
+    ${FONTS_READY_JS}
     const pl = document.querySelector('.mbar .mbar-plate');
     ${OFFLINE_FIT_JS}
     if (want.ell && !ell) return { ok: false, why: '長名字沒有出現省略號（名牌寬 ' + p.width + '、視窗 ' + innerWidth + '、按鈕左 ' + b.left + '、名牌右 ' + p.right + '）' };
