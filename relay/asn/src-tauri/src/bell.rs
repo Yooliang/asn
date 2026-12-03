@@ -51,10 +51,6 @@ fn valid_kind(s: &str) -> bool {
     (1..=32).contains(&b.len()) && b[0].is_ascii_lowercase() && b[1..].iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
 }
 
-fn valid_node(s: &str) -> bool {
-    (1..=32).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-}
-
 /// 依 broadcast 的 payload 判斷門鈴種類。payload 不是物件、kind 不是字串、格式不合都當 Legacy
 pub fn bell_kind(payload: &Value) -> BellKind {
     let Some(kind) = payload.get("kind").and_then(Value::as_str) else { return BellKind::Legacy };
@@ -64,7 +60,7 @@ pub fn bell_kind(payload: &Value) -> BellKind {
     match payload.get("node") {
         None => BellKind::Scoped(kind.to_string()),
         Some(n) => match n.as_str() {
-            Some(node) if valid_node(node) => BellKind::Report { kind: kind.to_string(), node: node.to_string() },
+            Some(node) if crate::identity::valid_id(node) => BellKind::Report { kind: kind.to_string(), node: node.to_string() },
             _ => BellKind::Legacy, // node 有給但不合格：保守
         },
     }

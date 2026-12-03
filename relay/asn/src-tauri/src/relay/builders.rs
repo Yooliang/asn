@@ -228,12 +228,12 @@ pub fn build_partner_archive_body(raw: &Value) -> Result<Value, String> {
     Ok(b)
 }
 
-/// 切換帳號用的設備代號與 email 檢查（與 acct_remote.rs、後台同一條規則；acct_remote 只有電腦版編進去，手機這邊自己留一份）
-pub(super) fn acct_node_ok(s: &str) -> bool {
-    (1..=32).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
+/// 切換帳號用的設備代號檢查（與 acct_remote.rs、後台同一條規則：identity::valid_id）與 email 檢查
+pub(super) use crate::identity::valid_id as acct_node_ok;
 
-pub(super) fn acct_email(s: &str) -> Option<String> {
+/// email 正規化：去頭尾空白、轉小寫；必須剛好一個 `@`、兩邊都有字、3～120 字，不含空白、控制字元或檔名禁用字元。
+/// 不合格回 None（帳號庫的 `claude_accounts::normalize_email` 也用這一支；這裡各平台都編）
+pub(crate) fn acct_email(s: &str) -> Option<String> {
     let t = s.trim().to_lowercase();
     let (user, host) = t.split_once('@')?;
     let ok = (3..=120).contains(&t.chars().count())
@@ -309,9 +309,9 @@ pub fn build_partner_ops_body(ids: &[String]) -> Result<Value, String> {
     }
 }
 
-/// 群組代號：英數、底線、連字號，1～32 字（與後台同一條規則）
+/// 群組代號：英數、底線、連字號，1～32 字（與後台同一條規則，也和設備代號同一條：identity::valid_id）
 pub fn valid_room_id(s: &str) -> bool {
-    (1..=32).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    crate::identity::valid_id(s)
 }
 
 /// 視窗代發的視窗名：不含「~」、不含控制字元、最多 60 字
