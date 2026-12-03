@@ -1,6 +1,8 @@
 // 冒煙探測「還留框的夥伴操作進度，右下角按鈕只寫『關閉』」（probe.opBox，#1800 擁有者補充）。
 // 查詳情會在框裡列結果，所以框留著：進行中的框，右下角按鈕要寫「關閉」，不能是「不查了」或帶括號的說明。
 // 後台假資料：partner_ops 一直 pending（還在查）。
+import { opPartnerTables } from '../smoke-op-tables.mjs'
+
 export const opBoxProbeSource = ({ mode }) => `(async () => {
   try {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -38,14 +40,5 @@ export default {
   kind: '夥伴操作進度框的按鈕檢查',
   source: probe => opBoxProbeSource(probe.opBox),
   scenarios,
-  table: scenario => {
-    if (!scenario.state?.opBox) return undefined
-    const row = { id: 'op-1', status: 'pending' }
-    return {
-      relay_launchers: { machines: [{ node: 'P', online: true, launcher: { profiles: [{ id: 'claude' }], cwd_allow: [] } }] },
-      android_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [{ id: 'claude' }], cwd_allow: [] } }] },
-      relay_partner_op: { id: 'op-1' }, android_partner_op: { id: 'op-1' },
-      relay_partner_ops: { ops: [row] }, android_partner_ops: { ops: [row] },
-    }
-  },
+  table: scenario => (scenario.state?.opBox ? opPartnerTables({ id: 'op-1', status: 'pending' }) : undefined),
 }
