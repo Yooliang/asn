@@ -20,7 +20,8 @@ test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字
 
 test('「N 人離線」名單：能點的列（有成員鍵）有 role、aria-label、Enter／空白鍵；點了先收起名單再交給上層', () => {
   const ab = read('ui/lib/actionbar.mjs')
-  assert.match(ab, /function pick\(it\) \{ if \(!it\?\.key\) return; open\.value = false; emit\('pick', it\.key\) \}/)
+  assert.match(ab, /function pick\(it\) \{ if \(!canPick\(it\)\) return; open\.value = false; emit\('pick', it\.key\) \}/)
+  assert.match(ab, /canPick: it => Boolean\(it\?\.key\), focusBack: true/)
   assert.match(ab, /<li class="menu-note" v-for="it in view\.items"[^>]*:role="it\.key \? 'button' : null"[^>]*@click="pick\(it\)" @keydown\.enter\.prevent="pick\(it\)" @keydown\.space\.prevent="pick\(it\)">\{\{ it\.label \}\}<\/li>/)
   assert.match(ab, /<offline-menu-button v-if="isRoom" :names="offlineNames" @pick="k => \$emit\('member', k\)"><\/offline-menu-button>/)
   const html = read('ui/m.html')
