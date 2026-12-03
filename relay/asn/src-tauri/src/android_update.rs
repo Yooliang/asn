@@ -117,7 +117,7 @@ impl Hasher {
         self.0.update(b);
     }
     pub fn hex(self) -> String {
-        self.0.finalize().iter().map(|b| format!("{b:02x}")).collect()
+        crate::hex_lower::hex_of(&self.0.finalize())
     }
 }
 

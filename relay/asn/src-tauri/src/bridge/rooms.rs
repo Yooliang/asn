@@ -3,6 +3,7 @@
 //! 游標存 `<工作資料夾>/rooms-cursor.json`（鍵「房號|成員key」，與 Node 橋同格式），不用 mark、不動後端已讀位置。
 //! 取訊息與轉交的流程在 core.rs（需要名單、對應表、worker）；這裡只放格式、游標與確定性編號。
 use super::attach::body_with_notes;
+use crate::hex_lower::hex_of;
 use serde_json::Value;
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
@@ -214,7 +215,7 @@ pub fn context_text(room_id: &str, prev: &[Value], room_cmd: Option<&str>) -> St
 
 /// 確定性 UUID：sha1('room:房號:seq:成員key') 取前 16 bytes 的十六進位
 pub fn room_uuid(room_id: &str, seq: u64, member: &str) -> String {
-    let h: String = Sha1::digest(format!("room:{room_id}:{seq}:{member}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    let h = hex_of(&Sha1::digest(format!("room:{room_id}:{seq}:{member}").as_bytes()));
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 

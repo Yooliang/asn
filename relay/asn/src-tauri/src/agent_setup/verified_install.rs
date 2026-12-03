@@ -173,9 +173,7 @@ impl Write for HashWriter<'_> {
     }
 }
 
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
+pub(crate) use crate::hex_lower::hex_of as hex;
 
 pub fn hash_open_file(mut f: &File, algo: HashAlgo) -> Result<String, String> {
     f.seek(SeekFrom::Start(0)).map_err(|e| format!("讀不了下載的檔案：{e}"))?;

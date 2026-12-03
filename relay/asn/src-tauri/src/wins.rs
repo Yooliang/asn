@@ -1,5 +1,6 @@
 //! 多視窗：每個好友一扇對話、右下角提示視窗（置頂、不搶焦點、不進工作列、透明）、震動（真的移動視窗）、
 //! 視窗按鈕（最小化／最大化／關閉）與 --shot 的螢幕擷取。
+use crate::hex_lower::hex_of;
 use crate::nowin::NoWindow;
 use crate::{App, BROWSER_ARGS};
 use serde::Deserialize;
@@ -184,8 +185,7 @@ pub fn set_frame(app: AppHandle, frame: State<'_, Frame>, native: bool) {
 
 /// 對話視窗標籤：好友 id 的 UTF-8 位元組轉十六進位（標籤只允許英數與 -/:_）
 pub fn chat_label(id: &str) -> String {
-    let hex: String = id.bytes().map(|b| format!("{b:02x}")).collect();
-    format!("chat-{hex}")
+    format!("chat-{}", hex_of(id.as_bytes()))
 }
 
 fn q(s: &str) -> String {

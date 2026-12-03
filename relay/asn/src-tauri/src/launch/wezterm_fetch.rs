@@ -7,6 +7,7 @@
 //! 任何一步失敗都清掉暫存資料夾，不自動重試。優先順序見 `wezterm::locate`：ASN_WEZTERM_DIR → PATH → 這裡取得的。
 #![cfg(desktop)]
 
+use crate::hex_lower::hex_of;
 use crate::nowin::NoWindow;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -160,7 +161,7 @@ fn sha256_file(p: &Path) -> Result<String, String> {
         }
         h.update(&buf[..n]);
     }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hex_of(&h.finalize()))
 }
 
 /// 寫入量超過上限就報錯（解壓縮炸彈）；底層寫入失敗（多半是磁碟）另外記下，好分辨是檔案問題還是磁碟問題

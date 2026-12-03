@@ -7,6 +7,7 @@
 //!
 //! 為什麼用外部程式而不是 whisper-rs：whisper-rs 要在每個開發者與 CI 的機器上編 C++（要 cmake、libclang），
 //! 這期先用官方預編譯的執行檔；之後要內嵌再換，介面（stt_status／stt_install／stt_transcribe）不變。
+use crate::hex_lower::hex_of;
 use crate::nowin::NoWindow;
 use crate::App;
 use base64::Engine;
@@ -104,10 +105,6 @@ pub fn model_ready(data_dir: &Path, m: &Model) -> bool {
 
 // ---------- 下載（校驗碼不符就丟掉） ----------
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 /// 下載到 `dest`：先寫 `.part`、邊下載邊算 SHA-256、超過 `max_bytes` 就中止，全部收完且校驗碼相符才改名。
 /// `progress(已下載, 總長)`；總長未知時為 0。失敗時 `.part` 一律刪掉。
 pub async fn download_verified(client: &reqwest::Client, url: &str, dest: &Path, sha256: &str, max_bytes: u64, mut progress: impl FnMut(u64, u64)) -> Result<(), String> {
@@ -156,7 +153,7 @@ async fn download_inner(client: &reqwest::Client, url: &str, part: &Path, sha256
     f.flush().map_err(|e| format!("寫檔失敗：{e}"))?;
     drop(f);
     progress(got, total);
-    if !hex(&h.finalize()).eq_ignore_ascii_case(sha256) {
+    if !hex_of(&h.finalize()).eq_ignore_ascii_case(sha256) {
         return Err("下載的檔案內容不對（校驗碼不符），已丟掉。".into());
     }
     Ok(())
