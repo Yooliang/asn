@@ -2881,6 +2881,7 @@ mod name_tables_it;
 mod identity_it;
 mod reply_same_name_it;
 mod pending_unbound_it;
+mod corrlog_header_it;
 
 
 // ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------
