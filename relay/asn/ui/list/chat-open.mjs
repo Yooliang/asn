@@ -39,17 +39,13 @@ import {
 } from './core-roster.mjs'
 import { beingViewed, refreshLaunchersOnBell } from './launch-state.mjs'
 import {
-  buddyMenuFriend, buddyOpsCtx, closeBuddyMenu, closeRoomMenu, refreshOpsCtx, roomMenu
+  buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
 } from './buddy-menu.mjs'
 
 // ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
 let switching = false
 export function roomMenuPick(key) { const m = roomMenu.value; closeRoomMenu(); if (m) void openGroupMenu(m.chatId, key) }
-export function buddyMenuOpenChat() {
-  const c = buddyMenuFriend.value
-  closeBuddyMenu()
-  if (c) void openChat(c.id)
-}
+export function buddyMenuOpenChat() { onBuddyMenuPick(c => { void openChat(c.id) }) }
 // 工作管理員（設定 → 設備 → 這台電腦）：清單只在頁面開著時每 5 秒更新；「停止」走既有的關閉流程（lib/task-manager.mjs）
 export const taskMgr = createTaskManager({ api: transport, getFriends: () => friends.value, getSelfNode: () => info.node, getOpsCtx: () => buddyOpsCtx.value, refreshOps: refreshOpsCtx, openChat: id => void openChat(id), sendMail: (id, text) => core.send(id, text), state: reactive(initialTaskState()) })
 

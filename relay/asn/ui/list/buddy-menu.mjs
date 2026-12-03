@@ -174,11 +174,13 @@ export async function submitModelDlg() {
 export const copyModelManual = () => copyManualCommand(modelDlg)
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱
 export const buddyPinLabel = computed(() => (buddyMenuFriend.value ? pinMenuLabel(chatPins.value, buddyMenuFriend.value.id) : '釘選'))
-export function buddyMenuTogglePin() {
+// 右鍵選單選了某一項：先記下選單的對象、關掉選單，再對那位做事（沒有對象就只關選單）
+export function onBuddyMenuPick(act) {
   const c = buddyMenuFriend.value
   closeBuddyMenu()
-  if (c) togglePinChat(c.id)
+  if (c) act(c)
 }
+export function buddyMenuTogglePin() { onBuddyMenuPick(c => togglePinChat(c.id)) }
 // 群組列的右鍵選單（#1479）：名稱、釘選、邀請別人加入／加我的另一個 AI／成員與設定
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
