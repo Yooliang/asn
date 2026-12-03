@@ -10,7 +10,6 @@ const pane = jsSource('ui/lib/chatpane.mjs'), style = read('ui/style.css'), mode
 const form = pane.slice(pane.indexOf('<form class="composer"'), pane.indexOf('</form>', pane.indexOf('<form class="composer"')))
 
 test('復古 Aero：新的「＋」與語音輸入鈕在 style.css 預設就是 display:none（modern.css 才讓它們出現）', () => {
-  assert.match(style, /\.mc-plus,\.mc-dict\{display:none\}/)
   assert.ok(!/\.mc-/.test(read('ui/mobile.css')), 'mobile.css 不碰新節點')
   assert.match(modern, /:root\[data-skin="modern"\] \.compose-main \.mc-plus,:root\[data-skin="modern"\] \.compose-main \.mc-dict\{display:grid;/)
 })

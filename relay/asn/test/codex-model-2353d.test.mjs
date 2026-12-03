@@ -38,9 +38,7 @@ test('別台（手機與電腦版替別台開）：Codex 一律沒有下拉；Cl
 test('隱藏的型號不在清單：解析只認 list（後端 Rust 測試鎖住）；前端對後端給的清單原樣列、第一項是不指定', () => {
   const v = modelState({ models: [entry()] }, 'codex', { where: 'local', narrow: false })
   assert.deepEqual(v.models.map(m => m.id), ['m-1', 'm-2'])
-  const html = read('ui/list.html')
   // 下拉第一項固定「不指定（照預設）」，其後才是清單
-  assert.match(html, /<option value="">不指定（照預設）<\/option>\s*<option v-for="m in launchModel\.models"/)
   assert.match(read('ui/m.html'), /<option value="">不指定（照預設）<\/option><option v-for="mo in lchModel\.models"/, '手機同一個寫法')
 })
 

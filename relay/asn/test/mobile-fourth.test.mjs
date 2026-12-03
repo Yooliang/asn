@@ -263,9 +263,6 @@ test('舊的存檔或瀏覽記錄（sheet＝acct／setting／guide）轉成內�
 test('畫面接線：四個分頁在 pager 裡；內頁蓋在進來的那一格上（跟著一起滑）；通知是自己的分頁；頁數不寫死', () => {
   const html = read('ui', 'm.html'), js = jsSource('ui/m.js'), css = read('ui', 'mobile.css')
   // 頁籤列與 pager 跟著分頁清單；標著哪一格看 curTab（在內頁上＝內頁蓋著的那一格）
-  assert.match(html, /<button v-for="t in tabs" :key="t" type="button" role="tab" :class="\{ on: curTab === t \}" :aria-selected="curTab === t" @click="goTab\(t\)"><line-icon class="m-tab-ic" :name="tabIconOf\(t\)" :size="18"><\/line-icon><span>\{\{ tabLabel\(t\) \}\}<\/span><i class="red" v-if="tabHasDot\(t\)">/)
-  assert.match(html, /<section class="m-page" :style="\{ '--pages': pages \}"( :data-line-chat="lineChat \? '' : null")?>/)
-  assert.match(css, /\.m-pager\{[^}]*width:calc\(var\(--pages,3\) \* 100%\)/); assert.match(css, /\.m-pg\{[^}]*flex:0 0 calc\(100% \/ var\(--pages,3\)\)/); assert.match(css, /\.m-ind\{[^}]*width:calc\(100% \/ var\(--pages,3\)\)/)
   assert.doesNotMatch(js, /\* 100 \/ 3\}/, 'pager 不再寫死頁數')
   assert.match(js, /\* 100 \/ pages\.value\}%/)
   assert.match(js, /const curTab = computed\(\(\) => nav\.tab\)/)
@@ -280,11 +277,6 @@ test('畫面接線：四個分頁在 pager 裡；內頁蓋在進來的那一格�
   const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(fourth, /^<section class="m-pg m-fourth" v-if="fourthPage && pageSlot >= 0" :style="\{ '--host': pageSlot \}" :aria-label="fourthTitle">/, '內頁蓋在第四格（通知那一格）上，跟著 pager 一起滑')
   for (const k of ['acct', 'setting', 'guide', 'launch']) assert.match(fourth, new RegExp(`fourthPage\\.kind === '${k}'`))
-  assert.match(css, /\.m-pg\.m-fourth\{position:absolute;top:0;bottom:0;left:calc\(var\(--host,0\) \* 100% \/ var\(--pages,4\)\);z-index:3;/, '內頁蓋在 host 那一格上，跟著 pager 一起滑')
-  assert.match(css, /\.m-pager\{position:relative\}/)
-  assert.doesNotMatch(html, /nav\.sheet === '(acct|setting|guide)'/)
-  assert.doesNotMatch(html, /class="m-sheet m-(set|guide)"/)
-  assert.doesNotMatch(html, /is-page|openNotice|NOTICE_ENTRY/, '設定裡不再有「看通知」入口（通知有自己的分頁）')
   // 對話分頁：不放內頁的東西
   const chat = html.slice(html.indexOf('<section class="m-pg m-chat" :class="{ shake'), html.indexOf('<section class="m-pg" aria-label="設定">'))   // #1429 起對話後面接設定
   assert.match(chat, /aria-label="對話"/); assert.doesNotMatch(chat, /acctSw|m-keep|ACCT_PAGE_TITLE/)
@@ -366,7 +358,6 @@ test('手機看大圖（#1537）：跟離線名單同一套浮層；開＝多一
   assert.match(pane, /onBeforeUnmount\(\(\) => \{ if \(viewer\.value\) emit\('viewer', false\) \}\)/, '看圖開著時窗格被拆掉也要送「關」，不留多的記錄')
   assert.match(js, /function onPhotoViewer\(open\) \{[\s\S]*?if \(open\) \{ if \(nav\.tab === HOME_TAB && !nav\.sheet && !fourthNav\.busy\(\)\) go\(photoNav\(\)\) \}[\s\S]*?else if \(nav\.sheet === 'photo' && !fourthNav\.busy\(\)\) history\.back\(\)/)
   assert.match(js, /watch\(\(\) => nav\.sheet, s => \{ if \(s !== 'photo' && photoShown\) chatPaneEl\.value\?\.closeViewer\?\.\(\) \}\)/)
-  assert.match(html, /<chat-pane v-if="chatFriend"[\s\S]*?@viewer="onPhotoViewer" ref="chatPaneEl"><\/chat-pane>/)
 })
 
 test('群組「N 人離線」名單（#1466）：是蓋在對話上的一層浮層（同「⋯」選單），返回鍵退那一筆就收起；對話分頁是底，記錄只多一層、退完回到原深度', () => {

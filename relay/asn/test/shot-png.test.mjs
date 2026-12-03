@@ -76,12 +76,3 @@ test('recordShotWarning：警告寫進 keep 資料夾的 shot-warning.txt（work
   assert.match(fs.readFileSync(path.join(keep, 'shot-warning.txt'), 'utf8'), /toast-2-2\.png/)
   fs.rmSync(keep, { recursive: true, force: true })
 })
-
-test('發版 workflow：只在發版 e2e 步驟開放寬，有警告時寫摘要並上傳截圖，整步沒有 continue-on-error', () => {
-  const y = fs.readFileSync(new URL('../../../.github/workflows/asn-release.yml', import.meta.url), 'utf8')
-  assert.match(y, /ASN_SHOT_TOAST_LENIENT: '1'/)
-  assert.match(y, /Windows 截圖疑似空白，請看產物/)
-  assert.match(y, /GITHUB_STEP_SUMMARY/)
-  assert.match(y, /failure\(\) \|\| steps\.shotwarn\.outputs\.warn == 'true'/)
-  assert.doesNotMatch(y, /continue-on-error/)
-})

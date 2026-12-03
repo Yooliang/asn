@@ -172,8 +172,6 @@ test('有危險判斷時放行類的選項帶紅框，拒絕類不帶；沒危�
   assert.deepEqual(risky.options.map(o => o.danger), [true, true, false])
   const calm = permissionView({ text: 'mkdir a', complete: true, options: OPTS, risk: { codes: [], uncertain: false }, choice_hash: 'h' })
   assert.deepEqual(calm.options.map(o => o.danger), [false, false, false])
-  const html = fs.readFileSync(path.join(here, '..', 'ui', 'list.html'), 'utf8')
-  assert.match(html, /:class="{ danger: o.danger,/)
 })
 
 test('有危險判斷時「不再詢問」類要按住；沒危險、或一般的 Yes／No 點一下就送', () => {

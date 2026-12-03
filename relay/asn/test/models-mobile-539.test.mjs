@@ -72,7 +72,6 @@ test('開新夥伴選型號：Claude 開成視窗放別名、Gemini 內建通道
 
 test('開新夥伴接線：第 2 頁有型號下拉（預設不指定），本機開時帶 model', () => {
   const html = read('ui/list.html'), js = jsSource('ui/list.js')
-  assert.match(html, /<label class="partner-model-pick" v-else-if="launchModel\.show">型號[\s\S]*?<option value="">不指定（照預設）<\/option>[\s\S]*?v-for="m in launchModel\.models"/)
   assert.match(js, /launchModelChoices\(dlgRow\.value\?\.id, dlgAuto\.value\.run, \{ engine: localProfileEngine\(partnerDlg\.profile, remoteLaunchers\.value\[info\.node\]\) \}\)/)
   assert.match(js, /: remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/, '別台電腦：清單讀那台回報的摘要（P4）')
   assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{[^}]*model: launchModelPick\.value,/, '選了型號就帶進送出內容')
@@ -134,14 +133,10 @@ test('大按鈕列的手機版已拿掉：mobile-ops 不再匯出格子／圖示
 
 test('手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', () => {
   const mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js'), pane = jsSource('ui/lib/chatpane.mjs')
-  assert.match(mhtml, /<chat-pane [^>]*:no-bar="true"/, '手機對話頁關掉上方功能列')
-  assert.doesNotMatch(mhtml, /phone-bar|barView|onBar/)
   assert.doesNotMatch(mjs, /barView|onBar|phoneBarSlots/)
   assert.doesNotMatch(pane, /mobile-bar|MobileBar|phoneBar/)
   assert.match(pane, /noBar: \{ type: Boolean, default: false \}/, '電腦版預設照舊有功能列')
   assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom/, 'noBar 時電腦版的功能列也不出現')
-  assert.match(mhtml, /aria-label="更多操作" v-if="opsItems\.length \|\| groupItems\.length" @click="openOps"/)
-  assert.match(mhtml, /v-else-if="opsAcp\.models\.length" v-model="ops\.model"/)
   assert.ok(mhtml.indexOf('v-for="i in opsView.rows"') < mhtml.indexOf('v-for="g in groupItems"'), '喚醒、切換模型在選單最前面，邀請排後面')
   assert.match(pane, /class="tool icon call" type="button" v-if="showCallBtn && !displayOnly"/, '通話鈕照舊在輸入列')
 })

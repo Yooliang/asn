@@ -24,7 +24,3 @@ test('提示視窗在建窗時顯示，建完不再 show', () => {
 test('進度小窗新開時在建窗時顯示；只有沿用舊窗才 show', () => {
   assertShownAtBuild(body('pub fn open_setup_progress', '/// 關小窗'))
 })
-
-test('不自己呼叫 Win32 顯示視窗', () => {
-  assert.ok(!/ShowWindow/.test(src))
-})

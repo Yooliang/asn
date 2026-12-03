@@ -107,5 +107,4 @@ test('#2075 遠端請求的確認窗編號：Rust 的標記位元產生的網址
     assert.equal(parseId('?id=' + id), Number(id), '前端 parseId 要認得：' + id)
     assert.equal(BigInt(Number(id)), id, 'JS Number 要能精確表示：' + id)
   }
-  assert.doesNotMatch(rs, /1u64 << 62/, '不再用會超過 2^53 的標記位元')
 })

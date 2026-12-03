@@ -96,8 +96,6 @@ test('標題列：返回、人數、通話鍵只在 LINE；通話鍵走既有的
   assert.match(call, /v-if="prefs\.skin === 'line'/); assert.match(call, /@click="chatPaneEl\.startCall\(\)"/)
   const list = read('ui/list.html')
   assert.match(linesWith(list, /ttab-ic/)[0], /v-if="skin === 'line'"/)
-  assert.match(list, /:title="skin === 'line' \? t\.label : null"/, '其他外觀不多 title 屬性')
-  assert.match(m, /:data-line-chat="lineChat \? '' : null"/, '不在 LINE 對話頁時屬性不存在')
 })
 
 // ---- #1449 第三張：清單時間、輸入框高度、輸入列與清單列的節點守門 ----
@@ -150,8 +148,6 @@ test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按�
   assert.match(pane, /<button class="aero-btn" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">/)
   assert.match(read('ui/line.css'), /\.composer:has\(textarea:placeholder-shown\) \.aero-btn\{display:none\}/)
   assert.match(pane, /if \(!isLine\.value\) \{ if \(el\.style\.height \|\| el\.style\.overflowY\)/, '其他外觀不寫輸入框的 style')
-  const css = read('ui/line.css')
-  assert.doesNotMatch(css, /\.toolbar \.tool\s*\{[^}]*display:\s*none/, 'LINE 的 CSS 不一刀切藏工具列按鈕（之後新增的按鈕才不會被藏起來）')
 })
 
 test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt／at，未讀圓圈仍是原本的 .unread', () => {

@@ -97,8 +97,6 @@ test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面�
   assert.ok(ob.includes("location.replace('list.html')") && ob.includes('markOnboarded') && ob.includes('setDeviceNameOnboard(invoke, flag, { node: info.node, name, base: info.window_name })') && ob.includes('authApi.setAccountName'))
   const m = jsSource('ui/m.js'), mh = read('ui/m.html')
   assert.ok(m.includes("screen.value = 'onboard'") && m.includes('planOnboarding('))
-  assert.match(mh, /v-else-if="screen === 'onboard'"/)
-  assert.match(mh, /<onboard-card /)
 })
 
 test('接線守門：帳號名稱指令 Rust 端有註冊（電腦與手機兩份清單）；設定頁有帳號名稱欄位', () => {

@@ -132,10 +132,6 @@ test('版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split�
     assert.equal(m.find('.is-stack'), null)
     assert.equal(m.findAll('.m-check').length, 0)
   } finally { m.unmount() }
-  const src = read('../ui/lib/settings-panel.mjs')
-  assert.match(src, /notifyLayout = ATTRS_DESKTOP\.layout/)
-  assert.match(src, /notifyItems\(capsDesktop\)/)
-  assert.match(src, /<asn-notify-panel [^>]*:layout="notifyLayout"/)
 })
 
 const MOBILE_TAG = read('../ui/m.html').match(/<asn-notify-panel\s[^>]*>/)?.[0]

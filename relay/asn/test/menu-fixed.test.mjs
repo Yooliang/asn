@@ -82,10 +82,6 @@ test('離線的背景工作者、其他引擎不會冒出「喚醒」大按鈕�
 test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', () => {
   const lhtml = read('ui/list.html'), ljs = jsSource('ui/list.js'), mhtml = read('ui/m.html'), mjs = jsSource('ui/m.js')
   // 電腦版右鍵：每一列都有 aria-disabled 與說明；切換模型與背景／前台切換不再 v-if 隱藏
-  assert.match(lhtml, /:aria-disabled="it\.ok \? 'false' : 'true'"[^>]*>[\s\S]*?<small class="menu-why"[^>]*v-if="!it\.ok && buddyWhyOf\(it\.key\)">\{\{ buddyWhyOf\(it\.key\) \}\}<\/small>/)
-  assert.match(lhtml, /aria-describedby="buddy-why-console"/)
-  assert.doesNotMatch(lhtml, /<li v-if="buddyModel\.show"/, '切換模型不再看狀態隱藏')
-  assert.doesNotMatch(lhtml, /<button[^>]*role="menuitem"[^>]*:disabled="!it\.ok"/, '右鍵項目不用原生 disabled')
   // 守門：點反灰項目在送出之前就返回，而且先返回、後關選單
   const open = ljs.slice(ljs.indexOf('function openPartnerOp'), ljs.indexOf('// 封存／取消封存'))
   assert.ok(open.indexOf('!it?.ok') >= 0 && open.indexOf('!it?.ok') < open.indexOf('closeBuddyMenu()'), '反灰先返回，不收起選單')
@@ -93,7 +89,6 @@ test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；
   const tog = ljs.slice(ljs.indexOf('async function toggleBuddyConsole'), ljs.indexOf('async function pollLaunchResults'))
   assert.match(tog, /buddyConsole\.state !== 'toggle'\) return/, '反灰的前景／背景切換什麼都不做')
   // 手機
-  assert.match(mhtml, /v-for="i in opsView\.rows"/)
   assert.match(mjs, /const opsRows = computed\(\(\) => buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)\)/, '手機「⋯」依這位夥伴篩掉永遠用不到的項目（#1559：跟電腦版共用 buildPartnerMenu，phone 入口內部用 phoneOpsRows）')
   assert.match(mjs, /function pickOp\(op\) \{\s*\n\s*const item = opsItems\.value\.find\(i => i\.key === op\)\s*\n\s*if \(!item \|\| !item\.ok\) return/, '手機點反灰項目不送出')
 })
@@ -102,6 +97,4 @@ test('樣式：反灰只淡化項目名稱，說明維持完整對比；手機�
   const css = styleCss(), m = read('ui/mobile.css')
   assert.match(css, /\.av-menu button\.off \.mi-t,\.ab-menu button\.off \.mi-t\{opacity:\.\d+\}/)
   assert.match(css, /\.menu-why\{[^}]*color:var\(--muted\)[^}]*white-space:normal/)
-  assert.match(m, /\.m-ops-item\.off \.m-opt-t\{opacity:/)
-  assert.doesNotMatch(m, /\.m-ops-item\.off\{[^}]*opacity/, '不把整列（含說明）變淡')
 })

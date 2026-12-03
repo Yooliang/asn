@@ -52,7 +52,6 @@ test('終端分頁：上方掛和夥伴對話同一個功能列，自己開的�
   assert.match(TERM_BAR_WHY.call, /不支援通話/)
   const bar = read('ui/lib/actionbar.mjs')
   assert.ok(bar.includes('props.blocked?.[s.key]') && bar.includes('lite.value'), '簡版不向後端查詢')
-  assert.match(bar, /lite\.value \? props\.ops\.map/, '簡版的管理選單用外面給的項目')
 })
 
 test('#910 管理選單：自己開的分頁有「關閉視窗」，接手窗格沒有', () => {

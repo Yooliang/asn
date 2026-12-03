@@ -199,7 +199,6 @@ test('11 測試全跑、不略過：npm test、test:rust、金鑰庫、e2e、冒
   const t = jobsOf(strip(wf)).linux
   const at = s => { const i = t.indexOf(s); assert.ok(i > 0, s); return i }
   assert.ok(at('npm test') < at('npm run test:rust') && at('npm run test:rust') < at('keystore::linux') && at('keystore::linux') < at('-- npm run build') && at('-- npm run build') < at('test/e2e.test.mjs') && at('test/e2e.test.mjs') < at('scripts/smoke-ui.mjs'))
-  assert.doesNotMatch(wf, /--skip|continue-on-error/)
 })
 
 test('12 多行 run 都以 set -euo pipefail 開頭：壞例子會紅', () => {

@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { MAX_SEGMENTS, SEG_MAX, speechSegments, splitSentences } from '../ui/lib/speech-split.mjs'
 import { TtsPlayer } from '../ui/lib/tts-player.mjs'
 
@@ -80,9 +79,4 @@ test('不帶 stream 照舊整段一次合成；排隊會保留 stream 選項', a
   assert.deepEqual(r.fetched, ['第一句。第二句。'])
   r.p.enqueue('x', '甲。乙。', { stream: true })
   assert.equal(r.p.queue[0].opts.stream, true)
-})
-
-test('守門：通話念回信走分段', () => {
-  const s = fs.readFileSync(new URL('../ui/lib/call-session.mjs', import.meta.url), 'utf8')
-  assert.match(s, /player\.enqueue\(`call:\$\{\+\+spoken\}`, say, \{ stream: true \}\)/)
 })

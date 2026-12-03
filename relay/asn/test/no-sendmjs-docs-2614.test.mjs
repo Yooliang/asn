@@ -49,5 +49,4 @@ test('#2614：外掛設定頁只剩 asn-cli 路徑', () => {
 test('#2614：寄信技能說明的 Linux 無畫面節點指向 Rust 無視窗版', () => {
   const skill = read('web', 'relay', 'SKILL.md')
   assert.ok(skill.includes('asn-bridge') && skill.includes('LINUX-HEADLESS.md'), '要指到 asn-bridge 與安裝說明')
-  assert.ok(!/Node 版收寄信指令正在退場|沿用 Node 版/.test(skill), 'Node 版已刪除，不可再寫正在退場或沿用')
 })

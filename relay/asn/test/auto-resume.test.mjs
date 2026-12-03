@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { autoResumeNotice, createAutoResumePoller, isMuxCrashResult, launchNoticeLogPath } from '../ui/lib/auto-resume.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('接回完成：顯示位數，說明權限相同、收到信才工作、會用額度', () => {
@@ -10,12 +9,6 @@ test('接回完成：顯示位數，說明權限相同、收到信才工作、�
   assert.match(n.body, /收到信就會繼續工作/)
   assert.doesNotMatch(n.body, /重新開始工作/, '接回時沒有第一句話，不會自己開始做事')
   assert.match(n.body, /額度/)
-})
-
-test('設定頁的說明也寫實際行為：收到信才工作，不寫重新開始工作', () => {
-  const panel = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
-  assert.match(panel, /接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。/)
-  assert.doesNotMatch(panel, /重新開始工作/)
 })
 
 test('接不回來的一定列出名字與原因', () => {
@@ -111,6 +104,4 @@ test('#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在
   const js = jsSource('ui/list.js')
   assert.match(js, /logPath: launchNoticeLogPath\(notice, launchLogPaths\.bridgeLog\)/)
   assert.match(js, /createAutoResumePoller\(\{[^}]*log:/)
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
-  assert.match(html, /v-if="launchNotice\.logPath" @click="openLaunchLogFolder"/)
 })

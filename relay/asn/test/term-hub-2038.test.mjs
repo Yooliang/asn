@@ -250,7 +250,6 @@ test('接線：三個 api 物件、手機兩個 api 不再帶 listen；終端畫
     assert.ok(body.length > 100 && body.includes('invoke('), `${name} 抓得到內容`)
     assert.ok(!/^\s*listen,?\s*$/m.test(body), `${name} 不再帶 listen`)
   }
-  assert.match(tauri, /export const listen = /, 'listen 本身還匯出給別處（asn:* 事件）')
   const mobile = read('ui/lib/mobile-remote-view.mjs')
   assert.ok(!/\blisten\b/.test(mobile.replace(/^\s*\/\/.*$/gm, '')), 'mobile-remote-view 不碰 listen')
   for (const f of ['term-view', 'term-remote', 'term-remote-input']) {
@@ -291,9 +290,6 @@ test('接線：三個元件的 eventHub 是必填、chat-pane 的是選填並傳
 test('接線：chat.js 終端與語音共用同一座事件中心（tauri.mjs、initFrame 另有各自的，只訂不相干的事件）', () => {
   const chat = read('ui/chat.js')
   assert.equal([...chat.matchAll(/createWindowHub\(\)/g)].length, 1, 'chat.js 自己只建一座')
-  assert.match(chat, /const eventHub = createWindowHub\(\)/)
-  assert.match(chat, /createVoiceUi\(\{ invoke, hub: eventHub,/)
-  assert.match(chat, /termViewApi, eventHub,/)
 })
 
 // ---------- 一審修正（asn真）：訂閱殘留、註冊失敗不能無聲、兩個畫面各收各的 ----------

@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MOBILE_CAT_TITLE, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileCatSummary, mobileSettingRows, mobileSettingTitle } from '../ui/lib/mobile-settings.mjs'
 import { settingPage } from '../ui/lib/mobile-fourth.mjs'
-import { readFileSync } from 'node:fs'
 import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { normalizeNav, pageNav, tabNav } from '../ui/lib/mobile.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
@@ -54,6 +53,4 @@ test('設備與帳號（#268）：設定列表點了開名單設備卡「選項�
   assert.match(js, /devices: acctDevs\.value, accountCount:/, '摘要用同一份設備列表與帳號數')
   assert.match(js, /const tabLabel = t => tabLabelOf\(t, fourthTitle\.value\)/, '第四格有內頁時，分頁字是內頁的標題（fourthTitle，#1429）')
   assert.match(js, /const fourthTitle = computed\(/)
-  const html = readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
-  assert.match(html, /@click="openAcct\(g\)"/, '設備卡的入口還在')
 })

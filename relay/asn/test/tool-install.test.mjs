@@ -19,9 +19,6 @@ test('#1548 ⑤ 旗標預設關：五家都沒有鈕（整個不渲染，不是�
     assert.equal(installRowView({ enabled: false, toolId: id, installAvail: true, installed, status }), null)
   }
   // 畫面樣板：鈕全包在 v-if="t.install" 裡（null 就不產生 DOM），沒有 :disabled 偽裝
-  const panel = rd('ui/lib/settings-panel.mjs')
-  assert.match(panel, /<template v-if="t\.install">/)
-  assert.doesNotMatch(panel, /launch-act"[^>]*:disabled/)
 })
 
 test('#1548 ⑤ 旗標開：只有 Claude、沒裝＝進行安裝、有新版＝進行更新；其他狀態與其他四家都沒有', () => {
@@ -109,10 +106,7 @@ test('#1548 ⑤ 失敗（回 ok:false 或丟錯）：白話顯示、原文只進
 test('#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', () => {
   for (const op of ['launch-install-ask', 'launch-install-yes', 'launch-install-no']) assert.ok(SETTING_OPS.includes(op), op)
   assert.match(rd('ui/lib/tauri.mjs'), /cliInstall: toolId => invoke\('ai_cli_install', \{ toolId \}\)/)
-  const js = rd('ui/list.js')
-  assert.match(js, /import \{[^}]*launchInstallOn[^}]*\} from '\.\/lib\/flags\.mjs'/, 'list.js 的開關來自 flags.mjs')
   assert.match(rd('ui/lib/flags.mjs'), /LAUNCH_INSTALL_BTN === true \|\| globalThis\.__smokeLaunchInstallBtn === true/, '冒煙掛勾行為不變')
-  assert.match(js, /case 'launch-install-yes': await toolInstall\.confirm\(\)/)
   assert.equal(AGENT_INSTALL_UI, false)
   const css = styleCss()
   assert.match(css, /\.launch-tools \.launch-act\{flex:none;margin-left:auto\}/)

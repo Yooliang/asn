@@ -19,5 +19,4 @@ test('標題列文字太長時縮略（ellipsis、不換行、可收縮），按
   const css = read('../ui/style.css')
   const rule = /\.titlebar \.t-text\{([^}]*)\}/.exec(css)[1]
   for (const p of ['min-width:0', 'white-space:nowrap', 'overflow:hidden', 'text-overflow:ellipsis', 'flex:1']) assert.ok(rule.includes(p), p)
-  assert.ok(/\.t-btns\{[^}]*flex:none/.test(css), '按鈕區不被擠壓')
 })

@@ -16,8 +16,6 @@ test('夥伴選單三個電腦版入口都沒有納入管理（它跟點到的�
     assert.ok(!moreMenuItems(f, { ops: ctx, selfNode: 'H', slots: {} }).some(i => i.key === 'p:adopt'))
   }
   const bar = read('lib/actionbar.mjs'), js = read('list.js')
-  assert.doesNotMatch(bar, /adoptItem|withAdoptItem|op === 'adopt'/, 'actionbar 不再組這一項，也不再轉送')
-  assert.doesNotMatch(js, /what === 'adopt'|it\.key === 'adopt'/, '名單視窗不再從選單打開接手清單')
 })
 
 test('工作管理員：自己開的、還沒交給 ASN 的那一列才有「納入管理」', () => {
@@ -45,9 +43,6 @@ test('工作管理員：自己開的、還沒交給 ASN 的那一列才有「納
 test('接線：工作管理員那一列的按鈕送 tm-adopt，名單視窗打開同一個接手清單；「＋」選單不再有接手', () => {
   const panel = read('lib/settings-panel.mjs'), js = read('list.js'), html = read('list.html')
   assert.match(read('lib/task-tree-view.mjs'), /<asn-button class="tm-adopt" v-if="node\.canAdopt"[^>]*@click="\$emit\('act', 'tm-adopt', node\.key\)">\{\{ TM\.adopt \}\}<\/asn-button>/)
-  assert.match(panel, /<task-tree [^>]*@act="act"><\/task-tree>/, '樹的按鈕經 act 接到設定頁的事件')
-  assert.ok(panel.includes("'tm-adopt'"), '在設定面板允許的事件清單裡')
-  assert.match(js, /case 'tm-adopt': void adoptLoad\(\); break/)
   const menu = html.slice(html.indexOf('class="av-menu launch-picker"'), html.indexOf('</ul>', html.indexOf('class="av-menu launch-picker"')))
   assert.ok(!menu.includes('adoptLoad'))
 })

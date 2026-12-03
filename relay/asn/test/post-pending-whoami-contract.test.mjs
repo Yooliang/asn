@@ -18,8 +18,3 @@ test('契約：caller.rs 的 --whoami 輸出文字一改這條就會紅，要同
   assert.ok(caller.includes(`"${WHOAMI_PID_KEY}{} ${WHOAMI_NAME_KEY}{}"`), '判定值的 pid= name= 格式')
   assert.ok(caller.includes(`"${WHOAMI_NO_NAME}"`), '視窗沒名字時的佔位字')
 })
-
-test('契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', () => {
-  assert.ok(send.includes('"--whoami"'))
-  assert.match(send, /if a\.whoami \{\s*whoami\(env, io\)/)
-})

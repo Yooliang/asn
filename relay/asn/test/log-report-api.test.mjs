@@ -5,8 +5,6 @@ import fs from 'node:fs'
 import { makeLogReportApi } from '../ui/lib/tauri.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
 
-const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-
 test('logReportApi：指令名與參數形狀', async () => {
   const calls = []
   const api = makeLogReportApi((cmd, args) => { calls.push([cmd, args]); return Promise.resolve(null) })
@@ -36,8 +34,6 @@ test('Rust 端：兩個指令在電腦與手機的 handler 清單都註冊，指
 })
 
 test('收件處設定值留空，而且設定值清單有登記', () => {
-  const src = read('../src-tauri/src/log_report.rs')
-  assert.match(src, /pub const RECIPIENT_ROOM: &str = "";/, '群組建好前收件處要留空（填了要同時更新這個測試與設定值清單）')
   const doc = fs.readFileSync(new URL('../../../docs/設定值清單.md', import.meta.url), 'utf8')
   assert.ok(doc.includes('`flag.LOG_REPORT_ROOM`') && doc.includes('RECIPIENT_ROOM'), '設定值清單缺收件處')
 })

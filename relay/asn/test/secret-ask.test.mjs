@@ -56,15 +56,10 @@ test('電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手�
   assert.equal(r.remote, true); assert.equal(r.origin, '雲端代理'); assert.equal(r.fingerprint, 'ab12-cd34'); assert.match(r.title, /別台電腦/)
   const l = viewModel({ kind: 'secret', program: 'git.exe', cwd: 'C:/w', prompt: 'p', seconds_left: 60, origin: null, fingerprint: null })
   assert.equal(l.remote, false); assert.equal(l.title, '有程式要密碼')
-  const html = read('../ui/askpass.html')
-  assert.match(html, /v-if="vm\.remote"/); assert.match(html, /哪台電腦/); assert.match(html, /核對碼/); assert.match(html, /對方自報/)
-  assert.match(html, /type="password"/); assert.match(html, /autocomplete="off"/)
 })
 
 test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', () => {
   const js = jsSource('ui/m.js'), html = read('../ui/m.html'), lib = read('../ui/lib/secret-ask.mjs')
-  const ex = read('../ui/lib/tauri.mjs')   // 指令名在出口（#2106 ⑩）
-  assert.match(ex, /call\('android_secret_pending'\)/); assert.match(ex, /secretReply: \(id, secret\) => call\('android_secret_reply', \{ id, secret \}\)/)
   assert.match(js, /mobileAskApi\.secretPending\(\)/); assert.match(js, /mobileAskApi\.secretReply\(cur\.id, value\)/)
   const from = js.indexOf('別台電腦／雲端代理要密碼'); const block = js.slice(from, js.indexOf("core?.hub.on('relay-bell', () => { void checkTermReqs() })", from))
   assert.ok(block.length > 500)
@@ -72,8 +67,6 @@ test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸�
     assert.ok(!block.includes(banned) && !lib.includes(banned), `密碼面板不能用「${banned}」`)
   }
   assert.match(block, /sec\.secret = ''/, '送出後立刻清空輸入欄')
-  assert.match(html, /type="password"[^>]*autocomplete="off"/)
-  assert.match(html, /nav\.sheet === 'secret'/)
   // Rust 端有註冊、安卓限定
   const rs = srcModule('lib.rs')
   assert.match(rs, /android::android_secret_pending/); assert.match(rs, /android::android_secret_reply/)

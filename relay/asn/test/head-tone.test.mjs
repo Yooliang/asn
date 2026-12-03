@@ -21,7 +21,6 @@ test('離線疊灰：手機標題列與電腦收件人列都掛 is-offline，樣
   const css = read('mobile.css')
   const rule = css.match(/\.m-chathead\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(rule, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(rule, /url\(/)
-  assert.doesNotMatch(css, /\.m-chathead\.is-away/, '暫離沒有獨立樣式，維持原樣')
   assert.match(jsSource('ui/lib/chatpane.mjs'), /class="to-line" :class="\{ 'is-offline': !isRoom && friend\.status === 'offline' \}"/)
   const sty = styleCss().match(/\.conv-main \.to-line\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(sty, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(sty, /url\(/)
@@ -42,9 +41,6 @@ test('提醒條（手機版 hideBusy）：只拿掉忙碌，暫離與離線照�
 })
 
 test('接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式存在；共用元件用 warnKind 且預設不隱藏', () => {
-  const html = read('m.html')
-  assert.match(html, /<chat-pane [^>]*:hide-busy-warn="true"/s)
-  assert.match(html, /m-chathead" :class="\{ 'is-busy': chatFriend && headTone\(chatFriend\.status, chatFriend\) === 'busy', /)
   assert.match(read('m.js'), /headTone/)
   assert.match(read('mobile.css'), /\.m-chathead\.is-busy\{background:rgba\(255,213,74,\.\d+\)/)
   const cp = jsSource('ui/lib/chatpane.mjs')

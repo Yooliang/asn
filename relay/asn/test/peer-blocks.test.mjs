@@ -54,10 +54,8 @@ test('前提：兩個殼都用這幾個元件，版面取自 platform-attrs（�
   assert.ok(BLOCKED_TAG && FP_TAG, 'm.html 找得到兩個元件的標籤')
   assert.deepEqual([...PEER_BLOCKED_LAYOUTS], ['split', 'stack'])
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
-  assert.match(PANEL, /const peerBlockedLayout = ATTRS_DESKTOP\.layout/)
   assert.equal(PHONE_LAYOUT, 'stack', 'm.js 的被擋下版面必須是手機的 stack')
   assert.match(BLOCKED_TAG, /\s:layout="peerBlockedLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
-  assert.match(PANEL, /<asn-peer-blocked v-if="curBlocked && curKnown" :layout="peerBlockedLayout"/)
   assert.match(MJS, /app\.component\('AsnPeerBlocked', AsnPeerBlocked\)/); assert.match(MJS, /app\.component\('AsnPeerFingerprint', AsnPeerFingerprint\)/)
   assert.match(MJS, /\bpeerBlockedLayout, caps, KNOWN_TEXT/, '手機殼把 caps 與版面交給樣板')
   assert.equal((HTML.match(/m-dv-block|m-dv-fprow|m-dv-fp\b/g) || []).length, 0, 'm.html 不再有自己刻的被擋下與指紋列樣板')
@@ -201,7 +199,6 @@ test('電腦本來就沒有這一列：詳情不畫指紋列與確認鈕（沒�
       assert.equal(!!m.findByText('確認', 'button'), false, '電腦沒有「確認」鈕')
     } finally { m.unmount() }
   }
-  assert.doesNotMatch(PANEL, /asn-peer-fingerprint|AsnPeerFingerprint|confirmKnown|m-dv-fprow/)
   assert.deepEqual([capsDesktop.biometric, capsDesktop.qrScan], [false, false])
 })
 

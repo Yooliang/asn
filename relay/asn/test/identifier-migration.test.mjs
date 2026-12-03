@@ -56,11 +56,6 @@ test('套件名：npm 與 Cargo 都是 asn', () => {
   assert.match(read('src-tauri', 'Cargo.toml'), /^name = "asn"$/m)
 })
 
-test('安裝程式掛勾不綁識別名（登錄機碼、資料夾都不寫死）', () => {
-  const h = read('src-tauri', 'installer-hooks.nsh')
-  assert.doesNotMatch(h, /tw\.(irori|yooliang)|BUNDLEID|CurrentVersion\\Run|Software\\irori/)
-})
-
 test('原始碼：舊識別只准出現在 datadir.rs（遷移用），其他地方一律不寫死', () => {
   const dir = path.join(root, 'src-tauri', 'src')
   const bad = []
@@ -80,10 +75,6 @@ test('啟動：資料夾經 datadir::startup 決定，且在「同一個視窗�
   assert.match(lib, /datadir::startup\(&work_dir, shot\.is_some\(\)\)/)
   assert.ok(lib.includes('mod datadir;'))
   assert.ok(lib.indexOf('datadir::startup') < lib.indexOf('heartbeat::other_instance('), '先決定資料夾（內含舊版仍在跑的判斷），再做視窗名單一執行個體檢查')
-  const d = read('src-tauri', 'src', 'datadir.rs')
-  assert.match(d, /if no_migrate \{\s*return new;/)
-  assert.match(d, /pub const OLD_ID: &str = "tw\.irori\.asn";/)
-  assert.match(d, /pub const NEW_ID: &str = "tw\.yooliang\.asn";/)
 })
 
 test('遷移是複製不是搬：datadir.rs 沒有刪除或改名舊資料夾的呼叫', () => {

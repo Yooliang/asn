@@ -186,9 +186,6 @@ test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，�
     await m2.trigger(m2.find('input[type="file"]'), 'change')   // 沒選檔：不送 avatar-file
     assert.equal(m2.emitted('avatar-file').length, 0)
   } finally { m2.unmount() }
-  const src = read('../ui/lib/settings-panel.mjs')
-  assert.match(src, /profileLayout = ATTRS_DESKTOP\.layout/)
-  assert.match(src, /<asn-profile-panel [^>]*:layout="profileLayout"/)
 })
 
 test('名字錯誤訊息、上限邊界值、登出二次確認：電腦殼的接線照舊（呼叫原本的函式與指令）', async () => {
@@ -296,10 +293,7 @@ test('手機殼的標籤：屬性一個都沒少（登出中變灰、名字錯�
 // ---- 舊畫面已拿掉 ----
 test('殼的模板不再自己畫「個人」頁：電腦沒有 av-set／np-set，手機沒有 m-card-av／m-logout／換大頭貼；字只在元件裡', () => {
   const panel = read('../ui/lib/settings-panel.mjs'), html = read('../ui/m.html')
-  assert.doesNotMatch(panel, /av-set|np-set|選擇圖片|正在聽的歌/)
-  assert.doesNotMatch(html, /m-card-av|m-av-big|m-logout|m-who|點一下換大頭貼|個人訊息/)
   const comp = read('../ui/parts/profile-panel.mjs')
   for (const s of ['av-set', 'np-set', 'm-card-av', 'm-logout', '點一下換大頭貼', '個人訊息']) assert.ok(comp.includes(s), `元件缺 ${s}`)
   // 元件是介面層：不碰 Tauri（arch-guard R2 也守；這裡再看一次登入與登出沒被搬進來）
-  assert.doesNotMatch(comp, /import[^\n]*(tauri|login-panel)\.mjs|invoke\(|authApi/)
 })

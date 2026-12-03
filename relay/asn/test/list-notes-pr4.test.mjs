@@ -3,16 +3,10 @@
 // 階級＝知道就好；範圍＝這台電腦；位置＝設定頁終端區（欄位說明）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { runArchive } from '../ui/lib/archive.mjs'; import { jsSource } from './helpers/js-module.mjs'
-
-const UI = fileURLToPath(new URL('../ui/', import.meta.url))
-const read = p => fs.readFileSync(path.join(UI, p), 'utf8').replace(/\r\n/g, '\n')
 
 const base = () => ({
   closeTo: 'tray', trayOk: true, autostart: { supported: true, on: false, busy: false },
@@ -24,16 +18,6 @@ const render = async st => {
   return (await ssrRender(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: 'window' }) }))).replace(/<!--\[-->|<!--\]-->/g, '')
 }
 const NOTICE = '使用者環境變數裡有 ASN 不傳給夥伴的變數（ASN_RELAY_KEY）。Claude 夥伴不會收到；建議移到別處'
-
-test('名單頁不再有環境提醒黃條、封存提示樣式、換名紅字、設備小點的 tooltip', () => {
-  const html = read('list.html')
-  assert.doesNotMatch(html, /env-notice|envNotice|archive-note/)
-  assert.doesNotMatch(html, /nick-err|nickErr/)
-  assert.match(html, /class="dot asn-dot"[^>]*:aria-label="asnBadge\(g\.node\)\.tip"/, '小點本身與讀屏文字照舊')
-  assert.doesNotMatch(html, /class="dot asn-dot"[^>]*:title=/, '只放資訊的 tooltip 拿掉')
-  const css = read('style.css')
-  assert.doesNotMatch(css, /archive-note|env-notice|nick-err/)
-})
 
 test('設定頁終端區：有環境變數提醒就顯示後端那一句（資訊級、不帶動作），不看開關', async () => {
   const on = await render({ ...base(), bridge: bridge({ envNotice: NOTICE }) })

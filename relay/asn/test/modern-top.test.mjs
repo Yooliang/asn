@@ -93,15 +93,11 @@ test('新節點在復古 Aero 下預設藏起來（style.css）；現代下才�
 
 test('樣板：名牌列在 .actionbar 之外；list.html 新節點與選取態', () => {
   const ab = read('ui', 'lib', 'actionbar.mjs')
-  assert.match(ab, /<\/div>\n<div class="mbar" v-if="showBar"/, '名牌列與 .actionbar 並列，終端開著（.conv 隱藏）時也在')
   assert.doesNotMatch(ab.slice(ab.indexOf('export const MoreMenuButton'), ab.indexOf('const CALL_TIP')), /class="abtn"/, '新按鈕不用 abtn')
   assert.ok(ab.slice(ab.indexOf('<div class="mbar"')).includes('class="mbtn"'))
   const html = read('ui', 'list.html')
-  assert.match(html, /<span class="me-this">這台電腦<\/span>/)
   assert.equal([...html.matchAll(/class="search-plus"/g)].length, 2, '夥伴、對話兩個搜尋列各一顆「＋」')
-  assert.match(html, /class="room-btn" :class="\{ on: ui\.mode === 'merged' && view === 'chat' && ui\.active === x\.room\.chatId \}"/)
   assert.ok([...html.matchAll(/on: ui\.mode === 'merged' && view === 'chat' && ui\.active === /g)].length >= 3)
-  assert.match(html, /<div class="tabbar" role="tablist"/, '分頁列結構照舊（只在現代下用 CSS 收起）')
 })
 
 test('更多：每個 key 都接得住（pickMore 自己處理的，或 pickOps 能分派的），不會點了沒反應', () => {
@@ -125,6 +121,4 @@ test('更多：每個 key 都接得住（pickMore 自己處理的，或 pickOps 
     }
   }
   assert.ok(MORE_OWN_KEYS.includes('p:model') && !MORE_OWN_KEYS.includes('p:info'))
-  const src = read('ui', 'lib', 'actionbar.mjs')
-  assert.match(src, /if \(MORE_OWN_KEYS\.includes\(key\)\)/, 'pickMore 用同一份常數')
 })

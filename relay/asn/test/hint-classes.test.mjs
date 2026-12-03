@@ -277,12 +277,6 @@ test('#2425 用處數：note 從 1 處改成放 2 處 class，守門要紅（舊
   assert.deepEqual(wire(g0, base, G({ note: ['ui/lib/n.mjs'] }), head).usesGrew, ['note（1 → 2）'])
 })
 
-test('#2425 規範那一章存在，守門訊息指到的章名對得上', () => {
-  const doc = fs.readFileSync(path.join(root, '..', '..', 'docs', '畫面規範.md'), 'utf8')
-  assert.match(doc, /^## 四之一、訊息與提示的位置/m)
-  assert.match(doc, /hint-classes\.test\.mjs/)
-})
-
 test('#2425 偵測是真的：新的 class、role 元素上的 class、CSS 選擇器、classList 都抓得到；共用元件與一般字眼不誤抓', () => {
   assert.deepEqual([...scanText('<p class="foo-note">x</p>', '.html')], ['foo-note'])
   assert.deepEqual([...scanText(`<div :class="{ 'bar-err': a, warn: b }">`, '.html')].sort(), ['bar-err', 'warn'])

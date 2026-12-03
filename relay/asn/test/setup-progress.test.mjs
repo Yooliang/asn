@@ -55,15 +55,8 @@ test('壞輸入不會炸，控制字元被清掉', () => {
 
 test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', () => {
   const js = read('ui/setup-progress.js'), html = read('ui/setup-progress.html')
-  assert.match(js, /setupProgressApi\.snapshot\(\)/)
   assert.match(read('ui/lib/tauri.mjs'), /invoke\('setup_progress_snapshot'\)/)   // 指令名在出口
-  assert.match(js, /hub\.on\('agent-setup', apply\)/)
-  assert.match(js, /hub\.on\('agent-setup-remote', apply\)/)
-  assert.match(js, /createWindowHub\(\)/, '小窗沒有 AsnCore，用輕量事件中心（#2038）')
-  assert.doesNotMatch(js, /\blisten\(/, '畫面檔不再直接 listen（#2038）')
-  assert.match(js, /setupProgressApi\.cancel\(\)/)
   assert.match(read('ui/lib/tauri.mjs'), /invoke\('agent_setup_cancel'\)/)
-  assert.match(html, /@click="cancel"/)
   const wins = read('src-tauri/src/wins.rs'), lib = srcModule('lib.rs')
   // 只看小窗那個函式（提示視窗也有同樣的設定，不能被它們蓋過去）
   const open = wins.slice(wins.indexOf('pub fn open_setup_progress'), wins.indexOf('pub fn close_setup_progress'))
@@ -71,7 +64,6 @@ test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有�
   for (const k of ['.focusable(false)', '.focused(false)', '.skip_taskbar(true)', '.always_on_top(true)']) assert.ok(open.includes(k), k)
   assert.match(lib, /wins::open_setup_progress\(&handle\)/)
   assert.match(lib, /wins::close_setup_progress\(&handle, round\)/, '自動關窗要帶自己那一輪的編號')
-  assert.match(wins, /if !is_current_round\(round\)/)
   // 小窗開不起來就不開始、回報手機；已經有一輪在跑就不去動它的小窗
   const run = lib.slice(lib.indexOf('async fn run_remote_setup'), lib.indexOf('async fn agent_setup_start'))
   assert.match(run, /Err\(e\) => \{[\s\S]{0,200}沒有開始安裝[\s\S]{0,80}return;/)

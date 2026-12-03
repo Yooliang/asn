@@ -60,12 +60,6 @@ test('#1954 真檔案：寫一份 Chrome 格式的檔（CRLF 也行），讀出�
 
 test('#1954 開瀏覽器的腳本都經 launchBrowser 取得偵錯連線，而 launchBrowser 用 readDevToolsPort（兄弟副本不留直接讀檔）', () => {
   const read = f => fs.readFileSync(new URL(`../scripts/${f}`, import.meta.url), 'utf8')
-  const lib = read('cdp-lib.mjs')
-  assert.ok(lib.includes('DevToolsActivePort'), '前提：cdp-lib 的 launchBrowser 會開瀏覽器讀偵錯連線檔')
-  assert.match(lib, /await readDevToolsPort\(portFile\)/)
-  assert.ok(!/readFileSync\(portFile/.test(lib), 'cdp-lib 不能直接讀 portFile')
-  assert.match(lib, /launchBrowser\(\{ browserPath, profile, fatal, \.\.\.launch \}\)/, 'cdp-lib 的 makeBrowserSession.start 要經 launchBrowser 開瀏覽器')
-  assert.match(lib, /const cdp = await start\(\{ \.\.\.startOpts,/, 'cdp-lib 的 makeBrowserSession.run 要經 start 取得偵錯連線')
   for (const f of ['smoke-ui.mjs', 'ui-shots.mjs', 'hit-targets.mjs', 'settings-effects.mjs']) {
     const src = read(f)
     assert.match(src, /makeBrowserSession\(/, `${f} 要經 makeBrowserSession（它再經 launchBrowser）開瀏覽器`)

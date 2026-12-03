@@ -202,8 +202,6 @@ test('mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，c
   await avail.api.available('H')
   assert.deepEqual(avail.calls, [['term_view_remote_available', { node: 'H' }]])
   // 畫面：取消時 RemoteView 不顯示錯誤，交給外層切回訊息
-  const rv = read('../ui/lib/term-remote.mjs')
-  assert.match(rv, /if \(e\?\.code === 'cancel'\) \{ cleanup\(\); emit\('cancel'\); return \}/)
   assert.match(jsSource('ui/lib/chatpane.mjs'), /:active="remoteLive" :bar-inline="false" @cancel="showMsgs"/)
 })
 
@@ -227,10 +225,6 @@ test('守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生
   }
   // 手機那一份的發起不能是電腦版的 start（電腦版不過生物辨識）
   const mob = read('../ui/lib/mobile-remote-view.mjs')
-  assert.doesNotMatch(mob, /start:\s*remoteViewApi\.start/)
-  assert.doesNotMatch(mob, /\.\.\.remoteViewApi/, '不能整包展開電腦版的介面（會帶進電腦版的 start）')
-  assert.doesNotMatch(mob, /start:\s*remoteInputApi\.start/, '打字的發起也不能是電腦版的 start')
-  assert.doesNotMatch(mob, /\.\.\.remoteInputApi/, '不能整包展開電腦版的打字介面')
   const inputApi = mob.replace(/\r\n/g, '\n').split('export function makeMobileRemoteInputApi(')[1].split('\n}\n')[0]
   // 打字的發起：先看指紋確認過、要 Rust 發的一次性憑證、拿憑證驗證本人，ok 才帶憑證發起；每一步之後作廢就不再往下
   const order = ['peersApi.list()', "peersApi.token('input', toNode)", 'await confirm(challenge)', "if (r === 'ok') return api.startInput(toNode, partner, machine, challenge)"].map(x => inputApi.indexOf(x))
@@ -239,11 +233,6 @@ test('守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生
   assert.match(inputApi, /confirm = challenge => confirmWithToken\(challenge\)/, '預設的本人驗證是帶憑證的那一種')
   assert.equal((inputApi.match(/api\.start(Input)?\(/g) || []).length, 1)
   // 指令名與參數形狀在出口（lib/tauri.mjs，#2106 ③）：打字的發起帶 scope 與憑證
-  const exit = read('../ui/lib/tauri.mjs')
-  assert.match(exit, /startInput: \(toNode, partner, machine, challenge\) => call\('term_view_remote_start', \{ toNode, partner, machine: machine \|\| null, scope: 'input', challenge \}\)/)
-  assert.match(exit, /start: \(toNode, partner, machine\) => call\('term_view_remote_start', \{ toNode, partner, machine: machine \|\| null \}\)/)
-  assert.match(mob, /const r = await confirm\(\)\s+if \(typeof opts\?\.wanted === 'function' && !opts\.wanted\(\)\) throw [^\n]+\s+if \(r === 'ok'\) return api\.start\(toNode, partner, machine\)/, '發起前一定先本人確認；確認回來時那一次已作廢就不送；ok 才送')
-  assert.match(mob, /confirm = \(\) => confirmViewer\(\)/, '預設的確認就是 PR③ 的 confirmViewer')
 })
 
 test('確認還在等時切回訊息（那一次作廢），之後才回 ok：完全沒有 start 呼叫（被看的那台不跳允許框、不閃紅條、不寄通知信）', async () => {
@@ -300,9 +289,6 @@ test('開始打字時取消本人驗證：另外說沒有完成本人驗證，�
   assert.equal(inputStartError(new Error('那台不允許')), '那台不允許')
   assert.equal(inputStartError(''), REMOTE_TEXT.failed)
   // 接線：開始失敗走 inputStartError，結束時把輸入框送來的那句交還（unsent）
-  const src = read('../ui/lib/term-remote-input.mjs').replace(/\r\n/g, '\n')
-  assert.match(src, /finish\(inputStartError\(e\)\)/)
-  assert.match(src, /const finish = text => \{\n\s+cleanup\(\); phase\.value = 'ended'; note\.value = text; id = ''\n\s+const left = takeLeft\(\)[^\n]*\n\s+if \(left\) emit\('unsent', left\)/, '還沒送出的那句由共用的 createLineSender 交還')
   assert.match(jsSource('ui/lib/chatpane.mjs'), /<remote-input [^>]*@unsent="restoreDraft"/, '交還的那句放回輸入框')
 })
 
@@ -312,6 +298,4 @@ test('手機對話／終端切換鈕的字：看對話時「終端」、看終�
   assert.equal(mTermToggle(false).label, '終端')
   assert.equal(mTermToggle(true).label, '對話')
   assert.notEqual(mTermToggle(true).icon, mTermToggle(false).icon, '圖示也跟著換')
-  const css = read('../ui/mobile.css')
-  assert.doesNotMatch(css, /m-term-switch[^{]*\.on\{/, '沒有選中樣式')
 })

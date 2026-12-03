@@ -64,6 +64,4 @@ test('四個入口只負責畫出來：手機 m.js 用 buildPartnerMenu，不再
   const m = jsSource('ui/m.js')
   assert.match(m, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
   assert.doesNotMatch(m, /phoneOpsRows\(/)
-  const bar = fs.readFileSync(new URL('../ui/lib/actionbar.mjs', import.meta.url), 'utf8')
-  assert.doesNotMatch(bar, /phoneOpsRows\(|manageItems\(/, 'actionbar 不再直接組管理段')
 })

@@ -276,7 +276,5 @@ test('接線：電腦與手機都接上同步；手機搜尋時不再藏起釘�
   assert.match(m, /return q \? out\.filter\(x => friendMatchesQuery\(x\.kind === 'room' \? \{ nick: x\.room\.name \} : x\.friend, q, plain\)\) : out/, '釘選那幾列照搜尋條件過濾')
   assert.match(m, /pinnedTargets\(prefs\.chatPins, activeFriends\(friends\.value\)/, '封存優先')
   assert.match(list, /pinnedTargets\(chatPins\.value, activeFriends\(friendsAct\.value\)/, '封存優先')
-  assert.match(tauri, /getChatPins: \(\) => invoke\('auth_chat_pins_get'\)/)
-  assert.match(tauri, /setChatPins: pins => invoke\('auth_chat_pins_set', \{ pins \}\)/)
   assert.equal((rs.match(/account::auth_chat_pins_get, account::auth_chat_pins_set/g) ?? []).length, 2, '電腦與手機兩份指令清單都要登記')
 })

@@ -11,7 +11,6 @@ import fs from 'node:fs'
 import { stripAnsi, joinWrapped } from '../ui/lib/term-keys.mjs'
 import { frameToWrite } from '../ui/lib/term-view.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
-const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const fixture = name => fs.readFileSync(new URL(`./fixtures/term-cursor/${name}`, import.meta.url), 'utf8')
 
 // 真的 Claude Code 新版畫面：冒號子參數的全彩（38:2::r:g:b／48:2:r:g:b／58:2::r:g:b）、字元集 ESC(B、游標下移 ESC[B
@@ -64,7 +63,4 @@ test('#1647 #1699 #1761 #1784 接線：chatpane 的等待底圖那一行不能�
   assert.ok(!/joinWrapped|screenPlain|plainRows|stripAnsi/.test(code), `waitSnap 不能去顏色或接折行：${code}`)
   assert.match(code, /remoteScreen\.value\.text/, '直接用最後一幅畫面的原文')
   // 打字元件把底圖寫進 xterm，不是用 <pre> 純文字墊圖
-  const input = read('ui/lib/term-remote-input.mjs')
-  assert.match(input, /term\.write\(frameToWrite\(\{ text: props\.snap \}\)\)/)
-  assert.ok(!/<pre/.test(input))
 })

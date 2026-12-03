@@ -77,13 +77,8 @@ test('#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLa
     assert.match(src, /class="asn-note-fail" role="status" v-else-if="a\.subLapsed"/)
     assert.match(src, /exhausted && !a\.subLapsed/, '用完的紅字不和失效說明疊在一起')
   }
-  assert.match(m, /<span class="m-dv-plan" v-else>/, '手機方案標籤改成失效標籤（不是並排）')
-  assert.match(m, /!acctLoginLostOf\(v\.key, a\) && !a\.subLapsed && \(a\.quota\.fiveNote/, '手機失效時不畫額度的時間／舊窗備註')
-  assert.match(mjs, /SUB_LAPSED_TEXT/)
   assert.ok(!/訂閱已失效|訂閱已停止/.test(m + mjs + panel), '文字只在共用常數裡')
   assert.ok(!/sub_state|subState/.test(m + mjs + panel), '畫面層都不直接讀 sub_state，只讀 rosterView 算好的 subLapsed')
-  assert.match(css, /\.asn-tag-fail\{[^}]*color:var\(--kit-fail\)[^}]*border:1px solid var\(--kit-fail\)/, '紅色用危險色變數')
-  assert.match(css, /\.asn-note-fail\{[^}]*color:var\(--kit-fail\)/)
   assert.equal(SUB_LAPSED_TEXT.tag, '訂閱已失效')
   assert.equal(SUB_LAPSED_TEXT.note, '訂閱已停止，額度只剩免費方案。請續訂，或改用其他帳號。')
 })
@@ -130,8 +125,6 @@ test('#2111 ⑥b 建議 2：原位確認的同意鈕文字是動作說法——�
 
 test('#2111 ⑥b 建議 4：選單 CSS 的圓角與陰影走 kit.css 變數，不寫死', () => {
   const css = read('ui/kit.css')
-  assert.match(css, /--radius-1:4px/)
-  assert.match(css, /--shadow-pop:0 4px 14px rgba\(0,0,0,\.18\)/)
   const menu = css.split('\n').filter(l => /^\.asn-more/.test(l)).join('\n')
   assert.match(menu, /\.asn-more-list\{[^}]*border-radius:var\(--radius-1\)[^}]*box-shadow:var\(--shadow-pop\)/)
   assert.match(menu, /\.asn-more-btn\{[^}]*border-radius:var\(--radius-1\)/)

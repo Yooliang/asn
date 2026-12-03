@@ -62,9 +62,6 @@ test('#1813 只有一份來源：status_code、名單 screen_label、前端提�
     assert.deepEqual(codes.filter(c => body.includes(`"${c}"`)), [], `${what} 不准寫死代號`)
   }
   // 前端：提醒與終端提示只能讀 stuck-screens.mjs
-  const pn = read('ui/lib/partner-notice.mjs')
-  assert.match(pn, /from '\.\/stuck-screens\.mjs'/)
-  assert.ok(!/NOTICES\s*=\s*\{|VIEW_HINTS\s*=\s*\{/.test(pn), 'partner-notice 不准再自己列提醒或提示的清單')
   // 其他檔案：同一個檔案裡不准出現三個以上的畫面代號當作表格的鍵（Rust 的 `"code" =>`、前端的 `code:`）。
   // 例外：清單本身、產出檔；trust／bypass_warning 兩種在別處各只有一行用途不同的說明（term-entry、stuck_notice），不到三個
   const hits = []

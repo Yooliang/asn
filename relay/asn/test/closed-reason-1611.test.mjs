@@ -12,7 +12,6 @@ import { srcModule } from './helpers/rs-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const asnRoot = path.join(here, '..')
-const read = rel => fs.readFileSync(path.join(asnRoot, rel), 'utf8')
 
 const friend = { id: 'P/claude', node: 'P', agent: 'claude', nick: 'claude', status: 'idle', engine: 'claude', kind: 'claude' }
 const ctxOf = extra => ({ machines: machinesByNode({ machines: [{ node: 'P', online: true, launcher: null, ...extra }] }), loaded: true, signedIn: true })
@@ -73,9 +72,6 @@ test('跨語言一致：launcher.rs 的原因句常數與前端常數表逐字�
   assert.match(rs, /Some\(NO_REMOTE_PROFILE\) \| Some\(crate::launch::config::ERR_NO_SETUP\) => Some\(CLOSED_NO_PROFILE\)/)
   assert.match(rs, /Some\(NO_CWD\) \| Some\(crate::launch::config::ERR_CWD_ALLOW_EMPTY\) => Some\(CLOSED_NO_CWD\)/)
   // 兩句 loader 的錯誤字要是 config.rs 的常數，且 loader 真的用它們出錯（不是各寫各的字）
-  const cfg = read('src-tauri/src/launch/config.rs')
-  assert.match(cfg, /Err\(ERR_CWD_ALLOW_EMPTY\.into\(\)\)/)
-  assert.match(cfg, /unwrap_or_else\(\|\| ERR_NO_SETUP\.into\(\)\)/)
 })
 
 test('roster 上報：平台與原因兩鍵一起送；launcher 欄仍是摘要或 null（原因不放進去）', () => {

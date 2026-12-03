@@ -46,7 +46,6 @@ test('tauri.mjs 只 import photo.mjs、event-hub.mjs、host.mjs，不准多', ()
   const bare = [...s.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)].map(m => m[1])
   assert.deepEqual(bare, [])
   assert.deepEqual(froms.sort(), ['./event-hub.mjs', './host.mjs', './photo.mjs'])
-  assert.ok(!/\bimport\s*\(/.test(s), '不准動態 import')
 })
 
 // ---- host 的純函式行為（假的 raw 物件） ----

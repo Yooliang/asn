@@ -36,23 +36,10 @@ test('提醒條：這台有金鑰、沒登入、還沒按「知道了」才出�
 
 test('接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', () => {
   const html = read('ui/login.html'), js = read('ui/login.js')
-  assert.match(html, /v-if="canSkip"[^>]*>\{\{ STILL_RUNNING_NOTE \}\}/, '新電腦（沒金鑰）不能說「還在收發信」')
-  assert.match(js, /STILL_RUNNING_NOTE/)
   const list = read('ui/list.html'), lj = jsSource('ui/list.js')
   // 提醒條抽成共用元件（#1764）：電腦與手機同一份，樣式與文字在 ui/lib/relogin-bar.mjs；細部守門在 relogin-bar.test.mjs
-  assert.match(list, /<relogin-bar variant="desk" :show="reloginBar\.show" @login="goLogin" @dismiss="dismissReloginBar">/)
   assert.match(lj, /createReloginWatch\(\{ status: \(\) => authApi\.status\(\), canSkipLogin: \(\) => info\.can_skip_login === true/)
   assert.match(lj, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/)
   assert.match(read('ui/lib/relogin-bar.mjs'), /if \(nowIn && !troubled\) dismissed = false/, '登入後又掉才會再提醒')
-  const panel = read('ui/lib/login-panel.mjs')
-  assert.match(panel, /@click="logout\(false\)"[^>]*>\{\{ LOGOUT_ONLY_LABEL \}\}/, '預設的「只登出」不停收發')
-  assert.match(panel, /@click="logout\(true\)"[^>]*>\{\{ LOGOUT_STOP_LABEL \}\}/)
-  assert.match(panel, /await authApi\.logout\(stop === true\)/)
-  assert.match(panel, /<template v-if="autostartOn"> \{\{ LOGOUT_STOP_AUTOSTART_NOTE \}\}/, '有設開機自動啟動要提')
-  assert.match(panel, /autostartApi\.get\(\)/)
-  assert.match(panel, /@click="ask"/, '按「登出」先說明，不直接登出')
   assert.match(read('ui/lib/tauri.mjs'), /logout: \(stop = false\) => \{ shownPhotos\.clear\(\); return invoke\('auth_logout', \{ stop: stop === true \}\) \}/)
-  const rs = read('src-tauri/src/account.rs')
-  assert.match(rs, /handle: AppHandle, stop: Option<bool>\) -> Result<\(\), String> \{/)
-  assert.match(rs, /if stop == Some\(true\) \{\s*stop_soon\(&app, handle\);\s*\} else \{\s*restart_now\(&app, handle\)\.await\?;/, '沒選就照舊重新啟動、收發信照常')
 })

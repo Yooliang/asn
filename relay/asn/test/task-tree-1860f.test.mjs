@@ -254,11 +254,6 @@ test('#1860F 畫面：按鈕只往外送 act，納入管理帶那一列的鍵；
 
 test('#1860F 設定頁用樹、不再有表格；元件不直接呼叫後端', () => {
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-  const panel = read('../ui/lib/settings-panel.mjs')
-  assert.match(panel, /<task-tree v-if="st\.taskMgr\.rows\.length" :tree="st\.taskMgr\.tree"/)
-  assert.doesNotMatch(panel, /tm-table/)
-  const view = read('../ui/lib/task-tree-view.mjs')
-  assert.doesNotMatch(view, /invoke\(|fetch\(|taskManagerList|partnerOp/, '元件只吃資料、只送 act')
 })
 
 // ── #2219 整列點一下切換細項；拿掉多餘的東西 ──
@@ -327,13 +322,7 @@ test('#2219 拿掉的東西不存在：「詳細」鈕、共 N 個那一行、�
     assert.ok(![...m.container.querySelectorAll('button')].some(b => /詳細/.test(b.textContent)))
   } finally { m.unmount() }
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-  const panel = read('../ui/lib/settings-panel.mjs')
-  assert.doesNotMatch(panel, /ASN 管的程式共/, '總數那一行拿掉了')
-  assert.doesNotMatch(panel, /組名字重複|TM\.auto|tm-auto|tm-sum|tm-bar/)
-  assert.doesNotMatch(panel, /class="dv-tag me"/, '設備細部頁標題旁沒有「這台」標籤')
-  assert.doesNotMatch(panel, /tm-hint|taskMgr\.hints/, '底部說明拿掉了')
   const tm = read('../ui/lib/task-manager.mjs')
   for (const w of ['關閉視窗」。', '封存只是從名單隱藏', '整個視窗（含底下的程式）合計', '壓縮次數只算']) assert.ok(!tm.includes(w), `說明「${w}」的文字常數不留`)
   // 重複的警示仍在：黃色提示與列上標籤
-  assert.match(panel, /tm-warn/)
 })

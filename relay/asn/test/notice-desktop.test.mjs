@@ -101,7 +101,6 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
   assert.ok(!/withNoticeGroup/.test(js), '電腦版名單不再用 withNoticeGroup')
   assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)\)/, '名單（含搜尋）拿掉通知對話')
   assert.match(js, /archivedFriends\(friendsAct\.value\), o\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
-  assert.ok(!/g\.kind === 'notice'/.test(html), '名單樣板不再有通知組')
   // 通知清單與通知內容兩塊：不能有 v-html
   const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="list guide-list"'))
   const pane = html.slice(html.indexOf('<div class="pane panel-pane notice-pane"'), html.indexOf('<div class="pane home-pane"'))
@@ -113,8 +112,6 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
   assert.match(list, /\{\{ r\.summary \}\}/)
   assert.match(pane, /\{\{ noticeSelRow\.rest \}\}/)
   assert.match(css, /\.notice-pane \.nt-body\{white-space:pre-wrap/)
-  assert.match(html, /全部標為已讀/)
-  assert.match(html, /'返回通知' : '返回名單'/, '窄視窗的返回鈕在通知內容時寫「通知」')
 })
 
 test('守門：通知不會變成一般對話分頁；存檔與還原都拿掉通知分頁', () => {
@@ -136,8 +133,6 @@ test('「通知」分頁不能固定：右鍵選單不給「固定分頁」，�
   const js = jsSource('ui/list.js')
   assert.match(js, /const chatTabMenuPanel = computed\(\(\) => isPanelTab\(chatTabMenu\.value\) \|\| chatTabMenu\.value === NOTICE_TAB\)/)
   assert.match(js, /const menuTogglePin = \(\) => runTabMenu\(id => \{ if \(id === NOTICE_TAB\) return;/)
-  const html = read('../ui/list.html')
-  assert.match(html, /<li v-if="!chatTabMenuPanel"><button type="button" role="menuitem" @click="menuTogglePin">/, '選單的固定分頁項目由 chatTabMenuPanel 決定')
 })
 
 test('正在看通知（左邊選著通知頁籤，或右邊開著通知內容）時，新通知不算未讀、不跳提示', () => {

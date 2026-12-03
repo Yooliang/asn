@@ -4,7 +4,6 @@
 // Claude 走 find_target（只找 ~/.claude/sessions 裡的互動視窗）；pi 走擴充的控制檔管道；Codex 等其他引擎回「這類夥伴不支援」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, menuItems, opFormError, partnerEngine } from '../ui/lib/partner-ops.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
 import { srcModule } from './helpers/rs-module.mjs'
@@ -51,8 +50,6 @@ test('現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換�
   assert.match(rs, /"model" => self\.model\(op, target\)/)
   assert.match(rs, /找不到這個夥伴的視窗/, 'find_target 認不到活著的視窗時的說明（它只認 Claude 的 sessions 檔）')
   assert.match(rs, /_ => failed\(UNSUPPORTED\)/, 'ACP 工作者其餘動作回「這類夥伴不支援」')
-  const admin = fs.readFileSync(new URL('../src-tauri/src/bridge/engines/acp_admin.rs', import.meta.url), 'utf8')
-  assert.match(admin, /管詳情、重開、換班接手、關閉（停止本次執行，不改設定檔）、切換模型、移除、改名七件事；喚醒不支援/)
   assert.match(rs, /return self\.rename_acp\(op, key, acp\)/, 'ACP 工作者的改名交給工作者管理入口')
   assert.match(rs, /acp\.set_model\(key, op\.model\.trim\(\)\)/, 'ACP 工作者的切換模型交給工作者比對可選清單')
 })

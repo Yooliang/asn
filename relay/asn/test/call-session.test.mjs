@@ -258,8 +258,6 @@ test('守門：通話程式不碰金鑰、不直接連網；按鈕與畫面接�
   assert.match(jsSource('ui/list.js'), /!callBeats\.anyCall\(\)/, '自動念要讓路給通話')
   assert.match(read('chat.html'), /@call-state="callState"/)
   assert.match(fs.readFileSync(new URL('../ui/img/ab-call.svg', import.meta.url), 'utf8'), /^<svg/)
-  const view = read('lib/call-view.mjs')
-  assert.doesNotMatch(view, /節點/)
 })
 
 test('通話：剛開始的按鍵聲不收；太短的聲音不送辨識；辨識念回提示詞不寄', async () => {

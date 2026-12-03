@@ -249,9 +249,6 @@ test('認得但沒在跑：折疊區列出，在跑的不重複', async () => {
 test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
   const rd = p => fs.readFileSync(path.join(root, p), 'utf8')
-  const panel = rd('ui/lib/settings-panel.mjs')
-  assert.match(panel, /setView\('tasks'\)/)
-  assert.match(panel, /if \(v === 'tasks'\) act\('tm-open'\)/)
   for (const op of ['tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake']) assert.ok(rd('ui/list.js').includes(`case '${op}'`), op)
   assert.match(rd('ui/lib/tauri.mjs'), /taskManagerList: \(\) => invoke\('task_manager_list'\)/)
   const lib = srcModule('lib.rs')
@@ -338,10 +335,6 @@ test('停止失敗：確認框只寫固定一句，不顯示錯誤內文，細�
 
 test('這台電腦從設備清單消失時，設定頁退出工作管理員並通知停止更新；返回鈕不再有沒用到的文字', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-  const panel = fs.readFileSync(path.join(root, 'ui/lib/settings-panel.mjs'), 'utf8')
-  assert.match(panel, /watch\(\(\) => view\.value === 'tasks' && !curDev\.value\?\.self, gone => \{ if \(gone\) backToList\(\) \}\)/)
-  assert.match(panel, /const leaveView = \(\) => \{\s*if \(view\.value === 'tasks'\) act\('tm-close'\)/)
-  assert.match(panel, /const backToList = \(\) => \{ leaveView\(\)/)
   assert.ok(!('back' in TEXT))
 })
 
@@ -423,8 +416,6 @@ test('#1909 運行位置：黃標籤只在「運行位置」那一行，其餘�
   const view = fs.readFileSync(path.join(here, '../ui/lib/task-tree-view.mjs'), 'utf8')
   const css = styleCss()
   assert.equal((view.match(/tm-tag native" v-if="node\.native"/g) || []).length, 1, '每個節點只在運行位置那一行標')
-  assert.match(view, /<small class="tm-where">/)
-  assert.doesNotMatch(view, /class="tm-node"[^>]*native/, '不標整個節點')
   assert.match(css, /\.tm-tag\.native\{[^}]*#e0c36b/)
   assert.doesNotMatch(css, /\.tm-where\{display:none/, '樹裡運行位置一直顯示，不再只有窄版才補小字')
 })

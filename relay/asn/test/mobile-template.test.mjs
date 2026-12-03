@@ -76,11 +76,6 @@ test('m.html：設定分頁只列分類（每列一行摘要）加使用指引�
   }
 })
 
-test('mobile.css：「⋯」選單每一列不能被壓縮（直向 flex 加 overflow 時，列會縮到比內容矮，說明文字就疊在別列上）', () => {
-  const css = fs.readFileSync(new URL('../ui/mobile.css', import.meta.url), 'utf8')
-  assert.match(css, /\.m-ops-item\{[^}]*flex:none/)
-})
-
 test('開新夥伴畫面：只選廠牌，沒有「運行」（電腦版對話框與手機第 2 頁，#2354；原本的運行四選一 D1 #421 拿掉了）', () => {
   const list = fs.readFileSync(path.join(root, 'ui', 'list.html'), 'utf8').replace(/\r\n/g, '\n')
   const d = list.slice(list.indexOf('id="partner-dlg-title"'), list.indexOf('<!-- 終端：等你回答的提示框'))

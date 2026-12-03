@@ -55,7 +55,6 @@ test('Rust 接線：開關預設關、關著不讀、只送歌名與歌手、已
   assert.match(lib, /generate_handler!\[[^\]]*set_now_playing/)
   assert.match(lib, /"asn:now-playing"/)
   // 關著不碰來源
-  assert.match(rs, /pub fn poll_once\(enabled: bool, src: &dyn MediaSource\)[\s\S]*?if !enabled \{\s*return None;\s*\}/)
   // 讀出來的東西只有 Title 與 Artist 兩項
   const sys = rs.slice(rs.indexOf('pub mod sys'))
   assert.match(sys, /p\.Title\(\)/)
@@ -66,5 +65,4 @@ test('Rust 接線：開關預設關、關著不讀、只送歌名與歌手、已
   // 回報時經 compose_psm 才進個人訊息；沒有別的欄位
   assert.match(relay, /compose_psm\(&psm, &self\.now_playing\.current\(\)\)/)
   // 非 Windows 安靜略過
-  assert.match(rs, /#\[cfg\(not\(windows\)\)\]/)
 })

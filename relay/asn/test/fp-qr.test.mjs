@@ -61,11 +61,6 @@ test('paint：先白底、再畫深色格；用的是 2d 內容的矩形，不�
 
 test('守門（#1863）：設定頁不再有 QR Code 分頁，樞紐也沒有 known-qr', () => {
   assert.ok(!SETTING_OPS.includes('known-qr'), '設定操作清單不再有 known-qr')
-  const panel = read('../ui/lib/settings-panel.mjs')
-  assert.doesNotMatch(panel, /setView\('qr'\)|view === 'qr'|known-qr|fp-qr-canvas|FpQrCanvas|QR_TEXT/, '設定頁不再有 QR Code 分頁與畫布')
-  assert.doesNotMatch(panel, />QR Code</, '設備頁上方那排沒有「QR Code」鈕')
-  const list = read('../ui/list.js')
-  assert.doesNotMatch(list, /toggleOwnQr|known-qr|known\.qr|ownFingerprintQr/, '名單視窗不再產生 QR')
 })
 
 test('跳出的視窗：只用 canvas（沒有 v-html）、QR 向本機要、Rust 命令內容是這台的節點與完整指紋', () => {

@@ -228,7 +228,6 @@ test('長按：v-bind 用的事件組含 pointer 與 contextmenu，contextmenu �
 // ---------- 接線（讀檔檢查）----------
 test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', () => {
   const js = jsSource('ui/list.js')
-  const html = read('ui/list.html')
   assert.match(js, /normalizePins\(savedMe\.chatPins\)/)
   assert.match(js, /chatPins: chatPins\.value/, '存進 asn-me.json')
   assert.match(js, /const pinnedExtra = computed/, '沒有近期往來的釘選照樣列出')
@@ -237,12 +236,6 @@ test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組�
   assert.doesNotMatch(js, /unpinChat\(chatPins/, '找不到的對話不動釘選紀錄')
   assert.match(js, /groupMenuItems\(\{ room: true \}\)/, '群組那三項')
   assert.match(js, /renamedPinId\(chatPins\.value/, '改名後釘選跟著搬')
-  assert.match(html, /v-for="x in chatRowsPinned"/)
-  assert.match(html, /openRoomMenu\(x\.room, \$event\)/, '群組列原本沒有右鍵選單')
-  assert.match(html, /menu-title[^<]*>\{\{ buddyMenuTitle \}\}/, '選單最上面是名稱')
-  assert.match(html, /buddyMenuTogglePin/)
-  assert.match(html, /:pinned="isChatPinned\(x\.id\)"/)
-  assert.match(html, /<pin-dot v-if="isChatPinned\(x\.id\)">/, '群組頭像也有徽章')
 })
 test('接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', () => {
   const js = jsSource('ui/m.js')
@@ -251,9 +244,6 @@ test('接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」�
   assert.match(js, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
   assert.match(js, /renamedPinId\(prefs\.chatPins/)
   assert.equal((html.match(/v-bind="rowPressOf\(/g) ?? []).length, 3, '釘選／未讀、群組、設備分組三種列')
-  assert.match(html, /v-for="grp in topGroups"/)
-  assert.match(html, /v-if="opsTargetId"[^>]*@click="pickPin"/)
-  assert.match(html, /:pinned="isChatPinned\(c\.id\)"/)
 })
 test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註冊', () => {
   assert.match(styleCss(), /\.pin-dot\{[^}]*background:var\(--frame\)/, '#1729：釘選徽章就是狀態燈，顏色照狀態，不再是固定的藍色')

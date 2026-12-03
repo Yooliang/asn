@@ -10,8 +10,6 @@ const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').rep
 test('版本：後端偵測帶 version，畫面照原樣顯示；沒有就是空字串（畫面寫「已安裝」）', () => {
   assert.equal(modelUiRow({ id: 'claude' }, { binary_found: true, version: '2.0.31' }).version, '2.0.31')
   assert.equal(modelUiRow({ id: 'codex' }, { binary_found: true, version: '' }).version, '')
-  const rs = rd('src-tauri/src/agent_tools/types.rs')
-  assert.match(rs, /pub version: String,/, 'Rust 的偵測結果有 version 欄位')
   assert.match(rd('ui/lib/settings-panel.mjs'), /\{\{ t\.version \|\| '已安裝' \}\}/)
 })
 

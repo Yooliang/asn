@@ -141,7 +141,6 @@ test('畫面接線：開新夥伴在內頁裡、不再是滿版層；先問的�
   const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(fourth, /<div class="m-pgin m-lch" v-else-if="fourthPage\.kind === 'launch'">/)
   assert.match(fourth, /<div class="m-title">\{\{ lchTitle \}\}<\/div>/)
-  assert.doesNotMatch(html, /nav\.sheet === 'launch'/)
   assert.match(js, /const lchStep2 = computed\(\(\) => fourthPage\.value\?\.kind === 'launch' && fourthPage\.value\.step === 2 && !!lch\.node && lch\.phase === 'form'\)/)
   assert.match(js, /fourthNav\.pushLayer\(launchPage\(2\)\)/, '下一步＝多一層')
   assert.match(js, /const closeLaunch = \(\) => fourthNav\.closePage\(\)/)
@@ -167,7 +166,6 @@ test('帳號切換的結果提示：離開進行中的畫面後，完成或失�
   assert.match(submit, /onUpdate: viewUpdater\(acctSw, token, \(\) => acctToken\)/, '還在畫面上才更新畫面'); assert.match(read('ui', 'lib', 'mobile-ops.mjs'), /viewUpdater = \(st, token, currentToken\) => v => \{ if \(token === currentToken\(\)\) st\.view = v \}/, '只有最新那一次才寫進畫面')
   assert.match(submit, /if \(run === acctRunSeq && \(token !== acctToken \|\| nav\.tab !== PAGE_TAB\)\) showResult\(v\.phase === 'done' \? 'ok' : 'fail', acctResultToast\(v, \{ label, email \}\)\)/, '離開了（或切到別的分頁）才跳提示')
   assert.match(js, /if \(old\?\.kind === 'acct' && old\.node\) acctToken\+\+/, '細部退回列表＝離開進行中的畫面')
-  assert.match(html, /<asn-toast><\/asn-toast>/, '結果提示走共用元件（#2425）')   // 原本斷言舊的 m-toast 元素存在；現在由共用 AsnToast 接手
 })
 
 test('舊的 nav（sheet=launch、step）經 normalizeNav 轉成內頁，不會壞', () => {

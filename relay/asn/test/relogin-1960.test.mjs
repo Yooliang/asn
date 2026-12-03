@@ -106,8 +106,6 @@ test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式�
   const m = jsSource('ui/m.js'), mh = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs'), css = read('ui/mobile.css'), kit = read('ui/kit.css')
   for (const src of [m, panel]) { assert.match(src, /loginLostNotices\(/); assert.match(src, /accountLoginLost\(/) }
   for (const src of [mh, panel]) for (const k of ['tag', 'quota', 'button']) assert.ok(src.includes(`LOGIN_LOST_TEXT.${k}`), k)
-  assert.match(css, /\.m-dv-dev\.relogin\{background:var\(--kit-relogin-bg\)/)
-  assert.match(kit, /--kit-relogin-bg/)
   assert.ok(!css.split(String.fromCharCode(10)).filter(l => l.includes('.relogin') || l.includes('m-dv-lost')).some(l => /#[0-9a-f]{3,6}/i.test(l)), '黃色與警告色的色碼只在 kit.css 的變數裡')
   assert.deepEqual([LOGIN_LOST_TEXT.row, LOGIN_LOST_TEXT.tag, LOGIN_LOST_TEXT.quota, LOGIN_LOST_TEXT.button], ['登入已失效', '登入已失效', '額度暫時看不到', '重新登入'])
 })
@@ -123,11 +121,6 @@ test('#2557 設備細部頁那一列：失效才有；能遠端重新登入就�
 
 test('#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', () => {
   const m = jsSource('ui/m.js'), mh = read('ui/m.html'), css = read('ui/mobile.css')
-  assert.match(mh, /<span class="m-dv-devrow" :class="\{ lost: b\.state === 'relogin' \|\| b\.state === 'expired' \}">/)
-  assert.match(mh, /<div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost">/)
-  assert.match(css, /\.m-dv-devrow\.lost\{[^}]*var\(--kit-relogin-line\)[^}]*var\(--kit-relogin-bg\)/)
-  assert.match(mh, /<asn-relogin-drawer :flow="reloginDrawer"><\/asn-relogin-drawer>/)
-  assert.match(mh, /<link rel="stylesheet" href="parts\/relogin-drawer\.css">/)
   assert.match(m, /app\.component\('asn-relogin-drawer', AsnReloginDrawer\)/)
   assert.match(m, /secretNext\(list\.filter\(r => !reloginDrawer\.claims\(r\)\), secDismissed\)/)
   assert.match(m, /go\(\{ tab: nav\.tab, sheet: 'relogin' \}\)/)

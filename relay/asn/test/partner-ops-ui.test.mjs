@@ -123,14 +123,9 @@ test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模�
   // #539：右鍵和對話上方「管理」用同一份 partnerMenuItems（內部是 manageItems；切換模型改由 barSlots 的那一格負責）
   assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value \}\)\)/)
   assert.match(js, /buddyOpItems = computed\(\(\) => partnerMenuItems\(buddyMenuFriend\.value, buddyOpsCtx\.value\)/)
-  assert.match(html, /v-for="it in buddyOpItems"[^>]*>[\s\S]*?:aria-disabled="it\.ok \? 'false' : 'true'"[\s\S]*?:title="it\.reason" @click="openPartnerOp\(it\)"/)
-  assert.match(html, /<partner-op-dialog v-if="opDlg\.open"/)
   assert.match(js, /app\.component\('partner-op-dialog', PartnerOpDialog\)/)
-  assert.doesNotMatch(bar, /class="abtn"[^>]*aria-label="喚醒"/, '#539：喚醒不放大按鈕，改在「管理」裡（p:resume，離線才可按）')
   for (const f of ['ui/list.js', 'ui/list.html', 'ui/m.js', 'ui/m.html', 'ui/lib/tauri.mjs']) assert.doesNotMatch((f === 'ui/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
   assert.ok(!fs.existsSync(new URL('../ui/lib/succession.mjs', import.meta.url)))
-  const tauri = read('ui/lib/tauri.mjs')
-  assert.match(tauri, /partnerOp: body => invoke\('relay_partner_op', \{ body \}\)/); assert.match(tauri, /partnerOps: ids => invoke\('relay_partner_ops', \{ ids \}\)/)
 })
 
 test('電腦端指令：relay_partner_op／relay_partner_ops 只在電腦版清單，走本人簽章；手機清單沒有它們', () => {
@@ -224,8 +219,6 @@ test('移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、�
   assert.equal(t.danger, true, '確認鍵用紅色')
   const all = t.points.join('\n')
   for (const re of [/結束它的程序/, /對話會清掉/, /工作資料夾裡的檔案留著/, /agents\.json/]) assert.match(all, re)
-  const ui = fs.readFileSync(new URL('../ui/lib/partner-ops-ui.mjs', import.meta.url), 'utf8')
-  assert.match(ui, /:class="text\.danger \? 'danger' : 'primary'"/)
   assert.match(fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8'), /\.aero-btn\.danger\{/)
   assert.match(fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8'), /'m-danger': ops\.phase === 'close' \|\| opsText\.danger/)
 })

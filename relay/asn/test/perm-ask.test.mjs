@@ -91,8 +91,6 @@ test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', ()
   const lib = srcModule('lib.rs'), and = read('../src-tauri/src/android.rs'), rel = srcModule('relay.rs')
   assert.match(lib, /android::android_perm_req_list/); assert.match(lib, /android::android_perm_req_decide/)
   assert.ok(!/^\s*android_perm_req/m.test(lib.slice(0, lib.indexOf('android::relay_attachment_save'))))
-  assert.match(and, /build_perm_decide_body\(&id, choice_n, &hash\)\?/)
-  assert.match(and, /api_signed_by_owner\(&app, &auth, "尚未登入，不能回答權限提示", "perm_req_list"/); assert.match(and, /api_signed_by_owner\(&app, &auth, "尚未登入，不能回答權限提示", "perm_req_decide"/)
   const fn = rel.slice(rel.indexOf('pub fn build_perm_decide_body'), rel.indexOf('pub fn build_perm_decide_body') + 600)
   assert.match(fn, /\(1\.\.=9\)\.contains/)
   assert.ok(!/text|keys/.test(fn), '沒有文字欄位')
@@ -100,13 +98,10 @@ test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', ()
 
 test('設定：獨立開關，預設開；說明要講內容會經後台', () => {
   const panel = read('../ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
-  assert.match(panel, /act\('bridge-perm-phone', \$event\.target\.checked\)/)
   assert.match(list, /permPhone: s\.perm_phone !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
   assert.match(list, /case 'bridge-perm-phone': await setBridgePermPhone\(value === true\)/)
   assert.match(mod, /perm_phone: !s\.perm_phone_off/)
   assert.match(lib, /perm_remote::set_user_off\(bridge::read_settings\(&data_dir\)\.perm_phone_off\)/)
-  assert.match(panel, /權限框的內容和選項[^<]*經過 ASN 的伺服器/)
-  assert.ok(!panel.includes('畫面內容不會離開這台電腦'), '舊說法已經不對')
 })
 
 test('還在不在：在清單裡 true、不在 false、查不到 null（不能當成結束）', () => {

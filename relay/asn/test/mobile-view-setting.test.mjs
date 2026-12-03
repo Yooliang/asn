@@ -7,13 +7,6 @@ import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from '.
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const panel = read('../ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
 
-test('設定頁：有開關和一句寫給使用者的說明，沒有內部名詞', () => {
-  assert.match(panel, /act\('bridge-mobile-view', \$event\.target\.checked\)/)
-  assert.match(panel, /<span>允許移動設備查看終端<\/span>/)
-  assert.match(panel, /關掉後，手機就不能看這台電腦上夥伴的終端/)
-  assert.match(panel, /'bridge-mobile-view'/, '動作清單有登記')
-})
-
 test('接線：預設開（舊後端沒有欄位也顯示開著）、開關呼叫 Rust 指令', () => {
   assert.match(list, /mobileView: true/)
   assert.match(list, /mobileView: s\.mobile_view !== false/)

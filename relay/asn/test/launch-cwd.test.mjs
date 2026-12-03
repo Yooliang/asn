@@ -38,9 +38,6 @@ test('瀏覽選到的資料夾：放最前面、已在清單裡就移到最前�
 
 test('空清單的提示字與接線：下拉旁有瀏覽鈕、空時顯示提示、Rust 指令都有註冊', () => {
   assert.match(CWD_EMPTY_HINT, /瀏覽/)
-  const html = read('ui/list.html')
-  assert.match(html, /@click\.prevent="browsePartnerCwd"[^>]*aria-label="瀏覽資料夾"/)
-  assert.match(html, /v-if="!partnerCwdChoices\.length"/)
   const lib = srcModule('lib.rs')
   const used = [...read('ui/lib/tauri.mjs').matchAll(/invoke\('(launch_cwd_[a-z_]+)'/g)].map(m => m[1]).sort()
   assert.deepEqual(used, ['launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove'])

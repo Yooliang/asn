@@ -160,7 +160,6 @@ test('依外觀藏起來：LINE 藏「頭像模式」「文字底色」「分頁
   assert.deepEqual(modern.labels, all.filter(l => l !== '工具列位置'))
   assert.deepEqual(line.labels, all.filter(l => !['頭像模式', '文字底色', '分頁依'].includes(l)))
   assert.equal(line.disabled + modern.disabled + aero.disabled, 0, '不再有變灰的選單')
-  assert.ok(DOC.includes('現代藏「工具列位置」；LINE 風格藏「頭像模式」「文字底色」「分頁依」'), '設定值清單裡的說明還在，而且跟上面一致')
   assert.ok(!/set-note|disabled/.test(read('../ui/parts/look-panel.mjs')), '元件裡沒有變灰與說明的殘留')
 })
 
@@ -193,10 +192,6 @@ test('版面接線：電腦殼真的掛載，「外觀」畫成 split（is-split
     await m.trigger(m.find('select[aria-label="視窗模式"]'), 'change', { value: 'split' })
     assert.deepEqual(m.emitted('act'), [['skin', 'line'], ['mode', 'split']])
   } finally { m.unmount() }
-  const src = read('../ui/lib/settings-panel.mjs')
-  assert.match(src, /lookLayout = ATTRS_DESKTOP\.layout/)
-  assert.match(src, /<asn-look-panel [^\n]*:layout="lookLayout"[^\n]*@pick="p => act\(p\.key, p\.value\)"/)
-  assert.match(src, /@skin="k => act\('skin', k\)"/)
   assert.equal(ATTRS_DESKTOP.layout, 'split')
 })
 

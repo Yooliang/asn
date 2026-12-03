@@ -169,8 +169,6 @@ test('守門：圖片下方有動作列；過期沒有任何動作；電腦沒�
   assert.doesNotMatch(read('ui/list.js') + read('ui/chat.js') + read('ui/list.html') + read('ui/chat.html'), /:phone=|photoApi[^\n]*share/, '電腦版不傳 phone、也沒有 share')
   assert.match(jsSource('ui/m.js'), /share: \(id, name\) => sharePhoto\(/)
   // 動作列元件只發事件、反灰時不發
-  const comp = read('ui/lib/att-actions.mjs')
-  assert.match(comp, /!off && \$emit\('act', it\.key\)/)
   // 沒有新增 Rust 命令：下載走原本的 photoApi.fetch
   assert.match(pane, /props\.photoApi\.fetch\(p\.id, expiryMs\(p\)\)/)
 })

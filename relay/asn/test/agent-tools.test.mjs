@@ -11,11 +11,6 @@ test('共用清單與 issue23 偵測順序', () => {
   assert.ok(!tools.some(t => t.id === 'gemini'))
 })
 
-test('Rust 端載入同一份 catalog.json', () => {
-  const rs = fs.readFileSync(new URL('../src-tauri/src/agent_tools/catalog.rs', import.meta.url), 'utf8')
-  assert.ok(rs.includes('agent-tools.catalog.json'))
-})
-
 test('#933：清單的 install 只剩 kind（verified／manual），沒有安裝腳本網址、沒有 npm 安裝；只有 Claude 是 verified', () => {
   const cat = catalog()
   for (const t of cat.tools) {

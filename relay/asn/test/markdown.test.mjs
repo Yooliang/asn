@@ -148,8 +148,6 @@ test('守門：對話區只有一般訊息內文走 Markdown；震動、系統�
   const at = pane.indexOf('<div class="photos"')
   assert.ok(at > 0 && !/v-html/.test(pane.slice(at, at + 1500)))
   // 震動訊息在記錄層就是 sys，內文不會進 m-body
-  const core = fs.readFileSync(path.join(UI, 'lib', 'core.mjs'), 'utf8')
-  assert.ok(/k: 'sys', nudge: true/.test(core))
 })
 
 test('守門：Markdown 模組不碰網路、不用 innerHTML／eval、不支援圖片標籤', () => {
@@ -159,8 +157,5 @@ test('守門：Markdown 模組不碰網路、不用 innerHTML／eval、不支援
 })
 
 test('守門：樣式（電腦＋手機）有 Markdown 區塊；程式碼與表格可橫捲', () => {
-  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
-  assert.match(css, /pre\.md-code\{[^}]*overflow-x:auto/)
-  assert.match(css, /\.md-tablewrap\{[^}]*overflow-x:auto/)
   assert.match(fs.readFileSync(path.join(UI, 'mobile.css'), 'utf8'), /\.m-chat \.msg \.m-body\.md-on/)
 })

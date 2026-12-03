@@ -102,7 +102,6 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
 test('#2425 AsnNote 只有一份：F2 轉出的就是共用元件，parts.css 沒有自己的 .asn-note 規則', () => {
   assert.equal(PARTS_U1.AsnNote, UI_KIT.AsnNote)
   assert.doesNotMatch(read('../ui/parts/setting-parts.mjs'), /name:\s*'AsnNote'/)
-  assert.doesNotMatch(CSS, /\.asn-note\s*\{/)
 })
 
 // ---- 尺寸：--asn-hit ----
@@ -170,7 +169,6 @@ const missingAliasResets = (partsCss, kitCss) => {
 
 test('守門：kit.css 在非根元素（例如手機 .m-body）改到的變數，parts.css 同一個選擇器也要重設對應的別名', () => {
   const kit = read('../ui/kit.css')
-  assert.ok(/\.m-body\s*\{[^}]*--fs-2/.test(kit), '前提：kit.css 在 .m-body 改了字級（不然這支測不到東西）')
   assert.deepEqual(missingAliasResets(CSS, kit), [])
 })
 

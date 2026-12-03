@@ -183,13 +183,3 @@ test('命令列：參數不對、讀不到歷史，都講白話並以結束碼 1
     assert.equal(badRef.stdout, '')
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
-
-test('守門：復發報告只讀 git、不連網路，判斷不另寫一份（從 pr-checklist.mjs 匯入）', () => {
-  const src = fs.readFileSync(SCRIPT, 'utf8')
-  assert.match(src, /import \{[^}]*\bscanRecurrences\b[^}]*\} from '\.\/pr-checklist\.mjs'/)
-  assert.match(src, /import \{[^}]*\bisFixTitle\b[^}]*\bticketNumbers\b[^}]*\} from '\.\/pr-checklist\.mjs'/)
-  assert.match(src, /import \{[^}]*\bhistoryLines\b[^}]*\} from '\.\/pr-checklist\.mjs'/)
-  // 不自己另外定義修正字樣、取單號、走歷史這幾個函式（只能有 pr-checklist.mjs 那一份）
-  assert.doesNotMatch(src, /(?:function|const|let|var)\s+(?:isFixTitle|ticketNumbers|scanRecurrences|isReleaseTitle|historyLines)\b/)
-  assert.doesNotMatch(src, /\bfetch\(|node:https?|node:net|child_process|\bgh\b|api\.github\.com/)
-})

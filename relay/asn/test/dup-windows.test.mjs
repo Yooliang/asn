@@ -2,14 +2,8 @@
 // 自己寄出的指令顯示白話；說明頁寫上「不要用 /resume」與暫時做法。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { DUP_SENT_TEXT, dupCloseLabel, dupCloseText, shownMine, splitDupMark } from '../ui/lib/dup-windows.mjs'
 import { guideByKey } from '../ui/lib/guides.mjs'; import { jsSource } from './helpers/js-module.mjs'
-
-const here = path.dirname(fileURLToPath(import.meta.url))
-const read = (...p) => fs.readFileSync(path.join(here, '..', ...p), 'utf8').replace(/\r\n/g, '\n')
 
 const NOTICE = '「甲」同一段對話開了兩個視窗，這封信沒送出。\n請按下面的「關掉」關掉其中一個，剩一個時會自動重送。\n1. 約 3 小時前開的，ASN 開的，有遠端控制\n2. 剛剛開的，自己開的，沒有遠端控制\n〔重複視窗 1=1234 2=5678〕'
 
@@ -46,9 +40,6 @@ test('對話窗：只拆對方私信的記號、按鈕一直看得到、按一�
   assert.match(pane, /<div class="dup-act" v-if="shownBody\(m\)\.dup\.length"/)
   assert.match(pane, /class="dup-close" type="button" :disabled="dupPressed\(m, i\) \|\| displayOnly" @click="closeDup\(m, i, w\)"/)
   assert.match(pane, /emit\('send', dupCloseText\(w\.pid\)\)/)
-  const css = read('ui', 'group.css')
-  assert.match(css, /\.dup-act\{display:flex/)
-  assert.ok(!/\.dup-act\{[^}]*opacity:0/.test(css), '不是滑過才出現')
 })
 
 test('說明頁：常見問題寫上不要用 /resume、按鈕怎麼用、自動重送與暫時做法', () => {

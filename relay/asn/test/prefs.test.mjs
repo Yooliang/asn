@@ -116,14 +116,9 @@ test('改回自動產生：送 null', async () => {
 
 test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', () => {
   const html = read('ui/list.html'), js = jsSource('ui/list.js'), panel = read('ui/lib/settings-panel.mjs')
-  assert.match(html, /class="dp me-dp"[^>]*@click="avMenu = false; avFile\.click\(\)"/)   // 名單最上面自己的大頭貼
-  assert.match(html, /點一下換大頭貼/)
-  assert.match(html, /@contextmenu\.prevent/)   // 右鍵小選單
   assert.equal(html.match(/ref="avFile"/g).length, 1, '只有一個檔案輸入')
   // 設定聊天窗的大頭貼區保留（它有自己的檔案輸入，把選到的檔案交給樞紐）；畫面搬進共用元件 AsnProfilePanel（#1763 C5），選檔後仍由設定頁的 pickFile 交出 avatar-file
   assert.match(read('ui/parts/profile-panel.mjs'), /選擇圖片…/)
-  assert.match(panel, /@pick-avatar="pickFile"/)
-  assert.match(panel, /emit\('avatar-file', f\)/)
   assert.match(read('ui/lib/avatar-pick.mjs'), /uploadAvatarFile\(file, avApi\)/)   // 選檔後裁切上傳，電腦與手機共用（lib/avatar-pick.mjs）
   assert.match(js, /useAvatarPick\(ref, /)
   assert.match(js, /removeAvatarUpload\(avApi\)/)

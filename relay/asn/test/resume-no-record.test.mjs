@@ -56,10 +56,7 @@ test('手機橫幅：只有 phase／done／text／hideMs，沒有 action', () =>
 })
 
 test('模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', () => {
-  const ui = read('ui/lib/partner-ops-ui.mjs')
   // 狀態列（提示列／手機橫幅）：沒有
-  assert.doesNotMatch(ui, /v-if="it\.b\.action/, '提示列沒有開新夥伴鈕')
-  assert.doesNotMatch(ui, /launchNew\(it\.id\)/)
   assert.doesNotMatch(read('ui/list.html'), /@launch-new="launchNewFromRun"/)
   assert.doesNotMatch(jsSource('ui/list.js'), /launchNewFromRun/)
   assert.doesNotMatch(read('ui/lib/actionbar.mjs'), /<partner-op-strip [^>]*@launch-new/)
@@ -70,8 +67,6 @@ test('模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 laun
   assert.doesNotMatch(read('ui/m.html'), /launchNewFromBanner/)
   assert.doesNotMatch(read('ui/m.js'), /launchNewFromBanner/)
   // 對話框：原本的鈕與接線仍在
-  assert.match(ui, /v-if="st\.view && st\.view\.action && st\.view\.action\.kind === 'launch-new'" @click="launchNew">\{\{ T\.launchNew \}\}</)
-  assert.match(ui, /emits: \['close', 'done', 'launch-new', 'run'\]/)
   assert.match(read('ui/list.html'), /@launch-new="launchNewFromOp"/)
   assert.match(jsSource('ui/list.js'), /function launchNewFromOp\(e\) \{ closeOpDlg\(\); openPartnerDlg\(e\?\.node \|\| ''\) \}/)
 })

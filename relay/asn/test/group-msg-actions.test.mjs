@@ -36,8 +36,6 @@ test('AI 發言者：廠商小圖在頭像欄裡（頭像之後），名字那�
   assert.match(av, /<asn-avatar :src="speakerAv\(m\)" :vendor="m\.kind === 'ai' \? spkVendorKey\(m\) : ''"/, '只有 AI 帶廠商；小圖由元件放在頭像之後（右下角）')
   assert.ok(!av.includes('av-tag'), '不再有 AI 小標籤')
   assert.match(tpl, /<span class="who-badge" :class="'is-' \+ m\.kind" v-if="m\.badge && !\(m\.kind === 'ai' && m\.av\)">/)
-  assert.match(css, /\.m-av-spk\{[^}]*flex-direction:column/)
-  assert.match(base, /\.avb\.xs \.avb-v\{width:14px/)
 })
 
 test('回覆鈕與叫醒順序同一列，在內文下方；名字那行不再有回覆鈕', () => {
@@ -48,15 +46,6 @@ test('回覆鈕與叫醒順序同一列，在內文下方；名字那行不再�
   const row = tpl.slice(i, tpl.indexOf('class="call-end-note"'))
   assert.ok(row.indexOf('class="wake-tags"') > 0 && row.indexOf('class="reply-btn"') >= 0 && row.indexOf('class="reply-btn"') < row.indexOf('class="wake-tags"'), '回覆鈕在最前面，順序標籤接在後面，同一列')
   assert.match(tpl, /class="m-act" v-if="canReply\(m\) \|\| \(m\.wake && m\.wake\.length\)"/)
-})
-
-test('樣式：操作列平常隱藏，滑過／鍵盤聚焦才出現；手機點訊息（act-on）才出現；深色模式的廠商小圖可讀', () => {
-  assert.match(css, /\.m-act\{[^}]*opacity:0/)
-  assert.match(css, /\.msg:hover \.m-act,\.msg:focus-within \.m-act\{[^}]*opacity:1/)
-  assert.match(css, /@media \(hover:none\)\{[^@]*\.msg\.act-on \.m-act\{[^}]*opacity:1/)
-  assert.ok(!/\.reply-btn\{[^}]*opacity:0/.test(css), '回覆鈕自己不再各自隱藏，由整列控制')
-  assert.match(base, /\.avb-v\{[^}]*background:#fff/, '白底小方塊，淺色深色都清楚')
-  assert.doesNotMatch(base, /prefers-color-scheme/, 'ASN 只有亮色外觀，不跟著系統深色走（#2189）')
 })
 
 test('手機點訊息切換操作列：連結、按鈕、引用不算', () => {

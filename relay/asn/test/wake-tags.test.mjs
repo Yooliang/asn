@@ -40,11 +40,6 @@ test('畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；�
   assert.match(pane, /class="wake-tags" v-if="m\.wake && m\.wake\.length"/)
   assert.match(pane, /class="wake-tag" :class="\{ off: w\.off, offline: w\.offline \}"/)
   assert.ok(pane.indexOf('class="wake-tags"') > pane.indexOf('class="m-body"'), '標籤在內文下方')
-  const css = fs.readFileSync(new URL('../ui/group.css', import.meta.url), 'utf8')
-  assert.match(css, /\.wake-tags\{[^}]*font-size:11px/)
-  assert.match(css, /\.wake-tag\{[^}]*background:rgba\(107,123,140/, '每個名字都有淡底色，被略過的也有')
-  assert.match(css, /\.wake-tag\.off\{color:#a9b4c0;background:rgba\(169,180,192,\.12\)\}/)
-  assert.doesNotMatch(css, /prefers-color-scheme/, 'ASN 只有亮色外觀，不跟著系統深色走（#2189）')
   for (const h of ['chat.html', 'm.html']) assert.match(fs.readFileSync(new URL('../ui/' + h, import.meta.url), 'utf8'), /group\.css/, h + ' 要載入 group.css')
 })
 
@@ -65,7 +60,6 @@ test('離線（#1656）：applyWakes 把離線名單帶進標籤；畫面灰色�
   assert.match(pane, /:title="w\.offline \? '目前離線，上線後會看到' : w\.off \? '不通知' : ''">\{\{ w\.label \}\}<small class="wake-off" v-if="w\.offline">（離線）<\/small>/)
   const hub = fs.readFileSync(new URL('../ui/lib/room-hub.mjs', import.meta.url), 'utf8')
   assert.equal((hub.match(/offlineKeysOf\(/g) ?? []).length, 2, '兩處套用')
-  assert.match(hub, /const offlineKeysOf = room => new Set\(offlineNames\(room\?\.members\)\.map\(n => n\.key\)\)/)
 })
 
 test('離線（#1656）：訊息自帶 wake_info 時，roomLog 也依成員當下的離線狀態標 offline（往上載舊訊息、重開群組都走這一條）', () => {

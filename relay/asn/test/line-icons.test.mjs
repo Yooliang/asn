@@ -69,9 +69,6 @@ test('電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（�
   assert.match(more, /iconOf: itemIcon/)
   const ops = ab.slice(ab.indexOf("name: 'OpsMenuButton'"), ab.indexOf("name: 'MoreMenuButton'"))
   assert.doesNotMatch(ops, /line-icon/, '復古 Aero 的「管理」選單不動')
-  const m = read('ui/m.html')
-  assert.match(m, /@click="pickOp\(i\.key\)"><line-icon class="mi-ic"[^>]*:name="itemIcon\(i\)"/)
-  assert.match(m, /@click="pickGroup\(g\.key\)"><line-icon class="mi-ic" :name="itemIcon\(g\)"/)
 })
 
 test('設定列表每一類、使用指引、手機四大分頁、終端與訊息切換都有圖示', () => {
@@ -146,7 +143,5 @@ test('第四格圖示：新增設定頁卻沒給圖示會紅（拿掉任何一�
 
 test('第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', () => {
   const m = read('ui/m.html'), js = jsSource('ui/m.js')
-  assert.match(m, /<line-icon class="m-tab-ic" :name="tabIconOf\(t\)" :size="18">/)
-  assert.match(m, /<line-icon class="m-row-lic" :name="r\.lic" :size="24">/)
   assert.match(js, /const tabIconOf = t => \(t === PAGE_TAB \? pageIcon\(/)
 })

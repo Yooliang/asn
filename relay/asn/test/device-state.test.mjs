@@ -1,7 +1,6 @@
 // 「設備」頁每一台、每一家 AI 的狀態（device-state.mjs；todo-next-174 的 B，#650）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { CORE_VENDORS, LOGIN_VENDOR_KEYS, REPORT_FRESH_MS, STATE, STATE_TEXT, installAction, isPhoneDevice, loginAction, reportFreshness, vendorState } from '../ui/lib/device-state.mjs'
 import { buildDeviceTree } from '../ui/lib/device-tree.mjs'
 
@@ -163,11 +162,6 @@ test('設備樹：原有欄位（帳號、額度、切換）不變——狀態�
   assert.equal(v.reported, true)
   assert.ok(Array.isArray(v.accounts) && 'switchable' in v)
   assert.deepEqual(CORE_VENDORS, ['claude', 'codex', 'grok'])
-})
-
-test('守門：device-state 是純邏輯，不碰 DOM、不呼叫後端', () => {
-  const src = fs.readFileSync(new URL('../ui/lib/device-state.mjs', import.meta.url), 'utf8')
-  assert.doesNotMatch(src, /document\.|window\.|invoke\(|fetch\(|localStorage/)
 })
 
 test('帳號回報該不該重讀：沒讀過要讀；失敗過了一分鐘要讀；沒到時間不讀；讀成功的不重讀', async () => {

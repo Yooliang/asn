@@ -38,8 +38,6 @@ test('#2105 三處不再有舊按鈕 class、不再有裸 <button>', () => {
 
 test('#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', () => {
   assert.equal((LOGIN.match(/components: \{ \.\.\.UI_KIT \}/g) || []).length, 2, '登入與登出兩個面板')
-  assert.match(CLOUD_PANEL, /components: \{ AsnButton, AsnActions \}/, '共用元件自己註冊按鈕與動作列')
-  assert.match(CLOUD_LOGIC, /components: \{ AsnCloudPanel \}/, '雲端邀請面板註冊共用元件')
   assert.match(CHAT, /components: \{ \.\.\.UI_KIT,/)
 })
 

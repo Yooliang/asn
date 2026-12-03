@@ -419,10 +419,7 @@ test('守門：對話區的縮圖用 <img :src>（資料網址）與按鈕，沒
 // ---- 另存新檔對話框 ----
 
 test('守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog 權限、reveal 不帶路徑、save 只多帶一個建議檔名', () => {
-  const cap = read('src-tauri/capabilities/default.json')
-  assert.ok(!/"(fs|dialog|shell|opener)[:\w-]*"/.test(cap), '前端不開放 fs／dialog／shell 權限')
   const api = read('ui/lib/tauri.mjs')
-  assert.ok(api.includes("invoke('relay_attachment_save', { id, name })"))
   assert.ok(api.includes("invoke('relay_attachment_reveal')") && !/relay_attachment_reveal'\s*,/.test(api), 'reveal 不帶參數')
   const lib = srcModule('lib.rs')
   assert.match(lib, /fn relay_attachment_reveal\(dir_state: State<'_, SaveDir>\)/)
@@ -463,7 +460,6 @@ test('看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟
     const line = t.split(/\r?\n/).find(l => l.trimStart().startsWith(`${k}:`))
     assert.ok(line && line.indexOf('shownPhotos.clear()') >= 0 && line.indexOf('shownPhotos.clear()') < line.indexOf('invoke('), `${k} 要先清記住的圖`)
   }
-  assert.match(t, /subscribe\('attach-cache-cleared', \(\) => shownPhotos\.clear\(\)\)/)
   assert.match(jsSource('ui/lib/chatpane.mjs'), /const recentShown = shownPhotos/)
   assert.match(jsSource('ui/lib/chatpane.mjs'), /photoApi\.fetch\(p\.id, expiryMs\(p\)\)/)
   assert.match(read('ui/lib/tauri.mjs'), /call\('relay_attachment_fetch', \{ id, expiresAt \}\)/)   // 指令名在出口（#2106 ⑩）

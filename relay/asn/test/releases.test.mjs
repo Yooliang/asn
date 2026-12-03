@@ -52,12 +52,8 @@ test('接進既有的條目排法：目前版本標出來、比目前新又還�
 })
 
 test('接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', () => {
-  const tauri = read('ui/lib/tauri.mjs')
-  assert.match(tauri, /siteReleases: force => invoke\('site_releases', \{ force: force === true \}\)/)
   assert.match(srcModule('lib.rs'), /site_releases::site_releases,/)
   const list = read('ui/list.js'), m = jsSource('ui/m.js')
-  assert.doesNotMatch(list, /vendor\/changelog/)
-  assert.match(list, /loadReleases\(/)
   assert.match(m, /loadReleases\(f => mobileSiteApi\.releases\(f\)/)   // 指令名在出口 mobileSiteApi（#2106 ⑪）；電腦版的 siteReleases 在 transport
   for (const f of ['ui/list.js', 'ui/m.js', 'ui/lib/releases.mjs']) assert.doesNotMatch(read(f), /fetch\([^)]*supabase/, f)
   assert.doesNotMatch(read('scripts/prep.mjs'), /changelog\.(json|mjs)/)

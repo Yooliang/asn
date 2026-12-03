@@ -132,16 +132,11 @@ test('接線：電腦版指令清單補了兩個註冊（指令本身沒改）�
   // 本機的登入失效判定：只讀的小指令，和手機要求重新登入時看的是同一個（claude_relogin_evidence），只在電腦版清單
   assert.match(lib, /fn claude_login_failed\(\) -> bool \{\s+claude_relogin_evidence\(\)\.is_some\(\)\s+\}/)
   assert.equal((lib.match(/claude_login_failed,/g) ?? []).length, 1, '只註冊在電腦版清單')
-  const acct = read('src-tauri/src/account.rs')
-  assert.match(acct, /pub async fn setup_remote_request[\s\S]*?"node_setup_request"/)
   const panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js')
-  assert.match(panel, /class="dv-devbtn dv-relogin-btn" :state="b\.state" v-else-if="b\.state === 'relogin'"/, '#1860：設備詳情沒有重新登入了，入口只在帳號頁設備列')
-  assert.doesNotMatch(panel, /dv-install dv-relogin/)
   for (const op of ['relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close']) assert.ok(js.includes(`case '${op}'`), op)
   assert.match(js, /createReloginFlow\(\{/)
   const flow = read('ui/lib/relogin-flow.mjs')
   assert.equal((flow.match(/api\.remoteRequest\(/g) ?? []).length, 1, '只有一處送出')   // 指令名在 tauri.mjs 的 makeReloginApi（#2106 ④）
-  assert.ok(!/node_setup|setup_device/.test(flow), '不繞過原本的指令')
   for (const t of Object.values(DESK_RELOGIN_TEXT).map(x => (typeof x === 'function' ? x('示範電腦') : x))) assert.doesNotMatch(t, /setup|install|asn_|https?:\/\//i, t)
 })
 

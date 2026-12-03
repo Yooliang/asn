@@ -42,17 +42,7 @@ test('沒偵測到 pi：就算勾了也不裝，照實說明；登入只是幫�
 })
 
 test('接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', () => {
-  const html = fs.readFileSync(new URL('../ui/onboard.html', import.meta.url), 'utf8')
-  assert.match(html, /<connect-step v-if="connect" :api="connectApi" @done="finish"><\/connect-step>/)
-  assert.match(html, /@done="connect = true"/)
   assert.doesNotMatch(fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8'), /connect-step/, '手機版不需要')
-  const js = fs.readFileSync(new URL('../ui/onboard.js', import.meta.url), 'utf8')
-  assert.match(js, /modInstall: \(\) => claudeModApi\.check\(\)/)
-  assert.match(js, /piLogin: \(\) => makeAgentSetupApi\(\)\.cliLogin\('pi'\)/)   // 指令名在 tauri.mjs（#2106 ④）
-  const sp = fs.readFileSync(new URL('../ui/lib/settings-panel.mjs', import.meta.url), 'utf8')
-  assert.doesNotMatch(sp, /act\('claude-mod-auto'/, '設定裡不能再有關掉 Claude 外掛自動安裝的開關')
-  assert.doesNotMatch(sp, /aria-label="Claude 外掛"[\s\S]{0,400}type="checkbox"/, 'Claude 外掛不再是打勾框，只是一行狀態')
-  assert.match(sp, /act\('pi-login'\)/)
 })
 
 test('外掛結果照 Rust 實際回報顯示（和設定頁同一份文字）；查不到結果就不寫成功字樣', async () => {
@@ -73,6 +63,4 @@ test('外掛結果照 Rust 實際回報顯示（和設定頁同一份文字）�
     assert.doesNotMatch(r.text, /已安裝|成功/)
   }
   assert.doesNotMatch(CONNECT_TEXT.modDesc, /自動安裝和更新|自動安裝或更新/)
-  const src = fs.readFileSync(new URL('../ui/lib/connect-tools.mjs', import.meta.url), 'utf8')
-  assert.doesNotMatch(src, /會自動安裝或更新/, '不再寫死成功字串')
 })

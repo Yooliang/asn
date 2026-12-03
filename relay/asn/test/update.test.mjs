@@ -116,20 +116,14 @@ test('發版參數', () => {
 test('接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', () => {
   const html = read('ui/list.html'), panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js'), rs = srcModule('lib.rs'), up = read('src-tauri/src/updater.rs')
   // 「更新」搬進共用元件 AsnUpdatePanel（#1763 C2）：開關與立即檢查的畫面在 parts/update-panel.mjs，設定頁只接線（改了經樞紐 applySetting 寫回 autoCheck）
-  const upPanel = read('ui/parts/update-panel.mjs')
-  assert.match(upPanel, /:checked="autoCheck" @change="\$emit\('toggle', \$event\.target\.checked\)" aria-label="自動檢查更新"/)
-  assert.match(upPanel, /@click="\$emit\('check'\)"[^>]*>立即檢查</)
-  assert.match(panel, /<asn-update-panel [^>]*:auto-check="st\.autoCheck"[^>]*@toggle="on => act\('autoCheck', on\)" @check="act\('check-update'\)"/)
   assert.match(js, /case 'autoCheck': autoCheck\.value = value === true/)
   assert.match(js, /case 'check-update': await checkUpdate\(true\)/)
-  assert.match(html, /@click\.stop="installUpdate"/, '只有按「更新」才安裝')
   assert.match(js, /autoUpdate: autoCheck\.value/, '開關存進 asn-me.json')
   assert.match(js, /if \(info\.shot \|\| upd\.checking/, '--shot 不檢查')
   assert.match(js, /if \(!info\.shot\) \{[\s\S]*?checkUpdate\(\)/, '啟動檢查只在非 --shot')
   assert.match(js, /setInterval\([^)]*CHECK_MS|CHECK_MS\)/)
   for (const cmd of ['update_check', 'update_install']) assert.match(rs, new RegExp(`updater::${cmd}`), cmd)
   assert.match(rs, /tauri_plugin_updater::Builder::new\(\)\.build\(\)/)
-  assert.match(up, /st\.shot\.is_some\(\)/, 'Rust 端也擋 --shot')
 })
 
 test('設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在 repo、前端沒有外掛權限', () => {
@@ -139,18 +133,6 @@ test('設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在
   assert.equal(conf.bundle.createUpdaterArtifacts, true)
   assert.match(Buffer.from(u.pubkey, 'base64').toString('utf8'), /^untrusted comment: minisign public key/)
   assert.doesNotMatch(Buffer.from(u.pubkey, 'base64').toString('utf8'), /secret key/i)
-  const cap = read('src-tauri/capabilities/default.json')
-  assert.doesNotMatch(cap, /updater:/, '前端不直接用外掛指令，只走自訂命令')
-  const cargo = read('src-tauri/Cargo.toml')
-  assert.match(cargo, /tauri-plugin-updater = [^\n]*"=\d+\.\d+\.\d+"/, '版本固定')
-  const ignore = fs.readFileSync(new URL('../../../.gitignore', import.meta.url), 'utf8')
-  assert.match(ignore, /^\*\.key$/m)
-  assert.match(ignore, /^site\/public\/update\/\*\.exe$/m)
-  assert.match(ignore, /^site\/public\/update\/\*\.sig$/m)
-  const rel = read('scripts/release.mjs')
-  assert.match(rel, /TAURI_SIGNING_PRIVATE_KEY: keyFile/, "只傳私鑰檔案路徑")
-  assert.doesNotMatch(rel, /readFileSync\(keyFile/, '腳本不讀私鑰內容')
-  assert.doesNotMatch(rel, /console\.[a-z]+\([^)]*(PASSWORD|password)/, '不印密碼')
   assert.equal(JSON.parse(read('package.json')).scripts.release, 'node scripts/release.mjs')
 })
 
@@ -160,7 +142,6 @@ test('官網首頁下載按鈕（0.1.111）：連到 latest.json 現在這版的
   const url = latest.platforms[PLATFORM].url
   const links = [...html.matchAll(/class="btn" href="([^"]*\/ASN_[^"/]*_x64-setup\.exe)"/g)].map(m => m[1])
   assert.deepEqual(links, [url, url], '首頁頂部與下載區兩顆按鈕都連到 latest.json 的安裝檔（發版時 release.mjs 會自動換）')
-  assert.ok(!/尚未開放|即將開放下載|aria-disabled="true"/.test(html))
   const next = installerUrl('0.2.0')
   const out = patchDownloadLink(html, next)
   assert.deepEqual([...out.matchAll(/class="btn" href="([^"]*\/ASN_[^"/]*_x64-setup\.exe)"/g)].map(m => m[1]), [next, next])

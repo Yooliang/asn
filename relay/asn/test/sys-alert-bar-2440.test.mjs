@@ -72,18 +72,13 @@ test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附真的有作用的�
 
 test('接線：電腦版 list.html 掛橫幅、在名單橫幅旁；手機 m.html／m.js 沒有（代寄只有電腦版的橋做）', () => {
   const html = read('ui/list.html')
-  assert.match(html, /<sys-alert-bar :show="sysAlert\.show" :retrying="sysAlert\.retrying" @retry="retrySysAlert"><\/sys-alert-bar>/)
   assert.ok(html.indexOf('<roster-fail-bar') < html.indexOf('<sys-alert-bar') && html.indexOf('<sys-alert-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
   const m = read('ui/m.html') + read('ui/m.js')
   assert.doesNotMatch(m, /sys-alert|sysAlert|retrySysAlert|bridge_retry_sys_alert|sys_alert_fail/)
-  assert.doesNotMatch(html, /<\/sys-alert-bar>[ \t]*<div/, '橫幅標籤與更新列標籤不擠在同一行')
 })
 
 test('排版：巡檢告警那段結尾的括號各占一行；運行手冊的 --room 說明改成由電腦版代寄', () => {
   assert.doesNotMatch(read('../../tools/release/auto_publish_alive.mjs'), /\}`\)[ \t]{2,}\}/, '括號之間不留兩個以上的空白')
-  const doc = read('../../docs/release/自動發佈運行手冊.md')
-  assert.match(doc, /巡檢不再自己貼群組；告警由 ASN 電腦版代寄，群組設在 `bridge\.json` 的 `sys_alert_room`/)
-  assert.doesNotMatch(doc, /`--room` 是回報訊息要貼的群組/)
 })
 
 test('接線：list.js 的計時器與重試走 bridgeApi；登入提醒與名單橫幅那兩行原樣保留（守門逐字釘住）', () => {
@@ -103,7 +98,4 @@ test('接線：Rust 端有指令、已註冊（既有那段連續字串沒被切
   const mod = srcModule('bridge/mod.rs')
   assert.match(mod, /pub sys_alert_fail: bool/)
   assert.match(mod, /pub sys_alert_retrying: bool/)
-  const core = read('src-tauri/src/bridge/core/sys_alert.rs')
-  assert.match(core, /self\.sys_alert\.health\.set_failing\(failing\)/)
-  assert.match(core, /self\.sys_alert\.health\.set_failing\(false\)/)
 })

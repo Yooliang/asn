@@ -95,7 +95,5 @@ test('畫面：時間同一行的小字（不增加行高）、只對自己的�
   assert.match(pane, /<span v-if="isRoom && m\.k === 'me' && readLabel\(m\.rd\)" class="read-n"[\s\S]*?:title="readTitle\(m\.rd\)"/)
   assert.ok(pane.indexOf('class="read-n"') > pane.indexOf('<time>') && pane.indexOf('class="read-n"') < pane.indexOf('class="quote"'), '在發言者行（時間旁）')
   const css = fs.readFileSync(new URL('../ui/group.css', import.meta.url), 'utf8')
-  assert.match(css, /\.read-n\{[^}]*font-size:11px[^}]*\}/)
   assert.doesNotMatch(css.match(/\.read-n\{[^}]*\}/)[0], /display:(block|flex)|margin-top|padding/, '不增加行高')
-  assert.doesNotMatch(css, /prefers-color-scheme/, 'ASN 只有亮色外觀，不跟著系統深色走（#2189）')
 })

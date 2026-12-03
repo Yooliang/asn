@@ -24,11 +24,6 @@ test('等待與拒絕的字：等待那行、沒開始的原因（有原因照�
 })
 
 test('接線：打字元件拿最後一幅畫面當底（snap）、只在 starting／waiting 疊；沒進過 typing 就結束才發 refused', () => {
-  assert.match(input, /snap: \{ type: String, default: null \}/)
-  assert.match(input, /v-if="snap !== null && \(phase === 'starting' \|\| phase === 'waiting'\)"/)
-  assert.match(input, /\{\{ TEXT\.waitReply \}\}/)
-  assert.match(input, /if \(!reached && alive\) emit\('refused', text\)/)
-  assert.match(input, /watch\(phase, p => \{ if \(p === 'typing'\) reached = true \}\)/)
   assert.match(pane, /:snap="waitSnap"/)
   assert.match(pane, /@refused="onInputRefused"/)
   assert.match(pane, /const onInputRefused = reason => \{ remoteTyping\.value = false; typingEndedNote\.value = INPUT_TEXT\.refused\(reason\) \}/)

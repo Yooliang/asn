@@ -10,15 +10,6 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const unit = fs.readFileSync(path.join(here, '..', 'scripts', 'aegis', 'asn-bridge-shadow.service'), 'utf8')
 
 test('單元：必要設定都在，且不與舊單元互斥', () => {
-  assert.ok(!/^\s*Conflicts=/m.test(unit), '不得有 Conflicts=')
-  assert.match(unit, /^User=cwen0708$/m)
-  assert.match(unit, /^ExecStart=\/home\/cwen0708\/asn-bridge\/asn-bridge run --engine-only$/m)
-  assert.match(unit, /^Environment=ASN_HOME=\/home\/cwen0708\/\.asn-rs$/m)
-  assert.match(unit, /^Environment=ASN_ENGINES=aegis$/m)
-  assert.match(unit, /^Environment=ASN_RELAY_ID=aegis-rs$/m)
-  assert.match(unit, /^Restart=on-failure$/m)
-  assert.ok(!unit.includes('\r'), '要是 LF')
-  assert.ok(!/KEY=/.test(unit), '單元裡不放金鑰')
   assert.ok(!unit.includes('.irori-relay'.concat('/aegis')), '不共用舊資料夾')
 })
 

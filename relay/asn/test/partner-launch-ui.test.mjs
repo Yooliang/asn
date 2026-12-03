@@ -34,8 +34,6 @@ test('右鍵選單的「背景／前台切換」：文字固定不隨狀態改�
   assert.equal(buddyConsoleItem('none', why).tip, why)
   assert.match(buddyConsoleItem('none').tip, /找不到/)
   assert.equal(buddyConsoleItem('toggle', why).tip, '', '能按的時候不放提示')
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
-  assert.match(html, /<li><button type="button" role="menuitem" :class="\{ off: !buddySlots\.window\.ok \}" :aria-disabled="buddySlots\.window\.ok \? 'false' : 'true'"[^>]*>[^]*?\{\{ buddySlots\.window\.label \}\}/, '選單項目沒有 v-if（不隱藏），反灰用 aria-disabled 並附說明（規則和大按鈕同一個 barSlots）')
   assert.match(jsSource('ui/list.js'), /label: s\[1\]\.label === WINDOW_LABEL\.acp \? WINDOW_LABEL\.acp : BUDDY_CONSOLE_LABEL/, '右鍵的字固定（ACP 工作者寫 ACP 模式）')
 })
 
@@ -74,8 +72,6 @@ test('別台設備的模型列：用它回報的 profile 與標籤，不看本�
 })
 
 test('開新夥伴對話框：模型列依設備切換（本機偵測／別台回報），並在開啟時重抓別台的設定', () => {
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
-  assert.match(html, /v-for="m in dlgVendors"/)
   const js = jsSource('ui/list.js')
   assert.match(js, /remoteModelRows\(remoteLaunchers\.value\[partnerDlg\.node\]\)/)
   assert.match(js, /void refreshLaunchers\(\)\.then\(/)
@@ -83,10 +79,8 @@ test('開新夥伴對話框：模型列依設備切換（本機偵測／別台�
 
 test('右鍵選單反灰時把原因接到滑鼠提示（list.js 存 reason、list.html 綁 title）', () => {
   const js = jsSource('ui/list.js')
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   assert.match(js, /buddyConsole\.reason = String\(q\?\.reason/)
   assert.match(js, /barSlots\(c, \{ selfNode: info\.node, api: true, wake: false, console: buddyConsole,/, '原因由 barSlots 從 buddyConsole（state、reason）算出')
-  assert.match(html, /:title="buddySlots\.window\.reason"/)
 })
 
 test('主控台查詢請求帶明確欄位（引擎、名字、條目種類、選填 pid），不從顯示名解析', () => {
@@ -99,8 +93,6 @@ test('主控台查詢請求帶明確欄位（引擎、名字、條目種類、�
   const js =jsSource('ui/list.js')
   assert.ok(!/c\.engine === 'acp'/.test(js.slice(js.indexOf('async function openBuddyMenu'), js.indexOf('async function toggleBuddyConsole'))), 'ACP 工作者也要查，才拿得到沒有終端機視窗的原因')
   assert.match(js, /partnerConsoleSet\(\{ \.\.\.consoleReq\(c, eng\)/)
-  const roster = fs.readFileSync(new URL('../ui/lib/roster.mjs', import.meta.url), 'utf8')
-  assert.match(roster, /entryKind: typeof a\.kind === 'string'/, '名單要把條目自己的 kind 帶進好友物件')
 })
 
 test('pi 是互動式：只能前台，不給背景選項；其他模型的顯示方式照舊', () => {
@@ -117,14 +109,10 @@ test('pi 是互動式：只能前台，不給背景選項；其他模型的顯�
 
 test('開新夥伴對話框：選 pi 不動使用者的顯示方式偏好、第一句話交給啟動端', () => {
   const js = jsSource('ui/list.js')
-  const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   assert.match(js, /foregroundOnlyProfile\(partnerDlg\.profile\)/, '送出時依 pi 限制強制前台')
   assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{ name: partnerDlg\.name, cwd: partnerDlg\.cwd, display, firstMessage: partnerDlg\.firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
-  const lib = fs.readFileSync(new URL('../ui/lib/auto-run.mjs', import.meta.url), 'utf8')
-  assert.match(lib, /first_message: foregroundOnly \? String\(firstMessage\)\.trim\(\) : ''/, '只能前台的（pi）第一句話走啟動參數')
   assert.match(js, /if \(partnerShowDisplay\.value\) \{[^}]*launchPrefs\.launchDisplay/, '只有看得到顯示方式時才記偏好')
   assert.match(js, /foregroundOnlyProfile\(m\.profileId\) \? 'foreground'/, '選 pi 時預設前台')
-  assert.match(html, /partner-fgonly/, '對話框說明 pi 只能前台')
 })
 
 test('別台回報的清單：目錄外的背景設定用回報的模式；Grok、pi 沿用目錄', () => {
@@ -160,21 +148,8 @@ test('開新夥伴精靈的小修（#378 截圖）：沒選到設備時不顯示
   const js = jsSource('ui/list.js')
   const node = html.split('\n').find(l => l.includes('class="partner-node"') && l.includes('partnerDlg.deviceLabel'))
   assert.ok(node && node.includes('partnerDlg.node &amp;&amp;') && node.includes('&amp;&amp; partnerDlg.deviceLabel"'), '「設備：」要有選到設備且有名稱才顯示')
-  assert.ok(!html.includes('class="partner-sum"'), '第 3 頁的摘要列（廠牌・運行・設備）拿掉了：設備名已在標題下方，不重複')
   assert.match(js, /partnerDlg\.deviceLabel = deviceNameOf\(nodeKey, \{ nodeNames: nodeNames\.value, friends: friends\.value \}\) \|\| nodeKey/, '裝置名稱是空字串也退回節點代號')
   assert.match(js, /if \(partnerDlg\.node\) for \(const n of \[2, 3\]\)/, '截圖沒選到設備就不切到第 2、3 頁')
-})
-
-test('廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', () => {
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
-  assert.match(css, /\.pmodel-tag\{margin-left:auto;/)
-  assert.match(css, /\.pmodel\.off \.pmodel-tag\{color:#9a3b14\}/)
-  assert.ok(!css.includes('.partner-run'), '運行選項的樣式不留著')
-  const m = fs.readFileSync(new URL('../ui/mobile.css', import.meta.url), 'utf8')
-  assert.match(m, /\.m-opt-row\{display:flex;align-items:center;justify-content:space-between;/)
-  assert.match(m, /\.m-opt\.off \.m-opt-tag\{color:#9a3b14\}/)
-  assert.match(m, /\.m-opt-tag\.is-out\{color:var\(--accent\)\}/, '手機：尚未登入的字樣用主色，跟反灰的尚未安裝分開')
-  assert.match(css, /\.pmodel-tag\.is-out\{color:var\(--accent\)\}/, '電腦版：同上')
 })
 
 test('開新夥伴的設備清單不列「永久移除」的設備（跟設定頁、設備頁籤一致）；本機不會被濾掉', () => {

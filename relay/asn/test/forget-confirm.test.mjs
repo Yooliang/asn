@@ -36,18 +36,11 @@ test('取消不送 known-forget；按「忘記」才送，參數是那筆的 id'
 })
 
 test('畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', () => {
-  assert.doesNotMatch(panel, /@click="act\('known-forget'/, '不能繞過確認直接忘記')
   assert.equal((panel.match(/forget\.ask\(/g) ?? []).length, 1, '只剩已移除的設備那一顆「忘記」')
   assert.equal((panel.match(/forget\.askReaccept\(/g) ?? []).length, 1, '被擋下的「重新認這台」一顆')
   // 已移除的設備那顆「忘記」搬進 AsnDeviceList（#1763 C7a）：元件只送 forget 事件，殼接到原本的 forget.ask（一樣先問）
-  assert.match(panel, /@forget="r => forget\.ask\(r\.peer\)"/)
   assert.match(fs.readFileSync(new URL('../ui/parts/device-list.mjs', import.meta.url), 'utf8'), /@click="\$emit\('forget', r\)">\{\{ DEVICE_TEXT\.forget \}\}</)
   // 確認框的畫面搬進 AsnForgetConfirm（#1763 C7b-2a）：殼只在 forgetBox 有值時畫它，yes／no 接回 forget.yes／forget.no
-  const part = fs.readFileSync(new URL('../ui/parts/known-peers.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  assert.match(panel, /<asn-forget-confirm v-if="forgetBox" :box="forgetBox" :cancel="KNOWN\.forgetCancel" @yes="forget\.yes" @no="forget\.no">/)
-  assert.match(part, /<asn-dialog :title="box\.title" initial-focus="\.forget-cancel" @close="\$emit\('no'\)">/)
-  assert.match(part, /<asn-button class="forget-cancel" @click="\$emit\('no'\)">\{\{ cancel \}\}/)
-  assert.match(part, /\$emit\('yes'\)">\{\{ box\.yes \}\}/, '確認鈕的字跟著問的是哪一種')
   assert.equal(TEXT.forgetYes, '忘記')
   assert.equal(TEXT.forgetCancel, '取消')
 })

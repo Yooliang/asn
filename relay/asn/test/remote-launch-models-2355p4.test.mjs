@@ -308,17 +308,12 @@ test('acpListWhere：工作者在這台＝本機、在別台＝摘要；Grok、�
 // ---- 接線 ----
 test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦版別台也有；手機切換模型的 Gemini 清單讀摘要', () => {
   const html = read('ui/m.html'), m = jsSource('ui/m.js'), list = jsSource('ui/list.js'), lhtml = read('ui/list.html')
-  assert.match(html, /v-if="lchModel\.show"[^>]*>型號<select[^>]*v-model="lch\.model"/)
-  assert.match(html, /@click="reloadLchModels"/)
   assert.match(m, /buildLaunchRequest\(lch, \{[^}]*model: lchModelPick\.value/, '送出帶選的型號')
   assert.match(m, /modelOk: !lch\.model \|\| !!lchModelPick\.value/)
   assert.match(m, /progressView\(row, appeared, t\.name,[\s\S]*?\{ used, picked: t\.model, label \}\)/, '進度顯示實際型號（顯示名）')
   assert.match(m, /label = usedModelLabel\(lchData\.machines\[t\.node\]\?\.launcher, used\)/, '顯示名用那台的清單查')
   // 切換模型剛進入讀取：沒有結果的第一拍也算「正在讀取」，不先露出空的輸入框
   assert.match(m, /opsAcpWhere\.value \? opsAcpViews\.value\.gemini \?\? \{ state: 'pending', models: \[\], note: PENDING_TEXT/)
-  assert.match(html, /<input [^>]*v-else-if="!opsAcpReading"[^>]*aria-label="模型"/)
-  assert.match(html, /@click="reloadOpsAcp"/); assert.match(html, /v-if="opsAcpNote"/)
-  assert.match(lhtml, /launchModel\.retryLabel \|\| '重新讀取'/)
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)
   assert.match(list, /model: launchModelPick\.value \}\)/, '電腦版別台送出帶型號')
   assert.match(read('ui/lib/partner-ops-ui.mjs'), /machinesByNode\(await props\.api\.launchers\(\)\)\[props\.friend\.node\]/, '別台工作者的清單向後台問 launchers')

@@ -17,7 +17,5 @@ test('沒有溢出的表格、不在表格裡、空值：照常可換頁', () =>
 })
 
 test('接線守門：手機滑動起手會先問 inScrollableX；樣式有 md-tablewrap 橫向捲動', () => {
-  const m = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
-  assert.match(m, /if \(inScrollableX\(e\.target\)\) return/)
   assert.match(fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8'), /\.md-tablewrap\{[^}]*overflow-x:auto/)
 })

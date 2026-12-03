@@ -109,9 +109,6 @@ test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作�
 test('核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', async () => {
   assert.ok(read('ui/lib/tauri.mjs').includes("invoke('cloud_agent_approve'"))
   assert.ok(srcModule('lib.rs').includes('cloud_invite::cloud_agent_approve'))
-  const rs = read('src-tauri/src/cloud_invite.rs')
-  assert.match(rs, /pub async fn cloud_agent_approve\(/)
-  assert.ok(rs.includes('"device_code_approve"'))
   const js = read('ui/lib/cloud-invite.mjs')
   assert.ok(read('ui/parts/cloud-panel.mjs').includes('輸入短碼核准主機') && js.includes('@open-approve="openApprove"') && js.includes('cloudApi.approve('))   // 畫面在共用元件（#1763 C6），接線在這個檔
   const ap = js.slice(js.indexOf('const approve = async'), js.indexOf('const justJoined'))

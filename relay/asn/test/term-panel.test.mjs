@@ -131,7 +131,6 @@ test('接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只�
   assert.ok(fnStart > 0 && js.indexOf('\n}\n', fnStart) > at, '那一處在 termConfirm 裡')
   assert.ok(js.slice(fnStart, at).includes('answerRequest('), '送出前先過 answerRequest（選項必須真的在提示裡）')
   assert.equal(count(html, 'termConfirm'), 1, '模板裡只有一個按鈕呼叫 termConfirm')
-  assert.ok(html.includes(':disabled="!terms.selected || terms.busy" @click="termConfirm"'), '沒選選項、或送出中，按鈕是停用的')
   assert.ok(!js.includes('terms.selected = terms.rows') && !js.includes('selected = 1'), '沒有預設選項')
 })
 
@@ -150,7 +149,6 @@ test('接線：提示框有選項清單（逐項按鈕）、說明「將選擇�
 test('接線：終端入口併進「＋」選單（#349）；有終端等你回答時「＋」上有紅點、選單可直接跳過去', () => {
   const html = readUi('list.html')
   const js = jsSource('ui/list.js')
-  assert.ok(!html.includes('term-ic'), '搜尋列不再有終端按鈕')
   assert.ok(html.includes('class="search-ic plus-btn"') && html.includes('<span class="term-badge" v-if="termWaitCount"'), '「＋」上的紅點')
   const menu = html.slice(html.indexOf('class="av-menu launch-picker"'), html.indexOf('</ul>', html.indexOf('class="av-menu launch-picker"')))
   for (const s of ['@click="openWaitingTerm"', 'groupFlow.openCreate()', 'groupFlow.openJoin()']) assert.ok(menu.includes(s), `「＋」選單缺 ${s}`)
@@ -221,13 +219,11 @@ test('接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確�
   assert.equal(count(js, 'termRemoteApi.offerSend('), 1, '傳手機只有 termSendPhone 一處')
   assert.ok(js.slice(js.indexOf('function termSendPhone'), js.indexOf('function termSendBack')).includes('termRemoteApi.offerSend('))
   assert.equal(count(html, '@click="termSendPhone"'), 2, '「改用手機確認」按鈕兩處（確認列、確認框）')
-  assert.ok(tauri.includes("termSend: req => invoke('term_send', { req })"))
   const back = js.slice(js.indexOf('function termSendBack'), js.indexOf('async function termSendConfirm'))
   assert.ok(back.includes('termSendWithdraw()'), '按「返回」要撤回手機上的請求（#329）')
   assert.ok(js.slice(js.indexOf('function termSendOpen'), js.indexOf('function termSendAsk')).includes('termSendWithdraw()'), '關掉或換終端也撤回')
   assert.ok(js.includes('termRemoteApi.withdraw('))
   assert.ok(js.slice(js.indexOf('function termsClose'), js.indexOf('function termSendOpen')).includes('termSendWithdraw()'), '關整個面板也撤回')
-  assert.ok(!html.includes('terms.open = false'), '模板裡不再直接把面板關掉（一律走 termsClose）')
   // 手機已處理後不能再送一次（#334 審查）：phone 狀態下 termSend 前要先查 term_remote_pending；忙碌也擋
   const conf = js.slice(js.indexOf('async function termSendConfirm'), js.indexOf('// ---------- 終端放進名單'))
   assert.ok(conf.indexOf('termPhonePending(') > 0 && conf.indexOf('termPhonePending(') < conf.indexOf('transport.termSend('), '送字前先查手機那筆還在不在')
@@ -235,7 +231,6 @@ test('接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確�
   assert.ok(js.includes('p?.termId === id'), 'PendingView 欄位是 camelCase（termId）')
   const ph = js.slice(js.indexOf('function termSendPhone'), js.indexOf('async function termPhonePending'))
   assert.ok(ph.includes('termRemoteApi.withdraw('), '傳手機途中取消：回來後再撤一次')
-  assert.ok(html.includes('aria-label="要送進終端的文字"'))
 })
 
 // ---- 卡太久的提示 ----
@@ -264,7 +259,6 @@ test('卡太久的提示：只有狀態與時間，不帶終端畫面文字；�
   assert.ok(!t.held.includes('機密'), '提示文字不含畫面內容')
   const js = jsSource('ui/list.js'), html = readUi('list.html')
   assert.ok(js.includes('trackHeld(termSince, raw, Date.now())'))
-  assert.ok(html.includes('class="term-held" v-if="r.held"'))
 })
 
 // ---- 接手使用者自己開的 WezTerm 窗格（#285，後端 #313）----

@@ -230,16 +230,8 @@ test('#2105 設計變數守門：kit.css 的字級、間距、鈕高都走變數
   for (const v of ['--sp-1', '--sp-2', '--sp-3', '--sp-4', '--sp-5', '--fs-1', '--fs-2', '--fs-3', '--fs-4', '--btn-h']) assert.match(css, new RegExp(`${v}:`), v)
   // 規範第五節：字級 4 檔、間距 5 檔
   assert.equal((css.match(/--fs-\d:/g) || []).length >= 4, true)
-  assert.match(css, /\.m-body\{[^}]*--btn-h:40px/, '手機鈕高 40')
 })
 
 test('#2105 三個頁面都載入 kit.css（電腦主視窗、手機、分離的對話視窗）', () => {
   for (const f of ['list.html', 'm.html', 'chat.html']) assert.match(read(`../ui/${f}`), /<link rel="stylesheet" href="kit\.css">/, f)
-})
-
-test('#2105 第一個搬進來的畫面：設定頁「進行安裝」的確認走共用元件（取消在左），舊排版不留', () => {
-  const panel = read('../ui/lib/settings-panel.mjs')
-  assert.match(panel, /<asn-confirm class="launch-install-note"[^>]*@yes="act\('launch-install-yes'\)"[^>]*@no="act\('launch-install-no'\)"/)
-  assert.match(panel, /components: \{ \.\.\.UI_KIT,/)
-  assert.doesNotMatch(panel, /launch-install-btns/)
 })

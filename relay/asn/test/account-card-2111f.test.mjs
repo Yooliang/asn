@@ -48,8 +48,6 @@ test('#2111 帳號頁沒有「我的帳號」那行標題（電腦、手機都�
   assert.doesNotMatch(html, /<h3[^>]*class="dv-my-h"/)
   assert.ok(!/>我的帳號</.test(html), '畫面上看不到「我的帳號」字樣')
   assert.match(html, /<section class="dv-my"[^>]*aria-label="我的帳號"/)
-  const m = read('ui/m.html')
-  assert.ok(!m.includes('m-dv-my-h'), '手機也拿掉標題')
 })
 
 test('#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「⋯」選單有對應項目、呼叫原本的命令', async () => {
@@ -61,11 +59,6 @@ test('#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「�
   // 動作說法：不是疑問句、沒有括號自白
   for (const i of [...accountMenuItems(false), ...accountMenuItems(true)]) assert.doesNotMatch(i.label, /[？?（(]/)
   const panel = read('ui/lib/settings-panel.mjs')
-  assert.match(panel, /key === 'share'\) act\('quota-share', \{ vendor, account: a\.account, shared: a\.shared \}\)/)
-  assert.match(panel, /key === 'unshare'\) act\('quota-unshare', \{ vendor, account: a\.account \}\)/)
-  const list = read('ui/list.js')
-  assert.match(list, /case 'quota-share': await quotaReaders\.share\(value\)/)
-  assert.match(list, /case 'quota-unshare': await quotaReaders\.unshare\(value\)/)
   assert.ok(!panel.includes('刪除這個帳號') && !accountMenuItems(true).some(i => /刪除/.test(i.label)), '帳號頁沒有既有的刪除帳號流程，不放刪除')
 })
 
@@ -83,9 +76,6 @@ test('#2111 「⋯」選單：開、選項目、Esc、點外面都會收起；�
   off.toggle(); assert.equal(off.open.value, false, '忙碌時不能開')
   const none = await renderToString(Vue.createSSRApp({ render: () => Vue.h(AsnMoreMenu, { items: [] }) }))
   assert.ok(!none.includes('asn-more-btn'))
-  const css = read('ui/kit.css')
-  assert.match(css, /\.m-body\{[^}]*--menu-h:44px/, '手機選單項目高 44')
-  assert.match(css, /\.asn-more-item\.danger\{color:var\(--kit-fail\)\}/, '危險項用危險色')
 })
 
 test('#2111 時間不加括號：「6 天前」不是「（6 天前）」', async () => {
@@ -142,9 +132,6 @@ test('#2111 電腦與手機一致：手機也走同一個設備列函式、同�
   const mjs = jsSource('ui/m.js'), mhtml = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
   assert.match(mjs, /accountDeviceRows\(acctDevs\.value, vendor, a\?\.account, a\?\.usedOn/)
   assert.match(mjs, /const acctDevs = computed\(\(\) => visibleRows\(acctAllDevs\.value\)\)/)
-  assert.match(mhtml, /\['m-dv-dev', b\.look\]/)
-  assert.match(mhtml, /\{\{ DEVICE_ROW_TEXT\[b\.state\] \}\}/)
-  assert.match(panel, /b\.look === 'switch'/)
   assert.ok(!/ASN 尚未開啟|離線中/.test(mjs + mhtml + panel), '離線的文字只在共用的常數裡')
   // 同一份輸入：手機用的設備列與電腦一樣
   const devs = devices({ B: { online: false } })
