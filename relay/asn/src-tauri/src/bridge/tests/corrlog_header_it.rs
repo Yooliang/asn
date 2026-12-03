@@ -30,3 +30,15 @@ fn 往來記錄標頭的名字整理後_一般名字原樣() {
     assert_eq!(corrlog::one_line(" 甲 乙 "), "甲 乙");
     assert_eq!(corrlog::header_line("p_0123456789abcdef0123", "T-乙"), "# 夥伴 ID：p_0123456789abcdef0123｜目前名字：T-乙");
 }
+
+#[test]
+fn 名字含換行的夥伴_換班帶的前情仍找得到那份往來記錄() {
+    // 檔頭寫入時名字已整理成單行；用原樣的名字去找，也要走同一個整理，不然找不到檔、前情是空的
+    let dir = tempfile::tempdir().unwrap();
+    let log = CorrLog::new(dir.path().to_path_buf());
+    let partner: crate::partner::id::PartnerId = PID_B.parse().unwrap();
+    let e = Entry { ts_ms: T0, dir: Dir::Received, from: "甲", to: "乙", id: "id-1", body: "前情內文", attachments: &[] };
+    log.append(&partner, "目前\n▌ 己", &e).unwrap();
+    let tail = corrlog::history_tail(dir.path(), "目前\n▌ 己", 2000, None);
+    assert!(tail.contains("前情內文"), "名字含換行也要找得到：{tail:?}");
+}

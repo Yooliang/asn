@@ -10,7 +10,7 @@ export const PARTNER_SYNC_TEXT = '這台的夥伴資料暫時同步不上，其�
 export const PARTNER_SYNC_ACTION = '重試'
 export const PARTNER_SYNC_ACTION_BUSY = '重試中…'
 /** 另一種文案（#2479）：夥伴資料檔一直讀不成，收信暫停；沒有「重試」可按，按鈕改成開記錄資料夾（回報時要附記錄；#2425 守門：warn 一定要附動作） */
-export const PARTNER_DIRECTORY_TEXT = '夥伴資料檔讀不到（或是新版寫的），收信暫停了。請重開 ASN；還是不行請回報。'
+export const PARTNER_DIRECTORY_TEXT = '夥伴資料檔讀不到（或是新版寫的），收信暫停了。請重開 ASN；若是新版寫的檔，請更新 ASN。還是不行請回報。'
 export const PARTNER_DIRECTORY_ACTION = '開啟記錄資料夾'
 
 /** 橋狀態裡的兩個欄位名 */

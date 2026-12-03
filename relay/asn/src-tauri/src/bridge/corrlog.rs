@@ -66,7 +66,7 @@ pub fn history_tail(dir: &Path, name: &str, max_chars: usize, skip_id: Option<&s
     let file = if direct.is_file() {
         Some(direct)
     } else {
-        let want = format!("目前名字：{name}");
+        let want = format!("目前名字：{}", one_line(name)); // 檔頭寫入時名字已整理成單行，比對也要走同一個整理
         std::fs::read_dir(dir)
             .into_iter()
             .flatten()
