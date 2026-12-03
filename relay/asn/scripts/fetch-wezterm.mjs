@@ -49,6 +49,12 @@ export function wezTermReady(dir = outDir) {   // 空檔（建置時的占位）
 }
 
 /** 發版用：環境裡只要有 ASN_SKIP_WEZTERM（不管值是什麼，例如從舊環境繼承下來）就不准發版。回傳錯誤訊息，沒問題回 null */
+// 發版建置用（release.mjs、release-ci.mjs）：跑一次 fetch-wezterm（run、node 由呼叫端的開子行程函式與 node 路徑傳進來），
+// 再核對 resources/wezterm 真的是這次取得的自建版；不是就呼叫 fail（打包前最後一道）
+export function ensureWezTerm({ run, node, fail }) {
+  run(node, ['scripts/fetch-wezterm.mjs'])
+  if (!wezTermReady()) fail('resources/wezterm 不是這次取得的自建版 WezTerm（SOURCE.txt 與樣板不一致或缺檔），不打包')
+}
 export function wezTermReleaseGuard(env) {
   return env.ASN_SKIP_WEZTERM !== undefined
     ? `環境裡有 ASN_SKIP_WEZTERM（值：${JSON.stringify(env.ASN_SKIP_WEZTERM)}）：發版與候選包不能略過 WezTerm，請先清掉這個環境變數`

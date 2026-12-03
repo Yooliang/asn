@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { UPDATE_BASE, changelogFirstSection } from './release-lib.mjs'
+import { UPDATE_BASE, changelogFirstSection, parseReleaseFlags } from './release-lib.mjs'
 
 export const ANDROID_JSON = 'android.json'
 
@@ -29,6 +29,14 @@ export const GOOGLE_SERVICES_REL = 'src-tauri/gen/android/app/google-services.js
  */
 export const pushConfigWarning = exists => (exists ? null
   : `⚠ 沒有 ${GOOGLE_SERVICES_REL}：這次建出的 App 不含推播（App 關著時收不到通知）。要發有推播的版本，先把這個檔放到建置機上再建。`)
+/**
+ * 發版腳本用：建置前先量一次 google-services.json 在不在，回一個「印警告」的函式（沒有檔才印）；
+ * 建置前後各呼叫一次，免得在不知情時發出沒有推播的版本（release-android、release-play 共用）
+ */
+export const makePushWarner = root => {
+  const warning = pushConfigWarning(fs.existsSync(path.join(root, GOOGLE_SERVICES_REL)))
+  return () => { if (warning) console.warn(warning) }
+}
 /** 要不要強制使用正式上傳金鑰：帶 --upload，或環境變數 ASN_REQUIRE_UPLOAD_KEY=1（CI 的正式建置；不上傳也要擋） */
 export const requireUploadKey = (argv, env) => argv.includes('--upload') || env?.ASN_REQUIRE_UPLOAD_KEY === '1'
 /**
@@ -60,14 +68,4 @@ export function buildAndroidJson({ version, notes, sha256, bytes }) {
   return { version, versionCode: versionCodeOf(version), url: androidApkUrl(version), sha256, notes: String(notes ?? '').trim(), bytes }
 }
 
-export const parseAndroidArgs = argv => {
-  const o = { notes: '', dryRun: false }
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (a === '--dry-run') o.dryRun = true
-    else if (a === '--notes') { o.notes = argv[++i] ?? ''; if (!o.notes) throw new Error('--notes 後面要接說明文字') }
-    else if (a.startsWith('--notes=')) o.notes = a.slice(8)
-    else throw new Error(`不認得的參數：${a}`)
-  }
-  return o
-}
+export const parseAndroidArgs = argv => parseReleaseFlags(argv, ['--dry-run', '--notes'])

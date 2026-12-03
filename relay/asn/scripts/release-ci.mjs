@@ -5,10 +5,10 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
-import { smokeGate, SKIP_FLAG } from './smoke-gate.mjs'
-import { wezTermReady, wezTermReleaseGuard } from './fetch-wezterm.mjs'
-import { installerName } from './release-lib.mjs'
+import { SKIP_FLAG } from './smoke-gate.mjs'
+import { ensureWezTerm, wezTermReleaseGuard } from './fetch-wezterm.mjs'
+import { readVersion, requireSmokeGate } from './release-files.mjs'
+import { installerName, makeRun } from './release-lib.mjs'
 import { isMainScript, root } from './root.mjs'
 
 export const NOSIGN_CONFIG = path.join('src-tauri', 'tauri.nosign.conf.json')
@@ -48,23 +48,19 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const fail = m => { console.error(`CI 建置中止：${m}`); process.exit(1) }
   const parsed = parseCiArgs(argv)
   if (parsed.error) fail(parsed.error)
-  const run = (cmd, args, runEnv = env) => {
-    const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env: runEnv })
-    if (r.status !== 0) fail(`${path.basename(args[0] ?? cmd)} 失敗（結束碼 ${r.status}）`)
-  }
+  const run = makeRun({ root, env, fail, label: (cmd, args) => path.basename(args[0] ?? cmd) })   // 命令都是 node：失敗訊息寫腳本檔名
   const node = process.execPath
 
   const wezGuard = wezTermReleaseGuard(env)
   if (wezGuard) fail(wezGuard)
-  if (!smokeGate({ root, skip: false }).ok) fail('啟動冒煙測試沒過（用 npm run smoke:ui 重現）')
+  requireSmokeGate({ root, skip: false, fail, canSkip: false })
 
-  const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
+  const version = readVersion(root)
   run(node, ['scripts/prep.mjs'])
-  run(node, ['scripts/fetch-wezterm.mjs'])
-  if (!wezTermReady()) fail('resources/wezterm 不是這次取得的自建版 WezTerm（SOURCE.txt 與樣板不一致或缺檔），不打包')
+  ensureWezTerm({ run, node, fail })
   // e2e 專用的 test-hooks 版（要在正式建置之前建：正式建置會覆蓋 target/release/asn.exe；第三方依賴共用，只多編 asn 本體）。絕不進安裝檔
   run(node, ['scripts/build-hooks-exe.mjs'])
-  run(node, tauriBuildArgs(path.join('node_modules', '@tauri-apps', 'cli', 'tauri.js')), shippingEnv(env))
+  run(node, tauriBuildArgs(path.join('node_modules', '@tauri-apps', 'cli', 'tauri.js')), { env: shippingEnv(env) })
 
   const name = installerName(version)
   const exe = path.join(root, 'src-tauri', 'target', 'release', 'bundle', 'nsis', name)

@@ -8,30 +8,28 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
-import { ANDROID_JSON, GOOGLE_SERVICES_REL, androidApkName, androidBuildEnv, androidNotes, buildAndroidJson, parseAndroidArgs, pushConfigWarning } from './release-android-lib.mjs'
+import { splitSkipFlag } from './smoke-gate.mjs'
+import { ANDROID_JSON, androidApkName, androidBuildEnv, androidNotes, buildAndroidJson, makePushWarner, parseAndroidArgs } from './release-android-lib.mjs'
+import { consistentVersion, readChangelog, requireSmokeGate, siteUpdateDir } from './release-files.mjs'
 import { fail, makeRun } from './release-lib.mjs'
 import { root } from './root.mjs'
 
-const siteUpdate = path.join(root, '..', '..', 'site', 'public', 'update')
+const siteUpdate = siteUpdateDir(root)
 let opts
 const { skip: skipSmoke, rest: androidArgv } = splitSkipFlag(process.argv.slice(2))
 try { opts = parseAndroidArgs(androidArgv) } catch (e) { fail(e.message) }
 
-const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
-const conf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'))
-if (conf.version !== version) fail(`package.json（${version}）與 tauri.conf.json（${conf.version}）版本不一致`)
-const changelogFile = path.join(root, 'CHANGELOG.md')
-const notes = androidNotes({ arg: opts.notes, changelog: fs.existsSync(changelogFile) ? fs.readFileSync(changelogFile, 'utf8') : '', version })
+const version = consistentVersion(root, fail)
+const notes = androidNotes({ arg: opts.notes, changelog: readChangelog(root), version })
 
 const { sdk, env } = androidBuildEnv({ fail, sideload: true })   // 自行安裝版：帶 ORG_GRADLE_PROJECT_asnDist=sideload
 const run = makeRun({ root, env, fail })
 const node = process.execPath
 
-if (!smokeGate({ root, skip: skipSmoke }).ok) fail('啟動冒煙測試沒過（用 npm run smoke:ui 重現；確定要略過可加 --skip-smoke）')
+requireSmokeGate({ root, skip: skipSmoke, fail })
 // 沒有 google-services.json＝這次沒有推播：建置前後各印一次，免得在不知情時發出去
-const pushWarn = pushConfigWarning(fs.existsSync(path.join(root, GOOGLE_SERVICES_REL)))
-if (pushWarn) console.warn(pushWarn)
+const warnPush = makePushWarner(root)
+warnPush()
 run(node, ['scripts/prep.mjs'])
 // --features sideload：Rust 端編進自動更新；ORG_GRADLE_PROJECT_asnDist=sideload：外殼帶安裝權限與安裝程式碼（Play 版兩者都沒有）
 run(node, [path.join('node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'android', 'build', '--apk', '--target', 'aarch64', '--features', 'sideload', '--ci'])
@@ -61,4 +59,4 @@ const json = buildAndroidJson({ version, notes, sha256: crypto.createHash('sha25
 fs.writeFileSync(path.join(out, ANDROID_JSON), `${JSON.stringify(json, null, 2)}\n`)
 console.log(`已產生：${out}\n  ${name}（${(buf.length / 1048576).toFixed(1)} MB）、${ANDROID_JSON}（versionCode ${json.versionCode}）`)
 console.log(opts.dryRun ? '演練完成：沒有動官網目錄。' : '下一步：提交 site/public/update/ 底下的兩個檔，再由人部署官網（firebase deploy --only hosting，在 site/ 底下）。')
-if (pushWarn) console.warn(pushWarn)
+warnPush()

@@ -183,11 +183,11 @@ test('三支發版腳本都在打包前接了關卡；package.json 有 smoke:ui'
     const a = s.indexOf(first), b = s.indexOf(second)
     assert.ok(a > 0 && b > 0 && a < b, `${file}：${first} 要在 ${second} 之前`)
   }
-  order('scripts/release.mjs', 'smokeGate({', "'scripts/bump.mjs'")
-  order('scripts/release-android.mjs', 'smokeGate({', "'scripts/prep.mjs'")
-  order('scripts/release-play.mjs', 'smokeGate({', "'scripts/prep.mjs'")
-  order('scripts/release-play.mjs', 'smokeGate({', 'keytool')
-  for (const f of ['release', 'release-android', 'release-play']) assert.ok(read(`scripts/${f}.mjs`).includes('--skip-smoke'), `${f} 的失敗訊息要提到 --skip-smoke`)
+  order('scripts/release.mjs', 'requireSmokeGate({', "'scripts/bump.mjs'")
+  order('scripts/release-android.mjs', 'requireSmokeGate({', "'scripts/prep.mjs'")
+  order('scripts/release-play.mjs', 'requireSmokeGate({', "'scripts/prep.mjs'")
+  order('scripts/release-play.mjs', 'requireSmokeGate({', 'keytool')
+  for (const f of ['release', 'release-android', 'release-play']) assert.ok(!read(`scripts/${f}.mjs`).includes('canSkip: false'), `${f} 的失敗訊息要提到 --skip-smoke（關卡本體在 release-files.mjs，test/release-files.test.mjs 鎖訊息）`)
 })
 
 test('固定 6 顆大按鈕情境（#539）：閒置 Claude、離線 Claude、ACP 各一，6 顆依序、反灰狀態；表達式語法正確', async () => {

@@ -67,16 +67,18 @@ export const buildLatestJson = ({ version, notes, pubDate, signature }) => {
 }
 
 // 命令列：--print-notes（只印出這版會用的更新說明就結束，不打包，供檢查）、--dry-run（不 bump、不寫進官網目錄）、--notes "<說明>"、--no-bump（沿用目前版本但照常寫進官網目錄）
-export const parseArgs = argv => {
-  const o = { dryRun: false, noBump: false, notes: '', printNotes: false }
+// 發版腳本共用的讀法：allowed＝這支腳本收哪幾個旗標（--dry-run、--no-bump、--print-notes、--notes），回傳的物件只有收的那幾個欄位；
+// 不在 allowed 裡的旗標一律「不認得的參數」。電腦版與安卓版的差別只在收哪幾個
+const RELEASE_FLAGS = { '--dry-run': ['dryRun', false], '--no-bump': ['noBump', false], '--print-notes': ['printNotes', false], '--notes': ['notes', ''] }
+export const parseReleaseFlags = (argv, allowed) => {
+  const o = Object.fromEntries(allowed.map(f => RELEASE_FLAGS[f]))
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--dry-run') o.dryRun = true
-    else if (a === '--print-notes') o.printNotes = true
-    else if (a === '--no-bump') o.noBump = true
-    else if (a === '--notes') { o.notes = argv[++i] ?? ''; if (!o.notes) throw new Error('--notes 後面要接說明文字') }
-    else if (a.startsWith('--notes=')) o.notes = a.slice(8)
+    if (a === '--notes' && allowed.includes(a)) { o.notes = argv[++i] ?? ''; if (!o.notes) throw new Error('--notes 後面要接說明文字') }
+    else if (a.startsWith('--notes=') && allowed.includes('--notes')) o.notes = a.slice(8)
+    else if (a !== '--notes' && allowed.includes(a)) o[RELEASE_FLAGS[a][0]] = true
     else throw new Error(`不認得的參數：${a}`)
   }
   return o
 }
+export const parseArgs = argv => parseReleaseFlags(argv, ['--dry-run', '--no-bump', '--print-notes', '--notes'])
