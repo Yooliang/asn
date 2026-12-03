@@ -4,6 +4,7 @@ import { PANEL_KINDS, isPanelTab, panelItem, panelTabId, panelTitle, splitTabs }
 import { normalizeCatKey } from '../lib/settings-cats.mjs'
 import { plain } from '../lib/text.mjs'
 import { createGroupFlow } from '../lib/group-flow.mjs'
+import { createSendAttachTo } from '../lib/attach-send.mjs'
 import { copyText, memberFriendId } from '../lib/groups.mjs'
 import { isRoomChat, roomIdOf } from '../lib/mobile-rooms.mjs'
 import { avatarFor } from '../lib/avatar.mjs'
@@ -237,16 +238,8 @@ export const sendMsg = async (id, text, opts) => {
   await sendTo(id, text, opts)
 }
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
-// 送一張附件；done（選填）收 { ok, error }：對話框一次選多張時，等這張的結果再送下一張（#1497）
-export const sendAttachTo = async (id, item, caption, done) => {
-  let r
-  try {
-    if (isRoomChat(id)) { const ok = await hub.postAttachment(roomIdOf(id), item, caption); pushLog(id); r = ok ? { ok: true } : { ok: false, error: hub.st.note || '沒有傳出去' } }
-    else { r = await core.sendAttachment(id, item, caption); if (!r.ok) console.info('[ASN] attachment failed', r.error) }
-  } catch (e) { r = { ok: false, error: String(e?.message ?? e) } }
-  if (typeof done === 'function') done({ ok: r.ok !== false, error: r.error ?? '' })
-  return r
-}
+// 送一張附件；done（選填）收 { ok, error }：對話框一次選多張時，等這張的結果再送下一張（#1497）。流程跟手機共用（lib/attach-send.mjs），群組送完這邊重畫那個房間
+export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
 export const activateTab = id => { ui.active = id; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }   // 指引、設定的分頁 id 不是好友，markRead 會直接略過；切到群組分頁＝現在看著它，有未讀就標已讀
 export const closeOneChatTab = id => { Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
 export const applyChatTabClose = patch => { Object.assign(ui, patch); if (ui.active) core.markRead(ui.active); sync() }

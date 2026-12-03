@@ -522,7 +522,7 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   assert.equal((annotSrc.match(/if \(photoBusy\.value\)/g) ?? []).length, 2, '貼圖、標註完送出都不插隊')
   assert.match(read('ui/list.html'), /@attach="\(p, cap, done\) => sendAttachTo\(t\.id, p, cap, done\)"/)
   assert.match(read('ui/m.html'), /@attach="\(p, cap, done\) => sendAttachTo\(chatFriend\.id, p, cap, done\)"/)
-  for (const f of ['ui/list.js', 'ui/m.js']) assert.match(jsSource(f), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/, f)
+  for (const f of ['ui/list.js', 'ui/m.js']) { assert.match(jsSource(f), /sendAttachTo = createSendAttachTo\(\{ hub, getCore: \(\) => core, afterRoomPost: /, f) }; assert.match(read('ui/lib/attach-send.mjs'), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/)
   assert.match(jsSource('ui/list.js'), /emit\('asn:attach-done', \{ id: c\.id, token: c\.token, \.\.\.r \}\)/)
   const chat = read('ui/chat.js')
   // 先要找得到每一段（找不到 indexOf 回 -1，-1 < 任何正數恆真，守門就什麼都不守了）
