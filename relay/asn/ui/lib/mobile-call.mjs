@@ -10,7 +10,7 @@
 //   error 的 kind：silence（沒聽到話）｜busy｜denied（沒權限）｜network｜language（不支援中文）｜other
 // 階段（phase）：starting 準備｜listening 聽你說｜sending 傳送中｜waiting 等回覆｜speaking 念出中
 // 收音規則：只有「聽你說」這一段才開辨識；傳送、等回覆、念出時都不收音（不會聽到自己，也不會一直嗶嗶響）；靜音時不收音。
-import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey } from './call-session.mjs'
+import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey, makeRefresh } from './call-session.mjs'
 import { namesJsonOf, normalize } from './stt-text.mjs'
 import { speakableText } from './tts-player.mjs'
 import { speechSegments } from './speech-split.mjs'
@@ -70,11 +70,7 @@ export function createMobileCall({
   let relistenTimer = null, guardTimer = null, replyTimer = null, speakDog = null, permWait = null
 
   const speakingNow = () => outstanding.size > 0
-  const refresh = () => {
-    if (!state.active) { state.phase = 'idle'; return }
-    if (!t0) { state.phase = 'starting'; return }
-    state.phase = speakingNow() ? 'speaking' : sending ? 'sending' : awaiting > 0 ? 'waiting' : 'listening'
-  }
+  const refresh = makeRefresh(state, () => t0, () => (speakingNow() ? 'speaking' : sending ? 'sending' : awaiting > 0 ? 'waiting' : 'listening'))
   const canListen = () => state.active && !!t0 && !state.muted && !closing && !speakingNow() && !guard && !sending && awaiting === 0 && !relistenTimer
 
   function listenIfDue() {
