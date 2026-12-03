@@ -50,6 +50,12 @@ import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from '
 import { applyChatTabClose, callBeats, callTick, mergedCalls, openPanel, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
+// 拖放排序的狀態（左邊設備頁籤與上方聊天分頁共用）：drag＝正在拖的是誰；drop＝拖到哪一個上面、左半還是右半（右半＝插在它後面，才放得到最後一個）；clear＝放掉或取消時全部清空
+const dragState = () => {
+  const drag = ref(''), drop = reactive({ over: '', after: false })
+  return { drag, drop, clear: () => { drag.value = ''; drop.over = ''; drop.after = false } }
+}
+
 export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload }) {
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
@@ -126,9 +132,7 @@ export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, sh
     const chatTabMenuPanel = computed(() => isPanelTab(chatTabMenu.value) || chatTabMenu.value === NOTICE_TAB)   // 指引、設定、通知的分頁不能固定，選單不給「固定分頁」
     const isChatTabPinned = id => isPinned(id, ui.pinnedChat)
     // 左邊設備頁籤的手動排序：滑鼠拖放，或聚焦頁籤後按 Alt+上／下（設定的「設備與帳號」也有上移／下移鈕）。本機固定第一、不能拖
-    const deviceDrag = ref('')
-    const deviceDrop = reactive({ over: '', after: false })
-    const clearDeviceDrag = () => { deviceDrag.value = ''; deviceDrop.over = ''; deviceDrop.after = false }
+    const { drag: deviceDrag, drop: deviceDrop, clear: clearDeviceDrag } = dragState()
     const applyDeviceMove = (key, dir) => { devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), key, dir, { selfNode: info.node, visible: dev.value.all.map(d => d.key) }) }
     const onDeviceDragStart = (key, e) => { if (key === info.node) { e.preventDefault(); return } deviceDrag.value = key; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', key) }
     const onDeviceDragOver = (key, e) => {
@@ -151,9 +155,7 @@ export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, sh
       applyDeviceMove(key, e.key === 'ArrowUp' ? -1 : 1)
       setTimeout(() => document.querySelector(`[data-dev="${CSS.escape(key)}"]`)?.focus(), 0)
     }
-    const tabDragId = ref('')
-    const tabDrop = reactive({ over: '', after: false })   // 拖到哪個分頁上、左半還是右半（右半＝插在它後面，才放得到最後一個）
-    const clearTabDrag = () => { tabDragId.value = ''; tabDrop.over = ''; tabDrop.after = false }
+    const { drag: tabDragId, drop: tabDrop, clear: clearTabDrag } = dragState()
     const onTabDragStart = (id, e) => {
       tabDragId.value = id
       tabDrop.over = ''
