@@ -617,6 +617,8 @@ pub struct Core {
     self_pull_first: HashMap<MailId, u64>,
     /// 已經告訴寄件人「對方要自己收信」的（寄件人／收件視窗）：每組只說一次
     self_pull_told: HashSet<String>,
+    /// 等回覆的信只有收件名、名單上同名好幾位所以沒綁代號：已經記過 log 的信編號（每封只記一次）
+    unbound_told: HashSet<MailId>,
     /// #2475：上一輪每個 Claude 視窗（程序編號＋建立時間）的名字，下一輪重掃正本時比對有沒有改名（見 core/rename.rs）
     rename_prev: Vec<rename::Seen>,
     /// 改名被擋下、已經告訴過本人的：哪位夥伴 → 講過的（舊名, 新名），同一組只說一次
@@ -709,7 +711,7 @@ impl Core {
             last_requester: HashMap::new(), notice_ids: HashMap::new(), notice_windows: HashMap::new(), self_handled: HashSet::new(), ack_wait: HashSet::new(), channel_wait: HashSet::new(), channel_back: HashSet::new(), room_redo: HashMap::new(), reply_fail: HashSet::new(), reject_notified: HashSet::new(), room_trig: HashMap::new(), up_retry: Default::default(), outbox, outbox_bad_pending: None, outbox_bad_retry_at: 0, unrouted: HashSet::new(), owner_receipts: vec![], owner_receipt_at: HashMap::new(),
             last_saved: String::new(), persist_failed: false, pruned_at: 0, fail_step: 0, retry_at: None, cursors, held, cursor_warned: false, launcher: None, partner_ops: None, mod_src: Arc::new(crate::claude_mod::current_report), mod_sent: None, legacy_src: default_legacy_src(), roster_fp: None, roster_at: 0, remote_flags_sent: None, remote_flags_fails: 0, remote_flags_fail_at: 0, engines: None, claude_roster: vec![], name_map: Default::default(), name_gen: 0, name_files_err: None, show_effective: super::name_gate::display_effective(), corr,
             identity: identity::Identity::new(), partner_off: false, partner_warned: false, partner_fail: Default::default(), partner_health: Arc::default(), keyless: Default::default(), partner_dropped_told: vec![], own_device: std::sync::Mutex::new((None, 0)), respond_open: false, fwd_turn_open: None, fwd_gated: false, respond_sent: String::new(), active: HashMap::new(), dup_held: HashMap::new(),
-            wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names), terms_noted: Default::default(), term_noter: term_note::real(), term_layout: term_note::layout(), window_tells: Vec::new(),
+            wait_alerts: Default::default(), wait_retry_at: 0, login_alerts: Default::default(), stuck_todo: Vec::new(), stuck_retry_at: 0, login_retry_at: 0, mux_notice_retry_at: 0, mux_resume_notice_retry_at: 0, mux_blind_retry_at: 0, mux_pending: Default::default(), mux_lost: Default::default(), mux_exited: Default::default(), mux_pending_at: 0, archive_next_at: 0, archive_warned: false, just_closed: Default::default(), wait_fields_warned: false, quota_until: 0, hold_auth: false, held_auth: HashSet::new(), hold_since: 0, relogin_since: Self::default_relogin_check(), wake_report: Self::default_wake_report(),quota_ep: None, held_items: HashMap::new(), fwd_items: HashMap::new(), fwd_rooms: HashMap::new(), bounce_notices: HashSet::new(), room_fail_notices: HashMap::new(), worker_fails: 0, rotate: Default::default(), late_from: None, fwd_text: HashMap::new(), misrouted_once: HashSet::new(), misroute_notified: HashSet::new(), ack_retry: Vec::new(), ack_retry_at: 0, ack_retry_gap: 0, recent_forwards: Vec::new(), held_open: Vec::new(), fwd_origin: HashMap::new(), hold_sent: None, hold_try_at: 0, cap_sent: false, next_probe_at: 0, probe_id: None, probe_misses: 0, probe_after_reset: false, probe_prev_until: 0, held_first: HashMap::new(), known: super::known::Known::default(), window_probe: Self::default_window_probe(), probed: HashMap::new(), seen_run: HashSet::new(), missing: HashMap::new(), started_at: 0, awaiting: HashMap::new(), awaiting_told: HashSet::new(), await_first: HashMap::new(), exact_ids: HashMap::new(), exact_verified: false, selftest_slot: Arc::new(std::sync::Mutex::new(None)), selftest_busy: false, selftest_next_at: 0, selftest_src: Arc::new(selftest::real_selftest), not_applied_once: HashSet::new(), probing: false, self_pull_first: HashMap::new(), self_pull_told: HashSet::new(), unbound_told: HashSet::new(), rename_prev: Vec::new(), rename_told: Default::default(), relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new)), title_names: Arc::new(crate::launch::term::partner_title_names), terms_noted: Default::default(), term_noter: term_note::real(), term_layout: term_note::layout(), window_tells: Vec::new(),
         };
         c.restore();
         for w in &outbox_logs {
@@ -992,8 +994,21 @@ impl Core {
         for i in 0..self.pending.len() {
             match self.pending[i].target_id.clone() {
                 None => {
-                    let found = self.partner_at(&self.pending[i].target);
-                    self.pending[i].target_id = found;
+                    // 只有收件名的紀錄（舊版存檔、群組點名）：名單上恰好一位叫這個名字才補代號。
+                    // 同名好幾位時不知道是哪一位，不綁（不取名單排第一的那位），留著沒代號，等只剩一位時再補
+                    let at = self.partners_at(None, &self.pending[i].target);
+                    match at.as_slice() {
+                        [one] => self.pending[i].target_id = Some(one.clone()),
+                        [] => {}
+                        many => {
+                            if self.unbound_told.len() > 2000 {
+                                self.unbound_told.clear();
+                            }
+                            if self.unbound_told.insert(self.pending[i].id.clone().into()) {
+                                self.log.line(&format!("pending id={}: {} windows share the target name, not bound to any of them", self.pending[i].id, many.len()));
+                            }
+                        }
+                    }
                 }
                 Some(id) if self.pending[i].state != State::Forwarding => {
                     if let Some(current) = self.roster.iter().find(|w| w.partner_id.as_ref() == Some(&id)).map(|w| w.name.clone()) {
@@ -1862,24 +1877,30 @@ impl Core {
         format!("{text}\n{}", self.corr.path_line(partner))
     }
 
+    /// 只有收件名時：名字對到名單上的哪一位就是哪一位（同名取排前面的）
     fn deliver(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let r = self.deliver_raw(id, to, text);
-        if let (true, Some(id)) = (r.is_ok(), self.partner_at(to)) {
-            self.active.insert(id, self.now);
+        let at = self.partner_at(to);
+        self.deliver_at(id, at.as_ref(), to, text)
+    }
+
+    /// 已經知道收件是名單上的哪一位（收信路徑從信上的代號或名單認到的）：交付就照這一位，不再拿名字找人
+    fn deliver_at(&mut self, id: &str, at: Option<&PartnerId>, to: &str, text: &str) -> Result<(), String> {
+        let r = self.deliver_raw(id, at, to, text);
+        if let (true, Some(p)) = (r.is_ok(), at) {
+            self.active.insert(p.clone(), self.now);
         }
         r
     }
 
-    fn deliver_raw(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let at = self.partner_at(to);
-        let eng = self.engine_of(at.as_ref());
+    fn deliver_raw(&mut self, id: &str, at: Option<&PartnerId>, to: &str, text: &str) -> Result<(), String> {
+        let eng = self.engine_of(at);
         if eng != "claude" {
             return match &self.engines {
                 Some(e) => e.deliver(&eng, id, to, text),
                 None => Err(format!("沒有載入「{eng}」引擎")),
             };
         }
-        if self.is_respond(at.as_ref()) {
+        if self.is_respond(at) {
             // worker 自己回答，不會回 SENT：不登記追蹤，交出去就算已轉交（各呼叫處接著呼叫 on_sent）
             // 這裡刻意不經 `raw_of`（#2498 前置條件 4）：自動回信的名字來自設定 `cfg.respond`，worker 自己扮那個視窗，
             // 不是任何一個真的視窗，所以不在對照表（表只由 `claude_roster` 的視窗算出，自動回信那一筆是名單算完才插進去的）；
@@ -2020,9 +2041,11 @@ impl Core {
     /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
     /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
     pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
-        // 收件人直接寫夥伴代號（寄信位址也收代號）：先換成那位現在的視窗名，後面送進視窗、查心跳都照視窗名
-        let by_id = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok());
-        if let Some(named) = by_id.and_then(|t| self.window(self.partner_at(t).as_ref())).map(|w| w.name.clone()) {
+        // 收件人直接寫夥伴代號（寄信位址也收代號）：認出的那位（要在名單上）一路留到送出；
+        // 問引擎、查心跳、查同名、交付都用這一位，不再拿名字回頭找（同名時名字會對到名單上排第一的那位）。
+        // 信上的收件字仍換成那位現在的視窗名，給送進視窗、通知、記錄用
+        let by_id: Option<PartnerId> = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok()).and_then(|t| self.partner_at(t));
+        if let Some(named) = self.window(by_id.as_ref()).map(|w| w.name.clone()) {
             m.to_agent = Some(named);
         }
         // #2498 3b-2：舊版 asn-cli 或別台的信寫的收件人可能是視窗現名（raw）；名單上找不到、但對得回某個視窗的 ASN 用的名字，就當成寄給它
@@ -2042,7 +2065,7 @@ impl Core {
                 return Some(to);
             }
             // 這個視窗自己在收信（recv 心跳 90 秒內且 pid 活著）：橋不轉、不 ack；心跳過期就照舊轉交（只有 Claude 視窗會自己收信）
-            let at = self.partner_at(&to);
+            let at = by_id.clone().or_else(|| self.partner_at(&to));
             if self.engine_of(at.as_ref()) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
                 if self.self_handled.insert(m.id.clone().into()) {
                     self.log.line(&format!("id={} to={to} window receives by itself (recv heartbeat): bridge skips", m.id));
@@ -2093,9 +2116,18 @@ impl Core {
                 }
             },
         };
-        // 收件位址到這裡換一次代號，之後問視窗都拿它；同名時 matched 有好幾位
-        let matched = self.partners_at(None, &target);
-        let to = matched.first().cloned();
+        // 收件位址到這裡換一次代號，之後問視窗都拿它；同名時 matched 有好幾位。
+        // 寫代號寄來的：就是認出的那位（不在名單上就沒有這一位，照「找不到／先留著」處理），matched 只是同名的那幾位，給同名檢查數人頭
+        let mut matched = self.partners_at(None, &target);
+        let to = match &by_id {
+            Some(id) => {
+                if !matched.contains(id) {
+                    matched = vec![id.clone()];
+                }
+                Some(id.clone())
+            }
+            None => matched.first().cloned(),
+        };
         // 「寄回成功才 ack」的引擎（Aegis）：寄件人說不需回覆也照問、照回（和 Node 版一樣）；其他引擎維持原行為
         let always = { let eng = self.engine_of(to.as_ref()); self.engines.as_ref().is_some_and(|e| e.always_replies(&eng)) };
         let no_reply = (!wants_reply(m.expects_reply, &m.body) && !always) || m.is_system_notice();
@@ -2122,7 +2154,7 @@ impl Core {
             return None;
         };
         // 同名的 Claude 視窗有兩個以上（#584）：不交給收發員，跟寄件人講清楚，信留在信箱等剩一個時自動重送
-        if let Some(r) = self.dup_gate(&m, &matched, &target, &Origin::of(&p)).await {
+        if let Some(r) = self.dup_gate(&m, (&to, &matched), &target, &Origin::of(&p)).await {
             return r;
         }
         // 本人傳來的「/指令」：目標是有 ASN 外掛的 Claude 視窗就交給外掛執行（背景等它做完，不擋其他信）；
@@ -2199,7 +2231,7 @@ impl Core {
         let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
         let text = format!("{}\n{}{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") }, body);
         let text = self.with_path_line(text, Some(&to));
-        match self.deliver(&m.id, &target, &text) {
+        match self.deliver_at(&m.id, Some(&to), &target, &text) {
             Ok(_) => {
                 self.log.line(&format!("handed id={} from={}/{} to={target}", m.id, m.from_node, from_agent));
                 self.note_if_notice(&m.id, &m.body, m.is_system_notice());
@@ -2488,10 +2520,16 @@ impl Core {
 
     /// 對不上任何來信的回覆：該視窗 24 小時內有最近一次交辦它的寄件人，就轉給他；沒有才丟棄
     async fn forward_unmatched(&mut self, from: &str, text: &str, expects: Option<bool>) {
-        let lr = self.partner_at(from).and_then(|id| self.last_requester.get(&id).cloned());
+        // 名單上同名好幾位時不知道是哪一位在回，不能拿排第一那位的最近交辦者
+        let at = self.partners_at(None, from);
+        let lr = match at.as_slice() {
+            [one] => self.last_requester.get(one).cloned(),
+            _ => None,
+        };
         let keep = self.cfg.late_keep_ms;
         let Some(lr) = lr.filter(|l| self.now.saturating_sub(l.t) <= keep) else {
-            self.log.line(&format!("unmatched reply from {from} ({} chars) dropped: no pending mail and no requester within {}h", text.chars().count(), keep / 3_600_000));
+            let why = if at.len() > 1 { format!("{} windows share this name, requester unknown", at.len()) } else { format!("no pending mail and no requester within {}h", keep / 3_600_000) };
+            self.log.line(&format!("unmatched reply from {from} ({} chars) dropped: {why}", text.chars().count()));
             return;
         };
         let o = Origin { id: lr.mail_id.clone(), from_node: lr.from_node.clone(), from_agent: lr.from_agent.clone() };
@@ -2642,6 +2680,11 @@ impl Core {
         // 候選：這個視窗的、已轉交完成的信。還在等的優先；沒有才輪到已通知過「沒回」仍保留的（遲到的回覆，先進先出）。
         // 照代號對（同名的別位對不上）；回覆的視窗剛關掉、名單上沒有了，目錄還認得它是哪位
         let replier = self.partner_seen(from);
+        // 名單上同名好幾位：只憑視窗名認不出是誰在回，不配到任何一封信（不取名單排第一的那位），照對不上的回覆處理
+        let same_name = self.partners_at(None, from).len();
+        if same_name > 1 {
+            self.log.line(&format!("reply from {from}: {same_name} windows share this name, cannot tell which one replied: not matched to any mail (re={})", mail_id.as_deref().unwrap_or("-")));
+        }
         let theirs = |p: &Pending| replier.is_some() && p.target_id == replier;
         let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| theirs(&self.pending[i]) && self.pending[i].state != State::Forwarding).collect();
         let active: Vec<usize> = cands.iter().copied().filter(|&i| self.pending[i].state != State::Notified).collect();

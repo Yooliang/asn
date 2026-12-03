@@ -3572,6 +3572,7 @@ mod compact;
 mod names;
 mod resume_names;
 mod lock_identity;
+mod corr_names;
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

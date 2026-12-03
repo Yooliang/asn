@@ -2879,6 +2879,10 @@ mod name_gate_it;
 mod name_map_it;
 mod name_tables_it;
 mod identity_it;
+mod reply_same_name_it;
+mod pending_unbound_it;
+mod corrlog_header_it;
+mod room_notice_absent_it;
 
 
 // ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------
@@ -3323,6 +3327,7 @@ async fn 名單回報_外掛狀態只在第一次與變化時附_沒有狀態或
 }
 
     mod dup;
+    mod by_id;
 }
 
 // ---- 名單即時回報（外掛狀態檔一變就報）------------------------------------------------------------

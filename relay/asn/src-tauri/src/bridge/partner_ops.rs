@@ -1192,7 +1192,16 @@ impl PartnerOps {
         };
         let body = format!("下令：{who}（{}）\n動作：{what}\n結果：{label}{}", if op.created_at.is_empty() { "時間不明".to_string() } else { clean(&op.created_at, 40) }, if r.detail.is_empty() { String::new() } else { format!("，{}", clean(&r.detail, 200)) });
         let id = clean(&op.id, 40);
-        self.corr_op(self.partner_of(&op.partner_id), &op.name, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &who, to: &op.name, id: &id, body: &body, attachments: &[] });
+        // 名字用目錄記的現名（視窗已關掉、手機送來的是舊名時也一樣）；目錄沒有才用指令帶的名字
+        let partner = self.partner_of(&op.partner_id);
+        let shown = self.current_name(partner.as_ref()).unwrap_or_else(|| clean(&op.name, PARTNER_NAME_MAX));
+        self.corr_op(partner, &shown, &Entry { ts_ms: self.env.now_ms(), dir: Dir::Op, from: &who, to: &shown, id: &id, body: &body, attachments: &[] });
+    }
+
+    /// 夥伴目錄記的視窗現名；沒有目錄、目錄沒有這一位回 None
+    fn current_name(&self, partner: Option<&PartnerId>) -> Option<String> {
+        let directory = self.directory.lock().unwrap().clone()?;
+        directory.wire_name(partner?).map(|n| n.to_string())
     }
 
     // ---- 執行（會等待，放在背景執行緒）------------------------------------------------------------

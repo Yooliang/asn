@@ -83,6 +83,18 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
     position(ws, key).map(|i| &ws[i])
 }
 
+/// 找不到這個工作者
+pub const NOT_FOUND: &str = "找不到這個工作者";
+/// 清單裡有兩位以上用了同一個固定編號鍵（多半是手抄設定）：不猜是哪一位，請本人處理
+pub const KEY_SHARED: &str = "有兩位工作者用同一個固定編號，請在電腦上處理";
+/// 名冊暫時讀不到（被占用、權限）：這次什麼都沒動（細節記 log）
+pub const ROSTER_UNREADABLE: &str = "名冊暫時讀不到，什麼都沒動，請稍後再試";
+
+/// 清單裡找不到「恰好一位」時要回的原因：是真的沒有，還是兩位以上共用同一個固定編號鍵
+fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
+    if ws.iter().filter(|s| s.key == *key).count() > 1 { KEY_SHARED } else { NOT_FOUND }
+}
+
 pub struct AcpAdminImpl {
     pub workers: Arc<Mutex<Vec<Slot>>>,
     /// 接手用：做工作者的函式、存對話編號的帳本、接手名冊檔、通知名單有變的通道、等載入的上限
@@ -109,14 +121,24 @@ pub struct AdoptEnv {
     pub base: Arc<dyn Fn(&str) -> Result<WorkerCfg, String> + Send + Sync>,
 }
 
-/// 接手名冊（重啟後把專屬工作者建回來）：[(name, session_id, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補
-pub fn read_adopted(file: &Path) -> Vec<(String, String, String, String)> {
-    let Ok(t) = std::fs::read_to_string(file) else { return vec![] };
-    let Ok(v) = serde_json::from_str::<Value>(&t) else { return vec![] };
-    v.get("adopted").and_then(Value::as_array).into_iter().flatten().filter_map(|e| {
+/// 接手名冊（重啟後把專屬工作者建回來）：[(name, session_id, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
+/// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
+pub fn try_read_adopted(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
+    let t = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(format!("接手名冊讀不到：{e}")),
+    };
+    let v: Value = serde_json::from_str(&t).map_err(|e| format!("接手名冊讀不懂：{e}"))?;
+    Ok(v.get("adopted").and_then(Value::as_array).into_iter().flatten().filter_map(|e| {
         let g = |k: &str| e.get(k).and_then(Value::as_str).map(String::from).filter(|s| !s.is_empty());
         Some((g("name")?, g("session_id")?, g("cwd")?, g("worker_id").unwrap_or_default()))
-    }).collect()
+    }).collect())
+}
+
+/// 同 [`try_read_adopted`]，讀不到就當空。只給沒有地方記 log 的呼叫端（每輪重算的提示清單、測試）用
+pub fn read_adopted(file: &Path) -> Vec<(String, String, String, String)> {
+    try_read_adopted(file).unwrap_or_default()
 }
 
 /// 改接手名冊的唯一寫入點：只動 `edit` 指到的那幾筆，其他筆原樣保留（含沒有 worker_id 的舊筆、讀不出欄位的筆）。
@@ -224,6 +246,26 @@ impl AcpAdminImpl {
         position(&ws, key).map(|i| ws[i].handle.clone())
     }
 
+    /// `find` 找不到時回給畫面的原因
+    fn missing(&self, key: &WorkerKey) -> &'static str {
+        missing_in(&self.workers.lock().unwrap(), key)
+    }
+
+    /// 名冊暫時讀不到：細節記 log，回給畫面的是簡短原因
+    fn unreadable(&self, doing: &str, e: String) -> String {
+        if let Some(env) = &self.adopt {
+            env.store.note(format!("acp: {doing}時名冊讀不到：{e}"));
+        }
+        ROSTER_UNREADABLE.to_string()
+    }
+
+    /// 這一位在不在「開新夥伴」名冊、接手名冊：(在開新夥伴名冊, 在接手名冊)。哪一份讀不到就回錯，呼叫端什麼都還沒動
+    fn memberships(&self, key: &WorkerKey, doing: &str) -> Result<(bool, bool), String> {
+        let partners = super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable(doing, e))?;
+        let adopted = try_read_adopted(&self.adopted_file).map_err(|e| self.unreadable(doing, e))?;
+        Ok((partners.iter().any(|(_, _, _, id)| key.is(id)), adopted.iter().any(|(_, _, _, id)| key.is(id))))
+    }
+
     /// 正叫這個名字的那一位（擋撞名用）
     fn holder_of(&self, name: &str) -> Option<WorkerHandle> {
         holding(&self.workers.lock().unwrap(), name).map(|s| s.handle.clone())
@@ -234,13 +276,14 @@ impl AcpAdminImpl {
         if !crate::bridge::name_gate::is_compliant(new_name) {
             return Err(BAD_NAME.into());
         }
-        let i = position(ws, key).ok_or("找不到這個工作者")?;
+        let i = position(ws, key).ok_or_else(|| missing_in(ws, key))?;
         let current = ws[i].name.as_str();
         if new_name.eq_ignore_ascii_case(current) {
             return Err("新名字和現在的一樣".into());
         }
-        let partners = super::partner_queue::read_partners(&self.partners_file);
-        let adopted = read_adopted(&self.adopted_file);
+        // 名冊讀不到就不能確認有沒有撞名、這位是不是名冊裡的：整個擋下，不當成「名冊是空的」
+        let partners = super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable("改名", e))?;
+        let adopted = try_read_adopted(&self.adopted_file).map_err(|e| self.unreadable("改名", e))?;
         // 這台電腦上的內建通道工作者，含名冊裡有但這次沒開起來的，名字不分大小寫都不能撞
         let same = |n: &str| n.eq_ignore_ascii_case(new_name);
         if ws.iter().any(|s| same(&s.name)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) {
@@ -335,27 +378,27 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
-        let w = self.find(key).ok_or("找不到這個工作者")?;
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_restart()?;
         Ok(json!({ "kind": "acp", "pid": pid, "kept_session": w.snapshot().has_session }))
     }
 
     fn stop(&self, key: &WorkerKey) -> Result<Value, String> {
-        let w = self.find(key).ok_or("找不到這個工作者")?;
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_stop()?;
         Ok(json!({ "kind": "acp", "pid": pid, "stopped": true }))
     }
 
     fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
-        let w = self.find(key).ok_or("找不到這個工作者")?;
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let (pid, restarted, saved) = w.admin_set_model(model, &self.models_file)?;
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
 
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
-        let w = self.find(key).ok_or("找不到這個工作者")?;
-        let in_partners = super::partner_queue::read_partners(&self.partners_file).iter().any(|(_, _, _, id)| key.is(id));
-        let in_adopted = read_adopted(&self.adopted_file).iter().any(|(_, _, _, id)| key.is(id));
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        // 名冊讀不到要和「不在名冊裡」分開講：讀不到時什麼都還沒動
+        let (in_partners, in_adopted) = self.memberships(key, "移除")?;
         if !in_partners && !in_adopted {
             return Err("這位寫在這台電腦的 agents.json，不能從這裡移除；請在電腦上改設定檔".into());
         }
@@ -403,7 +446,7 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
-        let w = self.find(key).ok_or("找不到這個工作者")?;
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_handover(note)?;
         Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
     }

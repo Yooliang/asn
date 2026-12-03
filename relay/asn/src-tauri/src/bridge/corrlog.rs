@@ -17,9 +17,15 @@ const MARK: char = '▌';
 /// 檔頭行（#109）：記這份記錄是哪位夥伴、目前叫什麼
 pub const HEADER_PREFIX: &str = "# 夥伴 ID：";
 
+/// 寫進標頭的名字、代號整理成單行：換行與其他控制字元（含 U+2028／U+2029）換成空白，頭尾空白去掉。
+/// 內文的行首記號靠縮排處理（見 `clip_body`），標頭沒有內文那一套，所以名字一律先走這裡
+pub fn one_line(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).collect::<String>().trim().to_string()
+}
+
 /// 檔頭行內容：`# 夥伴 ID：p_xxx｜目前名字：甲`
 pub fn header_line(partner_id: &str, name: &str) -> String {
-    format!("{HEADER_PREFIX}{partner_id}｜目前名字：{name}")
+    format!("{HEADER_PREFIX}{}｜目前名字：{}", one_line(partner_id), one_line(name))
 }
 
 /// 切出檔頭行（有的話）與其餘內容
@@ -227,7 +233,7 @@ fn render(e: &Entry) -> String {
         Dir::Direct => "自行回信",
         Dir::Op => "視窗管理",
     };
-    let mut s = format!("{MARK} {} {label}｜{} → {}｜id={}\n", stamp(e.ts_ms), e.from, e.to, e.id);
+    let mut s = format!("{MARK} {} {label}｜{} → {}｜id={}\n", stamp(e.ts_ms), one_line(e.from), one_line(e.to), one_line(e.id));
     if !e.attachments.is_empty() {
         s.push_str(&format!("附件：{}\n", e.attachments.join("、")));
     }

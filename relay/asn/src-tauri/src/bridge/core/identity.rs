@@ -118,12 +118,17 @@ impl Core {
         self.identity.directory.resolve_address(to_id, address)
     }
 
-    /// 記帳用（往來記錄）：名單上對得到就是那位；視窗剛關掉、名單上沒有了，目錄裡恰好一位叫這個位址才算
+    /// 記帳用（往來記錄）、回覆認人用：名單上恰好一位叫這個位址就是那位；視窗剛關掉、名單上沒有了，目錄裡恰好一位叫這個位址才算。
+    /// 名單上同名好幾位時只憑名字認不出是哪一位，回 None（不取名單排第一的那位，免得記到、配到別位頭上）
     pub(super) fn partner_seen(&self, address: &str) -> Option<PartnerId> {
-        self.partner_at(address).or_else(|| match self.resolved(None, address) {
-            Resolve::One(id) => Some(id),
+        match self.partners_at(None, address).as_slice() {
+            [one] => Some(one.clone()),
+            [] => match self.resolved(None, address) {
+                Resolve::One(id) => Some(id),
+                _ => None,
+            },
             _ => None,
-        })
+        }
     }
 
     /// 目錄裡這個位址對得到的每一位（在線的優先，都離線才回離線的）。同名另開過的位址離線時不只一位：

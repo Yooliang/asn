@@ -112,6 +112,8 @@ fn room_delivery_text(seq: u64, target: &str, kind: &str, skipped: u32) -> Strin
 mod notice_tests {
     use super::*;
 
+    mod key;
+
     #[test]
     fn 群組失敗通知三種說法_沒轉交_可能沒轉交_收到了但回覆被擋下() {
         let a = room_notice_text(5, "@甲", 0, false, false, "", None);
@@ -217,6 +219,16 @@ pub(super) struct NoticeKey {
     /// 空字串＝轉交失敗；`retry`＝排了補送；其他＝卡住或被拒的種類
     kind: String,
     to: Option<PartnerId>,
+    /// 收件人不在名單上（沒有代號）時寫的收件字串：不同的缺席收件人各自通知、各自冷卻。有代號時留空
+    absent: String,
+}
+
+impl NoticeKey {
+    /// `to`＝名單上認出的那一位；沒有（收件人不在名單上）就改用收件字串 `written` 分開
+    pub(super) fn of(room: &str, kind: &str, to: Option<&PartnerId>, written: &str) -> NoticeKey {
+        let absent = if to.is_some() { String::new() } else { written.to_string() };
+        NoticeKey { room: room.to_string(), kind: kind.to_string(), to: to.cloned(), absent }
+    }
 }
 
 impl Core {
@@ -252,7 +264,7 @@ impl Core {
             self.log.line(&format!("room failure notice not posted id={id}: the failed message is itself a notice"));
             return;
         }
-        let key = NoticeKey { room: room.id.clone(), kind: String::new(), to: p.target_id.clone() };
+        let key = NoticeKey::of(&room.id, "", p.target_id.as_ref(), &p.target);
         let Some(skipped) = self.room_notice_turn(&key) else {
             self.log.line(&format!("room failure notice skipped id={id}: posted recently for {}", p.target));
             return;
@@ -269,7 +281,7 @@ impl Core {
     pub(super) async fn room_retry_wait_notice(&mut self, id: &str, why: &str) {
         let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return };
         let (Some(room), Some(code)) = (p.room, upstream_5xx(why)) else { return };
-        let key = NoticeKey { room: room.id.clone(), kind: "retry".into(), to: p.target_id.clone() };
+        let key = NoticeKey::of(&room.id, "retry", p.target_id.as_ref(), &p.target);
         if self.room_notice_turn(&key).is_none() {
             self.log.line(&format!("room retry-wait notice skipped id={id}: posted recently for {}", p.target));
             return;
@@ -284,7 +296,7 @@ impl Core {
 
     /// 群組訊息卡在對方視窗或被拒：貼一則說明。每種情況各自冷卻，卡住之後被拒絕還是貼得出來
     pub(super) async fn room_delivery_notice(&mut self, room: &RoomRef, to: Option<&PartnerId>, target: &str, kind: &str) {
-        let key = NoticeKey { room: room.id.clone(), kind: kind.to_string(), to: to.cloned() };
+        let key = NoticeKey::of(&room.id, kind, to, target);
         let Some(skipped) = self.room_notice_turn(&key) else {
             self.log.line(&format!("room delivery {kind} notice skipped room={} #{}: posted recently for {target}", room.id, room.seq));
             return;

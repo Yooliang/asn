@@ -1,0 +1,157 @@
+//! 名冊讀不到（被占用、權限）不能當成「沒有這個人／已經刪掉」：讀檔函式回錯、移除與改名講對原因、開機時記 log 並在之後再試；
+//! 固定編號撞鍵時遠端管理講清楚是撞鍵。
+use super::*;
+use crate::bridge::engines::acp::ADOPTED_FILE;
+use crate::bridge::engines::acp_admin::{try_read_adopted, KEY_SHARED, NOT_FOUND, ROSTER_UNREADABLE};
+
+fn key(k: &str) -> WorkerKey {
+    WorkerKey::new(k).unwrap()
+}
+
+fn partners_json(cwd: &Path, rows: &[(&str, &str)]) -> String {
+    let c = cwd.to_string_lossy().to_string();
+    let list: Vec<Value> = rows.iter().map(|(n, k)| json!({ "name": n, "profile": "grok", "cwd": c, "worker_id": k })).collect();
+    json!({ "version": 1, "partners": list }).to_string()
+}
+
+/// 把這個路徑變成資料夾：檔案還在、但讀不了內容（和被占用、沒權限一樣，不是「找不到」）
+fn make_unreadable(file: &Path) {
+    let _ = std::fs::remove_file(file);
+    std::fs::create_dir(file).unwrap();
+}
+
+#[test]
+fn 名冊檔不在是空名冊_讀不到才回錯() {
+    let d = tempfile::tempdir().unwrap();
+    let (p, a) = (d.path().join(PARTNERS_FILE), d.path().join(ADOPTED_FILE));
+    assert_eq!(try_read_partners(&p), Ok(vec![]), "沒有名冊檔＝空名冊");
+    assert_eq!(try_read_adopted(&a), Ok(vec![]));
+    std::fs::write(&p, "{壞").unwrap();
+    assert!(try_read_partners(&p).unwrap_err().contains("名冊讀不懂"));
+    make_unreadable(&p);
+    make_unreadable(&a);
+    assert!(try_read_partners(&p).unwrap_err().contains("名冊讀不到"));
+    assert!(try_read_adopted(&a).unwrap_err().contains("接手名冊讀不到"));
+    assert!(read_partners(&p).is_empty(), "沒有地方記 log 的呼叫端照舊拿到空清單");
+}
+
+#[test]
+fn 從名冊刪掉一位_存檔讀不到要回錯_沒有名冊檔才算成功() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(PARTNERS_FILE);
+    assert_eq!(forget(&f, &key("k1")), Ok(()), "本來就沒有名冊檔");
+    std::fs::write(&f, partners_json(d.path(), &[("小格", "k1"), ("小雙", "k2")])).unwrap();
+    forget(&f, &key("k1")).unwrap();
+    assert_eq!(read_partners(&f).into_iter().map(|p| p.3).collect::<Vec<_>>(), vec!["k2".to_string()], "只刪那一位");
+    make_unreadable(&f);
+    let e = forget(&f, &key("k2")).unwrap_err();
+    assert!(e.contains("名冊讀不到"), "讀不到不能回成功：{e}");
+}
+
+#[tokio::test]
+async fn 移除_名冊讀不到時講讀不到_什麼都不動() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let file = work.path().join(PARTNERS_FILE);
+    std::fs::write(&file, partners_json(cwd.path(), &[("小格", "k-one")])).unwrap();
+    let (eng, seen, logs) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    let admin = eng.acp_admin().unwrap();
+    make_unreadable(&file);
+    assert_eq!(admin.remove(&key("k-one")).unwrap_err(), ROSTER_UNREADABLE, "不能講成「寫在設定檔、不能移除」");
+    assert!(admin.has_worker(&key("k-one")), "什麼都沒動：工作者還在清單上");
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("移除時名冊讀不到")).count(), 1, "細節記一行");
+    // 改名一樣：名冊讀不到就不能確認有沒有撞名
+    assert_eq!(admin.rename(&key("k-one"), "小新").unwrap_err(), ROSTER_UNREADABLE);
+    eng.stop();
+}
+
+#[tokio::test]
+async fn 開機時名冊讀不到_記一行_之後每輪再試_讀到了才建回來() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let file = work.path().join(PARTNERS_FILE);
+    make_unreadable(&file);
+    let (eng, seen, logs) = id_engine(work.path(), &env);
+    let unreadable = || logs.lock().unwrap().iter().filter(|l| l.contains("「開新夥伴」名冊讀不到")).count();
+    assert_eq!(unreadable(), 1, "開機時記一行：{:?}", logs.lock().unwrap());
+    assert!(eng.list().await.unwrap().is_empty() && seen.lock().unwrap().is_empty());
+    for _ in 0..3 {
+        eng.poll();
+    }
+    assert_eq!(unreadable(), 1, "還是讀不到：安靜等下一輪，不每輪重複記");
+    // 名冊讀得到了：下一輪補建回來；再輪詢也不會建第二次
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::write(&file, partners_json(cwd.path(), &[("小格", "k-late")])).unwrap();
+    eng.poll();
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    eng.poll();
+    eng.poll();
+    let listed: Vec<Option<String>> = eng.list().await.unwrap().into_iter().map(|w| w.worker_id).collect();
+    assert_eq!(listed, vec![Some("k-late".to_string())], "補建回來、只有一位：{:?}", logs.lock().unwrap());
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("名冊讀得到了")).count(), 1);
+    eng.stop();
+}
+
+#[tokio::test]
+async fn 開機時接手名冊讀不到_之後讀到了補建回來() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let c = cwd.path().to_string_lossy().to_string();
+    let agents = json!({ "workers": [{ "name": "Grok", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": "grok", "worker_id": "base-key" }] });
+    std::fs::write(work.path().join("agents.json"), agents.to_string()).unwrap();
+    let file = work.path().join(ADOPTED_FILE);
+    make_unreadable(&file);
+    let (eng, seen, logs) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("接手名冊讀不到")).count(), 1, "{:?}", logs.lock().unwrap());
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::write(&file, json!({ "version": 1, "adopted": [{ "name": "接手甲", "session_id": "sess-grok1", "cwd": c, "worker_id": "adopted-key" }] }).to_string()).unwrap();
+    eng.poll();
+    wait_for(|| seen.lock().unwrap().iter().any(|(_, k)| k == "adopted-key")).await;
+    let mut listed: Vec<Option<String>> = eng.list().await.unwrap().into_iter().map(|w| w.worker_id).collect();
+    listed.sort();
+    assert_eq!(listed, vec![Some("adopted-key".to_string()), Some("base-key".to_string())]);
+    eng.stop();
+}
+
+#[tokio::test]
+async fn 重啟建回接手工作者時_名字已被別位用著_記一行不是靜默跳過() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let c = cwd.path().to_string_lossy().to_string();
+    let agents = json!({ "workers": [{ "name": "接手甲", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": "grok", "worker_id": "cfg-key" }] });
+    std::fs::write(work.path().join("agents.json"), agents.to_string()).unwrap();
+    let adopted = json!({ "version": 1, "adopted": [{ "name": "接手甲", "session_id": "sess-grok1", "cwd": c, "worker_id": "adopted-key" }] });
+    std::fs::write(work.path().join(ADOPTED_FILE), adopted.to_string()).unwrap();
+    let (eng, seen, logs) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    let hits = logs.lock().unwrap().iter().filter(|l| l.contains("接手甲") && l.contains("已有同名的工作者")).count();
+    assert_eq!(hits, 1, "{:?}", logs.lock().unwrap());
+    assert_eq!(eng.list().await.unwrap().len(), 1, "只有手寫的那一位");
+    assert_eq!(std::fs::read_to_string(work.path().join(ADOPTED_FILE)).unwrap(), adopted.to_string(), "名冊那筆原樣留著");
+    eng.stop();
+}
+
+#[tokio::test]
+async fn 固定編號撞鍵時遠端管理講撞鍵_不是找不到() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let text = json!({ "workers": [
+        { "name": "甲", "engine": "acp", "command": "x", "worker_id": "same-key" },
+        { "name": "乙", "engine": "acp", "command": "x", "worker_id": "same-key" },
+        { "name": "丙", "engine": "acp", "command": "x", "worker_id": "solo-key" },
+    ] }).to_string();
+    std::fs::write(work.path().join("agents.json"), text).unwrap();
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    wait_for(|| seen.lock().unwrap().len() >= 3).await;
+    let admin = eng.acp_admin().unwrap();
+    let shared = key("same-key");
+    assert_eq!(admin.remove(&shared).unwrap_err(), KEY_SHARED);
+    assert_eq!(admin.restart(&shared).unwrap_err(), KEY_SHARED);
+    assert_eq!(admin.stop(&shared).unwrap_err(), KEY_SHARED);
+    assert_eq!(admin.rename(&shared, "新名字").unwrap_err(), KEY_SHARED);
+    assert_eq!(admin.remove(&key("no-such-key")).unwrap_err(), NOT_FOUND, "真的沒有這一位還是原來的說法");
+    assert!(KEY_SHARED.contains("兩位工作者用同一個固定編號") && KEY_SHARED.contains("在電腦上處理"));
+    eng.stop();
+}
