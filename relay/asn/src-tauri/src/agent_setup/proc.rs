@@ -218,8 +218,24 @@ impl Drop for RealProc {
     }
 }
 
+/// 跑短命令時，各呼叫端不同的幾個值：輪詢間隔、輸出上限，與三種失敗訊息的開頭
+pub(super) struct CaptureOpts {
+    pub poll: Duration,
+    pub max_out: u64,
+    pub spawn_fail: &'static str,
+    pub wait_fail: &'static str,
+    pub timed_out: &'static str,
+}
+
 /// 跑一個短命令、取標準輸出（最多 8 KB）與結束碼；逾時只結束自己啟動的這一棵並回錯
 pub fn run_capture(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
+    const OPTS: CaptureOpts =
+        CaptureOpts { poll: Duration::from_millis(50), max_out: 8192, spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: "指令跑太久，已結束它" };
+    run_capture_with(exe, args, timeout, &OPTS)
+}
+
+/// `run_capture` 的本體：啟動、輪詢、逾時只結束自己啟動的這一棵、讀標準輸出；有差別的值由 `o` 帶進來
+pub(super) fn run_capture_with(exe: &Path, args: &[&str], timeout: Duration, o: &CaptureOpts) -> Result<(i32, String), String> {
     use std::io::Read;
     let mut child = Command::new(exe)
         .no_window()
@@ -228,26 +244,26 @@ pub fn run_capture(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32,
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("無法執行指令：{e}"))?;
+        .map_err(|e| format!("{}：{e}", o.spawn_fail))?;
     let pid = child.id();
     let start = Instant::now();
     let code = loop {
         match child.try_wait() {
             Ok(Some(st)) => break st.code().unwrap_or(-1),
             Ok(None) => {}
-            Err(e) => return Err(format!("等不到指令結束：{e}")),
+            Err(e) => return Err(format!("{}：{e}", o.wait_fail)),
         }
         if start.elapsed() >= timeout {
             let _ = Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
             let _ = child.kill();
             let _ = child.wait();
-            return Err("指令跑太久，已結束它".to_string());
+            return Err(o.timed_out.to_string());
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(o.poll);
     };
     let mut out = String::new();
     if let Some(so) = child.stdout.take() {
-        let _ = so.take(8192).read_to_string(&mut out);
+        let _ = so.take(o.max_out).read_to_string(&mut out);
     }
     Ok((code, out))
 }

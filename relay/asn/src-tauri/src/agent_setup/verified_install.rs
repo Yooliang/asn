@@ -513,37 +513,15 @@ impl Exec for RealExec {
 
 impl RealExec {
     fn version_impl(exe: &Path, timeout: Duration) -> Result<String, String> {
-        use crate::nowin::NoWindow;
-        use std::process::{Command, Stdio};
-        let mut child = Command::new(exe)
-            .no_window()
-            .arg("--version")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("無法執行 --version：{e}"))?;
-        let pid = child.id();
-        let start = std::time::Instant::now();
-        loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) => {}
-                Err(e) => return Err(format!("等不到 --version 結束：{e}")),
-            }
-            if start.elapsed() >= timeout {
-                let _ = Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("--version 跑太久，已結束它".to_string());
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        let mut out = String::new();
-        if let Some(so) = child.stdout.take() {
-            let _ = so.take(4096).read_to_string(&mut out);
-        }
-        Ok(out)
+        use super::proc::{run_capture_with, CaptureOpts};
+        const OPTS: CaptureOpts = CaptureOpts {
+            poll: Duration::from_millis(100),
+            max_out: 4096,
+            spawn_fail: "無法執行 --version",
+            wait_fail: "等不到 --version 結束",
+            timed_out: "--version 跑太久，已結束它",
+        };
+        run_capture_with(exe, &["--version"], timeout, &OPTS).map(|(_, out)| out)
     }
 }
 
