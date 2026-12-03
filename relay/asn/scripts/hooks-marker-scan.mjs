@@ -3,8 +3,7 @@
 // 發版 CI 對正式 exe 要求「掃不到」、對 hooks 版 exe 要求「掃得到」：兩邊都驗，才不會因為標記被優化掉或編碼改了而假綠。
 // 用法：node scripts/hooks-marker-scan.mjs --absent <正式 exe> --present <hooks 版 exe>（可重複給）
 import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import path from 'node:path'
+import { isMainScript } from './root.mjs'
 
 /** 標記字串。只准出現在這支腳本與測試；Rust 那邊只有 feature 開時才編進去（所以這個字面值不准寫進任何會編進 exe 的檔案） */
 export const MARKER = 'ASN_TEST_HOOKS_ENABLED_MARKER'
@@ -53,4 +52,4 @@ export function main(argv = process.argv.slice(2)) {
   return bad === 0 ? 0 : 1
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main())
+if (isMainScript(import.meta.url)) process.exit(main())

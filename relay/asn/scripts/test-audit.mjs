@@ -22,12 +22,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript, root as ROOT, scriptsDir as SCRIPTS_DIR } from './root.mjs'
 
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-const ROOT = path.join(HERE, '..')
 const UI_DIR = path.join(ROOT, 'ui')
-const SCRIPTS_DIR = HERE
 const FRAGILE = ['ui/m.html', 'ui/lib/settings-panel.mjs', 'ui/list.html', 'ui/m.js']
 /** 腳本內容有這些字，就是會自己啟動／操作瀏覽器（smoke-ui 靠 findBrowser 找 Chrome）。 */
 const BROWSER_SCRIPT_RE = /findBrowser|puppeteer|--headless|Page\.navigate|Runtime\.evaluate/
@@ -220,4 +217,4 @@ function main(argv) {
   console.log(text)
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2))
+if (isMainScript(import.meta.url)) main(process.argv.slice(2))

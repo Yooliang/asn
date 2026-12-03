@@ -9,11 +9,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { FAKE_KEY, startFakeRelay } from '../test/fake-relay.mjs'
 import { demoUploadUrl, pngDataUrl } from '../test/png.mjs'
+import { isMainScript, root } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const releaseName = process.platform === 'win32' ? 'asn.exe' : 'asn'
 export const defaultExe = path.join(root, 'src-tauri', 'target', 'release', releaseName)
 // e2e 專用的 test-hooks 版 exe（#2163 PR-3b）：ASN_SHOT_LOGIN、ASN_SHOT_TOAST_LENIENT 只有這一份讀得到；正式版（上面那份）讀不到。
@@ -125,7 +124,7 @@ export async function runShot(outDir, exe = defaultExe, { timeoutMs = 90_000, no
   return result
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const out = path.resolve(process.argv[2] ?? 'shots')
   // 第三個參數之後：exe 路徑；環境變數 ASN_SHOT_ME 可放 JSON 設定（如 {"tabDim":"engine","groupDim":"device"}）；
   // 整合模式是 {"winMode":"merged"}（欄位名是 winMode，不是 mode），再加 "shotNoChat":true 就不開任何對話、停在「開始」大幅廣告；

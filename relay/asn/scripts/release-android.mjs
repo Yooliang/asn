@@ -8,12 +8,11 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
 import { ANDROID_JSON, GOOGLE_SERVICES_REL, androidApkName, androidNotes, buildAndroidJson, makeRun, parseAndroidArgs, pushConfigWarning } from './release-android-lib.mjs'
 import { fail } from './release-lib.mjs'
+import { root } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const siteUpdate = path.join(root, '..', '..', 'site', 'public', 'update')
 let opts
 const { skip: skipSmoke, rest: androidArgv } = splitSkipFlag(process.argv.slice(2))

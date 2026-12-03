@@ -10,12 +10,11 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
 import { playVersionCode, suffixFromArgs } from './play-version.mjs'
 import { GOOGLE_SERVICES_REL, makeRun, pushConfigWarning, requireUploadKey, uploadKeyProblem } from './release-android-lib.mjs'
+import { root } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fail = m => { console.error(`建置中止：${m}`); process.exit(1) }
 
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version

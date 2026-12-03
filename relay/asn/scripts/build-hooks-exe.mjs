@@ -6,14 +6,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { checkMarker } from './hooks-marker-scan.mjs'
+import { isMainScript, root as asnRoot } from './root.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 const exeName = process.platform === 'win32' ? 'asn.exe' : 'asn'
 /** hooks 版 exe 的存放處（與正式版的 target/release 分開） */
-export const hooksExePath = (root = path.join(here, '..')) => path.join(root, 'src-tauri', 'target', 'e2e', exeName)
-export const releaseExePath = (root = path.join(here, '..')) => path.join(root, 'src-tauri', 'target', 'release', exeName)
+export const hooksExePath = (root = asnRoot) => path.join(root, 'src-tauri', 'target', 'e2e', exeName)
+export const releaseExePath = (root = asnRoot) => path.join(root, 'src-tauri', 'target', 'release', exeName)
 
 /**
  * cargo 參數：與 `tauri build` 同一組 release 設定，另加 test-hooks。
@@ -29,12 +28,11 @@ export const hooksBuildEnv = env => {
 }
 
 export function main(env = process.env) {
-  const root = path.join(here, '..')
   const fail = m => { console.error(`建 hooks 版中止：${m}`); process.exit(1) }
-  const r = spawnSync('cargo', hooksBuildArgs(), { cwd: root, stdio: 'inherit', env: hooksBuildEnv(env) })
+  const r = spawnSync('cargo', hooksBuildArgs(), { cwd: asnRoot, stdio: 'inherit', env: hooksBuildEnv(env) })
   if (r.status !== 0) fail(`cargo build 失敗（結束碼 ${r.status}）`)
-  const built = releaseExePath(root)
-  const dest = hooksExePath(root)
+  const built = releaseExePath()
+  const dest = hooksExePath()
   fs.mkdirSync(path.dirname(dest), { recursive: true })
   fs.copyFileSync(built, dest)
   // 建完立刻確認這一份真的有標記，沒有的話後面所有的 e2e 與證明都是假的
@@ -43,4 +41,4 @@ export function main(env = process.env) {
   console.log(`hooks 版已就緒：${dest}`)
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()
+if (isMainScript(import.meta.url)) main()

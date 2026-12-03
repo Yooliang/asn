@@ -10,12 +10,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { smokeGate, splitSkipFlag } from './smoke-gate.mjs'
 import { buildLatestJson, fail, installerName, installerUrl, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
 import { wezTermReady, wezTermReleaseGuard } from './fetch-wezterm.mjs'
+import { root } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const siteUpdate = path.join(root, '..', '..', 'site', 'public', 'update')
 
 let opts

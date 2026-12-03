@@ -11,12 +11,11 @@
 // 大寫常數解不出來（來自別的檔案）時保守地算進去。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMainScript, root } from './root.mjs'
 
 export const MIN_MS = 100
 const SELF_TEST = 'no-fixed-sleep-994.test.mjs'   // 守門測試自己的樣本字串含有被掃的寫法，不掃它
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-export const TEST_DIR = path.join(HERE, '..', 'test')
+export const TEST_DIR = path.join(root, 'test')
 export const BASELINE = path.join(TEST_DIR, 'golden', 'fixed-sleeps-baseline.json')
 
 const ARG = String.raw`(\d[\d_]*|[A-Z][A-Z0-9_]*(?:\s*[-+*]\s*\d[\d_]*)?)`
@@ -79,7 +78,7 @@ export function baselineText(files) {
   return JSON.stringify({ note: '測試裡睡固定毫秒數（≥100ms）的處數。只准減少；增加請改用 test/helpers/wait-for.mjs 的 waitFor。重新產生：node scripts/fixed-sleeps.mjs --update', files: sorted }, null, 2) + '\n'
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const cur = scanFixedSleeps()
   if (process.argv.includes('--update')) {
     fs.mkdirSync(path.dirname(BASELINE), { recursive: true })

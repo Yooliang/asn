@@ -59,7 +59,7 @@ test('發版：bump.mjs 會把 plugin.json 的 version 一起改（在暫存複�
     fs.mkdirSync(path.join(a, 'scripts'), { recursive: true })
     fs.mkdirSync(path.join(a, 'src-tauri'), { recursive: true })
     fs.mkdirSync(path.join(t, 'relay', 'claude-mod', '.claude-plugin'), { recursive: true })
-    fs.copyFileSync(path.join(root, 'scripts', 'bump.mjs'), path.join(a, 'scripts', 'bump.mjs'))
+    for (const f of ['bump.mjs', 'root.mjs']) fs.copyFileSync(path.join(root, 'scripts', f), path.join(a, 'scripts', f))   // bump 用 root.mjs 算位置，一起複製
     fs.writeFileSync(path.join(a, 'package.json'), '{\n  "version": "1.2.3"\n}\n')
     fs.writeFileSync(path.join(a, 'src-tauri', 'tauri.conf.json'), '{\n  "version": "1.2.3"\n}\n')
     fs.writeFileSync(path.join(a, 'src-tauri', 'Cargo.toml'), '[package]\nversion = "1.2.3"\n')

@@ -8,9 +8,9 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 import { changelogFirstSection } from './release-lib.mjs'
 import { checkAboveMax } from './play-version.mjs'
+import { isMainScript, root } from './root.mjs'
 
 export const PACKAGE_NAME = 'tw.yooliang.asn'
 export const SCOPE = 'https://www.googleapis.com/auth/androidpublisher'
@@ -275,7 +275,6 @@ ${alpha.message}
 }
 
 const main = async () => {
-  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
   const arg = process.argv.find(a => a.startsWith('--aab='))
   const aab = arg ? arg.slice(6) : path.join(root, 'src-tauri', 'target', 'play', `ASN_${version}_play.aab`)
@@ -305,4 +304,4 @@ const main = async () => {
     process.exit(1)
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMainScript(import.meta.url)) await main()

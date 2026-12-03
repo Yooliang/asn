@@ -10,13 +10,12 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { argText, connect, installCleanup, sleep } from './cdp-lib.mjs'
 import { readDevToolsPort } from './devtools-port.mjs'
 import { makeSmokeFiles, realInput } from './smoke-input.mjs'
 import { mpaneWidenProbeSource, motionMedia, findBrowser, injectSource, mountCheckSource, makeStableTracker, pagerSettleSource, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, pathOf, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
+import { root } from './root.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ui = path.join(root, 'ui')
 const fatal = m => { console.error(`冒煙測試無法執行：${m}`); process.exit(2) }
 

@@ -9,8 +9,9 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { resolvePaths, sha256 } from '../build-linux-bridge.mjs'
+import { isMainScript } from '../root.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const ASN_ROOT = path.join(here, '..', '..')
@@ -153,4 +154,4 @@ function main() {
   console.log('完成。舊單元 irori-relay-aegis 未被動到；停掉試跑：sudo systemctl disable --now ' + UNIT_NAME)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main()
+if (isMainScript(import.meta.url)) main()

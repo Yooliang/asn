@@ -6,10 +6,10 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { smokeGate, SKIP_FLAG } from './smoke-gate.mjs'
 import { wezTermReady, wezTermReleaseGuard } from './fetch-wezterm.mjs'
 import { installerName } from './release-lib.mjs'
+import { isMainScript, root } from './root.mjs'
 
 export const NOSIGN_CONFIG = path.join('src-tauri', 'tauri.nosign.conf.json')
 export const SUMS_NAME = 'SHA256SUMS.txt'
@@ -45,7 +45,6 @@ export const installerProblem = (exe, stat = f => fs.statSync(f)) => {
 }
 
 export function main(argv = process.argv.slice(2), env = process.env) {
-  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
   const fail = m => { console.error(`CI 建置中止：${m}`); process.exit(1) }
   const parsed = parseCiArgs(argv)
   if (parsed.error) fail(parsed.error)
@@ -92,4 +91,4 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   console.log(`已產生（未簽章）：${out}\n  ${name}、${SUMS_NAME}\n除錯檔：${debugDir}`)
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()
+if (isMainScript(import.meta.url)) main()

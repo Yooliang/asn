@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from './root.mjs'
 
 export const PROBE_EMAIL = 'probe@example.com'
 
@@ -56,4 +56,4 @@ export async function main(argv = process.argv.slice(2)) {
   return bad === 0 ? 0 : 1
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main())
+if (isMainScript(import.meta.url)) process.exit(await main())

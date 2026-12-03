@@ -8,7 +8,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript, root } from './root.mjs'
 
 // 版本與雜湊的唯一來源是 scripts/wezterm-pins.json（Linux 的 Rust 程式與 CI 也讀同一份）
 const PINS = JSON.parse(fs.readFileSync(new URL('./wezterm-pins.json', import.meta.url), 'utf8'))
@@ -26,7 +26,6 @@ const ZIP_NAME = BUNDLE.zip
 export const WEZTERM_ZIP_URL = `https://github.com/${WEZTERM_BUNDLE_REPO}/releases/download/${WEZTERM_BUNDLE_TAG}/${ZIP_NAME}`
 
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = path.join(root, 'src-tauri', 'resources', 'wezterm')
 const cacheDir = path.join(root, '.cache', 'wezterm')
 
@@ -119,6 +118,6 @@ export async function fetchWezTerm() {
   return true
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   fetchWezTerm().catch(e => { console.error(String(e.message || e)); process.exit(1) })
 }
