@@ -70,7 +70,7 @@ impl LoginAlerts {
         let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return a };
         let version = v.get("version").and_then(Value::as_u64);
         a.told = v.get("told").and_then(Value::as_array).into_iter().flatten().filter_map(|x| AlertKey::from_file(version, x.as_str()?)).collect();
-        a.last_sent = v.get("last_sent").and_then(Value::as_object).into_iter().flatten().filter_map(|(key, x)| Some((AlertKey::from_file(version, key)?, x.as_u64()?))).collect();
+        a.last_sent = alert_key::read_keyed_u64s(&v, "last_sent", version);
         a.last_sent.retain(|_, t| now.saturating_sub(*t) < LOGIN_GAP_MS);
         a
     }

@@ -53,6 +53,11 @@ pub fn mark_sent(w: &impl Windowed, last_sent: &mut HashMap<AlertKey, u64>, now:
     last_sent.insert(key, now);
 }
 
+/// 存檔裡 `field` 那個「鍵 → 數字」的物件：鍵要是這個版本認得的格式才收（舊格式、名字鍵丟掉），值不是整數的也丟掉
+pub fn read_keyed_u64s(v: &serde_json::Value, field: &str, version: Option<u64>) -> HashMap<AlertKey, u64> {
+    v.get(field).and_then(serde_json::Value::as_object).into_iter().flatten().filter_map(|(key, x)| Some((AlertKey::from_file(version, key)?, x.as_u64()?))).collect()
+}
+
 /// 測試用：每個標籤固定對到一個代號
 #[cfg(test)]
 pub fn test_partner(label: &str) -> PartnerId {

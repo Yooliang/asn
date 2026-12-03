@@ -63,9 +63,8 @@ impl WaitAlerts {
         let mut a = WaitAlerts { keep_until: now + RELOAD_KEEP_MS, ..Default::default() };
         let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return a };
         let version = v.get("version").and_then(Value::as_u64);
-        let map = |k: &str| -> HashMap<AlertKey, u64> { v.get(k).and_then(Value::as_object).into_iter().flatten().filter_map(|(key, x)| Some((AlertKey::from_file(version, key)?, x.as_u64()?))).collect() };
-        a.told = map("told");
-        a.last_sent = map("last_sent");
+        a.told = alert_key::read_keyed_u64s(&v, "told", version);
+        a.last_sent = alert_key::read_keyed_u64s(&v, "last_sent", version);
         a.last_sent.retain(|_, t| now.saturating_sub(*t) < SAME_WINDOW_GAP_MS);
         a
     }
