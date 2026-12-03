@@ -7,6 +7,7 @@ import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { makeStableTracker, waitUntil, settleSnapshotSource, SETTLE_QUIET_MS, SETTLE_QUIET_LATE_MS, LATE_QUIET_SCENARIOS, quietMsFor, motionMedia, BAR_PROBES, EXCLUDED_PAGES, GROUP_ITEMS, groupProbeSource, probeEntry, probeKind, MASK_PROBES, barProbeSource, probeSource, PARTNER_ME, SCENARIOS, browserCandidates, fakeTable, findBrowser, injectSource, maskProbeSource, mountCheckSource, parseSmokeArgs, pathOf, selectScenarios, tableFor } from '../scripts/smoke-lib.mjs'
 import { SKIP_WARNING, smokeGate, splitSkipFlag } from '../scripts/smoke-gate.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -259,7 +260,7 @@ test('手機群組附件情境（0.1.111）：沒有外部成員、有外部成�
   }
   const css = fs.readFileSync(fileURLToPath(new URL('../ui/mobile.css', import.meta.url)), 'utf8')
   assert.ok(!/\.is-room \.toolbar>\.tool\s*\{\s*display:\s*none/.test(css), '群組工具列不能整排藏掉（附件鈕要看得到）')
-  const mjs = fs.readFileSync(fileURLToPath(new URL('../ui/m.js', import.meta.url)), 'utf8')
+  const mjs = jsSource('ui/m.js')
   assert.ok(/createRoomHub\(\{.*photos: true/.test(mjs), '手機群組要帶 photos:true，附件照片才看得到')
   assert.ok(/\.is-room \.toolbar>\.tool\.dict/.test(css) && /\.is-room \.toolbar>\.tool\.mic/.test(css), '群組只藏語音輸入與麥克風')
 })
@@ -447,7 +448,7 @@ test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，8
 
 test('額度選單（#1512 A）：冒煙用的手機文字和按鈕字，跟電腦端 claude_screen.rs 送出的固定字一致', async () => {
   const { USAGE_MENU_TEXT, USAGE_MENU_LABELS } = await import('../scripts/smoke-probes/usageMenu.mjs')
-  const rs = fs.readFileSync(path.join(root, 'src-tauri/src/launch/claude_screen.rs'), 'utf8')
+  const rs = srcModule('launch/claude_screen.rs')
   const constOf = name => JSON.parse(rs.match(new RegExp(`pub const ${name}: &str = ("[^"]*");`))[1])
   assert.equal(USAGE_MENU_TEXT, constOf('PHONE_USAGE_TEXT'))
   assert.deepEqual(USAGE_MENU_LABELS, [constOf('PHONE_USAGE_STOP'), constOf('PHONE_USAGE_WAIT')])

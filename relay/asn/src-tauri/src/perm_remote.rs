@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn 守門_輪詢叫醒只領取_不多跑掃描() {
-        let lib = crate::settings::src_scan::prod_source(include_str!("lib.rs")).replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("lib.rs")).replace("\r\n", "\n");
         let start = lib.find("fn start_perm_remote_poller(").expect("找不到 start_perm_remote_poller");
         let body = &lib[start..];
         let body = &body[..body.find("\n}\n").unwrap_or(body.len())];

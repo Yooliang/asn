@@ -452,7 +452,8 @@ mod tests {
     /// 行為測試看不到接線，所以釘原始碼）；偵測點也要在 refresh_roster 裡
     #[test]
     fn 守門_改名出口與偵測點接線() {
-        let src = include_str!("../core.rs").replace("\r\n", "\n");
+        // 子模組檔裡也有本檔的測試字串：先去掉測試碼再找
+        let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core.rs")).replace("\r\n", "\n");
         let ctor = src.find("c.restore();").expect("建構式");
         let head = &src[..ctor];
         assert!(head.contains("relabel: Arc::new(|old, new| crate::launch::term::relabel_partner(old, new))"), "Core.relabel 預設要接 crate::launch::term::relabel_partner");

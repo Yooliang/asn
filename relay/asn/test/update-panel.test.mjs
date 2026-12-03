@@ -14,7 +14,7 @@ import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../ui/shells/platform-attrs.mjs'
 import { mountComponent } from './helpers/render.mjs'
-import { COLS, colOf, parsePlatform, parseList } from './settings-list-check.mjs'
+import { COLS, colOf, parsePlatform, parseList } from './settings-list-check.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP, COLS.desktop], ['android', capsAndroid, ATTRS_ANDROID, COLS.mobile], ['web', capsWeb, ATTRS_WEB, COLS.web]]
@@ -187,7 +187,7 @@ test('沒有新增能力名稱：三張表都是 17 個（#2627 加了 biometric
   for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 17)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, true, false])
   assert.ok(!Object.keys(capsAndroid).some(k => /play|store|selfUpdate$/i.test(k) && k !== 'shellSelfUpdate'))
-  assert.match(read('../ui/m.js'), /updateItems\(capsAndroid, \{ selfInstall: !!upd\.enabled \}\)/, '手機把外殼執行時的 selfUpdateEnabled（upd.enabled）傳成 selfInstall')
+  assert.match(jsSource('ui/m.js'), /updateItems\(capsAndroid, \{ selfInstall: !!upd\.enabled \}\)/, '手機把外殼執行時的 selfUpdateEnabled（upd.enabled）傳成 selfInstall')
 })
 
 // ---- 版面接線：手機一定畫 stack、電腦一定畫 split；元件預設是 split，所以手機漏傳 :layout 會靜默畫成電腦版面 ----
@@ -213,7 +213,7 @@ const TAG_LOG = read('../ui/m.html').match(/<asn-release-log\s[^>]*>/)?.[0]
 
 // 用 m.html 裡真的那兩行標籤當樣板；updateList、setAutoUpdate 從 m.js 原始碼取出來照原樣執行，殼的接線改壞測試會紅
 function hostFor(updEnabled, rel = { phase: 'ok', entries: [] }) {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   const listSrc = /const (updateList = computed\([^\n]*?\)\)), updateLayout = (\w+)\.layout/.exec(js)
   const setSrc = /const (setAutoUpdate = [^\n]*)/.exec(js)?.[1]
   assert.ok(listSrc && setSrc, 'm.js 找不到 updateList／updateLayout／setAutoUpdate')
@@ -236,12 +236,12 @@ function hostFor(updEnabled, rel = { phase: 'ok', entries: [] }) {
 }
 
 test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給兩個元件；用殼裡同一份接線真的掛載，畫出 is-stack', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.ok(TAG_PANEL && TAG_LOG, 'm.html 找不到 asn-update-panel／asn-release-log')
   assert.match(TAG_PANEL, /\s:layout="updateLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
   assert.match(TAG_LOG, /\s:layout="updateLayout"/)
   assert.equal(/\bupdateLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 updateLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\/shells\/platform-attrs\.mjs'/)
+  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.?\/shells\/platform-attrs\.mjs'/)
   assert.equal(ATTRS_ANDROID.layout, 'stack')
   for (const enabled of [true, false]) {
     const { Host } = hostFor(enabled)
@@ -278,7 +278,7 @@ test('殼裡的接線（手機）：自行安裝版有勾選與檢查更新，�
 // ---- 舊樣式已刪、新樣式只在一個檔 ----
 test('舊的 chlog／m-rel／upd-status 樣式規則已從 style.css、mobile.css、三套外觀刪掉，新規則只在 parts/update-panel.css；模板不再用舊 class', () => {
   const OLD = /\.chlog|\.m-rel\b|\.m-rel-|\.upd-status|\.upd-card/
-  for (const f of ['style.css', 'mobile.css', 'modern.css', 'line.css', 'skin-common.css', 'group.css', 'kit.css']) assert.ok(!OLD.test(read(`../ui/${f}`)), `${f} 還有舊的更新規則`)
+  for (const f of ['style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css', 'mobile.css', 'modern.css', 'line.css', 'skin-common.css', 'group.css', 'kit.css']) assert.ok(!OLD.test(read(`../ui/${f}`)), `${f} 還有舊的更新規則`)
   const css = read('../ui/parts/update-panel.css')
   for (const sel of ['.asn-update-log.is-split', '.asn-update-log-item:where(.is-split)', '.asn-update-log-item.current:where(.is-split)', '.asn-update-log-item.update:where(.is-split)', '.asn-update-log-tag.upd:where(.is-split)', '.upd-status', '.upd-status.tone-ok b', '.upd-status.tone-new b', '.upd-status.tone-err b', '.asn-update-log:where(.is-stack)', '.asn-update-log-item:where(.is-stack)', '.asn-update-log-tag:where(.is-stack),.asn-update-log-date:where(.is-stack)']) assert.ok(css.includes(sel), `update-panel.css 少了 ${sel}`)
   const html = read('../ui/m.html'), panel = read('../ui/lib/settings-panel.mjs')

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PI_VIA_READY } from '../ui/lib/flags.mjs'
-import { VENDOR_PI_PROVIDER, PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piOnlyVendorRows, piLaunchArgs } from '../ui/lib/pi-models.mjs'
+import { VENDOR_PI_PROVIDER, PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piOnlyVendorRows, piLaunchArgs } from '../ui/lib/pi-models.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const MODELS = [
   { provider: 'anthropic', model: 'claude-x', thinking: 'yes', images: 'yes' },
@@ -65,7 +65,7 @@ test('後端 pi_providers 格式轉換（#363）：missing＝這版 pi 沒有；
 
 test('接線（#351）：經 pi 開新夥伴一律用 pi 的啟動設定，帶 piLaunchArgs 驗過的提供者與模型；清單外不送；打開對話框才查、60 秒內不重查', async () => {
   const fs = await import('node:fs')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   const submit = js.slice(js.indexOf('async function submitPartnerDlg'), js.indexOf('async function submitTermViaDialog'))
   assert.ok(submit.includes("dlgAuto.value.run === 'pi' ? piLaunchArgs("), '送出前先過 piLaunchArgs')
@@ -85,7 +85,7 @@ test('接線（#351）：經 pi 開新夥伴一律用 pi 的啟動設定，帶 p
 
 test('接線（#351）：DeepSeek、MiniMax 以「只能經 pi」列進開新夥伴廠牌；選廠牌照 vendor 找，不會跟 pi 搞混', async () => {
   const fs = await import('node:fs')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   // #2354：永遠列出（沒有 pi＝尚未安裝、沒登入＝尚未登入），不再「列得到才出現」
   assert.ok(js.includes('PI_ONLY_VENDORS.map(v =>') && js.includes('piVendorState(v.id, piInfo.models, piInfo.providers,'), '永遠列出，帶狀態')

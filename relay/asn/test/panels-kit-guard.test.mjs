@@ -3,7 +3,7 @@
 // 規範見 docs/畫面規範.md 第二、四節。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
+import fs from 'node:fs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LOGIN = read('../ui/lib/login-panel.mjs')
@@ -13,7 +13,7 @@ const CLOUD_PANEL = read('../ui/parts/cloud-panel.mjs')
 const STACK_AT = CLOUD_PANEL.indexOf('<div v-else class="m-card m-form m-cloud')
 const CLOUD = CLOUD_PANEL.slice(0, STACK_AT)        // 電腦（split）樣板：原本這支測試掃的那一份
 const CLOUD_STACK = CLOUD_PANEL.slice(STACK_AT)     // 手機（stack）樣板：同樣的規矩一併守
-const CHAT = read('../ui/lib/chatpane.mjs')
+const CHAT = jsSource('ui/lib/chatpane.mjs')
 // 聊天窗只管語音辨識下載那一區（其餘按鈕不在這一張範圍）
 const VOICE = CHAT.slice(CHAT.indexOf('class="voice-install"'), CHAT.indexOf('class="reply-bar"'))
 
@@ -79,7 +79,7 @@ test('#2105 登出、撤銷、結束是危險鈕；取消與一般動作不是',
 
 // 設定頁與內嵌面板都搬完了：這幾條舊按鈕的規則不得回來（#2105 清理）
 test('#2105 舊按鈕規則已清：.settings／.av-btns 底下的 aero-btn 與 logout-btn 不得再出現在三套樣式', () => {
-  for (const f of ['style.css', 'line.css', 'modern.css']) {
+  for (const f of ['style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css', 'line.css', 'modern.css']) {
     const css = fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
     assert.doesNotMatch(css, /\.settings \.aero-btn|\.av-btns \.aero-btn|\.logout-btn/, `${f} 還有已沒人用的舊按鈕規則`)
   }

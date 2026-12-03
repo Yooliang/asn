@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { FOURTH_KEEP_MS, PAGE_TAB, acctPage, fourthOnNotice, launchPage, needsLeaveAsk, fourthExpired, fourthMsLeft, fourthOnTab, guidePage, normalizePage, openFourth, pageLayers, settingPage } from '../ui/lib/mobile-fourth.mjs'
 import { createMobileNav, pageTitle } from '../ui/lib/mobile-nav.mjs'
-import { HOME_TAB, TABS, chatNav, chatsUnread, initialNav, isNewNotice, noticeLastAt, offlineNav, opsNav, photoNav, noticeUnread, normalizeNav, pageNav, tabDot, tabIndex, tabLabel, tabList, tabNav, viewedChatId } from '../ui/lib/mobile.mjs'
+import { HOME_TAB, TABS, chatNav, chatsUnread, initialNav, isNewNotice, noticeLastAt, offlineNav, opsNav, photoNav, noticeUnread, normalizeNav, pageNav, tabDot, tabIndex, tabLabel, tabList, tabNav, viewedChatId } from '../ui/lib/mobile.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -122,7 +122,7 @@ test('判斷新通知看最新一則的時間，不看未讀數：名單重載�
   assert.deepEqual(fired([500, 500]), [false], '標成已讀：時間不變，不算')
   assert.deepEqual(fired([500, 900]), [true], '真的來了一則新的：算')
   assert.deepEqual(fired([900, 500]), [false])
-  const js = read('ui', 'm.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /watch\(\(\) => noticeLastAt\(friends\.value\), \(n, o\) => \{ if \(isNewNotice\(o, n\) && !cloudSt\.created && !lchStep2\.value\) fourthNav\.noticeArrived\(\) \}\)/, '接線：看時間；雲端金鑰還在、開新夥伴第 2 步沒送出時不動')
   assert.doesNotMatch(js, /watch\(noticeDot/, '不再看未讀數')
 })
@@ -261,7 +261,7 @@ test('舊的存檔或瀏覽記錄（sheet＝acct／setting／guide）轉成內�
 })
 
 test('畫面接線：四個分頁在 pager 裡；內頁蓋在進來的那一格上（跟著一起滑）；通知是自己的分頁；頁數不寫死', () => {
-  const html = read('ui', 'm.html'), js = read('ui', 'm.js'), css = read('ui', 'mobile.css')
+  const html = read('ui', 'm.html'), js = jsSource('ui/m.js'), css = read('ui', 'mobile.css')
   // 頁籤列與 pager 跟著分頁清單；標著哪一格看 curTab（在內頁上＝內頁蓋著的那一格）
   assert.match(html, /<button v-for="t in tabs" :key="t" type="button" role="tab" :class="\{ on: curTab === t \}" :aria-selected="curTab === t" @click="goTab\(t\)"><line-icon class="m-tab-ic" :name="tabIconOf\(t\)" :size="18"><\/line-icon><span>\{\{ tabLabel\(t\) \}\}<\/span><i class="red" v-if="tabHasDot\(t\)">/)
   assert.match(html, /<section class="m-page" :style="\{ '--pages': pages \}"( :data-line-chat="lineChat \? '' : null")?>/)
@@ -319,7 +319,7 @@ test('從夥伴分頁點橫幅的「換班接手」：先退回對話分頁（#1
   await c.r.whenSettled().then(() => { ok = true })
   assert.equal(ok, true); assert.deepEqual(c.stack(), [initialNav()], '已經在對話分頁：不多推任何記錄')
   // 畫面接線：bannerHandover 等導覽結束才開選單
-  const js = read('ui', 'm.js')
+  const js = jsSource('ui/m.js')
   assert.match(/async function bannerHandover\(\) \{([\s\S]*?)\n    \}\n/.exec(js)[1], /openChat\(b\.id\)\n\s*await fourthNav\.whenSettled\(\)[\s\S]*openOps\(\)/)
 })
 
@@ -360,7 +360,7 @@ test('手機看大圖（#1537）：跟離線名單同一套浮層；開＝多一
   const o = harness(); o.r.go(photoNav()); o.r.goTab('me'); o.flush()
   assert.equal(o.nav.sheet, 'photo'); assert.equal(o.depth(), 1)
   // 接線：對話窗格告訴外面看圖開了／關了；手機開＝推 photoNav、關＝退那一筆；記錄退掉了（返回鍵）就叫窗格關掉看圖
-  const pane = read('ui', 'lib', 'chatpane.mjs'), js = read('ui', 'm.js'), html = read('ui', 'm.html')
+  const pane = jsSource('ui/lib/chatpane.mjs'), js = jsSource('ui/m.js'), html = read('ui', 'm.html')
   assert.match(pane, /watch\(\(\) => !!viewer\.value, open => emit\('viewer', open\)\)/)
   assert.match(pane, /emits: \[[^\]]*'viewer'\]/)
   assert.match(pane, /onBeforeUnmount\(\(\) => \{ if \(viewer\.value\) emit\('viewer', false\) \}\)/, '看圖開著時窗格被拆掉也要送「關」，不留多的記錄')

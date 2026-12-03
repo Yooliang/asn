@@ -6,6 +6,7 @@ import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { ONBOARD_STORE, checkName, hasAccountName, markOnboarded, onboardSteps, planOnboarding, stepLabel } from '../ui/lib/onboard.mjs'
 import { OnboardCard } from '../ui/lib/onboard-card.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const memFlag = init => { let v = init; return { load: async () => v, save: async d => { v = d }, patch: async f => { const d = { ...(v ?? {}) }; for (const [k, x] of Object.entries(f)) { if (x === null) delete d[k]; else d[k] = x } v = d }, get: () => v } }
@@ -86,7 +87,7 @@ test('畫面元件：第一步問帳號名稱、一步一頁、最後一步才�
 
 test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面，兩邊旗標用同一個存檔名', () => {
   assert.equal(ONBOARD_STORE, 'onboard')
-  const list = read('ui/list.js')
+  const list = jsSource('ui/list.js')
   const a = list.indexOf('planOnboarding({')
   assert.ok(a > 0 && list.slice(a, a + 400).includes("location.replace('onboard.html')"), '名單視窗判斷後轉去引導頁')
   assert.ok(list.indexOf('planOnboarding({') < list.indexOf('if (info.error) {'), '在「無法啟動」之前判斷')
@@ -94,14 +95,14 @@ test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面�
   assert.ok(fs.existsSync(new URL('../ui/onboard.html', import.meta.url)))
   const ob = read('ui/onboard.js')
   assert.ok(ob.includes("location.replace('list.html')") && ob.includes('markOnboarded') && ob.includes('setDeviceNameOnboard(invoke, flag, { node: info.node, name, base: info.window_name })') && ob.includes('authApi.setAccountName'))
-  const m = read('ui/m.js'), mh = read('ui/m.html')
+  const m = jsSource('ui/m.js'), mh = read('ui/m.html')
   assert.ok(m.includes("screen.value = 'onboard'") && m.includes('planOnboarding('))
   assert.match(mh, /v-else-if="screen === 'onboard'"/)
   assert.match(mh, /<onboard-card /)
 })
 
 test('接線守門：帳號名稱指令 Rust 端有註冊（電腦與手機兩份清單）；設定頁有帳號名稱欄位', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.equal([...lib.matchAll(/account::auth_account_name_set/g)].length, 2, '電腦與手機的指令清單都要有')
   assert.match(read('src-tauri/src/account.rs'), /"account_name", None, json!\(\{ "name": name \}\)/)
   assert.ok(lib.includes('window_name_custom: read_settings_name(&app.data_dir).is_some()'))

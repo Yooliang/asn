@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RosterFailBar, ROSTER_FAIL_TEXT, createRosterFailWatch } from '../ui/lib/roster-fail-bar.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
@@ -96,7 +97,7 @@ test('接線：電腦版 list.html 掛橫幅、緊接在重新登入條旁；手
 })
 
 test('接線：list.js 沿用登入提醒那條每分鐘的定時、不另開計時器；重試走 bridgeApi.retryRoster', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/, '登入提醒那行原樣保留（login-notice 守門逐字釘住）')
   assert.match(js, /setInterval\(\(\) => void rosterFailWatch\.refresh\(\), 60_000\)/, '名單橫幅每分鐘讀一次')
   assert.match(js, /retry: \(\) => bridgeApi\.retryRoster\(\)/)
@@ -105,10 +106,10 @@ test('接線：list.js 沿用登入提醒那條每分鐘的定時、不另開計
 })
 
 test('接線：Rust 端有指令、已註冊，Status 帶 roster_fail／roster_retrying', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /fn bridge_retry_roster\(m: State<'_, bridge::Manager>\)/)
   assert.match(lib, /bridge_retry_term_fetch, startup_info, bridge_retry_roster,/)
-  const mod = read('src-tauri/src/bridge/mod.rs')
+  const mod = srcModule('bridge/mod.rs')
   assert.match(mod, /pub roster_fail: bool/)
   assert.match(mod, /pub roster_retrying: bool/)
   const core = read('src-tauri/src/bridge/core/roster_notice.rs')

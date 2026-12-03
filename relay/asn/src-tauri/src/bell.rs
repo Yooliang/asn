@@ -406,7 +406,7 @@ mod tests {
 
     #[test]
     fn 守門_主程式的門鈴回呼走分流_不能退回一響就全叫醒() {
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let cb = lib.split("bell::run(url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
         assert!(cb.contains("bell::ring_actions(ring)"), "回呼要依門鈴種類分流");
         assert!(cb.contains("\"relay-report-bell\""), "回報門鈴走自己的事件");
@@ -434,7 +434,7 @@ mod tests {
         // 主程式（lib.rs）走 ring_actions；只管收信的三處走 wakes_mail。新增 bell::run 呼叫者要在這裡登記
         let src = |s: &str| s.replace("\r\n", "\n");
         let files = [
-            ("bridge/mod.rs", src(include_str!("bridge/mod.rs"))),
+            ("bridge/mod.rs", src(crate::settings::src_scan::module_source("bridge/mod.rs"))),
             ("cli/recv.rs", src(include_str!("cli/recv.rs"))),
             ("inbox_mode.rs", src(include_str!("inbox_mode.rs"))),
         ];
@@ -446,13 +446,13 @@ mod tests {
                 assert!(head.contains("wakes_mail(ring)"), "{name} 的門鈴回呼要先問 wakes_mail，不能無條件叫醒：{head}");
             }
         }
-        let lib = src(include_str!("lib.rs"));
+        let lib = src(crate::settings::src_scan::module_source("lib.rs"));
         assert_eq!(lib.matches("bell::run(url, topic, ").count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
     }
 
     #[test]
     fn 守門_回報事件的_payload_恰為_kind_與_node() {
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         assert!(lib.contains("emit(\"relay-report-bell\", serde_json::json!({ \"kind\": kind, \"node\": node }))"));
     }
 

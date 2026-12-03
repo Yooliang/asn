@@ -7,6 +7,8 @@ import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
 import { COMPACT_N_DEFAULT, COMPACT_N_MAX, COMPACT_N_MIN, clampCompactN } from '../ui/lib/compact-handoff.mjs'
 import { COLUMNS, DASH, TEXT, compactCell, createTaskManager, stopPlan, stopRequest, viewRow } from '../ui/lib/task-manager.mjs'
 import { noticeCategory } from '../ui/lib/notice.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const readRepo = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -52,7 +54,7 @@ test('原因小字拿掉了（11-20 擁有者改設計）：欄位只有次數�
   const v = viewRow(row({ compact: { count: 3, state: 'remind' } }), NOW, ctx())
   assert.deepEqual(Object.keys(v).filter(k => k.startsWith('cmp')).sort(), ['cmpState', 'cmpTag', 'cmpText'])
   const banned = /cmp-note|額度不夠，只提醒|讀不到額度，只提醒|額度夠，正在/
-  for (const f of [read('ui/lib/settings-panel.mjs'), read('ui/lib/task-manager.mjs'), read('ui/style.css'), readRepo('docs/design/1852-compact-handoff/tasks.html'), readRepo('docs/design/1852-compact-handoff/draft.css')]) assert.ok(!banned.test(f))
+  for (const f of [read('ui/lib/settings-panel.mjs'), read('ui/lib/task-manager.mjs'), styleCss(), readRepo('docs/design/1852-compact-handoff/tasks.html'), readRepo('docs/design/1852-compact-handoff/draft.css')]) assert.ok(!banned.test(f))
 })
 
 test('「交接」鈕只在「請交接」的列；交接中的列不能停止（沒有停止鈕、停止請求為空）', () => {
@@ -118,7 +120,7 @@ test('設定頁：開關與次數放在「電腦重開後自動接回夥伴」�
 })
 
 test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開、次數 3）', () => {
-  const list = read('ui/list.js'), lib = read('src-tauri/src/lib.rs'), mod = read('src-tauri/src/bridge/mod.rs')
+  const list = jsSource('ui/list.js'), lib = srcModule('lib.rs'), mod = srcModule('bridge/mod.rs')
   assert.match(list, /case 'bridge-compact': await setBridgeCompact\(value === true, bridge\.compactN\)/)
   assert.match(list, /case 'bridge-compact-n': await setBridgeCompact\(bridge\.compactHandoff, value\)/)
   assert.match(list, /case 'tm-handover': await taskMgr\.handover\(/)
@@ -140,7 +142,7 @@ test('通知：compact 主題歸在「卡住」一類', () => {
 })
 
 test('三種外觀都有樣式：標籤、窄版欄位、次數輸入', () => {
-  const css = read('ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.tm-tag\.cmp-warn\{/)
   assert.match(css, /\.tm-tag\.cmp-go\{/)
   assert.match(css, /\.chk-num\{/)

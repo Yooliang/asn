@@ -8,6 +8,7 @@ import { rosterView, nodeLabelOf } from '../ui/lib/account-roster.mjs'
 import { acctRosterView } from '../ui/lib/mobile-acct.mjs'
 import { QUOTA_TEXT } from '../ui/lib/quota-readers.mjs'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-29T12:00:00Z')
@@ -57,7 +58,7 @@ test('#2111 (b) 過期時額度區有淡色 class、沒有「舊資料」字樣�
   // 手機同一條規則：同一個 stale 旗標掛成 .m-dv-quota.stale，樣式把整個額度條（含百分比與重置時間）淡掉
   assert.match(read('ui/m.html'), /class="m-dv-quota" :class="\{ stale: a\.quota\.stale/)
   assert.match(read('ui/mobile.css'), /\.m-dv-quota\.stale \.m-dv-bars\{opacity:/)
-  assert.match(read('ui/style.css'), /\.dv-quota\.stale \.dv-bars\{opacity:/)
+  assert.match(styleCss(), /\.dv-quota\.stale \.dv-bars\{opacity:/)
 })
 
 test('#2111 (c) 帳號後面的時間只有「N 天前」之類', async () => {
@@ -71,7 +72,7 @@ test('#2111 (c) 帳號後面的時間只有「N 天前」之類', async () => {
 })
 
 test('#2111 額度條固定長度：電腦 200px、手機 130px，兩邊樣式都沒有可伸縮的軌道', () => {
-  const css = read('ui/style.css'), mcss = read('ui/mobile.css')
+  const css = styleCss(), mcss = read('ui/mobile.css')
   assert.match(css, /\.dv-track\{flex:0 1 200px;/)
   assert.match(mcss, /\.m-dv-bar\{display:grid;grid-template-columns:3\.4em minmax\(40px,130px\) 4\.2em/)
   assert.doesNotMatch(css, /\.dv-track\{[^}]*(flex:1|max-width:220px)/)

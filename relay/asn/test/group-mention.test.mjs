@@ -7,14 +7,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MENTION_MORE_HINT, applyMention, markMentions, mentionOptions, mentionQuery, mentionTargets } from '../ui/lib/mention.mjs'
 import { renderMarkdown } from '../ui/lib/markdown.mjs'
-import { roomItems, roomPseudoFriend } from '../ui/lib/mobile-rooms.mjs'
+import { roomItems, roomPseudoFriend } from '../ui/lib/mobile-rooms.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const chatpane = read('ui', 'lib', 'chatpane.mjs')
-const tpl = /template: `([\s\S]*?)`,?\n?\}/.exec(chatpane)[1]
+const chatpane = jsSource('ui/lib/chatpane.mjs')
+const tpl = /CHATPANE_TEMPLATE = `([\s\S]*?)`\n/.exec(chatpane)[1]
 
 const MEMBERS = [
   { key: '~u:me', label: '牧陽', member_kind: 'human', mine: true },

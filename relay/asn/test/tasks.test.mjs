@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { headerPsm, idleCountOf, taskCountOf, taskView } from '../ui/lib/tasks.mjs'
 import { buildFriends, psmOf } from '../ui/lib/roster.mjs'
 import { overlayLocal } from '../ui/lib/local-status.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -59,11 +60,11 @@ test('接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerP
   assert.match(bar, /class="ab-badge" v-if="slot\.tasks\.count > 0" :aria-label="'正在跑 ' \+ slot\.tasks\.count \+ ' 件'">\{\{ slot\.tasks\.count \}\}/, '紅數字只算在跑的；只有閒置時不畫 0')
   assert.match(bar, /<small class="ab-idle" v-if="slot\.tasks\.idle > 0" :aria-label="'閒置 ' \+ slot\.tasks\.idle \+ ' 件'">閒置 \{\{ slot\.tasks\.idle \}\}<\/small>/)
   assert.match(bar, /function onTasks\(\) \{\n\s*if \(!slot\.value\.tasks\.ok\) return/, '反灰時點了不查、不打開')
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /<span class="to-psm" v-if="toPsm" v-html="emo\(toPsm\)"><\/span>/)
   assert.match(pane, /headerPsm\(props\.friend\?\.psm\)/)
   assert.match(read('ui/lib/tauri.mjs'), /tasksQuery: req => invoke\('tasks_query', \{ req \}\)/)
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn tasks_query\(/)
   assert.match(lib, /subagents_query, tasks_query,/)
   const rs = read('src-tauri/src/launch/tasks.rs').split('#[cfg(test)]')[0]

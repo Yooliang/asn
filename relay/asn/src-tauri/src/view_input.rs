@@ -70,9 +70,7 @@ fn aad(session_id: &str, seq: u64) -> Vec<u8> {
     format!("asn-view-input-v1|{session_id}|d2t|{seq}").into_bytes()
 }
 
-fn aead_key(key: &SessionKey) -> Result<aead::LessSafeKey, String> {
-    aead::UnboundKey::new(&aead::AES_256_GCM, key.raw()).map(aead::LessSafeKey::new).map_err(|_| "金鑰不對".to_string())
-}
+use crate::view_frame::aead_key;
 
 /// 加密一幅打字：`seq + nonce + 密文`，再 base64
 pub fn seal(key: &SessionKey, session_id: &str, seq: u64, k: &Keys) -> Result<String, String> {
@@ -567,7 +565,7 @@ mod tests {
 
     #[test]
     fn 守門_被打字的那台每次把字交給窗格前都看本機還允不允許() {
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let f = lib.split("    fn input(&mut self, now_ms: u64) -> Result<Option<u64>, view_stream::End> {").nth(1).expect("有 LiveTPort::input").split("\n    }\n").next().unwrap();
         let check = f.find("st.view_allowed(self.mobile)").expect("每次都重讀本機設定，不用快取");
         let apply = f.find("self.terms.view_input(").expect("有交給窗格");

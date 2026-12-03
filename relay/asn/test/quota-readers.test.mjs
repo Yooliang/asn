@@ -6,6 +6,7 @@ import { QUOTA_TEXT, createQuotaReaders, normalizeReaders, quotaReadersView, sha
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { AsnDeviceDetail } from '../ui/parts/device-detail.mjs'
 import { rosterQuota, rosterView } from '../ui/lib/account-roster.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const SECRET = 'test-key-value'
 const CODE = 'a'.repeat(64)
@@ -158,7 +159,7 @@ test('設定頁：指令都在清單；key 欄位是密碼欄且只綁元件內�
 })
 
 test('電腦版註冊了四個設定指令與兩個代碼指令', () => {
-  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   const at = [...lib.matchAll(/\.invoke_handler\(/g)].map(m => m.index)
   const desktop = lib.slice(at[0], at[1])
   for (const c of ['quota_readers_get', 'quota_readers_set', 'quota_minimax_add', 'quota_minimax_remove', 'quota_share_create', 'quota_share_revoke']) {

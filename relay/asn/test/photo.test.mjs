@@ -14,6 +14,7 @@ import {
 } from '../ui/lib/photo.mjs'
 import { FAKE_KEY, startFakeRelay, U } from './fake-relay.mjs'
 import { httpTransport, memStore } from './helpers.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = rel => fs.readFileSync(path.join(here, '..', rel), 'utf8')
@@ -330,7 +331,7 @@ test('沒有 sendPhoto 的舊 transport：回「不能傳照片」，不丟例�
 // ---- 接線守門 ----
 
 test('守門：前端每個 invoke 的 relay_ 指令都有在 Rust 的 generate_handler 裡註冊（含三個照片指令）', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const handler = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf(']', lib.indexOf('generate_handler![')))
   const used = [...read('ui/lib/tauri.mjs').matchAll(/invoke\('(relay_[a-z_]+)'/g)].map(m => m[1])
   for (const c of ['relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save']) assert.ok(used.includes(c), `前端沒呼叫 ${c}`)
@@ -342,7 +343,7 @@ test('守門：金鑰只在 Rust——前端沒有任何 x-relay-key、沒有 fe
     const src = read(f)
     assert.ok(!/x-relay-key|IRORI_RELAY_KEY|ASN_RELAY_KEY|(?<![.\w])fetch\s*\(|XMLHttpRequest|WebSocket/.test(src), `${f} 不該直接連網路或碰金鑰`)
   }
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(pane.includes('photoApi.fetch') && pane.includes('photoApi.save'))
 })
 
@@ -401,13 +402,13 @@ test('守門：可重用入口都有匯出（imageFromBlob／fileFromBlob／atta
   const canvas = read('ui/lib/photo-canvas.mjs')
   for (const fn of ['imageFromBlob', 'fileFromBlob', 'attachmentFromFile']) assert.match(canvas, new RegExp(`export (async function|const) ${fn}\\b`))
   assert.match(read('ui/lib/core.mjs'), /async sendAttachment\(id, photo, caption/)
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(pane.includes('aria-label="傳送檔案"') && pane.includes('class="filecard"'))
   assert.ok(!/v-html/.test(pane.slice(pane.indexOf('class="photos"'), pane.indexOf('<aside class="dp-side"')   /* 側欄頭像有廠商徽章 v-html（#336），範圍只到照片區結束 */)))
 })
 
 test('守門：對話區的縮圖用 <img :src>（資料網址）與按鈕，沒有新增任何 v-html；縮圖與放大檢視都有無障礙名稱', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane/template.mjs')
   const photos = pane.slice(pane.indexOf('class="photos"'), pane.indexOf('<aside class="dp-side"')   /* 側欄頭像有廠商徽章 v-html（#336），範圍只到照片區結束 */)
   assert.ok(photos.length > 100 && !/v-html/.test(photos))
   const viewer = pane.slice(pane.indexOf('class="photo-viewer"'))
@@ -423,7 +424,7 @@ test('守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog �
   const api = read('ui/lib/tauri.mjs')
   assert.ok(api.includes("invoke('relay_attachment_save', { id, name })"))
   assert.ok(api.includes("invoke('relay_attachment_reveal')") && !/relay_attachment_reveal'\s*,/.test(api), 'reveal 不帶參數')
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /fn relay_attachment_reveal\(dir_state: State<'_, SaveDir>\)/)
   assert.ok(lib.includes('blocking_save_file') && lib.includes('attach::save_as'))
   const handler = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf(']', lib.indexOf('generate_handler![')))
@@ -431,7 +432,7 @@ test('守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog �
 })
 
 test('另存：取消不顯示已存、存好顯示位置並出現「開啟資料夾」', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.ok(pane.includes('if (path) {'), '取消（null）不顯示已存到')
   assert.ok(pane.includes('開啟資料夾') && pane.includes('revealSaved'))
   assert.ok(!pane.includes('下載\\ASN'), '介面文字不再說自動存到下載\\ASN')
@@ -446,7 +447,7 @@ test('看大圖：最近看過的記 5 張，超過丟最久沒看的；再看�
   assert.equal(r.get('id2'), null, 'id2 最久沒看，被丟掉')
   assert.equal(r.get('id1'), 'u1')
   assert.equal(r.get('nope'), null)
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   const open = pane.slice(pane.indexOf('async function openPhoto'), pane.indexOf('async function saveViewer'))
   assert.ok(open.indexOf('recentShown.get') < open.indexOf('photoApi.fetch') && open.includes('recentShown.set'), '先看記住的，沒有才跟 Rust 要')
 })
@@ -463,10 +464,10 @@ test('看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟
     assert.ok(line && line.indexOf('shownPhotos.clear()') >= 0 && line.indexOf('shownPhotos.clear()') < line.indexOf('invoke('), `${k} 要先清記住的圖`)
   }
   assert.match(t, /subscribe\('attach-cache-cleared', \(\) => shownPhotos\.clear\(\)\)/)
-  assert.match(read('ui/lib/chatpane.mjs'), /const recentShown = shownPhotos/)
-  assert.match(read('ui/lib/chatpane.mjs'), /photoApi\.fetch\(p\.id, expiryMs\(p\)\)/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /const recentShown = shownPhotos/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /photoApi\.fetch\(p\.id, expiryMs\(p\)\)/)
   assert.match(read('ui/lib/tauri.mjs'), /call\('relay_attachment_fetch', \{ id, expiresAt \}\)/)   // 指令名在出口（#2106 ⑩）
-  assert.match(read('ui/m.js'), /mobilePhotoApi\.fetch\(id, expiresAt\)/)
+  assert.match(jsSource('ui/m.js'), /mobilePhotoApi\.fetch\(id, expiresAt\)/)
   // Rust：登入、登出都清附件快取；看圖與另存都先對帳號
   const acct = read('src-tauri/src/account.rs')
   for (const f of ['pub async fn auth_login', 'pub async fn auth_logout']) {
@@ -474,7 +475,7 @@ test('看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟
     const body = acct.slice(start, acct.slice(start).search(/\r?\n\}/) + start)
     assert.ok(body.includes('crate::clear_attach_cache(&handle)'), `${f} 沒清附件快取`)
   }
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /ATTACH_CACHE_CLEARED: &str = "attach-cache-cleared"/)
   assert.ok((lib.match(/attach_cache_of\(&handle, &app, &auth\)/g) ?? []).length >= 2)
   assert.match(read('src-tauri/src/android.rs'), /attach_cache_of\(&handle, &app, &auth\)/)
@@ -512,7 +513,7 @@ test('一次選多張（#1497）：依序送、一張失敗不連累其他張、
 })
 
 test('一次選多張接線：兩個選檔都能多選；外層送完回報結果（名單、手機、對話視窗）', () => {
-  const pane = read('ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.equal((pane.match(/type="file"[^>]*multiple/g) ?? []).length, 2)
   assert.match(pane, /emit\('attach', photo, caption, done\)/)
   assert.match(pane, /if \(res\?\.ok !== false\) caption = ''/, '說明掛在第一張送成功的上面')
@@ -521,8 +522,8 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   assert.equal((annotSrc.match(/if \(photoBusy\.value\)/g) ?? []).length, 2, '貼圖、標註完送出都不插隊')
   assert.match(read('ui/list.html'), /@attach="\(p, cap, done\) => sendAttachTo\(t\.id, p, cap, done\)"/)
   assert.match(read('ui/m.html'), /@attach="\(p, cap, done\) => sendAttachTo\(chatFriend\.id, p, cap, done\)"/)
-  for (const f of ['ui/list.js', 'ui/m.js']) assert.match(read(f), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/, f)
-  assert.match(read('ui/list.js'), /emit\('asn:attach-done', \{ id: c\.id, token: c\.token, \.\.\.r \}\)/)
+  for (const f of ['ui/list.js', 'ui/m.js']) assert.match(jsSource(f), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/, f)
+  assert.match(jsSource('ui/list.js'), /emit\('asn:attach-done', \{ id: c\.id, token: c\.token, \.\.\.r \}\)/)
   const chat = read('ui/chat.js')
   // 先要找得到每一段（找不到 indexOf 回 -1，-1 < 任何正數恆真，守門就什麼都不守了）
   const sub = chat.indexOf("eventHub.subscribe('asn:attach-done'")

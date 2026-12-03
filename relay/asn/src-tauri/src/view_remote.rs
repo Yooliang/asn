@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn 守門_電腦和手機兩條背景都收結束訊號_結束時優先用那台說的原因_2518() {
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let d = include_str!("view_d.rs").replace("\r\n", "\n");
         let desk = lib.split("\nfn start_remote_view(").nth(1).expect("有 start_remote_view").split("\n}\n").next().unwrap();
         let phone = d.split("async fn run_view<").nth(1).expect("有 run_view").split("\n#[cfg(test)]").next().unwrap();
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn 守門_回報迴圈不確認本人也不用設備金鑰簽_也不算進發起的次數上限() {
         // 每秒回報只用已經登入的權杖：不跳 Hello、不跳確認框，本人不會被連問
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let body = lib.split("\nfn start_remote_view(").nth(1).expect("有 start_remote_view").split("\n}\n").next().unwrap();
         assert!(body.contains("pair_token("), "回報用登入的權杖");
         for bad in [concat!("presence", "::"), "key_async", "device_id::live::key", ".sign("] {

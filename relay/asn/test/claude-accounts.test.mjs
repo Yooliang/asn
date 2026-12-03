@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { OTHER_VENDORS, SWITCH_NOTICE, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../ui/lib/claude-accounts.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const reactive = o => o
@@ -159,7 +160,7 @@ test('免確認切好之後：留一筆讓使用者看一眼，可按還原（�
 })
 
 test('接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js'), lib = read('ui/lib/claude-accounts.mjs'), ex = read('ui/lib/tauri.mjs'), rs = read('src-tauri/src/lib.rs')   // 指令名在出口 tauri.mjs（#2106 ⑫），claude-accounts 走 makeAccountsApi
+  const panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js'), lib = read('ui/lib/claude-accounts.mjs'), ex = read('ui/lib/tauri.mjs'), rs = srcModule('lib.rs')   // 指令名在出口 tauri.mjs（#2106 ⑫），claude-accounts 走 makeAccountsApi
   assert.match(panel, /dv-set/)   // 帳號管理併進「設備與帳號」頁（這台的頁籤）
   assert.match(js, /createAccountsUi/)
   for (const c of ['claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete']) {
@@ -196,7 +197,7 @@ test('登入檔被其他程式換過：顯示實際帳號一行小字並回報',
 })
 
 test('自動加入接線守門：開關預設開、存進 asn-me.json、設定頁有開關、Rust 背景工作已啟動', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js'), rs = read('src-tauri/src/lib.rs')
+  const panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js'), rs = srcModule('lib.rs')
   assert.match(js, /autoAddClaude = ref\(true\)/, '固定開啟，不看舊存檔')
   assert.match(js, /const f = \{[^]*?autoAddClaude: autoAddClaude\.value[^]*?patchWithFallback\(meStore, f, /, '開關要寫進 asn-me.json（走 patch，只送自己的欄位）')
   assert.ok(!js.includes("case 'acct-auto'"), '設定頁沒有開關了')
@@ -256,7 +257,7 @@ test('#1883 只重讀額度查詢狀態：不重抓帳號清單；讀不到（�
 })
 
 test('重讀額度接線：每 5 分鐘重讀、打開設定頁時重讀；帳號回報不靠畫面定時', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /setInterval\(\(\) => \{ void accounts\.refreshQuota\(\);[^\n]*\}, 5 \* 60_000\)/)
   assert.doesNotMatch(js, /accounts\.report\(\)/)   // #374 起同一支也順便讀帳號列表
   assert.match(js, /watch\(\(\) => ui\.panel\.setting, k => \{[^]*?if \(k\) void accounts\.refreshQuota\(\)[^]*?\}, \{ immediate: true \}\)/)
@@ -293,14 +294,14 @@ test('設備分類讀帳號回報：失敗後過了一分鐘會再讀；成功�
 })
 
 test('守門：電腦版每分鐘檢查、只在設備分類開著時重讀；登入事件接上', () => {
-  const src = read('ui/list.js')
+  const src = jsSource('ui/list.js')
   // #2158 改：排程換成共用的 createReportScheduler（每分鐘檢查、頁面關掉就停、讀成功的每 5 分鐘也重讀）
   // #1860：離線的設備不排重讀（isOnline），背景不排程（排程預設看 document.visibilityState，見 report-reload.mjs）；仍只在設備分類開著時重讀（isOpen: devicesOpen）
   assert.match(src, /createReportScheduler\(\{ run: \(\) => accounts\.retryReports\(otherDeviceNodes\(\), \{ isOnline: deviceOnline \}\), isOpen: devicesOpen \}\)/)
   assert.match(src, /const deviceOnline = n => isDeviceOnline\(n, friends\.value, \{ selfNode: info\.node, asn: asnMap\.value \}\)/)
   assert.match(read('ui/lib/report-reload.mjs'), /isVisible = docVisible/, '背景不排程')
   assert.match(src, /watch\(devicesOpen, open => \{ if \(open\) reportScheduler\.start\(\); else reportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
-  assert.match(src, /onSignedIn = \(\) => void accounts\.retryReports\(otherDeviceNodes\(\), \{ force: true \}\)/)
+  assert.match(src, /setOnSignedIn\(\(\) => void accounts\.retryReports\(otherDeviceNodes\(\), \{ force: true \}\)\)/)
 })
 
 test('上次確認可用（#1512 C）：只顯示 Rust 給的毫秒數，沒有或不合理就不顯示', async () => {
@@ -352,5 +353,5 @@ test('帳號卡「這台」那一列的切換走 tauri.mjs 的 transport 出口�
   assert.equal(f.calls.some(c => /_account_switch$/.test(c[0])), false, '切換指令不經注入的 invoke')
   const tauri = read('ui/lib/tauri.mjs')
   assert.match(tauri, /accountSwitch: \(vendor, email\) => invoke\(vendor === 'grok' \? 'grok_account_switch' : 'claude_account_switch', \{ email \}\)/)
-  assert.match(read('ui/list.js'), /createAccountsUi\(\{\s*invoke, transport,/)
+  assert.match(jsSource('ui/list.js'), /createAccountsUi\(\{\s*invoke, transport,/)
 })

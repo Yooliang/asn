@@ -1,0 +1,115 @@
+//! 取走待辦、執行切換、拒絕與婉拒。
+use super::*;
+
+/// 取走自己的待辦。格式不對的當場回報失敗；合格的記進 TAKEN（之後只能憑編號處理）。
+pub async fn pending(relay: &Relay, data_dir: &Path) -> Result<Vec<Pending>, String> {
+    flush_outbox(relay, data_dir).await;   // 之前沒送達的結果先補報
+    let v = relay.api("acct_switch_pending", Some(json!({}))).await?;
+    // 沒允許切換帳號（#371）：別台送來的一律拒絕、不交給畫面
+    let allow = allow_switch(data_dir);
+    // 簽章免確認要再看頻率：同一小時內已經自動切太多次，後面的改成要確認
+    let (own, signed_ok) = (allow && trust_own(data_dir), allow && auto_allowed(data_dir, crate::heartbeat::now_ms()));
+    let mut out = vec![];
+    // 上次重啟前取走、還沒處理的指令：第一次輪詢時讀回來，重新交給畫面（後端那邊已是 taken，不會再發第二次）
+    if !RESTORED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        for (id, email, by, signed) in taken_restore(data_dir) {
+            log_event(data_dir, "restored", &id, &format!("{by} {email}"));
+            if !allow {
+                refuse(relay, data_dir, &id).await;
+                continue;
+            }
+            let vendor = vendor_of(&id);
+            out.push(Pending { id, email, requested_by: by, needs_confirm: needs_confirm(own, signed_ok, signed), vendor });
+        }
+    }
+    for row in v.get("requests").and_then(Value::as_array).cloned().unwrap_or_default() {
+        match parse_pending(&row) {
+            Ok((id, email, by)) => {
+                // 只認後端明確回 signed=true（布林）；沒有欄位、別的型別一律當沒簽章
+                let signed = row.get("signed").and_then(Value::as_bool) == Some(true);
+                with_taken(|m| m.insert(id.clone(), (email.clone(), Instant::now())));
+                set_meta(&id, &by, signed);
+                let vendor = row_vendor(&row).to_string();
+                set_vendor(&id, &vendor);
+                log_event(data_dir, "taken", &id, &format!("{by} {vendor} {email} signed={signed}"));
+                if !allow {
+                    refuse(relay, data_dir, &id).await;
+                    continue;
+                }
+                out.push(Pending { id, email, requested_by: by, needs_confirm: needs_confirm(own, signed_ok, signed), vendor });
+            }
+            Err(why) => {
+                if let Some(id) = row.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)) {
+                    log_event(data_dir, "invalid", id, &why);
+                    send_result(relay, data_dir, id, "failed", &why).await;
+                }
+            }
+        }
+    }
+    taken_persist(data_dir);
+    Ok(out)
+}
+
+/// 使用者按了確認（或設定為信任自己的設備）：在本機切換並回報結果
+pub async fn apply(relay: &Relay, data_dir: &Path, id: String, confirmed: bool) -> Result<Value, String> {
+    // 依這筆指令的廠商換不同的帳號庫（Claude 與 Grok 各一套，都只在這台電腦上整檔搬）
+    if vendor_of(&id) == "grok" {
+        apply_with(relay, data_dir, id, confirmed, |e| crate::grok_accounts::local_switch(e).map(|o| o.notice)).await
+    } else {
+        apply_with(relay, data_dir, id, confirmed, |e| claude_accounts::local_switch(e).map(|o| o.notice)).await
+    }
+}
+
+/// `switch` 由呼叫端注入：正式是本機切換，測試指到暫存家目錄
+pub async fn apply_with(relay: &Relay, data_dir: &Path, id: String, confirmed: bool, switch: impl FnOnce(&str) -> Result<String, String> + Send + 'static) -> Result<Value, String> {
+    let now = crate::heartbeat::now_ms();
+    // 沒允許切換帳號（#371）：連本機按確認也不套用（畫面本來就收不到這種指令，這裡是最後一道關）
+    let allow = allow_switch(data_dir);
+    if !allow {
+        if !with_taken(|m| m.contains_key(&id)) {
+            return Err("找不到這個指令（已處理過或已過期）".into());
+        }
+        refuse(relay, data_dir, &id).await;
+        return Err(NOT_ALLOWED.into());
+    }
+    let own = trust_own(data_dir);
+    // 只靠簽章放行的（沒按確認、也不是舊設定的「信任自己的設備」）才算進頻率上限
+    let by_signed = !confirmed && !own && is_signed(&id) && auto_allowed(data_dir, now);
+    let allowed = confirmed || own || by_signed;
+    if by_signed && with_taken(|m| m.contains_key(&id)) {
+        auto_record(data_dir, now);
+    }
+    let res = {
+        let id2 = id.clone();
+        tokio::task::spawn_blocking(move || with_taken(|m| decide(m, &id2, allowed, switch))).await.map_err(|e| format!("背景工作失敗：{e}"))?
+    };
+    let Some((status, detail)) = res else { return Err("找不到這個指令（已處理過或已過期）".into()) };
+    let how = if confirmed { "confirmed" } else if by_signed { "signed" } else if allowed { "trust_own" } else { "none" };
+    log_event(data_dir, status, &id, &format!("{how} {detail}"));
+    taken_persist(data_dir);
+    send_result(relay, data_dir, &id, status, &detail).await;
+    if status == "ok" {
+        Ok(json!({ "status": status, "detail": detail }))
+    } else {
+        Err(detail)
+    }
+}
+
+/// 這台沒有允許切換帳號（#371）：取走的指令直接拒絕，告訴發起端原因
+pub(super) async fn refuse(relay: &Relay, data_dir: &Path, id: &str) {
+    with_taken(|m| m.remove(id));
+    log_event(data_dir, "refused", id, NOT_ALLOWED);
+    taken_persist(data_dir);
+    send_result(relay, data_dir, id, "denied", NOT_ALLOWED).await;
+}
+
+/// 使用者按了拒絕
+pub async fn decline(relay: &Relay, data_dir: &Path, id: String) -> Result<(), String> {
+    let removed = with_taken(|m| m.remove(&id).is_some());
+    if removed {
+        log_event(data_dir, "declined", &id, "");
+        taken_persist(data_dir);
+        send_result(relay, data_dir, &id, "denied", "對方電腦上的使用者沒有同意").await;
+    }
+    Ok(())
+}

@@ -28,14 +28,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { jsEventNames, rustEventNames, RUST_EVENTS } from '../ui/lib/rust-events.mjs'
+import { jsEventNames, rustEventNames, RUST_EVENTS } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
 const readDir = (sub) => {
   const dir = path.join(UI, sub)
   if (!fs.existsSync(dir)) return []
-  return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && /\.m?js$/.test(e.name)).map((e) => e.name).sort()
-    .map((f) => ({ name: sub ? `${sub}/${f}` : f, src: fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n') }))
+  return [...fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && /\.m?js$/.test(e.name)).map((e) => e.name).sort()
+    .map((f) => ({ name: sub ? `${sub}/${f}` : f, src: (sub === '' && f === 'list.js' ? jsSource('ui/list.js').replace(/from '\.\.\//g, "from './") : fs.readFileSync(path.join(dir, f), 'utf8')).replace(/\r\n/g, '\n') })), ...(sub === 'lib' ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => readDir(`lib/${e.name}`)) : [])]   // 拆檔資料夾（#2479，例如 lib/chatpane/）的子模組一起掃，名字帶資料夾，import 才解得對
 }
 export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
 
@@ -196,7 +196,7 @@ export const emitSitesOf = (files, file) => {
 // 哪些 lib 檔的 hub 是呼叫端傳進來的：lib 檔 → { 視窗入口檔: 該視窗傳給它的 hub }。原因都寫在這裡；新增訂閱的 lib 檔沒登記就紅，登記了卻沒訂閱也紅（棘輪）
 export const LIB_WIRING = {
   'lib/account-events.mjs': { 'list.js': 'core' },
-  'lib/agent-install.mjs': { 'list.js': 'core' },
+  'lib/agent-install.mjs': { 'list.js': 'core' }, 'm/boot.mjs': { 'm.js': 'core' }, 'm/use-ops-requests.mjs': { 'm.js': 'core' },
   'lib/notice-events.mjs': { 'list.js': 'core', 'm.js': 'core' },
   // chat.js 只經 voice-ui.mjs 借 sttProgressText（純函式），不呼叫 watchUpdateProgress／watchAndroidUpdateProgress
   'lib/progress-events.mjs': { 'list.js': 'core', 'm.js': 'core', 'chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
@@ -256,7 +256,7 @@ export const analyze = (files, wiring = LIB_WIRING) => {
 const dupsOf = (windows) => Object.entries(windows).flatMap(([w, per]) => [...per].filter(([, hubs]) => hubs.size > 1).map(([evt, hubs]) => `${w}:${evt}（${[...hubs].join('、')}）`))
 
 // ---------- 載入真實檔案 ----------
-const uiFiles = [...readDir(''), ...readDir('lib')]
+const uiFiles = [...readDir(''), ...readDir('lib'), ...readDir('m')]
 
 test('掃描範圍不是空的（防假綠）：找得到入口檔、tauri.mjs、事件表與事件中心', () => {
   assert.ok(uiFiles.length > 50, `ui 檔太少（${uiFiles.length}），掃描範圍可能壞了`)
@@ -265,7 +265,7 @@ test('掃描範圍不是空的（防假綠）：找得到入口檔、tauri.mjs�
   for (const sub of ['', 'lib']) {
     const dir = path.join(UI, sub)
     const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'vendor' && e.name !== 'img').map((e) => e.name)
-    if (sub === 'lib') assert.deepEqual(subdirs, [], `lib/ 出現子目錄 ${subdirs.join('、')}：守門只掃一層，要放子目錄請先讓 readDir 遞迴`)
+    if (sub === 'lib') assert.deepEqual(subdirs.filter((d) => !uiFiles.some((f) => f.name.startsWith(`lib/${d}/`))), [], `lib/ 出現沒掃到的子目錄 ${subdirs.join('、')}：守門只掃 lib/ 底下一層的拆檔資料夾，其他子目錄請先讓 readDir 遞迴`)
   }
 })
 

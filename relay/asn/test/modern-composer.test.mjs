@@ -3,10 +3,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { skinCss } from './skin-css.mjs'
+import { skinCss } from './skin-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const pane = read('ui/lib/chatpane.mjs'), style = read('ui/style.css'), modern = skinCss('modern')
+const pane = jsSource('ui/lib/chatpane.mjs'), style = read('ui/style.css'), modern = skinCss('modern')
 const form = pane.slice(pane.indexOf('<form class="composer"'), pane.indexOf('</form>', pane.indexOf('<form class="composer"')))
 
 test('復古 Aero：新的「＋」與語音輸入鈕在 style.css 預設就是 display:none（modern.css 才讓它們出現）', () => {

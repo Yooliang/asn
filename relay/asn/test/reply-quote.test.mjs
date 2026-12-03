@@ -8,14 +8,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { QUOTE_PREFIX, composeReply, excerptOf, findQuoted, quoteLine, replyTarget, splitQuote } from '../ui/lib/reply-quote.mjs'
 import { roomLog } from '../ui/lib/mobile-rooms.mjs'
-import { createRoomHub } from '../ui/lib/room-hub.mjs'
+import { createRoomHub } from '../ui/lib/room-hub.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const chatpane = read('ui', 'lib', 'chatpane.mjs')
-const tpl = /template: `([\s\S]*?)`,?\n?\}/.exec(chatpane)[1]
+const chatpane = jsSource('ui/lib/chatpane.mjs')
+const tpl = /CHATPANE_TEMPLATE = `([\s\S]*?)`\n/.exec(chatpane)[1]
 
 test('摘要：去掉舊的引用行、空白壓成一個、超過 40 字加刪節號；空的回空字串', () => {
   assert.equal(excerptOf('  第一行\n第二行   好  '), '第一行 第二行 好')
@@ -126,7 +126,7 @@ test('對話樣板：每則訊息有「回覆」鈕、輸入框上方有回覆�
   assert.match(tpl, /<div class="reply-bar" v-if="replying"/)
   assert.match(tpl, /<div v-else class="msg" :data-i="i"/, '訊息要有序位標記才能捲過去')
   assert.match(chatpane, /emit\('send', text, \{ replySeq: rep\.seq \}\)/)
-  assert.match(chatpane, /import \{[^}]*composeReply[^}]*\} from '\.\/reply-quote\.mjs'/)
+  assert.match(chatpane, /import \{[^}]*composeReply[^}]*\} from '\.\.?\/reply-quote\.mjs'/)
   // 畫面上的文字都是純中文
   for (const t of ['>回覆</button>', 'aria-label="回覆這則訊息"', 'aria-label="取消回覆"', "'跳到原訊息：'"]) assert.ok(tpl.includes(t), t)
   assert.match(chatpane, /找不到原訊息，可能在更早的紀錄。/)
@@ -138,7 +138,7 @@ test('樣式：回覆鈕平時淡、滑過或觸控裝置才明顯；引用列�
 })
 
 test('三個送出入口都把引用序號接到群組發言：電腦版分頁、電腦版分開視窗、手機', () => {
-  const list = read('ui', 'list.js'), chat = read('ui', 'chat.js'), mobile = read('ui', 'm.js')
+  const list = jsSource('ui/list.js'), chat = read('ui', 'chat.js'), mobile = jsSource('ui/m.js')
   assert.match(list, /hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
   assert.match(list, /hub\.post\(roomIdOf\(c\.id\), c\.text, \{ replySeq: c\.replySeq \}\)/)
   assert.match(chat, /send: \(text, opts\) => emit\('asn:cmd', \{ op: 'send', id, text, voice: opts\?\.voice === true, replySeq: opts\?\.replySeq \}\)/)

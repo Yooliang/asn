@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { runArchive } from '../ui/lib/archive.mjs'
+import { runArchive } from '../ui/lib/archive.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui/', import.meta.url))
 const read = p => fs.readFileSync(path.join(UI, p), 'utf8').replace(/\r\n/g, '\n')
@@ -44,7 +44,7 @@ test('設定頁終端區：有環境變數提醒就顯示後端那一句（資�
   assert.ok((await render({ ...base(), bridge: bridge({ envNotice: NOTICE, termServer: false }) })).includes(NOTICE), '只看有沒有值，不看開關')
   // 接線一路到底：載入結果寫進 bridge.envNotice → settingsState 的 bridge 物件傳 envNotice → 設定頁讀 st.bridge.envNotice
   // （「每個 st.bridge 欄位都有傳過去」另由 list-bridge-fields.test.mjs 守，那條只比欄位名；這裡補值的來源）
-  const js = read('list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /loadEnvNotice\(transport\)\.then\(t => \{ bridge\.envNotice = t \}\)/, '查到的值寫進 bridge.envNotice')
   assert.match(js, /bridge: bridge\.shown \? \{[^}]*envNotice: bridge\.envNotice/, '樞紐把提醒交給設定頁')
   assert.match(js, /const bridge = reactive\(\{[^}]*envNotice: ''/, 'bridge 有初值')
@@ -52,7 +52,7 @@ test('設定頁終端區：有環境變數提醒就顯示後端那一句（資�
 })
 
 test('電腦換名失敗與啟動對齊的說明走結果提示（at: list），種類跟著 device-rename 給的 ok／fail', () => {
-  const js = read('list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /const nickNotice = \(text, kind = 'ok'\) => showResult\(kind, text, \{ at: 'list' \}\)/)
   assert.match(js, /followSelfRename\(\{ info, core, me \}, r, nickNotice\)/)
   assert.match(js, /notify: nickNotice/)

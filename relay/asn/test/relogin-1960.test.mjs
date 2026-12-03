@@ -7,7 +7,7 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
-import { LOGIN_LOST_TEXT, accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, rosterView } from '../ui/lib/account-roster.mjs'
+import { LOGIN_LOST_TEXT, accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, rosterView } from '../ui/lib/account-roster.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-22T12:00:00Z')
@@ -98,12 +98,12 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
   assert.ok(html.includes('剩 80%'))
   // 完成後要重讀列表：電腦的流程有 onDone，手機的重新登入抽屜（#2557）onDone 重讀列表與那台的回報
   assert.match(read('ui/lib/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
-  assert.match(read('ui/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
-  assert.match(read('ui/m.js'), /onDone: node => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
+  assert.match(jsSource('ui/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
+  assert.match(jsSource('ui/m.js'), /onDone: node => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
 })
 
 test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式、同一份文字，鈕用黃色變數、不寫死色碼', () => {
-  const m = read('ui/m.js'), mh = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs'), css = read('ui/mobile.css'), kit = read('ui/kit.css')
+  const m = jsSource('ui/m.js'), mh = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs'), css = read('ui/mobile.css'), kit = read('ui/kit.css')
   for (const src of [m, panel]) { assert.match(src, /loginLostNotices\(/); assert.match(src, /accountLoginLost\(/) }
   for (const src of [mh, panel]) for (const k of ['tag', 'quota', 'button']) assert.ok(src.includes(`LOGIN_LOST_TEXT.${k}`), k)
   assert.match(css, /\.m-dv-dev\.relogin\{background:var\(--kit-relogin-bg\)/)
@@ -122,7 +122,7 @@ test('#2557 設備細部頁那一列：失效才有；能遠端重新登入就�
 })
 
 test('#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', () => {
-  const m = read('ui/m.js'), mh = read('ui/m.html'), css = read('ui/mobile.css')
+  const m = jsSource('ui/m.js'), mh = read('ui/m.html'), css = read('ui/mobile.css')
   assert.match(mh, /<span class="m-dv-devrow" :class="\{ lost: b\.state === 'relogin' \|\| b\.state === 'expired' \}">/)
   assert.match(mh, /<div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost">/)
   assert.match(css, /\.m-dv-devrow\.lost\{[^}]*var\(--kit-relogin-line\)[^}]*var\(--kit-relogin-bg\)/)

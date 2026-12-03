@@ -6,7 +6,7 @@ import { notifyPlan as desktopPlan } from '../ui/lib/prefs.mjs'
 import { AsnCore } from '../ui/lib/core.mjs'
 import { buildFriends } from '../ui/lib/roster.mjs'
 import { contextAlertText, contextLabel, createContextWatch, pctOf } from '../ui/lib/context-usage.mjs'
-import { memStore, sleep } from './helpers.mjs'
+import { memStore, sleep } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('pctOf：0～100 的數字四捨五入成整數，其餘當沒有', () => {
   assert.equal(pctOf(85), 85); assert.equal(pctOf(92.6), 93); assert.equal(pctOf(0), 0); assert.equal(pctOf(100), 100)
@@ -97,7 +97,7 @@ test('接線：電腦版與手機版名單都顯示用量小字；手機橫幅�
   const rd = f => readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
   for (const f of ['list.html', 'm.html']) assert.match(rd(f), /<span class="b-ctx" :class="\{ danger: contextLabel\(c\)\.danger \}" v-if="contextLabel\(c\)">\{\{ contextLabel\(c\)\.text \}\}<\/span>/, f)
   assert.match(rd('m.html'), /<button class="m-banner-act"[^>]*v-if="banner\.handover" @click\.stop="bannerHandover">換班接手<\/button>/)
-  const js = rd('m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /async function bannerHandover\(\)[\s\S]*pickOp\('handover'\)/, '直接帶到換班接手的確認框')
   assert.match(js, /bannerHandover, contextLabel/, '要交給樣板')
   assert.match(rd('list.js'), /contextLabel, avOf/, '電腦版要交給樣板')

@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn 守門_經_pi_的四條路都走這個入口_claude_不走() {
-        let local = include_str!("local.rs");
+        let local = crate::settings::src_scan::module_source("launch/local.rs");
         assert_eq!(local.matches("super::pi_term::open_pi_real(").count(), 3, "本機開、遠端開、接手／喚醒（start_pi_session）都要走自帶終端優先");
         assert!(!local.contains("start_console_window_env(&req.name, &command, &plan.args"), "本機經 pi 不能直接開原生主控台");
         let pt = include_str!("pi_term.rs");
@@ -385,7 +385,7 @@ mod tests {
         let body = &pt[pt.find("pub(crate) fn open_pi_real(").unwrap()..];
         let first = body.lines().nth(1).unwrap().trim();
         assert_eq!(first, "let cwd = &pi_cwd(cwd);", "第一行就換掉 cwd，自帶終端與退路都用拿掉前綴的那個");
-        let local = include_str!("local.rs");
+        let local = crate::settings::src_scan::module_source("launch/local.rs");
         assert_eq!(local.matches("super::pi_term::open_pi_real(").count(), 3);
         assert!(!local.contains("pi_cwd("), "修在 open_pi_real 本身，不在呼叫點");
     }

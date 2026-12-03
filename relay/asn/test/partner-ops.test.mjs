@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ACP_OPS, HANDOVER_GIVE_UP_MS, MENU_KEYS, ONLINE_OPS, OPS, OP_GIVE_UP_MS, QUEUE_GIVE_UP_MS, REASON, STALE_TEXT, buildOpRequest, infoRows, isAiPartner, isManageable, menuItems, opErrorText, opFormError, partnerEngine, progressView } from '../ui/lib/partner-ops.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\Github\\asn'] }
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: LAUNCHER, online: true }, { node: 'C', launcher: null, online: true }, { node: 'W', launcher: LAUNCHER, online: false }] })
@@ -266,7 +267,7 @@ test('詳情列：中文標籤；沒有的欄位不列；外殼只列程式名�
 test('守門：手機指令清單有兩個簽章指令；沒有電腦端指令；Rust 沒簽章在打後台之前就回錯；後台只對 partner_op／partner_ops 讀簽章', () => {
   const root = new URL('..', import.meta.url)
   const read = (...p) => fs.readFileSync(new URL(p.join('/'), root), 'utf8').replace(/\r\n/g, '\n')
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const names = m[1].split(',').map(s => s.trim().replace(/^\w+::/, '')).filter(Boolean)
   assert.ok(names.includes('android_partner_op') && names.includes('android_partner_ops'), '手機要有管理視窗的兩個指令')
@@ -275,7 +276,7 @@ test('守門：手機指令清單有兩個簽章指令；沒有電腦端指令�
   const rs = read('src-tauri', 'src', 'android.rs')
   assert.match(rs, /pub async fn android_partner_op\b[\s\S]*?signing_token\(&auth\)\.await[\s\S]*?partner_op_signed\(&body, token\.as_deref\(\)\)/)
   assert.match(rs, /pub async fn android_partner_ops\b[\s\S]*?signing_token\(&auth\)\.await[\s\S]*?partner_ops_signed\(&ids, token\.as_deref\(\)\)/)
-  const relay = read('src-tauri', 'src', 'relay.rs')
+  const relay = srcModule('relay.rs')
   assert.match(relay, /pub async fn partner_op_signed[\s\S]*?ok_or\("尚未登入，無法管理夥伴視窗"\)\?;[\s\S]*?api_signed\("partner_op"/, '沒憑證在打後台之前就回錯')
   assert.match(relay, /pub async fn partner_ops_signed[\s\S]*?ok_or\("尚未登入，無法查詢管理操作的進度"\)\?;[\s\S]*?api_signed\("partner_ops"/)
   assert.match(read('..', '..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "partner_op" \|\| action === "partner_ops" \|\| action === "partner_archive"\) \? await signedUserId/)

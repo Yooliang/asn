@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { MODEL_CATALOG, RUN_OPTION_LABEL } from '../ui/lib/model-catalog.mjs'
 import { autoRunFor } from '../ui/lib/auto-run.mjs'
 import * as mobileLaunch from '../ui/lib/mobile-launch.mjs'
-import { launchPiChoice, launchVendorCards, launchVendors, remotePi } from '../ui/lib/mobile-launch.mjs'
+import { launchPiChoice, launchVendorCards, launchVendors, remotePi } from '../ui/lib/mobile-launch.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
 const LABELS = Object.values(RUN_OPTION_LABEL)
@@ -26,7 +26,7 @@ test('四個運行名稱只留在 model-catalog 內部：兩邊的頁面與邏�
 })
 
 test('兩邊都用同一個 autoRunFor 決定開法，不再有 launchRun／pickedRun／partnerRun／lch.run', () => {
-  const m = read('m.js'), l = read('list.js')
+  const m = jsSource('ui/m.js'), l = jsSource('ui/list.js')
   assert.match(m, /const lchAuto = computed\(\(\) => autoRunFor\(lchRow\.value, \{ local: false, /)
   assert.match(l, /const dlgAuto = computed\(\(\) => autoRunFor\(dlgRow\.value, \{/)
   assert.match(m, /buildLaunchRequest\(lch, \{ run: lchAuto\.value\.run,/)
@@ -39,8 +39,8 @@ test('兩邊都用同一個 autoRunFor 決定開法，不再有 launchRun／pick
 })
 
 test('別台電腦的廠牌卡：手機與電腦版都用 launchVendorCards，同一份標示與可選與否', () => {
-  assert.match(read('m.js'), /launchVendorCards\(lchData\.machines\[node\]\?\.launcher, \{ loggedOut:/)
-  assert.match(read('list.js'), /if \(dlgRemote\.value\) return launchVendorCards\(dlgRemoteLauncher\.value, \{ loggedOut: dlgLoginOut\.value \}\)/)
+  assert.match(jsSource('ui/m.js'), /launchVendorCards\(lchData\.machines\[node\]\?\.launcher, \{ loggedOut:/)
+  assert.match(jsSource('ui/list.js'), /if \(dlgRemote\.value\) return launchVendorCards\(dlgRemoteLauncher\.value, \{ loggedOut: dlgLoginOut\.value \}\)/)
 })
 
 test('「前台或背景」的說明整段拿掉：常數、判斷函式、畫面元素都不在（手機原本才有；電腦版有自己的「顯示方式」）', () => {

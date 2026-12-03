@@ -361,7 +361,7 @@ mod tests {
     /// 心跳要在 mux_snapshot 最前面讀，早於服務卡死時各等逾時的 sweep_exited／sweep_missing
     #[test]
     fn 心跳在_mux_snapshot_最前面讀() {
-        let src = include_str!("term.rs").replace("
+        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("
 ", "
 ");
         let f = src.find("fn mux_snapshot_at(").unwrap();

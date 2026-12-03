@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BANNED = ['接班' + '換手', '換手' + '接班']
@@ -49,7 +50,7 @@ test('官網（site 的頁面與種子檔）也不含舊說法', () => {
 })
 
 test('Rust 端寫進畫面的字串（動作名稱、橫幅）也不含舊說法，而且確實用了新說法', () => {
-  const rs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'bridge', 'partner_ops.rs'), 'utf8')
+  const rs = srcModule('bridge/partner_ops.rs')
   for (const w of BANNED) assert.ok(!rs.includes(w), `partner_ops.rs 還有舊說法 ${w}`)
   assert.ok(rs.includes('換班接手'), 'partner_ops.rs 的動作名稱沒有「換班接手」')
 })

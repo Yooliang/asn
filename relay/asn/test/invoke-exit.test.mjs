@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath } from 'node:url'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../ui', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
@@ -36,8 +36,8 @@ test('直接呼叫 invoke( 的檔案與次數只准少、不准多，變少要�
 })
 
 test('chatpane 開連結走出口 openLink', () => {
-  const s = src(path.join(UI, 'lib/chatpane.mjs'))
-  assert.match(s, /import \{ openLink \} from '\.\/tauri\.mjs'/)
+  const s = jsSource('ui/lib/chatpane.mjs')
+  assert.match(s, /import \{ openLink \} from '\.\.?\/tauri\.mjs'/)
   assert.equal((s.match(/openLink\(/g) || []).length, 3)
 })
 
@@ -138,7 +138,7 @@ test('設定頁出口：指令名與參數形狀不變', async () => {
 })
 
 test('list.js 第一批：已搬的設定頁指令不再直接 invoke、走具名出口', () => {
-  const s = src(path.join(UI, 'list.js'))
+  const s = jsSource('ui/list.js')
   const moved = ['set_frame', 'tray_available', 'autostart_supported', 'autostart_get', 'autostart_blocked', 'autostart_set', 'guard_get', 'guard_set', 'guard_resume',
     'askpass_helper_info', 'bridge_status', 'bridge_set_', 'bridge_retry_term_fetch', 'bridge_takeover', 'update_check', 'update_install', 'update_remote_', 'open_machine_log_dir',
     'tts_voices', 'stt_status', 'voice_cfg_']
@@ -166,7 +166,7 @@ test('視窗與啟動截圖出口：指令名與參數形狀不變', async () =>
 })
 
 test('list.js 第二批：已搬的視窗與啟動截圖指令不再直接 invoke、走具名出口', () => {
-  const s = src(path.join(UI, 'list.js'))
+  const s = jsSource('ui/list.js')
   const moved = ['startup_info', 'shot_frontend_log', 'open_windows', 'main_visible', 'chat_visible', 'shake', 'show_toast', 'show_main', 'open_chat', 'open_panel', 'close_panels',
     'close_chats', 'main_layout', 'capture_ui_ready', 'take_shot', 'quit_app']
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
@@ -195,7 +195,7 @@ test('終端遠端、已知電腦、連結、托盤出口：指令名與參數�
 })
 
 test('list.js 第三批：已搬的指令不再直接 invoke、走具名出口；只剩帳號那邊的 ai_cli_login', () => {
-  const s = src(path.join(UI, 'list.js'))
+  const s = jsSource('ui/list.js')
   const moved = ['relay_log_paths', 'term_viewed_stop', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'device_known_list', 'device_known_login_ok', 'device_known_forget', 'invite_pending',
     'set_tray_unread', 'set_presence', 'set_now_playing', 'ads_fetch', 'term_remote_offer_answer', 'term_remote_offer_send', 'term_remote_withdraw', 'term_remote_pending', 'term_view_active', 'open_url', 'open_link']
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
@@ -238,7 +238,7 @@ test('手機出口：指令名與參數形狀不變', async () => {
 })
 
 test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', () => {
-  const s = src(path.join(UI, 'm.js'))
+  const s = jsSource('ui/m.js')
   const moved = ['relay_list', 'relay_inbox', 'relay_ack', 'relay_send', 'relay_chat_history', 'relay_sent_status', 'relay_read_sync', 'relay_avatar', 'relay_partner_avatar',
     'relay_set_avatar', 'relay_send_attachment', 'android_partner_op', 'android_partner_ops', 'android_partner_archive', 'relay_attachment_fetch', 'relay_attachment_save',
     'android_secret_pending', 'android_secret_reply', 'android_perm_req_list', 'android_perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
@@ -278,7 +278,7 @@ test('手機第二批出口：指令名與參數形狀不變', async () => {
 })
 
 test('m.js 第二批：已搬的指令不再直接 invoke、走具名出口；⑬ 起 m.js 已無直接 invoke', () => {
-  const s = src(path.join(UI, 'm.js'))
+  const s = jsSource('ui/m.js')
   const moved = ['setup_remote_status', 'setup_remote_request', 'setup_device_request', 'setup_device_fetch', 'setup_device_cancel', 'startup_info', 'set_presence', 'set_foreground',
     'invite_pending', 'open_link', 'site_releases', 'android_launchers', 'android_launch', 'android_push_register', 'android_push_unregister', 'android_update_check', 'android_update_download']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
@@ -318,7 +318,7 @@ test('帳號卡出口：指令名與參數形狀不變', async () => {
 })
 
 test('⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', () => {
-  const a = src(path.join(UI, 'lib', 'claude-accounts.mjs')), l = src(path.join(UI, 'list.js'))
+  const a = src(path.join(UI, 'lib', 'claude-accounts.mjs')), l = jsSource('ui/list.js')
   assert.ok(!/(?<![\w.$])invoke\(/.test(a), 'claude-accounts.mjs 還有直接 invoke(')
   assert.ok(!l.includes("'ai_cli_login'"), 'list.js 還在直接呼叫 ai_cli_login')
   assert.ok(a.includes('makeAccountsApi(invoke)'))
@@ -344,7 +344,7 @@ test('手機帳號與讀額度出口：指令名與參數形狀不變', async ()
 })
 
 test('⑬：m.js 與 quota-readers 不再直接 invoke、走具名出口', () => {
-  const mj = src(path.join(UI, 'm.js')), qr = src(path.join(UI, 'lib', 'quota-readers.mjs'))
+  const mj = jsSource('ui/m.js'), qr = src(path.join(UI, 'lib', 'quota-readers.mjs'))
   assert.ok(!/(?<![\w.$])invoke\(/.test(mj), 'm.js 還有直接 invoke(')
   assert.ok(!/(?<![\w.$])invoke\(/.test(qr), 'quota-readers.mjs 還有直接 invoke(')
   assert.ok(!mj.includes("'android_acct_") && !qr.includes("'quota_"), '指令名還寫在呼叫端')
@@ -370,7 +370,7 @@ test('⑭：account-roster 不再有 invoke( 字樣，待搬清單為空，指�
   for (const c of ['acct_roster', 'android_acct_roster']) assert.ok(ex.includes(`'${c}'`), c)
   // 呼叫端仍走出口：電腦（claude-accounts）與手機（m.js）
   assert.ok(src(path.join(UI, 'lib/claude-accounts.mjs')).includes('api.roster()'))
-  assert.ok(src(path.join(UI, 'm.js')).includes('mobileAccountApi.roster()'))
+  assert.ok(jsSource('ui/m.js').includes('mobileAccountApi.roster()'))
 })
 
 // ---- #2162 ⑦：後端設定層的錯誤代號在出口統一拆開 ----

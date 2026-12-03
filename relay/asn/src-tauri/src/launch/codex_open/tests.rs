@@ -407,7 +407,7 @@ fn 守門_種子與背景夥伴開場共用同一個外部資料說明() {
 /// 守門：兩條開窗路徑（本機開新夥伴、遠端開窗）都要接上唯一出口，而且在接續之後、開窗之前
 #[test]
 fn 守門_兩條開窗路徑都接上_codex_唯一出口() {
-    let local = include_str!("../local.rs").replace("\r\n", "\n");
+    let local = crate::settings::src_scan::module_source("launch/local.rs").replace("\r\n", "\n");
     let call = "super::codex_open::apply_codex_open_real(";
     assert!(local.matches(call).count() >= 2, "partner_launch_local 與 start_remote_window 都要接");
     let loc = local.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
@@ -552,7 +552,7 @@ fn 接舊對話_不傳型號給_thread_start_回報沒套用並記log() {
 /// 守門：型號只走出口（thread/start），啟動設定與開窗程式不另加 `-m`；Codex 型號的 ModelPlan 不會落到 --model 參數
 #[test]
 fn 守門_codex_型號不在啟動參數另加() {
-    let local = crate::settings::src_scan::prod_source(include_str!("../local.rs")).replace("\r\n", "\n");
+    let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs")).replace("\r\n", "\n");
     let prof = crate::settings::src_scan::prod_source(include_str!("../profiles.rs"));
     for (who, s) in [("local.rs", local.as_str()), ("profiles.rs", prof.as_str())] {
         assert!(!s.contains("\"-m\""), "{who} 不准另加 -m");

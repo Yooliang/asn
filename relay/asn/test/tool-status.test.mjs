@@ -1,10 +1,12 @@
 // #1548 ④ 設定頁「已安裝的工具」：版本是不是最新、登入狀態（只看不裝）
+import { srcModule } from './helpers/rs-module.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { toolStatusView, TOOL_STATUS_TEXT } from '../ui/lib/tool-status.mjs'
 import { STATE, STATE_TEXT, SHORT_TEXT } from '../ui/lib/device-state.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const row = o => ({ id: 'x', installed: true, version: '1.0.0', version_state: 'unknown', latest: '', login: 'unknown', login_count: 0, ...o })
@@ -49,8 +51,8 @@ test('#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打�
   assert.match(panel, /act\('launch-recheck'\)">\{\{ st\.launch\.checking \? '正在檢查…' : '重新檢查' \}\}/)
   assert.doesNotMatch(panel, /怎麼安裝|怎麼更新|進行安裝|進行更新/, '文字只放在 lib/tool-install.mjs 一份，畫面樣板不寫死')
   assert.ok(SETTING_OPS.includes('launch-recheck'))
-  assert.match(rd('ui/style.css'), /\.launch-set \.sec-head>\.asn-btn\{margin-left:auto\}/, '窄版按鈕靠右')
-  assert.match(rd('ui/style.css'), /\.launch-tools \.launch-login\{flex:none;margin-left:auto/, '登入狀態靠右、窄版換行後也靠右')
+  assert.match(styleCss(), /\.launch-set \.sec-head>\.asn-btn\{margin-left:auto\}/, '窄版按鈕靠右')
+  assert.match(styleCss(), /\.launch-tools \.launch-login\{flex:none;margin-left:auto/, '登入狀態靠右、窄版換行後也靠右')
   const js = rd('ui/list.js')
   assert.match(js, /case 'launch-recheck': toolInstall\.clear\(\); await Promise\.all\(\[refreshCliTools\(\), refreshCliStatus\(true\)\]\)/)
   assert.match(js, /if \(normalizeCatKey\(k\) === 'launch'\) void refreshCliStatus\(false\)/)
@@ -58,7 +60,7 @@ test('#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打�
 })
 
 test('#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', () => {
-  const lib = rd('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /agent_tools::ai_cli_status/)
   assert.match(rd('test/android.test.mjs'), /'ai_cli_status'/, '手機的指令清單與畫面不能用它')
   const net = rd('src-tauri/src/agent_setup/net.rs')

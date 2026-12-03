@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { REMOTE_LABEL, REMOTE_TEXT, askRemote, openTerm, remoteEntry, remoteXtermOptions, startError } from '../ui/lib/term-remote.mjs'
 import { barSlots } from '../ui/lib/actionbar.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -56,7 +57,7 @@ test('文字：按下去直接開始，不再說會確認本人（11-08 拿掉 H
 })
 
 test('入口：只有本人帳號底下的設備才問電腦端', () => {
-  const src = read('../ui/list.js')
+  const src = jsSource('ui/list.js')
   assert.match(src, /Object\.hasOwn\(remoteMine\.value, node\) \? remoteViewApi\.available\(node\) : false/)
   assert.match(src, /remoteViewApi: mineViewApi/)
 
@@ -109,7 +110,7 @@ test('#1029 開始後這一格被收掉或建不了 xterm：一定結束這次�
     assert.match(src, view ? /onBeforeUnmount\(\(\) => \{ alive = false; gen\+\+; stop\(\); cleanup\(\);/ : /onBeforeUnmount\(\(\) => \{ alive = false; stop\(\); cleanup\(\);/, `${f}：收掉時記下來`)
     assert.ok(!src.includes('term.open(host.value)'), `${f}：不再直接 open（元素可能不在）`)
   }
-  const chat = read('../ui/lib/chatpane.mjs')
+  const chat = jsSource('ui/lib/chatpane.mjs')
   assert.match(chat, /!\(r === null && remoteOn\.value\)\) remoteAvail\.value = r/, '正在看時一時問不到，不把這一格收掉')
 })
 
@@ -132,11 +133,11 @@ test('#1029 被看的那台的紅條放在左右並排的區塊外面：只佔�
   const html = read('../ui/list.html')
   const bar = html.indexOf('<div class="viewed-bar"'), shell = html.indexOf('<div class="shell"')
   assert.ok(bar > 0 && shell > 0 && bar < shell, '紅條在 .shell 前面（.win 是上下排的）')
-  assert.match(read('../ui/style.css'), /\.viewed-bar\{flex:none;/, '紅條不伸縮')
+  assert.match(styleCss(), /\.viewed-bar\{flex:none;/, '紅條不伸縮')
 })
 
 test('看別台時上方寫設備名稱，不是節點代號（「正在看「H」」）：先用名單上的設備名', () => {
-  const chat = read('../ui/lib/chatpane.mjs')
+  const chat = jsSource('ui/lib/chatpane.mjs')
   for (const tag of ['<remote-view ', '<remote-input ']) {
     const line = chat.split('\n').find(l => l.includes(tag))
     assert.ok(line && line.includes(`:machine="friend.device || friend.machine || friend.nodeName || ''"`), `${tag}先用 friend.device`)
@@ -198,5 +199,5 @@ test('終端那一格的說明接進樣板：等待時疊在黑格上、結束�
   const src = read('../ui/lib/term-remote.mjs')
   assert.match(src, /<div class="term-remote-state" role="status" v-if="stateView && phase !== 'ended'">/)
   assert.match(src, /v-if="phase === 'ended'">\{\{ stateView\.title \}\}/, '結束時兩種版面都寫原因（以前電腦版是空的）')
-  assert.match(read('../ui/style.css'), /\.term-remote-state\{position:absolute;inset:0;/)
+  assert.match(styleCss(), /\.term-remote-state\{position:absolute;inset:0;/)
 })

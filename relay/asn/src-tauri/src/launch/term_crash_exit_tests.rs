@@ -219,8 +219,8 @@ fn _2578_接線_啟動收空服務看當掉名單_監看每輪取走() {
     assert!(!collect_at_start(false, true, false, false));
     assert!(!collect_at_start(true, false, false, false));
     assert!(!collect_at_start(true, true, true, false));
-    let term = include_str!("term.rs").replace("\r\n", "\n");
+    let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     assert!(term.contains("if collect_at_start(background, mux, std::env::args().any(|a| a == \"--shot\"), svc.has_crashed()) {"));
-    let watch = include_str!("mux_watch.rs").replace("\r\n", "\n");
+    let watch = crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n");
     assert!(watch.contains("&terms.take_exited(), &terms.take_crashed(), now,"), "監看每輪要取走當掉名單");
 }

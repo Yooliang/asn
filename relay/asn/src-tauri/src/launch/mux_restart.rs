@@ -326,7 +326,7 @@ mod tests {
     /// 二審 1：指令真的把斷線通知接上（起不來時由 run_steps 呼叫 down）
     #[test]
     fn _1860f_指令接上斷線通知() {
-        let lib = include_str!("../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         let cmd = lib.split("async fn task_manager_restart_mux").nth(1).unwrap().split("async fn ").next().unwrap();
         assert!(cmd.contains("notify_down("), "起不來要通知本人");
     }
@@ -392,7 +392,7 @@ mod tests {
     #[test]
     fn _1860f_失敗記號_起不來設真_成功清掉() {
         // 記號是全域的，別的測試也會跑重啟；這裡不碰全域值，只驗指令端有把重啟結果寫進去
-        let term = include_str!("term.rs");
+        let term = crate::settings::src_scan::module_source("launch/term.rs");
         let f = term.split("fn restart_mux_with").nth(1).unwrap().split("fn restart_mux_handle").next().unwrap();
         assert!(f.contains("set_last_failed(true)") && f.contains("set_last_failed(false)"), "重啟結果要寫進失敗記號");
     }
@@ -489,7 +489,7 @@ mod tests {
     /// 指令真的有拿記號（防重入／互斥靠它）：兩個指令都要在動手前拿，重啟 ASN 失敗要讓記號隨函式放掉
     #[test]
     fn _1860f_兩個指令動手前都先拿記號() {
-        let lib = include_str!("../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         let asn = lib.split("async fn task_manager_restart_asn").nth(1).unwrap().split("async fn ").next().unwrap();
         let (take, go) = (asn.find("Restarting::begin_asn()").expect("重啟 ASN 要拿記號"), asn.find("relaunch_and_exit(").unwrap());
         assert!(take < go, "要先拿記號才能重啟");
@@ -501,7 +501,7 @@ mod tests {
     /// 2429 二審：指令把呼叫端給的 confirmed 傳下去（不是固定 false）；需要確認時回確認框的字（Ok(Some)）
     #[test]
     fn _2429_指令把確認傳下去_需要確認時回確認框文字() {
-        let lib = include_str!("../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         let cmd = lib.split("async fn task_manager_restart_mux").nth(1).unwrap().split("async fn ").next().unwrap();
         assert!(cmd.contains("confirmed: Option<bool>") && cmd.contains("confirmed.unwrap_or(false)"), "要收呼叫端給的 confirmed");
         let after = cmd.split("restart_mux(").nth(1).expect("要呼叫 restart_mux");

@@ -9,7 +9,7 @@ import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account-roster.mjs'
 import { accountMenuItems, QUOTA_TEXT } from '../ui/lib/quota-readers.mjs'
 import { AsnMoreMenu } from '../ui/lib/ui-kit.mjs'
-import { inDevicePageOrder, visibleRows } from '../ui/lib/device-order.mjs'
+import { inDevicePageOrder, visibleRows } from '../ui/lib/device-order.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -139,7 +139,7 @@ test('#2111 離線：鈕上「離線中」、不能按、設備名下方沒有�
 })
 
 test('#2111 電腦與手機一致：手機也走同一個設備列函式、同一份文字、同一個鈕樣式欄位，沒有自己的「離線」判斷', () => {
-  const mjs = read('ui/m.js'), mhtml = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
+  const mjs = jsSource('ui/m.js'), mhtml = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
   assert.match(mjs, /accountDeviceRows\(acctDevs\.value, vendor, a\?\.account, a\?\.usedOn/)
   assert.match(mjs, /const acctDevs = computed\(\(\) => visibleRows\(acctAllDevs\.value\)\)/)
   assert.match(mhtml, /\['m-dv-dev', b\.look\]/)

@@ -6,6 +6,7 @@ import { loadOpsContext, opDialogText, runPartnerOp } from '../ui/lib/partner-op
 import { sameFriend, wakeButtonView } from '../ui/lib/actionbar.mjs'
 import { REASON, initialOpsCtx, loginBlock, menuItems } from '../ui/lib/partner-ops.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\x'] }
@@ -97,10 +98,10 @@ test('接手的對話框：講明先關掉終端機那個 grok、兩邊同時用
 })
 
 test('接手：桌面與手機對話框都用 dialogEngine 選文字、都有勾選確認的欄位', () => {
-  for (const f of ['ui/lib/partner-ops-ui.mjs', 'ui/m.js']) assert.match(read(f), /dialogEngine\(/, f)
+  for (const f of ['ui/lib/partner-ops-ui.mjs', 'ui/m.js']) assert.match(jsSource(f), /dialogEngine\(/, f)
   assert.match(read('ui/lib/partner-ops-ui.mjs'), /v-model="form\.ack"/)
   assert.match(read('ui/m.html'), /v-model="ops\.ack"/)
-  assert.match(read('ui/m.js'), /ack: ops\.ack/)
+  assert.match(jsSource('ui/m.js'), /ack: ops\.ack/)
 })
 
 test('喚醒按鈕：只有離線的 AI 夥伴才顯示；條件與右鍵選單同一套，不能按就反灰並寫原因', () => {
@@ -118,7 +119,7 @@ test('喚醒按鈕：只有離線的 AI 夥伴才顯示；條件與右鍵選單�
 })
 
 test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模型）；喚醒按鈕與圖示；接班舊介面已清掉', () => {
-  const js = read('ui/list.js'), html = read('ui/list.html'), bar = read('ui/lib/actionbar.mjs')
+  const js = jsSource('ui/list.js'), html = read('ui/list.html'), bar = read('ui/lib/actionbar.mjs')
   // #539：右鍵和對話上方「管理」用同一份 partnerMenuItems（內部是 manageItems；切換模型改由 barSlots 的那一格負責）
   assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value \}\)\)/)
   assert.match(js, /buddyOpItems = computed\(\(\) => partnerMenuItems\(buddyMenuFriend\.value, buddyOpsCtx\.value\)/)
@@ -126,14 +127,14 @@ test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模�
   assert.match(html, /<partner-op-dialog v-if="opDlg\.open"/)
   assert.match(js, /app\.component\('partner-op-dialog', PartnerOpDialog\)/)
   assert.doesNotMatch(bar, /class="abtn"[^>]*aria-label="喚醒"/, '#539：喚醒不放大按鈕，改在「管理」裡（p:resume，離線才可按）')
-  for (const f of ['ui/list.js', 'ui/list.html', 'ui/m.js', 'ui/m.html', 'ui/lib/tauri.mjs']) assert.doesNotMatch(read(f), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
+  for (const f of ['ui/list.js', 'ui/list.html', 'ui/m.js', 'ui/m.html', 'ui/lib/tauri.mjs']) assert.doesNotMatch((f === 'ui/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
   assert.ok(!fs.existsSync(new URL('../ui/lib/succession.mjs', import.meta.url)))
   const tauri = read('ui/lib/tauri.mjs')
   assert.match(tauri, /partnerOp: body => invoke\('relay_partner_op', \{ body \}\)/); assert.match(tauri, /partnerOps: ids => invoke\('relay_partner_ops', \{ ids \}\)/)
 })
 
 test('電腦端指令：relay_partner_op／relay_partner_ops 只在電腦版清單，走本人簽章；手機清單沒有它們', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn relay_partner_op\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    r\.partner_op_signed\(&body, token\.as_deref\(\)\)\.await/)
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn relay_partner_ops\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    r\.partner_ops_signed\(&ids, token\.as_deref\(\)\)\.await/)
   const d = /#\[cfg\(desktop\)\]\n\s*let builder = builder\s*\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)[1]
@@ -184,11 +185,11 @@ test('查詢回來時名單物件已換新：以夥伴 ID 判斷是同一位，�
 
 test('三個畫面都用「未知」當初始值，不再寫死 signedIn:false', () => {
   for (const f of ['ui/lib/actionbar.mjs', 'ui/list.js']) {
-    const t = read(f)
+    const t = (f === 'ui/list.js' ? jsSource(f) : read(f))
     assert.ok(t.includes('initialOpsCtx()'), f)
     assert.ok(!/signedIn:\s*false/.test(t), `${f} 不可把初始登入狀態寫成 false`)
   }
-  const m = read('ui/m.js')
+  const m = jsSource('ui/m.js')
   assert.ok(m.includes('acctSigned()') && !/signedIn:\s*acct\.value\.signed_in/.test(m), '手機版要區分「還沒查到」')
   assert.ok(!/props\.friend [!=]== f/.test(read('ui/lib/actionbar.mjs')), '查詢回來要比夥伴 ID，不能比物件')
 })

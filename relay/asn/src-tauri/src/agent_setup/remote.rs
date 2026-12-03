@@ -17,10 +17,7 @@ pub fn jwt_sub(token: &str) -> Option<String> {
     is_uuid(sub).then(|| sub.to_ascii_lowercase())
 }
 
-fn is_uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36 && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
-}
+use crate::attach::is_uuid;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Gate {
@@ -111,7 +108,7 @@ mod tests {
     /// 接線守門：本機按鈕沒確認不開始；手機觸發一定先過把關才開始；`start_claude` 只有這兩處呼叫
     #[test]
     fn 守門_入口的接線() {
-        let lib = include_str!("../lib.rs");
+        let lib = crate::settings::src_scan::module_source("lib.rs");
         let start = lib.find("async fn agent_setup_start(").unwrap();
         let body = &lib[start..];
         let (confirm, begin) = (body.find("if !confirmed").unwrap(), body.find("start_claude(").unwrap());
@@ -168,7 +165,7 @@ mod tests {
     /// 接線守門（#1592）：重新登入那條路不讀安裝開關、不呼叫安裝的入口，先過本人把關才開始；安裝那條路維持原樣
     #[test]
     fn 守門_重新登入不看安裝開關_也不呼叫安裝() {
-        let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let start = lib.find("async fn run_remote_relogin(").unwrap();
         let body = &lib[start..start + lib[start..].find("\n}\n").unwrap()];
         assert!(!body.contains("remote_allowed") && !body.contains("gate("), "不看安裝開關");

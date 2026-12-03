@@ -13,7 +13,7 @@ import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../ui/shells/platform-attrs.mjs'
 import { mountComponent } from './helpers/render.mjs'
-import { COLS, colOf, parsePlatform, parseList } from './settings-list-check.mjs'
+import { COLS, colOf, parsePlatform, parseList } from './settings-list-check.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP, COLS.desktop], ['android', capsAndroid, ATTRS_ANDROID, COLS.mobile], ['web', capsWeb, ATTRS_WEB, COLS.web]]
@@ -141,11 +141,11 @@ test('版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split�
 const MOBILE_TAG = read('../ui/m.html').match(/<asn-notify-panel\s[^>]*>/)?.[0]
 
 test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；用殼裡同一份接線真的掛載，畫出 is-stack', async () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.ok(MOBILE_TAG, 'm.html 找不到 asn-notify-panel')
   assert.match(MOBILE_TAG, /\s:layout="notifyLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
   assert.equal(/\bnotifyLayout = [^,\n]*?(\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 notifyLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\/shells\/platform-attrs\.mjs'/)
+  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.?\/shells\/platform-attrs\.mjs'/)
   assert.match(js, /notifyList = notifyItems\(capsAndroid\)/)
   assert.equal(ATTRS_ANDROID.layout, 'stack')
   const m = mountComponent(hostFor(ATTRS_ANDROID.layout).Host)
@@ -160,7 +160,7 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
 // ---- 殼裡的接線：prefs.vibrate*、推播開關 ----
 // 用 m.html 裡真的那一行標籤當樣板；setNotifyPref、setPush 從 m.js 原始碼取出來照原樣執行，所以殼的接線改壞測試會紅。
 function hostFor(layout, pushState = 'granted') {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   const setNotifySrc = /const (setNotifyPref = [^\n]*)/.exec(js)?.[1]
   const setPushSrc = /setPush: (on => \{[^\n]*?\}),/.exec(js)?.[1]
   assert.ok(setNotifySrc && setPushSrc, 'm.js 找不到 setNotifyPref／setPush')
@@ -196,7 +196,7 @@ test('殼裡的接線：點震動開關改 prefs.vibrate*；點推播呼叫 setP
 })
 
 test('殼裡的接線：prefs 欄位真的被改（vibrateNudge、vibrateMsg、push）', async () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   const setNotifySrc = /const (setNotifyPref = [^\n]*)/.exec(js)?.[1]
   const prefs = {}
   const setNotifyPref = new Function('prefs', `const ${setNotifySrc}; return setNotifyPref`)(prefs)

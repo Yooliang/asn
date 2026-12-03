@@ -115,6 +115,7 @@ test('拖曳→存檔順序：拖 B 到 A 前面；拖到本機上＝排第一�
 // ---------- 電腦版設定頁 ----------
 const vend = (key, label, accounts) => ({ key, label, account: '', reported: accounts.length > 0, extra: '', accounts, switchable: false, switchHint: '' })
 import { withIdentity } from './helpers/with-identity.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 const dev = (key, label, o = {}) => withIdentity({ key, label, self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [vend('claude', 'Claude', [{ email: `${key}@b.c`, plan: 'pro', current: true }])], ...o })
 const ACCT = { list: [{ email: 'a@b.c', plan: 'Max', current: true, saved: true }], current: { email: 'a@b.c', plan: 'Max', current: true, saved: true }, codexLine: '', busy: false, confirmDel: '', msg: '', trustOwn: false, autoAdd: true, autoNote: '', mod: '', remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const devs = () => [
@@ -176,7 +177,7 @@ test('滑鼠拖放與整列點擊：整列 @click 進細部頁（按鈕區不觸
   assert.match(rowT, /@dragstart="\$emit\('drag-start', d\.key, \$event\)"/); assert.match(rowT, /@drop="\$emit\('drag-drop', d\.key, \$event\)"/); assert.match(rowT, /@dragover="\$emit\('drag-over', d\.key, \$event\)"/)
   assert.match(t, /@drag-start="dragStart"/); assert.match(t, /@drag-drop="drop"/); assert.match(t, /@drag-over="dragOver"/); assert.match(t, /@drag-end="clearDrag"/)
   assert.match(read('ui/lib/settings-panel.mjs'), /act\('device-reorder', \{ drag: dragKey\.value, target: key, after: overKey\.value === key && overAfter\.value \}\)/)
-  assert.ok(SETTING_OPS.includes('device-reorder') && read('ui/list.js').includes("case 'device-reorder'"))
+  assert.ok(SETTING_OPS.includes('device-reorder') && jsSource('ui/list.js').includes("case 'device-reorder'"))
 })
 
 test('進入細部頁（dev 指到那台）：頂部「‹ 返回」＋詳情（沒有帳號內容）；列表消失', async () => {
@@ -211,7 +212,7 @@ test('永久移除要二次確認：確認區寫明對話與帳號資料不會�
   assert.ok(!/@click="act\('device-remove'/.test(SettingsPanel.template), '永久移除不能一鍵直達，必須經過確認')
   assert.match(SettingsPanel.template, /@remove-ask="askRemove = true"/)   // 永久移除鈕在 AsnDeviceDetail（#1763 C7b-1），按下只送 remove-ask，殼才把 askRemove 設成 true
   assert.match(read('ui/parts/device-detail.mjs'), /@click="\$emit\('remove-ask'\)"/)
-  assert.ok(SETTING_OPS.includes('device-remove') && read('ui/list.js').includes("case 'device-remove'"))
+  assert.ok(SETTING_OPS.includes('device-remove') && jsSource('ui/list.js').includes("case 'device-remove'"))
 })
 
 test('電腦版「已移除的設備」一塊：永久移除的給「恢復」（送 device-restore）；舊的「已永久移除」「舊設備紀錄」不再出現', async () => {
@@ -219,7 +220,7 @@ test('電腦版「已移除的設備」一塊：永久移除的給「恢復」�
   assert.match(html, /<details class="dv-removed"[^>]*>\s*<summary>已移除的設備（1）<\/summary>/)
   assert.match(html, /data-removed="X"[\s\S]*?永久移除的機器[\s\S]*?>恢復<\/button>/)
   assert.ok(!html.includes('已永久移除（') && !html.includes('舊設備紀錄'))
-  assert.ok(SETTING_OPS.includes('device-restore') && read('ui/list.js').includes("case 'device-restore'"))
+  assert.ok(SETTING_OPS.includes('device-restore') && jsSource('ui/list.js').includes("case 'device-restore'"))
   assert.match(SettingsPanel.template, /act\('device-restore', r\.key\)/)
   assert.ok(!(await render({}, { devices: [dev('H', '家用機', { self: true })], accounts: ACCT })).includes('dv-removed'), '沒有已移除的設備就不畫這一塊')
 })
@@ -242,7 +243,7 @@ test('電腦版設備列也標「雲端」（和手機同一個 deviceKindLabel�
 })
 
 test('樞紐：永久移除／恢復寫入 deviceRemoved（本機不可）、活過來自動解除、三處列表都帶 removed', () => {
-  const hub = read('ui/list.js')
+  const hub = jsSource('ui/list.js')
   assert.match(hub, /devPrefs\.deviceRemoved = removeDevice\(devPrefs\.deviceRemoved, String\(value \?\? ''\), \{ selfNode: info\.node \}\)/)
   assert.match(hub, /pruneRemoved\(devPrefs\.deviceRemoved, friends\.value/)
   assert.match(hub, /pageTabs\([^\n]*removed: devPrefs\.deviceRemoved/)
@@ -252,7 +253,7 @@ test('樞紐：永久移除／恢復寫入 deviceRemoved（本機不可）、活
 })
 
 test('深色模式：新樣式只用主題變數，紅色的「永久移除」有深色版', () => {
-  const css = read('ui/style.css')
+  const css = styleCss()
   const rows = css.split('\n').filter(l => /^\.dv-(row|list|chev|removed|hid-act|confirm)/.test(l)).join('\n')
   assert.ok(rows.length > 400)
   assert.ok(/var\(--panel\)/.test(rows) && /var\(--muted\)/.test(rows) && /var\(--accent\)/.test(rows))
@@ -295,7 +296,7 @@ test('手機列表：每列右邊直接一顆「詳情」（不展開、沒有�
 })
 
 test('手機細部頁：標題列返回鍵先回列表（頁內不再另放「‹ 返回」，#374）；從夥伴列表「選項」進來直接開那一台', () => {
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
   assert.doesNotMatch(pane, /class="m-dv-back"/, '只留標題列那一個返回')
   assert.match(pane, /<button class="m-icon-btn" type="button" aria-label="返回" @click="back">/)
@@ -307,7 +308,7 @@ test('手機細部頁：標題列返回鍵先回列表（頁內不再另放「�
 })
 
 test('手機被隱藏設備：細部頁兩個動作；永久移除走獨立的確認畫面（rm）；確認字與電腦版相同；恢復', () => {
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
   // 顯示回來／永久移除兩顆搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：條件與順序照舊（顯示回來在前、移除在後），殼接到原本的 acctShowBack／acctAskRemove
   const detailStack = read('ui/parts/device-detail.mjs'); const stackPart = detailStack.slice(detailStack.indexOf('<section class="m-dv-node"'))
@@ -329,7 +330,7 @@ test('手機被隱藏設備：細部頁兩個動作；永久移除走獨立的�
 })
 
 test('手機自動解除與存檔：活過來就解除、舊存檔相容、被移除的設備不再有「選項」入口', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /pruneRemoved\(devPrefs\.deviceRemoved, friends\.value, \{ selfNode: info\.node \}\)/)
   assert.match(js, /reactive\(\{ deviceOrder: \[\], deviceShown: \[\], deviceRemoved: \[\], deviceRev: 0, deviceSynced: false \}\)/)
   assert.match(js, /Object\.assign\(devPrefs, deviceFieldsFromSaved\(saved\)\)/)
@@ -340,7 +341,7 @@ test('手機自動解除與存檔：活過來就解除、舊存檔相容、被�
 })
 
 test('安卓編譯：只動 ui 與 JS，沒有新增 Rust 呼叫給手機', () => {
-  const js = read('ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.ok(!/invoke\('(device|dev)_/.test(js))
   assert.deepEqual([...js.matchAll(/invoke\('([a-z_]+)'/g)].map(m => m[1]).filter(n => /remov|restor|device_order/.test(n)), [])
 })

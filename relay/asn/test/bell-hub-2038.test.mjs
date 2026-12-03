@@ -3,10 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createEventHub } from '../ui/lib/event-hub.mjs'
-import { HUB_MIGRATED } from '../ui/lib/rust-events.mjs'
+import { HUB_MIGRATED } from '../ui/lib/rust-events.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
-const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
-const m = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+const list = jsSource('ui/list.js')
+const m = jsSource('ui/m.js')
 
 test('hub 上訂 4 個 relay-bell 處理器：一聲門鈴各跑 1 次、順序＝訂閱順序、底層只有 1 個 listener', async () => {
   const recs = []

@@ -71,7 +71,7 @@ pub fn windows_key(raw: &str) -> String {
     s.replace('\\', "/")
 }
 
-fn skip_ws(b: &[u8], mut i: usize) -> usize {
+pub(crate) fn skip_ws(b: &[u8], mut i: usize) -> usize {
     while i < b.len() && (b[i] as char).is_ascii_whitespace() {
         i += 1;
     }
@@ -90,7 +90,7 @@ fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
     None
 }
 
-fn skip_value(b: &[u8], i: usize) -> Option<usize> {
+pub(crate) fn skip_value(b: &[u8], i: usize) -> Option<usize> {
     match *b.get(i)? {
         b'"' => skip_string(b, i),
         b'{' | b'[' => {
@@ -203,7 +203,7 @@ fn scan_top_object(text: &str) -> Result<TopObj, TrustErr> {
     }
 }
 
-fn line_indent(text: &str, at: usize) -> String {
+pub(crate) fn line_indent(text: &str, at: usize) -> String {
     let ls = text[..at].rfind('\n').map(|p| p + 1).unwrap_or(0);
     let pre = &text[ls..at];
     if pre.chars().all(|c| c == ' ' || c == '\t') {

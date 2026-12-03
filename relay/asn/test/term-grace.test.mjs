@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { GRACE_AGAIN_LABEL, GRACE_ENDED_TEXT, TERM_GRACE_MS, TYPING_ENDED_TEXT, createGrace } from '../ui/lib/term-grace.mjs'
-import { remoteBarState } from '../ui/lib/term-remote.mjs'
+import { remoteBarState } from '../ui/lib/term-remote.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -95,7 +95,7 @@ test('狀態列：結束的說明是 warn；離開超過寬限的那一條帶「
 })
 
 test('接線：只有電腦版（viewActive 沒給）走寬限，手機照舊離開就結束', () => {
-  const pane = read('../ui/lib/chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /if \(props\.viewActive !== null\) \{ if \(!a\) \{ remoteOn\.value = false; remoteTyping\.value = false \} return \}/, '手機：離開分頁就結束觀看與打字，回來不自動重新開始打字')
   assert.match(pane, /if \(remoteTyping\.value\) \{ typingEndedNote\.value = TYPING_ENDED_TEXT; remoteTyping\.value = false \} else if \(remoteShown\.value\) graceView\.leave\(\)/, '打字中離開馬上結束打字並留「已結束打字」，只看才開寬限')
   assert.match(pane, /:ended-note="typingEndedNote"/, '切回來停在已結束，不自動重新發起')
@@ -128,5 +128,5 @@ test('接線：TermView 的 keep 不因分頁離開而停止或關閉，切回�
 test('電腦版離開分頁而結束：只留狀態列的「重新看」，終端區不再放「再看一次」；關掉分頁時寬限計時一起收掉', () => {
   const rd = read
   assert.match(rd('../ui/lib/term-remote.mjs'), /v-if="barInline \|\| !expired" @click="again"/)
-  assert.match(rd('../ui/lib/chatpane.mjs'), /onBeforeUnmount\(\(\) => graceView\.cancel\(\)\)/)
+  assert.match(jsSource('ui/lib/chatpane.mjs'), /onBeforeUnmount\(\(\) => graceView\.cancel\(\)\)/)
 })

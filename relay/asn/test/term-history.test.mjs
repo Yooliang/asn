@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { HISTORY_COOLDOWN_MS, HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from '../ui/lib/term-history.mjs'
 import { rigHub } from './helpers/rig-hub.mjs'
 import { createTermViewSession, frameToWrite, latestVisible } from '../ui/lib/term-view.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const SRC = name => fs.readFileSync(new URL('../ui/lib/' + name, import.meta.url), 'utf8')
 /** 人編的歷史文字：hist 行歷史＋rows 行畫面，每列 CRLF，整份最後多一個裸換行（--escapes 的形式） */
@@ -252,7 +253,7 @@ test('守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫
   assert.match(v, /history: props\.api\.history \? \(viewId, lines\) => props\.api\.history\(viewId, lines\) : undefined/)
   assert.match(v, /t\.attachCustomWheelEventHandler\(\(\) => false\)[\s\S]*t\.onData\(/, '滾輪仍交給外層')
   assert.match(v, /讀取更早的內容…/)
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = styleCss()
   assert.match(css, /\.term-view-loading\{position:absolute/)
   assert.match(css, /\.term-view-screen::-webkit-scrollbar\{width:0;/, '捲軸隱藏不動')
 })

@@ -3,11 +3,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 test('設定頁有開關，改了會送到後端；後端沒回報時當作開', () => {
-  const panel = read('ui/lib/settings-panel.mjs'), list = read('ui/list.js')
+  const panel = read('ui/lib/settings-panel.mjs'), list = jsSource('ui/list.js')
   assert.ok(SETTING_OPS.includes('bridge-screen-watch'))
   assert.match(panel, /:checked="st\.bridge\.screenWatch"/)
   assert.match(panel, /act\('bridge-screen-watch', \$event\.target\.checked\)/)
@@ -25,7 +26,7 @@ test('說明照實寫：看畫面、其他設備看到什麼、支援範圍', ()
 })
 
 test('Rust 接線：命令有註冊、改設定馬上生效、啟動時先讀設定再開背景工作', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   assert.match(lib, /bridge_set_auto_resume, bridge_set_screen_watch,/)
   assert.match(lib, /m\.set_screen_watch\(on\)\?;\n\s+launch::term::screen_watch_set_user_off\(!on\);/)
   const init = lib.indexOf('screen_watch_set_user_off(bridge::read_settings(&data_dir).screen_watch_off)')

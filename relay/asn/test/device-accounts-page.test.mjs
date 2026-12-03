@@ -64,6 +64,7 @@ test('設備樹：廠商帶出各自的帳號清單（email、方案、使用中
 const ACCT = { list: [{ email: 'a@b.c', plan: 'Max', current: true, saved: true }, { email: 'p@b.c', plan: '', current: false, saved: true }], current: { email: 'a@b.c', plan: 'Max', current: true, saved: true }, codexLine: 'x@openai.test · plus', busy: false, confirmDel: '', msg: '', trustOwn: false, autoAdd: true, autoNote: '', mod: '', remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const vend = (key, label, accounts, o = {}) => ({ key, label, account: accounts.length ? '有帳號' : '未回報', reported: accounts.length > 0, extra: '', accounts, switchable: false, switchHint: '', ...o })
 import { withIdentity } from './helpers/with-identity.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 const devs = () => [
   { key: 'H', label: '家用機', self: true, kind: '電腦', online: true, onlineText: '在線', reportedText: '', empty: '', vendors: [
     vend('claude', 'Claude', ACCT.list), vend('codex', 'OpenAI（Codex）', [{ email: 'x@openai.test', plan: 'plus', current: true }]), vend('gemini', 'Gemini', [])] },
@@ -165,7 +166,7 @@ test('遠端設備下拉選單已被頁籤取代：元件與樞紐不再有 acct
 })
 
 test('守門：不引入 Tailwind 或外部網址；樣式只用既有的 CSS 變數；畫面不顯示節點代號', () => {
-  const css = read('ui/style.css'), panel = read('ui/lib/settings-panel.mjs')
+  const css = styleCss(), panel = read('ui/lib/settings-panel.mjs')
   const dv = css.split('\n').filter(l => /\.dv-/.test(l)).join('\n')
   assert.ok(dv.length > 400, '有 dv- 樣式')
   assert.ok(!/tailwind|cdn\.|googleapis|https?:\/\//i.test(dv + panel + read('ui/lib/device-tree.mjs')))

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as flagsMod from '../ui/lib/flags.mjs'
+import * as flagsMod from '../ui/lib/flags.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const { FLAGS } = flagsMod
 const ROOT = new URL('../', import.meta.url)
@@ -93,7 +93,7 @@ test('#2163 flags.mjs：每個旗標常數都登記在 FLAGS，登記的值跟�
     assert.ok(f.purpose, `${f.name} 缺用途`)
     assert.ok(f.readers.length > 0, `${f.name} 缺讀者`)
     for (const r of f.readers) {
-      const t = fs.readFileSync(new URL(r, ROOT), 'utf8')
+      const t = (r === 'ui/list.js' ? jsSource(r) : fs.readFileSync(new URL(r, ROOT), 'utf8'))
       assert.ok([f.name, ...(f.via ?? [])].some(n => t.includes(n)), `${f.name} 登記的讀者 ${r} 沒有用到它`)
     }
   }

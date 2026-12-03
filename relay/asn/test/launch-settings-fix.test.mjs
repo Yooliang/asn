@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LAUNCH_MAX_NOTE, clampMaxPerHour, launchPrefsToSave, normalizeLaunchPrefs } from '../ui/lib/launch-prefs.mjs'
-import { modelUiRow } from '../ui/lib/partner.mjs'
+import { modelUiRow } from '../ui/lib/partner.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -16,11 +16,11 @@ test('版本：後端偵測帶 version，畫面照原樣顯示；沒有就是空
 })
 
 test('外掛狀態：設定頁拿得到 accounts.mod（以前沒帶，「啟動設定」和「帳號」那一行都不會出現）', () => {
-  assert.match(rd('ui/list.js'), /msg: accounts\.state\.msg, mod: accounts\.state\.mod,/)
+  assert.match(jsSource('ui/list.js'), /msg: accounts\.state\.msg, mod: accounts\.state\.mod,/)
 })
 
 test('白名單：存的是使用者改過的 launchPrefs.cwdAllow，不是顯示建議資料夾的文字框；存不進去顯示原因', () => {
-  const js = rd('ui/list.js')
+  const js = jsSource('ui/list.js')
   const fn = js.slice(js.indexOf('async function saveLaunchPrefs()'), js.indexOf('function setLaunchCwdText('))
   assert.match(fn, /launchPrefsToSave\(launchPrefs\)/)
   assert.deepEqual(launchPrefsToSave(normalizeLaunchPrefs({ cwdAllow: [], recentCwd: ['D:\demo'] })).cwdAllow, [], '白名單空的就存空的，不把建議資料夾放進去')
@@ -43,7 +43,7 @@ test('上限：只有設定頁改過才寫 maxPerHourSet（夾在 1～20）；�
   assert.ok(!('maxPerHour' in saved) && !('maxPerHourSet' in saved) && !('maxPerHourEffective' in saved), JSON.stringify(saved))
   assert.deepEqual(saved.recentCwd, ['D:\a'])
   assert.equal(launchPrefsToSave({ ...plain, maxPerHourSet: 3, maxPerHour: 3 }).maxPerHourSet, 3)
-  const js = rd('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /case 'launch-max': launchPrefs\.maxPerHourSet = launchPrefs\.maxPerHour = clampMaxPerHour\(value\);/)
   assert.equal((js.match(/maxPerHourSet =/g) || []).length, 1, '只有設定頁那一處寫 maxPerHourSet')
   assert.match(js, /const prefs = launchPrefsToSave\(launchPrefs\)/)

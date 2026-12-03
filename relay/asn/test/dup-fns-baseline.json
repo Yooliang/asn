@@ -1,0 +1,35 @@
+{
+  "groups": {
+    "rs:drop_node:c35793b959": {
+      "lang": "rs",
+      "name": "drop_node",
+      "lines": 3,
+      "copies": 2,
+      "files": [
+        "src-tauri/src/consent.rs",
+        "src-tauri/src/known_pick.rs"
+      ]
+    },
+    "rs:set_log_dir:fec9bdb648": {
+      "lang": "rs",
+      "name": "set_log_dir",
+      "lines": 3,
+      "copies": 3,
+      "files": [
+        "src-tauri/src/auth_notice.rs",
+        "src-tauri/src/claude_login.rs",
+        "src-tauri/src/launch/pretrust.rs"
+      ]
+    },
+    "rs:set_user_off:462df29fea": {
+      "lang": "rs",
+      "name": "set_user_off",
+      "lines": 3,
+      "copies": 2,
+      "files": [
+        "src-tauri/src/launch/screen_watch.rs",
+        "src-tauri/src/perm_remote.rs"
+      ]
+    }
+  }
+}

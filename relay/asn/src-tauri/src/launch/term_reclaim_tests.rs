@@ -370,7 +370,7 @@ fn 重試迴圈_某一輪當掉只記_log_下一輪照試() {
 /// 使用者動作（按允許、代答、看畫面、開窗後的早退偵測）絕不能標
 #[test]
 fn 例行標記的接線_只在背景工作_使用者動作不標() {
-    let term = include_str!("term.rs").replace("\r\n", "\n");
+    let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let prod = term.split("#[cfg(test)]\nmod tests").next().unwrap();
     assert!(prod.contains("cli_gate::routine(|| terms.partner_screen_view(&id))"), "背景監看讀畫面要標例行");
     assert!(prod.contains("cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))"), "掃已結束窗格要標例行");
@@ -394,7 +394,7 @@ fn 重試的接線_啟動要接上_重試與啟動認回用同一份單列判斷
     let src = include_str!("term_reclaim.rs").replace("\r\n", "\n");
     let f = src.split("pub fn start_reclaim_retry").nth(1).unwrap();
     assert!(f.contains("terms.retry_parked()") && f.contains("terms.adopt_viewers()") && f.contains("longest_cooldown()"));
-    let lib = include_str!("../lib.rs");
+    let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("launch::term::start_reclaim_retry(terms.clone())"), "啟動要接上重試");
     let body = src.split("pub fn retry_parked").nth(1).unwrap().split("/// 單列嘗試").next().unwrap();
     assert!(body.contains("self.reclaim_row("), "重試與啟動認回用同一份單列判斷");

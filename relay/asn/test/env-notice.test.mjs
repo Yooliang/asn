@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadEnvNotice } from '../ui/lib/env-notice.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = p => fs.readFileSync(path.join(here, '..', p), 'utf8')
@@ -25,14 +26,14 @@ test('沒有、空字串、不是字串、命令不存在、丟錯，一律當�
 
 test('接線：transport 有 termEnvNotice、電腦版註冊 term_env_notice、設定頁終端區有這一行', () => {
   assert.match(read('ui/lib/tauri.mjs'), /termEnvNotice: \(\) => invoke\('term_env_notice'\)/)
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const desktop = lib.slice(lib.indexOf('.invoke_handler('), lib.indexOf('.invoke_handler(', lib.indexOf('.invoke_handler(') + 1))
   assert.match(desktop, /[\s,]term_env_notice[\s,]/, 'term_env_notice 沒註冊在電腦版的指令清單')
   assert.match(read('ui/lib/settings-panel.mjs'), /st\.bridge\.envNotice/, '#2425 PR-4：提醒搬到設定頁終端區')
-  assert.match(read('ui/list.js'), /envNotice/)
+  assert.match(jsSource('ui/list.js'), /envNotice/)
 })
 
 test('前台切換失敗時：後端標了要通知才把原因顯示出來（其他原因照舊靜默）', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /r\?\.notify && r\.reason/)
 })

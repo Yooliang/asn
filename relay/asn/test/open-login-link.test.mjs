@@ -4,12 +4,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LOGIN_TEXT } from '../ui/lib/mobile-device-login.mjs'
-import { TEXT as SECRET_TEXT } from '../ui/lib/secret-ask.mjs'
+import { TEXT as SECRET_TEXT } from '../ui/lib/secret-ask.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = new URL('../ui/', import.meta.url)
 const read = p => fs.readFileSync(new URL(p, UI), 'utf8').replace(/\r\n/g, '\n')
 const html = read('m.html')
-const js = read('m.js')
+const js = jsSource('ui/m.js')
 
 // 取出含某段文字的那個標籤（從 < 到 >，不跨行）
 const tagWith = (src, needle) => {

@@ -8,6 +8,8 @@ import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../ui/lib/sett
 import { SETTING_OPS, SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { closesDialog } from '../ui/lib/dialog.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -198,14 +200,14 @@ test('守門：元件送出的每個指令，樞紐的 applySetting 都接得住
   const { lookItems } = await import('../ui/parts/look-panel.mjs'), { LOOK_CUSTOM } = await import('../ui/lib/look-info.mjs'), { capsDesktop } = await import('../ui/shells/caps-desktop.mjs')
   const used = new Set([...comp.matchAll(/act\('([a-zA-Z-]+)'/g), ...tree.matchAll(/emit\('act', *'([a-zA-Z-]+)'/g)].map(m => m[1]).concat(lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key)))
   assert.deepEqual([...used].sort(), [...SETTING_OPS].sort(), '元件實際送出的 op 與 SETTING_OPS 一致')
-  const hub = read('list.js')
+  const hub = jsSource('ui/list.js')
   const fn = hub.slice(hub.indexOf('const applySetting'), hub.indexOf('const pushSettings'))
   for (const op of SETTING_OPS) assert.ok(fn.includes(`case '${op}'`), `applySetting 缺 ${op}`)
   assert.ok(fn.includes("case 'avatar-upload'"), '分離視窗裁好的大頭貼也由樞紐上傳')
 })
 
 test('守門：每個舊設定項目的行為綁定都還在（改走樞紐指令，存檔欄位不變）', () => {
-  const hub = read('list.js')
+  const hub = jsSource('ui/list.js')
   for (const k of ['setFrame(value)', 'setMode(value)', 'setTabDim(value)', 'saveVoice(value)', 'installFromSettings()', 'accounts.switchTo(value)', 'accounts.remove(value)', 'accounts.remoteSwitch(', 'accounts.setAllowSwitch(',
     'setCloseTo(value)', 'setAutostart(', 'checkUpdate(true)', 'saveLaunchPrefs()', 'addLaunchCwd()', 'removeLaunchCwd(', 'addSuggestedCwd(', 'removeAvatar()', 'notifyWith(notifyPrefs.value', 'normalizeDpMode(value)', 'normalizeBubble(value)']) {
     assert.ok(hub.includes(k), `樞紐缺 ${k}`)
@@ -217,7 +219,7 @@ test('守門：每個舊設定項目的行為綁定都還在（改走樞紐指�
 })
 
 test('守門：設定不再用彈出對話框，點分類列表的一項就開設定聊天窗；設定頁本身只剩分類列表', () => {
-  const html = read('list.html'), js = read('list.js')
+  const html = read('list.html'), js = jsSource('ui/list.js')
   const list = /<div class="list cat-list"[\s\S]*?<\/ul>/.exec(html)[0]
   assert.ok(!/<select|<input|<textarea/.test(list), '設定頁本身沒有表單控制項')
   assert.ok(list.includes("openPanel('setting', c.key)") && list.includes('catSub(c.key)'))
@@ -235,13 +237,13 @@ test('守門：分離視窗不持有設定狀態或金鑰——只收快照、�
   const panel = read('panel.js')
   assert.ok(panel.includes("eventHub.subscribe('asn:settings'") && panel.includes("emit('asn:set'"))
   assert.ok(!/store\(|transport|relay_|invoke\(/.test(panel.replace(/^\/\/.*$/gm, '')), '視窗裡沒有存檔、收發室或 Rust 指令的呼叫')
-  const hub = read('list.js')
+  const hub = jsSource('ui/list.js')
   assert.ok(hub.includes("emit('asn:settings', settingsState.value)") && hub.includes("core.hub.on('asn:set'"))
 })
 
 test('開網址不用 explorer.exe（長網址會被當成路徑開成檔案總管），改用 ShellExecuteW', async () => {
   const fs = await import('node:fs')
-  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   assert.ok(!lib.includes('Command::new("explorer.exe")'), '不能再用 explorer.exe 開網址')
   assert.ok(lib.includes('ShellExecuteW('))
 })
@@ -289,7 +291,7 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
     assert.equal(m.find('.logout-set'), null)
   }, { dev: 'H' })
   // 登出鈕離上面的項目有一段距離（實際算出來的 margin-top，不讀 CSS 字串）
-  const css = fs.readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8')
+  const css = styleCss()
   await withCat('me', undefined, (m) => {
     const style = m.document.createElement('style'); style.textContent = css; m.document.head.appendChild(style)
     try {
@@ -352,12 +354,12 @@ test('視窗與系統匣：「ASN 意外關閉時自動重新開啟」預設關�
   st.guard = { supported: false, on: false, busy: false, paused: '', blocked: '' }
   await withCat('window', st, (m) => assert.ok(!seen(m).includes('自動重新開啟'), '不支援的系統不顯示'))
   // 接線：預設關（以系統上的排程為準，不另存）；讀狀態、開關、恢復都走後端指令
-  const js = read('list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /const guard = reactive\(\{ supported: false, on: false, busy: false, paused: '', blocked: '' \}\)/)
   const ex = fs.readFileSync(new URL('../ui/lib/tauri.mjs', import.meta.url), 'utf8')   // 指令名在出口
   for (const c of ["invoke('guard_get')", "invoke('guard_set', { on })", "invoke('guard_resume')"]) assert.ok(ex.includes(c), c)
   for (const c of ['settingsApi.guardGet()', 'settingsApi.guardSet(on)', 'settingsApi.guardResume()']) assert.ok(js.includes(c), c)
-  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  const lib = srcModule('lib.rs')
   assert.ok(lib.includes('guard::guard_get, guard::guard_set, guard::guard_resume'))
 })
 

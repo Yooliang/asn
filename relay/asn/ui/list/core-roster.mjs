@@ -1,0 +1,249 @@
+// list.js 的「登入／名單／告警橫幅、遠端更新、核心、名單與同步、大頭貼、群組」（#2479 清債，只搬不改）：原本在 list.js 第 286～496 行。
+// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
+import { AsnCore } from '../lib/core.mjs'
+import { effectiveLook } from '../lib/skin.mjs'
+import { normalizePanelSize } from '../lib/panels.mjs'
+import { loadDims } from '../lib/dims.mjs'
+import { activityRound, withActivity } from '../lib/activity.mjs'
+import { deviceAsn } from '../lib/presence.mjs'
+import { mineFromStatus, nextPollMs, remoteUpdateView } from '../lib/remote-update.mjs'
+import { createGroupApi } from '../lib/groups.mjs'
+import { createCardGate, createRoomHub } from '../lib/room-hub.mjs'
+import { createRoomPollCounter } from '../lib/room-poll-counter.mjs'
+import { createRoomBellGate } from '../lib/bell-rooms.mjs'
+import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../lib/mobile-rooms.mjs'
+import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../lib/avatar.mjs'
+import { normalizeLook, normalizeMode, normalizeSize, chatShown } from '../lib/merge.mjs'
+import { normalizeSession, snapshotSession } from '../lib/session.mjs'
+import { normalizePinned } from '../lib/ctabs.mjs'
+import { plainMessage } from '../lib/plain-errors.mjs'
+import {
+  authApi, bindRustEvents, bridgeApi, emit, invoke, updateApi, windowApi, remoteViewApi, store,
+  transport
+} from '../lib/tauri.mjs'
+import { createRosterFailWatch } from '../lib/roster-fail-bar.mjs'
+import { createSysAlertWatch } from '../lib/sys-alert-bar.mjs'
+import { createPartnerSyncWatch } from '../lib/partner-sync-bar.mjs'
+import { createKeylessWatch } from '../lib/keyless-bar.mjs'
+import { createReloginWatch, roomsNoteText } from '../lib/relogin-bar.mjs'
+import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../lib/notice.mjs'
+import { renamedChatId as renamedPinId } from '../lib/chat-pins.mjs'
+import { watchUpdateProgress } from '../lib/progress-events.mjs'
+import { pruneRemoved } from '../lib/device-order.mjs'
+import { withProgress } from '../lib/update.mjs'
+import { computed, reactive, ref, watch } from './boot.mjs'
+import { chatPins, devPrefs, info, me, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
+
+// 沒登入的提醒條：這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）時，名單上方說一次；按「知道了」就先不再提，
+// 登入之後又掉才會再出現。判斷與元件和手機共用（lib/relogin-bar.mjs，#1764）：收到清掉登入的事件、群組列表回報登入失效、後台回 401 時立刻再查，
+// 平常每分鐘看一次登入狀態（取不到就不顯示，不吵人）
+let onSignedIn = () => {}   // 設備與帳號那段接上
+export function setOnSignedIn(f) { onSignedIn = f }
+const reloginWatch = createReloginWatch({ status: () => authApi.status(), canSkipLogin: () => info.can_skip_login === true, reactive, onSignedIn: () => onSignedIn() })
+export const reloginBar = reloginWatch.st
+export const dismissReloginBar = reloginWatch.dismiss
+export const dismissNotSaved = reloginWatch.dismissNotSaved
+export const goLogin = () => location.replace('login.html')
+// 名單傳不上去的橫幅（#2504）：橋連續上傳失敗滿 3 分鐘才會讓 bridgeApi.status 的 roster_fail 變真，恢復就變回假。
+// 橋沒有主動推事件，所以每分鐘讀一次（跟登入提醒同節奏，各掛一條計時器）；按「重試」才另外短時間追結果（lib/roster-fail-bar.mjs）
+const rosterFailWatch = createRosterFailWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retryRoster(), reactive })
+export const rosterFail = rosterFailWatch.st
+export const retryRoster = () => void rosterFailWatch.retry()
+// 自動發佈的告警沒能送到群組的橫幅（#2440）：只有設了群組、而且寄不出去（後台不接受或試了 24 小時放棄）的那台電腦才會看到；做法同上
+const sysAlertWatch = createSysAlertWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retrySysAlert(), reactive })
+export const sysAlert = sysAlertWatch.st
+export const retrySysAlert = () => void sysAlertWatch.retry()
+// 夥伴資料同步不上的橫幅（#2559）：橋連續同步失敗滿 30 分鐘才會讓 partner_sync_fail 變真；做法同上，只有電腦版有
+const partnerSyncWatch = createPartnerSyncWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retryPartnerSync(), reactive })
+export const partnerSync = partnerSyncWatch.st
+export const retryPartnerSync = () => void partnerSyncWatch.retry()
+// 舊的內建通道夥伴要重新建立的橫幅（#2479）：清單由橋定時讀出、放在 bridgeApi.status 的 keyless；做法同上，只有電腦版有
+const keylessWatch = createKeylessWatch({ status: () => bridgeApi.status(), remove: () => bridgeApi.removeKeyless(), reactive })
+export const keyless = keylessWatch.st
+export const removeKeyless = () => void keylessWatch.remove()
+if (!info.shot) {
+  void reloginWatch.start()
+  void rosterFailWatch.refresh()
+  void sysAlertWatch.refresh()
+  void partnerSyncWatch.refresh()
+  void keylessWatch.refresh()
+  setInterval(() => void reloginWatch.refresh(), 60_000)
+  setInterval(() => void rosterFailWatch.refresh(), 60_000)   // 登入提醒那行有守門測試逐字釘住，不能合併，所以名單橫幅另掛同節奏一條
+  setInterval(() => void sysAlertWatch.refresh(), 60_000)   // 同上，系統告警橫幅另掛一條
+  setInterval(() => void partnerSyncWatch.refresh(), 60_000)   // 同上，夥伴資料同步橫幅另掛一條
+  setInterval(() => void keylessWatch.refresh(), 60_000)   // 同上，舊筆橫幅另掛一條
+}
+// 遠端更新：名單上別台設備顯示「有新版」時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、
+// 對方 ASN 回報在線時取走並用內建更新器安裝，不經 AI）。remoteMine＝本人帳號下的設備與請求狀態；程式在 account.rs
+const remoteMine = ref({}), remoteErr = reactive({})
+const refreshRemoteUpd = async () => {
+  try { remoteMine.value = mineFromStatus(await updateApi.remoteStatus()) } catch { /* 沒登入、後台還沒部署或連不上：保持上一次的狀態 */ }
+}
+// 看別台畫面（#597）：只有本人帳號底下的設備才有入口（兩台不是同一個本人時後台也會擋）
+export const mineViewApi = {
+  ...remoteViewApi,
+  available: async node => {
+    if (!Object.keys(remoteMine.value).length) await refreshRemoteUpd()
+    return Object.hasOwn(remoteMine.value, node) ? remoteViewApi.available(node) : false
+  },
+}
+export const remoteBtn = node => remoteUpdateView(remoteMine.value, node, !!asnBadge(node)?.outdated, remoteErr[node])
+export const requestRemoteUpdate = async node => {
+  if (remoteBtn(node)?.busy) return
+  remoteErr[node] = ''
+  remoteRequestedAt = Date.now()
+  scheduleRemoteUpd()   // 馬上用 15 秒重排（舊 timer 先清掉）
+  remoteMine.value = { ...remoteMine.value, [node]: { state: 'pending', detail: '' } }   // 先顯示「已送出」，失敗再還原
+  try { await updateApi.remoteRequest(node) } catch (e) {
+    remoteMine.value = { ...remoteMine.value, [node]: null }
+    remoteErr[node] = plainMessage(e)
+  }
+  await refreshRemoteUpd()
+  scheduleRemoteUpd()
+}
+// 輪詢（#2161 F1）：setTimeout 迴圈，間隔由 nextPollMs 決定（進行中 15 秒、平時 5 分鐘、隱藏且沒進行中就暫停）；一個 timer 不疊加
+let remoteTimer = null, remoteRequestedAt = 0
+const scheduleRemoteUpd = () => {
+  clearTimeout(remoteTimer)
+  remoteTimer = null
+  const ms = nextPollMs(remoteMine.value, { hidden: document.visibilityState === 'hidden', requestedAt: remoteRequestedAt })
+  if (ms == null) return
+  remoteTimer = setTimeout(async () => { await refreshRemoteUpd(); scheduleRemoteUpd() }, ms)
+}
+if (!info.shot) {
+  void refreshRemoteUpd().then(scheduleRemoteUpd)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refreshRemoteUpd().then(scheduleRemoteUpd)
+    else scheduleRemoteUpd()
+  })
+}
+export const dims = reactive(loadDims(savedMe))   // 分頁依（設備／廠商／狀態）與分組依；舊存檔的 groupMode 在這裡轉換
+
+// 視窗模式：分開（每位好友一扇對話視窗）／整合（一個視窗，右邊是對話分頁）。tabs／active 只在整合模式用，不存檔
+// 視窗模式、頭像模式（左／右／整合）、文字底色（透明／色彩／自動）三個設定彼此獨立，分離與整合視窗都有效
+const pinnedChat = normalizePinned(savedMe.pinnedChat)
+// panel＝指引、設定兩個聊天窗目前顯示哪一篇／哪一類（整合模式是右邊的分頁、分離模式是獨立視窗；不存檔）
+// 窄視窗只顯示一個窗格時（#1192），使用者按了「返回名單」＝true；從名單開對話或設定就回到 false（切到右邊）。不存檔
+export const pane = reactive({ showList: false })
+export const ui = reactive({ mode: normalizeMode(savedMe.winMode), ...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
+// 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
+export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
+export const sizes = reactive({ split: normalizeSize(savedMe.splitSize, 'split'), merged: normalizeSize(savedMe.mergedSize, 'merged'), guide: normalizePanelSize(savedMe.guideSize), setting: normalizePanelSize(savedMe.settingSize) })   // guide／setting＝分離模式兩扇視窗的大小
+export const winSize = () => ({ w: window.innerWidth, h: window.innerHeight })
+// 記住開著的分頁與對話視窗（重啟後回到原狀態）：存在 asn-me.json 的 session。還原完成前不寫新的，免得把上次的狀態蓋成空的
+export const sess = reactive({ saved: normalizeSession(savedMe.session), ready: false, wins: [], panelWins: [] })
+export const currentSession = () => snapshotSession({ tabs: withoutNoticeTabs(ui.tabs), active: withoutNoticeTabs([ui.active])[0] ?? '', panel: ui.panel, windows: sess.wins, panelWindows: sess.panelWins }, id => core.friends.get(id))
+export async function pollOpenWindows() {   // 分開模式開著哪些對話視窗，由 Rust 端的視窗清單為準
+  if (!sess.ready || ui.mode !== 'split') { if (sess.wins.length || sess.panelWins.length) { sess.wins = []; sess.panelWins = [] } ; return }
+  try {
+    const [chats, panels] = await windowApi.openWindows()
+    if (JSON.stringify(chats) !== JSON.stringify(sess.wins)) sess.wins = chats
+    if (JSON.stringify(panels) !== JSON.stringify(sess.panelWins)) sess.panelWins = panels
+  } catch { /* 取不到就維持上次 */ }
+}
+
+// 整合模式：只有「目前分頁」且主視窗開著沒最小化才算看得到；分開模式：那段對話自己的視窗開著沒最小化（1 對 1 與群組共用）
+// 「通知」對話正在看：左邊選著通知頁籤，或整合模式右邊開著通知內容分頁（主視窗要看得到）。這時新來的通知等於當場看到，
+// 不算未讀、不跳提示（跟以前通知開成對話分頁時一樣，西川二審）；分離模式照舊看通知對話視窗
+let railTabNow = () => ''   // 名單頁籤的 ref 在下面才建立，建立後換成真的
+export function setRailTabNow(f) { railTabNow = f }
+const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB)
+const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await windowApi.mainVisible()) : chatShown(ui, id, { mainVisible: () => windowApi.mainVisible(), chatVisible: cid => windowApi.chatVisible(cid) }))
+export const core = new AsnCore({
+  transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
+  isChatVisible: chatShownId,
+  aliases: info.old_names,
+  pollMs: info.poll_ms, rosterMs: info.roster_ms,
+  log: m => console.info('[ASN]', m),
+})
+bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）；橋只在有人訂閱時才向 Tauri 註冊
+if (!info.shot) reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
+if (!info.shot) watchUpdateProgress(core.hub, { getUpd: () => upd, setUpd, withProgress })   // 更新下載進度（#2038 PR-2）
+
+// ---------- 群組（真人好友與群組）：群組在名單的「群組」分頁，點進去在對話分頁（整合）或對話視窗（分開）聊 ----------
+// 群組對話用「假夥伴」接上既有的對話窗：id 是 room:<群組代號>。發言、讀取、同意／拒絕都走 Rust 指令並帶本人簽章
+export const groupApi = createGroupApi(invoke)
+const roomPollCounter = createRoomPollCounter()   // 群組輪詢本機計數（#2161 F3）：每分鐘一行 [ASN] 群組輪詢計數 寫進 ui.log
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => reloginWatch.noteRooms(r), onFail: e => reloginWatch.noteError(e) })   // 只有正在看的群組才標已讀（背景分頁、視窗看不到都不標）
+export const roomRows = computed(() => hub.rows())
+export const roomsNote = computed(() => roomsNoteText(hub.st))   // 群組清單原位的說明（讀不到、或登入失效只列得出這台的群組）；正常時是空字串
+export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
+export const openedRooms = new Set()   // 開過的群組對話（整合模式的分頁、分開模式的視窗）：這些要持續讀新訊息
+
+export const friends = ref([])
+// 永久移除的設備：之後又有在線視窗或未讀（活過來了）就自動解除，不論設定頁有沒有開著
+watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
+export const nodeOrder = ref([])
+export const asnBadge = node => deviceAsn(asnMap.value[node], info.version)
+export const nodeFacts = ref({})   // 節點 → { createdMs, seenMs }（設備詳情辨認區）
+export const nodeNames = ref({})   // 節點 → 後台記的設備名（名單每個成員的 name，沒有夥伴的設備也有）
+export const asnMap = ref({})   // 節點 → 在線的 ASN 視窗（版本與狀態），名單設備分組標題旁的小綠點用
+export const conn = ref('connecting')
+export const rosterReady = ref(false)   // 名單讀到過了（新手引導卡要等這個，免得名單還沒到就說這台沒有視窗）
+export const connWhy = ref('')   // conn 為 off 時的簡短原因（core.connReason）
+export const sync = () => {
+  const s = core.snapshot()
+  friends.value = s.friends
+  nodeOrder.value = s.nodeOrder
+  asnMap.value = s.asn ?? {}
+  nodeNames.value = s.nodeNames ?? {}
+  nodeFacts.value = s.nodeFacts ?? {}
+  conn.value = s.conn
+  rosterReady.value = core.rosterLoaded === true
+  connWhy.value = s.connWhy ?? ''
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed } })   // 獨立對話視窗讀這份：已經是依外觀算好的有效值
+}
+// 名單的活躍度（#347）：名單每次更新、再加每 30 秒（讓 8 小時門檻與離線去抖會自己到期）算一輪；狀態放在普通 Map，畫面靠 activityTick 重算
+let activityPrev = new Map()
+export const activityTick = ref(0)
+function refreshActivity() { activityPrev = activityRound(friends.value, { logOf: id => core.viewOf(id) ?? [], prev: activityPrev }); activityTick.value++ }
+export const friendsAct = computed(() => { void activityTick.value; return withActivity(friends.value, activityPrev) })
+watch(friends, refreshActivity)
+setInterval(refreshActivity, 30_000)
+export const logs = reactive({})   // 整合模式的分頁直接讀這份；分開模式的對話視窗走 asn:log 事件
+export const pushLog = id => {
+  const room = isRoomChat(id)
+  const l = room ? hub.view(roomIdOf(id)) : core.viewOf(id)
+  logs[id] = l; emit('asn:log', { id, log: l })
+  if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
+}
+// 群組訊息編號（#1530）點了、那一則還沒載入：opts.toSeq＝要往前補載到哪一則；補完推一次記錄（分開模式的對話視窗經 asn:log 先收到）
+const roomBack = async (id, seq) => { const r = await hub.loadBack(roomIdOf(id), seq); pushLog(id); return r }
+export const loadOlder = (id, opts) => (isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))
+export const tabFriend = id => friends.value.find(f => f.id === id) ?? roomFriends.value.find(f => f.id === id)   // 對話往上捲到頂：載入更舊的信（分開模式的對話視窗經事件請樞紐代跑）
+
+// 設備大頭貼：節點 → data URL。好友顯示用哪張由 avatar.mjs 的規則決定（AI 視窗一律自動產生；名單外的寄件人用他那台設備的圖）
+export const avatars = ref({})
+core.on('avatars', () => {
+  avatars.value = core.avatarMap(); emit('asn:avatars', avatars.value)
+  // 這台自己設定的大頭貼同步給登入畫面的「上次登入」記憶（只在有圖時寫；Rust 端沒登入過就不動）
+  const mine = avatars.value[info.node]
+  if (isAvatarDataUrl(mine) && mine !== lastSyncedAvatar) { lastSyncedAvatar = mine; void authApi.setLastAvatar(mine).catch(() => {}) }
+})
+let lastSyncedAvatar = ''
+export function setLastSyncedAvatar(v) { lastSyncedAvatar = v }
+export const avOf = f => avatarSrc(f, { avatars: avatars.value })
+export const meAv = computed(() => selfAvatarSrc({ selfNode: info.node, windowName: info.window_name, avatars: avatars.value }))
+
+core.on('state', sync)
+core.on('renamed',({ from, to }) => { chatPins.value = renamedPinId(chatPins.value, from, to) })   // 名單上同一位夥伴換了名字：釘選跟著搬（#2498 H3）
+core.on('log', pushLog)
+// 重抓群組列表，並更新開著的群組對話的新訊息與待主持人確認的卡片
+const cardGate = createCardGate({ counter: roomPollCounter })
+// 哪一聲門鈴要重抓群組清單（#2161 B1）：私信跳過、名單節流、其他照舊
+export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })
+export async function refreshRooms(why = 'other') {
+  roomPollCounter.hit(`list:refreshRooms:${why}`)
+  roomBells.noteRefresh()
+  await hub.refresh()
+  // 確認卡片只對看得見的與有變動的群組重抓（#2161 F3）：計時器只看可見的；門鈴看可見＋列有變動的；啟動等其他情況全打
+  const cardIds = await cardGate(why, [...openedRooms], { rowOf: id => hub.rowOf(roomIdOf(id)), isVisible: id => chatShownId(id) })
+  for (const id of openedRooms) {
+    const rid = roomIdOf(id)
+    if (!hub.raw(rid)) continue
+    await hub.read(rid)
+    if (cardIds.has(id)) await hub.loadCards(rid, 'refreshRooms')
+    pushLog(id)
+  }
+  sync()
+}

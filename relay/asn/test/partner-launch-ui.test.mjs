@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { MODEL_CATALOG } from '../ui/lib/model-catalog.mjs'
-import { BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, buddyConsoleItem, consoleReq, consoleToggleLabel, withTimeout,launchDeviceRows, launchDisableReason, remoteModelRows, showDisplayModeChoice, foregroundOnlyProfile } from '../ui/lib/partner-launch-ui.mjs'
+import { BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, buddyConsoleItem, consoleReq, consoleToggleLabel, withTimeout,launchDeviceRows, launchDisableReason, remoteModelRows, showDisplayModeChoice, foregroundOnlyProfile } from '../ui/lib/partner-launch-ui.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 test('設備選單：本機排第一', () => {
   const rows = launchDeviceRows(
@@ -36,7 +36,7 @@ test('右鍵選單的「背景／前台切換」：文字固定不隨狀態改�
   assert.equal(buddyConsoleItem('toggle', why).tip, '', '能按的時候不放提示')
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   assert.match(html, /<li><button type="button" role="menuitem" :class="\{ off: !buddySlots\.window\.ok \}" :aria-disabled="buddySlots\.window\.ok \? 'false' : 'true'"[^>]*>[^]*?\{\{ buddySlots\.window\.label \}\}/, '選單項目沒有 v-if（不隱藏），反灰用 aria-disabled 並附說明（規則和大按鈕同一個 barSlots）')
-  assert.match(fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8'), /label: s\[1\]\.label === WINDOW_LABEL\.acp \? WINDOW_LABEL\.acp : BUDDY_CONSOLE_LABEL/, '右鍵的字固定（ACP 工作者寫 ACP 模式）')
+  assert.match(jsSource('ui/list.js'), /label: s\[1\]\.label === WINDOW_LABEL\.acp \? WINDOW_LABEL\.acp : BUDDY_CONSOLE_LABEL/, '右鍵的字固定（ACP 工作者寫 ACP 模式）')
 })
 
 test('名單右鍵選單的固定項目不依賴查詢結果，而且查詢有逾時', () => {
@@ -45,7 +45,7 @@ test('名單右鍵選單的固定項目不依賴查詢結果，而且查詢有�
   const openChat = menu.split('\n').find(l => l.includes('開啟對話'))
   assert.ok(openChat && !/v-if/.test(openChat), '「開啟對話」是固定項目，不能掛 v-if')
   assert.ok(!/<ul[^>]*v-if=[^>]*buddyConsole/.test(menu), '選單本身不能等主控台查詢')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /withTimeout\(transport\.partnerConsoleQuery\(/, '查詢要包 withTimeout')
 })
 
@@ -76,13 +76,13 @@ test('別台設備的模型列：用它回報的 profile 與標籤，不看本�
 test('開新夥伴對話框：模型列依設備切換（本機偵測／別台回報），並在開啟時重抓別台的設定', () => {
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   assert.match(html, /v-for="m in dlgVendors"/)
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /remoteModelRows\(remoteLaunchers\.value\[partnerDlg\.node\]\)/)
   assert.match(js, /void refreshLaunchers\(\)\.then\(/)
 })
 
 test('右鍵選單反灰時把原因接到滑鼠提示（list.js 存 reason、list.html 綁 title）', () => {
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   assert.match(js, /buddyConsole\.reason = String\(q\?\.reason/)
   assert.match(js, /barSlots\(c, \{ selfNode: info\.node, api: true, wake: false, console: buddyConsole,/, '原因由 barSlots 從 buddyConsole（state、reason）算出')
@@ -96,7 +96,7 @@ test('主控台查詢請求帶明確欄位（引擎、名字、條目種類、�
   assert.equal('pid' in consoleReq({ agent: 'x', pid: 'abc' }, 'pi'), false, '壞的 pid 不送')
   const code = 'p_0123456789abcdef0123'
   assert.deepEqual(consoleReq({ agent: '擁有者', partnerId: code }, 'claude'), { engine: 'claude', name: '擁有者', partner_id: code }, '認人用名單帶的夥伴代號')
-  const js =fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js =jsSource('ui/list.js')
   assert.ok(!/c\.engine === 'acp'/.test(js.slice(js.indexOf('async function openBuddyMenu'), js.indexOf('async function toggleBuddyConsole'))), 'ACP 工作者也要查，才拿得到沒有終端機視窗的原因')
   assert.match(js, /partnerConsoleSet\(\{ \.\.\.consoleReq\(c, eng\)/)
   const roster = fs.readFileSync(new URL('../ui/lib/roster.mjs', import.meta.url), 'utf8')
@@ -116,7 +116,7 @@ test('pi 是互動式：只能前台，不給背景選項；其他模型的顯�
 })
 
 test('開新夥伴對話框：選 pi 不動使用者的顯示方式偏好、第一句話交給啟動端', () => {
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
   assert.match(js, /foregroundOnlyProfile\(partnerDlg\.profile\)/, '送出時依 pi 限制強制前台')
   assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{ name: partnerDlg\.name, cwd: partnerDlg\.cwd, display, firstMessage: partnerDlg\.firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
@@ -137,7 +137,7 @@ test('別台回報的清單：目錄外的背景設定用回報的模式；Grok�
 
 test('開新夥伴是三頁精靈（#351）：「＋」只留「新增夥伴…」，按下直接進第 1 頁選設備', () => {
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   const picker = html.slice(html.indexOf('class="av-menu launch-picker"'), html.indexOf('</ul>', html.indexOf('class="av-menu launch-picker"')))
   assert.ok(picker.includes('@click="openPartnerDlg()"'), '「＋」的「新增夥伴…」直接打開精靈')
   assert.ok(!picker.includes('launchDeviceRows'), '「＋」選單不再列設備')
@@ -157,7 +157,7 @@ test('開新夥伴是三頁精靈（#351）：「＋」只留「新增夥伴…�
 
 test('開新夥伴精靈的小修（#378 截圖）：沒選到設備時不顯示空的設備段、截圖不硬切頁（#2354：運行與摘要列都拿掉了）', () => {
   const html = fs.readFileSync(new URL('../ui/list.html', import.meta.url), 'utf8')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   const node = html.split('\n').find(l => l.includes('class="partner-node"') && l.includes('partnerDlg.deviceLabel'))
   assert.ok(node && node.includes('partnerDlg.node &amp;&amp;') && node.includes('&amp;&amp; partnerDlg.deviceLabel"'), '「設備：」要有選到設備且有名稱才顯示')
   assert.ok(!html.includes('class="partner-sum"'), '第 3 頁的摘要列（廠牌・運行・設備）拿掉了：設備名已在標題下方，不重複')
@@ -189,6 +189,6 @@ test('開新夥伴的設備清單不列「永久移除」的設備（跟設定�
   assert.deepEqual(keys({ removed: ['VM', 'OP'] }), ['W', 'H'])
   assert.deepEqual(keys({ removed: ['W', 'VM'] }), ['W', 'H', 'OP'], '本機寫進移除清單也照樣列出')
   assert.deepEqual(keys({ removed: [] }), ['W', 'H', 'VM', 'OP'], '還原後（清單拿掉）就回來')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   assert.match(js, /launchDeviceRows\(friends\.value, \{[^}]*removed: devPrefs\.deviceRemoved/, '電腦版帶上設定裡的移除清單')
 })

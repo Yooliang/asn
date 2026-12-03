@@ -443,7 +443,9 @@ mod tests {
             let name = f.file_name().unwrap().to_string_lossy().to_string();
             // 子資料夾裡的 tests.rs 等測試檔、agent_tools 的指令包裝（cfg_attr）也不算
             let in_tests = f.components().any(|c| c.as_os_str() == "tests");
-            if GUI_ONLY.contains(&name.as_str()) || in_tests {
+            // lib/ 底下是 lib.rs 切出來的子模組（命令與視窗版的東西），跟 lib.rs 一樣算視窗版專屬
+            let in_lib_parts = f.components().any(|c| c.as_os_str() == "lib");
+            if GUI_ONLY.contains(&name.as_str()) || in_tests || in_lib_parts {
                 continue;
             }
             let text = std::fs::read_to_string(f).unwrap();

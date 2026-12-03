@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = f => fs.readFileSync(path.join(root, 'src-tauri/src', f), 'utf8').replace(/\r\n/g, '\n')
@@ -27,8 +28,8 @@ test('real_launch 走會先信任的重開開窗點', () => {
   const real = body(src('launch/switch.rs'), 'pub(crate) fn real_launch', 'pub(crate) struct RealOs')
   assert.ok(real.includes('local::start_window_relaunch('))
   // 喚醒、重開（改名／交接）、換模型都經 env.launch／real_launch
-  const ops = src('bridge/partner_ops.rs')
-  assert.ok(body(ops, 'fn launch(&self, plan: &Plan) -> Result<(), String> {', '}').includes('switch::real_launch(plan)'))
+  const ops = srcModule('bridge/partner_ops.rs')
+  assert.ok(body(src('bridge/partner_ops.rs'), 'fn launch(&self, plan: &Plan) -> Result<(), String> {', '}').includes('switch::real_launch(plan)'))
   assert.ok(body(ops, '    fn resume(&self, op: &Op)', '    /// 找不到對話檔時').includes('self.env.launch(&plan)'), '喚醒走 env.launch')
   assert.ok(body(ops, '    fn reopen(', '    fn still_open_note').includes('self.env.launch(&plan)'), '重開（改名、交接）走 env.launch')
 })

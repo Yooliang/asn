@@ -39,7 +39,8 @@ const PENDING_JSON: &[(&str, usize)] = &[
     // ---- 讀外部程式（Claude／Codex／Grok／Pi）自己維護的檔：不是 ASN 的設定，格式由對方決定，不搬 ----
     ("bridge/engines/codex_state.rs", 1), // 讀 Codex 的 session_index.jsonl（唯讀）
     ("bridge/engines/grok_adopt.rs", 2),  // 讀 Grok 的 ~/.grok/active_sessions.json（唯讀）；第 2 處是同一行錯誤訊息文字裡提到檔名（#2232 A 改按出現次數後多算，不是第二次讀寫）
-    ("bridge/partner_ops.rs", 2),         // 讀 Claude 的 sessions/<pid>.json 與外掛狀態檔、寫外掛要讀的 control 檔（外部程式要讀的檔）
+    ("bridge/partner_ops/engine_ops.rs", 1), // 讀 Claude 的 sessions/<pid>.json（partner_ops.rs 切檔前合計 2 處）
+    ("bridge/partner_ops/mod_ops.rs", 1), // 外掛狀態檔、寫外掛要讀的 control 檔（外部程式要讀的檔）
     ("bridge/roster.rs", 1),              // 讀 Claude 的 sessions/<pid>.json 與外掛狀態檔（唯讀）
     ("claude_mod.rs", 2),                 // 讀自家外掛包的 plugin.json（隨安裝包、唯讀）；第 2 處是 MARKER_FILE claude-mod.json：外掛安裝標記（#2232 B 常數追蹤新增，狀態）
     ("cli/caller.rs", 1),                 // 讀 Claude 的 sessions/<pid>.json 找呼叫者（唯讀）
@@ -47,7 +48,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("launch/cwds.rs", 1),                // 讀 ~/.claude.json 的 projects 當候選（唯讀；launch-prefs.json 本身走共用層，計數仍是 0）
     ("launch/pi.rs", 1),                  // 讀 pi 的 settings.json 看有沒有裝擴充（唯讀）
     ("launch/pi_setup.rs", 1),            // 讀 pi 的 settings.json（唯讀；pi-auto.json 本身走共用層）
-    ("launch/term.rs", 1),                // 讀 Claude 外掛寫的 <sid>.json 狀態檔（唯讀）
+    ("launch/term/watch.rs", 1),          // 讀 Claude 外掛寫的 <sid>.json 狀態檔（唯讀；term.rs 切檔後在 watch.rs）
     ("statusline_restore.rs", 2),         // 讀寫使用者的 ~/.claude/settings.json 還原狀態列（外部程式的設定，帶備份）
     // ---- 丙組：狀態、佇列、游標、產生檔（程式自己產生，不是使用者選的設定）----
     ("bridge/engines/acp_worker/store.rs", 1), // SESSIONS_FILE acp-sessions.json：內建通道的對話帳本（狀態；寫入走 atomic::write(STATE)，讀取要分壞檔／暫時讀不到／較新版本）。計到的是讀檔前一行 log 訊息用到常數
@@ -59,7 +60,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/core/upstream_retry.rs", 1), // RETRY_FILE retry-pending.json：上游重試佇列（丙組）
     ("bridge/engines/partner_queue.rs", 1), // PARTNERS_FILE acp-partners.json：ACP 夥伴的登記狀態（丙組）
     ("bridge/forward_gate.rs", 1),        // INFLIGHT_FILE forward-inflight.json：轉交進行中的標記（狀態）
-    ("claude_accounts.rs", 9),            // 讀寫 Claude 的 .credentials.json／.claude.json（外部程式的檔）與帳號庫的 account.json／憑證備份（憑證類，明確不搬進設定層；以前檔名在常數裡掃不到）
+    ("claude_accounts/switching.rs", 2),  // 讀寫 Claude 的 .credentials.json／.claude.json（外部程式的檔）與帳號庫的 account.json／憑證備份（憑證類，明確不搬進設定層；以前檔名在常數裡掃不到）。claude_accounts.rs 切檔前合計 9 處；切檔後檔名常數（CRED、FRAG 等）留在 claude_accounts.rs、用到的地方在子模組，守門的常數追蹤只看同一支檔，所以只剩這 2 處直接寫檔名的算得到（已知限制 7）
     ("claude_extra.rs", 1),               // 計到的是 read_dir 裡讀 CREDENTIALS（額外帳號的 .credentials.json 憑證檔，fs::read）1 處；STOPS（claude-extra-stops.json 停用狀態）的路徑經 stops_path 函式回傳才讀，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
     ("cli/send_rate.rs", 2),              // FILE send-rate.json、REFUNDED send-refunded.json：送信頻率計數（計數類，丙組）
     ("datadir.rs", 1),                    // MARKER：資料夾搬遷完成的標記檔（一次性標記，不是設定）
@@ -69,9 +70,8 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("lastlogin.rs", 1),                  // last-login.json：上次登入的記憶（狀態；寫入已走 atomic::write(STATE)，讀取是直接讀）
     ("launch/auto_resume.rs", 1),         // STATUS_FILE auto-resume.json：自動接回的狀態（狀態）
     ("launch/mux_round.rs", 1),           // RESUME_NOTICE_FILE mux-resume-notice.json：接回通知（狀態）
-    ("launch/mux_watch.rs", 2),           // 計到的是 BLIND_FILE（mux-blind.json 盲區紀錄）與 NOTICE_FILE（mux-notice.json 服務停通知）各一處 read_to_string（狀態）；STATE_FILE（mux-watch.json）的路徑由 state_file 函式回傳、以參數傳進讀寫，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
-    ("launch/wezterm_fetch.rs", 2),       // STATE_FILE fetch-state.json（wezterm 下載退避紀錄，狀態）的兩處 read_to_string（read_fail 讀失敗種類與時間、read_fail_lib 讀缺少的函式庫名，各一處）；寫入走 atomic::write，不算；隨包的 wezterm-pins.json 是 include_str! 編進來的，不在讀寫動作內，沒有計到
-    ("relay.rs", 2),                      // SPOOL_FILE window-spool.json：視窗訊息暫存佇列（佇列，丙組）
+    ("launch/mux_watch/blind_notice.rs", 2),        // 計到的是 BLIND_FILE（mux-blind.json 盲區紀錄）與 NOTICE_FILE（mux-notice.json 服務停通知）各一處 read_to_string（狀態）；STATE_FILE（mux-watch.json）的路徑由 state_file 函式回傳、以參數傳進讀寫，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
+    ("launch/wezterm_fetch/fail_state.rs", 2), // STATE_FILE fetch-state.json（wezterm 下載退避紀錄，狀態）的兩處 read_to_string（read_fail 讀失敗種類與時間、read_fail_lib 讀缺少的函式庫名，各一處）；寫入走 atomic::write，不算；隨包的 wezterm-pins.json 是 include_str! 編進來的，不在讀寫動作內，沒有計到
 ];
 
 /// 原子寫入重複實作：目前還允許的檔與次數（`fn write_atomic`／`fn atomic_write`／`fn save_atomic`、自己拼 `.tmp"`）。

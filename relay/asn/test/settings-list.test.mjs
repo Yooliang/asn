@@ -6,7 +6,7 @@
 // 檢查核心在 settings-list-check.mjs（純函式）；本檔下半段是「還原驗證」：把清單故意改壞，確認每一種都會報錯。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
+import fs from 'node:fs'; import { jsSource } from './helpers/js-module.mjs'
 import { SETTING_OPS } from '../ui/lib/settings-panel.mjs'
 import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../ui/lib/mobile-settings.mjs'
@@ -31,13 +31,20 @@ import { lookItems } from '../ui/parts/look-panel.mjs'
 import { LOOK_CUSTOM } from '../ui/lib/look-info.mjs'
 import { capsAndroid } from '../ui/shells/caps-android.mjs'
 import { capsWeb } from '../ui/shells/caps-web.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 import { COLS, bridgeDefault, checkList, colOf, diffOps, dropRow, editRow, fmtErrors, parseList, parsePlatform, rustConst, rustDocs, scanOpLiterals } from './settings-list-check.mjs'
 
 export { parseList }
 
 const ROOT = new URL('../', import.meta.url)
 const DOC = new URL('../../../docs/設定值清單.md', import.meta.url)
-const readFile = rel => { const f = new URL(rel, ROOT); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null }
+// Rust 檔切成「本檔＋同名資料夾的子模組」之後，錨點可能在子模組裡：src-tauri/src 底下的 .rs 讀整個模組
+const SRC_PREFIX = 'src-tauri/src/'
+const readFile = rel => {
+  const f = new URL(rel, ROOT)
+  if (!fs.existsSync(f)) return null
+  return rel.startsWith(SRC_PREFIX) && rel.endsWith('.rs') ? srcModule(rel.slice(SRC_PREFIX.length)) : /\.m?js$/.test(rel) ? jsSource(rel) : fs.readFileSync(f, 'utf8')
+}
 
 const doc = fs.readFileSync(DOC, 'utf8')
 const BRIDGE = 'src-tauri/src/bridge/mod.rs'

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { BAR_KEYS, TASKS_WHY, WHY_MAX, barSlots, briefWhy, modelViaPartnerOp } from '../ui/lib/actionbar.mjs'
 import { REASON } from '../ui/lib/partner-ops.mjs'
-import { canOfferSubagents } from '../ui/lib/subagents.mjs'
+import { canOfferSubagents } from '../ui/lib/subagents.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const F = (o = {}) => ({ id: 'H/a', node: 'H', agent: 'a', nick: 'a', status: 'idle', engine: 'claude', ...o })
@@ -113,7 +113,7 @@ test('長原因縮成 20 字內：認得的換短說法，其餘截斷', () => {
 })
 
 test('接線：名單右鍵用 barSlots 的第 2、3 格與 partnerMenuItems；ACP／pi 的切換模型開夥伴管理對話框', () => {
-  const js = read('ui/list.js'), html = read('ui/list.html'), bar = read('ui/lib/actionbar.mjs')
+  const js = jsSource('ui/list.js'), html = read('ui/list.html'), bar = read('ui/lib/actionbar.mjs')
   assert.match(js, /const s = barSlots\(c, \{ selfNode: info\.node, api: true, wake: false, console: buddyConsole, ops: buddyOpsCtx\.value, modelQuery: buddyModel\.show \? buddyModel : null \}\)/)
   assert.doesNotMatch(js, /it\.key === 'adopt'/, '#1557：右鍵沒有納入管理（搬到工作管理員）')
   assert.match(html, /@click="openPartnerOp\(buddyModelItem\)"/)

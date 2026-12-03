@@ -356,7 +356,7 @@ mod tests {
     /// 接線守門：開窗前的撞名檢查一定經 `live_seen_as`，開關問 `display_effective()`（存檔只在開著時讀）
     #[test]
     fn _2498_守門_開窗前撞名檢查經過同一個換算() {
-        let local = crate::settings::src_scan::prod_source(include_str!("local.rs")).replace("\r\n", "\n");
+        let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs")).replace("\r\n", "\n");
         let start = local.split("pub fn start_resumed_window(").nth(1).expect("找得到 start_resumed_window").split("\n}\n").next().unwrap().to_string();
         let (a, b, c) = (start.find("display_effective()"), start.find("live_seen_as("), start.find("ensure_name_free("));
         assert!(matches!((a, b, c), (Some(a), Some(b), Some(c)) if a < b && b < c), "要先問開關、換算，才查撞名：{start}");

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRoomHub } from '../ui/lib/room-hub.mjs'
 import { createGroupApi } from '../ui/lib/groups.mjs'
-import { chatShown } from '../ui/lib/merge.mjs'
+import { chatShown } from '../ui/lib/merge.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const me = { key: '~u:u1', label: '我', member_kind: 'human', mine: true }
@@ -64,9 +64,9 @@ test('chatShown：整合模式＝目前分頁且主視窗看得到；分開模�
 })
 
 test('接線守門：電腦版與手機版的群組可見判斷都看「這個群組」，不是整扇視窗', () => {
-  const l = read('ui/list.js')
+  const l = jsSource('ui/list.js')
   assert.ok(/createRoomHub\(\{[^\n]*visible: rid => chatShownId\(roomChatId\(rid\)\)/.test(l), '電腦版群組用同一套 1 對 1 的可見判斷')
   assert.ok(l.includes('isChatVisible: chatShownId'), '1 對 1 與群組共用同一個判斷')
-  const m = read('ui/m.js')
+  const m = jsSource('ui/m.js')
   assert.ok(/createRoomHub\(\{[^\n]*visible: rid => core\.isChatVisible\(roomChatId\(rid\)\)/.test(m), '手機版群組也只算正在看的那一個')
 })

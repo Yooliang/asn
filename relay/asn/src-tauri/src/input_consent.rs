@@ -164,7 +164,7 @@ mod tests {
     /// 接線守門：打開「允許替這台登入」一定先問本人（確認框），按允許才寫入；關掉不用問
     #[test]
     fn 守門_勾允許替這台登入要先過確認框() {
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let start = lib.find("async fn device_known_login_ok(").expect("設定頁的命令");
         let f = &lib[start..start + lib[start..].find("\n}\n").unwrap()];
         let (ask, set) = (f.find("input_consent::ask_login_ok(").expect("要先問"), f.find("device_id::live::set_login_ok(").unwrap());
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn 守門_紅條的誰不直接用後台給的名字() {
-        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let f = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
         assert!(!f.contains(concat!("row.get(\"from", "_name\")")), "不能直接從後台的列拿名字");
         let who = f.find("let who = input_consent::bar_label(&asker);").expect("紅條的誰要用 bar_label");

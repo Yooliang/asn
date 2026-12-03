@@ -294,7 +294,7 @@ test('只改一邊：兩邊都動、只動共用的檔、沒動畫面檔，都�
 })
 
 test('只改一邊：兩邊都載入的樣式檔（style.css 與各外觀）算共用；電腦才有的小視窗、別的資料夾裡同名的檔不算', () => {
-  for (const f of ['style.css', 'kit.css', 'group.css', 'modern.css', 'line.css', 'skin-common.css', 'parts/parts.css']) assert.equal(uiSide(UI + f), '', f)
+  for (const f of ['style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css', 'kit.css', 'group.css', 'modern.css', 'line.css', 'skin-common.css', 'parts/parts.css']) assert.equal(uiSide(UI + f), '', f)
   for (const f of ['toast.html', 'askpass.html', 'setup-progress.html', 'shot.html']) assert.equal(uiSide(UI + f), '', f)
   assert.equal(uiSide('site/public/m.html'), '')
   assert.equal(uiSide('relay/asn/test/list.html'), '')

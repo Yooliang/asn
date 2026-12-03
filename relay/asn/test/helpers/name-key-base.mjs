@@ -86,7 +86,7 @@ export function growthSinceBase({ repo, ref, base, head, mainPush }) {
   const baseHits = file => scanSources(readAt(repo, ref, [file]), base.entries).hits
   return {
     grew: excuseMoves(rows, head.moves, { baseBlocks: effective.blocks, headBlocks: head.blocks, headHits: head.hits, baseHits }),
-    listed: notPartnerGrowth(effective.notPartner, head.notPartner),
+    listed: notPartnerGrowth(effective.notPartner, head.notPartner, head.moves),
     files: effective.files,
   }
 }

@@ -7,7 +7,7 @@ import { buildDeviceTree, profilesOf } from '../ui/lib/device-tree.mjs'
 import { splitMachines } from '../ui/lib/remote-machines.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
 import { acctDeviceTree } from '../ui/lib/mobile-acct.mjs'
-import { STATE, installAction } from '../ui/lib/device-state.mjs'
+import { STATE, installAction } from '../ui/lib/device-state.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const NOW = Date.parse('2026-11-02T12:00:00Z')
 const SELF = 'aaaaaaaa-0000-4000-8000-000000000001'
@@ -80,10 +80,10 @@ test('本機偵測：沒開視窗的 AI 只要偵測到就是已安裝；偵測�
 })
 
 test('守門：呼叫端真的把 machines 與偵測旗標傳進來（不是只有函式支援）', () => {
-  const list = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const list = jsSource('ui/list.js')
   assert.match(list, /machines: remoteMachines\.value/, '電腦版要傳 remoteMachines')
   assert.match(list, /detected: Object\.keys\(cliTools\.value\)\.length > 0/, '電腦版要傳本機偵測有沒有跑完')
   assert.match(list, /const \{ launchers: map, machines: mach \} = splitMachines\(body\)/, '遠端電腦設定走共用的 splitMachines')
-  const m = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+  const m = jsSource('ui/m.js')
   assert.match(m, /launchers: lchData\.machines, machines: lchData\.machines/, '手機版要傳 machinesByNode')
 })

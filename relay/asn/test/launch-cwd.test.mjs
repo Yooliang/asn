@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { CWD_EMPTY_HINT, CWD_MAX, mergeCwdLists, withPickedCwd } from '../ui/lib/launch-prefs.mjs'
 import { defaultExe, runShot, shotCaptureSupported } from '../scripts/shot.mjs'
 import { assertShotNotBlank } from './shot-png.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -40,7 +41,7 @@ test('空清單的提示字與接線：下拉旁有瀏覽鈕、空時顯示提�
   const html = read('ui/list.html')
   assert.match(html, /@click\.prevent="browsePartnerCwd"[^>]*aria-label="瀏覽資料夾"/)
   assert.match(html, /v-if="!partnerCwdChoices\.length"/)
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const used = [...read('ui/lib/tauri.mjs').matchAll(/invoke\('(launch_cwd_[a-z_]+)'/g)].map(m => m[1]).sort()
   assert.deepEqual(used, ['launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove'])
   for (const c of used) assert.ok(new RegExp(`async fn ${c}\\b`).test(lib) && lib.includes(`${c},`), `${c} 沒註冊`)
@@ -82,7 +83,7 @@ test('shot：開新夥伴對話框（候選來自暫存家目錄裡假的 Claude
 
 test('背景／前台切換：前端讀的欄位名要跟 Rust 回傳一致（can_toggle）', async () => {
   const fs = await import('node:fs')
-  const js = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/list.js')
   const rs = fs.readFileSync(new URL('../src-tauri/src/launch/console.rs', import.meta.url), 'utf8')
   assert.ok(rs.includes('can_toggle: Option<bool>'))
   assert.match(js, /q\?\.can_toggle/)

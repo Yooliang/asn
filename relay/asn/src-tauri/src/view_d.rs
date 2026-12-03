@@ -72,13 +72,7 @@ pub struct Begun {
     pub target: Target,
 }
 
-/// 毫秒 → `2026-10-24T12:00:00Z`（後台要的到期時間格式）
-pub fn iso_secs(ms: i64) -> String {
-    let s = ms.div_euclid(1000);
-    let (y, m, d) = crate::timeutil::civil_from_days(s.div_euclid(86400));
-    let r = s.rem_euclid(86400);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", r / 3600, r % 3600 / 60, r % 60)
-}
+pub(crate) use crate::auth_notice::iso_secs;
 
 /// 前端傳來的機器名：去掉控制字元、最多 64 字
 pub fn clean_machine(machine: Option<String>) -> String {

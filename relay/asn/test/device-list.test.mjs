@@ -11,7 +11,7 @@ import { AsnDeviceList, AsnDeviceRow, DEVICE_LIST_LAYOUTS } from '../ui/parts/de
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../ui/shells/platform-attrs.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -89,7 +89,7 @@ test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
   assert.deepEqual([...DEVICE_LIST_LAYOUTS], ['split', 'stack'])
   assert.match(read('../ui/lib/settings-panel.mjs'), /const deviceListLayout = ATTRS_DESKTOP\.layout/)
-  assert.match(read('../ui/m.js'), /const deviceListLayout = ATTRS_ANDROID\.layout/)
+  assert.match(jsSource('ui/m.js'), /const deviceListLayout = ATTRS_ANDROID\.layout/)
   assert.match(TAG, /\s:layout="deviceListLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
   assert.match(read('../ui/lib/settings-panel.mjs'), /<asn-device-list :layout="deviceListLayout"/)
   assert.equal((HTML.match(/m-dv-row|m-dv-removed|m-dv-list/g) || []).length, 0, 'm.html 不再有自己刻的設備列樣板')

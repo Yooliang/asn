@@ -110,9 +110,28 @@ export function grownRows(baseRules, headRules, basePending = []) {
 }
 export const growthMessage = r => `${r.rule} ${r.file}：base ${r.base}、這張 PR 的基準 ${r.now}`
 export const rulesGrowth = (baseRules, headRules, basePending = []) => grownRows(baseRules, headRules, basePending).map(growthMessage)
-export function notPartnerGrowth(baseEntries, headEntries) {
+export function notPartnerGrowth(baseEntries, headEntries, moves = []) {
   const base = new Map(baseEntries.map(e => [entryKey(e), e.count]))
-  return headEntries.filter(e => e.count > (base.get(entryKey(e)) ?? 0)).map(e => `${entryKey(e)}：base ${base.get(entryKey(e)) ?? 0}、這張 PR ${e.count}`)
+  const head = new Map(headEntries.map(e => [entryKey(e), e.count]))
+  // 搬檔（countOnly 的條目）：來源檔在 base 有同規則、同文字的條目，這張 PR 的來源檔少了多少，新位置就能多多少
+  const freed = new Map()
+  const freedOf = (rule, from, text) => {
+    const key = `${rule}｜${from}｜${text}`
+    if (!freed.has(key)) freed.set(key, Math.max(0, (base.get(key) ?? 0) - (head.get(key) ?? 0)))
+    return key
+  }
+  return headEntries.flatMap(e => {
+    const was = base.get(entryKey(e)) ?? 0
+    let grown = e.count - was
+    if (grown <= 0) return []
+    for (const m of moves.filter(x => x.countOnly === true && x.to === e.file)) {
+      const key = freedOf(e.rule, m.from, e.text)
+      const take = Math.min(grown, freed.get(key))
+      freed.set(key, freed.get(key) - take)
+      grown -= take
+    }
+    return grown > 0 ? [`${entryKey(e)}：base ${was}、這張 PR ${e.count}`] : []
+  })
 }
 
 /** 「少了」的處置：推 main 只警告（兩張 PR 各減一處，合併後不該讓 main 紅）；其他情況照紅 */

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRoomPollCounter } from '../ui/lib/room-poll-counter.mjs'
 import { RECEIPTS_BACKGROUND_MS, createCardGate, createRoomHub } from '../ui/lib/room-hub.mjs'
-import { createGroupApi } from '../ui/lib/groups.mjs'
+import { createGroupApi } from '../ui/lib/groups.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const me = { key: '~u:u1', label: '我', member_kind: 'human', mine: true }
 const roomOf = (id, over = {}) => ({ id, name: id, last_seq: 3, mine: [{ member: '~u:u1', unread: 0 }], members: [me], ...over })
@@ -155,8 +155,8 @@ test('(g) timer 那一輪沒打到的群組不覆寫快照：之後門鈴看得�
 
 test('(h) list.js：切到已開過的群組分頁時 activateTab 也 loadCards（asn真 一審 1）', async () => {
   const fs = await import('node:fs')
-  const src = fs.readFileSync(new URL('../ui/list.js', import.meta.url), 'utf8')
-  const line = src.split(/\r?\n/).find(l => l.startsWith('const activateTab ='))
+  const src = jsSource('ui/list.js')
+  const line = src.split(/\r?\n/).find(l => /^(?:export )?const activateTab =/.test(l))
   assert.ok(line, '找得到 activateTab')
   assert.match(line, /hub\.read\(roomIdOf\(id\)\)/)
   assert.match(line, /hub\.loadCards\(roomIdOf\(id\),\s*'activateTab'\)/)

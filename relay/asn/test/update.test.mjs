@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CHECK_MS, autoCheckFromSaved, compareVersions, firstLine, initialUpdateState, isNewer, manualResultText, progressPct, progressText, updateNoticeText, withAvailable, withFailure, withInstalling, withProgress } from '../ui/lib/update.mjs'
 import { PLATFORM, patchDownloadLink, buildLatestJson, changelogFirstSection, installerName, installerUrl, parseArgs, pickNotes } from '../scripts/release-lib.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -113,7 +114,7 @@ test('發版參數', () => {
 })
 
 test('接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', () => {
-  const html = read('ui/list.html'), panel = read('ui/lib/settings-panel.mjs'), js = read('ui/list.js'), rs = read('src-tauri/src/lib.rs'), up = read('src-tauri/src/updater.rs')
+  const html = read('ui/list.html'), panel = read('ui/lib/settings-panel.mjs'), js = jsSource('ui/list.js'), rs = srcModule('lib.rs'), up = read('src-tauri/src/updater.rs')
   // 「更新」搬進共用元件 AsnUpdatePanel（#1763 C2）：開關與立即檢查的畫面在 parts/update-panel.mjs，設定頁只接線（改了經樞紐 applySetting 寫回 autoCheck）
   const upPanel = read('ui/parts/update-panel.mjs')
   assert.match(upPanel, /:checked="autoCheck" @change="\$emit\('toggle', \$event\.target\.checked\)" aria-label="自動檢查更新"/)

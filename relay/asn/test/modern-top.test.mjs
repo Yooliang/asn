@@ -6,6 +6,7 @@ import { skinCss } from './skin-css.mjs'
 import { MORE_OWN_KEYS, barSlots, chatGroupItems, groupMenuItems, managePanelItems, moreMenuItems, nameplateView, opsMenuItems } from '../ui/lib/actionbar.mjs'
 import { manageItems } from '../ui/lib/archive.mjs'
 import { phoneOpsRows } from '../ui/lib/mobile-ops.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const F = (node, agent, extra = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, status: 'online', engine: 'claude', device: `設備${node}`, ...extra })
@@ -74,7 +75,7 @@ test('名牌：名字、哪台電腦、狀態；離線寫「離線」；群組�
 })
 
 test('新節點在復古 Aero 下預設藏起來（style.css）；現代下才顯示', () => {
-  const css = read('ui', 'style.css')
+  const css = styleCss()
   assert.match(css, /\.mbar,\.me-this,\.search-plus\{display:none\}/)
   const m = skinCss('modern')
   assert.match(m, /\/\* #1421 B：電腦頂部與左欄 \*\//)

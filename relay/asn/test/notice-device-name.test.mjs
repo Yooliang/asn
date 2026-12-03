@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { noticeDevOf } from '../ui/lib/notice.mjs'
+import { noticeDevOf } from '../ui/lib/notice.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8')
@@ -21,7 +21,7 @@ test('noticeDevOf：只在通知對話、對方寄的、有設備名時回設備
 })
 
 test('chatpane：寄件人行加「 · 設備名」，淡色設備名行在通知對話不再重複', () => {
-  const pane = read('ui', 'lib', 'chatpane.mjs')
+  const pane = jsSource('ui/lib/chatpane.mjs')
   assert.match(pane, /<span class="who-dev" v-if="noticeDevOf\(m, isNotice\)"> · \{\{ plain\(noticeDevOf\(m, isNotice\)\) \}\}<\/span>/)
   assert.match(pane, /<div class="m-dev" v-if="m\.dev && !noticeDevOf\(m, isNotice\)">/)
   assert.match(pane, /return \{[^}]*\bnoticeDevOf\b/)
@@ -45,6 +45,9 @@ const HEAD_ALLOWED = [
   ['outbox.rs', '[收發室] 你剛才的回信暫時寄不出去'],   // 回信寄件匣（#1135）：tell_window 告訴本機回信的視窗，不寄給人
   ['outbox.rs', '[收發室] 你之前對信件 {} 的回信一直沒能送出'],   // 同上：放棄後告訴本機視窗
   ['core.rs', '[收發室] 你在{label}的回信沒有送出去'],   // 群組回信貼不進去（#1135）：tell_window 告訴本機回信的視窗，不寄給人
+  // 下面兩條原本在 core.rs 第一個 #[cfg(test)] 之後，舊掃描漏掃；切成子模組後掃得到。性質同上面兩類（轉交失敗說明、tell_window）
+  ['core.rs', '[收發室] 轉交給 {target} 沒有成功'],
+  ['core.rs', '[收發室] 你剛才的回信沒有寄出去（寄送失敗）'],
 ]
 const rsLiterals = () => {
   const files = ['bridge', 'partner'].flatMap(d => walk(path.join(ROOT, 'src-tauri', 'src', d)))
@@ -66,12 +69,17 @@ test('守門（Rust）：bridge/、partner/ 底下所有以「[收發室]」開�
 })
 
 test('守門（Rust）：會進「通知」對話的文字不以「[收發室]」開頭（只有明列的例外）', () => {
-  const bad = rsLiterals().filter(l => l.text.startsWith('[收發室]') && !HEAD_ALLOWED.some(([f, p]) => f === l.file && l.text.startsWith(p)))
+  // core.rs 切成 core/ 底下的子模組後，寫在 core.rs 的例外照樣算在這些檔裡
+  const CORE_PARTS = new Set(['core.rs', 'construct.rs', 'state_files.rs', 'windows_known.rs', 'marks.rs', 'send_back_ops.rs', 'roster_upload.rs', 'inbox_pull.rs', 'forward_ops.rs', 'inbound_mail.rs', 'worker_events.rs', 'reply_notices.rs', 'room_msgs.rs', 'tick_ops.rs'])
+  const same = (f, file) => f === file || (f === 'core.rs' && CORE_PARTS.has(file))
+  const bad = rsLiterals().filter(l => l.text.startsWith('[收發室]') && !HEAD_ALLOWED.some(([f, p]) => same(f, l.file) && l.text.startsWith(p)))
   assert.deepEqual(bad.map(l => `${l.rel}: ${l.text}`), [])
 })
 
 test('守門（Rust）：acp_worker.rs 的錯誤說明（會被接進「轉交給 X 失敗」通知）不含「這台」', () => {
-  const bad = rsLiterals().filter(l => l.file === 'acp_worker.rs' && l.text.includes('這台'))
+  // acp_worker.rs 切成 acp_worker/ 底下的子模組後，搬走的錯誤說明（fail_notice.rs 等）照樣算在這裡
+  const ACP_WORKER = /[\\/]bridge[\\/]engines[\\/]acp_worker(\.rs|[\\/](fail_notice|turn_run|perm_guard)\.rs)$/
+  const bad = rsLiterals().filter(l => ACP_WORKER.test(l.rel) && l.text.includes('這台'))
   assert.deepEqual(bad.map(l => l.text), [])
 })
 

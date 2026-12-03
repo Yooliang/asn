@@ -1,0 +1,199 @@
+//! 看畫面時的提示與代答：許可提示、手機選項、夥伴提醒清單與對外的查詢函式。
+use super::*;
+
+/// 權限詢問，給本機畫面確認用。`hash` 綁定顯示的文字：按下去時畫面變了就作廢
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PermissionPrompt {
+    pub name: String,
+    pub text: String,
+    pub hash: String,
+    /// 看得到完整的提示才可以按「允許」（電腦版的框可以捲動，行數多不算不完整）
+    pub complete: bool,
+    /// "permission"（權限框）或 "held_message"（外來訊息確認框）
+    pub kind: &'static str,
+    /// 權限框的完整原始選項（外來訊息框是空的）
+    pub options: Vec<DeskOption>,
+    /// 危險判斷（沿用手機那一套，只有權限框會判斷）
+    pub risk: DeskRisk,
+    /// 按選項時帶回來的雜湊：綁文字、選項、完整與否
+    pub choice_hash: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DeskOption {
+    pub n: u32,
+    pub label: String,
+    /// allow_once／allow_always／deny／other
+    pub kind: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DeskRisk {
+    pub codes: Vec<&'static str>,
+    pub uncertain: bool,
+}
+
+/// 電腦版確認框要顯示的：是否完整、完整選項、危險判斷、綁定雜湊
+pub(super) fn desk_view(screen: &super::claude_screen::ClaudeScreen, p: &super::claude_screen::PromptText, cwd: &str) -> (bool, Vec<DeskOption>, DeskRisk, String) {
+    use super::claude_screen::ClaudeScreenKind as K;
+    // 行數多但沒被收起來：框裡可以捲動看完，算完整（上限避免無限長）
+    let complete = p.complete || (p.only_too_long && p.text.lines().count() <= DESK_TEXT_MAX_LINES);
+    let options: Vec<DeskOption> = super::claude_screen::phone_options_full(screen)
+        .into_iter()
+        .map(|o| DeskOption { n: o.n, label: o.label, kind: super::claude_screen::option_kind_code(o.kind) })
+        .collect();
+    let risk = if screen.kind == K::Permission {
+        let mut r = super::perm_risk::assess(&p.text, screen.options.len(), Some(cwd).filter(|c| !c.is_empty()));
+        r.uncertain |= !complete;
+        DeskRisk { codes: r.codes, uncertain: r.uncertain }
+    } else {
+        DeskRisk { codes: Vec::new(), uncertain: false }
+    };
+    let opts: Vec<String> = options.iter().map(|o| format!("{}:{}:{}", o.n, o.kind, o.label)).collect();
+    let basis = format!("{}\u{0}{}\u{0}{complete}\u{0}{}", prompt_hash(p), opts.join("\u{1}"), risk.codes.join(","));
+    (complete, options, risk, crate::term_remote::hash_hex(&basis))
+}
+
+/// 傳到手機的全文上限，和後台相同（字元數）
+pub(super) const PHONE_TEXT_MAX: usize = 16_000;
+
+/// 傳到手機的權限框
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhoneOffer {
+    pub name: String,
+    pub text: String,
+    pub complete: bool,
+    /// 舊手機用的選項（0.2.20 以前只看這個）：權限框有危險、看不出全貌或不完整時只給拒絕（#1445 調查員二審第 1 點）
+    pub options: Vec<super::claude_screen::ClaudeOption>,
+    /// 新手機用：權限框的完整原始選項與種類（#1445）。其他框是空的
+    pub options_full: Vec<super::claude_screen::FullOption>,
+    /// 電腦端用完整內容判斷的危險代碼（#1445）。只有權限框會判斷
+    pub risk: super::perm_risk::Risk,
+    /// 截斷前的字數（只給手機顯示「後面還有幾字」，不拿來判斷任何事）
+    pub full_len: usize,
+    pub hash: String,
+}
+
+/// `cwd`＝這個視窗的工作資料夾（判斷寫到資料夾外面用；讀不到給 None）
+pub(super) fn phone_offer(name: &str, screen: &super::claude_screen::ClaudeScreen, p: super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
+    use super::claude_screen::ClaudeScreenKind as K;
+    let full_len = p.text.chars().count();
+    let too_long = full_len > PHONE_TEXT_MAX;
+    let text: String = p.text.chars().take(PHONE_TEXT_MAX).collect();
+    let complete = p.complete && !too_long;
+    let permission = screen.kind == K::Permission;
+    // 危險字用截斷前的完整文字判斷；確認框本身沒畫完整（p.complete 是 false）也算看不出全貌
+    let risk = if permission {
+        let mut r = super::perm_risk::assess(&p.text, screen.options.len(), cwd.filter(|c| !c.is_empty()));
+        r.uncertain |= !p.complete;
+        r
+    } else {
+        super::perm_risk::Risk::default()
+    };
+    let options_full = super::claude_screen::phone_options_full(screen);
+    // 舊手機看不到警告：有危險、看不出全貌或不完整時，舊的選項只給拒絕（和以前內容不完整時一樣）
+    let options = super::claude_screen::phone_options(screen, complete && risk.is_clear());
+    // 全文和選項都綁進雜湊：選項變了也算內容變了
+    let opts: Vec<String> = options.iter().map(|o| format!("{}:{}", o.n, o.label)).collect();
+    let mut basis = format!("{text}\u{0}{}\u{0}{complete}", opts.join("\u{0}"));
+    // 外來訊息框：顯示的是摘要，整個框的內文另外綁進來（其他框 bind 是空的，雜湊和以前一樣）
+    if !p.bind.is_empty() {
+        basis.push('\u{0}');
+        basis.push_str(&p.bind);
+    }
+    // 權限框（#1445）：完整選項、危險代碼、截斷前字數也綁進來，中途改了答不出去。其他框不加，雜湊和以前一樣
+    if permission {
+        let full: Vec<String> = options_full.iter().map(|o| format!("{}:{}:{}", o.n, super::claude_screen::option_kind_code(o.kind), o.label)).collect();
+        // 截斷前全文的雜湊也綁進來（asn真 審查非必修）：手機只看到前 16000 字，後面變了也要算內容變了
+        basis.push_str(&format!("\u{0}full\u{0}{}\u{0}risk\u{0}{}\u{0}{}\u{0}len\u{0}{full_len}\u{0}all\u{0}{}", full.join("\u{1}"), risk.codes.join(","), risk.uncertain, crate::term_remote::hash_hex(&p.text)));
+    }
+    let hash = crate::term_remote::hash_hex(&basis);
+    PhoneOffer { name: name.to_string(), text, complete, options, options_full, risk, full_len, hash }
+}
+
+/// 給本機畫面的提醒：只有視窗名、固定代號與夥伴代號，沒有畫面內容
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PartnerNotice {
+    pub name: String,
+    pub code: &'static str,
+    /// 這扇視窗是哪位夥伴（對照表列上記的代號）；還沒認到的不帶。畫面拿它問「這位的終端畫面是不是開著」
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub partner_id: Option<PartnerId>,
+}
+
+/// 判成這個代號＝認不得種類的選單（#1799）：只寫進 ui.log，不跳提醒、不推播
+pub const ATTENTION_CODE: &str = "attention";
+
+/// 這一次判斷要不要給畫面提醒（#1799）。認不得種類的選單一律不提醒：
+/// 擁有者到那個視窗看常常根本沒有選項，提醒沒有人能據以行動。其他代號照舊
+pub fn notice_for(name: &str, code: &'static str) -> Option<PartnerNotice> {
+    (code != ATTENTION_CODE).then(|| PartnerNotice { name: name.to_string(), code, partner_id: None })
+}
+
+/// 認不得種類的選單寫進 ui.log 的一行（只有視窗名，沒有畫面內容）
+pub fn attention_log_line(name: &str) -> String {
+    format!("[ASN] 夥伴「{name}」的畫面像停在一個認不得的選單，只記錄、不提醒")
+}
+
+/// 背景工作最新的判斷結果（只給本機畫面的命令讀）
+#[cfg(feature = "gui")]
+pub(super) static PARTNER_NOTICES: Mutex<Vec<PartnerNotice>> = Mutex::new(Vec::new());
+
+/// 權限命令要開關開著才能用
+#[cfg(feature = "gui")]
+pub fn screen_watch_set_user_off(off: bool) {
+    super::screen_watch::set_user_off(off);
+}
+
+#[cfg(feature = "gui")]
+pub(super) fn screen_watch_required() -> Result<(), String> {
+    super::screen_watch::require_enabled(crate::flags::switch_raw(super::screen_watch::ENV_SCREEN_WATCH).as_deref())
+}
+
+/// 傳到手機的權限框。夥伴畫面不離開電腦的唯一例外（#853）：只有這個框的文字和選項，只給 `perm_remote` 用
+#[cfg(feature = "gui")]
+pub fn partner_phone_offer(terms: &LiveTerms, name: &str) -> Result<PhoneOffer, String> {
+    screen_watch_required()?;
+    terms.phone_offer_with(name, live_session_named(name))
+}
+
+/// 手機按了一個選項（只給 `perm_remote` 用）
+#[cfg(feature = "gui")]
+pub fn partner_phone_answer(terms: &LiveTerms, name: &str, hash: &str, n: u32) -> Result<(), String> {
+    screen_watch_required()?;
+    terms.phone_answer_with(name, hash, n, live_session_named(name))
+}
+
+/// 本機畫面的命令用：權限詢問的文字
+#[cfg(feature = "gui")]
+pub fn partner_permission_prompt(terms: &LiveTerms, name: &str) -> Result<PermissionPrompt, String> {
+    screen_watch_required()?;
+    terms.permission_prompt_with(name, live_session_named(name))
+}
+
+/// 本機畫面的命令用：本人按了允許或拒絕
+#[cfg(feature = "gui")]
+pub fn partner_permission_answer(terms: &LiveTerms, name: &str, hash: &str, allow: bool) -> Result<(), String> {
+    screen_watch_required()?;
+    terms.permission_answer_with(name, hash, allow, live_session_named(name))
+}
+
+/// 本機畫面的命令用：本人按了框裡的某個選項
+#[cfg(feature = "gui")]
+pub fn partner_permission_choose(terms: &LiveTerms, name: &str, hash: &str, n: u32) -> Result<(), String> {
+    screen_watch_required()?;
+    terms.permission_choose_with(name, hash, n, live_session_named(name))
+}
+
+/// 本機畫面的命令用：開關關著或沒有提示就是空的。不讀畫面，只回背景工作判斷好的結果
+#[cfg(feature = "gui")]
+pub fn partner_notices() -> Vec<PartnerNotice> {
+    PARTNER_NOTICES.lock().map(|g| g.clone()).unwrap_or_default()
+}
+
+/// 讀畫面這次實際有沒有在跑：環境/平台預設開，且使用者沒在設定頁關掉。
+/// 非 Windows 沒設 ASN_SCREEN_WATCH=1 就是沒跑，就算設定頁的開關顯示開著
+#[cfg(feature = "gui")]
+pub fn screen_watch_active() -> bool {
+    super::screen_watch::require_enabled(crate::flags::switch_raw(super::screen_watch::ENV_SCREEN_WATCH).as_deref()).is_ok()
+}

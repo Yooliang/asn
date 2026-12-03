@@ -2,6 +2,7 @@
 // 只放純邏輯與一個小控制器，不碰 Vue、不碰 DOM；後端指令在 src-tauri/src/launch/switch.rs。
 import { CLAUDE_ALIAS_MODELS, switchModelsFor } from './model-catalog.mjs'
 import { partnerEngine } from './partner-ops.mjs'
+import { withTimeout } from './partner-launch-ui.mjs'
 
 /** 查詢最久等多久（右鍵選單不能被慢的查詢卡住）；切換本身要等舊視窗關掉、新對話出現，不設前端逾時。 */
 export const MODEL_QUERY_TIMEOUT_MS = 2500
@@ -77,12 +78,6 @@ export function resultView(r, targetLabel = '') {
   return { ok: false, message: reason, manual: r?.manual || '', closed: Boolean(r?.closed) }
 }
 
-function withTimeout(promise, ms) {
-  return new Promise(resolve => {
-    const t = setTimeout(() => resolve(null), ms)
-    Promise.resolve(promise).then(v => { clearTimeout(t); resolve(v) }, () => { clearTimeout(t); resolve(null) })
-  })
-}
 
 /**
  * 控制器：transport 要有 modelSwitchQuery(req)、modelSwitchRun(req)。

@@ -10,6 +10,7 @@ const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!
 import { SettingsPanel } from '../ui/lib/settings-panel.mjs'
 import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../ui/lib/account-roster.mjs'
 import { ACCT_SWITCH_REASON } from '../ui/lib/mobile-acct.mjs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-22T12:00:00Z')
@@ -114,7 +115,7 @@ test('#2111 電腦與手機用同一個判斷函式、同一份文字：同一�
   for (const r of expected.filter(x => x.reason)) assert.ok(html.includes(r.reason), `電腦畫面有原因：${r.reason}`)
   assert.deepEqual(expected.map(r => r.reason), ['', '', ''])
   // 手機的設備列也走同一個函式與同一份文字常數，沒有自己再寫一份判斷
-  const mjs = read('ui/m.js'), mhtml = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
+  const mjs = jsSource('ui/m.js'), mhtml = read('ui/m.html'), panel = read('ui/lib/settings-panel.mjs')
   assert.match(mjs, /accountDeviceRows\(acctDevs\.value, vendor, a\?\.account, a\?\.usedOn, \{ vendors: \['claude'\]/)
   assert.match(panel, /accountDeviceRows\(allDevs\.value, vendor, a\?\.account, a\?\.usedOn/)
   assert.match(mhtml, /\{\{ DEVICE_ROW_TEXT\[b\.state\] \}\}/)
@@ -125,7 +126,7 @@ test('#2111 電腦與手機用同一個判斷函式、同一份文字：同一�
 })
 
 test('#2111 鈕的樣式：電腦 92×28、手機 100×40 固定尺寸靠右；使用中深灰、不能切換虛線；黃色不在這裡出現', () => {
-  const css = read('ui/style.css'), m = read('ui/mobile.css')
+  const css = styleCss(), m = read('ui/mobile.css')
   // 尺寸與狀態色由共用按鈕（kit.css）負責：設備列的鈕是 fixed（92 寬）＋ st-current／st-busy／st-blocked，頁面樣式不再自己覆寫
   const kit = read('ui/kit.css')
   assert.match(kit, /\.asn-btn\.fixed\{width:92px\}/)
@@ -142,7 +143,7 @@ test('#2111 鈕的樣式：電腦 92×28、手機 100×40 固定尺寸靠右；�
 })
 
 test('#2110 手機卡片頂端的「使用中」與設備列用同一個判斷（acctInUseOf），兩處樣板都換了', () => {
-  const html = read('ui/m.html'), js = read('ui/m.js')
+  const html = read('ui/m.html'), js = jsSource('ui/m.js')
   assert.match(html, /<li class="m-dv-acct" :class="\{ cur: acctInUseOf\(v\.key, a\) \}"/)
   assert.match(html, /<span class="m-dv-cur" v-if="acctInUseOf\(v\.key, a\)">使用中<\/span>/)
   assert.match(js, /const acctInUseOf = \(vendor, a\) => accountInUse\(acctDevRows\(vendor, a\), a\?\.current\)/)

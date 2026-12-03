@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, menuItems, opFormError, partnerEngine } from '../ui/lib/partner-ops.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }, online: true }] })
 const ctx = { machines: MACH, loaded: true, signedIn: true, asn: {} }
@@ -45,7 +46,7 @@ test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證
 })
 
 test('現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名）', () => {
-  const rs = fs.readFileSync(new URL('../src-tauri/src/bridge/partner_ops.rs', import.meta.url), 'utf8')
+  const rs = srcModule('bridge/partner_ops.rs')
   assert.match(rs, /"close" => self\.close\(&target\)/)
   assert.match(rs, /"model" => self\.model\(op, target\)/)
   assert.match(rs, /找不到這個夥伴的視窗/, 'find_target 認不到活著的視窗時的說明（它只認 Claude 的 sessions 檔）')
@@ -95,7 +96,7 @@ test('pi 視窗的切換模型：離線反灰、送出內容把「提供者/模�
 })
 
 test('電腦端接線：model 動作遇到 pi 視窗走 pi_control（只在 desktop 編譯的 bridge 底下）', () => {
-  const rs = fs.readFileSync(new URL('../src-tauri/src/bridge/partner_ops.rs', import.meta.url), 'utf8')
+  const rs = srcModule('bridge/partner_ops.rs')
   assert.match(rs, /PI_ENGINE => self\.execute_pi_partner\(&recorded, &partner\),/, 'pi 照夥伴目錄記的引擎分流')
   assert.match(rs, /Some\(window\) => self\.execute_pi\(&Op \{ name: window\.name, \.\.op\.clone\(\) \}\),/, '交給 pi 那條路的是目錄那一位登記的視窗名')
   assert.match(rs, /pi_control::set_model\(/)

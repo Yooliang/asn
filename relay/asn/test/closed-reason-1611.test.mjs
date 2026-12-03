@@ -2,11 +2,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { readModule } from './helpers/rs-module.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CLOSED_REASONS, REASON, closedWhy, menuItems } from '../ui/lib/partner-ops.mjs'
 import { WHY_MAX, briefWhy } from '../ui/lib/partner-menu.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
+import { srcModule } from './helpers/rs-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const asnRoot = path.join(here, '..')
@@ -57,7 +59,7 @@ test('長句講去哪裡改；短句 20 字內', () => {
 })
 
 test('跨語言一致：launcher.rs 的原因句常數與前端常數表逐字相同', () => {
-  const rs = read('src-tauri/src/bridge/launcher.rs')
+  const rs = srcModule('bridge/launcher.rs')
   const grab = name => {
     const m = rs.match(new RegExp(`pub const ${name}: &str = "([^"]*)";`))
     assert.ok(m, `launcher.rs 找不到 ${name}`)
@@ -77,7 +79,7 @@ test('跨語言一致：launcher.rs 的原因句常數與前端常數表逐字�
 })
 
 test('roster 上報：平台與原因兩鍵一起送；launcher 欄仍是摘要或 null（原因不放進去）', () => {
-  const core = read('src-tauri/src/bridge/core.rs')
+  const core = readModule(path.join(asnRoot, 'src-tauri/src/bridge/core.rs'))
   assert.match(core, /body\["platform"\] = json!\(crate::relay::platform_name\(\)\)/)
   assert.match(core, /body\["launch_closed_reason"\] = json!\(closed_reason\)/)
 })

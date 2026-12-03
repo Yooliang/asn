@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AsnCore } from '../ui/lib/core.mjs'
 import { applyRename, renamedInfo } from '../ui/lib/rename.mjs'
-import { memStore } from './helpers.mjs'
+import { memStore } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 
@@ -52,11 +52,11 @@ test('applyRename：info、核心、暱稱一起換，不需要重載', () => {
 
 test('守門：改名流程不得 location.reload()，且走 applyRename、info 是響應式', () => {
   // 電腦版左上角的名字改成設備改名（device_rename），不再動視窗名
-  const desk = fs.readFileSync(path.join(ui, 'list.js'), 'utf8')
+  const desk = jsSource('ui/list.js')
   assert.ok(!desk.includes("invoke('set_window_name'") && !/location\.reload/.test(desk.slice(desk.indexOf('async function renameDevice('), desk.indexOf('async function forgetKnown('))))
   assert.match(desk, /followSelfRename\(\{ info, core, me \}, r, /, '電腦：改的是這台，本機視窗名跟上後畫面就地更新')
   for (const f of ['m.js']) {
-    const src = fs.readFileSync(path.join(ui, f), 'utf8')
+    const src = jsSource('ui/' + f)
     const lines = src.split(/\r?\n/)
     const i = lines.findIndex(l => l.includes('followSelfRename({ info, core, me }'))
     assert.ok(i >= 0, `${f} 找不到改名後的就地更新`)

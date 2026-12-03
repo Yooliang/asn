@@ -2948,7 +2948,7 @@ fn pi_改名_新擴充_成功_同名拒絕_名字不合規則_忙時排隊_遠�
 /// #2471 二審：正式環境的接線（FakeEnv 換掉了它，行為測試看不到）：SystemOpsEnv::relabel_terminal 要呼叫終端服務的 relabel_partner
 #[test]
 fn 守門_正式環境的改名同步接到終端服務() {
-    let src = include_str!("../partner_ops.rs").replace("\r\n", "\n");
+    let src = crate::settings::src_scan::module_source("bridge/partner_ops.rs").replace("\r\n", "\n");
     let impl_start = src.find("impl OpsEnv for SystemOpsEnv {").expect("有 SystemOpsEnv 的實作");
     let from = &src[impl_start..];
     let f = &from[from.find("    fn relabel_terminal(&self, old: &str, new: &str) {").expect("SystemOpsEnv 有覆寫 relabel_terminal")..];
@@ -3571,8 +3571,7 @@ mod dup;
 mod compact;
 mod names;
 mod resume_names;
-mod lock_identity;
-mod corr_names;
+mod lock_identity; mod corr_names;
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

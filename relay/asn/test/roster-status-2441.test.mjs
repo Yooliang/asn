@@ -10,7 +10,7 @@ import { nameplateView } from '../ui/lib/actionbar.mjs'
 import { statusNote } from '../ui/lib/tabs.mjs'
 import { aiChoices } from '../ui/lib/groups.mjs'
 import { infoRows } from '../ui/lib/partner-ops.mjs'
-import { memStore, sleep } from './helpers.mjs'
+import { memStore, sleep } from './helpers.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const rd = f => readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8')
 const logged = fn => {
@@ -82,7 +82,7 @@ test('對話視窗：login-required 帶到 friend.status，「要重新登入」
   const friend = buildFriends([{ id: 'T', name: '甲機', agents: [{ name: 'Gemini', status: 'login-required', engine: 'gemini' }] }], { selfNode: 'X', selfName: 'X-ASN' })[0]
   assert.equal(warnKind(friend.status), 'login')
   assert.match(loginNote(friend), /Gemini 需要重新登入/)
-  const cp = rd('lib/chatpane.mjs')
+  const cp = jsSource('ui/lib/chatpane.mjs')
   const loginBanner = cp.match(/<asn-note v-if="warn === 'login'"([^>]*)>\{\{ loginText \}\}<\/asn-note>/)
   assert.ok(loginBanner, '要重新登入的橫幅接在 warn === login 上，字句沿用 loginNote')
   assert.match(loginBanner[1], /\bbanner\b/, '是橫幅')
@@ -164,7 +164,7 @@ test('對照表自身一致：每個狀態都有字、都有圓點樣式；各�
   const css = rd('style.css')
   for (const k of Object.keys(SCREEN_STATUS)) assert.ok(css.includes(`.dp.st-${k}`), `style.css 少了 .dp.st-${k}`)
   assert.ok(Object.keys(SCREEN_STATUS).includes('login-required') && Object.keys(SCREEN_STATUS).includes('quota') && Object.keys(SCREEN_STATUS).includes('unknown'))
-  assert.doesNotMatch(rd('lib/chatpane.mjs'), /const STATUS = \{/)
+  assert.doesNotMatch(jsSource('ui/lib/chatpane.mjs'), /const STATUS = \{/)
   assert.doesNotMatch(rd('lib/actionbar.mjs'), /const PLATE_STATUS = \{/)
   assert.doesNotMatch(rd('lib/partner-ops.mjs'), /const STATUS_TEXT = \{/)
   assert.doesNotMatch(rd('lib/groups.mjs'), /const STATUS_RANK = \{/)

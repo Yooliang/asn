@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, joinWrapped, stripAnsi, findLoginUrls, droppedGrew } from '../ui/lib/term-keys.mjs'
+import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, joinWrapped, stripAnsi, findLoginUrls, droppedGrew } from '../ui/lib/term-keys.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -54,7 +54,7 @@ test('那台回報拿掉按鍵的次數：變大才算', () => {
 })
 
 test('守門：按鍵列只走打字的同一條路（remoteInputApi.send 經 RemoteInput.send），不另開入口', () => {
-  const chat = fs.readFileSync(path.join(root, 'ui/lib/chatpane.mjs'), 'utf8').replace(/\r\n/g, '\n')
+  const chat = jsSource('ui/lib/chatpane.mjs')
   const press = chat.split('const pressKey = k => {')[1].split('\n    }\n')[0]
   assert.match(press, /rinEl\.value\?\.sendKey\?\.\(k\.seq\)/)
   assert.doesNotMatch(press, /invoke|api\.send/, '不直接呼叫後端')

@@ -2,11 +2,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { styleCss } from './helpers/ui-css.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
 test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字與頭像有 role、aria-label、鍵盤；不在名單用輸入列下方那行說明', () => {
-  const p = read('ui/lib/chatpane.mjs')
+  const p = jsSource('ui/lib/chatpane.mjs')
   assert.match(p, /openMember: \{ type: Function, default: null \}/)
   assert.match(p, /const canJump = m => !!\(isRoom\.value && props\.openMember && m && m\.k === 'them' && m\.fk\)/, '自己的訊息、一對一、沒有成員鍵都不能點')
   assert.match(p, /if \(!ok\) photoMsg\.value = MEMBER_NOT_FRIEND/)
@@ -27,7 +28,7 @@ test('「N 人離線」名單：能點的列（有成員鍵）有 role、aria-la
 })
 
 test('電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', () => {
-  const js = read('ui/list.js')
+  const js = jsSource('ui/list.js')
   assert.match(js, /function openMember\(key\) \{\n?\s*const id = memberFriendId\(key, core\.friends\)\n?\s*if \(!id\) return false\n?\s*void openChat\(id\)\n?\s*return true\n?\s*\}/)
   assert.match(js, /else if \(c\.op === 'open-chat'\) \{ if \(typeof c\.id === 'string' && core\.friends\.has\(c\.id\)\) await openChat\(c\.id\) \}/)
   assert.match(read('ui/list.html'), /:open-member="openMember"/)
@@ -38,8 +39,8 @@ test('電腦：整合模式的分頁走 openChat；分離模式的對話視窗�
 })
 
 test('手機：跳之前在群組那一筆記錄記 jumpFrom／jumpTo、記憶體記 memberJump；返回時三個條件都成立才換回群組，標記用一次就拿掉；名單開著先退掉名單那一筆', () => {
-  const js = read('ui/m.js')
-  assert.match(js, /history\.replaceState\(\{ \.\.\.\(history\.state \?\? \{\}\), jumpFrom: from, jumpTo: id \}, ''\)\n?\s*memberJump = \{ from, to: id \}/)
+  const js = jsSource('ui/m.js')
+  assert.match(js, /history\.replaceState\(\{ \.\.\.\(history\.state \?\? \{\}\), jumpFrom: from, jumpTo: id \}, ''\)\n?\s*setMemberJump\(\{ from, to: id \}\)/)
   // 換到 from／to 以外的人，記憶體裡的這一次就作廢（審查 #1516：之後的返回鍵不能把人拉回群組）
   assert.match(js, /watch\(lastChat, v => \{ if \(memberJump && v !== memberJump\.from && v !== memberJump\.to\) memberJump = null \}\)/)
   assert.match(js, /const back = !fourthNav\.busy\(\) && memberJump && memberJump\.from === j\.jumpFrom && memberJump\.to === j\.jumpTo && lastChat\.value === memberJump\.to/, '程式自己退記錄（busy）不算；要跟記憶體那一次一致')
@@ -53,7 +54,7 @@ test('手機：跳之前在群組那一筆記錄記 jumpFrom／jumpTo、記憶�
 })
 
 test('樣式：可點的名字、頭像只多游標與焦點框（靜止時畫面不變）', () => {
-  const css = read('ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.can-jump\{cursor:pointer\}/)
   assert.doesNotMatch(css.slice(css.indexOf('#1515')), /\.can-jump\{[^}]*(color|background|text-decoration|font)/)
 })

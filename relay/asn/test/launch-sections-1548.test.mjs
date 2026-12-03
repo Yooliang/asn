@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LAUNCH_MAX_NOTE } from '../ui/lib/launch-prefs.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const panel = rd('ui/lib/settings-panel.mjs')
@@ -27,7 +28,7 @@ test('#1548 各欄位歸對區：CLI 清單在工具、Claude 外掛與 pi 互�
 })
 
 test('#1548 清單樣式：名稱與版本分欄（launch-tools 有 css、名稱欄有固定寬度），窄版按鈕靠右', () => {
-  const css = rd('ui/style.css')
+  const css = styleCss()
   assert.match(css, /\.launch-tools li\{display:flex/)
   assert.match(css, /\.launch-tools \.launch-name\{[^}]*width:\d+px/)
   assert.match(css, /\.launch-set \.upd-row\{[^}]*justify-content:flex-end/)

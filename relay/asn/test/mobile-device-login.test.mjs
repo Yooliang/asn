@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LOGIN_TEXT, VENDORS, VENDOR_HOSTS, fetchView, requestView, safeLoginUrl, secondsLeft } from '../ui/lib/mobile-device-login.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -65,7 +66,7 @@ test('登入網址：只有 https、ASCII、沒有帳密、埠只能 443、主�
 })
 
 test('登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交出去之前也再驗一次', () => {
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   assert.match(js, /const v = fetchView\(r, loginSt\.vendor\)/)
   assert.equal((js.match(/loginSt\.url\s*=|url: v\.url|\burl:\s*r\.url/g) ?? []).length, 1, 'loginSt.url 只從 fetchView 的結果來')
   assert.match(js, /if \(v\.stage === 'show'\) \{ Object\.assign\(loginSt, \{ stage: 'show', url: v\.url,/)
@@ -104,7 +105,7 @@ test('守門（手機 Rust）：取回時驗章只用手機本機記住的電腦
   assert.match(req, /already[\s\S]*return Ok/, 'already 時不留私鑰')
   assert.ok(req.indexOf('confirmed_at.is_some()') > 0 && req.indexOf('"state": "untrusted"') > 0, '發出請求前先查那台電腦確認過指紋')
   assert.ok(req.indexOf('confirmed_at.is_some()') < req.indexOf('new_request('), '先查再建請求（未確認的不產私鑰、不送出）')
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = srcModule('lib.rs')
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]'), lib.indexOf('let builder = builder\n        .setup'))
   assert.ok(phone.includes('account::setup_device_request') && phone.includes('account::setup_device_fetch') && phone.includes('account::setup_device_cancel'), '手機的指令清單要有')
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
@@ -118,7 +119,7 @@ test('守門（手機畫面）：代碼不給複製、不能選取；離開頁�
   assert.ok(blk.includes('{{ loginSt.code }}') && blk.includes('@click="loginOpenPage"'))
   assert.doesNotMatch(blk, /copy|複製|clipboard/i, '沒有複製')
   assert.match(read('../ui/mobile.css'), /\.m-dv-code\{[^}]*user-select:none/)
-  const js = read('../ui/m.js')
+  const js = jsSource('ui/m.js')
   const sec = js.slice(js.indexOf('const loginSt = reactive('), js.indexOf('const loginClose = () => loginReset()'))
   assert.doesNotMatch(sec, /console\.|clipboard|localStorage|sessionStorage|store_save/, '網址代碼不進 log、不存')
   assert.ok(sec.includes("if (loginSt.stage !== 'confirm') return") && sec.includes('mobileSetupApi.deviceRequest(node, vendor)'), '送出只在確認階段')
@@ -146,7 +147,7 @@ test('登入網址主機清單：JS 與 Rust（device_relay.rs）一模一樣', 
 })
 
 test('接線（#1860）：手機設備細部頁不再有登入按鈕，只剩新電腦引導卡的「登入」開確認；確認與進度仍在詳情裡原位顯示', () => {
-  const html = read('../ui/m.html'), js = read('../ui/m.js')
+  const html = read('../ui/m.html'), js = jsSource('ui/m.js')
   assert.ok(!html.includes('showLoginButton') && !js.includes('showLoginButton'))
   assert.ok(js.includes("else if (row.key === 'codex') loginAsk(d.key, 'codex')"), '引導卡的 Codex 登入')
   assert.ok(html.includes("loginSt.node === acctCur.key && loginSt.stage !== 'idle'"), '確認與進度在詳情裡')

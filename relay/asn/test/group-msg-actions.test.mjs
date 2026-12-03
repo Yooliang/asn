@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath } from 'node:url'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const chatpane = read('ui', 'lib', 'chatpane.mjs')
-const tpl = /template: `([\s\S]*?)`,?\n?\}/.exec(chatpane)[1]
+const chatpane = jsSource('ui/lib/chatpane.mjs')
+const tpl = /CHATPANE_TEMPLATE = `([\s\S]*?)`\n/.exec(chatpane)[1]
 const css = read('ui', 'group.css')
 const base = read('ui', 'style.css')   // 廠商小圖改用統一頭像（#336），樣式在 style.css 的 .avb
 const line = cls => (tpl.split('\n').find(l => l.includes(`class="${cls}`)) ?? '')

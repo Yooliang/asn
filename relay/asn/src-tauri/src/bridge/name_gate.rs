@@ -178,8 +178,13 @@ mod tests {
 
     /// 函式本體（從簽名往後第一個 `{` 起，數到配對的 `}`）。找不到就 panic，不會悄悄變綠
     fn fn_body(file: &str, sig: &str) -> String {
-        let (_, src) = prod_sources().into_iter().find(|(r, _)| r == file).unwrap_or_else(|| panic!("找不到檔 {file}"));
-        let at = src.find(sig).unwrap_or_else(|| panic!("{file} 找不到 {sig}"));
+        // 一支檔切成「本檔＋同名資料夾的子模組」之後，簽名可能在子模組檔裡：先找本檔，再找子模組
+        let dir = format!("{}/", file.trim_end_matches(".rs"));
+        let mut cands: Vec<(String, String)> = prod_sources().into_iter().filter(|(r, _)| r == file || r.starts_with(&dir)).collect();
+        assert!(!cands.is_empty(), "找不到檔 {file}");
+        cands.sort_by_key(|(r, _)| r != file);
+        let (_, src) = cands.into_iter().find(|(_, s)| s.contains(sig)).unwrap_or_else(|| panic!("{file}（含子模組）找不到 {sig}"));
+        let at = src.find(sig).unwrap();
         let rest = &src[at..];
         let open = rest.find('{').unwrap_or_else(|| panic!("{sig} 沒有本體"));
         let mut depth = 0usize;
@@ -215,7 +220,7 @@ mod tests {
             ("bridge/engines/acp_config.rs", 1),
             ("bridge/engines/grok_adopt.rs", 1),
             ("bridge/engines/pi_adopt.rs", 1),
-            ("relay.rs", 1),
+            ("relay/builders.rs", 1),
         ]);
         assert_eq!(counts(&["'\\u{4e00}'..='\\u{9fff}'"]), want, "名字規則本體的副本變了：只准變少，要新增請改問 is_compliant；變少請同步改這份清單與 docs/唯一出口.md");
     }
@@ -249,10 +254,10 @@ mod tests {
             }
         }
         let want = expect(&[
-            ("bridge/partner_ops.rs == op.name", 1),
-            ("bridge/partner_ops.rs == t.name", 1),
-            ("bridge/partner_ops.rs == new_name", 1),
-            ("bridge/partner_ops.rs != Some(new_name)", 1),
+            ("bridge/partner_ops/engine_ops.rs == op.name", 1),
+            ("bridge/partner_ops/basic_ops.rs == t.name", 1),
+            ("bridge/partner_ops/basic_ops.rs == new_name", 1),
+            ("bridge/partner_ops/basic_ops.rs != Some(new_name)", 1),
         ]);
         assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_is／claude_name_taken");
     }
@@ -264,7 +269,7 @@ mod tests {
         let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
         // 前四個檔是唯一出口列 59 登記的；後三個是這次掃出來的，各 1 處：dup_session 只是讀參數看有沒有 --remote-control；forward_selftest 與 worker 是自己啟動 headless 工作者時用固定名字，不是夥伴接回
         let want = expect(&[
-            ("launch/switch.rs", 6),
+            ("launch/switch/cmdline.rs", 6),   // switch.rs 切開後，重組參數那幾個函式在 switch/cmdline.rs
             ("launch/resume_name.rs", 5),
             ("launch/profiles.rs", 2),
             ("launch/live_process.rs", 2),
@@ -362,8 +367,8 @@ mod tests {
         assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
         // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
         let ops_inflight: BTreeMap<String, usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
-        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
-        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops.rs", 1)]));
+        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
+        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/resume_ops.rs", 1)]));
         // 鍵不准再直接拿手機給的名字轉小寫
         for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
             let body = fn_body(file, sig);
@@ -413,7 +418,7 @@ mod tests {
         assert!(fn_body("bridge/core/names.rs", "fn member_target(").contains("effective_of_raw("), "member_target 要先換成名單上的名字");
         assert_eq!(counts(&["known.rename(", "move_name_tables("]), expect(&[]), "鍵是夥伴代號：改名不搬列、不搬表");
         let raw_member = counts(&["rooms::member_window("]);
-        let want = expect(&[("bridge/core.rs", 4), ("bridge/core/names.rs", 1), ("bridge/core/quota.rs", 1)]);
+        let want = expect(&[("bridge/core/room_msgs.rs", 4), ("bridge/core/names.rs", 1), ("bridge/core/quota.rs", 1)]);
         assert_eq!(raw_member, want, "直接取群組成員原字串的地方變了：找視窗請改用 member_target；只准變少（剩下的是對後台讀群組的 as_agent）");
     }
 
@@ -562,7 +567,9 @@ mod tests {
             (split("relay_chat_", "history"), "agent 是後台聊天記錄用的名單上的名字，不比 sessions"),
         ];
         let keep: Vec<(String, &str)> = KEEP.iter().map(|(n, w)| (n.to_string(), *w)).chain(extra).collect();
-        let (_, lib) = prod_sources().into_iter().find(|(r, _)| r == "lib.rs").expect("掃不到 lib.rs");
+        let lib: String = prod_sources().into_iter().filter(|(r, _)| r == "lib.rs" || r.starts_with("lib/")).map(|(_, t)| t).collect::<Vec<_>>().join("
+");
+        assert!(!lib.is_empty(), "掃不到 lib.rs");
         let cmds = tauri_commands(&lib);
         assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
         let by_name = |n: &str| cmds.iter().find(|c| c.name == n);

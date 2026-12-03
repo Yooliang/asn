@@ -17,7 +17,9 @@ const sideOf = block => (block === 'tests' ? 'tests' : 'prod')
 const countOf = (blocks, side, rule, file) => Object.entries(blocks)
   .filter(([name]) => sideOf(name) === side)
   .reduce((n, [, b]) => n + (b.rules?.[rule]?.[file] ?? 0), 0)
-const linesOf = (hits, side, rule) => hits.filter(h => h.rule === rule && sideOf(h.block) === side).map(h => h.text)
+// 搬進子模組時只會動兩種東西：可見度（pub(super)／pub(in …)）與 super:: 的層數；比對來源檔的行時先抹平，其餘一字不差才算同一行
+const canon = text => text.replace(/\bpub(?:\([^)]*\))?\s+/g, '').replace(/\bsuper::super::/g, 'super::')
+const linesOf = (hits, side, rule) => hits.filter(h => h.rule === rule && sideOf(h.block) === side).map(h => canon(h.text))
 // a 比 b 多出來的行（同樣的行算次數）
 const extraLines = (a, b) => {
   const left = [...b]
@@ -46,16 +48,18 @@ function poolOf(pools, from, side, rule, context) {
 export function excuseMoves(rows, moves, context) {
   const pools = new Map()
   return rows.flatMap(row => {
-    const sources = moves.filter(m => m.to === row.file).map(m => m.from)
+    const into = moves.filter(m => m.to === row.file)
+    const sources = into.map(m => m.from)
     if (!sources.length) return [row]
+    const countOnly = into.every(m => m.countOnly === true)
     const side = sideOf(row.block)
     const added = extraLines(linesOf(context.headHits.filter(h => h.file === row.file), side, row.rule), linesOf(context.baseHits(row.file), side, row.rule))
     if (added.length < row.now - row.base) return [{ ...row, why: '新增行數對不上基準的增加量' }]
     for (const line of added) {
-      const pool = sources.map(f => poolOf(pools, f, side, row.rule, context)).find(p => p.drop > 0 && p.lines.includes(line))
-      if (!pool) return [{ ...row, why: `「${line.slice(0, 80)}」在 base 的來源檔找不到，或來源減少量不夠` }]
+      const pool = sources.map(f => poolOf(pools, f, side, row.rule, context)).find(p => p.drop > 0 && (countOnly || p.lines.includes(line)))
+      if (!pool) return [{ ...row, why: countOnly ? '來源減少量不夠' : `「${line.slice(0, 80)}」在 base 的來源檔找不到，或來源減少量不夠` }]
       pool.drop--
-      pool.lines.splice(pool.lines.indexOf(line), 1)
+      if (pool.lines.includes(line)) pool.lines.splice(pool.lines.indexOf(line), 1)
     }
     return []
   })

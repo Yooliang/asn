@@ -13,11 +13,12 @@ import { capsDesktop } from '../ui/shells/caps-desktop.mjs'
 import { aboutView } from '../ui/lib/about-info.mjs'
 import { withIdentity } from './helpers/with-identity.mjs'
 import { mountComponent } from './helpers/render.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const panel = read('../ui/lib/settings-panel.mjs')
-const css = read('../ui/style.css')
+const css = styleCss()
 
 // ---------- 原始碼 ----------
 // 「關於」頁搬進共用元件 AsnAboutPanel（#1763 C1）後，電腦設定頁的按鈕有一部分在 parts/about-panel.mjs：掃描範圍加上它的電腦版面（split）那一段。

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { ActionBar } from '../ui/lib/actionbar.mjs'
 import { headCallView } from '../ui/lib/head-call.mjs'
 import { machinesByNode } from '../ui/lib/mobile-launch.mjs'
-import { mountComponent } from './helpers/render.mjs'
+import { mountComponent } from './helpers/render.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }
@@ -61,7 +61,7 @@ test('#1866 手機與電腦對同一輸入給出同樣的 kind（兩邊都只呼
     [friend(), ctxOf({ machines: machines(false) }), 'asis'], [friend({ engine: 'gemini' }), ctxOf(), 'asis']]
   for (const [f, c, want] of cases) assert.equal(headCallView(f, c).kind, want)
   assert.match(read('ui/lib/actionbar.mjs'), /headCallView\(props\.friend, opsCtx\)\.kind === 'wake'/)
-  assert.match(read('ui/m.js'), /headCallView\(chatFriend\.value, opsCtx\.value\)\.kind === 'wake'/)
+  assert.match(jsSource('ui/m.js'), /headCallView\(chatFriend\.value, opsCtx\.value\)\.kind === 'wake'/)
 })
 
 test('#1866 手機：喚醒圖示與通話鍵同尺寸同位置，按下走 pickOp(resume)，通話鍵在 wake 時讓位', () => {

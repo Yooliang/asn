@@ -23,7 +23,7 @@ const FILE: &str = "gemini-quota-seen.json";
 const MAX_BYTES: u64 = 64 * 1024;
 
 pub fn path(home: &Path) -> PathBuf {
-    home.join(".asn").join(FILE)
+    super::asn_file(home, FILE)
 }
 
 /// 視窗代號的雜湊（sha256，帶固定前綴，十六進位）；原值不留

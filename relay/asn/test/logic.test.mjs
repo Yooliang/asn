@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { esc, emo, plain, initial, hasNudge, stripNudge, NUDGE_TAG, NUDGE_HINT, nudgeBody, hueOf } from '../ui/lib/text.mjs'
 import { cleanPsm, buildFriends, mergeFriends, statusOf, isRelayRoom, friendId, groupByDevice } from '../ui/lib/roster.mjs'
 import { routeMail } from '../ui/lib/routing.mjs'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui')
 
@@ -31,7 +32,7 @@ test('震動標記：新格式整段內文才算、舊 [震動] 含有就算，�
   assert.equal(stripNudge('（H-ASN 傳送了一個震動）\r\n\r\n第一行\n第二行'), '第一行\n第二行')
   assert.ok(hasNudge('（H-ASN 傳送了一個震動）\n想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。'), '舊版提示的震動仍認得')
   // Rust 端組的第二行要跟前端同一句
-  assert.ok(fs.readFileSync(new URL('../src-tauri/src/relay.rs', import.meta.url), 'utf8').includes(`pub const NUDGE_HINT: &str = "${NUDGE_HINT}";`))
+  assert.ok(srcModule('relay.rs').includes(`pub const NUDGE_HINT: &str = "${NUDGE_HINT}";`))
   assert.ok(hasNudge('（H-ASN 傳送了一個震動）') && hasNudge('  （家用 ASN 傳送了一個震動）\n'))
   assert.equal(stripNudge('（H-ASN 傳送了一個震動）'), '')
   assert.ok(!hasNudge('他說（H-ASN 傳送了一個震動）然後走了') && !hasNudge('（傳送了一個震動）') && !hasNudge('（A）（B 傳送了一個震動）'), '一般訊息裡提到不算')
@@ -105,8 +106,8 @@ test('routeMail：對到好友就歸他；對不到標為新增；沒有視窗�
 
 // 守門：介面模板裡的 v-html 只准吃 emo(...) 的輸出（先跳脫），不准直接放原文
 test('守門：ChatPane 有寄件狀態圖示與 sent-status 模組', () => {
-  const pane = fs.readFileSync(path.join(UI, 'lib', 'chatpane.mjs'), 'utf8')
-  assert.ok(pane.includes("from './sent-status.mjs'"))
+  const pane = jsSource('ui/lib/chatpane.mjs')
+  assert.ok(pane.includes("/sent-status.mjs'"))
   assert.ok(pane.includes('class="msg-st"'))
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8')
   assert.ok(css.includes('.msg-st'))

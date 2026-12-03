@@ -7,7 +7,7 @@ import { ACCT_SWITCH_REASON, ACCT_TABS, acctSwitchTargets as targetsOf, acctTabO
 const SELF = 'PHONE'
 // 手機上一定知道自己是哪一台；原本的測試都在「認得出本機」的情況下
 const acctSwitchTargets = (devs, vendor, a, self = SELF) => targetsOf(devs, vendor, a, self)
-import { settingPage, normalizePage, acctPage } from '../ui/lib/mobile-fourth.mjs'
+import { settingPage, normalizePage, acctPage } from '../ui/lib/mobile-fourth.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -26,7 +26,7 @@ test('設定清單：「設備」「帳號」兩列，各帶預設分頁進同�
 })
 
 test('頁標題跟著分頁：設備或帳號；看某台細部時是設備；畫面上沒有「設備與帳號」', () => {
-  const js = read('ui/m.js'), html = read('ui/m.html')
+  const js = jsSource('ui/m.js'), html = read('ui/m.html')
   assert.match(js, /const acctTitle = computed\(\(\) => acctPageTitle\(acctCur\.value \? 'devices' : acctSw\.tab\)\)/)
   assert.match(js, /fourthPage\.value\?\.kind === 'acct' \? acctTitle\.value/, '內頁的標題也跟著')
   assert.ok(!html.includes('設備與帳號）') || true)
@@ -73,7 +73,7 @@ test('帳號分頁的「切換到…」：能切的可以按；不能切的反�
 })
 
 test('接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走現有流程、設備列有狀態行', () => {
-  const js = read('ui/m.js'), html = read('ui/m.html'), css = read('ui/mobile.css')
+  const js = jsSource('ui/m.js'), html = read('ui/m.html'), css = read('ui/mobile.css')
   assert.match(js, /ACCT_SETTING_KEYS\.includes\(key\)\) void openAcct\(\{ tab: key \}\)/)
   assert.match(js, /tab: acctTabOf\(g\?\.tab\)/, '開頁時設分頁；從夥伴列表設備旁「選項」進來是設備')
   assert.match(js, /const acctSwitchOn = async \(node, email\) => \{ if \(!acctCanSwitchTo\(node\)\) return; await openAcctDevice\(node\); startAcctSwitch\(email\) \}/, '先開那台、等帳號讀回來，再進確認畫面（不另做一套切換；不能切到這支手機自己，#930）')
@@ -130,7 +130,7 @@ test('#930 判斷分兩層：已隱藏的電腦細部頁照樣能切；帳號頁
 test('#930 細部頁與送出也走同一個判斷：本機的細部頁不出現「切換」，送出前再擋一次', () => {
   const html = fs.readFileSync(new URL('../ui/m.html', import.meta.url), 'utf8')
   assert.doesNotMatch(html, /\(v\.switchable \|\| v\.switchHint\) && acctCanSwitchTo\(acctCur\.key\)/, '#2111 ⑦：細部頁的帳號行沒有切換鈕，更沒有本機的')
-  const js = fs.readFileSync(new URL('../ui/m.js', import.meta.url), 'utf8')
+  const js = jsSource('ui/m.js')
   assert.match(js, /const acctCanSwitchTo = node => isSwitchTarget\(/)
   assert.match(js, /acctSwitchTargetsOf\(acctDevs\.value, vendor, a, info\.node\)/)
   assert.match(js, /const acctSwitchOn = async \(node, email\) => \{ if \(!acctCanSwitchTo\(node\)\) return;/)

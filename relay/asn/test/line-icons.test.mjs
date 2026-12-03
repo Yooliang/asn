@@ -8,7 +8,7 @@ import { ADOPT_LABEL, MENU_KEYS, OP_LABEL, SELF_PULL_LABEL } from '../ui/lib/par
 import { MORE_OWN_KEYS, WINDOW_LABEL, chatGroupItems } from '../ui/lib/actionbar.mjs'
 import { SETTING_CATS } from '../ui/lib/settings-cats.mjs'
 import { TABS } from '../ui/lib/mobile.mjs'
-import { M_TERM_TOGGLE } from '../ui/lib/term-entry.mjs'
+import { M_TERM_TOGGLE } from '../ui/lib/term-entry.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -86,7 +86,7 @@ test('設定列表每一類、使用指引、手機四大分頁、終端與訊�
 })
 
 test('輸入框工具列：每一顆在原本的彩色圖後面加線條圖示（Aero 的圖原樣保留）', () => {
-  const cp = read('ui/lib/chatpane.mjs')
+  const cp = jsSource('ui/lib/chatpane.mjs')
   for (const [label, key] of [['表情符號', 'emoji'], ['傳送震動', 'nudge'], ['傳照片', 'photo'], ['傳送檔案', 'file'], ['截圖', 'shot']]) {
     const i = cp.indexOf(`aria-label="${label}"`)
     const seg = cp.slice(i, cp.indexOf('</button>', i))
@@ -97,7 +97,7 @@ test('輸入框工具列：每一顆在原本的彩色圖後面加線條圖示�
 })
 
 test('復古 Aero 零差異：style.css 把 .lic 一律藏起來；新的現代規則都限定在 :root[data-skin="modern"]', () => {
-  assert.match(read('ui/style.css'), /\n\.lic\{display:none\}\n/)
+  assert.match(styleCss(), /\n\.lic\{display:none\}\n/)
   const css = skinCss('modern')
   const part = css.slice(css.lastIndexOf('/*', css.indexOf('#1461 線條圖示'))).replace(/\/\*[\s\S]*?\*\//g, '')
   const sels = [...part.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap(m => m[1].split(',')).map(s => s.trim()).filter(s => s && s !== ':root[data-skin="modern"]')
@@ -118,6 +118,7 @@ test('每個用到 <line-icon> 的頁面都有註冊元件', () => {
 // ---- #1710：第四格換成設定的某一頁時，分頁列也要有那一頁的圖示（和設定清單同一份對應）----
 import { MOBILE_SETTING_KEYS, mobileSettingRows, settingIcon } from '../ui/lib/mobile-settings.mjs'
 import { guidePage, launchPage, pageIcon, settingPage } from '../ui/lib/mobile-fourth.mjs'
+import { styleCss } from './helpers/ui-css.mjs'
 
 test('第四格圖示：設定清單的每一頁（從來源 MOBILE_SETTING_KEYS 列舉，不寫死）都對得到存在的圖，且和設定清單那一列同一個', () => {
   const rows = mobileSettingRows({})
@@ -144,7 +145,7 @@ test('第四格圖示：新增設定頁卻沒給圖示會紅（拿掉任何一�
 })
 
 test('第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', () => {
-  const m = read('ui/m.html'), js = read('ui/m.js')
+  const m = read('ui/m.html'), js = jsSource('ui/m.js')
   assert.match(m, /<line-icon class="m-tab-ic" :name="tabIconOf\(t\)" :size="18">/)
   assert.match(m, /<line-icon class="m-row-lic" :name="r\.lic" :size="24">/)
   assert.match(js, /const tabIconOf = t => \(t === PAGE_TAB \? pageIcon\(/)

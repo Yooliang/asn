@@ -6,12 +6,13 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { srcModule } from './helpers/rs-module.mjs'; import { jsSource } from './helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'package.json'))
 const { compile } = require('@vue/compiler-dom')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const templateOf = src => /template: `([\s\S]*?)`,?\n?\}/.exec(src)?.[1]
+const templateOf = src => /CHATPANE_TEMPLATE = `([\s\S]*?)`\n/.exec(src)?.[1]
 const compiles = (tpl, name) => {
   const errs = []
   compile(tpl, { onError: e => errs.push(`${e.message} @${e.loc?.start?.line}:${e.loc?.start?.column}`) })
@@ -19,7 +20,7 @@ const compiles = (tpl, name) => {
 }
 
 const sheet = read('ui', 'lib', 'group-sheet.mjs')
-const chatpane = read('ui', 'lib', 'chatpane.mjs')
+const chatpane = jsSource('ui/lib/chatpane.mjs')
 
 test('群組對話框與確認卡片的樣板能編譯', () => {
   const tpls = [...sheet.matchAll(/template: `([\s\S]*?)`,/g)].map(m => m[1])
@@ -63,7 +64,7 @@ test('入口：手機群組分組永遠顯示並有建立／加入；電腦「�
   const plus = m.slice(m.indexOf('m-plus-wrap'), m.indexOf('</header>', m.indexOf('m-plus-wrap')))
   assert.match(plus, /pickPlus\('create'\)/); assert.match(plus, /pickPlus\('join'\)/); assert.match(plus, /pickPlus\('launch'\)/)
   assert.match(plus, /建立群組/); assert.match(plus, /加入群組／貼邀請碼/); assert.match(plus, /開新夥伴/)
-  assert.match(read('ui', 'm.js'), /pickPlus = op => \{[^}]*groupFlow\.openCreate\(\)[^}]*groupFlow\.openJoin\(\)[^}]*openLaunch\(''\)/)
+  assert.match(jsSource('ui/m.js'), /pickPlus = op => \{[^}]*groupFlow\.openCreate\(\)[^}]*groupFlow\.openJoin\(\)[^}]*openLaunch\(''\)/)
   // 本人資訊列：第一行帳號名稱、第二行「狀態・設備名稱」
   assert.match(m, /<div class="m-title">\{\{ myName \}\}<\/div>/)
   assert.match(m, /STATUS\[me\.status\] : CONN_LABEL\[conn\] \}\}<template v-if="conn === 'on' && me\.nick">・\{\{ me\.nick \}\}<\/template>/)
@@ -72,13 +73,13 @@ test('入口：手機群組分組永遠顯示並有建立／加入；電腦「�
   const l = read('ui', 'list.html')
   assert.match(l, /@click="openChat\(x\.room\.chatId\)"/, '群組在「對話」分頁裡，點了進那個群組'); assert.match(l, /groupFlow\.openCreate\(\)/); assert.match(l, /groupFlow\.openJoin\(\)/)
   assert.match(l, /@group-menu="op => openGroupMenu\(t\.id, op\)"/); assert.match(l, /<group-sheet :flow="groupFlow">/)
-  const mj = read('ui', 'm.js'); const lj = read('ui', 'list.js')
+  const mj = jsSource('ui/m.js'); const lj = jsSource('ui/list.js')
   assert.match(mj, /chatGroupItems\(f\)/); assert.match(read('ui', 'lib', 'actionbar.mjs'), /label: '邀請別人加入'/, '手機的邀請項目由共用的 chatGroupItems 提供（#1421）'); assert.match(sheet + chatpane, /邀請別人加入/)
   assert.match(lj, /watchInvite\(core\.hub, onInviteCode\)/); assert.match(mj, /watchInvite\(core\.hub, onInviteCode\)/)
 })
 
 test('簽章動作只走 relay_group／帶簽章的讀寫指令；Rust 端指令都有註冊', () => {
-  const lib = read('src-tauri', 'src', 'lib.rs')
+  const lib = srcModule('lib.rs')
   for (const cmd of ['relay_group', 'relay_room_read', 'relay_room_post', 'invite_pending']) assert.match(lib, new RegExp(`\\b${cmd}\\b`))
   const handler = lib.match(/generate_handler!\[([\s\S]*?)\]\);/g) ?? []
   assert.equal(handler.length, 2)
@@ -98,9 +99,9 @@ test('頁面腳本語法正確（list.js、m.js、chat.js 與群組模組）：�
 
 test('加我的另一個 AI 入口＋群組附件放行：選單項目、聚焦區塊、旗標不再整個群組禁用', () => {
   assert.match(read('ui', 'lib', 'actionbar.mjs'), /key: 'addai', label: '加我的另一個 AI'/)
-  assert.match(read('ui', 'list.js'), /what === 'addai'\) groupFlow\.openManage\(rid, \{ focusAdd: true \}\)/)
-  assert.match(read('ui', 'm.js'), /return chatGroupItems\(f\)/, '手機群組選單跟電腦版同一份（含加我的另一個 AI；#1421 起經共用函式 chatGroupItems）'); assert.match(read('ui', 'm.js'), /key === 'addai' && f\.room\) groupFlow\.openManage/)
+  assert.match(jsSource('ui/list.js'), /what === 'addai'\) groupFlow\.openManage\(rid, \{ focusAdd: true \}\)/)
+  assert.match(jsSource('ui/m.js'), /return chatGroupItems\(f\)/, '手機群組選單跟電腦版同一份（含加我的另一個 AI；#1421 起經共用函式 chatGroupItems）'); assert.match(jsSource('ui/m.js'), /key === 'addai' && f\.room\) groupFlow\.openManage/)
   assert.match(read('ui', 'lib', 'group-sheet.mjs'), /<h3 class="gs-h"[^>]*>加我的另一個 AI<\/h3>/)
   assert.doesNotMatch(read('ui', 'lib', 'mobile-rooms.mjs'), /attachments: false/, '假夥伴不再寫死 attachments:false（只有 external 才隱藏附件鈕）')
-  assert.match(read('ui', 'list.js'), /hub\.postAttachment\(roomIdOf\(id\), item, caption\)/); assert.match(read('ui', 'm.js'), /hub\.postAttachment\(roomIdOf\(id\), item, caption\)/)
+  assert.match(jsSource('ui/list.js'), /hub\.postAttachment\(roomIdOf\(id\), item, caption\)/); assert.match(jsSource('ui/m.js'), /hub\.postAttachment\(roomIdOf\(id\), item, caption\)/)
 })
