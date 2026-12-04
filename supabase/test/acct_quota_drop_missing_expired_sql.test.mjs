@@ -12,7 +12,7 @@ const FILE = '20261113100000_acct_quota_drop_missing_expired.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
 const mig = read(FILE)
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${FILE.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${FILE.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 const wk = read('20261111200000_acct_quota_week_confirm.sql')
 const simplify = read('20261113000000_acct_quota_rules_simplify.sql')
 const share = read('20261110100000_acct_quota_share.sql')

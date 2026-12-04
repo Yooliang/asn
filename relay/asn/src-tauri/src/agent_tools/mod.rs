@@ -1,5 +1,5 @@
 //! 本機 AI CLI 偵測（PATH）、驗證式安裝與登入引導。不執行下載來的安裝腳本（#933），見 `install.rs`。
-//! 工具清單與 `relay/shared/agent-tools.catalog.json` 共用，供 issue #23／#48 重用。
+//! 工具清單與 `shared/agent-tools.catalog.json` 共用，供 issue #23／#48 重用。
 //! 不讀取 OAuth 憑證或 auth.json。
 
 mod catalog;

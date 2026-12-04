@@ -2,7 +2,7 @@
 //! `agent_tools::models` 只是 re-export，既有呼叫端不用改。
 
 /// 英數開頭（不會被當成旗標）、其後只收 `. _ : / @ + [ ] -`、最多 100 字。
-/// 與前端 `ui/lib/launch/model-id.mjs`、pi 的 SAFE 同一條；向量在 `relay/shared/test-vectors/model-id.json`，兩邊讀同一份。
+/// 與前端 `ui/lib/launch/model-id.mjs`、pi 的 SAFE 同一條；向量在 `shared/test-vectors/model-id.json`，兩邊讀同一份。
 /// （SQL 與 Edge Function 在第②階段才改。）
 ///
 /// 字元集之外另加一條：以 `/` 切開後，每一段都不能是空字串、`.`、`..`
@@ -23,7 +23,7 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    const VECTORS: &str = include_str!("../../../../shared/test-vectors/model-id.json");
+    const VECTORS: &str = include_str!("../../../../../shared/test-vectors/model-id.json");
 
     #[test]
     fn 統一格式_照共用向量_且與_pi_的_safe_name_一致() {

@@ -780,7 +780,7 @@ mod tests {
             let rest = &rest[q.len_utf8()..];
             rest[..rest.find(q).unwrap()].to_string()
         };
-        let pi = include_str!("../../../../pi-extension/inbox.mjs");
+        let pi = include_str!("../../../../../plugins/pi/inbox.mjs");
         assert_eq!(decl(pi, "export const RESPONSIVE_NOTE = "), RESPONSIVE_NOTE, "pi 擴充 inbox.mjs");
         // 跳脫開頭清單逐項固定，增減時一起改這裡。最後三項用 concat! 拆開寫：通知前綴的計次是照原始碼字面數的
         assert_eq!(BODY_ESCAPE_HEADS, ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）")]);

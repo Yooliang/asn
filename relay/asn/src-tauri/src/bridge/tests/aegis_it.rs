@@ -1,5 +1,5 @@
 //! Aegis 引擎的契約測試：接上真的核心，後端是 127.0.0.1 的假伺服器，Aegis 也是 127.0.0.1 的假伺服器（只連本機，不碰真的 Aegis 與任何金鑰）。
-//! 向量在 relay/shared/test-vectors/aegis-bridge.json。
+//! 向量在 shared/test-vectors/aegis-bridge.json。
 use super::*;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, PidBook};
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ fn now() -> u64 {
 }
 
 fn vectors() -> Value {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shared/test-vectors/aegis-bridge.json");
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../shared/test-vectors/aegis-bridge.json");
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
 

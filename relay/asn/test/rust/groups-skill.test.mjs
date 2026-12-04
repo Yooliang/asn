@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const skill = read('relay', 'claude-mod', 'skills', 'asn', 'SKILL.md')
+const skill = read('plugins/claude-mod/skills/asn', 'SKILL.md')
 const kindsOf = src => [...src.matchAll(/"([a-z_]+)"/g)].map(m => m[1])
 
 test('危險操作類別：後台、asn-cli、技能文件列的是同一組七類', () => {

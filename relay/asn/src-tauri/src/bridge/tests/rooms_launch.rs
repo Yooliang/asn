@@ -791,7 +791,7 @@ async fn wait_until(f: impl Fn() -> bool) {
 
 #[tokio::test]
 async fn 名單的_launcher_帶_models_與共用_wire_樣本逐字相同_沒回報就沒有這個鍵_沒設定仍是_null() {
-    const WIRE: &str = include_str!("../../../../../shared/test-vectors/launcher-models-wire.json");
+    const WIRE: &str = include_str!("../../../../../../shared/test-vectors/launcher-models-wire.json");
     let sample = serde_json::from_str::<Value>(WIRE).unwrap()["models"].clone();
     // 環境回報了：名單 body 的 launcher.models 與樣本逐字相同；其餘欄位照舊
     let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.models = sample.clone()), (30_000, 60_000, 20)).await;
@@ -1923,9 +1923,9 @@ async fn 名單摘要的_launch_model_與_models_跟共用_golden_逐字相同()
     l.h.core.refresh_roster(T0).await;
     let launcher = l.h.fr.rosters().last().unwrap()["launcher"].clone();
     let got = json!({ "launch_model": launcher["launch_model"], "models": launcher["models"] });
-    let golden: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/launcher-summary-models-2355p4.json")).unwrap();
+    let golden: Value = serde_json::from_str(include_str!("../../../../../../shared/test-vectors/launcher-summary-models-2355p4.json")).unwrap();
     let want = json!({ "launch_model": golden["launch_model"], "models": golden["models"] });
-    assert_eq!(got, want, "形狀改了：請把下面的實際輸出貼進 relay/shared/test-vectors/launcher-summary-models-2355p4.json（保留 _說明）\n{}", serde_json::to_string_pretty(&got).unwrap());
+    assert_eq!(got, want, "形狀改了：請把下面的實際輸出貼進 shared/test-vectors/launcher-summary-models-2355p4.json（保留 _說明）\n{}", serde_json::to_string_pretty(&got).unwrap());
 }
 
 #[test]
@@ -1945,7 +1945,7 @@ fn 遠端型號_純函式_各_profile_的分流() {
     assert_eq!(plan(json!({"model": "x"}), "pi", &prof("pi", LaunchMode::Window)), Err(launcher::MODEL_WITH_PI.to_string()));
     assert_eq!(plan(json!({"model": "x"}), "codex", &prof("codex", LaunchMode::Window)), Err(crate::launch::local::MODEL_NO_VENDOR.to_string()));
     // 統一規則的向量：不合格的一律回錯
-    let v: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/model-id.json")).unwrap();
+    let v: Value = serde_json::from_str(include_str!("../../../../../../shared/test-vectors/model-id.json")).unwrap();
     for bad in v["invalid"].as_array().unwrap() {
         assert!(plan(json!({"model": bad}), "claude", &prof("claude", LaunchMode::Window)).is_err(), "{bad}");
     }

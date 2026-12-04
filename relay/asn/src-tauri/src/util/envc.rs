@@ -273,7 +273,7 @@ mod tests {
     }
 
     fn vector_cases() -> Vec<serde_json::Value> {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shared/test-vectors/legacy-env.json");
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../shared/test-vectors/legacy-env.json");
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
         v["cases"].as_array().unwrap().clone()
     }
@@ -282,7 +282,7 @@ mod tests {
         v.as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect()
     }
 
-    /// 共用向量（relay/shared/test-vectors/legacy-env.json）：只有舊名＝列入、只有新名＝不列、兩個都有＝不列、新名空白＋舊名有值＝列入
+    /// 共用向量（shared/test-vectors/legacy-env.json）：只有舊名＝列入、只有新名＝不列、兩個都有＝不列、新名空白＋舊名有值＝列入
     #[test]
     fn 舊名記錄_共用向量() {
         let cases = vector_cases();

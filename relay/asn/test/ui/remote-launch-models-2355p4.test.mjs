@@ -25,7 +25,7 @@ const row = (id, profileId = id) => ({ id, profileId })
 
 // Rust 測試（bridge/tests/rooms_launch.rs）用真的 Launcher::summary／report_value() 讀 agy 實機清單產出、逐字比對的 golden；
 // 這裡的契約測試吃它，不在 JS 裡手寫一份「Rust 大概會送這樣」的鏡像
-const GOLDEN = JSON.parse(read('../shared/test-vectors/launcher-summary-models-2355p4.json'))
+const GOLDEN = JSON.parse(read('../../shared/test-vectors/launcher-summary-models-2355p4.json'))
 const goldenLauncher = (extra = {}) => ({ ...launcher(), launch_model: GOLDEN.launch_model, models: GOLDEN.models, ...extra })
 
 // ---- 下拉出不出現、出什麼 ----

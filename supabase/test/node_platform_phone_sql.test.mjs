@@ -11,7 +11,7 @@ const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').rep
 const SETUP = rd('migrations/20261102140000_setup_requests.sql')
 const WATCH = rd('migrations/20261102130000_inbox_watch.sql')
 const MIG = rd('migrations/20261102170000_node_platform_phone.sql')
-const DOWN = rd('sql/rollback/20261102170000_node_platform_phone_down.sql')
+const DOWN = rd('rollback/20261102170000_node_platform_phone_down.sql')
 const grab = (src, start) => { const i = src.indexOf(start); return src.slice(i, src.indexOf('$function$;', i) + '$function$;'.length) }
 const FUNCS = [
   ['create or replace function public.asn_setup_request(', SETUP, 4],

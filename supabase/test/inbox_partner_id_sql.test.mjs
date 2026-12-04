@@ -12,7 +12,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(f, DIR), 'utf8'))
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 const mig = read(F)
-const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const body = (sql, name) => {
   const s = sql.toLowerCase().indexOf(`create or replace function ${name}(`)
   assert.ok(s >= 0, name)
@@ -47,7 +47,7 @@ test('靜態：回復檔的四支函式逐字＝上一版；兩邊都在交易�
     }
     assert.doesNotMatch(sql.replace(/^--.*$/gm, ''), /(drop|create|alter|truncate) (table|column|index|policy|trigger)|delete from|insert into|grant [^;]*to (anon|authenticated|public)/i)
   }
-  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261130300000_inbox_partner_id_down\.sql$/m)
+  assert.match(mig, /^-- 回復：supabase\/rollback\/20261130300000_inbox_partner_id_down\.sql$/m)
 })
 
 let PGlite = await fastPGlite()

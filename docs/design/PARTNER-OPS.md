@@ -14,9 +14,9 @@
 | 換班接手（op 仍叫 `handover`；2026-10-22 擁有者裁示取代「轉交下一任」） | 見下方「換班接手流程」：先請前任自己寫交接，再關掉前任，用**同一個名字**開新 session（不帶 `--resume`／`--continue`） | 名字相同、session 換了＝同一位夥伴換 session（規則 2），不需要 `partner_succeed` |
 | 喚醒（op＝`resume`，擁有者 2026-10-22 追加） | 夥伴離線（視窗已關）但那台電腦的 ASN 開著：在原本的工作資料夾用 `claude --resume <sessionId> -n <原名字>` 重開，同一段對話接回來。見下方「喚醒流程」 | 同 session 自動延續（規則 1），夥伴 ID 不變 |
 
-| 切換模型（10-22 擁有者追加） | 優先「不重開」：內建收發室寫控制檔 `~/.asn/control/<sessionId>.json`，視窗裡的 ASN mod（relay/claude-mod）讀到後以 `$.command.run({ command: 'model', … })` 執行 /model（引擎排隊到閒置才跑，不重開、不搶輸入）；視窗忙碌時外掛排隊等到閒置，橋最多等 10 分鐘（期間回報 `stage:queued`，畫面顯示「排隊中，等它忙完」）；沒有 mod 的視窗（Codex、未裝 mod）或 mod 真的沒回應（狀態檔過期、已結束）才退回 `model_switch_run`（關掉後 `--resume` 同 session 換 `--model`，它規定閒置，忙碌就回失敗「對話進行中，等它閒置再切換」） | 同 session，不變 |
+| 切換模型（10-22 擁有者追加） | 優先「不重開」：內建收發室寫控制檔 `~/.asn/control/<sessionId>.json`，視窗裡的 ASN mod（plugins/claude-mod）讀到後以 `$.command.run({ command: 'model', … })` 執行 /model（引擎排隊到閒置才跑，不重開、不搶輸入）；視窗忙碌時外掛排隊等到閒置，橋最多等 10 分鐘（期間回報 `stage:queued`，畫面顯示「排隊中，等它忙完」）；沒有 mod 的視窗（Codex、未裝 mod）或 mod 真的沒回應（狀態檔過期、已結束）才退回 `model_switch_run`（關掉後 `--resume` 同 session 換 `--model`，它規定閒置，忙碌就回失敗「對話進行中，等它閒置再切換」） | 同 session，不變 |
 
-改名同理：有 mod 的視窗由 mod 執行 `/rename <新名字>`，不重開；沒有才走上表的重開。mod 執行後把結果寫回狀態檔（`~/.asn/status/<sessionId>.json` 已有），內建收發室據此回報 `ok`／`failed`。relay/claude-mod 歸家用正見，這段開 PR 給他審（或請他實作），控制檔格式先在本文件定案。
+改名同理：有 mod 的視窗由 mod 執行 `/rename <新名字>`，不重開；沒有才走上表的重開。mod 執行後把結果寫回狀態檔（`~/.asn/status/<sessionId>.json` 已有），內建收發室據此回報 `ok`／`failed`。plugins/claude-mod 歸家用正見，這段開 PR 給他審（或請他實作），控制檔格式先在本文件定案。
 
 | 詳情（10-22 擁有者追加，唯讀） | 同一條佇列的 `info` 動作：內建收發室回報 PID、模型（命令列 `--model`，mod 有回報就以 mod 為準）、引擎、工作資料夾、開啟時間、目前狀態、是 ASN 開的還是使用者自己開的、mod 有沒有裝；有 mod 時加上上下文用量；外殼鏈（從 PID 往上的祖先程序，用 `switch.rs` 的 `ancestors`，例如「Windows Terminal → PowerShell → pi → claude」「Orca → claude」），只列程式名稱、不列命令列參數 | 不動任何東西 |
 
@@ -117,7 +117,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ### 外掛控制檔格式
 
-橋與視窗內的 ASN 外掛（relay/claude-mod，家用正見實作）用兩個檔案溝通，檔名都是 Claude 的 sessionId（只收英數、`-`、`_`，長度 ≤128）：
+橋與視窗內的 ASN 外掛（plugins/claude-mod，家用正見實作）用兩個檔案溝通，檔名都是 Claude 的 sessionId（只收英數、`-`、`_`，長度 ≤128）：
 
 | 檔案 | 誰寫 | 內容 |
 |---|---|---|
@@ -133,7 +133,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ### 從信件傳 /指令（`op: "command"`，`bridge/slash.rs`＋`bridge/partner_ops.rs`）
 
-擁有者在 ASN 傳「/指令」給 Claude 視窗，由視窗內的外掛執行（外掛端在 relay/claude-mod）。橋這一側：
+擁有者在 ASN 傳「/指令」給 Claude 視窗，由視窗內的外掛執行（外掛端在 plugins/claude-mod）。橋這一側：
 
 **什麼算指令（全部成立，否則一律當普通信投遞）**
 1. 本人簽章：`trust=owner`，且後台給了簽章帶出的帳號顯示名稱、寄件視窗名是人代號（沿用 `mail::is_person_mail`）。**不看內文或寄件人名字**；AI 寄的信、群組信、`trust=member`、沒有簽章的擁有者節點都當普通文字；

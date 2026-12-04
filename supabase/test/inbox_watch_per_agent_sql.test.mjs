@@ -12,7 +12,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const F = '20261112100000_inbox_watch_per_agent.sql'
 const mig = rd(fs.readFileSync(new URL(F, DIR), 'utf8'))
 const prev = rd(fs.readFileSync(new URL('20261111100000_notice_center.sql', DIR), 'utf8'))
-const down = rd(fs.readFileSync(new URL('../sql/rollback/20261112100000_inbox_watch_per_agent_down.sql', import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL('../rollback/20261112100000_inbox_watch_per_agent_down.sql', import.meta.url), 'utf8'))
 const fnBlock = s => {
   const i = s.indexOf('create or replace function public.asn_relay_inbox_watch(')
   return s.slice(i, s.indexOf('$function$;', s.indexOf('as $function$', i)) + '$function$;'.length)

@@ -536,7 +536,7 @@ impl Engine for AcpEngine {
             self.ctx.log(format!("acp: 設定提醒：{w}"));
         }
         if conf.workers.is_empty() {
-            self.ctx.log(format!("acp: 沒有任何工作者（{}）。範本：ASN 原始碼的 relay/shared/agents.example.json", self.ctx.agents_file.display()));
+            self.ctx.log(format!("acp: 沒有任何工作者（{}）。範本：ASN 原始碼的 shared/agents.example.json", self.ctx.agents_file.display()));
         }
         // #2479：缺固定編號鍵的不載入（三個來源都一樣，載入時檔案一個字都不改）；主畫面的提示由 keyless() 給
         let keyed: Vec<WorkerCfg> = conf.workers.into_iter().filter(|c| !c.worker_id.is_empty()).collect();

@@ -16,7 +16,7 @@ function walk(dir, out = []) {
   return out
 }
 
-test('ui 腳本不 import relay/shared（含 launcher-profiles）', () => {
+test('ui 腳本不 import shared（含 launcher-profiles）', () => {
   const bad = []
   const reShared = /from\s+['"][^'"]*\/shared\/[^'"]+['"]/
   const reNode = /from\s+['"]node:[^'"]+['"]/

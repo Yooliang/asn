@@ -13,7 +13,7 @@ const F = '20261129400000_acct_report_drop_bad_entry.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
 const mig = read(F)
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 const prev = read('20261122200000_acct_sub_state.sql') // 名單寫入（roster_report）上一版
 const unnamed = read('20261124100000_unnamed_device_label.sql') // 回報（acct_report）上一版與 relay.device_label
 const lapsed = read('20261122210000_acct_sub_lapsed_notice.sql')

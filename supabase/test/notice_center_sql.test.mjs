@@ -10,7 +10,7 @@ const F = '20261111100000_notice_center.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const DIR = new URL('../migrations/', import.meta.url)
 const mig = rd(fs.readFileSync(new URL(F, DIR), 'utf8'))
-const rb = rd(fs.readFileSync(new URL('../sql/rollback/20261111100000_notice_center_revert.sql', import.meta.url), 'utf8'))
+const rb = rd(fs.readFileSync(new URL('../rollback/20261111100000_notice_center_revert.sql', import.meta.url), 'utf8'))
 const NOTICE_SIG = 'asn_relay_send_notice(text, text, text, integer, interval)'
 
 test('靜態：kind 欄位可空、無預設值；檢查式 NOT VALID 與 VALIDATE 分開成兩個敘述、驗證在另一個交易', () => {

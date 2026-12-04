@@ -147,7 +147,7 @@ test('靜態：叫醒上限提示的 migration 只多加行；回復腳本放回
   assert.equal(j, a.length, '原有的行都要在，順序不變')
   assert.equal(b.length - a.length, 10, '只多 10 行')
   assert.doesNotMatch(NEW, /grant execute|revoke all|create policy|create table|drop /i)
-  const down = fs.readFileSync(new URL('../sql/rollback/20261102180000_wake_limit_notice_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const down = fs.readFileSync(new URL('../rollback/20261102180000_wake_limit_notice_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.deepEqual(body(down), a, '回復腳本是原文')
 })
 

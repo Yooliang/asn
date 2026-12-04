@@ -8,7 +8,7 @@ import fs from 'node:fs'
 
 const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const mig = read('../migrations/20261129500000_partner_sync_rename_dup_names.sql')
-const down = read('../sql/rollback/20261129500000_partner_sync_rename_dup_names_down.sql')
+const down = read('../rollback/20261129500000_partner_sync_rename_dup_names_down.sql')
 const prev = read('../migrations/20261128200000_partner_sync_drop_bad_entry.sql')
 const base = read('../migrations/20261022000100_partner_id.sql')
 

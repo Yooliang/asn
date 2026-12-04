@@ -16,7 +16,7 @@ const NAME = '20261119200000_web_sessions'
 const mig = rd(fs.readFileSync(new URL(`${NAME}.sql`, DIR), 'utf8'))
 // 測試庫沒有 pg_cron 擴充：去掉建立擴充那一行，另外放一個最小的 cron 替身（排程本身照樣執行）
 const migRun = mig.replace(/create extension if not exists \w+[^;]*;/g, '')
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${NAME}_down.sql`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${NAME}_down.sql`, import.meta.url), 'utf8'))
 
 // 從 migration 檔取出整支函式（create or replace function schema.name( … $tag$;）；nth 是同名第幾個（多載時用）
 function fnOf(file, schema, name, nth = 0) {

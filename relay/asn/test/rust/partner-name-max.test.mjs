@@ -20,7 +20,7 @@ const SOURCES = [
   [`${RS}/mailroom/names.rs`, /macro_rules! partner_name_max \{\s*\(\) => \{\s*(\d+)\s*\};\s*\}/],
   [`${UI}/lib/partner/partner-name.mjs`, /^export const PARTNER_NAME_MAX = (\d+)$/m],
   [`${EDGE}/partner_name.ts`, /^export const PARTNER_NAME_MAX = (\d+);$/m],
-  ['relay/pi-extension/inbox.mjs', /^export const MAX_NAME = (\d+)$/m],
+  ['plugins/pi/inbox.mjs', /^export const MAX_NAME = (\d+)$/m],
 ]
 
 // 管夥伴名字的位置：檔 → [那一行認得出來的樣式, 這一行必須引用的寫法]。每個樣式至少要對到一行（改名搬走了就會紅，要跟著改清單）
@@ -50,7 +50,7 @@ const SPOTS = {
   [`${EDGE}/launch.ts`]: [/^export const LAUNCH_NAME_RE/, /^\s*bad_name:/],
   [`${EDGE}/partner_ops.ts`]: [/^\s*bad_name:/],
   [`${EDGE}/rooms.ts`]: [/const name = rest\.slice\(0,/],
-  ['relay/pi-extension/inbox.mjs']: [/^const RENAME_RE/, /^\s*\.slice\(0, \w+\)$/],
+  ['plugins/pi/inbox.mjs']: [/^const RENAME_RE/, /^\s*\.slice\(0, \w+\)$/],
 }
 // 寫死的數字：獨立的 39／40／59／60（變數名裡的數字不算）
 const LITERAL = /(?<![\w.])(39|40|59|60)(?![\w])/

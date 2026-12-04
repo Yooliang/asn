@@ -1,5 +1,5 @@
 // 純函式：組 argv、解析設定、判斷 bash 命令與本人簽章。不 import pi，方便 node --test。
-// 與 relay/claude-mod/hooks/lib.ts 邏輯一致（第一期複製，不抽共用核心；見 README）。
+// 與 plugins/claude-mod/hooks/lib.ts 邏輯一致（第一期複製，不抽共用核心；見 README）。
 
 import path from 'node:path'
 

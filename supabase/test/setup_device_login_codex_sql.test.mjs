@@ -10,7 +10,7 @@ const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').rep
 const SETUP = rd('migrations/20261102140000_setup_requests.sql')
 const PREV = rd('migrations/20261112400000_setup_device_login.sql')
 const MIG = rd('migrations/20261113400000_setup_device_login_codex.sql')
-const DOWN = rd('sql/rollback/20261113400000_setup_device_login_codex_down.sql')
+const DOWN = rd('rollback/20261113400000_setup_device_login_codex_down.sql')
 const grab = (src, start) => { const i = src.indexOf(start); return src.slice(i, src.indexOf('$function$;', i) + '$function$;'.length) }
 const FN = 'create or replace function relay.setup_kind_version_ok('
 

@@ -158,6 +158,6 @@ Deno.test("migration：函式只授權 service_role；撤銷讓金鑰與門鈴�
   assert(!list.includes("key_hash") && !list.includes("bell_topic"), "列表不含金鑰雜湊與門鈴頻道");
   assert(!/p_key\b[^_]/.test(sql.replace(/p_key_hash/g, "")), "資料庫函式不收金鑰明文，只收雜湊");
   assert(sql.includes("'cloud-invite'") && sql.includes("nodes_created_via_check"));
-  const down = await Deno.readTextFile(new URL("../../sql/rollback/20261022050000_cloud_agent_invite_down.sql", import.meta.url));
+  const down = await Deno.readTextFile(new URL("../../rollback/20261022050000_cloud_agent_invite_down.sql", import.meta.url));
   assert(down.includes("drop function if exists public.asn_cloud_node_create"));
 });

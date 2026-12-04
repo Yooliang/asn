@@ -9,7 +9,7 @@ import fs from 'node:fs'
 
 const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const mig = read('../migrations/20261117200000_roster_elevated.sql')
-const down = read('../sql/rollback/20261117200000_roster_elevated_down.sql')
+const down = read('../rollback/20261117200000_roster_elevated_down.sql')
 const prevRoster = read('../migrations/20261028200000_roster_active_at.sql')
 const prevList = read('../migrations/20261028220000_partner_avatar.sql')
 

@@ -11,7 +11,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const DIR = new URL('../migrations/', import.meta.url)
 const FILE = '20261112000000_attach_missing.sql'
 const mig = rd(fs.readFileSync(new URL(FILE, DIR), 'utf8'))
-const down = rd(fs.readFileSync(new URL('../sql/rollback/20261112000000_attach_missing_down.sql', import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL('../rollback/20261112000000_attach_missing_down.sql', import.meta.url), 'utf8'))
 const SIG = 'asn_relay_attach_missing(text, uuid[], uuid)'
 
 test('靜態：只授權 service_role、search_path 空、純讀取；排在依賴的前一支之後；有回復檔', () => {

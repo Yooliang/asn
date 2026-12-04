@@ -8,7 +8,7 @@ import { boot, read, skip, rows, PC } from './_partner_sync_boot.mjs'
 closeAtEnd()
 
 const F60 = '20261130810000_partner_name_60.sql'
-const down = read(`../sql/rollback/${F60.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F60.replace('.sql', '_down.sql')}`)
 const NAME = n => '字'.repeat(n)
 const addOp = (db, newName) => db.query(`insert into relay.partner_ops (requested_by, node, name, op, new_name) values ($1, $1, '甲', 'rename', $2)`, [PC, newName])
 const check = async db => (await rows(db, `select pg_get_constraintdef(oid) def, convalidated from pg_constraint where conrelid = 'relay.partner_ops'::regclass and conname = 'partner_ops_new_name_check'`))[0]

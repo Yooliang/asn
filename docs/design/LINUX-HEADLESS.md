@@ -196,7 +196,7 @@
 - 沒指定收件人的信：「僅引擎」模式下交給預設成員，不留在 inbox 給「本人」（沒有本人視窗）。
 - 契約測試：用假 Aegis（本機 127.0.0.1 的小 HTTP 伺服器，回 success／error／404／逾時）跑 `bridge` 主流程，覆蓋 §2.2 表的每一列；比照 Node 版 `test/engine-contract.test.mjs`、`bridge-aegis` 既有測試的案例清單，**逐條對照搬移**。
 
-**Rust 版與 Node 版的差異表**（共用向量 `relay/shared/test-vectors/aegis-bridge.json`，兩邊都讀、都要過）：
+**Rust 版與 Node 版的差異表**（共用向量 `shared/test-vectors/aegis-bridge.json`，兩邊都讀、都要過）：
 
 | 項目 | Node 版 | Rust 版 | 處置 |
 |---|---|---|---|
@@ -320,7 +320,7 @@
 
 要徹底清掉時，順序是先離開名單、再刪檔（離開要用到金鑰檔）：
 
-1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [web/relay/SKILL.md](../../web/relay/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
+1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [docs/skill/SKILL.md](../skill/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
    `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=leave"'`
    回 `{"ok":true}` 才往下做。
 2. 刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`。

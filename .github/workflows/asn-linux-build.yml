@@ -5,10 +5,10 @@ on:
     branches: [main]
     paths:
       - 'relay/asn/**'
-      - 'relay/shared/**'
+      - 'shared/**'
       - 'docs/release/**'
       - 'supabase/migrations/**'
-      - 'supabase/sql/**'
+      - 'supabase/rollback/**'
       - 'supabase/test/**'
       - 'ci/run-root-tests.mjs'
       - 'supabase/functions/_shared/login_domains.json'
@@ -23,10 +23,10 @@ on:
   pull_request:
     paths:
       - 'relay/asn/**'
-      - 'relay/shared/**'
+      - 'shared/**'
       - 'docs/release/**'
       - 'supabase/migrations/**'
-      - 'supabase/sql/**'
+      - 'supabase/rollback/**'
       - 'supabase/test/**'
       - 'ci/run-root-tests.mjs'
       - 'supabase/functions/_shared/login_domains.json'

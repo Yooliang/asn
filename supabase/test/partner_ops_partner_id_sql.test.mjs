@@ -12,7 +12,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(f, DIR), 'utf8'))
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 const mig = read(F)
-const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const code = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n')
 // 一支函式在某個檔裡的整段定義（不分大小寫找開頭，到 $function$; 為止）
 const body = (sql, name) => {
@@ -63,7 +63,7 @@ test('靜態：兩邊都在交易內；函式都是 security definer 加空 sear
       assert.ok(sql.includes(`grant execute on function ${s} to service_role;`), s)
     }
   }
-  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261130600000_partner_ops_partner_id_down\.sql/m)
+  assert.match(mig, /^-- 回復：supabase\/rollback\/20261130600000_partner_ops_partner_id_down\.sql/m)
 })
 
 let PGlite = await fastPGlite()

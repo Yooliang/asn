@@ -12,7 +12,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const DIR = new URL('../migrations/', import.meta.url)
 const FILE = '20261119000000_attach_quota_per_sender.sql'
 const mig = rd(fs.readFileSync(new URL(FILE, DIR), 'utf8'))
-const down = rd(fs.readFileSync(new URL('../sql/rollback/20261119000000_attach_quota_per_sender_down.sql', import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL('../rollback/20261119000000_attach_quota_per_sender_down.sql', import.meta.url), 'utf8'))
 const NEW_SIG = 'asn_relay_attach_init(text, text, text, text, integer, integer, integer, text, text, bigint, integer, uuid, bigint, integer)'
 const OLD_SIG = 'asn_relay_attach_init(text, text, text, text, integer, integer, integer, text, text, bigint, integer)'
 

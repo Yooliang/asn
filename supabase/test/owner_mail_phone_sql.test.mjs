@@ -8,7 +8,7 @@ import fs from 'node:fs'
 const F = '20261104190000_owner_mail_phone'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL(`../migrations/${F}.sql`, import.meta.url), 'utf8'))
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${F}_down.sql`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${F}_down.sql`, import.meta.url), 'utf8'))
 
 test('靜態：只換一支函式，不動資料表與權限', () => {
   assert.equal((mig.match(/^create or replace function/gim) ?? []).length, 1)

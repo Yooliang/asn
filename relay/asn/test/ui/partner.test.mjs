@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { MODEL_CATALOG as sharedCatalog } from '../../../shared/launcher-profiles.mjs'
+import { MODEL_CATALOG as sharedCatalog } from '../../../../shared/launcher-profiles.mjs'
 import { MODEL_CATALOG as uiCatalog, RUN_OPTION_LABEL, customRunOptions } from '../../ui/lib/launch/model-catalog.mjs'
 import { remoteModelRows } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { defaultPartnerName, injectPendingGroups, pendingFriend, resolvePending } from '../../ui/lib/partner/partner.mjs'

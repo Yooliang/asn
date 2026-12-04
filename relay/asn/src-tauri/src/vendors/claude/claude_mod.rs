@@ -1,4 +1,4 @@
-//! 自動幫 Claude Code 安裝 ASN 外掛（relay/claude-mod，#134）。
+//! 自動幫 Claude Code 安裝 ASN 外掛（plugins/claude-mod，#134）。
 //!
 //! 外掛檔案隨 ASN 安裝包放在安裝資料夾的 `claude-mod\`（見 tauri.conf.json 的 bundle.resources）。
 //! ASN 啟動後在背景做一次：找 `claude` → 查有沒有裝 `asn@asn`。

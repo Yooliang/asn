@@ -85,7 +85,7 @@ npx supabase db query --linked "select count(*) from relay.messages"
 
 守則：
 - **正式庫不要用 `supabase db push`，也不要用 `db pull`、`migration repair`**：記錄表 `schema_migrations` 不完整（只到 2026-10-20），`migration list` 和 push 看到的狀態都不準。要上哪一支就用上面的指令跑那一支，跑完查實際結果（函式、欄位是否如預期）。
-- migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/sql/rollback/` 的寫法）。
+- migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
 - 型別檢查（CI 也跑）：`cd supabase/functions && deno check */index.ts`。

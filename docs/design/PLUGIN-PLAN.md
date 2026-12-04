@@ -381,7 +381,7 @@ pub struct KeyStroke(/* 只允許可見字元、數字、方向、Enter、Esc �
 
 ### 5.3 Manifest（資料）
 
-`relay/shared/vendors/agy.json`，由 Rust `include_str!`、前端以 JSON 匯入（沿用 `agent-tools.catalog.json` 的先例）。欄位：
+`shared/vendors/agy.json`，由 Rust `include_str!`、前端以 JSON 匯入（沿用 `agent-tools.catalog.json` 的先例）。欄位：
 
 ```jsonc
 {
@@ -708,7 +708,7 @@ pub trait PlatformHost: Send + Sync {
 | Q6 | **權限鏈能不能讓插件排在「本人」前面自動回答？** | 本輪**不允許**；只允許插件當「建議者」（在畫面上標示建議，最終仍由本人按）。要放寬需另案設計與審查 | G：絕對不允許，插件只當建議標籤的觀察者。西：同意（不許排在本人前自動放行） | 0.2.24 |
 | Q7 | **推播的裝置權杖（FCM token）由誰保管？** | 核心代管，`NotifyChannel` 只拿「發送」能力 | G：Rust 核心平台層代管。西：同意核心代管 | 0.2.26 |
 | Q8 | **0.2.28（UI 套件）做或不做？** 判準見 §8.3 | 先不排，0.2.27 發完再評估 | G：暫緩，0.2.27 後再評估。西：同意先不排 | 0.2.28 |
-| Q9 | **manifest 放哪？** | 放 `relay/shared/vendors/*.json`，但**manifest 驗證器只留一份**；舊橋存廢另案 | G：放 shared，前後端共享單一來源。西：同意放 shared，驗證器只留一份 | 0.2.20 |
+| Q9 | **manifest 放哪？** | 放 `shared/vendors/*.json`，但**manifest 驗證器只留一份**；舊橋存廢另案 | G：放 shared，前後端共享單一來源。西：同意放 shared，驗證器只留一份 | 0.2.20 |
 | Q10 | **manifest 裡 `why` 等畫面文字要不要在 0.2.20 一併改成使用者的話？** | **文案修正不放 0.2.20，跟 #931 走（0.2.7）。** 否則快照不乾淨，也與「行為不變」字面衝突；0.2.20 搬 manifest 時原樣搬 | G：同意在 0.2.20 以獨立 commit 改。西：不要放 0.2.20，交給 #931 先做。**採西的** | 0.2.20（#931 先） |
 | Q11 | **每版實機驗收的最低配置** | Windows 實機 1 台＋Android 手機 1 支；0.2.27 平台版再納入 Linux 實機 1 台（有桌面）；各版「實機驗收」節可直接當清單，領隊排人 | G：Windows 1＋Android 1，0.2.27 加 Linux 1。西：同意，再補最低配置表 | 全部 |
 

@@ -70,7 +70,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 
 ### 部署順序
 
-1. 套用 migration `supabase/migrations/20261021030000_account_login.sql`（只新增欄位、表、函式，不改既有資料；回復：`supabase/sql/rollback/20261021030000_account_login_down.sql`）。
+1. 套用 migration `supabase/migrations/20261021030000_account_login.sql`（只新增欄位、表、函式，不改既有資料；回復：`supabase/rollback/20261021030000_account_login_down.sql`）。
 2. 部署 Edge Function `relay`（`supabase functions deploy relay --no-verify-jwt`；`verify_jwt` 維持 false，因為舊的節點動作用金鑰、不用登入憑證；新動作在函式內自己驗登入憑證）。
 3. 在 Supabase 後台加上面 20 條 Redirect URLs。
 4. 發 ASN 新版（舊版 ASN 不認得登入，照常運作）。

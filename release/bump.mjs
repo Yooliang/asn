@@ -2,7 +2,7 @@
 // 用法：node release/bump.mjs [patch|minor]；每次出要給人裝的版本前跑一次（npm run release 會先跑它再打包）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { root } from '../build/lib/root.mjs'
+import { root, repoRoot } from '../build/lib/root.mjs'
 const part = process.argv[2] || 'patch'
 const pkgFile = path.join(root, 'package.json')
 const cur = JSON.parse(fs.readFileSync(pkgFile, 'utf8')).version
@@ -17,5 +17,5 @@ sub(pkgFile, /"version": "[^"]+"/, `"version": "${next}"`)
 sub(path.join(root, 'src-tauri', 'tauri.conf.json'), /"version": "[^"]+"/, `"version": "${next}"`)
 sub(path.join(root, 'src-tauri', 'Cargo.toml'), /^version = "[^"]+"/m, `version = "${next}"`)
 // 隨安裝包帶出去的 Claude 外掛：版本號跟著 ASN（外掛本體程式不動，只改 plugin.json 的 version）
-sub(path.join(root, '..', 'claude-mod', '.claude-plugin', 'plugin.json'), /"version": "[^"]+"/, `"version": "${next}"`)
+sub(path.join(repoRoot, 'plugins', 'claude-mod', '.claude-plugin', 'plugin.json'), /"version": "[^"]+"/, `"version": "${next}"`)
 console.log(`${cur} → ${next}`)

@@ -2,7 +2,7 @@
 -- 前提：已先把 irori-api、irori-relay 切回舊版本（走 HTTP＋IRORI_RELAY_KEY、authenticate 用 IRORI_OWNER_EMAILS）。
 -- 安全：只拿掉限制與新函式，不刪任何資料表、欄位與資料（tenant_id 欄位、relay.tenants、irori.accounts 都留著，不礙事；要再上線重跑 16、17 即可）。
 -- 執行方式（依序，每支都可重複執行）：
---   1. npx supabase db query --linked -f supabase/sql/rollback/16_tenants_down.sql
+--   1. npx supabase db query --linked -f supabase/rollback/16_tenants_down.sql
 --   2. 重跑舊版函式定義，還原舊的函式本體：01_relay.sql、02_members.sql、05_rooms.sql、07_launch.sql
 --      （都是 create or replace／drop+create，可重複執行；04、08、09 沒被 16 改過，不用跑）
 -- 注意：如果已經有第二個租戶以上的使用者，退回後他們的節點會出現在租戶 1 的名單（舊函式不分租戶）——

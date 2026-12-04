@@ -10,7 +10,7 @@ closeAtEnd()
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261125200000_report_readers_wrapper.sql'
-const DOWN = new URL('../sql/rollback/20261125200000_report_readers_wrapper_down.sql', import.meta.url)
+const DOWN = new URL('../rollback/20261125200000_report_readers_wrapper_down.sql', import.meta.url)
 const norm = s => s.replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const read = f => norm(fs.readFileSync(new URL(f, DIR), 'utf8'))
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
@@ -20,7 +20,7 @@ test('靜態：交易內、不刪資料、有回復說明與回復檔、只授�
   assert.ok(files.indexOf(MIG) > files.indexOf('20261125100000_report_bus.sql'), '排在 2a 之後')
   const sql = read(MIG)
   assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
-  assert.match(sql, /^-- 回復：supabase\/sql\/rollback\/20261125200000_report_readers_wrapper_down\.sql/m)
+  assert.match(sql, /^-- 回復：supabase\/rollback\/20261125200000_report_readers_wrapper_down\.sql/m)
   assert.ok(fs.existsSync(DOWN))
   const down = fs.readFileSync(DOWN, 'utf8')
   assert.ok(down.includes('drop function if exists public.asn_relay_report_readers(text, text);'))

@@ -94,7 +94,7 @@
 
 ### 4.1 拿得到什麼
 
-- 這台電腦讀得到：`~/.claude/sessions/<pid>.json` 有 **claude 程序本身的 pid**（原生版 claude.exe、npm 版 node.exe，不是殼）、cwd、sessionId（`bridge/roster.rs:178-200`）。外掛狀態檔沒有 pid、cwd（`relay/claude-mod/hooks/status.ts:12-25`）。
+- 這台電腦讀得到：`~/.claude/sessions/<pid>.json` 有 **claude 程序本身的 pid**（原生版 claude.exe、npm 版 node.exe，不是殼）、cwd、sessionId（`bridge/roster.rs:178-200`）。外掛狀態檔沒有 pid、cwd（`plugins/claude-mod/hooks/status.ts:12-25`）。
 - **後台與別台拿不到**：名單只送 name、status、cwd 最後一段、engine…（`roster.rs:297-332`，後台白名單 `supabase/functions/_shared/roster.ts:5`），也沒有欄位分辨外部或 ASN 開的。
 - 所以：在哪台按都一樣，**實際判斷與執行都在夥伴所在那台**；別台只需要多一個旗標決定顯示哪個字（4.4）。
 

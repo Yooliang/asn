@@ -9,7 +9,7 @@ import fs from 'node:fs'
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261113200000_push_confirm.sql'
 const PREV = '20261112700000_presence_foreground.sql'
-const DOWN = new URL('../sql/rollback/20261113200000_push_confirm_down.sql', import.meta.url)
+const DOWN = new URL('../rollback/20261113200000_push_confirm_down.sql', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const down = fs.readFileSync(DOWN, 'utf8').replace(/\r\n/g, '\n')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()

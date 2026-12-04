@@ -1,6 +1,6 @@
 # ASN pi 擴充（#135 第一、二期）
 
-把 ASN 收發室的「寄信」接進 pi（`@earendil-works/pi-coding-agent`，以 0.85.1 文件為準）。功能與 `relay/claude-mod/` 相同，只是換成 pi 的擴充介面。
+把 ASN 收發室的「寄信」接進 pi（`@earendil-works/pi-coding-agent`，以 0.85.1 文件為準）。功能與 `plugins/claude-mod/` 相同，只是換成 pi 的擴充介面。
 
 ## 裝法
 
@@ -9,13 +9,13 @@ pi 擴充是 TypeScript，pi 直接載入，不用編譯。
 開發／試用（只這次執行）：
 
 ```
-pi -e <ASN 原始碼>/relay/pi-extension/index.ts
+pi -e <ASN 原始碼>/plugins/pi/index.ts
 ```
 
 長期安裝（pi 套件，寫進 `~/.pi/agent/settings.json`；`-l` 則寫專案設定）：
 
 ```
-pi install <ASN 原始碼>/relay/pi-extension
+pi install <ASN 原始碼>/plugins/pi
 ```
 
 套件清單在本資料夾的 `package.json`（`pi.extensions` 指向 `index.ts`）。也可以手動在 `settings.json` 的 `extensions` 加路徑，或把資料夾放到 `~/.pi/agent/extensions/asn/`（需有 `index.ts`）。擴充以完整系統權限執行，只裝自己信任的來源。
@@ -41,7 +41,7 @@ Linux 沒有預設 asn-cli，要設 `ASN_CLI_PATH`；沒設，`asn_send` 回「�
 ## 沒做
 
 - **未讀狀態與收信**：`recv` 只有 `--once`（拉到就 ack）與 `--watch`（長駐、ack），沒有「只看不 ack」的指令，輪詢會把信 ack 掉。等 asn-cli 的 `recv --peek`（ASN 主線在做）。
-- **共用核心**：#134／#135 約定的 `relay/harness-core/` 尚不存在；第一期若抽共用會動到 `relay/claude-mod`，所以先**複製** `lib.ts` 的純函式到 `lib.mjs`（改成不需型別的 JS，方便 `node --test`），兩邊邏輯一致。harness-core 出來後再改成共用。
+- **共用核心**：#134／#135 約定的 `relay/harness-core/` 尚不存在；第一期若抽共用會動到 `plugins/claude-mod`，所以先**複製** `lib.ts` 的純函式到 `lib.mjs`（改成不需型別的 JS，方便 `node --test`），兩邊邏輯一致。harness-core 出來後再改成共用。
 
 ## 第二期（已實作）：互動中的 pi 變成名單上可收信的視窗
 
@@ -72,7 +72,7 @@ pi（模型）處理完 ──asn_send(to=回信位址, reply_to=信件編號)�
 ### 使用者怎麼讓自己的 pi 載入
 
 1. 先用新版 ASN（含 pi 引擎的橋）；`asn_send` 要設好 `ASN_CLI_PATH`（Windows 預設已有）。
-2. 長期：`pi install <ASN 原始碼>/relay/pi-extension`（或把資料夾放到 `~/.pi/agent/extensions/asn/`）；先試用：`pi -e <ASN 原始碼>/relay/pi-extension/index.ts`。
+2. 長期：`pi install <ASN 原始碼>/plugins/pi`（或把資料夾放到 `~/.pi/agent/extensions/asn/`）；先試用：`pi -e <ASN 原始碼>/plugins/pi/index.ts`。
 3. 重開 pi（互動模式）。約 1 分鐘內 ASN 名單會出現「pi-<資料夾名>」（引擎 pi），原本的「pi · MiniMax #pid」僅顯示條目消失。
 4. 想指定名字：開 pi 前設 `ASN_PI_NAME`。
 
@@ -111,7 +111,7 @@ pi 擴充是完整 Node，能用 `fetch`、`WebSocket`、計時器，不像 Clau
 ## 開發
 
 ```
-cd relay/pi-extension
+cd plugins/pi
 npm test        # node --test test/*.test.mjs
 ```
 

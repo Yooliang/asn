@@ -16,7 +16,7 @@ const PLAT = rd('migrations/20261102170000_node_platform_phone.sql')
 const DEV = rd('migrations/20261112400000_setup_device_login.sql')
 const MODE = rd('migrations/20261116200000_setup_mode.sql')
 const MIG = rd('migrations/20261117100000_secret_target.sql')
-const DOWN = rd('sql/rollback/20261117100000_secret_target_down.sql')
+const DOWN = rd('rollback/20261117100000_secret_target_down.sql')
 const grab = (src, start) => { const i = src.indexOf(start); return src.slice(i, src.indexOf('$function$;', i) + '$function$;'.length) }
 const fn = name => `create or replace function public.${name}(`
 // 把新版函式本體裡本次加的行去掉，應該等於上一版原文

@@ -9,7 +9,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const DIR = new URL('../migrations/', import.meta.url)
 const mig = rd(fs.readFileSync(new URL('20261112200000_mux_down_empty.sql', DIR), 'utf8'))
 const prev = rd(fs.readFileSync(new URL('20261111100000_notice_center.sql', DIR), 'utf8'))
-const down = rd(fs.readFileSync(new URL('../sql/rollback/20261112200000_mux_down_empty_down.sql', import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL('../rollback/20261112200000_mux_down_empty_down.sql', import.meta.url), 'utf8'))
 const fnBlock = s => {
   const i = s.indexOf('create or replace function public.asn_relay_mux_down_notice(')
   return s.slice(i, s.indexOf('$function$;', s.indexOf('as $function$', i)) + '$function$;'.length)

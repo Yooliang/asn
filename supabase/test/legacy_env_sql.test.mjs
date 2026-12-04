@@ -60,7 +60,7 @@ test('實跑（pglite）：格式過濾、排序去重、最多 64 個、只改�
 
 // F4 後續（20261029000000_legacy_env_throttle.sql）：清單有變、或距上次寫入超過一小時才寫；回復檔換回每次都寫。
 const throttleSql = fs.readFileSync(new URL('../migrations/20261029000000_legacy_env_throttle.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const throttleDown = fs.readFileSync(new URL('../sql/rollback/20261029000000_legacy_env_throttle_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const throttleDown = fs.readFileSync(new URL('../rollback/20261029000000_legacy_env_throttle_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 test('靜態（限流版）：只換函式、security definer、search_path 空、只授權 service_role；回復檔＝原本的函式本體', () => {
   for (const s of [throttleSql, throttleDown]) {

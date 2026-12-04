@@ -116,6 +116,18 @@ test('#1979 領隊 #4501 的歸類：claude-mod、pi-extension＝電腦＋Linux�
     assert.deepEqual(tagged(r), [...PLATFORMS])
   }
 })
+test('#2479 目錄整理後的新位置：plugins/claude-mod、plugins/pi、shared 的歸類和舊位置一致；docs/skill、supabase/rollback 不發版；新舊兩個外掛版號檔的版號提交都不算改動', () => {
+  assert.deepEqual(tagged(plan([{ file: 'plugins/claude-mod/hooks/lib.ts' }])), ['desktop', 'linux'])
+  assert.deepEqual(tagged(plan([{ file: 'plugins/pi/index.ts' }])), ['desktop', 'linux'])
+  assert.deepEqual(tagged(plan([{ file: 'shared/test-vectors/model-id.json' }])), [...PLATFORMS])
+  for (const f of ['docs/skill/SKILL.md', 'supabase/rollback/20261201100000_x_down.sql']) {
+    const r = plan([{ file: f }])
+    assert.deepEqual(r.unknown, [], f)
+    assert.deepEqual(tagged(r), [], f)
+  }
+  const log = '\x1erelease: 0.2.43（版號＋CHANGELOG）\n\nrelay/asn/package.json\nrelay/asn/src-tauri/tauri.conf.json\nrelay/asn/src-tauri/Cargo.toml\nrelay/asn/src-tauri/Cargo.lock\nplugins/claude-mod/.claude-plugin/plugin.json\nrelay/asn/CHANGELOG.md\n'
+  assert.deepEqual(changedFilesSince(() => log, 'android-v0.2.42'), [])
+})
 test('#1979 版號提交（release: x.y.z）不算改動：手機上一版沒發，不能被電腦版的版號提交拖成要發', () => {
   // 手機停在 android-v0.2.41；之後只有 0.2.42 的版號提交（動 package.json、tauri.conf.json…）和 site 檔
   const log = '\x1erelease: 0.2.42（版號＋CHANGELOG）\n\nrelay/asn/package.json\nrelay/asn/src-tauri/tauri.conf.json\nrelay/asn/src-tauri/Cargo.toml\nrelay/asn/src-tauri/Cargo.lock\nrelay/claude-mod/.claude-plugin/plugin.json\nrelay/asn/CHANGELOG.md\n'

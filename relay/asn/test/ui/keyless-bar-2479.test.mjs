@@ -168,7 +168,7 @@ test('_2479_c2_只有電腦版掛橫幅_指令有登記且不帶參數', () => {
 })
 
 test('_2479_c2_範本的每個工作者都有固定編號_彼此不同', () => {
-  const ex = JSON.parse(read('../shared/agents.example.json'))
+  const ex = JSON.parse(read('../../shared/agents.example.json'))
   assert.ok(ex.workers.length >= 3, '前提：讀得到範本的工作者')
   const ids = ex.workers.map(w => w.worker_id)
   assert.ok(ids.every(id => typeof id === 'string' && id.trim()), JSON.stringify(ids))

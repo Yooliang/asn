@@ -597,10 +597,10 @@ mod tests {
         assert_eq!(lines[2], ACP_ROOM_NOTE, "{acp}");
         assert!(is_room_text(&acp) && !is_room_text("[RELAY 來信] trust=member from=W/甲"));
     }
-    /// #499：向量在 relay/shared/test-vectors/room-body-escape.json
+    /// #499：向量在 shared/test-vectors/room-body-escape.json
     #[test]
     fn 群組信內文跳脫_共用向量() {
-        let v: Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/room-body-escape.json")).unwrap();
+        let v: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/room-body-escape.json")).unwrap();
         let fill = |s: &str| s.replace("{ROOM_HINT}", ROOM_HINT).replace("{RELATION_HINT}", RELATION_HINT).replace("{RESPONSIVE_NOTE}", super::super::mail::RESPONSIVE_NOTE);
         let strs = |a: &Value| a.as_array().unwrap().iter().map(|x| fill(x.as_str().unwrap())).collect::<Vec<_>>();
         let cases = v["room_text"].as_array().unwrap();

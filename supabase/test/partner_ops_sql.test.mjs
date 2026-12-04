@@ -246,7 +246,7 @@ test('實跑（pglite，#1908）：stage:agents:N 收下，其他帶數字的怪
 })
 
 // 回復檔（#1908）：階段代號又只收不帶件數的格式，已有的舊格式不受影響
-const down1908 = fs.readFileSync(new URL('../sql/rollback/20261125400000_partner_op_progress_agents_count_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const down1908 = fs.readFileSync(new URL('../rollback/20261125400000_partner_op_progress_agents_count_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 test('靜態＋實跑（#1908 回復檔）：套用回復檔後 stage:agents:N 被擋、stage:handoff 照收；權限照舊只給 service_role', { skip }, async () => {
   assert.match(down1908, /\^stage:\[a-z\]\{1,20\}\$/)

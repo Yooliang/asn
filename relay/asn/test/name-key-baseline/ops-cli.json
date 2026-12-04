@@ -25,7 +25,7 @@
    "relay/asn/src-tauri/src/bridge/partner_ops/engine_ops.rs": 3,
    "relay/asn/src-tauri/src/bridge/partner_ops/window_find.rs": 1,
    "relay/asn/src-tauri/src/mailroom/self_windows.rs": 2,
-   "relay/pi-extension/index.ts": 1
+   "plugins/pi/index.ts": 1
   },
   "R3": {
    "relay/asn/src-tauri/src/bridge/engines/codex.rs": 4,

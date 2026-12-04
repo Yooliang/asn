@@ -13,7 +13,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
 const old = read('20261024100000_node_usage_hourly.sql')
 const mig = read(F)
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 
 const body = (sql, name) => { const s = sql.toLowerCase().indexOf(`create or replace function ${name}(`); assert.ok(s >= 0, name); return sql.slice(s, sql.indexOf('$function$;', sql.toLowerCase().indexOf('$function$', s) + 5) + 11) }
 const squash = s => s.replace(/\s+/g, ' ').trim().toLowerCase()

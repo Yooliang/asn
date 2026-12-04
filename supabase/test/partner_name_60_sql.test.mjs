@@ -11,7 +11,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r+\n/g, '\n')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 const mig = read(F)
-const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const code = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n')
 
 test('靜態：兩邊都在交易內；不刪列、不轉資料、不改權限', () => {

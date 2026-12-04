@@ -120,7 +120,7 @@ fn 上傳的摘要裡沒有_reason_也沒有原因原文() {
     assert!(!text.contains("reason") && !text.contains("SECRET123") && !text.contains("someone"), "{text}");
 }
 
-const WIRE: &str = include_str!("../../../../../shared/test-vectors/launcher-models-wire.json");
+const WIRE: &str = include_str!("../../../../../../shared/test-vectors/launcher-models-wire.json");
 
 fn wire_models() -> serde_json::Value {
     serde_json::from_str::<serde_json::Value>(WIRE).unwrap()["models"].clone()
@@ -712,7 +712,7 @@ fn 真正空輸出照舊_pi_與_agy_是沒登入_有型號仍是_ok() {
 
 // ---- 一審補件 ③ 最大量 wire 向量（Rust 產生，Edge 與 SQL 驗證） ----
 
-const WIRE_MAX: &str = include_str!("../../../../../shared/test-vectors/launcher-models-wire-max.json");
+const WIRE_MAX: &str = include_str!("../../../../../../shared/test-vectors/launcher-models-wire-max.json");
 
 /// 八家（後台的家數上限）：每家 300 筆候選、id 100 字（合法最長）、顯示名 80 字（合法最長），pi 排最後
 fn max_list() -> Vec<VendorModels> {

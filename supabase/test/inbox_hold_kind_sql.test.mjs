@@ -14,7 +14,7 @@ const SIG5 = 'asn_relay_set_inbox_hold(text, timestamptz, integer, boolean, text
 const SIG4 = 'asn_relay_set_inbox_hold(text, timestamptz, integer, boolean)'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL(`../migrations/${F}`, import.meta.url), 'utf8'))
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 const prev = rd(fs.readFileSync(new URL(`../migrations/${PREV}`, import.meta.url), 'utf8'))
 const fnBlock = (sql, sig) => {
   const s = sql.indexOf(`create or replace function public.asn_relay_set_inbox_hold(${sig}`)

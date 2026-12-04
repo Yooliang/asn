@@ -10,7 +10,7 @@ const SIG = 'asn_relay_waiting_notice(text, text, text, text, text)'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const DIR = new URL('../migrations/', import.meta.url)
 const mig = rd(fs.readFileSync(new URL(`${NAME}.sql`, DIR), 'utf8'))
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${NAME}_down.sql`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${NAME}_down.sql`, import.meta.url), 'utf8'))
 
 function fnOf(file, name, schema = 'public') {
   const s = rd(fs.readFileSync(new URL(file, DIR), 'utf8'))

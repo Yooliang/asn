@@ -9,7 +9,7 @@ import fs from 'node:fs'
 
 const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const mig = read('../migrations/20261129100000_auto_apply_skip_leave.sql')
-const down = read('../sql/rollback/20261129100000_auto_apply_skip_leave_down.sql')
+const down = read('../rollback/20261129100000_auto_apply_skip_leave_down.sql')
 const prevSrc = read('../migrations/20261020000200_relay_functions.sql') // 上一版（當時叫 irori_relay_room_auto_apply，後來只改名）
 
 const fnOf = (sql, name) => {

@@ -1,10 +1,10 @@
-//! 工具清單：與 `relay/shared/agent-tools.catalog.json` 同步（issue #23／#48 共用）。
+//! 工具清單：與 `shared/agent-tools.catalog.json` 同步（issue #23／#48 共用）。
 //! 安裝方式只有兩種（#933）：`verified`＝ASN 自己下載、比對雜湊、驗數位簽章後安裝；`manual`＝請使用者到官網安裝，ASN 只偵測。
 //! 清單裡不放任何安裝腳本網址，也沒有「用 npm 全域安裝」這一種：ASN 不執行下載來的腳本。
 
 use serde::Deserialize;
 
-const CATALOG_JSON: &str = include_str!("../../../../shared/agent-tools.catalog.json");
+const CATALOG_JSON: &str = include_str!("../../../../../shared/agent-tools.catalog.json");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallKind {

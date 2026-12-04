@@ -12,7 +12,7 @@ const F = '20261122210000_acct_sub_lapsed_notice.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
 const mig = read(F)
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 const prev = read('20261122200000_acct_sub_state.sql')
 const usable = read('20261115100000_acct_usable_at.sql')
 const latest = read('20261120120000_acct_quota_latest_per_window.sql')

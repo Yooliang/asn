@@ -220,7 +220,7 @@ test('#2479 R7：切點之後的 migration 與 Edge 抓得到；切點以前的�
   assert.equal(count('R7', 'supabase/migrations/20990102000000_new.sql', sql), 6)
   assert.equal(count('R7', 'supabase/migrations/20990101000000_cut.sql', sql), 0, '切點那一支不掃')
   assert.equal(count('R7', 'supabase/migrations/20200101000000_old.sql', sql), 0)
-  assert.equal(count('R7', 'supabase/sql/rollback/20990102000000_new_down.sql', sql), 0, '回復檔是歷史定義')
+  assert.equal(count('R7', 'supabase/rollback/20990102000000_new_down.sql', sql), 0, '回復檔是歷史定義')
   assert.equal(count('R7', 'supabase/functions/relay/index.ts', 'rpc("x", { p_agent: agent, p_window_name: w, p_node: n })'), 2)
   assert.equal(count('R7', 'supabase/functions/relay/index.ts', 'if (r.to_agent === a) {}'), 0)
   assert.equal(count('R7', 'relay/asn/ui/lib/x.mjs', 'const p_name = 1'), 0)
@@ -304,7 +304,7 @@ test('#2479 區塊分法與要掃的檔', () => {
   const cases = {
     [`${SRC}/bridge/core.rs`]: 'core', [`${SRC}/lib.rs`]: 'core', [`${SRC}/launch/term.rs`]: 'launch', [`${SRC}/cli/send.rs`]: 'ops-cli',
     [`${SRC}/bridge/partner_ops.rs`]: 'ops-cli', [`${SRC}/bridge/engines/pi.rs`]: 'ops-cli', 'relay/asn/ui/pages/list/list.js': 'ui', 'supabase/functions/relay/index.ts': 'supabase',
-    'relay/pi-extension/a.test.mjs': 'tests', [`${SRC}/bridge/tests/a_it.rs`]: 'tests', [`${SRC}/settings/raw_tests.rs`]: 'tests',
+    'plugins/pi/a.test.mjs': 'tests', [`${SRC}/bridge/tests/a_it.rs`]: 'tests', [`${SRC}/settings/raw_tests.rs`]: 'tests',
     'supabase/functions/_shared/a_test.ts': 'tests', 'tests/a_sql.test.mjs': 'tests',
   }
   for (const [f, b] of Object.entries(cases)) assert.equal(blockOf(f), b, f)
@@ -471,7 +471,7 @@ test('#2479 R2：事件的 target 對 currentTarget 排除；全域 window 只�
   assert.equal(rs('R2', 'fn a(){ if e.target == e.current_target {} }'), 1)
   const line = 'if (e.source === window) f()'
   for (const file of ['relay/asn/ui/pages/m/m.js', 'relay/asn/ui/lib/x.mjs', 'site/app.js']) assert.equal(count('R2', file, line), 0, file)
-  for (const file of ['relay/pi-extension/x.mjs', 'relay/claude-mod/hooks/x.ts', 'supabase/functions/_shared/x.ts', 'release/x.mjs']) assert.equal(count('R2', file, line), 1, file)
+  for (const file of ['plugins/pi/x.mjs', 'plugins/claude-mod/hooks/x.ts', 'supabase/functions/_shared/x.ts', 'release/x.mjs']) assert.equal(count('R2', file, line), 1, file)
 })
 
 test('#2479 詞表：from_window、p_partner_agent、p_src_agent、find_by_agent 各規則抓得到', () => {

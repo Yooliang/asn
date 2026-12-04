@@ -308,7 +308,7 @@ fn 遠端開視窗_pi_欄位只給一欄_或不合格_或型別不對_都回錯�
         assert_eq!(build_launch_body(&pi_req(json!({ "pi_provider": bad.clone(), "pi_model": "m" }))).unwrap_err(), msg, "{bad}");
     }
     // 統一型號規則的向量：invalid 一律擋（model 欄與 provider 欄都擋）
-    let vectors: Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/model-id.json")).unwrap();
+    let vectors: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/model-id.json")).unwrap();
     let invalid = vectors["invalid"].as_array().unwrap();
     assert!(invalid.len() >= 10);
     for s in invalid {
@@ -344,7 +344,7 @@ fn 遠端開視窗_指定型號不合格或型別不對_都回錯不丟掉() {
 
 #[test]
 fn 遠端開視窗_指定型號照統一型號規則的向量放行或擋下() {
-    let vectors: Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/model-id.json")).unwrap();
+    let vectors: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/model-id.json")).unwrap();
     let invalid = vectors["invalid"].as_array().unwrap();
     assert!(invalid.len() >= 10);
     for s in invalid {
@@ -358,7 +358,7 @@ fn 遠端開視窗_指定型號照統一型號規則的向量放行或擋下() {
 #[test]
 fn 遠端開視窗_手機畫面送出的請求經過_build_launch_body_仍帶_pi_欄位() {
     // 與前端 test/ui/mobile-launch-pi.test.mjs 讀同一份：前端的 buildLaunchRequest 輸出必須等於這份 request
-    let sample: Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/mobile-launch-pi-request.json")).unwrap();
+    let sample: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/mobile-launch-pi-request.json")).unwrap();
     let b = build_launch_body(&sample["request"]).unwrap();
     assert_eq!(b, sample["request"], "手機送出的每個欄位（含 pi_provider、pi_model）都要原樣到後台");
 }

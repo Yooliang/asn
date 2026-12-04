@@ -39,16 +39,16 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 | 路徑 | 內容 |
 |---|---|
 | `relay/asn/` | ASN 桌面程式（Tauri：名單、聊天、通知、內建收發室橋、無視窗版 `asn-bridge`、命令列 `asn-cli`） |
-| `relay/shared/` | 電腦版與前端共用的清單、範本與測試向量 |
+| `shared/` | 電腦版與前端共用的清單、範本與測試向量 |
 | `supabase/functions/relay/` | 新後台的仲介 Edge Function（HTTP 動作） |
 | `supabase/functions/_shared/` | 仲介用到的共用邏輯（房間、信箱、名單、啟動器、頭像、訊號）與測試 |
 | `supabase/migrations/` | 新後台的 migration |
-| `supabase/sql/rollback/` | 每支 migration 的回復檔 |
+| `supabase/rollback/` | 每支 migration 的回復檔 |
 | `supabase/provision_*.py` | 手動建立節點／邀請碼的備援腳本 |
 | `site/` | 官網（純靜態，Firebase Hosting） |
 | `supabase/migrate/` | 舊後台到新後台的資料複製腳本 |
 | `release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） |
-| `web/relay/` | Claude Code skill「irori-relay」與安裝說明 |
+| `docs/skill/` | Claude Code skill「irori-relay」與安裝說明 |
 | `supabase/test/` | 發版腳本、官網與 SQL 的測試（原本在根目錄 `tests/`） |
 | `docs/` | 見下表 |
 

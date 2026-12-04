@@ -370,7 +370,7 @@ test('靜態：install_software 的 migration——函式本體只比原文多�
   assert.doesNotMatch(NEW, /grant execute|revoke all|create policy|create table|drop table|drop function/i, '授權與資料表都不動')
   assert.match(NEW, /drop constraint if exists room_confirms_kind_check/)
   assert.match(NEW, /check \(kind in \('data_change', 'deploy', 'spend', 'external_send', 'account_config', 'install_software', 'other'\)\)/)
-  const down = fs.readFileSync(new URL('../sql/rollback/20261102150000_confirm_install_software_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const down = fs.readFileSync(new URL('../rollback/20261102150000_confirm_install_software_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(down, /update relay\.room_confirms set kind = 'other' where kind = 'install_software'/)
   assert.doesNotMatch(down.split('\n').filter(l => !l.startsWith('--')).join('\n'), /install_software' then|'install_software', 'other'/, '回復腳本只剩六類')
 })
@@ -531,7 +531,7 @@ test('實跑：回復腳本可執行——新函式與新表全拿掉，舊群�
   const db = await boot()
   await db.exec(`insert into relay.rooms(id, name, created_by, tenant_id) values ('old1', '舊群', '~owner', '${T1}');
     insert into relay.room_members(room_id, member, role) values ('old1', '~owner', 'owner'), ('old1', '${W1}~財務', 'member');`)
-  await db.exec(fs.readFileSync(new URL('../sql/rollback/20261023170000_groups_p1a_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
+  await db.exec(fs.readFileSync(new URL('../rollback/20261023170000_groups_p1a_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   assert.deepEqual(await q(db, `select proname from pg_proc where proname like 'asn\\_relay\\_group\\_%' or proname in ('member_tenant', 'room_append')`), [])
   assert.deepEqual(await q(db, `select to_regclass('relay.person_invites') t, to_regclass('relay.room_confirms') c`), [{ t: null, c: null }])
   const w = await rpc(db, 'asn_relay_room_post', { p_node: W1, p_agent: '財務', p_room: 'old1', p_body: '回復後發言', p_mentions: [], p_owner: false, p_signed_user: null })

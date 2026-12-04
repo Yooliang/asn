@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { MODEL_ID_PATTERN, isValidModelId } from '../../ui/lib/launch/model-id.mjs'
 
-const V = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/model-id.json', import.meta.url), 'utf8'))
+const V = JSON.parse(fs.readFileSync(new URL('../../../../shared/test-vectors/model-id.json', import.meta.url), 'utf8'))
 
 test('規則字串與共用向量逐字相同', () => {
   assert.equal(MODEL_ID_PATTERN, V.pattern)

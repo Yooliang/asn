@@ -9,14 +9,14 @@ import fs from 'node:fs'
 const FILE = '20261126110000_launch_model.sql'
 const rd = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const sql = rd(`../migrations/${FILE}`)
-const down = rd(`../sql/rollback/${FILE.replace('.sql', '_down.sql')}`)
+const down = rd(`../rollback/${FILE.replace('.sql', '_down.sql')}`)
 const piMig = rd('../migrations/20261028160000_launch_pi_model.sql')
 const owMig = rd('../migrations/20261123120000_online_window.sql')
 const modelsMig = rd('../migrations/20261126100000_launcher_models.sql')
-const modelsDown = rd('../sql/rollback/20261126100000_launcher_models_down.sql')
+const modelsDown = rd('../rollback/20261126100000_launcher_models_down.sql')
 const prevLauncherMig = rd('../migrations/20261028140000_launcher_pi_models.sql')
 const baseMig = rd('../migrations/20261020000200_relay_functions.sql')
-const V = JSON.parse(rd('../../relay/shared/test-vectors/model-id.json'))
+const V = JSON.parse(rd('../../shared/test-vectors/model-id.json'))
 
 const fnBody = (text, name, args) => {
   const m = new RegExp(`create or replace function ${name.replace('.', '\\.')}\\(${args}.*?\\$function\\$;`, 'is').exec(text)

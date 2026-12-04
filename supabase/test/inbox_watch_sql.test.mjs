@@ -20,7 +20,7 @@ test('靜態：只授權 service_role、security definer、search_path 空；新
     assert.match(sql, new RegExp(`revoke all on relay\\.${t} from public, anon, authenticated;`), t)
   }
   assert.match(sql, /delete from relay\.inbox_watch_log where at < now\(\) - interval '30 days'/, '紀錄保留 30 天')
-  const down = fs.readFileSync(new URL('../sql/rollback/20261102130000_inbox_watch_down.sql', import.meta.url), 'utf8')
+  const down = fs.readFileSync(new URL('../rollback/20261102130000_inbox_watch_down.sql', import.meta.url), 'utf8')
   assert.match(down, /drop table if exists relay\.inbox_watch_log;/)
   assert.match(sql, /手機不看」目前\*\*不生效\*\*/, '說明要照實寫：目前認不出手機')
   assert.match(sql, /references relay\.nodes\(id\) on delete cascade/)

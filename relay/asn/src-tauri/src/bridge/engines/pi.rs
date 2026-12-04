@@ -1,5 +1,5 @@
 //! pi 引擎（#135 第二期）：把「裝了 ASN 擴充的互動 pi」變成名單上可收信的視窗。
-//! 對應 relay/pi-extension/（inbox.mjs 是另一半，檔案約定兩邊一致）。
+//! 對應 plugins/pi/（inbox.mjs 是另一半，檔案約定兩邊一致）。
 //!
 //! - 名單：讀 `~/.asn/pi-windows/<sessionId>.json`（擴充每 60 秒寫一次心跳）。只收：檔名＝sessionId、檔案不大、
 //!   `at` 在有效期內、pid 還活著；名字重複的後面加 `-pid`，免得一個名字對到兩個收件者。

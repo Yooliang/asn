@@ -11,7 +11,7 @@ const F = '20261102160000_inbox_hold_until.sql'
 const SIG = 'asn_relay_set_inbox_hold(text, timestamptz, integer, boolean)'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL(`../migrations/${F}`, import.meta.url), 'utf8'))
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 
 test('靜態：可空欄位、單一函式、只授權 service_role、回復檔拿掉兩者', () => {
   const files = fs.readdirSync(new URL('../migrations/', import.meta.url)).filter(f => f.endsWith('.sql')).sort()

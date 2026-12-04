@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261125310000_perm_req_decide_bell.sql'
-const DOWN_URL = new URL('../sql/rollback/20261125310000_perm_req_decide_bell_down.sql', import.meta.url)
+const DOWN_URL = new URL('../rollback/20261125310000_perm_req_decide_bell_down.sql', import.meta.url)
 const norm = s => s.replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const read = f => norm(fs.readFileSync(new URL(f, DIR), 'utf8'))
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()

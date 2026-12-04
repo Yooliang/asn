@@ -1,4 +1,4 @@
-//! agents.json（`~/.asn/agents.json`；範本 relay/shared/agents.example.json）的讀取與檢查。
+//! agents.json（`~/.asn/agents.json`；範本 shared/agents.example.json）的讀取與檢查。
 //! 一個壞掉的工作者條目只跳過那一條（log 寫原因），不影響其他條目；
 //! 整個檔案壞掉或不存在＝沒有工作者。
 use super::acp_policy::{normalize_permissions, resolve, Permissions, Verdict};
@@ -343,7 +343,7 @@ mod tests {
         let l = load_workers_config(&f, d.path());
         assert_eq!((l.workers.len(), l.errors.len()), (1, 1));
         // 範本：只有 Gemini 開著，備援條目 enabled:false，沒有錯誤
-        let ex = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shared/agents.example.json");
+        let ex = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../shared/agents.example.json");
         let l = load_workers_config(&ex, d.path());
         assert!(l.errors.is_empty(), "{:?}", l.errors);
         assert_eq!(l.workers.iter().map(|w| w.name.as_str()).collect::<Vec<_>>(), vec!["Gemini"]);

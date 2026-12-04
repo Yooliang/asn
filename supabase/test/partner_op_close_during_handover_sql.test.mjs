@@ -11,7 +11,7 @@ const PREV = '20261123120000_online_window.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = p => rd(fs.readFileSync(new URL(p, import.meta.url), 'utf8'))
 const mig = read(`../migrations/${F}`)
-const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const prev = read(`../migrations/${PREV}`)
 const SIG = 'text, uuid, text, text, text, text, text, text'
 // 取出 asn_relay_partner_op 的函式本體（create or replace … $function$;），小寫化後比對

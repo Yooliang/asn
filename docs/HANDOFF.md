@@ -25,18 +25,18 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 
 | 路徑 | 說明 | 文件 |
 |---|---|---|
-| `relay/shared/` | 電腦版與前端共用的清單、範本與測試向量 | — |
+| `shared/` | 電腦版與前端共用的清單、範本與測試向量 | — |
 | `archive/relay-channel/` | 已封存的早期 Claude Code channel 外掛（已停用，見該資料夾 README） | `archive/relay-channel/README.md` |
 | `relay/asn/` | ASN 電腦版（Tauri 2 + Vue 3） | `relay/asn/README.md` |
 | `cloudflare/edge-tts/` | 念出訊息用的 Edge TTS 代理（Cloudflare Worker，僅個人用、預設不啟用） | [VOICE.md](VOICE.md) |
 | `supabase/migrations/` | 新後台的 migration（Supabase CLI 格式） | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/relay/` | 新後台的 Edge Function | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/_shared/` | 函式共用邏輯與單元測試 | [BACKEND.md](BACKEND.md) |
-| `supabase/sql/rollback/` | migration 的回復檔 | [BACKEND.md](BACKEND.md) |
+| `supabase/rollback/` | migration 的回復檔 | [BACKEND.md](BACKEND.md) |
 | `supabase/migrate/` | 舊後台到新後台的資料複製腳本 | [MIGRATION.md](MIGRATION.md) |
 | `release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） | [HANDOFF-發版與開發.md](HANDOFF-發版與開發.md) |
 | `site/` | 官網（純靜態） | `site/README.md` |
-| `web/relay/` | Claude Code skill「irori-relay」與安裝說明（內含舊後台網址，切換時要改） | — |
+| `docs/skill/` | Claude Code skill「irori-relay」與安裝說明（內含舊後台網址，切換時要改） | — |
 | `docs/relay/` | 早期設計文件（部分內容已過時，以程式與本批文件為準） | — |
 
 ## 目前在哪一步

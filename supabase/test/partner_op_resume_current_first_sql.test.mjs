@@ -12,7 +12,7 @@ const PREV = '20261125410000_partner_op_close_during_handover.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = p => rd(fs.readFileSync(new URL(p, import.meta.url), 'utf8'))
 const mig = read(`../migrations/${F}`)
-const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const prev = read(`../migrations/${PREV}`)
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 const SIG = 'text, uuid, text, text, text, text, text, text'

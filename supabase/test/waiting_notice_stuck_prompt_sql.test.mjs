@@ -13,7 +13,7 @@ const PREV = '20261124100000_unnamed_device_label.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = p => rd(fs.readFileSync(new URL(p, import.meta.url), 'utf8'))
 const mig = read(`../migrations/${F}`)
-const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const prev = read(`../migrations/${PREV}`)
 const body = (sql, name) => {
   const s = sql.toLowerCase().indexOf(`create or replace function ${name}(`)

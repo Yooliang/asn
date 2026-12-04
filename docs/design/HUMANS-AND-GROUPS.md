@@ -324,7 +324,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 1. 資料：成員表擴欄、訊息表加 `from_user`／`from_kind`／`is_seed`、`rooms` 加 `created_by_user`／`origin`／`member_cap`、新表 `person_invites`、回填 `~owner`。
 2. 存取：`room_access` 取代 `room_in_tenant`；`room_list`、`room_read`、`room_members`、`room_post` 改成「看成員表」；`room_post` 的門鈴改成對所有成員（含別租戶）節點；`room_read` 重算 `trust`、加 `from_kind`、`relation`、`from_label`；輸出做 `member_ref` 映射。
 3. 人的動作（Bearer 登入，放在 `relay` 函式的帳號動作分支，節點金鑰一律拒絕）：`room_create`、`room_rename`、`room_pin_set`、`room_invite_create`／`revoke`、`invite_preview`、`invite_accept`、`conversation_to_room`（含複製開頭紀錄）、`room_leave`、`room_member_ai_add`／`remove`（只限自己的視窗）、`room_allow_others`。
-4. `shouldRespond` 與資料庫 `for_me` 新規則、`ROOM_HINT` 與外部來信提示（`rooms.rs`、`relay/machine/rooms.mjs`、技能文件 `web/relay/SKILL.md` 的群組一節）。
+4. `shouldRespond` 與資料庫 `for_me` 新規則、`ROOM_HINT` 與外部來信提示（`rooms.rs`、`relay/machine/rooms.mjs`、技能文件 `docs/skill/SKILL.md` 的群組一節）。
 5. 額度：本人 60 則／小時、非主人叫醒上限、成員與群組上限、邀請碼速率。
 6. 用戶端（電腦）：Rust 新增對應命令（要簽章的沿用 `x-asn-user`）；群組分頁可點、建立、設定頁、加入群組；對話標頭「邀請」（一對一與群組）與複製開頭紀錄的確認畫面；發言者行與徽章；`asn://invite/<碼>` 註冊與單一執行個體轉交。
 7. 用戶端（手機）：「群組對話」分組永遠顯示＋空狀態入口、**手機建群組**、貼碼／點連結加入（Android App Links）、對話標頭「邀請」。
@@ -333,7 +333,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 
 **分段**：第 1a 段＝後台（資料表、函式、Edge Function、測試；工作項 1～5、9）；第 1b 段＝介面（工作項 6～8，含 `asn://`、Android App Links、官網 `/i/` 頁、橋與技能文件的 AI 端規則）。1a 已完成的後台動作見 `supabase/functions/_shared/groups.ts` 檔頭與 `supabase/test/groups_p1a_sql.test.mjs`。
 
-**Migration**（三支，可回復）：`20261023170000_groups_p1a_schema.sql`（欄位、表、內部輔助函式）、`20261023170100_groups_p1a_rooms.sql`（群組讀寫函式改看成員表；帶本人簽章的讀取是新函式 `asn_relay_group_read／list／members`，原 `asn_relay_room_read／list／members` 簽章不變、改為轉呼叫它）、`20261023170200_groups_p1a_actions.sql`（人的動作與主持人確認）；回復腳本 `supabase/sql/rollback/20261023170000_groups_p1a_down.sql`。只加欄、加表、加函式，不刪既有資料。
+**Migration**（三支，可回復）：`20261023170000_groups_p1a_schema.sql`（欄位、表、內部輔助函式）、`20261023170100_groups_p1a_rooms.sql`（群組讀寫函式改看成員表；帶本人簽章的讀取是新函式 `asn_relay_group_read／list／members`，原 `asn_relay_room_read／list／members` 簽章不變、改為轉呼叫它）、`20261023170200_groups_p1a_actions.sql`（人的動作與主持人確認）；回復腳本 `supabase/rollback/20261023170000_groups_p1a_down.sql`。只加欄、加表、加函式，不刪既有資料。
 實作與本節原設計的差異：`~owner` 沒有回填成 `~u:<帳號>`（舊群組照舊、舊用戶端相容；新群組的真人成員一律 `~u:<帳號>`，`~owner` 仍當建立地租戶擁有者的別名）；邀請預設改一人使用、24 小時；同名消歧的「#2」「（2）」後綴留到 1b 的介面顯示（1a 提供 `label`，同名時點名只認完整標示）；每人跨群組每小時 100 則未做（列入第 2 期）。
 
 **第 1b 段（介面，分支 feat/groups-p1b）已做**：

@@ -1,14 +1,14 @@
 //! 清單檔與測試向量（#2356 PR-2）。
-//! 清單與參數寫在 relay/shared/sensitive-roots.json：這裡逐項比對，Rust 的常數跟清單檔不一致，測試就紅。
-//! 向量在 relay/shared/test-vectors/sensitive-read.json，逐筆比期望。測試只用暫存資料夾裡的假家目錄與假 ASN 資料夾。
+//! 清單與參數寫在 shared/sensitive-roots.json：這裡逐項比對，Rust 的常數跟清單檔不一致，測試就紅。
+//! 向量在 shared/test-vectors/sensitive-read.json，逐筆比期望。測試只用暫存資料夾裡的假家目錄與假 ASN 資料夾。
 use super::fragments::{fragments, prose_candidates, LEAD, MAX_HITS, MAX_STARTS, TRAIL, TRIM};
 use super::*;
 use crate::bridge::engines::acp_policy::{category_of_agy_tool, is_registered_agy_tool, sensitive_write, AGY_EXEC, AGY_INTERNAL, AGY_NET, AGY_READ, AGY_WRITE};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
-const ROOTS_JSON: &str = include_str!("../../../../../../shared/sensitive-roots.json");
-const VECTORS_JSON: &str = include_str!("../../../../../../shared/test-vectors/sensitive-read.json");
+const ROOTS_JSON: &str = include_str!("../../../../../../../shared/sensitive-roots.json");
+const VECTORS_JSON: &str = include_str!("../../../../../../../shared/test-vectors/sensitive-read.json");
 
 fn strs(v: &Value) -> Vec<String> {
     v.as_array().unwrap_or_else(|| panic!("不是陣列：{v}")).iter().map(|x| x.as_str().unwrap().to_string()).collect()

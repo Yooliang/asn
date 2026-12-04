@@ -8,7 +8,7 @@ import fs from 'node:fs'
 
 const MIG_DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261122100000_auth_observe.sql'
-const DOWN = new URL('../sql/rollback/20261122100000_auth_observe_down.sql', import.meta.url)
+const DOWN = new URL('../rollback/20261122100000_auth_observe_down.sql', import.meta.url)
 const read = u => fs.readFileSync(u, 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const sql = read(new URL(MIG, MIG_DIR))
 const down = read(DOWN)

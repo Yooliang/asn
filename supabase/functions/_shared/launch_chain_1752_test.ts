@@ -93,9 +93,9 @@ Deno.test("#2353 第③階段：指定型號只在那台電腦有回報 models �
 });
 
 // #2355 P4：launcher.models → 後台 sanitizeLauncher → 畫面 modelState／remoteLaunchModelChoice，整條路接得起來。
-// launch_model 與 models 讀 Rust 測試產出的 golden（relay/shared/test-vectors/launcher-summary-models-2355p4.json）：
+// launch_model 與 models 讀 Rust 測試產出的 golden（shared/test-vectors/launcher-summary-models-2355p4.json）：
 // 那份是 Rust 真的 Launcher::summary／report_value() 讀 agy 實機清單的輸出（Rust 端有測試逐字比對），這裡不手寫、不鏡像。
-const SUMMARY_GOLDEN = new URL("../../../relay/shared/test-vectors/launcher-summary-models-2355p4.json", import.meta.url);
+const SUMMARY_GOLDEN = new URL("../../../shared/test-vectors/launcher-summary-models-2355p4.json", import.meta.url);
 Deno.test("#2355 P4 整條路：Rust 摘要的 models、launch_model → 後台 sanitizeLauncher → 畫面型號下拉（Claude 別名、Gemini 讀清單；沒旗標或舊電腦不出下拉）", async () => {
   const src = await Deno.readTextFile(LAUNCHER_RS);
   const golden = JSON.parse(await Deno.readTextFile(SUMMARY_GOLDEN)) as { launch_model: boolean; models: { vendor: string; models: { id: string; name: string }[] }[] };

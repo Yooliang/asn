@@ -238,7 +238,7 @@ fn 自訂政策_壞值被忽略並提醒() {
 // 遮蔽規則的案例表格
 #[test]
 fn 遮蔽規則_共用表格() {
-    let table: Value = serde_json::from_str(include_str!("../../../../../../shared/test-vectors/redact-cases.json")).unwrap();
+    let table: Value = serde_json::from_str(include_str!("../../../../../../../shared/test-vectors/redact-cases.json")).unwrap();
     let cases = table["cases"].as_array().unwrap();
     assert!(cases.len() > 20);
     for c in cases {

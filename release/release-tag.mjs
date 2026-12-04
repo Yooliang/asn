@@ -17,7 +17,7 @@ export const FILES = {
   packageJson: 'relay/asn/package.json',
   tauriConf: 'relay/asn/src-tauri/tauri.conf.json',
   cargoToml: 'relay/asn/src-tauri/Cargo.toml',
-  pluginJson: 'relay/claude-mod/.claude-plugin/plugin.json',
+  pluginJson: 'plugins/claude-mod/.claude-plugin/plugin.json',
   cargoLock: 'relay/asn/src-tauri/Cargo.lock',
   changelog: 'relay/asn/CHANGELOG.md',
 }

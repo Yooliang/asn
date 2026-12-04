@@ -1,4 +1,4 @@
-// Claude 外掛（relay/claude-mod）隨安裝包帶出去、版本跟著 ASN、設定頁有狀態行。
+// Claude 外掛（plugins/claude-mod）隨安裝包帶出去、版本跟著 ASN、設定頁有狀態行。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import { srcModule } from '../helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
-const modDir = path.join(root, '..', 'claude-mod')
+const modDir = path.join(root, '..', '..', 'plugins', 'claude-mod')
 
 // 外掛資料夾裡「該帶走」的檔案：不含 .claude-plugin/types/ 與測試檔
 function shippable(dir, rel = '') {
@@ -30,7 +30,7 @@ test('打包：外掛每個該帶的檔案都列在 bundle.resources，且放在
   const want = shippable(modDir)
   assert.ok(want.includes('.claude-plugin/plugin.json') && want.includes('.claude-plugin/marketplace.json') && want.includes('hooks/hooks.json'))
   for (const f of want) {
-    assert.equal(res[`../../claude-mod/${f}`], `claude-mod/${f}`, `${f} 沒列進 bundle.resources（外掛新增檔案時要一起加）`)
+    assert.equal(res[`../../../plugins/claude-mod/${f}`], `claude-mod/${f}`, `${f} 沒列進 bundle.resources（外掛新增檔案時要一起加）`)
   }
   for (const [src, dst] of Object.entries(res)) {
     assert.ok(fs.existsSync(path.join(root, 'src-tauri', src)), `resources 來源不存在：${src}`)
@@ -56,13 +56,13 @@ test('發版：bump.mjs 會把 plugin.json 的 version 一起改（在暫存複�
     fs.mkdirSync(path.join(t, 'release'), { recursive: true })
     fs.mkdirSync(path.join(t, 'build', 'lib'), { recursive: true })
     fs.mkdirSync(path.join(a, 'src-tauri'), { recursive: true })
-    fs.mkdirSync(path.join(t, 'relay', 'claude-mod', '.claude-plugin'), { recursive: true })
+    fs.mkdirSync(path.join(t, 'plugins', 'claude-mod', '.claude-plugin'), { recursive: true })
     fs.copyFileSync(path.join(root, '../../release', 'bump.mjs'), path.join(t, 'release', 'bump.mjs'))
     fs.copyFileSync(path.join(root, '../../build/lib', 'root.mjs'), path.join(t, 'build', 'lib', 'root.mjs'))   // bump 用 root.mjs 算位置，一起複製（暫存倉庫的 release／build/lib 與真的同一個相對位置）
     fs.writeFileSync(path.join(a, 'package.json'), '{\n  "version": "1.2.3"\n}\n')
     fs.writeFileSync(path.join(a, 'src-tauri', 'tauri.conf.json'), '{\n  "version": "1.2.3"\n}\n')
     fs.writeFileSync(path.join(a, 'src-tauri', 'Cargo.toml'), '[package]\nversion = "1.2.3"\n')
-    const pj = path.join(t, 'relay', 'claude-mod', '.claude-plugin', 'plugin.json')
+    const pj = path.join(t, 'plugins/claude-mod/.claude-plugin', 'plugin.json')
     fs.writeFileSync(pj, '{\n  "name": "asn",\n  "version": "0.1.0",\n  "userConfig": {}\n}\n')
     const r = spawnSync(process.execPath, [path.join(t, 'release', 'bump.mjs')], { encoding: 'utf8' })
     assert.equal(r.status, 0, r.stderr)

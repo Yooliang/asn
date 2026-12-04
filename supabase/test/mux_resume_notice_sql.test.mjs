@@ -6,7 +6,7 @@ import fs from 'node:fs'
 
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL('../migrations/20261120100000_mux_resume_notice.sql', import.meta.url), 'utf8'))
-const down = rd(fs.readFileSync(new URL('../sql/rollback/20261120100000_mux_resume_notice_down.sql', import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL('../rollback/20261120100000_mux_resume_notice_down.sql', import.meta.url), 'utf8'))
 const old = rd(fs.readFileSync(new URL('../migrations/20261112200000_mux_down_empty.sql', import.meta.url), 'utf8'))
 
 test('靜態：security definer、search_path 空、只授權 service_role、放在 mux_down 種類；原本的函式沒動；回復檔 drop 它', () => {

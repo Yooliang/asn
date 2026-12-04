@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const mig = fs.readFileSync(new URL('../migrations/20261106120000_cloud_node_rename.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const down = fs.readFileSync(new URL('../sql/rollback/20261106120000_cloud_node_rename_down.sql', import.meta.url), 'utf8')
+const down = fs.readFileSync(new URL('../rollback/20261106120000_cloud_node_rename_down.sql', import.meta.url), 'utf8')
 
 test('靜態：security definer、search_path 空、只授權 service_role；有回復腳本', () => {
   assert.match(mig, /function public\.asn_cloud_node_rename\(p_user uuid, p_node text, p_name text\)[\s\S]*?security definer\s+set search_path to ''/)

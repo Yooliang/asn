@@ -84,7 +84,7 @@ test('pi 擴充：沒有舊內文標記規則', () => {
     files++
     assert.ok(!ID.test(read(p)), `${p} 不該用舊內文標記規則`); ID.lastIndex = 0
   } }
-  walk('relay/pi-extension/')
+  walk('plugins/pi/')
   assert.ok(files >= 2, `守衛沒讀到程式（${files} 個檔）`)
 })
 

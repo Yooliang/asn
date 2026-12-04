@@ -11,7 +11,7 @@ const F = '20261102200000_misroute_notice.sql'
 const SIG = 'asn_relay_misroute_notice(text, uuid)'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL(`../migrations/${F}`, import.meta.url), 'utf8'))
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 
 test('靜態：只授權 service_role、寄件名以收發室結尾、reply=no、回復檔只 drop 函式', () => {
   const files = fs.readdirSync(new URL('../migrations/', import.meta.url)).filter(f => f.endsWith('.sql')).sort()

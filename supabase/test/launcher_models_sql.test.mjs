@@ -8,11 +8,11 @@ import { cfRanges } from '../gen-sql/gen-cf-ranges.mjs'
 
 const FILE = '20261126100000_launcher_models.sql'
 const sql = fs.readFileSync(new URL(`../migrations/${FILE}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const down = fs.readFileSync(new URL(`../sql/rollback/${FILE.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const down = fs.readFileSync(new URL(`../rollback/${FILE.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const prev = fs.readFileSync(new URL('../migrations/20261028140000_launcher_pi_models.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const V = JSON.parse(fs.readFileSync(new URL('../../relay/shared/test-vectors/model-id.json', import.meta.url), 'utf8'))
+const V = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/model-id.json', import.meta.url), 'utf8'))
 
-const NV = JSON.parse(fs.readFileSync(new URL('../../relay/shared/test-vectors/model-name.json', import.meta.url), 'utf8'))
+const NV = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/model-name.json', import.meta.url), 'utf8'))
 
 const fnBody =(text, name) => { const m = new RegExp(`create or replace function ${name.replace('.', '\\.')}\\(.*?\\$function\\$;`, 's').exec(text); assert.ok(m, name); return m[0] }
 
@@ -242,7 +242,7 @@ test('實跑：pi_models 的 a//b、a/.. 現在被丟掉', { skip }, async () =>
   assert.deepEqual((await get()).pi_models, [{ provider: 'openrouter', model: 'meta/llama-3' }])
 })
 
-const WIRE = JSON.parse(fs.readFileSync(new URL('../../relay/shared/test-vectors/launcher-models-wire.json', import.meta.url), 'utf8'))
+const WIRE = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/launcher-models-wire.json', import.meta.url), 'utf8'))
 
 test('實跑：Rust 的 wire 樣本經 relay.sanitize_launcher_models 與 asn_relay_set_launcher 後深度相等（SQL 一筆都不丟）', { skip }, async () => {
   assert.equal(WIRE.models.length, 4)
@@ -253,7 +253,7 @@ test('實跑：Rust 的 wire 樣本經 relay.sanitize_launcher_models 與 asn_re
   assert.deepEqual((await get()).models, WIRE.models)
 })
 
-const WIRE_MAX = JSON.parse(fs.readFileSync(new URL('../../relay/shared/test-vectors/launcher-models-wire-max.json', import.meta.url), 'utf8'))
+const WIRE_MAX = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/launcher-models-wire-max.json', import.meta.url), 'utf8'))
 
 test('實跑：Rust 的最大量 wire 樣本經 relay.sanitize_launcher_models 與 asn_relay_set_launcher 後深度相等（一筆不丟、沒超過 24000／32000）', { skip }, async () => {
   const wire = WIRE_MAX.models

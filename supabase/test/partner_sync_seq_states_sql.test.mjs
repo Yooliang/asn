@@ -12,7 +12,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(f, DIR), 'utf8'))
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 const mig = read(F)
-const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const CORE = 'public.asn_relay_partner_sync_core'
 const PREVIOUS = '20261130500000_roster_partner_id.sql'
 const body = sql => {
@@ -42,7 +42,7 @@ test('靜態：版本號沒撞；只換同步函式一支、只加一欄一索�
   assert.equal(head(mig), head(read(PREVIOUS)), '簽章與屬性同上一版')
   const deletes = sql => body(sql).match(/delete from [a-z_.]+/gi)
   assert.deepEqual(deletes(mig), deletes(read(PREVIOUS)), '刪列的地方和上一版一樣')
-  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261130800000_partner_sync_seq_states_down\.sql/m)
+  assert.match(mig, /^-- 回復：supabase\/rollback\/20261130800000_partner_sync_seq_states_down\.sql/m)
 })
 
 let PGlite = await fastPGlite()

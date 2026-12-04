@@ -21,7 +21,7 @@ closeAtEnd()
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261129200000_system_alert.sql'
 const DOC = new URL('../../docs/通知種類.md', import.meta.url)
-const DOWN = new URL('../sql/rollback/20261129200000_system_alert_down.sql', import.meta.url)
+const DOWN = new URL('../rollback/20261129200000_system_alert_down.sql', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 

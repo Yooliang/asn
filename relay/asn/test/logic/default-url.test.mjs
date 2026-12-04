@@ -18,8 +18,8 @@ function walk(dir, out = []) {
   return out
 }
 
-test('relay/ 與 web/relay/ 沒有殘留舊後台網址或舊函式路徑', () => {
-  const files = [...walk(path.join(ROOT, 'relay')), ...walk(path.join(ROOT, 'web', 'relay'))]
+test('relay/ 與 docs/skill/ 沒有殘留舊後台網址或舊函式路徑', () => {
+  const files = [...walk(path.join(ROOT, 'relay')), ...walk(path.join(ROOT, 'plugins', 'claude-mod')), ...walk(path.join(ROOT, 'plugins', 'pi')), ...walk(path.join(ROOT, 'shared')), ...walk(path.join(ROOT, 'docs', 'skill'))]
   assert.ok(files.length > 200, `守門沒讀到程式（${files.length} 個檔）`)
   const bad = []
   for (const f of files) {

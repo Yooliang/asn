@@ -32,7 +32,7 @@ test('靜態：push_targets 只看 fg_at，沒有退回 updated_at 的規則；�
 })
 
 test('靜態：回復檔還原 5 參數版、push_targets 看 updated_at、drop fg_at', () => {
-  const down = fs.readFileSync(new URL('../sql/rollback/20261112700000_presence_foreground_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const down = fs.readFileSync(new URL('../rollback/20261112700000_presence_foreground_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(down, /drop function if exists public\.asn_relay_asn_presence_set\(text, text, text, text, text, boolean\);/)
   assert.match(down, /function public\.asn_relay_asn_presence_set\(p_node text, p_window text, p_version text, p_status text, p_psm text\)/)
   assert.match(down, /grant execute on function public\.asn_relay_asn_presence_set\(text, text, text, text, text\) to service_role;/)
@@ -192,7 +192,7 @@ test('舊 relay（Edge）以 5 個具名參數呼叫新函式照樣成功，視�
 test('回復檔實跑：套 up 再套 down，回到舊狀態（5 參數版可呼叫、push_targets 看 updated_at、fg_at 沒了、舊權限還在）', { skip }, async () => {
   const db = await boot()
   await setPresence(db, PH, { p_foreground: false })   // up 的狀態：背景
-  await db.exec(fs.readFileSync(new URL('../sql/rollback/20261112700000_presence_foreground_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
+  await db.exec(fs.readFileSync(new URL('../rollback/20261112700000_presence_foreground_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   assert.equal((await db.query(`select count(*)::int n from information_schema.columns where table_schema = 'relay' and table_name = 'asn_presence' and column_name = 'fg_at'`)).rows[0].n, 0, 'fg_at 已刪')
   const sigs = (await db.query(`select pg_get_function_identity_arguments(oid) a from pg_proc where proname = 'asn_relay_asn_presence_set'`)).rows.map(x => x.a)
   assert.deepEqual(sigs, ['p_node text, p_window text, p_version text, p_status text, p_psm text'], '只剩 5 參數版')

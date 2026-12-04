@@ -8,7 +8,7 @@ import fs from 'node:fs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const MIG = rd('migrations/20261124210000_device_replace.sql')
-const DOWN = rd('sql/rollback/20261124210000_device_replace_down.sql')
+const DOWN = rd('rollback/20261124210000_device_replace_down.sql')
 const PLAT = rd('migrations/20261102170000_node_platform_phone.sql')
 const WINDOW = rd('migrations/20261123120000_online_window.sql')
 const LABEL = rd('migrations/20261124100000_unnamed_device_label.sql')

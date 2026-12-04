@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 /// 找不到擴充時的說明（不靜默開一個不會收信的 pi）
-pub(crate) const NO_EXTENSION_MSG: &str = "找不到 pi 擴充，開出來的 pi 不會收信。請先執行 pi install <ASN 的 relay/pi-extension 資料夾>，或重新安裝 ASN 後再試";
+pub(crate) const NO_EXTENSION_MSG: &str = "找不到 pi 擴充，開出來的 pi 不會收信。請先執行 pi install <ASN 的 plugins/pi 資料夾>，或重新安裝 ASN 後再試";
 
 /// 擴充的取得狀況
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,13 +30,13 @@ fn has_index(dir: &Path) -> Option<PathBuf> {
 }
 
 /// 從執行檔所在資料夾往上找：安裝資料夾裡是 `<安裝>/pi-extension/index.ts`（與執行檔同層）；
-/// 開發環境（target/debug/…）往上會碰到 repo 的 `relay/pi-extension/index.ts`。
+/// 開發環境（target/debug/…）往上會碰到 repo 的 `plugins/pi/index.ts`。
 pub(crate) fn find_pi_extension(start: &Path) -> Option<PathBuf> {
     for a in start.ancestors() {
         if let Some(p) = has_index(a) {
             return Some(p);
         }
-        if let Some(p) = has_index(&a.join("relay")) {
+        if let Some(p) = Some(a.join("plugins").join("pi").join("index.ts")).filter(|p| p.is_file()) {
             return Some(p);
         }
     }
@@ -208,13 +208,13 @@ mod tests {
         std::fs::create_dir_all(inst.join("pi-extension")).unwrap();
         std::fs::write(inst.join("pi-extension").join("index.ts"), "").unwrap();
         assert_eq!(find_pi_extension(&inst), Some(inst.join("pi-extension").join("index.ts")));
-        // 開發：repo/relay/pi-extension/index.ts，執行檔在 relay/asn/src-tauri/target/debug
+        // 開發：repo/plugins/pi/index.ts，執行檔在 relay/asn/src-tauri/target/debug
         let repo = t.path().join("repo");
-        std::fs::create_dir_all(repo.join("relay").join("pi-extension")).unwrap();
-        std::fs::write(repo.join("relay").join("pi-extension").join("index.ts"), "").unwrap();
+        std::fs::create_dir_all(repo.join("plugins").join("pi")).unwrap();
+        std::fs::write(repo.join("plugins").join("pi").join("index.ts"), "").unwrap();
         let dbg = repo.join("relay").join("asn").join("src-tauri").join("target").join("debug");
         std::fs::create_dir_all(&dbg).unwrap();
-        assert_eq!(find_pi_extension(&dbg), Some(repo.join("relay").join("pi-extension").join("index.ts")));
+        assert_eq!(find_pi_extension(&dbg), Some(repo.join("plugins").join("pi").join("index.ts")));
         // 都沒有
         let none = t.path().join("none").join("a");
         std::fs::create_dir_all(&none).unwrap();

@@ -13,7 +13,7 @@ const WATCH = rd('migrations/20261102130000_inbox_watch.sql')
 const PLAT = rd('migrations/20261102170000_node_platform_phone.sql')
 const PREV = rd('migrations/20261112400000_setup_device_login.sql')
 const MIG = rd('migrations/20261116200000_setup_mode.sql')
-const DOWN = rd('sql/rollback/20261116200000_setup_mode_down.sql')
+const DOWN = rd('rollback/20261116200000_setup_mode_down.sql')
 const grab = (src, start) => { const i = src.indexOf(start); return src.slice(i, src.indexOf('$function$;', i) + '$function$;'.length) }
 const REQ = 'create or replace function public.asn_setup_request('
 const POLL = 'create or replace function public.asn_relay_setup_poll('

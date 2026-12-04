@@ -54,7 +54,7 @@ export default {
   'relay/asn/test/ui/login-e2e-bind.test.mjs': [
     { op: 'match', pat: /tmpOut\('key-skipped'\), defaultExe/, why: '需要 ASN_SHOT_LOGIN 的 e2e 都用 hooks 版 exe', from: 'hooks-proof.test.mjs:150', msg: '不需要登入的情境繼續測正式版', lf: true },
   ],
-  'relay/claude-mod/skills/asn/SKILL.md': [
+  'plugins/claude-mod/skills/asn/SKILL.md': [
     { op: 'match', pat: /^---\r?\nname: asn\r?\ndescription: .+/m, why: 'asn 技能：SKILL.md 檔頭齊全，ASN 的 CHANGELOG.md 跟著打包進技能資料夾', from: 'claude-mod-bundle.test.mjs:49', msg: 'SKILL.md 檔頭要有 name: asn 與 description' },
     { op: 'has', pat: 'CHANGELOG.md', why: 'asn 技能：SKILL.md 檔頭齊全，ASN 的 CHANGELOG.md 跟著打包進技能資料夾', from: 'claude-mod-bundle.test.mjs:50', msg: 'SKILL.md 要指向更新說明' },
     { op: 'match', pat: /\| 群組裡做危險操作前，請主持人確認 \| `asn-cli room confirm-request --room/, why: '技能文件：被別人點名時創建性的事直接做；危險操作先請主持人確認、放行才做、只能用一次；有對應的 asn-cli 指令', from: 'groups-skill.test.mjs:25', lf: true },
@@ -83,7 +83,7 @@ export default {
     { op: 'match', pat: /interval '30 minutes'/, why: '後台 migration：沒被套用也要能讀出規則（擁有者限定、30 分鐘過期、只授權 service_role）', from: 'remote-update.test.mjs:84', lf: true },
     { op: 'notMatch', pat: /grant execute[^;]*to (anon|authenticated|public)/, why: '後台 migration：沒被套用也要能讀出規則（擁有者限定、30 分鐘過期、只授權 service_role）', from: 'remote-update.test.mjs:85', lf: true },
   ],
-  'web/relay/SKILL.md': [
+  'docs/skill/SKILL.md': [
     { op: 'notMatch', pat: /Node 版收寄信指令正在退場|沿用 Node 版/, why: '#2614：寄信技能說明的 Linux 無畫面節點指向 Rust 無視窗版', from: 'no-sendmjs-docs-2614.test.mjs:52', msg: 'Node 版已刪除，不可再寫正在退場或沿用', lf: true },
   ],
 }

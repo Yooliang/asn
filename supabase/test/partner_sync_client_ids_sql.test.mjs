@@ -12,7 +12,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(f, DIR), 'utf8'))
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 const mig = read(F)
-const down = read(`../sql/rollback/${F.replace('.sql', '_down.sql')}`)
+const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const SYNC = ['asn_relay_partner_sync_core', '20261130800000_partner_sync_seq_states.sql']
 const SUCCEED = ['asn_relay_partner_succeed', '20261123120000_online_window.sql']
 const body = (sql, name) => {
@@ -42,7 +42,7 @@ test('靜態：版本號沒撞；換兩支函式、只加一欄一索引；回�
     'create index if not exists partner_handovers_replaced_idx on relay.partner_handovers (replaced_id) where replaced_id is not null;',
   ])
   assert.doesNotMatch(code(down), /alter table|create (unique )?index/i, '欄位與索引保留')
-  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261201100000_partner_sync_client_ids_down\.sql/m)
+  assert.match(mig, /^-- 回復：supabase\/rollback\/20261201100000_partner_sync_client_ids_down\.sql/m)
 })
 
 test('靜態：同步函式不再讀序號與去重鑰匙；用名字認人的查詢只在「整批都沒帶編號」那一段（舊版電腦）', () => {

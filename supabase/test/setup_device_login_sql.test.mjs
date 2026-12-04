@@ -14,7 +14,7 @@ const WATCH = rd('migrations/20261102130000_inbox_watch.sql')
 const PLAT = rd('migrations/20261102170000_node_platform_phone.sql')
 const LINK = rd('migrations/20261101230000_secret_link.sql')
 const MIG = rd('migrations/20261112400000_setup_device_login.sql')
-const DOWN = rd('sql/rollback/20261112400000_setup_device_login_down.sql')
+const DOWN = rd('rollback/20261112400000_setup_device_login_down.sql')
 const DOMAINS = JSON.parse(rd('functions/_shared/login_domains.json'))
 const CASES = JSON.parse(rd('functions/_shared/login_link_cases.json'))
 const grab = (src, start) => { const i = src.indexOf(start); return src.slice(i, src.indexOf('$function$;', i) + '$function$;'.length) }

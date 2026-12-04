@@ -7,7 +7,7 @@
 開發／試用（只這個 session）：
 
 ```
-claude --plugin-dir <ASN 原始碼>/relay/claude-mod
+claude --plugin-dir <ASN 原始碼>/plugins/claude-mod
 ```
 
 正式安裝（本機資料夾 marketplace，只做一次）：
@@ -102,8 +102,8 @@ ASN 橋（`bridge/partner_ops.rs`，格式見 `docs/design/PARTNER-OPS.md` 第�
 ## 開發
 
 ```
-claude plugin validate relay/claude-mod
-claude plugin test relay/claude-mod
+claude plugin validate plugins/claude-mod
+claude plugin test plugins/claude-mod
 ```
 
 寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`；測試在 `hooks/asn.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`。

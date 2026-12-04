@@ -1,5 +1,5 @@
 //! pi 視窗的遠端控制：切換模型（#235）、改名（0.2 A4）。
-//! 擴充那一半見 relay/pi-extension/control.mjs（檔案約定與這裡一致）：
+//! 擴充那一半見 plugins/pi/control.mjs（檔案約定與這裡一致）：
 //!   ~/.asn/pi-control/<sessionId>/<請求編號>.json         請求（橋寫）{ v:1, id, op:"set_model", provider?, model, at } 或 { v:1, id, op:"set_name", name, at }
 //!   ~/.asn/pi-control/<sessionId>/<請求編號>.result.json  結果（擴充寫）{ v:1, id, ok, model?, provider?, name?, error?, providers?, at }
 //! 改名要擴充的功能版本 ≥ 2（登記檔的 ext）；舊擴充不認得 set_name，直接回「請更新擴充」，不寫請求。

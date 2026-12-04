@@ -10,7 +10,7 @@ import { sqlFunctionRanges } from './name-key-sql.mjs'
 
 export const BLOCKS = Object.freeze(['core', 'launch', 'ops-cli', 'ui', 'supabase', 'tests'])
 export const MIGRATIONS = 'supabase/migrations/'
-const ROOTS = ['relay', 'supabase', 'tools', 'site', 'tests', '.github', 'cloudflare', 'archive', 'release', 'build', 'ci', 'plugins', 'deploy']   // 4b：腳本搬出 relay/asn/scripts、tools、.github/scripts 後的新頂層資料夾（舊的保留）
+const ROOTS = ['relay', 'supabase', 'tools', 'site', 'tests', '.github', 'cloudflare', 'archive', 'release', 'build', 'ci', 'plugins', 'deploy', 'shared']   // 4b：腳本搬出 relay/asn/scripts、tools、.github/scripts 後的新頂層資料夾（舊的保留）；4c：relay/shared 搬到 shared、claude-mod 與 pi-extension 搬進 plugins
 const LANG = Object.freeze({ '.rs': 'rs', '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js', '.html': 'html', '.sql': 'sql', '.kt': 'kt' })
 // 守門自己的檔：裡面滿是拿來驗規則的假程式碼。逐一列名，新增守門檔要加在這裡
 const SELF_HELPERS = ['base', 'calls', 'compare', 'entries', 'moves', 'parens', 'r2', 'redefine', 'rules', 'scan', 'sql', 'strip', 'words']
@@ -20,15 +20,15 @@ const SELF = new Set([
   ...SELF_HELPERS.map(n => `relay/asn/test/helpers/name-key-${n}.mjs`),
 ])
 // supabase/sql 是舊後台已套用的編號 SQL 與回復檔：歷史，不掃（回復檔本來就是把舊定義放回去）
-const SKIP = /(?:^|\/)(?:vendor|node_modules)\/|\.min\.js$|^supabase\/sql\//
+const SKIP = /(?:^|\/)(?:vendor|node_modules)\/|\.min\.js$|^supabase\/(?:sql|rollback)\//
 
 // 封存、只留作歷史參考的資料夾（見 docs/退場清單.md）：不會再改，不掃
 const ARCHIVED = ['archive/relay-channel/']
 const SRC = 'relay/asn/src-tauri/src/'
-const OPS_CLI = [`${SRC}cli/`, `${SRC}bridge/partner_ops`, `${SRC}bridge/engines/`, `${SRC}self_windows`, `${SRC}mailroom/self_windows`, 'relay/pi-extension/', 'relay/claude-mod/', 'relay/shared/', 'tools/', '.github/', 'cloudflare/', 'release/']
+const OPS_CLI = [`${SRC}cli/`, `${SRC}bridge/partner_ops`, `${SRC}bridge/engines/`, `${SRC}self_windows`, `${SRC}mailroom/self_windows`, 'relay/pi-extension/', 'relay/claude-mod/', 'relay/shared/', 'plugins/pi/', 'plugins/claude-mod/', 'shared/', 'tools/', '.github/', 'cloudflare/', 'release/']
 const UI = ['relay/asn/ui/', 'relay/asn/src-tauri/gen/android/', 'site/']
 
-export const isTestPath = f => /(?:^|\/)(?:test|tests|__tests__)\/|\.test\.|\.spec\.|_test\.|^relay\/asn\/scripts\/|^(?:ci|build|plugins|deploy)\//.test(f) ||
+export const isTestPath = f => /(?:^|\/)(?:test|tests|__tests__)\/|\.test\.|\.spec\.|_test\.|^relay\/asn\/scripts\/|^(?:ci|build|deploy)\/|^plugins\/aegis\//.test(f) ||
   (f.endsWith('.rs') && (isRustTestFile(path.posix.basename(f)) || path.posix.basename(f).startsWith('test_')))
 
 export function blockOf(f) {

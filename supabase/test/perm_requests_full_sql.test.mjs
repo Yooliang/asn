@@ -155,8 +155,8 @@ test('還原驗證：拿掉白名單或子集檢查，對應測試要變紅', { 
   assert.ok((await create9(noSub, { p_options: JSON.stringify([{ n: 4, label: 'x' }]) })).id, '子集檢查拿掉：會收下')
 })
 
-// ---------- 回復檔（supabase/sql/rollback/…_down.sql） ----------
-const DOWN = fs.readFileSync(new URL(`../sql/rollback/${MIG.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+// ---------- 回復檔（supabase/rollback/…_down.sql） ----------
+const DOWN = fs.readFileSync(new URL(`../rollback/${MIG.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FNS = ['asn_relay_perm_req_expire', 'asn_relay_perm_req_create', 'asn_relay_perm_req_list', 'asn_relay_perm_req_decide', 'asn_relay_perm_req_take', 'asn_relay_perm_req_result']
 const defs = async db => Object.fromEntries((await db.query(`select p.proname n, pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = any($1) order by 1`, [FNS])).rows.map(r => [r.n, r.d]))
 const cols = async db => (await db.query(`select column_name c from information_schema.columns where table_schema = 'relay' and table_name = 'perm_requests' order by ordinal_position`)).rows.map(r => r.c)

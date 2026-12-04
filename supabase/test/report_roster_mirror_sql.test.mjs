@@ -15,7 +15,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261130100000_report_roster_mirror.sql'
 const PREV = '20261128100000_roster_drop_bad_entry.sql' // 套用前有效的函式定義
 const GRANTS_SRC = '20261024110000_roster_kind.sql' // 兩行授權的原文
-const DOWN = new URL('../sql/rollback/20261130100000_report_roster_mirror_down.sql', import.meta.url)
+const DOWN = new URL('../rollback/20261130100000_report_roster_mirror_down.sql', import.meta.url)
 const norm = s => s.replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const read = f => norm(fs.readFileSync(new URL(f, DIR), 'utf8'))
 const readDown = () => norm(fs.readFileSync(DOWN, 'utf8'))
@@ -36,7 +36,7 @@ test('靜態：交易內、有回復說明與回復檔、排在上一版之後',
   assert.ok(files.indexOf(MIG) > files.indexOf(PREV), '排在上一版函式之後')
   const sql = read(MIG)
   assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
-  assert.match(sql, /^-- 回復：supabase\/sql\/rollback\/20261130100000_report_roster_mirror_down\.sql/m)
+  assert.match(sql, /^-- 回復：supabase\/rollback\/20261130100000_report_roster_mirror_down\.sql/m)
   assert.ok(fs.existsSync(DOWN), 'down 檔存在')
 })
 

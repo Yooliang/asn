@@ -10,7 +10,7 @@ import fs from 'node:fs'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const DIR = new URL('../migrations/', import.meta.url)
 const mig = rd(fs.readFileSync(new URL('20261111120000_send_client_id.sql', DIR), 'utf8'))
-const down = rd(fs.readFileSync(new URL('../sql/rollback/20261111120000_send_client_id_down.sql', import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL('../rollback/20261111120000_send_client_id_down.sql', import.meta.url), 'utf8'))
 const IDEM = 'asn_relay_send_idem(uuid, text, text, text, text, text, uuid, boolean, uuid, boolean, boolean)'
 const LOOKUP = 'asn_relay_send_lookup(text, uuid)'
 

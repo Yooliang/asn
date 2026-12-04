@@ -2190,6 +2190,18 @@
    "to": "release/verify_sig.mjs",
    "reason": "#2479 目錄整理：只搬位置，內容不變",
    "countOnly": true
+  },
+  {
+   "from": "relay/claude-mod/hooks/register.ts",
+   "to": "plugins/claude-mod/hooks/register.ts",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/pi-extension/index.ts",
+   "to": "plugins/pi/index.ts",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
   }
  ]
 }

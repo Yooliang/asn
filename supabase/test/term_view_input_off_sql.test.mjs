@@ -9,7 +9,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const DIR = new URL('../migrations/', import.meta.url)
 const mig = rd(fs.readFileSync(new URL('20261119100000_term_view_input_off.sql', DIR), 'utf8'))
 const prev = rd(fs.readFileSync(new URL('20261118200000_term_view_busy.sql', DIR), 'utf8'))
-const down = rd(fs.readFileSync(new URL('../sql/rollback/20261119100000_term_view_input_off_down.sql', import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL('../rollback/20261119100000_term_view_input_off_down.sql', import.meta.url), 'utf8'))
 const fn = s => {
   const i = s.indexOf('create or replace function public.asn_relay_term_view_stop(')
   return s.slice(i, s.indexOf('$function$;', s.indexOf('as $function$', i)) + '$function$;'.length)

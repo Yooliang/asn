@@ -9,7 +9,7 @@ const rd = s => s.replace(/\r+\n/g, '\n')
 const DIR = new URL('../migrations/', import.meta.url)
 const NAME = '20261119300000_remote_flags'
 const mig = rd(fs.readFileSync(new URL(`${NAME}.sql`, DIR), 'utf8'))
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${NAME}_down.sql`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${NAME}_down.sql`, import.meta.url), 'utf8'))
 const SIG = 'public.asn_relay_set_remote_flags(text, boolean, boolean)'
 
 test('靜態：只授權 service_role、search_path 空、只加新欄位與一支新函式；排在 web_sessions 之後；有回復檔', () => {

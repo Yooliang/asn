@@ -15,7 +15,7 @@ const F1 = '20261031100000_acct_login_flags.sql'
 const F2 = '20261031110000_acct_login_alert_notify.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
-const readDown = f => rd(fs.readFileSync(new URL(`../sql/rollback/${f.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const readDown = f => rd(fs.readFileSync(new URL(`../rollback/${f.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 const mig = read(F1), alert = read(F2), down1 = readDown(F1), down2 = readDown(F2)
 const grok = read('20261026200000_acct_vendor_grok.sql')
 const reset = read('20261030100000_acct_reset_times.sql')

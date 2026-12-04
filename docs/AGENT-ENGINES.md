@@ -75,7 +75,7 @@
   - `pi --mode rpc`：stdin／stdout 一行一則 JSON，指令有 `prompt`、`steer`、`follow_up`、`abort`、`get_state`、`get_last_assistant_text`、`new_session`、`switch_session`…，事件有 `agent_end`、`agent_settled`。**實測**：在 `irori-probe` 資料夾用白名單環境啟動，`get_state` 立即回傳（含 `sessionName`、`isStreaming`）。但這是「Irori 啟動的 pi 行程」，文件沒有附著到使用者已開的互動 pi 的方式（[rpc.md](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)）。
   - `--mode json`（單次事件流）、TypeScript SDK、ACP 轉接器（社群 `pi-acp`，登錄表有）。
   - **擴充**（可以放進使用者自己開的互動視窗）：擴充 API 有 `pi.sendUserMessage()`（「像使用者打的一樣，一定觸發一輪」），官方範例 `examples/extensions/file-trigger.ts` 的註解就是「監看觸發檔，把內容注入對話。給外部系統對 agent 發訊息用」。所以做法是：寫一個 `irori-inbox` 擴充，`session_start` 時在 `~/.asn/…/pi-inbox/<視窗名>/` 登記並監看，收到信就 `sendUserMessage`，`agent_end` 時把最後回覆寫回。**這只是設計，我沒有實作也沒有跑**（跑了會花模型額度，且要動使用者的擴充設定）。
-  - **2026-10-24 更新（#135 第二期，已實作、單元與整合測試通過，尚未用真的 pi 實測）**：上面「只是設計」的 `irori-inbox` 已做成 `relay/pi-extension/` 的收信功能＋橋內建的 `pi` 引擎（`bridge/engines/pi.rs`）。對照本機 pi 1.4.0 型別確認可行：`session_start` 起計時器（`session_shutdown` 清）、`pi.sendMessage({customType,content,display},{triggerTurn,deliverAs})` 注入（閒置立刻開一輪，忙碌用 `followUp` 排在整輪之後）、`ctx.ui.notify/setStatus`、`ctx.sessionManager.getSessionId()`、`pi.getSessionName()`。做法：擴充每 60 秒寫 `~/.asn/pi-windows/<sessionId>.json`（名單用，含 pid、idle／busy），橋把信寫成 `~/.asn/pi-inbox/<sessionId>/<信件編號>.json`，擴充每 2 秒掃、注入後移到 `done/`（去重）；pi 用 `asn_send`（`reply_to`）自己回信，核心照 Claude 視窗的方式認直接回覆與提醒。同一個 pi 不再被程序掃描重複列成「僅顯示」。限制：只有互動（tui）與 rpc 模式能收；`-p`／json 單次執行不登記。細節見 `relay/pi-extension/README.md`。
+  - **2026-10-24 更新（#135 第二期，已實作、單元與整合測試通過，尚未用真的 pi 實測）**：上面「只是設計」的 `irori-inbox` 已做成 `plugins/pi/` 的收信功能＋橋內建的 `pi` 引擎（`bridge/engines/pi.rs`）。對照本機 pi 1.4.0 型別確認可行：`session_start` 起計時器（`session_shutdown` 清）、`pi.sendMessage({customType,content,display},{triggerTurn,deliverAs})` 注入（閒置立刻開一輪，忙碌用 `followUp` 排在整輪之後）、`ctx.ui.notify/setStatus`、`ctx.sessionManager.getSessionId()`、`pi.getSessionName()`。做法：擴充每 60 秒寫 `~/.asn/pi-windows/<sessionId>.json`（名單用，含 pid、idle／busy），橋把信寫成 `~/.asn/pi-inbox/<sessionId>/<信件編號>.json`，擴充每 2 秒掃、注入後移到 `done/`（去重）；pi 用 `asn_send`（`reply_to`）自己回信，核心照 Claude 視窗的方式認直接回覆與提醒。同一個 pi 不再被程序掃描重複列成「僅顯示」。限制：只有互動（tui）與 rpc 模式能收；`-p`／json 單次執行不登記。細節見 `plugins/pi/README.md`。
 - **「把 pi 當成 Irori 的一種引擎轉接器，是否比逐家整合省事？」**
   - 只在「視窗本來就是 pi」時才成立（你的公司 Aegis 流程正是這樣）。這時一個 `pi` 轉接器（RPC＋擴充）就同時涵蓋 pi 背後所有模型，包含 Grok 訂閱、ChatGPT 訂閱、Aegis 成員。
   - **不成立的地方**：它不能替代 Claude Code／Codex／agy 的視窗——那些是各家官方 harness，行為、外掛、記憶、帳務都不同。若想「全部改用 pi 開」，等於換掉使用者的日常工具，並讓 Claude 改按 token 另計，這不是轉接器的事，是產品決定。
@@ -253,7 +253,7 @@ MCP 管的是「agent 呼叫外部工具」，不是「外部把訊息送給 age
 
 ## 9. 第一期實作：Gemini 工作者上線（2026-10-04）
 
-程式：`relay/machine/engines/acp.mjs`（轉接器）＋ `acp-config.mjs`（設定）、`acp-worker.mjs`（佇列／健康狀態／問人）、`acp-policy.mjs`（權限政策）、`acp-approvals.mjs`（授權簿）、`acp-driver-agy.mjs`、`acp-driver-acp.mjs`（兩種驅動）、`acp-errors.mjs`。讀取的敏感位置判定：`acp-sensitive.mjs`（判定）＋ `acp-sensitive-roots.mjs`（清單）、`acp-sensitive-path.mjs`（路徑形式）、`acp-sensitive-extract.mjs`（參數抽取）、`acp-sensitive-exempt.mjs`（放行的資料夾）、`acp-sensitive-data.mjs`、`acp-brain.mjs`。範本 `relay/machine/agents.example.json`。測試 `relay/machine/test/acp-*.test.mjs`＋假 agent（`fake-agy.mjs`、`fake-acp-worker.mjs`）。**電腦版與這一版的讀取判定是同一套規則、同一份清單**：清單與判定參數只存在 `relay/shared/sensitive-roots.json`（這一版直接讀，電腦版用測試逐項比對），判定的測試向量在 `relay/shared/test-vectors/sensitive-read.json`，兩邊逐筆比同一份期望；改清單時三處一起改。
+程式：`relay/machine/engines/acp.mjs`（轉接器）＋ `acp-config.mjs`（設定）、`acp-worker.mjs`（佇列／健康狀態／問人）、`acp-policy.mjs`（權限政策）、`acp-approvals.mjs`（授權簿）、`acp-driver-agy.mjs`、`acp-driver-acp.mjs`（兩種驅動）、`acp-errors.mjs`。讀取的敏感位置判定：`acp-sensitive.mjs`（判定）＋ `acp-sensitive-roots.mjs`（清單）、`acp-sensitive-path.mjs`（路徑形式）、`acp-sensitive-extract.mjs`（參數抽取）、`acp-sensitive-exempt.mjs`（放行的資料夾）、`acp-sensitive-data.mjs`、`acp-brain.mjs`。範本 `relay/machine/agents.example.json`。測試 `relay/machine/test/acp-*.test.mjs`＋假 agent（`fake-agy.mjs`、`fake-acp-worker.mjs`）。**電腦版與這一版的讀取判定是同一套規則、同一份清單**：清單與判定參數只存在 `shared/sensitive-roots.json`（這一版直接讀，電腦版用測試逐項比對），判定的測試向量在 `shared/test-vectors/sensitive-read.json`，兩邊逐筆比同一份期望；改清單時三處一起改。
 
 ### 9.1 選哪一條路：agy 原生 stream-json（主），標準 ACP（備援）
 
@@ -318,7 +318,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 > 以下是**使用者**在那台電腦做的事；這次實作沒有重啟任何橋、沒有部署。
 
 1. **先確認 agy 本身能用**：終端機執行 `agy --version`，再 `agy -p "只回 PONG"` 要回 PONG（沒登入就先照 9.4 登入）。
-2. **放設定檔**：複製 `relay/shared/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。每個工作者都要有 `worker_id`（固定編號，#2479）：不是空字串、彼此不同的一串字，填好後不要改（改了就是另一位，接不回原本的對話）。沒寫的**不會載入**：名單上沒有它，寄給它的信收到一般的「找不到」說明，電腦版主畫面頂端提示請改 `agents.json`，ASN 不改這個檔；原本沒有 `worker_id` 的工作者補上後重開橋，開的是新對話。
+2. **放設定檔**：複製 `shared/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。每個工作者都要有 `worker_id`（固定編號，#2479）：不是空字串、彼此不同的一串字，填好後不要改（改了就是另一位，接不回原本的對話）。沒寫的**不會載入**：名單上沒有它，寄給它的信收到一般的「找不到」說明，電腦版主畫面頂端提示請改 `agents.json`，ASN 不改這個檔；原本沒有 `worker_id` 的工作者補上後重開橋，開的是新對話。
 3. **載入轉接器**：橋要用 `ASN_ENGINES=claude,acp` 啟動。用排程／手動啟動的話：`run-bridge.ps1 -NodeId <ID> -Engines claude,acp`（新增的 `-Engines` 參數）；或在使用者環境變數設 `ASN_ENGINES`。**重啟橋才會生效**（橋有單一執行個體鎖，先正常關掉舊的再開）。
 4. **看 log**：`%USERPROFILE%\.asn\machine-<ID>\bridge.log`，搜尋 `acp:`。啟動時會有 `acp: 工作者 Gemini 啟動（protocol=agy-stream cwd=… 權限 read=allow write=deny …）`；設定有問題會有 `acp: 設定有問題，已跳過：…`／`設定提醒：…`。之後每封信有 `handed id=… to=Gemini`、`[Gemini] …` 行（權限請求、等授權、狀態變化、失敗原因都在這裡）。對話的 session id 存在 `machine-<ID>\acp-sessions.json`（以工作者的 `worker_id` 為鍵；刪掉＝下次從新對話開始）。
 5. **確認名單**：幾十秒內，手機 Irori Chat「聯絡人」那台電腦底下出現 `Gemini`（頭像右下有 ✦ 角標；要先部署 9.6 的前後端，沒部署時它會被當成 Claude 視窗顯示，功能照常）。
@@ -358,7 +358,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 ### 9.8 風險
 
 1. **agy 寫檔無法預防**（9.2）：只有絆線。所以工作資料夾一定要是專用空資料夾，不要放有價值的檔案；agy 設定 `allowNonWorkspaceAccess` 是使用者全域的，我們不改。
-2. **讀檔只擋敏感位置**（#2356）：讀取不受工作資料夾限制，整台電腦可讀，只擋登入資料、金鑰、各 AI 工具的設定與對話記錄、別人的家目錄等敏感位置；Linux 版（Node）與電腦版（Rust）用同一套規則、同一份清單（`relay/shared/sensitive-roots.json`），兩邊用同一份測試向量逐項比對。判定比的是路徑，不是邊界：執行指令的內容不經這裡。回信內容會寄給寄件人，寄件人是 `trust=member` 以上的節點，信任邊界等同「能對這台電腦的 Claude 視窗發信的人」；提示注入（信件內容叫它去讀機密）仍靠角色說明與寄件人信任，路徑檢查只是多一道。
+2. **讀檔只擋敏感位置**（#2356）：讀取不受工作資料夾限制，整台電腦可讀，只擋登入資料、金鑰、各 AI 工具的設定與對話記錄、別人的家目錄等敏感位置；Linux 版（Node）與電腦版（Rust）用同一套規則、同一份清單（`shared/sensitive-roots.json`），兩邊用同一份測試向量逐項比對。判定比的是路徑，不是邊界：執行指令的內容不經這裡。回信內容會寄給寄件人，寄件人是 `trust=member` 以上的節點，信任邊界等同「能對這台電腦的 Claude 視窗發信的人」；提示注入（信件內容叫它去讀機密）仍靠角色說明與寄件人信任，路徑檢查只是多一道。
    - 清單檔缺檔、不是合格的 JSON、必要欄位缺少或型別不對、清單欄位為空時，背景夥伴引擎讀取一律擋（偏向擋、不放行），執行指令、上網與分不出類別的請求也一併拒絕，寫入仍只看白名單資料夾；機器橋其餘功能照常，原因（檔案路徑與欄位名）寫進 log。
    - 工作資料夾若設在 ASN 資料夾（`~/.asn`、舊位置 `~/.irori-relay`）底下，但不是 `<ASN 資料夾>/workers/<名字>` 與 `<機器工作資料夾>/workers/<名字>`（機器工作資料夾是 `<ASN 資料夾>/machine-<ID>`）這兩個放行位置，背景夥伴會讀不到自己的檔（ASN 資料夾整個算敏感位置）。要讓它讀得到，把工作資料夾設在 ASN 資料夾之外，或放在這兩個位置之一。
 3. **`execute:allow` 等於放行一切**（agy 只有一個總開關，同時放行寫檔與上網，只剩絆線檢查寫檔／上網）。非必要不要開；要用就用 `ask`（事後問）。

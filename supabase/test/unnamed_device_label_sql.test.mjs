@@ -12,7 +12,7 @@ import fs from 'node:fs'
 const F = '20261124100000_unnamed_device_label.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL(`../migrations/${F}`, import.meta.url), 'utf8'))
-const down = rd(fs.readFileSync(new URL(`../sql/rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+const down = rd(fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 const body = (sql, name) => {
   const s = sql.toLowerCase().indexOf(`create or replace function ${name}(`)
   assert.ok(s >= 0, name)
