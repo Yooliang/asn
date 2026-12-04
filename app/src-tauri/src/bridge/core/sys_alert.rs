@@ -15,6 +15,7 @@
 //!   本機另外限速：任何一小時最多送 6 則。
 use super::*;
 use crate::bridge::roster_health::SysAlertHealth;
+use crate::key_tables::{AlertKeyMap, AlertKeySet};
 use std::path::Path;
 
 /// 告警檔的類別 → 後台登記的種類代碼。固定 11 列，**不用字串取代**：不在表上的一律不寄。
@@ -187,7 +188,7 @@ impl Item {
 }
 
 /// 讀去重狀態檔。沒有檔是正常的；壞檔、版本不認得都當作沒有（回原因給呼叫端記 log），版本不認得時這次不覆寫
-fn load_items(file: &Path) -> (BTreeMap<String, Item>, bool, Option<&'static str>) {
+fn load_items(file: &Path) -> (AlertKeyMap<Item>, bool, Option<&'static str>) {
     let mut items = BTreeMap::new();
     let text = match std::fs::read_to_string(file) {
         Ok(t) => t,
@@ -214,7 +215,7 @@ fn load_items(file: &Path) -> (BTreeMap<String, Item>, bool, Option<&'static str
 /// 核心裡的系統告警代寄狀態（只放這一塊，Core 本體只多一個欄位）
 #[derive(Default)]
 pub struct SysAlertState {
-    items: BTreeMap<String, Item>,
+    items: AlertKeyMap<Item>,
     loaded: bool,
     /// 去重狀態檔是較新版本寫的：只用記憶體，不覆寫
     locked: bool,
@@ -228,7 +229,7 @@ pub struct SysAlertState {
     /// 最近一小時內送出的時間（本機限速用）
     sent_at: Vec<u64>,
     /// 每一則 log 只記一次的鍵（記憶體）
-    told: HashSet<String>,
+    told: AlertKeySet,
     health: Arc<SysAlertHealth>,
 }
 
@@ -397,7 +398,7 @@ impl Core {
         };
         self.sys_alert.last_sig = Some(sig);
         // 這一輪檔案裡「還是 active、和記著的是同一件事」的類別
-        let mut live: HashSet<String> = HashSet::new();
+        let mut live: AlertKeySet = AlertKeySet::new();
         for (key, val) in alerts {
             let Some(code) = code_of(key) else {
                 self.sa_once(&format!("unknown:{}", short_key(key)), &format!("system alert: 告警檔的類別不在對照表上，不寄（{}）", short_key(key)));
@@ -422,7 +423,7 @@ impl Core {
     }
 
     /// 檔案裡已經不是同一件事的 active（或告警檔已被刪掉）：還沒寄的算已恢復（不補寄），放棄／被拒的橫幅收掉
-    fn sa_close_absent(&mut self, live: &HashSet<String>) {
+    fn sa_close_absent(&mut self, live: &AlertKeySet) {
         for (k, it) in self.sys_alert.items.iter_mut() {
             if live.contains(k) {
                 continue;

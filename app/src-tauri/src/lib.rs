@@ -49,6 +49,7 @@ mod self_windows;
 #[path = "shell/nowin.rs"] mod nowin;
 #[path = "util/timeutil.rs"] mod timeutil;
 #[path = "util/env_table.rs"] mod env_table;   // 環境變數表的型別名（EnvVars、ChildEnv）：只給型別名字，行為不變
+#[path = "util/key_tables.rs"] mod key_tables; // 信件編號／告警類別為鍵的表與集合的型別名：只給型別名字，行為不變
 #[path = "media/nowplaying.rs"] mod nowplaying;
 mod relay;
 #[path = "logging/report.rs"] mod report;   // 回報匯流排的統一送出口（#2161）：電腦與無視窗橋共用，記錄由呼叫端注入

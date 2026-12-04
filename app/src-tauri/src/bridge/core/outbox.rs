@@ -5,6 +5,7 @@
 //! log 只記編號與筆數，絕不記內文。
 use super::*;
 use serde::{Deserialize, Serialize};
+use crate::key_tables::{MailIdMap, MailIdSet};
 
 pub(super) const OUTBOX_FILE: &str = "reply-outbox.json";
 /// 寄件匣最多幾筆「待送」項目／序列化後最多幾位元組（含待通知項）；超過就把最舊那封信放棄並通知
@@ -141,11 +142,11 @@ fn prune_bad_files(work_dir: &std::path::Path, keep: usize, remove: &dyn Fn(&std
 pub(super) struct Outbox {
     pub items: Vec<OutboxItem>,
     /// 正在重寄的 client_id（處理中標記）
-    pub busy: HashSet<String>,
+    pub busy: MailIdSet,
     file: PathBuf,
     /// 放棄時存檔失敗：存檔裡還留著已放棄的舊片段，另外記一份「這幾封信已放棄」（原信編號→原因）到小檔 `reply-outbox.json.gave-up`，
     /// 重開時讀回來把舊片段換成待通知項，不再重寄。寄件匣之後存檔成功、或通知送達，就從這裡拿掉
-    tomb: std::collections::BTreeMap<String, String>,
+    tomb: MailIdMap<String>,
 }
 
 impl Outbox {
@@ -223,7 +224,7 @@ impl Outbox {
 
     /// 把「已放棄」小檔記的信套回來：那幾封信存檔裡殘留的待送片段不再重寄，換成一筆待通知項（通知沒送達過才會留在小檔裡）
     pub(super) fn apply_tomb(&mut self, now: u64, logs: &mut Vec<String>) {
-        let tomb: std::collections::BTreeMap<String, String> = match std::fs::read_to_string(self.tomb_path()) {
+        let tomb: MailIdMap<String> = match std::fs::read_to_string(self.tomb_path()) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
             Err(e) => {
                 logs.push(format!("reply outbox: 讀已放棄小檔失敗：{e}"));
@@ -646,7 +647,7 @@ impl Core {
             return;
         }
         let ids: Vec<String> = self.outbox.items.iter().map(|i| i.client_id.clone()).collect();
-        let mut blocked: HashSet<String> = HashSet::new();
+        let mut blocked: MailIdSet = MailIdSet::new();
         let mut tries = 0usize;
         for cid in ids {
             if tries >= OUTBOX_TICK_MAX {
