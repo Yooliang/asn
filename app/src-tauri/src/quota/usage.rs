@@ -299,20 +299,7 @@ impl Scanner {
         }
 
         // 去重：同一則訊息留 output 最大的一行
-        let mut best: HashMap<u64, &Rec> = HashMap::new();
-        let mut all: Vec<&Rec> = Vec::new();
-        for (p, _) in &found {
-            if let Some(e) = self.files.get(p) {
-                for r in &e.recs {
-                    if r.key == 0 {
-                        all.push(r);
-                    } else {
-                        best.entry(r.key).and_modify(|o| if r.output > o.output { *o = r }).or_insert(r);
-                    }
-                }
-            }
-        }
-        all.extend(best.into_values());
+        let all = dedup(found.iter().filter_map(|(p, _)| self.files.get(p)).flat_map(|e| e.recs.iter()));
 
         let h5_from = now_ms - 5 * 3600 * 1000;
         let mut periods: Vec<PeriodAcc> = vec![PeriodAcc::new("today", "今天"), PeriodAcc::new("week", "近 7 天"), PeriodAcc::new("month", "本月"), PeriodAcc::new("hours5", "近 5 小時")];
@@ -450,33 +437,57 @@ impl FileTokens {
     }
 }
 
+/// 去重的唯一寫法：沒有訊息編號的（key＝0）每行都算；同一則訊息（同 key）只留 output 最大的那一行。
+/// `summarize`（全部檔案）與 `file_tokens`／`group_tokens`（單檔、一組檔）共用這一份
+fn dedup<'a>(recs: impl Iterator<Item = &'a Rec>) -> Vec<&'a Rec> {
+    let mut best: HashMap<u64, &Rec> = HashMap::new();
+    let mut all: Vec<&Rec> = Vec::new();
+    for r in recs {
+        if r.key == 0 {
+            all.push(r);
+        } else {
+            best.entry(r.key).and_modify(|o| if r.output > o.output { *o = r }).or_insert(r);
+        }
+    }
+    all.extend(best.into_values());
+    all
+}
+
+fn sum_recs<'a>(recs: impl Iterator<Item = &'a Rec>) -> FileTokens {
+    recs.fold(FileTokens::default(), |mut o, r| {
+        o.input += r.input;
+        o.output += r.output;
+        o.cache_creation += r.write_5m + r.write_1h;
+        o.cache_read += r.read;
+        o
+    })
+}
+
 impl Scanner {
     /// 一個對話檔的用量合計：沿用 `refresh_file` 的增量讀（沒變不讀、只增長只讀新增、變短重來；沒寫完的最後一行不吃）
     /// 與 `summarize` 同一套去重（同訊息編號＋requestId 留 output 最大的那行）。檔案不在回錯
     pub fn file_tokens(&mut self, path: &Path) -> std::io::Result<FileTokens> {
         let md = std::fs::metadata(path)?;
         self.refresh_file(path, &md);
-        let mut best: HashMap<u64, &Rec> = HashMap::new();
-        let mut out = FileTokens::default();
-        let add = |o: &mut FileTokens, r: &Rec| {
-            o.input += r.input;
-            o.output += r.output;
-            o.cache_creation += r.write_5m + r.write_1h;
-            o.cache_read += r.read;
-        };
-        if let Some(e) = self.files.get(path) {
-            for r in &e.recs {
-                if r.key == 0 {
-                    add(&mut out, r);
-                } else {
-                    best.entry(r.key).and_modify(|o| if r.output > o.output { *o = r }).or_insert(r);
-                }
-            }
+        Ok(self.files.get(path).map(|e| sum_recs(dedup(e.recs.iter()).into_iter())).unwrap_or_default())
+    }
+
+    /// 同一個視窗的一組檔（主檔在前、子代理檔在後）一起算：各檔各自去重，再把「前面的檔已經算過的訊息」從後面的檔拿掉
+    /// （實測有同一則訊息同時出現在主檔與子代理檔、或兩個子代理檔，約佔 0.1%）。每個檔各回一份，讀不到的那個回錯
+    pub fn group_tokens(&mut self, paths: &[PathBuf]) -> Vec<std::io::Result<FileTokens>> {
+        let mut seen: std::collections::HashSet<u64> = Default::default();
+        let mut out = Vec::new();
+        for p in paths {
+            let res = std::fs::metadata(p).map(|md| {
+                self.refresh_file(p, &md);
+                let recs = dedup(self.files.get(p).into_iter().flat_map(|e| e.recs.iter()));
+                let fresh: Vec<&Rec> = recs.into_iter().filter(|r| r.key == 0 || !seen.contains(&r.key)).collect();
+                seen.extend(fresh.iter().filter(|r| r.key != 0).map(|r| r.key));
+                sum_recs(fresh.into_iter())
+            });
+            out.push(res);
         }
-        for r in best.into_values() {
-            add(&mut out, r);
-        }
-        Ok(out)
+        out
     }
 
     /// 丟掉這個檔的快取（「重新計算」用：下一次整檔重讀）
