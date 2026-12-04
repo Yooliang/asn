@@ -11,6 +11,7 @@ use crate::usage::{FileTokens, Scanner};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use crate::key_tables::SessionIdTable;
 
 pub const FILE_NAME: &str = "usage-totals.json";
 
@@ -42,7 +43,9 @@ pub struct Book {
     pub windows: Vec<WindowUsage>,
 }
 
-/// 給回報與畫面用的數字（Serde snake_case）
+/// 給回報與畫面用的數字（Serde snake_case）。
+/// **`total`、`before`、`sub`、`cache_read` 只含這台電腦有帳的視窗**：夥伴在別台電腦開過的視窗不在內，
+/// 所以這是「本機看到的」下限，不是全部；別台的數字要靠後台那份，畫面端自己取較大的。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UsageView {
     /// 這位夥伴合計（含子代理，不含重複讀取）
@@ -69,7 +72,8 @@ pub struct WindowRow {
     pub output_tokens: u64,
     pub cache_read_tokens: u64,
     pub sub_tokens: u64,
-    pub compact: u32,
+    /// 壓縮次數；橋還沒數過的視窗是 None（不能當 0）
+    pub compact: Option<u32>,
     pub age_s: u64,
 }
 
@@ -101,10 +105,11 @@ impl Book {
         }
     }
 
-    /// 這位夥伴的合計；`current_sid`＝目前的視窗（本視窗／之前的視窗從這裡分）。一筆都沒有回 None
+    /// 這位夥伴的合計；`current_sid`＝目前的視窗（本視窗／之前的視窗從這裡分）。
+    /// 目前這個視窗在本機還沒有帳就回 None（無資料），不拿 0 充數；只含本機有帳的視窗（見 `UsageView`）
     pub fn view(&self, who: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
         let mine: Vec<&WindowUsage> = self.windows.iter().filter(|w| w.partner_id == *who).collect();
-        if mine.is_empty() {
+        if !mine.iter().any(|w| w.session_id == current_sid) {
             return None;
         }
         let (mut here, mut before, mut sub, mut cr, mut up) = (0u64, 0u64, 0u64, 0u64, 0u64);
@@ -123,7 +128,7 @@ impl Book {
     }
 
     /// 回報名單用的一列（這個視窗還沒有帳就 None）
-    pub fn row(&self, who: &PartnerId, sid: &str, compact: u32, now_ms: u64) -> Option<WindowRow> {
+    pub fn row(&self, who: &PartnerId, sid: &str, compact: Option<u32>, now_ms: u64) -> Option<WindowRow> {
         let w = self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)?;
         let t = w.all();
         Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000 })
@@ -172,7 +177,8 @@ pub fn save(dir: &Path, book: &Book) -> Result<(), String> {
     })
 }
 
-/// 讀目前存著的數字（沒有這位夥伴的帳就是 None，畫面當「還沒有用量資料」）
+/// 讀目前存著的數字（沒有這個視窗的帳就是 None，畫面當「還沒有用量資料」）。
+/// 讀不到帳也當沒有資料：`load` 已經把原因寫進 log，這裡不能拿 0 充數，也不必再報一次
 pub fn current(dir: &Path, who: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
     load(dir).ok().and_then(|b| b.view(who, current_sid, now_ms))
 }
@@ -182,12 +188,19 @@ pub fn current(dir: &Path, who: &PartnerId, current_sid: &str, now_ms: u64) -> O
 static SCANNER: Mutex<Option<Scanner>> = Mutex::new(None);
 /// 讀帳、改帳、寫帳整段只准一個人做
 static BOOK_LOCK: Mutex<()> = Mutex::new(());
+/// 已經記過「找不到對話檔」的對話編號：每個編號只記一次，找到或視窗消失就清掉
+static MISSING_TOLD: Mutex<Option<SessionIdTable<()>>> = Mutex::new(None);
+/// 對話編號 → 它在掃描器裡快取了哪些檔；視窗消失時用來清快取
+static CACHED: Mutex<Option<SessionIdTable<Vec<PathBuf>>>> = Mutex::new(None);
+/// 正在重新計算的視窗
+static RECALC_BUSY: Mutex<Option<SessionIdTable<()>>> = Mutex::new(None);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 子代理的對話檔：`<主檔去掉副檔名>/subagents/agent-*.jsonl`
+/// 子代理的對話檔：`<主檔去掉副檔名>/subagents/agent-*.jsonl`。
+/// 資料夾不存在（沒有子代理）、讀不了，都當沒有子代理檔：這是常態，不是錯，所以不記 log
 pub fn subagent_files(main: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(main.with_extension("").join("subagents")) else { return Vec::new() };
     let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jsonl") && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("agent-"))).collect();
@@ -195,19 +208,50 @@ pub fn subagent_files(main: &Path) -> Vec<PathBuf> {
     v
 }
 
-fn read_window(sc: &mut Scanner, main: &Path) -> Result<(FileTokens, FileTokens), String> {
-    let m = sc.file_tokens(main).map_err(|e| {
-        elog!("[用量合計] 讀不了對話記錄：{e}");
-        "讀不到這位夥伴的對話記錄".to_string()
-    })?;
+/// 讀一個視窗的主檔與子代理檔（一起去重，主檔先算）。回（主檔用量、子代理用量）與這次碰過的檔
+fn read_window(sc: &mut Scanner, main: &Path) -> (Result<(FileTokens, FileTokens), String>, Vec<PathBuf>) {
+    let mut files = vec![main.to_path_buf()];
+    files.extend(subagent_files(main));
+    let mut res = sc.group_tokens(&files).into_iter();
+    let m = match res.next() {
+        Some(Ok(t)) => t,
+        Some(Err(e)) => {
+            elog!("[用量合計] 讀不了對話記錄：{e}");
+            return (Err("讀不到這位夥伴的對話記錄".to_string()), files);
+        }
+        None => return (Err("讀不到這位夥伴的對話記錄".to_string()), files),
+    };
     let mut sub = FileTokens::default();
-    for f in subagent_files(main) {
-        match sc.file_tokens(&f) {
+    for r in res {
+        match r {
             Ok(t) => sub = sub.plus(&t),
             Err(e) => elog!("[用量合計] 讀不了子代理記錄：{e}"),
         }
     }
-    Ok((m, sub))
+    (Ok((m, sub)), files)
+}
+
+/// 把一次讀取的結果放進帳（不存檔）。回（這位夥伴現在的數字、帳有沒有改）。
+/// 重新計算讀不到（舊對話檔被清掉了）：原存值照舊、標 `kept_old`；讀到的比存的少：各欄取較大，合計不准變小
+fn apply(book: &mut Book, who: &PartnerId, sid: &str, read: Result<(FileTokens, FileTokens), String>, fresh: bool, now_ms: u64) -> Result<(UsageView, bool), String> {
+    let old = book.find(who, sid).map(|w| (w.main, w.sub));
+    let (main, sub, kept) = match (read, old) {
+        (Err(_), Some(_)) if fresh => {
+            let mut v = book.view(who, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())?;
+            v.kept_old = true;
+            return Ok((v, false));
+        }
+        (Err(e), _) => return Err(e),
+        (Ok((m, s)), Some((om, os))) => {
+            let (m2, s2) = (m.max_with(&om), s.max_with(&os));
+            (m2, s2, m2 != m || s2 != s)
+        }
+        (Ok((m, s)), None) => (m, s, false),
+    };
+    book.put(who, sid, main, sub, now_ms);
+    let mut v = book.view(who, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())?;
+    v.kept_old = kept;
+    Ok((v, true))
 }
 
 fn update(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, fresh: bool, now_ms: u64) -> Result<UsageView, String> {
@@ -220,33 +264,47 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, fresh: bool
             sc.forget(&f);
         }
     }
-    let read = read_window(sc, transcript);
+    let (read, _) = read_window(sc, transcript);
     let mut book = load(dir)?;
-    let old = book.find(who, sid).map(|w| (w.main, w.sub));
-    let (main, sub, kept) = match (read, old) {
-        // 重新計算讀不到（舊對話檔被清掉了）：原存值照舊，不存也不確認
-        (Err(_), Some(_)) if fresh => {
-            let mut v = book.view(who, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())?;
-            v.kept_old = true;
-            return Ok(v);
-        }
-        (Err(e), _) => return Err(e),
-        // 讀到的比存的少：各欄取較大，合計不准變小
-        (Ok((m, s)), Some((om, os))) => {
-            let (m2, s2) = (m.max_with(&om), s.max_with(&os));
-            (m2, s2, m2 != m || s2 != s)
-        }
-        (Ok((m, s)), None) => (m, s, false),
-    };
-    book.put(who, sid, main, sub, now_ms);
-    save(dir, &book)?;
-    let mut v = book.view(who, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())?;
-    v.kept_old = kept;
+    let (v, changed) = apply(&mut book, who, sid, read, fresh, now_ms)?;
+    if changed {
+        save(dir, &book)?;
+    }
     Ok(v)
 }
 
-/// 「重新計算」：這個視窗的檔整份重讀，把自己那一筆換掉（不疊加）。只算本機
+/// 守門的鍵：存檔資料夾加對話編號（同一個視窗才算同一件事）
+pub fn recalc_key(dir: &Path, sid: &str) -> String {
+    format!("{}|{sid}", dir.display())
+}
+
+/// 正在重新計算的守門：同一個視窗已經在算就拿不到。離開範圍自動放掉
+pub struct RecalcGuard(String);
+
+impl RecalcGuard {
+    pub fn try_begin(sid: &str) -> Option<RecalcGuard> {
+        let mut g = lock(&RECALC_BUSY);
+        let busy = g.get_or_insert_with(Default::default);
+        if busy.contains_key(sid) {
+            return None;
+        }
+        busy.insert(sid.to_string(), ());
+        Some(RecalcGuard(sid.to_string()))
+    }
+}
+
+impl Drop for RecalcGuard {
+    fn drop(&mut self) {
+        if let Some(m) = lock(&RECALC_BUSY).as_mut() {
+            m.remove(&self.0);
+        }
+    }
+}
+
+/// 「重新計算」：這個視窗的檔整份重讀，把自己那一筆換掉（不疊加）。只算本機。
+/// 這個視窗已經在算就直接回白話說明（連按不會排隊重讀）
 pub fn recalc(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
+    let Some(_busy) = RecalcGuard::try_begin(&recalc_key(dir, sid)) else { return Err("正在重新計算，請稍候".to_string()) };
     update(dir, who, sid, transcript, true, now_ms)
 }
 
@@ -265,30 +323,64 @@ pub fn transcript_in(roots: &[PathBuf], sid: &str) -> Option<PathBuf> {
     roots.iter().find_map(|r| super::partner_ops::find_transcript(&r.join("projects"), sid).map(|(p, _)| p))
 }
 
-/// 一個要巡檢的視窗：（夥伴代號、對話編號、壓縮次數）
-pub type Target = (PartnerId, String, u32);
+/// 一個要巡檢的視窗：（夥伴代號、對話編號、壓縮次數；橋還沒數過是 None）
+pub type Target = (PartnerId, String, Option<u32>);
 
-/// 對每個視窗接著讀、存帳，回回報名單用的列。讀不到對話檔的視窗略過（log 已寫），其他視窗照做
-pub fn refresh_all(dir: &Path, roots: &[PathBuf], targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
+/// 一輪巡檢：每個視窗接著讀、改帳（帳只讀一次、之後由呼叫端存一次）。
+/// 找不到對話檔的視窗不產生用量列（不放 0）；「找不到」每個對話編號只回報一次（`newly_missing`），找到或視窗消失就清掉記錄。
+/// 不在 `targets` 裡的視窗：清掉它在掃描器裡的快取（帳裡的舊筆要留著，那是「之前的視窗」的合計）。
+/// 回（用量列、帳有沒有改）
+#[allow(clippy::too_many_arguments)]
+fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], targets: &[Target], now_ms: u64, told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>, newly_missing: &mut Vec<String>) -> (Vec<WindowRow>, bool) {
     let mut rows = Vec::new();
+    let mut changed = false;
     for (who, sid, compact) in targets {
         let Some(path) = transcript_in(roots, sid) else {
-            elog!("[用量合計] 巡檢找不到對話檔，對話編號長度 {}", sid.len());
+            if told.insert(sid.clone(), ()).is_none() {
+                newly_missing.push(sid.clone());
+            }
             continue;
         };
-        if let Err(e) = refresh(dir, who, sid, &path, now_ms) {
-            elog!("[用量合計] 巡檢更新失敗：{e}");
-            continue;
+        told.remove(sid);
+        let (read, files) = read_window(sc, &path);
+        cached.insert(sid.clone(), files);
+        // 讀不到的原因 `read_window` 已經寫 log；這一輪這個視窗不出列，下一輪再試
+        if let Ok((_, c)) = apply(book, who, sid, read, false, now_ms) {
+            changed |= c;
+            rows.extend(book.row(who, sid, *compact, now_ms));
         }
-        if let Some(r) = load(dir).ok().and_then(|b| b.row(who, sid, *compact, now_ms)) {
-            rows.push(r);
+    }
+    told.retain(|s, _| targets.iter().any(|t| t.1 == *s));
+    let gone: Vec<String> = cached.keys().filter(|s| !targets.iter().any(|t| t.1 == **s)).cloned().collect();
+    for s in gone {
+        for p in cached.remove(&s).unwrap_or_default() {
+            sc.forget(&p);
         }
+    }
+    (rows, changed)
+}
+
+/// 對每個視窗接著讀、存帳（一輪只讀一次帳、存一次），回回報名單用的列
+pub fn refresh_all(dir: &Path, roots: &[PathBuf], targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
+    let _w = lock(&BOOK_LOCK);
+    let mut g = lock(&SCANNER);
+    let sc = g.get_or_insert_with(Scanner::default);
+    let Ok(mut book) = load(dir) else { return Vec::new() };
+    let (mut told_g, mut cached_g) = (lock(&MISSING_TOLD), lock(&CACHED));
+    let mut newly = Vec::new();
+    let (rows, changed) = refresh_targets(sc, &mut book, roots, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
+    for sid in newly {
+        elog!("[用量合計] 巡檢找不到對話檔，對話編號長度 {}", sid.len());
+    }
+    // 一輪只存一次。存失敗 `save` 已寫 log；這一輪的列照樣送（帳在記憶體裡是對的）
+    if changed {
+        let _ = save(dir, &book);
     }
     rows
 }
 
-/// （公布時間, 列）：送出時用公布後經過的秒數把 `age_s` 往後推，資料沒更新就會變老
-static PUBLISHED: Mutex<(u64, Vec<WindowRow>)> = Mutex::new((0, Vec::new()));
+/// （公布時間, 版本, 列）：版本每公布一輪加一；送出時用公布後經過的秒數把 `age_s` 往後推，資料沒更新就會變老
+static PUBLISHED: Mutex<(u64, u64, Vec<WindowRow>)> = Mutex::new((0, 0, Vec::new()));
 static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -306,22 +398,33 @@ pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
     LAST_MS.store(now_ms, SeqCst);
     tokio::task::spawn_blocking(move || {
         let rows = refresh_all(&dir, &crate::usage::real_roots(), &targets, now_ms);
-        *lock(&PUBLISHED) = (now_ms, rows);
+        let mut p = lock(&PUBLISHED);
+        *p = (now_ms, p.1 + 1, rows);
         RUNNING.store(false, SeqCst);
     });
 }
 
+/// 公布的版本（巡檢每更新一輪加一）：送名單節流用
+pub fn published_gen() -> u64 {
+    lock(&PUBLISHED).1
+}
+
+/// 測試用：公布的列是全域的，會碰它的整合測試要先拿這把鎖，免得互相蓋掉
+#[cfg(test)]
+pub(crate) static PUBLISHED_TEST_LOCK: Mutex<()> = Mutex::new(());
+
 /// 測試用：直接設定公布的列
 #[cfg(test)]
 pub(crate) fn set_published_for_test(now_ms: u64, rows: Vec<WindowRow>) {
-    *lock(&PUBLISHED) = (now_ms, rows);
+    let mut p = lock(&PUBLISHED);
+    *p = (now_ms, p.1 + 1, rows);
 }
 
 /// 回報名單要帶的列；`age_s` 加上公布之後又過了幾秒（巡檢停了、ASN 卡住，數字就會變老）
 pub fn published_rows(now_ms: u64) -> Vec<WindowRow> {
     let g = lock(&PUBLISHED);
     let extra = now_ms.saturating_sub(g.0) / 1000;
-    g.1.iter().map(|r| WindowRow { age_s: r.age_s.saturating_add(extra), ..r.clone() }).collect()
+    g.2.iter().map(|r| WindowRow { age_s: r.age_s.saturating_add(extra), ..r.clone() }).collect()
 }
 
 #[cfg(test)]
@@ -398,8 +501,8 @@ mod tests {
         b.put(&p, "s1", ft(10, 10, 0, 1), ft(5, 5, 0, 2), 1);
         let v = b.view(&p, "s1", 0).unwrap();
         assert_eq!((v.total, v.sub, v.cache_read), (30, 10, 3));
-        let r = b.row(&p, "s1", 2, 1000).unwrap();
-        assert_eq!((r.new_tokens, r.output_tokens, r.sub_tokens, r.cache_read_tokens, r.compact), (15, 15, 10, 3, 2));
+        let r = b.row(&p, "s1", Some(2), 1000).unwrap();
+        assert_eq!((r.new_tokens, r.output_tokens, r.sub_tokens, r.cache_read_tokens, r.compact), (15, 15, 10, 3, Some(2)));
     }
 
     #[test]
@@ -409,10 +512,10 @@ mod tests {
         b.put(&p, "s1", ft(10, 0, 0, 0), FileTokens::default(), 1_000);
         b.put(&p, "s1", ft(10, 0, 0, 0), FileTokens::default(), 61_000);
         assert_eq!(b.windows[0].updated_at_ms, 1_000);
-        assert_eq!(b.row(&p, "s1", 0, 61_000).unwrap().age_s, 0);
-        assert_eq!(b.row(&p, "s1", 0, 91_000).unwrap().age_s, 30);
+        assert_eq!(b.row(&p, "s1", Some(0), 61_000).unwrap().age_s, 0);
+        assert_eq!(b.row(&p, "s1", Some(0), 91_000).unwrap().age_s, 30);
         b.confirm(&p, "s1", 100_000);
-        assert_eq!(b.row(&p, "s1", 0, 100_000).unwrap().age_s, 0);
+        assert_eq!(b.row(&p, "s1", Some(0), 100_000).unwrap().age_s, 0);
     }
 
     #[test]
@@ -494,7 +597,7 @@ mod tests {
     #[test]
     fn 巡檢找不到對話檔的視窗_不產生用量列_也不放_0() {
         let d = tempfile::tempdir().unwrap();
-        let rows = refresh_all(d.path(), &[d.path().join("自訂的設定資料夾")], &[(pid('a'), "sess-none".to_string(), 1)], 1);
+        let rows = refresh_all(d.path(), &[d.path().join("自訂的設定資料夾")], &[(pid('a'), "sess-none".to_string(), Some(1))], 1);
         assert!(rows.is_empty());
         assert!(load(d.path()).unwrap().windows.is_empty(), "帳裡也不留 0 的一筆");
     }
@@ -513,10 +616,10 @@ mod tests {
         let root = d.path().join("cfg");
         let (a, c) = (pid('a'), pid('c'));
         write_lines(&root.join("projects").join("proj").join("sess-aaaa.jsonl"), &[line("a", 30, 10, 0, 7)], true);
-        let targets = vec![(a.clone(), "sess-aaaa".to_string(), 3), (c.clone(), "sess-gone".to_string(), 9)];
+        let targets = vec![(a.clone(), "sess-aaaa".to_string(), Some(3)), (c.clone(), "sess-gone".to_string(), Some(9))];
         let rows = refresh_all(d.path(), &[root.clone()], &targets, 5_000);
         assert_eq!(rows.len(), 1);
-        assert_eq!((rows[0].session_id.as_str(), rows[0].new_tokens, rows[0].output_tokens, rows[0].cache_read_tokens, rows[0].compact, rows[0].age_s), ("sess-aaaa", 10, 30, 7, 3, 0));
+        assert_eq!((rows[0].session_id.as_str(), rows[0].new_tokens, rows[0].output_tokens, rows[0].cache_read_tokens, rows[0].compact, rows[0].age_s), ("sess-aaaa", 10, 30, 7, Some(3), 0));
         // 檔案沒變再巡檢：仍算確認過，age_s 從新的時間起算
         let rows = refresh_all(d.path(), &[root], &targets, 65_000);
         assert_eq!(rows[0].age_s, 0);
@@ -526,7 +629,7 @@ mod tests {
 
     #[test]
     fn 公布的列隨時間變老() {
-        *lock(&PUBLISHED) = (10_000, vec![WindowRow { session_id: "s".into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: 0, age_s: 4 }]);
+        *lock(&PUBLISHED) = (10_000, 1, vec![WindowRow { session_id: "s".into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: Some(0), age_s: 4 }]);
         assert_eq!(published_rows(10_000)[0].age_s, 4);
         assert_eq!(published_rows(70_000)[0].age_s, 64);
     }
@@ -552,5 +655,97 @@ mod tests {
         for k in ["total", "here", "before", "sub", "cache_read", "age_s"] {
             assert!(j.get(k).is_some(), "{k}");
         }
+    }
+
+    #[test]
+    fn 目前視窗沒有帳_回無資料_不是_0() {
+        let p = pid('a');
+        let mut b = Book::default();
+        b.put(&p, "old", ft(10, 10, 0, 0), FileTokens::default(), 1);
+        assert!(b.view(&p, "new", 5).is_none(), "別的視窗有帳、這個視窗沒有：不能回 here=0");
+        assert!(b.view(&p, "old", 5).is_some());
+    }
+
+    fn scanner_book() -> (Scanner, Book, SessionIdTable<()>, SessionIdTable<Vec<PathBuf>>) {
+        (Scanner::default(), Book::default(), Default::default(), Default::default())
+    }
+
+    #[test]
+    fn 找不到對話檔每個編號只記一次_找到或視窗消失就清掉() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("cfg");
+        let (mut sc, mut book, mut told, mut cached) = scanner_book();
+        let t = vec![(pid('a'), "sess-gone".to_string(), Some(0))];
+        let run = |sc: &mut Scanner, book: &mut Book, told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>, t: &[Target]| {
+            let mut newly = Vec::new();
+            refresh_targets(sc, book, &[root.clone()], t, 1, told, cached, &mut newly);
+            newly
+        };
+        assert_eq!(run(&mut sc, &mut book, &mut told, &mut cached, &t), vec!["sess-gone".to_string()]);
+        assert!(run(&mut sc, &mut book, &mut told, &mut cached, &t).is_empty(), "第二輪不再記");
+        // 視窗消失：記錄清掉，之後同編號再找不到又會記一次
+        run(&mut sc, &mut book, &mut told, &mut cached, &[]);
+        assert_eq!(run(&mut sc, &mut book, &mut told, &mut cached, &t), vec!["sess-gone".to_string()]);
+        // 找到：記錄清掉
+        write_lines(&root.join("projects").join("proj").join("sess-gone.jsonl"), &[line("a", 1, 1, 0, 0)], true);
+        assert!(run(&mut sc, &mut book, &mut told, &mut cached, &t).is_empty());
+        assert!(told.is_empty());
+    }
+
+    #[test]
+    fn 視窗結束後清掃描器快取_帳裡的舊筆留著() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("cfg");
+        let f = root.join("projects").join("proj").join("sess-aaaa.jsonl");
+        write_lines(&f, &[line("a", 5, 5, 0, 0)], true);
+        let (mut sc, mut book, mut told, mut cached) = scanner_book();
+        let t = vec![(pid('a'), "sess-aaaa".to_string(), Some(0))];
+        let mut newly = Vec::new();
+        refresh_targets(&mut sc, &mut book, &[root.clone()], &t, 1, &mut told, &mut cached, &mut newly);
+        assert!(cached.contains_key("sess-aaaa"));
+        refresh_targets(&mut sc, &mut book, &[root], &[], 2, &mut told, &mut cached, &mut newly);
+        assert!(cached.is_empty(), "視窗不在了：快取記錄清掉");
+        assert_eq!(book.windows.len(), 1, "之前的視窗的合計要留著");
+        assert!(sc.file_tokens(&f).is_ok());
+    }
+
+    #[test]
+    fn 一輪只讀一次帳_存一次() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("cfg");
+        let (a, c) = (pid('a'), pid('c'));
+        write_lines(&root.join("projects").join("p").join("sess-aaaa.jsonl"), &[line("a", 1, 1, 0, 0)], true);
+        write_lines(&root.join("projects").join("p").join("sess-cccc.jsonl"), &[line("c", 2, 2, 0, 0)], true);
+        let t = vec![(a.clone(), "sess-aaaa".to_string(), Some(0)), (c.clone(), "sess-cccc".to_string(), Some(0))];
+        let rows = refresh_all(d.path(), &[root], &t, 9);
+        assert_eq!(rows.len(), 2);
+        let b = load(d.path()).unwrap();
+        assert_eq!(b.windows.len(), 2, "兩個視窗都在同一份存檔裡");
+    }
+
+    #[test]
+    fn 重算連按_計算中就直接回_不排隊() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("s1.jsonl");
+        write_lines(&f, &[line("a", 1, 1, 0, 0)], true);
+        let key = recalc_key(d.path(), "s1");
+        let busy = RecalcGuard::try_begin(&key).unwrap();
+        assert!(RecalcGuard::try_begin(&key).is_none());
+        let e = recalc(d.path(), &pid('a'), "s1", &f, 1).unwrap_err();
+        assert!(e.contains("正在重新計算"), "{e}");
+        assert!(!d.path().join(FILE_NAME).exists(), "擋掉的那次沒有讀也沒有存");
+        drop(busy);
+        assert!(recalc(d.path(), &pid('a'), "s1", &f, 2).is_ok(), "算完放掉後可以再算");
+    }
+
+    #[test]
+    fn 同一則訊息同時在主檔與子代理檔_只算一次() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("s1.jsonl");
+        write_lines(&f, &[line("same", 10, 1, 0, 0), line("m", 5, 0, 0, 0)], true);
+        write_lines(&d.path().join("s1").join("subagents").join("agent-x.jsonl"), &[line("same", 10, 1, 0, 0), line("only-sub", 7, 0, 0, 0)], true);
+        let v = recalc(d.path(), &pid('a'), "s1", &f, 1).unwrap();
+        assert_eq!(v.total, (10 + 1) + 5 + 7, "跨檔重複的 same 只算主檔那一次");
+        assert_eq!(v.sub, 7);
     }
 }

@@ -500,6 +500,9 @@ pub struct Core {
     /// 後台還沒支援夥伴 ID（只有 404；400 是這一批被擋，不算不支援，#2505）：靜默停止，直到下次啟動
     partner_off: bool,
     partner_warned: bool,
+    /// 名單請求上次帶出用量時的巡檢版本與時間（節流用，#2708）
+    usage_sent_gen: u64,
+    usage_sent_at: u64,
     /// 後台回報「這幾個視窗名它沒收」（dropped）：上次記過 log 的那一份，同一份不重複記；等 #2503 的通知（roster_notice.rs）合進來再接畫面
     partner_dropped_told: Vec<String>,
     /// 這台在後台的設備名（名單查來）與上次查的時間（毫秒，0＝還沒查過）；見 notice_device
