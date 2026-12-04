@@ -55,7 +55,7 @@ Deno.test("t2705 壓縮交接通知：n（設定的次數）放行，沒帶就�
   // 新版電腦（橋）每封信都帶 n：打到舊 Edge 會因為多出的欄位被擋（400），所以 allowed 要有 n
   assertEquals(parseCompactNotice({ window: "小悠", count: 16, kind: "auto", pct: 62, n: 2 }), { window: "小悠", count: 16, kind: "auto", reason: null, pct: 62, n: 2 });
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed_retry", n: 3 }), { window: "小悠", count: 3, kind: "remind_failed_retry", reason: null, pct: null, n: 3 });
-  assertEquals(parseCompactNotice({ window: "小悠", count: 5, kind: "remind_failed_final", n: 10 }), { window: "小悠", count: 5, kind: "remind_failed_final", reason: null, pct: null, n: 10 });
+  assertEquals(parseCompactNotice({ window: "小悠", count: 5, kind: "remind_failed_again", n: 10 }), { window: "小悠", count: 5, kind: "remind_failed_again", reason: null, pct: null, n: 10 });
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed" }), { window: "小悠", count: 3, kind: "remind_failed", reason: null, pct: null }, "舊版電腦不帶 n：輸出沒有 n 這個鍵");
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed", n: null }), { window: "小悠", count: 3, kind: "remind_failed", reason: null, pct: null }, "null 當沒帶");
   // 範圍由資料庫夾在 2～10；這裡只擋型別不對與離譜的值
@@ -75,8 +75,9 @@ Deno.test("t2705 壓縮交接通知：n 不合格的回 null；失敗種類的�
   const ok = { window: "小悠", count: 3, kind: "remind_failed_retry" };
   const bad: unknown[] = [
     { ...ok, n: 0 }, { ...ok, n: 101 }, { ...ok, n: -3 }, { ...ok, n: 2.5 }, { ...ok, n: "3" }, { ...ok, n: true },
-    { ...ok, reason: "5 小時" }, { ...ok, kind: "remind_failed_final", reason: "每週" }, // 只有 remind_quota 才能帶原因
-    { ...ok, kind: "remind_failed_again" }, { ...ok, nn: 3 },
+    { ...ok, reason: "5 小時" }, { ...ok, kind: "remind_failed_again", reason: "每週" }, // 只有 remind_quota 才能帶原因
+    { ...ok, kind: "remind_failed_final" }, // 「試滿不再試」那一種已經沒有了（改名成 remind_failed_again，不留舊名）
+    { ...ok, nn: 3 },
   ];
   for (const b of bad) assertEquals(parseCompactNotice(b), null, JSON.stringify(b));
 });
