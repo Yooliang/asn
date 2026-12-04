@@ -538,7 +538,12 @@ mod tests {
             let c = cmds.iter().find(|c| c.name == n).unwrap_or_else(|| panic!("找不到命令 {n}"));
             assert!(c.params.iter().any(|(i, t)| i == "partner_id" && t.replace(' ', "").ends_with("PartnerId")), "{n} 要收夥伴代號（partner_id: PartnerId）");
             assert!(!c.params.iter().any(|(i, t)| carries_partner_name(i, t)), "{n} 不該再收夥伴名字");
-            assert!(c.body.contains("live_partner::"), "{n} 要問 live_partner 認人，不拿名字找");
+            if answer.contains(&n) {
+                // 權限三個命令：代號原樣交給終端那一層（那裡照目錄找視窗，同名兩位不會送錯人），不在這裡換成名字
+                assert!(c.body.contains("&partner_id"), "{n} 要把代號原樣交給終端那一層，不拿名字找");
+            } else {
+                assert!(c.body.contains("live_partner::"), "{n} 要問 live_partner 認人，不拿名字找");
+            }
         }
     }
 
