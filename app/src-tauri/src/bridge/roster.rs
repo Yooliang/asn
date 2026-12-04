@@ -732,3 +732,6 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod tests_usage;
