@@ -10,8 +10,8 @@ export function usePaneUsage({ props, isRoom, isNotice }) {
   const calcMap = ref({})                 // { [夥伴代號 或 friend.id]: { running, error } }：這個畫面自己按下去的重新計算狀態
   const tick = ref(0)
   const localUsage = ref(null)            // 本機夥伴：usage_get／usage_recalc 回的數字，蓋過後台同步來的
-  const timer = setInterval(() => { tick.value++; void loadLocal() }, USAGE_TICK_MS)
-  onBeforeUnmount(() => clearInterval(timer))
+  let timer = null   // 計時器只在畫面真的掛上之後才開（伺服端渲染不會掛上，也不會卸載，開了就關不掉、測試行程結束不了）
+  onBeforeUnmount(() => { if (timer) clearInterval(timer); timer = null })
   const keyOf = () => props.friend?.partnerId || props.friend?.id || ''
   // 重新計算只算夥伴所在的那台電腦；沒給本機節點代號（手機）一律不算本機
   const isLocal = computed(() => !!props.selfNode && props.friend?.node === props.selfNode)
@@ -22,7 +22,7 @@ export function usePaneUsage({ props, isRoom, isNotice }) {
     try { const r = await get(pid); if (pid === props.friend?.partnerId) localUsage.value = r ?? null }
     catch (e) { console.info('[ASN] [用量] 讀本機用量失敗：', typeof e === 'string' ? e : e?.message ?? String(e)) }   // 讀不到就沿用後台那份，不上畫面
   }
-  onMounted(loadLocal)
+  onMounted(() => { timer = setInterval(() => { tick.value++; void loadLocal() }, USAGE_TICK_MS); void loadLocal() })
   watch(() => [props.friend?.partnerId, isLocal.value, props.usageApi], () => { localUsage.value = null; void loadLocal() })
   const usageV = computed(() => {
     void tick.value
