@@ -358,6 +358,17 @@ async fn _2705_交接成功的信也帶設定的次數_紀錄記成已交接() {
 }
 
 #[tokio::test]
+async fn _2705_壓縮自動交接送進舊視窗的信_交給夥伴自己判斷怎麼交接_不強制中斷子代理() {
+    let r = rig_notice(Opt::default(), Arc::new(Mutex::new(Vec::new())));
+    write_compacts(&r, 3); // 沒有狀態檔：已壓縮 3 次 ≥ N=2，退回壓縮完才叫
+    r.ops.compact_round(true, 2, quota_ok).await;
+    assert!(wait_for(|| !r.env.told.lock().unwrap().is_empty()).await, "要請舊視窗寫交接：{:?}", r.log.recent());
+    let told = r.env.told.lock().unwrap()[0].1.clone();
+    assert!(told.starts_with("要換手了：請把交接寫到 "), "第一行照舊：{told}");
+    assert!(told.contains(OWNER_HANDOFF_SENTENCE), "壓縮自動交接的信也要帶「自己判斷、不強制中斷」那一句：{told}");
+}
+
+#[tokio::test]
 async fn _2705_上一輪叫過沒成功_進下一輪到九十照叫_每一輪失敗都寄一封_log_放對話編號() {
     let got = Arc::new(Mutex::new(Vec::new()));
     let r = rig_notice(Opt::default(), got.clone());
