@@ -172,6 +172,9 @@ const FRESH_DEFS = [
   'lib/account/account-quota.mjs::STALE_MS',
   'lib/account/account-roster.mjs::FIVE_HOUR_STALE_MS',
   'lib/device/device-state.mjs::REPORT_FRESH_MS',
+  // 用量列（#2708）：夥伴回報的用量數字多久沒更新就標「已過期」。對象是用量回報，不是額度或上線判斷，
+  // 擁有者要能單獨調這一個數字，所以不共用 FIVE_HOUR_STALE_MS（額度 5 小時那條，且未匯出）。
+  'lib/usage/usage-model.mjs::STALE_MS',
 ]
 
 // 目前 main 上「名字含 fresh／online／stale／seen／alive 的行」裡出現 3 分鐘字面量的既有命中（檔名::行內容摘要）。
