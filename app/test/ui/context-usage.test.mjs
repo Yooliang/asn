@@ -7,6 +7,7 @@ import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { contextAlertText, contextLabel, createContextWatch, pctOf } from '../../ui/lib/account/context-usage.mjs'
 import { memStore, sleep } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID, fid, withCodes } from '../fake-relay.mjs'
 
 test('pctOf：0～100 的數字四捨五入成整數，其餘當沒有', () => {
   assert.equal(pctOf(85), 85); assert.equal(pctOf(92.6), 93); assert.equal(pctOf(0), 0); assert.equal(pctOf(100), 100)
@@ -47,12 +48,12 @@ test('升破偵測：剛開機後才出現的新視窗一出現就 ≥90，提�
 })
 
 test('buildFriends：在線的帶 contextPct；離線、壞值、舊後台沒有欄位＝null', () => {
-  const f = buildFriends([{ id: 'H', agents: [
+  const f = buildFriends([withCodes({ id: 'H', agents: [
     { name: 'H-甲', status: 'busy', context_pct: 85 },
     { name: 'H-乙', status: 'idle' },
     { name: 'H-丙', status: 'idle', context_pct: 'x' },
     { name: 'H-丁', status: 'idle', context_pct: 140 },
-  ], offline_agents: [{ name: 'H-戊', status: 'offline', context_pct: 95, online: false }] }], { selfNode: 'X', selfName: 'X-ASN' })
+  ], offline_agents: [{ name: 'H-戊', partner_id: PID('H', 'H-戊'), status: 'offline', context_pct: 95, online: false }] })], { selfNode: 'X', selfName: 'X-ASN' })
   assert.deepEqual(f.map(x => [x.agent, x.contextPct]), [['H-甲', 85], ['H-乙', null], ['H-丙', null], ['H-丁', null], ['H-戊', null]])
 })
 
@@ -75,21 +76,32 @@ test('電腦提醒：走既有的 toast，不出聲', () => {
 test('核心：名單升破 90％才發提醒事件，點開用的好友帶在事件上；降回去再升才再發', async () => {
   let members = []
   const roster = pct => [{ id: 'T', name: 'T機', agents: [{ name: 'T-甲', status: 'busy', cwd_label: 'p', context_pct: pct }] }]
-  const transport = { list: async () => ({ members }), inbox: async () => ({ messages: [] }), ack: async () => ({}), sentStatus: async () => [] }
+  const transport = { list: async () => ({ members: members.map(withCodes) }), inbox: async () => ({ messages: [] }), ack: async () => ({}), sentStatus: async () => [] }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'S', windowName: 'S-ASN', now: () => 1 })
   const notes = []
   core.on('notify', n => { if (n.kind === 'context') notes.push(n) })
   const step = async pct => { members = roster(pct); await core.refreshRoster(); await sleep(5) }
   await step(60)
   await step(88); assert.equal(notes.length, 0)
-  assert.equal(core.friends.get('T/T-甲').contextPct, 88)
+  assert.equal(core.friends.get(fid('T', 'T-甲')).contextPct, 88)
   await step(92)
   assert.equal(notes.length, 1)
-  assert.equal(notes[0].friend.id, 'T/T-甲'); assert.equal(notes[0].line, 'T-甲 的上下文已用 92%，快要壓縮了'); assert.equal(notes[0].toast, true)
+  assert.equal(notes[0].friend.id, fid('T', 'T-甲')); assert.equal(notes[0].line, 'T-甲 的上下文已用 92%，快要壓縮了'); assert.equal(notes[0].toast, true)
   await step(97); assert.equal(notes.length, 1, '一次升破只提醒一次')
   await step(30); await step(91); assert.equal(notes.length, 2, '降回去再升才再提醒')
+})
+
+// 拆成獨立測試（原本接在上面那個測試的最後一行）：夥伴有代號之後，離開名單的視窗會留一列離線（好讓使用者按「喚醒」），
+// 那一列沿用了舊的上下文用量（91）。疑似正式程式碼問題（core.mjs refreshRoster 的 contextPct 取值／mergeFriends 沒把離線列的用量清掉）→ 先維持紅
+test('核心：視窗不在名單，用量不沿用舊值（離線留著的那一列也一樣）', async () => {
+  let members = [{ id: 'T', name: 'T機', agents: [{ name: 'T-甲', status: 'busy', cwd_label: 'p', context_pct: 91 }] }]
+  const transport = { list: async () => ({ members: members.map(withCodes) }), inbox: async () => ({ messages: [] }), ack: async () => ({}), sentStatus: async () => [] }
+  const core = new AsnCore({ transport, store: memStore(), selfNode: 'S', windowName: 'S-ASN', now: () => 1 })
+  await core.refreshRoster()
+  assert.equal(core.friends.get(fid('T', 'T-甲')).contextPct, 91)
   members = [{ id: 'T', name: 'T機', agents: [] }]; await core.refreshRoster()
-  assert.equal(core.friends.get('T/T-甲')?.contextPct ?? null, null, '視窗不在名單：用量不沿用舊值')
+  assert.equal(core.friends.get(fid('T', 'T-甲'))?.contextPct ?? null, null, '視窗不在名單：用量不沿用舊值')
+  await core.stop()
 })
 
 test('接線：電腦版與手機版名單都顯示用量小字；手機橫幅有「換班接手」按鈕並接到同一個換手流程', async () => {

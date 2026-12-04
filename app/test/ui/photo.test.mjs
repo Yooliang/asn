@@ -12,7 +12,7 @@ import {
   fitPhoto, photoPlan, PHOTO_ROUNDS, PHOTO_MAX_PIXELS, PHOTO_HARD_EDGE,
   normalizePhotos, photoExpired, recentPhotos, shownPhotos, expiryMs, photoText, photoTitle, stripPhotoLines, webpName,
 } from '../../ui/lib/photo/photo.mjs'
-import { FAKE_KEY, startFakeRelay, U } from '../fake-relay.mjs'
+import { FAKE_KEY, startFakeRelay, U, fid } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -225,7 +225,7 @@ async function setup({ visible = false, sendAttachment } = {}) {
   core.on('notify', n => notes.push(n))
   return { relay, core, notes }
 }
-const ID = 'W/W-政策'
+const ID = fid('W', 'W-政策')
 
 test('收到照片：對話裡有縮圖資訊、替代文字行不重複、提示說「傳來了一張照片」；有說明文字就照顯示', async () => {
   const { relay, core, notes } = await setup()

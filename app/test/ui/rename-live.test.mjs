@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { applyRename, renamedInfo } from '../../ui/lib/partner/rename.mjs'
 import { memStore } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID, fid, withCodes } from '../fake-relay.mjs'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 
@@ -19,25 +20,32 @@ test('renamedInfo：舊名進清單最前、新名不留在清單、不重複、
   assert.deepEqual(src, { window_name: 'A', old_names: ['Z', 'B'] })
 })
 
-function mkCore() {
-  const members = [{ id: 'T', agents: [{ name: 'T-ASN', status: 'idle' }, { name: '小希', status: 'idle' }, { name: '夥伴', status: 'idle' }] }]
-  const transport = { list: async () => ({ members }), inbox: async () => ({ messages: [] }), ack: async () => ({}), send: async () => ({ ok: true, id: 'x' }) }
+// 後台名單：自己這個視窗改名後，名單上同一個夥伴代號（自己的）換成新名字；別的夥伴照舊。selfName＝名單目前顯示的自己的名字
+function mkCore(roster = { selfName: 'T-ASN' }) {
+  const SELF_CODE = PID('T', 'T-ASN')
+  const list = async () => ({ members: [withCodes({ id: 'T', agents: [{ name: roster.selfName, partner_id: SELF_CODE, status: 'idle' }, { name: '夥伴', status: 'idle' }] })] })
+  const transport = { list, inbox: async () => ({ messages: [] }), ack: async () => ({}), send: async () => ({ ok: true, id: 'x' }) }
   return new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: 'T-ASN', pollMs: 60_000, rosterMs: 60_000 })
 }
 
 test('setWindowName：核心換名、舊名進收信別名、通知畫面、名單裡自己的新名那筆被濾掉', async () => {
-  const core = mkCore()
+  const roster = { selfName: 'T-ASN' }
+  const core = mkCore(roster)
   await core.refreshRoster()
-  assert.ok(core.friends.has('T/小希'), '改名前小希是別人')
+  assert.ok(core.friends.has(fid('T', '夥伴')), '別的夥伴在名單上')
+  assert.ok(!core.friends.has(fid('T', 'T-ASN')), '改名前自己就不在好友裡')
   let states = 0
   core.on('state', () => { states++ })
+  roster.selfName = '小希'   // 後台那邊自己的名字也換了（同一個代號）
   core.setWindowName('小希')
   assert.equal(core.windowName, '小希')
   assert.ok(core.aliases.has('T-ASN') && !core.aliases.has('小希'))
   assert.ok(states >= 1)
   assert.equal(core.snapshot().windowName, '小希')
   await new Promise(r => setTimeout(r, 20))
-  assert.ok(!core.friends.has('T/小希'), '新名是自己，不能出現在好友裡')
+  assert.ok(!core.friends.has(fid('T', '小希')) && !core.friends.has(fid('T', 'T-ASN')), '新名是自己（同一個代號），不能出現在好友裡')
+  assert.ok([...core.friends.values()].every(f => f.partnerId !== PID('T', 'T-ASN')), '自己的代號不會變成任何一位好友')
+  assert.ok(core.friends.has(fid('T', '夥伴')), '別的夥伴不受影響')
 })
 
 test('applyRename：info、核心、暱稱一起換，不需要重載', () => {

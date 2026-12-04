@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { DEFAULT_DIMS, groupItems, groupOptions, loadDims, normalizeDims, pageItems, pageTabs, withTabDim } from '../../ui/lib/roster/dims.mjs'
 import { displayVendorKey, engineKey, groupHeading, groupInDevice } from '../../ui/lib/roster/tabs.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
+import { withCodes } from '../fake-relay.mjs'
 
 const F = (node, device, nick, status = 'online', engine = null, kind = null, unread = 0) => ({ id: `${node}/${nick}`, node, device, nick, status, engine, kind, unread })
 const SAMPLE = [
@@ -42,7 +43,7 @@ test('廠商推斷：engine 優先；null 用節點 kind（claude/gpt/gemini/gro
 })
 
 test('buildFriends 把節點 kind 帶進好友', () => {
-  const fr = buildFriends([{ id: 'W', name: '工作機', kind: 'claude', agents: [{ name: 'W-x', status: 'idle' }] }, { id: 'A', kind: 'other', agents: [{ name: 'A-x', engine: 'claude' }] }], { selfNode: 'H', selfName: 'H-ASN' })
+  const fr = buildFriends([{ id: 'W', name: '工作機', kind: 'claude', agents: [{ name: 'W-x', status: 'idle' }] }, { id: 'A', kind: 'other', agents: [{ name: 'A-x', engine: 'claude' }] }].map(withCodes), { selfNode: 'H', selfName: 'H-ASN' })   // 視窗列要有夥伴代號才列成好友
   assert.deepEqual(fr.map(f => [f.node, f.kind, f.engine]), [['W', 'claude', null], ['A', 'other', 'claude']])
   assert.equal(engineKey(fr[0]), 'claude')
 })

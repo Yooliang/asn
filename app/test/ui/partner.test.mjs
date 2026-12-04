@@ -5,6 +5,8 @@ import { MODEL_CATALOG as uiCatalog, RUN_OPTION_LABEL, customRunOptions } from '
 import { remoteModelRows } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { defaultPartnerName, injectPendingGroups, pendingFriend, resolvePending } from '../../ui/lib/partner/partner.mjs'
 import { bumpRecentCwd, cwdChoices, normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
+import { isChatKey } from '../../ui/lib/partner-id.mjs'
+import { PID, fid } from '../fake-relay.mjs'
 
 test('WebView 用 model-catalog 與 shared MODEL_CATALOG 一致', () => {
   assert.deepEqual(uiCatalog, sharedCatalog)
@@ -23,10 +25,21 @@ test('啟動中列會插入名單分組', () => {
   assert.match(out[0].items[0].psm, /啟動中/)
 })
 
-test('上線後清掉啟動中', () => {
+test('啟動中列的鍵是 pending:節點:時間-序號，不是夥伴的鍵（開窗時還沒有代號）', () => {
+  const a = pendingFriend({ node: 'H', device: '家用', name: 'X', profileId: 'claude', mode: 'window', t0: 1700000000000 })
+  const b = pendingFriend({ node: 'H', device: '家用', name: 'X', profileId: 'claude', mode: 'window', t0: 1700000000000 })
+  assert.match(a.id, /^pending:H:1700000000000-\d+$/)
+  assert.notEqual(a.id, b.id, '同一個時間點開兩個同名的，鍵也不撞')
+  assert.ok(!isChatKey(a.id), '啟動中的鍵不是對話鍵，不會被存進釘選、最後聊天對象')
+})
+
+test('上線後清掉啟動中：用使用者打的名字對名單上有代號的好友（同一台電腦）', () => {
   const p = pendingFriend({ node: 'H', device: '家用', name: 'X', profileId: 'claude', mode: 'window' })
-  const left = resolvePending([p], [{ id: 'H/X', nick: 'X' }])
+  const left = resolvePending([p], [{ id: fid('H', 'X'), node: 'H', partnerId: PID('H', 'X'), agent: 'X', nick: 'X' }])
   assert.equal(left.length, 0)
+  assert.equal(resolvePending([p], [{ id: fid('W', 'X'), node: 'W', partnerId: PID('W', 'X'), agent: 'X', nick: 'X' }]).length, 1, '別台電腦的同名夥伴不算')
+  assert.equal(resolvePending([p], [{ id: 'H/proc:30784', node: 'H', agent: 'X', nick: 'X' }]).length, 1, '沒有代號的程式條目不算開好了')
+  assert.equal(resolvePending([p], [{ id: fid('H', 'Y'), node: 'H', partnerId: PID('H', 'Y'), agent: 'Y', nick: 'Y' }]).length, 1, '名字不同還在等')
 })
 
 test('最近用過的工作資料夾', () => {

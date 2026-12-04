@@ -6,6 +6,7 @@ import { isRelayRoom } from '../roster/roster.mjs'
 import { closedReasonOf } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
+import { sameAsCurrentName } from '../partner-id.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 // Claude 視窗：在線的五項；離線的只有「喚醒」
@@ -201,8 +202,7 @@ export function isAiPartner(friend, ctx = {}) {
   if (f.room || f.group || f.isRoom || f.person || f.isPerson) return false
   if (f.kind && NON_AI_KINDS.has(String(f.kind).toLowerCase())) return false
   if ((ctx.nonWindowNodes ?? []).includes(f.node)) return false
-  if (f.engine === 'asn' || isRelayRoom(f.agent)) return false
-  if ((ctx.asn?.[f.node] ?? []).some(w => w?.window_name === f.agent)) return false
+  if (f.engine === 'asn' || isRelayRoom(f.agent)) return false   // ASN 自己的視窗名單回報 engine＝asn
   return true
 }
 
@@ -297,7 +297,7 @@ export function opFormError(friend, op, input = {}, item = null) {
   if (op === 'rename') {
     const n = String(input.newName ?? '').trim()
     if (!NAME_RE.test(n)) return NAME_RULE_ERR
-    if (n === friend?.agent) return '新名字和現在一樣'
+    if (sameAsCurrentName(friend, n)) return '新名字和現在一樣'
   }
   if (op === 'model' && partnerEngine(friend) === 'pi') { if (!piModelWire(input.model)) return PI_MODEL_HINT }
   else if (op === 'model' && partnerEngine(friend) === 'acp') { if (!ACP_MODEL_RE.test(String(input.model ?? '').trim())) return ACP_MODEL_HINT }
@@ -308,9 +308,10 @@ export function opFormError(friend, op, input = {}, item = null) {
   return ''
 }
 
-// 送給 Rust 的內容（Rust 與後台還會各檢查一次）。只放該動作用得到的欄位；節點代號與視窗名來自名單，不讓畫面自己填
+// 送給 Rust 的內容（Rust 與後台還會各檢查一次）。只放該動作用得到的欄位；節點與夥伴代號來自名單，不讓畫面自己填。
+// 認人只送夥伴代號；本機程式掃描出來的條目（使用者自己在終端機開的，本來就沒有代號）才送條目名，電腦端照名字裡的程序編號做
 export function buildOpRequest(friend, op, input = {}) {
-  const req = { node: friend.node, name: friend.agent, op }
+  const req = { node: friend.node, op, ...(friend.partnerId ? { partner_id: friend.partnerId } : { name: friend.agent }) }
   if (op === 'rename') req.new_name = String(input.newName ?? '').trim()
   if (op === 'model') req.model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
   if (op === 'handover') {

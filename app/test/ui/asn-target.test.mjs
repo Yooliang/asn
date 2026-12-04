@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { expectsReplyTo, showsWaiting } from '../../ui/lib/roster/roster.mjs'
-import { startFakeRelay } from '../fake-relay.mjs'
+import { startFakeRelay, fid } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const NAME = 'T-ASN'
@@ -30,15 +30,16 @@ test('寄給 ASN 視窗：expects_reply＝false、waiting＝false；一般視窗
   // 斷言失敗時也要關掉：否則假伺服器與輪詢計時器會讓測試程序卡到逾時
   t.after(async () => { await core.stop(); await relay.close() })
   await core.start()
-  const id = 'W/W-ASN'
+  const id = fid('W', 'W-ASN')   // 對話鍵＝節點/夥伴代號
   assert.ok(core.snapshot().friends.some(f => f.id === id), '好友資料仍在')
   assert.equal((await core.send(id, '給設備的訊息')).ok, true)
   assert.equal(relay.sent[0].to_agent, 'W-ASN')
   assert.equal(relay.sent[0].expects_reply, false)
   assert.equal(core.snapshot().friends.find(f => f.id === id).waiting, false)
-  assert.equal((await core.send('W/W-政策', '一般視窗')).ok, true)
+  const wf = fid('W', 'W-政策')
+  assert.equal((await core.send(wf, '一般視窗')).ok, true)
   assert.equal(relay.sent[1].expects_reply, true)
-  assert.equal(core.snapshot().friends.find(f => f.id === 'W/W-政策').waiting, true)
+  assert.equal(core.snapshot().friends.find(f => f.id === wf).waiting, true)
 })
 
 test('畫面接線：chatpane 的等待提示與未回都以 ASN 判斷把關', () => {

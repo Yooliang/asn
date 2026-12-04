@@ -14,6 +14,7 @@ import { launchDeviceRows } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { pageTabs } from '../../ui/lib/roster/dims.mjs'
 import { alignDeviceName, alignNote, followSelfRename, renameCommandOf, renameDevice } from '../../ui/lib/device/device-rename.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID } from '../fake-relay.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n')
@@ -22,7 +23,7 @@ const uiFiles = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: tru
 // 擁有者回報的狀況：手機（本機 P）在名單裡在線、底下沒有夥伴；後台記的名字是「測試手機」。另一台是有夥伴的辦公室電腦
 const MEMBERS = [
   { id: 'P', name: '測試手機', kind: 'phone', asn: [{ window_name: '測試手機', version: '0.2.33', status: 'online' }], agents: [] },
-  { id: 'Q', name: '辦公室', kind: 'claude', asn: [{ window_name: 'Q-ASN', version: '0.2.33', status: 'online' }], agents: [{ name: 'demo', status: 'idle', engine: 'claude' }] },
+  { id: 'Q', name: '辦公室', kind: 'claude', asn: [{ window_name: 'Q-ASN', version: '0.2.33', status: 'online' }], agents: [{ name: 'demo', status: 'idle', engine: 'claude', partner_id: PID('Q', 'demo') }] },   // 沒有夥伴代號的列不會列成好友，要有代號才有這位夥伴
 ]
 const friends = buildFriends(MEMBERS, { selfNode: 'P', selfName: '測試手機' })
 const ASN = { P: MEMBERS[0].asn, Q: MEMBERS[1].asn }

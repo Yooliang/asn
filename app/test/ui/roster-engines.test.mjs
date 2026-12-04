@@ -8,8 +8,10 @@ import { groupHeading, engineLabel } from '../../ui/lib/roster/tabs.mjs'
 import { VENDOR_ICON_KEYS, vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
 import { memStore } from '../helpers.mjs'
 import { buildFriends, hiddenPsm, procDisplayName } from '../../ui/lib/roster/roster.mjs'
+import { withCodes, fid } from '../fake-relay.mjs'
 
 const claude = n => ({ name: n, status: 'idle', cwd_label: 'proj', engine: 'claude', detail: null })
+// 名單的視窗列都帶夥伴代號（withCodes 替每位補一個；程式掃描出來的 kind: process 本來就沒有）
 const MEMBERS = [
   { id: 'self', name: '本機', kind: 'claude', agents: [] },
   {
@@ -22,7 +24,7 @@ const MEMBERS = [
       { name: '舊橋', status: 'idle', cwd_label: null, engine: null, detail: null },
     ],
   },
-]
+].map(withCodes)
 
 test('pi 夥伴：個人訊息帶「Pi 提供者/模型」，看得出背後用哪一家；別的引擎、沒有 model、不安全的字不加', () => {
   const pi = (extra = {}) => ({ name: 'pi-1', status: 'idle', cwd_label: 'proj', engine: 'pi', detail: null, ...extra })
@@ -33,7 +35,7 @@ test('pi 夥伴：個人訊息帶「Pi 提供者/模型」，看得出背後用�
   assert.equal(hiddenPsm(pi({ model: '<img src=x onerror=1>' })), 'proj', '不安全的字不顯示')
   assert.equal(hiddenPsm(pi({ model: 'a'.repeat(101) })), 'proj')
   assert.equal(hiddenPsm({ name: 'g', engine: 'claude', cwd_label: 'proj', model: 'claude-sonnet-5' }), 'proj', '只有 pi 才加')
-  const f = buildFriends([{ id: 'w', name: '工作機', kind: 'claude', agents: [pi({ model: 'anthropic/claude-sonnet-4' })] }], { selfNode: 'self' })
+  const f = buildFriends([withCodes({ id: 'w', name: '工作機', kind: 'claude', agents: [pi({ model: 'anthropic/claude-sonnet-4' })] })], { selfNode: 'self' })
   assert.equal(f[0].psm, 'proj・Pi anthropic/claude-sonnet-4')
 })
 
@@ -91,11 +93,11 @@ test('廠商標誌：gemini／codex／acp 有各自的圖，不認得的用通�
 })
 
 test('名單：後台帶的 model 會留在好友上（pi 夥伴靠它顯示背後模型的廠商）；沒帶或空白就沒有這個鍵', async () => {
-  const members = [{ id: 'w02', name: '工作機', kind: 'claude', agents: [
+  const members = [withCodes({ id: 'w02', name: '工作機', kind: 'claude', agents: [
     { name: '派', status: 'idle', cwd_label: null, engine: 'pi', detail: null, model: ' anthropic/claude-sonnet-4 ' },
     { name: '派二', status: 'idle', cwd_label: null, engine: 'pi', detail: null, model: '   ' },
     { name: '派三', status: 'idle', cwd_label: null, engine: 'pi', detail: null },
-  ] }]
+  ] })]
   const core = new AsnCore({ transport: { list: async () => ({ members }) }, store: memStore(), selfNode: 'self', windowName: '自己-ASN' })
   await core.refreshRoster()
   const by = n => [...core.friends.values()].find(f => f.agent === n)
@@ -105,16 +107,18 @@ test('名單：後台帶的 model 會留在好友上（pi 夥伴靠它顯示背�
 })
 
 test('本機程序條目：顯示名拿掉（前景）（背景），第二行不借用它寫前景／背景；名字本身（鍵）不變', () => {
-  const members = [{ id: 'w02', name: '工作機', kind: 'claude', agents: [
+  const members = [withCodes({ id: 'w02', name: '工作機', kind: 'claude', agents: [
     { name: 'grok #65324（前景）', status: 'running', cwd_label: '', engine: 'grok', kind: 'process', receivable: false },
     { name: 'codex #14（背景）', status: 'running', cwd_label: '', engine: 'codex', kind: 'process', receivable: false },
     { name: 'pi · MiniMax #12（前景）', status: 'running', cwd_label: '', engine: 'pi', kind: 'process', receivable: false },
     { name: 'Test-Gemini', status: 'idle', cwd_label: 'Gemini（背景運行、內建通道）', engine: 'gemini' },
     { name: '小職（背景）', status: 'idle', cwd_label: '', engine: 'claude' },
-  ] }]
+  ] })]
   const by = n => buildFriends(members, { selfNode: 'self' }).find(f => f.agent === n)
   const g = by('grok #65324（前景）')
-  assert.deepEqual([g.nick, g.psm, g.agent], ['grok #65324', '', 'grok #65324（前景）'], '鍵不變（接手、操作都用 agent）')
+  assert.deepEqual([g.nick, g.psm, g.agent], ['grok #65324', '', 'grok #65324（前景）'], '名字只當顯示，原樣留著')
+  assert.equal(g.id, 'w02/proc:65324', '程序條目沒有夥伴代號，鍵是「節點/proc:程序編號」，不拿名字當鍵')
+  assert.equal(by('Test-Gemini').id, fid('w02', 'Test-Gemini'), '一般視窗的鍵是節點/代號')
   const c = by('codex #14（背景）')
   assert.deepEqual([c.nick, c.psm], ['codex #14', ''], '（背景）是命令列猜的，不是視窗隱藏，第二行不寫')
   assert.equal(by('pi · MiniMax #12（前景）').nick, 'pi · MiniMax #12')
@@ -127,14 +131,14 @@ test('本機程序條目：顯示名拿掉（前景）（背景），第二行�
 })
 
 test('CLI 視窗隱藏（hidden:true）第二行寫「背景運行」接在資料夾後面；顯示中、沒帶欄位、ACP 都不多寫', () => {
-  const members = [{ id: 'w02', name: '工作機', kind: 'claude', agents: [
+  const members = [withCodes({ id: 'w02', name: '工作機', kind: 'claude', agents: [
     { name: '甲', status: 'idle', cwd_label: 'proj', engine: 'claude', hidden: true },
     { name: '乙', status: 'idle', cwd_label: '', engine: 'claude', hidden: true },
     { name: '丙', status: 'idle', cwd_label: 'proj', engine: 'claude', hidden: false },
     { name: '丁', status: 'idle', cwd_label: 'proj', engine: 'claude' },
     { name: 'Test-Gemini', status: 'idle', cwd_label: 'Gemini（背景運行、內建通道）', engine: 'gemini' },
     { name: 'codex #14（背景）', status: 'running', cwd_label: '', engine: 'codex', kind: 'process', receivable: false, hidden: true },
-  ] }]
+  ] })]
   const by = n => buildFriends(members, { selfNode: 'self' }).find(f => f.agent === n)
   assert.equal(by('甲').psm, 'proj・背景運行')
   assert.equal(by('乙').psm, '背景運行')

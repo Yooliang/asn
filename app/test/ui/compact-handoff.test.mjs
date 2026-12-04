@@ -15,7 +15,8 @@ const readRepo = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url),
 const NOW = 1_800_000_000_000
 const SELF = 'P'
 const row = (o = {}) => ({ kind: 'claude', name: '小悠', engine: 'claude', pid: 100, memory_bytes: 1 << 29, started_ms: NOW - 3600_000, status: 'busy', by_asn: true, cwd: 'G:/work', live: true, session_id: 'sid-1', partner_id: 'p_00000000000000000001', ...o })
-const friend = (o = {}) => ({ node: SELF, agent: '小悠', engine: 'claude', status: 'idle', ...o })
+// 名單上的好友帶夥伴代號，工作管理員的列用它的 partner_id 對上好友（不用名字）
+const friend = (o = {}) => ({ node: SELF, agent: '小悠', partnerId: 'p_00000000000000000001', engine: 'claude', status: 'idle', ...o })
 const OPS_OK = { signedIn: true, loaded: true, checking: false, machines: { [SELF]: { online: true, launcher: { profiles: [] } } } }
 const ctx = (friends = [friend()]) => ({ friends, selfNode: SELF, ops: OPS_OK, asn: {} })
 
@@ -88,7 +89,7 @@ test('控制器：交接中的列按停止不會開確認框；按「交接」�
   const snap = { rows: [row({ compact: { count: 3, state: 'handing' } }), row({ pid: 101, name: '西川', session_id: 'sid-2', partner_id: 'p_00000000000000000002', compact: { count: 3, state: 'remind' } })], known: [] }
   const tm = createTaskManager({
     api: { taskManagerList: async () => snap, compactHandoffRequest: async n => { sent.push(n) } },
-    getFriends: () => [friend(), friend({ agent: '西川' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
+    getFriends: () => [friend(), friend({ agent: '西川', partnerId: 'p_00000000000000000002' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
     setTimer: () => 0, clearTimer: () => {}, log: () => {},
   })
   tm.open(); await tm.refresh()

@@ -9,8 +9,9 @@ import { rosterGroups, totalUnread } from '../../ui/lib/mobile/mobile.mjs'
 import { totalUnread as prefsUnread } from '../../ui/lib/settings/prefs.mjs'
 import { activeFriends, archivedFriends } from '../../ui/lib/partner/archive.mjs'
 import { isManageable } from '../../ui/lib/partner/partner-ops.mjs'
+import { PID, fid, withCodes } from '../fake-relay.mjs'
 
-const F = (node, nick, engine, extra = {}) => ({ id: `${node}/${nick}`, node, agent: nick, nick, device: `設備${node}`, engine, status: 'online', unread: 0, ...extra })
+const F = (node, nick, engine, extra = {}) => ({ id: fid(node, nick), partnerId: PID(node, nick), node, agent: nick, nick, device: `設備${node}`, engine, status: 'online', unread: 0, ...extra })
 const FRIENDS = [
   F('H', '擁有者的家用機', 'asn', { unread: 3 }),
   F('H', '甲', 'claude', { unread: 1 }),
@@ -32,9 +33,10 @@ test('判斷：engine＝asn（不分大小寫、含空白）才是 ASN 視窗，
 })
 
 test('資料層照舊保留 ASN 視窗（往來記錄、設備名、遠端更新靠它），隱藏只在顯示層', () => {
-  const members = [{ id: 'H', name: '擁有者的家用機', agents: [{ name: '擁有者的家用機', engine: 'asn' }, { name: '甲', engine: 'claude' }] }]
+  const members = [withCodes({ id: 'H', name: '擁有者的家用機', agents: [{ name: '擁有者的家用機', engine: 'asn' }, { name: '甲', engine: 'claude' }] })]
   const live = buildFriends(members, { selfNode: 'X', selfName: 'X' })
   assert.deepEqual(live.map(f => f.nick), ['擁有者的家用機', '甲'])
+  assert.deepEqual(live.map(f => f.id), [fid('H', '擁有者的家用機'), fid('H', '甲')])
 })
 
 test('手機名單：不列 ASN 視窗；設備分組標題人數不算它；只剩 ASN 視窗的設備不出空組', () => {
@@ -84,7 +86,7 @@ test('夥伴管理仍排除 ASN 視窗', () => {
 })
 
 test('電腦版 rosterShownGroups：分組依設備時把 deviceOrder 傳下去', () => {
-  const f = (node, device, nick) => ({ id: `${node}/${nick}`, node, device, nick, status: 'online', engine: 'claude', unread: 0 })
+  const f = (node, device, nick) => ({ id: fid(node, nick), partnerId: PID(node, nick), node, device, nick, status: 'online', engine: 'claude', unread: 0 })
   const fl = [f('H', '家用機', 'a'), f('W', '工作機', 'b'), f('A', '牧陽', 'd')]
   const o = { tabDim: 'engine', tabKey: 'claude', groupDim: 'device', selfNode: 'H', selfName: '', query: '', plainText: s => s }
   assert.deepEqual(rosterShownGroups(fl, { ...o, deviceOrder: ['A', 'W'] }).map(g => g.node), ['H', 'A', 'W'])

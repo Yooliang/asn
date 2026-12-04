@@ -4,16 +4,20 @@ import assert from 'node:assert/strict'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
 import { buildFriends, statusOf } from '../../ui/lib/roster/roster.mjs'
 import { statusNote } from '../../ui/lib/roster/tabs.mjs'
+import { fid, withCodes } from '../fake-relay.mjs'
 
-const members = [{ id: 'H', name: '家用機', agents: [
+// 名單的視窗列帶夥伴代號（withCodes 替沒寫 partner_id 的視窗列補上）；程式掃描出來的條目（kind: process）本來就沒有代號
+const members = [withCodes({ id: 'H', name: '家用機', agents: [
   { name: 'codex #1234（前景）', kind: 'process', receivable: false, status: 'running', engine: 'codex' },
   { name: '小文', status: 'running', engine: 'claude' },
   { name: '小武', status: 'idle', engine: 'claude' },
-] }]
+] })]
 const by = () => Object.fromEntries(buildFriends(members).map(f => [f.agent, f]))
 
 test('程序條目的選單沒有封存（不是反灰，是不出現）；一般 AI 夥伴仍有封存', () => {
   const f = by()
+  assert.equal(f['codex #1234（前景）'].id, 'H/proc:1234', '程序條目的鍵是節點/proc:程序編號，沒有夥伴代號')
+  assert.equal(f['小文'].id, fid('H', '小文'), '一般夥伴的鍵是節點/代號')
   const proc = manageItems(f['codex #1234（前景）'], {})
   assert.ok(!proc.some(i => i.key === 'archive' || i.key === 'unarchive'))
   assert.ok(proc.every(i => !i.ok), '其他管理項目維持反灰')

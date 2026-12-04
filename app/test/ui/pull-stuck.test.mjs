@@ -5,10 +5,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { memStore, sleep } from '../helpers.mjs'
-import { U } from '../fake-relay.mjs'
+import { U, PID, fid } from '../fake-relay.mjs'
 
 const NEVER = new Promise(() => {})
-const mail = (n, to = '本機視窗') => ({ id: U(n), from_node: 'W', from_agent: 'W-政策', to_node: 'T', to_agent: to, body: `信${n}`, created_at: '2026-10-22T08:00:00Z', expects_reply: true })
+const mail = (n, to = '本機視窗') => ({ id: U(n), from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_node: 'T', to_agent: to, body: `信${n}`, created_at: '2026-10-22T08:00:00Z', expects_reply: true })
 
 // 在 ms 內沒結束就算卡住（回傳 'stuck'）
 const within = (p, ms = 3000) => Promise.race([p.then(() => 'done'), sleep(ms).then(() => 'stuck')])
@@ -31,7 +31,7 @@ test('視窗狀態查詢永遠不回：信仍進對話、仍被 ack、pulling �
   const { core, acked } = make({ core: { isChatVisible: () => NEVER } })
   assert.equal(await within(core.pull('test')), 'done', '第一輪不能卡住')
   assert.deepEqual(acked, [U(1)])
-  assert.deepEqual(core.logOf('W/W-政策').map(m => m.text), ['信1'])
+  assert.deepEqual(core.logOf(fid('W', 'W-政策')).map(m => m.text), ['信1'])
   assert.equal(core.pulling, false)
   await core.stop()
 })

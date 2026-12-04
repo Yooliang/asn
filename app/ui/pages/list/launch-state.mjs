@@ -18,7 +18,7 @@ import {
 import { launchOkToastText } from '../../lib/partner/partner-launch-notify.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
-import { friendId } from '../../lib/roster/roster.mjs'
+import { resolveTyped } from '../../lib/partner-id.mjs'
 import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
 import { splitMachines } from '../../lib/device/remote-machines.mjs'
 import { setNodePlatforms } from '../../lib/device/node-platform.mjs'
@@ -53,9 +53,9 @@ export function showLaunchOkToast(ok) {
   const label = usedModelLabel(remoteLaunchers.value[ok.node], ok.modelUsed)
   const t = launchOkToastText(ok.name, label)
   if (notifyPrefs.value.toast === false) { console.info('[ASN] 右下角通知已關閉，不顯示開好的提示', t.title, label); return }
-  const cid = friendId(ok.node, ok.name)
-  const f = core.friends.get(cid)
-  void windowApi.showToast({ cid, title: t.title, line: t.line, status: f?.status ?? 'online', hue: hueOf(cid), dp: initial(ok.name), av: null })
+  const f = resolveTyped([...core.friends.values()], ok.node, ok.name)   // 剛開好的夥伴：使用者打的名字 → 名單上那一位的代號
+  const cid = f?.id ?? ''   // 名單還沒出現它（或同名不只一位）就不帶對話鍵：提示照跳，點下去不會開錯人
+  void windowApi.showToast({ cid, title: t.title, line: t.line, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
     .catch(e => console.info('[ASN] 開好的提示開不起來', String(e?.message ?? e)))
 }
 // 別台正在看這台（#597）：一定顯示，不能關，只能按結束。Rust 在傳第一幅之前就會通知這裡

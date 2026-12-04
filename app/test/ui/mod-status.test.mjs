@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { claudeModText, infoRows } from '../../ui/lib/partner/partner-ops.mjs'
 import { buildFriends, modOf } from '../../ui/lib/roster/roster.mjs'
+import { PID, withCodes } from '../fake-relay.mjs'
 
 const INST = { state: 'installed', version: '0.4.2', reason: '' }
 
@@ -28,11 +29,11 @@ test('modOf：只收認得的狀態；其餘（含舊後台）＝null', () => {
 
 test('buildFriends：電腦的外掛狀態與視窗是否載入；離線、非布林、舊後台＝null', () => {
   const f = buildFriends([
-    { id: 'H', name: '家用機', claude_mod: { state: 'installed', version: '0.4.2' }, agents: [
+    withCodes({ id: 'H', name: '家用機', claude_mod: { state: 'installed', version: '0.4.2' }, agents: [
       { name: 'H-甲', status: 'idle', mod_loaded: true }, { name: 'H-乙', status: 'idle', mod_loaded: false },
       { name: 'H-丙', status: 'idle', mod_loaded: 'yes' }, { name: 'H-丁', status: 'idle' }],
-    offline_agents: [{ name: 'H-戊', status: 'offline', online: false, mod_loaded: true }] },
-    { id: 'W', name: '舊後台機', agents: [{ name: 'W-甲', status: 'idle' }] },
+    offline_agents: [{ name: 'H-戊', partner_id: PID('H', 'H-戊'), status: 'offline', online: false, mod_loaded: true }] }),
+    withCodes({ id: 'W', name: '舊後台機', agents: [{ name: 'W-甲', status: 'idle' }] }),
   ], { selfNode: 'X', selfName: 'X-ASN' })
   const by = Object.fromEntries(f.map(x => [x.agent, x]))
   assert.deepEqual(['H-甲', 'H-乙', 'H-丙', 'H-丁', 'H-戊'].map(n => by[n].modLoaded), [true, false, null, null, null])

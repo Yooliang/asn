@@ -9,6 +9,7 @@ import { vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
+import { resolveTyped } from '../partner-id.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
@@ -215,7 +216,8 @@ export function progressView(row, appeared, name = '', model = '', { used = '', 
 const friendlyDetail = d => String(d ?? '').trim().slice(0, 200) || '沒有說明原因'
 
 // 新視窗在名單上回報的模型（還沒出現或沒回報＝空字串）
-export const appearedModel = (friends, node, name) => (friends ?? []).find(f => f.node === node && (f.agent === name || f.nick === name) && f.status !== 'offline' && f.pending !== true)?.model ?? ''
+// 剛開的新夥伴是使用者打的名字：經 partner-id.mjs 換成名單上那一位（打字入口）
+export const appearedModel = (friends, node, name) => resolveTyped(friends, node, name, { live: true })?.model ?? ''
 
 // 新視窗出現在名單上了沒（線上的才算）
-export const appearedIn = (friends, node, name) => (friends ?? []).some(f => f.node === node && (f.agent === name || f.nick === name) && f.status !== 'offline' && f.pending !== true)
+export const appearedIn = (friends, node, name) => resolveTyped(friends, node, name, { live: true }) !== null

@@ -27,12 +27,11 @@ import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
 import { createKeylessWatch } from '../../lib/partner/keyless-bar.mjs'
 import { createReloginWatch, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
-import { renamedChatId as renamedPinId } from '../../lib/chat/chat-pins.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { chatPins, devPrefs, info, me, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
+import { devPrefs, info, me, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
 
 // 沒登入的提醒條：這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）時，名單上方說一次；按「知道了」就先不再提，
 // 登入之後又掉才會再出現。判斷與元件和手機共用（lib/account/relogin-bar.mjs，#1764）：收到清掉登入的事件、群組列表回報登入失效、後台回 401 時立刻再查，
@@ -181,6 +180,7 @@ export const asnMap = ref({})   // 節點 → 在線的 ASN 視窗（版本與�
 export const conn = ref('connecting')
 export const rosterReady = ref(false)   // 名單讀到過了（新手引導卡要等這個，免得名單還沒到就說這台沒有視窗）
 export const connWhy = ref('')   // conn 為 off 時的簡短原因（core.connReason）
+export const unnumbered = ref(0)   // 名單上在線、卻還沒有夥伴代號的條目數：它們沒辦法對話，畫面講一句有幾位還沒登記好
 export const sync = () => {
   const s = core.snapshot()
   friends.value = s.friends
@@ -191,6 +191,7 @@ export const sync = () => {
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
   connWhy.value = s.connWhy ?? ''
+  unnumbered.value = Number(s.unnumbered) || 0
   emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed } })   // 獨立對話視窗讀這份：已經是依外觀算好的有效值
 }
 // 名單的活躍度（#347）：名單每次更新、再加每 30 秒（讓 8 小時門檻與離線去抖會自己到期）算一輪；狀態放在普通 Map，畫面靠 activityTick 重算
@@ -226,7 +227,6 @@ export const avOf = f => avatarSrc(f, { avatars: avatars.value })
 export const meAv = computed(() => selfAvatarSrc({ selfNode: info.node, windowName: info.window_name, avatars: avatars.value }))
 
 core.on('state', sync)
-core.on('renamed',({ from, to }) => { chatPins.value = renamedPinId(chatPins.value, from, to) })   // 名單上同一位夥伴換了名字：釘選跟著搬（#2498 H3）
 core.on('log', pushLog)
 // 重抓群組列表，並更新開著的群組對話的新訊息與待主持人確認的卡片
 const cardGate = createCardGate({ counter: roomPollCounter })

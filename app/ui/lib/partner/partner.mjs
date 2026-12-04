@@ -1,6 +1,6 @@
 // 開新夥伴：對話框狀態、預設名字、啟動中列、輪詢遠端 launch 結果。
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
-import { friendId } from '../roster/roster.mjs'
+import { hasTyped } from '../partner-id.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
@@ -15,9 +15,11 @@ export function defaultPartnerName(friends, profileId) {
   return `${base}-${max + 1}`
 }
 
+// 啟動中列的暫時鍵：只在畫面上活到名單出現新夥伴為止，不是夥伴的鍵（開窗時還沒有代號）
+let pendingSeq = 0
 export function pendingFriend({ node, device, name, profileId, mode, launchDisplay, t0 }) {
   return {
-    id: `pending:${node}/${name}`,
+    id: `pending:${node}:${t0 ?? Date.now()}-${++pendingSeq}`,
     node,
     device,
     agent: name,
@@ -48,12 +50,9 @@ export function injectPendingGroups(groups, pending) {
   })
 }
 
+// 還沒出現在名單上的啟動中列（使用者打的名字 → 名單上有沒有這位：partner-id.mjs 的打字入口）
 export function resolvePending(pending, friends) {
-  const liveIds = new Set(friends.map(f => f.id))
-  return pending.filter(p => {
-    const target = friendId(p.node, p.agent)
-    return !liveIds.has(target)
-  })
+  return pending.filter(p => !hasTyped(friends, p.node, p.agent))
 }
 
 // 這台電腦有沒有偵測到某個 CLI：讀 ai_cli_detect 的原始列（Rust ToolDetectRow，欄位是 binary_found；舊格式是 cmd）。

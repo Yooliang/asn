@@ -3,10 +3,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { cleanRow, entriesOf, historyUnsupported, mergeHistory } from '../../ui/lib/chat/history.mjs'
-import { startFakeRelay, U } from '../fake-relay.mjs'
+import { startFakeRelay, U, fid } from '../fake-relay.mjs'
 import { httpTransport, memStore, relayApi } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const NAME = 'T-ASN'
+const WF = fid('W', 'W-政策')   // 對話鍵＝節點/夥伴代號（改名不換鍵）
+const PF = fid('P', 'P-ASN')
 const row = (n, dir, body, at, extra = {}) => ({ id: U(n), ids: [U(n)], dir, body, created_at: at, reply_to: null, delivered_at: null, acked_at: null, ...extra })
 const T0 = '2026-10-22T08:00:00Z'
 const T1 = '2026-10-22T08:01:00Z'
@@ -56,7 +58,7 @@ test('合併：壞資料整列丟掉；來信照一般收信的整理（去回�
 const roster = (asn = []) => [
   { id: 'T', agents: [{ name: NAME, status: 'idle', cwd_label: 'asn' }], asn: [{ window_name: NAME, version: '0.1.21', status: 'online' }] },
   { id: 'W', agents: [{ name: 'W-政策', status: 'idle', cwd_label: 'p' }] },
-  { id: 'P', agents: [{ name: 'P-ASN', status: 'idle', cwd_label: 'p' }], asn },
+  { id: 'P', agents: [{ name: 'P-ASN', status: 'idle', cwd_label: 'p', ...(asn.length ? { engine: 'asn' } : {}) }], asn },   // 另一台 ASN 的視窗：名單回報 engine＝asn（正式程式用這個判斷「不是人要聊的對象」）
 ]
 
 async function setup(opts = {}) {
@@ -74,11 +76,11 @@ async function setup(opts = {}) {
 test('以人寄出：寄給 AI 的信、震動、照片都帶 person；寄給自己帳號另一台 ASN 的不帶', async () => {
   const { relay, core, sent } = await setup({ asn: [{ window_name: 'P-ASN', version: '0.1.21', status: 'online' }] })
   await core.start()
-  assert.deepEqual(await core.send('W/W-政策', '嗨'), { ok: true })
+  assert.deepEqual(await core.send(WF, '嗨'), { ok: true })
   assert.equal(sent.at(-1).person, true)
-  await core.nudge('W/W-政策')
+  await core.nudge(WF)
   assert.equal(sent.at(-1).person, true)
-  assert.deepEqual(await core.send('P/P-ASN', '設備互聊'), { ok: true })
+  assert.deepEqual(await core.send(PF, '設備互聊'), { ok: true })
   assert.ok(!('person' in sent.at(-1)), '另一台 ASN：維持視窗名，對方才看得出是哪台設備')
   await core.stop(); await relay.close()
 })
@@ -88,24 +90,24 @@ test('往來記錄：打開對話補進別台說的話；不算未讀、不跳�
   const notes = []
   core.on('notify', n => notes.push(n))
   await core.start()
-  await core.send('W/W-政策', '在家問')
-  const mine = core.logOf('W/W-政策')[0]
+  await core.send(WF, '在家問')
+  const mine = core.logOf(WF)[0]
   relay.historyRows = [
     { ...row(900, 'me', '在家問', T0), id: mine.id, ids: [mine.id] },
     row(5, 'them', '小文回', T1),
     row(6, 'me', '公司接著問', T2),
   ]
   relay.historyRows[0].created_at = new Date(mine.t).toISOString()
-  assert.equal(await core.syncHistory('W/W-政策'), 2)
-  assert.equal(await core.syncHistory('W/W-政策'), 0, '間隔內不重問')
+  assert.equal(await core.syncHistory(WF), 2)
+  assert.equal(await core.syncHistory(WF), 0, '間隔內不重問')
   assert.equal(relay.reqs.filter(r => r.action === 'chat_history').length, 1)
   clock.t += 25_000
-  assert.equal(await core.syncHistory('W/W-政策'), 0, '過了間隔會再問（這次沒有新的）')
+  assert.equal(await core.syncHistory(WF), 0, '過了間隔會再問（這次沒有新的）')
   assert.equal(relay.reqs.filter(r => r.action === 'chat_history').length, 2)
-  assert.deepEqual(core.logOf('W/W-政策').map(m => m.text).sort(), ['公司接著問', '在家問', '小文回'].sort())
-  assert.equal(core.snapshot().friends.find(f => f.id === 'W/W-政策').unread, 0)
+  assert.deepEqual(core.logOf(WF).map(m => m.text).sort(), ['公司接著問', '在家問', '小文回'].sort())
+  assert.equal(core.snapshot().friends.find(f => f.id === WF).unread, 0)
   assert.equal(notes.length, 0)
-  assert.equal(await core.syncHistory('W/W-政策', { force: true }), 0, '都已經有了')
+  assert.equal(await core.syncHistory(WF, { force: true }), 0, '都已經有了')
   await core.stop(); await relay.close()
 })
 
@@ -113,26 +115,26 @@ test('往來記錄：後台沒部署（404）這次執行不再問；沒登入�
   const a = await setup()
   await a.core.start()
   a.relay.historyStatus = 404
-  assert.equal(await a.core.syncHistory('W/W-政策', { force: true }), 0)
+  assert.equal(await a.core.syncHistory(WF, { force: true }), 0)
   assert.equal(a.core.historyOff, true)
   const n = a.relay.reqs.length
-  await a.core.syncHistory('W/W-政策', { force: true })
+  await a.core.syncHistory(WF, { force: true })
   assert.equal(a.relay.reqs.length, n, '不再送出請求')
   await a.core.stop(); await a.relay.close()
 
   const b = await setup()
   await b.core.start()
   b.relay.historyStatus = 401
-  assert.equal(await b.core.syncHistory('W/W-政策', { force: true }), 0)
+  assert.equal(await b.core.syncHistory(WF, { force: true }), 0)
   assert.equal(b.core.historyOff, false)
   b.relay.historyStatus = 0
   b.relay.historyRows = [row(5, 'them', '登入後補到', T1)]
-  assert.equal(await b.core.syncHistory('W/W-政策', { force: true }), 1)
+  assert.equal(await b.core.syncHistory(WF, { force: true }), 1)
   await b.core.stop(); await b.relay.close()
 
   const c = await setup({ noHistory: true })
   await c.core.start()
-  assert.equal(await c.core.syncHistory('W/W-政策', { force: true }), 0)
+  assert.equal(await c.core.syncHistory(WF, { force: true }), 0)
   assert.equal(c.relay.reqs.filter(r => r.action === 'chat_history').length, 0)
   await c.core.stop(); await c.relay.close()
 })
@@ -143,7 +145,7 @@ test('扇出回信：記錄的 id 用群組代表；收到後順手補看別台�
   relay.historyRows = [row(8, 'me', '我在公司說的', T0), { ...row(500, 'them', '扇出的回信', T1), ids: [U(500), U(1)] }]
   await core.start()
   await new Promise(r => setTimeout(r, 100))
-  const log = core.logOf('W/W-政策')
+  const log = core.logOf(WF)
   assert.deepEqual(log.map(m => m.text), ['我在公司說的', '扇出的回信'], '補進的在前、回信沒有重複')
   assert.equal(log.find(m => m.text === '扇出的回信').id, U(500))
   assert.equal(relay.reqs.filter(r => r.action === 'chat_history').length, 1)
@@ -185,8 +187,8 @@ test('同一個 fanout_id：本機已有的那則優先（不論本機存的是�
   relay.historyRows = [fan(701), fan(702), fan(703)]
   await core.start()
   await new Promise(r => setTimeout(r, 100))
-  assert.equal(core.logOf('W/W-政策').filter(m => m.text === '震動回信').length, 1)
-  assert.equal(core.snapshot().friends.find(f => f.id === 'W/W-政策').unread, 1, '收到一則就是一則未讀，補歷史不加')
+  assert.equal(core.logOf(WF).filter(m => m.text === '震動回信').length, 1)
+  assert.equal(core.snapshot().friends.find(f => f.id === WF).unread, 1, '收到一則就是一則未讀，補歷史不加')
   assert.equal(notes.filter(n => n.kind === 'msg').length, 1)
   await core.stop(); await relay.close()
 })

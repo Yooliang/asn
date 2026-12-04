@@ -3,11 +3,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LAUNCH_GIVE_UP_MS, REASON, appearedIn, buildLaunchRequest, initialLaunch, launchChoices, launchDevices, launchEligibility, launchErrorText, launchFormError, machinesByNode, progressView } from '../../ui/lib/mobile/mobile-launch.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID, fid } from '../fake-relay.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude', label: 'Claude' }, { id: 'gemini', label: 'Gemini' }], cwd_allow: ['D:\\Github\\asn', 'D:\\Github\\irori'], max_per_hour: 6 }
 const BODY = { machines: [{ node: 'H', name: '擁有者的家用機', launcher: LAUNCHER, online: true }, { node: 'W', name: '公司', launcher: LAUNCHER, online: false }, { node: 'C', name: '關著的', launcher: null, online: true }, { node: 'E', launcher: { profiles: [], cwd_allow: ['x'] }, online: true }, { node: 'D', launcher: { profiles: [{ id: 'claude' }], cwd_allow: [] }, online: true }] }
 const ctx = { machines: machinesByNode(BODY), loaded: true, signedIn: true, friends: [] }
-const F = (node, nick, status = 'online') => ({ id: `${node}/${nick}`, node, agent: nick, nick, status, device: `設備${node}` })
+const F = (node, nick, status = 'online') => ({ id: fid(node, nick), node, partnerId: PID(node, nick), agent: nick, nick, status, device: `設備${node}` })
 
 test('電腦能不能開：在線、有開放遠端開視窗、有模型、有資料夾；不能就給中文原因', () => {
   assert.deepEqual(launchEligibility('H', ctx), { ok: true, reason: '' })

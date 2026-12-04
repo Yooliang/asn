@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS, autoAvatarDataUrl, autoAvatarSvg, avatarFor, avatarSrc, checkAvatarDataUrl, friendlyAvatarError, selfAvatarFor, selfAvatarSrc, squareCrop } from '../../ui/lib/avatar/avatar.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { buildFriends, mergeFriends } from '../../ui/lib/roster/roster.mjs'
-import { startFakeRelay } from '../fake-relay.mjs'
+import { startFakeRelay, fid, PID, withCodes } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
 import { demoUploadUrl, pngDataUrl } from '../png.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -142,10 +142,12 @@ test('顯示規則：自己＝本機節點有上傳就用上傳的，沒有就�
 })
 
 test('名單：AI 視窗標 onRoster、來信對不到名單的標非名單；離線的好友記得它原本在不在名單上', () => {
-  const live = buildFriends([{ id: 'W', agents: [{ name: 'W-政策', status: 'idle' }] }], { selfNode: 'H', selfName: 'H-ASN' })
+  const live = buildFriends([withCodes({ id: 'W', agents: [{ name: 'W-政策', status: 'idle' }] })], { selfNode: 'H', selfName: 'H-ASN' })   // 視窗列要有夥伴代號才列成好友
   assert.equal(live[0].onRoster, true)
-  const merged = mergeFriends([{ id: 'W/W-政策', node: 'W', agent: 'W-政策', nick: 'W-政策', onRoster: true }, { id: 'K/K-ASN', node: 'K', agent: 'K-ASN', nick: 'K-ASN', onRoster: false }], [])
-  assert.deepEqual(merged.map(f => [f.id, f.status, f.onRoster]), [['K/K-ASN', 'offline', false], ['W/W-政策', 'offline', true]])
+  assert.equal(live[0].id, fid('W', 'W-政策'))
+  const saved = (node, name, onRoster) => ({ id: fid(node, name), partnerId: PID(node, name), node, agent: name, nick: name, onRoster })
+  const merged = mergeFriends([saved('W', 'W-政策', true), saved('K', 'K-ASN', false)], [])
+  assert.deepEqual(merged.map(f => [f.id, f.status, f.onRoster]), [[fid('K', 'K-ASN'), 'offline', false], [fid('W', 'W-政策'), 'offline', true]])
 })
 
 // ---------- AsnCore ＋ 假 relay ----------
@@ -225,7 +227,7 @@ test('存檔：好友在不在名單上的旗標會存下來，重開後離線�
   relay.mail(1, { from_node: 'W', from_agent: 'W-政策', to_agent: NAME })
   relay.mail(2, { from_node: 'K', from_agent: 'K-ASN', to_agent: NAME })
   await core.start(); await core.flush()
-  assert.deepEqual(store.data.friends.map(f => [f.id, f.onRoster]).sort(), [['K/K-ASN', false], ['W/W-政策', true]])
+  assert.deepEqual(store.data.friends.map(f => [f.id, f.onRoster]).sort(), [[fid('K', 'K-ASN'), false], [fid('W', 'W-政策'), true]])
   await core.stop(); await relay.close()
 })
 

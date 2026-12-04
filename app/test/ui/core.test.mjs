@@ -3,7 +3,7 @@ import { nudgeBody } from '../../ui/lib/chat/text.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore, BACKLOG_READ_WAIT_MS } from '../../ui/lib/core/core.mjs'
-import { startFakeRelay, U } from '../fake-relay.mjs'
+import { startFakeRelay, U, fid, PID, withCodes } from '../fake-relay.mjs'
 import { modelVendorKey, vendorBadgeHtml, vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
 import { groupByDevice } from '../../ui/lib/roster/roster.mjs'
 import { httpTransport, memStore, sleep } from '../helpers.mjs'
@@ -12,7 +12,7 @@ const NAME = 'T-ASN'
 const roster = (extra = []) => [
   { id: 'T', agents: [{ name: NAME, status: 'idle', cwd_label: 'asn' }, { name: 'T-收發室', status: 'idle', cwd_label: 'r' }] },
   { id: 'W', agents: [{ name: 'W-政策', status: 'idle', cwd_label: 'policy-tw' }, { name: 'W-忙', status: 'working', cwd_label: 'x' }, ...extra] },
-]
+].map(withCodes)   // 視窗列帶夥伴代號（自訂 transport 的測試不經假 relay，這裡先補好）
 
 async function setup({ visible = false, store = memStore(), members = roster() } = {}) {
   const relay = await startFakeRelay({ node: 'T', members })
@@ -27,7 +27,7 @@ test('名單：一視窗一列、收發室與自己不列、忙碌／線上', as
   const { relay, core } = await setup()
   await core.start()
   const f = core.snapshot().friends
-  assert.deepEqual(f.map(x => `${x.id}:${x.status}`).sort(), ['W/W-忙:busy', 'W/W-政策:online'])
+  assert.deepEqual(f.map(x => `${x.id}:${x.status}`).sort(), [`${fid('W', 'W-忙')}:busy`, `${fid('W', 'W-政策')}:online`].sort())
   assert.equal(core.conn, 'on')
   await core.stop(); await relay.close()
 })
@@ -38,16 +38,16 @@ test('收信：對到好友進對話、對話沒開→未讀＋提示＋音效�
   relay.mail(2, { from_agent: 'Z-陌生人', from_node: 'Z', body: '你好' })
   relay.mail(3, { to_agent: '別的視窗', body: '不是給我的' })
   await core.start()
-  const w = core.snapshot().friends.find(f => f.id === 'W/W-政策')
+  const w = core.snapshot().friends.find(f => f.id === fid('W', 'W-政策'))
   assert.equal(w.unread, 1)
-  assert.deepEqual(core.logOf('W/W-政策').map(m => m.text), ['嗨 (L)'])
-  const z = core.snapshot().friends.find(f => f.id === 'Z/Z-陌生人')
+  assert.deepEqual(core.logOf(fid('W', 'W-政策')).map(m => m.text), ['嗨 (L)'])
+  const z = core.snapshot().friends.find(f => f.id === fid('Z', 'Z-陌生人'))
   assert.ok(z, '對不到的來信要新增一列好友')
   assert.equal(z.status, 'offline')
   assert.deepEqual(notes.map(n => [n.kind, n.toast, n.sound]), [['msg', true, 'msg'], ['msg', true, 'msg']])
   assert.equal(relay.mails.find(m => m.id === U(3)).acked, false, '不是寄給本視窗的信不能 ack')
   assert.ok(relay.mails.filter(m => m.id !== U(3)).every(m => m.acked))
-  await core.pull(); assert.equal(core.logOf('W/W-政策').length, 1)
+  await core.pull(); assert.equal(core.logOf(fid('W', 'W-政策')).length, 1)
   await core.stop(); await relay.close()
 })
 
@@ -55,7 +55,7 @@ test('收信：對話視窗開著→不加未讀、不彈提示，但仍有音�
   const { relay, core, notes } = await setup({ visible: true })
   relay.mail(1, { body: '在嗎' })
   await core.start()
-  assert.equal(core.snapshot().friends.find(f => f.id === 'W/W-政策').unread, 0)
+  assert.equal(core.snapshot().friends.find(f => f.id === fid('W', 'W-政策')).unread, 0)
   assert.deepEqual(notes.map(n => [n.toast, n.sound]), [[false, 'msg']])
   await core.stop(); await relay.close()
 })
@@ -76,14 +76,14 @@ test('震動：收到 [震動] 抖視窗（開著）或未讀＋提示（沒開�
   a.relay.mail(1, { body: '[震動]' })
   await a.core.start()
   assert.deepEqual(a.notes.map(n => [n.kind, n.shake, n.toast]), [['nudge', true, false]])
-  assert.ok(!a.core.logOf('W/W-政策').some(m => m.text?.includes('[震動]') && m.k === 'them'))
-  assert.equal(a.core.logOf('W/W-政策')[0].nudge, true)
+  assert.ok(!a.core.logOf(fid('W', 'W-政策')).some(m => m.text?.includes('[震動]') && m.k === 'them'))
+  assert.equal(a.core.logOf(fid('W', 'W-政策'))[0].nudge, true)
   await a.core.stop(); await a.relay.close()
   const b = await setup({ visible: false })
   b.relay.mail(1, { body: '[震動]' })
   await b.core.start()
   assert.deepEqual(b.notes.map(n => [n.kind, n.shake, n.toast]), [['nudge', false, true]])
-  assert.equal(b.core.snapshot().friends.find(f => f.id === 'W/W-政策').unread, 1)
+  assert.equal(b.core.snapshot().friends.find(f => f.id === fid('W', 'W-政策')).unread, 1)
   await b.core.stop(); await b.relay.close()
 })
 
@@ -93,7 +93,7 @@ test('震動（新格式）：整段內文「（某某 傳送了一個震動）�
   a.relay.mail(2, { body: '他說（W-政策 傳送了一個震動）' })
   await a.core.start()
   assert.deepEqual(a.notes.map(n => n.kind), ['nudge', 'msg'])
-  const lg = a.core.logOf('W/W-政策')
+  const lg = a.core.logOf(fid('W', 'W-政策'))
   assert.equal(lg[0].nudge, true)
   assert.deepEqual(lg.filter(m => m.k === 'them').map(m => m.text), ['他說（W-政策 傳送了一個震動）'])
   await a.core.stop(); await a.relay.close()
@@ -103,7 +103,7 @@ test('寄信：body／to_node／to_agent／from_agent／expects_reply／reply_to
   const { relay, core } = await setup()
   relay.mail(7, { body: '請問進度？' })
   await core.start()
-  const id = 'W/W-政策'
+  const id = fid('W', 'W-政策')
   assert.equal((await core.send(id, '  好的，在做 :)  ')).ok, true)
   assert.deepEqual(relay.sent[0], { to_node: 'W', to_agent: 'W-政策', body: '好的，在做 :)', reply_to: U(7), from_agent: NAME, expects_reply: true, person: true })
   assert.equal(relay.reqs.at(-1).key, 'fake-machine-key')
@@ -120,7 +120,7 @@ test('寄信：body／to_node／to_agent／from_agent／expects_reply／reply_to
 test('寄震動：內文「（某某 傳送了一個震動）」（測試用傳輸層照 Rust 規則組）、expects_reply:false、不帶 reply_to', async () => {
   const { relay, core } = await setup()
   await core.start()
-  assert.equal((await core.nudge('W/W-政策')).ok, true)
+  assert.equal((await core.nudge(fid('W', 'W-政策'))).ok, true)
   assert.deepEqual(relay.sent[0], { to_node: 'W', to_agent: 'W-政策', body: nudgeBody(NAME), from_agent: NAME, expects_reply: false, person: true })
   await core.stop(); await relay.close()
 })
@@ -132,10 +132,10 @@ test('寄信失敗：對話出現說明、不進「已送出」', async () => {
   const bad = await setup()
   await bad.core.start()
   await bad.relay.close()   // 後端不見了
-  const r = await bad.core.send('W/W-政策', 'hi')
+  const r = await bad.core.send(fid('W', 'W-政策'), 'hi')
   assert.equal(r.ok, false)
-  assert.equal(bad.core.snapshot().friends.find(f => f.id === 'W/W-政策').waiting, false)
-  assert.match(bad.core.logOf('W/W-政策').at(-1).text, /沒有送到/)
+  assert.equal(bad.core.snapshot().friends.find(f => f.id === fid('W', 'W-政策')).waiting, false)
+  assert.match(bad.core.logOf(fid('W', 'W-政策')).at(-1).text, /沒有送到/)
   await bad.core.stop(); await core.stop(); await relay.close()
 })
 
@@ -144,54 +144,74 @@ test('上線提示：第一次名單不提示；之後有人新上線才提示�
   relay.mail(1, { body: 'hi' })
   await core.start()
   notes.length = 0
-  relay.members = roster([{ name: 'W-新人', status: 'idle', cwd_label: 'n' }])
+  // 新人用 gemini 引擎：它不能被喚醒，所以掉線又沒對話就不留（有代號的 Claude／pi 夥伴掉線會留著給人喚醒，見下一則測試）
+  relay.members = roster([{ name: 'W-新人', status: 'idle', cwd_label: 'n', engine: 'gemini' }])
   await core.refreshRoster(); await sleep(5)
-  assert.deepEqual(notes.map(n => [n.kind, n.friend.id]), [['login', 'W/W-新人']])
+  assert.deepEqual(notes.map(n => [n.kind, n.friend.id]), [['login', fid('W', 'W-新人')]])
   relay.members = [{ id: 'T', agents: [] }]
   await core.refreshRoster()
   const w = core.snapshot().friends
-  assert.equal(w.find(f => f.id === 'W/W-政策').status, 'offline', '有對話的好友掉線後留著')
-  assert.ok(!w.find(f => f.id === 'W/W-新人'), '沒對話的掉線就消失')
+  assert.equal(w.find(f => f.id === fid('W', 'W-政策')).status, 'offline', '有對話的好友掉線後留著')
+  assert.ok(!w.find(f => f.id === fid('W', 'W-新人')), '沒對話的掉線就消失')
   relay.members = roster()
   notes.length = 0
   await core.refreshRoster(); await sleep(5)
-  assert.ok(notes.some(n => n.kind === 'login' && n.friend.id === 'W/W-政策'))
+  assert.ok(notes.some(n => n.kind === 'login' && n.friend.id === fid('W', 'W-政策')))
   await core.stop(); await relay.close()
 })
 
-test('沒聊過但有夥伴紀錄、能喚醒的夥伴：掉線後留一列離線（按得到喚醒）；不能喚醒、沒有夥伴紀錄、已封存的照舊消失', async () => {
+test('沒聊過但有夥伴代號、能喚醒的夥伴：掉線後留一列離線（按得到喚醒）；不能喚醒、已封存的照舊消失；沒有代號的根本不列', async () => {
   const pid = (n) => `p_${String(n).repeat(20)}`
+  const key = n => `W/${pid(n)}`
   const extra = [
     { name: 'W-claude夥伴', status: 'idle', cwd_label: 'a', partner_id: pid(1) },
     { name: 'W-pi夥伴', status: 'idle', cwd_label: 'b', engine: 'pi', partner_id: pid(2) },
     { name: 'W-gemini夥伴', status: 'idle', cwd_label: 'c', engine: 'gemini', partner_id: pid(3) },
     { name: 'W-封存夥伴', status: 'idle', cwd_label: 'd', partner_id: pid(4), archived: true },
-    { name: 'W-沒紀錄', status: 'idle', cwd_label: 'e' },
+    { name: 'W-沒代號', status: 'idle', cwd_label: 'e', partner_id: null },
   ]
   const { relay, core } = await setup({ members: roster(extra) })
   await core.start()
+  assert.ok(![...core.friends.values()].map(f => f.agent).includes('W-沒代號'),'名單上沒有代號的視窗不列成好友（沒辦法對話，不用名字湊）')
+  assert.equal(core.snapshot().unnumbered, 1, '沒有代號的在線視窗要被算進去，畫面才講得出「有幾位還沒登記好」')
   relay.members = roster()
   await core.refreshRoster()
   const byId = new Map(core.snapshot().friends.map(f => [f.id, f]))
-  assert.equal(byId.get('W/W-claude夥伴')?.status, 'offline', 'Claude 夥伴留一列離線')
-  assert.equal(byId.get('W/W-pi夥伴')?.status, 'offline', 'pi 夥伴也能喚醒，留著')
-  assert.ok(!byId.has('W/W-gemini夥伴'), '不能喚醒的引擎照舊消失')
-  assert.ok(!byId.has('W/W-封存夥伴'), '封存的不留')
-  assert.ok(!byId.has('W/W-沒紀錄'), '沒有夥伴紀錄的照舊消失')
+  assert.equal(byId.get(key(1))?.status, 'offline', 'Claude 夥伴留一列離線')
+  assert.equal(byId.get(key(2))?.status, 'offline', 'pi 夥伴也能喚醒，留著')
+  assert.ok(!byId.has(key(3)), '不能喚醒的引擎照舊消失')
+  assert.ok(!byId.has(key(4)), '封存的不留')
+  assert.equal(core.snapshot().unnumbered, 0, '那一位離開名單後不再算')
   relay.members = roster([extra[0]])
   await core.refreshRoster()
-  assert.equal(core.snapshot().friends.find(f => f.id === 'W/W-claude夥伴')?.status, 'online', '回到名單就是線上')
+  assert.equal(core.snapshot().friends.find(f => f.id === key(1))?.status, 'online', '回到名單就是線上')
   await core.stop(); await relay.close()
 })
 
-test('程序條目（「pi #pid」）關掉後不留在名單上，就算本機有對話記錄也一樣；對話記錄本身不刪（#447）', async () => {
-  const { relay, core } = await setup()
-  relay.mail(1, { from_node: 'W', from_agent: 'pi #30784', to_node: 'T', to_agent: NAME, body: '我是程序掃描出來的' })
+test('程序條目（「pi #pid」）以「節點/proc:程序編號」為鍵，關掉後不留在名單上（#447）', async () => {
+  const { relay, core } = await setup({ members: roster([{ name: 'pi #30784', kind: 'process', status: 'busy', cwd_label: 'x' }]) })
   await core.start()
+  assert.ok(core.snapshot().friends.some(f => f.id === 'W/proc:30784'), '程序條目沒有夥伴代號，以程序編號當鍵、只顯示')
+  assert.equal(core.snapshot().unnumbered, 0, '程序條目本來就沒有代號，不算「還沒登記好」')
+  relay.members = roster()
   await core.refreshRoster(); await sleep(5)
-  assert.ok(!core.snapshot().friends.some(f => f.id === 'W/pi #30784'), '帶對話記錄的程序條目也不當離線好友列著')
-  assert.ok(core.logOf('W/pi #30784').some(m => /程序掃描/.test(m.text ?? m.body ?? '')), '對話記錄還在')
-  assert.ok(core.snapshot().friends.some(f => f.id === 'W/W-政策'), '一般夥伴照舊')
+  assert.ok(!core.snapshot().friends.some(f => f.id === 'W/proc:30784'), '關掉後不當離線好友列著')
+  assert.ok(core.snapshot().friends.some(f => f.id === fid('W', 'W-政策')), '一般夥伴照舊')
+  await core.stop(); await relay.close()
+})
+
+test('收到沒有寄件夥伴代號的信（程序條目寄的、後台換不出代號）：不用名字湊對話，進通知並說明原因，信不丟', async () => {
+  const { relay, core } = await setup()
+  relay.mail(1, { from_node: 'W', from_agent: 'pi #30784', to_node: 'T', to_agent: NAME, body: '我是程序掃描出來的', from_partner_id: null })
+  await core.start()
+  const friends = core.snapshot().friends
+  assert.ok(!friends.map(f => f.agent).includes('pi #30784'),'沒有代號的寄件者不長出一列好友')
+  const notice = friends.find(f => f.isNotice)
+  assert.ok(notice, '信收進通知對話')
+  const lines = core.logOf(notice.id)
+  assert.ok(lines.some(m => /程序掃描/.test(m.text ?? '')), '信的內文還在')
+  assert.ok(lines.some(m => /對不到任何夥伴/.test(m.text ?? '')), '對話裡講清楚為什麼放在這裡')
+  assert.ok(relay.mails.every(m => m.acked), '信照常 ack，不卡住也不重複')
   await core.stop(); await relay.close()
 })
 
@@ -200,12 +220,12 @@ test('存檔：重開後好友與對話還在（離線）', async () => {
   const a = await setup({ store })
   a.relay.mail(1, { body: '存起來' })
   await a.core.start(); await a.core.stop(); await a.relay.close()
-  assert.ok(store.data.logs['W/W-政策'])
+  assert.ok(store.data.logs[fid('W', 'W-政策')])
   const b = await setup({ store, members: [{ id: 'T', agents: [] }] })
   await b.core.start()
-  const w = b.core.snapshot().friends.find(f => f.id === 'W/W-政策')
+  const w = b.core.snapshot().friends.find(f => f.id === fid('W', 'W-政策'))
   assert.equal(w.status, 'offline')
-  assert.equal(b.core.logOf('W/W-政策')[0].text, '存起來')
+  assert.equal(b.core.logOf(fid('W', 'W-政策'))[0].text, '存起來')
   await b.core.stop(); await b.relay.close()
 })
 
@@ -218,13 +238,13 @@ test('存檔：舊好友重開後模型與設備名還在，pi 夥伴的廠商�
   const a = await setup({ store, members })
   a.relay.mail(1, { from_agent: 'W-pi', body: '存起來' })
   await a.core.start(); await a.core.stop(); await a.relay.close()
-  const saved = store.data.friends.find(f => f.id === 'W/W-pi')
+  const saved = store.data.friends.find(f => f.id === fid('W', 'W-pi'))
   assert.equal(saved.model, 'anthropic/claude-sonnet-4')
   assert.equal(saved.device, '工作機')
   assert.equal(saved.kind, 'phone')
   const b = await setup({ store, members: [{ id: 'T', agents: [] }] })   // 重開後 W 已不在名單
   await b.core.start()
-  const w = b.core.snapshot().friends.find(f => f.id === 'W/W-pi')
+  const w = b.core.snapshot().friends.find(f => f.id === fid('W', 'W-pi'))
   assert.equal(w.status, 'offline')
   assert.equal(w.model, 'anthropic/claude-sonnet-4')
   assert.equal(w.device, '工作機')
@@ -238,22 +258,22 @@ test('存檔：舊好友重開後模型與設備名還在，pi 夥伴的廠商�
 test('存檔：舊格式（沒有模型與設備名）照常讀，顯示照舊退回 pi 圖示與辨認線索；壞值不帶進畫面', async () => {
   const store = memStore({
     friends: [
-      { id: 'W/W-pi', node: 'W', agent: 'W-pi', nick: 'W-pi', psm: '', engine: 'pi', lastAt: 1, known: true, onRoster: true },
-      { id: 'X/X-壞', node: 'X', agent: 'X-壞', nick: 'X-壞', psm: '', engine: 'pi', model: { bad: 1 }, device: 42, kind: '', lastAt: 1, known: true },
+      { id: fid('W', 'W-pi'), partnerId: PID('W', 'W-pi'), node: 'W', agent: 'W-pi', nick: 'W-pi', psm: '', engine: 'pi', lastAt: 1, known: true, onRoster: true },
+      { id: fid('X', 'X-壞'), partnerId: PID('X', 'X-壞'), node: 'X', agent: 'X-壞', nick: 'X-壞', psm: '', engine: 'pi', model: { bad: 1 }, device: 42, kind: '', lastAt: 1, known: true },
     ],
-    logs: { 'W/W-pi': [{ k: 'them', text: '舊信', t: 1 }] },
+    logs: { [fid('W', 'W-pi')]: [{ k: 'them', text: '舊信', t: 1 }] },
   })
   const { relay, core } = await setup({ store, members: [{ id: 'T', agents: [] }] })
   await core.start()
   const friends = core.snapshot().friends
-  const w = friends.find(f => f.id === 'W/W-pi')
+  const w = friends.find(f => f.id === fid('W', 'W-pi'))
   assert.ok(w, '舊格式的好友要讀得回來')
   assert.equal(w.status, 'offline')
   assert.equal(w.model, undefined)
   assert.equal(w.device, undefined)
-  assert.equal(core.logOf('W/W-pi')[0].text, '舊信')
+  assert.equal(core.logOf(fid('W', 'W-pi'))[0].text, '舊信')
   assert.equal(vendorBadgeHtml(w), vendorIconSvg('pi'))
-  const x = friends.find(f => f.id === 'X/X-壞')
+  const x = friends.find(f => f.id === fid('X', 'X-壞'))
   assert.equal(x.model, undefined); assert.equal(x.device, undefined); assert.equal(x.kind, undefined)
   assert.equal(groupByDevice(friends, { selfNode: 'T' }).find(g => g.key === 'W').label, '電腦（W）')
   await core.stop(); await relay.close()
@@ -262,8 +282,8 @@ test('存檔：舊格式（沒有模型與設備名）照常讀，顯示照舊�
 test('寄信狀態：sent_status 更新已送達／已讀；收到 reply_to 標已回覆', async () => {
   const { relay, core } = await setup()
   await core.start()
-  await core.send('W/W-政策', '你好')
-  const mine = core.logOf('W/W-政策').find(m => m.k === 'me' && m.text === '你好')
+  await core.send(fid('W', 'W-政策'), '你好')
+  const mine = core.logOf(fid('W', 'W-政策')).find(m => m.k === 'me' && m.text === '你好')
   assert.ok(mine?.id, '寄信後對話要記 message id')
   const row = relay.outbox.find(m => m.id === mine.id)
   row.delivered_at = '2026-10-20T08:01:00Z'
@@ -293,7 +313,7 @@ test('未指定收件人的信（橋交給本人）：對話先顯示「XX 寄�
   relay.mail(3, { body: '[震動]\n順便說一聲', unaddressed: true })
   relay.mail(4, { body: '（W-政策 傳送了一個震動）\n別的提示字樣', unaddressed: true })
   await core.start()
-  const lg = core.logOf('W/W-政策')
+  const lg = core.logOf(fid('W', 'W-政策'))
   assert.deepEqual(lg.slice(0, 3).map(m => `${m.k}:${m.text}`), ['sys:W-政策 寄來的信沒有指定收件人', 'them:沒人指定我要給誰', 'them:正常信'])
   const all = lg.map(m => m.text).join('|')
   assert.ok(!all.includes('→ 未指定收件人'), all)
@@ -317,7 +337,7 @@ test('連線中斷的簡短原因：逾時、憑證、後台出錯、連不上�
 
 test('收信：一次 250 封，ack 分批、每批最多 100 個（後台一次超過 100 個整批 400）', async () => {
   const acks = []
-  const msgs = Array.from({ length: 250 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', to_node: 'T', to_agent: NAME, body: `m${i}`, created_at: '2026-10-27T08:00:00Z' }))
+  const msgs = Array.from({ length: 250 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_node: 'T', to_agent: NAME, body: `m${i}`, created_at: '2026-10-27T08:00:00Z' }))
   const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: msgs }), ack: async ids => { acks.push(ids.length); return { acked: ids.length } }, send: async () => ({}) }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
   await core.pull('test')
@@ -327,7 +347,7 @@ test('收信：一次 250 封，ack 分批、每批最多 100 個（後台一次
 
 test('收信：ack 失敗時連線標 off 並寫出原因；下一輪成功就恢復', async () => {
   let fail = true
-  const msgs = [{ id: '00000000-0000-4000-8000-000000000001', from_node: 'W', from_agent: 'W-政策', to_node: 'T', to_agent: NAME, body: 'x', created_at: '2026-10-27T08:00:00Z' }]
+  const msgs = [{ id: '00000000-0000-4000-8000-000000000001', from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_node: 'T', to_agent: NAME, body: 'x', created_at: '2026-10-27T08:00:00Z' }]
   const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: msgs }), ack: async () => { if (fail) throw new Error('ack HTTP 503'); return {} }, send: async () => ({}) }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
   await core.pull('test')
@@ -341,7 +361,7 @@ test('收信：ack 失敗時連線標 off 並寫出原因；下一輪成功就�
 test('收信：編號不是 UUID 的信不會讓整批 ack 失敗，其他信照常確認；連線原因認得「格式不對」', async () => {
   const acked = []
   const good = '00000000-0000-4000-8000-000000000001'
-  const msgs = [good, 'not-a-uuid'].map((id, i) => ({ id, from_node: 'W', from_agent: 'W-政策', to_node: 'T', to_agent: NAME, body: `x${i}`, created_at: '2026-10-27T08:00:00Z' }))
+  const msgs = [good, 'not-a-uuid'].map((id, i) => ({ id, from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_node: 'T', to_agent: NAME, body: `x${i}`, created_at: '2026-10-27T08:00:00Z' }))
   const logs = []
   const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: msgs }), ack: async ids => { acked.push(...ids); return {} }, send: async () => ({}) }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000, log: l => logs.push(l) })
@@ -353,7 +373,7 @@ test('收信：編號不是 UUID 的信不會讓整批 ack 失敗，其他信照
 })
 
 // #339 收尾：Rust 代收的舊信（spooled）一次很多封時，照常進對話、算未讀、ack，但只跳一則摘要
-const spoolMsgs = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(900 + i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', to_node: 'T', to_agent: NAME, body: `舊信${i}`, created_at: `2026-10-27T08:0${i % 10}:00Z`, spooled: true, ...extra }))
+const spoolMsgs = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(900 + i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_node: 'T', to_agent: NAME, body: `舊信${i}`, created_at: `2026-10-27T08:0${i % 10}:00Z`, spooled: true, ...extra }))
 async function pullWith(msgs) {
   const acks = []
   const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: msgs }), ack: async ids => { acks.push(...ids); return {} }, send: async () => ({}) }
@@ -367,10 +387,10 @@ async function pullWith(msgs) {
 test('代收舊信超過 3 封：不逐封跳提示，只跳一則「收到 N 封你不在時代收的信」；信照樣進對話、算未讀、ack', async () => {
   const { core, notes, acks } = await pullWith(spoolMsgs(5))
   assert.deepEqual(notes.map(n => n.line), ['收到 5 封你不在時代收的信'])
-  assert.equal(notes[0].friend.id, 'W/W-政策')
-  const f = core.snapshot().friends.find(x => x.id === 'W/W-政策')
+  assert.equal(notes[0].friend.id, fid('W', 'W-政策'))
+  const f = core.snapshot().friends.find(x => x.id === fid('W', 'W-政策'))
   assert.equal(f.unread, 5)
-  assert.equal(core.viewOf('W/W-政策').filter(e => e.k === 'them').length, 5)
+  assert.equal(core.viewOf(fid('W', 'W-政策')).filter(e => e.k === 'them').length, 5)
   assert.equal(acks.length, 5)
 })
 
@@ -385,14 +405,14 @@ test('代收舊信 3 封以內、或不是代收的信：照舊逐封提示', as
 // #796 手機沒開 App 時留下的舊信：超過 3 封只跳一則；只有手機版設定；新信照常；系統寄件人也有一列點得到
 test('手機積信：舊信超過 3 封合併提示，新信照常，電腦版不受影響', async () => {
   const old = new Date(Date.now() - 3_600_000).toISOString()
-  const msgs = Array.from({ length: 5 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(700 + i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', to_agent: NAME, body: `舊-${i}`, trust: 'member', created_at: old }))
+  const msgs = Array.from({ length: 5 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(700 + i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_agent: NAME, body: `舊-${i}`, trust: 'member', created_at: old }))
   const run = async backlogAfterMs => {
     const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: msgs }), ack: async () => ({}) }
     const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000, backlogAfterMs })
     const notes = []
     core.on('notify', n => notes.push(n))
     await core.pull('test')
-    return { notes, unread: core.snapshot().friends.find(x => x.id === 'W/W-政策').unread }
+    return { notes, unread: core.snapshot().friends.find(x => x.id === fid('W', 'W-政策')).unread }
   }
   const phone = await run(300_000)
   assert.equal(phone.notes.length, 1)
@@ -419,17 +439,17 @@ test('卡框通知這類系統寄件人：進固定的「通知」對話、算�
 test('手機積信：別台已讀的信不算未讀也不提示；之後的新信照常', async () => {
   const base = Date.now() - 3_600_000
   const at = i => new Date(base + i * 60_000).toISOString()
-  const mk = i => ({ id: `00000000-0000-4000-8000-${String(600 + i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', to_agent: NAME, body: `信-${i}`, trust: 'member', created_at: at(i) })
+  const mk = i => ({ id: `00000000-0000-4000-8000-${String(600 + i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_agent: NAME, body: `信-${i}`, trust: 'member', created_at: at(i) })
   const run = async (msgs, markAt) => {
     const acks = []
     const calls = []
     const transport = { list: async () => ({ members: roster() }), inbox: async () => { calls.push('inbox'); return { messages: msgs } }, ack: async ids => { acks.push(...ids); return {} },
-      readSync: async () => { calls.push('readSync'); return { marks: { 'n:W/W-政策': Date.parse(markAt) } } } }
+      readSync: async () => { calls.push('readSync'); return { marks: { [PID('W', 'W-政策')]: Date.parse(markAt) } } } }
     const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000, backlogAfterMs: 300_000 })
     const notes = []
     core.on('notify', n => notes.push(n))
     await core.pull('test')
-    const f = core.snapshot().friends.find(x => x.id === 'W/W-政策')
+    const f = core.snapshot().friends.find(x => x.id === fid('W', 'W-政策'))
     return { notes, acks, calls, unread: f.unread, log: core.logOf(f.id).length }
   }
   // 五封都已讀：沒有紅點、沒有提示，也沒有合併提示；信有進對話、有 ack；已讀位置要先於處理信取回
@@ -448,7 +468,7 @@ test('手機積信：別台已讀的信不算未讀也不提示；之後的新�
 
 test('手機積信：已讀位置一直沒回應，收信最多等一小段，信照常進對話、ack', async () => {
   assert.equal(BACKLOG_READ_WAIT_MS, 5_000)
-  const msg = { id: '00000000-0000-4000-8000-000000000691', from_node: 'W', from_agent: 'W-政策', to_agent: NAME, body: '信', trust: 'member', created_at: new Date(Date.now() - 3_600_000).toISOString() }
+  const msg = { id: '00000000-0000-4000-8000-000000000691', from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_agent: NAME, body: '信', trust: 'member', created_at: new Date(Date.now() - 3_600_000).toISOString() }
   const acks = []
   const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: [msg] }), ack: async ids => { acks.push(...ids); return {} }, readSync: () => new Promise(() => {}) }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000, backlogAfterMs: 300_000, stepMs: 200 })
@@ -456,15 +476,15 @@ test('手機積信：已讀位置一直沒回應，收信最多等一小段，�
   await core.pull('test')
   assert.ok(Date.now() - t0 < 3_000, '不能卡住')
   assert.deepEqual(acks, [msg.id])
-  assert.equal(core.snapshot().friends.find(x => x.id === 'W/W-政策').unread, 1)
+  assert.equal(core.snapshot().friends.find(x => x.id === fid('W', 'W-政策')).unread, 1)
 })
 
 test('手機積信：已讀位置取不回來也不擋收信', async () => {
-  const msg = { id: '00000000-0000-4000-8000-000000000690', from_node: 'W', from_agent: 'W-政策', to_agent: NAME, body: '信', trust: 'member', created_at: new Date(Date.now() - 3_600_000).toISOString() }
+  const msg = { id: '00000000-0000-4000-8000-000000000690', from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_agent: NAME, body: '信', trust: 'member', created_at: new Date(Date.now() - 3_600_000).toISOString() }
   const acks = []
   const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: [msg] }), ack: async ids => { acks.push(...ids); return {} }, readSync: async () => { throw new Error('連不上') } }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000, backlogAfterMs: 300_000 })
   await core.pull('test')
-  assert.equal(core.snapshot().friends.find(x => x.id === 'W/W-政策').unread, 1)
+  assert.equal(core.snapshot().friends.find(x => x.id === fid('W', 'W-政策')).unread, 1)
   assert.deepEqual(acks, [msg.id])
 })

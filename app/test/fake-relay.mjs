@@ -1,8 +1,18 @@
 // 本機假 relay（測試與 --shot 驅動用）：只在記憶體裡，不碰真實後端。
 // 行為照 supabase/functions/relay/index.ts：x-relay-key 標頭、list／inbox&agent／ack&agent／send／whoami。
 import http from 'node:http'
+import { createHash } from 'node:crypto'
 
 export const U = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
+// 夥伴代號（#2479 名字根治）：測試用的名字（節點＋視窗名）換成固定的假代號 p_ 加 20 個十六進位字元，同一個名字永遠同一個代號。
+// 名單的視窗列與來信預設自動帶上（要沒有代號就明給 partner_id: null／from_partner_id: null），測試比對對話鍵用 fid(節點, 名字)＝「節點/代號」
+export const PID = (node, name) => `p_${createHash('sha1').update(`${node}\n${name}`).digest('hex').slice(0, 20)}`
+export const fid = (node, name) => [node, PID(node, name)].join('/')
+// 名單成員補代號：視窗列沒寫 partner_id 就算一個；程式掃描出來的（kind: process）本來就沒有；寫了 null 就是沒有
+export const withCodes = m => ({ ...m, agents: (m.agents ?? []).map(a => {
+  if ('partner_id' in a || a.kind === 'process') return a   // 明給 partner_id（含 null＝後台沒有這位的代號）就照給的
+  return { ...a, partner_id: PID(m.id, a.name) }
+}) })
 export const FAKE_KEY = 'fake-machine-key'
 
 // avatars：節點 → data URL（設備上傳的大頭貼）。名單每個節點帶 avatar_updated_at（沒上傳＝沒有這個欄位）；圖用 GET avatar&node=<節點> 取。
@@ -35,7 +45,7 @@ export async function startFakeRelay({ node = 'T', members = [], mails = [], roo
     }
     if (req.headers['x-relay-key'] !== FAKE_KEY) return out(401, { error: 'unauthorized' })
     if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test' })
-    if (action === 'list') return out(200, { members: st.members.map(m => (st.avatars[m.id] ? { ...m, avatar_updated_at: st.avatars[m.id].at } : m)) })
+    if (action === 'list') return out(200, { members: st.members.map(m => { const c = withCodes(m); return st.avatars[m.id] ? { ...c, avatar_updated_at: st.avatars[m.id].at } : c }) })
     if (action === 'avatar' && req.method === 'GET') {
       const a = st.avatars[u.searchParams.get('node')]
       return a ? out(200, { node: u.searchParams.get('node'), avatar: a.data, avatar_updated_at: a.at }) : out(404, { error: 'not_found' })
@@ -143,6 +153,7 @@ export async function startFakeRelay({ node = 'T', members = [], mails = [], roo
   st.close = () => new Promise(r => { srv.closeAllConnections?.(); srv.close(r) })
   st.mail = (n, extra = {}) => {
     const m = { id: U(n), from_node: 'W', from_agent: 'W-政策', to_node: node, to_agent: 'T-ASN', body: `信${n}`, reply_to: null, created_at: '2026-10-20T08:00:00Z', trust: 'member', expects_reply: true, acked: false, ...extra }
+    if (!('from_partner_id' in m)) m.from_partner_id = PID(m.from_node, m.from_agent)   // 後台依寄件名換好的寄件夥伴代號（沒帶就照名字算；明給 null＝後台換不出代號）
     st.mails.push(m)
     return m
   }

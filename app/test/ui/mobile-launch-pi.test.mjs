@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, PI_REMOTE_NO_PI, buildLaunchRequest, launchFormError, launchPiChoice, launchVendors, remotePi } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { autoRunFor } from '../../ui/lib/launch/auto-run.mjs'
+import { PID } from '../fake-relay.mjs'
 
 // 手機畫面用的自動開法（m.js 的 lchAuto）：那台有沒有 pi、pi 能不能帶這家的模型
 const autoOf = (row, launcher) => { const pc = launchPiChoice(row, launcher); return autoRunFor(row, { local: false, piInstalled: remotePi(launcher).installed, piReady: pc.ok, piWhy: pc.why }) }
@@ -69,7 +70,8 @@ test('舊版電腦提醒與開好時寫出實際模型（asn真 審 #471）', as
   const { PI_REMOTE_VERSION_NOTE, appearedModel, progressView } = await import('../../ui/lib/mobile/mobile-launch.mjs')
   assert.match(PI_REMOTE_VERSION_NOTE, /預設模型/)
   assert.doesNotMatch(PI_REMOTE_VERSION_NOTE, /\d+\.\d+\.\d+/, '畫面上不寫版本號')
-  const friends = [{ node: 'H', agent: '小皮', status: 'online', model: 'minimax/MiniMax-M3' }, { node: 'H', agent: '舊的', status: 'offline', model: 'x' }]
+  // 好友帶夥伴代號（#2479）：開好後等名單出現，是拿使用者打的名字對名單上有代號的好友
+  const friends = [{ node: 'H', agent: '小皮', partnerId: PID('H', '小皮'), status: 'online', model: 'minimax/MiniMax-M3' }, { node: 'H', agent: '舊的', partnerId: PID('H', '舊的'), status: 'offline', model: 'x' }]
   assert.equal(appearedModel(friends, 'H', '小皮'), 'minimax/MiniMax-M3')
   assert.equal(appearedModel(friends, 'H', '舊的'), '', '離線的不算')
   assert.equal(progressView(null, true, '小皮', 'minimax/MiniMax-M3').text, '「小皮」已經開好了（型號：minimax/MiniMax-M3），可以直接對話。')

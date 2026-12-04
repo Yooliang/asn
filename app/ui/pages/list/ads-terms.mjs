@@ -22,7 +22,7 @@ import { MODEL_CATALOG, pendingFriend } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
 import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, modelNotAppliedNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
-import { friendId } from '../../lib/roster/roster.mjs'
+import { resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest } from '../../lib/mobile/mobile-launch.mjs'
 import { localLaunchRequest } from '../../lib/launch/auto-run.mjs'
@@ -87,9 +87,11 @@ export async function submitPartnerDlg() {
     void saveLaunchPrefs()
     closePartnerDlg()
     if (partnerDlg.node === info.node && !foregroundOnly && !existingHit && partnerDlg.firstMessage.trim()) {
+      const first = { node: partnerDlg.node, name: partnerDlg.name.trim(), text: partnerDlg.firstMessage.trim() }
       setTimeout(async () => {
-        const id = friendId(partnerDlg.node, partnerDlg.name.trim())
-        if (core.friends.has(id)) await core.send(id, partnerDlg.firstMessage.trim())
+        const target = resolveTyped([...core.friends.values()], first.node, first.name, { live: true })   // 使用者打的名字 → 名單上那一位的代號
+        if (target) await core.send(target.id, first.text)
+        else console.info('[ASN] 剛開的夥伴還沒出現在名單上（或同名不只一位），第一句話沒有送出', first.name)
       }, 8000)
     }
   } catch (e) {

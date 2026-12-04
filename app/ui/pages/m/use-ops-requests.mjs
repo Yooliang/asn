@@ -1,7 +1,7 @@
 // use-ops-requests：手機版主程式（ui/pages/m/m.js）setup() 本體的第 4 段（#2479 清債，只搬不改）。
 // 原本在 m.js 第 1095～1449 行；順序不變，前面段落宣告的名字由參數傳進來，後面段落用到的名字從回傳值拿。
 // 這段的函式執行時才會用到、但在後面段落才宣告的名字，原本同在一個 setup 裡；這裡先宣告成 let，主檔在那些名字宣告完之後呼叫 bindLate 補上。
-import { pinMenuLabel, renamedChatId as renamedPinId } from '../../lib/chat/chat-pins.mjs'
+import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
 import { opsNav, secretNav, termReqNav, permReqNav, HOME_TAB } from '../../lib/mobile/mobile.mjs'
 import {
   LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, modelUsedOf, appearedIn, appearedModel, launchErrorText,
@@ -27,8 +27,8 @@ import {
   POLL_MS as TQ_POLL_MS, TEXT as TERMREQ_TEXT, countdownText as tqCountdownText,
   decideArgs as tqDecideArgs, errorText as tqError, normalizeList as tqList, nextToAsk as tqNext
 } from '../../lib/term/term-ask.mjs'
-import { friendId } from '../../lib/roster/roster.mjs'
-import { MODEL_NOTE, opLineNote, opStep, renamedChatId, runFor, showsInSheet, viewUpdater } from '../../lib/mobile/mobile-ops.mjs'
+import { resolveTyped } from '../../lib/partner-id.mjs'
+import { MODEL_NOTE, opLineNote, opStep, runFor, showsInSheet, viewUpdater } from '../../lib/mobile/mobile-ops.mjs'
 import { buildPartnerMenu } from '../../lib/partner/partner-menu.mjs'
 import { headCallView } from '../../lib/call/head-call.mjs'
 import {
@@ -82,7 +82,7 @@ export function useOpsRequests({
         if (lch.id !== t.id) return
         Object.assign(lch, { vphase: v.phase, text: v.text })
         if (appeared) {
-          lch.friendId = friendId(t.node, t.name)
+          lch.friendId = resolveTyped(friends.value, t.node, t.name, { live: true })?.id ?? ''
           if (!(nav.tab === PAGE_TAB && fourthPage.value?.kind === 'launch')) banner.value = { id: lch.friendId, nick: t.name, line: '已經開好了，點一下開始對話', status: 'online', hue: 200 }
           return
         }
@@ -235,14 +235,9 @@ export function useOpsRequests({
       showResult(r.ok ? 'ok' : 'fail', r.text)
     }
     const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), onDone: d => { void afterOpDone(d) } })
-    async function afterOpDone({ op, view, friend: f, input }) {
+    async function afterOpDone({ op }) {
       if (op === 'archive' || op === 'unarchive') return
-      await core.refreshRoster()   // 狀態與名字變了：重新拉名單；改名後對話分頁跳到新名字
-      const next = renamedChatId(f, op, input, view)
-      if (!next) return
-      opRunner.move(f.id, next)   // 進度與自動消失的倒數都跟著新名字走，舊名字那格清掉
-      prefs.chatPins = renamedPinId(prefs.chatPins, f.id, next)   // 釘選跟著換成新的對話位址（#1479）
-      if (lastChat.value === f.id && core.friends.get(next)) lastChat.value = next   // 只有正在看的那一位才跟著跳；從名單改別人的名字不動對話頁
+      await core.refreshRoster()   // 狀態與名字變了：重新拉名單；對話鍵是夥伴代號，改名不換鍵，進度、釘選與正在看的對話都不用搬
     }
     async function execOp(f, op, input) {
       if (!showsInSheet(op)) { await opRunner.start(f, op, input); return }

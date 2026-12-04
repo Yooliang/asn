@@ -5,8 +5,8 @@ import { pctOf } from '../account/context-usage.mjs'
 import { isLegacyNoticeName, isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../partner/awaiting.mjs'
 import { LIVE_SCREEN_STATUSES, screenStatusOf } from '../partner/partner-status.mjs'
+import { friendId, isPartnerId, procFriendId, procPidOf } from '../partner-id.mjs'
 
-const PARTNER_ID = /^p_[0-9a-f]{20}$/
 // 後台給的這台電腦的 Claude 外掛狀態（claude_mod：state／version／reason）→ 乾淨的物件；舊後台沒有或格式不對＝null
 const MOD_STATES = new Set(['installed', 'removed', 'no_claude', 'failed', 'update_failed', 'checking'])
 export function modOf(m) {
@@ -32,7 +32,6 @@ export const isDeviceLiveStatus = s => DEVICE_LIVE_STATUSES.includes(s)
 // 名單標 kind＝process 的，以及舊版掃描條目的名字格式（「引擎 #pid」「引擎 · 供應商 #pid」，可帶（前景）／（背景））
 export const PROCESS_NAME_RE = /^[A-Za-z0-9._-]+(?: · [A-Za-z0-9._-]+)? #\d+(?:（[^）]*）)?$/
 export const isProcessName = name => PROCESS_NAME_RE.test(String(name ?? ''))
-export const friendId = (node, agent) => `${node}/${agent ?? ''}`
 // 收發室自己（名字結尾「收發室」）不當好友
 export const isRelayRoom = name => isLegacyNoticeName(name)   // 也含系統通知的固定寄件人「ASN 通知」
 
@@ -90,11 +89,18 @@ export function piModelNote(a) {
 // 後台記的最後活動時間（E1～E3 #397：寄信、群組發言、橋回報的收信與忙碌）ISO 字串 → 毫秒；沒有或壞值＝null
 export const activeAtOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
 
-export function buildFriends(members, { selfNode, selfName } = {}) {
+// 沒有夥伴代號、所以暫時不能對話的在線條目：畫面上講有幾位（電腦版名單底部、手機版頂端狀態列共用同一句）
+export const unnumberedText = n => `有 ${n} 位夥伴還沒登記好，暫時不在名單上`
+export const UNNUMBERED_TIP = '它們的視窗開著，但登記還沒完成，暫時不能對話；通常過一會兒就會出現在名單上'
+
+// 好友一律以「節點/夥伴代號」為鍵（lib/partner-id.mjs）；名字只拿來顯示。名單上沒有代號的條目沒辦法對話、也不能做需要代號的動作，
+// 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」。
+// 本機程式掃描出來的條目（kind＝process，使用者自己在終端機開的）本來就沒有代號，以「節點/proc:程序編號」為鍵，只顯示。
+export function buildFriends(members, { selfNode, selfName } = {}, skipped = []) {
   const out = []
   // 同一個夥伴 ID 只留一筆（改名後後台的離線成員還掛著舊名）：先掃一遍記下「有在線的夥伴 ID」，離線的同夥伴不列
   const livePids = new Set()
-  for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.online !== false && PARTNER_ID.test(String(a.partner_id ?? ''))) livePids.add(a.partner_id)
+  for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.online !== false && isPartnerId(a.partner_id)) livePids.add(a.partner_id)
   const pidDone = new Set()
   for (const m of Array.isArray(members) ? members : []) {
     if (!m || typeof m.id !== 'string') continue
@@ -109,16 +115,18 @@ export function buildFriends(members, { selfNode, selfName } = {}) {
       if (isRelayRoom(a.name)) continue
       if (m.id === selfNode && a.name === selfName) continue
       if (off && (a.kind === 'process' || isProcessName(a.name))) continue   // 程序條目消失就消失：不進離線列（含舊版留下、沒標 kind 的殘影）
-      if (seen.has(a.name)) continue
-      const pid = PARTNER_ID.test(String(a.partner_id ?? '')) ? a.partner_id : ''
+      const pid = isPartnerId(a.partner_id) ? a.partner_id : ''
       const isOff = off || a.online === false
+      const id = pid ? friendId(m.id, pid) : isProcEntry(a) || isProcessName(a.name) ? procFriendId(m.id, procPidOf(a.name)) : ''
+      if (!id) { if (!isOff) skipped.push({ node: m.id, name: a.name }); continue }   // 沒有代號：不列成好友（不拿名字當鍵）
+      if (seen.has(id)) continue
       if (pid && (isOff ? livePids.has(pid) : pidDone.has(pid))) continue
       if (pid && !isOff) pidDone.add(pid)
-      seen.add(a.name)
+      seen.add(id)
       // 認出來的夥伴（aw）由狀態字說明，psm 不重複寫 detail
       const aw = !(isOff || a.online === false) && isAwaitingEntry(a) ? awaitingName(a.name) : ''   // 視窗開著、還沒進到對話的夥伴（#1635）：名單上是「僅顯示」條目，新版畫面認出來另外標示
       out.push({
-        id: friendId(m.id, a.name), node: m.id, device: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '', agent: a.name, nick: aw || (isProcEntry(a) ? procDisplayName(a.name) || a.name : a.name),
+        id, node: m.id, device: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '', agent: a.name, nick: aw || (isProcEntry(a) ? procDisplayName(a.name) || a.name : a.name),
         psm: aw ? '' : hiddenPsm(a), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct),   // 上下文已用％（選填；離線或舊後台沒有＝null）
         modLoaded: isOff || a.online === false || typeof a.mod_loaded !== 'boolean' ? null : a.mod_loaded,   // 這個視窗有沒有載入外掛（選填；離線或舊後台沒有＝null）
         elevated: !(isOff || a.online === false) && a.elevated === true,   // 視窗是系統管理員身分開的、收發室轉不進去（選填；舊後台沒有＝false）
@@ -127,22 +135,22 @@ export function buildFriends(members, { selfNode, selfName } = {}) {
         onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcEntry(a)),
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         archived: a.archived === true,   // 封存（記在帳號層；舊後台沒有這個鍵＝沒封存）。每次名單都明寫，才不會被記住的舊值蓋掉
-        ...(PARTNER_ID.test(String(a.partner_id ?? '')) ? { partnerId: a.partner_id } : {}),   // 夥伴 ID（#153）：只在內部用來查往來記錄與交接檔資料夾，不顯示
+        ...(pid ? { partnerId: pid } : {}),   // 夥伴代號：好友的鍵、查往來記錄與交接檔資料夾、對電腦版命令認人都靠它，不顯示
       })
     }
   }
   return out
 }
 
-// 後台每台電腦帶的「已封存的鍵」（archived_keys：夥伴 ID 或 n:節點/名字）→ 一個集合。舊後台沒有＝空集合。
-// 名單上沒有的夥伴（早已離線超過期限、改名殘留、本機存檔裡有往來記錄的舊好友）靠它判斷有沒有封存。
+// 後台每台電腦帶的「已封存的鍵」（archived_keys：夥伴代號）→ 一個集合。舊後台沒有＝空集合；舊格式（n:節點/名字）的鍵不認。
+// 名單上沒有的夥伴（早已離線超過期限、本機存檔裡有往來記錄的舊好友）靠它判斷有沒有封存。
 export function archivedKeysOf(members) {
   const out = new Set()
-  for (const m of Array.isArray(members) ? members : []) for (const k of Array.isArray(m?.archived_keys) ? m.archived_keys : []) if (typeof k === 'string' && k) out.add(k)
+  for (const m of Array.isArray(members) ? members : []) for (const k of Array.isArray(m?.archived_keys) ? m.archived_keys : []) if (isPartnerId(k)) out.add(k)
   return out
 }
-// 夥伴 ID 與「n:節點/名字」兩種鍵，任一個在集合裡就算已封存
-export const isKeyArchived = (keys, f) => Boolean(keys && keys.size && ((f?.partnerId && keys.has(f.partnerId)) || keys.has(`n:${f?.node}/${f?.agent}`)))
+// 夥伴代號在集合裡就算已封存
+export const isKeyArchived = (keys, f) => Boolean(keys && keys.size && f?.partnerId && keys.has(f.partnerId))
 
 // 把「這次名單」和「記得的好友（有過對話）」合併：名單裡的 → 線上／忙碌；記得但不在名單 → 離線
 // archivedKeys：後台的封存鍵（archivedKeysOf）。封存旗標每次重算：名單自己帶的 archived，或任一種鍵命中；不沿用記住的舊值

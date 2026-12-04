@@ -7,22 +7,27 @@ import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { groupHeading } from '../../ui/lib/roster/tabs.mjs'
 import { rosterGroups } from '../../ui/lib/mobile/mobile.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID, fid } from '../fake-relay.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const PID = 'p_0123456789abcdef0123'
 const FIXED = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'archive']   // 選單固定項目與順序
-const F = (node, agent, o = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
+// 好友的對話鍵＝節點/夥伴代號（#2479）；名單上的好友一定有代號，封存只認代號
+const F = (node, agent, o = {}) => ({ id: fid(node, agent), partnerId: PID(node, agent), node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
+const P = (agent, o = {}) => ({ name: agent, partner_id: PID('H', agent), ...o })   // 後台名單的一位成員（帶代號）
 
-test('名單轉換：後台的 archived 旗標變成 friend.archived；沒帶（舊後台）＝沒封存；離線成員也一樣', () => {
-  const members = [{ id: 'H', name: '家用機', agents: [{ name: '小文', partner_id: PID, archived: true }, { name: '小武' }], offline_agents: [{ name: '小離', archived: true }, { name: '小舊', archived: false }] }]
+test('名單轉換：後台的 archived 旗標變成 friend.archived；沒帶（舊後台）＝沒封存；離線成員也一樣；沒有代號的不列', () => {
+  const members = [{ id: 'H', name: '家用機', agents: [P('小文', { archived: true }), P('小武'), { name: '沒代號', archived: true }], offline_agents: [P('小離', { archived: true }), P('小舊', { archived: false }), { name: '沒代號離線', archived: true }] }]
   const out = Object.fromEntries(buildFriends(members).map(f => [f.agent, f]))
   assert.deepEqual([out['小文'].archived, out['小武'].archived, out['小離'].archived, out['小舊'].archived], [true, false, true, false])
-  assert.equal(out['小文'].partnerId, PID)
+  assert.equal(out['小文'].partnerId, PID('H', '小文'))
+  assert.equal(out['小文'].id, fid('H', '小文'), '鍵是節點/代號')
   assert.equal(out['小離'].status, 'offline')
+  assert.deepEqual(Object.keys(out).sort(), ['小文', '小武', '小離', '小舊'].sort(), '沒有代號的（在線與離線）都不列成好友')
 })
 
-test('封存與改名去重並存：同夥伴 ID 的舊名離線列只留一筆，且封存旗標跟著留下的那筆', () => {
-  const members = [{ id: 'H', name: '家用機', agents: [{ name: '新名', partner_id: PID, archived: true }], offline_agents: [{ name: '舊名', partner_id: PID, archived: true }, { name: '別位', archived: false }] }]
+test('封存與改名去重並存：同夥伴代號的舊名離線列只留一筆，且封存旗標跟著留下的那筆', () => {
+  const OLD = PID('H', '新名')   // 同一位：先叫舊名、現在叫新名，代號不變
+  const members = [{ id: 'H', name: '家用機', agents: [{ name: '新名', partner_id: OLD, archived: true }], offline_agents: [{ name: '舊名', partner_id: OLD, archived: true }, P('別位', { archived: false })] }]
   const f = buildFriends(members)
   assert.deepEqual(f.map(x => [x.agent, x.archived]).sort(), [['別位', false], ['新名', true]])
 })
@@ -71,13 +76,18 @@ test('選單：能管理的視窗最後一項是「封存」（已封存的是�
   assert.equal(archiveMenuItem(F('H', 'a'), { supported: false }).ok, false)
 })
 
-test('送出：內容只含節點、名字、旗標與（有的話）夥伴 ID；成功與失敗都是純中文，不露節點與夥伴 ID', async () => {
-  assert.deepEqual(buildArchiveRequest(F('H', '小文', { partnerId: PID }), true), { node: 'H', name: '小文', archived: true, partner_id: PID })
-  assert.deepEqual(buildArchiveRequest(F('H', '小文'), false), { node: 'H', name: '小文', archived: false })
+test('送出：內容只含節點、夥伴代號與旗標（不送名字）；成功與失敗都是純中文，不露節點與夥伴代號；沒有代號的不送', async () => {
+  assert.deepEqual(buildArchiveRequest(F('H', '小文'), true), { node: 'H', partner_id: PID('H', '小文'), archived: true })
+  assert.deepEqual(buildArchiveRequest(F('H', '小文'), false), { node: 'H', partner_id: PID('H', '小文'), archived: false })
+  assert.equal('name' in buildArchiveRequest(F('H', '小文'), true), false, '認人只送代號，不送名字')
   const seen = []
-  const ok = await runArchive({ partnerArchive: async b => { seen.push(b); return { ok: true, archived: true } } }, F('H', '小文', { partnerId: PID }), true)
+  const ok = await runArchive({ partnerArchive: async b => { seen.push(b); return { ok: true, archived: true } } }, F('H', '小文'), true)
   assert.equal(ok.ok, true); assert.match(ok.text, /已封存/); assert.doesNotMatch(ok.text, /p_[0-9a-f]{20}|\bH\b/)
-  assert.deepEqual(seen, [{ node: 'H', name: '小文', archived: true, partner_id: PID }])
+  assert.deepEqual(seen, [{ node: 'H', partner_id: PID('H', '小文'), archived: true }])
+  const noCode = []
+  const unreg = await runArchive({ partnerArchive: async b => { noCode.push(b); return { ok: true } } }, F('H', '小文', { partnerId: undefined }), true)
+  assert.deepEqual([unreg.ok, unreg.text], [false, '這位夥伴還沒登記好，暫時不能封存；稍後再試'], '還沒有代號：直接回說還沒登記好')
+  assert.deepEqual(noCode, [], '沒有代號就不送出')
   assert.match((await runArchive({ partnerArchive: async () => ({ ok: true }) }, F('H', 'a'), false)).text, /取消封存/)
   const bad = async msg => await runArchive({ partnerArchive: async () => { throw new Error(msg) } }, F('H', 'a'), true)
   assert.match((await bad('尚未登入，無法封存夥伴')).text, /登入/)

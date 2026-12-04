@@ -6,22 +6,24 @@ import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { batchOf, cleanMarks, lastIncomingAt, mergeMarks, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../../ui/lib/chat/read-sync.mjs'
 import { memStore, sleep } from '../helpers.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID as pidOf, fid } from '../fake-relay.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const PID = 'p_0123456789abcdef0123'
+const PID = pidOf('H', '小文')   // 後台名單給這位的夥伴代號
+const FID = fid('H', '小文')     // 這位的對話鍵「節點/代號」
 
-test('對話鍵：夥伴 ID 優先；否則 n:節點/名字；群組 g:代號；壞資料回 null；電腦與手機算出同一個值', () => {
+test('對話鍵：好友就是夥伴代號；群組 g:代號；沒有代號或壞資料回 null（不同步）；電腦與手機算出同一個值', () => {
   assert.equal(readKey({ node: 'H', agent: '小文', partnerId: PID }), PID)
-  assert.equal(readKey({ node: 'H', agent: '小文' }), 'n:H/小文')
-  assert.equal(readKey({ node: 'H', agent: '' }), 'n:H/', '總機（沒有名字）也有鍵')
+  assert.equal(readKey({ node: 'H', agent: '小文' }), null, '沒有夥伴代號就不同步，不拿名字當鍵')
+  assert.equal(readKey({ node: 'H', agent: '' }), null, '總機（沒有名字）也沒有鍵')
   assert.equal(readKey({ room: 'room_1' }), 'g:room_1')
   assert.equal(readKey({ room: 'a b' }), null)
   assert.equal(readKey({ node: 'a/b', agent: 'x' }), null)
   assert.equal(readKey({ node: 'H', agent: 'a\nb' }), null)
-  assert.equal(readKey({ node: 'H', agent: 'x', partnerId: 'p_bad' }), 'n:H/x', '夥伴 ID 格式不對就退回節點＋名字')
+  assert.equal(readKey({ node: 'H', agent: 'x', partnerId: 'p_bad' }), null, '夥伴代號格式不對不退回節點＋名字')
   assert.equal(readKey(null), null)
-  // 與封存同一套寫法（後台 archive 鍵）
-  assert.equal(readKey({ node: 'H', agent: '沒夥伴' }), 'n:H/沒夥伴')
+  // 與封存同一套寫法（後台 archive 鍵）：改名不換鍵
+  assert.equal(readKey({ node: 'H', agent: '小文（改名後）', partnerId: PID }), readKey({ node: 'H', agent: '小文', partnerId: PID }))
   // 兩端都用 core.mjs 的同一個函式，不得各寫一份
   assert.match(read('ui', 'lib', 'core/core.mjs'), /import \{[^}]*readKey[^}]*\} from '\.\.\/chat\/read-sync\.mjs'/)
   assert.doesNotMatch(jsSource('ui/pages/m/m.js') + read('ui', 'pages/list/list.js'), /readKey\s*=|function readKey/)
@@ -35,14 +37,19 @@ test('純函式：最後一則收到的信、已讀位置之後還有幾則、�
   assert.equal(unreadAfter(log, 0), 3)
   assert.equal(unreadAfter(log, 10), 2)
   assert.equal(unreadAfter(log, 30), 0)
-  assert.deepEqual(mergeMarks({ a1x: 5, b2y: 9 }, { a1x: 7, b2y: 3, c3z: 1 }), { a1x: 7, b2y: 9, c3z: 1 })
-  assert.deepEqual(cleanMarks({ ok1: 5.9, ab: 5, neg: -1, str: '5', big: 1e15, nan: NaN }), { ok1: 5 })
+  const [a1, b2, c3] = ['a1x', 'b2y', 'c3z'].map(n => pidOf('H', n))
+  assert.deepEqual(mergeMarks({ [a1]: 5, [b2]: 9 }, { [a1]: 7, [b2]: 3, [c3]: 1 }), { [a1]: 7, [b2]: 9, [c3]: 1 })
+  const [ok1, neg, str, big, nan] = ['ok1', 'neg', 'str', 'big', 'nan'].map(n => pidOf('H', n))
+  assert.deepEqual(cleanMarks({ [ok1]: 5.9, ab: 5, [neg]: -1, [str]: '5', [big]: 1e15, [nan]: NaN }), { [ok1]: 5 })
+  assert.deepEqual(cleanMarks({ [ok1]: 5, 'g:room_1': 8, 'g:a b': 9, 'n:H/小文': 7, 'n:H/': 6, 'p_bad': 4 }), { [ok1]: 5, 'g:room_1': 8 }, '只收夥伴代號與 g:群組；舊的 n:節點/名字（和格式不對的代號）一律丟掉')
+  assert.deepEqual(mergeMarks({ 'n:H/小文': 5 }, { [a1]: 2 }), { [a1]: 2 }, '合併時舊格式的鍵也不留')
   assert.deepEqual(cleanMarks([1]), {})
   assert.deepEqual(cleanMarks(null), {})
-  const dirty = Object.fromEntries(Array.from({ length: 130 }, (_, i) => [`n:H/${i}`, i + 1]))
+  const dirty = Object.fromEntries(Array.from({ length: 130 }, (_, i) => [pidOf('H', `視窗${i}`), i + 1]))
   const b = batchOf(dirty)
   assert.equal(b.length, 100)
-  assert.deepEqual(b[0], { key: 'n:H/129', at: 130 }, '較新的先送')
+  assert.deepEqual(b[0], { key: pidOf('H', '視窗129'), at: 130 }, '較新的先送')
+  assert.deepEqual(batchOf({ 'n:H/舊的': 99 }), [], '舊格式的待送不會送出去')
   assert.ok(readSyncUnsupported('read_sync HTTP 404 not_found') && !readSyncUnsupported('read_sync 連線失敗'))
   assert.ok(readSyncSignedOut('尚未登入，無法同步已讀') && !readSyncSignedOut('x'))
 })
@@ -71,12 +78,12 @@ function fakeAccount() {
     },
   }
 }
-const mailAt = (id, t) => ({ id, to_agent: 'D-ASN', from_node: 'H', from_agent: '小文', body: `m${id}`, created_at: new Date(t).toISOString() })
+const mailAt = (id, t) => ({ id, to_agent: 'D-ASN', from_node: 'H', from_agent: '小文', from_partner_id: PID, body: `m${id}`, created_at: new Date(t).toISOString() })
 function device(acct, mail, store = memStore()) {
   const core = new AsnCore({ transport: acct.transportFor(mail), store, selfNode: 'D', windowName: 'D-ASN', pollMs: 3_600_000, rosterMs: 3_600_000 })
   return core
 }
-const unreadOf = core => core.snapshot().friends.find(f => f.id === 'H/小文').unread
+const unreadOf = core => core.snapshot().friends.find(f => f.id === FID).unread
 
 test('多端：A 讀了，B 下一次同步就消掉未讀；只讀一部分就只消一部分', async () => {
   const acct = fakeAccount()
@@ -84,12 +91,12 @@ test('多端：A 讀了，B 下一次同步就消掉未讀；只讀一部分就�
   const B = device(acct, [mailAt('1', 1000), mailAt('2', 2000), mailAt('3', 3000)])
   await A.start(); await B.start()
   assert.equal(unreadOf(A), 2); assert.equal(unreadOf(B), 3)
-  A.markRead('H/小文')
+  A.markRead(FID)
   await sleep(3300)
   assert.deepEqual(acct.marks, { [PID]: 2000 }, '後台記的是最後一則收到的信的時間，不是設備時鐘')
   await B.syncReads()
   assert.equal(unreadOf(B), 1, 'B 還有一則比已讀位置新的')
-  B.markRead('H/小文')
+  B.markRead(FID)
   assert.equal(unreadOf(B), 0)
   await A.stop(); await B.stop()
 })
@@ -98,7 +105,7 @@ test('多端：已讀位置只往前——舊設備晚送較舊的位置不會�
   const acct = fakeAccount()
   const A = device(acct, [mailAt('1', 1000), mailAt('2', 2000)])
   await A.start()
-  A.markRead('H/小文')
+  A.markRead(FID)
   await A.syncReads()
   assert.equal(acct.marks[PID], 2000)
   await A.transport.readSync({ marks: [{ key: PID, at: 500 }] })
@@ -125,11 +132,11 @@ test('節流：連讀多位只打一次；讀同一位不重送；沒有新進�
   const A = device(acct, [mailAt('1', 1000)])
   await A.start()
   acct.calls.length = 0
-  A.markRead('H/小文'); A.markRead('H/小文'); A.markRead('H/小文')
+  A.markRead(FID); A.markRead(FID); A.markRead(FID)
   await sleep(3300)
   assert.equal(acct.calls.length, 1, '三次標已讀只回寫一次')
   assert.deepEqual(acct.calls[0].marks, [{ key: PID, at: 1000 }])
-  A.markRead('H/小文'); await sleep(3300)
+  A.markRead(FID); await sleep(3300)
   assert.equal(acct.calls.length, 1, '位置沒前進就不再送')
   await A.stop()
 })
@@ -152,7 +159,7 @@ test('離線：本機先記，連上後補送；存檔後重開也不遺失待�
   const A = device(acct, [mailAt('1', 1000)], store)
   await A.start()
   acct.offline = true
-  A.markRead('H/小文')
+  A.markRead(FID)
   await sleep(3300)
   assert.deepEqual(acct.marks, {}, '離線時沒送出')
   await A.flush()
@@ -172,7 +179,7 @@ test('相容：舊後台（404）靜默退回本機行為且這次不再問；�
   const logs = []
   const A = new AsnCore({ transport: acct.transportFor([mailAt('1', 1000)]), store: memStore(), selfNode: 'D', windowName: 'D-ASN', log: m => logs.push(m), pollMs: 3_600_000, rosterMs: 3_600_000 })
   await A.start()
-  A.markRead('H/小文')
+  A.markRead(FID)
   assert.equal(unreadOf(A), 0, '本機照樣清')
   await A.syncReads()
   assert.equal(A.readOff, true)
@@ -183,13 +190,13 @@ test('相容：舊後台（404）靜默退回本機行為且這次不再問；�
   const acct2 = fakeAccount(); acct2.signedOut = true
   const logs2 = []
   const B = new AsnCore({ transport: acct2.transportFor([mailAt('1', 1000)]), store: memStore(), selfNode: 'D', windowName: 'D-ASN', log: m => logs2.push(m), pollMs: 3_600_000, rosterMs: 3_600_000 })
-  await B.start(); B.markRead('H/小文'); await sleep(3300)
+  await B.start(); B.markRead(FID); await sleep(3300)
   assert.equal(B.readOff, false, '沒登入不算不支援，登入後會再試')
   assert.deepEqual(logs2.filter(l => /read_sync/.test(l)), [])
   await B.stop()
   const old = acct.transportFor([mailAt('1', 1000)]); delete old.readSync
   const C = new AsnCore({ transport: old, store: memStore(), selfNode: 'D', windowName: 'D-ASN', pollMs: 3_600_000, rosterMs: 3_600_000 })
-  await C.start(); C.markRead('H/小文'); assert.equal(unreadOf(C), 0); await C.stop()
+  await C.start(); C.markRead(FID); assert.equal(unreadOf(C), 0); await C.stop()
 })
 
 test('守門：兩端 transport、Rust 指令（電腦與手機清單都有）、本人簽章、後台只對 read_sync 讀簽章', () => {

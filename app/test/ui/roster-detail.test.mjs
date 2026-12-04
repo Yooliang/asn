@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildFriends, psmOf, statusOf } from '../../ui/lib/roster/roster.mjs'
+import { withCodes } from '../fake-relay.mjs'
 
 test('psmOf：資料夾加說明用「・」連接，只有其一就單獨顯示，沒有就空', () => {
   assert.equal(psmOf({ cwd_label: 'proj', detail: '背景工作 2 件' }), 'proj・背景工作 2 件')
@@ -15,10 +16,10 @@ test('psmOf：資料夾加說明用「・」連接，只有其一就單獨顯示
 })
 
 test('buildFriends：waiting＝暫離且個人訊息帶說明；沒有 detail 的舊名單不變', () => {
-  const f = buildFriends([{ id: 'H', agents: [
+  const f = buildFriends([withCodes({ id: 'H', agents: [
     { name: 'H-甲', status: 'waiting', cwd_label: 'proj', detail: '等你回答' },
     { name: 'H-乙', status: 'idle', cwd_label: 'proj' },
-  ] }], { selfNode: 'X', selfName: 'X-ASN' })
+  ] })], { selfNode: 'X', selfName: 'X-ASN' })
   assert.equal(f[0].status, 'away')
   assert.equal(f[0].psm, 'proj・等你回答')
   assert.equal(f[1].psm, 'proj')
