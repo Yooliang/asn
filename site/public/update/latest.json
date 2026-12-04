@@ -1,15 +1,11 @@
 {
-  "version": "0.2.116",
-  "notes": "- 修正：夥伴程式當掉結束時，不會再被當成自己關掉而沒接回；現在會跟終端服務中斷一樣接回（或通知你）",
-  "pub_date": "2026-11-30T03:47:52.570Z",
+  "version": "0.2.117",
+  "notes": "- 改善：內部整理程式的資料夾分類，使用上沒有任何差別",
+  "pub_date": "2026-12-04T03:41:45.528Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjJYNml0Nktna0RHN0FzamNNeU1LZVB1YnMyUWVQZ2kvK1ZUQUZkRGZxRSs2K2hwbGVmc1NZYWFYaFhHT3U2azE0bmlQYnBHekRRUWJYVXlDWFk0VkFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDEwNDcyCWZpbGU6QVNOXzAuMi4xMTZfeDY0LXNldHVwLmV4ZQpEb0JyTW5ydkwrOFlCbFh4eDQ0aVplUzRjSXFBbU05dEJsaGlOY2x1WXcyRllyR3M3L2YwR0xnUkpCaHVHampvVldDcldpcmw3aVYrS3RoUHpFTzlCQT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.116_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9hY0hLb3lQekN0MmZxVWxLL0FkaVIrYzZzMTNFNVQ4TjBzc1FiemhjSkVuZ08ydGtqWmVabDVaalJmSXROclJHOHFQZnFkTlFPVDZaQWlNNXhPTmcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDExMDY3CWZpbGU6QVNOXzAuMi4xMTZfYW1kNjQuQXBwSW1hZ2UKVkRqaDM2WnhtTk5HUHQ1cmlHUm45aEt4Q1A1UjM4UHRRT1E0YlQ4UmpTODk4b29sdFJKbzZocHl0WWpSRVFlbll3TlJTaFo0eHNLdHA1MGNuQ0NnRGc9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.2.116_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNCR2pXNzdYUk9Uc2o0SitpRG5MK2R2aWhrNmF3ZElqenQzNFdBcDFlcTRkaHlJT0FlOUtTWmtSdmVmekNrc1F5T3VpaUIrWDM1NjI5ZS9QNEMwV3c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzU1NzA1CWZpbGU6QVNOXzAuMi4xMTdfeDY0LXNldHVwLmV4ZQppMWZqQTBNNDdwOUtMcEppOXAreklTMHVTOGdyMno1akR2UTArZlUva0xVRzJaekFid0RRV0RWd085QTZWM1pUZ3dzeVJXQ1JlamRLY3N6YkFiaXBCZz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.2.117_x64-setup.exe"
     }
   }
 }
