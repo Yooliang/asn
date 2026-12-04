@@ -3,18 +3,17 @@
  "rules": {
   "R1": {
    "app/src-tauri/src/launch/auto_resume.rs": 1,
-   "app/src-tauri/src/launch/resume_name.rs": 2,
-   "app/src-tauri/src/launch/screen_watch.rs": 1
+   "app/src-tauri/src/launch/resume_name.rs": 2
   },
   "R2": {
    "app/src-tauri/src/launch/auto_resume.rs": 3,
    "app/src-tauri/src/launch/awaiting.rs": 6,
    "app/src-tauri/src/launch/codex_open.rs": 1,
-   "app/src-tauri/src/launch/console.rs": 3,
+   "app/src-tauri/src/launch/console.rs": 2,
    "app/src-tauri/src/launch/console_resolve.rs": 3,
    "app/src-tauri/src/launch/resume.rs": 2,
    "app/src-tauri/src/launch/resume_name.rs": 1,
-   "app/src-tauri/src/launch/screen_watch.rs": 4,
+   "app/src-tauri/src/launch/screen_watch.rs": 3,
    "app/src-tauri/src/launch/stuck_notice.rs": 1,
    "app/src-tauri/src/launch/switch.rs": 2,
    "app/src-tauri/src/launch/taskmgr.rs": 1,
@@ -31,7 +30,6 @@
    "app/src-tauri/src/launch/subagents.rs": 1,
    "app/src-tauri/src/launch/switch.rs": 1,
    "app/src-tauri/src/launch/switch/cmdline.rs": 2,
-   "app/src-tauri/src/launch/taskmgr.rs": 2,
    "app/src-tauri/src/launch/tasks.rs": 1,
    "app/src-tauri/src/launch/term/facade.rs": 1,
    "app/src-tauri/src/launch/term/names.rs": 2,
@@ -59,7 +57,7 @@
    "app/src-tauri/src/launch/codex_open.rs": 7,
    "app/src-tauri/src/launch/codex_open/server.rs": 2,
    "app/src-tauri/src/launch/config.rs": 1,
-   "app/src-tauri/src/launch/console.rs": 8,
+   "app/src-tauri/src/launch/console.rs": 6,
    "app/src-tauri/src/launch/local.rs": 6,
    "app/src-tauri/src/launch/mux_watch.rs": 1,
    "app/src-tauri/src/launch/opening.rs": 5,
@@ -80,7 +78,7 @@
    "app/src-tauri/src/launch/term/facade.rs": 2,
    "app/src-tauri/src/launch/term/lookup.rs": 2,
    "app/src-tauri/src/launch/term/mux_ops.rs": 1,
-   "app/src-tauri/src/launch/term/names.rs": 2,
+   "app/src-tauri/src/launch/term/names.rs": 1,
    "app/src-tauri/src/launch/term/notices.rs": 8,
    "app/src-tauri/src/launch/term/screen_actions.rs": 9,
    "app/src-tauri/src/launch/term_restart_real.rs": 1,

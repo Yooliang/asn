@@ -2,9 +2,7 @@
  "note": "#2479 名字當鍵的現有寫法（規則 → 檔 → 處數）。只准減少；見 test/ui/name-key-guard.test.mjs",
  "rules": {
   "R1": {
-   "app/src-tauri/src/bridge/partner_ops/basic_ops.rs": 1,
    "app/src-tauri/src/bridge/partner_ops/engine_ops.rs": 1,
-   "app/src-tauri/src/bridge/partner_ops/resume_ops.rs": 1,
    "app/src-tauri/src/cli/caller.rs": 7,
    "app/src-tauri/src/cli/recv.rs": 1
   },

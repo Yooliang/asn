@@ -4,8 +4,7 @@
   "R1": {
    "app/src-tauri/src/bridge/core/held_notice.rs": 2,
    "app/src-tauri/src/bridge/core/roster_upload.rs": 1,
-   "app/src-tauri/src/bridge/name_files.rs": 1,
-   "app/src-tauri/src/bridge/name_map.rs": 6
+   "app/src-tauri/src/bridge/name_files.rs": 1
   },
   "R2": {
    "app/src-tauri/src/bridge/compact.rs": 2,
@@ -52,7 +51,6 @@
    "app/src-tauri/src/bridge/core/inbox_pull.rs": 1,
    "app/src-tauri/src/bridge/core/marks.rs": 4,
    "app/src-tauri/src/bridge/core/mux_notice.rs": 1,
-   "app/src-tauri/src/bridge/core/names.rs": 2,
    "app/src-tauri/src/bridge/core/rename.rs": 5,
    "app/src-tauri/src/bridge/core/reply_notices.rs": 1,
    "app/src-tauri/src/bridge/core/roster_notice.rs": 2,
@@ -68,7 +66,6 @@
    "app/src-tauri/src/bridge/login_alert.rs": 2,
    "app/src-tauri/src/bridge/mod.rs": 1,
    "app/src-tauri/src/bridge/name_gate.rs": 2,
-   "app/src-tauri/src/bridge/name_map.rs": 3,
    "app/src-tauri/src/bridge/pending.rs": 2,
    "app/src-tauri/src/bridge/roster.rs": 8,
    "app/src-tauri/src/bridge/worker/prompts.rs": 4,
