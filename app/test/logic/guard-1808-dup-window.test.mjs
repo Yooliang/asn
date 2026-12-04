@@ -24,7 +24,7 @@ test('#1352 守門：共用「正在開」登記——對話編號與夥伴代�
 const OPEN_ENTRIES = [
   { file: 'launch/local.rs', sig: 'pub fn partner_launch_local(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window_noted(', fail: /Err\(e\) => \{/, afterOpen: true },
   { file: 'launch/local.rs', sig: 'pub fn start_resumed_window(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window(', fail: /if opened\.is_err\(\) \{/, afterOpen: true },
-  { file: 'bridge/partner_ops/resume_ops.rs', sig: 'fn resume(&self, op: &Op)', claim: 'self.env.claim_opening(sid, name)', release: 'self.env.release_opening(sid, name)', open: 'self.env.launch(&plan)', fail: /if let Err\(e\) = self\.env\.launch\(&plan\) \{/, afterOpen: false },
+  { file: 'bridge/partner_ops/resume_ops.rs', sig: 'fn resume(&self, op: &Op)', claim: 'self.env.claim_opening(sid, &partner)', release: 'self.env.release_opening(sid, &partner)', open: 'self.env.launch(&plan)', fail: /if let Err\(e\) = self\.env\.launch\(&plan\) \{/, afterOpen: false },
 ]
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
