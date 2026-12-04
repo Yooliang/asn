@@ -1072,3 +1072,12 @@ fn 讀自己與子程序的工作資料夾() {
     assert_eq!(winapi::cwd_of(child.id()), None, "程序結束後讀不到");
     assert_eq!(winapi::cwd_of(0), None);
 }
+
+/// 守門（#2479）：切換／關閉找「這個程序在哪個窗格」，`RealOs` 照程序認，不讀視窗叫什麼
+#[test]
+fn 守門_mux_session_of_照程序認窗格() {
+    let sw = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/launch/switch.rs")).unwrap().replace("\r\n", "\n");
+    let at = sw.find("fn mux_session_of(&self, pid: u32) -> Option<String> {\n        // 照程序認").expect("RealOs::mux_session_of");
+    let body = &sw[at..sw[at..].find("\n    }\n").map(|i| at + i).unwrap()];
+    assert!(body.contains("mux_row_of_process(self, pid)") && !body.contains("read_sessions("), "RealOs::mux_session_of 要照程序認窗格：{body}");
+}

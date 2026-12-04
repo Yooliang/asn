@@ -7,8 +7,8 @@
 //! - 不合規、有最後一個合規的名字 → 沿用那個舊名，標成「名字待改」；
 //! - 不合規、沒有舊名可沿用 → 還是照舊用 raw 對外（不讓使用者現在寄得到的視窗突然消失），標成「名字待改」。
 //!
-//! 3a 把規則（[`is_compliant`]）與最後合規名的來源接到「改名當下的通知」；3b-1 接上送達（`name_map.rs` 的對照表）與「同一個名字」的判斷（[`same_name`]）；
-//! 名單顯示、內部各表改用 `name` 要等 [`display_effective`] 打開（最後一張）；接回是 3c。
+//! 3a 把規則（[`is_compliant`]）與最後合規名的來源接到「改名當下的通知」；3b-1 接上「同一個名字」的判斷（[`same_name`]）；
+//! 名單顯示改用 `name` 要等 [`display_effective`] 打開（最後一張）；接回是 3c。
 //! 純函式、不讀檔、不寫 log。
 /// 為什麼「名字待改」
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +37,7 @@ pub fn is_compliant(name: &str) -> bool {
 }
 
 /// 名單顯示、各表與寄信用的名字，要不要改用 [`effective`] 給的名字（#2498 最後一張小 PR 才打開；現在一律照原名）。
-/// 關著時 `name_map` 的對照表是空的：ASN 用的名字就是視窗現名，行為與以前相同
+/// 關著時 ASN 用的名字就是視窗現名，行為與以前相同
 pub const fn display_effective() -> bool {
     false
 }
@@ -236,13 +236,13 @@ mod tests {
         }
     }
 
-    /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少（3b-3 的限制就是 `==` 漏掉對照表）。
-    /// 新的比對請走 `window_is`／`claude_name_taken`／`live_hits`。清單裡的每一處理由：
+    /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少。
+    /// 新的比對請走 `window_called`／`claude_name_taken`／`live_hits`。清單裡的每一處理由：
     /// pi 的登記檔（現名對現名）、reopen 收舊 pid 與等新視窗（現名對現名，逐字才對，註解已寫明）、
-    /// 兩處「新名字和現在一樣」（新名字一定先過規則）。3c-2 已把喚醒的「已在線上」改問 `window_is`、
-    /// 「現名與手機給的名字是否不同」改問 `same_name`，這兩條從清單拿掉
+    /// 兩處「新名字和現在一樣」（新名字一定先過規則）。喚醒的「已在線上」與「現名與手機給的名字是否不同」
+    /// 都已改問 `window_called`，這兩條不在清單裡
     #[test]
-    fn 守門_遠端操作比對名字只准經對照表() {
+    fn 守門_遠端操作比對名字只准經比較函式() {
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
         let mut got = BTreeMap::new();
         for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| r == "bridge/partner_ops.rs" || r.starts_with("bridge/partner_ops/")) {
@@ -259,7 +259,7 @@ mod tests {
             ("bridge/partner_ops/basic_ops.rs == new_name", 1),
             ("bridge/partner_ops/basic_ops.rs != Some(new_name)", 1),
         ]);
-        assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_is／claude_name_taken");
+        assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_called／claude_name_taken");
     }
 
     /// G5：`-n`、`--name`、`--remote-control` 字面（組命令列參數）出現的檔與次數，只准變少。
@@ -316,12 +316,11 @@ mod tests {
         }
     }
 
-    /// G9（#2498 3c-2）：喚醒的同名檢查問對照表，不自己拿 `==` 比現名（開關打開後手機給的是 ASN 用的名字）
+    /// G9（#2498 3c-2）：喚醒的同名檢查問 `window_called`，不自己拿 `==` 比現名
     #[test]
-    fn 守門_喚醒的同名檢查問對照表() {
+    fn 守門_喚醒的同名檢查問比較函式() {
         let body = fn_body("bridge/partner_ops.rs", "fn resume(&self, op: &Op)");
-        assert!(body.contains("names.window_is("), "「已在線上」要問 window_is");
-        assert!(body.contains("names.effective_of_raw("), "撞名清單要把 ASN 用的名字也放進去");
+        assert!(body.contains("Self::window_called("), "「已在線上」要問 window_called");
         assert!(body.contains("ensure_name_free("), "開窗前的撞名檢查要留著");
     }
 
@@ -453,30 +452,30 @@ mod tests {
         (["name", "partner", "agent", "predecessor", "window"].contains(&ident) && t.contains("String")) || t.rsplit("::").next().is_some_and(|l| l.ends_with("Req"))
     }
 
-    /// G12（#2498 H4b）：前端命令入口的夥伴名字都要登記——要換成現名，或不換並寫理由。
+    /// G12（#2498 H4b）：前端命令入口的夥伴名字都要登記——名字直接交給下游拿去比 sessions 檔的現名（`DIRECT`），
+    /// 或不拿去比 sessions 並寫理由（`KEEP`）。
     /// 掃 lib.rs 所有前端命令，參數帶夥伴名字的（規則見 `carries_partner_name`）一定要在下面兩份表之一，
     /// 新增命令漏了登記就紅；登記的命令必須真的存在、真的帶名字（不留過期項）；
-    /// 要換的本體要有指定的字樣（`raw_name(`；主控台請求再加 `.with_session_name(`，以及照夥伴代號認人的 `.addressed(`），
-    /// 不換的本體不准呼叫 `raw_name(`
+    /// 主控台請求的本體要有照夥伴代號認人的 `.addressed(`
     #[test]
-    fn 守門_前端命令的夥伴名字都登記了要換或不換() {
-        // 要換：下游拿名字去比 sessions 檔的現名。主控台兩個命令只有剛開、還沒有代號的請求照名字找，其他照代號。
+    fn 守門_前端命令的夥伴名字都登記了直接交下游或不比視窗() {
+        // 直接交下游：下游拿名字逐字比 sessions 檔的現名。主控台兩個命令只有剛開、還沒有代號的請求照名字找，其他照代號。
         // (命令, 本體必須出現的字樣)
-        const CONVERT: &[(&str, &[&str])] = &[
-            ("partner_repo", &["raw_name("]),
-            ("subagents_query", &["raw_name("]),
-            ("tasks_query", &["raw_name("]),
-            ("partner_console_query", &["raw_name(", ".with_session_name(", ".addressed("]),
-            ("partner_console_set", &["raw_name(", ".with_session_name(", ".addressed("]),
-            ("model_switch_query", &["raw_name("]),
-            ("model_switch_run", &["raw_name("]),
-            ("compact_handoff_request", &["raw_name("]),
+        const DIRECT: &[(&str, &[&str])] = &[
+            ("partner_repo", &[]),
+            ("subagents_query", &[]),
+            ("tasks_query", &[]),
+            ("partner_console_query", &[".addressed("]),
+            ("partner_console_set", &[".addressed("]),
+            ("model_switch_query", &[]),
+            ("model_switch_run", &[]),
+            ("compact_handoff_request", &[]),
         ];
-        // 不換：(命令, 理由)。理由要寫「下游比的是什麼」或「根本不是夥伴視窗的名字」
+        // 不比 sessions：(命令, 理由)。理由要寫「下游比的是什麼」或「根本不是夥伴視窗的名字」
         const KEEP: &[(&str, &str)] = &[
-            ("partner_launch_local", "開新夥伴，名字是新名字；同名檢查在 live_partner_pid／bring_partner_to_front 內經共用對照表換算（現名、ASN 用的名字任一個相同都算）"),
-            ("partner_permission_prompt", "內部找活視窗已由 live_pid_named 兩種名字都認"),
-            ("partner_permission_choose", "內部找活視窗已由 live_pid_named 兩種名字都認"),
+            ("partner_launch_local", "開新夥伴，名字是新名字；同名檢查在 live_partner_pid／bring_partner_to_front 內逐字比現名"),
+            ("partner_permission_prompt", "內部找活視窗由 live_pid_named 逐字比現名"),
+            ("partner_permission_choose", "內部找活視窗由 live_pid_named 逐字比現名"),
             ("term_view_remote_start", "送去別台，對方用 ASN 用的名字"),
             ("bridge_set_unaddressed_to", "存的是名單上的名字，不比 sessions"),
             ("term_stop", "awaiting_name 是還沒上線、等人按確認的視窗，沒有 sessions 檔可比，比的是視窗標題上的名字"),
@@ -499,7 +498,7 @@ mod tests {
         // 照那邊的慣例用 concat 拼，免得這份登記表自己命中它們
         let split = |a: &str, b: &str| [a, b].concat();
         let extra: [(String, &str); 3] = [
-            (split("partner_permission_", "answer"), "內部找活視窗已由 live_pid_named 兩種名字都認"),
+            (split("partner_permission_", "answer"), "內部找活視窗由 live_pid_named 逐字比現名"),
             (split("relay_partner_", "succeed"), "接班關係存在後台，用的是名單上的名字"),
             (split("relay_chat_", "history"), "agent 是後台聊天記錄用的名單上的名字，不比 sessions"),
         ];
@@ -511,29 +510,28 @@ mod tests {
         assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
         let by_name = |n: &str| cmds.iter().find(|c| c.name == n);
         let bearing: Vec<&Cmd> = cmds.iter().filter(|c| c.params.iter().any(|(i, t)| carries_partner_name(i, t))).collect();
-        let convert_has = |n: &str| CONVERT.iter().any(|(c, _)| *c == n);
+        let direct_has = |n: &str| DIRECT.iter().any(|(c, _)| *c == n);
         let keep_has = |n: &str| keep.iter().any(|(c, _)| c == n);
         // 1. 帶夥伴名字的命令一定要登記
-        let missing: Vec<&str> = bearing.iter().map(|c| c.name.as_str()).filter(|n| !convert_has(n) && !keep_has(n)).collect();
-        assert!(missing.is_empty(), "這些命令的參數帶夥伴名字，卻沒登記要換或不換（先問下游比的是現名還是標題：現名就在入口 raw_name，否則寫進 KEEP 並說明理由）：{missing:?}");
+        let missing: Vec<&str> = bearing.iter().map(|c| c.name.as_str()).filter(|n| !direct_has(n) && !keep_has(n)).collect();
+        assert!(missing.is_empty(), "這些命令的參數帶夥伴名字，卻沒登記（先問下游比的是現名還是標題：比現名就寫進 DIRECT，否則寫進 KEEP 並說明理由）：{missing:?}");
         // 2. 不能同時在兩份表；登記的要真的存在、真的帶名字
-        for (n, _) in CONVERT {
-            assert!(!keep_has(n), "{n} 同時在要換與不換兩份表");
+        for (n, _) in DIRECT {
+            assert!(!keep_has(n), "{n} 同時在直接交下游與不比視窗兩份表");
         }
-        for n in CONVERT.iter().map(|(c, _)| *c).chain(keep.iter().map(|(c, _)| c.as_str())) {
+        for n in DIRECT.iter().map(|(c, _)| *c).chain(keep.iter().map(|(c, _)| c.as_str())) {
             let c = by_name(n).unwrap_or_else(|| panic!("登記的命令 {n} 在 lib.rs 找不到（改名或刪掉了？請同步改登記表）"));
             assert!(c.params.iter().any(|(i, t)| carries_partner_name(i, t)), "登記的命令 {n} 沒有帶夥伴名字的參數（過期的登記請刪掉）");
         }
-        // 3. 要換的本體真的換了；不換的沒換、而且有理由
-        for (n, need) in CONVERT {
+        // 3. 直接交下游的本體要有指定的字樣；不比視窗的要有理由
+        for (n, need) in DIRECT {
             let body = &by_name(n).unwrap().body;
             for s in *need {
-                assert!(body.contains(s), "{n} 入口要有 {s}（名字在入口先換成現名）");
+                assert!(body.contains(s), "{n} 入口要有 {s}");
             }
         }
         for (n, why) in &keep {
-            assert!(!why.trim().is_empty(), "{n} 不換要寫理由");
-            assert!(!by_name(n).unwrap().body.contains("raw_name("), "{n} 不換：{why}；本體卻呼叫了 raw_name(");
+            assert!(!why.trim().is_empty(), "{n} 不比視窗要寫理由");
         }
     }
 
