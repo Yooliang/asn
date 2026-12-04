@@ -1,6 +1,6 @@
 // 並行試跑對照：對兩個節點（Node 版 aegis、Rust 版 aegis-rs）各寄同一組測試題，收回覆，只比「結構」。
 // 比的項目：有沒有回、回幾封（拆分）、寄件人顯示名、有沒有重複回、耗時是否同量級。不比內容（AI 每次回答不同）。
-// 用法（在 relay/asn）：
+// 用法（在 app）：
 //   node plugins/aegis/compare-shadow.mjs --dry-run                       只印出會寄的題目與對象，不連網路
 //   node plugins/aegis/compare-shadow.mjs [--tester <測試寄件節點>] [--agent aegis] [--questions 檔.json] [--rounds 1]
 //   選項：--a aegis --b aegis-rs（對照的兩個節點）、--key-file <路徑>（寄件節點金鑰檔，預設 <ASN_HOME 或 ~/.asn>/<tester>.key）、

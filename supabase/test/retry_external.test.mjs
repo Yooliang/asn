@@ -49,7 +49,7 @@ const NO_RETRY = [
   'status code 401',
   'response code: 400',
   'error[E0425]: cannot find value `x` in this scope',
-  'e: file:///home/runner/work/asn/relay/asn/src-tauri/gen/android/app/src/main/java/Foo.kt:12:5 Unresolved reference: bar',
+  'e: file:///home/runner/work/asn/app/src-tauri/gen/android/app/src/main/java/Foo.kt:12:5 Unresolved reference: bar',
   'FAILURE: Build failed with an exception.',
   'Tests: 4290 passed, 1 failed',
   'expected 429 rows but got 430',

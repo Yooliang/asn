@@ -1,5 +1,5 @@
 // 官網雲端代理技能守門（skill_doc.test.mjs）用的本機假 relay（只在記憶體，只聽 127.0.0.1；行為照 supabase/functions/irori-relay/index.ts）。
-// 比 relay/asn/test/fake-relay.mjs 多了 register、節點信箱（不帶 agent 的 inbox／ack）、roster（可設成 403）。
+// 比 app/test/fake-relay.mjs 多了 register、節點信箱（不帶 agent 的 inbox／ack）、roster（可設成 403）。
 import http from 'node:http'
 
 export const U = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`

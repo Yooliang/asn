@@ -7,8 +7,8 @@
 // ── 轉換規則（issue 3.1；這裡是機械判定，審查者再核對）──────────────────────────
 //  先決條件：所有計數都是靜態文字分析的「粗估」，不執行測試；只用來排序與提醒，不是精確數字。
 //  「讀 ui 原始碼」＝測試用字串字面值指到一個實際存在於 ui/ 底下的檔案（readFileSync／read()／new URL／path.join(…,'ui',…)）。
-//     ・字面值含 ui/ 前綴（'../relay/asn/ui/pages/list/list.js'、'ui/pages/m/m.html'、join(root,'ui','m.html')）一律算。
-//     ・不含 ui/ 前綴的字面值（'list.js'）只在該測試有「ui 目錄 helper」（出現 `ui/${`、'../relay/asn/ui/' 目錄字面值、'ui' 目錄字面值）時才算，避免誤抓。
+//     ・字面值含 ui/ 前綴（'../app/ui/pages/list/list.js'、'ui/pages/m/m.html'、join(root,'ui','m.html')）一律算。
+//     ・不含 ui/ 前綴的字面值（'list.js'）只在該測試有「ui 目錄 helper」（出現 `ui/${`、'../app/ui/' 目錄字面值、'ui' 目錄字面值）時才算，避免誤抓。
 //     ・含 ${…} 的動態路徑無法解析，不計入（只會少算，不會多算）。
 //  「import ui 模組」＝ import … from '../ui/…'：當模組用，不算讀原始碼字串，另列欄位。
 //  「字串斷言」（只有在讀了 ui 原始碼時才算；全檔粗估）＝ assert.match／assert.doesNotMatch／.match(／.includes(／.indexOf(／.split( 的出現次數。
@@ -77,7 +77,7 @@ function normalizeUi(s) {
  * @param {string} source 測試檔內容
  * @param {string} fileName 檔名（只用於回傳）
  * @param {Set<string>} [uiFiles] 實際存在的 ui 檔（相對 ui）；預設掃真實 ui/
- * @param {string} [smokeDir] smoke-*.mjs 所在資料夾；預設真實 relay/asn/test/smoke/
+ * @param {string} [smokeDir] smoke-*.mjs 所在資料夾；預設真實 app/test/smoke/
  */
 export function analyzeTest(source, fileName, uiFiles = listUiFiles(), smokeDir = SMOKE_DIR) {
   const src = source.replace(/\r\n/g, '\n')

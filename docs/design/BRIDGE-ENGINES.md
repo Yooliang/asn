@@ -22,7 +22,7 @@ issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建
 
 ## 2. 模組
 
-`relay/asn/src-tauri/src/bridge/engines/`：
+`app/src-tauri/src/bridge/engines/`：
 
 | 檔案 | 內容 | 對應舊橋 |
 |---|---|---|

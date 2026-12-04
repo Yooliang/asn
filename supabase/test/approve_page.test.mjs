@@ -117,11 +117,11 @@ test('回呼 state 驗證：不符、缺少、已用過都擋下', () => {
 })
 
 test('設定與後台一致：網址、公開金鑰和 Rust 內建值相同（兩份真相要對得上）', () => {
-  const rs = read('relay/asn/src-tauri/src/device/identity.rs')
+  const rs = read('app/src-tauri/src/device/identity.rs')
   assert.ok(rs.includes(`"${C.RELAY_URL}"`), '後台網址要和 identity.rs 的 DEFAULT_URL 相同')
   assert.ok(rs.includes(`"${C.ANON_KEY}"`), '公開金鑰要和 identity.rs 的 BUILTIN_ANON 相同')
   assert.equal(C.AUTH_BASE, C.RELAY_URL.replace(/\/functions\/v1\/relay$/, ''))
-  const dl = read('relay/asn/src-tauri/src/device/device_login.rs')
+  const dl = read('app/src-tauri/src/device/device_login.rs')
   assert.ok(dl.includes(`"${C.SITE_ORIGIN}/link/"`), '主機印出的網址要指向同一個核准頁')
 })
 

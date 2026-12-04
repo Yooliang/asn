@@ -77,7 +77,7 @@ test('Logo 是圖檔（有 alt），來源是 App 的 ui/img/logo.svg，圖檔�
   assert.ok(BRAND.alt.length > 0)
   for (const f of ['img/logo.svg', 'img/favicon-32.png', 'img/apple-touch-icon.png', 'favicon.ico']) assert.ok(fs.existsSync(pub(f)), `缺 ${f}`)
   assert.equal(fs.readFileSync(pub('img/logo.svg'), 'utf8').replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"').replace(/\r\n/g, '\n'),
-    read('relay/asn/ui/img/logo.svg'), 'logo.svg 要和 App 的 relay/asn/ui/img/logo.svg 一樣（除了預設尺寸）')
+    read('app/ui/img/logo.svg'), 'logo.svg 要和 App 的 app/ui/img/logo.svg 一樣（除了預設尺寸）')
   const png = f => fs.readFileSync(pub(f))
   assert.equal(png('img/apple-touch-icon.png').readUInt32BE(16), 180)
   assert.equal(png('img/favicon-32.png').readUInt32BE(16), 32)

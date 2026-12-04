@@ -1,5 +1,5 @@
 // 把 Rust 版 asn-bridge 部署到 Aegis 當「並行試跑」單元（asn-bridge-shadow）。不碰現有的 irori-relay-aegis。
-// 用法（在 relay/asn）：
+// 用法（在 app）：
 //   node plugins/aegis/deploy-shadow.mjs --dry-run            只印出會執行的指令，不執行任何東西
 //   node plugins/aegis/deploy-shadow.mjs                      本機建置 -> 傳到 Aegis -> 安裝單元 -> 啟動
 //   選項：--skip-build（用既有產物）、--restart（已在跑時重啟換新檔）、--instance、--zone、--project、--user
@@ -14,7 +14,7 @@ import { resolvePaths, sha256 } from '../../build/build-linux-bridge.mjs'
 import { isMainScript } from '../../build/lib/root.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-export const ASN_ROOT = path.join(here, '../../relay/asn')
+export const ASN_ROOT = path.join(here, '../../app')
 export const UNIT_NAME = 'asn-bridge-shadow.service'
 export const UNIT_FILE = path.join(here, UNIT_NAME)
 

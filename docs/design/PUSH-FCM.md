@@ -6,7 +6,7 @@
 ## 現況（main ea420654 之後）
 
 - 手機收信靠兩條：
-  1. **門鈴**：App 開著時連 Supabase Realtime 的 `realtime:<bell_topic>`，後台 `ring()` 敲一下，App 就去拉信（`relay/asn/src-tauri/src/mailroom/bell.rs`、`supabase/functions/relay/index.ts` 的 `ring`）。門鈴不帶內容。
+  1. **門鈴**：App 開著時連 Supabase Realtime 的 `realtime:<bell_topic>`，後台 `ring()` 敲一下，App 就去拉信（`app/src-tauri/src/mailroom/bell.rs`、`supabase/functions/relay/index.ts` 的 `ring`）。門鈴不帶內容。
   2. **前景輪詢**：收信 2 分鐘、名單 1 分鐘（`docs/design/ANDROID.md`）。
 - Android 原生端沒有前景服務、沒有系統通知、沒有通知權限；來信只有 App 內頂端橫幅。
 - 寄給本人的信：手機 30 天內開過就另外留一列（#796），打開 App 看得到，但**App 關著時完全不會響**（CHANGELOG 已列為已知問題）。
@@ -119,7 +119,7 @@
 
 ## 更新說明草稿（0.2.12）
 
-**不放進 `relay/asn/CHANGELOG.md`**：那份檔案是發版的唯一來源（發版取最新一段），現在加一段未發版的版本會讓在它之前的版本發版時抓錯。0.2.12 要發之前再把下面這段搬進去，日期填發版日。
+**不放進 `app/CHANGELOG.md`**：那份檔案是發版的唯一來源（發版取最新一段），現在加一段未發版的版本會讓在它之前的版本發版時抓錯。0.2.12 要發之前再把下面這段搬進去，日期填發版日。
 
 ```
 ## 0.2.12（日期）

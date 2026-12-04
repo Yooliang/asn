@@ -39,15 +39,15 @@ test('Edge：LINK_RE 等於清單產生的規則', () => {
 })
 
 test('Rust：link.rs 編譯時讀這份 JSON，不另外寫主機清單', () => {
-  const rs = rd('relay/asn/src-tauri/src/secret_remote/link.rs')
-  assert.match(rs, /include_str!\("\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/supabase\/functions\/_shared\/login_domains\.json"\)/)
+  const rs = rd('app/src-tauri/src/secret_remote/link.rs')
+  assert.match(rs, /include_str!\("\.\.\/\.\.\/\.\.\/\.\.\/supabase\/functions\/_shared\/login_domains\.json"\)/)
   const code = rs.slice(0, rs.indexOf('#[cfg(test)]'))
   for (const h of [...D.suffix, ...D.exact]) assert.ok(!code.includes(`"${h}"`), `link.rs 的程式碼不該自己寫 ${h}`)
 })
 
 test('裝置碼型登入的 Codex／Grok 主機（device_login.rs、手機共用的 device_relay.rs）都在 JSON 的 exact 裡（電腦讀得到的網址，手機也一定認得）', () => {
   for (const [file, name] of [['agent_setup/device_login.rs', 'CODEX_HOSTS'], ['agent_setup/device_login.rs', 'GROK_HOSTS'], ['device/device_relay.rs', 'CODEX_LOGIN_HOSTS'], ['device/device_relay.rs', 'GROK_LOGIN_HOSTS']]) {
-    const rs = rd(`relay/asn/src-tauri/src/${file}`)
+    const rs = rd(`app/src-tauri/src/${file}`)
     const m = rs.match(new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\];`))
     assert.ok(m, `找不到 ${name}`)
     const hosts = [...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1])
@@ -57,14 +57,14 @@ test('裝置碼型登入的 Codex／Grok 主機（device_login.rs、手機共用
 })
 
 test('電腦本機的 Claude 登入（claude_login.rs）收的主機等於 JSON 的 suffix', () => {
-  const rs = rd('relay/asn/src-tauri/src/agent_setup/claude_login.rs')
+  const rs = rd('app/src-tauri/src/agent_setup/claude_login.rs')
   const m = rs.match(/const ALLOWED_HOSTS: \[&str; \d+\] = \[([^\]]*)\];/)
   assert.ok(m, '找不到 ALLOWED_HOSTS')
   assert.deepEqual([...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1]), D.suffix)
 })
 
 test('手機畫面：secret-ask.mjs 的兩份清單等於 JSON', async () => {
-  const m = await import('../../relay/asn/ui/lib/notice/secret-ask.mjs')
+  const m = await import('../../app/ui/lib/notice/secret-ask.mjs')
   assert.deepEqual(m.LOGIN_HOSTS, D.suffix)
   assert.deepEqual(m.LOGIN_EXACT_HOSTS, D.exact)
 })

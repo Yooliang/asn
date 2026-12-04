@@ -88,7 +88,7 @@ export function readBaseline(file = BASELINE) {
 
 export function baselineText(files) {
   const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-  return JSON.stringify({ note: '測試裡睡固定毫秒數（≥100ms）的處數。只准減少；增加請改用 test/helpers/wait-for.mjs 的 waitFor。重新產生：node ../../ci/fixed-sleeps.mjs --update', files: sorted }, null, 2) + '\n'
+  return JSON.stringify({ note: '測試裡睡固定毫秒數（≥100ms）的處數。只准減少；增加請改用 test/helpers/wait-for.mjs 的 waitFor。重新產生：node ../ci/fixed-sleeps.mjs --update', files: sorted }, null, 2) + '\n'
 }
 
 if (isMainScript(import.meta.url)) {

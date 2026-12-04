@@ -1,7 +1,7 @@
 // 用 ui/img/logo.svg（ASN 的機器人）產生安卓 App 圖示：自適應圖示的前景（透明底機器人，縮在安全區內）與舊版（Android 7 以下）的方形、圓形圖示，
 // 各密度都產出到 src-tauri/gen/android/app/src/main/res/mipmap-*。背景色與 adaptive-icon 的 xml 是手寫檔（已進 git），不在這裡產生。
 // 不動電腦版的圖示（src-tauri/icons）。需要先在任一資料夾 `npm i --no-save @resvg/resvg-js`，再用 NODE_PATH 指到它的 node_modules：
-//   cd relay/asn && npm i --no-save @resvg/resvg-js && node build/gen-android-icons.mjs
+//   cd app && npm i --no-save @resvg/resvg-js && node build/gen-android-icons.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'

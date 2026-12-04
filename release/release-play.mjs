@@ -10,7 +10,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { splitSkipFlag } from '../relay/asn/test/smoke/smoke-gate.mjs'
+import { splitSkipFlag } from '../app/test/smoke/smoke-gate.mjs'
 import { playVersionCode, suffixFromArgs } from './play-version.mjs'
 import { androidBuildEnv, makePushWarner, requireUploadKey, uploadKeyProblem } from './release-android-lib.mjs'
 import { consistentVersion, requireSmokeGate } from './release-files.mjs'
@@ -58,12 +58,12 @@ if (!fs.existsSync(keystore)) {
 if (!fs.existsSync(passFile)) fail(`找不到上傳金鑰的密碼檔：${passFile}`)
 
 // 要上傳就先確認這個 versionCode 比 Play 上的都大，免得建了半天才被 Play 擋
-if (process.argv.includes('--upload')) run(process.execPath, ['../../release/play-upload.mjs', '--check-only', `--expect-code=${versionCode}`])
+if (process.argv.includes('--upload')) run(process.execPath, ['../release/play-upload.mjs', '--check-only', `--expect-code=${versionCode}`])
 
 // 沒有 google-services.json＝這次沒有推播：建置前後各印一次，免得在不知情時發出去
 const warnPush = makePushWarner(root)
 warnPush()
-run(process.execPath, ['../../release/prep.mjs'])
+run(process.execPath, ['../release/prep.mjs'])
 const out = path.join(root, 'src-tauri', 'target', 'play')
 fs.mkdirSync(out, { recursive: true })
 const codeConf = path.join(out, 'play-version-code.json')
@@ -80,7 +80,7 @@ run(jdk('jarsigner'), ['-verify', signed])
 console.log(`已產生：${signed}（${(fs.statSync(signed).size / 1048576).toFixed(1)} MB）`)
 if (process.argv.includes('--upload')) {
   // 接著自動上傳到 Play 內部測試並發布（設定見 docs/design/ANDROID.md「自動上傳 Play」）
-  run(process.execPath, ['../../release/play-upload.mjs', `--aab=${signed}`, `--expect-code=${versionCode}`])
+  run(process.execPath, ['../release/play-upload.mjs', `--aab=${signed}`, `--expect-code=${versionCode}`])
 } else {
   console.log('下一步：在 Play Console 的測試版本上傳這個檔，或執行 npm run publish:play 自動上傳。')
 }

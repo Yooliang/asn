@@ -1,0 +1,37 @@
+{
+ "note": "#2479 名字當鍵的現有寫法（規則 → 檔 → 處數）。只准減少；見 test/ui/name-key-guard.test.mjs",
+ "rules": {
+  "R2": {
+   "app/ui/lib/core/core.mjs": 2,
+   "app/ui/lib/device/device-rename.mjs": 1,
+   "app/ui/lib/mobile/mobile-launch.mjs": 4,
+   "app/ui/lib/partner/partner-launch-notify.mjs": 1,
+   "app/ui/lib/partner/partner-notice.mjs": 1,
+   "app/ui/lib/partner/partner-ops.mjs": 2,
+   "app/ui/lib/partner/rename.mjs": 2,
+   "app/ui/lib/roster/roster.mjs": 1,
+   "app/ui/lib/tasks/task-manager.mjs": 3,
+   "app/ui/lib/term/term-entry.mjs": 1,
+   "app/ui/pages/list/ads-terms.mjs": 1,
+   "app/ui/pages/m/m.js": 1,
+   "app/ui/pages/m/boot.mjs": 1,
+   "app/ui/pages/onboard/onboard.js": 1
+  },
+  "R6": {
+   "app/ui/lib/avatar/avatar.mjs": 1,
+   "app/ui/lib/core/core.mjs": 1,
+   "app/ui/lib/rooms/groups.mjs": 1,
+   "app/ui/lib/mobile/mobile-ops.mjs": 1,
+   "app/ui/lib/mobile/mobile-rooms.mjs": 1,
+   "app/ui/lib/partner/partner.mjs": 2,
+   "app/ui/lib/chat/read-sync.mjs": 1,
+   "app/ui/lib/roster/roster.mjs": 3,
+   "app/ui/lib/partner/routing.mjs": 1,
+   "app/ui/lib/tasks/task-manager.mjs": 1,
+   "app/ui/pages/list/ads-terms.mjs": 1,
+   "app/ui/pages/list/buddy-menu.mjs": 1,
+   "app/ui/pages/list/launch-state.mjs": 1,
+   "app/ui/pages/m/use-ops-requests.mjs": 1
+  }
+ }
+}

@@ -16,22 +16,22 @@
 
 > **已過期，以下一節「自動發版（0.2.37 起）」為準。**下面這份是舊流程，只留作歷史與備援對照。
 
-在 `relay/asn` 底下：
+在 `app` 底下：
 1. 合併已核可的 PR（`git fetch origin pull/N/head:prN`，核對 SHA，`git merge --no-ff`），跑 `npm test`（前端）與 `cd src-tauri && cargo test --lib`（Rust）。前端有 2 項「缺口」測試（Codex／pi 能關閉）一直是紅的，是刻意標記的缺口，不是你弄壞的。
 2. `npm run release -- --notes "<中文更新說明>"`（桌面版；會自動升版號、打包、簽章）。如果手機端有改，再跑 `npm run release:android -- --notes "…"` 與 `npm run release:play -- --upload`（安卓需要環境變數：`JAVA_HOME`＝Android Studio 的 jbr、`ANDROID_HOME`＝Sdk、`NDK_HOME`＝Sdk\ndk\28.2.13676358）。
-   - 版號改了以後、推任何東西之前，再跑一次 `npm test`。main 的 CI 測的是舊版號，看不到版號本身造成的紅（0.2.0 踩過：changelog 測試只認 0.1.x，安裝檔發了才發現合回 main 的 PR 紅了）。要換次版號（例如 0.2.x → 0.3.0）時，先用 `node ../../release/bump.mjs minor` 改版號，再跑 `npm run release -- --no-bump --notes "…"`。
+   - 版號改了以後、推任何東西之前，再跑一次 `npm test`。main 的 CI 測的是舊版號，看不到版號本身造成的紅（0.2.0 踩過：changelog 測試只認 0.1.x，安裝檔發了才發現合回 main 的 PR 紅了）。要換次版號（例如 0.2.x → 0.3.0）時，先用 `node ../release/bump.mjs minor` 改版號，再跑 `npm run release -- --no-bump --notes "…"`。
 3. 官網內容：藍圖、待辦、支援總表、發版與會議記錄都在資料庫（`public.asn_site_*`，寫法見 `site/README.md`），**發版不用再改官網頁面**。發完用 `asn-cli site release --version <版本> --date <YYYY-MM-DD> --commit <短碼> --item "…" --platform 官網 --platform 家用機` 加這一版，再用 `asn-cli site item --key <項目代號> --status released --version <版本>` 把待辦的狀態更新（`npm run release` 結束時會印出這行指令；用法見 `site/README.md`）。只有在官網寫入名單（`relay.site_writers`，以帳號／租戶為單位）上的帳號能寫，名單要有專案負責人的租戶。支援總表這一期還沒有指令，仍由維護者下 SQL。只有改了選單或版面才需要 `node site/make-layout.mjs` 與 `node --test supabase/test/site_layout.test.mjs`。
 4. 提交版本檔與 `site/public/update/*`，推上去；`cd site && npx firebase-tools deploy --only hosting`（很慢，丟背景跑，跑完用 `curl https://asnmessenger.web.app/update/latest.json` 確認版本）。
 5. 在自己這台安裝：先**只關自己記下的 ASN 程序**，再 `MSYS_NO_PATHCONV=1 ./ASN_<版本>_x64-setup.exe /S`（Git Bash 會把 `/S` 當路徑，必須加那個環境變數），然後用 PowerShell `Start-Process "$env:LOCALAPPDATA\ASN\asn.exe"` 啟動。
 6. 在群組貼：版本、主線 commit、合併了哪些 PR（含 SHA）、測試數、沒驗證的事。
 
 踩過的坑：
-- **版本號要跳號時（例如 0.2.3，手機測試版已用掉 0.2.2、main 還是 0.2.1）不能直接 `npm run release`**：它會再加一，帶 `--notes` 還會多寫一段 CHANGELOG。做法：手動改好 `relay/asn/package.json`、`relay/asn/src-tauri/tauri.conf.json`、`relay/asn/src-tauri/Cargo.toml`、`plugins/claude-mod/.claude-plugin/plugin.json` 四個版本檔和 `relay/asn/src-tauri/Cargo.lock`，CHANGELOG 把缺的版本和這版都寫進去（測試不准缺號，最新一段要等於 `package.json`），再跑 `npm run release -- --no-bump`，不帶 `--notes`。可以先用 `node ../../release/release.mjs --print-notes --no-bump` 看說明。
+- **版本號要跳號時（例如 0.2.3，手機測試版已用掉 0.2.2、main 還是 0.2.1）不能直接 `npm run release`**：它會再加一，帶 `--notes` 還會多寫一段 CHANGELOG。做法：手動改好 `app/package.json`、`app/src-tauri/tauri.conf.json`、`app/src-tauri/Cargo.toml`、`plugins/claude-mod/.claude-plugin/plugin.json` 四個版本檔和 `app/src-tauri/Cargo.lock`，CHANGELOG 把缺的版本和這版都寫進去（測試不准缺號，最新一段要等於 `package.json`），再跑 `npm run release -- --no-bump`，不帶 `--notes`。可以先用 `node ../release/release.mjs --print-notes --no-bump` 看說明。
 - **`bump.mjs` 不改 `Cargo.lock`，CI 的 `bridge-check` 用 `cargo check --locked`**：先提交版本號再跑 CI 時，`Cargo.lock` 裡 `asn` 那段的版本要一起改。平常的發版流程是打包時順便更新 lock，再一起提交，所以不會碰到。
 - Play 更新說明上限 500 字：`releaseNotes` 取 CHANGELOG 最新一段，超過就截在整條結尾，後面看不到，所以最重要的限制要放第一條。電腦版的更新說明不截斷。
 - **Play 的 versionCode**（0.2.6 起）：`release:play` 自己算＝（主×1000000＋次×1000＋修訂）×10＋尾數，正式版尾數 1、`--test` 測試版 0、`--reissue=N` 重出同一版 2～9；用 `--config` 帶給 tauri，不改 tauri.conf.json。加 `--upload` 時建置前先查 Play 上最大的 versionCode，不比它大就停。舊規則最大用到 2006（0.2.6 測試版）。
 - `release` 會依 `package.json` 升版；如果合併後又要補東西，先 `git checkout -- relay site/public` 還原版本檔再重跑，不然會跳版。
-- **用 `cargo build` 編測試版（沒走 `npm run build`）要先在 `relay/asn` 跑 `npm install` 與 `node ../../release/prep.mjs`**：`ui/vendor/`（Vue、DiceBear 的打包檔）在 `.gitignore`，新的 checkout／工作樹沒有它，只有 `tauri build` 的 `beforeBuildCommand` 會自動跑 prep。沒跑的話畫面沒有 Vue，整頁會是沒編譯的 `{{ … }}`（2026-11-05 在 30家用 踩到）。編完先看 `ui/vendor/vue.global.prod.js` 在不在；改了 `ui/` 之後 cargo 會不會重新打包畫面我沒驗證過；保險做法是先 `touch src-tauri/src/lib.rs` 再編（我每次都這樣做，沒有比較過不做的結果）。
+- **用 `cargo build` 編測試版（沒走 `npm run build`）要先在 `app` 跑 `npm install` 與 `node ../release/prep.mjs`**：`ui/vendor/`（Vue、DiceBear 的打包檔）在 `.gitignore`，新的 checkout／工作樹沒有它，只有 `tauri build` 的 `beforeBuildCommand` 會自動跑 prep。沒跑的話畫面沒有 Vue，整頁會是沒編譯的 `{{ … }}`（2026-11-05 在 30家用 踩到）。編完先看 `ui/vendor/vue.global.prod.js` 在不在；改了 `ui/` 之後 cargo 會不會重新打包畫面我沒驗證過；保險做法是先 `touch src-tauri/src/lib.rs` 再編（我每次都這樣做，沒有比較過不做的結果）。
 - 測試用 `CARGO_TARGET_DIR=<共用的 target 資料夾>`（共用編譯快取，快很多）。
 - 新增 `Command::new` 一定要 `.no_window()`（有守門測試），電腦版專用模組要掛 `#[cfg(desktop)]`（安卓建置會壞，我犯過）。
 - 樣板用到的名字要從 `setup()` return（`test/ui/template-ctx.test.mjs` 會檢查）。

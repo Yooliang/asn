@@ -6,7 +6,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mergePins, normalizePins, pinChat } from '../../relay/asn/ui/lib/chat/chat-pins.mjs'
+import { mergePins, normalizePins, pinChat } from '../../app/ui/lib/chat/chat-pins.mjs'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261116100000_account_chat_pins.sql'

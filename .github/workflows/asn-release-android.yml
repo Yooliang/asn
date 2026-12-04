@@ -145,12 +145,12 @@ jobs:
           echo "ASN_PLAY_SA_FILE=$f" >> "$GITHUB_ENV"
 
       - name: Play 版號預檢
-        working-directory: relay/asn
+        working-directory: app
         env:
           VERSION_CODE: ${{ needs.guard.outputs.version_code }}
         run: |
           set -euo pipefail
-          node ../../release/play-upload.mjs --check-only "--expect-code=$VERSION_CODE"
+          node ../release/play-upload.mjs --check-only "--expect-code=$VERSION_CODE"
 
       - name: 刪掉暫存金鑰
         if: always()
@@ -218,7 +218,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: relay/asn/src-tauri -> target
+          workspaces: app/src-tauri -> target
           key: release-android
           save-if: false
 
@@ -261,7 +261,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          f=relay/asn/src-tauri/gen/android/app/google-services.json
+          f=app/src-tauri/gen/android/app/google-services.json
           printf '%s' "$GOOGLE_SERVICES_B64" | base64 -d > "$f"
           jq -r '.. | .current_key? // empty' "$f" | while IFS= read -r v; do
             if [ -n "$v" ]; then echo "::add-mask::$v"; fi
@@ -278,22 +278,22 @@ jobs:
       - name: 缺 google-services.json 就失敗
         run: |
           set -euo pipefail
-          if [ ! -s relay/asn/src-tauri/gen/android/app/google-services.json ]; then
+          if [ ! -s app/src-tauri/gen/android/app/google-services.json ]; then
             echo "缺 google-services.json：沒有它 AAB 會照出但沒有推播" >&2; exit 1
           fi
 
       # 不帶 --upload（上傳在 android-upload）。ASN_REQUIRE_UPLOAD_KEY=1：金鑰資料夾缺正式檔就中止，不呼叫 keytool
       - name: 建置 AAB（簽章、驗簽，不上傳）
-        working-directory: relay/asn
+        working-directory: app
         env:
           ASN_REQUIRE_UPLOAD_KEY: '1'
         run: |
           set -euo pipefail
-          node ../../release/release-play.mjs
+          node ../release/release-play.mjs
 
       - name: 算 AAB 的 SHA256
         id: aab
-        working-directory: relay/asn/src-tauri/target/play
+        working-directory: app/src-tauri/target/play
         run: |
           set -euo pipefail
           sha256sum ./*.aab > SHA256SUMS.txt
@@ -304,15 +304,15 @@ jobs:
         with:
           name: asn-aab
           path: |
-            relay/asn/src-tauri/target/play/*.aab
-            relay/asn/src-tauri/target/play/SHA256SUMS.txt
+            app/src-tauri/target/play/*.aab
+            app/src-tauri/target/play/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
           overwrite: true
 
       - name: 刪掉暫存金鑰
         if: always()
-        run: rm -f "$RUNNER_TEMP/play-key/upload.jks" "$RUNNER_TEMP/play-key/upload.jks.password" relay/asn/src-tauri/gen/android/app/google-services.json
+        run: rm -f "$RUNNER_TEMP/play-key/upload.jks" "$RUNNER_TEMP/play-key/upload.jks.password" app/src-tauri/gen/android/app/google-services.json
 
   # ---- 3. 上傳 Play 內部測試軌：只有服務帳戶；不 npm ci、不跑 gradle ----
   android-upload:
@@ -374,13 +374,13 @@ jobs:
       # Play 上傳不冪等：失敗後重跑前先看 docs 的 2.6 辦法
       - name: 上傳到 Play 內部測試與封閉測試
         id: upload
-        working-directory: relay/asn
+        working-directory: app
         env:
           VERSION_CODE: ${{ needs.guard.outputs.version_code }}
         run: |
           set -euo pipefail
           aab=$(ls "$RUNNER_TEMP"/asn-aab/*.aab)
-          node ../../release/play-upload.mjs "--aab=$aab" "--expect-code=$VERSION_CODE"
+          node ../release/play-upload.mjs "--aab=$aab" "--expect-code=$VERSION_CODE"
 
       - name: 刪掉暫存金鑰
         if: always()

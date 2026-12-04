@@ -8,7 +8,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { splitSkipFlag } from '../relay/asn/test/smoke/smoke-gate.mjs'
+import { splitSkipFlag } from '../app/test/smoke/smoke-gate.mjs'
 import { ANDROID_JSON, androidApkName, androidBuildEnv, androidNotes, buildAndroidJson, makePushWarner, parseAndroidArgs } from './release-android-lib.mjs'
 import { consistentVersion, readChangelog, requireSmokeGate, siteUpdateDir } from './release-files.mjs'
 import { fail, makeRun } from './release-lib.mjs'
@@ -30,7 +30,7 @@ requireSmokeGate({ root, skip: skipSmoke, fail })
 // 沒有 google-services.json＝這次沒有推播：建置前後各印一次，免得在不知情時發出去
 const warnPush = makePushWarner(root)
 warnPush()
-run(node, ['../../release/prep.mjs'])
+run(node, ['../release/prep.mjs'])
 // --features sideload：Rust 端編進自動更新；ORG_GRADLE_PROJECT_asnDist=sideload：外殼帶安裝權限與安裝程式碼（Play 版兩者都沒有）
 run(node, [path.join('node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'android', 'build', '--apk', '--target', 'aarch64', '--features', 'sideload', '--ci'])
 

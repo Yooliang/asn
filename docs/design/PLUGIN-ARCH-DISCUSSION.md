@@ -71,9 +71,9 @@ Linux／macOS 在 0.2.4 維持原狀（要明確設定才會開 mux）；Linux �
 
 | 層 | 位置（相對倉庫） | 觀察 |
 |---|---|---|
-| 電腦版中樞 | `relay/asn/ui/pages/list/list.js` | 約 1889 行、約 80 個匯入；收信、名單、開窗、設定、終端、群組都綁在這裡；AsnCore 在此跑 |
-| 對話窗 | `relay/asn/ui/pages/chat/chat.js` + `relay/asn/ui/lib/chat/chatpane.mjs`（ChatPane 約 526 行） | 只負責顯示與發事件，**不碰網路**（檔案註解也這樣寫） |
-| UI 函式庫 | `relay/asn/ui/lib/` 約 131 個 `.mjs` | 含 `core.mjs`、`roster.mjs`、`groups.mjs`、`group-flow.mjs`、`room-hub.mjs`、`markdown.mjs` 等 |
+| 電腦版中樞 | `app/ui/pages/list/list.js` | 約 1889 行、約 80 個匯入；收信、名單、開窗、設定、終端、群組都綁在這裡；AsnCore 在此跑 |
+| 對話窗 | `app/ui/pages/chat/chat.js` + `app/ui/lib/chat/chatpane.mjs`（ChatPane 約 526 行） | 只負責顯示與發事件，**不碰網路**（檔案註解也這樣寫） |
+| UI 函式庫 | `app/ui/lib/` 約 131 個 `.mjs` | 含 `core.mjs`、`roster.mjs`、`groups.mjs`、`group-flow.mjs`、`room-hub.mjs`、`markdown.mjs` 等 |
 | 手機 | `m.js` + `mobile-*.mjs` | 與電腦共用 AsnCore／ChatPane |
 | Rust 網路 | `src-tauri/src/relay.rs`（約 2033 行） | 金鑰只留在 Rust 記憶體 |
 | 前端 transport | `lib/core/tauri.mjs` 的 `transport` | 約 50 個方法，**混了**收發信、終端、啟動、語音 |

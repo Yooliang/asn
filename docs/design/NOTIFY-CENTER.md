@@ -132,7 +132,7 @@ asn真 直接定的技術細節：環境變數用 `ASN_CLOUD_AGENTS`；#746 舊�
   - `20261107110000_term_views.sql:219`、`20261108100000_term_view_scope.sql:125`：看畫面收發室（`asn_relay_term_view_notice`，兩支 migration 都定義了它，以後者為準）
   - `20261107130000_device_key_alert.sql:36`：看畫面收發室（`asn_relay_device_key_alert`，同一個寄件名、另一支函式）
 - **不回信，以及「收發室」名字的判斷**：
-  - Rust 橋 `relay/asn/src-tauri/src/bridge/`
+  - Rust 橋 `app/src-tauri/src/bridge/`
     - `core.rs`：
       - 預設寄件名在第 151 行（`{node}-收發室`）。
       - `is_mailbox_sender` 定義在第 1029–1030 行，呼叫點在第 923、963、1585、1601、1612、1731、1944、2581 行。
@@ -151,7 +151,7 @@ asn真 直接定的技術細節：環境變數用 `ASN_CLOUD_AGENTS`；#746 舊�
   - 雲端代理 `relay/cloud-agent/`
     - `config.mjs:92,124`：從夥伴名單排除
     - `grok-agents.mjs:52`
-  - UI `relay/asn/ui/lib/`
+  - UI `app/ui/lib/`
     - `text.mjs:101`：`noReplyNoticeOf`
     - `roster.mjs:22`：`isRelayRoom`，用在 `roster.mjs:95`、`groups.mjs:71`、`partner-ops.mjs:178`。這幾處把收發室排除在名單、群組候選和夥伴操作之外，改成新的判斷時也要一起改。
 - **名單**：

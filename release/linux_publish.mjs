@@ -202,7 +202,7 @@ export async function linuxSignPublish(opts, deps) {
 
     await step(4, '驗簽與反向驗證', async () => {
       let pubkeyText
-      try { pubkeyText = JSON.parse(showAt(tag, 'relay/asn/src-tauri/tauri.conf.json')).plugins.updater.pubkey } catch { bad('讀不到標籤上 tauri.conf.json 的 updater 公鑰') }
+      try { pubkeyText = JSON.parse(showAt(tag, 'app/src-tauri/tauri.conf.json')).plugins.updater.pubkey } catch { bad('讀不到標籤上 tauri.conf.json 的 updater 公鑰') }
       const r = verifyAll({ pubkeyText, sigText: S.sigText, fileBytes: fsx.readFileSync(S.exe), expectedFileName: exeName })
       if (!r.ok) bad(`驗簽沒過：${r.problems.join('；')}`)
     })

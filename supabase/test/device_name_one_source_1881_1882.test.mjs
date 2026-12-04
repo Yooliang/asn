@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const rust = f => fs.readFileSync(new URL(`../../relay/asn/src-tauri/src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const rust = f => fs.readFileSync(new URL(`../../app/src-tauri/src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 // 只看正式程式：把 #[cfg(test)] 之後的測試區切掉，並去掉註解
 const prod = src => { const i = src.search(/#\[cfg\(test\)\]\s*mod tests/); return (i >= 0 ? src.slice(0, i) : src).replace(/^\s*\/\/.*$/gm, '') }
 
@@ -27,7 +27,7 @@ test('#1882 原生視窗不再寫「未命名的電腦」「這支手機」，�
 })
 
 test('#1882 辨認線索：Rust 的 unnamed_clue 與介面 unnamedClue 寫法一致（末 4 碼、大寫、沒代號只寫種類）', async () => {
-  const { unnamedClue } = await import('../../relay/asn/ui/lib/device/device-identity.mjs')
+  const { unnamedClue } = await import('../../app/ui/lib/device/device-identity.mjs')
   const src = rust('device/device_id.rs')
   assert.match(src, /pub fn unnamed_clue\(node: &str, phone: bool\) -> String/)
   // Rust 端 input_consent.rs 測試固定了這幾組的寫法；這裡確認介面端寫出同一串

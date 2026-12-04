@@ -50,7 +50,7 @@ test('靜態：回復腳本的函式與上一版（20261117200000）原文逐字
 
 test('守門：用戶端不讀名單回應的欄位，後台多一個 dropped 不會讓它壞（電腦端 Rust）', () => {
   // 電腦端：api.call("roster", …) 成功分支是 Ok(_)，不解析內容
-  const rs = read('../../relay/asn/src-tauri/src/inbox_mode.rs')
+  const rs = read('../../app/src-tauri/src/inbox_mode.rs')
   const i = rs.indexOf('api.call("roster"')
   assert.ok(i >= 0)
   assert.match(rs.slice(i, i + 200), /^api\.call\("roster", Some\(body\)\)\.await \{\s*Ok\(_\) =>/)

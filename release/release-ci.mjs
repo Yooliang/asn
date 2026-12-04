@@ -5,7 +5,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { SKIP_FLAG } from '../relay/asn/test/smoke/smoke-gate.mjs'
+import { SKIP_FLAG } from '../app/test/smoke/smoke-gate.mjs'
 import { ensureWezTerm, requireWezTermBundled } from '../build/fetch-wezterm.mjs'
 import { readVersion, requireSmokeGate } from './release-files.mjs'
 import { installerName, makeNodeRun } from './release-lib.mjs'
@@ -55,10 +55,10 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   requireSmokeGate({ root, skip: false, fail, canSkip: false })
 
   const version = readVersion(root)
-  run(node, ['../../release/prep.mjs'])
+  run(node, ['../release/prep.mjs'])
   ensureWezTerm({ run, node, fail })
   // e2e 專用的 test-hooks 版（要在正式建置之前建：正式建置會覆蓋 target/release/asn.exe；第三方依賴共用，只多編 asn 本體）。絕不進安裝檔
-  run(node, ['../../build/build-hooks-exe.mjs'])
+  run(node, ['../build/build-hooks-exe.mjs'])
   run(node, tauriBuildArgs(path.join('node_modules', '@tauri-apps', 'cli', 'tauri.js')), { env: shippingEnv(env) })
 
   const name = installerName(version)
@@ -66,7 +66,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const problem = installerProblem(exe)
   if (problem) fail(problem)
   // 證明正式 exe（tauri 改寫後、會被包進安裝檔的那個）沒有測試掛鉤：標記掃描＋行為探針，兩者都帶 hooks 版當對照組
-  run(node, ['../../build/hooks-proof.mjs'])
+  run(node, ['../build/hooks-proof.mjs'])
 
   const out = parsed.out ? path.resolve(parsed.out) : path.join(root, 'src-tauri', 'target', 'release-ci')
   fs.rmSync(out, { recursive: true, force: true })

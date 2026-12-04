@@ -7,11 +7,11 @@ name: ASN 畫面截圖比對
 on:
   pull_request:
     paths:
-      - 'relay/asn/ui/**'
+      - 'app/ui/**'
       - 'relay/asn/scripts/smoke*'
       - 'relay/asn/scripts/ui-shots*'
       - 'relay/asn/scripts/settings-effects*'
-      - 'relay/asn/test/**'
+      - 'app/test/**'
       - '.github/workflows/asn-ui-shots.yml'
   workflow_dispatch:
 
@@ -60,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           for d in new base; do
-            (cd "$GITHUB_WORKSPACE/$d/relay/asn" && npm ci --ignore-scripts)
+            (cd "$GITHUB_WORKSPACE/$d/app" && npm ci --ignore-scripts)
           done
 
       - name: 產生 ui/vendor（新版與基準版各一份）
@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           for d in new base; do
-            (cd "$GITHUB_WORKSPACE/$d/relay/asn" && node ../../release/prep.mjs)
+            (cd "$GITHUB_WORKSPACE/$d/app" && node ../release/prep.mjs)
           done
 
       # 中文字型：不確定 runner 映像有沒有 CJK 字型（未查證）。沒有就補裝 Noto CJK；補裝失敗不讓工作紅，
@@ -89,17 +89,17 @@ jobs:
       - name: 跑畫面截圖比對（只報告）
         id: shots
         continue-on-error: true
-        working-directory: new/relay/asn
+        working-directory: new/app
         shell: bash
         run: |
-          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/relay/asn/ui" --new "$GITHUB_WORKSPACE/new/relay/asn/ui" --out "$RUNNER_TEMP/ui-shots" --limit 60
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --limit 60
 
       # 手機觸控目標棘輪（T3）：在 CI 上真的量一次，跟 test/golden/hit-targets-baseline.json 比；只報告（continue-on-error），
       # 有新增或惡化時步驟轉黃、摘要最上面寫明；本機要擋的檢查見 node --test test/tools/hit-targets.test.mjs（設 ASN_HIT_TARGETS_LATEST）
       - name: 量手機觸控目標（只報告）
         id: hit
         continue-on-error: true
-        working-directory: new/relay/asn
+        working-directory: new/app
         shell: bash
         run: |
           set -o pipefail
@@ -111,7 +111,7 @@ jobs:
       - name: 設定項目效果紀錄（只報告）
         id: fx
         continue-on-error: true
-        working-directory: new/relay/asn
+        working-directory: new/app
         shell: bash
         run: |
           set -o pipefail

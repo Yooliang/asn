@@ -87,5 +87,5 @@ ASN 端（`ui/lib/chat/history.mjs` 的 `mergeHistory`）：
 
 - SQL：`node --test supabase/test/account_me_sql.test.mjs`（靜態檢查；有 `npm i --no-save @electric-sql/pglite` 時真的套用 migration 跑：以人寄出的條件、扇出與各自 ack、AI 看到同一個人、頻率限制、往來記錄、附件）。
 - Edge Function：`cd supabase/functions && deno test -A _shared/account_me_test.ts`。
-- ASN 前端：`cd relay/asn && node --test test/ui/account-me.test.mjs`。
-- ASN Rust：`cargo test --manifest-path relay/asn/src-tauri/Cargo.toml 以人寄出 往來記錄`。
+- ASN 前端：`cd app && node --test test/ui/account-me.test.mjs`。
+- ASN Rust：`cargo test --manifest-path app/src-tauri/Cargo.toml 以人寄出 往來記錄`。

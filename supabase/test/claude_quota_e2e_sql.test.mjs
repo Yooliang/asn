@@ -1,7 +1,7 @@
 // 額度端到端的後台段（#1883）：Rust 測試用假憑證＋假查詢回應產生的回報（supabase/test/fixtures/claude-quota-report.golden.json）
 // → 照 Edge Function 的做法送後台（舊表 asn_relay_acct_report 不帶 windows，再寫 asn_relay_acct_roster_report）
 // → 讀 asn_relay_acct_roster → 斷言帳號頁與設備頁用的那份資料：窗數字、讀取時間、這台使用中。
-// 黃金檔缺了就讓測試紅（直接讀檔，不先判斷存在與否）。畫面那一段由前端測試讀同一份檔（relay/asn/test）。
+// 黃金檔缺了就讓測試紅（直接讀檔，不先判斷存在與否）。畫面那一段由前端測試讀同一份檔（app/test）。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'

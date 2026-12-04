@@ -262,7 +262,7 @@ export async function localSignPublish(opts, deps) {
     // ---- 4 驗簽＋反向驗證
     await step(4, '驗簽與反向驗證', async () => {
       let pubkeyText
-      try { pubkeyText = JSON.parse(showAt(tag, 'relay/asn/src-tauri/tauri.conf.json')).plugins.updater.pubkey } catch { bad('讀不到標籤上 tauri.conf.json 的 updater 公鑰') }
+      try { pubkeyText = JSON.parse(showAt(tag, 'app/src-tauri/tauri.conf.json')).plugins.updater.pubkey } catch { bad('讀不到標籤上 tauri.conf.json 的 updater 公鑰') }
       const r = verifyAll({ pubkeyText, sigText: S.sigText, fileBytes: fsx.readFileSync(S.exe), expectedFileName: installerName(version) })
       if (!r.ok) bad(`驗簽沒過：${r.problems.join('；')}`)
     })
@@ -270,7 +270,7 @@ export async function localSignPublish(opts, deps) {
     // ---- 5 產 latest.json 與 index.html（只寫暫存資料夾）
     await step(5, '產 latest.json 與 index.html', async () => {
       let changelog
-      try { changelog = showAt(tag, 'relay/asn/CHANGELOG.md') } catch { bad('讀不到標籤上的 CHANGELOG.md') }
+      try { changelog = showAt(tag, 'app/CHANGELOG.md') } catch { bad('讀不到標籤上的 CHANGELOG.md') }
       let html
       try { html = showAt(tag, 'site/public/index.html') } catch { bad('讀不到標籤上的 site/public/index.html') }
       // 產檔邏輯與 CI 版共用（site_files.mjs）；它丟的 SiteFilesError 是自己寫的訊息，照舊轉成 StepError
@@ -426,7 +426,7 @@ function realDeps(repoRoot, env) {
   const gh = args => { try { return execFileSync('gh', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }) } catch (e) { throw new Error(String(e.stderr || e.message)) } }
   const keyDir = env.ASN_UPDATER_KEY_DIR || path.join(os.homedir(), '.asn', 'updater')
   const keyFile = path.join(keyDir, 'asn.key'), passFile = path.join(keyDir, 'asn.key.password')
-  const tauriJs = path.join(repoRoot, 'relay', 'asn', 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
+  const tauriJs = path.join(repoRoot, 'app', 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
   return {
     repoRoot, git, gh,
     ghDownloadArtifact: (id, dest) => { const buf = execFileSync('gh', ['api', `repos/${REPO}/actions/artifacts/${id}/zip`], { cwd: repoRoot, maxBuffer: 1024 * 1024 * 1024 }); fs.writeFileSync(dest, buf) },
@@ -454,7 +454,7 @@ function realDeps(repoRoot, env) {
     publishRelease: realPublishRelease,
     attachRelease: realAttachToRelease,
     runTests: () => {
-      const files = ['supabase/test/site_predeploy.test.mjs', 'supabase/test/github_release.test.mjs', 'relay/asn/test/ui/ci-workflow-guard.test.mjs', 'relay/asn/test/tools/release-workflow-guard.test.mjs', 'relay/asn/test/rust/local-sign-publish-linux.test.mjs'].filter(f => fs.existsSync(path.join(repoRoot, f)))
+      const files = ['supabase/test/site_predeploy.test.mjs', 'supabase/test/github_release.test.mjs', 'app/test/ui/ci-workflow-guard.test.mjs', 'app/test/tools/release-workflow-guard.test.mjs', 'app/test/rust/local-sign-publish-linux.test.mjs'].filter(f => fs.existsSync(path.join(repoRoot, f)))
       const r = spawnSync(process.execPath, ['--test', ...files], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
       return { ok: r.status === 0, output: r.stdout }
     },

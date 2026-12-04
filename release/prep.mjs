@@ -11,7 +11,7 @@ const vendor = path.join(root, 'ui', 'vendor')
 fs.mkdirSync(vendor, { recursive: true })
 fs.copyFileSync(src, path.join(vendor, 'vue.global.prod.js'))
 buildSync({
-  entryPoints: [path.join(root, '../../build', 'dicebear-entry.mjs')],
+  entryPoints: [path.join(root, '../build', 'dicebear-entry.mjs')],
   outfile: path.join(vendor, 'dicebear.mjs'),
   bundle: true, format: 'esm', minify: true, platform: 'browser', target: 'es2020', legalComments: 'none', logLevel: 'warning',
 })

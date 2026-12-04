@@ -41,7 +41,7 @@
 |---|---|---|
 | 收發室橋、`send.mjs`、`recv.mjs`、`room.mjs` | 環境變數 `ASN_RELAY_URL`；沒設就用程式內預設值（**新後台**） | 預設值在 `relay/machine/identity.mjs`、`bridge.mjs`、`bridge-aegis.mjs`、`register.mjs`；工具腳本 `tools-*.mjs` 同步改新 |
 | 轉接橋（特定平台） | 同上 | systemd unit 的 `Environment=` 若有寫舊網址要拿掉 |
-| ASN 電腦版 | 環境變數 `ASN_RELAY_URL`；預設值寫在 `relay/asn/src-tauri/src/device/identity.rs`（**新後台**） | 要重新打包才生效 |
+| ASN 電腦版 | 環境變數 `ASN_RELAY_URL`；預設值寫在 `app/src-tauri/src/device/identity.rs`（**新後台**） | 要重新打包才生效 |
 | 雲端代理 | 環境變數 `ASN_RELAY_URL`；沒設就用 `register.mjs` 的預設值（**新後台**，`relay/cloud-agent/config.mjs` 引用它） | 平台環境設定若曾寫舊網址要拿掉；金鑰環境變數不變 |
 | Claude Code channel（已封存） | 已停用，不再維護（`archive/relay-channel/`） | 已被橋取代，不需處理 |
 | Irori | 自己的設定檔（網址、`ASN_RELAY_KEY`） | 在 Irori repo 改 |

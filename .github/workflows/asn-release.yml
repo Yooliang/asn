@@ -70,7 +70,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          node release/site_record_check.mjs --changelog relay/asn/CHANGELOG.md --tag "$TAG"
+          node release/site_record_check.mjs --changelog app/CHANGELOG.md --tag "$TAG"
 
       # 已公開的同版 Release：CI 手上沒有簽章檔可比，一律停下問人（草稿或不存在才放行）
       - name: GitHub Release 狀態檢查
@@ -159,21 +159,21 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: relay/asn/src-tauri -> target
+          workspaces: app/src-tauri -> target
           key: release-windows
           save-if: false
 
       # 冒煙、取 WezTerm（要驗來源證明，gh 用本次工作的權杖）、tauri build --locked 都在 release-ci.mjs 裡
       - name: 建置未簽章安裝檔
-        working-directory: relay/asn
+        working-directory: app
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          node ../../release/release-ci.mjs
+          node ../release/release-ci.mjs
 
       - name: 跑全套測試（在建好的產物之後）
-        working-directory: relay/asn
+        working-directory: app
         env:
           GH_TOKEN: ${{ github.token }}
           ASN_E2E_KEEP: ${{ runner.temp }}/asn-e2e-keep
@@ -216,7 +216,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: asn-installer-unsigned
-          path: relay/asn/src-tauri/target/release-ci/*
+          path: app/src-tauri/target/release-ci/*
           if-no-files-found: error
           retention-days: 14
           overwrite: true
@@ -225,7 +225,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: asn-debug
-          path: relay/asn/src-tauri/target/release-ci-debug/*
+          path: app/src-tauri/target/release-ci-debug/*
           if-no-files-found: warn
           retention-days: 90
           overwrite: true
@@ -260,7 +260,7 @@ jobs:
 
   # ---- 2b. 電腦版簽章（#2022 ②-1）：整份 workflow 唯一有 environment 與 secrets 的 job；只簽、驗、上傳 artifact，不建 Release、不動官網 ----
   # 私鑰與密碼只從「簽章」那一步的 env: 進來（tauri 直接讀 TAURI_SIGNING_PRIVATE_KEY／TAURI_SIGNING_PRIVATE_KEY_PASSWORD 環境變數，不寫成檔案、不放參數）。
-  # tauri cli 用 relay/asn 的 package-lock 鎖定的版本（npm ci --ignore-scripts），不用 npx 臨時抓最新版。
+  # tauri cli 用 app 的 package-lock 鎖定的版本（npm ci --ignore-scripts），不用 npx 臨時抓最新版。
   desktop-sign:
     needs:
       - desktop
@@ -282,10 +282,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: relay/asn/package-lock.json
+          cache-dependency-path: app/package-lock.json
 
       - name: 安裝 tauri cli（版本跟著 package-lock，不跑安裝腳本）
-        working-directory: relay/asn
+        working-directory: app
         run: |
           set -euo pipefail
           npm ci --ignore-scripts
@@ -316,7 +316,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then echo "沒有拿到簽章私鑰（environment release 的 secret）" >&2; exit 1; fi
-          node ../relay/asn/node_modules/@tauri-apps/cli/tauri.js signer sign "$INSTALLER" > /dev/null
+          node ../app/node_modules/@tauri-apps/cli/tauri.js signer sign "$INSTALLER" > /dev/null
           test -s "$INSTALLER.sig"
 
       - name: 驗簽、反向驗證、簽章前後雜湊
@@ -325,7 +325,7 @@ jobs:
           BEFORE_SHA: ${{ steps.pre.outputs.sha }}
         run: |
           set -euo pipefail
-          node release/ci_verify_sig.mjs --conf relay/asn/src-tauri/tauri.conf.json --exe "installer-in/$INSTALLER" --before-sha "$BEFORE_SHA"
+          node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "installer-in/$INSTALLER" --before-sha "$BEFORE_SHA"
 
       - name: 上傳已簽章的安裝檔、.sig 與 SHA256SUMS.txt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -391,7 +391,7 @@ jobs:
           VERSION: ${{ steps.files.outputs.version }}
         run: |
           set -euo pipefail
-          node release/ci_site_files.mjs --version "$VERSION" --sig "signed-in/ASN_${VERSION}_x64-setup.exe.sig" --changelog relay/asn/CHANGELOG.md --index site/public/index.html --out "$RUNNER_TEMP/site-files" --notes-out "$RUNNER_TEMP/notes.md"
+          node release/ci_site_files.mjs --version "$VERSION" --sig "signed-in/ASN_${VERSION}_x64-setup.exe.sig" --changelog app/CHANGELOG.md --index site/public/index.html --out "$RUNNER_TEMP/site-files" --notes-out "$RUNNER_TEMP/notes.md"
 
       - name: 建 GitHub Release（草稿 → 上傳 → 比對 → 轉正式 → 匿名下載再比對）
         env:
@@ -494,7 +494,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/site-draft"
-          node release/site_record_check.mjs --changelog relay/asn/CHANGELOG.md --tag "$TAG" --out "$RUNNER_TEMP/site-draft/site-record-draft.json"
+          node release/site_record_check.mjs --changelog app/CHANGELOG.md --tag "$TAG" --out "$RUNNER_TEMP/site-draft/site-record-draft.json"
 
       - name: 上傳草稿
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

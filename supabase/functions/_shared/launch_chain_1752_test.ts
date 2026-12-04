@@ -1,20 +1,20 @@
 // #1752（接 #931／#1126）整條路的守門：Rust 端送出的摘要 → 後台 sanitizeLauncher → 畫面 remoteModelRows。
 // 以前兩段各測各的：畫面的測試自己造帶 mode: 'term' 的假資料，後台把 mode 丟掉，所以畫面的過濾在真實資料上永遠不觸發。
-// 這支把兩段接起來，輸入的形狀由 relay/asn/src-tauri/src/bridge/launcher.rs 的 TERM_PROFILES 與 summary() 讀出來，不手寫一份剛好會過的資料。
+// 這支把兩段接起來，輸入的形狀由 app/src-tauri/src/bridge/launcher.rs 的 TERM_PROFILES 與 summary() 讀出來，不手寫一份剛好會過的資料。
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { launchErrorText as backendErrorText, sanitizeLauncher } from "./launch.ts";
 // @ts-ignore 前端的純函式模組，沒有型別宣告
-import { remoteModelRows, remoteTermProfile } from "../../../relay/asn/ui/lib/partner/partner-launch-ui.mjs";
+import { remoteModelRows, remoteTermProfile } from "../../../app/ui/lib/partner/partner-launch-ui.mjs";
 // @ts-ignore
-import { isTermProfile } from "../../../relay/asn/ui/lib/launch/model-catalog.mjs";
+import { isTermProfile } from "../../../app/ui/lib/launch/model-catalog.mjs";
 // @ts-ignore
-import { NARROW_RE, NONE_TEXT, modelState } from "../../../relay/asn/ui/lib/launch/remote-models.mjs";
+import { NARROW_RE, NONE_TEXT, modelState } from "../../../app/ui/lib/launch/remote-models.mjs";
 // @ts-ignore
-import { launchModelView, remoteLaunchModelChoice } from "../../../relay/asn/ui/lib/launch/remote-launch-models.mjs";
+import { launchModelView, remoteLaunchModelChoice } from "../../../app/ui/lib/launch/remote-launch-models.mjs";
 // @ts-ignore
-import { CODE_TEXT as phoneErrorText, launchErrorText as phoneLaunchErrorText } from "../../../relay/asn/ui/lib/mobile/mobile-launch.mjs";
+import { CODE_TEXT as phoneErrorText, launchErrorText as phoneLaunchErrorText } from "../../../app/ui/lib/mobile/mobile-launch.mjs";
 
-const LAUNCHER_RS = new URL("../../../relay/asn/src-tauri/src/bridge/launcher.rs", import.meta.url);
+const LAUNCHER_RS = new URL("../../../app/src-tauri/src/bridge/launcher.rs", import.meta.url);
 
 type P = Record<string, unknown>;
 

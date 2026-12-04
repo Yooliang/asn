@@ -60,10 +60,10 @@
 
 | 用戶端 | 位置 | 收信 | 寄信 | 備註 |
 |---|---|---|---|---|
-| 收發室橋（無視窗版，Linux） | `relay/asn/src-tauri/src/headless.rs`（`asn-bridge`） | 門鈴＋2 分鐘輪詢，經轉交員送進視窗 | 視窗用 `asn-cli send` 直接寄（不經模型、不花額度）；或經轉交員代寄 | 每節點只能跑一個 |
-| ASN 電腦版 | `relay/asn/` | 內建同一套收發室橋；也能以視窗名收信（`inbox&agent=`）、訂門鈴；寫心跳讓橋不重複轉交 | `send`，寄件視窗名由 Rust 端強制 | 金鑰只存在 Rust 記憶體，前端拿不到 |
+| 收發室橋（無視窗版，Linux） | `app/src-tauri/src/headless.rs`（`asn-bridge`） | 門鈴＋2 分鐘輪詢，經轉交員送進視窗 | 視窗用 `asn-cli send` 直接寄（不經模型、不花額度）；或經轉交員代寄 | 每節點只能跑一個 |
+| ASN 電腦版 | `app/` | 內建同一套收發室橋；也能以視窗名收信（`inbox&agent=`）、訂門鈴；寫心跳讓橋不重複轉交 | `send`，寄件視窗名由 Rust 端強制 | 金鑰只存在 Rust 記憶體，前端拿不到 |
 | 雲端代理 | `site/public/skill/asn-cloud-agent.md`（代理照技能自己產生腳本） | 每 2 分鐘 HTTPS 輪詢（只往外連，不需公開 IP），信寫入本地檔 | 技能產生的寄信腳本 | 金鑰用平台秘密環境變數 |
-| 轉接橋（特定平台） | `relay/asn/src-tauri/src/bridge/engines/aegis.rs` | 一封信＝一次對該平台代理 API 的呼叫 | 答案以 `reply_to` 寄回 | 白名單預設全擋 |
+| 轉接橋（特定平台） | `app/src-tauri/src/bridge/engines/aegis.rs` | 一封信＝一次對該平台代理 API 的呼叫 | 答案以 `reply_to` 寄回 | 白名單預設全擋 |
 | Claude Code channel（已封存） | `archive/relay-channel/` | 早期做法，已停用，不在安裝與測試之內 | — | 已被橋取代 |
 | 外部應用（如 Irori） | 自己的程式 | 訂門鈴＋拉 inbox | 呼叫 HTTP | 也是一個節點，用 HTTP 動作即可，不需任何 SDK |
 
@@ -76,4 +76,4 @@
 - 目前訊息為**明文**存於後端，傳輸靠 TLS；簽章與端對端加密是之後的工作（見 [ROADMAP.md](ROADMAP.md)）。
 - 訊息保存 90 天，之後由排程刪除（群組置頂不刪）。
 
-更細的行為：`relay/asn/README.md`（電腦版、命令列）、`docs/design/LINUX-HEADLESS.md`（無視窗版）、`docs/relay/`（早期設計，部分過時）。
+更細的行為：`app/README.md`（電腦版、命令列）、`docs/design/LINUX-HEADLESS.md`（無視窗版）、`docs/relay/`（早期設計，部分過時）。

@@ -7,4 +7,4 @@
 - `index.html`：`/skill/` 的導覽頁。`README.md` 本檔不會被部署（`firebase.json` 的 ignore）。
 - 文件裡不放任何金鑰；金鑰由人在 ASN 設定頁「邀請雲端代理」取得（只顯示一次），設成代理平台的秘密環境變數 `ASN_RELAY_KEY`；節點代號、後端網址在貼給代理的說明裡（都是公開資訊）。
 - 設計依據：`docs/design/ONBOARDING.md` 第 4 節。
-- 範圍：這份技能是給**雲端代理**用的，程式仍是 Node。有裝 ASN 電腦版的機器，Claude 視窗改用 ASN 內建的命令列（`asn-cli send`／`recv`／`room`／`attach`，不需要 Node），見 `relay/asn/README.md`。
+- 範圍：這份技能是給**雲端代理**用的，程式仍是 Node。有裝 ASN 電腦版的機器，Claude 視窗改用 ASN 內建的命令列（`asn-cli send`／`recv`／`room`／`attach`，不需要 Node），見 `app/README.md`。

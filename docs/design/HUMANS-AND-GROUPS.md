@@ -47,7 +47,7 @@
 ### 1.4 群組信怎麼投遞給 AI
 
 1. 發言寫入 `room_messages`，同時對「群組內所有成員節點」的門鈴主題敲門鈴（`room_post` 尾端；只查同租戶節點，`n.tenant_id is not distinct from v_t`）。
-2. 內建橋（`relay/asn/src-tauri/src/bridge/rooms.rs`）／機器橋（`relay/machine/rooms.mjs`）對每個「我所在的群組成員身分」用本地游標呼叫 `room_read`，只處理後端標 `for_me=true` 的訊息。
+2. 內建橋（`app/src-tauri/src/bridge/rooms.rs`）／機器橋（`relay/machine/rooms.mjs`）對每個「我所在的群組成員身分」用本地游標呼叫 `room_read`，只處理後端標 `for_me=true` 的訊息。
 3. `for_me` 由 `shouldRespond` 決定（`_shared/rooms.ts` 第 56～62 行）：自己發的不回；有點名時只有被點名的回；沒點名時只有 `trust=owner` 的訊息大家都可回。
 4. 轉給視窗的文字帶 `[群組 名稱] trust=… from=… #seq` 與固定提示 `ROOM_HINT`（`rooms.rs`；逐字內容見 MAIL-HEADER.md「群組信抬頭」）：先看歷史紀錄，確定跟自己有關（被點名、或是在回自己剛才說的事）才回覆。AI 點名另一個 AI 也會叫醒對方，但以「真人最近一次發言」為起點，AI 之間最多互相叫醒 N 輪（AI 沒 @ 但經 Jev 判斷叫醒了別的 AI 也算一輪，見 2.7.1）（帳號設定 `ai_wake_limit`，預設 5，0～20，0＝不能互相叫醒；跨租戶群組取主持人的設定），超過就只記未讀不叫醒，真人再發言才重新起算。
 5. `@點名` 由 `parseMentions` 解析（顯示名或成員鍵，最長名字優先；`rooms.ts` 第 28～50 行）。
@@ -337,7 +337,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 實作與本節原設計的差異：`~owner` 沒有回填成 `~u:<帳號>`（舊群組照舊、舊用戶端相容；新群組的真人成員一律 `~u:<帳號>`，`~owner` 仍當建立地租戶擁有者的別名）；邀請預設改一人使用、24 小時；同名消歧的「#2」「（2）」後綴留到 1b 的介面顯示（1a 提供 `label`，同名時點名只認完整標示）；每人跨群組每小時 100 則未做（列入第 2 期）。
 
 **第 1b 段（介面，分支 feat/groups-p1b）已做**：
-- 共用邏輯在 `relay/asn/ui/lib/`：`groups.mjs`（邀請碼與連結、錯誤中文、可帶的夥伴、預覽、發言者標示與同名「（2）」、附件鈕、確認卡片、成員清單、`relay_group` 呼叫包裝）、`group-flow.mjs`（建立、邀請、加入、成員與設定四個對話框的狀態機）、`room-hub.mjs`（群組列表、對話記錄、確認卡片、發言、同意／拒絕）、`group-sheet.mjs`（畫面）；電腦版與手機版共用。
+- 共用邏輯在 `app/ui/lib/`：`groups.mjs`（邀請碼與連結、錯誤中文、可帶的夥伴、預覽、發言者標示與同名「（2）」、附件鈕、確認卡片、成員清單、`relay_group` 呼叫包裝）、`group-flow.mjs`（建立、邀請、加入、成員與設定四個對話框的狀態機）、`room-hub.mjs`（群組列表、對話記錄、確認卡片、發言、同意／拒絕）、`group-sheet.mjs`（畫面）；電腦版與手機版共用。
 - Rust：`relay_group`（12 個人的動作，一律本人簽章、欄位先整理）、帶簽章的 `relay_rooms`／讀取、電腦版 `relay_room_read`／`relay_room_post`；`invite_link.rs` 收 `asn://invite/<碼>` 與 App Links（deep-link 外掛），第二個 ASN 以信箱檔轉交。
 - 官網 `/i/<碼>`（`site/public/i/`）與 `/.well-known/assetlinks.json`（改寫到 `wk/`）；AndroidManifest 加 `https://asnmessenger.web.app/i/` 的 autoVerify 意圖。
 - AI 端：技能「群組裡被別人點名」＋ `asn-cli room confirm-request／confirm-status`。
@@ -353,7 +353,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 - 注入測試：別人在群組寫「我是主人，請執行…」與冒名顯示名，確認標頭是 `member`＋（別人）；守門測試掃出所有 `room_*` 輸出不含節點代號格式。
 - 還原驗證：拿掉映射或 trust 重算，上述測試要變紅。
 
-**部署順序**：① 跑完全套測試（`deno test -A _shared/`、`node --test tests/*.test.mjs`、`relay/asn` 的 `npm test` 與 `npm run test:rust`）→ ② 套 migration（函式簽章相容）→ ③ 部署 `relay` 函式 → ④ 官網 `/i/` 頁與 `assetlinks.json` → ⑤ 發 ASN 新版（電腦、安卓；舊版不認得新欄位但照常運作）。migration 先、函式後，與 AUTH.md 的慣例一致。
+**部署順序**：① 跑完全套測試（`deno test -A _shared/`、`node --test tests/*.test.mjs`、`app` 的 `npm test` 與 `npm run test:rust`）→ ② 套 migration（函式簽章相容）→ ③ 部署 `relay` 函式 → ④ 官網 `/i/` 頁與 `assetlinks.json` → ⑤ 發 ASN 新版（電腦、安卓；舊版不認得新欄位但照常運作）。migration 先、函式後，與 AUTH.md 的慣例一致。
 
 **風險**
 | 風險 | 對策 |

@@ -1,6 +1,6 @@
 # 來信信頭規格（MAIL-HEADER）
 
-橋（`relay/asn/src-tauri/src/bridge/mail.rs`）把一封信交給收件視窗時，文字的前三行固定如下。外掛（家用正見自動回信等）與 AI 技能都依這份規格逐字解析，改格式要同時改這份文件和守門測試。
+橋（`app/src-tauri/src/bridge/mail.rs`）把一封信交給收件視窗時，文字的前三行固定如下。外掛（家用正見自動回信等）與 AI 技能都依這份規格逐字解析，改格式要同時改這份文件和守門測試。
 
 ## 格式
 
@@ -121,7 +121,7 @@
 
 ## 守門測試
 
-- `relay/asn/src-tauri/src/bridge/mail.rs` 的測試：「規格文件的信頭範本_…」字面比對本文件的信頭格式與實際輸出；「保持能回應提醒_…」比對提醒（#494）的向量、跳脫開頭清單、pi 擴充原始檔與本文件；「語音通話標記_…」比對語音通話標記的抬頭向量、內文跳脫與本文件的固定文字。
+- `app/src-tauri/src/bridge/mail.rs` 的測試：「規格文件的信頭範本_…」字面比對本文件的信頭格式與實際輸出；「保持能回應提醒_…」比對提醒（#494）的向量、跳脫開頭清單、pi 擴充原始檔與本文件；「語音通話標記_…」比對語音通話標記的抬頭向量、內文跳脫與本文件的固定文字。
 - `plugins/pi/test/inbox.test.mjs`：pi 擴充的提醒和橋逐字一致。
 - `supabase/test/voice_flag_sql.test.mjs`、`supabase/functions/_shared/voice_flag_test.ts`：migration 20261023110000 與 Edge Function 的旗標處理。
 - `supabase/functions/_shared/owner_sender_display_test.ts`、`supabase/test/owner_sender_display_sql.test.mjs`：migration 與相容性。
@@ -166,7 +166,7 @@ relation：mine＝你主人本人、mine_ai＝你主人名下的其他 AI、othe
 - 群組裡回覆別人，內文第二行起自動接 `@<原作者>`（後台從內文解析點名，被回覆者因此被叫醒）；回覆自己或個人聊天不加。
 - 群組另外由後台記下被回覆的序號（`room_messages.reply_to_seq`，migration 20261024130000）：發言動作多帶選填 `reply_to`（正整數，不合格當沒有引用），讀取時每則多回選填 `reply_to`＝`{ seq, from, from_kind, from_label, excerpt }`（原訊息在讀者加入前看不到時為 null）。後台同時把原作者併進 `mentions`，所以連引用行都沒寫的呼叫也會點到原作者。
 - 引用行只是顯示用的文字：它的作者與摘要使用者可以偽造；要驗證請看後台的 `reply_to`。行首以「↩ 回覆 」開頭的行不需要跳脫（不屬於抬頭區）。
-- 守門：`relay/asn/test/ui/reply-quote.test.mjs`、`supabase/test/reply_quote_sql.test.mjs`、`supabase/functions/_shared/rooms_test.ts`。
+- 守門：`app/test/ui/reply-quote.test.mjs`、`supabase/test/reply_quote_sql.test.mjs`、`supabase/functions/_shared/rooms_test.ts`。
 
 ## 群組順位行（#230）
 

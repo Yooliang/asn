@@ -2,7 +2,7 @@
 // 另外兩項由機器主動發現、不等人申報（紀律 一.2、二.6、六.3）：
 //  - 只改一邊畫面：只動到手機或電腦其中一邊的頁面與樣式檔（腳本檔不算），PR 說明要有一行「只改一邊：原因」。
 //  - 復發：標題是修正、修的那張單在目標分支上已經修過並且發過版，就照「復發」標籤處理，復發單號要寫機器比對到的那一張；確定不是，寫一行「不是復發：原因」。
-// 檢查邏輯都是純函式（test 在 relay/asn/test/ui/pr-checklist.test.mjs）；直接執行時讀 GitHub 的事件檔與本機 git，沒有任何外部相依、不打 API。
+// 檢查邏輯都是純函式（test 在 app/test/ui/pr-checklist.test.mjs）；直接執行時讀 GitHub 的事件檔與本機 git，沒有任何外部相依、不打 API。
 // 直接執行（CI 的 PR 事件）時，改動的檔案清單或目標分支的歷史取不到就紅燈：檢查做不了，不能當成通過。
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -103,7 +103,7 @@ export function declared(body, key) {
 // 領隊一審拿主線實測（2026-11-27）：把腳本檔也算進來時，主線最近 75 筆（不含發版提交）有 9 筆被判只改一邊，
 // 其中 6 筆只動了 list.js、panel.js，是純邏輯的改動；只算頁面與樣式檔是 4 筆。
 // 代價：只改腳本或共用畫面模組（ui/lib、ui/parts、style.css）的單邊改動，這一項看不出來，要靠審查的人看，報告那一行會寫明這個範圍。
-const UI_DIR = 'relay/asn/ui/'
+const UI_DIR = 'app/ui/'
 /** 手機的頁面與樣式檔：只有手機版載入 */
 export const MOBILE_UI = ['pages/m/m.html', 'themes/base/mobile.css']
 /**

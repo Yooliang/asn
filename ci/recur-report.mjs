@@ -8,7 +8,7 @@
 // 日期用提交時間（合併進主線的那一刻），照提交自己記的時區。
 // 只讀本機 git，不連網路、不抓遠端：主線是不是最新，看輸出第一行的「最新一筆」日期。
 // 結束碼：0＝報告印出來了（不管有沒有復發）；1＝參數不對或讀不到歷史。
-// 判斷邏輯都是純函式（test 在 relay/asn/test/tools/recur-report.test.mjs）；git 呼叫只在 main 裡。
+// 判斷邏輯都是純函式（test 在 app/test/tools/recur-report.test.mjs）；git 呼叫只在 main 裡。
 import { fileURLToPath } from 'node:url'
 import { historyLines, isFixTitle, scanRecurrences, ticketNumbers } from './pr-checklist.mjs'
 

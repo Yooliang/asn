@@ -4,7 +4,7 @@
 
 ## 來源與授權
 
-- 圖示為 **ASN 自繪簡化標誌**（`relay/asn/ui/lib/roster/vendor-icons.mjs` 內嵌 SVG），刻意不做官方商標的像素級複製。
+- 圖示為 **ASN 自繪簡化標誌**（`app/ui/lib/roster/vendor-icons.mjs` 內嵌 SVG），刻意不做官方商標的像素級複製。
 - 設計時參考公開品牌色系與 [Simple Icons](https://simpleicons.org/)（**CC0 1.0**）的構圖概念；**本 repo 未直接嵌入 Simple Icons 的 SVG 路徑**。
 - 若日後改為直接引用 Simple Icons，請在此列出各 slug 與 CC0 聲明。
 

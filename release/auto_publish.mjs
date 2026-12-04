@@ -107,7 +107,7 @@ export function checkWorktree(git) {
 
 // local_sign_publish 正式那步要用的相依（簽章、firebase）；dry-run 不會用到，所以要在這裡先擋（雯 #4536）
 // 這裡放相對於 repo 根目錄的路徑，檢查時以 deps.repoRoot 為基準
-export const REQUIRED_DEPS = ['relay/asn/node_modules/@tauri-apps/cli/tauri.js']
+export const REQUIRED_DEPS = ['app/node_modules/@tauri-apps/cli/tauri.js']
 const rootOf = (deps) => deps.repoRoot ?? REPO_ROOT
 
 // 無害雜檔（#2229）：只認「工作樹根目錄」底下、「未追蹤」（git status 的 ??）、檔名符合下列樣式的檔，準備工作樹時直接刪掉並記 log。
@@ -154,7 +154,7 @@ export function prepareWorktree(deps) {
   if (c.status !== 0) return fail('切到 origin/main 失敗', `切到 origin/main 失敗（${String(c.stderr).trim().slice(0, 200)}）`)
   const exists = deps.exists ?? ((p) => fs.existsSync(p))
   const missing = REQUIRED_DEPS.filter((p) => !exists(path.join(rootOf(deps), p)))
-  if (missing.length) return fail('專用工作樹缺相依，請先在 relay/asn 跑 npm ci（dry-run 不會用到所以要先擋）', `專用工作樹缺相依（${missing.join('、')}）`)
+  if (missing.length) return fail('專用工作樹缺相依，請先在 app 跑 npm ci（dry-run 不會用到所以要先擋）', `專用工作樹缺相依（${missing.join('、')}）`)
   return { ok: true }
 }
 

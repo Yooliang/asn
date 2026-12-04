@@ -145,5 +145,5 @@ test('formatInjection：保持能回應的提醒每封信都有、只有一份�
   assert.match(inj, new RegExp(`信件編號 ${ID2}；`))
   // 另一邊（Rust 內建橋）的原始檔寫的是同一句
   const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
-  assert.equal(/pub const RESPONSIVE_NOTE: &str = "([^"]*)";/.exec(read('../../../relay/asn/src-tauri/src/bridge/mail.rs'))?.[1], WANT)
+  assert.equal(/pub const RESPONSIVE_NOTE: &str = "([^"]*)";/.exec(read('../../../app/src-tauri/src/bridge/mail.rs'))?.[1], WANT)
 })

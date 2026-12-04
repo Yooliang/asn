@@ -131,7 +131,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 - 兩種情形電腦端要換代號：後台回 `replaced`（指定接班併掉了）照著換；回 `refused`（這個編號已屬於別台）換一個新的。
 - 名字只當顯示，要經代號查到。畫面照舊只顯示名字；代號會出現在命令列的查詢結果，寄信的收件人也可以直接寫代號。
 - 欄位名：JSON 與資料庫用 `partner_id`（信件是 `to_partner_id`、`from_partner_id`），畫面程式與前端呼叫後端的參數用 `partnerId`。`pending.json` 另加可選欄位 `target_id`（見下面「舊資料」）。
-- 型別、目錄與電腦版的名字入口放在 `relay/asn/src-tauri/src/partner/`。收發橋每輪名單整份交給目錄認人（`bridge/core/identity.rs`），名單上的視窗帶代號；回報給後台時帶著，後台回 `replaced`／`refused` 就套回目錄。Claude 視窗的遠端操作（詳情、關閉、改名、切換模型、換班接手）照指令帶的代號找視窗：沒帶、格式不對或認不到活著的視窗就回失敗，不改用名字找；本機的壓縮自動交接用對話編號向目錄查代號。「同一位夥伴一次一件」（含信件裡的指令、關掉同名視窗）與「換班等待中按關閉放行」的鍵都是夥伴代號；沒帶代號的指令認不出是哪一位，彼此排隊。往來記錄只寫到指令帶的代號那一位，沒帶代號或目錄認不得的只記內建收發室 log，不拿名字查代號。pi 視窗、內建通道與喚醒也一樣先照指令帶的代號問目錄是哪一位、哪個引擎：pi 照目錄記的對話編號或程序找登記著的視窗，喚醒用目錄記的現名與對話編號，內建通道照目錄記的固定編號鍵（`worker_id`）找工作者：那一位名下恰好一把鍵在工作者清單裡才動手。工作者清單與管理入口以固定編號鍵認人，名字只拿來顯示、當收件地址與擋撞名。使用者自己開的前景 pi、Grok 程序「接手」本來就沒有代號，照條目名裡的程序編號做。換班接手的交接請求目前照視窗名送，同名的活視窗不只一扇時不做。
+- 型別、目錄與電腦版的名字入口放在 `app/src-tauri/src/partner/`。收發橋每輪名單整份交給目錄認人（`bridge/core/identity.rs`），名單上的視窗帶代號；回報給後台時帶著，後台回 `replaced`／`refused` 就套回目錄。Claude 視窗的遠端操作（詳情、關閉、改名、切換模型、換班接手）照指令帶的代號找視窗：沒帶、格式不對或認不到活著的視窗就回失敗，不改用名字找；本機的壓縮自動交接用對話編號向目錄查代號。「同一位夥伴一次一件」（含信件裡的指令、關掉同名視窗）與「換班等待中按關閉放行」的鍵都是夥伴代號；沒帶代號的指令認不出是哪一位，彼此排隊。往來記錄只寫到指令帶的代號那一位，沒帶代號或目錄認不得的只記內建收發室 log，不拿名字查代號。pi 視窗、內建通道與喚醒也一樣先照指令帶的代號問目錄是哪一位、哪個引擎：pi 照目錄記的對話編號或程序找登記著的視窗，喚醒用目錄記的現名與對話編號，內建通道照目錄記的固定編號鍵（`worker_id`）找工作者：那一位名下恰好一把鍵在工作者清單裡才動手。工作者清單與管理入口以固定編號鍵認人，名字只拿來顯示、當收件地址與擋撞名。使用者自己開的前景 pi、Grok 程序「接手」本來就沒有代號，照條目名裡的程序編號做。換班接手的交接請求目前照視窗名送，同名的活視窗不只一扇時不做。
 
 ### 對話編號只當本機佐證
 
@@ -206,7 +206,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 
 ### 名字只在兩類入口換成代號
 
-2026-11-30 定案（擁有者同意）。名字進來當場換成代號，之後只傳代號。換代號的程式在電腦版、畫面、後台各集中一處。守門（`relay/asn/test/ui/name-key-guard.test.mjs`）擋常見寫法，其餘一審；守門的型別部分掛在 T06（調查員，C3 之後、Z1 前）。畫面端換代號的入口 `partner-id.mjs` 掛在 F1（小悠，Z1 前）。
+2026-11-30 定案（擁有者同意）。名字進來當場換成代號，之後只傳代號。換代號的程式在電腦版、畫面、後台各集中一處。守門（`app/test/ui/name-key-guard.test.mjs`）擋常見寫法，其餘一審；守門的型別部分掛在 T06（調查員，C3 之後、Z1 前）。畫面端換代號的入口 `partner-id.mjs` 掛在 F1（小悠，Z1 前）。
 
 後台只有一處：Edge（`parseMentions`）只負責抓出 `@` 字串，換代號一律呼叫資料庫函式 `relay.partner_resolve`，Edge 不自己比名字（後台的這段改接排在分批的第 2 步，掛在 B6，雯，F4 前）。
 
@@ -321,4 +321,4 @@ migration `20261130740000_term_perm_notice_partner_id.sql`。五個動作（`ter
 - 現行同步與接班：`node --test supabase/test/partner_sync_client_ids_sql.test.mjs`（有 pglite 才實跑）。
 - SQL：`node --test supabase/test/partner_id_sql.test.mjs`（靜態檢查；若以 `npm i --no-save @electric-sql/pglite` 裝了記憶體內 Postgres，會真的套用 migration 逐條跑規則 1～4、冪等、轉寄期、寄信解析，沒裝則略過）。
 - 第二期（#153）SQL：`node --test supabase/test/partner_succession_sql.test.mjs`（同上，有 pglite 才實跑：轉寄、接班、跨設備、往來記錄、名單與清單）；Edge Function：`deno test -A _shared/partners_test.ts _shared/account_me_test.ts`；ASN 前端：`node --test test/succession.test.mjs`；橋：`cargo test corrlog`。
-- 橋：`cargo test --manifest-path relay/asn/src-tauri/Cargo.toml 夥伴`（請求內容、回應解析、不支援時靜默停用、檔頭行與輪替）。
+- 橋：`cargo test --manifest-path app/src-tauri/Cargo.toml 夥伴`（請求內容、回應解析、不支援時靜默停用、檔頭行與輪替）。

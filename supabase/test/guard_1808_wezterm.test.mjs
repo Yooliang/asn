@@ -12,9 +12,9 @@ const rd = rel => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf
 const PINS = JSON.parse(rd('build/wezterm-pins.json'))
 const FETCH = rd('build/fetch-wezterm.mjs')
 const BUILD_WF = rd('.github/workflows/wezterm-build.yml')
-const MUX = rd('relay/asn/src-tauri/src/launch/mux.rs')
-const TERM = rd('relay/asn/src-tauri/src/launch/term.rs')
-const WATCH = rd('relay/asn/src-tauri/src/launch/mux_watch.rs')
+const MUX = rd('app/src-tauri/src/launch/mux.rs')
+const TERM = rd('app/src-tauri/src/launch/term.rs')
+const WATCH = rd('app/src-tauri/src/launch/mux_watch.rs')
 
 test('#1257 Windows 附的 WezTerm 釘在本 repo 自建的 release（asn 後綴、雜湊與大小、簽署 workflow）', () => {
   const b = PINS.windows_bundle
@@ -27,7 +27,7 @@ test('#1257 Windows 附的 WezTerm 釘在本 repo 自建的 release（asn 後綴
   assert.equal(b.signer_workflow, 'Yooliang/asn/.github/workflows/wezterm-build.yml')
   // 上游官方壓縮檔的雜湊不能被當成 Windows 附檔的雜湊
   assert.notEqual(b.sha256, PINS.windows_zip_sha256)
-  // workflow 換新後綴要先進 main 才能發佈，pins 等新 release 發出後才跟上：允許 pins 落後剛好一號（細節與反例在 relay/asn/test/rust/wezterm-bundle.test.mjs）
+  // workflow 換新後綴要先進 main 才能發佈，pins 等新 release 發出後才跟上：允許 pins 落後剛好一號（細節與反例在 app/test/rust/wezterm-bundle.test.mjs）
   const rel = /^\s*RELEASE_TAG: 'wezterm-(.+)-asn\.(\d+)'/m.exec(BUILD_WF)
   const pin = /^wezterm-(.+)-asn\.(\d+)$/.exec(b.tag)
   assert.ok(rel && pin && rel[1] === pin[1], '自建 workflow 的 release tag 要和釘的是同一個上游版本')
@@ -71,7 +71,7 @@ test('#1253 服務停了：沒有夥伴也要記一次事故；監看連續看�
 })
 
 test('#1253 通知種類 mux_down／mux_blind 在介面通知中心與後台 relay 都有接', () => {
-  const notice = rd('relay/asn/ui/lib/notice/notice.mjs')
+  const notice = rd('app/ui/lib/notice/notice.mjs')
   assert.match(notice, /mux_down: 'stuck'/)
   assert.match(notice, /mux_blind: 'stuck'/)
   const relay = rd('supabase/functions/relay/index.ts')

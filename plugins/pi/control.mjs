@@ -3,7 +3,7 @@
 // 為什麼不用 pi 的 RPC：ASN 開的 pi 是互動視窗加這個擴充，不是 `pi --mode rpc` 程序，沒有 RPC 通道可以送指令。
 // 擴充 API 有 pi.setModel(model)（回傳 Promise<boolean>），所以仿照收信，用檔案當管道：
 //
-// 檔案約定（與 Rust 橋 relay/asn/src-tauri/src/bridge/engines/pi.rs 一致）：
+// 檔案約定（與 Rust 橋 app/src-tauri/src/bridge/engines/pi.rs 一致）：
 //   ~/.asn/pi-control/<sessionId>/<請求編號>.json          請求（橋寫、擴充讀）{ v:1, id, op:'set_model', provider?, model, at } 或 { v:1, id, op:'set_name', name, at }
 //   ~/.asn/pi-control/<sessionId>/<請求編號>.result.json   結果（擴充寫、橋讀）{ v:1, id, ok, model?, provider?, name?, error?, at }
 // 一個請求只處理一次：結果檔存在就不再處理（重開 pi 也有效）。

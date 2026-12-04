@@ -104,7 +104,7 @@ Claude 視窗裡也有 `asn_send` 工具（同樣的參數：`to`／`room`、`bo
 ## 查版本與新功能
 
 - 這台 ASN 的版本：`(Get-Item "$env:LOCALAPPDATA\ASN\asn.exe").VersionInfo.ProductVersion`
-- 各版新增了什麼：看同資料夾的 [CHANGELOG.md](CHANGELOG.md)（ASN 的版本更新記錄，跟著安裝包一起更新，最新的在最上面）。用 `--plugin-dir` 直接載 repo 裡的外掛時這份不在，改看 ASN 原始碼的 `relay/asn/CHANGELOG.md`。
+- 各版新增了什麼：看同資料夾的 [CHANGELOG.md](CHANGELOG.md)（ASN 的版本更新記錄，跟著安裝包一起更新，最新的在最上面）。用 `--plugin-dir` 直接載 repo 裡的外掛時這份不在，改看 ASN 原始碼的 `app/CHANGELOG.md`。
 
 ### 0.2.9 起：別台打字
 

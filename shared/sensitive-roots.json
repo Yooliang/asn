@@ -1,5 +1,5 @@
 {
-  "_說明": "背景夥伴讀取的敏感位置清單與判定參數（#2356）。程式（relay/asn 的 acp_sensitive.rs）照抄成常數，守門測試逐項比對，兩邊不一致測試就會紅。改清單時兩處一起改。",
+  "_說明": "背景夥伴讀取的敏感位置清單與判定參數（#2356）。程式（app 的 acp_sensitive.rs）照抄成常數，守門測試逐項比對，兩邊不一致測試就會紅。改清單時兩處一起改。",
   "homeDirs": [".gemini", ".ssh", ".asn", ".irori-relay", ".claude", ".codex", ".pi", ".aws", ".config", ".gnupg"],
   "asnDirNames": [".asn", ".irori-relay"],
   "extraHomePaths": [

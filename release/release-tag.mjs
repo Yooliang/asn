@@ -14,12 +14,12 @@ import { PLATFORMS, PLATFORM_LABEL, loadRules, collectFromTags, renderTable } fr
 import { changelogSections, draftFromChangelog } from './site_record_check.mjs'
 
 export const FILES = {
-  packageJson: 'relay/asn/package.json',
-  tauriConf: 'relay/asn/src-tauri/tauri.conf.json',
-  cargoToml: 'relay/asn/src-tauri/Cargo.toml',
+  packageJson: 'app/package.json',
+  tauriConf: 'app/src-tauri/tauri.conf.json',
+  cargoToml: 'app/src-tauri/Cargo.toml',
   pluginJson: 'plugins/claude-mod/.claude-plugin/plugin.json',
-  cargoLock: 'relay/asn/src-tauri/Cargo.lock',
-  changelog: 'relay/asn/CHANGELOG.md',
+  cargoLock: 'app/src-tauri/Cargo.lock',
+  changelog: 'app/CHANGELOG.md',
 }
 export const COMMIT_PATHS = Object.values(FILES)
 export const PINS_PATH = 'build/wezterm-pins.json'
@@ -276,7 +276,7 @@ export async function releaseTag(opts, deps) {
     if (!draftCheck.ok) stop(`官網紀錄預檢沒過：${draftCheck.problems.map(p => p.message).join('；')}`)
 
     const steps = ['前置檢查', '改檔（五處版號＋CHANGELOG）', `提交（release: ${ver}，只含六個檔）`, `本機打標籤：${tagList.join('、')}`,
-      '官網紀錄預檢（site_record_check）', '版本測試（relay/asn/test/ui/version.test.mjs）', '推 main（git push origin HEAD:main）',
+      '官網紀錄預檢（site_record_check）', '版本測試（app/test/ui/version.test.mjs）', '推 main（git push origin HEAD:main）',
       `每個標籤跑 tag_check：${tagList.join('、')}`, `推標籤：${tagList.join('、')}`]
 
     if (opts.dryRun) {
@@ -343,7 +343,7 @@ export async function releaseTag(opts, deps) {
     // ---------- 6 版本測試 ----------
     step = '版本測試'
     {
-      const r = run('node', ['--test', 'relay/asn/test/ui/version.test.mjs'])
+      const r = run('node', ['--test', 'app/test/ui/version.test.mjs'])
       if (!r.ok) throw new Stop(`版本測試沒過：${String(r.output ?? '').trim().split('\n').slice(-8).join('\n')}`)
     }
     completed.push('版本測試')

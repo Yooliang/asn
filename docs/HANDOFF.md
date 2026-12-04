@@ -27,7 +27,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 |---|---|---|
 | `shared/` | 電腦版與前端共用的清單、範本與測試向量 | — |
 | `archive/relay-channel/` | 已封存的早期 Claude Code channel 外掛（已停用，見該資料夾 README） | `archive/relay-channel/README.md` |
-| `relay/asn/` | ASN 電腦版（Tauri 2 + Vue 3） | `relay/asn/README.md` |
+| `app/` | ASN 電腦版（Tauri 2 + Vue 3） | `app/README.md` |
 | `cloudflare/edge-tts/` | 念出訊息用的 Edge TTS 代理（Cloudflare Worker，僅個人用、預設不啟用） | [VOICE.md](VOICE.md) |
 | `supabase/migrations/` | 新後台的 migration（Supabase CLI 格式） | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/relay/` | 新後台的 Edge Function | [BACKEND.md](BACKEND.md) |
@@ -58,8 +58,8 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 
 ```
 # ASN 電腦版
-cd relay/asn && npm ci && npm test          # Rust 端另有 npm run test:rust
-cd relay/asn && npm start                   # 開發模式
+cd app && npm ci && npm test          # Rust 端另有 npm run test:rust
+cd app && npm start                   # 開發模式
 
 # 官網雲端代理技能守門
 node --test supabase/test/skill_doc.test.mjs

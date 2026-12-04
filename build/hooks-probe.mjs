@@ -45,7 +45,7 @@ export function parseArgs(argv) {
 export async function main(argv = process.argv.slice(2)) {
   const p = parseArgs(argv)
   if (p.error) { console.error(`行為探針：${p.error}`); return 2 }
-  const { runShot } = await import('../relay/asn/test/smoke/shots/shot.mjs')
+  const { runShot } = await import('../app/test/smoke/shots/shot.mjs')
   let bad = 0
   for (const [exe, expect] of [[p.hooks, 'claim'], [p.release, 'noclaim']]) {
     const r = await probe(exe, expect, runShot)

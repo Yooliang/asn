@@ -47,7 +47,7 @@ test('#1627 gradle 發行包快取只存 zip，且還原後一定先用 distribu
   assert.match(list[verify], /rm -f "\$z"/, '雜湊不符要刪掉重抓')
   const firstGradlew = stepIndex(list, /\.\/gradlew/)
   assert.ok(verify < firstGradlew, '核對要在 wrapper 第一次執行之前')
-  const props = rd('relay/asn/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties')
+  const props = rd('app/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties')
   assert.match(props, /^distributionSha256Sum=[0-9a-f]{64}\s*$/m, '核對用的雜湊要寫在 wrapper 設定裡')
 })
 

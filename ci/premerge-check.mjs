@@ -11,7 +11,7 @@
 //     該觸發卻沒有 run、還在跑、結論不是 success → 不可合（缺 run 絕不當綠）。
 //  2. 每個 run 實際測的合併提交（從 run 的 checkout 紀錄抓 refs/pull/N/merge 的 SHA），確認它是 [main 當時頂端, PR head] 的合併，
 //     第一個 parent 要等於目前 `git ls-remote origin refs/heads/main`。取不到那個合併提交 → 不可合。
-// 判斷邏輯都是純函式（test 在 relay/asn/test/ui/premerge-check.test.mjs）；gh／git 呼叫只在 gather／main 裡。
+// 判斷邏輯都是純函式（test 在 app/test/ui/premerge-check.test.mjs）；gh／git 呼叫只在 gather／main 裡。
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 

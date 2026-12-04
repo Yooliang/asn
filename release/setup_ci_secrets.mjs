@@ -8,7 +8,7 @@
 // 輸入檔路徑：旗標 --play-sa-json、--upload-jks、--upload-password-file、--google-services；
 //   沒給就用本機慣例位置：服務帳戶＝ASN_PLAY_SA_FILE 或 ~/.asn/play/play-service-account.json（同 release/play-upload.mjs），
 //   上傳金鑰與密碼＝ASN_PLAY_KEY_DIR 或 ~/.asn/play 底下的 upload.jks、upload.jks.password（同 release/release-play.mjs），
-//   google-services.json＝relay/asn/src-tauri/gen/android/app/google-services.json（同 release-android-lib 的 GOOGLE_SERVICES_REL）。
+//   google-services.json＝app/src-tauri/gen/android/app/google-services.json（同 release-android-lib 的 GOOGLE_SERVICES_REL）。
 // 不輪替金鑰、不刪舊 secret、不寫本機檔案；檔案內容只在記憶體，輸出只有名稱、大小、通過與否。
 // gh、fs、輸出都由參數傳入（測試不靠 PATH 放假 gh）；值只走 stdin，不進 gh 的參數。
 import fs from 'node:fs'
@@ -21,7 +21,7 @@ export const DEFAULT_REPO = 'Yooliang/asn'
 export const ENV_NAME = 'release'
 export const TAG_PATTERN = 'v*'
 export const SECRET_NAMES = ['ASN_PLAY_SA_JSON_B64', 'ASN_PLAY_UPLOAD_JKS', 'ASN_PLAY_UPLOAD_PASSWORD', 'ASN_GOOGLE_SERVICES_JSON']
-export const GOOGLE_SERVICES_REL = 'relay/asn/src-tauri/gen/android/app/google-services.json'
+export const GOOGLE_SERVICES_REL = 'app/src-tauri/gen/android/app/google-services.json'
 
 const FLAG_TO_KEY = { '--play-sa-json': 'playSa', '--upload-jks': 'jks', '--upload-password-file': 'passFile', '--google-services': 'gs', '--repo': 'repo', '--only': 'only' }
 

@@ -83,7 +83,7 @@
 ## 元件與位置
 
 - 後台：`supabase/migrations/20261023060000_secret_remote.sql`（資料表 `relay.secret_requests`、函式 `asn_relay_secret_purge／request／pending／reply／fetch`）；`supabase/functions/_shared/secret_remote.ts`（格式檢查、簽章把關、錯誤對應）；`supabase/functions/relay/index.ts` 分派四個動作 `secret_request／secret_fetch／secret_pending／secret_reply`。
-- 電腦與手機共用的 Rust：`relay/asn/src-tauri/src/secret_remote/`——`crypto.rs`（加解密）、`wire.rs`（後台往來的輸入整理）、`requester.rs`（請求端）、`confirm.rs`（確認端：查待確認→跳窗→加密→回覆）。
+- 電腦與手機共用的 Rust：`app/src-tauri/src/secret_remote/`——`crypto.rs`（加解密）、`wire.rs`（後台往來的輸入整理）、`requester.rs`（請求端）、`confirm.rs`（確認端：查待確認→跳窗→加密→回覆）。
 - 請求端的指令列：`asn-cli secret request --purpose <說明> [--program <名稱>] [--ttl <秒>]`，成功只把密碼印到標準輸出；失敗訊息在標準錯誤、標準輸出為空（`GIT_ASKPASS` 包裝腳本可以直接呼叫它）。
 - 電腦確認端：沿用第一期的確認窗（`askpass.html`），多顯示「請求設備」與「公鑰指紋」；ASN 收到門鈴後自動查待確認並跳窗。
 - 手機確認端：手機版畫面的「⋯」選單旁的密碼請求面板（`m.js`），指令 `android_secret_pending／android_secret_reply`；加密在 Rust 端，畫面只拿到說明與傳回「是否成功」。

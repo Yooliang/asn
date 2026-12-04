@@ -117,7 +117,7 @@
 
 ## 3. 現況：Rust 內建橋已有什麼（摘自程式）
 
-`relay/asn/src-tauri/src/`：
+`app/src-tauri/src/`：
 
 - `bridge/`：`core.rs`（核心：拉信、轉交、ack、pending 狀態機、逾時、遲到回覆、最近交辦者）、`worker.rs`（長駐 `claude -p` 收發室）、`mail.rs`（信頭格式）、`roster.rs`、`rooms.rs`、`lock.rs`（`bridge.pid` 鎖）、`pending.rs`、`orphans.rs`（孤兒清理，已有 Linux 分支，含 subreaper 處理）、`launcher.rs`（遠端開視窗）、`partner_ops*`、`engines/`（`Engine` 特徵：`list`／`deliver`／`start`／`stop`，事件 `Sent`／`Fail`／`Reply`／`RosterChanged`；已有 `acp`（Gemini／agy）、`codex`）。
 - `cli/` 與 `bin/asn-cli.rs`：`send`／`recv`／`room`／`attach`，console 子系統小執行檔，已是 Linux 可編的 Rust。
@@ -296,12 +296,12 @@
    它會印出網址與短碼，然後等待核准（15 分鐘內有效）。
 3. 擁有者打開網址（或在 ASN 電腦版「設定 → 帳號 → 雲端代理」按「輸入短碼核准主機」），確認短碼一致，名字填「Aegis（試跑）」，節點代號指定 `aegis-rs`（網頁在「進階：指定節點代號」）。代號被拒（已有人用、開頭不符）時換一個，之後部署腳本加 `--node <代號>`、對照腳本加 `--b <代號>`，單元與下文的 `aegis-rs` 一併換掉。
 4. 確認：金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key`（寫完讀回比對，不顯示）；`sudo ls -l /home/cwen0708/.asn-rs` 應見它是 `-rw-------`。
-5. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）在「跑對照腳本的那台電腦」用同樣方式建立：`cargo run --manifest-path relay/asn/src-tauri/Cargo.toml --no-default-features --bin asn-bridge -- login`，核准時指定代號 `asn-tester`；金鑰存在該電腦的 `~/.asn/asn-tester.key`。
+5. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）在「跑對照腳本的那台電腦」用同樣方式建立：`cargo run --manifest-path app/src-tauri/Cargo.toml --no-default-features --bin asn-bridge -- login`，核准時指定代號 `asn-tester`；金鑰存在該電腦的 `~/.asn/asn-tester.key`。
 6. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
 
 ### 2-B 部署與對照
 
-- 部署（在 `relay/asn`）：`node ../../plugins/aegis/deploy-shadow.mjs --dry-run` 先看指令；去掉 `--dry-run` 才真的執行：本機 `npm run build:linux-bridge` → `gcloud compute scp`（`--tunnel-through-iap`）到 `~/asn-bridge/` → 遠端驗 sha256、`chmod 755`、換檔 → 安裝 `asn-bridge-shadow.service` → `daemon-reload` → `enable --now`。遠端缺 `aegis-rs.key` 就停手。換新版用 `--restart`。腳本從不讀、傳、印金鑰，也不動 `irori-relay-aegis`。
+- 部署（在 `app`）：`node ../../plugins/aegis/deploy-shadow.mjs --dry-run` 先看指令；去掉 `--dry-run` 才真的執行：本機 `npm run build:linux-bridge` → `gcloud compute scp`（`--tunnel-through-iap`）到 `~/asn-bridge/` → 遠端驗 sha256、`chmod 755`、換檔 → 安裝 `asn-bridge-shadow.service` → `daemon-reload` → `enable --now`。遠端缺 `aegis-rs.key` 就停手。換新版用 `--restart`。腳本從不讀、傳、印金鑰，也不動 `irori-relay-aegis`。
 - 單元：`plugins/aegis/asn-bridge-shadow.service`（`ASN_HOME=/home/cwen0708/.asn-rs`、`ASN_ENGINES=aegis`、`ASN_AEGIS_ALLOW` 與正式單元相同、`Restart=on-failure`）。刻意沒有 `Conflicts=`，兩個單元可同時跑；兩個節點各用各的金鑰與資料夾，不違反「同一把金鑰只能一個收信者」。
 - 對照：`node ../../plugins/aegis/compare-shadow.mjs --dry-run` 先看題目；實跑時對 `aegis` 與 `aegis-rs` 各寄同一組題（預設 3 題，`--questions 檔.json`、`--rounds N` 可加量），收回覆（以 `reply_to` 對應、收到即 ack），輸出對照表。比的項目：有沒有回、回幾封（拆分）、寄件人顯示名、有沒有內容完全相同的重複回、第一封耗時是否同量級（差 20 秒內或不超過 3 倍）；不比內容。結束碼 0＝全部一致。
 
@@ -408,11 +408,11 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 | zig（當連結器，ring 的 C 程式也靠它編） | `pip install ziglang`（PyPI 官方包） | 0.16.0 |
 | cargo-zigbuild | `cargo install cargo-zigbuild`（crates.io） | 0.24.0 |
 
-指令（在 `relay/asn`）：`npm run build:linux-bridge`。可選參數：`--target <三元組>`（例如 `x86_64-unknown-linux-gnu.2.17`）、`--target-dir <路徑>`、`--skip-build`（只驗證既有產物）。cargo 目標資料夾可用環境變數 `CARGO_TARGET_DIR` 指定。找不到 `zig` 時腳本會自動從 Python 的 ziglang 套件找。
+指令（在 `app`）：`npm run build:linux-bridge`。可選參數：`--target <三元組>`（例如 `x86_64-unknown-linux-gnu.2.17`）、`--target-dir <路徑>`、`--skip-build`（只驗證既有產物）。cargo 目標資料夾可用環境變數 `CARGO_TARGET_DIR` 指定。找不到 `zig` 時腳本會自動從 Python 的 ziglang 套件找。
 
-等同的 cargo 指令：`cargo zigbuild --manifest-path relay/asn/src-tauri/Cargo.toml --release --no-default-features --bin asn-bridge --target x86_64-unknown-linux-musl`。
+等同的 cargo 指令：`cargo zigbuild --manifest-path app/src-tauri/Cargo.toml --release --no-default-features --bin asn-bridge --target x86_64-unknown-linux-musl`。
 
-產物：`relay/asn/src-tauri/target/linux/asn-bridge`（在忽略清單內，不進 git）。
+產物：`app/src-tauri/target/linux/asn-bridge`（在忽略清單內，不進 git）。
 
 驗證（腳本內建，失敗就不複製產物）：讀 ELF 標頭確認是 x86-64、64 位元小端；程式標頭沒有 PT_INTERP 與 PT_DYNAMIC（即靜態連結）；檔內不含 webkit、gtk、libsoup、libssl 字串；最後印出大小與 sha256。本機（Windows）不執行它；實際執行請在 Linux 上以 `asn-bridge --version` 確認。
 

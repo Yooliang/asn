@@ -52,7 +52,7 @@ export function wezTermReady(dir = outDir) {   // 空檔（建置時的占位）
 // 發版建置用（release.mjs、release-ci.mjs）：跑一次 fetch-wezterm（run、node 由呼叫端的開子行程函式與 node 路徑傳進來），
 // 再核對 resources/wezterm 真的是這次取得的自建版；不是就呼叫 fail（打包前最後一道）
 export function ensureWezTerm({ run, node, fail }) {
-  run(node, ['../../build/fetch-wezterm.mjs'])
+  run(node, ['../build/fetch-wezterm.mjs'])
   if (!wezTermReady()) fail('resources/wezterm 不是這次取得的自建版 WezTerm（SOURCE.txt 與樣板不一致或缺檔），不打包')
 }
 // 發版與候選包不准略過 WezTerm：環境裡有 ASN_SKIP_WEZTERM 就呼叫 fail（release.mjs、release-ci.mjs 共用）

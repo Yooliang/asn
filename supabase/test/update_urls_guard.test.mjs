@@ -8,7 +8,7 @@ import fs from 'node:fs'
 
 const read = rel => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8')
 const firebase = JSON.parse(read('site/firebase.json'))
-const tauri = JSON.parse(read('relay/asn/src-tauri/tauri.conf.json'))
+const tauri = JSON.parse(read('app/src-tauri/tauri.conf.json'))
 
 // 逐字鎖住：要改得先改這裡，並說明已安裝的舊版怎麼辦
 const REDIRECT = {

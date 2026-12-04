@@ -9,7 +9,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { splitSkipFlag } from '../relay/asn/test/smoke/smoke-gate.mjs'
+import { splitSkipFlag } from '../app/test/smoke/smoke-gate.mjs'
 import { buildLatestJson, fail, installerName, installerUrl, makeNodeRun, parseArgs, patchDownloadLink, resolveNotes } from './release-lib.mjs'
 import { changelogPath, readChangelog, readVersion, requireSmokeGate, siteUpdateDir } from './release-files.mjs'
 import { ensureWezTerm, requireWezTermBundled } from '../build/fetch-wezterm.mjs'
@@ -49,7 +49,7 @@ requireWezTermBundled(process.env, fail)
 // 打包前先過啟動冒煙測試（在改版本號之前；沒過就中止）
 requireSmokeGate({ root, skip: skipSmoke, fail })
 
-if (!opts.dryRun && !opts.noBump) run(node, ['../../release/bump.mjs'])
+if (!opts.dryRun && !opts.noBump) run(node, ['../release/bump.mjs'])
 const version = readVersion(root)
 console.log(`版本 ${version}${opts.dryRun ? '（演練）' : ''}`)
 
@@ -60,7 +60,7 @@ if (newChangelog !== null) {
   else { fs.writeFileSync(changelogFile, newChangelog); console.log(`已把更新說明寫進 CHANGELOG.md（${version}）`) }
 }
 
-run(node, ['../../release/prep.mjs'])
+run(node, ['../release/prep.mjs'])
 // 內建終端機用的 WezTerm（ASN 自建、固定版本；先驗來源證明再驗雜湊）。打包前再核對一次資料夾內容就是這次取的那份
 ensureWezTerm({ run, node, fail })
 run(node, [path.join('node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'build', '--bundles', 'nsis'])

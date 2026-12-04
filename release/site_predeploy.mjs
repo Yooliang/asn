@@ -10,7 +10,7 @@
 //      zip 不進 git，本機沒有就從線上目前的版本補上並核對，核對不符或下載失敗就擋
 // 安裝檔清單（update/latest.json、update/android.json）的網址一律要寫官網 update/ 底下（#1585 甲案：檔案放 GitHub Release，
 // 官網路徑由 firebase.json 轉址過去）。以前遇到別的主機會靜默略過、不補也不核對，等於帶著沒檢查的網址部署；現在直接擋下。
-// android.json 還要過舊版 App 的白名單（relay/asn/src-tauri/src/android/android_update.rs 的 url_allowed）：不然舊的自行安裝版會整份拒絕。
+// android.json 還要過舊版 App 的白名單（app/src-tauri/src/android/android_update.rs 的 url_allowed）：不然舊的自行安裝版會整份拒絕。
 // android.json 的 git 歷史改不了：歷史上有不合格的只記警告（skipped），不擋部署。下載區（downloads.json）本來就有別站的檔（SKILL.md），不在此限。
 // 用法：node release/site_predeploy.mjs [--site <site 資料夾>] [--base <網站網址>]
 import fs from 'node:fs'

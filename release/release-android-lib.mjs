@@ -21,7 +21,7 @@ export const androidBuildEnv = ({ fail, sideload = false }) => {
   return { sdk, env }
 }
 
-/** google-services.json 相對於 relay/asn 的位置（建置機才有，不進 repo） */
+/** google-services.json 相對於 app 的位置（建置機才有，不進 repo） */
 export const GOOGLE_SERVICES_REL = 'src-tauri/gen/android/app/google-services.json'
 /**
  * 發版前後要不要警告「這次沒有推播」：沒有 google-services.json 時 Gradle 會跳過 Firebase，App 照樣建得出來但收不到推播。

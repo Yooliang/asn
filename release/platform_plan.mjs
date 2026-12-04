@@ -67,7 +67,7 @@ export function latestTag(git, pattern) {
 // 版號提交（release: x.y.z）只改版號與 CHANGELOG，不算這一版的改動：
 // 否則某平台上一版沒發時，別的平台的版號提交（動到 package.json、tauri.conf.json…）會把它拖成「要發」
 export const RELEASE_COMMIT = /^release: \d+\.\d+\.\d+/
-// 版號提交只准動這六個檔（外掛版號檔在 12-04 搬家，前後兩個位置都認，所以下面列了七個路徑）；標題像版號提交、但夾帶別的檔，就整筆照算（寧可多發，不能漏發）
+// 版號提交只准動這六個檔（外掛版號檔與 relay/asn 在 12-04 搬家，前後兩個位置都認，所以下面列了十二個路徑）；標題像版號提交、但夾帶別的檔，就整筆照算（寧可多發，不能漏發）
 export const VERSION_FILES = new Set([
   'relay/asn/package.json',
   'relay/asn/src-tauri/tauri.conf.json',
@@ -76,6 +76,11 @@ export const VERSION_FILES = new Set([
   'relay/claude-mod/.claude-plugin/plugin.json',
   'plugins/claude-mod/.claude-plugin/plugin.json',
   'relay/asn/CHANGELOG.md',
+  'app/package.json',
+  'app/src-tauri/tauri.conf.json',
+  'app/src-tauri/Cargo.toml',
+  'app/src-tauri/Cargo.lock',
+  'app/CHANGELOG.md',
 ])
 
 // 上一個標籤之後改到的檔：逐個提交列出，跳過合併提交與「只動版號六檔」的版號提交

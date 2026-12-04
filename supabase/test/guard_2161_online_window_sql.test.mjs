@@ -153,7 +153,7 @@ test('#2161 基準線之後新增的 migration 不得裸寫 3 分鐘在線門檻
 
 // ───────── 2. 前端守門 ─────────
 
-const UI_DIR = new URL('relay/asn/ui/', ROOT)
+const UI_DIR = new URL('app/ui/', ROOT)
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

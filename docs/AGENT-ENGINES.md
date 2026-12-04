@@ -1,6 +1,6 @@
 # 多引擎轉接：Gemini、Grok、pi，以及 ACP／AgentAPI 值不值得用
 
-> 2026-11-30：本文寫的是當時的 Node 版橋（`relay/machine/`），程式已從程式庫刪除（#2614）。現在的引擎在 `relay/asn/src-tauri/src/bridge/engines/`；下文的路徑與指令是歷史記錄，不能照做。
+> 2026-11-30：本文寫的是當時的 Node 版橋（`relay/machine/`），程式已從程式庫刪除（#2614）。現在的引擎在 `app/src-tauri/src/bridge/engines/`；下文的路徑與指令是歷史記錄，不能照做。
 
 > 2026-10-04 調研與原型。環境：Windows 11 原生、`agy 1.2.4`、`gemini 0.52.0`（舊版）、`codex-cli 0.154.0`、`claude 2.1.288`、`pi 0.84.4`、`grok`（社群版 `@vibe-kit/grok-cli 0.0.34`）。
 > 程式：`relay/machine/engines/acp-client.mjs`（最小 ACP 用戶端，無 npm 依賴）、`relay/machine/tools-acp-probe.mjs`（手動檢查）、`relay/machine/test/acp-client.test.mjs`＋`fake-acp-agent.mjs`（4 個測試，不碰真的 AI）。
