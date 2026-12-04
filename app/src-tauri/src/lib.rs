@@ -647,9 +647,6 @@ pub fn run() {
     }
     #[cfg(desktop)]
     let bridge_mgr = bridge::Manager::new(relay_obj.clone(), anon_url.clone(), node.clone(), work_dir.clone(), bridge_data_dir);
-    // 讀畫面監看與找視窗用同一份名字對照表（只讀；#2498 H4a）
-    #[cfg(desktop)]
-    launch::term::set_shared_names(bridge_mgr.names());
     #[cfg(not(desktop))]
     drop(bridge_data_dir);
 

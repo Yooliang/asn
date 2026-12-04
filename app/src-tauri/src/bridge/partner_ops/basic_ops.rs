@@ -170,10 +170,10 @@ impl PartnerOps {
         if !is_compliant(new) {
             return failed("新名字不合規則");
         }
-        if same_name(new, &t.name) {
+        if Self::window_called(new, &t.name) {
             return failed("新名字和目前的一樣");
         }
-        // 現名或 ASN 用的名字撞到別的活視窗都不行；目標自己的 ASN 用的名字不算（改成它正是離開「名字待改」的做法）
+        // 撞到別的活視窗的名字不行；目標自己不算
         if self.claude_name_taken(new, Some(t.pid)) {
             return failed(format!("已經有叫「{}」的視窗", clean(new, PARTNER_NAME_MAX)));
         }

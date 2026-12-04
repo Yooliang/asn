@@ -154,25 +154,9 @@ pub struct PartnerConsoleReq {
     /// 名單條目明確帶的 pid（選填；一定會再比對本機掃描結果才採用）
     #[serde(default)]
     pub pid: Option<u32>,
-    /// 入口換好的視窗現名（#2498 H4b）：照名字找程序時拿去比 sessions 檔用。
-    /// 不從前端收；沒填（開關關著、內部呼叫）就用 `name`
-    #[serde(skip)]
-    pub session_name: Option<String>,
     /// 入口照代號認出的程序，或找不到的原因（見 console 的 `addressed`）；`None`＝這個請求照名字或程序編號找。不從前端收
     #[serde(skip)]
     pub window: Option<Result<u32, String>>,
-}
-
-impl PartnerConsoleReq {
-    /// 比 sessions 檔（現名）時用的名字
-    pub(crate) fn session_name(&self) -> &str {
-        self.session_name.as_deref().unwrap_or(&self.name)
-    }
-
-    /// 入口換算：記下現名（只有命令入口呼叫）
-    pub(crate) fn with_session_name(self, raw: String) -> Self {
-        Self { session_name: Some(raw), ..self }
-    }
 }
 
 pub async fn partner_launch_local(node: String, work_dir: PathBuf, data_dir: PathBuf, req: LocalLaunchReq) -> Result<Value, String> {

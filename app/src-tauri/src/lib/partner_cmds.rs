@@ -37,31 +37,22 @@ pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) ->
     }
 }
 
-/// 本機視窗的即時狀態（不經後台），給名單上「這台電腦」的夥伴蓋過後台的舊值。名單顯示開關打開且橋在跑時回橋這一輪算好的快照
-/// （和名字對照表同一輪，#2498 H4c）；沒有快照或超過 5 秒沒換新就自己讀 ~/.claude/sessions 與外掛狀態檔。
+/// 本機視窗的即時狀態（不經後台），給名單上「這台電腦」的夥伴蓋過後台的舊值：每次自己讀 ~/.claude/sessions 與外掛狀態檔。
 /// 只回名字、狀態、說明、上下文百分比；讀不到就回錯誤（前端照舊用後台的名單，不把讀失敗當成視窗都關了）。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn local_windows(m: State<'_, bridge::Manager>) -> Result<Value, String> {
-    // 名字換成 ASN 用的名字：和名單上的名字同一個鍵，前端才比得上（#2498 H4a）。讀橋共用的那份對照表，不留副本
-    let names = m.names();
+pub(super) async fn local_windows() -> Result<Value, String> {
     let home = identity::home_dir();
-    let (view, note) = tokio::task::spawn_blocking(move || {
-        bridge::name_map::local_windows_with(&names, heartbeat::now_ms(), || {
-            // 和橋的快照同一支讀法；比 ASN 高權限（系統管理員身分開的）的視窗會標出來：名單上顯示「收不到信」
-            bridge::roster::read_local_all(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
-        })
+    let list = tokio::task::spawn_blocking(move || {
+        // 和橋監看同一支讀法；比 ASN 高權限（系統管理員身分開的）的視窗會標出來：名單上顯示「收不到信」
+        bridge::roster::read_local_all(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
     })
     .await
     .map_err(|e| e.to_string())?;
-    match note {
-        Some(bridge::name_map::FallbackNote::Started) => elog!("本機視窗清單：橋的快照超過 5 秒沒換新，暫時改回直接讀"),
-        Some(bridge::name_map::FallbackNote::Recovered) => elog!("本機視窗清單：橋的快照恢復換新，改回讀快照"),
-        None => {}
-    }
     // 讀不到要明說（回錯誤）：前端把「本機沒有這個視窗」當成已關閉，不能把讀失敗當成空清單
-    view.ok_or_else(|| "讀不到本機視窗清單".to_string())
+    let list = list.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
+    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect()))
 }
 
 /// 訊息裡單獨的「#編號」要連到哪個 GitHub 倉庫（#1776）：給視窗名，回「擁有者/倉庫」；讀不到就回 null（前端當普通文字）。
@@ -69,9 +60,7 @@ pub(super) async fn local_windows(m: State<'_, bridge::Manager>) -> Result<Value
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn partner_repo(m: State<'_, bridge::Manager>, name: String) -> Result<Option<String>, String> {
-    // 入口換成現名（H4b）：lookup 拿它比本機視窗清單（現名）
-    let name = bridge::name_map::raw_name(&m.names(), &name);
+pub(super) async fn partner_repo(name: String) -> Result<Option<String>, String> {
     tokio::task::spawn_blocking(move || partner_repo::lookup(&name)).await.map_err(|e| e.to_string())
 }
 
@@ -79,16 +68,14 @@ pub(super) async fn partner_repo(m: State<'_, bridge::Manager>, name: String) ->
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn task_manager_list(app: State<'_, App>, terms: State<'_, Arc<launch::term::LiveTerms>>, m: State<'_, bridge::Manager>) -> Result<Value, String> {
+pub(super) async fn task_manager_list(app: State<'_, App>, terms: State<'_, Arc<launch::term::LiveTerms>>) -> Result<Value, String> {
     let (work_dir, data_dir, node) = (app.work_dir.clone(), app.data_dir.clone(), app.node.clone());
-    // 視窗名換成 ASN 用的名字（和名單、認得的名字同一個鍵，#2498 H4a）：讀橋共用的對照表，不留副本
-    let names = m.names();
     let asn_window = app.relay.as_ref().map(|r| r.window_name()).unwrap_or_default();
     let term_rows: Vec<launch::taskmgr::TermIn> = terms.list().into_iter().map(|t| launch::taskmgr::TermIn { id: t.id, profile: t.profile, pid: t.pid, started_ms: t.started_ms, cwd: t.cwd, adopted: t.adopted }).collect();
     // 對照表裡的夥伴視窗：只用來找「卡在接回中」的（判斷全在 taskmgr::build）
     let partners = terms.partner_rows();
     let mux_expected = terms.mux_expected();
-    tokio::task::spawn_blocking(move || launch::taskmgr::collect(&work_dir, &data_dir, &node, &asn_window, term_rows, partners, mux_expected, &names)).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || launch::taskmgr::collect(&work_dir, &data_dir, &node, &asn_window, term_rows, partners, mux_expected)).await.map_err(|e| e.to_string())?
 }
 
 /// 工作管理員的「重啟 ASN」（#1860 F）：走共用的重新啟動（#2204）。成功回 Ok（本頁隨後會斷線，ASN 回來後重新載入）；
@@ -162,9 +149,8 @@ pub(super) async fn task_manager_restart_mux(app: State<'_, App>, terms: State<'
 #[cfg(desktop)]
 #[tauri::command]
 pub(super) async fn partner_console_query(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    // 照夥伴代號到目錄找那一位的程序（#2479）；照名字找的只剩剛開、還沒有代號的，用換好的現名（H4b）
-    let raw = bridge::name_map::raw_name(&m.names(), &req.name);
-    let req = req.with_session_name(raw).addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
+    // 照夥伴代號到目錄找那一位的程序（#2479）；照名字找的只剩剛開、還沒有代號的
+    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
     launch::partner_console_query(req).await
 }
 
@@ -172,40 +158,35 @@ pub(super) async fn partner_console_query(m: State<'_, bridge::Manager>, req: la
 #[cfg(desktop)]
 #[tauri::command]
 pub(super) async fn partner_console_set(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    let raw = bridge::name_map::raw_name(&m.names(), &req.name);
-    let req = req.with_session_name(raw).addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
+    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
     launch::partner_console_set(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn subagents_query(m: State<'_, bridge::Manager>, req: launch::SubagentsReq) -> Result<Value, String> {
-    let req = launch::SubagentsReq { name: bridge::name_map::raw_name(&m.names(), &req.name) };
+pub(super) async fn subagents_query(req: launch::SubagentsReq) -> Result<Value, String> {
     launch::subagents_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn tasks_query(m: State<'_, bridge::Manager>, req: launch::TasksReq) -> Result<Value, String> {
-    let req = launch::TasksReq { name: bridge::name_map::raw_name(&m.names(), &req.name) };
+pub(super) async fn tasks_query(req: launch::TasksReq) -> Result<Value, String> {
     launch::tasks_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn model_switch_query(m: State<'_, bridge::Manager>, req: launch::SwitchQueryReq) -> Result<Value, String> {
-    let req = launch::SwitchQueryReq { name: bridge::name_map::raw_name(&m.names(), &req.name) };
+pub(super) async fn model_switch_query(req: launch::SwitchQueryReq) -> Result<Value, String> {
     launch::model_switch_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch::SwitchRunReq) -> Result<Value, String> {
-    let req = launch::SwitchRunReq { name: bridge::name_map::raw_name(&m.names(), &req.name), ..req };
+pub(super) async fn model_switch_run(req: launch::SwitchRunReq) -> Result<Value, String> {
     launch::model_switch_run(req).await
 }
 

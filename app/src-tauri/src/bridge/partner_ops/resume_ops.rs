@@ -20,12 +20,10 @@ impl PartnerOps {
             return failed(PROTECTED);
         }
         // 2. 已經有活著的視窗同名，或用同一個 sessionId：不能再開（兩個視窗寫同一段對話會互相覆蓋）
-        // 「同名」＝現名或 ASN 用的名字任一對上（手機名單給的是 ASN 用的名字；#2498 3c-2），問對照表，不自己比 ==
         let os = self.env.os();
         let sessions = console::read_sessions(&self.dirs.sessions);
         let table = os.processes();
-        let names = self.names();
-        if sessions.iter().any(|s| self.session_live(s, &table) && s.get("name").and_then(Value::as_str).is_some_and(|raw| names.window_is(raw, name))) {
+        if sessions.iter().any(|s| self.session_live(s, &table) && s.get("name").and_then(Value::as_str).is_some_and(|raw| Self::window_called(raw, name))) {
             return failed("這位夥伴已經在線上");
         }
         // 同一段對話：共用判斷（手開、被改過名字的視窗也算），回傳是哪個視窗
@@ -81,21 +79,19 @@ impl PartnerOps {
         // 之後登記、等上線、回報都用出口回的名字（對話現名優先；手機名單送來的 name 可能是舊名）
         let name = rn.name.as_str();
         // 現名可能和手機送來的舊名不同：用現名再查一次，被另一段對話的活視窗用著（或是受保護的名字）就不開，不能開出第二個同名視窗
-        if !same_name(name, op.name.as_str()) && (self.protect)(name, 0) {
+        if !Self::window_called(name, op.name.as_str()) && (self.protect)(name, 0) {
             self.log.line(&format!("resume refused: session={sid}, current name is protected"));
             return failed(PROTECTED);
         }
-        // 活著的視窗（名字，對話編號）：每個視窗放現名，ASN 用的名字不同時也放一筆（同一個對話編號，不算別人）。
-        // 快照只用來「多擋」：現場讀到的現名照舊都在清單裡，不會因為快照過期而放行
+        // 活著的視窗（名字，對話編號）：每個視窗放現名
         let live: Vec<(String, Option<String>)> = sessions
             .iter()
             .filter(|s| self.session_live(s, &table))
             .filter_map(|s| {
                 let raw = s.get("name")?.as_str()?.to_string();
                 let win_sid = s.get("sessionId").and_then(Value::as_str).map(str::to_string);
-                Some((names.effective_of_raw(&raw), raw, win_sid))
+                Some((raw, win_sid))
             })
-            .flat_map(|(eff, raw, win_sid)| if eff == raw { vec![(raw, win_sid)] } else { vec![(raw, win_sid.clone()), (eff, win_sid)] })
             .collect();
         if let Err(why) = crate::launch::resume_name::ensure_name_free(&live, name, sid) {
             self.log.line(&format!("resume refused: session={sid}, name {name} is held by a live window of another session"));

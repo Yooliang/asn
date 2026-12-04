@@ -1,64 +1,24 @@
-//! #2498 PR-3c-2：接回與遠端操作改問對照表。名單顯示開關打開之後，手機傳來的是名單上的名字（ASN 用的名字）；
-//! 這裡用 `set_names` 注入對照表模擬：視窗現名是「my partner」（不合規），ASN 用的名字是「T-甲」。
-//! 驗：喚醒的「已在線上」與撞名檢查看得到 ASN 用的名字、同一位夥伴是同一把鎖（鍵是夥伴代號，含斜線指令）、
-//! #1908「換班等待中按關閉」的出口放行、名字不合規又關了視窗的接回維持拒絕並講能做的事。
+//! 接回與遠端操作：同一位夥伴是同一把鎖（鍵是夥伴代號，含斜線指令）、#1908「換班等待中按關閉」的出口放行、
+//! 名字不合規又關了視窗的接回維持拒絕並講能做的事。視窗現名「my partner」不合規，目錄記的顯示名是「T-甲」。
 use super::*;
-use crate::bridge::name_map::NameMap;
 use crate::launch::resume_name::CLOSED_NAME_RULE_TEXT;
 
 const RAW: &str = "my partner";
 const ASN: &str = "T-甲";
 
-fn map_of(pairs: &[(&str, &str)]) -> NameMap {
-    let mut m = NameMap::default();
-    m.replace(pairs.iter().map(|(e, r)| (e.to_string(), r.to_string())).collect());
-    m
-}
-
-/// 喚醒用的 rig：220 現名改成 my partner（不合規，對話編號 sid-220），對照表把它對到 T-甲
+/// 喚醒用的 rig：220 現名改成 my partner（不合規，對話編號 sid-220）
 fn wake_rig() -> Rig {
     let r = resume_rig(Opt::default());
     write_session(&r.sessions, 220, "sid-220", RAW, "idle", r.work.to_str().unwrap());
-    r.ops.set_names(map_of(&[(ASN, RAW)]));
     r
 }
 
-// ---- 喚醒：已在線上、撞名 ----
+// ---- 喚醒：撞名 ----
 
 #[test]
-fn 喚醒_已在線上_手機給_asn_用的名字_對到現名不同的活視窗_不開第二個() {
-    let r = wake_rig();
-    let res = resume(&r, ASN, SID);
-    assert_eq!((res.status, res.detail.as_str()), ("failed", "這位夥伴已經在線上"));
-    assert!(r.launched().is_empty(), "不能開出第二個叫 T-甲 的視窗");
-    // 開關關著（空表）：ASN 用的名字對不上任何活視窗，照舊接回
-    r.ops.set_names(NameMap::default());
-    let res = resume(&r, ASN, SID);
-    assert_eq!(res.status, "ok", "{}", res.detail);
-    assert_eq!(r.launched().len(), 1);
-}
-
-#[test]
-fn 喚醒_撞名_對話現名是別的視窗的_asn_用的名字_擋下_不開第二個() {
-    let r = wake_rig();
-    // 手機名單送來存檔舊名，對話現名已是 T-甲；另一段對話的活視窗（現名 my partner）在名單上就叫 T-甲
-    add_titles(&r, &["離線夥伴", ASN]);
-    let res = resume(&r, "離線夥伴", SID);
-    assert_eq!(res.status, "failed", "{}", res.detail);
-    assert!(res.detail.contains("已經有另一個視窗叫「T-甲」"), "{}", res.detail);
-    assert!(r.launched().is_empty() && res.result.is_none(), "不開第二個，也不回別段對話的 pid／session_id");
-    // 空表（開關關著）：沒有人叫 T-甲，照舊接回（行為不變）
-    r.ops.set_names(NameMap::default());
-    let res = resume(&r, "離線夥伴", SID);
-    assert_eq!(res.status, "ok", "{}", res.detail);
-}
-
-#[test]
-fn 喚醒_撞名清單只多擋不放行_現名照舊在清單裡() {
-    // 對照表是空的、或和現場不一致時，現場讀到的現名照舊擋（快照過期不會變成放行）
+fn 喚醒_撞名_別段對話的活視窗現名照擋() {
     let r = resume_rig(Opt::default());
     add_titles(&r, &["離線夥伴", "目標"]);
-    r.ops.set_names(map_of(&[("T-別名", "不存在的視窗")]));
     let res = resume(&r, "離線夥伴", SID);
     assert_eq!(res.status, "failed", "{}", res.detail);
     assert!(res.detail.contains("已經有另一個視窗叫「目標」"), "{}", res.detail);
@@ -90,7 +50,7 @@ fn 喚醒_名字不合規_視窗已關_維持拒絕_提示講到電腦前自己�
 // ---- 互斥鍵：夥伴代號，指令帶哪個名字都是同一把鎖 ----
 
 #[test]
-fn 互斥鍵_同一位夥伴是同一把鎖_對照表在不在都一樣() {
+fn 互斥鍵_同一位夥伴是同一把鎖() {
     let r = wake_rig();
     let ids = rig_partners(&r, &[(220, ASN), (231, "別人")]);
     let (me, other) = (ids[0].to_string(), ids[1].to_string());
@@ -98,9 +58,6 @@ fn 互斥鍵_同一位夥伴是同一把鎖_對照表在不在都一樣() {
     assert_eq!(r.ops.take_turn(&me, "model").1, Turn::Busy);
     assert_eq!(r.ops.take_turn(&me, "close").1, Turn::Busy, "沒在換班等待，關閉也要排隊");
     assert_eq!(r.ops.take_turn(&other, "model").1, Turn::First, "別位不受影響");
-    // 空表（開關關著）：同一位照樣是同一把
-    r.ops.set_names(NameMap::default());
-    assert_eq!(r.ops.take_turn(&me, "model").1, Turn::Busy);
     // 放掉之後才搶得到
     r.ops.release(std::slice::from_ref(&me));
     assert_eq!(r.ops.take_turn(&me, "model").1, Turn::First);
@@ -141,7 +98,6 @@ fn 換班等待中按關閉_同一位放行_其他動作與別位照舊() {
     let r = rig(Opt::default());
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
-    r.ops.set_names(map_of(&[(ASN, "目標")]));
     let ids = rig_partners(&r, &[(220, "目標"), (231, "別人")]);
     let (me, other) = (ids[0].to_string(), ids[1].to_string());
     // 換班這個操作本身已佔著位（真實流程是 begin 先搶位再 execute）
@@ -170,19 +126,18 @@ fn 換班等待中按關閉_同一位放行_其他動作與別位照舊() {
     assert_eq!(r.ops.take_turn(&me, "close").1, Turn::Busy);
 }
 
-/// #1908 的出口走到底：等待中本人用 ASN 用的名字按關閉，真的把前任關掉，換班收手、不開新視窗
+/// #1908 的出口走到底：等待中本人按關閉，真的把前任關掉，換班收手、不開新視窗
 #[test]
-fn 換班等待中按關閉_用_asn_用的名字_真的關掉前任_換班收手() {
+fn 換班等待中按關閉_真的關掉前任_換班收手() {
     let r = rig(Opt::default());
     write_old_transcript(&r);
     r.env.write_on_tell.store(false, Ordering::SeqCst);
-    r.ops.set_names(map_of(&[(ASN, "目標")]));
     let me = rig_partners(&r, &[(220, "目標")]).remove(0).to_string();
     assert_eq!(r.ops.take_turn(&me, "handover").1, Turn::First);
     let ops = r.ops.clone();
     let closed = Arc::new(Mutex::new(None::<OpResult>));
     let c2 = closed.clone();
-    let close_op = r.with_partner(mk_op("close", json!({ "id": "op-close", "name": ASN })));
+    let close_op = r.with_partner(mk_op("close", json!({ "id": "op-close", "name": "目標" })));
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
         let mut slot = c2.lock().unwrap();
         if slot.is_none() {

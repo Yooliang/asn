@@ -96,15 +96,20 @@ impl PartnerOps {
         }
     }
 
+    /// 手機（或任何入口）給的名字 `asked` 和這扇視窗的現名 `shown` 是不是同一個名字（全形、半形空格視為同名，見 `name_gate::same_name`）。
+    /// 遠端操作裡「名字對不對得上視窗」只有這一處判斷；有夥伴代號的操作不走這裡，照代號找人
+    pub(super) fn window_called(shown: &str, asked: &str) -> bool {
+        same_name(shown, asked)
+    }
+
     /// 不分大小寫：這台電腦上有沒有這個名字的 Claude 視窗（活著的）、pi 視窗，或它是收發室／ASN 自己的視窗名
     pub(super) fn name_taken_ci(&self, name: &str) -> bool {
         let os = self.env.os();
         let same = |n: Option<&str>| n.is_some_and(|n| n.eq_ignore_ascii_case(name));
-        // 現名或 ASN 用的名字任一撞到都算（不分大小寫那一路照舊，另外加上「同一個名字」的判斷）
-        let names = self.names();
+        // 不分大小寫那一路照舊，另外加上「同一個名字」的判斷
         let claude = console::read_sessions(&self.dirs.sessions).iter().any(|s| {
             let raw = s.get("name").and_then(Value::as_str);
-            (same(raw) || same(raw.map(|r| names.effective_of_raw(r)).as_deref()) || raw.is_some_and(|r| names.window_is(r, name)))
+            (same(raw) || raw.is_some_and(|r| Self::window_called(r, name)))
                 && s.get("pid").and_then(Value::as_u64).map(|p| os.alive(p as u32)).unwrap_or(false)
         });
         let pi_dir = super::engines::pi::windows_dir(&self.env.pi_home());
@@ -157,7 +162,7 @@ impl PartnerOps {
         if !is_compliant(new) {
             return failed(NEW_NAME_HINT);
         }
-        if same_name(new, &op.name) {
+        if Self::window_called(new, &op.name) {
             return failed("新名字和現在的一樣");
         }
         if !self.env.allow_remote() {

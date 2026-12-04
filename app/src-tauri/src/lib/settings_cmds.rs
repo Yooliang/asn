@@ -259,9 +259,8 @@ pub(super) fn bridge_set_compact_handoff(m: State<'_, bridge::Manager>, on: bool
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn compact_handoff_request(m: State<'_, bridge::Manager>, name: String) {
-    // 入口換成現名（H4b）：巡檢拿它比 sessions 掃出來的視窗現名
-    bridge::compact::request_manual(&bridge::name_map::raw_name(&m.names(), &name));
+pub(super) fn compact_handoff_request(name: String) {
+    bridge::compact::request_manual(&name);
 }
 
 /// 打開／關閉「權限框傳到手機」（#853）

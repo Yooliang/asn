@@ -327,10 +327,9 @@ impl Rig {
 
     /// 叫這個名字的 Claude 視窗那一位。目錄裡還沒有那一扇，就照 sessions 檔現在的樣子接一份（每扇一位）
     fn claude_partner(&self, op: &Op) -> Option<PartnerId> {
-        let names = self.ops.names();
         let records = console::read_sessions(&self.sessions);
         let windows: Vec<(u32, &str)> = records.iter().filter_map(|s| Some((u32::try_from(s.get("pid")?.as_u64()?).ok()?, s.get("name")?.as_str()?))).collect();
-        let at = windows.iter().position(|(_, raw)| names.window_is(raw, &op.name))?;
+        let at = windows.iter().position(|(_, raw)| PartnerOps::window_called(raw, &op.name))?;
         let pid = windows[at].0;
         let directory = self.ops.directory.lock().unwrap().clone();
         let known = directory.and_then(|d| d.list().into_iter().find(|x| matches!(x.process, Some(ProcRef(q, _)) if q == pid)).map(|x| x.id));

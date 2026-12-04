@@ -97,23 +97,14 @@ pub fn match_sessions(partners: &[(String, String)], sessions: &[(String, String
         .collect()
 }
 
-/// 活著的 Claude 視窗 → （視窗名, 對話編號），視窗名換成 ASN 用的名字（#2498 H4a）。
-/// 終端對照表的標題記的是 ASN 用的名字（H2），拿現名去比就對不上；`match_sessions` 吃的 sessions 一律先走這裡。
-/// 沒有對話編號的視窗不列；對照表是空的（名單顯示開關關著）時名字原樣
-pub fn sessions_by_asn(live: Vec<crate::bridge::roster::Window>, names: &crate::bridge::name_map::NameMap) -> Vec<(String, String)> {
-    names.effective_windows(live).into_iter().filter_map(|w| w.session_id.map(|sid| (w.name, sid))).collect()
+/// 活著的 Claude 視窗 → （視窗名, 對話編號），`match_sessions` 吃的 sessions 一律先走這裡。沒有對話編號的視窗不列
+pub fn sessions_with_id(live: Vec<crate::bridge::roster::Window>) -> Vec<(String, String)> {
+    live.into_iter().filter_map(|w| w.session_id.map(|sid| (w.name, sid))).collect()
 }
 
-/// 這個名字現在活著的 Claude 程序：只有一份才回，不是一份就 None。`name` 是現名或 ASN 用的名字都找得到（H4a）：
-/// 本機畫面與手機傳來的是名單上的名字，舊呼叫端給的是現名，六個入口都不用各自換算。
-/// 現名逐字相同永遠算；ASN 用的名字只在這個視窗真的有對映（名字不同）時才算，對照表空的時候和以前一模一樣
-pub fn live_pid_named(live: &[crate::bridge::roster::Window], names: &crate::bridge::name_map::NameMap, name: &str) -> Option<u32> {
-    let mut hits = live.iter().filter(|w| {
-        w.name == name || {
-            let asn = names.effective_of_raw(&w.name);
-            asn != w.name && crate::bridge::name_gate::same_name(&asn, name)
-        }
-    });
+/// 這個名字現在活著的 Claude 程序：只有一份才回，不是一份就 None。名字逐字相同才算
+pub fn live_pid_named(live: &[crate::bridge::roster::Window], name: &str) -> Option<u32> {
+    let mut hits = live.iter().filter(|w| w.name == name);
     let pid = hits.next()?.pid;
     hits.next().is_none().then_some(pid)
 }

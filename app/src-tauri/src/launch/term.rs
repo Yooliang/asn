@@ -682,13 +682,7 @@ pub(crate) use self::facade::{mux_partner_named};
 use self::helpers::{OpenExtra, Sample, authorize_cwd, binary_stem, cap_output, doomed_rows, fail_close, id_ok, live_partner_label, log_rows_removed, mux_base_env, pane_is_ours, park_companion_row, partner_label, pick_pane, profile_reclaimable, reclaim_candidate, registry_env_names, resolve_command, row_member, session_to_store, title_marks, view_args, viewer_rows, viewer_to_front};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-use self::names::{SHARED_NAMES, live_session_named, names_not_registered};
-#[allow(unused_imports)]
-#[cfg(feature = "gui")]
-pub(crate) use self::names::{set_shared_names, with_names};
-#[allow(unused_imports)]
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) use self::names::{raw_name_of};
+use self::names::live_session_named;
 #[allow(unused_imports)]
 use self::notices::{PHONE_TEXT_MAX, desk_view, phone_offer};
 #[allow(unused_imports)]

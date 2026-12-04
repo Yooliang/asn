@@ -175,8 +175,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let now = crate::heartbeat::now_ms();
             // 活著的 session（程序還在、建立時間相符）。還沒有檔案的視窗這一輪不讀，名單也沒有那一列可標
             let live = crate::bridge::roster::read_sessions_with(&sessions_dir, crate::heartbeat::session_alive, 0, "").unwrap_or_default();
-            // 終端標題記 ASN 用的名字（H2）：session 的視窗名也要換成同一個，才比得上（H4a）
-            let sessions: Vec<(String, String)> = with_names(|names| super::screen_watch::sessions_by_asn(live, names));
+            let sessions: Vec<(String, String)> = super::screen_watch::sessions_with_id(live);
             let all = terms.watched_partners();
             let matched: Vec<(String, String)> = match_sessions(&all, &sessions).into_iter().filter(|(_, sid)| crate::bridge::roster::valid_sid(sid)).collect();
             let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();

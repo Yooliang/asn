@@ -1,24 +1,16 @@
-//! #2498 PR-3b-3：遠端操作找得到「ASN 用的名字」。名單顯示開關打開之後，手機傳來的是名單上的名字（ASN 用的名字）；
-//! 這裡用 `set_names` 注入對照表模擬：視窗現名是「my partner」（不合規），ASN 用的名字是「T-甲」。
-//! 驗：找目標兩個名字都試、交給下游的是現名、改名的目標不受命名規則擋、撞名檢查看得到別人的 ASN 用的名字、目標名字不進指令。
+//! 遠端操作找視窗：有夥伴代號的操作照代號找，名字只是指令帶的資料。
+//! 視窗現名是「my partner」（不合規），目錄記的顯示名是「T-甲」：兩者不同時，找得到哪一扇、交給下游的現名、
+//! 改名與關閉的結果，都跟著代號走，不跟著指令帶的名字走。
 use super::*;
-use crate::bridge::name_map::NameMap;
 
 const RAW: &str = "my partner";
 const ASN: &str = "T-甲";
 
-fn map_of(pairs: &[(&str, &str)]) -> NameMap {
-    let mut m = NameMap::default();
-    m.replace(pairs.iter().map(|(e, r)| (e.to_string(), r.to_string())).collect());
-    m
-}
-
-/// rig 的 220 現名改成 my partner（不合規），對照表把它對到 T-甲
+/// rig 的 220 現名改成 my partner（不合規）
 fn name_rig(o: Opt) -> Rig {
     let status = o.status;
     let r = rig(o);
     write_session(&r.sessions, 220, "sid-220", RAW, status, r.work.to_str().unwrap());
-    r.ops.set_names(map_of(&[(ASN, RAW)]));
     r
 }
 
@@ -34,18 +26,29 @@ fn ask(id: &PartnerId, extra: Value) -> Op {
 }
 
 #[test]
-fn 找目標_照夥伴代號_指令帶哪個名字與對照表在不在都一樣_交給下游的是現名() {
+fn 找目標_照夥伴代號_指令帶哪個名字都一樣_交給下游的是現名() {
     let r = name_rig(Opt::default());
     let ids = rig_partners(&r, &[(220, ASN), (231, "別人")]);
     for sent in [ASN, RAW, "沒這個名字"] {
         let t = r.ops.find_target(&ask(&ids[0], json!({ "name": sent }))).unwrap_or_else(|e| panic!("{sent} 要找得到：{e}"));
         assert_eq!((t.pid, t.session_id.as_str(), t.name.as_str()), (220, "sid-220", RAW), "{sent}：交給 resolve 與下游的是 sessions 檔裡的現名");
     }
-    assert_eq!(r.ops.find_target(&ask(&ids[1], json!({ "name": "別人" }))).unwrap().pid, 231, "沒有對照的視窗照舊");
-    assert_eq!(r.run("info", json!({ "name": ASN })).status, "ok", "從手機看詳情");
-    // 拿掉對照（開關關著＝空表）照樣找得到同一扇
-    r.ops.set_names(NameMap::default());
-    assert_eq!(r.ops.find_target(&ask(&ids[0], json!({ "name": ASN }))).unwrap().pid, 220);
+    assert_eq!(r.ops.find_target(&ask(&ids[1], json!({ "name": "別人" }))).unwrap().pid, 231, "另一位照舊");
+    assert_eq!(r.run("info", json!({ "name": RAW })).status, "ok", "從手機看詳情");
+}
+
+/// 兩位的顯示名對調：指令帶的代號是哪一位，就找到那一位的視窗，不會被對方的名字帶走
+#[test]
+fn 找目標_兩位的名字對調_各照各的代號() {
+    let r = rig(Opt::default());
+    write_session(&r.sessions, 220, "sid-220", "T-乙", "idle", r.work.to_str().unwrap());
+    // 目錄記的顯示名與視窗現名相反：代號 0 記作 T-甲（視窗現名 T-乙）、代號 1 記作 T-乙（視窗現名 T-甲）
+    let ids = rig_partners(&r, &[(220, "T-甲"), (231, "T-乙")]);
+    write_session(&r.sessions, 231, "sid-231", "T-甲", "idle", r.work.to_str().unwrap());
+    let a = r.ops.find_target(&ask(&ids[0], json!({ "name": "T-乙" }))).unwrap();
+    let b = r.ops.find_target(&ask(&ids[1], json!({ "name": "T-甲" }))).unwrap();
+    assert_eq!((a.pid, a.name.as_str()), (220, "T-乙"), "代號 0 找到的是自己的視窗，指令帶的名字再像別人也一樣");
+    assert_eq!((b.pid, b.name.as_str()), (231, "T-甲"), "代號 1 同理");
 }
 
 /// #2479：詳情的終端狀態拿找到的那扇視窗的程序去查，現名合不合規都一樣
@@ -56,7 +59,7 @@ fn _2479_詳情的終端狀態_拿視窗程序查_現名不合規也是已登記
     let r = name_rig(Opt::default());
     set_test_term_state(Some(TermState::Ok));
     set_test_term_pid(Some(220));
-    let v = r.run("info", json!({ "name": ASN })).result.unwrap();
+    let v = r.run("info", json!({ "name": RAW })).result.unwrap();
     assert_eq!(v["term_state"], "ok", "問的要是這扇視窗的程序：{v}");
     set_test_term_state(None);
     set_test_term_pid(None);
@@ -81,14 +84,13 @@ fn _2479_詳情的終端狀態_認不出這個程序就是確定不在_名字相
     set_test_term_pid(None);
 }
 
-/// H4a：工作管理員的「關閉」是靠名字的：前端拿名單上的名字（ASN 用的名字）找到那一位、寄 close 給收發室，
-/// 到 PartnerOps 入口才換回現名（find_target）；關的時候共用終端裡的窗格照那個程序認（#2479），跟名字無關。
-/// 現名「my partner」不合規：入口沒換算就會關不掉；窗格沒認到就是程式結束了窗格還留著
+/// 工作管理員的「關閉」：現名「my partner」不合規也關得掉；關的時候共用終端裡的窗格照那個程序認（#2479），跟名字無關。
+/// 窗格沒認到就是程式結束了窗格還留著
 #[test]
-fn h4a_關閉_現名不合規_用_asn_名也關得掉_終端窗格一併收掉() {
+fn 關閉_現名不合規_也關得掉_終端窗格一併收掉() {
     let r = name_rig(Opt::default());
     r.os().mux_sess.lock().unwrap().insert(220, "7".into());
-    let res = r.run("close", json!({ "name": ASN }));
+    let res = r.run("close", json!({ "name": RAW }));
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert_eq!(res.detail, "已關閉視窗", "認得是 ASN 開的窗格，不說終端機分頁會留下");
     assert!(r.terminated().contains(&220), "{:?}", r.terminated());
@@ -96,8 +98,7 @@ fn h4a_關閉_現名不合規_用_asn_名也關得掉_終端窗格一併收掉()
 }
 
 #[test]
-fn h4a_開關關著_關閉照現名_行為不變() {
-    // 對照表是空的、現名本來就是 T-甲：照舊關得掉、窗格收掉
+fn 關閉_現名合規_窗格收掉() {
     let r = rig(Opt::default());
     write_session(&r.sessions, 220, "sid-220", ASN, "idle", r.work.to_str().unwrap());
     r.os().mux_sess.lock().unwrap().insert(220, "7".into());
@@ -108,44 +109,30 @@ fn h4a_開關關著_關閉照現名_行為不變() {
 }
 
 #[test]
-fn 換模型_用_asn_用的名字_找得到_重開的參數沒有手機傳來的名字() {
-    // 現名合規、但 ASN 用的名字不同（對照表是這樣給的）：用 ASN 用的名字換模型，找得到，重開用 sessions 檔裡的現名
-    let r = rig(Opt::default());
-    r.ops.set_names(map_of(&[(ASN, "目標")]));
-    let res = r.run("model", json!({ "name": ASN, "model": "sonnet" }));
-    assert_eq!(res.status, "ok", "{}", res.detail);
-    let argv = r.launched().remove(0).2;
-    assert!(argv_has(&argv, &["--model", "sonnet"]) && argv_has(&argv, &["--resume", "sid-220"]) && argv_has(&argv, &["-n", "目標"]), "{argv:?}");
-    assert!(!argv_mentions(&argv, ASN), "手機傳來的名字只拿來比對，不進參數：{argv:?}");
-    // 現名不合規：照現在的規則（換模型入口驗視窗現名）白話拒絕——是「找到了、被命名規則擋」，不是「找不到」；不放寬
+fn 換模型_現名不合規_白話拒絕_是被命名規則擋_不是找不到() {
     let r = name_rig(Opt::default());
-    for who in [ASN, RAW] {
-        let res = r.run("model", json!({ "name": who, "model": "sonnet" }));
-        assert_eq!(res.status, "failed", "{who}");
-        assert!(res.detail.contains("命名規則") && !res.detail.contains("找不到"), "{who}：{}", res.detail);
-    }
+    let res = r.run("model", json!({ "name": RAW, "model": "sonnet" }));
+    assert_eq!(res.status, "failed");
+    assert!(res.detail.contains("命名規則") && !res.detail.contains("找不到"), "{}", res.detail);
     assert!(r.terminated().is_empty() && r.launched().is_empty());
 }
 
 #[test]
-fn 斜線指令_照代號找視窗_和名字對照表無關_回的是對話編號() {
+fn 斜線指令_照代號找視窗_回的是對話編號() {
     let r = name_rig(Opt::default());
     r.status_file("sid-220", json!({ "sessionId": "sid-220", "at": NOW, "state": "idle" }));
     let me = rig_partners(&r, &[(220, ASN)]).remove(0);
-    assert_eq!(r.ops.command_target(&me).as_deref(), Some("sid-220"), "名單上叫 ASN 用的名字、視窗現名不同");
-    r.ops.set_names(NameMap::default());
-    assert_eq!(r.ops.command_target(&me).as_deref(), Some("sid-220"), "沒有對照表照樣找得到");
+    assert_eq!(r.ops.command_target(&me).as_deref(), Some("sid-220"), "目錄記的顯示名與視窗現名不同，照代號仍找得到");
 }
 
 #[test]
-fn 保護名單比的是視窗現名_手機給的名字也一併擋() {
+fn 保護名單比的是視窗現名_指令帶受保護的名字也一併擋() {
     let r = name_rig(Opt::default());
-    // 現名是收發室的視窗，被對到另一個名字 T-丁：用 T-丁 找也要被擋（保護名單認的是現名）
+    // 現名是收發室的視窗，目錄記作 T-丁：用 T-丁 找也要被擋（保護名單認的是現名）
     write_session(&r.sessions, 240, "sid-240", "T-收發室", "idle", r.work.to_str().unwrap());
     r.os().alive.lock().unwrap().insert(240);
     r.os().table.lock().unwrap().push(p(240, 100, "claude.exe"));
     r.status_file("sid-240", json!({ "sessionId": "sid-240", "at": NOW, "state": "idle" }));
-    r.ops.set_names(map_of(&[(ASN, RAW), ("T-丁", "T-收發室")]));
     let ids = rig_partners(&r, &[(220, ASN), (240, "T-丁")]);
     assert_eq!(r.ops.find_target(&ask(&ids[1], json!({ "name": "T-丁" }))).unwrap_err(), PROTECTED);
     assert_eq!(r.ops.find_target(&ask(&ids[0], json!({ "name": "T-收發室" }))).unwrap_err(), PROTECTED, "指令帶受保護的名字，一樣擋");
@@ -166,7 +153,7 @@ fn 遠端改名_目標現名不合規也找得到_外掛路_控制檔只有新�
         *seen2.lock().unwrap() = text;
         std::fs::write(&status, json!({ "sessionId": "sid-220", "at": NOW, "state": "idle", "control": { "id": c["id"], "ok": true, "detail": "已改名" } }).to_string()).unwrap();
     }));
-    let res = r.run("rename", json!({ "name": ASN, "new_name": "新名字" }));
+    let res = r.run("rename", json!({ "name": RAW, "new_name": "新名字" }));
     assert_eq!(res.status, "ok", "目標現名不合規，改名照樣找得到：{}", res.detail);
     let text = seen.lock().unwrap().clone();
     let c: Value = serde_json::from_str(&text).unwrap();
@@ -177,72 +164,27 @@ fn 遠端改名_目標現名不合規也找得到_外掛路_控制檔只有新�
 
 #[test]
 fn 遠端改名_目標現名不合規_重開路_新名字照規則驗_目標名字不進參數() {
-    // 手機用 ASN 用的名字、用現名，都改得成
-    for who in [ASN, RAW] {
-        let r = name_rig(Opt::default());
-        let res = r.run("rename", json!({ "name": who, "new_name": "新名字" }));
-        assert_eq!(res.status, "ok", "{who}：{}", res.detail);
-        let (name, _, argv) = r.launched().remove(0);
-        assert_eq!(name, "新名字");
-        assert!(argv_has(&argv, &["-n", "新名字"]) && argv_has(&argv, &["--resume", "sid-220"]), "{argv:?}");
-        assert!(!argv_mentions(&argv, ASN) && !argv_mentions(&argv, RAW), "目標名字不進參數：{argv:?}");
-    }
+    let r = name_rig(Opt::default());
+    let res = r.run("rename", json!({ "name": RAW, "new_name": "新名字" }));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    let (name, _, argv) = r.launched().remove(0);
+    assert_eq!(name, "新名字");
+    assert!(argv_has(&argv, &["-n", "新名字"]) && argv_has(&argv, &["--resume", "sid-220"]), "{argv:?}");
+    assert!(!argv_mentions(&argv, ASN) && !argv_mentions(&argv, RAW), "目標名字不進參數：{argv:?}");
     // 新名字不合規照擋：什麼都不動
     let r = name_rig(Opt::default());
     for bad in ["-壞 名字", "a b", ""] {
-        let res = r.run("rename", json!({ "name": ASN, "new_name": bad }));
+        let res = r.run("rename", json!({ "name": RAW, "new_name": bad }));
         assert_eq!(res.status, "failed", "{bad:?}");
     }
     assert!(r.terminated().is_empty() && r.launched().is_empty());
 }
 
 #[test]
-fn 撞名_新名字撞到別人的_asn_用的名字_擋_改成自己的_asn_用的名字_可以() {
-    let r = name_rig(Opt::default());
-    // 把「別人」(231) 改成 220 的 ASN 用的名字：會讓名單上出現兩個 T-甲，擋
-    let res = r.run("rename", json!({ "name": "別人", "new_name": ASN }));
-    assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("已經有叫"), "{}", res.detail);
-    assert!(r.terminated().is_empty() && r.launched().is_empty());
-    // 220 自己改成自己的 ASN 用的名字：這正是離開「名字待改」的做法，不能被自己擋住
-    let res = r.run("rename", json!({ "name": ASN, "new_name": ASN }));
-    assert_eq!(res.status, "ok", "{}", res.detail);
-    assert_eq!(r.launched().remove(0).0, ASN);
-}
-
-#[test]
-fn 撞名_各個入口都看得到別人的_asn_用的名字() {
-    let r = name_rig(Opt::default());
-    assert!(r.ops.name_taken_ci("t-甲"), "不分大小寫那條路");
-    assert!(r.ops.name_taken_here(ASN), "接手 pi 的撞名檢查");
-    // pi 視窗改名成 T-甲
-    put_pi_window_ext(&r, "小丙", 4001, "idle");
-    let res = r.run("rename", json!({ "name": "小丙", "new_name": ASN }));
-    assert!(res.status == "failed" && res.detail.contains("同名"), "{}", res.detail);
-    // 內建通道工作者：叫 Gemini 的工作者，同名的 Claude 視窗（對照到 Gemini）還活著時不猜；改名成 T-甲 也擋
-    let a = with_acp(&r, &["Gemini"]);
-    let res = r.run("rename", json!({ "name": "Gemini", "new_name": ASN }));
-    assert!(res.status == "failed" && res.detail.contains("同名"), "{}", res.detail);
-    r.ops.set_names(map_of(&[(ASN, RAW), ("Gemini", "別人")]));
-    // 帶那位工作者的代號：同名的 Claude 視窗還活著就不猜
-    let worker = rig_engine(&r, "acp", "Gemini", None, None).to_string();
-    let res = r.ops.execute(&mk_op("info", json!({ "name": "Gemini", "partner_id": worker })));
-    assert_eq!((res.status, res.detail.as_str()), ("failed", "有同名的 Claude 視窗，無法確定是哪一個，請先在電腦上處理"));
-    // 帶那扇 Claude 視窗的夥伴代號（#2479）：走 Claude 那條路，同名的工作者搶不走
-    let res = r.run("info", json!({ "name": "Gemini" }));
-    assert_eq!(res.result.expect("有詳情")["pid"], 231, "{}", res.detail);
-    assert!(a.calls.lock().unwrap().is_empty());
-    // 沒有對照表：全都看不到
-    let r2 = rig(Opt::default());
-    write_session(&r2.sessions, 220, "sid-220", RAW, "idle", r2.work.to_str().unwrap());
-    assert!(!r2.ops.name_taken_ci("t-甲") && !r2.ops.name_taken_here(ASN));
-}
-
-#[test]
 fn 同名視窗_現名不同的兩位_dup_windows_列得出_關得掉現名不合規的那一個() {
     let r = name_rig(Opt::default());
     let cwd = r.work.to_string_lossy().to_string();
-    // 240 現名剛好就是 T-甲（真實對照表不會同時出現這種情況，這裡只為驗兩扇現名不同的視窗都列得出）
+    // 240 現名剛好就是 T-甲（這裡只為驗兩扇現名不同的視窗都列得出）
     write_session(&r.sessions, 240, "sid-220", ASN, "idle", &cwd);
     r.os().alive.lock().unwrap().extend([240, 241]);
     r.os().table.lock().unwrap().extend([p(240, 100, "claude.exe"), p(241, 240, "node.exe")]);
@@ -254,7 +196,5 @@ fn 同名視窗_現名不同的兩位_dup_windows_列得出_關得掉現名不�
     let (good, text) = r.ops.close_dup(&ids, ASN, 220);
     assert!(good, "{text}");
     assert!(r.terminated().contains(&220) && !r.terminated().contains(&240), "{:?}", r.terminated());
-    // 關掉之後只剩一扇，和對照表在不在無關
-    r.ops.set_names(NameMap::default());
-    assert_eq!(r.ops.dup_windows(&ids).len(), 1);
+    assert_eq!(r.ops.dup_windows(&ids).len(), 1, "關掉之後只剩一扇");
 }

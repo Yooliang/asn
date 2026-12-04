@@ -51,9 +51,7 @@ mod name_notice;
 mod names;
 mod identity;
 mod partner_round;
-mod shared_names;
 mod term_note;
-pub use shared_names::SharedNames;
 
 mod construct;
 mod state_files;

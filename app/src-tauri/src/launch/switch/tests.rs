@@ -605,35 +605,6 @@ fn run_req() -> SwitchRunReq {
     SwitchRunReq { name: "擁有者".into(), pid: 220, session_id: "sid-220".into(), model: "sonnet".into() }
 }
 
-/// H4b：視窗現名不合規、對照表有對映。畫面傳 ASN 用的名字，入口換成現名後查詢與「名字已經不同」的檢查都成立
-#[test]
-fn h4b_切換_入口換成現名_查得到_名字已經不同的檢查仍成立() {
-    const RAW: &str = "my partner";
-    let (e, f) = env("idle");
-    write_session(&e.dir, 220, "sid-220", RAW, "idle", e.work.to_str().unwrap());
-    let names = crate::bridge::name_map::SharedNames::default();
-    *names.test_write() = crate::bridge::name_map::NameMap::for_test(&[("擁有者", RAW)]);
-    let at_entry = crate::bridge::name_map::raw_name(&names, "擁有者");
-    assert_eq!(at_entry, RAW);
-    let q = query_with(&f, &e.dir, &SwitchQueryReq { name: at_entry.clone() });
-    assert!(q.can_switch && q.pid == Some(220), "{:?}", q.reason);
-    assert!(!query_with(&f, &e.dir, &SwitchQueryReq { name: "擁有者".into() }).can_switch, "沒換就找不到（修正前的樣子）");
-    // 帶了 pid／sessionId 的第二步：sessions 的現名與入口換好的現名相同，檢查通過
-    assert!(resolve(&f, &e.dir, &at_entry, Some((220, "sid-220"))).is_ok());
-    // 沒經入口換算的 ASN 名會被「名字已經不同」擋下（所以入口一定要換）
-    assert_eq!(resolve(&f, &e.dir, "擁有者", Some((220, "sid-220"))).err().as_deref(), Some("這個視窗的名字已經不同，請重新操作"));
-}
-
-#[test]
-fn h4b_開關關著_切換照原名() {
-    let (e, f) = env("idle");
-    let names = crate::bridge::name_map::SharedNames::default();
-    let at_entry = crate::bridge::name_map::raw_name(&names, "擁有者");
-    assert_eq!(at_entry, "擁有者");
-    assert!(query_with(&f, &e.dir, &SwitchQueryReq { name: at_entry.clone() }).can_switch);
-    assert!(resolve(&f, &e.dir, &at_entry, Some((220, "sid-220"))).is_ok());
-}
-
 #[test]
 fn 查詢_讀到模型與閒置() {
     let (e, f) = env("idle");

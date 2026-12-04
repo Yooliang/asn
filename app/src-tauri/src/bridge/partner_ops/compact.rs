@@ -112,7 +112,6 @@ impl PartnerOps {
     /// 本機發起專用的副本（見檔頭）：只有程式內部的壓縮巡檢與工作管理員的「交接」鈕會用，後台佇列碰不到
     pub(crate) fn local_twin(&self) -> Arc<PartnerOps> {
         let twin = PartnerOps::new(self.relay.clone(), self.log.clone(), self.handoff_dir.clone(), Arc::new(LocalEnv(self.env.clone())), self.dirs.clone(), self.protect.clone());
-        twin.share_names(self.names_arc());
         if let Some(directory) = self.directory.lock().unwrap().clone() {
             twin.set_directory(directory);
         }

@@ -475,10 +475,6 @@ pub(crate) struct PartnerOps {
     dirs: OpsDirs,
     /// (視窗名, pid) 是收發室視窗或 ASN 自己的視窗就回 true
     protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync>,
-    /// 名字對照表：跟 Core、Manager 共用的同一份（#2498 H4a；以前是 Core 每輪給的副本），這裡只讀、不寫。
-    /// 手機傳來的是名單上的名字（開關打開後是 ASN 用的名字），找視窗時靠它對回現名；空表＝照現名比。
-    /// 外層 Mutex 只為了「接上 Core 時換成它那一份」（`share_names`），沒接上就是自己的空表
-    names: Mutex<super::name_map::SharedNames>,
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<HashSet<String>>,
@@ -577,13 +573,4 @@ pub(crate) use self::transcripts::{find_transcript, find_transcript_cwd, last_as
 
 // 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::engines;
-use super::name_map;
 use super::procscan;
-
-/// 測試用：直接把共用對照表的內容換成 `m`（正式碼只有 Core 的 `replace_name_map` 寫；這裡讓既有測試不用起 Core）
-#[cfg(test)]
-impl PartnerOps {
-    pub(crate) fn set_names(&self, m: super::name_map::NameMap) {
-        *self.names_arc().test_write() = m;
-    }
-}

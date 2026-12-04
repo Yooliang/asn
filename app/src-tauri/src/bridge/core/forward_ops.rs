@@ -27,10 +27,7 @@ impl Core {
         }
         if self.is_respond(at) {
             // worker 自己回答，不會回 SENT：不登記追蹤，交出去就算已轉交（各呼叫處接著呼叫 on_sent）
-            // 這裡刻意不經 `raw_of`（#2498 前置條件 4）：自動回信的名字來自設定 `cfg.respond`，worker 自己扮那個視窗，
-            // 不是任何一個真的視窗，所以不在對照表（表只由 `claude_roster` 的視窗算出，自動回信那一筆是名單算完才插進去的）；
-            // 沒有「現名」可換。就算某個真視窗的 ASN 用的名字剛好等於它，換成那個視窗的現名反而會把這封信標成寄給別人。
-            // 釘住的測試：`tests/name_map_it.rs` 的 _2498_自動回信的名字不經對照表_同名的視窗現名不會換進抬頭
+            // 自動回信的名字來自設定 `cfg.respond`，worker 自己扮那個視窗，不是任何一個真的視窗，抬頭照原名寫
             let r = self.sink.say(forward_text(&self.parser.nonce, id, to, text));
             self.respond_open = self.respond_open || r.is_ok();
             return r;
