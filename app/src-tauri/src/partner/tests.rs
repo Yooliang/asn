@@ -370,3 +370,20 @@ fn s5_命令入口_同名的兩位各認各的程序與對話() {
     assert_eq!((dir.live_pid(&p(1), &only_two), dir.live_pid(&p(2), &only_two)), (None, Some(5001)));
     assert_eq!(dir.wire_name(&p(1)).map(|n| n.to_string()).as_deref(), Some("同名"), "名字查得到，但命令入口一定先確認程序還在");
 }
+
+/// #2706：這段對話記在哪幾位名下（喚醒沒有列的離線夥伴前，確認它沒有指向別位）。
+/// 「對話 → 代號」對照表與各列記的對話都算；依代號排、同一位不重複；沒有任何記錄回空清單
+#[test]
+fn _2706_對話記在哪幾位名下_對照表與各列都算_依代號排_不重複() {
+    let dir = directory();
+    let s: SessionId = "sess-0001".parse().unwrap();
+    assert!(dir.session_holders(&s).is_empty(), "沒有任何記錄");
+    add(&dir, &p(2), "乙", "乙");
+    dir.state.write().unwrap().rows.get_mut(&p(2)).unwrap().partner.session = Some(s.clone());
+    assert_eq!(dir.session_holders(&s), [p(2)], "列記著這段對話");
+    dir.state.write().unwrap().sessions.insert(s.clone(), (p(1), 5));
+    assert_eq!(dir.session_holders(&s), [p(1), p(2)], "對照表指的與列記的是兩位：都列出來，依代號排");
+    dir.state.write().unwrap().sessions.insert(s.clone(), (p(2), 5));
+    assert_eq!(dir.session_holders(&s), [p(2)], "同一位不重複");
+    assert!(dir.session_holders(&"sess-0002".parse().unwrap()).is_empty(), "別段對話不受影響");
+}

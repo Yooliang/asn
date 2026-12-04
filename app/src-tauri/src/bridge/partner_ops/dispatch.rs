@@ -144,6 +144,11 @@ impl PartnerOps {
         if (self.protect)(&op.name, 0) {
             return failed(PROTECTED);
         }
+        // 喚醒一位目錄沒有列的離線夥伴（升級後沒再開過的）：沒有目錄的資料可用，照指令帶的名字與對話接回；
+        // 守門（對話編號、對話紀錄、對話有沒有屬於別位）都在 `resume`，任何一關不過就不開窗（#2706）
+        if self.unlisted_resume(op).is_some() {
+            return self.resume(op);
+        }
         // 其餘一律照指令帶的夥伴代號問夥伴目錄：分流看目錄記的引擎，找人用目錄記的資料，不拿指令帶的名字（#2479）
         let (partner, current) = match self.directory_entry(&op.partner_id) {
             Ok(found) => found,
@@ -159,6 +164,12 @@ impl PartnerOps {
             ACP_ENGINE => self.execute_acp_partner(&recorded, &partner),
             _ => failed(UNSUPPORTED),
         }
+    }
+
+    /// 喚醒的對象是目錄沒有列的離線夥伴（#2706）：回指令帶的代號；沒接目錄、不是喚醒、代號格式不對、目錄有這一列都回 None
+    pub(super) fn unlisted_resume(&self, op: &Op) -> Option<PartnerId> {
+        let directory = self.directory.lock().unwrap().clone()?;
+        addressed::unlisted_resume(&directory, op)
     }
 
     /// 指令帶的代號在夥伴目錄裡是哪一位、現名是什麼；沒帶、格式不對、認不得（含沒接目錄）回要給使用者看的原因
