@@ -80,7 +80,7 @@ test('#2111 「⋯」選單：開、選項目、Esc、點外面都會收起；�
 
 test('#2111 時間不加括號：「6 天前」不是「（6 天前）」', async () => {
   const html = await render(devices())
-  assert.match(html, /<span class="dv-age">\d+ (分鐘|小時|天)前<\/span>/)
+  assert.match(html, /<span class="asn-acct-age"[^>]*>\d+ (分鐘|小時|天)前<\/span>/)   // #2698：「N 天前」搬到負責回報額度的那台設備旁
   assert.doesNotMatch(html, /（\d+ (分鐘|小時|天)前）/)
   assert.ok(!read('ui/lib/settings/settings-panel.mjs').includes('（{{ a.quota.ageLabel }}）'))
 })

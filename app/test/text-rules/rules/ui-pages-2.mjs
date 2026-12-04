@@ -1,7 +1,6 @@
 // 文字規則表（ui-pages）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
   'app/ui/themes/base/mobile.css': [
-    { op: 'match', pat: /\.m-dv-bar\{display:grid;grid-template-columns:3\.4em minmax\(40px,130px\) 4\.2em/, why: '#2111 額度條固定長度：電腦 200px、手機 130px，兩邊樣式都沒有可伸縮的軌道', from: 'account-copy-2111.test.mjs:77', lf: true },
     { op: 'match', pat: /html,body\.m-body\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(\.\.\/\.\.\/img\/bg-app\.webp\) top center\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:33' },
     { op: 'match', pat: /\.m-chat\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(\.\.\/\.\.\/img\/bg-chat\.webp\) left top\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:34' },
     { op: 'match', pat: /\.m-scroll\{background:rgba\(255,255,255,\.\d+\)\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:35' },
@@ -45,10 +44,6 @@ export default {
     { op: 'match', pat: /\.m-chat\{background:linear-gradient/, why: '對話頁頭部：與對話區共用同一張背景，正常疊白色半透明、忙碌疊黃色半透明（不再是不透明黃底）', from: 'header-overlay.test.mjs:17', msg: '頭部在 .m-chat 之內，共用同一張圖' },
     { op: 'match', pat: /\.m-chat\{background:linear-gradient[^}]*bg-chat\.webp/, why: '手機對話頁整頁只有一層背景圖：bg-chat 只在 .m-chat 貼一次，共用的 .chatpane-main 在手機要拿掉；頭部與對話區不得再引用背景圖', from: 'header-overlay.test.mjs:26' },
     { op: 'match', pat: /\.m-chat \.chatpane-main\{background:none\}/, why: '手機對話頁整頁只有一層背景圖：bg-chat 只在 .m-chat 貼一次，共用的 .chatpane-main 在手機要拿掉；頭部與對話區不得再引用背景圖', from: 'header-overlay.test.mjs:27', msg: '電腦版的 .chatpane-main 背景圖在手機要拿掉，否則接縫處重複' },
-    { op: 'match', pat: /\.m-dv-cur\.failed\{[^}]*display:inline-grid[^}]*animation:m-dv-cur-bg 2s/, why: '手機頁樣式（#1592）：純 CSS 交替、兩字疊同一格不推版面、減少動態時固定顯示紅色「登入失效」', from: 'login-failed-badge.test.mjs:60', lf: true },
-    { op: 'match', pat: /\.m-dv-cur\.failed>span\{grid-area:1\/1\}/, why: '手機頁樣式（#1592）：純 CSS 交替、兩字疊同一格不推版面、減少動態時固定顯示紅色「登入失效」', from: 'login-failed-badge.test.mjs:61', lf: true },
-    { op: 'match', pat: /@keyframes m-dv-cur-a\{/, why: '手機頁樣式（#1592）：純 CSS 交替、兩字疊同一格不推版面、減少動態時固定顯示紅色「登入失效」', from: 'login-failed-badge.test.mjs:62', lf: true },
-    { op: 'match', pat: /@keyframes m-dv-cur-b\{/, why: '手機頁樣式（#1592）：純 CSS 交替、兩字疊同一格不推版面、減少動態時固定顯示紅色「登入失效」', from: 'login-failed-badge.test.mjs:63', lf: true },
     { op: 'match', pat: /\.m-ops-item\.off \.m-opt-t\{opacity:/, why: '樣式：反灰只淡化項目名稱，說明維持完整對比；手機說明可換行', from: 'menu-fixed.test.mjs:105', lf: true },
     { op: 'notMatch', pat: /\.m-ops-item\.off\{[^}]*opacity/, why: '樣式：反灰只淡化項目名稱，說明維持完整對比；手機說明可換行', from: 'menu-fixed.test.mjs:106', msg: '不把整列（含說明）變淡', lf: true },
     { op: 'match', pat: /\.m-pager\{[^}]*width:calc\(var\(--pages,3\) \* 100%\)/, why: '畫面接線：四個分頁在 pager 裡；內頁蓋在進來的那一格上（跟著一起滑）；通知是自己的分頁；頁數不寫死', from: 'mobile-fourth.test.mjs:268', lf: true },

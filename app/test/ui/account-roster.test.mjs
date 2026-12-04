@@ -8,7 +8,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 // 共用元件的插槽會在輸出裡留下片段標記（<!--[-->、<!--]-->），比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import {
-  ROSTER_TEXT, FIVE_ONLY_WEEKLY_TEXT, ROSTER_POLL_MS, DEVICE_MAX, fetchRoster, nodeLabelOf, rosterLookup, rosterOk, rosterQuota, rosterQuotaFor, rosterView, shortDevice, windowLabel,
+  ROSTER_TEXT, DEVICE_ROW_TEXT, FIVE_ONLY_WEEKLY_TEXT, ROSTER_POLL_MS, DEVICE_MAX, fetchRoster, nodeLabelOf, rosterLookup, rosterOk, rosterQuota, rosterQuotaFor, rosterView, shortDevice, windowLabel,
 } from '../../ui/lib/account/account-roster.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
@@ -331,7 +331,7 @@ test('「我的帳號」卡片的資料：時間放帳號後面（只寫時間�
   for (const q of [fresh, old, two, codex]) assert.doesNotMatch(q.ageLabel, /read_node|seen_node|node|uuid|undefined/i)
 })
 
-test('「我的帳號」卡片：帳號後面寫（時間）、沒有（時間・哪台）；讀的那台設備名左邊有藍線', async () => {
+test('「我的帳號」卡片：時間在讀額度的那台設備旁（#2698，原本在帳號後面）、沒有（時間・哪台）；讀的那台設備名左邊沒有藍線', async () => {
   const my = rosterView(roster([
     entry(),
     entry({ account: 'old@x.test', windows: [win('five_hour', 40, 11 * H), win('weekly', 72, 11 * H)], nodes: [{ node: W, current: false, reported_at: iso(NOW - H) }, { node: S, current: false, reported_at: iso(NOW - H) }] }),
@@ -339,25 +339,26 @@ test('「我的帳號」卡片：帳號後面寫（時間）、沒有（時間�
   ]), { nodeLabel, now: NOW })
   const cl = (self, key) => ({ key, label: labels[key], self, kind: '電腦', hidden: false, removed: false, vendors: [{ key: 'claude', accounts: [{ email: 'a@x.test', current: false }, { email: 'old@x.test', current: false }], switchable: !self, switchHint: '' }] })
   const html = await render({ devices: [cl(false, W), cl(true, S)], accounts: ACCT, myAccounts: my })
-  assert.ok(/<span class="dv-mail">a@x\.test<\/span><span class="dv-age">3 小時前<\/span>/.test(html), '時間在帳號後面')
+  assert.ok(/<span class="asn-acct-mail">a@x\.test<\/span><span class="asn-acct-tags">/.test(html) && /<span class="asn-acct-age"[^>]*>3 小時前<\/span>/.test(html), '標頭只有信箱與方案，時間在讀額度的那台設備旁')
   assert.ok(html.includes('11 小時前'), '#2111 舊資料只寫時間')
   assert.ok(!html.includes('較舊') && !html.includes('開新視窗就會更新'))
   assert.ok(html.includes('c@x.test') && html.includes('1 小時前') && html.includes('開 Codex 後才讀得到'), '說明文字照留，時間在帳號後面')
   assert.ok(!/（\d+ (小時|分鐘|天)前・/.test(html) && !html.includes('資料較舊'), '舊的「（時間・哪台）」與「資料較舊」標籤都不見了')
-  // 讀的那台（W）的設備名後面有「額度回報」小標籤（和 Max 同一類 dv-plan）；另一台（S，old@ 的卡片上）沒有（#2243）
+  // 讀的那台（W）的設備名旁有「N 天前」小標籤（取代原本的「額度回報」標籤）；另一台（S，old@ 的卡片上）沒有（#2243、#2698）
   const oldCard = html.slice(html.indexOf('old@x.test'), html.indexOf('c@x.test'))
-  assert.match(oldCard, /<span class="dv-devn">工作機<span class="dv-plan dv-devread">額度回報<\/span><\/span>/)
-  assert.match(oldCard, /<span class="dv-devn">家用機(?:<!---->)?<\/span>/, '沒讀的那台沒有標籤')
-  assert.equal((oldCard.match(/dv-devread/g) || []).length, 1, '只有讀的那一台有標籤')
-  assert.ok(!oldCard.includes('dv-devrow read') && !oldCard.includes('dv-devself'), '舊的藍線與「這台」小字都不見了')
+  assert.match(oldCard, /<span class="asn-acct-devlabel">工作機<\/span><span class="asn-acct-age"[^>]*>11 小時前<\/span>/)
+  assert.match(oldCard, /<span class="asn-acct-devlabel">家用機<\/span>(?:<!--[^>]*-->)*<\/span>/, '沒讀的那台沒有標籤')
+  assert.equal((oldCard.match(/asn-acct-age"/g) || []).length, 1, '只有讀的那一台有標籤')
+  assert.ok(!oldCard.includes('額度回報<') && !oldCard.includes('dv-devrow read') && !oldCard.includes('dv-devself'), '舊的「額度回報」標籤、藍線與「這台」小字都不見了')
   // 按鈕本身的 class 不變（其他頁的測試與樣式靠它）
   assert.ok(!oldCard.includes('dv-devbtn read'))
 })
 
-test('設備列的「額度回報」小標籤：電腦與手機同一份常數與規則，藍線樣式已移除（#2243）', () => {
-  assert.ok(read('ui/pages/m/m.html').includes(`v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}`), '手機同一份規則')
-  assert.ok(!read('ui/pages/m/m.html').includes('DEVICE_ROW_TEXT.self'))
-  assert.ok(read('ui/pages/m/m.html').includes('{{ a.quota.meta }}'), '手機版的樣板與樣式是分開的，沒有跟著改')
+test('設備列的「N 天前」小標籤（取代「額度回報」，#2698）：電腦與手機同一個元件、同一份規則，藍線樣式已移除（#2243）', () => {
+  assert.deepEqual([DEVICE_ROW_TEXT.read, DEVICE_ROW_TEXT.readTip], [undefined, '額度回報時間'], '「額度回報」標籤字樣拿掉了，只在停住／長按「N 天前」時當提示出現')
+  const card = read('ui/parts/account-card.mjs'), phone = read('ui/pages/m/m.html')
+  assert.ok(card.includes('(quota.value.readNodes || []).includes(b.node)'), '兩邊同一份規則：讀額度的那台才有標籤')
+  assert.ok(!card.includes('DEVICE_ROW_TEXT.self') && !phone.includes('DEVICE_ROW_TEXT.self') && !phone.includes('a.quota.meta'), '手機也不再另外畫「時間・哪台」，改用同一個元件')
 })
 
 test('電腦設定頁：「帳號」頁有「我的帳號」，按廠牌列出帳號與額度；沒有列表寫提示', async () => {
@@ -365,20 +366,19 @@ test('電腦設定頁：「帳號」頁有「我的帳號」，按廠牌列出�
   const html = await render({ devices: [], accounts: ACCT, myAccounts: my })
   assert.match(html, /<section class="dv-my"[^>]*aria-label="我的帳號"/)
   assert.ok(html.includes('data-vendor="claude"') && html.includes('data-vendor="codex"'))
-  // #374：改成兩條額度條（5 小時、每週），各自寫重置時間；時間改放在帳號後面的括號，哪台讀的標在設備按鈕上（見下一條測試）
-  assert.ok(html.includes('剩 40%') && html.includes('剩 72%') && html.includes('3 小時前'))
+  // #374 → #2698：兩種額度（5 小時、每週）改成左欄的圓環（每週）加底下的 5 小時橫條，各自寫重置時間；時間放在讀額度的那台設備旁（見上一條測試）
+  assert.match(html, /aria-label="每週剩餘 72%"/); assert.match(html, /aria-label="5 小時剩餘 40%"/)
   assert.ok(!html.includes('3 小時前・工作機'), '額度那一行後面不再有「（時間・哪台）」')
   assert.match(html, /role="progressbar"/)
   assert.ok(html.includes('開 Codex 後才讀得到'))
-  assert.ok(html.includes('使用中'))
   const none = await render({ devices: [], accounts: ACCT, myAccounts: null })
   assert.ok(!none.includes('dv-my'))
   assert.ok(none.includes('現在讀不到帳號列表'), '沒有列表時寫提示，不是一整頁空白')
   // 已重置的窗不列額度條、不出現舊百分比，也不下「可能已恢復」之類的結論（#527 審查、#374）
   const past = rosterView(roster([entry({ windows: [win('five_hour', 3, H, { resets_at: iso(NOW - H) }), win('weekly', 60, 2 * D)] })]), { nodeLabel, now: NOW })
   const h2 = await render({ devices: [], accounts: ACCT, myAccounts: past })
-  assert.ok(!h2.includes('可能已恢復') && h2.includes('剩 60%') && !h2.includes('剩 3%'))
-  assert.ok(read('ui/pages/m/m.html').includes('{{ a.quota.meta }}'))
+  assert.ok(!h2.includes('可能已恢復') && h2.includes('每週剩餘 60%') && !h2.includes('剩餘 3%') && !h2.includes('asn-acct-five'), '已重置的 5 小時那條不畫橫條')
+  assert.match(read('ui/pages/m/m.html'), /<asn-account-card/, '手機同一個元件')
 })
 
 test('電腦設定頁：「我的帳號」只在「帳號」頁，「設備」頁沒有；設備列表只在「設備」頁', async () => {
@@ -540,8 +540,8 @@ test('沒有 5 小時窗的帳號（#1736）：舊 5 小時不列、不拖累標
   assert.deepEqual(cx.bars.map(b => b.label), ['5 小時', '每週'])
 })
 
-test('「只回報每週額度」說明（#1736）：電腦設備卡與「我的帳號」、手機兩處樣板都有畫', () => {
-  const panel = read('ui/lib/settings/settings-panel.mjs'), html = read('ui/pages/m/m.html')
-  assert.equal(panel.match(/v-if="a\.quota\.fiveNote">\{\{ a\.quota\.fiveNote \}\}/g)?.length, 1, '電腦：只剩帳號頁一處（#2111 ⑦：設備頁的帳號改成一行，不畫額度）')
-  assert.equal(html.match(/v-if="a\.quota\.fiveNote">\{\{ a\.quota\.fiveNote \}\}/g)?.length, 1, '手機：只剩帳號頁一處（#2111 ⑦）')
+test('「只回報每週額度」說明（#1736）：電腦與手機同一個帳號卡元件畫在左欄（#2698），兩個頁面不再自己畫', () => {
+  const card = read('ui/parts/account-card.mjs')
+  assert.equal(card.match(/v-if="view\.note">\{\{ view\.note \}\}/g)?.length, 1, '只在帳號卡的左欄畫一處（#2111 ⑦：設備頁的帳號改成一行，不畫額度）')
+  for (const f of ['ui/lib/settings/settings-panel.mjs', 'ui/pages/m/m.html']) assert.ok(!read(f).includes('a.quota.fiveNote'), `${f} 不再自己畫`)
 })

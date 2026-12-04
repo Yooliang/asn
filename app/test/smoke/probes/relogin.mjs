@@ -20,7 +20,7 @@ export const NOT_INSTALLED = '這台電腦還沒安裝 Claude Code，重新登�
 export const LOGIN_OK = '這台電腦的 Claude 目前登入正常，不需要重新登入'
 const REQUEST = { id: '11111111-1111-4111-8111-111111111111', node_name: '辦公室', program: 'Claude Code 登入', purpose: '示範', fingerprint: 'c156-67ee', link: 'https://claude.com/cai/oauth/authorize?code=true', link_host: 'claude.com', seconds_left: 523 }
 
-const TAP_RELOGIN_JS = `await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .m-dv-dev.relogin')].find(vis)));`
+const TAP_RELOGIN_JS = `await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .dv-devbtn.st-relogin')].find(vis)));`
 export const reloginProbeSource = (kind = 'base') => `(async () => {
   const KIND = ${JSON.stringify(kind)};
   const REQUEST = ${JSON.stringify(REQUEST)};
@@ -40,19 +40,19 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   const btn = await wait(() => [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && b.textContent.includes('帳號')));
   if (!btn) return { ok: false, why: '找不到設定裡的「帳號」' };
   await tap(btn);
-  const lost = await wait(() => { const l = [...document.querySelectorAll('.m-dv-my .m-dv-acct[data-status="lost"]')].filter(vis); return l.length ? l : null }, 200);
+  const lost = await wait(() => { const l = [...document.querySelectorAll('.m-dv-my .asn-acct[data-status="lost"]')].filter(vis); return l.length ? l : null }, 200);
   if (!lost) return { ok: false, why: '帳號頁沒有標「登入已失效」的帳號卡' };
   for (const c of lost) {
-    const tag = c.querySelector('.m-dv-lost');
+    const tag = c.querySelector('.asn-acct-lost');   // #2698：共用的帳號卡元件
     if (!tag || tag.textContent.trim() !== '登入已失效') return { ok: false, why: '失效的帳號卡沒有「登入已失效」標籤：' + c.textContent.trim().slice(0, 80) };
   }
   const notes = [...document.querySelectorAll('.m-dv-lostnotes')].find(vis);
   if (!notes || !notes.textContent.includes('需要重新登入')) return { ok: false, why: '帳號頁名單上方沒有「需要重新登入」的提示' };
-  if ([...document.querySelectorAll('.m-dv-acct:not([data-status="lost"]) .m-dv-lost')].some(vis)) return { ok: false, why: '沒失效的帳號卡不該有「登入已失效」標籤' };
-  const relogin = await wait(() => [...document.querySelectorAll('.m-dv-my .m-dv-dev.relogin')].find(vis), 200);   // 帳號回報讀回來才有入口：全套並行跑時比較慢，多等一點
+  if ([...document.querySelectorAll('.m-dv-my .asn-acct:not([data-status="lost"]) .asn-acct-lost')].some(vis)) return { ok: false, why: '沒失效的帳號卡不該有「登入已失效」標籤' };
+  const relogin = await wait(() => [...document.querySelectorAll('.m-dv-my .dv-devbtn.st-relogin')].find(vis), 200);   // 帳號回報讀回來才有入口：全套並行跑時比較慢，多等一點
   if (!relogin) return { ok: false, why: '那台回報 Claude 登入失效，帳號頁卻沒有「重新登入」鈕' };
   if (relogin.textContent.trim() !== '重新登入') return { ok: false, why: '按鈕的字不對：' + relogin.textContent };
-  const row = relogin.closest('.m-dv-devrow');
+  const row = relogin.closest('.asn-acct-devrow');
   if (!row.classList.contains('lost') || getComputedStyle(row).borderTopWidth === '0px' || !row.textContent.includes('登入已失效') || row.textContent.includes('扣著')) return { ok: false, why: '失效那一列要整列標黃、只寫登入已失效（扣不扣信不一定）：' + row.textContent };
   if ([...document.querySelectorAll('.m-dv-my .m-btn, .m-dv-my button')].filter(vis).some(b => b.textContent.includes('安裝並登入'))) return { ok: false, why: '安裝入口的總開關關著，不該出現「從手機安裝並登入」' };
   await tap(relogin);

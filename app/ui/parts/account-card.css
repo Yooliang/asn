@@ -1,0 +1,70 @@
+/* 帳號卡共用元件（ui/parts/account-card.mjs，#2698）的樣式：電腦（.is-split）與手機（.is-stack）同一份標記，只差下面幾個尺寸變數。
+   這裡是復古 Aero 的底（顏色全取現有變數）；現代、LINE 的圓角與按鈕外形在 themes/shared/skin-common.css，圓環顏色在各外觀的變數區。
+   載入位置：電腦頁放在 style.css 與其他零件樣式之後，手機頁放在 mobile.css 之後，三套外觀之前。 */
+
+/* 額度顏色：綠＝各外觀的「在線」色、橘＝「離開」色、紅＝「忙碌」色（Aero 的 #3cb521／#f0a020／#d9302b 就是現有的變數）。
+   現代、LINE 的橘與紅沒有對應的現有變數，在各自的樣式檔裡覆寫成設計稿的值。門檻（30%／10%）在 lib/account/quota-ring.mjs */
+:root{--quota-ok:var(--online);--quota-warn:var(--away);--quota-low:var(--busy)}
+
+.asn-acct{container-type:inline-size;list-style:none;margin:0;padding:0;min-width:0;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
+.asn-acct.is-split{--acct-left:148px;--acct-ring:76px}
+.asn-acct.is-stack{--acct-left:104px;--acct-ring:68px}
+
+/* 標頭：信箱在左、方案與「⋯」在右；下緣的線橫貫整張卡 */
+.asn-acct-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-width:0;padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line)}
+.asn-acct-mail{min-width:0;overflow-wrap:anywhere;font-size:var(--fs-3)}
+.asn-acct-tags{flex:none;display:flex;align-items:center;gap:6px}
+.asn-acct-plan{padding:1px 8px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
+.asn-acct-lost{padding:0 var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:4px;font-size:var(--fs-1);font-weight:600;color:var(--kit-warn);white-space:nowrap}
+
+/* 內容：左欄固定寬、右欄吃剩下的（窗子縮到最小也不跑版） */
+.asn-acct-body{display:grid;grid-template-columns:var(--acct-left) minmax(0,1fr);align-items:stretch}
+
+/* 左欄：圓環＋額度名稱＋重置時間；兩種額度時下面接 5 小時橫條 */
+.asn-acct-quota{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);min-width:0;padding:var(--sp-3) var(--sp-2);text-align:center}
+.asn-acct-quota.is-stale .asn-ring,.asn-acct-quota.is-stale .asn-acct-five{opacity:.55}
+.asn-ring{position:relative;flex:none;width:var(--acct-ring);height:var(--acct-ring);--quota-color:var(--quota-ok)}
+.asn-ring.lv-ok,.asn-acct-five.lv-ok{--quota-color:var(--quota-ok)}
+.asn-ring.lv-mid,.asn-acct-five.lv-mid{--quota-color:var(--quota-warn)}
+.asn-ring.lv-low,.asn-acct-five.lv-low{--quota-color:var(--quota-low)}
+.asn-ring-svg{display:block;width:100%;height:100%}
+.asn-ring-track{fill:none;stroke:color-mix(in srgb,var(--quota-color) 20%,transparent);stroke-width:9}
+.asn-ring-arc{fill:none;stroke:var(--quota-color);stroke-width:9;stroke-linecap:round}
+.asn-ring-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--acct-ring) * .27);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:var(--fg)}
+.asn-ring-num small{margin-left:1px;font-size:.5em;font-weight:600}
+/* 讀不到、已重置待更新、登入失效、訂閱失效：灰色虛線圈，不隱藏 */
+.asn-ring.is-blank .asn-ring-track{stroke:var(--offline);stroke-dasharray:5 6.52}
+.asn-ring.is-blank .asn-ring-num{color:var(--muted);font-weight:400}
+.asn-acct-qname{font-size:var(--fs-2);font-weight:700;line-height:1.3;color:var(--fg);overflow-wrap:anywhere}
+.asn-acct-qreset{font-size:var(--fs-1);line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
+/* 5 小時橫條：上下兩行字（標籤＋百分比、重置時間）撐滿整格，橫條本身只佔 80% 寬、置中 */
+.asn-acct-five{align-self:stretch;display:flex;flex-direction:column;gap:3px;margin-top:var(--sp-2);--quota-color:var(--quota-ok)}
+.asn-acct-five-top{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-1);font-size:var(--fs-1);font-weight:600;color:var(--fg)}
+.asn-acct-five-top b{font-weight:700;font-variant-numeric:tabular-nums}
+.asn-acct-five-track{width:80%;height:6px;margin:0 auto;border-radius:3px;background:color-mix(in srgb,var(--quota-color) 20%,transparent);overflow:hidden}
+.asn-acct-five-fill{display:block;height:100%;border-radius:3px;background:var(--quota-color)}
+.asn-acct-fivegone{margin-top:var(--sp-1);font-size:var(--fs-1);line-height:1.35;color:var(--muted)}
+
+/* 右欄：設備列，一台一列，左邊名稱（太長截斷加省略號）、右端的鈕；每列下面一條細線，整欄左邊一條直線把兩欄隔開 */
+.asn-acct-devs{display:flex;flex-direction:column;min-width:0;margin:var(--sp-3) 0;padding:0 var(--sp-3);border-left:1px solid var(--line)}
+.asn-acct-devrow{min-width:0;padding:var(--sp-2) 0;border-bottom:1px solid var(--line)}
+.asn-acct-devrow.lost{margin:0 calc(var(--sp-2) * -1 - 1px);padding:var(--sp-2);border:1px solid var(--kit-relogin-line);border-radius:8px;background:color-mix(in srgb,var(--kit-relogin-bg) 22%,transparent)}
+/* 一列：名稱區在左（吃剩下的寬度）、鈕在右端。名稱區最少留 4em（約等於「N 天前」標籤的寬度）：再窄（窄螢幕＋大字型）鈕就換到名稱下面靠右，絕不互相壓到 */
+.asn-acct-dev{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);min-width:0}
+.asn-acct-devname{flex:1 1 4em;min-width:0;display:flex;flex-direction:column;gap:2px}
+/* 名稱與「N 天前」同一行放得下就同一行；放不下（名稱太長）名稱截斷加省略號、不換行，「N 天前」換到下一行，兩者都完整看得到 */
+.asn-acct-devn{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0}
+.asn-acct-devlabel{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-3)}
+.asn-acct-age{flex:none;max-width:100%;padding:0 7px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);line-height:1.6;color:var(--muted);white-space:nowrap;cursor:default;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.asn-acct-age:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.asn-acct-bubble{position:absolute;left:0;bottom:calc(100% + 4px);z-index:5;padding:3px 8px;border-radius:4px;background:var(--kit-toast-bg);color:var(--kit-toast-fg);font-size:var(--fs-1);white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-pop)}
+.asn-acct-reason{font-size:var(--fs-1);color:var(--muted)}
+.asn-acct .dv-devbtn{flex:none;margin-left:auto}
+/* 卡片窄到放不下兩欄（窗子拖到很窄、右邊窗格只剩一小條）：上下疊，圓環在上、設備列在下，什麼都不超出卡片 */
+@container (max-width: 280px){
+  .asn-acct-body{grid-template-columns:minmax(0,1fr)}
+  .asn-acct-devs{margin:0 var(--sp-3) var(--sp-3);padding:var(--sp-2) 0 0;border-left:0;border-top:1px solid var(--line)}
+}
+/* 復古 Aero 的按鈕：可以切換的那顆沿用 Aero 的玻璃漸層（現代、LINE 在 skin-common.css 改成膠囊） */
+.asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger){border-color:#7a9ec4;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--title-fg)}
+.asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger):hover:not(:disabled){border-color:var(--accent);background:linear-gradient(#f2f9ff 0 45%,#bfe0fb 50%,#d8ecfc)}

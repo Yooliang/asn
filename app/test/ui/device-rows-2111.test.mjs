@@ -61,7 +61,7 @@ test('#2111 切換中的那台：寫「切換中…」、不能按；別台不�
   ]
   assert.deepEqual(brief(rows(devices, [], { switchingNode: 'W' })), [['H', 'current', ''], ['W', 'busy', ''], ['V', 'switch', '']])
   assert.deepEqual(brief(rows(devices, [], { switchingNode: 'H' })).find(r => r[0] === 'H'), ['H', 'current', ''])
-  assert.deepEqual({ ...DEVICE_ROW_TEXT }, { current: '使用中', switch: '切換', busy: '切換中…', blocked: '不能切換', offline: '離線中', read: '額度回報' })
+  assert.deepEqual({ ...DEVICE_ROW_TEXT }, { current: '使用中', switch: '切換', busy: '切換中…', blocked: '不能切換', offline: '離線中', readTip: '額度回報時間' })   // #2698：「額度回報」標籤拿掉，換成「N 天前」被停住／長按時的提示字
 })
 
 test('#1858 #2110 不列：已永久移除、已隱藏、設備代號在設備列表找不到的舊紀錄、沒登入這個帳號的設備', () => {
@@ -78,8 +78,8 @@ test('#1858 #2110 不列：已永久移除、已隱藏、設備代號在設備�
   assert.deepEqual(rows([dev('W', '工作機', [claude([])])], [used('W', '工作機')]), [], '有回報、但沒有這個帳號＝沒登入')
 })
 
-test('#2110 卡片頂端的「使用中」以設備列為準，兩邊不互相矛盾', async () => {
-  // 後台列表說沒有設備在用、本機帳號庫說家用機在用 → 頂端有「使用中」、那列也是「使用中」
+test('#2110 設備列是「使用中」的唯一標示（#2698 起卡片頂端沒有「使用中」標籤），兩邊不互相矛盾', async () => {
+  // 後台列表說沒有設備在用、本機帳號庫說家用機在用 → 那列是「使用中」；頂端不再有標籤
   const roster = { now: iso(NOW), accounts: [{ vendor: 'claude', account: MAIL, plan: 'pro', windows: [], seen_at: iso(NOW), seen_node: 'W', nodes: [{ node: 'W', current: false, reported_at: iso(NOW) }] }] }
   const my = rosterView(roster, { nodeLabel: n => ({ H: '家用機', W: '工作機' }[n] ?? ''), now: NOW })
   assert.equal(my.vendors[0].accounts[0].current, false, '後台說沒人在用')
@@ -90,7 +90,7 @@ test('#2110 卡片頂端的「使用中」以設備列為準，兩邊不互相�
   globalThis.Vue = Vue
   const st = { devices, accounts: { list: [], current: null, busy: false, msg: '', allowSwitch: true }, myAccounts: my }
   const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: 'accounts', meAv: '' }) }))
-  assert.ok(html.includes('<span class="dv-cur">使用中</span>'), '頂端標籤跟著本機')
+  assert.ok(!html.includes('dv-cur') && !/<header class="asn-acct-head">(?:(?!<\/header>)[^])*使用中/.test(html), '標頭沒有「使用中」標籤（#2698）')
   assert.ok(/class="asn-btn lv-secondary st-current fixed dv-devbtn"[^>]*disabled/.test(html) && html.includes('>使用中<'), '本機那列是使用中')
   assert.equal(accountInUse(rows([devices[1]]), true), false, '設備列沒有任何一列在用，頂端就不寫使用中')
   assert.equal(accountInUse([], true), true, '設備列表是空的才退回後台的說法')
@@ -123,18 +123,21 @@ test('#2111 電腦與手機用同一個判斷函式、同一份文字：同一�
 })
 
 test('#2111 鈕的樣式：電腦 92×28、手機 100×40 固定尺寸靠右；使用中深灰、不能切換虛線；黃色不在這裡出現', () => {
-  const css = styleCss(), m = read('ui/themes/base/mobile.css')
+  const css = styleCss(), card = read('ui/parts/account-card.css')
   // 尺寸與狀態色由共用按鈕（kit.css）負責：設備列的鈕是 fixed（92 寬）＋ st-current／st-busy／st-blocked，頁面樣式不再自己覆寫
   assert.doesNotMatch(css, /\.dv-devbtn\{|\.dv-devbtn\./, '頁面樣式不再覆寫設備鈕的尺寸與狀態色')
-  const dvBlock = css.slice(css.indexOf('.dv-devs{'), css.indexOf('.dv-code{'))
-  const mBlock = m.slice(m.indexOf('.m-dv-devrow{'), m.indexOf('.m-dv-acct.cur{'))
-  for (const b of [dvBlock, mBlock]) assert.ok(b.length > 200 && !/#ffd84d|#c79a00/.test(b), '黃色留給重新登入')
+  assert.match(read('ui/themes/base/kit.css'), /\.asn-btn\.fixed\{width:92px\}[^]*\.m-body \.asn-btn\.fixed\{width:100px\}/)
+  // #2698：電腦與手機同一份設備列樣式（parts/account-card.css）；黃色不在這裡出現（只有 relogin 狀態用 kit 的變數）
+  const devBlock = card.slice(card.indexOf('.asn-acct-devs{'))
+  assert.ok(devBlock.length > 200 && !/#ffd84d|#c79a00/.test(devBlock), '黃色留給重新登入')
 })
 
-test('#2110 手機卡片頂端的「使用中」與設備列用同一個判斷（acctInUseOf），兩處樣板都換了', () => {
-  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /const acctInUseOf = \(vendor, a\) => accountInUse\(acctDevRows\(vendor, a\), a\?\.current\)/)
-  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<span class="dv-cur" v-if="accountInUseOf\(v\.key, a\)">使用中<\/span>/)
+test('#2110 → #2698 卡片頂端不再有「使用中」標籤：電腦與手機都拿掉 accountInUseOf／acctInUseOf 的接線（設備列的鈕才是準的）', () => {
+  const html = read('ui/pages/m/m.html'), mjs = read('ui/pages/m/use-account-switch.mjs'), panel = read('ui/lib/settings/settings-panel.mjs')
+  assert.doesNotMatch(read('ui/pages/m/m.js'), /acctInUseOf/)
+  assert.doesNotMatch(mjs, /acctInUseOf/)
+  assert.doesNotMatch(html, /acctInUseOf|m-dv-cur(?![\w-])/)
+  assert.doesNotMatch(panel, /accountInUseOf|dv-cur(?![\w-])/)
 })
 
 test('#2111 手機 Claude 卡：後台說手機（P）在用、手機設備樹裡沒有 Claude 帳號庫，那列仍要列出且為使用中（CI 截圖 m-acct-cards 的同一份資料）', async () => {

@@ -53,14 +53,11 @@ test('手機頁接線（#1592→#2111 ⑦）：設備頁的帳號改成一行＋
   assert.match(read('ui', 'pages/m/m.js'), /CURRENT_LABEL, CURRENT_FAILED_ARIA/)
 })
 
-test('手機頁樣式（#1592）：純 CSS 交替、兩字疊同一格不推版面、減少動態時固定顯示紅色「登入失效」', () => {
-  const css = read('ui', 'themes/base/mobile.css')
-  const rm = css.match(/@media \(prefers-reduced-motion:reduce\)\{\.m-dv-cur\.failed[^\r\n]*/)?.[0] ?? ''
-  assert.match(rm, /\.m-dv-cur\.failed\{animation:none;background:#b3261e\}/)
-  assert.match(rm, /\.m-dv-cur\.failed>\.m-dv-cur-a\{animation:none;opacity:0\}/)
-  assert.match(rm, /\.m-dv-cur\.failed>\.m-dv-cur-b\{animation:none;opacity:1\}/)
-  // 沒失效的「使用中」也會渲染 .m-dv-cur-a：任何帶 animation 的 a／b 規則，選擇器都必須限定在 .failed 底下
-  const rules = [...css.matchAll(/([^{}]*\.m-dv-cur-[ab][^{}]*)\{[^}]*animation[^}]*\}/g)].map(m => m[1].trim().replace(/^.*\{/, ''))
-  assert.ok(rules.length >= 4)
-  for (const sel of rules) assert.match(sel, /\.m-dv-cur\.failed>\.m-dv-cur-[ab]/, `${sel} 沒限定在 .failed 底下`)
+test('手機頁樣式（#1592 → #2698）：卡片頂端的「使用中／登入失效」交替格拿掉了，登入失效改成標頭一個固定的標籤（不閃、不交替）', () => {
+  const css = read('ui', 'themes/base/mobile.css'), card = read('ui', 'parts/account-card.css')
+  assert.doesNotMatch(css, /\.m-dv-cur(?![\w-])|\.m-dv-cur-[ab]/, '交替格的樣式已拿掉')
+  assert.doesNotMatch(css, /@keyframes m-dv-(?:cur|alt)/, '交替動畫也一併拿掉')
+  const lost = card.match(/\.asn-acct-lost\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(lost.length > 30, '登入失效標籤有自己的樣式')
+  assert.doesNotMatch(lost, /animation/, '標籤沒有動畫')
 })

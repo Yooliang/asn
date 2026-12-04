@@ -7,7 +7,6 @@ import { QUOTA_LINES, QUOTA_NOTE, STALE_MS } from '../../ui/lib/account/account-
 import { ROSTER_TEXT, normalizeQuotaState, rosterView, selfClaudeQuota } from '../../ui/lib/account/account-roster.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree, ACCT_TEXT } from '../../ui/lib/mobile/mobile-acct.mjs'
-import { styleCss } from '../helpers/ui-css.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-24T12:00:00Z')
@@ -116,11 +115,13 @@ test('#1883 手機與電腦同一份文字：額度的說法都從 QUOTA_LINES �
   assert.match(read('ui/lib/account/account-roster.mjs'), /QUOTA_LINES/)
 })
 
-test('頁面接線：手機與電腦的帳號列都畫出額度，且有深色模式可讀的樣式', () => {
+test('頁面接線：手機與電腦的帳號列都畫出額度（同一個帳號卡元件，#2698），且有過期時淡化的樣式', () => {
   const m = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
-  const css = styleCss() + read('ui/themes/base/mobile.css')
-  assert.match(css, /\.dv-quota/); assert.match(css, /\.m-dv-quota/)
-  assert.match(css, /\.dv-quota\.stale|\.m-dv-quota\.stale/)
+  const css = read('ui/parts/account-card.css')
+  assert.match(panel, /<asn-account-card/, '電腦頁面要畫帳號卡（額度在卡的左欄）')
+  assert.match(m, /<asn-account-card/, '手機頁面要畫帳號卡（額度在卡的左欄）')
+  assert.match(css, /\.asn-acct-quota\{/)
+  assert.match(css, /\.asn-acct-quota\.is-stale/)
   assert.doesNotMatch(read('ui/lib/account/account-quota.mjs'), /[A-Za-z]{4,} 剩|remaining/, '給人看的字純中文')
 })
 

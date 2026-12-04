@@ -93,7 +93,7 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.match(pane, /vendorIconSvg\(v\.key\)/)
   assert.match(pane, /v-for="a in v\.accounts"/)   // 帳號頁的卡片
   assert.doesNotMatch(pane, /acctLines|acctCardGo/, '#1860：設備頁沒有帳號行，也沒有點進帳號頁的跳轉')
-  assert.match(pane, /使用中/)
+  assert.match(pane, /<asn-account-card[^>]*layout="stack"/, '#2698：帳號頁的卡片是共用的帳號卡元件（手機版面 stack），「使用中」只在設備列的鈕上')
   assert.match(pane, /class="m-dv-body" :class="{ off:/, '新電腦引導卡與確認／進度的容器')
   assert.doesNotMatch(pane, /@click="startAcctSwitch\(a\.email\)"/, '#2111 ⑦：設備頁沒有切換鈕（切換只在帳號頁的設備列）')
   assert.match(pane, /acctSw\.phase === 'confirm'/)
@@ -109,7 +109,8 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.match(js, /acctDeviceTree\(/)
   assert.doesNotMatch(js, /buildDeviceTree|vendorLabel|VENDOR_LABEL/)
   // 樣式：觸控區至少 40px、離線偏灰、虛線框（橫向頁籤已被列表取代）
-  for (const sel of ['m-dv-list', 'm-dv-row', 'm-dv-acct', 'm-dv-body.off', 'm-dv-sw']) assert.ok(css.includes(`.${sel}`), `缺樣式 ${sel}`)
+  for (const sel of ['m-dv-list', 'm-dv-row', 'm-dv-body.off', 'm-dv-sw']) assert.ok(css.includes(`.${sel}`), `缺樣式 ${sel}`)
+  assert.ok(read('ui', 'parts', 'account-card.css').includes('.asn-acct.is-stack'), '#2698：帳號卡的手機版面樣式在共用的 parts/account-card.css')
   assert.match(/\.m-dv-sw\{([^}]*)\}/.exec(css)[1], /min-height:\s*4\dpx/)
   for (const gone of ['m-dv-vendor', 'm-dv-none', 'm-dv-empty', 'm-dv-subbtn']) assert.ok(!css.includes(`.${gone}`), `#1860：沒人用的 ${gone} 樣式已刪`)
   assert.match(/\.m-dv-body\.off\{([^}]*)\}/.exec(css)[1], /grayscale/)
