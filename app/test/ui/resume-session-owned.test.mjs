@@ -1,6 +1,6 @@
 // 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）：電腦端不開窗、回一句白話失敗。
 // 畫面端和「找不到對話紀錄」一樣：一行字、不放按鈕、狀態列不接「再按一次就會重試」（對話不會變成這一位的，按多少次都一樣）。
-// 桌面與手機同一個出口（partner-ops.mjs 的 progressView／runPartnerOp），tauri.mjs 只轉送，這裡兩邊的狀態列文字都驗。
+// 桌面與手機同一個出口（partner-ops.mjs 的 progressView 產生失敗那一行；手機狀態列文字由 mobile-ops.mjs 的 runBanner 接上），tauri.mjs 只轉送，這裡兩邊的狀態列文字都驗。
 // 這句只會從電腦端經輪詢回來（後台沒有對應的回應代號），所以只測這條真的會走的路。
 // 還原驗證：拿掉 partner-ops.mjs 的 isSessionOwned 那一行 → noRetry 與橫幅那兩支變紅；Rust 句子改一個字 → 「逐字相同」那支變紅。
 import { test } from 'node:test'

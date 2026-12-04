@@ -7,6 +7,8 @@
 //! 兩道都拿掉 → 「暫時讀不到」那三支（含「守門自己也不信沒讀成的目錄」）全部變紅；
 //! 只拿掉 `refuse_foreign_session` 那道 → 「守門自己也不信沒讀成的目錄」變紅；
 //! 只拿掉 `addressed::unlisted_resume` 那道 → `addressed.rs` 的「目錄存檔還沒讀成」變紅（這裡兩支被另一道接住，所以仍綠）。
+//! 目錄存檔是較新版本寫的（`Locked`）這次啟動不再讀、再按也不會好，所以回另一句不可重試的「先更新」：
+//! `addressed::not_ready_reason` 把 `Locked` 改回跟暫時讀不到同一句 → 「較新版本寫的」那支變紅。
 use super::*;
 use crate::bridge::core::DirectoryToken;
 use crate::partner::directory::PartnerDirectory;
@@ -58,6 +60,20 @@ fn retrying_rig() -> (Rig, PartnerDirectory, DirectoryToken, u64) {
     directory.load(&token, generation, r.tmp.path(), 1);
     assert_eq!(directory.disk_state(), DiskState::Retrying, "前提：存檔暫時讀不到");
     assert!(directory.get(&pid(ME)).is_none() && directory.session_holders(&session(SID)).is_empty(), "前提：讀不成時目錄什麼都沒有");
+    r.ops.set_directory(directory.clone());
+    (r, directory, token, generation)
+}
+
+/// 存檔是較新版本寫的目錄（`Locked`）：列與對話對照一樣是空的，而且這次啟動不再重讀。回（rig, 目錄, 權杖, 世代）
+fn locked_rig() -> (Rig, PartnerDirectory, DirectoryToken, u64) {
+    let r = resume_rig(Opt::default());
+    std::fs::write(r.tmp.path().join(PARTNER_DIRECTORY_FILE), json!({ "version": 2, "whatever": [] }).to_string()).unwrap();
+    let token = DirectoryToken::for_test();
+    let directory = PartnerDirectory::new(&token);
+    let generation = directory.claim_generation(&token);
+    directory.load(&token, generation, r.tmp.path(), 1);
+    assert_eq!(directory.disk_state(), DiskState::Locked, "前提：存檔是較新版本寫的");
+    assert!(directory.get(&pid(ME)).is_none() && directory.session_holders(&session(SID)).is_empty(), "前提：目錄什麼都沒有");
     r.ops.set_directory(directory.clone());
     (r, directory, token, generation)
 }
@@ -219,6 +235,36 @@ fn _2706_守門自己也不信沒讀成的目錄() {
     // 讀成了：沒記在別位名下就放行
     settle(&r, &directory, &token, generation);
     assert!(r.ops.refuse_foreign_session(&pid(ME), Some(&session(SID))).is_none());
+}
+
+#[test]
+fn _2706_目錄存檔是較新版本寫的_喚醒不開窗_回先更新的那一句_再按也不會好() {
+    let (r, directory, token, generation) = locked_rig();
+    // 這段對話其實記在別位名下（舊對照檔），但存檔是較新版本寫的、目錄看不出來：不能因為「沒看到別人」就放行
+    old_file(&r, SID, OTHER);
+    let res = resume_as(&r, &pid(ME), "離線夥伴", SID);
+    assert_eq!((res.status, res.detail.as_str()), ("failed", addressed::DIRECTORY_TOO_NEW));
+    assert_nothing_happened(&r, SID);
+    // 開窗前的對話守門自己也回這一句
+    let refused = r.ops.refuse_foreign_session(&pid(ME), Some(&session(SID))).expect("存檔是較新版本寫的時不放行");
+    assert_eq!((refused.status, refused.detail.as_str()), ("failed", addressed::DIRECTORY_TOO_NEW));
+    // 只有喚醒換成這一句；其他動作與壞代號的答案不變
+    for op in ["info", "close", "rename", "model", "handover", "restart", "remove"] {
+        let res = r.ops.execute(&mk_op(op, json!({ "partner_id": ME, "session_id": SID, "new_name": "新名", "model": "opus" })));
+        assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_WINDOW), "{op}");
+    }
+    let res = r.ops.execute(&mk_op("resume", json!({ "partner_id": "亂寫", "session_id": SID })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", addressed::UNKNOWN_PARTNER), "壞代號");
+    // 再按一次、下一輪重讀：還是這一句。`Locked` 這次啟動不會自己好，不能回叫人稍後再試的那一句
+    directory.load(&token, generation, r.tmp.path(), 2);
+    assert_eq!(directory.disk_state(), DiskState::Locked);
+    let res = resume_as(&r, &pid(ME), "離線夥伴", SID);
+    assert_eq!((res.status, res.detail.as_str()), ("failed", addressed::DIRECTORY_TOO_NEW));
+    assert_ne!(addressed::DIRECTORY_TOO_NEW, addressed::DIRECTORY_NOT_READY);
+    assert_nothing_happened(&r, SID);
+    // 句子是白話、講得出怎麼辦，沒有檔名、代號、內部名詞，也不叫人稍後再試
+    let text = addressed::DIRECTORY_TOO_NEW;
+    assert!(text.contains("先更新") && !text.contains("稍後再試") && !text.contains("p_") && !text.contains(".json") && !text.contains("目錄"), "{text}");
 }
 
 #[test]
