@@ -207,7 +207,8 @@ impl PartnerOps {
                         Some(w) => st.custom_why.insert(sid.to_string(), w),
                         None => st.custom_why.remove(sid),
                     };
-                    // 上下文用量：外掛狀態檔的 context.percent 與那份檔的寫入時間（效期與名單用的同一份判斷）；讀不到就是 None，退回壓縮完才叫
+                    // 上下文用量：外掛狀態檔的 context.percent 與外掛讀那個用量的時間 ctxAt（效期與名單用的同一份判斷）；
+                    // 讀不到（沒有狀態檔、舊版外掛沒有 ctxAt、沒有用量欄位）就是 None：從來沒讀到過的退回壓縮完才叫，讀到過的先等（見 compact/gauge.rs）
                     let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
                     wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms })
                 }

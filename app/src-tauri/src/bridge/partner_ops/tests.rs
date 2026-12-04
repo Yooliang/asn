@@ -117,6 +117,8 @@ struct FakeEnv {
     /// 模擬前任收到信就把交接寫好
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
+    /// 假時鐘比 NOW 晚了幾毫秒（`advance` 往後撥；巡檢有限速，要連續巡檢好幾次的測試靠它）
+    clock_add: std::sync::atomic::AtomicU64,
     /// pi 視窗的家目錄（登記檔與控制檔）；pi_reply＝假擴充每次被等待時要回的結果（None＝不回，模擬 pi 忙碌）
     pi_home: PathBuf,
     pi_reply: Mutex<Option<Value>>,
@@ -184,7 +186,7 @@ impl OpsEnv for FakeEnv {
         Ok(())
     }
     fn now_ms(&self) -> u64 {
-        NOW
+        NOW + self.clock_add.load(Ordering::SeqCst)
     }
     fn timing(&self) -> Timing {
         Timing { close_grace_ms: 0, gone_wait_ms: 0, appear_wait_ms: 0, poll_ms: 1 }
@@ -479,6 +481,7 @@ fn rig(o: Opt) -> Rig {
         progress: Mutex::new(vec![]),
         write_on_tell: AtomicBool::new(true),
         tell_fails: AtomicBool::new(false),
+        clock_add: std::sync::atomic::AtomicU64::new(0),
         pi_home: tmp.path().join("pihome"),
         pi_reply: Mutex::new(None),
         pi_launched: Mutex::new(vec![]),

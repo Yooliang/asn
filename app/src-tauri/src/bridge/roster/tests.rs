@@ -490,6 +490,39 @@ fn 外掛狀態檔_上下文百分比_合格才收_小數四捨五入_其餘當�
     assert_eq!(ws[0].context_pct, None);
 }
 
+/// 新版外掛（plugins/claude-mod status.ts）寫出來的狀態檔完整形狀；`ctx_at` 給 None 就是舊版外掛（心跳只換 at，沒有這一欄）
+fn plugin_doc(at: u64, ctx_at: Option<Value>) -> Value {
+    let mut v = json!({"sessionId":"s1","state":"busy","detail":"","at":at,"turnId":"t1","plugin":"asn@0.3.2","model":"claude-opus-5-5","context":{"used":930000,"limit":1000000,"percent":93.0}});
+    if let Some(c) = ctx_at {
+        v["ctxAt"] = c;
+    }
+    v
+}
+
+#[test]
+fn _2705_壓縮交接用的用量讀數_要有讀取時間才信_舊版外掛的檔當讀不到() {
+    let d = tempfile::tempdir().unwrap();
+    let at = NOW - 1000;
+    // 新版外掛：用量與「那個用量是什麼時候讀的」一起給
+    put_status(d.path(), "s1", plugin_doc(at, Some(json!(at - 30_000))));
+    assert_eq!(read_mod_context(d.path(), "s1", NOW), Some((93, at - 30_000)), "給讀取時間，不是檔案寫入時間");
+    put_status(d.path(), "s1", plugin_doc(at, Some(json!(at))));
+    assert_eq!(read_mod_context(d.path(), "s1", NOW), Some((93, at)), "讀取時間等於寫入時間也行");
+    // 舊版外掛：心跳只換 at、用量照舊，at 新不代表用量新讀，不能拿它當讀取時間
+    put_status(d.path(), "s1", plugin_doc(at, None));
+    assert_eq!(read_mod_context(d.path(), "s1", NOW), None, "沒有 ctxAt");
+    // 亂填的：比檔案寫入時間還晚（未來）、不是數字、負數
+    for bad in [json!(at + 1), json!(u64::MAX), json!("昨天"), json!(-5), json!(null)] {
+        put_status(d.path(), "s1", plugin_doc(at, Some(bad.clone())));
+        assert_eq!(read_mod_context(d.path(), "s1", NOW), None, "ctxAt={bad}");
+    }
+    // 名單用的還是照舊：舊版外掛的檔，名單上照樣有用量百分比
+    let mut ws = [win("s1", "idle")];
+    put_status(d.path(), "s1", plugin_doc(at, None));
+    apply_mod_status(&mut ws, d.path(), NOW);
+    assert_eq!(ws[0].context_pct, Some(93), "名單的用量百分比不受影響");
+}
+
 #[test]
 fn 名單回報_有上下文百分比才帶_context_pct_欄位_沒有就和以前一模一樣() {
     let mut w = Window::claude("T-甲", Some("busy".into()), "/a/b", 1, 0, None);

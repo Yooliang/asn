@@ -8,8 +8,9 @@
 //! - 觸發：輪數 ≥ N（設定的次數，2～10），而且這個視窗的上下文用量 ≥ 90%（`CONTEXT_CALL_PCT`，和畫面上紅色橫幅同一個數字）就叫夥伴交接。
 //!   N=2：第 1 輪到 90% 不叫；第 2 輪到 90% 就叫（這時只壓縮過 1 次、第 2 次壓縮還沒發生，細節還在，交接檔寫得出完整的）。
 //! - 每一輪只叫一次：叫了沒成功或沒接手、視窗忙到又被壓縮進下一輪，下一輪到 90% 再叫一次（存硬碟，`ledger.rs`，以輪數為鍵，重開 ASN 前後行為一致；叫的當下就記）。
-//! - 讀不到用量的視窗（沒有狀態檔、過期、沒有用量欄位）：退回壓縮完才叫——已壓縮次數 ≥ N 時，每一輪叫一次。
-//! - 壓縮剛發生後，狀態檔的用量可能還是壓縮前的舊值：讀數必須比最近一筆壓縮標記新才算數，讀數太舊就這一輪先不叫（不退回壓縮完才叫），見 `gauge.rs`。
+//! - 讀不到用量的視窗（沒有狀態檔、舊版外掛沒有讀取時間、沒有用量欄位）：退回壓縮完才叫——已壓縮次數 ≥ N 時，每一輪叫一次。
+//!   讀到過的視窗偶爾一兩次讀不到（檔案寫到一半、剛好過期）不算：連續讀不到滿 10 分鐘才退回，那段時間這一輪先不叫，見 `gauge.rs`。
+//! - 壓縮剛發生後，狀態檔的用量可能還是壓縮前的舊值：外掛記的讀取時間（`ctxAt`）必須比最近一筆壓縮標記晚才算數，讀數太舊就這一輪先不叫。
 //! - 叫了之後：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
 //!   提醒不消耗該輪的「叫一次」，額度恢復後同一輪還能叫；提醒只出現在工作管理員那一欄與通知信。
 //! - 自動交接叫了但沒成功：寄一封失敗信（每一輪最多一封），下一輪快滿時再叫一次。手動交接不查額度，失敗了也不耗掉該輪的「叫一次」。
@@ -230,7 +231,7 @@ pub enum Phase {
     Done,
 }
 
-/// 外掛狀態檔給的上下文用量：用量（%）與那份狀態檔的寫入時間（毫秒）
+/// 外掛狀態檔給的上下文用量：用量（%）與那個用量是什麼時候讀的（毫秒，狀態檔的 `ctxAt`）
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ctx {
     pub pct: u8,
@@ -387,11 +388,11 @@ impl Tracker {
                 acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: false, pct5: None });
                 continue;
             }
-            // 這一輪還沒到時候（輪數不夠、用量還沒到 90%、讀數是壓縮前的舊值），或這一輪已經叫過了：什麼都不做，等下一輪。
+            // 這一輪還沒到時候（輪數不夠、用量還沒到 90%、讀數是壓縮前的舊值、剛讀不到），或這一輪已經叫過了：什麼都不做，等下一輪。
             // 以前叫過沒成功的（重開 ASN 前叫的也算），畫面上維持「請交接」
             let round = round_of(w.count);
             self.ledger.forget_if_ahead(&key, round);
-            let gauge = self.seen.entry(w.sid.clone()).or_default().read(round, w.context, w.last_compact_ms);
+            let gauge = self.seen.entry(w.sid.clone()).or_default().read(i.now, w.context, w.last_compact_ms);
             if !call_ready(gauge, w.count, i.n) || self.ledger.called(&key, round) {
                 if self.ledger.get(&key).is_some_and(|r| r.round > 0) {
                     s.phase = Phase::Remind(Why::Failed);

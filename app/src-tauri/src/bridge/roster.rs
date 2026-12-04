@@ -251,8 +251,8 @@ fn apply_screen_codes(windows: &mut [Window], dir: &Path, now_ms: u64) {
     }
 }
 
-/// 回（名單狀態, 說明, 上下文用量 %, 狀態檔寫入時間 `at`）
-fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Option<String>, Option<u8>, u64)> {
+/// 回（名單狀態, 說明, 上下文用量 %, 那個用量的讀取時間 `ctxAt`）
+fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Option<String>, Option<u8>, Option<u64>)> {
     if std::fs::metadata(path).ok()?.len() > MOD_STATUS_MAX_BYTES {
         return None;
     }
@@ -274,18 +274,22 @@ fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Optio
     let raw: String = v.get("detail").and_then(Value::as_str).unwrap_or("").chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let raw = raw.trim();
     let detail = if raw.is_empty() { default_detail.map(String::from) } else { Some(raw.chars().take(MOD_DETAIL_MAX_CHARS).collect()) };
-    Some((status.to_string(), detail, context_pct_of(&v), at))
+    // 讀取時間不能比檔案的寫入時間晚（外掛是先讀用量、再寫檔）：晚的是壞資料，當沒有，免得一個亂填的未來時間讓舊用量永遠算新
+    let ctx_at = v.get("ctxAt").and_then(Value::as_u64).filter(|c| *c <= at);
+    Some((status.to_string(), detail, context_pct_of(&v), ctx_at))
 }
 
-/// 狀態檔的上下文用量（%）與那份檔的寫入時間（毫秒）：壓縮自動交接用（`bridge/compact.rs`），拿 `at` 對最近一筆壓縮標記判斷讀數新不新。
+/// 狀態檔的上下文用量（%）與「那個用量是什麼時候讀的」（毫秒，`ctxAt`）：壓縮自動交接用（`bridge/compact.rs`），
+/// 拿讀取時間對最近一筆壓縮標記判斷讀數是不是壓縮之後才讀的。
 /// 效期與名單用的是同一份判斷（`read_mod_status`）：沒有狀態檔、過期、已結束、沒有用量欄位都是 None。
-/// 注意 `at` 只代表「檔案最後一次寫入」：外掛的心跳（status.ts 的 heartbeat）只換 `at`、內容照舊，所以 `at` 新不等於用量是新量的
+/// 沒有 `ctxAt` 的是舊版外掛：它的心跳只換 `at`、用量照舊，`at` 新不等於用量是新讀的，所以不信（回 None，當讀不到用量）；
+/// 新版外掛每次寫檔與心跳（忙碌時 30 秒）都重讀用量並記下 `ctxAt`
 pub fn read_mod_context(dir: &Path, sid: &str, now_ms: u64) -> Option<(u8, u64)> {
     if !valid_sid(sid) {
         return None;
     }
-    let (_, _, ctx, at) = read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms)?;
-    Some((ctx?, at))
+    let (_, _, ctx, ctx_at) = read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms)?;
+    Some((ctx?, ctx_at?))
 }
 
 /// 狀態檔 context.percent → 0～100 整數（小數四捨五入）；不是數字、負數、超過 100、NaN 一律當沒有
