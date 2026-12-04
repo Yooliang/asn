@@ -1,0 +1,330 @@
+//! #2705 自動交接失敗後的再試：狀態機（純邏輯）與「試過幾次」存檔。
+//! 起因：兩個視窗第 2 次壓縮時開始自動交接，舊視窗當時在忙、3 小時沒寫完交接檔，失敗後「已試過」只記在記憶體、
+//! 狀態機之後永遠不再試，視窗一路壓縮到十幾次沒人再叫它交接；重開橋才又觸發。
+use super::*;
+use serde_json::json;
+use std::path::PathBuf;
+
+const T0: u64 = 1_800_000_000_000;
+const MIN: u64 = 60_000;
+const N: u32 = 3;
+const S1: &str = "sess-0001-aaaa";
+const S2: &str = "sess-0002-bbbb";
+
+fn win(sid: &str, count: u32, idle: bool) -> Win {
+    Win { sid: sid.into(), name: "小悠".into(), count, custom_config: false, idle }
+}
+fn ok_quota() -> Quota {
+    Quota::Known { five: 62.0, week: 55.0 }
+}
+fn go(t: &mut Tracker, wins: &[Win], now: u64) -> Vec<Act> {
+    t.step(&Input { wins, enabled: true, n: N, quota: &ok_quota(), manual: &[], now })
+}
+fn handovers(a: &[Act]) -> usize {
+    a.iter().filter(|x| matches!(x, Act::Handover { .. })).count()
+}
+fn kind_of(m: &Option<Act>) -> Option<&MailKind> {
+    match m {
+        Some(Act::Mail { kind, .. }) => Some(kind),
+        _ => None,
+    }
+}
+/// 重開 ASN：只剩硬碟上的紀錄
+fn reopen(file: &PathBuf) -> Tracker {
+    Tracker::with_ledger(Ledger::load(file).0)
+}
+fn save(t: &mut Tracker, file: &PathBuf) {
+    if t.ledger_dirty() {
+        t.save_ledger(file).unwrap();
+    }
+}
+
+// ---------- 失敗後什麼時候再試 ----------
+
+#[test]
+fn _2705_失敗後要又多壓縮一次才再試_次數沒變就不試() {
+    let mut t = Tracker::default();
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 3, true)], T0)), 1, "第 1 次照舊：到次數就試");
+    t.finish(S1, false, T0 + 5 * MIN);
+    // 兩小時後、視窗閒著、離上次也夠久，但還是同樣的次數：不試
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 3, true)], T0 + 120 * MIN)), 0);
+    assert_eq!(t.view()[S1].state, "remind", "畫面維持請交接");
+    // 又壓縮了一次：試
+    let a = go(&mut t, &[win(S1, 4, true)], T0 + 120 * MIN);
+    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 4, auto: true, pct5: Some(62) }]);
+    assert_eq!(t.tries(S1), 2);
+}
+
+#[test]
+fn _2705_離上次開始試不到三十分鐘不試_滿了才試() {
+    let mut t = Tracker::default();
+    go(&mut t, &[win(S1, 3, true)], T0);
+    t.finish(S1, false, T0 + MIN);
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, true)], T0 + RETRY_GAP_MS - 1)), 0, "差 1 毫秒");
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, true)], T0 + RETRY_GAP_MS)), 1, "剛好 30 分鐘");
+}
+
+#[test]
+fn _2705_視窗忙碌不試_閒置才試() {
+    let mut t = Tracker::default();
+    go(&mut t, &[win(S1, 3, true)], T0);
+    t.finish(S1, false, T0 + MIN);
+    let later = T0 + 90 * MIN;
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, false)], later)), 0, "忙著：不試（舊視窗忙就寫不出交接檔）");
+    assert_eq!(t.view()[S1].state, "remind");
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, true)], later + 30_000)), 1, "閒下來才試");
+}
+
+#[test]
+fn _2705_第一次不要求閒置() {
+    // 第 1 次維持原狀：到次數、額度夠就交接，視窗忙不忙都一樣
+    let mut t = Tracker::default();
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 3, false)], T0)), 1);
+}
+
+#[test]
+fn _2705_試滿三次就停_第一次與第三次失敗寄信_第二次只留記錄() {
+    let mut t = Tracker::default();
+    let mut now = T0;
+    let mut mails = Vec::new();
+    for round in 1..=MAX_TRIES {
+        let a = go(&mut t, &[win(S1, 2 + round, true)], now);
+        assert_eq!(handovers(&a), 1, "第 {round} 次要試：{a:?}");
+        now += 180 * MIN; // 等了 3 小時還是沒寫完
+        mails.push(t.finish(S1, false, now));
+    }
+    assert_eq!(kind_of(&mails[0]), Some(&MailKind::FailedRetry));
+    assert_eq!(kind_of(&mails[1]), None, "第 2 次失敗不寄信");
+    assert_eq!(kind_of(&mails[2]), Some(&MailKind::FailedFinal));
+    assert_eq!(t.tries(S1), 3);
+    // 之後壓縮再多次、視窗閒著、隔再久，也不再自動試，只提醒
+    now += 24 * 60 * MIN;
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 20, true)], now)), 0);
+    assert!(go(&mut t, &[win(S1, 21, true)], now + 60 * MIN).is_empty(), "也不重複寄信");
+    assert_eq!(t.view()[S1].state, "remind");
+    // 本人按「交接」永遠可以
+    let man = [S1.to_string()];
+    let a = t.step(&Input { wins: &[win(S1, 21, true)], enabled: true, n: N, quota: &ok_quota(), manual: &man, now });
+    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 21, auto: false, pct5: None }]);
+}
+
+#[test]
+fn _2705_先寄過額度提醒_之後自動交接失敗_失敗信照寄() {
+    let mut t = Tracker::default();
+    let wins = [win(S1, 3, true)];
+    let a = t.step(&Input { wins: &wins, enabled: true, n: N, quota: &Quota::Unknown, manual: &[], now: T0 });
+    assert!(matches!(&a[..], [Act::Mail { kind: MailKind::Remind(Why::Unknown), .. }]), "{a:?}");
+    // 額度恢復、自動交接、失敗
+    assert_eq!(handovers(&go(&mut t, &wins, T0 + MIN)), 1);
+    let m = t.finish(S1, false, T0 + 2 * MIN);
+    assert_eq!(kind_of(&m), Some(&MailKind::FailedRetry), "以前因為額度提醒寄過一封，失敗就一封都不寄：{m:?}");
+}
+
+// ---------- 手動交接 ----------
+
+#[test]
+fn _2705_手動交接失敗不耗掉自動的次數() {
+    let mut t = Tracker::default();
+    let man = [S1.to_string()];
+    let a = t.step(&Input { wins: &[win(S1, 2, true)], enabled: true, n: N, quota: &ok_quota(), manual: &man, now: T0 });
+    assert_eq!(handovers(&a), 1);
+    assert_eq!(t.finish(S1, false, T0 + MIN), None, "手動失敗不寄信");
+    assert_eq!(t.tries(S1), 0, "沒有耗掉自動的次數");
+    assert_eq!(t.view()[S1].state, "count", "回到按「交接」之前的樣子");
+    // 之後壓縮到設定的次數：自動交接照樣有完整的 3 次
+    let mut now = T0 + 10 * MIN;
+    for round in 1..=MAX_TRIES {
+        assert_eq!(handovers(&go(&mut t, &[win(S1, 2 + round, true)], now)), 1, "第 {round} 次自動交接");
+        now += 60 * MIN;
+        t.finish(S1, false, now);
+    }
+    assert_eq!(t.tries(S1), 3);
+}
+
+#[test]
+fn _2705_自動失敗過再手動失敗_次數不增加_畫面仍是請交接() {
+    let mut t = Tracker::default();
+    go(&mut t, &[win(S1, 3, true)], T0);
+    t.finish(S1, false, T0 + MIN);
+    let man = [S1.to_string()];
+    t.step(&Input { wins: &[win(S1, 3, true)], enabled: true, n: N, quota: &ok_quota(), manual: &man, now: T0 + 2 * MIN });
+    assert_eq!(t.finish(S1, false, T0 + 3 * MIN), None);
+    assert_eq!(t.tries(S1), 1);
+    assert_eq!(t.view()[S1].state, "remind");
+}
+
+#[test]
+fn _2705_手動交接成功後舊視窗閃回名單也不再觸發_重開後也一樣() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let mut t = Tracker::default();
+    let man = [S1.to_string()];
+    t.step(&Input { wins: &[win(S1, 5, true)], enabled: true, n: N, quota: &ok_quota(), manual: &man, now: T0 });
+    assert_eq!(t.finish(S1, true, T0 + MIN), None, "手動交接不寄信");
+    save(&mut t, &f);
+    let mut b = reopen(&f);
+    assert!(go(&mut b, &[win(S1, 5, true), win(S2, 0, true)], T0 + 10 * MIN).is_empty(), "舊視窗又出現，不觸發");
+    assert!(!b.view().contains_key(S1));
+}
+
+// ---------- 存檔：重開前後行為一致 ----------
+
+#[test]
+fn _2705_存檔的樣子_對話編號當鍵_帶版本_四個欄位() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let mut t = Tracker::default();
+    go(&mut t, &[win(S1, 3, true)], T0);
+    assert!(t.ledger_dirty());
+    save(&mut t, &f);
+    assert!(!t.ledger_dirty());
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(v["version"], json!(2));
+    assert_eq!(v["entries"][format!("s:{S1}")], json!({ "tries": 1, "at": T0, "count": 3, "done": false }), "{v}");
+    assert_eq!(v["entries"].as_object().unwrap().len(), 1, "名字不當鍵");
+    t.finish(S1, true, T0 + MIN);
+    save(&mut t, &f);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(v["entries"][format!("s:{S1}")]["done"], json!(true));
+}
+
+#[test]
+fn _2705_開始試的當下就記_重開時進行中的那一次算已試一次() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let mut a = Tracker::default();
+    assert_eq!(handovers(&go(&mut a, &[win(S1, 3, true)], T0)), 1);
+    save(&mut a, &f); // 交接做到一半，ASN 被關掉：沒有 finish
+    let mut b = reopen(&f);
+    assert_eq!(b.tries(S1), 1);
+    assert_eq!(handovers(&go(&mut b, &[win(S1, 3, true)], T0 + 5 * MIN)), 0, "重開後同一個次數不會馬上又試（以前的毛病：重開就又觸發）");
+    assert_eq!(handovers(&go(&mut b, &[win(S1, 4, true)], T0 + 40 * MIN)), 1, "多壓縮、隔夠久、閒置：照規則再試");
+    assert_eq!(b.tries(S1), 2);
+}
+
+/// 一步：到某個時間點看一輪（現在的壓縮次數、閒不閒），或是進行中的交接做完了（成功與否）
+enum Ev {
+    Step(u64, u32, bool),
+    Finish(u64, bool),
+}
+
+#[test]
+fn _2705_存檔讀回重建狀態機_逐步結果與沒重開時相同() {
+    use Ev::*;
+    let script = [
+        Step(0, 3, true), Finish(180, false), Step(200, 3, true), Step(210, 4, false), Step(220, 4, true), Finish(400, false),
+        Step(410, 5, true), Finish(600, false), Step(700, 9, true), Step(900, 12, true),
+    ];
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let (mut a, mut b) = (Tracker::default(), Tracker::default());
+    let mut in_flight = false;
+    for (i, ev) in script.iter().enumerate() {
+        match *ev {
+            Step(min, count, idle) => {
+                if !in_flight {
+                    b = reopen(&f); // 每一輪之前重開一次（只有交接做到一半時不重開：那一次的收尾在重開前的程序裡）
+                }
+                let wins = [win(S1, count, idle)];
+                let (ra, rb) = (go(&mut a, &wins, T0 + min * MIN), go(&mut b, &wins, T0 + min * MIN));
+                assert_eq!(ra, rb, "第 {i} 步：重開前後的動作要一樣");
+                assert_eq!(a.view()[S1].state, b.view()[S1].state, "第 {i} 步：畫面狀態要一樣");
+                in_flight = handovers(&ra) == 1;
+            }
+            Finish(min, ok) => {
+                let (ra, rb) = (a.finish(S1, ok, T0 + min * MIN), b.finish(S1, ok, T0 + min * MIN));
+                assert_eq!(ra, rb, "第 {i} 步：做完之後寄的信要一樣");
+                in_flight = false;
+            }
+        }
+        save(&mut b, &f);
+    }
+    assert_eq!((a.tries(S1), b.tries(S1)), (3, 3));
+}
+
+// ---------- 壞檔、舊紀錄 ----------
+
+#[test]
+fn _2705_壞檔當沒有_記一句_行為和全新的一樣() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    assert!(Ledger::load(&f).1.is_none(), "沒有檔案是正常的，不說話");
+    for text in ["壞", "", "[]", "null", r#"{"version":2}"#, r#"{"version":2,"entries":[]}"#] {
+        std::fs::write(&f, text).unwrap();
+        let (l, note) = Ledger::load(&f);
+        assert_eq!(l.len(), 0, "{text}");
+        assert!(note.is_some_and(|n| n.contains("當作都還沒試過")), "壞檔要留一句 log：{text}");
+    }
+    std::fs::write(&f, "壞").unwrap();
+    let (mut fresh, mut broken) = (Tracker::default(), reopen(&f));
+    let wins = [win(S1, 3, true)];
+    assert_eq!(go(&mut fresh, &wins, T0), go(&mut broken, &wins, T0), "壞檔＝全新");
+}
+
+#[test]
+fn _2705_有幾筆讀不懂就略過那幾筆_其餘照收() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let good = json!({ "tries": 2, "at": T0, "count": 4, "done": false });
+    let body = json!({ "version": 2, "entries": {
+        format!("s:{S1}"): good, "小悠": good, format!("s:{S2}"): { "tries": 1, "at": T0 }, "p:p_00000000000000000001": { "tries": "一", "at": 1, "count": 1, "done": false } } });
+    std::fs::write(&f, body.to_string()).unwrap();
+    let (l, note) = Ledger::load(&f);
+    assert_eq!(l.len(), 1, "只有一筆讀得懂");
+    assert_eq!(l.get(&AlertKey::of(None, Some(S1)).unwrap()), Some(Rec { tries: 2, at: T0, count: 4, done: false }));
+    assert!(note.is_some_and(|n| n.contains("3 筆")));
+    // 沒有 version（舊格式、名字當鍵的時代）整份丟掉
+    std::fs::write(&f, json!({ "entries": { format!("s:{S1}"): good } }).to_string()).unwrap();
+    assert_eq!(Ledger::load(&f).0.len(), 0);
+}
+
+#[test]
+fn _2705_視窗重新算過壓縮次數_基準降下來_不用壓縮到舊的次數以上才再試() {
+    let mut t = Tracker::default();
+    go(&mut t, &[win(S1, 6, true)], T0);
+    t.finish(S1, false, T0 + MIN);
+    // 接回舊對話：舊的壓縮不算，次數從 0 重算，到 3 次時比上次試的 6 次還少
+    let later = T0 + 120 * MIN;
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 3, true)], later)), 0, "剛到 3 次，還沒有『又多壓縮』");
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, true)], later + MIN)), 1, "多壓縮一次就再試");
+}
+
+#[test]
+fn _2705_不在名單上的舊紀錄過期清掉_開著的視窗一筆都不動() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let old = json!({ "tries": 2, "at": T0, "count": 4, "done": false });
+    std::fs::write(&f, json!({ "version": 2, "entries": { format!("s:{S1}"): old, format!("s:{S2}"): old } }).to_string()).unwrap();
+    let mut t = reopen(&f);
+    // 40 天後：S1 還開著、S2 早就關了
+    let a = go(&mut t, &[win(S1, 9, true)], T0 + 40 * 24 * 60 * MIN);
+    assert_eq!(handovers(&a), 1, "還開著的視窗，隔再久紀錄也在（試過 2 次，第 3 次）");
+    assert_eq!(t.tries(S1), 3);
+    assert_eq!(t.tries(S2), 0, "關掉超過 30 天的清掉");
+    save(&mut t, &f);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(v["entries"].as_object().unwrap().len(), 1);
+}
+
+// ---------- 通知帶設定的次數 ----------
+
+#[test]
+fn _2705_信裡帶設定的次數_不是實際壓縮的次數() {
+    let mut t = Tracker::default();
+    let wins = [win(S1, 16, true)];
+    fn mk<'a>(wins: &'a [Win], quota: &'a Quota, now: u64) -> Input<'a> {
+        Input { wins, enabled: true, n: 2, quota, manual: &[], now }
+    }
+    let a = t.step(&mk(&wins, &ok_quota(), T0));
+    assert_eq!(handovers(&a), 1);
+    let m = t.finish(S1, false, T0 + 180 * MIN);
+    assert!(matches!(m, Some(Act::Mail { count: 16, n: 2, kind: MailKind::FailedRetry, .. })), "{m:?}");
+    // 提醒的信也一樣
+    let mut u = Tracker::default();
+    let a = u.step(&mk(&wins, &Quota::Unknown, T0));
+    assert!(matches!(&a[..], [Act::Mail { count: 16, n: 2, .. }]), "{a:?}");
+    // 交接成功的信
+    let mut v = Tracker::default();
+    v.step(&mk(&wins, &ok_quota(), T0));
+    assert!(matches!(v.finish(S1, true, T0 + MIN), Some(Act::Mail { count: 16, n: 2, kind: MailKind::Auto { .. }, .. })));
+}

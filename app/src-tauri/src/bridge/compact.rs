@@ -6,25 +6,34 @@
 //!   交接重開的新視窗是新的 session、新的對話紀錄檔，次數自然從 0 算。
 //! - 到 N 次：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
 //! - 提醒只出現在工作管理員那一欄與通知信；之後額度恢復再自動交接。
-//! - 每個 session 最多自動交接一次；交接失敗不重試（改成只提醒）。手動交接不查額度。
+//! - 每個 session 自動交接最多試 3 次（#2705）。第 1 次照上面的規則；沒成功的話，要同時滿足下面三樣才再試：又多壓縮了至少 1 次、
+//!   離上次開始試至少 30 分鐘、這個視窗現在是閒置的（舊視窗忙著就寫不出交接檔，在它忙的時候硬試只會再等 3 小時）；
+//!   設定與額度每輪照舊重判。第 3 次還沒成功就不再自動試，只提醒。手動交接不查額度，失敗了也不耗掉自動交接的次數。
+//! - 「試過幾次」存硬碟（`ledger.rs`），重開 ASN 前後行為一致；開始試的當下就記。
+use crate::bridge::alert_key::AlertKey;
 use crate::key_tables::SessionIdTable;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+
+mod ledger;
+pub use ledger::{Ledger, Rec, LEDGER_FILE};
 
 pub const N_MIN: u32 = 2;
 pub const N_MAX: u32 = 10;
 pub const N_DEFAULT: u32 = 3;
+/// 一個 session 自動交接最多試幾次（含第 1 次）
+pub const MAX_TRIES: u32 = 3;
+/// 兩次自動交接開始試之間至少隔多久（毫秒）
+pub const RETRY_GAP_MS: u64 = 30 * 60_000;
 /// 5 小時與每週額度都要剩這麼多（%）以上才自動交接
 pub const QUOTA_MIN_PCT: f64 = 20.0;
 /// 額度讀數超過這麼久沒更新就當讀不到（毫秒）
 pub const QUOTA_STALE_MS: i64 = 30 * 60_000;
 /// 額度資料沒有 5 小時窗、只看每週時，log 記的原因代碼（#2409 第 2 步）
 pub const REASON_WEEKLY_ONLY: &str = "no_five_hour_window_weekly_only";
-/// 已交接過的 session 記多少個（記憶體內，防止名單閃一下又出現時重複觸發）
-const DONE_MAX: usize = 200;
 
 /// 設定值夾進 2～10；不是數字（缺欄位）回預設 3
 pub fn clamp_n(n: Option<i64>) -> u32 {
@@ -192,7 +201,7 @@ pub enum Why {
     Unknown,
     /// 設定沒勾
     Off,
-    /// 自動交接做了但沒成功
+    /// 自動交接做了但沒成功（狀態用；寄信走 `MailKind::FailedRetry`／`FailedFinal`）
     Failed,
 }
 
@@ -213,6 +222,8 @@ pub struct Win {
     pub count: u32,
     /// 這個視窗可能用自訂的 CLAUDE_CONFIG_DIR（別的設定資料夾、可能別的帳號）：這台目前登入帳號的額度不能代表它，一律當讀不到
     pub custom_config: bool,
+    /// 這個視窗現在是閒置的（對話的 session 檔 `status` 明確是 `idle`；缺欄位、忙碌、等人回答都不算）。自動交接失敗後要等到它閒置才再試
+    pub idle: bool,
 }
 
 /// 通知信的種類（對應後台 compact_notice 的 kind）
@@ -220,13 +231,18 @@ pub struct Win {
 pub enum MailKind {
     Auto { pct5: Option<u32> },
     Remind(Why),
+    /// 第 1 次自動交接沒成功：之後視窗閒下來會再試
+    FailedRetry,
+    /// 試滿 `MAX_TRIES` 次都沒成功：不再自動試，請本人到工作管理員按「交接」
+    FailedFinal,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     /// 開始交接（auto＝自動；false＝手動，不查額度、也不寄信）
     Handover { sid: String, name: String, count: u32, auto: bool, pct5: Option<u32> },
-    Mail { sid: String, name: String, count: u32, kind: MailKind },
+    /// `n` 是設定的次數（「壓縮 N 次自動交接」），通知文字要用它，不是 `count`（實際壓了幾次）
+    Mail { sid: String, name: String, count: u32, kind: MailKind, n: u32 },
 }
 
 #[derive(Clone, Debug)]
@@ -237,12 +253,15 @@ struct S {
     name: String,
     auto: bool,
     pct5: Option<u32>,
+    /// 最近一輪設定的次數，交接做完（`finish`）寄信時要帶
+    n: u32,
 }
 
 #[derive(Default, Debug)]
 pub struct Tracker {
     sess: SessionIdTable<S>,
-    done: Vec<String>,
+    /// 每個對話自動交接試了幾次、成功了沒有（存硬碟，見 ledger.rs）
+    ledger: Ledger,
 }
 
 /// 這一輪的判斷輸入
@@ -253,6 +272,8 @@ pub struct Input<'a> {
     pub quota: &'a Quota,
     /// 本人在工作管理員按了「交接」的視窗的對話編號（`Win::sid`）：同名的兩個視窗只交接按的那一個
     pub manual: &'a [String],
+    /// 現在的時間（毫秒）：算「離上次嘗試隔多久」
+    pub now: u64,
 }
 
 fn pct(v: f64) -> u32 {
@@ -286,9 +307,30 @@ pub fn judge(enabled: bool, quota: &Quota) -> Result<Option<u32>, Why> {
     }
 }
 
+/// 自動交接試過之後，現在能不能再試（純判斷）：次數還沒用完，而且又多壓縮了至少 1 次、離上次開始試至少 `RETRY_GAP_MS`、視窗現在閒置。
+/// 設定與額度不在這裡，由 `judge` 每輪照舊重判
+pub fn retry_ready(r: &Rec, count: u32, idle: bool, now: u64) -> bool {
+    r.tries < MAX_TRIES && count > r.count && now.saturating_sub(r.at) >= RETRY_GAP_MS && idle
+}
+
 impl Tracker {
-    fn is_done(&self, sid: &str) -> bool {
-        self.done.iter().any(|d| d == sid)
+    /// 重開 ASN 後接上硬碟讀回來的「試過幾次」紀錄
+    pub fn with_ledger(ledger: Ledger) -> Tracker {
+        Tracker { sess: Default::default(), ledger }
+    }
+
+    /// 紀錄有改過、還沒存檔
+    pub fn ledger_dirty(&self) -> bool {
+        self.ledger.is_dirty()
+    }
+
+    pub fn save_ledger(&mut self, file: &Path) -> Result<(), String> {
+        self.ledger.save(file)
+    }
+
+    /// 這個對話自動交接試了幾次（沒有紀錄是 0）
+    pub fn tries(&self, sid: &str) -> u32 {
+        AlertKey::of(None, Some(sid)).and_then(|k| self.ledger.get(&k)).map_or(0, |r| r.tries)
     }
 
     pub fn step(&mut self, i: &Input) -> Vec<Act> {
@@ -296,15 +338,21 @@ impl Tracker {
         // 一輪最多自動交接 1 個視窗：同時開好幾個新視窗太吵，其餘達標的留到下一輪（維持原狀態，不標交接中）
         let mut auto_taken = false;
         let live: HashSet<&str> = i.wins.iter().map(|w| w.sid.as_str()).collect();
-        // 視窗不在了就忘掉（交接中的、做完的留著，免得名單閃一下又出現時重複觸發）
+        // 視窗不在了就忘掉（交接中的留著；做完的記在 `ledger`，免得名單閃一下又出現時重複觸發）
         self.sess.retain(|sid, s| live.contains(sid.as_str()) || s.phase == Phase::Handing);
+        let live_keys: HashSet<AlertKey> = i.wins.iter().filter_map(|w| AlertKey::of(None, Some(&w.sid))).collect();
+        self.ledger.prune(i.now, &live_keys);
         for w in i.wins {
-            if self.is_done(&w.sid) {
+            // 對話編號格式不對＝沒有鍵，沒辦法記「試過幾次」，不自動交接（掃描那一關已經擋掉這種編號，這裡只是保險）
+            let Some(key) = AlertKey::of(None, Some(&w.sid)) else { continue };
+            let rec = self.ledger.get(&key);
+            if rec.is_some_and(|r| r.done) {
                 continue;
             }
-            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, mailed: false, count: 0, name: w.name.clone(), auto: false, pct5: None });
+            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, mailed: false, count: 0, name: w.name.clone(), auto: false, pct5: None, n: i.n });
             s.count = w.count;
             s.name = w.name.clone();
+            s.n = i.n;
             if s.phase == Phase::Handing {
                 continue;
             }
@@ -318,9 +366,17 @@ impl Tracker {
             if w.count < i.n {
                 continue;
             }
-            // 自動交接失敗過：不再自動重試，等人按「交接」
-            if s.phase == Phase::Remind(Why::Failed) {
-                continue;
+            // 自動交接試過了（重開 ASN 前試的也算）：還沒到可以再試的時候就等，畫面上維持「請交接」
+            if let Some(mut r) = rec.filter(|r| r.tries > 0) {
+                if w.count < r.count {
+                    // 這個視窗的壓縮次數重新算過（接回舊對話時舊的壓縮不算）：基準跟著降下來，不然要壓縮到舊的次數以上才會再試
+                    self.ledger.rebase(&key, w.count);
+                    r.count = w.count;
+                }
+                if !retry_ready(&r, w.count, w.idle, i.now) {
+                    s.phase = Phase::Remind(Why::Failed);
+                    continue;
+                }
             }
             // 這個視窗可能用自訂設定資料夾：額度不能代表它，當讀不到
             let q = if w.custom_config { &Quota::Unknown } else { i.quota };
@@ -331,13 +387,15 @@ impl Tracker {
                     s.phase = Phase::Handing;
                     s.auto = true;
                     s.pct5 = pct5;
+                    // 開始試的當下就記：交接做到一半 ASN 被關掉，重開後這一次也算試過
+                    self.ledger.start_attempt(key, i.now, w.count);
                     acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: true, pct5 });
                 }
                 Err(why) => {
                     s.phase = Phase::Remind(why.clone());
                     if !s.mailed {
                         s.mailed = true;
-                        acts.push(Act::Mail { sid: w.sid.clone(), name: w.name.clone(), count: w.count, kind: MailKind::Remind(why) });
+                        acts.push(Act::Mail { sid: w.sid.clone(), name: w.name.clone(), count: w.count, kind: MailKind::Remind(why), n: i.n });
                     }
                 }
             }
@@ -345,28 +403,37 @@ impl Tracker {
         acts
     }
 
-    /// 交接做完：成功→記成已交接（自動的寄「已自動交接」信）；失敗→改成只提醒（寄一次「請交接」信，手動的不寄）
-    pub fn finish(&mut self, sid: &str, ok: bool) -> Option<Act> {
+    /// 交接做完：
+    /// - 成功→記成已交接（自動的寄「已自動交接」信）；
+    /// - 自動失敗→第 1 次寄「之後會再試」、第 2 次不寄（只在 log）、試滿 `MAX_TRIES` 次寄「不會再自動試了」；寄不寄信跟之前有沒有寄過額度提醒無關；
+    /// - 手動失敗→不耗自動交接的次數，也不寄信，狀態回到按「交接」之前的樣子。
+    pub fn finish(&mut self, sid: &str, ok: bool, now: u64) -> Option<Act> {
         let s = self.sess.get_mut(sid)?;
         if s.phase != Phase::Handing {
             return None;
         }
-        let (name, count, auto, pct5) = (s.name.clone(), s.count, s.auto, s.pct5);
+        let (name, count, auto, pct5, n) = (s.name.clone(), s.count, s.auto, s.pct5, s.n);
+        let key = AlertKey::of(None, Some(sid));
         if ok {
             s.phase = Phase::Done;
             self.sess.remove(sid);
-            self.done.push(sid.to_string());
-            if self.done.len() > DONE_MAX {
-                self.done.remove(0);
+            if let Some(key) = key {
+                self.ledger.mark_done(key, now);
             }
-            return auto.then(|| Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::Auto { pct5 } });
+            return auto.then(|| Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::Auto { pct5 }, n });
+        }
+        let tries = key.and_then(|k| self.ledger.get(&k)).map_or(0, |r| r.tries);
+        if !auto {
+            s.phase = if tries > 0 { Phase::Remind(Why::Failed) } else { Phase::Counting };
+            return None;
         }
         s.phase = Phase::Remind(Why::Failed);
-        if auto && !s.mailed {
-            s.mailed = true;
-            return Some(Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::Remind(Why::Failed) });
-        }
-        None
+        let kind = match tries {
+            t if t >= MAX_TRIES => MailKind::FailedFinal,
+            2 => return None,
+            _ => MailKind::FailedRetry,
+        };
+        Some(Act::Mail { sid: sid.to_string(), name, count, kind, n })
     }
 
     /// 畫面用：sid → （次數，狀態）
@@ -423,7 +490,10 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
         MailKind::Remind(Why::Quota { which, pct }) => ("remind_quota", Some(which), Some(*pct)),
         MailKind::Remind(Why::Unknown) => ("remind_unknown", None, None),
         MailKind::Remind(Why::Off) => ("remind_off", None, None),
+        // 舊橋寄的種類：新橋失敗改寄下面兩種（第 1 次與試滿），後台仍認得它
         MailKind::Remind(Why::Failed) => ("remind_failed", None, None),
+        MailKind::FailedRetry => ("remind_failed_retry", None, None),
+        MailKind::FailedFinal => ("remind_failed_final", None, None),
     }
 }
 
@@ -442,3 +512,5 @@ pub fn notice_line(name: &str, kind: &str, notify: &str, reason: Option<&str>) -
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_retry;

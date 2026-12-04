@@ -22,6 +22,28 @@ pub(crate) struct CompactState {
     custom_why: SessionIdTable<String>,
     /// sid → 這一輪判成讀不到額度的原因代碼（#2409，只給 log 用）
     reasons: SessionIdTable<String>,
+    /// 「試過幾次」的存檔位置（#2705，機器資料夾裡的 `compact-handoff.json`）；沒接上＝只記在記憶體（測試）
+    store: Option<PathBuf>,
+    /// 存不下來的那句話已經記過了：同一個毛病不用每輪都記
+    save_warned: bool,
+}
+
+impl CompactState {
+    /// 紀錄有改過就存檔。存不下來只記 log、不擋交接（紀錄留在記憶體，下一輪再存；只有重開 ASN 才會少了這幾筆）
+    fn persist(&mut self, log: &BridgeLog) {
+        let Some(file) = self.store.clone() else { return };
+        if !self.tracker.ledger_dirty() {
+            return;
+        }
+        match self.tracker.save_ledger(&file) {
+            Ok(()) => self.save_warned = false,
+            Err(e) if !self.save_warned => {
+                self.save_warned = true;
+                log.line(&format!("compact: 存不下「自動交接試過幾次」的紀錄，重開 ASN 前先記在記憶體：{}", clean(&e, 120)));
+            }
+            Err(_) => {}
+        }
+    }
 }
 
 /// 本機發起用的環境：除了「允許其他設備」這一關回 true（本機自己不算別台設備），其餘全部轉給原本的環境；
@@ -128,6 +150,21 @@ impl PartnerOps {
             .or_else(|| directory.by_session(&sid.parse().ok()?))
     }
 
+    /// 接上「試過幾次」的存檔（收發橋建好、接上 PartnerOps 時呼叫一次）：讀回上次存的紀錄，之後每次有改就存。
+    /// 沒有檔案是正常的；壞了就當沒有，把原因記進 log
+    pub(crate) fn set_compact_store(&self, file: PathBuf) {
+        let (ledger, note) = compact::Ledger::load(&file);
+        if let Some(note) = note {
+            self.log.line(&format!("compact: {note}"));
+        }
+        if ledger.len() > 0 {
+            self.log.line(&format!("compact: 讀回 {} 個對話的自動交接紀錄", ledger.len()));
+        }
+        let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+        st.tracker = Tracker::with_ledger(ledger);
+        st.store = Some(file);
+    }
+
     /// 掃本機活著的互動式 Claude 視窗，各自數壓縮次數（讀不到對話紀錄的略過，畫面顯示「—」）
     pub(crate) fn compact_scan(&self) -> Vec<Win> {
         let os = self.env.os();
@@ -162,7 +199,9 @@ impl PartnerOps {
                         Some(w) => st.custom_why.insert(sid.to_string(), w),
                         None => st.custom_why.remove(sid),
                     };
-                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom })
+                    // 閒置＝對話的 session 檔 status 明確是 idle（沿用換班、切換模型判斷視窗閒置的同一個函式）；自動交接失敗後要等到閒置才再試
+                    let idle = switch::is_idle(s.get("status").and_then(Value::as_str));
+                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, idle })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
@@ -175,6 +214,11 @@ impl PartnerOps {
 
     /// 巡檢一輪（內建收發室每個 tick 叫一次，這裡自己限速）：數次數、判斷、動手。`enabled`／`n` 是這台的設定
     pub(crate) async fn compact_tick(self: &Arc<Self>, enabled: bool, n: u32) {
+        self.compact_round(enabled, n, compact::quota_now).await
+    }
+
+    /// `compact_tick` 的本體；額度怎麼讀由呼叫端給（正式用 `compact::quota_now`，測試給固定值，不讀這台機器上真的額度）
+    pub(crate) async fn compact_round(self: &Arc<Self>, enabled: bool, n: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
         let manual = compact::take_manual();
         let now = self.env.now_ms();
         {
@@ -188,7 +232,7 @@ impl PartnerOps {
         let acts = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
             // 額度只在有視窗到次數時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒
-            let (quota, quota_why) = if wins.iter().any(|w| w.count >= n) { compact::quota_now(now as i64) } else { (compact::Quota::Unknown, None) };
+            let (quota, quota_why) = if wins.iter().any(|w| w.count >= n) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
             // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
             let prev = std::mem::take(&mut st.reasons);
@@ -208,8 +252,10 @@ impl PartnerOps {
                     me.log.line(&format!("compact: 按了「交接」但找不到對話「{}」的視窗", clean(m, PARTNER_NAME_MAX)));
                 }
             }
-            let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual });
+            let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual, now });
             compact::publish_view(st.tracker.view());
+            // 開始試的當下就存：交接做到一半 ASN 被關掉，重開後這一次也算試過
+            st.persist(&me.log);
             acts
         })
         .await
@@ -247,8 +293,15 @@ impl PartnerOps {
         self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, PARTNER_NAME_MAX), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
         let next = {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
-            let next = st.tracker.finish(&sid, ok);
+            let next = st.tracker.finish(&sid, ok, self.env.now_ms());
             compact::publish_view(st.tracker.view());
+            st.persist(&self.log);
+            if !ok && auto {
+                // 第 2 次沒成功不寄信，只留這一行；之後怎麼走寫清楚，查 log 的人不用推算
+                let tries = st.tracker.tries(&sid);
+                let after = if tries >= compact::MAX_TRIES { "已試滿，不再自動試" } else { "視窗閒下來、又壓縮過就再試" };
+                self.log.line(&format!("compact: 自動交接「{}」第 {tries} 次沒成功（最多 {} 次）：{after}", clean(&name, PARTNER_NAME_MAX), compact::MAX_TRIES));
+            }
             next
         };
         if let Some(mail) = next {
@@ -258,11 +311,12 @@ impl PartnerOps {
 
     /// 寄通知信給本人（後台 compact_notice）。舊後台（404）、參數不合（400）、節點停用（403）、寄送失敗都只記 log，不擋交接
     async fn send_compact_mail(&self, act: &Act) {
-        let Act::Mail { sid, name, count, kind } = act else { return };
+        let Act::Mail { sid, name, count, kind, n } = act else { return };
         let (k, reason, pct) = compact::mail_fields(kind);
         // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
         let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
-        let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": count, "kind": k });
+        // `count` 是實際壓縮了幾次，`n` 是設定的「壓縮 N 次自動交接」：通知裡教人取消勾選時要講設定的那個（#2705）
+        let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": count, "kind": k, "n": n });
         if let Some(r) = reason {
             body["reason"] = json!(r);
         }
