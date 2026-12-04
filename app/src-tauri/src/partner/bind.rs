@@ -27,6 +27,17 @@ const BY_TERMINAL: u8 = 3;
 const BY_WORKER: u8 = 4;
 const MINTED: u8 = 5;
 
+/// `inherit` 的結果
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Inherited {
+    /// 記下了（已經記在這一位名下的也算）
+    Done,
+    /// 存檔還沒讀成：什麼都沒寫，呼叫端下一輪再交
+    NotReady,
+    /// 不寫：世代過期、對話編號格式不對，或這段對話已經記在別位名下
+    Refused,
+}
+
 /// 撞同一位時比的五項：引擎, 程序, 終端, 對話, 穩定鍵
 type OrderKey = (String, Option<(u32, u64)>, Option<String>, Option<String>, Option<String>);
 
@@ -102,6 +113,28 @@ impl PartnerDirectory {
             }
         }
         true
+    }
+
+    /// 後台名冊說這段對話屬於代號 `id` 那一位（喚醒目錄沒有列的離線夥伴時，開窗前先記，#2706）：記成這一位的對話、標成後台收下過，
+    /// 新視窗帶著這段對話出現時，認人第 1 步就認回同一位，不會另發代號。代號來自後台對本節點、同租戶的名冊，不是拿名字猜的。
+    /// 這段對話已經記在別位名下（對話對應或別位的列）一律不寫，絕不把別人的對話改掛過來。
+    /// 存檔沒讀成回 `NotReady`（呼叫端下一輪再交）；世代過期、對話編號格式不對、記在別位名下回 `Refused`
+    pub fn inherit(&self, _token: &DirectoryToken, gen: u64, session: &SessionId, id: &PartnerId, now: u64) -> Inherited {
+        let Some(mut state) = self.current(gen) else { return Inherited::Refused };
+        if !state.loaded() {
+            return Inherited::NotReady;
+        }
+        if !valid_session_id(&session.to_string()) || state.holders_of(session).iter().any(|holder| holder != id) {
+            state.note(DirectoryNote::InheritRefused(id.clone()));
+            return Inherited::Refused;
+        }
+        let before = state.sessions.insert(session.clone(), (id.clone(), now));
+        let newly_confirmed = state.confirmed.insert(id.clone());
+        if newly_confirmed || before.map(|(holder, _)| holder).as_ref() != Some(id) {
+            state.dirty = true;
+            state.note(DirectoryNote::Inherited(id.clone()));
+        }
+        Inherited::Done
     }
 
     /// 後台說 `from` 這個編號併進 `to` 了（指定接班）：`from` 的列、對話、穩定鍵全部改掛 `to`。

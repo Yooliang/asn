@@ -2,6 +2,7 @@
 //! 接替宣告在 `tests/successor.rs`。
 mod cleanup;
 mod generation;
+mod inherit;
 mod successor;
 
 use super::*;
