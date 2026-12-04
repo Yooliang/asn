@@ -1,6 +1,6 @@
 // 用量列的資料整理（#2708）：把 friend.usage 轉成畫面要的樣子。純函式，電腦版對話底部與手機版對話底部、抽屜共用這一份，可單測。
 // friend.usage 的契約（後台來的原始欄位由 roster.mjs 的 usageOf 轉進來）：
-//   { has, account: { vendor, email } | null, ctxPct, compact, compactLimit, tokens: { total, here, before, sub, cacheRead } | null,
+//   { has, keptOld（本機重算沒讀到舊對話檔、沿用存值）, account: { vendor, email } | null, ctxPct, compact, compactLimit, tokens: { total, here, before, sub, cacheRead } | null,
 //     ageSec（後台算好的「距今幾秒」，不用這台電腦的時鐘）, device, calc: 'idle' | 'running' | 'failed', calcError }
 // 帳號信箱不由後台的用量帶：呼叫端從既有的帳號對照查出來，用 account 參數傳進來（沒有就不顯示，不寫死）。
 // 規則（議題 #2708，不在這裡改）：內容用量長條 70% 以下綠、70～89% 黃、90% 以上紅，數字照寫；壓縮次數到設定的自動交接次數換琥珀色底；
@@ -23,6 +23,7 @@ export const USAGE_TEXT = Object.freeze({
   before: '之前的視窗',
   sub: '其中子代理',
   cache: n => `不含重複讀取的 ${n}`,
+  keptOld: '部分舊對話記錄已不在這台電腦，沿用先前算好的數字',
   recalc: '重新計算',
   recalcBusy: '正在重新計算，請稍候',
   recalcTip: '請夥伴所在的電腦重新加總，算完會更新',
@@ -67,6 +68,17 @@ export function ageText(ms) {
 export const calcFailText = usageRecalcErrorText
 export { USAGE_RECALC_TEXT }
 
+/**
+ * 本機夥伴的用量（Tauri 命令 usage_get／usage_recalc 回的 { total, here, before, sub, cache_read, age_s, kept_old }）蓋過後台同步來的數字。
+ * 後台那份的壓縮次數、裝置名照留；本機沒有（null）就原樣用後台那份。後台也沒有、本機有時，補成一份只有 token 的用量。純函式，不改傳入的物件。
+ */
+export function mergeLocalUsage(synced, local) {
+  if (!local || typeof local !== 'object' || countOf(local.total) === null) return synced ?? null
+  const tokens = { total: local.total, here: countOf(local.here), before: countOf(local.before), sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
+  const base = synced && typeof synced === 'object' ? synced : { has: true, account: null, ctxPct: null, compact: null, compactLimit: null, device: '', calc: 'idle', calcError: '' }
+  return { ...base, has: true, tokens, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
+}
+
 const nameOf = v => (typeof v === 'string' ? v.trim() : '')
 
 /**
@@ -76,7 +88,7 @@ const nameOf = v => (typeof v === 'string' ? v.trim() : '')
  * account：{ vendor, email } 從既有帳號對照查到的目前帳號，查不到就不給。
  * isLocal：這位夥伴是不是在這台電腦上；重新計算只算夥伴所在那台，不在這台就變灰並說明。
  */
-export function usageView(friend, { staleMs = STALE_MS, local = null, account = null, isLocal = true } = {}) {
+export function usageView(friend, { staleMs = STALE_MS, local = null, account = null, isLocal = true, compactLimit = null } = {}) {
   const u = friend?.usage && typeof friend.usage === 'object' ? friend.usage : null
   const acct = account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
   const claude = !friend?.engine || friend.engine === 'claude'   // Codex、Gemini 等一律沒有用量資料
@@ -84,7 +96,7 @@ export function usageView(friend, { staleMs = STALE_MS, local = null, account = 
 
   const pct = pctOf(friend.contextPct ?? u.ctxPct)
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
-  const n = countOf(u.compact), limit = countOf(u.compactLimit)
+  const n = countOf(u.compact), limit = countOf(u.compactLimit) ?? countOf(compactLimit)   // 後台不帶交接次數：用呼叫端從本機設定讀來的；都沒有就不亮琥珀
   const hot = n !== null && limit !== null && limit > 0 && n >= limit
   const compact = n === null ? null : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
   const t = u.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
@@ -103,6 +115,7 @@ export function usageView(friend, { staleMs = STALE_MS, local = null, account = 
       ...(countOf(t.sub) !== null ? [{ key: 'sub', label: USAGE_TEXT.sub, value: fmtTokens(t.sub), sub: true }] : []),
     ],
     cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(fmtTokens(t.cacheRead)) : '',
+    keptOld: u.keptOld === true ? USAGE_TEXT.keptOld : '',
   }
   let recalc
   if (calc === 'running') recalc = { disabled: true, busy: true, stale: false, blocked: false, title: USAGE_TEXT.recalcBusy }

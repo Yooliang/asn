@@ -246,3 +246,32 @@ test('手機頁：對話傳 usageBar 與 @usage-open、有用量抽屜、「⋯�
 test('舊的「上次接收訊息」在最下面那一條拿掉了（用量列取代）', () => {
   assert.doesNotMatch(read('ui/lib/chat/chatpane/template.mjs'), /上次接收訊息是/)
 })
+
+test('手機失敗狀態：長條與百分比不跟失敗文字擠在同一行（has-fail 讓原因另起一行，百分比欄有固定寬）', () => {
+  const m = mountComponent(UsageBar, { view: view(F({}, U({ calc: 'failed', calcError: 'ENOENT x' }))), phone: true })
+  const ok = mountComponent(UsageBar, { view: view(F()), phone: true })
+  try {
+    assert.ok(m.find('.usage-bar').getAttribute('class').includes('has-fail')); assert.ok(m.find('.usage-ctx b').textContent.includes('62%'))
+    assert.ok(!ok.find('.usage-bar').getAttribute('class').includes('has-fail'))
+    const css = MOBILE.replace(/\s+/g, ' ')
+    assert.match(css, /\.m-body \.usage-bar\.has-fail\{flex-wrap:wrap/); assert.match(css, /\.usage-bar\.has-fail \.usage-tokens\{[^}]*flex:1 0 100%/); assert.match(css, /\.m-body \.usage-ctx b\{flex:none;min-width:3ch/)
+  } finally { m.unmount(); ok.unmount() }
+})
+
+test('沿用舊數字（kept_old）：電腦浮層與手機抽屜都多一行白話小字；沒標就沒有', () => {
+  const KEPT = '部分舊對話記錄已不在這台電腦，沿用先前算好的數字'
+  const v = view(F({}, U({ keptOld: true })))
+  const d = mountComponent(UsageBar, { view: v }), s = mountComponent(UsageSheet, { view: v }), n = mountComponent(UsageBar, { view: view() })
+  try {
+    assert.equal(d.find('.usage-pop .usage-kept-old').textContent, KEPT); assert.equal(s.find('.usage-kept-old').textContent, KEPT)
+    assert.equal(n.find('.usage-kept-old'), null); assert.doesNotMatch(barText(d), /沿用/)
+  } finally { d.unmount(); s.unmount(); n.unmount() }
+})
+
+test('自動交接次數：後台不帶就用本機設定值補；本機也沒有就不亮琥珀', () => {
+  const noLimit = U({ compact: 3, compactLimit: null })
+  assert.equal(usageView(F({}, noLimit), { compactLimit: 3 }).compact.hot, true)
+  assert.equal(usageView(F({}, noLimit), { compactLimit: 5 }).compact.hot, false)
+  assert.equal(usageView(F({}, noLimit)).compact.hot, false)
+  assert.equal(usageView(F({}, U({ compact: 3, compactLimit: 4 })), { compactLimit: 2 }).compact.hot, false, '後台有帶的以後台為準')
+})

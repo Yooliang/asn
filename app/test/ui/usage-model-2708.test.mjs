@@ -139,3 +139,17 @@ test('導覽：用量抽屜是一層浮層記錄，從瀏覽記錄讀回來也�
   assert.deepEqual(usageNav(), { tab: 'chats', sheet: 'usage', chat: true })
   assert.deepEqual(normalizeNav({ sheet: 'usage', tab: 'list' }), usageNav())
 })
+
+test('本機用量蓋過後台：數字、距今秒數、kept_old 用本機的；壓縮次數與裝置名留後台的；本機 null 就原樣；不改傳入物件', async () => {
+  const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
+  const synced = usageOf({ compact: 2, here: 1, before: 2, age_s: 9999, device: '工作機' })
+  const frozen = JSON.stringify(synced)
+  const m = mergeLocalUsage(synced, { total: 500, here: 200, before: 300, sub: 10, cache_read: 7, age_s: 3, kept_old: true })
+  assert.deepEqual(m.tokens, { total: 500, here: 200, before: 300, sub: 10, cacheRead: 7 })
+  assert.equal(m.ageSec, 3); assert.equal(m.keptOld, true); assert.equal(m.compact, 2); assert.equal(m.device, '工作機')
+  assert.equal(JSON.stringify(synced), frozen)
+  assert.equal(mergeLocalUsage(synced, null), synced)
+  assert.equal(mergeLocalUsage(null, null), null)
+  const only = mergeLocalUsage(null, { total: 9, here: 9, before: 0, sub: 0, cache_read: 0, age_s: 1, kept_old: false })
+  assert.equal(only.has, true); assert.equal(only.tokens.total, 9); assert.equal(only.keptOld, false)
+})

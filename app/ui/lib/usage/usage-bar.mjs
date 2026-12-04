@@ -42,7 +42,7 @@ export const UsageBar = {
     const onTap = () => { if (props.phone) emit('open') }
     return { onRecalc, onTap, hint, vendorIcon, USAGE_TEXT }
   },
-  template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
+  template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '', view.failText ? 'has-fail' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
     <span class="usage-acct" v-if="!phone && view.account" :title="view.account.email"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></span>
     <span class="usage-grow" aria-hidden="true"></span>
     <span class="usage-none" v-if="view.mode === 'none'"><usage-icon name="info"></usage-icon>{{ view.none }}</span>
@@ -58,6 +58,7 @@ export const UsageBar = {
           <span class="usage-pop-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}</span>
           <span class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub }"><span>{{ r.label }}</span><b>{{ r.value }}</b></span>
           <span class="usage-pop-cache" v-if="view.tokens.cache">{{ view.tokens.cache }}</span>
+          <span class="usage-pop-cache usage-kept-old" v-if="view.tokens.keptOld">{{ view.tokens.keptOld }}</span>
         </span>
       </span>
       <button type="button" class="usage-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" :aria-label="USAGE_TEXT.recalc" :title="view.recalc.title" @click.stop="onRecalc"><usage-icon name="refresh"></usage-icon><i class="usage-dot" v-if="view.recalc.stale" aria-hidden="true"></i></button>
@@ -86,6 +87,7 @@ export const UsageSheet = {
       <template v-else-if="view.tokens">
         <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub }"><span>{{ r.label }}</span><b>{{ r.value }}</b></div>
         <p class="usage-sheet-small" v-if="view.tokens.cache">{{ view.tokens.cache }}</p>
+        <p class="usage-sheet-small usage-kept-old" v-if="view.tokens.keptOld">{{ view.tokens.keptOld }}</p>
       </template>
       <p class="usage-sheet-small" v-if="view.stale">{{ view.stale.title.replace('，按一下重新計算', '') }}</p>
       <button type="button" class="usage-sheet-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" @click="onRecalc"><usage-icon name="refresh"></usage-icon>{{ USAGE_TEXT.recalc }}</button>
