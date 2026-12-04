@@ -355,7 +355,7 @@ mod tests {
 
     /// 一個前端命令：命令名、參數（名字, 型別）、本體
     struct Cmd {
-        name: String,
+        ident: String,
         params: Vec<(String, String)>,
         body: String,
     }
@@ -428,7 +428,7 @@ mod tests {
                 }
             }
             let end = end.unwrap_or_else(|| panic!("{name} 的大括號沒有配對"));
-            out.push(Cmd { name, params, body: after[b0..end].to_string() });
+            out.push(Cmd { ident: name, params, body: after[b0..end].to_string() });
         }
         out
     }
@@ -496,12 +496,12 @@ mod tests {
         assert!(!lib.is_empty(), "掃不到 lib.rs");
         let cmds = tauri_commands(&lib);
         assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
-        let cmd_of = |n: &str| cmds.iter().find(|c| c.name == n);
+        let cmd_of = |n: &str| cmds.iter().find(|c| c.ident == n);
         let bearing: Vec<&Cmd> = cmds.iter().filter(|c| c.params.iter().any(|(i, t)| carries_partner_name(i, t))).collect();
         let direct_has = |n: &str| DIRECT.iter().any(|(c, _)| *c == n);
         let keep_has = |n: &str| keep.iter().any(|(c, _)| c == n);
         // 1. 帶夥伴名字的命令一定要登記
-        let missing: Vec<&str> = bearing.iter().map(|c| c.name.as_str()).filter(|n| !direct_has(n) && !keep_has(n)).collect();
+        let missing: Vec<&str> = bearing.iter().map(|c| c.ident.as_str()).filter(|n| !direct_has(n) && !keep_has(n)).collect();
         assert!(missing.is_empty(), "這些命令的參數帶夥伴名字，卻沒登記（先問下游比的是現名還是標題：比現名就寫進 DIRECT，否則寫進 KEEP 並說明理由）：{missing:?}");
         // 2. 不能同時在兩份表；登記的要真的存在、真的帶名字
         for (n, _) in DIRECT {
@@ -535,7 +535,7 @@ mod tests {
         // 命令名拆開寫的理由同上（別的守門禁止這幾個字串出現在別的檔）
         let answer = [concat!("partner_permission_", "prompt"), concat!("partner_permission_", "answer"), concat!("partner_permission_", "choose")];
         for n in ["partner_repo", "compact_handoff_request"].into_iter().chain(answer) {
-            let c = cmds.iter().find(|c| c.name == n).unwrap_or_else(|| panic!("找不到命令 {n}"));
+            let c = cmds.iter().find(|c| c.ident == n).unwrap_or_else(|| panic!("找不到命令 {n}"));
             assert!(c.params.iter().any(|(i, t)| i == "partner_id" && t.replace(' ', "").ends_with("PartnerId")), "{n} 要收夥伴代號（partner_id: PartnerId）");
             assert!(!c.params.iter().any(|(i, t)| carries_partner_name(i, t)), "{n} 不該再收夥伴名字");
             if answer.contains(&n) {
