@@ -118,7 +118,8 @@ test('掃描範圍：lib／parts／layouts／shells 底下只能有「拆檔資�
   for (const sub of ['lib', 'parts', 'layouts', 'shells']) {
     if (!fs.existsSync(path.join(UI, sub))) continue
     // lib 底下一層是分組資料夾（#2479 畫面批）：lib/ 根上不准再有散檔（會漏掃），要檢查的是每個分組資料夾裡有沒有「不是拆檔資料夾」的子目錄
-    if (sub === 'lib') assert.deepEqual(fs.readdirSync(path.join(UI, sub)).filter((f) => /\.m?js$/.test(f)), [], 'lib/ 根上有散檔：守門只掃分組資料夾裡的檔，請放進對應的分組資料夾')
+    // 唯一的例外：partner-id.mjs（名字入口檔，路徑由 name-key-baseline/entries.json 的 js.files 規定，一定要在 lib/ 根；純函式、不碰 document／存檔／平台，沒有可漏掃的東西）
+    if (sub === 'lib') assert.deepEqual(fs.readdirSync(path.join(UI, sub)).filter((f) => /\.m?js$/.test(f) && f !== 'partner-id.mjs'), [], 'lib/ 根上有散檔：守門只掃分組資料夾裡的檔，請放進對應的分組資料夾')
     for (const folder of scanFolders(sub)) {
       const dir = path.join(UI, folder)
       const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !fs.existsSync(path.join(dir, `${e.name}.mjs`)) && !fs.existsSync(path.join(dir, `${e.name}.js`))).map((e) => `${folder}/${e.name}`)

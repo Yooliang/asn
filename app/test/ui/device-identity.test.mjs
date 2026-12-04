@@ -162,7 +162,8 @@ test('#1829 畫面檔裡不再有自己寫死的「未命名設備」（只剩�
   const hits = []
   // 搬進 pages/<頁>/、lib/<組>/ 後（#2479 畫面批）：搬前掃 ui/ 根（各頁的 .js／.html＋skin-boot.js）與 ui/lib/ 這一層（拆檔資料夾不掃）；
   // 現在對應的是 pages/<頁>/ 裡跟頁同名的 .js／.html（同資料夾的子模組不掃，和搬前一樣）、themes/skin-boot.js、lib/<組>/ 這一層
-  const uiDirs = ['themes', ...fs.readdirSync(new URL('../../ui/pages/', import.meta.url)).map(p => `pages/${p}`), ...fs.readdirSync(new URL('../../ui/lib/', import.meta.url)).map(g => `lib/${g}`)]
+  // lib/ 根目錄現在也有單檔（partner-id.mjs）：只對子資料夾往下掃，根目錄本身的 .mjs 另外當一組掃
+  const uiDirs = ['themes', 'lib', ...fs.readdirSync(new URL('../../ui/pages/', import.meta.url)).map(p => `pages/${p}`), ...fs.readdirSync(new URL('../../ui/lib/', import.meta.url), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => `lib/${e.name}`)]
   for (const dir of uiDirs) for (const f of fs.readdirSync(new URL(`../../ui/${dir}/`, import.meta.url))) {
     if (!/\.(m?js|html)$/.test(f)) continue
     if (dir.startsWith('pages/') && !f.startsWith(`${dir.slice('pages/'.length)}.`)) continue

@@ -210,7 +210,8 @@ test('守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生
   const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
   // 手機頁：m.js、m.html，以及 ui/lib 下所有 mobile*.mjs（mobile-remote-view.mjs 本身除外：只有它能包裝電腦版的 available／pause／stop）
   // lib 搬進分組資料夾後（#2479 畫面批）：搬前掃 ui/lib/ 這一層，現在掃每個分組資料夾 lib/<組>/ 這一層（拆檔資料夾不掃，和搬前一樣）
-  const mobileLibs = fs.readdirSync(new URL('../../ui/lib/', import.meta.url)).flatMap(g => fs.readdirSync(new URL(`../../ui/lib/${g}/`, import.meta.url)).filter(x => /^mobile.*\.mjs$/.test(x) && x !== 'mobile-remote-view.mjs').map(x => `../../ui/lib/${g}/${x}`))
+  // lib 這一層另有直接放的檔（partner-id.mjs 等），只掃分組資料夾
+  const mobileLibs = fs.readdirSync(new URL('../../ui/lib/', import.meta.url), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).flatMap(g => fs.readdirSync(new URL(`../../ui/lib/${g}/`, import.meta.url)).filter(x => /^mobile.*\.mjs$/.test(x) && x !== 'mobile-remote-view.mjs').map(x => `../../ui/lib/${g}/${x}`))
   assert.ok(mobileLibs.length >= 5, '有找到手機的模組')
   for (const f of ['../../ui/pages/m/m.js', '../../ui/pages/m/m.html', ...mobileLibs]) {
     const code = strip(read(f))

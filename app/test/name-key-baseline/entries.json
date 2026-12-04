@@ -14,7 +14,7 @@
  },
  "js": {
   "planned": "畫面：app/ui/lib/partner-id.mjs（尚未建立）；functions 填它換代號的函式名，之後呼叫處要登記在 calls",
-  "files": [],
+  "files": ["app/ui/lib/partner-id.mjs"],
   "functions": []
  },
  "sql": {
