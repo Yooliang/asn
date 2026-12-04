@@ -102,6 +102,16 @@ Deno.test("資料庫錯誤碼對應；資料庫例外是 500", async () => {
   assertEquals(odd.body, { ok: true, marks: {} });
 });
 
+Deno.test("parseReadSync（#2479 B5）：p_ 開頭的鍵必須就是夥伴編號格式，其餘 p_ 開頭的丟掉（bad_key）；名字鍵、群組鍵照收", () => {
+  const id = "p_0123456789abcdef0123";
+  const r = parseReadSync({ marks: [
+    { key: id, at: 5 }, { key: "p_short", at: 5 }, { key: "p_0123456789ABCDEF0123", at: 5 }, { key: id + "0", at: 5 },
+    { key: `n:H/${id}`, at: 5 }, { key: "g:room-1", at: 5 }, { key: "n:H/", at: 5 },
+  ] }) as { marks: { key: string }[]; dropped: string[] };
+  assertEquals(r.marks.map((m) => m.key), [id, `n:H/${id}`, "g:room-1", "n:H/"]);
+  assertEquals(r.dropped, ["bad_key", "bad_key", "bad_key"]);
+});
+
 Deno.test("後台入口只在 read_sync 讀本人簽章，且沒簽章不會被當成其他動作", async () => {
   const idx = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assert(/action === "read_sync"\) \{[\s\S]*?signedUserId\(accountDeps\.verifyJwt, req\.headers\.get\(SIGN_HEADER\)\)[\s\S]*?requestReadSync\(/.test(idx));

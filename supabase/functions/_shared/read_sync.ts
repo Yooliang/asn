@@ -6,6 +6,7 @@ import type { LaunchDeps, Reply } from "./launch.ts";
 
 export const READ_SYNC_MAX_MARKS = 100;
 const hasControl = (s: string) => /[\u0000-\u001f\u007f]/.test(s);
+const PARTNER_ID_KEY = /^p_[0-9a-f]{20}$/;
 const STATUS: Record<string, number> = { unauthorized: 401, forbidden: 403, rate_limited: 429, internal: 500 };
 const TEXT: Record<string, string> = {
   unauthorized: "請先登入，才能同步已讀",
@@ -34,6 +35,8 @@ export function parseReadSync(b: Json): ParsedReadSync | { error: string } {
     if (!m || typeof m !== "object" || Array.isArray(m)) { dropped.push("not_object"); continue; }
     const { key, at } = m;
     if (typeof key !== "string" || key.length < 3 || key.length > 140 || hasControl(key)) { dropped.push("bad_key"); continue; }
+    // #2479 B5：p_ 開頭是夥伴編號的專用寫法，格式不對的不可能對上任何夥伴（與資料庫 asn_relay_read_sync 同一條規則）
+    if (key.startsWith("p_") && !PARTNER_ID_KEY.test(key)) { dropped.push("bad_key"); continue; }
     if (typeof at !== "number" || !Number.isFinite(at) || at <= 0 || at > 4102444800000) { dropped.push("bad_at"); continue; }
     marks.push({ key, at: Math.floor(at) });
   }
