@@ -324,6 +324,9 @@ struct RosterRetry {
 /// 名冊一筆：開新夥伴名冊是 (名字, profile, cwd, 固定編號鍵)，接手名冊是 (名字, 對話編號, cwd, 固定編號鍵)
 type RosterRow = (String, String, String, String);
 
+/// 補編號已成功寫入、但有夥伴這次沒能載入的白話（畫面靠句首認出這一種；原因寫進 log）
+const FILL_NOT_LOADED: &str = "已補齊設定，但這次沒能把它們放回名單，重新開啟 ASN 後會再試一次";
+
 impl AcpEngine {
     pub fn new(ctx: EngineCtx, make_driver: Option<MakeDriver>) -> AcpEngine {
         let env: Arc<dyn super::partner_queue::QueueEnv> = Arc::new(super::partner_queue::SystemQueueEnv { data_dir: ctx.data_dir.clone() });
@@ -392,7 +395,7 @@ impl AcpEngine {
                 failed += 1;
             }
         }
-        if failed > 0 { Err("編號補好了，但有夥伴這次沒能回到名單；重開 ASN 後會再載入，原因記在這台電腦的記錄裡".into()) } else { Ok(()) }
+        if failed > 0 { Err(FILL_NOT_LOADED.into()) } else { Ok(()) }
     }
 
     /// 重啟建回是倒著做的：把這一批（清單第 `from` 位起）排回名冊順序
@@ -626,8 +629,9 @@ impl Engine for AcpEngine {
         if names.is_empty() {
             return Ok(0);
         }
-        self.load_new_workers()?;
+        let loaded = self.load_new_workers();
         let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+        loaded?;
         Ok(names.len())
     }
 

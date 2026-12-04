@@ -7,6 +7,12 @@
 const REMOVE_POLLS = 30
 const STEP_MS = 1000
 const FILL_FAIL_TEXT = '沒有補成功，請稍後再試'
+/** 補好編號後，最多等名單上出現補好的那幾位多久（毫秒）；逾時算「沒能放回名單」 */
+export const FILL_WAIT_MS = 35_000
+const FILL_POLL_MS = 1000
+/** 後端回「編號補好了、但沒能載入」的句首（畫面靠它認出這一種）；與 Rust 端 FILL_NOT_LOADED 同字 */
+const FILL_NOT_LISTED_HEAD = '已補齊設定，但這次沒能把它們放回名單'
+export const FILL_NOT_LISTED = `${FILL_NOT_LISTED_HEAD}，重新開啟 ASN 後會再試一次`
 
 // 補編號失敗的白話原因：後端回的失敗字串原樣顯示（它已經是白話）；不是中文字串（例如指令不存在）就換成固定句，原文進 log
 export const fillFailText = e => {
@@ -16,8 +22,8 @@ export const fillFailText = e => {
 const fillCount = r => (Array.isArray(r) ? r.length : Number.isFinite(Number(r)) ? Number(r) : 0)
 
 /** 狀態與觸發。status：() => Promise<橋狀態>；remove：() => Promise<橋狀態>；fill：() => Promise<補了幾位>；delay 測試可換 */
-export function createKeylessWatch({ status, remove, fill = async () => { throw new Error('這個版本還不能補好編號') }, reactive = x => x, delay = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.info(...a) }) {
-  const st = reactive({ removable: [], config: [], removing: false, filling: false, failed: false, loaded: false })
+export function createKeylessWatch({ status, remove, fill = async () => { throw new Error('這個版本還不能補好編號') }, roster = () => [], reactive = x => x, delay = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.info(...a) }) {
+  const st = reactive({ removable: [], config: [], stuck: null, removing: false, filling: false, failed: false, loaded: false })
   let asking = false   // 這個畫面送出的移除還沒追完：定時讀取先不蓋掉按鈕狀態
   const apply = s => {
     st.loaded = !!s   // 讀到過狀態才算數（沒讀到時不能拿「清單是空的」去清掉「關掉」的記錄）
@@ -25,6 +31,7 @@ export function createKeylessWatch({ status, remove, fill = async () => { throw 
     st.config = s?.keyless?.config ?? []
     st.removing = s?.keyless_removing === true
     st.failed = !st.removing && s?.keyless_remove_fail === true
+    if (st.stuck && allListed(st.stuck.names)) st.stuck = null   // 之後它們真的回到名單了：那一行自己消失
   }
   // 取不到狀態（舊版後端、橋沒在跑）就不顯示，不吵人
   async function refresh() {
@@ -53,17 +60,37 @@ export function createKeylessWatch({ status, remove, fill = async () => { throw 
     }
     return true
   }
-  // 補好編號並重新載入：回 { ok: true, count } 或 { ok: false, text }（白話原因）；補完重讀一次狀態，補好的就從清單消失
+  const allListed = names => { const here = new Set(roster().map(String)); return names.every(n => here.has(n)) }
+  // 補好編號並重新載入，三種結果：
+  //  (a) { ok: true, count }：補好的那幾位真的出現在名單上才算（輪詢名單，最多 FILL_WAIT_MS）
+  //  (b) { ok: false, partial: true, text }：編號補好了、但沒能放回名單（後端說載入失敗，或等到逾時）：通知留著，換成這句白話
+  //  (c) { ok: false, text }：補編號本身失敗，設定維持原樣
   async function doFill() {
     if (st.removing || st.filling) return { ok: false, text: '還有一件事在做，請稍後再試' }
     st.filling = true
-    try {
-      const count = fillCount(await fill())
+    const names = [...new Set(st.config)]
+    const partial = async why => {
+      log('[ASN] 補好編號但沒放回名單', why)
+      st.stuck = { names, text: FILL_NOT_LISTED }
       await refresh()
+      return { ok: false, partial: true, text: FILL_NOT_LISTED }
+    }
+    try {
+      let count
+      try { count = fillCount(await fill()) } catch (e) {
+        const raw = String(e?.message ?? e ?? '')
+        log('[ASN] 補好編號失敗', raw)
+        const text = fillFailText(e)
+        return text.startsWith(FILL_NOT_LISTED_HEAD) ? await partial(raw) : { ok: false, text }
+      }
+      await refresh()
+      if (count > 0) {
+        let waited = 0
+        while (!allListed(names) && waited < FILL_WAIT_MS) { await delay(FILL_POLL_MS); waited += FILL_POLL_MS }
+        if (!allListed(names)) return await partial('等了 ' + FILL_WAIT_MS / 1000 + ' 秒名單上還沒出現')
+      }
+      st.stuck = null
       return { ok: true, count }
-    } catch (e) {
-      log('[ASN] 補好編號失敗', String(e?.message ?? e ?? ''))
-      return { ok: false, text: fillFailText(e) }
     } finally {
       st.filling = false
     }

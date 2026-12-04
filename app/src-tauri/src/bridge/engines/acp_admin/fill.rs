@@ -14,7 +14,7 @@ const FILL_FAILED: &str = "補編號沒有成功，設定沒有被改動；詳�
 /// 補編號寫進去了但驗證不過、已還原
 const FILL_RESTORED: &str = "補編號後檢查沒通過，已恢復原樣；詳情記在這台電腦的記錄裡";
 /// 補編號後驗證不過又沒能還原
-const FILL_HALF: &str = "補編號沒有成功，而且設定檔沒能恢復原樣；請看這台電腦的記錄，備份檔在設定檔旁邊";
+const FILL_HALF: &str = "補編號沒有成功，而且設定沒能恢復原樣；請看這台電腦的記錄，裡面有備份的位置";
 
 fn json_skip_ws(b: &[u8], mut i: usize) -> usize {
     while i < b.len() && matches!(b[i], b' ' | b'\t' | b'\r' | b'\n') {

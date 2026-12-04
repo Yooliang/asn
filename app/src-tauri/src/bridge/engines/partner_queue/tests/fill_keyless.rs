@@ -24,3 +24,43 @@ async fn _2702_補完編號後新夥伴回到名單一次_現有夥伴不重建_
     assert!(now.contains("hand-key") && now != files[0].1);
     eng.stop();
 }
+
+// 三種結果之 (b)：編號寫進去了、但那位這次載不起來 → 回「已補齊設定，但…沒能放回名單」，設定已補好、不是補編號失敗的那種字串
+// 還原驗證：把 load_new_workers 的 failed 計數拿掉（永遠回 Ok），這支會紅
+#[tokio::test]
+async fn _2702_補好編號但這次沒能放回名單_回專屬白話_設定已補好() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    // 缺編號的那一位，工作資料夾放在一個檔案底下 → 補完編號後載入時建不起資料夾
+    let blocker = work.path().join("blocker");
+    std::fs::write(&blocker, "x").unwrap();
+    let bad_cwd = blocker.join("sub").to_string_lossy().replace('\\', "/");
+    let agents = json!({ "workers": [
+        { "name": "好的", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "key-1" },
+        { "name": "壞的", "engine": "acp", "command": "x", "protocol": "acp", "cwd": bad_cwd },
+    ] }).to_string();
+    std::fs::write(work.path().join("agents.json"), &agents).unwrap();
+    let (eng, seen, logs) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    let err = eng.fill_keyless().unwrap_err();
+    assert!(err.starts_with("已補齊設定，但這次沒能把它們放回名單"), "{err}");
+    assert!(!err.contains("沒有被改動"), "不是補編號失敗那種字串");
+    let now = std::fs::read_to_string(work.path().join("agents.json")).unwrap();
+    assert!(now != agents && eng.keyless().config.is_empty(), "設定已補好");
+    assert!(logs.lock().unwrap().iter().any(|l| l.contains("補編號後沒能載入")), "原因進 log");
+    eng.stop();
+}
+
+// 三種結果之 (c)：補編號本身失敗（設定讀不懂）→ 白話原因、設定一個字不動
+#[tokio::test]
+async fn _2702_補編號本身失敗_回白話原因_設定維持原樣() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    std::fs::write(work.path().join("agents.json"), "{ 壞掉").unwrap();
+    let err = eng.fill_keyless().unwrap_err();
+    assert!(err.starts_with("補編號沒有成功，設定沒有被改動"), "{err}");
+    assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), "{ 壞掉");
+    let _ = seen;
+    eng.stop();
+}

@@ -1,5 +1,5 @@
 // 「通知」分頁裡「本機自己產生」的通知列（位置 G）：不經後台、不算未讀信件，原因還在就一直列在最上面，原因消失就自己不見。
-// #2702：舊內建通道夥伴現在不會出現在名單上（等級 A，有按鈕：補好編號並重新載入／移除全部舊筆）
+// #2702：舊內建通道夥伴現在不會出現在名單上（等級 A，有按鈕：修好並重新載入／移除舊夥伴）
 // #2710：有幾位夥伴所在的電腦還沒更新、暫時不在名單上（等級 C，能關掉；關掉後同一批不再出現，有新的一位才再提醒）
 // 電腦與手機共用這一份；文字純繁體中文，不出現檔名與內部名詞。node 也要能載入（測試）：Vue 只在元件 setup 裡取用。
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
@@ -10,9 +10,9 @@ export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
 export const KEYLESS_KIND = 'keyless'
 export const UNNUMBERED_KIND = 'unnumbered'
 
-export const FILL_ACTION = '補好編號並重新載入'
-export const FILL_BUSY = '補好中…'
-export const REMOVE_ACTION = '移除全部舊筆'
+export const FILL_ACTION = '修好並重新載入'
+export const FILL_BUSY = '修好中…'
+export const REMOVE_ACTION = '移除舊夥伴'
 export const REMOVE_BUSY = '移除中…'
 export const DISMISS_ACTION = '關掉'
 export const DISMISS_NOTE = '關掉後，同一批不會再提醒；有新的一位才會再提醒。'
@@ -48,13 +48,15 @@ export function writeDismissed(dismissed, storage = undefined) {
 export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {} } = {}) {
   const rows = []
   const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])]
-  const all = [...new Set([...removable, ...config])]
+  const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null   // 設定補好了、但還沒回到名單的那幾位：通知留著
+  const all = [...new Set([...removable, ...config, ...(stuck?.names ?? [])])]
   if (all.length) {
-    const batch = keylessBatchKey(removable, config)
+    const batch = keylessBatchKey(removable, [...config, ...(stuck?.names ?? [])])
     if (dismissed?.[KEYLESS_KIND] !== batch) {
       const lines = []
-      if (config.length) lines.push(`${names(config)}：資料不完整（少了固定編號），ASN 載入時先略過了。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補好再載入，補完就會回到名單。`)
-      if (removable.length) lines.push(`名冊裡還記著 ${removable.length} 筆舊的內建通道夥伴（${names(removable)}），已經不能用。按「${REMOVE_ACTION}」清掉後，再另外開新夥伴。`)
+      if (config.length) lines.push(`${names(config)} 這 ${config.length} 位的設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定，補完就會回到名單。`)
+      if (stuck?.text) lines.push(`${names(stuck.names)}：${stuck.text}。`)
+      if (removable.length) lines.push(`還有 ${removable.length} 位舊的 ${names(removable)} 夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
       if (keyless?.failed) lines.push(KEYLESS_FAIL_LINE)
       const actions = []
       if (config.length) actions.push({ id: 'fill', label: keyless?.filling ? FILL_BUSY : FILL_ACTION, disabled: keyless?.filling === true || keyless?.removing === true })
@@ -75,9 +77,7 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
       const label = n => (typeof nodeNames?.[n] === 'string' && nodeNames[n].trim() ? nodeNames[n].trim() : UNKNOWN_NODE)
       const nodes = [...byNode.keys()].sort()   // 排序：同一批不管名單順序怎麼變，寫出來的樣子都一樣
       const lines = nodes.map(n => `在「${label(n)}」這台電腦：${names(byNode.get(n))}`)
-      const comps = [...new Set(nodes.map(label))].map(c => `「${c}」`).join('、')
-      lines.push('這幾位現在不在名單上，也不能對話。')
-      lines.push(`這幾位所在的電腦（${comps}）上的 ASN 可能還不是最新版，到那台電腦更新後，它們就會回到名單。`)
+      lines.push('這幾位現在不在名單上，也不能對話。原因是它們所在的電腦還沒送出對話需要的資料：一般電腦請把 ASN 更新到最新版；雲端代理要請管理者把它換成新版。這台電腦處理不了雲端代理那一邊。')
       rows.push({
         key: `local:${UNNUMBERED_KIND}`, kind: UNNUMBERED_KIND, level: 'C', batch,
         title: `有 ${un.length} 位夥伴暫時不在名單上`,
@@ -102,10 +102,10 @@ const readEmpty = () => ({ [KEYLESS_KIND]: '', [UNNUMBERED_KIND]: '' })
 export function confirmOf(id, keyless) {
   if (id === 'fill') {
     const c = [...new Set(keyless?.config ?? [])]
-    return { danger: false, yes: '補好並重新載入', text: `要替這 ${c.length} 位（${names(c)}）補好編號並重新載入嗎？ASN 會先留一份修改前的備份，補完它們就會回到名單；之後想還原，可以用那份備份。` }
+    return { danger: false, yes: FILL_ACTION, text: `要替這 ${c.length} 位（${names(c)}）修好並重新載入嗎？ASN 會先備份目前的設定，再替它們補齊設定並重新載入；補完它們就會回到名單。` }
   }
   const r = [...new Set(keyless?.removable ?? [])]
-  return { danger: true, yes: REMOVE_ACTION, text: `要移除名冊裡 ${r.length} 筆舊的內建通道夥伴（${names(r)}）嗎？移除後要另外開新夥伴。` }
+  return { danger: true, yes: REMOVE_ACTION, text: `要移除 ${r.length} 位舊的夥伴（${names(r)}）嗎？它們已經不能用了，移除後要另外開新夥伴。` }
 }
 
 /** 「關掉」的狀態與持久化（電腦、手機各建一個）：st 是畫面讀的 reactive；dismiss(row) 記下這一批並存起來；prune(輸入) 原因消失就清記錄 */
