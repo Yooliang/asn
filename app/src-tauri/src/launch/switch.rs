@@ -7,6 +7,8 @@
 //! 作業系統相關動作（讀命令列、列程序、結束、送關閉訊息）都收在 `Os` 介面後面，
 //! 單元測試用假的實作驗證流程與守門，真機手動測試用假主控台程式（見最下面的 #[ignore] 測試）。
 use super::{console, local};
+use crate::partner::directory::PartnerDirectory;
+use crate::partner::id::PartnerId;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -165,16 +167,56 @@ pub(crate) fn wait_until(os: &dyn Os, total_ms: u64, poll_ms: u64, mut cond: imp
 
 #[derive(Deserialize)]
 pub struct SwitchQueryReq {
-    pub name: String,
+    /// 畫面指的是哪一位夥伴（#2479）
+    pub partner_id: PartnerId,
+    /// 入口照代號認出的程序，或找不到的原因（見 [`SwitchQueryReq::addressed`]）；`None`＝入口沒認過，一律當找不到。不從前端收
+    #[serde(skip)]
+    pub window: Option<Result<u32, String>>,
 }
 
 #[derive(Deserialize)]
 pub struct SwitchRunReq {
-    pub name: String,
+    /// 畫面指的是哪一位夥伴（#2479）
+    pub partner_id: PartnerId,
     pub pid: u32,
     #[serde(rename = "sessionId")]
     pub session_id: String,
     pub model: String,
+    /// 入口照代號認出的程序，或找不到的原因（見 [`SwitchRunReq::addressed`]）；`None`＝入口沒認過，一律當找不到。不從前端收
+    #[serde(skip)]
+    pub window: Option<Result<u32, String>>,
+}
+
+/// 入口沒認到這一位（沒有代號、橋沒在跑、目錄不認得、程序已不在）時的說法
+const NO_WINDOW: &str = "找不到這個夥伴的 Claude 視窗";
+
+/// 入口認出的程序；沒認到（含沒經過入口）一律是找不到，不退回拿名字猜
+fn window_of(window: &Option<Result<u32, String>>) -> Result<u32, String> {
+    match window {
+        Some(Ok(pid)) => Ok(*pid),
+        _ => Err(NO_WINDOW.to_string()),
+    }
+}
+
+impl SwitchQueryReq {
+    /// 命令入口照代號到目錄找那一位現在的程序，之後只認這個結果
+    pub(crate) fn addressed(self, directory: Option<&PartnerDirectory>, started: &dyn Fn(u32) -> Option<u64>) -> Self {
+        let window = Some(console::pid_of_partner(directory, &self.partner_id, started).map_err(|_| NO_WINDOW.to_string()));
+        Self { window, ..self }
+    }
+}
+
+impl SwitchRunReq {
+    /// 收發橋的遠端操作用：視窗已經由夥伴代號找到並核對過（程序編號、對話編號），直接指定那一個程序
+    pub(crate) fn of_window(partner_id: PartnerId, pid: u32, session_id: String, model: String) -> Self {
+        Self { partner_id, pid, session_id, model, window: Some(Ok(pid)) }
+    }
+
+    /// 同 [`SwitchQueryReq::addressed`]
+    pub(crate) fn addressed(self, directory: Option<&PartnerDirectory>, started: &dyn Fn(u32) -> Option<u64>) -> Self {
+        let window = Some(console::pid_of_partner(directory, &self.partner_id, started).map_err(|_| NO_WINDOW.to_string()));
+        Self { window, ..self }
+    }
 }
 
 #[derive(Serialize, Default)]
@@ -210,24 +252,20 @@ pub(crate) struct Target {
     pub args: Vec<String>,
 }
 
-/// 把「這個名字（或這個 pid）」對到一個活著的 Claude 工作階段，並讀出它的啟動參數。
-pub(crate) fn resolve(os: &dyn Os, dir: &Path, name: &str, want: Option<(u32, &str)>) -> Result<Target, String> {
+/// 把入口認出的程序（`pid`）對到一個活著的 Claude 工作階段，並讀出它的啟動參數。
+/// `want_sid`＝切換時前端帶來的對話編號：對不上就拒絕（對話在查詢之後換過了）；查詢時沒有
+pub(crate) fn resolve(os: &dyn Os, dir: &Path, pid: u32, want_sid: Option<&str>) -> Result<Target, String> {
     let sessions = console::read_sessions(dir);
-    let s: &Value = match want {
-        Some((pid, sid)) => {
-            let s = sessions
-                .iter()
-                .find(|s| s.get("pid").and_then(Value::as_u64) == Some(pid as u64))
-                .ok_or_else(|| "找不到這個視窗的工作階段記錄（可能已經關了）".to_string())?;
+    let found = sessions.iter().find(|s| s.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)));
+    let s: &Value = match want_sid {
+        Some(sid) => {
+            let s = found.ok_or_else(|| "找不到這個視窗的工作階段記錄（可能已經關了）".to_string())?;
             if s.get("sessionId").and_then(Value::as_str) != Some(sid) {
                 return Err("這個視窗的對話已經換了（工作階段編號不符），請重新操作".into());
             }
             s
         }
-        None => {
-            let pid = console::pick_session_pid(&sessions, name, |p| os.alive(p)).ok_or_else(|| "找不到這個夥伴的 Claude 視窗".to_string())?;
-            sessions.iter().find(|s| s.get("pid").and_then(Value::as_u64) == Some(pid as u64)).ok_or_else(|| "找不到這個夥伴的 Claude 視窗".to_string())?
-        }
+        None => found.filter(|_| os.alive(pid)).ok_or_else(|| NO_WINDOW.to_string())?,
     };
     let pid = u32::try_from(s.get("pid").and_then(Value::as_u64).unwrap_or(0)).unwrap_or(0);
     if pid == 0 || pid == os.own_pid() {
@@ -244,9 +282,6 @@ pub(crate) fn resolve(os: &dyn Os, dir: &Path, name: &str, want: Option<(u32, &s
         return Err("工作階段記錄沒有編號，無法接續對話".into());
     }
     let sname = s.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-    if want.is_some() && !name.is_empty() && !sname.is_empty() && sname != name {
-        return Err("這個視窗的名字已經不同，請重新操作".into());
-    }
     let cwd = s.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();
     let line = os.cmdline(pid).ok_or_else(|| "讀不到這個視窗的啟動參數".to_string())?;
     let args = parse_cmdline(&line);
@@ -256,7 +291,7 @@ pub(crate) fn resolve(os: &dyn Os, dir: &Path, name: &str, want: Option<(u32, &s
     Ok(Target {
         pid,
         session_id,
-        name: if sname.is_empty() { name.to_string() } else { sname },
+        name: sname,
         cwd,
         status: s.get("status").and_then(Value::as_str).map(str::to_string),
         args,
@@ -264,10 +299,7 @@ pub(crate) fn resolve(os: &dyn Os, dir: &Path, name: &str, want: Option<(u32, &s
 }
 
 pub(crate) fn query_with(os: &dyn Os, dir: &Path, req: &SwitchQueryReq) -> SwitchQuery {
-    if req.name.trim().is_empty() {
-        return SwitchQuery { ok: false, reason: Some("缺少名字".into()), ..Default::default() };
-    }
-    match resolve(os, dir, &req.name, None) {
+    match window_of(&req.window).and_then(|pid| resolve(os, dir, pid, None)) {
         Err(e) => SwitchQuery { ok: true, can_switch: false, reason: Some(e), ..Default::default() },
         Ok(t) => {
             let idle = is_idle(t.status.as_deref());
@@ -406,6 +438,7 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
 
 /// 照 `argv` 重開所需的資料：工作資料夾要真的存在。`in_wt`＝原本在 Windows Terminal 分頁裡
 pub(crate) fn plan_for(target: &Target, name: &str, argv: Vec<String>, in_wt: bool) -> Result<Plan, String> {
+    // `name`＝重開後要用的視窗名：改名流程是使用者打的新名字，沒有代號可用（見 partner_ops 的 rename）
     let cwd = PathBuf::from(local::strip_verbatim_prefix(&target.cwd));
     if target.cwd.is_empty() || !cwd.is_dir() {
         return Err(format!("工作資料夾不存在：{}", target.cwd));
@@ -417,8 +450,14 @@ pub(crate) fn run_with(os: &dyn Os, dir: &Path, req: &SwitchRunReq, launch: &dyn
     if !valid_model(&req.model) {
         return fail("check", "模型名稱不合法", "", false);
     }
-    // 1. 重新確認目標（不信任前端、也不信任先前的查詢結果）
-    let target = match resolve(os, dir, &req.name, Some((req.pid, &req.session_id))) {
+    // 1. 重新確認目標（不信任前端、也不信任先前的查詢結果）：入口照代號認出的程序要和前端帶來的程序編號是同一個，
+    // 對不上＝這一位在查詢之後換了視窗，不碰
+    match window_of(&req.window) {
+        Ok(pid) if pid == req.pid => {}
+        Ok(_) => return fail("check", "這個夥伴的視窗已經換了，請重新操作", "", false),
+        Err(e) => return fail("check", e, "", false),
+    }
+    let target = match resolve(os, dir, req.pid, Some(&req.session_id)) {
         Ok(t) => t,
         Err(e) => return fail("check", e, "", false),
     };
@@ -443,7 +482,8 @@ pub(crate) fn run_with(os: &dyn Os, dir: &Path, req: &SwitchRunReq, launch: &dyn
     if !allowed.contains(&target.pid) {
         return fail("check", "守門：這個程序不允許結束", &manual, false);
     }
-    let old_pids: HashSet<u32> = console::read_sessions(dir).iter().filter(|s| s.get("name").and_then(Value::as_str) == Some(target.name.as_str())).filter_map(|s| s.get("pid").and_then(Value::as_u64).map(|p| p as u32)).collect();
+    // 重開之前就在的工作階段（不論叫什麼）：新對話要是這之外的程序，同名的舊視窗不會被誤認成新的
+    let old_pids: HashSet<u32> = console::read_sessions(dir).iter().filter_map(|s| s.get("pid").and_then(Value::as_u64).map(|p| p as u32)).collect();
 
     // 2. 優雅關閉：先送關閉訊息給主控台視窗，等幾秒；沒走就只強制結束允許清單內的 pid
     // 使用者自己開的視窗（沒有 ASN 承載殼）不送關閉訊息，只結束 claude 與子孫，留下他的終端機；ASN 開的才先送（與 partner_ops、codex_ops 一致）

@@ -256,7 +256,7 @@ impl PartnerOps {
         }
         match hits.as_slice() {
             [] => Err(NO_PARTNER_WINDOW.into()),
-            [w] => switch::resolve(self.env.os(), &self.dirs.sessions, &w.raw, Some((w.pid, &w.session_id))),
+            [w] => switch::resolve(self.env.os(), &self.dirs.sessions, w.pid, Some(&w.session_id)),
             _ => Err(MANY_PARTNER_WINDOWS.into()),
         }
     }

@@ -50,7 +50,8 @@ impl PartnerOps {
     }
 
     /// 這扇視窗之外，還有沒有別的活著的互動式 Claude 視窗現名和它相同。
-    /// 換班送交接請求與查子代理件數目前照視窗名走，同名時送不準，換班入口先靠它擋下（見 `HANDOVER_SAME_NAME`）
+    /// 換班送交接請求（`env.tell`）目前照視窗名寄信，同名時送不準，換班入口先靠它擋下（見 `HANDOVER_SAME_NAME`）；
+    /// 查子代理件數已改照程序編號（`running_agents`），不再受同名影響
     pub(super) fn shares_name_with_other(&self, t: &switch::Target) -> bool {
         !self.live_windows(|w| w.pid != t.pid && Self::window_called(&w.raw, &t.name)).is_empty()
     }

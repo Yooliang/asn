@@ -5,8 +5,15 @@
 //! - 找視窗與顯示／隱藏：Win32 EnumWindows／ShowWindow（必要時用 AttachConsole 取 GetConsoleWindow）。
 use super::PartnerConsoleReq;
 use crate::partner::directory::PartnerDirectory;
+use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+
+/// 照夥伴代號問目錄，那一位現在的程序編號（#2479）：橋沒在跑、目錄沒有這一位的程序、程序已經不在或編號換了別的程式＝找不到。
+/// 查人只走這一支：主控台、子代理、背景工作、換模型的入口都用它定下「是哪個程序」，之後不再拿名字找
+pub(crate) fn pid_of_partner(directory: Option<&PartnerDirectory>, id: &PartnerId, started: &dyn Fn(u32) -> Option<u64>) -> Result<u32, String> {
+    directory.and_then(|d| d.live_pid(id, started)).ok_or_else(|| super::console_resolve::NOT_FOUND.to_string())
+}
 
 impl PartnerConsoleReq {
     /// 命令入口定下要切哪一位（#2479），之後只認這個結果、不拿名字找人。
@@ -16,7 +23,7 @@ impl PartnerConsoleReq {
         use super::console_resolve::{NOT_FOUND, WORKER_REASON};
         let window = match &self.partner_id {
             _ if self.engine.trim().eq_ignore_ascii_case("acp") => Some(Err(WORKER_REASON.to_string())),
-            Some(id) => Some(directory.and_then(|d| d.live_pid(id, started)).ok_or_else(|| NOT_FOUND.to_string())),
+            Some(id) => Some(pid_of_partner(directory, id, started)),
             None if self.pid.is_some() || self.launching => None,
             None => Some(Err(NOT_FOUND.to_string())),
         };
@@ -104,6 +111,15 @@ pub(crate) fn pick_session_pid(sessions: &[Value], name: &str, alive: impl Fn(u3
         .filter(|(_, pid)| alive(*pid))
         .max()
         .map(|(_, pid)| pid)
+}
+
+/// 工作階段記錄裡這個程序編號那一筆（互動式的）的對話編號；沒有這一筆、不是互動式、沒寫編號都是 `None`
+pub(crate) fn session_id_of_pid(sessions: &[Value], pid: u32) -> Option<String> {
+    sessions
+        .iter()
+        .find(|s| s.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)) && s.get("kind").and_then(Value::as_str).map(|k| k == "interactive").unwrap_or(true))
+        .and_then(|s| s.get("sessionId").and_then(Value::as_str))
+        .map(str::to_string)
 }
 
 /// 找得到夥伴程序卻找不到傳統主控台視窗時的原因。Windows Terminal 的分頁共用同一個終端機視窗，

@@ -141,13 +141,13 @@ impl PartnerOps {
     }
 
     /// 前任視窗現在還有幾個子代理在跑；讀不到回 None。
-    /// 外掛狀態查詢（`launch/tasks.rs`）目前只收視窗名，所以只在沒有同名的別扇視窗時才準；換班入口已先擋同名（`shares_name_with_other`）
+    /// 外掛狀態查詢（`launch/tasks.rs`）照這一扇視窗的程序編號查，同名的別扇視窗不會混進來
     pub(crate) fn running_agents(&self, t: &switch::Target) -> Option<usize> {
         let os = self.env.os();
         let v = crate::launch::tasks::query_with(
             &self.dirs.sessions,
             &self.dirs.status,
-            &t.name,
+            Some(t.pid),
             |p| os.alive(p),
             self.env.now_ms(),
         );

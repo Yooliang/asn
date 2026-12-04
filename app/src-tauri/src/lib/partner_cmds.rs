@@ -172,28 +172,32 @@ pub(super) async fn partner_console_set(m: State<'_, bridge::Manager>, req: laun
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn subagents_query(req: launch::SubagentsReq) -> Result<Value, String> {
+pub(super) async fn subagents_query(m: State<'_, bridge::Manager>, req: launch::SubagentsReq) -> Result<Value, String> {
+    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
     launch::subagents_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn tasks_query(req: launch::TasksReq) -> Result<Value, String> {
+pub(super) async fn tasks_query(m: State<'_, bridge::Manager>, req: launch::TasksReq) -> Result<Value, String> {
+    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
     launch::tasks_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn model_switch_query(req: launch::SwitchQueryReq) -> Result<Value, String> {
+pub(super) async fn model_switch_query(m: State<'_, bridge::Manager>, req: launch::SwitchQueryReq) -> Result<Value, String> {
+    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
     launch::model_switch_query(req).await
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn model_switch_run(req: launch::SwitchRunReq) -> Result<Value, String> {
+pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch::SwitchRunReq) -> Result<Value, String> {
+    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
     launch::model_switch_run(req).await
 }
 

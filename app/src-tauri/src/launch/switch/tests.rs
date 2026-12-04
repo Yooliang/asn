@@ -602,13 +602,18 @@ fn env(status: &str) -> (Env, Fake) {
 }
 
 fn run_req() -> SwitchRunReq {
-    SwitchRunReq { name: "擁有者".into(), pid: 220, session_id: "sid-220".into(), model: "sonnet".into() }
+    SwitchRunReq { partner_id: crate::bridge::alert_key::test_partner("擁有者"), pid: 220, session_id: "sid-220".into(), model: "sonnet".into(), window: Some(Ok(220)) }
+}
+
+/// 入口照代號認出 `pid` 這個程序之後的查詢請求；`None`＝入口沒認到這一位
+fn query_req(pid: Option<u32>) -> SwitchQueryReq {
+    SwitchQueryReq { partner_id: crate::bridge::alert_key::test_partner("擁有者"), window: pid.map(Ok) }
 }
 
 #[test]
 fn 查詢_讀到模型與閒置() {
     let (e, f) = env("idle");
-    let q = query_with(&f, &e.dir, &SwitchQueryReq { name: "擁有者".into() });
+    let q = query_with(&f, &e.dir, &query_req(Some(220)));
     assert!(q.ok && q.can_switch && q.idle);
     assert_eq!(q.pid, Some(220));
     assert_eq!(q.session_id.as_deref(), Some("sid-220"));
@@ -618,18 +623,31 @@ fn 查詢_讀到模型與閒置() {
     assert_eq!(j["sessionId"], "sid-220");
 }
 
+/// #2479：同名的兩扇視窗，查詢只看入口認出的那一扇，不會挑到同名的另一扇、也不會因為同名回「不確定」
+#[test]
+fn 查詢_同名兩扇視窗只認被指定那一扇() {
+    let (e, f) = env("idle");
+    write_session(&e.dir, 232, "sid-232", "擁有者", "idle", e.work.to_str().unwrap());
+    f.cmd.borrow_mut().insert(232, "claude.exe --model haiku".into());
+    f.alive.borrow_mut().insert(232);
+    let first = query_with(&f, &e.dir, &query_req(Some(220)));
+    let second = query_with(&f, &e.dir, &query_req(Some(232)));
+    assert_eq!((first.pid, first.model.as_deref()), (Some(220), Some("opus")));
+    assert_eq!((second.pid, second.model.as_deref()), (Some(232), Some("haiku")));
+}
+
 #[test]
 fn 查詢_使用者自己開的視窗與承載殼開的視窗分得出來() {
     // 預設的程序表：父殼是使用者的 pwsh，不是 ASN 承載殼
     let (e, f) = env("idle");
-    let q = query_with(&f, &e.dir, &SwitchQueryReq { name: "擁有者".into() });
+    let q = query_with(&f, &e.dir, &query_req(Some(220)));
     assert!(q.can_switch && q.own_window, "使用者自己開的視窗");
     assert_eq!(serde_json::to_value(&q).unwrap()["ownWindow"], true);
     // 父殼是 ASN 的承載殼
     let (e, mut f) = env("idle");
     f.cmd.borrow_mut().insert(210, format!("powershell.exe {}", local::window_launcher_args("擁有者", "claude.exe", &v(&["--model", "opus"]))));
     f.table = vec![p(4, 0, "system"), p(100, 4, "explorer.exe"), p(210, 100, "powershell.exe"), p(220, 210, "claude.exe"), p(300, 100, "asn.exe")];
-    let q = query_with(&f, &e.dir, &SwitchQueryReq { name: "擁有者".into() });
+    let q = query_with(&f, &e.dir, &query_req(Some(220)));
     assert!(q.can_switch && !q.own_window, "ASN 開的視窗");
 }
 
@@ -687,7 +705,7 @@ fn 切換_asn_開的視窗_才先送關閉訊息() {
 fn 查詢_沒指定模型_model欄位不出現() {
     let (e, f) = env("idle");
     f.cmd.borrow_mut().insert(220, "claude.exe -n 擁有者".into());
-    let q = query_with(&f, &e.dir, &SwitchQueryReq { name: "擁有者".into() });
+    let q = query_with(&f, &e.dir, &query_req(Some(220)));
     assert!(q.can_switch && q.model.is_none());
     assert!(serde_json::to_value(&q).unwrap().get("model").is_none());
 }
@@ -695,7 +713,7 @@ fn 查詢_沒指定模型_model欄位不出現() {
 #[test]
 fn 查詢_忙碌不閒置_有原因() {
     let (e, f) = env("busy");
-    let q = query_with(&f, &e.dir, &SwitchQueryReq { name: "擁有者".into() });
+    let q = query_with(&f, &e.dir, &query_req(Some(220)));
     assert!(q.can_switch && !q.idle);
     assert!(q.reason.unwrap().contains("閒置"));
 }
@@ -703,13 +721,15 @@ fn 查詢_忙碌不閒置_有原因() {
 #[test]
 fn 查詢_找不到_讀不到命令列_不是claude() {
     let (e, f) = env("idle");
-    assert!(!query_with(&f, &e.dir, &SwitchQueryReq { name: "沒這個人".into() }).can_switch);
-    assert!(!query_with(&f, &e.dir, &SwitchQueryReq { name: "".into() }).ok);
+    assert!(!query_with(&f, &e.dir, &query_req(Some(999))).can_switch, "入口認出的程序沒有工作階段記錄");
+    let none = query_with(&f, &e.dir, &query_req(None));
+    assert!(none.ok && !none.can_switch, "入口沒認到這一位＝找不到，不退回拿名字猜");
+    assert_eq!(none.reason.as_deref(), Some("找不到這個夥伴的 Claude 視窗"));
     f.cmd.borrow_mut().remove(&220);
-    let q = query_with(&f, &e.dir, &SwitchQueryReq { name: "擁有者".into() });
+    let q = query_with(&f, &e.dir, &query_req(Some(220)));
     assert!(!q.can_switch && q.reason.unwrap().contains("啟動參數"));
     f.cmd.borrow_mut().insert(220, "notepad.exe".into());
-    let q = query_with(&f, &e.dir, &SwitchQueryReq { name: "擁有者".into() });
+    let q = query_with(&f, &e.dir, &query_req(Some(220)));
     assert!(!q.can_switch && q.reason.unwrap().contains("不是 Claude"));
 }
 
@@ -732,7 +752,10 @@ fn 切換_編號或名字或pid對不上_拒絕() {
     r.pid = 999;
     assert_eq!(run_with(&f, &e.dir, &r, &|_| panic!(), &quick())["stage"], "check");
     let mut r = run_req();
-    r.name = "別人".into(); // pid 220 的名字是擁有者
+    r.window = Some(Ok(231)); // 入口認出的是另一位夥伴的程序（前端帶的 220 不是這位現在的視窗）
+    assert_eq!(run_with(&f, &e.dir, &r, &|_| panic!(), &quick())["stage"], "check");
+    let mut r = run_req();
+    r.window = None; // 入口沒認到這一位
     assert_eq!(run_with(&f, &e.dir, &r, &|_| panic!(), &quick())["stage"], "check");
     let mut r = run_req();
     r.model = "opus; rm -rf".into();
@@ -745,7 +768,7 @@ fn 切換_不碰自己() {
     let (e, f) = env("idle");
     write_session(&e.dir, 300, "sid-300", "ASN", "idle", e.work.to_str().unwrap());
     f.cmd.borrow_mut().insert(300, "claude.exe".into());
-    let r = run_with(&f, &e.dir, &SwitchRunReq { name: "ASN".into(), pid: 300, session_id: "sid-300".into(), model: "opus".into() }, &|_| panic!(), &quick());
+    let r = run_with(&f, &e.dir, &SwitchRunReq { partner_id: crate::bridge::alert_key::test_partner("ASN"), pid: 300, session_id: "sid-300".into(), model: "opus".into(), window: Some(Ok(300)) }, &|_| panic!(), &quick());
     assert_eq!(r["ok"], false);
     assert!(f.terminated.borrow().is_empty());
 }

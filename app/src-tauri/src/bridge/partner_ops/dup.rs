@@ -54,7 +54,7 @@ impl PartnerOps {
         if (self.protect)(&raw, pid) || (self.protect)(&shown, pid) {
             return (false, PROTECTED.into());
         }
-        let t = match switch::resolve(self.env.os(), &self.dirs.sessions, &raw, Some((pid, &w.session_id))) {
+        let t = match switch::resolve(self.env.os(), &self.dirs.sessions, pid, Some(&w.session_id)) {
             Ok(t) => t,
             Err(e) => return (false, format!("沒關掉：{e}")),
         };

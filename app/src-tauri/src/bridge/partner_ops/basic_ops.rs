@@ -212,7 +212,10 @@ impl PartnerOps {
         if let Err(e) = self.guard(&t2) {
             return failed(e);
         }
-        let req = SwitchRunReq { name: t2.name.clone(), pid: t2.pid, session_id: t2.session_id.clone(), model: op.model.clone() };
+        let Ok(partner) = op.partner_id.parse::<PartnerId>() else {
+            return failed(addressed::UNKNOWN_PARTNER);
+        };
+        let req = SwitchRunReq::of_window(partner, t2.pid, t2.session_id.clone(), op.model.clone());
         let env = self.env.clone();
         let v = switch::run_with(self.env.os(), &self.dirs.sessions, &req, &move |plan| env.launch(plan), &self.env.timing());
         if v.get("ok").and_then(Value::as_bool) == Some(true) {
