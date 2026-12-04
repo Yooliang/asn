@@ -20,13 +20,14 @@ pub(crate) const NOTICE_COUNT_MAX: u32 = 100;
 pub(crate) type LedgerWriter = Arc<dyn Fn(&std::path::Path, &str) -> Result<(), String> + Send + Sync>;
 
 /// 鎖內取好、放鎖後才寫的一次存檔（見 `CompactState::prepare_flush`）
-struct Flush {
-    file: PathBuf,
-    snap: compact::Snapshot,
+/// 欄位與 `write_flush` 開到測試看得到（`pub(super)`），好直接餵「新的一版先到、舊的一版後到」驗證排隊與略過舊版的規則
+pub(super) struct Flush {
+    pub(super) file: PathBuf,
+    pub(super) snap: compact::Snapshot,
     /// 寫檔排隊用：同一時間只有一個人在寫（暫存檔不會互相踩），裡面是已經寫進檔案的最新一版；
     /// 輪到時發現自己這一版比已寫的舊，就不寫了（寫了會把新的蓋掉）
-    io: Arc<Mutex<u64>>,
-    writer: Option<LedgerWriter>,
+    pub(super) io: Arc<Mutex<u64>>,
+    pub(super) writer: Option<LedgerWriter>,
 }
 
 #[derive(Default)]
@@ -214,7 +215,7 @@ impl PartnerOps {
 
     /// 把一份存檔內容寫進檔案。**呼叫端不能持有 compact 鎖**：這裡會碰檔案系統，所以也只在 blocking 執行緒呼叫（async 的呼叫端走 `flush_ledger`）。
     /// 先排隊（同一時間只有一個人在寫），輪到時發現已經有更新的一版寫過了就不寫；寫完才進鎖記結果
-    fn write_flush(&self, f: Flush) {
+    pub(super) fn write_flush(&self, f: Flush) {
         let res = {
             let mut written = f.io.lock().unwrap_or_else(|e| e.into_inner());
             if f.snap.rev <= *written {
@@ -372,12 +373,14 @@ impl PartnerOps {
             acts
         })
         .await;
-        // 巡檢裡出了意外（panic）就吞掉、這一輪略過：下一個 30 秒照常再巡，不讓一次意外把整個收發室的定時迴圈帶倒。
-        // 不是靜默：原因寫進 log（只放 log、不上畫面）；工作管理員那一列這一輪沒更新，下一輪會補上
+        // 巡檢裡出了意外（panic）就吞掉、不往外傳：不讓一次意外把整個收發室的定時迴圈帶倒。不是靜默：原因寫進 log（只放 log、不上畫面）。
+        // 已知限制（根治另案）：意外若發生在 `step` 之前（掃描、讀額度），狀態機什麼都沒動，下一個 30 秒照常再巡；
+        // 若發生在 `step` 之後（`publish_view`、`prepare_flush`、`write_flush`），`step` 已經把視窗標成「交接中」、也記了叫過，
+        // 但回傳的動作清單跟著丟了，沒人會去呼叫 `finish`，那個視窗會卡在「交接中」；同一輪被取走的手動交接請求也跟著丟了
         let acts = match patrol {
             Ok(acts) => acts,
             Err(e) => {
-                self.log.line(&format!("compact: 巡檢出了意外，這一輪略過，下一輪再巡：{}", clean(&e.to_string(), 160)));
+                self.log.line(&format!("compact: 巡檢出了意外，這一輪的動作沒有執行：{}", clean(&e.to_string(), 160)));
                 return;
             }
         };

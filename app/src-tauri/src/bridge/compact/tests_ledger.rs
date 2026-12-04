@@ -225,6 +225,20 @@ fn _2705_取快照與寫完回報_寫的期間又改過就還沒存完_遲到的
     assert!(!l.is_dirty());
 }
 
+#[test]
+fn _2705_回報存好的版本不會超過現在的版本_換掉紀錄後才到的舊回報不能害後來的改動被當成已存() {
+    let key = AlertKey::of(None, Some(S1)).unwrap();
+    // 紀錄已經換成全新的一份（版本 0）之後，舊的一份的存檔才寫完，遲到回報「第 3 版存好了」
+    let mut l = Ledger::default();
+    l.saved(3);
+    assert!(!l.is_dirty(), "沒有任何改動，不算沒存");
+    for _ in 0..3 {
+        l.mark_called(key.clone(), 2, T0); // 新的一份改到第 3 版：版本追上遲到回報的數字
+    }
+    assert!(l.is_dirty(), "版本追上來的那一刻，不能被誤判成已存（少存一次）");
+    assert!(l.snapshot().unwrap().is_some());
+}
+
 // ---------- 存檔的樣子、壞檔、讀不懂 ----------
 
 #[test]

@@ -2,6 +2,45 @@
 //! 起因：Windows 上防毒軟體鎖著檔時，寫檔會卡好幾百毫秒、還重試好幾次；持著鎖做會擋住巡檢，在 async 函式裡做會卡住 tokio 的工作執行緒。
 //! 做法：鎖內取好內容（快照），放鎖後在 blocking 執行緒寫，寫完才再進鎖記結果。
 use super::*;
+use crate::bridge::compact::Snapshot;
+use crate::bridge::partner_ops::compact::{Flush, LedgerWriter};
+
+/// 寫檔排隊的規則（較舊的一版輪到時不寫）：直接餵 `write_flush`「新的一版先到、舊的一版後到」。
+/// 寫檔函式把每次寫的內容記下來，內容就是 `rev<版本>`；`fail_on` 內容相同的那一次回失敗
+fn queue_rig(r: &Rig, fail_on: &'static str) -> (Arc<Mutex<Vec<String>>>, impl Fn(u64) -> Flush) {
+    let writes = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (w, file, io) = (writes.clone(), r.tmp.path().join("queue.json"), Arc::new(Mutex::new(0u64)));
+    let writer: LedgerWriter = Arc::new(move |f, body| {
+        w.lock().unwrap().push(body.to_string());
+        if body == fail_on {
+            return Err("防毒軟體鎖著檔".to_string());
+        }
+        std::fs::write(f, body).map_err(|e| e.to_string())
+    });
+    (writes, move |rev| Flush { file: file.clone(), snap: Snapshot { rev, body: format!("rev{rev}") }, io: io.clone(), writer: Some(writer.clone()) })
+}
+
+#[test]
+fn _2705_存檔排隊_新的一版先寫了_舊的一版輪到時不寫_檔案內容留新的() {
+    let r = rig(Opt::default());
+    let (writes, flush) = queue_rig(&r, "");
+    r.ops.write_flush(flush(6));
+    r.ops.write_flush(flush(5)); // 慢的人後到：已經有第 6 版寫進去了，寫第 5 版會把新的蓋掉
+    assert_eq!(*writes.lock().unwrap(), ["rev6"], "只寫一次，而且是新的那一版");
+    assert_eq!(std::fs::read_to_string(r.tmp.path().join("queue.json")).unwrap(), "rev6");
+}
+
+#[test]
+fn _2705_存檔排隊_新的一版寫失敗_舊的一版輪到仍要寫_寫進去的版本不再重寫() {
+    let r = rig(Opt::default());
+    let (writes, flush) = queue_rig(&r, "rev6");
+    r.ops.write_flush(flush(6)); // 失敗：沒有任何一版寫進檔案
+    r.ops.write_flush(flush(5)); // 輪到第 5 版：不能因為第 6 版「試過」就跳過，不然檔案一直是空的
+    assert_eq!(*writes.lock().unwrap(), ["rev6", "rev5"]);
+    assert_eq!(std::fs::read_to_string(r.tmp.path().join("queue.json")).unwrap(), "rev5");
+    r.ops.write_flush(flush(5)); // 同一版已經寫進去了：不重寫
+    assert_eq!(writes.lock().unwrap().len(), 2, "寫進去的那一版不再重寫");
+}
 
 /// 寫檔那一刻的樣子（測試把寫檔的函式換成會記錄的版本）
 #[derive(Default)]

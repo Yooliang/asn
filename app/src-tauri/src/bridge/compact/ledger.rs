@@ -189,13 +189,16 @@ impl Ledger {
         Ok(Some(Snapshot { rev: self.rev, body: body.to_string() }))
     }
 
-    /// 這一版已經寫進檔案了。寫的期間紀錄又改過的話（版本比 `rev` 新），仍然算沒存完，下一次再存
+    /// 這一版已經寫進檔案了。寫的期間紀錄又改過的話（版本比 `rev` 新），仍然算沒存完，下一次再存。
+    /// 版本不會超過現在的版本：換掉整份紀錄（`set_compact_store_with`）之後才抵達的舊回報，不能把「已存」設得比現在的版本大——
+    /// 「有改過」是看兩個版本相不相等，設大了之後版本追上來的那一刻會誤判成「已存」，少存一次
     pub fn saved(&mut self, rev: u64) {
-        self.saved_rev = self.saved_rev.max(rev);
+        self.saved_rev = self.saved_rev.max(rev.min(self.rev));
     }
 
-    /// 取快照＋寫檔＋回報一氣呵成（原子寫入）。給不在乎持鎖的呼叫端（測試）；正式程式走 `snapshot`、鎖外寫、`saved`。
+    /// 取快照＋寫檔＋回報一氣呵成（原子寫入）。只有測試用（正式程式走 `snapshot`、鎖外寫、`saved`，見 `PartnerOps::write_flush`）。
     /// 成功才把「有改過」清掉，失敗留著，下一輪再存
+    #[cfg(test)]
     pub fn save(&mut self, file: &Path) -> Result<(), String> {
         let Some(snap) = self.snapshot()? else { return Ok(()) };
         write_body(file, &snap.body)?;

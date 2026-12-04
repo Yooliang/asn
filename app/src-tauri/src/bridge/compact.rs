@@ -23,7 +23,9 @@ use crate::key_tables::SessionIdTable;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 mod gauge;
@@ -348,11 +350,14 @@ impl Tracker {
         Tracker { ledger, ..Tracker::default() }
     }
 
-    /// 紀錄有改過、還沒存檔
+    /// 紀錄有改過、還沒存檔（只有測試用；正式程式看 `ledger_snapshot`）
+    #[cfg(test)]
     pub fn ledger_dirty(&self) -> bool {
         self.ledger.is_dirty()
     }
 
+    /// 取快照＋寫檔＋回報一氣呵成（只有測試用；正式程式鎖內取快照、鎖外寫，見 `PartnerOps::write_flush`）
+    #[cfg(test)]
     pub fn save_ledger(&mut self, file: &Path) -> Result<(), String> {
         self.ledger.save(file)
     }

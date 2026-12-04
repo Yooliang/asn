@@ -294,18 +294,21 @@ pub fn read_mod_context(dir: &Path, sid: &str, now_ms: u64) -> Option<(u8, u64)>
     Some((ctx?, ctx_at?))
 }
 
+/// 狀態檔 context.percent 的原始數字（不是數字、NaN、無限大回 None）：取值只有這一處，兩個範圍判斷（`context_pct_of`、`context_pct_for_call`）各自套自己的規則
+fn context_percent_raw(v: &Value) -> Option<f64> {
+    v.get("context")?.get("percent")?.as_f64().filter(|p| p.is_finite())
+}
+
 /// 狀態檔 context.percent → 0～100 整數（小數四捨五入）；不是數字、負數、超過 100、NaN 一律當沒有（名單顯示用）
 pub fn context_pct_of(v: &Value) -> Option<u8> {
-    let p = v.get("context")?.get("percent")?.as_f64()?;
-    if p.is_finite() && (0.0..=100.0).contains(&p) { Some(p.round() as u8) } else { None }
+    context_percent_raw(v).filter(|p| (0.0..=100.0).contains(p)).map(|p| p.round() as u8)
 }
 
 /// 同上，但給「叫夥伴交接」的觸發判斷用：超過 100 的讀數（用量已經超出上限，例如算到 101、150）夾成 100，而不是當讀不到——
 /// 用量爆掉的視窗最該叫它交接，當成讀不到反而會退回「壓縮完才叫」、等到下一次壓縮才動。
 /// 不是數字、負數、NaN 照舊當沒有；名單顯示維持 `context_pct_of` 的樣子，不動
 pub fn context_pct_for_call(v: &Value) -> Option<u8> {
-    let p = v.get("context")?.get("percent")?.as_f64()?;
-    if p.is_finite() && p >= 0.0 { Some(p.min(100.0).round() as u8) } else { None }
+    context_percent_raw(v).filter(|p| *p >= 0.0).map(|p| p.min(100.0).round() as u8)
 }
 
 /// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
