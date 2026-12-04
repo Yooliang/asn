@@ -236,7 +236,7 @@ test('樣式：三種外觀都有；用量列的規則不寫死色碼；手機�
 
 test('手機頁：對話傳 usageBar 與 @usage-open、有用量抽屜、「⋯」選單的「用量」只在關掉時出現、設定→外觀有開關', () => {
   const html = read('ui/pages/m/m.html')
-  assert.match(html, /:usage-bar="usageBar" @usage-open="openUsage"/)
+  assert.match(html, /:usage-bar="usageBar" :usage-account="usageAccount" @usage-open="openUsage"/)
   assert.match(html, /nav\.sheet === 'usage' && usageSheetView/)
   assert.match(html, /v-if="usageMenuShown"[^>]*@click="pickUsage"/)
   assert.match(html, /<asn-look-panel [^>]*:usage-bar="usageBar"[^>]*@usage-bar="setUsageBar"/)
@@ -274,4 +274,67 @@ test('自動交接次數：後台不帶就用本機設定值補；本機也沒�
   assert.equal(usageView(F({}, noLimit), { compactLimit: 5 }).compact.hot, false)
   assert.equal(usageView(F({}, noLimit)).compact.hot, false)
   assert.equal(usageView(F({}, U({ compact: 3, compactLimit: 4 })), { compactLimit: 2 }).compact.hot, false, '後台有帶的以後台為準')
+})
+
+test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新計算回的新數字立刻換上；沿用舊數字多一行小字', async () => {
+  const gets = []
+  const api = { usageGet: async id => { gets.push(id); return { total: 500_000, here: 100_000, before: 400_000, sub: 0, cache_read: 0, age_s: 5, kept_old: true } }, usageRecalc: async () => ({ total: 900_000, here: 100_000, before: 800_000, sub: 0, cache_read: 0, age_s: 0, kept_old: false }) }
+  const f = F({ node: 'M1' })
+  const m = await mountPane(V => V.reactive({ friend: f, log: [], noBar: true, selfNode: 'M1', usageApi: api }))
+  try {
+    await settle(m)
+    assert.deepEqual(gets, [f.partnerId]); assert.match(m.find('.usage-tokens b').textContent, /50 萬/, '不是同步來的 168 萬')
+    assert.match(m.find('.usage-pop .usage-kept-old').textContent, /沿用先前算好的數字/)
+    await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m)
+    assert.match(m.find('.usage-tokens b').textContent, /90 萬/); assert.equal(m.find('.usage-kept-old'), null)
+  } finally { m.unmount() }
+})
+
+test('ChatPane：非本機夥伴不讀本機命令、用後台那份；重新計算鈕灰掉並說明在別台電腦', async () => {
+  let called = 0
+  const api = { usageGet: async () => { called++; return { total: 1, here: 1, before: 0, sub: 0, cache_read: 0, age_s: 0, kept_old: false } }, usageRecalc: async () => { called++ } }
+  const m = await mountPane(V => V.reactive({ friend: F({ node: 'M2' }), log: [], noBar: true, selfNode: 'M1', usageApi: api }))
+  try {
+    await settle(m)
+    assert.equal(called, 0); assert.match(m.find('.usage-tokens b').textContent, /168 萬/)
+    assert.equal(m.find('.usage-recalc').getAttribute('aria-disabled'), 'true')
+    assert.match(m.find('.usage-recalc').getAttribute('title'), /這位夥伴在別台電腦，要到那台電腦重新計算/)
+    await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m); assert.equal(called, 0)
+  } finally { m.unmount() }
+})
+
+test('ChatPane：自動交接次數從本機設定（compactLimit）補，只對本機夥伴；沒給就不亮琥珀', async () => {
+  const hot = u => mountPane(V => V.reactive({ friend: F({ node: 'M1' }, U({ compact: 3, compactLimit: null })), log: [], noBar: true, selfNode: 'M1', ...u }))
+  const a = await hot({ compactLimit: 3 }), b = await hot({}), c = await mountPane(V => V.reactive({ friend: F({ node: 'M2' }, U({ compact: 3, compactLimit: null })), log: [], noBar: true, selfNode: 'M1', compactLimit: 3 }))
+  try { assert.ok(a.find('.usage-compact.is-hot')); assert.equal(b.find('.usage-compact.is-hot'), null); assert.equal(c.find('.usage-compact.is-hot'), null, '別台電腦的設定不是這台的') } finally { a.unmount(); b.unmount(); c.unmount() }
+})
+
+test('runRecalc：Tauri 丟的是字串也轉成白話並記原文；回新數字就帶 usage', async () => {
+  const { runRecalc } = await import('../../ui/lib/usage/usage-recalc.mjs')
+  const logs = []
+  const bad = await runRecalc({ api: { usageRecalc: async () => { throw '找不到對話檔 secret' } }, partnerId: 'p1', log: (...a) => logs.push(a.join(' ')) })
+  assert.equal(bad.error, '找不到這位夥伴的對話記錄'); assert.match(logs[0], /找不到對話檔 secret/)
+  const ok = await runRecalc({ api: { usageRecalc: async () => ({ total: 7 }) }, partnerId: 'p1' })
+  assert.deepEqual(ok, { ok: true, usage: { total: 7 } })
+})
+
+test('帳號信箱：用既有帳號列表查那台電腦使用中的帳號；查不到或不只一個走「帳號不明」；自訂設定資料夾的視窗不顯示', async () => {
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const e = (account, nodes) => ({ vendor: 'claude', account, plan: 'max', nodes, windows: [] })
+  const roster = { accounts: [e('x@example.test', [{ node: 'M1', current: true }]), e('y@example.test', [{ node: 'M2', current: true }]), e('z@example.test', [{ node: 'M2', current: true }])] }
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, roster), { vendor: 'claude', email: 'x@example.test' })
+  assert.deepEqual(usageAccountOf({ node: 'M2', engine: 'claude' }, roster), { vendor: 'claude', email: '', unknown: true }, '同一台兩個使用中＝不猜')
+  assert.equal(usageAccountOf({ node: 'M3', engine: 'claude' }, roster).unknown, true)
+  assert.equal(usageAccountOf({ node: 'M1', engine: 'claude' }, null).unknown, true, '列表讀不到')
+  assert.equal(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: true }, roster), null)
+  assert.equal(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), null)
+  const v = usageView(F(), { account: { vendor: 'claude', email: '', unknown: true } })
+  assert.equal(v.account.email, '帳號不明'); assert.doesNotMatch(JSON.stringify(v), /example/)
+})
+
+test('接線守門：兩個電腦畫面與手機都把帳號查詢接進對話窗；電腦畫面接 usageApi 與本機交接次數', () => {
+  assert.match(read('ui/pages/list/list.html'), /:usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit"/)
+  assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi"/)
+  assert.match(read('ui/pages/m/m.html'), /:usage-account="usageAccount"/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /usage_get[\s\S]*usage_recalc/)
 })

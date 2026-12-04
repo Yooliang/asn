@@ -24,6 +24,7 @@ export const USAGE_TEXT = Object.freeze({
   sub: '其中子代理',
   cache: n => `不含重複讀取的 ${n}`,
   keptOld: '部分舊對話記錄已不在這台電腦，沿用先前算好的數字',
+  acctUnknown: '帳號不明',
   recalc: '重新計算',
   recalcBusy: '正在重新計算，請稍候',
   recalcTip: '請夥伴所在的電腦重新加總，算完會更新',
@@ -90,7 +91,8 @@ const nameOf = v => (typeof v === 'string' ? v.trim() : '')
  */
 export function usageView(friend, { staleMs = STALE_MS, local = null, account = null, isLocal = true, compactLimit = null } = {}) {
   const u = friend?.usage && typeof friend.usage === 'object' ? friend.usage : null
-  const acct = account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
+  const acct = account?.unknown === true ? { vendor: nameOf(account.vendor), email: USAGE_TEXT.acctUnknown, unknown: true }
+    : account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
   const claude = !friend?.engine || friend.engine === 'claude'   // Codex、Gemini 等一律沒有用量資料
   if (!u || u.has !== true || !claude) return { mode: 'none', account: acct, none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, calc: 'idle', recalc: null, stale: null }
 
