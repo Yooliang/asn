@@ -1,0 +1,313 @@
+// #2702／#2710／#2704：名單旁的提示收進「通知」分頁、每一條都有能做的事。
+// 舊內建通道夥伴（等級 A，有按鈕）與還沒更新的電腦上的夥伴（等級 C，能關掉）是通知分頁最上面的本機通知列；
+// 夥伴操作失敗改走位置 D 的結果提示。這支測純邏輯（真資料、真的 Vue 掛載）與接線守門；真瀏覽器的畫面見 PR 截圖。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { mountComponent } from '../helpers/render.mjs'
+import {
+  DISMISSED_KEY, AsnNoticeList, buildLocalNotices, confirmOf, createLocalNoticeStore, pruneDismissed, readDismissed, unnumberedBatchKey, writeDismissed
+} from '../../ui/lib/notice/notice-local.mjs'
+import { createKeylessWatch } from '../../ui/lib/partner/keyless-watch.mjs'
+import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
+import { UNKNOWN_PARTNER_PLAIN, isUnknownPartner, opErrorText, progressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
+import { PID, fid } from '../fake-relay.mjs'
+
+const read = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+// 給人看的字不能出現這些：檔名、內部名詞
+const INTERNAL = /agents\.json|登記|代號|worker_id|partner_id/
+const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => void m.set(k, String(v)), m } }
+const NAMES = { Q: '辦公室', R: '工作機' }
+const U3 = [{ node: 'R', name: '報表' }, { node: 'Q', name: '審稿' }, { node: 'R', name: '客服' }]
+
+// ---------- #2710：還沒更新的電腦上的夥伴 ----------
+test('_2702_通知列_沒有編號的夥伴列出名字與電腦名_寫明影響與怎麼回來_用詞是使用者的話', () => {
+  const [row, ...rest] = buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES })
+  assert.equal(rest.length, 0)
+  assert.equal(row.kind, 'unnumbered'); assert.equal(row.level, 'C'); assert.equal(row.dismissible, true)
+  for (const need of ['審稿', '報表', '客服', '辦公室', '工作機']) assert.ok(row.text.includes(need), `要寫出 ${need}`)
+  assert.ok(row.text.includes('在「工作機」這台電腦：報表、客服'), '同一台電腦的夥伴寫在一起')
+  assert.match(row.text, /不在名單上，也不能對話/, '影響')
+  assert.match(row.text, /可能還不是最新版/, '畫面拿不到對方版本：只能寫「可能」，不寫成肯定句')
+  assert.match(row.text, /到那台電腦更新後，它們就會回到名單/, '怎麼回來')
+  assert.ok(row.text.includes('「辦公室」、「工作機」'), '寫出是哪幾台電腦')
+  assert.doesNotMatch(row.title + row.text + row.note + row.actions.map(a => a.label).join(''), INTERNAL)
+  assert.match(row.title, /^有 3 位夥伴/)
+})
+test('_2702_通知列_電腦名查不到就寫另一台電腦_不外露節點代號', () => {
+  const [row] = buildLocalNotices({ unnumberedList: [{ node: 'ZZ9', name: '甲' }], nodeNames: {} })
+  assert.ok(row.text.includes('「另一台電腦」') && !row.text.includes('ZZ9'))
+})
+test('_2702_通知列_原因消失就消失_沒有清單與壞資料不出列', () => {
+  assert.deepEqual(buildLocalNotices({ unnumberedList: [] }), [])
+  assert.deepEqual(buildLocalNotices({}), [])
+  assert.deepEqual(buildLocalNotices({ unnumberedList: [null, {}, { node: 'Q' }] }), [])
+  assert.deepEqual(buildLocalNotices({ keyless: { removable: [], config: [] } }), [])
+})
+test('_2702_批次鑰匙_穩定_與順序無關_重複不影響_多一位就不同', () => {
+  const a = unnumberedBatchKey(U3)
+  assert.equal(a, unnumberedBatchKey([...U3].reverse()))
+  assert.equal(a, unnumberedBatchKey([...U3, U3[0]]))
+  assert.notEqual(a, unnumberedBatchKey([...U3, { node: 'Q', name: '新的一位' }]))
+  assert.notEqual(a, unnumberedBatchKey(U3.slice(1)))
+  assert.notEqual(unnumberedBatchKey([{ node: 'A', name: 'BC' }]), unnumberedBatchKey([{ node: 'AB', name: 'C' }]), '節點與名字之間要有分隔，不能黏在一起')
+  assert.equal(unnumberedBatchKey(null), '')
+})
+test('_2702_關掉_同一批不再出現_有新的一位才再提醒_順序不同仍是同一批', () => {
+  const dismissed = { keyless: '', unnumbered: unnumberedBatchKey(U3) }
+  assert.deepEqual(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed }), [])
+  assert.deepEqual(buildLocalNotices({ unnumberedList: [...U3].reverse(), nodeNames: NAMES, dismissed }), [])
+  const more = buildLocalNotices({ unnumberedList: [...U3, { node: 'Q', name: '新的一位' }], nodeNames: NAMES, dismissed })
+  assert.equal(more.length, 1); assert.ok(more[0].text.includes('新的一位'))
+})
+test('_2702_關掉的記錄_存本機_讀寫包例外_壞資料當沒關過', () => {
+  const st = memStore()
+  writeDismissed({ keyless: 'k', unnumbered: 'u' }, st)
+  assert.ok(st.m.has(DISMISSED_KEY) && DISMISSED_KEY === 'asnNoticeDismissedBatch')
+  assert.deepEqual(readDismissed(st), { keyless: 'k', unnumbered: 'u' })
+  for (const bad of ['{', '[]', 'null', '{"unnumbered":5}']) assert.deepEqual(readDismissed(memStore({ [DISMISSED_KEY]: bad })), { keyless: '', unnumbered: '' }, bad)
+  const boom = { getItem() { throw new Error('被擋') }, setItem() { throw new Error('被擋') } }
+  assert.deepEqual(readDismissed(boom), { keyless: '', unnumbered: '' })
+  assert.doesNotThrow(() => writeDismissed({}, boom), '存不進去不丟錯')
+  assert.deepEqual(readDismissed(null), { keyless: '', unnumbered: '' })
+})
+test('_2702_關掉的狀態_重開仍關著_原因消失才清記錄_還不知道時不洗掉', () => {
+  const store = memStore()
+  const s1 = createLocalNoticeStore({ storage: store })
+  const [row] = buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s1.st })
+  s1.dismiss(row)
+  const s2 = createLocalNoticeStore({ storage: store })   // 重開
+  assert.deepEqual(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s2.st }), [])
+  s2.prune({ unnumberedList: null })   // 名單還沒載入：不能一開機就把記錄洗掉
+  assert.equal(readDismissed(store).unnumbered, unnumberedBatchKey(U3))
+  s2.prune({ unnumberedList: U3 })
+  assert.equal(readDismissed(store).unnumbered, unnumberedBatchKey(U3), '原因還在，記錄留著')
+  s2.prune({ unnumberedList: [] })   // 它們都拿到編號了
+  assert.equal(readDismissed(store).unnumbered, '', '原因消失，記錄清掉')
+  assert.equal(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s2.st }).length, 1, '之後又出現同一批，是新的狀況，要再提醒')
+  assert.deepEqual(pruneDismissed({ keyless: 'x', unnumbered: 'y' }, { keyless: { removable: [], config: [] } }), { keyless: '', unnumbered: 'y' })
+})
+test('_2702_關掉的狀態_存不進去也不壞_只是下次再出現', () => {
+  const boom = { getItem() { return null }, setItem() { throw new Error('滿了') } }
+  const s = createLocalNoticeStore({ storage: boom })
+  const [row] = buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s.st })
+  s.dismiss(row)
+  assert.deepEqual(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s.st }), [], '這次開著期間仍然關著')
+})
+
+// ---------- #2702：舊內建通道夥伴 ----------
+const KL = { removable: ['Gemini'], config: ['Gemini', 'Grok'] }
+test('_2702_通知列_舊內建通道夥伴_白話_不出現檔名與內部名詞_有補編號與移除兩個按鈕', () => {
+  const [row] = buildLocalNotices({ keyless: KL })
+  assert.equal(row.kind, 'keyless'); assert.equal(row.level, 'A'); assert.equal(row.dismissible, true)
+  assert.match(row.title, /^有 2 位內建通道夥伴現在不會出現在名單上$/, '去重後兩位')
+  assert.match(row.text, /不會出現在名單|先略過/); assert.match(row.text, /補好編號並重新載入/)
+  assert.doesNotMatch(row.title + row.text, INTERNAL)
+  assert.deepEqual(row.actions.map(a => [a.id, a.label, a.disabled]), [['fill', '補好編號並重新載入', false], ['remove', '移除全部舊筆', false]])
+})
+test('_2702_通知列_只有名冊舊筆時沒有補編號鈕_只有設定檔舊筆時沒有移除鈕', () => {
+  assert.deepEqual(buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0].actions.map(a => a.id), ['remove'])
+  assert.deepEqual(buildLocalNotices({ keyless: { removable: [], config: ['乙'] } })[0].actions.map(a => a.id), ['fill'])
+})
+test('_2702_通知列_進行中按鈕變灰寫進行中_上次沒成功說一聲', () => {
+  const f = buildLocalNotices({ keyless: { ...KL, filling: true } })[0]
+  assert.deepEqual(f.actions.map(a => [a.id, a.label, a.disabled]), [['fill', '補好中…', true], ['remove', '移除全部舊筆', true]])
+  const r = buildLocalNotices({ keyless: { ...KL, removing: true } })[0]
+  assert.deepEqual(r.actions.map(a => [a.label, a.disabled]), [['補好編號並重新載入', true], ['移除中…', true]])
+  assert.match(buildLocalNotices({ keyless: { ...KL, failed: true } })[0].text, /上次移除沒成功，可以再按一次/)
+})
+test('_2702_通知列_舊內建通道夥伴可關_同一批不再出現_換一批再出現', () => {
+  const batch = buildLocalNotices({ keyless: KL })[0].batch
+  assert.deepEqual(buildLocalNotices({ keyless: KL, dismissed: { keyless: batch } }), [])
+  assert.equal(buildLocalNotices({ keyless: { ...KL, config: [...KL.config, '丁'] }, dismissed: { keyless: batch } }).length, 1)
+})
+test('_2702_確認框_補編號寫明動到哪幾位_做什麼_可還原_移除是危險鈕', () => {
+  const fill = confirmOf('fill', KL)
+  assert.match(fill.text, /這 2 位（Gemini、Grok）補好編號並重新載入/); assert.match(fill.text, /備份/); assert.match(fill.text, /還原/)
+  assert.equal(fill.danger, false); assert.equal(fill.yes, '補好並重新載入')
+  const rm = confirmOf('remove', KL)
+  assert.match(rm.text, /移除名冊裡 1 筆舊的內建通道夥伴（Gemini）/); assert.equal(rm.danger, true); assert.equal(rm.yes, '移除全部舊筆')
+  assert.doesNotMatch(fill.text + rm.text, INTERNAL)
+})
+
+const lines = m => [...m.findAll('.ln-line')].map(x => x.textContent)
+test('_2702_元件_按鈕送出事件_按了先出確認框_沒有確認不動', { timeout: 10000 }, async () => {
+  const rows = buildLocalNotices({ keyless: KL })
+  const m = mountComponent(AsnNoticeList, V => V.reactive({ rows, confirm: null }))
+  try {
+    assert.ok(m.find('.ln-title').textContent.includes('不會出現在名單上'))
+    await m.trigger(m.findByText('補好編號並重新載入', 'button'), 'click')
+    assert.deepEqual(m.emitted('action').map(a => [a[0].kind, a[1]]), [['keyless', 'fill']])
+    assert.deepEqual(m.emitted('yes') ?? [], [], '按鈕只是要求確認，還沒有任何動作')
+    await m.trigger(m.findByText('關掉', 'button'), 'click')
+    assert.equal(m.emitted('dismiss').length, 1)
+  } finally { m.unmount() }
+})
+test('_2702_元件_確認框取代那則通知的內容_確定與取消各發一個事件', { timeout: 10000 }, async () => {
+  const rows = buildLocalNotices({ keyless: KL })
+  const m = mountComponent(AsnNoticeList, V => V.reactive({ rows, confirm: { key: rows[0].key, ...confirmOf('fill', KL) } }))
+  try {
+    assert.equal(m.find('.asn-confirm-text').textContent, confirmOf('fill', KL).text)
+    assert.equal(m.find('.ln-title'), null, '確認時不重複標題')
+    await m.trigger(m.findByText('取消', 'button'), 'click'); assert.equal(m.emitted('no').length, 1)
+    await m.trigger(m.findByText('補好並重新載入', '.asn-confirm button'), 'click'); assert.equal(m.emitted('yes').length, 1)
+  } finally { m.unmount() }
+})
+test('_2702_元件_畫在畫面上的字沒有內部名詞_兩種通知', { timeout: 10000 }, async () => {
+  const rows = buildLocalNotices({ keyless: KL, unnumberedList: U3, nodeNames: NAMES })
+  const m = mountComponent(AsnNoticeList, V => V.reactive({ rows, confirm: null }))
+  try {
+    assert.equal(m.findAll('.ln-row').length, 2)
+    const all = m.find('.ln-list').textContent
+    assert.doesNotMatch(all, INTERNAL)
+    assert.match(all, /可能還不是最新版/)
+  } finally { m.unmount() }
+})
+
+// ---------- #2702：補編號的動作（keyless-watch） ----------
+const bridge = (over = {}) => {
+  const b = { removable: ['甲'], config: ['乙', '丙'], filled: 0, fillCalls: [], ...over }
+  b.status = async () => ({ keyless: { removable: b.removable, config: b.config }, keyless_removing: false, keyless_remove_fail: false })
+  b.fill = async (...args) => { b.fillCalls.push(args); if (b.failWith) throw b.failWith; b.config = []; return 2 }
+  return b
+}
+test('_2702_補編號_成功_無參數呼叫_回補了幾位_補完通知自動消失', async () => {
+  const b = bridge()
+  const w = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: b.fill })
+  await w.refresh()
+  assert.equal(buildLocalNotices({ keyless: w.st }).length, 1)
+  const r = await w.fill()
+  assert.deepEqual(b.fillCalls, [[]], '指令沒有參數')
+  assert.deepEqual(r, { ok: true, count: 2 })
+  assert.equal(w.st.filling, false); assert.deepEqual([...w.st.config], [])
+  assert.deepEqual(buildLocalNotices({ keyless: { ...w.st, removable: [] } }), [], '補完、舊筆也清掉後通知消失')
+})
+test('_2702_補編號_回陣列也算_回幾位都收得下', async () => {
+  const w = createKeylessWatch({ status: async () => null, remove: async () => ({}), fill: async () => ['乙', '丙'] })
+  assert.deepEqual(await w.fill(), { ok: true, count: 2 })
+})
+test('_2702_補編號_失敗_回白話原因_原文進log_按鈕恢復_通知還在', async () => {
+  const logs = []
+  const b = bridge({ failWith: '寫入時出了問題，原本的設定沒有被改動。' })
+  const w = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: b.fill, log: (...a) => logs.push(a.join(' ')) })
+  await w.refresh()
+  const r = await w.fill()
+  assert.deepEqual(r, { ok: false, text: '寫入時出了問題，原本的設定沒有被改動。' }, '後端回的白話原樣顯示')
+  assert.ok(logs.some(l => l.includes('寫入時出了問題')), '原文寫進 log')
+  assert.equal(w.st.filling, false)
+  assert.equal(buildLocalNotices({ keyless: w.st }).length, 1, '沒補成功，通知還在')
+  const odd = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: async () => { throw new Error('command bridge_fill_keyless not found') }, log: () => {} })
+  const r2 = await odd.fill()
+  assert.equal(r2.ok, false); assert.doesNotMatch(r2.text, /bridge_fill_keyless|command/, '看不懂的英文換成固定句'); assert.match(r2.text, /沒有補成功/)
+})
+test('_2702_補編號與移除互相擋_進行中不再送第二次', async () => {
+  const b = bridge()
+  let release
+  const w = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: () => new Promise(r => { release = () => r(2) }) })
+  const first = w.fill()
+  assert.equal(w.st.filling, true)
+  assert.equal((await w.fill()).ok, false, '進行中再按不送第二次')
+  assert.equal(await w.remove(), false, '補編號中不能同時移除')
+  release(); await first
+})
+test('_2702_移除路徑_照舊走移除指令_做完清單收掉', async () => {
+  let left = 1
+  const w = createKeylessWatch({
+    status: async () => ({ keyless: { removable: left ? ['甲'] : [], config: [] }, keyless_removing: false, keyless_remove_fail: false }),
+    remove: async () => { left = 0; return { keyless: { removable: [], config: [] }, keyless_removing: false } },
+    delay: async () => {},
+  })
+  await w.refresh(); assert.equal(buildLocalNotices({ keyless: w.st }).length, 1)
+  await w.remove()
+  assert.deepEqual(buildLocalNotices({ keyless: w.st }), [])
+})
+test('_2702_讀到過狀態才算數_讀不到不能拿空清單洗記錄', async () => {
+  const w = createKeylessWatch({ status: async () => { throw new Error('沒有這個指令') }, remove: async () => ({}) })
+  await w.refresh(); assert.equal(w.st.loaded, false)
+  await createKeylessWatch({ status: async () => ({ keyless: { removable: [], config: [] } }), remove: async () => ({}) }).refresh()
+  const ok = createKeylessWatch({ status: async () => ({ keyless: { removable: [], config: [] } }), remove: async () => ({}) }); await ok.refresh(); assert.equal(ok.st.loaded, true)
+})
+
+// ---------- 接線守門（電腦與手機同一個元件、舊位置拿掉） ----------
+test('_2702_守門_電腦_橫幅與名單底部那行拿掉_通知分頁掛本機通知', () => {
+  const html = read('ui/pages/list/list.html'), js = read('ui/pages/list/list.js'), roster = read('ui/pages/list/core-roster.mjs')
+  assert.doesNotMatch(html, /keyless-bar|unnumberedText|UNNUMBERED_TIP|還沒登記好/)
+  assert.doesNotMatch(js + roster, /keyless-bar|unnumberedText|UNNUMBERED_TIP/)
+  const tab = html.slice(html.indexOf("v-else-if=\"tab === 'notice'\""), html.indexOf("v-else-if=\"tab === 'guide'\""))
+  assert.match(tab, /<asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice">/)
+  assert.match(js, /app\.component\('asn-notice-list', AsnNoticeList\)/)
+  assert.match(roster, /fill: \(\) => bridgeApi\.fillKeyless\(\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /fillKeyless: \(\) => invoke\('bridge_fill_keyless'\),/, '指令沒有參數')
+  assert.ok(!existsSync_('ui/lib/partner/keyless-bar.mjs'), '舊橫幅元件拿掉')
+})
+test('_2702_守門_手機_頂端狀態列那行拿掉_通知分頁掛本機通知_沒有舊內建通道這條路', () => {
+  const html = read('ui/pages/m/m.html'), js = read('ui/pages/m/m.js'), boot = read('ui/pages/m/boot.mjs')
+  assert.doesNotMatch(html + js + boot, /unnumberedText|UNNUMBERED_TIP|還沒登記好/)
+  const sec = html.slice(html.indexOf('aria-label="通知"'), html.indexOf('<!-- 內頁（#461）'))
+  assert.match(sec, /<asn-notice-list :rows="localNotices" @dismiss="dismissLocalNotice">/)
+  assert.match(js, /app\.component\('asn-notice-list', AsnNoticeList\)/)
+  assert.doesNotMatch(html + js + boot, /keyless|bridge_remove_keyless|bridge_fill_keyless/i, '舊內建通道只在電腦版')
+})
+test('_2702_守門_兩邊都吃同一份名單清單_電腦名用節點名稱表', () => {
+  assert.match(read('ui/pages/list/core-roster.mjs'), /unnumberedList\.value = core\.rosterLoaded === true \? \(s\.unnumberedList \?\? \[\]\) : null/)
+  assert.match(read('ui/pages/m/boot.mjs'), /unnumberedList\.value = core\.rosterLoaded === true \? \(s\.unnumberedList \?\? \[\]\) : null/)
+  assert.match(read('ui/pages/list/core-roster.mjs'), /nodeNames: nodeNames\.value/); assert.match(read('ui/pages/m/boot.mjs'), /nodeNames: nodeNames\.value/)
+})
+import { existsSync } from 'node:fs'
+const existsSync_ = f => existsSync(new URL(`../../${f}`, import.meta.url))
+
+// ---------- #2704：夥伴操作失敗走位置 D ----------
+const F = (node, agent) => ({ id: fid(node, agent), node, partnerId: PID(node, agent), agent, nick: agent, status: 'online', engine: 'claude', device: '設備' })
+const RUST_UNKNOWN = '這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試'
+const quiet = async fn => { const o = console.info; console.info = () => {}; try { await fn() } finally { console.info = o; dismissResult() } }
+const clock = () => { let t = 1_000_000; return { now: () => t, sleep: async ms => { t += ms } } }
+const runnerFor = (api, state) => { const c = clock(); return createOpRunner({ api, state, failAt: 'list', run: (a, f, op, input, o) => runPartnerOp(a, f, op, input, { ...o, ...c }), setTimer: () => 0, clearTimer: () => {} }) }
+
+test('_2702_操作失敗_認不得這位夥伴_走結果提示_不提重新整理名單_不接再按一次', async () => {
+  await quiet(async () => {
+    const state = { runs: {} }
+    const api = { partnerOp: async () => { throw new Error(RUST_UNKNOWN) } }   // 送出時就被這台電腦擋下
+    await runnerFor(api, state).start(F('H', '小文'), 'info', {})
+    const r = currentResult()
+    assert.equal(r.kind, 'fail'); assert.equal(r.at, 'list')
+    assert.ok(r.text.startsWith('小文：'), '前面寫是哪一位')
+    assert.ok(r.text.includes(UNKNOWN_PARTNER_PLAIN))
+    assert.doesNotMatch(r.text, /重新整理名單|再按一次就會重試|認不得/)
+    assert.deepEqual(state.runs, {}, '狀態列沒有留下失敗那一行')
+  })
+})
+test('_2702_操作失敗_後台回報認不得_任何動作都換白話且不接重試句', async () => {
+  for (const op of ['close', 'restart', 'rename', 'handover', 'info']) {
+    const v = progressView({ status: 'failed', detail: RUST_UNKNOWN }, { op })
+    assert.equal(v.phase, 'failed'); assert.equal(v.noRetry, true, op)
+    assert.ok(v.text.includes(UNKNOWN_PARTNER_PLAIN)); assert.doesNotMatch(v.text, /重新整理名單/)
+    assert.doesNotMatch(runBanner({ view: v }).text, /再按一次就會重試/)
+  }
+  assert.equal(opErrorText(RUST_UNKNOWN), UNKNOWN_PARTNER_PLAIN)
+  assert.ok(isUnknownPartner('這台電腦認不得這位夥伴（任何後綴）'), '只認句首，Rust 改了後半句也還接得住')
+})
+test('_2702_操作失敗_別的原因照舊接再按一次就會重試_走結果提示', async () => {
+  await quiet(async () => {
+    const state = { runs: {} }
+    await runnerFor({ partnerOp: async () => { throw new Error('partner_op HTTP 500 boom') } }, state).start(F('H', '小文'), 'close', {})
+    const r = currentResult()
+    assert.equal(r.kind, 'fail'); assert.match(r.text, /^小文：.+，再按一次就會重試$/); assert.doesNotMatch(r.text, /HTTP|500|boom/)
+  })
+})
+test('_2702_操作進行中仍在狀態列_只有失敗搬走', async () => {
+  const state = { runs: {} }
+  let during = null
+  const f = F('H', '小文')
+  const run = async (a, fr, op, input, o) => { o.onUpdate({ phase: 'working', done: false, text: '正在處理…' }); during = JSON.stringify(state.runs[f.id]?.view); return { phase: 'done', done: true, text: '已關閉。' } }
+  await createOpRunner({ api: {}, state, run, setTimer: () => 0, clearTimer: () => {} }).start(f, 'close', {})
+  assert.match(during, /正在處理/)
+  assert.equal(currentResult().text, '', '成功不走失敗提示')
+})
+test('_2702_守門_兩個操作入口都帶結果提示的位置_手機不帶', () => {
+  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: transport, state: opRun, failAt: 'list'/)
+  assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, failAt: 'chat' \}\)/)
+  assert.doesNotMatch(read('ui/pages/m/use-ops-requests.mjs'), /failAt/)
+  assert.doesNotMatch(read('ui/lib/partner/partner-ops.mjs'), /UNKNOWN_PARTNER_PLAIN = '[^']*重新整理名單/, '白話句不叫人重新整理名單')
+})

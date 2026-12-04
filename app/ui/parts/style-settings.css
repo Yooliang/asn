@@ -353,6 +353,7 @@
 .nt-chip.on{border-color:var(--accent);background:var(--accent);color:#fff}
 .nt-chip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .notice-list ul{flex:1;overflow-y:auto;margin:0;padding:4px 0;list-style:none}
+.notice-list ul.ln-list{flex:none;overflow:visible;padding:var(--sp-2) var(--sp-3)}
 .nt-row{padding-left:10px;align-items:center}
 .nt-row.on{background:#d9eafa;border-color:#9fc3e8}
 .nt-row .b-nick{flex:1}

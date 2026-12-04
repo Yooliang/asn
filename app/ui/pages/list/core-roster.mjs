@@ -24,7 +24,9 @@ import {
 import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
-import { createKeylessWatch } from '../../lib/partner/keyless-bar.mjs'
+import { createKeylessWatch } from '../../lib/partner/keyless-watch.mjs'
+import { buildLocalNotices, confirmOf, createLocalNoticeStore } from '../../lib/notice/notice-local.mjs'
+import { showResult } from '../../lib/core/ui-kit.mjs'
 import { createReloginWatch, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
@@ -56,10 +58,10 @@ export const retrySysAlert = () => void sysAlertWatch.retry()
 const partnerSyncWatch = createPartnerSyncWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retryPartnerSync(), reactive })
 export const partnerSync = partnerSyncWatch.st
 export const retryPartnerSync = () => void partnerSyncWatch.retry()
-// 舊的內建通道夥伴要重新建立的橫幅（#2479）：清單由橋定時讀出、放在 bridgeApi.status 的 keyless；做法同上，只有電腦版有
-const keylessWatch = createKeylessWatch({ status: () => bridgeApi.status(), remove: () => bridgeApi.removeKeyless(), reactive })
+// 舊的內建通道夥伴現在不會出現在名單上（#2479、#2702）：清單由橋定時讀出、放在 bridgeApi.status 的 keyless；只有電腦版有。
+// 畫面是「通知」分頁的一則通知（不是橫幅）：按鈕先過確認框，結果用位置 D 的結果提示
+const keylessWatch = createKeylessWatch({ status: () => bridgeApi.status(), remove: () => bridgeApi.removeKeyless(), fill: () => bridgeApi.fillKeyless(), reactive })
 export const keyless = keylessWatch.st
-export const removeKeyless = () => void keylessWatch.remove()
 if (!info.shot) {
   void reloginWatch.start()
   void rosterFailWatch.refresh()
@@ -70,8 +72,30 @@ if (!info.shot) {
   setInterval(() => void rosterFailWatch.refresh(), 60_000)   // 登入提醒那行有守門測試逐字釘住，不能合併，所以名單橫幅另掛同節奏一條
   setInterval(() => void sysAlertWatch.refresh(), 60_000)   // 同上，系統告警橫幅另掛一條
   setInterval(() => void partnerSyncWatch.refresh(), 60_000)   // 同上，夥伴資料同步橫幅另掛一條
-  setInterval(() => void keylessWatch.refresh(), 60_000)   // 同上，舊筆橫幅另掛一條
+  setInterval(() => void keylessWatch.refresh(), 60_000)   // 同上，舊內建通道夥伴的通知另掛一條
 }
+// 通知分頁最上面的本機通知（位置 G）：舊內建通道夥伴（等級 A）、還沒更新的電腦上的夥伴（等級 C）。關掉的記錄存在這台的本機設定
+export const localDismiss = createLocalNoticeStore({ reactive })
+export const localNotices = computed(() => buildLocalNotices({ keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
+export const localConfirm = ref(null)   // 按了動作、等使用者確認的那一則：{ key, id, text, yes, danger }
+export const dismissLocalNotice = row => { localDismiss.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
+export const askLocalNotice = (row, id) => { localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
+export const cancelLocalNotice = () => { localConfirm.value = null }
+export async function confirmLocalNotice() {
+  const c = localConfirm.value
+  localConfirm.value = null
+  if (!c) return
+  if (c.id === 'remove') {
+    await keylessWatch.remove()
+    if (keyless.failed) showResult('fail', '有些舊筆沒移除成功，可以再按一次「移除全部舊筆」。', { at: 'list' })
+    else showResult('ok', '已移除舊筆，要用的話請另外開新夥伴。', { at: 'list' })
+    return
+  }
+  const r = await keylessWatch.fill()
+  if (r.ok) showResult('ok', r.count > 0 ? `已補好 ${r.count} 位，重新載入後它們會回到名單上。` : '已處理完，這幾位會回到名單上。', { at: 'list' })
+  else showResult('fail', `沒有補成功：${r.text}`, { at: 'list' })
+}
+
 // 遠端更新：名單上別台設備顯示「有新版」時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、
 // 對方 ASN 回報在線時取走並用內建更新器安裝，不經 AI）。remoteMine＝本人帳號下的設備與請求狀態；程式在 account.rs
 const remoteMine = ref({}), remoteErr = reactive({})
@@ -180,7 +204,7 @@ export const asnMap = ref({})   // 節點 → 在線的 ASN 視窗（版本與�
 export const conn = ref('connecting')
 export const rosterReady = ref(false)   // 名單讀到過了（新手引導卡要等這個，免得名單還沒到就說這台沒有視窗）
 export const connWhy = ref('')   // conn 為 off 時的簡短原因（core.connReason）
-export const unnumbered = ref(0)   // 名單上在線、卻還沒有夥伴代號的條目數：它們沒辦法對話，畫面講一句有幾位還沒登記好
+export const unnumberedList = ref(null)   // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]（名單還沒載入前是 null）：它們沒辦法對話，通知分頁列出是哪幾位、在哪台電腦
 export const sync = () => {
   const s = core.snapshot()
   friends.value = s.friends
@@ -191,7 +215,8 @@ export const sync = () => {
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
   connWhy.value = s.connWhy ?? ''
-  unnumbered.value = Number(s.unnumbered) || 0
+  unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
+  localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed } })   // 獨立對話視窗讀這份：已經是依外觀算好的有效值
 }
 // 名單的活躍度（#347）：名單每次更新、再加每 30 秒（讓 8 小時門檻與離線去抖會自己到期）算一輪；狀態放在普通 Map，畫面靠 activityTick 重算

@@ -359,6 +359,7 @@ const CODE_TEXT = {
 // Rust／後台的錯誤字串（例如「partner_op HTTP 409 busy」）→ 給人看的中文
 export function opErrorText(msg) {
   const m = String(msg ?? '')
+  if (isUnknownPartner(m)) return UNKNOWN_PARTNER_PLAIN
   if (/尚未登入/.test(m)) return REASON.needLogin
   if (/連線失敗|逾時|timed? ?out/i.test(m)) return '連不上 ASN，請檢查網路'
   const code = /HTTP (\d+) ?(\w*)/.exec(m)
@@ -407,6 +408,11 @@ export function agentsWaitText(n, waitedMs = 0) {
 export const NO_RECORD_TEXT = '找不到原本的對話紀錄，只能開新的夥伴'
 export const NO_RECORD_CODE = 'no_session'
 export const LAUNCH_NEW_ACTION = 'launch-new'
+// 這台電腦認不得這位夥伴（Rust 端 UNKNOWN_PARTNER 的原句，寫給開發者看，還叫人「重新整理名單」，畫面上沒有這個功能）：
+// 前端只辨認句首、不依賴整句逐字；畫面一律換成下面的白話，再按也沒用，不接「再按一次就會重試」（#2704）
+export const UNKNOWN_PARTNER_HEAD = '這台電腦認不得這位夥伴'
+export const UNKNOWN_PARTNER_PLAIN = '這台電腦找不到這位夥伴，可能已經關閉了。如果它還在，等名單更新後再操作一次。'
+export const isUnknownPartner = detail => String(detail ?? '').includes(UNKNOWN_PARTNER_HEAD)
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
@@ -458,6 +464,7 @@ export function progressView(row, { op = row?.op, sentAt = 0, now = Date.now() }
       return v
     }
     case 'failed':
+      if (isUnknownPartner(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }   // 任何動作：認不得／已不在，再按也沒用
       // 喚醒找不到對話紀錄：一樣只寫原因（#1907：狀態列不放按鈕，要開新夥伴請從名單的「新增」）
       if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }   // 再按一次也沒用，狀態列不接「再按一次就會重試」
       if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }   // 對話屬於另一位：同樣再按也沒用

@@ -414,7 +414,7 @@ export const ActionBar = {
     const opDlg = reactive({ open: false, item: null })   // 夥伴管理的對話框（第 2 格的喚醒、ACP／pi 的切換模型也用這個）
     // 夥伴操作的進度就地顯示在功能列上（#1800），不再用擋畫面的對話框
     const opRun = reactive({ runs: {} })
-    const opRunner = createOpRunner({ api: props.api, state: opRun })
+    const opRunner = createOpRunner({ api: props.api, state: opRun, failAt: 'chat' })
     const onOpRun = opRunner.onRun(() => props.friend)
     // #2177：只回報「這位夥伴」的那一格；換對象、進度消失都會回報 null（並帶著 friendId，收的一方不認別人的）
     if (props.opLine) {

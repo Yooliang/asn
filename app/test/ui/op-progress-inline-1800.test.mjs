@@ -1,10 +1,11 @@
 // #1800：夥伴操作的進度不再用「只有一顆『先關掉（照常進行）』」的框。
-// 進行中就地顯示、成功自己消失、失敗在原位講白話（#1907：狀態列只有一行字、不放按鈕，失敗留著等下一個操作蓋掉）、有時間上限；手機與電腦共用同一份元件與文字。
+// 進行中就地顯示、成功自己消失、失敗走位置 D 的結果提示講白話（#2704：不再留在狀態列；#1907：狀態列只有一行字、不放按鈕）、有時間上限；手機與電腦共用同一份元件與文字。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createOpRunner, makeOpRun, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
+import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 import { OP_DONE_HIDE_MS, OP_GIVE_UP_MS, OP_PROGRESS_TEXT, OP_UNCONFIRMED_HIDE_MS, progressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { hideAfterMs, runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { buildArchiveRequest, runArchive } from '../../ui/lib/partner/archive.mjs'
@@ -65,7 +66,7 @@ test('#1800 進行中：對話框收起、進度掛在那位夥伴上；成功�
   assert.deepEqual(state.runs, {}, '時間一到就消失，不用按任何鍵')
 })
 
-test('#1800 失敗：原位一行白話、沒有重試鈕也不自己消失；runner.retry 仍可程式呼叫、用同樣內容再送；下一個結果蓋掉失敗；原文進 log 不上畫面', async () => {
+test('#1800 失敗：走結果提示（#2704）、狀態列沒有失敗那一行；runner.retry 仍可程式呼叫、用同樣內容再送；原文進 log 不上畫面', async () => {
   const logs = []
   const orig = console.info
   console.info = (...a) => logs.push(a.join(' '))
@@ -78,18 +79,18 @@ test('#1800 失敗：原位一行白話、沒有重試鈕也不自己消失；ru
     const runner = createOpRunner({ api, state, run: (a, f, op, input, o) => runPartnerOp(a, f, op, input, { ...o, ...c }), setTimer: (fn, ms) => { timers.push(ms); return timers.length }, clearTimer: () => {} })
     const f = F('H', '小文')
     await runner.start(f, 'rename', { newName: '新名' })
-    const b = runBanner(state.runs[f.id])
-    assert.equal(b.phase, 'failed')
-    assert.deepEqual(Object.keys(b).sort(), ['done', 'hideMs', 'phase', 'text'], '只有一行字，沒有 retry／action／steps')
-    assert.equal(b.hideMs, 0, '失敗不會自己消失')
-    assert.deepEqual(timers, [], '失敗沒有排任何自動消失')
-    assert.equal(state.runs[f.id].view.phase, 'failed', '失敗留在原位')
+    assert.deepEqual(state.runs, {}, '失敗不留在狀態列（#2704）')
+    const b = currentResult()
+    assert.equal(b.kind, 'fail', '失敗走位置 D 的結果提示')
+    assert.match(b.text, /^小文：.+再按一次就會重試$/, '前面是名字、後面接能做的事')
+    assert.deepEqual(timers, [], '狀態列沒有排任何自動消失（提示自己的倒數在結果提示元件裡）')
     assert.doesNotMatch(b.text, /HTTP|409|partner_op/, '畫面不放原文')
     assert.ok(logs.some(l => /409 busy/.test(l)), '原文寫進 log')
     await runner.retry(f.id)   // API 仍在（給程式用），畫面上沒有按鈕
     assert.equal(calls.length, 2)
     assert.equal(state.runs[f.id].view.phase, 'done', '下一個操作的結果蓋掉失敗那一行')
     assert.equal(state.runs[f.id].view.text, '已改名。')
+    dismissResult()
     assert.equal(calls[1].new_name ?? calls[1].newName ?? calls[1].name, calls[0].new_name ?? calls[0].newName ?? calls[0].name)
     assert.deepEqual(calls[1], calls[0], '重試送一樣的內容')
     runner.dismiss(f.id)
@@ -106,8 +107,9 @@ test('#1800 逾時：一直沒人接手也有上限，變成失敗（一行字�
   const v = await runner.start(f, 'close', {})
   assert.equal(v.phase, 'failed')
   assert.ok(c.now() - 1_000_000 > OP_GIVE_UP_MS, '等超過上限才放棄')
-  const b = runBanner(state.runs[f.id])
-  assert.deepEqual([b.phase, b.hideMs, 'retry' in b, 'action' in b], ['failed', 0, false, false])
+  assert.deepEqual(state.runs, {}, '逾時的失敗也走結果提示，不留在狀態列')
+  assert.equal(currentResult().kind, 'fail')
+  dismissResult()
 })
 
 test('#1800 同一位連按：只認最後一次，前一次的進度不會蓋掉新的', async () => {
@@ -157,8 +159,7 @@ test('#1800 封存失敗：狀態列沒有重試鈕，但 runner.retry 仍會讓
     const runner = createOpRunner({ api, state, run: makeOpRun({ archive: undefined }), setTimer: () => 0, clearTimer: () => {} })
     const f = F('H', '小文')
     await runner.start(f, 'archive', {})
-    const b = runBanner(state.runs[f.id])
-    assert.equal(b.phase, 'failed'); assert.equal('retry' in b, false); assert.equal(b.hideMs, 0)
+    assert.deepEqual(state.runs, {}); assert.equal(currentResult().kind, 'fail')
     assert.equal(calls.length, 1)
     assert.deepEqual(calls[0], { node: 'H', partner_id: PID('H', '小文'), archived: true }, '封存請求用夥伴代號認人')
     await runner.retry(f.id)
@@ -166,6 +167,7 @@ test('#1800 封存失敗：狀態列沒有重試鈕，但 runner.retry 仍會讓
     assert.deepEqual(calls[1], calls[0], '重試送一樣的內容')
     assert.equal(state.runs[f.id].view.phase, 'done')
     assert.ok(logs.some(l => /封存失敗/.test(l)))
+    dismissResult()
   })
 })
 
@@ -402,14 +404,15 @@ test('#1907 滑鼠一直停著：新結果蓋掉舊結果後，新的倒數也�
 })
 
 // asn真裁示：狀態列只有一格；失敗後面接一句能做的事（不放按鈕）
-test('#1907 狀態列只有一格：任何夥伴的新操作蓋掉上一則；失敗留著並接「再按一次就會重試」', async () => {
+test('#1907 狀態列只有一格：任何夥伴的新操作蓋掉上一則；失敗改走結果提示並接「再按一次就會重試」（#2704）', async () => {
   const state = { runs: {} }
   const run = async (a, f, op, input, o) => { const v = f.nick === '甲' ? { phase: 'failed', done: true, text: '沒有成功：電腦不在線' } : { phase: 'done', done: true, text: '已關閉。' }; o.onUpdate(v); return v }
   const runner = createOpRunner({ api: {}, state, run, setTimer: () => 0, clearTimer: () => {} })
   const a = F('H', '甲'), b = F('H', '乙')
   await runner.start(a, 'close', {})
-  assert.deepEqual(Object.keys(state.runs), [a.id], '失敗留著')
-  assert.equal(runBanner(state.runs[a.id]).text, '沒有成功：電腦不在線，再按一次就會重試')
+  assert.deepEqual(Object.keys(state.runs), [], '失敗不留在狀態列')
+  assert.equal(currentResult().text, '甲：沒有成功：電腦不在線，再按一次就會重試')
+  dismissResult()
   assert.equal(runBanner({ view: { phase: 'done', done: true, text: '已關閉。' } }).text, '已關閉。', '成功的文字不動')
   await runner.start(b, 'close', {})
   assert.deepEqual(Object.keys(state.runs), [b.id], '另一位夥伴的新操作蓋掉上一則，不疊起來')
