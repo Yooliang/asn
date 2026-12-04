@@ -11,6 +11,7 @@
   { "file": "supabase/migrations/20261201100000_partner_sync_client_ids.sql", "fn": "public.asn_relay_partner_sync_core", "count": 5, "reason": "夥伴編號改由電腦發、拿掉用名字認人；整批都沒帶編號的舊版電腦照上一版用名字認人（一處，等電腦版普及後拿掉）、其餘是名字讓出與改名紀錄；合計 5 處，與上一版（20261130800000）相同、不超過", "task": "E2" },
   { "file": "supabase/migrations/20261201100000_partner_sync_client_ids.sql", "fn": "public.asn_relay_partner_succeed", "count": 9, "reason": "指定接班多記併掉的編號；名字參數沿用前一版，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261204120000_roster_declared_partner_id.sql", "fn": "public.asn_relay_roster", "count": 1, "reason": "名單多存電腦宣告的夥伴編號；更新夥伴最後活動時間那一處依名字比對沿用前一版（20261130100000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261204120000_roster_declared_partner_id.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "名字認不到夥伴時退回宣告值；上一版（20261130500000）的兩處名單列對夥伴現名比對沿用，處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261204120000_roster_declared_partner_id.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "名字認不到夥伴時退回宣告值；上一版（20261130500000）的兩處名單列對夥伴現名比對沿用，處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261204130000_compact_notice_n.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：只多 p_n（設定的次數，非名字參數）與兩種失敗種類；p_window／p_partner_id 沿用前一版（20261130740000），處數不增加", "task": "E2" }
  ]
 }
