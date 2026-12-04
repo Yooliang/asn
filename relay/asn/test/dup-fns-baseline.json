@@ -1,6 +1,0 @@
-{
-  "說明": "只准變少。目前清單是空的：沒有逐位元組相同、換了名字也一樣、結構相同的重複函式。新增重複會紅；真的合不了要保留時，跑 ASN_GOLDEN_UPDATE=1 node --test test/dup-fns-guard.test.mjs 登記，並在理由寫清楚為什麼合不了。",
-  "groups": {},
-  "renamed": {},
-  "structural": {}
-}

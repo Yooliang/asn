@@ -18,7 +18,7 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 
 ## 2. Node 行為 → Rust 模組對應表
 
-模組都在 `relay/asn/src-tauri/src/bridge/`。
+模組都在 `app/src-tauri/src/bridge/`。
 
 | Node 行為（檔案） | Rust（檔案） | 第一段 |
 |---|---|---|

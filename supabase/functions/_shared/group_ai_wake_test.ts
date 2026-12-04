@@ -5,7 +5,7 @@ import { postMessage, shouldRespond } from "./rooms.ts";
 // AI 之間互相叫醒（migration 20261023190000_group_ai_wake_limit.sql）：
 //  1. 叫醒判斷：AI 發的訊息明確點名另一個 AI，被點名的要被叫醒；超過上限（wake_ok=false）就不叫醒
 //  2. account_settings 動作：讀／改 ai_wake_limit（0～200）
-//  3. migration 靜態檢查（輪數的 SQL 實跑在 tests/group_ai_wake_sql.test.mjs）
+//  3. migration 靜態檢查（輪數的 SQL 實跑在 supabase/test/group_ai_wake_sql.test.mjs）
 
 Deno.test("shouldRespond：AI 發言點名另一個 AI 會叫醒；沒點名的 AI 訊息、點名別人、自己發的不叫醒", () => {
   const ai = (mentions: string[], extra: Record<string, unknown> = {}) => ({ from: "A~甲", trust: "member", from_kind: "ai", mentions, ...extra });

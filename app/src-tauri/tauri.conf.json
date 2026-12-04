@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ASN",
+  "mainBinaryName": "asn",
+  "version": "0.2.116",
+  "identifier": "tw.yooliang.asn",
+  "build": {
+    "frontendDist": "../ui",
+    "beforeBuildCommand": "node ../release/prep.mjs"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "list",
+        "url": "pages/list/list.html",
+        "title": "Agent Sync Network Messenger",
+        "width": 360,
+        "height": 660,
+        "minWidth": 280,
+        "minHeight": 420,
+        "decorations": false,
+        "center": true,
+        "dragDropEnabled": false,
+        "backgroundThrottling": "disabled",
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://asnmessenger.web.app; media-src 'self' blob:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "irori",
+    "createUpdaterArtifacts": true,
+    "targets": ["nsis", "deb", "appimage"],
+    "linux": { "deb": { "recommends": ["wezterm"] } },
+    "resources": {
+      "../../plugins/claude-mod/.claude-plugin/marketplace.json": "claude-mod/.claude-plugin/marketplace.json",
+      "../../plugins/claude-mod/.claude-plugin/plugin.json": "claude-mod/.claude-plugin/plugin.json",
+      "../../plugins/claude-mod/README.md": "claude-mod/README.md",
+      "../../plugins/claude-mod/hooks/hooks.json": "claude-mod/hooks/hooks.json",
+      "../../plugins/claude-mod/hooks/control.ts": "claude-mod/hooks/control.ts",
+      "../../plugins/claude-mod/hooks/lib.ts": "claude-mod/hooks/lib.ts",
+      "../../plugins/claude-mod/hooks/register.ts": "claude-mod/hooks/register.ts",
+      "../../plugins/claude-mod/hooks/status.ts": "claude-mod/hooks/status.ts",
+      "../../plugins/claude-mod/skills/asn/SKILL.md": "claude-mod/skills/asn/SKILL.md",
+      "../CHANGELOG.md": "claude-mod/skills/asn/CHANGELOG.md",
+      "../../plugins/pi/index.ts": "pi-extension/index.ts",
+      "../../plugins/pi/lib.mjs": "pi-extension/lib.mjs",
+      "../../plugins/pi/inbox.mjs": "pi-extension/inbox.mjs",
+      "../../plugins/pi/control.mjs": "pi-extension/control.mjs",
+      "../../plugins/pi/package.json": "pi-extension/package.json"
+    },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "windows": { "nsis": { "installMode": "currentUser", "languages": ["TradChinese"], "installerHooks": "installer-hooks.nsh" } }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["asn"] },
+      "mobile": [{ "scheme": ["https"], "host": "asnmessenger.web.app", "pathPrefix": ["/i/"], "appLink": true }]
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlGQUJFMDU0NDRGQkRCNzkKUldSNTIvdEVWT0Nybno3OW9iTXQ1aFhab2lIYmVJRkplSzBOZFhxVVVvZHVRZy9IMEFSdkdkdnAK",
+      "endpoints": ["https://asnmessenger.web.app/update/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

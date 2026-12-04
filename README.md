@@ -38,18 +38,18 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 
 | 路徑 | 內容 |
 |---|---|
-| `relay/asn/` | ASN 桌面程式（Tauri：名單、聊天、通知、內建收發室橋、無視窗版 `asn-bridge`、命令列 `asn-cli`） |
-| `relay/shared/` | 電腦版與前端共用的清單、範本與測試向量 |
+| `app/` | ASN 桌面程式（Tauri：名單、聊天、通知、內建收發室橋、無視窗版 `asn-bridge`、命令列 `asn-cli`） |
+| `shared/` | 電腦版與前端共用的清單、範本與測試向量 |
 | `supabase/functions/relay/` | 新後台的仲介 Edge Function（HTTP 動作） |
 | `supabase/functions/_shared/` | 仲介用到的共用邏輯（房間、信箱、名單、啟動器、頭像、訊號）與測試 |
 | `supabase/migrations/` | 新後台的 migration |
-| `supabase/sql/rollback/` | 每支 migration 的回復檔 |
+| `supabase/rollback/` | 每支 migration 的回復檔 |
 | `supabase/provision_*.py` | 手動建立節點／邀請碼的備援腳本 |
 | `site/` | 官網（純靜態，Firebase Hosting） |
-| `tools/migrate/` | 舊後台到新後台的資料複製腳本 |
-| `tools/release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） |
-| `web/relay/` | Claude Code skill「irori-relay」與安裝說明 |
-| `tests/` | 發版腳本、官網與 SQL 的測試 |
+| `supabase/migrate/` | 舊後台到新後台的資料複製腳本 |
+| `release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） |
+| `docs/skill/` | Claude Code skill「irori-relay」與安裝說明 |
+| `supabase/test/` | 發版腳本、官網與 SQL 的測試（原本在根目錄 `tests/`） |
 | `docs/` | 見下表 |
 
 ## 文件
@@ -71,10 +71,10 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 
 ## 測試
 
-- `relay/asn`：`npm ci && npm test`（Rust 端另有 `npm run test:rust`）
+- `app`：`npm ci && npm test`（Rust 端另有 `npm run test:rust`）
 - 後端共用邏輯：`cd supabase/functions && deno test -A _shared/`
-- 根目錄 `tests/`：`node tools/run-root-tests.mjs`（每支一個獨立程序、各自逾時，預設依 CPU 數多支並行，可加檔名片段、`--timeout=秒`、`--jobs=並行數`（或環境變數 `ROOT_TESTS_JOBS`，記憶體吃緊的機器用 `--jobs=2`）、`--shard=i/n`（分 n 份只跑第 i 份，CI 分兩台用）；整批 `node --test tests/*.test.mjs` 一次丟出去會卡住，也不要加 `--test-force-exit`，Windows 上會假「取消」）。2026-10-26 在家用機實測 47 支全過，約 12 分鐘
-  - SQL 測試（`_sql`）要真的實跑得先裝 pglite：`npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13`（不進提交），沒裝會略過實跑那些。加 `--require-pglite` 時 pglite 載不到就直接失敗、有子測試因為 pglite 被略過也算失敗；Linux CI 就是這樣跑：`node tools/run-root-tests.mjs _sql --timeout=180 --require-pglite`
+- `supabase/test/`（原本的根目錄 `tests/`）：`node ci/run-root-tests.mjs`（每支一個獨立程序、各自逾時，預設依 CPU 數多支並行，可加檔名片段、`--timeout=秒`、`--jobs=並行數`（或環境變數 `ROOT_TESTS_JOBS`，記憶體吃緊的機器用 `--jobs=2`）、`--shard=i/n`（分 n 份只跑第 i 份，CI 分兩台用）；整批 `node --test supabase/test/*.test.mjs` 一次丟出去會卡住，也不要加 `--test-force-exit`，Windows 上會假「取消」）。2026-10-26 在家用機實測 47 支全過，約 12 分鐘
+  - SQL 測試（`_sql`）要真的實跑得先裝 pglite：`npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13`（不進提交），沒裝會略過實跑那些。加 `--require-pglite` 時 pglite 載不到就直接失敗、有子測試因為 pglite 被略過也算失敗；Linux CI 就是這樣跑：`node ci/run-root-tests.mjs _sql --timeout=180 --require-pglite`
   - 新增 SQL 測試時，凡是因為沒裝 pglite 而略過的子測試，略過原因（`t.skip(...)` 或 `{ skip: ... }` 的字串）一定要寫到「pglite」這個字；`--require-pglite` 靠這個字判斷，沒寫就抓不到、CI 會把沒實跑當成通過。跟 pglite 無關的固定略過不要寫這個字。
 
 ## 授權

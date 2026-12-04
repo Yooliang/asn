@@ -38,12 +38,12 @@ npx wrangler deploy
 curl -X POST localhost:8787/tts -H "x-asn-tts-secret: test" -H "content-type: application/json" -d '{"text":"你好","rate":5,"pitch":15}' -o a.mp3
 ```
 
-守門測試（不連網）：在 repo 根目錄 `node --test tests/edge_tts_drm.test.mjs`。
+守門測試（不連網）：在 repo 根目錄 `node --test supabase/test/edge_tts_drm.test.mjs`。
 
 ## 維護
 
 檔頭「同步區」的常數（Chromium 版本、Sec-MS-GEC-Version、Origin、標頭）要跟 Python `edge-tts` 套件的 `constants.py` 同步；`Sec-MS-GEC` token 演算法在 `drm.js`，逐行對應套件的 `drm.py`（目前對到 7.3.1 的 v2 token）。微軟改版導致 403 時：
 
 1. 升級套件，比對 `constants.py` 與 `drm.py`。
-2. 用新版套件的 `generate_sec_ms_gec_v2(ts)` 重產 `tests/vectors/edge_tts_sec_ms_gec_v2.json`。
-3. `node --test tests/edge_tts_drm.test.mjs` 全綠，再 `wrangler dev` 實際合成一句確認拿得到聲音。
+2. 用新版套件的 `generate_sec_ms_gec_v2(ts)` 重產 `supabase/test/vectors/edge_tts_sec_ms_gec_v2.json`。
+3. `node --test supabase/test/edge_tts_drm.test.mjs` 全綠，再 `wrangler dev` 實際合成一句確認拿得到聲音。

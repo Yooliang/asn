@@ -1,0 +1,491 @@
+/* 自 style.css 搬出（#2479 清債，只搬不改）：啟動設定、設備與帳號、終端分頁、通知、外觀、釘選、新手引導、設備詳情。載入順序見各頁 <link>，緊接在 style.css 後面。 */
+/* 啟動設定（#1548 ①）：四區標題、CLI 清單一列一家（名稱／版本分欄）、窄版按鈕靠右。三種外觀共用，只用變數 */
+.launch-set{display:flex;flex-direction:column;gap:10px;min-width:0}
+.launch-set .sec-h{margin:8px 0 0;padding-bottom:4px;border-bottom:1px solid var(--line);font-size:13px;font-weight:700;color:var(--title-fg)}
+.launch-set .sec-h:first-child{margin-top:0}
+.launch-set .sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.launch-set .sec-head:first-child{margin-top:0}
+.launch-set .sec-head .sec-h{margin:0;padding:0;border:0}
+.launch-tools{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.launch-tools li{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.launch-tools li:last-child{border-bottom:0}
+.launch-tools .launch-name{flex:none;width:64px;font-weight:700}
+.launch-tools .launch-ver{flex:none;min-width:52px;font-size:12.5px;color:var(--muted)}
+.launch-tools .launch-latest{flex:1;min-width:0;font-size:12.5px;color:var(--fg)}
+.launch-tools .launch-latest.k-ok{color:color-mix(in srgb,var(--online) 70%,#000)}
+.launch-tools .launch-latest.k-unknown,.launch-tools .launch-login.k-unknown{display:inline-block;flex:none;padding:0 8px;border-radius:10px;font-size:11.5px;line-height:18px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--muted)}
+.launch-tools .launch-latest.k-wait,.launch-tools .launch-login.k-wait{color:var(--muted)}
+.launch-tools .launch-login{flex:none;margin-left:auto;padding:0 8px;border-radius:10px;font-size:11.5px;line-height:18px;color:var(--fg)}
+.launch-tools .launch-login.k-in{background:color-mix(in srgb,var(--online) 18%,transparent);color:color-mix(in srgb,var(--online) 70%,#000)}
+.launch-tools .launch-login.k-out{background:color-mix(in srgb,var(--away) 22%,transparent)}
+.launch-tools .launch-login.k-unknown{margin-left:auto}
+.launch-tools .launch-act{flex:none;margin-left:auto}
+.launch-tools .launch-login~.launch-act{margin-left:0}
+.launch-tools .launch-install-note{flex:1 1 100%;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:12.5px;color:var(--muted);text-align:left}
+.launch-tools .launch-install-note>small{align-self:stretch}
+.launch-tools small.launch-install-note{display:block}
+.launch-tools small.launch-install-note.ok{color:color-mix(in srgb,var(--online) 70%,#000)}
+.launch-tools small.launch-install-note.bad{color:var(--fg)}
+.launch-set .sec-head>.asn-btn{margin-left:auto}
+.launch-tools .launch-hint{flex:1;min-width:0;font-size:12.5px;color:var(--muted)}
+.launch-tools li.off .launch-name{color:var(--muted)}
+.launch-set label.launch-max{flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap}
+.launch-set label.launch-max .set-input{flex:none;width:72px}
+.launch-set .upd-row{justify-content:flex-end}
+.launch-set .set-card>.asn-btn{align-self:flex-end}
+/* 工作資料夾清單（#1548 ③）：一列一個資料夾＋右邊「移除」；窄版按鈕一律靠右 */
+.launch-cwds{display:flex;flex-direction:column;gap:8px;min-width:0}
+.launch-cwds-h{font-weight:700}
+.launch-cwd-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.launch-cwd-list li{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel-soft)}
+.launch-cwd-list.suggest li{border-style:dashed;background:transparent}
+.launch-cwd-list .launch-cwd-path{flex:1;min-width:0;overflow-wrap:anywhere}
+.launch-cwd-list .asn-btn{margin-left:auto}
+.launch-cwd-add{display:flex;justify-content:flex-start}
+@media (max-width:560px){.launch-cwd-add{justify-content:flex-end}}
+.launch-set .set-adv>summary{font-size:13px;font-weight:700;color:var(--title-fg);margin:8px 0}
+/* 設定「設備與帳號」：設備頁籤 → 廠商卡片 → 帳號列（只用上面的 CSS 變數，深色時跟著變） */
+.dv-set{display:flex;flex-direction:column;gap:12px;min-width:0}
+.dv-acctnotes{display:flex;flex-direction:column;gap:var(--sp-1)}
+.dv-acctnotes:empty{display:none}
+.dv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.dv-head-tx{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dv-title{margin:0;display:flex;align-items:center;gap:6px;font-size:var(--fs-4);color:var(--title-fg)}
+.dv-title svg{flex:none;color:var(--accent)}
+.dv-head small{color:var(--muted)}
+.dv-dev{display:flex;flex-direction:column;gap:8px;min-width:0}
+.dv-dev-h{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.dv-name{margin:0;font-size:var(--fs-3);color:var(--fg)}
+.dv-tag{padding:1px 8px;border-radius:10px;font-size:var(--fs-1);background:var(--panel-head);color:var(--muted)}
+.dv-tag.kind{color:var(--link)}
+.dv-tag.on{background:color-mix(in srgb,var(--online) 18%,transparent);color:var(--online)}
+.dv-tag.off{color:var(--muted)}
+.dv-tag.warn{background:#fff3d6;color:#7a4b00;border:1px solid #d9a441}   /* 沒回報（#1499）：要處理的樣子，不是離線的灰 */
+.dv-tag.hid{border:1px solid var(--line);background:none}
+.dv-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);overflow:hidden}
+.dv-row{display:flex;align-items:center;gap:8px;position:relative;padding:0 10px 0 0;border-bottom:1px solid var(--line);background:var(--panel)}
+.dv-row:last-child{border-bottom:0}
+.dv-row:hover{background:var(--panel-head)}
+.dv-row.off .dv-name{color:var(--muted)}
+.dv-row.hid{opacity:.6;background:var(--panel-soft)}
+.dv-row.dragging{opacity:.4}
+.dv-row.drop-before{box-shadow:inset 0 3px 0 var(--accent)}
+.dv-row.drop-after{box-shadow:inset 0 -3px 0 var(--accent)}
+.dv-row-go{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0 10px 12px;color:var(--fg);font:inherit;text-align:left}
+.dv-row .asn-btn{flex:none}
+.dv-sub{flex:1 0 100%;color:var(--muted);font-size:var(--fs-1)}
+.dv-grip,.dv-grip-gap{flex:none;width:28px;align-self:stretch;min-height:44px}
+.dv-grip.asn-btn{width:28px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:none;color:var(--muted);cursor:grab;-webkit-user-select:none;user-select:none}
+.dv-grip.asn-btn:hover:not(:disabled){text-decoration:none}
+.dv-grip:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.dv-row.dragging .dv-grip{cursor:grabbing}
+/* 設備列的指紋小圖示（#1499，lib/device/fp-mark.mjs）：復古 Aero 加一圈淺色底讓它在灰底上看得清楚。長按出現的說明是 .fpm-tip（放在圖示左邊，最上面那列也不會被切掉） */
+.fpm{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border-radius:50%;background:linear-gradient(#fff,#e8eef5);border:1px solid #b9c6d4;box-shadow:inset 0 1px 0 #fff;vertical-align:middle;cursor:help;-webkit-touch-callout:none;user-select:none}
+.fpm svg{display:block}
+.fpm > svg:first-child{stroke-width:2}
+/* 四種狀態（擁有者：有通過的就是有顏色的指紋，不然就是灰色的指紋）：確認過＝綠＋勾；電腦記住了＝中性藍；沒確認、沒記住＝灰＋「!」（形狀跟「離線」分得開，不只靠顏色） */
+.fpm.confirmed{color:var(--online);border-color:color-mix(in srgb,var(--online) 55%,#b9c6d4)}
+.fpm.remembered{color:#2f6fb5;border-color:#9dbbe0}
+.fpm.unconfirmed,.fpm.unknown{color:#6f7b88}
+.fpm-badge{position:absolute;right:-4px;bottom:-4px;color:inherit}
+.fpm-badge .fpm-badge-bg{fill:#fff;stroke:currentColor;stroke-width:1.2}
+.fpm-tip{position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%);z-index:50;white-space:nowrap;padding:4px 8px;border-radius:6px;background:#1f2a36;color:#fff;font-size:12px;line-height:1.3;pointer-events:none}
+.fpm:focus-visible{outline:2px solid #3b82c4;outline-offset:1px}
+.m-dv-fprow .fpm{margin-right:6px}
+.dv-nameline{display:flex;align-items:center;gap:8px}
+.dv-info{display:flex;flex-direction:column;gap:8px;padding:8px 0}
+.dv-back{flex:none}
+/* 設備頁（#1715）：第一行頁標題＋名字＋標籤；第二行「返回」加一排按鈕（按下的那顆有藍底），內容在下面長成卡片 */
+.dv-dev{container-type:inline-size}
+.dv-pt{font-size:var(--fs-4);font-weight:600;color:var(--title-fg);margin-right:6px}
+.dv-dev-h{align-items:center}
+.dv-dev-h .dv-name{font-size:var(--fs-4)}
+.dv-tabs{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.dv-tabs .asn-btn[aria-pressed="true"]{border-color:var(--accent);background:linear-gradient(#cfe6fb,#a9d0f4);color:var(--title-fg);font-weight:600;box-shadow:inset 0 1px 2px rgba(0,60,120,.25)}
+/* 窄的時候（看面板寬，不看視窗）整排縮小內距平均排成一列，不會有一顆掉到下一行 */
+/* 窄的時候工作管理員表格收掉次要欄位（引擎、程序編號、來源），剩下的整排看得到，不截斷 */
+@container (max-width:480px){.dv-pt,.dv-dev-h .dv-name{font-size:var(--fs-3)}.dv-tabs{gap:4px}.dv-tabs .asn-btn{flex:1 1 auto;min-width:0}}
+.dv-cards{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.dv-kv{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:0}
+.dv-kv dt{color:var(--muted)}
+.dv-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.dv-kv .pair-fp{font-size:inherit;letter-spacing:.02em}
+.dv-card-act{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dv-qr{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.dv-qr-fp{margin:0 0 6px}
+.dv-rename{display:flex;flex-direction:column;gap:8px;max-width:420px}
+.dv-rename input{width:100%;flex:none}
+.dv-hid-act{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.dv-confirm{margin:0;flex:1 0 100%;color:var(--fg)}
+.dv-danger{color:#b3261e}
+.dv-replace{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3);border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.dv-replace-h{margin:0;font-size:1em}
+.dv-replace-p,.dv-replace-fine,.dv-replace-note,.dv-replace-err{margin:0}
+.dv-replace-fine{color:var(--muted,var(--fg));font-size:.92em}
+.dv-replace-err{color:var(--danger,#c0392b)}
+.dv-replace-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1)}
+.dv-replace-opt{display:flex;align-items:center;gap:var(--sp-2);cursor:pointer;padding:4px 0}
+.list.settings .dv-replace-opt{flex-direction:row;align-items:center;gap:var(--sp-2)}
+.list.settings .dv-replace-opt input[type=radio]{flex:none;width:16px;height:16px;min-width:0;margin:0;padding:0;border:0;accent-color:var(--link)}
+.dv-replace-tx{display:flex;flex-direction:column;min-width:0}
+.dv-replace-btns{display:flex;gap:var(--sp-2);justify-content:flex-end;flex-wrap:wrap}
+.dv-removed{margin-top:var(--sp-3)}
+.dv-removed summary{padding:2px 0;cursor:pointer;color:var(--link)}
+.dv-removed-list{list-style:none;margin:var(--sp-2) 0 0;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.dv-removed-row{display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3) 0 0;border-bottom:1px solid var(--line);color:var(--fg)}
+.dv-removed-row:last-child{border-bottom:0}
+.dv-removed-row .asn-btn{flex:none}
+.rtab.dev-dragging{opacity:.4}
+.rtab.dev-drop-before{box-shadow:0 -3px 0 var(--accent)}
+.rtab.dev-drop-after{box-shadow:0 3px 0 var(--accent)}
+.rtab.dev:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.dv-tag.me{border:1px solid var(--line);background:none}
+.dv-body{min-width:0}
+.dv-body.off{filter:grayscale(.35);opacity:.8}
+.dv-vh{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--panel-soft);border-bottom:1px solid var(--line)}
+.dv-vicon{flex:none;display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;color:var(--fg)}
+.dv-vicon svg{width:20px;height:20px}
+/* 帳號頁「用在哪幾台」與「切換到…」（174 的 C） */
+.dv-prog{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2);width:100%}
+.dv-confirm p,.dv-prog p{margin:0;line-height:1.5}
+.dv-ibtns{display:flex;flex-wrap:wrap;gap:8px}
+.dv-prog p.note{color:var(--muted)}
+.dv-vb{display:flex;flex-direction:column;gap:8px;padding:10px 12px}
+.dv-accts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dv-acct{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
+.dv-acct.cur{background:var(--panel-soft)}
+.dv-mail{min-width:0;overflow-wrap:anywhere}
+.dv-who{min-width:0;overflow-wrap:anywhere}
+.dv-age{margin-left:2px;font-size:var(--fs-1);color:var(--muted)}
+.dv-side{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dv-plan{padding:1px 7px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
+.dv-quota{flex:1 0 100%;font-size:var(--fs-2);line-height:1.5;color:var(--fg)}
+.dv-quota.stale{color:var(--muted)}
+.dv-quota.stale .dv-bars{opacity:.55}
+.dv-br{flex:none;color:var(--muted);white-space:nowrap}
+.dv-bar.done .dv-br{color:var(--fg)}
+.dv-old{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1)}
+.dv-quota.out{color:#b3261e;font-weight:600}
+.dv-bars{display:flex;flex-direction:column;gap:3px;margin:2px 0}
+/* 「我的帳號」（#374）：設備列表上面，按廠牌列出本人全部帳號 */
+.dv-my{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.dv-my-h{margin:0;font-size:var(--fs-3)}
+.dv-share{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;margin-left:auto}
+.dv-sharemsg{flex:1 1 100%;font-size:var(--fs-2);overflow-wrap:anywhere}
+/* 帳號卡片的設備列（#2111 ②）：一台一列，左邊設備名（原因在下方一行），右邊的鈕固定 92×28、同一欄靠右。
+   使用中＝深灰底白字；切換中＝淡色；不能切換＝虛線淡色。黃色只留給「重新登入」，這裡不用 */
+.dv-devs{flex:1 1 100%;display:flex;flex-direction:column;gap:6px;margin-top:4px;min-width:0}
+.dv-devrow{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.dv-devname{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dv-devn{overflow-wrap:anywhere}
+.dv-devread{margin-left:6px;white-space:nowrap}
+.dv-devres{display:block;font-size:var(--fs-2);line-height:1.4;margin:-2px 0 2px;overflow-wrap:anywhere}
+.dv-devres.ok{color:#2e7d32}
+.dv-devres.fail{color:#b3261e}
+.dv-devres.waiting{color:var(--muted)}
+.dv-devwhy{font-size:var(--fs-1);color:var(--muted)}
+/* 登入失效（#1960）：名單上方的提示、卡片頂端的標籤、設備列下方展開的重新登入確認與進度 */
+.dv-lostnotes{list-style:none;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:4px;background:var(--panel-soft);color:var(--kit-warn);font-size:var(--fs-2)}
+.dv-lost{font-size:var(--fs-1);color:var(--kit-warn);border:1px solid var(--kit-warn-line);border-radius:4px;padding:0 var(--sp-1)}
+.dv-devconfirm{margin:0 0 var(--sp-2)}
+.dv-code{display:flex;flex-direction:column;gap:4px;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:6px}
+.dv-code code{word-break:break-all;user-select:all}
+.dv-mm{display:flex;flex-wrap:wrap;gap:6px}
+.dv-mm input{flex:1 1 140px;min-width:0}
+.dv-my-v{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.dv-vh{flex-wrap:wrap}
+/* 「設備 → 這台」的「這台讀額度」（#2111 ④）：一列一項，名字在左（說明在下一行），開關／動作鈕固定靠右 */
+.dv-qrows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3)}
+.dv-qrow{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-3);min-width:0}
+.dv-qname{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:var(--sp-1);overflow-wrap:anywhere}
+.dv-qname small{display:block}
+.dv-qname details summary{cursor:pointer;font-size:var(--fs-2);color:var(--muted, inherit)}
+.dv-qrow .dv-qsw{flex:none;margin:var(--sp-1) 0 0 auto}
+.dv-qrow .dv-qbtn{flex:none;margin-left:auto;white-space:nowrap}
+.dv-guide{color:var(--muted)}
+.dv-vq{display:flex;flex-direction:column;gap:2px;padding:6px 12px 0}
+.dv-vq details summary{cursor:pointer;font-size:var(--fs-2);color:var(--muted, inherit)}
+.dv-vq details small{display:block}
+.dv-my-v .dv-accts{padding:8px 10px}
+.acct-quota.stale{opacity:.7}
+/* 窄的時候額度條這一行可以換行：條可以縮（保留最小寬度），重置時間放不下就換到下一行，卡片不會被撐出窗格 */
+.dv-bar{display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;min-width:0}
+.dv-bl{flex:none;width:3.6em;color:var(--muted)}
+.dv-track{flex:0 1 200px;min-width:40px;height:8px;border-radius:4px;background:var(--panel-soft);border:1px solid var(--line);overflow:hidden}
+.dv-fill{display:block;height:100%;background:var(--online)}
+.dv-fill.low{background:var(--busy)}
+.dv-bp{flex:none;min-width:4.5em;font-variant-numeric:tabular-nums}
+.dv-cur{padding:1px 8px;border-radius:4px;font-size:var(--fs-1);font-weight:600;background:var(--accent);color:#fff}
+.dv-incomplete{padding:1px 8px;border:1px solid #a86f00;border-radius:4px;font-size:var(--fs-1);color:#a86f00}
+.dv-why{display:block;font-size:var(--fs-1)}
+.dv-none{display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px dashed var(--line);border-radius:5px;color:var(--muted);font-size:var(--fs-2);font-style:italic}
+
+/* ---------- Frutiger Aero 背景（全 App 共用一張、對話區另一張）：圖貼頂，往下漸變成白色，下半部留白 ---------- */
+.win{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 55%),url(../img/bg-app.webp) top center/max(100%,720px) auto no-repeat,#fff}
+.pane{background:rgba(255,255,255,.6)}
+.chatpane-main{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 62%),url(../img/bg-chat.webp) left top/max(100%,640px) auto no-repeat,#fff}
+/* 對話區上方的收件人列與提醒條：透出同一張背景圖；正常疊白色半透明，忙碌／暫離／離線提醒疊黃色半透明 */
+.conv-main .to-line{background:rgba(255,255,255,.4);border-bottom-color:rgba(255,255,255,.7)}
+/* 對方離線：收件人列疊灰色半透明（底圖仍看得到） */
+.conv-main .to-line.is-offline{background:rgba(120,128,140,.42);border-bottom-color:rgba(88,96,108,.6)}
+.conv-main .warn{background:rgba(255,213,74,.42);border-bottom-color:rgba(217,176,42,.6)}
+.conv,.compose-row{background:transparent}
+.conv-main,.compose-main{background:rgba(255,255,255,.62)}
+.to-busy.to-readonly{background:rgba(160,170,185,.35);border-color:rgba(120,130,145,.5)}
+.term-ic{position:relative}
+.term-badge{position:absolute;top:-4px;right:-4px;min-width:12px;height:12px;border-radius:6px;background:#d33;color:#fff;font-size:9px;line-height:12px;text-align:center;font-weight:700}
+.term-prompt-rule{border:0;border-top:1px solid var(--line);height:0;margin:5px 0}
+.term-prompt-text{margin:6px 0;padding:6px 8px;max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.4 Consolas,monospace;border:1px solid var(--line);border-radius:4px;background:rgba(255,255,255,.55)}
+.term-options{flex-direction:column;align-items:stretch}
+.term-opt{text-align:left;justify-content:flex-start}
+.term-rows{list-style:none;margin:6px 0;padding:0}
+.term-row{display:flex;gap:10px;align-items:center;padding:4px 2px;border-bottom:1px solid var(--line);font-size:13px}
+.term-row-wrap{list-style:none;border-bottom:1px solid var(--line)}
+.term-row-wrap .term-row{border-bottom:0}
+.term-send-btn{flex:none;padding:2px 10px}
+.term-held{font-size:12px;color:#b45f06}
+.term-adopted{font-size:12px;color:#1b6ac9}
+.term-adopt-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:2px 2px 8px}
+.term-send{display:flex;flex-direction:column;gap:6px;padding:4px 2px 8px}
+.term-send textarea{width:100%;box-sizing:border-box;resize:vertical}
+.term-folder{color:var(--muted,#666);font-size:12px}
+.term-state{margin-left:auto;font-size:12px}
+.term-state.tone-warn{color:#b45f06;font-weight:700}
+.term-state.tone-busy{color:#1b6ac9}
+.term-state.tone-ok{color:#2e7d32}
+
+/* 終端分頁（#331） */
+.term-buddy .term-glyph{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font:700 11px/1 Consolas,monospace;color:#fff;background:#2d3748}
+.term-tag{margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:3px;font-size:10px;color:var(--muted,#667)}
+.pane.term-pane{display:flex;flex-direction:column;min-height:0}
+.tp-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.tp-body{flex:1;min-height:0;overflow-y:auto;padding:10px 12px}
+.term-pane-live .tp-body{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.term-pane-live .tp-body .term-view{flex:1 1 0;border-bottom:0}
+.tp-log{list-style:none;margin:0 0 10px;padding:0}
+.tp-log li{display:flex;gap:8px;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--line)}
+.tp-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp-st{font-style:normal;font-size:11px;white-space:nowrap}
+.tp-st.s-failed,.tp-st.s-rejected{color:#b42318}
+.tp-ask{margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:4px;background:rgba(255,255,255,.4)}
+.tp-ask-title{margin:0 0 4px;font-weight:700}
+.tp-screen summary{cursor:pointer;font-size:12px;color:var(--muted,#667)}
+.tp-compose{border-top:1px solid var(--line);padding:8px 12px}
+.tp-confirm{margin:0 0 8px;padding:8px;border:1px solid var(--line);border-radius:4px;background:rgba(255,248,220,.6)}
+.tp-confirm-text{margin:0 0 4px;word-break:break-word}
+.tp-compose .set-input{width:100%;box-sizing:border-box}
+.partner-steps{display:flex;gap:6px;list-style:none;margin:0 0 8px;padding:0;font-size:12px;color:var(--muted,#667)}
+.partner-steps li{padding:2px 8px;border-bottom:2px solid transparent}
+.partner-steps li.on{color:var(--accent);border-color:var(--accent);font-weight:600}
+.term-view{position:relative;flex:0 1 38%;display:flex;flex-direction:column;min-height:0;overflow:hidden;border-bottom:1px solid var(--line,#c8d4e0)}
+.term-view + .conv{min-height:72px}
+/* 視窗矮時放不下兩邊：開著終端就收起訊息區（關掉就回來），輸入框和工具列都留著 */
+/* 對話區裡打開終端（#901）：不管視窗高矮，終端都占滿訊息區（訊息列表收起，輸入框留著） */
+.chatpane-main > .term-view{flex:1 1 0}
+.term-reopen-note{margin:0;padding:2px 10px 4px;font-size:12px;color:var(--muted,#667)}
+.term-view-screen{flex:1;min-height:0;overflow:auto;background:#000;padding:4px}
+/* #1647：送出後、對方允許前保留原本的畫面當底，上面疊一行等待 */
+.term-wait-cover{position:absolute;inset:0;z-index:2;pointer-events:none;display:flex;flex-direction:column;min-height:0}   /* 只疊一條字；底下的 xterm 保留原本的彩色畫面（#1762） */
+.term-wait-note{position:absolute;left:0;right:0;top:0;margin:0;padding:6px 10px;background:#e8f0fe;color:#1a3d7c;font-size:13px;font-weight:700;text-align:center}
+/* #901b：拿掉直的捲軸欄，滾輪／觸控板照樣能捲；橫向捲軸（窗格比視窗寬時）保留，改成深色細條 */
+.term-view-screen::-webkit-scrollbar{width:0;height:10px;background:#000}
+.term-view-screen::-webkit-scrollbar-thumb{background:#555;border-radius:5px}
+.term-view-screen::-webkit-scrollbar-corner{background:#000}
+/* xterm 自己的 viewport 永遠是 overflow-y:scroll，沒有捲動紀錄時也會畫出一條空的直捲軸：一併藏起來（滾輪由外層捲） */
+.term-view-screen .xterm-viewport::-webkit-scrollbar{width:0;height:0}
+.term-view-lost{margin:6px 8px;font-size:12px}
+/* #1699：等待中那一格不留一片黑，直接寫在上面 */
+.term-remote-state{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px;background:#000;color:#d8d8d8;text-align:center;pointer-events:none}
+.term-remote-state-t{margin:0;font-size:15px;font-weight:600}
+.term-remote-state-h{margin:0;font-size:12px;color:#aaa}
+/* 停止跟隨時的「回到最新」：放在終端畫面區右下角內側（.term-view 是定位基準） */
+.term-view-latest{position:absolute;right:12px;bottom:12px;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.term-view-loading{position:absolute;top:6px;left:10px;z-index:2;margin:0;padding:2px 8px;font-size:12px;color:#ddd;background:rgba(0,0,0,.55);border-radius:3px;pointer-events:none}
+.term-view-paste{margin:6px 8px;font-size:12px;padding:6px 8px;border:1px solid var(--line,#c8d4e0);background:#fff8dc}
+.term-view-paste .aero-btn{margin-left:8px}
+.term-view-lost .aero-btn{margin-left:8px}
+.term-remote-bar{margin:4px 8px;padding:4px 8px;font-size:13px;font-weight:600;background:#e8f0fe;color:#1a3d7c;border-radius:3px}
+.term-view-ask{margin:4px 8px;padding:4px 8px;font-size:13px;font-weight:600;background:#fff4ce;color:#5c4400;border-radius:3px}
+.set-h{margin:0;font-size:var(--fs-3)}
+.pair-row{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line,#c8d4e0)}
+.pair-row p{margin:0}
+.pair-fp{font-family:Consolas,monospace;font-size:15px;letter-spacing:.5px}
+.pair-btns{display:flex;gap:8px;flex-wrap:wrap}
+.fp-qr-box{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:4px 0}
+.fp-qr{display:block;image-rendering:pixelated;border:1px solid var(--line,#c8d4e0)}
+.pair-warn{margin:0;color:var(--danger,#b3261e)}
+.viewed-bar{flex:none;display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 10px;background:#b3261e;color:#fff;font-size:13px}
+/* 被打字（0.2.10）：比被看更醒目 */
+.viewed-bar-input{background:#7a0d0d;font-size:15px;font-weight:700;padding:10px 12px;border-bottom:3px solid #ffcc00}
+.term-remote-switch{margin:4px 0 0;padding:0 var(--chat-gap)}
+/* 電腦版看別台終端：黑色畫面和下面的訊息框（.compose-main）左右對齊、四周留同樣的間距（--chat-gap）；狀態文字在最下面的狀態列 */
+.term-view.term-desk{padding:var(--chat-gap) var(--chat-gap) 0;border-bottom:0}
+.term-view.term-desk .term-view-screen{border-radius:3px;margin-bottom:var(--chat-gap)}
+/* 最下面的狀態列（.typing）放看／打字別台畫面的狀態：可以折行、顏色跟著等級；打字中最醒目 */
+.typing.typing-remote{height:auto;min-height:22px;white-space:normal;overflow:visible;font-size:13px;font-weight:600}
+.typing-remote .aero-btn{margin-left:8px}
+/* 夥伴操作的進度與結果（#2177）：取代「上次接收訊息」那一行，同一條、同一個位置；電腦與手機共用 */
+.typing.typing-op{height:auto;min-height:var(--sp-5);white-space:normal;overflow:visible;font-size:var(--fs-2);background:var(--panel-head);color:var(--title-fg);overflow-wrap:anywhere}
+.typing-op.is-failed{background:var(--warn-bg);color:var(--close);font-weight:600}
+.typing-op.is-done{background:var(--panel-soft)}
+.typing-info{background:#e8f0fe;color:#1a3d7c}
+.typing-ask,.typing-warn{background:#fff4ce;color:#5c4400}
+.typing-danger{background:#7a0d0d;color:#fff;font-weight:700;border-top:2px solid #ffcc00}
+.typing-extra{margin-left:8px;font-weight:400}
+/* 強制色彩（高對比）：不靠底色分辨，邊框與文字色都用系統色。
+   ASN 只有亮色外觀，這裡不寫跟著作業系統深色模式走的規則（#2189：會讓亮色視窗底部多一條暗色帶） */
+@media (forced-colors: active){
+  .typing.typing-remote{border-top:2px solid CanvasText;forced-color-adjust:auto}
+  .typing-danger{border:3px solid Highlight;font-weight:700}
+}
+.term-remote-typing{background:#7a0d0d;color:#fff;font-weight:700}
+.m-dev{font-size:12px;opacity:.7;margin:0 0 2px}
+
+/* ---------- 「通知」（方案 A；0.2.18 起是上方第三個大分頁）：右上角是未讀數；清單、分類、右邊的通知內容 ---------- */
+.rtab-count{position:absolute;top:-4px;right:-6px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--busy);color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center;box-shadow:0 0 0 1px #fff;pointer-events:none}
+.notice-list{display:flex;flex-direction:column;padding:0}
+.nt-head{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px 4px;min-width:0}
+.nt-title{font-weight:700;color:var(--title-fg)}
+.nt-head .unread{flex:none}
+.nt-head .nt-all{margin-left:auto;padding:3px 8px;font-size:12px;white-space:nowrap}
+.nt-chips{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:4px 10px 6px;border-bottom:1px solid var(--line)}
+.nt-chip{border:1px solid #b8cde3;border-radius:11px;padding:1px 9px;background:#fff;color:var(--title-fg);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
+.nt-chip.on{border-color:var(--accent);background:var(--accent);color:#fff}
+.nt-chip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.notice-list ul{flex:1;overflow-y:auto;margin:0;padding:4px 0;list-style:none}
+.nt-row{padding-left:10px;align-items:center}
+.nt-row.on{background:#d9eafa;border-color:#9fc3e8}
+.nt-row .b-nick{flex:1}
+.nt-row.nt-unread .b-nick{font-weight:700}
+.nt-time{flex:none;font-size:11px;color:var(--muted)}
+.nt-ic{width:20px;height:20px}
+.nt-ic.nt-stuck{stroke:#c0392b}
+.nt-ic.nt-security{stroke:#8e44ad}
+.nt-ic.nt-quota{stroke:#d07a10}
+.nt-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--busy)}
+.notice-pane .nt-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;color:var(--muted);font-size:12px}
+.notice-pane .nt-cat{font-weight:700;color:var(--title-fg)}
+.notice-pane .nt-h{overflow-wrap:anywhere}
+.notice-pane .nt-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.notice-pane .nt-go{display:flex;margin-top:var(--sp-3)}
+/* ---------- 設定 → 外觀：復古 Aero／現代二選一（0.2.18，lib/settings/skin.mjs）；兩套都看得到這一塊，小圖示意兩種樣子 ---------- */
+.skin-pick{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:0;border:0}
+.skin-pick legend{padding:0;margin-bottom:6px;font-weight:600}
+.skin-opt{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.skin-opt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.skin-mini{position:relative;display:block;width:112px;height:66px;border-radius:6px;overflow:hidden;border:1px solid rgba(0,0,0,.15)}
+.skin-mini i,.skin-mini b{position:absolute;display:block}
+.skin-mini-aero{background:linear-gradient(180deg,#8fbfec,#c3def6 55%,#a9cdee)}
+.skin-mini-aero i{left:6px;top:6px;width:30px;bottom:6px;background:linear-gradient(#ffffff,#e4f0fc);border:1px solid #a9c6e6;border-radius:3px}
+.skin-mini-aero b{left:42px;right:6px;top:6px;bottom:6px;background:#fff;border:1px solid #bcd2e8;border-radius:3px}
+.skin-mini-modern{background:#f6f5f2}
+.skin-mini-modern i{left:8px;right:8px;top:8px;height:3px;background:#2f7a70;border-radius:2px;width:26px}
+.skin-mini-modern b{left:8px;right:8px;top:18px;bottom:8px;background:#fff;border:1px solid #e4e2dc;border-radius:8px}
+/* #1421 B：現代外觀才用的新節點，復古 Aero 一律不顯示（版面與像素不變）；現代的樣式在 modern.css 檔尾 */
+.mbar,.me-this,.search-plus{display:none}
+
+/* 設定「設備」→ 這台電腦 → 工作管理員（0.2.21；#1860 F 改成樹）：ASN ＞ 終端服務 ＞ 代理，一個節點一張卡，名字旁「重複」標記，最右是「停止」等按鈕。字級只用 --fs-*（#1864） */
+.tm{display:flex;flex-direction:column;gap:8px;min-width:0}
+.tm-tag{padding:1px var(--sp-2);border-radius:10px;font-size:var(--fs-1);background:var(--panel-head);color:var(--muted)}
+.tm-tag.dup{border:1px solid #d79a95;background:#fff4f3;color:#b3261e}
+/* 壓縮次數欄（#1852）：「請交接」黃、「交接中」藍；三種外觀的標籤底色沿用各自的 .tm-tag 規則 */
+.tm-tag.cmp-warn{border:1px solid #e0c36b;background:#fff7dc;color:#6b4f00}
+.tm-tag.native{border:1px solid #e0c36b;background:#fff7dc;color:#6b4f00}
+.tm-tag.cmp-go{border:1px solid #9fc3e8;background:#eef6ff;color:#1b5ea8}
+.chk-num{display:flex;flex-direction:row;align-items:center;gap:6px}
+.chk-num .num{width:56px;flex:none;text-align:center}
+.tm-warn{margin:0;padding:6px 10px;border:1px solid #e0c36b;border-radius:6px;background:#fff7dc;color:#6b4f00;font-size:12px}
+.tm-err{margin:0;color:#b3261e;font-size:12px}
+.tm-tree{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
+.tm-kids{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0;margin-left:var(--sp-4);padding-left:var(--sp-3);border-left:1px solid var(--line)}
+.tm-kids.top{margin-left:0;padding-left:0;border-left:0}
+.tm-node{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--sp-2);min-width:0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--radius-1);background:var(--panel);font-size:var(--fs-2);color:var(--fg)}
+.tm-node.dup{background:#fff7f2}
+.tm-node.view .tm-name{color:var(--muted)}
+.tm-fold{flex:none;padding:0}
+.tm-fold-gap{flex:none;width:var(--sp-5)}
+.tm-restart-confirm{flex:1 1 100%}
+.tm-restart-err{flex:1 1 100%;color:#b3261e;text-align:right}
+.tm-main{flex:1 1 0;display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}
+.tm-title{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.tm-state{color:var(--muted);font-size:var(--fs-1)}
+/* 整列點一下切換小字（#2219）：游標、hover、鍵盤焦點框 */
+.tm-node{cursor:pointer}
+.tm-node:hover{background:var(--panel-head)}
+.tm-act{cursor:default}
+.tm-title{border-radius:var(--radius-1)}
+.tm-title:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tm-detail{display:flex;flex-direction:column;gap:var(--sp-1)}
+.tm-meta{display:flex;flex-wrap:wrap;gap:0 var(--sp-3);color:var(--muted);font-size:var(--fs-1)}
+.tm-where{color:var(--muted);font-size:var(--fs-1)}
+.tm-dupnote{color:#b3261e;font-size:var(--fs-1)}
+.tm-act{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--sp-2);max-width:50%}
+.tm-reason{display:block;color:var(--muted);font-size:var(--fs-1)}
+.tm-why{display:block;color:var(--muted);font-size:var(--fs-1);max-width:100%;text-align:right}
+.tm-line{margin:0;font-size:12px;color:var(--fg)}
+.tm-known ul{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.tm-known li{display:flex;align-items:center;gap:8px}
+.tm-facts{padding:8px 10px;border-radius:6px;background:var(--panel-head);margin-bottom:8px}
+.tm-facts p{margin:2px 0;font-size:12px}
+/* #1461 線條圖示（lib/chat/line-icons.mjs）只給現代外觀；復古 Aero 一律不顯示，照舊用原本的圖（版面與像素不變） */
+.lic{display:none}
+/* 群組裡點成員跳一對一（#1515）：名字、頭像只多滑過的游標與鍵盤焦點框，靜止時畫面完全不變；「N 人離線」名單能點的列滑過有底色 */
+.can-jump{cursor:pointer}
+.can-jump:focus-visible{outline:2px solid #3b82c4;outline-offset:1px;border-radius:4px}
+.mem-pick{cursor:pointer}
+.mem-pick:hover,.mem-pick:focus-visible{background:rgba(59,130,196,.12)}
+.mem-pick:focus-visible{outline:2px solid #3b82c4;outline-offset:-2px}
+/* 釘選徽章要比頭像高、但一定要低於捲動時固定在頂端的搜尋列（.m-search 是 z-index:2，#1658：徽章同為 2 又排在後面，捲上去會浮在搜尋框上）；所以是 1 */
+/* 釘選徽章（#1479）：頭像右下角的藍色小圓圈＋圖釘；復古 Aero 的廠商小方塊也在右下角，有廠商圖示時徽章挪到左下角，現代與 line 外觀的廠商圖示在右上角，徽章留在右下角 */
+.pin-dot{--frame:var(--online);position:absolute;right:-4px;bottom:-4px;z-index:1;display:grid;place-items:center;box-sizing:border-box;width:15px;height:15px;padding:2.5px;border-radius:50%;background:var(--frame);color:#fff;box-shadow:0 0 0 1.5px #fff;pointer-events:none}
+.pin-dot.st-online{--frame:var(--online)} .pin-dot.st-busy{--frame:var(--busy)} .pin-dot.st-away{--frame:var(--away)} .pin-dot.st-offline,.pin-dot.st-stopped,.pin-dot.st-running,.pin-dot.st-awaiting{--frame:var(--offline)} .pin-dot.st-login-required,.pin-dot.st-quota,.pin-dot.st-unknown,.pin-dot.st-unavailable{--frame:var(--away)}
+/* 釘選的夥伴：狀態燈本身換成圖釘（#1729）——現代、line 外觀原本在右下角畫的狀態點（.dp::before）這時不畫，由圖釘接手，顏色照狀態 */
+.avb.pinned .dp::before,.room-av-wrap:has(.pin-dot) .dp::before{display:none}
+.avb.xl .pin-dot{width:22px;height:22px;padding:4px}
+.avb-v~.pin-dot{right:auto;left:-4px}
+.m-av-wrap .pin-dot{width:17px;height:17px;right:-3px;bottom:-3px}
+.menu-title{padding:6px 14px;font-weight:700;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:1px solid rgba(0,0,0,.12);cursor:default}
+.room-av-wrap{position:relative;display:inline-flex;flex:none;vertical-align:middle}
+
+/* ---------- 新手引導卡（#1605）：沒有任何夥伴視窗時，名單與手機設備卡上的「選一個開始」。顏色一律用變數，跟著外觀與深色走 ---------- */
+.ng-card{margin:12px 10px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);text-align:left;user-select:text;-webkit-user-select:text}
+.ng-title{margin:0 0 8px;font-size:1.05em;font-weight:700;color:var(--fg)}
+.ng-rows{list-style:none;margin:0;padding:0}
+.ng-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;padding:7px 0;border-top:1px solid var(--line)}
+.ng-row:first-child{border-top:0}
+.ng-name{font-weight:600}
+.ng-act{justify-self:end}
+.ng-checking{color:var(--muted)}
+.ng-note{grid-column:1 / -1;margin:0;color:var(--muted);line-height:1.6;font-size:.95em}
+.ng-edge{font-size:.85em;line-height:1.5;overflow-wrap:anywhere}
+.ng-hint{color:var(--busy)}
+.ng-link{color:var(--link);text-decoration:underline;cursor:pointer}
+.ng-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+.ng-recheck:disabled{opacity:.6;cursor:default}
+.ng-hide,.ng-reshow{margin-top:0;padding:2px 0;border:0;background:none;color:var(--link);text-decoration:underline;cursor:pointer;font-size:.95em}
+.ng-reshow-wrap{padding:8px 14px;text-align:center}
+/* 設備詳情的辨認區與動作區（#1829，lib/device/device-identity.mjs）：電腦、手機共用，三套外觀都吃這份（只用共用的顏色變數） */
+.dvid{margin:0 0 4px}
+.dvid-kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0;align-items:baseline}
+.dvid-kv dt{color:var(--muted,#6b7785);font-size:12px;white-space:nowrap}
+.dvid-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+/* 被擋下的設備：詳情最上面的提示與「重新認這台」 */
+.dv-block{display:flex;flex-direction:column;gap:var(--sp-2);margin:0 0 var(--sp-3);padding:var(--sp-3);border:1px solid var(--danger,#b3261e);border-radius:var(--sp-1);background:var(--panel-soft)}
+.dv-block p{margin:0;line-height:1.5}
+.dvid-note{margin:10px 0 0;font-size:12px;color:var(--muted,#6b7785)}
+.dvid-why{display:block;margin-top:6px;color:var(--muted,#6b7785)}
+.m-dv-sech{margin:14px 0 6px;font-size:var(--fs-3)}
+.m-dv-sech:first-child{margin-top:4px}
+.m-dv-actions{flex-wrap:wrap}
+/* 手機正在核對這台電腦（#1863）：自動跳出的 QR Code 視窗，三套外觀共用 */
+.fps{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--sp-2,8px);padding:8px 4px 4px}
+.fps-h{margin:4px 0 0;font-size:18px;font-weight:700;color:var(--fg)}
+.fps-body{margin:0;color:var(--fg)}
+.fps-qr{display:flex;justify-content:center;min-height:120px;padding:4px 0}
+.fps-qr .fp-qr{background:#fff}
+.fps-fp{margin:0;font-family:Consolas,"Cascadia Mono",monospace;font-size:14px;letter-spacing:.04em;color:var(--fg)}
+.fps-left{margin:0;font-size:13px;color:var(--muted,#6b7785)}
+.fps-err{margin:0;color:var(--danger,#b3261e)}
+.fps-act{margin-top:6px}
+/* 現代、LINE 外觀沒有標題列，右上角三顆鈕（高 60px）浮在內容上：標題往下讓開，不被鈕蓋住 */
+:root[data-skin="modern"] .fps,:root[data-skin="line"] .fps{padding-top:48px}

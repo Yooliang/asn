@@ -5,22 +5,26 @@ site/public/skill/*.md text eol=lf
 site/public/skill/*.json text eol=lf
 
 # 安卓專案的 gradlew 在 Linux／macOS 上直接執行：一律 LF（gradlew.bat 照 *.bat 規則用 CRLF）
-relay/asn/src-tauri/gen/android/gradlew text eol=lf
+app/src-tauri/gen/android/gradlew text eol=lf
 
 # Aegis 試跑用的單元與腳本（在 Linux 主機上執行）：一律 LF
 relay/asn/scripts/aegis/* text eol=lf
+plugins/aegis/* text eol=lf
 
 # Linux 無視窗橋的單元範本：一律 LF
 relay/asn/scripts/headless/*.service text eol=lf
+deploy/linux-bridge/*.service text eol=lf
 
 # CI 的實驗腳本在 Linux 上跑：一律 LF
 .github/scripts/*.sh text eol=lf
+ci/*.sh text eol=lf
+build/wezterm/*.sh text eol=lf
 
 # wezterm_fetch 單元測試用的固定 xz 檔：不要換行轉換
-relay/asn/src-tauri/src/launch/wezterm_fetch_fixtures/* binary
+app/src-tauri/src/launch/wezterm_fetch_fixtures/* binary
 
 # 驗簽黃金樣本：位元組不能被換行轉換動到
-relay/asn/test/fixtures/sig/* binary
+app/test/fixtures/sig/* binary
 
 # 發版本機腳本會在 Windows 上改寫、提交這兩個網站檔：一律 LF，免得換行污染讓雜湊與 diff 對不上（#1892）
 site/public/update/latest.json text eol=lf

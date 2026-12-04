@@ -1,5 +1,5 @@
 // 設備大頭貼（relay.nodes.avatar）的格式與大小檢查。relay 的 set_avatar 動作用它；
-// 規則與資料庫（relay.nodes 的 nodes_avatar_check、asn_relay_set_avatar，見 supabase/migrations/）、relay/asn（ui/lib/avatar.mjs、src-tauri/src/avatar.rs）一致：
+// 規則與資料庫（relay.nodes 的 nodes_avatar_check、asn_relay_set_avatar，見 supabase/migrations/）、app（ui/lib/avatar/avatar.mjs、src-tauri/src/media/avatar.rs）一致：
 //   只收 data:image/png;base64, 或 data:image/webp;base64, 開頭、base64 字元、全長 ≤ 48000 字、圖檔 ≤ 32 KB、檔頭要跟格式對得上。
 // 明確的 null ＝ 移除；沒帶欄位由呼叫端擋（不猜意思）。
 export const AVATAR_MAX_CHARS = 48000;

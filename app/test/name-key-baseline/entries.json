@@ -1,0 +1,28 @@
+{
+ "note": "#2479 名字入口名單（資料檔）。認人一律用代號；只有列在這裡的檔或函式准拿名字比對、換成代號。畫面那一處還沒建立，所以是空的；建好後只改這份名單。每個地方最多一個。",
+ "kinds": {
+  "typed": "使用者打字：@名字、who、開新夥伴、改名撞名檢查、手寫設定",
+  "address": "寄信位址：asn-cli 與夥伴寄信的收件人"
+ },
+ "migrationCutoffNote": "版本號大於它的 migration 一律掃；切點以內、但 PR base 上沒有的 migration 也掃。唯一例外是守門上線時進行中的 #2660（20261130300000_inbox_partner_id.sql）。",
+ "migrationCutoff": "20261130300000",
+ "pendingNote": "守門上線時進行中的 PR 合併後會出現的處數：{ pr, rule, file, count, why }。現在的處數剛好等於 count 也算和基準一致。只准減少；併進基準後刪掉。",
+ "pending": [],
+ "rust": {
+  "planned": "電腦版：app/src-tauri/src/partner/resolve.rs（接口已建立、還沒接線）",
+  "files": ["app/src-tauri/src/partner/resolve.rs"]
+ },
+ "js": {
+  "planned": "畫面：app/ui/lib/partner-id.mjs（尚未建立）；functions 填它換代號的函式名，之後呼叫處要登記在 calls",
+  "files": [],
+  "functions": []
+ },
+ "sql": {
+  "planned": "後台：資料庫函式 relay.partner_resolve（目前的定義在 supabase/migrations/20261130500000_roster_partner_id.sql）",
+  "functions": ["relay.partner_resolve"]
+ },
+ "callsNote": "resolve_typed／resolve_address／畫面端入口函式的呼叫處登記：{ \"file\": 路徑, \"fn\": 函式名, \"count\": 處數, \"kind\": \"typed 或 address\", \"why\": 理由 }",
+ "calls": [
+    { "file": "app/src-tauri/src/bridge/core/identity.rs", "fn": "resolve_address", "count": 1, "kind": "address", "why": "收信路徑唯一換代號處：信件收件名、群組成員名、收發室回報的收件與寄件視窗名（寄信位址）在這裡換成名單上的夥伴代號" }
+  ]
+}

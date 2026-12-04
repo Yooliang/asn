@@ -1,20 +1,20 @@
 // #1752（接 #931／#1126）整條路的守門：Rust 端送出的摘要 → 後台 sanitizeLauncher → 畫面 remoteModelRows。
 // 以前兩段各測各的：畫面的測試自己造帶 mode: 'term' 的假資料，後台把 mode 丟掉，所以畫面的過濾在真實資料上永遠不觸發。
-// 這支把兩段接起來，輸入的形狀由 relay/asn/src-tauri/src/bridge/launcher.rs 的 TERM_PROFILES 與 summary() 讀出來，不手寫一份剛好會過的資料。
+// 這支把兩段接起來，輸入的形狀由 app/src-tauri/src/bridge/launcher.rs 的 TERM_PROFILES 與 summary() 讀出來，不手寫一份剛好會過的資料。
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { launchErrorText as backendErrorText, sanitizeLauncher } from "./launch.ts";
 // @ts-ignore 前端的純函式模組，沒有型別宣告
-import { remoteModelRows, remoteTermProfile } from "../../../relay/asn/ui/lib/partner-launch-ui.mjs";
+import { remoteModelRows, remoteTermProfile } from "../../../app/ui/lib/partner/partner-launch-ui.mjs";
 // @ts-ignore
-import { isTermProfile } from "../../../relay/asn/ui/lib/model-catalog.mjs";
+import { isTermProfile } from "../../../app/ui/lib/launch/model-catalog.mjs";
 // @ts-ignore
-import { NARROW_RE, NONE_TEXT, modelState } from "../../../relay/asn/ui/lib/remote-models.mjs";
+import { NARROW_RE, NONE_TEXT, modelState } from "../../../app/ui/lib/launch/remote-models.mjs";
 // @ts-ignore
-import { launchModelView, remoteLaunchModelChoice } from "../../../relay/asn/ui/lib/remote-launch-models.mjs";
+import { launchModelView, remoteLaunchModelChoice } from "../../../app/ui/lib/launch/remote-launch-models.mjs";
 // @ts-ignore
-import { CODE_TEXT as phoneErrorText, launchErrorText as phoneLaunchErrorText } from "../../../relay/asn/ui/lib/mobile-launch.mjs";
+import { CODE_TEXT as phoneErrorText, launchErrorText as phoneLaunchErrorText } from "../../../app/ui/lib/mobile/mobile-launch.mjs";
 
-const LAUNCHER_RS = new URL("../../../relay/asn/src-tauri/src/bridge/launcher.rs", import.meta.url);
+const LAUNCHER_RS = new URL("../../../app/src-tauri/src/bridge/launcher.rs", import.meta.url);
 
 type P = Record<string, unknown>;
 
@@ -93,9 +93,9 @@ Deno.test("#2353 第③階段：指定型號只在那台電腦有回報 models �
 });
 
 // #2355 P4：launcher.models → 後台 sanitizeLauncher → 畫面 modelState／remoteLaunchModelChoice，整條路接得起來。
-// launch_model 與 models 讀 Rust 測試產出的 golden（relay/shared/test-vectors/launcher-summary-models-2355p4.json）：
+// launch_model 與 models 讀 Rust 測試產出的 golden（shared/test-vectors/launcher-summary-models-2355p4.json）：
 // 那份是 Rust 真的 Launcher::summary／report_value() 讀 agy 實機清單的輸出（Rust 端有測試逐字比對），這裡不手寫、不鏡像。
-const SUMMARY_GOLDEN = new URL("../../../relay/shared/test-vectors/launcher-summary-models-2355p4.json", import.meta.url);
+const SUMMARY_GOLDEN = new URL("../../../shared/test-vectors/launcher-summary-models-2355p4.json", import.meta.url);
 Deno.test("#2355 P4 整條路：Rust 摘要的 models、launch_model → 後台 sanitizeLauncher → 畫面型號下拉（Claude 別名、Gemini 讀清單；沒旗標或舊電腦不出下拉）", async () => {
   const src = await Deno.readTextFile(LAUNCHER_RS);
   const golden = JSON.parse(await Deno.readTextFile(SUMMARY_GOLDEN)) as { launch_model: boolean; models: { vendor: string; models: { id: string; name: string }[] }[] };

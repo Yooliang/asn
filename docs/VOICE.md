@@ -7,7 +7,7 @@ ASN 電腦版有兩項語音功能，都是 ASN 自己的一份，不與 Irori �
 | 念出訊息 | 對話裡對方（AI）的每則訊息旁有喇叭鈕，按下去念出來；設定頁可開「收到新訊息自動念」（預設關）、選聲音 | **那則訊息的文字**經收發室後台送到 Cloudflare Worker，再送到微軟 Edge 的線上語音合成；回來的是 MP3 |
 | 語音輸入 | 輸入框旁的麥克風鈕，按一下開始說、再按一下結束；辨識結果填進輸入框，**讓你確認後自己按傳送，不會自動送出** | **錄音不離開這台電腦**：在本機用 whisper.cpp 辨識 |
 
-兩項功能的金鑰與網路都在 Rust 端（前端拿不到節點金鑰，也不直接連任何網址），守門測試 `relay/asn/test/voice-ui.test.mjs` 會檢查前端語音程式碼不含金鑰字樣、不呼叫 `fetch`。
+兩項功能的金鑰與網路都在 Rust 端（前端拿不到節點金鑰，也不直接連任何網址），守門測試 `app/test/ui/voice-ui.test.mjs` 會檢查前端語音程式碼不含金鑰字樣、不呼叫 `fetch`。
 
 ## 一、念出訊息（TTS）
 
@@ -121,11 +121,11 @@ Rust stt.rs：驗 WAV 規格 → 寫暫存檔 → whisper-cli.exe（無視窗、
 填進輸入框（接在原有文字後面），人確認後自己按傳送
 ```
 
-Irori 移植過來的部分（各有測試，位置 `relay/asn/test/`）：
+Irori 移植過來的部分（各有測試，位置 `app/test/`）：
 
-- 幻覺字過濾 `ui/lib/stt-text.mjs`：整句都是「字幕製作:貝爾」「謝謝觀看」「請不吝點贊訂閱」「Amara.org 社群提供的字幕」這類片尾才丟掉；句子裡只是提到（「字幕太小了」「我在做字幕製作的工作」）不丟。測試 `stt-text.test.mjs` 是 Irori 的 15 句應丟、11 句應留的案例。
-- 簡轉繁表 `ui/lib/s2t-table.mjs`：OpenCC STCharacters（Apache-2.0）的一對一字表，2571 字，與 Irori 同一份。
-- 人聲偵測與頭尾修剪 `ui/lib/voice-activity.mjs`：門檻與測試案例同 Irori `VoiceActivity`。
+- 幻覺字過濾 `ui/lib/voice/stt-text.mjs`：整句都是「字幕製作:貝爾」「謝謝觀看」「請不吝點贊訂閱」「Amara.org 社群提供的字幕」這類片尾才丟掉；句子裡只是提到（「字幕太小了」「我在做字幕製作的工作」）不丟。測試 `stt-text.test.mjs` 是 Irori 的 15 句應丟、11 句應留的案例。
+- 簡轉繁表 `ui/lib/voice/s2t-table.mjs`：OpenCC STCharacters（Apache-2.0）的一對一字表，2571 字，與 Irori 同一份。
+- 人聲偵測與頭尾修剪 `ui/lib/voice/voice-activity.mjs`：門檻與測試案例同 Irori `VoiceActivity`。
 
 ### 首次使用與下載
 
@@ -165,10 +165,10 @@ Irori 移植過來的部分（各有測試，位置 `relay/asn/test/`）：
 ## 四、測試
 
 ```
-cd relay/asn && npm ci && npm test           # 前端語音邏輯、與原有測試
-cd relay/asn && npm run test:rust            # stt／tts／voicecfg 的 Rust 測試（假 HTTP 伺服器只連 127.0.0.1）
+cd app && npm ci && npm test           # 前端語音邏輯、與原有測試
+cd app && npm run test:rust            # stt／tts／voicecfg 的 Rust 測試（假 HTTP 伺服器只連 127.0.0.1）
 cd supabase/functions && deno test -A _shared/   # tts_test.ts：請求檢查、限頻、Worker 失敗處理
-node --test tests/edge_tts_drm.test.mjs      # Worker 的 Sec-MS-GEC 簽章對 Python edge-tts 的標準答案
+node --test supabase/test/edge_tts_drm.test.mjs      # Worker 的 Sec-MS-GEC 簽章對 Python edge-tts 的標準答案
 ```
 
 所有測試只連 `127.0.0.1` 的假服務，不碰真實後端、Cloudflare、微軟、GitHub、Hugging Face。

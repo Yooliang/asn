@@ -9,9 +9,9 @@
 | 1 | 把收發室、ASN 電腦版、雲端代理、後端函式與 SQL 從 Irori repo 抽出，保留 git 歷史 | 完成 |
 | 2 | 官網 `site/`（PR #1） | 完成，已部署 |
 | 3 | 新 Supabase 專案 `asn` 建好 schema、函式、排程，部署 `relay` 函式（PR #2） | 完成 |
-| 4 | 從舊後台複製資料到新後台（PR #2，筆數見下） | 完成；切換時再用 `tools/migrate/sync_relay_delta.py` 補同步 |
+| 4 | 從舊後台複製資料到新後台（PR #2，筆數見下） | 完成；切換時再用 `supabase/migrate/sync_relay_delta.py` 補同步 |
 | 5 | 切換各用戶端到新後台 | 2026-10-21 完成（#7）：各設備收發室橋與雲端代理已在新後台，切換後補同步 0 筆遺漏；Irori 自己的節點交給 Irori repo 處理 |
-| 6 | 整理：移除 `irori-relay` 函式與 `supabase/sql/`、改 `web/relay/SKILL.md` 與測試中的舊網址 | 部分完成：repo 裡的 `irori-relay` 與舊編號 SQL 已刪（#2479 D8；`supabase/sql/rollback/` 保留）。舊後台本身保留中，停用前先確認 Irori 也切完 |
+| 6 | 整理：移除 `irori-relay` 函式與 `supabase/sql/`、改 `docs/skill/SKILL.md` 與測試中的舊網址 | 部分完成：repo 裡的 `irori-relay` 與舊編號 SQL 已刪（#2479 D8；`supabase/rollback/` 保留）。舊後台本身保留中，停用前先確認 Irori 也切完 |
 
 ### 資料複製筆數（舊 → 新）
 
@@ -31,7 +31,7 @@
 
 節點金鑰沿用：後端只存雜湊，雜湊已一併複製，所以**各節點不必換金鑰**；已用舊節點金鑰對新後台呼叫 `whoami`，回 200。
 
-資料複製腳本 `tools/migrate/copy_relay_data.py`：`python -I copy_relay_data.py export` 從舊後台只讀匯出（只印筆數）、`import` 寫入新後台。中介檔放在系統暫存資料夾（含雜湊與訊息），**用完要刪**。
+資料複製腳本 `supabase/migrate/copy_relay_data.py`：`python -I copy_relay_data.py export` 從舊後台只讀匯出（只印筆數）、`import` 寫入新後台。中介檔放在系統暫存資料夾（含雜湊與訊息），**用完要刪**。
 
 ## 二、各用戶端怎麼指向後台
 
@@ -41,12 +41,12 @@
 |---|---|---|
 | 收發室橋、`send.mjs`、`recv.mjs`、`room.mjs` | 環境變數 `ASN_RELAY_URL`；沒設就用程式內預設值（**新後台**） | 預設值在 `relay/machine/identity.mjs`、`bridge.mjs`、`bridge-aegis.mjs`、`register.mjs`；工具腳本 `tools-*.mjs` 同步改新 |
 | 轉接橋（特定平台） | 同上 | systemd unit 的 `Environment=` 若有寫舊網址要拿掉 |
-| ASN 電腦版 | 環境變數 `ASN_RELAY_URL`；預設值寫在 `relay/asn/src-tauri/src/identity.rs`（**新後台**） | 要重新打包才生效 |
+| ASN 電腦版 | 環境變數 `ASN_RELAY_URL`；預設值寫在 `app/src-tauri/src/device/identity.rs`（**新後台**） | 要重新打包才生效 |
 | 雲端代理 | 環境變數 `ASN_RELAY_URL`；沒設就用 `register.mjs` 的預設值（**新後台**，`relay/cloud-agent/config.mjs` 引用它） | 平台環境設定若曾寫舊網址要拿掉；金鑰環境變數不變 |
 | Claude Code channel（已封存） | 已停用，不再維護（`archive/relay-channel/`） | 已被橋取代，不需處理 |
 | Irori | 自己的設定檔（網址、`ASN_RELAY_KEY`） | 在 Irori repo 改 |
 | 邀請與安裝程式 | `relay/machine/register.mjs` 的預設網址（安裝程式沒有另外寫死，`-BaseUrl` 才覆寫） | 新打包的安裝包註冊到新後台 |
-| Claude Code skill | `web/relay/SKILL.md` 內的 `BASE=`（兩處，已改新） | 改後要重新發佈 |
+| Claude Code skill | `docs/skill/SKILL.md` 內的 `BASE=`（兩處，已改新） | 改後要重新發佈 |
 
 另外：Realtime 門鈴要用**新專案的 anon（公開）金鑰**。各設備的 `%USERPROFILE%\.asn\anon.key`（或 `ASN_RELAY_ANON_KEY`）要換成新專案的；沒換的話門鈴連不上，只剩 2 分鐘輪詢（不會掉信，但變慢）。取得方式：Supabase 主控台 → 專案設定 → API，或 `npx supabase projects api-keys --project-ref <新專案代號>`（只取 anon 那一筆，不要碰 service role）。
 
@@ -69,7 +69,7 @@
 7. 驗證：`launcher.log` 出現 `start bridge`、`bridge.log` 沒有 `no anon key`、對新後台 `whoami` 回 200、互寄一封信。
 8. 回退：把步驟 5～6 改在 `<irori 資料夾>\relay\machine` 執行同樣指令即可（舊目錄保留，確認穩定一週後再清）。
 
-注意：`send.mjs`／`recv.mjs` 的手動呼叫路徑（`web/relay/SKILL.md`、`relay/machine/README.md` 內的 `<irori 資料夾>/relay/machine/...`）是家用機寫法，改指向後要一併改成 `<asn 資料夾>/relay/machine/...`；本 PR 先不動這些範例路徑，等家用機實際換完再改。
+注意：`send.mjs`／`recv.mjs` 的手動呼叫路徑（`docs/skill/SKILL.md`、`relay/machine/README.md` 內的 `<irori 資料夾>/relay/machine/...`）是家用機寫法，改指向後要一併改成 `<asn 資料夾>/relay/machine/...`；本 PR 先不動這些範例路徑，等家用機實際換完再改。
 
 ## 三、切換步驟
 
@@ -86,7 +86,7 @@
 
 1. 確認新後台函式與 migration 是最新（`npx supabase migration list`、`functions list`）。
 2. 確認新專案 anon 金鑰已拿到，並發給各設備維護者（anon 是公開金鑰，但仍不要貼進 repo）。
-3. 先改好、測好各用戶端的新版本（預設網址、`web/relay/SKILL.md`、安裝包），但**先不發佈**。
+3. 先改好、測好各用戶端的新版本（預設網址、`docs/skill/SKILL.md`、安裝包），但**先不發佈**。
 4. 通知各設備維護者切換時段；切換期間信件可能延遲數分鐘。
 
 ### 1. 凍結並做最終增量同步
@@ -110,7 +110,7 @@
 3. **其他設備的收發室橋**：逐台改環境變數（或重新安裝新版安裝包）→ 重啟橋。同一節點切換後不要讓舊橋還活著（兩個收信者會互相 ack）。
 4. **ASN 電腦版**：發新版（預設網址改新），或設定環境變數；使用者重開即可。
 5. **Irori**：改它的後台網址設定並重啟。
-6. 發佈新版 `web/relay/SKILL.md` 與安裝包；官網下載區（若開放）指向新版。
+6. 發佈新版 `docs/skill/SKILL.md` 與安裝包；官網下載區（若開放）指向新版。
 7. 全部確認後，在舊後台保留至少 7～14 天（只讀不寫，不再接任何用戶端），之後才考慮停用。
 
 ### 3. 驗收清單

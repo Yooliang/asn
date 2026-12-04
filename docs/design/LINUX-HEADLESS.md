@@ -34,7 +34,7 @@
   - 寄件視窗名：只取 `ASN_INBOX_NAME`，沒設就是節點代號；命令列沒有任何參數能改（`--from-agent` 照舊是不認得的參數）。若行程鏈上找得到 Claude 視窗，仍以該視窗為準，不會被收件匣名蓋掉。
   - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；每視窗每小時上限（`ASN_SEND_PER_HOUR`，預設 30）照算；不能寄給自己這個視窗名。
   - 範例：`ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "大家好，我是 <節點代號>"`。測試在 `cli/tests/unattended_tests.rs`。
-- 單元範本 `relay/asn/scripts/headless/asn-inbox.service`：使用者與路徑用 `<USER>／<HOME>／<NODE_ID>` 佔位；金鑰不在單元內；`Restart=on-failure`、`RestartPreventExitStatus=3 2`。
+- 單元範本 `deploy/linux-bridge/asn-inbox.service`：使用者與路徑用 `<USER>／<HOME>／<NODE_ID>` 佔位；金鑰不在單元內；`Restart=on-failure`、`RestartPreventExitStatus=3 2`。
 - 測試：`inbox_mode::tests`（去重、ack 當下信已在檔案、寫失敗不 ack 且修好後補收、重啟重建、壞行、紀錄格式與附件、名單內容、主迴圈端到端含門鈴喚醒與退避重試、403 只試一次、done 標記）、`cli::tests::inbox_tests`、`headless::tests::收件匣旗標與環境變數`。
 - 與 Windows 版名單的差異（勘查結果）：電腦版只回報「互動式、有名字的 Claude 視窗」（`~/.claude/sessions`）＋ ASN 自己的視窗＋ ACP／Codex／Aegis 這類**橋自己轉交的引擎**。`agent-tools-detect`／`agent_tools/detect.rs` 只查「PATH 上有沒有裝 claude／pi／codex／gemini」（給設定頁安裝與登入按鈕用），**不掃執行中的程序**；所以電腦版也看不到「正在跑的 pi」。`claude -p`（`entrypoint` 不是 `cli`、沒有名字）同樣不會出現在名單，這和電腦版一致。若要「查得到有多少 pi 之類的代理在跑」，需要新增程序掃描（`/proc/*/comm` 比對 pi／codex／gemini），並決定名單怎麼命名（名單上的名字同時是收信地址）；後來已做，見下一條。
 - 執行中代理偵測（`bridge/procscan.rs`，電腦版與 `--inbox` 共用；預設開，`ASN_ROSTER_PROCS=0` 才關）：每次名單回報（60 秒）掃本機程序，列出 claude、pi、codex、gemini（agy）、grok；這類條目只顯示、不能收信、不會被接管，格式 `{name:"pi #pid", status:"running", engine, kind:"process", receivable:false, detail}`，後台與名單畫面已支援（顯示「僅顯示，無法收信」）。Linux 只列與橋同一個使用者（uid）的程序，別的使用者的程序名稱與 PID 不送出；只看行程名稱與啟動時間：行程名稱是引擎名就直接認定；執行環境是 node／bun 這類時，才讀命令列開頭的執行檔與腳本路徑來判斷引擎，其餘內容立即丟棄、不回報；不讀環境變數，不顯示模型，也不分前景背景（名字不帶括號）。說明欄寫「偵測到，未接管」與程序啟動時間（UTC，月-日 時:分）；程序結束後，下一輪名單就不再出現。Windows 另外讀命令列的 `--model／-m／--provider`，只送正規化後的值：模型是「家族＋已知等級詞＋版本號」（`claude-opus-4-5` → `claude opus 4.5`、`gpt-4o-acme-prod` → `gpt 4o`），其他字一律丟掉；供應商只送已知名稱本身（`google-vertex-acme` → `google`）；家族或供應商是 minimax 的顯示 MiniMax；第一段不是已知家族、或供應商不認得的，一律顯示「其他模型」，原值不送。橋自己的後代、同引擎父子重複、已登記成可收信視窗的程序不列；最多 50 筆。
@@ -117,7 +117,7 @@
 
 ## 3. 現況：Rust 內建橋已有什麼（摘自程式）
 
-`relay/asn/src-tauri/src/`：
+`app/src-tauri/src/`：
 
 - `bridge/`：`core.rs`（核心：拉信、轉交、ack、pending 狀態機、逾時、遲到回覆、最近交辦者）、`worker.rs`（長駐 `claude -p` 收發室）、`mail.rs`（信頭格式）、`roster.rs`、`rooms.rs`、`lock.rs`（`bridge.pid` 鎖）、`pending.rs`、`orphans.rs`（孤兒清理，已有 Linux 分支，含 subreaper 處理）、`launcher.rs`（遠端開視窗）、`partner_ops*`、`engines/`（`Engine` 特徵：`list`／`deliver`／`start`／`stop`，事件 `Sent`／`Fail`／`Reply`／`RosterChanged`；已有 `acp`（Gemini／agy）、`codex`）。
 - `cli/` 與 `bin/asn-cli.rs`：`send`／`recv`／`room`／`attach`，console 子系統小執行檔，已是 Linux 可編的 Rust。
@@ -196,7 +196,7 @@
 - 沒指定收件人的信：「僅引擎」模式下交給預設成員，不留在 inbox 給「本人」（沒有本人視窗）。
 - 契約測試：用假 Aegis（本機 127.0.0.1 的小 HTTP 伺服器，回 success／error／404／逾時）跑 `bridge` 主流程，覆蓋 §2.2 表的每一列；比照 Node 版 `test/engine-contract.test.mjs`、`bridge-aegis` 既有測試的案例清單，**逐條對照搬移**。
 
-**Rust 版與 Node 版的差異表**（共用向量 `relay/shared/test-vectors/aegis-bridge.json`，兩邊都讀、都要過）：
+**Rust 版與 Node 版的差異表**（共用向量 `shared/test-vectors/aegis-bridge.json`，兩邊都讀、都要過）：
 
 | 項目 | Node 版 | Rust 版 | 處置 |
 |---|---|---|---|
@@ -296,14 +296,14 @@
    它會印出網址與短碼，然後等待核准（15 分鐘內有效）。
 3. 擁有者打開網址（或在 ASN 電腦版「設定 → 帳號 → 雲端代理」按「輸入短碼核准主機」），確認短碼一致，名字填「Aegis（試跑）」，節點代號指定 `aegis-rs`（網頁在「進階：指定節點代號」）。代號被拒（已有人用、開頭不符）時換一個，之後部署腳本加 `--node <代號>`、對照腳本加 `--b <代號>`，單元與下文的 `aegis-rs` 一併換掉。
 4. 確認：金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key`（寫完讀回比對，不顯示）；`sudo ls -l /home/cwen0708/.asn-rs` 應見它是 `-rw-------`。
-5. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）在「跑對照腳本的那台電腦」用同樣方式建立：`cargo run --manifest-path relay/asn/src-tauri/Cargo.toml --no-default-features --bin asn-bridge -- login`，核准時指定代號 `asn-tester`；金鑰存在該電腦的 `~/.asn/asn-tester.key`。
+5. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）在「跑對照腳本的那台電腦」用同樣方式建立：`cargo run --manifest-path app/src-tauri/Cargo.toml --no-default-features --bin asn-bridge -- login`，核准時指定代號 `asn-tester`；金鑰存在該電腦的 `~/.asn/asn-tester.key`。
 6. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
 
 ### 2-B 部署與對照
 
-- 部署（在 `relay/asn`）：`node scripts/aegis/deploy-shadow.mjs --dry-run` 先看指令；去掉 `--dry-run` 才真的執行：本機 `npm run build:linux-bridge` → `gcloud compute scp`（`--tunnel-through-iap`）到 `~/asn-bridge/` → 遠端驗 sha256、`chmod 755`、換檔 → 安裝 `asn-bridge-shadow.service` → `daemon-reload` → `enable --now`。遠端缺 `aegis-rs.key` 就停手。換新版用 `--restart`。腳本從不讀、傳、印金鑰，也不動 `irori-relay-aegis`。
-- 單元：`relay/asn/scripts/aegis/asn-bridge-shadow.service`（`ASN_HOME=/home/cwen0708/.asn-rs`、`ASN_ENGINES=aegis`、`ASN_AEGIS_ALLOW` 與正式單元相同、`Restart=on-failure`）。刻意沒有 `Conflicts=`，兩個單元可同時跑；兩個節點各用各的金鑰與資料夾，不違反「同一把金鑰只能一個收信者」。
-- 對照：`node scripts/aegis/compare-shadow.mjs --dry-run` 先看題目；實跑時對 `aegis` 與 `aegis-rs` 各寄同一組題（預設 3 題，`--questions 檔.json`、`--rounds N` 可加量），收回覆（以 `reply_to` 對應、收到即 ack），輸出對照表。比的項目：有沒有回、回幾封（拆分）、寄件人顯示名、有沒有內容完全相同的重複回、第一封耗時是否同量級（差 20 秒內或不超過 3 倍）；不比內容。結束碼 0＝全部一致。
+- 部署（在 `app`）：`node ../../plugins/aegis/deploy-shadow.mjs --dry-run` 先看指令；去掉 `--dry-run` 才真的執行：本機 `npm run build:linux-bridge` → `gcloud compute scp`（`--tunnel-through-iap`）到 `~/asn-bridge/` → 遠端驗 sha256、`chmod 755`、換檔 → 安裝 `asn-bridge-shadow.service` → `daemon-reload` → `enable --now`。遠端缺 `aegis-rs.key` 就停手。換新版用 `--restart`。腳本從不讀、傳、印金鑰，也不動 `irori-relay-aegis`。
+- 單元：`plugins/aegis/asn-bridge-shadow.service`（`ASN_HOME=/home/cwen0708/.asn-rs`、`ASN_ENGINES=aegis`、`ASN_AEGIS_ALLOW` 與正式單元相同、`Restart=on-failure`）。刻意沒有 `Conflicts=`，兩個單元可同時跑；兩個節點各用各的金鑰與資料夾，不違反「同一把金鑰只能一個收信者」。
+- 對照：`node ../../plugins/aegis/compare-shadow.mjs --dry-run` 先看題目；實跑時對 `aegis` 與 `aegis-rs` 各寄同一組題（預設 3 題，`--questions 檔.json`、`--rounds N` 可加量），收回覆（以 `reply_to` 對應、收到即 ack），輸出對照表。比的項目：有沒有回、回幾封（拆分）、寄件人顯示名、有沒有內容完全相同的重複回、第一封耗時是否同量級（差 20 秒內或不超過 3 倍）；不比內容。結束碼 0＝全部一致。
 
 ### 2-C 驗收標準
 
@@ -320,7 +320,7 @@
 
 要徹底清掉時，順序是先離開名單、再刪檔（離開要用到金鑰檔）：
 
-1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [web/relay/SKILL.md](../../web/relay/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
+1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [docs/skill/SKILL.md](../skill/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
    `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=leave"'`
    回 `{"ok":true}` 才往下做。
 2. 刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`。
@@ -377,7 +377,7 @@ WantedBy=multi-user.target
 | # | 風險 | 影響 | 對策 |
 |---|---|---|---|
 | 1 | **`tauri` 相依拆不乾淨**，headless 版仍連 webkit2gtk | 無法在 Aegis 執行（缺系統庫）或要在正式機裝一堆 GUI 套件 | 階段 0 的驗收項「無 webkit／gtk」用 `ldd` 與 `strings` 自動檢查，放進 CI |
-| 2 | 動到 `lib.rs`／`bridge` 的非同步執行環境，影響 Windows／安卓正式版 | 現有用戶回歸 | `rt` 版 `gui` 路徑原樣轉呼叫 `tauri::async_runtime`；Windows 全部 Rust 測試＋端到端必跑；安卓建置也要編過（已有 `cfg` 守門測試 `test/android.test.mjs`） |
+| 2 | 動到 `lib.rs`／`bridge` 的非同步執行環境，影響 Windows／安卓正式版 | 現有用戶回歸 | `rt` 版 `gui` 路徑原樣轉呼叫 `tauri::async_runtime`；Windows 全部 Rust 測試＋端到端必跑；安卓建置也要編過（已有 `cfg` 守門測試 `test/ui/android.test.mjs`） |
 | 3 | **ack 時機語意差異**（§5.3） | 橋當機時 Aegis 的信遺失，或重複問成員（每次問都會花成員帳號額度） | 引擎在寄回成功後才 ack；契約測試「ask 完成前殺行程→重啟後必須重問且不重複回覆」 |
 | 4 | Aegis API 沒有認證、且介面屬 OneStack 另一個專案（`app/api/agent_chat.py`），可能改版 | 橋靜默壞掉 | 契約測試固定回應格式；對 `status` 未知值照實回報（Node 版已如此）；在 Aegis 側加一條回報給 aegis 維護者的備忘：此介面有外部呼叫者 |
 | 5 | Grok 沙盒可能不允許執行外來二進位、或架構未知 | 階段 1 做不起來 | 階段 0 先驗證；失敗則 Grok 維持官網「技能自產腳本」路線 |
@@ -408,11 +408,11 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 | zig（當連結器，ring 的 C 程式也靠它編） | `pip install ziglang`（PyPI 官方包） | 0.16.0 |
 | cargo-zigbuild | `cargo install cargo-zigbuild`（crates.io） | 0.24.0 |
 
-指令（在 `relay/asn`）：`npm run build:linux-bridge`。可選參數：`--target <三元組>`（例如 `x86_64-unknown-linux-gnu.2.17`）、`--target-dir <路徑>`、`--skip-build`（只驗證既有產物）。cargo 目標資料夾可用環境變數 `CARGO_TARGET_DIR` 指定。找不到 `zig` 時腳本會自動從 Python 的 ziglang 套件找。
+指令（在 `app`）：`npm run build:linux-bridge`。可選參數：`--target <三元組>`（例如 `x86_64-unknown-linux-gnu.2.17`）、`--target-dir <路徑>`、`--skip-build`（只驗證既有產物）。cargo 目標資料夾可用環境變數 `CARGO_TARGET_DIR` 指定。找不到 `zig` 時腳本會自動從 Python 的 ziglang 套件找。
 
-等同的 cargo 指令：`cargo zigbuild --manifest-path relay/asn/src-tauri/Cargo.toml --release --no-default-features --bin asn-bridge --target x86_64-unknown-linux-musl`。
+等同的 cargo 指令：`cargo zigbuild --manifest-path app/src-tauri/Cargo.toml --release --no-default-features --bin asn-bridge --target x86_64-unknown-linux-musl`。
 
-產物：`relay/asn/src-tauri/target/linux/asn-bridge`（在忽略清單內，不進 git）。
+產物：`app/src-tauri/target/linux/asn-bridge`（在忽略清單內，不進 git）。
 
 驗證（腳本內建，失敗就不複製產物）：讀 ELF 標頭確認是 x86-64、64 位元小端；程式標頭沒有 PT_INTERP 與 PT_DYNAMIC（即靜態連結）；檔內不含 webkit、gtk、libsoup、libssl 字串；最後印出大小與 sha256。本機（Windows）不執行它；實際執行請在 Linux 上以 `asn-bridge --version` 確認。
 
@@ -473,4 +473,4 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 `bridge::tests::respond_it`（9 項，假後端＋假 worker）、`bridge::worker::tests::自動回信_*`、`headless::tests::自動回信旗標與環境變數_*`。已做「拿掉路由確認測試轉紅」：分別拿掉名單注入、交給 worker 後的 `on_sent`、回覆 `from` 正規化、不提醒自己、沒指定收件人的預設落點，各有測試轉紅。
 
-單元範本：`relay/asn/scripts/headless/asn-respond.service`。
+單元範本：`deploy/linux-bridge/asn-respond.service`。

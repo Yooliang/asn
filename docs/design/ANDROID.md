@@ -1,6 +1,6 @@
 # 安卓版 ASN 設計筆記（#158 第一期）
 
-目標：同一份 Tauri 2 程式、同一份前端（`relay/asn/ui/`），多一個安卓建置，出可安裝的 APK。**套件名 `tw.yooliang.asn`，上架後不能改**。
+目標：同一份 Tauri 2 程式、同一份前端（`app/ui/`），多一個安卓建置，出可安裝的 APK。**套件名 `tw.yooliang.asn`，上架後不能改**。
 
 第一期做的事：登入、名單、對話、寄信、收檔案與照片、震動（對方傳來的「震動」讓手機震動）；打開 App 才收信。
 第一期**不做**：推播（第二期，FCM，見第二十一節）、偽通話（#99，後來在第十七節做了）、上架（第三期）、遠端操作（遠端更新、切換模型、看子代理）。手機版也永遠不做：內建收發室橋、開 Claude／Codex 視窗、密碼小幫手、用量分頁、本機的 Claude 帳號管理（加入、切換、刪除；替「別台電腦」切換帳號例外，見第二十節）、聽歌狀態、系統匣、截圖與語音輸入（這些是電腦端功能；手機的「通話」另走系統內建的語音，見第十七節）。
@@ -12,7 +12,7 @@
 | 層 | 共用 | 只有電腦版 | 只有手機版 |
 | --- | --- | --- | --- |
 | Rust（`src-tauri/src/`） | 收寄信（`relay`）、登入與權杖（`auth`、`account`）、附件（`attach`）、大頭貼、門鈴（`bell`）、心跳與改名、`identity` | `bridge`、`launch`、`askpass`、`cli`、`claude_*`、`codex_accounts`、`acct_remote`、`usage`、`tray`、`updater`、`wins`（多視窗）、`shot`、`stt`／`tts`／`voicecfg`、`ads`、`agent_tools`、`cloud_invite` | `android`（私有資料夾、開瀏覽器、收到的檔案）、`appdir`（算私有資料夾，電腦上也能測） |
-| 前端（`ui/`） | `lib/core.mjs`（收寄信與記錄）、`lib/chatpane.mjs`（對話版面）、頭像、照片、文字、登入文字 | `list.html`／`chat.html`／`login.html` 等多視窗頁面與設定面板 | `m.html`、`m.js`、`mobile.css`、`lib/mobile.mjs`（單欄、導覽、提示規則、外殼橋） |
+| 前端（`ui/`） | `lib/core/core.mjs`（收寄信與記錄）、`lib/chat/chatpane.mjs`（對話版面）、頭像、照片、文字、登入文字 | `list.html`／`chat.html`／`login.html` 等多視窗頁面與設定面板 | `m.html`、`m.js`、`mobile.css`、`lib/mobile/mobile.mjs`（單欄、導覽、提示規則、外殼橋） |
 | 殼 | — | Windows／Linux 打包 | `src-tauri/gen/android/`（Kotlin 外殼 `MainActivity`、`AsnBridge`） |
 
 隔開的方式：
@@ -22,7 +22,7 @@
 - **相依套件**：`Cargo.toml` 把系統匣（`tray-icon`）、自動更新、系統內建的加密連線（`native-tls`）放在 `cfg(not(target_os = "android"))`；安卓改用純 Rust 的加密連線（`rustls`，不用交叉編譯 OpenSSL）和「開網址」外掛。
 - **設定**：`tauri.android.conf.json` 會自動疊在 `tauri.conf.json` 上：套件名、單一視窗（首頁 `m.html`）、不帶電腦端的打包資源與更新器。電腦版設定檔沒改。
 - **畫面**：手機用另一個首頁 `m.html`，裡面**根本沒有**電腦端設定與按鈕（不是藏起來）；對話區共用 `ChatPane`，不傳功能列、語音、截圖三個屬性就沒有那些按鈕。唯一改到共用元件的地方：`ChatPane` 多一個屬性 `enterSends`（預設 `true`，電腦行為不變），手機傳 `false`，因為軟鍵盤的 Enter 是換行、傳送靠按鈕。
-- **守門測試**：`test/android.test.mjs` 檢查以上每一條（模組有掛條件、手機指令清單沒有電腦端指令、手機畫面不叫電腦端指令、套件名、權限、備份關閉……）；`test/mobile.test.mjs` 測手機的純邏輯。
+- **守門測試**：`test/ui/android.test.mjs` 檢查以上每一條（模組有掛條件、手機指令清單沒有電腦端指令、手機畫面不叫電腦端指令、套件名、權限、備份關閉……）；`test/ui/mobile.test.mjs` 測手機的純邏輯。
 
 ## 二、身分與資料夾
 
@@ -103,7 +103,7 @@ $env:NDK_HOME     = "$env:ANDROID_HOME\ndk\28.2.13676358"
 出除錯版 APK（**只用除錯簽章**，不帶正式簽章金鑰；第三期處理）：
 
 ```
-cd relay/asn
+cd app
 npm ci
 npx tauri android build --apk --debug --target aarch64     # 手機（arm64）
 # 要裝在 x86_64 模擬器：--target x86_64；四種都要（體積大）就不加 --target
@@ -189,7 +189,7 @@ Play 版（不設 asnDist）的合併後 manifest 已實測沒有 `REQUEST_INSTA
 
 ## 十四、App 圖示與登入畫面 logo
 
-- App 圖示用 `ui/img/logo.svg` 的機器人：自適應圖示（前景＝機器人縮在 66dp 安全區內，背景＝淺藍單色 `#DCEBFA`）＋各密度的舊版方形與圓形圖示。由 `scripts/gen-android-icons.mjs` 產生（需要 `npm i --no-save @resvg/resvg-js`），不動電腦版 `src-tauri/icons`。
+- App 圖示用 `ui/img/logo.svg` 的機器人：自適應圖示（前景＝機器人縮在 66dp 安全區內，背景＝淺藍單色 `#DCEBFA`）＋各密度的舊版方形與圓形圖示。由 `build/gen-android-icons.mjs` 產生（需要 `npm i --no-save @resvg/resvg-js`），不動電腦版 `src-tauri/icons`。
 - 登入畫面的 logo 只留一層玻璃框，機器人放大填滿。
 
 ## 十五、手機版面整修（polish）
@@ -222,7 +222,7 @@ Play 版（不設 asnDist）的合併後 manifest 已實測沒有 `REQUEST_INSTA
 做法與取捨：
 
 - **共用的**：畫面 `CallView`（加一個 `phaseText` 屬性讓手機用自己的狀態文字，電腦版不傳＝不變）、`speakableText` 與 `speech-split` 的分段、`call-session.mjs` 的常數（寄信前綴、念出字數上限、回信逾時）、`call-poll.mjs`（通話中每 2 秒收一次信）、`ChatPane` 的 `newCall` 掛點（手機傳新屬性 `callApi`，電腦仍走 `voice.newCall`）。
-- **手機自己的**：`lib/mobile-call.mjs`（階段機：聽你說 → 傳送中 → 等回覆 → 念出中，純邏輯，外殼與寄信都注入）＋ Kotlin `CallVoice.kt`。
+- **手機自己的**：`lib/mobile/mobile-call.mjs`（階段機：聽你說 → 傳送中 → 等回覆 → 念出中，純邏輯，外殼與寄信都注入）＋ Kotlin `CallVoice.kt`。
 - **聽**：安卓內建 `SpeechRecognizer`，`zh-TW`，一次聽一句，句子好了給文字。電腦版是自己收音再丟本機 whisper（`stt.rs`），那是電腦端模組，手機沒有也不該有。取捨：辨識品質與是否上傳雲端取決於手機的系統語音服務（Google 語音服務通常會連網），聲音不經過 ASN 的伺服器。
 - **念**：安卓內建 `TextToSpeech`（`zh-TW`，沒有就退 `Locale.CHINESE`）。**沒有沿用**電腦版的 `tts.rs`＋後台代理：那段 Rust 在 `#[cfg(desktop)]` 模組裡，守門測試（`android.test.mjs`）規定手機不得編進，且手機要另外把金鑰與頻率限制搬一份。系統念出最穩（不用網路、沒有頻率限制），代價是聲音較機械、要手機有中文語音資料（缺的時候畫面會說怎麼裝）。
 - **不同時收音和念出**：只有「聽你說」那一段開辨識；傳送、等回覆、念出時都不收音（不會聽到自己，也避免辨識器反覆嗶聲），念完再等 0.6 秒才聽。代價：等回覆的時候不能插話。
@@ -236,15 +236,15 @@ Google Play 資料安全性申報要補：「音訊：語音或聲音錄音」�
 
 ## 十八、群組對話與使用指引
 
-- **群組對話**：不新增分頁，放在「夥伴」分頁各設備分組之後的一個分組「群組對話」（可收合，搜尋字比對群組名）。每列：群組名、人數、最後一句、未讀數；群組未讀併入「對話」頁籤的總未讀紅點。點進去＝對話分頁（`lastChat` 記成 `room:<代號>`），版面沿用 `ChatPane`；群組沒有震動、傳照片、傳檔案，工具列的鈕以 CSS 藏起來，只留表情符號。純邏輯在 `ui/lib/mobile-rooms.mjs`。
+- **群組對話**：不新增分頁，放在「夥伴」分頁各設備分組之後的一個分組「群組對話」（可收合，搜尋字比對群組名）。每列：群組名、人數、最後一句、未讀數；群組未讀併入「對話」頁籤的總未讀紅點。點進去＝對話分頁（`lastChat` 記成 `room:<代號>`），版面沿用 `ChatPane`；群組沒有震動、傳照片、傳檔案，工具列的鈕以 CSS 藏起來，只留表情符號。純邏輯在 `ui/lib/mobile/mobile-rooms.mjs`。
 - **資料與發言**：列表沿用電腦版的 `relay_rooms`（節點金鑰、限成員，每 60 秒與門鈴、回到前景時更新）；訊息讀取走新指令 `android_room_read`（動作 `room_read`，一定帶 since，讀完標已讀）；發言走新指令 `android_room_post`（動作 `room_post`，**要本人簽章**，沒登入在打後台前就回錯；內容只放行 room、body、from_agent）。發言用的成員身分：優先「這台節點~這支手機的視窗名」，其次節點本身，其次節點底下任一個。群組上限（每人每群組每小時 20 則）由後台擋，畫面顯示中文說明。
-- **使用指引**：「設定」分頁的一個項目，點進去是滿版獨立一頁（左上返回；先列篇目，再看內文），篇目與內文沿用 `lib/guides.mjs`（不複製），內文用 `guide-doc`（不用 v-html）。`lib/mobile-guides.mjs` 替每一篇標示手機適用程度：安裝收發室橋、讓雲端代理加入標「電腦版功能」，開始使用標「部分是電腦版功能」，群組、常見問題手機也適用。導覽 `{ tab: 'me', sheet: 'guide', guide: <篇目> }`，系統返回鍵先回篇目列表再回設置。
+- **使用指引**：「設定」分頁的一個項目，點進去是滿版獨立一頁（左上返回；先列篇目，再看內文），篇目與內文沿用 `lib/settings/guides.mjs`（不複製），內文用 `guide-doc`（不用 v-html）。`lib/mobile/mobile-guides.mjs` 替每一篇標示手機適用程度：安裝收發室橋、讓雲端代理加入標「電腦版功能」，開始使用標「部分是電腦版功能」，群組、常見問題手機也適用。導覽 `{ tab: 'me', sheet: 'guide', guide: <篇目> }`，系統返回鍵先回篇目列表再回設置。
 
 ## 十九、自動上傳 Play
 
-發版時把 Play 版 AAB 自動上傳到 Google Play「內部測試」與「封閉測試」兩條軌道並直接發布（同一個 AAB、同一個編輯、只提交一次；封閉測試失敗時降級成只發內部測試、並在通知寫 play-alpha 告警；軌道可用 `--tracks=internal,alpha` 指定），不用人去 Play Console 點。實作在 `relay/asn/scripts/play-upload.mjs`，用 Google Play Developer API（androidpublisher v3），不新增相依套件。
+發版時把 Play 版 AAB 自動上傳到 Google Play「內部測試」與「封閉測試」兩條軌道並直接發布（同一個 AAB、同一個編輯、只提交一次；封閉測試失敗時降級成只發內部測試、並在通知寫 play-alpha 告警；軌道可用 `--tracks=internal,alpha` 指定），不用人去 Play Console 點。實作在 `release/play-upload.mjs`，用 Google Play Developer API（androidpublisher v3），不新增相依套件。
 
-**指令**（在 `relay/asn`）：
+**指令**（在 `app`）：
 
 - `npm run release:play -- --upload`：建置簽章 AAB 後接著上傳。
 - `npm run publish:play`：只上傳已建好的 `src-tauri/target/play/ASN_<版本>_play.aab`（可加 `--aab=<路徑>` 指定檔案）。
@@ -279,7 +279,7 @@ Google Play 資料安全性申報要補：「音訊：語音或聲音錄音」�
     ASN_PLAY_UPLOAD_JKS: ${{ secrets.ASN_PLAY_UPLOAD_JKS }}
     ASN_PLAY_UPLOAD_PASSWORD: ${{ secrets.ASN_PLAY_UPLOAD_PASSWORD }}
 - name: 建置並上傳 Play 版
-  working-directory: relay/asn
+  working-directory: app
   run: npm run release:play -- --upload
 ```
 
@@ -298,9 +298,9 @@ Google Play 資料安全性申報要補：「音訊：語音或聲音錄音」�
 - **用途**：「設備與帳號」最上面的「我的帳號」：以 ASN 帳號為單位，列出各廠牌（Claude、Codex、Grok）的帳號與每個額度窗剩幾 %、多久前讀、哪台讀的。電腦與手機同一份。
 - **資料**：新表 `relay.asn_user_accounts`，一筆＝「ASN 帳號 × 廠牌 × 該廠牌帳號」（主鍵 `user_id, vendor, account`）；`windows` 最多 4 個窗，每窗 `{name, left_pct, resets_at, read_at, read_node}`；另記 `seen_at`／`seen_node`。每人最多 100 筆。舊的 `relay.asn_accounts`（每台一筆，給遠端切換用）照舊，兩份並存。
 - **寫入**：relay 的 `acct_report` 先照舊寫 `relay.asn_accounts`，再呼叫 `asn_relay_acct_roster_report`（新的失敗只記 log、照樣回 ok）。只有已認領的電腦（`asn_user_owns_node`）才寫。舊版只送 Claude 四欄時，後台照電腦端 `merge.rs` 的規則反推成 5 小時與每週兩窗。Grok 只記帳號、不收額度。
-- **新舊判斷**（#1883 起簡化）：同使用者、同廠牌、同帳號，每個窗各取讀取時間（`read_at`）最新的那筆；進來的比存著的舊就不蓋（回原因代碼 `older_read`，不含 email），同一秒以進來的為準；不看重置時間、不看是哪一台送的，這次沒帶的窗也不拿掉（顯示端自己處理過期）。舊版用戶端的舊四欄照收，但蓋不掉時間較新的讀數。migration `20261120120000_acct_quota_latest_per_window.sql`，回復檔在 `supabase/sql/rollback/`。案例在 `tests/fixtures/quota-merge-cases.json`。
+- **新舊判斷**（#1883 起簡化）：同使用者、同廠牌、同帳號，每個窗各取讀取時間（`read_at`）最新的那筆；進來的比存著的舊就不蓋（回原因代碼 `older_read`，不含 email），同一秒以進來的為準；不看重置時間、不看是哪一台送的，這次沒帶的窗也不拿掉（顯示端自己處理過期）。舊版用戶端的舊四欄照收，但蓋不掉時間較新的讀數。migration `20261120120000_acct_quota_latest_per_window.sql`，回復檔在 `supabase/rollback/`。案例在 `supabase/test/fixtures/quota-merge-cases.json`。
 - **讀取**：新動作 `acct_roster`，一定要本人簽章，只回自己的；列 30 天內有回報過的帳號（所有電腦都不再回報的保留 30 天，畫面用時間標「N 天前讀的」），附本人哪幾台在用設備目前回報著它、哪台正在用。`windows` 是空陣列＝沒有額度資料（例如沒開 Codex）。超過 30 天的列只是不列出，不會自動刪；要不要定期刪另案。
-- **migration**：`supabase/migrations/20261029100000_acct_roster.sql`；回復 `supabase/sql/rollback/20261029100000_acct_roster_down.sql`（drop 表算刪資料，執行前先問）。
+- **migration**：`supabase/migrations/20261029100000_acct_roster.sql`；回復 `supabase/rollback/20261029100000_acct_roster_down.sql`（drop 表算刪資料，執行前先問）。
 
 ## 二十一、推播（#797，FCM）：App 關著手機也要響
 

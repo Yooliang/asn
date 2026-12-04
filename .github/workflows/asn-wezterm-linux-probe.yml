@@ -1,12 +1,12 @@
 name: Linux 無畫面 WezTerm 實驗（#893）
 
 # 實驗用，不是日常 CI：只有動到這兩個檔的 PR、或手動執行時才跑。不碰產品程式。
-# 做的事見 .github/scripts/linux-wezterm-probe.sh；結果在每個 job 的「Summary」頁。
+# 做的事見 build/wezterm/linux-wezterm-probe.sh；結果在每個 job 的「Summary」頁。
 on:
   pull_request:
     paths:
       - '.github/workflows/asn-wezterm-linux-probe.yml'
-      - '.github/scripts/linux-wezterm-probe.sh'
+      - 'build/wezterm/linux-wezterm-probe.sh'
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
         env:
           PROBE_OUT: ${{ runner.temp }}/wezprobe
           PROBE_MODE: ${{ matrix.mode }}
-        run: bash .github/scripts/linux-wezterm-probe.sh
+        run: bash build/wezterm/linux-wezterm-probe.sh
 
       - name: 上傳 log
         if: always()

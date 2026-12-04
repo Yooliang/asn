@@ -11,9 +11,9 @@
 >
 > 版號註（11-09）：看別台終端的修正發成 0.2.10，之後各版往後推一號（Linux 0.2.11、FCM 0.2.12、額度 0.2.13……插件化 0.2.19 起），本文已照改。
 >
-> 程式對照基準：`origin/main` 的 `812c982e`（2026-11-06）。**注意 main 當時還沒有 0.2.11 Linux 終端服務與 0.2.12 FCM 的程式**（`relay/asn/package.json` 版本字串仍是 0.2.6，Rust 端搜不到 FCM），所以 0.2.26、0.2.27 兩節裡對那兩塊的描述是「依排程推斷」，開工前要用屆時的 main 重對一次。
+> 程式對照基準：`origin/main` 的 `812c982e`（2026-11-06）。**注意 main 當時還沒有 0.2.11 Linux 終端服務與 0.2.12 FCM 的程式**（`app/package.json` 版本字串仍是 0.2.6，Rust 端搜不到 FCM），所以 0.2.26、0.2.27 兩節裡對那兩塊的描述是「依排程推斷」，開工前要用屆時的 main 重對一次。
 >
-> 出處格式：`檔案:行號`，路徑省略 `relay/asn/` 前綴者會寫明；行號都是上述基準的行號，之後會漂移。標「（推斷）」的是沒能在程式裡查實的地方。
+> 出處格式：`檔案:行號`，路徑省略 `app/` 前綴者會寫明；行號都是上述基準的行號，之後會漂移。標「（推斷）」的是沒能在程式裡查實的地方。
 
 ---
 
@@ -61,15 +61,15 @@
 
 ### 2.1 前端 `transport`：58 個方法混在一起
 
-`ui/lib/tauri.mjs:12-71` 的 `transport` 目前有 **58 個方法**（原討論文件寫「約 50」）。AsnCore 實際只用其中 12 個（`ui/lib/core.mjs:146,182,273,317,403,426,452,481,511,565,612` 與 `228-255` 的頭像三個）。其餘 46 個是終端、啟動、設定、額度、pi 等「桌面周邊」。
+`ui/lib/core/tauri.mjs:12-71` 的 `transport` 目前有 **58 個方法**（原討論文件寫「約 50」）。AsnCore 實際只用其中 12 個（`ui/lib/core/core.mjs:146,182,273,317,403,426,452,481,511,565,612` 與 `228-255` 的頭像三個）。其餘 46 個是終端、啟動、設定、額度、pi 等「桌面周邊」。
 
-另外 `core.mjs:74-77` 做的是 `const guarded = { ...transport }`：傳什麼進來都會被帶著走，沒有任何「只認契約」的檢查。對話窗也把整包 `transport` 當 `agent-api` 傳給 ChatPane（`ui/chat.html:22`、`ui/chat.js:57`、`ui/lib/chatpane.mjs:54`），功能列（`ui/lib/actionbar.mjs:328-372`）從這包裡取終端與切模型的方法。
+另外 `core.mjs:74-77` 做的是 `const guarded = { ...transport }`：傳什麼進來都會被帶著走，沒有任何「只認契約」的檢查。對話窗也把整包 `transport` 當 `agent-api` 傳給 ChatPane（`ui/pages/chat/chat.html:22`、`ui/pages/chat/chat.js:57`、`ui/lib/chat/chatpane.mjs:54`），功能列（`ui/lib/chat/actionbar.mjs:328-372`）從這包裡取終端與切模型的方法。
 
-手機已經是切開的：`ui/m.js:69-81` 的 `transport` 只有 11 個收發信方法，管理夥伴與帳號切換另放 `opsTransport`（`m.js:83-87`）、`acctTransport`（`m.js:89-94`）。**0.2.19 等於把電腦版整理成跟手機一樣的形狀。**
+手機已經是切開的：`ui/pages/m/m.js:69-81` 的 `transport` 只有 11 個收發信方法，管理夥伴與帳號切換另放 `opsTransport`（`m.js:83-87`）、`acctTransport`（`m.js:89-94`）。**0.2.19 等於把電腦版整理成跟手機一樣的形狀。**
 
 #### 分類表（0.2.19 的搬遷依據）
 
-行號是 `ui/lib/tauri.mjs`。
+行號是 `ui/lib/core/tauri.mjs`。
 
 | 歸類 | 方法（行號） | 說明 |
 |---|---|---|
@@ -81,7 +81,7 @@
 | **desktopExtras / screen**（讀畫面判斷、權限框，5 個） | `partnerPermissionPrompt`(40) `partnerPermissionAnswer`(41) `autoResumeStatus`(42) `partnerNoticesActive`(43) `partnerNotices`(44) | 同上，敏感 |
 | **desktopExtras / switch**（Claude 視窗資訊與換模型，4 個） | `modelSwitchQuery`(54) `modelSwitchRun`(55) `subagentsQuery`(56) `tasksQuery`(57) | 只有 Claude 視窗有意義 |
 | **desktopExtras / quota**（3 個） | `quotaHookStatus`(62) `quotaHookConnect`(63) `quotaHookDisconnect`(64) | |
-| **desktopExtras / pi**（5 個） | `piModels`(66) `piProviders`(67) `piSetupStatus`(68) `piSetupInstall`(69) `piSetupRemove`(70) | 0.2.18 會再加登入相關（`ui/lib/connect-tools.mjs:57` 已預留 `piLogin`，transport 上還沒有） |
+| **desktopExtras / pi**（5 個） | `piModels`(66) `piProviders`(67) `piSetupStatus`(68) `piSetupInstall`(69) `piSetupRemove`(70) | 0.2.18 會再加登入相關（`ui/lib/launch/connect-tools.mjs:57` 已預留 `piLogin`，transport 上還沒有） |
 | **desktopExtras / site**（1 個） | `siteReleases`(65) | 版本紀錄 |
 
 合計 12＋7＋2＋8＋11＋5＋4＋3＋5＋1＝58，與原表逐項對得上。
@@ -94,11 +94,11 @@
 
 | 差異面向 | 現在寫在哪 | 備註 |
 |---|---|---|
-| 目錄與顯示（廠牌名、可選運行、為什麼不能選） | `ui/lib/model-catalog.mjs:6-12`（`MODEL_CATALOG`）、`:62-87`（`runOptions`）、`:58`（`vendorRows`）；`shared/launcher-profiles.mjs:123-129`（**同一份複製**，`test/partner.test.mjs:9-10` 逐項比對） | 兩份要手動同步 |
-| 型號清單 | `ui/lib/model-catalog.mjs:93-125`（Claude 別名、`GEMINI_MODELS`、`switchModelsFor`）、`:134-139`（`launchModelChoices`）；後端 `launch/local.rs:112-142`（`launch_model_plan`） | 前後端各判一次，註解要求「跟後端同一個判斷」（`model-catalog.mjs:131`） |
+| 目錄與顯示（廠牌名、可選運行、為什麼不能選） | `ui/lib/launch/model-catalog.mjs:6-12`（`MODEL_CATALOG`）、`:62-87`（`runOptions`）、`:58`（`vendorRows`）；`shared/launcher-profiles.mjs:123-129`（**同一份複製**，`test/ui/partner.test.mjs:9-10` 逐項比對） | 兩份要手動同步 |
+| 型號清單 | `ui/lib/launch/model-catalog.mjs:93-125`（Claude 別名、`GEMINI_MODELS`、`switchModelsFor`）、`:134-139`（`launchModelChoices`）；後端 `launch/local.rs:112-142`（`launch_model_plan`） | 前後端各判一次，註解要求「跟後端同一個判斷」（`model-catalog.mjs:131`） |
 | 預設啟動設定（指令、參數） | `shared/launcher-profiles.mjs:11-99`（Node 舊版）、`src-tauri/src/launch/profiles.rs:39-156`（Rust，字串次數 15） | 又是兩份 |
 | 偵測、安裝、登入 | `agent_tools/catalog.rs:5`（`include_str!("…/shared/agent-tools.catalog.json")`）、`agent_tools/detect.rs`、`install.rs`、`mod.rs:59,70`；`agent_setup/claude_install.rs`、`claude_login.rs:113-154` | **已經有資料驅動的先例**（catalog json），是 0.2.20 manifest 的範本 |
-| 在 ASN 自帶終端開 agy／grok | `launch/term.rs:576-589`（`argv_for`，只有 agy 會帶額外參數）、`:2010-2036`（`resolve_command`：白名單寫死只有 `agy` 與 `grok`，並要求執行檔檔名＝profile）、`ui/lib/model-catalog.mjs:61`（前端也有一份 `TERM_PROFILES`） | `term.rs` 全檔字串次數 138，是最大熱點 |
+| 在 ASN 自帶終端開 agy／grok | `launch/term.rs:576-589`（`argv_for`，只有 agy 會帶額外參數）、`:2010-2036`（`resolve_command`：白名單寫死只有 `agy` 與 `grok`，並要求執行檔檔名＝profile）、`ui/lib/launch/model-catalog.mjs:61`（前端也有一份 `TERM_PROFILES`） | `term.rs` 全檔字串次數 138，是最大熱點 |
 | 讀畫面判斷：Claude | `launch/claude_screen.rs:10-27`（`ClaudeScreenKind`：權限、信任資料夾、略過權限警告、登入失效、額度用完、選項框…）、`:261`（`classify`）；呼叫端 `term.rs:1759-1816`（`permission_checked`／`permission_answer_with`／`phone_answer_with`）、`launch/screen_watch.rs` | 這一組**已經是純函式**（文字進、種類出），最容易抽 |
 | 讀畫面判斷：grok／pi | `term.rs:2227-2245`（`grok_input_box`、`grok_processing`，靠 `│ ❯`、`[stop]` 等標記）、`:2397-2414`（`classify_prompt_for`：只有 pi 把行首「→」當選單記號）、`:2501`（`classify_prompt`）、`:1392-1414`（`status`：pi 只看有沒有提問，非 grok 一律 unknown） | 夾在 `TermService` 方法裡，要先剝出純函式 |
 | 判斷結束／存活 | `term.rs:97`（`window_gone`）、`:65-67`（`EARLY_EXIT_WATCH`，早退偵測）、`launch/mux_watch.rs`、`launch/auto_resume.rs`；信件側 `bridge/engines/acp_worker.rs`（工作者存活）、`bridge/engines/pi.rs:43`（`parse_window`） | 各家「怎樣算結束」目前不是同一種訊號 |
@@ -159,7 +159,7 @@ type RunKind = 'asn-term-native' | 'asn-term-pi' | 'acp-channel' | 'raw-cli-wind
 
 ### 2.4 測試現況（「行為不變」的證明要靠這些）
 
-- 前端：`relay/asn/scripts/run-tests.mjs` 跑 `test/*.test.mjs`（`npm test`）。與本計畫直接相關的有 `core.test.mjs`、`partner.test.mjs`（目錄一致性）、`partner-launch-ui.test.mjs`、`launch-*.test.mjs`、`mobile-launch*.test.mjs`、`partner-ops*.test.mjs`。
+- 前端：`ci/run-tests.mjs` 跑 `test/*.test.mjs`（`npm test`）。與本計畫直接相關的有 `core.test.mjs`、`partner.test.mjs`（目錄一致性）、`partner-launch-ui.test.mjs`、`launch-*.test.mjs`、`mobile-launch*.test.mjs`、`partner-ops*.test.mjs`。
 - Rust：`npm run test:rust`（`cargo test`）。`launch/term.rs` 內建大量情境測試（`:3300` 起），畫面判斷有真實畫面樣本（例如 `tests/fixtures/term-screens/`，`term.rs:4409` 引用）。
 - **覆蓋缺口（審查指出，以 grep 估計，不是精確數）**：Rust `#[test]` 約 2300 個，其中 `term.rs` 約 152、`claude_screen.rs` 約 30、`perm_remote.rs` 約 7；`bridge/engines/acp_agy.rs`、`acp_worker.rs` 都是 **0**。畫面樣本只有 Claude 與 pi，**沒有 agy、grok、codex**。所以「樣本對照結果相同」這種證明在這三家身上等於空轉，必須先補，見 §5.0。
 - 另有 `launch/auto_resume.rs:489-499` 用 `include_str!` 掃原始碼的守門測試，這是現成的「靜態守門」寫法，本計畫的守門測試沿用。
@@ -193,7 +193,7 @@ type RunKind = 'asn-term-native' | 'asn-term-pi' | 'acp-channel' | 'raw-cli-wind
 
 ### 4.1 要做的事
 
-1. `ui/lib/tauri.mjs` 的 `transport` 拆成 `mailTransport`（12 個）與 `desktopExtras`（46 個，依 §2.1 的子群分成 `ops/self/launch/term/screen/switch/quota/pi/site` 九個命名空間，扁平方法名保留別名）。
+1. `ui/lib/core/tauri.mjs` 的 `transport` 拆成 `mailTransport`（12 個）與 `desktopExtras`（46 個，依 §2.1 的子群分成 `ops/self/launch/term/screen/switch/quota/pi/site` 九個命名空間，扁平方法名保留別名）。
 2. 為了「只改匯入、行為不變」，**暫時保留** `export const transport = { ...mailTransport, ...desktopExtras }` 作為相容出口；各呼叫端分批改成只 import 自己要的那份。相容出口**在 0.2.19 內自己刪除**（最後一個 commit），不留到後面的版本。
 3. 寫一頁 `docs/design/ASNCORE-TRANSPORT.md`（傳輸契約）並凍結：12 個方法的輸入輸出、錯誤包法（一律 `Error(字串)`，見 `tauri.mjs:5`）、哪些選用（`localWindows`、`avatar` 三個、`sendAttachment`、`history`、`sentStatus`、`readSync`，見 `core.mjs:3` 註解與 `core.mjs:225,423,475,555,602` 的 `typeof` 判斷）、哪些有逾時包裝（`core.mjs:75`）。
 4. `core.mjs:74` 的 `{ ...transport }` 改成**只挑契約內的方法**（白名單），傳多的忽略。
@@ -210,7 +210,7 @@ export function pickMailTransport(t) { /* 回只含上面 12 個的新物件 */ 
 ```
 
 ```ts
-// ui/lib/tauri.mjs
+// ui/lib/core/tauri.mjs
 export const mailTransport    = { list, inbox, ack, send, history, /* … 共 12 */ }
 export const desktopExtras    = { ops: {…}, self: {…}, launch: {…}, term: {…}, screen: {…}, switch: {…}, quota: {…}, pi: {…}, site: {…} }
 export const transport        = flat({ mailTransport, desktopExtras })   // 相容出口，0.2.19 最後一個 commit 刪
@@ -220,13 +220,13 @@ export const transport        = flat({ mailTransport, desktopExtras })   // 相�
 
 | 檔 | 改什麼 |
 |---|---|
-| `ui/lib/tauri.mjs` | 拆分、保留相容出口 |
+| `ui/lib/core/tauri.mjs` | 拆分、保留相容出口 |
 | `ui/lib/transport-contract.mjs`（新） | 契約清單與 `pickMailTransport` |
-| `ui/lib/core.mjs:3,74-78` | 契約註解對齊、改用白名單 |
-| `ui/list.js`（1927 行，import 在 `:41`，用到 transport 的點約 60 處，見 `:188-1789`） | 改 import；`new AsnCore({ transport: mailTransport … })`（`:278`） |
-| `ui/m.js:42-81` | 本來就是切開的；把本地的 `transport` 物件改為 `pickMailTransport`，與電腦版共用契約檢查 |
-| `ui/chat.js:11,57`、`ui/chat.html:22` | 對話窗 `agent-api` 改傳 `desktopExtras`（含 `ops` 與 `switch`） |
-| `ui/lib/actionbar.mjs`、`archive.mjs`、`partner-ops-ui.mjs`、`model-switch.mjs`、`term-panel.mjs`、`term-chat.mjs`、`connect-tools.mjs`、`env-notice.mjs`、`remote-machines.mjs`、`mobile-acct.mjs` | 參數名 `api`／`transport` 不變，只確認收到的是哪一份（多半不需改，只改呼叫端傳入） |
+| `ui/lib/core/core.mjs:3,74-78` | 契約註解對齊、改用白名單 |
+| `ui/pages/list/list.js`（1927 行，import 在 `:41`，用到 transport 的點約 60 處，見 `:188-1789`） | 改 import；`new AsnCore({ transport: mailTransport … })`（`:278`） |
+| `ui/pages/m/m.js:42-81` | 本來就是切開的；把本地的 `transport` 物件改為 `pickMailTransport`，與電腦版共用契約檢查 |
+| `ui/pages/chat/chat.js:11,57`、`ui/pages/chat/chat.html:22` | 對話窗 `agent-api` 改傳 `desktopExtras`（含 `ops` 與 `switch`） |
+| `ui/lib/chat/actionbar.mjs`、`archive.mjs`、`partner-ops-ui.mjs`、`model-switch.mjs`、`term-panel.mjs`、`term-chat.mjs`、`connect-tools.mjs`、`env-notice.mjs`、`remote-machines.mjs`、`mobile-acct.mjs` | 參數名 `api`／`transport` 不變，只確認收到的是哪一份（多半不需改，只改呼叫端傳入） |
 | `test/` | 新增契約測試（見下） |
 
 ### 4.4 搬遷步驟（每步可獨立提交）
@@ -241,7 +241,7 @@ export const transport        = flat({ mailTransport, desktopExtras })   // 相�
 ### 4.5 測試與「行為不變」怎麼證明
 
 - **方法清單快照**：新增測試把改版前 `Object.keys(transport)` 的 58 個名字寫成固定清單，斷言改版後 `Object.keys(相容出口)` 逐項相同、且 `mailTransport` ∪ `desktopExtras` 恰好等於這 58 個、互不重複。
-- **契約靜態檢查**：掃 `ui/lib/core.mjs` 原始碼裡所有 `this.transport.<名字>`，斷言名字都在 `MAIL_TRANSPORT_METHODS` 內（沿用 `auto_resume.rs:489` 那種掃原始碼的守門寫法）。
+- **契約靜態檢查**：掃 `ui/lib/core/core.mjs` 原始碼裡所有 `this.transport.<名字>`，斷言名字都在 `MAIL_TRANSPORT_METHODS` 內（沿用 `auto_resume.rs:489` 那種掃原始碼的守門寫法）。
 - **反向守門**：斷言 `mailTransport` 的鍵裡沒有任何 `term*`、`launch*`、`partner*Permission*`、`pi*` 開頭的方法；斷言 `new AsnCore({ transport: { ...mailTransport, termSend: spy } })` 之後 `core.transport.termSend` 為 `undefined`（白名單生效）。
 - 既有 `core.test.mjs`、`partner-ops-ui.test.mjs`、`mobile-*.test.mjs` 不改一行就要綠（若需改，代表行為變了，要回頭查）。
 - `npm run smoke:ui`（`package.json` 的 script）跑一次，確認 `list.html`、`chat.html`、`m.html` 三個入口都能開。
@@ -376,12 +376,12 @@ pub struct KeyStroke(/* 只允許可見字元、數字、方向、Enter、Esc �
 - **流程不搬**：`agent_setup/*` 的下載、簽章驗證、開視窗、遠端觸發都留在原地；已發的行為不動。
 - **搬的是判斷與參數**：「這家要裝哪個檔、版本怎麼比」→ `install_plan`／manifest 的 `toolId`（對齊 `shared/agent-tools.catalog.json`，`agent_tools/catalog.rs:5`）；「登入要走哪個子命令、看什麼訊號算成功」→ `login_plan`／`login_verify`；現在散在 `claude_login.rs`、`login_watch.rs`、`acp_policy.rs:449` 的「怎樣算登入失效」→ `judge_login`。
 - **各版接入**：0.2.20 先把方法定義在 trait 上，agy 實作並讓 `agent_tools` 經登記表查詢（agy 已在 catalog）；Grok、Codex 的安裝與登入判斷隨 0.2.21；pi 的 `pi_setup.rs` 與「登入改經 pi」（0.2.18）隨 0.2.22，`pi_route` 在這版有內容；Claude 的 `claude_install.rs`／`claude_login.rs` 判斷隨 0.2.23。
-- 前端 `ui/lib/connect-tools.mjs` 已預留的 `piLogin`（`:57`）在 0.2.22 改讀 manifest 產生的資料。
+- 前端 `ui/lib/launch/connect-tools.mjs` 已預留的 `piLogin`（`:57`）在 0.2.22 改讀 manifest 產生的資料。
 - 遠端觸發（手機替電腦安裝、登入）遵守 §1.4 第 6 條：要本人簽章與目標電腦許可，適配不參與這個決定。
 
 ### 5.3 Manifest（資料）
 
-`relay/shared/vendors/agy.json`，由 Rust `include_str!`、前端以 JSON 匯入（沿用 `agent-tools.catalog.json` 的先例）。欄位：
+`shared/vendors/agy.json`，由 Rust `include_str!`、前端以 JSON 匯入（沿用 `agent-tools.catalog.json` 的先例）。欄位：
 
 ```jsonc
 {
@@ -413,7 +413,7 @@ pub struct KeyStroke(/* 只允許可見字元、數字、方向、Enter、Esc �
 | `launch/term.rs:576-589,2010-2036` | agy 的 `argv_for`／`resolve_command` 分支改為呼叫適配（白名單檢查本身留著） |
 | `bridge/engines/acp_agy.rs`、`acp_models.rs`、`acp_policy.rs`（agy 相關函式） | 函式搬到 `vendors/agy.rs` 或由它轉呼叫；`AgyDriver` 仍實作既有 `Driver` |
 | `bridge/launcher.rs:70-77` | `remote_allowed` 的 gemini 判斷改查登記表 |
-| `ui/lib/model-catalog.mjs`、`shared/launcher-profiles.mjs` | agy（gemini）那一列改由 manifest 產生；其餘四家照舊。`MODEL_CATALOG` 兩份仍並存，一致性測試保留 |
+| `ui/lib/launch/model-catalog.mjs`、`shared/launcher-profiles.mjs` | agy（gemini）那一列改由 manifest 產生；其餘四家照舊。`MODEL_CATALOG` 兩份仍並存，一致性測試保留 |
 
 ### 5.5 搬遷步驟
 
@@ -487,7 +487,7 @@ Rust 與資料都沒有格式變更：revert 即可。**不使用執行期旗標
 
 ### 6.4 動到哪些檔
 
-`vendors/{grok,codex,pi,claude}.rs`（新，分三版）；`launch/term.rs`（刪各家分支，是最大改動；每家一個 commit）；`launch/claude_screen.rs`（搬走）；`launch/{switch,subagents,tasks}.rs`（Claude 專屬部分搬走）；`bridge/launcher.rs`、`bridge/partner_ops.rs`、`launch/console.rs:115-129`、`launch/local.rs`（`launch_model_plan`）、`launch/profiles.rs`（預設啟動設定改由適配提供）；`ui/lib/model-catalog.mjs`、`shared/launcher-profiles.mjs`（`MODEL_CATALOG` 逐家改由 manifest 產生；最後一家搬完時，**兩份合併為一份來源**，`partner.test.mjs:9` 的比對測試改成比對 manifest）。
+`vendors/{grok,codex,pi,claude}.rs`（新，分三版）；`launch/term.rs`（刪各家分支，是最大改動；每家一個 commit）；`launch/claude_screen.rs`（搬走）；`launch/{switch,subagents,tasks}.rs`（Claude 專屬部分搬走）；`bridge/launcher.rs`、`bridge/partner_ops.rs`、`launch/console.rs:115-129`、`launch/local.rs`（`launch_model_plan`）、`launch/profiles.rs`（預設啟動設定改由適配提供）；`ui/lib/launch/model-catalog.mjs`、`shared/launcher-profiles.mjs`（`MODEL_CATALOG` 逐家改由 manifest 產生；最後一家搬完時，**兩份合併為一份來源**，`partner.test.mjs:9` 的比對測試改成比對 manifest）。
 
 ### 6.5 測試與「行為不變」
 
@@ -558,12 +558,12 @@ pub struct ApprovalChain { responders: Vec<Box<dyn ApprovalResponder>>, on_exhau
 
 ### 7.2 0.2.25：插件自帶設定欄位
 
-1. manifest 的 `settings` 宣告欄位；設定頁（`ui/list.js` 的設定區，現有 `launchPrefsGet/Set` 在 `:437-448`、`launch/prefs.rs` 25 行）與「開新夥伴」第 2 頁**統一從 manifest 產生欄位**，不再為各家各寫一段 UI。
+1. manifest 的 `settings` 宣告欄位；設定頁（`ui/pages/list/list.js` 的設定區，現有 `launchPrefsGet/Set` 在 `:437-448`、`launch/prefs.rs` 25 行）與「開新夥伴」第 2 頁**統一從 manifest 產生欄位**，不再為各家各寫一段 UI。
 2. 欄位型別限定：`bool`、`enum`、`string`（有長度與字元限制）、`path`（走既有的資料夾授權清單，不能自由輸入）、`number`（有範圍）。**不提供「密碼／金鑰／權杖」型別**，manifest 驗證器遇到就拒收；字串欄位的值若長得像金鑰也在寫入時被核心擋下（沿用 `acp_policy.rs:323` `redact` 的判斷詞表，細節實作時再定）。
 3. 儲存在各自命名空間下（`launch-prefs.json` 的 `vendors.<id>.*`），插件只讀得到自己那一塊。
 4. 目前散在各處的廠商專屬設定要收進來——例如 pi 的提供者／模型（`LocalLaunchReq`）、Gemini 型號（`launchModelChoices`）、agy 額外參數（`term.rs:571` 的 `AgyArgs`）。
 
-**動到哪些檔：** `vendors/{mod,settings,registry}.rs`；`launch/prefs.rs`、`ui/lib/launch-prefs.mjs`（命名空間）；`ui/list.js` 設定區與開新夥伴對話框（`ui/lib/partner-launch-ui.mjs`、`mobile-launch.mjs`）改為由 manifest 渲染。
+**動到哪些檔：** `vendors/{mod,settings,registry}.rs`；`launch/prefs.rs`、`ui/lib/launch/launch-prefs.mjs`（命名空間）；`ui/pages/list/list.js` 設定區與開新夥伴對話框（`ui/lib/partner/partner-launch-ui.mjs`、`mobile-launch.mjs`）改為由 manifest 渲染。
 
 **測試與「行為不變」：** 每個既有設定項寫一筆「舊存檔→新讀法→值相同」的遷移測試（舊 `launch-prefs.json` 不需改格式即可讀，新增命名空間欄位向下相容）。守門：manifest 驗證器對「金鑰型欄位」「未知型別」「路徑越出授權清單」各一條拒收測試。文案檢查：掃 manifest 的所有 `label/why/help`，不得含 `#數字`、`TDengine` 這類內部詞（呼應頁面文案規則）。
 
@@ -581,7 +581,7 @@ pub struct ApprovalChain { responders: Vec<Box<dyn ApprovalResponder>>, on_exhau
 
 現況（基準 main）：
 
-- 門鈴接收：`src-tauri/src/bell.rs`（連 `realtime:<bell_topic>`，收到 `bell` 就通知前端去拉信；註解 `:2`）。這是**收**，屬寄信核心，不動。
+- 門鈴接收：`src-tauri/src/mailroom/bell.rs`（連 `realtime:<bell_topic>`，收到 `bell` 就通知前端去拉信；註解 `:2`）。這是**收**，屬寄信核心，不動。
 - 後台側：`supabase/functions/_shared/signal.ts`、`relay/index.ts` 有 FCM 相關程式（grep 命中）；**Rust 與前端沒有 FCM**（推斷：0.2.12 尚在途中，開工時重對）。
 - 系統通知：Rust／前端搜 `notification` 無命中（未查實，推斷是別的做法，例如視窗閃動；開工時要找出來）。
 
@@ -613,7 +613,7 @@ pub struct Notification { pub kind: NoticeKind, pub title: String, pub deep_link
 - Windows 開窗：`launch/local.rs:297`（`start_window_windows`）、`:581`（`start_console_window_windows`）；`launch/win_term.rs`（`WinTermHost` trait `:114`）、`launch/pi_term.rs`（`PiTermHost` trait `:15`）：**兩個長得很像的 trait 並存**，0.2.27 合併成一個。
 - Unix 開窗：`local.rs:640`（`start_window_unix`）、`:674`（`pick_linux_terminal`）。
 - 終端服務（WezTerm mux）：`launch/mux.rs`、`wezterm.rs`、`mux_watch.rs`、`term_live_mux.rs`，整片用 `#[cfg(desktop)]` 圈起來（`launch/mod.rs:25-38`）。
-- Linux 終端服務（0.2.11）：main 上尚未見到完整實作；已有 `test/launch-linux.test.mjs`、`docs/design/LINUX-HEADLESS.md`、`.github/workflows/asn-linux-build.yml`。開工前以屆時 main 為準。
+- Linux 終端服務（0.2.11）：main 上尚未見到完整實作；已有 `test/ui/launch-linux.test.mjs`、`docs/design/LINUX-HEADLESS.md`、`.github/workflows/asn-linux-build.yml`。開工前以屆時 main 為準。
 
 介面草案：
 
@@ -637,7 +637,7 @@ pub trait PlatformHost: Send + Sync {
 
 **要做的事：** 把 ChatPane、Markdown、群組畫面變成有明確匯入出口的套件（現在是 `ui/lib/` 下約 131 個平鋪的 `.mjs`）。
 
-- 候選：`lib/chatpane.mjs`（約 526 行，只收 `friend/me/log` 等 props、只發事件，不碰網路）、`lib/markdown.mjs`、`lib/groups.mjs`／`group-flow.mjs`／`room-hub.mjs`。
+- 候選：`lib/chat/chatpane.mjs`（約 526 行，只收 `friend/me/log` 等 props、只發事件，不碰網路）、`lib/chat/markdown.mjs`、`lib/rooms/groups.mjs`／`group-flow.mjs`／`room-hub.mjs`。
 - **是否做的判準**（建議由審查者拍板，待決 Q8）：①前三個大版之後 `list.js` 仍超過約 1500 行且新功能持續往裡塞；②ChatPane 有第二個使用者（例如另一個殼）；③ 有人要單獨測試或發佈。三者皆無就不做。
 - 若做：每個套件一個資料夾＋`index.mjs` 出口＋依賴規則測試（群組套件不得 import 任何 ack／inbox 相關模組；名單套件不得自己發請求）。
 - 預估：視範圍，純搬檔＋改匯入，與 0.2.19 同類，約 3～5 天。
@@ -708,7 +708,7 @@ pub trait PlatformHost: Send + Sync {
 | Q6 | **權限鏈能不能讓插件排在「本人」前面自動回答？** | 本輪**不允許**；只允許插件當「建議者」（在畫面上標示建議，最終仍由本人按）。要放寬需另案設計與審查 | G：絕對不允許，插件只當建議標籤的觀察者。西：同意（不許排在本人前自動放行） | 0.2.24 |
 | Q7 | **推播的裝置權杖（FCM token）由誰保管？** | 核心代管，`NotifyChannel` 只拿「發送」能力 | G：Rust 核心平台層代管。西：同意核心代管 | 0.2.26 |
 | Q8 | **0.2.28（UI 套件）做或不做？** 判準見 §8.3 | 先不排，0.2.27 發完再評估 | G：暫緩，0.2.27 後再評估。西：同意先不排 | 0.2.28 |
-| Q9 | **manifest 放哪？** | 放 `relay/shared/vendors/*.json`，但**manifest 驗證器只留一份**；舊橋存廢另案 | G：放 shared，前後端共享單一來源。西：同意放 shared，驗證器只留一份 | 0.2.20 |
+| Q9 | **manifest 放哪？** | 放 `shared/vendors/*.json`，但**manifest 驗證器只留一份**；舊橋存廢另案 | G：放 shared，前後端共享單一來源。西：同意放 shared，驗證器只留一份 | 0.2.20 |
 | Q10 | **manifest 裡 `why` 等畫面文字要不要在 0.2.20 一併改成使用者的話？** | **文案修正不放 0.2.20，跟 #931 走（0.2.7）。** 否則快照不乾淨，也與「行為不變」字面衝突；0.2.20 搬 manifest 時原樣搬 | G：同意在 0.2.20 以獨立 commit 改。西：不要放 0.2.20，交給 #931 先做。**採西的** | 0.2.20（#931 先） |
 | Q11 | **每版實機驗收的最低配置** | Windows 實機 1 台＋Android 手機 1 支；0.2.27 平台版再納入 Linux 實機 1 台（有桌面）；各版「實機驗收」節可直接當清單，領隊排人 | G：Windows 1＋Android 1，0.2.27 加 Linux 1。西：同意，再補最低配置表 | 全部 |
 
@@ -721,7 +721,7 @@ pub trait PlatformHost: Send + Sync {
 | 版本 | 主要事項 | 新增介面 | 主要動到 | 改動量（推斷） | 回退 |
 |---|---|---|---|---|---|
 | （前置） | 黃金檔與特徵測試（§5.0），獨立 PR 先合 | 無（只加測試與樣本） | `tests/fixtures/`、`term.rs`／`acp_*.rs`／`perm_remote.rs` 的測試 | 小～中（視樣本取得，約 1 週，可與 0.2.19 平行） | revert（不影響產品） |
-| 0.2.19 | 拆 transport、凍結 AsnCore 契約，相容出口版內刪除 | `mailTransport`／`desktopExtras` | `ui/lib/tauri.mjs`、`list.js`、`chat.js`、`core.mjs` | 小（約 300 行，1～2 天） | revert |
+| 0.2.19 | 拆 transport、凍結 AsnCore 契約，相容出口版內刪除 | `mailTransport`／`desktopExtras` | `ui/lib/core/tauri.mjs`、`list.js`、`chat.js`、`core.mjs` | 小（約 300 行，1～2 天） | revert |
 | 0.2.20 | 廠商適配介面，先搬 agy（含安裝／登入方法定義） | `VendorAdapter`、manifest | 新 `vendors/`、`term.rs`（agy 分支）、`acp_agy.rs` | 中（約 1000～1500 行，1 週） | revert（逐家 commit，無旗標） |
 | 0.2.21 | Grok＋Codex 搬入 | 同上（可能微調） | `term.rs`、`grok_adopt.rs`、`codex*.rs`、`launcher.rs` | 中（新增約 600～900 行，1 週） | 逐家 revert |
 | 0.2.22 | pi 搬入（含 `pi_route`、#934 承接） | 同上 | `term.rs`、`pi_term.rs`、`pi_setup.rs`、`connect-tools.mjs` | 中（新增約 400～700 行，1 週） | revert |

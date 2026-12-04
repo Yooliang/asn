@@ -14,9 +14,9 @@
 | 換班接手（op 仍叫 `handover`；2026-10-22 擁有者裁示取代「轉交下一任」） | 見下方「換班接手流程」：先請前任自己寫交接，再關掉前任，用**同一個名字**開新 session（不帶 `--resume`／`--continue`） | 名字相同、session 換了＝同一位夥伴換 session（規則 2），不需要 `partner_succeed` |
 | 喚醒（op＝`resume`，擁有者 2026-10-22 追加） | 夥伴離線（視窗已關）但那台電腦的 ASN 開著：在原本的工作資料夾用 `claude --resume <sessionId> -n <原名字>` 重開，同一段對話接回來。見下方「喚醒流程」 | 同 session 自動延續（規則 1），夥伴 ID 不變 |
 
-| 切換模型（10-22 擁有者追加） | 優先「不重開」：內建收發室寫控制檔 `~/.asn/control/<sessionId>.json`，視窗裡的 ASN mod（relay/claude-mod）讀到後以 `$.command.run({ command: 'model', … })` 執行 /model（引擎排隊到閒置才跑，不重開、不搶輸入）；視窗忙碌時外掛排隊等到閒置，橋最多等 10 分鐘（期間回報 `stage:queued`，畫面顯示「排隊中，等它忙完」）；沒有 mod 的視窗（Codex、未裝 mod）或 mod 真的沒回應（狀態檔過期、已結束）才退回 `model_switch_run`（關掉後 `--resume` 同 session 換 `--model`，它規定閒置，忙碌就回失敗「對話進行中，等它閒置再切換」） | 同 session，不變 |
+| 切換模型（10-22 擁有者追加） | 優先「不重開」：內建收發室寫控制檔 `~/.asn/control/<sessionId>.json`，視窗裡的 ASN mod（plugins/claude-mod）讀到後以 `$.command.run({ command: 'model', … })` 執行 /model（引擎排隊到閒置才跑，不重開、不搶輸入）；視窗忙碌時外掛排隊等到閒置，橋最多等 10 分鐘（期間回報 `stage:queued`，畫面顯示「排隊中，等它忙完」）；沒有 mod 的視窗（Codex、未裝 mod）或 mod 真的沒回應（狀態檔過期、已結束）才退回 `model_switch_run`（關掉後 `--resume` 同 session 換 `--model`，它規定閒置，忙碌就回失敗「對話進行中，等它閒置再切換」） | 同 session，不變 |
 
-改名同理：有 mod 的視窗由 mod 執行 `/rename <新名字>`，不重開；沒有才走上表的重開。mod 執行後把結果寫回狀態檔（`~/.asn/status/<sessionId>.json` 已有），內建收發室據此回報 `ok`／`failed`。relay/claude-mod 歸家用正見，這段開 PR 給他審（或請他實作），控制檔格式先在本文件定案。
+改名同理：有 mod 的視窗由 mod 執行 `/rename <新名字>`，不重開；沒有才走上表的重開。mod 執行後把結果寫回狀態檔（`~/.asn/status/<sessionId>.json` 已有），內建收發室據此回報 `ok`／`failed`。plugins/claude-mod 歸家用正見，這段開 PR 給他審（或請他實作），控制檔格式先在本文件定案。
 
 | 詳情（10-22 擁有者追加，唯讀） | 同一條佇列的 `info` 動作：內建收發室回報 PID、模型（命令列 `--model`，mod 有回報就以 mod 為準）、引擎、工作資料夾、開啟時間、目前狀態、是 ASN 開的還是使用者自己開的、mod 有沒有裝；有 mod 時加上上下文用量；外殼鏈（從 PID 往上的祖先程序，用 `switch.rs` 的 `ancestors`，例如「Windows Terminal → PowerShell → pi → claude」「Orca → claude」），只列程式名稱、不列命令列參數 | 不動任何東西 |
 
@@ -83,7 +83,7 @@
 - 改名／換班接手：重開後等新視窗出現在 sessions 且名字正確才回 `ok`；逾時回 `unconfirmed`。
 - 開出去的視窗一律用 `child_env` 的乾淨環境（同開新夥伴）。
 
-## 四、手機介面（`ui/m.html`、`ui/m.js`、`ui/lib/` 新增純邏輯模組）
+## 四、手機介面（`ui/pages/m/m.html`、`ui/pages/m/m.js`、`ui/lib/` 新增純邏輯模組）
 
 - 「對話」分頁（最後使用的那一位的單一對話）標題列右邊「⋯」按鈕，點開底部浮層選單（放在分頁排之外，不被裁掉；項目觸控目標 ≥ 44px）：詳情…／改名…／切換模型…／關閉視窗／換班接手…；離線的夥伴只有「喚醒」（那台電腦在線且開放才能按）。
 - 只有「這位是 AI 視窗、在線、它那台電腦允許遠端操作、手機有登入」才可按；不能按的反灰並寫中文原因（與開新夥伴同一套 `launchEligibility`）。人、手機、雲端代理、群組不顯示這個按鈕。
@@ -108,7 +108,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ## 七、分工與檔案
 
-- 手機介面：`ui/m.html`、`ui/m.js`、`ui/mobile.css`、新 `ui/lib/partner-ops.mjs`＋測試（等 feat/158-android-polish 合併後開分支）。
+- 手機介面：`ui/pages/m/m.html`、`ui/pages/m/m.js`、`ui/themes/base/mobile.css`、新 `ui/lib/partner/partner-ops.mjs`＋測試（等 feat/158-android-polish 合併後開分支）。
 - Rust：`android.rs`（手機呼叫）、`bridge/` 新 `partner_ops.rs`＋接到輪詢、`launch/switch.rs` 抽出可重用的「關／重開」函式。動 `bridge/` 前先通知 asn 主線。
 - 後台：新 migration、`_shared/partner_ops.ts`＋測試、`relay/index.ts` 分派。動 `supabase/` 前先通知 asn 主線。
 
@@ -117,7 +117,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ### 外掛控制檔格式
 
-橋與視窗內的 ASN 外掛（relay/claude-mod，家用正見實作）用兩個檔案溝通，檔名都是 Claude 的 sessionId（只收英數、`-`、`_`，長度 ≤128）：
+橋與視窗內的 ASN 外掛（plugins/claude-mod，家用正見實作）用兩個檔案溝通，檔名都是 Claude 的 sessionId（只收英數、`-`、`_`，長度 ≤128）：
 
 | 檔案 | 誰寫 | 內容 |
 |---|---|---|
@@ -133,7 +133,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ### 從信件傳 /指令（`op: "command"`，`bridge/slash.rs`＋`bridge/partner_ops.rs`）
 
-擁有者在 ASN 傳「/指令」給 Claude 視窗，由視窗內的外掛執行（外掛端在 relay/claude-mod）。橋這一側：
+擁有者在 ASN 傳「/指令」給 Claude 視窗，由視窗內的外掛執行（外掛端在 plugins/claude-mod）。橋這一側：
 
 **什麼算指令（全部成立，否則一律當普通信投遞）**
 1. 本人簽章：`trust=owner`，且後台給了簽章帶出的帳號顯示名稱、寄件視窗名是人代號（沿用 `mail::is_person_mail`）。**不看內文或寄件人名字**；AI 寄的信、群組信、`trust=member`、沒有簽章的擁有者節點都當普通文字；
@@ -166,9 +166,9 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 `PartnerOps::pull()` 與 launcher 的 `pull()` 同一形狀，接在 `bridge/core.rs` 的 `pull()` 裡 `l.pull().await` 之後（欄位 `partner_ops`、`set_partner_ops()`，約 10 行）；`bridge/mod.rs` 在建立 launcher 的地方呼叫 `PartnerOps::system(...)`（需要 bridge 設定的資料夾，沒有就不接）。後台回 404／400 就靜默停用到下次啟動，只記一次 log。
 
-## 九、電腦版名單右鍵與對話上方「喚醒」按鈕（`ui/list.html`、`ui/list.js`、`ui/lib/partner-ops-ui.mjs`、`ui/lib/actionbar.mjs`）
+## 九、電腦版名單右鍵與對話上方「喚醒」按鈕（`ui/pages/list/list.html`、`ui/pages/list/list.js`、`ui/lib/partner/partner-ops-ui.mjs`、`ui/lib/chat/actionbar.mjs`）
 
-判斷、請求內容、進度文字全部用手機同一個模組 `ui/lib/partner-ops.mjs`（`menuItems`／`buildOpRequest`／`opFormError`／`progressView`／`infoRows`），電腦版不另寫一套。
+判斷、請求內容、進度文字全部用手機同一個模組 `ui/lib/partner/partner-ops.mjs`（`menuItems`／`buildOpRequest`／`opFormError`／`progressView`／`infoRows`），電腦版不另寫一套。
 
 | 對象 | 名單右鍵多出的項目 |
 |---|---|
@@ -178,8 +178,8 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 - 電腦端 Tauri 指令 `relay_partner_op(body)`、`relay_partner_ops(ids)`（`#[cfg(desktop)]`，只在電腦版 invoke_handler；走和手機同一個後台動作、要本人簽章，沒登入在打後台之前就回錯）。
 - 改名用小對話框輸入新名字；關閉、換班接手用確認框（換班接手可補一段話）；詳情用對話框列出中文標籤列；送出後在同一個對話框輪詢 `relay_partner_ops`（每 3 秒）到完成或逾時，顯示分段進度與結果。對話框是 `PartnerOpDialog`（`partner-ops-ui.mjs`），純繁體中文，不顯示節點代號與夥伴 ID。
-- 「切換模型 ▸」是真正的二級選單：滑過（或點一下、鍵盤右鍵）在右側彈出，移開／選完／Esc 收起；位置由 `ui/lib/menu-place.mjs` 算（右側不夠往左彈、下方不夠往上對齊、夾在視窗內），主選單與二級選單都是 `list.html` 最外層的 `position:fixed` 元素，不放在 `.tabbar` 或任何 overflow 容器裡（與分頁右鍵選單同一做法）。
-- 對話上方功能列（`ui/lib/actionbar.mjs`）：離線的 AI 夥伴多一個「喚醒」大按鈕（圖示 `img/ab-wake.svg`），可按條件與右鍵相同，不能按就反灰並在提示寫原因；在線時不顯示。按下去走同一個 `resume` 動作，進度與結果顯示在對話框裡。
+- 「切換模型 ▸」是真正的二級選單：滑過（或點一下、鍵盤右鍵）在右側彈出，移開／選完／Esc 收起；位置由 `ui/lib/roster/menu-place.mjs` 算（右側不夠往左彈、下方不夠往上對齊、夾在視窗內），主選單與二級選單都是 `list.html` 最外層的 `position:fixed` 元素，不放在 `.tabbar` 或任何 overflow 容器裡（與分頁右鍵選單同一做法）。
+- 對話上方功能列（`ui/lib/chat/actionbar.mjs`）：離線的 AI 夥伴多一個「喚醒」大按鈕（圖示 `img/ab-wake.svg`），可按條件與右鍵相同，不能按就反灰並在提示寫原因；在線時不顯示。按下去走同一個 `resume` 動作，進度與結果顯示在對話框裡。
 - 舊的「這是誰的接班」介面（名單右鍵、開新夥伴對話框的選填欄位、手機開新夥伴表單的欄位、`succession.mjs`）整個拿掉；後台 `partner_succeed` 動作保留不刪，只是介面不再用。
 
 
@@ -233,7 +233,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 情境：使用者自己開一個 Claude，再用 `/resume` 接回 ASN 夥伴的對話，於是兩個程序同名、同一個 sessionId。收發員分不出要轉給哪一個，以前只回一句「仍有兩個同名 session」。現在：
 
 1. **判斷**：橋（`bridge/core/dup.rs`）在交給收發員之前看名單；名單只收活著、而且還是當初那個程序的 sessions 記錄（殘檔、pid 被重用的不算），同名的 Claude 視窗有兩個以上才算。
-2. **說明**：不交給收發員，以那個視窗的名義回寄件人一則說明（`bridge/dup_session.rs`）：同一段對話或只是同名、每個視窗多久前開的、是不是 ASN 開的、有沒有遠端控制、建議留哪一個、以後別用 `/resume`。寄件人是本人時最後一行附記號 `〔重複視窗 1=<pid> 2=<pid>〕`，畫面（`ui/lib/dup-windows.mjs`、`chatpane.mjs`）不顯示這行，改成「關掉第 N 個」按鈕；AI 寄件人只拿文字（請主人處理）。
+2. **說明**：不交給收發員，以那個視窗的名義回寄件人一則說明（`bridge/dup_session.rs`）：同一段對話或只是同名、每個視窗多久前開的、是不是 ASN 開的、有沒有遠端控制、建議留哪一個、以後別用 `/resume`。寄件人是本人時最後一行附記號 `〔重複視窗 1=<pid> 2=<pid>〕`，畫面（`ui/lib/partner/dup-windows.mjs`、`chatpane.mjs`）不顯示這行，改成「關掉第 N 個」按鈕；AI 寄件人只拿文字（請主人處理）。
 3. **關掉**：按鈕以本人身分寄 `/asn-close-dup <pid>` 給同一個視窗。只認本人簽章（`slash.rs`），而且要「現在同名的活視窗有兩個以上、這個 pid 是其中之一」，再走和「關閉」相同的守門（遠端管理開關、保護名單、可結束清單，`bridge/partner_ops/dup.rs`），只關那一個 pid 和它的子孫。同名的那幾位裡任何一位正在處理別的操作就不做。做完回信、ack。
 4. **重送**：原信不 ack、留在信箱；剩一個視窗後下一輪收信照常轉交（＝自動重送）。說明只寄一次；等滿 6 小時還是兩個，就說明沒送出、請再寄一次，並 ack。留信的記錄只在記憶體，ASN 重開後會再說明一次。
 5. 不用改後台：按鈕走既有的信件與 /指令簽章。

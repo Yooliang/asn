@@ -1,5 +1,5 @@
 // 官網各頁共用的「頁首（Logo＋選單）、頁尾連結、網站圖示」只在這支腳本裡寫一份，再寫進各頁的標記區段之間。
-// 改選單或 Logo：編輯下面的 NAV／BRAND，執行 `node site/make-layout.mjs`；守門測試 tests/site_layout.test.mjs 會檢查各頁與這份一致，忘了跑會變紅。
+// 改選單或 Logo：編輯下面的 NAV／BRAND，執行 `node site/make-layout.mjs`；守門測試 supabase/test/site_layout.test.mjs 會檢查各頁與這份一致，忘了跑會變紅。
 // 不用前端框架也不用執行階段腳本（網站的內容安全政策不允許行內腳本），所以是「建置時產生靜態 HTML」。
 // 例外：藍圖與開發日誌兩頁的內容從資料庫讀，載入 timeline/ 底下的外部腳本（這兩頁的內容安全政策在 firebase.json 另外放寬）。
 import fs from 'node:fs'

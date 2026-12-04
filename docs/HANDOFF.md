@@ -25,18 +25,18 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 
 | 路徑 | 說明 | 文件 |
 |---|---|---|
-| `relay/shared/` | 電腦版與前端共用的清單、範本與測試向量 | — |
+| `shared/` | 電腦版與前端共用的清單、範本與測試向量 | — |
 | `archive/relay-channel/` | 已封存的早期 Claude Code channel 外掛（已停用，見該資料夾 README） | `archive/relay-channel/README.md` |
-| `relay/asn/` | ASN 電腦版（Tauri 2 + Vue 3） | `relay/asn/README.md` |
+| `app/` | ASN 電腦版（Tauri 2 + Vue 3） | `app/README.md` |
 | `cloudflare/edge-tts/` | 念出訊息用的 Edge TTS 代理（Cloudflare Worker，僅個人用、預設不啟用） | [VOICE.md](VOICE.md) |
 | `supabase/migrations/` | 新後台的 migration（Supabase CLI 格式） | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/relay/` | 新後台的 Edge Function | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/_shared/` | 函式共用邏輯與單元測試 | [BACKEND.md](BACKEND.md) |
-| `supabase/sql/rollback/` | migration 的回復檔 | [BACKEND.md](BACKEND.md) |
-| `tools/migrate/` | 舊後台到新後台的資料複製腳本 | [MIGRATION.md](MIGRATION.md) |
-| `tools/release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） | [HANDOFF-發版與開發.md](HANDOFF-發版與開發.md) |
+| `supabase/rollback/` | migration 的回復檔 | [BACKEND.md](BACKEND.md) |
+| `supabase/migrate/` | 舊後台到新後台的資料複製腳本 | [MIGRATION.md](MIGRATION.md) |
+| `release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） | [HANDOFF-發版與開發.md](HANDOFF-發版與開發.md) |
 | `site/` | 官網（純靜態） | `site/README.md` |
-| `web/relay/` | Claude Code skill「irori-relay」與安裝說明（內含舊後台網址，切換時要改） | — |
+| `docs/skill/` | Claude Code skill「irori-relay」與安裝說明（內含舊後台網址，切換時要改） | — |
 | `docs/relay/` | 早期設計文件（部分內容已過時，以程式與本批文件為準） | — |
 
 ## 目前在哪一步
@@ -58,17 +58,17 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 
 ```
 # ASN 電腦版
-cd relay/asn && npm ci && npm test          # Rust 端另有 npm run test:rust
-cd relay/asn && npm start                   # 開發模式
+cd app && npm ci && npm test          # Rust 端另有 npm run test:rust
+cd app && npm start                   # 開發模式
 
 # 官網雲端代理技能守門
-node --test tests/skill_doc.test.mjs
+node --test supabase/test/skill_doc.test.mjs
 
 # 後端共用邏輯
 cd supabase/functions && deno test -A _shared/
 
 # 念出訊息代理的簽章守門測試
-node --test tests/edge_tts_drm.test.mjs
+node --test supabase/test/edge_tts_drm.test.mjs
 
 # 根目錄測試（部分仍相依 Irori 其他檔案，搬家期間可能失敗）
 node --test tests/*.test.mjs
@@ -91,7 +91,7 @@ npx --yes http-server site/public -p 5179
 
 ## 2026-10-21 現況（asn session 交接用）
 
-- 切換新後台（#7）：新後台已套照片 migration、部署最新 relay 函式；增量同步用 `tools/migrate/sync_relay_delta.py`（以主鍵 upsert、不清空、可重跑）。**已切**：H 家用機收發室橋（當時排程改跑本 repo 的 Node 版橋，`anon.key` 已換新、舊的備份成 `anon.key.old-irori`）、grok 小真。**未切**：w02、aegis（擁有者到公司做）、Irori XISU（請家用若莉）。切完後再跑一次 `sync_relay_delta.py export`＋`upsert` 補舊後台的信。
+- 切換新後台（#7）：新後台已套照片 migration、部署最新 relay 函式；增量同步用 `supabase/migrate/sync_relay_delta.py`（以主鍵 upsert、不清空、可重跑）。**已切**：H 家用機收發室橋（當時排程改跑本 repo 的 Node 版橋，`anon.key` 已換新、舊的備份成 `anon.key.old-irori`）、grok 小真。**未切**：w02、aegis（擁有者到公司做）、Irori XISU（請家用若莉）。切完後再跑一次 `sync_relay_delta.py export`＋`upsert` 補舊後台的信。
 - 開發分工：小真（grok，能直接開 PR，環境編不了 Rust）做功能；本 session 審查、Windows 打包＋端到端、合併。介面 PR 合併前要實際開起來操作。
 - 進行中：#48 開新 AI 夥伴（疊在 #49 偵測上；待 Windows 實測開 Claude／Codex 視窗）；#44 雲端代理安裝腳本＋ASN_ 改名（待審）；#4 dispatch-watch 草稿（待審）。
 - 待辦：#51 切換 Claude 帳號、#52 用量（Rust 讀本機紀錄，參考 ccusage）、#12 登入＋內建橋（已改裁全 Rust 重寫，設計文件 D1 待改）、#13 雲端代理技能與設定頁邀請（PR feat/13-cloud-invite；待部署：migration → relay 函式 → 官網 → ASN 發版）、#14 去 Irori 化、#20 聽歌狀態、#22 系統匣、#26 機密保管、#27 子代理、#40 功能列。

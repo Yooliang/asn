@@ -1,6 +1,6 @@
 // 遠端開 Claude 視窗（#64，規劃見 docs/relay/LAUNCHER.md）共用邏輯：relay（節點金鑰）與帳號擁有者登入的路徑共用。
 // 最後一道關在資料庫函式 asn_relay_launch（見 supabase/migrations/；owner 限定、名稱、profile、cwd 白名單、重名、每小時上限）；
-// 這裡負責：輸入整理與第一層格式檢查、節點動作的分派、錯誤碼對應。機器橋執行前還會再驗一次（relay/asn/src-tauri/src/bridge/launcher.rs）。
+// 這裡負責：輸入整理與第一層格式檢查、節點動作的分派、錯誤碼對應。機器橋執行前還會再驗一次（app/src-tauri/src/bridge/launcher.rs）。
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -135,7 +135,7 @@ const VENDOR_RE = /^[a-z][a-z0-9-]{0,19}$/;
 const MODEL_STATUS = new Set(["ok", "unavailable", "error", "pending"]);
 const MODEL_CODE = new Set(["ok", "not_installed", "not_logged_in", "timeout", "too_large", "parse_failed", "spawn_failed", "unsupported"]);
 const AGE_S_MAX = 31536000;
-// 控制字元、格式字元、孤立代理碼（JS 字串可能帶著；送進資料庫時 jsonb 會拒收）。SQL 端的 Cf 區間由 tools/gen-cf-ranges.mjs 產生
+// 控制字元、格式字元、孤立代理碼（JS 字串可能帶著；送進資料庫時 jsonb 會拒收）。SQL 端的 Cf 區間由 supabase/gen-sql/gen-cf-ranges.mjs 產生
 const UNSAFE_NAME_RE = /[\p{Cc}\p{Cf}\p{Cs}]/u;
 const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 

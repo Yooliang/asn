@@ -9,14 +9,14 @@ on:
       - main
     paths:
       - 'site/**'
-      - 'tools/release/site_predeploy.mjs'
-      - 'tools/release/legacy-installers.json'
+      - 'release/site_predeploy.mjs'
+      - 'release/legacy-installers.json'
       - '.github/workflows/site-deploy.yml'
   pull_request:
     paths:
       - 'site/**'
-      - 'tools/release/site_predeploy.mjs'
-      - 'tools/release/legacy-installers.json'
+      - 'release/site_predeploy.mjs'
+      - 'release/legacy-installers.json'
       - '.github/workflows/site-deploy.yml'
   workflow_dispatch:
 
@@ -44,14 +44,14 @@ jobs:
       - name: 部署前檢查（site_predeploy）
         run: |
           set -euo pipefail
-          node tools/release/site_predeploy.mjs --site site
+          node release/site_predeploy.mjs --site site
 
       # firebase deploy --dry-run 要登入（Failed to authenticate），這一版沒有金鑰，所以不跑；
       # 改驗：固定版本的 firebase-tools 抓得到、能執行；firebase.json 能解析、public 目錄存在
       - name: firebase 設定檢查（不登入）
         run: |
           set -euo pipefail
-          FB_VER="$(grep -v '^#' tools/release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
           echo "firebase-tools 固定版本：$FB_VER"
           test "$(npx --yes "firebase-tools@$FB_VER" --version)" = "$FB_VER"
           node --input-type=module -e '
@@ -102,7 +102,7 @@ jobs:
       - name: 部署到 Firebase Hosting
         run: |
           set -euo pipefail
-          FB_VER="$(grep -v '^#' tools/release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
           cd site
           npx --yes "firebase-tools@$FB_VER" deploy --only hosting --project asnmessenger --non-interactive
 
@@ -110,7 +110,7 @@ jobs:
       - name: 線上核對
         run: |
           set -euo pipefail
-          node tools/release/site_verify_online.mjs --site site
+          node release/site_verify_online.mjs --site site
 
       - name: 刪除憑證暫存檔
         if: always()

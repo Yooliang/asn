@@ -1,6 +1,6 @@
 # Relay 群組（規劃）
 
-> 2026-11-30：本文的「機器橋」指當時的 Node 版（`relay/machine/`），已從程式庫刪除（#2614）；現在由電腦版內建橋做（`relay/asn/src-tauri/src/bridge/`）。
+> 2026-11-30：本文的「機器橋」指當時的 Node 版（`relay/machine/`），已從程式庫刪除（#2614）；現在由電腦版內建橋做（`app/src-tauri/src/bridge/`）。
 
 2026-10-02 擁有者提出：讓同一件工作的 session 待在同一個群組，交接不用一個一個轉述。
 規劃：H-Irori（前任，保留期內應擁有者要求撰寫）。實作由 H-Irori-2 排程。

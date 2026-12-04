@@ -1,0 +1,446 @@
+//! 自動幫 Claude Code 安裝 ASN 外掛（plugins/claude-mod，#134）。
+//!
+//! 外掛檔案隨 ASN 安裝包放在安裝資料夾的 `claude-mod\`（見 tauri.conf.json 的 bundle.resources）。
+//! ASN 啟動後在背景做一次：找 `claude` → 查有沒有裝 `asn@asn`。
+//! 規矩：
+//! - 第一次（沒有標記檔 `claude-mod.json`）才預設安裝：`marketplace add` + `install --scope user`，裝好就是啟用。
+//! - Claude Code 會把外掛複製進自己的快取（~/.claude/plugins/cache/...），不是直接讀 ASN 安裝資料夾，
+//!   所以 ASN 更新後要主動讓它更新：標記裡的版本和安裝資料夾的外掛版本不同時，
+//!   已安裝（不論啟用或停用）→ `marketplace update asn` 再 `update asn@asn --scope <list 給的>`；
+//!   使用者已自行解除安裝 → 不重裝，只更新標記版本。
+//! - 絕不 enable／disable：使用者停用的維持停用。
+//! - 失敗不更新標記，下次啟動再試。
+//! - 所有子程序：不開視窗、乾淨環境（同 launch/config.rs 的 child_env）、stdin 接空、有逾時；逾時只殺自己啟動的那個子程序。
+//! - 找不到 claude、或安裝／更新失敗都不擋 ASN，只記一行 log 並把原因顯示在設定頁。
+use crate::nowin::NoWindow;
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// 外掛在 marketplace 裡的識別（外掛名@marketplace 名）
+pub const PLUGIN_ID: &str = "asn@asn";
+/// marketplace 名（`plugin marketplace update` 用）
+pub const MARKETPLACE: &str = "asn";
+/// 單一 claude 指令的逾時
+pub const CMD_TIMEOUT: Duration = Duration::from_secs(60);
+const MARKER_FILE: &str = "claude-mod.json";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// 已安裝（版本＝標記／外掛資料夾的版本）
+    Installed(String),
+    /// 使用者自行解除安裝了：不重裝
+    Uninstalled,
+    NoClaude,
+    Failed(String),
+    UpdateFailed(String),
+}
+
+impl Outcome {
+    /// 設定頁那一行（純中文）
+    pub fn line(&self) -> String {
+        match self {
+            Outcome::Installed(v) if v.is_empty() => "Claude 外掛：已安裝".into(),
+            Outcome::Installed(v) => format!("Claude 外掛：已安裝（版本 {v}）"),
+            Outcome::Uninstalled => "Claude 外掛：未安裝（已由使用者解除安裝，不會自動重裝）".into(),
+            Outcome::NoClaude => "Claude 外掛：未安裝（找不到 Claude Code）".into(),
+            Outcome::Failed(why) => format!("Claude 外掛：安裝失敗：{why}"),
+            Outcome::UpdateFailed(why) => format!("Claude 外掛：更新失敗：{why}"),
+        }
+    }
+}
+
+impl Outcome {
+    /// 回報給後台的狀態（名單回報的 mod 欄位）：state 是固定代號，version 只有已安裝才有，reason 是簡短中文原因
+    pub fn report(&self) -> serde_json::Value {
+        use serde_json::json;
+        match self {
+            Outcome::Installed(v) if v.is_empty() => json!({ "state": "installed" }),
+            Outcome::Installed(v) => json!({ "state": "installed", "version": v }),
+            Outcome::Uninstalled => json!({ "state": "removed" }),
+            Outcome::NoClaude => json!({ "state": "no_claude" }),
+            Outcome::Failed(why) => json!({ "state": "failed", "reason": report_reason(why) }),
+            Outcome::UpdateFailed(why) => json!({ "state": "update_failed", "reason": report_reason(why) }),
+        }
+    }
+}
+
+/// 原因只留第一行、最多 100 字（後台上限 120 字），不帶換行與控制字元
+fn report_reason(s: &str) -> String {
+    short(s).chars().filter(|c| !c.is_control()).take(100).collect()
+}
+
+/// 這台電腦目前的外掛狀態（給內建收發室回報用）。None＝沒在檢查（例如 --shot 截圖模式），不回報。
+static REPORT: Mutex<Option<serde_json::Value>> = Mutex::new(None);
+
+pub fn set_report(v: Option<serde_json::Value>) {
+    if let Ok(mut g) = REPORT.lock() {
+        *g = v;
+    }
+}
+
+pub fn current_report() -> Option<serde_json::Value> {
+    REPORT.lock().ok().and_then(|g| g.clone())
+}
+
+pub struct RunOut {
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+pub trait Runner {
+    fn run(&self, claude: &Path, args: &[&str]) -> Result<RunOut, String>;
+}
+
+/// 真正跑子程序的實作：不開視窗、env_clear＋乾淨環境、stdin 接空、逾時就殺掉自己啟動的子程序
+pub struct RealRunner {
+    pub env: HashMap<String, String>,
+    pub timeout: Duration,
+}
+
+impl Runner for RealRunner {
+    fn run(&self, claude: &Path, args: &[&str]) -> Result<RunOut, String> {
+        let mut child = std::process::Command::new(claude)
+            .args(args)
+            .env_clear()
+            .envs(&self.env)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .no_window()
+            .spawn()
+            .map_err(|e| format!("無法執行 Claude Code（{e}）"))?;
+        // 讀管線放到執行緒，避免輸出塞滿卡住；逾時殺掉後不等這些執行緒（孫程序可能還握著管線）
+        let out = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let err = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let pump = |mut r: Box<dyn Read + Send>, sink: Arc<Mutex<Vec<u8>>>| {
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = r.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    sink.lock().unwrap().extend_from_slice(&buf[..n]);
+                }
+            })
+        };
+        let h1 = child.stdout.take().map(|s| pump(Box::new(s), out.clone()));
+        let h2 = child.stderr.take().map(|s| pump(Box::new(s), err.clone()));
+        let start = Instant::now();
+        let code = loop {
+            match child.try_wait() {
+                Ok(Some(st)) => break st.code(),
+                Ok(None) => {}
+                Err(e) => return Err(format!("等待 Claude Code 失敗（{e}）")),
+            }
+            if start.elapsed() >= self.timeout {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("Claude Code 超過 {} 秒沒有回應，已中止", self.timeout.as_secs().max(1)));
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        };
+        for h in [h1, h2].into_iter().flatten() {
+            let _ = h.join();
+        }
+        let text = |b: &Arc<Mutex<Vec<u8>>>| String::from_utf8_lossy(&b.lock().unwrap()).into_owned();
+        Ok(RunOut { code, stdout: text(&out), stderr: text(&err) })
+    }
+}
+
+/// 在 PATH 各資料夾找 claude（Windows 找 .exe／.cmd，其他系統找 claude）；PATH 找不到再看 extra（例如 ~/.local/bin）
+pub fn find_claude(path_var: &OsStr, extra: &[PathBuf]) -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
+    std::env::split_paths(path_var)
+        .chain(extra.iter().cloned())
+        .find_map(|d| names.iter().map(|n| d.join(n)).find(|p| p.is_file()))
+}
+
+fn plugin_version(mod_dir: &Path) -> Option<String> {
+    let t = std::fs::read_to_string(mod_dir.join(".claude-plugin").join("plugin.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&t).ok()?;
+    v.get("version")?.as_str().map(String::from)
+}
+
+/// 標記檔裡的 (installedVersion, dir)；沒有或壞掉＝None（視為第一次）
+fn read_marker(data_dir: &Path) -> Option<(String, Option<String>)> {
+    let t = std::fs::read_to_string(data_dir.join(MARKER_FILE)).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&t).ok()?;
+    let ver = v.get("installedVersion")?.as_str()?.to_string();
+    Some((ver, v.get("dir").and_then(|x| x.as_str()).map(String::from)))
+}
+
+fn write_marker(data_dir: &Path, mod_dir: &Path, now_secs: u64) {
+    let ver = plugin_version(mod_dir).unwrap_or_default();
+    let body = serde_json::json!({ "installedVersion": ver, "installedAt": now_secs, "dir": mod_dir.to_string_lossy() });
+    if let Err(e) = crate::settings::atomic::write(&data_dir.join(MARKER_FILE), format!("{}\n", serde_json::to_string_pretty(&body).unwrap_or_default()).as_bytes(), crate::settings::atomic::STATE) {
+        elog!("[claude-mod] 寫標記檔失敗：{e}");
+    }
+}
+
+fn short(s: &str) -> String {
+    s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(120).collect()
+}
+
+fn fail_text(what: &str, r: &RunOut) -> String {
+    let detail = short(if r.stderr.trim().is_empty() { &r.stdout } else { &r.stderr });
+    if detail.is_empty() {
+        format!("{what}失敗（結束碼 {}）", r.code.map_or("不明".into(), |c| c.to_string()))
+    } else {
+        format!("{what}失敗：{detail}")
+    }
+}
+
+/// `claude plugin list` 裡 asn@asn 那一項
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub scope: String,
+    pub version: Option<String>,
+}
+
+/// 解析 `plugin list` 輸出。`--json`（陣列，每項有 id／enabled／scope／version／installPath）優先；
+/// 不是 JSON 才退回純文字（找得到 asn@asn 就算已安裝，scope 當 user）。
+fn parse_listing(stdout: &str) -> Option<Listed> {
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(stdout.trim()) {
+        if let Some(arr) = v.as_array() {
+            return arr.iter().find(|e| e.get("id").and_then(|x| x.as_str()).is_some_and(|i| i.eq_ignore_ascii_case(PLUGIN_ID))).map(|e| Listed {
+                scope: e.get("scope").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).unwrap_or("user").to_string(),
+                version: e.get("version").and_then(|x| x.as_str()).map(String::from),
+            });
+        }
+    }
+    stdout.to_ascii_lowercase().contains(PLUGIN_ID).then(|| Listed { scope: "user".into(), version: None })
+}
+
+fn list_asn(runner: &dyn Runner, claude: &Path) -> Result<Option<Listed>, String> {
+    let listed = match runner.run(claude, &["plugin", "list", "--json"]) {
+        Ok(r) if r.code == Some(0) => r,
+        _ => match runner.run(claude, &["plugin", "list"]) {
+            Ok(r) if r.code == Some(0) => r,
+            Ok(r) => return Err(fail_text("查詢已安裝外掛", &r)),
+            Err(e) => return Err(e),
+        },
+    };
+    Ok(parse_listing(&listed.stdout))
+}
+
+/// 已安裝（含使用者停用的）→ 更新到安裝資料夾的版本。只跑 marketplace update 與 update，絕不 enable／disable。
+fn update_installed(runner: &dyn Runner, claude: &Path, scope: &str) -> Result<(), String> {
+    // 外掛來源是本機資料夾，先讓 Claude Code 重讀來源，update 才看得到新版
+    match runner.run(claude, &["plugin", "marketplace", "update", MARKETPLACE]) {
+        Ok(r) if r.code == Some(0) => {}
+        Ok(r) => return Err(fail_text("重新整理外掛來源", &r)),
+        Err(e) => return Err(e),
+    }
+    match runner.run(claude, &["plugin", "update", PLUGIN_ID, "--scope", scope]) {
+        Ok(r) if r.code == Some(0) => Ok(()),
+        Ok(r) => Err(fail_text("更新外掛", &r)),
+        Err(e) => Err(e),
+    }
+}
+
+/// 主流程（可用假的 Runner 測）。`claude` 是已找到的執行檔路徑。`first`＝沒有標記檔（第一次）。
+pub fn install_with(runner: &dyn Runner, claude: &Path, mod_dir: &Path, data_dir: &Path, now_secs: u64, first: bool) -> Outcome {
+    let want = plugin_version(mod_dir).unwrap_or_default();
+    let listed = match list_asn(runner, claude) {
+        Ok(l) => l,
+        Err(e) => return if first { Outcome::Failed(e) } else { Outcome::UpdateFailed(e) },
+    };
+    match listed {
+        Some(p) => {
+            // 第一次且版本已經一樣：只補標記
+            if first && p.version.as_deref() == Some(want.as_str()) {
+                write_marker(data_dir, mod_dir, now_secs);
+                return Outcome::Installed(want);
+            }
+            match update_installed(runner, claude, &p.scope) {
+                Ok(()) => {
+                    write_marker(data_dir, mod_dir, now_secs);
+                    Outcome::Installed(want)
+                }
+                Err(e) => Outcome::UpdateFailed(e),
+            }
+        }
+        None if !first => {
+            // 使用者自己解除安裝了：尊重，不重裝；更新標記版本避免每次啟動都來查
+            elog!("[claude-mod] 使用者已解除安裝 {PLUGIN_ID}，不重裝，只更新標記版本為 {want}");
+            write_marker(data_dir, mod_dir, now_secs);
+            Outcome::Uninstalled
+        }
+        None => first_install(runner, claude, mod_dir, data_dir, now_secs, want),
+    }
+}
+
+fn first_install(runner: &dyn Runner, claude: &Path, mod_dir: &Path, data_dir: &Path, now_secs: u64, want: String) -> Outcome {
+    let dir = mod_dir.to_string_lossy().into_owned();
+    match runner.run(claude, &["plugin", "marketplace", "add", &dir]) {
+        Ok(r) if r.code == Some(0) => {}
+        other => {
+            // marketplace 可能早就加過了：列出來有 asn 就繼續，否則回報原因
+            let known = matches!(runner.run(claude, &["plugin", "marketplace", "list"]), Ok(l) if l.code == Some(0) && l.stdout.to_ascii_lowercase().contains("asn"));
+            if !known {
+                return Outcome::Failed(match other {
+                    Ok(r) => fail_text("加入外掛來源", &r),
+                    Err(e) => e,
+                });
+            }
+        }
+    }
+    // 不帶 disable／enable：裝好就是預設啟用狀態
+    match runner.run(claude, &["plugin", "install", PLUGIN_ID, "--scope", "user"]) {
+        Ok(r) if r.code == Some(0) => {
+            write_marker(data_dir, mod_dir, now_secs);
+            Outcome::Installed(want)
+        }
+        Ok(r) => Outcome::Failed(fail_text("安裝外掛", &r)),
+        Err(e) => Outcome::Failed(e),
+    }
+}
+
+/// 入口：標記的版本和資料夾一致就不碰 Claude Code；沒標記＝第一次安裝；標記版本不同＝更新（或尊重解除安裝）。
+pub fn run(runner: &dyn Runner, path_var: &OsStr, extra: &[PathBuf], mod_dir: &Path, data_dir: &Path, now_secs: u64) -> Outcome {
+    let want = plugin_version(mod_dir);
+    let marker = read_marker(data_dir);
+    if let (Some((mv, md)), Some(w)) = (&marker, &want) {
+        if mv == w && md.as_ref().map_or(true, |d| *d == mod_dir.to_string_lossy()) {
+            return Outcome::Installed(w.clone());
+        }
+    }
+    let Some(claude) = find_claude(path_var, extra) else {
+        elog!("[claude-mod] 找不到 claude 指令，略過外掛安裝");
+        return Outcome::NoClaude;
+    };
+    if want.is_none() {
+        elog!("[claude-mod] 安裝資料夾裡沒有外掛檔案：{}", mod_dir.display());
+        return Outcome::Failed("安裝資料夾裡找不到外掛檔案".into());
+    }
+    let out = install_with(runner, &claude, mod_dir, data_dir, now_secs, marker.is_none());
+    elog!("[claude-mod] {}", out.line());
+    out
+}
+
+/// 版本資料夾名稱：只收「數字.數字…」（例如 1.2.3），其他名稱一律不碰
+fn version_key(name: &str) -> Option<Vec<u64>> {
+    if name.is_empty() || name.len() > 32 {
+        return None;
+    }
+    name.split('.').map(|p| if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) { p.parse::<u64>().ok() } else { None }).collect()
+}
+
+/// 舊版快取的保護期：資料夾最後修改時間在這段時間內的版本一律保留
+/// （還開著的 Claude 視窗會一直讀它啟動時那一版，視窗可以開好幾天）
+pub const KEEP_RECENT: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// 清掉 Claude Code 外掛快取裡的舊版本資料夾（cache/asn/asn/<版本>/，每次發版都會多一份、從不清）。
+/// 只在確定新版已安裝成功之後呼叫。保留：目前版本、其餘版本裡最新的一版（前一版），
+/// 以及所有資料夾最後修改時間在 7 天內的版本；只刪超過 7 天的舊版。
+/// 讀不到修改時間、修改時間在未來的，一律當成新的而保留。
+/// 只動 cache_root 底下、名稱是版本號的真資料夾；連結、非版本名稱、路徑正規化後不在 cache_root 內的一律略過。回傳實際刪掉的資料夾名稱。
+pub fn prune_plugin_cache(cache_root: &Path, current: &str) -> Vec<String> {
+    prune_with(cache_root, current, std::time::SystemTime::now(), &|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+}
+
+fn prune_with(cache_root: &Path, current: &str, now: std::time::SystemTime, mtime_of: &dyn Fn(&Path) -> Option<std::time::SystemTime>) -> Vec<String> {
+    let mut removed = Vec::new();
+    // 目前版本本身必須是版本號，而且資料夾真的存在；否則不敢刪任何東西
+    if version_key(current).is_none() || !cache_root.join(current).is_dir() {
+        return removed;
+    }
+    let Ok(root) = std::fs::canonicalize(cache_root) else { return removed };
+    let Ok(rd) = std::fs::read_dir(&root) else { return removed };
+    let mut found: Vec<(Vec<u64>, String, PathBuf)> = Vec::new();
+    for e in rd.flatten() {
+        let Some(name) = e.file_name().to_str().map(String::from) else { continue };
+        let Some(key) = version_key(&name) else { continue };
+        let Ok(meta) = std::fs::symlink_metadata(e.path()) else { continue };
+        if !meta.is_dir() || meta.file_type().is_symlink() {
+            continue;
+        }
+        // 正規化後必須正好是 root/名稱（擋連結、接合點、路徑穿越）
+        match std::fs::canonicalize(e.path()) {
+            Ok(real) if real == root.join(&name) => {}
+            _ => continue,
+        }
+        found.push((key, name, e.path()));
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut kept_other = false;
+    for (_, name, path) in found {
+        if name == current {
+            continue;
+        }
+        if !kept_other {
+            kept_other = true; // 其餘版本裡最新的一版（前一版）留著
+            continue;
+        }
+        let recent = match mtime_of(&path) {
+            Some(t) => now.duration_since(t).map_or(true, |age| age < KEEP_RECENT),
+            None => true,
+        };
+        if recent {
+            continue;
+        }
+        match std::fs::remove_dir_all(&path) {
+            Ok(()) => removed.push(name),
+            Err(e) => elog!("[claude-mod] 清舊版快取失敗（{name}）：{e}"),
+        }
+    }
+    removed
+}
+
+/// Claude Code 外掛快取裡本外掛的資料夾（家目錄/.claude/plugins/cache/asn/asn）
+pub fn plugin_cache_root(home: &Path) -> PathBuf {
+    home.join(".claude").join("plugins").join("cache").join(MARKETPLACE).join("asn")
+}
+
+/// 安裝資料夾裡的外掛資料夾（執行檔旁邊的 claude-mod）
+pub fn bundled_dir() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.join("claude-mod"))
+}
+
+/// 背景執行的完整入口（阻塞，呼叫端放進 spawn_blocking）
+pub fn run_real(data_dir: &Path) -> Outcome {
+    let Some(mod_dir) = bundled_dir() else { return Outcome::Failed("找不到安裝資料夾".into()) };
+    let runner = RealRunner { env: crate::launch::config::child_env(), timeout: CMD_TIMEOUT };
+    let home = crate::identity::home_dir();
+    let extra = [home.join(".local").join("bin")];
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let out = run(&runner, &std::env::var_os("PATH").unwrap_or_default(), &extra, &mod_dir, data_dir, now);
+    // 新版確定裝好了（含標記一致）才清舊版快取
+    if let Outcome::Installed(v) = &out {
+        let gone = prune_plugin_cache(&plugin_cache_root(&home), v);
+        if !gone.is_empty() {
+            elog!("[claude-mod] 已清掉舊版快取：{}", gone.join("、"));
+        }
+    }
+    out
+}
+
+/// 設定頁讀的外掛狀態（唯讀）：{state, version?, reason?}；還沒檢查或截圖模式＝null。畫面上的白話文字由前端依 state 組，reason 只進 log
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub fn claude_mod_report() -> Option<serde_json::Value> {
+    current_report()
+}
+
+/// 馬上在背景跑一次安裝檢查（跟啟動時同一條路；引導頁「連接你的 AI 工具」用），結果用 claude-mod-status 事件送回畫面，也直接回傳（引導頁照實顯示）
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub async fn claude_mod_check(app: tauri::State<'_, crate::App>, handle: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    use tauri::Emitter;
+    let dir = app.data_dir.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir)).await.unwrap_or_else(|_| Outcome::Failed("背景工作中斷".into()));
+    let rep = out.report();
+    set_report(Some(rep.clone()));
+    let _ = handle.emit("claude-mod-status", rep.clone());
+    Ok(rep)
+}
+
+#[path = "claude_mod/tests.rs"]
+#[cfg(test)]
+mod tests;

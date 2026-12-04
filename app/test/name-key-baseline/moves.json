@@ -1,0 +1,3173 @@
+{
+ "note": "#2479 搬檔、拆檔放行清單。一條一行：{ \"from\": 來源檔, \"to\": 新位置, \"reason\": 理由 }。登記後手動把新路徑寫進區塊基準、來源檔改小。和 PR base 比時（base 的值取基準與 base 實際命中較小的一個）：來源基準減少量要大於等於新增量，而且新位置新增的每一行命中在 base 的來源檔找得到；正式程式區和測試區分開算。非夥伴名清單不適用。",
+ "entries": [
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/remote_guard_tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/account.rs",
+   "to": "relay/asn/src-tauri/src/account/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/acct_remote.rs",
+   "to": "relay/asn/src-tauri/src/acct_remote/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/agent_setup/setup.rs",
+   "to": "app/src-tauri/src/agent_setup/setup/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/agent_tools/models/mod.rs",
+   "to": "app/src-tauri/src/agent_tools/models/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/attach.rs",
+   "to": "relay/asn/src-tauri/src/attach/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/auth.rs",
+   "to": "relay/asn/src-tauri/src/auth/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/outbox.rs",
+   "to": "app/src-tauri/src/bridge/core/outbox/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_policy.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_policy/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_worker/stop_during_start_tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_worker/status_priority_tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_worker/test_hooks.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/partner_queue.rs",
+   "to": "app/src-tauri/src/bridge/engines/partner_queue/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/rpc.rs",
+   "to": "app/src-tauri/src/bridge/engines/rpc/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/forward_gate.rs",
+   "to": "app/src-tauri/src/bridge/forward_gate/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/launcher.rs",
+   "to": "app/src-tauri/src/bridge/launcher/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/procscan.rs",
+   "to": "app/src-tauri/src/bridge/procscan/hidden_tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/procscan.rs",
+   "to": "app/src-tauri/src/bridge/procscan/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/roster.rs",
+   "to": "app/src-tauri/src/bridge/roster/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/worker.rs",
+   "to": "app/src-tauri/src/bridge/worker/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_mod.rs",
+   "to": "relay/asn/src-tauri/src/claude_mod/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/device_id.rs",
+   "to": "relay/asn/src-tauri/src/device_id/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/guard.rs",
+   "to": "app/src-tauri/src/guard/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/auto_resume.rs",
+   "to": "app/src-tauri/src/launch/auto_resume/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "app/src-tauri/src/launch/claude_screen/question_box_tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "app/src-tauri/src/launch/claude_screen/phone_option_tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "app/src-tauri/src/launch/claude_screen/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/cli_gate.rs",
+   "to": "app/src-tauri/src/launch/cli_gate/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/console.rs",
+   "to": "app/src-tauri/src/launch/console/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/local.rs",
+   "to": "app/src-tauri/src/launch/local/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux_watch.rs",
+   "to": "app/src-tauri/src/launch/mux_watch/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/pi_setup.rs",
+   "to": "app/src-tauri/src/launch/pi_setup/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/switch.rs",
+   "to": "app/src-tauri/src/launch/switch/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/taskmgr.rs",
+   "to": "app/src-tauri/src/launch/taskmgr/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "app/src-tauri/src/launch/wezterm/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm_fetch.rs",
+   "to": "app/src-tauri/src/launch/wezterm_fetch/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/win_term.rs",
+   "to": "app/src-tauri/src/launch/win_term/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/login_watch.rs",
+   "to": "relay/asn/src-tauri/src/login_watch/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/node_rotate.rs",
+   "to": "relay/asn/src-tauri/src/node_rotate/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "app/src-tauri/src/relay/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/report.rs",
+   "to": "relay/asn/src-tauri/src/report/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/secret_file.rs",
+   "to": "relay/asn/src-tauri/src/secret_file/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/stt.rs",
+   "to": "relay/asn/src-tauri/src/stt/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/view_stream.rs",
+   "to": "relay/asn/src-tauri/src/view_stream/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/wins.rs",
+   "to": "relay/asn/src-tauri/src/wins/tests.rs",
+   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/prompt.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/names.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/notices.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/watch.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/facade.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/helpers.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/early_exit.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/setup.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/open.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/read.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/lookup.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/viewer.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/mux_ops.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/status.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/screen_actions.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term/store_ops.rs",
+   "reason": "#2479 清債：term.rs 按職責切成 launch/term/ 底下的子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/construct.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/state_files.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/windows_known.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/marks.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/send_back_ops.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/roster_upload.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/inbox_pull.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/forward_ops.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/inbound_mail.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/worker_events.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/reply_notices.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/room_msgs.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core/tick_ops.rs",
+   "reason": "#2479 清債：core.rs 按職責切成 bridge/core/ 底下 13 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/relay_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/quota_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/remote_setup.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/partner_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/view_backend.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/view_poller.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/term_view_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/term_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/system_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/relay_ui_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/settings_cmds.rs",
+   "reason": "#2479 清債：lib.rs 按職責切成 lib/ 底下 11 個子模組，只搬不改（加可見度與重新匯出，命令清單改用模組路徑）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/window_find.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/engine_ops.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/dispatch.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/mod_ops.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/basic_ops.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/resume_ops.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/transcripts.rs",
+   "reason": "#2479 清債：partner_ops.rs 按職責切成 partner_ops/ 底下 7 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "app/src-tauri/src/relay/errors.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "app/src-tauri/src/relay/bodies.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "app/src-tauri/src/relay/builders.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "app/src-tauri/src/relay/client.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "app/src-tauri/src/relay/inbox_calls.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/relay.rs",
+   "to": "app/src-tauri/src/relay/signed_calls.rs",
+   "reason": "#2479 清債：relay.rs 按職責切成 relay/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/store.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/scan.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/library.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/profile.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/switching.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts.rs",
+   "to": "relay/asn/src-tauri/src/claude_accounts/auto.rs",
+   "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "app/src-tauri/src/launch/wezterm/traits.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "app/src-tauri/src/launch/wezterm/real_runner.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "app/src-tauri/src/launch/wezterm/finder.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "app/src-tauri/src/launch/wezterm/pane_types.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "app/src-tauri/src/launch/wezterm/startup.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm.rs",
+   "to": "app/src-tauri/src/launch/wezterm/cli_ops.rs",
+   "reason": "#2479 清債：launch/wezterm.rs 按職責切成 launch/wezterm/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/procscan.rs",
+   "to": "app/src-tauri/src/bridge/procscan/fake_proc_tests.rs",
+   "reason": "#2479 清債：procscan.rs 的 fake_proc_tests（cfg 含 not(，原本被當正式碼掃）搬到 procscan/fake_proc_tests.rs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/acct_remote.rs",
+   "to": "relay/asn/src-tauri/src/acct_remote/build.rs",
+   "reason": "#2479 清債：acct_remote.rs 按職責切成 acct_remote/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/acct_remote.rs",
+   "to": "relay/asn/src-tauri/src/acct_remote/trust.rs",
+   "reason": "#2479 清債：acct_remote.rs 按職責切成 acct_remote/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/acct_remote.rs",
+   "to": "relay/asn/src-tauri/src/acct_remote/taken.rs",
+   "reason": "#2479 清債：acct_remote.rs 按職責切成 acct_remote/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/acct_remote.rs",
+   "to": "relay/asn/src-tauri/src/acct_remote/reporting.rs",
+   "reason": "#2479 清債：acct_remote.rs 按職責切成 acct_remote/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/acct_remote.rs",
+   "to": "relay/asn/src-tauri/src/acct_remote/outbox.rs",
+   "reason": "#2479 清債：acct_remote.rs 按職責切成 acct_remote/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/acct_remote.rs",
+   "to": "relay/asn/src-tauri/src/acct_remote/actions.rs",
+   "reason": "#2479 清債：acct_remote.rs 按職責切成 acct_remote/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/settings.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/parse.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/store.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/readers.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/creds.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "relay/asn/src-tauri/src/quota_readers/run.rs",
+   "reason": "#2479 清債：quota_readers.rs 按職責切成 quota_readers/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_sensitive/model.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_sensitive/build.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_sensitive/winpath.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_sensitive/verdict.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_sensitive/extract.rs",
+   "reason": "#2479 清債：bridge/engines/acp_sensitive.rs 按職責切成 acp_sensitive/ 底下 5 個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux.rs",
+   "to": "app/src-tauri/src/launch/mux/job.rs",
+   "reason": "#2479 清債：launch/mux.rs 按職責切成 mux/ 底下 job、lock、env 三個子模組，內嵌測試 env_removal_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux.rs",
+   "to": "app/src-tauri/src/launch/mux/lock.rs",
+   "reason": "#2479 清債：launch/mux.rs 按職責切成 mux/ 底下 job、lock、env 三個子模組，內嵌測試 env_removal_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux.rs",
+   "to": "app/src-tauri/src/launch/mux/env.rs",
+   "reason": "#2479 清債：launch/mux.rs 按職責切成 mux/ 底下 job、lock、env 三個子模組，內嵌測試 env_removal_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux.rs",
+   "to": "app/src-tauri/src/launch/mux/env_removal_tests.rs",
+   "reason": "#2479 清債：launch/mux.rs 按職責切成 mux/ 底下 job、lock、env 三個子模組，內嵌測試 env_removal_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/setup.rs",
+   "reason": "#2479 清債：lib.rs 的啟動階段（setup 閉包本體）搬到 lib/setup.rs，視窗名規則與結束收尾各成子模組，內嵌測試搬到 lib/tests.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/tests.rs",
+   "reason": "#2479 清債：lib.rs 的啟動階段（setup 閉包本體）搬到 lib/setup.rs，視窗名規則與結束收尾各成子模組，內嵌測試搬到 lib/tests.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/window_name.rs",
+   "reason": "#2479 清債：lib.rs 的啟動階段（setup 閉包本體）搬到 lib/setup.rs，視窗名規則與結束收尾各成子模組，內嵌測試搬到 lib/tests.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/lib.rs",
+   "to": "app/src-tauri/src/lib/app_exit.rs",
+   "reason": "#2479 清債：lib.rs 的啟動階段（setup 閉包本體）搬到 lib/setup.rs，視窗名規則與結束收尾各成子模組，內嵌測試搬到 lib/tests.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_worker/fail_notice.rs",
+   "reason": "#2479 清債：bridge/engines/acp_worker.rs 按職責切成 acp_worker/ 底下 fail_notice、turn_run、perm_guard 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_worker/turn_run.rs",
+   "reason": "#2479 清債：bridge/engines/acp_worker.rs 按職責切成 acp_worker/ 底下 fail_notice、turn_run、perm_guard 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_worker/perm_guard.rs",
+   "reason": "#2479 清債：bridge/engines/acp_worker.rs 按職責切成 acp_worker/ 底下 fail_notice、turn_run、perm_guard 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/local.rs",
+   "to": "app/src-tauri/src/launch/local/model_args.rs",
+   "reason": "#2479 清債：launch/local.rs 按職責切成 local/ 底下 model_args、script 兩個子模組，內嵌測試 sh_wrap_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/local.rs",
+   "to": "app/src-tauri/src/launch/local/script.rs",
+   "reason": "#2479 清債：launch/local.rs 按職責切成 local/ 底下 model_args、script 兩個子模組，內嵌測試 sh_wrap_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/local.rs",
+   "to": "app/src-tauri/src/launch/local/sh_wrap_tests.rs",
+   "reason": "#2479 清債：launch/local.rs 按職責切成 local/ 底下 model_args、script 兩個子模組，內嵌測試 sh_wrap_tests 也搬出去，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux_watch.rs",
+   "to": "app/src-tauri/src/launch/mux_watch/blind_notice.rs",
+   "reason": "#2479 清債：launch/mux_watch.rs 按職責切成 mux_watch/ 底下 blind_notice、recheck_quit、event_log 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux_watch.rs",
+   "to": "app/src-tauri/src/launch/mux_watch/recheck_quit.rs",
+   "reason": "#2479 清債：launch/mux_watch.rs 按職責切成 mux_watch/ 底下 blind_notice、recheck_quit、event_log 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux_watch.rs",
+   "to": "app/src-tauri/src/launch/mux_watch/event_log.rs",
+   "reason": "#2479 清債：launch/mux_watch.rs 按職責切成 mux_watch/ 底下 blind_notice、recheck_quit、event_log 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/auth.rs",
+   "to": "relay/asn/src-tauri/src/auth/pkce_loopback.rs",
+   "reason": "#2479 清債：auth.rs 按職責切成 auth/ 底下 pkce_loopback、token_store 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/auth.rs",
+   "to": "relay/asn/src-tauri/src/auth/token_store.rs",
+   "reason": "#2479 清債：auth.rs 按職責切成 auth/ 底下 pkce_loopback、token_store 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "app/src-tauri/src/launch/claude_screen/phone.rs",
+   "reason": "#2479 清債：launch/claude_screen.rs 按職責切成 claude_screen/ 底下 phone、question、held 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "app/src-tauri/src/launch/claude_screen/question.rs",
+   "reason": "#2479 清債：launch/claude_screen.rs 按職責切成 claude_screen/ 底下 phone、question、held 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "app/src-tauri/src/launch/claude_screen/held.rs",
+   "reason": "#2479 清債：launch/claude_screen.rs 按職責切成 claude_screen/ 底下 phone、question、held 三個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/mod.rs",
+   "to": "app/src-tauri/src/bridge/mod/start_run.rs",
+   "reason": "#2479 清債：bridge/mod.rs 的啟動與主迴圈搬到 bridge/mod/start_run.rs，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/worker.rs",
+   "to": "app/src-tauri/src/bridge/worker/prompts.rs",
+   "reason": "#2479 清債：bridge/worker.rs 按職責切成 worker/ 底下 prompts、events 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/worker.rs",
+   "to": "app/src-tauri/src/bridge/worker/events.rs",
+   "reason": "#2479 清債：bridge/worker.rs 按職責切成 worker/ 底下 prompts、events 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm_fetch.rs",
+   "to": "app/src-tauri/src/launch/wezterm_fetch/disk_tmp.rs",
+   "reason": "#2479 清債：launch/wezterm_fetch.rs 切成 wezterm_fetch/ 底下 disk_tmp、fail_state 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm_fetch.rs",
+   "to": "app/src-tauri/src/launch/wezterm_fetch/fail_state.rs",
+   "reason": "#2479 清債：launch/wezterm_fetch.rs 切成 wezterm_fetch/ 底下 disk_tmp、fail_state 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/launcher.rs",
+   "to": "app/src-tauri/src/bridge/launcher/hints.rs",
+   "reason": "#2479 清債：bridge/launcher.rs 切成 launcher/ 底下 hints、remote_model 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/launcher.rs",
+   "to": "app/src-tauri/src/bridge/launcher/remote_model.rs",
+   "reason": "#2479 清債：bridge/launcher.rs 切成 launcher/ 底下 hints、remote_model 兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/switch.rs",
+   "to": "app/src-tauri/src/launch/switch/winapi.rs",
+   "reason": "#2479 清債：launch/switch.rs 切成 switch/ 底下 cmdline（命令列純邏輯）、winapi（Windows 實作）兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/switch.rs",
+   "to": "app/src-tauri/src/launch/switch/cmdline.rs",
+   "reason": "#2479 清債：launch/switch.rs 切成 switch/ 底下 cmdline（命令列純邏輯）、winapi（Windows 實作）兩個子模組，只搬不改（加可見度與重新匯出）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-lib.mjs",
+   "to": "relay/asn/scripts/smoke-fixtures.mjs",
+   "reason": "#2479 清債：smoke-lib 切成 smoke-fixtures／smoke-scenarios／smoke-inject，只搬不改（行為快照逐位元組相同）",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/m.js",
+   "to": "relay/asn/ui/m/boot.mjs",
+   "reason": "#2479 清債：ui/m.js 切成 ui/m/*.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/m.js",
+   "to": "relay/asn/ui/m/use-ops-requests.mjs",
+   "reason": "#2479 清債：ui/m.js 切成 ui/m/*.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/list.js",
+   "to": "relay/asn/ui/list/ads-terms.mjs",
+   "reason": "#2479 清債：ui/list.js 切成 ui/list/ 底下的幾個檔，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/list.js",
+   "to": "relay/asn/ui/list/buddy-menu.mjs",
+   "reason": "#2479 清債：ui/list.js 切成 ui/list/ 底下的幾個檔，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/list.js",
+   "to": "relay/asn/ui/list/launch-state.mjs",
+   "reason": "#2479 清債：ui/list.js 切成 ui/list/ 底下的幾個檔，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-ui.mjs",
+   "to": "relay/asn/scripts/smoke-input.mjs",
+   "reason": "#2479 清債：smoke-ui、ui-shots 各自處理頁面事件的一段（含頁面呼叫 __smokeInput 的比對）合併成 smoke-input.mjs 的 listenSmokePage，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/ui-shots.mjs",
+   "to": "relay/asn/scripts/smoke-input.mjs",
+   "reason": "#2479 清債：smoke-ui、ui-shots 各自處理頁面事件的一段（含頁面呼叫 __smokeInput 的比對）合併成 smoke-input.mjs 的 listenSmokePage，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/dlaunch.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/dlaunchModels.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/dlaunchRemoteModels.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/drelogin.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/launchInstall.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/launchSet.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/mlaunchModels.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/newComputerGuide.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/relogin.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/switchModels.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內的 calls 小函式（比對的是假後台的指令名，不是夥伴名）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/awaiting.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內依名單上的名字找列的小函式（比對的是畫面上的字，不是認人）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/elevated.mjs",
+   "to": "relay/asn/scripts/smoke-probe-js.mjs",
+   "reason": "#2479 清債：探測頁面內依名單上的名字找列的小函式（比對的是畫面上的字，不是認人）從各探測檔收進 smoke-probe-js.mjs，只搬不改",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/view_d.rs",
+   "to": "app/src-tauri/src/view/view_d.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/view_remote.rs",
+   "to": "app/src-tauri/src/view/view_remote.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/perm_remote.rs",
+   "to": "app/src-tauri/src/view/perm_remote.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/account.rs",
+   "to": "app/src-tauri/src/accounts/account.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/auth/tests.rs",
+   "to": "app/src-tauri/src/accounts/auth/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_core/merge/tests.rs",
+   "to": "app/src-tauri/src/quota/quota_core/merge/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers.rs",
+   "to": "app/src-tauri/src/quota/quota_readers.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/quota_readers/parse.rs",
+   "to": "app/src-tauri/src/quota/quota_readers/parse.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_accounts/library.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_accounts/library.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_json.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_json.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_extra.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_extra.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_mod.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_mod.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_quota.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_quota.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/claude_quota/tests.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_quota/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/codex_quota.rs",
+   "to": "app/src-tauri/src/vendors/codex/codex_quota.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/gemini_quota/proc_key.rs",
+   "to": "app/src-tauri/src/vendors/gemini/gemini_quota/proc_key.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/device_id.rs",
+   "to": "app/src-tauri/src/device/device_id.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/device_id/tests.rs",
+   "to": "app/src-tauri/src/device/device_id/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/device_login.rs",
+   "to": "app/src-tauri/src/device/device_login.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/secret_file.rs",
+   "to": "app/src-tauri/src/device/secret_file.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/consent.rs",
+   "to": "app/src-tauri/src/device/consent.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/input_consent.rs",
+   "to": "app/src-tauri/src/device/input_consent.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/android.rs",
+   "to": "app/src-tauri/src/android/android.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/attach.rs",
+   "to": "app/src-tauri/src/media/attach.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/attach/tests.rs",
+   "to": "app/src-tauri/src/media/attach/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/report.rs",
+   "to": "app/src-tauri/src/logging/report.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/envc.rs",
+   "to": "app/src-tauri/src/util/envc.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/golden_util.rs",
+   "to": "app/src-tauri/src/util/golden_util.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/home.rs",
+   "to": "app/src-tauri/src/paths/home.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/datadir.rs",
+   "to": "app/src-tauri/src/paths/datadir.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/names.rs",
+   "to": "app/src-tauri/src/mailroom/names.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/notice_name.rs",
+   "to": "app/src-tauri/src/mailroom/notice_name.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/partner_repo.rs",
+   "to": "app/src-tauri/src/mailroom/partner_repo.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cloud_invite.rs",
+   "to": "app/src-tauri/src/mailroom/cloud_invite.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/self_windows.rs",
+   "to": "app/src-tauri/src/mailroom/self_windows.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/heartbeat.rs",
+   "to": "app/src-tauri/src/mailroom/heartbeat.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/account-roster.mjs",
+   "to": "app/ui/lib/account/account-roster.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/annotator.mjs",
+   "to": "app/ui/lib/photo/annotator.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/avatar.mjs",
+   "to": "app/ui/lib/avatar/avatar.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/core.mjs",
+   "to": "app/ui/lib/core/core.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/device-rename.mjs",
+   "to": "app/ui/lib/device/device-rename.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/groups.mjs",
+   "to": "app/ui/lib/rooms/groups.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/mobile-launch.mjs",
+   "to": "app/ui/lib/mobile/mobile-launch.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/mobile-ops.mjs",
+   "to": "app/ui/lib/mobile/mobile-ops.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/mobile-rooms.mjs",
+   "to": "app/ui/lib/mobile/mobile-rooms.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/partner-launch-notify.mjs",
+   "to": "app/ui/lib/partner/partner-launch-notify.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/partner-notice.mjs",
+   "to": "app/ui/lib/partner/partner-notice.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/partner-ops.mjs",
+   "to": "app/ui/lib/partner/partner-ops.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/partner.mjs",
+   "to": "app/ui/lib/partner/partner.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/read-sync.mjs",
+   "to": "app/ui/lib/chat/read-sync.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/rename.mjs",
+   "to": "app/ui/lib/partner/rename.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/roster.mjs",
+   "to": "app/ui/lib/roster/roster.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/routing.mjs",
+   "to": "app/ui/lib/partner/routing.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/settings-panel.mjs",
+   "to": "app/ui/lib/settings/settings-panel.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/task-manager.mjs",
+   "to": "app/ui/lib/tasks/task-manager.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/task-tree.mjs",
+   "to": "app/ui/lib/tasks/task-tree.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/lib/term-entry.mjs",
+   "to": "app/ui/lib/term/term-entry.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/list.js",
+   "to": "app/ui/pages/list/list.js",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/list/ads-terms.mjs",
+   "to": "app/ui/pages/list/ads-terms.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/list/buddy-menu.mjs",
+   "to": "app/ui/pages/list/buddy-menu.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/list/launch-state.mjs",
+   "to": "app/ui/pages/list/launch-state.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/m.js",
+   "to": "app/ui/pages/m/m.js",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/m/boot.mjs",
+   "to": "app/ui/pages/m/boot.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/m/use-ops-requests.mjs",
+   "to": "app/ui/pages/m/use-ops-requests.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/ui/onboard.js",
+   "to": "app/ui/pages/onboard/onboard.js",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/account-roster.test.mjs",
+   "to": "app/test/ui/account-roster.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/activity-backend.test.mjs",
+   "to": "app/test/ui/activity-backend.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/agent-tools.test.mjs",
+   "to": "app/test/ui/agent-tools.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/archive-local.test.mjs",
+   "to": "app/test/ui/archive-local.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/archive-stale.test.mjs",
+   "to": "app/test/ui/archive-stale.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/archive.test.mjs",
+   "to": "app/test/ui/archive.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/closed-reason-1611.test.mjs",
+   "to": "app/test/ui/closed-reason-1611.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/cloud-panel.test.mjs",
+   "to": "app/test/ui/cloud-panel.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/core.test.mjs",
+   "to": "app/test/ui/core.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-list-page.test.mjs",
+   "to": "app/test/ui/device-list-page.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-name.test.mjs",
+   "to": "app/test/ui/device-name.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-order.test.mjs",
+   "to": "app/test/ui/device-order.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-page-accounts-2111g.test.mjs",
+   "to": "app/test/ui/device-page-accounts-2111g.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/device-split-page.test.mjs",
+   "to": "app/test/ui/device-split-page.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/dims.test.mjs",
+   "to": "app/test/ui/dims.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/display-only.test.mjs",
+   "to": "app/test/ui/display-only.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/e2e.test.mjs",
+   "to": "app/test/ui/e2e.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/elevated.test.mjs",
+   "to": "app/test/ui/elevated.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/event-gate.test.mjs",
+   "to": "app/test/ui/event-gate.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/flags-guard.test.mjs",
+   "to": "app/test/ui/flags-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/foundation-list.test.mjs",
+   "to": "app/test/logic/foundation-list.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/gemini-quota-ui.test.mjs",
+   "to": "app/test/ui/gemini-quota-ui.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/group-flow.test.mjs",
+   "to": "app/test/ui/group-flow.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/groups.test.mjs",
+   "to": "app/test/ui/groups.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/hide-asn-windows.test.mjs",
+   "to": "app/test/ui/hide-asn-windows.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/line-skin.test.mjs",
+   "to": "app/test/ui/line-skin.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/local-sign-publish.test.mjs",
+   "to": "app/test/rust/local-sign-publish.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/logic.test.mjs",
+   "to": "app/test/ui/logic.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/login-not-saved.test.mjs",
+   "to": "app/test/ui/login-not-saved.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/menu-fixed.test.mjs",
+   "to": "app/test/ui/menu-fixed.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile-launch.test.mjs",
+   "to": "app/test/ui/mobile-launch.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile-notice-tab.test.mjs",
+   "to": "app/test/ui/mobile-notice-tab.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile-ops.test.mjs",
+   "to": "app/test/ui/mobile-ops.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile-term-view.test.mjs",
+   "to": "app/test/ui/mobile-term-view.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/mobile.test.mjs",
+   "to": "app/test/ui/mobile.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/modern-top.test.mjs",
+   "to": "app/test/ui/modern-top.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/no-partial-dark-2189.test.mjs",
+   "to": "app/test/ui/no-partial-dark-2189.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/op-progress-inline-1800.test.mjs",
+   "to": "app/test/ui/op-progress-inline-1800.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/pager-raster.test.mjs",
+   "to": "app/test/ui/pager-raster.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/partner-ops-ui.test.mjs",
+   "to": "app/test/ui/partner-ops-ui.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/partner-ops.test.mjs",
+   "to": "app/test/ui/partner-ops.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/plain-message-guard-2183.test.mjs",
+   "to": "app/test/ui/plain-message-guard-2183.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/profile-panel.test.mjs",
+   "to": "app/test/ui/profile-panel.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/release-android-workflow-guard.test.mjs",
+   "to": "app/test/tools/release-android-workflow-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/release-linux-workflow-guard.test.mjs",
+   "to": "app/test/tools/release-linux-workflow-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/release-rehearsal-guard.test.mjs",
+   "to": "app/test/rust/release-rehearsal-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/release-workflow-guard.test.mjs",
+   "to": "app/test/tools/release-workflow-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/result-toast.test.mjs",
+   "to": "app/test/ui/result-toast.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/roster-engines.test.mjs",
+   "to": "app/test/ui/roster-engines.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/search.test.mjs",
+   "to": "app/test/ui/search.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/settings-list.test.mjs",
+   "to": "app/test/ui/settings-list.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/site-deploy-workflow-guard.test.mjs",
+   "to": "app/test/logic/site-deploy-workflow-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/smoke-registry.test.mjs",
+   "to": "app/test/tools/smoke-registry.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/smoke-reset-times.test.mjs",
+   "to": "app/test/ui/smoke-reset-times.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/smoke-ui.test.mjs",
+   "to": "app/test/ui/smoke-ui.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/tabs.test.mjs",
+   "to": "app/test/ui/tabs.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/task-manager.test.mjs",
+   "to": "app/test/ui/task-manager.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/task-restart-placeholder-1860f.test.mjs",
+   "to": "app/test/ui/task-restart-placeholder-1860f.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/term-remote-listen.test.mjs",
+   "to": "app/test/ui/term-remote-listen.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/ui-shots-diff.test.mjs",
+   "to": "app/test/ui/ui-shots-diff.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/wezterm-linux-pins-guard.test.mjs",
+   "to": "app/test/logic/wezterm-linux-pins-guard.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/acct_quota_drop_missing_expired_sql.test.mjs",
+   "to": "supabase/test/acct_quota_drop_missing_expired_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/acct_quota_rules_simplify_sql.test.mjs",
+   "to": "supabase/test/acct_quota_rules_simplify_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/acct_quota_week_confirm_sql.test.mjs",
+   "to": "supabase/test/acct_quota_week_confirm_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/acct_roster_sql.test.mjs",
+   "to": "supabase/test/acct_roster_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/claude_quota_e2e_sql.test.mjs",
+   "to": "supabase/test/claude_quota_e2e_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/drop_xisu_sql.test.mjs",
+   "to": "supabase/test/drop_xisu_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/group_ai_wake_sql.test.mjs",
+   "to": "supabase/test/group_ai_wake_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/groups_p1a_sql.test.mjs",
+   "to": "supabase/test/groups_p1a_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/guard_2161_online_window_sql.test.mjs",
+   "to": "supabase/test/guard_2161_online_window_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/inbox_exclude_sql.test.mjs",
+   "to": "supabase/test/inbox_exclude_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/last_active_sql.test.mjs",
+   "to": "supabase/test/last_active_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/launch_model_sql.test.mjs",
+   "to": "supabase/test/launch_model_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/member_device_label_sql.test.mjs",
+   "to": "supabase/test/member_device_label_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/mod_status_sql.test.mjs",
+   "to": "supabase/test/mod_status_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/notice_center_sql.test.mjs",
+   "to": "supabase/test/notice_center_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/owner_mail_phone_sql.test.mjs",
+   "to": "supabase/test/owner_mail_phone_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_avatar_sql.test.mjs",
+   "to": "supabase/test/partner_avatar_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_id_sql.test.mjs",
+   "to": "supabase/test/partner_id_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_ops_partner_id_sql.test.mjs",
+   "to": "supabase/test/partner_ops_partner_id_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_succession_sql.test.mjs",
+   "to": "supabase/test/partner_succession_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_sync_drop_bad_entry_sql.test.mjs",
+   "to": "supabase/test/partner_sync_drop_bad_entry_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/partner_sync_rename_dup_names_sql.test.mjs",
+   "to": "supabase/test/partner_sync_rename_dup_names_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/report_roster_mirror_sql.test.mjs",
+   "to": "supabase/test/report_roster_mirror_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/roadmap_page.test.mjs",
+   "to": "supabase/test/roadmap_page.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/room_member_presence_sql.test.mjs",
+   "to": "supabase/test/room_member_presence_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/roster_context_pct_sql.test.mjs",
+   "to": "supabase/test/roster_context_pct_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/roster_kind_sql.test.mjs",
+   "to": "supabase/test/roster_kind_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/roster_partner_id_sql.test.mjs",
+   "to": "supabase/test/roster_partner_id_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/trust_owner_signed_sql.test.mjs",
+   "to": "supabase/test/trust_owner_signed_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/web_sessions_sql.test.mjs",
+   "to": "supabase/test/web_sessions_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tests/window_rename_members_sql.test.mjs",
+   "to": "supabase/test/window_rename_members_sql.test.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/settings-effects-lib.mjs",
+   "to": "app/test/smoke/shots/settings-effects-lib.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-desk-term.mjs",
+   "to": "app/test/smoke/smoke-desk-term.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-fixtures.mjs",
+   "to": "app/test/smoke/smoke-fixtures.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-input.mjs",
+   "to": "app/test/smoke/smoke-input.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-lib.mjs",
+   "to": "app/test/smoke/smoke-lib.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probe-js.mjs",
+   "to": "app/test/smoke/smoke-probe-js.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/bar.mjs",
+   "to": "app/test/smoke/probes/bar.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/devSel.mjs",
+   "to": "app/test/smoke/probes/devSel.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/devname.mjs",
+   "to": "app/test/smoke/probes/devname.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/fpMark.mjs",
+   "to": "app/test/smoke/probes/fpMark.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/gjump.mjs",
+   "to": "app/test/smoke/probes/gjump.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/launchInstall.mjs",
+   "to": "app/test/smoke/probes/launchInstall.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/launchSet.mjs",
+   "to": "app/test/smoke/probes/launchSet.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/lineDesk.mjs",
+   "to": "app/test/smoke/probes/lineDesk.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/mcloud.mjs",
+   "to": "app/test/smoke/probes/mcloud.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/mlaunchModels.mjs",
+   "to": "app/test/smoke/probes/mlaunchModels.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/zSetPage.mjs",
+   "to": "app/test/smoke/probes/zSetPage.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/test-audit.mjs",
+   "to": "ci/test-audit.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/ui-shots-lib.mjs",
+   "to": "app/test/smoke/shots/ui-shots-lib.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/ui-shots.mjs",
+   "to": "app/test/smoke/shots/ui-shots.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/abort_notice.mjs",
+   "to": "release/abort_notice.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/linux_publish.mjs",
+   "to": "release/linux_publish.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/local_sign_publish.mjs",
+   "to": "release/local_sign_publish.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/post_pending_rules.mjs",
+   "to": "release/post_pending_rules.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/setup_ci_secrets.mjs",
+   "to": "release/setup_ci_secrets.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/site_record_platforms.mjs",
+   "to": "release/site_record_platforms.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/verify_sig.mjs",
+   "to": "release/verify_sig.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/claude-mod/hooks/register.ts",
+   "to": "plugins/claude-mod/hooks/register.ts",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/pi-extension/index.ts",
+   "to": "plugins/pi/index.ts",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/build.rs",
+   "to": "app/src-tauri/build.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/ReadAloud.kt",
+   "to": "app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/ReadAloud.kt",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/gen/android/app/src/test/java/tw/yooliang/asn/ExportPathTest.kt",
+   "to": "app/src-tauri/gen/android/app/src/test/java/tw/yooliang/asn/ExportPathTest.kt",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/ads.rs",
+   "to": "app/src-tauri/src/ads.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/agent_setup/codex_install.rs",
+   "to": "app/src-tauri/src/agent_setup/codex_install.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/agent_tools/detect.rs",
+   "to": "app/src-tauri/src/agent_tools/detect.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/agent_tools/models/parse.rs",
+   "to": "app/src-tauri/src/agent_tools/models/parse.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/askpass/pipe.rs",
+   "to": "app/src-tauri/src/askpass/pipe.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/askpass/server.rs",
+   "to": "app/src-tauri/src/askpass/server.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/askpass/tests.rs",
+   "to": "app/src-tauri/src/askpass/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/compact.rs",
+   "to": "app/src-tauri/src/bridge/compact.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/compact/tests.rs",
+   "to": "app/src-tauri/src/bridge/compact/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core.rs",
+   "to": "app/src-tauri/src/bridge/core.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/archive_sync.rs",
+   "to": "app/src-tauri/src/bridge/core/archive_sync.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/dev_prefix.rs",
+   "to": "app/src-tauri/src/bridge/core/dev_prefix.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/dup.rs",
+   "to": "app/src-tauri/src/bridge/core/dup.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/fail_notice.rs",
+   "to": "app/src-tauri/src/bridge/core/fail_notice.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/held_notice.rs",
+   "to": "app/src-tauri/src/bridge/core/held_notice.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/misroute.rs",
+   "to": "app/src-tauri/src/bridge/core/misroute.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/mux_notice.rs",
+   "to": "app/src-tauri/src/bridge/core/mux_notice.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/names.rs",
+   "to": "app/src-tauri/src/bridge/core/names.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/outbox.rs",
+   "to": "app/src-tauri/src/bridge/core/outbox.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/quota.rs",
+   "to": "app/src-tauri/src/bridge/core/quota.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/rename.rs",
+   "to": "app/src-tauri/src/bridge/core/rename.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/roster_notice.rs",
+   "to": "app/src-tauri/src/bridge/core/roster_notice.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/rotate.rs",
+   "to": "app/src-tauri/src/bridge/core/rotate.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/sys_alert.rs",
+   "to": "app/src-tauri/src/bridge/core/sys_alert.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/core/upstream_retry.rs",
+   "to": "app/src-tauri/src/bridge/core/upstream_retry.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/corrlog.rs",
+   "to": "app/src-tauri/src/bridge/corrlog.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/dup_session.rs",
+   "to": "app/src-tauri/src/bridge/dup_session.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_admin.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_admin.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_agy.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_agy.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_approvals.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_approvals.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_client.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_client.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_policy.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_policy.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive/exempt.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_sensitive/exempt.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_sensitive/tests_form.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_sensitive/tests_form.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_worker.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/acp_worker/admin.rs",
+   "to": "app/src-tauri/src/bridge/engines/acp_worker/admin.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/aegis.rs",
+   "to": "app/src-tauri/src/bridge/engines/aegis.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/codex.rs",
+   "to": "app/src-tauri/src/bridge/engines/codex.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/codex_ops.rs",
+   "to": "app/src-tauri/src/bridge/engines/codex_ops.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/codex_state.rs",
+   "to": "app/src-tauri/src/bridge/engines/codex_state.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/golden.rs",
+   "to": "app/src-tauri/src/bridge/engines/golden.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/grok_adopt.rs",
+   "to": "app/src-tauri/src/bridge/engines/grok_adopt.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/mod.rs",
+   "to": "app/src-tauri/src/bridge/engines/mod.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/partner_queue.rs",
+   "to": "app/src-tauri/src/bridge/engines/partner_queue.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/pi.rs",
+   "to": "app/src-tauri/src/bridge/engines/pi.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/pi_adopt.rs",
+   "to": "app/src-tauri/src/bridge/engines/pi_adopt.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/engines/pi_control.rs",
+   "to": "app/src-tauri/src/bridge/engines/pi_control.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/forward_gate.rs",
+   "to": "app/src-tauri/src/bridge/forward_gate.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/forward_selftest.rs",
+   "to": "app/src-tauri/src/bridge/forward_selftest.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/handoff.rs",
+   "to": "app/src-tauri/src/bridge/handoff.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/launcher.rs",
+   "to": "app/src-tauri/src/bridge/launcher.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/login_alert.rs",
+   "to": "app/src-tauri/src/bridge/login_alert.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/mod.rs",
+   "to": "app/src-tauri/src/bridge/mod.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/name_files.rs",
+   "to": "app/src-tauri/src/bridge/name_files.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/name_gate.rs",
+   "to": "app/src-tauri/src/bridge/name_gate.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/name_map.rs",
+   "to": "app/src-tauri/src/bridge/name_map.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops/compact.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/compact.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops/dup.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/dup.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops/handoff_wait.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/handoff_wait.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops/tests.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/partner_ops/tests/compact.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/tests/compact.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/pending.rs",
+   "to": "app/src-tauri/src/bridge/pending.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/rooms.rs",
+   "to": "app/src-tauri/src/bridge/rooms.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/roster.rs",
+   "to": "app/src-tauri/src/bridge/roster.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests.rs",
+   "to": "app/src-tauri/src/bridge/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/aegis_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/aegis_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/awaiting_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/awaiting_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/e2e_real.rs",
+   "to": "app/src-tauri/src/bridge/tests/e2e_real.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/elevated_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/elevated_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/engines_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/engines_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/gate_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/gate_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/name_gate_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/name_gate_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/name_tables_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/name_tables_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/pi_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/pi_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/quota_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/quota_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/rename_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/rename_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/respond_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/respond_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/rooms_launch.rs",
+   "to": "app/src-tauri/src/bridge/tests/rooms_launch.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/rotate_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/rotate_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/self_pull_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/self_pull_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/tests/wait_it.rs",
+   "to": "app/src-tauri/src/bridge/tests/wait_it.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/bridge/wait_alert.rs",
+   "to": "app/src-tauri/src/bridge/wait_alert.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/attach_cmd.rs",
+   "to": "app/src-tauri/src/cli/attach_cmd.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/caller.rs",
+   "to": "app/src-tauri/src/cli/caller.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/recv.rs",
+   "to": "app/src-tauri/src/cli/recv.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/send.rs",
+   "to": "app/src-tauri/src/cli/send.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/send_rate.rs",
+   "to": "app/src-tauri/src/cli/send_rate.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/tests.rs",
+   "to": "app/src-tauri/src/cli/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/tests/avatar_tests.rs",
+   "to": "app/src-tauri/src/cli/tests/avatar_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/tests/recv_tests.rs",
+   "to": "app/src-tauri/src/cli/tests/recv_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/tests/send_tests.rs",
+   "to": "app/src-tauri/src/cli/tests/send_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/tests/unattended_tests.rs",
+   "to": "app/src-tauri/src/cli/tests/unattended_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/tests/unit_tests.rs",
+   "to": "app/src-tauri/src/cli/tests/unit_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/cli/testsupport.rs",
+   "to": "app/src-tauri/src/cli/testsupport.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/flags/mod.rs",
+   "to": "app/src-tauri/src/flags/mod.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/flags/read.rs",
+   "to": "app/src-tauri/src/flags/read.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/flags/read_tests.rs",
+   "to": "app/src-tauri/src/flags/read_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/flags/table.rs",
+   "to": "app/src-tauri/src/flags/table.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/flags/test_var.rs",
+   "to": "app/src-tauri/src/flags/test_var.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/flags/test_var_guard.rs",
+   "to": "app/src-tauri/src/flags/test_var_guard.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/flags/tests.rs",
+   "to": "app/src-tauri/src/flags/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/guard.rs",
+   "to": "app/src-tauri/src/guard.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/headless.rs",
+   "to": "app/src-tauri/src/headless.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/inbox_mode.rs",
+   "to": "app/src-tauri/src/inbox_mode.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/inbox_mode/tests.rs",
+   "to": "app/src-tauri/src/inbox_mode/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/auto_resume.rs",
+   "to": "app/src-tauri/src/launch/auto_resume.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/awaiting.rs",
+   "to": "app/src-tauri/src/launch/awaiting.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/claude_screen.rs",
+   "to": "app/src-tauri/src/launch/claude_screen.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/cli_gate.rs",
+   "to": "app/src-tauri/src/launch/cli_gate.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/codex_open.rs",
+   "to": "app/src-tauri/src/launch/codex_open.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/codex_open/server.rs",
+   "to": "app/src-tauri/src/launch/codex_open/server.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/codex_open/tests.rs",
+   "to": "app/src-tauri/src/launch/codex_open/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/config.rs",
+   "to": "app/src-tauri/src/launch/config.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/console.rs",
+   "to": "app/src-tauri/src/launch/console.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/console_resolve.rs",
+   "to": "app/src-tauri/src/launch/console_resolve.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/cwds.rs",
+   "to": "app/src-tauri/src/launch/cwds.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/live_process.rs",
+   "to": "app/src-tauri/src/launch/live_process.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/local.rs",
+   "to": "app/src-tauri/src/launch/local.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux.rs",
+   "to": "app/src-tauri/src/launch/mux.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux/tests.rs",
+   "to": "app/src-tauri/src/launch/mux/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/mux_watch.rs",
+   "to": "app/src-tauri/src/launch/mux_watch.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/opening.rs",
+   "to": "app/src-tauri/src/launch/opening.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/pi.rs",
+   "to": "app/src-tauri/src/launch/pi.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/pi_setup.rs",
+   "to": "app/src-tauri/src/launch/pi_setup.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/pi_term.rs",
+   "to": "app/src-tauri/src/launch/pi_term.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/profiles.rs",
+   "to": "app/src-tauri/src/launch/profiles.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/resume.rs",
+   "to": "app/src-tauri/src/launch/resume.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/resume_name.rs",
+   "to": "app/src-tauri/src/launch/resume_name.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/screen_watch.rs",
+   "to": "app/src-tauri/src/launch/screen_watch.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/stuck_notice.rs",
+   "to": "app/src-tauri/src/launch/stuck_notice.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/stuck_prompt.rs",
+   "to": "app/src-tauri/src/launch/stuck_prompt.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/stuck_resume.rs",
+   "to": "app/src-tauri/src/launch/stuck_resume.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/subagents.rs",
+   "to": "app/src-tauri/src/launch/subagents.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/switch.rs",
+   "to": "app/src-tauri/src/launch/switch.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/taskmgr.rs",
+   "to": "app/src-tauri/src/launch/taskmgr.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/tasks.rs",
+   "to": "app/src-tauri/src/launch/tasks.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term.rs",
+   "to": "app/src-tauri/src/launch/term.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term/golden.rs",
+   "to": "app/src-tauri/src/launch/term/golden.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term_crash_exit_tests.rs",
+   "to": "app/src-tauri/src/launch/term_crash_exit_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term_live_mux.rs",
+   "to": "app/src-tauri/src/launch/term_live_mux.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term_reclaim.rs",
+   "to": "app/src-tauri/src/launch/term_reclaim.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/term_restart_real.rs",
+   "to": "app/src-tauri/src/launch/term_restart_real.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/watch_ledger.rs",
+   "to": "app/src-tauri/src/launch/watch_ledger.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/wezterm_fetch.rs",
+   "to": "app/src-tauri/src/launch/wezterm_fetch.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/launch/win_term.rs",
+   "to": "app/src-tauri/src/launch/win_term.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/settings/atomic.rs",
+   "to": "app/src-tauri/src/settings/atomic.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/settings/bridge_prefs_tests.rs",
+   "to": "app/src-tauri/src/settings/bridge_prefs_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/settings/guard_tests.rs",
+   "to": "app/src-tauri/src/settings/guard_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/settings/migrate.rs",
+   "to": "app/src-tauri/src/settings/migrate.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/settings/moved_tests.rs",
+   "to": "app/src-tauri/src/settings/moved_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/settings/raw_tests.rs",
+   "to": "app/src-tauri/src/settings/raw_tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/settings/src_scan.rs",
+   "to": "app/src-tauri/src/settings/src_scan.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/src/settings/tests.rs",
+   "to": "app/src-tauri/src/settings/tests.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/src-tauri/tests/cli_bin.rs",
+   "to": "app/src-tauri/tests/cli_bin.rs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/fake-relay.mjs",
+   "to": "app/test/fake-relay.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/test/helpers/render.mjs",
+   "to": "app/test/helpers/render.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  }
+ ]
+}

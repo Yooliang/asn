@@ -1,0 +1,503 @@
+//! 請求本文的組法（開窗、夥伴操作、已讀、帳號、許可、群組）與它們用的檢查。
+use super::*;
+
+/// 視窗名：英數、連字號、中文，1～`PARTNER_NAME_MAX` 字，不能以連字號開頭（與後台、機器橋同一條規則）
+pub fn valid_launch_name(s: &str) -> bool {
+    let ok = |c: char, first: bool| c.is_ascii_alphanumeric() || ('\u{4e00}'..='\u{9fff}').contains(&c) || (!first && c == '-');
+    let n = s.chars().count();
+    (1..=PARTNER_NAME_MAX).contains(&n) && s.chars().enumerate().all(|(i, c)| ok(c, i == 0))
+}
+
+/// 開夥伴、改名的名字不合規則時給人看的話
+pub(super) const LAUNCH_NAME_HINT: &str = concat!("名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
+
+/// 前端交來的開視窗請求 → 送給後台的 body。只放行 node／profile／name／cwd／first_message 五個欄位，加上經 pi 時的 pi_provider／pi_model、指定型號 model（指令內容一律不帶），格式先在這裡擋
+pub fn build_launch_body(raw: &Value) -> Result<Value, String> {
+    let o = raw.as_object().ok_or("開視窗的內容格式不對")?;
+    let s = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or("");
+    let node = s("node");
+    if !crate::identity::valid_id(node) {
+        return Err(format!("電腦代號格式不對：{node}"));
+    }
+    let (profile, name, cwd) = (s("profile"), s("name"), s("cwd"));
+    if profile.is_empty() || profile.chars().count() > 40 || profile.chars().any(|c| c.is_control()) {
+        return Err("模型選項不對".into());
+    }
+    if !valid_launch_name(name) {
+        return Err(LAUNCH_NAME_HINT.into());
+    }
+    if cwd.is_empty() || cwd.chars().count() > 260 || cwd.chars().any(|c| c.is_control()) {
+        return Err("工作資料夾不對".into());
+    }
+    let first = match o.get("first_message") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(t)) => Some(t.trim().to_string()).filter(|t| !t.is_empty()),
+        Some(_) => return Err("第一句話格式不對".into()),
+    };
+    if first.as_ref().is_some_and(|t| t.chars().count() > 4000) {
+        return Err("第一句話最多 4000 字".into());
+    }
+    let mut body = json!({ "node": node, "profile": profile, "name": name, "cwd": cwd, "first_message": first });
+    let pi = launch_pi_fields(o)?;
+    if let Some((provider, model)) = pi {
+        body["pi_provider"] = json!(provider);
+        body["pi_model"] = json!(model);
+    }
+    if let Some(model) = launch_model_field(o)? {
+        if pi.is_some() {
+            return Err("指定型號和 pi 的提供者、模型不能一起送".into());
+        }
+        body["model"] = json!(model);
+    }
+    Ok(body)
+}
+
+/// 經 pi 開夥伴時的提供者與模型：兩欄一起給或一起不給（null 當成沒帶）；給了就一定要是字串且符合統一型號規則，不合格回錯、不能丟掉
+pub(super) fn launch_pi_fields(o: &serde_json::Map<String, Value>) -> Result<Option<(&str, &str)>, String> {
+    const BAD: &str = "pi 的型號格式不對";
+    let get = |k: &str| match o.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if crate::model_id::valid_model_id(s) => Ok(Some(s.as_str())),
+        Some(_) => Err(BAD.to_string()),
+    };
+    match (get("pi_provider")?, get("pi_model")?) {
+        (None, None) => Ok(None),
+        (Some(p), Some(m)) => Ok(Some((p, m))),
+        _ => Err(BAD.to_string()),
+    }
+}
+
+/// 指定型號（#2353 第③階段）：null 或沒帶當成沒指定；給了就一定要是字串且符合統一型號規則，不合格回錯、不能丟掉
+pub(super) fn launch_model_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
+    match o.get("model") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if crate::model_id::valid_model_id(s) => Ok(Some(s.as_str())),
+        Some(_) => Err("型號格式不對".into()),
+    }
+}
+
+pub(super) fn is_uuid_str(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 36 && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
+}
+
+pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
+    match ids {
+        None => Ok(json!({})),
+        Some(l) if l.len() <= 20 && l.iter().all(|i| is_uuid_str(i)) => Ok(json!({ "ids": l })),
+        Some(_) => Err("查詢的編號格式不對".into()),
+    }
+}
+
+/// 夥伴視窗管理的動作：詳情、改名、切換模型、關閉、轉交下一任、喚醒、重開、移除。
+/// 要與畫面 ui/lib/partner/partner-ops.mjs 的 OPS、後台 supabase/functions/_shared/partner_ops.ts 的 PARTNER_OPS、
+/// 執行端 bridge/partner_ops.rs 的 KNOWN_OPS 同一份清單（測試會對）；電腦版與手機版送出都經過這裡。
+/// 重開（restart）、移除（remove）跟詳情一樣只帶 node／name／op（後台 parsePartnerOp 也不收額外欄位）。
+pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
+
+/// 模型字串：1～60 字，只允許英數與 . _ [ ] -（與後台同一條規則）
+pub fn valid_model_str(s: &str) -> bool {
+    let n = s.chars().count();
+    (1..=60).contains(&n) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))
+}
+
+/// 下令的內容：只留 node／name／op 與該動作用得到的欄位（new_name／model／note），其餘一律丟掉；格式不對在打後台之前就回錯
+pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
+    let o = raw.as_object().ok_or("管理視窗的內容格式不對")?;
+    let s = |k: &str| o.get(k).and_then(Value::as_str);
+    let node = s("node").unwrap_or("");
+    if !crate::identity::valid_id(node) {
+        return Err(format!("電腦代號格式不對：{node}"));
+    }
+    let name = s("name").unwrap_or("");
+    if name.is_empty() || name.chars().count() > 80 || name.chars().any(|c| c.is_control()) {
+        return Err("視窗名字不對".into());
+    }
+    let op = s("op").unwrap_or("");
+    if !PARTNER_OPS.contains(&op) {
+        return Err("不認得這個操作".into());
+    }
+    let mut b = json!({ "node": node, "name": name, "op": op });
+    match op {
+        "rename" => {
+            let n = s("new_name").unwrap_or("");
+            if !valid_launch_name(n) {
+                return Err(LAUNCH_NAME_HINT.into());
+            }
+            b["new_name"] = json!(n);
+        }
+        "model" => {
+            let m = s("model").unwrap_or("");
+            if !valid_model_str(m) {
+                return Err("模型名稱不對".into());
+            }
+            b["model"] = json!(m);
+        }
+        "handover" => match o.get("note") {
+            None | Some(Value::Null) => {}
+            Some(Value::String(t)) => {
+                let t = t.trim();
+                if t.chars().count() > 1000 {
+                    return Err("補充的話最多 1000 字".into());
+                }
+                if !t.is_empty() {
+                    b["note"] = json!(t);
+                }
+            }
+            Some(_) => return Err("補充的話格式不對".into()),
+        },
+        _ => {}
+    }
+    Ok(b)
+}
+
+/// 已讀同步的內容：只留 marks（最多 100 筆，每筆 key 3～140 字且無控制字元、at 為正整數毫秒）。
+/// #2511：壞的那一筆只丟那一筆、其餘照送（以前壞一筆整份 Err，同一批每輪重送都失敗，已讀同步會一直卡住）。
+/// 名單本身不是陣列、超過 100 筆才整份回錯（在打後台之前）。回「留下的 marks」與「被丟掉那幾筆的原因代碼」（依原順序；不含鍵的原文）：
+/// not_object（不是物件）、bad_key（鍵缺少、不是字串、長度不對、含控制字元）、bad_at（位置缺少、不是正整數或超出範圍）；與後台同一組。
+pub fn split_read_sync_marks(raw: &Value) -> Result<(Vec<Value>, Vec<&'static str>), String> {
+    let list = match raw.get("marks") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(a)) => a.clone(),
+        Some(_) => return Err("已讀記錄的格式不對".into()),
+    };
+    if list.len() > 100 {
+        return Err("一次最多同步 100 筆已讀".into());
+    }
+    let mut out = Vec::new();
+    let mut dropped = Vec::new();
+    for m in &list {
+        if !m.is_object() {
+            dropped.push("not_object");
+            continue;
+        }
+        let key = m.get("key").and_then(Value::as_str).unwrap_or("");
+        let n = key.chars().count();
+        if !(3..=140).contains(&n) || key.chars().any(|c| c.is_control()) {
+            dropped.push("bad_key");
+            continue;
+        }
+        let Some(at) = m.get("at").and_then(Value::as_u64).filter(|a| *a > 0 && *a <= 4_102_444_800_000) else {
+            dropped.push("bad_at");
+            continue;
+        };
+        out.push(json!({ "key": key, "at": at }));
+    }
+    Ok((out, dropped))
+}
+
+/// 已讀同步要送的內容（壞的那幾筆已丟掉）；有丟就寫一行記錄：丟了幾筆與各原因的筆數，不寫鍵的原文
+pub fn build_read_sync_body(raw: &Value) -> Result<Value, String> {
+    let (out, dropped) = split_read_sync_marks(raw)?;
+    if !dropped.is_empty() {
+        let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+        for r in &dropped {
+            *counts.entry(r).or_insert(0) += 1;
+        }
+        let detail = counts.iter().map(|(r, n)| format!("{r}={n}")).collect::<Vec<_>>().join(",");
+        elog!("read_sync dropped {} bad marks ({detail}), sending the other {}", dropped.len(), out.len());
+    }
+    Ok(json!({ "marks": out }))
+}
+
+/// 封存的內容：node、archived（布林）、夥伴 ID（有就帶，格式要對）、名字（沒有夥伴 ID 時必填）；其餘一律丟掉。格式不對在打後台之前就回錯
+pub fn build_partner_archive_body(raw: &Value) -> Result<Value, String> {
+    let o = raw.as_object().ok_or("封存的內容格式不對")?;
+    let node = o.get("node").and_then(Value::as_str).unwrap_or("");
+    if !crate::identity::valid_id(node) {
+        return Err(format!("電腦代號格式不對：{node}"));
+    }
+    let archived = o.get("archived").and_then(Value::as_bool).ok_or("要說明是封存還是取消封存")?;
+    let pid = match o.get("partner_id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if s.is_empty() => None,
+        Some(Value::String(s)) if valid_partner_id(s) => Some(s.clone()),
+        Some(_) => return Err("夥伴編號格式不對".into()),
+    };
+    let name = o.get("name").and_then(Value::as_str).filter(|n| !n.is_empty() && n.chars().count() <= 80 && !n.chars().any(|c| c.is_control()));
+    if pid.is_none() && name.is_none() {
+        return Err("視窗名字不對".into());
+    }
+    let mut b = json!({ "node": node, "archived": archived });
+    if let Some(p) = pid {
+        b["partner_id"] = json!(p);
+    }
+    if let Some(n) = name {
+        b["name"] = json!(n);
+    }
+    Ok(b)
+}
+
+/// 切換帳號用的設備代號檢查（與 acct_remote.rs、後台同一條規則：identity::valid_id）與 email 檢查
+pub(super) use crate::identity::valid_id as acct_node_ok;
+
+/// email 正規化：去頭尾空白、轉小寫；必須剛好一個 `@`、兩邊都有字、3～120 字，不含空白、控制字元或檔名禁用字元。
+/// 不合格回 None（帳號庫的 `claude_accounts::normalize_email` 也用這一支；這裡各平台都編）
+pub(crate) fn acct_email(s: &str) -> Option<String> {
+    let t = s.trim().to_lowercase();
+    let (user, host) = t.split_once('@')?;
+    let ok = (3..=120).contains(&t.chars().count())
+        && !user.is_empty()
+        && !host.is_empty()
+        && !host.contains('@')
+        && !t.chars().any(|c| c.is_control() || c.is_whitespace() || "/\\:*?\"<>|".contains(c));
+    ok.then_some(t)
+}
+
+pub fn build_acct_list_body(node: &str) -> Result<Value, String> {
+    if acct_node_ok(node) { Ok(json!({ "node": node })) } else { Err("設備代號不對".into()) }
+}
+
+pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> {
+    if !acct_node_ok(node) {
+        return Err("設備代號不對".into());
+    }
+    let email = acct_email(email).ok_or("email 格式不對")?;
+    Ok(json!({ "node": node, "vendor": "claude", "email": email }))
+}
+
+/// 一到二十個 UUID 的編號清單 → `{ "ids": [...] }`；不合就回 `err`
+fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
+    if (1..=20).contains(&ids.len()) && ids.iter().all(|i| is_uuid_str(i)) {
+        Ok(json!({ "ids": ids }))
+    } else {
+        Err(err.into())
+    }
+}
+
+pub fn build_acct_status_body(ids: &[String]) -> Result<Value, String> {
+    uuid_ids_body(ids, "指令編號不對")
+}
+
+/// 手機決定終端請求（term_req_decide）的請求體：編號是 UUID、決定只有 approve／deny、雜湊是 64 位小寫十六進位（原樣帶回，後台比對）、選項 0..=99（拒絕時不帶）
+/// 手機回答權限框的內容（#853）：只有編號、選項數字、雜湊
+pub fn build_perm_decide_body(id: &str, choice_n: i64, hash: &str) -> Result<Value, String> {
+    if !is_uuid_str(id) {
+        return Err("請求編號不對".into());
+    }
+    if !(1..=9).contains(&choice_n) {
+        return Err("選項編號不對".into());
+    }
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err("內容雜湊格式不對".into());
+    }
+    Ok(json!({ "id": id, "choice_n": choice_n, "hash": hash }))
+}
+
+pub fn build_term_decide_body(id: &str, decision: &str, choice_n: Option<i64>, hash: &str) -> Result<Value, String> {
+    if !is_uuid_str(id) {
+        return Err("請求編號不對".into());
+    }
+    if decision != "approve" && decision != "deny" {
+        return Err("決定只能是確認或拒絕".into());
+    }
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err("內容雜湊格式不對".into());
+    }
+    if let Some(n) = choice_n {
+        if !(0..=99).contains(&n) {
+            return Err("選項編號不對".into());
+        }
+    }
+    let mut v = json!({ "id": id, "decision": decision, "hash": hash });
+    if let Some(n) = choice_n.filter(|_| decision == "approve") {
+        v["choice_n"] = json!(n);
+    }
+    Ok(v)
+}
+
+pub fn build_partner_ops_body(ids: &[String]) -> Result<Value, String> {
+    uuid_ids_body(ids, "查詢的編號格式不對")
+}
+
+/// 群組代號：英數、底線、連字號，1～32 字（與後台同一條規則，也和設備代號同一條：identity::valid_id）
+pub fn valid_room_id(s: &str) -> bool {
+    crate::identity::valid_id(s)
+}
+
+/// 視窗代發的視窗名：不含「~」、不含控制字元、最多 60 字
+pub(super) fn valid_room_agent(s: &str) -> bool {
+    s.chars().count() <= 60 && !s.contains('~') && !s.chars().any(|c| c.is_control())
+}
+
+/// 讀群組訊息的動作字串（手機用）：一定帶 since（沒帶後台會把已讀推進），mark＝讀完要不要標已讀
+pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool) -> Result<String, String> {
+    if !valid_room_id(room) {
+        return Err("群組代號格式不對".into());
+    }
+    let mut a = format!("room_read&room={}&since={}&limit={}", encode_component(room), since.min(999_999_999), limit.unwrap_or(50).clamp(1, 200));
+    if let Some(g) = agent.filter(|g| !g.is_empty()) {
+        if !valid_room_agent(g) {
+            return Err("視窗名格式不對".into());
+        }
+        a.push_str(&format!("&as_agent={}", encode_component(g)));
+    }
+    if mark {
+        a.push_str("&mark=1");
+    }
+    Ok(a)
+}
+
+/// 群組發言的內容（手機用）：只放行 room／body／from_agent／reply_to 四個欄位
+pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
+    let o = raw.as_object().ok_or("發言的內容格式不對")?;
+    let room = o.get("room").and_then(Value::as_str).unwrap_or("");
+    if !valid_room_id(room) {
+        return Err("群組代號格式不對".into());
+    }
+    let body = o.get("body").and_then(Value::as_str).unwrap_or("");
+    if body.trim().is_empty() || body.chars().count() > 20_000 {
+        return Err("訊息要 1 到 20000 字".into());
+    }
+    let mut b = json!({ "room": room, "body": body });
+    match o.get("from_agent") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(g)) if g.is_empty() => {}
+        Some(Value::String(g)) if valid_room_agent(g) => b["from_agent"] = json!(g),
+        Some(_) => return Err("視窗名格式不對".into()),
+    }
+    // 回覆某則訊息（群組內序號，正整數）；不合格的當沒有引用，訊息照送
+    if let Some(n) = o.get("reply_to").and_then(Value::as_u64).filter(|n| (1..1_000_000_000_000_000).contains(n)) {
+        b["reply_to"] = json!(n);
+    }
+    Ok(b)
+}
+
+/// 系統告警（#2440）的請求內容：只放行 room、code、signal、program、detail 五個欄位（後台也只看這五個）。
+/// 沒有的欄位送 null；不收時間（時間由後台寫入時決定），也不收告警檔的任何原文
+pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: &str, detail: Option<&str>) -> Value {
+    json!({ "room": room, "code": code, "signal": signal, "program": program, "detail": detail })
+}
+
+/// 真人群組動作的名稱（與後台 _shared/groups.ts 的 GROUP_ACTIONS 同一組）
+pub const GROUP_ACTIONS: [&str; 12] = [
+    "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
+    "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
+];
+
+/// 邀請碼：英數、底線、連字號，16～64 字
+pub fn valid_invite_code(s: &str) -> bool {
+    (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// 視窗成員鍵「節點~視窗名」：恰好一個 ~、不以 ~ 開頭或結尾、不含控制字元、最多 120 字
+pub(super) fn valid_window_key(k: &str) -> bool {
+    let n = k.chars().count();
+    (3..=120).contains(&n) && k.matches('~').count() == 1 && !k.starts_with('~') && !k.ends_with('~') && !k.chars().any(|c| c.is_control())
+}
+
+pub(super) fn window_keys(v: Option<&Value>, min: usize, max: usize) -> Result<Vec<String>, String> {
+    let arr = match v {
+        None | Some(Value::Null) if min == 0 => return Ok(vec![]),
+        Some(Value::Array(a)) => a,
+        _ => return Err("夥伴清單格式不對".into()),
+    };
+    let mut out: Vec<String> = vec![];
+    for x in arr {
+        let k = x.as_str().filter(|k| valid_window_key(k)).ok_or("夥伴清單格式不對")?;
+        if !out.iter().any(|o| o == k) {
+            out.push(k.to_string());
+        }
+    }
+    if out.len() < min || out.len() > max {
+        return Err("夥伴清單的數量不對".into());
+    }
+    Ok(out)
+}
+
+pub(super) fn group_room(o: &serde_json::Map<String, Value>) -> Result<&str, String> {
+    o.get("room").and_then(Value::as_str).filter(|r| valid_room_id(r)).ok_or_else(|| "群組代號格式不對".to_string())
+}
+
+pub(super) fn group_node_agent(o: &serde_json::Map<String, Value>, b: &mut Value) -> Result<(), String> {
+    if let Some(n) = o.get("node").filter(|n| !n.is_null()) {
+        let n = n.as_str().filter(|n| valid_room_id(n)).ok_or("節點格式不對")?;
+        b["node"] = json!(n);
+    }
+    if let Some(a) = o.get("agent").filter(|a| !a.is_null()) {
+        let a = a.as_str().ok_or("視窗名格式不對")?;
+        if !a.is_empty() {
+            if !valid_room_agent(a) {
+                return Err("視窗名格式不對".into());
+            }
+            b["agent"] = json!(a);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn group_seed(o: &serde_json::Map<String, Value>, b: &mut Value) -> Result<(), String> {
+    if let Some(s) = o.get("seed").filter(|s| !s.is_null()) {
+        let n = s.as_u64().filter(|n| *n <= 50).ok_or("複製的訊息數要在 0 到 50 之間")?;
+        b["seed"] = json!(n);
+    }
+    Ok(())
+}
+
+/// 前端交來的群組動作內容 → 送給後台的 body。只放行每個動作需要的欄位，格式先在這裡擋（金鑰與憑證都不在這裡）
+pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
+    if !GROUP_ACTIONS.contains(&action) {
+        return Err("不認得的群組動作".into());
+    }
+    let o = raw.as_object().ok_or("群組動作的內容格式不對")?;
+    let uuid = |k: &str| o.get(k).and_then(Value::as_str).filter(|v| is_uuid_str(v)).map(String::from).ok_or_else(|| "編號格式不對".to_string());
+    let mut b = json!({});
+    match action {
+        "group_create" => {
+            let name = o.get("name").and_then(Value::as_str).map(str::trim).unwrap_or("");
+            if name.is_empty() || name.chars().count() > 60 {
+                return Err("群組名稱要 1 到 60 字".into());
+            }
+            b["name"] = json!(name);
+            b["ai"] = json!(window_keys(o.get("ai"), 0, 20)?);
+        }
+        "group_invite_create" => {
+            match o.get("kind").and_then(Value::as_str) {
+                Some("room") => {
+                    b["kind"] = json!("room");
+                    b["room"] = json!(group_room(o)?);
+                }
+                Some("conversation") => {
+                    b["kind"] = json!("conversation");
+                    group_node_agent(o, &mut b)?;
+                }
+                _ => return Err("邀請的種類不對".into()),
+            }
+            group_seed(o, &mut b)?;
+        }
+        "group_invite_revoke" => b["id"] = json!(uuid("id")?),
+        "group_invite_preview" | "group_invite_accept" => {
+            let c = o.get("code").and_then(Value::as_str).filter(|c| valid_invite_code(c)).ok_or("邀請碼格式不對")?;
+            b["code"] = json!(c);
+        }
+        "group_upgrade" => {
+            group_node_agent(o, &mut b)?;
+            group_seed(o, &mut b)?;
+            b["extra"] = json!(window_keys(o.get("extra"), 1, 10)?);
+            if let Some(n) = o.get("name").filter(|n| !n.is_null()) {
+                let n = n.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60).ok_or("群組名稱要 1 到 60 字")?;
+                b["name"] = json!(n);
+            }
+        }
+        "group_leave" | "group_confirm_list" => b["room"] = json!(group_room(o)?),
+        "group_ai_add" => {
+            b["room"] = json!(group_room(o)?);
+            b["keys"] = json!(window_keys(o.get("keys"), 1, 10)?);
+        }
+        "group_ai_remove" | "group_allow_others" => {
+            b["room"] = json!(group_room(o)?);
+            let k = o.get("key").and_then(Value::as_str).filter(|k| valid_window_key(k)).ok_or("夥伴格式不對")?;
+            b["key"] = json!(k);
+            if action == "group_allow_others" {
+                b["allow"] = json!(o.get("allow").and_then(Value::as_bool).ok_or("缺少開關的值")?);
+            }
+        }
+        "group_confirm_decide" => {
+            b["room"] = json!(group_room(o)?);
+            b["id"] = json!(uuid("id")?);
+            b["approve"] = json!(o.get("approve").and_then(Value::as_bool).ok_or("缺少同意或拒絕")?);
+        }
+        _ => return Err("不認得的群組動作".into()),
+    }
+    Ok(b)
+}

@@ -15,7 +15,7 @@ function block(src: string, start: RegExp): string {
 }
 
 Deno.test("守門：電腦版相容對照表（envc.rs PAIRS）的每個舊名都在白名單裡", async () => {
-  const rust = [...block(await read("relay/asn/src-tauri/src/envc.rs"), /pub const PAIRS[^=]*=\s*&\[/)
+  const rust = [...block(await read("app/src-tauri/src/util/envc.rs"), /pub const PAIRS[^=]*=\s*&\[/)
     .matchAll(/\(\s*"ASN_[A-Z0-9_]+"\s*,\s*"(IRORI_[A-Z0-9_]+)"\s*\)/g)].map((m) => m[1]);
   assert(rust.length > 50, "電腦版對照表應該掃得到五十個以上：" + rust.length);
   const missing = rust.filter((n) => !LEGACY_ENV_NAMES.includes(n));

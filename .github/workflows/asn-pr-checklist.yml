@@ -1,7 +1,7 @@
 name: ASN PR 範本檢查
 
 # #1805：PR 說明裡四項必填檢查（手機電腦一起改、真資料／真路徑、舊程式會紅的回歸測試、新增的共用東西）沒勾或沒附說明就紅燈；
-# 加「復發」標籤的 PR 要有以單號命名的守門測試。範本在 .github/pull_request_template.md，檢查邏輯在 .github/scripts/pr-checklist.mjs（純函式，有測試）。
+# 加「復發」標籤的 PR 要有以單號命名的守門測試。範本在 .github/pull_request_template.md，檢查邏輯在 ci/pr-checklist.mjs（純函式，有測試）。
 # 另外兩項由機器主動發現，不等人申報：
 #  - 只動到手機或電腦其中一邊的頁面、樣式檔（腳本檔與共用的畫面模組不算，那部分靠審查的人看）：PR 說明要有一行「只改一邊：原因」。
 #  - 復發：標題是修正、修的那張單在目標分支上已經修過並且發過版，就照「復發」標籤處理，復發單號要寫機器比對到的那一張；確定不是，寫一行「不是復發：原因」。
@@ -35,4 +35,4 @@ jobs:
           node-version: '22'
 
       - name: 檢查 PR 說明
-        run: node .github/scripts/pr-checklist.mjs
+        run: node ci/pr-checklist.mjs

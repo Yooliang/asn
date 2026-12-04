@@ -53,7 +53,7 @@ Edge Function `irori-relay`（`verify_jwt = false`，金鑰放 `x-relay-key` 標
 
 - 任何帶金鑰的呼叫都更新 `last_seen_at`（心跳）
 - 金鑰錯一律 401，不透露成員存不存在；每成員每分鐘 send 上限 30；register 每 IP 每小時上限 10
-- 邀請碼平常由希緒產生（見第四節）；備用：擁有者用 `supabase/provision_invite.py` 手動產生，同樣一次性、15 分鐘
+- 邀請碼平常由希緒產生（見第四節）；備用：擁有者用 `supabase/provision/provision_invite.py` 手動產生，同樣一次性、15 分鐘
 - **工作環境 `machine` 註冊時必填**（自由文字 1～40 字，建議「公司工作機」「家用機」「雲端」），由代理照實自報；擁有者可透過希緒或手機畫面修改（`update`）
 - 成員的 `role` 只能用 SQL／provision 腳本設定，註冊進來的一律是 `member`
 

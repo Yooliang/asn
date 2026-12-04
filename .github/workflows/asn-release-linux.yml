@@ -66,7 +66,7 @@ jobs:
             echo "標籤格式不對：只收 linux-v 加三段數字（例如 linux-v0.2.38）" >&2
             exit 1
           fi
-          node tools/release/tag_check.mjs "$TAG" --prefix linux-v
+          node release/tag_check.mjs "$TAG" --prefix linux-v
 
       - name: 沒有別的發版 run 在跑
         id: runs
@@ -114,7 +114,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: relay/asn
+        working-directory: app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -133,7 +133,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('.github/apt-build-packages.txt', '.github/scripts/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -143,14 +143,14 @@ jobs:
           APT_LISTS_CACHE: ${{ runner.temp }}/apt-cache
         run: |
           set -euo pipefail
-          mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/.github/apt-build-packages.txt")
-          bash "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" "${pkgs[@]}"
+          mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/ci/apt-build-packages.txt")
+          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" "${pkgs[@]}"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: relay/asn/package-lock.json
+          cache-dependency-path: app/package-lock.json
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
         with:
@@ -158,7 +158,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: relay/asn/src-tauri -> target
+          workspaces: app/src-tauri -> target
           key: release-linux
           save-if: false
 
@@ -179,7 +179,7 @@ jobs:
 
       # 系統金鑰庫（Secret Service）的整合測試：起一個只在這次工作裡的 dbus＋gnome-keyring，不碰任何真的帳號或 secrets
       - name: 系統金鑰庫整合測試（Linux）
-        working-directory: relay/asn/src-tauri
+        working-directory: app/src-tauri
         run: |
           set -euo pipefail
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'
@@ -188,8 +188,8 @@ jobs:
       - name: 建 e2e 專用的 test-hooks 版
         run: |
           set -euo pipefail
-          node scripts/prep.mjs
-          node scripts/build-hooks-exe.mjs
+          node ../release/prep.mjs
+          node ../build/build-hooks-exe.mjs
 
       # npm run build 用 tauri.nosign.conf.json（createUpdaterArtifacts=false，不產更新器檔與 .sig），Linux 只會有 deb 與 AppImage；
       # 打包 AppImage 會從 GitHub 抓工具，外部服務 5xx／逾時才重試（最多 3 次），其他失敗照常紅
@@ -199,7 +199,7 @@ jobs:
           ASN_SHIPPING_BUILD: '1'
         run: |
           set -euo pipefail
-          bash "$GITHUB_WORKSPACE/.github/scripts/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/relay/asn/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
+          bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
 
       - name: 需要成品的測試（端到端）
         timeout-minutes: 15
@@ -208,19 +208,19 @@ jobs:
           ASN_E2E_REQUIRE_HOOKS: '1'
         run: |
           set -euo pipefail
-          xvfb-run -a node --test --test-timeout=600000 test/e2e.test.mjs test/launch-cwd.test.mjs test/login.test.mjs test/login-e2e-screen.test.mjs test/login-e2e-bind.test.mjs test/partner-launch-notice-shot.test.mjs
+          xvfb-run -a node --test --test-timeout=600000 test/ui/e2e.test.mjs test/ui/launch-cwd.test.mjs test/ui/login.test.mjs test/tools/login-e2e-screen.test.mjs test/ui/login-e2e-bind.test.mjs test/tools/partner-launch-notice-shot.test.mjs
 
       # 證明正式 exe 沒有測試掛鉤：標記掃描＋行為探針，都以 hooks 版當對照組（#2163 PR-3b）
       - name: 證明正式版沒有測試掛鉤
         timeout-minutes: 10
         run: |
           set -euo pipefail
-          xvfb-run -a node scripts/hooks-proof.mjs
+          xvfb-run -a node ../build/hooks-proof.mjs
 
       - name: 冒煙測試（畫面啟動）
         run: |
           set -euo pipefail
-          node scripts/smoke-ui.mjs
+          node test/smoke/smoke-ui.mjs
 
       # 只收 .deb 與 .AppImage（各恰好一個）；SHA256SUMS.txt 的檔名不帶路徑
       - name: 整理安裝檔與 SHA256SUMS.txt
@@ -302,7 +302,7 @@ jobs:
           GUARD_STEP: ${{ needs.guard.outputs.failed_step }}
         run: |
           set -euo pipefail
-          node tools/release/notify_run.mjs --out "$RUNNER_TEMP/notify.md"
+          node release/notify_run.mjs --out "$RUNNER_TEMP/notify.md"
 
       # 留言失敗不讓 notify 紅：只剩 step summary，並在裡面寫明
       - name: 在發版紀錄 issue 留言
