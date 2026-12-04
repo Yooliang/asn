@@ -12,6 +12,15 @@ pub struct KeylessState {
     /// 移除這個動作：要求、進行中、上一次有沒成功（和名單橫幅同一套旗標）
     pub act: RosterHealth,
     pub list: Mutex<KeylessList>,
+    /// 「補上編號」（#2702）：畫面立要求、橋在下一次定時檢查做完放結果（回補了幾位或白話原因）
+    pub fill: Mutex<FillSlot>,
+}
+
+/// 補編號的要求與結果
+#[derive(Default)]
+pub struct FillSlot {
+    pub asked: bool,
+    pub done: Option<Result<usize, String>>,
 }
 
 impl Core {
@@ -32,7 +41,22 @@ impl Core {
                 }
                 self.keyless.act.set_failing(done.is_err());
             }
+            let fill = std::mem::take(&mut self.keyless.fill.lock().unwrap().asked);
+            let result = fill.then(|| {
+                self.log.line("keyless partners: fill requested from the screen");
+                let r = engines.fill_keyless();
+                if let Err(e) = &r {
+                    self.log.line(&format!("keyless partners: fill failed: {e}"));
+                }
+                r
+            });
             *self.keyless.list.lock().unwrap() = engines.keyless();
+            // 清單先更新、結果後放：畫面拿到結果時清單已經是新的
+            if let Some(r) = result {
+                self.keyless.fill.lock().unwrap().done = Some(r);
+            }
+        } else if std::mem::take(&mut self.keyless.fill.lock().unwrap().asked) {
+            self.keyless.fill.lock().unwrap().done = Some(Err("收發信功能目前沒有引擎在運作，沒辦法補編號".into()));
         }
         if asked {
             self.keyless.act.finish_retry();

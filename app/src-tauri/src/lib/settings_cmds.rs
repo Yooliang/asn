@@ -243,6 +243,14 @@ pub(super) fn bridge_remove_keyless(m: State<'_, bridge::Manager>) -> Result<bri
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
+pub(super) async fn bridge_fill_keyless(m: State<'_, bridge::Manager>) -> Result<usize, String> {
+    // 使用者確認後：替寫在設定檔、缺固定編號的夥伴補編號並讓它們回到名單（#2702）。回補了幾位；失敗回白話原因
+    m.fill_keyless().await
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
 pub(super) fn bridge_set_auto_resume(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
     m.set_auto_resume(on)
 }

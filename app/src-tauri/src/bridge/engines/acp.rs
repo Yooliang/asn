@@ -375,6 +375,26 @@ impl AcpEngine {
         Ok(replaced)
     }
 
+    /// 補完固定編號後讓那幾位回到名單（#2702）：重讀設定檔，只載入「有編號、而且編號還沒在跑」的那幾位。
+    /// 已在跑的（同編號）一律不碰、不重建、不停止；沒有熱重載整份設定。載入失敗的記 log，回白話提示（檔案已補好，重開 ASN 會載入）
+    fn load_new_workers(&self) -> Result<(), String> {
+        let conf = load_workers_config(&self.ctx.agents_file, &self.ctx.work_dir);
+        let mut failed = 0;
+        for cfg in conf.workers.into_iter().filter(|c| !c.worker_id.is_empty()) {
+            // 認人只看固定編號鍵：已經在跑的（編號一樣）一律不碰、不重建、不停止
+            let running = cfg.key().is_some_and(|key| self.workers.lock().unwrap().iter().any(|s| s.key == key));
+            if running {
+                continue;
+            }
+            let name = cfg.name.clone();
+            if let Err(e) = self.add_partner(cfg, false) {
+                self.ctx.log(format!("acp: 補編號後沒能載入「{name}」：{e}"));
+                failed += 1;
+            }
+        }
+        if failed > 0 { Err("編號補好了，但有夥伴這次沒能回到名單；重開 ASN 後會再載入，原因記在這台電腦的記錄裡".into()) } else { Ok(()) }
+    }
+
     /// 重啟建回是倒著做的：把這一批（清單第 `from` 位起）排回名冊順序
     fn back_to_file_order(&self, from: usize) {
         let mut ws = self.workers.lock().unwrap();
@@ -598,6 +618,17 @@ impl Engine for AcpEngine {
     fn remove_keyless(&self) -> Result<(), String> {
         let wd = &self.ctx.work_dir;
         super::acp_admin::remove_keyless(&wd.join(super::partner_queue::PARTNERS_FILE), &wd.join(ADOPTED_FILE))
+    }
+
+    fn fill_keyless(&self) -> Result<usize, String> {
+        let log = self.ctx.log.clone();
+        let names = super::acp_admin::fill_keyless_config(&self.ctx.agents_file, &move |m| log(m))?;
+        if names.is_empty() {
+            return Ok(0);
+        }
+        self.load_new_workers()?;
+        let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+        Ok(names.len())
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {
