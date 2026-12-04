@@ -164,14 +164,14 @@ impl Core {
 
     /// 寄給寄件人的轉交失敗通知內文。兩種要分清楚：沒轉交（一般失敗）、對方收到了但回覆被內容過濾擋下
     /// （不是沒轉交，不要讓人以為信沒送到；只能確定收到，不能確定做完）。收發室登入失效不走這裡：信會扣住，見 quota.rs 的 on_worker_auth_failed
-    pub(super) fn fail_notice_text(shown: &DisplayName, why: &str) -> String {
+    pub(super) fn fail_notice_text(target: &DisplayName, why: &str) -> String {
         if Self::reply_blocked(why) {
-            return format!("[收發室] {shown} 收到信了，但它的回覆被內容過濾擋下，沒有回到你這裡。可以請它再回一次。");
+            return format!("[收發室] {target} 收到信了，但它的回覆被內容過濾擋下，沒有回到你這裡。可以請它再回一次。");
         }
         if why == ELEVATED_WHY {
-            return format!("[收發室] 轉交給 {shown} 沒有成功：{why}");
+            return format!("[收發室] 轉交給 {target} 沒有成功：{why}");
         }
-        format!("[收發室] 轉交給 {shown} 失敗：{}", Self::short_fail_reason(why))
+        format!("[收發室] 轉交給 {target} 失敗：{}", Self::short_fail_reason(why))
     }
 
     pub async fn on_fail(&mut self, id: &str, reason: &str) {
