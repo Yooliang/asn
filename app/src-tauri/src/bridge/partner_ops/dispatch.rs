@@ -145,9 +145,12 @@ impl PartnerOps {
             return failed(PROTECTED);
         }
         // 喚醒一位目錄沒有列的離線夥伴（升級後沒再開過的）：沒有目錄的資料可用，照指令帶的名字與對話接回；
-        // 守門（對話編號、對話紀錄、對話有沒有屬於別位）都在 `resume`，任何一關不過就不開窗（#2706）
-        if self.unlisted_resume(op).is_some() {
-            return self.resume(op);
+        // 守門（對話編號、對話紀錄、對話有沒有屬於別位）都在 `resume`，任何一關不過就不開窗（#2706）。
+        // 目錄存檔還沒讀成時「沒有這一列」不可信，不放行、回可重試的一句
+        match self.unlisted_resume(op) {
+            Ok(Some(_)) => return self.resume(op),
+            Err(why) => return failed(why),
+            Ok(None) => {}
         }
         // 其餘一律照指令帶的夥伴代號問夥伴目錄：分流看目錄記的引擎，找人用目錄記的資料，不拿指令帶的名字（#2479）
         let (partner, current) = match self.directory_entry(&op.partner_id) {
@@ -166,9 +169,10 @@ impl PartnerOps {
         }
     }
 
-    /// 喚醒的對象是目錄沒有列的離線夥伴（#2706）：回指令帶的代號；沒接目錄、不是喚醒、代號格式不對、目錄有這一列都回 None
-    pub(super) fn unlisted_resume(&self, op: &Op) -> Option<PartnerId> {
-        let directory = self.directory.lock().unwrap().clone()?;
+    /// 喚醒的對象是目錄沒有列的離線夥伴（#2706）：`Ok(Some)` 回指令帶的代號；沒接目錄、不是喚醒、代號格式不對、目錄有這一列都是 `Ok(None)`；
+    /// 目錄存檔還沒讀成回 `Err`（要給使用者看的可重試一句，見 `addressed::unlisted_resume`）
+    pub(super) fn unlisted_resume(&self, op: &Op) -> Result<Option<PartnerId>, &'static str> {
+        let Some(directory) = self.directory.lock().unwrap().clone() else { return Ok(None) };
         addressed::unlisted_resume(&directory, op)
     }
 

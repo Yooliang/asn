@@ -3,6 +3,7 @@
 //! 遠端操作這一側沒有寫目錄的權杖，只放待寫清單；寫入口是 `PartnerDirectory::inherit`（寫目錄只有收發橋，見唯一出口）。
 use super::*;
 use crate::partner::id::SessionId;
+use crate::partner::store::DiskState;
 
 /// 還沒被收發橋取走的登記最多留幾筆（目錄一直讀不成時不會無限長大；超過就丟最舊的）
 const INHERIT_MAX: usize = 50;
@@ -10,11 +11,17 @@ const INHERIT_MAX: usize = 50;
 impl PartnerOps {
     /// 喚醒目錄沒有列的夥伴（代號 `id`）時的守門：這段對話在這台電腦若記在另一位名下（對話對應或別位的列），回要給使用者看的失敗。
     /// 後台名冊與本機各說各的時候，寧可不開、請使用者開新夥伴，也不讓代號對到別人的對話。
-    /// `inherit` 是 None（目錄有列的喚醒）不檢查；目錄接不上、判斷不了時當屬於別位，不開
+    /// `inherit` 是 None（目錄有列的喚醒）不檢查。目錄存檔還沒讀成（暫時讀不到、較新版本寫的、還沒讀）時對話對照是空的，
+    /// 「沒記在別位名下」不是真的：不開，回可重試的一句（沒接目錄同樣處理）。進來之前 `unlisted_resume` 已經擋過一次，
+    /// 這裡不靠它：這個守門自己的答案要可信
     pub(super) fn refuse_foreign_session(&self, id: &PartnerId, inherit: Option<&SessionId>) -> Option<OpResult> {
         let session = inherit?;
-        let directory = self.directory.lock().unwrap().clone();
-        let foreign = directory.is_none_or(|d| d.session_holders(session).iter().any(|holder| holder != id));
+        let directory = self.directory.lock().unwrap().clone().filter(|d| d.disk_state() == DiskState::Ready);
+        let Some(directory) = directory else {
+            self.log.line("resume refused: the partner directory is not loaded yet, cannot tell whether the session belongs to another partner");
+            return Some(failed(addressed::DIRECTORY_NOT_READY));
+        };
+        let foreign = directory.session_holders(session).iter().any(|holder| holder != id);
         if foreign {
             self.log.line("resume refused: the session is recorded under another partner on this computer");
         }

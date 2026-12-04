@@ -11,8 +11,9 @@ impl PartnerOps {
         // 目錄沒有列的離線夥伴（升級後沒再開過，#2706）照指令帶的名字與對話放行，後面多兩道守門與一次預先繼承
         let (partner, unlisted) = match (self.partner_of(&op.partner_id), self.unlisted_resume(op)) {
             (Some(partner), _) => (partner, false),
-            (None, Some(partner)) => (partner, true),
-            (None, None) => return failed(addressed::UNKNOWN_PARTNER),
+            (None, Ok(Some(partner))) => (partner, true),
+            (None, Err(why)) => return failed(why),
+            (None, Ok(None)) => return failed(addressed::UNKNOWN_PARTNER),
         };
         // 1. sessionId 要過格式才會被當檔名用；不合格就連資料夾都不碰
         if !roster::valid_sid(sid) {
