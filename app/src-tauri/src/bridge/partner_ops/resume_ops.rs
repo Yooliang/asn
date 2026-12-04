@@ -7,14 +7,27 @@ impl PartnerOps {
     /// 每一步都是守門：格式、已在線、對話紀錄（只認檔名）、資料夾白名單、本機開關，任何一關不過就什麼都不開。
     pub(super) fn resume(&self, op: &Op) -> OpResult {
         let (name, sid) = (op.name.as_str(), op.session_id.as_str());
-        // 「正在開」的登記照夥伴代號記（`execute` 已經確認過這一位目錄認得；這裡再擋一次，不退回拿名字登記）
-        let Some(partner) = self.partner_of(&op.partner_id) else {
-            return failed(addressed::UNKNOWN_PARTNER);
+        // 「正在開」的登記照夥伴代號記（`execute` 已經確認過這一位目錄認得；這裡再擋一次，不退回拿名字登記）。
+        // 目錄沒有列的離線夥伴（升級後沒再開過，#2706）照指令帶的名字與對話放行，後面多兩道守門與一次預先繼承
+        let (partner, unlisted) = match (self.partner_of(&op.partner_id), self.unlisted_resume(op)) {
+            (Some(partner), _) => (partner, false),
+            (None, Ok(Some(partner))) => (partner, true),
+            (None, Err(why)) => return failed(why),
+            (None, Ok(None)) => return failed(addressed::UNKNOWN_PARTNER),
         };
         // 1. sessionId 要過格式才會被當檔名用；不合格就連資料夾都不碰
         if !roster::valid_sid(sid) {
-            return failed("這位夥伴沒有可接回的對話編號，只能開新的夥伴");
+            return failed(NO_SESSION_ID);
         }
+        // 目錄沒有列的夥伴要預先繼承：對話編號得是目錄收得下的格式，否則新視窗會被鑄新代號、夥伴分裂成兩位，所以現在就擋
+        let inherit = if unlisted {
+            match sid.parse::<crate::partner::id::SessionId>() {
+                Ok(session) if roster::valid_session_id(sid) => Some(session),
+                _ => return failed(NO_SESSION_ID),
+            }
+        } else {
+            None
+        };
         if !is_compliant(name) {
             // 視窗已經關了，ASN 沒辦法替它改名：維持拒絕，但要講使用者能做的事（#2498 Q1）。不放名字原文
             self.log.line(&format!("resume refused: session={sid}, closed partner name is not valid (len={})", name.chars().count()));
@@ -48,13 +61,20 @@ impl PartnerOps {
         // 3. 找對話紀錄，從裡面取原本的工作資料夾；不是 Claude 的就看是不是 pi 的對話檔（#468）
         let Some(cwd) = find_transcript_cwd(&self.dirs.projects, sid) else {
             if let Some(found) = self.find_pi_session(sid) {
-                return self.resume_pi(name, &partner, found);
+                if let Some(refused) = self.refuse_foreign_session(&partner, inherit.as_ref()) {
+                    return refused;
+                }
+                return self.resume_pi(name, &partner, found, inherit);
             }
             if let Some(why) = self.pi_no_record_reason(sid) {
                 return failed(why);
             }
             return failed(NO_RECORD);
         };
+        // 3-1. 目錄沒有列的夥伴：這段對話在這台電腦若記在另一位名下就不開（代號對到別人的對話是最嚴重的風險）
+        if let Some(refused) = self.refuse_foreign_session(&partner, inherit.as_ref()) {
+            return refused;
+        }
         // 4. 資料夾必須在本機啟動設定允許的清單內
         let cfg = match self.env.launch_config() {
             Ok(c) => c,
@@ -109,6 +129,10 @@ impl PartnerOps {
         // 別條路（例如重開機後的自動接回）剛登記要開同一位、視窗還沒上線：不開第二個（兩個視窗寫同一段對話會互相覆蓋）
         if !self.env.claim_opening(sid, &partner) {
             return failed(format!("{}，請稍候幾秒再看名單", crate::launch::opening::BUSY));
+        }
+        // 目錄沒有列的夥伴：開窗前先把「這段對話是這一位」交給收發橋，新視窗出現時才認得回同一個代號
+        if let Some(session) = inherit {
+            self.note_inherit(session, &partner);
         }
         if let Err(e) = self.env.launch(&plan) {
             self.env.release_opening(sid, &partner);
@@ -184,7 +208,7 @@ impl PartnerOps {
 
     /// 喚醒 pi（#468）：在對話檔記的資料夾、用同一段對話（--session）和原本的名字開一個由 ASN 管理的 pi；
     /// 檢查照開新夥伴（遠端開關、資料夾白名單、名字規則、同名）。登記上名單才算成功，失敗照實回報並附手動接回的指令
-    pub(super) fn resume_pi(&self, name: &str, partner: &PartnerId, found: super::engines::pi_adopt::Found) -> OpResult {
+    pub(super) fn resume_pi(&self, name: &str, partner: &PartnerId, found: super::engines::pi_adopt::Found, inherit: Option<crate::partner::id::SessionId>) -> OpResult {
         let manual = super::engines::pi_adopt::manual_command(&found);
         let config = match self.env.launch_config() {
             Ok(c) => c,
@@ -209,6 +233,10 @@ impl PartnerOps {
             return failed(format!("{}，請稍候幾秒再看名單", crate::launch::opening::BUSY));
         }
         let session = crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy());
+        // 目錄沒有列的夥伴：開窗前先交給收發橋記下「這段對話是這一位」（理由同 Claude 那條路）
+        if let Some(inherited) = inherit {
+            self.note_inherit(inherited, partner);
+        }
         let pid = match self.env.launch_pi_session(&config, name, &req.cwd, &session) {
             Ok(p) => p,
             Err(e) => {

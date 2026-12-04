@@ -2,6 +2,7 @@
 //! 寫目錄只有這裡（權杖只有 `bridge::core` 建得出來）。
 use super::*;
 use crate::launch::awaiting::Awaiting;
+use crate::partner::bind::Inherited;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::{PartnerId, SourceName};
 use crate::partner::record::{Engine, Observation, Presence, ProcRef};
@@ -73,11 +74,26 @@ impl Core {
         self.note_directory_load(now);
     }
 
+    /// 喚醒目錄沒有列的離線夥伴時（#2706），遠端操作在開窗前登記了「這段對話是後台名冊上的哪一位」：認人之前寫進目錄
+    /// （寫入口 `inherit`），新視窗帶著這段對話出現時第 1 步就認回同一位，不會另發代號。
+    /// 目錄存檔還沒讀成的放回去，下一輪再寫（那一輪的 `ingest` 也不發代號，不會搶先鑄新號）；
+    /// 被拒絕的原因（別位名下、格式不對、世代過期）目錄已記成事件，隨後由 `save_directory` 印進 log，不靜默
+    fn apply_inherits(&mut self, now: u64) {
+        let Some(ops) = self.partner_ops.clone() else { return };
+        let identity = &self.identity;
+        for (session, partner) in ops.take_inherits() {
+            if identity.directory.inherit(&identity.token, identity.gen, &session, &partner, now) == Inherited::NotReady {
+                ops.put_back_inherit(session, partner);
+            }
+        }
+    }
+
     /// 這一輪的名單交給目錄認人，代號填回每個視窗。目錄存檔還沒讀成時視窗沒有代號（下一輪再試）。
     /// `asn`＝要回報的 ASN 自己視窗名；`awaiting`＝開著、在等本人按確認的視窗。
     /// 回這些等確認視窗認到的代號，順序同 `awaiting`；目錄存檔還沒讀成時是空的
     pub(super) fn bind_partners(&mut self, list: &mut [Window], asn: Option<&str>, awaiting: &[Awaiting], now: u64) -> Vec<PartnerId> {
         self.load_directory(now);
+        self.apply_inherits(now);
         let created = self.created.clone();
         let process = |pid: u32| (pid != 0).then(|| created(pid).map(|at| ProcRef(pid, at))).flatten();
         let mut seen: Vec<Observation> = list.iter().map(|w| partner_round::observe(w, process(w.pid))).collect();

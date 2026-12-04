@@ -23,6 +23,10 @@ pub enum DirectoryNote {
     Dropped(PartnerId, usize),
     /// 兩筆觀察認到同一位，沒拿到的那一筆另發了代號
     Contested(PartnerId),
+    /// 喚醒沒有列的離線夥伴前，記下「這段對話屬於這一位」（後台名冊指認的）
+    Inherited(PartnerId),
+    /// 上一項被拒絕：這段對話已經記在別位名下，或對話編號格式不對
+    InheritRefused(PartnerId),
     /// 過期世代的寫入
     StaleWrite,
 }
@@ -36,6 +40,8 @@ impl fmt::Display for DirectoryNote {
             DirectoryNote::Rekeyed { from, to } => write!(f, "rekeyed {from} -> {to}"),
             DirectoryNote::Dropped(id, count) => write!(f, "dropped {count} old sessions of {id}"),
             DirectoryNote::Contested(id) => write!(f, "contested {id}"),
+            DirectoryNote::Inherited(id) => write!(f, "inherited a session for {id}"),
+            DirectoryNote::InheritRefused(id) => write!(f, "inherit refused for {id}"),
             DirectoryNote::StaleWrite => f.write_str("stale write ignored"),
         }
     }

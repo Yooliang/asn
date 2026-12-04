@@ -164,6 +164,69 @@ async fn 目錄壞檔不影響收發_記一行_換成好檔() {
     assert!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).is_ok());
 }
 
+/// 接上遠端操作（喚醒要在開窗前把「對話屬於誰」交給橋）；回交待用的那一份
+fn with_ops(core: &mut Core, rig: &Rig) -> Arc<crate::bridge::partner_ops::PartnerOps> {
+    let ops = crate::bridge::partner_ops::PartnerOps::system(core.relay.clone(), core.log.clone(), rig.work.path().to_path_buf(), rig.work.path().join("handoff"), rig.sessions.path().to_path_buf(), core.cfg.status_dir.clone(), "T-收發室".into(), Arc::new(|| 0));
+    core.set_partner_ops(ops.clone());
+    ops
+}
+
+/// #2706：喚醒目錄沒有列的離線夥伴。開窗前交待寫的「這段對話是後台名冊上的那一位」，橋在認人之前寫進目錄，
+/// 新視窗帶著這段對話出現，拿到的還是那一位的代號，不另發。還原驗證：拿掉橋每輪認人前的 `apply_inherits` → 這支變紅
+#[tokio::test]
+async fn _2706_喚醒後新視窗拿回同一代號() {
+    let rig = Rig::new(ok());
+    // 真實的時間順序：先登記繼承、視窗還沒出現的那一輪橋就把它寫進目錄，過幾輪視窗才帶著這段對話出現
+    let window_file = rig.sessions.path().join("5001.json");
+    let window = std::fs::read_to_string(&window_file).unwrap();
+    std::fs::remove_file(&window_file).unwrap();
+    let mut core = rig.core(T0);
+    let ops = with_ops(&mut core, &rig);
+    ops.put_back_inherit(SID.parse().unwrap(), PID_B.parse().unwrap());
+    core.refresh_roster(T0).await;
+    core.refresh_roster(T0 + 5_000).await;
+    std::fs::write(&window_file, window).unwrap();
+    core.refresh_roster(T0 + 10_000).await;
+    assert_eq!(id_of(&core).as_deref(), Some(PID_B), "沒有繼承的話這裡會是另發的新代號");
+    assert_eq!(rig.posted()[0]["partner_id"], json!(PID_B), "回報給後台的也是原本那一位");
+    assert!(ops.take_inherits().is_empty(), "寫進去了就不留在待寫清單");
+    // 重開橋（重新讀存檔）還是同一位：繼承有存下來
+    drop(core);
+    let mut again = rig.core(T0 + 60_000);
+    again.refresh_roster(T0 + 60_000).await;
+    assert_eq!(id_of(&again).as_deref(), Some(PID_B));
+}
+
+/// 這段對話本機已經記在別位名下：繼承不寫、視窗照舊認原本那一位，留一行事件，待寫清單清掉不重試
+#[tokio::test]
+async fn _2706_繼承被拒_對話記在別位名下_視窗照舊認原本那一位() {
+    let rig = Rig::new(ok());
+    rig.seed(PID_B);
+    let mut core = rig.core(T0);
+    let ops = with_ops(&mut core, &rig);
+    ops.put_back_inherit(SID.parse().unwrap(), NEW.parse().unwrap());
+    core.refresh_roster(T0).await;
+    assert_eq!(id_of(&core).as_deref(), Some(PID_B), "絕不把別人的對話改掛給另一位");
+    assert_eq!(core.log.count(&format!("inherit refused for {NEW}")), 1, "拒絕要留一行，不靜默");
+    assert!(ops.take_inherits().is_empty(), "被拒絕的不留著重試");
+}
+
+/// 目錄存檔暫時讀不到：繼承留在待寫清單，讀到的那一輪才寫（先寫再被舊檔蓋掉會害同一位換號）
+#[tokio::test]
+async fn _2706_目錄存檔暫時讀不到_繼承留著_下一輪再寫() {
+    let rig = Rig::new(ok());
+    let file = rig.work.path().join(PARTNER_DIRECTORY_FILE);
+    std::fs::create_dir(&file).unwrap();
+    let mut core = rig.core(T0);
+    let ops = with_ops(&mut core, &rig);
+    ops.put_back_inherit(SID.parse().unwrap(), PID_B.parse().unwrap());
+    core.refresh_roster(T0).await;
+    assert_eq!(id_of(&core), None, "前提：存檔讀不到就沒有代號");
+    std::fs::remove_dir(&file).unwrap();
+    core.refresh_roster(T0 + 10_000).await;
+    assert_eq!(id_of(&core).as_deref(), Some(PID_B), "讀到之後才寫進去，沒有另發代號");
+}
+
 mod stall_it;
 mod rekey_it;
 mod keyed_it;

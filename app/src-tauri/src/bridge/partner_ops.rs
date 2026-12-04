@@ -337,6 +337,10 @@ pub(crate) const NATIVE_TERM_NOTE: &str = "（這次用系統終端開的）";
 /// 喚醒逾時（讀不到畫面時的原句）
 pub(crate) const WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」，請到電腦前看一下）";
 const NO_RECORD: &str = "找不到原本的對話紀錄，只能開新的夥伴";
+/// 喚醒時後台帶來的對話編號不能用（空的、格式不對）
+const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話編號，只能開新的夥伴";
+/// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）；畫面端的 `SESSION_OWNED_TEXT` 與它逐字相同，測試會對照
+const SESSION_OWNED: &str = "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴";
 const PI_NEVER_TALKED: &str = "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴";
 const PI_NO_AGENT_DIR: &str = "找不到 pi 的設定資料夾，沒辦法接回這段對話；如果 pi 的設定不在預設位置，請設定 PI_CODING_AGENT_DIR 後重開 ASN";
 
@@ -494,6 +498,8 @@ pub(crate) struct PartnerOps {
     grok_home: Mutex<Option<PathBuf>>,
     /// 本人（從手機或電腦名單）下令關掉、也真的關掉了的視窗名字：收發室每輪取走，從「認得的夥伴」存檔拿掉，重開機後就不會接回（見 core/archive_sync.rs）
     closed: Mutex<Vec<String>>,
+    /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
+    inherits: Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>,
     /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
 }
@@ -557,6 +563,7 @@ mod addressed;
 mod compact;
 mod dup;
 mod handoff_wait;
+mod inherit;
 
 #[cfg(test)]
 mod tests;

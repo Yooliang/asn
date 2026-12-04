@@ -323,6 +323,20 @@ export function buildOpRequest(friend, op, input = {}) {
 
 // ---------- 錯誤與進度 ----------
 
+// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）：電腦端回報的原句（與 src-tauri/src/bridge/partner_ops.rs 的 SESSION_OWNED 逐字相同，測試會對照）。
+// 後台沒有對應的代號，這句只會從電腦端經輪詢回來。再按一次也沒用（對話不會變成這一位的），和找不到對話紀錄一樣不接重試句；要改開新夥伴
+export const SESSION_OWNED_TEXT = '這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴'
+export function isSessionOwned(detail) {
+  return String(detail ?? '').replace(/\s+/g, ' ').trim() === SESSION_OWNED_TEXT
+}
+
+// 喚醒時這台電腦的夥伴名單存檔是較新版本寫的（#2706）：電腦端回報的原句（與 src-tauri/src/bridge/partner_ops/addressed.rs 的 DIRECTORY_TOO_NEW 逐字相同，測試會對照）。
+// 這次啟動不會再讀，再按多少次都一樣，和對話屬於另一位一樣不接重試句；要先把那台電腦的 ASN 更新。「還在整理名單、請稍後再試」那句相反：會好，照一般失敗接重試句
+export const DIRECTORY_TOO_NEW_TEXT = '這台電腦的 ASN 版本比較舊，請先更新再喚醒'
+export function isDirectoryTooNew(detail) {
+  return String(detail ?? '').replace(/\s+/g, ' ').trim() === DIRECTORY_TOO_NEW_TEXT
+}
+
 const CODE_TEXT = {
   unauthorized: REASON.needLogin,
   forbidden: '只有本人能管理夥伴視窗，請確認已登入同一個帳號',
@@ -446,6 +460,8 @@ export function progressView(row, { op = row?.op, sentAt = 0, now = Date.now() }
     case 'failed':
       // 喚醒找不到對話紀錄：一樣只寫原因（#1907：狀態列不放按鈕，要開新夥伴請從名單的「新增」）
       if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }   // 再按一次也沒用，狀態列不接「再按一次就會重試」
+      if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }   // 對話屬於另一位：同樣再按也沒用
+      if (op === 'resume' && isDirectoryTooNew(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${DIRECTORY_TOO_NEW_TEXT}`, noRetry: true }   // 名單存檔是較新版本寫的：這次啟動不會好，要先更新
       return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}` }
     case 'unconfirmed': {
       const v = { phase: 'unconfirmed', done: true, text: '已經送出，但還沒確認結果；稍後看看名單。' }

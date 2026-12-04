@@ -73,6 +73,18 @@ pub(super) struct State {
     pub(super) dirty: bool,
 }
 
+#[cfg(desktop)]
+impl State {
+    /// 這段對話記在哪幾位名下（對話對應與各列記的對話都算），依代號排、不重複
+    pub(super) fn holders_of(&self, session: &SessionId) -> Vec<PartnerId> {
+        let mut holders: Vec<PartnerId> = self.sessions.get(session).map(|(owner, _)| owner.clone()).into_iter().collect();
+        holders.extend(self.rows.values().filter(|r| r.partner.session.as_ref() == Some(session)).map(|r| r.partner.id.clone()));
+        holders.sort_by_key(|id| id.to_string());
+        holders.dedup();
+        holders
+    }
+}
+
 /// 共用把手：複製出來的都指向同一份目錄。刻意沒有 `Default`：只能用 `new` 拿權杖建
 #[derive(Clone)]
 pub struct PartnerDirectory {
@@ -192,6 +204,13 @@ impl PartnerDirectory {
             return None;
         }
         Some(first)
+    }
+
+    /// 這段對話在目錄裡記在哪幾位名下：「對話 → 代號」對照表指的，以及各列記著的對話都算；依代號排、不重複。
+    /// 喚醒沒有列的離線夥伴前用它確認這段對話沒有指向別位（#2706）；沒有任何記錄回空清單
+    #[cfg(desktop)]
+    pub fn session_holders(&self, session: &SessionId) -> Vec<PartnerId> {
+        self.read().holders_of(session)
     }
 
     /// 後台收下過這一位（本次或以前）
