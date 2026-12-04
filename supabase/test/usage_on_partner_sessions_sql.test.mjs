@@ -57,9 +57,9 @@ const put = (db, rowsIn, node = PC) => one(db, `public.asn_relay_partner_usage_p
 const u = (session_id, extra = {}) => ({ session_id, new_tokens: 1000, output_tokens: 200, cache_read_tokens: 5000, sub_tokens: 300, compact: 2, age_s: 30, ...extra })
 const stored = (db, sess) => rows(db, `select * from relay.partner_sessions where session_id = $1`, [sess])
 const roster = (db, names, node = PC) => one(db, `public.asn_relay_roster($1, $2::jsonb)`, [node, JSON.stringify(names.map(name => ({ name, status: 'idle', engine: 'claude' })))])
-const agentOf = async (db, name, node = PC) => {
+const agentOf = async (db, pid, node = PC) => {
   const m = (await one(db, `public.asn_relay_list($1::uuid)`, [T1])).find(x => x.id === node)
-  return [...m.agents, ...m.offline_agents].find(a => a.name === name)
+  return [...m.agents, ...m.offline_agents].find(a => a.partner_id === pid)
 }
 async function withPartner(db) {
   await sync(db, [{ name: '甲', session_id: S(1), partner_id: P(1) }])
@@ -141,23 +141,23 @@ test('實跑：名單每位夥伴多帶 usage（here、cache_read、sub、compac
   const db = await boot()
   await withPartner(db)
   await roster(db, ['甲'])
-  const before = await agentOf(db, '甲')
+  const before = await agentOf(db, P(1))
   assert.equal('usage' in before, false, '沒有用量就不帶這個鍵')
   assert.equal(before.partner_id, P(1))
   // 同一位換了對話：舊對話的用量算進 before
   await put(db, [u(S(1), { new_tokens: 4000, output_tokens: 1000 })])
   await sync(db, [{ name: '甲', session_id: S(2), partner_id: P(1) }])
   await put(db, [u(S(2), { new_tokens: 700, output_tokens: 300, cache_read_tokens: 9, sub_tokens: 4, compact: 1, age_s: 60 })])
-  const a = await agentOf(db, '甲')
+  const a = await agentOf(db, P(1))
   assert.deepEqual(Object.keys(a.usage).sort(), ['age_s', 'before', 'cache_read', 'compact', 'device', 'here', 'sub', 'total'])
   assert.deepEqual({ ...a.usage, age_s: undefined }, { here: 1000, cache_read: 9, sub: 4, compact: 1, before: 5000, age_s: undefined, device: '工作機', total: 6000 })
   assert.ok(a.usage.age_s >= 60 && a.usage.age_s < 65, `age_s＝後台現在減 usage_at：${a.usage.age_s}`)
   // 其餘欄位與別的夥伴不受影響
   await roster(db, ['乙'], PC2)
-  assert.equal('usage' in (await agentOf(db, '乙', PC2)), false)
+  assert.equal('usage' in (await agentOf(db, P(9), PC2)), false)
   // 離線的夥伴也帶
   await db.query(`update relay.roster set seen_at = now() - interval '2 days' where node = $1`, [PC])
-  const off = await agentOf(db, '甲')
+  const off = await agentOf(db, P(1))
   assert.equal(off.online, false)
   assert.equal(off.usage.here, 1000)
 })
@@ -171,9 +171,9 @@ test('實跑：新函式不開放給匿名與登入角色；回復檔套下去�
     assert.equal((await rows(db, `select has_function_privilege($1, 'public.asn_relay_partner_usage_put(text, jsonb)', 'execute') ok`, [role]))[0].ok, false, role)
   }
   assert.equal((await rows(db, `select has_function_privilege('service_role', 'public.asn_relay_partner_usage_put(text, jsonb)', 'execute') ok`))[0].ok, true)
-  assert.ok((await agentOf(db, '甲')).usage)
+  assert.ok((await agentOf(db, P(1))).usage)
   await db.exec(down)
-  assert.equal('usage' in (await agentOf(db, '甲')), false)
+  assert.equal('usage' in (await agentOf(db, P(1))), false)
   assert.equal((await rows(db, `select count(*)::int c from pg_proc where proname in ('asn_relay_partner_usage_put', 'partner_usage_json')`))[0].c, 0)
   assert.equal(Number((await stored(db, S(1)))[0].usage_new), 1000, '回復不刪已存的用量')
 })
