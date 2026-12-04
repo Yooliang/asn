@@ -6,7 +6,8 @@
 --     實際壓縮次數留在前一句（「已壓縮 16 次」）。沒帶（舊版電腦）就不寫數字，寫「壓縮 N 次自動交接」。
 --  2. 兩種新種類：remind_failed_retry（第 1 次沒成功，之後視窗閒下來會再試）、remind_failed_final（試滿 3 次都沒成功，不再自動試，請本人按「交接」）。
 --     第 2 次沒成功電腦端不寄信。舊種類 remind_failed 保留給舊版電腦：文字多了白話原因，拿掉那句不真實的「做了這些」。
---  3. 三種失敗信的說明行以「（收發室）」開頭（開發紀律 4-1 第 3 條）；其餘種類的文字一個字都不變。
+--  3. 三種失敗信的說明行不加「（收發室）」開頭：寄給本人的通知本文原本就沒有那個前綴（同一種 compact 通知的其他種類也沒有），
+--     開發紀律 4-1 第 3 條的前綴規則只管寄給夥伴視窗或群組的訊息。其餘種類的文字一個字都不變。
 -- 舊版電腦不帶 p_n：呼叫方式不變（具名參數，p_n 有預設值）。先刪舊簽章再建新的，不留兩個同名函式（否則舊呼叫分不出要叫哪一支）。
 -- 通知等級 A（要你動手）、範圍＝本人自己的各台設備、位置照畫面規範 4B-2；仍走 compact 這一種通知，每節點每小時 6 封的名額不變。
 -- 結構不動：沒有改表、沒有轉換或刪除資料。security definer、search_path、權限照原函式。
@@ -34,7 +35,7 @@ declare
   v_how text;
   v_name text := p_window; -- 夥伴名；帶了夥伴編號就換成那位夥伴目前的名字，呼叫端給的名字不看
   v_n text := case when p_n is null then 'N' else least(10, greatest(2, p_n))::text end; -- 設定的次數（2～10）；沒帶就不寫數字
-  v_why text := '舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完，舊視窗沒有動';
+  v_why text := '舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完';
 begin
   select owner_user, left(btrim(regexp_replace(coalesce(name, ''), '[[:cntrl:]]', '', 'g')), 40) into v_owner, v_computer
     from relay.nodes where id = p_node and status = 'active';
@@ -83,14 +84,14 @@ begin
              then '「' || v_win || '」這次開窗後已壓縮 ' || p_count || ' 次。你在設定裡取消了自動交接，所以只提醒。' || E'\n'
                   || v_how
            when 'remind_failed_retry'
-             then '（收發室）「' || v_win || '」這次開窗後已壓縮 ' || p_count || ' 次，這次自動交接沒成功：' || v_why || '。' || E'\n'
+             then '「' || v_win || '」這次開窗後已壓縮 ' || p_count || ' 次，這次自動交接沒成功：' || v_why || '。' || E'\n'
                   || '之後它閒下來、又壓縮過，我會再試一次，最多試 3 次。' || E'\n'
                   || '想現在就交接：' || v_how
            when 'remind_failed_final'
-             then '（收發室）「' || v_win || '」這次開窗後已壓縮 ' || p_count || ' 次，已經試了 3 次都沒成功，不會再自動試了。' || E'\n'
+             then '「' || v_win || '」這次開窗後已壓縮 ' || p_count || ' 次，已經試了 3 次都沒成功，不會再自動試了。' || E'\n'
                   || '請你自己交接：' || v_how
            else
-                  '（收發室）「' || v_win || '」這次開窗後已壓縮 ' || p_count || ' 次，這次自動交接沒成功：' || v_why || '，所以只提醒。' || E'\n'
+                  '「' || v_win || '」這次開窗後已壓縮 ' || p_count || ' 次，這次自動交接沒成功：' || v_why || '，所以只提醒。' || E'\n'
                   || v_how
          end;
     v_res := public.asn_relay_send_notice(p_node, 'compact', v_body, 6, interval '1 hour');

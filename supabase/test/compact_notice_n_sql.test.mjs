@@ -124,14 +124,16 @@ test('其餘四種信的文字一個字都不變（套用前後逐字相同）',
   }
 })
 
-test('第 1 次沒成功與試滿三次：各說各的，白話、有（收發室）開頭、不含檔名與內部代號', { skip }, async () => {
+test('第 1 次沒成功與試滿三次：各說各的，白話、不加（收發室）開頭（寄給本人的通知本來就沒有）、不含檔名與內部代號、不說沒驗證過的話', { skip }, async () => {
   const db = await boot()
   const retry = await send(db, { kind: 'remind_failed_retry', count: 3, n: 3, pct: null })
   const final = await send(db, { kind: 'remind_failed_final', count: 5, n: 3, pct: null })
   assert.equal(retry.res.notify, 'sent'); assert.equal(final.res.notify, 'sent')
-  assert.match(retry.body, /^工作電腦：小悠 壓縮 3 次，自動交接沒成功\n（收發室）「小悠」這次開窗後已壓縮 3 次，這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完，舊視窗沒有動。\n之後它閒下來、又壓縮過，我會再試一次，最多試 3 次。\n想現在就交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
-  assert.match(final.body, /^工作電腦：小悠 壓縮 5 次，請手動交接\n（收發室）「小悠」這次開窗後已壓縮 5 次，已經試了 3 次都沒成功，不會再自動試了。\n請你自己交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
+  assert.match(retry.body, /^工作電腦：小悠 壓縮 3 次，自動交接沒成功\n「小悠」這次開窗後已壓縮 3 次，這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完。\n之後它閒下來、又壓縮過，我會再試一次，最多試 3 次。\n想現在就交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
+  assert.match(final.body, /^工作電腦：小悠 壓縮 5 次，請手動交接\n「小悠」這次開窗後已壓縮 5 次，已經試了 3 次都沒成功，不會再自動試了。\n請你自己交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
   for (const m of [retry.body, final.body]) {
+    assert.doesNotMatch(m, /（收發室）/, '寄給本人的通知本文從來沒有這個前綴；那個前綴規則只管寄給夥伴視窗或群組的訊息')
+    assert.doesNotMatch(m, /舊視窗沒有動/, '沒驗證過的肯定語句')
     assert.doesNotMatch(m, /做了這些：只寄這封信/, '那句不是真的：電腦端已經請舊視窗寫交接檔')
     assert.doesNotMatch(m, /remind_|compact|\.json|\.mjs|\.rs|ledger|tries/i, '不含檔名與內部代號')
   }
@@ -140,8 +142,8 @@ test('第 1 次沒成功與試滿三次：各說各的，白話、有（收發�
 test('舊種類 remind_failed 留給舊版電腦：多了白話原因、拿掉不真實的那句；其餘（含錯誤回應）不變', { skip }, async () => {
   const db = await boot()
   const r = await send(db, { kind: 'remind_failed', count: 4, pct: null })
-  assert.match(r.body, /^工作電腦：小悠 壓縮 4 次，請交接\n（收發室）「小悠」這次開窗後已壓縮 4 次，這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完，舊視窗沒有動，所以只提醒。\n到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
-  assert.doesNotMatch(r.body, /做了這些/)
+  assert.match(r.body, /^工作電腦：小悠 壓縮 4 次，請交接\n「小悠」這次開窗後已壓縮 4 次，這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完，所以只提醒。\n到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
+  assert.doesNotMatch(r.body, /做了這些|（收發室）|舊視窗沒有動/)
   for (const bad of [{ kind: 'bogus' }, { kind: 'remind_failed_again' }, { kind: 'remind_failed_retry', reason: '5 小時' }, { kind: 'remind_failed_final', pct: 101 }, { count: 0 }, { count: 101 }, { name: '' }]) {
     assert.deepEqual((await send(db, bad)).res, { error: 'bad_request' }, JSON.stringify(bad))
   }
