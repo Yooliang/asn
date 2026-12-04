@@ -122,13 +122,14 @@ pub(crate) trait OpsEnv: Send + Sync {
     /// 狀態檔已過期的視窗：控制檔寫出後，外掛若完全沒有動靜（沒回報、狀態檔也沒更新），最多等這麼久就當外掛不在
     fn mod_probe_ms(&self) -> u64;
     /// 開視窗前登記「正在開」（見 launch/opening.rs）：別條路（開機接回、終端服務中斷接回、本人喚醒）剛登記過同一位就回 false。
+    /// 「這是誰」用夥伴代號（`Opener::Partner`），同名的別位各登記各的、不會互相擋。
     /// 預設用全程序共用的登記，測試換成自己的
-    fn claim_opening(&self, session: &str, name: &str) -> bool {
-        crate::launch::opening::claim(session, name)
+    fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
+        crate::launch::opening::claim(session, who)
     }
     /// 開失敗或一直沒上線：解除登記，本人之後手動喚醒才不會被擋
-    fn release_opening(&self, session: &str, name: &str) {
-        crate::launch::opening::release(session, name)
+    fn release_opening(&self, session: &str, who: &PartnerId) {
+        crate::launch::opening::release(session, who)
     }
     /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
     fn launch_config(&self) -> Result<LaunchConfig, String>;
@@ -172,8 +173,9 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
-    /// 讀畫面（背景工作）對這個名字的視窗目前判斷的畫面代號，只認 trust／bypass_warning；逾時訊息用它講清楚卡在哪。預設沒有
-    fn screen_code(&self, _name: &str) -> Option<&'static str> {
+    /// 讀畫面（背景工作）對這一位的視窗目前判斷的畫面代號，只認 trust／bypass_warning；逾時訊息用它講清楚卡在哪。
+    /// 照夥伴代號找，同名的別位不會混進來。預設沒有
+    fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
     }
     /// 夥伴改名成功後，把終端對照表裡的名字（分頁標題）一起改掉（#2471）。沒有終端列就是空動作。預設什麼都不做
@@ -227,8 +229,8 @@ impl OpsEnv for SystemOpsEnv {
             Vec::new()
         }
     }
-    fn screen_code(&self, name: &str) -> Option<&'static str> {
-        crate::launch::stuck_notice::current_code(name)
+    fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
+        crate::launch::stuck_notice::current_code(partner)
     }
     fn relabel_terminal(&self, old: &str, new: &str) {
         #[cfg(desktop)]

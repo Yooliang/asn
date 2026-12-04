@@ -8,7 +8,7 @@
 //! 整個畫面可能有計時器、旋轉的字樣一直在變，會讓卡了五個小時的框永遠湊不滿五分鐘。
 //! 比對行首（去掉框線與 ⎿ 之後的開頭），● 開頭的 AI 回覆、使用者打的字不算（開發紀律 三之 6）。
 use crate::bridge::alert_key::AlertKey;
-use crate::partner::id::PartnerId;
+use crate::partner::id::{DisplayName, PartnerId};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -271,14 +271,15 @@ impl StuckWatch {
 
     /// 沒有對話編號的版本（代號照視窗名固定給一個）；正式碼一律用 [`Self::observe_session`]，這個只留給測試
     #[cfg(test)]
-    pub(crate) fn observe(&mut self, name: &str, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
-        self.observe_session(name, Some(&crate::bridge::alert_key::test_partner(name)), None, screen, now)
+    pub(crate) fn observe(&mut self, shown: &DisplayName, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
+        self.observe_session(shown, Some(&crate::bridge::alert_key::test_partner(&shown.to_string())), None, screen, now)
     }
 
     /// `screen`＝這一輪讀到的畫面（讀到了才呼叫；讀不到就別呼叫，不算框消失）；視窗已結束給 None。
     /// `partner`、`session_id`＝這扇視窗是哪位夥伴、哪段對話（紀錄照它們記，改名之後照樣接得上；兩樣都沒有就先不記）。
-    /// 回該通知的：畫面沒變滿 5 分鐘、這一次卡住還沒通知過、冷卻內沒通知過同一段
-    pub(crate) fn observe_session(&mut self, name: &str, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
+    /// 回該通知的：畫面沒變滿 5 分鐘、這一次卡住還沒通知過、冷卻內沒通知過同一段。
+    /// `shown`＝畫面與通知上顯示的夥伴名，只顯示、不認人（認人靠 `partner`、`session_id`）
+    pub(crate) fn observe_session(&mut self, shown: &DisplayName, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
         let key = key_for(partner, session_id)?;
         let Some((excerpt, basis)) = screen.and_then(analyze) else {
             // 框消失（或畫面沒有提示字樣）：重新算
@@ -299,15 +300,15 @@ impl StuckWatch {
             return None;
         }
         self.sent.retain(|_, s| now.saturating_sub(s.at) < COOLDOWN_MS);
-        self.sent.insert(key, Sent { hash, at: now, window: name.to_string() });
+        self.sent.insert(key, Sent { hash, at: now, window: shown.to_string() });
         self.dirty = true;
-        Some(StuckPrompt { name: name.to_string(), excerpt })
+        Some(StuckPrompt { name: shown.to_string(), excerpt })
     }
 
     /// 同 [`Self::tick_session`]，沒有對話編號（只留給測試）
     #[cfg(test)]
-    pub(crate) fn tick(&mut self, name: &str, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
-        self.tick_session("t", name, Some(&crate::bridge::alert_key::test_partner(name)), None, screen, now, note);
+    pub(crate) fn tick(&mut self, shown: &DisplayName, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
+        self.tick_session("t", shown, Some(&crate::bridge::alert_key::test_partner(&shown.to_string())), None, screen, now, note);
     }
 
     /// 背景讀畫面每讀到一次就呼叫一次（term.rs 的接縫）：該通知就放進佇列、記一行說明、把已寄紀錄存檔。
@@ -318,12 +319,12 @@ impl StuckWatch {
     /// 它在名單上標「視窗開著，但在等你按確認」、寄信時回覆原因，不走這裡的 5 分鐘通知；
     /// 認到代號或進了對話之後才開始計時
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tick_session(&mut self, term_id: &str, name: &str, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
+    pub(crate) fn tick_session(&mut self, term_id: &str, shown: &DisplayName, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64, note: &dyn Fn(&str)) {
         if key_for(partner, session_id).is_none() && !self.unkeyed_logged.iter().any(|t| t == term_id) {
             self.unkeyed_logged.push(term_id.to_string());
             note(&unkeyed_line(term_id));
         }
-        if let Some(p) = self.observe_session(name, partner, session_id, screen, now) {
+        if let Some(p) = self.observe_session(shown, partner, session_id, screen, now) {
             note(&format!("夥伴「{}」的畫面停在確認框超過 5 分鐘，已排通知", p.name));
             push_pending(p);
             if let Err(e) = self.save_if_dirty() {
@@ -367,7 +368,11 @@ mod tests {
     const BOX: &str = "● 好的\n──────\n Bash command\n   cd x && rm y\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n";
 
     fn watch_once(w: &mut StuckWatch, screen: &str, now: u64) -> Option<StuckPrompt> {
-        w.observe("甲", Some(screen), now)
+        w.observe(&shown("甲"), Some(screen), now)
+    }
+
+    fn shown(text: &str) -> DisplayName {
+        DisplayName::new(text)
     }
 
     #[test]
@@ -423,13 +428,13 @@ mod tests {
         watch_once(&mut w, BOX, T);
         assert!(watch_once(&mut w, BOX, T + STUCK_AFTER_MS).is_some());
         let t1 = T + STUCK_AFTER_MS;
-        assert_eq!(w.observe("甲", Some("一般畫面"), t1 + 1000), None, "框消失");
+        assert_eq!(w.observe(&shown("甲"), Some("一般畫面"), t1 + 1000), None, "框消失");
         // 冷卻內又出現同一段：滿五分鐘也不寄
         let t2 = t1 + 60_000;
         watch_once(&mut w, BOX, t2);
         assert_eq!(watch_once(&mut w, BOX, t2 + STUCK_AFTER_MS), None, "冷卻內同一段不重寄");
         // 超過冷卻又出現：滿五分鐘再寄
-        w.observe("甲", Some("一般畫面"), t1 + COOLDOWN_MS);
+        w.observe(&shown("甲"), Some("一般畫面"), t1 + COOLDOWN_MS);
         let t3 = t1 + COOLDOWN_MS + 1000;
         watch_once(&mut w, BOX, t3);
         assert!(watch_once(&mut w, BOX, t3 + STUCK_AFTER_MS).is_some(), "冷卻過了");
@@ -438,11 +443,11 @@ mod tests {
     #[test]
     fn 視窗結束也重置_兩扇視窗各算各的() {
         let mut w = StuckWatch::default();
-        w.observe("甲", Some(BOX), T);
-        w.observe("乙", Some(BOX), T + 1000);
-        assert_eq!(w.observe("甲", None, T + 2000), None, "視窗結束");
-        assert_eq!(w.observe("甲", Some(BOX), T + STUCK_AFTER_MS), None, "甲重新算");
-        assert!(w.observe("乙", Some(BOX), T + 1000 + STUCK_AFTER_MS).is_some(), "乙照原本的時間");
+        w.observe(&shown("甲"), Some(BOX), T);
+        w.observe(&shown("乙"), Some(BOX), T + 1000);
+        assert_eq!(w.observe(&shown("甲"), None, T + 2000), None, "視窗結束");
+        assert_eq!(w.observe(&shown("甲"), Some(BOX), T + STUCK_AFTER_MS), None, "甲重新算");
+        assert!(w.observe(&shown("乙"), Some(BOX), T + 1000 + STUCK_AFTER_MS).is_some(), "乙照原本的時間");
     }
 
     #[test]
@@ -648,7 +653,7 @@ mod tests {
     const S1: &str = "sess-0001-aaaa";
 
     fn watch_sid(w: &mut StuckWatch, name: &str, sid: Option<&str>, now: u64) -> Option<StuckPrompt> {
-        w.observe_session(name, Some(&crate::bridge::alert_key::test_partner(name)), sid, Some(BOX), now)
+        w.observe_session(&shown(name), Some(&crate::bridge::alert_key::test_partner(name)), sid, Some(BOX), now)
     }
 
     #[test]
@@ -683,7 +688,7 @@ mod tests {
         let who = crate::bridge::alert_key::test_partner("舊名");
         for sid in [Some(S1), None] {
             let mut w = StuckWatch::default();
-            let seen = |w: &mut StuckWatch, label: &str, screen: &str, now: u64| w.observe_session(label, Some(&who), sid, Some(screen), now);
+            let seen = |w: &mut StuckWatch, label: &str, screen: &str, now: u64| w.observe_session(&shown(label), Some(&who), sid, Some(screen), now);
             seen(&mut w, "舊名", BOX, T);
             assert!(seen(&mut w, "舊名", BOX, T + STUCK_AFTER_MS).is_some());
             // 框消失、改名、冷卻內同一段又出現：不重寄

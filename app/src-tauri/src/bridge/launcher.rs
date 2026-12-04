@@ -290,7 +290,7 @@ impl LaunchEnv for SystemEnv {
         crate::launch::win_term::term_server_active()
     }
     fn screen_code(&self, name: &str) -> Option<&'static str> {
-        crate::launch::stuck_notice::current_code(name)
+        crate::launch::stuck_notice::current_code_by_title(&crate::partner::id::DisplayName::new(name))
     }
     fn term_cli_found(&self, config: &LaunchConfig, tool: &str) -> bool {
         crate::launch::term::cli_detectable(config, tool)
@@ -665,7 +665,7 @@ impl Launcher {
             if !unconfirmed && t0.elapsed().as_millis() >= self.confirm_ms as u128 {
                 unconfirmed = true;
                 // 讀畫面看到卡在信任資料夾／略過權限同意：講清楚要本人到終端自己選（不代按）；讀不到維持原句
-                let detail = crate::launch::stuck_notice::with_screen(&name, self.env.screen_code(&name), hint);
+                let detail = crate::launch::stuck_notice::with_screen(&crate::partner::id::DisplayName::new(&name), self.env.screen_code(&name), hint);
                 self.report_used(&l, "unconfirmed", &detail, used.as_deref()).await;
             }
         }

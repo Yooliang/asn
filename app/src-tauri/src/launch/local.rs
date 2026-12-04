@@ -532,7 +532,7 @@ fn judge_console_open(opened: Result<u32, String>, exit_code: Option<i32>, title
     match (opened.is_ok(), exit_code) {
         (true, Some(code)) => {
             super::term::view_log(&format!("開「{title}」：原生主控台裡的程式一開就結束（結束碼 {code}）；這條路徑拿不到程式輸出的原文，原文只在視窗畫面上"));
-            Err(super::term::early_exit_text(title, code))
+            Err(super::term::early_exit_text(&crate::partner::id::DisplayName::new(title), code))
         }
         _ => opened,
     }

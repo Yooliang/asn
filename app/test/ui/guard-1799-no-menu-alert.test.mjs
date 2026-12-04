@@ -28,9 +28,9 @@ test('#1799 前端沒有任何路徑會顯示「停在一個選單」提醒（�
 test('#1799 後端不把「認不得的選單」放進提醒清單，只寫 ui.log', () => {
   const term = readModule(path.join(root, 'src-tauri/src/launch/term.rs'))
   const body = term.split('pub fn start_screen_watch(')[1].split('pub fn live(')[0]
-  assert.match(body, /notice_for\(name, code\)/, '提醒清單要經過 notice_for（attention 回 None）')
+  assert.match(body, /notice_for\(&DisplayName::new\(name\), code\)/, '提醒清單要經過 notice_for（attention 回 None）')
   assert.ok(!body.includes('PartnerNotice { name: name.clone(), code }'), '不能繞過 notice_for')
-  assert.match(body, /attention_log_line\(name\)/, '判斷結果要寫 ui.log')
+  assert.match(body, /attention_log_line\(&DisplayName::new\(name\)\)/, '判斷結果要寫 ui.log')
   assert.match(term, /pub fn notice_for\([^)]*\) -> Option<PartnerNotice> \{\n\s+\(code != ATTENTION_CODE\)/)
 })
 

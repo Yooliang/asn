@@ -143,17 +143,18 @@ mod live {
     use std::path::Path;
     use std::sync::Arc;
 
-    /// 現在要傳到手機的權限框。開關關著、讀不到都算沒有，已發的那筆會被撤回
-    async fn current_offers(terms: &Arc<LiveTerms>) -> Vec<PhoneOffer> {
+    /// 現在要傳到手機的權限框（連同是哪一位夥伴）。開關關著、讀不到都算沒有，已發的那筆會被撤回。
+    /// 照提醒上的夥伴代號找；提醒上沒有代號（還沒認到是哪一位）的這一輪不傳，同名的兩扇視窗各算各的
+    async fn current_offers(terms: &Arc<LiveTerms>) -> Vec<(crate::partner::id::PartnerId, PhoneOffer)> {
         if user_off() {
             return Vec::new();
         }
-        let names: Vec<String> = term::partner_notices().into_iter().filter(|n| crate::launch::claude_screen::goes_to_phone(n.code)).map(|n| n.name).collect();
-        if names.is_empty() {
+        let partners: Vec<crate::partner::id::PartnerId> = term::partner_notices().into_iter().filter(|n| crate::launch::claude_screen::goes_to_phone(n.code)).filter_map(|n| n.partner_id).collect();
+        if partners.is_empty() {
             return Vec::new();
         }
         let terms = terms.clone();
-        tokio::task::spawn_blocking(move || names.iter().filter_map(|n| term::partner_phone_offer(&terms, n).ok()).collect::<Vec<_>>()).await.unwrap_or_default()
+        tokio::task::spawn_blocking(move || partners.into_iter().filter_map(|p| term::partner_phone_offer(&terms, &p).ok().map(|o| (p, o))).collect::<Vec<_>>()).await.unwrap_or_default()
     }
 
     async fn result(relay: &Relay, data_dir: &Path, id: &str, status: &str, hash: &str, detail: &str) {
@@ -163,7 +164,8 @@ mod live {
 
     async fn execute_taken(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, row: &Value) {
         let Some(id) = row.get("id").and_then(Value::as_str) else { return };
-        let Some((name, hash)) = tracker.take(id) else {
+        // 追蹤表的鍵就是夥伴代號（見 `tick`）；認不出是哪一位就當沒有這個提示，不退回拿名字猜
+        let Some((partner, hash)) = tracker.take(id).and_then(|(key, hash)| Some((key.parse::<crate::partner::id::PartnerId>().ok()?, hash))) else {
             result(relay, data_dir, id, "failed", "-", "電腦上已經沒有這個提示").await;
             return;
         };
@@ -176,8 +178,8 @@ mod live {
             result(relay, data_dir, id, "failed", &hash, "內容已經變了，沒有送出").await;
             return;
         }
-        let (terms, n2, name2, hash2) = (terms.clone(), n, name.clone(), hash.clone());
-        let sent = tokio::task::spawn_blocking(move || term::partner_phone_answer(&terms, &name2, &hash2, n2)).await.unwrap_or_else(|e| Err(e.to_string()));
+        let (terms, n2, hash2) = (terms.clone(), n, hash.clone());
+        let sent = tokio::task::spawn_blocking(move || term::partner_phone_answer(&terms, &partner, &hash2, n2)).await.unwrap_or_else(|e| Err(e.to_string()));
         match sent {
             Ok(()) => result(relay, data_dir, id, "done", &hash, "").await,
             Err(e) => result(relay, data_dir, id, "failed", &hash, &e).await,
@@ -196,13 +198,14 @@ mod live {
     /// 一般一輪（每 TICK_SECS）：掃描、建立／撤回；take_due＝這一輪該不該順便領取（由呼叫端用 should_take 決定）。回傳這輪有沒有領取
     pub async fn tick(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, take_due: bool) -> bool {
         let offers = current_offers(terms).await;
-        let keys: Vec<(String, String)> = offers.iter().map(|o| (o.name.clone(), o.hash.clone())).collect();
+        // 追蹤表的鍵用夥伴代號：同名的兩扇視窗不會共用一筆請求
+        let keys: Vec<(String, String)> = offers.iter().map(|(p, o)| (p.to_string(), o.hash.clone())).collect();
         let now = crate::auth::now_ms();
         for action in tracker.plan(&keys, now) {
             match action {
                 Action::Cancel { id } => result(relay, data_dir, &id, "cancelled", "-", "提示已經不在了").await,
                 Action::Create { name, hash } => {
-                    let Some(o) = offers.iter().find(|o| o.name == name && o.hash == hash) else { continue };
+                    let Some((_, o)) = offers.iter().find(|(p, o)| p.to_string() == name && o.hash == hash) else { continue };
                     let options: Vec<Value> = o.options.iter().map(|x| json!({ "n": x.n, "label": x.label })).collect();
                     let mut body = json!({ "window_name": o.name, "prompt_text": o.text, "complete": o.complete, "options": options, "hash": o.hash });
                     // #1445：權限框另外帶完整選項、危險代碼、截斷前字數（舊後台不認得這幾欄，會照舊只收上面那些）

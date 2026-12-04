@@ -30,7 +30,7 @@ pub use super::term_adopt::TermAdoptCandidate;
 use super::term_adopt::{self, AdoptedSession, AdoptedSnap};
 use super::wezterm::{self, Fs, Runner, WezTerm, WezTermDir, Window};
 use crate::hex_lower::hex_of;
-use crate::partner::id::PartnerId;
+use crate::partner::id::{DisplayName, PartnerId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use crate::env_table::EnvVars;
@@ -680,9 +680,6 @@ pub(crate) use self::facade::{mux_row_of_process};
 pub(crate) use self::facade::{mux_partner_named};
 #[allow(unused_imports)]
 use self::helpers::{OpenExtra, Sample, authorize_cwd, binary_stem, cap_output, doomed_rows, fail_close, id_ok, live_partner_label, log_rows_removed, mux_base_env, pane_is_ours, park_companion_row, partner_label, pick_pane, profile_reclaimable, reclaim_candidate, registry_env_names, resolve_command, row_member, session_to_store, title_marks, view_args, viewer_rows, viewer_to_front};
-#[allow(unused_imports)]
-#[cfg(feature = "gui")]
-use self::names::live_session_named;
 #[allow(unused_imports)]
 use self::notices::{PHONE_TEXT_MAX, desk_view, phone_offer};
 #[allow(unused_imports)]

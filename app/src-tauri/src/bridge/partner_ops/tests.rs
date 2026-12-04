@@ -128,8 +128,8 @@ struct FakeEnv {
     opening: Mutex<crate::launch::opening::Opening>,
     /// 終端對照表裡記著對話編號的夥伴視窗列（喚醒提示用）
     partners: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>,
-    /// 讀畫面對各名字判斷的畫面代號（逾時訊息用）
-    screens: Mutex<Vec<(String, &'static str)>>,
+    /// 讀畫面對各位夥伴（照代號）判斷的畫面代號（逾時訊息用）
+    screens: Mutex<Vec<(PartnerId, &'static str)>>,
     /// 等交接的上限與輪詢間隔（毫秒，假時鐘）；預設 50／1
     wait_ms: std::sync::atomic::AtomicU64,
     poll_ms: std::sync::atomic::AtomicU64,
@@ -151,17 +151,17 @@ impl OpsEnv for FakeEnv {
         self.notices.lock().unwrap().push((shown.to_string(), agents, minutes, self.mono_ms()));
         self.notice_result.lock().unwrap().clone().unwrap_or_else(|| Ok("notify=sent".into()))
     }
-    fn screen_code(&self, name: &str) -> Option<&'static str> {
-        self.screens.lock().unwrap().iter().find(|(n, _)| n == name).map(|(_, c)| *c)
+    fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
+        self.screens.lock().unwrap().iter().find(|(p, _)| p == partner).map(|(_, c)| *c)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         self.partners.lock().unwrap().iter().filter(|p| p.session_id == session).cloned().collect()
     }
-    fn claim_opening(&self, session: &str, name: &str) -> bool {
-        self.opening.lock().unwrap().claim(session, name, NOW)
+    fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
+        self.opening.lock().unwrap().claim(session, who, NOW)
     }
-    fn release_opening(&self, session: &str, name: &str) {
-        self.opening.lock().unwrap().release(session, name);
+    fn release_opening(&self, session: &str, who: &PartnerId) {
+        self.opening.lock().unwrap().release(session, who);
     }
     fn os(&self) -> &dyn Os {
         &*self.os
@@ -1701,8 +1701,13 @@ fn resume_rig(o: Opt) -> Rig {
 /// 喚醒 `shown` 那一位：目錄裡是一位已經關掉、記著對話編號 `sid` 的夥伴（假的 pi 資料夾在＝pi 那一位），指令帶它的代號
 fn resume(r: &Rig, shown: &str, sid: &str) -> OpResult {
     let engine = if r.env.pi_home.join(".pi").exists() { "pi" } else { "claude" };
-    let id = rig_closed(r, engine, shown, sid).to_string();
-    r.ops.execute(&mk_op("resume", json!({ "name": shown, "session_id": sid, "partner_id": id })))
+    let id = rig_closed(r, engine, shown, sid);
+    resume_as(r, &id, shown, sid)
+}
+
+/// 喚醒目錄裡已有的那一位（代號先拿到，測試才能事先指定讀畫面對這一位的判斷）
+fn resume_as(r: &Rig, id: &PartnerId, shown: &str, sid: &str) -> OpResult {
+    r.ops.execute(&mk_op("resume", json!({ "name": shown, "session_id": sid, "partner_id": id.to_string() })))
 }
 
 #[test]
@@ -1758,28 +1763,44 @@ fn 喚醒退到系統終端_結果多選填欄位_畫面補一句_原因不放�
 #[test]
 fn 喚醒守門_別條路正在開同一位_不開_解除後才開得了() {
     let r = resume_rig(Opt::default());
+    let id = rig_closed(&r, "claude", "離線夥伴", SID);
     // 開機接回正在開這一位（已登記）：遠端喚醒不能再開第二個，也不能呼叫開視窗
-    assert!(r.env.claim_opening(SID, "離線夥伴"));
-    let res = resume(&r, "離線夥伴", SID);
+    assert!(r.env.claim_opening(SID, &id));
+    let res = resume_as(&r, &id, "離線夥伴", SID);
     assert_eq!(res.status, "failed", "{}", res.detail);
     assert!(res.detail.contains("正在開啟中"), "{}", res.detail);
     assert!(r.launched().is_empty(), "不能呼叫開視窗");
-    // 另一位不受影響；解除登記之後同一位又開得了
-    r.env.release_opening(SID, "離線夥伴");
-    let res = resume(&r, "離線夥伴", SID);
+    // 解除登記之後同一位又開得了
+    r.env.release_opening(SID, &id);
+    let res = resume_as(&r, &id, "離線夥伴", SID);
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert_eq!(r.launched().len(), 1);
+}
+
+#[test]
+fn 喚醒守門_同名的另一位正在開_不擋這一位() {
+    use crate::partner::record::{Observation, Presence};
+    let r = resume_rig(Opt::default());
+    // 目錄裡有兩位同名的「離線夥伴」（對話編號不同）：第二位剛登記要開，被喚醒的是第一位
+    let closed = |sid: &str| Observation { presence: Presence::Offline { last_seen: 10 }, ..rig_seen(&r, "claude", "離線夥伴", Some(sid), None) };
+    let ids = rig_directory(&r, vec![closed(SID), closed("sid-other-0002")]);
+    assert!(r.env.claim_opening("sid-other-0002", &ids[1]));
+    let res = resume_as(&r, &ids[0], "離線夥伴", SID);
+    assert_eq!(res.status, "ok", "同名但不是同一位，不該被「正在開啟中」擋住：{}", res.detail);
+    // 反過來：喚醒成功後這一位自己的登記還在，別條路再登記同一位會被擋
+    assert!(!r.env.claim_opening(SID, &ids[0]), "喚醒成功後這一位的登記還在");
 }
 
 #[test]
 fn 喚醒_開不起來或一直沒出現_解除登記_本人之後再喚醒不會被擋() {
     let r = resume_rig(Opt::default());
     *r.env.appear.lock().unwrap() = None;
-    assert_eq!(resume(&r, "離線夥伴", SID).status, "unconfirmed");
-    assert!(r.env.claim_opening(SID, "離線夥伴"), "沒上線就解除了登記，這裡才登記得到");
-    r.env.release_opening(SID, "離線夥伴");
+    let id = rig_closed(&r, "claude", "離線夥伴", SID);
+    assert_eq!(resume_as(&r, &id, "離線夥伴", SID).status, "unconfirmed");
+    assert!(r.env.claim_opening(SID, &id), "沒上線就解除了登記，這裡才登記得到");
+    r.env.release_opening(SID, &id);
     *r.env.appear.lock().unwrap() = Some((501, SID.into()));
-    assert_eq!(resume(&r, "離線夥伴", SID).status, "ok");
+    assert_eq!(resume_as(&r, &id, "離線夥伴", SID).status, "ok");
 }
 
 #[test]
@@ -1798,35 +1819,56 @@ fn 喚醒逾時_讀到信任資料夾或略過權限畫面_回對應說明_讀�
     *r.env.appear.lock().unwrap() = None;
     let res = resume(&r, "離線夥伴", SID);
     assert_eq!((res.status, res.detail.as_str()), ("unconfirmed", WAKE_UNCONFIRMED));
+    let shown = crate::partner::id::DisplayName::new("離線夥伴");
     // 信任資料夾
     let r = resume_rig(Opt::default());
     *r.env.appear.lock().unwrap() = None;
-    r.env.screens.lock().unwrap().push(("離線夥伴".into(), "trust"));
-    let res = resume(&r, "離線夥伴", SID);
+    let id = rig_closed(&r, "claude", "離線夥伴", SID);
+    r.env.screens.lock().unwrap().push((id.clone(), "trust"));
+    let res = resume_as(&r, &id, "離線夥伴", SID);
     assert_eq!(res.status, "unconfirmed");
-    assert_eq!(res.detail, crate::launch::stuck_notice::trust_message("離線夥伴"));
+    assert_eq!(res.detail, crate::launch::stuck_notice::trust_message(&shown));
     // 略過權限同意
     let r = resume_rig(Opt::default());
     *r.env.appear.lock().unwrap() = None;
-    r.env.screens.lock().unwrap().push(("離線夥伴".into(), "bypass_warning"));
-    let res = resume(&r, "離線夥伴", SID);
-    assert_eq!(res.detail, crate::launch::stuck_notice::bypass_message("離線夥伴"));
+    let id = rig_closed(&r, "claude", "離線夥伴", SID);
+    r.env.screens.lock().unwrap().push((id.clone(), "bypass_warning"));
+    let res = resume_as(&r, &id, "離線夥伴", SID);
+    assert_eq!(res.detail, crate::launch::stuck_notice::bypass_message(&shown));
     // 別的夥伴卡住不影響這一位
     let r = resume_rig(Opt::default());
     *r.env.appear.lock().unwrap() = None;
-    r.env.screens.lock().unwrap().push(("別人".into(), "trust"));
+    r.env.screens.lock().unwrap().push((nobody(), "trust"));
     assert_eq!(resume(&r, "離線夥伴", SID).detail, WAKE_UNCONFIRMED);
+}
+
+#[test]
+fn 喚醒逾時_同名的另一位卡在確認畫面_不會講成這一位卡住() {
+    use crate::partner::record::{Observation, Presence};
+    let r = resume_rig(Opt::default());
+    *r.env.appear.lock().unwrap() = None;
+    // 目錄裡有兩位同名的「離線夥伴」（對話編號不同）：被喚醒的是第一位，卡在確認畫面的是第二位
+    let closed = |sid: &str| Observation { presence: Presence::Offline { last_seen: 10 }, ..rig_seen(&r, "claude", "離線夥伴", Some(sid), None) };
+    let ids = rig_directory(&r, vec![closed(SID), closed("sid-other-0002")]);
+    assert_ne!(ids[0], ids[1]);
+    r.env.screens.lock().unwrap().push((ids[1].clone(), "trust"));
+    assert_eq!(resume_as(&r, &ids[0], "離線夥伴", SID).detail, WAKE_UNCONFIRMED, "同名的別位卡住不算這一位");
+    // 反過來：卡住的就是被喚醒的這一位，才會講出卡在哪
+    r.env.screens.lock().unwrap().push((ids[0].clone(), "trust"));
+    let res = resume_as(&r, &ids[0], "離線夥伴", SID);
+    assert_eq!(res.detail, crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("離線夥伴")));
 }
 
 #[test]
 fn 改名重開逾時_讀到卡住的畫面_原句後接說明() {
     let r = rig(Opt::default());
     *r.env.appear.lock().unwrap() = None;
-    r.env.screens.lock().unwrap().push(("新名字".into(), "trust"));
-    let res = r.run("rename", json!({ "new_name": "新名字" }));
+    let id = rig_partner(&r, "目標");
+    r.env.screens.lock().unwrap().push((id.parse().unwrap(), "trust"));
+    let res = r.run("rename", json!({ "new_name": "新名字", "partner_id": id }));
     assert_eq!(res.status, "unconfirmed");
     assert!(res.detail.contains("一直沒看到同名的新視窗出現"), "{}", res.detail);
-    assert!(res.detail.ends_with(&crate::launch::stuck_notice::trust_message("新名字")), "{}", res.detail);
+    assert!(res.detail.ends_with(&crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("新名字"))), "{}", res.detail);
 }
 
 #[test]
@@ -3417,16 +3459,17 @@ fn pi_喚醒_會登記正在開_同一位已在開時第二次回正在開啟中
     let r = rig(Opt::default());
     put_pi_file(&r, SID_A, SID_A);
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
+    let id = rig_closed(&r, "pi", "Pi妹妹", SID_A);
     // 先登記（等於另一條路剛開了這一位）：pi 喚醒不能再開
-    assert!(r.env.claim_opening(SID_A, "Pi妹妹"));
-    let res = resume(&r, "Pi妹妹", SID_A);
+    assert!(r.env.claim_opening(SID_A, &id));
+    let res = resume_as(&r, &id, "Pi妹妹", SID_A);
     assert_eq!(res.status, "failed", "{}", res.detail);
     assert!(res.detail.contains(crate::launch::opening::BUSY), "{}", res.detail);
     assert!(r.env.pi_launched.lock().unwrap().is_empty(), "不能呼叫開 pi");
     // 解除後開得了，而且開完登記還在：第二次喚醒被擋
-    r.env.release_opening(SID_A, "Pi妹妹");
-    assert_eq!(resume(&r, "Pi妹妹", SID_A).status, "ok");
-    assert!(!r.env.claim_opening(SID_A, "Pi妹妹"), "pi 喚醒有登記");
+    r.env.release_opening(SID_A, &id);
+    assert_eq!(resume_as(&r, &id, "Pi妹妹", SID_A).status, "ok");
+    assert!(!r.env.claim_opening(SID_A, &id), "pi 喚醒有登記");
 }
 
 #[test]
@@ -3440,12 +3483,13 @@ fn pi_喚醒_開不起來或沒上線_解除登記_之後能再喚醒() {
         } else {
             r.env.pi_launch_registers.store(false, Ordering::SeqCst);
         }
-        assert_ne!(resume(&r, "Pi妹妹", SID_A).status, "ok");
-        assert!(r.env.claim_opening(SID_A, "Pi妹妹"), "失敗就解除了登記，這裡才登記得到");
-        r.env.release_opening(SID_A, "Pi妹妹");
+        let id = rig_closed(&r, "pi", "Pi妹妹", SID_A);
+        assert_ne!(resume_as(&r, &id, "Pi妹妹", SID_A).status, "ok");
+        assert!(r.env.claim_opening(SID_A, &id), "失敗就解除了登記，這裡才登記得到");
+        r.env.release_opening(SID_A, &id);
         r.env.pi_launch_fail.store(false, Ordering::SeqCst);
         r.env.pi_launch_registers.store(true, Ordering::SeqCst);
-        assert_eq!(resume(&r, "Pi妹妹", SID_A).status, "ok", "之後再喚醒不被擋");
+        assert_eq!(resume_as(&r, &id, "Pi妹妹", SID_A).status, "ok", "之後再喚醒不被擋");
     }
 }
 
@@ -3454,9 +3498,10 @@ fn pi_喚醒_與_claude_共用登記_同名正在開_也被擋() {
     let r = rig(Opt::default());
     put_pi_file(&r, SID_A, SID_A);
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
-    // Claude 那條路用別的對話編號、同一個名字登記：名字鍵相同就擋
-    assert!(r.env.claim_opening("claude-sid-other", "Pi妹妹"));
-    let res = resume(&r, "Pi妹妹", SID_A);
+    // Claude 那條路用別的對話編號、同一位（同一個夥伴代號）登記：「這是誰」相同就擋
+    let id = rig_closed(&r, "pi", "Pi妹妹", SID_A);
+    assert!(r.env.claim_opening("claude-sid-other", &id));
+    let res = resume_as(&r, &id, "Pi妹妹", SID_A);
     assert!(res.status == "failed" && res.detail.contains(crate::launch::opening::BUSY), "{}", res.detail);
     assert!(r.env.pi_launched.lock().unwrap().is_empty());
 }

@@ -53,11 +53,11 @@ impl OpsEnv for LocalEnv {
     fn mod_probe_ms(&self) -> u64 {
         self.0.mod_probe_ms()
     }
-    fn claim_opening(&self, session: &str, name: &str) -> bool {
-        self.0.claim_opening(session, name)
+    fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
+        self.0.claim_opening(session, who)
     }
-    fn release_opening(&self, session: &str, name: &str) {
-        self.0.release_opening(session, name)
+    fn release_opening(&self, session: &str, who: &PartnerId) {
+        self.0.release_opening(session, who)
     }
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.0.launch_config()
@@ -90,8 +90,8 @@ impl OpsEnv for LocalEnv {
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         self.0.session_partners(session)
     }
-    fn screen_code(&self, name: &str) -> Option<&'static str> {
-        self.0.screen_code(name)
+    fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
+        self.0.screen_code(partner)
     }
 }
 

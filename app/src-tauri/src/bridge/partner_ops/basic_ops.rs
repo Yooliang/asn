@@ -85,8 +85,9 @@ impl PartnerOps {
         ok(if kept { "已結束 Claude；原本的終端機分頁會留下" } else { "已關閉視窗" }, Some(json!({ "pid": t.pid, "kept_terminal": kept })))
     }
 
-    /// 關掉目標、照 `argv` 開新視窗、等同名的新視窗出現。new_sid_required＝新視窗的 sessionId 必須和舊的不同（轉交）
-    pub(super) fn reopen(&self, op: Option<&Op>, t: &switch::Target, new_name: &str, argv: Vec<String>, new_sid_required: bool) -> OpResult {
+    /// 關掉目標、照 `argv` 開新視窗、等同名的新視窗出現。new_sid_required＝新視窗的 sessionId 必須和舊的不同（轉交）。
+    /// `partner`＝這一位夥伴的代號（逾時時照它問讀畫面的判斷，看新視窗是不是卡在確認畫面；沒有就只回原句）
+    pub(super) fn reopen(&self, op: Option<&Op>, partner: Option<&PartnerId>, t: &switch::Target, new_name: &str, argv: Vec<String>, new_sid_required: bool) -> OpResult {
         let os = self.env.os();
         let (host, allowed, in_wt) = match self.guard(t) {
             Ok(g) => g,
@@ -152,7 +153,8 @@ impl PartnerOps {
                     Some(n) => format!("{n}；新視窗已送出，但一直沒看到同名的新視窗出現"),
                 };
                 // 讀畫面看到新視窗卡在信任資料夾／略過權限同意：接在原句後面講清楚要本人到終端自己選
-                match crate::launch::stuck_notice::message_for(new_name, self.env.screen_code(new_name)) {
+                let code = partner.and_then(|p| self.env.screen_code(p));
+                match crate::launch::stuck_notice::message_for(&DisplayName::new(new_name), code) {
                     Some(m) => unconfirmed(format!("{base}。{m}")),
                     None => unconfirmed(base),
                 }
@@ -190,7 +192,7 @@ impl PartnerOps {
             Err(e) => return failed(e),
         };
         let argv = switch::rewrite_args_opts(&t2.args, Some(&t2.session_id), new, switch::current_model(&t2.args).as_deref(), None);
-        self.reopen(None, &t2, new, argv, false)
+        self.reopen(None, self.partner_of(&op.partner_id).as_ref(), &t2, new, argv, false)
     }
 
     pub(super) fn model(&self, op: &Op, t: switch::Target) -> OpResult {

@@ -92,7 +92,7 @@ async fn run_chain(screens: &[(&str, u64)]) -> H {
         let _ = take_pending();
         for (cmd, at) in screens {
             let screen = format!("──────\n echo {cmd}\n{box_screen}");
-            w.tick("T-乙", Some(&screen), *at, &|_| {});
+            w.tick(&crate::partner::id::DisplayName::new("T-乙"), Some(&screen), *at, &|_| {});
         }
         take_pending()
     };

@@ -140,11 +140,10 @@ pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: 
 /// 背景讀 Claude 夥伴視窗的畫面，判斷卡在哪（todo-next-162）。Windows 預設開；只標狀態與提醒本人，沒有按鈕，也不送字
 #[cfg(feature = "gui")]
 pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
-    use super::screen_watch::{match_sessions, pace_of, Schedule, ENV_SCREEN_WATCH, TICK_MS};
+    use super::screen_watch::{pace_of, Schedule, ENV_SCREEN_WATCH, TICK_MS};
     if !super::screen_watch::enabled(crate::flags::switch_raw(ENV_SCREEN_WATCH).as_deref()) || std::env::args().any(|a| a == "--shot") {
         return;
     }
-    let sessions_dir = crate::identity::home_dir().join(".claude").join("sessions");
     let asn_dir = crate::identity::home_dir().join(".asn");
     let (status_dir, screen_dir) = (asn_dir.join("status"), asn_dir.join(crate::bridge::roster::SCREEN_DIR));
     // 統計行寫進機器資料夾的 ui.log，和前端的紀錄同一份（ui_log::append 的另一個呼叫端也是 work_dir）
@@ -173,11 +172,18 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 continue;
             }
             let now = crate::heartbeat::now_ms();
-            // 活著的 session（程序還在、建立時間相符）。還沒有檔案的視窗這一輪不讀，名單也沒有那一列可標
-            let live = crate::bridge::roster::read_sessions_with(&sessions_dir, crate::heartbeat::session_alive, 0, "").unwrap_or_default();
-            let sessions: Vec<(String, String)> = super::screen_watch::sessions_with_id(live);
+            // 每扇視窗現在的對話編號，照列上記的夥伴代號問目錄（#2479）：同名的兩扇各有各的，不會互相混；
+            // 列上還沒有代號、目錄裡那一位不在線上或沒有對話編號的，這一輪不列（名單也沒有那一列可標）
             let all = terms.watched_partners();
-            let matched: Vec<(String, String)> = match_sessions(&all, &sessions).into_iter().filter(|(_, sid)| crate::bridge::roster::valid_sid(sid)).collect();
+            let rows = terms.row_partners();
+            let matched: Vec<(String, String)> = all
+                .iter()
+                .filter_map(|(id, _)| {
+                    let partner = rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner)?;
+                    Some((id.clone(), terms.session_of_partner(partner)?))
+                })
+                .filter(|(_, sid)| crate::bridge::roster::valid_sid(sid))
+                .collect();
             let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
             let mut windows: Vec<(String, super::screen_watch::Pace)> = Vec::new();
             for (id, _) in &all {
@@ -194,8 +200,8 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             }
             notices.retain(|id, _| windows.iter().any(|(w, _)| w == id));
             let sid_of = |id: &str| matched.iter().find(|(w, _)| w == id).map(|(_, sid)| sid.as_str());
-            let rows = terms.row_partners();
             let partner_of = |id: &str| rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner);
+            let noticed = terms.notice_partners();
             stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).filter_map(|(id, _)| super::stuck_prompt::key_for(partner_of(id), sid_of(id))).collect::<Vec<_>>());
             // 統計（#2460）：這一輪被每分鐘配額擋掉就記進 cli-gate 的統計行（只計數，不影響排程）
             let capped_before = schedule.capped_total();
@@ -213,7 +219,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 // 讀到畫面才比對；讀失敗不算框消失（不重置計時）
                 if let (Some((_, name)), Ok(seen)) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
                     let text = seen.as_ref().map(|(_, t)| t.as_str());
-                    stuck.tick_session(&id, name, partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
+                    stuck.tick_session(&id, &DisplayName::new(name), partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
                 }
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
                 let code = result.as_ref().ok().copied().flatten();
@@ -221,15 +227,16 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     write_screen_code(&screen_dir, sid, code, now);
                 }
                 match (code, all.iter().find(|(w, _)| *w == id)) {
-                    (Some(code), Some((_, name))) => match notice_for(name, code) {
+                    (Some(code), Some((_, name))) => match notice_for(&DisplayName::new(name), code) {
                         Some(n) => {
-                            notices.insert(id.clone(), PartnerNotice { partner_id: partner_of(&id).cloned(), ..n });
+                            let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
+                            notices.insert(id.clone(), PartnerNotice { partner_id, ..n });
                             attention_logged.remove(&id);
                         }
                         None => {
                             notices.remove(&id);
                             if attention_logged.insert(id.clone()) {
-                                note(now, &attention_log_line(name));
+                                note(now, &attention_log_line(&DisplayName::new(name)));
                             }
                         }
                     },

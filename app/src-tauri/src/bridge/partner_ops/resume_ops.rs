@@ -7,6 +7,10 @@ impl PartnerOps {
     /// 每一步都是守門：格式、已在線、對話紀錄（只認檔名）、資料夾白名單、本機開關，任何一關不過就什麼都不開。
     pub(super) fn resume(&self, op: &Op) -> OpResult {
         let (name, sid) = (op.name.as_str(), op.session_id.as_str());
+        // 「正在開」的登記照夥伴代號記（`execute` 已經確認過這一位目錄認得；這裡再擋一次，不退回拿名字登記）
+        let Some(partner) = self.partner_of(&op.partner_id) else {
+            return failed(addressed::UNKNOWN_PARTNER);
+        };
         // 1. sessionId 要過格式才會被當檔名用；不合格就連資料夾都不碰
         if !roster::valid_sid(sid) {
             return failed("這位夥伴沒有可接回的對話編號，只能開新的夥伴");
@@ -44,7 +48,7 @@ impl PartnerOps {
         // 3. 找對話紀錄，從裡面取原本的工作資料夾；不是 Claude 的就看是不是 pi 的對話檔（#468）
         let Some(cwd) = find_transcript_cwd(&self.dirs.projects, sid) else {
             if let Some(found) = self.find_pi_session(sid) {
-                return self.resume_pi(name, found);
+                return self.resume_pi(name, &partner, found);
             }
             if let Some(why) = self.pi_no_record_reason(sid) {
                 return failed(why);
@@ -103,11 +107,11 @@ impl PartnerOps {
             return failed(CONSENT_OFF);
         }
         // 別條路（例如重開機後的自動接回）剛登記要開同一位、視窗還沒上線：不開第二個（兩個視窗寫同一段對話會互相覆蓋）
-        if !self.env.claim_opening(sid, name) {
+        if !self.env.claim_opening(sid, &partner) {
             return failed(format!("{}，請稍候幾秒再看名單", crate::launch::opening::BUSY));
         }
         if let Err(e) = self.env.launch(&plan) {
-            self.env.release_opening(sid, name);
+            self.env.release_opening(sid, &partner);
             return failed(format!("開不起來：{e}"));
         }
         // 開在哪種終端：退到原生主控台時記下原因（#1698）；只進結果的選填欄位與 log，舊版用戶端不認得也不受影響
@@ -140,8 +144,8 @@ impl PartnerOps {
                 None => ok(format!("視窗已喚醒{renamed_note}"), Some(json!({ "pid": pid, "session_id": session }))),
             },
             _ => {
-                self.env.release_opening(sid, name);
-                unconfirmed(crate::launch::stuck_notice::with_screen(name, self.env.screen_code(name), WAKE_UNCONFIRMED))
+                self.env.release_opening(sid, &partner);
+                unconfirmed(crate::launch::stuck_notice::with_screen(&DisplayName::new(name), self.env.screen_code(&partner), WAKE_UNCONFIRMED))
             }
         }
     }
@@ -180,7 +184,7 @@ impl PartnerOps {
 
     /// 喚醒 pi（#468）：在對話檔記的資料夾、用同一段對話（--session）和原本的名字開一個由 ASN 管理的 pi；
     /// 檢查照開新夥伴（遠端開關、資料夾白名單、名字規則、同名）。登記上名單才算成功，失敗照實回報並附手動接回的指令
-    pub(super) fn resume_pi(&self, name: &str, found: super::engines::pi_adopt::Found) -> OpResult {
+    pub(super) fn resume_pi(&self, name: &str, partner: &PartnerId, found: super::engines::pi_adopt::Found) -> OpResult {
         let manual = super::engines::pi_adopt::manual_command(&found);
         let config = match self.env.launch_config() {
             Ok(c) => c,
@@ -201,14 +205,14 @@ impl PartnerOps {
             return failed(CONSENT_OFF);
         }
         // 別條路（Claude 夥伴的喚醒、自動接回）剛登記要開同一位、視窗還沒上線：不開第二個（和 Claude 夥伴共用同一份登記）
-        if !self.env.claim_opening(&found.session_id, name) {
+        if !self.env.claim_opening(&found.session_id, partner) {
             return failed(format!("{}，請稍候幾秒再看名單", crate::launch::opening::BUSY));
         }
         let session = crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy());
         let pid = match self.env.launch_pi_session(&config, name, &req.cwd, &session) {
             Ok(p) => p,
             Err(e) => {
-                self.env.release_opening(&found.session_id, name);
+                self.env.release_opening(&found.session_id, partner);
                 return failed(format!("pi 沒開起來（{e}）。對話檔還在，可以手動接回：{manual}"));
             }
         };
@@ -218,7 +222,7 @@ impl PartnerOps {
             super::engines::pi_control::window_session_id(&home, name, self.env.now_ms(), |p| os.alive(p)).is_some()
         });
         if !appeared {
-            self.env.release_opening(&found.session_id, name);
+            self.env.release_opening(&found.session_id, partner);
             return unconfirmed(format!("pi 開了，但還沒出現在名單上（可能卡在啟動，或 ASN 的 pi 擴充沒載入）。對話檔還在，可以手動接回：{manual}"));
         }
         ok("已喚醒：用同一段對話開了由 ASN 管理的 pi", Some(json!({ "kind": "pi_resume", "pid": pid, "session_id": found.session_id })))
@@ -286,7 +290,7 @@ impl PartnerOps {
         // 讀不到才用它啟動時的參數；兩邊都沒有就不指定（用啟動設定的預設）。新視窗用的模型寫進結果，讓人看得到（不再默默變笨）
         let (model, model_basis) = pick_handover_model(transcript.as_deref().and_then(last_assistant_model), switch::current_model(&t2.args));
         let argv = switch::rewrite_args_opts(&t2.args, None, &t2.name, model.as_deref(), Some(&prompt));
-        let mut r = self.reopen(Some(op), &t2, &t2.name.clone(), argv, true);
+        let mut r = self.reopen(Some(op), Some(&partner), &t2, &t2.name.clone(), argv, true);
         if r.status != "failed" {
             let extra = json!({ "handoff_path": path.to_string_lossy(), "handoff_done": complete, "model": model, "model_basis": model_basis });
             match r.result.as_mut().and_then(Value::as_object_mut) {

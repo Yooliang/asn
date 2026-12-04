@@ -451,15 +451,16 @@ mod tests {
     /// 主控台請求的本體要有照夥伴代號認人的 `.addressed(`
     #[test]
     fn 守門_前端命令的夥伴名字都登記了直接交下游或不比視窗() {
-        // 直接交下游：下游拿名字逐字比 sessions 檔的現名。主控台兩個命令只有剛開、還沒有代號的請求照名字找，其他照代號。
+        // 直接交下游：下游拿名字逐字比 sessions 檔的現名。主控台兩個命令只有剛開、還沒有代號的請求照名字找，其他照代號；
+        // 子代理、背景工作、換模型四個命令一律照代號（入口先 `.addressed(` 問目錄認出程序，下游沒有名字可比）。
         // (命令, 本體必須出現的字樣)
         const DIRECT: &[(&str, &[&str])] = &[
-            ("subagents_query", &[]),
-            ("tasks_query", &[]),
+            ("subagents_query", &[".addressed("]),
+            ("tasks_query", &[".addressed("]),
             ("partner_console_query", &[".addressed("]),
             ("partner_console_set", &[".addressed("]),
-            ("model_switch_query", &[]),
-            ("model_switch_run", &[]),
+            ("model_switch_query", &[".addressed("]),
+            ("model_switch_run", &[".addressed("]),
         ];
         // 不比 sessions：(命令, 理由)。理由要寫「下游比的是什麼」或「根本不是夥伴視窗的名字」
         const KEEP: &[(&str, &str)] = &[
@@ -482,7 +483,7 @@ mod tests {
             ("device_rename", "改的是這台裝置的名字，不是夥伴視窗"),
             ("relay_attachment_save", "name 是附件存檔的檔名，不是夥伴名字"),
         ];
-        // 另外三項的命令名拆開寫：別的守門（relay.rs 掃 bridge 資料夾、term.rs 掃全 src）禁止這幾個字串出現在別的檔，
+        // 另外兩項的命令名拆開寫：別的守門（relay.rs 掃 bridge 資料夾、term.rs 掃全 src）禁止這幾個字串出現在別的檔，
         // 照那邊的慣例用 concat 拼，免得這份登記表自己命中它們
         let split = |a: &str, b: &str| [a, b].concat();
         let extra: [(String, &str); 2] = [
