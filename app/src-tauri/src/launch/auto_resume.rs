@@ -7,33 +7,17 @@
 //! 結果寫進狀態檔給畫面顯示「已自動接回 N 位」與接不回來的名字，不含對話內容。
 use super::mux_watch::Member;
 use crate::bridge::known::{same_boot, KnownEntry};
-use crate::partner::id::PartnerId;
+use crate::partner::id::{PartnerId, SessionId};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-/// 同名視窗還活著，或這段對話已經有活著的 Claude 視窗在用（共用判斷見 live_process::session_holders）：都不再開第二個
-pub(crate) fn already_live(os: &dyn super::switch::Os, sessions: &[Value], name_live: bool, session: &str) -> bool {
-    name_live || !super::live_process::session_holders(os, &os.processes(), sessions, session, None).is_empty()
-}
-
-/// 同名視窗還活著（#2498 Q4）：活視窗 `live`（現名，對話編號）裡，現名與 `name` 是同一個名字就算；
-/// 名單顯示開關打開時（`show_effective`），再把「ASN 用的名字」也算進去：視窗現名不合規則時 ASN 沿用最後合規名，
-/// 那個名字在名單上就是它，接回一位同名的夥伴會開出兩個 ASN 用的名字相同的視窗。
-/// ASN 用的名字的算法與 `Core` 一致（`name_gate::effective`，最後合規名問 `last_good`＝`Known::last_good_for`，冷啟動時兩邊同一個來源）。
-/// 同一段對話（`session`）自己的視窗不用 ASN 用的名字比（本來就由對話編號的判斷擋下）；沒有對話編號、沒有記錄時只用現名。
-/// 開關關著時完全不查 `last_good`，行為與只比現名相同。比名字一律用 `name_gate::same_name`
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(crate) fn name_live_in(live: &[(String, Option<String>)], name: &str, session: &str, show_effective: bool, last_good: impl Fn(&str) -> Option<String>) -> bool {
-    use crate::bridge::name_gate::same_name;
-    // 現名同名：不論是不是同一段對話都算（既有規則）
-    if live.iter().any(|(raw, _)| same_name(raw, name)) {
-        return true;
-    }
-    // ASN 用的名字：與開窗前的撞名檢查共用同一個換算（resume_name::live_seen_as），只看別段對話的視窗
-    let others: Vec<(String, Option<String>)> = live.iter().filter(|(_, sid)| sid.as_deref() != Some(session)).cloned().collect();
-    super::resume_name::live_seen_as(others, name, show_effective, last_good).iter().any(|(n, _)| n == name)
+/// 這段對話已經有活著的 Claude 視窗在用（共用判斷見 live_process::session_holders）：不再開第二個。
+/// 只認對話編號，不認名字：同名的另一位夥伴（另一段對話）開著，不代表這一位已經開著——
+/// 名字被占用的情形由開窗前的撞名檢查（`resume_name::ensure_name_free`，`start_resumed_window` 內）擋下並講白話原因
+pub(crate) fn already_live(os: &dyn super::switch::Os, sessions: &[Value], session: &str) -> bool {
+    !super::live_process::session_holders(os, &os.processes(), sessions, session, None).is_empty()
 }
 
 /// 接回結果，畫面讀（在資料資料夾）
@@ -125,11 +109,11 @@ pub trait Deps {
     fn sleep(&self, ms: u64);
     fn free_bytes(&self) -> Option<u64>;
     fn login(&self) -> Login;
-    /// 同名或同一段對話已經有活著的視窗
-    fn live(&self, name: &str, session: &str) -> bool;
+    /// 這一位的那段對話已經有活著的視窗（只看對話編號，不看名字）
+    fn live(&self, entry: &KnownEntry) -> bool;
     fn launch(&self, entry: &KnownEntry) -> Result<(), String>;
     /// 剛開出來的這位是不是退回系統終端（原生主控台）開的。預設不是
-    fn opened_native(&self, _name: &str) -> bool {
+    fn opened_native(&self, _entry: &KnownEntry) -> bool {
         false
     }
     /// 開了卻一直沒上線：解除「正在開」的登記（見 opening.rs），本人之後手動喚醒才不會被擋。預設什麼都不做
@@ -138,8 +122,8 @@ pub trait Deps {
     fn still_starting(&self, _entry: &KnownEntry) -> bool {
         false
     }
-    /// 開出來的視窗上線了（有活著的同名 session 檔）
-    fn appeared(&self, name: &str) -> bool;
+    /// 開出來的視窗上線了（有活著的、同一段對話的 session 檔）
+    fn appeared(&self, entry: &KnownEntry) -> bool;
     /// 這一輪接回的原因（寫進結果給畫面顯示）。預設空＝重開機
     fn cause(&self) -> &'static str {
         ""
@@ -227,7 +211,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
         }
         push(&st, "running");
         // 已經開著（本人先按了接回、或別的路徑開的）：不重開，也不算自動接回
-        if deps.live(&e.name, &e.facts.session) {
+        if deps.live(e) {
             st.total -= 1;
             st.skipped.push(Skipped { name: e.name.clone(), reason: SKIP_OPEN.to_string() });
             continue;
@@ -243,10 +227,10 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             continue;
         }
         let until = deps.now() + APPEAR_WAIT_MS;
-        let mut up = deps.appeared(&e.name);
+        let mut up = deps.appeared(e);
         while !up && deps.now() < until {
             deps.sleep(APPEAR_POLL_MS);
-            up = deps.appeared(&e.name);
+            up = deps.appeared(e);
         }
         // 程序還活著＝只是啟動得慢：保留「正在開」登記，手動喚醒才不會再開第二個；程序也沒了才解除
         if !up && !deps.still_starting(e) {
@@ -255,7 +239,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
         if up {
             st.resumed.push(e.name.clone());
             // 開在系統終端（退回原生主控台）而不是共用的終端服務：畫面要講明，不能悄悄退回（#1867）
-            if deps.opened_native(&e.name) {
+            if deps.opened_native(e) {
                 st.native.push(e.name.clone());
             }
         } else if e.facts.hidden {
@@ -363,7 +347,7 @@ fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool,
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
     let entries = crash_entries(members, known.entries(), &known.archived_ids());
     let pre_skipped = archived_skips(members, &known.archived_ids());
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), opened: Default::default(), cause: why.cause, native: Default::default(), used: Default::default(), pre_skipped };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped };
     resume_entries_why(work_dir, entries, resume, why, &deps, || RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
 }
 
@@ -540,74 +524,59 @@ struct RealDeps {
     /// 橋工作資料夾：開機接回與開窗前的同名檢查，在名單顯示開關打開後要讀 known-partners.json 算活視窗的 ASN 用的名字（關著不讀）
     work_dir: std::path::PathBuf,
     sessions: std::path::PathBuf,
-    /// 開出來的視窗的程序編號（名字 → pid），隱藏視窗沒上線時要靠它把視窗顯示出來
-    opened: std::sync::Mutex<std::collections::HashMap<String, u32>>,
+    /// 接回時開出來的視窗（照對話編號記）：實際用的名字與程序編號，顯示隱藏視窗時要用
+    launched: Launched,
     /// 接回的原因（重開機是空；終端服務中斷見 `mux_watch::CAUSE`）
     cause: &'static str,
-    /// 退回系統終端（原生主控台）開出來的夥伴名字（開窗後讀 `win_term::take_native_why`，同一個執行緒）
-    native: std::sync::Mutex<std::collections::HashSet<String>>,
-    /// 存檔名 → 接回時實際用的名字（對話現名，#2493）：等上線、顯示視窗都要用實際的名字，存檔名可能是舊的
-    used: UsedNames,
+    /// 退回系統終端（原生主控台）開出來的夥伴的對話編號（開窗後讀 `win_term::take_native_why`，同一個執行緒）
+    native: std::sync::Mutex<std::collections::HashSet<SessionId>>,
     /// 名單之外事先排掉的夥伴（本人封存的），寫進結果的 skipped
     pre_skipped: Vec<Skipped>,
 }
 
-/// 存檔名 → (接回時實際用的名字, 對話編號)。等上線、解除「正在開」登記、顯示視窗都查這張，不用存檔裡可能已經舊了的名字
+/// 接回時開出來的一個視窗
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+struct LaunchedWindow {
+    /// 接回時實際用的名字（對話現名，#2493）：顯示視窗要用它，存檔名可能已經是舊的
+    shown_as: String,
+    pid: u32,
+}
+
+/// 接回時開出來的視窗，照對話編號記（同名的兩位夥伴不會互相蓋掉）
 #[derive(Default)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(crate) struct UsedNames(std::sync::Mutex<std::collections::HashMap<String, (String, String)>>);
+pub(crate) struct Launched(std::sync::Mutex<std::collections::HashMap<SessionId, LaunchedWindow>>);
 
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-impl UsedNames {
-    pub(crate) fn record(&self, stored: &str, used: &str, session: &str) {
-        if let Ok(mut m) = self.0.lock() {
-            m.insert(stored.to_string(), (used.to_string(), session.to_string()));
-        }
+impl Launched {
+    fn record(&self, session: &str, shown_as: &str, pid: u32) {
+        let (Ok(sid), Ok(mut m)) = (session.parse::<SessionId>(), self.0.lock()) else { return };
+        m.insert(sid, LaunchedWindow { shown_as: shown_as.to_string(), pid });
     }
 
     /// 這位接回時實際用的名字；還沒開過就是存檔名
-    pub(crate) fn name_of(&self, stored: &str) -> String {
-        self.0.lock().ok().and_then(|m| m.get(stored).map(|(n, _)| n.clone())).unwrap_or_else(|| stored.to_string())
+    fn shown_as(&self, e: &KnownEntry) -> String {
+        let found = e.facts.session.parse::<SessionId>().ok().and_then(|sid| self.0.lock().ok().and_then(|m| m.get(&sid).map(|w| w.shown_as.clone())));
+        found.unwrap_or_else(|| e.name.clone())
     }
 
-    fn session_of(&self, stored: &str) -> Option<String> {
-        self.0.lock().ok().and_then(|m| m.get(stored).map(|(_, s)| s.clone()))
+    fn pid_of(&self, e: &KnownEntry) -> Option<u32> {
+        let sid = e.facts.session.parse::<SessionId>().ok()?;
+        self.0.lock().ok().and_then(|m| m.get(&sid).map(|w| w.pid))
     }
 }
 
-/// 開出來的視窗上線了：活著的視窗裡有「實際用的名字」而且是同一段對話（接回後對話編號不變，只比名字會認到別段對話的同名視窗）
+/// 開出來的視窗上線了：活著的視窗（`live`＝它們的對話編號）裡有同一段對話。
+/// 接回後對話編號不變，所以只認編號：名字可能被改過、也可能和別段對話的視窗同名
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(crate) fn appeared_in(live: &[(String, Option<String>)], used: &UsedNames, stored: &str) -> bool {
-    let (name, session) = (used.name_of(stored), used.session_of(stored));
-    live.iter().any(|(n, sid)| match session.as_deref() {
-        // 以對話編號為準，不要求名字相同（對話自己的名字不合規則時，程序記錄回報的是對話自己的名字）
-        Some(s) => sid.as_deref() == Some(s),
-        // 還沒記過對話編號（沒開過）：退回比名字
-        None => *n == name,
-    })
+pub(crate) fn appeared_in(live: &[String], session: &str) -> bool {
+    !session.is_empty() && live.iter().any(|sid| sid == session)
 }
 
-/// 沒上線時解除「正在開」登記：登記時用的是實際名字，解除也要用同一個
+/// 沒上線時解除「正在開」登記：登記時用的是這一位的代號（舊存檔的列沒有代號就只有對話編號），解除也要用同一個
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(crate) fn release_for(used: &UsedNames, e: &KnownEntry) {
-    super::opening::release(&e.facts.session, &used.name_of(&e.name));
-}
-
-#[cfg(feature = "gui")]
-impl RealDeps {
-    /// 這位接回時實際用的名字；還沒開過就是存檔名
-    fn used_name(&self, stored: &str) -> String {
-        self.used.name_of(stored)
-    }
-
-    /// 同名視窗還活著（名字的判斷維持原樣，用心跳的存活規則）
-    fn live_name(&self, name: &str, session: &str) -> bool {
-        let live: Vec<(String, Option<String>)> = crate::bridge::roster::read_sessions_with(&self.sessions, crate::heartbeat::session_alive, 0, "").unwrap_or_default().into_iter().map(|w| (w.name, w.session_id)).collect();
-        let show = crate::bridge::name_gate::display_effective();
-        // 開關關著就不讀存檔；讀不到存檔（Known::load 回空）＝沒有記錄，只比現名
-        let known = show.then(|| crate::bridge::known::Known::load(&self.work_dir.join(crate::bridge::known::KNOWN_FILE), crate::heartbeat::now_ms()));
-        name_live_in(&live, name, session, show, |s| known.as_ref().and_then(|k| k.last_good_for(s)))
-    }
+pub(crate) fn release_for(e: &KnownEntry) {
+    super::opening::release(&e.facts.session, super::opening::Opener::of(e.id.as_ref()));
 }
 
 #[cfg(feature = "gui")]
@@ -630,12 +599,13 @@ impl Deps for RealDeps {
             LoginState::Unknown(_) => Login::Unknown,
         }
     }
-    fn live(&self, name: &str, session: &str) -> bool {
-        // 對話編號改用共用判斷（session 記錄＋命令列帶 --resume 的程序，手開、被改過名字的視窗也算）；名字維持原判斷
-        already_live(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), self.live_name(name, session), session)
+    fn live(&self, e: &KnownEntry) -> bool {
+        // 只看對話編號（session 記錄＋命令列帶 --resume 的程序，手開、被改過名字的視窗也算）；
+        // 同名但是另一段對話的視窗不算：名字被占用由 start_resumed_window 開窗前的撞名檢查擋下
+        already_live(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), &e.facts.session)
     }
     fn unclaim(&self, e: &KnownEntry) {
-        release_for(&self.used, e);
+        release_for(e);
     }
     fn still_starting(&self, e: &KnownEntry) -> bool {
         super::live_process::real_resumes(&e.facts.session)
@@ -645,24 +615,22 @@ impl Deps for RealDeps {
         // 一般使用者從畫面選的資料夾記在本機同意清單（launch-prefs.json），不在 launcher.json；併進來才接得回來
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();
-        let (pid, used) = super::local::start_resumed_window(&config, &self.work_dir, &e.name, &e.facts.cwd, &e.facts.session, &e.facts.perm, e.facts.hidden)?;
+        let (pid, used) = super::local::start_resumed_window(&config, &self.work_dir, e.id.as_ref(), &e.name, &e.facts.cwd, &e.facts.session, &e.facts.perm, e.facts.hidden)?;
         if used != e.name {
             // 存檔裡的名字還是舊的：視窗上線後橋會照現名登記進存檔（同一段對話以最新那列為準，#2475）；這裡不另寫存檔，免得和橋互蓋
             elog!("[接回] 存檔名與實際用的名字不同：對話 {}、存檔名 {}、實際 {}", e.facts.session, e.name, used);
         }
-        self.used.record(&e.name, &used, &e.facts.session);
-        if let Ok(mut m) = self.opened.lock() {
-            m.insert(e.name.clone(), pid);
-        }
+        self.launched.record(&e.facts.session, &used, pid);
         if super::win_term::take_native_why().is_some() {
-            if let Ok(mut n) = self.native.lock() {
-                n.insert(e.name.clone());
+            if let (Ok(sid), Ok(mut n)) = (e.facts.session.parse::<SessionId>(), self.native.lock()) {
+                n.insert(sid);
             }
         }
         Ok(())
     }
-    fn opened_native(&self, name: &str) -> bool {
-        self.native.lock().is_ok_and(|mut n| n.remove(name))
+    fn opened_native(&self, e: &KnownEntry) -> bool {
+        let Ok(sid) = e.facts.session.parse::<SessionId>() else { return false };
+        self.native.lock().is_ok_and(|mut n| n.remove(&sid))
     }
     fn cause(&self) -> &'static str {
         self.cause
@@ -671,12 +639,11 @@ impl Deps for RealDeps {
         self.pre_skipped.clone()
     }
     fn reveal(&self, e: &KnownEntry) -> bool {
-        let pid = self.opened.lock().ok().and_then(|m| m.get(&e.name).copied());
-        super::console::show_partner_window("claude", &self.used_name(&e.name), pid)
+        super::console::show_partner_window("claude", &self.launched.shown_as(e), self.launched.pid_of(e))
     }
-    fn appeared(&self, name: &str) -> bool {
-        let live: Vec<(String, Option<String>)> = crate::bridge::roster::read_sessions_with(&self.sessions, crate::heartbeat::session_alive, 0, "").unwrap_or_default().into_iter().map(|w| (w.name, w.session_id)).collect();
-        appeared_in(&live, &self.used, name)
+    fn appeared(&self, e: &KnownEntry) -> bool {
+        let live: Vec<String> = crate::bridge::roster::read_sessions_with(&self.sessions, crate::heartbeat::session_alive, 0, "").unwrap_or_default().into_iter().filter_map(|w| w.session_id).collect();
+        appeared_in(&live, &e.facts.session)
     }
     fn report(&self, status: &Status) {
         write_status(&self.data_dir, status);
@@ -698,7 +665,7 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
     if entries.is_empty() {
         return;
     }
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), opened: Default::default(), cause: "", native: Default::default(), used: Default::default(), pre_skipped: Vec::new() };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), launched: Default::default(), cause: "", native: Default::default(), pre_skipped: Vec::new() };
     let log_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-auto-resume".into()).spawn(move || {
         deps.sleep(START_DELAY_MS);

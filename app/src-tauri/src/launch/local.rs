@@ -90,14 +90,15 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         _ => None,
     };
     super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), &req.name, &launch_req.cwd, codex_model)?;
-    // 同一個名字剛被別條路開了、視窗還沒上線：不開第二個（登記見 opening.rs）
-    if !super::opening::claim("", &req.name) {
+    // 同一個手填的名字剛被別條路開了、視窗還沒上線：不開第二個（登記見 opening.rs；新夥伴還沒有代號，只能比手填的名字）
+    let typed = super::opening::Opener::Typed(req.name.clone());
+    if !super::opening::claim("", typed.clone()) {
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
     let opened = match start_window_noted(&req.name, &command, &args, &cwd, display_bg) {
         Ok(o) => o,
         Err(e) => {
-            super::opening::release("", &req.name);
+            super::opening::release("", typed);
             return Err(e);
         }
     };
@@ -196,8 +197,10 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
 /// 資料夾要在允許清單內；不走開新夥伴的每小時上限（這是本機的開機流程，不是遠端要求，一次要接回的可能超過上限）。回視窗 PID
 ///
 /// 回 (視窗 PID, 實際用的名字)：名字問 `resume_name` 出口（對話現名優先，#2493），可能和 `name`（存檔名）不同；
-/// 視窗標題、「正在開」登記、等上線都要用回的名字
-pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Path, name: &str, cwd: &str, session: &str, perm: &[String], hidden: bool) -> Result<(u32, String), String> {
+/// 視窗標題與開窗前的撞名檢查用回的名字。「正在開」登記照夥伴代號（`id`，舊存檔的列沒有代號就只靠對話編號），
+/// 不看名字，所以名字換了、或兩位同名的夥伴，都不影響登記與解除
+#[allow(clippy::too_many_arguments)]
+pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Path, id: Option<&crate::partner::id::PartnerId>, name: &str, cwd: &str, session: &str, perm: &[String], hidden: bool) -> Result<(u32, String), String> {
     let plan = plan_resumed_window(config, None, name, cwd, session, perm)?;
     let used = plan.rn.name.clone();
     // 現名可能和存檔名不同：開之前用現名再查一次，被另一段對話的活視窗用著就不開第二個同名視窗。
@@ -209,12 +212,13 @@ pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Pat
     let req = &plan;
     super::pretrust::ensure_claude_cwd_trusted("claude", &req.cwd);
     // 別條路（本人喚醒、開機接回、終端服務中斷接回）剛開了同一位、還沒上線：不開第二個。開失敗要解除，不然本人之後手動喚醒會被擋
-    if !super::opening::claim(session, &used) {
+    let opener = super::opening::Opener::of(id);
+    if !super::opening::claim(session, opener.clone()) {
         return Err(super::opening::BUSY.to_string());
     }
     let opened = start_window(&used, &plan.command, &plan.args, &plan.spawn_cwd, hidden);
     if opened.is_err() {
-        super::opening::release(session, &used);
+        super::opening::release(session, opener);
     }
     opened.map(|pid| (pid, used))
 }

@@ -32,8 +32,8 @@ fn 結果帶原因_重開機是空的不寫出來_終端服務中斷才寫() {
 #[test]
 fn _2470_沒有重開的夥伴記進_skipped() {
     let mut f = Fake::new();
-    f.live = sv(&["已開著"]);
-    f.fail_launch = sv(&["別條路開的"]);
+    f.live = vec![sid("已開著")];
+    f.fail_launch = vec![sid("別條路開的")];
     let st = run(vec![entry("已開著"), entry("別條路開的"), entry("正常")], &f);
     assert_eq!(st.total, 1, "兩位沒重開，不算在這次要接回的數字裡");
     assert_eq!(st.resumed, ["正常"]);
@@ -197,13 +197,28 @@ fn entry(name: &str) -> KnownEntry {
     KnownEntry { id: Some(test_id(name)), name: name.into(), engine: "claude".into(), facts: WindowFacts { session: format!("s-{}", name.chars().map(|c| c as u32).sum::<u32>()), cwd: "D:/w".into(), asn_opened: true, perm: sv(&["--permission-mode", "auto"]), hidden: false }, seen: 0 }
 }
 
+/// 測試夥伴的對話編號（`entry` 由名字推出來的那一個）：下面 Fake 的各清單都照對話編號認人
+fn sid(name: &str) -> String {
+    entry(name).facts.session
+}
+
+/// 同名但是不同一位的夥伴（代號與對話編號都由 `tag` 推出，名字用 `name`）
+fn twin(tag: &str, name: &str) -> KnownEntry {
+    let mut e = entry(tag);
+    e.name = name.to_string();
+    e
+}
+
 struct Fake {
     now: Cell<u64>,
     logins: RefCell<Vec<Login>>,
     free: RefCell<Vec<Option<u64>>>,
+    /// 這些對話編號的視窗還活著
     live: Vec<String>,
     launched: RefCell<Vec<String>>,
+    /// 開這些對話編號時回失敗
     fail_launch: Vec<String>,
+    /// 這些對話編號開出來之後一直沒上線
     never_appears: Vec<String>,
     states: RefCell<Vec<&'static str>>,
     running: Cell<usize>,
@@ -211,9 +226,9 @@ struct Fake {
     revealed: RefCell<Vec<String>>,
     reveal_ok: bool,
     released: RefCell<Vec<String>>,
-    /// 這些名字的視窗程序還活著（命令列帶 --resume），只是 session 檔還沒寫出來
+    /// 這些對話編號的視窗程序還活著（命令列帶 --resume），只是 session 檔還沒寫出來
     starting: Vec<String>,
-    /// 這些名字開出來時退回了系統終端（原生主控台）
+    /// 這些對話編號開出來時退回了系統終端（原生主控台）
     native: Vec<String>,
     /// 名單之外事先排掉的夥伴（正式環境由 after_mux 用 archived_skips 算好帶入）
     pre: Vec<Skipped>,
@@ -239,8 +254,8 @@ impl Deps for Fake {
     fn skipped_before(&self) -> Vec<Skipped> {
         self.pre.clone()
     }
-    fn opened_native(&self, name: &str) -> bool {
-        self.native.iter().any(|n| n == name)
+    fn opened_native(&self, e: &KnownEntry) -> bool {
+        self.native.contains(&e.facts.session)
     }
     fn now(&self) -> u64 {
         self.now.get()
@@ -254,20 +269,20 @@ impl Deps for Fake {
     fn login(&self) -> Login {
         next(&self.logins, Login::In)
     }
-    fn live(&self, name: &str, _s: &str) -> bool {
-        self.live.iter().any(|n| n == name)
+    fn live(&self, e: &KnownEntry) -> bool {
+        self.live.contains(&e.facts.session)
     }
     fn launch(&self, e: &KnownEntry) -> Result<(), String> {
         self.launched.borrow_mut().push(e.name.clone());
-        if self.fail_launch.contains(&e.name) {
-            return Err(if e.name == "別條路開的" { crate::launch::opening::BUSY.to_string() } else { "壞了".into() });
+        if self.fail_launch.contains(&e.facts.session) {
+            return Err(if e.facts.session == sid("別條路開的") { crate::launch::opening::BUSY.to_string() } else { "壞了".into() });
         }
         self.running.set(self.running.get() + 1);
         self.peak.set(self.peak.get().max(self.running.get()));
         Ok(())
     }
-    fn appeared(&self, name: &str) -> bool {
-        let up = !self.never_appears.iter().any(|n| n == name);
+    fn appeared(&self, e: &KnownEntry) -> bool {
+        let up = !self.never_appears.contains(&e.facts.session);
         if up {
             self.running.set(self.running.get().saturating_sub(1));
         }
@@ -275,10 +290,10 @@ impl Deps for Fake {
     }
     fn unclaim(&self, e: &KnownEntry) {
         self.released.borrow_mut().push(e.name.clone());
-        crate::launch::opening::release(&e.facts.session, &e.name);
+        release_for(e);
     }
     fn still_starting(&self, e: &KnownEntry) -> bool {
-        self.starting.contains(&e.name)
+        self.starting.contains(&e.facts.session)
     }
     fn reveal(&self, e: &KnownEntry) -> bool {
         self.revealed.borrow_mut().push(e.name.clone());
@@ -333,7 +348,7 @@ fn 關掉的與封存的視窗重開機後不接_沒關的照常接() {
 #[test]
 fn 別條路剛登記要開同一位_不重開_也不算失敗() {
     let mut f = Fake::new();
-    f.fail_launch = vec!["別條路開的".into()];
+    f.fail_launch = vec![sid("別條路開的")];
     let st = run(vec![entry("別條路開的"), entry("乙")], &f);
     assert_eq!(st.resumed, ["乙"]);
     assert!(st.failed.is_empty(), "{:?}", st.failed);
@@ -343,7 +358,7 @@ fn 別條路剛登記要開同一位_不重開_也不算失敗() {
 #[test]
 fn t1867_接回的視窗退回系統終端_結果裡列出名字_畫面才講得出來() {
     let mut f = Fake::new();
-    f.native = vec!["乙".into()];
+    f.native = vec![sid("乙")];
     let st = run(vec![entry("甲"), entry("乙")], &f);
     assert_eq!(st.resumed, ["甲", "乙"]);
     assert_eq!(st.native, ["乙"], "只有退回原生的那位；都在終端服務裡的不列");
@@ -356,7 +371,7 @@ fn t1867_接回的視窗退回系統終端_結果裡列出名字_畫面才講得
 #[test]
 fn 開了卻沒看到上線_解除登記_上線了的不解除() {
     let mut f = Fake::new();
-    f.never_appears = vec!["甲".into()];
+    f.never_appears = vec![sid("甲")];
     let st = run(vec![entry("甲"), entry("乙")], &f);
     assert_eq!(st.resumed, ["乙"]);
     assert_eq!(*f.released.borrow(), ["甲"], "只有沒上線的解除，本人之後手動喚醒才不會被擋");
@@ -365,28 +380,30 @@ fn 開了卻沒看到上線_解除登記_上線了的不解除() {
 #[test]
 fn 等了九十秒沒上線_但程序還活著_不解除登記_同一位再登記仍被擋() {
     let mut f = Fake::new();
-    f.never_appears = vec!["慢熱甲".into()];
-    f.starting = vec!["慢熱甲".into()];
+    f.never_appears = vec![sid("慢熱甲")];
+    f.starting = vec![sid("慢熱甲")];
     let e = entry("慢熱甲");
-    assert!(crate::launch::opening::claim(&e.facts.session, &e.name), "開窗時登記");
+    let who = crate::launch::opening::Opener::of(e.id.as_ref());
+    assert!(crate::launch::opening::claim(&e.facts.session, who.clone()), "開窗時登記");
     let st = run(vec![e.clone()], &f);
     assert!(f.released.borrow().is_empty(), "程序還活著：保留登記，讓它自然到期");
-    assert!(!crate::launch::opening::claim(&e.facts.session, "別名"), "同一個對話編號再登記要被擋");
-    assert!(!crate::launch::opening::claim("another-sid", &e.name), "同一個名字再登記要被擋");
+    assert!(!crate::launch::opening::claim(&e.facts.session, crate::launch::opening::Opener::SessionOnly), "同一個對話編號再登記要被擋");
+    assert!(!crate::launch::opening::claim("another-sid", who.clone()), "同一位（同一個代號）再登記要被擋");
     assert_eq!(st.failed.len(), 1, "照舊列為沒看到上線");
-    crate::launch::opening::release(&e.facts.session, &e.name);
+    crate::launch::opening::release(&e.facts.session, who);
 }
 
 #[test]
 fn 等了九十秒沒上線_程序也沒了_照舊解除登記() {
     let mut f = Fake::new();
-    f.never_appears = vec!["慢熱乙".into()];
+    f.never_appears = vec![sid("慢熱乙")];
     let e = entry("慢熱乙");
-    assert!(crate::launch::opening::claim(&e.facts.session, &e.name));
+    let who = crate::launch::opening::Opener::of(e.id.as_ref());
+    assert!(crate::launch::opening::claim(&e.facts.session, who.clone()));
     run(vec![e.clone()], &f);
     assert_eq!(*f.released.borrow(), ["慢熱乙"]);
-    assert!(crate::launch::opening::claim(&e.facts.session, &e.name), "解除後再登記得到");
-    crate::launch::opening::release(&e.facts.session, &e.name);
+    assert!(crate::launch::opening::claim(&e.facts.session, who.clone()), "解除後再登記得到");
+    crate::launch::opening::release(&e.facts.session, who);
 }
 
 #[test]
@@ -548,8 +565,8 @@ fn 一次一個依序接回_都成功() {
 #[test]
 fn 卡住或開不起來的算失敗_列出名字_下一位照接() {
     let mut f = Fake::new();
-    f.never_appears = vec!["甲".into()];
-    f.fail_launch = vec!["乙".into()];
+    f.never_appears = vec![sid("甲")];
+    f.fail_launch = vec![sid("乙")];
     let st = run(vec![entry("甲"), entry("乙"), entry("丙")], &f);
     assert_eq!(st.resumed, ["丙"]);
     assert_eq!(st.failed.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["甲", "乙"]);
@@ -566,7 +583,7 @@ fn 隱藏視窗沒上線_把它顯示出來並明講_沒顯示成功也要告訴
     };
     // 隱藏、沒上線、顯示成功
     let mut f = Fake::new();
-    f.never_appears = vec!["甲".into(), "乙".into(), "丙".into()];
+    f.never_appears = vec![sid("甲"), sid("乙"), sid("丙")];
     f.reveal_ok = true;
     let st = run(vec![hidden("甲"), entry("乙")], &f);
     assert_eq!(*f.revealed.borrow(), ["甲"], "只有隱藏的才顯示，看得到的視窗不動");
@@ -575,7 +592,7 @@ fn 隱藏視窗沒上線_把它顯示出來並明講_沒顯示成功也要告訴
     assert_eq!(st.failed[1].reason, NOT_SEEN);
     // 隱藏、沒上線、顯示不成功：訊息寫明怎麼辦（名單的「前台」），不能還叫人去一個到不了的視窗
     let mut f2 = Fake::new();
-    f2.never_appears = vec!["丙".into()];
+    f2.never_appears = vec![sid("丙")];
     f2.reveal_ok = false;
     let st2 = run(vec![hidden("丙")], &f2);
     assert_eq!(*f2.revealed.borrow(), ["丙"]);
@@ -588,7 +605,7 @@ fn 隱藏視窗沒上線_把它顯示出來並明講_沒顯示成功也要告訴
     assert!(f3.revealed.borrow().is_empty());
     // 開不起來：沒有視窗可顯示
     let mut f4 = Fake::new();
-    f4.fail_launch = vec!["戊".into()];
+    f4.fail_launch = vec![sid("戊")];
     run(vec![hidden("戊")], &f4);
     assert!(f4.revealed.borrow().is_empty());
 }
@@ -650,11 +667,50 @@ fn 暫停記憶體時登入失效_兩件都要過才開() {
 #[test]
 fn 已經開著的不重開_也不算接回() {
     let mut f = Fake::new();
-    f.live = vec!["甲".into()];
+    f.live = vec![sid("甲")];
     let st = run(vec![entry("甲"), entry("乙")], &f);
     assert_eq!(*f.launched.borrow(), ["乙"]);
     assert_eq!(st.resumed, ["乙"]);
     assert_eq!(st.total, 1);
+}
+
+/// 名字根治 S3（紅燈測試）：兩位夥伴同名、不同一位（代號與對話編號都不同）。
+/// 其中一位的視窗開著，不代表另一位也開著：只有「這一位自己那段對話」開著才算已經開著，另一位照常接回。
+/// 舊寫法（`live(name, session)` 把同名視窗算進去）會把第二位誤判成「已經開著」而不接回；
+/// 同名撞名由開窗前的撞名檢查負責（`start_resumed_window`），不在這一層用名字猜
+#[test]
+fn 同名的兩位夥伴_一位開著_只認對話編號_另一位照常接回() {
+    let (a, b) = (twin("甲一", "同名"), twin("甲二", "同名"));
+    assert_eq!(a.name, b.name);
+    assert_ne!(a.facts.session, b.facts.session);
+    let mut f = Fake::new();
+    f.live = vec![a.facts.session.clone()];
+    // 開著的那位被跳過並記成「已經開著」，另一位（同名）不受影響、照常接回
+    let st = run(vec![a.clone(), b.clone()], &f);
+    assert_eq!(f.launched.borrow().len(), 1, "只有沒開著的那位被開");
+    assert_eq!(st.resumed.len(), 1, "{st:?}");
+    assert_eq!(st.skipped.len(), 1, "開著的那位記成沒有重開");
+    assert_eq!((st.total, st.failed.len()), (1, 0));
+    // 反過來：開著的是 b，a 照常接回（誰先誰後都不影響，認的是對話編號）
+    let mut g = Fake::new();
+    g.live = vec![b.facts.session.clone()];
+    let st = run(vec![a.clone(), b.clone()], &g);
+    assert_eq!((g.launched.borrow().len(), st.resumed.len(), st.skipped.len()), (1, 1, 1));
+}
+
+/// 「正在開」登記照代號：同名的兩位各自登記不互擋；解除一位也不動另一位（舊寫法用名字當鍵，後一位會被前一位擋掉）
+#[test]
+fn 同名的兩位夥伴_正在開登記照代號_互不影響() {
+    use crate::launch::opening::{claim, release, Opener};
+    let (a, b) = (twin("乙一", "同名登記"), twin("乙二", "同名登記"));
+    let (wa, wb) = (Opener::of(a.id.as_ref()), Opener::of(b.id.as_ref()));
+    assert!(claim(&a.facts.session, wa.clone()));
+    assert!(claim(&b.facts.session, wb.clone()), "同名但不同一位：不被擋");
+    release_for(&a);
+    assert!(claim(&a.facts.session, wa.clone()), "解除的是 a 自己那一把");
+    assert!(!claim(&b.facts.session, wb.clone()), "b 的登記沒被 a 的解除動到");
+    release(&a.facts.session, wa);
+    release(&b.facts.session, wb);
 }
 
 #[test]
@@ -846,37 +902,48 @@ fn _2493_開機接回_現名已被另一段對話的視窗用著_不開第二個
 /// 等上線以對話編號為準（接回後編號不變），不要求名字相同；編號不同、名字相同的不算。改回要求名字相同就會紅
 #[test]
 fn _2493_開機接回_等上線以對話編號為準_不要求名字相同() {
-    let used = UsedNames::default();
-    used.record("舊名", "新名", SID_2493);
-    let w = |n: &str, s: &str| vec![(n.to_string(), Some(s.to_string()))];
-    assert!(appeared_in(&w("新名", SID_2493), &used, "舊名"));
-    // 對話自己的名字不合規則（含空格）：接回不帶 -n，程序記錄回報的是那個名字、編號相同 → 算上線
-    assert!(appeared_in(&w("含 空格", SID_2493), &used, "舊名"), "編號相同就算上線，名字不同沒關係");
-    assert!(!appeared_in(&w("新名", "別段對話"), &used, "舊名"), "編號不同、名字相同不算上線");
-    assert!(!appeared_in(&[], &used, "舊名"));
+    // `live`＝活著的視窗的對話編號。對話自己的名字不合規則（含空格）時程序記錄回報的名字也不同，所以只認編號
+    let sids = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+    assert!(appeared_in(&sids(&[SID_2493]), SID_2493), "編號相同就算上線，名字是什麼沒關係");
+    assert!(!appeared_in(&sids(&["別段對話"]), SID_2493), "編號不同（就算名字相同）不算上線");
+    assert!(!appeared_in(&[], SID_2493));
+    assert!(!appeared_in(&sids(&[""]), ""), "沒有對話編號不比");
 }
 
-/// 記下實際用的名字：存檔名查得到實際名字；沒記過就是存檔名
+/// 記下開出來的視窗：照對話編號記實際用的名字與程序編號；同名的兩位互不覆蓋；沒記過就是存檔名
 #[test]
-fn _2493_開機接回_記下實際用的名字() {
-    let used = UsedNames::default();
-    assert_eq!(used.name_of("舊名"), "舊名");
-    used.record("舊名", "新名", SID_2493);
-    assert_eq!(used.name_of("舊名"), "新名");
+fn _2493_開機接回_記下實際用的名字_照對話編號() {
+    let l = Launched::default();
+    let (a, b) = (twin("丙一", "同名"), twin("丙二", "同名"));
+    assert_eq!((l.shown_as(&a), l.pid_of(&a)), ("同名".to_string(), None), "沒記過就是存檔名");
+    l.record(&a.facts.session, "新名", 11);
+    l.record(&b.facts.session, "另一個新名", 22);
+    assert_eq!((l.shown_as(&a), l.pid_of(&a)), ("新名".to_string(), Some(11)));
+    assert_eq!((l.shown_as(&b), l.pid_of(&b)), ("另一個新名".to_string(), Some(22)), "同名的另一位沒被蓋掉");
 }
 
-/// 沒上線解除「正在開」登記：要用登記時的實際名字，用存檔名解除會留著登記、本人之後手動喚醒被擋
+/// 沒上線解除「正在開」登記：登記用夥伴代號，解除也用同一個，名字換了也解得掉；
+/// 用別的方式解除會留著登記、本人之後手動喚醒被擋
 #[test]
-fn _2493_開機接回_解除正在開登記用實際名字() {
+fn _2493_開機接回_解除正在開登記照代號() {
+    use crate::launch::opening::{claim, release, Opener};
     let sid = "dddddddd-4444-4444-8444-dddddddddddd";
     let mut e = entry("舊名");
     e.facts.session = sid.into();
-    let used = UsedNames::default();
-    used.record("舊名", "新名", sid);
-    assert!(crate::launch::opening::claim(sid, "新名"), "開窗時用實際名字登記");
-    release_for(&used, &e);
-    assert!(crate::launch::opening::claim(sid, "新名"), "解除後再登記得到（用舊名解除就會留著登記）");
-    crate::launch::opening::release(sid, "新名");
+    let who = Opener::of(e.id.as_ref());
+    assert!(claim(sid, who.clone()), "開窗時用代號登記");
+    assert!(!claim(sid, who.clone()), "登記中再登記要被擋");
+    release_for(&e);
+    assert!(claim(sid, who.clone()), "解除後再登記得到");
+    release(sid, who);
+    // 舊存檔的列沒有代號：只靠對話編號登記與解除
+    let mut old = entry("沒代號");
+    old.id = None;
+    old.facts.session = "eeeeeeee-5555-4555-8555-eeeeeeeeeeee".into();
+    assert!(claim(&old.facts.session, Opener::of(old.id.as_ref())));
+    release_for(&old);
+    assert!(claim(&old.facts.session, Opener::of(old.id.as_ref())), "沒有代號也解得掉");
+    release(&old.facts.session, Opener::SessionOnly);
 }
 
 // ---- #2498 Q4：開機接回的同名檢查要把「ASN 用的名字」算進去 ----
@@ -899,13 +966,19 @@ fn win(name: &str, sid: &str) -> Vec<(String, Option<String>)> {
     vec![(name.to_string(), Some(sid.to_string()))]
 }
 
-/// 活視窗現名不合規則、ASN 用的名字是「甲」：接回存檔名「甲」的夥伴要判同名（拿掉 ASN 用的名字那段就紅）
+/// 開窗前的撞名檢查（`start_resumed_window` 內走的那一段，開機接回與終端服務中斷接回共用）：
+/// 要用的名字被別段對話的活視窗占著嗎。名字根治 S3 之後，接回流程在這一步以前不再用名字判斷「已經開著」
+fn name_blocked(live: &[(String, Option<String>)], name: &str, session: &str, show: bool, last_good: impl Fn(&str) -> Option<String>) -> bool {
+    let seen = super::super::resume_name::live_seen_as(live.to_vec(), name, show, last_good);
+    super::super::resume_name::name_held_by_other(&seen, name, session)
+}
+
+/// 活視窗現名不合規則、ASN 用的名字是「甲」：接回存檔名「甲」的夥伴，開窗前的撞名檢查要擋（拿掉 ASN 用的名字那段就紅）
 #[test]
-fn _2498_q4_現名不合規_asn_用的名字是甲_接回甲判同名() {
+fn _2498_q4_現名不合規_asn_用的名字是甲_接回甲被撞名檢查擋下() {
     let (_d, k) = known_with("甲", SID_OTHER);
     let live = win("含 空格 的 名字", SID_OTHER);
-    assert!(name_live_in(&live, "甲", SID_2493, true, |s| k.last_good_for(s)), "ASN 用的名字撞上了");
-    // 判同名之後走 run 既有的路徑（跳過、記成「已經開著」，不新增原因），見 已經開著的不重開_也不算接回
+    assert!(name_blocked(&live, "甲", SID_2493, true, |s| k.last_good_for(s)), "ASN 用的名字撞上了");
 }
 
 /// 開關關著：不算第二個名字，行為與只比現名相同（就算存檔有記錄也不看）
@@ -914,7 +987,7 @@ fn _2498_q4_開關關著_只比現名_行為不變() {
     let (_d, k) = known_with("甲", SID_OTHER);
     let called = std::cell::Cell::new(false);
     let live = win("含 空格 的 名字", SID_OTHER);
-    assert!(!name_live_in(&live, "甲", SID_2493, false, |s| {
+    assert!(!name_blocked(&live, "甲", SID_2493, false, |s| {
         called.set(true);
         k.last_good_for(s)
     }));
@@ -928,28 +1001,21 @@ fn _2498_q4_開關關著_只比現名_行為不變() {
 fn _2498_q4_同一段對話自己的視窗不算撞名() {
     let (_d, k) = known_with("甲", SID_2493);
     let live = win("含 空格 的 名字", SID_2493);
-    assert!(!name_live_in(&live, "甲", SID_2493, true, |s| k.last_good_for(s)));
+    assert!(!name_blocked(&live, "甲", SID_2493, true, |s| k.last_good_for(s)));
     // 但別段對話的同一個視窗就算
-    assert!(name_live_in(&win("含 空格 的 名字", SID_2493), "甲", SID_OTHER, true, |s| k.last_good_for(s)));
+    assert!(name_blocked(&win("含 空格 的 名字", SID_2493), "甲", SID_OTHER, true, |s| k.last_good_for(s)));
 }
 
-/// 現名本身就是「甲」：照舊判同名（開關開著關著都一樣，自己對話的視窗也一樣照舊）
+/// 現名本身就是「甲」：別段對話的視窗照舊擋；開關開著關著都一樣。
+/// 行為變化（名字根治 S3）：同一段對話自己的視窗不再用名字判「已經開著」，改由對話編號判斷（`already_live`），
+/// 所以這裡自己那段對話的視窗不算撞名
 #[test]
-fn _2498_q4_現名就是甲_照舊判同名() {
+fn _2498_q4_現名就是甲_別段對話的視窗照舊擋() {
     for show in [false, true] {
-        assert!(name_live_in(&win("甲", SID_OTHER), "甲", SID_2493, show, |_| None));
-        assert!(name_live_in(&win("甲", SID_2493), "甲", SID_2493, show, |_| None));
-        assert!(!name_live_in(&win("乙", SID_OTHER), "甲", SID_2493, show, |_| None));
+        assert!(name_blocked(&win("甲", SID_OTHER), "甲", SID_2493, show, |_| None));
+        assert!(!name_blocked(&win("甲", SID_2493), "甲", SID_2493, show, |_| None), "自己這段對話的視窗：由對話編號的判斷擋，不算撞名");
+        assert!(!name_blocked(&win("乙", SID_OTHER), "甲", SID_2493, show, |_| None));
     }
-}
-
-/// 比名字照 same_name：全形空格與半形空格視為相同
-#[test]
-fn _2498_q4_全形與半形空格照_same_name() {
-    assert!(name_live_in(&win("甲\u{3000}乙", SID_OTHER), "甲 乙", SID_2493, false, |_| None));
-    assert!(name_live_in(&win("甲 乙", SID_OTHER), "甲\u{3000}乙", SID_2493, true, |_| None));
-    // 空格不合 ASN 的命名規則，ASN 用的名字不會有空格，所以第二個名字那一邊只會是合規名，照 same_name 比
-    assert!(name_live_in(&win("壞!名", SID_OTHER), "甲", SID_2493, true, |_| Some("甲".to_string())));
 }
 
 /// 存檔讀不到、沒有記錄、視窗沒有對話編號：只比現名，不會讓接回失敗
@@ -957,27 +1023,30 @@ fn _2498_q4_全形與半形空格照_same_name() {
 fn _2498_q4_存檔讀不到_只比現名() {
     let dir = tempfile::tempdir().unwrap();
     let missing = crate::bridge::known::Known::load(&dir.path().join("沒有這個檔"), 1);
-    assert!(!name_live_in(&win("含 空格", SID_OTHER), "甲", SID_2493, true, |s| missing.last_good_for(s)));
+    assert!(!name_blocked(&win("含 空格", SID_OTHER), "甲", SID_2493, true, |s| missing.last_good_for(s)));
     let bad = dir.path().join(crate::bridge::known::KNOWN_FILE);
     std::fs::write(&bad, "不是 json").unwrap();
     let broken = crate::bridge::known::Known::load(&bad, 1);
-    assert!(!name_live_in(&win("含 空格", SID_OTHER), "甲", SID_2493, true, |s| broken.last_good_for(s)));
-    assert!(!name_live_in(&[("含 空格".to_string(), None)], "甲", SID_2493, true, |_| Some("甲".to_string())), "沒有對話編號不猜");
-    assert!(name_live_in(&[("甲".to_string(), None)], "甲", SID_2493, true, |_| None), "現名照比");
+    assert!(!name_blocked(&win("含 空格", SID_OTHER), "甲", SID_2493, true, |s| broken.last_good_for(s)));
+    assert!(!name_blocked(&[("含 空格".to_string(), None)], "甲", SID_2493, true, |_| Some("甲".to_string())), "沒有對話編號不猜");
 }
 
-/// 接線守門：RealDeps 的同名檢查走 name_live_in，開關問 name_gate 的出口
+/// 接線守門（名字根治 S3）：接回流程的「已經開著」與「等上線」都只認對話編號，不再有用名字比的函式；
+/// 同名撞名交給 `start_resumed_window` 開窗前的撞名檢查（經 live_seen_as 換算 ASN 用的名字，開關問 name_gate 的出口）
 #[test]
-fn 守門_接回的同名檢查算進_asn_用的名字() {
-    let auto = crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
-    let seg = auto.split("fn live_name(").nth(1).unwrap().split("\n    }\n").next().unwrap().to_string();
-    assert!(seg.contains("name_live_in(") && seg.contains("display_effective()") && seg.contains("last_good_for("), "{seg}");
-    assert!(!seg.contains("w.name =="), "不准自己寫 == 比名字");
-    // ASN 用的名字的換算只有一份：開機接回與開窗前的撞名檢查共用 resume_name::live_seen_as，不准在這裡再算一次 effective
-    let auto = auto.replace("\r\n", "\n");
-    let f = auto.split("pub(crate) fn name_live_in(").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
-    assert!(f.contains("resume_name::live_seen_as("), "name_live_in 要經 live_seen_as：{f}");
-    assert!(!f.contains("effective("), "name_live_in 不准自己算 effective（第二份算法）：{f}");
+fn 守門_接回的已經開著與等上線只認對話編號() {
+    let auto = crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs")).replace("\r\n", "\n");
+    assert!(!auto.contains("fn name_live_in(") && !auto.contains("fn live_name(") && !auto.contains("name_gate::same"), "接回流程不准再用名字判斷已經開著");
+    let rd = auto.split("impl Deps for RealDeps").nth(1).unwrap();
+    let seg = |sig: &str| rd.split(sig).nth(1).unwrap_or_else(|| panic!("找不到 {sig}")).split("\n    fn ").next().unwrap().to_string();
+    assert!(seg("fn live(").contains("already_live(") && seg("fn live(").contains("&e.facts.session"), "已經開著只看對話編號");
+    assert!(seg("fn appeared(").contains("appeared_in(&live, &e.facts.session)"), "等上線只比對話編號");
+    let f = auto.split("pub(crate) fn already_live(").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
+    assert!(!f.contains("name"), "already_live 不看名字：{f}");
+    // 撞名檢查仍在開窗前：start_resumed_window 內先問開關、換算，才查撞名
+    let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs")).replace("\r\n", "\n");
+    let start = local.split("pub fn start_resumed_window(").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
+    assert!(start.contains("display_effective()") && start.contains("live_seen_as(") && start.contains("ensure_name_free("), "{start}");
 }
 
 /// 接線守門（拿掉任何一處呼叫要紅）：三條接回路都問 resume_name 出口，不再自己拿存檔名組 -n
@@ -990,7 +1059,7 @@ fn 守門_接回的名字只問出口() {
     let resumed_args = body(&auto, "pub fn resumed_args(");
     assert!(resumed_args.contains("resume_name(") && resumed_args.contains("resume_name_real("), "開機接回與終端服務中斷接回的參數要問出口");
     let start = body(&local, "pub fn start_resumed_window(");
-    assert!(start.contains("plan_resumed_window(") && start.contains("opening::claim(session, &used)") && start.contains("start_window(&used,"), "開窗、登記要用出口回的名字");
+    assert!(start.contains("plan_resumed_window(") && start.contains("opening::claim(session, opener.clone())") && start.contains("start_window(&used,"), "開窗要用出口回的名字，登記照代號與對話編號");
     assert!(body(&local, "pub(crate) fn plan_resumed_window(").contains("resumed_args("), "組參數走 resumed_args");
     let argv = body(&ops, "pub(crate) fn resume_argv(");
     assert!(argv.contains("resume_name("), "喚醒的參數要問出口");
@@ -1008,9 +1077,9 @@ fn 守門_接回的名字只問出口() {
     assert!(body(&sw_all, "pub(crate) fn rewrite_args_named(").contains("is_compliant(name)"), "重組參數的保險層");
     let rd = auto.split("impl Deps for RealDeps").nth(1).unwrap();
     let seg = |sig: &str| rd.split(sig).nth(1).unwrap().split("\n    fn ").next().unwrap().to_string();
-    assert!(seg("fn unclaim(").contains("release_for(&self.used"), "解除登記用實際名字");
-    assert!(seg("fn launch(").contains("self.used.record(&e.name, &used, &e.facts.session)"), "要記下實際用的名字");
-    assert!(seg("fn appeared(").contains("appeared_in(&live, &self.used"), "等上線查實際名字與對話編號");
+    assert!(seg("fn unclaim(").contains("release_for(e)"), "解除登記照代號（與登記同一個）");
+    assert!(seg("fn launch(").contains("self.launched.record(&e.facts.session, &used, pid)"), "要記下實際用的名字（照對話編號）");
+    assert!(seg("fn appeared(").contains("appeared_in(&live, &e.facts.session)"), "等上線比對話編號");
     // 掃描範圍：只掃下面這三個檔的正式碼；在別的檔新增接回路，要自己把那個檔加進這份清單
     // 這三個檔不准自己用字面的 "-n" 組參數；拼 -n 的只有 switch.rs 的 rewrite_args_named 與 resume_name.rs
     for (f, src) in [("auto_resume.rs", &auto), ("local.rs", &local), ("partner_ops.rs", &ops)] {

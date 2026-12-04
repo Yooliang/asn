@@ -2370,15 +2370,15 @@ mod mux_mode {
             fn login(&self) -> Login {
                 Login::In
             }
-            fn live(&self, _n: &str, _s: &str) -> bool {
+            fn live(&self, _e: &KnownEntry) -> bool {
                 false
             }
             fn launch(&self, e: &KnownEntry) -> Result<(), String> {
                 self.launched.borrow_mut().push(e.name.clone());
                 Ok(())
             }
-            fn appeared(&self, n: &str) -> bool {
-                !self.never_up.iter().any(|x| x == n)
+            fn appeared(&self, e: &KnownEntry) -> bool {
+                !self.never_up.contains(&e.name)
             }
             fn reveal(&self, _e: &KnownEntry) -> bool {
                 false

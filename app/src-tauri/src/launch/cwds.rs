@@ -448,7 +448,7 @@ mod tests {
         let mut c = cfg(vec![]);
         allow_consented(&mut c, &gone.to_string_lossy(), data.path());
         assert!(c.cwd_allow.is_empty());
-        let err = crate::launch::local::start_resumed_window(&c, data.path(), "T-乙", &gone.to_string_lossy(), "76c44a7f-d488-49f0-9d6c-d089a427b5ed", &[], false).unwrap_err();
+        let err = crate::launch::local::start_resumed_window(&c, data.path(), None, "T-乙", &gone.to_string_lossy(), "76c44a7f-d488-49f0-9d6c-d089a427b5ed", &[], false).unwrap_err();
         assert!(err.contains("已經不存在"), "{err}");
     }
 
@@ -465,11 +465,11 @@ mod tests {
         // 沒有 Claude 啟動設定的測試設定：過了白名單才會走到「沒有可用的啟動設定」，被擋的是「不在允許清單內」
         let mut c1 = cfg(vec![]);
         allow_consented(&mut c1, &ok.to_string_lossy(), data.path());
-        let e1 = crate::launch::local::start_resumed_window(&c1, data.path(), "T-甲", &ok.to_string_lossy(), sid, &[], false).unwrap_err();
+        let e1 = crate::launch::local::start_resumed_window(&c1, data.path(), None, "T-甲",&ok.to_string_lossy(), sid, &[], false).unwrap_err();
         assert!(!e1.contains("不在允許清單內"), "{e1}");
         let mut c2 = cfg(vec![]);
         allow_consented(&mut c2, &no.to_string_lossy(), data.path());
-        let e2 = crate::launch::local::start_resumed_window(&c2, data.path(), "T-乙", &no.to_string_lossy(), sid, &[], false).unwrap_err();
+        let e2 = crate::launch::local::start_resumed_window(&c2, data.path(), None, "T-乙",&no.to_string_lossy(), sid, &[], false).unwrap_err();
         assert!(e2.contains("不在允許清單內"), "{e2}");
     }
 

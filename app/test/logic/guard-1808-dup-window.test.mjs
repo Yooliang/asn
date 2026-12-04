@@ -7,11 +7,12 @@ import { srcModule } from '../helpers/rs-module.mjs'
 // #1614 另有 dup-session-guard.test.mjs；#1446（pi 夥伴喚醒沒接上登記）尚未修，這裡不守。
 import { blockAfter, fnCode, prod, src } from '../helpers/rust-guard.mjs'
 
-test('#1352 守門：共用「正在開」登記——對話編號與名字任一相同就擋，且有時限與解除', () => {
+test('#1352 守門：共用「正在開」登記——對話編號與夥伴代號（或手填名字）任一相同就擋，且有時限與解除', () => {
   const o = prod(src('launch/opening.rs'))
   assert.match(o, /HOLD_MS: u64 = 120_000/)
-  assert.match(o, /format!\("s:\{session\}"\)/)
-  assert.match(o, /format!\("n:\{name\}"\)/)
+  assert.match(o, /Key::Session\(session\.to_string\(\)\)/)
+  assert.match(o, /Key::Partner\(id\.clone\(\)\)/)
+  assert.match(o, /Key::Typed\(typed\.clone\(\)\)/)
   assert.match(o, /ks\.iter\(\)\.any\(\|k\| self\.held\.contains_key\(k\)\)/, '任一鍵已登記就擋')
   assert.match(o, /fn release\(/)
   assert.match(o, /BUSY: &str = "這位夥伴的視窗正在開啟中"/)

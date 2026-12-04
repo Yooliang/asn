@@ -177,12 +177,13 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
     if model.is_some_and(|m| !crate::model_id::valid_model_id(m)) {
         return Err(super::local::MODEL_BAD.to_string());
     }
-    // 同名的另一次開窗正在建對話：不再造第二段（只在登記的瞬間持有鎖，不跨 app-server 的等待）
-    if !super::opening::claim("", name) {
+    // 同一個手填的名字的另一次開窗正在建對話：不再造第二段（新夥伴還沒有代號，只能比名字；只在登記的瞬間持有鎖，不跨 app-server 的等待）
+    let typed = super::opening::Opener::Typed(name.to_string());
+    if !super::opening::claim("", typed.clone()) {
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
     let out = apply_real_inner(args, command, name, cwd, model);
-    super::opening::release("", name);
+    super::opening::release("", typed);
     out
 }
 

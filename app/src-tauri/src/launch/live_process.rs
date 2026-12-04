@@ -455,9 +455,10 @@ mod tests {
     fn 開機自動接回_同一段對話有活著的別名視窗_就不接回() {
         let (os, sessions) = hand_opened();
         // 舊的 live_session 走 heartbeat::session_alive（同樣的 60 秒規則）＋只抓帶 --resume 的程序：這個視窗兩邊都漏
-        assert!(crate::launch::auto_resume::already_live(&os, &sessions, false, SID));
-        assert!(!crate::launch::auto_resume::already_live(&os, &sessions, false, "別段-sid"));
-        assert!(crate::launch::auto_resume::already_live(&os, &[], true, "別段-sid"), "同名還活著照舊不接回");
+        assert!(crate::launch::auto_resume::already_live(&os, &sessions, SID));
+        assert!(!crate::launch::auto_resume::already_live(&os, &sessions, "別段-sid"));
+        // 名字根治 S3：只認對話編號；同名但是別段對話的視窗不算「已經開著」（名字被占用由開窗前的撞名檢查擋）
+        assert!(!crate::launch::auto_resume::already_live(&os, &[], "別段-sid"), "沒有這段對話的視窗：不算已經開著");
     }
 
     #[test]
