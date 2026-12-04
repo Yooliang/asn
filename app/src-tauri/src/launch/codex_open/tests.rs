@@ -86,21 +86,18 @@ impl Server for Fake {
 }
 
 struct Run {
-    out: Result<Option<String>, String>,
+    out: Result<(), String>,
     args: Vec<String>,
     calls: Vec<String>,
     logs: Vec<String>,
     opened: usize,
-    /// 選了型號卻接舊對話、型號沒有套用
-    ignored: bool,
 }
 
-fn run(command: &str, args: Vec<String>, candidates: Result<Vec<&str>, &str>, locked: &[&str], fresh: bool, fake: Fake, open_err: Option<&str>) -> Run {
-    run_m(command, args, candidates, locked, fresh, fake, open_err, None)
+fn run(command: &str, args: Vec<String>, candidates: Result<Vec<&str>, &str>, locked: &[&str], fake: Fake, open_err: Option<&str>) -> Run {
+    run_m(command, args, candidates, locked, fake, open_err, None)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn run_m(command: &str, args: Vec<String>, candidates: Result<Vec<&str>, &str>, locked: &[&str], fresh: bool, fake: Fake, open_err: Option<&str>, model: Option<&str>) -> Run {
+fn run_m(command: &str, args: Vec<String>, candidates: Result<Vec<&str>, &str>, locked: &[&str], fake: Fake, open_err: Option<&str>, model: Option<&str>) -> Run {
     let calls = fake.calls.clone();
     let logs: Rc<RefCell<Vec<String>>> = Rc::default();
     let l2 = logs.clone();
@@ -117,12 +114,11 @@ fn run_m(command: &str, args: Vec<String>, candidates: Result<Vec<&str>, &str>, 
     let locked: HashSet<String> = locked.iter().map(|s| s.to_string()).collect();
     let cands: Result<Vec<String>, String> = candidates.map(|v| v.iter().map(|s| s.to_string()).collect()).map_err(|e| e.to_string());
     let mut a = args;
-    let mut ignored = false;
-    let out = apply_core(&mut a, command, "小乙", cands, &locked, "/w/p", fresh, model, &mut ignored, &mut open, &log);
+    let out = apply_core(&mut a, command, "小乙", cands, &locked, "/w/p", model, &mut open, &log);
     drop(open);
     let c = calls.borrow().clone();
     let l = logs.borrow().clone();
-    Run { out, args: a, calls: c, logs: l, opened, ignored }
+    Run { out, args: a, calls: c, logs: l, opened }
 }
 
 fn thread_map(v: &[(&str, ThreadState)]) -> HashMap<String, ThreadState> {
@@ -142,8 +138,8 @@ fn has_resume_name(a: &[String]) -> bool {
 
 #[test]
 fn 新名字_先建對話再取名再放種子再關閉_參數尾端是代號不是名字() {
-    let r = run("cmd.exe", win_args(), Ok(vec![]), &[], false, Fake::default(), None);
-    assert_eq!(r.out, Ok(None), "新建的不算接續");
+    let r = run("cmd.exe", win_args(), Ok(vec![]), &[], Fake::default(), None);
+    assert_eq!(r.out, Ok(()));
     assert_eq!(r.calls, ["start /w/p model=None".to_string(), format!("name {NEW} 小乙"), format!("inject {NEW} true"), "close".to_string()]);
     let mut want = win_args();
     want.extend(sv(&["resume", NEW]));
@@ -153,64 +149,46 @@ fn 新名字_先建對話再取名再放種子再關閉_參數尾端是代號不
 
 #[test]
 fn 新名字_字串形_尾端補代號_沒有名字() {
-    let r = run("/bin/sh", sh_args(""), Ok(vec![]), &[], false, Fake::default(), None);
+    let r = run("/bin/sh", sh_args(""), Ok(vec![]), &[], Fake::default(), None);
     assert_eq!(r.args, sh_args(&format!(" resume {NEW}")));
     assert!(closed(&r) && !has_resume_name(&r.args));
 }
 
+/// 開新夥伴填的名字一律算新夥伴（2026-11-30 裁定）：同名舊對話存在（即使有內容）也不接，另建一段新的、參數接新代號。
+/// 舊寫法（同名接最新那段）在這裡會紅：參數會接到舊對話的代號、也不會呼叫 start
 #[test]
-fn 既存有內容_不建新_接最新那段_同名多段記一行log() {
+fn 同名舊對話存在_不接續_另建新的_參數接新代號() {
     let fake = Fake { threads: thread_map(&[(A, READY), (B, READY)]), ..Default::default() };
-    let r = run("cmd.exe", win_args(), Ok(vec![A, B]), &[], false, fake, None);
-    assert_eq!(r.out, Ok(Some(B.to_string())), "接續最新的（索引最後一筆）");
-    assert_eq!(r.calls, [format!("state {B}"), format!("state {A}"), "close".to_string()], "沒有建、沒有放種子");
-    assert_eq!(&r.args[r.args.len() - 2..], ["resume".to_string(), B.to_string()]);
-    assert_eq!(r.logs.len(), 1, "{:?}", r.logs);
-    assert!(r.logs[0].contains("小乙") && r.logs[0].contains("候選 2 段") && r.logs[0].contains("實際存在 2 段"), "{:?}", r.logs);
+    let r = run("cmd.exe", win_args(), Ok(vec![A, B]), &[], fake, None);
+    assert_eq!(r.out, Ok(()));
+    assert_eq!(
+        r.calls,
+        [format!("state {B}"), format!("state {A}"), "start /w/p model=None".to_string(), format!("name {NEW} 小乙"), format!("inject {NEW} true"), "close".to_string()],
+        "不接舊的，建新的、放種子"
+    );
+    assert_eq!(&r.args[r.args.len() - 2..], ["resume".to_string(), NEW.to_string()], "接的是新對話，不是同名的舊對話");
+    assert!(!r.args.iter().any(|a| a == A || a == B), "{:?}", r.args);
+    assert!(r.logs.iter().any(|l| l.contains("小乙") && l.contains("2 段") && l.contains("不接續")), "同名舊對話有幾段記一行 log：{:?}", r.logs);
 }
 
 #[test]
 fn 候選不在_索引有但對話已刪_當成不在_開新的() {
-    let fake = Fake { threads: thread_map(&[(A, READY)]), ..Default::default() };
-    // B 是索引殘留（thread/read 回 thread not loaded＝不存在），只有 A 在
-    let r = run("cmd.exe", win_args(), Ok(vec![A, B]), &[], false, fake, None);
-    assert_eq!(r.out, Ok(Some(A.to_string())), "索引最新的 B 不存在，退而接還在的 A");
     let fake = Fake::default();
-    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], false, fake, None);
-    assert_eq!(r.out, Ok(None));
+    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], fake, None);
+    assert_eq!(r.out, Ok(()));
     assert!(r.calls.iter().any(|c| c.starts_with("start ")), "索引有名字但對話不存在：要開新的");
-}
-
-/// 開了夥伴、沒講話就關掉，再開同名：有紀錄檔（只有種子），直接用代號接續。
-/// 對沒載入的對話 inject_items 一律回 thread not found（0.153.4 實機），所以不能補種子
-#[test]
-fn 只有種子_再開同名_直接接續_不呼叫_inject() {
-    let fake = Fake { threads: thread_map(&[(A, READY)]), ..Default::default() };
-    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], false, fake, None);
-    assert_eq!(r.out, Ok(Some(A.to_string())));
-    assert_eq!(r.calls, [format!("state {A}"), "close".to_string()], "不建、不補種子");
-    assert!(!r.calls.iter().any(|c| c.starts_with("inject")));
-    assert_eq!(&r.args[r.args.len() - 2..], ["resume".to_string(), A.to_string()]);
-    assert!(r.logs.is_empty(), "{:?}", r.logs);
+    assert!(r.logs.is_empty(), "不存在的候選不算同名舊對話：{:?}", r.logs);
 }
 
 /// 只有名字、沒有紀錄檔（建了對話取了名就中斷）：救不回來，當成不存在、另建一段，記一行 log
 #[test]
 fn 只有名字沒有紀錄檔_當成不存在_另建一段_記log() {
     let fake = Fake { threads: thread_map(&[(A, NO_ROLLOUT)]), ..Default::default() };
-    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], false, fake, None);
-    assert_eq!(r.out, Ok(None), "另建的不算接續");
+    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], fake, None);
+    assert_eq!(r.out, Ok(()));
     assert_eq!(r.calls, [format!("state {A}"), "start /w/p model=None".to_string(), format!("name {NEW} 小乙"), format!("inject {NEW} true"), "close".to_string()]);
     assert_eq!(&r.args[r.args.len() - 2..], ["resume".to_string(), NEW.to_string()]);
     assert!(r.logs.iter().any(|l| l.contains("小乙") && l.contains(A) && l.contains("沒有紀錄檔")), "要記名字、代號、原因：{:?}", r.logs);
-    // 同名舊的只有名字、更舊的有內容：接有內容的那段（只有名字的略過）
-    let fake = Fake { threads: thread_map(&[(A, READY), (B, NO_ROLLOUT)]), ..Default::default() };
-    let r = run("cmd.exe", win_args(), Ok(vec![A, B]), &[], false, fake, None);
-    assert_eq!(r.out, Ok(Some(A.to_string())));
-    // 全新開始：只有名字的不算同名存在，可以另建
-    let fake = Fake { threads: thread_map(&[(A, NO_ROLLOUT)]), ..Default::default() };
-    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], true, fake, None);
-    assert_eq!(r.out, Ok(None));
 }
 
 #[test]
@@ -220,7 +198,7 @@ fn 沒有紀錄檔的錯誤字句_認得才算_其他錯誤仍整體失敗() {
     assert!(!is_no_rollout("thread/turns/list: 別的錯誤"));
     // 假伺服器對認不得的錯誤回 Err：整體失敗、不建
     let fake = Fake { read_err: vec![A.into()], ..Default::default() };
-    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], false, fake, None);
+    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], fake, None);
     assert_eq!(r.out, Err(MSG_CANNOT_TELL.to_string()));
     assert!(!r.calls.iter().any(|c| c.starts_with("start ")));
 }
@@ -236,7 +214,7 @@ fn 找不到對話與格式錯誤要分開_thread_not_loaded_才是不在() {
     // 讀對話時出真錯誤：不開、不建、回白話、原文進 log、app-server 關掉
     let fake = Fake { read_err: vec![A.into()], ..Default::default() };
     let args = win_args();
-    let r = run("cmd.exe", args.clone(), Ok(vec![A]), &[], false, fake, None);
+    let r = run("cmd.exe", args.clone(), Ok(vec![A]), &[], fake, None);
     assert_eq!(r.out, Err(MSG_CANNOT_TELL.to_string()));
     assert_eq!(r.args, args, "不改參數");
     assert!(!r.calls.iter().any(|c| c.starts_with("start ")) && closed(&r));
@@ -245,34 +223,28 @@ fn 找不到對話與格式錯誤要分開_thread_not_loaded_才是不在() {
 }
 
 #[test]
-fn 全新開始遇到同名_不再造第二段_開著的與沒開著的各回白話() {
+fn 同名那段正被視窗開著_不開第二個同名視窗_回白話() {
     let mk = || Fake { threads: thread_map(&[(A, READY)]), ..Default::default() };
-    // 同名那段正被視窗開著
-    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[A], true, mk(), None);
+    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[A], mk(), None);
     assert_eq!(r.out, Err(name_open_msg("小乙")));
     assert!(!r.calls.iter().any(|c| c.starts_with("start ")), "{:?}", r.calls);
     assert!(closed(&r));
-    // 同名舊對話沒開著：也不造第二段，請換名字或取消全新開始
-    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], true, mk(), None);
-    assert_eq!(r.out, Err(name_taken_msg("小乙")));
-    assert!(!r.calls.iter().any(|c| c.starts_with("start ")) && closed(&r));
-    for m in [name_open_msg("小乙"), name_taken_msg("小乙")] {
-        assert!(!m.contains(A) && !m.contains("thread") && !m.contains("session"), "畫面不放代號與英文：{m}");
-    }
-    // 全新開始、沒有同名：照常開新的
-    let r = run("cmd.exe", win_args(), Ok(vec![]), &[], true, Fake::default(), None);
-    assert_eq!(r.out, Ok(None));
+    let m = name_open_msg("小乙");
+    assert!(!m.contains(A) && !m.contains("thread") && !m.contains("session"), "畫面不放代號與英文：{m}");
+    // 只有別的對話開著：不影響同名的另一段（鎖是看對話代號，不看名字）
+    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[B], mk(), None);
+    assert_eq!(r.out, Ok(()), "{:?}", r.logs);
+    // 同名那段沒開著：照常另建新的
+    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], mk(), None);
+    assert_eq!(r.out, Ok(()));
     assert!(r.calls.iter().any(|c| c.starts_with("start ")));
-    // 不是全新開始：同名那段開著要擋（兩個視窗寫同一段對話會互相覆蓋）
-    let r = run("cmd.exe", win_args(), Ok(vec![A]), &[A], false, mk(), None);
-    assert_eq!(r.out, Err(name_open_msg("小乙")));
 }
 
 #[test]
 fn 任一步失敗_app_server_關掉_原文進log_畫面白話_參數不動() {
     for step in ["start", "name", "inject"] {
         let args = win_args();
-        let r = run("cmd.exe", args.clone(), Ok(vec![]), &[], false, Fake { fail_at: Some(step), ..Default::default() }, None);
+        let r = run("cmd.exe", args.clone(), Ok(vec![]), &[], Fake { fail_at: Some(step), ..Default::default() }, None);
         assert_eq!(r.out, Err(MSG_PREP_FAILED.to_string()), "{step}");
         assert_eq!(r.args, args, "{step}：失敗不改參數");
         assert!(closed(&r), "{step}：app-server 要關：{:?}", r.calls);
@@ -288,11 +260,11 @@ fn 任一步失敗_app_server_關掉_原文進log_畫面白話_參數不動() {
 #[test]
 fn app_server開不起來_與_讀不到索引_都不開窗() {
     let args = win_args();
-    let r = run("cmd.exe", args.clone(), Ok(vec![]), &[], false, Fake::default(), Some("找不到 codex 執行檔"));
+    let r = run("cmd.exe", args.clone(), Ok(vec![]), &[], Fake::default(), Some("找不到 codex 執行檔"));
     assert_eq!(r.out, Err(MSG_PREP_FAILED.to_string()));
     assert_eq!(r.args, args);
     assert!(r.logs.iter().any(|l| l.contains("找不到 codex 執行檔")), "{:?}", r.logs);
-    let r = run("cmd.exe", args.clone(), Err("拒絕存取。 (os error 5)"), &[], false, Fake::default(), None);
+    let r = run("cmd.exe", args.clone(), Err("拒絕存取。 (os error 5)"), &[], Fake::default(), None);
     assert_eq!(r.out, Err(MSG_CANNOT_TELL.to_string()));
     assert_eq!(r.opened, 0, "索引讀不到：連 app-server 都不開");
     assert!(r.logs.iter().any(|l| l.contains("os error 5")), "原文進 log");
@@ -304,36 +276,36 @@ fn 舊設定還帶_resume_名字_先去掉再依結果補() {
     // Windows 陣列形：新名字 → 去掉舊的 resume 名字，補代號
     let mut old = win_args();
     old.extend(sv(&["resume", "小乙"]));
-    let r = run("cmd.exe", old, Ok(vec![]), &[], false, Fake::default(), None);
+    let r = run("cmd.exe", old, Ok(vec![]), &[], Fake::default(), None);
     let mut want = win_args();
     want.extend(sv(&["resume", NEW]));
     assert_eq!(r.args, want);
     assert!(!has_resume_name(&r.args));
     // 字串形：原樣名字與 shell 引號兩種寫法都認
-    let r = run("/bin/sh", sh_args(" resume 小乙"), Ok(vec![]), &[], false, Fake::default(), None);
+    let r = run("/bin/sh", sh_args(" resume 小乙"), Ok(vec![]), &[], Fake::default(), None);
     assert_eq!(r.args, sh_args(&format!(" resume {NEW}")));
     let (a, other) = strip_own_resume(&sh_args(" resume 'a b'"), "/bin/sh", "a b");
     assert_eq!((a, other), (sh_args(""), false));
-    // 接舊：同樣去掉再補代號
+    // 同名舊對話存在：同樣去掉再補新對話的代號（不補舊的）
     let mut old = win_args();
     old.extend(sv(&["resume", "小乙"]));
     let fake = Fake { threads: thread_map(&[(A, READY)]), ..Default::default() };
-    let r = run("cmd.exe", old, Ok(vec![A]), &[], false, fake, None);
+    let r = run("cmd.exe", old, Ok(vec![A]), &[], fake, None);
     let mut want = win_args();
-    want.extend(sv(&["resume", A]));
+    want.extend(sv(&["resume", NEW]));
     assert_eq!(r.args, want);
     // 使用者自己寫的其他 resume 寫法：不碰、不開 app-server
     let mut own = win_args();
     own.extend(sv(&["resume", "--last"]));
-    let r = run("cmd.exe", own.clone(), Ok(vec![]), &[], false, Fake::default(), None);
-    assert_eq!((r.out, r.args, r.opened), (Ok(None), own, 0));
+    let r = run("cmd.exe", own.clone(), Ok(vec![]), &[], Fake::default(), None);
+    assert_eq!((r.out, r.args, r.opened), (Ok(()), own, 0));
     let own = sh_args(" resume --last");
-    let r = run("/bin/sh", own.clone(), Ok(vec![]), &[], false, Fake::default(), None);
+    let r = run("/bin/sh", own.clone(), Ok(vec![]), &[], Fake::default(), None);
     assert_eq!((r.args, r.opened), (own, 0));
     // 結尾的 resume 後面是別的名字（不是這位夥伴）：算使用者自己管的
     let mut other_name = win_args();
     other_name.extend(sv(&["resume", "別人"]));
-    let r = run("cmd.exe", other_name.clone(), Ok(vec![]), &[], false, Fake::default(), None);
+    let r = run("cmd.exe", other_name.clone(), Ok(vec![]), &[], Fake::default(), None);
     assert_eq!((r.args, r.opened), (other_name, 0));
 }
 
@@ -358,8 +330,8 @@ fn 實機錯誤句_舊寫法在新名字會失敗_新寫法不產生那個參數
     let mut fake = Some(Fake::default());
     let mut open = || -> Result<Box<dyn Server>, String> { Ok(Box::new(fake.take().unwrap())) };
     let log = |_: String| {};
-    let r = apply_core(&mut a, "cmd.exe", "測試名", Ok(vec![]), &HashSet::new(), "/w/p", false, None, &mut false, &mut open, &log);
-    assert_eq!(r, Ok(None));
+    let r = apply_core(&mut a, "cmd.exe", "測試名", Ok(vec![]), &HashSet::new(), "/w/p", None, &mut open, &log);
+    assert_eq!(r, Ok(()));
     assert!(!a.iter().any(|x| x == "測試名"), "新寫法不會產生 resume <名字>：{a:?}");
     assert_eq!(fake_codex_0_153_4(&a, &[NEW]), (0, String::new()), "對話建好、放過種子後，用代號接續成功");
 }
@@ -411,9 +383,11 @@ fn 守門_兩條開窗路徑都接上_codex_唯一出口() {
     let call = "super::codex_open::apply_codex_open_real(";
     assert!(local.matches(call).count() >= 2, "partner_launch_local 與 start_remote_window 都要接");
     let loc = local.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
-    let (c, r, w) = (loc.find(call).expect("本機開新夥伴要接"), loc.find("apply_resume_real(").unwrap(), loc.find("start_window_noted(").unwrap());
-    assert!(r < c && c < w, "本機：接續之後、開窗之前");
-    assert!(loc.contains("req.fresh, codex_model)"), "對話框的「全新開始」與型號都要傳進出口");
+    let (c, w) = (loc.find(call).expect("本機開新夥伴要接"), loc.find("start_window_noted(").unwrap());
+    assert!(c < w, "本機：出口在開窗之前");
+    assert!(!loc.contains("apply_resume"), "開新夥伴不依名字接舊對話");
+    assert!(loc.contains("&launch_req.cwd, codex_model)"), "對話框選的型號要傳進出口");
+    assert!(!loc.contains("req.fresh"), "開新夥伴一律是新對話，不看舊畫面的「全新開始」");
     let rem = local.split("pub fn start_remote_window").nth(1).unwrap().split("pub fn start_pi_session").next().unwrap();
     let (gate, c, w) = (rem.find("if show.real_resume {").unwrap(), rem.find(call).expect("遠端開窗要接"), rem.find("start_window_split(").unwrap());
     assert!(gate < c && c < w, "遠端：在 real_resume 區塊裡（測試用的隱藏視窗不開真的 app-server）、開窗之前");
@@ -517,35 +491,20 @@ fn 真轉接_沒關就丟掉也會關() {
 
 #[test]
 fn 新夥伴選了型號_建對話時帶給_thread_start_沒選就沒有型號() {
-    let r = run_m("cmd.exe", win_args(), Ok(vec![]), &[], false, Fake::default(), None, Some("gpt-x-1"));
+    let r = run_m("cmd.exe", win_args(), Ok(vec![]), &[], Fake::default(), None, Some("gpt-x-1"));
     assert_eq!(r.calls[0], "start /w/p model=Some(\"gpt-x-1\")");
-    assert!(!r.ignored, "新建的對話型號有套用");
-    let r = run_m("cmd.exe", win_args(), Ok(vec![]), &[], false, Fake::default(), None, None);
+    let r = run_m("cmd.exe", win_args(), Ok(vec![]), &[], Fake::default(), None, None);
     assert_eq!(r.calls[0], "start /w/p model=None");
-    // 全新開始（名字沒有舊對話）一樣帶型號
-    let r = run_m("cmd.exe", win_args(), Ok(vec![]), &[], true, Fake::default(), None, Some("gpt-x-1"));
-    assert_eq!(r.calls[0], "start /w/p model=Some(\"gpt-x-1\")");
+    // 同名舊對話存在：一律另建新的，型號照樣帶給 thread/start（不再有「接舊對話所以型號沒套用」）
+    let fake = Fake { threads: thread_map(&[(A, READY)]), ..Default::default() };
+    let r = run_m("cmd.exe", win_args(), Ok(vec![A]), &[], fake, None, Some("gpt-x-1"));
+    assert!(r.calls.iter().any(|c| c == "start /w/p model=Some(\"gpt-x-1\")"), "{:?}", r.calls);
+    assert!(!r.args.iter().any(|a| a == "-m" || a == "--model" || a.contains("gpt-x-1")), "不在啟動參數另加型號：{:?}", r.args);
     // 只有名字沒有紀錄檔的殘留，等於另建一段：也帶型號
     let fake = Fake { threads: thread_map(&[(A, NO_ROLLOUT)]), ..Default::default() };
-    let r = run_m("cmd.exe", win_args(), Ok(vec![A]), &[], false, fake, None, Some("gpt-x-1"));
+    let r = run_m("cmd.exe", win_args(), Ok(vec![A]), &[], fake, None, Some("gpt-x-1"));
     assert!(r.calls.iter().any(|c| c == "start /w/p model=Some(\"gpt-x-1\")"), "{:?}", r.calls);
-    assert!(!r.ignored);
-}
-
-#[test]
-fn 接舊對話_不傳型號給_thread_start_回報沒套用並記log() {
-    let fake = Fake { threads: thread_map(&[(A, READY)]), ..Default::default() };
-    let r = run_m("cmd.exe", win_args(), Ok(vec![A]), &[], false, fake, None, Some("gpt-x-1"));
-    assert_eq!(r.out, Ok(Some(A.to_string())));
-    assert!(!r.calls.iter().any(|c| c.starts_with("start ")), "接舊對話不建、也就不帶型號：{:?}", r.calls);
-    assert!(r.ignored, "要回報型號沒有套用");
-    assert!(r.logs.iter().any(|l| l.contains("gpt-x-1") && l.contains("忽略")), "原因進 log：{:?}", r.logs);
-    assert_eq!(&r.args[r.args.len() - 2..], ["resume".to_string(), A.to_string()], "接續照舊用代號，不加 -m");
-    assert!(!r.args.iter().any(|a| a == "-m" || a == "--model" || a.contains("gpt-x-1")), "不在啟動參數另加型號：{:?}", r.args);
-    // 沒選型號的接舊：不算忽略
-    let fake = Fake { threads: thread_map(&[(A, READY)]), ..Default::default() };
-    let r = run_m("cmd.exe", win_args(), Ok(vec![A]), &[], false, fake, None, None);
-    assert!(!r.ignored && r.logs.is_empty());
+    // 同名夥伴已在跑、沒有另開視窗時才會用到的那句白話：不放英文代號
     assert!(!MODEL_NOT_APPLIED_NOTE.contains("thread") && !MODEL_NOT_APPLIED_NOTE.contains("resume"), "畫面白話，不放英文代號");
 }
 
@@ -567,7 +526,7 @@ fn 守門_codex_型號不在啟動參數另加() {
 #[test]
 fn 型號代號不合格_出口整個不開() {
     let mut a = win_args();
-    assert_eq!(apply_codex_open_real(&mut a, "cmd.exe", "codex", "小乙", "/w/p", false, Some("--bad id")), Err(crate::launch::local::MODEL_BAD.to_string()));
+    assert_eq!(apply_codex_open_real(&mut a, "cmd.exe", "codex", "小乙", "/w/p", Some("--bad id")), Err(crate::launch::local::MODEL_BAD.to_string()));
     assert_eq!(a, win_args());
 }
 
@@ -591,7 +550,7 @@ fn 真轉接_帶型號時_thread_start_參數有_model() {
 #[test]
 fn 非_codex_引擎_出口什麼都不做() {
     let mut a = sv(&["--dangerously-skip-permissions", "-n", "小乙"]);
-    assert_eq!(apply_codex_open_real(&mut a, "claude", "claude", "小乙", "/w/p", false, None), Ok(CodexOpened::default()));
-    assert_eq!(apply_codex_open_real(&mut a, "x", "", "小乙", "/w/p", true, Some("gpt-x")), Ok(CodexOpened::default()), "不是 codex：型號也不碰");
+    assert_eq!(apply_codex_open_real(&mut a, "claude", "claude", "小乙", "/w/p", None), Ok(()));
+    assert_eq!(apply_codex_open_real(&mut a, "x", "", "小乙", "/w/p", Some("gpt-x")), Ok(()), "不是 codex：型號也不碰");
     assert_eq!(a, sv(&["--dangerously-skip-permissions", "-n", "小乙"]));
 }

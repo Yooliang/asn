@@ -82,38 +82,33 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
     if let ModelPlan::Arg(m) = &model_plan {
         args = with_model_arg(&args, m);
     }
-    // 預設接續同名夥伴上一段對話（issue #82）；沒有舊對話才新開
-    let resumed = if req.fresh { None } else { super::resume::apply_resume_real(&mut args, &command, prof.engine.as_str(), &req.name, &launch_req.cwd)? };
-    // Codex 沒有「新名字就開新對話」的寫法：由唯一出口先決定接舊或開新、建好對話，再用代號接續（#2485）
-    // 型號（只有 Codex 視窗會有）一起交給出口：新建對話才帶給 thread/start，接舊對話不套用並回報
+    // 開新夥伴填的名字一律算新夥伴：不因為同名去接上一段對話（要延續舊對話只有本人從名單喚醒、或指定接班）
+    // Codex 沒有「新名字就開新對話」的寫法：由唯一出口先建好新對話，再用代號接續（#2485）
+    // 型號（只有 Codex 視窗會有）一起交給出口：新建對話時帶給 thread/start
     let codex_model = match &model_plan {
         ModelPlan::Open(m) => Some(m.as_str()),
         _ => None,
     };
-    let codex = super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), &req.name, &launch_req.cwd, req.fresh, codex_model)?;
-    let resumed = codex.resumed.or(resumed);
-    // 同一位夥伴剛被別條路（開機接回、終端服務中斷接回、另一次喚醒）開了、視窗還沒上線：不開第二個（登記見 opening.rs）
-    if !super::opening::claim(resumed.as_deref().unwrap_or(""), &req.name) {
+    super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), &req.name, &launch_req.cwd, codex_model)?;
+    // 同一個名字剛被別條路開了、視窗還沒上線：不開第二個（登記見 opening.rs）
+    if !super::opening::claim("", &req.name) {
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
     let opened = match start_window_noted(&req.name, &command, &args, &cwd, display_bg) {
         Ok(o) => o,
         Err(e) => {
-            super::opening::release(resumed.as_deref().unwrap_or(""), &req.name);
+            super::opening::release("", &req.name);
             return Err(e);
         }
     };
+    // `resumed` 欄位保留給舊畫面：開新夥伴一律是新對話，永遠是 false
     let mut out = json!({
         "ok": true,
         "mode": "window",
         "pid": opened.pid,
-        "resumed": resumed.is_some(),
+        "resumed": false,
         "display": if display_bg { "background" } else { "foreground" }
     });
-    // 選了型號卻沒有套用（接續舊對話）：開窗結果帶一句白話，畫面照既有的開窗提示顯示
-    if codex.model_ignored {
-        out["model_note"] = json!(super::codex_open::MODEL_NOT_APPLIED_NOTE);
-    }
     // 自帶終端開不起來、改用一般視窗：只在第一次提示（見 win_term）
     if let Some(n) = opened.note {
         out["note"] = json!(n);
@@ -143,16 +138,16 @@ pub struct RemoteShow {
     pub in_term: bool,
     /// 退回原生主控台時放背景
     pub in_console: bool,
-    /// 接續同名夥伴上一段對話（會查真實的對話檔）；只有測試用的隱藏視窗是 false
+    /// 要不要碰真實的 Codex app-server 建對話（開新夥伴一律是新對話，不依名字接舊的）；只有測試用的隱藏視窗是 false
     pub real_resume: bool,
 }
 
 impl RemoteShow {
-    /// 正式：背景與否由呼叫端照這台的設定決定（[`super::win_term::remote_hidden`]）；退回原生主控台一律前台（免得開了看不到）；一律接續對話
+    /// 正式：背景與否由呼叫端照這台的設定決定（[`super::win_term::remote_hidden`]）；退回原生主控台一律前台（免得開了看不到）
     pub fn real(background: bool) -> RemoteShow {
         RemoteShow { in_term: background, in_console: false, real_resume: true }
     }
-    /// 測試用：整個藏起來、不查真實的對話檔
+    /// 測試用：整個藏起來、不碰真實的 Codex app-server
     #[allow(dead_code)]
     pub fn test_hidden() -> RemoteShow {
         RemoteShow { in_term: true, in_console: true, real_resume: false }
@@ -188,12 +183,11 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
         return super::pi_term::open_pi_real(name, &command, &plan.args, &cwd, false, &plan.env).map(|o| o.pid);
     }
     args = final_remote_args(&prof.engine, &args, model)?;
-    // 同本機開窗：預設接續同名夥伴上一段對話（背景開也一樣）；只有測試用的隱藏視窗不查真實的對話檔
+    // 同本機開窗：開新夥伴一律算新夥伴，不因為同名去接上一段對話；只有測試用的隱藏視窗不碰真實的 Codex app-server
     if show.real_resume {
-        super::resume::apply_resume_real(&mut args, &command, if prof.engine.is_empty() { "claude" } else { prof.engine.as_str() }, name, &cwd.to_string_lossy())?;
-        // Codex：同本機開窗，由唯一出口先決定接舊或開新、建好對話再用代號接續（#2485）
+        // Codex：同本機開窗，由唯一出口先建好新對話再用代號接續（#2485）
         // 遠端這一版不開放 Codex 指定型號（remote_model_args 會先擋掉），這裡一律不帶
-        super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), name, &cwd.to_string_lossy(), false, None)?;
+        super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), name, &cwd.to_string_lossy(), None)?;
     }
     start_window_split(name, &command, &args, &cwd, show.in_term, show.in_console)
 }

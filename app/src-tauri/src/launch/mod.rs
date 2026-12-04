@@ -119,7 +119,7 @@ pub struct LocalLaunchReq {
     pub cwd: String,
     #[serde(default)]
     pub display: String,
-    /// true＝不接續舊對話、強制新開（預設 false：有同名舊對話就接續）
+    /// 舊畫面送的「全新開始」：開新夥伴一律算新夥伴、不依名字接舊對話，所以這個欄位現在不影響結果（保留欄位免得舊畫面的請求解不開）
     #[serde(default)]
     pub fresh: bool,
     /// 第一句話（目前只有 pi 用：當成開場訊息帶進啟動參數）

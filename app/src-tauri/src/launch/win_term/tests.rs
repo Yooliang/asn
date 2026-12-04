@@ -352,22 +352,22 @@ fn 遠端開新夥伴_照這台設定_沒有終端服務一律前台() {
     }
 }
 
-/// #931：正式的遠端開一律接續對話（背景開也是）；只有測試用的隱藏視窗不查真實的對話檔；退回原生主控台一律前台
+/// #931：正式的遠端開一律走真實的 Codex 出口（背景開也是；開新夥伴一律是新對話，不依名字接舊的）；只有測試用的隱藏視窗不碰真實的 app-server；退回原生主控台一律前台
 #[test]
-fn 遠端開新夥伴_背景開仍接續對話() {
+fn 遠端開新夥伴_背景開仍走真實出口() {
     use super::super::local::RemoteShow;
     for bg in [true, false] {
         let s = RemoteShow::real(bg);
-        assert!(s.real_resume, "正式路徑（背景={bg}）要接續對話");
+        assert!(s.real_resume, "正式路徑（背景={bg}）要走真實出口");
         assert_eq!((s.in_term, s.in_console), (bg, false), "背景只放在自帶終端；退回原生主控台一律前台");
     }
     let t = RemoteShow::test_hidden();
-    assert!(!t.real_resume && t.in_term && t.in_console, "測試用：整個藏起來、不查真實的對話檔");
+    assert!(!t.real_resume && t.in_term && t.in_console, "測試用：整個藏起來、不碰真實的 app-server");
     // 原始碼守門：接續是看 real_resume，不再跟背景綁在一起；正式呼叫端用 RemoteShow::real 並照這台設定
     let local = crate::settings::src_scan::module_source("launch/local.rs");
     let remote_fn = local.split("pub fn start_remote_window").nth(1).unwrap().split("pub fn start_pi_session").next().unwrap();
     let gate = remote_fn.find("if show.real_resume {").expect("接續看 real_resume");
-    assert!(remote_fn[gate..].trim_start_matches("if show.real_resume {").trim_start().starts_with("super::resume::apply_resume_real("), "real_resume 為真時查真實的對話檔");
+    assert!(remote_fn[gate..].contains("super::codex_open::apply_codex_open_real("), "real_resume 為真時才碰真實的 Codex app-server");
     assert!(!remote_fn.contains("if !hidden") && !remote_fn.contains("if !show.in_term"), "接續不能看背景與否");
     let launcher = crate::settings::src_scan::module_source("bridge/launcher.rs");
     let start = launcher.split("impl LaunchEnv for SystemEnv").nth(1).unwrap().split("fn live_window").next().unwrap();

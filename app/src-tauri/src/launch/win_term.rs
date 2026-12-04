@@ -1,6 +1,6 @@
 //! 0.2.0 第 1 階段（docs/design/WEZTERM.md 1.1～1.5）：Windows 上 ASN 開的夥伴視窗一律先開在 ASN 自帶的 WezTerm。
 //! 上層各條路（開新夥伴本機／遠端、接回對話、換模型重開、改名退路、接班換手）都經 `local::start_window`，
-//! 那裡只換最底層、交給這裡；參數照舊由呼叫端組好（build_spawn_spec／apply_resume_real／rewrite_args_opts／resume_argv），這裡一個字都不改。
+//! 那裡只換最底層、交給這裡；參數照舊由呼叫端組好（build_spawn_spec／rewrite_args_opts／resume_argv），這裡一個字都不改。
 //! 自帶的終端找不到、或開不起來，就照舊開原生主控台（退路），並只提示使用者一次。
 //! 自帶終端的服務由畫面那一層在啟動時交給 [`super::term::set_global`]；這裡只透過 [`WinTermHost`] 介面用它，測試注入假的。
 use crate::env_table::{ChildEnv, EnvVars};
