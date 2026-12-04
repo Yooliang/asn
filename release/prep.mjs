@@ -2,8 +2,10 @@
 //   vue → 直接複製；DiceBear（core＋shapes）→ 用 esbuild 打成單一 ESM 檔 dicebear.mjs（離線產生大頭貼）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildSync } from 'esbuild'
+import { createRequire } from 'node:module'
 import { root } from '../build/lib/root.mjs'
+// 套件都裝在 app/node_modules；這支腳本在 release/，從自己所在的資料夾往上找不到它們，所以明指從 app 找
+const { buildSync } = createRequire(path.join(root, 'package.json'))('esbuild')
 const src = path.join(root, 'node_modules', 'vue', 'dist', 'vue.global.prod.js')
 if (!fs.existsSync(src)) { console.error('找不到 node_modules/vue：先執行 npm install'); process.exit(1) }
 if (!fs.existsSync(path.join(root, 'node_modules', '@dicebear', 'shapes'))) { console.error('找不到 node_modules/@dicebear：先執行 npm install'); process.exit(1) }
@@ -13,6 +15,7 @@ fs.copyFileSync(src, path.join(vendor, 'vue.global.prod.js'))
 buildSync({
   entryPoints: [path.join(root, '../build', 'dicebear-entry.mjs')],
   outfile: path.join(vendor, 'dicebear.mjs'),
+  nodePaths: [path.join(root, 'node_modules')], // dicebear-entry.mjs 在 build/，它 import 的 @dicebear/* 也要從 app 找
   bundle: true, format: 'esm', minify: true, platform: 'browser', target: 'es2020', legalComments: 'none', logLevel: 'warning',
 })
 // xterm.js：在畫面裡看終端（#597）。這版只有 UMD，直接複製，要看時才載入
