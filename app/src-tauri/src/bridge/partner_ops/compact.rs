@@ -8,7 +8,7 @@
 //! 其餘安全檢查（受保護視窗、同名、sessionId 重驗、只關那一棵）完全沿用。
 use super::*;
 use crate::bridge::compact::{self, Act, Input, Progress, Tracker, Win};
-use std::collections::HashMap;
+use crate::key_tables::SessionIdTable;
 
 /// 巡檢間隔（毫秒）。按「交接」鈕的請求不等這個間隔
 pub(crate) const TICK_MS: u64 = 30_000;
@@ -16,12 +16,12 @@ pub(crate) const TICK_MS: u64 = 30_000;
 #[derive(Default)]
 pub(crate) struct CompactState {
     tracker: Tracker,
-    progress: HashMap<String, Progress>,
+    progress: SessionIdTable<Progress>,
     last_ms: u64,
     /// sid → 這個視窗被當成「用自訂設定資料夾」的來源代碼（#2409，只給 log 用，不影響判斷）
-    custom_why: HashMap<String, String>,
+    custom_why: SessionIdTable<String>,
     /// sid → 這一輪判成讀不到額度的原因代碼（#2409，只給 log 用）
-    reasons: HashMap<String, String>,
+    reasons: SessionIdTable<String>,
 }
 
 /// 本機發起用的環境：除了「允許其他設備」這一關回 true（本機自己不算別台設備），其餘全部轉給原本的環境；

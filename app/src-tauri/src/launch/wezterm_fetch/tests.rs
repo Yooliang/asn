@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeMap;
 
 const GOOD: &[u8] = include_bytes!("../wezterm_fetch_fixtures/good.tar.xz");
 const BADSYM: &[u8] = include_bytes!("../wezterm_fetch_fixtures/badsym.tar.xz");

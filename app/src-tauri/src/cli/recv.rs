@@ -178,7 +178,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         io.outln(&peek_line(&v, a.count_only));
         return Ok(0);
     }
-    let mut printed: HashSet<String> = HashSet::new(); // 已印出但（可能）還沒 ack 成功的信：不重印，只重試 ack
+    let mut printed: crate::key_tables::MailIdSet = HashSet::new(); // 已印出但（可能）還沒 ack 成功的信：不重印，只重試 ack
 
     macro_rules! pull_once {
         () => {{

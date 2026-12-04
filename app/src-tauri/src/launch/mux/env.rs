@@ -1,6 +1,7 @@
 //! 窗格環境：使用者環境變數名、衝突與碰撞檢查、要移除的名字、舊檔清理。
 use super::*;
 use crate::env_table::EnvVars;
+use crate::key_tables::EnvNames;
 use std::collections::BTreeMap;
 
 /// 使用者環境變數（HKCU\Environment）裡所有變數的**名字**。只列名字，絕不讀值（值可能是金鑰）；非 Windows、讀不到＝空。
@@ -51,7 +52,7 @@ pub fn user_env_names() -> Vec<String> {
 /// - `secret_like`：`child_env` 會濾掉的名字（`CLAUDE*`、`NO_COLOR`、金鑰類）。登錄檔裡有的話 WezTerm 仍會帶進窗格。
 /// 只回名字。這裡不改登錄檔；提示在 `secret_notice`；撞名一律不在 mux 裡開（見 `pane_collisions`）
 pub fn registry_conflicts(names: &[String], pane_env: &EnvVars) -> (Vec<String>, Vec<String>) {
-    let ours: std::collections::HashSet<String> = pane_env.keys().map(|k| k.to_ascii_uppercase()).collect();
+    let ours: EnvNames = pane_env.keys().map(|k| k.to_ascii_uppercase()).collect();
     let collide = names.iter().filter(|n| ours.contains(&n.to_ascii_uppercase())).cloned().collect();
     let secret_like = names.iter().filter(|n| super::config::env_filtered_out(n)).cloned().collect();
     (collide, secret_like)
@@ -61,7 +62,7 @@ pub fn registry_conflicts(names: &[String], pane_env: &EnvVars) -> (Vec<String>,
 /// 若在登錄檔也有同名的，登錄檔的值會蓋過（B0 實測），夥伴就拿到錯的值。名字比對不分大小寫，只回名字。
 /// `PATH`、`PATHEXT` 不算：Windows 本來就會把使用者的和系統的串在一起，幾乎每台電腦的登錄檔都有 Path，算進來就誰都開不了
 pub fn pane_collisions(names: &[String], pane_env: &EnvVars, base: &EnvVars) -> Vec<String> {
-    let own: std::collections::HashSet<String> = pane_env
+    let own: EnvNames = pane_env
         .iter()
         .filter(|(k, v)| base.get(*k) != Some(*v))
         .map(|(k, _)| k.to_ascii_uppercase())
@@ -73,7 +74,7 @@ pub fn pane_collisions(names: &[String], pane_env: &EnvVars, base: &EnvVars) -> 
 /// 包裝殼要從夥伴環境移除的名字：登錄檔裡有、`child_env` 會濾掉的，夥伴拿到的環境才和原生主控台相同。
 /// 這個窗格自己要給的不動（走 `pane_collisions`）。名字比對不分大小寫，只用名字，不讀值
 pub fn wrapper_removals(names: &[String], pane_env: &EnvVars) -> Vec<String> {
-    let ours: std::collections::HashSet<String> = pane_env.keys().map(|k| k.to_ascii_uppercase()).collect();
+    let ours: EnvNames = pane_env.keys().map(|k| k.to_ascii_uppercase()).collect();
     names.iter().filter(|n| super::config::env_filtered_out(n) && !ours.contains(&n.to_ascii_uppercase())).cloned().collect()
 }
 

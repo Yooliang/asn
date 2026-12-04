@@ -111,7 +111,7 @@ fn run_m(command: &str, args: Vec<String>, candidates: Result<Vec<&str>, &str>, 
             None => Ok(Box::new(fake.take().unwrap())),
         }
     };
-    let locked: HashSet<String> = locked.iter().map(|s| s.to_string()).collect();
+    let locked: ThreadIdSet = locked.iter().map(|s| s.to_string()).collect();
     let cands: Result<Vec<String>, String> = candidates.map(|v| v.iter().map(|s| s.to_string()).collect()).map_err(|e| e.to_string());
     let mut a = args;
     let out = apply_core(&mut a, command, "小乙", cands, &locked, "/w/p", model, &mut open, &log);
@@ -330,7 +330,7 @@ fn 實機錯誤句_舊寫法在新名字會失敗_新寫法不產生那個參數
     let mut fake = Some(Fake::default());
     let mut open = || -> Result<Box<dyn Server>, String> { Ok(Box::new(fake.take().unwrap())) };
     let log = |_: String| {};
-    let r = apply_core(&mut a, "cmd.exe", "測試名", Ok(vec![]), &HashSet::new(), "/w/p", None, &mut open, &log);
+    let r = apply_core(&mut a, "cmd.exe", "測試名", Ok(vec![]), &ThreadIdSet::new(), "/w/p", None, &mut open, &log);
     assert_eq!(r, Ok(()));
     assert!(!a.iter().any(|x| x == "測試名"), "新寫法不會產生 resume <名字>：{a:?}");
     assert_eq!(fake_codex_0_153_4(&a, &[NEW]), (0, String::new()), "對話建好、放過種子後，用代號接續成功");

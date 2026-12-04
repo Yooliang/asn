@@ -155,9 +155,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let _ = crate::ui_log::append(&log_dir, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(now as i64))]);
         };
         // 編號 → 目前的提醒
-        let mut notices: std::collections::BTreeMap<String, PartnerNotice> = Default::default();
+        let mut notices: crate::key_tables::TermIdMap<PartnerNotice> = Default::default();
         // 已經寫過「認不得的選單」的視窗：同一段停留只寫一次（#1799）
-        let mut attention_logged: std::collections::BTreeSet<String> = Default::default();
+        let mut attention_logged: crate::key_tables::TermIdKeys = Default::default();
         // 保底通知：每扇視窗「這段畫面從何時起沒變」
         // 已通知的紀錄存檔：重啟 ASN 後 30 分鐘內同一段不重寄（#2264 一審 4）
         let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());

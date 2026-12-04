@@ -85,6 +85,9 @@ pub fn compare(name: &str, expected: &str, actual: &str) -> Result<(), String> {
     Err(format!("黃金檔 {name} 與實際輸出不一致（要有意更新請用 ASN_UPDATE_GOLDEN=1 重跑並審過 git diff）：\n{}", diff_lines(&e, &a, 5).join("\n")))
 }
 
+/// 黃金檔的快照表：鍵是案例標籤（畫面樣本名、設定檔代號、工具名、輸入組合…），不是夥伴名；排序過，輸出才穩定。
+pub type GoldenTable<V> = std::collections::BTreeMap<String, V>;
+
 /// 穩定序列化：呼叫端只傳 struct／BTreeMap／Vec（不要傳 HashMap），結尾補一個換行
 pub fn to_golden<T: serde::Serialize>(v: &T) -> String {
     let mut s = serde_json::to_string_pretty(v).expect("序列化黃金檔");

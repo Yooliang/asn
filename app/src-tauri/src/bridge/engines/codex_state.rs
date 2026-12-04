@@ -64,7 +64,7 @@ fn held(_path: &Path) -> bool {
 }
 
 /// 正被某個行程開著的 thread id 集合。exists_only＝只看鎖檔在不在（測試與不支援的平台用）
-pub fn locked_thread_ids(home: &Path, exists_only: bool) -> HashSet<String> {
+pub fn locked_thread_ids(home: &Path, exists_only: bool) -> crate::key_tables::ThreadIdSet {
     let dir = home.join("thread-writer-locks");
     let Ok(rd) = std::fs::read_dir(&dir) else { return HashSet::new() };
     rd.flatten()

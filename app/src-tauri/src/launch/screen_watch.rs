@@ -1,7 +1,7 @@
 //! 讀夥伴畫面判斷卡在哪（todo-next-162 第 2 段）的排程。只決定「這一輪讀哪幾扇」，不碰檔案與程序，好測。
 //! Windows 預設開（ASN_SCREEN_WATCH=0 或設定頁關掉），其他平台要 =1。讀畫面本身有開銷，所以有三道限制：每分鐘總量上限、讀失敗就退避、空記憶體低就整個暫停。
 #![cfg_attr(not(test), allow(dead_code))]
-use std::collections::{HashMap, HashSet};
+use crate::key_tables::{TermIdSet, TermIdTable};
 
 pub const ENV_SCREEN_WATCH: &str = "ASN_SCREEN_WATCH";
 // 使用者在設定頁關掉了（存在 bridge.json 的 screen_watch_off；啟動時和改設定時更新）
@@ -95,13 +95,13 @@ pub fn early_stop_line(id: &str) -> String {
 
 #[derive(Default)]
 pub struct Schedule {
-    next_at: HashMap<String, u64>,
-    fails: HashMap<String, u32>,
+    next_at: TermIdTable<u64>,
+    fails: TermIdTable<u32>,
     /// 每扇視窗最近一次讀失敗的時間（成功或視窗關了就忘記）
-    failed_at: HashMap<String, u64>,
+    failed_at: TermIdTable<u64>,
     last_wake: Option<u64>,
-    first_seen: HashMap<String, u64>,
-    early_stopped: HashSet<String>,
+    first_seen: TermIdTable<u64>,
+    early_stopped: TermIdSet,
     window_start: u64,
     window_reads: u32,
     reads: u64,

@@ -4,6 +4,7 @@
 //! 沒宣告的用戶端能力（fs/*、terminal/*）一律回 method not found，所以 agent 只能用自己的工具。
 use super::rpc::{Log, Rpc, RpcError, SpawnOpts};
 use super::BoxFut;
+use crate::key_tables::SessionIdTable;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,14 +26,14 @@ pub struct AcpOpts {
 
 pub struct AcpClient {
     rpc: Rpc,
-    chunks: Arc<Mutex<HashMap<String, String>>>,
+    chunks: Arc<Mutex<SessionIdTable<String>>>,
 }
 
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
 
 impl AcpClient {
     pub fn spawn(o: AcpOpts) -> Result<AcpClient, String> {
-        let chunks: Arc<Mutex<HashMap<String, String>>> = Arc::new(Mutex::new(HashMap::new()));
+        let chunks: Arc<Mutex<SessionIdTable<String>>> = Arc::new(Mutex::new(HashMap::new()));
         let c2 = chunks.clone();
         let (perm, act) = (o.on_permission.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {

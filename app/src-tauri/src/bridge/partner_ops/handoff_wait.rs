@@ -104,13 +104,13 @@ pub(crate) fn agents_from_query(v: &Value) -> Option<usize> {
 
 /// 這個名字的視窗進行中的換班：本人在等待期間按「關閉」要放行（不然被「同一視窗一次一件事」擋住，卡死時沒有出口）
 pub(crate) struct HandingGuard<'a> {
-    set: &'a Mutex<HashSet<String>>,
+    set: &'a Mutex<crate::key_tables::PartnerIdSet>,
     key: String,
 }
 
 impl<'a> HandingGuard<'a> {
     /// `key`＝`lock_key` 給的鍵（夥伴代號，與「同一位夥伴一次一件」同一把）；不在這裡另外轉換
-    pub(crate) fn new(set: &'a Mutex<HashSet<String>>, key: &str) -> Self {
+    pub(crate) fn new(set: &'a Mutex<crate::key_tables::PartnerIdSet>, key: &str) -> Self {
         let key = key.to_string();
         set.lock()
             .unwrap_or_else(|e| e.into_inner())

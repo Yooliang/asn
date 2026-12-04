@@ -1,6 +1,6 @@
 //! 測試用的本機假後端（只連 127.0.0.1）：記下每個請求，依處理函式回應。
 use serde_json::Value;
-use std::collections::HashMap;
+use crate::key_tables::HttpHeaders;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -10,7 +10,7 @@ pub struct Req {
     pub method: String,
     pub path: String,
     pub query: String,
-    pub headers: HashMap<String, String>,
+    pub headers: HttpHeaders,
     pub body: Vec<u8>,
 }
 impl Req {
@@ -111,7 +111,7 @@ fn serve(mut c: TcpStream, port: u16, reqs: Arc<Mutex<Vec<Req>>>, h: Arc<impl Fn
     let first = lines.next().unwrap_or("");
     let mut p = first.split(' ');
     let (method, target) = (p.next().unwrap_or("").to_string(), p.next().unwrap_or("").to_string());
-    let headers: HashMap<String, String> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string())).collect();
+    let headers: HttpHeaders = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string())).collect();
     let want: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
     let mut body = buf[head_end + 4..].to_vec();
     while body.len() < want {

@@ -16,8 +16,8 @@
 #![cfg(desktop)]
 
 use super::wezterm::{RunOutput, CANNOT_RUN};
+use crate::key_tables::MuxSocketMap;
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -106,8 +106,8 @@ struct Busy {
 
 #[derive(Default)]
 struct State {
-    busy: BTreeMap<String, Busy>,
-    fails: BTreeMap<String, Fail>,
+    busy: MuxSocketMap<Busy>,
+    fails: MuxSocketMap<Fail>,
 }
 
 struct Fail {

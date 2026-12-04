@@ -11,7 +11,6 @@ use crate::hex_lower::hex_of;
 use crate::nowin::NoWindow;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -35,7 +34,7 @@ pub(crate) struct Pins {
     pub release_base: String,
     /// 自建 release 的 tag：`wezterm-<version>-asn.<N>`。安裝資料夾名稱帶 `asn.<N>`，換了修補版就不會沿用舊的
     pub linux_tag: String,
-    pub linux: BTreeMap<String, Pin>,
+    pub linux: crate::key_tables::DistroTable<Pin>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

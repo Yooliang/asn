@@ -74,7 +74,7 @@ impl Core {
 
     /// 內文檔與已套用紀錄：只留還在轉交中、或還等著核對已套用紀錄的編號
     pub(super) fn prune_forward_files(&self) {
-        let mut live: HashSet<String> = self.parser.inflight_pairs().into_iter().map(|(id, _)| id.to_ascii_lowercase()).collect();
+        let mut live: crate::key_tables::MailIdSet = self.parser.inflight_pairs().into_iter().map(|(id, _)| id.to_ascii_lowercase()).collect();
         live.extend(self.exact_ids.keys().map(|k| k.to_ascii_lowercase()));
         super::forward_gate::prune_files(&self.cfg.work_dir, Some(&live));
     }

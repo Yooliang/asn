@@ -7,8 +7,9 @@
 //! - 到 N 次：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
 //! - 提醒只出現在工作管理員那一欄與通知信；之後額度恢復再自動交接。
 //! - 每個 session 最多自動交接一次；交接失敗不重試（改成只提醒）。手動交接不查額度。
+use crate::key_tables::SessionIdTable;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -240,7 +241,7 @@ struct S {
 
 #[derive(Default, Debug)]
 pub struct Tracker {
-    sess: HashMap<String, S>,
+    sess: SessionIdTable<S>,
     done: Vec<String>,
 }
 
@@ -369,7 +370,7 @@ impl Tracker {
     }
 
     /// 畫面用：sid → （次數，狀態）
-    pub fn view(&self) -> HashMap<String, RowView> {
+    pub fn view(&self) -> SessionIdTable<RowView> {
         self.sess.iter().map(|(k, s)| (k.clone(), RowView { count: s.count, state: match &s.phase { Phase::Handing => "handing", Phase::Remind(_) => "remind", _ => "count" } })).collect()
     }
 }
@@ -384,7 +385,7 @@ pub struct RowView {
 // ---------- 手動交接的請求與畫面讀數（程式內部共用，後台佇列碰不到） ----------
 
 static MANUAL: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static VIEW: Mutex<Option<HashMap<String, RowView>>> = Mutex::new(None);
+static VIEW: Mutex<Option<SessionIdTable<RowView>>> = Mutex::new(None);
 
 /// 工作管理員按「交接」：記下那個視窗現在的對話編號（命令入口問夥伴目錄得來，不是名字），下一輪由內建收發室驗證後執行
 pub fn request_manual(session: &crate::partner::id::SessionId) {
@@ -402,7 +403,7 @@ pub fn take_manual() -> Vec<String> {
     std::mem::take(&mut *MANUAL.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-pub fn publish_view(v: HashMap<String, RowView>) {
+pub fn publish_view(v: SessionIdTable<RowView>) {
     *VIEW.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
 }
 

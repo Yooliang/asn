@@ -336,7 +336,7 @@ pub struct Launcher {
     /// 本機目前的視窗名（~/.claude/sessions 的互動式視窗＋ASN 自己的視窗名）；讀不到回 None
     names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>,
     tx: mpsc::UnboundedSender<Launched>,
-    seen: Mutex<HashSet<String>>,
+    seen: Mutex<crate::key_tables::RequestIdSet>,
     inflight: Mutex<HashSet<String>>,
     warned: Mutex<String>,
     confirm_ms: u64,

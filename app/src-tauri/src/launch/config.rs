@@ -4,6 +4,7 @@ use crate::names::PARTNER_NAME_MAX;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use crate::env_table::ChildEnv;
+use crate::key_tables::ProfileTable;
 use std::path::{Path, PathBuf};
 
 const HOUR_MS: u64 = 3_600_000;
@@ -50,12 +51,12 @@ pub fn canonical_launch_cwd(p: &str) -> Result<PathBuf, String> {
 
 #[derive(Clone)]
 pub struct LaunchConfig {
-    pub profiles: HashMap<String, Profile>,
+    pub profiles: ProfileTable<Profile>,
     pub cwd_allow: Vec<PathBuf>,
     pub max_per_hour: u32,
 }
 
-pub type Bootstrap = (HashMap<String, Profile>, Vec<PathBuf>, u32);
+pub type Bootstrap = (ProfileTable<Profile>, Vec<PathBuf>, u32);
 
 pub fn load_launch_config() -> Result<LaunchConfig, String> {
     load_launch_config_from(&launcher_config_path(), bootstrap_config())
@@ -75,7 +76,7 @@ pub fn load_launch_config_from(path: &Path, bootstrap: Option<Bootstrap>) -> Res
         return Err("launcher.json 缺 profiles".into());
     }
 
-    let mut merged: HashMap<String, Profile> = HashMap::new();
+    let mut merged: ProfileTable<Profile> = HashMap::new();
     if let Some((boot_profiles, _, _)) = &bootstrap {
         merged.extend(boot_profiles.clone());
     }

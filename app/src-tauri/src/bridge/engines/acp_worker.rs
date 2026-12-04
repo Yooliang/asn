@@ -200,7 +200,7 @@ struct St {
     /// 遠端管理按了「關閉」：驅動已結束、不再收信；名單上留著、狀態是「已停止」（stopped）。「重開」「換班接手」或 ASN 重啟後恢復。不改任何設定檔
     admin_stopped: bool,
     owner_notice_at: HashMap<&'static str, u64>,
-    turn_grant: HashSet<String>,
+    turn_grant: crate::key_tables::GrantCategorySet,
     driver: Option<Arc<dyn Driver>>,
     driver_gen: u64,
     /// 正在啟動、還沒指給 driver 的驅動：停止時要能一併停掉，不然啟動完成後行程沒人管

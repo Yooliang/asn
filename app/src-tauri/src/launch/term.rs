@@ -34,6 +34,7 @@ use crate::partner::id::{DisplayName, PartnerId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use crate::env_table::EnvVars;
+use crate::key_tables::{TermIdKeys, TermIdMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -355,17 +356,17 @@ struct Inner {
     /// 建立時間曾相符、但這次通訊檔不在（或 list 失敗），留在檔案裡下次再試。不放進可操作的對照表，也不對它們下 cli。
     parked: Vec<StoreTerm>,
     /// parked 裡「暫時接不回」的列（終端編號 → 次數與原因，只放記憶體）：背景重試只動這些；有意先不碰的（開關關著）不在裡面（#2424）
-    parked_info: BTreeMap<String, reclaim_rows::ParkInfo>,
+    parked_info: TermIdMap<reclaim_rows::ParkInfo>,
     /// 確定自己結束、已經收掉的夥伴，等監看拿走交給收發室（寄給它們的信馬上退回）
     exited: Vec<super::mux_watch::Member>,
     /// 以當掉類結束碼結束、已經收掉的夥伴（誰, 結束碼），等監看拿走併進事故（接回或通知本人，#2578 S0）；不能放進 `exited`
     crashed: Vec<(super::mux_watch::Member, i32)>,
     /// 上一輪讀服務的窗格清單時，屬於現行 mux、但清單裡沒有窗格的列（終端編號）。連續兩輪都沒有才收（#923）
-    missing_once: std::collections::BTreeSet<String>,
+    missing_once: TermIdKeys,
     /// 上一輪 mux_snapshot 看到的現行 mux（程序編號＋建立時間）；找同名夥伴時用它分辨舊 mux 的列，不另外下 cli（#923）
     last_live: Option<(u32, u64)>,
     /// 重開認領剛讀過畫面、確認還活著的窗格：終端編號 → 讀的時刻。監看在 [`RECENT_PROBE`] 內不重讀它們（#897）
-    probed: BTreeMap<String, Instant>,
+    probed: TermIdMap<Instant>,
     /// 上一次真的讀服務窗格清單（`sweep_missing`）的時刻；沒到 [`SWEEP_MISSING_EVERY`] 這一輪就不讀
     last_sweep: Option<Instant>,
     /// 終端服務心跳的記憶體狀態（#1897 ③，只讀不判）
@@ -374,7 +375,7 @@ struct Inner {
     viewers: Vec<Viewer>,
     /// 重啟終端服務時收掉看畫面視窗的舊編號（#2464）：舊的列被拿掉之前，仍視同「看畫面開著」回報給接回用的 hidden 判斷，
     /// 否則名單更新會把它們記成背景，接回後就不重開畫面。列被拿掉（sweep_missing／verify_mux）時清掉
-    kept_view: std::collections::BTreeSet<String>,
+    kept_view: TermIdKeys,
     /// 只給本機看畫面的代號記錄（終端鍵, 代號），只放記憶體（#2479）：還在等本人按確認的視窗、暫時接不回的列。
     /// 列上的代號是監看認人用的，這兩種不寫上去；由收發橋每次認列時整份換掉（`term_ident` 的 `note_partners`）
     viewable: Vec<(crate::partner::record::TermId, PartnerId)>,

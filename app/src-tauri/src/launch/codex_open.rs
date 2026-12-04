@@ -12,7 +12,7 @@ mod tests;
 
 use super::profiles::shell_quote;
 use server::{AppServer, Launch, Server, ThreadState};
-use std::collections::HashSet;
+use crate::key_tables::ThreadIdSet;
 
 use crate::bridge::engines::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_HEAD_MARK};
 
@@ -41,7 +41,7 @@ struct Input<'a> {
     /// 名字索引裡這個名字對到的代號，舊→新
     candidates: &'a [String],
     /// 正被某個視窗開著的對話代號
-    locked: &'a HashSet<String>,
+    locked: &'a ThreadIdSet,
 }
 
 /// 建好一段新對話（原文寫 log，回給畫面的是白話），回新對話的代號。呼叫端負責在之後關掉 server。
@@ -138,7 +138,7 @@ fn apply_core(
     command: &str,
     name: &str,
     candidates: Result<Vec<String>, String>,
-    locked: &HashSet<String>,
+    locked: &ThreadIdSet,
     cwd: &str,
     model: Option<&str>,
     open_server: &mut dyn FnMut() -> Result<Box<dyn Server>, String>,

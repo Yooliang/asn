@@ -11,7 +11,7 @@ use super::acp_models::parse_agy_models;
 use super::acp_policy::{category_label, category_of_agy_tool, classify_failure, describe_agy_tool, is_network_error, Req, CATEGORIES};
 use super::acp_worker::{preamble_for, redirect_note};
 use crate::golden;
-use crate::golden_util::to_golden;
+use crate::golden_util::{to_golden, GoldenTable};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -30,7 +30,7 @@ fn cfg_of(extra: Value) -> WorkerCfg {
 
 #[test]
 fn agy_啟動參數_順序與有無() {
-    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut out: GoldenTable<Vec<String>> = BTreeMap::new();
     for model in ["", "gemini-4-argon-high"] {
         for sid in ["", "sess-123"] {
             for full in [false, true] {
@@ -83,14 +83,14 @@ fn table_names(src: &str, table: &str) -> Vec<String> {
 fn agy_工具分類_白名單每個名字與關鍵字順序() {
     let src = include_str!("acp_policy.rs");
     let tables = ["AGY_READ", "AGY_WRITE", "AGY_EXEC", "AGY_NET", "AGY_INTERNAL"];
-    let mut out: BTreeMap<String, BTreeMap<String, &'static str>> = BTreeMap::new();
+    let mut out: GoldenTable<GoldenTable<&'static str>> = BTreeMap::new();
     for t in tables {
         let names = table_names(src, t);
         assert!(names.len() >= 5, "{t} 解析出 {} 個名字，太少了", names.len());
         out.insert(t.to_string(), names.iter().map(|n| (n.clone(), category_of_agy_tool(n))).collect());
     }
     // 表裡的名字大寫也要同一類（函式先轉小寫）
-    let upper: BTreeMap<String, &'static str> = tables.iter().flat_map(|t| table_names(src, t)).map(|n| n.to_uppercase()).map(|n| (n.clone(), category_of_agy_tool(&n))).collect();
+    let upper: GoldenTable<&'static str> = tables.iter().flat_map(|t| table_names(src, t)).map(|n| n.to_uppercase()).map(|n| (n.clone(), category_of_agy_tool(&n))).collect();
     out.insert("全部名字轉大寫".into(), upper);
     let cases = [
         "run_patch",
@@ -266,7 +266,7 @@ fn 錯誤分類_額度登入網路() {
 fn 固定模板_開場說明與改寫提醒() {
     #[derive(Serialize)]
     struct T {
-        preamble: BTreeMap<String, String>,
+        preamble: GoldenTable<String>,
         redirect_note: Vec<(String, String, String)>,
     }
     let w = |name: &str, p: Value| cfg_of(json!({"name": name, "protocol": "acp", "permissions": p}));
@@ -292,7 +292,7 @@ fn 固定模板_開場說明與改寫提醒() {
 
 #[test]
 fn 授權詢問信_分鐘換算() {
-    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    let mut out: GoldenTable<String> = BTreeMap::new();
     for req in ["", "夥伴甲"] {
         for ms in [0u64, 1, 29_999, 30_000, 59_999, 60_000, 89_999, 90_000, 119_999, 300_000, 3_600_000] {
             out.insert(format!("requester={req:?} timeout_ms={ms}"), ask_text("Gemini", "AB12", "寫入：/w/a.txt", req, ms));
@@ -365,9 +365,9 @@ fn 公開常數與類別標籤() {
     #[derive(Serialize)]
     struct C {
         categories: Vec<&'static str>,
-        category_labels: BTreeMap<String, String>,
+        category_labels: GoldenTable<String>,
         perm_remote_tick_secs: u64,
     }
-    let labels: BTreeMap<String, String> = CATEGORIES.iter().chain(["internal", "未知類別", ""].iter()).map(|c| (c.to_string(), category_label(c).to_string())).collect();
+    let labels: GoldenTable<String> = CATEGORIES.iter().chain(["internal", "未知類別", ""].iter()).map(|c| (c.to_string(), category_label(c).to_string())).collect();
     golden!("acp/constants.json", &to_golden(&C { categories: CATEGORIES.to_vec(), category_labels: labels, perm_remote_tick_secs: crate::perm_remote::TICK_SECS }));
 }

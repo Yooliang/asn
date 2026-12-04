@@ -213,7 +213,7 @@ pub fn remove_from_prefs_allow(data_dir: &Path, cwd: &str) -> Result<Vec<String>
 pub fn check_prefs_write(current: &Value, incoming: &Value) -> Result<(), String> {
     let Some(raw) = incoming.get("cwdAllow") else { return Ok(()) };
     let Some(arr) = raw.as_array() else { return Err("工作資料夾清單格式不對".into()) };
-    let known: std::collections::HashSet<String> =
+    let known: crate::key_tables::PathKeySet =
         str_list(current, "cwdAllow").iter().filter_map(|x| norm_path(x)).map(|y| dedupe_key(&y)).collect();
     let mut accepted: Vec<String> = Vec::new();
     for item in arr {
