@@ -297,7 +297,7 @@ export const PartnerOpDialog = {
       if (props.selfNode && props.friend.node !== props.selfNode) { st.error = '只能在那台電腦的 ASN 上接進收發室'; return }
       const pid = selfPullPid(props.friend)
       const newName = String(form.newName ?? '').trim()
-      if (!pid) { st.error = '看不出這個 agy 是哪一個程序，請重新整理名單再試'; return }
+      if (!pid) { st.error = '看不出這個 agy 是哪一個程序，請稍後再操作一次'; return }
       if (!newName) { st.error = '請給它一個名字'; return }
       st.error = ''; st.busy = true
       try {

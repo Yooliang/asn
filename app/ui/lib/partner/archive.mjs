@@ -65,7 +65,7 @@ const NOT_FOUND = /HTTP 404 ?not_found/
 // 後台說名單上沒有這位（not_found）：改在本機標記（封存進「已封存」、取消封存拿掉標記），往來記錄不動；成功就照常說已封存／已取消封存
 export async function runArchive(api, friend, archived, local = localArchiver) {
   if (typeof api?.partnerArchive !== 'function') return { ok: false, text: '這個版本還不能封存，請先更新' }
-  if (!friend?.partnerId) return { ok: false, text: '這位夥伴還沒登記好，暫時不能封存；稍後再試' }
+  if (!friend?.partnerId) return { ok: false, text: '這位夥伴還沒準備好，暫時不能封存' }
   try {
     const r = await api.partnerArchive(buildArchiveRequest(friend, archived))
     if (r && r.ok === false) { console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, JSON.stringify(r)); return { ok: false, text: '封存失敗，請稍後再試' } }

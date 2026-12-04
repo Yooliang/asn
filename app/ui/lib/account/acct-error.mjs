@@ -2,7 +2,7 @@
 const CODE_TEXT = {
   forbidden: '沒有權限：只有登入同一個帳號的本人，才能替自己的電腦切換帳號。請確認這裡已登入，且與那台電腦是同一個帳號。',
   not_found: '找不到這台電腦（可能已經移除或換了帳號）。',
-  bad_request: '資料格式不對，請重新整理名單後再試。',
+  bad_request: '資料格式不對，請稍後再操作一次。',
   bad_vendor: '目前只支援切換 Claude 帳號。',
   bad_email: '帳號的 email 格式不對。',
   asn_offline: '那台電腦的 ASN 沒有在線，無法切換。',

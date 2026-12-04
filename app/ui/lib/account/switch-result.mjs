@@ -16,7 +16,7 @@ export const SWITCH_RESULT_TEXT = Object.freeze({
 const CODE_REASON = Object.freeze({
   forbidden: '這個帳號沒有權限替那台切換，請確認兩邊登入的是同一個人。',
   not_found: '找不到那台電腦，它可能已經移除。',
-  bad_request: '資料格式不對，請重新整理名單後再試。',
+  bad_request: '資料格式不對，請稍後再操作一次。',
   bad_vendor: '這個服務還不能切換。',
   bad_email: '帳號的 email 格式不對。',
   asn_offline: '那台的 ASN 尚未開啟。',

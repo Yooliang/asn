@@ -340,7 +340,7 @@ test('#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存�
 test('#2425 第 4 處 手機封存結果：onArchived 做完提示，ok／fail 照結果；m.html 不再有 m-archive-note', () => {
   const src = jsSource('ui/pages/m/m.js')
   const fn = src.slice(src.indexOf('const onArchived = async r => {'), src.indexOf('const opRunner = createOpRunner'))
-  assert.match(fn, /if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', r\.text\)/)
+  assert.match(fn, /if \(!r\.ok\) return\s*\n\s*await core\.refreshRoster\(\)\s*\n\s*showResult\('ok', r\.text\)/)
   assert.doesNotMatch(src, /archiveNote/)
   assert.doesNotMatch(read('pages/m/m.html'), /m-archive-note/)
 })

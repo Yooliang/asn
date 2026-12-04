@@ -408,10 +408,10 @@ export function agentsWaitText(n, waitedMs = 0) {
 export const NO_RECORD_TEXT = '找不到原本的對話紀錄，只能開新的夥伴'
 export const NO_RECORD_CODE = 'no_session'
 export const LAUNCH_NEW_ACTION = 'launch-new'
-// 這台電腦認不得這位夥伴（Rust 端 UNKNOWN_PARTNER 的原句，寫給開發者看，還叫人「重新整理名單」，畫面上沒有這個功能）：
+// 這台電腦認不得這位夥伴（Rust 端 UNKNOWN_PARTNER 的原句，寫給開發者看，還叫人去做畫面上沒有的動作）：
 // 前端只辨認句首、不依賴整句逐字；畫面一律換成下面的白話，再按也沒用，不接「再按一次就會重試」（#2704）
 export const UNKNOWN_PARTNER_HEAD = '這台電腦認不得這位夥伴'
-export const UNKNOWN_PARTNER_PLAIN = '這台電腦找不到這位夥伴，可能已經關閉了。如果它還在，等名單更新後再操作一次。'
+export const UNKNOWN_PARTNER_PLAIN = 'ASN 找不到這位夥伴，可能已經關閉了。如果它還在，稍後再操作一次。'
 export const isUnknownPartner = detail => String(detail ?? '').includes(UNKNOWN_PARTNER_HEAD)
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
