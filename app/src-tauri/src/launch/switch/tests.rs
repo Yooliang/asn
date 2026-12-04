@@ -1,6 +1,8 @@
 use super::*;
 use std::cell::RefCell;
 
+mod by_window;
+
 fn v(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
 }
@@ -623,19 +625,6 @@ fn 查詢_讀到模型與閒置() {
     assert_eq!(j["sessionId"], "sid-220");
 }
 
-/// #2479：同名的兩扇視窗，查詢只看入口認出的那一扇，不會挑到同名的另一扇、也不會因為同名回「不確定」
-#[test]
-fn 查詢_同名兩扇視窗只認被指定那一扇() {
-    let (e, f) = env("idle");
-    write_session(&e.dir, 232, "sid-232", "擁有者", "idle", e.work.to_str().unwrap());
-    f.cmd.borrow_mut().insert(232, "claude.exe --model haiku".into());
-    f.alive.borrow_mut().insert(232);
-    let first = query_with(&f, &e.dir, &query_req(Some(220)));
-    let second = query_with(&f, &e.dir, &query_req(Some(232)));
-    assert_eq!((first.pid, first.model.as_deref()), (Some(220), Some("opus")));
-    assert_eq!((second.pid, second.model.as_deref()), (Some(232), Some("haiku")));
-}
-
 #[test]
 fn 查詢_使用者自己開的視窗與承載殼開的視窗分得出來() {
     // 預設的程序表：父殼是使用者的 pwsh，不是 ASN 承載殼
@@ -719,48 +708,12 @@ fn 查詢_忙碌不閒置_有原因() {
 }
 
 #[test]
-fn 查詢_找不到_讀不到命令列_不是claude() {
-    let (e, f) = env("idle");
-    assert!(!query_with(&f, &e.dir, &query_req(Some(999))).can_switch, "入口認出的程序沒有工作階段記錄");
-    let none = query_with(&f, &e.dir, &query_req(None));
-    assert!(none.ok && !none.can_switch, "入口沒認到這一位＝找不到，不退回拿名字猜");
-    assert_eq!(none.reason.as_deref(), Some("找不到這個夥伴的 Claude 視窗"));
-    f.cmd.borrow_mut().remove(&220);
-    let q = query_with(&f, &e.dir, &query_req(Some(220)));
-    assert!(!q.can_switch && q.reason.unwrap().contains("啟動參數"));
-    f.cmd.borrow_mut().insert(220, "notepad.exe".into());
-    let q = query_with(&f, &e.dir, &query_req(Some(220)));
-    assert!(!q.can_switch && q.reason.unwrap().contains("不是 Claude"));
-}
-
-#[test]
 fn 切換_忙碌時拒絕_什麼都不殺() {
     let (e, f) = env("busy");
     let r = run_with(&f, &e.dir, &run_req(), &|_| panic!("不該重開"), &quick());
     assert_eq!(r["ok"], false);
     assert_eq!(r["stage"], "check");
     assert!(f.terminated.borrow().is_empty() && f.closed.borrow().is_empty());
-}
-
-#[test]
-fn 切換_編號或名字或pid對不上_拒絕() {
-    let (e, f) = env("idle");
-    let mut r = run_req();
-    r.session_id = "別的編號".into();
-    assert_eq!(run_with(&f, &e.dir, &r, &|_| panic!(), &quick())["stage"], "check");
-    let mut r = run_req();
-    r.pid = 999;
-    assert_eq!(run_with(&f, &e.dir, &r, &|_| panic!(), &quick())["stage"], "check");
-    let mut r = run_req();
-    r.window = Some(Ok(231)); // 入口認出的是另一位夥伴的程序（前端帶的 220 不是這位現在的視窗）
-    assert_eq!(run_with(&f, &e.dir, &r, &|_| panic!(), &quick())["stage"], "check");
-    let mut r = run_req();
-    r.window = None; // 入口沒認到這一位
-    assert_eq!(run_with(&f, &e.dir, &r, &|_| panic!(), &quick())["stage"], "check");
-    let mut r = run_req();
-    r.model = "opus; rm -rf".into();
-    assert_eq!(run_with(&f, &e.dir, &r, &|_| panic!(), &quick())["stage"], "check");
-    assert!(f.terminated.borrow().is_empty());
 }
 
 #[test]

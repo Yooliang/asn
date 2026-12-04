@@ -1073,8 +1073,7 @@ async fn 遠端開視窗_開不起來回報_failed_本機沒有啟動設定回�
 
 #[tokio::test]
 async fn 遠端開視窗_逾時時讀到信任資料夾或略過權限畫面_回對應說明_沒讀到維持原句() {
-    let shown = crate::partner::id::DisplayName::new("T-卡1");
-    for (code, want) in [("trust", crate::launch::stuck_notice::trust_message(&shown)), ("bypass_warning", crate::launch::stuck_notice::bypass_message(&shown))] {
+    for (code, want) in [("trust", crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("T-卡1"))), ("bypass_warning", crate::launch::stuck_notice::bypass_message(&crate::partner::id::DisplayName::new("T-卡1")))] {
         let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.appear = false; e.screens.lock().unwrap().push(("T-卡1".into(), code)); }), (100, 400, 20)).await;
         let cwd = l.proj.path().to_path_buf();
         l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-卡1", &cwd, json!({})));

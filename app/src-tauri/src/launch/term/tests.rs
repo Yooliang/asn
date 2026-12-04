@@ -2308,10 +2308,10 @@ mod mux_mode {
         include!("../term_spawn_recover_tests.rs");
     }
 
-    /// #2578 S0：夥伴以當掉類結束碼結束（測試放在 launch/term_crash_exit_tests.rs）；
-    /// #2479：還沒認到代號的夥伴列結束時要留一行（測試放在 launch/term_keyless_end_tests.rs）
+    /// #2578 S0 當掉類結束碼、#2479 還沒認到代號的列結束／同名兩位各管各的（測試放在 launch/term_{crash_exit,keyless_end,same_name}_tests.rs）
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); }
 
     /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
     /// 走真的 mux_snapshot（live_pid）→ 監看一輪（run_round）→ 事故、紀錄、通知 → 接回（resume_entries，和重開機接回同一套 run）。
@@ -4563,9 +4563,7 @@ mod mux_mode {
         *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
         *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
         let (new, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-2"))).unwrap();
-        // 同一位重開之後，舊列和新列都記著同一個代號
-        rig.svc.test_tag_rows();
-        assert_ne!(old, new);
+        rig.svc.test_tag_rows(); assert_ne!(old, new); // 同一位重開之後，舊列和新列都記著同一個代號
         // 還沒經過一輪：兩筆都算（剛開的窗格不能因為還沒看過就不算）
         assert_eq!(rig.svc.current_partner_rows(&code_of("小乙")).len(), 2);
         // 跑一輪：服務裡只剩新的那個窗格（舊的被外面收掉）→ 同名只算新的
@@ -4582,30 +4580,9 @@ mod mux_mode {
         *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
         *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
         rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-2"))).unwrap();
-        rig.svc.test_tag_rows();
-        *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
+        rig.svc.test_tag_rows(); *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
         snap(&rig.svc);
         assert_eq!(rig.svc.current_partner_rows(&code_of("小乙")).len(), 2, "照舊交給後面的核對");
-    }
-
-    /// 兩位同名的夥伴各開一扇視窗（標題上同一個名字、列上記的代號不同）：照代號找，只找得到各自那一扇
-    #[test]
-    fn 同名兩位夥伴_照代號找視窗_互不混進對方() {
-        let (rig, _) = mux_rig();
-        let first = open_partner(&rig);
-        *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
-        *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
-        let (second, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-2"))).unwrap();
-        let (a, b) = (code_of("小乙"), code_of("同名的另一位"));
-        {
-            // 第二扇視窗是另一位夥伴：列上記的是另一個代號（標題上的名字一樣）
-            let mut g = rig.svc.inner.lock().unwrap();
-            g.sessions.iter_mut().find(|s| s.id == second).unwrap().partner_id = Some(b.clone());
-        }
-        assert_eq!(rig.svc.current_partner_rows(&a), vec![first.clone()], "這一位只有自己那一扇");
-        assert_eq!(rig.svc.current_partner_rows(&b), vec![second.clone()], "同名的另一位只有它自己那一扇");
-        let stranger: crate::partner::id::PartnerId = "p_00000000000000000000".parse().unwrap();
-        assert!(rig.svc.current_partner_rows(&stranger).is_empty(), "沒有這一位就是沒有視窗，不退回拿名字找");
     }
 
     #[test]
@@ -4776,46 +4753,6 @@ mod mux_mode {
         rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, false, Some(SESSION_PID)).unwrap();
         assert_eq!(sent(&rig), vec!["1", "4"]);
         assert!(!sent(&rig).iter().any(|s| s.contains('\r')));
-    }
-
-    /// 兩位同名的夥伴各開一扇、畫面都停在權限框：按哪一位的允許，字只送進那一位的窗格；
-    /// 沒有代號可用、或代號找不到視窗，都是明確的白話失敗，不退回拿名字猜
-    #[test]
-    fn 同名兩位夥伴_權限答覆只送給被指定的那一扇_找不到的回白話說明() {
-        let rig = permission_rig();
-        let first = rig.svc.watched_partners()[0].0.clone();
-        let a = code_of("小乙");
-        // 第二位：標題上同一個名字、另一個代號、另一個窗格
-        *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
-        let (second, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-2"))).unwrap();
-        let b = code_of("同名的另一位");
-        rig.svc.inner.lock().unwrap().sessions.iter_mut().find(|s| s.id == second).unwrap().partner_id = Some(b.clone());
-        let (pane1, pane2) = (rig.svc.snapshot_p(&first, true).unwrap().pane_id, rig.svc.snapshot_p(&second, true).unwrap().pane_id);
-        assert_ne!(pane1, pane2);
-        *rig.runner.inner.list_json.borrow_mut() = format!(
-            r#"[{{"pane_id":{pane1},"tab_id":1,"title":"◐ 工作中","workspace":"asn-{first}"}},{{"pane_id":{pane2},"tab_id":2,"title":"◐ 工作中","workspace":"asn-{second}"}}]"#
-        );
-        let panes_sent = |rig: &Rig| -> Vec<String> {
-            rig.runner.args().into_iter().filter(|a| a.iter().any(|x| x == "send-text")).filter_map(|a| a.iter().position(|x| x == "--pane-id").and_then(|i| a.get(i + 1).cloned())).collect()
-        };
-        // 按第二位的允許：字只進第二位的窗格
-        let p = rig.svc.permission_prompt_with(&b, Some(SESSION_PID)).unwrap();
-        rig.svc.permission_answer_with(&b, &p.hash, true, Some(SESSION_PID)).unwrap();
-        assert_eq!(panes_sent(&rig), vec![pane2.to_string()], "只送給被指定的那一扇");
-        // 按第一位的允許：字只進第一位的窗格
-        rig.svc.permission_answer_with(&a, &p.hash, true, Some(SESSION_PID)).unwrap();
-        assert_eq!(panes_sent(&rig), vec![pane2.to_string(), pane1.to_string()], "同名的另一位不受影響");
-        // 沒有這一位的視窗、或確認不了程序：明確失敗，什麼都不送，說明用白話（不出現代號、程序編號等內部用語）
-        let stranger: crate::partner::id::PartnerId = "p_00000000000000000000".parse().unwrap();
-        let before = panes_sent(&rig).len();
-        let no_window = rig.svc.permission_answer_with(&stranger, &p.hash, true, Some(SESSION_PID)).unwrap_err();
-        let no_process = rig.svc.permission_answer_with(&a, &p.hash, true, None).unwrap_err();
-        let no_prompt = rig.svc.permission_prompt_with(&stranger, Some(SESSION_PID)).unwrap_err();
-        assert_eq!(panes_sent(&rig).len(), before, "找不到就不送");
-        for why in [&no_window, &no_process, &no_prompt] {
-            assert!(!why.is_empty() && !why.contains("p_") && !why.contains("代號") && !why.to_lowercase().contains("pid") && !why.contains("partner"), "要是給人看的白話：{why}");
-        }
-        assert_eq!(no_window, "找不到這個夥伴視窗");
     }
 
     #[test]
@@ -5336,8 +5273,7 @@ mod mux_mode {
     #[test]
     fn issue_1799_認不得的選單只寫記錄_不給畫面提醒() {
         // 認不得種類的選單：沒有提醒（電腦的提醒框、終端畫面的提示都從這份清單來）；其他代號照舊
-        let shown = DisplayName::new("甲");
-        assert_eq!(notice_for(&shown, "attention"), None);
+        let shown = DisplayName::new("甲"); assert_eq!(notice_for(&shown, "attention"), None);
         for code in ["permission", "trust", "bypass_warning", "login", "usage_limit", "usage_menu", "question", "question_view", "held_message"] {
             assert_eq!(notice_for(&shown, code), Some(PartnerNotice { name: "甲".into(), code, partner_id: None }), "{code} 的提醒不受影響");
         }
