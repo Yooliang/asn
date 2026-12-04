@@ -381,7 +381,7 @@ struct QuotaEpisode {
     auth: bool,
     /// 扣住的信超過上限（名單回報帶給後台，由後台通知主人）
     capped: bool,
-    senders: HashSet<String>,
+    senders: HashSet<SenderKey>,
 }
 
 const NOTICE_TTL_MS: u64 = 600_000;
