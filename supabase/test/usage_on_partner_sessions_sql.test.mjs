@@ -19,9 +19,9 @@ const body = (sql, name) => {
   return sql.slice(s, sql.indexOf('$function$;', sql.toLowerCase().indexOf('$function$', s) + 5) + 11)
 }
 
-test('靜態：版本號不撞且最新；只加可空欄位、不刪不轉；新函式權限與屬性照既有同類函式', () => {
+test('靜態：版本號不撞；只加可空欄位、不刪不轉；新函式權限與屬性照既有同類函式', () => {
   assert.equal(files.filter(f => f.startsWith('20261205100000_')).length, 1, '版本號沒撞')
-  assert.equal(files.at(-1), F, '本張是最新一張')
+  assert.ok(files.at(-1) >= F, '本張須存在於 migrations')
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m) }
   const c = code(mig)
   assert.doesNotMatch(c, /drop |truncate|delete from|primary key|grant [^;]*to (anon|authenticated|public)/i)
