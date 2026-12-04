@@ -225,7 +225,7 @@ impl PartnerOps {
             "rename" => {
                 let old = target.name.clone();
                 // 別扇活視窗也叫舊名時，終端對照表照名字改會連別位一起改到，這次不同步
-                let shared = self.claude_name_taken(&old, Some(target.pid));
+                let shared = self.typed_name_in_use(&old, NameScope::Claude { except_pid: Some(target.pid) });
                 let r = self.rename(op, target);
                 if shared { r } else { self.relabel_if_ok(op, &old, r) }
             }

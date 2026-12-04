@@ -96,11 +96,11 @@ impl PartnerOps {
             Ok(p) => p,
             Err(e) => return failed(e),
         };
-        // 這裡的 `==` 刻意不換成問對照表（#2498 3c-2）：兩邊都是 sessions 檔裡的現名（`t.name` 來自 `switch::resolve` 讀 sessions 檔，
-        // `new_name` 是我們自己放進命令列的名字），要的是「逐字相同」；換成 `same_name` 只會把全形空格與半形空格不同的名字誤當同一個
+        // 這裡刻意問逐字相同的 `same_raw_name`、不問 `window_called`（#2498 3c-2）：兩邊都是 sessions 檔裡的現名（`t.name` 來自 `switch::resolve` 讀 sessions 檔，
+        // `new_name` 是我們自己放進命令列的名字）；換成 `same_name` 只會把全形空格與半形空格不同的名字誤當同一個
         let old_pids: HashSet<u32> = console::read_sessions(&self.dirs.sessions)
             .iter()
-            .filter(|s| matches!(s.get("name").and_then(Value::as_str), Some(n) if n == t.name || n == new_name))
+            .filter(|s| s.get("name").and_then(Value::as_str).is_some_and(|n| Self::same_raw_name(n, &t.name) || Self::same_raw_name(n, new_name)))
             .filter_map(|s| s.get("pid").and_then(Value::as_u64).map(|p| p as u32))
             .collect();
         if let Some(o) = op {
@@ -127,7 +127,7 @@ impl PartnerOps {
         let appeared = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || {
             for s in console::read_sessions(&self.dirs.sessions) {
                 // 等新視窗：現名對我們放進命令列的名字，逐字比（理由同上，不問對照表）
-                if s.get("name").and_then(Value::as_str) != Some(new_name) || s.get("kind").and_then(Value::as_str).map(|k| k != "interactive").unwrap_or(false) {
+                if !s.get("name").and_then(Value::as_str).is_some_and(|n| Self::same_raw_name(n, new_name)) || s.get("kind").and_then(Value::as_str).map(|k| k != "interactive").unwrap_or(false) {
                     continue;
                 }
                 let Some(p) = s.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()) else { continue };
@@ -174,7 +174,7 @@ impl PartnerOps {
             return failed("新名字和目前的一樣");
         }
         // 撞到別的活視窗的名字不行；目標自己不算
-        if self.claude_name_taken(new, Some(t.pid)) {
+        if self.typed_name_in_use(new, NameScope::Claude { except_pid: Some(t.pid) }) {
             return failed(format!("已經有叫「{}」的視窗", clean(new, PARTNER_NAME_MAX)));
         }
         if !self.env.allow_remote() {

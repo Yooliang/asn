@@ -8,7 +8,8 @@ impl PartnerOps {
         if (self.protect)(&op.name, 0) {
             return failed(PROTECTED);
         }
-        if self.claude_name_taken(&op.name, None) {
+        // 這裡的名字是夥伴目錄記的現名，不是打字給的；沿用「同名的 Claude 視窗還活著就不猜」的守門，比對規則與撞名檢查同一份
+        if self.typed_name_in_use(&op.name, NameScope::Claude { except_pid: None }) {
             return failed("有同名的 Claude 視窗，無法確定是哪一個，請先在電腦上處理");
         }
         match op.op.as_str() {
@@ -83,7 +84,7 @@ impl PartnerOps {
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
-        if self.name_taken_ci(new) {
+        if self.typed_name_in_use(new, NameScope::AcpRename) {
             return failed("這台電腦已經有同名的視窗，換個名字");
         }
         self.stage(op, "closing");
@@ -100,22 +101,6 @@ impl PartnerOps {
     /// 遠端操作裡「名字對不對得上視窗」只有這一處判斷；有夥伴代號的操作不走這裡，照代號找人
     pub(super) fn window_called(shown: &str, asked: &str) -> bool {
         same_name(shown, asked)
-    }
-
-    /// 不分大小寫：這台電腦上有沒有這個名字的 Claude 視窗（活著的）、pi 視窗，或它是收發室／ASN 自己的視窗名
-    pub(super) fn name_taken_ci(&self, name: &str) -> bool {
-        let os = self.env.os();
-        let same = |n: Option<&str>| n.is_some_and(|n| n.eq_ignore_ascii_case(name));
-        // 不分大小寫那一路照舊，另外加上「同一個名字」的判斷
-        let claude = console::read_sessions(&self.dirs.sessions).iter().any(|s| {
-            let raw = s.get("name").and_then(Value::as_str);
-            (same(raw) || raw.is_some_and(|r| Self::window_called(r, name)))
-                && s.get("pid").and_then(Value::as_u64).map(|p| os.alive(p as u32)).unwrap_or(false)
-        });
-        let pi_dir = super::engines::pi::windows_dir(&self.env.pi_home());
-        let pi = super::engines::pi::read_windows(&pi_dir, self.env.now_ms(), |p| os.alive(p)).iter().any(|w| same(Some(w.name.as_str())));
-        // 等本人按確認的夥伴視窗（還沒有 sessions 檔）也占著名字（#1636）
-        claude || pi || (self.protect)(name, 0) || name.ends_with("收發室") || crate::launch::awaiting::real_holds_name(name, true)
     }
 
     /// 改名成功才同步終端對照表（#2471）：Claude 視窗（外掛路與重開路）與 pi 視窗的改名都經過這一個函式；失敗不動，結果原樣回傳。
@@ -169,10 +154,7 @@ impl PartnerOps {
             return failed(CONSENT_OFF);
         }
         let os = self.env.os();
-        let claude_taken = self.claude_name_taken(new, None);
-        let pi_taken = super::engines::pi_control::window_session_id(&self.env.pi_home(), new, self.env.now_ms(), |p| os.alive(p)).is_some();
-        let acp_taken = self.acp_admin().is_some_and(|a| a.name_in_use(new));
-        if claude_taken || pi_taken || acp_taken {
+        if self.typed_name_in_use(new, NameScope::Windows { awaiting: false }) {
             return failed("這台電腦已經有同名的視窗，換個名字");
         }
         let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
@@ -264,7 +246,7 @@ impl PartnerOps {
         if let Err(e) = check_launch(&config, &mut req, &[], self.env.now_ms()) {
             return failed(e);
         }
-        if self.name_taken_here(&name) {
+        if self.typed_name_in_use(&name, NameScope::Windows { awaiting: true }) {
             return failed("這台電腦已經有同名的視窗，換個名字");
         }
         // 3. 結束舊的（守門同 A2：程序要對得上、查不到啟動時間就不動）
@@ -305,14 +287,6 @@ impl PartnerOps {
             if kept { "已接手：原本的 pi 已關閉（終端機留著），用同一段對話開了由 ASN 管理的 pi" } else { "已接手：用同一段對話開了由 ASN 管理的 pi" },
             Some(json!({ "kind": "pi_adopt", "name": name, "pid": new_pid, "old_pid": pid, "session_id": found.session_id, "kept_terminal": kept })),
         )
-    }
-
-    /// 這台電腦上有沒有這個名字的視窗（Claude 視窗、pi 視窗、內建通道工作者）
-    pub(super) fn name_taken_here(&self, name: &str) -> bool {
-        let os = self.env.os();
-        let claude = self.claude_name_taken(name, None);
-        let pi = super::engines::pi_control::window_session_id(&self.env.pi_home(), name, self.env.now_ms(), |p| os.alive(p)).is_some();
-        claude || pi || self.acp_admin().is_some_and(|a| a.name_in_use(name)) || crate::launch::awaiting::real_holds_name(name, false)
     }
 
     /// 接手使用者自己開的 grok：用名單上的 pid 查 grok 自己的使用中對話登記，唯一才採用，再讓專屬的 Grok 工作者載入同一段對話。

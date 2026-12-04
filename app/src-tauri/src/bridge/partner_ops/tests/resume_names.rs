@@ -86,7 +86,7 @@ fn 互斥鍵_信件來的關掉重複視窗也是同一把鎖() {
     let r = wake_rig();
     let ids = rig_partners(&r, &[(220, ASN)]);
     assert_eq!(r.ops.take_turn(&ids[0].to_string(), "rename").1, Turn::First);
-    let (good, text) = r.ops.close_dup(&ids, RAW, 220);
+    let (good, text) = r.ops.close_dup(&ids, &DisplayName::new(RAW), 220);
     assert!(!good && text.contains("正在處理上一個操作"), "{text}");
     assert!(r.terminated().is_empty(), "排隊中不能動視窗");
 }

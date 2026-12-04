@@ -99,7 +99,7 @@ fn 鍵_斜線指令與關掉重複視窗_成功與失敗都放掉鍵_排隊逾�
     assert!(!good);
     assert!(r.ops.inflight.lock().unwrap().is_empty(), "指令失敗也要放掉鍵");
     // 關掉重複視窗：找不到、只剩一個的失敗路徑也放掉
-    let (good, text) = r.ops.close_dup(&ids, "目標", 220);
+    let (good, text) = r.ops.close_dup(&ids, &DisplayName::new("目標"),220);
     assert!(!good && text.contains("只剩一個"), "{text}");
     assert!(r.ops.inflight.lock().unwrap().is_empty(), "close_dup 失敗也要放掉鍵");
 }
@@ -110,7 +110,7 @@ fn 鍵_關掉重複視窗_同名的那幾位任何一位正在忙就不做_不�
     let ids = rig_partners(&r, &[(220, "目標"), (231, "目標")]);
     let (first, second) = (ids[0].to_string(), ids[1].to_string());
     assert_eq!(r.ops.take_turn(&second, "rename").1, Turn::First);
-    let (good, text) = r.ops.close_dup(&ids, "目標", 220);
+    let (good, text) = r.ops.close_dup(&ids, &DisplayName::new("目標"),220);
     assert!(!good && text.contains("正在處理上一個操作"), "{text}");
     assert!(r.terminated().is_empty());
     assert_eq!(r.ops.take_turn(&first, "rename").1, Turn::First, "沒搶到的不能留下任何一把");

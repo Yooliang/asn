@@ -193,7 +193,7 @@ impl PartnerOps {
         if let Err(e) = check_launch(&config, &mut req, &[], self.env.now_ms()) {
             return failed(format!("{e}，不能從遠端喚醒"));
         }
-        if self.name_taken_here(name) {
+        if self.typed_name_in_use(name, NameScope::Windows { awaiting: true }) {
             return failed("這位夥伴已經在線上");
         }
         // 動手前再驗一次本機開關
@@ -233,11 +233,15 @@ impl PartnerOps {
             return failed(crate::launch::resume_name::NAME_RULE_TEXT);
         }
         // 請它寫交接的訊息與子代理件數照視窗名送、查：同名的活視窗不只一扇時送不準，什麼都還沒動就擋下
-        if self.live_hits(&t.name).len() > 1 {
+        if self.shares_name_with_other(&t) {
             return failed(HANDOVER_SAME_NAME);
         }
-        let key = self.partner_of(&op.partner_id).map_or_else(|| t.name.clone(), |id| id.to_string());
-        let Some(path) = handoff_path(&self.handoff_dir, &key, self.env.now_ms()) else {
+        // 交接檔資料夾用夥伴代號；目錄認不得這一位就不做，不退回拿視窗名當資料夾（#2479）
+        let partner = match self.directory_entry(&op.partner_id) {
+            Ok((found, _)) => found.id,
+            Err(why) => return failed(why),
+        };
+        let Some(path) = handoff_path(&self.handoff_dir, &partner.to_string(), self.env.now_ms()) else {
             return failed("交接檔的位置不安全，已取消");
         };
         if let Some(dir) = path.parent() {
@@ -277,7 +281,7 @@ impl PartnerOps {
             return failed(why);
         }
         // 3. 關前任、同名開新對話：不帶 --resume／--continue／--session-id，名字與模型不變
-        let prompt = handover_prompt(&t2.name, &op.note, transcript.as_deref(), &path, complete);
+        let prompt = handover_prompt(&DisplayName::new(&t2.name), &op.note, transcript.as_deref(), &path, complete);
         // 模型：前任現在實際在用的（在視窗裡用 /model 換過，啟動參數看不出來，所以先看對話紀錄最後一則回覆的模型），
         // 讀不到才用它啟動時的參數；兩邊都沒有就不指定（用啟動設定的預設）。新視窗用的模型寫進結果，讓人看得到（不再默默變笨）
         let (model, model_basis) = pick_handover_model(transcript.as_deref().and_then(last_assistant_model), switch::current_model(&t2.args));

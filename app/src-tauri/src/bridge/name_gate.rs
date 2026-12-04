@@ -225,10 +225,10 @@ mod tests {
         assert_eq!(counts(&["'\\u{4e00}'..='\\u{9fff}'"]), want, "名字規則本體的副本變了：只准變少，要新增請改問 is_compliant；變少請同步改這份清單與 docs/唯一出口.md");
     }
 
-    /// G3：遠端操作找目標（`find_target`、`live_hits`、`command_target`）不准被命名規則擋住——改名是離開「名字待改」的正路（擁有者裁決二）
+    /// G3：遠端操作找目標（`find_target`、`shares_name_with_other`、`command_target`）不准被命名規則擋住——改名是離開「名字待改」的正路（擁有者裁決二）
     #[test]
     fn 守門_找目標不受命名規則擋() {
-        for sig in ["fn find_target(", "fn live_hits(", "fn command_target("] {
+        for sig in ["fn find_target(", "fn shares_name_with_other(", "fn command_target("] {
             let body = fn_body("bridge/partner_ops.rs", sig);
             for bad in ["is_compliant", "valid_partner_name"] {
                 assert!(!body.contains(bad), "{sig} 不准問命名規則（{bad}）：改名目標不受規則擋");
@@ -237,10 +237,9 @@ mod tests {
     }
 
     /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少。
-    /// 新的比對請走 `window_called`／`claude_name_taken`／`live_hits`。清單裡的每一處理由：
-    /// reopen 收舊 pid 與等新視窗（現名對現名，逐字才對，註解已寫明）、
-    /// 兩處「新名字和現在一樣」（新名字一定先過規則）。喚醒的「已在線上」與「現名與手機給的名字是否不同」
-    /// 都已改問 `window_called`，這兩條不在清單裡；pi 的登記檔已改照對話編號認視窗，也不在清單裡
+    /// 新的比對請走 `window_called`／`typed_name_in_use`／`shares_name_with_other`。清單已空：
+    /// reopen 收舊 pid 與等新視窗（現名對現名，要逐字才對）改問 `same_raw_name`；「新名字和現在一樣」、喚醒的「已在線上」、
+    /// 「現名與手機給的名字是否不同」都問 `window_called`；pi 的登記檔照對話編號認視窗
     #[test]
     fn 守門_遠端操作比對名字只准經比較函式() {
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
@@ -253,12 +252,8 @@ mod tests {
                 }
             }
         }
-        let want = expect(&[
-            ("bridge/partner_ops/basic_ops.rs == t.name", 1),
-            ("bridge/partner_ops/basic_ops.rs == new_name", 1),
-            ("bridge/partner_ops/basic_ops.rs != Some(new_name)", 1),
-        ]);
-        assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_called／claude_name_taken");
+        let want = expect(&[]);
+        assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_called／typed_name_in_use");
     }
 
     /// G5：`-n`、`--name`、`--remote-control` 字面（組命令列參數）出現的檔與次數，只准變少。
@@ -294,7 +289,7 @@ mod tests {
         assert!(key.contains("parse::<PartnerId>()"), "指令的互斥鍵要從夥伴代號算");
         let ident = fn_body("bridge/partner_ops.rs", "fn window_ident(");
         assert!(ident.contains("lock_key(") && ident.contains("self.partner_windows("), "window_ident 的鍵與現名都照夥伴代號");
-        assert!(!ident.contains("self.names()") && !ident.contains("self.live_hits("), "window_ident 不准拿名字找視窗");
+        assert!(!ident.contains("self.names()") && !ident.contains("self.shares_name_with_other("), "window_ident 不准拿名字找視窗");
         assert!(fn_body("bridge/partner_ops.rs", "fn take_turn_with(").contains("self.claim("), "一般操作搶位只經 claim");
         let command = fn_body("bridge/partner_ops.rs", "fn command_blocking(");
         assert!(command.contains("job.partner") && command.contains("self.claim("), "斜線指令與一般操作共用同一份 inflight，鍵是指定那一位的代號");

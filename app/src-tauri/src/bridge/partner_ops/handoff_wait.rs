@@ -140,13 +140,14 @@ impl PartnerOps {
                 .contains(key)
     }
 
-    /// 前任視窗現在還有幾個子代理在跑；讀不到回 None
-    pub(crate) fn running_agents(&self, name: &str) -> Option<usize> {
+    /// 前任視窗現在還有幾個子代理在跑；讀不到回 None。
+    /// 外掛狀態查詢（`launch/tasks.rs`）目前只收視窗名，所以只在沒有同名的別扇視窗時才準；換班入口已先擋同名（`shares_name_with_other`）
+    pub(crate) fn running_agents(&self, t: &switch::Target) -> Option<usize> {
         let os = self.env.os();
         let v = crate::launch::tasks::query_with(
             &self.dirs.sessions,
             &self.dirs.status,
-            name,
+            &t.name,
             |p| os.alive(p),
             self.env.now_ms(),
         );
@@ -154,16 +155,15 @@ impl PartnerOps {
     }
 
     /// 等太久：通知擁有者（後台 waiting_notice，kind=handoff_wait）。送不進去、舊後台不認得都只寫 log，換班照常等
-    fn notify_owner_waiting(&self, name: &str, agents: Option<usize>, minutes: u64) {
-        match self.env.handoff_wait_notice(name, agents, minutes) {
+    fn notify_owner_waiting(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) {
+        let label = clean(&shown.to_string(), PARTNER_NAME_MAX);
+        match self.env.handoff_wait_notice(shown, agents, minutes) {
             Ok(note) => self.log.line(&format!(
-                "partner_op handover: {} 等前任已 {minutes} 分鐘，已通知擁有者（{}）",
-                clean(name, PARTNER_NAME_MAX),
+                "partner_op handover: {label} 等前任已 {minutes} 分鐘，已通知擁有者（{}）",
                 clean(&note, 80)
             )),
             Err(e) => self.log.line(&format!(
-                "partner_op handover: {} 等前任已 {minutes} 分鐘，通知擁有者沒送成：{}",
-                clean(name, PARTNER_NAME_MAX),
+                "partner_op handover: {label} 等前任已 {minutes} 分鐘，通知擁有者沒送成：{}",
                 clean(&e, 120)
             )),
         }
@@ -193,7 +193,7 @@ impl PartnerOps {
             if t.pid != 0 && !os.alive(t.pid) {
                 return HandoffWait::WindowGone;
             }
-            let now = self.running_agents(&t.name);
+            let now = self.running_agents(t);
             zero_reads = if now == Some(0) { zero_reads + 1 } else { 0 };
             let in_agents = sent
                 .as_deref()
@@ -208,7 +208,7 @@ impl PartnerOps {
             let elapsed = self.env.mono_ms().saturating_sub(t0);
             if notice_due(elapsed, last_notice) {
                 last_notice = Some(elapsed);
-                self.notify_owner_waiting(&t.name, now.filter(|n| *n > 0), elapsed / 60_000);
+                self.notify_owner_waiting(&DisplayName::new(&t.name), now.filter(|n| *n > 0), elapsed / 60_000);
             }
             if elapsed >= total {
                 return HandoffWait::TimedOut;

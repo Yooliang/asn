@@ -17,7 +17,7 @@
 
 use super::core::BridgeLog;
 use super::corrlog::{CorrLog, Dir, Entry};
-use crate::partner::id::{PartnerId, RawName};
+use crate::partner::id::{DisplayName, PartnerId, RawName};
 use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::engines::acp_config::WorkerKey;
@@ -68,10 +68,10 @@ pub(crate) fn ask_handoff_text(path: &Path) -> String {
 }
 
 /// 換班接手的第一句話：先讀前任最後一段對話紀錄（從最後往前看）和交接檔；沒寫完交接就明說；使用者補了話換行附上「前任交代：…」
-pub(crate) fn handover_prompt(name: &str, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
+pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
     let mut s = match transcript {
-        Some(t) => format!("你是『{name}』的下一任，前任的上下文用完了。先讀前任最後一段對話紀錄 {}（從最後往前看）和交接檔 {}，接著把手上的工作做下去。", t.display(), handoff.display()),
-        None => format!("你是『{name}』的下一任，前任的上下文用完了（找不到前任的對話紀錄檔）。先讀交接檔 {}，接著把手上的工作做下去。", handoff.display()),
+        Some(t) => format!("你是『{shown}』的下一任，前任的上下文用完了。先讀前任最後一段對話紀錄 {}（從最後往前看）和交接檔 {}，接著把手上的工作做下去。", t.display(), handoff.display()),
+        None => format!("你是『{shown}』的下一任，前任的上下文用完了（找不到前任的對話紀錄檔）。先讀交接檔 {}，接著把手上的工作做下去。", handoff.display()),
     };
     if !complete {
         s.push_str("\n注意：前任沒有寫完交接，上面的交接檔可能不存在或不完整，請以對話紀錄為主。");
@@ -132,8 +132,8 @@ pub(crate) trait OpsEnv: Send + Sync {
     }
     /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
     fn launch_config(&self) -> Result<LaunchConfig, String>;
-    /// 把一段話當成信送進某個視窗（換班接手時請前任寫交接）。失敗回原因
-    fn tell(&self, name: &str, text: &str) -> Result<(), String>;
+    /// 把一段話當成信送進某個視窗（換班接手時請前任寫交接）。`to` 是寄信位址（收件人那一串字，現在是視窗現名）；失敗回原因
+    fn tell(&self, to: &str, text: &str) -> Result<(), String>;
     /// 中途回報階段（只更新後台那筆的 detail，狀態仍是處理中）。失敗一律忽略（舊後台沒有這個動作）
     fn progress(&self, op_id: &str, detail: &str);
     /// 等前任寫完交接檔的最長時間與輪詢間隔
@@ -146,7 +146,7 @@ pub(crate) trait OpsEnv: Send + Sync {
     }
     /// 等前任太久：通知擁有者（後台 waiting_notice，kind=handoff_wait）。`agents`＝還在跑的子代理件數（不知道就 None）、`minutes`＝已等分鐘。
     /// 回 Ok(說明) 或 Err(原因)，都只寫 log；舊後台不認得（400／404）算 Ok
-    fn handoff_wait_notice(&self, _window: &str, _agents: Option<usize>, _minutes: u64) -> Result<String, String> {
+    fn handoff_wait_notice(&self, _shown: &DisplayName, _agents: Option<usize>, _minutes: u64) -> Result<String, String> {
         Ok(String::new())
     }
     /// pi 視窗的登記檔與控制檔所在的使用者家目錄（測試換成暫存資料夾）
@@ -240,9 +240,9 @@ impl OpsEnv for SystemOpsEnv {
             let _ = (old, new);
         }
     }
-    fn tell(&self, name: &str, text: &str) -> Result<(), String> {
+    fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         // 走收發室既有的投遞：寄一封給自己這台電腦、指定那個視窗的信，橋收到後照一般來信轉進視窗
-        let body = json!({ "to_node": self.relay.node, "to_agent": name, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
+        let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
         crate::rt::block_on(self.relay.api("send", Some(body))).map(|_| ())
     }
     fn progress(&self, op_id: &str, detail: &str) {
@@ -255,9 +255,9 @@ impl OpsEnv for SystemOpsEnv {
     fn handoff_poll_ms(&self) -> u64 {
         2_000
     }
-    fn handoff_wait_notice(&self, window: &str, agents: Option<usize>, minutes: u64) -> Result<String, String> {
-        // detail＝已等分鐘、tool＝子代理件數，都只送純數字（後台也只收純數字）
-        let body = json!({ "window": window, "kind": "handoff_wait", "detail": minutes.to_string(), "tool": agents.map(|n| n.to_string()) });
+    fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> {
+        // detail＝已等分鐘、tool＝子代理件數，都只送純數字（後台也只收純數字）；window 只是給擁有者看的顯示名
+        let body = json!({ "window": shown.to_string(), "kind": "handoff_wait", "detail": minutes.to_string(), "tool": agents.map(|n| n.to_string()) });
         match crate::rt::block_on(self.relay.api_status("waiting_notice", body)) {
             Ok((200, v)) => Ok(format!("notify={}", v.get("notify").and_then(Value::as_str).unwrap_or(""))),
             Ok((status @ (400 | 404), _)) => Ok(format!("後台回 {status}，舊後台不認得這個種類，只留本機紀錄")),
@@ -559,6 +559,8 @@ mod handoff_wait;
 #[cfg(test)]
 mod tests;
 
+mod typed_name;
+use self::typed_name::NameScope;
 mod window_find;
 mod engine_ops;
 mod dispatch;

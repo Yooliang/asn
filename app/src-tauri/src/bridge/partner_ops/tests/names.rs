@@ -180,6 +180,34 @@ fn 遠端改名_目標現名不合規_重開路_新名字照規則驗_目標名�
     assert!(r.terminated().is_empty() && r.launched().is_empty());
 }
 
+/// 打字入口的撞名檢查：改名時目標自己的名字不算撞名；別扇活著的視窗用了才擋；程序已經不在的殘檔不算
+#[test]
+fn 撞名檢查_目標自己不擋自己_別扇活視窗用了才擋() {
+    let r = rig(Opt::default());
+    write_session(&r.sessions, 232, "sid-232", "別名", "idle", r.work.to_str().unwrap());
+    r.os().alive.lock().unwrap().insert(232);
+    let me = NameScope::Claude { except_pid: Some(220) };
+    assert!(!r.ops.typed_name_in_use("目標", me), "目標自己的名字，改名時不算撞名");
+    assert!(r.ops.typed_name_in_use("目標", NameScope::Claude { except_pid: None }), "沒指定自己時，同名就是撞名");
+    assert!(r.ops.typed_name_in_use("別名", me), "別扇活視窗用著的名字要擋");
+    assert!(!r.ops.typed_name_in_use("沒人用", NameScope::Windows { awaiting: false }));
+    r.os().alive.lock().unwrap().remove(&232);
+    assert!(!r.ops.typed_name_in_use("別名", me), "程序已經不在的殘檔不算");
+}
+
+/// 換班接手的交接資料夾用夥伴代號：指令沒有可用的代號就不做，不退回拿視窗名當資料夾、也不送交接請求
+#[test]
+fn 換班接手_指令沒有可用的代號_不退回拿視窗名_什麼都不做() {
+    let r = rig(Opt::default());
+    let ids = rig_partners(&r, &[(220, "目標")]);
+    let t = r.ops.find_target(&ask(&ids[0], json!({}))).unwrap();
+    let res = r.ops.handover(&mk_op("handover", json!({})), t);
+    assert_eq!((res.status, res.detail.as_str()), ("failed", NO_PARTNER_ID));
+    assert!(r.env.told.lock().unwrap().is_empty(), "不送交接請求");
+    assert!(r.terminated().is_empty() && r.launched().is_empty());
+    assert!(!r.handoff.join(HANDOFF_SUBDIR).exists(), "不建以視窗名命名的交接資料夾");
+}
+
 #[test]
 fn 同名視窗_現名不同的兩位_dup_windows_列得出_關得掉現名不合規的那一個() {
     let r = name_rig(Opt::default());
@@ -193,7 +221,7 @@ fn 同名視窗_現名不同的兩位_dup_windows_列得出_關得掉現名不�
     let w = r.ops.dup_windows(&ids);
     assert_eq!(w.iter().map(|w| w.pid).collect::<Vec<_>>(), vec![220, 240], "{w:?}");
     // 關掉現名不合規的那一個：交給 resolve 的是它的現名
-    let (good, text) = r.ops.close_dup(&ids, ASN, 220);
+    let (good, text) = r.ops.close_dup(&ids, &DisplayName::new(ASN), 220);
     assert!(good, "{text}");
     assert!(r.terminated().contains(&220) && !r.terminated().contains(&240), "{:?}", r.terminated());
     assert_eq!(r.ops.dup_windows(&ids).len(), 1, "關掉之後只剩一扇");

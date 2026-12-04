@@ -46,7 +46,7 @@ test('#1352 守門：每個開視窗的入口（本機開新夥伴、開機接�
 
 test('#1636 守門：還沒進到對話（等本人按確認）的夥伴也占名字——開新夥伴、改名、遠端開窗三處撞名都看得到', () => {
   assert.match(prod(src('launch/local.rs')), /live\.is_none\(\) && super::awaiting::real_holds_name\(&req\.name, false\)/)
-  assert.match(srcModule('bridge/partner_ops.rs'), /awaiting::real_holds_name\(name, true\)/)
+  assert.match(srcModule('bridge/partner_ops.rs'), /awaiting::real_holds_name\(typed, true\)/)
   const lau = prod(src('bridge/launcher.rs'))
   const verify = lau.split('fn verify(&self')[1].split('fn remote_pi_args')[0]
   assert.match(verify, /awaiting::real_holds_name\(name, true\)/)

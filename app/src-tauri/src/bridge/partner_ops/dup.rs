@@ -27,19 +27,20 @@ impl PartnerOps {
         out
     }
 
-    /// 關掉同名視窗中指定的那一個。回（成功與否, 給寄件人看的短句）
-    pub(crate) fn close_dup(&self, same_name: &[PartnerId], name: &str, pid: u32) -> (bool, String) {
+    /// 關掉同名視窗中指定的那一個。回（成功與否, 給寄件人看的短句）。
+    /// `shown` 是信上寫的視窗名，只拿來顯示與保護名單的保險檢查；找人靠 `same_name` 那幾位的代號與指定的 pid
+    pub(crate) fn close_dup(&self, same_name: &[PartnerId], shown: &DisplayName, pid: u32) -> (bool, String) {
         // 與一般操作、斜線指令同一把鎖（鍵是夥伴代號）：同名的那幾位一起佔，任何一位正在忙就不做
         let keys: Vec<String> = same_name.iter().map(PartnerId::to_string).collect();
         if !self.claim(&keys) {
             return (false, "這個視窗正在處理上一個操作，請稍後再試".into());
         }
-        let r = self.close_dup_turn(same_name, name, pid);
+        let r = self.close_dup_turn(same_name, shown, pid);
         self.release(&keys);
         r
     }
 
-    fn close_dup_turn(&self, same_name: &[PartnerId], name: &str, pid: u32) -> (bool, String) {
+    fn close_dup_turn(&self, same_name: &[PartnerId], shown: &DisplayName, pid: u32) -> (bool, String) {
         let wins = self.dup_windows(same_name);
         if wins.len() < 2 {
             return (false, "已經只剩一個視窗了".into());
@@ -47,9 +48,10 @@ impl PartnerOps {
         let Some(w) = wins.iter().find(|w| w.pid == pid) else {
             return (false, "找不到這個視窗，可能已經關了".into());
         };
-        // 交給保護名單與 resolve 的是視窗現名（sessions 檔裡的值）；`name` 可能是 ASN 用的名字
-        let raw = self.session_rec(pid).and_then(|s| s.get("name").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| name.to_string());
-        if (self.protect)(&raw, pid) || (self.protect)(name, pid) {
+        // 交給保護名單與 resolve 的是視窗現名（sessions 檔裡的值）；信上的名字可能是 ASN 用的名字
+        let shown = shown.to_string();
+        let raw = self.session_rec(pid).and_then(|s| s.get("name").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| shown.clone());
+        if (self.protect)(&raw, pid) || (self.protect)(&shown, pid) {
             return (false, PROTECTED.into());
         }
         let t = match switch::resolve(self.env.os(), &self.dirs.sessions, &raw, Some((pid, &w.session_id))) {
@@ -66,7 +68,7 @@ impl PartnerOps {
 
     /// 本人按了「關掉」：背景關（不擋收信），做完回信、寫往來記錄與 log、ack 原信
     pub(crate) fn start_close_dup(self: &Arc<Self>, job: CommandJob, same_name: Vec<PartnerId>, pid: u32) {
-        let name = job.window.clone();
-        self.spawn_job(job, "沒關掉：".to_string(), move |me| me.close_dup(&same_name, &name, pid));
+        let shown = DisplayName::new(&job.window);
+        self.spawn_job(job, "沒關掉：".to_string(), move |me| me.close_dup(&same_name, &shown, pid));
     }
 }

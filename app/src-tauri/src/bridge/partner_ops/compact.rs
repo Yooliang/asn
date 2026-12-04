@@ -62,8 +62,8 @@ impl OpsEnv for LocalEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.0.launch_config()
     }
-    fn tell(&self, name: &str, text: &str) -> Result<(), String> {
-        self.0.tell(name, text)
+    fn tell(&self, to: &str, text: &str) -> Result<(), String> {
+        self.0.tell(to, text)
     }
     fn progress(&self, _op_id: &str, _detail: &str) {}
     fn handoff_wait_ms(&self) -> u64 {
@@ -203,7 +203,8 @@ impl PartnerOps {
                 }
             }
             for m in &manual {
-                if !wins.iter().any(|w| w.name == *m) {
+                // 工作管理員按「交接」只帶得到視窗名（手機／畫面給的字），比對一律走比較函式
+                if !wins.iter().any(|w| Self::window_called(&w.name, m)) {
                     me.log.line(&format!("compact: 按了「交接」但找不到視窗「{}」", clean(m, PARTNER_NAME_MAX)));
                 }
             }
@@ -217,7 +218,9 @@ impl PartnerOps {
             match a {
                 Act::Handover { sid, name, count, auto, .. } => {
                     let me = self.clone();
-                    tokio::spawn(async move { me.run_handover(sid, name, count, auto).await });
+                    // 這個名字只拿來寫 log 與往來記錄的顯示；要交接的是哪一位由對話編號向目錄查代號（`partner_of_session`）
+                    let shown = DisplayName::new(&name);
+                    tokio::spawn(async move { me.run_handover(sid, shown, count, auto).await });
                 }
                 mail @ Act::Mail { .. } => self.send_compact_mail(&mail).await,
             }
@@ -225,9 +228,10 @@ impl PartnerOps {
     }
 
     /// 走現有的換班接手流程（寫交接檔 → 開新視窗 → 關舊視窗），做完回報給狀態機，自動交接再寄信
-    async fn run_handover(self: Arc<Self>, sid: String, name: String, count: u32, auto: bool) {
+    async fn run_handover(self: Arc<Self>, sid: String, shown: DisplayName, count: u32, auto: bool) {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
+        let name = shown.to_string();
         let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();

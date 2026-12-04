@@ -147,8 +147,8 @@ impl OpsEnv for FakeEnv {
     fn mono_ms(&self) -> u64 {
         self.os.slept.load(Ordering::SeqCst)
     }
-    fn handoff_wait_notice(&self, window: &str, agents: Option<usize>, minutes: u64) -> Result<String, String> {
-        self.notices.lock().unwrap().push((window.to_string(), agents, minutes, self.mono_ms()));
+    fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> {
+        self.notices.lock().unwrap().push((shown.to_string(), agents, minutes, self.mono_ms()));
         self.notice_result.lock().unwrap().clone().unwrap_or_else(|| Ok("notify=sent".into()))
     }
     fn screen_code(&self, name: &str) -> Option<&'static str> {
@@ -198,8 +198,8 @@ impl OpsEnv for FakeEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.cfg.lock().unwrap().clone()
     }
-    fn tell(&self, name: &str, text: &str) -> Result<(), String> {
-        self.told.lock().unwrap().push((name.to_string(), text.to_string()));
+    fn tell(&self, to: &str, text: &str) -> Result<(), String> {
+        self.told.lock().unwrap().push((to.to_string(), text.to_string()));
         *self.terminated_at_tell.lock().unwrap() = Some(self.os.terminated.lock().unwrap().len());
         if self.tell_fails.load(Ordering::SeqCst) {
             return Err("投遞失敗".into());

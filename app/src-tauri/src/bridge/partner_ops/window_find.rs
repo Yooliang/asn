@@ -87,12 +87,6 @@ impl PartnerOps {
             .collect()
     }
 
-    /// 活著的視窗裡，現名和 `name` 是同一個名字的：(pid, sessionId, 現名)。
-    /// 分辨 pi 視窗、換班前查同名用；遠端操作找目標與互斥鍵不用它（照夥伴代號）
-    pub(super) fn live_hits(&self, name: &str) -> Vec<(u32, String, String)> {
-        self.live_windows(|w| Self::window_called(&w.raw, name)).into_iter().map(|w| (w.pid, w.session_id, w.raw)).collect()
-    }
-
     /// 夥伴目錄裡這幾位現在開著的視窗：目錄記著程序的認程序（建立時間查得到時要是同一個程序），沒記程序的認對話編號。
     /// 沒接目錄、認不得的代號一扇都不算
     pub(super) fn partner_windows(&self, ids: &[PartnerId]) -> Vec<LiveWin> {
@@ -106,16 +100,6 @@ impl PartnerOps {
                 Some(ProcRef(pid, _)) => pid == w.pid && os.started_ms(pid).is_none_or(|at| directory.by_process(ProcRef(pid, at)).as_ref() == Some(&p.id)),
                 None => p.session.as_ref().is_some_and(|s| s.to_string() == w.session_id),
             })
-        })
-    }
-
-    /// 這個名字現在有沒有活著的 Claude 視窗叫它（只看程序活著，不看 kind／session_live，與舊的撞名檢查一致）。
-    /// `except_pid`：不算這一個視窗（改名時目標自己不能擋住自己）
-    pub(super) fn claude_name_taken(&self, name: &str, except_pid: Option<u32>) -> bool {
-        let os = self.env.os();
-        console::read_sessions(&self.dirs.sessions).iter().any(|s| {
-            let pid = s.get("pid").and_then(Value::as_u64);
-            s.get("name").and_then(Value::as_str).is_some_and(|raw| Self::window_called(raw, name)) && pid.is_some_and(|p| p != 0 && except_pid.map_or(true, |e| u64::from(e) != p) && os.alive(p as u32))
         })
     }
 
