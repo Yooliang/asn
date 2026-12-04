@@ -7,7 +7,7 @@ import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { makeStableTracker, waitUntil, settleSnapshotSource, SETTLE_QUIET_MS, SETTLE_QUIET_LATE_MS, LATE_QUIET_SCENARIOS, quietMsFor, motionMedia, BAR_PROBES, EXCLUDED_PAGES, GROUP_ITEMS, groupProbeSource, probeEntry, probeKind, MASK_PROBES, barProbeSource, probeSource, PARTNER_ME, SCENARIOS, browserCandidates, fakeTable, findBrowser, injectSource, maskProbeSource, mountCheckSource, parseSmokeArgs, pathOf, selectScenarios, tableFor } from '../smoke/smoke-lib.mjs'
 import { SKIP_WARNING, smokeGate, splitSkipFlag } from '../smoke/smoke-gate.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'; import { PID, fid } from '../smoke/smoke-codes.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -111,7 +111,7 @@ test('手機對話頁情境（不放按鈕列）：412 寬、Claude／ACP／離�
     assert.equal(probeKind(s.probe), '手機對話頁檢查')
     const ctx = vm.createContext({}); ctx.globalThis = ctx
     vm.runInContext(injectSource(tableFor(s)), ctx)
-    assert.equal(JSON.parse(await ctx.__TAURI__.core.invoke('store_load', { name: 'me' })).lastChat, 'Q/demo')
+    assert.equal(JSON.parse(await ctx.__TAURI__.core.invoke('store_load', { name: 'me' })).lastChat, fid('Q', 'demo'), '最後聊天對象的鍵是「節點/夥伴代號」'); assert.equal((await ctx.__TAURI__.core.invoke('relay_list')).members[0].agents[0].partner_id, PID('Q', 'demo'), '名單的視窗列帶夥伴代號（與鍵同一個代號）')
     assert.equal((await ctx.__TAURI__.core.invoke('android_launchers')).machines[0].node, 'Q')
   }
   const by = Object.fromEntries(sc.map(s => [s.name, s]))
@@ -323,7 +323,7 @@ test('手機四個分頁情境（0.2.18；#1429；#1438）：開 App 的對話�
   const src = probeSource(sc[0].probe)
   for (const w of ["'夥伴|對話|設定|通知'", '對話分頁應該直接是上次那一則', '對話分頁不該再列清單', '.m-fourth', '第四格應該換成內頁「關於」', '點第四格沒有回到「關於」內頁']) assert.ok(src.includes(w), w)
   const me = JSON.parse(tableFor(sc[0]).store_load.values.me)
-  assert.equal(me.navTab, 'chats'); assert.equal(me.lastChat, 'Q/demo', '上次那一位：對話分頁直接開這一則')
+  assert.equal(me.navTab, 'chats'); assert.equal(me.lastChat, fid('Q', 'demo'), '上次那一位：對話分頁直接開這一則')
 })
 
 test('手機夥伴頁「未讀」與對話分頁空白提示的情境（#1438）：Aero、現代各一；表達式語法正確；假信箱有兩位的未讀', async () => {

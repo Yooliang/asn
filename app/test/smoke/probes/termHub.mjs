@@ -77,7 +77,7 @@ export const termHubProbeSource = ({ kind, end = 'A' }) => `(async () => {
 
   if (kind === 'chat') {
     // chat 頁自己收不到名單推送（假 Tauri 不會從 list 視窗送 asn:state），探測自己送一份最小的快照
-    const friend = { id: 'P/demo', nick: 'demo', agent: 'demo', partnerId: ${JSON.stringify(LTERM_PARTNERS.demo)}, node: 'P', status: 'idle', unread: 0, psm: '', cwd_label: 'demo' };
+    const friend = { id: ${JSON.stringify('P/' + LTERM_PARTNERS.demo)}, nick: 'demo', agent: 'demo', partnerId: ${JSON.stringify(LTERM_PARTNERS.demo)}, node: 'P', status: 'idle', unread: 0, psm: '', cwd_label: 'demo' };
     const snap = { friends: [friend], me: { nick: '我', status: 'online' }, selfNode: 'P', windowName: '', ui: {} };
     if (!(await wait(() => lsn('asn:state').length >= 1))) return bad('chat 頁沒有訂 asn:state');
     push('asn:state', snap);
@@ -123,7 +123,7 @@ export default {
   scenarios: [
     { name: 'list-term-hub-keep', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'keep', end: 'A' } }, shot: 'list-term-hub-keep-a.png' },
     { name: 'list-term-hub-keep-b', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'keep', end: 'B' } }, shot: 'list-term-hub-keep-b.png' },
-    { name: 'chat-term-hub', page: 'pages/chat/chat.html?id=P%2Fdemo', state: { signedIn: true, dtermLocal: true }, ready: '#app.win', probe: { termHub: { kind: 'chat' } }, shot: 'chat-term-hub.png' },
+    { name: 'chat-term-hub', page: `pages/chat/chat.html?id=${encodeURIComponent('P/' + LTERM_PARTNERS.demo)}`, state: { signedIn: true, dtermLocal: true }, ready: '#app.win', probe: { termHub: { kind: 'chat' } }, shot: 'chat-term-hub.png' },
     { name: 'list-term-hub-other-window', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true }, ready: '#app.win .chatpane .actionbar', probe: { termHub: { kind: 'other' } }, shot: 'list-term-hub-other.png' },
   ],
 }

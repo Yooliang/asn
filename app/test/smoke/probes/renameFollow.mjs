@@ -6,6 +6,7 @@
 // 做法：包一層假的 Tauri，旗標一翻 relay_list 就回新名字；名單重讀間隔調成 1.5 秒，不用等一分鐘。
 import { AT_JS, NAME_OF_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, SLEEP_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
+import { withCodes } from '../smoke-codes.mjs'
 
 const PID = 'p_00000000000000000001'
 const NAMES = { before: '甲', after: '乙' }
@@ -20,7 +21,7 @@ const SOURCE = kind => `(async () => {
   ${AT_JS}
   ${pollJs('waitFor', 80)}
   const kind = ${JSON.stringify(kind)};
-  const MEMBERS = ${JSON.stringify(membersOf(NAMES.after))};
+  const MEMBERS = ${JSON.stringify(membersOf(NAMES.after).map(withCodes))};
   const T = globalThis.__TAURI__.core, inv = T.invoke; let renamed = false;
   T.invoke = async (cmd, args) => (cmd === 'relay_list' && renamed ? { members: MEMBERS } : inv(cmd, args));
   ${PARTNER_PAGE_JS}
@@ -43,12 +44,12 @@ const SOURCE = kind => `(async () => {
   if (want() !== 'ok') return { ok: false, why: '名單改成同一位夥伴的新名字「${NAMES.after}」後，釘選／最後聊天對象沒有跟著搬，實際：' + state() };
   ${OK_CATCH_END_JS}`
 
-const ME_PIN = { id: 'Q/' + NAMES.before, at: 1_763_000_000_000 }
+const ME_PIN = { id: 'Q/' + PID, at: 1_763_000_000_000 }   // 對話鍵＝節點/夥伴代號：改名不換鍵，釘選自然跟著那位夥伴
 const phone = (name, kind, me) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, renameFollow: kind, ...me }, ready: '#app.m .m-pager .m-search', probe: { renameFollow: kind }, shot: `${name}.png` })
 const desk = name => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, renameFollow: 'list-rename-pin' }, ready: '#app.win .top-tabs .ttab', probe: { renameFollow: 'list-rename-pin' }, shot: `${name}.png` })
 
 const meOf = kind => {
-  if (kind === 'm-rename-last') return { lastChat: 'Q/' + NAMES.before, navTab: 'chats' }
+  if (kind === 'm-rename-last') return { lastChat: 'Q/' + PID, navTab: 'chats' }
   if (kind === 'list-rename-pin') return { chatPins: { pins: [ME_PIN], unpinned: [], rev: 1 } }
   return { navTab: 'list', mobilePrefs: { chatPins: { pins: [ME_PIN], unpinned: [], rev: 1 } } }
 }

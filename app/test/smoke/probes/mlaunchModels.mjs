@@ -9,6 +9,7 @@
 // 收合版（closed）：實際畫面的下拉；其餘為了拍到選項，把下拉撐成清單（size），不影響檢查。
 import { ARGON_HIGH_GUARD_JS, CALLS_JS, CATCH_FAIL_END_JS, CHAT_DOTS_JS, FAIL_JS, FLAGOFF_DONE_JS, FLAGOFF_KASE_JS, MODEL_CLOSED_GUARD_JS, MODEL_LIST_OPEN_JS, M_NEXT_BTN_JS, NOTE_ON_FAIL_GUARD_JS, NOTE_READY_GUARD_JS, RETRY_ABSENT_GUARD_JS, RETRY_REQUIRED_GUARD_JS, SLEEP_JS, TXT_SPLIT_JS, UNKNOWN_CHECK_GUARD_JS, VIS_JS, WAIT_M_CHATPANE_JS, pollMsJs } from '../smoke-probe-js.mjs'
 import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
+import { withCodes } from '../smoke-codes.mjs'
 
 const READY_OVERRIDE_JS = `globalThis.__smokeOverride = { android_launchers: READY };`
 const MODEL_LIST_NOTE_GUARD_JS = `if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + txt(note()));`
@@ -235,7 +236,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     if (want.kase !== 'error') globalThis.__smokeOverride = {
       android_launch: { id: 'L1' },
       android_launchers: { ...READY, launches: [used ? { id: 'L1', status: 'ok', model_used: used } : { id: 'L1', status: 'ok' }] },
-      relay_list: { members: ${JSON.stringify(MEMBERS_WITH_NEW)} },
+      relay_list: { members: ${JSON.stringify(MEMBERS_WITH_NEW.map(withCodes))} },
     };
     go.click();
     ${SENT_JS}

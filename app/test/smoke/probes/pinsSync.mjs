@@ -6,6 +6,7 @@
 // 電腦版（desk）：本機 asn-me.json 的 chatPins 釘了 demo，假後台已釘小工 → 開啟同步後，「對話」分頁兩個都排在最上面、都有圖釘徽章。
 import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, NO_CHAT_TAB_GUARD_JS, NO_SEARCH_BOX_GUARD_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_FIRST_GUARD_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
+import { fid } from '../smoke-codes.mjs'
 
 const CLEAR_BOX_GUARD_JS = `if (!(await clearBox())) return { ok: false, why: '全選後按刪除鍵沒有清空搜尋框：' + JSON.stringify(box.value) };`
 
@@ -61,10 +62,12 @@ const DESK_SOURCE = () => `(async () => {
   ${OK_CATCH_END_JS}`
 
 const MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] }]
-const DESK_LOCAL = { chatPins: { pins: [{ id: 'Q/demo', at: 1_763_000_000_000 }], unpinned: [], rev: 1 } }
-const LOCAL = { navTab: 'list', mobilePrefs: { chatPins: { pins: [{ id: 'Q/demo', at: 1_763_000_000_000 }], unpinned: [], rev: 1 } } }
-const REMOTE = { pins: [{ id: 'Q/小工', at: 1_763_000_100_000 }], unpinned: [], rev: 4, at: 1_763_000_100_000 }
-const MERGED = { pins: [{ id: 'Q/demo', at: 1_763_000_000_000 }, { id: 'Q/小工', at: 1_763_000_100_000 }], unpinned: [], rev: 5, at: 1_763_000_200_000 }
+// 對話鍵＝節點/夥伴代號（名單由假後台依節點加名字補上同一個代號）
+const DEMO = fid('Q', 'demo'), WORKER = fid('Q', '小工')
+const DESK_LOCAL = { chatPins: { pins: [{ id: DEMO, at: 1_763_000_000_000 }], unpinned: [], rev: 1 } }
+const LOCAL = { navTab: 'list', mobilePrefs: { chatPins: { pins: [{ id: DEMO, at: 1_763_000_000_000 }], unpinned: [], rev: 1 } } }
+const REMOTE = { pins: [{ id: WORKER, at: 1_763_000_100_000 }], unpinned: [], rev: 4, at: 1_763_000_100_000 }
+const MERGED = { pins: [{ id: DEMO, at: 1_763_000_000_000 }, { id: WORKER, at: 1_763_000_100_000 }], unpinned: [], rev: 5, at: 1_763_000_200_000 }
 
 const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, pinsSync: 'desk', ...(skin ? { skin } : {}) }, ready: '#app.win .top-tabs .ttab', probe: { pinsSync: 'desk' }, shot: `${name}.png` })
 const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, pinsSync: 'phone', ...(skin ? { skin } : {}) }, ready: '#app.m .m-pager .m-search', probe: { pinsSync: 'phone' }, shot: `${name}.png` })
