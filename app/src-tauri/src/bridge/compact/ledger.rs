@@ -1,6 +1,7 @@
 //! 壓縮 N 次自動交接「試過幾次」的紀錄（#2705）：存在硬碟，ASN 重開前後的行為一致。
 //!
 //! 以前「這個視窗試過了」只記在記憶體：自動交接失敗後狀態機就不再試，重開 ASN 才又觸發，視窗一路壓縮到十幾次也沒人再叫它交接。
+//! 現在失敗後只要又多壓縮、隔夠久、視窗閒置就再試，試的次數沒有上限（`tries` 只拿來決定寄哪一封失敗信）。
 //! 現在每個對話記四樣：試了幾次（`tries`）、最後一次開始試的時間（`at`）、那時壓縮了幾次（`count`）、交接成功了沒有（`done`）。
 //!
 //! 檔案 `compact-handoff.json` 放在機器資料夾，寫法照 `wait-alerts.json`：鍵是 `AlertKey`（`s:<對話編號>`）、帶 `version:2`、原子寫入；
@@ -50,10 +51,11 @@ impl Ledger {
         self.recs.len()
     }
 
-    /// 自動交接開始試：次數加一，記下時間與當下的壓縮次數
+    /// 自動交接開始試：次數加一，記下時間與當下的壓縮次數。
+    /// 試的次數沒有上限，所以用飽和加：算到頂也停在最大值，不溢位（溢位會從 0 重算，等於又寄一次第 1 次的信）
     pub fn start_attempt(&mut self, key: AlertKey, now: u64, count: u32) {
         let r = self.recs.entry(key).or_default();
-        r.tries += 1;
+        r.tries = r.tries.saturating_add(1);
         r.at = now;
         r.count = count;
         r.done = false;

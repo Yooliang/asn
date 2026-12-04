@@ -83,32 +83,63 @@ fn _2705_第一次不要求閒置() {
 }
 
 #[test]
-fn _2705_試滿三次就停_第一次與第三次失敗寄信_第二次只留記錄() {
+fn _2705_沒有次數上限_第一次與第三次失敗寄信_其餘只留記錄_條件成立就一直再試() {
     let mut t = Tracker::default();
     let mut now = T0;
-    let mut mails = Vec::new();
-    for round in 1..=MAX_TRIES {
+    // 試 8 次（遠超過第 AGAIN_NOTICE_AT 次）：每一次條件都成立，每一次都要真的再試
+    for round in 1..=8u32 {
         let a = go(&mut t, &[win(S1, 2 + round, true)], now);
-        assert_eq!(handovers(&a), 1, "第 {round} 次要試：{a:?}");
+        assert_eq!(handovers(&a), 1, "第 {round} 次要試（沒有次數上限）：{a:?}");
         now += 180 * MIN; // 等了 3 小時還是沒寫完
-        mails.push(t.finish(S1, false, now));
+        let m = t.finish(S1, false, now);
+        // 第 1 次寄「會再試」、第 AGAIN_NOTICE_AT 次寄「試了幾次都沒成功、還會繼續試」，其餘（第 2 次、第 4 次起）只寫 log、不寄信
+        let want = match round {
+            1 => Some(&MailKind::FailedRetry),
+            AGAIN_NOTICE_AT => Some(&MailKind::FailedAgain),
+            _ => None,
+        };
+        assert_eq!(kind_of(&m), want, "第 {round} 次失敗：{m:?}");
+        assert_eq!(t.tries(S1), round);
+        assert_eq!(t.view()[S1].state, "remind", "失敗後畫面維持請交接");
     }
-    // 第 1 次寄「會再試」、試滿那一次寄「不再試」、中間的不寄（照 MAX_TRIES 推，不寫死 3）；現在上限是 3，所以第 2 次不寄
-    for (i, m) in mails.iter().enumerate() {
-        let round = i as u32 + 1;
-        let want = if round == MAX_TRIES { Some(&MailKind::FailedFinal) } else if round == 1 { Some(&MailKind::FailedRetry) } else { None };
-        assert_eq!(kind_of(m), want, "第 {round} 次失敗");
-    }
-    assert_eq!(t.tries(S1), MAX_TRIES);
-    // 之後壓縮再多次、視窗閒著、隔再久，也不再自動試，只提醒
+    // 沒有人管的視窗一路壓縮下去，也不重複寄信
     now += 24 * 60 * MIN;
-    assert_eq!(handovers(&go(&mut t, &[win(S1, 20, true)], now)), 0);
-    assert!(go(&mut t, &[win(S1, 21, true)], now + 60 * MIN).is_empty(), "也不重複寄信");
-    assert_eq!(t.view()[S1].state, "remind");
+    assert!(go(&mut t, &[win(S1, 20, false)], now).is_empty(), "忙著不試、也不寄信");
     // 本人按「交接」永遠可以
     let man = [S1.to_string()];
     let a = t.step(&Input { wins: &[win(S1, 21, true)], enabled: true, n: N, quota: &ok_quota(), manual: &man, now });
     assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 21, auto: false, pct5: None }]);
+}
+
+#[test]
+fn _2705_試過很多次之後_又多壓縮_三十分鐘_閒置_缺一樣都不試() {
+    let mut t = Tracker::default();
+    let mut started = T0;
+    for round in 1..=5u32 {
+        started = T0 + u64::from(round) * 180 * MIN;
+        assert_eq!(handovers(&go(&mut t, &[win(S1, 2 + round, true)], started)), 1);
+        t.finish(S1, false, started + 5 * MIN);
+    }
+    assert_eq!(t.tries(S1), 5);
+    let day = 24 * 60 * MIN;
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 7, true)], started + day)), 0, "壓縮次數沒有多：隔再久也不試");
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 8, false)], started + day)), 0, "視窗忙著：不試");
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 8, true)], started + RETRY_GAP_MS - 1)), 0, "離上次開始試差 1 毫秒：不試");
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 8, true)], started + RETRY_GAP_MS)), 1, "三樣都成立：第 6 次照樣試");
+    assert_eq!(t.tries(S1), 6);
+}
+
+#[test]
+fn _2705_試的次數算到頂也不溢位_不會繞回零又寄第一封信() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let body = json!({ "version": 2, "entries": { format!("s:{S1}"): { "tries": u32::MAX, "at": T0, "count": 3, "done": false } } });
+    std::fs::write(&f, body.to_string()).unwrap();
+    let mut t = reopen(&f);
+    assert_eq!(t.tries(S1), u32::MAX);
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, true)], T0 + RETRY_GAP_MS)), 1);
+    assert_eq!(t.tries(S1), u32::MAX, "停在最大值");
+    assert_eq!(t.finish(S1, false, T0 + RETRY_GAP_MS + MIN), None, "繞回 0 的話會被當成第 1 次，又寄一封「之後會再試」");
 }
 
 #[test]
@@ -134,14 +165,16 @@ fn _2705_手動交接失敗不耗掉自動的次數() {
     assert_eq!(t.finish(S1, false, T0 + MIN), None, "手動失敗不寄信");
     assert_eq!(t.tries(S1), 0, "沒有耗掉自動的次數");
     assert_eq!(t.view()[S1].state, "count", "回到按「交接」之前的樣子");
-    // 之後壓縮到設定的次數：自動交接照樣有完整的 3 次
+    // 之後壓縮到設定的次數：自動交接的次數從頭算，第 1 次失敗仍寄「之後會再試」、第 AGAIN_NOTICE_AT 次寄「還會繼續試」
     let mut now = T0 + 10 * MIN;
-    for round in 1..=MAX_TRIES {
+    for round in 1..=AGAIN_NOTICE_AT {
         assert_eq!(handovers(&go(&mut t, &[win(S1, 2 + round, true)], now)), 1, "第 {round} 次自動交接");
         now += 60 * MIN;
-        t.finish(S1, false, now);
+        let m = t.finish(S1, false, now);
+        let want = if round == 1 { Some(&MailKind::FailedRetry) } else if round == AGAIN_NOTICE_AT { Some(&MailKind::FailedAgain) } else { None };
+        assert_eq!(kind_of(&m), want, "第 {round} 次自動失敗：前面的手動失敗沒有算進來 {m:?}");
     }
-    assert_eq!(t.tries(S1), 3);
+    assert_eq!(t.tries(S1), AGAIN_NOTICE_AT);
 }
 
 #[test]
@@ -216,7 +249,7 @@ fn _2705_存檔讀回重建狀態機_逐步結果與沒重開時相同() {
     use Ev::*;
     let script = [
         Step(0, 3, true), Finish(180, false), Step(200, 3, true), Step(210, 4, false), Step(220, 4, true), Finish(400, false),
-        Step(410, 5, true), Finish(600, false), Step(700, 9, true), Step(900, 12, true),
+        Step(410, 5, true), Finish(600, false), Step(700, 9, true), Finish(800, false), Step(900, 12, true), Finish(1000, false),
     ];
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join(LEDGER_FILE);
@@ -242,7 +275,8 @@ fn _2705_存檔讀回重建狀態機_逐步結果與沒重開時相同() {
         }
         save(&mut b, &f);
     }
-    assert_eq!((a.tries(S1), b.tries(S1)), (3, 3));
+    // 第 4、5 次（超過第 AGAIN_NOTICE_AT 次）重開前後也都照樣再試、都不寄信（上面逐步比對已經涵蓋，這裡再釘次數）
+    assert_eq!((a.tries(S1), b.tries(S1)), (5, 5));
 }
 
 // ---------- 壞檔、舊紀錄 ----------

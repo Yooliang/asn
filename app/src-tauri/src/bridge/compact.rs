@@ -6,9 +6,10 @@
 //!   交接重開的新視窗是新的 session、新的對話紀錄檔，次數自然從 0 算。
 //! - 到 N 次：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
 //! - 提醒只出現在工作管理員那一欄與通知信；之後額度恢復再自動交接。
-//! - 每個 session 自動交接最多試 3 次（#2705）。第 1 次照上面的規則；沒成功的話，要同時滿足下面三樣才再試：又多壓縮了至少 1 次、
+//! - 自動交接沒成功之後會再試，沒有次數上限（#2705）。第 1 次照上面的規則；沒成功的話，要同時滿足下面三樣才再試：又多壓縮了至少 1 次、
 //!   離上次開始試至少 30 分鐘、這個視窗現在是閒置的（舊視窗忙著就寫不出交接檔，在它忙的時候硬試只會再等 3 小時）；
-//!   設定與額度每輪照舊重判。第 3 次還沒成功就不再自動試，只提醒。手動交接不查額度，失敗了也不耗掉自動交接的次數。
+//!   這三樣是不打擾忙碌視窗的保險，不是靠限次數。設定與額度每輪照舊重判。手動交接不查額度，失敗了也不耗掉自動交接的次數。
+//! - 失敗信只寄兩封：第 1 次（之後會再試）與第 3 次（試了 3 次都沒成功、還會繼續試）；第 2 次與第 4 次起的失敗只寫 log。
 //! - 「試過幾次」存硬碟（`ledger.rs`），重開 ASN 前後行為一致；開始試的當下就記。
 use crate::bridge::alert_key::AlertKey;
 use crate::key_tables::SessionIdTable;
@@ -24,8 +25,9 @@ pub use ledger::{Ledger, Rec, LEDGER_FILE};
 pub const N_MIN: u32 = 2;
 pub const N_MAX: u32 = 10;
 pub const N_DEFAULT: u32 = 3;
-/// 一個 session 自動交接最多試幾次（含第 1 次）
-pub const MAX_TRIES: u32 = 3;
+/// 自動交接試到第幾次還沒成功時，寄「試了幾次都沒成功、還會繼續試」那一封信（`MailKind::FailedAgain`），只寄這一次，第 4 次起不再寄失敗信。
+/// 後台 `remind_failed_again` 的文字把「3 次」寫死在 SQL 裡（supabase/migrations/20261204130000_compact_notice_n.sql），改這個數字兩邊要一起改
+pub const AGAIN_NOTICE_AT: u32 = 3;
 /// 兩次自動交接開始試之間至少隔多久（毫秒）
 pub const RETRY_GAP_MS: u64 = 30 * 60_000;
 /// 5 小時與每週額度都要剩這麼多（%）以上才自動交接
@@ -201,7 +203,7 @@ pub enum Why {
     Unknown,
     /// 設定沒勾
     Off,
-    /// 自動交接做了但沒成功（狀態用；寄信走 `MailKind::FailedRetry`／`FailedFinal`）
+    /// 自動交接做了但沒成功（狀態用；寄信走 `MailKind::FailedRetry`／`FailedAgain`）
     Failed,
 }
 
@@ -233,8 +235,8 @@ pub enum MailKind {
     Remind(Why),
     /// 第 1 次自動交接沒成功：之後視窗閒下來會再試
     FailedRetry,
-    /// 試滿 `MAX_TRIES` 次都沒成功：不再自動試，請本人到工作管理員按「交接」
-    FailedFinal,
+    /// 試到第 `AGAIN_NOTICE_AT` 次還沒成功：告訴本人試了幾次都沒成功、還會繼續試（它閒下來、又壓縮過就再試），想現在交接可以到工作管理員按「交接」
+    FailedAgain,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -307,10 +309,10 @@ pub fn judge(enabled: bool, quota: &Quota) -> Result<Option<u32>, Why> {
     }
 }
 
-/// 自動交接試過之後，現在能不能再試（純判斷）：次數還沒用完，而且又多壓縮了至少 1 次、離上次開始試至少 `RETRY_GAP_MS`、視窗現在閒置。
+/// 自動交接試過之後，現在能不能再試（純判斷）：又多壓縮了至少 1 次、離上次開始試至少 `RETRY_GAP_MS`、視窗現在閒置，三樣都要成立；沒有次數上限。
 /// 設定與額度不在這裡，由 `judge` 每輪照舊重判
 pub fn retry_ready(r: &Rec, count: u32, idle: bool, now: u64) -> bool {
-    r.tries < MAX_TRIES && count > r.count && now.saturating_sub(r.at) >= RETRY_GAP_MS && idle
+    count > r.count && now.saturating_sub(r.at) >= RETRY_GAP_MS && idle
 }
 
 impl Tracker {
@@ -410,7 +412,8 @@ impl Tracker {
 
     /// 交接做完：
     /// - 成功→記成已交接（自動的寄「已自動交接」信）；
-    /// - 自動失敗→第 1 次寄「之後會再試」、第 2 次不寄（只在 log）、試滿 `MAX_TRIES` 次寄「不會再自動試了」；寄不寄信跟之前有沒有寄過額度提醒無關；
+    /// - 自動失敗→第 1 次寄「之後會再試」、第 `AGAIN_NOTICE_AT` 次寄「試了幾次都沒成功、還會繼續試」，其餘（第 2 次、第 4 次起）不寄、只在 log；
+    ///   寄不寄信跟之前有沒有寄過額度提醒無關；
     /// - 手動失敗→不耗自動交接的次數，也不寄信，狀態回到按「交接」之前的樣子。
     pub fn finish(&mut self, sid: &str, ok: bool, now: u64) -> Option<Act> {
         let s = self.sess.get_mut(sid)?;
@@ -434,8 +437,8 @@ impl Tracker {
         }
         s.phase = Phase::Remind(Why::Failed);
         let kind = match tries {
-            t if t >= MAX_TRIES => MailKind::FailedFinal,
-            // 第 1 次之後、試滿之前的失敗只寫 log：不寫死「第 2 次」，改了 `MAX_TRIES` 中間的次數也跟著對
+            t if t == AGAIN_NOTICE_AT => MailKind::FailedAgain,
+            // 第 1 次寄「之後會再試」；中間的失敗（第 2 次）與第 4 次起的失敗只寫 log，不寫死「第 2 次」，改了 `AGAIN_NOTICE_AT` 中間的次數也跟著對
             t if t > 1 => return None,
             _ => MailKind::FailedRetry,
         };
@@ -496,10 +499,10 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
         MailKind::Remind(Why::Quota { which, pct }) => ("remind_quota", Some(which), Some(*pct)),
         MailKind::Remind(Why::Unknown) => ("remind_unknown", None, None),
         MailKind::Remind(Why::Off) => ("remind_off", None, None),
-        // 舊橋寄的種類：新橋失敗改寄下面兩種（第 1 次與試滿），後台仍認得它
+        // 舊橋寄的種類：新橋失敗改寄下面兩種（第 1 次與第 `AGAIN_NOTICE_AT` 次），後台仍認得它
         MailKind::Remind(Why::Failed) => ("remind_failed", None, None),
         MailKind::FailedRetry => ("remind_failed_retry", None, None),
-        MailKind::FailedFinal => ("remind_failed_final", None, None),
+        MailKind::FailedAgain => ("remind_failed_again", None, None),
     }
 }
 

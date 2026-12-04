@@ -303,11 +303,10 @@ impl PartnerOps {
             compact::publish_view(st.tracker.view());
             st.persist(&self.log);
             if !ok && auto {
-                // 第 2 次沒成功不寄信，只留這一行；之後怎麼走寫清楚，查 log 的人不用推算
+                // 只有第 1 次與第 `AGAIN_NOTICE_AT` 次沒成功才寄信，其餘（第 2 次、第 4 次起）只留這一行；沒有次數上限，之後怎麼走寫清楚，查 log 的人不用推算
                 let tries = st.tracker.tries(&sid);
-                let after = if tries >= compact::MAX_TRIES { "已試滿，不再自動試" } else { "視窗閒下來、又壓縮過就再試" };
                 // log 不放視窗名原文，放對話編號（比照 resume_ops 的寫法）
-                self.log.line(&format!("compact: 自動交接 session={} 第 {tries} 次沒成功（最多 {} 次）：{after}", clean(&sid, 80), compact::MAX_TRIES));
+                self.log.line(&format!("compact: 自動交接 session={} 第 {tries} 次沒成功：視窗閒下來、又壓縮過就再試", clean(&sid, 80)));
             }
             next
         };

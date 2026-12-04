@@ -264,7 +264,7 @@ async fn _2705_上次沒成功_視窗閒下來又壓縮過_就再試_第二次�
 }
 
 #[tokio::test]
-async fn _2705_第三次還是沒成功_寄不會再自動試的信() {
+async fn _2705_第三次還是沒成功_寄試了三次還會繼續試的信_第四次起照樣再試但不寄信() {
     let got = Arc::new(Mutex::new(Vec::new()));
     let r = rig_notice(Opt::default(), got.clone());
     write_compacts(&r, 5);
@@ -275,33 +275,52 @@ async fn _2705_第三次還是沒成功_寄不會再自動試的信() {
     r.ops.compact_round(true, 3, quota_ok).await;
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?}", r.log.recent());
     let b = got.lock().unwrap()[0].clone();
-    assert_eq!((b["kind"].as_str(), b["n"].as_u64()), (Some("remind_failed_final"), Some(3)), "{b}");
-    assert!(r.log.has("等了很久") && r.log.has("已試滿，不再自動試"), "{:?}", r.log.recent());
+    assert_eq!((b["kind"].as_str(), b["n"].as_u64()), (Some("remind_failed_again"), Some(3)), "{b}");
+    assert!(r.log.has("等了很久") && !r.log.has("已試滿"), "{:?}", r.log.recent());
     assert_eq!(ledger_entry(&file)["tries"], json!(3));
-    // 試滿了（重開 ASN 後讀回來）：壓縮再多次、隔再久、視窗閒著，也不再試
+    // 已經試過 3 次（重開 ASN 後讀回來）：壓縮再多次、隔夠久、視窗閒著，照樣再試第 4 次——沒有次數上限；失敗了只留記錄，不再寄信
     let r2 = rig_notice(Opt::default(), got.clone());
     write_compacts(&r2, 9);
+    r2.env.write_on_tell.store(false, Ordering::SeqCst);
     let file2 = r2.tmp.path().join(LEDGER_FILE);
     seed_ledger(&file2, 3, NOW - 24 * 60 * MIN, 5);
     r2.ops.set_compact_store(file2.clone());
     r2.ops.compact_round(true, 3, quota_ok).await;
-    assert_eq!(ledger_entry(&file2)["tries"], json!(3), "試滿 3 次不再自動試");
-    assert!(r2.env.told.lock().unwrap().is_empty(), "沒有請任何視窗寫交接");
+    assert_eq!(ledger_entry(&file2)["tries"], json!(4), "第 4 次照樣試");
+    assert!(wait_for(|| r2.log.has("第 4 次沒成功")).await, "{:?}", r2.log.recent());
+    assert!(!r2.env.told.lock().unwrap().is_empty(), "有請視窗寫交接");
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    // 先把信的清單複製出來再比：assert_eq! 的左邊暫時值會一直握著鎖到整個比較結束，失敗訊息再去鎖同一把就卡死（測試掛住而不是變紅）
+    let mails = got.lock().unwrap().clone();
+    assert_eq!(mails.len(), 1, "第 4 次失敗不寄信（只有前面第 3 次那一封）：{mails:?}");
 }
 
 #[tokio::test]
-async fn _2705_上次沒成功_視窗還在忙或離上次不到三十分鐘_都不再試() {
-    for (status, ago, extra) in [("busy", 60 * MIN, "視窗在忙"), ("waiting", 60 * MIN, "視窗在等人回答"), ("idle", 10 * MIN, "離上次才十分鐘")] {
+async fn _2705_上次沒成功_沒有又壓縮或視窗還在忙或離上次不到三十分鐘_都不再試_試過幾次都一樣() {
+    // 三樣條件缺一不試；試過 1、3、5 次的視窗都一樣（沒有次數上限，但三樣條件也不會因為試過很多次就放寬）
+    for tries in [1u32, 3, 5] {
+        for (status, ago, extra) in [("busy", 60 * MIN, "視窗在忙"), ("waiting", 60 * MIN, "視窗在等人回答"), ("idle", 10 * MIN, "離上次才十分鐘")] {
+            let got = Arc::new(Mutex::new(Vec::new()));
+            let r = rig_notice(Opt { status, ..Opt::default() }, got.clone());
+            write_compacts(&r, 4);
+            let file = r.tmp.path().join(LEDGER_FILE);
+            seed_ledger(&file, tries, NOW - ago, 3);
+            r.ops.set_compact_store(file.clone());
+            r.ops.compact_round(true, 3, quota_ok).await;
+            assert_eq!(ledger_entry(&file)["tries"], json!(tries), "試過 {tries} 次、{extra}：不再試");
+            assert!(r.env.told.lock().unwrap().is_empty(), "試過 {tries} 次、{extra}：沒有請視窗寫交接");
+            assert!(got.lock().unwrap().is_empty(), "試過 {tries} 次、{extra}：也不寄信");
+        }
+        // 壓縮次數沒有比上次試的時候多（閒置、隔很久也一樣）
         let got = Arc::new(Mutex::new(Vec::new()));
-        let r = rig_notice(Opt { status, ..Opt::default() }, got.clone());
+        let r = rig_notice(Opt::default(), got.clone());
         write_compacts(&r, 4);
         let file = r.tmp.path().join(LEDGER_FILE);
-        seed_ledger(&file, 1, NOW - ago, 3);
+        seed_ledger(&file, tries, NOW - 4 * 60 * MIN, 4);
         r.ops.set_compact_store(file.clone());
         r.ops.compact_round(true, 3, quota_ok).await;
-        assert_eq!(ledger_entry(&file)["tries"], json!(1), "{extra}：不再試");
-        assert!(r.env.told.lock().unwrap().is_empty(), "{extra}：沒有請視窗寫交接");
-        assert!(got.lock().unwrap().is_empty(), "{extra}：也不寄信");
+        assert_eq!(ledger_entry(&file)["tries"], json!(tries), "試過 {tries} 次、沒有又多壓縮：不再試");
+        assert!(r.env.told.lock().unwrap().is_empty() && got.lock().unwrap().is_empty(), "試過 {tries} 次、沒有又多壓縮：什麼都沒動");
     }
 }
 

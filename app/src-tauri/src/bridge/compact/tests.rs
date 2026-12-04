@@ -261,7 +261,7 @@ fn 信的欄位對得上後台() {
     assert_eq!(mail_fields(&MailKind::Remind(Why::Off)).0, "remind_off");
     assert_eq!(mail_fields(&MailKind::Remind(Why::Failed)).0, "remind_failed", "舊橋寄的種類，後台仍認得");
     assert_eq!(mail_fields(&MailKind::FailedRetry), ("remind_failed_retry", None, None));
-    assert_eq!(mail_fields(&MailKind::FailedFinal), ("remind_failed_final", None, None));
+    assert_eq!(mail_fields(&MailKind::FailedAgain), ("remind_failed_again", None, None));
 }
 
 #[test]
