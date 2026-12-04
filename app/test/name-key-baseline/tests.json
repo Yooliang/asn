@@ -190,7 +190,6 @@
    "app/src-tauri/tests/cli_bin.rs": 1
   },
   "R6": {
-   "app/test/smoke/smoke-fixtures.mjs": 3,
    "app/test/ui/device-list-page.test.mjs": 1,
    "app/test/ui/device-order.test.mjs": 1,
    "app/test/ui/dims.test.mjs": 1,
