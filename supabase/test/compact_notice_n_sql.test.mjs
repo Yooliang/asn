@@ -1,4 +1,4 @@
-// 壓縮自動交接通知講設定的次數、失敗分兩種、失敗原因寫白話（#2705）：20261204130000_compact_notice_n.sql
+// 壓縮自動交接通知講設定的次數、失敗信一輪一封（只有 remind_failed_retry 一種）、失敗原因寫白話（#2705）：20261204130000_compact_notice_n.sql
 // 靜態：回復檔的函式逐字等於上一版；權限與屬性；只換一支函式、不動表與資料。
 // 實跑（pglite，沒裝就略過）：套 repo 真實 migration 整鏈到本張為止；「套用前」＝只套檔名小於本張的檔。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
@@ -24,6 +24,8 @@ const body = (sql, name) => {
 const FN = 'public.asn_relay_compact_notice'
 const OLD_SIG = `${FN}(text, text, integer, text, text, integer, text)`
 const NEW_SIG = `${FN}(text, text, integer, text, text, integer, text, integer)`
+// 曾經有過、已經拿掉的「第 3 次還沒成功」那一種：用組字寫，整個 repo 就查不到那個舊名字；新函式要把它當不合法的種類退回
+const OLD_AGAIN = ['remind_failed', 'again'].join('_')
 
 test('靜態：回復檔的函式逐字等於上一版，而且上一版就是本張之前最後一次定義它的檔', () => {
   assert.equal(files.filter(f => f.startsWith('20261204130000_')).length, 1, '版本號沒撞')
@@ -124,18 +126,26 @@ test('其餘四種信的文字一個字都不變（套用前後逐字相同）',
   }
 })
 
-test('第 1 次沒成功與第 3 次還沒成功：各說各的，白話、不加（收發室）開頭（寄給本人的通知本來就沒有）、不含檔名與內部代號、不說沒驗證過的話；都不說「不再試」', { skip }, async () => {
+test('每一輪叫了沒成功就寄一封 remind_failed_retry：白話、不加（收發室）開頭（寄給本人的通知本來就沒有）、不含檔名與內部代號、不說沒驗證過的話；不說「不再試」、不分第幾次', { skip }, async () => {
   const db = await boot()
-  const retry = await send(db, { kind: 'remind_failed_retry', count: 3, n: 3, pct: null })
-  const again = await send(db, { kind: 'remind_failed_again', count: 5, n: 3, pct: null })
-  assert.equal(retry.res.notify, 'sent'); assert.equal(again.res.notify, 'sent')
-  assert.match(retry.body, /^工作電腦：小悠 壓縮 3 次，自動交接沒成功\n「小悠」這次開窗後已壓縮 3 次，這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完。\n之後它閒下來、又壓縮過，我會再試。\n想現在就交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
-  assert.match(again.body, /^工作電腦：小悠 壓縮 5 次，自動交接還沒成功\n「小悠」這次開窗後已壓縮 5 次，自動交接已經試了 3 次都沒成功，我會繼續試（它閒下來、又壓縮過就會再試）。\n想現在就交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
-  for (const m of [retry.body, again.body]) {
+  const first = await send(db, { kind: 'remind_failed_retry', count: 3, n: 3, pct: null })
+  assert.equal(first.res.notify, 'sent')
+  const text = /^工作電腦：小悠 壓縮 \d+ 次，自動交接沒成功\n這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完。下一輪快滿時，我會再叫它一次。\n想現在就交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/
+  assert.match(first.body, text)
+  // 第 4、5、6 輪各失敗一次：信的種類只有這一種，每一輪都寄得出去（不是只寄第一次）；信裡的壓縮次數是實際次數
+  const mails = [first.body]
+  for (const count of [5, 6, 7]) {
+    const r = await send(db, { kind: 'remind_failed_retry', count, n: 3, pct: null })
+    assert.equal(r.res.notify, 'sent', `壓縮 ${count} 次那一輪的失敗信`)
+    assert.match(r.body, text)
+    assert.match(r.body, new RegExp(`^工作電腦：小悠 壓縮 ${count} 次，自動交接沒成功\\n`))
+    mails.push(r.body)
+  }
+  for (const m of mails) {
     assert.doesNotMatch(m, /（收發室）/, '寄給本人的通知本文從來沒有這個前綴；那個前綴規則只管寄給夥伴視窗或群組的訊息')
     assert.doesNotMatch(m, /舊視窗沒有動/, '沒驗證過的肯定語句')
     assert.doesNotMatch(m, /做了這些：只寄這封信/, '那句不是真的：電腦端已經請舊視窗寫交接檔')
-    assert.doesNotMatch(m, /最多試|不會再自動試|不再自動試|請你自己交接/, '自動交接沒有次數上限：不寫「最多試幾次」、不說「不會再試」')
+    assert.doesNotMatch(m, /最多試|不會再自動試|不再自動試|請你自己交接|試了|第 \d+ 次|上限/, '自動交接沒有次數上限：不寫「最多試幾次」、不說「不會再試」、不分第幾次')
     assert.doesNotMatch(m, /remind_|compact|\.json|\.mjs|\.rs|ledger|tries/i, '不含檔名與內部代號')
   }
 })
@@ -145,7 +155,7 @@ test('舊種類 remind_failed 留給舊版電腦：多了白話原因、拿掉�
   const r = await send(db, { kind: 'remind_failed', count: 4, pct: null })
   assert.match(r.body, /^工作電腦：小悠 壓縮 4 次，請交接\n「小悠」這次開窗後已壓縮 4 次，這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完，所以只提醒。\n到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
   assert.doesNotMatch(r.body, /做了這些|（收發室）|舊視窗沒有動/)
-  for (const bad of [{ kind: 'bogus' }, { kind: 'remind_failed_final' }, { kind: 'remind_failed_retry', reason: '5 小時' }, { kind: 'remind_failed_again', pct: 101 }, { kind: 'remind_failed_again', reason: '每週' }, { count: 0 }, { count: 101 }, { name: '' }]) {
+  for (const bad of [{ kind: 'bogus' }, { kind: 'remind_failed_final' }, { kind: 'remind_failed_retry', reason: '5 小時' }, { kind: 'remind_failed_retry', pct: 101 }, { kind: OLD_AGAIN }, { count: 0 }, { count: 101 }, { name: '' }]) {
     assert.deepEqual((await send(db, bad)).res, { error: 'bad_request' }, JSON.stringify(bad))
   }
   assert.deepEqual((await send(db, { pid: 'p_1' })).res, { error: 'bad_request' })
@@ -166,7 +176,6 @@ test('函式只有一支、只有 service_role 能呼叫；回復後回到套用
   const r = await send(db, { kind: 'auto', count: 16 })
   assert.match(r.body, /取消勾選「壓縮 16 次自動交接」/, '回復＝上一版的文字')
   assert.deepEqual((await send(db, { kind: 'remind_failed_retry' })).res, { error: 'bad_request' }, '上一版不認新種類')
-  assert.deepEqual((await send(db, { kind: 'remind_failed_again' })).res, { error: 'bad_request' }, '上一版不認新種類')
   await apply(db, F)
   assert.equal(await count(), 1)
   assert.match((await send(db, { kind: 'auto', n: 2 })).body, /取消勾選「壓縮 2 次自動交接」/)
