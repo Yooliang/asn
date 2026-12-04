@@ -1,5 +1,6 @@
 //! 背景執行緒：背景夥伴數快取、認領監看、畫面監看、組出真實的終端服務。
 use super::*;
+use crate::env_table::EnvVars;
 
 #[cfg(feature = "gui")]
 pub type LiveTerms = TermService<wezterm::RealRunner, wezterm::RealFs>;
@@ -342,7 +343,7 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     // 上面認回時有當掉的夥伴就不收（要在開背景執行緒前看，監看拿走之後就看不到了；#2578 S0）
     if collect_at_start(background, mux, std::env::args().any(|a| a == "--shot"), svc.has_crashed()) {
         if let (Ok(dir), Some(Ok(paths))) = (svc.dir(), svc.mux_base.as_ref().map(|b| super::mux::paths(b))) {
-            let base_env: BTreeMap<String, String> = super::config::child_env().into_iter().collect();
+            let base_env: EnvVars = super::config::child_env().into_iter().collect();
             let spawned = std::thread::Builder::new().name("asn-mux-collect".into()).spawn(move || {
                 let runner = wezterm::RealRunner;
                 let m = super::mux::Mux { runner: &runner, cli: dir.cli.clone(), server: dir.cli.with_file_name(super::mux::MUX_EXE), paths, base_env };

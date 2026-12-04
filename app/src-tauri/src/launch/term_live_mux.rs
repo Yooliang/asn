@@ -2,7 +2,7 @@
 //! mux 的檔案放暫存資料夾，不碰正式的 %LOCALAPPDATA%\ASN\m。一次只跑一個（會開視窗、會數整台電腦的 mux）：
 //!   ASN_WEZTERM_DIR=<WezTerm 資料夾> cargo test --lib launch::term::live_mux -- --ignored --nocapture --test-threads=1
 use super::*;
-use std::collections::BTreeMap;
+use crate::env_table::EnvVars;
 use std::time::{Duration, Instant};
 
 type Live = TermService<wezterm::RealRunner, wezterm::RealFs>;
@@ -35,7 +35,7 @@ impl Rig {
         let cwd = self.tmp.path().to_path_buf();
         let script = format!("while($true){{[IO.File]::AppendAllText('{}','x');Start-Sleep -Milliseconds 200}}", self.hb(n).display());
         let args = vec!["-NoProfile".to_string(), "-Command".to_string(), script];
-        let env: BTreeMap<String, String> = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
+        let env: EnvVars = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
         let spec = crate::launch::win_term::spec_for(&format!("測試{n}"), "powershell.exe", &args, false, env);
         s.start_window(&cwd, &spec).unwrap_or_else(|e| panic!("開夥伴 {n} 失敗：{e:?}"))
     }
@@ -208,7 +208,7 @@ fn 真_claude_留給外面操作() {
     let mut s = rig.svc();
     s.set_use_mux(mode == "mux");
     let cwd = rig.tmp.path().to_path_buf();
-    let env: BTreeMap<String, String> = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
+    let env: EnvVars = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
     let args = vec!["--model".to_string(), "haiku".to_string(), "--session-id".to_string(), "15e00000-0000-4000-8000-00000000abcd".to_string()];
     let spec = crate::launch::win_term::spec_for("測試claude", "claude", &args, false, env);
     let (id, pid) = s.start_window(&cwd, &spec).unwrap_or_else(|e| panic!("開 claude 失敗：{e:?}"));
@@ -251,7 +251,7 @@ fn 真_claude_留給外面操作() {
 fn early_一開就結束_回原因_窗格收掉_不擋同名() {
     let rig = Rig::new();
     let s = rig.svc();
-    let env: BTreeMap<String, String> = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
+    let env: EnvVars = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
     let bad = vec!["-NoProfile".to_string(), "-Command".to_string(), "exit 7".to_string()];
     let spec = crate::launch::win_term::spec_for("測試同名", "powershell.exe", &bad, false, env.clone());
     let e = s.start_window(rig.tmp.path(), &spec).expect_err("要回失敗");
@@ -278,7 +278,7 @@ fn env_使用者環境變數_夥伴和原生主控台拿到的一樣() {
     let out = rig.tmp.path().join("names.txt");
     let script = format!("(Get-ChildItem env:).Name | Set-Content -Encoding UTF8 '{}'; Start-Sleep -Seconds 60", out.display());
     let args = vec!["-NoProfile".to_string(), "-Command".to_string(), script];
-    let env: BTreeMap<String, String> = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
+    let env: EnvVars = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
     let spec = crate::launch::win_term::spec_for("測試環境", "powershell.exe", &args, false, env);
     let (id, _) = s.start_window(rig.tmp.path(), &spec).expect("開夥伴");
     let t = Instant::now();
@@ -325,7 +325,7 @@ fn 指令寫法_裸名_cmd_ps1_exe_不存在() {
             let mut base = crate::launch::config::child_env();
             let path = format!("{};{}", dir.display(), base.get("PATH").cloned().unwrap_or_default());
             base.insert("PATH".to_string(), path);
-            let env: BTreeMap<String, String> = crate::launch::win_term::term_env(base, &[]);
+            let env: EnvVars = crate::launch::win_term::term_env(base, &[]);
             let spec = crate::launch::win_term::spec_for("指令測試", prog, a, false, env);
             let opened = s.start_window(&dir, &spec);
             std::thread::sleep(Duration::from_secs(5));
@@ -368,7 +368,7 @@ fn 多個夥伴_留給外面量() {
         let before: Vec<String> = rows(&s);
         let script = format!("while($true){{[IO.File]::AppendAllText('{}','x');Start-Sleep -Milliseconds 500}}", rig.hb(i).display());
         let args = vec!["-NoProfile".to_string(), "-Command".to_string(), script];
-        let env: BTreeMap<String, String> = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
+        let env: EnvVars = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
         let spec = crate::launch::win_term::spec_for(&format!("量測{i}"), "powershell.exe", &args, hidden, env);
         let pid = crate::launch::win_term::WinTermHost::open_window(&s, &cwd, &spec).unwrap_or_else(|e| panic!("開第 {i} 個失敗：{e:?}"));
         let id = rows(&s).into_iter().find(|r| !before.contains(r)).expect("多一列");

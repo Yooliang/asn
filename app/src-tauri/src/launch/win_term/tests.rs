@@ -1,4 +1,6 @@
 use super::*;
+use crate::env_table::ChildEnv;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 struct FakeHost {
@@ -22,7 +24,7 @@ fn sv(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
 }
 /// 照真的路徑：先過 child_env 的過濾
-fn base() -> HashMap<String, String> {
+fn base() -> ChildEnv {
     super::super::config::child_env_from(
         [("PATH", "C:\\bin"), ("ASN_RELAY_KEY", "不能外流"), ("IRORI_RELAY_KEY", "舊名也不行"), ("ASN_RELAY_ANON_KEY", "也不行"), ("CLAUDECODE", "1"), ("USERPROFILE", "C:\\Users\\u")].into_iter().map(|(k, v)| (k.to_string(), v.to_string())),
     )

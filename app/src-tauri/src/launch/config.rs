@@ -3,6 +3,7 @@ use crate::identity::relay_home;
 use crate::names::PARTNER_NAME_MAX;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use crate::env_table::ChildEnv;
 use std::path::{Path, PathBuf};
 
 const HOUR_MS: u64 = 3_600_000;
@@ -225,7 +226,7 @@ pub fn effective_max_per_hour(prefs: &Value, file: Option<u32>) -> u32 {
     pref_max_per_hour(prefs).or(file).unwrap_or(DEFAULT_MAX_PER_HOUR)
 }
 
-pub fn expand_vars(s: &str, env: &std::collections::HashMap<String, String>) -> String {
+pub fn expand_vars(s: &str, env: &ChildEnv) -> String {
     let mut out = String::new();
     let mut rest = s;
     while let Some(i) = rest.find('%') {
@@ -247,7 +248,7 @@ pub fn expand_vars(s: &str, env: &std::collections::HashMap<String, String>) -> 
 
 /// 開出去的視窗用的環境：清掉繼承來的 CLAUDE*（不然新視窗會被當成某個 Claude 的子程序）、NO_COLOR（字會變純白）、
 /// 收發室金鑰；只留使用者自己設的 CLAUDE_CONFIG_DIR。ASN 若是從 Claude Code 裡被開起來的，這些都會帶在身上。
-pub fn child_env() -> std::collections::HashMap<String, String> {
+pub fn child_env() -> ChildEnv {
     child_env_from(std::env::vars())
 }
 
@@ -257,10 +258,10 @@ pub fn env_filtered_out(name: &str) -> bool {
     u != "CLAUDE_CONFIG_DIR" && (u.starts_with("CLAUDE") || u == "NO_COLOR" || crate::envc::is_secret(&u))
 }
 
-pub fn child_env_from(vars: impl Iterator<Item = (String, String)>) -> std::collections::HashMap<String, String> {
+pub fn child_env_from(vars: impl Iterator<Item = (String, String)>) -> ChildEnv {
     // WEZTERM_* 一律不帶：ASN 若是從 WezTerm 裡開的，這些指著別的終端（包括 socket 位置）；mux 的 socket 只由
     // mux::cli_env 加在下 cli 的那個程序上，窗格裡的由 WezTerm 自己設（接受的風險，見 mux.rs 檔頭）
-    let mut out: std::collections::HashMap<String, String> = vars.filter(|(k, _)| !env_filtered_out(k) && !k.to_ascii_uppercase().starts_with("WEZTERM_")).collect();
+    let mut out: ChildEnv = vars.filter(|(k, _)| !env_filtered_out(k) && !k.to_ascii_uppercase().starts_with("WEZTERM_")).collect();
     // 登記過的非金鑰變數新舊名都帶（沒更新的舊程式照樣讀得到）
     crate::envc::mirror(&mut out);
     out
@@ -386,10 +387,10 @@ mod child_env_tests {
         assert!(win.contains("win_term::open_window_real("), "Windows 開窗走 WezTerm（退路才用 conhost）");
         assert!(win.contains("term_env(super::config::child_env()"), "傳進 WezTerm 的環境經過 child_env");
         // WezTerm 那邊不繼承 ASN 自己的環境：spawn_clean 先 env_clear 再只放給的變數
-        let clean = fn_body(wez, "fn spawn_clean(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {\n        let mut cmd", "fn started_ms");
+        let clean = fn_body(wez, "fn spawn_clean(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {\n        let mut cmd", "fn started_ms");
         assert!(clean.contains(".env_clear()") && clean.contains(".envs(env)"), "WezTerm 的 GUI 只拿到給它的環境");
         // 5. mux 模式（B2b，設計 11.2-5）：下 cli spawn 的程序也要先清空環境、只放白名單，而且開窗格真的走 run_clean
-        let clean_run = fn_body(wez, "fn run_clean(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>, timeout: Duration) -> Result<RunOutput, String> {
+        let clean_run = fn_body(wez, "fn run_clean(&self, program: &Path, args: &[String], env: &EnvVars, timeout: Duration) -> Result<RunOutput, String> {
         let mut cmd", "exec_with_timeout");
         assert!(clean_run.contains(".env_clear()") && clean_run.contains(".envs(env)"), "RealRunner::run_clean 要 env_clear 再只放給的環境");
         let svc_src = crate::settings::src_scan::module_source("launch/term.rs");
@@ -444,6 +445,6 @@ mod child_env_tests {
         ];
         let sets: Vec<(&str, usize)> = files.iter().map(|(n, s)| (*n, s.matches(&format!("\"{key}\"")).count())).filter(|(_, c)| *c > 0).collect();
         assert_eq!(sets, [("mux.rs", 1), ("wezterm.rs", 1)], "socket 位置不能從別處加進任何環境");
-        assert!(files[5].1.contains("pub fn cli_env(base: &BTreeMap<String, String>, sock: &Path)"));
+        assert!(files[5].1.contains("pub fn cli_env(base: &EnvVars, sock: &Path)"));
     }
 }

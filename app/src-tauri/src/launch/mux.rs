@@ -18,7 +18,7 @@
 #![cfg(desktop)]
 
 use super::wezterm::{RunOutput, Runner, CANNOT_RUN};
-use std::collections::BTreeMap;
+use crate::env_table::EnvVars;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -120,7 +120,7 @@ pub fn config_text(sock: &Path) -> String {
 }
 
 /// 下 cli 的程序的環境：只有白名單（`child_env` 的結果）加上 socket 位置
-pub fn cli_env(base: &BTreeMap<String, String>, sock: &Path) -> BTreeMap<String, String> {
+pub fn cli_env(base: &EnvVars, sock: &Path) -> EnvVars {
     let mut env = base.clone();
     env.insert("WEZTERM_UNIX_SOCKET".into(), sock.to_string_lossy().into_owned());
     env
@@ -134,7 +134,7 @@ pub fn heartbeat_path(dir: &Path) -> PathBuf {
 
 /// 起終端服務那一次的環境：白名單環境加上心跳檔位置。只給 mux-server 用，絕不能放進 `base_env`
 /// （它同時是 cli 與所有窗格的環境來源，窗格裡的程式不該看到這個變數）
-pub fn server_env(base: &BTreeMap<String, String>, dir: &Path) -> BTreeMap<String, String> {
+pub fn server_env(base: &EnvVars, dir: &Path) -> EnvVars {
     let mut e = base.clone();
     e.insert(HEARTBEAT_ENV.to_string(), heartbeat_path(dir).to_string_lossy().into_owned());
     e
@@ -209,7 +209,7 @@ pub struct Mux<'a> {
     pub server: PathBuf,
     pub paths: MuxPaths,
     /// 白名單環境（正式＝`child_env`）
-    pub base_env: BTreeMap<String, String>,
+    pub base_env: EnvVars,
 }
 
 impl Mux<'_> {

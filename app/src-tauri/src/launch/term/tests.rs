@@ -1,4 +1,5 @@
 use super::*;
+use crate::env_table::EnvVars;
 use crate::launch::profiles::{LaunchMode, Profile};
 
 #[test]
@@ -28,7 +29,7 @@ impl Fs for FakeFs {
 }
 
 struct FakeInner {
-    calls: RefCell<Vec<(Vec<String>, BTreeMap<String, String>)>>,
+    calls: RefCell<Vec<(Vec<String>, EnvVars)>>,
     started: RefCell<Vec<Option<u64>>>,
     tree_killed: RefCell<Vec<u32>>,
     /// 真＝kill_tree 之後程序還活著（模擬 taskkill 啟動失敗，#596）；預設假＝結束之後 started_ms 就查不到
@@ -53,7 +54,7 @@ struct FakeInner {
     /// 第一次 list 時先跑一下（模擬開視窗之後才出狀況）
     on_list: RefCell<Option<Box<dyn Fn()>>>,
     /// 走 run_clean 的呼叫（mux 的 cli spawn）：（參數, 環境）
-    clean_calls: RefCell<Vec<(Vec<String>, BTreeMap<String, String>)>>,
+    clean_calls: RefCell<Vec<(Vec<String>, EnvVars)>>,
     /// `cli spawn` 印出的窗格編號
     spawn_out: RefCell<String>,
     /// run_clean 直接回這個錯（模擬 wezterm.exe 起不來或逾時）
@@ -133,7 +134,7 @@ impl FakeRunner {
     }
 }
 impl Runner for FakeRunner {
-    fn run(&self, _p: &Path, args: &[String], env: &BTreeMap<String, String>, _timeout: Duration) -> Result<wezterm::RunOutput, String> {
+    fn run(&self, _p: &Path, args: &[String], env: &EnvVars, _timeout: Duration) -> Result<wezterm::RunOutput, String> {
         // 開窗大小的 --config 在 "cli" 前面：比對子命令時先拿掉，整串參數看 clean_calls
         let args: &[String] = match args.iter().position(|a| a == "cli") {
             Some(i) if args.first().map(String::as_str) == Some("--config") => &args[i..],
@@ -188,14 +189,14 @@ impl Runner for FakeRunner {
             code: None,
         })
     }
-    fn run_clean(&self, p: &Path, args: &[String], env: &BTreeMap<String, String>, timeout: Duration) -> Result<wezterm::RunOutput, String> {
+    fn run_clean(&self, p: &Path, args: &[String], env: &EnvVars, timeout: Duration) -> Result<wezterm::RunOutput, String> {
         self.inner.clean_calls.borrow_mut().push((args.to_vec(), env.clone()));
         if let Some(e) = self.inner.clean_err.borrow().clone() {
             return Err(e);
         }
         self.run(p, args, env, timeout)
     }
-    fn spawn(&self, _p: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn(&self, _p: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {
         if *self.inner.spawn_fail.borrow() {
             return Err("無法啟動 wezterm-gui.exe：假的失敗".into());
         }
@@ -1384,7 +1385,7 @@ fn 重啟後標記與建立時間都對才認領且沿用原編號() {
 #[test]
 fn 經_pi_開在自帶終端_只帶給的環境_記成_pi_也列進自己開的_gui() {
     let rig = make(default_profiles(), vec![]);
-    let env: BTreeMap<String, String> = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
+    let env: EnvVars = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
     let argv: Vec<String> = ["pi", "-e", "ext.ts", "--model", "MiniMax-M3"].iter().map(|s| s.to_string()).collect();
     let (id, gui) = rig.svc.start_pi(Path::new(&rig.cwd), &argv, &env).unwrap();
     assert_eq!(gui, 42);
@@ -1405,7 +1406,7 @@ fn claude_spec(sid: Option<&str>) -> super::super::win_term::WinSpec {
     if let Some(s) = sid {
         args.extend(["--resume".to_string(), s.to_string()]);
     }
-    let env: BTreeMap<String, String> = [("PATH".to_string(), "C:/bin".to_string())].into();
+    let env: EnvVars = [("PATH".to_string(), "C:/bin".to_string())].into();
     super::super::win_term::spec_for("小乙", "C:/bin/claude.exe", &args, false, env)
 }
 
@@ -2396,7 +2397,7 @@ mod mux_mode {
             open_partner(rig);
             *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
             let args: Vec<String> = vec!["-n".into(), "小丙".into(), "--resume".into(), "sid-2".into()];
-            let env: BTreeMap<String, String> = [("PATH".to_string(), "C:/bin".to_string())].into();
+            let env: EnvVars = [("PATH".to_string(), "C:/bin".to_string())].into();
             let spec = crate::launch::win_term::spec_for("小丙", "C:/bin/claude.exe", &args, false, env);
             rig.svc.start_window(Path::new(&rig.cwd), &spec).unwrap();
             rig.svc.test_tag_rows();
@@ -3257,7 +3258,7 @@ mod mux_mode {
     }
 
     /// 所有 cli 呼叫（含 mux 自己的試連），參數開頭是 "cli"
-    fn cli_calls(r: &FakeRunner) -> Vec<(Vec<String>, BTreeMap<String, String>)> {
+    fn cli_calls(r: &FakeRunner) -> Vec<(Vec<String>, EnvVars)> {
         r.inner.calls.borrow().iter().filter(|(a, _)| a.first().map(String::as_str) == Some("cli")).cloned().collect()
     }
 
@@ -3272,7 +3273,7 @@ mod mux_mode {
     #[test]
     fn 開_pi_只下一條_spawn_走_run_clean_環境只有給的加_socket_不起_gui() {
         let (rig, paths) = mux_rig();
-        let env: BTreeMap<String, String> = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
+        let env: EnvVars = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
         let (id, pid) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &env).unwrap();
         assert_eq!((id.as_str(), pid), ("1", MUX_PID), "回的是 mux 的編號");
         let clean = rig.runner.inner.clean_calls.borrow();
@@ -3306,7 +3307,7 @@ mod mux_mode {
         rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
         let clean = rig.runner.inner.clean_calls.borrow();
         assert_eq!(clean.len(), 1);
-        let mut want: BTreeMap<String, String> = crate::launch::config::child_env().into_iter().collect();
+        let mut want: EnvVars = crate::launch::config::child_env().into_iter().collect();
         want.insert("WEZTERM_UNIX_SOCKET".into(), paths.sock.to_string_lossy().into_owned());
         assert_eq!(clean[0].1, want);
         assert!(clean[0].0.ends_with(&["--".to_string(), "C:/bin/agy.exe".to_string()]));
@@ -3649,7 +3650,7 @@ mod mux_mode {
     }
 
     /// 看畫面的 GUI 的啟動呼叫（參數開頭是 --config-file）
-    fn view_spawns(r: &FakeRunner) -> Vec<(Vec<String>, BTreeMap<String, String>)> {
+    fn view_spawns(r: &FakeRunner) -> Vec<(Vec<String>, EnvVars)> {
         r.inner.calls.borrow().iter().filter(|(a, _)| a.first().map(String::as_str) == Some("--config-file")).cloned().collect()
     }
 
@@ -3677,7 +3678,7 @@ mod mux_mode {
         assert_eq!(spawns.len(), 1);
         let want: Vec<String> = ["--config-file", paths.config.to_string_lossy().as_ref(), "--config", "initial_cols=120", "--config", "initial_rows=40", "connect", "asn", "--workspace", &format!("asn-{id}")].iter().map(|s| s.to_string()).collect();
         assert_eq!(spawns[0].0, want);
-        let want_env: BTreeMap<String, String> = crate::launch::config::child_env().into_iter().collect();
+        let want_env: EnvVars = crate::launch::config::child_env().into_iter().collect();
         assert_eq!(spawns[0].1, want_env, "只給白名單環境");
         assert!(spawns[0].1.keys().all(|k| !k.to_ascii_uppercase().starts_with("WEZTERM_")), "不帶 WEZTERM_*（含 socket 位置）");
         assert!(paths.config.is_file(), "設定檔在（GUI 靠它找 asn 這個連線）");
@@ -4687,7 +4688,7 @@ mod mux_mode {
         assert!(script.contains("[asn-exit n0nce '"), "{script}");
         drop(clean);
         // pi（終端面板，沒有 kind）照舊直接跑，不包
-        let env: BTreeMap<String, String> = [("PATH".to_string(), "C:/bin".to_string())].into();
+        let env: EnvVars = [("PATH".to_string(), "C:/bin".to_string())].into();
         rig.runner.inner.clean_calls.borrow_mut().clear();
         rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &env).unwrap();
         let clean = rig.runner.inner.clean_calls.borrow();
@@ -5328,7 +5329,7 @@ mod mux_mode {
     #[test]
     fn 登錄檔撞名_拒絕在_mux_開_沒啟動_指名變數() {
         let (rig, _) = mux_rig();
-        let env: BTreeMap<String, String> = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
+        let env: EnvVars = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
         TEST_REGISTRY_NAMES.with(|n| *n.borrow_mut() = vec!["asn_pi_name".into()]);
         let e = rig.svc.start_pi_staged(Path::new(&rig.cwd), &pi_argv(), &env).unwrap_err();
         let crate::launch::win_term::WinOpenError::NotStarted(m) = e else { panic!("窗格還沒開，應該是沒啟動的失敗（呼叫端可退到原生主控台）") };
@@ -5358,7 +5359,7 @@ mod mux_mode {
     #[test]
     fn 登錄檔有_path_或金鑰類變數_照常開_只記_log() {
         let (rig, _) = mux_rig();
-        let env: BTreeMap<String, String> = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
+        let env: EnvVars = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
         TEST_REGISTRY_NAMES.with(|n| *n.borrow_mut() = vec!["Path".into(), "ASN_RELAY_KEY".into()]);
         rig.svc.start_pi_staged(Path::new(&rig.cwd), &pi_argv(), &env).unwrap();
         assert_eq!(count_sub(&rig.runner, "spawn"), 1);

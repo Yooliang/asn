@@ -3,7 +3,7 @@
 //! 那裡只換最底層、交給這裡；參數照舊由呼叫端組好（build_spawn_spec／apply_resume_real／rewrite_args_opts／resume_argv），這裡一個字都不改。
 //! 自帶的終端找不到、或開不起來，就照舊開原生主控台（退路），並只提示使用者一次。
 //! 自帶終端的服務由畫面那一層在啟動時交給 [`super::term::set_global`]；這裡只透過 [`WinTermHost`] 介面用它，測試注入假的。
-use std::collections::{BTreeMap, HashMap};
+use crate::env_table::{ChildEnv, EnvVars};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -189,7 +189,7 @@ pub(crate) struct WinSpec {
     /// 夥伴名字（放進分頁標題，認領仍靠前面的 ASN:編號）
     pub title: String,
     pub argv: Vec<String>,
-    pub env: BTreeMap<String, String>,
+    pub env: EnvVars,
     /// 參數裡帶的 --resume／--session-id（新開的對話還沒有，None）
     pub session_id: Option<String>,
     /// 背景開：開完立刻隱藏
@@ -250,7 +250,7 @@ pub(crate) fn session_id_of(args: &[String]) -> Option<String> {
 }
 
 /// 給自帶終端的環境：base 已照 child_env 濾掉金鑰類變數（ASN_RELAY_KEY 等），再加上 extra（變數名只收大寫英數與底線、金鑰類不收）
-pub(crate) fn term_env(base: HashMap<String, String>, extra: &[(String, String)]) -> BTreeMap<String, String> {
+pub(crate) fn term_env(base: ChildEnv, extra: &[(String, String)]) -> EnvVars {
     super::pi_term::pi_term_env(base, extra)
 }
 
@@ -273,7 +273,7 @@ pub(crate) fn remote_hidden(pref: Option<&str>, service_active: bool) -> bool {
 }
 
 /// 組一扇視窗：Claude 本體記 kind "claude"，其餘記 "window"
-pub(crate) fn spec_for(title: &str, command: &str, args: &[String], hidden: bool, env: BTreeMap<String, String>) -> WinSpec {
+pub(crate) fn spec_for(title: &str, command: &str, args: &[String], hidden: bool, env: EnvVars) -> WinSpec {
     let argv: Vec<String> = std::iter::once(command.to_string()).chain(args.iter().cloned()).collect();
     let kind = if super::switch::looks_like_claude(&argv) || super::switch::wraps_claude(&argv) { KIND_CLAUDE } else { KIND_WINDOW };
     WinSpec { kind, title: title.to_string(), session_id: if kind == KIND_CLAUDE { session_id_of(args) } else { None }, argv, env, hidden }

@@ -3,7 +3,7 @@
 //! 只管「經 pi」：Claude 夥伴走 local::start_window（0.2.0 起同樣先開在自帶終端，見 win_term），不走這裡。
 //! 自帶終端的服務由畫面那一層在啟動時交給 [`super::term::set_global`]；這裡只透過 [`PiTermHost`] 介面用它，測試注入假的，不碰全域狀態。
 use super::win_term::WinOpenError;
-use std::collections::{BTreeMap, HashMap};
+use crate::env_table::{ChildEnv, EnvVars};
 use std::path::{Path, PathBuf};
 
 /// 這台沒有 ASN 自帶的終端（找不到 WezTerm，或這個建置沒有畫面）
@@ -17,7 +17,7 @@ pub(crate) trait PiTermHost: Send + Sync {
     fn available(&self) -> bool;
     /// 在 cwd 開 argv（argv[0] 是 pi），GUI 只拿到 env；hidden＝開完立刻隱藏（背景開）。回承載 pi 的 GUI 程序編號
     /// 失敗分兩種（見 win_term::WinOpenError）：還沒啟動才可以退回原生主控台
-    fn start_pi(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>, hidden: bool) -> Result<u32, WinOpenError>;
+    fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, WinOpenError>;
 }
 
 /// 開好了：pid＝承載 pi 的程序（自帶終端是 GUI、原生主控台是 powershell）；note＝退回原生主控台時給使用者看的說明
@@ -29,8 +29,8 @@ pub(crate) struct PiOpened {
 
 /// 給自帶終端的環境：base 先照 child_env 濾掉金鑰類變數（ASN_RELAY_KEY 等），再加上 pi::plan 給的幾個（ASN_PI_NAME 等）。
 /// plan 的變數名只收大寫英數與底線（跟原生主控台那邊同一個規則）
-pub(crate) fn pi_term_env(base: HashMap<String, String>, extra: &[(String, String)]) -> BTreeMap<String, String> {
-    let mut out: BTreeMap<String, String> = base.into_iter().collect();
+pub(crate) fn pi_term_env(base: ChildEnv, extra: &[(String, String)]) -> EnvVars {
+    let mut out: EnvVars = base.into_iter().collect();
     for (k, v) in extra {
         if !k.is_empty() && k.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') && !crate::envc::is_secret(k) {
             out.insert(k.clone(), v.clone());
@@ -44,7 +44,7 @@ pub(crate) fn pi_term_env(base: HashMap<String, String>, extra: &[(String, Strin
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn open_pi(
     host: Option<&dyn PiTermHost>,
-    base_env: HashMap<String, String>,
+    base_env: ChildEnv,
     command: &str,
     args: &[String],
     cwd: &Path,
@@ -84,7 +84,7 @@ pub(crate) fn open_pi(
 pub(crate) fn open_pi_gated(
     wezterm_windows: bool,
     host: Option<&dyn PiTermHost>,
-    base_env: HashMap<String, String>,
+    base_env: ChildEnv,
     command: &str,
     args: &[String],
     cwd: &Path,
@@ -129,14 +129,14 @@ mod tests {
     struct FakeHost {
         available: bool,
         result: Result<u32, WinOpenError>,
-        got: Mutex<Vec<(String, Vec<String>, BTreeMap<String, String>)>>,
+        got: Mutex<Vec<(String, Vec<String>, EnvVars)>>,
         hidden: Mutex<Vec<bool>>,
     }
     impl PiTermHost for FakeHost {
         fn available(&self) -> bool {
             self.available
         }
-        fn start_pi(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>, hidden: bool) -> Result<u32, WinOpenError> {
+        fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, WinOpenError> {
             self.got.lock().unwrap().push((cwd.to_string_lossy().into_owned(), argv.to_vec(), env.clone()));
             self.hidden.lock().unwrap().push(hidden);
             self.result.clone()
@@ -145,7 +145,7 @@ mod tests {
     fn host(available: bool, result: Result<u32, WinOpenError>) -> FakeHost {
         FakeHost { available, result, got: Mutex::new(vec![]), hidden: Mutex::new(vec![]) }
     }
-    fn base() -> HashMap<String, String> {
+    fn base() -> ChildEnv {
         // 照真的路徑：先過 child_env 的過濾
         super::super::config::child_env_from(
             [("PATH", "C:\\bin"), ("ASN_RELAY_KEY", "不能外流"), ("IRORI_RELAY_KEY", "舊名也不行"), ("MINIMAX_API_KEY", "pi 自己要用"), ("USERPROFILE", "C:\\Users\\u")].into_iter().map(|(k, v)| (k.to_string(), v.to_string())),

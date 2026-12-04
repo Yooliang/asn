@@ -1,5 +1,6 @@
 //! TermService：開窗（agy／grok／pi／夥伴視窗）、關閉 GUI、共用終端裡開窗格。
 use super::*;
+use crate::env_table::EnvVars;
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     /// 開一個終端。profile 只准 agy／grok，執行檔與工作資料夾都來自既有啟動設定，不接受呼叫端指定的指令。
@@ -35,14 +36,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 經 pi 開在 ASN 自帶的終端（#475）。指令與參數由呼叫端照本機 pi 的啟動設定組好（build_spawn_spec＋pi::plan，跟原生主控台同一份），
     /// 資料夾也由呼叫端照開新夥伴的規則驗過；這裡只再確認「執行的真的是 pi」、資料夾存在。
     /// env＝已照 child_env 濾掉金鑰類變數的環境，GUI 與 pi 只拿到這些（不繼承 ASN 自己的環境）。回（終端編號, GUI 的程序編號）
-    pub fn start_pi(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>) -> Result<(String, u32), String> {
+    pub fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars) -> Result<(String, u32), String> {
         self.start_pi_staged(cwd, argv, env).map_err(|e| match e {
             super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) => m,
         })
     }
 
     /// 同 start_pi，失敗時另外說明 GUI 啟動了沒有（pi 的退路也只在還沒啟動時才走，見 pi_term）
-    pub(crate) fn start_pi_staged(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>) -> Result<(String, u32), super::win_term::WinOpenError> {
+    pub(crate) fn start_pi_staged(&self, cwd: &Path, argv: &[String], env: &EnvVars) -> Result<(String, u32), super::win_term::WinOpenError> {
         use super::win_term::WinOpenError::NotStarted;
         let Some(exe) = argv.first() else { return Err(NotStarted("沒有指定要執行的指令".into())) };
         if !crate::bridge::procscan::is_pi_process(exe, argv) {
@@ -104,7 +105,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     /// 開一個終端並記進對照表：視窗帶 workspace `asn-{編號}`、分頁標題 `ASN:{編號}`；標題設不下去就結束剛開的視窗，不留沒有標記的孤兒。
     /// env 有給＝GUI 只拿到這些環境變數（經 pi）；沒給＝照舊繼承（agy／grok）
-    pub(super) fn open(&self, profile: &str, cwd: PathBuf, command: &[String], env: Option<&BTreeMap<String, String>>, extra: &OpenExtra) -> Result<(String, u32), String> {
+    pub(super) fn open(&self, profile: &str, cwd: PathBuf, command: &[String], env: Option<&EnvVars>, extra: &OpenExtra) -> Result<(String, u32), String> {
         self.open_staged(profile, cwd, command, env, extra).map_err(|e| match e {
             super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) => m,
         })
@@ -112,7 +113,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     /// 同 open，失敗時另外說明 GUI 啟動了沒有：spawn 之前（找資料夾、配編號、啟動執行檔）失敗＝NotStarted；
     /// spawn 之後（等通訊檔、list、設標題、寫對照表）失敗＝Started，這時已嘗試結束剛開的視窗（只動建立時間相符的那個），但不保證已經不在
-    pub(super) fn open_staged(&self, profile: &str, cwd: PathBuf, command: &[String], env: Option<&BTreeMap<String, String>>, extra: &OpenExtra) -> Result<(String, u32), super::win_term::WinOpenError> {
+    pub(super) fn open_staged(&self, profile: &str, cwd: PathBuf, command: &[String], env: Option<&EnvVars>, extra: &OpenExtra) -> Result<(String, u32), super::win_term::WinOpenError> {
         use super::win_term::WinOpenError::{NotStarted, Started};
         let dir = self.dir().map_err(NotStarted)?;
         let id = self.alloc_id().map_err(NotStarted)?;
@@ -231,7 +232,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 這個使用者的 mux（wezterm.exe 與 wezterm-mux-server.exe 放在同一個資料夾；檔案放在 mux_base\ASN\m）
-    pub(super) fn mux_handle(&self, dir: &WezTermDir, base_env: BTreeMap<String, String>) -> Result<super::mux::Mux<'_>, String> {
+    pub(super) fn mux_handle(&self, dir: &WezTermDir, base_env: EnvVars) -> Result<super::mux::Mux<'_>, String> {
         let base = self.mux_base.as_ref().ok_or_else(|| (if cfg!(windows) { "找不到使用者的本機資料夾（LOCALAPPDATA），無法使用終端服務" } else { "找不到使用者的資料夾（HOME），無法使用終端服務" }).to_string())?;
         let paths = super::mux::paths(base)?;
         Ok(super::mux::Mux { runner: &self.runner, cli: dir.cli.clone(), server: dir.cli.with_file_name(super::mux::MUX_EXE), paths, base_env })
@@ -243,7 +244,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 環境：下 cli 的程序先清空再只放白名單（run_clean，設計 11.2-5）。env 有給（夥伴視窗、pi）＝用給的；沒給（終端面板的 agy／grok）
     /// 在 mux 模式也只拿 child_env 白名單（決定：第 1 階段是繼承 ASN 的環境，mux 的窗格本來就拿不到 ASN 的環境，這裡明確收斂成白名單）
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn open_mux(&self, dir: &WezTermDir, profile: &str, cwd: PathBuf, command: &[String], env: Option<&BTreeMap<String, String>>, id: String, workspace: String, title: String, extra: &OpenExtra) -> Result<(String, u32), super::win_term::WinOpenError> {
+    pub(super) fn open_mux(&self, dir: &WezTermDir, profile: &str, cwd: PathBuf, command: &[String], env: Option<&EnvVars>, id: String, workspace: String, title: String, extra: &OpenExtra) -> Result<(String, u32), super::win_term::WinOpenError> {
         use super::mux;
         use super::win_term::WinOpenError::{NotStarted, Started};
         if command.is_empty() {

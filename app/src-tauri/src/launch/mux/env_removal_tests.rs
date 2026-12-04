@@ -1,10 +1,12 @@
 use super::*;
+use crate::env_table::EnvVars;
+use std::collections::BTreeMap;
 
 #[test]
 fn 只移除原生主控台也不給的名字_其他照舊_不分大小寫() {
     let names: Vec<String> = ["claude_x", "NO_COLOR", "ASN_RELAY_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDE_CONFIG_DIR", "Path"].iter().map(|s| s.to_string()).collect();
     assert_eq!(wrapper_removals(&names, &BTreeMap::new()), ["claude_x", "NO_COLOR", "ASN_RELAY_KEY"]);
-    let own: BTreeMap<String, String> = [("CLAUDE_X".to_string(), "v".to_string())].into();
+    let own: EnvVars = [("CLAUDE_X".to_string(), "v".to_string())].into();
     assert_eq!(wrapper_removals(&names, &own), ["NO_COLOR", "ASN_RELAY_KEY"], "窗格自己要給的不動");
 }
 

@@ -1,5 +1,6 @@
 //! 對外的薄包裝：命令請求型別、全域那一份終端服務、各引擎要用的主機介面實作。
 use super::*;
+use crate::env_table::EnvVars;
 
 #[cfg(feature = "gui")]
 #[derive(Debug, serde::Deserialize)]
@@ -518,7 +519,7 @@ impl super::pi_term::PiTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
     }
-    fn start_pi(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>, hidden: bool) -> Result<u32, super::win_term::WinOpenError> {
+    fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, super::win_term::WinOpenError> {
         self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
         let (_, gui) = TermService::start_pi_staged(self, cwd, argv, env)?;
         if hidden && !self.use_mux {
