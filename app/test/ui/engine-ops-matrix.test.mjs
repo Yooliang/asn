@@ -95,7 +95,7 @@ test('pi 視窗的切換模型：離線反灰、送出內容把「提供者/模�
 test('電腦端接線：model 動作遇到 pi 視窗走 pi_control（只在 desktop 編譯的 bridge 底下）', () => {
   const rs = srcModule('bridge/partner_ops.rs')
   assert.match(rs, /PI_ENGINE => self\.execute_pi_partner\(&recorded, &partner\),/, 'pi 照夥伴目錄記的引擎分流')
-  assert.match(rs, /Some\(window\) => self\.execute_pi\(&Op \{ name: window\.name, \.\.op\.clone\(\) \}\),/, '交給 pi 那條路的是目錄那一位登記的視窗名')
+  assert.match(rs, /Some\(window\) => self\.execute_pi\(&Op \{ name: window\.name\.clone\(\), \.\.op\.clone\(\) \}, &window\),/, '交給 pi 那條路的是目錄那一位登記的視窗（連同它的對話編號，切換模型與改名照編號找）')
   assert.match(rs, /pi_control::set_model\(/)
 })
 
