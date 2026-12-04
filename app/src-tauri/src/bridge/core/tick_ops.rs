@@ -152,7 +152,7 @@ impl Core {
                 // 登入失效通知附「轉交逾時 N 次」的佐證；無視窗橋沒有登入失效判定（login_watch 只在 gui 建置才有），不用記
                 #[cfg(feature = "gui")]
                 crate::login_watch::record_forward_timeout(now as i64);
-                self.count_forward_fail("mail-timeout", &id, &p.target);
+                self.count_forward_fail("mail-timeout", &id, &DisplayName::new(&p.target));
                 if Self::is_system_notice(&p.from_agent) {
                     self.log.line(&format!("forward timeout notice to mailbox sender not sent id={id}"));
                 } else if self.bounce_notices.contains(&id) {

@@ -204,7 +204,7 @@ impl Core {
             if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
                 self.log.line(&format!("rooms held save failed: {e}"));
             }
-        } else if h.fails + 1 >= 120 && !self.awaiting_return(&self.member_target("held", &h.member)) {
+        } else if h.fails + 1 >= 120 && !self.awaiting_return(&self.partners_seen(&self.member_target("held", &h.member))) {
             self.drop_held(h, "gave up after repeated failures");
             if h.held_at > 0 {
                 expired.push(h.clone()); // 額度扣住的項目被放棄：改發群組摘要，不無聲丟掉
@@ -242,13 +242,14 @@ impl Core {
             to = self.partner_at(&window);
             if to.is_none() {
                 // 重開後夥伴視窗還沒接回來：游標不前進，下一次拉信再來（等太久才略過）
-                if self.awaiting_return(&window) {
+                let offline = self.partners_seen(&window);
+                if self.awaiting_return(&offline) {
                     if self.unrouted.insert(format!("room-wait:{room_id}:{seq}:{member}")) {
                         self.log.line(&format!("room={room_id} #{seq} window {window} not back yet after restart: kept (cursor not advanced)"));
                     }
                     return false;
                 }
-                self.log.line(&format!("room={room_id} #{seq} window {window} not forwardable: skipped{}", self.unreachable_note(&window)));
+                self.log.line(&format!("room={room_id} #{seq} window {window} not forwardable: skipped{}", self.unreachable_note(&offline)));
                 return true;
             }
             target = window.clone();

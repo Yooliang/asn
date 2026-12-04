@@ -101,25 +101,29 @@ impl Core {
         !seen && who.iter().any(|id| self.known.contains(id))
     }
 
-    /// 這個收件位址現在名單上沒有，但重開前有在線、而且還在寬限期內：等它接回來（信不退回）。目錄查不到代號的位址不等
-    pub(super) fn awaiting_return(&self, name: &str) -> bool {
-        let who = self.partners_seen(name);
+    /// 這幾位夥伴（`who`＝同一個收件位址在目錄裡對得到的，見 [`Core::partners_seen`]）現在名單上沒有，但重開前有在線、而且還在寬限期內：
+    /// 等它接回來（信不退回）。目錄查不到代號的位址（`who` 是空的）不等
+    pub(super) fn awaiting_return(&self, who: &[PartnerId]) -> bool {
         if who.iter().any(|id| self.mux_pending.contains(id)) {
             return true;
         }
         if who.iter().any(|id| self.mux_exited.contains(id)) {
             return false;
         }
-        self.not_seen_since_restart(&who) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS
+        self.not_seen_since_restart(who) && self.now.saturating_sub(self.started_at) < AWAIT_GRACE_MS
+    }
+
+    /// 同名另開過、都不在名單上時不只一位：已經替它留著信的那一位優先，沒有就記在第一位。「先留著」的帳都記在這一位的代號底下
+    fn return_holder(&self, who: &[PartnerId]) -> Option<PartnerId> {
+        who.iter().find(|w| self.awaiting.contains_key(w)).or_else(|| who.first()).cloned()
     }
 
     /// 先留著這封信（留在後台信箱，不 ack）。回 false＝這個夥伴已經留了太多封（或目錄查不到代號），這封照原本的做法退回
-    pub(super) fn hold_for_return(&mut self, name: &str, id: &str) -> bool {
-        let who = self.partners_seen(name);
-        // 同名另開過、都不在名單上時不只一位：已經替它留著信的那一位優先，沒有就記在第一位
-        let Some(key) = who.iter().find(|w| self.awaiting.contains_key(w)).or_else(|| who.first()).cloned() else {
+    pub(super) fn hold_for_return(&mut self, who: &[PartnerId], id: &str) -> bool {
+        let Some(key) = self.return_holder(who) else {
             return false;
         };
+        let shown = self.shown_of(&key);
         let total: usize = self.awaiting.values().map(HashSet::len).sum();
         let n = self.awaiting.entry(key).or_default();
         if !n.contains(id) && (n.len() >= AWAIT_MAIL_MAX || total >= AWAIT_TOTAL_MAX) {
@@ -137,32 +141,34 @@ impl Core {
             } else {
                 "window not back yet after restart"
             };
-            self.log.line(&format!("id={id} to={name}: {why}, kept in inbox (waiting up to {} h)", AWAIT_GRACE_MS / 3_600_000));
+            self.log.line(&format!("id={id} to={shown}: {why}, kept in inbox (waiting up to {} h)", AWAIT_GRACE_MS / 3_600_000));
         }
         true
     }
 
     /// 告訴寄件人「先留著」：同一次重開、同一位寄件人對同一位夥伴只說一次；收發室寄的、通知本身都不回
-    pub(super) async fn tell_sender_waiting(&mut self, m: &Mail, target: &str) {
+    pub(super) async fn tell_sender_waiting(&mut self, m: &Mail, who: &[PartnerId]) {
         let from_agent = m.from_agent.clone().unwrap_or_default();
         if m.is_system_notice() || m.has_legacy_notice_mark() {
             return;
         }
-        if !self.awaiting_told.insert(format!("{}/{}->{target}", m.from_node, from_agent)) {
+        let Some(holder) = self.return_holder(who) else { return };
+        let told = (SenderKey::new(&m.from_node, &from_agent), holder.clone());
+        if !self.awaiting_told.insert(told.clone()) {
             return;
         }
-        let who = self.partners_seen(target);
         let lost = who.iter().any(|id| self.mux_lost.contains(id));
         if who.iter().any(|id| self.mux_pending.contains(id)) && !lost {
             // 還沒確定：可能服務剛掛，也可能夥伴自己結束了（下一輪監看就知道，接著送出或退回）。不先說服務中斷
-            self.awaiting_told.remove(&format!("{}/{}->{target}", m.from_node, from_agent));
+            self.awaiting_told.remove(&told);
             return;
         }
         if !lost && self.now.saturating_sub(self.started_at) < TELL_SETTLE_MS {
             // 剛開好：還不知道它是不是自己結束了。信先留著，下一輪拉信再決定說「先留著」還是退回
-            self.awaiting_told.remove(&format!("{}/{}->{target}", m.from_node, from_agent));
+            self.awaiting_told.remove(&told);
             return;
         }
+        let target = self.shown_of(&holder);
         let text = if lost {
             format!("「{target}」所在的共用終端服務中斷了，正在接回；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
         } else {

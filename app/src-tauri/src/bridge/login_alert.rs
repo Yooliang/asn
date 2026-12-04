@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::alert_key::{self, AlertKey, Windowed};
-use crate::partner::id::PartnerId;
+use crate::partner::id::{DisplayName, PartnerId};
 
 /// 通知紀錄的檔名（在機器資料夾）。只有對話編號（或夥伴代號）和時間；鍵的規則見 alert_key
 pub const LOGIN_FILE: &str = "login-alerts.json";
@@ -18,8 +18,8 @@ const RELOAD_KEEP_MS: u64 = 5 * 60_000;
 const WINDOW_MAX: usize = 60;
 
 /// 送給後台的視窗名：去掉控制字元、頭尾空白，最長 60 字（後台超過會拒收）。內文由後台寫：「<設備名>：「<視窗名>」Claude 登入過期，要重新登入。」
-pub fn login_window_text(name: &str) -> String {
-    let clean: String = name.chars().filter(|c| !c.is_control()).collect();
+pub fn login_window_text(shown: &DisplayName) -> String {
+    let clean: String = shown.to_string().chars().filter(|c| !c.is_control()).collect();
     clean.trim().chars().take(WINDOW_MAX).collect()
 }
 
@@ -205,9 +205,9 @@ mod tests {
 
     #[test]
     fn 送給後台的視窗名_乾淨且不超過後台上限() {
-        assert_eq!(login_window_text("asn雯"), "asn雯");
-        assert_eq!(login_window_text(&"長".repeat(100)).chars().count(), WINDOW_MAX);
-        assert_eq!(login_window_text(" a
-b "), "ab");
+        assert_eq!(login_window_text(&DisplayName::new("asn雯")), "asn雯");
+        assert_eq!(login_window_text(&DisplayName::new(&"長".repeat(100))).chars().count(), WINDOW_MAX);
+        assert_eq!(login_window_text(&DisplayName::new(" a
+b ")), "ab");
     }
 }

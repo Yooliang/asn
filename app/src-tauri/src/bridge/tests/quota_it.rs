@@ -1022,7 +1022,8 @@ async fn 通知_有設備名第一行加前綴_代夥伴寄的與沒拿到設備
     assert_eq!(n["body"].as_str().unwrap(), format!("40家用：Claude 額度用完，約 {}（台北）重置；信已收到，重置後自動轉交。", taipei_hm(UNTIL)));
 
     // 代夥伴寄（from_agent 有值）不加
-    assert!(h.core.send_back_for_test("W", "W-政策", "收到了", Some("T-乙")).await);
+    let t_yi = h.core.test_member("T-乙").id;
+    assert!(h.core.send_back_for_test("W", "W-政策", "收到了", Some(&t_yi)).await);
     let r = h.fr.sent().into_iter().find(|s| s["body"] == "收到了").expect("代寄的信沒加前綴");
     assert_eq!(r["from_agent"], "T-乙");
 
@@ -1037,7 +1038,8 @@ async fn 通知_去掉舊字頭_代夥伴寄的轉交失敗說明保留() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     h.core.cfg.device_name = Some("40家用".into());
     assert!(h.core.send_back_for_test("W", "W-政策", "[收發室] 轉交給 X 失敗：原因", None).await);
-    assert!(h.core.send_back_for_test("W", "W-政策", "[收發室] 轉交給 X 失敗：原因", Some("X")).await);
+    let t_yi = h.core.test_member("T-乙").id;
+    assert!(h.core.send_back_for_test("W", "W-政策", "[收發室] 轉交給 X 失敗：原因", Some(&t_yi)).await);
     let b = bodies(&h);
     assert_eq!(b[0], "40家用：轉交給 X 失敗：原因", "收發室自己說話：字頭拿掉、前綴加上");
     assert_eq!(b[1], "[收發室] 轉交給 X 失敗：原因", "代夥伴寄的保留字頭（對方橋靠它認得這封本身是通知）");

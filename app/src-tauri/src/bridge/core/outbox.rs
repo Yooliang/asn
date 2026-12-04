@@ -345,8 +345,8 @@ impl Core {
     /// 前段已存進寄件匣、後段卻存不進去（寫檔失敗、單筆超過 2MB）：不能回 Failed——Failed 會讓原信留在信箱重新投遞，
     /// 視窗又用新的 client_id 重答一次，前段就重複寄了。改成整封信標記放棄、通知原寄件人，仍回 Stored 讓原信照常 ack
     pub(super) async fn send_reply(&mut self, from: &str, o: &Origin, body: &str, expects: Option<bool>) -> ReplyOutcome {
-        let raw = dev_prefix::without_old_head(body, Some(from));
-        let body = dev_prefix::with_notice_prefix(raw, Some(from), None);
+        let raw = dev_prefix::without_old_head(body, true);
+        let body = dev_prefix::with_notice_prefix(raw, true, None);
         let item = OutboxItem {
             client_id: crate::relay::new_client_id(),
             to_node: o.from_node.clone(),

@@ -80,7 +80,7 @@ impl Core {
 
     /// 給擁有者。送成、後台查不到擁有者、舊後台不認得這個種類（400／404）或拒絕（403），再試也一樣都算做完
     async fn stuck_notice_owner(&self, p: &StuckPrompt) -> bool {
-        let body = json!({ "window": login_window_text(&p.name), "kind": "stuck_prompt", "detail": p.excerpt, "tool": Value::Null });
+        let body = json!({ "window": login_window_text(&DisplayName::new(&p.name)), "kind": "stuck_prompt", "detail": p.excerpt, "tool": Value::Null });
         match self.relay.api_status("waiting_notice", body).await {
             Ok((200, v)) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");

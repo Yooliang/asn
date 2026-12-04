@@ -1,7 +1,7 @@
 //! 收發室橋的核心狀態機（含信件、群組轉送、遠端開視窗的接口）。
 //! 所有時間都由呼叫端傳入（毫秒），測試可以不用真的等待逾時。核心一次只被一個任務使用（見 mod.rs 的 run 迴圈）。
 //! 對後端只透過 [`Relay`]（HTTP），對 worker 只透過 [`WorkerSink`]，所以測試可用本機假後端與假 worker。
-use crate::partner::id::PartnerId;
+use crate::partner::id::{DisplayName, PartnerId};
 use super::attach;
 use super::corrlog::{self, CorrLog, Dir, Entry};
 use super::channel_turns;
@@ -308,6 +308,23 @@ impl Origin {
     fn of(p: &Pending) -> Origin {
         Origin { id: p.id.clone(), from_node: p.from_node.clone(), from_agent: p.from_agent.clone() }
     }
+    /// 這封信的寄件人位址，記「對這位寄件人講過沒」用
+    fn sender(&self) -> SenderKey {
+        SenderKey::new(&self.from_node, &self.from_agent)
+    }
+}
+
+/// 寄件人位址（寄信的節點＋寄信時寫的寄件字）。寄件人通常在別台電腦，本機認不得他的代號，只能記他信上寫的位址；
+/// 獨立成型別，免得和本機夥伴的名字混用。「對他講過沒」這類記錄只有寄件人這一半是位址，收件的本機夥伴那一半一律記代號
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct SenderKey {
+    node: String,
+    agent: String,
+}
+impl SenderKey {
+    fn new(node: &str, written: &str) -> SenderKey {
+        SenderKey { node: node.to_string(), agent: written.to_string() }
+    }
 }
 
 /// 額度用完時最多扣住幾封個人信；超過的信不收（不 ack，留在伺服器下次再拉）。
@@ -457,7 +474,7 @@ pub struct Core {
     /// 交給本人、等寬限期過了仍沒被收下才說明的信：(到期時間, 來源)
     owner_receipts: Vec<(u64, Origin)>,
     /// 寄件人 → 上次說明「交給本人」的時間（節流用）
-    owner_receipt_at: HashMap<String, u64>,
+    owner_receipt_at: HashMap<SenderKey, u64>,
     last_saved: String,
     persist_failed: bool,
     pruned_at: u64,
@@ -612,8 +629,8 @@ pub struct Core {
     started_at: u64,
     /// 正在等接回的夥伴 → 先留著的信編號（每個夥伴最多 AWAIT_MAIL_MAX 封）
     awaiting: HashMap<PartnerId, HashSet<MailId>>,
-    /// 已經告訴過寄件人「先留著」的（寄件人／夥伴）：同一次重開每組只說一次
-    awaiting_told: HashSet<String>,
+    /// 已經告訴過寄件人「先留著」的（寄件人位址, 夥伴代號）：同一次重開每組只說一次。夥伴那一半記代號，改名、互換名字都跟著原本那一位
+    awaiting_told: HashSet<(SenderKey, PartnerId)>,
     /// 先留著的信：編號 → 第一次被先留著的時間（毫秒），送出時在抬頭註明「原本幾點收到」
     await_first: HashMap<MailId, u64>,
     /// 走原文替換的編號 → 全文雜湊（收到 Sent 時核對已套用紀錄）
@@ -630,8 +647,8 @@ pub struct Core {
     probing: bool,
     /// 留給只能自己收信視窗的信：編號 → 第一次看到的時間（後台寄出時間優先），超過 AWAIT_GRACE_MS 就退回
     self_pull_first: HashMap<MailId, u64>,
-    /// 已經告訴寄件人「對方要自己收信」的（寄件人／收件視窗）：每組只說一次
-    self_pull_told: HashSet<String>,
+    /// 已經告訴寄件人「對方要自己收信」的（寄件人位址, 收件夥伴代號）：每組只說一次
+    self_pull_told: HashSet<(SenderKey, PartnerId)>,
     /// 等回覆的信只有收件名、名單上同名好幾位所以沒綁代號：已經記過 log 的信編號（每封只記一次）
     unbound_told: HashSet<MailId>,
     /// #2475：上一輪每個 Claude 視窗（程序編號＋建立時間）的名字，下一輪重掃正本時比對有沒有改名（見 core/rename.rs）
