@@ -422,6 +422,65 @@ impl PeriodAcc {
     }
 }
 
+// ---------- 單一對話檔的 token 合計（#2708）----------
+/// 一個對話檔累計的四種用量。累積 token ＝ 新送出（input＋寫入快取）＋輸出；`cache_read` 不計入、單獨累計
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileTokens {
+    pub input: u64,
+    pub output: u64,
+    pub cache_creation: u64,
+    pub cache_read: u64,
+}
+
+impl FileTokens {
+    /// 新送出的內容：input＋寫入快取
+    pub fn new_sent(&self) -> u64 {
+        self.input.saturating_add(self.cache_creation)
+    }
+    /// 累積 token（不含重複讀取）
+    pub fn total(&self) -> u64 {
+        self.new_sent().saturating_add(self.output)
+    }
+    pub fn plus(&self, o: &FileTokens) -> FileTokens {
+        FileTokens { input: self.input.saturating_add(o.input), output: self.output.saturating_add(o.output), cache_creation: self.cache_creation.saturating_add(o.cache_creation), cache_read: self.cache_read.saturating_add(o.cache_read) }
+    }
+}
+
+impl Scanner {
+    /// 一個對話檔的用量合計：沿用 `refresh_file` 的增量讀（沒變不讀、只增長只讀新增、變短重來；沒寫完的最後一行不吃）
+    /// 與 `summarize` 同一套去重（同訊息編號＋requestId 留 output 最大的那行）。檔案不在回錯
+    pub fn file_tokens(&mut self, path: &Path) -> std::io::Result<FileTokens> {
+        let md = std::fs::metadata(path)?;
+        self.refresh_file(path, &md);
+        let mut best: HashMap<u64, &Rec> = HashMap::new();
+        let mut out = FileTokens::default();
+        let add = |o: &mut FileTokens, r: &Rec| {
+            o.input += r.input;
+            o.output += r.output;
+            o.cache_creation += r.write_5m + r.write_1h;
+            o.cache_read += r.read;
+        };
+        if let Some(e) = self.files.get(path) {
+            for r in &e.recs {
+                if r.key == 0 {
+                    add(&mut out, r);
+                } else {
+                    best.entry(r.key).and_modify(|o| if r.output > o.output { *o = r }).or_insert(r);
+                }
+            }
+        }
+        for r in best.into_values() {
+            add(&mut out, r);
+        }
+        Ok(out)
+    }
+
+    /// 丟掉這個檔的快取（「重新計算」用：下一次整檔重讀）
+    pub fn forget(&mut self, path: &Path) {
+        self.files.remove(path);
+    }
+}
+
 // ---------- Tauri 指令 ----------
 static SCANNER: Mutex<Option<Scanner>> = Mutex::new(None);
 
