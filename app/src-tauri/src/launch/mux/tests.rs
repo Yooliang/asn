@@ -1,7 +1,5 @@
 use super::*;
-use crate::env_table::EnvVars;
-use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::{cell::{Cell, RefCell}, collections::BTreeMap};
 
 /// 假的執行器：`alive_after`＝第幾次試連開始連得上（None＝永遠連不上）；記下每條指令與環境
 struct Fake {

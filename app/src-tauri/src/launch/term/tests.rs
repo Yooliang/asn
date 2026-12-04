@@ -1,5 +1,4 @@
 use super::*;
-use crate::env_table::EnvVars;
 use crate::launch::profiles::{LaunchMode, Profile};
 
 #[test]
