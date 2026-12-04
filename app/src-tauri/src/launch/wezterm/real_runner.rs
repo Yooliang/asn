@@ -1,37 +1,38 @@
 //! Runner 的真實實作：啟動子程序、等待、結束程序樹、組命令列引數與環境、脫離主控台啟動。
 use super::*;
+use crate::env_table::EnvVars;
 
 pub struct RealRunner;
 
 impl Runner for RealRunner {
-    fn run(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>, timeout: Duration) -> Result<RunOutput, String> {
+    fn run(&self, program: &Path, args: &[String], env: &EnvVars, timeout: Duration) -> Result<RunOutput, String> {
         let mut cmd = Command::new(program);
         cmd.no_window().args(args).envs(env).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // 所有 wezterm cli 的統一出口（#2424 D）：排隊、逾時後暫停例行讀畫面、失敗寫 log
         super::cli_gate::gated(args, env, || exec_typed(cmd, program, timeout))
     }
 
-    fn run_clean(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>, timeout: Duration) -> Result<RunOutput, String> {
+    fn run_clean(&self, program: &Path, args: &[String], env: &EnvVars, timeout: Duration) -> Result<RunOutput, String> {
         let mut cmd = Command::new(program);
         cmd.no_window().env_clear().args(args).envs(env).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         super::cli_gate::gated(args, env, || exec_typed(cmd, program, timeout))
     }
 
-    fn spawn(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {
         let mut cmd = Command::new(program);
         cmd.no_window().args(args).envs(env).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         let child = cmd.spawn().map_err(|e| format!("無法啟動 {}：{e}", program.display()))?;
         Ok(child.id())
     }
 
-    fn spawn_clean(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn_clean(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {
         let mut cmd = Command::new(program);
         cmd.no_window().env_clear().args(args).envs(env).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         let child = cmd.spawn().map_err(|e| format!("無法啟動 {}：{e}", program.display()))?;
         Ok(child.id())
     }
 
-    fn spawn_detached(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn_detached(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {
         const NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
         // ASN 若被放在不准脫離的 Job Object 裡，帶 BREAKAWAY 會被拒；退回只開新程序群組，並記下來（這種情況 ASN 結束時 mux 可能被帶走）
@@ -281,7 +282,7 @@ pub(crate) fn quote_arg(a: &str) -> String {
 }
 
 /// 環境區塊：每個變數一段 `名=值` 以 0 結尾，最後再多一個 0（只有 env 裡的變數）
-pub(crate) fn env_block(env: &BTreeMap<String, String>) -> Vec<u16> {
+pub(crate) fn env_block(env: &EnvVars) -> Vec<u16> {
     let mut b: Vec<u16> = vec![];
     for (k, v) in env {
         b.extend(format!("{k}={v}").encode_utf16());
@@ -298,7 +299,7 @@ pub(crate) fn env_block(env: &BTreeMap<String, String>) -> Vec<u16> {
 /// ASN 的標準輸出管道；實測從管道下測試時，測試程序結束了讀管道的那端還一直等不到結束）。
 /// 環境只有 env；工作資料夾設成執行檔所在的資料夾（不占住 ASN 啟動時的資料夾）；不開視窗
 #[cfg(windows)]
-pub(super) fn create_detached(program: &Path, args: &[String], env: &BTreeMap<String, String>, flags: u32) -> std::io::Result<u32> {
+pub(super) fn create_detached(program: &Path, args: &[String], env: &EnvVars, flags: u32) -> std::io::Result<u32> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{CreateProcessW, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTUPINFOW};
@@ -336,7 +337,7 @@ pub(super) fn create_detached(program: &Path, args: &[String], env: &BTreeMap<St
 /// 其他平台（Linux）：新工作階段（setsid）脫離 ASN，ASN 結束或被殺時 mux 不會跟著走（CI 實測：殺掉啟動者後窗格還在）。
 /// 標準輸入輸出全接 null；環境只有 env。注意這只管程序關係，systemd 的 cgroup 整組結束要靠服務單元設定，不在這裡
 #[cfg(not(windows))]
-pub(super) fn create_detached(program: &Path, args: &[String], env: &BTreeMap<String, String>, _flags: u32) -> std::io::Result<u32> {
+pub(super) fn create_detached(program: &Path, args: &[String], env: &EnvVars, _flags: u32) -> std::io::Result<u32> {
     use std::os::unix::process::CommandExt;
     extern "C" {
         fn setsid() -> i32;

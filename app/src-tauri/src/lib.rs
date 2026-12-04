@@ -48,6 +48,7 @@ mod self_windows;
 #[path = "util/model_id.rs"] mod model_id;   // 模型代號的統一格式（#2386）：各平台共用，不加 cfg
 #[path = "shell/nowin.rs"] mod nowin;
 #[path = "util/timeutil.rs"] mod timeutil;
+#[path = "util/env_table.rs"] mod env_table;   // 環境變數表的型別名（EnvVars、ChildEnv）：只給型別名字，行為不變
 #[path = "media/nowplaying.rs"] mod nowplaying;
 mod relay;
 #[path = "logging/report.rs"] mod report;   // 回報匯流排的統一送出口（#2161）：電腦與無視窗橋共用，記錄由呼叫端注入

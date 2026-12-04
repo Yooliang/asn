@@ -1,5 +1,6 @@
 //! WezTerm：建構、啟動 GUI、等通訊檔出現、判斷開不出視窗。
 use super::*;
+use crate::env_table::EnvVars;
 
 impl<'a> WezTerm<'a> {
     pub fn new(dir: WezTermDir, config_file: PathBuf, home: PathBuf, runner: &'a dyn Runner, fs: &'a dyn Fs) -> Self {
@@ -20,7 +21,7 @@ impl<'a> WezTerm<'a> {
         Self::new(dir, config_file, crate::identity::home_dir(), runner, fs)
     }
 
-    pub(super) fn config_env(&self) -> BTreeMap<String, String> {
+    pub(super) fn config_env(&self) -> EnvVars {
         let mut m = BTreeMap::new();
         m.insert("WEZTERM_CONFIG_FILE".to_string(), self.config_file.to_string_lossy().into_owned());
         m
@@ -60,14 +61,14 @@ impl<'a> WezTerm<'a> {
 
     /// 同 start_in_workspace，但 GUI（與裡面的程式）只拿到 env 加上隔離設定檔的路徑，不繼承 ASN 自己的環境（#475 經 pi）。
     /// env 由呼叫端先照 child_env 濾掉金鑰類變數
-    pub fn start_in_workspace_clean(&self, cwd: &Path, workspace: &str, command: &[String], env: &BTreeMap<String, String>) -> Result<Window, String> {
+    pub fn start_in_workspace_clean(&self, cwd: &Path, workspace: &str, command: &[String], env: &EnvVars) -> Result<Window, String> {
         let gui_pid = self.spawn_in_workspace_clean(cwd, workspace, command, env)?;
         self.wait_sock(gui_pid)
     }
 
     /// start_in_workspace_clean 的前半：只啟動 GUI、回程序編號，不等通訊檔。
     /// 回 Err＝GUI 根本沒啟動（參數不合法、執行檔起不來），呼叫端可以放心改走別的路；回 Ok 之後的失敗就不能再另外開一份
-    pub fn spawn_in_workspace_clean(&self, cwd: &Path, workspace: &str, command: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    pub fn spawn_in_workspace_clean(&self, cwd: &Path, workspace: &str, command: &[String], env: &EnvVars) -> Result<u32, String> {
         if command.is_empty() {
             return Err("沒有指定要執行的指令".to_string());
         }
