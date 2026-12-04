@@ -201,7 +201,11 @@ impl Core {
         }
         self.note_sync_dups();
         let own = self.asn_partner_id();
-        let body = roster::partner_body(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())));
+        #[cfg(all(feature = "gui", desktop))]
+        let usage = self.usage_report_rows(now);
+        #[cfg(not(all(feature = "gui", desktop)))]
+        let usage: Vec<serde_json::Value> = Vec::new();
+        let body = roster::partner_body_with_usage(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())), &usage);
         let sent = identity::sent_codes(&body);
         match self.relay.api("partner_sync", Some(body)).await {
             Ok(v) => {

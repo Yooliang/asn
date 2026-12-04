@@ -56,7 +56,8 @@ pub struct UsageView {
     pub sub: u64,
     /// 重複讀取快取（明細「不含重複讀取的 N」）
     pub cache_read: u64,
-    pub updated_at_ms: u64,
+    /// 資料多久沒確認過（相對秒數）
+    pub age_s: u64,
 }
 
 /// 回報名單每個視窗一列（`age_s` 是相對秒數，不傳電腦時鐘）
@@ -98,7 +99,7 @@ impl Book {
     }
 
     /// 這位夥伴的合計；`current_sid`＝目前的視窗（本視窗／之前的視窗從這裡分）。一筆都沒有回 None
-    pub fn view(&self, partner: &PartnerId, current_sid: &str) -> Option<UsageView> {
+    pub fn view(&self, partner: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
         let mine: Vec<&WindowUsage> = self.windows.values().filter(|w| w.partner_id == partner.to_string()).collect();
         if mine.is_empty() {
             return None;
@@ -115,7 +116,7 @@ impl Book {
             cr = cr.saturating_add(t.cache_read);
             up = up.max(w.confirmed_at_ms);
         }
-        Some(UsageView { total: here.saturating_add(before), here, before, sub, cache_read: cr, updated_at_ms: up })
+        Some(UsageView { total: here.saturating_add(before), here, before, sub, cache_read: cr, age_s: now_ms.saturating_sub(up) / 1000 })
     }
 
     /// 回報名單用的一列（這個視窗還沒有帳就 None）
@@ -169,8 +170,8 @@ pub fn save(dir: &Path, book: &Book) -> Result<(), String> {
 }
 
 /// 讀目前存著的數字（沒有這位夥伴的帳就是 None，畫面當「還沒有用量資料」）
-pub fn current(dir: &Path, partner: &PartnerId, current_sid: &str) -> Option<UsageView> {
-    load(dir).ok().and_then(|b| b.view(partner, current_sid))
+pub fn current(dir: &Path, partner: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
+    load(dir).ok().and_then(|b| b.view(partner, current_sid, now_ms))
 }
 
 // ---------- 更新 ----------
@@ -220,7 +221,7 @@ fn update(dir: &Path, partner: &PartnerId, sid: &str, transcript: &Path, fresh: 
     let mut book = load(dir)?;
     book.put(partner, sid, main, sub, now_ms);
     save(dir, &book)?;
-    book.view(partner, sid).ok_or_else(|| "用量紀錄存取失敗".to_string())
+    book.view(partner, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())
 }
 
 /// 「重新計算」：這個視窗的檔整份重讀，把自己那一筆換掉（不疊加）。只算本機
@@ -231,6 +232,75 @@ pub fn recalc(dir: &Path, partner: &PartnerId, sid: &str, transcript: &Path, now
 /// 定期更新：接著上次的位置讀；檔案沒變也算確認過（`confirmed_at_ms` 歸零老化）
 pub fn refresh(dir: &Path, partner: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
     update(dir, partner, sid, transcript, false, now_ms)
+}
+
+// ---------- 橋每輪巡檢（#2708）----------
+
+/// 巡檢間隔（毫秒）：每輪只讀新增的部分，沒變也算確認過
+pub const TICK_MS: u64 = 30_000;
+
+/// 在各設定資料夾的 `projects` 底下找這個對話編號的對話檔（共用 `partner_ops::find_transcript`）
+pub fn transcript_in(roots: &[PathBuf], sid: &str) -> Option<PathBuf> {
+    roots.iter().find_map(|r| super::partner_ops::find_transcript(&r.join("projects"), sid).map(|(p, _)| p))
+}
+
+/// 一個要巡檢的視窗：（夥伴代號、對話編號、壓縮次數）
+pub type Target = (PartnerId, String, u32);
+
+/// 對每個視窗接著讀、存帳，回回報名單用的列。讀不到對話檔的視窗略過（log 已寫），其他視窗照做
+pub fn refresh_all(dir: &Path, roots: &[PathBuf], targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
+    let mut rows = Vec::new();
+    for (partner, sid, compact) in targets {
+        let Some(path) = transcript_in(roots, sid) else {
+            elog!("[用量合計] 巡檢找不到對話檔，對話編號長度 {}", sid.len());
+            continue;
+        };
+        if let Err(e) = refresh(dir, partner, sid, &path, now_ms) {
+            elog!("[用量合計] 巡檢更新失敗：{e}");
+            continue;
+        }
+        if let Some(r) = load(dir).ok().and_then(|b| b.row(partner, sid, *compact, now_ms)) {
+            rows.push(r);
+        }
+    }
+    rows
+}
+
+/// （公布時間, 列）：送出時用公布後經過的秒數把 `age_s` 往後推，資料沒更新就會變老
+static PUBLISHED: Mutex<(u64, Vec<WindowRow>)> = Mutex::new((0, Vec::new()));
+static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 該不該開始新的一輪：沒在跑、而且距上次開始已過間隔
+pub fn tick_due(now_ms: u64, last_ms: u64, running: bool) -> bool {
+    !running && now_ms.saturating_sub(last_ms) >= TICK_MS
+}
+
+/// 橋每個 tick 叫一次：到點就在背景（不卡 tick）跑一輪 `refresh_all`，結果公布給 `published_rows`
+pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
+    use std::sync::atomic::Ordering::SeqCst;
+    if !tick_due(now_ms, LAST_MS.load(SeqCst), RUNNING.load(SeqCst)) || RUNNING.swap(true, SeqCst) {
+        return;
+    }
+    LAST_MS.store(now_ms, SeqCst);
+    tokio::task::spawn_blocking(move || {
+        let rows = refresh_all(&dir, &crate::usage::real_roots(), &targets, now_ms);
+        *lock(&PUBLISHED) = (now_ms, rows);
+        RUNNING.store(false, SeqCst);
+    });
+}
+
+/// 測試用：直接設定公布的列
+#[cfg(test)]
+pub(crate) fn set_published_for_test(now_ms: u64, rows: Vec<WindowRow>) {
+    *lock(&PUBLISHED) = (now_ms, rows);
+}
+
+/// 回報名單要帶的列；`age_s` 加上公布之後又過了幾秒（巡檢停了、ASN 卡住，數字就會變老）
+pub fn published_rows(now_ms: u64) -> Vec<WindowRow> {
+    let g = lock(&PUBLISHED);
+    let extra = now_ms.saturating_sub(g.0) / 1000;
+    g.1.iter().map(|r| WindowRow { age_s: r.age_s.saturating_add(extra), ..r.clone() }).collect()
 }
 
 #[cfg(test)]
@@ -246,7 +316,7 @@ mod tests {
     /// 假資料：只有欄位名與數字，沒有任何對話內容
     fn line(id: &str, o: u64, i: u64, cc: u64, cr: u64) -> String {
         format!(
-            r#"{{"type":"assistant","timestamp":"2026-12-05T01:00:00.000Z","requestId":"r_{id}","message":{{"id":"m_{id}","model":"claude-sonnet-5-5","usage":{{"input_tokens":{i},"output_tokens":{o},"cache_creation_input_tokens":{cc},"cache_read_input_tokens":{cr}}}}}}}"#
+            r#"{{"type":"assistant","timestamp":"2026-12-05T01:00:00.000Z","cwd":"/x","requestId":"r_{id}","message":{{"id":"m_{id}","model":"claude-sonnet-5-5","usage":{{"input_tokens":{i},"output_tokens":{o},"cache_creation_input_tokens":{cc},"cache_read_input_tokens":{cr}}}}}}}"#
         )
     }
     fn write_lines(p: &Path, ls: &[String], trailing_newline: bool) {
@@ -270,10 +340,10 @@ mod tests {
         let p = pid('a');
         let mut b = Book::default();
         b.put(&p, "s1", ft(10, 20, 30, 7), FileTokens::default(), 1000);
-        let v1 = b.view(&p, "s1").unwrap();
+        let v1 = b.view(&p, "s1", 0).unwrap();
         assert_eq!((v1.total, v1.here, v1.before), (60, 60, 0));
         b.put(&p, "s2", ft(1, 2, 3, 0), FileTokens::default(), 2000);
-        let v2 = b.view(&p, "s2").unwrap();
+        let v2 = b.view(&p, "s2", 0).unwrap();
         assert_eq!((v2.total, v2.here, v2.before), (66, 6, 60));
         assert_eq!(v2.cache_read, 7);
     }
@@ -285,7 +355,7 @@ mod tests {
         b.put(&p, "s1", ft(10, 20, 30, 0), FileTokens::default(), 1000);
         b.put(&p, "s1", ft(10, 20, 30, 0), FileTokens::default(), 2000);
         b.put(&p, "s1", ft(11, 21, 31, 0), FileTokens::default(), 3000);
-        assert_eq!(b.view(&p, "s1").unwrap().total, 63);
+        assert_eq!(b.view(&p, "s1", 0).unwrap().total, 63);
         assert_eq!(b.windows.len(), 1);
     }
 
@@ -295,9 +365,9 @@ mod tests {
         let mut b = Book::default();
         b.put(&a, "s1", ft(10, 0, 0, 0), FileTokens::default(), 1);
         b.put(&c, "s1", ft(5, 0, 0, 0), FileTokens::default(), 1);
-        assert_eq!(b.view(&a, "s1").unwrap().total, 10);
-        assert_eq!(b.view(&c, "s1").unwrap().total, 5);
-        assert!(b.view(&pid('d'), "s1").is_none());
+        assert_eq!(b.view(&a, "s1", 0).unwrap().total, 10);
+        assert_eq!(b.view(&c, "s1", 0).unwrap().total, 5);
+        assert!(b.view(&pid('d'), "s1", 0).is_none());
     }
 
     #[test]
@@ -305,7 +375,7 @@ mod tests {
         let p = pid('a');
         let mut b = Book::default();
         b.put(&p, "s1", ft(10, 10, 0, 1), ft(5, 5, 0, 2), 1);
-        let v = b.view(&p, "s1").unwrap();
+        let v = b.view(&p, "s1", 0).unwrap();
         assert_eq!((v.total, v.sub, v.cache_read), (30, 10, 3));
         let r = b.row(&p, "s1", 2, 1000).unwrap();
         assert_eq!((r.new_tokens, r.output_tokens, r.sub_tokens, r.cache_read_tokens, r.compact), (15, 15, 10, 3, 2));
@@ -332,7 +402,7 @@ mod tests {
         b.put(&p, "s1", ft(1, 2, 3, 4), FileTokens::default(), 9);
         save(d.path(), &b).unwrap();
         assert_eq!(load(d.path()).unwrap(), b);
-        assert_eq!(current(d.path(), &p, "s1").unwrap().total, 6);
+        assert_eq!(current(d.path(), &p, "s1", 0).unwrap().total, 6);
         std::fs::write(d.path().join(FILE_NAME), "{壞掉").unwrap();
         assert_eq!(load(d.path()).unwrap(), Book::default());
         assert!(d.path().join(format!("{FILE_NAME}.bad")).exists());
@@ -358,7 +428,7 @@ mod tests {
         assert_eq!(v.total, 152 + 8);
         // 檔案沒變：數字不變、確認時間更新
         let v = refresh(d.path(), &p, "s1", &f, 4000).unwrap();
-        assert_eq!((v.total, v.updated_at_ms), (160, 4000));
+        assert_eq!(v.total, 160);
     }
 
     #[test]
@@ -383,5 +453,52 @@ mod tests {
         let e = recalc(d.path(), &pid('a'), "nope", &d.path().join("nope.jsonl"), 1).unwrap_err();
         assert!(e.contains("對話記錄") && !e.contains("jsonl"), "{e}");
         assert!(!d.path().join(FILE_NAME).exists());
+    }
+
+    #[test]
+    fn 巡檢_每個視窗各更新一筆_讀不到的略過_壓縮次數帶出() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("cfg");
+        let (a, c) = (pid('a'), pid('c'));
+        write_lines(&root.join("projects").join("proj").join("sess-aaaa.jsonl"), &[line("a", 30, 10, 0, 7)], true);
+        let targets = vec![(a.clone(), "sess-aaaa".to_string(), 3), (c.clone(), "sess-gone".to_string(), 9)];
+        let rows = refresh_all(d.path(), &[root.clone()], &targets, 5_000);
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].session_id.as_str(), rows[0].new_tokens, rows[0].output_tokens, rows[0].cache_read_tokens, rows[0].compact, rows[0].age_s), ("sess-aaaa", 10, 30, 7, 3, 0));
+        // 檔案沒變再巡檢：仍算確認過，age_s 從新的時間起算
+        let rows = refresh_all(d.path(), &[root], &targets, 65_000);
+        assert_eq!(rows[0].age_s, 0);
+        assert_eq!(current(d.path(), &a, "sess-aaaa", 95_000).unwrap().age_s, 30);
+        assert!(current(d.path(), &c, "sess-gone", 0).is_none());
+    }
+
+    #[test]
+    fn 公布的列隨時間變老() {
+        *lock(&PUBLISHED) = (10_000, vec![WindowRow { session_id: "s".into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: 0, age_s: 4 }]);
+        assert_eq!(published_rows(10_000)[0].age_s, 4);
+        assert_eq!(published_rows(70_000)[0].age_s, 64);
+    }
+
+    #[test]
+    fn 巡檢間隔與不重疊() {
+        assert!(!tick_due(10_000, 0, false), "不到間隔不跑");
+        assert!(tick_due(TICK_MS, 0, false));
+        assert!(!tick_due(TICK_MS * 5, 0, true), "上一輪還在跑就不開新的");
+    }
+
+    #[test]
+    fn 本機讀法_帶本視窗之前與子代理() {
+        let d = tempfile::tempdir().unwrap();
+        let p = pid('a');
+        let mut b = Book::default();
+        b.put(&p, "old", ft(10, 10, 0, 0), FileTokens::default(), 0);
+        b.put(&p, "new", ft(1, 1, 0, 5), ft(2, 2, 0, 0), 100_000);
+        save(d.path(), &b).unwrap();
+        let v = current(d.path(), &p, "new", 130_000).unwrap();
+        assert_eq!((v.total, v.here, v.before, v.sub, v.cache_read, v.age_s), (26, 6, 20, 4, 5, 30));
+        let j = serde_json::to_value(&v).unwrap();
+        for k in ["total", "here", "before", "sub", "cache_read", "age_s"] {
+            assert!(j.get(k).is_some(), "{k}");
+        }
     }
 }

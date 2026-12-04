@@ -40,6 +40,9 @@ mod dev_prefix;
 mod selftest;
 mod mux_notice;
 mod compact_notice;
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+mod usage_tick;
 mod archive_sync;
 mod wait_notice;
 mod outbox;

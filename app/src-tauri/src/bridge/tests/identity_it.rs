@@ -232,3 +232,22 @@ mod rekey_it;
 mod keyed_it;
 mod bad_copy_it;
 mod vet_it;
+
+/// #2708：名單同步帶用量列（欄位 usage）；沒有這個視窗的用量就不多這個欄位。兩件事放同一支測試，因為公布的列是全域的、不能和別支並行
+#[cfg(all(feature = "gui", desktop))]
+#[tokio::test]
+async fn 名單同步帶用量列_沒有就不多欄位() {
+    use crate::bridge::usage_totals::{set_published_for_test, WindowRow};
+    let row = |sid: &str| WindowRow { session_id: sid.into(), new_tokens: 11, output_tokens: 22, cache_read_tokens: 33, sub_tokens: 4, compact: 2, age_s: 0 };
+    let rig = Rig::new(ok());
+    let mut core = rig.core(T0);
+    set_published_for_test(T0, vec![row("sess-other-0000")]);
+    core.refresh_roster(T0).await;
+    let last = || rig.fr.st.lock().unwrap().partner_posts.last().cloned().expect("送過夥伴同步");
+    assert!(last().get("usage").is_none(), "不是名單上的視窗，不帶");
+    set_published_for_test(T0, vec![row(SID), row("sess-other-0000")]);
+    core.refresh_roster(T0 + 1).await;
+    let u = last()["usage"].clone();
+    assert_eq!(u, json!([{"session_id": SID, "new_tokens": 11, "output_tokens": 22, "cache_read_tokens": 33, "sub_tokens": 4, "compact": 2, "age_s": 0}]));
+    set_published_for_test(0, vec![]);
+}
