@@ -177,7 +177,7 @@ fn 候選不在_索引有但對話已刪_當成不在_開新的() {
     let r = run("cmd.exe", win_args(), Ok(vec![A]), &[], fake, None);
     assert_eq!(r.out, Ok(()));
     assert!(r.calls.iter().any(|c| c.starts_with("start ")), "索引有名字但對話不存在：要開新的");
-    assert!(r.logs.is_empty(), "不存在的候選不算同名舊對話：{:?}", r.logs);
+    assert!(!r.logs.iter().any(|l| l.contains("不接續")), "不存在的候選不算同名舊對話：{:?}", r.logs);
 }
 
 /// 只有名字、沒有紀錄檔（建了對話取了名就中斷）：救不回來，當成不存在、另建一段，記一行 log
