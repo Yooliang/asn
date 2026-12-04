@@ -2,16 +2,14 @@
  "note": "#2479 名字當鍵的現有寫法（規則 → 檔 → 處數）。只准減少；見 test/ui/name-key-guard.test.mjs",
  "rules": {
   "R1": {
-   "app/src-tauri/src/launch/auto_resume.rs": 1,
    "app/src-tauri/src/launch/resume_name.rs": 2
   },
   "R2": {
-   "app/src-tauri/src/launch/auto_resume.rs": 3,
+   "app/src-tauri/src/launch/auto_resume.rs": 1,
    "app/src-tauri/src/launch/awaiting.rs": 6,
    "app/src-tauri/src/launch/codex_open.rs": 1,
    "app/src-tauri/src/launch/console.rs": 2,
    "app/src-tauri/src/launch/console_resolve.rs": 3,
-   "app/src-tauri/src/launch/resume.rs": 2,
    "app/src-tauri/src/launch/resume_name.rs": 1,
    "app/src-tauri/src/launch/screen_watch.rs": 3,
    "app/src-tauri/src/launch/stuck_notice.rs": 1,
@@ -36,13 +34,11 @@
    "app/src-tauri/src/launch/term/notices.rs": 5
   },
   "R4": {
-   "app/src-tauri/src/launch/auto_resume.rs": 3,
-   "app/src-tauri/src/launch/cli_gate.rs": 4,
+   "app/src-tauri/src/launch/cli_gate.rs": 2,
    "app/src-tauri/src/launch/codex_open.rs": 2,
    "app/src-tauri/src/launch/config.rs": 3,
    "app/src-tauri/src/launch/cwds.rs": 1,
    "app/src-tauri/src/launch/mux/env.rs": 3,
-   "app/src-tauri/src/launch/opening.rs": 1,
    "app/src-tauri/src/launch/profiles.rs": 2,
    "app/src-tauri/src/launch/screen_watch.rs": 5,
    "app/src-tauri/src/launch/term.rs": 4,
@@ -52,19 +48,16 @@
    "app/src-tauri/src/launch/wezterm_fetch.rs": 1
   },
   "R5": {
-   "app/src-tauri/src/launch/auto_resume.rs": 7,
    "app/src-tauri/src/launch/awaiting.rs": 7,
-   "app/src-tauri/src/launch/codex_open.rs": 7,
+   "app/src-tauri/src/launch/codex_open.rs": 6,
    "app/src-tauri/src/launch/codex_open/server.rs": 2,
    "app/src-tauri/src/launch/config.rs": 1,
    "app/src-tauri/src/launch/console.rs": 6,
    "app/src-tauri/src/launch/local.rs": 6,
    "app/src-tauri/src/launch/mux_watch.rs": 1,
-   "app/src-tauri/src/launch/opening.rs": 5,
    "app/src-tauri/src/launch/pi.rs": 2,
    "app/src-tauri/src/launch/pi_setup.rs": 1,
    "app/src-tauri/src/launch/pi_term.rs": 1,
-   "app/src-tauri/src/launch/resume.rs": 4,
    "app/src-tauri/src/launch/resume_name.rs": 3,
    "app/src-tauri/src/launch/screen_watch.rs": 1,
    "app/src-tauri/src/launch/stuck_notice.rs": 5,
