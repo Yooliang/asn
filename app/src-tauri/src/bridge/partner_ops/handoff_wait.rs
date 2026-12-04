@@ -49,6 +49,18 @@ pub(crate) enum HandoffWait {
     TimedOut,
     /// 等的時候舊視窗被關了（本人自己關掉）
     WindowGone,
+    /// 等的時候前任又被壓縮了，而且交接檔還沒寫出來：這一輪作罷。不算失敗、不關舊視窗（只有本機發起的交接會有，見 `Op::abandon`）
+    Abandoned,
+}
+
+/// 這一輪作罷時回報的結果（給人看的）：前任寫交接時又被壓縮了，再交接只會掉更多細節，所以這一輪先不交接。
+/// 自動交接說下一輪會再叫；本人按的「交接」不一定有開自動交接，改說可以再按一次
+pub(crate) fn abandon_text(auto: bool) -> &'static str {
+    if auto {
+        "它在寫交接時又被壓縮了，這一輪先不交接，舊視窗還在，下一輪快滿時會再叫它"
+    } else {
+        "它在寫交接時又被壓縮了，這一輪先不交接，舊視窗還在，等它再快滿時可以再按一次『交接』"
+    }
 }
 
 /// 子代理件數 → 要回報的階段代號（不含 `stage:`）。
@@ -167,6 +179,7 @@ impl PartnerOps {
     }
 
     /// 等前任把交接寫完（檔案出現且大小連續兩次相同）。不會因為前任還在忙就放棄；等到 `handoff_wait_ms` 才回 TimedOut。
+    /// 唯一提早收手的情形是本機發起的交接（`op.abandon` 有值）：前任在等待中又被壓縮、交接檔還沒出現，回 Abandoned（沒有自訂的時間或次數上限，只看壓縮次數有沒有增加）。
     /// 等待中回報畫面階段：還有子代理就 `agents:N`、讀不到件數就 `agents`
     pub(crate) fn wait_for_handoff(&self, op: &Op, t: &switch::Target, path: &Path) -> HandoffWait {
         let (total, poll) = (self.env.handoff_wait_ms(), self.env.handoff_poll_ms());
@@ -189,6 +202,11 @@ impl PartnerOps {
             }
             if t.pid != 0 && !os.alive(t.pid) {
                 return HandoffWait::WindowGone;
+            }
+            // 前任又被壓縮了（巡檢發現壓縮次數比叫它的時候多，把旗標立起來）而且交接檔連出現都還沒有：這一輪作罷。
+            // 檔案已經出現的（可能剛寫完、下一次輪詢就看得出穩不穩）不作罷，照常等它寫穩，免得丟掉寫好的交接
+            if last_len.is_none() && op.abandon.as_ref().is_some_and(|f| f.load(Ordering::SeqCst)) {
+                return HandoffWait::Abandoned;
             }
             let now = self.running_agents(t);
             zero_reads = if now == Some(0) { zero_reads + 1 } else { 0 };

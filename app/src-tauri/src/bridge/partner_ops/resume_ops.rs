@@ -297,6 +297,11 @@ impl PartnerOps {
         match self.wait_for_handoff(op, &t, &path) {
             handoff_wait::HandoffWait::Written => {}
             handoff_wait::HandoffWait::WindowGone => return failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE)),
+            // 前任在寫交接時又被壓縮了、交接檔還沒出現：這一輪作罷，舊視窗原樣留著，不算失敗
+            handoff_wait::HandoffWait::Abandoned => {
+                self.log.line(&format!("partner_op handover: {} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", clean(&t.name, PARTNER_NAME_MAX), path.display()));
+                return abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System));
+            }
             handoff_wait::HandoffWait::TimedOut => {
                 self.log.line(&format!("partner_op handover: {} did not finish the handoff in time, old window left open (path {})", clean(&t.name, PARTNER_NAME_MAX), path.display()));
                 return failed(handoff_wait::fail_text("等了很久（最長 3 小時），交接還沒寫完"));

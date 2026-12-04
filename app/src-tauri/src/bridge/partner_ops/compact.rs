@@ -26,9 +26,23 @@ pub(crate) struct CompactState {
     store: Option<PathBuf>,
     /// 存不下來的那句話已經記過了：同一個毛病不用每輪都記
     save_warned: bool,
+    /// sid → （叫夥伴交接時它已壓縮幾次，作罷旗標）：只有本機發起的交接在等前任寫交接的期間才有（`run_handover` 登記、做完拿掉）。
+    /// 巡檢看到這個視窗的壓縮次數比那個數字多，就把旗標立起來，等待迴圈（`wait_for_handoff`）看到而且交接檔還沒出現就作罷
+    waiting: SessionIdTable<(u32, Arc<AtomicBool>)>,
 }
 
 impl CompactState {
+    /// 等前任寫交接的視窗又被壓縮了（壓縮次數比叫它的時候多）：把它的作罷旗標立起來。次數一樣或沒有登記的視窗不動
+    fn flag_recompressed(&self, wins: &[Win]) {
+        for w in wins {
+            if let Some((called_at, flag)) = self.waiting.get(&w.sid) {
+                if w.count > *called_at {
+                    flag.store(true, Ordering::SeqCst);
+                }
+            }
+        }
+    }
+
     /// 紀錄有改過就存檔。存不下來只記 log、不擋交接（紀錄留在記憶體，下一輪再存；只有重開 ASN 才會少了這幾筆）
     fn persist(&mut self, log: &BridgeLog) {
         let Some(file) = self.store.clone() else { return };
@@ -177,6 +191,13 @@ impl PartnerOps {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = 0;
     }
 
+    /// 測試用：狀態機現在記的各視窗狀態（不碰全程序共用的畫面快照，免得和別的測試互相干擾），以及還在等前任寫交接的視窗有幾個
+    #[cfg(test)]
+    pub(crate) fn compact_probe(&self) -> (SessionIdTable<compact::RowView>, usize) {
+        let st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+        (st.tracker.view(), st.waiting.len())
+    }
+
     /// 掃本機活著的互動式 Claude 視窗，各自數壓縮次數（讀不到對話紀錄的略過，畫面顯示「—」）
     pub(crate) fn compact_scan(&self) -> Vec<Win> {
         let os = self.env.os();
@@ -251,6 +272,8 @@ impl PartnerOps {
             let near = |w: &Win| compact::round_of(w.count) >= n;
             let (quota, quota_why) = if wins.iter().any(near) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
+            // 正在等前任寫交接的視窗：壓縮次數增加了就通知等待迴圈作罷（交接中的視窗狀態機不碰，所以這一步要在這裡做）
+            st.flag_recompressed(&wins);
             // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
             let prev = std::mem::take(&mut st.reasons);
             for w in wins.iter().filter(|w| near(w)) {
@@ -295,7 +318,10 @@ impl PartnerOps {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
         let name = shown.to_string();
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) } };
+        // 登記「叫它的時候已壓縮幾次」與作罷旗標：等它寫交接的期間巡檢發現壓縮次數增加，就立旗標讓等待迴圈作罷
+        let abandon = Arc::new(AtomicBool::new(false));
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.insert(sid.clone(), (count, abandon.clone()));
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {
@@ -305,6 +331,18 @@ impl PartnerOps {
         })
         .await
         .unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
+        // 不管怎麼結束，這個視窗都不再等了
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.remove(&sid);
+        // 作罷：前任寫交接時又被壓縮了、交接檔沒寫出來。不是失敗（不寄失敗信、舊視窗沒動），也不是完成；
+        // 「叫過這一輪」的紀錄留著，狀態放開，下一輪快滿時照常再叫
+        if r.status == "abandoned" {
+            self.log.line(&format!("compact: 交接「{}」作罷（{}）", clean(&name, PARTNER_NAME_MAX), clean(&r.detail, 120)));
+            let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+            st.tracker.abandon(&sid);
+            compact::publish_view(st.tracker.view());
+            st.persist(&self.log);
+            return;
+        }
         // 新視窗開了但一直沒看到（unconfirmed）時舊視窗已經關了，仍算交接完成
         let ok = r.status != "failed";
         self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, PARTNER_NAME_MAX), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));

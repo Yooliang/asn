@@ -8,6 +8,8 @@
 //! - 觸發：輪數 ≥ N（設定的次數，2～10），而且這個視窗的上下文用量 ≥ 90%（`CONTEXT_CALL_PCT`，和畫面上紅色橫幅同一個數字）就叫夥伴交接。
 //!   N=2：第 1 輪到 90% 不叫；第 2 輪到 90% 就叫（這時只壓縮過 1 次、第 2 次壓縮還沒發生，細節還在，交接檔寫得出完整的）。
 //! - 每一輪只叫一次：叫了沒成功或沒接手、視窗忙到又被壓縮進下一輪，下一輪到 90% 再叫一次（存硬碟，`ledger.rs`，以輪數為鍵，重開 ASN 前後行為一致；叫的當下就記）。
+//! - 等前任寫交接的時候它又被壓縮了（壓縮次數比叫它的時候多）而且交接檔還沒出現：這一輪作罷（`Tracker::abandon`）——不算失敗、不寄信、舊視窗不動，
+//!   「叫過」的紀錄留著，狀態放開，下一輪到 90% 照常再叫。交接檔已經寫好的不受影響，照常交接。判斷在執行端（`partner_ops/compact.rs`）。
 //! - 讀不到用量的視窗（沒有狀態檔、舊版外掛沒有讀取時間、沒有用量欄位）：退回壓縮完才叫——已壓縮次數 ≥ N 時，每一輪叫一次。
 //!   讀到過的視窗偶爾一兩次讀不到（檔案寫到一半、剛好過期）不算：連續讀不到滿 10 分鐘才退回，那段時間這一輪先不叫，見 `gauge.rs`。
 //! - 壓縮剛發生後，狀態檔的用量可能還是壓縮前的舊值：外掛記的讀取時間（`ctxAt`）必須比最近一筆壓縮標記晚才算數，讀數太舊就這一輪先不叫。
@@ -458,6 +460,19 @@ impl Tracker {
         Some(Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::FailedRetry, n })
     }
 
+    /// 交接作罷（#2705）：等前任寫交接的時候它又被壓縮了、交接檔還沒寫出來，這一輪先不交接。
+    /// 不算失敗：不寄信、舊視窗沒動；「這一輪叫過了」的紀錄原樣留著（同一輪不會再叫），狀態放開——
+    /// 叫過的回到「請交接」（和手動失敗同一個樣子），沒叫過的（手動、沒有紀錄）回到只顯示次數。
+    /// 之後視窗進了下一輪、用量到 90%，照 `step` 的一般規則再叫一次
+    pub fn abandon(&mut self, sid: &str) {
+        let Some(s) = self.sess.get_mut(sid) else { return };
+        if s.phase != Phase::Handing {
+            return;
+        }
+        let called = AlertKey::of(None, Some(sid)).and_then(|k| self.ledger.get(&k)).is_some_and(|r| r.round > 0);
+        s.phase = if called { Phase::Remind(Why::Failed) } else { Phase::Counting };
+    }
+
     /// 畫面用：sid → （次數，狀態）
     pub fn view(&self) -> SessionIdTable<RowView> {
         self.sess.iter().map(|(k, s)| (k.clone(), RowView { count: s.count, state: match &s.phase { Phase::Handing => "handing", Phase::Remind(_) => "remind", _ => "count" } })).collect()
@@ -533,6 +548,8 @@ pub fn notice_line(name: &str, kind: &str, notify: &str, reason: Option<&str>) -
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_abandon;
 #[cfg(test)]
 mod tests_ledger;
 #[cfg(test)]

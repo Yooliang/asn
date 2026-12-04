@@ -10,7 +10,7 @@ const N: u32 = 2;
 const S1: &str = "sess-0001-aaaa";
 
 /// 已壓縮 `count` 次、用量 `pct`%、狀態檔剛寫的視窗（讀數永遠比最近一筆壓縮標記新：壓縮標記在 T0＋10 分鐘×次數，狀態檔寫在它之後 30 秒）
-fn win(count: u32, pct: u8) -> Win {
+pub(super) fn win(count: u32, pct: u8) -> Win {
     let marker = if count == 0 { 0 } else { T0 + u64::from(count) * 10 * MIN };
     Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at: marker + 30_000 }), last_compact_ms: marker }
 }
