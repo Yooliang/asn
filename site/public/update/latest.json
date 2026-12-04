@@ -6,6 +6,10 @@
     "windows-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNCR2pXNzdYUk9Uc2o0SitpRG5MK2R2aWhrNmF3ZElqenQzNFdBcDFlcTRkaHlJT0FlOUtTWmtSdmVmekNrc1F5T3VpaUIrWDM1NjI5ZS9QNEMwV3c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzU1NzA1CWZpbGU6QVNOXzAuMi4xMTdfeDY0LXNldHVwLmV4ZQppMWZqQTBNNDdwOUtMcEppOXAreklTMHVTOGdyMno1akR2UTArZlUva0xVRzJaekFid0RRV0RWd085QTZWM1pUZ3dzeVJXQ1JlamRLY3N6YkFiaXBCZz09Cg==",
       "url": "https://asnmessenger.web.app/update/ASN_0.2.117_x64-setup.exe"
+    },
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybjk2S0dtcHJwWnpIMWJIa2dhOXZoeXZzNGVoRkhnS2o1WjJzTm82QWhZQml0am9lZkNMUG1FaitKcmIrUVlhaVZjbHpBcHNkNlhFcURsN0VrazNybVFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzU2MjQxCWZpbGU6QVNOXzAuMi4xMTdfYW1kNjQuQXBwSW1hZ2UKYXNnVjZ4Z0k0ZGxhWW9iRmxpcE9sYUtyYkRpa04yWEZCRktoc2t3MHdCRWt2V0tFcnQ2N1pLeXpDQXQ1aWFEYkkzcEpwVk5PazhIbEtKUXRYSVllQWc9PQo=",
+      "url": "https://asnmessenger.web.app/update/ASN_0.2.117_amd64.AppImage"
     }
   }
 }
