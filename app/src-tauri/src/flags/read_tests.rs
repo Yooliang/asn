@@ -25,10 +25,10 @@ fn inputs() -> Vec<Option<String>> {
 
 #[test]
 fn 開關_新讀法與舊讀法逐一相同() {
-    for name in ["ASN_WAIT_ALERT", "ASN_FORWARD_EXACT", "ASN_FORWARD_EXACT_UNVERIFIED"] {
+    for var in ["ASN_WAIT_ALERT", "ASN_FORWARD_EXACT", "ASN_FORWARD_EXACT_UNVERIFIED"] {
         for input in inputs() {
-            let got = on_exact_1_from(&|n| if n == name { input.clone() } else { None }, name);
-            assert_eq!(got, old_on(input.clone()), "{name} 輸入 {input:?}");
+            let got = on_exact_1_from(&|n| if n == var { input.clone() } else { None }, var);
+            assert_eq!(got, old_on(input.clone()), "{var} 輸入 {input:?}");
         }
     }
 }
@@ -115,10 +115,10 @@ fn switch_inputs() -> Vec<Option<String>> {
 
 #[test]
 fn 平台開關_原始字串與直接讀環境變數相同() {
-    for name in ["ASN_TERM_WEZTERM", "ASN_TERM_MUX", "ASN_SCREEN_WATCH"] {
+    for var in ["ASN_TERM_WEZTERM", "ASN_TERM_MUX", "ASN_SCREEN_WATCH"] {
         for input in switch_inputs() {
             // 沒有 trim、沒有改大小寫：舊讀法就是 std::env::var(名字).ok()
-            assert_eq!(switch_raw_from(&|n| if n == name { input.clone() } else { None }, name), input, "{name} 輸入 {input:?}");
+            assert_eq!(switch_raw_from(&|n| if n == var { input.clone() } else { None }, var), input, "{var} 輸入 {input:?}");
         }
     }
 }

@@ -297,8 +297,8 @@ drop_node_fn!(STORE);
 mod tests {
     const FPG: &str = "a93c c519 1f2e 3b4d";
 
-    fn peer(name: &str, owner: bool) -> crate::device_id::KnownPeer {
-        let j = serde_json::json!({ "node": "n", "name": name, "sign_pub": "pk", "first_seen_ms": 1, "named_by_owner": owner });
+    fn peer(device: &str, owner: bool) -> crate::device_id::KnownPeer {
+        let j = serde_json::json!({ "node": "n", "name": device, "sign_pub": "pk", "first_seen_ms": 1, "named_by_owner": owner });
         serde_json::from_value(j).unwrap()
     }
 

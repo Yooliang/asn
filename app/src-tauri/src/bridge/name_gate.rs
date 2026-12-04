@@ -496,7 +496,7 @@ mod tests {
         assert!(!lib.is_empty(), "掃不到 lib.rs");
         let cmds = tauri_commands(&lib);
         assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
-        let by_name = |n: &str| cmds.iter().find(|c| c.name == n);
+        let cmd_of = |n: &str| cmds.iter().find(|c| c.name == n);
         let bearing: Vec<&Cmd> = cmds.iter().filter(|c| c.params.iter().any(|(i, t)| carries_partner_name(i, t))).collect();
         let direct_has = |n: &str| DIRECT.iter().any(|(c, _)| *c == n);
         let keep_has = |n: &str| keep.iter().any(|(c, _)| c == n);
@@ -508,12 +508,12 @@ mod tests {
             assert!(!keep_has(n), "{n} 同時在直接交下游與不比視窗兩份表");
         }
         for n in DIRECT.iter().map(|(c, _)| *c).chain(keep.iter().map(|(c, _)| c.as_str())) {
-            let c = by_name(n).unwrap_or_else(|| panic!("登記的命令 {n} 在 lib.rs 找不到（改名或刪掉了？請同步改登記表）"));
+            let c = cmd_of(n).unwrap_or_else(|| panic!("登記的命令 {n} 在 lib.rs 找不到（改名或刪掉了？請同步改登記表）"));
             assert!(c.params.iter().any(|(i, t)| carries_partner_name(i, t)), "登記的命令 {n} 沒有帶夥伴名字的參數（過期的登記請刪掉）");
         }
         // 3. 直接交下游的本體要有指定的字樣；不比視窗的要有理由
         for (n, need) in DIRECT {
-            let body = &by_name(n).unwrap().body;
+            let body = &cmd_of(n).unwrap().body;
             for s in *need {
                 assert!(body.contains(s), "{n} 入口要有 {s}");
             }

@@ -387,15 +387,15 @@ fn ui_partner_ops() -> Vec<(String, Vec<String>)> {
     let mut out = Vec::new();
     for line in src.lines() {
         let Some(rest) = line.trim_start().strip_prefix("export const ") else { continue };
-        let Some((name, value)) = rest.split_once('=') else { continue };
-        let name = name.trim();
-        if !(name == "OPS" || name.ends_with("_OPS")) {
+        let Some((ident, value)) = rest.split_once('=') else { continue };
+        let ident = ident.trim();
+        if !(ident == "OPS" || ident.ends_with("_OPS")) {
             continue;
         }
         let value = value.trim();
         let Some(inner) = value.strip_prefix('[').and_then(|v| v.split_once(']')).map(|(a, _)| a) else { continue };
         let ops: Vec<String> = inner.split(',').map(|s| s.trim().trim_matches('\'').trim_matches('"').to_string()).filter(|s| !s.is_empty()).collect();
-        out.push((name.to_string(), ops));
+        out.push((ident.to_string(), ops));
     }
     out
 }
