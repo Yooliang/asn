@@ -323,13 +323,11 @@ export function buildOpRequest(friend, op, input = {}) {
 
 // ---------- 錯誤與進度 ----------
 
-// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）：電腦端回報的原句（與 src-tauri/src/bridge/partner_ops.rs 的 SESSION_OWNED 逐字相同，測試會對照）與對應的代號。
-// 再按一次也沒用（對話不會變成這一位的），和找不到對話紀錄一樣不接重試句；要改開新夥伴
+// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）：電腦端回報的原句（與 src-tauri/src/bridge/partner_ops.rs 的 SESSION_OWNED 逐字相同，測試會對照）。
+// 後台沒有對應的代號，這句只會從電腦端經輪詢回來。再按一次也沒用（對話不會變成這一位的），和找不到對話紀錄一樣不接重試句；要改開新夥伴
 export const SESSION_OWNED_TEXT = '這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴'
-export const SESSION_OWNED_CODE = 'session_owned'
 export function isSessionOwned(detail) {
-  const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
-  return d === SESSION_OWNED_TEXT || d === SESSION_OWNED_CODE
+  return String(detail ?? '').replace(/\s+/g, ' ').trim() === SESSION_OWNED_TEXT
 }
 
 const CODE_TEXT = {
@@ -346,7 +344,6 @@ const CODE_TEXT = {
   protected: 'ASN 通知與 ASN 自己的視窗不能這樣操作',
   already_online: '這位夥伴已經在線上，不需要喚醒',
   no_session: '這位夥伴沒有可接回的對話紀錄，只能開新的夥伴',
-  session_owned: SESSION_OWNED_TEXT,
   not_claude: REASON.notClaude,
   device_offline: REASON.deviceOffline,
   bad_request: '送出的內容不合格',

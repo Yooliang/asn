@@ -1,11 +1,11 @@
 // 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）：電腦端不開窗、回一句白話失敗。
 // 畫面端和「找不到對話紀錄」一樣：一行字、不放按鈕、狀態列不接「再按一次就會重試」（對話不會變成這一位的，按多少次都一樣）。
 // 桌面與手機同一個出口（partner-ops.mjs 的 progressView／runPartnerOp），tauri.mjs 只轉送，這裡兩邊的狀態列文字都驗。
+// 這句只會從電腦端經輪詢回來（後台沒有對應的回應代號），所以只測這條真的會走的路。
 // 還原驗證：拿掉 partner-ops.mjs 的 isSessionOwned 那一行 → noRetry 與橫幅那兩支變紅；Rust 句子改一個字 → 「逐字相同」那支變紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SESSION_OWNED_CODE, SESSION_OWNED_TEXT, isSessionOwned, opErrorText, progressView } from '../../ui/lib/partner/partner-ops.mjs'
-import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
+import { SESSION_OWNED_TEXT, isSessionOwned, progressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
@@ -22,8 +22,8 @@ test('句子是白話：講發生什麼、怎麼辦，沒有檔名、代號、�
   assert.doesNotMatch(SESSION_OWNED_TEXT, /p_[0-9a-f]|\.json|jsonl|session|sessions|partner|ASN|目錄|對照表|[A-Za-z]{3,}/)
 })
 
-test('喚醒的對話屬於另一位（電腦端原句或代號）：一行字、沒有 action、不接重試句', () => {
-  for (const detail of [SESSION_OWNED_TEXT, SESSION_OWNED_CODE, ' ' + SESSION_OWNED_TEXT + ' ']) {
+test('喚醒的對話屬於另一位（電腦端原句，前後有空白也算）：一行字、沒有 action、不接重試句', () => {
+  for (const detail of [SESSION_OWNED_TEXT, ' ' + SESSION_OWNED_TEXT + ' ']) {
     assert.equal(isSessionOwned(detail), true, detail)
     const v = progressView({ status: 'failed', detail }, { op: 'resume' })
     assert.deepEqual(v, { phase: 'failed', done: true, text: '沒有成功：' + SESSION_OWNED_TEXT, noRetry: true }, detail)
@@ -46,16 +46,4 @@ test('手機狀態列：不接「再按一次就會重試」', () => {
   // 對照：一般的失敗會接重試句
   const other = runBanner({ op: 'resume', view: progressView({ status: 'failed', detail: '這位夥伴已經在線上' }, { op: 'resume' }) })
   assert.match(other.text, /再按一次/)
-})
-
-test('送出時後台就回 session_owned：畫面是白話、不放原文、noRetry', async () => {
-  const api = msg => ({ partnerOp: async () => { throw new Error(msg) }, partnerOps: async () => ({ ops: [] }) })
-  const f = { id: 'H/A', node: 'H', agent: 'A', nick: 'A', engine: 'claude', status: 'offline' }
-  const v = await runPartnerOp(api('partner_op HTTP 409 session_owned'), f, 'resume', {}, { onUpdate: () => {} })
-  assert.equal(v.text, SESSION_OWNED_TEXT)
-  assert.doesNotMatch(v.text, /session_owned|HTTP|409/)
-  assert.equal(v.noRetry, true)
-  assert.equal(opErrorText('partner_op HTTP 409 session_owned'), SESSION_OWNED_TEXT)
-  const w = await runPartnerOp(api('partner_op HTTP 409 busy'), f, 'resume', {}, { onUpdate: () => {} })
-  assert.equal(w.noRetry, undefined, '別的錯誤不受影響')
 })
