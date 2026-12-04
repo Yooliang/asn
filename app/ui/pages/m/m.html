@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="../../parts/about-panel.css">
 <link rel="stylesheet" href="../../parts/relogin-drawer.css">
 <link rel="stylesheet" href="../../parts/update-panel.css">
+<link rel="stylesheet" href="../../parts/account-card.css">
 <link rel="stylesheet" href="../../themes/base/group.css">
 <link rel="stylesheet" href="../../themes/shared/skin-common.css">
 <link rel="stylesheet" href="../../themes/modern/modern.css">
@@ -277,28 +278,9 @@
                 <div class="m-dv-my-v" v-for="v in acctMy.vendors" :key="v.key" :data-vendor="v.key">
                   <header class="m-dv-vh"><span class="m-dv-vi" aria-hidden="true" v-html="vendorIconSvg(v.key)"></span><b>{{ v.label }}</b></header>
                   <ul class="m-dv-accts">
-                    <!-- 帳號卡固定三行：帳號＋右邊固定的「使用中」、方案、額度條（#374） -->
-                    <li class="m-dv-acct" :class="{ cur: acctInUseOf(v.key, a) }" :data-acct-card="accountCardKey(v.key, a.account)" :data-status="accountStatusOf({ loginLost: acctLoginLostOf(v.key, a), subLapsed: a.subLapsed, exhausted: a.quota.exhausted })" v-for="a in v.accounts" :key="a.account">
-                      <span class="m-dv-mail">{{ a.account }}</span>
-                      <span class="m-dv-act"><span class="m-dv-lost" v-if="acctLoginLostOf(v.key, a)">{{ LOGIN_LOST_TEXT.tag }}</span><span class="m-dv-cur" v-if="acctInUseOf(v.key, a)">使用中</span></span>
-                      <span class="m-dv-planrow"><span class="asn-tag-fail" v-if="a.subLapsed">{{ SUB_LAPSED_TEXT.tag }}</span><span class="m-dv-plan" v-else>{{ planLabel(a.plan) || PLAN_UNKNOWN }}</span></span>
-                      <span class="m-dv-quota" :class="{ stale: a.quota.stale, 'quota-out': a.quota.exhausted && !a.subLapsed }">
-                        <span v-if="acctLoginLostOf(v.key, a)">{{ LOGIN_LOST_TEXT.quota }}</span>
-                        <span class="asn-note-fail" role="status" v-else-if="a.subLapsed">{{ SUB_LAPSED_TEXT.note }}</span>
-                        <span class="m-dv-bars" v-else-if="a.quota.bars && a.quota.bars.length">
-                          <span class="m-dv-bar" v-for="b in a.quota.bars" :key="b.key" :class="{ done: b.expired }">
-                            <span class="m-dv-bl">{{ b.label }}</span>
-                            <span class="m-dv-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="b.pct" :aria-label="b.label + '剩餘額度'"><span class="m-dv-fill" :class="{ low: b.low }" :style="{ width: (b.expired ? 0 : b.pct) + '%' }"></span></span>
-                            <span class="m-dv-bp">{{ b.expired ? '' : '剩 ' + b.pct + '%' }}</span>
-                            <span class="m-dv-br" v-if="b.reset">{{ b.reset }}</span>
-                          </span>
-                        </span>
-                        <span v-else>{{ a.quota.text }}</span>
-                        <span class="m-dv-qmeta" v-if="!acctLoginLostOf(v.key, a) && !a.subLapsed && (a.quota.fiveNote || a.quota.meta)"><span class="m-dv-old" v-if="a.quota.fiveNote">{{ a.quota.fiveNote }}</span><span v-if="a.quota.meta">{{ a.quota.meta }}</span></span>
-                      </span>
-                      <!-- 設備列：一台一列。左邊設備名（讀這筆額度的那台後面加小標籤「額度回報」），原因寫在設備名下方；右邊的鈕固定靠右、同一欄、同尺寸（和電腦版同一份規則） -->
-                      <span class="m-dv-devs" v-if="acctDevRows(v.key, a).length" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + a.account"><template v-for="b in acctDevRows(v.key, a)" :key="b.node"><span class="m-dv-devrow" :class="{ lost: b.state === 'relogin' || b.state === 'expired' }"><span class="m-dv-devname"><span class="m-dv-devn">{{ b.label }}<span class="m-dv-plan m-dv-devread" v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}</span></span><small class="m-fine" v-if="b.reason">{{ b.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="b.state === 'relogin'" @click="acctReloginPress(b, a.account)">{{ LOGIN_LOST_TEXT.button }}</button><button type="button" v-else-if="b.state !== 'expired'" :class="['m-dv-dev', b.look]" :disabled="b.state !== 'switch'" @click="acctDevPress(b, a)">{{ DEVICE_ROW_TEXT[b.state] }}</button></span><span :class="['m-dv-devres', acctRowResult(v.key, a, b.node).phase]" role="status" v-if="acctRowResult(v.key, a, b.node)">{{ acctRowResult(v.key, a, b.node).text }}</span></template></span>
-                    </li>
+                    <!-- 帳號卡（#2698）：畫面在共用元件 AsnAccountCard（和電腦同一個元件，這裡傳 stack）：標頭只有信箱與方案，左欄額度圓環、右欄設備列（一台一列、鈕在右端）；
+                         按鈕行為不變：「切換」走 acctDevPress、「重新登入」走 acctReloginPress，結果在那一列下方原位顯示 -->
+                    <asn-account-card v-for="a in v.accounts" :key="a.account" :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)"></asn-account-card>
                   </ul>
                 </div>
                 <!-- 還沒登入 Codex 的電腦：從這裡替它登入（#1860：原本在設備詳情裡的常駐按鈕搬到帳號頁）。按下去進那台的詳情，確認與進度在那裡原位顯示 -->

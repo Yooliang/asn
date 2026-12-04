@@ -27,7 +27,7 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
   if (!h) return { ok: false, why: '找不到設定標題' };
   const lh = parseFloat(getComputedStyle(h).lineHeight) || parseFloat(getComputedStyle(h).fontSize) * 1.3;
   if (h.getBoundingClientRect().height > lh * 2 + 2) return { ok: false, why: '設定標題高 ' + Math.round(h.getBoundingClientRect().height) + 'px，被擠成直排' };
-  const card = document.querySelector('.panel-pane .dv-acct');
+  const card = document.querySelector('.panel-pane .asn-acct');   // #2698：共用的帳號卡元件
   if (!card || !shown(card) || card.getBoundingClientRect().width < 120) return { ok: false, why: '帳號卡看不到或太窄：' + (card ? Math.round(card.getBoundingClientRect().width) : '不存在') };
   if (wantSingle) {
     const back = chat.querySelector('button[aria-label="返回名單"]');
@@ -43,7 +43,7 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
     const acct = [...list.querySelectorAll('.cat-list .buddy')].find(e => e.textContent.includes('帳號'));
     if (!acct) return { ok: false, why: '設定清單找不到帳號' };
     acct.click(); await sleep(500);
-    if (!shown(chat) || shown(list) || !shown(chat.querySelector('.dv-acct'))) return { ok: false, why: '從名單開帳號後應只顯示右窗格與帳號卡' };
+    if (!shown(chat) || shown(list) || !shown(chat.querySelector('.asn-acct'))) return { ok: false, why: '從名單開帳號後應只顯示右窗格與帳號卡' };
   }
   ${OK_END_JS}`
 

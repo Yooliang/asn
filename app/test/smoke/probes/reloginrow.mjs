@@ -8,9 +8,8 @@ export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () =
   ${VIS_OFFSET_JS}
   const mobile = ${JSON.stringify(reloginrow)} === 'mobile', open = ${JSON.stringify(open)};
   ${openSettingRowJs()}
-  const S = mobile
-    ? { box: '.m-dv-my', card: '.m-dv-acct', row: '.m-dv-devrow', btn: '.m-dv-dev', yellow: '.m-dv-dev.relogin', notes: '.m-dv-lostnotes', tag: '.m-dv-lost', why: '.m-dv-devname' }
-    : { box: '.dv-my', card: '.dv-acct', row: '.dv-devrow', btn: '.dv-devbtn', yellow: '.dv-devbtn.st-relogin', notes: '.dv-lostnotes', tag: '.dv-lost', why: '.dv-devname' };
+  // #2698：電腦與手機同一個帳號卡元件、同一份標記，只有外層容器與名單上方提示的 class 不同
+  const S = { box: mobile ? '.m-dv-my' : '.dv-my', card: '.asn-acct', row: '.asn-acct-devrow', btn: '.dv-devbtn', yellow: '.dv-devbtn.st-relogin', notes: mobile ? '.m-dv-lostnotes' : '.dv-lostnotes', tag: '.asn-acct-lost', why: '.asn-acct-reason' };
   let y = [];
   for (let i = 0; i < 80 && !y.length; i++) { y = [...document.querySelectorAll(S.box + ' ' + S.yellow)].filter(vis); if (!y.length) await sleep(100) }
   if (!y.length) return { ok: false, why: '登入失效的情境，卻沒有看到黃色「重新登入」鈕' };
@@ -50,7 +49,7 @@ export default {
   kind: '登入失效的重新登入鈕與提示檢查',
   source: probe => reloginrowProbeSource(probe),
   scenarios: [
-    { name: 'list-acct-relogin', page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', localAcct: true, reloginrow: 'desktop' }, ready: '#app.win .dv-my .dv-acct', probe: { reloginrow: 'desktop' } },
+    { name: 'list-acct-relogin', page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', localAcct: true, reloginrow: 'desktop' }, ready: '#app.win .dv-my .asn-acct', probe: { reloginrow: 'desktop' } },
     { name: 'm-acct-relogin', page: 'pages/m/m.html', state: { ...base, mnoself: 'android', reloginrow: 'mobile' }, ready: '#app.m .m-row-btn', probe: { reloginrow: 'mobile', open: '帳號' } },
   ],
   table: scenario => {

@@ -194,12 +194,14 @@ export const GOFFLINE_NONE_CENTER = { none: true, center: true }
 // 手機群組對話：上方沒有按鈕列，右上角「⋯」打開是群組的三項（邀請、加 AI、成員與設定），沒有「輸入邀請碼加入」
 export const MGROUP_ME = { lastChat: 'room:g1', navTab: 'chats' }
 // 額度畫面（#374 之三）：「我的帳號」區每個廠牌（data-vendor）的文字要依序含 want 列的每一段；先等 open 指定的入口（手機要從設定點進「帳號」）
-// #374：兩條改成額度條（「5 小時」「剩 40%」各自一段）；absent＝那一組裡不能出現的字
-const CLAUDE_BARS = ['Claude', '5 小時', '剩 40%', '每週', '剩 72%']
+// #374 → #2698：左欄圓環放長週期（「72%」、底下寫「每週」）、圓環下方是 5 小時橫條（「5 小時」「40%」）；先認圓環那一段再認橫條那一段。
+// absent＝那一組裡不能出現的字
+const CLAUDE_BARS = ['Claude', '72%', '每週', '5 小時', '40%']
+const GEMINI_BARS = ['Gemini', '81%', '每週', '5 小時', '55%']
 export const QUOTA_PROBES = {
-  gemini: { quota: '.dv-my', want: { claude: CLAUDE_BARS, gemini: ['Gemini', '5 小時', '剩', '每週', '剩'] } },
+  gemini: { quota: '.dv-my', want: { claude: CLAUDE_BARS, gemini: GEMINI_BARS } },
   geminiEmpty: { quota: '.dv-my', want: { claude: CLAUDE_BARS, gemini: ['Gemini', '開 Gemini 視窗後才讀得到'] } },
-  mobile: { quota: '.m-dv-my', open: '帳號', want: { claude: CLAUDE_BARS, gemini: ['Gemini', '5 小時', '剩', '每週', '剩'] } },
+  mobile: { quota: '.m-dv-my', open: '帳號', want: { claude: CLAUDE_BARS, gemini: GEMINI_BARS } },
 }
 // 手機「設備與帳號」帳號卡（#374）：每張固定三行（帳號＋右邊固定位置的「使用中」／「切換」、方案、額度）；
 // 方案寫 Max 這類、沒有底線；額度兩條各有重置時間；舊資料額度區改淡色（不寫標籤）且不是斜體；頁內沒有第二個返回；說明在最下面
@@ -291,8 +293,9 @@ export function resetRoster(now = SMOKE_NOW, { passed = false } = {}) {
 }
 const RESET_WEEK_TEXT = resetWhen(resetRoster().accounts[0].windows[1].resets_at, SMOKE_NOW)
 export const RESET_PROBES = {
-  resets: { quota: '.dv-my', trackPx: 200, want: { claude: ['Claude', '5 小時', '剩 40%', '約 3 小時後重置', '每週', '剩 72%', RESET_WEEK_TEXT] } },
-  passed: { quota: '.dv-my', want: { claude: ['Claude', '每週', '剩 72%'] }, absent: { claude: ['剩 40%'] } },
+  // 圓環（每週）＋週重置時間在上、5 小時橫條（占格寬 80%、置中）＋它的重置時間在下
+  resets: { quota: '.dv-my', fiveShare: 0.8, want: { claude: ['Claude', '72%', '每週', RESET_WEEK_TEXT, '5 小時', '40%', '約 3 小時後重置'] } },
+  passed: { quota: '.dv-my', want: { claude: ['Claude', '72%', '每週'] }, absent: { claude: ['5 小時', '40%'] } },
 }
 // 手機三行卡片：Claude（claude_max、兩條各有重置時間、使用中）＋ Gemini 一張舊資料（9 小時前讀的）＋ Codex 沒有額度
 export function cardsRoster(now = SMOKE_NOW) {

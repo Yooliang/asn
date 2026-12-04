@@ -9,32 +9,37 @@ export const mcardsProbeSource = ({ open }) => `(async () => {
   if (!btn) return { ok: false, why: '找不到「' + open + '」' };
   btn.click();
   let cards = [];
-  for (let i = 0; i < 60 && cards.length < 2; i++) { cards = [...document.querySelectorAll('.m-dv-my .m-dv-acct')].filter(c => c.offsetParent !== null); if (cards.length < 2) await sleep(100) }
+  for (let i = 0; i < 60 && cards.length < 2; i++) { cards = [...document.querySelectorAll('.m-dv-my .asn-acct')].filter(c => c.offsetParent !== null); if (cards.length < 2) await sleep(100) }
   if (cards.length < 2) return { ok: false, why: '帳號卡少於 2 張：' + cards.length };
   await sleep(300);
   const rect = (c, sel) => { const e = c.querySelector(sel); return e ? e.getBoundingClientRect() : null };
-  let right = null;
+  // #2698：左右分欄的卡片——標頭（信箱、方案）→ 橫貫整張卡的分隔線 → 左欄額度圓環（約 104 寬、圓環 68）、右欄設備列
   for (const c of cards) {
-    const mail = rect(c, '.m-dv-mail'), act = rect(c, '.m-dv-act'), plan = rect(c, '.m-dv-planrow'), quota = rect(c, '.m-dv-quota');
-    const name = (c.closest('[data-vendor]')?.dataset.vendor ?? '') + ' ' + (c.querySelector('.m-dv-mail')?.textContent.trim() ?? '');
-    if (!mail || !act || !plan || !quota) return { ok: false, why: name + ' 不是三行卡片（少了某一行）' };
-    if (Math.abs((act.top + act.bottom) / 2 - (mail.top + mail.bottom) / 2) > Math.max(mail.height, act.height) / 2) return { ok: false, why: name + ' 的使用中／切換不在第一行' };
-    if (plan.top < mail.bottom - 1 || quota.top < plan.bottom - 1) return { ok: false, why: name + ' 三行順序不對' };
-    if (right === null) right = act.right; else if (Math.abs(act.right - right) > 1) return { ok: false, why: name + ' 的使用中／切換位置跟別張不一樣' };
-    const planText = c.querySelector('.m-dv-plan')?.textContent.trim() ?? '';
+    const k = c.getBoundingClientRect(), mail = rect(c, '.asn-acct-mail'), head = rect(c, '.asn-acct-head'), quota = rect(c, '.asn-acct-quota'), ring = rect(c, '.asn-ring'), devs = rect(c, '.asn-acct-devs');
+    const name = (c.closest('[data-vendor]')?.dataset.vendor ?? '') + ' ' + (c.querySelector('.asn-acct-mail')?.textContent.trim() ?? '');
+    if (!mail || !head || !quota || !ring) return { ok: false, why: name + ' 不是左右分欄的卡片（少了標頭、額度區或圓環）' };
+    if (quota.top < head.bottom - 1) return { ok: false, why: name + ' 額度區跑到標頭上面' };
+    if (Math.abs(head.width - (k.width - 2)) > 2) return { ok: false, why: name + ' 的分隔線沒有橫貫整張卡：標頭寬 ' + Math.round(head.width) + '、卡寬 ' + Math.round(k.width) };
+    if (parseFloat(getComputedStyle(c.querySelector('.asn-acct-head')).borderBottomWidth) < 1) return { ok: false, why: name + ' 標頭下方沒有分隔線' };
+    if (Math.abs(quota.width - 104) > 2) return { ok: false, why: name + ' 左欄寬 ' + Math.round(quota.width) + '，手機應約 104' };
+    if (Math.abs(ring.width - 68) > 1 || Math.abs(ring.height - 68) > 1) return { ok: false, why: name + ' 圓環 ' + Math.round(ring.width) + '×' + Math.round(ring.height) + '，手機應為 68' };
+    if (devs && devs.left < quota.right - 1) return { ok: false, why: name + ' 設備列跑到左欄裡' };
+    const planText = c.querySelector('.asn-acct-plan')?.textContent.trim() ?? '';
     if (!planText || /_/.test(planText)) return { ok: false, why: name + ' 的方案寫成「' + planText + '」' };
-    if (getComputedStyle(c.querySelector('.m-dv-quota')).fontStyle === 'italic') return { ok: false, why: name + ' 的額度是斜體' };
+    if (getComputedStyle(c.querySelector('.asn-acct-quota')).fontStyle === 'italic') return { ok: false, why: name + ' 的額度是斜體' };
+    if (!c.querySelector('.asn-ring').getAttribute('aria-label')) return { ok: false, why: name + ' 的圓環沒有文字替代' };
   }
   const claude = cards.find(c => c.closest('[data-vendor="claude"]'));
   if (!claude) return { ok: false, why: '沒有 Claude 帳號卡' };
-  if (claude.querySelector('.m-dv-plan')?.textContent.trim() !== 'Max') return { ok: false, why: 'claude_max 沒寫成 Max' };
-  const bars = [...claude.querySelectorAll('.m-dv-bar')];
-  if (bars.length !== 2) return { ok: false, why: 'Claude 額度條是 ' + bars.length + ' 條' };
-  if (bars.some(b => !(b.querySelector('.m-dv-br')?.textContent.trim() ?? '').endsWith('重置'))) return { ok: false, why: 'Claude 額度條沒有各自的重置時間' };
-  const tw = [...document.querySelectorAll('.m-dv-my .m-dv-track')].filter(e => e.offsetParent !== null).map(e => Math.round(e.getBoundingClientRect().width));
-  if (tw.length < 2 || tw.some(x => x !== 130)) return { ok: false, why: '額度條寬度不是固定的 130px：' + tw.join(',') };
+  if (claude.querySelector('.asn-acct-plan')?.textContent.trim() !== 'Max') return { ok: false, why: 'claude_max 沒寫成 Max' };
+  if (!claude.querySelector('.asn-ring.lv-ok, .asn-ring.lv-mid, .asn-ring.lv-low')) return { ok: false, why: 'Claude 沒有額度圓環' };
+  const five = claude.querySelector('.asn-acct-five');
+  if (!five) return { ok: false, why: 'Claude 兩種額度，圓環下方卻沒有 5 小時橫條' };
+  if (!(five.querySelector('.asn-acct-qreset')?.textContent.trim() ?? '').endsWith('重置')) return { ok: false, why: 'Claude 5 小時橫條沒有重置時間' };
+  const share = five.querySelector('.asn-acct-five-track').getBoundingClientRect().width / five.getBoundingClientRect().width;
+  if (Math.abs(share - 0.8) > 0.02) return { ok: false, why: '5 小時橫條不是格寬的 80%：' + share.toFixed(3) };
   if (cards.some(c => c.textContent.includes('較舊'))) return { ok: false, why: '舊資料不該寫「較舊」標籤（#2111）' };
-  if (!cards.some(c => c.querySelector('.m-dv-quota.stale'))) return { ok: false, why: '舊資料那張額度區沒有淡色 class' };
+  if (!cards.some(c => c.querySelector('.asn-acct-quota.is-stale'))) return { ok: false, why: '舊資料那張額度區沒有淡色 class' };
   if (document.querySelector('.m-fourth .m-dv-back')) return { ok: false, why: '頁內還有第二個返回' };
   const foot = document.querySelector('.m-fourth .m-dv-foot');
   if (!foot) return { ok: false, why: '最下面沒有說明' };

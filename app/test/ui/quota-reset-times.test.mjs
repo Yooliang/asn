@@ -63,13 +63,13 @@ test('Gemini：後台有 nodes 時只列在使用中那台、標使用中；沒�
   assert.doesNotMatch(rosterQuota(gem('g1@x.test', []), { now: NOW }).meta, /讀的/)
 })
 
-test('接線：電腦設定頁與手機的帳號卡都畫兩條額度、各自的重置時間；不再整段斜體', () => {
-  const panel = read('ui/lib/settings/settings-panel.mjs'), m = read('ui/pages/m/m.html')
-  for (const src of [panel, m]) {
-    assert.match(src, /b\.reset/)
-    assert.doesNotMatch(src, /oldText/)
-    assert.match(src, /role="progressbar"/)
-  }
+test('接線：電腦設定頁與手機的帳號卡（同一個元件，#2698）都畫兩種額度、各自的重置時間；不再整段斜體', () => {
+  const card = read('ui/parts/account-card.mjs')
+  assert.match(card, /ring\.reset|view\.bar\.reset/)
+  assert.match(card, /view\.bar\.reset/, '5 小時橫條自己的重置時間')
+  assert.match(card, /role="progressbar"/)
+  for (const src of [card, read('ui/lib/settings/settings-panel.mjs'), read('ui/pages/m/m.html')]) assert.doesNotMatch(src, /oldText/)
+  for (const f of ['ui/lib/settings/settings-panel.mjs', 'ui/pages/m/m.html']) assert.match(read(f), /<asn-account-card/, `${f} 用帳號卡元件`)
   const css = read('ui/themes/base/style.css') + read('ui/themes/base/mobile.css')
   assert.doesNotMatch(css, /quota\.stale\{[^}]*italic/)
 })

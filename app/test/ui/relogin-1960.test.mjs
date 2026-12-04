@@ -38,7 +38,7 @@ const page = async devices => {
   const st = { devices, accounts: { list: [], current: null, busy: false, msg: '', allowSwitch: true }, myAccounts: mine(), relogin: { target: '', kind: 'remote', stage: 'idle', lead: '', text: '', note: '', ok: false } }
   return renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: 'accounts', meAv: '' }) }))
 }
-const rowsHtml = html => html.split(/(?=<span class="dv-devrow)/).slice(1)
+const rowsHtml = html => html.split(/(?=<div class="asn-acct-devrow)/).slice(1)   // #2698：設備列搬進共用帳號卡元件
 
 test('#1960 失效那台那一列是「重新登入」（可以按），其他列不是', () => {
   const r = rows(failedHere())
@@ -69,15 +69,16 @@ test('#1960 電腦畫面：黃色鈕只在失效那列且在列尾（同一欄�
   assert.equal((html.match(/st-relogin/g) ?? []).length, 1, '黃色鈕只有一顆')
   const lines = rowsHtml(html)
   const hRow = lines.find(l => l.includes('30家用')), wRow = lines.find(l => l.includes('工作機'))
-  assert.match(hRow, /<button[^>]*class="asn-btn lv-secondary st-relogin fixed dv-devbtn dv-relogin-btn"[^>]*>重新登入<\/button><\/span>/, '失效那列列尾有黃色重新登入')
+  assert.match(hRow, /<button[^>]*class="asn-btn lv-secondary st-relogin fixed dv-devbtn dv-relogin-btn"[^>]*>重新登入<\/button><\/div>/, '失效那列列尾有黃色重新登入')
   assert.ok(hRow.includes('登入已失效'), '設備名下方寫登入已失效')
   assert.ok(!wRow.includes('st-relogin') && !wRow.includes('重新登入'), '其他列沒有')
-  assert.match(wRow, /<button[^>]*dv-devbtn[^>]*>[^<]*<\/button><\/span>/, '其他列的鈕也在列尾，與失效那列同一欄')
+  assert.match(wRow, /<button[^>]*dv-devbtn[^>]*>[^<]*<\/button><\/div>/, '其他列的鈕也在列尾，與失效那列同一欄')
   const notes = html.match(/<ul class="dv-lostnotes"[^>]*>.*?<\/ul>/s)?.[0] ?? ''
   assert.ok(notes.includes('30家用') && notes.includes('Claude'), '提示寫設備名與廠商名')
   assert.ok(!notes.includes('<button'), '提示本身不放鈕')
-  assert.ok(html.includes('<span class="dv-lost">登入已失效</span>'), '頂端標籤')
-  assert.ok(html.includes('額度暫時看不到') && !html.includes('剩 80%'), '額度區寫額度暫時看不到，不畫舊額度條')
+  assert.ok(html.includes('<span class="asn-acct-lost">登入已失效</span>'), '頂端標籤')
+  assert.ok(html.includes('額度暫時看不到') && !html.includes('剩餘 80%'), '額度區寫額度暫時看不到（灰色虛線圓環、中間「—」），不畫舊額度')
+  assert.match(html, /<div class="asn-ring is-blank" role="img"/, '圓環是「讀不到」的樣子')
 })
 
 test('#1960 別台失效：提示寫那台的名字、鈕在那台那一列', async () => {
@@ -94,8 +95,8 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
     dev('H', '30家用', [claude([acc(MAIL, true), acc(OTHER)])], { self: true }),
     dev('W', '工作機', [claude([acc(MAIL), acc(OTHER, true)])]),
   ])
-  for (const t of ['dv-lostnotes', 'dv-lost"', 'st-relogin', '額度暫時看不到', '登入已失效']) assert.ok(!html.includes(t), `不應再有：${t}`)
-  assert.ok(html.includes('剩 80%'))
+  for (const t of ['dv-lostnotes', 'asn-acct-lost', 'st-relogin', '額度暫時看不到', '登入已失效']) assert.ok(!html.includes(t), `不應再有：${t}`)
+  assert.ok(html.includes('剩餘 80%'))
   // 完成後要重讀列表：電腦的流程有 onDone，手機的重新登入抽屜（#2557）onDone 重讀列表與那台的回報
   assert.match(read('ui/lib/account/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
@@ -105,7 +106,11 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
 test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式、同一份文字，鈕用黃色變數、不寫死色碼', () => {
   const m = jsSource('ui/pages/m/m.js'), mh = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs'), css = read('ui/themes/base/mobile.css'), kit = read('ui/themes/base/kit.css')
   for (const src of [m, panel]) { assert.match(src, /loginLostNotices\(/); assert.match(src, /accountLoginLost\(/) }
-  for (const src of [mh, panel]) for (const k of ['tag', 'quota', 'button']) assert.ok(src.includes(`LOGIN_LOST_TEXT.${k}`), k)
+  // #2698：帳號卡搬進共用元件，標籤與鈕的字在元件（parts/account-card.mjs）、額度區的說法在圓環的畫面資料（lib/account/quota-ring.mjs）；兩個頁面只接元件
+  const card = read('ui/parts/account-card.mjs'), ring = read('ui/lib/account/quota-ring.mjs')
+  for (const k of ['tag', 'button']) assert.ok(card.includes(`LOGIN_LOST_TEXT.${k}`), k)
+  assert.ok(ring.includes('LOGIN_LOST_TEXT.quota'), 'quota')
+  for (const src of [mh, panel]) assert.match(src, /<asn-account-card/)
   assert.ok(!css.split(String.fromCharCode(10)).filter(l => l.includes('.relogin') || l.includes('m-dv-lost')).some(l => /#[0-9a-f]{3,6}/i.test(l)), '黃色與警告色的色碼只在 kit.css 的變數裡')
   assert.deepEqual([LOGIN_LOST_TEXT.row, LOGIN_LOST_TEXT.tag, LOGIN_LOST_TEXT.quota, LOGIN_LOST_TEXT.button], ['登入已失效', '登入已失效', '額度暫時看不到', '重新登入'])
 })

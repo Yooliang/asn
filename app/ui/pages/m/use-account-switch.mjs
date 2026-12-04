@@ -8,7 +8,7 @@ import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { TEXT as SECRET_TEXT } from '../../lib/notice/secret-ask.mjs'
 import {
-  accountDeviceRows, accountInUse, accountLoginLost, deviceLoginLost, loginLostNotices, fetchRoster,
+  accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, fetchRoster,
   ROSTER_POLL_MS
 } from '../../lib/account/account-roster.mjs'
 import {
@@ -182,7 +182,6 @@ export function useAccountSwitch({
     const acctSwitchOn = async (node, email) => { if (!acctCanSwitchTo(node)) return; await openAcctDevice(node); startAcctSwitch(email) }
     // 帳號卡片的設備列（#2111 ②）：一台一列，列的狀態由共用的 accountDeviceRows 決定（電腦同一個函式；手機只有 Claude 能切換）；切換進行中的那台顯示「切換中…」
     const acctDevRows = (vendor, a) => accountDeviceRows(acctDevs.value, vendor, a?.account, a?.usedOn, { vendors: ['claude'], switchingNode: acctSw.phase === 'run' ? acctSw.node : switchBusyNode(acctRowSwitch, vendor, a?.account, acctDevs.value.map(d => d.key)) })
-    const acctInUseOf = (vendor, a) => accountInUse(acctDevRows(vendor, a), a?.current)
     // 登入失效（#1960）：和電腦同一組函式（account-roster.mjs）；「重新登入」開專屬抽屜（#2557，lib/account/relogin-drawer.mjs）
     const acctLoginLostOf = (vendor, a) => accountLoginLost(acctDevRows(vendor, a))
     const acctLoginNotices = computed(() => loginLostNotices(acctMy.value?.vendors ?? [], acctDevRows))
@@ -445,7 +444,7 @@ export function useAccountSwitch({
       acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, acctView, acctConfirm, openAcct, openAcctDevice,
-      openAcctInfo, setAcctTab, acctCanSwitchTo, acctSwitchOn, acctDevRows, acctInUseOf, acctLoginLostOf,
+      openAcctInfo, setAcctTab, acctCanSwitchTo, acctSwitchOn, acctDevRows, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,
       acctRowResult, setupSt, setupAsk, reloginDrawer, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,

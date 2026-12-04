@@ -201,3 +201,16 @@
 :root[data-skin="modern"] .pv-btn .lic,:root[data-skin="line"] .pv-btn .lic,:root[data-skin="modern"] .pv-nav .lic,:root[data-skin="line"] .pv-nav .lic{display:inline-block}
 :root[data-skin="modern"] .photo-viewer .pv-btn .lic,:root[data-skin="line"] .photo-viewer .pv-btn .lic{width:20px;height:20px}
 :root[data-skin="modern"] .photo-viewer .pv-count,:root[data-skin="line"] .photo-viewer .pv-count{background:rgba(255,255,255,.16)}
+
+/* ---------- 帳號卡（ui/parts/account-card.css，#2698）：現代、LINE 的外形 ----------
+   設計稿：卡片圓角、標籤與按鈕都是膠囊形；可以切換的鈕白底細框、使用中的鈕填主色、離線中淡灰底虛線框；圓環中央的數字不加粗（Aero 才加粗）。
+   顏色全取各外觀的變數（--accent、--panel、--panel-soft、--line、--muted），圓環與橫條的顏色在各外觀的變數區（--quota-*）。 */
+:root[data-skin="modern"] .asn-acct,:root[data-skin="line"] .asn-acct{border-radius:14px}
+:root[data-skin="line"] .asn-acct{border-color:transparent;box-shadow:0 1px 6px rgba(20,30,50,.10)}
+:root[data-skin="modern"] .asn-acct .asn-btn,:root[data-skin="line"] .asn-acct .asn-btn{border-radius:999px}
+:root[data-skin="modern"] .asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger),:root[data-skin="line"] .asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger){border-color:var(--line);background:var(--panel);color:var(--fg)}
+:root[data-skin="modern"] .asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger):hover:not(:disabled),:root[data-skin="line"] .asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger):hover:not(:disabled){border-color:var(--accent);background:var(--panel-soft)}
+:root[data-skin="modern"] .asn-acct .asn-btn.st-current,:root[data-skin="line"] .asn-acct .asn-btn.st-current,:root[data-skin="modern"] .asn-acct .asn-btn.st-current:disabled,:root[data-skin="line"] .asn-acct .asn-btn.st-current:disabled{border-color:var(--accent);background:var(--accent)}
+:root[data-skin="modern"] .asn-acct .asn-btn.st-blocked,:root[data-skin="line"] .asn-acct .asn-btn.st-blocked,:root[data-skin="modern"] .asn-acct .asn-btn.st-blocked:disabled,:root[data-skin="line"] .asn-acct .asn-btn.st-blocked:disabled{background:var(--panel-soft);border-color:var(--line)}
+:root[data-skin="modern"] .asn-acct-plan,:root[data-skin="line"] .asn-acct-plan,:root[data-skin="modern"] .asn-acct-age,:root[data-skin="line"] .asn-acct-age{border-radius:999px;background:var(--panel-soft)}
+:root[data-skin="modern"] .asn-ring-num,:root[data-skin="line"] .asn-ring-num{font-weight:500}

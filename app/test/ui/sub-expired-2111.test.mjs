@@ -8,6 +8,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { SUB_LAPSED_TEXT, accountDeviceRows, rosterView, subLapsedOf } from '../../ui/lib/account/account-roster.mjs'
 import { QUOTA_TEXT, shareConfirmOf, shareKey } from '../../ui/lib/account/quota-readers.mjs'
+import { quotaRingView } from '../../ui/lib/account/quota-ring.mjs'
 
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -45,13 +46,13 @@ test('#2111 #1646 訂閱已失效的判斷：至少一台明說 lapsed 且沒有
   assert.equal(card(entry([['H', 'weird', true]])).subLapsed, false)
 })
 
-test('#2111 #1646 訂閱已失效（電腦）：紅色標籤取代方案標籤、一句紅色說明、不畫額度條、切換鈕照常', async () => {
+test('#2111 #1646 訂閱已失效（電腦）：紅色標籤取代方案標籤、說明寫在灰色虛線圓環下面、不畫額度、切換鈕照常（#2698）', async () => {
   const e = entry([['H', 'lapsed', false]])
   const html = await render(e)
   assert.match(html, /<span class="asn-tag-fail">訂閱已失效<\/span>/)
-  assert.ok(!/class="dv-plan"[^>]*>[^<]*Pro/i.test(html), '方案標籤被取代')
-  assert.match(html, /<span class="asn-note-fail" role="status">訂閱已停止，額度只剩免費方案。請續訂，或改用其他帳號。<\/span>/)
-  assert.ok(!html.includes('dv-bars') && !html.includes('dv-track') && !html.includes('剩 62%'), '免費方案的數字會誤導，不畫額度條')
+  assert.ok(!/class="asn-acct-plan"[^>]*>[^<]*Pro/i.test(html), '方案標籤被取代')
+  assert.match(html, /<div class="asn-ring is-blank" role="img"[^>]*>[^]*<span class="asn-acct-qreset">訂閱已停止，額度只剩免費方案。請續訂，或改用其他帳號。<\/span>/, '說明在灰色虛線圓環下面')
+  assert.ok(!html.includes('asn-ring lv-') && !html.includes('asn-acct-five') && !html.includes('剩餘 62%'), '免費方案的數字會誤導，不畫額度')
   // 不放續訂鈕；能不能切換照常（這台還能切到這個帳號）
   assert.ok(!/續訂<\/(button|a)>/.test(html))
   const rows = accountDeviceRows(devs(), 'claude', MAIL, card(e).usedOn)
@@ -64,21 +65,24 @@ test('#2111 #1646 未知值、缺欄位、active 一律照現況顯示（方案�
     const html = await render(entry([['H', state, false]]))
     assert.ok(!html.includes('訂閱已失效'), String(state))
     assert.ok(!html.includes('asn-note-fail') && !html.includes('asn-tag-fail'), String(state))
-    assert.ok(html.includes('dv-bars') && html.includes('剩 62%'), `${state}：額度條照畫`)
-    assert.match(html, /<span class="dv-plan">/)
+    assert.ok(html.includes('asn-ring lv-') && html.includes('剩餘 62%'), `${state}：額度照畫`)
+    assert.match(html, /<span class="asn-acct-plan">/)
   }
 })
 
 test('#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', () => {
+  // #2698：電腦與手機的帳號卡是同一個元件，標籤在元件（parts/account-card.mjs）、說明在圓環的畫面資料（lib/account/quota-ring.mjs）；兩個頁面只接元件
   const m = read('ui/pages/m/m.html'), mjs = read('ui/pages/m/m.js'), panel = read('ui/lib/settings/settings-panel.mjs'), css = read('ui/themes/base/kit.css')
-  for (const src of [m, panel]) {
-    assert.ok(src.includes('SUB_LAPSED_TEXT.tag') && src.includes('SUB_LAPSED_TEXT.note'), '標籤與說明都走常數')
-    assert.match(src, /class="asn-tag-fail" v-if="a\.subLapsed"/)
-    assert.match(src, /class="asn-note-fail" role="status" v-else-if="a\.subLapsed"/)
-    assert.match(src, /exhausted && !a\.subLapsed/, '用完的紅字不和失效說明疊在一起')
-  }
-  assert.ok(!/訂閱已失效|訂閱已停止/.test(m + mjs + panel), '文字只在共用常數裡')
-  assert.ok(!/sub_state|subState/.test(m + mjs + panel), '畫面層都不直接讀 sub_state，只讀 rosterView 算好的 subLapsed')
+  const card = read('ui/parts/account-card.mjs'), ring = read('ui/lib/account/quota-ring.mjs')
+  assert.ok(card.includes('SUB_LAPSED_TEXT.tag') && ring.includes('SUB_LAPSED_TEXT.note'), '標籤與說明都走常數')
+  assert.match(card, /class="asn-tag-fail" v-if="acct\.subLapsed"/)
+  for (const src of [m, panel]) assert.match(src, /<asn-account-card/, '兩個頁面都用同一個帳號卡元件')
+  // 用完的圓環不和失效說明疊在一起：訂閱失效時一律畫成「讀不到」的灰色虛線圓環，不管額度剩多少
+  const full = { bars: [{ key: 'weekly', label: '每週', pct: 0, low: true, reset: '', expired: false }], exhausted: true }
+  assert.equal(quotaRingView(full, { subLapsed: true }).kind, 'blank')
+  assert.equal(quotaRingView(full, { subLapsed: true }).sub, SUB_LAPSED_TEXT.note)
+  assert.ok(!/訂閱已失效|訂閱已停止/.test(m + mjs + panel + card), '文字只在共用常數裡')
+  assert.ok(!/sub_state|subState/.test(m + mjs + panel + card + ring), '畫面層都不直接讀 sub_state，只讀 rosterView 算好的 subLapsed')
   assert.equal(SUB_LAPSED_TEXT.tag, '訂閱已失效')
   assert.equal(SUB_LAPSED_TEXT.note, '訂閱已停止，額度只剩免費方案。請續訂，或改用其他帳號。')
 })
@@ -90,7 +94,7 @@ test('#2111 #1646 冒煙：訂閱失效情境一整條——後台名單 → 帳
   const rows = accountDeviceRows(devs(), 'claude', MAIL, card(lapsed).usedOn)
   assert.equal(rows[0].state, 'switch', '帳號仍能登入，切換照常')
   const back = await render(entry([['H', 'active', false]]))
-  assert.ok(!back.includes('訂閱已失效') && back.includes('剩 62%'), '標籤與說明消失、額度條回來')
+  assert.ok(!back.includes('訂閱已失效') && back.includes('剩餘 62%'), '標籤與說明消失、額度回來')
 })
 
 // ---- #2148 一審的四點建議 ----

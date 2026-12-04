@@ -14,6 +14,7 @@
   --accent:#1f9d55; --msg-st-read:#1f9d55; --msg-st-muted:#9aa0a6;
   --ls-hover:#f0f2f5; --ls-soft:#dff3e6;
   --online:#3aa76d;
+  --quota-ok:var(--accent); --quota-warn:#e0a030; --quota-low:#c4463d;   /* 額度圓環／橫條（設計稿 #2698）：LINE 的綠 #1f9d55 就是主色 --accent（--online 是別的綠，不拿來用）；橘、紅沒有現成的變數 */
   /* 字體以微軟正黑體為首（設計稿） */
   --font-ui:"Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","PingFang TC",system-ui,sans-serif;
 }

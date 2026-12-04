@@ -26,11 +26,13 @@ export const mnoselfProbeSource = () => `(async () => {
   for (let i = 0; i < 60 && !seg; i++) { seg = document.querySelector('.m-dv-segbtn[data-tab="accounts"]'); if (!seg) await sleep(100) }
   if (!seg) return { ok: false, why: '找不到「帳號」分頁鈕' };
   seg.click(); await sleep(600);
-  const devs = [...document.querySelectorAll('.m-dv-my .m-dv-devrow')].filter(vis);
+  // #2698：設備列在共用帳號卡元件裡（.asn-acct-devrow），「切換」鈕就是能按的 .dv-devbtn
+  const devs = [...document.querySelectorAll('.m-dv-my .asn-acct-devrow')].filter(vis);
   const names = devs.map(b => b.textContent.trim()).join('、') || '（沒有按鈕）';
-  const btnOf = r => r.querySelector('.m-dv-dev');
-  if (devs.some(b => (b.textContent.includes('這支手機') || b.textContent.includes('測試機')) && btnOf(b).classList.contains('switch') && !btnOf(b).disabled)) return { ok: false, why: '帳號頁可以把帳號切到這支手機：' + names };
-  if (!devs.some(b => b.textContent.includes('辦公室') && btnOf(b).classList.contains('switch') && !btnOf(b).disabled)) return { ok: false, why: '別台電腦的切換鈕不見了：' + names };
+  const btnOf = r => r.querySelector('.dv-devbtn');
+  const canSwitch = r => { const b = btnOf(r); return !!b && b.textContent.trim() === '切換' && !b.disabled };
+  if (devs.some(b => (b.textContent.includes('這支手機') || b.textContent.includes('測試機')) && canSwitch(b))) return { ok: false, why: '帳號頁可以把帳號切到這支手機：' + names };
+  if (!devs.some(b => b.textContent.includes('辦公室') && canSwitch(b))) return { ok: false, why: '別台電腦的切換鈕不見了：' + names };
   ${OK_END_JS}`
 
 export default {

@@ -62,12 +62,21 @@ export const mlayoutProbeSource = ({ tab, big }) => `(async () => {
     if (!foot) return { ok: false, why: '帳號頁沒有額度註腳' };
     if (document.querySelector('.m-dv-my')?.textContent.includes('這台沒有存這個帳號')) return { ok: false, why: '還有「這台沒有存這個帳號」' };
     // 帳號卡片的設備按鈕（原本的「切換到…」按鈕併進來）：字不被切、按鈕與說明字都不超出卡片
-    const devs = [...document.querySelectorAll('.m-dv-my .m-dv-dev')].filter(vis);
+    // #2698：帳號卡是共用元件（.asn-acct）。字不被切、名稱／年齡標籤／鈕／說明字都在卡片裡，同一列的名稱、標籤、鈕互不重疊
+    const devs = [...document.querySelectorAll('.m-dv-my .asn-acct-devrow .dv-devbtn')].filter(vis);
     if (!devs.length) return { ok: false, why: '沒有設備按鈕可以檢查' };
     for (const b of devs) if (b.scrollWidth > b.clientWidth + 1) return { ok: false, why: '「' + b.textContent.trim() + '」的字被切' };
-    for (const c of [...document.querySelectorAll('.m-dv-acct')].filter(c => c.querySelector('.m-dv-dev'))) {
+    for (const c of [...document.querySelectorAll('.m-dv-my .asn-acct')].filter(c => c.querySelector('.dv-devbtn'))) {
       const box = R(c);
-      for (const e of [...c.querySelectorAll('.m-dv-dev, .m-dv-devname small')].filter(vis)) if (R(e).right > box.right + 0.5 || R(e).left < box.left - 0.5) return { ok: false, why: '「' + e.textContent.trim() + '」超出帳號卡' };
+      for (const e of [...c.querySelectorAll('.dv-devbtn, .asn-acct-devlabel, .asn-acct-age, .asn-acct-reason, .asn-ring, .asn-acct-quota')].filter(vis)) if (R(e).right > box.right + 0.5 || R(e).left < box.left - 0.5) return { ok: false, why: '「' + (e.textContent.trim() || e.className) + '」超出帳號卡' };
+      for (const row of [...c.querySelectorAll('.asn-acct-dev')].filter(vis)) {
+        // 名稱、「N 天前」、鈕兩兩不可疊到（名稱放不下時「N 天前」可以換到下一行，所以左右、上下兩個方向都要看）
+        const parts = ['.asn-acct-devlabel', '.asn-acct-age', '.dv-devbtn'].map(s => row.querySelector(s)).filter(e => e && vis(e)).map(R);
+        const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+        for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (hit(parts[i], parts[j])) return { ok: false, why: '設備列的名稱、「N 天前」、鈕互相重疊：' + row.textContent.trim().slice(0, 40) };
+        const age = row.querySelector('.asn-acct-age');
+        if (age && vis(age) && age.scrollWidth > age.clientWidth + 1) return { ok: false, why: '「N 天前」標籤的字被切' };
+      }
     }
   }
   ${OK_END_JS}`
