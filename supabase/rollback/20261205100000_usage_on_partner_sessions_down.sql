@@ -3,7 +3,7 @@
 -- 要退到更早的版本時，本檔最先跑。relay 函式要一起退回上一版（新版 Edge 找不到寫入函式只記警告，不擋夥伴同步）。
 begin;
 
--- asn_relay_list(uuid,boolean)（原定義：20261130500000_roster_partner_id.sql）
+-- asn_relay_list(uuid,boolean)（原定義：20261204120000_roster_declared_partner_id.sql）
 CREATE OR REPLACE FUNCTION public.asn_relay_list(p_tenant uuid, p_include_web boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE sql
