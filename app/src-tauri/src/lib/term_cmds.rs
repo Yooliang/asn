@@ -25,31 +25,35 @@ pub(super) fn partner_notices_active() -> bool {
     launch::term::screen_watch_active()
 }
 
-/// 權限詢問的文字，給本機畫面確認（只有權限詢問才有）
+/// 權限詢問的文字，給本機畫面確認（只有權限詢問才有）。畫面帶夥伴代號，入口問目錄那一位現在的視窗；
+/// 下游找活視窗還比現名，同名的兩位下游會拒絕（不會送錯人）
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn partner_permission_prompt(terms: State<'_, Arc<launch::term::LiveTerms>>, name: String) -> Result<launch::term::PermissionPrompt, String> {
+pub(super) async fn partner_permission_prompt(m: State<'_, bridge::Manager>, terms: State<'_, Arc<launch::term::LiveTerms>>, partner_id: partner::id::PartnerId) -> Result<launch::term::PermissionPrompt, String> {
+    let shown = live_partner::live_window_name(&m, &partner_id)?;
     let terms = terms.inner().clone();
-    launch::blocking_timeout(move || launch::term::partner_permission_prompt(&terms, &name)).await
+    launch::blocking_timeout(move || launch::term::partner_permission_prompt(&terms, &shown)).await
 }
 
 /// 本人在本機畫面按了允許或拒絕；送之前全部重查，文字要和顯示的相同
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn partner_permission_answer(terms: State<'_, Arc<launch::term::LiveTerms>>, name: String, hash: String, allow: bool) -> Result<(), String> {
+pub(super) async fn partner_permission_answer(m: State<'_, bridge::Manager>, terms: State<'_, Arc<launch::term::LiveTerms>>, partner_id: partner::id::PartnerId, hash: String, allow: bool) -> Result<(), String> {
+    let shown = live_partner::live_window_name(&m, &partner_id)?;
     let terms = terms.inner().clone();
-    launch::blocking_timeout(move || launch::term::partner_permission_answer(&terms, &name, &hash, allow)).await
+    launch::blocking_timeout(move || launch::term::partner_permission_answer(&terms, &shown, &hash, allow)).await
 }
 
 /// 本人在本機畫面按了框裡的某個選項（照原本的選項顯示）；送之前全部重查
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn partner_permission_choose(terms: State<'_, Arc<launch::term::LiveTerms>>, name: String, hash: String, n: u32) -> Result<(), String> {
+pub(super) async fn partner_permission_choose(m: State<'_, bridge::Manager>, terms: State<'_, Arc<launch::term::LiveTerms>>, partner_id: partner::id::PartnerId, hash: String, n: u32) -> Result<(), String> {
+    let shown = live_partner::live_window_name(&m, &partner_id)?;
     let terms = terms.inner().clone();
-    launch::blocking_timeout(move || launch::term::partner_permission_choose(&terms, &name, &hash, n)).await
+    launch::blocking_timeout(move || launch::term::partner_permission_choose(&terms, &shown, &hash, n)).await
 }
 
 /// 目前自己開著的終端：編號、profile、程序編號、啟動時記下的建立時間。

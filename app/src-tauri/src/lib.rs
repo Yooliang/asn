@@ -231,6 +231,10 @@ mod quota_cmds;
 mod remote_setup;
 #[path = "lib/partner_cmds.rs"]
 mod partner_cmds;
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[path = "lib/live_partner.rs"]
+mod live_partner;
 #[path = "lib/view_backend.rs"]
 mod view_backend;
 #[path = "lib/view_poller.rs"]

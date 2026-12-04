@@ -340,7 +340,7 @@ export async function adoptUnlockConfirm() {
 }
 // 夥伴停在要本人處理的提示：每種情況提醒一次，提示消失後再出現才會再提醒；舊版後端沒有這個命令就靜默略過
 // 權限詢問：讀完整的提示給本人看，按下去時文字變了後端就不送
-export const permissionDlg = reactive({ open: false, name: '', prompt: null, busy: false, error: '' })
+export const permissionDlg = reactive({ open: false, name: '', partnerId: '', prompt: null, busy: false, error: '' })
 export const permissionDlgView = computed(() => permissionView(permissionDlg.prompt, permissionDlg.name))
 export function closePermissionDlg() { permissionDlg.open = false }
 // 有危險判斷時的「不再詢問」類：按住一秒才送（比照手機）；放開、移開、視窗失焦、框關了或正在送出都取消
@@ -355,9 +355,11 @@ async function openPermissionDlg(item) {
   if (permissionDlg.open) return
   // 本人正開著它的終端畫面：不跳框搶按鍵，畫面上會有一行提示。下一輪再問，畫面關了就照常跳
   if (await termRemoteApi.viewActive(item.partner_id).catch(() => false)) return false   // 沒帶夥伴代號、查不到就當沒開著，照常跳框
+  // 確認框照夥伴代號認人；提醒沒帶代號（還沒進名單）就不開框，不拿名字猜
+  if (!item.partner_id) { console.info('[ASN] 權限詢問沒有夥伴代號，不開確認框', item.name); return }
   try {
-    const prompt = await transport.partnerPermissionPrompt(item.name)
-    Object.assign(permissionDlg, { open: true, name: item.name, prompt, busy: false, error: '' })
+    const prompt = await transport.partnerPermissionPrompt(item.partner_id)
+    Object.assign(permissionDlg, { open: true, name: item.name, partnerId: item.partner_id, prompt, busy: false, error: '' })
   } catch (e) { console.info('[ASN] 權限詢問讀不到', item.name, String(e?.message ?? e)) }
 }
 export async function answerPermission(allow, choice = null) {
@@ -366,8 +368,8 @@ export async function answerPermission(allow, choice = null) {
   permissionDlg.busy = true; permissionDlg.error = ''
   try {
     // 照原選項按的：帶選項編號和綁定的雜湊；舊流程（外來訊息、舊版後端）照舊只送允許／拒絕
-    if (choice !== null) await transport.partnerPermissionChoose(p.name, p.choice_hash, choice)
-    else await transport.partnerPermissionAnswer(p.name, p.hash, allow)
+    if (choice !== null) await transport.partnerPermissionChoose(permissionDlg.partnerId, p.choice_hash, choice)
+    else await transport.partnerPermissionAnswer(permissionDlg.partnerId, p.hash, allow)
     permissionDlg.open = false
   } catch (e) { permissionDlg.error = String(e?.message ?? e) } finally { permissionDlg.busy = false }
 }

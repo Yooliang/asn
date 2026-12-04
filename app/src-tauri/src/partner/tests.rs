@@ -340,3 +340,33 @@ fn _2479_s1a_寄信位址型別只進不出() {
     assert_eq!(DisplayName::new("顯示").to_string(), "顯示");
 }
 
+
+/// 名字根治 S5：命令入口（`lib/live_partner.rs`）靠目錄的三個查詢認人。同名的兩位各認各的程序與對話；
+/// 沒有程序紀錄的（離線）一律沒有現在的程序，不會因為名字一樣就當成另一位
+#[test]
+fn s5_命令入口_同名的兩位各認各的程序與對話() {
+    let dir = directory();
+    add(&dir, &p(1), "同名", "同名");
+    add(&dir, &p(2), "同名", "同名");
+    {
+        let mut st = dir.state.write().unwrap();
+        let one = &mut st.rows.get_mut(&p(1)).unwrap().partner;
+        one.process = Some(ProcRef(5000, 70_000));
+        one.session = Some("sess-aaaa".parse().unwrap());
+        let two = &mut st.rows.get_mut(&p(2)).unwrap().partner;
+        two.process = Some(ProcRef(5001, 71_000));
+        two.session = Some("sess-bbbb".parse().unwrap());
+    }
+    let started = |pid: u32| match pid {
+        5000 => Some(70_000),
+        5001 => Some(71_000),
+        _ => None,
+    };
+    assert_eq!((dir.live_pid(&p(1), &started), dir.live_pid(&p(2), &started)), (Some(5000), Some(5001)));
+    assert_eq!(dir.session_of(&p(1)).map(|s| s.to_string()).as_deref(), Some("sess-aaaa"));
+    assert_eq!(dir.session_of(&p(2)).map(|s| s.to_string()).as_deref(), Some("sess-bbbb"));
+    // 其中一位的程序沒了：只有它找不到，另一位不受影響
+    let only_two = |pid: u32| (pid == 5001).then_some(71_000);
+    assert_eq!((dir.live_pid(&p(1), &only_two), dir.live_pid(&p(2), &only_two)), (None, Some(5001)));
+    assert_eq!(dir.wire_name(&p(1)).map(|n| n.to_string()).as_deref(), Some("同名"), "名字查得到，但命令入口一定先確認程序還在");
+}

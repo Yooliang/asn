@@ -255,12 +255,15 @@ pub(super) fn bridge_set_compact_handoff(m: State<'_, bridge::Manager>, on: bool
     m.set_compact_handoff(on, n)
 }
 
-/// 工作管理員的「交接」鈕（#1852）：只記下視窗名，下一輪由內建收發室驗證後照現有的換班接手流程做（不查額度）
+/// 工作管理員的「交接」鈕（#1852）：畫面帶夥伴代號，入口問目錄那一位現在的對話編號並記下（同名的別位不受影響），
+/// 下一輪由內建收發室驗證後照現有的換班接手流程做（不查額度）。找不到這一位回白話錯誤
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn compact_handoff_request(name: String) {
-    bridge::compact::request_manual(&name);
+pub(super) fn compact_handoff_request(m: State<'_, bridge::Manager>, partner_id: partner::id::PartnerId) -> Result<(), String> {
+    let session = live_partner::live_session(&m, &partner_id)?;
+    bridge::compact::request_manual(&session);
+    Ok(())
 }
 
 /// 打開／關閉「權限框傳到手機」（#853）

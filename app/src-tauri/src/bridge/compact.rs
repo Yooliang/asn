@@ -250,7 +250,7 @@ pub struct Input<'a> {
     pub enabled: bool,
     pub n: u32,
     pub quota: &'a Quota,
-    /// 本人在工作管理員按了「交接」的視窗名
+    /// 本人在工作管理員按了「交接」的視窗的對話編號（`Win::sid`）：同名的兩個視窗只交接按的那一個
     pub manual: &'a [String],
 }
 
@@ -308,7 +308,7 @@ impl Tracker {
                 continue;
             }
             // 手動交接：不查額度、不管設定、不寄信
-            if i.manual.iter().any(|m| *m == w.name) {
+            if i.manual.iter().any(|m| *m == w.sid) {
                 s.phase = Phase::Handing;
                 s.auto = false;
                 acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: false, pct5: None });
@@ -386,15 +386,15 @@ pub struct RowView {
 static MANUAL: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static VIEW: Mutex<Option<HashMap<String, RowView>>> = Mutex::new(None);
 
-/// 工作管理員按「交接」：只記視窗名，下一輪由內建收發室驗證後執行
-pub fn request_manual(name: &str) {
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 80 {
+/// 工作管理員按「交接」：記下那個視窗現在的對話編號（命令入口問夥伴目錄得來，不是名字），下一輪由內建收發室驗證後執行
+pub fn request_manual(session: &crate::partner::id::SessionId) {
+    let sid = session.to_string();
+    if sid.chars().count() > 80 {
         return;
     }
     let mut q = MANUAL.lock().unwrap_or_else(|e| e.into_inner());
-    if !q.iter().any(|n| n == name) && q.len() < 50 {
-        q.push(name.to_string());
+    if !q.iter().any(|s| *s == sid) && q.len() < 50 {
+        q.push(sid);
     }
 }
 

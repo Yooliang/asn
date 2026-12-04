@@ -1,8 +1,8 @@
 //! 夥伴的 GitHub 倉庫（#1776）：訊息裡單獨寫「#111」時，要連到這位夥伴工作資料夾對應的 GitHub 倉庫。
 //! 只讀本機檔案：從工作資料夾往上找 `.git`，讀設定檔裡 `[remote "origin"]` 的 url，認出 github.com 的「擁有者/倉庫」。
 //! 不起任何程序、不碰網路（不 fetch、不 ls-remote）。讀不到、不是 github.com、格式怪＝None（前端就把 #編號當普通文字，不會連錯倉庫）。
-//! 路徑不由前端給：前端只給視窗名，工作資料夾由本機視窗清單（~/.claude/sessions）查出來；名單上沒有的名字一律 None，
-//! 所以這個指令探測不了任意路徑。結果快取 5 分鐘（同一個資料夾不必每則訊息都讀檔）。
+//! 路徑不由前端給：前端只給夥伴代號，命令入口問夥伴目錄得到那一位現在的程序，工作資料夾再由本機視窗清單（~/.claude/sessions）
+//! 照程序編號查出來；名單上沒有的程序一律 None，所以這個指令探測不了任意路徑，同名的別位也不會混進來。結果快取 5 分鐘（同一個資料夾不必每則訊息都讀檔）。
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -271,9 +271,10 @@ impl Cache {
     }
 }
 
-/// 名單（視窗名, 工作資料夾）上有這個名字才查它的資料夾；名單沒有、資料夾是空的＝None（不接受任意路徑）
-pub fn repo_for_window(windows: &[(String, String)], name: &str, cache: &Cache, now: Instant) -> Option<String> {
-    let (_, cwd) = windows.iter().find(|(n, _)| n == name)?;
+/// 名單（程序編號, 工作資料夾）上有這個程序才查它的資料夾；名單沒有、資料夾是空的＝None（不接受任意路徑）。
+/// 程序編號由命令入口問夥伴目錄得來（同名的兩位各有各的程序），這裡不看名字
+pub fn repo_for_pid(windows: &[(u32, String)], pid: u32, cache: &Cache, now: Instant) -> Option<String> {
+    let (_, cwd) = windows.iter().find(|(p, _)| *p == pid)?;
     if cwd.trim().is_empty() {
         return None;
     }
@@ -285,15 +286,12 @@ fn shared_cache() -> &'static Cache {
     C.get_or_init(Cache::default)
 }
 
-/// 命令用：讀本機視窗清單（同「local_windows」），照視窗名查它的倉庫
-pub fn lookup(name: &str) -> Option<String> {
-    if name.is_empty() || name.len() > 200 {
-        return None;
-    }
+/// 命令用：讀本機視窗清單（同「local_windows」），照程序編號查它的倉庫
+pub fn lookup_pid(pid: u32) -> Option<String> {
     let home = crate::identity::home_dir();
     let l = crate::bridge::roster::read_local_with(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", crate::heartbeat::now_ms())?;
-    let windows: Vec<(String, String)> = l.into_iter().map(|w| (w.name, w.cwd)).collect();
-    repo_for_window(&windows, name, shared_cache(), Instant::now())
+    let windows: Vec<(u32, String)> = l.into_iter().map(|w| (w.pid, w.cwd)).collect();
+    repo_for_pid(&windows, pid, shared_cache(), Instant::now())
 }
 
 #[cfg(test)]
@@ -525,18 +523,25 @@ mod tests {
     }
 
     #[test]
-    fn 名單上沒有的視窗名或空資料夾一律_none_不探測任意路徑() {
+    fn 名單上沒有的程序或空資料夾一律_none_不探測任意路徑_同名的兩位各查各的() {
         let t = tempfile::tempdir().unwrap();
-        write(&t.path().join(".git/config"), "[remote \"origin\"]\n\turl = https://github.com/Yooliang/asn.git\n");
-        let dir = t.path().to_string_lossy().into_owned();
-        let windows = vec![("T-甲".to_string(), dir.clone()), ("T-空".to_string(), String::new())];
+        write(&t.path().join(".git/config"), "[remote \"origin\"]
+	url = https://github.com/Yooliang/asn.git
+");
+        let t2 = tempfile::tempdir().unwrap();
+        write(&t2.path().join(".git/config"), "[remote \"origin\"]
+	url = https://github.com/Yooliang/other.git
+");
+        let (dir, dir2) = (t.path().to_string_lossy().into_owned(), t2.path().to_string_lossy().into_owned());
+        // 5001 與 5002 是同名的兩個視窗（名字不進這個函式）、各在各的資料夾
+        let windows = vec![(5001, dir.clone()), (5002, dir2), (5003, String::new())];
         let c = Cache::default();
         let now = Instant::now();
-        assert_eq!(repo_for_window(&windows, "T-甲", &c, now).as_deref(), Some("Yooliang/asn"));
-        assert_eq!(repo_for_window(&windows, "T-乙", &c, now), None, "名單上沒有");
-        assert_eq!(repo_for_window(&windows, &dir, &c, now), None, "拿路徑當名字也不行");
-        assert_eq!(repo_for_window(&windows, "T-空", &c, now), None, "沒有工作資料夾");
-        assert_eq!(repo_for_window(&[], "T-甲", &c, now), None);
+        assert_eq!(repo_for_pid(&windows, 5001, &c, now).as_deref(), Some("Yooliang/asn"));
+        assert_eq!(repo_for_pid(&windows, 5002, &c, now).as_deref(), Some("Yooliang/other"), "同名的另一位查自己的資料夾");
+        assert_eq!(repo_for_pid(&windows, 6000, &c, now), None, "名單上沒有這個程序");
+        assert_eq!(repo_for_pid(&windows, 5003, &c, now), None, "沒有工作資料夾");
+        assert_eq!(repo_for_pid(&[], 5001, &c, now), None);
     }
 
     #[test]

@@ -239,7 +239,8 @@ export function viewRow(r, now, ctx) {
     cmpText: cmp.text,
     cmpTag: cmp.tag,
     cmpState: cmp.state,
-    canHandover: cmp.state === 'remind' && Boolean(r.name),   // 「請交接」的列才有「交接」鈕
+    partnerId: r.partner_id ?? '',   // 這一列是哪一位夥伴（Rust 端問目錄補上）；「交接」鈕送這個，不送名字
+    canHandover: cmp.state === 'remind' && Boolean(r.partner_id),   // 「請交接」的列才有「交接」鈕（沒有夥伴代號的列不能按）
     handing: cmp.state === 'handing',
     dup: Boolean(r.dup),
     canStop: plan.ok,
@@ -525,12 +526,12 @@ export function createTaskManager(deps) {
     return true
   }
 
-  /** 「交接」鈕：只把視窗名交給內建收發室，它會驗證後照現有的換班接手流程做（不查額度） */
-  async function handover(name) {
-    if (state.busy || !name) return
+  /** 「交接」鈕：只把夥伴代號交給內建收發室，它會驗證後照現有的換班接手流程做（不查額度） */
+  async function handover(partnerId) {
+    if (state.busy || !partnerId) return
     state.busy = true
     try {
-      await api.compactHandoffRequest(name)
+      await api.compactHandoffRequest(partnerId)
       state.note = TEXT.handoverAsked
     } catch (e) {
       log(`[工作管理員] 交接失敗：${e?.message ?? e}`)

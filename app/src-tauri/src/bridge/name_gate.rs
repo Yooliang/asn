@@ -454,20 +454,16 @@ mod tests {
         // 直接交下游：下游拿名字逐字比 sessions 檔的現名。主控台兩個命令只有剛開、還沒有代號的請求照名字找，其他照代號。
         // (命令, 本體必須出現的字樣)
         const DIRECT: &[(&str, &[&str])] = &[
-            ("partner_repo", &[]),
             ("subagents_query", &[]),
             ("tasks_query", &[]),
             ("partner_console_query", &[".addressed("]),
             ("partner_console_set", &[".addressed("]),
             ("model_switch_query", &[]),
             ("model_switch_run", &[]),
-            ("compact_handoff_request", &[]),
         ];
         // 不比 sessions：(命令, 理由)。理由要寫「下游比的是什麼」或「根本不是夥伴視窗的名字」
         const KEEP: &[(&str, &str)] = &[
             ("partner_launch_local", "開新夥伴，名字是新名字；同名檢查在 live_partner_pid／bring_partner_to_front 內逐字比現名"),
-            ("partner_permission_prompt", "內部找活視窗由 live_pid_named 逐字比現名"),
-            ("partner_permission_choose", "內部找活視窗由 live_pid_named 逐字比現名"),
             ("term_view_remote_start", "送去別台，對方用 ASN 用的名字"),
             ("bridge_set_unaddressed_to", "存的是名單上的名字，不比 sessions"),
             ("term_stop", "awaiting_name 是還沒上線、等人按確認的視窗，沒有 sessions 檔可比，比的是視窗標題上的名字"),
@@ -489,8 +485,7 @@ mod tests {
         // 另外三項的命令名拆開寫：別的守門（relay.rs 掃 bridge 資料夾、term.rs 掃全 src）禁止這幾個字串出現在別的檔，
         // 照那邊的慣例用 concat 拼，免得這份登記表自己命中它們
         let split = |a: &str, b: &str| [a, b].concat();
-        let extra: [(String, &str); 3] = [
-            (split("partner_permission_", "answer"), "內部找活視窗由 live_pid_named 逐字比現名"),
+        let extra: [(String, &str); 2] = [
             (split("relay_partner_", "succeed"), "接班關係存在後台，用的是名單上的名字"),
             (split("relay_chat_", "history"), "agent 是後台聊天記錄用的名單上的名字，不比 sessions"),
         ];
@@ -524,6 +519,25 @@ mod tests {
         }
         for (n, why) in &keep {
             assert!(!why.trim().is_empty(), "{n} 不比視窗要寫理由");
+        }
+    }
+
+    /// G13（名字根治 S5）：這幾個前端命令照夥伴代號認人——參數是 `PartnerId`、沒有任何帶夥伴名字的參數，
+    /// 本體問 `live_partner::`（目錄那一位現在的程序、對話；找不到回白話錯誤，不改用名字）。
+    /// 退回收名字的寫法（或繞過 live_partner 自己拿名字找）就紅
+    #[test]
+    fn 守門_照夥伴代號認人的前端命令() {
+        let lib: String = prod_sources().into_iter().filter(|(r, _)| r == "lib.rs" || r.starts_with("lib/")).map(|(_, t)| t).collect::<Vec<_>>().join("
+");
+        let cmds = tauri_commands(&lib);
+        assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
+        // 命令名拆開寫的理由同上（別的守門禁止這幾個字串出現在別的檔）
+        let answer = [concat!("partner_permission_", "prompt"), concat!("partner_permission_", "answer"), concat!("partner_permission_", "choose")];
+        for n in ["partner_repo", "compact_handoff_request"].into_iter().chain(answer) {
+            let c = cmds.iter().find(|c| c.name == n).unwrap_or_else(|| panic!("找不到命令 {n}"));
+            assert!(c.params.iter().any(|(i, t)| i == "partner_id" && t.replace(' ', "").ends_with("PartnerId")), "{n} 要收夥伴代號（partner_id: PartnerId）");
+            assert!(!c.params.iter().any(|(i, t)| carries_partner_name(i, t)), "{n} 不該再收夥伴名字");
+            assert!(c.body.contains("live_partner::"), "{n} 要問 live_partner 認人，不拿名字找");
         }
     }
 

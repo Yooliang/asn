@@ -73,7 +73,7 @@ test('#2242 沒有鈕的列留白：原因不在操作區、不在主行，只�
 })
 
 test('#2242 按鈕順序：停止最右、交接在停止左邊、看畫面再往左', async () => {
-  const going = base({ name: 'h', pid: 41, compact: { count: 3, state: 'remind' } })
+  const going = base({ name: 'h', pid: 41, partner_id: 'p_00000000000000000001', compact: { count: 3, state: 'remind' } })   // 「交接」鈕只在有夥伴代號的列
   const wait = base({ kind: 'awaiting', name: 'w', pid: 51, term_id: 't1' })
   const m = mountComponent(TaskTree, { tree: mkView([going, wait]) })
   try {
