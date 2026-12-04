@@ -52,6 +52,18 @@ pub type StepIdSet = HashSet<String>;
 /// Codex 對話編號（thread id）的集合。
 pub type ThreadIdSet = HashSet<String>;
 
+/// 以 Codex 對話編號為鍵的表；只有測試用的假 app-server 會用到。
+#[cfg(test)]
+pub type ThreadIdTable<V> = HashMap<String, V>;
+
+/// 網址查詢參數（參數名 → 已解碼的值）；只有測試用的假伺服器會用到。
+#[cfg(test)]
+pub type QueryParams = HashMap<String, String>;
+
+/// 以原始碼檔的相對路徑為鍵的表；只有掃原始碼的守門測試會用到。
+#[cfg(test)]
+pub type SourcePathMap<V> = BTreeMap<String, V>;
+
 /// 工具授權類別（讀取、寫入、執行…）的集合。
 pub type GrantCategorySet = HashSet<String>;
 

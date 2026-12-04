@@ -128,7 +128,7 @@ fn pct_decode(s: &str) -> String {
 }
 
 /// 請求行的查詢參數（已解碼）
-fn query_of(line: &str) -> std::collections::HashMap<String, String> {
+fn query_of(line: &str) -> crate::key_tables::QueryParams {
     let q = line.split(' ').nth(1).unwrap_or("").split('?').nth(1).unwrap_or("");
     q.split('&').filter(|x| !x.is_empty()).map(|kv| {
         let mut it = kv.splitn(2, '=');

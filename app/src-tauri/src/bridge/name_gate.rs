@@ -161,7 +161,7 @@ mod tests {
     }
 
     /// 每個檔裡 `pats` 任一字樣出現的總次數（0 次的檔不列）
-    fn counts(pats: &[&str]) -> BTreeMap<String, usize> {
+    fn counts(pats: &[&str]) -> crate::key_tables::SourcePathMap<usize> {
         let mut out = BTreeMap::new();
         for (rel, prod) in prod_sources() {
             let n: usize = pats.iter().map(|p| prod.matches(p).count()).sum();
@@ -172,7 +172,7 @@ mod tests {
         out
     }
 
-    fn expect(list: &[(&str, usize)]) -> BTreeMap<String, usize> {
+    fn expect(list: &[(&str, usize)]) -> crate::key_tables::SourcePathMap<usize> {
         list.iter().map(|(f, n)| (f.to_string(), *n)).collect()
     }
 
@@ -300,7 +300,7 @@ mod tests {
         let close_dup = fn_body("bridge/partner_ops/dup.rs", "fn close_dup(");
         assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
         // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
-        let ops_inflight: BTreeMap<String, usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
+        let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
         assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
         assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/resume_ops.rs", 1)]));
         // 鍵不准再直接拿手機給的名字轉小寫

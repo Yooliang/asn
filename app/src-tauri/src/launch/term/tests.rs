@@ -262,7 +262,7 @@ fn profile(command: &str, args: Vec<String>) -> Profile {
     }
 }
 
-fn default_profiles() -> HashMap<String, Profile> {
+fn default_profiles() -> crate::key_tables::ProfileTable<Profile> {
     let mut m = HashMap::new();
     // 陷阱：編號 agy 若被直接拿來用，會開到 cmd。正確對照是 gemini → agy 執行檔。
     m.insert("agy".into(), profile(r"C:\Windows\System32\cmd.exe", vec![]));
@@ -287,7 +287,7 @@ fn sock() -> PathBuf {
     wezterm::sock_path(Path::new("H"), 42)
 }
 
-fn make(profiles: HashMap<String, Profile>, started: Vec<Option<u64>>) -> Rig {
+fn make(profiles: crate::key_tables::ProfileTable<Profile>, started: Vec<Option<u64>>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("wezterm-terms.json");
     let canon = canonical_launch_cwd(&dir.path().to_string_lossy()).unwrap();

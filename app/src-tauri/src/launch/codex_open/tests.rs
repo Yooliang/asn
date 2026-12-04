@@ -2,7 +2,6 @@ use super::server::{is_no_rollout, is_not_found, AppServer, Launch, Server, Thre
 use super::*;
 use crate::bridge::engines::rpc::RpcError;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// 0.153.4 實機：對沒有舊對話的名字 `codex resume <名字>`，印這句、結束碼 1（只讀樣本確認過）
@@ -34,7 +33,7 @@ type Calls = Rc<RefCell<Vec<String>>>;
 struct Fake {
     calls: Calls,
     /// 代號 → 既有對話的狀況；沒列＝不存在
-    threads: HashMap<String, ThreadState>,
+    threads: crate::key_tables::ThreadIdTable<ThreadState>,
     /// thread_state 對這些代號回錯誤（模擬 invalid thread id 之類）
     read_err: Vec<String>,
     /// 這一步回錯誤：start／name／inject
@@ -121,7 +120,7 @@ fn run_m(command: &str, args: Vec<String>, candidates: Result<Vec<&str>, &str>, 
     Run { out, args: a, calls: c, logs: l, opened }
 }
 
-fn thread_map(v: &[(&str, ThreadState)]) -> HashMap<String, ThreadState> {
+fn thread_map(v: &[(&str, ThreadState)]) -> crate::key_tables::ThreadIdTable<ThreadState> {
     v.iter().map(|(k, s)| (k.to_string(), *s)).collect()
 }
 

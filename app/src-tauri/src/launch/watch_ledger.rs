@@ -520,7 +520,7 @@ mod tests {
     fn _2578_p1_守門_監看狀態檔只有一支寫檔函式() {
         use crate::settings::src_scan::{prod_files, strip_comments};
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let files: std::collections::BTreeMap<String, String> = prod_files(&root).into_iter().map(|(rel, prod)| (rel, strip_comments(&prod))).collect();
+        let files: crate::key_tables::SourcePathMap<String> = prod_files(&root).into_iter().map(|(rel, prod)| (rel, strip_comments(&prod))).collect();
         let having = |needle: &str| -> Vec<String> { files.iter().filter(|(_, p)| p.contains(needle)).map(|(r, _)| r.clone()).collect() };
         let words = |p: &str| p.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| *w == "STATE_FILE").count();
         let prod = |rel: &str| files.get(rel).map(String::as_str).expect("掃得到這支檔");
