@@ -5,6 +5,8 @@
 //!
 //! 檔案 `compact-handoff.json` 放在機器資料夾，寫法照 `wait-alerts.json`：鍵是 `AlertKey`（`s:<對話編號>`）、帶 `version:2`、原子寫入；
 //! 沒有檔案就是空的，壞了也當沒有（回一句要記進 log 的話），頂多多試幾次，不會讓橋起不來。
+//! 但「暫時讀不到」（例如防毒軟體鎖著檔）和「壞了」不一樣：那個檔其實是好的，重寫會把試過幾次全蓋掉。
+//! 所以暫時讀不到時，這個行程只用記憶體裡的紀錄、不寫檔（`frozen`），重開 ASN 再讀。
 //! 「開始試」的當下就記（不是做完才記），所以交接做到一半 ASN 就被關掉，重開後那一次算已經試過一次。
 use crate::bridge::alert_key::{self, AlertKey};
 use serde_json::{json, Value};
@@ -35,6 +37,8 @@ pub struct Ledger {
     recs: BTreeMap<AlertKey, Rec>,
     /// 有改過、還沒存檔
     dirty: bool,
+    /// 開機時暫時讀不到存檔（檔案其實是好的）：這個行程不寫檔，免得把好檔蓋掉；只用記憶體裡的紀錄
+    frozen: bool,
 }
 
 impl Ledger {
@@ -74,6 +78,17 @@ impl Ledger {
         }
     }
 
+    /// 上次試的時間比現在還晚＝時鐘被往回調過：把存的時間拉回現在，從現在起算 30 分鐘就能再試。
+    /// 不拉的話要等時鐘走過那個時間、再加 30 分鐘才會再試。只在比較時把它當成不超過現在沒有用（現在減掉它一樣是 0），所以要改存的值
+    pub fn rebase_at(&mut self, key: &AlertKey, now: u64) {
+        if let Some(r) = self.recs.get_mut(key) {
+            if r.at > now {
+                r.at = now;
+                self.dirty = true;
+            }
+        }
+    }
+
     /// 不在名單上的舊紀錄清掉：超過 `KEEP_MS` 的，以及超過 `KEEP_MAX` 筆時最舊的。名單上還開著的視窗一筆都不動
     pub fn prune(&mut self, now: u64, live: &HashSet<AlertKey>) {
         let before = self.recs.len();
@@ -93,12 +108,23 @@ impl Ledger {
         self.dirty
     }
 
-    /// 讀上次存的紀錄；第二項是要記進 log 的話（檔案壞了、讀不到、有幾筆讀不懂）。沒有檔案是正常的，不說話
+    /// 讀上次存的紀錄；第二項是要記進 log 的話（檔案壞了、暫時讀不到、有幾筆讀不懂）。沒有檔案是正常的，不說話。
+    /// 暫時讀不到（防毒鎖檔、權限等，檔案其實是好的）當空的用，但這個行程不寫檔；壞檔、空檔、版本不符照舊當沒有、重寫一份好的
     pub fn load(file: &Path) -> (Ledger, Option<String>) {
-        let text = match std::fs::read_to_string(file) {
+        Self::load_with(file, &|p| std::fs::read_to_string(p))
+    }
+
+    /// `load` 的本體；怎麼讀檔由呼叫端給（測試用它造出「暫時讀不到」，不靠各平台的鎖檔）
+    pub fn load_with(file: &Path, read: &dyn Fn(&Path) -> std::io::Result<String>) -> (Ledger, Option<String>) {
+        let text = match read(file) {
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Ledger::default(), None),
-            Err(e) => return (Ledger::default(), Some(format!("讀不到「試過幾次」的存檔，當作都還沒試過：{e}"))),
+            // 內容不是合法文字＝壞檔，跟下面 JSON 壞掉一樣處理
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return (Ledger::default(), Some("「試過幾次」的存檔壞了，當作都還沒試過".to_string())),
+            Err(e) => {
+                let note = format!("暫時讀不到「試過幾次」的存檔，這次開著 ASN 的期間先只記在記憶體、不覆蓋原本的存檔，重開 ASN 再讀：{e}");
+                return (Ledger { frozen: true, ..Ledger::default() }, Some(note));
+            }
         };
         let Ok(v) = serde_json::from_str::<Value>(&text) else {
             return (Ledger::default(), Some("「試過幾次」的存檔壞了，當作都還沒試過".to_string()));
@@ -118,11 +144,14 @@ impl Ledger {
             }
         }
         let note = (skipped > 0).then(|| format!("「試過幾次」的存檔有 {skipped} 筆讀不懂，已略過"));
-        (Ledger { recs, dirty: false }, note)
+        (Ledger { recs, dirty: false, frozen: false }, note)
     }
 
-    /// 存檔（原子寫入）。成功才把「有改過」清掉，失敗留著，下一輪再存
+    /// 存檔（原子寫入）。成功才把「有改過」清掉，失敗留著，下一輪再存。開機時暫時讀不到存檔的話一律不寫（回錯誤，呼叫端記 log）
     pub fn save(&mut self, file: &Path) -> Result<(), String> {
+        if self.frozen {
+            return Err("開機時暫時讀不到原本的存檔，為了不蓋掉它，這次開著 ASN 的期間不寫檔".to_string());
+        }
         let entries: serde_json::Map<String, Value> = self.recs.iter().map(|(k, r)| (k.as_str().to_string(), json!({ "tries": r.tries, "at": r.at, "count": r.count, "done": r.done }))).collect();
         let body = json!({ "version": alert_key::FILE_VERSION, "entries": entries });
         crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())?;

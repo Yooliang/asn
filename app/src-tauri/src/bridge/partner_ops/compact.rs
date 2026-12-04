@@ -153,7 +153,13 @@ impl PartnerOps {
     /// 接上「試過幾次」的存檔（收發橋建好、接上 PartnerOps 時呼叫一次）：讀回上次存的紀錄，之後每次有改就存。
     /// 沒有檔案是正常的；壞了就當沒有，把原因記進 log
     pub(crate) fn set_compact_store(&self, file: PathBuf) {
-        let (ledger, note) = compact::Ledger::load(&file);
+        let loaded = compact::Ledger::load(&file);
+        self.set_compact_store_with(file, loaded);
+    }
+
+    /// `set_compact_store` 的本體；讀回來的結果由呼叫端給（測試用它造出「暫時讀不到」）。
+    /// 暫時讀不到時，ledger 這個行程不會寫檔（見 `Ledger::save`），所以好檔不會被蓋掉
+    pub(super) fn set_compact_store_with(&self, file: PathBuf, (ledger, note): (compact::Ledger, Option<String>)) {
         if let Some(note) = note {
             self.log.line(&format!("compact: {note}"));
         }
@@ -300,7 +306,8 @@ impl PartnerOps {
                 // 第 2 次沒成功不寄信，只留這一行；之後怎麼走寫清楚，查 log 的人不用推算
                 let tries = st.tracker.tries(&sid);
                 let after = if tries >= compact::MAX_TRIES { "已試滿，不再自動試" } else { "視窗閒下來、又壓縮過就再試" };
-                self.log.line(&format!("compact: 自動交接「{}」第 {tries} 次沒成功（最多 {} 次）：{after}", clean(&name, PARTNER_NAME_MAX), compact::MAX_TRIES));
+                // log 不放視窗名原文，放對話編號（比照 resume_ops 的寫法）
+                self.log.line(&format!("compact: 自動交接 session={} 第 {tries} 次沒成功（最多 {} 次）：{after}", clean(&sid, 80), compact::MAX_TRIES));
             }
             next
         };

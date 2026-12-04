@@ -93,10 +93,13 @@ fn _2705_試滿三次就停_第一次與第三次失敗寄信_第二次只留記
         now += 180 * MIN; // 等了 3 小時還是沒寫完
         mails.push(t.finish(S1, false, now));
     }
-    assert_eq!(kind_of(&mails[0]), Some(&MailKind::FailedRetry));
-    assert_eq!(kind_of(&mails[1]), None, "第 2 次失敗不寄信");
-    assert_eq!(kind_of(&mails[2]), Some(&MailKind::FailedFinal));
-    assert_eq!(t.tries(S1), 3);
+    // 第 1 次寄「會再試」、試滿那一次寄「不再試」、中間的不寄（照 MAX_TRIES 推，不寫死 3）；現在上限是 3，所以第 2 次不寄
+    for (i, m) in mails.iter().enumerate() {
+        let round = i as u32 + 1;
+        let want = if round == MAX_TRIES { Some(&MailKind::FailedFinal) } else if round == 1 { Some(&MailKind::FailedRetry) } else { None };
+        assert_eq!(kind_of(m), want, "第 {round} 次失敗");
+    }
+    assert_eq!(t.tries(S1), MAX_TRIES);
     // 之後壓縮再多次、視窗閒著、隔再久，也不再自動試，只提醒
     now += 24 * 60 * MIN;
     assert_eq!(handovers(&go(&mut t, &[win(S1, 20, true)], now)), 0);
@@ -304,6 +307,113 @@ fn _2705_不在名單上的舊紀錄過期清掉_開著的視窗一筆都不動(
     save(&mut t, &f);
     let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
     assert_eq!(v["entries"].as_object().unwrap().len(), 1);
+}
+
+#[test]
+fn _2705_已關窗的紀錄超過上限就清最舊的_開著的視窗再舊也不動() {
+    let key = |i: usize| AlertKey::of(None, Some(format!("sess-{i:04}-cccc").as_str())).unwrap();
+    let mut l = Ledger::default();
+    // 250 筆已關窗的（編號越大越新，都在 30 天內，只有筆數上限會清到它們），另有 2 個還開著的視窗，其中一個比所有關窗的都舊
+    for i in 0..250 {
+        l.start_attempt(key(i), T0 + i as u64 * MIN, 3);
+    }
+    l.start_attempt(key(900), T0 - 60 * MIN, 3);
+    l.start_attempt(key(901), T0, 3);
+    let live: HashSet<AlertKey> = [key(900), key(901)].into_iter().collect();
+    l.prune(T0 + 300 * MIN, &live);
+    assert_eq!(l.len(), 200 + 2, "已關窗的留最新 200 筆，開著的 2 個照留");
+    assert!(l.get(&key(0)).is_none() && l.get(&key(49)).is_none(), "最舊的 50 筆清掉");
+    assert!(l.get(&key(50)).is_some() && l.get(&key(249)).is_some(), "第 51 筆起到最新的都留著");
+    assert!(l.get(&key(900)).is_some() && l.get(&key(901)).is_some(), "開著的視窗一筆都不動");
+}
+
+// ---------- 存檔暫時讀不到、時鐘往回調 ----------
+
+fn good_ledger_text() -> String {
+    json!({ "version": 2, "entries": { format!("s:{S1}"): { "tries": 2, "at": T0, "count": 4, "done": false } } }).to_string()
+}
+
+#[test]
+fn _2705_存檔暫時讀不到_當空的用但這個行程不寫檔_好檔原封不動_重開讀得回來() {
+    use std::io::{Error, ErrorKind};
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let good = good_ledger_text();
+    std::fs::write(&f, &good).unwrap();
+    for kind in [ErrorKind::PermissionDenied, ErrorKind::Other, ErrorKind::TimedOut] {
+        let busy = move |_: &Path| -> std::io::Result<String> { Err(Error::from(kind)) };
+        let (l, note) = Ledger::load_with(&f, &busy);
+        assert_eq!(l.len(), 0, "{kind:?}：讀不到就是空的，頂多多試幾次");
+        assert!(note.as_deref().is_some_and(|n| n.contains("暫時讀不到") && n.contains("不覆蓋")), "{kind:?}：要記一句 log：{note:?}");
+        let mut t = Tracker::with_ledger(l);
+        // 記憶體裡照常運作：到次數就自動交接、記下試過一次
+        assert_eq!(handovers(&go(&mut t, &[win(S1, 3, true)], T0)), 1, "{kind:?}");
+        assert_eq!(t.tries(S1), 1);
+        assert!(t.ledger_dirty());
+        // 但不寫檔：存檔回錯誤（呼叫端記 log），原本的好檔一個字都沒變，成功收尾也一樣
+        assert!(t.save_ledger(&f).is_err(), "{kind:?}");
+        t.finish(S1, true, T0 + MIN);
+        assert!(t.save_ledger(&f).is_err(), "{kind:?}");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), good, "{kind:?}：好檔不能被蓋掉");
+    }
+    // 下次重啟讀得到：試過 2 次的紀錄還在
+    assert_eq!(reopen(&f).tries(S1), 2);
+}
+
+#[test]
+fn _2705_檔案不存在與內容壞掉不算暫時讀不到_照舊當沒有並可以重寫() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    // 沒有檔案：正常，不說話，之後可以存
+    let (mut l, note) = Ledger::load(&f);
+    assert!(note.is_none());
+    l.start_attempt(AlertKey::of(None, Some(S1)).unwrap(), T0, 3);
+    l.save(&f).expect("沒有檔案時照常存");
+    // 內容不是合法文字（壞檔）：當沒有、記一句，之後可以重寫一份好的
+    std::fs::write(&f, [0xffu8, 0xfe, 0x00, 0x9f]).unwrap();
+    let (mut l, note) = Ledger::load(&f);
+    assert!(note.is_some_and(|n| n.contains("壞了") && n.contains("當作都還沒試過")));
+    l.start_attempt(AlertKey::of(None, Some(S1)).unwrap(), T0, 3);
+    l.save(&f).expect("壞檔要能重寫成好的");
+    assert_eq!(reopen(&f).tries(S1), 1);
+}
+
+/// 真的被別的程式鎖住（防毒掃描就是這樣）：Windows 上開檔時不讓別人讀，讀的那一邊會拿到「共用違規」，也要當成暫時讀不到
+#[cfg(windows)]
+#[test]
+fn _2705_檔案真的被鎖住_也算暫時讀不到_鎖放開後好檔還在() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let good = good_ledger_text();
+    std::fs::write(&f, &good).unwrap();
+    let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
+    let (mut l, note) = Ledger::load(&f);
+    drop(lock);
+    assert!(note.is_some_and(|n| n.contains("暫時讀不到")));
+    l.start_attempt(AlertKey::of(None, Some(S1)).unwrap(), T0, 3);
+    assert!(l.save(&f).is_err(), "鎖放開之後也不寫：這個行程已經不知道檔裡寫什麼了");
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), good);
+}
+
+#[test]
+fn _2705_時鐘往回調_上次試的時間在未來_從現在起算三十分鐘就再試_不用等時鐘走回去() {
+    let mut t = Tracker::default();
+    // 時鐘走在前面（比之後校正的時間快 4 小時）時試了第 1 次，失敗
+    let fast = T0 + 300 * MIN;
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 3, true)], fast)), 1);
+    t.finish(S1, false, fast + MIN);
+    // 校時往回調：現在比存的時間早 4 小時；視窗又多壓縮了一次、閒著
+    let now = T0 + 60 * MIN;
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, true)], now)), 0, "剛發現時間倒退：從現在起算 30 分鐘");
+    // 拉回來的時間也存得進去（重開後不會又變回未來）
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    save(&mut t, &f);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(v["entries"][format!("s:{S1}")]["at"], json!(now), "{v}");
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, true)], now + RETRY_GAP_MS - 1)), 0, "差 1 毫秒");
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 4, true)], now + RETRY_GAP_MS)), 1, "30 分鐘後就再試，不用等時鐘走回 5 小時以後");
 }
 
 // ---------- 通知帶設定的次數 ----------

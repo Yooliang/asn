@@ -373,6 +373,11 @@ impl Tracker {
                     self.ledger.rebase(&key, w.count);
                     r.count = w.count;
                 }
+                if r.at > i.now {
+                    // 校時往回調過：上次試的時間在未來，不拉回現在就要等時鐘走過去再加 30 分鐘（光在比較時夾住沒有用，要改存的值）
+                    self.ledger.rebase_at(&key, i.now);
+                    r.at = i.now;
+                }
                 if !retry_ready(&r, w.count, w.idle, i.now) {
                     s.phase = Phase::Remind(Why::Failed);
                     continue;
@@ -430,7 +435,8 @@ impl Tracker {
         s.phase = Phase::Remind(Why::Failed);
         let kind = match tries {
             t if t >= MAX_TRIES => MailKind::FailedFinal,
-            2 => return None,
+            // 第 1 次之後、試滿之前的失敗只寫 log：不寫死「第 2 次」，改了 `MAX_TRIES` 中間的次數也跟著對
+            t if t > 1 => return None,
             _ => MailKind::FailedRetry,
         };
         Some(Act::Mail { sid: sid.to_string(), name, count, kind, n })

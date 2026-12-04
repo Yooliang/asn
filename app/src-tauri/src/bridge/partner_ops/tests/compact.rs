@@ -1,6 +1,6 @@
 //! 壓縮 N 次自動交接（#1852）的執行端：本機發起的副本、佇列碰不到本機標記、掃描數次數。沿用上層的假作業系統與 rig。
 use super::*;
-use crate::bridge::compact::{Win, LEDGER_FILE};
+use crate::bridge::compact::{Ledger, Win, LEDGER_FILE};
 
 /// 把 sid-220 的對話紀錄寫進 projects：n 個開窗之後的壓縮標記，另有 1 個開窗之前的
 fn write_compacts(r: &Rig, after: usize) {
@@ -256,6 +256,8 @@ async fn _2705_上次沒成功_視窗閒下來又壓縮過_就再試_第二次�
     r.ops.compact_round(true, 3, quota_ok).await;
     assert_eq!(ledger_entry(&file)["tries"], json!(2), "又試了一次");
     assert!(wait_for(|| r.log.has("第 2 次沒成功")).await, "{:?}", r.log.recent());
+    let line = r.log.recent().into_iter().find(|l| l.contains("第 2 次沒成功")).unwrap();
+    assert!(line.contains("session=sid-220") && !line.contains("目標"), "這句 log 放對話編號、不放視窗名原文：{line}");
     assert!(r.log.has("等了很久"), "失敗的原因是舊視窗沒寫完交接檔：{:?}", r.log.recent());
     tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     assert!(got.lock().unwrap().is_empty(), "第 2 次失敗不寄信：{:?}", got.lock().unwrap());
@@ -314,6 +316,26 @@ async fn _2705_存檔壞了當沒有_記進_log_照常交接並重寫一份好�
     assert!(r.log.has("存檔壞了，當作都還沒試過"), "{:?}", r.log.recent());
     r.ops.compact_round(true, 3, quota_ok).await;
     assert_eq!(ledger_entry(&file)["tries"], json!(1), "當作新的：照常試第 1 次，並重寫成好的檔");
+}
+
+#[tokio::test]
+async fn _2705_存檔暫時讀不到_記一句_log_照常用記憶體交接_但不覆蓋原本的好檔() {
+    let r = rig(Opt::default());
+    register_partner(&r);
+    write_compacts(&r, 3);
+    let file = r.tmp.path().join(LEDGER_FILE);
+    seed_ledger(&file, 2, NOW - 4 * 60 * MIN, 1); // 檔案其實是好的：已經試過 2 次
+    let before = std::fs::read_to_string(&file).unwrap();
+    // 開機時剛好被防毒軟體鎖著：這個行程讀不到（用注入的讀檔結果造出來，不靠各平台的鎖檔）
+    let busy = |_: &Path| -> std::io::Result<String> { Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)) };
+    r.ops.set_compact_store_with(file.clone(), Ledger::load_with(&file, &busy));
+    assert!(r.log.has("暫時讀不到") && r.log.has("不覆蓋"), "不准靜默：{:?}", r.log.recent());
+    r.ops.compact_round(true, 3, quota_ok).await;
+    assert!(wait_for(|| r.log.has("交接「目標」完成")).await, "存檔讀不到也要照常交接：{:?}", r.log.recent());
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await; // 交接收尾那一次存檔也跑完
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before, "好檔不能被蓋掉：試過 2 次的紀錄要留給下次重啟");
+    assert_eq!(r.log.count("存不下「自動交接試過幾次」的紀錄"), 1, "不寫檔這件事也記一次 log：{:?}", r.log.recent());
+    assert!(!r.terminated().is_empty(), "舊視窗照樣關了");
 }
 
 #[tokio::test]
