@@ -427,7 +427,7 @@ impl AcpAdmin for AcpAdminImpl {
             return Err(e);
         }
         let w = (env.make)(Arc::new(old.renamed_cfg(new_name)));
-        w.mark_renamed(&current, old.pending_intro());
+        w.mark_renamed(&crate::partner::id::DisplayName::new(&current), old.pending_intro());
         ws[i] = Slot { key: key.clone(), name: new_name.to_string(), handle: w.clone() };
         drop(ws);
         w.start();

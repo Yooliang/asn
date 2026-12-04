@@ -15,9 +15,9 @@ use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// 名單條目名（「pi #1234（前景）」「pi · MiniMax #1234（前景）」）→ pid。不是程序條目的名字回 None
-pub fn proc_pid(name: &str) -> Option<u32> {
-    let n = name.trim();
+/// 名單上程序條目的標籤（「pi #1234（前景）」「pi · MiniMax #1234（前景）」，使用者自己在終端機開的，不是夥伴）→ pid。不是程序條目的標籤回 None
+pub fn proc_pid(entry_label: &str) -> Option<u32> {
+    let n = entry_label.trim();
     let lower = n.to_lowercase();
     let rest = lower.strip_prefix("pi")?;
     // 「pi」後面要是分隔（空白、#、·），不是別的字（pico、pip…）
