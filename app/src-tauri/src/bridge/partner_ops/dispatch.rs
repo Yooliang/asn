@@ -187,7 +187,7 @@ impl PartnerOps {
     pub(super) fn execute_pi_partner(&self, op: &Op, partner: &Partner) -> OpResult {
         match self.pi_window_of(partner) {
             // 切換模型、改名、關閉底下照登記的視窗名找（`read_windows` 讀出來的名字不重複），交給它找到的那一扇的名字
-            Some(window) => self.execute_pi(&Op { name: window.name, ..op.clone() }),
+            Some(window) => self.execute_pi(&Op { name: window.name.clone(), ..op.clone() }, &window),
             None => match op.op.as_str() {
                 "resume" => self.resume(op),
                 "restart" | "remove" => failed(UNSUPPORTED),

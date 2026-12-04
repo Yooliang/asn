@@ -238,9 +238,9 @@ mod tests {
 
     /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少。
     /// 新的比對請走 `window_called`／`claude_name_taken`／`live_hits`。清單裡的每一處理由：
-    /// pi 的登記檔（現名對現名）、reopen 收舊 pid 與等新視窗（現名對現名，逐字才對，註解已寫明）、
+    /// reopen 收舊 pid 與等新視窗（現名對現名，逐字才對，註解已寫明）、
     /// 兩處「新名字和現在一樣」（新名字一定先過規則）。喚醒的「已在線上」與「現名與手機給的名字是否不同」
-    /// 都已改問 `window_called`，這兩條不在清單裡
+    /// 都已改問 `window_called`，這兩條不在清單裡；pi 的登記檔已改照對話編號認視窗，也不在清單裡
     #[test]
     fn 守門_遠端操作比對名字只准經比較函式() {
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
@@ -254,7 +254,6 @@ mod tests {
             }
         }
         let want = expect(&[
-            ("bridge/partner_ops/engine_ops.rs == op.name", 1),
             ("bridge/partner_ops/basic_ops.rs == t.name", 1),
             ("bridge/partner_ops/basic_ops.rs == new_name", 1),
             ("bridge/partner_ops/basic_ops.rs != Some(new_name)", 1),
