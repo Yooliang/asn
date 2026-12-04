@@ -9,8 +9,9 @@ fn iso(ms: u64) -> String {
 fn boundary(ms: u64) -> String {
     json!({ "type": "system", "subtype": "compact_boundary", "timestamp": iso(ms), "content": "Conversation compacted" }).to_string()
 }
+/// 讀不到用量的視窗（沒有狀態檔）：走「壓縮完才叫」，已壓縮次數 ≥ N 才觸發（用量與輪數的規則見 tests_rounds.rs）
 fn win(sid: &str, name: &str, count: u32) -> Win {
-    Win { sid: sid.into(), name: name.into(), count, custom_config: false, idle: true }
+    Win { sid: sid.into(), name: name.into(), count, custom_config: false, context: None, last_compact_ms: 0 }
 }
 fn ok_quota() -> Quota {
     Quota::Known { five: 62.0, week: 55.0 }
@@ -18,7 +19,7 @@ fn ok_quota() -> Quota {
 fn run(t: &mut Tracker, wins: &[Win], enabled: bool, n: u32, q: &Quota, manual: &[String]) -> Vec<Act> {
     t.step(&Input { wins, enabled, n, quota: q, manual, now: T0 })
 }
-fn handovers(a: &[Act]) -> usize {
+pub(super) fn handovers(a: &[Act]) -> usize {
     a.iter().filter(|x| matches!(x, Act::Handover { .. })).count()
 }
 
@@ -61,10 +62,12 @@ fn 對話紀錄檔只讀新增的部分_寫到一半的行下次再算() {
     assert_eq!(pr.advance(T0).unwrap(), 1, "沒換行的行先不算");
     writeln!(f).unwrap();
     assert_eq!(pr.advance(T0).unwrap(), 2);
+    assert_eq!(pr.last_ms, T0 + 20, "最近一筆壓縮標記的時間：用量讀數要比它新才算數");
     assert_eq!(pr.advance(T0).unwrap(), 2, "沒新增就不重複算");
     // 檔案被換成更短的：從頭數
     std::fs::write(&p, format!("{}\n", boundary(T0 + 30))).unwrap();
     assert_eq!(pr.advance(T0).unwrap(), 1);
+    assert_eq!(pr.last_ms, T0 + 30, "換檔重數，時間跟著重算");
 }
 
 #[test]
@@ -216,7 +219,7 @@ fn 守門_狀態用_session_當鍵_同名新視窗不繼承舊視窗的請交接
 
 #[test]
 fn 自動交接失敗_同一輪不重試_畫面請交接並寄一次信_人按交接隨時可以再來() {
-    // 失敗後什麼時候再自動試（又壓縮、隔 30 分鐘、閒置）見 tests_retry.rs；這裡只釘「失敗當下」與手動
+    // 失敗後下一輪什麼時候再叫見 tests_retry.rs；這裡只釘「失敗當下」與手動
     let mut t = Tracker::default();
     let w = [win("s1", "a", 3)];
     run(&mut t, &w, true, 3, &ok_quota(), &[]);
@@ -261,7 +264,6 @@ fn 信的欄位對得上後台() {
     assert_eq!(mail_fields(&MailKind::Remind(Why::Off)).0, "remind_off");
     assert_eq!(mail_fields(&MailKind::Remind(Why::Failed)).0, "remind_failed", "舊橋寄的種類，後台仍認得");
     assert_eq!(mail_fields(&MailKind::FailedRetry), ("remind_failed_retry", None, None));
-    assert_eq!(mail_fields(&MailKind::FailedAgain), ("remind_failed_again", None, None));
 }
 
 #[test]

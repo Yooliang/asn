@@ -22,7 +22,7 @@ pub(crate) struct CompactState {
     custom_why: SessionIdTable<String>,
     /// sid → 這一輪判成讀不到額度的原因代碼（#2409，只給 log 用）
     reasons: SessionIdTable<String>,
-    /// 「試過幾次」的存檔位置（#2705，機器資料夾裡的 `compact-handoff.json`）；沒接上＝只記在記憶體（測試）
+    /// 「叫過哪一輪」的存檔位置（#2705，機器資料夾裡的 `compact-handoff.json`）；沒接上＝只記在記憶體（測試）
     store: Option<PathBuf>,
     /// 存不下來的那句話已經記過了：同一個毛病不用每輪都記
     save_warned: bool,
@@ -39,7 +39,7 @@ impl CompactState {
             Ok(()) => self.save_warned = false,
             Err(e) if !self.save_warned => {
                 self.save_warned = true;
-                log.line(&format!("compact: 存不下「自動交接試過幾次」的紀錄，重開 ASN 前先記在記憶體：{}", clean(&e, 120)));
+                log.line(&format!("compact: 存不下「自動交接叫過哪一輪」的紀錄，重開 ASN 前先記在記憶體：{}", clean(&e, 120)));
             }
             Err(_) => {}
         }
@@ -150,7 +150,7 @@ impl PartnerOps {
             .or_else(|| directory.by_session(&sid.parse().ok()?))
     }
 
-    /// 接上「試過幾次」的存檔（收發橋建好、接上 PartnerOps 時呼叫一次）：讀回上次存的紀錄，之後每次有改就存。
+    /// 接上「叫過哪一輪」的存檔（收發橋建好、接上 PartnerOps 時呼叫一次）：讀回上次存的紀錄，之後每次有改就存。
     /// 沒有檔案是正常的；壞了就當沒有，把原因記進 log
     pub(crate) fn set_compact_store(&self, file: PathBuf) {
         let loaded = compact::Ledger::load(&file);
@@ -193,7 +193,9 @@ impl PartnerOps {
                 st.progress.insert(sid.to_string(), Progress::new(path));
             }
             let Some(pr) = st.progress.get_mut(sid) else { continue };
-            match pr.advance(since) {
+            let advanced = pr.advance(since);
+            let last_compact_ms = pr.last_ms;
+            match advanced {
                 Ok(count) => {
                     // 視窗是不是可能用自訂設定資料夾：ASN 讀不到別的程序在 Windows 上的環境變數，所以保守——任何來源看得到就當讀不到
                     let mut chain = vec![pid];
@@ -205,9 +207,9 @@ impl PartnerOps {
                         Some(w) => st.custom_why.insert(sid.to_string(), w),
                         None => st.custom_why.remove(sid),
                     };
-                    // 閒置＝對話的 session 檔 status 明確是 idle（沿用換班、切換模型判斷視窗閒置的同一個函式）；自動交接失敗後要等到閒置才再試
-                    let idle = switch::is_idle(s.get("status").and_then(Value::as_str));
-                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, idle })
+                    // 上下文用量：外掛狀態檔的 context.percent 與那份檔的寫入時間（效期與名單用的同一份判斷）；讀不到就是 None，退回壓縮完才叫
+                    let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
+                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
@@ -237,12 +239,14 @@ impl PartnerOps {
         let me = self.clone();
         let acts = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
-            // 額度只在有視窗到次數時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒
-            let (quota, quota_why) = if wins.iter().any(|w| w.count >= n) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
+            // 額度只在有視窗輪數到 N 時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒。
+            // 這是「可能要叫」的寬鬆條件（沒看用量、也沒看這一輪叫過沒有）：真正要不要叫由狀態機判斷
+            let near = |w: &Win| compact::round_of(w.count) >= n;
+            let (quota, quota_why) = if wins.iter().any(near) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
             // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
             let prev = std::mem::take(&mut st.reasons);
-            for w in wins.iter().filter(|w| w.count >= n) {
+            for w in wins.iter().filter(|w| near(w)) {
                 let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
                 if let Some(r) = why {
                     // 額度資料沒有 5 小時窗、改只看每週：每個視窗記一次，讓人分得出走的是哪條路（只有代碼，不含帳號）
@@ -260,7 +264,7 @@ impl PartnerOps {
             }
             let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual, now });
             compact::publish_view(st.tracker.view());
-            // 開始試的當下就存：交接做到一半 ASN 被關掉，重開後這一次也算試過
+            // 叫的當下就存：交接做到一半 ASN 被關掉，重開後這一輪也算叫過
             st.persist(&me.log);
             acts
         })
@@ -303,10 +307,10 @@ impl PartnerOps {
             compact::publish_view(st.tracker.view());
             st.persist(&self.log);
             if !ok && auto {
-                // 只有第 1 次與第 `AGAIN_NOTICE_AT` 次沒成功才寄信，其餘（第 2 次、第 4 次起）只留這一行；沒有次數上限，之後怎麼走寫清楚，查 log 的人不用推算
-                let tries = st.tracker.tries(&sid);
+                // 每一輪只叫一次，所以失敗信每一輪最多一封（信由 `next` 帶出去）；這一行寫清楚之後怎麼走，查 log 的人不用推算
+                let round = st.tracker.last_called(&sid);
                 // log 不放視窗名原文，放對話編號（比照 resume_ops 的寫法）
-                self.log.line(&format!("compact: 自動交接 session={} 第 {tries} 次沒成功：視窗閒下來、又壓縮過就再試", clean(&sid, 80)));
+                self.log.line(&format!("compact: 自動交接 session={} 第 {round} 輪叫了沒成功：下一輪快滿時再叫一次", clean(&sid, 80)));
             }
             next
         };

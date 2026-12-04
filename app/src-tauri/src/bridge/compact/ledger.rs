@@ -1,14 +1,13 @@
-//! 壓縮 N 次自動交接「試過幾次」的紀錄（#2705）：存在硬碟，ASN 重開前後的行為一致。
+//! 壓縮自動交接「每一輪只叫一次」的紀錄（#2705）：存在硬碟，ASN 重開前後的行為一致。
 //!
-//! 以前「這個視窗試過了」只記在記憶體：自動交接失敗後狀態機就不再試，重開 ASN 才又觸發，視窗一路壓縮到十幾次也沒人再叫它交接。
-//! 現在失敗後只要又多壓縮、隔夠久、視窗閒置就再試，試的次數沒有上限（`tries` 只拿來決定寄哪一封失敗信）。
-//! 現在每個對話記四樣：試了幾次（`tries`）、最後一次開始試的時間（`at`）、那時壓縮了幾次（`count`）、交接成功了沒有（`done`）。
+//! 輪＝已壓縮次數＋1（開窗到第 1 次壓縮是第 1 輪）。每個對話記三樣：最後一次叫夥伴交接是在第幾輪（`round`）、
+//! 那一刻的時間（`at`，只給清舊紀錄用）、交接成功了沒有（`done`）。同一輪叫過就不再叫；壓縮進下一輪，才有下一次機會。
 //!
 //! 檔案 `compact-handoff.json` 放在機器資料夾，寫法照 `wait-alerts.json`：鍵是 `AlertKey`（`s:<對話編號>`）、帶 `version:2`、原子寫入；
-//! 沒有檔案就是空的，壞了也當沒有（回一句要記進 log 的話），頂多多試幾次，不會讓橋起不來。
-//! 但「暫時讀不到」（例如防毒軟體鎖著檔）和「壞了」不一樣：那個檔其實是好的，重寫會把試過幾次全蓋掉。
+//! 沒有檔案就是空的，壞了也當沒有（回一句要記進 log 的話），頂多多叫一次，不會讓橋起不來。
+//! 但「暫時讀不到」（例如防毒軟體鎖著檔）和「壞了」不一樣：那個檔其實是好的，重寫會把叫過哪一輪全蓋掉。
 //! 所以暫時讀不到時，這個行程只用記憶體裡的紀錄、不寫檔（`frozen`），重開 ASN 再讀。
-//! 「開始試」的當下就記（不是做完才記），所以交接做到一半 ASN 就被關掉，重開後那一次算已經試過一次。
+//! 「叫」的當下就記（不是做完才記），所以交接做到一半 ASN 就被關掉，重開後那一輪算已經叫過。
 use crate::bridge::alert_key::{self, AlertKey};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -23,12 +22,10 @@ const KEEP_MAX: usize = 200;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rec {
-    /// 自動交接試了幾次（開始就算一次）
-    pub tries: u32,
-    /// 最後一次開始試的時間（毫秒）；交接成功時是成功的時間
+    /// 最後一次叫夥伴交接是在第幾輪（0＝還沒叫過）
+    pub round: u32,
+    /// 最後一次叫的時間（毫秒）；交接成功時是成功的時間。只用來清舊紀錄
     pub at: u64,
-    /// 最後一次開始試的當下，視窗壓縮了幾次
-    pub count: u32,
     /// 交接成功了（舊視窗已關）：名單上又閃出舊視窗也不再觸發
     pub done: bool,
 }
@@ -51,13 +48,16 @@ impl Ledger {
         self.recs.len()
     }
 
-    /// 自動交接開始試：次數加一，記下時間與當下的壓縮次數。
-    /// 試的次數沒有上限，所以用飽和加：算到頂也停在最大值，不溢位（溢位會從 0 重算，等於又寄一次第 1 次的信）
-    pub fn start_attempt(&mut self, key: AlertKey, now: u64, count: u32) {
+    /// 這一輪（或更後面的輪）已經叫過了
+    pub fn called(&self, key: &AlertKey, round: u32) -> bool {
+        self.recs.get(key).is_some_and(|r| r.round >= round)
+    }
+
+    /// 在第 `round` 輪叫夥伴交接：記下輪數與時間
+    pub fn mark_called(&mut self, key: AlertKey, round: u32, now: u64) {
         let r = self.recs.entry(key).or_default();
-        r.tries = r.tries.saturating_add(1);
+        r.round = round;
         r.at = now;
-        r.count = count;
         r.done = false;
         self.dirty = true;
     }
@@ -70,22 +70,11 @@ impl Ledger {
         self.dirty = true;
     }
 
-    /// 壓縮次數比上次試的時候還少＝這個視窗重新算過（接回舊對話時舊的壓縮不算）：把基準降下來，之後多壓縮一次才算「又多壓縮過」
-    pub fn rebase(&mut self, key: &AlertKey, count: u32) {
+    /// 現在的輪數比紀錄裡叫過的還小＝這個視窗重新算過（接回舊對話時舊的壓縮不算，輪數從 1 重來）：叫過的紀錄作廢，不然要等輪數追過舊的才會再叫
+    pub fn forget_if_ahead(&mut self, key: &AlertKey, round: u32) {
         if let Some(r) = self.recs.get_mut(key) {
-            if count < r.count {
-                r.count = count;
-                self.dirty = true;
-            }
-        }
-    }
-
-    /// 上次試的時間比現在還晚＝時鐘被往回調過：把存的時間拉回現在，從現在起算 30 分鐘就能再試。
-    /// 不拉的話要等時鐘走過那個時間、再加 30 分鐘才會再試。只在比較時把它當成不超過現在沒有用（現在減掉它一樣是 0），所以要改存的值
-    pub fn rebase_at(&mut self, key: &AlertKey, now: u64) {
-        if let Some(r) = self.recs.get_mut(key) {
-            if r.at > now {
-                r.at = now;
+            if r.round > round {
+                r.round = 0;
                 self.dirty = true;
             }
         }
@@ -122,18 +111,18 @@ impl Ledger {
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Ledger::default(), None),
             // 內容不是合法文字＝壞檔，跟下面 JSON 壞掉一樣處理
-            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return (Ledger::default(), Some("「試過幾次」的存檔壞了，當作都還沒試過".to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return (Ledger::default(), Some(BROKEN.to_string())),
             Err(e) => {
-                let note = format!("暫時讀不到「試過幾次」的存檔，這次開著 ASN 的期間先只記在記憶體、不覆蓋原本的存檔，重開 ASN 再讀：{e}");
+                let note = format!("暫時讀不到「自動交接叫過哪一輪」的存檔，這次開著 ASN 的期間先只記在記憶體、不覆蓋原本的存檔，重開 ASN 再讀：{e}");
                 return (Ledger { frozen: true, ..Ledger::default() }, Some(note));
             }
         };
         let Ok(v) = serde_json::from_str::<Value>(&text) else {
-            return (Ledger::default(), Some("「試過幾次」的存檔壞了，當作都還沒試過".to_string()));
+            return (Ledger::default(), Some(BROKEN.to_string()));
         };
         let version = v.get("version").and_then(Value::as_u64);
         let Some(entries) = v.get("entries").and_then(Value::as_object) else {
-            return (Ledger::default(), Some("「試過幾次」的存檔格式不對，當作都還沒試過".to_string()));
+            return (Ledger::default(), Some("「自動交接叫過哪一輪」的存檔格式不對，當作都還沒叫過".to_string()));
         };
         let mut recs = BTreeMap::new();
         let mut skipped = 0usize;
@@ -145,7 +134,7 @@ impl Ledger {
                 _ => skipped += 1,
             }
         }
-        let note = (skipped > 0).then(|| format!("「試過幾次」的存檔有 {skipped} 筆讀不懂，已略過"));
+        let note = (skipped > 0).then(|| format!("「自動交接叫過哪一輪」的存檔有 {skipped} 筆讀不懂，已略過"));
         (Ledger { recs, dirty: false, frozen: false }, note)
     }
 
@@ -154,7 +143,7 @@ impl Ledger {
         if self.frozen {
             return Err("開機時暫時讀不到原本的存檔，為了不蓋掉它，這次開著 ASN 的期間不寫檔".to_string());
         }
-        let entries: serde_json::Map<String, Value> = self.recs.iter().map(|(k, r)| (k.as_str().to_string(), json!({ "tries": r.tries, "at": r.at, "count": r.count, "done": r.done }))).collect();
+        let entries: serde_json::Map<String, Value> = self.recs.iter().map(|(k, r)| (k.as_str().to_string(), json!({ "round": r.round, "at": r.at, "done": r.done }))).collect();
         let body = json!({ "version": alert_key::FILE_VERSION, "entries": entries });
         crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())?;
         self.dirty = false;
@@ -162,7 +151,9 @@ impl Ledger {
     }
 }
 
-/// 存檔裡的一筆：四個欄位都要在、型別要對，缺一個就整筆略過
+const BROKEN: &str = "「自動交接叫過哪一輪」的存檔壞了，當作都還沒叫過";
+
+/// 存檔裡的一筆：三個欄位都要在、型別要對，缺一個就整筆略過
 fn rec_of(x: &Value) -> Option<Rec> {
-    Some(Rec { tries: u32::try_from(x.get("tries")?.as_u64()?).ok()?, at: x.get("at")?.as_u64()?, count: u32::try_from(x.get("count")?.as_u64()?).ok()?, done: x.get("done")?.as_bool()? })
+    Some(Rec { round: u32::try_from(x.get("round")?.as_u64()?).ok()?, at: x.get("at")?.as_u64()?, done: x.get("done")?.as_bool()? })
 }
