@@ -301,3 +301,38 @@ textarea,input{user-select:text;-webkit-user-select:text}
 
 /* 這支檔案切成四份（#2479 清債，只搬不改）：後面的規則在 parts/style-shell.css、parts/style-chat-media.css、parts/style-settings.css，
    各頁用 <link> 依序載入（style.css → 這三份 → 其他樣式檔），層疊順序跟切開前相同。 */
+
+/* 對話底部用量列（#2708）：閒著時佔用最下面那一條（.typing）；電腦與手機共用，手機的加大尺寸在 mobile.css。顏色一律用主題變數，三套外觀只換變數與少數覆寫（modern.css、line.css） */
+.usage-strip{height:auto;min-height:var(--sp-5);padding:0 14px;overflow:visible;white-space:nowrap;font-size:var(--fs-2);color:var(--fg);display:flex;align-items:center}
+.usage-strip-off{display:none}
+.usage-bar{position:relative;display:flex;align-items:center;gap:var(--sp-3);width:100%;min-width:0;min-height:var(--sp-5);white-space:nowrap}
+.usage-grow{flex:1 1 0;min-width:0}
+.usage-acct{display:inline-flex;align-items:center;gap:var(--sp-1);min-width:0;color:var(--fg)}
+.usage-acct .usage-ic-claude{color:var(--away)}
+.usage-mail{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.usage-item{position:relative;display:inline-flex;align-items:center;gap:var(--sp-1);flex:none}
+.usage-item b{font-weight:600;color:var(--fg)}
+.usage-ic{flex:none;color:var(--muted)}
+.usage-meter{display:inline-block;flex:none;width:96px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.usage-meter i{display:block;height:100%;border-radius:inherit}
+.usage-meter i.tone-ok{background:var(--kit-ok)}
+.usage-meter i.tone-mid{background:var(--kit-warn)}
+.usage-meter i.tone-high{background:var(--kit-fail)}
+.usage-meter.is-pending{width:56px}
+.usage-compact.is-hot b{padding:0 var(--sp-2);border-radius:999px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--kit-warn)}
+.usage-none{display:inline-flex;align-items:center;gap:var(--sp-1);color:var(--muted)}
+.usage-bad{color:var(--kit-fail);white-space:normal}
+.usage-recalc{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:22px;padding:0;border:1px solid var(--line);border-radius:var(--radius-1);background:var(--panel);color:var(--title-fg);cursor:pointer}
+.usage-recalc:hover:not([aria-disabled="true"]){border-color:var(--accent)}
+.usage-recalc.is-stale{background:var(--warn-bg);border-color:var(--warn-line)}
+.usage-recalc[aria-disabled="true"]{opacity:.55;cursor:default}
+.usage-recalc.is-busy .usage-ic{animation:asn-spin 1s linear infinite}
+.usage-dot{position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:var(--away);border:1px solid var(--panel)}
+.usage-pop{display:none;position:absolute;right:0;bottom:calc(100% + var(--sp-2));min-width:200px;padding:var(--sp-2) var(--sp-3);flex-direction:column;gap:var(--sp-1);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:var(--radius-1);box-shadow:var(--shadow-pop);white-space:nowrap;z-index:5}
+.usage-tokens:hover .usage-pop,.usage-tokens:focus .usage-pop,.usage-tokens:focus-within .usage-pop{display:flex}
+.usage-pop-h{display:flex;align-items:center;gap:var(--sp-1);font-weight:600}
+.usage-row{display:flex;justify-content:space-between;gap:var(--sp-4)}
+.usage-row.is-sub{padding-left:var(--sp-3);color:var(--muted)}
+.usage-row.is-sub b{font-weight:400;color:var(--muted)}
+.usage-pop-cache{padding-top:var(--sp-1);border-top:1px solid var(--line);color:var(--muted)}
+.usage-bubble{position:absolute;right:0;bottom:calc(100% + 6px);max-width:260px;padding:var(--sp-1) var(--sp-3);border-radius:var(--radius-1);background:var(--kit-toast-bg);color:var(--kit-toast-fg);box-shadow:var(--shadow-pop);white-space:normal;z-index:5}

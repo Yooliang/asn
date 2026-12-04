@@ -17,6 +17,23 @@ export function modOf(m) {
     reason: typeof m.reason === 'string' ? m.reason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120) : '',
   }
 }
+
+// 後台給的用量（a.usage，選填，#2708）→ 畫面用的 friend.usage。後台欄位 snake_case：compact、compact_limit、tokens{total,here,before,sub,cache_read}（before、sub 放 tokens 裡或 usage 頂層都收）、age_s（距今幾秒，後台算好；舊寫法 age_sec 也收）、device。
+// 舊後台沒有 a.usage、格式不對、或裡面什麼數字都沒有 → null（畫面走「無用量資料」）。帳號信箱不在這裡（畫面從既有帳號對照取）；內容用量百分比用名單的 contextPct。
+const usageNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
+export function usageOf(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const tk = raw.tokens && typeof raw.tokens === 'object' ? raw.tokens : null
+  const total = usageNum(tk?.total)
+  const tokens = total === null ? null : { total, here: usageNum(tk.here), before: usageNum(tk.before ?? raw.before), sub: usageNum(tk.sub ?? raw.sub), cacheRead: usageNum(tk.cache_read) }
+  const compact = usageNum(raw.compact)
+  if (compact === null && !tokens) return null
+  return {
+    has: true, account: null, ctxPct: null, compact, compactLimit: usageNum(raw.compact_limit), tokens,
+    ageSec: usageNum(raw.age_s ?? raw.age_sec), device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
+    calc: 'idle', calcError: '',
+  }
+}
 /**
  * 「設備」層級的在線狀態（#1830）：這台設備上有沒有任何條目在名單裡。buildFriends 對在線條目只會給出這幾種
  * （statusOf／等待認出的條目 awaiting／程序條目 running）。白名單：offline、通知對話的 none、空值、不認得的值一律不算在線。
@@ -134,6 +151,7 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [])
         deviceMod: modOf(m.claude_mod),   // 這台電腦的外掛狀態（選填；舊後台沒有＝null）
         onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcEntry(a)),
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
+        usage: usageOf(a.usage),   // 用量（選填；離線的夥伴也帶最後一份；舊後台沒有＝null）
         archived: a.archived === true,   // 封存（記在帳號層；舊後台沒有這個鍵＝沒封存）。每次名單都明寫，才不會被記住的舊值蓋掉
         ...(pid ? { partnerId: pid } : {}),   // 夥伴代號：好友的鍵、查往來記錄與交接檔資料夾、對電腦版命令認人都靠它，不顯示
       })

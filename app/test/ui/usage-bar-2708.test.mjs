@@ -1,0 +1,248 @@
+// #2708 用量列的畫面：電腦與手機共用的 UsageBar／UsageSheet、接進 ChatPane（取代「上次接收訊息」、正在發生的事照舊優先）、手機開關、樣式與守門。
+// 真的掛載（happy-dom 不排版：尺寸與顏色用樣式原文檢查，真畫面用 test/smoke 或預覽頁截圖）。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
+import { usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+import { styleCss } from '../helpers/ui-css.mjs'
+
+const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
+const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
+globalThis.Vue = probe.Vue
+const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+probe.unmount()
+if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
+
+const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
+const MAIL = 'x@example.test'
+const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
+const F = (o = {}, u = U()) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', contextPct: 62, partnerId: 'p_' + 'a'.repeat(20), usage: u, ...o })
+const view = (f = F(), o = {}) => usageView(f, { account: { vendor: 'claude', email: MAIL }, ...o })
+const barText = m => { const c = m.find('.usage-bar').cloneNode(true); c.querySelectorAll('.usage-pop,.usage-bubble').forEach(e => e.remove()); return c.textContent.replace(/\s+/g, ' ').trim() }
+
+test('電腦：條上只有圖示和數字、帳號信箱；沒有「內容」「壓縮」「累積」字樣、電腦名、N 分鐘前', () => {
+  const m = mountComponent(UsageBar, { view: view(F({}, U({ ageSec: 7200 }))), phone: false })
+  try {
+    const t = barText(m)
+    assert.ok(t.includes(MAIL) && t.includes('62%') && t.includes('168 萬'), t)
+    assert.doesNotMatch(t, /內容|壓縮|累積|工作機|分鐘前|小時前|請交接/)
+    assert.equal(m.findAll('svg.usage-ic').length >= 4, true, '圖示用內嵌 SVG')
+    assert.ok(m.find('.usage-acct .usage-ic-claude'), 'Claude 用星芒圖示')
+    assert.equal(m.find('.usage-meter i').getAttribute('class'), 'tone-ok')
+    assert.equal(m.find('.usage-meter i').style.width, '62%')
+  } finally { m.unmount() }
+})
+
+test('電腦：非 Claude 的帳號用通用圖示；沒給帳號就沒有帳號那一塊', () => {
+  const a = mountComponent(UsageBar, { view: usageView(F(), { account: { vendor: 'codex', email: MAIL } }) })
+  const b = mountComponent(UsageBar, { view: usageView(F()) })
+  try { assert.ok(a.find('.usage-acct .usage-ic-vendor')); assert.equal(a.find('.usage-ic-claude'), null); assert.equal(b.find('.usage-acct'), null) } finally { a.unmount(); b.unmount() }
+})
+
+test('長條顏色跟著百分比：黃、紅各一例；壓縮到上限的數字帶琥珀色標記，且條上沒有「請交接」', () => {
+  const y = mountComponent(UsageBar, { view: view(F({ contextPct: 75 })) })
+  const r = mountComponent(UsageBar, { view: view(F({ contextPct: 91 }, U({ compact: 3, compactLimit: 3 }))) })
+  try {
+    assert.equal(y.find('.usage-meter i').className, 'tone-mid')
+    assert.equal(r.find('.usage-meter i').className, 'tone-high')
+    assert.ok(r.find('.usage-compact.is-hot')); assert.equal(y.find('.usage-compact.is-hot'), null)
+    assert.equal(r.find('.usage-compact').getAttribute('title'), '已壓縮 3 次，請交接'); assert.doesNotMatch(barText(r), /請交接/)
+  } finally { y.unmount(); r.unmount() }
+})
+
+test('沒有用量資料：電腦＝帳號＋「無用量資料」，手機＝只有「無用量資料」；沒有長條、數字、重新計算鈕', () => {
+  const v = view(F({ engine: 'codex' }))
+  const d = mountComponent(UsageBar, { view: v, phone: false })
+  const p = mountComponent(UsageBar, { view: v, phone: true })
+  try {
+    assert.equal(barText(d), `${MAIL}無用量資料`); assert.equal(barText(p), '無用量資料')
+    for (const m of [d, p]) { assert.equal(m.find('.usage-meter'), null); assert.equal(m.find('.usage-recalc'), null); assert.doesNotMatch(barText(m), /\b0\b/) }
+  } finally { d.unmount(); p.unmount() }
+})
+
+test('資料太舊：只有重新計算鈕變黃加小黃點，停住（title）才說「資料是 N 小時前的（電腦名）」；新資料沒有黃點', () => {
+  const old = mountComponent(UsageBar, { view: view(F({}, U({ ageSec: 3 * 3600 }))) })
+  const fresh = mountComponent(UsageBar, { view: view() })
+  try {
+    assert.ok(old.find('.usage-recalc.is-stale .usage-dot'))
+    assert.match(old.find('.usage-recalc').getAttribute('title'), /資料是 3 小時前的（工作機）/)
+    assert.equal(fresh.find('.usage-dot'), null); assert.equal(fresh.find('.usage-recalc.is-stale'), null)
+    assert.equal(old.findAll('.is-stale').length, 1, '只有按鈕變黃')
+  } finally { old.unmount(); fresh.unmount() }
+})
+
+test('計算中：按鈕轉圈變灰（aria-disabled 並說明）、token 數字不顯示改放佔位；點下去不再發重新計算', async () => {
+  const m = mountComponent(UsageBar, { view: view(F(), { local: { running: true, error: '' } }) })
+  try {
+    const b = m.find('.usage-recalc')
+    assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.match(b.getAttribute('title'), /正在重新計算/)
+    assert.equal(m.find('.usage-tokens b'), null); assert.ok(m.find('.usage-tokens .is-pending'))
+    await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
+    assert.match(m.find('.usage-bubble').textContent, /正在重新計算/, '按了變灰的鈕，就地說明，不靜默')
+  } finally { m.unmount() }
+})
+
+test('失敗：原處白話原因取代數字（外層狀態列會通知）', () => {
+  const m = mountComponent(UsageBar, { view: view(F({}, U({ calc: 'failed', calcError: 'ENOENT x' }))) })
+  try { assert.equal(m.find('.usage-bad').textContent, '找不到這位夥伴的對話記錄'); assert.equal(m.find('.usage-tokens b'), null) } finally { m.unmount() }
+})
+
+test('非本機夥伴：重新計算鈕變灰，點了就地說明「要到那台電腦重新計算」，不發事件', async () => {
+  const m = mountComponent(UsageBar, { view: view(F(), { isLocal: false }) })
+  try {
+    const b = m.find('.usage-recalc'); assert.ok(b.className.includes('is-blocked')); assert.equal(b.getAttribute('aria-disabled'), 'true')
+    await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
+    assert.match(m.find('.usage-bubble').textContent, /別台電腦，要到那台電腦重新計算/)
+  } finally { m.unmount() }
+})
+
+test('電腦：按重新計算發 recalc；停住在累積那格才有明細浮層（含其中子代理）；條上按其他地方什麼都不發', async () => {
+  const m = mountComponent(UsageBar, { view: view(), phone: false })
+  try {
+    await m.trigger(m.find('.usage-recalc'), 'click'); assert.equal(m.emitted('recalc').length, 1)
+    await m.trigger(m.find('.usage-ctx'), 'click'); assert.equal((m.emitted('open') ?? []).length, 0, '電腦版按條上沒有抽屜')
+    const pop = m.find('.usage-pop'); assert.ok(pop)
+    assert.deepEqual(m.findAll('.usage-pop .usage-row').map(r => r.querySelector('span').textContent), ['這位夥伴合計', '本視窗', '之前的視窗', '其中子代理'])
+    assert.match(pop.textContent, /不含重複讀取的 3,777 萬/)
+  } finally { m.unmount() }
+})
+
+test('手機：按條上任一處發 open（不放帳號、沒有浮層）；按重新計算只發 recalc、不發 open', async () => {
+  const m = mountComponent(UsageBar, { view: view(), phone: true })
+  try {
+    assert.equal(m.find('.usage-acct'), null); assert.equal(m.find('.usage-pop'), null); assert.equal(m.find('.usage-bar').getAttribute('role'), 'button')
+    for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens', '.usage-bar']) await m.trigger(m.find(sel), 'click')
+    assert.equal(m.emitted('open').length, 4)
+    await m.trigger(m.find('.usage-recalc'), 'click')
+    assert.equal(m.emitted('open').length, 4, '按重新計算不會同時升起抽屜'); assert.equal(m.emitted('recalc').length, 1)
+    assert.doesNotMatch(barText(m), new RegExp(MAIL))
+  } finally { m.unmount() }
+})
+
+test('手機抽屜：最上面帳號信箱，接著累積 token 明細，最底全寬「重新計算」；按下發 recalc；變灰時說明', async () => {
+  const m = mountComponent(UsageSheet, { view: view() })
+  try {
+    const kids = [...m.find('.usage-sheet').children].map(e => e.className.split(' ')[0])
+    assert.equal(kids[0], 'usage-sheet-acct'); assert.equal(kids[kids.length - 1], 'usage-sheet-recalc')
+    assert.ok(m.find('.usage-sheet-acct').textContent.includes(MAIL))
+    assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '127 萬', '90,000'])
+    assert.match(m.find('.usage-sheet-small').textContent, /不含重複讀取的 3,777 萬/)
+    await m.trigger(m.find('.usage-sheet-recalc'), 'click'); assert.equal(m.emitted('recalc').length, 1)
+  } finally { m.unmount() }
+  const b = mountComponent(UsageSheet, { view: view(F(), { isLocal: false }) })
+  try { await b.trigger(b.find('.usage-sheet-recalc'), 'click'); assert.equal((b.emitted('recalc') ?? []).length, 0); assert.match(b.find('.usage-sheet').textContent, /要到那台電腦重新計算/) } finally { b.unmount() }
+})
+
+test('手機抽屜：沒有用量資料時只有帳號與「無用量資料」，沒有按鈕', () => {
+  const m = mountComponent(UsageSheet, { view: view(F({ engine: 'gemini' })) })
+  try { assert.equal(m.find('.usage-sheet-recalc'), null); assert.match(m.find('.usage-sheet').textContent, /無用量資料/) } finally { m.unmount() }
+})
+
+// ---- 接進 ChatPane ----
+const lines = m => m.findAll('.typing')
+const mountPane = async propsFn => { const m = mountComponent(ChatPane, propsFn); await settle(m); return m }
+
+test('ChatPane：閒著時最下面那一條是用量列，「上次接收訊息是…」不再出現；沒有用量資料走「無用量資料」', async () => {
+  const m = await mountPane(V => V.reactive({ friend: F({ lastAt: Date.now() }), log: [], noBar: true }))
+  try {
+    assert.equal(lines(m).length, 1); assert.ok(m.find('.typing.usage-strip .usage-bar'))
+    assert.doesNotMatch(m.find('.typing').textContent, /上次接收訊息/)
+  } finally { m.unmount() }
+  const n = await mountPane(V => V.reactive({ friend: F({ usage: null, lastAt: Date.now() }), log: [], noBar: true }))
+  try { assert.match(n.find('.typing').textContent, /無用量資料/); assert.doesNotMatch(n.find('.typing').textContent, /上次接收訊息/) } finally { n.unmount() }
+})
+
+test('ChatPane：正在發生的事照舊優先佔用這一條，結束後回到用量列', async () => {
+  let props
+  const m = await mountPane(V => (props = V.reactive({ friend: F(), log: [], noBar: true, opNote: null })))
+  try {
+    assert.ok(m.find('.usage-bar'))
+    props.opNote = { phase: 'working', done: false, text: '小文：處理中…' }; await settle(m)
+    assert.equal(m.find('.usage-bar'), null); assert.equal(m.find('.typing').textContent.trim(), '小文：處理中…')
+    props.opNote = null; await settle(m)
+    assert.ok(m.find('.typing.usage-strip .usage-bar'), '結束回到用量列')
+  } finally { m.unmount() }
+})
+
+test('ChatPane：群組沒有用量列；手機關掉開關閒著時整條不顯示，但正在發生的事照樣顯示', async () => {
+  const room = await mountPane(V => V.reactive({ friend: F({ room: true }), log: [], noBar: true }))
+  try { assert.equal(room.find('.usage-bar'), null) } finally { room.unmount() }
+  let props
+  const m = await mountPane(V => (props = V.reactive({ friend: F(), log: [], noBar: true, phone: true, usageBar: false, opNote: null })))
+  try {
+    assert.equal(m.find('.usage-bar'), null); assert.ok(m.find('.typing.usage-strip-off'), '底部沒有那一條')
+    props.opNote = { phase: 'working', done: false, text: '小文：處理中…' }; await settle(m)
+    assert.equal(m.find('.typing.usage-strip-off'), null); assert.match(m.find('.typing').textContent, /處理中/)
+    props.opNote = null; props.usageBar = true; await settle(m)
+    assert.ok(m.find('.usage-bar'), '打開開關回來')
+  } finally { m.unmount() }
+})
+
+test('ChatPane：按重新計算走 usageApi.usageRecalc(夥伴代號)，算的時候變灰；沒接命令就在原處說明、不靜默', async () => {
+  const calls = []; let release
+  const api = { usageRecalc: id => new Promise(res => { calls.push(id); release = () => res({ ok: true }) }) }
+  const f = F({ node: 'M1' })
+  const m = await mountPane(V => V.reactive({ friend: f, log: [], noBar: true, selfNode: 'M1', usageApi: api }))
+  try {
+    await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m)
+    assert.deepEqual(calls, [f.partnerId])
+    assert.ok(m.find('.usage-recalc.is-busy'), '計算中按鈕轉圈變灰'); assert.equal(m.find('.usage-tokens b'), null)
+    release(); await settle(m)
+    assert.equal(m.find('.usage-recalc.is-busy'), null); assert.ok(m.find('.usage-tokens b'))
+  } finally { m.unmount() }
+  const quiet = console.info; console.info = () => {}
+  const n = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true, selfNode: 'M1' }))
+  try { await n.trigger(n.find('.usage-recalc'), 'click'); await settle(n); assert.equal(n.find('.usage-bad').textContent, '目前還不能重新計算') } finally { n.unmount(); console.info = quiet }
+})
+
+test('ChatPane：帳號從 usageAccount 取，沒給就不顯示、不寫死', async () => {
+  const a = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true, usageAccount: () => ({ vendor: 'claude', email: MAIL }) }))
+  const b = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true }))
+  try { assert.ok(a.find('.usage-mail').textContent === MAIL); assert.equal(b.find('.usage-acct'), null) } finally { a.unmount(); b.unmount() }
+})
+
+// ---- 手機開關（設定→外觀）----
+test('外觀頁：只有手機給 usageBar 才有「對話底部顯示用量列」開關，勾選跟著值，改了發事件；電腦沒有', async () => {
+  const none = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'split' })
+  const on = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'stack', usageBar: true })
+  const off = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'stack', usageBar: false })
+  try {
+    assert.equal(none.find('.asn-look-usage'), null)
+    assert.match(on.find('.asn-look-usage').textContent, /對話底部顯示用量列/)
+    assert.equal(on.find('.asn-look-usage input').checked, true); assert.equal(off.find('.asn-look-usage input').checked, false)
+    await off.trigger(off.find('.asn-look-usage input'), 'change', { checked: true })
+    assert.deepEqual(off.emitted('usage-bar'), [[true]])
+  } finally { none.unmount(); on.unmount(); off.unmount() }
+})
+
+// ---- 守門：樣式與手機頁 ----
+const MOBILE = read('ui/themes/base/mobile.css'), LINE = read('ui/themes/line/line.css'), MODERN = read('ui/themes/modern/modern.css')
+const usageRules = css => css.split('\n').filter(l => /\.usage-|is-usage/.test(l)).join('\n')
+
+test('樣式：三種外觀都有；用量列的規則不寫死色碼；手機觸控目標 44；重新計算鈕與列高', () => {
+  const base = styleCss()
+  assert.doesNotMatch(usageRules(base) + usageRules(MOBILE) + usageRules(LINE) + usageRules(MODERN), /#[0-9a-fA-F]{3,8}\b/, '顏色一律用主題變數')
+  assert.match(base, /\.usage-meter i\.tone-ok\{background:var\(--kit-ok\)\}/); assert.match(base, /tone-mid\{background:var\(--kit-warn\)\}/); assert.match(base, /tone-high\{background:var\(--kit-fail\)\}/)
+  assert.match(LINE, /data-skin="line"\] \.usage-meter i\.tone-ok/); assert.match(MODERN, /data-skin="modern"\] \.usage-meter i\.tone-ok/)
+  assert.match(MOBILE, /\.m-body \.usage-recalc\{width:44px;height:44px/); assert.match(MOBILE, /\.m-body \.usage-bar\{min-height:44px/)
+  assert.match(base, /\.usage-recalc\.is-stale\{background:var\(--warn-bg\)/)
+  assert.match(base, /\.usage-dot\{/)
+  assert.match(base, /^\.usage-strip-off\{display:none\}/m)
+})
+
+test('手機頁：對話傳 usageBar 與 @usage-open、有用量抽屜、「⋯」選單的「用量」只在關掉時出現、設定→外觀有開關', () => {
+  const html = read('ui/pages/m/m.html')
+  assert.match(html, /:usage-bar="usageBar" @usage-open="openUsage"/)
+  assert.match(html, /nav\.sheet === 'usage' && usageSheetView/)
+  assert.match(html, /v-if="usageMenuShown"[^>]*@click="pickUsage"/)
+  assert.match(html, /<asn-look-panel [^>]*:usage-bar="usageBar"[^>]*@usage-bar="setUsageBar"/)
+  const sheet = html.indexOf("nav.sheet === 'usage'"); assert.ok(sheet > html.indexOf("nav.sheet === 'ops'"))
+})
+
+test('舊的「上次接收訊息」在最下面那一條拿掉了（用量列取代）', () => {
+  assert.doesNotMatch(read('ui/lib/chat/chatpane/template.mjs'), /上次接收訊息是/)
+})

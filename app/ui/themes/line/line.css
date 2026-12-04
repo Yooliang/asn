@@ -412,3 +412,9 @@
 :root[data-skin="line"] .photo-viewer .pv-nav{width:44px;height:44px;border:0;background:var(--accent);color:#fff;box-shadow:none}
 :root[data-skin="line"] .photo-viewer .pv-nav:hover:not(:disabled){background:#178a49}
 :root[data-skin="line"] .photo-viewer .pv-nav:disabled{opacity:.35}
+
+/* 對話底部用量列（#2708）：LINE 風格——長條用主色綠、重新計算鈕與抽屜按鈕做成圓形 */
+:root[data-skin="line"] .usage-meter i.tone-ok{background:var(--accent)}
+:root[data-skin="line"] .usage-recalc{border-radius:50%}
+:root[data-skin="line"] .usage-sheet-recalc{background:var(--panel);border-radius:999px}
+:root[data-skin="line"] .usage-sheet-recalc.is-stale{background:var(--warn-bg)}

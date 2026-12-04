@@ -211,7 +211,7 @@ export const CHATPANE_TEMPLATE = `
     <template v-else-if="jumpNote">{{ jumpNote }}</template>
     <template v-else-if="photoMsg">{{ photoMsg }}<button v-if="savedHere" class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
     <template v-else-if="showWaiting">✎ 已送出，等對方回信…</template>
-    <template v-else-if="friend.lastAt">上次接收訊息是 {{ fmtDate(friend.lastAt) }}</template>
+    <template v-else-if="usageShown"><usage-bar :view="usageV" :phone="phone" @recalc="usageRecalc" @open="$emit('usage-open')"></usage-bar></template>
   </div>
   <teleport to="body" :disabled="!callApi">
     <call-view v-if="callActive" :state="call.state" :name="plain(friend.nick)" :avatar="friendAv" :hue="friend.hue" :status="friend.status" :phase-text="callApi && callApi.phaseText" @hangup="hangUp" @mute="call.toggleMute()"></call-view>

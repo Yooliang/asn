@@ -1,0 +1,132 @@
+// #2708 用量列的資料整理：顏色門檻、token 寫法、資料太舊、重新計算狀態、沒有用量資料、roster 轉換、重新計算的跑法、手機開關、導覽。
+// 每條都是「拿掉實作就紅」：把門檻、判斷、轉換改壞，對應的測試會變紅。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { STALE_MS, USAGE_TEXT, ageText, calcFailText, ctxTone, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { runRecalc } from '../../ui/lib/usage/usage-recalc.mjs'
+import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/usage-pref.mjs'
+import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
+import { normalizeNav, usageNav } from '../../ui/lib/mobile/mobile.mjs'
+import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
+
+const usage = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
+const friend = (o = {}, u = usage()) => ({ id: 'M1/p1', engine: 'claude', contextPct: 62, usage: u, ...o })
+
+test('內容用量顏色：69 綠、70 黃、89 黃、90 紅；沒有數字＝沒有顏色', () => {
+  assert.equal(ctxTone(0), 'ok'); assert.equal(ctxTone(69), 'ok'); assert.equal(ctxTone(70), 'mid')
+  assert.equal(ctxTone(89), 'mid'); assert.equal(ctxTone(90), 'high'); assert.equal(ctxTone(100), 'high')
+  assert.equal(ctxTone(null), null); assert.equal(ctxTone(101), null); assert.equal(ctxTone(NaN), null)
+  assert.equal(usageView(friend({ contextPct: 91 })).ctx.tone, 'high')
+  assert.equal(usageView(friend({ contextPct: 91 })).ctx.text, '91%', '數字照寫，不能只靠顏色')
+})
+
+test('累積 token 寫法：1,680,000＝「168 萬」、不足一萬照原數、上億用「億」、沒有數字＝空字串', () => {
+  assert.equal(fmtTokens(1_680_000), '168 萬')
+  assert.equal(fmtTokens(37_770_000), '3,777 萬')
+  assert.equal(fmtTokens(9_876), '9,876')
+  assert.equal(fmtTokens(0), '0')
+  assert.match(fmtTokens(250_000_000), /億$/)
+  assert.equal(fmtTokens(null), ''); assert.equal(fmtTokens(-5), ''); assert.equal(fmtTokens('x'), '')
+})
+
+test('壓縮次數到設定的上限才換琥珀色（hot），並在提示講請交接；沒有數字就沒有這一項、不放 0', () => {
+  assert.equal(usageView(friend({}, usage({ compact: 2, compactLimit: 3 }))).compact.hot, false)
+  const hot = usageView(friend({}, usage({ compact: 3, compactLimit: 3 }))).compact
+  assert.equal(hot.hot, true); assert.equal(hot.title, '已壓縮 3 次，請交接'); assert.equal(hot.text, '3', '條上只有數字，沒有「請交接」')
+  assert.equal(usageView(friend({}, usage({ compact: 5, compactLimit: null }))).compact.hot, false, '沒設上限不換色')
+  assert.equal(usageView(friend({}, usage({ compact: null }))).compact, null)
+})
+
+test('資料太舊：超過暫定 30 分鐘只讓重新計算鈕變黃並說明；剛好 30 分鐘不算；條上沒有電腦名', () => {
+  assert.equal(STALE_MS, 30 * 60 * 1000)
+  assert.equal(usageView(friend({}, usage({ ageSec: 1800 }))).stale, null, '剛好 30 分鐘不算舊')
+  const v = usageView(friend({}, usage({ ageSec: 1801 })))
+  assert.ok(v.stale); assert.equal(v.recalc.stale, true)
+  assert.match(v.recalc.title, /資料是 30 分鐘前的（工作機）/)
+  assert.equal(usageView(friend({}, usage({ ageSec: 3 * 3600 }))).stale.age, '3 小時前')
+  assert.equal(usageView(friend({}, usage({ ageSec: null }))).stale, null, '沒給距今秒數不判舊')
+  assert.equal(ageText(5 * 60_000), '5 分鐘前')
+  assert.equal(usageView(friend({ status: 'offline' }, usage({ ageSec: 7200 }))).stale.age, '2 小時前', '離線夥伴照樣顯示最後一份、照樣依太舊規則變黃')
+})
+
+test('計算中：按鈕變灰且說明、token 數字不顯示；失敗：原處白話原因、原文不上畫面', () => {
+  const run = usageView(friend(), { local: { running: true, error: '' } })
+  assert.equal(run.calc, 'running'); assert.equal(run.tokens, null); assert.equal(run.recalc.disabled, true)
+  assert.equal(run.recalc.title, USAGE_TEXT.recalcBusy)
+  assert.ok(run.ctx && run.compact, '其他兩項照常')
+  const bk = usageView(friend({}, usage({ calc: 'failed', calcError: 'ENOENT: no such file C:\\x\\a.jsonl' })))
+  assert.equal(bk.failText, '找不到這位夥伴的對話記錄'); assert.doesNotMatch(bk.failText, /ENOENT|jsonl/)
+  assert.equal(calcFailText('socket hang up'), '重新計算沒有成功，請稍後再試')
+  assert.equal(calcFailText('request timed out'), '算太久了，請稍後再試')
+  assert.equal(usageView(friend(), { local: { running: false, error: '自己的原因' } }).failText, '自己的原因')
+})
+
+test('非本機的夥伴：重新計算鈕變灰並白話說明要到那台電腦；本機可按', () => {
+  const r = usageView(friend(), { isLocal: false }).recalc
+  assert.equal(r.disabled, true); assert.equal(r.blocked, true); assert.match(r.title, /這位夥伴在別台電腦，要到那台電腦重新計算/)
+  assert.equal(usageView(friend(), { isLocal: true }).recalc.disabled, false)
+})
+
+test('沒有用量資料（舊後台、Codex、Gemini）：只有帳號與「無用量資料」，不放空欄位、不放 0', () => {
+  for (const f of [friend({}, null), friend({ engine: 'codex' }), friend({ engine: 'gemini' }), friend({}, { ...usage(), has: false })]) {
+    const v = usageView(f, { account: { vendor: 'codex', email: 'x@example.test' } })
+    assert.equal(v.mode, 'none'); assert.equal(v.none, '無用量資料'); assert.equal(v.ctx, null); assert.equal(v.compact, null); assert.equal(v.tokens, null)
+    assert.equal(v.account.email, 'x@example.test')
+  }
+  assert.equal(usageView(friend({}, null)).account, null, '沒給帳號就不顯示，不寫死')
+})
+
+test('明細列：合計、本視窗、之前的視窗、其中子代理、不含重複讀取；缺的欄位不放', () => {
+  const t = usageView(friend()).tokens
+  assert.deepEqual(t.rows.map(r => [r.label, r.value]), [['這位夥伴合計', '168 萬'], ['本視窗', '41 萬'], ['之前的視窗', '127 萬'], ['其中子代理', '90,000']])
+  assert.equal(t.cache, '不含重複讀取的 3,777 萬')
+  assert.doesNotMatch(JSON.stringify(t), /\d+ ?倍/, '說明裡不寫死倍數')
+  const only = usageView(friend({}, usage({ tokens: { total: 5000, here: null, before: null, sub: null, cacheRead: null } }))).tokens
+  assert.deepEqual(only.rows.map(r => r.key), ['total']); assert.equal(only.cache, '')
+})
+
+const P1 = 'p_' + '1'.repeat(20), P2 = 'p_' + '2'.repeat(20), P3 = 'p_' + '3'.repeat(20)
+test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null；舊後台沒有＝null；離線也帶最後一份', () => {
+  assert.equal(usageOf(undefined), null); assert.equal(usageOf('x'), null); assert.equal(usageOf({}), null); assert.equal(usageOf({ compact: 'a' }), null)
+  const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' })
+  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '' })
+  assert.equal(usageOf({ compact: 1, tokens: { total: 'x' } }).tokens, null)
+  assert.equal(usageOf({ compact: -1 }), null, '負數當沒有')
+  const members = [{ id: 'M1', name: '工作機', agents: [{ name: 'a', partner_id: P1, online: true, usage: { compact: 1 } }], offline_agents: [{ name: 'b', partner_id: P2, usage: { compact: 4, age_s: 9000 } }, { name: 'c', partner_id: P3 }] }]
+  const fr = buildFriends(members, { selfNode: 'X', selfName: 'X' })
+  const by = n => fr.find(f => f.agent === n)
+  assert.equal(by('a').usage.compact, 1)
+  assert.equal(by('b').usage.compact, 4, '離線夥伴的最後一份沒被清掉')
+  assert.equal(by('c').usage, null)
+})
+
+test('重新計算的跑法：沒接上命令或沒有代號就在原處講白話；失敗與丟錯都回白話並把原文寫進 log', async () => {
+  const logs = []; const log = (...a) => logs.push(a.join(' '))
+  assert.deepEqual(await runRecalc({ api: {}, partnerId: 'p1', log }), { ok: false, error: USAGE_TEXT.failNoApi })
+  assert.deepEqual(await runRecalc({ api: { usageRecalc: async () => ({}) }, partnerId: '', log }), { ok: false, error: USAGE_TEXT.failNoPartner })
+  assert.deepEqual(await runRecalc({ api: { usageRecalc: async id => ({ ok: id === 'p1' }) }, partnerId: 'p1', log }), { ok: true })
+  const bad = await runRecalc({ api: { usageRecalc: async () => ({ ok: false, error: 'ENOENT secret/path' }) }, partnerId: 'p1', log })
+  assert.equal(bad.error, '找不到這位夥伴的對話記錄')
+  const thrown = await runRecalc({ api: { usageRecalc: async () => { throw new Error('boom raw') } }, partnerId: 'p1', log })
+  assert.equal(thrown.ok, false); assert.doesNotMatch(thrown.error, /boom/)
+  assert.ok(logs.some(l => l.includes('ENOENT secret/path')) && logs.some(l => l.includes('boom raw')), '原文進 log')
+  assert.ok(logs.length >= 4, '每一種失敗都有記錄，不靜默')
+})
+
+test('手機開關：預設開、存取只走 local-prefs 的鍵、存不進去就寫 log 且這次照常', () => {
+  assert.ok(LOCAL_KEYS.includes(USAGE_BAR_KEY))
+  const mem = new Map(); const st = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) }
+  assert.equal(readUsageBar(st), true, '沒記過＝開')
+  assert.equal(writeUsageBar(false, st, () => {}), true); assert.equal(readUsageBar(st), false)
+  assert.equal(writeUsageBar(true, st, () => {}), true); assert.equal(readUsageBar(st), true)
+  const logs = []; const dead = { getItem: () => null, setItem: () => { throw new Error('quota') } }
+  assert.equal(writeUsageBar(false, dead, m => logs.push(m)), false); assert.equal(logs.length, 1, '存不進去有 log')
+  assert.equal(readUsageBar(dead), true)
+  const broken = { getItem: () => { throw new Error('x') } }
+  assert.equal(readUsageBar(broken), true, '讀不到＝開，不丟錯')
+})
+
+test('導覽：用量抽屜是一層浮層記錄，從瀏覽記錄讀回來也認得', () => {
+  assert.deepEqual(usageNav(), { tab: 'chats', sheet: 'usage', chat: true })
+  assert.deepEqual(normalizeNav({ sheet: 'usage', tab: 'list' }), usageNav())
+})
