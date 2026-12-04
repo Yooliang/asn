@@ -407,6 +407,11 @@ pub fn publish_view(v: SessionIdTable<RowView>) {
     *VIEW.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
 }
 
+/// 這個視窗目前數到的壓縮次數；還沒數過回 0
+pub fn count_of(sid: &str) -> u32 {
+    VIEW.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(sid)).map(|r| r.count).unwrap_or(0)
+}
+
 /// 工作管理員用：給一列 Claude 視窗（sessionId）取它的壓縮次數與狀態；還沒數過回 None（畫面顯示「—」）
 pub fn row_json(sid: &str) -> Value {
     let g = VIEW.lock().unwrap_or_else(|e| e.into_inner());

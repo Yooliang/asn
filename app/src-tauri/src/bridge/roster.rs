@@ -620,6 +620,13 @@ pub fn mod_report_due(report: Option<Value>, last: Option<&(String, u64)>, now_m
 /// 節點由後端依金鑰決定，這裡不送。ASN 自己的視窗也列進去（引擎 asn、沒有 session），和 roster 一樣與同名的 Claude 視窗不重複。
 /// `asn_window`＝（視窗名, 代號）
 pub fn partner_body(windows: &[Window], asn_window: Option<(&str, Option<&PartnerId>)>) -> Value {
+    partner_body_with_usage(windows, asn_window, &[])
+}
+
+/// 同 `partner_body`，另外帶 `usage`（#2708）：每個視窗一列用量（session_id、new_tokens、output_tokens、cache_read_tokens、sub_tokens、compact、age_s）。
+/// 沒有列就不放這個欄位（請求和舊版一模一樣）；舊後台只會多收到一個不認得的欄位。
+/// 這份用量**不進** `local_fingerprint`，用量變了不會觸發立即回報
+pub fn partner_body_with_usage(windows: &[Window], asn_window: Option<(&str, Option<&PartnerId>)>, usage: &[Value]) -> Value {
     let with_id = |mut o: Value, id: Option<&PartnerId>| {
         if let Some(id) = id {
             o["partner_id"] = json!(id);
@@ -641,7 +648,11 @@ pub fn partner_body(windows: &[Window], asn_window: Option<(&str, Option<&Partne
             ws.push(with_id(json!({ "name": n, "engine": "asn" }), id));
         }
     }
-    json!({ "windows": ws })
+    let mut body = json!({ "windows": ws });
+    if !usage.is_empty() {
+        body["usage"] = Value::Array(usage.to_vec());
+    }
+    body
 }
 
 /// 會讓後台整批跳過 partner_sync 的重複：同名，或同一段對話（session_id 格式和後端的檢查一樣）
