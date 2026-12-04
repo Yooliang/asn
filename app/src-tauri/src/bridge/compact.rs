@@ -12,7 +12,8 @@
 //!   讀到過的視窗偶爾一兩次讀不到（檔案寫到一半、剛好過期）不算：連續讀不到滿 10 分鐘才退回，那段時間這一輪先不叫，見 `gauge.rs`。
 //! - 壓縮剛發生後，狀態檔的用量可能還是壓縮前的舊值：外掛記的讀取時間（`ctxAt`）必須比最近一筆壓縮標記晚才算數，讀數太舊就這一輪先不叫。
 //! - 叫了之後：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
-//!   提醒不消耗該輪的「叫一次」，額度恢復後同一輪還能叫；提醒只出現在工作管理員那一欄與通知信。
+//!   提醒不消耗該輪的「叫一次」，額度恢復後同一輪還能叫；提醒只出現在工作管理員那一欄與通知信（每一輪最多一封）。
+//!   提醒跟著條件走：條件不成立了（用量掉下來、進了下一輪）、或原因變了（設定改了），畫面上的提醒就跟著換掉或清掉，不會一直停著。
 //! - 自動交接叫了但沒成功：寄一封失敗信（每一輪最多一封），下一輪快滿時再叫一次。手動交接不查額度，失敗了也不耗掉該輪的「叫一次」。
 use crate::bridge::alert_key::AlertKey;
 use crate::key_tables::SessionIdTable;
@@ -277,7 +278,8 @@ pub enum Act {
 #[derive(Clone, Debug)]
 struct S {
     phase: Phase,
-    mailed: bool,
+    /// 最近一次寄「額度不夠／讀不到額度／設定沒勾」提醒信是在第幾輪（0＝還沒寄過）：每一輪最多寄一封，進了下一輪再到 90% 還會再提醒一次
+    mailed_round: u32,
     count: u32,
     name: String,
     auto: bool,
@@ -374,7 +376,7 @@ impl Tracker {
             if self.ledger.get(&key).is_some_and(|r| r.done) {
                 continue;
             }
-            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, mailed: false, count: 0, name: w.name.clone(), auto: false, pct5: None, n: i.n });
+            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, mailed_round: 0, count: 0, name: w.name.clone(), auto: false, pct5: None, n: i.n });
             s.count = w.count;
             s.name = w.name.clone();
             s.n = i.n;
@@ -388,15 +390,14 @@ impl Tracker {
                 acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: false, pct5: None });
                 continue;
             }
-            // 這一輪還沒到時候（輪數不夠、用量還沒到 90%、讀數是壓縮前的舊值、剛讀不到），或這一輪已經叫過了：什麼都不做，等下一輪。
-            // 以前叫過沒成功的（重開 ASN 前叫的也算），畫面上維持「請交接」
+            // 這一輪還沒到時候（輪數不夠、用量還沒到 90%、讀數是壓縮前的舊值、剛讀不到），或這一輪已經叫過了：不叫，等下一輪。
+            // 之前的提醒（額度不夠、讀不到額度、設定沒勾）跟著條件一起清掉：用量掉下來、進了下一輪，畫面就不再停在「請交接」。
+            // 例外：以前叫過沒成功的（重開 ASN 前叫的也算），畫面上維持「請交接」
             let round = round_of(w.count);
             self.ledger.forget_if_ahead(&key, round);
             let gauge = self.seen.entry(w.sid.clone()).or_default().read(i.now, w.context, w.last_compact_ms);
             if !call_ready(gauge, w.count, i.n) || self.ledger.called(&key, round) {
-                if self.ledger.get(&key).is_some_and(|r| r.round > 0) {
-                    s.phase = Phase::Remind(Why::Failed);
-                }
+                s.phase = if self.ledger.get(&key).is_some_and(|r| r.round > 0) { Phase::Remind(Why::Failed) } else { Phase::Counting };
                 continue;
             }
             // 這個視窗可能用自訂設定資料夾：額度不能代表它，當讀不到
@@ -414,8 +415,8 @@ impl Tracker {
                 }
                 Err(why) => {
                     s.phase = Phase::Remind(why.clone());
-                    if !s.mailed {
-                        s.mailed = true;
+                    if s.mailed_round != round {
+                        s.mailed_round = round;
                         acts.push(Act::Mail { sid: w.sid.clone(), name: w.name.clone(), count: w.count, kind: MailKind::Remind(why), n: i.n });
                     }
                 }

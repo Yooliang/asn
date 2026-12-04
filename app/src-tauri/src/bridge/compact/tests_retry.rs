@@ -186,6 +186,92 @@ fn _2705_先寄過額度提醒_之後自動交接失敗_失敗信照寄() {
     assert_eq!(kind_of(&m), Some(&MailKind::FailedRetry), "以前因為額度提醒寄過一封，失敗就一封都不寄：{m:?}");
 }
 
+// ---------- 提醒跟著條件走：條件沒了就清掉，信一輪一封 ----------
+
+fn low_quota() -> Quota {
+    Quota::Known { five: 8.0, week: 90.0 }
+}
+fn phase_of(t: &Tracker) -> Phase {
+    t.sess.get(S1).expect("視窗在名單上").phase.clone()
+}
+fn mails(a: &[Act]) -> usize {
+    a.iter().filter(|x| matches!(x, Act::Mail { .. })).count()
+}
+
+#[test]
+fn _2705_額度提醒跟著條件走_用量掉下來或進了下一輪就清掉_不會一直停在請交接() {
+    let mut t = Tracker::default();
+    let a = step(&mut t, &win(1, 92), true, &low_quota(), &[], T0);
+    assert_eq!(mails(&a), 1, "第 2 輪到 90%、額度不夠：提醒一封");
+    assert_eq!(phase_of(&t), Phase::Remind(Why::Quota { which: "5 小時", pct: 8 }));
+    assert_eq!(t.view()[S1].state, "remind");
+    // 視窗壓縮進第 3 輪、用量掉到 30%：沒有什麼要交接的了，畫面上的「請交接」要消失（以前會一直停著）
+    assert!(step(&mut t, &win(2, 30), true, &low_quota(), &[], T0 + 20 * MIN).is_empty());
+    assert_eq!(phase_of(&t), Phase::Counting);
+    assert_eq!(t.view()[S1].state, "count", "條件沒了，提醒跟著清掉");
+    assert_eq!(t.last_called(S1), 0, "提醒從頭到尾沒有消耗任何一輪");
+}
+
+#[test]
+fn _2705_讀不到額度與設定沒勾的提醒_一樣跟著條件清掉() {
+    for (enabled, q, want) in [(false, ok_quota(), Why::Off), (true, Quota::Unknown, Why::Unknown)] {
+        let mut t = Tracker::default();
+        assert_eq!(mails(&step(&mut t, &win(1, 95), enabled, &q, &[], T0)), 1);
+        assert_eq!(phase_of(&t), Phase::Remind(want.clone()));
+        // 同一輪用量掉到 90 以下（例如換了新讀數）：不用提醒了
+        step(&mut t, &win(1, 60), enabled, &q, &[], T0 + MIN);
+        assert_eq!(phase_of(&t), Phase::Counting, "{want:?}：條件沒了就清掉");
+    }
+}
+
+#[test]
+fn _2705_提醒的原因跟著現況換_設定改了或額度回來_不用等到下一輪() {
+    let mut t = Tracker::default();
+    assert_eq!(mails(&step(&mut t, &win(1, 95), false, &ok_quota(), &[], T0)), 1);
+    assert_eq!(phase_of(&t), Phase::Remind(Why::Off));
+    // 設定改成勾選、額度不夠：原因換成額度（同一輪，不再寄第二封）
+    let a = step(&mut t, &win(1, 95), true, &low_quota(), &[], T0 + MIN);
+    assert!(a.is_empty(), "同一輪不再寄：{a:?}");
+    assert_eq!(phase_of(&t), Phase::Remind(Why::Quota { which: "5 小時", pct: 8 }));
+    // 額度回來：照叫，提醒變成交接中
+    assert_eq!(handovers(&go(&mut t, &win(1, 95), T0 + 2 * MIN)), 1);
+    assert_eq!(phase_of(&t), Phase::Handing);
+}
+
+#[test]
+fn _2705_提醒信一輪一封_進了下一輪再到九十還不夠額度_再提醒一次() {
+    let mut t = Tracker::default();
+    let mut sent = 0;
+    // 第 2 輪：連續好幾次巡檢都到 90%、額度都不夠：只寄一封
+    for k in 0..4 {
+        sent += mails(&step(&mut t, &win(1, 92 + (k % 3) as u8), true, &low_quota(), &[], T0 + k * 30_000));
+    }
+    assert_eq!(sent, 1, "同一輪只寄一封");
+    // 壓縮進第 3 輪：用量先掉下來，不寄
+    assert!(step(&mut t, &win(2, 30), true, &low_quota(), &[], T0 + 30 * MIN).is_empty());
+    // 第 3 輪又到 90%、額度還是不夠：這一輪再提醒一次（以前整個視窗只寄過一次，之後都靜默）
+    let a = step(&mut t, &win(2, 93), true, &low_quota(), &[], T0 + 40 * MIN);
+    assert_eq!(mails(&a), 1, "新的一輪、新的提醒：{a:?}");
+    assert!(matches!(&a[..], [Act::Mail { kind: MailKind::Remind(Why::Quota { .. }), count: 2, n: 2, .. }]), "{a:?}");
+    for k in 1..4 {
+        assert!(step(&mut t, &win(2, 94), true, &low_quota(), &[], T0 + 40 * MIN + k * 30_000).is_empty(), "第 3 輪不再寄");
+    }
+    assert_eq!(t.last_called(S1), 0, "提醒不耗掉任何一輪");
+}
+
+#[test]
+fn _2705_以前叫過沒成功_提醒清掉之後仍是請交接() {
+    let mut t = Tracker::default();
+    go(&mut t, &win(1, 91), T0);
+    assert!(t.finish(S1, false, T0 + 3 * MIN).is_some(), "第 2 輪叫了沒成功");
+    // 第 3 輪到 90% 但額度不夠：換成額度提醒
+    assert_eq!(mails(&step(&mut t, &win(2, 93), true, &low_quota(), &[], T0 + 30 * MIN)), 1);
+    assert_eq!(phase_of(&t), Phase::Remind(Why::Quota { which: "5 小時", pct: 8 }));
+    // 用量掉下來：額度提醒清掉，但第 2 輪那次沒成功的交接還沒人處理，畫面維持請交接
+    step(&mut t, &win(2, 40), true, &low_quota(), &[], T0 + 31 * MIN);
+    assert_eq!(phase_of(&t), Phase::Remind(Why::Failed));
+}
+
 // ---------- 手動交接 ----------
 
 #[test]
