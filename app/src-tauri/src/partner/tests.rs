@@ -1,6 +1,6 @@
 //! #2479 T02：代號型別與目錄接口骨架。只測查詢，這裡直接把列放進內部狀態（寫入口的測試在 `bind/tests.rs`）。
 use super::directory::{PartnerDirectory, Row};
-use super::id::{DisplayName, PartnerId, RawName, SessionId, SourceName};
+use super::id::{Address, DisplayName, PartnerId, RawName, SessionId, SourceName};
 use super::record::{Engine, Observation, Partner, Presence, ProcRef, TermId};
 use super::resolve::Resolve;
 use crate::bridge::core::DirectoryToken;
@@ -203,5 +203,140 @@ fn _2479_t02_寄信位址同名先看在線() {
     add(&dir, &p(4), "丁", "丁");
     set_presence(&dir, &p(4), gone);
     assert_eq!(dir.resolve_address(None, "丁"), Resolve::One(p(4)), "沒有在線的才看離線");
+}
+
+// ── #2479 S1a：給代號、回東西的唯讀查詢（地基；後面各步靠它不用名字找人）──
+
+/// 領了世代、存檔讀成的目錄：寫入走正式的 `ingest`，存檔放暫存資料夾
+struct Live {
+    dir: PartnerDirectory,
+    token: DirectoryToken,
+    gen: u64,
+    _work: tempfile::TempDir,
+}
+
+impl Live {
+    fn new() -> Live {
+        let token = DirectoryToken::for_test();
+        let dir = PartnerDirectory::new(&token);
+        let gen = dir.claim_generation(&token);
+        let work = tempfile::tempdir().unwrap();
+        assert!(dir.load(&token, gen, work.path(), 0).is_empty(), "空資料夾讀得成、沒有要回報的事");
+        Live { dir, token, gen, _work: work }
+    }
+
+    /// 寫進一輪觀察，回每一筆綁到的代號
+    fn round(&self, now: u64, seen: Vec<Observation>) -> Vec<PartnerId> {
+        self.dir.ingest(&self.token, self.gen, seen, now).expect("目前世代寫得進來")
+    }
+}
+
+/// 一個帶齊對話、程序、終端的視窗；`pid` 同時決定程序建立時間與終端編號
+fn seen(shown: &str, session: &str, pid: u32) -> Observation {
+    Observation {
+        name: SourceName::from(shown.to_string()),
+        engine: Engine("claude".into()),
+        presence: Presence::Online,
+        session: Some(session.parse().unwrap()),
+        process: Some(ProcRef(pid, u64::from(pid) * 10_000)),
+        terminal: Some(TermId(format!("term-{pid}"))),
+        worker_id: None,
+    }
+}
+
+fn session(text: &str) -> SessionId {
+    text.parse().unwrap()
+}
+
+#[test]
+fn _2479_s1a_互換名字後_照代號問到的還是同一位的東西() {
+    let live = Live::new();
+    let first = live.round(1_000, vec![seen("甲", "sess-0001", 11), seen("乙", "sess-0002", 22)]);
+    let (a, b) = (first[0].clone(), first[1].clone());
+    assert_ne!(a, b);
+    // 兩位互換名字，對話、程序、終端都沒動
+    let second = live.round(2_000, vec![seen("乙", "sess-0001", 11), seen("甲", "sess-0002", 22)]);
+    assert_eq!(second, vec![a.clone(), b.clone()], "代號跟著對話與程序，不跟名字");
+
+    assert_eq!(live.dir.by_session(&session("sess-0001")), Some(a.clone()));
+    assert_eq!(live.dir.by_session(&session("sess-0002")), Some(b.clone()));
+    assert_eq!(live.dir.by_process(ProcRef(11, 110_000)), Some(a.clone()));
+    assert_eq!(live.dir.by_process(ProcRef(22, 220_000)), Some(b.clone()));
+
+    // 給代號回東西：每一項都還是原本那一位的
+    assert_eq!(live.dir.session_of(&a), Some(session("sess-0001")));
+    assert_eq!(live.dir.session_of(&b), Some(session("sess-0002")));
+    assert_eq!(live.dir.terminal_of(&a), Some(TermId("term-11".into())));
+    assert_eq!(live.dir.terminal_of(&b), Some(TermId("term-22".into())));
+    assert_eq!(live.dir.engine_of(&a), Some(Engine("claude".into())));
+    // 只有名字換了：顯示名與送進視窗的現名都跟著換
+    assert_eq!(live.dir.display_of(&a).map(|d| d.to_string()), Some("乙".to_string()));
+    assert_eq!(live.dir.display_of(&b).map(|d| d.to_string()), Some("甲".to_string()));
+    assert_eq!(live.dir.wire_name(&a).map(|n| n.to_string()), Some("乙".to_string()));
+}
+
+#[test]
+fn _2479_s1a_同名兩位_查詢結果不混() {
+    let live = Live::new();
+    let ids = live.round(1_000, vec![seen("同名", "sess-0001", 11), seen("同名", "sess-0002", 22)]);
+    let (x, y) = (ids[0].clone(), ids[1].clone());
+    assert_ne!(x, y, "同名也是兩位");
+
+    assert_eq!(live.dir.by_session(&session("sess-0001")), Some(x.clone()));
+    assert_eq!(live.dir.by_session(&session("sess-0002")), Some(y.clone()));
+    assert_eq!(live.dir.by_process(ProcRef(22, 220_000)), Some(y.clone()));
+    assert_eq!(live.dir.session_of(&x), Some(session("sess-0001")));
+    assert_eq!(live.dir.session_of(&y), Some(session("sess-0002")));
+    assert_eq!(live.dir.terminal_of(&x), Some(TermId("term-11".into())));
+    assert_eq!(live.dir.terminal_of(&y), Some(TermId("term-22".into())));
+    // 顯示名一樣，但各查各的，不會因為同名而互相蓋掉
+    assert_eq!(live.dir.display_of(&x).map(|d| d.to_string()), Some("同名".to_string()));
+    assert_eq!(live.dir.display_of(&y).map(|d| d.to_string()), Some("同名".to_string()));
+    // 其中一位下線：另一位照舊，離線那位的對話與終端還記著
+    live.round(2_000, vec![seen("同名", "sess-0002", 22)]);
+    assert_eq!(live.dir.session_of(&y), Some(session("sess-0002")));
+    assert_eq!(live.dir.terminal_of(&y), Some(TermId("term-22".into())));
+    assert_eq!(live.dir.by_session(&session("sess-0002")), Some(y));
+    assert_eq!(live.dir.session_of(&x), Some(session("sess-0001")), "離線的那位仍是自己的對話，沒被同名的那位蓋掉");
+}
+
+#[test]
+fn _2479_s1a_不認識的代號什麼都回_none_沒有鍵的欄位也是_none() {
+    let dir = directory();
+    add(&dir, &p(1), "甲", "甲");
+    for id in [p(1), p(9)] {
+        assert!(dir.session_of(&id).is_none(), "沒有對話編號、或不認識這一位");
+        assert!(dir.terminal_of(&id).is_none());
+    }
+    assert!(dir.engine_of(&p(9)).is_none());
+    assert!(dir.display_of(&p(9)).is_none());
+    assert_eq!(dir.engine_of(&p(1)), Some(Engine("claude".into())));
+    assert_eq!(dir.display_of(&p(1)).map(|d| d.to_string()), Some("甲".to_string()));
+}
+
+#[test]
+fn _2479_s1a_視窗取代號與顯示名_沒有代號就是_none() {
+    use crate::bridge::roster::Window;
+    let mut w = Window::claude("小明", None, "", 1, 0, None);
+    assert!(w.id().is_none(), "目錄還沒認到人就沒有代號，由呼叫端決定不處理或留信");
+    let shown: DisplayName = w.display();
+    assert_eq!(shown.to_string(), "小明");
+    w.partner_id = Some(p(3));
+    assert_eq!(w.id(), Some(&p(3)));
+    // 顯示名換了不影響代號
+    w.name = "小華".into();
+    assert_eq!(w.id(), Some(&p(3)));
+    assert_eq!(w.display().to_string(), "小華");
+}
+
+#[test]
+fn _2479_s1a_寄信位址型別只進不出() {
+    not_impl!(Address: std::fmt::Display, std::fmt::Debug, serde::Serialize, PartialEq, Eq, std::hash::Hash, PartialOrd, Ord, std::borrow::Borrow<str>, std::ops::Deref, AsRef<str>, Into<String>);
+    let to = Address::from("節點/小明".to_string());
+    assert_eq!(to.text(), "節點/小明");
+    assert!(source(include_str!("id.rs")).contains("pub struct Address(String);"), "欄位要維持私有");
+    // 顯示名的建構放寬到整個 crate 之後，仍然比不了、當不了鍵
+    not_impl!(DisplayName: PartialEq, Eq, std::hash::Hash, PartialOrd, Ord, std::borrow::Borrow<str>, std::ops::Deref);
+    assert_eq!(DisplayName::new("顯示").to_string(), "顯示");
 }
 

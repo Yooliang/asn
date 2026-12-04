@@ -558,6 +558,8 @@ pub struct TermService<R, F> {
     mux_base: Option<PathBuf>,
     /// 和監看共用的紀錄（#2578 P1a-2）。建構時是記憶體版；正式啟動由 live() 在認回之前換成從工作資料夾載入的
     watch_ledger: std::sync::Arc<super::watch_ledger::WatchLedger>,
+    /// 夥伴目錄的唯讀把手（#2479 S1a）：收發橋啟動時交進來、停橋時收回；橋沒在跑＝None。後續各步認人一律拿代號問它
+    directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
     inner: Mutex<Inner>,
     /// 看畫面用的游標與大小的短效快取：(通訊檔, 窗格編號) → (取得時刻, 內容)。
     /// WezTerm 20240203 的 mux 在回答 `cli list` 時會走程序樹而當掉（upstream #7705），所以看畫面的路徑不能每幅都問
@@ -606,6 +608,9 @@ thread_local! {
 
 #[cfg(test)]
 mod remote_guard_tests;
+
+#[cfg(all(test, feature = "gui"))]
+mod directory_tests;
 
 #[cfg(all(test, windows, feature = "gui"))]
 #[path = "term_live_mux.rs"]
@@ -657,7 +662,7 @@ pub use self::facade::{HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, Relabel, RemoteG
 #[cfg(feature = "gui")]
 pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStartReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, set_global, start_live, start_remote};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, env_notice_for, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, stop_mux_partner, stop_own_gui};
+pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, stop_mux_partner, stop_own_gui};
 #[allow(unused_imports)]
 #[cfg(all(feature = "gui", not(test)))]
 pub(crate) use self::facade::{win_host};

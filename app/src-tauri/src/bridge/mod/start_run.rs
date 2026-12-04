@@ -74,6 +74,8 @@ impl Running {
 
     /// 結束：停掉迴圈與門鈴，關掉自己啟動的 worker（只關記下的 PID），刪 mailbox.pid，釋放鎖（只刪自己的 bridge.pid）
     pub fn stop(&self) {
+        // 終端服務手上那份目錄把手先收回（要在釋放收信鎖之前，下一個橋才不會被這一步清掉它剛交進去的）
+        crate::launch::term::hand_directory(None);
         self.shutdown.notify_one();
         for t in &self.tasks {
             t.abort();
@@ -221,6 +223,8 @@ pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, la
     let directory_health = core.directory_health();
     let keyless = core.keyless_state();
     let directory = Some(core.directory_handle());
+    // 終端服務也拿一份唯讀把手（#2479 S1a）；停橋時由 `Running::stop` 收回
+    crate::launch::term::hand_directory(directory.clone());
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done_guard = LoopDone(loop_done.clone());

@@ -556,6 +556,17 @@ pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {
     resolve_command(tool, config).is_ok_and(|c| crate::bridge::engines::partner_queue::binary_exists(&c))
 }
 
+/// 收發橋啟動時把夥伴目錄的唯讀把手交給全域終端服務、停橋時收回（`None`）（#2479 S1a）。
+/// 沒有畫面的建置、測試沒有全域終端服務（見 [`global`]），什麼都不做
+pub(crate) fn hand_directory(directory: Option<crate::partner::directory::PartnerDirectory>) {
+    #[cfg(feature = "gui")]
+    if let Some(terms) = global() {
+        terms.set_directory(directory);
+    }
+    #[cfg(not(feature = "gui"))]
+    let _ = directory;
+}
+
 /// 畫面那一層交進來的終端服務；沒有畫面的建置、測試＝None
 #[cfg(feature = "gui")]
 pub(crate) fn global() -> Option<std::sync::Arc<LiveTerms>> {
