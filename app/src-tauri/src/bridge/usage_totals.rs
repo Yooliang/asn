@@ -1,4 +1,4 @@
-//! 夥伴累積 token 合計（#2708）：每個視窗一筆（鍵＝夥伴代號＋對話編號），合計＝各視窗相加。
+//! 夥伴累積 token 合計（#2708）：每個視窗一筆（以夥伴代號＋對話編號認人），合計＝各視窗相加。
 //!
 //! - 讀對話檔、去重、增量讀取全部共用 `quota::usage::Scanner::file_tokens`（不另寫一份）；找對話檔共用
 //!   `partner_ops::find_transcript`；子代理的檔在 `<對話編號>/subagents/agent-*.jsonl`，一起加（另列「其中子代理」）。
@@ -9,16 +9,15 @@
 use crate::partner::id::PartnerId;
 use crate::usage::{FileTokens, Scanner};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 pub const FILE_NAME: &str = "usage-totals.json";
 
 /// 一個視窗的帳
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowUsage {
-    pub partner_id: String,
+    pub partner_id: PartnerId,
     pub session_id: String,
     /// 主對話檔的用量
     pub main: FileTokens,
@@ -38,9 +37,9 @@ impl WindowUsage {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Book {
-    /// 鍵：`<夥伴代號>/<對話編號>`
+    /// 每個視窗一筆，以（夥伴代號、對話編號）認人
     #[serde(default)]
-    pub windows: BTreeMap<String, WindowUsage>,
+    pub windows: Vec<WindowUsage>,
 }
 
 /// 給回報與畫面用的數字（Serde snake_case）
@@ -72,17 +71,15 @@ pub struct WindowRow {
     pub age_s: u64,
 }
 
-fn key_of(partner: &PartnerId, sid: &str) -> String {
-    format!("{partner}/{sid}")
-}
 
 impl Book {
     /// 放進（或換掉）一個視窗的數字。`confirmed_at_ms` 一定更新；`updated_at_ms` 只在數字真的變了才動
-    pub fn put(&mut self, partner: &PartnerId, sid: &str, main: FileTokens, sub: FileTokens, now_ms: u64) {
-        let w = self.windows.entry(key_of(partner, sid)).or_default();
-        let changed = w.main != main || w.sub != sub || w.updated_at_ms == 0;
-        w.partner_id = partner.to_string();
-        w.session_id = sid.to_string();
+    pub fn put(&mut self, who: &PartnerId, sid: &str, main: FileTokens, sub: FileTokens, now_ms: u64) {
+        let Some(w) = self.windows.iter_mut().find(|w| w.partner_id == *who && w.session_id == sid) else {
+            self.windows.push(WindowUsage { partner_id: who.clone(), session_id: sid.to_string(), main, sub, updated_at_ms: now_ms, confirmed_at_ms: now_ms });
+            return;
+        };
+        let changed = w.main != main || w.sub != sub;
         w.main = main;
         w.sub = sub;
         w.confirmed_at_ms = now_ms;
@@ -92,15 +89,15 @@ impl Book {
     }
 
     /// 只確認（檔案大小沒變）：資料不老化
-    pub fn confirm(&mut self, partner: &PartnerId, sid: &str, now_ms: u64) {
-        if let Some(w) = self.windows.get_mut(&key_of(partner, sid)) {
+    pub fn confirm(&mut self, who: &PartnerId, sid: &str, now_ms: u64) {
+        if let Some(w) = self.windows.iter_mut().find(|w| w.partner_id == *who && w.session_id == sid) {
             w.confirmed_at_ms = now_ms;
         }
     }
 
     /// 這位夥伴的合計；`current_sid`＝目前的視窗（本視窗／之前的視窗從這裡分）。一筆都沒有回 None
-    pub fn view(&self, partner: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
-        let mine: Vec<&WindowUsage> = self.windows.values().filter(|w| w.partner_id == partner.to_string()).collect();
+    pub fn view(&self, who: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
+        let mine: Vec<&WindowUsage> = self.windows.iter().filter(|w| w.partner_id == *who).collect();
         if mine.is_empty() {
             return None;
         }
@@ -120,8 +117,8 @@ impl Book {
     }
 
     /// 回報名單用的一列（這個視窗還沒有帳就 None）
-    pub fn row(&self, partner: &PartnerId, sid: &str, compact: u32, now_ms: u64) -> Option<WindowRow> {
-        let w = self.windows.get(&key_of(partner, sid))?;
+    pub fn row(&self, who: &PartnerId, sid: &str, compact: u32, now_ms: u64) -> Option<WindowRow> {
+        let w = self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)?;
         let t = w.all();
         Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000 })
     }
@@ -170,8 +167,8 @@ pub fn save(dir: &Path, book: &Book) -> Result<(), String> {
 }
 
 /// 讀目前存著的數字（沒有這位夥伴的帳就是 None，畫面當「還沒有用量資料」）
-pub fn current(dir: &Path, partner: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
-    load(dir).ok().and_then(|b| b.view(partner, current_sid, now_ms))
+pub fn current(dir: &Path, who: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
+    load(dir).ok().and_then(|b| b.view(who, current_sid, now_ms))
 }
 
 // ---------- 更新 ----------
@@ -207,7 +204,7 @@ fn read_window(sc: &mut Scanner, main: &Path) -> Result<(FileTokens, FileTokens)
     Ok((m, sub))
 }
 
-fn update(dir: &Path, partner: &PartnerId, sid: &str, transcript: &Path, fresh: bool, now_ms: u64) -> Result<UsageView, String> {
+fn update(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, fresh: bool, now_ms: u64) -> Result<UsageView, String> {
     let _w = lock(&BOOK_LOCK);
     let mut g = lock(&SCANNER);
     let sc = g.get_or_insert_with(Scanner::default);
@@ -219,19 +216,19 @@ fn update(dir: &Path, partner: &PartnerId, sid: &str, transcript: &Path, fresh: 
     }
     let (main, sub) = read_window(sc, transcript)?;
     let mut book = load(dir)?;
-    book.put(partner, sid, main, sub, now_ms);
+    book.put(who, sid, main, sub, now_ms);
     save(dir, &book)?;
-    book.view(partner, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())
+    book.view(who, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())
 }
 
 /// 「重新計算」：這個視窗的檔整份重讀，把自己那一筆換掉（不疊加）。只算本機
-pub fn recalc(dir: &Path, partner: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    update(dir, partner, sid, transcript, true, now_ms)
+pub fn recalc(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
+    update(dir, who, sid, transcript, true, now_ms)
 }
 
 /// 定期更新：接著上次的位置讀；檔案沒變也算確認過（`confirmed_at_ms` 歸零老化）
-pub fn refresh(dir: &Path, partner: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    update(dir, partner, sid, transcript, false, now_ms)
+pub fn refresh(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
+    update(dir, who, sid, transcript, false, now_ms)
 }
 
 // ---------- 橋每輪巡檢（#2708）----------
@@ -250,16 +247,16 @@ pub type Target = (PartnerId, String, u32);
 /// 對每個視窗接著讀、存帳，回回報名單用的列。讀不到對話檔的視窗略過（log 已寫），其他視窗照做
 pub fn refresh_all(dir: &Path, roots: &[PathBuf], targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
     let mut rows = Vec::new();
-    for (partner, sid, compact) in targets {
+    for (who, sid, compact) in targets {
         let Some(path) = transcript_in(roots, sid) else {
             elog!("[用量合計] 巡檢找不到對話檔，對話編號長度 {}", sid.len());
             continue;
         };
-        if let Err(e) = refresh(dir, partner, sid, &path, now_ms) {
+        if let Err(e) = refresh(dir, who, sid, &path, now_ms) {
             elog!("[用量合計] 巡檢更新失敗：{e}");
             continue;
         }
-        if let Some(r) = load(dir).ok().and_then(|b| b.row(partner, sid, *compact, now_ms)) {
+        if let Some(r) = load(dir).ok().and_then(|b| b.row(who, sid, *compact, now_ms)) {
             rows.push(r);
         }
     }
@@ -387,7 +384,7 @@ mod tests {
         let mut b = Book::default();
         b.put(&p, "s1", ft(10, 0, 0, 0), FileTokens::default(), 1_000);
         b.put(&p, "s1", ft(10, 0, 0, 0), FileTokens::default(), 61_000);
-        assert_eq!(b.windows["p_aaaaaaaaaaaaaaaaaaaa/s1"].updated_at_ms, 1_000);
+        assert_eq!(b.windows[0].updated_at_ms, 1_000);
         assert_eq!(b.row(&p, "s1", 0, 61_000).unwrap().age_s, 0);
         assert_eq!(b.row(&p, "s1", 0, 91_000).unwrap().age_s, 30);
         b.confirm(&p, "s1", 100_000);

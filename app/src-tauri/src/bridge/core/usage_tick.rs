@@ -18,8 +18,8 @@ impl Core {
 
     /// 送名單時要帶的用量列（只留名單上的視窗）
     pub(super) fn usage_report_rows(&self, now: u64) -> Vec<serde_json::Value> {
-        let live: std::collections::HashSet<String> = usage_targets(&self.reportable_windows()).into_iter().map(|t| t.1).collect();
-        crate::bridge::usage_totals::published_rows(now).into_iter().filter(|r| live.contains(&r.session_id)).filter_map(|r| serde_json::to_value(r).ok()).collect()
+        let live: Vec<String> = usage_targets(&self.reportable_windows()).into_iter().map(|t| t.1).collect();
+        crate::bridge::usage_totals::published_rows(now).into_iter().filter(|r| live.iter().any(|s| *s == r.session_id)).filter_map(|r| serde_json::to_value(r).ok()).collect()
     }
 }
 
@@ -39,8 +39,8 @@ pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::us
 mod tests {
     use super::*;
 
-    fn win(name: &str, sid: Option<&str>, pid: Option<&str>) -> roster::Window {
-        let mut w = roster::Window::claude(name, None, "/x", 1, 0, sid.map(str::to_string));
+    fn win(title: &str, sid: Option<&str>, pid: Option<&str>) -> roster::Window {
+        let mut w = roster::Window::claude(title, None, "/x", 1, 0, sid.map(str::to_string));
         w.partner_id = pid.map(|p| p.parse().unwrap());
         w
     }
