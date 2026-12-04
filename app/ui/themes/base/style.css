@@ -311,7 +311,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-acct .usage-ic-claude{color:var(--away)}
 .usage-mail{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .usage-item{position:relative;display:inline-flex;align-items:center;gap:var(--sp-1);flex:none}
-.usage-item b{font-weight:600;color:var(--fg)}
+.usage-item b{flex:none;font-weight:600;color:var(--fg)}
 .usage-ic{flex:none;color:var(--muted)}
 .usage-meter{display:inline-block;flex:none;width:96px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .usage-meter i{display:block;height:100%;border-radius:inherit}
