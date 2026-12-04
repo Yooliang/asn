@@ -683,3 +683,5 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod key_tests;
