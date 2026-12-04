@@ -1609,13 +1609,10 @@ async fn 一輪只交一封_這一輪一直不結束_等到轉交逾時就放行
 #[tokio::test]
 async fn 本人簽章的私信轉交給視窗_退回那個視窗一封寄信額度_成員的信不退() {
     use crate::cli::send_rate::{take, RateKey};
-    let now = crate::heartbeat::now_ms();
-    // 額度的鍵是夥伴代號（asn-cli 寄信時用的同一個）
-    let key = |h: &H, n: &str| RateKey::Partner(h.core.partner_names()[n].parse().unwrap());
+    let (now, key) = (crate::heartbeat::now_ms(), |h: &H, n: &str| RateKey::Partner(h.core.partner_names()[n].parse().unwrap()));   // 額度的鍵是夥伴代號（asn-cli 寄信用的同一個）
     // 成員（夥伴）的信：不退。T-乙 用了 3 封，上限 4 時再寄一封就滿（剩 0）
     let mut m = harness(&[("T-乙", "idle")]).await;
-    let rate = m.work.path().join("rate");
-    let yi = key(&m, "T-乙");
+    let (rate, yi) = (m.work.path().join("rate"), key(&m, "T-乙"));
     for _ in 0..3 {
         take(&rate, &yi, 30, now).unwrap();
     }
@@ -1623,8 +1620,7 @@ async fn 本人簽章的私信轉交給視窗_退回那個視窗一封寄信額�
     assert_eq!(take(&rate, &yi, 4, now), Ok(0), "成員的信不退");
     // 本人簽章的信：只退收件視窗那一個
     let mut g = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
-    let rate = g.work.path().join("rate");
-    let (yi, bing) = (key(&g, "T-乙"), key(&g, "T-丙"));
+    let (rate, yi, bing) = (g.work.path().join("rate"), key(&g, "T-乙"), key(&g, "T-丙"));
     for _ in 0..3 {
         take(&rate, &yi, 30, now).unwrap();
     }

@@ -205,7 +205,7 @@ impl PartnerOps {
             for m in &manual {
                 // 工作管理員按「交接」帶的是那個視窗的對話編號（入口問夥伴目錄得來），照編號對
                 if !wins.iter().any(|w| w.sid == *m) {
-                    me.log.line(&format!("compact: 按了「交接」但找不到對話「{}」的視窗", clean(m, 40)));
+                    me.log.line(&format!("compact: 按了「交接」但找不到對話「{}」的視窗", clean(m, PARTNER_NAME_MAX)));
                 }
             }
             let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual });
