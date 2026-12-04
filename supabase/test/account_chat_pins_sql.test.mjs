@@ -131,12 +131,16 @@ test('實跑：還沒有現有那份時：送 1 成功、送 7 也成功、送 0
 })
 
 test('實跑：兩台輪流「讀 → 改 → 寫」：A 先寫成功，B 拿到 stale、合併後以伺服器 rev＋1 重送，兩邊的釘選都在', { skip }, async () => {
+  // 這條用畫面端真正的 pinChat／mergePins，所以對話鍵要用畫面端現在認的格式（夥伴「節點/夥伴代號」、群組 room:…）；
+  // 舊格式（節點/名字）畫面端讀回時整筆丟掉、釘不上去（rev 不會加），伺服器那一側的其他測試只看字串，不受影響
+  const J = 'w1/p_00000000000000000001', Y = 'w1/p_00000000000000000002', G = 'room:group1'
   const db = await boot()
-  const base = await put(db, S(1, [E('w1/甲', T0)]))
+  const base = await put(db, S(1, [E(J, T0)]))
   const start = normalizePins(base.pins)
+  assert.deepEqual(start.pins.map(p => p.id), [J], '前提：畫面端認得這個鍵（舊格式會被丟掉）')
   // A、B 都從同一份開始，各自釘不同的對話（用真正的 pinChat，本機 rev 都是 2）
-  const a = pinChat(start, 'w1/乙', T0 + 10).state
-  const b = pinChat(start, 'room:群 組', T0 + 20).state
+  const a = pinChat(start, Y, T0 + 10).state
+  const b = pinChat(start, G, T0 + 20).state
   assert.equal(a.rev, 2); assert.equal(b.rev, 2)
   await sleep(2100)
   assert.equal((await put(db, a)).pins.rev, 2, 'A 先寫成功')
@@ -147,8 +151,8 @@ test('實跑：兩台輪流「讀 → 改 → 寫」：A 先寫成功，B 拿到
   await sleep(2100)
   const rb2 = await put(db, { ...merged, rev: rb.pins.rev + 1 })
   assert.equal(rb2.stale, undefined); assert.equal(rb2.pins.rev, 3)
-  assert.deepEqual(rb2.pins.pins.map(p => p.id), ['w1/甲', 'w1/乙', 'room:群 組'])
-  assert.deepEqual((await get(db)).pins.pins.map(p => p.id), ['w1/甲', 'w1/乙', 'room:群 組'])
+  assert.deepEqual(rb2.pins.pins.map(p => p.id), [J, Y, G])
+  assert.deepEqual((await get(db)).pins.pins.map(p => p.id), [J, Y, G])
 })
 
 test('實跑：B 離線改很多次、rev 衝很大，直接送一定 stale，不會蓋掉 A 的', { skip }, async () => {
