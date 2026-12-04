@@ -1,5 +1,6 @@
 // 舊的內建通道夥伴（缺固定編號、載入時被略過）的狀態與動作（#2479、#2702）：清單由橋讀出（bridgeApi.status 的 keyless），
-// 畫面放在「通知」分頁的一則通知（lib/notice/local-notices.mjs），不再是名單上方的橫幅。
+// 畫面放在「通知」分頁的一則通知（lib/notice/notice-local.mjs），不再是名單上方的橫幅。
+import { plainChineseError } from '../notice/plain-errors.mjs'
 // removable＝記在名冊裡、可以整批移除的；config＝寫在設定檔裡、可以由 ASN 補好編號的。
 // 只有電腦版的橋在讀這些，所以只有電腦的 list.html 有。這個檔在 node 也要能載入（測試）。
 
@@ -11,14 +12,14 @@ const FILL_FAIL_TEXT = '沒有補成功，請稍後再試'
 export const FILL_WAIT_MS = 35_000
 const FILL_POLL_MS = 1000
 /** 後端回「編號補好了、但沒能載入」的句首（畫面靠它認出這一種）；與 Rust 端 FILL_NOT_LOADED 同字 */
-const FILL_NOT_LISTED_HEAD = '已補齊設定，但這次沒能把它們放回名單'
-export const FILL_NOT_LISTED = `${FILL_NOT_LISTED_HEAD}，重新開啟 ASN 後會再試一次`
+export const FILL_NOT_LISTED_HEAD = '已補齊設定，但這次沒能放回名單'
+export const FILL_NOT_LISTED = `${FILL_NOT_LISTED_HEAD}，請重新開啟 ASN。`
 
-// 補編號失敗的白話原因：後端回的失敗字串原樣顯示（它已經是白話）；不是中文字串（例如指令不存在）就換成固定句，原文進 log
-export const fillFailText = e => {
-  const t = String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim()
-  return /[一-鿿]/.test(t) && t.length <= 200 ? t : FILL_FAIL_TEXT
-}
+// 補編號失敗的白話原因：後端回的失敗字串原樣顯示（它已經是白話）；不是中文字串（例如指令不存在）就換成固定句，原文進 log。邏輯與改名共用 plain-errors 那一份
+const fillFailText = e => plainChineseError(e, FILL_FAIL_TEXT, 200)
+
+/** 名單裡「這台電腦上、已有夥伴編號」的夥伴名字：補好的人要靠編號認，不拿名字去比別台電腦的同名好友，也不算還沒有編號的 */
+export const listedHere = (friends, selfNode) => (Array.isArray(friends) ? friends : []).filter(f => f && f.node === selfNode && f.partnerId).map(f => String(f.agent ?? ''))
 const fillCount = r => (Array.isArray(r) ? r.length : Number.isFinite(Number(r)) ? Number(r) : 0)
 
 /** 狀態與觸發。status：() => Promise<橋狀態>；remove：() => Promise<橋狀態>；fill：() => Promise<補了幾位>；delay 測試可換 */

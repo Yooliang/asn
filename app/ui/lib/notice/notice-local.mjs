@@ -15,19 +15,20 @@ export const FILL_BUSY = '修好中…'
 export const REMOVE_ACTION = '移除舊夥伴'
 export const REMOVE_BUSY = '移除中…'
 export const DISMISS_ACTION = '關掉'
-export const DISMISS_NOTE = '關掉後，同一批不會再提醒；有新的一位才會再提醒。'
+export const DISMISS_NOTE = '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，才會再提醒。'
 const KEYLESS_FAIL_LINE = '上次移除沒成功，可以再按一次。'
 const UNKNOWN_NODE = '另一台電腦'
+const SEP = '\u0002'
 
 const names = list => [...new Set(list)].join('、')
 const sortedUnique = list => [...new Set(list)].sort()
 
-/** 一批沒有編號的夥伴的穩定鑰匙：所有 { node, name } 排序後接成一串；順序不同、重複出現都得到同一串 */
-export function unnumberedBatchKey(list) {
-  const items = (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object').map(x => `${String(x.node ?? '')}\u0001${String(x.name ?? '')}`)
-  return sortedUnique(items).join('\u0002')
-}
-const keylessBatchKey = (removable, config) => sortedUnique([...removable, ...config]).join('\u0002')
+const unnumberedMembers = list => sortedUnique((Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object').map(x => `${String(x.node ?? '')}\u0001${String(x.name ?? '')}`))
+/** 一批沒有編號的夥伴的穩定鑰匙：所有 { node, name } 排序後接成一串；順序不同、重複出現都得到同一串。關掉時記的就是這串（＝當下的成員集合） */
+export function unnumberedBatchKey(list) { return unnumberedMembers(list).join(SEP) }
+const keylessBatchKey = (removable, config) => sortedUnique([...removable, ...config]).join(SEP)
+/** 現在的成員裡有沒有「不在已關集合內」的：有才再提醒；名單縮水（有人拿到編號、補好了）不算新的 */
+export const hasNewMember = (recorded, members) => { const old = new Set(String(recorded ?? '').split(SEP)); return members.some(m => !old.has(m)) }
 
 /** 讀「關掉的是哪一批」；storage 沒有、讀不出來、格式不對都當沒關掉過（不丟錯） */
 export function readDismissed(storage = undefined) {
@@ -52,11 +53,11 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
   const all = [...new Set([...removable, ...config, ...(stuck?.names ?? [])])]
   if (all.length) {
     const batch = keylessBatchKey(removable, [...config, ...(stuck?.names ?? [])])
-    if (dismissed?.[KEYLESS_KIND] !== batch) {
+    if (hasNewMember(dismissed?.[KEYLESS_KIND], batch.split(SEP))) {
       const lines = []
-      if (config.length) lines.push(`${names(config)} 這 ${config.length} 位的設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定，補完就會回到名單。`)
-      if (stuck?.text) lines.push(`${names(stuck.names)}：${stuck.text}。`)
-      if (removable.length) lines.push(`還有 ${removable.length} 位舊的 ${names(removable)} 夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
+      if (config.length) lines.push(`${names(config)} ${config.length > 1 ? `這 ${config.length} 位的` : '的'}設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定並重新載入，讓${config.length > 1 ? '它們' : '它'}回到名單。`)
+      if (stuck?.text) lines.push(`${names(stuck.names)}：${stuck.text.replace(/。$/, '')}。`)
+      if (removable.length) lines.push(`${lines.length ? '還有' : '有'} ${removable.length} 位舊的 ${names(removable)} 夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
       if (keyless?.failed) lines.push(KEYLESS_FAIL_LINE)
       const actions = []
       if (config.length) actions.push({ id: 'fill', label: keyless?.filling ? FILL_BUSY : FILL_ACTION, disabled: keyless?.filling === true || keyless?.removing === true })
@@ -64,20 +65,21 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
       rows.push({
         key: `local:${KEYLESS_KIND}`, kind: KEYLESS_KIND, level: 'A', batch,
         title: `有 ${all.length} 位內建通道夥伴現在不會出現在名單上`,
-        lines, text: lines.join('\n'), note: '', actions, dismissible: true,
+        lines, text: lines.join('\n'), note: DISMISS_NOTE, actions, dismissible: true,
       })
     }
   }
   const un = (Array.isArray(unnumberedList) ? unnumberedList : []).filter(x => x && typeof x === 'object' && x.name)
   if (un.length) {
     const batch = unnumberedBatchKey(un)
-    if (dismissed?.[UNNUMBERED_KIND] !== batch) {
-      const byNode = new Map()
-      for (const x of un) { const n = String(x.node ?? ''); byNode.set(n, [...(byNode.get(n) ?? []), String(x.name)]) }
-      const label = n => (typeof nodeNames?.[n] === 'string' && nodeNames[n].trim() ? nodeNames[n].trim() : UNKNOWN_NODE)
+    if (hasNewMember(dismissed?.[UNNUMBERED_KIND], unnumberedMembers(un))) {
+      const byNode = new Map(), unknown = []
+      const label = n => (typeof nodeNames?.[n] === 'string' && nodeNames[n].trim() ? nodeNames[n].trim() : '')
+      for (const x of un) { const n = String(x.node ?? ''); if (label(n)) byNode.set(n, [...(byNode.get(n) ?? []), String(x.name)]); else unknown.push(String(x.name)) }
       const nodes = [...byNode.keys()].sort()   // 排序：同一批不管名單順序怎麼變，寫出來的樣子都一樣
-      const lines = nodes.map(n => `在「${label(n)}」這台電腦：${names(byNode.get(n))}`)
-      lines.push('這幾位現在不在名單上，也不能對話。原因是它們所在的電腦還沒送出對話需要的資料：一般電腦請把 ASN 更新到最新版；雲端代理要請管理者把它換成新版。這台電腦處理不了雲端代理那一邊。')
+      const lines = nodes.map(n => `在「${label(n)}」：${names(byNode.get(n))}`)
+      if (unknown.length) lines.push(`在${UNKNOWN_NODE}：${names(unknown.sort())}`)   // 查不到電腦名的合成一行
+      lines.push('這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。')
       rows.push({
         key: `local:${UNNUMBERED_KIND}`, kind: UNNUMBERED_KIND, level: 'C', batch,
         title: `有 ${un.length} 位夥伴暫時不在名單上`,
@@ -92,7 +94,7 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
  *  還不知道（keyless、unnumberedList 給 null：狀態還沒讀到、名單還沒載入）的那一種不動，免得一開機就把記錄洗掉 */
 export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
   const out = { ...readEmpty(), ...dismissed }
-  if (keyless && !(keyless.removable?.length || keyless.config?.length)) out[KEYLESS_KIND] = ''
+  if (keyless && !(keyless.removable?.length || keyless.config?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''   // 補好但還沒放回名單（stuck）的那則還在，關掉的記錄不能清
   if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
   return out
 }
@@ -102,10 +104,24 @@ const readEmpty = () => ({ [KEYLESS_KIND]: '', [UNNUMBERED_KIND]: '' })
 export function confirmOf(id, keyless) {
   if (id === 'fill') {
     const c = [...new Set(keyless?.config ?? [])]
-    return { danger: false, yes: FILL_ACTION, text: `要替這 ${c.length} 位（${names(c)}）修好並重新載入嗎？ASN 會先備份目前的設定，再替它們補齊設定並重新載入；補完它們就會回到名單。` }
+    return { danger: false, yes: FILL_ACTION, text: `要替這 ${c.length} 位（${names(c)}）修好並重新載入嗎？ASN 會先備份目前的設定，再替它們補齊設定並重新載入，讓它們回到名單。` }
   }
   const r = [...new Set(keyless?.removable ?? [])]
   return { danger: true, yes: REMOVE_ACTION, text: `要移除 ${r.length} 位舊的夥伴（${names(r)}）嗎？它們已經不能用了，移除後要另外開新夥伴。` }
+}
+
+/** 使用者在確認框按了「確定」之後真正做的事：c＝{ id }；watch＝createKeylessWatch 的回傳；keyless＝它的 st；show(kind, text)＝結果提示。移除與補好各自的結果句都在這裡 */
+export async function runLocalConfirm(c, { watch, keyless, show }) {
+  if (!c) return
+  if (c.id === 'remove') {
+    const ran = await watch.remove()
+    if (ran === false) show('fail', '還有一件事在做，請稍後再試。')   // 忙著時 remove 回 false、failed 也是 false，不能當成功
+    else if (keyless.failed) show('fail', '有些舊夥伴沒移除成功，可以再按一次「移除舊夥伴」。')
+    else show('ok', '已移除舊夥伴，要用的話請另外開新夥伴。')
+    return
+  }
+  const r = await watch.fill()
+  show(r.ok ? 'ok' : 'fail', r.ok ? (r.count > 0 ? `已補好 ${r.count} 位，它們回到名單了` : '已處理完，沒有需要補的') : r.text)
 }
 
 /** 「關掉」的狀態與持久化（電腦、手機各建一個）：st 是畫面讀的 reactive；dismiss(row) 記下這一批並存起來；prune(輸入) 原因消失就清記錄 */

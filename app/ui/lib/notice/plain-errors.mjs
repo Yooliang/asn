@@ -37,11 +37,14 @@ export const usageErrorText = _e => USAGE_FAILED_TEXT
 /** 帳號卡各操作失敗：字串或 Error 都原文顯示（以前 claude-accounts.mjs 自己的 errText） */
 export const accountsErrorText = e => (typeof e === 'string' ? e : e?.message || String(e))
 
-/** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */
-export function renameErrorText(e) {
-  const s = String(e?.message ?? e ?? '').trim()
-  return /[一-鿿]/.test(s) && s.length <= 120 ? s : KNOWN_PEER_FAILED_TEXT
+/** 後台（Rust）回的是中文說明（不超過 max 字）就原樣顯示，其他一律換成 fallback（改名、補好設定共用這一份） */
+export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 120) {
+  const s = String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim()
+  return /[一-鿿]/.test(s) && s.length <= max ? s : fallback
 }
+
+/** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */
+export const renameErrorText = e => plainChineseError(e)
 
 /** 終端遠端（代答、代送手機確認）失敗：字串或 Error 都原文顯示（以前 list.js 自己寫的 String(e?.message ?? e)） */
 export const termRemoteErrorText = e => String(e?.message ?? e)

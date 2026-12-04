@@ -24,8 +24,8 @@ import {
 import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
-import { createKeylessWatch } from '../../lib/partner/keyless-watch.mjs'
-import { buildLocalNotices, confirmOf, createLocalNoticeStore } from '../../lib/notice/notice-local.mjs'
+import { createKeylessWatch, listedHere } from '../../lib/partner/keyless-watch.mjs'
+import { buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { createReloginWatch, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
@@ -60,7 +60,7 @@ export const partnerSync = partnerSyncWatch.st
 export const retryPartnerSync = () => void partnerSyncWatch.retry()
 // 舊的內建通道夥伴現在不會出現在名單上（#2479、#2702）：清單由橋定時讀出、放在 bridgeApi.status 的 keyless；只有電腦版有。
 // 畫面是「通知」分頁的一則通知（不是橫幅）：按鈕先過確認框，結果用位置 D 的結果提示
-const keylessWatch = createKeylessWatch({ status: () => bridgeApi.status(), remove: () => bridgeApi.removeKeyless(), fill: () => bridgeApi.fillKeyless(), roster: () => core.snapshot().friends.flatMap(f => [f.agent, f.nick, f.name].filter(Boolean)), reactive })
+const keylessWatch = createKeylessWatch({ status: () => bridgeApi.status(), remove: () => bridgeApi.removeKeyless(), fill: () => bridgeApi.fillKeyless(), roster: () => listedHere(core.snapshot().friends, info.node), reactive })
 export const keyless = keylessWatch.st
 if (!info.shot) {
   void reloginWatch.start()
@@ -84,15 +84,7 @@ export const cancelLocalNotice = () => { localConfirm.value = null }
 export async function confirmLocalNotice() {
   const c = localConfirm.value
   localConfirm.value = null
-  if (!c) return
-  if (c.id === 'remove') {
-    await keylessWatch.remove()
-    if (keyless.failed) showResult('fail', '有些舊夥伴沒移除成功，可以再按一次「移除舊夥伴」。', { at: 'list' })
-    else showResult('ok', '已移除舊夥伴，要用的話請另外開新夥伴。', { at: 'list' })
-    return
-  }
-  const r = await keylessWatch.fill()
-  showResult(r.ok ? 'ok' : 'fail', r.ok ? (r.count > 0 ? `已補好 ${r.count} 位，它們回到名單了` : '已處理完，沒有需要補的') : r.text, { at: 'list' })
+  await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => showResult(kind, text, { at: 'list' }) })
 }
 
 // 遠端更新：名單上別台設備顯示「有新版」時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、

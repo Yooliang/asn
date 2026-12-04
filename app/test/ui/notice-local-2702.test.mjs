@@ -6,9 +6,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import {
-  DISMISSED_KEY, AsnNoticeList, buildLocalNotices, confirmOf, createLocalNoticeStore, pruneDismissed, readDismissed, unnumberedBatchKey, writeDismissed
+  DISMISSED_KEY, AsnNoticeList, buildLocalNotices, confirmOf, createLocalNoticeStore, pruneDismissed, readDismissed, runLocalConfirm, unnumberedBatchKey, writeDismissed
 } from '../../ui/lib/notice/notice-local.mjs'
-import { FILL_NOT_LISTED, FILL_WAIT_MS, createKeylessWatch } from '../../ui/lib/partner/keyless-watch.mjs'
+import { plainChineseError } from '../../ui/lib/notice/plain-errors.mjs'
+import { FILL_NOT_LISTED, FILL_NOT_LISTED_HEAD, FILL_WAIT_MS, createKeylessWatch, listedHere } from '../../ui/lib/partner/keyless-watch.mjs'
 import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { UNKNOWN_PARTNER_PLAIN, isUnknownPartner, opErrorText, progressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
@@ -28,16 +29,27 @@ test('_2702_通知列_沒有編號的夥伴列出名字與電腦名_寫明影響
   assert.equal(rest.length, 0)
   assert.equal(row.kind, 'unnumbered'); assert.equal(row.level, 'C'); assert.equal(row.dismissible, true)
   for (const need of ['審稿', '報表', '客服', '辦公室', '工作機']) assert.ok(row.text.includes(need), `要寫出 ${need}`)
-  assert.ok(row.text.includes('在「工作機」這台電腦：報表、客服'), '同一台電腦的夥伴寫在一起')
+  assert.ok(row.text.includes('在「工作機」：報表、客服'), '同一台電腦的夥伴寫在一起')
   assert.match(row.text, /不在名單上，也不能對話/, '影響')
   for (const need of ['一般電腦', '雲端代理', '管理者']) assert.ok(row.text.includes(need), `要寫出 ${need}`)
   assert.doesNotMatch(row.text, /更新後|回到名單|橋|Node|無頭/, '不保證更新後就會回來、不出現內部詞')
+  assert.ok(row.text.includes('這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。'), '逐字')
+  assert.match(row.text, /可能/, '原因是推測，不寫成事實（拿掉「可能」會紅）')
+  assert.doesNotMatch(row.text, /原因是|處理不了/)
+  assert.equal(row.note, '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，才會再提醒。')
+  assert.doesNotMatch(row.note, /同一批/)
   assert.doesNotMatch(row.title + row.text + row.note + row.actions.map(a => a.label).join(''), INTERNAL)
   assert.match(row.title, /^有 3 位夥伴/)
 })
 test('_2702_通知列_電腦名查不到就寫另一台電腦_不外露節點代號', () => {
   const [row] = buildLocalNotices({ unnumberedList: [{ node: 'ZZ9', name: '甲' }], nodeNames: {} })
-  assert.ok(row.text.includes('「另一台電腦」') && !row.text.includes('ZZ9'))
+  assert.ok(row.text.includes('在另一台電腦：甲') && !row.text.includes('ZZ9'))
+  assert.doesNotMatch(row.text, /「另一台電腦」|這台電腦：/)
+})
+test('_2702_通知列_兩台查不到名字的電腦合成一行_已知的照名字分行', () => {
+  const [row] = buildLocalNotices({ unnumberedList: [{ node: 'Z1', name: '乙' }, { node: 'Z2', name: '甲' }, { node: 'R', name: '報表' }], nodeNames: NAMES })
+  assert.deepEqual(row.lines.slice(0, 2), ['在「工作機」：報表', '在另一台電腦：乙、甲'])
+  assert.equal(row.lines.filter(l => l.startsWith('在另一台電腦')).length, 1)
 })
 test('_2702_通知列_原因消失就消失_沒有清單與壞資料不出列', () => {
   assert.deepEqual(buildLocalNotices({ unnumberedList: [] }), [])
@@ -50,7 +62,7 @@ test('_2702_批次鑰匙_穩定_與順序無關_重複不影響_多一位就不�
   assert.equal(a, unnumberedBatchKey([...U3].reverse()))
   assert.equal(a, unnumberedBatchKey([...U3, U3[0]]))
   assert.notEqual(a, unnumberedBatchKey([...U3, { node: 'Q', name: '新的一位' }]))
-  assert.notEqual(a, unnumberedBatchKey(U3.slice(1)))
+  assert.notEqual(a, unnumberedBatchKey(U3.slice(1)), '成員集合不同鑰匙就不同；但少一位不算「新的一位」，見下面的縮水測試')
   assert.notEqual(unnumberedBatchKey([{ node: 'A', name: 'BC' }]), unnumberedBatchKey([{ node: 'AB', name: 'C' }]), '節點與名字之間要有分隔，不能黏在一起')
   assert.equal(unnumberedBatchKey(null), '')
 })
@@ -60,6 +72,33 @@ test('_2702_關掉_同一批不再出現_有新的一位才再提醒_順序不�
   assert.deepEqual(buildLocalNotices({ unnumberedList: [...U3].reverse(), nodeNames: NAMES, dismissed }), [])
   const more = buildLocalNotices({ unnumberedList: [...U3, { node: 'Q', name: '新的一位' }], nodeNames: NAMES, dismissed })
   assert.equal(more.length, 1); assert.ok(more[0].text.includes('新的一位'))
+})
+test('_2702_關掉_名單縮水不算新的一位_已關的不再出現_真的多一位才再出現', () => {
+  const dismissed = { keyless: '', unnumbered: unnumberedBatchKey(U3) }
+  assert.deepEqual(buildLocalNotices({ unnumberedList: U3.slice(1), nodeNames: NAMES, dismissed }), [], '3 位其中 1 位拿到編號：仍關著')
+  assert.deepEqual(buildLocalNotices({ unnumberedList: [U3[0]], nodeNames: NAMES, dismissed }), [])
+  assert.equal(buildLocalNotices({ unnumberedList: [...U3.slice(1), { node: 'Q', name: '新的一位' }], nodeNames: NAMES, dismissed }).length, 1, '縮水又多了新的一位：要再提醒')
+  assert.equal(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: { keyless: '', unnumbered: '' } }).length, 1, '沒關過就要出現')
+})
+test('_2702_關掉_舊內建通道也一樣_縮水不再出現_多一位才再出現', () => {
+  const full = buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙', '丙'] } })[0]
+  const dismissed = { keyless: full.batch }
+  assert.deepEqual(buildLocalNotices({ keyless: { removable: [], config: ['乙', '丙'] }, dismissed }), [], '甲被移除了')
+  assert.deepEqual(buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] }, dismissed }), [], '丙補好了')
+  assert.equal(buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] , stuck: { names: ['丁'], text: '沒放回' } }, dismissed }).length, 1, '多了不在已關集合的一位')
+  assert.match(buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0].note, /關掉後，這幾位不會再提醒/, '關掉的後果有說')
+})
+test('_2702_關掉_補好但還沒放回名單那則關得掉_prune之後仍關著', () => {
+  const store = createLocalNoticeStore({ storage: memStore() })
+  const keyless = { removable: [], config: [], stuck: { names: ['乙', '丙'], text: FILL_NOT_LISTED }, loaded: true }
+  const [row] = buildLocalNotices({ keyless, dismissed: store.st })
+  assert.ok(row, 'stuck 那則會出現')
+  store.dismiss(row)
+  store.prune({ keyless, unnumberedList: [] })   // 每次 sync() 都會跑一次
+  assert.equal(store.st.keyless, row.batch, '還原驗證：prune 拿掉 !stuck 條件這裡會紅')
+  assert.deepEqual(buildLocalNotices({ keyless, dismissed: store.st }), [])
+  store.prune({ keyless: { ...keyless, stuck: null }, unnumberedList: [] })
+  assert.equal(store.st.keyless, '', 'stuck 也消失了才清記錄')
 })
 test('_2702_關掉的記錄_存本機_讀寫包例外_壞資料當沒關過', () => {
   const st = memStore()
@@ -102,11 +141,18 @@ test('_2702_通知列_舊內建通道夥伴_白話_不出現檔名與內部名�
   const [row] = buildLocalNotices({ keyless: KL })
   assert.equal(row.kind, 'keyless'); assert.equal(row.level, 'A'); assert.equal(row.dismissible, true)
   assert.match(row.title, /^有 2 位內建通道夥伴現在不會出現在名單上$/, '去重後兩位')
-  assert.match(row.text, /Gemini、Grok 這 2 位的設定不完整，所以沒有出現在名單上/); assert.match(row.text, /按「修好並重新載入」，ASN 會替它們補齊設定，補完就會回到名單/)
+  assert.match(row.text, /Gemini、Grok 這 2 位的設定不完整，所以沒有出現在名單上/); assert.match(row.text, /按「修好並重新載入」，ASN 會替它們補齊設定並重新載入，讓它們回到名單。/); assert.doesNotMatch(row.text, /補完就會回到名單/)
   assert.match(row.text, /還有 1 位舊的 Gemini 夥伴已經不能用了。按「移除舊夥伴」清掉它，再另外開新夥伴/)
   assert.doesNotMatch(row.title + row.text, INTERNAL)
   assert.doesNotMatch(row.title + row.text, /資料不完整|固定編號|略過|名冊|舊筆|設定檔|agents/, '舊的內部用語不再出現')
   assert.deepEqual(row.actions.map(a => [a.id, a.label, a.disabled]), [['fill', '修好並重新載入', false], ['remove', '移除舊夥伴', false]])
+})
+test('_2702_通知列_單數說法_只剩舊夥伴時第一行不以還有開頭', () => {
+  const one = buildLocalNotices({ keyless: { removable: [], config: ['Gemini'] } })[0]
+  assert.match(one.lines[0], /^Gemini 的設定不完整/); assert.doesNotMatch(one.text, /這 1 位/)
+  assert.match(one.text, /替它補齊設定並重新載入，讓它回到名單/)
+  const old = buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0]
+  assert.match(old.lines[0], /^有 1 位舊的 甲 夥伴/); assert.doesNotMatch(old.lines[0], /^還有/)
 })
 test('_2702_通知列_只有名冊舊筆時沒有補編號鈕_只有設定檔舊筆時沒有移除鈕', () => {
   assert.deepEqual(buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0].actions.map(a => a.id), ['remove'])
@@ -126,7 +172,7 @@ test('_2702_通知列_舊內建通道夥伴可關_同一批不再出現_換一�
 })
 test('_2702_確認框_補編號寫明動到哪幾位_做什麼_可還原_移除是危險鈕', () => {
   const fill = confirmOf('fill', KL)
-  assert.equal(fill.text, '要替這 2 位（Gemini、Grok）修好並重新載入嗎？ASN 會先備份目前的設定，再替它們補齊設定並重新載入；補完它們就會回到名單。')
+  assert.equal(fill.text, '要替這 2 位（Gemini、Grok）修好並重新載入嗎？ASN 會先備份目前的設定，再替它們補齊設定並重新載入，讓它們回到名單。')
   assert.doesNotMatch(fill.text, /還原|那份備份/, '使用者沒地方去找備份檔')
   assert.equal(fill.danger, false); assert.equal(fill.yes, '修好並重新載入')
   const rm = confirmOf('remove', KL)
@@ -207,13 +253,13 @@ test('_2702_三種結果_a_補好的人真的出現在名單上才算成功_沒�
 test('_2702_三種結果_b_補好但沒放回名單_後端說沒載入_通知不消失_白話原因_原文進log', async () => {
   const logs = []
   const b = bridge({ failWith: new Error(`${FILL_NOT_LISTED}；細節 xyz`) })
-  const w = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: async () => { b.config = []; throw new Error('已補齊設定，但這次沒能把它們放回名單，重新開啟 ASN 後會再試一次') }, delay: async () => {}, log: (...a) => logs.push(a.join(' ')) })
+  const w = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: async () => { b.config = []; throw new Error(`${FILL_NOT_LISTED_HEAD}，請重新開啟 ASN。`) }, delay: async () => {}, log: (...a) => logs.push(a.join(' ')) })
   await w.refresh()
   const r = await w.fill()
   assert.deepEqual(r, { ok: false, partial: true, text: FILL_NOT_LISTED })
   assert.ok(logs.some(l => l.includes('補好編號但沒放回名單')), '原文進 log')
   const [row] = buildLocalNotices({ keyless: { ...w.st, removable: [] } })
-  assert.ok(row, '通知不得消失'); assert.ok(row.text.includes('乙、丙') && row.text.includes(FILL_NOT_LISTED))
+  assert.ok(row, '通知不得消失'); assert.ok(row.text.includes('乙、丙') && row.text.includes(FILL_NOT_LISTED.replace(/。$/, '') + '。') && !row.text.includes('。。'))
   assert.equal(row.actions.length, 0, '設定已補好，不再有補好鈕')
   assert.doesNotMatch(r.text, INTERNAL)
 })
@@ -303,10 +349,72 @@ test('_2702_守門_手機_頂端狀態列那行拿掉_通知分頁掛本機通�
   assert.doesNotMatch(html + js + boot, /keyless|bridge_remove_keyless|bridge_fill_keyless/i, '舊內建通道只在電腦版')
 })
 test('_2702_守門_成功提示要等補好的人回到名單才說_按下去當下不說', () => {
-  const roster = read('ui/pages/list/core-roster.mjs')
-  assert.match(roster, /已補好 \$\{r\.count\} 位，它們回到名單了/)
-  assert.doesNotMatch(roster, /重新載入後它們會回到名單上|已補好，重新載入後/)
-  assert.match(roster, /roster: \(\) => core\.snapshot\(\)\.friends/, '用現有名單 snapshot 判斷')
+  const roster = read('ui/pages/list/core-roster.mjs'), local = read('ui/lib/notice/notice-local.mjs')
+  assert.match(local, /已補好 \$\{r\.count\} 位，它們回到名單了/)
+  assert.doesNotMatch(roster + local, /重新載入後它們會回到名單上|已補好，重新載入後/)
+  assert.match(roster, /roster: \(\) => listedHere\(core\.snapshot\(\)\.friends, info\.node\)/, '用現有名單 snapshot、限這台、看編號')
+  assert.match(roster, /runLocalConfirm\(c, \{ watch: keylessWatch/, '確認後的動作走同一個真函式')
+})
+// ---- 真執行：確認框按下去的整條路（傳錯 kind、忙時假成功都會紅） ----
+const showLog = () => { const l = []; return { l, show: (k, t) => l.push([k, t]) } }
+test('_2702_確認後_補好成功_才說已補好N位它們回到名單了_kind是ok', async () => {
+  const s = showLog()
+  await runLocalConfirm({ id: 'fill' }, { watch: { fill: async () => ({ ok: true, count: 2 }) }, keyless: {}, show: s.show })
+  assert.deepEqual(s.l, [['ok', '已補好 2 位，它們回到名單了']])
+  const z = showLog()
+  await runLocalConfirm({ id: 'fill' }, { watch: { fill: async () => ({ ok: true, count: 0 }) }, keyless: {}, show: z.show })
+  assert.deepEqual(z.l, [['ok', '已處理完，沒有需要補的']])
+})
+test('_2702_確認後_補好失敗或沒放回名單_kind是fail_講白話原因', async () => {
+  for (const r of [{ ok: false, text: '補編號沒有成功' }, { ok: false, partial: true, text: FILL_NOT_LISTED }]) {
+    const s = showLog()
+    await runLocalConfirm({ id: 'fill' }, { watch: { fill: async () => r }, keyless: {}, show: s.show })
+    assert.deepEqual(s.l, [['fail', r.text]])
+  }
+})
+test('_2702_確認後_移除成功與失敗各說各的_忙著時不假成功', async () => {
+  const ok = showLog()
+  await runLocalConfirm({ id: 'remove' }, { watch: { remove: async () => true }, keyless: { failed: false }, show: ok.show })
+  assert.deepEqual(ok.l, [['ok', '已移除舊夥伴，要用的話請另外開新夥伴。']])
+  const bad = showLog()
+  await runLocalConfirm({ id: 'remove' }, { watch: { remove: async () => true }, keyless: { failed: true }, show: bad.show })
+  assert.deepEqual(bad.l, [['fail', '有些舊夥伴沒移除成功，可以再按一次「移除舊夥伴」。']])
+  const busy = showLog()   // remove() 忙著回 false、failed 也是 false：以前會說已移除
+  await runLocalConfirm({ id: 'remove' }, { watch: { remove: async () => false }, keyless: { failed: false }, show: busy.show })
+  assert.equal(busy.l.length, 1); assert.equal(busy.l[0][0], 'fail'); assert.doesNotMatch(busy.l[0][1], /已移除/)
+  await runLocalConfirm(null, { watch: {}, keyless: {}, show: () => assert.fail('沒有要確認的就什麼都不做') })
+})
+test('_2702_按關掉_點擊到記錄到下一輪sync_補好沒放回名單那則仍關著', { timeout: 10000 }, async () => {
+  const store = createLocalNoticeStore({ storage: memStore() })
+  const keyless = { removable: [], config: [], stuck: { names: ['乙'], text: FILL_NOT_LISTED }, loaded: true }
+  const m = mountComponent(AsnNoticeList, V => V.reactive({ rows: buildLocalNotices({ keyless, dismissed: store.st }), confirm: null }))
+  try {
+    await m.trigger(m.findByText('關掉', 'button'), 'click')
+    store.dismiss(m.emitted('dismiss')[0][0])   // dismissLocalNotice 做的事
+    store.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: [] })   // 下一輪 sync() 做的事
+    assert.deepEqual(buildLocalNotices({ keyless, dismissed: store.st }), [])
+  } finally { m.unmount() }
+})
+test('_2702_補好成功判斷_只看這台有編號的夥伴_同名別台好友與沒編號的不算', () => {
+  const friends = [{ node: 'OTHER', partnerId: 'p1', agent: '乙', nick: '乙' }, { node: 'ME', agent: '乙' }, { node: 'ME', partnerId: 'p2', agent: '丙', nick: '乙' }]
+  assert.deepEqual(listedHere(friends, 'ME'), ['丙'], '只有這台、有編號的，且只比 agent 不比暱稱')
+  assert.deepEqual(listedHere(null, 'ME'), [])
+})
+test('_2702_補好成功判斷_同名他人在名單上不會讓已回到名單提早成立_只好等到逾時走b', async () => {
+  const { waits, delay } = clockless()
+  const friends = [{ node: 'OTHER', partnerId: 'p1', agent: '乙' }, { node: 'OTHER', partnerId: 'p1', agent: '丙' }]
+  const b = bridge()
+  const w = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: b.fill, delay, roster: () => listedHere(friends, 'ME'), log: () => {} })
+  await w.refresh()
+  const r = await w.fill()
+  assert.equal(r.partial, true, '同名他人不算')
+  assert.equal(waits.reduce((a, x) => a + x, 0), FILL_WAIT_MS)
+})
+test('_2702_改名與補好設定共用同一份白話判斷', () => {
+  assert.equal(plainChineseError('名字太長了'), '名字太長了')
+  assert.equal(plainChineseError(new Error('boom'), 'X'), 'X')
+  assert.equal(plainChineseError('字'.repeat(150), 'X'), 'X'); assert.equal(plainChineseError('字'.repeat(150), 'X', 200), '字'.repeat(150))
+  assert.doesNotMatch(read('ui/lib/partner/keyless-watch.mjs'), /\/\[一-鿿\]\//, '補好設定沒有自己再寫一份')
 })
 test('_2702_守門_兩邊都吃同一份名單清單_電腦名用節點名稱表', () => {
   assert.match(read('ui/pages/list/core-roster.mjs'), /unnumberedList\.value = core\.rosterLoaded === true \? \(s\.unnumberedList \?\? \[\]\) : null/)
