@@ -190,481 +190,282 @@ fn 呼叫者_pi_視窗登記的_pid_在父行程鏈上_優先於更上層的_cla
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "上層Claude");
 }
 
-// ---- #2498 3b-2：橋寫的名字對照檔 → 視窗裡的 asn-cli 用 ASN 用的名字當寄件人 ----
+// ---- 名字根治 S5：橋寫的目錄快照檔 → 視窗裡的 asn-cli 認得「這是哪一位夥伴」（夥伴代號），不拿名字猜 ----
 
-const RAW: &str = "my partner";
-const SID: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+use crate::bridge::directory_snapshot::{self, Entry};
+use crate::cli::send_rate::RateKey;
+use crate::partner::id::PartnerId;
 
-fn put_named_session(f: &Fx, name: &str, sid: &str, socket: Option<&str>) {
-    let mut s = json!({"pid": CLAUDE_PID, "kind": "interactive", "entrypoint": "cli", "name": name, "sessionId": sid});
-    if let Some(k) = socket {
-        s["messagingSocketPath"] = json!(k);
-    }
-    std::fs::write(f.env.sessions_dir.join(format!("{CLAUDE_PID}.json")), s.to_string()).unwrap();
+const NAME: &str = "my partner";
+/// 第二個視窗（和第一個同名）
+const OTHER_PID: u32 = 9200;
+const OTHER_ST: u64 = WIN_ST + 7_000;
+
+/// `c` 重複 20 次的夥伴代號（格式合規，內容好認）
+fn id(c: char) -> PartnerId {
+    format!("p_{}", c.to_string().repeat(20)).parse().unwrap()
 }
 
-fn put_names_file(f: &Fx, raw: &str, effective: &str, sid: &str) {
-    put_names_file_with(f, CLAUDE_PID, raw, effective, sid, |e| e);
+/// 橋為 `pid` 這個視窗寫的快照內容（來源欄位都對得上）
+fn entry(pid: u32, who: &PartnerId, window_started: u64) -> Entry {
+    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started }
 }
 
-/// 用橋真正的寫入口（`sync`）寫一份「來源都對得上」的對照檔；`tweak` 可以改欄位（模擬舊格式、橋已換人等）
-fn put_names_file_with(f: &Fx, pid: u32, raw: &str, effective: &str, sid: &str, tweak: impl FnOnce(crate::bridge::name_files::Entry) -> crate::bridge::name_files::Entry) {
-    let e = crate::bridge::name_files::Entry { pid, session_id: sid.into(), raw: raw.into(), effective: effective.into(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST };
-    let mut all = crate::bridge::name_files::all(&f.work()).unwrap().into_iter().filter(|o| o.pid != pid).collect::<Vec<_>>();
-    all.push(tweak(e));
-    crate::bridge::name_files::sync(&f.work(), &all).unwrap();
+/// 用橋真正的寫入口（`sync`）寫快照檔：資料夾裡剛好是這幾份
+fn put_entries(f: &Fx, entries: &[Entry]) {
+    directory_snapshot::sync(&f.work(), entries).unwrap();
 }
 
-/// 呼叫者判斷的結果（不經 log）
-fn decision(f: &Fx) -> super::super::caller::Mapped {
-    let s = super::super::caller::read_session(&f.env.sessions_dir, CLAUDE_PID).unwrap();
-    super::super::caller::decide_name(&f.env, CLAUDE_PID, &s, RAW)
-}
-
-/// 另一個活著的 Claude 視窗（程序編號 pid，現名 name）
-fn put_other_window(f: &Fx, pid: u32, name: &str) {
-    let s = json!({"pid": pid, "kind": "interactive", "entrypoint": "cli", "name": name, "sessionId": format!("cccccccc-cccc-4ccc-8ccc-{pid:012}")});
-    std::fs::write(f.env.sessions_dir.join(format!("{pid}.json")), s.to_string()).unwrap();
-}
-
-fn mapped_ok(f: &Fx) -> bool {
-    use super::super::caller::find_caller;
-    find_caller(&f.env, "寄信").unwrap().name == "T-甲"
-}
-
-#[test]
-fn 呼叫者_有對照檔且對得上_用_asn_用的名字_保留視窗現名() {
-    use super::super::caller::find_caller;
-    let mut f = fx("http://127.0.0.1:1", Some(RAW));
-    f.env.show_effective = true;
-    put_named_session(&f, RAW, SID, None);
-    put_names_file(&f, RAW, "T-甲", SID);
-    let c = find_caller(&f.env, "寄信").unwrap();
-    assert_eq!((c.name.as_str(), c.raw.as_deref(), c.pid), ("T-甲", Some(RAW), CLAUDE_PID));
-    assert!(c.is_me("T-甲") && c.is_me(RAW) && c.is_me("my\u{3000}partner") && !c.is_me("T-乙"));
-    // 環境變數備援那條也一樣
-    put_named_session(&f, RAW, SID, Some("sock-1"));
-    let mut env = f.env.clone();
-    env.procs = Arc::new(|| Ok(ProcTable::new()));
-    env.socket = Some("sock-1".into());
-    assert_eq!(find_caller(&env, "寄信").unwrap().name, "T-甲");
-}
-
-#[test]
-fn 呼叫者_對照檔不在或對不上_照現況用視窗現名_不猜() {
-    use super::super::caller::find_caller;
-    let mut f = fx("http://127.0.0.1:1", Some(RAW));
-    f.env.show_effective = true;
-    put_named_session(&f, RAW, SID, None);
-    // 檔不在
-    let c = find_caller(&f.env, "寄信").unwrap();
-    assert_eq!((c.name.as_str(), c.raw), (RAW, None));
-    // 現名對不上（視窗在橋寫檔之後又改了名）
-    put_names_file(&f, RAW, "T-甲", SID);
-    put_named_session(&f, "other name", SID, None);
-    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, "other name");
-    // 對話編號對不上
-    put_named_session(&f, RAW, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", None);
-    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, RAW);
-    // ASN 用的名字不合規
-    put_named_session(&f, RAW, SID, None);
-    put_names_file(&f, RAW, "bad name!", SID);
-    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, RAW);
-    // 壞檔
-    std::fs::write(f.work().join("names").join(format!("{CLAUDE_PID}.json")), "不是 json").unwrap();
-    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, RAW);
-    // 檔裡的程序編號不是這個視窗
-    std::fs::write(f.work().join("names").join(format!("{CLAUDE_PID}.json")), json!({"pid": 1, "sessionId": SID, "raw": RAW, "effective": "T-甲"}).to_string()).unwrap();
-    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, RAW);
-}
-
-#[test]
-fn 呼叫者_全形空格與半形空格的現名視為同一個_對照檔仍有效() {
-    use super::super::caller::find_caller;
-    let mut f = fx("http://127.0.0.1:1", Some(RAW));
-    f.env.show_effective = true;
-    put_named_session(&f, "my\u{3000}partner", SID, None);
-    put_names_file(&f, RAW, "T-甲", SID);
-    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, "T-甲");
-}
-
-#[test]
-fn 橋寫對照檔的資料夾與_asn_cli_讀的資料夾是同一個() {
-    use super::super::caller::identity;
-    let f = fx("http://127.0.0.1:1", Some(RAW));
-    let cli_dir = identity(&f.env, false).unwrap().work_dir;
-    // 橋（lib.rs 啟動時算 work_dir 再交給 Config::from_env）與 asn-cli 都是 identity::work_dir(relay_home, node)
-    let bridge_dir = crate::bridge::core::Config::from_env("T", crate::identity::work_dir(&f.env.relay_home, "T")).work_dir;
-    assert_eq!(cli_dir, bridge_dir);
-    // 橋寫（name_files::sync）的檔，asn-cli 那個資料夾讀得到
-    put_names_file(&f, RAW, "T-甲", SID);
-    assert!(crate::bridge::name_files::read(&cli_dir, CLAUDE_PID).is_some());
-}
-
-#[test]
-fn 呼叫者_開關關著時不讀對照檔_放了完全對得上的檔也用現名() {
-    use super::super::caller::find_caller;
-    let f = fx("http://127.0.0.1:1", Some(RAW));
-    put_named_session(&f, RAW, SID, None);
-    put_names_file(&f, RAW, "T-甲", SID);
-    let c = find_caller(&f.env, "寄信").unwrap();
-    assert_eq!((c.name.as_str(), c.raw), (RAW, None));
-}
-
-#[test]
-fn 呼叫者_任一邊的對話編號是空的_用現名_不算對上() {
-    use super::super::caller::find_caller;
-    let mut f = fx("http://127.0.0.1:1", Some(RAW));
-    f.env.show_effective = true;
-    // 兩邊都沒有對話編號
-    put_named_session(&f, RAW, "", None);
-    put_names_file(&f, RAW, "T-甲", "");
-    let c = find_caller(&f.env, "寄信").unwrap();
-    assert_eq!((c.name.as_str(), c.raw), (RAW, None), "兩邊都空");
-    // 只有 sessions 檔空
-    put_names_file(&f, RAW, "T-甲", SID);
-    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, RAW, "sessions 檔空");
-    // 只有對照檔空
-    put_named_session(&f, RAW, SID, None);
-    put_names_file(&f, RAW, "T-甲", "");
-    assert_eq!(find_caller(&f.env, "寄信").unwrap().name, RAW, "對照檔空");
-}
-
-#[test]
-fn 寄信_寄件人額度桶與寄信記號都用換過的名字_寄給自己的檢查兩個名字都擋() {
-    use crate::bridge::core::sent_mark_name;
-    let b = backend(200);
-    let mut f = fx(&b.url(), Some(RAW));
-    f.env.show_effective = true;
-    put_named_session(&f, RAW, SID, None);
-    put_names_file(&f, RAW, "T-甲", SID);
-    let (c, out, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
-    assert_eq!(c, 0, "{err}");
-    assert!(out.contains("from=T/T-甲"), "{out}");
-    assert_eq!(b.of("send")[0].json()["from_agent"], "T-甲");
-    assert_eq!(read_dir_names(&f.work().join("sent")), vec![sent_mark_name("T-甲", "W", "W-政策")], "記號用換過的名字，橋才對得上");
-    // 額度桶：換過的名字有一筆，現名沒有
-    let rate = crate::cli::send_rate::take(&f.rh(), "T-甲", 30, crate::heartbeat::now_ms());
-    assert_eq!(rate, Ok(28), "已經扣過一次（用 T-甲 的桶）");
-    // 寄給自己：ASN 用的名字、現名都擋
-    for me in ["T-甲", RAW] {
-        let (c, _, err) = go(&f.env, &["send", "--to", &format!("T/{me}"), "--body", "x", "--no-reply"], "");
-        assert_eq!(c, 1, "{me}：{err}");
-        assert!(err.contains("不能寄給自己"), "{err}");
-    }
-    assert_eq!(b.of("send").len(), 1, "後兩封沒有寄出");
-}
-
-#[test]
-fn 寄信_沒有對照檔_照現況用現名() {
-    let b = backend(200);
-    let f = fx(&b.url(), Some(RAW));
-    let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
-    assert_eq!(c, 0, "{err}");
-    assert_eq!(b.of("send")[0].json()["from_agent"], RAW);
-}
-
-#[test]
-fn whoami_同時顯示換過的名字與視窗現名() {
-    let b = backend(200);
-    let mut f = fx(&b.url(), Some(RAW));
-    f.env.show_effective = true;
-    put_named_session(&f, RAW, SID, None);
-    put_names_file(&f, RAW, "T-甲", SID);
-    let (_, out, _) = go(&f.env, &["send", "--whoami"], "");
-    assert!(out.contains("（視窗現名：my partner）"), "{out}");
-    // 判定行的格式是代貼端解析的契約（release/post_pending_rules.mjs 的 `name=(.+)$`）：行尾就是名字，不能接別的字
-    let judged = out.lines().find(|l| l.starts_with("判定（行程鏈）：")).expect("有判定行");
-    assert!(judged.ends_with(" name=T-甲"), "{judged}");
-}
-
-// ---- #2498 前置條件第 8 項：對照檔的來源與新鮮度確認、換名前確認名字沒被別的視窗佔用 ----
-
-use super::super::caller::Mapped;
-
-/// 開關打開、sessions 與對照檔都放好、來源欄位全部對得上的標準情境
+/// 標準情境：視窗名 NAME、橋已經為它寫了代號 `a` 的快照檔、來源欄位全部對得上
 fn ready() -> Fx {
-    let mut f = fx("http://127.0.0.1:1", Some(RAW));
-    f.env.show_effective = true;
-    put_named_session(&f, RAW, SID, None);
-    put_names_file(&f, RAW, "T-甲", SID);
+    let f = fx("http://127.0.0.1:1", Some(NAME));
+    put_entries(&f, &[entry(CLAUDE_PID, &id('a'), WIN_ST)]);
     f
 }
 
-/// 把 `alive` 換成「視窗照旗標、橋與 `dead` 裡的程序已死」
+/// 把 `alive` 換成「視窗照旗標、`dead` 裡的程序已死」
 fn kill(f: &mut Fx, dead: &'static [u32]) {
     let flag = f.window_alive.clone();
     f.env.alive = Arc::new(move |p| if p == CLAUDE_PID { flag.load(Ordering::SeqCst) } else { p != 999_999 && !dead.contains(&p) });
 }
 
-#[test]
-fn 對照檔_全都對得上_仍然換名() {
-    let f = ready();
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-    assert!(mapped_ok(&f));
-}
-
-#[test]
-fn 對照檔_橋已經不在_用現名() {
-    // 橋的程序已經結束（殘留的檔）
-    let mut f = ready();
-    kill(&mut f, &[BRIDGE_PID]);
-    assert_eq!(decision(&f), Mapped::Current);
-    assert!(!mapped_ok(&f));
-    // 橋的程序編號被別的程式用走（啟動時間不同）
-    let mut f = ready();
-    f.env.started = Arc::new(|p| match p {
-        BRIDGE_PID => Some(BRIDGE_ST + 5_000),
-        CLAUDE_PID => Some(WIN_ST),
-        _ => None,
-    });
-    assert_eq!(decision(&f), Mapped::Current);
-    // 橋的啟動時間查不到
-    let mut f = ready();
-    f.env.started = Arc::new(|p| (p == CLAUDE_PID).then_some(WIN_ST));
-    assert_eq!(decision(&f), Mapped::Current);
-}
-
-#[test]
-fn 對照檔_視窗程序啟動時間對不上_用現名() {
-    // 視窗編號被別的程式重用：sessions 檔與對話編號都沒變，只有程序啟動時間不同
-    let mut f = ready();
-    f.env.started = Arc::new(|p| match p {
-        BRIDGE_PID => Some(BRIDGE_ST),
-        CLAUDE_PID => Some(WIN_ST + 60_000),
-        _ => None,
-    });
-    assert_eq!(decision(&f), Mapped::Current);
-    assert!(!mapped_ok(&f));
-    // 視窗的啟動時間查不到
-    f.env.started = Arc::new(|p| (p == BRIDGE_PID).then_some(BRIDGE_ST));
-    assert_eq!(decision(&f), Mapped::Current);
-}
-
-#[test]
-fn 對照檔_缺來源欄位_用現名() {
-    type E = crate::bridge::name_files::Entry;
-    let cases: [(&str, fn(E) -> E); 3] = [
-        ("橋的程序編號是 0", |e| E { bridge_pid: 0, ..e }),
-        ("橋的啟動時間是 0", |e| E { bridge_started: 0, ..e }),
-        ("視窗的啟動時間是 0", |e| E { window_started: 0, ..e }),
-    ];
-    for (what, tweak) in cases {
-        let f = ready();
-        put_names_file_with(&f, CLAUDE_PID, RAW, "T-甲", SID, tweak);
-        assert_eq!(decision(&f), Mapped::Current, "{what}");
-    }
-    // 舊格式的檔（只有 pid／sessionId／raw／effective）
-    let f = ready();
-    std::fs::write(f.work().join("names").join(format!("{CLAUDE_PID}.json")), json!({"pid": CLAUDE_PID, "sessionId": SID, "raw": RAW, "effective": "T-甲"}).to_string()).unwrap();
-    assert_eq!(decision(&f), Mapped::Current);
-    assert!(!mapped_ok(&f));
-}
-
-#[test]
-fn 對照檔_平台的程序建立時間不能用_一律用現名() {
-    // Linux 的啟動時間只到秒、其他平台查不到：正式環境對這些平台關掉確認
-    let mut f = ready();
-    f.env.started_confirm = false;
-    assert_eq!(decision(&f), Mapped::Current, "即使每一項都對得上，不支援的平台也用現名");
-    assert!(!mapped_ok(&f));
-    // 正式值：只有 Windows 打開
-    assert_eq!(crate::cli::env::started_confirm_supported(), cfg!(windows));
-}
-
-#[test]
-fn 撞名_別的活視窗現名等於_asn_用的名字_用現名() {
-    let f = ready();
-    put_other_window(&f, 9200, "T-甲");
-    assert_eq!(decision(&f), Mapped::Taken);
-    assert!(!mapped_ok(&f), "寄件人退回現名");
-    // 那個視窗已結束：不算
-    let mut f = ready();
-    put_other_window(&f, 9200, "T-甲");
-    kill(&mut f, &[9200]);
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-    // 那個編號已經不是 claude：不算
-    let mut f = ready();
-    put_other_window(&f, 9200, "T-甲");
-    f.env.is_claude = Arc::new(|p| p != 9200);
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-    // 名字不同：不算
-    let f = ready();
-    put_other_window(&f, 9200, "T-乙");
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-}
-
-#[test]
-fn 撞名_別的視窗的對照檔裡_asn_用的名字相同且還活著_用現名() {
-    // 兩輪之間才改名的視窗：sessions 檔現名還沒變成 T-甲，但橋寫的對照檔已經把它對成 T-甲
-    let f = ready();
-    put_names_file_with(&f, 9200, "other partner", "T-甲", "cccccccc-cccc-4ccc-8ccc-000000009200", |e| e);
-    assert_eq!(decision(&f), Mapped::Taken);
-    assert!(!mapped_ok(&f));
-    // 舊格式的檔（沒有來源欄位）也算：保守，寧可用現名
-    std::fs::write(f.work().join("names").join("9200.json"), json!({"pid": 9200, "sessionId": "x", "raw": "other partner", "effective": "T-甲"}).to_string()).unwrap();
-    assert_eq!(decision(&f), Mapped::Taken);
-}
-
-#[test]
-fn 撞名_別的視窗已死或已不是_claude_不算_仍換名() {
-    let mut f = ready();
-    put_names_file_with(&f, 9200, "other partner", "T-甲", "x", |e| e);
-    kill(&mut f, &[9200]);
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()), "程序已結束");
-    let mut f = ready();
-    put_names_file_with(&f, 9200, "other partner", "T-甲", "x", |e| e);
-    f.env.is_claude = Arc::new(|p| p != 9200);
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()), "編號已被別的程式用走");
-    // 別的視窗的對照檔是別的名字：不算
-    let f = ready();
-    put_names_file_with(&f, 9200, "other partner", "T-乙", "x", |e| e);
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-}
-
-#[test]
-fn 撞名_只有自己的對照檔_不算被佔用() {
-    // 以程序編號排除自己：自己的檔裡就是 T-甲
-    let f = ready();
-    assert_eq!(crate::bridge::name_files::all(&f.work()).unwrap().len(), 1);
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-}
-
-#[test]
-fn 撞名_pi_視窗登記同名_用現名() {
-    let f = ready();
-    let d = f.rh().join("pi-windows");
-    std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": " T-甲 ", "pid": 9500, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
-    assert_eq!(decision(&f), Mapped::Taken);
-    assert!(!mapped_ok(&f));
-    // 那個 pi 已經結束：不算
-    let mut f2 = ready();
-    let d2 = f2.rh().join("pi-windows");
-    std::fs::create_dir_all(&d2).unwrap();
-    std::fs::write(d2.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "T-甲", "pid": 9500, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
-    kill(&mut f2, &[9500]);
-    assert_eq!(decision(&f2), Mapped::Use("T-甲".into()));
-}
-
-#[test]
-fn 撞名_判斷不了_用現名() {
-    let f = ready();
-    let s = super::super::caller::read_session(&f.env.sessions_dir, CLAUDE_PID).unwrap();
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()), "原本判得出來");
-    // 讀不了 sessions 資料夾（指到一個不存在的位置）：不能當成「沒有別人在用」
+/// 同名的第二個視窗（程序 OTHER_PID）：登記在 sessions 資料夾；回「從那個視窗裡執行 asn-cli」的環境
+fn second_window(f: &Fx) -> Env {
+    let s = json!({"pid": OTHER_PID, "kind": "interactive", "entrypoint": "cli", "name": NAME});
+    std::fs::write(f.env.sessions_dir.join(format!("{OTHER_PID}.json")), s.to_string()).unwrap();
+    let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (OTHER_PID, "bash.exe".to_string())), (OTHER_PID, (1, "claude.exe".to_string()))].into_iter().collect();
     let mut env = f.env.clone();
-    env.sessions_dir = f.home.join("不存在的資料夾");
-    assert_eq!(super::super::caller::decide_name(&env, CLAUDE_PID, &s, RAW), Mapped::Taken);
+    env.procs = Arc::new(move || Ok(table.clone()));
+    env.started = Arc::new(|p| match p {
+        BRIDGE_PID => Some(BRIDGE_ST),
+        OTHER_PID => Some(OTHER_ST),
+        _ => None,
+    });
+    env
+}
+
+fn caller_of(env: &Env) -> super::super::caller::Caller {
+    super::super::caller::find_caller(env, "寄信").unwrap()
 }
 
 #[test]
-fn 對照檔_橋的程序不是_asn_或查不到_用現名() {
-    // 橋的編號被別的程式用走（啟動時間偏偏一樣也不行）：不是 asn 的執行檔
-    let mut f = ready();
-    f.env.is_asn = Arc::new(|_| Some(false));
-    assert_eq!(decision(&f), Mapped::Current);
-    assert!(!mapped_ok(&f));
-    // 查不到
-    let mut f = ready();
-    f.env.is_asn = Arc::new(|_| None);
-    assert_eq!(decision(&f), Mapped::Current);
-    assert!(!mapped_ok(&f));
-    // 是 asn：照常換名
-    let mut f = ready();
-    f.env.is_asn = Arc::new(|p| Some(p == BRIDGE_PID));
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-}
-
-/// 別的視窗位置上放一份讀不懂的對照檔（內容 `text`）
-fn put_raw_names_file(f: &Fx, pid: u32, text: &str) {
-    std::fs::write(f.work().join("names").join(format!("{pid}.json")), text).unwrap();
-}
-
-#[test]
-fn 撞名_對照檔資料夾裡有讀不懂的檔_判斷不了_用現名() {
+fn 呼叫者_快照檔對得上_有夥伴代號_名字仍是視窗名() {
     let f = ready();
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()), "原本判得出來");
-    // 壞檔
-    put_raw_names_file(&f, 9200, "不是 json");
-    assert_eq!(decision(&f), Mapped::Taken);
-    assert!(!mapped_ok(&f));
-    // 欄位型別錯
-    put_raw_names_file(&f, 9200, &json!({"pid": 9200, "sessionId": "x", "raw": 5, "effective": ["T-乙"]}).to_string());
-    assert_eq!(decision(&f), Mapped::Taken);
-    // 超過大小上限
-    let big = json!({"pid": 9200, "sessionId": "x", "raw": "other partner", "effective": "T-乙", "pad": "x".repeat(70_000)}).to_string();
-    put_raw_names_file(&f, 9200, &big);
-    assert_eq!(decision(&f), Mapped::Taken);
-    // 換成讀得懂、名字不同的檔：恢復
-    put_names_file_with(&f, 9200, "other partner", "T-乙", "x", |e| e);
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
+    let c = caller_of(&f.env);
+    assert_eq!((c.name.as_str(), c.partner_id.as_ref(), c.pid), (NAME, Some(&id('a')), CLAUDE_PID));
+    // 信上的收件位址指的是自己：代號、視窗名（含全形空格寫法）都算；別的代號、別的名字不算
+    assert!(c.is_me(&id('a').to_string()) && c.is_me(NAME) && c.is_me("my\u{3000}partner"));
+    assert!(!c.is_me(&id('b').to_string()) && !c.is_me("T-乙"));
+    assert_eq!(c.rate_key(), RateKey::Partner(id('a')));
+    // 環境變數備援那條也一樣
+    let s = json!({"pid": CLAUDE_PID, "kind": "interactive", "entrypoint": "cli", "name": NAME, "messagingSocketPath": "sock-1"});
+    std::fs::write(f.env.sessions_dir.join(format!("{CLAUDE_PID}.json")), s.to_string()).unwrap();
+    let mut env = f.env.clone();
+    env.procs = Arc::new(|| Ok(ProcTable::new()));
+    env.socket = Some("sock-1".into());
+    assert_eq!(caller_of(&env).partner_id, Some(id('a')));
 }
 
 #[test]
-fn 撞名_對照檔資料夾還沒建_不算佔用() {
-    // 沒有別人的檔（只有自己的）時照舊換名；資料夾不存在時 asn-cli 本來就讀不到自己的檔，這裡確認不算讀不懂
+fn 呼叫者_同名的兩個視窗各認各的代號() {
     let f = ready();
-    let s = crate::bridge::name_files::scan(&f.work()).unwrap();
-    assert_eq!((s.entries.len(), s.unreadable), (1, 0));
-    let other = tempfile::tempdir().unwrap();
-    assert_eq!(crate::bridge::name_files::scan(other.path()).unwrap(), Default::default());
+    let env2 = second_window(&f);
+    put_entries(&f, &[entry(CLAUDE_PID, &id('a'), WIN_ST), entry(OTHER_PID, &id('b'), OTHER_ST)]);
+    let (c1, c2) = (caller_of(&f.env), caller_of(&env2));
+    assert_eq!((c1.name.as_str(), c2.name.as_str()), (NAME, NAME), "兩個視窗同名");
+    assert_eq!((c1.partner_id.clone(), c2.partner_id.clone()), (Some(id('a')), Some(id('b'))), "代號各自是各自的");
+    assert_ne!(c1.rate_key(), c2.rate_key());
+    // 各自的代號只認自己：寄給對方的代號不算寄給自己
+    assert!(c1.is_me(&id('a').to_string()) && !c1.is_me(&id('b').to_string()));
 }
 
 #[test]
-fn 撞名_pi_登記資料夾存在卻讀不懂_判斷不了_用現名() {
-    // 空資料夾：沒有 pi 視窗，照舊換名
-    let f = ready();
-    let d = f.rh().join("pi-windows");
-    std::fs::create_dir_all(&d).unwrap();
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-    // 其中一份讀不懂
-    std::fs::write(d.join("s1.json"), "不是 json").unwrap();
-    assert_eq!(decision(&f), Mapped::Taken);
-    assert!(!mapped_ok(&f));
-    // 讀得懂、名字不同：恢復
-    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-別人", "pid": 9500, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-    // 不是 .json 的檔不管
-    std::fs::write(d.join("note.txt"), "隨便").unwrap();
-    assert_eq!(decision(&f), Mapped::Use("T-甲".into()));
-    // pi-windows 存在卻不是資料夾（讀不了）
-    let f2 = ready();
-    std::fs::write(f2.rh().join("pi-windows"), "x").unwrap();
-    assert_eq!(decision(&f2), Mapped::Taken);
+fn 呼叫者_沒有快照檔_沒有代號_不拿名字猜() {
+    let f = fx("http://127.0.0.1:1", Some(NAME));
+    let c = caller_of(&f.env);
+    assert_eq!((c.name.as_str(), c.partner_id.clone()), (NAME, None));
+    assert_eq!(c.rate_key(), RateKey::Unidentified(NAME.into()));
+    assert!(c.is_me(NAME) && !c.is_me(&id('a').to_string()));
 }
 
-#[test]
-fn 對照檔_自己的檔超過大小上限_用現名() {
-    let f = ready();
-    let big = json!({"pid": CLAUDE_PID, "sessionId": SID, "raw": RAW, "effective": "T-甲", "bridgePid": BRIDGE_PID, "bridgeStarted": BRIDGE_ST, "windowStarted": WIN_ST, "pad": "x".repeat(70_000)}).to_string();
-    put_raw_names_file(&f, CLAUDE_PID, &big);
-    assert_eq!(decision(&f), Mapped::Current);
-    assert!(!mapped_ok(&f));
-}
-
-#[test]
-fn 退回現名的各條路徑_寄信照樣送出() {
-    let b = backend(200);
-    let scenarios: Vec<(&str, Box<dyn Fn(&mut Fx)>)> = vec![
+/// 快照檔「不能信」的各種情形：每一條都得是沒有代號、寄信照樣送出（寄件人是視窗名）
+fn broken_cases() -> Vec<(&'static str, Box<dyn Fn(&mut Fx)>)> {
+    let snap_path = |f: &Fx, pid: u32| f.work().join(directory_snapshot::DIR).join(format!("{pid}.json"));
+    let good = |pid: u32| json!({"pid": pid, "partnerId": id('a').to_string(), "bridgePid": BRIDGE_PID, "bridgeStarted": BRIDGE_ST, "windowStarted": WIN_ST});
+    vec![
         ("橋已不在", Box::new(|f| kill(f, &[BRIDGE_PID]))),
-        ("視窗啟動時間對不上", Box::new(|f| f.env.started = Arc::new(|_| Some(1)))),
-        ("舊格式", Box::new(|f| put_names_file_with(f, CLAUDE_PID, RAW, "T-甲", SID, |e| crate::bridge::name_files::Entry { bridge_pid: 0, ..e }))),
-        ("平台不支援", Box::new(|f| f.env.started_confirm = false)),
-        ("橋不是 asn 的程序", Box::new(|f| f.env.is_asn = Arc::new(|_| Some(false)))),
-        ("對照檔資料夾有讀不懂的檔", Box::new(|f| put_raw_names_file(f, 9200, "不是 json"))),
-        ("名字被佔用", Box::new(|f| put_other_window(f, 9200, "T-甲"))),
-    ];
-    for (what, setup) in scenarios {
+        ("橋的程序編號被別的程式用走（啟動時間不同）", Box::new(|f| f.env.started = Arc::new(|p| match p {
+            BRIDGE_PID => Some(BRIDGE_ST + 5_000),
+            CLAUDE_PID => Some(WIN_ST),
+            _ => None,
+        }))),
+        ("橋的啟動時間查不到", Box::new(|f| f.env.started = Arc::new(|p| (p == CLAUDE_PID).then_some(WIN_ST)))),
+        ("視窗程序編號被重用（啟動時間不同）", Box::new(|f| f.env.started = Arc::new(|p| match p {
+            BRIDGE_PID => Some(BRIDGE_ST),
+            CLAUDE_PID => Some(WIN_ST + 60_000),
+            _ => None,
+        }))),
+        ("視窗的啟動時間查不到", Box::new(|f| f.env.started = Arc::new(|p| (p == BRIDGE_PID).then_some(BRIDGE_ST)))),
+        ("平台查不到程序建立時間", Box::new(|f| f.env.started_confirm = false)),
+        ("橋的程序不是 asn", Box::new(|f| f.env.is_asn = Arc::new(|_| Some(false)))),
+        ("查不到橋是不是 asn", Box::new(|f| f.env.is_asn = Arc::new(|_| None))),
+        ("橋的程序編號是 0", Box::new(|f| put_entries(f, &[Entry { bridge_pid: 0, ..entry(CLAUDE_PID, &id('a'), WIN_ST) }]))),
+        ("橋的啟動時間是 0", Box::new(|f| put_entries(f, &[Entry { bridge_started: 0, ..entry(CLAUDE_PID, &id('a'), WIN_ST) }]))),
+        ("視窗的啟動時間是 0", Box::new(|f| put_entries(f, &[entry(CLAUDE_PID, &id('a'), 0)]))),
+        ("檔不在", Box::new(move |f| std::fs::remove_file(snap_path(f, CLAUDE_PID)).unwrap())),
+        ("壞檔", Box::new(move |f| std::fs::write(snap_path(f, CLAUDE_PID), "不是 json").unwrap())),
+        ("檔裡的程序編號不是這個視窗", Box::new(move |f| std::fs::write(snap_path(f, CLAUDE_PID), good(1).to_string()).unwrap())),
+        ("檔裡寫的是視窗名不是代號", Box::new(move |f| {
+            let mut v = good(CLAUDE_PID);
+            v["partnerId"] = json!(NAME);
+            std::fs::write(snap_path(f, CLAUDE_PID), v.to_string()).unwrap();
+        })),
+        ("沒有代號欄位", Box::new(move |f| {
+            let mut v = good(CLAUDE_PID);
+            v.as_object_mut().unwrap().remove("partnerId");
+            std::fs::write(snap_path(f, CLAUDE_PID), v.to_string()).unwrap();
+        })),
+        ("超過大小上限", Box::new(move |f| {
+            let mut v = good(CLAUDE_PID);
+            v["pad"] = json!("x".repeat(70_000));
+            std::fs::write(snap_path(f, CLAUDE_PID), v.to_string()).unwrap();
+        })),
+    ]
+}
+
+#[test]
+fn 呼叫者_快照檔不能信_沒有代號_寄信照樣送出_寄件人是視窗名() {
+    let b = backend(200);
+    for (what, setup) in broken_cases() {
         let mut f = ready();
-        // 假後端的網址換成這一輪的
         f.env.relay_url = Some(b.url());
         setup(&mut f);
+        let c = caller_of(&f.env);
+        assert_eq!((c.name.as_str(), c.partner_id.clone()), (NAME, None), "{what}");
         let before = b.of("send").len();
-        let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
-        assert_eq!(c, 0, "{what}：{err}");
+        let (code, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
+        assert_eq!(code, 0, "{what}：{err}");
         let sent = b.of("send");
         assert_eq!(sent.len(), before + 1, "{what}：有送出");
-        assert_eq!(sent[before].json()["from_agent"], RAW, "{what}：寄件人是現名");
+        assert_eq!(sent[before].json()["from_agent"], NAME, "{what}：寄件人是視窗名");
     }
+    // 對照組：沒壞的快照檔有代號（壞的那些不是因為夾具本來就認不出）
+    assert_eq!(caller_of(&ready().env).partner_id, Some(id('a')));
+}
+
+#[test]
+fn 快照檔的資料夾與_asn_cli_讀的資料夾是同一個() {
+    use super::super::caller::identity;
+    let f = fx("http://127.0.0.1:1", Some(NAME));
+    let cli_dir = identity(&f.env, false).unwrap().work_dir;
+    // 橋（lib.rs 啟動時算 work_dir 再交給 Config::from_env）與 asn-cli 都是 identity::work_dir(relay_home, node)
+    let bridge_dir = crate::bridge::core::Config::from_env("T", crate::identity::work_dir(&f.env.relay_home, "T")).work_dir;
+    assert_eq!(cli_dir, bridge_dir);
+    // 橋寫（directory_snapshot::sync）的檔，asn-cli 那個資料夾讀得到
+    put_entries(&f, &[entry(CLAUDE_PID, &id('a'), WIN_ST)]);
+    assert_eq!(directory_snapshot::read(&cli_dir, CLAUDE_PID).map(|e| e.partner_id), Some(id('a')));
+}
+
+#[test]
+fn 寄信_額度記在夥伴代號那一格_寄給自己的檢查代號與視窗名都擋() {
+    use crate::bridge::core::sent_mark_name;
+    let b = backend(200);
+    let mut f = ready();
+    f.env.relay_url = Some(b.url());
+    let (c, out, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
+    assert_eq!(c, 0, "{err}");
+    // 後端目前還收名字：寄件人是視窗名（不是代號）
+    assert!(out.contains(&format!("from=T/{NAME}")), "{out}");
+    assert_eq!(b.of("send")[0].json()["from_agent"], NAME);
+    assert_eq!(read_dir_names(&f.work().join("sent")), vec![sent_mark_name(NAME, "W", "W-政策")], "寄信記號仍用視窗名，橋才對得上");
+    // 額度桶：代號那一格扣過一次（30 → 剩 28），視窗名那一格沒動（第一次用，寄完剩 29）
+    let now = crate::heartbeat::now_ms();
+    assert_eq!(crate::cli::send_rate::take(&f.rh(), &RateKey::Partner(id('a')), 30, now), Ok(28));
+    assert_eq!(crate::cli::send_rate::take(&f.rh(), &RateKey::Unidentified(NAME.into()), 30, now), Ok(29));
+    // 寄給自己：視窗名擋
+    let (c, _, err) = go(&f.env, &["send", "--to", &format!("T/{NAME}"), "--body", "x", "--no-reply"], "");
+    assert_eq!(c, 1, "{err}");
+    assert!(err.contains("不能寄給自己"), "{err}");
+    assert_eq!(b.of("send").len(), 1, "後面那封沒有寄出");
+}
+
+#[test]
+fn 寄信_沒有快照檔_額度記在視窗名那一格() {
+    let b = backend(200);
+    let f = fx(&b.url(), Some(NAME));
+    let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
+    assert_eq!(c, 0, "{err}");
+    assert_eq!(b.of("send")[0].json()["from_agent"], NAME);
+    let now = crate::heartbeat::now_ms();
+    assert_eq!(crate::cli::send_rate::take(&f.rh(), &RateKey::Unidentified(NAME.into()), 30, now), Ok(28));
+}
+
+#[test]
+fn 寄信_同名的兩個視窗_額度各算各的() {
+    let b = backend(200);
+    let mut f = ready();
+    f.env.relay_url = Some(b.url());
+    f.env.send_per_hour = 1;
+    let mut env2 = second_window(&f);
+    env2.send_per_hour = 1;
+    put_entries(&f, &[entry(CLAUDE_PID, &id('a'), WIN_ST), entry(OTHER_PID, &id('b'), OTHER_ST)]);
+    let send = |env: &Env| go(env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
+    assert_eq!(send(&f.env).0, 0, "A 寄第一封");
+    let (c, _, err) = send(&f.env);
+    assert_eq!(c, 3, "A 用滿了：{err}");
+    assert!(err.contains("被擋") && err.contains(NAME), "{err}");
+    // 同名的 B 另外計：不受 A 影響
+    let (c, _, err) = send(&env2);
+    assert_eq!(c, 0, "B 寄第一封：{err}");
+    assert_eq!(send(&env2).0, 3, "B 也用滿了");
+    assert_eq!(b.of("send").len(), 2);
+}
+
+#[test]
+fn 呼叫者_接進收發室的視窗與_pi_視窗_也問快照檔認代號() {
+    use super::super::caller::find_caller;
+    let f = fx("http://127.0.0.1:1", Some("上層Claude"));
+    let agy_pid = 9600u32;
+    let agy_st: u64 = 1_762_400_000_200;
+    let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (agy_pid, "bash.exe".to_string())), (agy_pid, (CLAUDE_PID, "agy.exe".to_string())), (CLAUDE_PID, (1, "claude.exe".to_string()))].into_iter().collect();
+    let mut env = f.env.clone();
+    env.procs = Arc::new(move || Ok(table.clone()));
+    env.started = Arc::new(move |p| match p {
+        BRIDGE_PID => Some(BRIDGE_ST),
+        _ if p == agy_pid => Some(agy_st),
+        _ => None,
+    });
+    let dir = crate::self_windows::dir_in(&f.rh());
+    crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "agy-1".into(), engine: "gemini".into(), pid: agy_pid, started_ms: agy_st, at: agy_st }).unwrap();
+    // 橋還沒寫它的快照檔：視窗名照常認得，沒有代號
+    let c = find_caller(&env, "寄信").unwrap();
+    assert_eq!((c.name.as_str(), c.partner_id.clone()), ("agy-1", None));
+    // 有快照檔（程序與啟動時間都對得上）：有代號
+    put_entries(&f, &[entry(agy_pid, &id('c'), agy_st)]);
+    let c = find_caller(&env, "寄信").unwrap();
+    assert_eq!((c.name.as_str(), c.partner_id.clone()), ("agy-1", Some(id('c'))));
+    // pi 視窗同理
+    crate::self_windows::remove(&dir, agy_pid, agy_st);
+    let d = f.rh().join("pi-windows");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": agy_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    let c = find_caller(&env, "寄信").unwrap();
+    assert_eq!((c.name.as_str(), c.partner_id.clone()), ("pi-alice", Some(id('c'))));
+}
+
+#[test]
+fn whoami_顯示夥伴代號_判定行的格式不變() {
+    let b = backend(200);
+    let mut f = ready();
+    f.env.relay_url = Some(b.url());
+    let (_, out, _) = go(&f.env, &["send", "--whoami"], "");
+    assert!(out.contains(&format!("（夥伴代號：{}）", id('a'))), "{out}");
+    assert!(!out.contains("視窗現名"), "{out}");
+    // 判定行的格式是代貼端解析的契約（release/post_pending_rules.mjs 的 `name=(.+)$`）：行尾就是名字，不能接別的字
+    let judged = out.lines().find(|l| l.starts_with("判定（行程鏈）：")).expect("有判定行");
+    assert!(judged.ends_with(&format!(" name={NAME}")), "{judged}");
+    // 沒有快照檔：沒有代號那一行
+    let f2 = fx(&b.url(), Some(NAME));
+    let (_, out, _) = go(&f2.env, &["send", "--whoami"], "");
+    assert!(!out.contains("夥伴代號"), "{out}");
 }

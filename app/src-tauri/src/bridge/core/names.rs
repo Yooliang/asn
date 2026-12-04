@@ -1,9 +1,9 @@
-//! 名字相關的接線：每輪讀本機視窗清單、寫給 asn-cli 的名字對照檔，以及測試用的名單輔助。
+//! 名字相關的接線：每輪讀本機視窗清單、寫給 asn-cli 的目錄快照檔，以及測試用的名單輔助。
 //!
 //! 夥伴的現名與顯示名都記在夥伴目錄裡（`directory.wire_name(id)`、`directory.display_of(id)`），查它要拿代號；
 //! 這裡不再有「名字 → 現名／顯示名」的換算表。
 use super::*;
-use crate::bridge::name_files;
+use crate::bridge::directory_snapshot;
 
 impl Core {
     /// 這一輪的本機視窗清單（不排除任何視窗，見 `roster::read_local_all`）。監看與名單回報每一輪各只呼叫一次，
@@ -13,19 +13,19 @@ impl Core {
         roster::read_local_all(&self.cfg.sessions_dir, &self.cfg.status_dir, |p, _| alive(p) && is_claude(p), &|p| mark_elevated && (self.elevated_check)(p), now)
     }
 
-    /// 把這一輪「顯示名和現名不同」的視窗寫成給視窗裡 asn-cli 讀的對照檔（唯一的寫入口在 `name_files::sync`）。
-    /// 名單與目錄記的是同一個名字時沒有東西要寫，殘檔會被清掉。寫失敗只記 log（同一個原因記一次），不影響送達
-    pub(super) fn write_name_files(&mut self) {
+    /// 把這一輪名單上「有代號、有程序編號」的視窗寫成給視窗裡 asn-cli 讀的目錄快照檔（唯一的寫入口在 `directory_snapshot::sync`）。
+    /// 視窗不在了的殘檔會被清掉。寫失敗只記 log（同一個原因記一次），不影響送達（asn-cli 認不到代號，照沒有代號的路走）
+    pub(super) fn write_directory_snapshot(&mut self) {
         let created = self.created.clone();
-        let bridge = name_files::Bridge::this_process(&*created);
-        let entries = name_files::entries_for(&self.roster, &self.directory_handle(), bridge, &*created);
-        match name_files::sync(&self.cfg.work_dir, &entries) {
-            Ok(()) => self.name_files_err = None,
+        let bridge = directory_snapshot::Bridge::this_process(&*created);
+        let entries = directory_snapshot::entries_for(&self.roster, bridge, &*created);
+        match directory_snapshot::sync(&self.cfg.work_dir, &entries) {
+            Ok(()) => self.snapshot_err = None,
             Err(e) => {
-                if self.name_files_err.as_deref() != Some(e.as_str()) {
-                    self.log.line(&format!("name files not written (windows keep using their own names): {e}"));
+                if self.snapshot_err.as_deref() != Some(e.as_str()) {
+                    self.log.line(&format!("directory snapshot not written (command-line windows have no partner id): {e}"));
                 }
-                self.name_files_err = Some(e);
+                self.snapshot_err = Some(e);
             }
         }
     }
@@ -46,9 +46,9 @@ impl Core {
         (self.created)(pid)
     }
 
-    /// 測試用：橋寫對照檔時帶的「自己」的程序編號與啟動時間
+    /// 測試用：橋寫快照檔時帶的「自己」的程序編號與啟動時間
     #[cfg(test)]
-    pub fn test_bridge_stamp(&self) -> name_files::Bridge {
-        name_files::Bridge::this_process(&*self.created)
+    pub fn test_bridge_stamp(&self) -> directory_snapshot::Bridge {
+        directory_snapshot::Bridge::this_process(&*self.created)
     }
 }

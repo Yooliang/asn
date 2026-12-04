@@ -318,27 +318,25 @@ mod tests {
         assert!(body.contains("ensure_name_free("), "開窗前的撞名檢查要留著");
     }
 
-    /// G10（#2498 前置條件第 8 項）：asn-cli 換名前要做來源與新鮮度確認、確認名字沒被別的視窗佔用；對照檔只有橋經 `name_files::sync` 這一個入口寫
+    /// G10（名字根治 S5）：asn-cli 認「這是哪一位夥伴」只問橋寫的目錄快照檔，先做來源與新鮮度確認；快照檔只有橋經 `directory_snapshot::sync` 這一個入口寫
     #[test]
-    fn 守門_換名前的來源確認與撞名確認() {
-        let decide = fn_body("cli/caller.rs", "pub(super) fn decide_name(");
-        assert!(decide.contains("source_confirmed("), "換名前要先做來源與新鮮度確認");
-        assert!(decide.contains("name_taken_elsewhere("), "換名前要確認名字沒被別的視窗佔用");
+    fn 守門_快照檔的來源確認與唯一寫入口() {
+        let who = fn_body("cli/caller.rs", "fn partner_of(");
+        assert!(who.contains("directory_snapshot::read("), "夥伴代號只讀橋寫的快照檔");
+        assert!(who.contains("source_confirmed("), "認代號前要先做來源與新鮮度確認");
         let source = fn_body("cli/caller.rs", "fn source_confirmed(");
         for need in ["env.started)(", "env.alive)(", "env.is_asn)(", "started_confirm", "window_started", "bridge_started"] {
             assert!(source.contains(need), "來源確認要核對 {need}");
         }
-        let taken = fn_body("cli/caller.rs", "fn name_taken_elsewhere(");
-        assert!(taken.contains("name_in_use_by_live_window("), "撞名確認重用既有的出口，不另寫一份");
-        assert!(taken.contains("name_files::scan("), "撞名確認要掃別的視窗的對照檔（含讀不懂的份數）");
-        assert!(taken.contains("pi_windows_unreadable("), "撞名確認要看 pi 登記資料夾讀不讀得懂");
         let in_use = fn_body("cli/caller.rs", "fn name_in_use_by_live_window(");
         assert!(in_use.contains("same_name("), "「同名」只有 same_name 一份判斷");
         assert!(!in_use.contains("== name"), "不准自己拿 == 比名字");
-        assert!(fn_body("cli/caller.rs", "fn mapped_name(").contains("elog!("), "撞名時要留一行 log");
-        // 橋寫對照檔只有一個入口
-        assert_eq!(counts(&["name_files::sync("]), expect(&[("bridge/core/names.rs", 1)]), "對照檔的寫入口只准 core/names.rs 經 name_files::sync");
-        assert!(fn_body("bridge/name_files.rs", "pub fn sync(").contains("FILE_OPTS"), "對照檔要用只有本人可讀寫的寫法");
+        // 名字對照檔那一套已拿掉：額度的鍵優先用夥伴代號，認不到代號才退回視窗名
+        assert!(counts(&["name_files"]).is_empty(), "名字對照檔已由目錄快照檔取代，不該還有人引用 name_files");
+        assert!(fn_body("cli/caller.rs", "pub fn rate_key(").contains("RateKey::Partner("), "額度優先用夥伴代號");
+        // 橋寫快照檔只有一個入口
+        assert_eq!(counts(&["directory_snapshot::sync("]), expect(&[("bridge/core/names.rs", 1)]), "快照檔的寫入口只准 core/names.rs 經 directory_snapshot::sync");
+        assert!(fn_body("bridge/directory_snapshot.rs", "pub fn sync(").contains("FILE_OPTS"), "快照檔要用只有本人可讀寫的寫法");
     }
 
     /// G11（#2498 H1）：認得夥伴的存檔與橋的各張表以夥伴代號為鍵（#2479），改名不搬列、不搬表；

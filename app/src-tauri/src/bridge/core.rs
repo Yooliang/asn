@@ -489,8 +489,8 @@ pub struct Core {
     pub engines: Option<Arc<EngineSet>>,
     /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
-    /// 名字對照檔上一次寫失敗的原因（#2498 3b-2）；同一個原因只記一次 log，寫成功就清掉
-    name_files_err: Option<String>,
+    /// 目錄快照檔上一次寫失敗的原因；同一個原因只記一次 log，寫成功就清掉
+    snapshot_err: Option<String>,
     corr: CorrLog,
     /// 夥伴目錄（#2479）：誰是誰、代號是什麼，只問它
     identity: identity::Identity,

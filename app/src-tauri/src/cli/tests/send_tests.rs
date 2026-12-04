@@ -102,7 +102,8 @@ fn 每視窗每小時上限_記在_send_rate_json_別的視窗不受影響() {
     let bodies: Vec<String> = b.of("send").iter().map(|r| r.json()["body"].as_str().unwrap().to_string()).collect();
     assert_eq!(bodies, vec!["第1封", "第2封", "別的視窗"]);
     let rate: Value = serde_json::from_str(&std::fs::read_to_string(f.rh().join("send-rate.json")).unwrap()).unwrap();
-    assert_eq!(rate["T-視窗甲"].as_array().unwrap().len(), 2);
+    // 這個夾具沒有目錄快照檔、認不到夥伴代號：額度記在「name:視窗名」那一格（有代號的視窗記在代號那一格）
+    assert_eq!(rate["name:T-視窗甲"].as_array().unwrap().len(), 2);
 }
 
 #[test]

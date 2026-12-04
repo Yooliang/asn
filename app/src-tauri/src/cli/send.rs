@@ -8,7 +8,7 @@
 //! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、3 超量、4 後端錯誤、
 //! 5 信已寄出但有附件沒附上（#1205；stderr 說明缺哪幾個，不要重寄整封信，只再寄缺的附件）。
 //! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
-use super::caller::{backend, find_caller, identity, relay, whoami};
+use super::caller::{backend, find_caller, identity, relay, whoami, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -127,9 +127,9 @@ fn valid_id(s: &str) -> bool {
     crate::identity::valid_id(s)
 }
 
-/// 每視窗每小時上限（計數與鎖見 send_rate.rs）；回「寄完還剩幾封」
-fn take_rate(relay_home: &Path, window: &str, limit: usize, now: u64) -> R<usize> {
-    super::send_rate::take(relay_home, window, limit, now).map_err(|wait| Fail::new(3, format!("被擋：視窗「{window}」每小時最多寄 {limit} 封，{wait} 分鐘後再試")))
+/// 每位夥伴每小時上限（計數與鎖見 send_rate.rs；鍵是夥伴代號，同名的兩個視窗各算各的）；回「寄完還剩幾封」
+fn take_rate(relay_home: &Path, me: &Caller, limit: usize, now: u64) -> R<usize> {
+    super::send_rate::take(relay_home, &me.rate_key(), limit, now).map_err(|wait| Fail::new(3, format!("被擋：視窗「{}」每小時最多寄 {limit} 封，{wait} 分鐘後再試", me.name)))
 }
 
 /// 視窗直接回信（--reply-to）後在本機留記號：機器橋看到就不再寄「10 分鐘內沒有收到回覆」
@@ -216,7 +216,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
     }
     let now = crate::heartbeat::now_ms();
-    let left = take_rate(&env.relay_home, &me.name, env.send_per_hour, now)?;
+    let left = take_rate(&env.relay_home, &me, env.send_per_hour, now)?;
     let rl = relay(&id, &me.name);
     // 附件先傳完並確認；任何一個失敗就丟錯，下面不會寄信
     let attachment_ids = if items.is_empty() { None } else { Some(upload_items(&rl, &items).await?) };
@@ -283,7 +283,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if !note.is_empty() {
         io.errln(&note);
     }
-    if let Some(w) = super::send_rate::warn_text(&me.name, left, env.send_per_hour) {
+    if let Some(w) = super::send_rate::warn_text(&crate::partner::id::DisplayName::new(&me.name), left, env.send_per_hour) {
         io.errln(&w);
     }
     if let Some(m) = lack {

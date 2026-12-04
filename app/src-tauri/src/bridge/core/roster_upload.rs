@@ -88,7 +88,7 @@ impl Core {
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
-        self.write_name_files();
+        self.write_directory_snapshot();
         self.note_terms(&awaiting, &awaiting_ids, now).await;
         self.flush_window_tells();
         self.persist();

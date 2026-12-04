@@ -147,9 +147,9 @@ impl Core {
     }
 
     /// 本人簽章的私信轉交給視窗：退回那個視窗一封寄信額度（群組訊息不走這裡；一封信只退一次）
-    pub(super) fn refund_owner_mail(&self, m: &Mail, target: &str) {
-        if m.trust == "owner" && crate::cli::send_rate::refund(&self.cfg.rate_home, target, &m.id, crate::heartbeat::now_ms()) {
-            self.log.line(&format!("id={} from the owner: refunded one send for {target}", m.id));
+    pub(super) fn refund_owner_mail(&self, m: &Mail, to: &PartnerId) {
+        if m.trust == "owner" && crate::cli::send_rate::refund(&self.cfg.rate_home, &crate::cli::send_rate::RateKey::Partner(to.clone()), &m.id, crate::heartbeat::now_ms()) {
+            self.log.line(&format!("id={} from the owner: refunded one send for {to}", m.id));
         }
     }
 }

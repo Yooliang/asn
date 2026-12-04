@@ -455,7 +455,7 @@ pub fn run() {
     // 工作資料夾不在家目錄底下就記一行 log（只記 log）；截圖模式與沒有節點設定時不記
     #[cfg(desktop)]
     if shot.is_none() && !work_dir.as_os_str().is_empty() {
-        bridge::name_files::log_if_work_dir_outside_home(&work_dir);
+        bridge::directory_snapshot::log_if_work_dir_outside_home(&work_dir);
     }
     // 自己結束時寫原因用的資料夾（截圖模式不寫）
     #[cfg(desktop)]

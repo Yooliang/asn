@@ -1608,26 +1608,30 @@ async fn 一輪只交一封_這一輪一直不結束_等到轉交逾時就放行
 
 #[tokio::test]
 async fn 本人簽章的私信轉交給視窗_退回那個視窗一封寄信額度_成員的信不退() {
-    use crate::cli::send_rate::take;
+    use crate::cli::send_rate::{take, RateKey};
     let now = crate::heartbeat::now_ms();
+    // 額度的鍵是夥伴代號（asn-cli 寄信時用的同一個）
+    let key = |h: &H, n: &str| RateKey::Partner(h.core.partner_names()[n].parse().unwrap());
     // 成員（夥伴）的信：不退。T-乙 用了 3 封，上限 4 時再寄一封就滿（剩 0）
     let mut m = harness(&[("T-乙", "idle")]).await;
     let rate = m.work.path().join("rate");
+    let yi = key(&m, "T-乙");
     for _ in 0..3 {
-        take(&rate, "T-乙", 30, now).unwrap();
+        take(&rate, &yi, 30, now).unwrap();
     }
     m.forward(mail(1, json!({"from_node": "H", "from_agent": "asn", "expects_reply": false})), T0).await;
-    assert_eq!(take(&rate, "T-乙", 4, now), Ok(0), "成員的信不退");
+    assert_eq!(take(&rate, &yi, 4, now), Ok(0), "成員的信不退");
     // 本人簽章的信：只退收件視窗那一個
     let mut g = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
     let rate = g.work.path().join("rate");
+    let (yi, bing) = (key(&g, "T-乙"), key(&g, "T-丙"));
     for _ in 0..3 {
-        take(&rate, "T-乙", 30, now).unwrap();
+        take(&rate, &yi, 30, now).unwrap();
     }
-    take(&rate, "T-丙", 30, now).unwrap();
+    take(&rate, &bing, 30, now).unwrap();
     g.forward(mail(2, json!({"trust": "owner", "from_node": "T", "from_agent": "u:3cda66252c34", "sender_display": "擁有者", "expects_reply": false})), T0).await;
-    assert_eq!(take(&rate, "T-乙", 4, now), Ok(1), "T-乙 3 封退回 1 封＝2 封，上限 4 時寄完還剩 1");
-    assert_eq!(take(&rate, "T-丙", 2, now), Ok(0), "T-丙 不動：1 封，上限 2 時寄完剩 0");
+    assert_eq!(take(&rate, &yi, 4, now), Ok(1), "T-乙 3 封退回 1 封＝2 封，上限 4 時寄完還剩 1");
+    assert_eq!(take(&rate, &bing, 2, now), Ok(0), "T-丙 不動：1 封，上限 2 時寄完剩 0");
 }
 
 /// 寄回給寄件人的通知內文
@@ -2876,7 +2880,7 @@ mod elevated_it;
 mod awaiting_it;
 mod rename_it;
 mod name_gate_it;
-mod name_files_it;
+mod directory_snapshot_it;
 mod identity_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it;
 
 
