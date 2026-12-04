@@ -34,7 +34,10 @@ test('壓縮次數到設定的上限才換琥珀色（hot），並在提示講�
   const hot = usageView(friend({}, usage({ compact: 3, compactLimit: 3 }))).compact
   assert.equal(hot.hot, true); assert.equal(hot.title, '已壓縮 3 次，請交接'); assert.equal(hot.text, '3', '條上只有數字，沒有「請交接」')
   assert.equal(usageView(friend({}, usage({ compact: 5, compactLimit: null }))).compact.hot, false, '沒設上限不換色')
-  assert.equal(usageView(friend({}, usage({ compact: null }))).compact, null)
+  const unk = usageView(friend({}, usage({ compact: null }))).compact
+  assert.equal(unk.text, '—', '次數不明畫「—」，不放 0'); assert.equal(unk.hot, false); assert.equal(unk.n, null)
+  assert.equal(usageView(friend({}, usage({ compact: undefined }))).compact.text, '—')
+  assert.equal(usageView(friend({}, usage({ compact: 0 }))).compact.text, '0', '真的是 0 照寫 0')
 })
 
 test('資料太舊：超過暫定 30 分鐘只讓重新計算鈕變黃並說明；剛好 30 分鐘不算；條上沒有電腦名', () => {
@@ -145,11 +148,27 @@ test('本機用量蓋過後台：數字、距今秒數、kept_old 用本機的�
   const synced = usageOf({ compact: 2, here: 1, before: 2, age_s: 9999, device: '工作機' })
   const frozen = JSON.stringify(synced)
   const m = mergeLocalUsage(synced, { total: 500, here: 200, before: 300, sub: 10, cache_read: 7, age_s: 3, kept_old: true })
-  assert.deepEqual(m.tokens, { total: 500, here: 200, before: 300, sub: 10, cacheRead: 7 })
+  assert.deepEqual(m.tokens, { total: 500, here: 200, before: 2, sub: 10, cacheRead: 7 }, '後台已有 before 用後台的；合計取較大（本機 500）')
   assert.equal(m.ageSec, 3); assert.equal(m.keptOld, true); assert.equal(m.compact, 2); assert.equal(m.device, '工作機')
   assert.equal(JSON.stringify(synced), frozen)
   assert.equal(mergeLocalUsage(synced, null), synced)
   assert.equal(mergeLocalUsage(null, null), null)
   const only = mergeLocalUsage(null, { total: 9, here: 9, before: 0, sub: 0, cache_read: 0, age_s: 1, kept_old: false })
   assert.equal(only.has, true); assert.equal(only.tokens.total, 9); assert.equal(only.keptOld, false)
+})
+
+test('夥伴換過電腦：本機只看得到本機視窗，合計取本機與後台較大的、before 用後台的、本機 null 不覆蓋', async () => {
+  const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
+  // B 機跑過 3 個視窗共 300 萬，換到 A 機：本機只有 40 萬；後台是 340 萬
+  const synced = usageOf({ compact: 1, here: 400_000, before: 3_000_000, total: 3_400_000, age_s: 9000, device: 'A 機' })
+  const m = mergeLocalUsage(synced, { total: 400_000, here: 400_000, before: 0, sub: 5, cache_read: 9, age_s: 2, kept_old: true })
+  assert.equal(m.tokens.total, 3_400_000, '合計不能被本機縮小')
+  assert.equal(m.tokens.before, 3_000_000, 'before 用後台的，不被本機的 0 蓋掉')
+  assert.equal(m.tokens.here, 400_000); assert.equal(m.ageSec, 2); assert.equal(m.keptOld, true)
+  assert.equal(usageView(friend({}, m)).tokens.text, '340 萬')
+  assert.equal(mergeLocalUsage(synced, { total: 3_900_000, here: 900_000, before: 3_000_000, sub: 0, cache_read: 0, age_s: 1, kept_old: false }).tokens.total, 3_900_000, '本機較大用本機')
+  const noBefore = usageOf({ compact: 1, here: 400_000, total: 400_000 })
+  assert.equal(mergeLocalUsage(noBefore, { total: 500, here: 200, before: 300, sub: 0, cache_read: 0, age_s: 1, kept_old: false }).tokens.before, 300, '後台沒有 before 才用本機的')
+  assert.equal(mergeLocalUsage(synced, null), synced)
+  assert.equal(mergeLocalUsage(synced, { here: 5 }), synced, '沒有合計的本機結果不算資料')
 })

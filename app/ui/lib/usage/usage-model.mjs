@@ -30,6 +30,7 @@ export const USAGE_TEXT = Object.freeze({
   recalcTip: '請夥伴所在的電腦重新加總，算完會更新',
   ctxTip: pct => `已用 ${pct}%`,
   compactTip: n => `已壓縮 ${n} 次`,
+  compactUnknown: '壓縮次數目前不明',
   compactHot: n => `已壓縮 ${n} 次，請交接`,
   tokensTip: '累積 token：新送出的內容加模型回答，不含重複讀取',
   stale: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}，按一下重新計算`,
@@ -71,12 +72,15 @@ export { USAGE_RECALC_TEXT }
 
 /**
  * 本機夥伴的用量（Tauri 命令 usage_get／usage_recalc 回的 { total, here, before, sub, cache_read, age_s, kept_old }）蓋過後台同步來的數字。
+ * 本機只看得到本機的視窗：夥伴換過電腦時，本機合計會比實際小。所以只蓋 here、sub、cache_read、距今秒數與 kept_old；
+ * 合計取本機與後台較大的那個；後台已有 before 就用後台的，沒有才用本機的。
  * 後台那份的壓縮次數、裝置名照留；本機沒有（null）就原樣用後台那份。後台也沒有、本機有時，補成一份只有 token 的用量。純函式，不改傳入的物件。
  */
 export function mergeLocalUsage(synced, local) {
   if (!local || typeof local !== 'object' || countOf(local.total) === null) return synced ?? null
-  const tokens = { total: local.total, here: countOf(local.here), before: countOf(local.before), sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
   const base = synced && typeof synced === 'object' ? synced : { has: true, account: null, ctxPct: null, compact: null, compactLimit: null, device: '', calc: 'idle', calcError: '' }
+  const st = base.tokens && typeof base.tokens === 'object' ? base.tokens : null
+  const tokens = { total: Math.max(local.total, countOf(st?.total) ?? 0), here: countOf(local.here), before: countOf(st?.before) ?? countOf(local.before), sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
   return { ...base, has: true, tokens, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
 }
 
@@ -100,7 +104,8 @@ export function usageView(friend, { staleMs = STALE_MS, local = null, account = 
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
   const n = countOf(u.compact), limit = countOf(u.compactLimit) ?? countOf(compactLimit)   // 後台不帶交接次數：用呼叫端從本機設定讀來的；都沒有就不亮琥珀
   const hot = n !== null && limit !== null && limit > 0 && n >= limit
-  const compact = n === null ? null : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
+  // 次數不明（後台沒帶、本機也沒有）畫「—」，不能放 0：0 會讓人以為沒壓縮過
+  const compact = n === null ? { n: null, limit, hot: false, text: '—', title: USAGE_TEXT.compactUnknown } : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
   const t = u.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
 
   const calc = local?.running ? 'running' : local?.error ? 'failed' : u.calc === 'running' || u.calc === 'failed' ? u.calc : 'idle'

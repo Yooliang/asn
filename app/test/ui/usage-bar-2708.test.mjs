@@ -278,15 +278,15 @@ test('自動交接次數：後台不帶就用本機設定值補；本機也沒�
 
 test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新計算回的新數字立刻換上；沿用舊數字多一行小字', async () => {
   const gets = []
-  const api = { usageGet: async id => { gets.push(id); return { total: 500_000, here: 100_000, before: 400_000, sub: 0, cache_read: 0, age_s: 5, kept_old: true } }, usageRecalc: async () => ({ total: 900_000, here: 100_000, before: 800_000, sub: 0, cache_read: 0, age_s: 0, kept_old: false }) }
+  const api = { usageGet: async id => { gets.push(id); return { total: 2_000_000, here: 700_000, before: 1_300_000, sub: 0, cache_read: 0, age_s: 5, kept_old: true } }, usageRecalc: async () => ({ total: 2_500_000, here: 900_000, before: 1_600_000, sub: 0, cache_read: 0, age_s: 0, kept_old: false }) }
   const f = F({ node: 'M1' })
   const m = await mountPane(V => V.reactive({ friend: f, log: [], noBar: true, selfNode: 'M1', usageApi: api }))
   try {
     await settle(m)
-    assert.deepEqual(gets, [f.partnerId]); assert.match(m.find('.usage-tokens b').textContent, /50 萬/, '不是同步來的 168 萬')
+    assert.deepEqual(gets, [f.partnerId]); assert.match(m.find('.usage-tokens b').textContent, /200 萬/, "本機比後台大：用本機的合計")
     assert.match(m.find('.usage-pop .usage-kept-old').textContent, /沿用先前算好的數字/)
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m)
-    assert.match(m.find('.usage-tokens b').textContent, /90 萬/); assert.equal(m.find('.usage-kept-old'), null)
+    assert.match(m.find('.usage-tokens b').textContent, /250 萬/); assert.equal(m.find('.usage-kept-old'), null)
   } finally { m.unmount() }
 })
 
