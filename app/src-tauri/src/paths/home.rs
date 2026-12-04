@@ -201,12 +201,12 @@ fn exists(p: &Path) -> bool {
     fs::symlink_metadata(p).is_ok()
 }
 
-fn free_name(dir: &Path, name: &str) -> PathBuf {
-    let first = dir.join(name);
+fn free_name(dir: &Path, leaf: &str) -> PathBuf {
+    let first = dir.join(leaf);
     if !exists(&first) {
         return first;
     }
-    (1..).map(|i| dir.join(format!("{name}.{i}"))).find(|p| !exists(p)).unwrap()
+    (1..).map(|i| dir.join(format!("{leaf}.{i}"))).find(|p| !exists(p)).unwrap()
 }
 
 /// 把 (原位置, 新位置) 依相反順序搬回去；回傳沒搬成功的說明（只含檔名，不含內容）

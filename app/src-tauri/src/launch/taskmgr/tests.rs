@@ -5,8 +5,8 @@ use crate::launch::live_process;
 
 const NOW: u64 = 1_800_000_000_000;
 
-fn p(pid: u32, ppid: u32, name: &str) -> Proc {
-    Proc { pid, ppid, name: name.into() }
+fn p(pid: u32, ppid: u32, exe: &str) -> Proc {
+    Proc { pid, ppid, name: exe.into() }
 }
 
 /// 假的作業系統：程序表、記憶體、建立時間都是寫死的；任何「動手」的方法都不該被呼叫

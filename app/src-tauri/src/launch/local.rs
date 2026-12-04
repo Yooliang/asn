@@ -371,8 +371,8 @@ const EXIT_MARKER_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(
 
 /// 是不是 ASN 自己留的標記檔名：`asn-exit-<32 位小寫十六進位暗號>.txt`，其他一律不是
 #[cfg_attr(not(windows), allow(dead_code))]
-fn is_exit_marker_name(name: &str) -> bool {
-    name.strip_prefix("asn-exit-")
+fn is_exit_marker_name(file: &str) -> bool {
+    file.strip_prefix("asn-exit-")
         .and_then(|r| r.strip_suffix(".txt"))
         .is_some_and(|n| n.len() == 32 && n.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)))
 }

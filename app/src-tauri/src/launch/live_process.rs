@@ -317,8 +317,8 @@ mod tests {
         }
     }
 
-    fn proc(pid: u32, ppid: u32, name: &str) -> Proc {
-        Proc { pid, ppid, name: name.into() }
+    fn proc(pid: u32, ppid: u32, exe: &str) -> Proc {
+        Proc { pid, ppid, name: exe.into() }
     }
 
     /// 手開的 claude(13148)：沒帶 -n、沒帶 --resume，sessions 記錄的 startedAt 比程序建立時間早 5 分鐘、名字被改過

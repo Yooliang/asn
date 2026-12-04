@@ -151,7 +151,7 @@ pub(crate) fn default_partner_shell() -> PartnerShell {
 /// 夥伴一開就結束的失敗原因（結束碼印不出來就不帶）
 /// 夥伴視窗的包裝（視窗與 mux 兩種模式共用）。包裝殼啟動時 PowerShell 會擴充 PSModulePath，夥伴的環境要還原成窗格開窗時給的值（沒給就移除）
 fn wrap_partner(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerShell) -> Vec<String> {
-    let get = |name: &str| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str());
+    let get = |var: &str| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(var)).map(|(_, v)| v.as_str());
     if shell == PartnerShell::Sh {
         // sh 版：指令原樣當位置參數交給 sh，由 sh 照窗格的 PATH 自己找；只移除登錄檔類的名字（Linux 上沒有，保持對稱）
         let remove = super::mux::wrapper_removals(&registry_env_names(), env);

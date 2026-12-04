@@ -37,7 +37,7 @@ pub trait Exec {
     /// 結束前的核對：這個編號真的是記錄檔的主人（見 lock::Holder::may_kill）
     fn may_kill(&self, work_dir: &Path, pid: u32) -> bool;
     fn kill_pid(&self, pid: u32) -> Result<(), String>;
-    fn disable_task(&self, name: &str) -> Result<(), String>;
+    fn disable_task(&self, task: &str) -> Result<(), String>;
 }
 
 pub struct SystemExec;
@@ -48,8 +48,8 @@ impl Exec for SystemExec {
     fn kill_pid(&self, pid: u32) -> Result<(), String> {
         kill_pid(pid)
     }
-    fn disable_task(&self, name: &str) -> Result<(), String> {
-        disable_task(name)
+    fn disable_task(&self, task: &str) -> Result<(), String> {
+        disable_task(task)
     }
 }
 
@@ -87,10 +87,10 @@ pub(crate) fn task_gone(change_output: &[u8], query: Option<(bool, &[u8])>) -> b
 }
 
 /// 停用工作排程（只停用）。非 Windows 沒有這個排程，視為完成
-pub fn disable_task(name: &str) -> Result<(), String> {
+pub fn disable_task(task: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("schtasks").no_window().args(["/Change", "/TN", name, "/DISABLE"]).output().map_err(|e| format!("停用不了工作排程 {name}：{e}"))?;
+        let out = std::process::Command::new("schtasks").no_window().args(["/Change", "/TN", task, "/DISABLE"]).output().map_err(|e| format!("停用不了工作排程 {task}：{e}"))?;
         if out.status.success() {
             return Ok(());
         }
@@ -98,7 +98,7 @@ pub fn disable_task(name: &str) -> Result<(), String> {
         // 文字比對（原始位元組）對不上時，再問一次 /Query：查得到＝排程在，只是停用不了；查不到＝不存在
         let mut raw = out.stderr.clone();
         raw.extend_from_slice(&out.stdout);
-        let query = std::process::Command::new("schtasks").no_window().args(["/Query", "/TN", name]).output().ok().map(|o| {
+        let query = std::process::Command::new("schtasks").no_window().args(["/Query", "/TN", task]).output().ok().map(|o| {
             let mut q = o.stderr.clone();
             q.extend_from_slice(&o.stdout);
             (o.status.success(), q)
@@ -107,15 +107,15 @@ pub fn disable_task(name: &str) -> Result<(), String> {
             return Ok(());
         }
         // 停用失敗、/Query 也沒說找不到（權限不足等）：照原本的失敗回，並留一行 log 方便查
-        elog!("停用工作排程 {name} 失敗：/Change 結束碼 {:?}，/Query {}", out.status.code(), match &query {
+        elog!("停用工作排程 {task} 失敗：/Change 結束碼 {:?}，/Query {}", out.status.code(), match &query {
             Some((ok, _)) => format!("{}", if *ok { "查得到（排程在）" } else { "失敗但輸出不是找不到" }),
             None => "沒跑成".to_string(),
         });
-        Err(format!("停用不了工作排程 {name}"))
+        Err(format!("停用不了工作排程 {task}"))
     }
     #[cfg(not(windows))]
     {
-        let _ = name;
+        let _ = task;
         Ok(())
     }
 }
@@ -214,8 +214,8 @@ mod tests {
             self.calls.borrow_mut().push(format!("kill {pid}"));
             if self.fail_kill == Some(pid) { Err("拒絕存取".into()) } else { Ok(()) }
         }
-        fn disable_task(&self, name: &str) -> Result<(), String> {
-            self.calls.borrow_mut().push(format!("disable {name}"));
+        fn disable_task(&self, task: &str) -> Result<(), String> {
+            self.calls.borrow_mut().push(format!("disable {task}"));
             Ok(())
         }
     }

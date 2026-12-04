@@ -77,17 +77,17 @@ impl Doc for TF {
     }
 }
 
-fn put(dir: &Path, name: &str, text: &str) {
+fn put(dir: &Path, file: &str, text: &str) {
     std::fs::create_dir_all(dir).unwrap();
-    std::fs::write(dir.join(name), text).unwrap();
+    std::fs::write(dir.join(file), text).unwrap();
 }
 fn names(dir: &Path, prefix: &str) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir).unwrap().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with(prefix)).collect();
     v.sort();
     v
 }
-fn disk(dir: &Path, name: &str) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap()
+fn disk(dir: &Path, file: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap()
 }
 
 #[test]

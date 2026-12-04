@@ -208,17 +208,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 額度選單的送鍵（#1512）。不送數字鍵（數字對到哪一項、會不會直接送出都要看 Claude 的版本，對錯了可能直接選到付費那項），
     /// 改用方向鍵一次走一格，每走一格都重讀畫面：還是同一個選單（雜湊相同，游標不算）、游標真的動了才走下一格。
     /// 游標停在要的那一項才按 Enter。中途選單不見、內容變了、游標不動，都不按 Enter。`recheck` 回 None＝選單已經不在畫面上
-    pub(super) fn usage_send_with(&self, snap: &SessionSnap, want: &str, cursor: usize, target: usize, recheck: &mut dyn FnMut() -> Result<Option<(usize, String)>, String>, wait: std::time::Duration) -> Result<(), String> {
+    pub(super) fn usage_send_with(&self, snap: &SessionSnap, want: &str, cursor: usize, goal: usize, recheck: &mut dyn FnMut() -> Result<Option<(usize, String)>, String>, wait: std::time::Duration) -> Result<(), String> {
         let dir = self.dir()?;
         let w = self.wez(&dir);
         let send = |k: AnswerKey| -> Result<(), String> { w.send_bytes(&snap.window.sock, snap.pane_id, &encode_keys(&[k])?) };
         let mut now = cursor;
         let mut moves = 0;
-        while now != target {
+        while now != goal {
             if moves >= USAGE_MAX_MOVES {
                 return Err(USAGE_HALF.into());
             }
-            send(if target > now { AnswerKey::Down } else { AnswerKey::Up })?;
+            send(if goal > now { AnswerKey::Down } else { AnswerKey::Up })?;
             moves += 1;
             let mut moved = None;
             for _ in 0..USAGE_STEP_TRIES {

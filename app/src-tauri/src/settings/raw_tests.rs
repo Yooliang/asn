@@ -3,15 +3,15 @@ use super::*;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
-fn put(dir: &Path, name: &str, text: &str) {
+fn put(dir: &Path, file: &str, text: &str) {
     std::fs::create_dir_all(dir).unwrap();
-    std::fs::write(dir.join(name), text).unwrap();
+    std::fs::write(dir.join(file), text).unwrap();
 }
 fn files_with(dir: &Path, needle: &str) -> Vec<String> {
     std::fs::read_dir(dir).map(|rd| rd.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.contains(needle)).collect()).unwrap_or_default()
 }
-fn read(dir: &Path, name: &str) -> String {
-    std::fs::read_to_string(dir.join(name)).unwrap()
+fn read(dir: &Path, file: &str) -> String {
+    std::fs::read_to_string(dir.join(file)).unwrap()
 }
 fn obj(v: Value) -> Map<String, Value> {
     match v {

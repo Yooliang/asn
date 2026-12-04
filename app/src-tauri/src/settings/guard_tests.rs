@@ -123,10 +123,10 @@ fn json_consts(prod: &str) -> Vec<(String, usize)> {
 }
 
 /// `name` 在 `line` 裡以完整識別字出現幾次
-fn word_count(line: &str, name: &str) -> usize {
+fn word_count(line: &str, word: &str) -> usize {
     let b = line.as_bytes();
     let id = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
-    line.match_indices(name).filter(|(at, _)| (*at == 0 || !id(b[at - 1])) && !b.get(at + name.len()).copied().is_some_and(id)).count()
+    line.match_indices(word).filter(|(at, _)| (*at == 0 || !id(b[at - 1])) && !b.get(at + word.len()).copied().is_some_and(id)).count()
 }
 
 fn src_root() -> PathBuf {

@@ -126,8 +126,8 @@ pub(crate) fn pane_exit_from_screen(text: &str, nonce: &str) -> Option<i32> {
 }
 
 /// workspace 名稱：非空，且沒有空白與控制字元（要能安全放進一個參數）。
-pub(crate) fn workspace_name_ok(name: &str) -> bool {
-    !name.is_empty() && !name.chars().any(|c| c.is_whitespace() || c.is_control())
+pub(crate) fn workspace_name_ok(workspace: &str) -> bool {
+    !workspace.is_empty() && !workspace.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 /// 把訊息壓成單行：換行（含 \r\n）與製表字元換成一個空格（連續的合併成一個），去掉其他控制字元（含 ESC），超過 4000 字截斷。

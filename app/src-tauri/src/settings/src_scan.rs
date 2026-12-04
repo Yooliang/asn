@@ -339,14 +339,14 @@ fn rel_of(root: &Path, p: &Path) -> String {
 }
 
 /// 一個 `#[cfg(test)] mod name;` 宣告（寫在 `file`）對應的檔
-fn declared_file(file: &Path, name: &str, path_attr: Option<&str>) -> Vec<PathBuf> {
+fn declared_file(file: &Path, module: &str, path_attr: Option<&str>) -> Vec<PathBuf> {
     let dir = file.parent().unwrap();
     if let Some(p) = path_attr {
         return vec![dir.join(p)];
     }
     let stem = file.file_stem().unwrap().to_string_lossy().to_string();
     let base = if matches!(stem.as_str(), "mod" | "lib" | "main") { dir.to_path_buf() } else { dir.join(&stem) };
-    vec![base.join(format!("{name}.rs")), base.join(name).join("mod.rs")]
+    vec![base.join(format!("{module}.rs")), base.join(module).join("mod.rs")]
 }
 
 /// 由 `#[cfg(test)] mod x;` 宣告反推出的測試檔（相對 src 的路徑），含它們底下的子模組檔。

@@ -1,9 +1,9 @@
 //! asn avatar（#446）：身分取自呼叫者、node 不在請求內容裡、圖在本機處理後才上傳、後台各種回覆的說明與結束碼
 use super::*;
 
-fn png_file(dir: &Path, name: &str, w: u32, h: u32) -> String {
+fn png_file(dir: &Path, file: &str, w: u32, h: u32) -> String {
     let img = image::RgbaImage::from_fn(w, h, |x, y| image::Rgba([(x % 256) as u8, (y % 256) as u8, 120, 255]));
-    let p = dir.join(name);
+    let p = dir.join(file);
     img.save_with_format(&p, image::ImageFormat::Png).unwrap();
     p.display().to_string()
 }

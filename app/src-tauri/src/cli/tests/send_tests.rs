@@ -359,8 +359,8 @@ fn pdf(n: usize) -> Vec<u8> {
     b.resize(n, b' ');
     b
 }
-fn put_file(d: &Path, name: &str, b: &[u8]) -> String {
-    let p = d.join(name);
+fn put_file(d: &Path, file: &str, b: &[u8]) -> String {
+    let p = d.join(file);
     std::fs::write(&p, b).unwrap();
     p.to_string_lossy().to_string()
 }

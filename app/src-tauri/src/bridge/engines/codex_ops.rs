@@ -229,8 +229,8 @@ mod tests {
         fn new(own: u32) -> Self {
             FakeOs { procs: RefCell::new(vec![]), cmd: RefCell::new(HashMap::new()), dead: RefCell::new(vec![]), terminated: RefCell::new(vec![]), closed_msgs: RefCell::new(vec![]), own, refuse_terminate: false }
         }
-        fn add(&self, pid: u32, ppid: u32, name: &str, line: &str) {
-            self.procs.borrow_mut().push(Proc { pid, ppid, name: name.to_string() });
+        fn add(&self, pid: u32, ppid: u32, exe: &str, line: &str) {
+            self.procs.borrow_mut().push(Proc { pid, ppid, name: exe.to_string() });
             self.cmd.borrow_mut().insert(pid, line.to_string());
         }
     }

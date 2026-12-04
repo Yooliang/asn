@@ -392,8 +392,8 @@ mod win {
         format!("{}{}-{}", pipe::TEST_PREFIX, std::process::id(), SEQ.fetch_add(1, Ordering::SeqCst))
     }
 
-    fn env_for(name: &str, expected: Option<std::path::PathBuf>) -> ClientEnv {
-        ClientEnv { pipe_name: name.to_string(), expected_server: expected, cwd: "C:/work/repo".into(), ssh_prompt_kind: None }
+    fn env_for(pipe: &str, expected: Option<std::path::PathBuf>) -> ClientEnv {
+        ClientEnv { pipe_name: pipe.to_string(), expected_server: expected, cwd: "C:/work/repo".into(), ssh_prompt_kind: None }
     }
 
     /// 在執行緒裡跑小幫手（它是同步的），回傳（結束碼, 標準輸出, 標準錯誤）

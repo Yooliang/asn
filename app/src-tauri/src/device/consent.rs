@@ -576,8 +576,8 @@ mod tests {
         assert!(!caps.contains("\"fs:") && !caps.contains("fs:default") && !caps.contains("plugin-fs"), "權限清單不能開檔案存取");
     }
 
-    fn body_of<'a>(code: &'a str, name: &str) -> &'a str {
-        let at = code.find(&format!("pub fn {name}(")).or_else(|| code.find(&format!("pub async fn {name}("))).unwrap_or_else(|| panic!("找不到 {name}"));
+    fn body_of<'a>(code: &'a str, func: &str) -> &'a str {
+        let at = code.find(&format!("pub fn {func}(")).or_else(|| code.find(&format!("pub async fn {func}("))).unwrap_or_else(|| panic!("找不到 {func}"));
         code[at..].split("\n}\n").next().unwrap()
     }
 

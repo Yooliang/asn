@@ -51,25 +51,25 @@ pub fn diff_lines(expected: &str, actual: &str, max: usize) -> Vec<String> {
 }
 
 /// 黃金檔在原始碼樹裡的位置（更新模式才用到）
-fn golden_path(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden").join(name)
+fn golden_path(file: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden").join(file)
 }
 
 /// 比對（或依環境變數更新）。`expected` 是 `include_str!` 進來的黃金檔內容
-pub fn check(name: &str, expected: &str, actual: &str) {
+pub fn check(file: &str, expected: &str, actual: &str) {
     let update = std::env::var("ASN_UPDATE_GOLDEN").ok();
     let ci = std::env::var("CI").ok();
     match decide_mode(update.as_deref(), ci.as_deref()) {
         Err(why) => panic!("{why}"),
         Ok(Mode::Update) => {
-            let path = golden_path(name);
+            let path = golden_path(file);
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).expect("建立黃金檔資料夾");
             }
             std::fs::write(&path, norm(actual)).expect("寫入黃金檔");
         }
         Ok(Mode::Compare) => {
-            if let Err(why) = compare(name, expected, actual) {
+            if let Err(why) = compare(file, expected, actual) {
                 panic!("{why}");
             }
         }
@@ -77,12 +77,12 @@ pub fn check(name: &str, expected: &str, actual: &str) {
 }
 
 /// 純比對（不看環境變數）：兩邊先換行正規化再逐位元組比
-pub fn compare(name: &str, expected: &str, actual: &str) -> Result<(), String> {
+pub fn compare(file: &str, expected: &str, actual: &str) -> Result<(), String> {
     let (e, a) = (norm(expected), norm(actual));
     if e == a {
         return Ok(());
     }
-    Err(format!("黃金檔 {name} 與實際輸出不一致（要有意更新請用 ASN_UPDATE_GOLDEN=1 重跑並審過 git diff）：\n{}", diff_lines(&e, &a, 5).join("\n")))
+    Err(format!("黃金檔 {file} 與實際輸出不一致（要有意更新請用 ASN_UPDATE_GOLDEN=1 重跑並審過 git diff）：\n{}", diff_lines(&e, &a, 5).join("\n")))
 }
 
 /// 黃金檔的快照表：鍵是案例標籤（畫面樣本名、設定檔代號、工具名、輸入組合…），不是夥伴名；排序過，輸出才穩定。

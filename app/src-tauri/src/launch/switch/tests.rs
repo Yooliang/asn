@@ -182,8 +182,8 @@ fn 承載殼辨識() {
 
 // ---- 守門：只殺指定 PID
 
-fn p(pid: u32, ppid: u32, name: &str) -> Proc {
-    Proc { pid, ppid, name: name.into() }
+fn p(pid: u32, ppid: u32, exe: &str) -> Proc {
+    Proc { pid, ppid, name: exe.into() }
 }
 
 fn table() -> Vec<Proc> {

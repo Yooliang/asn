@@ -381,8 +381,8 @@ fn 遠端開新夥伴_背景開仍走真實出口() {
 fn 守門_重開的四條路都經_real_launch() {
     let ops = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
     let switch = crate::settings::src_scan::module_source("launch/switch.rs");
-    let body = |name: &str| -> String {
-        let start = ops.find(&format!("    fn {name}(")).unwrap_or_else(|| panic!("找不到 {name}"));
+    let body = |func: &str| -> String {
+        let start = ops.find(&format!("    fn {func}(")).unwrap_or_else(|| panic!("找不到 {func}"));
         let rest = &ops[start..];
         let end = rest[5..].find("\n    fn ").map(|i| i + 5).unwrap_or(rest.len());
         rest[..end].to_string()

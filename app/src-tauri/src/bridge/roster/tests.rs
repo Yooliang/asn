@@ -126,8 +126,8 @@ impl ConsoleOs for FakeOs {
         900
     }
 }
-fn pr(pid: u32, ppid: u32, name: &str) -> Proc {
-    Proc { pid, ppid, name: name.into() }
+fn pr(pid: u32, ppid: u32, exe: &str) -> Proc {
+    Proc { pid, ppid, name: exe.into() }
 }
 fn base_procs() -> Vec<Proc> {
     vec![

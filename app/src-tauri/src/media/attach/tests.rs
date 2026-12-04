@@ -95,8 +95,8 @@ fn 內文替代文字() {
     assert_eq!(photo_text("file", "報告.pdf", "請看"), "〔檔案〕報告.pdf\n請看");
 }
 
-fn file_payload(name: &str, data: &[u8], extra: Value) -> Value {
-    let mut m = json!({ "kind": "file", "to_node": "W", "name": name, "data": STANDARD.encode(data), "caption": "" });
+fn file_payload(file: &str, data: &[u8], extra: Value) -> Value {
+    let mut m = json!({ "kind": "file", "to_node": "W", "name": file, "data": STANDARD.encode(data), "caption": "" });
     for (k, v) in extra.as_object().unwrap() { m[k] = v.clone(); }
     m
 }
@@ -337,7 +337,7 @@ fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sy
             let first = lines.next().unwrap_or("").to_string();
             let mut it = first.split(' ');
             let (method, path) = (it.next().unwrap_or("").to_string(), it.next().unwrap_or("").to_string());
-            let hdr = |name: &str| head.lines().find_map(|l| { let (k, v) = l.split_once(':')?; if k.eq_ignore_ascii_case(name) { Some(v.trim().to_string()) } else { None } });
+            let hdr = |header: &str| head.lines().find_map(|l| { let (k, v) = l.split_once(':')?; if k.eq_ignore_ascii_case(header) { Some(v.trim().to_string()) } else { None } });
             let req = Req { method, path, key: hdr("x-relay-key"), user: hdr("x-asn-user"), ctype: hdr("content-type"), body: buf[head_end..head_end + clen].to_vec() };
             let n = { let mut g = log2.lock().unwrap(); g.push(req.clone()); g.len() as u16 };
             let (code, body, ct) = handler(&req, n);

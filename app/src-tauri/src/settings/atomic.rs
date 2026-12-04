@@ -527,8 +527,8 @@ mod tests {
     fn later(m: u64) -> SystemTime {
         SystemTime::now() + Duration::from_secs(m * 60)
     }
-    fn touch(d: &Path, name: &str) -> PathBuf {
-        let p = d.join(name);
+    fn touch(d: &Path, file: &str) -> PathBuf {
+        let p = d.join(file);
         std::fs::write(&p, b"x").unwrap();
         p
     }

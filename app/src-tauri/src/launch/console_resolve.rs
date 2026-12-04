@@ -291,8 +291,8 @@ mod tests {
             1
         }
     }
-    fn p(pid: u32, ppid: u32, name: &str) -> Proc {
-        Proc { pid, ppid, name: name.into() }
+    fn p(pid: u32, ppid: u32, exe: &str) -> Proc {
+        Proc { pid, ppid, name: exe.into() }
     }
     fn os(table: Vec<Proc>, consoles: Vec<(u32, ConsoleWin)>) -> FakeOs {
         FakeOs { table, consoles, wt: vec![], asked: RefCell::new(vec![]), asked_wt: RefCell::new(vec![]), own_wez: vec![], wez: vec![] }
