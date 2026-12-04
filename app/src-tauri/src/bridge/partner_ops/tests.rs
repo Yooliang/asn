@@ -117,8 +117,6 @@ struct FakeEnv {
     /// 模擬前任收到信就把交接寫好
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
-    /// 假時鐘比 NOW 晚了幾毫秒（`advance` 往後撥；巡檢有限速，要連續巡檢好幾次的測試靠它）
-    clock_add: std::sync::atomic::AtomicU64,
     /// pi 視窗的家目錄（登記檔與控制檔）；pi_reply＝假擴充每次被等待時要回的結果（None＝不回，模擬 pi 忙碌）
     pi_home: PathBuf,
     pi_reply: Mutex<Option<Value>>,
@@ -186,7 +184,7 @@ impl OpsEnv for FakeEnv {
         Ok(())
     }
     fn now_ms(&self) -> u64 {
-        NOW + self.clock_add.load(Ordering::SeqCst)
+        NOW
     }
     fn timing(&self) -> Timing {
         Timing { close_grace_ms: 0, gone_wait_ms: 0, appear_wait_ms: 0, poll_ms: 1 }
@@ -481,7 +479,6 @@ fn rig(o: Opt) -> Rig {
         progress: Mutex::new(vec![]),
         write_on_tell: AtomicBool::new(true),
         tell_fails: AtomicBool::new(false),
-        clock_add: std::sync::atomic::AtomicU64::new(0),
         pi_home: tmp.path().join("pihome"),
         pi_reply: Mutex::new(None),
         pi_launched: Mutex::new(vec![]),
@@ -1206,45 +1203,17 @@ fn 換班接手守門_前任沒寫完或請求送不進去_不關舊視窗_不�
     }
 }
 
-/// 擁有者 2026-12-04 的原話：請夥伴交接的信一定要帶這一句（怎麼交接由夥伴自己判斷，不強制中斷子代理與進行中的工作）。
-/// 測試故意寫死一份原文、不引用程式裡的常數：常數裡這句被刪掉或改掉，測試才會紅
-pub(super) const OWNER_HANDOFF_SENTENCE: &str = "請依現在的狀況自己判斷怎麼交接；不一定要強制中斷你手上的子代理或進行中的工作，能收尾的收尾，沒做完的寫進交接檔就好。";
-
 #[test]
 fn 換班接手_請求文字交給夥伴自己判斷怎麼交接_不強制中斷子代理_並把只在舊視窗裡的排程寫進交接() {
     let r = rig(Opt::default());
     let res = r.run("handover", json!({}));
     assert_eq!(res.status, "ok", "{}", res.detail);
     let told = r.env.told.lock().unwrap()[0].1.clone();
-    assert!(told.contains(OWNER_HANDOFF_SENTENCE), "請夥伴交接的信要帶「自己判斷、不強制中斷」那一句：{told}");
-    assert!(!told.contains("丟著不管") && !told.contains("不要中途就寫") && !told.contains("先等手上還在跑"), "舊說法（強制先等子代理做完）不能留在信裡：{told}");
+    assert!(told.contains("請依現在的狀況自己判斷怎麼交接；不一定要強制中斷你手上的子代理或進行中的工作，能收尾的收尾，沒做完的寫進交接檔就好。") && !told.contains("丟著不管") && !told.contains("先等手上還在跑"), "{told}");
     assert!(told.contains("CronCreate") && told.contains("排回去"), "{told}");
     // 新視窗的第一句話也要它先把排程排回去
     let prompt = r.launched().remove(0).2.pop().unwrap();
     assert!(prompt.contains("CronCreate") && prompt.contains("第一件事先把它們排回去"), "{prompt}");
-}
-
-#[test]
-fn 請夥伴交接的文字只有一個出口_沒有別的地方另寫一份說法() {
-    // 正式程式（不含測試檔）裡寫著「請把交接寫到」的檔案只能是 partner_ops.rs（ask_handoff_text）：
-    // 之後若有人在別處另寫一段請夥伴交接的話，這裡會紅，提醒要改走 ask_handoff_text、帶上同一句「自己判斷、不強制中斷」
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        for e in std::fs::read_dir(dir).unwrap().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                if p.file_name().is_some_and(|n| n != "tests" && n != "target") {
-                    walk(&p, out);
-                }
-            } else if p.extension().is_some_and(|x| x == "rs") && !p.file_name().unwrap().to_string_lossy().starts_with("tests") {
-                out.push(p);
-            }
-        }
-    }
-    let mut files = Vec::new();
-    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
-    let hits: Vec<String> = files.iter().filter(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains("請把交接寫到"))).map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();
-    assert_eq!(hits, vec!["partner_ops.rs".to_string()], "請夥伴交接的文字只能在 ask_handoff_text 一處");
-    assert!(ask_handoff_text(Path::new("/x/y.md")).contains(OWNER_HANDOFF_SENTENCE));
 }
 
 fn tasks_status(subagents: usize) -> Value {

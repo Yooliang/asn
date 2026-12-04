@@ -171,6 +171,12 @@ impl PartnerOps {
         st.store = Some(file);
     }
 
+    /// 測試用：把巡檢的限速歸零，讓測試連續巡檢好幾次（正式程式照舊每 `TICK_MS` 一次）
+    #[cfg(test)]
+    pub(crate) fn compact_rewind_throttle(&self) {
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = 0;
+    }
+
     /// 掃本機活著的互動式 Claude 視窗，各自數壓縮次數（讀不到對話紀錄的略過，畫面顯示「—」）
     pub(crate) fn compact_scan(&self) -> Vec<Win> {
         let os = self.env.os();
