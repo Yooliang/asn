@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { defaultExe, hooksExe, hooksExeSkip, runShot } from '../../scripts/shot.mjs'
+import { defaultExe, hooksExe, hooksExeSkip, runShot } from '../smoke/shots/shot.mjs'
 
 const e2eOpts = { skip: !fs.existsSync(defaultExe) && '先執行 npm run build', timeout: 120_000 }
 // 要設 ASN_SHOT_LOGIN 的情境只有 test-hooks 版 exe 讀得到（正式版讀不到，#2163 PR-3b）；CI 設 ASN_E2E_REQUIRE_HOOKS=1，找不到就紅而不是略過
@@ -60,6 +60,6 @@ test('沒有金鑰的新電腦登入後：自動 node_create，把新金鑰寫�
 })
 
 test('#1991 noTabs 的接線：shot.mjs 寫進設定檔，名單頁照它跳過逐頁籤截圖迴圈（不靠 exe，沒建置也會跑）', () => {
-  assert.ok(read('scripts/shot.mjs').includes('noTabs ? { ...(me ?? {}), shotNoTabs: true } : me'))
+  assert.ok(read('test/smoke/shots/shot.mjs').includes('noTabs ? { ...(me ?? {}), shotNoTabs: true } : me'))
   assert.ok(read('ui/pages/list/list.js').includes("savedMe.shotNoTabs ? [] : [['local'"))
 })

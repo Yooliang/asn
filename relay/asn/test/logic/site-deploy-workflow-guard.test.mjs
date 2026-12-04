@@ -52,7 +52,7 @@ export const jobBlock = (src, name) => {
 }
 const SECRET = 'FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER'
 
-const PATHS = ['site/**', 'tools/release/site_predeploy.mjs', 'tools/release/legacy-installers.json', '.github/workflows/site-deploy.yml']
+const PATHS = ['site/**', 'release/site_predeploy.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
 
 /** 回違規訊息陣列，空陣列＝通過 */
 export const checkSite = raw => {
@@ -107,7 +107,7 @@ export const checkSite = raw => {
   for (const [n, b] of [['site-dryrun', dry]]) if (/\bdeploy\b/.test(b) && /firebase/.test(b)) bad.push(`${n} 不准 firebase deploy`)
   if (!/npx --yes "firebase-tools@\$FB_VER" deploy --only hosting --project asnmessenger --non-interactive/.test(dep)) bad.push('site-deploy 要跑固定版本 firebase-tools 的 deploy --only hosting --project asnmessenger --non-interactive')
   if (!/FIREBASE_TOOLS_VERSION/.test(dep)) bad.push('site-deploy 的 firebase-tools 版本要來自 FIREBASE_TOOLS_VERSION')
-  if (!dep.includes('node tools/release/site_verify_online.mjs --site site')) bad.push('site-deploy 要跑 site_verify_online.mjs 線上核對')
+  if (!dep.includes('node release/site_verify_online.mjs --site site')) bad.push('site-deploy 要跑 site_verify_online.mjs 線上核對')
   if (!dep.includes('GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/') || !dep.includes('chmod 600')) bad.push('憑證要寫到 RUNNER_TEMP、chmod 600、設 GOOGLE_APPLICATION_CREDENTIALS')
   if (!/- name: [^\n]*\n {8}if: always\(\)\n {8}run: \|\n(?: {10}.*\n)* {10}rm -f "\$RUNNER_TEMP\/firebase-sa\.json"/.test(dep + '\n')) bad.push('site-deploy 要有 if: always() 的刪憑證暫存檔步驟')
   const uses = [...src.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)].map(m => m[1])
@@ -123,7 +123,7 @@ export const checkSite = raw => {
   if (runs.length < 2) bad.push(`run 區塊數太少：${runs.length}`)
   for (const r of runs) if (r.includes('${{')) bad.push(`run 區塊裡不准有 \${{：${r.trim().slice(0, 40)}`)
   for (const m of src.matchAll(/^\s*run:\s*\|\s*\n\s*(.*)$/gm)) if (m[1].trim() !== 'set -euo pipefail') bad.push(`多行 run: 要以 set -euo pipefail 開頭：${m[1].trim().slice(0, 40)}`)
-  if (!dry.includes('node tools/release/site_predeploy.mjs --site site')) bad.push('site-dryrun 要跑 site_predeploy.mjs --site site')
+  if (!dry.includes('node release/site_predeploy.mjs --site site')) bad.push('site-dryrun 要跑 site_predeploy.mjs --site site')
   return bad
 }
 
@@ -147,7 +147,7 @@ test('1 觸發：只有 main 的 push、pull_request、workflow_dispatch；paths
   assert.ok(flagged(mutate('  pull_request:\n', '  pull_request_target:\n'), /pull_request_target|觸發事件/))
   assert.ok(flagged(mutate('  workflow_dispatch:\n', '  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * *"\n'), /觸發事件/))
   assert.ok(flagged(mutate('    branches:\n      - main\n', '    branches:\n      - main\n      - dev\n'), /push 只能收 main/))
-  assert.ok(flagged(mutate("      - 'tools/release/legacy-installers.json'\n", ''), /paths/))
+  assert.ok(flagged(mutate("      - 'release/legacy-installers.json'\n", ''), /paths/))
   assert.ok(flagged(mutate("      - 'site/**'\n", "      - 'site/**'\n      - '**'\n"), /paths/))
 })
 
@@ -167,7 +167,7 @@ test('3 所有 uses 釘 40 碼 SHA、checkout persist-credentials: false；壞�
 })
 
 test('4 secret／environment／真部署只在 site-deploy：壞例子會紅，註解不算', () => {
-  const dryRun = '        run: |\n          set -euo pipefail\n          node tools'
+  const dryRun = '        run: |\n          set -euo pipefail\n          node release'
   // secret 寫進 dryrun 的 env、寫進 run、多一處、inherit
   assert.ok(flagged(mutate(dryRun, '        env:\n          X: ${{ secrets.X }}\n' + dryRun), /secrets\./))
   assert.ok(flagged(mutate('printf \'%s\' "$SA_JSON"', 'printf \'%s\' "${{ secrets.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER }}"'), /secret 只能寫在|secrets\.|run 區塊裡不准有/))
@@ -185,23 +185,23 @@ test('4 secret／environment／真部署只在 site-deploy：壞例子會紅，�
   assert.ok(flagged(mutate('cancel-in-progress: false', 'cancel-in-progress: true'), /concurrency/))
   assert.ok(flagged(mutate('    needs: site-dryrun\n', ''), /needs: site-dryrun/))
   assert.ok(flagged(mutate('--project asnmessenger ', ''), /deploy --only hosting/))
-  assert.ok(flagged(mutate('          node tools/release/site_verify_online.mjs --site site\n', '          true\n'), /線上核對/))
+  assert.ok(flagged(mutate('          node release/site_verify_online.mjs --site site\n', '          true\n'), /線上核對/))
   assert.ok(flagged(mutate('        if: always()\n', ''), /always\(\)/))
   assert.ok(flagged(mutate('rm -f "$RUNNER_TEMP/firebase-sa.json"', 'true'), /always\(\)/))
   assert.ok(flagged(mutate('chmod 600', 'chmod 644'), /chmod 600/))
   // 演練 job 不准 deploy
-  assert.ok(flagged(mutate('          node tools/release/site_predeploy.mjs --site site', '          node tools/release/site_predeploy.mjs --site site\n          npx firebase-tools@1.0.0 deploy --only hosting'), /site-dryrun 不准 firebase deploy/))
+  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site', '          node release/site_predeploy.mjs --site site\n          npx firebase-tools@1.0.0 deploy --only hosting'), /site-dryrun 不准 firebase deploy/))
   assert.ok(!flagged(`${wf}\n# secrets.X environment: y\n`, /secrets|environment/))
 })
 
 test('5 run 區塊：不准 ${{、|| true、set +e、continue-on-error；壞例子會紅', () => {
-  assert.ok(flagged(mutate('          node tools/release/site_predeploy.mjs --site site', '          echo ${{ github.ref }}\n          node tools/release/site_predeploy.mjs --site site'), /run 區塊裡不准有/))
-  assert.ok(flagged(mutate('          node tools/release/site_predeploy.mjs --site site', '          node tools/release/site_predeploy.mjs --site site || true'), /\|\| true/))
-  assert.ok(flagged(mutate('          set -euo pipefail\n          node tools', '          set +e\n          node tools'), /set \+e|set -euo/))
+  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site', '          echo ${{ github.ref }}\n          node release/site_predeploy.mjs --site site'), /run 區塊裡不准有/))
+  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site', '          node release/site_predeploy.mjs --site site || true'), /\|\| true/))
+  assert.ok(flagged(mutate('          set -euo pipefail\n          node release', '          set +e\n          node release'), /set \+e|set -euo/))
   assert.ok(flagged(mutate('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    continue-on-error: true\n'), /continue-on-error/))
 })
 
 test('6 步驟內容：跑 site_predeploy、固定版本 firebase-tools 來自 FIREBASE_TOOLS_VERSION；壞例子會紅', () => {
-  assert.ok(flagged(mutate('node tools/release/site_predeploy.mjs --site site', 'true'), /site_predeploy/))
-  assert.ok(fs.existsSync(new URL('tools/release/FIREBASE_TOOLS_VERSION', root)))
+  assert.ok(flagged(mutate('node release/site_predeploy.mjs --site site', 'true'), /site_predeploy/))
+  assert.ok(fs.existsSync(new URL('release/FIREBASE_TOOLS_VERSION', root)))
 })

@@ -6,7 +6,7 @@
 /// 回 Some(訊息) 代表這組合不准建。
 pub fn shipping_with_hooks_error(shipping: Option<&str>, hooks: bool) -> Option<String> {
     if hooks && shipping == Some("1") {
-        Some("發版建置（ASN_SHIPPING_BUILD=1）不准帶 test-hooks feature：正式安裝包不能有測試掛鉤。e2e 專用的 hooks 版 exe 要另外建（見 scripts/release-ci.mjs）".to_string())
+        Some("發版建置（ASN_SHIPPING_BUILD=1）不准帶 test-hooks feature：正式安裝包不能有測試掛鉤。e2e 專用的 hooks 版 exe 要另外建（見 release/release-ci.mjs）".to_string())
     } else {
         None
     }

@@ -1,7 +1,7 @@
 // ci_site_push.mjs 的單元測試（#2022 ②-3）：fetch、git、檔案系統全部用假的，不碰網路、不碰真 repo、不碰 token。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_TRIES, SITE_FILES, parseArgs, realGit, run } from '../../../../tools/release/ci_site_push.mjs'
+import { MAX_TRIES, SITE_FILES, parseArgs, realGit, run } from '../../../../release/ci_site_push.mjs'
 
 const norm = p => p.replaceAll('\\', '/')
 const latestText = v => `${JSON.stringify({ version: v, notes: 'x' }, null, 2)}\n`
@@ -154,7 +154,7 @@ test('token 不進 log：realGit 只對 base64 值印 ::add-mask::，命令列�
 
 test('腳本原始碼守門：只推 HEAD:main、沒有 --force／-f／標籤、token 只從環境變數進來', async () => {
   const fs = await import('node:fs')
-  const src = fs.readFileSync(new URL('../../../../tools/release/ci_site_push.mjs', import.meta.url), 'utf8')
+  const src = fs.readFileSync(new URL('../../../../release/ci_site_push.mjs', import.meta.url), 'utf8')
   const pushes = [...src.matchAll(/\['push'[^\]]*\]/g)].map(m => m[0])
   assert.deepEqual(pushes, ["['push', 'origin', 'HEAD:main']"])
   assert.doesNotMatch(src.replace(/^\/\/.*$/gm, ''), /--force|--tags|refs\/tags|'-f'/)

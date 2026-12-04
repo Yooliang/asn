@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { GUARD_STEPS, ALL_JOBS } from '../../../../tools/release/notify_status.mjs'
+import { GUARD_STEPS, ALL_JOBS } from '../../../../release/notify_status.mjs'
 
 const root = new URL('../../../../', import.meta.url)
 const FILE = '.github/workflows/asn-release-linux.yml'
@@ -102,7 +102,7 @@ export const checkLinux = raw => {
   if (!/ASN_RELEASE_AUTO:\s*\$\{\{\s*vars\.ASN_RELEASE_AUTO\s*\}\}/.test(g)) bad.push('guard 要從 vars.ASN_RELEASE_AUTO 讀開關')
   if (!g.includes('[ "${ASN_RELEASE_AUTO:-}" = "true" ]')) bad.push('開關判斷要是「恰為 true」')
   if (!/^ {6}auto:\s*\$\{\{\s*steps\.auto\.outputs\.auto\s*\}\}\s*$/m.test(g)) bad.push('guard 要輸出 auto')
-  if (!g.includes('tools/release/tag_check.mjs "$TAG" --prefix linux-v')) bad.push('guard 要用 tag_check --prefix linux-v 檢查 linux-v 標籤本身')
+  if (!g.includes('release/tag_check.mjs "$TAG" --prefix linux-v')) bad.push('guard 要用 tag_check --prefix linux-v 檢查 linux-v 標籤本身')
   if (!g.includes('workflows/asn-release-linux.yml/runs')) bad.push('「別的 run 在跑」要查 asn-release-linux.yml')
   if (/releaseState|github_release/.test(g)) bad.push('guard 不准擋已公開的同版 Release（Linux 檔會附加到同一個 Release）')
   // rust-cache 不寫快取
@@ -173,7 +173,7 @@ test('6 下游看 auto、順序、notify always()：壞例子會紅', () => {
 test('7 guard：用 tag_check --prefix linux-v、查 Linux 自己的 run、不擋已公開的同版 Release；壞例子會紅', () => {
   assert.ok(flagged(mutate('"$TAG" --prefix linux-v', '"${TAG#linux-}"'), /--prefix linux-v/))
   assert.ok(flagged(mutate('workflows/asn-release-linux.yml/runs', 'workflows/asn-release.yml/runs'), /asn-release-linux\.yml/))
-  assert.ok(flagged(mutate('          echo "自動發版開關：$auto"', '          echo "自動發版開關：$auto"\n          node tools/release/github_release.mjs'), /不准擋已公開/))
+  assert.ok(flagged(mutate('          echo "自動發版開關：$auto"', '          echo "自動發版開關：$auto"\n          node release/github_release.mjs'), /不准擋已公開/))
 })
 
 test('8 guard 步驟名與 GUARD_STEPS 一一對應：workflow 輸出的每個名字都在白名單，且涵蓋預設「其他」；壞例子會被抓到', () => {
@@ -198,7 +198,7 @@ test('10 只收 deb 與 AppImage、SHA256SUMS 檔名不帶路徑、artifact 找�
 test('11 測試全跑、不略過：npm test、test:rust、金鑰庫、e2e、冒煙、npm run build 都在，且順序正確', () => {
   const t = jobsOf(strip(wf)).linux
   const at = s => { const i = t.indexOf(s); assert.ok(i > 0, s); return i }
-  assert.ok(at('npm test') < at('npm run test:rust') && at('npm run test:rust') < at('keystore::linux') && at('keystore::linux') < at('-- npm run build') && at('-- npm run build') < at('test/ui/e2e.test.mjs') && at('test/ui/e2e.test.mjs') < at('scripts/smoke-ui.mjs'))
+  assert.ok(at('npm test') < at('npm run test:rust') && at('npm run test:rust') < at('keystore::linux') && at('keystore::linux') < at('-- npm run build') && at('-- npm run build') < at('test/ui/e2e.test.mjs') && at('test/ui/e2e.test.mjs') < at('test/smoke/smoke-ui.mjs'))
 })
 
 test('12 多行 run 都以 set -euo pipefail 開頭：壞例子會紅', () => {

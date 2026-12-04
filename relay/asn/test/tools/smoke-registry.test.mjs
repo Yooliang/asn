@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { PROBE_DIR, findProbe, loadProbes, probeFiles, probeHas, validateProbe, withProbeScenarios, withProbeTables } from '../../scripts/smoke-registry.mjs'
-import { PROBES, SCENARIOS, probeEntry, probeKind, probeSource, maskProbeSource, tableFor } from '../../scripts/smoke-lib.mjs'
+import { PROBE_DIR, findProbe, loadProbes, probeFiles, probeHas, validateProbe, withProbeScenarios, withProbeTables } from '../smoke/smoke-registry.mjs'
+import { PROBES, SCENARIOS, probeEntry, probeKind, probeSource, maskProbeSource, tableFor } from '../smoke/smoke-lib.mjs'
 
 test('smoke-probes 底下每個檔都登記成一個探測，key 不重複、跟檔名一致', () => {
   const files = probeFiles()

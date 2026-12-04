@@ -1,4 +1,4 @@
-// 舊安裝檔搬到 GitHub Release（tools/release/github_legacy.mjs，#1585 第 2 張）。全部用假的 gh 與 fetch，不連網、不動 GitHub。
+// 舊安裝檔搬到 GitHub Release（release/github_legacy.mjs，#1585 第 2 張）。全部用假的 gh 與 fetch，不連網、不動 GitHub。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { MANIFEST, REPO, apply, checkManifest, githubUrl, plan, siteUrl, verify } from '../../tools/release/github_legacy.mjs'
+import { MANIFEST, REPO, apply, checkManifest, githubUrl, plan, siteUrl, verify } from '../../release/github_legacy.mjs'
 
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
 const EXE = Buffer.from('fake exe'), SIG = Buffer.from('fake sig'), APK = Buffer.from('fake apk')
@@ -97,7 +97,7 @@ test('驗證：匿名從 GitHub 下載比對，全部一致才算完成；不一
 })
 
 test('只上傳、不刪：程式裡沒有 delete、--clobber', () => {
-  const src = fs.readFileSync(new URL('../../tools/release/github_legacy.mjs', import.meta.url), 'utf8')
+  const src = fs.readFileSync(new URL('../../release/github_legacy.mjs', import.meta.url), 'utf8')
   const code = src.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')
   assert.doesNotMatch(code, /'delete'|--clobber|rmdir|unlink/)
 })

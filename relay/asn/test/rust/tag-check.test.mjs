@@ -1,10 +1,10 @@
-// tools/release/tag_check.mjs（#1892 規格 2.1 job 0）：標籤格式、四處版本、標籤在 main 上、CHANGELOG 第一段。注入式，不跑 git。
+// release/tag_check.mjs（#1892 規格 2.1 job 0）：標籤格式、四處版本、標籤在 main 上、CHANGELOG 第一段。注入式，不跑 git。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { cargoLockVersion, cargoTomlVersion, checkTag, main } from '../../../../tools/release/tag_check.mjs'
+import { cargoLockVersion, cargoTomlVersion, checkTag, main } from '../../../../release/tag_check.mjs'
 
 const V = '0.2.37'
 const lock = v => `[[package]]\nname = "aho-corasick"\nversion = "1.1.3"\n\n[[package]]\nname = "asn"\nversion = "${v}"\ndependencies = [\n "base64",\n]\n`

@@ -1,4 +1,4 @@
-// tools/release/local_sign_publish.mjs（#1892 規格 2.5、第 6 節第 10 點）：本機簽章與發布。
+// release/local_sign_publish.mjs（#1892 規格 2.5、第 6 節第 10 點）：本機簽章與發布。
 // 全部用注入的假函式（gh、git、asn-cli、firebase、簽章、fetch、發 Release），不連網、不碰真金鑰；簽章用測試自己產的拋棄式金鑰
 // （格式互通由 verify-sig.test.mjs 的 Tauri 黃金樣本負責，這裡只驗流程與順序）。
 import test from 'node:test'
@@ -7,8 +7,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { localSignPublish, parseArgs, compareVersions, WORKFLOW } from '../../../../tools/release/local_sign_publish.mjs'
-import { buildZip } from '../../../../tools/release/zip_lite.mjs'
+import { localSignPublish, parseArgs, compareVersions, WORKFLOW } from '../../../../release/local_sign_publish.mjs'
+import { buildZip } from '../../../../release/zip_lite.mjs'
 
 const V = '0.2.37'
 const TAG = `v${V}`
@@ -40,7 +40,7 @@ const SKILL = { version: 3, sha256: sha256(Buffer.from(SKILL_MD)) }
 function world(mod = () => {}) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'lsp-repo-'))
   const wr = (rel, t) => { const f = path.join(repo, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t) }
-  wr('tools/release/FIREBASE_TOOLS_VERSION', '# 註解\n15.35.0\n')
+  wr('release/FIREBASE_TOOLS_VERSION', '# 註解\n15.35.0\n')
   wr('site/public/update/latest.json', '{"version":"0.2.36"}\n')
   wr('site/public/index.html', OLD_INDEX)
   wr('site/public/skill/version.json', JSON.stringify(SKILL))

@@ -1,7 +1,7 @@
-// tools/release/site_verify_online.mjs（#1947 ④）：官網部署後的線上核對。假 fetch、假 sleep，不連網、不真的等。
+// release/site_verify_online.mjs（#1947 ④）：官網部署後的線上核對。假 fetch、假 sleep，不連網、不真的等。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { verifySiteOnline, main } from '../../../../tools/release/site_verify_online.mjs'
+import { verifySiteOnline, main } from '../../../../release/site_verify_online.mjs'
 
 const BASE = 'https://site.test'
 const EXE = 'https://asnmessenger.web.app/update/ASN_0.2.45_x64-setup.exe'

@@ -3,13 +3,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs'
-import { parseArgs, makeAlerts } from '../../../../tools/release/auto_publish.mjs'
-import { runPostPending } from '../../../../tools/release/post_pending_cmd.mjs'
-import { buildItem } from '../../../../tools/release/post_pending.mjs'
+import { parseArgs, makeAlerts } from '../../../../release/auto_publish.mjs'
+import { runPostPending } from '../../../../release/post_pending_cmd.mjs'
+import { buildItem } from '../../../../release/post_pending.mjs'
 import {
   SEND_TIMEOUT_MS, READ_TIMEOUT_MS, GH_TIMEOUT_MS, CLAIM_TIMEOUT_MS, WORST_CASE_ITEM_MS, MAX_AGE_MS, MAX_PER_RUN,
   POST_FAILED_FIXED, MAX_READ_BYTES, composeMessage, signatureOf, defaultConfigPath,
-} from '../../../../tools/release/post_pending_rules.mjs'
+} from '../../../../release/post_pending_rules.mjs'
 import { env, sha, opts, T0, PENDING, ALERT, alertOf, pendingOf } from '../helpers/auto-publish-env.mjs'
 
 const CFG = path.join('/cfg', 'post-room.json')

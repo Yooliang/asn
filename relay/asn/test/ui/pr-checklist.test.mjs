@@ -12,11 +12,11 @@ import { fileURLToPath } from 'node:url'
 import {
   DESKTOP_UI, ITEMS, MOBILE_UI, ONE_SIDED_SCOPE, addedLines, autoRecurrence, changedFiles, declared, descOk, evaluate, exemption, historyLines,
   isDocOrCi, isFixTitle, isNone, isReleaseTitle, isTestPath, oneSided, oneSidedCheck, parseChecklist, recurrence, recurrenceHits, scanRecurrences, stripComments, ticketNumbers, uiSide,
-} from '../../../../.github/scripts/pr-checklist.mjs'
+} from '../../../../ci/pr-checklist.mjs'
 
 const root = new URL('../../../../', import.meta.url)
 const TEMPLATE = fs.readFileSync(new URL('.github/pull_request_template.md', root), 'utf8').replace(/\r\n/g, '\n')
-const SCRIPT = fileURLToPath(new URL('.github/scripts/pr-checklist.mjs', root))
+const SCRIPT = fileURLToPath(new URL('ci/pr-checklist.mjs', root))
 
 const FILLED = `## 說明
 改了設定頁。
@@ -392,7 +392,7 @@ test('守門：兩份頁面與樣式檔清單上的檔都真的存在，而且�
   assert.ok(MOBILE_UI.length >= 1 && DESKTOP_UI.length >= 1)
   for (const f of [...MOBILE_UI, ...DESKTOP_UI]) {
     assert.match(f, /^(?:[^/]+\/)*[^/]+\.(html|css)$/,`${f}：這份清單只放頁面與樣式檔，腳本檔不算（實測會誤報純邏輯的改動）`)
-    assert.ok(fs.existsSync(new URL(f, uiDir)), `relay/asn/ui/${f} 不存在，請更新 .github/scripts/pr-checklist.mjs 的清單`)
+    assert.ok(fs.existsSync(new URL(f, uiDir)), `relay/asn/ui/${f} 不存在，請更新 ci/pr-checklist.mjs 的清單`)
   }
   assert.ok(!MOBILE_UI.some(f => DESKTOP_UI.includes(f)), '同一個檔不能兩邊都列')
   // 兩邊都載入的樣式檔不能列成某一邊：手機頁面真的有載入 style.css

@@ -7,7 +7,7 @@ import vm from 'node:vm'
 import { SKINS, SKIN_LABEL, SKIN_SHORT, DEFAULT_SKIN, effectiveLook, normalizeSkin } from '../../ui/lib/settings/skin.mjs'
 import { catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { normalizePrefs } from '../../ui/lib/mobile/mobile.mjs'
-import { SCENARIOS, probeKind, probeSource, tableFor } from '../../scripts/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { SCENARIOS, probeKind, probeSource, tableFor } from '../smoke/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 

@@ -2,6 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const root = new URL('../../../../', import.meta.url)
 const wfDir = new URL('.github/workflows/', root)
@@ -50,7 +53,7 @@ test('identifier、Kotlin 套件路徑、MainActivity 的 package 三者一致�
 // WezTerm 自建的 release 不能被標成整個 repo 的 Latest（否則 repo 首頁和 releases/latest 會指到 WezTerm，而不是 ASN）。
 // 光帶 --latest=false 不夠：repo 沒有別的正式 release 時 GitHub 仍會把它當成 Latest（11-10 asn.1 第一次發佈就是這樣），所以一律建成預發行
 test('wezterm-build 的每一處 gh release create 都帶 --latest=false 與 --prerelease', () => {
-  const scriptsDir = new URL('.github/scripts/', root)
+  const scriptsDir = new URL('build/wezterm/', root)
   const files = [
     ['wezterm-build.yml', fs.readFileSync(new URL('wezterm-build.yml', wfDir), 'utf8')],
     ...fs.readdirSync(scriptsDir).filter(f => /^wezterm-.*\.sh$/.test(f)).map(f => [f, fs.readFileSync(new URL(f, scriptsDir), 'utf8')]),
@@ -99,13 +102,13 @@ const smokeJobProblems = src => {
   const build = jobText(src, 'build')
   if (smoke === null) problems.push('沒有 smoke-ui job')
   else {
-    if (!/^\s+run: node scripts\/smoke-ui\.mjs --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\} --manifest=.+$/m.test(smoke)) problems.push('smoke-ui job 沒有用 --shard=<片>/<總片數> 與 --manifest 跑 node scripts/smoke-ui.mjs')
+    if (!/^\s+run: node test\/smoke\/smoke-ui\.mjs --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\} --manifest=.+$/m.test(smoke)) problems.push('smoke-ui job 沒有用 --shard=<片>/<總片數> 與 --manifest 跑 node test/smoke/smoke-ui.mjs')
     if (/--only|continue-on-error|\|\| true/.test(smoke)) problems.push('smoke-ui job 不准只跑部分情境或吞掉失敗')
     // #1975：4 片並行、fail-fast: false（一片紅其他片照跑完）、每片都上傳清單（不論紅綠）
     if (shardCount(smoke) !== 4) problems.push('smoke-ui job 的 matrix.shard 不是 4 片')
     if (!/^\s+fail-fast: false\s*$/m.test(smoke)) problems.push('smoke-ui job 沒有 fail-fast: false')
     if (!/if: always\(\)\n\s+uses: actions\/upload-artifact@[^\n]*\n\s+with:\n\s+name: smoke-manifest-\$\{\{ matrix\.shard \}\}/.test(smoke)) problems.push('smoke-ui job 沒有（不論紅綠都）上傳本片的情境清單')
-    if (!/node scripts\/prep\.mjs/.test(smoke)) problems.push('smoke-ui job 沒有先跑 prep.mjs（沒有 ui/vendor）')
+    if (!/node \.\.\/\.\.\/release\/prep\.mjs/.test(smoke)) problems.push('smoke-ui job 沒有先跑 prep.mjs（沒有 ui/vendor）')
     if (!/apt-install\.sh[^\n]*fonts-droid-fallback/.test(smoke) || !/fc-list :lang=zh/.test(smoke)) problems.push('smoke-ui job 沒有安裝並檢查中文字型（冒煙靠它量長名字省略號）')
     if (/^\s+needs:/m.test(smoke)) problems.push('smoke-ui job 不能 needs 別的 job（要和 build 並行）')
   }
@@ -135,7 +138,7 @@ test('#1973 守門本身會紅：拿掉 smoke-ui job、或 build 又跑冒煙、
   assert.ok(smoke)
   const without = src.replace(`  smoke-ui:\n${smoke}`, '')
   assert.ok(smokeJobProblems(without).some(p => /沒有 smoke-ui job/.test(p)))
-  const dup = src.replace('      - name: 上傳成品', '      - name: 冒煙\n        run: node scripts/smoke-ui.mjs\n\n      - name: 上傳成品')
+  const dup = src.replace('      - name: 上傳成品', '      - name: 冒煙\n        run: node test/smoke/smoke-ui.mjs\n\n      - name: 上傳成品')
   assert.ok(smokeJobProblems(dup).some(p => /build job 不該再跑冒煙/.test(p)))
   const nofont = src.replace('no-install-recommends fonts-droid-fallback', 'no-install-recommends fonts-dejavu-core')
   assert.ok(smokeJobProblems(nofont).some(p => /中文字型/.test(p)))
@@ -272,4 +275,135 @@ test('#2370 守門自我測試：拿掉或改鬆任一條件都要紅', () => {
   assert.ok(broken('    timeout-minutes:', '    continue-on-error: true\n    timeout-minutes:') > 0, 'continue-on-error')
   assert.ok(broken('cancel-in-progress:', 'x-cancel:') > 0, '拿掉 cancel-in-progress')
   assert.ok(broken('  contents: read', '  contents: write') > 0, '權限放寬')
+})
+
+// ---- 12-04 目錄整理（#2479 4b）：workflow 的 run: 指令與 paths: 寫的 repo 內路徑都要真的存在 ----
+// 搬檔後最容易漏的是寫在指令裡的路徑（node scripts/x.mjs、bash .github/scripts/y.sh、paths: 的 glob）：寫錯了要等到 CI 真的跑才紅。
+// 沒有 YAML 套件可用，照縮排切段：job 的 defaults.run.working-directory 與 step 自己的 working-directory 都算進去。
+// asn-ui-shots 的三條舊位置 glob：搬走後沒有檔案符合，但派工單要求保留（還在舊位置改檔的分支照樣觸發），所以列為例外
+const LEGACY_PATH_GLOBS = new Set(['relay/asn/scripts/smoke*', 'relay/asn/scripts/ui-shots*', 'relay/asn/scripts/settings-effects*'])
+const CHECKOUT_DIRS = /^(?:new|base)\//   // asn-ui-shots 把 PR 與基準各 checkout 到 new/、base/，裡面就是整個 repo
+const LEGACY_DIRS = new Set(['scripts', 'tools'])   // 目錄整理時解散的舊資料夾：指令裡再出現就是漏改
+const NOT_EXPECTED = new Set(['relay/asn/src-tauri/gen/android/app/google-services.json'])   // 這一步是確認「不能存在」
+const RUN_PATH_RE = /(?<![\w$/.{}@~-])(\$GITHUB_WORKSPACE\/|(?:\.{1,2}\/)*)((?:[\w.@-]+\/)*[\w.@-]+\.(?:mjs|cjs|js|sh|json|txt|ya?ml|md|toml|rs))(?![\w./@-])/g
+
+const globRegExp = g => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\u0000').replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*').replace(/\u0000/g, '(?:.*/)?')}$`)
+
+function globHasFile(glob, repo) {
+  const segs = glob.split('/')
+  const at = segs.findIndex(s => s.includes('*'))
+  if (at < 0) return fs.existsSync(new URL(glob, repo))
+  const dir = new URL(at ? `${segs.slice(0, at).join('/')}/` : '', repo)
+  if (!fs.existsSync(dir)) return false
+  const rest = segs.slice(at)
+  if (rest.length === 1 && rest[0] === '**') return fs.readdirSync(dir).length > 0
+  const re = globRegExp(rest.join('/'))
+  return fs.readdirSync(dir, { recursive: rest.length > 1 }).some(f => re.test(String(f).replaceAll('\\', '/')))
+}
+
+// step 的 run 內容（單行或 | 區塊；區塊裡的註解行不算）。body 的 step 欄位固定縮 8 格
+function runText(body) {
+  const lines = body.split('\n')
+  const i = lines.findIndex(l => /^ {8}run:/.test(l))
+  if (i < 0) return ''
+  const first = lines[i].replace(/^ {8}run:\s*/, '')
+  if (!/^[|>][+-]?\s*$/.test(first)) return first
+  const out = []
+  for (const l of lines.slice(i + 1)) {
+    if (l.trim() && !/^ {9,}/.test(l)) break
+    if (!/^\s*#/.test(l)) out.push(l)
+  }
+  return out.join('\n')
+}
+
+/** 回 { bad: 找不到的路徑說明, paths: 檢查了幾條 paths, runs: 檢查了幾個 run 內路徑 } */
+function workflowPathProblems(file, text, repo = root) {
+  const src = text.replace(/\r\n/g, '\n')
+  const lines = src.split('\n')
+  const bad = new Set()
+  let paths = 0
+  let runs = 0
+  lines.forEach((line, i) => {
+    if (!/^\s+paths:\s*$/.test(line)) return
+    for (const l of lines.slice(i + 1)) {
+      if (/^\s*#/.test(l)) continue
+      const m = l.match(/^\s+-\s+['"]?([^'"#]+?)['"]?\s*(?:#.*)?$/)
+      if (!m) break
+      const glob = m[1].replace(/^!/, '')
+      paths++
+      if (!LEGACY_PATH_GLOBS.has(glob) && !globHasFile(glob, repo)) bad.add(`${file}: paths 的 ${glob} 沒有對到任何檔`)
+    }
+  })
+  const jobsAt = src.search(/^jobs:\s*$/m)
+  const jobs = jobsAt < 0 ? [] : src.slice(jobsAt).split(/^ {2}(?=[\w-]+:\s*$)/m).slice(1)
+  for (const job of jobs) {
+    const [head, ...steps] = job.split(/^ {6}- /m)
+    const jobWd = head.match(/^ {4}defaults:\n {6}run:\n(?: {8}[\w-]+:.*\n)*? {8}working-directory:\s*(\S+)/m)?.[1] ?? ''
+    for (const step of steps) {
+      const body = `        ${step}`
+      const wd = (body.match(/^ {8}working-directory:\s*(.+?)\s*$/m)?.[1] ?? jobWd).replace(/^['"]|['"]$/g, '').replace(CHECKOUT_DIRS, '')
+      const baseUrl = !wd || wd.includes('${{') ? repo : new URL(`${wd}/`, repo)
+      // working-directory 是跑起來才有的資料夾（下載的成品、解壓縮的目錄）：只檢查 $GITHUB_WORKSPACE 開頭的路徑
+      const wdReal = baseUrl === repo ? !wd : fs.existsSync(baseUrl)
+      let moved = false   // run 區塊裡出現過 cd：之後的相對路徑不知道在哪個資料夾，不檢查
+      for (const line of runText(body).split('\n')) {
+        if (/^\s*(?:echo|printf)\s/.test(line)) continue   // 訊息文字裡的路徑不是指令要讀的檔
+        if (/(?:^|[\s;&(])cd\s+\S/.test(line)) moved = true
+        for (const m of line.matchAll(RUN_PATH_RE)) {
+          const [, anchor, rel] = m
+          const fromRoot = anchor === '$GITHUB_WORKSPACE/'
+          if (/(?:>>?|\btee(?:\s+-\w+)*)\s*["']?$/.test(line.slice(0, m.index))) continue   // 輸出檔：要被產生出來的，不用事先存在
+          if (!rel.includes('/') && !anchor) continue   // 只有檔名、沒有資料夾的（LICENSE.md、SUMS.txt…）多半是跑起來才有的檔
+          if (!fromRoot && (moved || !wdReal)) continue
+          const target = fromRoot ? rel.replace(CHECKOUT_DIRS, '') : anchor + rel
+          const there = fromRoot || !wd ? repo : baseUrl
+          const first = target.replace(/^(?:\.{1,2}\/)+/, '').split('/')[0]
+          // 要檢查的：明確從根或用 ./ ../ 開頭的、腳本檔（.mjs／.sh）、第一層是搬走的舊資料夾或倉庫裡真有的資料夾（上游原始碼、成品資料夾不算）
+          const worth = fromRoot || anchor || /\.(?:mjs|cjs|js|sh)$/.test(rel) || LEGACY_DIRS.has(first) || fs.existsSync(new URL(first, repo)) || fs.existsSync(new URL(first, there))
+          if (!worth || NOT_EXPECTED.has(target)) continue
+          runs++
+          if (!fs.existsSync(new URL(target, there))) bad.add(`${file}: run 裡的 ${anchor}${rel} 找不到（${wd && !fromRoot ? `working-directory：${wd}` : '倉庫根目錄'}）`)
+        }
+      }
+    }
+  }
+  return { bad: [...bad], paths, runs }
+}
+
+test('#2479 4b workflow 的 run: 指令與 paths: 寫的 repo 內路徑都存在（算進 working-directory）', () => {
+  const all = workflows.map(([f, src]) => workflowPathProblems(f, src))
+  assert.ok(all.reduce((n, r) => n + r.paths, 0) >= 30, 'paths 檢查數太少，掃描規則可能失效')
+  assert.ok(all.reduce((n, r) => n + r.runs, 0) >= 40, 'run 內路徑檢查數太少，掃描規則可能失效')
+  assert.deepEqual(all.flatMap(r => r.bad), [])
+})
+
+test('#2479 4b 路徑守門自我測試：假 workflow 缺檔、paths 對不到、真 workflow 被改回舊路徑都要紅', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-wf-paths-'))
+  try {
+    for (const f of ['release/ok.mjs', 'relay/asn/package.json']) {
+      fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true })
+      fs.writeFileSync(path.join(dir, f), '')
+    }
+    const repo = pathToFileURL(`${dir}${path.sep}`)
+    const wf = [
+      'on:', '  pull_request:', '    paths:', "      - 'release/**'", "      - 'relay/asn/scripts/smoke*'", "      - 'gone/**'",
+      'jobs:', '  a:', '    runs-on: ubuntu-24.04', '    defaults:', '      run:', '        working-directory: relay/asn', '    steps:',
+      '      - name: 對的', '        run: node ../../release/ok.mjs --cfg package.json',
+      '      - name: 缺檔', '        run: |', '          # 註解裡的 ci/skip.sh 不算', '          node ../../release/missing.mjs', '          bash "$GITHUB_WORKSPACE/ci/nothing.sh"',
+      '      - name: 別的資料夾', '        working-directory: release', '        run: node ./ok.mjs && node ./nope.mjs',
+      '      - name: 跑起來才有的資料夾', '        working-directory: installer-in', '        run: sha256sum -c SUMS.txt',
+    ].join('\n')
+    const r = workflowPathProblems('fake.yml', wf, repo)
+    assert.deepEqual(r.bad.sort(), [
+      'fake.yml: paths 的 gone/** 沒有對到任何檔',
+      'fake.yml: run 裡的 $GITHUB_WORKSPACE/ci/nothing.sh 找不到（倉庫根目錄）',
+      'fake.yml: run 裡的 ./nope.mjs 找不到（working-directory：release）',
+      'fake.yml: run 裡的 ../../release/missing.mjs 找不到（working-directory：relay/asn）',
+    ].sort())
+    assert.deepEqual([r.paths, r.runs], [3, 5], '舊位置那條 glob 列為例外、不算缺檔；註解行與跑起來才有的資料夾不檢查')
+    const real = workflows.find(([f]) => f === 'asn-linux-build.yml')[1].replace(/\r\n/g, '\n')
+    assert.deepEqual(workflowPathProblems('asn-linux-build.yml', real).bad, [])
+    assert.ok(workflowPathProblems('asn-linux-build.yml', real.replace('node ../../release/prep.mjs', 'node scripts/prep.mjs')).bad.length > 0, '改回舊路徑要紅')
+    assert.ok(workflowPathProblems('asn-linux-build.yml', real.replace("      - 'ci/**'\n", "      - 'ci-old/**'\n")).bad.length > 0, 'paths 指到不存在的資料夾要紅')
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })

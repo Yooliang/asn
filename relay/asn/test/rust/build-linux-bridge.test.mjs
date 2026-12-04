@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { parseArgs, resolvePaths, buildArgs, verifyElf, sha256, DEFAULT_TARGET } from '../../scripts/build-linux-bridge.mjs'
+import { parseArgs, resolvePaths, buildArgs, verifyElf, sha256, DEFAULT_TARGET } from '../../../../build/build-linux-bridge.mjs'
 
 test('參數預設與覆寫', () => {
   assert.deepEqual(parseArgs([]), { target: DEFAULT_TARGET, skipBuild: false, targetDir: null })

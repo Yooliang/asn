@@ -78,7 +78,7 @@ test('接線：電腦版 list.html 掛橫幅、在名單橫幅旁；手機 m.htm
 })
 
 test('排版：巡檢告警那段結尾的括號各占一行；運行手冊的 --room 說明改成由電腦版代寄', () => {
-  assert.doesNotMatch(read('../../tools/release/auto_publish_alive.mjs'), /\}`\)[ \t]{2,}\}/, '括號之間不留兩個以上的空白')
+  assert.doesNotMatch(read('../../release/auto_publish_alive.mjs'), /\}`\)[ \t]{2,}\}/, '括號之間不留兩個以上的空白')
 })
 
 test('接線：list.js 的計時器與重試走 bridgeApi；登入提醒與名單橫幅那兩行原樣保留（守門逐字釘住）', () => {

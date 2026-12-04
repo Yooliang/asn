@@ -1,7 +1,7 @@
 // #1996 三平台發完後補官網版本紀錄的平台：gh 與 asn-cli 都用注入的，不碰真的後台
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { planPlatforms, mergePlatforms, gatherFacts, run } from '../../../../tools/release/site_record_platforms.mjs'
+import { planPlatforms, mergePlatforms, gatherFacts, run } from '../../../../release/site_record_platforms.mjs'
 
 const V = '0.2.50'
 const ALL = [`ASN_${V}_x64-setup.exe`, `ASN_${V}_x64-setup.exe.sig`, `ASN_${V}_amd64.AppImage`, `ASN_${V}_amd64.AppImage.sig`, `ASN_${V}_amd64.deb`]

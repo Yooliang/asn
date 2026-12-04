@@ -59,7 +59,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          node tools/release/tag_check.mjs "$TAG" --prefix android-v
+          node release/tag_check.mjs "$TAG" --prefix android-v
 
       - name: 算 Play versionCode
         id: code
@@ -67,7 +67,7 @@ jobs:
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
-          code=$(node --input-type=module -e 'import { playVersionCode } from "./relay/asn/scripts/play-version.mjs"; console.log(playVersionCode(process.env.VERSION))')
+          code=$(node --input-type=module -e 'import { playVersionCode } from "./release/play-version.mjs"; console.log(playVersionCode(process.env.VERSION))')
           echo "version_code=$code" >> "$GITHUB_OUTPUT"
           echo "versionCode：$code"
 
@@ -150,7 +150,7 @@ jobs:
           VERSION_CODE: ${{ needs.guard.outputs.version_code }}
         run: |
           set -euo pipefail
-          node scripts/play-upload.mjs --check-only "--expect-code=$VERSION_CODE"
+          node ../../release/play-upload.mjs --check-only "--expect-code=$VERSION_CODE"
 
       - name: 刪掉暫存金鑰
         if: always()
@@ -205,7 +205,7 @@ jobs:
             echo "已有中文字型：$(fc-list :lang=zh | head -3)"
           else
             echo "runner 沒有中文字型，安裝 fonts-noto-cjk"
-            bash "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" --no-install-recommends fonts-noto-cjk
+            bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk
             [ -n "$(fc-list :lang=zh)" ] || { echo "裝完仍然沒有中文字型" >&2; exit 1; }
           fi
 
@@ -289,7 +289,7 @@ jobs:
           ASN_REQUIRE_UPLOAD_KEY: '1'
         run: |
           set -euo pipefail
-          node scripts/release-play.mjs
+          node ../../release/release-play.mjs
 
       - name: 算 AAB 的 SHA256
         id: aab
@@ -380,7 +380,7 @@ jobs:
         run: |
           set -euo pipefail
           aab=$(ls "$RUNNER_TEMP"/asn-aab/*.aab)
-          node scripts/play-upload.mjs "--aab=$aab" "--expect-code=$VERSION_CODE"
+          node ../../release/play-upload.mjs "--aab=$aab" "--expect-code=$VERSION_CODE"
 
       - name: 刪掉暫存金鑰
         if: always()
@@ -414,7 +414,7 @@ jobs:
           GUARD_STEP: ${{ needs.guard.outputs.failed_step }}
         run: |
           set -euo pipefail
-          node tools/release/notify_run.mjs --out "$RUNNER_TEMP/notify.md"
+          node release/notify_run.mjs --out "$RUNNER_TEMP/notify.md"
 
       # 留言失敗不讓 notify 紅：只剩 step summary，並在裡面寫明
       - name: 在發版紀錄 issue 留言

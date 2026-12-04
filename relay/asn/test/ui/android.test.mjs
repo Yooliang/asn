@@ -198,8 +198,8 @@ test('自動更新只在自行安裝版：Rust 旗標、Gradle 管道、安裝�
   const main = fs.readdirSync(path.join(root, 'src-tauri', ...d, 'main', 'java', 'tw', 'yooliang', 'asn'))
   assert.ok(!main.includes('SelfUpdate.kt'), '安裝程式不能放進共用的 main')
   // 發版腳本：自行安裝版帶 sideload 旗標與管道變數；只用 debug 金鑰，不產生金鑰
-  const rel = read('scripts', 'release-android.mjs')
-  assert.match(rel, /androidBuildEnv\(\{ fail, sideload: true \}\)/); assert.match(read('scripts', 'release-android-lib.mjs'), /env\.ORG_GRADLE_PROJECT_asnDist = 'sideload'/); assert.match(rel, /'--features', 'sideload'/)
+  const rel = read('../../release', 'release-android.mjs')
+  assert.match(rel, /androidBuildEnv\(\{ fail, sideload: true \}\)/); assert.match(read('../../release', 'release-android-lib.mjs'), /env\.ORG_GRADLE_PROJECT_asnDist = 'sideload'/); assert.match(rel, /'--features', 'sideload'/)
 })
 
 test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', () => {
@@ -329,7 +329,7 @@ test('登入畫面 logo 只有一層框；App 圖示是機器人（自適應圖�
   }
   assert.match(read(...res, 'drawable', 'ic_launcher_background.xml'), /#DCEBFA/)
   assert.ok(!fs.existsSync(path.join(root, ...res, 'drawable-v24', 'ic_launcher_foreground.xml')), 'Tauri 預設圖示的前景不能留著')
-  assert.match(read('scripts', 'gen-android-icons.mjs'), /ui', 'img', 'logo\.svg/, '圖示由機器人 logo 產生')
+  assert.match(read('../../build', 'gen-android-icons.mjs'), /ui', 'img', 'logo\.svg/, '圖示由機器人 logo 產生')
   // 電腦版圖示檔沒被動到
   assert.ok(fs.existsSync(path.join(root, 'src-tauri', 'icons', 'icon.ico')))
 })

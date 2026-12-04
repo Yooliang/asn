@@ -79,7 +79,7 @@ test('底部那一行（.typing-info／.typing-op／警示）在亮色外觀下�
 })
 
 test('smoke：ASN_SMOKE_DARK=1 才模擬系統深色，預設不開（驗收 #2189 用）', async () => {
-  const { motionMedia } = await import('../../scripts/smoke-lib.mjs')
+  const { motionMedia } = await import('../smoke/smoke-lib.mjs')
   const names = env => motionMedia({}, env).features.map(f => f.name + '=' + f.value)
   assert.deepEqual(names({}), ['prefers-reduced-motion=no-preference'])
   assert.deepEqual(names({ ASN_SMOKE_DARK: '1' }), ['prefers-reduced-motion=no-preference', 'prefers-color-scheme=dark'])

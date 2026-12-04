@@ -1,4 +1,4 @@
-// CI 外部下載重試（.github/scripts/retry-external.sh）的判斷：哪些失敗算「外部服務的錯誤」要退避重試，哪些立刻照原本的結束碼失敗。
+// CI 外部下載重試（ci/retry-external.sh）的判斷：哪些失敗算「外部服務的錯誤」要退避重試，哪些立刻照原本的結束碼失敗。
 // main c259abe0 的 android-kotlin 因為 Gradle 抓 repo.maven.apache.org 回 429 卻被判成「不是外部服務的錯誤，不重試」而紅；
 // 429（太多請求、被限流）跟 5xx、逾時一樣是對方的問題。這裡直接讀腳本裡的 pattern，用 bash＋grep -Ei 跟 CI 一模一樣地比對真實 log 的寫法。
 import test from 'node:test'
@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-const SCRIPT = new URL('../../.github/scripts/retry-external.sh', import.meta.url)
+const SCRIPT = new URL('../../ci/retry-external.sh', import.meta.url)
 const scriptPath = path.resolve(decodeURIComponent(SCRIPT.pathname.replace(/^\/([A-Za-z]:)/, '$1')))
 const src = fs.readFileSync(SCRIPT, 'utf8')
 const pattern = src.match(/^pattern='([^']+)'$/m)?.[1]
@@ -38,7 +38,7 @@ const RETRY = [
   '伺服器回 429',
   '伺服器回 503',
   '連不上或逾時',
-  // relay/asn/scripts/fetch-wezterm.mjs（Windows 取得 WezTerm，#1860 F 的真 mux 整合測試用）
+  // build/fetch-wezterm.mjs（Windows 取得 WezTerm，#1860 F 的真 mux 整合測試用）
   '下載失敗 502：https://github.com/Yooliang/asn/releases/download/x/y.zip',
   '下載失敗 429：https://github.com/x',
 ]

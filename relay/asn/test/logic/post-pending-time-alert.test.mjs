@@ -1,9 +1,9 @@
 // #2345 PR-2 一審修正：時間欄位不能在未來、告警的來源清單、舊告警訊息覆寫、寫佇列失敗的告警。
 import test, { mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { runOnce, makeAlerts } from '../../../../tools/release/auto_publish.mjs'
-import { PENDING_BAD_MESSAGE, PENDING_REJECTED_MESSAGE, PENDING_LOCK_BAD_MESSAGE, PENDING_FULL_MESSAGE, checkItem, buildItem, readPending, FUTURE_TIME_MS, MAX_ITEMS } from '../../../../tools/release/post_pending.mjs'
-import { EXPIRED_FIXED, BAD_CLAIM_FIXED, POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED } from '../../../../tools/release/post_pending_rules.mjs'
+import { runOnce, makeAlerts } from '../../../../release/auto_publish.mjs'
+import { PENDING_BAD_MESSAGE, PENDING_REJECTED_MESSAGE, PENDING_LOCK_BAD_MESSAGE, PENDING_FULL_MESSAGE, checkItem, buildItem, readPending, FUTURE_TIME_MS, MAX_ITEMS } from '../../../../release/post_pending.mjs'
+import { EXPIRED_FIXED, BAD_CLAIM_FIXED, POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED } from '../../../../release/post_pending_rules.mjs'
 import { env, row, sha, opts, T0, postFails, alertOf, PENDING, ALERT } from '../helpers/auto-publish-env.mjs'
 
 const good = () => buildItem({ kind: 'published', platform: 'desktop', version: '0.2.99', commit: sha(1) }, T0)

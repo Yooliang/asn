@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
-import { parseArgs, makeAlerts, ALERT_CAUSES, realDeps, runDaemon, runMain, isAutoPublishCmdline } from '../../../../tools/release/auto_publish.mjs'
-import { startViaWmi, buildCommandLine, WMI_START_SCRIPT, WMI_ENV_CMDLINE, WMI_ENV_CWD } from '../../../../tools/release/auto_publish_start.mjs'
-import { checkAlive, handleStopSignal, installStopHandlers, writeHeartbeat, heartbeatPathOf, HEARTBEAT_STALE_MS, DEAD_MESSAGE, STUCK_MESSAGE, STOP_SIGNALS } from '../../../../tools/release/auto_publish_alive.mjs'
+import { parseArgs, makeAlerts, ALERT_CAUSES, realDeps, runDaemon, runMain, isAutoPublishCmdline } from '../../../../release/auto_publish.mjs'
+import { startViaWmi, buildCommandLine, WMI_START_SCRIPT, WMI_ENV_CMDLINE, WMI_ENV_CWD } from '../../../../release/auto_publish_start.mjs'
+import { checkAlive, handleStopSignal, installStopHandlers, writeHeartbeat, heartbeatPathOf, HEARTBEAT_STALE_MS, DEAD_MESSAGE, STUCK_MESSAGE, STOP_SIGNALS } from '../../../../release/auto_publish_alive.mjs'
 import { env, STATE, ALERT, alertOf, lk, T0, opts, seededState } from '../helpers/auto-publish-env.mjs'
 
 const PID_FILE = path.join(path.dirname(STATE), 'auto-publish.pid')
@@ -378,18 +378,18 @@ test('runMain --check-alive：進入點真的走巡檢（沒在跑就啟動常�
 
 test('isAutoPublishCmdline：只認常駐程式本體；子命令、編輯器、WMI 加了引號的參數都要判對', () => {
   const yes = [
-    'node tools/release/auto_publish.mjs --room r1',
-    '"C:\\Program Files\\nodejs\\node.exe" "C:\\w\\tools\\release\\auto_publish.mjs" "--state" "C:\\s\\state.json" "--interval" "120" "--room" "r1"',
+    'node release/auto_publish.mjs --room r1',
+    '"C:\\Program Files\\nodejs\\node.exe" "C:\\w\\release\\auto_publish.mjs" "--state" "C:\\s\\state.json" "--interval" "120" "--room" "r1"',
   ]
   const no = [
-    'node tools/release/auto_publish.mjs --check-alive --room r1',
-    '"C:\\Program Files\\nodejs\\node.exe" "C:\\w\\tools\\release\\auto_publish.mjs" "--check-alive"',
-    'node tools/release/auto_publish.mjs --post-pending',
-    'node tools/release/auto_publish.mjs --ack desktop@0.2.1',
-    'node tools/release/auto_publish.mjs --ack-alert post-failed',
-    'node tools/release/auto_publish.mjs --seed 0.2.1 --yes',
-    'node tools/release/auto_publish.mjs --seed-desktop 0.2.1',
-    'code C:\\w\\tools\\release\\auto_publish.mjs',
+    'node release/auto_publish.mjs --check-alive --room r1',
+    '"C:\\Program Files\\nodejs\\node.exe" "C:\\w\\release\\auto_publish.mjs" "--check-alive"',
+    'node release/auto_publish.mjs --post-pending',
+    'node release/auto_publish.mjs --ack desktop@0.2.1',
+    'node release/auto_publish.mjs --ack-alert post-failed',
+    'node release/auto_publish.mjs --seed 0.2.1 --yes',
+    'node release/auto_publish.mjs --seed-desktop 0.2.1',
+    'code C:\\w\\release\\auto_publish.mjs',
   ]
   for (const c of yes) assert.equal(isAutoPublishCmdline(c), true, c)
   for (const c of no) assert.equal(isAutoPublishCmdline(c), false, c)

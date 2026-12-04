@@ -80,8 +80,8 @@ test('重複函式掃描器沒瞎：Rust 與 JS 都掃得到夠多函式，而�
   assert.ok(all.filter(f => f.lang === 'js').length > 300, '掃到的 JS 函式太少，掃描規則可能壞了')
   const names = new Set(all.map(f => f.name))
   for (const must of ['now_ms', 'is_uuid', 'errorText']) assert.ok(names.has(must), `掃不到 ${must}`)
-  // 多行箭頭函式（`const x = (…) => {`）也要掃得到：scripts 底下有一堆
-  assert.ok(all.some(f => f.lang === 'js' && f.rel.startsWith('scripts/') && /=> \{\s*$/.test(f.body.split('\n')[0])), '掃不到多行的 const 箭頭函式，JS_ARROW 規則可能壞了')
+  // 多行箭頭函式（`const x = (…) => {`）也要掃得到：腳本（test/smoke）底下有一堆
+  assert.ok(all.some(f => f.lang === 'js' && f.rel.startsWith('test/smoke/') && /=> \{\s*$/.test(f.body.split('\n')[0])), '掃不到多行的 const 箭頭函式，JS_ARROW 規則可能壞了')
   // 已知的「同名但內容不同」不能被當成重複：errorText 在兩個檔各有自己的對照表（內容相同的那組才算）
   const same = Object.keys(duplicateGroups(ROOT)).filter(k => k.startsWith('rs:now_ms:'))
   assert.deepEqual(same, [], 'now_ms 已經合成一份（heartbeat::now_ms），不該再有逐位元組相同的副本')

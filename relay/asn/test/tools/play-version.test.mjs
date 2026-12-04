@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { baseCode, checkAboveMax, requireAboveMax, playVersionCode, suffixFromArgs, PLAY_SUFFIX } from '../../scripts/play-version.mjs'
+import { baseCode, checkAboveMax, requireAboveMax, playVersionCode, suffixFromArgs, PLAY_SUFFIX } from '../../../../release/play-version.mjs'
 
 test('版號換算：沿用 Tauri 預設的基底再乘 10 加尾數', () => {
   assert.equal(baseCode('0.2.6'), 2006)
@@ -45,7 +45,7 @@ test('比 Play 上最大值大才可以；Play 上沒有任何版本也可以', 
 })
 
 test('守門：release-play 用 --config 帶 versionCode、不改 tauri.conf.json；要上傳時建置前先查、上傳時帶預期值', () => {
-  const src = fs.readFileSync(new URL('../../scripts/release-play.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const src = fs.readFileSync(new URL('../../../../release/release-play.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const check = src.indexOf("'--check-only'"), build = src.indexOf("'android', 'build'")
   assert.ok(check > 0 && check < build, '建置前先查 Play 最大值')
 })

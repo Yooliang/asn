@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { NAV, BRAND, PAGES, applyLayout, renderHeader, renderHead, markers } from '../../site/make-layout.mjs'
-import { UPDATE_BASE, INSTALLER_HREF_RE, installerUrl, patchDownloadLink } from '../../relay/asn/scripts/release-lib.mjs'
+import { UPDATE_BASE, INSTALLER_HREF_RE, installerUrl, patchDownloadLink } from '../../release/release-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const pub = p => path.join(root, 'site/public', p)
@@ -22,7 +22,7 @@ const pageHtml = f => read(`site/public/${f}`)
 
 // 頁面載入的外部資源（CSP 的 default-src 'self' 會擋）：任何標籤的 src="http(s)://"、非 <a> 標籤（<link> 等）的 href="http(s)://"。
 // <a href> 是使用者點了才走的連結，不是頁面載入的資源，CSP 不管；但官網目前唯一允許的外部連結是首頁下載按鈕的安裝檔
-// （發版腳本 relay/asn/scripts/release.mjs 用 patchDownloadLink 改寫成 installerUrl(版本)），其他外部連結照樣擋，要加請先改這裡。
+// （發版腳本 release/release.mjs 用 patchDownloadLink 改寫成 installerUrl(版本)），其他外部連結照樣擋，要加請先改這裡。
 const externalRefs = html => [...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*?\s(src|href)="(https?:\/\/[^"]*)"/gi)]
   .map(m => ({ tag: m[1].toLowerCase(), attr: m[2].toLowerCase(), url: m[3] }))
 const isInstallerLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsWith(UPDATE_BASE)

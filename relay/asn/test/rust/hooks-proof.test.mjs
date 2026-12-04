@@ -5,12 +5,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MARKER, checkMarker, hasMarker, main as scanMain, parseArgs as scanArgs } from '../../scripts/hooks-marker-scan.mjs'
-import { judgeProbe, parseArgs as probeArgs } from '../../scripts/hooks-probe.mjs'
-import { parseArgs as proofArgs } from '../../scripts/hooks-proof.mjs'
-import { hooksBuildArgs, hooksBuildEnv } from '../../scripts/build-hooks-exe.mjs'
-import { shippingEnv, tauriBuildArgs } from '../../scripts/release-ci.mjs'
-import { e2eMainExe, hooksExe, defaultExe, hooksExeSkip } from '../../scripts/shot.mjs'
+import { MARKER, checkMarker, hasMarker, main as scanMain, parseArgs as scanArgs } from '../../../../build/hooks-marker-scan.mjs'
+import { judgeProbe, parseArgs as probeArgs } from '../../../../build/hooks-probe.mjs'
+import { parseArgs as proofArgs } from '../../../../build/hooks-proof.mjs'
+import { hooksBuildArgs, hooksBuildEnv } from '../../../../build/build-hooks-exe.mjs'
+import { shippingEnv, tauriBuildArgs } from '../../../../release/release-ci.mjs'
+import { e2eMainExe, hooksExe, defaultExe, hooksExeSkip } from '../smoke/shots/shot.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -94,8 +94,8 @@ test('探針與證明入口：兩邊的 exe 都要給', () => {
 test('發版建置：tauri build 不帶 --features，環境變數設 ASN_SHIPPING_BUILD=1', () => {
   assert.ok(!tauriBuildArgs('tauri.js').some(a => /feature|test-hooks/.test(a)))
   assert.equal(shippingEnv({ A: '1' }).ASN_SHIPPING_BUILD, '1')
-  for (const f of ['scripts/release.mjs', 'scripts/build-linux-bridge.mjs', 'scripts/release-android-lib.mjs']) assert.match(read(f), /ASN_SHIPPING_BUILD: '1'/, f)
-  for (const f of ['scripts/release-android.mjs', 'scripts/release-play.mjs']) assert.match(read(f), /androidBuildEnv\(\{ fail/, `${f} 的建置環境要走帶 ASN_SHIPPING_BUILD 的 androidBuildEnv`)
+  for (const f of ['../../release/release.mjs', '../../build/build-linux-bridge.mjs', '../../release/release-android-lib.mjs']) assert.match(read(f), /ASN_SHIPPING_BUILD: '1'/, f)
+  for (const f of ['../../release/release-android.mjs', '../../release/release-play.mjs']) assert.match(read(f), /androidBuildEnv\(\{ fail/, `${f} 的建置環境要走帶 ASN_SHIPPING_BUILD 的 androidBuildEnv`)
 })
 
 test('hooks 版的建置參數：帶 test-hooks、與 tauri build 同一組 release 設定；環境絕不帶 ASN_SHIPPING_BUILD', () => {
@@ -107,16 +107,16 @@ test('hooks 版的建置參數：帶 test-hooks、與 tauri build 同一組 rele
 })
 
 test('release-ci：hooks 版在正式建置之前建，正式建置之後跑證明；其他發版入口不碰 test-hooks', () => {
-  const ci = read('scripts/release-ci.mjs')
-  const iHooks = ci.indexOf("'scripts/build-hooks-exe.mjs'"), iTauri = ci.indexOf('tauriBuildArgs(path.join'), iProof = ci.indexOf("'scripts/hooks-proof.mjs'")
+  const ci = read('../../release/release-ci.mjs')
+  const iHooks = ci.indexOf("'../../build/build-hooks-exe.mjs'"), iTauri = ci.indexOf('tauriBuildArgs(path.join'), iProof = ci.indexOf("'../../build/hooks-proof.mjs'")
   assert.ok(iHooks > 0 && iHooks < iTauri && iTauri < iProof, `順序不對：hooks=${iHooks} tauri=${iTauri} proof=${iProof}`)
-  for (const f of ['scripts/release.mjs', 'scripts/release-android.mjs', 'scripts/release-play.mjs', 'scripts/build-linux-bridge.mjs']) assert.ok(!read(f).split('\n').filter(l => !l.trim().startsWith('//')).join('\n').includes('test-hooks'), `${f} 不准帶 test-hooks`)
+  for (const f of ['../../release/release.mjs', '../../release/release-android.mjs', '../../release/release-play.mjs', '../../build/build-linux-bridge.mjs']) assert.ok(!read(f).split('\n').filter(l => !l.trim().startsWith('//')).join('\n').includes('test-hooks'), `${f} 不准帶 test-hooks`)
 })
 
 test('Linux 發版與 PR CI：先建 hooks 版、正式建置設 ASN_SHIPPING_BUILD、e2e 要求 hooks 版、最後跑證明', () => {
   for (const f of ['asn-release-linux.yml', 'asn-linux-build.yml']) {
     const y = wf(f)
-    const iHooks = y.indexOf('node scripts/build-hooks-exe.mjs'), iBuild = y.indexOf('-- npm run build'), iE2e = y.indexOf('ui/login-e2e-bind.test.mjs'), iProof = y.indexOf('node scripts/hooks-proof.mjs')
+    const iHooks = y.indexOf('node ../../build/build-hooks-exe.mjs'), iBuild = y.indexOf('-- npm run build'), iE2e = y.indexOf('ui/login-e2e-bind.test.mjs'), iProof = y.indexOf('node ../../build/hooks-proof.mjs')
     assert.ok(iHooks > 0 && iHooks < iBuild && iBuild < iE2e && iE2e < iProof, `${f} 順序不對：${iHooks} ${iBuild} ${iE2e} ${iProof}`)
     assert.match(y.slice(iHooks, iBuild), /ASN_SHIPPING_BUILD: '1'/, `${f} 正式建置要設 ASN_SHIPPING_BUILD`)
     assert.match(y.slice(iBuild, iE2e), /ASN_E2E_REQUIRE_HOOKS: '1'/, `${f} e2e 要求 hooks 版`)
@@ -128,7 +128,7 @@ test('Windows 發版與演練：LENIENT 與 hooks 版要求在同一步；演練
   const y = wf('asn-release.yml')
   const i = y.indexOf("ASN_SHOT_TOAST_LENIENT: '1'")
   assert.ok(i > 0 && y.slice(i, i + 400).includes("ASN_E2E_REQUIRE_HOOKS: '1'"))
-  assert.match(wf('asn-release-rehearsal.yml'), /node scripts\/release-ci\.mjs/)
+  assert.match(wf('asn-release-rehearsal.yml'), /node \.\.\/\.\.\/release\/release-ci\.mjs/)
 })
 
 test('e2e 選哪份 exe：LENIENT 時主情境用 hooks 版，平常用正式版；CI 要求時不准略過', () => {

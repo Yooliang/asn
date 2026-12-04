@@ -6,7 +6,7 @@ import fs from 'node:fs'
 
 const rd = rel => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const WF = rd('.github/workflows/asn-linux-build.yml')
-const APT = rd('.github/scripts/apt-install.sh')
+const APT = rd('ci/apt-install.sh')
 
 // 取一個 job 的文字（兩格縮排的 key 到下一個兩格縮排的 key）
 const job = name => {
@@ -59,7 +59,7 @@ test('#1796 build job 的 apt 安裝走 apt-install.sh（有整步上限），�
   assert.match(list[inst], /apt-install\.sh/)
   assert.match(list[inst], /APT_DEB_CACHE:/)
   assert.ok(!/apt-get install/.test(job('build')), 'workflow 裡不能繞過腳本直接 apt-get install')
-  const pkgs = rd('.github/apt-build-packages.txt').split('\n').filter(l => l.trim() && !l.startsWith('#'))
+  const pkgs = rd('ci/apt-build-packages.txt').split('\n').filter(l => l.trim() && !l.startsWith('#'))
   assert.ok(pkgs.length > 10, '套件清單不能是空的')
 })
 

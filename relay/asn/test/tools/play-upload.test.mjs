@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { DEFAULT_TRACKS, degradedMessage, getAccessToken, loadServiceAccount, makeJwt, makeRequester, maxPlayCode, publishAab, releaseNotes, reportAlpha } from '../../scripts/play-upload.mjs'
+import { DEFAULT_TRACKS, degradedMessage, getAccessToken, loadServiceAccount, makeJwt, makeRequester, maxPlayCode, publishAab, releaseNotes, reportAlpha } from '../../../../release/play-upload.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
@@ -471,7 +471,7 @@ test('金鑰檔：缺檔給純中文設定說明、結束碼非 0；格式不對
   fs.writeFileSync(bad, JSON.stringify({ private_key: privateKey }))
   assert.throws(() => loadServiceAccount(bad), e => /缺少必要欄位/.test(e.message) && !e.message.includes(keyBody))
   assert.equal(loadServiceAccount(saFile).client_email, sa.client_email)
-  const r = spawnSync(process.execPath, [path.join(here, '../..', 'scripts', 'play-upload.mjs'), `--aab=${aab}`], { env: { ...process.env, ASN_PLAY_SA_FILE: missing }, encoding: 'utf8' })
+  const r = spawnSync(process.execPath, [path.join(here, '../..', '../../release', 'play-upload.mjs'), `--aab=${aab}`], { env: { ...process.env, ASN_PLAY_SA_FILE: missing }, encoding: 'utf8' })
   assert.notEqual(r.status, 0)
   assert.match(r.stderr, /上傳中止：找不到 Play 服務帳戶金鑰/)
   assert.ok(!(r.stdout + r.stderr).includes(keyBody))

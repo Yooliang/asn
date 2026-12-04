@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CHECK_MS, autoCheckFromSaved, compareVersions, firstLine, initialUpdateState, isNewer, manualResultText, progressPct, progressText, updateNoticeText, withAvailable, withFailure, withInstalling, withProgress } from '../../ui/lib/update/update.mjs'
-import { PLATFORM, patchDownloadLink, buildLatestJson, changelogFirstSection, installerName, installerUrl, parseArgs, pickNotes } from '../../scripts/release-lib.mjs'
+import { PLATFORM, patchDownloadLink, buildLatestJson, changelogFirstSection, installerName, installerUrl, parseArgs, pickNotes } from '../../../../release/release-lib.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
@@ -133,7 +133,7 @@ test('設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在
   assert.equal(conf.bundle.createUpdaterArtifacts, true)
   assert.match(Buffer.from(u.pubkey, 'base64').toString('utf8'), /^untrusted comment: minisign public key/)
   assert.doesNotMatch(Buffer.from(u.pubkey, 'base64').toString('utf8'), /secret key/i)
-  assert.equal(JSON.parse(read('package.json')).scripts.release, 'node scripts/release.mjs')
+  assert.equal(JSON.parse(read('package.json')).scripts.release, 'node ../../release/release.mjs')
 })
 
 test('官網首頁下載按鈕（0.1.111）：連到 latest.json 現在這版的安裝檔，兩顆都是；發版腳本會把連結換成新版；沒有「尚未開放」', () => {

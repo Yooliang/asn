@@ -10,11 +10,16 @@ on:
       - 'supabase/migrations/**'
       - 'supabase/sql/**'
       - 'supabase/test/**'
-      - 'tools/run-root-tests.mjs'
+      - 'ci/run-root-tests.mjs'
       - 'supabase/functions/_shared/login_domains.json'
       - 'supabase/functions/_shared/secret_remote.ts'
       - '.github/workflows/asn-linux-build.yml'
-      - '.github/scripts/retry-external.sh'
+      - 'ci/retry-external.sh'
+      - 'release/**'
+      - 'build/**'
+      - 'ci/**'
+      - 'plugins/**'
+      - 'deploy/**'
   pull_request:
     paths:
       - 'relay/asn/**'
@@ -23,11 +28,16 @@ on:
       - 'supabase/migrations/**'
       - 'supabase/sql/**'
       - 'supabase/test/**'
-      - 'tools/run-root-tests.mjs'
+      - 'ci/run-root-tests.mjs'
       - 'supabase/functions/_shared/login_domains.json'
       - 'supabase/functions/_shared/secret_remote.ts'
       - '.github/workflows/asn-linux-build.yml'
-      - '.github/scripts/retry-external.sh'
+      - 'ci/retry-external.sh'
+      - 'release/**'
+      - 'build/**'
+      - 'ci/**'
+      - 'plugins/**'
+      - 'deploy/**'
   workflow_dispatch:
 
 # 整支 workflow 只讀（#947）：所有 job 只跑測試、建置與上傳成品，都不需要寫入 repo。
@@ -61,14 +71,14 @@ jobs:
         if: matrix.shard == 1
         run: node --test supabase/test/run_root_tests.test.mjs
 
-      # 外部下載重試的判斷（.github/scripts/retry-external.sh）：429、5xx、逾時才退避重試，其他立刻失敗。用真實 log 的寫法逐條比對（main c259abe0 的 429 曾被判成不重試）
+      # 外部下載重試的判斷（ci/retry-external.sh）：429、5xx、逾時才退避重試，其他立刻失敗。用真實 log 的寫法逐條比對（main c259abe0 的 429 曾被判成不重試）
       - name: CI 外部下載重試判斷的測試
         if: matrix.shard == 1
         run: node --test supabase/test/retry_external.test.mjs
 
       - name: 根目錄 SQL 測試（pglite 實跑，有略過就失敗）＋登入網域清單的一致性測試
         timeout-minutes: 10 # 最後一道防線（#1379）：#1383 分 2 份＋每份 4 支並行後 CI 實測這一步 1 分 30 秒～2 分（原本一支一支跑約 10～17 分）；留足 CI 機器忙時的餘裕
-        run: node tools/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/2
+        run: node ci/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/2
 
 
   # 無視窗橋（asn-bridge，Linux 節點用）：下面的 build 只編 gui 版，這個組合沒人編就會壞了也不知道。
@@ -95,7 +105,7 @@ jobs:
         run: cargo check --locked --no-default-features --bin asn-bridge
 
   # 無畫面（不含視窗介面）的程式第一次真的跑測試：不裝 gtk／webkit，和 asn-bridge 在無畫面 Linux 上的編法相同（--no-default-features）。
-  # 跑不過的測試不用 cfg 關掉（那樣看起來綠、其實沒測），一律列在 scripts/headless-test-skip.txt 逐條 --skip，log 會印出略過了哪幾條
+  # 跑不過的測試不用 cfg 關掉（那樣看起來綠、其實沒測），一律列在 ci/headless-test-skip.txt 逐條 --skip，log 會印出略過了哪幾條
   headless-test:
     runs-on: ubuntu-24.04
     defaults:
@@ -118,8 +128,8 @@ jobs:
         shell: bash
         run: |
           echo "headless 少驗 7 處斷言（轉交逾時／登入失效紀錄，只有視窗版會產生），見 PR 內文"
-          mapfile -t skips < <(tr -d '\r' < ../scripts/headless-test-skip.txt | grep -v '^[[:space:]]*#' | sed '/^[[:space:]]*$/d')
-          echo "略過 ${#skips[@]} 條（清單：relay/asn/scripts/headless-test-skip.txt）"
+          mapfile -t skips < <(tr -d '\r' < ../../../ci/headless-test-skip.txt | grep -v '^[[:space:]]*#' | sed '/^[[:space:]]*$/d')
+          echo "略過 ${#skips[@]} 條（清單：ci/headless-test-skip.txt）"
           for t in "${skips[@]}"; do echo "  - $t"; done
           args=()
           for t in "${skips[@]}"; do args+=(--skip "$t"); done
@@ -137,7 +147,7 @@ jobs:
           unset ASN_WEZTERM_DIR DISPLAY WAYLAND_DISPLAY
           command -v wezterm && { echo "runner 上不該有 wezterm"; exit 1; } || true
           # 外部下載不穩（GitHub 5xx、逾時）才重試，最多 3 次；每次重試前清空資料夾（不然產品的退避紀錄會讓下一次直接略過）
-          bash "$GITHUB_WORKSPACE/.github/scripts/retry-external.sh" "Linux 取得 WezTerm" --before 'rm -rf "$XDG_DATA_HOME"; mkdir -p "$XDG_DATA_HOME"' -- cargo test --locked --no-default-features --lib launch::wezterm_fetch::tests::linux_real_fetch_wezterm -- --ignored --test-threads=1 --nocapture
+          bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "Linux 取得 WezTerm" --before 'rm -rf "$XDG_DATA_HOME"; mkdir -p "$XDG_DATA_HOME"' -- cargo test --locked --no-default-features --lib launch::wezterm_fetch::tests::linux_real_fetch_wezterm -- --ignored --test-threads=1 --nocapture
           echo "ASN_FETCHED_DIR=$(ls -d "$XDG_DATA_HOME"/ASN/wezterm/*-asn.*-ubuntu-*/ | head -1)" >> "$GITHUB_ENV"
           ls -la "$XDG_DATA_HOME"/ASN/wezterm/*/
 
@@ -294,12 +304,12 @@ jobs:
       - name: 編 Kotlin（Android，不含 Rust .so）
         working-directory: relay/asn/src-tauri/gen/android
         # 下載 gradle 發行包碰到 5xx／逾時才重試（wrapper 自己只試一次），最多 3 次；編譯錯誤照常立刻紅
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/retry-external.sh" "下載 gradle 並編 Kotlin" -- sh ./gradlew --no-daemon --console=plain :app:compileUniversalDebugKotlin
+        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "下載 gradle 並編 Kotlin" -- sh ./gradlew --no-daemon --console=plain :app:compileUniversalDebugKotlin
 
       # 純 Kotlin 的 JVM 單元測試（ExportPath：匯出路徑判斷）。不編 Rust .so、不需要模擬器
       - name: 跑 Kotlin JVM 單元測試
         working-directory: relay/asn/src-tauri/gen/android
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/retry-external.sh" "下載 gradle 並跑 JVM 單元測試" -- sh ./gradlew --no-daemon --console=plain :app:testUniversalDebugUnitTest
+        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "下載 gradle 並跑 JVM 單元測試" -- sh ./gradlew --no-daemon --console=plain :app:testUniversalDebugUnitTest
 
       # 掃 QR code（zxing-android-embedded）的把關：解碼核心要解析成 3.5.4、函式庫不能順便拉進 Google 服務或 Firebase；
       # 合併後的清單不能留函式庫內建的 CaptureActivity、除了主畫面沒有別的 activity 對外開放。印出來讓審 PR 的人直接看。
@@ -309,7 +319,7 @@ jobs:
         run: |
           set -euo pipefail
           deps="$RUNNER_TEMP/asn-release-deps.txt"
-          bash "$GITHUB_WORKSPACE/.github/scripts/retry-external.sh" "解析 release 相依" -- sh -c "sh ./gradlew --no-daemon --console=plain :app:dependencies --configuration universalReleaseRuntimeClasspath > \"$deps\""
+          bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "解析 release 相依" -- sh -c "sh ./gradlew --no-daemon --console=plain :app:dependencies --configuration universalReleaseRuntimeClasspath > \"$deps\""
           echo "=== 含 zxing 的行 ==="
           grep -i 'zxing' "$deps" || { echo "::error::相依樹裡找不到 zxing"; exit 1; }
           echo "=== zxing-android-embedded 底下的子樹 ==="
@@ -339,7 +349,7 @@ jobs:
         working-directory: relay/asn/src-tauri/gen/android
         run: |
           set -euo pipefail
-          bash "$GITHUB_WORKSPACE/.github/scripts/retry-external.sh" "合併 release 清單" -- sh ./gradlew --no-daemon --console=plain :app:processUniversalReleaseMainManifest
+          bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "合併 release 清單" -- sh ./gradlew --no-daemon --console=plain :app:processUniversalReleaseMainManifest
           files="$(find app/build/intermediates -type f -name AndroidManifest.xml -path '*universalRelease*' -path '*merged_manifest*' | sort)"
           [ -n "$files" ] || { echo "::error::找不到合併後的 AndroidManifest.xml"; find app/build/intermediates -name AndroidManifest.xml | head -20; exit 1; }
           fail=0
@@ -399,7 +409,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          bash "$GITHUB_WORKSPACE/.github/scripts/retry-external.sh" "Windows 取得 WezTerm" -- node "$GITHUB_WORKSPACE/relay/asn/scripts/fetch-wezterm.mjs"
+          bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "Windows 取得 WezTerm" -- node "$GITHUB_WORKSPACE/build/fetch-wezterm.mjs"
           wez="$GITHUB_WORKSPACE/relay/asn/src-tauri/resources/wezterm"
           ls -la "$wez"
           echo "ASN_WEZTERM_DIR=$(cygpath -w "$wez")" >> "$GITHUB_ENV"
@@ -412,7 +422,7 @@ jobs:
   # 冒煙只用 runner 自帶的無頭 Chrome 開 relay/asn/ui/*.html，只需要 prep.mjs 產的 vendor，不需要 Rust 成品、
   # 也不需要 apt 系統依賴（gtk／webkit／xvfb 都用不到），所以不裝它們、不載 rust-cache；只補中文字型（見下）。
   # 原本排在 build 最後一步，冒煙約 22 分鐘串在 Rust 建置之後；現在兩邊同時跑，PR 牆鐘約等於較慢的那一個。
-  # 情境與斷言一個不少：每片仍是 node scripts/smoke-ui.mjs（任何一個失敗結束碼 1），只是用 --shard=i/N 切成 4 片並行（#1975）：
+  # 情境與斷言一個不少：每片仍是 node test/smoke/smoke-ui.mjs（任何一個失敗結束碼 1），只是用 --shard=i/N 切成 4 片並行（#1975）：
   # 每片各一台機器、各自的 Chrome 與 profile（不共用同一個 Chrome 開多分頁，避免量測型情境互相干擾）。
   # fail-fast: false：某一片紅了其他片照跑完，一次看到全部問題。切片是否不漏不重由下面的 smoke-ui-gate 彙總把關。
   smoke-ui:
@@ -442,7 +452,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -euo pipefail
-          bash "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" --no-install-recommends fonts-droid-fallback
+          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-droid-fallback
           # 不用 `fc-list | grep -q`：grep 提早結束時 fc-list 會被 SIGPIPE，pipefail 下會誤判成沒有字型
           [ -n "$(fc-list :lang=zh)" ] || { echo "裝完仍然沒有中文字型" >&2; exit 1; }
           fc-list :lang=zh | head -3
@@ -451,10 +461,10 @@ jobs:
         run: npm ci
 
       - name: 產生 ui/vendor（prep）
-        run: node scripts/prep.mjs
+        run: node ../../release/prep.mjs
 
       - name: 冒煙測試（畫面啟動，本片）
-        run: node scripts/smoke-ui.mjs --shard=${{ matrix.shard }}/${{ strategy.job-total }} --manifest="${{ runner.temp }}/smoke-manifest.json"
+        run: node test/smoke/smoke-ui.mjs --shard=${{ matrix.shard }}/${{ strategy.job-total }} --manifest="${{ runner.temp }}/smoke-manifest.json"
 
       # 不論本片紅綠都要上傳清單；沒有清單（程序被砍、崩潰）彙總守門會把這一片算成沒回報
       - name: 上傳本片的情境清單
@@ -495,7 +505,7 @@ jobs:
         run: |
           set -u
           rc=0
-          node scripts/smoke-shard-gate.mjs "${{ runner.temp }}/smoke-manifests" --shards 4 || rc=1
+          node test/smoke/smoke-shard-gate.mjs "${{ runner.temp }}/smoke-manifests" --shards 4 || rc=1
           if [ "$SHARDS_RESULT" != "success" ]; then
             echo "冒煙分片本身不是全部成功（結果：$SHARDS_RESULT）" >&2
             rc=1
@@ -527,7 +537,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('.github/apt-build-packages.txt', '.github/scripts/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -536,8 +546,8 @@ jobs:
           APT_DEB_CACHE: ${{ runner.temp }}/apt-cache/debs
           APT_LISTS_CACHE: ${{ runner.temp }}/apt-cache
         run: |
-          mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/.github/apt-build-packages.txt")
-          bash "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" "${pkgs[@]}"
+          mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/ci/apt-build-packages.txt")
+          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" "${pkgs[@]}"
 
       # 只在安裝成功時存（失敗的半套 .deb 不能佔住這週的 key，否則之後都命中殘缺快取）；已命中就不重存。
       - name: 儲存 apt 套件快取
@@ -603,7 +613,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('.github/apt-build-packages.txt', '.github/scripts/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -612,8 +622,8 @@ jobs:
           APT_DEB_CACHE: ${{ runner.temp }}/apt-cache/debs
           APT_LISTS_CACHE: ${{ runner.temp }}/apt-cache
         run: |
-          mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/.github/apt-build-packages.txt")
-          bash "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" "${pkgs[@]}"
+          mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/ci/apt-build-packages.txt")
+          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" "${pkgs[@]}"
 
       # 只在安裝成功時存（失敗的半套 .deb 不能佔住這週的 key，否則之後都命中殘缺快取）；已命中就不重存。
       - name: 儲存 apt 套件快取
@@ -646,8 +656,8 @@ jobs:
       # e2e 專用的 test-hooks 版（#2163 PR-3b）：要在正式建置之前建（正式建置會覆蓋 target/release/asn），放 target/e2e
       - name: 建 e2e 專用的 test-hooks 版
         run: |
-          node scripts/prep.mjs
-          node scripts/build-hooks-exe.mjs
+          node ../../release/prep.mjs
+          node ../../build/build-hooks-exe.mjs
 
       # 打包 AppImage 時 tauri 會從 GitHub 抓 AppRun 等工具：外部服務 5xx／逾時才重試，最多 3 次，其他失敗照常紅。
       # 重試前清掉上一次留下的半套 AppImage 輸出與 tauri 的工具快取（下載到一半的檔會讓 linuxdeploy 壞掉）
@@ -655,7 +665,7 @@ jobs:
         env:
           # build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗
           ASN_SHIPPING_BUILD: '1'
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/relay/asn/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
+        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/relay/asn/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
 
       # rust-test 的 npm test 沒有成品，需要成品的幾支會略過；#652 改欄位後過期就是這樣沒人發現（#719），所以要在這裡建置後補跑
       - name: 需要成品的測試（端到端）
@@ -668,7 +678,7 @@ jobs:
       # 證明正式 exe 沒有測試掛鉤：標記掃描＋行為探針，都以 hooks 版當對照組（#2163 PR-3b）
       - name: 證明正式版沒有測試掛鉤
         timeout-minutes: 10
-        run: xvfb-run -a node scripts/hooks-proof.mjs
+        run: xvfb-run -a node ../../build/hooks-proof.mjs
 
       - name: 上傳成品
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

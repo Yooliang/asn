@@ -1,5 +1,5 @@
 // 文字規則表的檢查程式：規則表（text-rules/rules/*.mjs）裡每個目標檔一個案例，逐條判斷「這個檔裡有沒有／不該有某段字」。
-// 放在 test/ 最外層，scripts/run-tests.mjs 才會跑到它；判斷方式在 text-rules/engine.mjs，規則在 text-rules/rules/。
+// 放在 test/ 最外層，ci/run-tests.mjs 才會跑到它；判斷方式在 text-rules/engine.mjs，規則在 text-rules/rules/。
 // 規則表欄位（每條一行）：
 //   op   ＝ match｜notMatch｜has｜hasNot（判斷方式見 text-rules/engine.mjs）
 //   pat  ＝ 被搜的字：正規式或字串，原樣搬自原本的測試（一個字都不改、不放寬）

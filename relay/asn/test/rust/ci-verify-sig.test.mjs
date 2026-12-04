@@ -1,10 +1,10 @@
-// tools/release/ci_verify_sig.mjs（#2022 ②-1）：正確通過；安裝檔被改、公鑰不符、簽章前後雜湊不一致都驗不過。
+// release/ci_verify_sig.mjs（#2022 ②-1）：正確通過；安裝檔被改、公鑰不符、簽章前後雜湊不一致都驗不過。
 // 樣本與 verify-sig.test.mjs 共用：拋棄式金鑰產的黃金樣本（fixtures/sig/README.md），不用任何正式金鑰。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
-import { ciVerify, main } from '../../../../tools/release/ci_verify_sig.mjs'
+import { ciVerify, main } from '../../../../release/ci_verify_sig.mjs'
 
 const dir = new URL('../fixtures/sig/', import.meta.url)
 const NAME = 'ASN_0.0.1_x64-setup.exe'

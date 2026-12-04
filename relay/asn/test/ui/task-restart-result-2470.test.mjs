@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { muxKey } from '../../ui/lib/tasks/task-tree.mjs'
-import { taskmgrSnapshot } from '../../scripts/smoke-lib.mjs'
+import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
 
 const NOW = 1_800_000_000_000
 const SELF = 'P'

@@ -1,10 +1,10 @@
-// 發一版安裝檔到 GitHub Release（tools/release/github_release.mjs，#1585）。全部用假的 gh 與 fetch，不連網、不動 GitHub。
+// 發一版安裝檔到 GitHub Release（release/github_release.mjs，#1585）。全部用假的 gh 與 fetch，不連網、不動 GitHub。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { REPO, githubUrl, githubUrlForSite, installerFiles, publishRelease, sha256 } from '../../tools/release/github_release.mjs'
+import { REPO, githubUrl, githubUrlForSite, installerFiles, publishRelease, sha256 } from '../../release/github_release.mjs'
 
 const V = '0.2.26'
 const T = 'b'.repeat(40)
@@ -109,10 +109,10 @@ test('官網路徑 → GitHub 網址：三種安裝檔都轉得到，其他（�
 })
 
 test('發版腳本：安裝檔與 .sig 不再寫進官網目錄，放 target/release-publish；latest.json 照舊寫官網；印出 github_release.mjs 這一步', () => {
-  const rel = fs.readFileSync(new URL('../../relay/asn/scripts/release.mjs', import.meta.url), 'utf8')
+  const rel = fs.readFileSync(new URL('../../release/release.mjs', import.meta.url), 'utf8')
   assert.match(rel, /path\.join\(root, 'src-tauri', 'target', 'release-publish'\)/)
   assert.match(rel, /const latestDir = opts\.dryRun \? out : siteUpdate/)
   assert.match(rel, /fs\.copyFileSync\(exe, path\.join\(out, name\)\)/)
   assert.doesNotMatch(rel, /copyFileSync\([^)]*siteUpdate/)
-  assert.match(rel, /tools\/release\/github_release\.mjs --version/)
+  assert.match(rel, /release\/github_release\.mjs --version/)
 })

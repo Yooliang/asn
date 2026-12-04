@@ -10,7 +10,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/wezterm-build.yml'
-      - '.github/scripts/wezterm-*.sh'
+      - 'build/wezterm/wezterm-*.sh'
       - 'patches/wezterm/**'
   workflow_dispatch:
 
@@ -26,7 +26,7 @@ env:
   # 換新後綴＝發新的 release（同一個 tag 不重建）；pins 要等新 release 發出後再跟上（見 wezterm-bundle.test.mjs）
   ASN_SUFFIX: 'asn.4'
   RELEASE_TAG: 'wezterm-20240203-110809-5046fc22-asn.4'
-  # 上游官方 Windows 壓縮檔（用來核對四個現成的二進位檔）；與 relay/asn/scripts/wezterm-pins.json 的值相同
+  # 上游官方 Windows 壓縮檔（用來核對四個現成的二進位檔）；與 build/wezterm-pins.json 的值相同
   OFFICIAL_ZIP_SHA256: '57e5d03b585303d81e8b8e96d1230362852eb39aca92b3b29c7a42cfb82f9ac4'
   OFFICIAL_ZIP_SIZE: '66162319'
   OFFICIAL_ZIP_URL: 'https://github.com/wezterm/wezterm/releases/download/20240203-110809-5046fc22/WezTerm-windows-20240203-110809-5046fc22.zip'
@@ -46,9 +46,9 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - name: 取上游原始碼、核對、套 #7706 與 ASN 修補
-        run: bash .github/scripts/wezterm-src-prepare.sh "$RUNNER_TEMP/wez-src"
+        run: bash build/wezterm/wezterm-src-prepare.sh "$RUNNER_TEMP/wez-src"
       - name: 循環測試（綠燈）與紅燈對照（預期失敗，失敗才算通過）
-        run: bash .github/scripts/wezterm-procinfo-cycle-test.sh "$RUNNER_TEMP/wez-src"
+        run: bash build/wezterm/wezterm-procinfo-cycle-test.sh "$RUNNER_TEMP/wez-src"
       - name: 上傳測試 log
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -73,11 +73,11 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - name: 取上游原始碼、核對、套 #7706 與 ASN 修補
-        run: bash .github/scripts/wezterm-src-prepare.sh C:/w/src
+        run: bash build/wezterm/wezterm-src-prepare.sh C:/w/src
       - name: 循環測試（綠燈）與紅燈對照（預期失敗，失敗才算通過）
         env:
           CYCLE_LOG_DIR: C:/w/cycle-logs-windows
-        run: bash .github/scripts/wezterm-procinfo-cycle-test.sh C:/w/src windows
+        run: bash build/wezterm/wezterm-procinfo-cycle-test.sh C:/w/src windows
       - name: 上傳測試 log
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -110,7 +110,7 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - name: 取上游原始碼、核對、套 #7706 與 ASN 修補
-        run: bash .github/scripts/wezterm-src-prepare.sh "$RUNNER_TEMP/wez-src"
+        run: bash build/wezterm/wezterm-src-prepare.sh "$RUNNER_TEMP/wez-src"
       - name: 在 ${{ matrix.label }} 容器裡建置、實測、打包
         env:
           TARBALL: wezterm-${{ env.UPSTREAM_TAG }}-${{ env.ASN_SUFFIX }}.${{ matrix.label }}.tar.xz
@@ -123,7 +123,7 @@ jobs:
           docker run --rm \
             -v "$RUNNER_TEMP/wez-src:/src" \
             -v "$RUNNER_TEMP/wez-out:/out" \
-            -v "$GITHUB_WORKSPACE/.github/scripts:/scripts:ro" \
+            -v "$GITHUB_WORKSPACE/build/wezterm:/scripts:ro" \
             -v "$HOME/.rustup:/rustup" -v "$HOME/.cargo:/cargo" \
             -v "$GITHUB_STEP_SUMMARY:/summary.md" \
             -e GITHUB_STEP_SUMMARY=/summary.md \
@@ -169,7 +169,7 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - name: 取上游原始碼、核對、套 #7706 與 ASN 修補
-        run: bash .github/scripts/wezterm-src-prepare.sh "$WEZ_SRC"
+        run: bash build/wezterm/wezterm-src-prepare.sh "$WEZ_SRC"
       - name: 建置（需要 Strawberry Perl 給 openssl-sys）
         run: |
           set -euo pipefail
@@ -212,7 +212,7 @@ jobs:
       - name: mux 實測（起 mux-server、spawn、get-text）
         run: |
           rel="$WEZ_SRC/target/release"
-          bash .github/scripts/wezterm-mux-smoke.sh "$rel/wezterm.exe" "$rel/wezterm-mux-server.exe" "$WEZ_OUT/smoke" --windows
+          bash build/wezterm/wezterm-mux-smoke.sh "$rel/wezterm.exe" "$rel/wezterm-mux-server.exe" "$WEZ_OUT/smoke" --windows
       - name: 心跳單元測試（#1897 補丁 0003）
         run: |
           set -euo pipefail
@@ -225,7 +225,7 @@ jobs:
       - name: 心跳實測（#1897 補丁 0003：檔案、pid、seq、窗格環境、沒設變數不產生）
         run: |
           rel="$WEZ_SRC/target/release"
-          bash .github/scripts/wezterm-heartbeat-test.sh "$rel/wezterm.exe" "$rel/wezterm-mux-server.exe" "$WEZ_OUT/heartbeat" --windows
+          bash build/wezterm/wezterm-heartbeat-test.sh "$rel/wezterm.exe" "$rel/wezterm-mux-server.exe" "$WEZ_OUT/heartbeat" --windows
       - name: 核對四個現成的二進位檔（與官方壓縮檔裡的同名檔逐一比對）
         run: |
           set -euo pipefail
@@ -341,7 +341,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/wezterm-release-prepare.sh" dist
+        run: bash "$GITHUB_WORKSPACE/build/wezterm/wezterm-release-prepare.sh" dist
 
   # 發佈：只在 main 上手動觸發。不跑任何建置指令、不取第三方原始碼（只取本 repo 的腳本），只做：下載 artifact → 算 SHA-256 → 產生 attestation → 建 release
   publish:
@@ -382,7 +382,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/wezterm-release-prepare.sh" dist
+        run: bash "$GITHUB_WORKSPACE/build/wezterm/wezterm-release-prepare.sh" dist
       - name: 對每個產物產生建置來源證明（attestation）
         uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32 # v4.1.0
         with:

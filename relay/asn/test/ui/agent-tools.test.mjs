@@ -21,7 +21,7 @@ test('#933：清單的 install 只剩 kind（verified／manual），沒有安裝
 })
 
 test('#933 守衛：JS（共用、畫面、腳本）也不能執行下載來的腳本或 npm 全域安裝', () => {
-  const roots = ['../../../shared', '../../ui', '../../scripts'].map(r => new URL(r + '/', import.meta.url))
+  const roots = ['../../../shared', '../../ui', '../smoke', '../../../../release', '../../../../build', '../../../../ci', '../../../../plugins'].map(r => new URL(r + '/', import.meta.url))
   const bad = [/\|\s*iex\b/i, /\birm\s+['"]?https?:/i, /Invoke-Expression/i, /DownloadString/i, /\bcurl\b[^\n]*\|\s*(ba)?sh\b/, /\bwget\b[^\n]*\|\s*(ba)?sh\b/, /npm(\.cmd)?['"]?\s*,\s*\[\s*['"](install|i)['"]\s*,\s*['"]-g['"]/]   // npm 只抓「當成參數交給子程序」的寫法；說明文字裡提到 npm i -g 不算
   const hits = []
   let files = 0

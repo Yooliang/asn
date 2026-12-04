@@ -1,6 +1,6 @@
 //! 自動發佈系統告警的代寄（#2440）。
 //!
-//! 發版機器上的自動發佈常駐程式與巡檢出事時，只把事情寫進告警檔（`alert.json`，格式見 tools/release/auto_publish.mjs）。
+//! 發版機器上的自動發佈常駐程式與巡檢出事時，只把事情寫進告警檔（`alert.json`，格式見 release/auto_publish.mjs）。
 //! 這裡每隔一段時間讀那個檔，把「還沒恢復、還沒通知過」的告警用節點金鑰呼叫後台 `system_alert` 動作，寫進設定好的群組。
 //! 句子、前綴、設備名、時間、限流都由後台決定，這裡只給群組、種類代碼，以及訊號、程式、短細節。
 //!
@@ -18,7 +18,7 @@ use crate::bridge::roster_health::SysAlertHealth;
 use std::path::Path;
 
 /// 告警檔的類別 → 後台登記的種類代碼。固定 11 列，**不用字串取代**：不在表上的一律不寄。
-/// 要和 `docs/通知種類.md` 表三、`tools/release/auto_publish.mjs` 的 `ALERT_CAUSES` 逐項相同（守門測試比對）
+/// 要和 `docs/通知種類.md` 表三、`release/auto_publish.mjs` 的 `ALERT_CAUSES` 逐項相同（守門測試比對）
 pub const CODE_TABLE: [(&str, &str); 11] = [
     ("post-failed", "post_failed"),
     ("already-running", "already_running"),
@@ -35,7 +35,7 @@ pub const CODE_TABLE: [(&str, &str); 11] = [
 
 /// 告警來源的程式檔名（電腦版自己填，不讀檔）
 pub const PROGRAM: &str = "auto_publish.mjs";
-/// `daemon_stopped` 才帶的訊號，值只能是這四個（見 tools/release/auto_publish_alive.mjs）
+/// `daemon_stopped` 才帶的訊號，值只能是這四個（見 release/auto_publish_alive.mjs）
 const SIGNALS: [&str; 4] = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"];
 /// 去重狀態檔（橋工作資料夾）
 pub const SENT_FILE: &str = "sys-alert-sent.json";
@@ -62,7 +62,7 @@ pub fn code_of(cause: &str) -> Option<&'static str> {
     CODE_TABLE.iter().find(|(k, _)| *k == cause).map(|(_, c)| *c)
 }
 
-/// 告警檔預設位置：`%LOCALAPPDATA%\asn-auto-publish\alert.json`（取不到 LOCALAPPDATA 用使用者家目錄；和 tools/release/auto_publish.mjs 同一個預設）
+/// 告警檔預設位置：`%LOCALAPPDATA%\asn-auto-publish\alert.json`（取不到 LOCALAPPDATA 用使用者家目錄；和 release/auto_publish.mjs 同一個預設）
 fn default_alert_path() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(crate::identity::home_dir);
     base.join("asn-auto-publish").join("alert.json")

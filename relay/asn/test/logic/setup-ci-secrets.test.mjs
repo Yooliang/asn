@@ -1,7 +1,7 @@
-// tools/release/setup_ci_secrets.mjs（#1892，規格 4.2）：gh、檔案、輸出都用注入的假函式，不碰真的 GitHub
+// release/setup_ci_secrets.mjs（#1892，規格 4.2）：gh、檔案、輸出都用注入的假函式，不碰真的 GitHub
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { run, parseArgs, SECRET_NAMES } from '../../../../tools/release/setup_ci_secrets.mjs'
+import { run, parseArgs, SECRET_NAMES } from '../../../../release/setup_ci_secrets.mjs'
 
 const SA = { type: 'service_account', client_email: 'x@y.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\nSECRETKEYBODY\n-----END PRIVATE KEY-----\n' }
 const SA_TEXT = JSON.stringify(SA)

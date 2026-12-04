@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { GOOGLE_SERVICES_REL, androidApkName, androidApkUrl, androidNotes, buildAndroidJson, parseAndroidArgs, pushConfigWarning, versionCodeOf } from '../../scripts/release-android-lib.mjs'
+import { GOOGLE_SERVICES_REL, androidApkName, androidApkUrl, androidNotes, buildAndroidJson, parseAndroidArgs, pushConfigWarning, versionCodeOf } from '../../../../release/release-android-lib.mjs'
 
 const SHA = 'a'.repeat(64)
 
@@ -37,12 +37,12 @@ test('沒有 google-services.json 時發版要警告「這次沒有推播」：�
   const w = pushConfigWarning(false)
   assert.ok(w.includes(GOOGLE_SERVICES_REL) && w.includes('不含推播'), w)
   const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
-  for (const f of ['../../scripts/release-play.mjs', '../../scripts/release-android.mjs']) {
+  for (const f of ['../../../../release/release-play.mjs', '../../../../release/release-android.mjs']) {
     const src = read(f)
     assert.ok(src.includes('makePushWarner(root)'), `${f} 要檢查 google-services.json`)
     assert.equal(src.split('warnPush()').length - 1, 2, `${f} 建置前後各警告一次`)
   }
-  assert.ok(read('../../scripts/release-android-lib.mjs').includes('pushConfigWarning(fs.existsSync(path.join(root, GOOGLE_SERVICES_REL)))'), 'makePushWarner 要檢查 google-services.json')
+  assert.ok(read('../../../../release/release-android-lib.mjs').includes('pushConfigWarning(fs.existsSync(path.join(root, GOOGLE_SERVICES_REL)))'), 'makePushWarner 要檢查 google-services.json')
   const gradle = read('../../src-tauri/gen/android/app/build.gradle.kts')
   const elseBranch = gradle.slice(gradle.indexOf('apply(plugin = "com.google.gms.google-services")'))
   assert.ok(/} else {/.test(elseBranch) && elseBranch.includes('logger.warn(') && elseBranch.includes('不含推播'), 'Gradle 沒有這個檔時印警告')

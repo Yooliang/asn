@@ -87,7 +87,8 @@ test('#1803 守門：電腦版與手機版讀設備名字都走 deviceNameOf，�
 })
 
 test('#1803 守門：全 repo 只有設備頁一個改名入口（ui 沒有 set_window_name、個人頁沒有可編輯的設備名欄位）', () => {
-  const files = [...uiFiles('ui'), ...fs.readdirSync(path.join(root, 'scripts')).map(f => path.join('scripts', f))].filter(f => /\.(m?js|html)$/.test(f))
+  const scriptDirs = ['test/smoke', 'test/smoke/lib', 'test/smoke/shots', '../../release', '../../build', '../../build/lib', '../../ci', '../../plugins/aegis']   // 4b：原本 scripts/ 第一層的腳本搬到這幾處
+  const files = [...uiFiles('ui'), ...scriptDirs.flatMap(d => fs.readdirSync(path.join(root, d)).map(f => path.join(d, f)))].filter(f => /\.(m?js|html)$/.test(f))
   for (const f of files) assert.doesNotMatch(read(f), /set_window_name/, `${f} 不能再叫 set_window_name`)
   const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   assert.doesNotMatch(js, /commitNick/, '手機個人頁的改名函式要拿掉')

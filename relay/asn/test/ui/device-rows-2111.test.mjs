@@ -138,7 +138,7 @@ test('#2110 手機卡片頂端的「使用中」與設備列用同一個判斷�
 })
 
 test('#2111 手機 Claude 卡：後台說手機（P）在用、手機設備樹裡沒有 Claude 帳號庫，那列仍要列出且為使用中（CI 截圖 m-acct-cards 的同一份資料）', async () => {
-  const { resetRoster, SMOKE_NOW } = await import('../../scripts/smoke-lib.mjs')
+  const { resetRoster, SMOKE_NOW } = await import('../smoke/smoke-lib.mjs')
   const my = rosterView(resetRoster(SMOKE_NOW), { nodeLabel: n => (n === 'P' ? '手機（P）' : ''), now: SMOKE_NOW })
   const a = my.vendors.find(v => v.key === 'claude').accounts[0]
   assert.deepEqual(a.usedOn.map(u => [u.node, u.current]), [['P', true]])

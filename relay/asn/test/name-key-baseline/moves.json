@@ -2028,6 +2028,168 @@
    "to": "supabase/test/window_rename_members_sql.test.mjs",
    "reason": "#2479 目錄整理：只搬位置，內容不變",
    "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/settings-effects-lib.mjs",
+   "to": "relay/asn/test/smoke/shots/settings-effects-lib.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-desk-term.mjs",
+   "to": "relay/asn/test/smoke/smoke-desk-term.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-fixtures.mjs",
+   "to": "relay/asn/test/smoke/smoke-fixtures.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-input.mjs",
+   "to": "relay/asn/test/smoke/smoke-input.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-lib.mjs",
+   "to": "relay/asn/test/smoke/smoke-lib.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probe-js.mjs",
+   "to": "relay/asn/test/smoke/smoke-probe-js.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/bar.mjs",
+   "to": "relay/asn/test/smoke/probes/bar.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/devSel.mjs",
+   "to": "relay/asn/test/smoke/probes/devSel.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/devname.mjs",
+   "to": "relay/asn/test/smoke/probes/devname.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/fpMark.mjs",
+   "to": "relay/asn/test/smoke/probes/fpMark.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/gjump.mjs",
+   "to": "relay/asn/test/smoke/probes/gjump.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/launchInstall.mjs",
+   "to": "relay/asn/test/smoke/probes/launchInstall.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/launchSet.mjs",
+   "to": "relay/asn/test/smoke/probes/launchSet.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/lineDesk.mjs",
+   "to": "relay/asn/test/smoke/probes/lineDesk.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/mcloud.mjs",
+   "to": "relay/asn/test/smoke/probes/mcloud.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/mlaunchModels.mjs",
+   "to": "relay/asn/test/smoke/probes/mlaunchModels.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/smoke-probes/zSetPage.mjs",
+   "to": "relay/asn/test/smoke/probes/zSetPage.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/test-audit.mjs",
+   "to": "ci/test-audit.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/ui-shots-lib.mjs",
+   "to": "relay/asn/test/smoke/shots/ui-shots-lib.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "relay/asn/scripts/ui-shots.mjs",
+   "to": "relay/asn/test/smoke/shots/ui-shots.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/abort_notice.mjs",
+   "to": "release/abort_notice.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/linux_publish.mjs",
+   "to": "release/linux_publish.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/local_sign_publish.mjs",
+   "to": "release/local_sign_publish.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/post_pending_rules.mjs",
+   "to": "release/post_pending_rules.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/setup_ci_secrets.mjs",
+   "to": "release/setup_ci_secrets.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/site_record_platforms.mjs",
+   "to": "release/site_record_platforms.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
+  },
+  {
+   "from": "tools/release/verify_sig.mjs",
+   "to": "release/verify_sig.mjs",
+   "reason": "#2479 目錄整理：只搬位置，內容不變",
+   "countOnly": true
   }
  ]
 }

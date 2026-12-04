@@ -38,7 +38,7 @@ npm start            # 開發模式（需要圖形桌面或 X11／Wayland）
 npm run build        # 出 asn 二進位、bundle/deb/*.deb、bundle/appimage/*.AppImage
 ```
 
-已知差異：開允許清單內的網址用 `xdg-open`；提示音在 WebKitGTK 上可能要先點過視窗才有聲（不像 WebView2 可背景播放）；右下角置頂提示在 Wayland 上「不搶焦點」行為需實機確認；`--shot` 端到端截圖與 `scripts/mem.mjs` 僅 Windows。
+已知差異：開允許清單內的網址用 `xdg-open`；提示音在 WebKitGTK 上可能要先點過視窗才有聲（不像 WebView2 可背景播放）；右下角置頂提示在 Wayland 上「不搶焦點」行為需實機確認；`--shot` 端到端截圖與 `test/smoke/lib/mem.mjs` 僅 Windows。
 
 關掉好友名單視窗＝結束程式。
 
@@ -164,9 +164,9 @@ asn-cli attach --id <附件編號> [--out 路徑]
 ```
 npm test             # node --test：純邏輯（roster、歸屬、震動、跳脫、v-html 守門）、AsnCore 對假 relay、asn.exe 端到端
 npm run test:rust    # cargo test：心跳檔格式、身分判定、寄信欄位、門鈴訊息、命令列（send／recv／room／attach，本機假後端；含真的跑 asn-cli 的測試）
-ASN_SHOT_ME='{"winMode":"merged","shotNoChat":true}' node scripts/shot.mjs <資料夾>   # 設定欄位名是 winMode（不是 mode）；shotNoChat＝不開對話（整合模式停在「開始」大幅廣告）；shotAd／shotTab 固定廣告與起始頁籤；逐頁籤截圖最後會各開一次指引（bridge）與設定聊天窗：整合模式在右邊分頁（`tabs-guide-doc.png`、`tabs-settings-doc.png`），分離模式另存兩扇獨立視窗（`panel-guide.png`、`panel-setting.png`）；shotSetting 指定設定窗顯示哪一類（預設 look），shotSettingSet 是 `[{"op":"dpMode","value":"right"}]` 這樣的清單，模擬在設定窗裡改值
-node scripts/shot.mjs <資料夾>   # （環境變數 ASN_SHOT_AVATARS=1 會示範設備上傳的大頭貼）開假 relay＋真的 asn.exe，名單＋對話＋提示各截一張 PNG（需要真桌面，沙盒裡會是黑的）
-node scripts/mem.mjs             # 量閒置記憶體
+ASN_SHOT_ME='{"winMode":"merged","shotNoChat":true}' node test/smoke/shots/shot.mjs <資料夾>   # 設定欄位名是 winMode（不是 mode）；shotNoChat＝不開對話（整合模式停在「開始」大幅廣告）；shotAd／shotTab 固定廣告與起始頁籤；逐頁籤截圖最後會各開一次指引（bridge）與設定聊天窗：整合模式在右邊分頁（`tabs-guide-doc.png`、`tabs-settings-doc.png`），分離模式另存兩扇獨立視窗（`panel-guide.png`、`panel-setting.png`）；shotSetting 指定設定窗顯示哪一類（預設 look），shotSettingSet 是 `[{"op":"dpMode","value":"right"}]` 這樣的清單，模擬在設定窗裡改值
+node test/smoke/shots/shot.mjs <資料夾>   # （環境變數 ASN_SHOT_AVATARS=1 會示範設備上傳的大頭貼）開假 relay＋真的 asn.exe，名單＋對話＋提示各截一張 PNG（需要真桌面，沙盒裡會是黑的）
+node test/smoke/lib/mem.mjs             # 量閒置記憶體
 ```
 
 所有測試與截圖只連 `127.0.0.1` 的假 relay（`test/fake-relay.mjs`），不碰真實後端；`--shot` 若 `ASN_RELAY_URL` 不是本機會直接拒絕。
@@ -183,7 +183,7 @@ ASN 用 Tauri 官方 updater：啟動時與每 6 小時檢查 `https://asnmessen
 npm run release -- --notes "這版改了什麼（第一行會顯示在通知列）"
 ```
 
-`scripts/release.mjs` 依序：版本號加一（`bump.mjs`）→ `prep` → `tauri build --bundles nsis`（帶簽章環境變數，產出 `.exe` 與 `.exe.sig`）→ 產生 `site/public/update/latest.json`（version、notes、pub_date、`platforms.windows-x86_64` 的 signature 與 url）→ 把安裝檔與 `.sig` 複製到 `site/public/update/`。沒給 `--notes` 時取 `relay/asn/CHANGELOG.md` 的第一段，再沒有就用預設句。腳本只在本機產檔，**不部署**。
+`release/release.mjs`（倉庫根的 release 資料夾）依序：版本號加一（`bump.mjs`）→ `prep` → `tauri build --bundles nsis`（帶簽章環境變數，產出 `.exe` 與 `.exe.sig`）→ 產生 `site/public/update/latest.json`（version、notes、pub_date、`platforms.windows-x86_64` 的 signature 與 url）→ 把安裝檔與 `.sig` 複製到 `site/public/update/`。沒給 `--notes` 時取 `relay/asn/CHANGELOG.md` 的第一段，再沒有就用預設句。腳本只在本機產檔，**不部署**。
 
 之後：
 

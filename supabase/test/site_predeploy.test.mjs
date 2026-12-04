@@ -1,4 +1,4 @@
-// 官網部署前檢查（tools/release/site_predeploy.mjs）。全部用假的 fetch，不連線。
+// 官網部署前檢查（release/site_predeploy.mjs）。全部用假的 fetch，不連線。
 // #1585 起安裝檔放 GitHub Release、官網路徑由 firebase.json 轉址：官網目錄不准有安裝檔、清單指的版本要在 GitHub 上下載得到；
 // 下載區（收發室橋的 zip）照舊：缺檔從線上補、對不起來就擋、全部都在時不連網。
 import test from 'node:test'
@@ -7,8 +7,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { githubProblems, installerUrlProblem, installerUrlProblems, installersInPublic, legacyProblems, loadLegacy, predeploy, wantedFiles } from '../../tools/release/site_predeploy.mjs'
-import { INSTALLER_FILE_RE, githubUrl, githubUrlForSite } from '../../tools/release/github_release.mjs'
+import { githubProblems, installerUrlProblem, installerUrlProblems, installersInPublic, legacyProblems, loadLegacy, predeploy, wantedFiles } from '../../release/site_predeploy.mjs'
+import { INSTALLER_FILE_RE, githubUrl, githubUrlForSite } from '../../release/github_release.mjs'
 
 const BASE = 'https://asnmessenger.web.app'
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
@@ -196,7 +196,7 @@ test('下載區：要求不壓縮；伺服器還是回壓縮就略過長度比�
 const firebase = () => JSON.parse(fs.readFileSync(new URL('../../site/firebase.json', import.meta.url), 'utf8'))
 
 test('firebase.json 有掛部署前檢查', () => {
-  assert.ok([].concat(firebase().hosting.predeploy ?? []).some(c => /tools[\\/]release[\\/]site_predeploy\.mjs/.test(c)))
+  assert.ok([].concat(firebase().hosting.predeploy ?? []).some(c => /release[\\/]site_predeploy\.mjs/.test(c)))
 })
 
 test('firebase.json 的轉址：update/ 底下的三種安裝檔 302 到 GitHub Release v<版本>，結果跟 githubUrlForSite 一樣；其他不轉', () => {

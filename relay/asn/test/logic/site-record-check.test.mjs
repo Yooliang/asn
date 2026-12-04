@@ -1,4 +1,4 @@
-// tools/release/site_record_check.mjs（#1892 規格 2.4）：CHANGELOG 一段 → 官網紀錄草稿，規則對齊 supabase/functions/_shared/site_write.ts。
+// release/site_record_check.mjs（#1892 規格 2.4）：CHANGELOG 一段 → 官網紀錄草稿，規則對齊 supabase/functions/_shared/site_write.ts。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import {
   CONTROL_RE, COMMIT_RE, DATE_RE, LIMITS, UNSAFE_RES, VERSION_RE,
   changelogSections, checkRecord, checkText, draftFromChangelog, main, sectionItems, validDate,
-} from '../../../../tools/release/site_record_check.mjs'
+} from '../../../../release/site_record_check.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const real = fs.readFileSync(path.join(here, '../..', 'CHANGELOG.md'), 'utf8').replace(/\r\n/g, '\n')

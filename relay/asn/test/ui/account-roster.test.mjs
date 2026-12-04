@@ -15,7 +15,7 @@ import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
 import { acctDeviceTree, acctRosterView, acctSheetView } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
-import { ROSTER_SAMPLE, SCENARIOS, tableFor } from '../../scripts/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { ROSTER_SAMPLE, SCENARIOS, tableFor } from '../smoke/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-29T12:00:00Z')

@@ -1,11 +1,11 @@
-// tools/run-root-tests.mjs：參數解析、挑檔、結果分類（#284）、因 pglite 而略過的子測試（--require-pglite，CI 守門）、逾時收整棵程序樹（#1379）、並行（#1383）。
+// ci/run-root-tests.mjs：參數解析、挑檔、結果分類（#284）、因 pglite 而略過的子測試（--require-pglite，CI 守門）、逾時收整棵程序樹（#1379）、並行（#1383）。
 // 只用暫存目錄裡的假測試檔，不真的跑 tests/ 底下的別支測試。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { classify, failureExcerpt, parseArgs, pickFiles, pgliteSkips, resolveJobs, runAll, runOne, scheduleOrder, shardFiles } from '../../tools/run-root-tests.mjs'
+import { classify, failureExcerpt, parseArgs, pickFiles, pgliteSkips, resolveJobs, runAll, runOne, scheduleOrder, shardFiles } from '../../ci/run-root-tests.mjs'
 
 test('參數：預設 60 秒；--timeout 要正整數，壞的用預設；其餘當檔名篩選字（小寫）', () => {
   assert.deepEqual(parseArgs([]), { filters: [], timeoutSec: 60, requirePglite: false, jobs: null, shard: null })

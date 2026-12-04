@@ -201,7 +201,7 @@ test('守門：貼上由元件自己接手（多行確認），不讓 xterm 自�
 test('守門：xterm 釘版本、打包進 ui/vendor、不走 CDN', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
   assert.match(pkg.dependencies['@xterm/xterm'], /^\d+\.\d+\.\d+$/, '要釘死版本')
-  const prep = fs.readFileSync(new URL('../../scripts/prep.mjs', import.meta.url), 'utf8')
+  const prep = fs.readFileSync(new URL('../../../../release/prep.mjs', import.meta.url), 'utf8')
   assert.ok(prep.includes('xterm.js') && prep.includes('xterm.css'))
   const src = fs.readFileSync(new URL('../../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(src.includes("'../../vendor/xterm.js'") && src.includes("'../../vendor/xterm.css'"))

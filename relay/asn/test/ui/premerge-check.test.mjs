@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { evaluate, extractMergeSha, listPrWorkflows, prTriggers, formatReport, parsePullRequestPaths, pickLatestRun, shouldTrigger } from '../../../../.github/scripts/premerge-check.mjs'
+import { evaluate, extractMergeSha, listPrWorkflows, prTriggers, formatReport, parsePullRequestPaths, pickLatestRun, shouldTrigger } from '../../../../ci/premerge-check.mjs'
 
 const HEAD = 'a'.repeat(40)
 const MAIN = 'b'.repeat(40)
@@ -98,7 +98,7 @@ test('#1972 trigger paths：真 workflow 檔（linux-build／ui-shots 有 paths�
   // 碰到 paths 就觸發；`*` 不跨資料夾
   assert.equal(shouldTrigger(build, ['relay/asn/src/a.rs']), true)
   assert.equal(shouldTrigger(shots, ['relay/asn/ui/x/y.js']), true)
-  assert.equal(shouldTrigger(shots, ['relay/asn/scripts/smoke-lib.mjs']), true)
+  assert.equal(shouldTrigger(shots, ['relay/asn/test/smoke/smoke-lib.mjs']), true)
   assert.equal(shouldTrigger(shots, ['relay/asn/scripts/other.mjs']), false)
   assert.equal(shouldTrigger(null, ['x']), true)   // 讀不到 workflow 檔 → 保守當會觸發
 })
@@ -135,7 +135,7 @@ test('#1972 守門：repo 內每支有 pull_request 觸發的 workflow 都在監
 
 test('#1972 改到 wezterm 檔：wezterm-build 紅燈／缺 run → 不可', () => {
   const files = realWorkflows()
-  assert.equal(shouldTrigger(files['wezterm-build.yml'], ['.github/scripts/wezterm-src-prepare.sh']), true)
+  assert.equal(shouldTrigger(files['wezterm-build.yml'], ['build/wezterm/wezterm-src-prepare.sh']), true)
   assert.equal(shouldTrigger(files['wezterm-build.yml'], ['relay/asn/ui/a.js']), false)
   const mk = over => [...four(), wf('wezterm-build', over)]
   assert.equal(run(mk()).ok, true)

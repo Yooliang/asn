@@ -18,7 +18,7 @@ const fn hooks_on() -> bool {
 }
 
 /// 標記字串（#2163 PR-3b 第三道證明）：只在帶 `test-hooks` feature 的建置才編進執行檔。
-/// 發版 CI 對正式 exe 掃不到、對 hooks 版 exe 掃得到（scripts/hooks-marker-scan.mjs）。
+/// 發版 CI 對正式 exe 掃不到、對 hooks 版 exe 掃得到（build/hooks-marker-scan.mjs）。
 /// 這個字面值不准出現在任何別的正式碼，否則正式 exe 也會掃到（掃描腳本與測試在 JS 那邊，不編進執行檔）。
 #[cfg(feature = "test-hooks")]
 #[used]

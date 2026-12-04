@@ -8,8 +8,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { statusFromNeeds } from '../../../../tools/release/notify_run.mjs'
-import { JOBS, GUARD_STEPS } from '../../../../tools/release/notify_status.mjs'
+import { statusFromNeeds } from '../../../../release/notify_run.mjs'
+import { JOBS, GUARD_STEPS } from '../../../../release/notify_status.mjs'
 
 const root = new URL('../../../../', import.meta.url)
 const RELEASE = '.github/workflows/asn-release.yml'
@@ -138,7 +138,7 @@ const checkSign = (src, jobs) => {
     }
     // 簽章後才驗、驗完才上傳；步驟順序
     const idx = k => sj.indexOf(k)
-    const order = ['actions/checkout@', 'npm ci --ignore-scripts', 'name: asn-installer-unsigned', 'sha256sum -c SHA256SUMS.txt', 'signer sign', 'tools/release/ci_verify_sig.mjs', 'name: asn-installer-signed']
+    const order = ['actions/checkout@', 'npm ci --ignore-scripts', 'name: asn-installer-unsigned', 'sha256sum -c SHA256SUMS.txt', 'signer sign', 'release/ci_verify_sig.mjs', 'name: asn-installer-signed']
     order.forEach((k, i) => { if (idx(k) < 0) bad.push('desktop-sign 缺 ' + k); else if (i > 0 && idx(order[i - 1]) >= 0 && idx(k) < idx(order[i - 1])) bad.push('desktop-sign 的順序不對：' + k + ' 要在 ' + order[i - 1] + ' 之後') })
     if (!/persist-credentials:\s*false/.test(sj)) bad.push('desktop-sign 的 checkout 要 persist-credentials: false')
     const signed = sj.slice(Math.max(0, idx('name: asn-installer-signed')))
@@ -176,7 +176,7 @@ const checkPublish = jobs => {
   if (/\bworkflow\s+run\b|gh\s+workflow\b|site-deploy|firebase|workflow_dispatch/.test(pj)) bad.push('desktop-publish 不准觸發 workflow／部署官網（workflow run、site-deploy、firebase）')
   const tokenSteps = stepsOf(pj).filter(st => /github\.token/.test(st))
   if (tokenSteps.length < 1 || tokenSteps.some(st => !/^ {8}env:\s*$/m.test(st) || !/^ {10}GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}\s*$/m.test(st))) bad.push('github.token 只能以 GH_TOKEN 放在步驟的 env: 底下，且至少用一次')
-  const order = ['actions/checkout@', 'name: asn-installer-signed', 'sha256sum -c SHA256SUMS.txt', 'tools/release/ci_site_files.mjs', 'tools/release/github_release.mjs', 'name: asn-site-files']
+  const order = ['actions/checkout@', 'name: asn-installer-signed', 'sha256sum -c SHA256SUMS.txt', 'release/ci_site_files.mjs', 'release/github_release.mjs', 'name: asn-site-files']
   order.forEach((k, i) => { const at = pj.indexOf(k); if (at < 0) bad.push('desktop-publish 缺 ' + k); else if (i > 0 && pj.indexOf(order[i - 1]) >= 0 && at < pj.indexOf(order[i - 1])) bad.push('desktop-publish 的順序不對：' + k + ' 要在 ' + order[i - 1] + ' 之後') })
   if (!/--target\s+"\$TARGET"/.test(pj) || !/^ {10}TARGET:\s*\$\{\{\s*github\.sha\s*\}\}\s*$/m.test(pj)) bad.push('建 Release 的 target 要用觸發的 commit（TARGET: github.sha、--target "$TARGET"）')
   return bad
@@ -207,9 +207,9 @@ const checkSitePublish = jobs => {
   if (/gh\s+workflow\s+(?!run\b)|workflow_dispatch|firebase/.test(sj)) bad.push('site-publish 不准做 workflow run 以外的 workflow 操作或直接部署')
   const tokenSteps = stepsOf(sj).filter(st => /github\.token/.test(st))
   if (tokenSteps.length < 2 || tokenSteps.some(st => !/^ {8}env:\s*$/m.test(st) || !/^ {10}GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}\s*$/m.test(st))) bad.push('github.token 只能以 GH_TOKEN 放在步驟的 env: 底下，且至少用兩次（推送、觸發）')
-  const order = ['actions/checkout@', 'name: asn-site-files', 'tools/release/ci_site_push.mjs', 'workflow run site-deploy.yml']
+  const order = ['actions/checkout@', 'name: asn-site-files', 'release/ci_site_push.mjs', 'workflow run site-deploy.yml']
   order.forEach((k, i) => { const at = sj.indexOf(k); if (at < 0) bad.push('site-publish 缺 ' + k); else if (i > 0 && sj.indexOf(order[i - 1]) >= 0 && at < sj.indexOf(order[i - 1])) bad.push('site-publish 的順序不對：' + k + ' 要在 ' + order[i - 1] + ' 之後') })
-  if (/site\/public|latest\.json/.test(sj.replace(/tools\/release\/ci_site_push\.mjs/g, ''))) bad.push('site-publish 的 workflow 只呼叫腳本，不自己動網站檔')
+  if (/site\/public|latest\.json/.test(sj.replace(/release\/ci_site_push\.mjs/g, ''))) bad.push('site-publish 的 workflow 只呼叫腳本，不自己動網站檔')
   return bad
 }
 
@@ -454,7 +454,7 @@ test('#2022 ②-2 壞例子：desktop-publish 的每條規則都會紅（休眠�
   assert.ok(hit(mutate('TARGET: ${{ github.sha }}', 'TARGET: main'), /target 要用觸發的 commit/))
   assert.ok(hit(mutate('name: asn-site-files', 'name: asn-site-filez'), /desktop-publish 缺 name: asn-site-files/))
   assert.ok(hit(mutate('name: asn-installer-signed\n          path: signed-in', 'name: asn-installer-unsigned\n          path: signed-in'), /desktop-publish 缺 name: asn-installer-signed/))
-  assert.ok(hit(mutate('tools/release/ci_site_files.mjs', 'tools/release/other.mjs'), /缺 tools\/release\/ci_site_files\.mjs/))
+  assert.ok(hit(mutate('release/ci_site_files.mjs', 'release/other.mjs'), /缺 release\/ci_site_files\.mjs/))
   // 註解裡提到不算
   assert.deepEqual(allProblems(`${release}\n# git push; workflow run; contents: write; secrets.ASN_X\n`), [])
 })
@@ -486,7 +486,7 @@ test('#2022 ②-3 壞例子：site-publish 的每條規則都會紅，desktop-pu
   const at = release.indexOf(SP), end = release.indexOf('  # ---- 3. 官網紀錄草稿')
   assert.ok(at > 0 && end > at)
   const sub = (from, to) => { const seg = release.slice(at, end); assert.ok(seg.includes(from), `site-publish 內找不到：${from}`); return release.slice(0, at) + seg.replace(from, to) + release.slice(end) }
-  const RUN_PUSH = '          node tools/release/ci_site_push.mjs --version "$VERSION" --files site-in\n'
+  const RUN_PUSH = '          node release/ci_site_push.mjs --version "$VERSION" --files site-in\n'
   const TRIG = '          gh workflow run site-deploy.yml --ref main\n'
   assert.deepEqual(allProblems(release), [])
   // 休眠開關
@@ -532,7 +532,7 @@ test('#2022 ②-3 壞例子：site-publish 的每條規則都會紅，desktop-pu
   assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          set +e\n'), /set \+e/))
   assert.ok(hit(sub(IF, IF + '    continue-on-error: true\n'), /continue-on-error/))
   // 順序、腳本名稱、不自己動網站檔
-  assert.ok(hit(sub('tools/release/ci_site_push.mjs', 'tools/release/other.mjs'), /缺 tools\/release\/ci_site_push\.mjs/))
+  assert.ok(hit(sub('release/ci_site_push.mjs', 'release/other.mjs'), /缺 release\/ci_site_push\.mjs/))
   assert.ok(hit(sub('name: asn-site-files', 'name: asn-site-filez'), /site-publish 缺 name: asn-site-files/))
   assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          cp x site/public/index.html\n'), /不自己動網站檔/))
   // desktop-publish 原本的規則保留：不准 git push、不准 workflow run
@@ -623,7 +623,7 @@ test('各 job 的接線：desktop 建置後才 npm test 且不略過；attest �
   const d = jobs.desktop
   assert.match(d, /runs-on:\s*windows-latest/)
   assert.ok(d.indexOf('git config --global core.autocrlf false') < d.indexOf('actions/checkout@'))
-  assert.ok(d.indexOf('node scripts/release-ci.mjs') > 0 && d.indexOf('node scripts/release-ci.mjs') < d.indexOf('npm test'), 'npm test 要排在建置之後')
+  assert.ok(d.indexOf('node ../../release/release-ci.mjs') > 0 && d.indexOf('node ../../release/release-ci.mjs') < d.indexOf('npm test'), 'npm test 要排在建置之後')
   assert.match(d, /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/)
   assert.ok([...d.matchAll(/overwrite:\s*true/g)].length >= 2)
   assert.match(d, /name:\s*asn-installer-unsigned/); assert.match(d, /name:\s*asn-debug/)
@@ -668,7 +668,7 @@ test('auto 開關接線：guard 從 vars 讀、只有恰為 true 才輸出 true�
 
 test('guard 的檢查步驟都在：標籤檢查、CHANGELOG 預檢、GitHub Release 狀態、沒有別的發版 run（各至少 1 次）；不再算 Play versionCode', () => {
   const g = jobsOf(stripComments(release)).guard
-  for (const k of ['tools/release/tag_check.mjs', 'tools/release/site_record_check.mjs', 'releaseState(', 'workflows/asn-release.yml/runs']) assert.ok(g.includes(k), k)
+  for (const k of ['release/tag_check.mjs', 'release/site_record_check.mjs', 'releaseState(', 'workflows/asn-release.yml/runs']) assert.ok(g.includes(k), k)
   assert.doesNotMatch(g, /play-version|version_code|versionCode/)
 })
 
@@ -689,15 +689,15 @@ test('notify_run：needs 轉成通知文字（全成功不提 Play、guard 失�
 
 test('7 備援還在：package.json 的 release／release:play／publish:play 指向原腳本；.gitattributes 固定兩個網站檔 eol=lf；原腳本檔都在', () => {
   const scripts = JSON.parse(read('relay/asn/package.json')).scripts
-  assert.equal(scripts.release, 'node scripts/release.mjs')
-  assert.equal(scripts['release:play'], 'node scripts/release-play.mjs')
-  assert.equal(scripts['publish:play'], 'node scripts/play-upload.mjs')
+  assert.equal(scripts.release, 'node ../../release/release.mjs')
+  assert.equal(scripts['release:play'], 'node ../../release/release-play.mjs')
+  assert.equal(scripts['publish:play'], 'node ../../release/play-upload.mjs')
   const attrs = read('.gitattributes')
   for (const f of ['site/public/update/latest.json', 'site/public/index.html']) {
     assert.ok(fs.existsSync(new URL(f, root)), `${f} 不存在`)
     assert.ok(attrs.split('\n').some(l => l.trim() === `${f} text eol=lf`), `.gitattributes 缺 ${f} text eol=lf`)
   }
-  for (const f of ['relay/asn/scripts/release.mjs', 'relay/asn/scripts/release-lib.mjs', 'relay/asn/scripts/release-play.mjs', 'relay/asn/scripts/play-upload.mjs', 'relay/asn/scripts/play-version.mjs', 'relay/asn/scripts/bump.mjs', 'tools/release/github_release.mjs', 'tools/release/site_predeploy.mjs']) assert.ok(fs.existsSync(new URL(f, root)), `${f} 不見了`)
+  for (const f of ['release/release.mjs', 'release/release-lib.mjs', 'release/release-play.mjs', 'release/play-upload.mjs', 'release/play-version.mjs', 'release/bump.mjs', 'release/github_release.mjs', 'release/site_predeploy.mjs']) assert.ok(fs.existsSync(new URL(f, root)), `${f} 不見了`)
 })
 
 // ---- 壞例子：每條規則都要真的會紅 ----
@@ -715,9 +715,9 @@ test('壞例子：flow-style 的 on／permissions／needs 一律紅', () => {
 })
 
 test('壞例子 2：任何 job 加 secrets.ASN_X、加 environment: release、secrets: inherit 都會紅；註解裡提到不算；GITHUB_TOKEN 例外', () => {
-  const tagStep = '          TAG: ${{ github.ref_name }}\n        run: |\n          set -euo pipefail\n          node tools/release/tag_check.mjs'
+  const tagStep = '          TAG: ${{ github.ref_name }}\n        run: |\n          set -euo pipefail\n          node release/tag_check.mjs'
   assert.ok(flagged(mutate(tagStep, tagStep.replace('        run: |', '          X: ${{ secrets.ASN_X }}\n        run: |')), /不准出現 secrets\.ASN_X/))
-  assert.ok(flagged(mutate('          set -euo pipefail\n          node scripts/release-ci.mjs', '          set -euo pipefail\n          echo ${{ secrets.ASN_X }}\n          node scripts/release-ci.mjs'), /不准出現 secrets\.ASN_X/))
+  assert.ok(flagged(mutate('          set -euo pipefail\n          node ../../release/release-ci.mjs', '          set -euo pipefail\n          echo ${{ secrets.ASN_X }}\n          node ../../release/release-ci.mjs'), /不准出現 secrets\.ASN_X/))
   assert.ok(flagged(mutate('    timeout-minutes: 90\n', '    environment: release\n    timeout-minutes: 90\n'), /只有 desktop-sign 可以掛 environment/))
   assert.ok(flagged(mutate('  notify:\n    needs:', '  notify:\n    environment: release\n    needs:'), /只有 desktop-sign 可以掛 environment/))
   assert.ok(flagged(`${release}\n    secrets: inherit\n`, /secrets: inherit/))
@@ -768,7 +768,7 @@ test('壞例子 6：--skip-smoke／ASN_SKIP_WEZTERM／ACTIONS_STEP_DEBUG／set -
     assert.ok(!flagged(`${release}\n# ${s}\n`, new RegExp(s)), `${s} 在註解裡不該算`)
   }
   assert.ok(flagged(mutate('          npm test', '          set -x\n          npm test'), /set -x/))
-  assert.ok(flagged(mutate('          set -euo pipefail\n          node scripts/release-ci.mjs', '          node scripts/release-ci.mjs'), /set -euo pipefail 開頭/))
+  assert.ok(flagged(mutate('          set -euo pipefail\n          node ../../release/release-ci.mjs', '          node ../../release/release-ci.mjs'), /set -euo pipefail 開頭/))
 })
 
 test('壞例子：auto 開關接線拿掉、改成 != false、下游 job 沒看 auto 會紅', () => {
@@ -887,7 +887,7 @@ test('#2022 壞例子：secret 寫進 run、secret 出現在簽章步驟 env 以
   // 別的步驟（驗簽）的 env 放 secret
   assert.ok(hit(mutate('          BEFORE_SHA: ${{ steps.pre.outputs.sha }}\n', '          BEFORE_SHA: ${{ steps.pre.outputs.sha }}\n          K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\n'), /含 secrets 的步驟要剛好 1 個/))
   // 別的 job 用到 TAURI_SIGNING 的 secret，或任何別的 secret
-  assert.ok(hit(mutate('          GH_TOKEN: ${{ github.token }}\n        run: |\n          set -euo pipefail\n          node scripts/release-ci.mjs', '          GH_TOKEN: ${{ github.token }}\n          K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\n        run: |\n          set -euo pipefail\n          node scripts/release-ci.mjs'), /只有 desktop-sign 的簽章步驟可以|TAURI_SIGNING_\* 只能出現在 desktop-sign/))
+  assert.ok(hit(mutate('          GH_TOKEN: ${{ github.token }}\n        run: |\n          set -euo pipefail\n          node ../../release/release-ci.mjs', '          GH_TOKEN: ${{ github.token }}\n          K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\n        run: |\n          set -euo pipefail\n          node ../../release/release-ci.mjs'), /只有 desktop-sign 的簽章步驟可以|TAURI_SIGNING_\* 只能出現在 desktop-sign/))
   assert.ok(hit(mutate('          INSTALLER: ${{ steps.pre.outputs.name }}\n        run: |\n          set -euo pipefail\n          if [ -z', '          INSTALLER: ${{ steps.pre.outputs.name }}\n          OTHER: ${{ secrets.ASN_X }}\n        run: |\n          set -euo pipefail\n          if [ -z'), /secrets 要剛好是|用到的 secrets/))
   assert.ok(hit(mutate('TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}'), /簽章步驟的 env: 缺 TAURI_SIGNING_PRIVATE_KEY_PASSWORD/))
   // 私鑰放在命令列參數

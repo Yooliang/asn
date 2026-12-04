@@ -34,7 +34,7 @@
   - 寄件視窗名：只取 `ASN_INBOX_NAME`，沒設就是節點代號；命令列沒有任何參數能改（`--from-agent` 照舊是不認得的參數）。若行程鏈上找得到 Claude 視窗，仍以該視窗為準，不會被收件匣名蓋掉。
   - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；每視窗每小時上限（`ASN_SEND_PER_HOUR`，預設 30）照算；不能寄給自己這個視窗名。
   - 範例：`ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "大家好，我是 <節點代號>"`。測試在 `cli/tests/unattended_tests.rs`。
-- 單元範本 `relay/asn/scripts/headless/asn-inbox.service`：使用者與路徑用 `<USER>／<HOME>／<NODE_ID>` 佔位；金鑰不在單元內；`Restart=on-failure`、`RestartPreventExitStatus=3 2`。
+- 單元範本 `deploy/linux-bridge/asn-inbox.service`：使用者與路徑用 `<USER>／<HOME>／<NODE_ID>` 佔位；金鑰不在單元內；`Restart=on-failure`、`RestartPreventExitStatus=3 2`。
 - 測試：`inbox_mode::tests`（去重、ack 當下信已在檔案、寫失敗不 ack 且修好後補收、重啟重建、壞行、紀錄格式與附件、名單內容、主迴圈端到端含門鈴喚醒與退避重試、403 只試一次、done 標記）、`cli::tests::inbox_tests`、`headless::tests::收件匣旗標與環境變數`。
 - 與 Windows 版名單的差異（勘查結果）：電腦版只回報「互動式、有名字的 Claude 視窗」（`~/.claude/sessions`）＋ ASN 自己的視窗＋ ACP／Codex／Aegis 這類**橋自己轉交的引擎**。`agent-tools-detect`／`agent_tools/detect.rs` 只查「PATH 上有沒有裝 claude／pi／codex／gemini」（給設定頁安裝與登入按鈕用），**不掃執行中的程序**；所以電腦版也看不到「正在跑的 pi」。`claude -p`（`entrypoint` 不是 `cli`、沒有名字）同樣不會出現在名單，這和電腦版一致。若要「查得到有多少 pi 之類的代理在跑」，需要新增程序掃描（`/proc/*/comm` 比對 pi／codex／gemini），並決定名單怎麼命名（名單上的名字同時是收信地址）；後來已做，見下一條。
 - 執行中代理偵測（`bridge/procscan.rs`，電腦版與 `--inbox` 共用；預設開，`ASN_ROSTER_PROCS=0` 才關）：每次名單回報（60 秒）掃本機程序，列出 claude、pi、codex、gemini（agy）、grok；這類條目只顯示、不能收信、不會被接管，格式 `{name:"pi #pid", status:"running", engine, kind:"process", receivable:false, detail}`，後台與名單畫面已支援（顯示「僅顯示，無法收信」）。Linux 只列與橋同一個使用者（uid）的程序，別的使用者的程序名稱與 PID 不送出；只看行程名稱與啟動時間：行程名稱是引擎名就直接認定；執行環境是 node／bun 這類時，才讀命令列開頭的執行檔與腳本路徑來判斷引擎，其餘內容立即丟棄、不回報；不讀環境變數，不顯示模型，也不分前景背景（名字不帶括號）。說明欄寫「偵測到，未接管」與程序啟動時間（UTC，月-日 時:分）；程序結束後，下一輪名單就不再出現。Windows 另外讀命令列的 `--model／-m／--provider`，只送正規化後的值：模型是「家族＋已知等級詞＋版本號」（`claude-opus-4-5` → `claude opus 4.5`、`gpt-4o-acme-prod` → `gpt 4o`），其他字一律丟掉；供應商只送已知名稱本身（`google-vertex-acme` → `google`）；家族或供應商是 minimax 的顯示 MiniMax；第一段不是已知家族、或供應商不認得的，一律顯示「其他模型」，原值不送。橋自己的後代、同引擎父子重複、已登記成可收信視窗的程序不列；最多 50 筆。
@@ -301,9 +301,9 @@
 
 ### 2-B 部署與對照
 
-- 部署（在 `relay/asn`）：`node scripts/aegis/deploy-shadow.mjs --dry-run` 先看指令；去掉 `--dry-run` 才真的執行：本機 `npm run build:linux-bridge` → `gcloud compute scp`（`--tunnel-through-iap`）到 `~/asn-bridge/` → 遠端驗 sha256、`chmod 755`、換檔 → 安裝 `asn-bridge-shadow.service` → `daemon-reload` → `enable --now`。遠端缺 `aegis-rs.key` 就停手。換新版用 `--restart`。腳本從不讀、傳、印金鑰，也不動 `irori-relay-aegis`。
-- 單元：`relay/asn/scripts/aegis/asn-bridge-shadow.service`（`ASN_HOME=/home/cwen0708/.asn-rs`、`ASN_ENGINES=aegis`、`ASN_AEGIS_ALLOW` 與正式單元相同、`Restart=on-failure`）。刻意沒有 `Conflicts=`，兩個單元可同時跑；兩個節點各用各的金鑰與資料夾，不違反「同一把金鑰只能一個收信者」。
-- 對照：`node scripts/aegis/compare-shadow.mjs --dry-run` 先看題目；實跑時對 `aegis` 與 `aegis-rs` 各寄同一組題（預設 3 題，`--questions 檔.json`、`--rounds N` 可加量），收回覆（以 `reply_to` 對應、收到即 ack），輸出對照表。比的項目：有沒有回、回幾封（拆分）、寄件人顯示名、有沒有內容完全相同的重複回、第一封耗時是否同量級（差 20 秒內或不超過 3 倍）；不比內容。結束碼 0＝全部一致。
+- 部署（在 `relay/asn`）：`node ../../plugins/aegis/deploy-shadow.mjs --dry-run` 先看指令；去掉 `--dry-run` 才真的執行：本機 `npm run build:linux-bridge` → `gcloud compute scp`（`--tunnel-through-iap`）到 `~/asn-bridge/` → 遠端驗 sha256、`chmod 755`、換檔 → 安裝 `asn-bridge-shadow.service` → `daemon-reload` → `enable --now`。遠端缺 `aegis-rs.key` 就停手。換新版用 `--restart`。腳本從不讀、傳、印金鑰，也不動 `irori-relay-aegis`。
+- 單元：`plugins/aegis/asn-bridge-shadow.service`（`ASN_HOME=/home/cwen0708/.asn-rs`、`ASN_ENGINES=aegis`、`ASN_AEGIS_ALLOW` 與正式單元相同、`Restart=on-failure`）。刻意沒有 `Conflicts=`，兩個單元可同時跑；兩個節點各用各的金鑰與資料夾，不違反「同一把金鑰只能一個收信者」。
+- 對照：`node ../../plugins/aegis/compare-shadow.mjs --dry-run` 先看題目；實跑時對 `aegis` 與 `aegis-rs` 各寄同一組題（預設 3 題，`--questions 檔.json`、`--rounds N` 可加量），收回覆（以 `reply_to` 對應、收到即 ack），輸出對照表。比的項目：有沒有回、回幾封（拆分）、寄件人顯示名、有沒有內容完全相同的重複回、第一封耗時是否同量級（差 20 秒內或不超過 3 倍）；不比內容。結束碼 0＝全部一致。
 
 ### 2-C 驗收標準
 
@@ -473,4 +473,4 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 `bridge::tests::respond_it`（9 項，假後端＋假 worker）、`bridge::worker::tests::自動回信_*`、`headless::tests::自動回信旗標與環境變數_*`。已做「拿掉路由確認測試轉紅」：分別拿掉名單注入、交給 worker 後的 `on_sent`、回覆 `from` 正規化、不提醒自己、沒指定收件人的預設落點，各有測試轉紅。
 
-單元範本：`relay/asn/scripts/headless/asn-respond.service`。
+單元範本：`deploy/linux-bridge/asn-respond.service`。

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { defaultExe, runShot, shotCaptureSupported } from '../../scripts/shot.mjs'
+import { defaultExe, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
 import { demoUploadUrl } from '../png.mjs'
 

@@ -9,8 +9,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const rd = rel => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const PINS = JSON.parse(rd('relay/asn/scripts/wezterm-pins.json'))
-const FETCH = rd('relay/asn/scripts/fetch-wezterm.mjs')
+const PINS = JSON.parse(rd('build/wezterm-pins.json'))
+const FETCH = rd('build/fetch-wezterm.mjs')
 const BUILD_WF = rd('.github/workflows/wezterm-build.yml')
 const MUX = rd('relay/asn/src-tauri/src/launch/mux.rs')
 const TERM = rd('relay/asn/src-tauri/src/launch/term.rs')

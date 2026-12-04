@@ -5,13 +5,13 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   WHOAMI_CHAIN_PREFIX, WHOAMI_ENV_PREFIX, WHOAMI_NODE_PREFIX, WHOAMI_PID_KEY, WHOAMI_NAME_KEY, WHOAMI_NO_NAME,
-} from '../../../../tools/release/post_pending_rules.mjs'
+} from '../../../../release/post_pending_rules.mjs'
 
 const read = (rel) => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 const caller = read('../../src-tauri/src/cli/caller.rs')
 const send = read('../../src-tauri/src/cli/send.rs')
 
-test('契約：caller.rs 的 --whoami 輸出文字一改這條就會紅，要同步改代貼端的解析（tools/release/post_pending_rules.mjs），另見 #2372', () => {
+test('契約：caller.rs 的 --whoami 輸出文字一改這條就會紅，要同步改代貼端的解析（release/post_pending_rules.mjs），另見 #2372', () => {
   assert.ok(caller.includes(`"${WHOAMI_CHAIN_PREFIX}{}"`), '行程鏈判定行')
   assert.ok(caller.includes(`"${WHOAMI_ENV_PREFIX}{}"`), '環境變數備援判定行')
   assert.ok(caller.includes(`"${WHOAMI_NODE_PREFIX}{}"`), '機器節點判定行')

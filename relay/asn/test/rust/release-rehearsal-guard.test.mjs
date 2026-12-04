@@ -180,7 +180,7 @@ test('desktop：checkout 前關 autocrlf、checkout 不留憑證、帶 GH_TOKEN 
   const iCrlf = desktop.indexOf('git config --global core.autocrlf false')
   const iCheckout = desktop.indexOf('actions/checkout@')
   assert.ok(iCrlf >= 0 && iCheckout >= 0 && iCrlf < iCheckout, 'autocrlf 要在 checkout 之前關')
-  assert.match(desktop, /node scripts\/release-ci\.mjs/)
+  assert.match(desktop, /node \.\.\/\.\.\/release\/release-ci\.mjs/)
   assert.match(desktop, /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/)
   assert.ok([...src.matchAll(/persist-credentials:\s*false/g)].length >= 2, '兩個 job 的 checkout 都要 persist-credentials: false')
 })
@@ -199,7 +199,7 @@ test('android：NDK_HOME 與 ring 編譯器環境同一版、不帶 --upload、�
   const android = jobsOf(stripComments(rehearsal)).android
   assert.ok(android, '找不到 android job')
   for (const k of ['NDK_HOME=', 'CC_aarch64_linux_android=', 'AR_aarch64_linux_android=', 'CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=']) assert.ok(android.includes(k), `缺 ${k}`)
-  assert.match(android, /node scripts\/release-play\.mjs\s*$/m)
+  assert.match(android, /node \.\.\/\.\.\/release\/release-play\.mjs\s*$/m)
   assert.doesNotMatch(android, /--upload|play-upload|ASN_PLAY_SA_FILE/)
 })
 
@@ -274,7 +274,7 @@ test('壞例子：金鑰目錄落在 target/play、上傳多帶別的檔、截�
 
 test('壞例子：sh -x／bash -x 會紅，一般的 sh／bash 不會', () => {
   for (const c of ['sh -x script.sh', 'bash -x script.sh', 'bash -ex script.sh', 'bash -e -x s.sh']) assert.ok(flagged(`${good}\n      - run: ${c}\n`, /set -x/), c)
-  for (const c of ['sh script.sh', 'bash -e script.sh', 'bash "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" --no-install-recommends fonts-noto-cjk']) assert.ok(!flagged(`${good}\n      - run: ${c}\n`, /set -x/), c)
+  for (const c of ['sh script.sh', 'bash -e script.sh', 'bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk']) assert.ok(!flagged(`${good}\n      - run: ${c}\n`, /set -x/), c)
 })
 
 test('壞例子：共用 action 裡出現 curl／wget／Invoke-WebRequest 會紅，註解與別的詞不算', () => {

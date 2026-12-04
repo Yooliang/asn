@@ -1,9 +1,9 @@
-// tools/release/verify_sig.mjs（#1892 規格第 6 節第 9 點）：minisign 兩段驗證、file: 比對、反向驗證、與 latest.json 逐字相等。
+// release/verify_sig.mjs（#1892 規格第 6 節第 9 點）：minisign 兩段驗證、file: 比對、反向驗證、與 latest.json 逐字相等。
 // 黃金樣本是 Tauri 簽章工具用拋棄式金鑰產的（fixtures/sig/README.md）；另用 repo 真正的公鑰只做格式解析。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { parsePubkey, parseSig, verifySig, reverseVerify, sigMatchesLatest, verifyAll, trustedFile, main } from '../../../../tools/release/verify_sig.mjs'
+import { parsePubkey, parseSig, verifySig, reverseVerify, sigMatchesLatest, verifyAll, trustedFile, main } from '../../../../release/verify_sig.mjs'
 
 const dir = new URL('../fixtures/sig/', import.meta.url)
 const NAME = 'ASN_0.0.1_x64-setup.exe'

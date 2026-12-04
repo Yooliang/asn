@@ -1,7 +1,7 @@
 //! Linux：按需取得 WezTerm（#893 第 3 張）。無畫面主機沒有 Windows 那樣的安裝檔可以附帶，本人又未必裝了 wezterm，
 //! 所以在「開了夥伴共用終端服務、卻找不到 wezterm」時，從本 repo 自建的 GitHub release（上游版本加 ASN 修補）下載固定版本的 tar.xz 到使用者資料夾。
 //!
-//! 版本與雜湊的唯一來源是 `scripts/wezterm-pins.json`（編譯時讀入；Windows 的 fetch-wezterm.mjs 與 CI 探測腳本也讀同一份）。
+//! 版本與雜湊的唯一來源是 `build/wezterm-pins.json`（編譯時讀入；Windows 的 fetch-wezterm.mjs 與 CI 探測腳本也讀同一份）。
 //! 流程：判斷發行版 → 檢查磁碟空間 → 下載到私有暫存資料夾（有大小上限與逾時，只跟官方 GitHub 主機往來）→ **核對 SHA-256**
 //! → 解 xz（有大小上限）→ 只取兩個固定成員（一般檔案）→ 跑 `--version` 確認能執行 → 原子改名到正式位置。
 //! 任何一步失敗都清掉暫存資料夾，不自動重試。優先順序見 `wezterm::locate`：ASN_WEZTERM_DIR → PATH → 這裡取得的。
@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const PINS_JSON: &str = include_str!("../../../scripts/wezterm-pins.json");
+const PINS_JSON: &str = include_str!("../../../../../build/wezterm-pins.json");
 /// 下載基底網址（本 repo 自建的 release）。pins 裡的 `release_base` 必須等於它，網址不接受環境變數覆寫
 pub(crate) const DOWNLOAD_BASE: &str = "https://github.com/Yooliang/asn/releases/download";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);

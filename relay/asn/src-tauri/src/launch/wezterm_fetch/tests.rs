@@ -33,7 +33,7 @@ fn pins_讀得懂_版本與探測腳本_windows_腳本一致() {
         assert!(pin.tarball.starts_with(&format!("{}.", p.linux_tag)), "{k}：檔名要以 tag 開頭");
     }
     // 探測腳本（CI）用同一組版本與雜湊，不能漂開
-    let probe = include_str!("../../../../../../.github/scripts/linux-wezterm-probe.sh");
+    let probe = include_str!("../../../../../../build/wezterm/linux-wezterm-probe.sh");
     let u = &p.linux["ubuntu-22.04"];
     assert!(probe.contains(&format!("WEZTERM_VERSION='{}'", p.version)), "探測腳本的版本要等於 pins");
     assert!(probe.contains(&format!("TAR_SHA256='{}'", u.sha256)), "探測腳本的雜湊要等於 pins");
@@ -42,7 +42,7 @@ fn pins_讀得懂_版本與探測腳本_windows_腳本一致() {
     assert!(!probe.contains("github.com/wezterm/wezterm"), "探測腳本不再取上游");
     build_stem(&p).expect("linux_tag 要是 wezterm-<版本>-asn.<N>");
     // Windows 的腳本讀同一份（版本、網址都不手抄）
-    let mjs = include_str!("../../../../scripts/fetch-wezterm.mjs");
+    let mjs = include_str!("../../../../../../build/fetch-wezterm.mjs");
     assert!(mjs.contains("wezterm-pins.json") && !mjs.contains(&p.version), "fetch-wezterm.mjs 不能再手抄版本");
     assert!(!mjs.contains("github.com/wez/") && !mjs.contains("githubusercontent.com/wez/"), "網址統一用 wezterm/wezterm，且放在 pins 裡");
     // 全部取自本 repo 自建 release

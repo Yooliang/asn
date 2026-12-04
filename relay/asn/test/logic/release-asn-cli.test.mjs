@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { makeAsnCli, asnCliFail, installedAsnCli } from '../../../../tools/release/asn_cli.mjs'
+import { makeAsnCli, asnCliFail, installedAsnCli } from '../../../../release/asn_cli.mjs'
 
 const enoent = () => ({ status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawnSync asn-cli ENOENT'), { code: 'ENOENT' }) })
 const LOCAL = 'C:/Users/u/AppData/Local'

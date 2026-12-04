@@ -76,7 +76,7 @@
    "relay/asn/src-tauri/src/mailroom/self_windows.rs": 2
   },
   "R6": {
-   "tools/release/post_pending_rules.mjs": 1
+   "release/post_pending_rules.mjs": 1
   }
  }
 }

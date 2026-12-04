@@ -136,7 +136,7 @@ test('正在看才算看得到、才標已讀：通知分頁看的是通知；�
 })
 
 test('冒煙情境：通知分頁六個（412、360、大字型 × 通知內容、紅點），探測表達式語法正確', async () => {
-  const { SCENARIOS, MNOTICE_PROBES, mnoticeProbeSource } = await import('../../scripts/smoke-lib.mjs')
+  const { SCENARIOS, MNOTICE_PROBES, mnoticeProbeSource } = await import('../smoke/smoke-lib.mjs')
   const vm = await import('node:vm')
   const names = SCENARIOS.filter(s => s.probe?.mnotice).map(s => s.name)
   assert.deepEqual(names, ['m-notice-tab', 'm-notice-tab-360', 'm-notice-tab-big', 'm-notice-dot', 'm-notice-dot-360', 'm-notice-dot-big'])
@@ -144,7 +144,7 @@ test('冒煙情境：通知分頁六個（412、360、大字型 × 通知內容�
 })
 
 test('冒煙情境：舊收發室列併進通知（#895 驗收）三個（412、360，與存檔最後開著舊收發室列的 412），探測表達式語法正確、資料有五個舊寄件人', async () => {
-  const { SCENARIOS, MNOTICE_LEGACY_PROBES, mnoticeLegacyProbeSource, tableFor, probeKind } = await import('../../scripts/smoke-lib.mjs')
+  const { SCENARIOS, MNOTICE_LEGACY_PROBES, mnoticeLegacyProbeSource, tableFor, probeKind } = await import('../smoke/smoke-lib.mjs')
   const vm = await import('node:vm')
   const sc = SCENARIOS.filter(s => s.probe?.mnoticeLegacy)
   assert.deepEqual(sc.map(s => s.name), ['m-notice-legacy', 'm-notice-legacy-360', 'm-notice-legacy-lastchat'])

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { defaultExe, runShot, shotCaptureSupported } from '../../scripts/shot.mjs'
+import { defaultExe, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
 
 const ART_DIR = '/opt/cursor/artifacts/screenshots'

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as dep from '../../scripts/aegis/deploy-shadow.mjs'
-import * as cmp from '../../scripts/aegis/compare-shadow.mjs'
+import * as dep from '../../../../plugins/aegis/deploy-shadow.mjs'
+import * as cmp from '../../../../plugins/aegis/compare-shadow.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const unit = fs.readFileSync(path.join(here, '../..', 'scripts', 'aegis', 'asn-bridge-shadow.service'), 'utf8')
+const unit = fs.readFileSync(path.join(here, '../..', '../../plugins/aegis', 'asn-bridge-shadow.service'), 'utf8')
 
 test('單元：必要設定都在，且不與舊單元互斥', () => {
   assert.ok(!unit.includes('.irori-relay'.concat('/aegis')), '不共用舊資料夾')

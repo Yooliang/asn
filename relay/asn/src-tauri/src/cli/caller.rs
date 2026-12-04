@@ -418,7 +418,7 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
         Some(c) => format!("pid={} name={}", c.pid, if c.name.is_empty() { "(無名)" } else { &c.name }),
         None => "無".into(),
     };
-    // 判定行的格式是代貼端解析的契約（tools/release/post_pending_rules.mjs），視窗現名另起一行，不接在判定行後面
+    // 判定行的格式是代貼端解析的契約（release/post_pending_rules.mjs），視窗現名另起一行，不接在判定行後面
     let raw_line = |c: &Option<Caller>| c.as_ref().and_then(|c| c.raw.as_ref()).map(|r| format!("  （視窗現名：{r}）"));
     io.outln(&format!("判定（行程鏈）：{}", show(&ev.via_chain)));
     if let Some(l) = raw_line(&ev.via_chain) {

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { addChangelogSection, buildLogView, notesToLines, parseChangelog } from '../../ui/lib/update/changelog.mjs'
-import { changelogFirstSection, resolveNotes } from '../../scripts/release-lib.mjs'
+import { changelogFirstSection, resolveNotes } from '../../../../release/release-lib.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { updateStatus } from '../../ui/lib/update/update.mjs'
 
@@ -95,7 +95,7 @@ test('發版說明來源：沒給 --notes 用 CHANGELOG 最新一段（不改檔
 
 test('release.mjs --dry-run --print-notes：沒給 --notes 印 CHANGELOG 最新一段；給了印給的內容；兩者都不改 CHANGELOG', () => {
   const before = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
-  const run = extra => spawnSync(process.execPath, ['scripts/release.mjs', '--dry-run', '--print-notes', ...extra], { cwd: root, encoding: 'utf8', env: { ...process.env, ASN_UPDATER_KEY_DIR: path.join(os.tmpdir(), 'asn-no-such-key-dir') } })
+  const run = extra => spawnSync(process.execPath, ['../../release/release.mjs', '--dry-run', '--print-notes', ...extra], { cwd: root, encoding: 'utf8', env: { ...process.env, ASN_UPDATER_KEY_DIR: path.join(os.tmpdir(), 'asn-no-such-key-dir') } })
   const a = run([])
   assert.equal(a.status, 0, a.stderr)
   assert.equal(a.stdout.trim(), changelogFirstSection(realLog))

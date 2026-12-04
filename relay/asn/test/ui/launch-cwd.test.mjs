@@ -6,7 +6,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { CWD_EMPTY_HINT, CWD_MAX, mergeCwdLists, withPickedCwd } from '../../ui/lib/launch/launch-prefs.mjs'
-import { defaultExe, runShot, shotCaptureSupported } from '../../scripts/shot.mjs'
+import { defaultExe, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 

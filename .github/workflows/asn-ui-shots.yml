@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           for d in new base; do
-            (cd "$GITHUB_WORKSPACE/$d/relay/asn" && node scripts/prep.mjs)
+            (cd "$GITHUB_WORKSPACE/$d/relay/asn" && node ../../release/prep.mjs)
           done
 
       # 中文字型：不確定 runner 映像有沒有 CJK 字型（未查證）。沒有就補裝 Noto CJK；補裝失敗不讓工作紅，
@@ -80,7 +80,7 @@ jobs:
             echo "已有中文字型：$(fc-list :lang=zh | head -3)"
           else
             echo "::warning::runner 沒有中文字型，嘗試安裝 fonts-noto-cjk"
-            bash "$GITHUB_WORKSPACE/new/.github/scripts/apt-install.sh" --no-install-recommends fonts-noto-cjk || echo "::warning::中文字型安裝失敗，報告會標出警告"
+            bash "$GITHUB_WORKSPACE/new/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk || echo "::warning::中文字型安裝失敗，報告會標出警告"
           fi
 
       # 只報告：continue-on-error，結束碼不影響 PR。找不到 Chrome 等「工具自己壞了」的情況，腳本結束碼固定為 3（步驟顯示警告、摘要最上面寫明，不能當成沒有差異）。
@@ -92,7 +92,7 @@ jobs:
         working-directory: new/relay/asn
         shell: bash
         run: |
-          node scripts/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/relay/asn/ui" --new "$GITHUB_WORKSPACE/new/relay/asn/ui" --out "$RUNNER_TEMP/ui-shots" --limit 60
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/relay/asn/ui" --new "$GITHUB_WORKSPACE/new/relay/asn/ui" --out "$RUNNER_TEMP/ui-shots" --limit 60
 
       # 手機觸控目標棘輪（T3）：在 CI 上真的量一次，跟 test/golden/hit-targets-baseline.json 比；只報告（continue-on-error），
       # 有新增或惡化時步驟轉黃、摘要最上面寫明；本機要擋的檢查見 node --test test/tools/hit-targets.test.mjs（設 ASN_HIT_TARGETS_LATEST）
@@ -103,11 +103,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node scripts/hit-targets.mjs --out "$RUNNER_TEMP/ui-hit-targets"
+          node test/smoke/shots/hit-targets.mjs --out "$RUNNER_TEMP/ui-hit-targets"
           ASN_HIT_TARGETS_LATEST="$RUNNER_TEMP/ui-hit-targets/hit-targets.json" node --test test/tools/hit-targets.test.mjs
 
       # 設定項目效果紀錄（T4）：每個設定項目真的操作一次，比「假 Tauri 收到的指令、設定檔欄位差異、localStorage 差異」跟 test/golden/settings-effects.json；
-      # 只報告（continue-on-error），跟 T2、T3 一樣；有差異時步驟轉黃、摘要最上面寫明。本機重錄：ASN_GOLDEN_UPDATE=1 node scripts/settings-effects.mjs
+      # 只報告（continue-on-error），跟 T2、T3 一樣；有差異時步驟轉黃、摘要最上面寫明。本機重錄：ASN_GOLDEN_UPDATE=1 node test/smoke/shots/settings-effects.mjs
       - name: 設定項目效果紀錄（只報告）
         id: fx
         continue-on-error: true
@@ -115,7 +115,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node scripts/settings-effects.mjs --out "$RUNNER_TEMP/ui-settings-effects" 2>&1 | tee "$RUNNER_TEMP/ui-settings-effects.log"
+          node test/smoke/shots/settings-effects.mjs --out "$RUNNER_TEMP/ui-settings-effects" 2>&1 | tee "$RUNNER_TEMP/ui-settings-effects.log"
 
       - name: 報告寫進摘要
         if: always()

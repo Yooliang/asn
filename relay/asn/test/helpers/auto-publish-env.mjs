@@ -1,7 +1,7 @@
 // 自動發佈常駐程式測試共用的假環境（auto-publish-daemon.test.mjs、post-pending.test.mjs 共用）
 import path from 'node:path'
-import { REQUIRED_DEPS, runOnce } from '../../../../tools/release/auto_publish.mjs'
-import { formatPostFailedMarker } from '../../../../tools/release/asn_cli.mjs'
+import { REQUIRED_DEPS, runOnce } from '../../../../release/auto_publish.mjs'
+import { formatPostFailedMarker } from '../../../../release/asn_cli.mjs'
 
 export const REPO = path.resolve('/repo')
 export const inRepo = (p) => path.join(REPO, p)

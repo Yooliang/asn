@@ -189,7 +189,7 @@ Play 版（不設 asnDist）的合併後 manifest 已實測沒有 `REQUEST_INSTA
 
 ## 十四、App 圖示與登入畫面 logo
 
-- App 圖示用 `ui/img/logo.svg` 的機器人：自適應圖示（前景＝機器人縮在 66dp 安全區內，背景＝淺藍單色 `#DCEBFA`）＋各密度的舊版方形與圓形圖示。由 `scripts/gen-android-icons.mjs` 產生（需要 `npm i --no-save @resvg/resvg-js`），不動電腦版 `src-tauri/icons`。
+- App 圖示用 `ui/img/logo.svg` 的機器人：自適應圖示（前景＝機器人縮在 66dp 安全區內，背景＝淺藍單色 `#DCEBFA`）＋各密度的舊版方形與圓形圖示。由 `build/gen-android-icons.mjs` 產生（需要 `npm i --no-save @resvg/resvg-js`），不動電腦版 `src-tauri/icons`。
 - 登入畫面的 logo 只留一層玻璃框，機器人放大填滿。
 
 ## 十五、手機版面整修（polish）
@@ -242,7 +242,7 @@ Google Play 資料安全性申報要補：「音訊：語音或聲音錄音」�
 
 ## 十九、自動上傳 Play
 
-發版時把 Play 版 AAB 自動上傳到 Google Play「內部測試」與「封閉測試」兩條軌道並直接發布（同一個 AAB、同一個編輯、只提交一次；封閉測試失敗時降級成只發內部測試、並在通知寫 play-alpha 告警；軌道可用 `--tracks=internal,alpha` 指定），不用人去 Play Console 點。實作在 `relay/asn/scripts/play-upload.mjs`，用 Google Play Developer API（androidpublisher v3），不新增相依套件。
+發版時把 Play 版 AAB 自動上傳到 Google Play「內部測試」與「封閉測試」兩條軌道並直接發布（同一個 AAB、同一個編輯、只提交一次；封閉測試失敗時降級成只發內部測試、並在通知寫 play-alpha 告警；軌道可用 `--tracks=internal,alpha` 指定），不用人去 Play Console 點。實作在 `release/play-upload.mjs`，用 Google Play Developer API（androidpublisher v3），不新增相依套件。
 
 **指令**（在 `relay/asn`）：
 

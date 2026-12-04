@@ -1,5 +1,5 @@
 // 大頭貼（純函式，介面與測試共用）：
-//   1. 自動產生：DiceBear 的 shapes 風格（離線，由 scripts/prep.mjs 打包成 ui/vendor/dicebear.mjs），
+//   1. 自動產生：DiceBear 的 shapes 風格（離線，由 release/prep.mjs 打包成 ui/vendor/dicebear.mjs），
 //      種子＝好友 id（`節點/視窗名`），每人固定、不同人不同。
 //   2. 設備上傳的大頭貼：96×96、png 或 webp、≤ 32 KB 的 data URL；上傳前與收到時都要檢查格式與大小。
 //   3. 顯示規則：AI 視窗（在名單上）→ 夥伴自己換的頭像（asn avatar set），沒有就自動產生；不在名單上的寄件人 → 用他那台設備上傳的圖，沒有就自動產生；

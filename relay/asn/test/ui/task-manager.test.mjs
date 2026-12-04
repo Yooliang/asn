@@ -262,7 +262,7 @@ test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在',
 })
 
 test('冒煙情境：工作管理員 Aero 與現代各一張，探測表達式語法正確', async () => {
-  const { SCENARIOS, TASKMGR_PROBES, taskmgrProbeSource, tableFor, probeKind } = await import('../../scripts/smoke-lib.mjs')
+  const { SCENARIOS, TASKMGR_PROBES, taskmgrProbeSource, tableFor, probeKind } = await import('../smoke/smoke-lib.mjs')
   const vm = await import('node:vm')
   const sc = SCENARIOS.filter(s => s.probe?.taskmgr)
   assert.deepEqual(sc.map(s => s.name), ['list-taskmgr-aero', 'list-taskmgr-modern'])

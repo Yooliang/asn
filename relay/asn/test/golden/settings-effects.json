@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "設定項目效果紀錄（#1763 T4）。每筆＝一個控制項真的操作一次後：假 Tauri 收到的指令、設定檔 me 的欄位差異、localStorage 差異。在舊程式上錄，搬完用同一份驗收。重錄：ASN_GOLDEN_UPDATE=1 node scripts/settings-effects.mjs",
+ "note": "設定項目效果紀錄（#1763 T4）。每筆＝一個控制項真的操作一次後：假 Tauri 收到的指令、設定檔 me 的欄位差異、localStorage 差異。在舊程式上錄，搬完用同一份驗收。重錄：ASN_GOLDEN_UPDATE=1 node test/smoke/shots/settings-effects.mjs",
  "scenarios": [
   "list-set-me-aero",
   "list-set-devices-aero",

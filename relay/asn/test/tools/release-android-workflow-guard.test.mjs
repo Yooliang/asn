@@ -7,8 +7,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { statusFromNeeds } from '../../../../tools/release/notify_run.mjs'
-import { JOBS, GUARD_STEPS } from '../../../../tools/release/notify_status.mjs'
+import { statusFromNeeds } from '../../../../release/notify_run.mjs'
+import { JOBS, GUARD_STEPS } from '../../../../release/notify_status.mjs'
 
 const root = new URL('../../../../', import.meta.url)
 const FILE = '.github/workflows/asn-release-android.yml'
@@ -279,7 +279,7 @@ test('各 job 的接線：android-build 不帶 --upload、開硬擋、NDK 固定
   const jobs = jobsOf(stripComments(wf))
   const b = jobs['android-build']
   assert.match(b, /ASN_REQUIRE_UPLOAD_KEY:\s*'1'/)
-  assert.match(b, /node scripts\/release-play\.mjs\s*$/m)
+  assert.match(b, /node \.\.\/\.\.\/release\/release-play\.mjs\s*$/m)
   assert.doesNotMatch(b, /--upload|play-upload|ASN_PLAY_SA_FILE|--skip-smoke/)
   assert.match(b, /ASN_NDK_VERSION:\s*\d+\.\d+\.\d+/)
   for (const k of ['NDK_HOME=', 'CC_aarch64_linux_android=', 'AR_aarch64_linux_android=', 'CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=', 'test -x']) assert.ok(b.includes(k), `缺 ${k}`)
@@ -295,8 +295,8 @@ test('各 job 的接線：android-build 不帶 --upload、開硬擋、NDK 固定
 
 test('guard：標籤檢查帶 --prefix android-v；算 version_code；查的是 android workflow 的 run；沒有 CHANGELOG 官網預檢與 Release 狀態檢查（那是電腦版的事）', () => {
   const g = jobsOf(stripComments(wf)).guard
-  assert.match(g, /node tools\/release\/tag_check\.mjs "\$TAG" --prefix android-v/)
-  assert.match(g, /playVersionCode/); assert.ok(g.includes('scripts/play-version.mjs'))
+  assert.match(g, /node release\/tag_check\.mjs "\$TAG" --prefix android-v/)
+  assert.match(g, /playVersionCode/); assert.ok(g.includes('./release/play-version.mjs'))   // 這一步在倉庫根目錄跑 node -e，路徑從根算
   assert.ok(g.includes('workflows/asn-release-android.yml/runs'))
   assert.doesNotMatch(g, /workflows\/asn-release\.yml|site_record_check|releaseState|github_release/)
 })
@@ -344,11 +344,11 @@ test('壞例子：flow-style 的 on／permissions／needs 一律紅', () => {
 })
 
 test('壞例子 2：guard 加 secrets、白名單 job 拿到別的 secret／少一個、secrets 放進 run、secrets: inherit、environment 搬走或亂加都會紅；註解與 GITHUB_TOKEN 不算', () => {
-  const tagStep = '          TAG: ${{ github.ref_name }}\n        run: |\n          set -euo pipefail\n          node tools/release/tag_check.mjs'
+  const tagStep = '          TAG: ${{ github.ref_name }}\n        run: |\n          set -euo pipefail\n          node release/tag_check.mjs'
   assert.ok(flagged(mutate(tagStep, tagStep.replace('        run: |', '          X: ${{ secrets.ASN_X }}\n        run: |')), /job guard 的 secrets/))
   assert.ok(flagged(mutate('SA_B64: ${{ secrets.ASN_PLAY_SA_JSON_B64 }}', 'SA_B64: ${{ secrets.ASN_PLAY_UPLOAD_PASSWORD }}'), /secrets 要是/))
   assert.ok(flagged(mutate('          UPLOAD_PASSWORD: ${{ secrets.ASN_PLAY_UPLOAD_PASSWORD }}\n', ''), /job android-build 的 secrets/))
-  assert.ok(flagged(mutate('          set -euo pipefail\n          node scripts/release-play.mjs', '          set -euo pipefail\n          echo ${{ secrets.ASN_PLAY_UPLOAD_PASSWORD }}\n          node scripts/release-play.mjs'), /secrets 只能放在 env/))
+  assert.ok(flagged(mutate('          set -euo pipefail\n          node ../../release/release-play.mjs', '          set -euo pipefail\n          echo ${{ secrets.ASN_PLAY_UPLOAD_PASSWORD }}\n          node ../../release/release-play.mjs'), /secrets 只能放在 env/))
   assert.ok(flagged(mutate('  notify:\n    needs:', '  notify:\n    environment: release\n    needs:'), /job notify 的 environment/))
   assert.ok(flagged(mutate('    environment: release\n    timeout-minutes: 60\n', '    timeout-minutes: 60\n'), /job android-build 的 environment 要是 release/))
   assert.ok(flagged(`${wf}\n    secrets: inherit\n`, /secrets: inherit/))
@@ -377,21 +377,21 @@ test('壞例子 5：notify 拿掉 if: always()／少 needs；android-build 缺 p
   assert.ok(flagged(mutate('      - android-build\n      - android-upload\n    if: always()', '      - android-build\n    if: always()'), /notify 的 needs 缺 android-upload/))
   assert.ok(flagged(mutate('    needs:\n      - guard\n      - preflight-play\n    if:', '    needs:\n      - guard\n    if:'), /android-build 的 needs 缺 preflight-play/))
   assert.ok(flagged(mutate('      - guard\n      - android-build\n    if:', '      - guard\n    if:'), /android-upload 要在 android-build 之後/))
-  assert.ok(flagged(mutate('node scripts/release-play.mjs\n', 'node scripts/release-play.mjs --upload\n'), /android-build 不准/))
-  assert.ok(flagged(mutate('node scripts/play-upload.mjs --check-only', 'node scripts/play-upload.mjs'), /preflight-play 要只跑/))
-  assert.ok(flagged(mutate('          node tools/release/notify_run.mjs', '          node scripts/play-upload.mjs\n          node tools/release/notify_run.mjs'), /play-upload 只能在/))
+  assert.ok(flagged(mutate('node ../../release/release-play.mjs\n', 'node ../../release/release-play.mjs --upload\n'), /android-build 不准/))
+  assert.ok(flagged(mutate('node ../../release/play-upload.mjs --check-only', 'node ../../release/play-upload.mjs'), /preflight-play 要只跑/))
+  assert.ok(flagged(mutate('          node release/notify_run.mjs', '          node ../../release/play-upload.mjs\n          node release/notify_run.mjs'), /play-upload 只能在/))
 })
 
 test('壞例子 6：--skip-smoke／ACTIONS_STEP_DEBUG／set -x 會紅；拿掉 RUNNER_DEBUG 檢查或 if: always() 的 rm -f 會紅；多行 run 沒有 set -euo pipefail 會紅；註解裡提到不算', () => {
   for (const s of ['--skip-smoke', 'ASN_SKIP_WEZTERM', 'ACTIONS_STEP_DEBUG']) {
-    assert.ok(flagged(mutate('          node scripts/release-play.mjs', `          node scripts/release-play.mjs ${s}`), new RegExp(s)), s)
+    assert.ok(flagged(mutate('          node ../../release/release-play.mjs', `          node ../../release/release-play.mjs ${s}`), new RegExp(s)), s)
     assert.ok(!flagged(`${wf}\n# ${s}\n`, new RegExp(s)), `${s} 在註解裡不該算`)
   }
-  assert.ok(flagged(mutate('          node scripts/release-play.mjs', '          set -x\n          node scripts/release-play.mjs'), /set -x/))
+  assert.ok(flagged(mutate('          node ../../release/release-play.mjs', '          set -x\n          node ../../release/release-play.mjs'), /set -x/))
   assert.ok(flagged(mutate('        run: rm -f "$RUNNER_TEMP/play-sa.json"\n\n  # ---- 2.', '        run: echo done\n\n  # ---- 2.'), /job preflight-play 要有 if: always/))
   assert.ok(flagged(mutate('        run: rm -f "$RUNNER_TEMP/play-key/upload.jks"', '        run: echo "$RUNNER_TEMP/play-key/upload.jks"'), /job android-build 要有 if: always/))
   assert.ok(flagged(wf.replaceAll('RUNNER_DEBUG', 'XRUNNER'), /RUNNER_DEBUG/))
-  assert.ok(flagged(mutate('          set -euo pipefail\n          node scripts/release-play.mjs', '          node scripts/release-play.mjs'), /set -euo pipefail 開頭/))
+  assert.ok(flagged(mutate('          set -euo pipefail\n          node ../../release/release-play.mjs', '          node ../../release/release-play.mjs'), /set -euo pipefail 開頭/))
 })
 
 test('壞例子：auto 開關接線拿掉、改成 != false、下游 job 沒看 auto、version_code 輸出拿掉、縮排有 tab 或奇數空白會紅', () => {
@@ -440,7 +440,7 @@ const fontProblems = src => {
   const problems = []
   const font = b.indexOf('name: 檢查中文字型')
   const java = b.indexOf('actions/setup-java@')
-  const smoke = b.indexOf('node scripts/release-play.mjs')
+  const smoke = b.indexOf('node ../../release/release-play.mjs')
   if (font < 0) problems.push('android-build 沒有「檢查中文字型」那一步')
   if (!/\$\(fc-list :lang=zh\)/.test(b)) problems.push('沒有用 fc-list :lang=zh 檢查中文字型')
   if (!/apt-install\.sh"? --no-install-recommends fonts-noto-cjk/.test(b)) problems.push('沒有用共用的 apt-install.sh 補裝 fonts-noto-cjk')

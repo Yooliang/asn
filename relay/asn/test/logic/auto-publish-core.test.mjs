@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { decide, applyResult, emptyState, seed, acknowledge, compareVersions, validateState } from '../../../../tools/release/auto_publish_core.mjs'
+import { decide, applyResult, emptyState, seed, acknowledge, compareVersions, validateState } from '../../../../release/auto_publish_core.mjs'
 
 // 已播種（起點 0.0.0，等於什麼舊版都不擋）的乾淨 state
 const seededState = () => seed(emptyState(), { since: { desktop: '0.0.0', linux: '0.0.0' }, now: 0 }).state

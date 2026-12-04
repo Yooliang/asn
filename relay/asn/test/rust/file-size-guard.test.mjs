@@ -15,7 +15,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const BASELINE = path.join(ROOT, 'test', 'file-size-baseline.json')
 const LIMIT = 800
 const TEST_LIMIT = 500
-const DIRS = ['src-tauri/src', 'src-tauri/tests', 'ui', 'scripts', 'test']
+const DIRS = ['src-tauri/src', 'src-tauri/tests', 'ui', 'scripts', 'test', '../../build', '../../ci', '../../plugins', '../../release']   // 4b：原本 scripts/ 的腳本搬到 test/smoke 與倉庫根的 build／ci／plugins／release（舊的 scripts 保留，資料夾沒了就略過）
 const EXTS = new Set(['.rs', '.mjs', '.js', '.css'])
 const SKIP_DIRS = new Set(['node_modules', 'target', 'dist', 'gen', '.git'])
 

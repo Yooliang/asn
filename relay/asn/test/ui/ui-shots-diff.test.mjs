@@ -8,11 +8,11 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import zlib from 'node:zlib'
-import { SCENARIOS } from '../../scripts/smoke-lib.mjs'
+import { SCENARIOS } from '../smoke/smoke-lib.mjs'
 import {
   DEFAULT_COLOR_TOLERANCE, DEFAULT_PIXEL_TOLERANCE, cjkProbeSource, cjkVerdict, clockSource, compareImages, coverage, crc32, decodePng, diffLines, encodePng,
   formatReport, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioGroup, shotScenarios, sideBySide, snapshotSource, strictFailed, toolBroken, UNSTABLE_SCENARIOS,
-} from '../../scripts/ui-shots-lib.mjs'
+} from '../smoke/shots/ui-shots-lib.mjs'
 
 // 合成圖：fn(x, y) -> [r, g, b, a]
 const make = (w, h, fn) => { const data = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set(fn(x, y), (y * w + x) * 4); return { width: w, height: h, data } }
@@ -242,7 +242,7 @@ test('報告：工具壞了時最上面有醒目橫幅；0 個情境不印「有
 test('主程式：找不到瀏覽器＝結束碼 3（不是 0），並寫出帶橫幅的報告與 ::warning::（不論有沒有 --strict）', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-shots-nobrowser-'))
   const ui = fileURLToPath(new URL('../../ui/', import.meta.url))
-  const script = fileURLToPath(new URL('../../scripts/ui-shots.mjs', import.meta.url))
+  const script = fileURLToPath(new URL('../smoke/shots/ui-shots.mjs', import.meta.url))
   for (const extra of [[], ['--strict']]) {
     const r = spawnSync(process.execPath, [script, '--base', ui, '--new', ui, '--out', dir, '--browser', path.join(dir, 'no-such-chrome.exe'), ...extra], { encoding: 'utf8' })
     assert.equal(r.status, 3, `${extra.join(' ')}：${r.stdout}${r.stderr}`)

@@ -40,7 +40,7 @@ export function closeAtEnd() {
 
 let fastClass = null
 
-/** 空資料庫的匯出檔：執行器（tools/run-root-tests.mjs）有給共用快取目錄（ROOT_TESTS_SHARED_DIR）就整批只建一次、各支讀同一份；
+/** 空資料庫的匯出檔：執行器（ci/run-root-tests.mjs）有給共用快取目錄（ROOT_TESTS_SHARED_DIR）就整批只建一次、各支讀同一份；
  *  檔名帶 PGlite 版本與檔案大小，換版自動重建；先寫暫存檔再改名，並行的幾支同時建也不會讀到寫一半的檔。這份檔只讀不改，不構成測試之間的共用狀態。
  *  沒有共用目錄（例如直接 node --test 單支）就在這支程序裡建一份。 */
 async function seedDump(PGlite, base, dist) {

@@ -1,7 +1,7 @@
-// tools/release/notify_status.mjs（#1892 規格 2.3）：2.3 表每一列一個案例，含混合優先序、skipped 分辨、auto=false 靠 guard.result 區分。
+// release/notify_status.mjs（#1892 規格 2.3）：2.3 表每一列一個案例，含混合優先序、skipped 分辨、auto=false 靠 guard.result 區分。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { JOBS, JOB_NAME, GUARD_STEPS, autoEnabled, notifyStatus } from '../../../../tools/release/notify_status.mjs'
+import { JOBS, JOB_NAME, GUARD_STEPS, autoEnabled, notifyStatus } from '../../../../release/notify_status.mjs'
 
 const ok = Object.fromEntries(JOBS.map(j => [j, 'success']))
 const RUN = 'https://github.com/Yooliang/asn/actions/runs/1'
@@ -261,7 +261,7 @@ test('Linux：guard 失敗帶步驟名、auto=false 略過；預設（全 job）
   has(notifyStatus({ guardResult: 'failure', guardStep: '標籤與版本檔' }), '卡在：標籤與版本檔')
   has(l({}, { auto: 'false' }), '【發版略過】')
   has(r({}), '未簽章安裝檔已就緒；Play 內部測試已就緒')
-  const { statusFromNeeds } = await import('../../../../tools/release/notify_run.mjs')
+  const { statusFromNeeds } = await import('../../../../release/notify_run.mjs')
   const needs = { guard: { result: 'success', outputs: { auto: 'true', version: '0.2.38' } }, linux: { result: 'success' }, 'attest-linux': { result: 'success' } }
   has(statusFromNeeds(needs, { runUrl: RUN }), 'Linux 未簽章安裝檔已就緒')
   has(statusFromNeeds({ ...needs, linux: { result: 'failure' }, 'attest-linux': { result: 'skipped' } }, { runUrl: RUN }), 'Linux 版失敗')
@@ -294,7 +294,7 @@ test('內部測試（上傳 job）失敗仍是整體失敗，alpha 結果不蓋�
 })
 
 test('statusFromNeeds：android-upload 的 outputs.alpha_status／alpha_kind 對應到通知文字', async () => {
-  const { statusFromNeeds } = await import('../../../../tools/release/notify_run.mjs')
+  const { statusFromNeeds } = await import('../../../../release/notify_run.mjs')
   const base = over => ({ guard: { result: 'success', outputs: { auto: 'true', version: '0.2.38' } }, ...Object.fromEntries(PLAY.map(j => [j, { result: 'success' }])), ...over })
   has(statusFromNeeds(base({ 'android-upload': { result: 'success', outputs: { alpha_status: 'ok', alpha_kind: '' } } }), { runUrl: RUN }), '內部測試已就緒、封閉測試已就緒')
   const f = statusFromNeeds(base({ 'android-upload': { result: 'success', outputs: { alpha_status: 'failed', alpha_kind: 'permission' } } }), { runUrl: RUN })

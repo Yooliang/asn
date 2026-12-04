@@ -28,7 +28,7 @@ test('接線：pager 掛 moving 與 transitionend；位移一變（不是手指�
 })
 
 test('冒煙截圖前等滑頁停下來：沒有 pager 直接過；動畫跑完、will-change 拿掉才截；一直沒停算失敗', async () => {
-  const { pagerSettleSource, PAGER_SETTLE_WAIT_MS } = await import('../../scripts/smoke-lib.mjs')
+  const { pagerSettleSource, PAGER_SETTLE_WAIT_MS } = await import('../smoke/smoke-lib.mjs')
   assert.ok(PAGER_SETTLE_WAIT_MS > PAGER_SETTLE_MS, '等的時間要比逾時保險長')
   const run = async (pager, raf = true) => {
     const g = globalThis

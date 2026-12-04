@@ -6,7 +6,7 @@
 ; 密碼小幫手 asn-askpass.exe（git／ssh 要密碼時才被呼叫）同樣處理，原因相同。
 ; 只動我們自己的 asn-cli 與 asn-askpass，不碰其他程序。
 ;
-; 0.2.0 起附帶 WezTerm（$INSTDIR\wezterm 底下 7 個檔，清單與 scripts/fetch-wezterm.mjs 的 WEZTERM_FILES 一致，測試會核對）。
+; 0.2.0 起附帶 WezTerm（$INSTDIR\wezterm 底下 7 個檔，清單與 build/fetch-wezterm.mjs 的 WEZTERM_FILES 一致，測試會核對）。
 ; 夥伴的窗格跑在 mux-server 底下、ASN 關掉也不停，所以更新時 mux-server、conpty.dll、OpenConsole.exe 多半還被占用；
 ; 看畫面的 wezterm-gui.exe 與 EGL dll 也可能被占用。處理方式同上：改名成 .old 再放新檔，舊的程序繼續跑到下次重開
 ; （見 docs/design/WEZTERM.md 第十一節第 8 點）。

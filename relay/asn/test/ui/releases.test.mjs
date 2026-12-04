@@ -56,5 +56,5 @@ test('接線：電腦版與手機版都走 site_releases 指令；介面不 fetc
   const list = read('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js')
   assert.match(m, /loadReleases\(f => mobileSiteApi\.releases\(f\)/)   // 指令名在出口 mobileSiteApi（#2106 ⑪）；電腦版的 siteReleases 在 transport
   for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js', 'ui/lib/update/releases.mjs']) assert.doesNotMatch(read(f), /fetch\([^)]*supabase/, f)
-  assert.doesNotMatch(read('scripts/prep.mjs'), /changelog\.(json|mjs)/)
+  assert.doesNotMatch(read('../../release/prep.mjs'), /changelog\.(json|mjs)/)
 })

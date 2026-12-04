@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { buildTree, treeView, toggleCollapsed, isCollapsed, muxKey, ROOT_KEY, TREE_TEXT } from '../../ui/lib/tasks/task-tree.mjs'
 import { confirmView, createTaskManager, initialState, mergeRows, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
 import { TaskTree, nodeFields } from '../../ui/lib/tasks/task-tree-view.mjs'
-import { taskmgrSnapshot } from '../../scripts/smoke-lib.mjs'
+import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 const NOW = 1_800_000_000_000

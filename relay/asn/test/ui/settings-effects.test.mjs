@@ -1,11 +1,11 @@
 // #1763 T4：設定項目效果紀錄（test/golden/settings-effects.json）的守門測試。
-// 真的比對要開瀏覽器（scripts/settings-effects.mjs，約 11 分鐘，掛在 asn-ui-shots.yml）；這支測試是不開瀏覽器的那一半：
+// 真的比對要開瀏覽器（test/smoke/shots/settings-effects.mjs，約 11 分鐘，掛在 asn-ui-shots.yml）；這支測試是不開瀏覽器的那一半：
 //  1. golden 檔本身：格式、排序、不重複、沒有金鑰或真實帳號、每個設定分類（電腦 SETTING_CATS、手機 MOBILE_SETTING_KEYS）都有紀錄
 //  2. 平台專屬標記：只有電腦有的分類全標「電腦專屬」；手機的項目不會被標成電腦專屬
 //  3. SETTING_OPS 對照：電腦設定元件會送出的每個 op，不是已有控制項走過（golden 的 acts），就是明列在 UNDRIVEN 並寫原因；兩邊都不放就紅
 //  4. 比對與正規化的純邏輯（改指令名會被抓到、時間被遮掉、預設值寫入被扣掉…）
 //  5. 若設了 ASN_SETTINGS_EFFECTS_LATEST（指到 settings-effects.mjs --out 產生的 json），順便跟 golden 比
-// 重錄 golden：ASN_GOLDEN_UPDATE=1 node scripts/settings-effects.mjs（只在「使用者看得到的效果」確定要改時用）。
+// 重錄 golden：ASN_GOLDEN_UPDATE=1 node test/smoke/shots/settings-effects.mjs（只在「使用者看得到的效果」確定要改時用）。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
-import { baselineMe, compareEffects, diffPrefs, diffStorage, dropNoise, entryId, findSecrets, maskTime, sortEntries, stripDefaultWrites } from '../../scripts/settings-effects-lib.mjs'
+import { baselineMe, compareEffects, diffPrefs, diffStorage, dropNoise, entryId, findSecrets, maskTime, sortEntries, stripDefaultWrites } from '../smoke/shots/settings-effects-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
@@ -146,7 +146,7 @@ test('預設值跟著寫：同一平台多個控制項的存檔裡值都一樣�
 })
 
 const latestPath = process.env.ASN_SETTINGS_EFFECTS_LATEST
-test('最新量測跟 golden 一致（要設 ASN_SETTINGS_EFFECTS_LATEST 才跑）', { skip: !latestPath && '沒有最新量測結果（先 node scripts/settings-effects.mjs --out <資料夾>，再把 ASN_SETTINGS_EFFECTS_LATEST 指到 <資料夾>/settings-effects.json）' }, () => {
+test('最新量測跟 golden 一致（要設 ASN_SETTINGS_EFFECTS_LATEST 才跑）', { skip: !latestPath && '沒有最新量測結果（先 node test/smoke/shots/settings-effects.mjs --out <資料夾>，再把 ASN_SETTINGS_EFFECTS_LATEST 指到 <資料夾>/settings-effects.json）' }, () => {
   const latest = JSON.parse(fs.readFileSync(latestPath, 'utf8'))
   const r = compareEffects(golden, latest)
   assert.deepEqual({ missing: r.missing, extra: r.extra, changed: r.changed.map(c => c.id) }, { missing: [], extra: [], changed: [] })

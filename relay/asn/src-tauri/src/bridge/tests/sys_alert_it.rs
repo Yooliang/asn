@@ -538,13 +538,13 @@ fn 對照表三方一致_橋的表_通知種類表三_自動發佈的類別_後�
         assert_eq!(code_of(cause), Some(code.as_str()));
     }
     // 自動發佈那邊的類別全集（把底線換回連字號）
-    let publish = read_repo("tools/release/auto_publish.mjs");
+    let publish = read_repo("release/auto_publish.mjs");
     let line = publish.lines().find(|l| l.starts_with("export const ALERT_CAUSES")).expect("找不到 ALERT_CAUSES");
     let mut causes: Vec<String> = line.split('\'').skip(1).step_by(2).map(str::to_string).collect();
     let mut mine_causes: Vec<String> = mine.iter().map(|(a, _)| a.clone()).collect();
     causes.sort();
     mine_causes.sort();
-    assert_eq!(causes, mine_causes, "和 tools/release/auto_publish.mjs 的 ALERT_CAUSES 逐項相同");
+    assert_eq!(causes, mine_causes, "和 release/auto_publish.mjs 的 ALERT_CAUSES 逐項相同");
     // 通知種類.md 表三
     let doc = read_repo("docs/通知種類.md");
     let t3 = doc.split("## 表三").nth(1).expect("找不到表三");

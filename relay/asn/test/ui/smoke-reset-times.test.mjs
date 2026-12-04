@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import { BAR_PROBES, QUOTA_PROBES, SCENARIOS, barProbeSource, mcardsProbeSource, probeKind, probeSource, resetRoster, shotPath, tableFor } from '../../scripts/smoke-lib.mjs'
+import { BAR_PROBES, QUOTA_PROBES, SCENARIOS, barProbeSource, mcardsProbeSource, probeKind, probeSource, resetRoster, shotPath, tableFor } from '../smoke/smoke-lib.mjs'
 import { resetWhen } from '../../ui/lib/account/account-quota.mjs'
 
 test('大按鈕探測式：去掉「▾」的正規式保留 \s（不會變成字母 s）', () => {

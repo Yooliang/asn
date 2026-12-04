@@ -1,7 +1,7 @@
 // 測試用的「真的掛載」小工具：在 node 內用 happy-dom 造一個 window／document，把 Vue 的 global build 當 globalThis.Vue，
 // 讓 UI 元件（template 是字串、在執行時編譯、靠 globalThis.Vue）可以真的掛載、用 querySelector 查詢、dispatch 事件、收 emit。
 // 用法：const m = mountComponent(SettingsPanel, { st, catKey: 'update' }); await m.trigger(m.find('input'), 'change', { checked: false }); m.emitted('act')
-// 限制：happy-dom 不排版——getBoundingClientRect 全是 0、沒有 CSS 檔的樣式；尺寸、溢出、觸控目標大小要用真瀏覽器探測（scripts/smoke-probes）。
+// 限制：happy-dom 不排版——getBoundingClientRect 全是 0、沒有 CSS 檔的樣式；尺寸、溢出、觸控目標大小要用真瀏覽器探測（test/smoke/probes）。
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import { Window } from 'happy-dom'

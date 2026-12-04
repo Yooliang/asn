@@ -6,7 +6,7 @@
   "identifier": "tw.yooliang.asn",
   "build": {
     "frontendDist": "../ui",
-    "beforeBuildCommand": "node scripts/prep.mjs"
+    "beforeBuildCommand": "node ../../release/prep.mjs"
   },
   "app": {
     "withGlobalTauri": true,

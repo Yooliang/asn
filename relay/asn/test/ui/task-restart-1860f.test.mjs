@@ -7,7 +7,7 @@ import { treeView, restartAsnText, restartMuxText, TREE_TEXT, ROOT_KEY, muxKey }
 import { createTaskManager, initialState, mergeRows, viewRow, RESUME_WAIT_MS, ASN_RESTART_WAIT_MS } from '../../ui/lib/tasks/task-manager.mjs'
 import { TaskTree } from '../../ui/lib/tasks/task-tree-view.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
-import { taskmgrSnapshot } from '../../scripts/smoke-lib.mjs'
+import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 

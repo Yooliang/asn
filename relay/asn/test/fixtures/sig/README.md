@@ -1,6 +1,6 @@
 # 驗簽黃金樣本
 
-`tools/release/verify_sig.mjs` 的測試資料，由 **Tauri 簽章工具**（`@tauri-apps/cli` 2.12.3 的 `tauri signer`）用**拋棄式金鑰**產出，不是真正的更新簽章金鑰：
+`release/verify_sig.mjs` 的測試資料，由 **Tauri 簽章工具**（`@tauri-apps/cli` 2.12.3 的 `tauri signer`）用**拋棄式金鑰**產出，不是真正的更新簽章金鑰：
 
 - `ASN_0.0.1_x64-setup.exe`：4096 位元組的假安裝檔（開頭 `MZ`，其餘由固定種子的 sha256 鏈產生，內容固定）
 - `ASN_0.0.1_x64-setup.exe.sig`：上面那個檔的簽章（base64 外殼）

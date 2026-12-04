@@ -5,8 +5,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
-import { makeStableTracker, waitUntil, settleSnapshotSource, SETTLE_QUIET_MS, SETTLE_QUIET_LATE_MS, LATE_QUIET_SCENARIOS, quietMsFor, motionMedia, BAR_PROBES, EXCLUDED_PAGES, GROUP_ITEMS, groupProbeSource, probeEntry, probeKind, MASK_PROBES, barProbeSource, probeSource, PARTNER_ME, SCENARIOS, browserCandidates, fakeTable, findBrowser, injectSource, maskProbeSource, mountCheckSource, parseSmokeArgs, pathOf, selectScenarios, tableFor } from '../../scripts/smoke-lib.mjs'
-import { SKIP_WARNING, smokeGate, splitSkipFlag } from '../../scripts/smoke-gate.mjs'
+import { makeStableTracker, waitUntil, settleSnapshotSource, SETTLE_QUIET_MS, SETTLE_QUIET_LATE_MS, LATE_QUIET_SCENARIOS, quietMsFor, motionMedia, BAR_PROBES, EXCLUDED_PAGES, GROUP_ITEMS, groupProbeSource, probeEntry, probeKind, MASK_PROBES, barProbeSource, probeSource, PARTNER_ME, SCENARIOS, browserCandidates, fakeTable, findBrowser, injectSource, maskProbeSource, mountCheckSource, parseSmokeArgs, pathOf, selectScenarios, tableFor } from '../smoke/smoke-lib.mjs'
+import { SKIP_WARNING, smokeGate, splitSkipFlag } from '../smoke/smoke-gate.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -183,11 +183,11 @@ test('三支發版腳本都在打包前接了關卡；package.json 有 smoke:ui'
     const a = s.indexOf(first), b = s.indexOf(second)
     assert.ok(a > 0 && b > 0 && a < b, `${file}：${first} 要在 ${second} 之前`)
   }
-  order('scripts/release.mjs', 'requireSmokeGate({', "'scripts/bump.mjs'")
-  order('scripts/release-android.mjs', 'requireSmokeGate({', "'scripts/prep.mjs'")
-  order('scripts/release-play.mjs', 'requireSmokeGate({', "'scripts/prep.mjs'")
-  order('scripts/release-play.mjs', 'requireSmokeGate({', 'keytool')
-  for (const f of ['release', 'release-android', 'release-play']) assert.ok(!read(`scripts/${f}.mjs`).includes('canSkip: false'), `${f} 的失敗訊息要提到 --skip-smoke（關卡本體在 release-files.mjs，test/release-files.test.mjs 鎖訊息）`)
+  order('../../release/release.mjs', 'requireSmokeGate({', "'../../release/bump.mjs'")
+  order('../../release/release-android.mjs', 'requireSmokeGate({', "'../../release/prep.mjs'")
+  order('../../release/release-play.mjs', 'requireSmokeGate({', "'../../release/prep.mjs'")
+  order('../../release/release-play.mjs', 'requireSmokeGate({', 'keytool')
+  for (const f of ['release', 'release-android', 'release-play']) assert.ok(!read(`../../release/${f}.mjs`).includes('canSkip: false'), `${f} 的失敗訊息要提到 --skip-smoke（關卡本體在 release-files.mjs，test/release-files.test.mjs 鎖訊息）`)
 })
 
 test('固定 6 顆大按鈕情境（#539）：閒置 Claude、離線 Claude、ACP 各一，6 顆依序、反灰狀態；表達式語法正確', async () => {
@@ -443,7 +443,7 @@ test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，8
 })
 
 test('額度選單（#1512 A）：冒煙用的手機文字和按鈕字，跟電腦端 claude_screen.rs 送出的固定字一致', async () => {
-  const { USAGE_MENU_TEXT, USAGE_MENU_LABELS } = await import('../../scripts/smoke-probes/usageMenu.mjs')
+  const { USAGE_MENU_TEXT, USAGE_MENU_LABELS } = await import('../smoke/probes/usageMenu.mjs')
   const rs = srcModule('launch/claude_screen.rs')
   const constOf = name => JSON.parse(rs.match(new RegExp(`pub const ${name}: &str = ("[^"]*");`))[1])
   assert.equal(USAGE_MENU_TEXT, constOf('PHONE_USAGE_TEXT'))
@@ -457,7 +457,7 @@ test('motionMedia：沒帶 reducedMotion 明確設 no-preference，帶了才設 
   assert.equal(val({ reducedMotion: true }), 'reduce')
   assert.equal(motionMedia({}).features.length, 1)
   // smoke-ui.mjs 對每個情境都要送出這個設定（不能再包在 if (sc.reducedMotion) 裡）
-  assert.match(read('scripts/smoke-ui.mjs').replace(/\r\n/g, '\n'), /^ *await S\('Emulation\.setEmulatedMedia', motionMedia\(sc\)\)$/m)
+  assert.match(read('test/smoke/smoke-ui.mjs').replace(/\r\n/g, '\n'), /^ *await S\('Emulation\.setEmulatedMedia', motionMedia\(sc\)\)$/m)
 })
 
 test('#1974 等待：條件成立就往下，不多睡', async () => {

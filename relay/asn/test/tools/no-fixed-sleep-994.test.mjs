@@ -6,11 +6,11 @@
 //   await waitFor(() => emitted('act').length === 1, { what: '送出 act' })
 // 事件有明確訊號（Promise、emit、回呼）時，直接 await 那個訊號，連輪詢都不用。
 //
-// 基準：test/golden/fixed-sleeps-baseline.json（每個檔案現有幾處）。少了：把基準更新成新的數字（node scripts/fixed-sleeps.mjs --update）。
+// 基準：test/golden/fixed-sleeps-baseline.json（每個檔案現有幾處）。少了：把基準更新成新的數字（node ci/fixed-sleeps.mjs --update）。
 // 多了、或新檔案出現：紅燈；請改用 waitFor，不要更新基準。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { countFixedSleeps, scanFixedSleeps, readBaseline } from '../../scripts/fixed-sleeps.mjs'
+import { countFixedSleeps, scanFixedSleeps, readBaseline } from '../../../../ci/fixed-sleeps.mjs'
 
 test('#994 棘輪：測試裡睡固定毫秒數的處數，沒有任何檔案比基準多、沒有新檔案', t => {
   const base = readBaseline(), cur = scanFixedSleeps()
@@ -20,7 +20,7 @@ test('#994 棘輪：測試裡睡固定毫秒數的處數，沒有任何檔案比
     if (n > allowed) worse.push(`${f}：現在 ${n} 處，基準 ${allowed} 處${f in base ? '' : '（新檔案）'}`)
   }
   for (const [f, allowed] of Object.entries(base)) if ((cur[f] ?? 0) < allowed) better.push(`${f}：${allowed} → ${cur[f] ?? 0}`)
-  if (better.length) t.diagnostic(`有檔案的固定等待減少了，請執行 node scripts/fixed-sleeps.mjs --update 更新基準：${better.join('；')}`)
+  if (better.length) t.diagnostic(`有檔案的固定等待減少了，請執行 node ../../ci/fixed-sleeps.mjs --update 更新基準：${better.join('；')}`)
   assert.deepEqual(worse, [], `測試不要用固定毫秒數睡著等條件：改用 test/helpers/wait-for.mjs 的 waitFor（輪詢條件、有上限），或直接 await 事件本身。\n${worse.join('\n')}`)
 })
 
@@ -45,7 +45,7 @@ test('#994 基準檔的形狀：鍵是 test/ 底下存在的檔案、數字是�
   const fs = await import('node:fs')
   const base = readBaseline()
   const keys = Object.keys(base)
-  assert.deepEqual(keys, [...keys].sort(), '基準檔的鍵要排序（node scripts/fixed-sleeps.mjs --update 產生）')
+  assert.deepEqual(keys, [...keys].sort(), '基準檔的鍵要排序（node ../../ci/fixed-sleeps.mjs --update 產生）')
   for (const [f, n] of Object.entries(base)) {
     assert.ok(Number.isInteger(n) && n > 0, `${f}：次數要是正整數（0 的檔案不要留在基準裡）`)
     assert.ok(fs.existsSync(new URL(`../../${f}`, import.meta.url)), `${f}：檔案已不存在，請更新基準`)

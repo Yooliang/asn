@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { readDevToolsPort, parseDevToolsPort } from '../../scripts/devtools-port.mjs'
+import { readDevToolsPort, parseDevToolsPort } from '../smoke/lib/devtools-port.mjs'
 
 const err = code => Object.assign(new Error(`${code}: resource busy or locked, open 'DevToolsActivePort'`), { code })
 const GOOD = '53117\n/devtools/browser/0b5c6f0e-1111-2222-3333-444455556666\n'
@@ -59,8 +59,8 @@ test('#1954 真檔案：寫一份 Chrome 格式的檔（CRLF 也行），讀出�
 })
 
 test('#1954 開瀏覽器的腳本都經 launchBrowser 取得偵錯連線，而 launchBrowser 用 readDevToolsPort（兄弟副本不留直接讀檔）', () => {
-  const read = f => fs.readFileSync(new URL(`../../scripts/${f}`, import.meta.url), 'utf8')
-  for (const f of ['smoke-ui.mjs', 'ui-shots.mjs', 'hit-targets.mjs', 'settings-effects.mjs']) {
+  const read = f => fs.readFileSync(new URL(`../smoke/${f}`, import.meta.url), 'utf8')
+  for (const f of ['smoke-ui.mjs', 'shots/ui-shots.mjs', 'shots/hit-targets.mjs', 'shots/settings-effects.mjs']) {
     const src = read(f)
     assert.match(src, /makeBrowserSession\(/, `${f} 要經 makeBrowserSession（它再經 launchBrowser）開瀏覽器`)
     assert.match(src, /session\.run\(/, `${f} 要用 session.run 取得偵錯連線（run 內部呼叫 start）`)

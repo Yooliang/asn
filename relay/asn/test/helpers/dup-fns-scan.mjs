@@ -1,7 +1,7 @@
 // 找「逐位元組相同」的頂層函式（只看正式碼）：給重複函式守門（test/tools/dup-fns-guard.test.mjs）用。
 //   Rust：src-tauri/src 底下每支非測試檔的 column-0 `fn`（pub／pub(crate)／pub(super)／async／const／unsafe 都算），
 //         從函式那一行到 column-0 的 `}`（單行函式就是那一行）；第一個 `#[cfg(test)] mod x {` 之後不算。
-//   JS：  ui、scripts 底下每支 .mjs／.js 的 column-0 `function`（含 export、async），以及 column-0 的 `const x = (…) => {`（多行箭頭函式），
+//   JS：  ui、test/smoke、build、ci、plugins、release（原 scripts）底下每支 .mjs／.js 的 column-0 `function`（含 export、async），以及 column-0 的 `const x = (…) => {`（多行箭頭函式），
 //         同樣到 column-0 的 `}`。
 // 比對時去掉開頭的可見度／export，文件註解與屬性不算；換行統一成 \n。
 // 兩種比法：
@@ -13,6 +13,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const SKIP_DIRS = new Set(['node_modules', 'target', 'dist', 'gen', '.git', 'vendor'])
+// JS 掃描範圍（相對 relay/asn）：畫面，加上原本放在 scripts/ 的各腳本（4b 搬到 test/smoke 與倉庫根的 build／plugins／release／ci）。
+// release／ci 還混著原本在 tools、.github/scripts 的檔（搬前不在掃描範圍），所以這兩個資料夾只列原本在 scripts/ 的檔，掃描範圍和搬前一樣
+const JS_DIRS = ['ui', 'test/smoke', '../../build', '../../plugins']
+const JS_FILES = [
+  ...['bump', 'play-upload', 'play-version', 'prep', 'release-android-lib', 'release-android', 'release-ci', 'release-files', 'release-lib', 'release-play', 'release'].map(n => `../../release/${n}.mjs`),
+  ...['fixed-sleeps', 'run-tests', 'test-audit'].map(n => `../../ci/${n}.mjs`),
+]
 
 function walk(dir, exts, out) {
   if (!fs.existsSync(dir)) return out
@@ -77,12 +84,11 @@ export function scanFunctions(root) {
     const fns = scanFile(rel, fs.readFileSync(f, 'utf8'), [RS_HEAD], b => b.replace(/^pub(?:\([^)]*\))? /, ''), rustStop)
     for (const x of fns) out.push({ lang: 'rs', ...x })
   }
-  for (const d of ['ui', 'scripts']) {
-    for (const f of walk(path.join(root, d), new Set(['.mjs', '.js']), [])) {
-      const rel = path.relative(root, f).split(path.sep).join('/')
-      const fns = scanFile(rel, fs.readFileSync(f, 'utf8'), [JS_HEAD, JS_ARROW], b => b.replace(/^export /, ''), null)
-      for (const x of fns) out.push({ lang: 'js', ...x })
-    }
+  const jsFiles = [...JS_DIRS.flatMap(d => walk(path.join(root, d), new Set(['.mjs', '.js']), [])), ...JS_FILES.map(f => path.join(root, f)).filter(f => fs.existsSync(f))]
+  for (const f of jsFiles) {
+    const rel = path.relative(root, f).split(path.sep).join('/')
+    const fns = scanFile(rel, fs.readFileSync(f, 'utf8'), [JS_HEAD, JS_ARROW], b => b.replace(/^export /, ''), null)
+    for (const x of fns) out.push({ lang: 'js', ...x })
   }
   return out
 }

@@ -4,7 +4,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { cfRanges } from '../../tools/gen-cf-ranges.mjs'
+import { cfRanges } from '../gen-sql/gen-cf-ranges.mjs'
 
 const FILE = '20261126100000_launcher_models.sql'
 const sql = fs.readFileSync(new URL(`../migrations/${FILE}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -178,7 +178,7 @@ export function assertCoversCf(text, file) {
   for (const [a, b] of cfRanges()) {
     for (let cp = a; cp <= b; cp++) {
       if (!ranges.some(([x, y]) => cp >= x && cp <= y)) {
-        assert.fail(`${file} 的 Cf 區間沒涵蓋 ${uplus(cp)}。請用 tools/gen-cf-ranges.mjs 另寫一支新的 migration 更新 relay.sanitize_launcher_models，不要改已套用的舊檔`)
+        assert.fail(`${file} 的 Cf 區間沒涵蓋 ${uplus(cp)}。請用 supabase/gen-sql/gen-cf-ranges.mjs 另寫一支新的 migration 更新 relay.sanitize_launcher_models，不要改已套用的舊檔`)
       }
     }
   }

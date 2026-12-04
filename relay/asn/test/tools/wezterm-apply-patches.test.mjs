@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const root = new URL('../../../../', import.meta.url)
-const SCRIPT = fileURLToPath(new URL('.github/scripts/wezterm-apply-patches.sh', root))
+const SCRIPT = fileURLToPath(new URL('build/wezterm/wezterm-apply-patches.sh', root))
 const REAL_DIR = fileURLToPath(new URL('patches/wezterm', root))
 
 function findBash() {
@@ -132,13 +132,13 @@ test('真的 patches/wezterm：清單和 .patch 一一對應，numstat 解析的
 })
 
 test('#1992 長鏈紅燈對照用明確的 #7706 commit，不靠 HEAD~1（多一份修補時語意才不會變）', () => {
-  const s = fs.readFileSync(new URL('../../../../.github/scripts/wezterm-procinfo-cycle-test.sh', import.meta.url), 'utf8')
+  const s = fs.readFileSync(new URL('../../../../build/wezterm/wezterm-procinfo-cycle-test.sh', import.meta.url), 'utf8')
   assert.ok(!/HEAD~1/.test(s.replace(/^\s*#.*$/gm, '')), '程式行不能再用 HEAD~1')
 })
 
 test('#2006 產物的 SOURCE.txt 照實寫出 ASN 修補：Linux 包列出套了哪些修補，用詞統一為「ASN 修補」，不再寫「只多套用 #7706」', () => {
-  const rd = p => fs.readFileSync(new URL(`../../../../.github/${p}`, import.meta.url), 'utf8')
-  const linux = rd('scripts/wezterm-build-linux.sh'), prep = rd('scripts/wezterm-release-prepare.sh'), wf = rd('workflows/wezterm-build.yml')
+  const rd = p => fs.readFileSync(new URL(`../../../../${p}`, import.meta.url), 'utf8')
+  const linux = rd('build/wezterm/wezterm-build-linux.sh'), prep = rd('build/wezterm/wezterm-release-prepare.sh'), wf = rd('.github/workflows/wezterm-build.yml')
   for (const [n, s] of [['wezterm-build-linux.sh', linux], ['wezterm-release-prepare.sh', prep], ['wezterm-build.yml', wf]]) {
     assert.ok(!/只多套用上游 #7706）/.test(s), `${n} 還寫「只多套用上游 #7706」`)
     assert.ok(!/ASN 補丁/.test(s), `${n} 用詞要統一成「ASN 修補」`)
@@ -146,7 +146,7 @@ test('#2006 產物的 SOURCE.txt 照實寫出 ASN 修補：Linux 包列出套了
 })
 
 test('#2008 Linux SOURCE.txt 的修補清單：兩份以上用「、」接起來是合法 UTF-8（實際跑腳本裡那條管線）', { skip: SKIP }, () => {
-  const src = fs.readFileSync(new URL('../../../../.github/scripts/wezterm-build-linux.sh', import.meta.url), 'utf8')
+  const src = fs.readFileSync(new URL('../../../../build/wezterm/wezterm-build-linux.sh', import.meta.url), 'utf8')
   const code = src.split(/\r?\n/).filter(l => !/^\s*#/.test(l)).join('\n')
   assert.ok(!/paste -sd/.test(code), '不能用 paste -sd 接多位元組分隔字（coreutils 8.x 會拆開）')
   const line = src.split(/\r?\n/).find(l => l.startsWith('ASN_PATCHES='))
@@ -167,5 +167,5 @@ test('#1897 補丁 0003：窗格環境守門與心跳實測接進 workflow（拿
   const iExec = patch.indexOf('SimpleExecutor::new()'), iStart = patch.indexOf('asn_heartbeat::start(asn_heartbeat_path)')
   assert.ok(iExec > 0 && iStart > iExec, 'start 必須排在 SimpleExecutor::new() 之後')
   // 不新增相依
-  const wf = rd('.github/workflows/wezterm-build.yml'), lin = rd('.github/scripts/wezterm-build-linux.sh')
+  const wf = rd('.github/workflows/wezterm-build.yml'), lin = rd('build/wezterm/wezterm-build-linux.sh')
 })

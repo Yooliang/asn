@@ -1,4 +1,4 @@
-// 復發報告（紀律 九.1）：例行報告的「本期復發幾件」由 .github/scripts/recur-report.mjs 算，定義和 PR 範本檢查同一套
+// 復發報告（紀律 九.1）：例行報告的「本期復發幾件」由 ci/recur-report.mjs 算，定義和 PR 範本檢查同一套
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -6,11 +6,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { DEFAULT_REF, LOG_FORMAT, fixesIn, formatReport, parseArgs, parseLog, recurrencesIn } from '../../../../.github/scripts/recur-report.mjs'
-import { recurrenceHits, scanRecurrences } from '../../../../.github/scripts/pr-checklist.mjs'
+import { DEFAULT_REF, LOG_FORMAT, fixesIn, formatReport, parseArgs, parseLog, recurrencesIn } from '../../../../ci/recur-report.mjs'
+import { recurrenceHits, scanRecurrences } from '../../../../ci/pr-checklist.mjs'
 
 const root = new URL('../../../../', import.meta.url)
-const SCRIPT = fileURLToPath(new URL('.github/scripts/recur-report.mjs', root))
+const SCRIPT = fileURLToPath(new URL('ci/recur-report.mjs', root))
 
 // 下面每一筆都是這個 repo 主線上真的提交（提交日期＋標題，2026-11-27 從 git log 取出，照進主線的先後；中間無關的提交略去），直接寫死當固定資料。
 const REAL = [
@@ -174,7 +174,7 @@ test('命令列：參數不對、讀不到歷史，都講白話並以結束碼 1
     const noSince = run(dir)
     assert.equal(noSince.status, 1)
     assert.match(noSince.stderr, /要給 --since 起始日/)
-    assert.match(noSince.stderr, /用法：node \.github\/scripts\/recur-report\.mjs --since/)
+    assert.match(noSince.stderr, /用法：node ci\/recur-report\.mjs --since/)
     assert.equal(noSince.stdout, '')
     const badRef = run(dir, '--since', '2026-11-06', '--ref', 'origin/main')   // 這個臨時 repo 沒有 origin/main
     assert.equal(badRef.status, 1)

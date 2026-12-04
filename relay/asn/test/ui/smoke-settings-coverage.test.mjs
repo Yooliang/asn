@@ -6,7 +6,7 @@ import test from 'node:test'
 import vm from 'node:vm'
 import { MOBILE_SETTING_KEYS, mobileSettingTitle } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
-import { SCENARIOS, SET_SCENARIOS, SET_STATE_GAPS, SET_STATE_MATRIX, injectSource, probeKind, probeSource, tableFor } from '../../scripts/smoke-lib.mjs'
+import { SCENARIOS, SET_SCENARIOS, SET_STATE_GAPS, SET_STATE_MATRIX, injectSource, probeKind, probeSource, tableFor } from '../smoke/smoke-lib.mjs'
 
 const SKINS = ['aero', 'modern', 'line']
 const PHONE_360 = ['look', 'update', 'notify', 'about']

@@ -471,7 +471,7 @@ test('#2479 R2：事件的 target 對 currentTarget 排除；全域 window 只�
   assert.equal(rs('R2', 'fn a(){ if e.target == e.current_target {} }'), 1)
   const line = 'if (e.source === window) f()'
   for (const file of ['relay/asn/ui/pages/m/m.js', 'relay/asn/ui/lib/x.mjs', 'site/app.js']) assert.equal(count('R2', file, line), 0, file)
-  for (const file of ['relay/pi-extension/x.mjs', 'relay/claude-mod/hooks/x.ts', 'supabase/functions/_shared/x.ts', 'tools/release/x.mjs']) assert.equal(count('R2', file, line), 1, file)
+  for (const file of ['relay/pi-extension/x.mjs', 'relay/claude-mod/hooks/x.ts', 'supabase/functions/_shared/x.ts', 'release/x.mjs']) assert.equal(count('R2', file, line), 1, file)
 })
 
 test('#2479 詞表：from_window、p_partner_agent、p_src_agent、find_by_agent 各規則抓得到', () => {

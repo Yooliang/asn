@@ -159,7 +159,7 @@ type RunKind = 'asn-term-native' | 'asn-term-pi' | 'acp-channel' | 'raw-cli-wind
 
 ### 2.4 測試現況（「行為不變」的證明要靠這些）
 
-- 前端：`relay/asn/scripts/run-tests.mjs` 跑 `test/*.test.mjs`（`npm test`）。與本計畫直接相關的有 `core.test.mjs`、`partner.test.mjs`（目錄一致性）、`partner-launch-ui.test.mjs`、`launch-*.test.mjs`、`mobile-launch*.test.mjs`、`partner-ops*.test.mjs`。
+- 前端：`ci/run-tests.mjs` 跑 `test/*.test.mjs`（`npm test`）。與本計畫直接相關的有 `core.test.mjs`、`partner.test.mjs`（目錄一致性）、`partner-launch-ui.test.mjs`、`launch-*.test.mjs`、`mobile-launch*.test.mjs`、`partner-ops*.test.mjs`。
 - Rust：`npm run test:rust`（`cargo test`）。`launch/term.rs` 內建大量情境測試（`:3300` 起），畫面判斷有真實畫面樣本（例如 `tests/fixtures/term-screens/`，`term.rs:4409` 引用）。
 - **覆蓋缺口（審查指出，以 grep 估計，不是精確數）**：Rust `#[test]` 約 2300 個，其中 `term.rs` 約 152、`claude_screen.rs` 約 30、`perm_remote.rs` 約 7；`bridge/engines/acp_agy.rs`、`acp_worker.rs` 都是 **0**。畫面樣本只有 Claude 與 pi，**沒有 agy、grok、codex**。所以「樣本對照結果相同」這種證明在這三家身上等於空轉，必須先補，見 §5.0。
 - 另有 `launch/auto_resume.rs:489-499` 用 `include_str!` 掃原始碼的守門測試，這是現成的「靜態守門」寫法，本計畫的守門測試沿用。

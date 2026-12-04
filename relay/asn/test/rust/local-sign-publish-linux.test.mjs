@@ -1,4 +1,4 @@
-// tools/release/local_sign_publish.mjs 的 Linux 模式（--platform linux，實作在 linux_publish.mjs）。
+// release/local_sign_publish.mjs 的 Linux 模式（--platform linux，實作在 linux_publish.mjs）。
 // 風格同 local-sign-publish.test.mjs：全部注入假函式，不連網、不碰真金鑰；簽章用測試自己產的拋棄式金鑰。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,11 +6,11 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { localSignPublish, parseArgs } from '../../../../tools/release/local_sign_publish.mjs'
-import { LINUX_WORKFLOW, mergeLinuxLatest, patchLinuxLinks } from '../../../../tools/release/linux_publish.mjs'
-import { attachToRelease, INSTALLER_FILE_RE } from '../../../../tools/release/github_release.mjs'
-import { verifyOnlineLinux } from '../../../../tools/release/verify_online.mjs'
-import { buildZip } from '../../../../tools/release/zip_lite.mjs'
+import { localSignPublish, parseArgs } from '../../../../release/local_sign_publish.mjs'
+import { LINUX_WORKFLOW, mergeLinuxLatest, patchLinuxLinks } from '../../../../release/linux_publish.mjs'
+import { attachToRelease, INSTALLER_FILE_RE } from '../../../../release/github_release.mjs'
+import { verifyOnlineLinux } from '../../../../release/verify_online.mjs'
+import { buildZip } from '../../../../release/zip_lite.mjs'
 
 const V = '0.2.38'
 const TAG = `linux-v${V}`
@@ -41,7 +41,7 @@ const INDEX = `<html>\n<body>\n<section id="download">\n  <div>\n        <a clas
 function world(mod = () => {}) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'lin-repo-'))
   const wr = (rel, t) => { const f = path.join(repo, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t) }
-  wr('tools/release/FIREBASE_TOOLS_VERSION', '15.35.0\n')
+  wr('release/FIREBASE_TOOLS_VERSION', '15.35.0\n')
   wr('site/public/update/latest.json', LATEST_TEXT)
   wr('site/public/index.html', INDEX)
   const app = Buffer.concat([Buffer.from('AI'), crypto.randomBytes(900)])

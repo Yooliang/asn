@@ -1,11 +1,11 @@
-// #2022 ②-2：CI 產官網檔（tools/release/ci_site_files.mjs）與本機版共用的 site_files.mjs。
+// #2022 ②-2：CI 產官網檔（release/ci_site_files.mjs）與本機版共用的 site_files.mjs。
 // 用真的 release-lib 與固定輸入；網路用假的 fetch，寫檔用記憶體。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { run, parseArgs } from '../../../../tools/release/ci_site_files.mjs'
-import { buildSiteFiles, fetchOnlineLatest, versionNotBackProblem, compareVersions, SiteFilesError } from '../../../../tools/release/site_files.mjs'
-import { compareVersions as localCompare } from '../../../../tools/release/local_sign_publish.mjs'
-import { installerUrl } from '../../scripts/release-lib.mjs'
+import { run, parseArgs } from '../../../../release/ci_site_files.mjs'
+import { buildSiteFiles, fetchOnlineLatest, versionNotBackProblem, compareVersions, SiteFilesError } from '../../../../release/site_files.mjs'
+import { compareVersions as localCompare } from '../../../../release/local_sign_publish.mjs'
+import { installerUrl } from '../../../../release/release-lib.mjs'
 
 const SIG = 'dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZQpGSVhFRC1TSUctVEVTVA==\n'
 const CHANGELOG = '# 記錄\n\n## 0.2.50（2026-11-22）\n- 新功能：測試。\n\n## 0.2.49（2026-11-21）\n- 舊的。\n'
@@ -105,7 +105,7 @@ test('ci_site_files.parseArgs：缺參數、多餘參數、參數沒值都丟錯
 
 test('github_release.mjs 的 --target：不是 40 位就在碰 gh 之前停下（CI 上用 github.sha，不靠本機 git 查遠端分支）', async () => {
   const { spawnSync } = await import('node:child_process')
-  const script = new URL('../../../../tools/release/github_release.mjs', import.meta.url)
+  const script = new URL('../../../../release/github_release.mjs', import.meta.url)
   const r = spawnSync(process.execPath, [script.pathname.replace(/^\/([A-Za-z]:)/, '$1'), '--version', '0.2.50', '--exe', 'ASN_0.2.50_x64-setup.exe', '--sig', 'ASN_0.2.50_x64-setup.exe.sig', '--target', 'abc123'], { encoding: 'utf8', env: { PATH: '' } })
   assert.equal(r.status, 1)
   assert.match(r.stderr, /--target 要是完整的 40 位/)

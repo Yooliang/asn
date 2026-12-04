@@ -1,8 +1,8 @@
-// tools/release/verify_online.mjs（#1892 規格 2.5 第 9 步）：線上核對。注入 fetch 與 sleep，不連網、不真的等。
+// release/verify_online.mjs（#1892 規格 2.5 第 9 步）：線上核對。注入 fetch 與 sleep，不連網、不真的等。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
-import { verifyOnline } from '../../../../tools/release/verify_online.mjs'
+import { verifyOnline } from '../../../../release/verify_online.mjs'
 import { skillVersionInfo } from '../../../../site/make-skill-version.mjs'
 
 const V = '0.2.37'

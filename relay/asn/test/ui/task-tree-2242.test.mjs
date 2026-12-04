@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { treeView } from '../../ui/lib/tasks/task-tree.mjs'
 import { mergeRows, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
 import { TaskTree, TaskNode } from '../../ui/lib/tasks/task-tree-view.mjs'
-import { taskmgrSnapshot } from '../../scripts/smoke-lib.mjs'
+import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 const NOW = 1_800_000_000_000

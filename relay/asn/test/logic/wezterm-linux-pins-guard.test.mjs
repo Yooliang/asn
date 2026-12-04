@@ -8,8 +8,8 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import {
   EXPECTED_MEMBERS, planFromPins, parseTar, memberProblems, bytesProblems, sha256Hex, verifyLinuxPins, attestationArgs,
-} from '../../../../tools/release/wezterm_linux_pins.mjs'
-import { main, realIo } from '../../../../tools/release/verify_wezterm_linux_pins.mjs'
+} from '../../../../release/wezterm_linux_pins.mjs'
+import { main, realIo } from '../../../../release/verify_wezterm_linux_pins.mjs'
 
 /** 打一個 ustar tar（未壓縮）。members: [{name, type='0', data='', link=''}] */
 function makeTar(members) {

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { planPlatforms, loadRules, PLATFORMS, latestTag, collectFromTags, renderTable, changedFilesSince } from '../../../../tools/release/platform_plan.mjs'
+import { planPlatforms, loadRules, PLATFORMS, latestTag, collectFromTags, renderTable, changedFilesSince } from '../../../../release/platform_plan.mjs'
 
 const rules = loadRules()
 const plan = changes => planPlatforms({ changes, rules })
@@ -32,7 +32,7 @@ test('#4523 不看 diff 內容猜平台：沒有安卓字樣的 Rust 檔照樣�
 
 test('只動 tools、.github、docs、test：都不打', () => {
   const r = plan([
-    { file: 'tools/release/tag_check.mjs' }, { file: '.github/workflows/asn-release.yml' },
+    { file: 'release/tag_check.mjs' }, { file: '.github/workflows/asn-release.yml' },
     { file: 'docs/開發紀律.md' }, { file: 'relay/asn/test/a.test.mjs' }, { file: 'tests/x.test.mjs' },
   ])
   assert.deepEqual(tagged(r), [])
@@ -155,13 +155,36 @@ test('#1979 二審：搬檔（rename）時舊路徑也要算進去（真的 git�
 })
 
 test('#2010 WezTerm 相關路徑：pins＝電腦＋Linux、fetch-wezterm＝只有電腦、patches/wezterm 與 .gitattributes＝不發', () => {
-  assert.deepEqual(tagged(plan([{ file: 'relay/asn/scripts/wezterm-pins.json' }])), ['desktop', 'linux'])
-  assert.deepEqual(tagged(plan([{ file: 'relay/asn/scripts/fetch-wezterm.mjs' }])), ['desktop'])
+  assert.deepEqual(tagged(plan([{ file: 'build/wezterm-pins.json' }])), ['desktop', 'linux'])
+  assert.deepEqual(tagged(plan([{ file: 'build/fetch-wezterm.mjs' }])), ['desktop'])
   for (const f of ['patches/wezterm/0001-procinfo-build-proc-iterative.patch', 'patches/wezterm/manifest.txt', '.gitattributes']) {
     const r = plan([{ file: f }])
     assert.deepEqual(r.unknown, [], f)
     assert.deepEqual(tagged(r), [], f)
   }
+})
+
+// 12-04 目錄整理（#2479 4b）：腳本從 relay/asn/scripts、tools、.github/scripts 搬到 release／build／ci／test/smoke；
+// 新位置的判法要跟舊位置一致，舊位置的規則留著（舊標籤之間的改動紀錄裡還有舊路徑）
+test('#2479 4b 腳本新位置：WezTerm pins 與抓取腳本維持原判法，發版／CI／測試工具都不發', () => {
+  assert.deepEqual(tagged(plan([{ file: 'build/wezterm-pins.json' }])), ['desktop', 'linux'], 'pins 仍是電腦＋Linux')
+  assert.deepEqual(tagged(plan([{ file: 'build/fetch-wezterm.mjs' }])), ['desktop'], 'fetch-wezterm 仍只有電腦')
+  for (const f of [
+    'release/release.mjs', 'release/platform_plan.mjs', 'release/platform-rules.json', 'release/auto_publish.mjs',
+    'ci/run-tests.mjs', 'ci/test-audit.mjs', 'ci/premerge-check.mjs', 'ci/apt-install.sh',
+    'relay/asn/test/smoke/smoke-ui.mjs', 'relay/asn/test/smoke/probes/bar.mjs', 'relay/asn/test/smoke/shots/ui-shots.mjs', 'relay/asn/test/smoke/lib/cdp-lib.mjs',
+    'build/gen-android-icons.mjs', 'build/wezterm/wezterm-src-prepare.sh',
+  ]) {
+    const r = plan([{ file: f }])
+    assert.deepEqual(r.unknown, [], `${f} 不該判斷不出來`)
+    assert.deepEqual(tagged(r), [], `${f} 不進安裝檔`)
+  }
+  // prep／bump 在舊位置沒有規則（判斷不出來＝三個都打），搬家後維持三個都打，不因為搬進 release/ 就悄悄變成不發版
+  for (const f of ['release/prep.mjs', 'release/bump.mjs']) assert.deepEqual(tagged(plan([{ file: f }])), ['desktop', 'linux', 'android'], `${f} 維持三個平台都打`)
+  // 舊位置的規則還在：舊標籤之間的改動紀錄用得到
+  assert.deepEqual(tagged(plan([{ file: 'relay/asn/scripts/wezterm-pins.json' }])), ['desktop', 'linux'])
+  assert.deepEqual(tagged(plan([{ file: 'relay/asn/scripts/fetch-wezterm.mjs' }])), ['desktop'])
+  assert.deepEqual(tagged(plan([{ file: 'tools/release/tag_check.mjs' }])), [])
 })
 
 test('#2010 驗收：v0.2.44..v0.2.45 這段改動（真的 git）判成電腦＋Linux，不是三平台全打', (t) => {

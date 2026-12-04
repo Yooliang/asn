@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { injectSource, tableFor, SCENARIOS, mtermviewFrames } from '../../scripts/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { injectSource, tableFor, SCENARIOS, mtermviewFrames } from '../smoke/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const tag = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, `找不到 ${start}`); return src.slice(i, src.indexOf('</chat-pane>', i)) }

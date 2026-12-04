@@ -6,9 +6,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { requireUploadKey, uploadKeyProblem } from '../../scripts/release-android-lib.mjs'
+import { requireUploadKey, uploadKeyProblem } from '../../../../release/release-android-lib.mjs'
 
-const script = new URL('../../scripts/release-play.mjs', import.meta.url)
+const script = new URL('../../../../release/release-play.mjs', import.meta.url)
 const scriptPath = script.pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const src = fs.readFileSync(script, 'utf8').replace(/\r\n/g, '\n')
 

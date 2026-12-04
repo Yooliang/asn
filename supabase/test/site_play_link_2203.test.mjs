@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { buildSiteFiles } from '../../tools/release/site_files.mjs'
-import { patchLinuxLinks } from '../../tools/release/linux_publish.mjs'
+import { buildSiteFiles } from '../../release/site_files.mjs'
+import { patchLinuxLinks } from '../../release/linux_publish.mjs'
 
 const PLAY = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
 const index = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'site', 'public', 'index.html'), 'utf8')

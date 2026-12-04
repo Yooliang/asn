@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runOnce, toRuns, parseArgs, checkWorktree, checkStartup, runCommand, realDeps, resolveStatePath, REPO_ROOT, acquireLock, WORKFLOWS, REQUIRED_DEPS, BLOCKED_NOTICE_MS, GH_FAIL_NOTICE_MS } from '../../../../tools/release/auto_publish.mjs'
-import { CONHOST_NO_WINDOW_FLAG } from '../../../../tools/release/auto_publish_start.mjs'
-import { formatPostFailedMarker, parsePostFailedMarker } from '../../../../tools/release/asn_cli.mjs'
-import { POST_FAILED_FIXED } from '../../../../tools/release/post_pending_rules.mjs'
+import { runOnce, toRuns, parseArgs, checkWorktree, checkStartup, runCommand, realDeps, resolveStatePath, REPO_ROOT, acquireLock, WORKFLOWS, REQUIRED_DEPS, BLOCKED_NOTICE_MS, GH_FAIL_NOTICE_MS } from '../../../../release/auto_publish.mjs'
+import { CONHOST_NO_WINDOW_FLAG } from '../../../../release/auto_publish_start.mjs'
+import { formatPostFailedMarker, parsePostFailedMarker } from '../../../../release/asn_cli.mjs'
+import { POST_FAILED_FIXED } from '../../../../release/post_pending_rules.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -238,7 +238,7 @@ test('#1980 雯 #4536：專用工作樹缺 node_modules（簽章要用）→ 跑
 })
 
 test('#1980 雯 #4536：程式裡不准出現 git clean（junction 會刪到主 checkout 的 node_modules）', () => {
-  const src = fs.readFileSync(new URL('../../../../tools/release/auto_publish.mjs', import.meta.url), 'utf8')
+  const src = fs.readFileSync(new URL('../../../../release/auto_publish.mjs', import.meta.url), 'utf8')
   const code = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')
   assert.ok(!/['"]clean['"]/.test(code), '不能呼叫 git clean')
 })
@@ -609,7 +609,7 @@ test('#2003c 從別的 cwd 呼叫：spawn 帶 cwd=repoRoot、腳本路徑與相�
   const [bin, args, o] = e.calls.spawn[0]
   assert.equal(bin, 'node')
   assert.deepEqual(o, { cwd: REPO }, 'spawn 一定要帶 cwd: repoRoot')
-  assert.equal(args[0], path.join(REPO, 'tools', 'release', 'local_sign_publish.mjs'))
+  assert.equal(args[0], path.join(REPO, 'release', 'local_sign_publish.mjs'))
   assert.ok(path.isAbsolute(args[0]), '腳本路徑是絕對路徑')
   for (const p of REQUIRED_DEPS) assert.ok(checked.includes(inRepo(p)), `相依檢查以 repoRoot 為基準：${p}`)
   assert.ok(!checked.some((p) => REQUIRED_DEPS.includes(p)), '不准用相對路徑檢查相依')
@@ -640,7 +640,7 @@ test('#2003c 運行手冊存在、涵蓋關鍵字，且手冊裡每個 --參數 
 })
 
 test('#2003 (c) 核心的「需要播種」訊息講的是程式真的認得的參數（--seed／--yes），不是不存在的 --since', () => {
-  const src = fs.readFileSync(new URL('../../../../tools/release/auto_publish_core.mjs', import.meta.url), 'utf8')
+  const src = fs.readFileSync(new URL('../../../../release/auto_publish_core.mjs', import.meta.url), 'utf8')
   const msgs = [...src.matchAll(/message: '([^']*)'/g)].map(m => m[1])
   for (const m of msgs) for (const flag of m.match(/--[a-z][a-z-]*/g) ?? []) assert.ok(parseArgs([flag, ...(flag === '--seed' ? ['0.0.1'] : [])]).error == null || !/不認得|未知/.test(String(parseArgs([flag]).error)), `核心訊息提到 ${flag}，程式卻不認得`)
   assert.ok(msgs.some(m => /--seed/.test(m) && /--yes/.test(m)), '需要播種的訊息要寫出 --seed 與 --yes')
@@ -738,7 +738,7 @@ test('#2229 告警檔寫不進去：只記 log，不讓這一輪失敗、不影�
 })
 
 // ---- #2229 常駐程式單一實例鎖（pid 檔）----
-import { acquireInstance, releaseInstance, pidFileOf } from '../../../../tools/release/auto_publish.mjs'
+import { acquireInstance, releaseInstance, pidFileOf } from '../../../../release/auto_publish.mjs'
 const PIDF = pidFileOf(opts)
 // 假行程表：alive＝活著的 pid；cmd＝pid → 是不是 auto_publish（沒列＝查不到 null）
 function inst(e, { alive = [], cmd = {} } = {}) {
@@ -822,7 +822,7 @@ test('#2229 單一實例：接手殘留時，rename 前 A 已換成新的有效�
 })
 
 test('#2229 單一實例：正常啟動拿到鎖 → 之前 active 的 already-running 告警變 resolved', async () => {
-  const { claimInstance } = await import('../../../../tools/release/auto_publish.mjs')
+  const { claimInstance } = await import('../../../../release/auto_publish.mjs')
   const e = env({ files: { [PIDF]: `777\n${T0}` } })
   claimInstance(opts, inst(e, { alive: [777], cmd: { 777: true } }))
   assert.equal(alertOf(e).alerts['already-running'].status, 'active')
@@ -843,7 +843,7 @@ test('#2229 單一實例：結束時 pid 檔已被別人換掉就不刪', () => 
 })
 
 test('#2229 單一實例：已有活著的 → claimInstance 寫告警（already-running，白話說明）且不動 pid 檔', async () => {
-  const { claimInstance } = await import('../../../../tools/release/auto_publish.mjs')
+  const { claimInstance } = await import('../../../../release/auto_publish.mjs')
   const e = env({ files: { [PIDF]: `777\n${T0}` } })
   const r = claimInstance(opts, inst(e, { alive: [777], cmd: { 777: true } }))
   assert.equal(r.got, false)

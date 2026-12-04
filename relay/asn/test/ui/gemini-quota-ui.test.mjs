@@ -10,7 +10,7 @@ import { ROSTER_TEXT, rosterAccountsOn, rosterQuota, rosterView } from '../../ui
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree, acctRosterView } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { QUOTA_PROBES, ROSTER_GEMINI, ROSTER_GEMINI_EMPTY, ROSTER_SAMPLE, SCENARIOS, probeKind, probeSource, quotaProbeSource, tableFor } from '../../scripts/smoke-lib.mjs'
+import { QUOTA_PROBES, ROSTER_GEMINI, ROSTER_GEMINI_EMPTY, ROSTER_SAMPLE, SCENARIOS, probeKind, probeSource, quotaProbeSource, tableFor } from '../smoke/smoke-lib.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-29T12:00:00Z')

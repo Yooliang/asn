@@ -1,8 +1,8 @@
-// tools/release/zip_lite.mjs 的 zip 讀寫（node --test supabase/test/zip_lite.test.mjs）。
+// release/zip_lite.mjs 的 zip 讀寫（node --test supabase/test/zip_lite.test.mjs）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
-import { buildZip, listZip } from '../../tools/release/zip_lite.mjs'
+import { buildZip, listZip } from '../../release/zip_lite.mjs'
 
 test('zip_lite：中文檔名、空檔、壓不下去的檔案都能來回，CRC 驗證通過', () => {
   const rnd = crypto.randomBytes(500)

@@ -6,8 +6,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { SCENARIOS, parseShard, parseSmokeArgs, selectScenarios, shardScenarios } from '../../scripts/smoke-lib.mjs'
-import { checkShards, readManifests } from '../../scripts/smoke-shard-gate.mjs'
+import { SCENARIOS, parseShard, parseSmokeArgs, selectScenarios, shardScenarios } from '../smoke/smoke-lib.mjs'
+import { checkShards, readManifests } from '../smoke/smoke-shard-gate.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const names = SCENARIOS.map(s => s.name)
@@ -107,7 +107,7 @@ test('#1975 守門：片數、總數、片號、不認得的情境不一致都�
 })
 
 test('#1975 守門 CLI：從資料夾（含子資料夾）讀各片清單，相符結束碼 0、少一個結束碼 1，資料夾不存在也是 1', () => {
-  const run = dir => spawnSync(process.execPath, [path.join(root, 'scripts', 'smoke-shard-gate.mjs'), dir, '--shards', '4'], { encoding: 'utf8' })
+  const run = dir => spawnSync(process.execPath, [path.join(root, 'test/smoke', 'smoke-shard-gate.mjs'), dir, '--shards', '4'], { encoding: 'utf8' })
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-shard-gate-'))
   try {
     const ms = goodManifests(SCENARIOS, 4)

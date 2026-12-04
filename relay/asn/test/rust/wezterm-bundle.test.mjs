@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import {
   WEZTERM_FILES, WEZTERM_VERSION, WEZTERM_ZIP_SHA256, WEZTERM_ZIP_SIZE, WEZTERM_LICENSE_SHA256, WEZTERM_ZIP_URL,
   WEZTERM_BUNDLE_TAG, WEZTERM_BUNDLE_REPO, WEZTERM_SIGNER_WORKFLOW, wezTermReady, verifyAttestation, checkBytes, wezTermReleaseGuard, requireWezTermBundled,
-} from '../../scripts/fetch-wezterm.mjs'
+} from '../../../../build/fetch-wezterm.mjs'
 import crypto from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
@@ -62,7 +62,7 @@ test('先驗來源證明、綁本 repo＋wezterm-build.yml＋main；gh 不在或
   assert.deepEqual(calls, [['gh', ['attestation', 'verify', 'x.zip', '--repo', 'Yooliang/asn', '--signer-workflow', WEZTERM_SIGNER_WORKFLOW, '--source-ref', 'refs/heads/main']]])
   assert.throws(() => verifyAttestation('x.zip', () => ({ status: 1, stderr: 'no attestations' })), /來源證明驗不過/)
   assert.throws(() => verifyAttestation('x.zip', () => ({ error: new Error('ENOENT') })), /需要 gh CLI/)
-  const src = read('scripts', 'fetch-wezterm.mjs')
+  const src = read('../../build', 'fetch-wezterm.mjs')
   const body = src.slice(src.indexOf('export async function fetchWezTerm'))
   assert.ok(body.indexOf('verifyAttestation(zipPath)') < body.indexOf('checkBytes(fs.readFileSync(zipPath)'), '先驗來源證明再驗雜湊')
   assert.ok(body.indexOf('checkBytes(fs.readFileSync(zipPath)') < body.indexOf("spawnSync(sysTar"), '兩項都過才解壓縮')
@@ -70,7 +70,7 @@ test('先驗來源證明、綁本 repo＋wezterm-build.yml＋main；gh 不在或
 })
 
 test('ASN_SKIP_WEZTERM：取檔腳本略過時清空 resources/wezterm；發版看到這個變數（任何值）就失敗，打包前還要核對 SOURCE.txt', () => {
-  const src = read('scripts', 'fetch-wezterm.mjs')
+  const src = read('../../build', 'fetch-wezterm.mjs')
   const skip = src.slice(src.indexOf("if (process.env.ASN_SKIP_WEZTERM === '1')"), src.indexOf("if (process.platform !== 'win32')"))
   assert.ok(skip.indexOf('rmTree(outDir') >= 0 && skip.indexOf('rmTree(outDir') < skip.indexOf('return false'), '略過前先清空資料夾')
   assert.equal(wezTermReleaseGuard({}), null)
@@ -81,20 +81,20 @@ test('ASN_SKIP_WEZTERM：取檔腳本略過時清空 resources/wezterm；發版�
   for (const v of ['1', '0', '']) requireWezTermBundled({ ASN_SKIP_WEZTERM: v }, m => failed.push(m))
   assert.equal(failed.length, 3, '任何值都呼叫 fail')
   assert.ok(failed.every(m => m === wezTermReleaseGuard({ ASN_SKIP_WEZTERM: '1' }) || /不能略過 WezTerm/.test(m)))
-  const rel = read('scripts', 'release.mjs')
+  const rel = read('../../release', 'release.mjs')
   const iGuard = rel.indexOf('requireWezTermBundled(process.env, fail)')
-  const iBump = rel.indexOf("run(node, ['scripts/bump.mjs'])")
+  const iBump = rel.indexOf("run(node, ['../../release/bump.mjs'])")
   const iEnsure = rel.indexOf('ensureWezTerm({ run, node, fail })')
   const iBuild = rel.indexOf("'build', '--bundles', 'nsis'")
   assert.ok(iGuard >= 0 && iGuard < iBump, '改版本號之前就擋')
   assert.ok(iEnsure >= 0 && iEnsure < iBuild, '打包前先取檔並核對 SOURCE.txt（ensureWezTerm）')
   // 「取檔 → 核對 SOURCE.txt」搬進 ensureWezTerm 之後，順序改在那個函式裡守：先跑取檔腳本，再核對，核對不過就呼叫 fail
   const ensure = src.slice(src.indexOf('export function ensureWezTerm('), src.indexOf('export function wezTermReleaseGuard'))
-  const iFetch = ensure.indexOf("run(node, ['scripts/fetch-wezterm.mjs'])")
+  const iFetch = ensure.indexOf("run(node, ['../../build/fetch-wezterm.mjs'])")
   const iReady = ensure.indexOf('if (!wezTermReady())')
   assert.ok(iFetch >= 0 && iFetch < iReady && ensure.indexOf('fail(', iReady) > iReady, '取檔後、打包前核對 SOURCE.txt，不符就 fail')
-  const ci = read('scripts', 'release-ci.mjs')
-  assert.ok(ci.indexOf('ensureWezTerm({ run, node, fail })') >= 0 && ci.indexOf('ensureWezTerm({ run, node, fail })') < ci.indexOf("'scripts/build-hooks-exe.mjs'"), 'CI 候選包也在建置前先取檔核對')
+  const ci = read('../../release', 'release-ci.mjs')
+  assert.ok(ci.indexOf('ensureWezTerm({ run, node, fail })') >= 0 && ci.indexOf('ensureWezTerm({ run, node, fail })') < ci.indexOf("'../../build/build-hooks-exe.mjs'"), 'CI 候選包也在建置前先取檔核對')
 })
 
 test('雜湊與大小核對：任一項不符都丟錯', () => {
@@ -110,7 +110,7 @@ test('只附 7 個必要檔（含 mux-server；不附除錯檔、mesa 軟體算�
 })
 
 test('mux-server 與其他檔同一個壓縮檔、同一份雜湊核對：腳本取它、來源說明列它、缺檔會明確報錯、建置占位也有它', () => {
-  const src = read('scripts', 'fetch-wezterm.mjs')
+  const src = read('../../build', 'fetch-wezterm.mjs')
   assert.ok(WEZTERM_FILES.includes('wezterm-mux-server.exe'))
   const sourceText = src.match(/const SOURCE_TEXT = `([^`]*)`/)[1]
   assert.match(sourceText, /wezterm-mux-server\.exe/)
@@ -157,11 +157,11 @@ test('Windows 專屬設定列的資源就是下載腳本取得的那些檔，放
 })
 
 test('下載的檔不進 git；發版與正式建置都會先取得；只在 Windows 取', () => {
-  assert.match(read('scripts', 'release.mjs'), /ensureWezTerm\(\{ run, node, fail \}\)/)
-  assert.match(read('scripts', 'release-ci.mjs'), /ensureWezTerm\(\{ run, node, fail \}\)/)
-  assert.match(read('scripts', 'fetch-wezterm.mjs'), /run\(node, \['scripts\/fetch-wezterm\.mjs'\]\)/)
+  assert.match(read('../../release', 'release.mjs'), /ensureWezTerm\(\{ run, node, fail \}\)/)
+  assert.match(read('../../release', 'release-ci.mjs'), /ensureWezTerm\(\{ run, node, fail \}\)/)
+  assert.match(read('../../build', 'fetch-wezterm.mjs'), /run\(node, \['\.\.\/\.\.\/build\/fetch-wezterm\.mjs'\]\)/)
   assert.match(JSON.parse(read('package.json')).scripts.build, /fetch-wezterm\.mjs/)
-  assert.match(read('scripts', 'fetch-wezterm.mjs'), /process\.platform !== 'win32'/)
+  assert.match(read('../../build', 'fetch-wezterm.mjs'), /process\.platform !== 'win32'/)
 })
 
 test('建置占位：沒取過時先放空檔讓 Tauri 建置過得去，但空檔不算就緒（發版會重新取得）', () => {
@@ -173,7 +173,7 @@ test('建置占位：沒取過時先放空檔讓 Tauri 建置過得去，但空�
     assert.equal(wezTermReady(d), false, '全是空檔＝占位，不算就緒')
     for (const f of [...WEZTERM_FILES, 'LICENSE.md', 'SOURCE.txt']) fs.writeFileSync(path.join(d, f), 'x')
     assert.equal(wezTermReady(d), false, 'SOURCE.txt 不是這次自建版的內容（例如舊建置留下的上游官方版）＝不算就緒，會重新取得')
-    const src = read('scripts', 'fetch-wezterm.mjs')
+    const src = read('../../build', 'fetch-wezterm.mjs')
     const sourceText = src.match(/const SOURCE_TEXT = `([^`]*)`/)[1]
       .replace(/\$\{WEZTERM_VERSION\}/g, WEZTERM_VERSION).replace(/\$\{WEZTERM_ZIP_URL\}/g, WEZTERM_ZIP_URL)
       .replace(/\$\{WEZTERM_ZIP_SHA256\}/g, WEZTERM_ZIP_SHA256).replace(/\$\{WEZTERM_BUNDLE_REPO\}/g, WEZTERM_BUNDLE_REPO)

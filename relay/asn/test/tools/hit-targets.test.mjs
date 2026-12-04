@@ -1,17 +1,17 @@
 // 手機觸控目標棘輪（#1763 T3）：手機設定頁上寬或高小於 44px 的可點元素，違規只准減少、不准增加。
 // 純邏輯層（讀 JSON 比對）：基準檔 test/golden/hit-targets-baseline.json 與（若有）最新量測結果。
-// 真的量測由 scripts/hit-targets.mjs 在無頭 Chrome 跑；要把最新結果也一起檢查，就把 ASN_HIT_TARGETS_LATEST 指到它產生的 hit-targets.json：
-//   node scripts/hit-targets.mjs --out <資料夾>
+// 真的量測由 test/smoke/shots/hit-targets.mjs 在無頭 Chrome 跑；要把最新結果也一起檢查，就把 ASN_HIT_TARGETS_LATEST 指到它產生的 hit-targets.json：
+//   node test/smoke/shots/hit-targets.mjs --out <資料夾>
 //   ASN_HIT_TARGETS_LATEST=<資料夾>/hit-targets.json node --test test/tools/hit-targets.test.mjs
-// 基準裡有、現在沒有的算改善（印提示，不算失敗），確定變少之後用 node scripts/hit-targets.mjs --update 更新基準。
+// 基準裡有、現在沒有的算改善（印提示，不算失敗），確定變少之後用 node test/smoke/shots/hit-targets.mjs --update 更新基準。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
-import { SCENARIOS } from '../../scripts/smoke-lib.mjs'
-import { MIN_TARGET_PX, baselineProblems, compareHitTargets, hitTargetSource, idOf, lineOf, makeBaseline, minSide, sortViolations } from '../../scripts/hit-targets-lib.mjs'
+import { SCENARIOS } from '../smoke/smoke-lib.mjs'
+import { MIN_TARGET_PX, baselineProblems, compareHitTargets, hitTargetSource, idOf, lineOf, makeBaseline, minSide, sortViolations } from '../smoke/shots/hit-targets-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const BASELINE = path.join(root, 'test', 'golden', 'hit-targets-baseline.json')
@@ -97,23 +97,23 @@ test('量測原始碼：語法正確；只列看得到、沒停用、寬或高�
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'))
 
 test('基準檔：存在、格式一致、涵蓋每個手機設定頁情境（新增情境要重量基準）、每筆真的小於 44px', () => {
-  assert.ok(fs.existsSync(BASELINE), '沒有 test/golden/hit-targets-baseline.json：先跑 node scripts/hit-targets.mjs --update')
+  assert.ok(fs.existsSync(BASELINE), '沒有 test/golden/hit-targets-baseline.json：先跑 node test/smoke/shots/hit-targets.mjs --update')
   const b = readJson(BASELINE)
   assert.deepEqual(baselineProblems(b), [])
   assert.equal(b.min, MIN_TARGET_PX)
   const phone = SCENARIOS.filter(s => s.page.startsWith('pages/m/m.html') && s.probe?.setPage).map(s => s.name).sort()
   assert.ok(phone.length >= 30, `手機設定頁情境只有 ${phone.length} 個`)
-  assert.deepEqual(Object.keys(b.scenarios).sort(), phone, '基準涵蓋的情境和 SCENARIOS 裡的手機設定頁情境不同：新增或拿掉情境後要用 node scripts/hit-targets.mjs --update 重量')
+  assert.deepEqual(Object.keys(b.scenarios).sort(), phone, '基準涵蓋的情境和 SCENARIOS 裡的手機設定頁情境不同：新增或拿掉情境後要用 node test/smoke/shots/hit-targets.mjs --update 重量')
   for (const x of b.violations) assert.ok(minSide(x) < MIN_TARGET_PX, `基準裡有不是違規的一筆：${lineOf(x)}`)
   // 空基準會讓棘輪變成「什麼都擋不住」或「什麼都放行」：現況手機設定頁一定量得到違規
   assert.ok(b.total > 0, '基準是空的（量測壞了？）')
 })
 
-test('最新量測結果（有設 ASN_HIT_TARGETS_LATEST 才檢查）：不准比基準多、不准惡化', { skip: process.env.ASN_HIT_TARGETS_LATEST ? false : '沒設 ASN_HIT_TARGETS_LATEST（沒有最新量測可比；用 scripts/hit-targets.mjs 量）' }, () => {
+test('最新量測結果（有設 ASN_HIT_TARGETS_LATEST 才檢查）：不准比基準多、不准惡化', { skip: process.env.ASN_HIT_TARGETS_LATEST ? false : '沒設 ASN_HIT_TARGETS_LATEST（沒有最新量測可比；用 test/smoke/shots/hit-targets.mjs 量）' }, () => {
   const latest = readJson(process.env.ASN_HIT_TARGETS_LATEST)
   const b = readJson(BASELINE)
   const c = compareHitTargets(b, latest)
-  if (c.improved.length) console.log(`觸控目標：改善 ${c.improved.length} 筆，可用 node scripts/hit-targets.mjs --update 更新基準`)
+  if (c.improved.length) console.log(`觸控目標：改善 ${c.improved.length} 筆，可用 node test/smoke/shots/hit-targets.mjs --update 更新基準`)
   assert.deepEqual(c.added.map(lineOf), [], '新增的觸控目標違規（手機要 ≥ 44px）')
   assert.deepEqual(c.worsened.map(x => lineOf(x.now)), [], '惡化的觸控目標違規')
   assert.deepEqual(c.unmeasured, [], '基準裡的情境這次沒量到')
@@ -121,7 +121,7 @@ test('最新量測結果（有設 ASN_HIT_TARGETS_LATEST 才檢查）：不准�
 
 test('守門：CI 的 ui-shots 工作真的跑 hit-targets.mjs 並用 ASN_HIT_TARGETS_LATEST 檢查最新結果（不能只在本機手動量）', () => {
   const y = fs.readFileSync(new URL('../../../../.github/workflows/asn-ui-shots.yml', import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
-  assert.ok(y.includes('node scripts/hit-targets.mjs --out '), 'CI 要真的量一次')
+  assert.ok(y.includes('node test/smoke/shots/hit-targets.mjs --out '), 'CI 要真的量一次')
   assert.ok(y.includes('ASN_HIT_TARGETS_LATEST=') && y.includes('node --test test/tools/hit-targets.test.mjs'), '量完要用最新結果跑棘輪測試')
   const step = y.slice(y.indexOf('id: hit'))
   assert.ok(step.slice(0, 80).includes('continue-on-error: true'), '只報告，不擋 PR')

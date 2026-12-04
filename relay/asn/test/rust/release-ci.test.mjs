@@ -1,9 +1,9 @@
-// scripts/release-ci.mjs 的純函式（#1892）：CI 建置入口不接受略過冒煙、tauri 參數固定帶 --locked 與不簽章設定、SHA256SUMS 格式
+// release/release-ci.mjs 的純函式（#1892）：CI 建置入口不接受略過冒煙、tauri 參數固定帶 --locked 與不簽章設定、SHA256SUMS 格式
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NOSIGN_CONFIG, installerProblem, parseCiArgs, sha256SumsText, tauriBuildArgs } from '../../scripts/release-ci.mjs'
-import { wezTermReleaseGuard } from '../../scripts/fetch-wezterm.mjs'
+import { NOSIGN_CONFIG, installerProblem, parseCiArgs, sha256SumsText, tauriBuildArgs } from '../../../../release/release-ci.mjs'
+import { wezTermReleaseGuard } from '../../../../build/fetch-wezterm.mjs'
 
 test('parseCiArgs：--skip-smoke 一律拒絕，不認得的旗標拒絕，--out 要有值', () => {
   assert.match(parseCiArgs(['--skip-smoke']).error, /--skip-smoke/)
@@ -44,7 +44,7 @@ test('CI 入口擋 ASN_SKIP_WEZTERM（不管值是什麼）', () => {
 })
 
 test('release-ci.mjs 不 import release.mjs、不讀簽章金鑰、不寫官網檔', () => {
-  const src = fs.readFileSync(new URL('../../scripts/release-ci.mjs', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+  const src = fs.readFileSync(new URL('../../../../release/release-ci.mjs', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '')
   assert.doesNotMatch(src, /from\s+['"]\.\/release\.mjs['"]/)
   assert.doesNotMatch(src, /TAURI_SIGNING_PRIVATE_KEY|asn\.key|ASN_UPDATER_KEY/)
   assert.doesNotMatch(src, /latest\.json|index\.html/)
