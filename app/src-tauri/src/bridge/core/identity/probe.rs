@@ -36,13 +36,16 @@ impl Core {
         self.relabel_told.insert(key.clone(), ("舊".into(), "新".into()));
         self.roster_clip_told.insert((key.clone(), "status"));
         self.roster_dropped_told.insert((Some(key), "名".into()));
+        // 對寄件人講過「先留著」「對方要自己收信」：夥伴那一半記代號
+        self.awaiting_told.insert((SenderKey::new("W", "W-政策"), id.clone()));
+        self.self_pull_told.insert((SenderKey::new("W", "W-政策"), id.clone()));
     }
 
     /// 這個代號現在出現在哪幾張表（固定順序）
     pub(in crate::bridge) fn test_tables_with(&self, id: &PartnerId) -> Vec<&'static str> {
         let key = ToldKey::Partner(id.clone());
         let [up_health, up_stranded, up_memo, up_stranded_memo] = self.up_retry.holds(id);
-        let rows: [(&'static str, bool); 25] = [
+        let rows: [(&'static str, bool); 27] = [
             ("roster", self.roster.iter().any(|w| w.partner_id.as_ref() == Some(id))),
             ("asn", self.identity.asn.as_ref() == Some(id)),
             ("directory", self.identity.directory.get(id).is_some()),
@@ -68,6 +71,8 @@ impl Core {
             ("told_relabel", self.relabel_told.contains_key(&key)),
             ("told_clip", self.roster_clip_told.iter().any(|(k, _)| k == &key)),
             ("told_dropped", self.roster_dropped_told.iter().any(|(k, _)| k.as_ref() == Some(&key))),
+            ("told_awaiting", self.awaiting_told.iter().any(|(_, who)| who == id)),
+            ("told_self_pull", self.self_pull_told.iter().any(|(_, who)| who == id)),
         ];
         rows.into_iter().filter(|(_, has)| *has).map(|(name, _)| name).collect()
     }

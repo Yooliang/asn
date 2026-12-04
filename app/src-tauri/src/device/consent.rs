@@ -297,8 +297,8 @@ drop_node_fn!(STORE);
 mod tests {
     const FPG: &str = "a93c c519 1f2e 3b4d";
 
-    fn peer(name: &str, owner: bool) -> crate::device_id::KnownPeer {
-        let j = serde_json::json!({ "node": "n", "name": name, "sign_pub": "pk", "first_seen_ms": 1, "named_by_owner": owner });
+    fn peer(device: &str, owner: bool) -> crate::device_id::KnownPeer {
+        let j = serde_json::json!({ "node": "n", "name": device, "sign_pub": "pk", "first_seen_ms": 1, "named_by_owner": owner });
         serde_json::from_value(j).unwrap()
     }
 
@@ -576,8 +576,8 @@ mod tests {
         assert!(!caps.contains("\"fs:") && !caps.contains("fs:default") && !caps.contains("plugin-fs"), "權限清單不能開檔案存取");
     }
 
-    fn body_of<'a>(code: &'a str, name: &str) -> &'a str {
-        let at = code.find(&format!("pub fn {name}(")).or_else(|| code.find(&format!("pub async fn {name}("))).unwrap_or_else(|| panic!("找不到 {name}"));
+    fn body_of<'a>(code: &'a str, func: &str) -> &'a str {
+        let at = code.find(&format!("pub fn {func}(")).or_else(|| code.find(&format!("pub async fn {func}("))).unwrap_or_else(|| panic!("找不到 {func}"));
         code[at..].split("\n}\n").next().unwrap()
     }
 

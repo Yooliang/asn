@@ -323,14 +323,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         gone.len()
     }
 
-    /// 名字是 name 的 Claude 夥伴列裡，還對得上服務的那幾筆（#923）。用上一輪 mux_snapshot 的結果，不另外下 cli：
+    /// 這一位（照代號，見 `view_key`：列上記的代號或看畫面那份記錄）的 Claude 夥伴列裡，還對得上服務的那幾筆（#923）。
+    /// 用上一輪 mux_snapshot 的結果，不另外下 cli：
     /// 屬於舊 mux 的（跟上一輪看到的現行 mux 對不上）不算；上一輪服務的窗格清單裡就沒有窗格的不算。
-    /// 剛開、還沒經過一輪的窗格照常算；上一輪沒看到 mux（服務沒起來、沒開 mux 模式）就不濾；不是 mux 的視窗照舊算
-    pub(super) fn current_partner_ids(&self, name: &str) -> Vec<String> {
+    /// 剛開、還沒經過一輪的窗格照常算；上一輪沒看到 mux（服務沒起來、沒開 mux 模式）就不濾；不是 mux 的視窗照舊算。
+    /// 同名的別位不會混進來；沒有這一位的列（或列上沒記代號）＝空
+    pub(super) fn current_partner_rows(&self, id: &PartnerId) -> Vec<String> {
+        let Some(wanted) = self.view_key(Some(id)) else { return Vec::new() };
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()
-            .filter(|s| s.kind == super::win_term::KIND_CLAUDE && partner_label(&s.id, &s.title) == Some(name))
+            .filter(|s| s.kind == super::win_term::KIND_CLAUDE && wanted.current(s))
             .filter(|s| {
                 if !s.window.mux {
                     return true;

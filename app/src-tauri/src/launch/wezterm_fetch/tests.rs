@@ -317,7 +317,7 @@ const NOW: u64 = 1_800_000_000_000;
 const HOUR: u64 = 3_600_000;
 
 fn plan(os_id: &str, os_ver: &str, check: &'static dyn Fn(&Path) -> CheckResult) -> Plan<'static> {
-    let mut linux = BTreeMap::new();
+    let mut linux = std::collections::BTreeMap::new();
     linux.insert("ubuntu-22.04".to_string(), Pin { tarball: "wezterm-v1.Ubuntu22.04.tar.xz".into(), sha256: hex(GOOD), size: GOOD.len() as u64 });
     let pins = Pins { version: "v1".into(), release_base: DOWNLOAD_BASE.into(), linux_tag: "wezterm-v1-asn.1".into(), linux };
     Plan { pins, os: OsRelease { id: os_id.into(), version_id: os_ver.into(), pretty: format!("{os_id} {os_ver}") }, arch: "x86_64".into(), check, lim: lim() }
@@ -421,7 +421,7 @@ fn 已取得清單只認帶_asn_編號的資料夾() {
 
 #[test]
 fn tag_要是_wezterm_版本_asn_數字() {
-    let mk = |t: &str| Pins { version: "v1".into(), release_base: DOWNLOAD_BASE.into(), linux_tag: t.into(), linux: BTreeMap::new() };
+    let mk = |t: &str| Pins { version: "v1".into(), release_base: DOWNLOAD_BASE.into(), linux_tag: t.into(), linux: std::collections::BTreeMap::new() };
     assert_eq!(build_stem(&mk("wezterm-v1-asn.12")).unwrap(), "v1-asn.12");
     for bad in ["", "v1-asn.1", "wezterm-v1", "wezterm-v1-asn.", "wezterm-v1-asn.x", "wezterm-v2-asn.1", "wezterm-v1-asn.1-x", "wezterm-v1-asn.1/.."] {
         assert!(build_stem(&mk(bad)).is_err(), "{bad}");

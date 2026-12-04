@@ -224,7 +224,7 @@ fn 自動交接失敗不重試_改成只提醒並寄一次信() {
     assert_eq!(handovers(&run(&mut t, &w, true, 3, &ok_quota(), &[])), 0, "失敗後不自動重試");
     assert_eq!(t.view()["s1"].state, "remind");
     // 但人按「交接」可以再來，而且不寄信
-    let man = ["a".to_string()];
+    let man = ["s1".to_string()];
     let a = run(&mut t, &w, true, 3, &ok_quota(), &man);
     assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: false, pct5: None }]);
     assert_eq!(t.finish("s1", true), None, "手動交接不寄信");
@@ -233,10 +233,23 @@ fn 自動交接失敗不重試_改成只提醒並寄一次信() {
 #[test]
 fn 手動交接不查額度也不管設定() {
     let mut t = Tracker::default();
-    let man = ["a".to_string()];
+    let man = ["s1".to_string()];
     let a = run(&mut t, &[win("s1", "a", 4)], false, 3, &Quota::Unknown, &man);
     assert_eq!(handovers(&a), 1);
     assert!(!a.iter().any(|x| matches!(x, Act::Mail { .. })));
+}
+
+/// 名字根治 S5：手動交接認對話編號。同名的兩個視窗，按了哪個就只交接哪個；名字一樣但編號沒被按的不動
+#[test]
+fn 手動交接認對話編號_同名的兩個視窗只交接按的那一個() {
+    let mut t = Tracker::default();
+    let wins = [win("s1", "同名", 1), win("s2", "同名", 1)];
+    let a = run(&mut t, &wins, false, 3, &Quota::Unknown, &["s2".to_string()]);
+    assert_eq!(a, vec![Act::Handover { sid: "s2".into(), name: "同名".into(), count: 1, auto: false, pct5: None }]);
+    assert_eq!(t.view()["s1"].state, "count", "同名但沒被按的那個不動");
+    // 拿名字當編號送進來也對不上任何視窗（不拿名字猜）
+    let mut t = Tracker::default();
+    assert_eq!(handovers(&run(&mut t, &wins, false, 3, &Quota::Unknown, &["同名".to_string()])), 0);
 }
 
 #[test]

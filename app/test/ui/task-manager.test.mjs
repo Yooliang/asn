@@ -6,12 +6,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { styleCss } from '../helpers/ui-css.mjs'
+import { PID, fid } from '../fake-relay.mjs'
 import { COLUMNS, DASH, PATH, REFRESH_MS, TEXT, confirmView, createTaskManager, dupBanner, dupGroups, formatMemory, formatUptime, initialState, markDuplicates, mergeRows, stopPlan, stopRequest, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
 
 const NOW = 1_800_000_000_000
 const SELF = 'P'
-const row = (o = {}) => ({ kind: 'claude', name: 'asn真', engine: 'claude', pid: 100, memory_bytes: 1024 * 1024 * 400, started_ms: NOW - 3 * 3600_000, status: 'idle', by_asn: true, cwd: 'G:/work', live: true, term_id: null, ...o })
-const friend = (o = {}) => ({ node: SELF, agent: 'asn真', engine: 'claude', status: 'idle', ...o })
+// 清單的每一列由電腦端依對話編號問目錄補上夥伴代號（partner_id）；沒明給就照名字算一個（同名重複的兩個視窗是同一位，代號相同）。要「沒有代號」就明給 partner_id: undefined
+const row = (o = {}) => { const r = { kind: 'claude', name: 'asn真', engine: 'claude', pid: 100, memory_bytes: 1024 * 1024 * 400, started_ms: NOW - 3 * 3600_000, status: 'idle', by_asn: true, cwd: 'G:/work', live: true, term_id: null, ...o }; return 'partner_id' in o ? r : { ...r, partner_id: PID(SELF, r.name) } }
+// 名單上的好友：鍵「節點/代號」、帶夥伴代號
+const friend = (o = {}) => { const f = { node: SELF, agent: 'asn真', engine: 'claude', status: 'idle', ...o }; return { id: fid(f.node, f.agent), partnerId: PID(f.node, f.agent), ...f } }
 // 已登入、電腦開放遠端管理：停止才能按
 const OPS_OK = { signedIn: true, loaded: true, checking: false, machines: { [SELF]: { online: true, launcher: { profiles: [] } } } }
 const ctx = (friends, ops = OPS_OK) => ({ friends, selfNode: SELF, ops, asn: {} })
@@ -74,6 +77,7 @@ test('停止：一般視窗走關閉視窗（close），要登入與開放遠端
   assert.equal(req.path, PATH.close)
   assert.equal(req.op, 'close')
   assert.equal(req.friend.agent, '西川')
+  assert.equal(req.friend.partnerId, PID(SELF, '西川'), '認人靠列上的夥伴代號')
   // 沒登入
   const noLogin = stopPlan(r, ctx(f, { ...OPS_OK, signedIn: false }))
   assert.equal(noLogin.ok, false)
@@ -89,13 +93,13 @@ test('停止：同名重複走 /asn-close-dup <pid>（寄給同一個視窗）',
   const [a, b] = markDuplicates([row({ pid: 18420 }), row({ pid: 21096 })])
   const c = ctx([friend()])
   assert.equal(stopPlan(b, c).path, PATH.dup)
-  assert.deepEqual(stopRequest(b, c), { path: PATH.dup, friendId: 'P/asn真', text: '/asn-close-dup 21096' })
+  assert.deepEqual(stopRequest(b, c), { path: PATH.dup, friendId: fid(SELF, 'asn真'), text: '/asn-close-dup 21096' })
   assert.equal(stopRequest(a, c).text, '/asn-close-dup 18420')
 })
 
 test('停止：pi、內建工作者各走自己的 close；終端面板走 term_stop', () => {
   const pi = row({ kind: 'pi', engine: 'pi', name: '小派', pid: 5 })
-  const acp = { kind: 'acp', name: '小雙', engine: 'gemini', pid: 0, status: 'idle', live: true }
+  const acp = { kind: 'acp', name: '小雙', partner_id: PID(SELF, '小雙'), engine: 'gemini', pid: 0, status: 'idle', live: true }
   const term = { kind: 'terminal', name: 'agy', engine: 'agy', pid: 9, by_asn: true, term_id: 't-7', live: true }
   const c = ctx([friend({ agent: '小派', engine: 'pi' }), friend({ agent: '小雙', engine: 'gemini' })])
   assert.equal(stopRequest(pi, c).op, 'close')
@@ -132,9 +136,29 @@ test('名單上找不到對應的視窗時，停止反灰並說明', () => {
   assert.equal(p.reason, TEXT.noPlace)
 })
 
+test('認人只認夥伴代號：名字相同但代號不同的好友不會被當成它；列上沒有代號停止反灰並說還沒登記好', () => {
+  // 名單上有同名的好友，但代號不是這一列的：不能拿名字去對
+  const other = friend({ partnerId: PID(SELF, '另一位同名的') })
+  const p = stopPlan(row(), ctx([other]))
+  assert.deepEqual([p.ok, p.reason], [false, TEXT.noPlace])
+  assert.equal(stopRequest(row(), ctx([other])), null)
+  // 列上沒有代號：名單上有同名的人也不猜
+  const noCode = row({ partner_id: undefined })
+  const q = stopPlan(noCode, ctx([friend()]))
+  assert.deepEqual([q.ok, q.reason], [false, TEXT.noCode])
+  assert.equal(TEXT.noCode, '這個視窗還沒登記好，暫時不能從這裡管理；稍後再試')
+  assert.equal(stopRequest(noCode, ctx([friend()])), null)
+  const v = viewRow(noCode, NOW, ctx([friend()]))
+  assert.deepEqual([v.canStop, v.why], [false, TEXT.noCode])
+  // 改名後鍵不變：名單上的名字換了、代號不變，仍然找得到
+  const renamed = friend({ agent: '西川（新名字）', partnerId: PID(SELF, '西川'), id: fid(SELF, '西川') })
+  assert.equal(stopPlan(row({ name: '西川' }), ctx([renamed])).ok, true)
+})
+
 test('合併：名單上這台電腦的內建工作者列進來，沒有程序編號與記憶體', () => {
   const rows = mergeRows({ rows: [row({ name: '西川' })] }, [friend({ agent: '西川' }), friend({ agent: '小雙', engine: 'gemini' }), { node: 'Q', agent: '別台', engine: 'gemini', status: 'idle' }, friend({ agent: '離線的', engine: 'gemini', status: 'offline' })], SELF)
   assert.deepEqual(rows.map(r => r.name), ['西川', '小雙'])
+  assert.equal(rows[1].partner_id, PID(SELF, '小雙'), '內建工作者的列由名單合成，帶名單上那一位的夥伴代號')
   const v = viewRow(rows[1], NOW, ctx([friend({ agent: '小雙', engine: 'gemini' })]))
   assert.equal(v.pid, DASH)
   assert.equal(v.memory, DASH)
@@ -221,7 +245,7 @@ test('停止流程：重複的那列走寄 /asn-close-dup 給本人', async () =
   assert.equal(dup.dup, true)
   tm.ask(dup.key)
   await tm.confirm()
-  assert.deepEqual(calls.mail, [['P/asn真', '/asn-close-dup 21096']])
+  assert.deepEqual(calls.mail, [[fid(SELF, 'asn真'), '/asn-close-dup 21096']])
   assert.deepEqual(calls.runOp, [])
 })
 
@@ -237,13 +261,14 @@ test('停止流程：只能看的列，詢問不會開確認框', async () => {
 })
 
 test('認得但沒在跑：折疊區列出，在跑的不重複', async () => {
-  const snapshot = { rows: [row({ name: '西川' })], known: [{ name: '西川', engine: 'claude' }, { name: '小東', engine: 'claude' }] }
+  const snapshot = { rows: [row({ name: '西川' })], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }, { name: '小東', partner_id: PID(SELF, '小東'), engine: 'claude' }] }
   const { tm } = setup({ snapshot, friends: [friend({ agent: '西川' }), friend({ agent: '小東', status: 'offline' })] })
   tm.open()
   await new Promise(r => setTimeout(r, 5))
   const v = tm.view()
   assert.deepEqual(v.known.map(k => k.name), ['小東'])
   assert.equal(v.known[0].canWake, true)
+  assert.equal(v.known[0].partnerId, PID(SELF, '小東'), '叫醒鈕交給畫面的是夥伴代號')
 })
 
 test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在', () => {
@@ -299,7 +324,7 @@ test('不是 ASN 開的視窗只能看：沒有停止鈕、沒有請求（claude
 
 test('喚醒失敗：畫面只有固定一句，細節進 log，不丟出未處理的錯誤', async () => {
   const logs = []
-  const snapshot = { rows: [], known: [{ name: '西川', engine: 'claude' }] }
+  const snapshot = { rows: [], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }] }
   const state = initialState()
   const tm = createTaskManager({
     api: { taskManagerList: async () => snapshot }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
@@ -307,12 +332,38 @@ test('喚醒失敗：畫面只有固定一句，細節進 log，不丟出未處�
   })
   tm.open()
   await new Promise(r => setTimeout(r, 5))
-  await tm.wake('西川')
+  await tm.wake(PID(SELF, '西川'))
   assert.equal(tm.view().wakeNote, TEXT.wakeFail)
   assert.equal(TEXT.wakeFail, '叫醒失敗，請稍後再試')
   assert.ok(!JSON.stringify(tm.view()).includes('secret-internal'))
   assert.ok(logs.some(l => l.includes('secret-internal')))
   assert.equal(tm.view().busy, false)
+})
+
+test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或不認得的代號說稍後再試，都不送請求；對的代號才送 resume', async () => {
+  const ran = []
+  const tm = createTaskManager({
+    api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
+    runOp: async (api, f, op) => { ran.push([f.agent, op]); return { phase: 'done', text: '已喚醒' } }, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {},
+  })
+  tm.open()
+  await new Promise(r => setTimeout(r, 5))
+  await tm.wake('')
+  assert.equal(tm.view().wakeNote, TEXT.noCode)
+  await tm.wake('西川')
+  assert.equal(tm.view().wakeNote, TEXT.noPlace, '名字不是代號，不拿來找人')
+  await tm.wake(PID(SELF, '不存在的'))
+  assert.equal(tm.view().wakeNote, TEXT.noPlace)
+  assert.deepEqual(ran, [])
+  await tm.wake(PID(SELF, '西川'))
+  assert.deepEqual(ran, [['西川', 'resume']])
+  assert.equal(tm.view().wakeNote, '已喚醒')
+  // 電腦端回的「曾經開過」沒帶代號（舊版）：不能叫醒，畫面說還沒登記好
+  const old = createTaskManager({ api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {} })
+  old.open()
+  await new Promise(r => setTimeout(r, 5))
+  const k = old.view().known[0]
+  assert.deepEqual([k.canWake, k.why], [false, TEXT.noCode])
 })
 
 test('停止失敗：確認框只寫固定一句，不顯示錯誤內文，細節進 log', async () => {

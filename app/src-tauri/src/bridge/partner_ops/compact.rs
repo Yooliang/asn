@@ -8,7 +8,7 @@
 //! 其餘安全檢查（受保護視窗、同名、sessionId 重驗、只關那一棵）完全沿用。
 use super::*;
 use crate::bridge::compact::{self, Act, Input, Progress, Tracker, Win};
-use std::collections::HashMap;
+use crate::key_tables::SessionIdTable;
 
 /// 巡檢間隔（毫秒）。按「交接」鈕的請求不等這個間隔
 pub(crate) const TICK_MS: u64 = 30_000;
@@ -16,12 +16,12 @@ pub(crate) const TICK_MS: u64 = 30_000;
 #[derive(Default)]
 pub(crate) struct CompactState {
     tracker: Tracker,
-    progress: HashMap<String, Progress>,
+    progress: SessionIdTable<Progress>,
     last_ms: u64,
     /// sid → 這個視窗被當成「用自訂設定資料夾」的來源代碼（#2409，只給 log 用，不影響判斷）
-    custom_why: HashMap<String, String>,
+    custom_why: SessionIdTable<String>,
     /// sid → 這一輪判成讀不到額度的原因代碼（#2409，只給 log 用）
-    reasons: HashMap<String, String>,
+    reasons: SessionIdTable<String>,
 }
 
 /// 本機發起用的環境：除了「允許其他設備」這一關回 true（本機自己不算別台設備），其餘全部轉給原本的環境；
@@ -53,17 +53,17 @@ impl OpsEnv for LocalEnv {
     fn mod_probe_ms(&self) -> u64 {
         self.0.mod_probe_ms()
     }
-    fn claim_opening(&self, session: &str, name: &str) -> bool {
-        self.0.claim_opening(session, name)
+    fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
+        self.0.claim_opening(session, who)
     }
-    fn release_opening(&self, session: &str, name: &str) {
-        self.0.release_opening(session, name)
+    fn release_opening(&self, session: &str, who: &PartnerId) {
+        self.0.release_opening(session, who)
     }
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.0.launch_config()
     }
-    fn tell(&self, name: &str, text: &str) -> Result<(), String> {
-        self.0.tell(name, text)
+    fn tell(&self, to: &str, text: &str) -> Result<(), String> {
+        self.0.tell(to, text)
     }
     fn progress(&self, _op_id: &str, _detail: &str) {}
     fn handoff_wait_ms(&self) -> u64 {
@@ -90,8 +90,8 @@ impl OpsEnv for LocalEnv {
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         self.0.session_partners(session)
     }
-    fn screen_code(&self, name: &str) -> Option<&'static str> {
-        self.0.screen_code(name)
+    fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
+        self.0.screen_code(partner)
     }
 }
 
@@ -112,7 +112,6 @@ impl PartnerOps {
     /// 本機發起專用的副本（見檔頭）：只有程式內部的壓縮巡檢與工作管理員的「交接」鈕會用，後台佇列碰不到
     pub(crate) fn local_twin(&self) -> Arc<PartnerOps> {
         let twin = PartnerOps::new(self.relay.clone(), self.log.clone(), self.handoff_dir.clone(), Arc::new(LocalEnv(self.env.clone())), self.dirs.clone(), self.protect.clone());
-        twin.share_names(self.names_arc());
         if let Some(directory) = self.directory.lock().unwrap().clone() {
             twin.set_directory(directory);
         }
@@ -204,8 +203,9 @@ impl PartnerOps {
                 }
             }
             for m in &manual {
-                if !wins.iter().any(|w| w.name == *m) {
-                    me.log.line(&format!("compact: 按了「交接」但找不到視窗「{}」", clean(m, PARTNER_NAME_MAX)));
+                // 工作管理員按「交接」帶的是那個視窗的對話編號（入口問夥伴目錄得來），照編號對
+                if !wins.iter().any(|w| w.sid == *m) {
+                    me.log.line(&format!("compact: 按了「交接」但找不到對話「{}」的視窗", clean(m, PARTNER_NAME_MAX)));
                 }
             }
             let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual });
@@ -218,7 +218,9 @@ impl PartnerOps {
             match a {
                 Act::Handover { sid, name, count, auto, .. } => {
                     let me = self.clone();
-                    tokio::spawn(async move { me.run_handover(sid, name, count, auto).await });
+                    // 這個名字只拿來寫 log 與往來記錄的顯示；要交接的是哪一位由對話編號向目錄查代號（`partner_of_session`）
+                    let shown = DisplayName::new(&name);
+                    tokio::spawn(async move { me.run_handover(sid, shown, count, auto).await });
                 }
                 mail @ Act::Mail { .. } => self.send_compact_mail(&mail).await,
             }
@@ -226,9 +228,10 @@ impl PartnerOps {
     }
 
     /// 走現有的換班接手流程（寫交接檔 → 開新視窗 → 關舊視窗），做完回報給狀態機，自動交接再寄信
-    async fn run_handover(self: Arc<Self>, sid: String, name: String, count: u32, auto: bool) {
+    async fn run_handover(self: Arc<Self>, sid: String, shown: DisplayName, count: u32, auto: bool) {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
+        let name = shown.to_string();
         let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();

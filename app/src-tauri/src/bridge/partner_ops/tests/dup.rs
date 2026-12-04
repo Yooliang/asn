@@ -41,7 +41,7 @@ fn 列出同名視窗_殘檔與_pid_被重用的不算_帶開啟時間與是否_
 fn 只關按下的那一個_另一個與它的終端機不動() {
     let r = dup_rig(Opt::default());
     let ids = target_ids(&r);
-    let (good, text) = r.ops.close_dup(&ids, "目標", 240);
+    let (good, text) = r.ops.close_dup(&ids, &DisplayName::new("目標"),240);
     assert!(good, "{text}");
     assert_eq!(text, "已關掉，剛才的信會自動重送");
     let t = r.terminated();
@@ -55,12 +55,12 @@ fn 只關按下的那一個_另一個與它的終端機不動() {
 fn 只剩一個或_pid_不在同名名單裡_一律不動() {
     let r = dup_rig(Opt::default());
     let ids = target_ids(&r);
-    let (good, text) = r.ops.close_dup(&ids, "目標", 231);
+    let (good, text) = r.ops.close_dup(&ids, &DisplayName::new("目標"),231);
     assert!(!good && text.contains("找不到這個視窗"), "同名那幾位以外的視窗不能用這個指令關：{text}");
-    let (good, text) = r.ops.close_dup(&ids, "目標", 250);
+    let (good, text) = r.ops.close_dup(&ids, &DisplayName::new("目標"),250);
     assert!(!good && text.contains("找不到"), "殘檔：{text}");
-    assert!(r.ops.close_dup(&ids, "目標", 240).0);
-    let (good, text) = r.ops.close_dup(&ids, "目標", 220);
+    assert!(r.ops.close_dup(&ids, &DisplayName::new("目標"),240).0);
+    let (good, text) = r.ops.close_dup(&ids, &DisplayName::new("目標"),220);
     assert!(!good && text.contains("只剩一個"), "{text}");
     assert_eq!(r.terminated().iter().filter(|p| **p == 220).count(), 0, "最後一個不關");
 }
@@ -68,7 +68,7 @@ fn 只剩一個或_pid_不在同名名單裡_一律不動() {
 #[test]
 fn 沒開遠端管理_不關() {
     let r = dup_rig(Opt { allow_first: 0, ..Opt::default() });
-    let (good, text) = r.ops.close_dup(&target_ids(&r), "目標", 240);
+    let (good, text) = r.ops.close_dup(&target_ids(&r), &DisplayName::new("目標"), 240);
     assert!(!good && text.contains(CONSENT_OFF), "{text}");
     assert!(r.terminated().is_empty());
 }
@@ -81,7 +81,7 @@ fn 保護名單上的不關() {
     r.os().alive.lock().unwrap().insert(777);
     r.os().table.lock().unwrap().push(p(777, 100, "claude.exe"));
     r.os().cmd.lock().unwrap().insert(777, "claude.exe".into());
-    let (good, text) = r.ops.close_dup(&rig_partners(&r, &[(220, "目標"), (240, "目標"), (777, "目標")]), "目標", 777);
+    let (good, text) = r.ops.close_dup(&rig_partners(&r, &[(220, "目標"), (240, "目標"), (777, "目標")]), &DisplayName::new("目標"), 777);
     assert!(!good, "{text}");
     assert!(!r.terminated().contains(&777));
 }

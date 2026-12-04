@@ -8,6 +8,7 @@ import { confirmView, createTaskManager, initialState, mergeRows, viewRow } from
 import { TaskTree, nodeFields } from '../../ui/lib/tasks/task-tree-view.mjs'
 import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { PID, fid } from '../fake-relay.mjs'
 
 const NOW = 1_800_000_000_000
 const SELF = 'P'
@@ -101,8 +102,8 @@ test('#1860F 收合：只記被收起的鍵，回新清單，再按一次展開'
 })
 
 test('#1860F 控制器：view().tree 與平的 rows 同一批；確認框的主詞前綴可由外面給（別台用）', async () => {
-  const snapshot = { rows: [asn(), mux(500, 1), base({ name: '西川', pid: 11, mux_pid: 500, by_asn: true })], known: [] }
-  const friends = [{ node: SELF, agent: '西川', engine: 'claude', status: 'idle' }]
+  const snapshot = { rows: [asn(), mux(500, 1), base({ name: '西川', partner_id: PID(SELF, '西川'), pid: 11, mux_pid: 500, by_asn: true })], known: [] }
+  const friends = [{ id: fid(SELF, '西川'), partnerId: PID(SELF, '西川'), node: SELF, agent: '西川', engine: 'claude', status: 'idle' }]   // 清單那一列與名單上的好友靠夥伴代號對上
   const ops = { signedIn: true, loaded: true, checking: false, machines: { [SELF]: { online: true, launcher: { profiles: [] } } } }
   const mk = prefix => createTaskManager({ api: { taskManagerList: async () => snapshot }, getFriends: () => friends, getSelfNode: () => SELF, getOpsCtx: () => ops, now: () => NOW, setTimer: () => 1, clearTimer: () => {}, state: initialState(), confirmPrefix: prefix, log: () => {} })
   const tm = mk(undefined)

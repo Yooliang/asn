@@ -399,14 +399,14 @@ pub fn utf16_bom(s: &str) -> Vec<u8> {
 }
 
 /// 建排程的參數（讀 XML 檔、已存在就覆寫）
-pub fn create_args(name: &str, xml_path: &Path) -> Vec<String> {
-    vec!["/Create".into(), "/TN".into(), name.into(), "/XML".into(), xml_path.display().to_string(), "/F".into()]
+pub fn create_args(task: &str, xml_path: &Path) -> Vec<String> {
+    vec!["/Create".into(), "/TN".into(), task.into(), "/XML".into(), xml_path.display().to_string(), "/F".into()]
 }
-pub fn delete_args(name: &str) -> Vec<String> {
-    vec!["/Delete".into(), "/TN".into(), name.into(), "/F".into()]
+pub fn delete_args(task: &str) -> Vec<String> {
+    vec!["/Delete".into(), "/TN".into(), task.into(), "/F".into()]
 }
-pub fn query_args(name: &str) -> Vec<String> {
-    vec!["/Query".into(), "/TN".into(), name.into()]
+pub fn query_args(task: &str) -> Vec<String> {
+    vec!["/Query".into(), "/TN".into(), task.into()]
 }
 
 // 使用者的意思（guard\enabled）：勾選時寫、取消時刪。排程以系統上實際的為準，但手動覆蓋安裝時 Tauri 的安裝程式

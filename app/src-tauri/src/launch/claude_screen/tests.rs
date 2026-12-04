@@ -17,9 +17,9 @@ fn 真實的長指令權限框_框比畫面高_算不完整_選項種類照固�
     assert_eq!(old, vec![4]);
 }
 
-fn limit_menu(name: &str) -> String {
+fn limit_menu(fixture: &str) -> String {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/term-screens/");
-    std::fs::read_to_string(format!("{dir}{name}")).unwrap().replace("\r\n", "\n")
+    std::fs::read_to_string(format!("{dir}{fixture}")).unwrap().replace("\r\n", "\n")
 }
 
 fn phone_pairs(s: &ClaudeScreen) -> Vec<(u32, String)> {

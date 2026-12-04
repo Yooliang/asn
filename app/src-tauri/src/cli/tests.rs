@@ -26,7 +26,7 @@ mod usage_tests;
 pub const SELF_PID: u32 = 9001;
 pub const BASH_PID: u32 = 9002;
 pub const CLAUDE_PID: u32 = 9003;
-/// 測試用的「寫對照檔的橋」：程序編號與啟動時間；視窗（CLAUDE_PID）的啟動時間
+/// 測試用的「寫目錄快照檔的橋」：程序編號與啟動時間；視窗（CLAUDE_PID）的啟動時間
 pub const BRIDGE_PID: u32 = 9100;
 pub const BRIDGE_ST: u64 = 1_700_000_000_000;
 pub const WIN_ST: u64 = 1_700_000_100_000;
@@ -83,7 +83,7 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
         procs: Arc::new(move || Ok(table.clone())),
         alive: Arc::new(move |p| if p == CLAUDE_PID { f2.load(Ordering::SeqCst) } else { p != 999_999 }),
         is_claude: Arc::new(|_| true),
-        // 只有橋與視窗查得到啟動時間（其他程序＝None），名字對照檔的來源確認用得到
+        // 只有橋與視窗查得到啟動時間（其他程序＝None），目錄快照檔的來源確認用得到
         started: Arc::new(|p| match p {
             BRIDGE_PID => Some(BRIDGE_ST),
             CLAUDE_PID => Some(WIN_ST),
@@ -101,7 +101,6 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
         unattended: false,
         inbox_name: None,
         cmd_prefix: Some("/x/asn-cli".into()),
-        show_effective: crate::bridge::name_gate::display_effective(),
     };
     Fx { _d: d, home, env, window_alive: flag }
 }

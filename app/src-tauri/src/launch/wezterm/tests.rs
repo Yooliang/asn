@@ -144,7 +144,7 @@ impl Fs for FakeFs {
 
 #[derive(Default)]
 struct FakeRunner {
-    calls: RefCell<Vec<(Vec<String>, BTreeMap<String, String>)>>,
+    calls: RefCell<Vec<(Vec<String>, crate::env_table::EnvVars)>>,
     sleeps: RefCell<Vec<Duration>>,
     stdout: RefCell<String>,
     timeout_err: bool,
@@ -160,7 +160,7 @@ impl Runner for FakeRunner {
     fn descendants_of(&self, _pid: u32) -> Vec<u32> {
         self.descendants.borrow().clone()
     }
-    fn run(&self, _p: &Path, args: &[String], env: &BTreeMap<String, String>, timeout: Duration) -> Result<RunOutput, String> {
+    fn run(&self, _p: &Path, args: &[String], env: &crate::env_table::EnvVars, timeout: Duration) -> Result<RunOutput, String> {
         self.calls.borrow_mut().push((args.to_vec(), env.clone()));
         if self.timeout_err {
             *self.killed.borrow_mut() = true;
@@ -173,7 +173,7 @@ impl Runner for FakeRunner {
             code: None,
         })
     }
-    fn spawn(&self, _p: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn(&self, _p: &Path, args: &[String], env: &crate::env_table::EnvVars) -> Result<u32, String> {
         self.calls.borrow_mut().push((args.to_vec(), env.clone()));
         Ok(self.spawn_pid)
     }

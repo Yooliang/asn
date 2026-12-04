@@ -127,6 +127,8 @@ impl Relay {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod partner_op_contract_tests;
 
 mod errors;
 mod bodies;

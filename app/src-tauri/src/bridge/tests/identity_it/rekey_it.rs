@@ -10,9 +10,9 @@ use std::collections::HashSet;
 const NEW2: &str = "p_aabbccddeeff00112233";
 
 /// 名單上那個視窗，換號前後每一張表都該有的紀錄（ASN 自己的代號另外算）
-const WINDOW_TABLES: [&str; 24] = [
+const WINDOW_TABLES: [&str; 26] = [
     "roster", "directory", "active", "last_requester", "up_health", "up_stranded", "up_memo", "up_stranded_memo", "seen_run", "missing", "awaiting", "mux_pending", "mux_lost", "mux_exited",
-    "notice_windows", "known", "just_closed", "pending", "told_withheld", "told_name_rule", "told_rename", "told_relabel", "told_clip", "told_dropped",
+    "notice_windows", "known", "just_closed", "pending", "told_withheld", "told_name_rule", "told_rename", "told_relabel", "told_clip", "told_dropped", "told_awaiting", "told_self_pull",
 ];
 /// ASN 自己的視窗：只有自己的代號與目錄裡的列
 const OWN_TABLES: [&str; 2] = ["asn", "directory"];

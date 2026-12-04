@@ -235,8 +235,8 @@ impl Files for RelFiles {
         Ok(())
     }
     fn clear_marker(&self) {}
-    fn raw_entry_for(&self, target: &str) -> Option<String> {
-        (norm(target) == norm(&self.abs)).then(|| self.raw.clone())
+    fn raw_entry_for(&self, path: &str) -> Option<String> {
+        (norm(path) == norm(&self.abs)).then(|| self.raw.clone())
     }
 }
 struct RelPi<'a> {

@@ -1,5 +1,6 @@
 //! 對外的薄包裝：命令請求型別、全域那一份終端服務、各引擎要用的主機介面實作。
 use super::*;
+use crate::env_table::EnvVars;
 
 #[cfg(feature = "gui")]
 #[derive(Debug, serde::Deserialize)]
@@ -518,7 +519,7 @@ impl super::pi_term::PiTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
     }
-    fn start_pi(&self, cwd: &Path, argv: &[String], env: &BTreeMap<String, String>, hidden: bool) -> Result<u32, super::win_term::WinOpenError> {
+    fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, super::win_term::WinOpenError> {
         self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
         let (_, gui) = TermService::start_pi_staged(self, cwd, argv, env)?;
         if hidden && !self.use_mux {
@@ -553,6 +554,17 @@ pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config
 /// 本機啟動設定裡找得到這個終端工具嗎（只看設定與檔案是否存在／PATH，不下載、不執行）。tool＝agy 或 grok
 pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {
     resolve_command(tool, config).is_ok_and(|c| crate::bridge::engines::partner_queue::binary_exists(&c))
+}
+
+/// 收發橋啟動時把夥伴目錄的唯讀把手交給全域終端服務、停橋時收回（`None`）（#2479 S1a）。
+/// 沒有畫面的建置、測試沒有全域終端服務（見 [`global`]），什麼都不做
+pub(crate) fn hand_directory(directory: Option<crate::partner::directory::PartnerDirectory>) {
+    #[cfg(feature = "gui")]
+    if let Some(terms) = global() {
+        terms.set_directory(directory);
+    }
+    #[cfg(not(feature = "gui"))]
+    let _ = directory;
 }
 
 /// 畫面那一層交進來的終端服務；沒有畫面的建置、測試＝None

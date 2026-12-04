@@ -7,12 +7,12 @@ use crate::launch::prefs::{launch_prefs_get_sync, launch_prefs_set_sync};
 use serde_json::{json, Value};
 use std::path::Path;
 
-fn put(dir: &Path, name: &str, text: &str) {
-    put_bytes(dir, name, text.as_bytes());
+fn put(dir: &Path, file: &str, text: &str) {
+    put_bytes(dir, file, text.as_bytes());
 }
-fn put_bytes(dir: &Path, name: &str, b: &[u8]) {
+fn put_bytes(dir: &Path, file: &str, b: &[u8]) {
     std::fs::create_dir_all(dir).unwrap();
-    std::fs::write(dir.join(name), b).unwrap();
+    std::fs::write(dir.join(file), b).unwrap();
 }
 fn names(dir: &Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir).map(|rd| rd.flatten().filter_map(|e| e.file_name().into_string().ok()).collect()).unwrap_or_default();
@@ -22,8 +22,8 @@ fn names(dir: &Path) -> Vec<String> {
 fn with(dir: &Path, needle: &str) -> Vec<String> {
     names(dir).into_iter().filter(|n| n.contains(needle)).collect()
 }
-fn disk(dir: &Path, name: &str) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap()
+fn disk(dir: &Path, file: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap()
 }
 fn plain(e: &str) -> bool {
     !e.contains("os error") && !e.contains("拒絕存取") && !e.is_empty()

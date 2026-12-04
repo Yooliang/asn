@@ -68,8 +68,8 @@ pub fn bar_label(who: &Who) -> String {
 }
 
 /// #933：本人在設定頁勾「允許這支手機替這台登入」之前的確認框文字：名字＋指紋前 8 碼（和紅條同一種），寫清楚勾了能做什麼
-pub fn login_ok_text(name: &str, node: &str, sign_pub: &str) -> String {
-    let name = clean(name, NAME_MAX);
+pub fn login_ok_text(device: &str, node: &str, sign_pub: &str) -> String {
+    let name = clean(device, NAME_MAX);
     // 名字空白寫辨認線索「手機（代號末 4 碼）」，和介面同一套（#1882）
     let name = if name.is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, true)) } else { format!("「{name}」") };
     let fp8: String = fingerprint(sign_pub).chars().take(8).collect();
@@ -92,7 +92,7 @@ fn allowed(r: &tauri_plugin_dialog::MessageDialogResult) -> bool {
 
 /// 勾「允許替這台登入」前問本人。允許回 true；不要、取消、關掉、逾時都回 false。
 /// 同一時間只開一個框：已經有框開著就直接回 false
-pub async fn ask_login_ok(app: &AppHandle, name: &str, node: &str, sign_pub: &str) -> bool {
+pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
     static ASKING: AtomicBool = AtomicBool::new(false);
@@ -108,7 +108,7 @@ pub async fn ask_login_ok(app: &AppHandle, name: &str, node: &str, sign_pub: &st
     let _done = Done;
     let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
     app.dialog()
-        .message(login_ok_text(name, node, sign_pub))
+        .message(login_ok_text(device, node, sign_pub))
         .title("ASN：允許手機替這台登入")
         .kind(MessageDialogKind::Warning)
         .buttons(buttons("先不要"))

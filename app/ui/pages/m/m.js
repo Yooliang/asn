@@ -46,6 +46,7 @@ import { NewGuideCard } from '../../lib/device/new-computer-guide-view.mjs'
 import { ACCT_TEXT, ACCT_TABS, acctSwitchTargets as acctSwitchTargetsOf } from '../../lib/mobile/mobile-acct.mjs'
 import { DEVICE_TEXT } from '../../lib/device/device-order.mjs'
 import { groupHeading, statusNote } from '../../lib/roster/tabs.mjs'
+import { unnumberedText } from '../../lib/roster/roster.mjs'
 import { REPLACE_TEXT } from '../../lib/device/device-replace.mjs'
 import { emo } from '../../lib/chat/text.mjs'
 import { headTone } from '../../lib/call/head-tone.mjs'
@@ -78,7 +79,7 @@ import { MY_STATUS_OPTIONS, friendStatusText } from '../../lib/partner/partner-s
 import {
   CONN_LABEL, bridge, pushSt, push, photoApi, info, screen, fatal, login, onboard, onboardApi,
   finishOnboard, loginNote, startLogin, cancelLogin, reloginBar, dismissReloginBar, dismissNotSaved,
-  goLogin, backFromLogin, nav, fourthSt, me, prefs, speakApi, readVoices, friends, conn, avatars,
+  goLogin, backFromLogin, nav, fourthSt, me, prefs, speakApi, readVoices, friends, conn, unnumbered, avatars,
   query, collapsed, banner, shake, refreshing, upd, ownerName, checkUpdate, startUpdate, core,
   lastMap, refreshLast, startCore, goTab, PtrZone, sw
 } from './boot.mjs'
@@ -314,7 +315,7 @@ const app = createApp({
       upd, updText: computed(() => bannerText(upd)), updButton: computed(() => buttonLabel(upd)), startUpdate, checkUpdate, sideloadLast: sideloadLastText(bridge),
       pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, closePage, myName, meForChat, lastOf,
       pushView: computed(() => pushSettingView(pushSt.state, prefs.push)), notifyList, notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, setPush: on => { prefs.push = on === true; if (on === true) push?.enable(); else void push?.disable() },
-      listTimeText, nav, me, prefs, conn, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
+      listTimeText, nav, me, prefs, conn, unnumbered, unnumberedText, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
       sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret, secOpenPage, loginOpenPage,
       pq, PERMREQ_TEXT, permSegs, permOpts, permRisk, permTrunc, permHold, permPress, permHoldStart, permHoldKey, permReqTitle, permShownTitle, permHeld, HELD_HINT, decidePermReq, laterPermReq,
       tq, TERMREQ_TEXT, tqCountdown, decideTermReq, laterTermReq,

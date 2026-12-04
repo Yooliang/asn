@@ -1,5 +1,6 @@
 //! TermService：本機看畫面的檢視視窗（開、關、認領）。
 use super::*;
+use crate::env_table::EnvVars;
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     /// B2c：要看某個 mux 窗格時才開的 GUI：`wezterm-gui --config-file <mux.lua> connect asn --workspace asn-{編號}`。
@@ -64,7 +65,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             std::fs::write(&m.paths.config, super::mux::config_text(&m.paths.sock)).map_err(|e| format!("寫入終端服務設定失敗：{e}"))?;
         }
         let args = view_args(&m.paths.config, &workspace);
-        let env: BTreeMap<String, String> = super::config::child_env().into_iter().collect();
+        let env: EnvVars = super::config::child_env().into_iter().collect();
         let pid = self.runner.spawn_clean(dir.gui_path()?, &args, &env).map_err(|e| format!("開不了終端畫面：{e}"))?;
         // 查不到建立時間＝已經結束了（沒辦法確認是同一個，也就不動它）
         let mut at = self.runner.started_ms(pid);

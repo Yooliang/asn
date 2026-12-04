@@ -6,9 +6,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { esc, emo, plain, initial, hasNudge, stripNudge, NUDGE_TAG, NUDGE_HINT, nudgeBody, hueOf } from '../../ui/lib/chat/text.mjs'
-import { cleanPsm, buildFriends, mergeFriends, statusOf, isRelayRoom, friendId, groupByDevice } from '../../ui/lib/roster/roster.mjs'
+import { cleanPsm, buildFriends, mergeFriends, statusOf, isRelayRoom, groupByDevice } from '../../ui/lib/roster/roster.mjs'
+import { friendId } from '../../ui/lib/partner-id.mjs'
 import { routeMail } from '../../ui/lib/partner/routing.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID, fid, withCodes } from '../fake-relay.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 
@@ -67,11 +69,12 @@ const members = [
   { id: 'W', agents: [{ name: 'W-政策', status: 'busy', cwd_label: 'policy-tw' }, { name: 'W-空', status: null, cwd_label: null }] },
   { id: 'Q', agents: [] },
   { bad: true },
-]
+].map(m => (m.id ? withCodes(m) : m))   // 名單的視窗列都帶夥伴代號
 
-test('buildFriends：一視窗一列、略過收發室與自己、個人訊息＝節點／資料夾', () => {
+test('buildFriends：一視窗一列、略過收發室與自己、個人訊息＝節點／資料夾；鍵是「節點/代號」', () => {
   const f = buildFriends(members, { selfNode: 'H', selfName: 'H-ASN' })
-  assert.deepEqual(f.map(x => x.id), ['H/H-Irori', 'W/W-政策', 'W/W-空'])
+  assert.deepEqual(f.map(x => x.id), [fid('H', 'H-Irori'), fid('W', 'W-政策'), fid('W', 'W-空')])
+  assert.deepEqual(f.map(x => x.partnerId), [PID('H', 'H-Irori'), PID('W', 'W-政策'), PID('W', 'W-空')])
   assert.equal(f[0].psm, 'irori')
   assert.equal(f[0].nick, 'H-Irori')
   assert.equal(f[1].status, 'busy')
@@ -85,23 +88,35 @@ test('buildFriends：一視窗一列、略過收發室與自己、個人訊息�
 
 test('mergeFriends：記得的好友不在名單＝離線；在名單的取名單狀態', () => {
   const live = buildFriends(members, { selfNode: 'H', selfName: 'H-ASN' })
-  const known = [{ id: 'W/W-政策', node: 'W', agent: 'W-政策', nick: 'W-政策', psm: '' }, { id: 'X/X-老友', node: 'X', agent: 'X-老友', nick: 'X-老友', psm: 'X' }]
+  const known = [
+    { id: fid('W', 'W-政策'), node: 'W', agent: 'W-政策', nick: 'W-政策', partnerId: PID('W', 'W-政策'), psm: '' },
+    { id: fid('X', 'X-老友'), node: 'X', agent: 'X-老友', nick: 'X-老友', partnerId: PID('X', 'X-老友'), psm: 'X' },
+  ]
   const m = mergeFriends(known, live)
   const by = Object.fromEntries(m.map(x => [x.id, x]))
-  assert.equal(by['X/X-老友'].status, 'offline')
-  assert.equal(by['W/W-政策'].status, 'busy')
-  assert.equal(by['H/H-Irori'].status, 'online')
-  assert.equal(by['H/H-Irori'].hue, hueOf('H/H-Irori'))
+  assert.equal(by[fid('X', 'X-老友')].status, 'offline')
+  assert.equal(by[fid('W', 'W-政策')].status, 'busy')
+  assert.equal(by[fid('H', 'H-Irori')].status, 'online')
+  assert.equal(by[fid('H', 'H-Irori')].hue, hueOf(fid('H', 'H-Irori')))
 })
 
-test('routeMail：對到好友就歸他；對不到標為新增；沒有視窗名＝總機', () => {
-  const friends = new Map([['W/W-政策', {}]])
-  assert.deepEqual(routeMail(friends, { from_node: 'W', from_agent: 'W-政策' }), { id: 'W/W-政策', node: 'W', agent: 'W-政策', isNew: false })
-  assert.equal(routeMail(friends, { from_node: 'Q', from_agent: 'Q-新朋友' }).isNew, true)
+test('routeMail：靠節點加寄件夥伴代號歸屬；對到好友就歸他、對不到標為新增；信上沒有代號＝歸不到任何一位（不拿名字猜）', () => {
+  const friends = new Map([[fid('W', 'W-政策'), {}]])
+  assert.deepEqual(routeMail(friends, { from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策') }), { id: fid('W', 'W-政策'), node: 'W', agent: 'W-政策', partnerId: PID('W', 'W-政策'), isNew: false })
+  // 改名後寄件名變了，代號不變：仍歸同一位
+  assert.deepEqual(routeMail(friends, { from_node: 'W', from_agent: 'W-政策（新名字）', from_partner_id: PID('W', 'W-政策') }), { id: fid('W', 'W-政策'), node: 'W', agent: 'W-政策（新名字）', partnerId: PID('W', 'W-政策'), isNew: false })
+  const fresh = routeMail(friends, { from_node: 'Q', from_agent: 'Q-新朋友', from_partner_id: PID('Q', 'Q-新朋友') })
+  assert.deepEqual([fresh.id, fresh.isNew], [fid('Q', 'Q-新朋友'), true])
+  // 名字對得上但信上沒有代號：不歸給同名的好友
+  const noCode = routeMail(friends, { from_node: 'W', from_agent: 'W-政策', from_partner_id: null })
+  assert.deepEqual([noCode.id, noCode.partnerId, noCode.isNew], ['', '', false])
+  assert.equal(routeMail(friends, { from_node: 'W', from_agent: 'W-政策' }).id, '', '舊後台沒帶 from_partner_id 也一樣')
   const sw = routeMail(friends, { from_node: 'Q', from_agent: null })
-  assert.equal(sw.id, friendId('Q', ''))
+  assert.equal(sw.id, '')
   assert.equal(sw.agent, '')
-  assert.equal(routeMail(friends, { from_node: '<b>', from_agent: 'x' }).node, '?')
+  assert.equal(routeMail(friends, { from_node: '<b>', from_agent: 'x', from_partner_id: PID('<b>', 'x') }).node, '?')
+  assert.equal(routeMail(friends, { from_node: '<b>', from_agent: 'x', from_partner_id: PID('<b>', 'x') }).id, '', '節點格式不對就沒有鍵')
+  assert.equal(friendId('Q', 'x'), '', '代號格式不對沒有鍵')
 })
 
 // 守門：介面模板裡的 v-html 只准吃 emo(...) 的輸出（先跳脫），不准直接放原文
@@ -131,9 +146,9 @@ test('groupByDevice：一台設備一組、自己那台排第一、組內離線�
     { id: 'w02', name: 'w02', agents: [{ name: 'claude-8b', status: 'idle' }] },
     { id: 'H', name: '家用機', agents: [{ name: '家用若莉', status: 'busy' }, { name: '家用收發室', status: 'idle' }] },
     { id: 'aegis', name: '牧陽 Aegis', agents: [{ name: '小牧', status: 'idle' }] },
-  ]
+  ].map(withCodes)
   const live = buildFriends(ms, { selfNode: 'w02', selfName: 'w02-ASN' })
-  const friends = mergeFriends([{ id: 'w02/舊視窗', node: 'w02', agent: '舊視窗', nick: '舊視窗' }], live)
+  const friends = mergeFriends([{ id: fid('w02', '舊視窗'), node: 'w02', agent: '舊視窗', nick: '舊視窗', partnerId: PID('w02', '舊視窗') }], live)
   const g = groupByDevice(friends, { selfNode: 'w02' })
   assert.deepEqual(g.map(x => x.label), ['w02', ...['家用機', '牧陽 Aegis'].sort((a, b) => a.localeCompare(b, 'zh-Hant'))])
   assert.deepEqual(g[0].items.map(f => [f.nick, f.status]), [['claude-8b', 'online'], ['舊視窗', 'offline']])

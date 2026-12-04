@@ -5,14 +5,17 @@ import fs from 'node:fs'
 import { ACP_OPS, HANDOVER_GIVE_UP_MS, MENU_KEYS, ONLINE_OPS, OPS, OP_GIVE_UP_MS, QUEUE_GIVE_UP_MS, REASON, STALE_TEXT, buildOpRequest, infoRows, isAiPartner, isManageable, menuItems, opErrorText, opFormError, partnerEngine, progressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { PID, fid } from '../fake-relay.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\Github\\asn'] }
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: LAUNCHER, online: true }, { node: 'C', launcher: null, online: true }, { node: 'W', launcher: LAUNCHER, online: false }] })
 const ctx = { machines: MACH, loaded: true, signedIn: true, asn: { H: [{ window_name: 'H-ASN' }] } }
-const W = (node, agent, extra = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, status: 'online', engine: 'claude', kind: 'claude', device: `設備${node}`, ...extra })
+// 好友帶夥伴代號（#2479）：對話鍵是「節點/代號」，操作請求認人只送代號
+const W = (node, agent, extra = {}) => ({ id: fid(node, agent), node, partnerId: PID(node, agent), agent, nick: agent, status: 'online', engine: 'claude', kind: 'claude', device: `設備${node}`, ...extra })
 
 // ---- 接手使用者自己在終端機開的 grok（前景程序條目）----
-const GROK = (extra = {}) => ({ id: 'H/grok #65324（前景）', node: 'H', agent: 'grok #65324（前景）', nick: 'grok #65324（前景）', status: 'busy', engine: 'grok', entryKind: 'process', receivable: false, device: '設備H', ...extra })
+// 程式掃描出來的條目本來就沒有夥伴代號，鍵是「節點/proc:程序編號」
+const GROK = (extra = {}) => ({ id: 'H/proc:65324', node: 'H', agent: 'grok #65324（前景）', nick: 'grok #65324（前景）', status: 'busy', engine: 'grok', entryKind: 'process', receivable: false, device: '設備H', ...extra })
 
 test('接手：前景 grok 程序條目的「換班接手」位置變成可用的「接手」，其餘項目仍反灰（自己開的，只能顯示）', async () => {
   const { isGrokAdoptable, ADOPT_LABEL } = await import('../../ui/lib/partner/partner-ops.mjs')
@@ -36,8 +39,8 @@ test('接手：背景 grok、其他引擎的程序條目、沒登入、電腦沒
   assert.equal(isGrokAdoptable(GROK({ entryKind: '', agent: 'grok' })), false, '不是程序條目（例如 ASN 的 Grok 工作者）不算接手')
   assert.equal(h(GROK({ entryKind: '', agent: 'grok' })).label, '開新對話', 'ASN 的 Grok 工作者是內建通道的工作者：換班接手對它就是開新對話（#234 之後可用）')
   assert.equal(h(GROK(), { ...ctx, signedIn: false }).reason, REASON.needLogin)
-  assert.equal(h(GROK({ node: 'C', id: 'C/x' })).reason, REASON.closed)
-  assert.equal(h(GROK({ node: 'W', id: 'W/x' })).reason, REASON.offline)
+  assert.equal(h(GROK({ node: 'C', id: 'C/proc:65324' })).reason, REASON.closed)
+  assert.equal(h(GROK({ node: 'W', id: 'W/proc:65324' })).reason, REASON.offline)
 })
 
 test('接手：送出前一定要勾「我已了解」（二次確認），沒勾回中文原因；請求內容仍是 handover', async () => {
@@ -48,7 +51,8 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   assert.match(opFormError(f, 'handover', { note: '' }, item), /勾選/)
   assert.equal(opFormError(f, 'handover', { ack: true }, item), '')
   assert.equal(opFormError(W('H', '小文'), 'handover', {}, menuItems(W('H', '小文'), ctx).find(i => i.key === 'handover')), '', '一般夥伴不受影響')
-  assert.deepEqual(buildOpRequest(f, 'handover', { ack: true }), { node: 'H', name: 'grok #65324（前景）', op: 'handover' })
+  assert.deepEqual(buildOpRequest(f, 'handover', { ack: true }), { node: 'H', name: 'grok #65324（前景）', op: 'handover' }, '程式掃描出來的條目沒有夥伴代號，才改送條目名（電腦端照名字裡的程序編號做）')
+  assert.ok(!('partner_id' in buildOpRequest(f, 'handover', { ack: true })))
 })
 
 test('接手完成：一行字說專屬工作者載入了同一段對話；成功後不再重複「先關掉終端機那個 grok」（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
@@ -78,11 +82,15 @@ test('選單固定八項（詳情、改名、切換模型、關閉視窗、換�
 
 test('人、手機、群組、ASN／收發室視窗：空陣列（不是 AI 夥伴，沒有夥伴選單）', () => {
   for (const f of [W('H', '擁有者', { kind: 'owner' }), W('P', '手機', { kind: 'phone' }), W('H', '群', { room: true }), W('H', '某人', { person: true }),
-    W('H', 'H-ASN'), W('H', '另一個', { engine: 'asn' }), W('H', '家用收發室'), W('Q', '雲端', {}), { node: '', agent: '' }, null]) {
+    W('H', 'H-ASN', { engine: 'asn' }), W('H', '另一個', { engine: 'asn' }), W('H', '家用收發室'), W('Q', '雲端', {}), { node: '', agent: '' }, null]) {
     const nonWin = f?.node === 'Q' ? { ...ctx, nonWindowNodes: ['Q'] } : ctx
     assert.deepEqual(menuItems(f, nonWin), [], JSON.stringify(f))
     assert.equal(isManageable(f, nonWin), false)
   }
+  // 認 ASN 自己的視窗只看名單回報的 engine＝asn；不再拿名字去對在線 ASN 視窗清單（#2479：名字不當身分）
+  const byName = W('H', 'H-ASN')
+  assert.equal(isAiPartner(byName, ctx), true, '只有名字跟 ASN 視窗清單的名字一樣、名單沒回報 asn 引擎：照一般夥伴算')
+  assert.equal(isAiPartner(W('H', 'H-ASN', { engine: 'asn' }), { machines: MACH }), false, '名單回報 asn 引擎就不是夥伴，不需要靠 ASN 視窗清單')
 })
 
 test('不能用就反灰並給中文原因：沒登入、離線、沒開放（詳情除外）、還沒查到設定、舊後台', () => {
@@ -119,19 +127,20 @@ test('離線的 Claude 視窗只有「喚醒」能用（要登入、電腦在線
   assert.ok(menuItems(off('H', { engine: 'codex' }), ctx).every(i => !i.ok && i.reason === REASON.otherEngine), '只有 Claude 的夥伴能喚醒，其他引擎整組反灰並說明')
   assert.equal(menuItems(off('H', { engine: null }), ctx).find(i => i.key === 'resume').ok, true, '名單沒寫引擎（離線記得的）就當 Claude')
   for (const f of [off('H', { kind: 'phone' }), off('H', { person: true }), off('H', { room: true }), off('H', { agent: '家用收發室' }), off('H', { engine: 'asn' })]) assert.deepEqual(menuItems(f, ctx), [], JSON.stringify(f))
-  assert.deepEqual(buildOpRequest(off('H'), 'resume', { newName: 'x', note: 'y' }), { node: 'H', name: '小離', op: 'resume' }, '喚醒只送節點、名字、動作（session 由後台查）')
+  assert.deepEqual(buildOpRequest(off('H'), 'resume', { newName: 'x', note: 'y' }), { node: 'H', partner_id: PID('H', '小離'), op: 'resume' }, '喚醒只送節點、夥伴代號、動作（session 由後台查）')
   assert.equal(opFormError(off('H'), 'resume', {}), '')
   assert.equal(opFormError(off('H'), 'resume', {}, menuItems(off('C'), ctx).find(i => i.key === 'resume')), REASON.closed)
 })
 
-test('送出前檢查與請求內容：只放該動作的欄位；節點與視窗名取自名單', () => {
-  const f = W('H', '小文')
-  assert.deepEqual(buildOpRequest(f, 'close', { newName: 'x', model: 'y', note: 'z' }), { node: 'H', name: '小文', op: 'close' })
-  assert.deepEqual(buildOpRequest(f, 'info'), { node: 'H', name: '小文', op: 'info' })
-  assert.deepEqual(buildOpRequest(f, 'rename', { newName: ' 小文二號 ' }), { node: 'H', name: '小文', op: 'rename', new_name: '小文二號' })
-  assert.deepEqual(buildOpRequest(f, 'model', { model: ' opus[1m] ' }), { node: 'H', name: '小文', op: 'model', model: 'opus[1m]' })
-  assert.deepEqual(buildOpRequest(f, 'handover', { note: ' 接著做 ' }), { node: 'H', name: '小文', op: 'handover', note: '接著做' })
-  assert.deepEqual(buildOpRequest(f, 'handover', { note: '  ' }), { node: 'H', name: '小文', op: 'handover' })
+test('送出前檢查與請求內容：只放該動作的欄位；節點與夥伴代號取自名單，認人不送名字', () => {
+  const f = W('H', '小文'), pid = PID('H', '小文')
+  assert.deepEqual(buildOpRequest(f, 'close', { newName: 'x', model: 'y', note: 'z' }), { node: 'H', partner_id: pid, op: 'close' })
+  assert.deepEqual(buildOpRequest(f, 'info'), { node: 'H', partner_id: pid, op: 'info' })
+  assert.deepEqual(buildOpRequest(f, 'rename', { newName: ' 小文二號 ' }), { node: 'H', partner_id: pid, op: 'rename', new_name: '小文二號' })
+  assert.deepEqual(buildOpRequest(f, 'model', { model: ' opus[1m] ' }), { node: 'H', partner_id: pid, op: 'model', model: 'opus[1m]' })
+  assert.deepEqual(buildOpRequest(f, 'handover', { note: ' 接著做 ' }), { node: 'H', partner_id: pid, op: 'handover', note: '接著做' })
+  assert.deepEqual(buildOpRequest(f, 'handover', { note: '  ' }), { node: 'H', partner_id: pid, op: 'handover' })
+  assert.ok(!('name' in buildOpRequest(f, 'info')), '有代號的夥伴不送名字')
   assert.equal(opFormError(f, 'rename', { newName: '小文二號' }), '')
   assert.equal(opFormError(f, 'rename', { newName: '長'.repeat(60) }), '', '剛好 60 字通過')
   for (const bad of ['', '-rf', 'a b', 'a;b', 'x'.repeat(61), '長'.repeat(61)]) assert.match(opFormError(f, 'rename', { newName: bad }), /名字/, bad)
@@ -322,9 +331,9 @@ test('ACP 工作者的項目也受登入、開放、離線的條件管；離線�
   assert.match(off.find(i => i.key === 'restart').reason, /已離線.*重開/)
 })
 
-test('ACP 工作者的「關閉」：送出的請求只有節點、名字、動作；完成文字一行說名單上顯示已停止、可重開；設定檔沒改改放 log', () => {
+test('ACP 工作者的「關閉」：送出的請求只有節點、夥伴代號、動作；完成文字一行說名單上顯示已停止、可重開；設定檔沒改改放 log', () => {
   const f = W('H', 'Gemini', { engine: 'gemini' })
-  assert.deepEqual(buildOpRequest(f, 'close', {}), { node: 'H', name: 'Gemini', op: 'close' })
+  assert.deepEqual(buildOpRequest(f, 'close', {}), { node: 'H', partner_id: PID('H', 'Gemini'), op: 'close' })
   const v = progressView({ status: 'ok', result: { kind: 'acp', stopped: true } }, { op: 'close' })
   assert.equal(v.text, '已關閉，名單上顯示「已停止」，按「重開」可恢復')
   assert.doesNotMatch(v.text, /設定檔/)
@@ -332,9 +341,9 @@ test('ACP 工作者的「關閉」：送出的請求只有節點、名字、動�
   assert.match(progressView({ status: 'ok' }, { op: 'close' }).text, /視窗已關閉/, 'Claude 視窗的說法不變')
 })
 
-test('重開：只送節點、名字、動作；送出前不用填任何東西；進度完成文字', () => {
+test('重開：只送節點、夥伴代號、動作；送出前不用填任何東西；進度完成文字', () => {
   const f = W('H', 'Gemini', { engine: 'gemini' })
-  assert.deepEqual(buildOpRequest(f, 'restart', { newName: 'x', note: 'y', model: 'z' }), { node: 'H', name: 'Gemini', op: 'restart' })
+  assert.deepEqual(buildOpRequest(f, 'restart', { newName: 'x', note: 'y', model: 'z' }), { node: 'H', partner_id: PID('H', 'Gemini'), op: 'restart' })
   assert.equal(opFormError(f, 'restart', {}), '')
   assert.equal(progressView({ status: 'ok' }, { op: 'restart' }).text, '已重開，對話保留。')
 })
@@ -384,7 +393,7 @@ test('內建通道工作者的改名（B5，#266）：在線可用、已停止�
     assert.ok(r && r.length <= 20, `已停止的「${key}」說明 20 字內：${r}`)
   }
   const f = g()
-  assert.deepEqual(buildOpRequest(f, 'rename', { newName: ' 小葛 ' }), { node: 'H', name: 'Gemini', op: 'rename', new_name: '小葛' })
+  assert.deepEqual(buildOpRequest(f, 'rename', { newName: ' 小葛 ' }), { node: 'H', partner_id: PID('H', 'Gemini'), op: 'rename', new_name: '小葛' })
   assert.equal(opFormError(f, 'rename', { newName: '小葛' }, item(f)), '')
   assert.match(opFormError(f, 'rename', { newName: '-壞' }, item(f)), /名字/)
   assert.match(opFormError(f, 'rename', { newName: 'Gemini' }, item(f)), /一樣/)

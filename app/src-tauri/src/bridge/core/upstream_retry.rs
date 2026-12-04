@@ -356,7 +356,7 @@ impl Core {
         let resend = rec.resend;
         for room in &rec.rooms {
             let resent = resend.as_ref().map(|(_, m)| m.room.id == room.id).unwrap_or(false);
-            let posted = self.post_room(room, &super::fail_notice::room_recovered_text(room.seq, worker, resent)).await;
+            let posted = self.post_room(room, &super::fail_notice::room_recovered_text(room.seq, &DisplayName::new(worker), resent)).await;
             self.log.line(&format!("room recovered notice room={} #{} -> {worker} posted={posted}", room.id, room.seq));
         }
         if let Some((rid, memo)) = resend {

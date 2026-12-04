@@ -97,7 +97,7 @@ export const ChatPane = {
     function jumpMember(key) {
       if (!key || !props.openMember) return
       let ok = false
-      try { ok = props.openMember(key) !== false } catch { ok = false }
+      try { ok = props.openMember(key, props.friend?.partners?.[key]) !== false } catch { ok = false }   // 群組偽夥伴（roomPseudoFriend）帶著「成員鍵 → 夥伴代號」，後台沒給代號的成員查不到＝不跳（#2479）
       if (!ok) photoMsg.value = MEMBER_NOT_FRIEND   // 不跳，用輸入列下方那一行說明
     }
     // 名字、頭像本身被點（不讓整則訊息的點擊（回覆選單）接著觸發）

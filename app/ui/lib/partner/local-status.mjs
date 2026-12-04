@@ -1,6 +1,7 @@
 // 本機視窗直接讀：名單上「這台電腦」的夥伴，狀態以本機現讀的為準（不繞後台，沒有回報與重拉的延遲）。
 // 純函式，瀏覽器與 node 都能跑。locals＝Rust 命令 local_windows 的回傳 [{ name, status, detail, context_pct, elevated }]。
 import { psmOf, statusOf } from '../roster/roster.mjs'
+import { isPartnerId } from '../partner-id.mjs'
 
 /**
  * 把本機現讀的狀態蓋到 friends 上，回傳新的 Map；沒有任何變動回 null（呼叫端就不用重畫）。
@@ -14,14 +15,18 @@ import { psmOf, statusOf } from '../roster/roster.mjs'
 export function overlayLocal(friends, selfNode, locals, cwdOf = new Map(), seenBefore = new Set()) {
   if (!Array.isArray(locals) || !selfNode) return null
   if (!locals.length && !(seenBefore && seenBefore.size)) return null
-  const byName = new Map()
-  for (const w of locals) if (w && typeof w.name === 'string' && w.name) byName.set(w.name, w)
+  // 本機視窗帶了夥伴代號（partner_id）就照代號對；還沒帶代號的（本機命令還沒回代號）暫時照現名對
+  const byPid = new Map(), byName = new Map()
+  for (const w of locals) {
+    if (isPartnerId(w?.partner_id)) byPid.set(w.partner_id, w)
+    else if (w && typeof w.name === 'string' && w.name) byName.set(w.name, w)
+  }
   let next = null
   for (const [id, f] of friends) {
     if (f.node !== selfNode || (f.backendStatus ?? f.status) === 'offline' || f.panel) continue
-    const w = byName.get(f.agent ?? f.nick)
+    const w = (f.partnerId && byPid.get(f.partnerId)) || byName.get(f.agent ?? f.nick)
     if (!w) {
-      if (f.status !== 'offline' && f.engine === 'claude' && seenBefore?.has(f.agent ?? f.nick)) {   // 已經標過離線的不重複換（免得每 2 秒重畫一次）
+      if (f.status !== 'offline' && f.engine === 'claude' && (seenBefore?.has(f.partnerId) || seenBefore?.has(f.agent ?? f.nick))) {   // 已經標過離線的不重複換（免得每 2 秒重畫一次）
         next ??= new Map(friends)
         next.set(id, { ...f, status: 'offline', contextPct: null, modLoaded: null })
       }

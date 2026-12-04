@@ -7,6 +7,7 @@ import { TASKMGR_RESUMING_SID } from './probes/taskmgr.mjs'
 import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 import { deskMe, settingMe } from './smoke-me.mjs'
 import { cloudAcctList, officeMember, phoneAcctList, readMinute, toMinute } from './smoke-roster.mjs'
+import { PID, fid } from './smoke-codes.mjs'
 // ---- 假狀態：沿用真機會回的欄位 ----
 const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, can_skip_login: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
 
@@ -85,7 +86,7 @@ export const FPMARK_MEMBERS = {
   desk: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'M1', name: '擁有者的手機', agents: [{ name: 'm1', status: 'idle', cwd_label: 'm' }] }, { id: 'M2', name: '舊手機', agents: [{ name: 'm2', status: 'idle', cwd_label: 'm' }] }],
   phone: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
 }
-export const PARTNER_ME = deskMe({ tabs: ['P/demo'] })
+export const PARTNER_ME = deskMe({ tabs: [fid('P', 'demo')] })
 
 // 在頁面內執行（await）：依序點開對話框，再檢查遮罩蓋滿視窗、指定區塊的左上角點下去會落在遮罩上
 export const maskProbeSource = ({ steps, mask, cover }) => `(async () => {
@@ -133,7 +134,7 @@ export const BAR_PROBES = {
 // 手機對話頁（不放按鈕列）：上方沒有任何按鈕列（手機版、電腦版的都沒有），管理項目都在右上角「⋯」；
 // 「⋯」不列永遠用不到的項目（前台／後台、在線的喚醒、一般視窗的重開／移除），喚醒、切換模型排最前；個人訊息照樣顯示「背景工作 N 件」
 // 手機自己是節點 P；夥伴開在另一台電腦 Q（手機只能遠端管理）
-export const MBAR_ME = { lastChat: 'Q/demo', navTab: 'chats' }
+export const MBAR_ME = { lastChat: fid('Q', 'demo'), navTab: 'chats' }
 // #1438：夥伴頁最上面的「未讀」—— demo 兩則（較早）、小工一則（較新）
 export const UNREAD_MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] }]
 export const unreadMails = (now = Date.now()) => [
@@ -172,8 +173,8 @@ export const GROUP_ME = deskMe({ tabs: ['room:g1'] })
 // 群組頂端「N 人離線」（#1460）：現代外觀才有。want＝{ count, names }：按鈕出現、人數、點開列名單、Esc 關閉、點外面關閉；want.none＝不該出現（全員在線，或復古外觀被藏起來）
 export const GROUP_OFFLINE_ROOM = { ...GROUP_ROOM, members: [
   { key: '~u:me', name: '我', member_kind: 'human', kind: 'owner', mine: true },
-  { key: 'P~財務', name: '財務', member_kind: 'ai', kind: 'window', mine: true, engine: 'claude', online: true },
-  { key: 'P~審稿', name: '審稿', member_kind: 'ai', kind: 'window', mine: true, engine: 'gemini', online: false },
+  { key: 'P~財務', name: '財務', member_kind: 'ai', kind: 'window', mine: true, engine: 'claude', online: true, partner_id: PID('P', '財務') },   // 自己名下的視窗成員：後台（room_members_view）帶夥伴代號；別人名下的 AI（x:）與真人不帶
+  { key: 'P~審稿', name: '審稿', member_kind: 'ai', kind: 'window', mine: true, engine: 'gemini', online: false, partner_id: PID('P', '審稿') },
   { key: 'x:r2bbbbbb', name: '報表', member_kind: 'ai', kind: 'ai', mine: false, engine: 'gpt', online: false },
 ] }
 // 群組裡點成員跳一對一（#1515）：審稿（P~審稿）在夥伴名單裡、報表（x:…）是別人的 AI 不在。兩人各說一句
@@ -242,7 +243,7 @@ export const taskmgrSnapshot = (now = Date.now()) => ({
     { kind: 'process', name: 'pi #5120（前景）', engine: 'pi', pid: 5120, memory_bytes: null, started_ms: null, status: 'running', detail: null, by_asn: null, cwd: '', session_id: null, term_id: null, live: true, inside: null, mux_pid: null },
     { kind: 'mux', name: '終端服務', engine: '', pid: 6000, memory_bytes: 98 * 1024 * 1024, started_ms: now - 2 * 86400_000, status: 'running', detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: true, inside: 3, mux_pid: null },
     { kind: 'asn', name: 'ASN', engine: 'asn', pid: 7000, memory_bytes: 310 * 1024 * 1024, started_ms: now - 6 * 3600_000, status: 'running', detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: true, inside: null, mux_pid: null },
-  ],
+  ].map(r => (['claude', 'pi', 'acp'].includes(r.kind) ? { ...r, partner_id: PID('P', r.name) } : r)),   // 夥伴視窗的列帶夥伴代號（本機端問目錄補上，與名單同一個代號）；重複的兩列是同一位夥伴，代號相同
   known: [{ name: '阿福', engine: 'claude', cwd: 'G:\\work' }],
 })
 export const TASKMGR_PROBES = { taskmgr: { taskmgr: true } }
@@ -364,15 +365,17 @@ export const legacyMembers = () => [
   { id: LEGACY_NODE, name: '30家用', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] },
   { id: 'R', name: '工作機', agents: [{ name: 'alpha', status: 'idle', cwd_label: 'alpha' }] },
 ]
+// 本機存檔只認「節點/夥伴代號」的鍵（舊的「節點/名字」鍵載入時一律忽略），所以這份假存檔也用代號鍵、列上帶 partnerId：
+// 這樣「舊版自動長出來的收發室列併進通知」那段合併邏輯才還被驗到
 export const legacyChats = () => ({
-  friends: LEGACY_SENDERS.map((s, i) => ({ id: `${LEGACY_NODE}/${s.agent}`, node: LEGACY_NODE, agent: s.agent, nick: s.agent, psm: '', engine: null, known: true, onRoster: false, lastAt: LEGACY_T + i * 60_000 })),
-  logs: Object.fromEntries(LEGACY_SENDERS.map((s, i) => [`${LEGACY_NODE}/${s.agent}`, [{ k: 'them', text: s.text, t: LEGACY_T + i * 60_000, id: `00000000-0000-4000-8000-00000000b0${i}1` }]])),
+  friends: LEGACY_SENDERS.map((s, i) => ({ id: fid(LEGACY_NODE, s.agent), node: LEGACY_NODE, partnerId: PID(LEGACY_NODE, s.agent), agent: s.agent, nick: s.agent, psm: '', engine: null, known: true, onRoster: false, lastAt: LEGACY_T + i * 60_000 })),
+  logs: Object.fromEntries(LEGACY_SENDERS.map((s, i) => [fid(LEGACY_NODE, s.agent), [{ k: 'them', text: s.text, t: LEGACY_T + i * 60_000, id: `00000000-0000-4000-8000-00000000b0${i}1` }]])),
 })
 export const legacyMails = (now = Date.now()) => [
   { id: '00000000-0000-4000-8000-00000000c001', from_node: LEGACY_NODE, from_agent: 'ASN 通知', kind: 'notice:device_key', body: '30家用：這台的設備金鑰剛換過。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 120_000).toISOString() },
   { id: '00000000-0000-4000-8000-00000000c002', from_node: LEGACY_NODE, from_agent: 'H-收發室', body: 'H 設備：舊寄件名、沒有類別的新信。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 60_000).toISOString() },
 ]
-export const legacyMe = view => (view === 'lastchat' ? { navTab: 'list', lastChat: `${LEGACY_NODE}/${LEGACY_SENDERS[0].agent}` } : { navTab: 'list' })
+export const legacyMe = view => (view === 'lastchat' ? { navTab: 'list', lastChat: fid(LEGACY_NODE, LEGACY_SENDERS[0].agent) } : { navTab: 'list' })
 // 手機（Play 版，沒有自動更新）設定分頁的新版紅點（#1501）：啟動讀到的舊清單沒有新版→紅點不亮；清單過期（時鐘撥快 31 分鐘）後外殼告知回前景（__asnFgEvent，外殼真實的介面）→ 重讀到新版→「設定」那一格亮紅點
 export const MRELEASE_PROBE = { mrelease: true }
 

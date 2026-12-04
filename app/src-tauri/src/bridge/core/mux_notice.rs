@@ -19,8 +19,9 @@ const NAME_MAX_UNITS: usize = 64;
 const NAME_EMPTY: &str = "未命名夥伴";
 
 /// 接回結果通知用的名字：去頭尾空白；空的寫「未命名夥伴」；超過 64 個字就截短、結尾加「…」
-fn tidy_name(name: &str) -> String {
-    let t = name.trim();
+fn tidy_name(shown: &DisplayName) -> String {
+    let text = shown.to_string();
+    let t = text.trim();
     if t.is_empty() {
         return NAME_EMPTY.to_string();
     }
@@ -118,7 +119,7 @@ impl Core {
             return;
         }
         // 名字先整理：太長的截短、空的補名字，後台才不會整則回 400、通知寄不出去
-        let failed: Vec<String> = failed.iter().map(|n| tidy_name(n)).collect();
+        let failed: Vec<String> = failed.iter().map(|n| tidy_name(&DisplayName::new(n))).collect();
         let body = json!({ "count": count, "resumed": resumed, "failed": failed });
         match self.relay.api_status("mux_resume_notice", body).await {
             Ok((200, v)) => {

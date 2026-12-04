@@ -96,9 +96,16 @@ pub fn control_outcome(v: &Value) -> Result<Value, String> {
     })
 }
 
-/// 依視窗名找出 sessionId（名字重複的後者已被 read_windows 改成「名字-pid」，所以名字對得上就是唯一一個）
+/// 依視窗名找出 sessionId（名字重複的後者已被 read_windows 改成「名字-pid」，所以名字對得上就是唯一一個）。
+/// 只給「打字入口」的撞名檢查用（使用者填的新名字有沒有被別的 pi 視窗占著）；要動哪一扇視窗一律拿對話編號，見 [`live_window`]
 pub fn window_session_id(home: &Path, name: &str, now_ms: u64, alive: impl Fn(u32) -> bool) -> Option<String> {
     read_windows(&windows_dir(home), now_ms, alive).into_iter().find(|w| w.name == name).and_then(|w| w.session_id)
+}
+
+/// 這個對話編號現在登記著、程序還活著的 pi 視窗；沒有（已關、程序已死、登記檔缺）回 None。
+/// 同名的兩扇視窗各有各的對話編號，所以只會找到被指定的那一扇
+pub fn live_window(home: &Path, sid: &str, now_ms: u64, alive: impl Fn(u32) -> bool) -> Option<crate::bridge::roster::Window> {
+    read_windows(&windows_dir(home), now_ms, alive).into_iter().find(|w| w.session_id.as_deref() == Some(sid))
 }
 
 /// 切換 pi 視窗的模型（0.2 A3：pi 忙時改排隊）。
@@ -130,15 +137,19 @@ fn next_request_id(prefix: char, now: u64) -> String {
     format!("{prefix}{now}-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed))
 }
 
-pub fn set_model(home: &Path, name: &str, spec: &str, env: &SetModelEnv) -> Result<Value, String> {
+/// 切換 `sid` 那一扇 pi 視窗的模型（`sid` 是夥伴目錄記的對話編號；不拿名字找，同名的兩扇不會弄錯）
+pub fn set_model(home: &Path, sid: &str, spec: &str, env: &SetModelEnv) -> Result<Value, String> {
     let (provider, model) = parse_model_spec(spec).ok_or("模型名稱不合法（只能用英數與 . _ : @ -，可寫成 提供者/模型）")?;
     let start = (env.now)();
-    let sid = window_session_id(home, name, start, env.alive).ok_or("找不到這個 pi 視窗（可能已經關了，或沒有裝 ASN 的 pi 擴充）")?;
+    live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
     let id = next_request_id('m', start);
-    write_control_request(home, &sid, &id, provider.as_deref(), &model, start)?;
+    write_control_request(home, sid, &id, provider.as_deref(), &model, start)?;
     let q = queued(provider.as_deref(), &model);
-    await_request(home, &sid, &id, env, q, control_outcome)
+    await_request(home, sid, &id, env, q, control_outcome)
 }
+
+/// 找不到要動的 pi 視窗
+const NO_PI_WINDOW: &str = "找不到這個 pi 視窗（可能已經關了，或沒有裝 ASN 的 pi 擴充）";
 
 /// 擴充的功能版本（登記檔的 ext；舊擴充沒有＝0）
 pub fn window_ext(home: &Path, sid: &str) -> u64 {
@@ -153,17 +164,18 @@ pub fn window_ext(home: &Path, sid: &str) -> u64 {
 pub const RENAME_EXT: u64 = 2;
 pub const OLD_EXT_RENAME: &str = "這個 pi 的 ASN 擴充太舊，不能改名；請更新 pi 的 ASN 擴充後再試";
 
-/// 改 pi 視窗的名字（0.2 A4）：pi 正在忙就排隊（回 { queued: true }），閒著就等擴充寫回結果。成功回 { name }
-pub fn set_name(home: &Path, name: &str, new_name: &str, env: &SetModelEnv) -> Result<Value, String> {
+/// 改 `sid` 那一扇 pi 視窗的名字（0.2 A4；`sid` 是夥伴目錄記的對話編號，不拿舊名找）：
+/// pi 正在忙就排隊（回 { queued: true }），閒著就等擴充寫回結果。成功回 { name }
+pub fn set_name(home: &Path, sid: &str, new_name: &str, env: &SetModelEnv) -> Result<Value, String> {
     let start = (env.now)();
-    let sid = window_session_id(home, name, start, env.alive).ok_or("找不到這個 pi 視窗（可能已經關了，或沒有裝 ASN 的 pi 擴充）")?;
-    if window_ext(home, &sid) < RENAME_EXT {
+    live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
+    if window_ext(home, sid) < RENAME_EXT {
         return Err(OLD_EXT_RENAME.into());
     }
     let id = next_request_id('n', start);
-    write_rename_request(home, &sid, &id, new_name, start)?;
+    write_rename_request(home, sid, &id, new_name, start)?;
     let q = json!({ "queued": true, "name": new_name });
-    await_request(home, &sid, &id, env, q, |v| {
+    await_request(home, sid, &id, env, q, |v| {
         if v.get("ok").and_then(Value::as_bool) == Some(true) {
             Ok(json!({ "name": v.get("name").cloned().unwrap_or(Value::Null) }))
         } else {
@@ -303,7 +315,7 @@ mod tests {
                 fake_extension(h.path(), "s1", json!({"ok":true,"model":"claude-sonnet-5","provider":"anthropic","at":NOW}));
             }
         };
-        let r = set_model(h.path(), "pi-a", "anthropic/claude-sonnet-5", &env(&sleep, 10_000)).unwrap();
+        let r = set_model(h.path(), "s1", "anthropic/claude-sonnet-5", &env(&sleep, 10_000)).unwrap();
         assert_eq!(r, json!({"model":"claude-sonnet-5","provider":"anthropic"}));
         assert_eq!(calls.get(), 2);
     }
@@ -325,23 +337,40 @@ mod tests {
             assert_eq!((req["op"].as_str(), req["name"].as_str()), (Some("set_name"), Some("小葛")));
             fake_extension(h.path(), "s1", json!({"ok":true,"name":"小葛","at":NOW}));
         };
-        assert_eq!(set_name(h.path(), "pi-a", "小葛", &env(&sleep, 10_000)).unwrap(), json!({"name":"小葛"}));
+        assert_eq!(set_name(h.path(), "s1", "小葛", &env(&sleep, 10_000)).unwrap(), json!({"name":"小葛"}));
         // 忙：寫好請求就回排隊
         let h2 = home();
         put_window_ext(h2.path(), "s2", "pi-b", 2, "busy");
-        let r = set_name(h2.path(), "pi-b", "小葛", &env(&|_| panic!("忙的時候不等"), 10_000)).unwrap();
+        let r = set_name(h2.path(), "s2", "小葛", &env(&|_| panic!("忙的時候不等"), 10_000)).unwrap();
         assert_eq!(r["queued"], json!(true));
         assert_eq!(std::fs::read_dir(control_dir(h2.path()).join("s2")).unwrap().count(), 1, "請求留著，做完這一輪擴充就會處理");
         // 舊擴充（沒有 ext）：不寫請求、直接請更新
         let h3 = home();
         put_window(h3.path(), "s3", "pi-c", 100);
-        assert_eq!(set_name(h3.path(), "pi-c", "小葛", &env(&|_| panic!("不等"), 10_000)).unwrap_err(), OLD_EXT_RENAME);
+        assert_eq!(set_name(h3.path(), "s3", "小葛", &env(&|_| panic!("不等"), 10_000)).unwrap_err(), OLD_EXT_RENAME);
         assert!(!control_dir(h3.path()).join("s3").exists(), "舊擴充不寫請求");
         // 擴充回失敗
         let h4 = home();
         put_window_ext(h4.path(), "s4", "pi-d", 2, "idle");
         let sleep4 = |_ms: u64| fake_extension(h4.path(), "s4", json!({"ok":false,"error":"failed","at":NOW}));
-        assert_eq!(set_name(h4.path(), "pi-d", "小葛", &env(&sleep4, 10_000)).unwrap_err(), "pi 改名失敗");
+        assert_eq!(set_name(h4.path(), "s4", "小葛", &env(&sleep4, 10_000)).unwrap_err(), "pi 改名失敗");
+    }
+
+    #[test]
+    fn 同名的兩扇視窗_切換模型與改名只動被指定的那一扇() {
+        let h = home();
+        put_window_ext(h.path(), "sA", "同名", 2, "idle");
+        put_window_ext(h.path(), "sB", "同名", 2, "busy");
+        // 兩扇都叫「同名」：照對話編號，請求只會寫進被指定的那一扇的控制資料夾
+        let r = set_model(h.path(), "sB", "claude-sonnet-5", &env(&|_| panic!("忙的時候不等"), 10_000)).unwrap();
+        assert_eq!(r["queued"], json!(true));
+        assert_eq!(std::fs::read_dir(control_dir(h.path()).join("sB")).unwrap().count(), 1);
+        assert!(!control_dir(h.path()).join("sA").exists(), "同名的另一扇沒被動到");
+        let r = set_name(h.path(), "sB", "小葛", &env(&|_| panic!("忙的時候不等"), 10_000)).unwrap();
+        assert_eq!(r["queued"], json!(true));
+        assert!(!control_dir(h.path()).join("sA").exists(), "改名也一樣");
+        assert_eq!(live_window(h.path(), "sA", NOW, |_| true).map(|w| w.pid), Some(100));
+        assert!(live_window(h.path(), "sZ", NOW, |_| true).is_none());
     }
 
     #[test]
@@ -349,15 +378,15 @@ mod tests {
         let h = home();
         put_window(h.path(), "s1", "pi-a", 100);
         let no_sleep = |_ms: u64| {};
-        assert!(set_model(h.path(), "沒這個", "m", &env(&no_sleep, 1000)).unwrap_err().contains("找不到這個 pi 視窗"));
-        assert!(set_model(h.path(), "pi-a", "bad name", &env(&no_sleep, 1000)).unwrap_err().contains("不合法"));
+        assert!(set_model(h.path(), "s9", "m", &env(&no_sleep, 1000)).unwrap_err().contains("找不到這個 pi 視窗"));
+        assert!(set_model(h.path(), "s1", "bad name", &env(&no_sleep, 1000)).unwrap_err().contains("不合法"));
         let dead = SetModelEnv { now: &|| NOW, alive: &|p| p != 100, sleep: &no_sleep, wait_ms: 1000, poll_ms: 500 };
-        assert!(set_model(h.path(), "pi-a", "m", &dead).unwrap_err().contains("找不到這個 pi 視窗"), "pid 已死的視窗不算");
+        assert!(set_model(h.path(), "s1", "m", &dead).unwrap_err().contains("找不到這個 pi 視窗"), "pid 已死的視窗不算");
         let n = std::cell::Cell::new(0u32);
         let sl = |_ms: u64| n.set(n.get() + 1);
-        assert!(set_model(h.path(), "pi-a", "m", &env(&sl, 1500)).unwrap_err().contains("沒有回應"));
+        assert!(set_model(h.path(), "s1", "m", &env(&sl, 1500)).unwrap_err().contains("沒有回應"));
         assert_eq!(n.get(), 3, "等 1500ms、每 500ms 看一次");
         let sleep_err = |_ms: u64| fake_extension(h.path(), "s1", json!({"ok":false,"error":"not_found","at":NOW}));
-        assert!(set_model(h.path(), "pi-a", "nope", &env(&sleep_err, 10_000)).unwrap_err().contains("找不到這個模型"));
+        assert!(set_model(h.path(), "s1", "nope", &env(&sleep_err, 10_000)).unwrap_err().contains("找不到這個模型"));
     }
 }

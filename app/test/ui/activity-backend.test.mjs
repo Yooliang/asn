@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ACTIVE_WINDOW_MS, activityRound } from '../../ui/lib/roster/activity.mjs'
 import { activeAtOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
+import { PID, withCodes } from '../fake-relay.mjs'
 
 const NOW = Date.parse('2026-10-28T12:00:00Z')
 const H = 3_600_000
@@ -15,7 +16,7 @@ test('後台時間 ISO → 毫秒；沒有或壞值＝null', () => {
 
 test('名單列帶 activeAt：在線與離線夥伴都帶；舊後台沒有欄位＝null', () => {
   const members = [{ id: 'H', name: '家用機', agents: [{ name: '小文', status: 'idle', last_active_at: '2026-10-28T11:00:00Z' }, { name: '舊的', status: 'idle' }],
-    offline_agents: [{ name: '走了', status: 'offline', last_active_at: '2026-10-28T10:00:00Z' }] }]
+    offline_agents: [{ name: '走了', status: 'offline', last_active_at: '2026-10-28T10:00:00Z', partner_id: PID('H', '走了') }] }].map(withCodes)   // 要有夥伴代號才列成好友（withCodes 只補在線的 agents，離線列手動給）
   const fr = buildFriends(members, { selfNode: 'W', selfName: 'W-ASN' })
   const of = n => fr.find(f => f.agent === n)
   assert.equal(of('小文').activeAt, NOW - H)

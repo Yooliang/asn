@@ -16,14 +16,6 @@ impl Core {
         if let Some(named) = self.window(by_id.as_ref()).map(|w| w.name.clone()) {
             m.to_agent = Some(named);
         }
-        // #2498 3b-2：舊版 asn-cli 或別台的信寫的收件人可能是視窗現名（raw）；名單上找不到、但對得回某個視窗的 ASN 用的名字，就當成寄給它
-        if let Some(to) = m.to_agent.clone().filter(|t| self.partner_at(t).is_none()) {
-            let eff = self.effective_of_raw(&to);
-            if eff != to && self.partner_at(&eff).is_some() {
-                self.log.line(&format!("id={} to={to} is a window's own name: treated as {eff}", m.id));
-                m.to_agent = Some(eff);
-            }
-        }
         if let Some(to) = m.to_agent.clone() {
             // 寄給 ASN 自己視窗的信：留給 ASN 自己的畫面收（不轉交、不 ack）
             if self.relay.active_names().contains(&to) {
@@ -41,16 +33,16 @@ impl Core {
                 return Some(to);
             }
             // 只能自己收信的視窗（本人接進收發室的）：信留在信箱等它自己收；寄件人說一次；太久沒收就退回
-            if self.pulls_own_mail(at.as_ref()) {
-                return self.hold_for_self_pull(&m, &to).await;
+            if let Some(p) = at.as_ref().filter(|p| self.pulls_own_mail(Some(p))) {
+                return self.hold_for_self_pull(&m, p).await;
             }
             // 剛接進來、名單還沒重讀：名單上沒有這個名字，但登記已經有效 → 馬上重讀名單，這封照「只能自己收信」留著，不退回「找不到」。
             // 名單上已有同名的活視窗時不走這條（既有的視窗優先，和名單那邊一致）
             if at.is_none() && self.self_pull_registered(&to) {
                 self.log.line(&format!("id={} to={to}: just added as self-pull window, refreshing roster", m.id));
                 self.refresh_roster(self.now).await;
-                if self.pulls_own_mail(self.partner_at(&to).as_ref()) {
-                    return self.hold_for_self_pull(&m, &to).await;
+                if let Some(p) = self.partner_at(&to).filter(|p| self.pulls_own_mail(Some(p))) {
+                    return self.hold_for_self_pull(&m, &p).await;
                 }
             }
         }
@@ -103,8 +95,10 @@ impl Core {
         p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
         p.target_id = to.clone();
         // 重開後夥伴視窗還沒接回來：信留在後台信箱（不退回、不 ack），等它接回來再照順序送；等太久或留太多才退回
-        if to.is_none() && self.awaiting_return(&target) && self.hold_for_return(&target, &m.id) {
-            self.tell_sender_waiting(&m, &target).await;
+        // 沒有在線的夥伴：看目錄裡這個位址對得到的那幾位（離線、重開後還沒接回來的）
+        let offline = if to.is_none() { self.partners_seen(&target) } else { Vec::new() };
+        if to.is_none() && self.awaiting_return(&offline) && self.hold_for_return(&offline, &m.id) {
+            self.tell_sender_waiting(&m, &offline).await;
             return Some(target);
         }
         let Some(to) = to else {
@@ -115,14 +109,14 @@ impl Core {
             } else {
                 // 視窗開著、但卡在第一次確認畫面還沒進到對話：不是「找不到」，直接說明；信不暫存（本人看清楚後自己選，再寄一次）
                 let awaiting = self.is_awaiting_partner(&target).await;
-                let text = awaiting.then(|| crate::launch::awaiting::mail_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&target)));
+                let text = awaiting.then(|| crate::launch::awaiting::mail_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
                 self.send_back(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
             return None;
         };
         // 同名的 Claude 視窗有兩個以上（#584）：不交給收發員，跟寄件人講清楚，信留在信箱等剩一個時自動重送
-        if let Some(r) = self.dup_gate(&m, (&to, &matched), &target, &Origin::of(&p)).await {
+        if let Some(r) = self.dup_gate(&m, (&to, &matched), &Origin::of(&p)).await {
             return r;
         }
         // 本人傳來的「/指令」：目標是有 ASN 外掛的 Claude 視窗就交給外掛執行（背景等它做完，不擋其他信）；
@@ -188,7 +182,7 @@ impl Core {
                 self.log.line(&format!("id={} cannot record the resend: {e}", m.id));
             }
         }
-        self.refund_owner_mail(&m, &target);
+        self.refund_owner_mail(&m, &to);
         if !no_reply {
             self.last_requester.insert(to.clone(), LastReq { from_node: m.from_node.clone(), from_agent: from_agent.clone(), mail_id: m.id.clone(), t: self.now });
         }
@@ -258,7 +252,7 @@ impl Core {
             if !held.contains(&o.id) {
                 continue; // 本人已收下
             }
-            let key = format!("{}/{}", o.from_node, o.from_agent);
+            let key = o.sender();
             if self.owner_receipt_at.get(&key).is_some_and(|t| now.saturating_sub(*t) < OWNER_RECEIPT_GAP_MS) {
                 continue;
             }

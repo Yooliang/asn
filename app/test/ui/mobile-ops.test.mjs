@@ -2,25 +2,32 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { EMPTY_CHAT_TEXT, LOADING_CHAT_TEXT, MODEL_NOTE, OP_STEP, chatPageState, clearRun, moveRun, normalizeLastChat, opStep, renamedChatId, runBanner, runFor, setRun, showsInSheet } from '../../ui/lib/mobile/mobile-ops.mjs'
+import { EMPTY_CHAT_TEXT, LOADING_CHAT_TEXT, MODEL_NOTE, OP_STEP, chatPageState, clearRun, moveRun, normalizeLastChat, opStep, runBanner, runFor, setRun, showsInSheet } from '../../ui/lib/mobile/mobile-ops.mjs'
+import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { MODEL_RE, OPS, buildOpRequest, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { switchModelsFor } from '../../ui/lib/launch/model-catalog.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID, fid } from '../fake-relay.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const F = (node, agent, extra = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, status: 'online', engine: 'claude', device: `設備${node}`, ...extra })
+// 好友的對話鍵是「節點/代號」（#2479），不是「節點/名字」；改名不換鍵
+const F = (node, agent, extra = {}) => ({ id: fid(node, agent), node, partnerId: PID(node, agent), agent, nick: agent, status: 'online', engine: 'claude', device: `設備${node}`, ...extra })
 
 test('對話分頁：記得最後使用的那一位；從來沒開過、記的那位不在名單上顯示提示；名單還沒載入顯示載入中', () => {
   const fl = [F('H', '小文'), F('W', '小武')]
-  assert.deepEqual(chatPageState(fl, 'W/小武'), { kind: 'friend', friend: fl[1], text: '' })
+  assert.deepEqual(chatPageState(fl, fid('W', '小武')), { kind: 'friend', friend: fl[1], text: '' })
   assert.deepEqual(chatPageState(fl, ''), { kind: 'empty', friend: null, text: EMPTY_CHAT_TEXT })
   assert.equal(EMPTY_CHAT_TEXT, '從夥伴分頁點一位開始對話')
-  assert.equal(chatPageState(fl, 'X/不在了').kind, 'empty')
+  assert.equal(chatPageState(fl, fid('X', '不在了')).kind, 'empty')
+  assert.equal(chatPageState(fl, 'W/小武').kind, 'empty', '舊格式（節點/名字）的最後聊天對象當沒有，不會去名單裡找名字相同的人')
   const merged = [...fl, { ...F('Q', '終端服務收發室'), mergedInto: '~notice' }]
-  assert.deepEqual(chatPageState(merged, 'Q/終端服務收發室'), { kind: 'empty', friend: null, text: EMPTY_CHAT_TEXT }, '已併進「通知」的舊收發室列不再開在對話頁（#895）')
-  assert.deepEqual(chatPageState([], 'W/小武'), { kind: 'loading', friend: null, text: LOADING_CHAT_TEXT })
+  assert.deepEqual(chatPageState(merged, fid('Q', '終端服務收發室')), { kind: 'empty', friend: null, text: EMPTY_CHAT_TEXT }, '已併進「通知」的舊收發室列不再開在對話頁（#895）')
+  assert.deepEqual(chatPageState([], fid('W', '小武')), { kind: 'loading', friend: null, text: LOADING_CHAT_TEXT })
   assert.equal(chatPageState([], '').kind, 'empty', '沒記過人就不用等名單')
   for (const bad of [null, undefined, 5, {}, [], 'x'.repeat(201)]) assert.equal(normalizeLastChat(bad), '', String(bad))
-  assert.equal(normalizeLastChat('H/小文'), 'H/小文')
+  assert.equal(normalizeLastChat(fid('H', '小文')), fid('H', '小文'))
+  assert.equal(normalizeLastChat('H/小文'), '', '舊格式的鍵不收')
+  assert.equal(normalizeLastChat('H/proc:30784'), 'H/proc:30784', '程式條目的鍵收')
+  assert.equal(normalizeLastChat('room:abc'), 'room:abc'); assert.equal(normalizeLastChat('notice:Q'), 'notice:Q')
 })
 
 test('「⋯」選單：項目與可按條件完全來自 partner-ops.menuItems（項目固定，可用的在線五項、離線只有喚醒）', () => {
@@ -46,14 +53,23 @@ test('切換模型：手機列 Claude 的四個別名（fable／opus／sonnet／
   for (const m of ms) assert.match(m.id, MODEL_RE)
   assert.match(MODEL_NOTE, /別名/)
   assert.match(MODEL_NOTE, /最新版/)
-  assert.deepEqual(buildOpRequest(F('H', '小文'), 'model', { model: 'sonnet' }), { node: 'H', name: '小文', op: 'model', model: 'sonnet' })
+  assert.deepEqual(buildOpRequest(F('H', '小文'), 'model', { model: 'sonnet' }), { node: 'H', op: 'model', partner_id: PID('H', '小文'), model: 'sonnet' }, '認人只送夥伴代號，不送名字')
+  assert.ok(!('name' in buildOpRequest(F('H', '小文'), 'model', { model: 'sonnet' })))
 })
 
-test('改名完成：對話跳到新名字；沒完成或不是改名不動', () => {
+test('改名完成：對話鍵是夥伴代號，改名不換鍵——最後聊天對象、進度都還在同一位；改名搬家的函式已刪', () => {
   const f = F('H', '小文')
-  assert.equal(renamedChatId(f, 'rename', { newName: ' 小文二 ' }, { phase: 'done' }), 'H/小文二')
-  assert.equal(renamedChatId(f, 'rename', { newName: '小文二' }, { phase: 'failed' }), '')
-  assert.equal(renamedChatId(f, 'close', { newName: '小文二' }, { phase: 'done' }), '')
+  const req = buildOpRequest(f, 'rename', { newName: ' 小文二 ' })
+  assert.deepEqual(req, { node: 'H', op: 'rename', partner_id: PID('H', '小文'), new_name: '小文二' }, '改名請求用代號認人，新名字去頭尾空白')
+  // 後台改好名字之後的名單：同一位（同一個代號）換了名字，鍵不變
+  const renamed = { ...f, agent: '小文二', nick: '小文二' }
+  assert.equal(renamed.id, f.id)
+  const st = chatPageState([renamed, F('W', '小武')], f.id)
+  assert.equal(st.kind, 'friend'); assert.equal(st.friend.agent, '小文二', '最後聊天對象還指著這位，名字顯示新的')
+  assert.equal(normalizeLastChat(f.id), f.id, '改名前記的最後聊天對象不用搬')
+  const runs = setRun({}, f.id, { op: 'rename', view: { phase: 'done', done: true, text: '改好了' } })
+  assert.equal(runFor(runs, renamed.id).op, 'rename', '進度記在代號鍵上，改名後同一格')
+  assert.equal(mobileOps.renamedChatId, undefined, '改名後搬對話鍵的函式已刪')
 })
 
 test('狀態列：只有 phase／done／text／hideMs，沒有步驟、補充、動作、重試；沒有進度不顯示', () => {
@@ -91,11 +107,12 @@ test('#928 切換模型與封存也各自綁在自己的夥伴；兩位同時在
   assert.deepEqual(Object.keys(runs).sort(), ['w02/A', 'w02/C'], '清 B 不動 A、C')
 })
 
-test('#928 key 是完整位址（節點/視窗名）：兩台電腦的同名夥伴不互蓋', () => {
-  let runs = setRun({}, 'w02/asn40', handoverRun('請前任寫交接'))
-  runs = setRun(runs, 'n678feaac/asn40', modelRun)
-  assert.equal(runFor(runs, 'w02/asn40').op, 'handover'); assert.equal(runFor(runs, 'n678feaac/asn40').op, 'model')
+test('#928 key 是完整位址（節點/夥伴代號）：兩台電腦的同名夥伴不互蓋', () => {
+  let runs = setRun({}, fid('w02', 'asn40'), handoverRun('請前任寫交接'))
+  runs = setRun(runs, fid('n678feaac', 'asn40'), modelRun)
+  assert.equal(runFor(runs, fid('w02', 'asn40')).op, 'handover'); assert.equal(runFor(runs, fid('n678feaac', 'asn40')).op, 'model')
   assert.equal(runFor(runs, 'asn40'), null, '只有名字查不到')
+  assert.equal(runFor(runs, PID('w02', 'asn40')), null, '只有代號、沒有節點也查不到')
 })
 
 test('#928 改名完成：進度搬到新位址，舊位址清掉；沒有進度或位址相同不動；原物件不被改', () => {
@@ -114,7 +131,8 @@ test('#928 接線：m.js 不再有全域的單一進度；頂端進度只取目�
   // #1800：非詳情的操作（含封存）改走電腦版共用的 createOpRunner，進度存在下指令那位（連同送出的內容，重試用）；行為測試在 op-progress-inline-1800.test.mjs
   assert.match(js, /const opsRunState = \{ get runs\(\) \{ return opsRuns\.value \}, set runs\(v\) \{ opsRuns\.value = v \} \}/)
   assert.match(js, /createOpRunner\(\{ api: opsTransport, state: opsRunState, run: makeOpRun\(\{ onArchived \}\)/)
-  assert.match(js, /opRunner\.move\(f\.id, next\)/, '改名搬位址')
+  assert.doesNotMatch(js, /opRunner\.move\(/, '改名不搬位址：對話鍵是夥伴代號，改名不換鍵')
+  assert.doesNotMatch(js, /renamedChatId|movedLastChat/, '改名後搬最後聊天對象的程式已刪')
   // #1907：狀態列沒有按鈕，retryRun／dismissRun／launchNewFromBanner 全刪；手指按著暫停倒數，帶的是目前對話那位的位址
   assert.doesNotMatch(js, /\bretryRun\b|\bdismissRun\b|\blaunchNewFromBanner\b/)
   assert.match(js, /const holdRun = \(\) => \{ const f = chatFriend\.value; if \(f\) opRunner\.hold\(f\.id\) \}/)

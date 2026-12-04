@@ -10,8 +10,8 @@ fn _2479_認不出鍵的視窗_每扇只記一行_仍不計時() {
     let note = |l: &str| log.borrow_mut().push(l.to_string());
     // 兩扇都沒代號也沒對話編號：不管讀幾輪、不管畫面停多久，每扇各一行，不通知
     for round in 0..3 {
-        w.tick_session("7", "甲", None, None, Some(BOX), T + round * STUCK_AFTER_MS, &note);
-        w.tick_session("8", "乙", None, None, Some(BOX), T + round * STUCK_AFTER_MS, &note);
+        w.tick_session("7", &shown("甲"), None, None, Some(BOX), T + round * STUCK_AFTER_MS, &note);
+        w.tick_session("8", &shown("乙"), None, None, Some(BOX), T + round * STUCK_AFTER_MS, &note);
     }
     assert_eq!(*log.borrow(), vec![unkeyed_line("7"), unkeyed_line("8")], "每扇視窗只記一行");
     assert!(take_pending().is_empty(), "認不出鍵就不計時、不通知");
@@ -28,9 +28,9 @@ fn _2479_有代號或有對話編號的視窗_不記認不出鍵那一行_照常
     let who = crate::bridge::alert_key::test_partner("丙");
     // 只有代號、只有對話編號：都認得出鍵
     for round in 0..2 {
-        w.tick_session("9", "丙", Some(&who), None, Some(BOX), T + round * STUCK_AFTER_MS, &note);
+        w.tick_session("9", &shown("丙"), Some(&who), None, Some(BOX), T + round * STUCK_AFTER_MS, &note);
     }
-    w.tick_session("10", "丁", None, Some(S1), Some(BOX), T, &note);
+    w.tick_session("10", &shown("丁"), None, Some(S1), Some(BOX), T, &note);
     assert!(!log.borrow().iter().any(|l| l == &unkeyed_line("9") || l == &unkeyed_line("10")), "認得出鍵的不記：{:?}", log.borrow());
     let sent = take_pending();
     assert_eq!(sent.len(), 1, "有代號的視窗停滿五分鐘照常通知：{sent:?}");

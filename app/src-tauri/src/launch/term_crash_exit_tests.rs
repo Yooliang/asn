@@ -2,6 +2,7 @@
 // 這支檔案由 term.rs 用 include! 放進 mux_mode::crash_exit（所以不能有 //! 內層註解）
 
 use super::*;
+use crate::env_table::EnvVars;
 use crate::launch::mux_round::{run_round_stuck, Round, Sink, StuckGuard};
 use crate::launch::mux_watch::{exited_members, pending_split, read_notice, Member, ProcHandle, Tracker, Watch, STATE_FILE, TICK_MS};
 
@@ -88,7 +89,7 @@ fn open_second(rig: &Rig, name: &str) {
     *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
     // 對照表標題的名字取自第一個參數（`spec_for` 的視窗名），啟動參數不用帶名字
     let args: Vec<String> = vec!["--resume".into(), "sid-2".into()];
-    let env: BTreeMap<String, String> = [("PATH".to_string(), "C:/bin".to_string())].into();
+    let env: EnvVars =[("PATH".to_string(), "C:/bin".to_string())].into();
     let spec = crate::launch::win_term::spec_for(name, "C:/bin/claude.exe", &args, false, env);
     rig.svc.start_window(Path::new(&rig.cwd), &spec).unwrap();
     rig.svc.test_tag_rows();

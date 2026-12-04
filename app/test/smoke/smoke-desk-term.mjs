@@ -8,6 +8,7 @@ import { SEND_LABEL, SEND_LABEL_TERM } from '../../ui/lib/chat/compose.mjs'
 import { TERM_BTN_MSG, TERM_BTN_TERM } from '../../ui/lib/term/term-entry.mjs'
 import { AT_JS, CALL_LOG_JS, COMPOSE_SUBMIT_JS, CTABS_JS, NO_COMPOSE_GUARD_JS, NO_TERM_ENTRY_GUARD_JS, OK_END_JS, SLEEP_JS, TA_CLEARED_GUARD_JS, TERM_ENTRY_JS, VIS_SEL_JS, VIS_STRICT_JS, pollJs } from './smoke-probe-js.mjs'
 import { deskMe } from './smoke-me.mjs'
+import { fid } from './smoke-codes.mjs'
 
 const TERM_FAKE_SCREEN_GUARD_JS = `if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };`
 const NO_AGAIN_GUARD_JS = `if (!again) return { ok: false, why: '狀態列沒有「重新看」按鈕' };`
@@ -37,7 +38,7 @@ export const DTERM_PROBES = {
 }
 export const DTERM_NODE = 'Q'
 export const DTERM_MEMBERS = [{ id: DTERM_NODE, name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
-export const DTERM_ME = deskMe({ tabs: [DTERM_NODE + '/demo'] })
+export const DTERM_ME = deskMe({ tabs: [fid(DTERM_NODE, 'demo')] })
 
 const TYPE_LS_JS = `ta.value = 'ls'; ta.dispatchEvent(new Event('input'));`
 export const dtermProbeSource = ({ kind }) => `(async () => {
@@ -244,7 +245,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
 
 // ---- 切分頁再切回來（電腦版）：終端要還在、有內容、不重新請求同意；離開超過寬限要在到期當下結束；打字要馬上結束 ----
 export const DTERM_MEMBERS2 = [{ id: DTERM_NODE, name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: 'demo2', status: 'idle', cwd_label: 'demo2' }] }]
-export const DTERM_ME2 = deskMe({ tabs: [DTERM_NODE + '/demo', DTERM_NODE + '/demo2'] })
+export const DTERM_ME2 = deskMe({ tabs: [fid(DTERM_NODE, 'demo'), fid(DTERM_NODE, 'demo2')] })   // 對話鍵＝節點/夥伴代號（名單的視窗列由假後台依節點加名字補上同一個代號）
 // switchback：開終端 → 切到第二個分頁 → 切回；expired：離開超過寬限；typeaway：打字中離開
 export const DTERM_TAB_PROBES = {
   switchback: { dtermTab: { kind: 'switchback' } },
@@ -322,7 +323,7 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
 export const LTERM_NODE = 'P'   // 假 Tauri 的 startup_info 裡這台的節點代號：夥伴在這台，才走本機看終端
 export const LTERM_PARTNERS = { demo: 'p_000000000000000000d1', demo2: 'p_000000000000000000d2' }   // 本機看終端照夥伴代號認人
 export const LTERM_MEMBERS = [{ id: LTERM_NODE, name: '測試機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', partner_id: LTERM_PARTNERS.demo }, { name: 'demo2', status: 'idle', cwd_label: 'demo2', partner_id: LTERM_PARTNERS.demo2 }] }]
-export const LTERM_ME = deskMe({ tabs: [LTERM_NODE + '/demo', LTERM_NODE + '/demo2'] })
+export const LTERM_ME = deskMe({ tabs: [LTERM_NODE + '/' + LTERM_PARTNERS.demo, LTERM_NODE + '/' + LTERM_PARTNERS.demo2] })   // 對話鍵＝節點/夥伴代號
 export const LTERM_PROBES = { pause: { ltermPause: true } }
 
 export const ltermPauseProbeSource = () => `(async () => {

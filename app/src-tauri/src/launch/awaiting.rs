@@ -238,8 +238,8 @@ mod tests {
     const MUX: u32 = 500;
     const MUX_AT: u64 = 1_000;
 
-    fn p(pid: u32, ppid: u32, name: &str) -> Proc {
-        Proc { pid, ppid, name: name.into() }
+    fn p(pid: u32, ppid: u32, exe: &str) -> Proc {
+        Proc { pid, ppid, name: exe.into() }
     }
 
     struct Fake {

@@ -37,7 +37,7 @@ export const CHATPANE_PROPS = {
     groupMenu: { type: Boolean, default: false },   // 電腦版：對話上方大按鈕區的「群組」（邀請、輸入邀請碼、加 AI、成員與設定）與一對一「管理」裡的邀請；手機版有自己的「⋯」，不開這個
     skin: { type: String, default: '' },           // 外觀（lib/settings/skin.mjs）：只有 line 才多輸出 LINE 版面要的節點；其他外觀的畫面一個節點都不變
     showBack: { type: Boolean, default: false },   // LINE 外觀標題列的「返回」（只在窄視窗單窗格時由名單視窗給 true）
-    openMember: { type: Function, default: null },   // 群組：點成員（發言者的名字、頭像、「N 人離線」名單）跳到跟他的一對一（#1515）；回 false＝不在夥伴名單裡
+    openMember: { type: Function, default: null },   // 群組：點成員（發言者的名字、頭像、「N 人離線」名單）跳到跟他的一對一（#1515）；收（成員鍵, 夥伴代號）；回 false＝找不到這位（沒有夥伴代號、不在夥伴名單）
     piModelsFor: { type: Function, default: null },   // 電腦版名單視窗：別台電腦的 pi 模型清單（給大按鈕「切換模型」用，和名單右鍵同一份）
     opNote: { type: Object, default: null },   // 手機：目前這位夥伴的操作進度或結果（runBanner 的結果）；進行中取代最下面那條「上次接收訊息」（#2177）。電腦版由功能列自己回報，不用給
 }

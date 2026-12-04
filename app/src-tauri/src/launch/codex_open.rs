@@ -1,9 +1,10 @@
-//! 開 Codex 夥伴的唯一出口（#2485）：開窗前先決定「接舊對話」還是「開新對話」，再用對話代號接續。
+//! 開 Codex 夥伴的唯一出口（#2485）：開窗前先用 app-server 建好一段新對話，再用對話代號接續。
 //! 為什麼：Codex 沒有「開新對話並取名」的旗標，`codex resume <名字>` 對沒有內容的對話（含剛取名、還沒送過話的）
 //! 一律回「No saved session found」就結束。所以新名字要先用 app-server 建好有名字的對話並放一則種子訊息，
-//! 之後才能 `codex … resume <代號>` 接上；接舊對話也一律用代號（名字可能重複）。
-//! 判斷不靠試：名字索引（session_index.jsonl）只用來找「候選代號」，在不在一律問 app-server（thread/read）。
-//! 全新開始（fresh）一律開新，但同名的對話已經存在時不再造出第二段（先擋，請使用者換名字）。
+//! 之後才能 `codex … resume <代號>` 接上（一律用代號，名字可能重複）。
+//! 開新夥伴填的名字一律算新夥伴（擁有者 2026-11-30 裁定）：不因為同名去接上一段對話，要延續舊對話只有本人從名單喚醒或指定接班。
+//! 名字索引（session_index.jsonl）只用來找「同名的候選代號」，在不在一律問 app-server（thread/read）；
+//! 同名的舊對話現在只擋一件事：它正被某個視窗開著時不再開第二個同名視窗（兩個視窗寫同一段對話會互相覆蓋）。
 //! app-server 由這裡自己開、自己關（見 [`server`]）；任何一步失敗都關乾淨，原文進 ui.log，畫面只講白話。
 mod server;
 #[cfg(test)]
@@ -11,7 +12,7 @@ mod tests;
 
 use super::profiles::shell_quote;
 use server::{AppServer, Launch, Server, ThreadState};
-use std::collections::HashSet;
+use crate::key_tables::ThreadIdSet;
 
 use crate::bridge::engines::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_HEAD_MARK};
 
@@ -32,33 +33,21 @@ fn name_open_msg(name: &str) -> String {
     format!("已經有叫「{name}」的 Codex 視窗開著，請直接切過去；要開新的夥伴，請換一個名字，或先關掉那個視窗")
 }
 
-fn name_taken_msg(name: &str) -> String {
-    format!("這台電腦上已經有叫「{name}」的 Codex 對話，為了不弄出兩段同名的對話，請換一個名字，或取消「全新開始」直接接續它")
-}
-
-/// 結果：接續既有的一段，或剛建好新的一段（兩種都回對話代號）
-#[derive(Debug, PartialEq)]
-enum Opened {
-    Continue(String),
-    Created(String),
-}
-
 struct Input<'a> {
     name: &'a str,
     cwd: &'a str,
-    fresh: bool,
-    /// 開新夥伴選的型號（#2353 第④階段）：None＝用 Codex 的預設。只在「建新對話」時交給 thread/start；
-    /// 接續舊對話一律不帶（接續時換型號沒實測過，Codex 自己會跳型號不符的警告），帶了也會被忽略並記一行 log
+    /// 開新夥伴選的型號（#2353 第④階段）：None＝用 Codex 的預設。交給 thread/start（新對話才帶得上型號）
     model: Option<&'a str>,
     /// 名字索引裡這個名字對到的代號，舊→新
     candidates: &'a [String],
     /// 正被某個視窗開著的對話代號
-    locked: &'a HashSet<String>,
+    locked: &'a ThreadIdSet,
 }
 
-/// 決定接舊或開新，並在需要時建好（原文寫 log，回給畫面的是白話）。呼叫端負責在之後關掉 server
-fn open_with(inp: &Input, srv: &mut dyn Server, log: &dyn Fn(String)) -> Result<Opened, String> {
-    let mut existing: Vec<&String> = Vec::new(); // 實際存在（有紀錄檔、可接續）的，新→舊
+/// 建好一段新對話（原文寫 log，回給畫面的是白話），回新對話的代號。呼叫端負責在之後關掉 server。
+/// 同名的舊對話不接：只有「同名那段正被視窗開著」會擋下（不再開第二個同名視窗）
+fn open_with(inp: &Input, srv: &mut dyn Server, log: &dyn Fn(String)) -> Result<String, String> {
+    let mut existing: Vec<&String> = Vec::new(); // 實際存在（有紀錄檔）的同名對話，新→舊
     for id in inp.candidates.iter().rev() {
         match srv.thread_state(id) {
             Ok(ThreadState::Ready) => existing.push(id),
@@ -72,33 +61,19 @@ fn open_with(inp: &Input, srv: &mut dyn Server, log: &dyn Fn(String)) -> Result<
             }
         }
     }
-    if inp.fresh {
-        if existing.iter().any(|id| inp.locked.contains(*id)) {
-            return Err(name_open_msg(inp.name));
-        }
-        if !existing.is_empty() {
-            return Err(name_taken_msg(inp.name));
-        }
-        return create(inp, srv, log);
-    }
-    let Some(&id) = existing.first() else { return create(inp, srv, log) };
-    if inp.candidates.len() > 1 || existing.len() > 1 {
-        log(format!("[Codex 開窗] 同名對話不只一段：名字「{}」索引候選 {} 段、實際存在 {} 段，接續最新的 {id}", inp.name, inp.candidates.len(), existing.len()));
-    }
-    if inp.locked.contains(id) {
+    // 同名那段正被視窗開著：不再開第二個同名視窗
+    if existing.iter().any(|id| inp.locked.contains(*id)) {
         return Err(name_open_msg(inp.name));
     }
-    // 接舊對話一律不帶型號：選了也不傳，記一行 log（不是靜默；畫面上的下拉在這種情況本來就是灰的）
-    if let Some(m) = inp.model {
-        log(format!("[Codex 開窗] 名字「{}」接續舊對話 {id}，沿用原本的型號，忽略這次選的型號 {m}", inp.name));
+    if !existing.is_empty() {
+        log(format!("[Codex 開窗] 名字「{}」已有 {} 段同名對話，不接續，另建一段新的", inp.name, existing.len()));
     }
-    // 既存的對話（含只有種子、還沒講過話的）直接用代號接續，不補種子
-    Ok(Opened::Continue(id.clone()))
+    create(inp, srv, log)
 }
 
 /// 建新對話：開始 → 取名 → 放種子。中途失敗：app-server 沒有刪除對話的方法（repo 裡沒有、也沒實機確認過），
 /// 只把留下的代號寫進 log；留下的對話沒有紀錄檔，下次開同名夥伴時會被當成不存在、另建一段
-fn create(inp: &Input, srv: &mut dyn Server, log: &dyn Fn(String)) -> Result<Opened, String> {
+fn create(inp: &Input, srv: &mut dyn Server, log: &dyn Fn(String)) -> Result<String, String> {
     let id = srv.start_thread(inp.cwd, inp.model).map_err(|e| {
         log(format!("[Codex 開窗] 建立新對話失敗：{e}"));
         MSG_PREP_FAILED.to_string()
@@ -112,7 +87,7 @@ fn create(inp: &Input, srv: &mut dyn Server, log: &dyn Fn(String)) -> Result<Ope
         return Err(MSG_PREP_FAILED.into());
     }
     log(format!("[Codex 開窗] 已建好新對話 {id}（名字「{}」）", inp.name));
-    Ok(Opened::Created(id))
+    Ok(id)
 }
 
 // ---- 啟動參數 ----
@@ -156,25 +131,22 @@ fn append_resume(args: &[String], command: &str, thread_id: &str) -> Vec<String>
     out
 }
 
-/// 組好最後的啟動參數（直接改 args）：成功回接續的代號（新建的回 None；沒動的也回 None）
+/// 組好最後的啟動參數（直接改 args）：建一段新對話，尾端補 `resume <新代號>`；使用者自己寫了別的接續寫法就不碰
 #[allow(clippy::too_many_arguments)]
 fn apply_core(
     args: &mut Vec<String>,
     command: &str,
     name: &str,
     candidates: Result<Vec<String>, String>,
-    locked: &HashSet<String>,
+    locked: &ThreadIdSet,
     cwd: &str,
-    fresh: bool,
     model: Option<&str>,
-    model_ignored: &mut bool,
     open_server: &mut dyn FnMut() -> Result<Box<dyn Server>, String>,
     log: &dyn Fn(String),
-) -> Result<Option<String>, String> {
-    *model_ignored = false;
+) -> Result<(), String> {
     let (base, own_resume) = strip_own_resume(args, command, name);
     if own_resume {
-        return Ok(None); // 使用者自己寫了別的接續寫法：不碰
+        return Ok(()); // 使用者自己寫了別的接續寫法：不碰
     }
     let candidates = candidates.map_err(|e| {
         log(format!("[Codex 開窗] 讀名字索引失敗：{e}"));
@@ -184,50 +156,38 @@ fn apply_core(
         log(format!("[Codex 開窗] app-server 開不起來：{e}"));
         MSG_PREP_FAILED.to_string()
     })?;
-    let inp = Input { name, cwd, fresh, model, candidates: &candidates, locked };
+    let inp = Input { name, cwd, model, candidates: &candidates, locked };
     let res = open_with(&inp, srv.as_mut(), log);
     srv.close(); // 成功失敗都關；之後 codex resume 才接得上（寫入鎖要等它結束才放）
-    let opened = res?;
-    // 選了型號卻接續舊對話＝型號沒有套用，讓呼叫端告訴使用者
-    *model_ignored = model.is_some() && matches!(opened, Opened::Continue(_));
-    let (id, resumed) = match opened {
-        Opened::Continue(id) => (id.clone(), Some(id)),
-        Opened::Created(id) => (id, None),
-    };
+    let id = res?;
     *args = append_resume(&base, command, &id);
-    Ok(resumed)
+    Ok(())
 }
 
-/// 選了型號卻接續舊對話、型號沒有套用時，開窗結果帶給畫面的一句白話
+/// 選了型號、但同名夥伴已經在跑（沒有另開新視窗）時，開窗結果帶給畫面的一句白話
 pub(crate) const MODEL_NOT_APPLIED_NOTE: &str = "接續舊對話，沿用原本的型號，這次選的型號沒有套用；要用新的型號，請換一個名字開新的夥伴";
 
-/// 出口的結果：`resumed`＝接續的代號（新建、沒動的是 None）；`model_ignored`＝選了型號但這次是接舊對話，型號沒有套用
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct CodexOpened {
-    pub resumed: Option<String>,
-    pub model_ignored: bool,
-}
-
-/// 真實環境：與 `resume::apply_resume_real` 同位置、同簽名風格。只處理 engine＝codex（其他引擎回預設值＝什麼都沒做）。
-/// model＝開新夥伴選的型號（沒選＝None）；只有「建新對話」會帶給 thread/start，接舊對話忽略並回 `model_ignored`（見 [`Input::model`]）
-pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engine: &str, name: &str, cwd: &str, fresh: bool, model: Option<&str>) -> Result<CodexOpened, String> {
+/// 真實環境：本機開新夥伴與遠端開窗都經這裡。只處理 engine＝codex（其他引擎什麼都沒做）。
+/// model＝開新夥伴選的型號（沒選＝None）；交給 thread/start（見 [`Input::model`]）
+pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engine: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
     if engine != "codex" {
-        return Ok(CodexOpened::default());
+        return Ok(());
     }
     // 型號代號先過統一規則（呼叫端多半驗過，這裡不信任：不合格就整個不開，不退回預設型號）
     if model.is_some_and(|m| !crate::model_id::valid_model_id(m)) {
         return Err(super::local::MODEL_BAD.to_string());
     }
-    // 同名的另一次開窗正在建對話：不再造第二段（只在登記的瞬間持有鎖，不跨 app-server 的等待）
-    if !super::opening::claim("", name) {
+    // 同一個手填的名字的另一次開窗正在建對話：不再造第二段（新夥伴還沒有代號，只能比名字；只在登記的瞬間持有鎖，不跨 app-server 的等待）
+    let typed = super::opening::Opener::Typed(name.to_string());
+    if !super::opening::claim("", typed.clone()) {
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
-    let out = apply_real_inner(args, command, name, cwd, fresh, model);
-    super::opening::release("", name);
+    let out = apply_real_inner(args, command, name, cwd, model);
+    super::opening::release("", typed);
     out
 }
 
-fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, fresh: bool, model: Option<&str>) -> Result<CodexOpened, String> {
+fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
     let env: Vec<(String, String)> = std::env::vars().collect();
     let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
     let candidates = crate::bridge::engines::codex_state::read_name_index_checked(&home)
@@ -239,9 +199,7 @@ fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str
         let l = real_launch(&env, cwd)?;
         Ok(Box::new(AppServer::open(l)?))
     };
-    let mut model_ignored = false;
-    let resumed = apply_core(args, command, name, candidates, &locked, cwd, fresh, model, &mut model_ignored, &mut open, &log)?;
-    Ok(CodexOpened { resumed, model_ignored })
+    apply_core(args, command, name, candidates, &locked, cwd, model, &mut open, &log)
 }
 
 /// app-server 的執行檔與環境：先認測試／使用者指定的（ASN_CODEX_SCRIPT、ASN_CODEX_BIN）與 npm 安裝，

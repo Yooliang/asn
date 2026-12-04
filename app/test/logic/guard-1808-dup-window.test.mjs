@@ -7,11 +7,12 @@ import { srcModule } from '../helpers/rs-module.mjs'
 // #1614 另有 dup-session-guard.test.mjs；#1446（pi 夥伴喚醒沒接上登記）尚未修，這裡不守。
 import { blockAfter, fnCode, prod, src } from '../helpers/rust-guard.mjs'
 
-test('#1352 守門：共用「正在開」登記——對話編號與名字任一相同就擋，且有時限與解除', () => {
+test('#1352 守門：共用「正在開」登記——對話編號與夥伴代號（或手填名字）任一相同就擋，且有時限與解除', () => {
   const o = prod(src('launch/opening.rs'))
   assert.match(o, /HOLD_MS: u64 = 120_000/)
-  assert.match(o, /format!\("s:\{session\}"\)/)
-  assert.match(o, /format!\("n:\{name\}"\)/)
+  assert.match(o, /Key::Session\(session\.to_string\(\)\)/)
+  assert.match(o, /Key::Partner\(id\.clone\(\)\)/)
+  assert.match(o, /Key::Typed\(typed\.clone\(\)\)/)
   assert.match(o, /ks\.iter\(\)\.any\(\|k\| self\.held\.contains_key\(k\)\)/, '任一鍵已登記就擋')
   assert.match(o, /fn release\(/)
   assert.match(o, /BUSY: &str = "這位夥伴的視窗正在開啟中"/)
@@ -23,7 +24,7 @@ test('#1352 守門：共用「正在開」登記——對話編號與名字任�
 const OPEN_ENTRIES = [
   { file: 'launch/local.rs', sig: 'pub fn partner_launch_local(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window_noted(', fail: /Err\(e\) => \{/, afterOpen: true },
   { file: 'launch/local.rs', sig: 'pub fn start_resumed_window(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window(', fail: /if opened\.is_err\(\) \{/, afterOpen: true },
-  { file: 'bridge/partner_ops/resume_ops.rs', sig: 'fn resume(&self, op: &Op)', claim: 'self.env.claim_opening(sid, name)', release: 'self.env.release_opening(sid, name)', open: 'self.env.launch(&plan)', fail: /if let Err\(e\) = self\.env\.launch\(&plan\) \{/, afterOpen: false },
+  { file: 'bridge/partner_ops/resume_ops.rs', sig: 'fn resume(&self, op: &Op)', claim: 'self.env.claim_opening(sid, &partner)', release: 'self.env.release_opening(sid, &partner)', open: 'self.env.launch(&plan)', fail: /if let Err\(e\) = self\.env\.launch\(&plan\) \{/, afterOpen: false },
 ]
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -45,7 +46,7 @@ test('#1352 守門：每個開視窗的入口（本機開新夥伴、開機接�
 
 test('#1636 守門：還沒進到對話（等本人按確認）的夥伴也占名字——開新夥伴、改名、遠端開窗三處撞名都看得到', () => {
   assert.match(prod(src('launch/local.rs')), /live\.is_none\(\) && super::awaiting::real_holds_name\(&req\.name, false\)/)
-  assert.match(srcModule('bridge/partner_ops.rs'), /awaiting::real_holds_name\(name, true\)/)
+  assert.match(srcModule('bridge/partner_ops.rs'), /awaiting::real_holds_name\(typed, true\)/)
   const lau = prod(src('bridge/launcher.rs'))
   const verify = lau.split('fn verify(&self')[1].split('fn remote_pi_args')[0]
   assert.match(verify, /awaiting::real_holds_name\(name, true\)/)

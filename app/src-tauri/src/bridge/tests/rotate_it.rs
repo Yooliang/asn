@@ -164,12 +164,12 @@ fn 閘門的每一種退回理由都分得到類() {
     let a = "00000000-0000-0000-0000-00000000000a";
     let ok_msg = format!("[RELAY 來信] 抬頭 id={a}");
     let call = |to: &str, msg: &str| json!({"tool_name": "SendMessage", "tool_input": {"to": to, "message": msg, "summary": "s", "type": "message"}});
-    let why = |input: Value, flight: Option<&HashMap<String, InflightItem>>| match forward_gate::check(&input, flight).0 {
+    let why = |input: Value, flight: Option<&crate::key_tables::MailIdTable<InflightItem>>| match forward_gate::check(&input, flight).0 {
         Verdict::Deny(r) => r,
         v => panic!("應該被擋：{v:?}"),
     };
-    let f: HashMap<String, InflightItem> = [(a.to_string(), InflightItem { to: "T-甲".into(), head: Some(forward_gate::head_hash("[RELAY 來信] 別的抬頭")), body: None })].into_iter().collect();
-    let empty: HashMap<String, InflightItem> = HashMap::new();
+    let f: crate::key_tables::MailIdTable<InflightItem> = [(a.to_string(), InflightItem { to: "T-甲".into(), head: Some(forward_gate::head_hash("[RELAY 來信] 別的抬頭")), body: None })].into_iter().collect();
+    let empty: crate::key_tables::MailIdTable<InflightItem> = HashMap::new();
     let cases: Vec<(String, DenyKind)> = vec![
         (why(json!({"tool_name": "SendMessage", "tool_input": {"summary": "x"}}), Some(&f)), DenyKind::MissingFields),
         (why(json!({"tool_name": "SendMessage", "tool_input": {"to": "T-甲", "recipient": "T-乙", "message": ok_msg, "summary": "s"}}), Some(&f)), DenyKind::RecipientConflict),

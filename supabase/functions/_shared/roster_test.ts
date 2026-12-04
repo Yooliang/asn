@@ -75,3 +75,14 @@ Deno.test("elevated（#1634）：只收布林 true；false、字串、數字、�
   assertEquals(out.map((a) => a.elevated), [true, null, null, null, null, null, null, null]);
   assertEquals(out.map((a) => a.name), ["A", "B", "C", "D", "E", "F", "G", "H"], "名單本身不受影響");
 });
+
+Deno.test("partner_id（#2479 看終端）：電腦宣告的編號（p_ 加 20 個小寫十六進位字元）才轉送；其餘不帶這個鍵，舊版橋的名單逐字不變", () => {
+  const id = "p_0123456789abcdef0123";
+  const out = normalizeRosterAgents([
+    { name: "A", partner_id: id }, { name: "B" }, { name: "C", partner_id: "t_abc123" }, { name: "D", partner_id: id.toUpperCase() },
+    { name: "E", partner_id: 5 }, { name: "F", partner_id: id + "0" }, { name: "G", partner_id: null }, { name: "H", partner_id: ` ${id}` },
+  ]);
+  assertEquals(out.map((a) => a.partner_id), [id, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+  assertEquals(out.map((a) => "partner_id" in a), [true, false, false, false, false, false, false, false], "沒宣告就沒有這個鍵");
+  assertEquals(out.map((a) => a.name), ["A", "B", "C", "D", "E", "F", "G", "H"], "名單本身不受影響");
+});

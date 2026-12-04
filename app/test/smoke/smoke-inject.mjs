@@ -12,6 +12,7 @@ import {
 } from './smoke-fixtures.mjs'
 import { ABOUT_ME, MROSTER_ME, ROSTER_GEMINI, ROSTER_ME, ROSTER_SAMPLE, ROSTERS } from './smoke-scenarios.mjs'
 import { storeWithMe } from './smoke-me.mjs'
+import { withTableCodes } from './smoke-codes.mjs'
 import { CALL_LOG_JS } from './smoke-probe-js.mjs'
 // 假後台表的成組設法：各情境重複的「幾個欄位一起設」收在這裡；欄位設定的先後順序不變（表的 JSON 逐字相同）
 const setRoster = (t, members, me, extra) => { t.relay_list = { members }; t.store_load = storeWithMe(t, me, extra) }   // 夥伴名單＋設定檔
@@ -190,7 +191,7 @@ export const tableFor = scenario => {
     t.relay_send = t.relay_send ?? { seq: 1 }   // 現代情境的鍵盤檢查會真的送出一則
     t.store_load = storeWithMe(t, { ...me, skin: scenario.state.skin, mobilePrefs: { ...(me.mobilePrefs ?? {}), skin: scenario.state.skin } })
   }
-  return t
+  return withTableCodes(t)   // 後台現在送的名單視窗列與來信都帶夥伴代號（沒寫的補上固定假代號；明寫 null 才是還沒登記好）
 }
 
 // 注入頁面的腳本（在任何頁面程式之前執行）：假 Tauri

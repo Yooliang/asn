@@ -20,14 +20,12 @@ impl Core {
             self.remote_flags_fails = 0;
             return true;
         }
-        // #2498 H4c：只讀這一次。指紋與對照表用拿掉收發室的，快照用整份。系統管理員標記只有快照用得到，開關關著不查
-        let Some(all) = self.read_local_round(self.show_effective, now) else {
+        // 只讀這一次，指紋用拿掉收發室的；系統管理員標記只有整份清單的快照用得到，這裡不查
+        let Some(all) = self.read_local_round(false, now) else {
             return false;
         };
         let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
         let fp = roster::local_fingerprint(&l);
-        // 本機視窗清單快照每輪換新（不受下面回報名單的防抖限制），對照表同一輪重算
-        self.refresh_local_snapshot(&l, all);
         if !roster::push_due(&fp, self.roster_fp.as_deref(), now, self.roster_at, self.cfg.watch_gap_ms) {
             return false;
         }
@@ -56,13 +54,11 @@ impl Core {
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;
             self.claude_roster = l;
-            // #2498 3b-1：先重算名字對照表，後面的改名通知、送達都用得到這一輪的對照
-            self.refresh_name_map(all);
             // #2475：正本（sessions 檔）這一輪讀到了：跟上一輪比對同一個視窗的名字，改名了就把副本一起對齊
             // （讀不到的那一輪不會走到這裡，副本不動）
             self.sync_renames(now).await;
         }
-        let mut list = self.display_claude_roster();
+        let mut list = self.claude_roster.clone();
         if let Some(e) = &self.engines {
             list.extend(e.windows().into_iter().filter(|w| w.name != self.cfg.mailbox_name));
         }
@@ -92,6 +88,7 @@ impl Core {
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
+        self.write_directory_snapshot();
         self.note_terms(&awaiting, &awaiting_ids, now).await;
         self.flush_window_tells();
         self.persist();

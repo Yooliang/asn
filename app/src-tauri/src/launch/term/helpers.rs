@@ -1,5 +1,6 @@
 //! 不依附終端服務物件的小工具：指令與路徑檢查、列與窗格的認法、存檔列轉換。
 use super::*;
+use crate::env_table::EnvVars;
 
 pub(super) struct Sample {
     pub(super) text: String,
@@ -132,7 +133,7 @@ pub(super) fn view_args(config: &Path, workspace: &str) -> Vec<String> {
 }
 
 /// 起終端服務、下 cli 時給的基礎環境（白名單）：平常開窗格（`open_mux`）、收空服務、重啟都用這一份，不各寫各的
-pub(super) fn mux_base_env() -> BTreeMap<String, String> {
+pub(super) fn mux_base_env() -> EnvVars {
     super::config::child_env().into_iter().collect()
 }
 

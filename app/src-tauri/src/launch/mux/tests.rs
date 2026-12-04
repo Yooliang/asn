@@ -1,9 +1,9 @@
 use super::*;
-use std::cell::{Cell, RefCell};
+use std::{cell::{Cell, RefCell}, collections::BTreeMap};
 
 /// 假的執行器：`alive_after`＝第幾次試連開始連得上（None＝永遠連不上）；記下每條指令與環境
 struct Fake {
-    calls: RefCell<Vec<(String, Vec<String>, BTreeMap<String, String>)>>,
+    calls: RefCell<Vec<(String, Vec<String>, EnvVars)>>,
     tries: Cell<usize>,
     alive_after: Cell<Option<usize>>,
     /// 起了 mux 之後才連得上
@@ -51,7 +51,7 @@ impl Fake {
     }
 }
 impl Runner for Fake {
-    fn run(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>, _t: Duration) -> Result<RunOutput, String> {
+    fn run(&self, program: &Path, args: &[String], env: &EnvVars, _t: Duration) -> Result<RunOutput, String> {
         self.calls.borrow_mut().push((program.to_string_lossy().into(), args.to_vec(), env.clone()));
         if let Some(f) = self.on_run.borrow().as_ref() {
             f(self);
@@ -67,10 +67,10 @@ impl Runner for Fake {
         let up = self.alive_after.get().is_some_and(|k| n >= k) || (self.alive_once_started && !self.started.borrow().is_empty());
         Ok(RunOutput { success: up, stdout: if up { self.list_json.clone() } else { String::new() }, stderr: String::new(), code: None })
     }
-    fn spawn(&self, _p: &Path, _a: &[String], _e: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn(&self, _p: &Path, _a: &[String], _e: &EnvVars) -> Result<u32, String> {
         unreachable!("mux 一律用 spawn_detached 起")
     }
-    fn spawn_detached(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn_detached(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {
         self.calls.borrow_mut().push((program.to_string_lossy().into(), args.to_vec(), env.clone()));
         if let Some(f) = self.hb_file.borrow().as_ref() {
             self.hb_before_spawn.borrow_mut().push(f.exists());
@@ -134,7 +134,7 @@ impl Runner for Fake {
     }
 }
 
-fn base() -> BTreeMap<String, String> {
+fn base() -> EnvVars {
     [("PATH".to_string(), "C:\\bin".to_string())].into_iter().collect()
 }
 fn mux<'a>(r: &'a Fake, d: &Path) -> Mux<'a> {
@@ -372,7 +372,7 @@ fn 只清更新留下的舊檔_而且只在_wezterm_資料夾這一層() {
 #[test]
 fn 守門_脫離啟動的旗標_不繼承控制代碼_不帶_socket_進白名單() {
     let src = crate::settings::src_scan::module_source("launch/wezterm.rs").replace("\r\n", "\n");
-    let det = &src[src.find("    fn spawn_detached(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {\n        const").unwrap()..];
+    let det = &src[src.find("    fn spawn_detached(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {\n        const").unwrap()..];
     assert!(det.contains("BREAKAWAY_FROM_JOB: u32 = 0x0100_0000") && det.contains("NEW_PROCESS_GROUP: u32 = 0x0000_0200"));
     let cp = &src[src.find("fn create_detached(").unwrap()..];
     assert!(cp.contains("0, // 不繼承控制代碼"), "std 的 Command 一律繼承控制代碼，mux 會一直握著 ASN 的輸出管道");
@@ -432,7 +432,7 @@ fn 命令列引號_用_Windows_自己的拆法拆回來一字不差() {
 #[test]
 fn 環境區塊_只有給的變數_兩個零收尾() {
     use super::super::wezterm::env_block;
-    let e: BTreeMap<String, String> = [("A".to_string(), "1".to_string()), ("B".to_string(), "x y".to_string())].into_iter().collect();
+    let e: EnvVars = [("A".to_string(), "1".to_string()), ("B".to_string(), "x y".to_string())].into_iter().collect();
     let b = env_block(&e);
     assert_eq!(String::from_utf16_lossy(&b), "A=1\0B=x y\0\0");
     assert_eq!(env_block(&BTreeMap::new()), vec![0, 0]);
@@ -509,7 +509,7 @@ fn 守門_清過期的鎖先改名再核對內容_不直接刪() {
 #[test]
 fn 登錄檔撞名與金鑰類名字_只看名字_不分大小寫() {
     let names: Vec<String> = ["Path", "asn_pi_name", "ASN_RELAY_KEY", "claude_code_x", "No_Color", "CLAUDE_CONFIG_DIR", "Temp", "irori_relay_anon_key"].iter().map(|s| s.to_string()).collect();
-    let pane: BTreeMap<String, String> = [("PATH".to_string(), "x".to_string()), ("ASN_PI_NAME".to_string(), "小皮".to_string()), ("CLAUDE_CONFIG_DIR".to_string(), "D:/c".to_string())].into();
+    let pane: EnvVars = [("PATH".to_string(), "x".to_string()), ("ASN_PI_NAME".to_string(), "小皮".to_string()), ("CLAUDE_CONFIG_DIR".to_string(), "D:/c".to_string())].into();
     let (collide, secret) = registry_conflicts(&names, &pane);
     assert_eq!(collide, ["Path", "asn_pi_name", "CLAUDE_CONFIG_DIR"], "窗格也要設的名字：登錄檔的值會蓋過去");
     assert_eq!(secret, ["ASN_RELAY_KEY", "claude_code_x", "No_Color", "irori_relay_anon_key"], "child_env 會濾掉的名字；CLAUDE_CONFIG_DIR 是例外");
@@ -525,7 +525,7 @@ fn 讀登錄檔使用者變數名字_不當掉_名字裡沒有等號() {
 
 #[test]
 fn 撞名只看窗格自己的變數_跟共用白名單一樣的和_path_不算() {
-    let base: BTreeMap<String, String> = [("PATH".to_string(), "C:/bin".to_string()), ("USERPROFILE".to_string(), "C:/u".to_string())].into();
+    let base: EnvVars = [("PATH".to_string(), "C:/bin".to_string()), ("USERPROFILE".to_string(), "C:/u".to_string())].into();
     let mut pane = base.clone();
     pane.insert("ASN_PI_NAME".into(), "小皮".into());
     pane.insert("PATH".into(), "D:/extra;C:/bin".into());
@@ -1312,10 +1312,10 @@ mod stuck {
     /// 只實作必要方法（外加讓前面幾步過關的 exe_path）、沒有覆寫 check_process_table 的 runner
     struct Minimal;
     impl Runner for Minimal {
-        fn run(&self, _p: &Path, _a: &[String], _e: &BTreeMap<String, String>, _t: Duration) -> Result<RunOutput, String> {
+        fn run(&self, _p: &Path, _a: &[String], _e: &EnvVars, _t: Duration) -> Result<RunOutput, String> {
             Ok(RunOutput { success: false, stdout: String::new(), stderr: String::new(), code: None })
         }
-        fn spawn(&self, _p: &Path, _a: &[String], _e: &BTreeMap<String, String>) -> Result<u32, String> {
+        fn spawn(&self, _p: &Path, _a: &[String], _e: &EnvVars) -> Result<u32, String> {
             unreachable!()
         }
         fn kill_tree(&self, _pid: u32) {

@@ -1,4 +1,4 @@
-//! PartnerOps：建構、名字對照、一次只做一件的鎖、找活著的視窗。
+//! PartnerOps：建構、一次只做一件的鎖、找活著的視窗。
 use super::*;
 
 impl PartnerOps {
@@ -11,7 +11,6 @@ impl PartnerOps {
             env,
             dirs,
             protect,
-            names: Mutex::new(Default::default()),
             directory: Mutex::new(None),
             off: AtomicBool::new(false),
             warned: AtomicBool::new(false),
@@ -26,23 +25,8 @@ impl PartnerOps {
         })
     }
 
-    /// 改讀 Core 那一份對照表（只換讀的是哪一份，不寫入內容；寫入只在 Core 的 `replace_name_map`）
-    pub(crate) fn share_names(&self, shared: super::name_map::SharedNames) {
-        *self.names.lock().unwrap_or_else(|e| e.into_inner()) = shared;
-    }
-
-    /// 共用的那一份對照表（Arc，不是內容）
-    pub(crate) fn names_arc(&self) -> super::name_map::SharedNames {
-        self.names.lock().unwrap_or_else(|e| e.into_inner()).clone()
-    }
-
-    /// 這一刻的對照內容，只在一次查詢裡短暫用（不存起來，所以不會過期）
-    pub(super) fn names(&self) -> super::name_map::NameMap {
-        super::name_map::read_names(&self.names_arc()).clone()
-    }
-
     /// 一筆指令的身分：互斥鍵照指令帶的夥伴代號（`lock_key`），現名取那位唯一一扇活視窗的（`partner_windows`）。
-    /// 名字與名字對照表都不參與：遠端改名、對照表換了、換班換掉視窗，同一位還是同一把鍵，第二件操作照樣被擋
+    /// 名字不參與：遠端改名、換班換掉視窗，同一位還是同一把鍵，第二件操作照樣被擋
     pub(super) fn window_ident(&self, partner_id: &str) -> WindowIdent {
         let ids: Vec<PartnerId> = partner_id.parse().ok().into_iter().collect();
         let raw = match self.partner_windows(&ids).as_slice() {
@@ -103,13 +87,6 @@ impl PartnerOps {
             .collect()
     }
 
-    /// 活著的視窗裡，現名或 ASN 用的名字對得上 `name` 的：(pid, sessionId, 現名)。
-    /// 分辨 pi 視窗、換班前查同名用；遠端操作找目標與互斥鍵不用它（照夥伴代號）
-    pub(super) fn live_hits(&self, name: &str) -> Vec<(u32, String, String)> {
-        let names = self.names();
-        self.live_windows(|w| names.window_is(&w.raw, name)).into_iter().map(|w| (w.pid, w.session_id, w.raw)).collect()
-    }
-
     /// 夥伴目錄裡這幾位現在開著的視窗：目錄記著程序的認程序（建立時間查得到時要是同一個程序），沒記程序的認對話編號。
     /// 沒接目錄、認不得的代號一扇都不算
     pub(super) fn partner_windows(&self, ids: &[PartnerId]) -> Vec<LiveWin> {
@@ -123,17 +100,6 @@ impl PartnerOps {
                 Some(ProcRef(pid, _)) => pid == w.pid && os.started_ms(pid).is_none_or(|at| directory.by_process(ProcRef(pid, at)).as_ref() == Some(&p.id)),
                 None => p.session.as_ref().is_some_and(|s| s.to_string() == w.session_id),
             })
-        })
-    }
-
-    /// 這個名字（現名或 ASN 用的名字）現在有沒有活著的 Claude 視窗（只看程序活著，不看 kind／session_live，與舊的撞名檢查一致）。
-    /// `except_pid`：不算這一個視窗（改名時目標自己的 ASN 用的名字不能擋住自己）
-    pub(super) fn claude_name_taken(&self, name: &str, except_pid: Option<u32>) -> bool {
-        let os = self.env.os();
-        let names = self.names();
-        console::read_sessions(&self.dirs.sessions).iter().any(|s| {
-            let pid = s.get("pid").and_then(Value::as_u64);
-            s.get("name").and_then(Value::as_str).is_some_and(|raw| names.window_is(raw, name)) && pid.is_some_and(|p| p != 0 && except_pid.map_or(true, |e| u64::from(e) != p) && os.alive(p as u32))
         })
     }
 

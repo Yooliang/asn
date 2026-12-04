@@ -187,7 +187,7 @@ impl PartnerOps {
     pub(super) fn execute_pi_partner(&self, op: &Op, partner: &Partner) -> OpResult {
         match self.pi_window_of(partner) {
             // 切換模型、改名、關閉底下照登記的視窗名找（`read_windows` 讀出來的名字不重複），交給它找到的那一扇的名字
-            Some(window) => self.execute_pi(&Op { name: window.name, ..op.clone() }),
+            Some(window) => self.execute_pi(&Op { name: window.name.clone(), ..op.clone() }, &window),
             None => match op.op.as_str() {
                 "resume" => self.resume(op),
                 "restart" | "remove" => failed(UNSUPPORTED),
@@ -225,7 +225,7 @@ impl PartnerOps {
             "rename" => {
                 let old = target.name.clone();
                 // 別扇活視窗也叫舊名時，終端對照表照名字改會連別位一起改到，這次不同步
-                let shared = self.claude_name_taken(&old, Some(target.pid));
+                let shared = self.typed_name_in_use(&old, NameScope::Claude { except_pid: Some(target.pid) });
                 let r = self.rename(op, target);
                 if shared { r } else { self.relabel_if_ok(op, &old, r) }
             }
@@ -256,7 +256,7 @@ impl PartnerOps {
         }
         match hits.as_slice() {
             [] => Err(NO_PARTNER_WINDOW.into()),
-            [w] => switch::resolve(self.env.os(), &self.dirs.sessions, &w.raw, Some((w.pid, &w.session_id))),
+            [w] => switch::resolve(self.env.os(), &self.dirs.sessions, w.pid, Some(&w.session_id)),
             _ => Err(MANY_PARTNER_WINDOWS.into()),
         }
     }

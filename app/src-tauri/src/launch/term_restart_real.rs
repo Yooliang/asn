@@ -6,7 +6,7 @@
 use super::*;
 use crate::launch::mux_restart::{self, RestartError, STASH};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use crate::env_table::EnvVars;
 use std::time::{Duration, Instant};
 
 type Live = TermService<wezterm::RealRunner, wezterm::RealFs>;
@@ -89,7 +89,7 @@ impl Rig {
 
     /// 開一個夥伴（跑 ping -t）：和平常開窗同一條路（start_window），會記進對照表
     fn open(&self, name: &str) {
-        let env: BTreeMap<String, String> = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
+        let env: EnvVars = crate::launch::win_term::term_env(crate::launch::config::child_env(), &[]);
         let args = vec!["-t".to_string(), "127.0.0.1".to_string()];
         let spec = crate::launch::win_term::spec_for(name, "ping.exe", &args, false, env);
         self.svc.start_window(&self.work(), &spec).unwrap_or_else(|e| panic!("開夥伴 {name} 失敗：{e:?}"));

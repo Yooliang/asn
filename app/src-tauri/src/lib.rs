@@ -48,6 +48,8 @@ mod self_windows;
 #[path = "util/model_id.rs"] mod model_id;   // 模型代號的統一格式（#2386）：各平台共用，不加 cfg
 #[path = "shell/nowin.rs"] mod nowin;
 #[path = "util/timeutil.rs"] mod timeutil;
+#[path = "util/env_table.rs"] mod env_table;   // 環境變數表的型別名（EnvVars、ChildEnv）：只給型別名字，行為不變
+#[path = "util/key_tables.rs"] mod key_tables; // 信件編號／告警類別為鍵的表與集合的型別名：只給型別名字，行為不變
 #[path = "media/nowplaying.rs"] mod nowplaying;
 mod relay;
 #[path = "logging/report.rs"] mod report;   // 回報匯流排的統一送出口（#2161）：電腦與無視窗橋共用，記錄由呼叫端注入
@@ -229,6 +231,10 @@ mod quota_cmds;
 mod remote_setup;
 #[path = "lib/partner_cmds.rs"]
 mod partner_cmds;
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[path = "lib/live_partner.rs"]
+mod live_partner;
 #[path = "lib/view_backend.rs"]
 mod view_backend;
 #[path = "lib/view_poller.rs"]
@@ -453,7 +459,7 @@ pub fn run() {
     // 工作資料夾不在家目錄底下就記一行 log（只記 log）；截圖模式與沒有節點設定時不記
     #[cfg(desktop)]
     if shot.is_none() && !work_dir.as_os_str().is_empty() {
-        bridge::name_files::log_if_work_dir_outside_home(&work_dir);
+        bridge::directory_snapshot::log_if_work_dir_outside_home(&work_dir);
     }
     // 自己結束時寫原因用的資料夾（截圖模式不寫）
     #[cfg(desktop)]
@@ -645,9 +651,6 @@ pub fn run() {
     }
     #[cfg(desktop)]
     let bridge_mgr = bridge::Manager::new(relay_obj.clone(), anon_url.clone(), node.clone(), work_dir.clone(), bridge_data_dir);
-    // 讀畫面監看與找視窗用同一份名字對照表（只讀；#2498 H4a）
-    #[cfg(desktop)]
-    launch::term::set_shared_names(bridge_mgr.names());
     #[cfg(not(desktop))]
     drop(bridge_data_dir);
 

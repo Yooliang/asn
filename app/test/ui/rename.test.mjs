@@ -5,9 +5,11 @@ import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { emo, esc, unwrapShell } from '../../ui/lib/chat/text.mjs'
 import { memStore } from '../helpers.mjs'
-import { U } from '../fake-relay.mjs'
+import { PID, U, fid } from '../fake-relay.mjs'
 
-const mail = (n, to, body = `信${n}`) => ({ id: U(n), from_node: 'W', from_agent: 'W-政策', to_node: 'T', to_agent: to, body, created_at: '2026-10-20T08:00:00Z', expects_reply: true })
+// 自訂 transport 的信要自己帶寄件夥伴代號（後台會依寄件名換好）；對話鍵＝節點/代號
+const mail = (n, to, body = `信${n}`) => ({ id: U(n), from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_node: 'T', to_agent: to, body, created_at: '2026-10-20T08:00:00Z', expects_reply: true })
+const WID = fid('W', 'W-政策')
 
 function fakeTransport(messages) {
   const acked = []
@@ -19,7 +21,7 @@ test('收信涵蓋舊名：寄給新名與舊名的信都進對話並 ack；別�
   const core = new AsnCore({ transport: t, store: memStore(), selfNode: 'T', windowName: '新名', aliases: ['舊名'] })
   await core.pull('test')
   assert.deepEqual(t.acked.sort(), [U(1), U(2)])
-  assert.deepEqual(core.logOf('W/W-政策').map(m => m.text), ['信1', '信2'])
+  assert.deepEqual(core.logOf(WID).map(m => m.text), ['信1', '信2'])
   await core.stop()
 })
 
@@ -36,7 +38,7 @@ test('寄信用新名：from_agent＝現用視窗名', async () => {
   const t = { ...fakeTransport([mail(1, '新名')]), send: async p => { sent.push(p); return {} } }
   const core = new AsnCore({ transport: t, store: memStore(), selfNode: 'T', windowName: '新名', aliases: ['舊名'] })
   await core.pull('test')
-  await core.send('W/W-政策', '收到')
+  await core.send(WID, '收到')
   assert.equal(sent[0].from_agent, '新名')
   await core.stop()
 })
@@ -79,7 +81,7 @@ test('收信：外殼剝掉後才進對話與提示', async () => {
   const notes = []
   core.on('notify', n => notes.push(n))
   await core.pull('test')
-  assert.equal(core.logOf('W/W-政策')[0].text, '晚點回你')
+  assert.equal(core.logOf(WID)[0].text, '晚點回你')
   assert.equal(notes[0].line, '晚點回你')
   await core.stop()
 })

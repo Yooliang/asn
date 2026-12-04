@@ -1,7 +1,7 @@
 //! 讀夥伴畫面判斷卡在哪（todo-next-162 第 2 段）的排程。只決定「這一輪讀哪幾扇」，不碰檔案與程序，好測。
 //! Windows 預設開（ASN_SCREEN_WATCH=0 或設定頁關掉），其他平台要 =1。讀畫面本身有開銷，所以有三道限制：每分鐘總量上限、讀失敗就退避、空記憶體低就整個暫停。
 #![cfg_attr(not(test), allow(dead_code))]
-use std::collections::{HashMap, HashSet};
+use crate::key_tables::{TermIdSet, TermIdTable};
 
 pub const ENV_SCREEN_WATCH: &str = "ASN_SCREEN_WATCH";
 // 使用者在設定頁關掉了（存在 bridge.json 的 screen_watch_off；啟動時和改設定時更新）
@@ -83,41 +83,6 @@ pub fn pace_of(mod_state: Option<&str>) -> Pace {
     }
 }
 
-/// 夥伴視窗 → 它現在的 session。對照表的編號只有接續對話時才有，所以用視窗名去對 session 檔。
-/// `partners`＝（編號, 視窗名），`sessions`＝活著的（視窗名, session）。同名不猜；還沒有 session 檔的（例如停在信任提示）不列
-pub fn match_sessions(partners: &[(String, String)], sessions: &[(String, String)]) -> Vec<(String, String)> {
-    partners
-        .iter()
-        .filter_map(|(id, name)| {
-            let mut hits = sessions.iter().filter(|(n, _)| n == name);
-            let (_, sid) = hits.next()?;
-            let same_name_partners = partners.iter().filter(|(_, n)| n == name).count();
-            (hits.next().is_none() && same_name_partners == 1).then(|| (id.clone(), sid.clone()))
-        })
-        .collect()
-}
-
-/// 活著的 Claude 視窗 → （視窗名, 對話編號），視窗名換成 ASN 用的名字（#2498 H4a）。
-/// 終端對照表的標題記的是 ASN 用的名字（H2），拿現名去比就對不上；`match_sessions` 吃的 sessions 一律先走這裡。
-/// 沒有對話編號的視窗不列；對照表是空的（名單顯示開關關著）時名字原樣
-pub fn sessions_by_asn(live: Vec<crate::bridge::roster::Window>, names: &crate::bridge::name_map::NameMap) -> Vec<(String, String)> {
-    names.effective_windows(live).into_iter().filter_map(|w| w.session_id.map(|sid| (w.name, sid))).collect()
-}
-
-/// 這個名字現在活著的 Claude 程序：只有一份才回，不是一份就 None。`name` 是現名或 ASN 用的名字都找得到（H4a）：
-/// 本機畫面與手機傳來的是名單上的名字，舊呼叫端給的是現名，六個入口都不用各自換算。
-/// 現名逐字相同永遠算；ASN 用的名字只在這個視窗真的有對映（名字不同）時才算，對照表空的時候和以前一模一樣
-pub fn live_pid_named(live: &[crate::bridge::roster::Window], names: &crate::bridge::name_map::NameMap, name: &str) -> Option<u32> {
-    let mut hits = live.iter().filter(|w| {
-        w.name == name || {
-            let asn = names.effective_of_raw(&w.name);
-            asn != w.name && crate::bridge::name_gate::same_name(&asn, name)
-        }
-    });
-    let pid = hits.next()?.pid;
-    hits.next().is_none().then_some(pid)
-}
-
 /// 連續失敗、下次要等很久時寫進紀錄的一行：只有視窗編號、次數、秒數，不含任何畫面內容
 pub fn backoff_line(id: &str, fails: u32, wait_ms: u64) -> String {
     format!("讀畫面 {id} 連續失敗 {fails} 次，下次在 {} 秒後", wait_ms / 1000)
@@ -130,13 +95,13 @@ pub fn early_stop_line(id: &str) -> String {
 
 #[derive(Default)]
 pub struct Schedule {
-    next_at: HashMap<String, u64>,
-    fails: HashMap<String, u32>,
+    next_at: TermIdTable<u64>,
+    fails: TermIdTable<u32>,
     /// 每扇視窗最近一次讀失敗的時間（成功或視窗關了就忘記）
-    failed_at: HashMap<String, u64>,
+    failed_at: TermIdTable<u64>,
     last_wake: Option<u64>,
-    first_seen: HashMap<String, u64>,
-    early_stopped: HashSet<String>,
+    first_seen: TermIdTable<u64>,
+    early_stopped: TermIdSet,
     window_start: u64,
     window_reads: u32,
     reads: u64,
@@ -264,19 +229,6 @@ mod tests {
 
     fn w(n: usize, pace: Pace) -> Vec<(String, Pace)> {
         (0..n).map(|i| (format!("w{i}"), pace)).collect()
-    }
-
-    fn pair(a: &str, b: &str) -> (String, String) {
-        (a.to_string(), b.to_string())
-    }
-
-    #[test]
-    fn 用視窗名對_session_新開的對話也對得到_同名不猜_沒有檔案不列() {
-        let partners = [pair("1", "甲"), pair("2", "乙"), pair("3", "丙")];
-        let sessions = [pair("甲", "s-甲"), pair("丙", "s-丙1"), pair("丙", "s-丙2"), pair("別的", "s-別")];
-        assert_eq!(match_sessions(&partners, &sessions), vec![pair("1", "s-甲")], "乙還沒有檔案、丙兩份不猜、別的不是夥伴");
-        let twins = [pair("1", "甲"), pair("2", "甲")];
-        assert!(match_sessions(&twins, &[pair("甲", "s")]).is_empty(), "兩扇同名也不猜");
     }
 
     #[test]

@@ -1,8 +1,8 @@
 // 已讀多端同步的純函式（電腦版與手機版共用；設計見 docs/design/READ-SYNC.md）。
 // 已讀位置＝該對話「最後一則收到的信」的時間（毫秒，信件自己的時間，不是設備時鐘）；只往前不往後。
-// 後台鍵與資料庫的封存鍵同一套寫法：夥伴 ID（p_…）優先，否則「n:節點/名字」，群組「g:群組代號」。
+// 後台鍵與資料庫的封存鍵同一套寫法：夥伴代號（p_…），群組「g:群組代號」。舊的「n:節點/名字」鍵不再產生，也不認（讀到就丟掉，已讀位置會重算）。
+import { isPartnerId } from '../partner-id.mjs'
 
-const PARTNER_ID = /^p_[0-9a-f]{20}$/
 const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/
 export const READ_KEY_MIN = 3
 export const READ_KEY_MAX = 140
@@ -11,16 +11,11 @@ export const READ_BATCH = 100        // 一次最多送幾筆（後台上限同�
 export const READ_VISIBLE_POLL_MS = 15_000
 export const READ_DEBOUNCE_MS = 3000 // 讀過之後等多久才回寫（短時間連讀多位只打一次）
 
-// 對話鍵。好友（夥伴／人／設備）→ 夥伴 ID 或 n:節點/名字；群組 { room } → g:代號。算不出來回 null（不同步）
+// 對話鍵。好友 → 夥伴代號；群組 { room } → g:代號。算不出來（沒有代號）回 null（不同步）
 export function readKey(x) {
   if (!x || typeof x !== 'object') return null
   if (typeof x.room === 'string') return ROOM_ID.test(x.room) ? `g:${x.room}` : null
-  if (typeof x.partnerId === 'string' && PARTNER_ID.test(x.partnerId)) return x.partnerId
-  const node = typeof x.node === 'string' ? x.node : ''
-  const agent = typeof x.agent === 'string' ? x.agent : ''
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(node) || agent.length > 80 || /[\u0000-\u001f\u007f]/.test(agent)) return null
-  const k = `n:${node}/${agent}`
-  return k.length >= READ_KEY_MIN && k.length <= READ_KEY_MAX ? k : null
+  return isPartnerId(x.partnerId) ? x.partnerId : null
 }
 
 // 對方傳來的、算「未讀」的記錄：收到的信，以及對方的震動（不含我自己發的震動）
@@ -45,7 +40,8 @@ export function cleanMarks(raw) {
   const out = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   for (const [k, v] of Object.entries(raw)) {
-    if (k.length >= READ_KEY_MIN && k.length <= READ_KEY_MAX && Number.isFinite(v) && v > 0 && v < 4102444800000) out[k] = Math.floor(v)
+    const known = isPartnerId(k) || (k.startsWith('g:') && ROOM_ID.test(k.slice(2)))   // 舊格式的鍵（n:節點/名字）丟掉
+    if (known && k.length >= READ_KEY_MIN && k.length <= READ_KEY_MAX && Number.isFinite(v) && v > 0 && v < 4102444800000) out[k] = Math.floor(v)
   }
   return out
 }

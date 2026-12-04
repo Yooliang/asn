@@ -1,8 +1,29 @@
 //! 每視窗每小時寄信上限的計數（~/.asn/send-rate.json）。
 //! 寄信（asn send）與收信端（橋轉交、視窗自己 recv）都會寫這個檔，所以讀改寫一律先拿鎖檔、寫入用暫存檔＋rename，避免寫壞。
 //! 本人（擁有者）簽章的私信寄到某視窗時，退回那個視窗一封額度（`refund`）：一來一回不累積，沒人在場時夥伴失控連發照樣被擋。
+//! 計數的鍵是夥伴代號（[`RateKey`]）：同名的兩個視窗各自計次、各自退額度；只有認不到代號的呼叫者才退回視窗名。
+use crate::partner::id::{DisplayName, PartnerId};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
+
+/// 計次的對象。有夥伴代號的視窗用代號；認不到代號的（無人值守的收件匣、橋還沒認到的新視窗）用視窗名
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RateKey {
+    /// 這位夥伴（同名的別位不會混進來）
+    Partner(PartnerId),
+    /// 認不到代號：視窗名。和代號分開存（檔裡加 `name:` 前綴），不會和任何代號撞
+    Unidentified(String),
+}
+
+impl RateKey {
+    /// 計數檔裡的鍵
+    fn slot(&self) -> String {
+        match self {
+            RateKey::Partner(id) => id.to_string(),
+            RateKey::Unidentified(who) => format!("name:{who}"),
+        }
+    }
+}
 
 const HOUR: u64 = 3_600_000;
 const FILE: &str = "send-rate.json";
@@ -133,32 +154,32 @@ fn load(home: &Path, now: u64) -> Map<String, Value> {
     cleaned
 }
 
-fn recent_of(all: &Map<String, Value>, window: &str) -> Vec<u64> {
-    all.get(window).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default()
+fn recent_of(all: &Map<String, Value>, key: &RateKey) -> Vec<u64> {
+    all.get(&key.slot()).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default()
 }
 
 /// 寄一封前先計次。成功回「寄完還剩幾封」；已滿回 Err(幾分鐘後可再寄)
-pub fn take(home: &Path, window: &str, limit: usize, now: u64) -> Result<usize, u64> {
+pub fn take(home: &Path, key: &RateKey, limit: usize, now: u64) -> Result<usize, u64> {
     let _lock = lock(home, LOCK_WAIT_SEND); // 拿不到就照樣算：寧可多算一次，也不因為鎖卡住寄不出信
     let mut all = load(home, now);
-    let recent = recent_of(&all, window);
+    let recent = recent_of(&all, key);
     if recent.len() >= limit {
         return Err((recent[0] + HOUR - now).div_ceil(60_000));
     }
     let mut next = recent;
     next.push(now);
     let left = limit.saturating_sub(next.len());
-    all.insert(window.to_string(), json!(next));
+    all.insert(key.slot(), json!(next));
     let _ = std::fs::create_dir_all(home);
     // 純狀態（掉了可重建）：不 fsync；錯誤照舊吞掉
     let _ = crate::settings::atomic::write(&home.join(FILE), serde_json::to_string(&all).unwrap_or_default().as_bytes(), crate::settings::atomic::STATE);
     Ok(left)
 }
 
-/// 本人簽章的私信寄到 `window`：退回一封額度（刪掉最舊的一筆）。
-/// 一封信只退一次（`mail_id`）；窗口這一小時沒有任何紀錄就沒有東西可退——額度只會回到上限，不會存成「欠額」。
+/// 本人簽章的私信寄到 `key` 這位：退回一封額度（刪掉最舊的一筆）。
+/// 一封信只退一次（`mail_id`）；這一小時沒有任何紀錄就沒有東西可退——額度只會回到上限，不會存成「欠額」。
 /// 拿不到鎖就不退（少退一封比寫壞計數檔好）。回傳這次有沒有真的退。
-pub fn refund(home: &Path, window: &str, mail_id: &str, now: u64) -> bool {
+pub fn refund(home: &Path, key: &RateKey, mail_id: &str, now: u64) -> bool {
     let Some(_lock) = lock(home, LOCK_WAIT_REFUND) else { return false };
     let ids_file = home.join(REFUNDED);
     let mut ids: Vec<String> = std::fs::read_to_string(&ids_file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
@@ -171,23 +192,23 @@ pub fn refund(home: &Path, window: &str, mail_id: &str, now: u64) -> bool {
     }
     let _ = crate::settings::atomic::write(&ids_file, serde_json::to_string(&ids).unwrap_or_default().as_bytes(), crate::settings::atomic::STATE);
     let mut all = load(home, now);
-    let mut recent = recent_of(&all, window);
+    let mut recent = recent_of(&all, key);
     if recent.is_empty() {
         return false;
     }
     recent.remove(0);
     if recent.is_empty() {
-        all.remove(window);
+        all.remove(&key.slot());
     } else {
-        all.insert(window.to_string(), json!(recent));
+        all.insert(key.slot(), json!(recent));
     }
     let _ = crate::settings::atomic::write(&home.join(FILE), serde_json::to_string(&all).unwrap_or_default().as_bytes(), crate::settings::atomic::STATE);
     true
 }
 
 /// 寄完後的提醒（剩很少才有字）
-pub fn warn_text(window: &str, left: usize, limit: usize) -> Option<String> {
-    (left <= WARN_LEFT.min(limit)).then(|| format!("提醒：視窗「{window}」這一小時還能寄 {left} 封（上限 {limit} 封），用完要等一下才能再寄；本人直接傳訊息給它會退回額度"))
+pub fn warn_text(shown: &DisplayName, left: usize, limit: usize) -> Option<String> {
+    (left <= WARN_LEFT.min(limit)).then(|| format!("提醒：視窗「{shown}」這一小時還能寄 {left} 封（上限 {limit} 封），用完要等一下才能再寄；本人直接傳訊息給它會退回額度"))
 }
 
 #[cfg(test)]
@@ -197,55 +218,79 @@ mod tests {
     fn home() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()
     }
+    /// 認不到代號的視窗名當鍵（舊式的名字鍵）
+    fn k(who: &str) -> RateKey {
+        RateKey::Unidentified(who.to_string())
+    }
     fn count(h: &Path, w: &str, now: u64) -> usize {
-        recent_of(&load(h, now), w).len()
+        recent_of(&load(h, now), &k(w)).len()
+    }
+    fn pid(n: u8) -> RateKey {
+        RateKey::Partner(format!("p_{n:02x}{}", "0".repeat(18)).parse().unwrap())
+    }
+
+    /// 同名的兩個視窗各有各的代號：各自計次、各自退額度，不會共用一份額度
+    #[test]
+    fn 同名的兩個視窗各自計次_各自退額度() {
+        let d = home();
+        let (a, b) = (pid(1), pid(2));
+        for t in [1000, 2000, 3000] {
+            take(d.path(), &a, 3, t).unwrap();
+        }
+        assert!(take(d.path(), &a, 3, 4000).is_err(), "A 用滿了");
+        assert_eq!(take(d.path(), &b, 3, 4000), Ok(2), "同名的 B 另外計，不受 A 影響");
+        assert!(refund(d.path(), &a, "mail-1", 5000));
+        assert_eq!(take(d.path(), &b, 3, 5000), Ok(1), "退 A 的額度，B 的計數不動");
+        assert_eq!(take(d.path(), &a, 3, 6000), Ok(0), "A 退回的那一封又能寄");
+        // 名字鍵與代號鍵分開存，不會互相撞
+        assert_eq!(take(d.path(), &k("p_01000000000000000000"), 3, 7000), Ok(2));
     }
 
     #[test]
     fn 計次到上限才擋_剩餘數照實回報() {
         let d = home();
-        assert_eq!(take(d.path(), "甲", 3, 1000), Ok(2));
-        assert_eq!(take(d.path(), "甲", 3, 2000), Ok(1));
-        assert_eq!(take(d.path(), "甲", 3, 3000), Ok(0));
-        assert!(take(d.path(), "甲", 3, 4000).is_err());
-        assert_eq!(take(d.path(), "乙", 3, 4000), Ok(2), "別的視窗各算各的");
+        assert_eq!(take(d.path(), &k("甲"), 3, 1000), Ok(2));
+        assert_eq!(take(d.path(), &k("甲"), 3, 2000), Ok(1));
+        assert_eq!(take(d.path(), &k("甲"), 3, 3000), Ok(0));
+        assert!(take(d.path(), &k("甲"), 3, 4000).is_err());
+        assert_eq!(take(d.path(), &k("乙"), 3, 4000), Ok(2), "別的視窗各算各的");
     }
 
     #[test]
     fn 退回一封_刪掉最舊的一筆_一封信只退一次() {
         let d = home();
         for t in [1000, 2000, 3000] {
-            take(d.path(), "甲", 3, t).unwrap();
+            take(d.path(), &k("甲"), 3, t).unwrap();
         }
-        assert!(take(d.path(), "甲", 3, 4000).is_err());
-        assert!(refund(d.path(), "甲", "mail-1", 5000));
+        assert!(take(d.path(), &k("甲"), 3, 4000).is_err());
+        assert!(refund(d.path(), &k("甲"), "mail-1", 5000));
         assert_eq!(count(d.path(), "甲", 5000), 2);
-        assert!(!refund(d.path(), "甲", "mail-1", 5000), "同一封信不會再退");
+        assert!(!refund(d.path(), &k("甲"), "mail-1", 5000), "同一封信不會再退");
         assert_eq!(count(d.path(), "甲", 5000), 2);
-        assert_eq!(take(d.path(), "甲", 3, 6000), Ok(0), "退回的那一封又能寄");
+        assert_eq!(take(d.path(), &k("甲"), 3, 6000), Ok(0), "退回的那一封又能寄");
     }
 
     #[test]
     fn 沒有紀錄就沒有東西可退_額度不超過上限也不存欠額() {
         let d = home();
-        assert!(!refund(d.path(), "甲", "m1", 1000));
-        assert!(!refund(d.path(), "甲", "m2", 1000));
-        assert_eq!(take(d.path(), "甲", 3, 2000), Ok(2), "之前退過兩次也不會多出額度");
-        assert_eq!(take(d.path(), "甲", 3, 3000), Ok(1));
-        assert_eq!(take(d.path(), "甲", 3, 4000), Ok(0));
-        assert!(take(d.path(), "甲", 3, 5000).is_err());
+        assert!(!refund(d.path(), &k("甲"), "m1", 1000));
+        assert!(!refund(d.path(), &k("甲"), "m2", 1000));
+        assert_eq!(take(d.path(), &k("甲"), 3, 2000), Ok(2), "之前退過兩次也不會多出額度");
+        assert_eq!(take(d.path(), &k("甲"), 3, 3000), Ok(1));
+        assert_eq!(take(d.path(), &k("甲"), 3, 4000), Ok(0));
+        assert!(take(d.path(), &k("甲"), 3, 5000).is_err());
     }
 
     #[test]
     fn 只退自己那個視窗_一小時前的紀錄不算() {
         let d = home();
-        take(d.path(), "甲", 3, 1000).unwrap();
-        take(d.path(), "乙", 3, 1000).unwrap();
-        assert!(refund(d.path(), "甲", "m1", 2000));
+        take(d.path(), &k("甲"), 3, 1000).unwrap();
+        take(d.path(), &k("乙"), 3, 1000).unwrap();
+        assert!(refund(d.path(), &k("甲"), "m1", 2000));
         assert_eq!(count(d.path(), "甲", 2000), 0);
         assert_eq!(count(d.path(), "乙", 2000), 1);
-        take(d.path(), "丙", 3, 1000).unwrap();
-        assert!(!refund(d.path(), "丙", "m2", 1000 + HOUR + 1), "過了一小時已經不在計數裡");
+        take(d.path(), &k("丙"), 3, 1000).unwrap();
+        assert!(!refund(d.path(), &k("丙"), "m2", 1000 + HOUR + 1), "過了一小時已經不在計數裡");
     }
 
     #[test]
@@ -257,7 +302,7 @@ mod tests {
                 let h = h.clone();
                 std::thread::spawn(move || {
                     for j in 0..5u64 {
-                        take(&h, "甲", 1000, 1000 + i * 10 + j).unwrap();
+                        take(&h, &k("甲"), 1000, 1000 + i * 10 + j).unwrap();
                     }
                 })
             })
@@ -269,7 +314,7 @@ mod tests {
         std::fs::write(h.join(LOCK), "").unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
         std::fs::File::options().write(true).open(h.join(LOCK)).unwrap().set_modified(old).unwrap();
-        assert_eq!(take(&h, "乙", 3, 3000), Ok(2), "超過 10 秒的鎖檔當作遺留，不卡住");
+        assert_eq!(take(&h, &k("乙"), 3, 3000), Ok(2), "超過 10 秒的鎖檔當作遺留，不卡住");
     }
 
     #[test]
@@ -280,7 +325,7 @@ mod tests {
         let h2 = h.clone();
         let t0 = std::time::Instant::now();
         let waiter = std::thread::spawn(move || {
-            let r = take(&h2, "甲", 5, 1000);
+            let r = take(&h2, &k("甲"), 5, 1000);
             (r, t0.elapsed())
         });
         std::thread::sleep(std::time::Duration::from_millis(2500)); // 舊程式 50 次 × 40 毫秒＝約 2 秒就放棄、無鎖照寫
@@ -350,10 +395,10 @@ mod tests {
 
     #[test]
     fn 提醒只在快用完時才出現() {
-        assert!(warn_text("甲", 6, 30).is_none());
-        assert!(warn_text("甲", 5, 30).unwrap().contains("還能寄 5 封"));
-        assert!(!warn_text("甲", 5, 30).unwrap().contains("擁有者"), "給所有使用者看的字不寫特定人名");
-        assert!(warn_text("甲", 0, 30).is_some());
-        assert!(warn_text("甲", 2, 2).is_some(), "上限本來就很小時一開始就提醒");
+        assert!(warn_text(&DisplayName::new("甲"), 6, 30).is_none());
+        assert!(warn_text(&DisplayName::new("甲"), 5, 30).unwrap().contains("還能寄 5 封"));
+        assert!(!warn_text(&DisplayName::new("甲"), 5, 30).unwrap().contains("擁有者"), "給所有使用者看的字不寫特定人名");
+        assert!(warn_text(&DisplayName::new("甲"), 0, 30).is_some());
+        assert!(warn_text(&DisplayName::new("甲"), 2, 2).is_some(), "上限本來就很小時一開始就提醒");
     }
 }

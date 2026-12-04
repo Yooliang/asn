@@ -1,5 +1,6 @@
 //! 子程序執行（Runner）與檔案存取（Fs）的介面、真實的檔案存取，與窗格探測的結果型別。
 use super::*;
+use crate::env_table::EnvVars;
 
 /// 讀窗格畫面判斷程式結束了沒的結果
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,22 +26,22 @@ pub struct RunOutput {
 /// 執行外部程式的介面
 pub trait Runner {
     /// 執行並等待；逾時要結束子行程並回錯誤
-    fn run(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>, timeout: Duration) -> Result<RunOutput, String>;
+    fn run(&self, program: &Path, args: &[String], env: &EnvVars, timeout: Duration) -> Result<RunOutput, String>;
     /// 同 run，但子行程只拿到 env 裡的變數（先清空環境再放白名單；B2b 的 mux cli spawn 用，設計 11.2-5）。
     /// 預設＝run（測試的假 runner 照樣記下 env）
-    fn run_clean(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>, timeout: Duration) -> Result<RunOutput, String> {
+    fn run_clean(&self, program: &Path, args: &[String], env: &EnvVars, timeout: Duration) -> Result<RunOutput, String> {
         self.run(program, args, env, timeout)
     }
     /// 啟動後不等待，回傳行程編號
-    fn spawn(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String>;
+    fn spawn(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String>;
     /// 同 spawn，但子行程只拿到 env 裡的變數（不繼承 ASN 自己的環境；#475 經 pi 開在自帶終端用）。
     /// 預設＝spawn（測試的假 runner 照樣記下 env）
-    fn spawn_clean(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn_clean(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {
         self.spawn(program, args, env)
     }
     /// 同 spawn_clean，再加上脫離：新程序群組、盡量脫離 ASN 所在的 Job Object，ASN 結束時不會被帶走（B2 的 mux 用）。
     /// 預設＝spawn_clean（測試的假 runner 照樣記下 env）
-    fn spawn_detached(&self, program: &Path, args: &[String], env: &BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn_detached(&self, program: &Path, args: &[String], env: &EnvVars) -> Result<u32, String> {
         self.spawn_clean(program, args, env)
     }
     /// 結束一個自己剛啟動的行程與它的子行程樹（等 socket 逾時要清掉剛開的視窗，不留桌面孤兒）

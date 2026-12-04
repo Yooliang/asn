@@ -7,6 +7,7 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { runArchive } from '../../ui/lib/partner/archive.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID } from '../fake-relay.mjs'
 
 const base = () => ({
   closeTo: 'tray', trayOk: true, autostart: { supported: true, on: false, busy: false },
@@ -48,10 +49,11 @@ test('封存失敗：畫面照舊白話，原始錯誤寫進 log（[ASN] 開頭�
   const orig = console.warn
   console.warn = (...a) => lines.push(a)
   try {
-    const r = await runArchive({ partnerArchive: async () => { throw new Error('HTTP 500 boom-original') } }, { node: 'n', agent: 'claude-07' }, true, null)
+    const friend = { node: 'n', agent: 'claude-07', partnerId: PID('n', 'claude-07') }   // 封存只認夥伴代號
+    const r = await runArchive({ partnerArchive: async () => { throw new Error('HTTP 500 boom-original') } }, friend, true, null)
     assert.equal(r.ok, false)
     assert.ok(!r.text.includes('boom-original'), '畫面不放原文')
-    const r2 = await runArchive({ partnerArchive: async () => ({ ok: false, why: 'quota-original' }) }, { node: 'n', agent: 'claude-07' }, true, null)
+    const r2 = await runArchive({ partnerArchive: async () => ({ ok: false, why: 'quota-original' }) }, friend, true, null)
     assert.equal(r2.text, '封存失敗，請稍後再試')
   } finally { console.warn = orig }
   assert.equal(lines.length, 2)

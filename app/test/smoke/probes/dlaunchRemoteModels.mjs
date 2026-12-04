@@ -98,7 +98,8 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       const tc = await waitFor(() => calls('show_toast')[0], 120);
       if (!tc) return fail('等了 12 秒，沒有跳出開好的提示');
       const tt = tc[1] && tc[1].toast;
-      if (!tt || tt.cid !== 'Q/小格' || tt.title !== '「小格」在那台開好了' || tt.line !== '型號：' + FIRST_NAME) return fail('提示內容不對：' + JSON.stringify(tt));
+      // 對話鍵是「節點/夥伴代號」：提示跳出時名單上還沒有剛開好的小格（它的代號要等名單回報才有），所以不帶對話鍵（空字串），不拿名字湊
+      if (!tt || tt.cid !== '' || tt.title !== '「小格」在那台開好了' || tt.line !== '型號：' + FIRST_NAME) return fail('提示內容不對：' + JSON.stringify(tt));
       if (tt.line.includes(FIRST)) return fail('有清單時要顯示名，不能寫代號：' + tt.line);
       if ([...document.querySelectorAll('.launch-notice-body')].some(vis)) return fail('不該再跳擋畫面的對話框');
       return { ok: true, why: '' };

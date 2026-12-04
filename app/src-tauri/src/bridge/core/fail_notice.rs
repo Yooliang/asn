@@ -54,8 +54,8 @@ fn vendor_display(engine: Option<&str>) -> String {
 /// 不寫 @：不點名任何人，通知不會指定叫醒誰。逾時只知道沒等到回報，信可能已經到了，說法不能講死。
 /// why＝失敗原因（認得的分類會寫出來，#1366）；認不出來就照舊說「沒有轉交」。
 /// vendor＝收件工作者實際用的那家（名單上的引擎名）：上游回 5xx 時寫進說明，例如「Gemini 那邊暫時出錯（502）」
-fn room_notice_text(seq: u64, target: &str, skipped: u32, timed_out: bool, reply_blocked: bool, why: &str, vendor: Option<&str>) -> String {
-    let name = target.replace('@', "");
+fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool, reply_blocked: bool, why: &str, vendor: Option<&str>) -> String {
+    let name = shown.to_string().replace('@', "");
     let more = if skipped > 0 { format!("這段時間另有 {skipped} 則情況相同。") } else { String::new() };
     if why == ELEVATED_WHY {
         // 對方是系統管理員身分開的視窗：重新點名也一樣轉不進去，不叫人重點名
@@ -82,23 +82,23 @@ fn room_notice_text(seq: u64, target: &str, skipped: u32, timed_out: bool, reply
 }
 
 /// 上游 5xx、收發室排了自動補送時的過渡說明（#1670）：不點名；告訴人不用重新點名，也講清楚會等多久
-fn room_retry_wait_text(seq: u64, target: &str, code: u16, vendor: Option<&str>) -> String {
-    let name = target.replace('@', "");
+fn room_retry_wait_text(seq: u64, shown: &DisplayName, code: u16, vendor: Option<&str>) -> String {
+    let name = shown.to_string().replace('@', "");
     let v = vendor_display(vendor);
     let when = super::upstream_retry::DELAYED_RETRY_MS.iter().map(|ms| format!("約 {} 分鐘後", ms / 60_000)).collect::<Vec<_>>().join("、");
     format!("{ROOM_NOTICE_HEAD}{seq} {name} 收到了，但 {v} 那邊暫時出錯（{code}），收發室會自動再試（{when}），不用重新點名。")
 }
 
 /// 上游恢復後貼在群組的一句話（#1670）：不點名、不放代碼。resent＝剛才沒處理的那則已經重新送給它了
-pub(super) fn room_recovered_text(seq: u64, target: &str, resent: bool) -> String {
-    let name = target.replace('@', "");
+pub(super) fn room_recovered_text(seq: u64, shown: &DisplayName, resent: bool) -> String {
+    let name = shown.to_string().replace('@', "");
     let more = if resent { "剛才沒處理的那則已經重新送給它了。" } else { "" };
     format!("{ROOM_NOTICE_HEAD}{seq} {name} 又能處理了。{more}")
 }
 
 /// 群組訊息卡在對方視窗或被拒：不寫 @，說法是「可能」（CLI 只給收件人名字）
-fn room_delivery_text(seq: u64, target: &str, kind: &str, skipped: u32) -> String {
-    let name = target.replace('@', "");
+fn room_delivery_text(seq: u64, shown: &DisplayName, kind: &str, skipped: u32) -> String {
+    let name = shown.to_string().replace('@', "");
     let what = match kind {
         "denied" => format!("可能被 {name} 視窗的使用者拒絕了，沒有送進去。"),
         "refused" => format!("可能沒送進 {name} 視窗：對方目前不接受其他視窗的信。"),
@@ -114,12 +114,17 @@ mod notice_tests {
 
     mod key;
 
+    /// 測試用：把一段字當顯示名
+    fn dn(text: &str) -> DisplayName {
+        DisplayName::new(text)
+    }
+
     #[test]
     fn 群組失敗通知三種說法_沒轉交_可能沒轉交_收到了但回覆被擋下() {
-        let a = room_notice_text(5, "@甲", 0, false, false, "", None);
+        let a = room_notice_text(5, &dn("@甲"), 0, false, false, "", None);
         assert!(a.contains("沒有轉交給 甲，對方還沒看到") && !a.contains('@'), "{a}");
-        assert!(room_notice_text(5, "甲", 0, true, false, "", None).contains("可能沒有轉交給 甲"));
-        let c = room_notice_text(5, "甲", 2, false, true, "", None);
+        assert!(room_notice_text(5, &dn("甲"),0, true, false, "", None).contains("可能沒有轉交給 甲"));
+        let c = room_notice_text(5, &dn("甲"),2, false, true, "", None);
         assert!(c.contains("甲 收到了，但它的回覆被內容過濾擋下，沒有回到群組") && !c.contains("對方還沒看到") && !c.contains("沒有轉交"), "{c}");
         assert!(c.contains("另有 2 則情況相同"));
     }
@@ -137,12 +142,12 @@ mod notice_tests {
             ("前面還排著 3 封信，這封先不收", "前面排太多信"),
         ];
         for (why, want) in cases {
-            let t = room_notice_text(7, "Gemini審查", 0, false, false, why, None);
+            let t = room_notice_text(7, &dn("Gemini審查"),0, false, false, why, None);
             assert!(t.contains("轉交給 Gemini審查 沒有成功") && t.contains(want), "{why} → {t}");
             assert!(!t.contains("D:/") && !t.contains("dir") && !t.contains("agy"), "不寫原文：{t}");
         }
         // 認不出來的（例如 API 502）照舊的說法，也不寫原文
-        let t = room_notice_text(7, "甲", 0, false, false, "這一輪出錯：API error ... code 502", None);
+        let t = room_notice_text(7, &dn("甲"),0, false, false, "這一輪出錯：API error ... code 502", None);
         assert!(t.contains("沒有轉交給 甲，對方還沒看到") && !t.contains("502"), "{t}");
     }
 
@@ -154,14 +159,14 @@ mod notice_tests {
         assert_eq!(upstream_5xx(REAL_502), Some(502));
         assert_eq!(upstream_5xx("API error (attempt 3): request failed (code 503): HTML response"), Some(503));
         assert_eq!(upstream_5xx("API ERROR (attempt 1): request failed (code 500): html Response"), Some(500), "大小寫不影響");
-        let t = room_notice_text(9, "Gemini審查", 0, false, false, REAL_502, Some("gemini"));
+        let t = room_notice_text(9, &dn("Gemini審查"),0, false, false, REAL_502, Some("gemini"));
         assert_eq!(t, "（收發室）群組訊息 #9 Gemini審查 收到了，但 Gemini 那邊暫時出錯（502），這一輪沒有處理，請稍後再點名。");
         assert!(!t.contains("沒有轉交") && !t.contains("對方還沒看到") && !t.contains("DOCTYPE"), "{t}");
         // 廠商照工作者實際的那家；找不到工作者就寫「AI 服務」
-        assert!(room_notice_text(9, "審稿", 0, false, false, REAL_502, Some("grok")).contains("但 Grok 那邊暫時出錯（502）"));
-        assert!(room_notice_text(9, "審稿", 0, false, false, REAL_502, Some("agy")).contains("但 Gemini 那邊"));
-        assert!(room_notice_text(9, "審稿", 0, false, false, REAL_502, None).contains("但 AI 服務 那邊暫時出錯（502）"));
-        assert!(room_notice_text(9, "審稿", 2, false, false, REAL_502, Some("gemini")).ends_with("請稍後再點名。這段時間另有 2 則情況相同。"));
+        assert!(room_notice_text(9, &dn("審稿"),0, false, false, REAL_502, Some("grok")).contains("但 Grok 那邊暫時出錯（502）"));
+        assert!(room_notice_text(9, &dn("審稿"),0, false, false, REAL_502, Some("agy")).contains("但 Gemini 那邊"));
+        assert!(room_notice_text(9, &dn("審稿"),0, false, false, REAL_502, None).contains("但 AI 服務 那邊暫時出錯（502）"));
+        assert!(room_notice_text(9, &dn("審稿"),2, false, false, REAL_502, Some("gemini")).ends_with("請稍後再點名。這段時間另有 2 則情況相同。"));
     }
 
     #[test]
@@ -177,17 +182,17 @@ mod notice_tests {
             "request failed (code 50x): HTML response",
         ] {
             assert_eq!(upstream_5xx(why), None, "{why}");
-            let t = room_notice_text(7, "甲", 0, false, false, why, Some("gemini"));
+            let t = room_notice_text(7, &dn("甲"),0, false, false, why, Some("gemini"));
             assert!(!t.contains("那邊暫時出錯"), "{why} → {t}");
         }
         // 其他認得的原因照舊顯示；不是 5xx 的 HTML 錯誤頁照舊說「沒有轉交」
-        let t = room_notice_text(7, "Gemini審查", 0, false, false, "Gemini審查 需要登入：帳號登入失效或還沒登入", Some("gemini"));
+        let t = room_notice_text(7, &dn("Gemini審查"),0, false, false, "Gemini審查 需要登入：帳號登入失效或還沒登入", Some("gemini"));
         assert!(t.contains("轉交給 Gemini審查 沒有成功：需要重新登入。"), "{t}");
-        let t = room_notice_text(7, "甲", 0, false, false, "API error (attempt 1): request failed (code 404): HTML response", Some("gemini"));
+        let t = room_notice_text(7, &dn("甲"),0, false, false, "API error (attempt 1): request failed (code 404): HTML response", Some("gemini"));
         assert!(t.contains("沒有轉交給 甲，對方還沒看到") && t.contains("需要對方處理請重新點名"), "{t}");
         // 逾時、回覆被擋下的說法優先，不因為原因裡有 5xx 改寫
-        assert!(room_notice_text(7, "甲", 0, true, false, REAL_502, Some("gemini")).contains("可能沒有轉交給 甲"));
-        assert!(room_notice_text(7, "甲", 0, false, true, REAL_502, Some("gemini")).contains("收到了，但它的回覆被內容過濾擋下"));
+        assert!(room_notice_text(7, &dn("甲"),0, true, false, REAL_502, Some("gemini")).contains("可能沒有轉交給 甲"));
+        assert!(room_notice_text(7, &dn("甲"),0, false, true, REAL_502, Some("gemini")).contains("收到了，但它的回覆被內容過濾擋下"));
     }
 
     #[test]
@@ -205,10 +210,10 @@ mod notice_tests {
     #[test]
     fn 群組卡住通知三種說法_不點名_都寫可能() {
         for (kind, word) in [("held", "確認框"), ("denied", "拒絕"), ("refused", "不接受")] {
-            let t = room_delivery_text(5, "@甲", kind, 0);
+            let t = room_delivery_text(5, &dn("@甲"), kind, 0);
             assert!(t.starts_with(ROOM_NOTICE_HEAD) && t.contains(word) && t.contains("可能") && !t.contains('@'), "{t}");
         }
-        assert!(room_delivery_text(5, "甲", "held", 2).contains("另有 2 則情況相同"));
+        assert!(room_delivery_text(5, &dn("甲"), "held", 2).contains("另有 2 則情況相同"));
     }
 }
 
@@ -242,8 +247,8 @@ impl Core {
     }
 
     /// 失敗次數的固定字樣（每次失敗一行）
-    pub(super) fn count_forward_fail(&self, kind: &str, id: &str, target: &str) {
-        self.log.line(&format!("forward-fail kind={kind} id={id} target={target}"));
+    pub(super) fn count_forward_fail(&self, kind: &str, id: &str, shown: &DisplayName) {
+        self.log.line(&format!("forward-fail kind={kind} id={id} target={shown}"));
     }
 
     /// worker 回報失敗：這個 worker 累積太多次就留警告，只寫 log，要不要重開由人決定
@@ -259,7 +264,7 @@ impl Core {
     pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, why: &str) {
         let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return };
         let Some(room) = p.room else { return };
-        self.count_forward_fail(kind, id, &p.target);
+        self.count_forward_fail(kind, id, &DisplayName::new(&p.target));
         if self.bounce_notices.contains(id) {
             self.log.line(&format!("room failure notice not posted id={id}: the failed message is itself a notice"));
             return;
@@ -270,7 +275,7 @@ impl Core {
             return;
         };
         let vendor = self.worker_vendor(p.target_id.as_ref());
-        let posted = self.post_room(&room, &room_notice_text(room.seq, &p.target, skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref())).await;
+        let posted = self.post_room(&room, &room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref())).await;
         self.log.line(&format!("room failure notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));
@@ -287,7 +292,7 @@ impl Core {
             return;
         }
         let vendor = self.worker_vendor(p.target_id.as_ref());
-        let posted = self.post_room(&room, &room_retry_wait_text(room.seq, &p.target, code, vendor.as_deref())).await;
+        let posted = self.post_room(&room, &room_retry_wait_text(room.seq, &DisplayName::new(&p.target), code, vendor.as_deref())).await;
         self.log.line(&format!("room retry-wait notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));
@@ -301,7 +306,7 @@ impl Core {
             self.log.line(&format!("room delivery {kind} notice skipped room={} #{}: posted recently for {target}", room.id, room.seq));
             return;
         };
-        let posted = self.post_room(room, &room_delivery_text(room.seq, target, kind, skipped)).await;
+        let posted = self.post_room(room, &room_delivery_text(room.seq, &DisplayName::new(target), kind, skipped)).await;
         self.log.line(&format!("room delivery {kind} notice room={} #{} -> {target} posted={posted}", room.id, room.seq));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));

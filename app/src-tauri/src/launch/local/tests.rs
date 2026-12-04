@@ -547,8 +547,8 @@ fn 清舊標記檔_舊的刪_新的留_別的檔名不碰() {
     let new_name = format!("asn-exit-{}.txt", "0123456789abcdef".repeat(2));
     let others = [format!("asn-exit-{}.log", "a".repeat(32)), "asn-exit-n0nce.txt".to_string(), format!("asn-exit-{}.txt", "C".repeat(32)), format!("x-asn-exit-{}.txt", "a".repeat(32)), "別人的.txt".to_string()];
     let now = std::time::SystemTime::now();
-    let write = |name: &str, age: std::time::Duration| {
-        let f = std::fs::File::create(dir.path().join(name)).unwrap();
+    let write = |file: &str, age: std::time::Duration| {
+        let f = std::fs::File::create(dir.path().join(file)).unwrap();
         f.set_modified(now - age).unwrap();
     };
     let day = std::time::Duration::from_secs(24 * 3600);

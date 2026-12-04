@@ -427,7 +427,7 @@ impl AcpAdmin for AcpAdminImpl {
             return Err(e);
         }
         let w = (env.make)(Arc::new(old.renamed_cfg(new_name)));
-        w.mark_renamed(&current, old.pending_intro());
+        w.mark_renamed(&crate::partner::id::DisplayName::new(&current), old.pending_intro());
         ws[i] = Slot { key: key.clone(), name: new_name.to_string(), handle: w.clone() };
         drop(ws);
         w.start();
@@ -561,10 +561,10 @@ mod tests {
     #[test]
     fn 改名還原_倒著做_改回去失敗的每一步都記一筆_不吞掉() {
         let order = Arc::new(Mutex::new(Vec::<&str>::new()));
-        let step = |name: &'static str, res: Result<(), String>| -> Undo {
+        let step = |what: &'static str, res: Result<(), String>| -> Undo {
             let o = order.clone();
-            (name, Box::new(move || {
-                o.lock().unwrap().push(name);
+            (what, Box::new(move || {
+                o.lock().unwrap().push(what);
                 res
             }))
         };

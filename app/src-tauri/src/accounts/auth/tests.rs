@@ -60,8 +60,8 @@ fn 後台網址換成專案根網址() {
 }
 
 // ----- 回呼解析 -----
-fn req(target: &str, host: &str) -> String {
-    format!("GET {target} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: x\r\n\r\n")
+fn req(path: &str, host: &str) -> String {
+    format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: x\r\n\r\n")
 }
 
 #[test]
@@ -107,9 +107,9 @@ static LOOPBACK_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn loopback_guard() -> std::sync::MutexGuard<'static, ()> {
     LOOPBACK_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
-fn get(port: u16, target: &str) -> String {
+fn get(port: u16, path: &str) -> String {
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    write!(s, "GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").unwrap();
+    write!(s, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").unwrap();
     let mut out = String::new();
     let _ = s.read_to_string(&mut out);
     out

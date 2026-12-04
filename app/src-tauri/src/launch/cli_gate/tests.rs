@@ -310,7 +310,7 @@ fn 例行標記_範圍內才算_出來就還原() {
 fn 出口_依呼叫端標記決定略過_不看子指令名() {
     let (g, _f) = Fake::gate(lim(2, 1, 500));
     let args = |sub: &str| ["cli".to_string(), "--no-auto-start".into(), sub.to_string()];
-    let env: BTreeMap<String, String> = [("WEZTERM_UNIX_SOCKET".to_string(), "S".to_string())].into_iter().collect();
+    let env: crate::env_table::EnvVars = [("WEZTERM_UNIX_SOCKET".to_string(), "S".to_string())].into_iter().collect();
     let _ = gated_with(&g, &args("get-text"), &env, timeout);
     // 沒標例行（例如按允許前先讀畫面）：照送
     assert!(gated_with(&g, &args("get-text"), &env, ok).is_ok(), "沒標例行的 get-text 不能被略過");

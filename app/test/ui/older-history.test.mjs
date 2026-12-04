@@ -6,11 +6,11 @@ import fs from 'node:fs'
 import { AsnCore, VIEW_BASE } from '../../ui/lib/core/core.mjs'
 import { OLDER_PAGE, judgeOlder, olderBeforeIso, olderCursor } from '../../ui/lib/chat/history.mjs'
 import { TOP_THRESHOLD, keepScroll, olderNote, rearmed, wantsOlder } from '../../ui/lib/chat/scrollback.mjs'
-import { startFakeRelay, U } from '../fake-relay.mjs'
+import { startFakeRelay, U, fid } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const NAME = 'T-ASN'
-const FID = 'W/W-政策'
+const FID = fid('W', 'W-政策')
 const BASE = Date.parse('2026-10-20T00:00:00Z')
 const at = n => new Date(BASE + n * 60_000).toISOString()   // 第 n 分鐘
 const row = n => ({ id: U(1000 + n), ids: [U(1000 + n)], dir: n % 2 ? 'me' : 'them', body: `第${n}則`, created_at: at(n), reply_to: null, delivered_at: null, acked_at: null })

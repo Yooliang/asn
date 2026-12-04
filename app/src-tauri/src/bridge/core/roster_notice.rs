@@ -13,8 +13,8 @@ const NAME_SHOW_CHARS: usize = 20;
 const DROPPED_NAME_MAX: usize = 80;
 
 /// 畫面顯示用的名字：控制字元換成空白、過長截斷（只用來顯示，不影響任何比對）
-pub(super) fn show_name(name: &str) -> String {
-    let clean: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+pub(super) fn show_name(shown: &DisplayName) -> String {
+    let clean: String = shown.to_string().chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     if clean.chars().count() > NAME_SHOW_CHARS {
         format!("{}…", clean.chars().take(NAME_SHOW_CHARS).collect::<String>())
     } else {
@@ -33,10 +33,10 @@ impl Core {
     }
 
     /// 後台丟掉的名字：log＋ui.log 一行，另外直接告訴那個視窗本身（`to`；認得出是哪位才講，轉交失敗只留 log、不擋名單上傳）
-    fn tell_bad_name(&mut self, name: &str, why: &str, to: Option<&PartnerId>) {
-        self.log.line(&format!("roster name rejected: len={} shown={:?} ({why})", name.chars().count(), show_name(name)));
+    fn tell_bad_name(&mut self, shown: &DisplayName, why: &str, to: Option<&PartnerId>) {
+        self.log.line(&format!("roster name rejected: len={} shown={:?} ({why})", shown.to_string().chars().count(), show_name(shown)));
         let max = roster::ROSTER_NAME_MAX;
-        self.tell_user(&format!("[ASN] 夥伴「{}」的名字太長（超過 {max} 字），手機和別台暫時看不到這位；請在那個視窗用 /rename 改短。改名之後，這台電腦的新視窗才會恢復自動入群。", show_name(name)));
+        self.tell_user(&format!("[ASN] 夥伴「{}」的名字太長（超過 {max} 字），手機和別台暫時看不到這位；請在那個視窗用 /rename 改短。改名之後，這台電腦的新視窗才會恢復自動入群。", show_name(shown)));
         // 上面這句 log 與 ui.log 同一句；下面是直接告訴那個視窗
         if to.is_some() {
             self.tell_window(to, &format!("（收發室）你這個視窗的名字太長（超過 {max} 字），手機和別台暫時看不到你；請在這個視窗用 /rename 改短。改名之後，這台電腦的新視窗才會恢復自動入群。（這是系統通知，不用回覆。）"));
@@ -49,7 +49,7 @@ impl Core {
         for (w, field) in roster::clipped_fields(&self.roster) {
             let key = (self.key_of(w), field);
             if still.insert(key.clone()) && !self.roster_clip_told.contains(&key) {
-                self.log.line(&format!("roster field clipped before upload: {field} of {:?} (backend limit)", show_name(&w.name)));
+                self.log.line(&format!("roster field clipped before upload: {field} of {:?} (backend limit)", show_name(&w.display())));
             }
         }
         self.roster_clip_told = still;
@@ -81,7 +81,7 @@ impl Core {
             // 先前認不出是哪位時記過的，認出來之後搬過去，不重講
             let unmapped = self.roster_dropped_told.remove(&(None, name.clone()));
             if self.roster_dropped_told.insert((key, name.clone())) && !unmapped {
-                self.tell_bad_name(&name, "dropped by server", to.as_ref());
+                self.tell_bad_name(&DisplayName::new(&name), "dropped by server", to.as_ref());
             }
         }
     }

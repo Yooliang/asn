@@ -5,8 +5,15 @@
 //! - 找視窗與顯示／隱藏：Win32 EnumWindows／ShowWindow（必要時用 AttachConsole 取 GetConsoleWindow）。
 use super::PartnerConsoleReq;
 use crate::partner::directory::PartnerDirectory;
+use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+
+/// 照夥伴代號問目錄，那一位現在的程序編號（#2479）：橋沒在跑、目錄沒有這一位的程序、程序已經不在或編號換了別的程式＝找不到。
+/// 查人只走這一支：主控台、子代理、背景工作、換模型的入口都用它定下「是哪個程序」，之後不再拿名字找
+pub(crate) fn pid_of_partner(directory: Option<&PartnerDirectory>, id: &PartnerId, started: &dyn Fn(u32) -> Option<u64>) -> Result<u32, String> {
+    directory.and_then(|d| d.live_pid(id, started)).ok_or_else(|| super::console_resolve::NOT_FOUND.to_string())
+}
 
 impl PartnerConsoleReq {
     /// 命令入口定下要切哪一位（#2479），之後只認這個結果、不拿名字找人。
@@ -16,7 +23,7 @@ impl PartnerConsoleReq {
         use super::console_resolve::{NOT_FOUND, WORKER_REASON};
         let window = match &self.partner_id {
             _ if self.engine.trim().eq_ignore_ascii_case("acp") => Some(Err(WORKER_REASON.to_string())),
-            Some(id) => Some(directory.and_then(|d| d.live_pid(id, started)).ok_or_else(|| NOT_FOUND.to_string())),
+            Some(id) => Some(pid_of_partner(directory, id, started)),
             None if self.pid.is_some() || self.launching => None,
             None => Some(Err(NOT_FOUND.to_string())),
         };
@@ -106,6 +113,15 @@ pub(crate) fn pick_session_pid(sessions: &[Value], name: &str, alive: impl Fn(u3
         .map(|(_, pid)| pid)
 }
 
+/// 工作階段記錄裡這個程序編號那一筆（互動式的）的對話編號；沒有這一筆、不是互動式、沒寫編號都是 `None`
+pub(crate) fn session_id_of_pid(sessions: &[Value], pid: u32) -> Option<String> {
+    sessions
+        .iter()
+        .find(|s| s.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)) && s.get("kind").and_then(Value::as_str).map(|k| k == "interactive").unwrap_or(true))
+        .and_then(|s| s.get("sessionId").and_then(Value::as_str))
+        .map(str::to_string)
+}
+
 /// 找得到夥伴程序卻找不到傳統主控台視窗時的原因。Windows Terminal 的分頁共用同一個終端機視窗，
 /// 夥伴自己沒有視窗可收（隱藏整個終端機會連別的分頁一起消失），所以只說明、不硬切。
 pub(crate) fn no_window_reason(in_windows_terminal: bool) -> &'static str {
@@ -179,7 +195,7 @@ fn mux_target(req: &PartnerConsoleReq) -> Option<(u32, String)> {
 }
 
 /// 找主控台請求指的程序。入口認過的（`window`）只認那個程序；程序掃描列出的條目再核對掃描結果（在背景執行的照舊拒絕）。
-/// 其他（開窗流程的呼叫、剛開的夥伴、帶程序編號的）照請求找，比 sessions 檔用入口換好的現名（`session_name()`，H4b）。
+/// 其他（開窗流程的呼叫、剛開的夥伴、帶程序編號的）照請求找，拿請求的名字比 sessions 檔的現名。
 /// `mux_target`、`query_console` 都只經這一支，「找程序」只有這一份
 #[cfg_attr(not(windows), allow(dead_code))]
 fn resolve_console_pid(req: &PartnerConsoleReq, src: &super::console_resolve::Sources, alive: &dyn Fn(u32) -> bool) -> Result<u32, String> {
@@ -193,7 +209,7 @@ fn resolve_console_pid(req: &PartnerConsoleReq, src: &super::console_resolve::So
             }
             Ask { engine: &req.engine, name: "", kind, pid: Some(pid) }
         }
-        None => Ask { engine: &req.engine, name: req.session_name(), kind, pid: req.pid },
+        None => Ask { engine: &req.engine, name: &req.name, kind, pid: req.pid },
     };
     resolve_pid(&ask, src, alive)
 }
@@ -228,21 +244,6 @@ pub(crate) fn resolve_live_partner(engine: &str, name: &str, src: &super::consol
     resolve_pid(&Ask { engine, name, kind: "", pid: None }, src, &strict).ok()
 }
 
-/// 同名而且還活著的夥伴 pid，現名、ASN 用的名字任一個相同都算同名（#2498 H4b）。
-/// 名單顯示開關打開後，使用者拿「現名不合規的視窗」的 ASN 用的名字開新夥伴，只比現名會比不到它、開出第二個同名視窗。
-/// `raw_of` 把名字換成視窗現名（正式接共用對照表 `NameMap::raw_of`，開關關著時對照表是空的、原樣回傳，行為與以前相同）；換算只有這一份，不另寫
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn resolve_live_partner_any(engine: &str, name: &str, raw_of: &dyn Fn(&str) -> String, src: &super::console_resolve::Sources, alive: &dyn Fn(u32) -> bool, is_claude: &dyn Fn(u32) -> bool) -> Option<u32> {
-    if let Some(pid) = resolve_live_partner(engine, name, src, alive, is_claude) {
-        return Some(pid);
-    }
-    let raw = raw_of(name);
-    if raw == name {
-        return None;
-    }
-    resolve_live_partner(engine, &raw, src, alive, is_claude)
-}
-
 /// 這台電腦上同名而且還活著的夥伴 pid（開新夥伴前先查，避免開出兩個同名的）。
 /// 辨識和 `partner_console_query` 同一套（`resolve_pid`），再核對是互動中的 Claude 程序防 pid 重用（見 [`resolve_live_partner`]）。
 /// mux 窗格裡的 claude 也走這條：窗格已結束、程序不在就不算活著。非 Windows 查不到＝None。
@@ -252,8 +253,7 @@ pub(crate) fn live_partner_pid(engine: &str, name: &str) -> Option<u32> {
     {
         let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), ..Default::default() };
         let src = load_sources(&req);
-        // 名單顯示開關打開後 `name` 可能是 ASN 用的名字，視窗現名換算只問共用對照表（H4b）
-        resolve_live_partner_any(engine, name, &super::term::raw_name_of, &src, &win::pid_alive, &super::live_process::real_is_claude)
+        resolve_live_partner(engine, name, &src, &win::pid_alive, &super::live_process::real_is_claude)
     }
     #[cfg(not(windows))]
     {
@@ -291,13 +291,8 @@ fn show_console_of_pid(pid: u32) -> bool {
 
 /// 把已在跑的同名夥伴切到前景（和夥伴清單的「前台」同一條：mux 開畫面、傳統主控台顯示視窗）。回傳 `{ok, reason?}`
 pub(crate) fn bring_partner_to_front(engine: &str, name: &str) -> Value {
-    let req = bring_req(engine, name, &super::term::raw_name_of);
+    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), ..Default::default() };
     set_console_visible(&req, true).unwrap_or_else(|e| json!({ "ok": false, "reason": e }))
-}
-
-/// 切前景的請求（H4b）：`name` 可能是 ASN 用的名字，找程序要用現名（`session_name`）
-fn bring_req(engine: &str, name: &str, raw_of: &dyn Fn(&str) -> String) -> PartnerConsoleReq {
-    PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), ..Default::default() }.with_session_name(raw_of(name))
 }
 
 /// Linux：這個請求指的夥伴在共用終端服務裡的哪個窗格。入口認出程序的照程序認；

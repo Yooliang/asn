@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { isDisplayOnly, displayOnlyHint, DISPLAY_ONLY_TAG, friendlySendError } from '../../ui/lib/partner/display-only.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
+import { fid, withCodes } from '../fake-relay.mjs'
 import { headTone, warnKind } from '../../ui/lib/call/head-tone.mjs'
 import { canCallPartner } from '../../ui/lib/mobile/mobile-call.mjs'
 import { canOfferCall } from '../../ui/lib/chat/actionbar.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
-const proc = { id: 'n/grok #65324（前景）', node: 'n', agent: 'grok #65324（前景）', engine: 'grok', entryKind: 'process', receivable: false, status: 'busy' }
-const normal = { id: 'n/小明', node: 'n', agent: '小明', engine: 'claude', entryKind: null, status: 'busy' }
+const proc = { id: 'n/proc:65324', node: 'n', agent: 'grok #65324（前景）', engine: 'grok', entryKind: 'process', receivable: false, status: 'busy' }
+const normal = { id: fid('n', '小明'), node: 'n', agent: '小明', engine: 'claude', entryKind: null, status: 'busy' }
 
 test('判斷：kind＝process 或 receivable＝false 才是僅顯示；一般夥伴不是', () => {
   assert.equal(isDisplayOnly(proc), true)
@@ -48,8 +49,10 @@ test('錯誤轉白話：not_receivable 不露出狀態碼與英文代碼，其�
 })
 
 test('名單：receivable＝false 會帶進好友物件，沒給的不多出欄位', () => {
-  const r = buildFriends([{ id: 'n', name: 'PC', agents: [{ name: 'grok #65324', engine: 'grok', kind: 'process', receivable: false, status: 'running' }, { name: '小明', engine: 'claude', status: 'idle' }] }], { selfNode: 'self', selfName: 'me' })
+  const r = buildFriends([{ id: 'n', name: 'PC', agents: [{ name: 'grok #65324', engine: 'grok', kind: 'process', receivable: false, status: 'running' }, { name: '小明', engine: 'claude', status: 'idle' }] }].map(withCodes), { selfNode: 'self', selfName: 'me' })   // 程式掃描出來的條目本來就沒有代號（鍵＝節點/proc:程序編號）；一般夥伴要有代號
   const a = r.find(x => x.agent === 'grok #65324'), b = r.find(x => x.agent === '小明')
+  assert.equal(a.id, 'n/proc:65324', '程序條目的鍵是節點/proc:程序編號')
+  assert.equal(b.id, fid('n', '小明'), '一般夥伴的鍵是節點/夥伴代號')
   assert.equal(a.receivable, false)
   assert.ok(!('receivable' in b))
 })

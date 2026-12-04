@@ -6,6 +6,7 @@
 //!   經 `to_string` 取出字串再比是做得到的（設計允許），型別不擋那一步。
 //! - [`RawName`] 是 Claude 視窗現名：建構子只有 `partner` 模組能用，只在「送進視窗、`-n` 參數」的邊界取得。
 //! - [`SourceName`] 是來源讀到的現名原文：只進不出，誰都能放進來，只有 `partner` 模組讀得到。
+//! - [`Address`] 是寄信位址原文（信上的收件人、寄件人那一串字）：同樣只進不出，要換成代號只准經 `resolve.rs` 的位址入口。
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::str::FromStr;
@@ -74,7 +75,8 @@ impl fmt::Display for SessionId {
 pub struct DisplayName(Arc<str>);
 
 impl DisplayName {
-    pub(super) fn new(text: &str) -> Self {
+    /// 任何地方都能把一段字當顯示名（例如 `Window::display`）；型別本身沒有 `Eq`／`Hash`，所以放出建構不會讓它變成鍵
+    pub(crate) fn new(text: &str) -> Self {
         DisplayName(Arc::from(text))
     }
     /// 只給名字入口（`resolve.rs`）比對
@@ -129,6 +131,24 @@ impl From<String> for SourceName {
 
 impl SourceName {
     /// 只給目錄拿去做顯示名與現名
+    pub(super) fn text(&self) -> &str {
+        &self.0
+    }
+}
+
+/// 寄信位址原文（信上的收件人、寄件人那一串字）：只進不出。
+/// 刻意只有 `Clone`：不能顯示、序列化、比對或當鍵；要找到是哪一位只准經名字入口（`resolve.rs`）
+#[derive(Clone)]
+pub struct Address(String);
+
+impl From<String> for Address {
+    fn from(text: String) -> Self {
+        Address(text)
+    }
+}
+
+impl Address {
+    /// 只給名字入口（`resolve.rs`）解析
     pub(super) fn text(&self) -> &str {
         &self.0
     }

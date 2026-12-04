@@ -115,11 +115,11 @@ pub fn precheck_get(kind: &str, nodes: &[String]) -> Result<Vec<String>, String>
 /// 欄位名是不是金鑰類：依底線、連字號、大小寫交界切成詞，任一個詞**等於**下列之一才算
 /// （api_key、access_token、secret_value 會刪；hotkey、keyboard、tokens_used 不是）
 const SECRET_WORDS: &[&str] = &["key", "token", "secret", "password", "passwd", "credential", "credentials", "apikey", "authorization", "cookie", "bearer"];
-fn secret_field(name: &str) -> bool {
+fn secret_field(field: &str) -> bool {
     let mut words: Vec<String> = vec![];
     let mut cur = String::new();
     let mut prev_lower = false;
-    for c in name.chars() {
+    for c in field.chars() {
         if c == '_' || c == '-' || c == ' ' {
             words.push(std::mem::take(&mut cur));
             prev_lower = false;

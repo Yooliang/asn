@@ -102,7 +102,7 @@ impl Core {
         for id in stale {
             self.parser.forget(&id);
         }
-        let live: HashSet<String> = self.parser.inflight_pairs().into_iter().map(|(id, _)| id).collect();
+        let live: crate::key_tables::MailIdSet = self.parser.inflight_pairs().into_iter().map(|(id, _)| id).collect();
         self.fwd_text.retain(|id, _| live.contains(id.as_str()));
         self.write_inflight();
     }

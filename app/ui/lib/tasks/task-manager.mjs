@@ -37,6 +37,7 @@ export const TEXT = {
   noStop: '這一項不能從這裡停止',
   wake: '喚醒',
   noPlace: '還沒在名單上，稍後再試',
+  noCode: '這個視窗還沒登記好，暫時不能從這裡管理；稍後再試',
   wakeFail: '叫醒失敗，請稍後再試',
   stopFail: '停止失敗，請稍後再試',
   view: '看畫面',
@@ -130,7 +131,7 @@ export function mergeRows(snapshot, friends, selfNode) {
   const local = Array.isArray(snapshot?.rows) ? snapshot.rows : []
   const acp = (Array.isArray(friends) ? friends : [])
     .filter(f => isSelf(f, selfNode) && f.agent && !isProcessEntry(f) && partnerEngine(f) === 'acp' && f.status !== 'offline')
-    .map(f => ({ kind: 'acp', name: String(f.agent), engine: String(f.engine || 'acp'), pid: 0, memory_bytes: null, started_ms: null, status: f.status ?? null, detail: null, by_asn: true, cwd: '', live: true }))
+    .map(f => ({ kind: 'acp', name: String(f.agent), partner_id: f.partnerId ?? '', engine: String(f.engine || 'acp'), pid: 0, memory_bytes: null, started_ms: null, status: f.status ?? null, detail: null, by_asn: true, cwd: '', live: true }))
   return markDuplicates([...local, ...acp])
 }
 
@@ -145,7 +146,12 @@ const VIEW_ONLY_WHY = {
   asn: 'ASN 自己的程式，不能從這裡停止',
 }
 
-export const findFriend = (friends, selfNode, name) => (Array.isArray(friends) ? friends : []).find(f => f && f.node === selfNode && f.agent === name) ?? null
+// 清單這一列是名單上的哪一位：只認夥伴代號（Rust 端依對話編號問目錄補在列上；內建工作者由名單合成時帶上）。
+// 列上沒有代號就找不到人，不改用名字去猜（畫面上寫白話：還沒登記好）
+export const findFriend = (friends, selfNode, row) => {
+  const pid = typeof row?.partner_id === 'string' ? row.partner_id : ''
+  return pid ? (Array.isArray(friends) ? friends : []).find(f => f && f.node === selfNode && f.partnerId === pid) ?? null : null
+}
 
 /**
  * 這一列的「停止」：{ path, ok, reason }。path 是既有的哪條路（close／dup／term）；ok=false 時 reason 寫為什麼不能按。
@@ -170,8 +176,8 @@ export function stopPlan(row, ctx = {}) {
   if (k === 'claude' && row.compact?.state === 'handing') return { path: PATH.close, ok: false, reason: TEXT.handingWhy }
   if (k === 'claude' || k === 'pi' || k === 'acp') {
     const path = k === 'claude' && row.dup ? PATH.dup : PATH.close
-    const friend = findFriend(ctx.friends, ctx.selfNode, row.name)
-    if (!friend) return { path, ok: false, reason: TEXT.noPlace }
+    const friend = findFriend(ctx.friends, ctx.selfNode, row)
+    if (!friend) return { path, ok: false, reason: row.partner_id ? TEXT.noPlace : TEXT.noCode }
     const item = menuItems(friend, { ...(ctx.ops ?? {}), friends: ctx.friends, asn: ctx.asn }).find(i => i.key === 'close')
     if (!item) return { path, ok: false, reason: '這個視窗不能從這裡管理' }
     return { path, ok: item.ok, reason: item.ok ? '' : item.reason }
@@ -183,9 +189,9 @@ export function stopPlan(row, ctx = {}) {
 export function stopRequest(row, ctx = {}) {
   const plan = stopPlan(row, ctx)
   if (!plan.ok) return null
-  if (plan.path === PATH.dup) return { path: PATH.dup, friendId: `${ctx.selfNode}/${row.name}`, text: dupCloseText(row.pid) }
+  if (plan.path === PATH.dup) return { path: PATH.dup, friendId: findFriend(ctx.friends, ctx.selfNode, row)?.id ?? '', text: dupCloseText(row.pid) }
   if (plan.path === PATH.term) return { path: PATH.term, req: row.kind === 'resuming' ? { id: row.term_id, resuming_sid: row.session_id } : row.kind === 'awaiting' ? { id: row.term_id, awaiting_name: row.name } : { id: row.term_id } }
-  return { path: PATH.close, friend: findFriend(ctx.friends, ctx.selfNode, row.name), op: 'close' }
+  return { path: PATH.close, friend: findFriend(ctx.friends, ctx.selfNode, row), op: 'close' }
 }
 
 // ---------- 畫面用的列與確認框 ----------
@@ -239,7 +245,8 @@ export function viewRow(r, now, ctx) {
     cmpText: cmp.text,
     cmpTag: cmp.tag,
     cmpState: cmp.state,
-    canHandover: cmp.state === 'remind' && Boolean(r.name),   // 「請交接」的列才有「交接」鈕
+    partnerId: r.partner_id ?? '',   // 這一列是哪一位夥伴（Rust 端問目錄補上）；「交接」鈕送這個，不送名字
+    canHandover: cmp.state === 'remind' && Boolean(r.partner_id),   // 「請交接」的列才有「交接」鈕（沒有夥伴代號的列不能按）
     handing: cmp.state === 'handing',
     dup: Boolean(r.dup),
     canStop: plan.ok,
@@ -525,12 +532,12 @@ export function createTaskManager(deps) {
     return true
   }
 
-  /** 「交接」鈕：只把視窗名交給內建收發室，它會驗證後照現有的換班接手流程做（不查額度） */
-  async function handover(name) {
-    if (state.busy || !name) return
+  /** 「交接」鈕：只把夥伴代號交給內建收發室，它會驗證後照現有的換班接手流程做（不查額度） */
+  async function handover(partnerId) {
+    if (state.busy || !partnerId) return
     state.busy = true
     try {
-      await api.compactHandoffRequest(name)
+      await api.compactHandoffRequest(partnerId)
       state.note = TEXT.handoverAsked
     } catch (e) {
       log(`[工作管理員] 交接失敗：${e?.message ?? e}`)
@@ -539,9 +546,11 @@ export function createTaskManager(deps) {
     setTimeout(() => { void refresh() }, 2500)
   }
 
-  async function wake(name) {
-    const f = findFriend(getFriends(), getSelfNode(), name)
-    if (!f || state.busy) return
+  // 叫醒一位：只認夥伴代號（畫面傳來的是清單那一列的代號）；沒有代號就說還沒登記好，不用名字找
+  async function wake(partnerId) {
+    if (state.busy) return
+    const f = findFriend(getFriends(), getSelfNode(), { partner_id: partnerId })
+    if (!f) { state.wakeNote = partnerId ? TEXT.noPlace : TEXT.noCode; return }
     const it = menuItems(f, { ...getOpsCtx(), friends: getFriends() }).find(i => i.key === 'resume')
     if (!it?.ok) { state.wakeNote = it?.reason || TEXT.noPlace; return }
     state.busy = true
@@ -563,9 +572,9 @@ export function createTaskManager(deps) {
     const groups = dupGroups(merged)
     const running = new Set(merged.map(r => r.name))
     const known = (Array.isArray(state.snapshot?.known) ? state.snapshot.known : []).filter(k => !running.has(k.name)).map(k => {
-      const f = findFriend(c.friends, c.selfNode, k.name)
+      const f = findFriend(c.friends, c.selfNode, k)   // 電腦端回的「曾經開過」沒帶代號時（舊版）找不到人：不能叫醒，畫面講白話
       const it = f ? menuItems(f, { ...(c.ops ?? {}), friends: c.friends, asn: c.asn }).find(i => i.key === 'resume') : null
-      return { name: k.name, engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it && !it.ok ? it.reason : '' }
+      return { name: k.name, partnerId: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it ? (it.ok ? '' : it.reason) : TEXT.noCode }
     })
     return {
       open: state.open, loading: state.loading, error: state.error, loaded: state.snapshot !== null,

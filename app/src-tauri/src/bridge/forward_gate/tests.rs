@@ -30,7 +30,7 @@ fn 內文比對_相同_只差換行空白_不同_沒有原文各記各的_不含
 fn item(to: &str, head: Option<&str>) -> InflightItem {
     InflightItem { to: to.to_string(), head: head.map(|h| head_hash(h)), body: None }
 }
-fn flight() -> HashMap<String, InflightItem> {
+fn flight() -> crate::key_tables::MailIdTable<InflightItem> {
     [(A.to_string(), item("T-甲", None))].into_iter().collect()
 }
 /// 真實紀錄的形狀：content 只是內文的預覽（前幾十個字加「…」），message 才是完整內文
@@ -80,7 +80,7 @@ fn hook_群組抬頭_from_含空白與_id_字樣_只看行尾的編號() {
 內文");
     assert_eq!(check(&call("T-甲", &ok), Some(&f)).0, Verdict::Allow);
     // from 裡的 id 是進行中的、行尾卻是不在進行中的編號：擋
-    let flight_b: HashMap<String, InflightItem> = [(B.to_string(), item("T-乙", None))].into_iter().collect();
+    let flight_b: crate::key_tables::MailIdTable<InflightItem> = [(B.to_string(), item("T-乙", None))].into_iter().collect();
     assert!(matches!(check(&call("T-乙", &ok), Some(&flight_b)).0, Verdict::Deny(_)), "from 裡的 id 不算");
     // 行尾編號對、收件人錯：照樣擋
     assert!(matches!(check(&call("T-丙", &ok), Some(&f)).0, Verdict::Deny(ref r) if r.starts_with("收件人應為 T-甲")));
@@ -150,7 +150,7 @@ fn hook_recipient_有出現就必須和_to_一致_content_是預覽不看() {
 #[test]
 fn hook_核對抬頭_第一行要和橋送出的一樣_第二行以後不比_行尾空白與_cr_不算差異() {
     let head = format!("[群組 專案群] trust=member from=W/政策 #3 id={A}");
-    let f: HashMap<String, InflightItem> = [(A.to_string(), item("T-甲", Some(&head)))].into_iter().collect();
+    let f: crate::key_tables::MailIdTable<InflightItem> = [(A.to_string(), item("T-甲", Some(&head)))].into_iter().collect();
     assert_eq!(check(&call("T-甲", &format!("{head}\n內文")), Some(&f)).0, Verdict::Allow);
     assert_eq!(check(&call("T-甲", &format!("{head}\n完全不同的內文")), Some(&f)).0, Verdict::Allow, "第二行以後不比");
     assert_eq!(check(&call("T-甲", &format!("{head}\r\n內文")), Some(&f)).0, Verdict::Allow, "行尾 \\r");
@@ -253,7 +253,7 @@ fn 外框_模型把外框帶進訊息_閘門放行_換成橋存的原文() {
 #[test]
 fn 外框_不換原文的模式_帶外框也放行_抬頭照樣比對() {
     let head = format!("[群組 專案群] trust=member from=W/政策 #3 id={A}");
-    let f: HashMap<String, InflightItem> = [(A.to_string(), item("T-甲", Some(&head)))].into_iter().collect();
+    let f: crate::key_tables::MailIdTable<InflightItem> = [(A.to_string(), item("T-甲", Some(&head)))].into_iter().collect();
     assert_eq!(check(&call("T-甲", &format!("<<<MAIL\n{head}\n內文\nMAIL>>>")), Some(&f)).0, Verdict::Strip(format!("{head}\n內文")));
     // 外框拿掉之後抬頭不一樣：照擋
     let (v, _) = check(&call("T-甲", &format!("<<<MAIL\n{}\n內文\nMAIL>>>", head.replace("#3", "#4"))), Some(&f));
@@ -313,7 +313,7 @@ fn 外框_同一輪先送帶外框的再送不帶外框的_兩種模式兩封都
 fn 外框_判斷用的字串和放行時實際送出的字串必須一致() {
     let head = format!("[群組 專案群] trust=member from=W/政策 #3 id={A}");
     let body = format!("{head}\n內文");
-    let f: HashMap<String, InflightItem> = [(A.to_string(), item("T-甲", Some(&head)))].into_iter().collect();
+    let f: crate::key_tables::MailIdTable<InflightItem> = [(A.to_string(), item("T-甲", Some(&head)))].into_iter().collect();
     // 有外框：判斷的是拿掉外框後的內容，放行時送出的也是它
     for framed in [format!("<<<MAIL\n{body}\nMAIL>>>"), format!("\n  <<<MAIL\r\n{body}\r\nMAIL>>>  \n"), format!("<<<MAIL\n{body}")] {
         let (v, _) = check(&call("T-甲", &framed), Some(&f));
@@ -321,7 +321,7 @@ fn 外框_判斷用的字串和放行時實際送出的字串必須一致() {
         assert_eq!(strip_frame(&framed), body);
     }
     // 沒有外框：判斷的是原文，放行時送出的也是原文（一個字不動）
-    let g: HashMap<String, InflightItem> = [(A.to_string(), item("T-甲", None))].into_iter().collect();
+    let g: crate::key_tables::MailIdTable<InflightItem> = [(A.to_string(), item("T-甲", None))].into_iter().collect();
     for raw in [body.clone(), format!("{body}\n"), format!(" 前面有空白 id={A}\n內文")] {
         assert_eq!(strip_frame(&raw), raw, "判斷用的字串就是原文");
         assert_eq!(check(&call("T-甲", &raw), Some(&g)).0, Verdict::Allow, "{raw:?}");

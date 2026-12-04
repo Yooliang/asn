@@ -126,8 +126,8 @@ fn wire_models() -> serde_json::Value {
     serde_json::from_str::<serde_json::Value>(WIRE).unwrap()["models"].clone()
 }
 
-fn entry(id: &str, name: &str) -> ModelEntry {
-    ModelEntry { id: id.into(), name: name.into() }
+fn entry(id: &str, label: &str) -> ModelEntry {
+    ModelEntry { id: id.into(), name: label.into() }
 }
 
 /// 跟 wire 樣本逐字相同的四家（codex ok、gemini stale、pi pending、claude 不支援）

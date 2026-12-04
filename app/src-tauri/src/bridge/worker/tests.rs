@@ -415,7 +415,7 @@ fn 外框_沒有外框但行首有空白_sent_比對不算轉交成功_和閘門
     assert!(p2.feed(&done_ok("toolu_9")).events.is_empty());
     assert_eq!(p2.inflight_len(), 1);
     // 閘門對同一份也擋
-    let f: HashMap<String, InflightItem> = [(A.to_string(), InflightItem { to: "T-甲".into(), head: Some(head_hash(&head)), body: None })].into_iter().collect();
+    let f: crate::key_tables::MailIdTable<InflightItem> = [(A.to_string(), InflightItem { to: "T-甲".into(), head: Some(head_hash(&head)), body: None })].into_iter().collect();
     let g = |m: &str| check(&serde_json::json!({"tool_name": "SendMessage", "tool_input": {"to": "T-甲", "message": m}}), Some(&f)).0;
     assert!(matches!(g(&format!(" {head}\n內文")), Verdict::Deny(_)));
     // 同一批訊息：worker 算轉交成功 ⇔ 閘門不擋（兩邊用同一個 strip_frame，剝法完全一樣）

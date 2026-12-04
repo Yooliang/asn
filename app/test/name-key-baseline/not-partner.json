@@ -47,7 +47,6 @@
   {"rule":"R2","file":"app/src-tauri/src/bridge/engines/acp_sensitive/build.rs","text":"k.eq_ignore_ascii_case(name) && !v.is_empty()","count":1,"reason":"環境變數名"},
   {"rule":"R2","file":"app/src-tauri/src/util/envc.rs","text":"n.eq_ignore_ascii_case(name)","count":1,"reason":"環境變數名"},
   {"rule":"R2","file":"app/src-tauri/src/launch/pi_setup.rs","text":"raw_entry_for(&target).filter(","count":1,"reason":"擴充套件路徑"},
-  {"rule":"R2","file":"app/src-tauri/src/launch/term.rs","text":"k.eq_ignore_ascii_case(name)","count":1,"reason":"環境變數名"},
   {"rule":"R2","file":"app/src-tauri/src/quota/quota_readers/parse.rs","text":"m[\"model_name\"] == \"general\"","count":1,"reason":"額度回應裡的模型名"},
   {"rule":"R2","file":"app/src-tauri/src/settings/migrate.rs","text":"*n != keep_name","count":1,"reason":"檔名"},
   {"rule":"R2","file":"app/ui/lib/photo/annotator.mjs","text":"e.target === capEl.value","count":1,"reason":"瀏覽器事件的目標元素"},

@@ -34,7 +34,7 @@ pub fn agy_args(cfg: &WorkerCfg, session_id: &str, full_access: bool) -> Vec<Str
 struct Cur {
     tx: Option<oneshot::Sender<Result<TurnResult, WorkerError>>>,
     denied: Vec<Denied>,
-    seen: HashSet<String>,
+    seen: crate::key_tables::StepIdSet,
     /// （原因, 摘要, 可以請它換位置再寫的路徑）
     violation: Option<(String, String, Option<String>)>,
     /// 這一輪出現過任何工具步驟（含失敗的）：之後失敗時要告訴上層「已經動手了」

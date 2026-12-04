@@ -436,7 +436,7 @@ mod tests {
             }
         }
         // 這些檔案的正式程式（測試區之前）不准再有自己拼暫存檔的寫法或非原子的 fs::write（其他已經走 write_atomic 的舊呼叫不在這張範圍）
-        for (name, src) in [
+        for (module, src) in [
             ("partner_queue", include_str!("../bridge/engines/partner_queue.rs")),
             ("upstream_retry", include_str!("../bridge/core/upstream_retry.rs")),
             ("pi.rs", include_str!("../bridge/engines/pi.rs")),
@@ -467,12 +467,12 @@ mod tests {
         ] {
             let prod = &crate::settings::src_scan::prod_source(src);
             for bad in ["std::fs::write(", "fs::write(", ".tmp\""] {
-                assert!(!prod.contains(bad), "{name}：還有 {bad}");
+                assert!(!prod.contains(bad), "{module}：還有 {bad}");
             }
             // 名冊檔與 FAIL_FILE 失敗紀錄（純狀態）都不准再走 crate::write_atomic 轉接（#2232 D 起失敗紀錄那一處也直接呼叫 atomic::write(STATE)）
-            if name == "partner_queue" {
-                assert_eq!(prod.matches("crate::write_atomic(").count(), 0, "{name}：不准再走轉接函式");
-                assert_eq!(prod.matches("atomic::STATE").count(), 1, "{name}：只剩失敗紀錄那一處用 STATE");
+            if module == "partner_queue" {
+                assert_eq!(prod.matches("crate::write_atomic(").count(), 0, "{module}：不准再走轉接函式");
+                assert_eq!(prod.matches("atomic::STATE").count(), 1, "{module}：只剩失敗紀錄那一處用 STATE");
             }
         }
     }
@@ -527,8 +527,8 @@ mod tests {
     fn later(m: u64) -> SystemTime {
         SystemTime::now() + Duration::from_secs(m * 60)
     }
-    fn touch(d: &Path, name: &str) -> PathBuf {
-        let p = d.join(name);
+    fn touch(d: &Path, file: &str) -> PathBuf {
+        let p = d.join(file);
         std::fs::write(&p, b"x").unwrap();
         p
     }

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { CALL_MARKER } from '../../ui/lib/call/call-session.mjs'
 import { isVoiceMsg } from '../../ui/lib/voice/voice-mark.mjs'
-import { startFakeRelay } from '../fake-relay.mjs'
+import { startFakeRelay, fid } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const NAME = 'T-ASN'
@@ -28,7 +28,7 @@ async function setup() {
 
 test('寄信：send 帶 voice:true 才送旗標、本機記錄標 voice；一般寄信完全不帶', async () => {
   const { relay, core, sent } = await setup()
-  const id = 'W/W-政策'
+  const id = fid('W', 'W-政策')
   assert.equal((await core.send(id, '打字的一句')).ok, true)
   assert.equal((await core.send(id, `${CALL_MARKER}\n語音的一句`, { voice: true })).ok, true)
   assert.equal((await core.send(id, '假旗標', { voice: 'true' })).ok, true, '只認布林 true')

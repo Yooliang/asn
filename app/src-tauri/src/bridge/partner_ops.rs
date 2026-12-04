@@ -17,7 +17,7 @@
 
 use super::core::BridgeLog;
 use super::corrlog::{CorrLog, Dir, Entry};
-use crate::partner::id::{PartnerId, RawName};
+use crate::partner::id::{DisplayName, PartnerId, RawName};
 use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::engines::acp_config::WorkerKey;
@@ -68,10 +68,10 @@ pub(crate) fn ask_handoff_text(path: &Path) -> String {
 }
 
 /// 換班接手的第一句話：先讀前任最後一段對話紀錄（從最後往前看）和交接檔；沒寫完交接就明說；使用者補了話換行附上「前任交代：…」
-pub(crate) fn handover_prompt(name: &str, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
+pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
     let mut s = match transcript {
-        Some(t) => format!("你是『{name}』的下一任，前任的上下文用完了。先讀前任最後一段對話紀錄 {}（從最後往前看）和交接檔 {}，接著把手上的工作做下去。", t.display(), handoff.display()),
-        None => format!("你是『{name}』的下一任，前任的上下文用完了（找不到前任的對話紀錄檔）。先讀交接檔 {}，接著把手上的工作做下去。", handoff.display()),
+        Some(t) => format!("你是『{shown}』的下一任，前任的上下文用完了。先讀前任最後一段對話紀錄 {}（從最後往前看）和交接檔 {}，接著把手上的工作做下去。", t.display(), handoff.display()),
+        None => format!("你是『{shown}』的下一任，前任的上下文用完了（找不到前任的對話紀錄檔）。先讀交接檔 {}，接著把手上的工作做下去。", handoff.display()),
     };
     if !complete {
         s.push_str("\n注意：前任沒有寫完交接，上面的交接檔可能不存在或不完整，請以對話紀錄為主。");
@@ -122,18 +122,19 @@ pub(crate) trait OpsEnv: Send + Sync {
     /// 狀態檔已過期的視窗：控制檔寫出後，外掛若完全沒有動靜（沒回報、狀態檔也沒更新），最多等這麼久就當外掛不在
     fn mod_probe_ms(&self) -> u64;
     /// 開視窗前登記「正在開」（見 launch/opening.rs）：別條路（開機接回、終端服務中斷接回、本人喚醒）剛登記過同一位就回 false。
+    /// 「這是誰」用夥伴代號（`Opener::Partner`），同名的別位各登記各的、不會互相擋。
     /// 預設用全程序共用的登記，測試換成自己的
-    fn claim_opening(&self, session: &str, name: &str) -> bool {
-        crate::launch::opening::claim(session, name)
+    fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
+        crate::launch::opening::claim(session, who)
     }
     /// 開失敗或一直沒上線：解除登記，本人之後手動喚醒才不會被擋
-    fn release_opening(&self, session: &str, name: &str) {
-        crate::launch::opening::release(session, name)
+    fn release_opening(&self, session: &str, who: &PartnerId) {
+        crate::launch::opening::release(session, who)
     }
     /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
     fn launch_config(&self) -> Result<LaunchConfig, String>;
-    /// 把一段話當成信送進某個視窗（換班接手時請前任寫交接）。失敗回原因
-    fn tell(&self, name: &str, text: &str) -> Result<(), String>;
+    /// 把一段話當成信送進某個視窗（換班接手時請前任寫交接）。`to` 是寄信位址（收件人那一串字，現在是視窗現名）；失敗回原因
+    fn tell(&self, to: &str, text: &str) -> Result<(), String>;
     /// 中途回報階段（只更新後台那筆的 detail，狀態仍是處理中）。失敗一律忽略（舊後台沒有這個動作）
     fn progress(&self, op_id: &str, detail: &str);
     /// 等前任寫完交接檔的最長時間與輪詢間隔
@@ -146,7 +147,7 @@ pub(crate) trait OpsEnv: Send + Sync {
     }
     /// 等前任太久：通知擁有者（後台 waiting_notice，kind=handoff_wait）。`agents`＝還在跑的子代理件數（不知道就 None）、`minutes`＝已等分鐘。
     /// 回 Ok(說明) 或 Err(原因)，都只寫 log；舊後台不認得（400／404）算 Ok
-    fn handoff_wait_notice(&self, _window: &str, _agents: Option<usize>, _minutes: u64) -> Result<String, String> {
+    fn handoff_wait_notice(&self, _shown: &DisplayName, _agents: Option<usize>, _minutes: u64) -> Result<String, String> {
         Ok(String::new())
     }
     /// pi 視窗的登記檔與控制檔所在的使用者家目錄（測試換成暫存資料夾）
@@ -172,8 +173,9 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
-    /// 讀畫面（背景工作）對這個名字的視窗目前判斷的畫面代號，只認 trust／bypass_warning；逾時訊息用它講清楚卡在哪。預設沒有
-    fn screen_code(&self, _name: &str) -> Option<&'static str> {
+    /// 讀畫面（背景工作）對這一位的視窗目前判斷的畫面代號，只認 trust／bypass_warning；逾時訊息用它講清楚卡在哪。
+    /// 照夥伴代號找，同名的別位不會混進來。預設沒有
+    fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
     }
     /// 夥伴改名成功後，把終端對照表裡的名字（分頁標題）一起改掉（#2471）。沒有終端列就是空動作。預設什麼都不做
@@ -227,8 +229,8 @@ impl OpsEnv for SystemOpsEnv {
             Vec::new()
         }
     }
-    fn screen_code(&self, name: &str) -> Option<&'static str> {
-        crate::launch::stuck_notice::current_code(name)
+    fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
+        crate::launch::stuck_notice::current_code(partner)
     }
     fn relabel_terminal(&self, old: &str, new: &str) {
         #[cfg(desktop)]
@@ -240,9 +242,9 @@ impl OpsEnv for SystemOpsEnv {
             let _ = (old, new);
         }
     }
-    fn tell(&self, name: &str, text: &str) -> Result<(), String> {
+    fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         // 走收發室既有的投遞：寄一封給自己這台電腦、指定那個視窗的信，橋收到後照一般來信轉進視窗
-        let body = json!({ "to_node": self.relay.node, "to_agent": name, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
+        let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
         crate::rt::block_on(self.relay.api("send", Some(body))).map(|_| ())
     }
     fn progress(&self, op_id: &str, detail: &str) {
@@ -255,9 +257,9 @@ impl OpsEnv for SystemOpsEnv {
     fn handoff_poll_ms(&self) -> u64 {
         2_000
     }
-    fn handoff_wait_notice(&self, window: &str, agents: Option<usize>, minutes: u64) -> Result<String, String> {
-        // detail＝已等分鐘、tool＝子代理件數，都只送純數字（後台也只收純數字）
-        let body = json!({ "window": window, "kind": "handoff_wait", "detail": minutes.to_string(), "tool": agents.map(|n| n.to_string()) });
+    fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> {
+        // detail＝已等分鐘、tool＝子代理件數，都只送純數字（後台也只收純數字）；window 只是給擁有者看的顯示名
+        let body = json!({ "window": shown.to_string(), "kind": "handoff_wait", "detail": minutes.to_string(), "tool": agents.map(|n| n.to_string()) });
         match crate::rt::block_on(self.relay.api_status("waiting_notice", body)) {
             Ok((200, v)) => Ok(format!("notify={}", v.get("notify").and_then(Value::as_str).unwrap_or(""))),
             Ok((status @ (400 | 404), _)) => Ok(format!("後台回 {status}，舊後台不認得這個種類，只留本機紀錄")),
@@ -475,19 +477,15 @@ pub(crate) struct PartnerOps {
     dirs: OpsDirs,
     /// (視窗名, pid) 是收發室視窗或 ASN 自己的視窗就回 true
     protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync>,
-    /// 名字對照表：跟 Core、Manager 共用的同一份（#2498 H4a；以前是 Core 每輪給的副本），這裡只讀、不寫。
-    /// 手機傳來的是名單上的名字（開關打開後是 ASN 用的名字），找視窗時靠它對回現名；空表＝照現名比。
-    /// 外層 Mutex 只為了「接上 Core 時換成它那一份」（`share_names`），沒接上就是自己的空表
-    names: Mutex<super::name_map::SharedNames>,
     off: AtomicBool,
     warned: AtomicBool,
-    seen: Mutex<HashSet<String>>,
+    seen: Mutex<crate::key_tables::RequestIdSet>,
     /// 正在處理操作的夥伴（鍵是夥伴代號，見 `lock_key`；名字或對照表怎麼變都是同一把）
-    inflight: Mutex<HashSet<String>>,
+    inflight: Mutex<crate::key_tables::PartnerIdSet>,
     /// 正在等前任寫交接的夥伴（鍵同 `inflight`）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
-    handing: Mutex<HashSet<String>>,
+    handing: Mutex<crate::key_tables::PartnerIdSet>,
     /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
-    cmds: Mutex<std::collections::HashMap<String, bool>>,
+    cmds: Mutex<crate::key_tables::MailIdTable<bool>>,
     /// 夥伴目錄（跟收發橋同一份，只讀）：帶代號的操作靠它認人；沒接上收發橋就沒有
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
     /// 收發室管理的 ACP 工作者（沒載入 ACP 引擎＝None）
@@ -563,6 +561,8 @@ mod handoff_wait;
 #[cfg(test)]
 mod tests;
 
+mod typed_name;
+use self::typed_name::NameScope;
 mod window_find;
 mod engine_ops;
 mod dispatch;
@@ -577,13 +577,4 @@ pub(crate) use self::transcripts::{find_transcript, find_transcript_cwd, last_as
 
 // 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::engines;
-use super::name_map;
 use super::procscan;
-
-/// 測試用：直接把共用對照表的內容換成 `m`（正式碼只有 Core 的 `replace_name_map` 寫；這裡讓既有測試不用起 Core）
-#[cfg(test)]
-impl PartnerOps {
-    pub(crate) fn set_names(&self, m: super::name_map::NameMap) {
-        *self.names_arc().test_write() = m;
-    }
-}

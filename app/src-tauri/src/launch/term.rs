@@ -30,9 +30,11 @@ pub use super::term_adopt::TermAdoptCandidate;
 use super::term_adopt::{self, AdoptedSession, AdoptedSnap};
 use super::wezterm::{self, Fs, Runner, WezTerm, WezTermDir, Window};
 use crate::hex_lower::hex_of;
-use crate::partner::id::PartnerId;
+use crate::partner::id::{DisplayName, PartnerId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use crate::env_table::EnvVars;
+use crate::key_tables::{TermIdKeys, TermIdMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -148,8 +150,8 @@ pub(crate) fn default_partner_shell() -> PartnerShell {
 
 /// 夥伴一開就結束的失敗原因（結束碼印不出來就不帶）
 /// 夥伴視窗的包裝（視窗與 mux 兩種模式共用）。包裝殼啟動時 PowerShell 會擴充 PSModulePath，夥伴的環境要還原成窗格開窗時給的值（沒給就移除）
-fn wrap_partner(command: &[String], nonce: &str, env: &BTreeMap<String, String>, shell: PartnerShell) -> Vec<String> {
-    let get = |name: &str| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str());
+fn wrap_partner(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerShell) -> Vec<String> {
+    let get = |var: &str| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(var)).map(|(_, v)| v.as_str());
     if shell == PartnerShell::Sh {
         // sh 版：指令原樣當位置參數交給 sh，由 sh 照窗格的 PATH 自己找；只移除登錄檔類的名字（Linux 上沒有，保持對稱）
         let remove = super::mux::wrapper_removals(&registry_env_names(), env);
@@ -354,17 +356,17 @@ struct Inner {
     /// 建立時間曾相符、但這次通訊檔不在（或 list 失敗），留在檔案裡下次再試。不放進可操作的對照表，也不對它們下 cli。
     parked: Vec<StoreTerm>,
     /// parked 裡「暫時接不回」的列（終端編號 → 次數與原因，只放記憶體）：背景重試只動這些；有意先不碰的（開關關著）不在裡面（#2424）
-    parked_info: BTreeMap<String, reclaim_rows::ParkInfo>,
+    parked_info: TermIdMap<reclaim_rows::ParkInfo>,
     /// 確定自己結束、已經收掉的夥伴，等監看拿走交給收發室（寄給它們的信馬上退回）
     exited: Vec<super::mux_watch::Member>,
     /// 以當掉類結束碼結束、已經收掉的夥伴（誰, 結束碼），等監看拿走併進事故（接回或通知本人，#2578 S0）；不能放進 `exited`
     crashed: Vec<(super::mux_watch::Member, i32)>,
     /// 上一輪讀服務的窗格清單時，屬於現行 mux、但清單裡沒有窗格的列（終端編號）。連續兩輪都沒有才收（#923）
-    missing_once: std::collections::BTreeSet<String>,
+    missing_once: TermIdKeys,
     /// 上一輪 mux_snapshot 看到的現行 mux（程序編號＋建立時間）；找同名夥伴時用它分辨舊 mux 的列，不另外下 cli（#923）
     last_live: Option<(u32, u64)>,
     /// 重開認領剛讀過畫面、確認還活著的窗格：終端編號 → 讀的時刻。監看在 [`RECENT_PROBE`] 內不重讀它們（#897）
-    probed: BTreeMap<String, Instant>,
+    probed: TermIdMap<Instant>,
     /// 上一次真的讀服務窗格清單（`sweep_missing`）的時刻；沒到 [`SWEEP_MISSING_EVERY`] 這一輪就不讀
     last_sweep: Option<Instant>,
     /// 終端服務心跳的記憶體狀態（#1897 ③，只讀不判）
@@ -373,7 +375,7 @@ struct Inner {
     viewers: Vec<Viewer>,
     /// 重啟終端服務時收掉看畫面視窗的舊編號（#2464）：舊的列被拿掉之前，仍視同「看畫面開著」回報給接回用的 hidden 判斷，
     /// 否則名單更新會把它們記成背景，接回後就不重開畫面。列被拿掉（sweep_missing／verify_mux）時清掉
-    kept_view: std::collections::BTreeSet<String>,
+    kept_view: TermIdKeys,
     /// 只給本機看畫面的代號記錄（終端鍵, 代號），只放記憶體（#2479）：還在等本人按確認的視窗、暫時接不回的列。
     /// 列上的代號是監看認人用的，這兩種不寫上去；由收發橋每次認列時整份換掉（`term_ident` 的 `note_partners`）
     viewable: Vec<(crate::partner::record::TermId, PartnerId)>,
@@ -557,6 +559,8 @@ pub struct TermService<R, F> {
     mux_base: Option<PathBuf>,
     /// 和監看共用的紀錄（#2578 P1a-2）。建構時是記憶體版；正式啟動由 live() 在認回之前換成從工作資料夾載入的
     watch_ledger: std::sync::Arc<super::watch_ledger::WatchLedger>,
+    /// 夥伴目錄的唯讀把手（#2479 S1a）：收發橋啟動時交進來、停橋時收回；橋沒在跑＝None。後續各步認人一律拿代號問它
+    directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
     inner: Mutex<Inner>,
     /// 看畫面用的游標與大小的短效快取：(通訊檔, 窗格編號) → (取得時刻, 內容)。
     /// WezTerm 20240203 的 mux 在回答 `cli list` 時會走程序樹而當掉（upstream #7705），所以看畫面的路徑不能每幅都問
@@ -605,6 +609,9 @@ thread_local! {
 
 #[cfg(test)]
 mod remote_guard_tests;
+
+#[cfg(all(test, feature = "gui"))]
+mod directory_tests;
 
 #[cfg(all(test, windows, feature = "gui"))]
 #[path = "term_live_mux.rs"]
@@ -656,7 +663,7 @@ pub use self::facade::{HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, Relabel, RemoteG
 #[cfg(feature = "gui")]
 pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStartReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, set_global, start_live, start_remote};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, env_notice_for, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, stop_mux_partner, stop_own_gui};
+pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, stop_mux_partner, stop_own_gui};
 #[allow(unused_imports)]
 #[cfg(all(feature = "gui", not(test)))]
 pub(crate) use self::facade::{win_host};
@@ -674,15 +681,6 @@ pub(crate) use self::facade::{mux_row_of_process};
 pub(crate) use self::facade::{mux_partner_named};
 #[allow(unused_imports)]
 use self::helpers::{OpenExtra, Sample, authorize_cwd, binary_stem, cap_output, doomed_rows, fail_close, id_ok, live_partner_label, log_rows_removed, mux_base_env, pane_is_ours, park_companion_row, partner_label, pick_pane, profile_reclaimable, reclaim_candidate, registry_env_names, resolve_command, row_member, session_to_store, title_marks, view_args, viewer_rows, viewer_to_front};
-#[allow(unused_imports)]
-#[cfg(feature = "gui")]
-use self::names::{SHARED_NAMES, live_session_named, names_not_registered};
-#[allow(unused_imports)]
-#[cfg(feature = "gui")]
-pub(crate) use self::names::{set_shared_names, with_names};
-#[allow(unused_imports)]
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) use self::names::{raw_name_of};
 #[allow(unused_imports)]
 use self::notices::{PHONE_TEXT_MAX, desk_view, phone_offer};
 #[allow(unused_imports)]

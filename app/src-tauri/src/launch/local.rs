@@ -82,38 +82,34 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
     if let ModelPlan::Arg(m) = &model_plan {
         args = with_model_arg(&args, m);
     }
-    // 預設接續同名夥伴上一段對話（issue #82）；沒有舊對話才新開
-    let resumed = if req.fresh { None } else { super::resume::apply_resume_real(&mut args, &command, prof.engine.as_str(), &req.name, &launch_req.cwd)? };
-    // Codex 沒有「新名字就開新對話」的寫法：由唯一出口先決定接舊或開新、建好對話，再用代號接續（#2485）
-    // 型號（只有 Codex 視窗會有）一起交給出口：新建對話才帶給 thread/start，接舊對話不套用並回報
+    // 開新夥伴填的名字一律算新夥伴：不因為同名去接上一段對話（要延續舊對話只有本人從名單喚醒、或指定接班）
+    // Codex 沒有「新名字就開新對話」的寫法：由唯一出口先建好新對話，再用代號接續（#2485）
+    // 型號（只有 Codex 視窗會有）一起交給出口：新建對話時帶給 thread/start
     let codex_model = match &model_plan {
         ModelPlan::Open(m) => Some(m.as_str()),
         _ => None,
     };
-    let codex = super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), &req.name, &launch_req.cwd, req.fresh, codex_model)?;
-    let resumed = codex.resumed.or(resumed);
-    // 同一位夥伴剛被別條路（開機接回、終端服務中斷接回、另一次喚醒）開了、視窗還沒上線：不開第二個（登記見 opening.rs）
-    if !super::opening::claim(resumed.as_deref().unwrap_or(""), &req.name) {
+    super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), &req.name, &launch_req.cwd, codex_model)?;
+    // 同一個手填的名字剛被別條路開了、視窗還沒上線：不開第二個（登記見 opening.rs；新夥伴還沒有代號，只能比手填的名字）
+    let typed = super::opening::Opener::Typed(req.name.clone());
+    if !super::opening::claim("", typed.clone()) {
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
     let opened = match start_window_noted(&req.name, &command, &args, &cwd, display_bg) {
         Ok(o) => o,
         Err(e) => {
-            super::opening::release(resumed.as_deref().unwrap_or(""), &req.name);
+            super::opening::release("", typed);
             return Err(e);
         }
     };
+    // `resumed` 欄位保留給舊畫面：開新夥伴一律是新對話，永遠是 false
     let mut out = json!({
         "ok": true,
         "mode": "window",
         "pid": opened.pid,
-        "resumed": resumed.is_some(),
+        "resumed": false,
         "display": if display_bg { "background" } else { "foreground" }
     });
-    // 選了型號卻沒有套用（接續舊對話）：開窗結果帶一句白話，畫面照既有的開窗提示顯示
-    if codex.model_ignored {
-        out["model_note"] = json!(super::codex_open::MODEL_NOT_APPLIED_NOTE);
-    }
     // 自帶終端開不起來、改用一般視窗：只在第一次提示（見 win_term）
     if let Some(n) = opened.note {
         out["note"] = json!(n);
@@ -143,16 +139,16 @@ pub struct RemoteShow {
     pub in_term: bool,
     /// 退回原生主控台時放背景
     pub in_console: bool,
-    /// 接續同名夥伴上一段對話（會查真實的對話檔）；只有測試用的隱藏視窗是 false
+    /// 要不要碰真實的 Codex app-server 建對話（開新夥伴一律是新對話，不依名字接舊的）；只有測試用的隱藏視窗是 false
     pub real_resume: bool,
 }
 
 impl RemoteShow {
-    /// 正式：背景與否由呼叫端照這台的設定決定（[`super::win_term::remote_hidden`]）；退回原生主控台一律前台（免得開了看不到）；一律接續對話
+    /// 正式：背景與否由呼叫端照這台的設定決定（[`super::win_term::remote_hidden`]）；退回原生主控台一律前台（免得開了看不到）
     pub fn real(background: bool) -> RemoteShow {
         RemoteShow { in_term: background, in_console: false, real_resume: true }
     }
-    /// 測試用：整個藏起來、不查真實的對話檔
+    /// 測試用：整個藏起來、不碰真實的 Codex app-server
     #[allow(dead_code)]
     pub fn test_hidden() -> RemoteShow {
         RemoteShow { in_term: true, in_console: true, real_resume: false }
@@ -188,12 +184,11 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
         return super::pi_term::open_pi_real(name, &command, &plan.args, &cwd, false, &plan.env).map(|o| o.pid);
     }
     args = final_remote_args(&prof.engine, &args, model)?;
-    // 同本機開窗：預設接續同名夥伴上一段對話（背景開也一樣）；只有測試用的隱藏視窗不查真實的對話檔
+    // 同本機開窗：開新夥伴一律算新夥伴，不因為同名去接上一段對話；只有測試用的隱藏視窗不碰真實的 Codex app-server
     if show.real_resume {
-        super::resume::apply_resume_real(&mut args, &command, if prof.engine.is_empty() { "claude" } else { prof.engine.as_str() }, name, &cwd.to_string_lossy())?;
-        // Codex：同本機開窗，由唯一出口先決定接舊或開新、建好對話再用代號接續（#2485）
+        // Codex：同本機開窗，由唯一出口先建好新對話再用代號接續（#2485）
         // 遠端這一版不開放 Codex 指定型號（remote_model_args 會先擋掉），這裡一律不帶
-        super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), name, &cwd.to_string_lossy(), false, None)?;
+        super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), name, &cwd.to_string_lossy(), None)?;
     }
     start_window_split(name, &command, &args, &cwd, show.in_term, show.in_console)
 }
@@ -202,8 +197,10 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
 /// 資料夾要在允許清單內；不走開新夥伴的每小時上限（這是本機的開機流程，不是遠端要求，一次要接回的可能超過上限）。回視窗 PID
 ///
 /// 回 (視窗 PID, 實際用的名字)：名字問 `resume_name` 出口（對話現名優先，#2493），可能和 `name`（存檔名）不同；
-/// 視窗標題、「正在開」登記、等上線都要用回的名字
-pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Path, name: &str, cwd: &str, session: &str, perm: &[String], hidden: bool) -> Result<(u32, String), String> {
+/// 視窗標題與開窗前的撞名檢查用回的名字。「正在開」登記照夥伴代號（`id`，舊存檔的列沒有代號就只靠對話編號），
+/// 不看名字，所以名字換了、或兩位同名的夥伴，都不影響登記與解除
+#[allow(clippy::too_many_arguments)]
+pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Path, id: Option<&crate::partner::id::PartnerId>, name: &str, cwd: &str, session: &str, perm: &[String], hidden: bool) -> Result<(u32, String), String> {
     let plan = plan_resumed_window(config, None, name, cwd, session, perm)?;
     let used = plan.rn.name.clone();
     // 現名可能和存檔名不同：開之前用現名再查一次，被另一段對話的活視窗用著就不開第二個同名視窗。
@@ -215,12 +212,13 @@ pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Pat
     let req = &plan;
     super::pretrust::ensure_claude_cwd_trusted("claude", &req.cwd);
     // 別條路（本人喚醒、開機接回、終端服務中斷接回）剛開了同一位、還沒上線：不開第二個。開失敗要解除，不然本人之後手動喚醒會被擋
-    if !super::opening::claim(session, &used) {
+    let opener = super::opening::Opener::of(id);
+    if !super::opening::claim(session, opener.clone()) {
         return Err(super::opening::BUSY.to_string());
     }
     let opened = start_window(&used, &plan.command, &plan.args, &plan.spawn_cwd, hidden);
     if opened.is_err() {
-        super::opening::release(session, &used);
+        super::opening::release(session, opener);
     }
     opened.map(|pid| (pid, used))
 }
@@ -373,8 +371,8 @@ const EXIT_MARKER_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(
 
 /// 是不是 ASN 自己留的標記檔名：`asn-exit-<32 位小寫十六進位暗號>.txt`，其他一律不是
 #[cfg_attr(not(windows), allow(dead_code))]
-fn is_exit_marker_name(name: &str) -> bool {
-    name.strip_prefix("asn-exit-")
+fn is_exit_marker_name(file: &str) -> bool {
+    file.strip_prefix("asn-exit-")
         .and_then(|r| r.strip_suffix(".txt"))
         .is_some_and(|n| n.len() == 32 && n.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)))
 }
@@ -534,7 +532,7 @@ fn judge_console_open(opened: Result<u32, String>, exit_code: Option<i32>, title
     match (opened.is_ok(), exit_code) {
         (true, Some(code)) => {
             super::term::view_log(&format!("開「{title}」：原生主控台裡的程式一開就結束（結束碼 {code}）；這條路徑拿不到程式輸出的原文，原文只在視窗畫面上"));
-            Err(super::term::early_exit_text(title, code))
+            Err(super::term::early_exit_text(&crate::partner::id::DisplayName::new(title), code))
         }
         _ => opened,
     }

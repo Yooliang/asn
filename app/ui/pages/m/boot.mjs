@@ -8,7 +8,6 @@ import { ATTRS_ANDROID, applyPlatformAttrs } from '../../shells/platform-attrs.m
 import { getLocal } from '../../lib/settings/local-prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
-import { renamedChatId as renamedPinId } from '../../lib/chat/chat-pins.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { READ_VISIBLE_POLL_MS } from '../../lib/chat/read-sync.mjs'
 import { canStart, errorText, phaseText } from '../../lib/account/login.mjs'
@@ -24,7 +23,7 @@ import { autoSpeakPlan, createMobileSpeaker } from '../../lib/mobile/mobile-spea
 import { startCallPoll } from '../../lib/call/call-poll.mjs'
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { restoreMobileTab } from '../../lib/chat/session.mjs'
-import { movedLastChat, normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
+import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved, deviceFieldsToSave } from '../../lib/device/device-order.mjs'
 import { ARCHIVE_GROUP_KEY, setLocalArchiver } from '../../lib/partner/archive.mjs'
@@ -136,6 +135,7 @@ export const speaker = bridge?.read ? createMobileSpeaker({ native: bridge.read,
 export const speakApi = speaker
 // 手機的聲音清單與語言（第 2 張的設定頁用）：取不到回空清單並已寫 log
 export const readVoices = () => (bridge?.read ? bridge.read.voices() : Promise.resolve({ voices: [], langs: [] }))
+export const unnumbered = ref(0)   // 名單上在線、卻還沒有夥伴代號的條目數（沒辦法對話，頂端狀態列講有幾位）
 export const friends = ref([]), conn = ref('connecting'), nodeOrder = ref([]), nodeFacts = ref({}), nodeNames = ref({})   // nodeNames＝節點 → 後台記的設備名（手機自己沒有夥伴列，名字只在這裡）
 // 設備順序與手動顯示的隱藏設備：存在這支手機自己的設定（asn-me.json 的 deviceOrder／deviceShown／deviceRemoved）當離線快取，有登入就與帳號層同步（lib/device/device-sync.mjs）
 export const devPrefs = reactive({ deviceOrder: [], deviceShown: [], deviceRemoved: [], deviceRev: 0, deviceSynced: false })
@@ -230,9 +230,8 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）
   reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
   setLocalArchiver((f, a) => core.setLocalArchived(f, a))   // 後台沒有的舊好友封存時改記在本機
-  const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; for (const f of s.friends) refreshLast(f.id) }
+  const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; unnumbered.value = Number(s.unnumbered) || 0; nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; for (const f of s.friends) refreshLast(f.id) }
   core.on('state', sync)
-  core.on('renamed', ({ from, to }) => { prefs.chatPins = renamedPinId(prefs.chatPins, from, to); lastChat.value = movedLastChat(lastChat.value, from, to) })   // 名單上同一位夥伴換了名字：釘選與最後聊天對象跟著搬（#2498 H3）
   core.on('log', id => { pushLog(id); refreshLast(id) })
   core.on('avatars', () => { avatars.value = core.avatarMap() })
   core.on('notify', n => {

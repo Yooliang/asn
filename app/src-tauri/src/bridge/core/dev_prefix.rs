@@ -24,18 +24,15 @@ pub fn own_device_name(list: &Value, node: &str) -> Option<String> {
 /// 只有代夥伴寄的「轉交失敗」說明還保留它（那是給對方橋認「這封本身是通知」的記號，見 fail_notice.rs）
 pub const OLD_HEAD: &str = "[收發室] ";
 
-/// 收發室自己說話（from_agent 為 None）的內文去掉舊字頭；代夥伴寄的不動
-pub fn without_old_head<'a>(body: &'a str, from_agent: Option<&str>) -> &'a str {
-    match from_agent {
-        None => body.strip_prefix(OLD_HEAD).unwrap_or(body),
-        Some(_) => body,
-    }
+/// 收發室自己說話（`on_behalf` 為 false）的內文去掉舊字頭；代夥伴寄的（`on_behalf` 為 true）不動
+pub fn without_old_head(body: &str, on_behalf: bool) -> &str {
+    if on_behalf { body } else { body.strip_prefix(OLD_HEAD).unwrap_or(body) }
 }
 
-/// 收發室自己說話才加前綴（from_agent 為 None）；沒有設備名＝不加。已經有同樣前綴就不重複加
-pub fn with_notice_prefix(body: &str, from_agent: Option<&str>, device: Option<&str>) -> String {
-    match (from_agent, device.and_then(clean_device)) {
-        (None, Some(d)) => {
+/// 收發室自己說話才加前綴（`on_behalf` 為 false）；沒有設備名＝不加。已經有同樣前綴就不重複加
+pub fn with_notice_prefix(body: &str, on_behalf: bool, device: Option<&str>) -> String {
+    match (on_behalf, device.and_then(clean_device)) {
+        (false, Some(d)) => {
             let p = format!("{d}：");
             if body.starts_with(&p) { body.to_string() } else { format!("{p}{body}") }
         }
@@ -69,17 +66,17 @@ mod tests {
 
     #[test]
     fn 去舊字頭只對收發室自己說話的通知() {
-        assert_eq!(without_old_head("[收發室] 轉交給 X 失敗", None), "轉交給 X 失敗");
-        assert_eq!(without_old_head("[收發室] 轉交給 X 失敗", Some("X")), "[收發室] 轉交給 X 失敗", "代夥伴寄的保留");
-        assert_eq!(without_old_head("沒有字頭", None), "沒有字頭");
+        assert_eq!(without_old_head("[收發室] 轉交給 X 失敗", false), "轉交給 X 失敗");
+        assert_eq!(without_old_head("[收發室] 轉交給 X 失敗", true), "[收發室] 轉交給 X 失敗", "代夥伴寄的保留");
+        assert_eq!(without_old_head("沒有字頭", false), "沒有字頭");
     }
 
     #[test]
     fn 前綴只加在收發室自己說話的通知() {
-        assert_eq!(with_notice_prefix("x", None, Some("家用機")), "家用機：x");
-        assert_eq!(with_notice_prefix("內容", Some("小乙"), Some("家用機")), "內容", "代夥伴寄不加");
-        assert_eq!(with_notice_prefix("內容", None, None), "內容", "沒拿到設備名不加");
-        assert_eq!(with_notice_prefix("內容", None, Some("")), "內容", "設備名為空不加");
-        assert_eq!(with_notice_prefix("家用機：內容", None, Some("家用機")), "家用機：內容", "不重複加");
+        assert_eq!(with_notice_prefix("x", false, Some("家用機")), "家用機：x");
+        assert_eq!(with_notice_prefix("內容", true, Some("家用機")), "內容", "代夥伴寄不加");
+        assert_eq!(with_notice_prefix("內容", false, None), "內容", "沒拿到設備名不加");
+        assert_eq!(with_notice_prefix("內容", false, Some("")), "內容", "設備名為空不加");
+        assert_eq!(with_notice_prefix("家用機：內容", false, Some("家用機")), "家用機：內容", "不重複加");
     }
 }

@@ -202,7 +202,7 @@ impl Core {
         if m.is_system_notice() || m.has_legacy_notice_mark() {
             return;
         }
-        let key = format!("{}/{}", m.from_node, from_agent);
+        let key = SenderKey::new(&m.from_node, &from_agent);
         let Some(ep) = self.quota_ep.as_mut() else { return };
         if !ep.senders.insert(key) {
             return;

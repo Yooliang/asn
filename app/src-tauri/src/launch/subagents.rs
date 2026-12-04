@@ -5,6 +5,8 @@
 //! 限制：只讀記錄檔最後一段（太大的記錄檔不全讀）；背景執行（run_in_background）的子代理，
 //! 一收到「已在背景啟動」的結果就視為結束，不會列出；視窗被強制關掉而沒有結果的，超過兩小時沒更新就不列。
 use super::console;
+use crate::partner::directory::PartnerDirectory;
+use crate::partner::id::PartnerId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
@@ -21,7 +23,19 @@ const MAX_DESC_CHARS: usize = 60;
 
 #[derive(Deserialize)]
 pub struct SubagentsReq {
-    pub name: String,
+    /// 畫面指的是哪一位夥伴（#2479）
+    pub partner_id: PartnerId,
+    /// 入口照代號認出的程序，或找不到的原因（見 [`SubagentsReq::addressed`]）；`None`＝入口沒認過，一律當找不到。不從前端收
+    #[serde(skip)]
+    pub window: Option<Result<u32, String>>,
+}
+
+impl SubagentsReq {
+    /// 命令入口照代號到目錄找那一位現在的程序，之後只認這個結果；沒有代號、目錄不認得、程序已不在＝找不到（不退回拿名字猜）
+    pub(crate) fn addressed(self, directory: Option<&PartnerDirectory>, started: &dyn Fn(u32) -> Option<u64>) -> Self {
+        let window = Some(console::pid_of_partner(directory, &self.partner_id, started));
+        Self { window, ..self }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -127,20 +141,13 @@ fn none(known: bool) -> Value {
     json!({ "ok": true, "known": known, "count": 0, "items": [] })
 }
 
-/// `sessions` 是 `<設定資料夾>/sessions`；記錄檔在同層的 `projects`
-pub(super) fn query_with(sessions: &Path, name: &str, is_alive: impl Fn(u32) -> bool, now: SystemTime) -> Value {
-    if name.is_empty() {
-        return json!({ "ok": false, "reason": "缺少名字" });
-    }
+/// `sessions` 是 `<設定資料夾>/sessions`；記錄檔在同層的 `projects`。`pid`＝入口照代號認出的程序（沒認到＝`None`，回「不知道」）
+pub(super) fn query_with(sessions: &Path, pid: Option<u32>, is_alive: impl Fn(u32) -> bool, now: SystemTime) -> Value {
+    let Some(pid) = pid.filter(|p| is_alive(*p)) else { return none(false) };
     let list = console::read_sessions(sessions);
-    let Some(pid) = console::pick_session_pid(&list, name, is_alive) else { return none(false) };
-    let sid = list
-        .iter()
-        .find(|s| s.get("pid").and_then(Value::as_u64) == Some(pid as u64))
-        .and_then(|s| s.get("sessionId").and_then(Value::as_str))
-        .unwrap_or("");
+    let Some(sid) = console::session_id_of_pid(&list, pid) else { return none(false) };
     let projects = sessions.parent().map(|p| p.join("projects")).unwrap_or_default();
-    let Some(file) = find_transcript(&projects, sid) else { return none(false) };
+    let Some(file) = find_transcript(&projects, &sid) else { return none(false) };
     let fresh = std::fs::metadata(&file)
         .and_then(|m| m.modified())
         .map(|t| now.duration_since(t).map(|d| d < STALE).unwrap_or(true))
@@ -157,7 +164,7 @@ pub(super) fn query_with(sessions: &Path, name: &str, is_alive: impl Fn(u32) -> 
 
 pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
     let Some(dir) = console::sessions_dir() else { return Ok(none(false)) };
-    Ok(query_with(&dir, &req.name, alive, SystemTime::now()))
+    Ok(query_with(&dir, req.window.and_then(Result::ok), alive, SystemTime::now()))
 }
 
 #[cfg(test)]
@@ -209,15 +216,39 @@ mod tests {
     }
 
     #[test]
-    fn 依視窗名字找到記錄檔並列出子代理() {
+    fn 依入口認出的程序找到記錄檔並列出子代理() {
         let d = tempfile::tempdir().unwrap();
         let s = setup(d.path(), "abc-123", &[asst("Task", "t1", json!({ "description": "掃描資料夾" }))]);
-        let r = query_with(&s, "小幫手", |_| true, SystemTime::now());
+        let r = query_with(&s, Some(4242), |_| true, SystemTime::now());
         assert_eq!(r["count"], 1);
         assert_eq!(r["items"][0]["description"], "掃描資料夾");
-        // 找不到的名字、視窗已不在：安靜地回 0 個
-        assert_eq!(query_with(&s, "別人", |_| true, SystemTime::now())["count"], 0);
-        assert_eq!(query_with(&s, "小幫手", |_| false, SystemTime::now())["count"], 0);
+        // 入口沒認到程序、認到別的程序、視窗已不在：安靜地回 0 個
+        assert_eq!(query_with(&s, None, |_| true, SystemTime::now())["count"], 0);
+        assert_eq!(query_with(&s, Some(9999), |_| true, SystemTime::now())["count"], 0);
+        assert_eq!(query_with(&s, Some(4242), |_| false, SystemTime::now())["count"], 0);
+    }
+
+    /// #2479：同名的兩扇視窗各有自己的程序，查詢只看入口認出的那一扇，不會把同名的另一扇的子代理算進來
+    #[test]
+    fn 同名兩扇視窗只列被指定那一扇的子代理() {
+        let d = tempfile::tempdir().unwrap();
+        let s = setup(d.path(), "abc-123", &[asst("Task", "t1", json!({ "description": "甲的工作" }))]);
+        fs::write(s.join("5555.json"), json!({ "pid": 5555, "name": "小幫手", "sessionId": "other-9", "kind": "interactive", "startedAt": 2 }).to_string()).unwrap();
+        let proj = d.path().join("projects").join("D--fake-proj");
+        fs::write(proj.join("other-9.jsonl"), asst("Task", "t9", json!({ "description": "乙的工作" }))).unwrap();
+        let first = query_with(&s, Some(4242), |_| true, SystemTime::now());
+        let second = query_with(&s, Some(5555), |_| true, SystemTime::now());
+        assert_eq!(first["items"][0]["description"], "甲的工作");
+        assert_eq!(second["items"][0]["description"], "乙的工作");
+    }
+
+    /// 沒有代號（入口沒認到）、目錄不認得、程序已不在：都是「沒有」，不退回拿名字猜
+    #[test]
+    fn 入口沒認到這一位就是找不到() {
+        let req = SubagentsReq { partner_id: crate::bridge::alert_key::test_partner("甲"), window: None };
+        assert!(req.window.is_none(), "沒經過入口就沒有程序");
+        let addressed = req.addressed(None, &|_| None);
+        assert_eq!(addressed.window, Some(Err(crate::launch::console_resolve::NOT_FOUND.to_string())), "橋沒在跑＝找不到，不猜");
     }
 
     #[test]
@@ -225,7 +256,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let s = setup(d.path(), "abc-123", &[asst("Task", "t1", json!({ "description": "x" }))]);
         let later = SystemTime::now() + STALE + Duration::from_secs(60);
-        let r = query_with(&s, "小幫手", |_| true, later);
+        let r = query_with(&s, Some(4242), |_| true, later);
         assert_eq!(r["count"], 0);
         assert_eq!(r["known"], true);
     }

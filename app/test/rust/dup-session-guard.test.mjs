@@ -15,13 +15,11 @@ test('共用判斷：live_process 不用 same_process 的 60 秒規則判活', (
   assert.doesNotMatch(lp.split('#[cfg(test)]')[0], /same_process/)
 })
 
-test('開同名夥伴：對話編號衝突回錯誤，不再悄悄改開新對話', () => {
+test('開同名夥伴：填的名字一律算新夥伴，不依名字找舊對話（對話編號衝突的情形也就不會發生）', () => {
   const r = src('launch/resume.rs').split('#[cfg(test)]')[0]
-  assert.match(r, /-> Result<Option<String>, String>/)
-  assert.doesNotMatch(r.split('fn live_conflict')[1].split('\n}\n')[0], /sessionId/)
-  assert.match(r, /Err\(sid_conflict_error\(/)
-  const local = src('launch/local.rs')
-  assert.equal((local.match(/apply_resume_real\([^\n]*\)\?/g) || []).length, 2, '兩條開視窗路徑都要把錯誤往上回')
+  assert.doesNotMatch(r, /fn find_latest_session|fn apply_resume|fn live_conflict/)
+  const local = src('launch/local.rs').split('#[cfg(test)]')[0]
+  assert.doesNotMatch(local, /apply_resume|find_latest_session/)
 })
 
 test('喚醒與換班接手走共用判斷', () => {
@@ -63,6 +61,4 @@ test('判活：命令列檢查排除 Claude Desktop 與一次性呼叫；錯誤�
   assert.match(lp, /anthropicclaude/)
   assert.match(lp, /"-p" \| "--print" \| "--version" \| "-v"/)
   assert.match(lp, /table: &\[super::switch::Proc\]/)
-  const r = src('launch/resume.rs').split('#[cfg(test)]')[0]
-  assert.match(r, /請換一個名字，或先關掉那個視窗/)
 })

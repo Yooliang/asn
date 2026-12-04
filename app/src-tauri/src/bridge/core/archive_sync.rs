@@ -65,7 +65,7 @@ impl Core {
         for n in &closed {
             // 關掉的那一位（目錄裡同一個位址的）：剛關掉先不記回、解除「正在開」、從存檔拿掉，也不用再追、不替它留信
             let ids = self.partners_seen(n);
-            release_opening_of(&self.known, &ids, n);
+            release_opening_of(&self.known, &ids);
             for id in ids {
                 self.just_closed.mark(&id, now);
                 self.known.forget(&id);
@@ -88,12 +88,15 @@ impl Core {
     }
 }
 
-/// 本人關掉視窗：解除它的「正在開」登記（對話編號從存檔記的資料找，沒有就只解除名字）。
-/// 關掉之後馬上喚醒同一位不會被剛剛的登記擋住；要在 forget 之前呼叫（forget 會把對話編號一起拿掉）
-fn release_opening_of(known: &known::Known, ids: &[PartnerId], name: &str) {
-    crate::launch::opening::release("", name);
-    for facts in ids.iter().filter_map(|id| known.facts_of(id)) {
-        crate::launch::opening::release(&facts.session, name);
+/// 本人關掉視窗：解除它的「正在開」登記（登記的鍵是夥伴代號，加上存檔記的對話編號；沒記到對話編號就只解除代號那一把）。
+/// 關掉之後馬上喚醒同一位不會被剛剛的登記擋住；要在 forget 之前呼叫（forget 會把對話編號一起拿掉）。
+/// 認不出是哪一位（`ids` 是空的）就沒有東西可解除，不會動到別位的登記
+fn release_opening_of(known: &known::Known, ids: &[PartnerId]) {
+    for id in ids {
+        crate::launch::opening::release("", id);
+        if let Some(facts) = known.facts_of(id) {
+            crate::launch::opening::release(&facts.session, id);
+        }
     }
 }
 
@@ -115,24 +118,25 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert!(crate::launch::opening::claim(
-            "archive-test-sid",
-            "archive-test-名字"
-        ));
+        assert!(crate::launch::opening::claim("archive-test-sid", &who));
         assert!(
-            !crate::launch::opening::claim("archive-test-sid", "archive-test-名字"),
+            !crate::launch::opening::claim("archive-test-sid", &who),
             "登記中會擋"
         );
-        release_opening_of(&k, &ids, "archive-test-名字");
+        release_opening_of(&k, &ids);
         assert!(
-            crate::launch::opening::claim("archive-test-sid", "archive-test-名字"),
+            crate::launch::opening::claim("archive-test-sid", &who),
             "關閉之後解除了，喚醒不被擋"
         );
-        crate::launch::opening::release("archive-test-sid", "archive-test-名字");
-        // 存檔沒有這位：只解除名字
-        assert!(crate::launch::opening::claim("", "archive-test-沒記到"));
-        release_opening_of(&k, &[], "archive-test-沒記到");
-        assert!(crate::launch::opening::claim("", "archive-test-沒記到"));
-        crate::launch::opening::release("", "archive-test-沒記到");
+        crate::launch::opening::release("archive-test-sid", &who);
+        // 存檔沒有這位的資料（沒記到對話編號）：只解除代號那一把
+        let unseen = known::test_id("archive-test-沒記到");
+        assert!(crate::launch::opening::claim("", &unseen));
+        release_opening_of(&known::Known::default(), std::slice::from_ref(&unseen));
+        assert!(crate::launch::opening::claim("", &unseen), "沒記到對話編號也解除得了代號那一把");
+        // 認不出是哪一位：沒有東西可解除，別位的登記不受影響
+        release_opening_of(&k, &[]);
+        assert!(!crate::launch::opening::claim("", &unseen), "沒指定是誰就不動任何登記");
+        crate::launch::opening::release("", &unseen);
     }
 }

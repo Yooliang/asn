@@ -2,7 +2,7 @@
 //! 對應 engines/acp-approvals.mjs。回覆走一般信件（寄給工作者本人），由引擎的 deliver 先問這裡認不認得；逾時一律當拒絕。
 //! 哪一位工作者在等，照固定編號鍵記（#2479）；名字只寫在詢問信上給人看與回信。
 use super::acp_config::WorkerKey;
-use std::collections::HashMap;
+use crate::key_tables::RequestIdTable;
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
@@ -94,7 +94,7 @@ struct Item {
 
 #[derive(Default)]
 pub struct Approvals {
-    items: Mutex<HashMap<String, Item>>,
+    items: Mutex<RequestIdTable<Item>>,
 }
 
 #[derive(Debug, PartialEq)]

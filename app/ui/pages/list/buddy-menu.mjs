@@ -18,12 +18,11 @@ import {
   backgroundRestoreNoticeText, collectLaunchFailures, collectLaunchModelUsed, findBackgroundTimeouts,
   launchFailedNoticeText, shouldRestoreForeground
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { friendId } from '../../lib/roster/roster.mjs'
 import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, submitSwitch } from '../../lib/launch/model-switch.mjs'
 import {
   WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
-import { pinMenuLabel, renamedChatId as renamedPinId } from '../../lib/chat/chat-pins.mjs'
+import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, chatPins, info, togglePinChat } from './startup-prefs.mjs'
 import { asnMap, core, friends } from './core-roster.mjs'
@@ -198,13 +197,8 @@ export async function openRoomMenu(room, e) {
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, viewSize()))
 }
 export function roomMenuTogglePin() { const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId) }
-// 夥伴改名完成：釘選跟著換成新的對話位址（#1479）
-export function onPartnerOpDone(d) {
-  const f = d?.friend ?? opDlg.friend
-  if (d?.op !== 'rename' || !f) return
-  const next = friendId(f.node, String(d.newName ?? '').trim())
-  if (next && next !== f.id) chatPins.value = renamedPinId(chatPins.value, f.id, next)
-}
+// 夥伴操作完成：對話鍵是夥伴代號，改名不換鍵，釘選與對話紀錄都不用搬，這裡不需要再做什麼
+export function onPartnerOpDone() {}
 export async function openBuddyMenu(c, e) {
   closeLaunchPicker()
   buddyMenuOrigin = { x: e?.clientX ?? 0, y: e?.clientY ?? 0 }

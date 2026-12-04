@@ -34,6 +34,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             session_pids: term_ident::default_session_pids(),
             mux_base: super::mux::default_base(),
             watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
+            directory: Mutex::new(None),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
             test_clock_offset: Mutex::new(Duration::ZERO),
@@ -66,6 +67,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub fn set_watch_ledger(&mut self, ledger: std::sync::Arc<super::watch_ledger::WatchLedger>) {
         self.watch_ledger = ledger;
+    }
+
+    /// 收發橋啟動時交進來的夥伴目錄把手；停橋時交 `None` 收回（見 `hand_directory`）
+    pub(crate) fn set_directory(&self, directory: Option<crate::partner::directory::PartnerDirectory>) {
+        *self.directory.lock().unwrap_or_else(|e| e.into_inner()) = directory;
+    }
+
+    /// 現在收發橋的夥伴目錄（唯讀把手）；橋沒在跑＝`None`。後續各步（#2479 L1 起）用它照代號找終端列，目前還沒有呼叫端
+    #[allow(dead_code)]
+    pub(crate) fn directory(&self) -> Option<crate::partner::directory::PartnerDirectory> {
+        self.directory.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub(super) fn launch_config_for_adopt(&self) -> Result<LaunchConfig, String> {

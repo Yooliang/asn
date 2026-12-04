@@ -16,8 +16,8 @@
 #![cfg(desktop)]
 
 use super::wezterm::{RunOutput, CANNOT_RUN};
+use crate::key_tables::MuxSocketMap;
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -106,8 +106,8 @@ struct Busy {
 
 #[derive(Default)]
 struct State {
-    busy: BTreeMap<String, Busy>,
-    fails: BTreeMap<String, Fail>,
+    busy: MuxSocketMap<Busy>,
+    fails: MuxSocketMap<Fail>,
 }
 
 struct Fail {
@@ -452,12 +452,12 @@ pub fn global() -> &'static CliGate {
 }
 
 /// `RealRunner` 的出口：是 `cli` 呼叫而且帶了連線檔才排隊；其他（`--version` 之類不碰終端服務的）直接執行
-pub fn gated(args: &[String], env: &BTreeMap<String, String>, exec: impl FnOnce() -> Result<RunOutput, ExecErr>) -> Result<RunOutput, String> {
+pub fn gated(args: &[String], env: &crate::env_table::EnvVars, exec: impl FnOnce() -> Result<RunOutput, ExecErr>) -> Result<RunOutput, String> {
     gated_with(global(), args, env, exec)
 }
 
 /// 同 [`gated`]，閘門由呼叫端給（測試用自己建的閘門）
-pub fn gated_with(gate: &CliGate, args: &[String], env: &BTreeMap<String, String>, exec: impl FnOnce() -> Result<RunOutput, ExecErr>) -> Result<RunOutput, String> {
+pub fn gated_with(gate: &CliGate, args: &[String], env: &crate::env_table::EnvVars, exec: impl FnOnce() -> Result<RunOutput, ExecErr>) -> Result<RunOutput, String> {
     match (sub_of(args), env.get("WEZTERM_UNIX_SOCKET")) {
         (Some(sub), Some(sock)) => gate.run(sock, sub, in_routine(), exec),
         _ => exec().map_err(ExecErr::into_message),

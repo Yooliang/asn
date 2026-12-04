@@ -158,9 +158,9 @@ export function usePaneCompose({
     const loadRepo = async () => {
       const f = props.friend, mine = ++repoSeq
       partnerRepo.value = ''
-      if (!f || f.room === true || f.panel || !props.selfNode || f.node !== props.selfNode || typeof props.agentApi?.partnerRepo !== 'function') return
+      if (!f || f.room === true || f.panel || !props.selfNode || f.node !== props.selfNode || !f.partnerId || typeof props.agentApi?.partnerRepo !== 'function') return   // 名單沒帶夥伴代號的條目查不到（不拿名字猜）
       let r = null
-      try { r = await props.agentApi.partnerRepo(f.agent ?? f.nick) } catch (e) { console.info('[ASN] 讀不到夥伴的 GitHub 倉庫', String(e?.message ?? e)) }
+      try { r = await props.agentApi.partnerRepo(f.partnerId) } catch (e) { console.info('[ASN] 讀不到夥伴的 GitHub 倉庫', String(e?.message ?? e)) }
       if (mine === repoSeq) partnerRepo.value = parseRepo(r) ? r : ''
     }
     watch(() => [props.friend?.id, props.friend?.node, props.selfNode], loadRepo, { immediate: true })

@@ -14,7 +14,8 @@ impl Core {
 
     /// 寄給只能自己收信視窗的信：留在後台信箱（不推、不 ack），等它自己 asn-cli recv。
     /// 寄件人收到一次說明；從寄出（後台時間優先）算超過 AWAIT_GRACE_MS 還沒被收走，就退回並 ack。回 Some＝留在信箱
-    pub(super) async fn hold_for_self_pull(&mut self, m: &Mail, to: &str) -> Option<String> {
+    pub(super) async fn hold_for_self_pull(&mut self, m: &Mail, partner: &PartnerId) -> Option<String> {
+        let to = self.shown_of(partner);
         let first = *self.self_pull_first.entry(m.id.clone().into()).or_insert(m.sent_ms.unwrap_or(self.now));
         let from_agent = m.from_agent.clone().unwrap_or_default();
         let quiet = m.is_system_notice() || m.has_legacy_notice_mark();
@@ -35,17 +36,16 @@ impl Core {
         if self.self_pull_first.len() > 2000 {
             self.self_pull_first.retain(|k, _| k.as_str() == m.id);
         }
-        if !quiet && self.self_pull_told.insert(format!("{}/{}->{to}", m.from_node, from_agent)) {
+        if !quiet && self.self_pull_told.insert((o.sender(), partner.clone())) {
             let text = format!("「{to}」要自己收信：信已經放進它的信箱，它來收時才會看到，可能比較晚。最多放 {} 小時，沒收走就退回給你。", AWAIT_GRACE_MS / 3_600_000);
             self.send_back(&o, &text, None, Some(false)).await;
         }
         Some(to.to_string())
     }
 
-    /// 退回時的說明：重開前有在線、等過寬限期還沒回來的，講明等了多久
-    pub(super) fn unreachable_note(&self, name: &str) -> String {
-        let who = self.partners_seen(name);
-        if !self.not_seen_since_restart(&who) {
+    /// 退回時的說明：重開前有在線、等過寬限期還沒回來的，講明等了多久。`who`＝收件位址在目錄裡對得到的那幾位（見 [`Core::partners_seen`]）
+    pub(super) fn unreachable_note(&self, who: &[PartnerId]) -> String {
+        if !self.not_seen_since_restart(who) {
             return String::new();
         }
         if self.now.saturating_sub(self.started_at) >= AWAIT_GRACE_MS {

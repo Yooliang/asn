@@ -7,10 +7,13 @@ import path from 'node:path'
 import { createOpRunner, makeOpRun, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { OP_DONE_HIDE_MS, OP_GIVE_UP_MS, OP_PROGRESS_TEXT, OP_UNCONFIRMED_HIDE_MS, progressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { hideAfterMs, runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { buildArchiveRequest, runArchive } from '../../ui/lib/partner/archive.mjs'
+import { PID, fid } from '../fake-relay.mjs'
 
 const root = new URL('../../', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n')
-const F = (node, agent) => ({ id: `${node}/${agent}`, node, agent, nick: agent, status: 'online', engine: 'claude', device: '設備' })
+// 好友帶夥伴代號（#2479）：對話鍵＝「節點/代號」，操作請求與封存請求都用代號認人
+const F = (node, agent) => ({ id: fid(node, agent), node, partnerId: PID(node, agent), agent, nick: agent, status: 'online', engine: 'claude', device: '設備' })
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(new URL(dir, root), { withFileTypes: true })) {
@@ -130,7 +133,7 @@ test('#1800 手機與電腦共用同一份元件與文字：按鈕字只來自 O
   }
   assert.match(js, /OP_PROGRESS_TEXT/)
   // 進度的狀態（重試、幾秒後消失）只有一份實作：runBanner／hideAfterMs 在 mobile-ops.mjs，兩邊都從那裡取
-  assert.match(ui, /from '\.\.\/mobile\/mobile-ops\.mjs'/); assert.match(js, /opRunner\.move\(f\.id, next\)/, '手機改名後倒數也由 runner 搬，不另設計時器')
+  assert.match(ui, /from '\.\.\/mobile\/mobile-ops\.mjs'/); assert.doesNotMatch(js, /opRunner\.move\(/, '改名不換鍵（對話鍵是夥伴代號），手機不用搬進度與倒數，也不另設計時器')
   assert.doesNotMatch(ui + js, /OP_DONE_HIDE_MS|6000\) *\/\/ 成功/, '消失時間不在兩邊各寫一份')
 })
 
@@ -157,11 +160,48 @@ test('#1800 封存失敗：狀態列沒有重試鈕，但 runner.retry 仍會讓
     const b = runBanner(state.runs[f.id])
     assert.equal(b.phase, 'failed'); assert.equal('retry' in b, false); assert.equal(b.hideMs, 0)
     assert.equal(calls.length, 1)
+    assert.deepEqual(calls[0], { node: 'H', partner_id: PID('H', '小文'), archived: true }, '封存請求用夥伴代號認人')
     await runner.retry(f.id)
     assert.equal(calls.length, 2, '按重試後後台再收到一次')
+    assert.deepEqual(calls[1], calls[0], '重試送一樣的內容')
     assert.equal(state.runs[f.id].view.phase, 'done')
     assert.ok(logs.some(l => /封存失敗/.test(l)))
   })
+})
+
+test('#2479 封存：還沒有夥伴代號的好友不送請求，直接說還沒登記好；程式條目（本來就沒有代號）同樣封存不了', async () => {
+  const calls = []
+  const api = { partnerArchive: async b => { calls.push(b); return { ok: true } } }
+  const noCode = { ...F('H', '小文'), partnerId: undefined }
+  const r = await runArchive(api, noCode, true)
+  assert.deepEqual(r, { ok: false, text: '這位夥伴還沒登記好，暫時不能封存；稍後再試' })
+  assert.deepEqual(calls, [], '沒有代號就不打後台')
+  assert.deepEqual(buildArchiveRequest(F('H', '小文'), true), { node: 'H', partner_id: PID('H', '小文'), archived: true })
+  assert.deepEqual(buildArchiveRequest(F('H', '小文'), false), { node: 'H', partner_id: PID('H', '小文'), archived: false })
+  const ok = await runArchive(api, F('H', '小文'), true)
+  assert.equal(ok.ok, true); assert.equal(calls.length, 1)
+})
+
+test('#2479 改名不換鍵：改名成功後進度與倒數仍在同一個鍵上（代號不變），不需要搬', async () => {
+  const state = { runs: {} }
+  let t = 0, seq = 0
+  const timers = new Map()
+  const run = async (a, f, op, input, o) => { const v = { phase: 'done', done: true, text: '已改名。' }; o.onUpdate(v); return v }
+  const runner = createOpRunner({ api: {}, state, run, now: () => t, setTimer: (fn, ms) => { timers.set(++seq, { fn, ms }); return seq }, clearTimer: id => timers.delete(id) })
+  const f = F('H', '舊名')
+  await runner.start(f, 'rename', { newName: '新名' })
+  t += 1000
+  // 名單改好名字之後，同一位的鍵還是同一個
+  const renamed = { ...f, agent: '新名', nick: '新名' }
+  assert.equal(renamed.id, f.id)
+  assert.deepEqual(Object.keys(state.runs), [renamed.id], '進度還在同一格')
+  runner.hold(renamed.id)
+  assert.equal(timers.size, 0, '用同一個鍵 hold 得到')
+  t += 60_000
+  assert.ok(state.runs[renamed.id], '按著不消失')
+  runner.release(renamed.id)
+  assert.deepEqual([...timers.values()].map(x => x.ms), [OP_DONE_HIDE_MS - 1000], '剩餘時間照舊，不是整段重來')
+  assert.equal(runner.runFor(renamed.id).op, 'rename')
 })
 
 test('#1800 連按只認最後一次：舊的最後才回來，畫面仍是新的、舊的不會排自動消失', async () => {

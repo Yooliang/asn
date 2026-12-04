@@ -163,7 +163,7 @@ test('夥伴的 repo：只有電腦版的一對一、本機視窗才去查；查
   assert.match(pane, /partnerRepo\.value = parseRepo\(r\) \? r : ''/, '查到的要驗過')
   assert.match(pane, /const refCtx = computed\(\(\) => \(isRoom\.value \? \{ room: true, \.\.\.refRange\(props\.log, props\.friend\?\.lastSeq\) \} : \{ room: false, repo: partnerRepo\.value \}\)\)/)
   assert.match(pane, /const url = githubUrl\(ref\.repo, ref\.n\)/, '點的時候再驗一次才開')
-  assert.match(rd('lib/core/tauri.mjs'), /partnerRepo: name => invoke\('partner_repo', \{ name \}\)/)
+  assert.match(rd('lib/core/tauri.mjs'), /partnerRepo: partnerId => invoke\('partner_repo', \{ partnerId \}\)/)
   assert.doesNotMatch(rd('pages/m/m.js'), /partner_repo|partnerRepo/)
 })
 

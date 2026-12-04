@@ -36,11 +36,11 @@ pub struct Env {
     pub is_claude: Arc<dyn Fn(u32) -> bool + Send + Sync>,
     /// 程序建立時間（毫秒）；查不到＝None。用來核對「接進收發室的視窗」登記的程序還是不是同一個
     pub started: Arc<dyn Fn(u32) -> Option<u64> + Send + Sync>,
-    /// 這個平台的程序建立時間夠準，可以拿來確認名字對照檔的來源與新鮮度（正式值見 [`started_confirm_supported`]）；
-    /// 不行就一律用視窗現名
+    /// 這個平台的程序建立時間夠準，可以拿來確認目錄快照檔的來源與新鮮度（正式值見 [`started_confirm_supported`]）；
+    /// 不行就當認不到夥伴代號
     pub started_confirm: bool,
     /// 這個 pid 的執行檔是不是 asn（`Some(true)`）；不是＝`Some(false)`、查不到＝`None`。
-    /// 名字對照檔裡記的橋，要確實是 asn 的程序才算數（兩種不是都用視窗現名）
+    /// 目錄快照檔裡記的橋，要確實是 asn 的程序才算數（兩種不是都當認不到夥伴代號）
     pub is_asn: Arc<dyn Fn(u32) -> Option<bool> + Send + Sync>,
     /// recv --watch 的輪詢間隔（ASN_RECV_POLL_MS）
     pub poll_ms: u64,
@@ -60,8 +60,6 @@ pub struct Env {
     pub inbox_name: Option<String>,
     /// 指令前綴（附件下載、群組翻頁提示用）；None＝用 [`crate::cli::cmd_prefix`]
     pub cmd_prefix: Option<String>,
-    /// 名單顯示開關（正式值固定是 `name_gate::display_effective()`）；關著時 asn-cli 不讀名字對照檔
-    pub show_effective: bool,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -82,8 +80,8 @@ pub fn unattended_enabled(raw: Option<&str>, inbox_dir_exists: bool, is_windows:
     on && inbox_dir_exists && !is_windows
 }
 
-/// 程序建立時間能不能拿來確認名字對照檔：Windows 是毫秒精度；Linux 只到秒（同一秒內重用編號分不出來），
-/// 其他平台查不到，所以只有 Windows 算數，其餘一律用視窗現名
+/// 程序建立時間能不能拿來確認目錄快照檔：Windows 是毫秒精度；Linux 只到秒（同一秒內重用編號分不出來），
+/// 其他平台查不到，所以只有 Windows 算數，其餘一律當認不到夥伴代號
 pub const fn started_confirm_supported() -> bool {
     cfg!(windows)
 }
@@ -127,7 +125,6 @@ impl Env {
             unattended: unattended_enabled(var("ASN_CLI_UNATTENDED").as_deref(), crate::inbox_mode::inbox_dir(&home_info_primary).is_dir(), cfg!(windows)),
             inbox_name: var("ASN_INBOX_NAME").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             cmd_prefix: None,
-            show_effective: crate::bridge::name_gate::display_effective(),
         }
     }
 

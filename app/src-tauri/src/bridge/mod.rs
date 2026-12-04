@@ -16,8 +16,7 @@ pub mod launcher;
 pub mod compact;
 pub mod lock;
 pub mod name_gate;
-pub mod name_files;
-pub mod name_map;
+pub mod directory_snapshot;
 pub mod alert_key;
 pub mod login_alert;
 pub mod wait_alert;
@@ -54,7 +53,7 @@ mod start_run;
 #[allow(unused_imports)]
 use self::start_run::{LoopDone, NoWorker, now};
 #[allow(unused_imports)]
-pub use self::start_run::{Running, StartError, run_loop, start_shared, start_with};
+pub use self::start_run::{Running, StartError, run_loop, start_with};
 #[allow(unused_imports)]
 #[cfg_attr(not(test), allow(dead_code))]
 pub use self::start_run::{start};
@@ -266,9 +265,6 @@ pub struct Manager {
     work_dir: PathBuf,
     data_dir: PathBuf,
     inner: Mutex<Inner>,
-    /// 名字對照表（ASN 用的名字 ↔ 視窗現名）：橋每次啟動都用這一份，所以橋重啟也不會換掉；本機視窗清單（`local_windows`）只讀它。
-    /// 寫入只在橋裡的 `Core::replace_name_map`
-    names: name_map::SharedNames,
     /// 測試用：換掉遠端開視窗的環境（假設定、假視窗程式）與調整橋設定（假 claude）
     launch_env: Option<Arc<dyn LaunchEnv>>,
     tweak: Mutex<Option<Box<dyn Fn(&mut Config) + Send>>>,
@@ -283,12 +279,7 @@ struct Inner {
 
 impl Manager {
     pub fn new(relay: Option<Arc<Relay>>, anon_url: Option<String>, node: String, work_dir: PathBuf, data_dir: PathBuf) -> Manager {
-        Manager { relay, anon_url, node, work_dir, data_dir, inner: Mutex::new(Inner::default()), names: Default::default(), launch_env: None, tweak: Mutex::new(None) }
-    }
-
-    /// 共用的名字對照表（Arc，不是副本）：讀它來把視窗現名換成 ASN 用的名字
-    pub fn names(&self) -> name_map::SharedNames {
-        self.names.clone()
+        Manager { relay, anon_url, node, work_dir, data_dir, inner: Mutex::new(Inner::default()), launch_env: None, tweak: Mutex::new(None) }
     }
 
     /// 現在這個橋的夥伴目錄（唯讀把手，寫目錄的權杖不在這裡）：畫面命令照夥伴代號找人用。橋沒在跑＝`None`
@@ -382,7 +373,7 @@ impl Manager {
             f(&mut cfg);
         }
         let env: Arc<dyn LaunchEnv> = self.launch_env.clone().unwrap_or_else(|| Arc::new(launcher::SystemEnv::new(self.data_dir.clone())));
-        match start_shared(cfg, relay, self.anon_url.clone(), Some(env), Some(self.names.clone())) {
+        match start_with(cfg, relay, self.anon_url.clone(), Some(env)) {
             Ok(r) => {
                 g.running = Some(r);
                 if let Some(rl) = &self.relay {
@@ -540,9 +531,6 @@ impl Manager {
         if let Some(r) = r {
             r.stop();
         }
-        // 橋真的停了：畫面不該留著舊對映（H4b）。重啟（`drain_for_relaunch`、`resume_after_failed_relaunch`）不走這裡，
-        // 表留著，新橋換上後第一輪整份換掉，所以重啟到第一輪之間不會閃「離線」
-        self.names.invalidate();
     }
 
     /// ASN 結束時：只關自己啟動的 worker

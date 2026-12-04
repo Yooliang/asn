@@ -74,6 +74,8 @@ impl Running {
 
     /// 結束：停掉迴圈與門鈴，關掉自己啟動的 worker（只關記下的 PID），刪 mailbox.pid，釋放鎖（只刪自己的 bridge.pid）
     pub fn stop(&self) {
+        // 終端服務手上那份目錄把手先收回（要在釋放收信鎖之前，下一個橋才不會被這一步清掉它剛交進去的）
+        crate::launch::term::hand_directory(None);
         self.shutdown.notify_one();
         for t in &self.tasks {
             t.abort();
@@ -104,11 +106,6 @@ pub fn start(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>) -> Result
 
 /// 同 [`start`]，launch_env 有值就接上遠端開視窗（第三段）
 pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>) -> Result<Running, StartError> {
-    start_shared(cfg, relay, anon_url, launch_env, None)
-}
-
-/// 同 [`start_with`]；`names` 有值就讓橋的名字對照表用這一份（`Manager` 持有、本機視窗清單讀同一份，#2498 H4a），沒有就橋自己一份
-pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>, names: Option<name_map::SharedNames>) -> Result<Running, StartError> {
     let lock = lock::BridgeLock::acquire(&cfg.work_dir, std::process::id(), lock::holder_alive(&cfg.work_dir)).map_err(|e| match e {
         lock::LockError::HeldBy(p) => StartError::HeldBy(p),
         lock::LockError::Io(m) => StartError::Other(format!("拿不到收信鎖：{m}")),
@@ -154,10 +151,6 @@ pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, la
     let wake = Arc::new(Notify::new());
     let shutdown = Arc::new(Notify::new());
     let mut core = Core::new(cfg.clone(), relay.clone(), sink, &nonce, log.clone(), alive.clone(), crate::heartbeat::now_ms());
-    // 對照表換成 Manager 持有的那一份（要在接上 PartnerOps 之前，它才跟著讀同一份）
-    if let Some(n) = names {
-        core.share_names(n);
-    }
     // 遠端開視窗：視窗名單（本機 session ＋ ASN 自己的視窗名）給「不重名」與「等它出現」用
     let launched_rx = launch_env.map(|env| {
         let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());
@@ -221,6 +214,8 @@ pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, la
     let directory_health = core.directory_health();
     let keyless = core.keyless_state();
     let directory = Some(core.directory_handle());
+    // 終端服務也拿一份唯讀把手（#2479 S1a）；停橋時由 `Running::stop` 收回
+    crate::launch::term::hand_directory(directory.clone());
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done_guard = LoopDone(loop_done.clone());

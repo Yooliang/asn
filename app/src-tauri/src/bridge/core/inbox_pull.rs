@@ -35,7 +35,7 @@ impl Core {
     pub(super) async fn pull_once(&mut self) -> Result<(), String> {
         // 寄給 ASN 自己視窗（含 7 天內舊名）的信橋不收（留給 ASN 畫面收），一律請後台別放進這份信箱，免得它們塞滿一頁、擋住後面寄給別人的信
         let mut exclude = self.relay.active_names();
-        let mut done: HashSet<String> = HashSet::new();
+        let mut done: crate::key_tables::MailIdSet = HashSet::new();
         for round in 0..INBOX_ROUNDS {
             let v = match self.relay.api(&crate::relay::inbox_action(&exclude), None).await {
                 Ok(v) => v,

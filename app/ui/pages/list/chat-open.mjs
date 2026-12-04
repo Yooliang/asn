@@ -162,9 +162,9 @@ function openNoticeFromChat() {
   return openNoticeRow(ui.mode === 'merged' ? (noticeAll.value[0]?.key ?? '') : '')
 }
 
-// 群組裡點成員（#1515）：換成一對一夥伴 id，在夥伴名單裡就照從名單點進去一樣開（整合模式開分頁、分離模式開視窗）；不在名單回 false（畫面自己說明）
-export function openMember(key) {
-  const id = memberFriendId(key, core.friends)
+// 群組裡點成員（#1515）：用成員的夥伴代號換成一對一夥伴 id，在夥伴名單裡就照從名單點進去一樣開（整合模式開分頁、分離模式開視窗）；找不到回 false（畫面自己說明）
+export function openMember(key, partnerId) {
+  const id = memberFriendId(key, partnerId, core.friends)
   if (!id) return false
   void openChat(id)
   return true

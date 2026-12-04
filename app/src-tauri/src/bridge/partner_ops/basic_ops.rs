@@ -85,8 +85,9 @@ impl PartnerOps {
         ok(if kept { "已結束 Claude；原本的終端機分頁會留下" } else { "已關閉視窗" }, Some(json!({ "pid": t.pid, "kept_terminal": kept })))
     }
 
-    /// 關掉目標、照 `argv` 開新視窗、等同名的新視窗出現。new_sid_required＝新視窗的 sessionId 必須和舊的不同（轉交）
-    pub(super) fn reopen(&self, op: Option<&Op>, t: &switch::Target, new_name: &str, argv: Vec<String>, new_sid_required: bool) -> OpResult {
+    /// 關掉目標、照 `argv` 開新視窗、等同名的新視窗出現。new_sid_required＝新視窗的 sessionId 必須和舊的不同（轉交）。
+    /// `partner`＝這一位夥伴的代號（逾時時照它問讀畫面的判斷，看新視窗是不是卡在確認畫面；沒有就只回原句）
+    pub(super) fn reopen(&self, op: Option<&Op>, partner: Option<&PartnerId>, t: &switch::Target, new_name: &str, argv: Vec<String>, new_sid_required: bool) -> OpResult {
         let os = self.env.os();
         let (host, allowed, in_wt) = match self.guard(t) {
             Ok(g) => g,
@@ -96,11 +97,11 @@ impl PartnerOps {
             Ok(p) => p,
             Err(e) => return failed(e),
         };
-        // 這裡的 `==` 刻意不換成問對照表（#2498 3c-2）：兩邊都是 sessions 檔裡的現名（`t.name` 來自 `switch::resolve` 讀 sessions 檔，
-        // `new_name` 是我們自己放進命令列的名字），要的是「逐字相同」；換成 `same_name` 只會把全形空格與半形空格不同的名字誤當同一個
+        // 這裡刻意問逐字相同的 `same_raw_name`、不問 `window_called`（#2498 3c-2）：兩邊都是 sessions 檔裡的現名（`t.name` 來自 `switch::resolve` 讀 sessions 檔，
+        // `new_name` 是我們自己放進命令列的名字）；換成 `same_name` 只會把全形空格與半形空格不同的名字誤當同一個
         let old_pids: HashSet<u32> = console::read_sessions(&self.dirs.sessions)
             .iter()
-            .filter(|s| matches!(s.get("name").and_then(Value::as_str), Some(n) if n == t.name || n == new_name))
+            .filter(|s| s.get("name").and_then(Value::as_str).is_some_and(|n| Self::same_raw_name(n, &t.name) || Self::same_raw_name(n, new_name)))
             .filter_map(|s| s.get("pid").and_then(Value::as_u64).map(|p| p as u32))
             .collect();
         if let Some(o) = op {
@@ -127,7 +128,7 @@ impl PartnerOps {
         let appeared = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || {
             for s in console::read_sessions(&self.dirs.sessions) {
                 // 等新視窗：現名對我們放進命令列的名字，逐字比（理由同上，不問對照表）
-                if s.get("name").and_then(Value::as_str) != Some(new_name) || s.get("kind").and_then(Value::as_str).map(|k| k != "interactive").unwrap_or(false) {
+                if !s.get("name").and_then(Value::as_str).is_some_and(|n| Self::same_raw_name(n, new_name)) || s.get("kind").and_then(Value::as_str).map(|k| k != "interactive").unwrap_or(false) {
                     continue;
                 }
                 let Some(p) = s.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()) else { continue };
@@ -152,7 +153,8 @@ impl PartnerOps {
                     Some(n) => format!("{n}；新視窗已送出，但一直沒看到同名的新視窗出現"),
                 };
                 // 讀畫面看到新視窗卡在信任資料夾／略過權限同意：接在原句後面講清楚要本人到終端自己選
-                match crate::launch::stuck_notice::message_for(new_name, self.env.screen_code(new_name)) {
+                let code = partner.and_then(|p| self.env.screen_code(p));
+                match crate::launch::stuck_notice::message_for(&DisplayName::new(new_name), code) {
                     Some(m) => unconfirmed(format!("{base}。{m}")),
                     None => unconfirmed(base),
                 }
@@ -170,11 +172,11 @@ impl PartnerOps {
         if !is_compliant(new) {
             return failed("新名字不合規則");
         }
-        if same_name(new, &t.name) {
+        if Self::window_called(new, &t.name) {
             return failed("新名字和目前的一樣");
         }
-        // 現名或 ASN 用的名字撞到別的活視窗都不行；目標自己的 ASN 用的名字不算（改成它正是離開「名字待改」的做法）
-        if self.claude_name_taken(new, Some(t.pid)) {
+        // 撞到別的活視窗的名字不行；目標自己不算
+        if self.typed_name_in_use(new, NameScope::Claude { except_pid: Some(t.pid) }) {
             return failed(format!("已經有叫「{}」的視窗", clean(new, PARTNER_NAME_MAX)));
         }
         if !self.env.allow_remote() {
@@ -190,7 +192,7 @@ impl PartnerOps {
             Err(e) => return failed(e),
         };
         let argv = switch::rewrite_args_opts(&t2.args, Some(&t2.session_id), new, switch::current_model(&t2.args).as_deref(), None);
-        self.reopen(None, &t2, new, argv, false)
+        self.reopen(None, self.partner_of(&op.partner_id).as_ref(), &t2, new, argv, false)
     }
 
     pub(super) fn model(&self, op: &Op, t: switch::Target) -> OpResult {
@@ -212,7 +214,10 @@ impl PartnerOps {
         if let Err(e) = self.guard(&t2) {
             return failed(e);
         }
-        let req = SwitchRunReq { name: t2.name.clone(), pid: t2.pid, session_id: t2.session_id.clone(), model: op.model.clone() };
+        let Ok(partner) = op.partner_id.parse::<PartnerId>() else {
+            return failed(addressed::UNKNOWN_PARTNER);
+        };
+        let req = SwitchRunReq::of_window(partner, t2.pid, t2.session_id.clone(), op.model.clone());
         let env = self.env.clone();
         let v = switch::run_with(self.env.os(), &self.dirs.sessions, &req, &move |plan| env.launch(plan), &self.env.timing());
         if v.get("ok").and_then(Value::as_bool) == Some(true) {

@@ -3,6 +3,7 @@
 //! 本人按了之後 ASN 收到「/asn-close-dup <pid>」，只關那一個 pid（見 partner_ops/dup.rs）。
 //! 原信留在信箱不 ack，剩一個視窗時下一輪收信自動照常轉交（＝自動重送）；等太久就說明沒送出、請再寄一次。
 //! 判斷「同名」只看還活著、而且還是當初那個程序的 sessions 記錄（殘檔不算，見 roster::read_sessions_with）。
+use crate::partner::id::DisplayName;
 
 /// 本人按「關掉」時寄出的指令名（`/asn-close-dup <pid>`；只認本人簽章的信，見 slash.rs）
 pub const CLOSE_CMD: &str = "asn-close-dup";
@@ -60,14 +61,14 @@ pub fn mark_line(wins: &[DupWin]) -> String {
 }
 
 /// 給寄件人的說明。with_buttons＝寄件人是本人（看得到按鈕、按了會以本人簽章寄回指令）；AI 寄件人只拿文字
-pub fn notice_text(name: &str, wins: &[DupWin], now_ms: u64, with_buttons: bool) -> String {
+pub fn notice_text(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_buttons: bool) -> String {
     let n = wins.len();
     let count = if n == 2 { "兩".to_string() } else { n.to_string() };
     let same = same_conversation(wins);
     let mut out = if same {
-        format!("「{name}」同一段對話開了{count}個視窗，這封信沒送出。\n")
+        format!("「{shown}」同一段對話開了{count}個視窗，這封信沒送出。\n")
     } else {
-        format!("這台電腦有{count}個視窗都叫「{name}」，這封信沒送出。\n")
+        format!("這台電腦有{count}個視窗都叫「{shown}」，這封信沒送出。\n")
     };
     out.push_str(if with_buttons {
         "請按下面的「關掉」關掉其中一個，剩一個時會自動重送。\n"
@@ -96,8 +97,8 @@ pub fn notice_text(name: &str, wins: &[DupWin], now_ms: u64, with_buttons: bool)
 }
 
 /// 等太久還是同名：說明這封沒送出
-pub fn expired_text(name: &str) -> String {
-    format!("「{name}」一直有兩個視窗，這封信沒送出，請關掉一個後再寄一次。")
+pub fn expired_text(shown: &DisplayName) -> String {
+    format!("「{shown}」一直有兩個視窗，這封信沒送出，請關掉一個後再寄一次。")
 }
 
 /// `/asn-close-dup <pid>` 的參數：只收一個正整數
@@ -159,7 +160,7 @@ mod tests {
     #[test]
     fn 同一段對話_講清楚兩個視窗_建議留_asn_開的_附按鈕記號() {
         let wins = [w(1234, "s1", 180, true, true), w(5678, "s1", 10, false, false)];
-        let t = notice_text("甲", &wins, NOW, true);
+        let t = notice_text(&DisplayName::new("甲"), &wins, NOW, true);
         assert!(t.starts_with("「甲」同一段對話開了兩個視窗，這封信沒送出。"), "{t}");
         assert!(t.contains("1. 約 3 小時前開的，ASN 開的，有遠端控制"), "{t}");
         assert!(t.contains("2. 約 10 分鐘前開的，自己開的，沒有遠端控制"), "{t}");
@@ -172,7 +173,7 @@ mod tests {
     #[test]
     fn 不同對話同名_換說法_不提_resume() {
         let wins = [w(1, "s1", 5, false, false), w(2, "s2", 5, false, false)];
-        let t = notice_text("甲", &wins, NOW, true);
+        let t = notice_text(&DisplayName::new("甲"), &wins, NOW,true);
         assert!(t.starts_with("這台電腦有兩個視窗都叫「甲」"), "{t}");
         assert!(!t.contains("/resume") && !t.contains("建議留下"), "{t}");
     }
@@ -180,14 +181,14 @@ mod tests {
     #[test]
     fn ai_寄件人_沒有按鈕記號_改請主人處理() {
         let wins = [w(1, "s1", 5, true, true), w(2, "s1", 5, false, false)];
-        let t = notice_text("甲", &wins, NOW, false);
+        let t = notice_text(&DisplayName::new("甲"), &wins, NOW,false);
         assert!(!t.contains(MARK_PREFIX) && t.contains("請這台電腦的主人"), "{t}");
     }
 
     #[test]
     fn 兩個都是_asn_開的_不亂建議() {
         let wins = [w(1, "s1", 5, true, true), w(2, "s1", 5, true, true), w(3, "s1", 1, false, false)];
-        let t = notice_text("甲", &wins, NOW, true);
+        let t = notice_text(&DisplayName::new("甲"), &wins, NOW,true);
         assert!(t.contains("開了3個視窗") && !t.contains("建議留下"), "{t}");
     }
 

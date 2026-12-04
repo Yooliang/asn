@@ -167,8 +167,8 @@ fn 安裝中_不在也不重開_記號超過_30_分鐘不理_在跑時照常() {
 #[test]
 fn 安裝程式掛勾_動手前寫安裝中記號_裝完刪掉_檔名一致() {
     let nsh = include_str!("../../installer-hooks.nsh").replace("\r\n", "\n");
-    let body = |name: &str| {
-        let start = nsh.find(&format!("!macro {name}\n")).unwrap_or_else(|| panic!("少了 {name}"));
+    let body = |hook: &str| {
+        let start = nsh.find(&format!("!macro {hook}\n")).unwrap_or_else(|| panic!("少了 {hook}"));
         let rest = &nsh[start..];
         rest[..rest.find("!macroend").unwrap()].to_string()
     };

@@ -684,8 +684,8 @@ fn 守門_入口只有畫面的命令_橋_cli_手機都接不到() {
 }
 
 /// 函式本體（從 pub fn 名字到下一個空行加右大括號）
-fn body_of<'a>(code: &'a str, name: &str) -> &'a str {
-    let at = code.find(&format!("pub fn {name}(")).unwrap_or_else(|| panic!("找不到 {name}"));
+fn body_of<'a>(code: &'a str, func: &str) -> &'a str {
+    let at = code.find(&format!("pub fn {func}(")).unwrap_or_else(|| panic!("找不到 {func}"));
     code[at..].split("\n}\n").next().unwrap()
 }
 

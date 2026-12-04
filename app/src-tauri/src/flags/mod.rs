@@ -109,14 +109,14 @@ pub struct Flag {
 impl Flag {
     pub const fn new(
         kind: Kind,
-        name: &'static str,
+        key: &'static str,
         legacy: Option<&'static str>,
         default: &'static str,
         purpose: &'static str,
         readers: &'static [&'static str],
         pin: Pin,
     ) -> Flag {
-        Flag { name, legacy, kind, secret: false, default, purpose, readers, pin, typed: Typed::None }
+        Flag { name: key, legacy, kind, secret: false, default, purpose, readers, pin, typed: Typed::None }
     }
 
     /// 指定型別化讀取規格

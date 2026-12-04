@@ -19,7 +19,7 @@
 
 | 路 | 進入點 | 改法 |
 |---|---|---|
-| 開新夥伴（本機） | `partner_launch_local`（`local.rs:11`） | 參數照舊由 `build_spawn_spec`／`apply_resume_real` 組；開窗改走 WezTerm |
+| 開新夥伴（本機） | `partner_launch_local`（`local.rs:11`） | 參數照舊由 `build_spawn_spec` 組（開新夥伴一律是新對話，不依名字接舊的）；開窗改走 WezTerm |
 | 開新夥伴（手機／遠端） | `bridge/launcher.rs:192` → `start_remote_window`（`local.rs:132`） | 同上 |
 | 接回對話（喚醒） | `bridge/partner_ops.rs:1342 resume` → `switch::real_launch` | 同上；`--resume <sid> -n 名字` 不變 |
 | 換模型重開、改名退路 | `switch::run_with`（`switch.rs:577`）、`partner_ops.rs:1227 reopen` | 關舊（見 1.3）後開新，開窗走 WezTerm |

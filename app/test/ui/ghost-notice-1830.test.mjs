@@ -82,7 +82,8 @@ test('#1830 守門：手機與電腦的設備列都經過同一個過濾函式 d
 test('#1830 守門：isDeviceLiveStatus（stopped 也算在線）只有設備層級的檔案可以引用，不能拿來判斷夥伴能不能收信', () => {
   // 搬進 pages/<頁>/、lib/<組>/ 後（#2479 畫面批）：搬前掃 ui/ 根的 .js、ui/lib/ 這一層、scripts/；現在對應 pages/<頁>/ 裡跟頁同名的 .js（同資料夾的子模組不掃，和搬前一樣）、themes/、lib/<組>/、scripts/
   const ui = new URL('../../ui/', import.meta.url)
-  const dirs = ['../../ui/themes/', ...readdirSync(new URL('pages/', ui)).map(p => `../../ui/pages/${p}/`), ...readdirSync(new URL('lib/', ui)).map(g => `../../ui/lib/${g}/`), '../smoke/', '../smoke/lib/', '../smoke/shots/', '../../../release/', '../../../build/', '../../../build/lib/', '../../../ci/', '../../../plugins/aegis/']   // 4b：原本 scripts/ 第一層的腳本搬到這幾個資料夾
+  // lib/ 第一層現在也有單檔（partner-id.mjs）：只把資料夾當「組」展開，lib/ 這一層本身也掃（單檔照樣檢查）
+  const dirs = ['../../ui/themes/', '../../ui/lib/', ...readdirSync(new URL('pages/', ui)).map(p => `../../ui/pages/${p}/`), ...readdirSync(new URL('lib/', ui), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => `../../ui/lib/${e.name}/`), '../smoke/', '../smoke/lib/', '../smoke/shots/', '../../../release/', '../../../build/', '../../../build/lib/', '../../../ci/', '../../../plugins/aegis/']   // 4b：原本 scripts/ 第一層的腳本搬到這幾個資料夾
   const allowed = new Set(['roster.mjs', 'device-order.mjs', 'partner-launch-ui.mjs', 'tabs.mjs', 'mobile-launch.mjs'])   // 都是設備層級的用途（設備在線、頁籤排序、開新夥伴的設備清單）
   const users = []
   for (const d of dirs) {

@@ -5,6 +5,7 @@
 import { ARGON_HIGH_GUARD_JS, AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, NOTE_ON_FAIL_GUARD_JS, NOTE_READY_GUARD_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 import { GEM_GONE, GEM_OK, agyModels } from '../smoke-agy.mjs'
 import { deskMe, storeWithMe } from '../smoke-me.mjs'
+import { fid } from '../smoke-codes.mjs'
 
 const NO_INPUT_FALLBACK_GUARD_JS = `if (!input() || select()) return fail('讀不到時應退回輸入框');`
 
@@ -108,7 +109,7 @@ export default {
       const rg = k === 'agy-remote-unavailable' ? GEM_GONE : GEM_OK
       return {
         relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }] },
-        store_load: storeWithMe(t, deskMe({ tabs: ['Q/demo'] })),
+        store_load: storeWithMe(t, deskMe({ tabs: [fid('Q', 'demo')] })),
         relay_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [{ id: 'gemini', engine: 'acp', mode: 'background' }], cwd_allow: ['D:/work'], launch_model: true, models: [rg] } }] },
         agent_models: { models: [] },
       }

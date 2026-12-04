@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { esc, stripReplyHead } from '../../ui/lib/chat/text.mjs'
 import { memStore } from '../helpers.mjs'
-import { U } from '../fake-relay.mjs'
+import { U, PID, fid } from '../fake-relay.mjs'
 
 const HEAD = '[回覆 id=e01a2ae7-e649-4ff7-8bfb-58733b49fe57 → H/家用機]'
 
@@ -33,14 +33,14 @@ test('stripReplyHead：剝掉後仍要經 esc 才顯示', () => {
 })
 
 test('收信：回信開頭的抬頭不進對話記錄也不進通知（外殼加抬頭一起剝）', async () => {
-  const msg = { id: U(1), from_node: 'W', from_agent: 'W-政策', to_node: 'T', to_agent: '新名', created_at: '2026-10-20T08:00:00Z', expects_reply: true,
+  const msg = { id: U(1), from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_node: 'T', to_agent: '新名', created_at: '2026-10-20T08:00:00Z', expects_reply: true,
     body: `<\\cross-session-message from="x">\n${HEAD} 家用正見現在不算忙\n<\\/cross-session-message>` }
   const transport = { list: async () => ({ members: [] }), inbox: async () => ({ messages: [msg] }), ack: async () => {}, send: async () => ({}) }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: '新名' })
   const notes = []
   core.on('notify', n => notes.push(n))
   await core.pull('test')
-  assert.equal(core.logOf('W/W-政策')[0].text, '家用正見現在不算忙')
+  assert.equal(core.logOf(fid('W', 'W-政策'))[0].text, '家用正見現在不算忙')
   assert.equal(notes[0].line, '家用正見現在不算忙')
   await core.stop()
 })

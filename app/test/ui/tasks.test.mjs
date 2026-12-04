@@ -6,6 +6,7 @@ import { headerPsm, idleCountOf, taskCountOf, taskView } from '../../ui/lib/task
 import { buildFriends, psmOf } from '../../ui/lib/roster/roster.mjs'
 import { overlayLocal } from '../../ui/lib/partner/local-status.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { PID, fid, withCodes } from '../fake-relay.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -17,12 +18,14 @@ test('件數：從個人訊息的「背景工作 N 件」讀；沒有、怪格�
 })
 
 test('件數：遠端名單與本機現讀拿到的個人訊息都讀得到（不用動後台）', () => {
-  const [f] = buildFriends([{ id: 'W', name: '別台', agents: [{ name: 'a', status: 'busy', cwd_label: 'proj', detail: '背景工作 4 件' }] }], { selfNode: 'H', selfName: '我' })
+  const [f] = buildFriends([withCodes({ id: 'W', name: '別台', agents: [{ name: 'a', status: 'busy', cwd_label: 'proj', detail: '背景工作 4 件' }] })], { selfNode: 'H', selfName: '我' })
   assert.equal(taskCountOf(f.psm), 4)
   assert.equal(taskCountOf(psmOf({ detail: '背景工作 1 件' })), 1)
-  const friends = new Map([['H/a', { id: 'H/a', node: 'H', agent: 'a', status: 'online', psm: 'proj', engine: 'claude' }]])
-  const next = overlayLocal(friends, 'H', [{ name: 'a', status: 'busy', detail: '背景工作 2 件' }], new Map([['H/a', 'proj']]))
-  assert.equal(taskCountOf(next.get('H/a').psm), 2)
+  // 本機現讀的視窗帶夥伴代號，好友的鍵是「節點/代號」
+  const key = fid('H', 'a')
+  const friends = new Map([[key, { id: key, node: 'H', agent: 'a', partnerId: PID('H', 'a'), status: 'online', psm: 'proj', engine: 'claude' }]])
+  const next = overlayLocal(friends, 'H', [{ name: 'a', partner_id: PID('H', 'a'), status: 'busy', detail: '背景工作 2 件' }], new Map([[key, 'proj']]))
+  assert.equal(taskCountOf(next.get(key).psm), 2)
 })
 
 test('header：拿掉「背景工作 N 件」那段，其餘個人訊息照舊', () => {
@@ -73,7 +76,7 @@ test('閒置（#1368）：件數只算在跑的；閒置另外讀', () => {
   assert.equal(idleCountOf('背景工作 0 件・閒置 1 件'), 1)
   assert.equal(idleCountOf('背景工作 0 件・閒置 1 件・背景運行'), 1)
   for (const s of ['demo・背景工作 3 件', '', null, undefined, '閒置中', '我的閒置 3 件夾', '閒置 x 件']) assert.equal(idleCountOf(s), 0, String(s))
-  const [f] = buildFriends([{ id: 'W', name: '別台', agents: [{ name: 'a', status: 'busy', cwd_label: 'proj', detail: '背景工作 1 件・閒置 2 件' }] }], { selfNode: 'H', selfName: '我' })
+  const [f] = buildFriends([withCodes({ id: 'W', name: '別台', agents: [{ name: 'a', status: 'busy', cwd_label: 'proj', detail: '背景工作 1 件・閒置 2 件' }] })], { selfNode: 'H', selfName: '我' })
   assert.deepEqual([taskCountOf(f.psm), idleCountOf(f.psm)], [1, 2], '遠端名單一樣讀得到')
 })
 

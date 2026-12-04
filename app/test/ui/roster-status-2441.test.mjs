@@ -11,6 +11,7 @@ import { statusNote } from '../../ui/lib/roster/tabs.mjs'
 import { aiChoices } from '../../ui/lib/rooms/groups.mjs'
 import { infoRows } from '../../ui/lib/partner/partner-ops.mjs'
 import { memStore, sleep } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { withCodes } from '../fake-relay.mjs'
 
 const rd = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
 const logged = fn => {
@@ -50,10 +51,10 @@ test('statusOf：不認得的狀態＝狀態不明（不是線上），原始值
 })
 
 test('buildFriends：名單帶 login-required／quota／limit／不認得的值，friend.status 照實反映', () => {
-  const f = buildFriends([{ id: 'T', agents: [
+  const f = buildFriends([withCodes({ id: 'T', agents: [
     { name: 'T-甲', status: 'login-required' }, { name: 'T-乙', status: 'quota' }, { name: 'T-丙', status: 'limit' },
     { name: 'T-丁', status: 'zz-new-state-3' }, { name: 'T-戊', status: 'idle' }, { name: 'T-己' },
-  ] }], { selfNode: 'X', selfName: 'X-ASN' })
+  ] })], { selfNode: 'X', selfName: 'X-ASN' })
   assert.deepEqual(Object.fromEntries(f.map(x => [x.agent, x.status])), { 'T-甲': 'login-required', 'T-乙': 'quota', 'T-丙': 'quota', 'T-丁': 'unknown', 'T-戊': 'online', 'T-己': 'online' })
   for (const x of f) assert.equal(isDeviceLiveStatus(x.status), true, `${x.agent} 所在的設備是活的`)
 })
@@ -79,7 +80,7 @@ test('對話視窗：login-required 帶到 friend.status，「要重新登入」
   assert.equal(warnKind('unknown'), null, '狀態不明：只留名牌與灰字')
   assert.equal(warnKind('away'), 'status', '暫離照舊有說明')
   assert.equal(warnKind('online'), null)
-  const friend = buildFriends([{ id: 'T', name: '甲機', agents: [{ name: 'Gemini', status: 'login-required', engine: 'gemini' }] }], { selfNode: 'X', selfName: 'X-ASN' })[0]
+  const friend = buildFriends([withCodes({ id: 'T', name: '甲機', agents: [{ name: 'Gemini', status: 'login-required', engine: 'gemini' }] })], { selfNode: 'X', selfName: 'X-ASN' })[0]
   assert.equal(warnKind(friend.status), 'login')
   assert.match(loginNote(friend), /Gemini 需要重新登入/)
   const cp = jsSource('ui/lib/chat/chatpane.mjs')
@@ -92,7 +93,7 @@ test('對話視窗：login-required 帶到 friend.status，「要重新登入」
 
 test('「已經登入」通知：只在從離線或要重新登入變成真的能用時發；轉成要重新登入、額度用完、狀態不明不發', async () => {
   let agents = [{ name: 'T-甲', status: 'idle' }]
-  const transport = { list: async () => ({ members: [{ id: 'T', name: 'T機', agents }] }), inbox: async () => ({ messages: [] }), ack: async () => ({}), sentStatus: async () => [] }
+  const transport = { list: async () => ({ members: [withCodes({ id: 'T', name: 'T機', agents })] }), inbox: async () => ({ messages: [] }), ack: async () => ({}), sentStatus: async () => [] }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'S', windowName: 'S-ASN', now: () => 1 })
   const notes = []
   core.on('notify', n => { if (n.kind === 'login') notes.push(`${n.friend.agent}:${n.friend.status}`) })

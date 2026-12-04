@@ -10,7 +10,8 @@ import { asnByNode } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
-import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, friendId, isAsnWindow, mergeFriends } from '../roster/roster.mjs'
+import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, mergeFriends } from '../roster/roster.mjs'
+import { friendId, isChatKey, isCurrentSavedFriend, isPartnerId } from '../partner-id.mjs'
 import { contextAlertText, createContextWatch } from '../account/context-usage.mjs'
 import { announcesLogin } from '../partner/partner-status.mjs'
 import { routeMail, stubFriend } from '../partner/routing.mjs'
@@ -109,6 +110,7 @@ export class AsnCore {
     this.connWhy = ''          // conn 為 off 時的簡短原因（connReason）
     this.itemFails = new Map() // 信件 id → 處理失敗次數
     this.rosterLoaded = false
+    this.unnumbered = []       // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]：沒辦法對話，畫面提示有幾位
     this.contextWatch = createContextWatch()   // 上下文升破 90％的提醒記錄（只在記憶體）
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })   // 訂閱與扇出都委派給事件中心（#2038）；Rust 事件的橋由 tauri.mjs 的 bindRustEvents 接上
     this.timers = []
@@ -137,8 +139,12 @@ export class AsnCore {
   // ---------- 啟動／停止 ----------
   async start() {
     const saved = await withTimeout(this.store.load(), this.stepMs, 'load').catch(e => { this.log(`load failed: ${e.message}`); return null })
-    for (const f of saved?.friends ?? []) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
-    for (const [id, l] of Object.entries(saved?.logs ?? {})) this.logs.set(id, l)
+    // 本機存檔只認新格式（好友與往來記錄的鍵是「節點/代號」）；舊格式（鍵是「節點/名字」）一律忽略、不搬，讀到也不當掉
+    const currentFriends = (Array.isArray(saved?.friends) ? saved.friends : []).filter(isCurrentSavedFriend)
+    const ignored = (Array.isArray(saved?.friends) ? saved.friends.length : 0) - currentFriends.length
+    if (ignored > 0) this.log(`save: 忽略 ${ignored} 筆舊格式的好友存檔`)
+    for (const f of currentFriends) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
+    for (const [id, l] of Object.entries(saved?.logs && typeof saved.logs === 'object' ? saved.logs : {})) if (isChatKey(id) && Array.isArray(l)) this.logs.set(id, l)
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }   // 通知對話沒有上線狀態（舊列的合併等名單載入、知道哪些節點是同帳號之後才做）
     this.readDirty = cleanMarks(saved?.readDirty)   // 上次離線時沒送出的已讀位置，連線後補送
     this.emit('state')
@@ -191,15 +197,16 @@ export class AsnCore {
     this.asn = asnByNode(members)
     this.nodeNames = nodeNamesOf(members)
     this.nodeFacts = nodeFactsOf(members)
-    const live = buildFriends(members, { selfNode: this.selfNode, selfName: this.windowName })
-    this.#mergeRenamed(live)
+    const skipped = []
+    const live = buildFriends(members, { selfNode: this.selfNode, selfName: this.windowName }, skipped)
+    this.#noteUnnumbered(skipped)
     const prev = new Map([...this.friends].map(([id, f]) => [id, f.status]))
     const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))   // 程序條目（「pi #pid」這類）不當離線好友記住，有沒有對話記錄都一樣（#447）；對話記錄本身不刪
     const merged = mergeFriends(known, live, archivedKeysOf(members))
     const next = new Map()
     for (const m of merged) {
       const old = this.friends.get(m.id)
-      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...(old ?? {}), ...m, backendStatus: m.status, contextPct: m.contextPct ?? null, modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })   // 上下文用量每輪以名單為準，不沿用舊值。backendStatus＝名單給的原值（overlayLocal 看它決定要不要蓋；不存檔）
+      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...(old ?? {}), ...m, backendStatus: m.status, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })   // 上下文用量每輪以名單為準，不沿用舊值。backendStatus＝名單給的原值（overlayLocal 看它決定要不要蓋；不存檔）
       next.set(m.id, f)
       if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) {   // 只有從離線或要重新登入、變成真的能用才發；轉成要重新登入、額度用完、狀態不明不發
         queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: '已經登入', sound: 'login', toast: true }))
@@ -212,7 +219,7 @@ export class AsnCore {
       queueMicrotask(() => this.emit('notify', { kind: 'context', friend: f, line: contextAlertText(f.nick, a.pct), pct: a.pct, toast: true }))
     }
     this.cwdOf = new Map(live.map(l => [l.id, '']))
-    for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && typeof a.name === 'string' && a.cwd_label) this.cwdOf.set(friendId(m.id, a.name), String(a.cwd_label))
+    for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.cwd_label && friendId(m.id, a.partner_id)) this.cwdOf.set(friendId(m.id, a.partner_id), String(a.cwd_label))
     await this.refreshLocal(true)   // 本機視窗以本機現讀為準，蓋掉後台稍舊的狀態
     this.rosterLoaded = true
     this.#mergeLegacyNotice()
@@ -229,6 +236,7 @@ export class AsnCore {
     const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
     const names = (Array.isArray(locals) ? locals : []).map(w => w?.name).filter(n => typeof n === 'string' && n)
     for (const n of names) this.localSeen.add(n)
+    for (const w of Array.isArray(locals) ? locals : []) if (isPartnerId(w?.partner_id)) this.localSeen.add(w.partner_id)
     this.#noteUnlisted(names, quiet)
     if (!next) return
     this.friends = next
@@ -281,38 +289,12 @@ export class AsnCore {
     this.#scheduleSave()
   }
 
-  // 改名合併（夥伴 ID）：本機記住的舊名那筆若夥伴 ID 和名單上某位成員相同，就是同一位夥伴改了名——
-  // 往來記錄、未讀、最後時間併進新名那筆，舊鍵移除並存檔。沒有夥伴 ID 的舊資料不動。
-  #mergeRenamed(live) {
-    const byPid = new Map(live.filter(l => l.partnerId).map(l => [l.partnerId, l]))
-    let changed = false
-    const moves = []
-    for (const old of [...this.friends.values()]) {
-      const l = old.partnerId && byPid.get(old.partnerId)
-      if (!l || l.id === old.id) continue
-      const to = this.friends.get(l.id) ?? this.#decorate({ ...l, unread: 0, waiting: false, replyTo: null })
-      to.unread = (to.unread || 0) + (old.unread || 0)
-      to.lastAt = Math.max(to.lastAt ?? 0, old.lastAt ?? 0)
-      to.waiting = Boolean(to.waiting || old.waiting)
-      to.replyTo = to.replyTo ?? old.replyTo ?? null
-      to.known = true
-      to.partnerId = old.partnerId
-      const seenIds = new Set()
-      const merged = [...(this.logs.get(to.id) ?? []), ...(this.logs.get(old.id) ?? [])]
-        .filter(m => { if (!m.id) return true; if (seenIds.has(m.id)) return false; seenIds.add(m.id); return true })
-        .map((m, i) => [m, i]).sort((a, b) => (a[0].t ?? 0) - (b[0].t ?? 0) || a[1] - b[1]).map(x => x[0])
-      if (merged.length) this.logs.set(to.id, merged)
-      this.logs.delete(old.id)
-      this.friends.delete(old.id)
-      this.historyAt.delete(old.id)
-      this.olderDone.delete(old.id); this.olderExtra.delete(old.id)
-      this.friends.set(to.id, to)
-      moves.push({ from: old.id, to: to.id })
-      changed = true
-    }
-    if (changed) this.#scheduleSave()
-    // 同一位夥伴換了名字（使用者改名、打開名單顯示 ASN 用的名字等）：釘選、最後聊天對象這類以名字為鍵、存在畫面端的資料要跟著搬（#2498 H3）
-    for (const m of moves) this.emit('renamed', m)
+  // 名單上沒有夥伴代號的條目（在線的）：不列成好友，也不能對話。記下有幾位、是誰（只進記錄），畫面提示「有幾位暫時還沒有編號」，
+  // 後台補上代號後下一輪名單就會出現。改名不再需要搬資料：好友的鍵是代號，改名不換鍵。
+  #noteUnnumbered(skipped) {
+    const same = skipped.length === this.unnumbered.length && skipped.every((s, i) => s.node === this.unnumbered[i]?.node && s.name === this.unnumbered[i]?.name)
+    this.unnumbered = skipped
+    if (!same && skipped.length) this.log(`roster: ${skipped.length} 位夥伴沒有編號，先不列入名單：${skipped.map(s => `${s.name}（${s.node}）`).join('、')}`)
   }
 
   // ---------- 設備大頭貼 ----------
@@ -447,13 +429,18 @@ export class AsnCore {
   // quiet：照常記進對話、算未讀，只是不跳提示（代收舊信一次很多時由 pull 合成一則）。回這封信落在哪位夥伴
   async #incoming(m, { quiet = false } = {}) {
     const asNotice = isSystemNotice(m, { sameAccount: typeof m.from_owner === 'boolean' ? m.from_owner : this.#sameAccountNode(m.from_node) })   // 後台有帶 from_owner 就用它，舊後台才看名單
-    const r = asNotice ? { id: NOTICE_ID } : routeMail(this.friends, m)   // 系統通知（#848）：不建聯絡人，全部進固定的「通知」對話
+    const routed = asNotice ? { id: NOTICE_ID } : routeMail(this.friends, m)   // 系統通知（#848）：不建聯絡人，全部進固定的「通知」對話
+    // 信上沒有寄件夥伴代號（後台認不出是哪一位）：不拿名字猜，收進「通知」，並留一行說明（不靜默吞掉）
+    const orphan = !asNotice && !routed.id
+    const r = orphan ? { ...routed, id: NOTICE_ID } : routed
+    const inNotice = asNotice || orphan
     let f = this.friends.get(r.id)
     if (!f) { f = this.#decorate({ ...(r.id === NOTICE_ID ? noticeFriend() : stubFriend(r)), unread: 0, waiting: false, replyTo: null }); this.friends.set(r.id, f) }
     f.known = true
     f.waiting = false
     const t = Date.parse(m.created_at) || this.now()
     const lg = this.#log(r.id)
+    if (orphan) lg.push({ k: 'sys', text: `「${plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人')}」寄來的信對不到任何夥伴，先收在這裡`, t })
     const body = stripReplyHead(unwrapShell(m.body))
     const nudge = hasNudge(body)
     // 照片：信裡的 attachments 整理乾淨（只留白名單欄位），內文開頭給舊版用戶端看的〔照片〕替代文字行不重複顯示
@@ -465,7 +452,7 @@ export class AsnCore {
     const dup = lg.some(x => x.id === rid || x.id === m.id || x.rid === rid)
     // 沒指定收件視窗、由橋交給本人的信：先標出「XX 寄來的信沒有指定收件人」，由使用者決定轉給誰或自己回；震動信一律只顯示「傳送了一個震動」，不加這行
     if (shown && !nudge && !dup && m.unaddressed === true) lg.push({ k: 'sys', text: `${plain(f.nick)} 寄來的信沒有指定收件人`, t })
-    if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(asNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }   // 本機封存的夥伴再寄信來＝解除，和後台封存一致
+    if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }   // 本機封存的夥伴再寄信來＝解除，和後台封存一致
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
     // 視窗狀態查不到（沒回應、出錯）就當沒看見：照常記進對話、算未讀，不卡住收信
     const visible = await withTimeout(this.isChatVisible(r.id), this.stepMs, 'isChatVisible').catch(() => false)
@@ -567,8 +554,7 @@ export class AsnCore {
 
   // 以「人」寄出（#108）：登入時由 Rust 端帶憑證才會生效（沒登入＝照舊以這台設備的視窗名寄出）。寄給自己帳號另一台 ASN 的設備互聊不套用（對方要看到是哪台設備）
   #personFlag(f) {
-    const peer = (this.asn[f.node] ?? []).some(w => w.window_name === f.agent)
-    return peer ? {} : { person: true }
+    return isAsnWindow(f) ? {} : { person: true }   // 名單回報 engine＝asn 的是另一台 ASN 設備
   }
 
   // ---------- 往來記錄（以後台為準，本機只當快取） ----------
@@ -754,7 +740,7 @@ export class AsnCore {
   logOf(id) { return this.logs.get(id) ?? [] }
   // 畫面要顯示的範圍：最近 VIEW_BASE 列，加上往上載入而多出來的
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
-  snapshot() { return { conn: this.conn, connWhy: this.connWhy, windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, friends: [...this.friends.values()].map(f => ({ ...f })) } }
+  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, friends: [...this.friends.values()].map(f => ({ ...f })) } }
 
   // ---------- 存檔 ----------
   #scheduleSave() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush() }, 300) }

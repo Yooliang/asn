@@ -74,8 +74,8 @@ pub struct PhoneOffer {
     pub hash: String,
 }
 
-/// `cwd`＝這個視窗的工作資料夾（判斷寫到資料夾外面用；讀不到給 None）
-pub(super) fn phone_offer(name: &str, screen: &super::claude_screen::ClaudeScreen, p: super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
+/// `shown`＝畫面上顯示的夥伴名（只顯示，不認人）；`cwd`＝這個視窗的工作資料夾（判斷寫到資料夾外面用；讀不到給 None）
+pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::ClaudeScreen, p: super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
     use super::claude_screen::ClaudeScreenKind as K;
     let full_len = p.text.chars().count();
     let too_long = full_len > PHONE_TEXT_MAX;
@@ -108,7 +108,7 @@ pub(super) fn phone_offer(name: &str, screen: &super::claude_screen::ClaudeScree
         basis.push_str(&format!("\u{0}full\u{0}{}\u{0}risk\u{0}{}\u{0}{}\u{0}len\u{0}{full_len}\u{0}all\u{0}{}", full.join("\u{1}"), risk.codes.join(","), risk.uncertain, crate::term_remote::hash_hex(&p.text)));
     }
     let hash = crate::term_remote::hash_hex(&basis);
-    PhoneOffer { name: name.to_string(), text, complete, options, options_full, risk, full_len, hash }
+    PhoneOffer { name: shown.to_string(), text, complete, options, options_full, risk, full_len, hash }
 }
 
 /// 給本機畫面的提醒：只有視窗名、固定代號與夥伴代號，沒有畫面內容
@@ -116,7 +116,8 @@ pub(super) fn phone_offer(name: &str, screen: &super::claude_screen::ClaudeScree
 pub struct PartnerNotice {
     pub name: String,
     pub code: &'static str,
-    /// 這扇視窗是哪位夥伴（對照表列上記的代號）；還沒認到的不帶。畫面拿它問「這位的終端畫面是不是開著」
+    /// 這扇視窗是哪位夥伴（對照表列上記的代號，或還在等本人按確認的視窗在看畫面那份記錄裡的代號）；還沒認到的不帶。
+    /// 畫面拿它問「這位的終端畫面是不是開著」，收發橋拿它問「這位卡在哪個畫面」（同名的別位不會混）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub partner_id: Option<PartnerId>,
 }
@@ -126,13 +127,13 @@ pub const ATTENTION_CODE: &str = "attention";
 
 /// 這一次判斷要不要給畫面提醒（#1799）。認不得種類的選單一律不提醒：
 /// 擁有者到那個視窗看常常根本沒有選項，提醒沒有人能據以行動。其他代號照舊
-pub fn notice_for(name: &str, code: &'static str) -> Option<PartnerNotice> {
-    (code != ATTENTION_CODE).then(|| PartnerNotice { name: name.to_string(), code, partner_id: None })
+pub fn notice_for(shown: &DisplayName, code: &'static str) -> Option<PartnerNotice> {
+    (code != ATTENTION_CODE).then(|| PartnerNotice { name: shown.to_string(), code, partner_id: None })
 }
 
 /// 認不得種類的選單寫進 ui.log 的一行（只有視窗名，沒有畫面內容）
-pub fn attention_log_line(name: &str) -> String {
-    format!("[ASN] 夥伴「{name}」的畫面像停在一個認不得的選單，只記錄、不提醒")
+pub fn attention_log_line(shown: &DisplayName) -> String {
+    format!("[ASN] 夥伴「{shown}」的畫面像停在一個認不得的選單，只記錄、不提醒")
 }
 
 /// 背景工作最新的判斷結果（只給本機畫面的命令讀）
@@ -152,37 +153,37 @@ pub(super) fn screen_watch_required() -> Result<(), String> {
 
 /// 傳到手機的權限框。夥伴畫面不離開電腦的唯一例外（#853）：只有這個框的文字和選項，只給 `perm_remote` 用
 #[cfg(feature = "gui")]
-pub fn partner_phone_offer(terms: &LiveTerms, name: &str) -> Result<PhoneOffer, String> {
+pub fn partner_phone_offer(terms: &LiveTerms, partner: &PartnerId) -> Result<PhoneOffer, String> {
     screen_watch_required()?;
-    terms.phone_offer_with(name, live_session_named(name))
+    terms.phone_offer_with(partner, terms.live_session_of(partner))
 }
 
 /// 手機按了一個選項（只給 `perm_remote` 用）
 #[cfg(feature = "gui")]
-pub fn partner_phone_answer(terms: &LiveTerms, name: &str, hash: &str, n: u32) -> Result<(), String> {
+pub fn partner_phone_answer(terms: &LiveTerms, partner: &PartnerId, hash: &str, n: u32) -> Result<(), String> {
     screen_watch_required()?;
-    terms.phone_answer_with(name, hash, n, live_session_named(name))
+    terms.phone_answer_with(partner, hash, n, terms.live_session_of(partner))
 }
 
 /// 本機畫面的命令用：權限詢問的文字
 #[cfg(feature = "gui")]
-pub fn partner_permission_prompt(terms: &LiveTerms, name: &str) -> Result<PermissionPrompt, String> {
+pub fn partner_permission_prompt(terms: &LiveTerms, partner: &PartnerId) -> Result<PermissionPrompt, String> {
     screen_watch_required()?;
-    terms.permission_prompt_with(name, live_session_named(name))
+    terms.permission_prompt_with(partner, terms.live_session_of(partner))
 }
 
 /// 本機畫面的命令用：本人按了允許或拒絕
 #[cfg(feature = "gui")]
-pub fn partner_permission_answer(terms: &LiveTerms, name: &str, hash: &str, allow: bool) -> Result<(), String> {
+pub fn partner_permission_answer(terms: &LiveTerms, partner: &PartnerId, hash: &str, allow: bool) -> Result<(), String> {
     screen_watch_required()?;
-    terms.permission_answer_with(name, hash, allow, live_session_named(name))
+    terms.permission_answer_with(partner, hash, allow, terms.live_session_of(partner))
 }
 
 /// 本機畫面的命令用：本人按了框裡的某個選項
 #[cfg(feature = "gui")]
-pub fn partner_permission_choose(terms: &LiveTerms, name: &str, hash: &str, n: u32) -> Result<(), String> {
+pub fn partner_permission_choose(terms: &LiveTerms, partner: &PartnerId, hash: &str, n: u32) -> Result<(), String> {
     screen_watch_required()?;
-    terms.permission_choose_with(name, hash, n, live_session_named(name))
+    terms.permission_choose_with(partner, hash, n, terms.live_session_of(partner))
 }
 
 /// 本機畫面的命令用：開關關著或沒有提示就是空的。不讀畫面，只回背景工作判斷好的結果

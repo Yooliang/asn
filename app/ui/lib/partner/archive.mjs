@@ -51,11 +51,9 @@ export function manageItems(friend, ctx = {}) {
   return isProcessEntry(friend) ? menuItems(friend, ctx) : [...menuItems(friend, ctx), archiveMenuItem(friend, ctx)]
 }
 
-// 送給 Rust 的內容：節點與名字來自名單；有夥伴 ID 就帶（內部用，畫面不顯示）
+// 送給 Rust 的內容：節點與夥伴代號來自名單（內部用，畫面不顯示）；認人只送代號，不送名字
 export function buildArchiveRequest(friend, archived) {
-  const req = { node: friend.node, name: friend.agent, archived: archived === true }
-  if (friend.partnerId) req.partner_id = friend.partnerId
-  return req
+  return { node: friend.node, partner_id: friend.partnerId, archived: archived === true }
 }
 
 const DONE_TEXT = { true: '已封存，這位夥伴不會再出現在名單上；它再寄信來或重新上線就會自動回來。', false: '已取消封存。' }
@@ -67,6 +65,7 @@ const NOT_FOUND = /HTTP 404 ?not_found/
 // 後台說名單上沒有這位（not_found）：改在本機標記（封存進「已封存」、取消封存拿掉標記），往來記錄不動；成功就照常說已封存／已取消封存
 export async function runArchive(api, friend, archived, local = localArchiver) {
   if (typeof api?.partnerArchive !== 'function') return { ok: false, text: '這個版本還不能封存，請先更新' }
+  if (!friend?.partnerId) return { ok: false, text: '這位夥伴還沒登記好，暫時不能封存；稍後再試' }
   try {
     const r = await api.partnerArchive(buildArchiveRequest(friend, archived))
     if (r && r.ok === false) { console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, JSON.stringify(r)); return { ok: false, text: '封存失敗，請稍後再試' } }

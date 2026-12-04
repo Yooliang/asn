@@ -1,7 +1,7 @@
 //! 收發室橋的核心狀態機（含信件、群組轉送、遠端開視窗的接口）。
 //! 所有時間都由呼叫端傳入（毫秒），測試可以不用真的等待逾時。核心一次只被一個任務使用（見 mod.rs 的 run 迴圈）。
 //! 對後端只透過 [`Relay`]（HTTP），對 worker 只透過 [`WorkerSink`]，所以測試可用本機假後端與假 worker。
-use crate::partner::id::PartnerId;
+use crate::partner::id::{DisplayName, PartnerId};
 use super::attach;
 use super::corrlog::{self, CorrLog, Dir, Entry};
 use super::channel_turns;
@@ -51,9 +51,7 @@ mod name_notice;
 mod names;
 mod identity;
 mod partner_round;
-mod shared_names;
 mod term_note;
-pub use shared_names::SharedNames;
 
 mod construct;
 mod state_files;
@@ -74,7 +72,6 @@ use super::engines;
 use super::forward_gate;
 use super::known;
 use super::login_alert;
-use super::name_gate;
 use super::procscan;
 use super::read_settings;
 use super::wait_alert;
@@ -311,6 +308,23 @@ impl Origin {
     fn of(p: &Pending) -> Origin {
         Origin { id: p.id.clone(), from_node: p.from_node.clone(), from_agent: p.from_agent.clone() }
     }
+    /// 這封信的寄件人位址，記「對這位寄件人講過沒」用
+    fn sender(&self) -> SenderKey {
+        SenderKey::new(&self.from_node, &self.from_agent)
+    }
+}
+
+/// 寄件人位址（寄信的節點＋寄信時寫的寄件字）。寄件人通常在別台電腦，本機認不得他的代號，只能記他信上寫的位址；
+/// 獨立成型別，免得和本機夥伴的名字混用。「對他講過沒」這類記錄只有寄件人這一半是位址，收件的本機夥伴那一半一律記代號
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct SenderKey {
+    node: String,
+    agent: String,
+}
+impl SenderKey {
+    fn new(node: &str, written: &str) -> SenderKey {
+        SenderKey { node: node.to_string(), agent: written.to_string() }
+    }
 }
 
 /// 額度用完時最多扣住幾封個人信；超過的信不收（不 ack，留在伺服器下次再拉）。
@@ -367,7 +381,7 @@ struct QuotaEpisode {
     auth: bool,
     /// 扣住的信超過上限（名單回報帶給後台，由後台通知主人）
     capped: bool,
-    senders: HashSet<String>,
+    senders: HashSet<SenderKey>,
 }
 
 const NOTICE_TTL_MS: u64 = 600_000;
@@ -460,7 +474,7 @@ pub struct Core {
     /// 交給本人、等寬限期過了仍沒被收下才說明的信：(到期時間, 來源)
     owner_receipts: Vec<(u64, Origin)>,
     /// 寄件人 → 上次說明「交給本人」的時間（節流用）
-    owner_receipt_at: HashMap<String, u64>,
+    owner_receipt_at: HashMap<SenderKey, u64>,
     last_saved: String,
     persist_failed: bool,
     pruned_at: u64,
@@ -475,15 +489,8 @@ pub struct Core {
     pub engines: Option<Arc<EngineSet>>,
     /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
-    /// ASN 用的名字 ↔ 視窗現名的對照（#2498 3b-1）；只由 `replace_name_map` 寫，讀不到照原名
-    /// 同一份由 `Manager`（本機視窗清單）與 `PartnerOps` 共用（#2498 H4a），沒有副本
-    name_map: super::name_map::SharedNames,
-    /// 這個 `Core` 對 `name_map` 的世代（#2498 H4b）：換上共用表時領新的，比目前世代舊的寫入會被丟掉
-    name_gen: u64,
-    /// 名字對照檔上一次寫失敗的原因（#2498 3b-2）；同一個原因只記一次 log，寫成功就清掉
-    name_files_err: Option<String>,
-    /// 名單顯示開關（正式值固定來自 `name_gate::display_effective`，測試可注入）；關著時 `name_map` 是空的
-    show_effective: bool,
+    /// 目錄快照檔上一次寫失敗的原因；同一個原因只記一次 log，寫成功就清掉
+    snapshot_err: Option<String>,
     corr: CorrLog,
     /// 夥伴目錄（#2479）：誰是誰、代號是什麼，只問它
     identity: identity::Identity,
@@ -622,8 +629,8 @@ pub struct Core {
     started_at: u64,
     /// 正在等接回的夥伴 → 先留著的信編號（每個夥伴最多 AWAIT_MAIL_MAX 封）
     awaiting: HashMap<PartnerId, HashSet<MailId>>,
-    /// 已經告訴過寄件人「先留著」的（寄件人／夥伴）：同一次重開每組只說一次
-    awaiting_told: HashSet<String>,
+    /// 已經告訴過寄件人「先留著」的（寄件人位址, 夥伴代號）：同一次重開每組只說一次。夥伴那一半記代號，改名、互換名字都跟著原本那一位
+    awaiting_told: HashSet<(SenderKey, PartnerId)>,
     /// 先留著的信：編號 → 第一次被先留著的時間（毫秒），送出時在抬頭註明「原本幾點收到」
     await_first: HashMap<MailId, u64>,
     /// 走原文替換的編號 → 全文雜湊（收到 Sent 時核對已套用紀錄）
@@ -640,8 +647,8 @@ pub struct Core {
     probing: bool,
     /// 留給只能自己收信視窗的信：編號 → 第一次看到的時間（後台寄出時間優先），超過 AWAIT_GRACE_MS 就退回
     self_pull_first: HashMap<MailId, u64>,
-    /// 已經告訴寄件人「對方要自己收信」的（寄件人／收件視窗）：每組只說一次
-    self_pull_told: HashSet<String>,
+    /// 已經告訴寄件人「對方要自己收信」的（寄件人位址, 收件夥伴代號）：每組只說一次
+    self_pull_told: HashSet<(SenderKey, PartnerId)>,
     /// 等回覆的信只有收件名、名單上同名好幾位所以沒綁代號：已經記過 log 的信編號（每封只記一次）
     unbound_told: HashSet<MailId>,
     /// #2475：上一輪每個 Claude 視窗（程序編號＋建立時間）的名字，下一輪重掃正本時比對有沒有改名（見 core/rename.rs）
@@ -650,8 +657,6 @@ pub struct Core {
     rename_told: HashMap<name_notice::ToldKey, (String, String)>,
     /// 夥伴改名後同步終端對照表的出口（正式＝launch::term::relabel_partner；測試換成會記錄的假函式）
     relabel: Arc<dyn Fn(&str, &str) -> crate::launch::term::Relabel + Send + Sync>,
-    /// #2498 H2：終端對照表裡夥伴列標題上的名字（標題對齊用；正式＝launch::term::partner_title_names；測試換成假的）
-    title_names: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     /// #2498：開著時被改成不合 ASN 命名規則的名字，已經講過的：哪位夥伴 → 原名；視窗不在了或名字改好才忘掉
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     /// #2498：終端清單沒跟上改名（被拒）、已經講過的：哪位夥伴 → （舊名, 新名）

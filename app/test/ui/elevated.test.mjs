@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { ELEVATED_BADGE, ELEVATED_TIP, elevatedBadge } from '../../ui/lib/partner/elevated.mjs'
 import { overlayLocal } from '../../ui/lib/partner/local-status.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
+import { withCodes } from '../fake-relay.mjs'
 
 const fr = (id, node, status, extra = {}) => [id, { id, node, agent: id.split('/')[1], nick: id.split('/')[1], status, psm: 'asn', contextPct: null, ...extra }]
 
@@ -32,7 +33,7 @@ test('overlayLocal：本機讀到 elevated 就標上，沒帶就不標；標記�
 })
 
 test('buildFriends：後台名單帶 elevated:true 才算（手機等後台支援後自動顯示），舊後台沒有欄位＝false', () => {
-  const members = [{ id: 'T', name: '電腦', agents: [{ name: '甲', status: 'idle', engine: 'claude', elevated: true }, { name: '乙', status: 'idle', engine: 'claude' }] }]
+  const members = [{ id: 'T', name: '電腦', agents: [{ name: '甲', status: 'idle', engine: 'claude', elevated: true }, { name: '乙', status: 'idle', engine: 'claude' }] }].map(withCodes)   // 視窗列要有夥伴代號才列成好友
   const f = buildFriends(members, { selfNode: 'X', selfName: 'x' })
   assert.equal(f.find(x => x.agent === '甲').elevated, true)
   assert.equal(f.find(x => x.agent === '乙').elevated, false)
@@ -40,8 +41,8 @@ test('buildFriends：後台名單帶 elevated:true 才算（手機等後台支�
 
 test('接線：電腦版與手機的名單列都有標記，且畫面元件有匯出函式', () => {
   for (const [html, js] of [['ui/pages/list/list.html', 'ui/pages/list/list.js'], ['ui/pages/m/m.html', 'ui/pages/m/m.js']]) {
-    assert.match(fs.readFileSync(html, 'utf8'), /elevatedBadge\(c\)/, html)
-    const code = fs.readFileSync(js, 'utf8')
+    assert.match(fs.readFileSync(new URL(`../../${html}`, import.meta.url), 'utf8'), /elevatedBadge\(c\)/, html)   // 路徑相對本檔，不靠執行時的工作目錄
+    const code = fs.readFileSync(new URL(`../../${js}`, import.meta.url), 'utf8')
     assert.match(code, /import \{ elevatedBadge \} from '\.\.\/\.\.\/lib\/partner\/elevated\.mjs'/, js)
     assert.match(code, /[ ,]elevatedBadge,/, js)
   }

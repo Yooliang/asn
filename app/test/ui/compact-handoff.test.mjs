@@ -14,8 +14,9 @@ const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'
 const readRepo = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = 1_800_000_000_000
 const SELF = 'P'
-const row = (o = {}) => ({ kind: 'claude', name: '小悠', engine: 'claude', pid: 100, memory_bytes: 1 << 29, started_ms: NOW - 3600_000, status: 'busy', by_asn: true, cwd: 'G:/work', live: true, session_id: 'sid-1', ...o })
-const friend = (o = {}) => ({ node: SELF, agent: '小悠', engine: 'claude', status: 'idle', ...o })
+const row = (o = {}) => ({ kind: 'claude', name: '小悠', engine: 'claude', pid: 100, memory_bytes: 1 << 29, started_ms: NOW - 3600_000, status: 'busy', by_asn: true, cwd: 'G:/work', live: true, session_id: 'sid-1', partner_id: 'p_00000000000000000001', ...o })
+// 名單上的好友帶夥伴代號，工作管理員的列用它的 partner_id 對上好友（不用名字）
+const friend = (o = {}) => ({ node: SELF, agent: '小悠', partnerId: 'p_00000000000000000001', engine: 'claude', status: 'idle', ...o })
 const OPS_OK = { signedIn: true, loaded: true, checking: false, machines: { [SELF]: { online: true, launcher: { profiles: [] } } } }
 const ctx = (friends = [friend()]) => ({ friends, selfNode: SELF, ops: OPS_OK, asn: {} })
 
@@ -83,20 +84,22 @@ test('交接中的列只顯示原因；整個工作管理員的範本裡沒有�
   assert.ok(!view.includes('只能看') && !view.includes('tm-viewonly') && !view.includes('showViewOnly'), '範本裡不再有「只能看」')
 })
 
-test('控制器：交接中的列按停止不會開確認框；按「交接」只送視窗名', async () => {
+test('控制器：交接中的列按停止不會開確認框；按「交接」只送夥伴代號', async () => {
   const sent = []
-  const snap = { rows: [row({ compact: { count: 3, state: 'handing' } }), row({ pid: 101, name: '西川', session_id: 'sid-2', compact: { count: 3, state: 'remind' } })], known: [] }
+  const snap = { rows: [row({ compact: { count: 3, state: 'handing' } }), row({ pid: 101, name: '西川', session_id: 'sid-2', partner_id: 'p_00000000000000000002', compact: { count: 3, state: 'remind' } })], known: [] }
   const tm = createTaskManager({
     api: { taskManagerList: async () => snap, compactHandoffRequest: async n => { sent.push(n) } },
-    getFriends: () => [friend(), friend({ agent: '西川' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
+    getFriends: () => [friend(), friend({ agent: '西川', partnerId: 'p_00000000000000000002' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
     setTimer: () => 0, clearTimer: () => {}, log: () => {},
   })
   tm.open(); await tm.refresh()
   const rows = tm.view().rows
   tm.ask(rows[0].key)
   assert.equal(tm.state.confirm, null, '交接中不能停止')
-  await tm.handover('西川')
-  assert.deepEqual(sent, ['西川'])
+  // 交接鈕送的是那一列的夥伴代號；同名的兩個視窗各有各的代號，不會送錯
+  assert.equal(tm.view().rows[1].partnerId, 'p_00000000000000000002')
+  await tm.handover('p_00000000000000000002')
+  assert.deepEqual(sent, ['p_00000000000000000002'])
   assert.equal(tm.state.note, TEXT.handoverAsked)
   tm.close()
 })
@@ -118,7 +121,7 @@ test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開�
   assert.match(list, /compactHandoff: s\.compact_handoff !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
   assert.match(list, /bridgeApi\.setCompactHandoff\(on, clampCompactN\(n, bridge\.compactN\)\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /setCompactHandoff: \(on, n\) => invoke\('bridge_set_compact_handoff', \{ on, n \}\)/)
-  assert.match(read('ui/lib/core/tauri.mjs'), /compactHandoffRequest: name => invoke\('compact_handoff_request', \{ name \}\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /compactHandoffRequest: partnerId => invoke\('compact_handoff_request', \{ partnerId \}\)/)
   const desktop = lib.slice(lib.indexOf('.invoke_handler('), lib.lastIndexOf('.invoke_handler('))
   assert.match(desktop, /[\s,]bridge_set_compact_handoff[\s,]/)
   assert.match(desktop, /[\s,]compact_handoff_request[\s,]/)

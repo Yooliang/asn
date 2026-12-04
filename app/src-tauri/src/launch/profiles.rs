@@ -1,6 +1,7 @@
 //! 依 PATH 上的 CLI 產生 bootstrap profile（各 AI 的預設啟動方式只在這裡）。
 use crate::agent_tools::resolve_binary;
 use crate::identity::home_dir;
+use crate::key_tables::ProfileTable;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -47,7 +48,7 @@ pub(crate) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-pub fn build_default_profiles(home: &Path) -> HashMap<String, Profile> {
+pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
     let mut profiles = HashMap::new();
     if let Some(cmd) = resolve_binary("claude") {
         let c = cmd.to_string_lossy().into_owned();
@@ -141,7 +142,7 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
     }
 }
 
-pub fn bootstrap_config() -> Option<(HashMap<String, Profile>, Vec<PathBuf>, u32)> {
+pub fn bootstrap_config() -> Option<(ProfileTable<Profile>, Vec<PathBuf>, u32)> {
     let home = home_dir();
     let profiles = build_default_profiles(&home);
     if profiles.is_empty() {

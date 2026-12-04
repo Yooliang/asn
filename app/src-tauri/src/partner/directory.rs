@@ -17,8 +17,8 @@
 //! - 回傳依輸入順序：第 i 個代號就是第 i 筆觀察綁到的那一位。
 //! - 要守住下面 [`State`] 的規則。
 //! - 鎖順序一律「存檔鎖 → 狀態鎖」；持狀態鎖時不得去拿存檔鎖。
-use super::id::{PartnerId, RawName, SessionId};
-use super::record::{Partner, ProcRef, TermId};
+use super::id::{DisplayName, PartnerId, RawName, SessionId};
+use super::record::{Engine, Partner, ProcRef, TermId};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 
@@ -146,6 +146,29 @@ impl PartnerDirectory {
     pub fn live_pid(&self, id: &PartnerId, started: &dyn Fn(u32) -> Option<u64>) -> Option<u32> {
         let ProcRef(pid, at) = self.get(id)?.process?;
         same_proc_ref(ProcRef(pid, started(pid)?), ProcRef(pid, at), PROC_TOLERANCE_MS).then_some(pid)
+    }
+
+    // 給代號、回東西的唯讀查詢（#2479 S1a）：呼叫端拿著代號就不必再拿名字去找別的資料。
+    // 不認識這一位、或這一位沒有那一項，一律是 `None`；每一項都只看那一位自己的列，同名的別位不會混進來。
+
+    /// 這一位目前的對話編號
+    pub fn session_of(&self, id: &PartnerId) -> Option<SessionId> {
+        self.read().rows.get(id)?.partner.session.clone()
+    }
+
+    /// 這一位目前的 ASN 終端面板編號
+    pub fn terminal_of(&self, id: &PartnerId) -> Option<TermId> {
+        self.read().rows.get(id)?.partner.terminal.clone()
+    }
+
+    /// 這一位的引擎
+    pub fn engine_of(&self, id: &PartnerId) -> Option<Engine> {
+        self.read().rows.get(id).map(|r| r.partner.engine.clone())
+    }
+
+    /// 這一位的顯示名（畫面與訊息用；型別上比不了、當不了鍵）
+    pub fn display_of(&self, id: &PartnerId) -> Option<DisplayName> {
+        self.read().rows.get(id).map(|r| r.partner.display.clone())
     }
 
     pub fn by_session(&self, s: &SessionId) -> Option<PartnerId> {

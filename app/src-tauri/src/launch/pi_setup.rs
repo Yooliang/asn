@@ -266,8 +266,8 @@ impl Files for RealFiles {
     fn raw_settings(&self) -> Option<String> {
         std::fs::read_to_string(self.agent.join("settings.json")).ok()
     }
-    fn raw_entry_for(&self, target: &str) -> Option<String> {
-        package_entries(self.raw_settings().as_deref()).into_iter().find(|e| norm(&resolve_entry(&self.agent, e)) == norm(target))
+    fn raw_entry_for(&self, path: &str) -> Option<String> {
+        package_entries(self.raw_settings().as_deref()).into_iter().find(|e| norm(&resolve_entry(&self.agent, e)) == norm(path))
     }
     fn exists(&self, p: &str) -> bool {
         Path::new(p).exists()

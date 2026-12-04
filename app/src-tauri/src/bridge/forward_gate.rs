@@ -269,7 +269,7 @@ pub fn read_applied(dir: &Path, id: &str) -> Option<String> {
 }
 
 /// 內文檔與已套用紀錄：編號不在 live 裡的刪掉（live＝None＝全部刪，啟動時清舊檔用）
-pub fn prune_files(dir: &Path, live: Option<&std::collections::HashSet<String>>) {
+pub fn prune_files(dir: &Path, live: Option<&crate::key_tables::MailIdSet>) {
     for sub in [BODY_DIR, APPLIED_DIR] {
         let Ok(rd) = std::fs::read_dir(dir.join(sub)) else { continue };
         for e in rd.flatten() {
@@ -281,7 +281,7 @@ pub fn prune_files(dir: &Path, live: Option<&std::collections::HashSet<String>>)
     }
 }
 
-pub fn read_inflight(dir: &Path) -> Option<HashMap<String, InflightItem>> {
+pub fn read_inflight(dir: &Path) -> Option<crate::key_tables::MailIdTable<InflightItem>> {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(INFLIGHT_FILE)).ok()?).ok()?;
     let items = v.get("items")?.as_object()?;
     Some(
@@ -361,7 +361,7 @@ pub enum Verdict {
 }
 
 /// hook 的判斷。input＝hook 收到的整個 JSON（stdin）；inflight＝橋寫的 {編號: 目標}
-pub fn check(input: &Value, inflight: Option<&HashMap<String, InflightItem>>) -> (Verdict, String) {
+pub fn check(input: &Value, inflight: Option<&crate::key_tables::MailIdTable<InflightItem>>) -> (Verdict, String) {
     if input.get("tool_name").and_then(Value::as_str) != Some("SendMessage") {
         return (Verdict::Allow, "not SendMessage".into());
     }

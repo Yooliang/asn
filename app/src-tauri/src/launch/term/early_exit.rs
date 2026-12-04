@@ -3,8 +3,9 @@ use super::*;
 
 /// 夥伴程式一開就結束時給使用者看的白話（各廠牌共用；自帶終端與退路原生主控台都用這一句）。
 /// 只講發生什麼、怎麼辦：不放英文原文、不放系統用語；原文在 [`early_exit_failure`] 寫進 ui.log
-pub(crate) fn early_exit_text(name: &str, code: i32) -> String {
-    let who = if name.trim().is_empty() { "夥伴" } else { name.trim() };
+pub(crate) fn early_exit_text(shown: &DisplayName, code: i32) -> String {
+    let text = shown.to_string();
+    let who = if text.trim().is_empty() { "夥伴" } else { text.trim() };
     format!("{who} 一開就結束了（結束碼 {code}），沒有開起來。詳細原因已記在紀錄裡，請再試一次；還是不行請把紀錄交給維護的人。")
 }
 
@@ -75,10 +76,10 @@ pub(super) fn mask_group_keep_lines(lines: &[String]) -> Vec<String> {
 }
 
 /// 夥伴一開就結束：窗格最後的畫面（原文，例如程式自己印的錯誤句）寫進 ui.log，回給使用者看的白話。畫面不放原文
-pub(super) fn early_exit_failure(name: &str, code: i32, screen: &str, nonce: &str) -> String {
-    env_log(&format!("開「{name}」：夥伴一開就結束（結束碼 {code}），窗格最後的畫面："));
+pub(super) fn early_exit_failure(shown: &DisplayName, code: i32, screen: &str, nonce: &str) -> String {
+    env_log(&format!("開「{shown}」：夥伴一開就結束（結束碼 {code}），窗格最後的畫面："));
     for l in screen_tail(screen, nonce) {
         env_log(&format!("    {l}"));
     }
-    early_exit_text(name, code)
+    early_exit_text(shown, code)
 }

@@ -5,6 +5,7 @@
 // 復古 Aero、現代、line 三種外觀各一張；舊程式（徽章 z-index 和搜尋列一樣高，又排在後面）一定紅。
 import { FIND_SCROLLER_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
+import { fid } from '../smoke-codes.mjs'
 
 export const pinScrollProbeSource = () => `(async () => {
   try {
@@ -55,7 +56,7 @@ export const pinScrollProbeSource = () => `(async () => {
 
 const NAMES = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸']
 const MEMBERS = [{ id: 'Q', name: '辦公室', agents: NAMES.map(n => ({ name: '夥伴' + n, status: 'idle', cwd_label: 'w' })) }]
-const PINS = { pins: [{ id: 'Q/夥伴甲', at: 1000 }, { id: 'Q/夥伴乙', at: 2000 }, { id: 'Q/夥伴丙', at: 3000 }], unpinned: [], rev: 3 }
+const PINS = { pins: ['夥伴甲', '夥伴乙', '夥伴丙'].map((n, i) => ({ id: fid('Q', n), at: 1000 * (i + 1) })), unpinned: [], rev: 3 }   // 對話鍵＝節點/夥伴代號（名單由假後台依節點加名字補上同一個代號）
 
 const phone = (name, skin) => ({ name, page: 'pages/m/m.html', height: 520, state: { signedIn: true, pinScroll: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-buddy', probe: { pinScroll: true }, shot: `${name}.png` })
 

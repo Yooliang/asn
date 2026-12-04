@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::golden;
-use crate::golden_util::to_golden;
+use crate::golden_util::{to_golden, GoldenTable};
 use crate::launch::profiles::{LaunchMode, Profile};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
@@ -134,7 +134,7 @@ fn 守門_樣本表與資料夾內的檔案數一致() {
 #[test]
 fn 畫面分類_全部樣本與合成邊界案例的現況結果() {
     // 鎖的是 classify_prompt 對每張畫面的 kind／選項／游標／內文。現行誤判或 None 一併照記。
-    let out: BTreeMap<String, Option<PromptOut>> = all_screens().into_iter().map(|(n, t)| (n, prompt_out(classify_prompt(&t)))).collect();
+    let out: GoldenTable<Option<PromptOut>> = all_screens().into_iter().map(|(n, t)| (n, prompt_out(classify_prompt(&t)))).collect();
     golden!("term/classify_prompt.json", &to_golden(&out));
 }
 
@@ -154,12 +154,12 @@ fn 輔助函式_split_marker_與_at_bottom_的現況() {
         label: String,
     }
     let lines = ["> a", "  > a", "❯ 甲", "● x", "▶ y", "○ z", "◦ z", "· z", ">a", ">", "> ", "\t> a", "  ○   多空格", "- a", "→ a", "> \u{7}", "", "   "];
-    let marks: BTreeMap<String, Option<M>> = lines
+    let marks: GoldenTable<Option<M>> = lines
         .iter()
         .map(|l| (format!("{l:?}"), split_marker(l).map(|(indent, m, label_col, label)| M { indent, marker: m.to_string(), label_col, label })))
         .collect();
     // at_bottom：游標下方非空白行數 0..=4，以及下方有輸入框
-    let mut bottom: BTreeMap<String, bool> = BTreeMap::new();
+    let mut bottom: GoldenTable<bool> = BTreeMap::new();
     for after in 0..=4usize {
         let mut v = vec!["> a".to_string()];
         v.extend((0..after).map(|i| format!("x{i}")));
@@ -170,8 +170,8 @@ fn 輔助函式_split_marker_與_at_bottom_的現況() {
     bottom.insert("下方空白行不算".into(), at_bottom(&["> a", "", "", "", "", "x"], 0));
     #[derive(Serialize)]
     struct All {
-        split_marker: BTreeMap<String, Option<M>>,
-        at_bottom: BTreeMap<String, bool>,
+        split_marker: GoldenTable<Option<M>>,
+        at_bottom: GoldenTable<bool>,
     }
     golden!("term/helpers.json", &to_golden(&All { split_marker: marks, at_bottom: bottom }));
 }
@@ -180,7 +180,7 @@ fn 輔助函式_split_marker_與_at_bottom_的現況() {
 
 #[test]
 fn 依終端種類分類_只有_pi_把行首箭頭當游標() {
-    let mut out: BTreeMap<String, BTreeMap<&str, String>> = BTreeMap::new();
+    let mut out: GoldenTable<BTreeMap<&str, String>> = BTreeMap::new();
     for (name, text) in all_screens() {
         let row: BTreeMap<&str, String> = ["pi", "agy", "grok", "claude"].into_iter().map(|p| (p, brief(classify_prompt_for(p, &text)))).collect();
         out.insert(name, row);
@@ -261,10 +261,10 @@ fn grok_輸入框與忙碌判斷表() {
 /// 什麼都不能做的假 runner：argv_for 不該啟動任何程序，萬一被呼叫就回錯誤（不用真的 runner，免得測試碰到本機的終端服務）
 struct NoRunner;
 impl wezterm::Runner for NoRunner {
-    fn run(&self, _program: &std::path::Path, _args: &[String], _env: &std::collections::BTreeMap<String, String>, _timeout: std::time::Duration) -> Result<wezterm::RunOutput, String> {
+    fn run(&self, _program: &std::path::Path, _args: &[String], _env: &crate::env_table::EnvVars, _timeout: std::time::Duration) -> Result<wezterm::RunOutput, String> {
         Err("黃金檔測試不該執行程式".into())
     }
-    fn spawn(&self, _program: &std::path::Path, _args: &[String], _env: &std::collections::BTreeMap<String, String>) -> Result<u32, String> {
+    fn spawn(&self, _program: &std::path::Path, _args: &[String], _env: &crate::env_table::EnvVars) -> Result<u32, String> {
         Err("黃金檔測試不該啟動程式".into())
     }
     fn kill_tree(&self, _pid: u32) {}
@@ -307,7 +307,7 @@ fn 執行檔參數組合_agy_額外參數只認_settings_一組() {
         ("三個元素_旗標值在前", Some(vec!["x", "--settings", "a"])),
         ("兩個值順序顛倒", Some(vec!["x.json", "--settings"])),
     ];
-    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut out: GoldenTable<Vec<String>> = BTreeMap::new();
     for profile in ["agy", "grok", "claude", "pi", "AGY", ""] {
         for (label, extra) in &extras {
             let mut svc = bare_svc();
@@ -403,7 +403,7 @@ fn 檔名主檔_binary_stem_表() {
 #[test]
 fn 遠端可開項目_完整矩陣() {
     // remote_allowed 在 bridge/launcher.rs（pub fn），不改該檔，從這裡呼叫
-    let mut out: BTreeMap<String, bool> = BTreeMap::new();
+    let mut out: GoldenTable<bool> = BTreeMap::new();
     for id in ["claude", "codex", "gemini", "grok", "pi", "default", "agy", ""] {
         for engine in ["", "claude", "pi", "codex", "acp", "gemini", "Claude"] {
             for (mode_name, mode) in [("window", LaunchMode::Window), ("background", LaunchMode::Background)] {
@@ -457,7 +457,7 @@ fn keys_out(r: Result<Vec<AnswerKey>, String>) -> KeysOut {
 
 #[test]
 fn 答案按鍵_信任提問表() {
-    let out: BTreeMap<String, KeysOut> = [0u32, 1, 2, 3, 4, 20, u32::MAX].into_iter().map(|n| (format!("n={n}"), keys_out(trust_keys(n)))).collect();
+    let out: GoldenTable<KeysOut> = [0u32, 1, 2, 3, 4, 20, u32::MAX].into_iter().map(|n| (format!("n={n}"), keys_out(trust_keys(n)))).collect();
     golden!("term/trust_keys.json", &to_golden(&out));
 }
 
@@ -465,7 +465,7 @@ fn 答案按鍵_信任提問表() {
 fn 答案按鍵_選單游標與目標表() {
     // 邊界：0（拒絕）、1、2、20、21（上限附近）、22、32、33（序列長度上限附近）
     let pts = [0u32, 1, 2, 3, 20, 21, 22, 32, 33];
-    let mut out: BTreeMap<String, KeysOut> = BTreeMap::new();
+    let mut out: GoldenTable<KeysOut> = BTreeMap::new();
     for c in pts {
         for n in pts {
             out.insert(format!("cursor={c:02} n={n:02}"), keys_out(menu_keys(c, n)));

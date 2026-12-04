@@ -6,6 +6,7 @@
 
 use super::wezterm::{self, Fs, PaneProbe, Runner, WezTerm, WezTermDir, Window};
 use super::{park_companion_row, partner_label, pick_pane, pane_is_ours, reclaim_candidate, row_member, title_marks, view_log, Loaded, Session, StoreTerm, TermService};
+use crate::key_tables::TermIdMap;
 use crate::launch::mux_watch::Member;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -116,9 +117,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let w = self.wez(&dir);
         let mut restored: Vec<Session> = Vec::new();
         let mut parked: Vec<StoreTerm> = Vec::new();
-        let mut infos: BTreeMap<String, ParkInfo> = BTreeMap::new();
+        let mut infos: TermIdMap<ParkInfo> = BTreeMap::new();
         let mut ended_now: Vec<(Member, i32)> = Vec::new();
-        let mut probed_now: BTreeMap<String, Instant> = BTreeMap::new();
+        let mut probed_now: TermIdMap<Instant> = BTreeMap::new();
         // 這一輪各通訊檔讀到的窗格清單（失敗＝錯誤原因）
         let mut lists: BTreeMap<PathBuf, Result<Vec<wezterm::PaneInfo>, String>> = BTreeMap::new();
         for term in file.terms {

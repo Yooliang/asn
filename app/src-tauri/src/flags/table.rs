@@ -93,7 +93,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_FORWARD_EXACT_UNVERIFIED", None, "關（設 1 開）", "沒有自我測試時，開發機強制生效", &["bridge/core.rs"], Pin::Value("false")).typed(Typed::Exact1),
     prod("ASN_MOD_WAIT_MS", None, "600000（限 1 秒到 1 小時）", "外掛等視窗閒置的上限（毫秒）", &["bridge/partner_ops.rs"], Pin::Value("600000")).typed(Typed::Ms { default: 600_000, min: 1_000, max: 3_600_000 }),
     // ---- 電腦版主程式、帳號、資料夾 ----------------------------------------------------
-    prod("ASN_HOME", old!("HOME"), "~/.asn（再找舊 ~/.irori-relay）", "使用者資料夾；設了就不做舊資料夾遷移。不要放在多人共用的位置（名字對照檔等都在它底下的工作資料夾），請放在使用者自己的家目錄內；不在家目錄底下時橋啟動會記一行 log", &["paths/home.rs", "launch/pi_setup/tests.rs"], LOGIC),
+    prod("ASN_HOME", old!("HOME"), "~/.asn（再找舊 ~/.irori-relay）", "使用者資料夾；設了就不做舊資料夾遷移。不要放在多人共用的位置（目錄快照檔等都在它底下的工作資料夾），請放在使用者自己的家目錄內；不在家目錄底下時橋啟動會記一行 log", &["paths/home.rs", "launch/pi_setup/tests.rs"], LOGIC),
     prod("ASN_DATA", old!("ASN_DATA"), "%APPDATA%\\tw.yooliang.asn", "電腦版資料夾；設了就不套新裝預設值（開發或測試覆蓋）", &["lib.rs", "shell/first_run.rs"], LOGIC),
     prod("ASN_POLL_MS", old!("ASN_POLL_MS"), "120000", "電腦版畫面輪詢（毫秒）", &["lib.rs"], NEEDS_APP),
     prod("ASN_APP_ROSTER_MS", old!("ASN_ROSTER_MS"), "60000", "電腦版名單輪詢（毫秒）", &["lib.rs"], NEEDS_APP),

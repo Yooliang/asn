@@ -30,15 +30,14 @@ impl Core {
         names
             .iter()
             .map(|n| {
-                // 終端標題上的名字可能是現名也可能是 ASN 用的名字：換成 ASN 用的名字再認人（和名單同名，上傳與記錄也用它）
-                let shown = self.effective_of_raw(n);
-                let matched = self.partners_at(None, &shown);
+                let shown = n.as_str();
+                let matched = self.partners_at(None, shown);
                 let mut same = matched.iter().filter_map(|id| self.window(Some(id))).filter(|w| w.engine == "claude");
                 let sid = match (same.next(), same.next()) {
                     (Some(w), None) => w.session_id.as_deref(),
                     _ => None,
                 };
-                LoginWin::new(&shown, sid).of(matched.first().cloned())
+                LoginWin::new(shown, sid).of(matched.first().cloned())
             })
             .collect()
     }
@@ -46,7 +45,7 @@ impl Core {
     pub(super) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
         for win in self.login_alerts.due(now, wins) {
             let name = win.name.clone();
-            let body = json!({ "window": login_window_text(&name), "kind": "login", "detail": Value::Null, "tool": Value::Null });
+            let body = json!({ "window": login_window_text(&DisplayName::new(&name)), "kind": "login", "detail": Value::Null, "tool": Value::Null });
             match self.relay.api("waiting_notice", Some(body)).await {
                 Ok(v) => {
                     let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");

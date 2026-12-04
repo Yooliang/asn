@@ -7,14 +7,16 @@ import { buildFriends, groupByDevice } from '../../ui/lib/roster/roster.mjs'
 import { deviceTabs } from '../../ui/lib/roster/tabs.mjs'
 import { groupItems, pageTabs } from '../../ui/lib/roster/dims.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
-import { startFakeRelay, U } from '../fake-relay.mjs'
+import { startFakeRelay, U, fid, withCodes } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
 
+const WF = fid('W', 'W-政策')   // 對話鍵＝節點/夥伴代號
+// 名單的視窗列要帶夥伴代號才會列成好友（withCodes 替沒寫 partner_id 的列補上固定假代號）
 const MEMBERS = [
   { id: 'w02', agents: [{ name: 'claude-8b', status: 'idle' }] },                  // 沒設名字
   { id: 'H', name: '  家用機  ', agents: [{ name: '家用若莉', status: 'idle' }] },   // 有設名字（頭尾空白去掉）
   { id: 'cloud', name: '', agents: [{ name: '雲端', status: 'idle' }] },
-]
+].map(withCodes)
 
 test('buildFriends：device＝節點名（去空白），沒有就空字串，不再退回節點代號', () => {
   const f = buildFriends(MEMBERS, { selfNode: 'x', selfName: 'x-ASN' })
@@ -72,16 +74,16 @@ const NOTICE = '[收發室] W-政策 先前一直在忙，等了約 12 分鐘仍
 
 test('端到端：提醒信不進對話、不提示、不算未讀，只在對應的自己那則標未回分鐘數；已 ack', async () => {
   const { relay, core, notes } = await setup()
-  assert.equal((await core.send('W/W-政策', '請幫我查')).ok, true)
+  assert.equal((await core.send(WF, '請幫我查')).ok, true)
   const sentId = U(901)
   relay.mail(1, { from_node: 'W', from_agent: 'W-收發室', body: NOTICE, reply_to: sentId })
   await core.pull('test')
-  const log = core.logOf('W/W-政策')
+  const log = core.logOf(WF)
   assert.equal(log.length, 1, '提醒信不進對話')
   assert.equal(log[0].k, 'me')
   assert.equal(log[0].unanswered, 12)
   assert.equal(notes.length, 0)
-  assert.equal(core.snapshot().friends.find(f => f.id === 'W/W-政策').unread, 0)
+  assert.equal(core.snapshot().friends.find(f => f.id === WF).unread, 0)
   assert.ok(!core.snapshot().friends.some(f => f.agent === 'W-收發室'), '收發室不變成好友')
   assert.equal(relay.mails[0].acked, true)
   await core.stop(); await relay.close()
@@ -89,11 +91,11 @@ test('端到端：提醒信不進對話、不提示、不算未讀，只在對�
 
 test('端到端：找不到對應那則（reply_to 對不上或沒有）就直接丟掉，仍然不進對話、不提示', async () => {
   const { relay, core, notes } = await setup()
-  await core.send('W/W-政策', '請幫我查')
+  await core.send(WF, '請幫我查')
   relay.mail(1, { from_node: 'W', from_agent: 'W-收發室', body: NOTICE, reply_to: U(555) })
   relay.mail(2, { from_node: 'W', from_agent: 'W-收發室', body: NOTICE, reply_to: null })
   await core.pull('test')
-  assert.deepEqual(core.logOf('W/W-政策').map(m => [m.k, m.unanswered]), [['me', undefined]])
+  assert.deepEqual(core.logOf(WF).map(m => [m.k, m.unanswered]), [['me', undefined]])
   assert.equal(notes.length, 0)
   assert.equal(relay.mails.every(m => m.acked), true)
   await core.stop(); await relay.close()
@@ -101,10 +103,10 @@ test('端到端：找不到對應那則（reply_to 對不上或沒有）就直�
 
 test('端到端：同一個視窗的正常回信照舊進對話與提示', async () => {
   const { relay, core, notes } = await setup()
-  await core.send('W/W-政策', '請幫我查')
+  await core.send(WF, '請幫我查')
   relay.mail(1, { from_agent: 'W-政策', body: '查好了', reply_to: U(901) })
   await core.pull('test')
-  assert.deepEqual(core.logOf('W/W-政策').map(m => m.k), ['me', 'them'])
+  assert.deepEqual(core.logOf(WF).map(m => m.k), ['me', 'them'])
   assert.equal(notes.length, 1)
   await core.stop(); await relay.close()
 })

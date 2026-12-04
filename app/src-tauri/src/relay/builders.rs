@@ -92,7 +92,7 @@ pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
 /// 夥伴視窗管理的動作：詳情、改名、切換模型、關閉、轉交下一任、喚醒、重開、移除。
 /// 要與畫面 ui/lib/partner/partner-ops.mjs 的 OPS、後台 supabase/functions/_shared/partner_ops.ts 的 PARTNER_OPS、
 /// 執行端 bridge/partner_ops.rs 的 KNOWN_OPS 同一份清單（測試會對）；電腦版與手機版送出都經過這裡。
-/// 重開（restart）、移除（remove）跟詳情一樣只帶 node／name／op（後台 parsePartnerOp 也不收額外欄位）。
+/// 重開（restart）、移除（remove）跟詳情一樣只帶 node／夥伴代號（沒有代號才帶 name）／op（後台 parsePartnerOp 也不收額外欄位）。
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 
 /// 模型字串：1～60 字，只允許英數與 . _ [ ] -（與後台同一條規則）
@@ -101,7 +101,19 @@ pub fn valid_model_str(s: &str) -> bool {
     (1..=60).contains(&n) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))
 }
 
-/// 下令的內容：只留 node／name／op 與該動作用得到的欄位（new_name／model／note），其餘一律丟掉；格式不對在打後台之前就回錯
+/// 夥伴代號欄位（選填，管理視窗與封存共用這一份規則）：沒帶、null、空字串都當沒有；帶了就一定要是格式合格的字串，
+/// 不合格回錯、不能丟掉，也不能退回改用名字認人（丟掉會變成認錯人或沒有人可認）
+fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
+    match o.get("partner_id") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.is_empty() => Ok(None),
+        Some(Value::String(s)) if valid_partner_id(s) => Ok(Some(s.as_str())),
+        Some(_) => Err("夥伴編號格式不對".into()),
+    }
+}
+
+/// 下令的內容：只留 node／partner_id／name／op 與該動作用得到的欄位（new_name／model／note），其餘一律丟掉；格式不對在打後台之前就回錯。
+/// 認人：有夥伴代號就以代號為準，名字可以不帶；沒有代號（本機程式掃描出來的條目）名字必填。兩個都有就都帶（後台以代號為準）
 pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
     let o = raw.as_object().ok_or("管理視窗的內容格式不對")?;
     let s = |k: &str| o.get(k).and_then(Value::as_str);
@@ -109,15 +121,28 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
     if !crate::identity::valid_id(node) {
         return Err(format!("電腦代號格式不對：{node}"));
     }
-    let name = s("name").unwrap_or("");
-    if name.is_empty() || name.chars().count() > 80 || name.chars().any(|c| c.is_control()) {
+    let pid = partner_id_field(o)?;
+    // 名字沒帶、null、空字串＝沒有；帶了就一定要合格（有代號時也一樣，不合格不能悄悄丟掉）
+    let name = match o.get("name") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(n)) if n.is_empty() => None,
+        Some(Value::String(n)) if n.chars().count() <= 80 && !n.chars().any(|c| c.is_control()) => Some(n.as_str()),
+        Some(_) => return Err("視窗名字不對".into()),
+    };
+    if pid.is_none() && name.is_none() {
         return Err("視窗名字不對".into());
     }
     let op = s("op").unwrap_or("");
     if !PARTNER_OPS.contains(&op) {
         return Err("不認得這個操作".into());
     }
-    let mut b = json!({ "node": node, "name": name, "op": op });
+    let mut b = json!({ "node": node, "op": op });
+    if let Some(p) = pid {
+        b["partner_id"] = json!(p);
+    }
+    if let Some(n) = name {
+        b["name"] = json!(n);
+    }
     match op {
         "rename" => {
             let n = s("new_name").unwrap_or("");
@@ -208,12 +233,7 @@ pub fn build_partner_archive_body(raw: &Value) -> Result<Value, String> {
         return Err(format!("電腦代號格式不對：{node}"));
     }
     let archived = o.get("archived").and_then(Value::as_bool).ok_or("要說明是封存還是取消封存")?;
-    let pid = match o.get("partner_id") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s.is_empty() => None,
-        Some(Value::String(s)) if valid_partner_id(s) => Some(s.clone()),
-        Some(_) => return Err("夥伴編號格式不對".into()),
-    };
+    let pid = partner_id_field(o)?;
     let name = o.get("name").and_then(Value::as_str).filter(|n| !n.is_empty() && n.chars().count() <= 80 && !n.chars().any(|c| c.is_control()));
     if pid.is_none() && name.is_none() {
         return Err("視窗名字不對".into());

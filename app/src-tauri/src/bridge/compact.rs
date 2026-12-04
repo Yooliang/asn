@@ -7,8 +7,9 @@
 //! - 到 N 次：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
 //! - 提醒只出現在工作管理員那一欄與通知信；之後額度恢復再自動交接。
 //! - 每個 session 最多自動交接一次；交接失敗不重試（改成只提醒）。手動交接不查額度。
+use crate::key_tables::SessionIdTable;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -240,7 +241,7 @@ struct S {
 
 #[derive(Default, Debug)]
 pub struct Tracker {
-    sess: HashMap<String, S>,
+    sess: SessionIdTable<S>,
     done: Vec<String>,
 }
 
@@ -250,7 +251,7 @@ pub struct Input<'a> {
     pub enabled: bool,
     pub n: u32,
     pub quota: &'a Quota,
-    /// 本人在工作管理員按了「交接」的視窗名
+    /// 本人在工作管理員按了「交接」的視窗的對話編號（`Win::sid`）：同名的兩個視窗只交接按的那一個
     pub manual: &'a [String],
 }
 
@@ -308,7 +309,7 @@ impl Tracker {
                 continue;
             }
             // 手動交接：不查額度、不管設定、不寄信
-            if i.manual.iter().any(|m| *m == w.name) {
+            if i.manual.iter().any(|m| *m == w.sid) {
                 s.phase = Phase::Handing;
                 s.auto = false;
                 acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: false, pct5: None });
@@ -369,7 +370,7 @@ impl Tracker {
     }
 
     /// 畫面用：sid → （次數，狀態）
-    pub fn view(&self) -> HashMap<String, RowView> {
+    pub fn view(&self) -> SessionIdTable<RowView> {
         self.sess.iter().map(|(k, s)| (k.clone(), RowView { count: s.count, state: match &s.phase { Phase::Handing => "handing", Phase::Remind(_) => "remind", _ => "count" } })).collect()
     }
 }
@@ -384,17 +385,17 @@ pub struct RowView {
 // ---------- 手動交接的請求與畫面讀數（程式內部共用，後台佇列碰不到） ----------
 
 static MANUAL: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static VIEW: Mutex<Option<HashMap<String, RowView>>> = Mutex::new(None);
+static VIEW: Mutex<Option<SessionIdTable<RowView>>> = Mutex::new(None);
 
-/// 工作管理員按「交接」：只記視窗名，下一輪由內建收發室驗證後執行
-pub fn request_manual(name: &str) {
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 80 {
+/// 工作管理員按「交接」：記下那個視窗現在的對話編號（命令入口問夥伴目錄得來，不是名字），下一輪由內建收發室驗證後執行
+pub fn request_manual(session: &crate::partner::id::SessionId) {
+    let sid = session.to_string();
+    if sid.chars().count() > 80 {
         return;
     }
     let mut q = MANUAL.lock().unwrap_or_else(|e| e.into_inner());
-    if !q.iter().any(|n| n == name) && q.len() < 50 {
-        q.push(name.to_string());
+    if !q.iter().any(|s| *s == sid) && q.len() < 50 {
+        q.push(sid);
     }
 }
 
@@ -402,7 +403,7 @@ pub fn take_manual() -> Vec<String> {
     std::mem::take(&mut *MANUAL.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-pub fn publish_view(v: HashMap<String, RowView>) {
+pub fn publish_view(v: SessionIdTable<RowView>) {
     *VIEW.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
 }
 

@@ -1,21 +1,19 @@
 // 對話名單的「釘選」（純邏輯，node 與瀏覽器共用，不碰 DOM）。全部回新物件，不改傳進來的那份。
 // 存的格式就是之後帳號層同步要用的那一份：{ pins: [{ id, at }], unpinned: [{ id, at }], rev }
-//   - id：一對一用夥伴位址（節點/視窗名，可含中文與空白），群組用 room:<群組代號>
+//   - id：一對一用夥伴的對話鍵（節點/夥伴代號，改名不換鍵），群組用 room:<群組代號>；舊格式（節點/名字）的紀錄讀回時整筆丟掉
 //   - at：釘選（或取消釘選）當下的毫秒時間；釘選的排序用它，合併兩份時也看它
 //   - unpinned：取消釘選的紀錄，合併時才知道「這個 id 是被取消的，不是沒釘過」
 //   - rev：每改一次加一
 // 同一個 id 只會在 pins 或 unpinned 其中一邊（normalize 會收斂）。
+import { isChatKey } from '../partner-id.mjs'
 
 export const MAX_PINS = 50
 export const MAX_UNPINNED = 200   // 取消紀錄只留最近的這麼多筆，免得越存越大
-export const MAX_ID_LEN = 200     // 跟「最後使用的對話」同一個上限
 export const PIN_LIMIT_TEXT = `最多只能釘選 ${MAX_PINS} 個對話，請先取消一些再釘選。`
 export const EMPTY_PINS = Object.freeze({ pins: Object.freeze([]), unpinned: Object.freeze([]), rev: 0 })
 
-// 對話位址：任何非空字串（夥伴名字可含中文、空白，不能比名單本身更嚴）；只擋空字串、控制字元、過長
-// eslint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f]/
-export const validChatId = id => typeof id === 'string' && id.length > 0 && id.length <= MAX_ID_LEN && !CONTROL_RE.test(id)
+// 對話鍵：新格式（夥伴「節點/代號」、群組 room:…、通知）；舊格式（節點/名字）不認
+export const validChatId = isChatKey
 const validAt = at => typeof at === 'number' && Number.isFinite(at) && at > 0
 const revOf = v => (Number.isInteger(v) && v >= 0 ? v : 0)
 
@@ -121,18 +119,4 @@ export function mergePins(a, b) {
   const x = normalizePins(a)
   const y = normalizePins(b)
   return normalizePins({ pins: [...x.pins, ...y.pins], unpinned: [...x.unpinned, ...y.unpinned], rev: Math.max(x.rev, y.rev) + 1 })
-}
-
-/** 夥伴改名：舊位址的釘選搬到新位址（釘選時間不變），舊位址留一筆取消紀錄。舊位址沒釘就原樣回 */
-export function renamedChatId(state, from, to, at = Date.now()) {
-  const cur = normalizePins(state)
-  if (from === to || !validChatId(to)) return cur
-  const old = cur.pins.find(p => p.id === from)
-  if (!old) return cur
-  const when = validAt(at) ? Math.floor(at) : Date.now()
-  return normalizePins({
-    pins: [...cur.pins.filter(p => p.id !== from && p.id !== to), { id: to, at: old.at }],
-    unpinned: [{ id: from, at: when }, ...cur.unpinned.filter(u => u.id !== from && u.id !== to)],
-    rev: cur.rev + 1,
-  })
 }
