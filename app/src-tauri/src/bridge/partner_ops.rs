@@ -62,12 +62,6 @@ const CHAIN_MAX: usize = 12;
 /// 等外掛回報時，狀態檔一直讀到「寫到一半」多久以內不算外掛沒了（#472）
 const TORN_READ_GRACE_MS: u64 = 2_000;
 
-/// 請前任寫交接的信：第一行固定（位置與回覆語），之後是「怎麼交接由它自己判斷、不強制中斷子代理與進行中的工作」與排程寫進交接的要求（#1908、#2705）。
-/// 本機所有請夥伴交接的路（換班接手、壓縮自動交接、工作管理員按交接）都走這一個函式，沒有別的說法
-pub(crate) fn ask_handoff_text(path: &Path) -> String {
-    format!("要換手了：請把交接寫到 {}，寫完回覆『交接完成』。\n{}", path.display(), handoff_wait::HANDOFF_ASK_RULES)
-}
-
 /// 換班接手的第一句話：先讀前任最後一段對話紀錄（從最後往前看）和交接檔；沒寫完交接就明說；使用者補了話換行附上「前任交代：…」
 pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
     let mut s = match transcript {
@@ -297,12 +291,14 @@ pub(crate) struct Op {
     pub created_at: String,
     /// 後台帶的夥伴代號（沒有就是空的）
     pub partner_id: String,
+    /// 請前任交接的信要說的現況（誰通知、用量、已壓縮幾次）；後台送來的換班沒有這些，用預設（使用者、都未知），本機的交接由 `run_handover` 填
+    pub ask: AskFacts,
 }
 
 impl Op {
     fn parse(v: &Value) -> Op {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id") }
+        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default() }
     }
     fn who(&self) -> String {
         let l = clean(&self.by_label, 40);
@@ -563,6 +559,7 @@ impl PartnerOps {
 mod addressed;
 mod compact;
 mod dup;
+mod handoff_ask;
 mod handoff_wait;
 mod inherit;
 
@@ -571,6 +568,7 @@ mod tests;
 
 mod typed_name;
 use self::typed_name::NameScope;
+pub(crate) use self::handoff_ask::{ask_handoff_text, AskFacts, Notifier};
 mod window_find;
 mod engine_ops;
 mod dispatch;

@@ -204,7 +204,7 @@ impl OpsEnv for FakeEnv {
         if self.tell_fails.load(Ordering::SeqCst) {
             return Err("投遞失敗".into());
         }
-        let path = text.strip_prefix("要換手了：請把交接寫到 ").and_then(|s| s.split("，寫完").next()).unwrap_or("").to_string();
+        let path = text.split("請把交接寫到 ").nth(1).and_then(|s| s.split("，寫完").next()).unwrap_or("").to_string();
         *self.told_path.lock().unwrap() = Some(path.clone());
         if self.write_on_tell.load(Ordering::SeqCst) {
             std::fs::create_dir_all(Path::new(&path).parent().unwrap()).unwrap();
@@ -1101,7 +1101,7 @@ fn 換班接手_請前任寫交接_等檔案_關前任_同名開新_不帶_resum
     assert_eq!(told[0].0, "目標");
     let root = r.handoff.join(HANDOFF_SUBDIR).join(&id);
     let first_line = told[0].1.lines().next().unwrap();
-    let path = first_line.strip_prefix("要換手了：請把交接寫到 ").and_then(|s| s.strip_suffix("，寫完回覆『交接完成』。")).unwrap().to_string();
+    let path = first_line.split("請把交接寫到 ").nth(1).and_then(|s| s.strip_suffix("，寫完回覆『交接完成』。")).unwrap().to_string();
     assert!(Path::new(&path).starts_with(&root) && path.ends_with(".md"), "{path}");
     assert_eq!(*r.env.terminated_at_tell.lock().unwrap(), Some(0), "請前任寫交接時還沒關任何程序");
     // 2. 關前任、同名開新對話
@@ -1204,12 +1204,12 @@ fn 換班接手守門_前任沒寫完或請求送不進去_不關舊視窗_不�
 }
 
 #[test]
-fn 換班接手_請求文字交給夥伴自己判斷怎麼交接_不強制中斷子代理_並把只在舊視窗裡的排程寫進交接() {
+fn 換班接手_請求文字請夥伴讓子代理做完收尾_並把只在舊視窗裡的排程寫進交接() {
     let r = rig(Opt::default());
     let res = r.run("handover", json!({}));
     assert_eq!(res.status, "ok", "{}", res.detail);
     let told = r.env.told.lock().unwrap()[0].1.clone();
-    assert!(told.contains("請依現在的狀況自己判斷怎麼交接；不一定要強制中斷你手上的子代理或進行中的工作，能收尾的收尾，沒做完的寫進交接檔就好。") && !told.contains("丟著不管") && !told.contains("先等手上還在跑"), "{told}");
+    assert!(told.contains("手上有子代理就讓它做完收尾，再寫交接") && !told.contains("丟著不管") && !told.contains("先等手上還在跑"), "{told}");
     assert!(told.contains("CronCreate") && told.contains("排回去"), "{told}");
     // 新視窗的第一句話也要它先把排程排回去
     let prompt = r.launched().remove(0).2.pop().unwrap();

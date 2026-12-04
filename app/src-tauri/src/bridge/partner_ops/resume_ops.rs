@@ -290,7 +290,7 @@ impl PartnerOps {
         // #1908：交接檔寫完之前不關舊視窗。請求送不進去、等不到、等的時候視窗被關了，都直接回報失敗，舊視窗原樣留著
         self.stage(op, "handoff");
         let _handing = handoff_wait::HandingGuard::new(&self.handing, &lock_key(&op.partner_id));
-        if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(&path)) {
+        if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, &path)) {
             self.log.line(&format!("partner_op handover: cannot ask {} to write handoff: {}", clean(&t.name, PARTNER_NAME_MAX), clean(&e, 120)));
             return failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）"));
         }

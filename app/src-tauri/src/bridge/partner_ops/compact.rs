@@ -279,11 +279,11 @@ impl PartnerOps {
         .unwrap_or_default();
         for a in acts {
             match a {
-                Act::Handover { sid, name, count, auto, .. } => {
+                Act::Handover { sid, name, count, auto, ctx_pct, .. } => {
                     let me = self.clone();
                     // 這個名字只拿來寫 log 與往來記錄的顯示；要交接的是哪一位由對話編號向目錄查代號（`partner_of_session`）
                     let shown = DisplayName::new(&name);
-                    tokio::spawn(async move { me.run_handover(sid, shown, count, auto).await });
+                    tokio::spawn(async move { me.run_handover(sid, shown, count, auto, ctx_pct).await });
                 }
                 mail @ Act::Mail { .. } => self.send_compact_mail(&mail).await,
             }
@@ -291,11 +291,11 @@ impl PartnerOps {
     }
 
     /// 走現有的換班接手流程（寫交接檔 → 開新視窗 → 關舊視窗），做完回報給狀態機，自動交接再寄信
-    async fn run_handover(self: Arc<Self>, sid: String, shown: DisplayName, count: u32, auto: bool) {
+    pub(super) async fn run_handover(self: Arc<Self>, sid: String, shown: DisplayName, count: u32, auto: bool, ctx_pct: Option<u8>) {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
         let name = shown.to_string();
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id };
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) } };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {
