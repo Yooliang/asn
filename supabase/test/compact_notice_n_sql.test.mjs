@@ -1,4 +1,4 @@
-// 壓縮自動交接通知講設定的次數、失敗信一輪一封（只有 remind_failed_retry 一種）、失敗原因寫白話（#2705）：20261204130000_compact_notice_n.sql
+// 壓縮自動交接通知講設定的次數、失敗信一輪一封（新版電腦寄 remind_failed_retry）、失敗信不寫原因（後台不知道原因，#2705）：20261204130000_compact_notice_n.sql
 // 靜態：回復檔的函式逐字等於上一版；權限與屬性；只換一支函式、不動表與資料。
 // 實跑（pglite，沒裝就略過）：套 repo 真實 migration 整鏈到本張為止；「套用前」＝只套檔名小於本張的檔。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
@@ -130,7 +130,7 @@ test('每一輪叫了沒成功就寄一封 remind_failed_retry：白話、不加
   const db = await boot()
   const first = await send(db, { kind: 'remind_failed_retry', count: 3, n: 3, pct: null })
   assert.equal(first.res.notify, 'sent')
-  const text = /^工作電腦：小悠 壓縮 \d+ 次，自動交接沒成功\n這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完。下一輪快滿時，我會再叫它一次。\n想現在就交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/
+  const text = /^工作電腦：小悠 壓縮 \d+ 次，自動交接沒成功\n這次自動交接沒成功。之後用量再到 90% 時，我會再叫它交接一次。\n想現在就交接：到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/
   assert.match(first.body, text)
   // 第 4、5、6 輪各失敗一次：信的種類只有這一種，每一輪都寄得出去（不是只寄第一次）；信裡的壓縮次數是實際次數
   const mails = [first.body]
@@ -146,15 +146,17 @@ test('每一輪叫了沒成功就寄一封 remind_failed_retry：白話、不加
     assert.doesNotMatch(m, /舊視窗沒有動/, '沒驗證過的肯定語句')
     assert.doesNotMatch(m, /做了這些：只寄這封信/, '那句不是真的：電腦端已經請舊視窗寫交接檔')
     assert.doesNotMatch(m, /最多試|不會再自動試|不再自動試|請你自己交接|試了|第 \d+ 次|上限/, '自動交接沒有次數上限：不寫「最多試幾次」、不說「不會再試」、不分第幾次')
+    assert.doesNotMatch(m, /可能|一直在忙|等了|最久|小時|寫完|因為|原因|下一輪|輪/, '後台不知道換班為什麼沒成功：不寫死任何原因，也不用使用者看不到定義的「輪」')
     assert.doesNotMatch(m, /remind_|compact|\.json|\.mjs|\.rs|ledger|tries/i, '不含檔名與內部代號')
   }
 })
 
-test('舊種類 remind_failed 留給舊版電腦：多了白話原因、拿掉不真實的那句；其餘（含錯誤回應）不變', { skip }, async () => {
+test('舊種類 remind_failed 留給舊版電腦：拿掉不真實的那句、也不寫原因；其餘（含錯誤回應）不變', { skip }, async () => {
   const db = await boot()
   const r = await send(db, { kind: 'remind_failed', count: 4, pct: null })
-  assert.match(r.body, /^工作電腦：小悠 壓縮 4 次，請交接\n「小悠」這次開窗後已壓縮 4 次，這次自動交接沒成功：舊視窗可能一直在忙，交接檔等了最久 3 小時還沒寫完，所以只提醒。\n到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
+  assert.match(r.body, /^工作電腦：小悠 壓縮 4 次，請交接\n「小悠」這次開窗後已壓縮 4 次，這次自動交接沒成功，所以只提醒。\n到 設定 → 設備 → 工作電腦 → 工作管理員，按「交接」。$/)
   assert.doesNotMatch(r.body, /做了這些|（收發室）|舊視窗沒有動/)
+  assert.doesNotMatch(r.body, /可能|一直在忙|等了|最久|小時|寫完|因為|原因/, '後台不知道原因：不寫死')
   for (const bad of [{ kind: 'bogus' }, { kind: 'remind_failed_final' }, { kind: 'remind_failed_retry', reason: '5 小時' }, { kind: 'remind_failed_retry', pct: 101 }, { kind: OLD_AGAIN }, { count: 0 }, { count: 101 }, { name: '' }]) {
     assert.deepEqual((await send(db, bad)).res, { error: 'bad_request' }, JSON.stringify(bad))
   }

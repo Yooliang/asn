@@ -74,7 +74,7 @@ async fn _2705_自動交接等前任寫交接時又被壓縮_作罷_不算失敗
     hold.release();
     assert!(released(&r).await, "作罷之後狀態要放開：{:?}", r.log.recent());
     assert_eq!(r.ops.compact_probe().0["sid-220"].state, "remind", "畫面回到『請交接』");
-    assert!(r.log.has("作罷（它在寫交接時又被壓縮了，這一輪先不交接，舊視窗還在，下一輪快滿時會再叫它）"), "{:?}", r.log.recent());
+    assert!(r.log.has("作罷（它在寫交接時又被壓縮了，這一輪先不交接，舊視窗還在，之後用量再到 90% 時會再叫它交接一次）"), "{:?}", r.log.recent());
     assert!(!r.log.has("等了很久"), "不是等逾時：{:?}", r.log.recent());
     assert!(!r.log.has("沒成功"), "不是失敗：{:?}", r.log.recent());
     assert!(r.terminated().is_empty(), "舊視窗不關");

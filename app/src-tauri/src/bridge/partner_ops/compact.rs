@@ -13,6 +13,9 @@ use crate::key_tables::SessionIdTable;
 /// 巡檢間隔（毫秒）。按「交接」鈕的請求不等這個間隔
 pub(crate) const TICK_MS: u64 = 30_000;
 
+/// 通知信裡壓縮次數的上限：後台只收 1～100（Edge 的 COUNT_MAX、資料庫函式的 p_count 都是 100），送更大的數字整封信會被退回
+pub(crate) const NOTICE_COUNT_MAX: u32 = 100;
+
 #[derive(Default)]
 pub(crate) struct CompactState {
     tracker: Tracker,
@@ -334,7 +337,7 @@ impl PartnerOps {
         // 不管怎麼結束，這個視窗都不再等了
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.remove(&sid);
         // 作罷：前任寫交接時又被壓縮了、交接檔沒寫出來。不是失敗（不寄失敗信、舊視窗沒動），也不是完成；
-        // 「叫過這一輪」的紀錄留著，狀態放開，下一輪快滿時照常再叫
+        // 「叫過這一輪」的紀錄留著，狀態放開，之後用量再到 90% 時照常再叫
         if r.status == "abandoned" {
             self.log.line(&format!("compact: 交接「{}」作罷（{}）", clean(&name, PARTNER_NAME_MAX), clean(&r.detail, 120)));
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
@@ -355,7 +358,7 @@ impl PartnerOps {
                 // 每一輪只叫一次，所以失敗信每一輪最多一封（信由 `next` 帶出去）；這一行寫清楚之後怎麼走，查 log 的人不用推算
                 let round = st.tracker.last_called(&sid);
                 // log 不放視窗名原文，放對話編號（比照 resume_ops 的寫法）
-                self.log.line(&format!("compact: 自動交接 session={} 第 {round} 輪叫了沒成功：下一輪快滿時再叫一次", clean(&sid, 80)));
+                self.log.line(&format!("compact: 自動交接 session={} 第 {round} 輪叫了沒成功：之後用量再到 90% 時再叫一次", clean(&sid, 80)));
             }
             next
         };
@@ -371,7 +374,8 @@ impl PartnerOps {
         // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
         let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
         // `count` 是實際壓縮了幾次，`n` 是設定的「壓縮 N 次自動交接」：通知裡教人取消勾選時要講設定的那個（#2705）
-        let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": count, "kind": k, "n": n });
+        // 後台（Edge 的 COUNT_MAX、資料庫函式的 p_count）只收 1～100，超過回 bad_request、信就丟掉；壓縮超過 100 次的視窗，信裡照樣寄、數字寫 100
+        let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": (*count).min(NOTICE_COUNT_MAX), "kind": k, "n": n });
         if let Some(r) = reason {
             body["reason"] = json!(r);
         }

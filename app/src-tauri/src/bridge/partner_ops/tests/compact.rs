@@ -5,6 +5,7 @@ use crate::bridge::compact::{Ctx, Ledger, Win, LEDGER_FILE};
 mod abandon;
 mod gauge;
 mod handoff_text;
+mod notice_count;
 
 /// 把 sid-220 的對話紀錄寫進 projects：n 個開窗之後的壓縮標記，另有 1 個開窗之前的
 fn write_compacts(r: &Rig, after: usize) {
