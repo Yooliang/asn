@@ -10,6 +10,7 @@ test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字
   const p = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(p, /openMember: \{ type: Function, default: null \}/)
   assert.match(p, /const canJump = m => !!\(isRoom\.value && props\.openMember && m && m\.k === 'them' && m\.fk\)/, '自己的訊息、一對一、沒有成員鍵都不能點')
+  assert.match(p, /ok = props\.openMember\(key, props\.friend\?\.partners\?\.\[key\]\) !== false/, '#2479 點成員要把後台給的夥伴代號一起交出去（電腦、手機、分開視窗都從這裡出）')
   assert.match(p, /if \(!ok\) photoMsg\.value = MEMBER_NOT_FRIEND/)
   assert.match(p, /function onSpk\(m, ev\) \{ if \(!canJump\(m\)\) return; ev\?\.stopPropagation\(\); ev\?\.preventDefault\(\); jumpMember\(m\.fk\) \}/, '不讓整則訊息的點擊（回覆選單）接著觸發')
   // 頭像、兩種名字（.who 與 LINE 的 .l-name）都接上
@@ -20,7 +21,7 @@ test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字
 
 test('電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /function openMember\(key\) \{\n?\s*const id = memberFriendId\(key, core\.friends\)\n?\s*if \(!id\) return false\n?\s*void openChat\(id\)\n?\s*return true\n?\s*\}/)
+  assert.match(js, /function openMember\(key, partnerId\) \{\n?\s*const id = memberFriendId\(key, partnerId, core\.friends\)\n?\s*if \(!id\) return false\n?\s*void openChat\(id\)\n?\s*return true\n?\s*\}/)
   assert.match(js, /else if \(c\.op === 'open-chat'\) \{ if \(typeof c\.id === 'string' && core\.friends\.has\(c\.id\)\) await openChat\(c\.id\) \}/)
   assert.match(read('ui/pages/list/list.html'), /:open-member="openMember"/)
   assert.match(read('ui/pages/chat/chat.html'), /<chat-pane :open-member="openMember"/)
@@ -37,7 +38,8 @@ test('手機：跳之前在群組那一筆記錄記 jumpFrom／jumpTo、記憶�
   assert.match(pop, /if \(back\) \{ memberJump = null; lastChat\.value = jumpFrom \}/)
   assert.match(js, /if \(offlineClosing \|\| fourthNav\.busy\(\)\) return true[^\n]*\n\s*afterOffline = jump; closeOffline\(\)/, '名單收不起來時不留著等')
   assert.match(read('ui/pages/m/m.html'), /@click="pickOffline\(it\)" @keydown\.enter\.prevent="pickOffline\(it\)" @keydown\.space\.prevent="pickOffline\(it\)"/)
-  assert.match(js, /if \(openMember\(it\.key\) === false\) \{ closeOffline\(\); roomNote\.value = MEMBER_NOT_FRIEND \}/)
+  assert.match(js, /const id = memberFriendId\(key, partnerId, core\?\.friends\)/, '#2479 手機也用成員的夥伴代號找人')
+  assert.match(js, /if \(openMember\(it\.key, chatFriend\.value\?\.partners\?\.\[it\.key\]\) === false\) \{ closeOffline\(\); roomNote\.value = MEMBER_NOT_FRIEND \}/)
   assert.match(read('ui/pages/m/m.html'), /:open-member="openMember" :skin="prefs\.skin"/)
 })
 

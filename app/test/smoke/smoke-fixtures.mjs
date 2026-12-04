@@ -173,8 +173,8 @@ export const GROUP_ME = deskMe({ tabs: ['room:g1'] })
 // 群組頂端「N 人離線」（#1460）：現代外觀才有。want＝{ count, names }：按鈕出現、人數、點開列名單、Esc 關閉、點外面關閉；want.none＝不該出現（全員在線，或復古外觀被藏起來）
 export const GROUP_OFFLINE_ROOM = { ...GROUP_ROOM, members: [
   { key: '~u:me', name: '我', member_kind: 'human', kind: 'owner', mine: true },
-  { key: 'P~財務', name: '財務', member_kind: 'ai', kind: 'window', mine: true, engine: 'claude', online: true },
-  { key: 'P~審稿', name: '審稿', member_kind: 'ai', kind: 'window', mine: true, engine: 'gemini', online: false },
+  { key: 'P~財務', name: '財務', member_kind: 'ai', kind: 'window', mine: true, engine: 'claude', online: true, partner_id: PID('P', '財務') },   // 自己名下的視窗成員：後台（room_members_view）帶夥伴代號；別人名下的 AI（x:）與真人不帶
+  { key: 'P~審稿', name: '審稿', member_kind: 'ai', kind: 'window', mine: true, engine: 'gemini', online: false, partner_id: PID('P', '審稿') },
   { key: 'x:r2bbbbbb', name: '報表', member_kind: 'ai', kind: 'ai', mine: false, engine: 'gpt', online: false },
 ] }
 // 群組裡點成員跳一對一（#1515）：審稿（P~審稿）在夥伴名單裡、報表（x:…）是別人的 AI 不在。兩人各說一句

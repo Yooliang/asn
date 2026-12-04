@@ -202,10 +202,10 @@ export function useChats() {
     const headTerm = computed(() => { const p = chatPaneEl.value; return p && p.mSwitch ? p.mToggle : null })
     function toggleHeadTerm() { const p = chatPaneEl.value; if (!p || !p.mSwitch) return; if (p.remoteShown) p.showMsgs(); else p.showTerm() }
     const chatLog = computed(() => (isRoomChat(lastChat.value) ? hub.view(roomIdOf(lastChat.value)) : logs[lastChat.value]) ?? [])
-    // 群組裡點成員（#1515）：在夥伴名單裡就換成那一位，推一筆對話分頁的記錄（返回鍵回到群組，見 popstate）；
-    // 名單開著先退掉名單那一筆再跳。不在名單回 false（呼叫端說明）
-    function openMember(key) {
-      const id = memberFriendId(key, core?.friends)
+    // 群組裡點成員（#1515）：用成員的夥伴代號換成夥伴 id，在夥伴名單裡就換成那一位，推一筆對話分頁的記錄（返回鍵回到群組，見 popstate）；
+    // 名單開著先退掉名單那一筆再跳。找不到回 false（呼叫端說明）
+    function openMember(key, partnerId) {
+      const id = memberFriendId(key, partnerId, core?.friends)
       if (!id) return false
       const jump = () => {
         if (fourthNav.busy() || nav.tab !== HOME_TAB) return
@@ -226,7 +226,7 @@ export function useChats() {
     // 「N 人離線」名單的一列（只有帶成員鍵的能點）：不在夥伴名單就收起名單、在對話上方說明
     function pickOffline(it) {
       if (!it?.key) return
-      if (openMember(it.key) === false) { closeOffline(); roomNote.value = MEMBER_NOT_FRIEND }
+      if (openMember(it.key, chatFriend.value?.partners?.[it.key]) === false) { closeOffline(); roomNote.value = MEMBER_NOT_FRIEND }
     }
     // 點群組：成為「最後使用」，切到對話分頁並進那一則
     function openRoom(chatId) { lastChat.value = chatId; banner.value = null; roomNote.value = ''; fourthNav.openChat() }

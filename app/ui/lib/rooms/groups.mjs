@@ -4,6 +4,7 @@
 import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_RANK } from '../partner/partner-status.mjs'
+import { friendId, isPartnerId } from '../partner-id.mjs'
 
 export const SEED_DEFAULT = 40            // 一對一升級成群組時，複製最後幾則當開頭紀錄（預設）
 export const SEED_MAX = 50
@@ -159,14 +160,22 @@ export function speakerAvatarSeed(from) {
   const i = from.indexOf('~')
   return i > 0 ? `${from.slice(0, i)}/${from.slice(i + 1)}` : from
 }
-// 群組成員 → 一對一夥伴（#1515）：成員鍵（節點~視窗）換成夥伴 id（節點/視窗）的寫法跟大頭貼種子同一套（speakerAvatarSeed），
-// 換得過去、而且在自己的夥伴名單裡才回 id；真人、別人名下的 AI（~… 或 x:… 代號）、格式不對、名單裡沒有＝null（畫面改說 MEMBER_NOT_FRIEND）。
+// 群組成員 → 一對一夥伴（#1515、#2479）：群組成員的鍵是後台的「節點~視窗名」，夥伴名單的對話鍵是「節點/夥伴代號」（friendId），
+// 兩邊的鍵不一樣，所以用後台成員資料裡的夥伴代號（partner_id）接：節點取自成員鍵，代號取自成員資料。
+// 不退回拿視窗名去名單裡撞（名字不當鍵）：成員沒有夥伴代號（後台還沒回報、舊資料、別人名下的 AI、真人）、代號格式不對、
+// 名單裡沒有這位，一律是 null（畫面改說 MEMBER_NOT_FRIEND）。
 // friends：夥伴名單，可以是 Map／Set（看 has）或陣列（元素是夥伴物件或 id 字串）
 export const MEMBER_NOT_FRIEND = '對方不在你的夥伴名單裡，沒辦法直接開對話。'
-export function memberFriendId(key, friends) {
-  if (typeof key !== 'string' || !key) return null
-  const id = speakerAvatarSeed(key)
-  if (!id || id === key || !id.includes('/') || id.startsWith('/') || id.endsWith('/')) return null
+const windowNodeOf = key => { const i = key.indexOf(SEP); return i > 0 && i < key.length - 1 ? key.slice(0, i) : '' }   // 「節點~視窗名」的節點；真人（~…）、x: 代號、只有節點的舊成員回空字串
+// 成員清單 → { 成員鍵: 夥伴代號 }：只收視窗成員、而且後台給的代號格式對的（群組偽夥伴帶著它，點成員時查）
+export function memberPartners(members) {
+  const out = {}
+  for (const m of Array.isArray(members) ? members : []) if (typeof m?.key === 'string' && windowNodeOf(m.key) && isPartnerId(m.partner_id)) out[m.key] = m.partner_id
+  return out
+}
+export function memberFriendId(key, partnerId, friends) {
+  const id = typeof key === 'string' ? friendId(windowNodeOf(key), partnerId) : ''
+  if (!id) return null
   const has = typeof friends?.has === 'function' ? x => friends.has(x)
     : Array.isArray(friends) ? x => friends.some(f => (typeof f === 'string' ? f : f?.id) === x)
       : () => false

@@ -73,9 +73,9 @@ const app = createApp({
         if (!over) emit('asn:cmd', { op: 'older', id: fid, ...(Number.isInteger(opts?.toSeq) ? { toSeq: opts.toSeq } : {}) })
       })()
     })
-    // 群組裡點成員（#1515）：在夥伴名單裡就請名單視窗照從名單點進去一樣開；不在名單回 false（畫面自己說明）
-    const openMember = key => {
-      const id = memberFriendId(key, snap.value?.friends ?? [])
+    // 群組裡點成員（#1515）：用成員的夥伴代號換成夥伴 id，在夥伴名單裡就請名單視窗照從名單點進去一樣開；找不到回 false（畫面自己說明）
+    const openMember = (key, partnerId) => {
+      const id = memberFriendId(key, partnerId, snap.value?.friends ?? [])
       if (!id) return false
       emit('asn:cmd', { op: 'open-chat', id })
       return true

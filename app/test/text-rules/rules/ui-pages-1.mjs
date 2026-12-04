@@ -12,7 +12,7 @@ export default {
     { op: 'notMatch', pat: /console\.|log\(/, why: '密碼輸入小窗：輸入內容只送給出口，不進任何 console／log', from: 'plain-errors.test.mjs:169', lf: true },
   ],
   'app/ui/pages/chat/chat.js': [
-    { op: 'match', pat: /const id = memberFriendId\(key, snap\.value\?\.friends \?\? \[\]\)/, why: '電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', from: 'group-member-jump.test.mjs:37' },
+    { op: 'match', pat: /const id = memberFriendId\(key, partnerId, snap\.value\?\.friends \?\? \[\]\)/, why: '電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', from: 'group-member-jump.test.mjs:37' },
     { op: 'match', pat: /emit\('asn:cmd', \{ op: 'open-chat', id \}\)/, why: '電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', from: 'group-member-jump.test.mjs:38' },
     { op: 'match', pat: /send: \(text, opts\) => emit\('asn:cmd', \{ op: 'send', id, text, voice: opts\?\.voice === true, replySeq: opts\?\.replySeq \}\)/, why: '三個送出入口都把引用序號接到群組發言：電腦版分頁、電腦版分開視窗、手機', from: 'reply-quote.test.mjs:144', lf: true },
     { op: 'match', pat: /const eventHub = createWindowHub\(\)/, why: '接線：chat.js 終端與語音共用同一座事件中心（tauri.mjs、initFrame 另有各自的，只訂不相干的事件）', from: 'term-hub-2038.test.mjs:294' },
