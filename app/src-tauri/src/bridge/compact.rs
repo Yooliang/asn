@@ -14,7 +14,8 @@
 //!   讀到過的視窗偶爾一兩次讀不到（檔案寫到一半、剛好過期）不算：連續讀不到滿 10 分鐘才退回，那段時間這一輪先不叫，見 `gauge.rs`。
 //! - 壓縮剛發生後，狀態檔的用量可能還是壓縮前的舊值：外掛記的讀取時間（`ctxAt`）必須比最近一筆壓縮標記晚才算數，讀數太舊就這一輪先不叫。
 //! - 叫了之後：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
-//!   提醒不消耗該輪的「叫一次」，額度恢復後同一輪還能叫；提醒只出現在工作管理員那一欄與通知信（每一輪最多一封）。
+//!   提醒不消耗該輪的「叫一次」，額度恢復後同一輪還能叫；提醒只出現在工作管理員那一欄與通知信（每一輪最多一封，寄過的輪數也存硬碟：
+//!   重開 ASN、視窗暫時不在名單上，同一輪都不會再寄第二封）。
 //!   提醒跟著條件走：條件不成立了（用量掉下來、進了下一輪）、或原因變了（設定改了），畫面上的提醒就跟著換掉或清掉，不會一直停著。
 //! - 自動交接叫了但沒成功：寄一封失敗信（每一輪最多一封；信裡不寫原因，只說之後用量再到 90% 時會再叫它交接一次）。手動交接不查額度，失敗了也不耗掉該輪的「叫一次」。
 use crate::bridge::alert_key::AlertKey;
@@ -28,7 +29,7 @@ use std::sync::Mutex;
 mod gauge;
 mod ledger;
 use gauge::{call_ready, Gauge, Seen};
-pub use ledger::{Ledger, LEDGER_FILE};
+pub use ledger::{write_body, Ledger, Snapshot, LEDGER_FILE};
 
 pub const N_MIN: u32 = 2;
 pub const N_MAX: u32 = 10;
@@ -281,8 +282,6 @@ pub enum Act {
 #[derive(Clone, Debug)]
 struct S {
     phase: Phase,
-    /// 最近一次寄「額度不夠／讀不到額度／設定沒勾」提醒信是在第幾輪（0＝還沒寄過）：每一輪最多寄一封，進了下一輪再到 90% 還會再提醒一次
-    mailed_round: u32,
     count: u32,
     name: String,
     auto: bool,
@@ -358,6 +357,16 @@ impl Tracker {
         self.ledger.save(file)
     }
 
+    /// 鎖內取好要寫的存檔內容（寫檔放鎖外做，見 `Ledger::snapshot`）
+    pub fn ledger_snapshot(&self) -> Result<Option<Snapshot>, String> {
+        self.ledger.snapshot()
+    }
+
+    /// 那一版存檔寫好了（見 `Ledger::saved`）
+    pub fn ledger_saved(&mut self, rev: u64) {
+        self.ledger.saved(rev);
+    }
+
     /// 這個對話最後一次叫夥伴交接是在第幾輪（沒有紀錄是 0）
     pub fn last_called(&self, sid: &str) -> u32 {
         AlertKey::of(None, Some(sid)).and_then(|k| self.ledger.get(&k)).map_or(0, |r| r.round)
@@ -376,10 +385,14 @@ impl Tracker {
         for w in i.wins {
             // 對話編號格式不對＝沒有鍵，沒辦法記「叫過哪一輪」，不自動交接（掃描那一關已經擋掉這種編號，這裡只是保險）
             let Some(key) = AlertKey::of(None, Some(&w.sid)) else { continue };
+            // 輪數倒退＝這個視窗重新算過（新開窗、喚醒舊對話，壓縮次數從 0 重來）：叫過、寄過提醒信、已交接成功的紀錄全部作廢。
+            // 要放在「已交接成功就略過」之前：交接成功過的舊對話被喚醒後，不然會永遠被略過、再也不叫
+            let round = round_of(w.count);
+            self.ledger.forget_if_ahead(&key, round);
             if self.ledger.get(&key).is_some_and(|r| r.done) {
                 continue;
             }
-            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, mailed_round: 0, count: 0, name: w.name.clone(), auto: false, pct5: None, n: i.n });
+            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, count: 0, name: w.name.clone(), auto: false, pct5: None, n: i.n });
             s.count = w.count;
             s.name = w.name.clone();
             s.n = i.n;
@@ -398,8 +411,6 @@ impl Tracker {
             // 這一輪還沒到時候（輪數不夠、用量還沒到 90%、讀數是壓縮前的舊值、剛讀不到），或這一輪已經叫過了：不叫，等下一輪。
             // 之前的提醒（額度不夠、讀不到額度、設定沒勾）跟著條件一起清掉：用量掉下來、進了下一輪，畫面就不再停在「請交接」。
             // 例外：以前叫過沒成功的（重開 ASN 前叫的也算），畫面上維持「請交接」
-            let round = round_of(w.count);
-            self.ledger.forget_if_ahead(&key, round);
             let gauge = self.seen.entry(w.sid.clone()).or_default().read(i.now, w.context, w.last_compact_ms);
             let ctx_pct = if let Gauge::Pct(p) = gauge { Some(p) } else { None };
             if !call_ready(gauge, w.count, i.n) || self.ledger.called(&key, round) {
@@ -421,8 +432,9 @@ impl Tracker {
                 }
                 Err(why) => {
                     s.phase = Phase::Remind(why.clone());
-                    if s.mailed_round != round {
-                        s.mailed_round = round;
+                    // 每一輪最多寄一封：寄過的輪數記在存檔裡，ASN 重開、視窗暫時不在名單上都不會再寄第二封
+                    if !self.ledger.mailed(&key, round) {
+                        self.ledger.mark_mailed(key, round, i.now);
                         acts.push(Act::Mail { sid: w.sid.clone(), name: w.name.clone(), count: w.count, kind: MailKind::Remind(why), n: i.n });
                     }
                 }
@@ -447,7 +459,7 @@ impl Tracker {
             s.phase = Phase::Done;
             self.sess.remove(sid);
             if let Some(key) = key {
-                self.ledger.mark_done(key, now);
+                self.ledger.mark_done(key, round_of(count), now);
             }
             return auto.then(|| Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::Auto { pct5 }, n });
         }
@@ -460,7 +472,7 @@ impl Tracker {
         Some(Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::FailedRetry, n })
     }
 
-    /// 交接作罷（#2705）：等前任寫交接的時候它又被壓縮了、交接檔還沒寫出來，這一輪先不交接。
+    /// 交接作罷（#2705）：等前任寫交接的時候它又被壓縮了、交接檔還沒寫出來，這一次先不交接。
     /// 不算失敗：不寄信、舊視窗沒動；「這一輪叫過了」的紀錄原樣留著（同一輪不會再叫），狀態放開——
     /// 叫過的回到「請交接」（和手動失敗同一個樣子），沒叫過的（手動、沒有紀錄）回到只顯示次數。
     /// 之後視窗進了下一輪、用量到 90%，照 `step` 的一般規則再叫一次

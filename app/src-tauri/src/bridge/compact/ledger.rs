@@ -1,7 +1,9 @@
 //! 壓縮自動交接「每一輪只叫一次」的紀錄（#2705）：存在硬碟，ASN 重開前後的行為一致。
 //!
-//! 輪＝已壓縮次數＋1（開窗到第 1 次壓縮是第 1 輪）。每個對話記三樣：最後一次叫夥伴交接是在第幾輪（`round`）、
-//! 那一刻的時間（`at`，只給清舊紀錄用）、交接成功了沒有（`done`）。同一輪叫過就不再叫；壓縮進下一輪，才有下一次機會。
+//! 輪＝已壓縮次數＋1（開窗到第 1 次壓縮是第 1 輪）。每個對話記四樣：最後一次叫夥伴交接是在第幾輪（`round`）、
+//! 那一刻的時間（`at`，只給清舊紀錄用）、交接成功了沒有（`done`）、最後一次寄「額度不夠／讀不到額度／設定沒勾」提醒信是在第幾輪（`mailed`，
+//! 存檔裡可以沒有這一欄：舊版存檔讀回來當 0）。同一輪叫過就不再叫、提醒信同一輪最多一封；壓縮進下一輪，才有下一次機會。
+//! 輪數倒退（新開窗、喚醒舊對話，壓縮次數從 0 重來）＝這個視窗重新算過，上面四樣全部作廢（`forget_if_ahead`）。
 //!
 //! 檔案 `compact-handoff.json` 放在機器資料夾，寫法照 `wait-alerts.json`：鍵是 `AlertKey`（`s:<對話編號>`）、帶 `version:2`、原子寫入；
 //! 沒有檔案就是空的，壞了也當沒有（回一句要記進 log 的話），頂多多叫一次，不會讓橋起不來。
@@ -28,13 +30,25 @@ pub struct Rec {
     pub at: u64,
     /// 交接成功了（舊視窗已關）：名單上又閃出舊視窗也不再觸發
     pub done: bool,
+    /// 最後一次寄提醒信（額度不夠、讀不到額度、設定沒勾）是在第幾輪（0＝沒寄過）：每一輪最多寄一封，重開 ASN 也一樣
+    pub mailed: u32,
+}
+
+/// 鎖內取好、放鎖後才寫檔的存檔內容（見 `Ledger::snapshot`）
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    /// 這份內容是紀錄改到第幾版時取的；寫完拿它回報「這一版存好了」（`Ledger::saved`）
+    pub rev: u64,
+    pub body: String,
 }
 
 #[derive(Debug, Default)]
 pub struct Ledger {
     recs: BTreeMap<AlertKey, Rec>,
-    /// 有改過、還沒存檔
-    dirty: bool,
+    /// 紀錄每改一次加一版；和 `saved_rev` 不同就是有改過、還沒存檔
+    rev: u64,
+    /// 已經寫進檔案的最新一版
+    saved_rev: u64,
     /// 開機時暫時讀不到存檔（檔案其實是好的）：這個行程不寫檔，免得把好檔蓋掉；只用記憶體裡的紀錄
     frozen: bool,
 }
@@ -53,31 +67,54 @@ impl Ledger {
         self.recs.get(key).is_some_and(|r| r.round >= round)
     }
 
+    /// 這一輪（或更後面的輪）已經寄過提醒信了
+    pub fn mailed(&self, key: &AlertKey, round: u32) -> bool {
+        self.recs.get(key).is_some_and(|r| r.mailed >= round)
+    }
+
     /// 在第 `round` 輪叫夥伴交接：記下輪數與時間
     pub fn mark_called(&mut self, key: AlertKey, round: u32, now: u64) {
         let r = self.recs.entry(key).or_default();
         r.round = round;
         r.at = now;
         r.done = false;
-        self.dirty = true;
+        self.touch();
     }
 
-    /// 交接成功（自動或手動）
-    pub fn mark_done(&mut self, key: AlertKey, now: u64) {
+    /// 在第 `round` 輪寄了提醒信：記下輪數（同一輪不再寄）。時間也更新，免得關窗後被當成很舊的紀錄清掉
+    pub fn mark_mailed(&mut self, key: AlertKey, round: u32, now: u64) {
+        let r = self.recs.entry(key).or_default();
+        r.mailed = round;
+        r.at = now;
+        self.touch();
+    }
+
+    /// 交接成功（自動或手動）。`round`＝成功當時的輪數：輪數也記下來（只往大記），
+    /// 這樣這段對話日後被喚醒、輪數從頭算時才看得出倒退（手動交接沒有叫過的輪數可比）
+    pub fn mark_done(&mut self, key: AlertKey, round: u32, now: u64) {
         let r = self.recs.entry(key).or_default();
         r.done = true;
+        r.round = r.round.max(round);
         r.at = now;
-        self.dirty = true;
+        self.touch();
     }
 
-    /// 現在的輪數比紀錄裡叫過的還小＝這個視窗重新算過（接回舊對話時舊的壓縮不算，輪數從 1 重來）：叫過的紀錄作廢，不然要等輪數追過舊的才會再叫
+    /// 現在的輪數比紀錄裡記過的（叫過、寄過提醒信）還小＝這個視窗重新算過（新開窗、接回舊對話，舊的壓縮不算，輪數從 1 重來）：
+    /// 叫過、寄過信、已交接成功的紀錄全部作廢，不然要等輪數追過舊的才會再叫，交接成功過的舊對話被喚醒後更是永遠不再叫
     pub fn forget_if_ahead(&mut self, key: &AlertKey, round: u32) {
         if let Some(r) = self.recs.get_mut(key) {
-            if r.round > round {
+            if r.round.max(r.mailed) > round {
                 r.round = 0;
-                self.dirty = true;
+                r.mailed = 0;
+                r.done = false;
+                self.touch();
             }
         }
+    }
+
+    /// 紀錄改過一次：版本加一，存檔要重寫
+    fn touch(&mut self) {
+        self.rev += 1;
     }
 
     /// 不在名單上的舊紀錄清掉：超過 `KEEP_MS` 的，以及超過 `KEEP_MAX` 筆時最舊的。名單上還開著的視窗一筆都不動
@@ -91,12 +128,12 @@ impl Ledger {
             self.recs.remove(&k);
         }
         if self.recs.len() != before {
-            self.dirty = true;
+            self.touch();
         }
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.dirty
+        self.rev != self.saved_rev
     }
 
     /// 讀上次存的紀錄；第二項是要記進 log 的話（檔案壞了、暫時讀不到、有幾筆讀不懂）。沒有檔案是正常的，不說話。
@@ -135,25 +172,57 @@ impl Ledger {
             }
         }
         let note = (skipped > 0).then(|| format!("「自動交接叫過哪一輪」的存檔有 {skipped} 筆讀不懂，已略過"));
-        (Ledger { recs, dirty: false, frozen: false }, note)
+        (Ledger { recs, ..Ledger::default() }, note)
     }
 
-    /// 存檔（原子寫入）。成功才把「有改過」清掉，失敗留著，下一輪再存。開機時暫時讀不到存檔的話一律不寫（回錯誤，呼叫端記 log）
-    pub fn save(&mut self, file: &Path) -> Result<(), String> {
+    /// 鎖內取好要寫的內容；寫檔本身放到鎖外做（防毒軟體鎖檔時寫檔會卡好幾百毫秒，不能在持鎖時發生），寫完呼叫 `saved`。
+    /// 沒有改過回 `Ok(None)`；開機時暫時讀不到存檔（`frozen`）一律不寫，回錯誤（呼叫端記 log）
+    pub fn snapshot(&self) -> Result<Option<Snapshot>, String> {
+        if !self.is_dirty() {
+            return Ok(None);
+        }
         if self.frozen {
             return Err("開機時暫時讀不到原本的存檔，為了不蓋掉它，這次開著 ASN 的期間不寫檔".to_string());
         }
-        let entries: serde_json::Map<String, Value> = self.recs.iter().map(|(k, r)| (k.as_str().to_string(), json!({ "round": r.round, "at": r.at, "done": r.done }))).collect();
+        let entries: serde_json::Map<String, Value> = self.recs.iter().map(|(k, r)| (k.as_str().to_string(), rec_json(r))).collect();
         let body = json!({ "version": alert_key::FILE_VERSION, "entries": entries });
-        crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())?;
-        self.dirty = false;
+        Ok(Some(Snapshot { rev: self.rev, body: body.to_string() }))
+    }
+
+    /// 這一版已經寫進檔案了。寫的期間紀錄又改過的話（版本比 `rev` 新），仍然算沒存完，下一次再存
+    pub fn saved(&mut self, rev: u64) {
+        self.saved_rev = self.saved_rev.max(rev);
+    }
+
+    /// 取快照＋寫檔＋回報一氣呵成（原子寫入）。給不在乎持鎖的呼叫端（測試）；正式程式走 `snapshot`、鎖外寫、`saved`。
+    /// 成功才把「有改過」清掉，失敗留著，下一輪再存
+    pub fn save(&mut self, file: &Path) -> Result<(), String> {
+        let Some(snap) = self.snapshot()? else { return Ok(()) };
+        write_body(file, &snap.body)?;
+        self.saved(snap.rev);
         Ok(())
     }
 }
 
+/// 把存檔內容原子寫入檔案（會建上層資料夾）
+pub fn write_body(file: &Path, body: &str) -> Result<(), String> {
+    crate::settings::atomic::write(file, body.as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
+}
+
 const BROKEN: &str = "「自動交接叫過哪一輪」的存檔壞了，當作都還沒叫過";
 
-/// 存檔裡的一筆：三個欄位都要在、型別要對，缺一個就整筆略過
+/// 存檔裡的一筆。`mailed` 沒寫就是 0（舊版存檔沒有這一欄，不能因為缺它丟掉整筆）；寫 0 的時候也不寫出去，檔案的樣子和以前一樣
+fn rec_json(r: &Rec) -> Value {
+    let mut v = json!({ "round": r.round, "at": r.at, "done": r.done });
+    if r.mailed > 0 {
+        v["mailed"] = json!(r.mailed);
+    }
+    v
+}
+
+/// 存檔裡的一筆：`round`、`at`、`done` 三個欄位都要在、型別要對，缺一個就整筆略過；
+/// `mailed` 可有可無，沒有或讀不懂都當 0（附加的欄位不能害整筆叫過的紀錄被丟掉，頂多多寄一封提醒信）
 fn rec_of(x: &Value) -> Option<Rec> {
-    Some(Rec { round: u32::try_from(x.get("round")?.as_u64()?).ok()?, at: x.get("at")?.as_u64()?, done: x.get("done")?.as_bool()? })
+    let mailed = x.get("mailed").and_then(Value::as_u64).and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
+    Some(Rec { round: u32::try_from(x.get("round")?.as_u64()?).ok()?, at: x.get("at")?.as_u64()?, done: x.get("done")?.as_bool()?, mailed })
 }

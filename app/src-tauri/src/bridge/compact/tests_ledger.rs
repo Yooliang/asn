@@ -123,6 +123,108 @@ fn _2705_視窗重新算過輪數_叫過的紀錄作廢_不用等輪數追過舊
     assert_eq!(handovers(&go(&mut t, &[win(S1, 1, 91)], T0 + 30 * MIN)), 1);
 }
 
+/// 額度不夠（5 小時只剩 8%）：用量到了也只提醒、不自動交接
+fn low(t: &mut Tracker, wins: &[Win], now: u64) -> Vec<Act> {
+    t.step(&Input { wins, enabled: true, n: N, quota: &Quota::Known { five: 8.0, week: 90.0 }, manual: &[], now })
+}
+fn reminders(a: &[Act]) -> usize {
+    a.iter().filter(|x| matches!(x, Act::Mail { kind: MailKind::Remind(_), .. })).count()
+}
+
+#[test]
+fn _2705_提醒信同一輪只寄一封_重開與視窗暫時不在名單上也一樣_下一輪照寄() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let mut a = Tracker::default();
+    assert_eq!(reminders(&low(&mut a, &[win(S1, 1, 95)], T0)), 1, "第 2 輪到 90%、額度不夠：寄一封");
+    assert_eq!(reminders(&low(&mut a, &[win(S1, 1, 96)], T0 + MIN)), 0, "同一輪不再寄");
+    // 這一輪「寄過」存進檔：不是叫過（round 還是 0），不佔該輪的叫一次
+    save(&mut a, &f);
+    assert_eq!(entry(&f, S1)["mailed"], json!(2));
+    assert_eq!(entry(&f, S1)["round"], json!(0));
+    // 重開 ASN：同一輪不再寄（以前只記在記憶體，發版重開就又寄一封）
+    let mut b = reopen(&f);
+    assert_eq!(reminders(&low(&mut b, &[win(S1, 1, 97)], T0 + 2 * MIN)), 0, "重開後同一輪不再寄");
+    // 視窗暫時不在名單上（巡檢略過一輪）：狀態被丟掉，回來也不再寄
+    assert!(low(&mut b, &[], T0 + 3 * MIN).is_empty());
+    assert_eq!(reminders(&low(&mut b, &[win(S1, 1, 97)], T0 + 4 * MIN)), 0, "視窗閃一下不在名單，回來同一輪也不再寄");
+    // 進了下一輪（壓縮第 2 次）到 90%：照寄
+    assert_eq!(reminders(&low(&mut b, &[win(S1, 2, 40)], T0 + 20 * MIN)), 0);
+    assert_eq!(reminders(&low(&mut b, &[win(S1, 2, 95)], T0 + 30 * MIN)), 1, "下一輪照寄");
+    // 輪數倒退（重新算過）：寄過的紀錄作廢，之後同樣的輪數再到 90% 又會提醒
+    assert!(low(&mut b, &[win(S1, 0, 30)], T0 + 40 * MIN).is_empty());
+    assert_eq!(reminders(&low(&mut b, &[win(S1, 2, 95)], T0 + 50 * MIN)), 1, "重新算過之後第 3 輪到 90%：再提醒一次");
+}
+
+#[test]
+fn _2705_存檔裡的提醒欄位可有可無_舊存檔讀回來不丟紀錄_欄位壞了也只當沒寄過() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    let body = |extra: Value| json!({ "version": 2, "entries": { format!("s:{S1}"): { "round": 2, "at": T0, "done": false }, format!("s:{S2}"): extra } });
+    // 舊版存檔：沒有 mailed
+    std::fs::write(&f, body(json!({ "round": 3, "at": T0, "done": false })).to_string()).unwrap();
+    let (l, note) = Ledger::load(&f);
+    assert!(note.is_none(), "舊存檔不是壞檔，不說話：{note:?}");
+    assert_eq!(l.len(), 2, "兩筆都讀回來");
+    assert_eq!(l.get(&AlertKey::of(None, Some(S1)).unwrap()).map(|r| (r.round, r.mailed)), Some((2, 0)));
+    assert_eq!(reopen(&f).last_called(S1), 2);
+    // 新版存檔：寫了就讀得回來
+    std::fs::write(&f, body(json!({ "round": 3, "at": T0, "done": false, "mailed": 4 })).to_string()).unwrap();
+    assert_eq!(Ledger::load(&f).0.get(&AlertKey::of(None, Some(S2)).unwrap()).map(|r| r.mailed), Some(4));
+    // 欄位寫壞了（不是數字、負數、太大）：只當沒寄過，那一筆叫過的紀錄照收，不整筆丟掉
+    for bad in [json!("四"), json!(-1), json!(u64::MAX), json!(null)] {
+        std::fs::write(&f, body(json!({ "round": 3, "at": T0, "done": false, "mailed": bad.clone() })).to_string()).unwrap();
+        let (l, note) = Ledger::load(&f);
+        assert!(note.is_none() && l.len() == 2, "mailed={bad}：{note:?}");
+        assert_eq!(l.get(&AlertKey::of(None, Some(S2)).unwrap()).map(|r| (r.round, r.mailed)), Some((3, 0)), "mailed={bad}");
+    }
+}
+
+#[test]
+fn _2705_交接成功的舊對話被喚醒_輪數從頭算_再到九十會再叫_自動手動都一樣() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(LEDGER_FILE);
+    // 自動：第 3 輪叫了、成功；舊視窗閃回名單不觸發
+    let mut t = Tracker::default();
+    assert_eq!(handovers(&go(&mut t, &[win(S1, 2, 92)], T0)), 1);
+    assert!(t.finish(S1, true, T0 + MIN).is_some(), "自動交接成功寄信");
+    assert!(go(&mut t, &[win(S1, 2, 99)], T0 + 5 * MIN).is_empty(), "成功之後舊視窗閃回名單：不觸發");
+    save(&mut t, &f);
+    // 重開 ASN 後，這段對話被喚醒（新程序、壓縮次數從 0 重來）：輪數倒退，紀錄作廢，到第 2 輪 90% 照叫
+    let mut b = reopen(&f);
+    assert!(go(&mut b, &[win(S1, 0, 30)], T0 + 60 * MIN).is_empty());
+    assert_eq!(b.last_called(S1), 0, "已交接成功的紀錄也作廢");
+    assert_eq!(handovers(&go(&mut b, &[win(S1, 1, 92)], T0 + 90 * MIN)), 1, "喚醒後的第 2 輪到 90%：再叫（以前永遠不再叫）");
+    save(&mut b, &f);
+    assert_eq!(entry(&f, S1)["done"], json!(false));
+    // 手動：沒叫過（round 是 0），按交接成功；同樣被喚醒、輪數倒退就能再叫
+    let mut m = Tracker::default();
+    let man = [S1.to_string()];
+    m.step(&Input { wins: &[win(S1, 5, 20)], enabled: true, n: N, quota: &Quota::Unknown, manual: &man, now: T0 });
+    assert_eq!(m.finish(S1, true, T0 + MIN), None);
+    assert!(go(&mut m, &[win(S1, 5, 99)], T0 + 5 * MIN).is_empty(), "成功之後舊視窗閃回名單：不觸發");
+    assert!(go(&mut m, &[win(S1, 0, 30)], T0 + 60 * MIN).is_empty());
+    assert_eq!(handovers(&go(&mut m, &[win(S1, 1, 92)], T0 + 90 * MIN)), 1, "手動交接成功過的舊對話被喚醒：輪數倒退也能再叫");
+}
+
+#[test]
+fn _2705_取快照與寫完回報_寫的期間又改過就還沒存完_遲到的回報不能把已存倒退() {
+    let key = |s: &str| AlertKey::of(None, Some(s)).unwrap();
+    let mut l = Ledger::default();
+    assert!(l.snapshot().unwrap().is_none(), "沒改過不用存");
+    l.mark_called(key(S1), 2, T0);
+    let s1 = l.snapshot().unwrap().unwrap();
+    l.mark_called(key(S2), 2, T0); // 放鎖後寫檔的期間，紀錄又改了
+    l.saved(s1.rev);
+    assert!(l.is_dirty(), "寫出去的是舊的一版，後來改的還沒存");
+    let s2 = l.snapshot().unwrap().unwrap();
+    assert!(s2.rev > s1.rev && s2.body.contains(S2) && !s1.body.contains(S2), "新的一版才有後來改的");
+    l.saved(s2.rev);
+    assert!(!l.is_dirty());
+    l.saved(s1.rev); // 慢的人遲到才回報舊的一版：不能把「已存」倒退成沒存
+    assert!(!l.is_dirty());
+}
+
 // ---------- 存檔的樣子、壞檔、讀不懂 ----------
 
 #[test]
@@ -171,7 +273,7 @@ fn _2705_有幾筆讀不懂就略過那幾筆_其餘照收_舊格式的欄位不
     std::fs::write(&f, body.to_string()).unwrap();
     let (l, note) = Ledger::load(&f);
     assert_eq!(l.len(), 1, "只有一筆讀得懂");
-    assert_eq!(l.get(&AlertKey::of(None, Some(S1)).unwrap()), Some(Rec { round: 3, at: T0, done: false }));
+    assert_eq!(l.get(&AlertKey::of(None, Some(S1)).unwrap()), Some(Rec { round: 3, at: T0, done: false, mailed: 0 }), "舊格式的存檔沒有 mailed 這一欄：讀回來當 0，不丟掉整筆");
     assert!(note.is_some_and(|n| n.contains("4 筆")));
     // 沒有 version（舊格式、名字當鍵的時代）整份丟掉
     std::fs::write(&f, json!({ "entries": { format!("s:{S1}"): good } }).to_string()).unwrap();

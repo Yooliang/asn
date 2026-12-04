@@ -16,6 +16,19 @@ pub(crate) const TICK_MS: u64 = 30_000;
 /// 通知信裡壓縮次數的上限：後台只收 1～100（Edge 的 COUNT_MAX、資料庫函式的 p_count 都是 100），送更大的數字整封信會被退回
 pub(crate) const NOTICE_COUNT_MAX: u32 = 100;
 
+/// 寫存檔的函式（檔案路徑、內容）。正式程式用 `compact::write_body`；測試可以換掉，看寫檔那一刻有沒有持著 compact 鎖、在哪個執行緒
+pub(crate) type LedgerWriter = Arc<dyn Fn(&std::path::Path, &str) -> Result<(), String> + Send + Sync>;
+
+/// 鎖內取好、放鎖後才寫的一次存檔（見 `CompactState::prepare_flush`）
+struct Flush {
+    file: PathBuf,
+    snap: compact::Snapshot,
+    /// 寫檔排隊用：同一時間只有一個人在寫（暫存檔不會互相踩），裡面是已經寫進檔案的最新一版；
+    /// 輪到時發現自己這一版比已寫的舊，就不寫了（寫了會把新的蓋掉）
+    io: Arc<Mutex<u64>>,
+    writer: Option<LedgerWriter>,
+}
+
 #[derive(Default)]
 pub(crate) struct CompactState {
     tracker: Tracker,
@@ -29,6 +42,10 @@ pub(crate) struct CompactState {
     store: Option<PathBuf>,
     /// 存不下來的那句話已經記過了：同一個毛病不用每輪都記
     save_warned: bool,
+    /// 寫檔排隊鎖與已寫到哪一版（見 `Flush::io`）。換了一份紀錄（`set_compact_store_with`）就重新開始
+    io: Arc<Mutex<u64>>,
+    /// 換掉寫檔的函式（測試用）；沒換就是 `compact::write_body`
+    writer: Option<LedgerWriter>,
     /// sid → （叫夥伴交接時它已壓縮幾次，作罷旗標）：只有本機發起的交接在等前任寫交接的期間才有（`run_handover` 登記、做完拿掉）。
     /// 巡檢看到這個視窗的壓縮次數比那個數字多，就把旗標立起來，等待迴圈（`wait_for_handoff`）看到而且交接檔還沒出現就作罷
     waiting: SessionIdTable<(u32, Arc<AtomicBool>)>,
@@ -46,19 +63,25 @@ impl CompactState {
         }
     }
 
-    /// 紀錄有改過就存檔。存不下來只記 log、不擋交接（紀錄留在記憶體，下一輪再存；只有重開 ASN 才會少了這幾筆）
-    fn persist(&mut self, log: &BridgeLog) {
-        let Some(file) = self.store.clone() else { return };
-        if !self.tracker.ledger_dirty() {
-            return;
-        }
-        match self.tracker.save_ledger(&file) {
-            Ok(()) => self.save_warned = false,
-            Err(e) if !self.save_warned => {
-                self.save_warned = true;
-                log.line(&format!("compact: 存不下「自動交接叫過哪一輪」的紀錄，重開 ASN 前先記在記憶體：{}", clean(&e, 120)));
+    /// 紀錄有改過就在**鎖內**取好要存的內容（沒改過、沒接存檔位置回 None）。寫檔一定要放鎖之後再做（`PartnerOps::write_flush`／`flush_ledger`）：
+    /// Windows 上防毒軟體鎖著檔時，寫檔會卡好幾百毫秒、還重試好幾次，持著鎖做會擋住巡檢，在 async 函式裡做還會卡住 tokio 的工作執行緒
+    fn prepare_flush(&mut self, log: &BridgeLog) -> Option<Flush> {
+        let file = self.store.clone()?;
+        match self.tracker.ledger_snapshot() {
+            Ok(None) => None,
+            Ok(Some(snap)) => Some(Flush { file, snap, io: self.io.clone(), writer: self.writer.clone() }),
+            Err(e) => {
+                self.warn_save(log, &e);
+                None
             }
-            Err(_) => {}
+        }
+    }
+
+    /// 存不下來只記 log、不擋交接（紀錄留在記憶體，下一輪再存；只有重開 ASN 才會少了這幾筆）。同一個毛病只記一次，存成功了才重新計
+    fn warn_save(&mut self, log: &BridgeLog, e: &str) {
+        if !self.save_warned {
+            self.save_warned = true;
+            log.line(&format!("compact: 存不下「自動交接叫過哪一輪」的紀錄，重開 ASN 前先記在記憶體：{}", clean(e, 120)));
         }
     }
 }
@@ -186,6 +209,49 @@ impl PartnerOps {
         let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
         st.tracker = Tracker::with_ledger(ledger);
         st.store = Some(file);
+        st.io = Arc::new(Mutex::new(0));
+    }
+
+    /// 把一份存檔內容寫進檔案。**呼叫端不能持有 compact 鎖**：這裡會碰檔案系統，所以也只在 blocking 執行緒呼叫（async 的呼叫端走 `flush_ledger`）。
+    /// 先排隊（同一時間只有一個人在寫），輪到時發現已經有更新的一版寫過了就不寫；寫完才進鎖記結果
+    fn write_flush(&self, f: Flush) {
+        let res = {
+            let mut written = f.io.lock().unwrap_or_else(|e| e.into_inner());
+            if f.snap.rev <= *written {
+                return;
+            }
+            let r = match &f.writer {
+                Some(w) => w(&f.file, &f.snap.body),
+                None => compact::write_body(&f.file, &f.snap.body),
+            };
+            if r.is_ok() {
+                *written = f.snap.rev;
+            }
+            r
+        };
+        let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+        match res {
+            Ok(()) => {
+                st.tracker.ledger_saved(f.snap.rev);
+                st.save_warned = false;
+            }
+            Err(e) => st.warn_save(&self.log, &e),
+        }
+    }
+
+    /// `write_flush` 的 async 版：寫檔放進 blocking 執行緒，不卡 tokio 的工作執行緒。沒有要存的（None）什麼都不做
+    async fn flush_ledger(self: &Arc<Self>, flush: Option<Flush>) {
+        let Some(f) = flush else { return };
+        let me = self.clone();
+        if let Err(e) = tokio::task::spawn_blocking(move || me.write_flush(f)).await {
+            self.log.line(&format!("compact: 寫存檔的背景工作出了意外，這一次沒存，下一輪再存：{}", clean(&e.to_string(), 120)));
+        }
+    }
+
+    /// 測試用：換掉寫存檔的函式，看寫檔那一刻有沒有持著 compact 鎖、在哪個執行緒
+    #[cfg(test)]
+    pub(crate) fn compact_set_writer(&self, w: LedgerWriter) {
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).writer = Some(w);
     }
 
     /// 測試用：把巡檢的限速歸零，讓測試連續巡檢好幾次（正式程式照舊每 `TICK_MS` 一次）
@@ -268,7 +334,7 @@ impl PartnerOps {
             st.last_ms = now;
         }
         let me = self.clone();
-        let acts = tokio::task::spawn_blocking(move || {
+        let patrol = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
             // 額度只在有視窗輪數到 N 時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒。
             // 這是「可能要叫」的寬鬆條件（沒看用量、也沒看這一輪叫過沒有）：真正要不要叫由狀態機判斷
@@ -297,12 +363,24 @@ impl PartnerOps {
             }
             let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual, now });
             compact::publish_view(st.tracker.view());
-            // 叫的當下就存：交接做到一半 ASN 被關掉，重開後這一輪也算叫過
-            st.persist(&me.log);
+            // 叫的當下就存：交接做到一半 ASN 被關掉，重開後這一輪也算叫過。內容在鎖內取好，放鎖後才寫檔，寫完才把動作交出去
+            let flush = st.prepare_flush(&me.log);
+            drop(st);
+            if let Some(f) = flush {
+                me.write_flush(f);
+            }
             acts
         })
-        .await
-        .unwrap_or_default();
+        .await;
+        // 巡檢裡出了意外（panic）就吞掉、這一輪略過：下一個 30 秒照常再巡，不讓一次意外把整個收發室的定時迴圈帶倒。
+        // 不是靜默：原因寫進 log（只放 log、不上畫面）；工作管理員那一列這一輪沒更新，下一輪會補上
+        let acts = match patrol {
+            Ok(acts) => acts,
+            Err(e) => {
+                self.log.line(&format!("compact: 巡檢出了意外，這一輪略過，下一輪再巡：{}", clean(&e.to_string(), 160)));
+                return;
+            }
+        };
         for a in acts {
             match a {
                 Act::Handover { sid, name, count, auto, ctx_pct, .. } => {
@@ -340,28 +418,33 @@ impl PartnerOps {
         // 「叫過這一輪」的紀錄留著，狀態放開，之後用量再到 90% 時照常再叫
         if r.status == "abandoned" {
             self.log.line(&format!("compact: 交接「{}」作罷（{}）", clean(&name, PARTNER_NAME_MAX), clean(&r.detail, 120)));
-            let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
-            st.tracker.abandon(&sid);
-            compact::publish_view(st.tracker.view());
-            st.persist(&self.log);
+            let flush = {
+                let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+                st.tracker.abandon(&sid);
+                compact::publish_view(st.tracker.view());
+                st.prepare_flush(&self.log)
+            };
+            self.flush_ledger(flush).await;
             return;
         }
         // 新視窗開了但一直沒看到（unconfirmed）時舊視窗已經關了，仍算交接完成
         let ok = r.status != "failed";
         self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, PARTNER_NAME_MAX), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
-        let next = {
+        let (next, flush) = {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
             let next = st.tracker.finish(&sid, ok, self.env.now_ms());
             compact::publish_view(st.tracker.view());
-            st.persist(&self.log);
+            let flush = st.prepare_flush(&self.log);
             if !ok && auto {
                 // 每一輪只叫一次，所以失敗信每一輪最多一封（信由 `next` 帶出去）；這一行寫清楚之後怎麼走，查 log 的人不用推算
                 let round = st.tracker.last_called(&sid);
                 // log 不放視窗名原文，放對話編號（比照 resume_ops 的寫法）
                 self.log.line(&format!("compact: 自動交接 session={} 第 {round} 輪叫了沒成功：之後用量再到 90% 時再叫一次", clean(&sid, 80)));
             }
-            next
+            (next, flush)
         };
+        // 先存完才寄信：信的 log 一出現就表示收尾存檔做完了
+        self.flush_ledger(flush).await;
         if let Some(mail) = next {
             self.send_compact_mail(&mail).await;
         }

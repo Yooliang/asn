@@ -3,6 +3,7 @@ use super::*;
 use crate::bridge::compact::{Ctx, Ledger, Win, LEDGER_FILE};
 
 mod abandon;
+mod flush;
 mod gauge;
 mod handoff_text;
 mod notice_count;
@@ -246,9 +247,46 @@ fn _2705_掃描讀不到用量就是_none_沒有狀態檔_沒有用量欄位_過
     v["detail"] = json!("已結束");
     std::fs::write(r.status.join("sid-220.json"), v.to_string()).unwrap();
     assert_eq!(scanned(&r).context, None, "已結束");
-    // 用量超出 0～100：當沒有
-    write_status(&r, Some(140.0), NOW + 60_000);
+    // 負數、亂填的：當沒有（超過 100 的另有一條測試：夾成 100，見 `_2705_用量超過一百_觸發判斷夾成一百_名單顯示不動`）
+    write_status(&r, Some(-5.0), NOW + 60_000);
     assert_eq!(scanned(&r).context, None, "用量不合格");
+}
+
+#[tokio::test]
+async fn _2705_用量超過一百_觸發判斷夾成一百_名單顯示不動() {
+    // 用量爆掉（算到 101、150）的視窗最該叫它交接：夾成 100 當作快滿，不是當讀不到（讀不到會退回壓縮完才叫，晚了一整輪）
+    for over in [101.0, 150.0] {
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let r = rig_notice(Opt::default(), got.clone());
+        write_compacts(&r, 1); // 第 2 輪、N=2：只壓縮過 1 次，退回壓縮完才叫的話這裡不會叫
+        write_status(&r, Some(over), NOW + 60_000);
+        assert_eq!(scanned(&r).context, Some(Ctx { pct: 100, at: NOW + 60_000 }), "讀到 {over}：夾成 100");
+        let file = r.tmp.path().join(LEDGER_FILE);
+        r.ops.set_compact_store(file.clone());
+        r.env.write_on_tell.store(false, Ordering::SeqCst);
+        r.ops.compact_round(true, 2, quota_ok).await;
+        assert_eq!(ledger_entry(&file)["round"], json!(2), "讀到 {over}：第 2 輪用量到頂，照叫");
+        assert!(wait_for(|| r.env.told.lock().unwrap().len() == 1).await, "讀到 {over}：請視窗寫交接：{:?}", r.log.recent());
+    }
+    // 名單顯示那一條照舊：超過 100 當沒有，不顯示 101%、150%
+    assert_eq!(crate::bridge::roster::context_pct_of(&json!({ "context": { "percent": 101.0 } })), None);
+    assert_eq!(crate::bridge::roster::context_pct_of(&json!({ "context": { "percent": 100.0 } })), Some(100));
+}
+
+#[tokio::test]
+async fn _2705_巡檢裡出了意外_這一輪略過_寫進_log_下一輪照常() {
+    fn quota_boom(_now: i64) -> (crate::bridge::compact::Quota, Option<String>) {
+        panic!("額度讀取炸了")
+    }
+    let r = rig_notice(Opt::default(), Arc::new(Mutex::new(Vec::new())));
+    write_compacts(&r, 3); // 輪數到了 N，會去讀額度
+    r.ops.compact_round(true, 2, quota_boom).await;
+    assert!(r.log.has("巡檢出了意外"), "不准靜默地吞：{:?}", r.log.recent());
+    assert!(r.env.told.lock().unwrap().is_empty(), "這一輪略過：沒有請視窗寫交接");
+    // 下一輪（限速歸零）照常巡、照常叫
+    r.ops.compact_rewind_throttle();
+    r.ops.compact_round(true, 2, quota_ok).await;
+    assert!(wait_for(|| !r.env.told.lock().unwrap().is_empty()).await, "下一輪要能正常交接：{:?}", r.log.recent());
 }
 
 #[tokio::test]
@@ -395,7 +433,8 @@ async fn _2705_額度不夠只提醒_不消耗該輪() {
     let b = got.lock().unwrap()[0].clone();
     assert_eq!((b["kind"].as_str(), b["reason"].as_str(), b["pct"].as_u64()), (Some("remind_quota"), Some("5 小時"), Some(8)), "{b}");
     assert!(r.env.told.lock().unwrap().is_empty(), "額度不夠：沒有請視窗寫交接");
-    assert!(!file.exists(), "只提醒不算叫過：沒有紀錄");
+    // 只提醒不算叫過（round 還是 0），但「這一輪提醒過了」要存下來：ASN 重開後同一輪不會再寄第二封
+    assert_eq!(ledger_entry(&file), json!({ "round": 0, "at": NOW, "done": false, "mailed": 2 }));
 }
 
 #[tokio::test]
