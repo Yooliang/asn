@@ -137,6 +137,23 @@ test('實跑：數字沒變且距上次寫入不到 10 分鐘就不寫；數字�
   assert.equal((await put(db, [u(S(1))])).unchanged, 1, '9 分鐘內不寫')
 })
 
+test('實跑：剛好 10 分鐘還不寫（嚴格小於）；換了電腦回報就算數字沒變、也沒滿 10 分鐘也要寫並改記新電腦', { skip }, async () => {
+  const db = await boot()
+  await withPartner(db)
+  await put(db, [u(S(1))])
+  // 同一個交易裡 now() 不動：把 usage_seen_at 設成剛好 10 分鐘前再呼叫，邊界才釘得住（9 分、11 分的測試釘不到 < 與 <=）
+  await db.transaction(async tx => {
+    await tx.query(`update relay.partner_sessions set usage_seen_at = now() - interval '10 minutes' where session_id = $1`, [S(1)])
+    const r = await one(tx, `public.asn_relay_partner_usage_put($1, $2::jsonb)`, [PC, JSON.stringify([u(S(1))])])
+    assert.deepEqual(r, { ok: true, written: 0, unchanged: 1 }, '剛好 10 分鐘不寫')
+  })
+  // 換電腦：數字相同、剛寫過，但原本記的是別台電腦 → 要寫、並改記這台
+  await db.query(`update relay.partner_sessions set usage_node = $2, usage_seen_at = now() where session_id = $1`, [S(1), PC2])
+  assert.deepEqual(await put(db, [u(S(1))]), { ok: true, written: 1, unchanged: 0 })
+  assert.equal((await stored(db, S(1)))[0].usage_node, PC)
+  assert.deepEqual(await put(db, [u(S(1))]), { ok: true, written: 0, unchanged: 1 }, '記對電腦後數字沒變就不寫')
+})
+
 test('實跑：名單每位夥伴多帶 usage（here、cache_read、sub、compact、before、age_s、device、total）；沒用量就不帶', { skip }, async () => {
   const db = await boot()
   await withPartner(db)
