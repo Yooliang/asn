@@ -6,7 +6,18 @@
 // 回 { vendor, email } 或 { vendor, email: '', unknown: true } 或 null。純函式，不碰網路。
 import { rosterAccountsOn } from '../account/account-roster.mjs'
 
+// 橋目前沒有回報「這個視窗用了自訂設定資料夾」的旗標，查到的「使用中帳號」可能不是那個視窗實際用的帳號，
+// 顯示錯帳號比不顯示糟（asn真 12-05 裁定）：旗標接上之前一律不顯示信箱。橋有旗標、並讓 friend.customConfig 有值後，把這個改成 true。
+export const ACCOUNT_FLAG_AVAILABLE = false
+
 export function usageAccountOf(friend, roster) {
+  if (!friend || (friend.engine && friend.engine !== 'claude')) return null
+  if (!ACCOUNT_FLAG_AVAILABLE) return { vendor: 'claude', email: '', unknown: true }
+  return lookupAccount(friend, roster)
+}
+
+// 真正的查詢（旗標接上之後 usageAccountOf 才會走這裡；測試直接測它）
+export function lookupAccount(friend, roster) {
   if (!friend || (friend.engine && friend.engine !== 'claude')) return null
   if (friend.customConfig === true) return null
   const using = friend.node ? rosterAccountsOn(roster, 'claude', friend.node).filter(a => a.current) : []
