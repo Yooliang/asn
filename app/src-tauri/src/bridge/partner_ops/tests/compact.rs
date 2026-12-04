@@ -483,7 +483,8 @@ async fn _2705_存檔暫時讀不到_記一句_log_照常用記憶體交接_但�
     assert!(r.log.has("暫時讀不到") && r.log.has("不覆蓋"), "不准靜默：{:?}", r.log.recent());
     r.ops.compact_round(true, 3, quota_ok).await;
     assert!(wait_for(|| r.log.has("交接「目標」完成")).await, "存檔讀不到也要照常交接：{:?}", r.log.recent());
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await; // 交接收尾那一次存檔也跑完
+    // 交接收尾那一次存檔也跑完了才往下看：收尾存完才寄「已自動交接」那封信，信的 log 一出現就是收尾做完了
+    assert!(wait_for(|| r.log.has("compact-notice")).await, "收尾沒做完：{:?}", r.log.recent());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), before, "好檔不能被蓋掉：第 2 輪叫過的紀錄要留給下次重啟");
     assert_eq!(r.log.count("存不下「自動交接叫過哪一輪」的紀錄"), 1, "不寫檔這件事也記一次 log：{:?}", r.log.recent());
     assert!(!r.terminated().is_empty(), "舊視窗照樣關了");
