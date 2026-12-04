@@ -25,7 +25,7 @@ use std::sync::Mutex;
 
 mod gauge;
 mod ledger;
-use gauge::{call_ready, Seen};
+use gauge::{call_ready, Gauge, Seen};
 pub use ledger::{Ledger, LEDGER_FILE};
 
 pub const N_MIN: u32 = 2;
@@ -269,8 +269,9 @@ pub fn round_of(count: u32) -> u32 {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
-    /// 開始交接（auto＝自動；false＝手動，不查額度、也不寄信）
-    Handover { sid: String, name: String, count: u32, auto: bool, pct5: Option<u32> },
+    /// 開始交接（auto＝自動；false＝手動，不查額度、也不寄信）。`ctx_pct`＝觸發當下讀到的上下文用量（%），
+    /// 沒有可信的讀數（讀不到、退回壓縮完才叫、壓縮後還沒重讀）就是 None；請夥伴交接的文字用它與 `count` 說明現況
+    Handover { sid: String, name: String, count: u32, auto: bool, pct5: Option<u32>, ctx_pct: Option<u8> },
     /// `n` 是設定的次數（「壓縮 N 次自動交接」），通知文字要用它，不是 `count`（實際壓了幾次）
     Mail { sid: String, name: String, count: u32, kind: MailKind, n: u32 },
 }
@@ -387,7 +388,9 @@ impl Tracker {
             if i.manual.iter().any(|m| *m == w.sid) {
                 s.phase = Phase::Handing;
                 s.auto = false;
-                acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: false, pct5: None });
+                // 用量只在讀取時間比最近一次壓縮新時才說（壓縮前的舊值不能當現況）
+                let ctx_pct = w.context.filter(|c| c.at > w.last_compact_ms).map(|c| c.pct);
+                acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: false, pct5: None, ctx_pct });
                 continue;
             }
             // 這一輪還沒到時候（輪數不夠、用量還沒到 90%、讀數是壓縮前的舊值、剛讀不到），或這一輪已經叫過了：不叫，等下一輪。
@@ -396,6 +399,7 @@ impl Tracker {
             let round = round_of(w.count);
             self.ledger.forget_if_ahead(&key, round);
             let gauge = self.seen.entry(w.sid.clone()).or_default().read(i.now, w.context, w.last_compact_ms);
+            let ctx_pct = if let Gauge::Pct(p) = gauge { Some(p) } else { None };
             if !call_ready(gauge, w.count, i.n) || self.ledger.called(&key, round) {
                 s.phase = if self.ledger.get(&key).is_some_and(|r| r.round > 0) { Phase::Remind(Why::Failed) } else { Phase::Counting };
                 continue;
@@ -411,7 +415,7 @@ impl Tracker {
                     s.pct5 = pct5;
                     // 叫的當下就記：交接做到一半 ASN 被關掉，重開後這一輪也算叫過
                     self.ledger.mark_called(key, round, i.now);
-                    acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: true, pct5 });
+                    acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: true, pct5, ctx_pct });
                 }
                 Err(why) => {
                     s.phase = Phase::Remind(why.clone());

@@ -149,6 +149,27 @@ fn _2705_讀數單元_讀到過沒有_連續讀不到多久() {
     assert_eq!(s.read(8_000 + GAP_MS, c(92, 30), 20), Gauge::Pct(92), "換成壓縮之後讀的：信，不看上一個數字是多少");
 }
 
+// ---------- 交接動作帶出觸發當下的用量（請夥伴交接的文字要說現況）----------
+
+#[test]
+fn _2705_手動交接帶出可信的用量_壓縮前的舊值不說() {
+    let mut t = Tracker::default();
+    let man = [S1.to_string()];
+    let manual = |t: &mut Tracker, w: &Win, now| t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota: &Quota::Unknown, manual: &man, now });
+    let compacted = T0 + 5 * MIN;
+    // 壓縮之後重讀過的新讀數 40%：照說
+    let a = manual(&mut t, &win(1, compacted, compacted + 30_000, 40), compacted + MIN);
+    assert!(matches!(a.as_slice(), [Act::Handover { auto: false, ctx_pct: Some(40), count: 1, .. }]), "{a:?}");
+    // 讀取時間不比壓縮新（還是壓縮前的 92）：不能當現況說
+    let mut t2 = Tracker::default();
+    let a = manual(&mut t2, &win(1, compacted, compacted - 1, 92), compacted + MIN);
+    assert!(matches!(a.as_slice(), [Act::Handover { auto: false, ctx_pct: None, count: 1, .. }]), "{a:?}");
+    // 讀不到用量：沒有百分比
+    let mut t3 = Tracker::default();
+    let a = manual(&mut t3, &dark(1, compacted), compacted + MIN);
+    assert!(matches!(a.as_slice(), [Act::Handover { auto: false, ctx_pct: None, .. }]), "{a:?}");
+}
+
 // ---------- 從來讀不到用量：退回壓縮完才叫 ----------
 
 #[test]
@@ -157,7 +178,7 @@ fn _2705_讀不到用量的視窗_壓縮完才叫_一輪一次() {
     assert!(go(&mut t, &blind(0), T0).is_empty());
     assert!(go(&mut t, &blind(1), T0 + MIN).is_empty(), "已壓縮 1 次 < N=2：不叫");
     let a = go(&mut t, &blind(2), T0 + 2 * MIN);
-    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 2, auto: true, pct5: Some(62) }], "已壓縮 2 次 ≥ N：叫");
+    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 2, auto: true, pct5: Some(62), ctx_pct: None }], "已壓縮 2 次 ≥ N：叫（讀不到用量，沒有百分比可說）");
     for k in 1..=3 {
         assert!(go(&mut t, &blind(2), T0 + (2 + k) * MIN).is_empty(), "同一輪不重複");
     }

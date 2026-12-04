@@ -48,7 +48,7 @@ fn _2705_第二輪到九十就叫_不用等到第三輪_也不用等第二次壓
     // 第 2 輪＝只壓縮過 1 次
     assert!(go(&mut t, &win(1, 89), T0).is_empty(), "89% 還不到");
     let a = go(&mut t, &win(1, 90), T0 + MIN);
-    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 1, auto: true, pct5: Some(62) }], "剛好 90% 就叫（大於等於）：{a:?}");
+    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 1, auto: true, pct5: Some(62), ctx_pct: Some(90) }], "剛好 90% 就叫（大於等於），帶出觸發當下的 90：{a:?}");
     assert_eq!(t.last_called(S1), 2);
     assert_eq!(t.view()[S1].state, "handing");
 }
@@ -107,7 +107,7 @@ fn _2705_叫了沒成功_同輪不再叫_進下一輪到九十再叫_第四五�
         now += 5 * MIN;
         // 爬到 90：叫（這一輪的第一次）
         let a = go(&mut t, &win(count, 91), now);
-        assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count, auto: true, pct5: Some(62) }], "第 {round} 輪到 90% 就叫：{a:?}");
+        assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count, auto: true, pct5: Some(62), ctx_pct: Some(91) }], "第 {round} 輪到 90% 就叫：{a:?}");
         assert_eq!(t.last_called(S1), round);
         // 沒成功（舊視窗忙、沒寫完交接檔）：每一輪寄一封失敗信
         now += 180 * MIN;
@@ -280,7 +280,7 @@ fn _2705_手動交接失敗不耗掉該輪的叫一次() {
     let man = [S1.to_string()];
     // 第 2 輪、用量才 50%，人按了「交接」：不查額度、不管用量
     let a = step(&mut t, &win(1, 50), true, &ok_quota(), &man, T0);
-    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 1, auto: false, pct5: None }]);
+    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 1, auto: false, pct5: None, ctx_pct: Some(50) }]);
     assert_eq!(t.finish(S1, false, T0 + MIN), None, "手動失敗不寄信");
     assert_eq!(t.last_called(S1), 0, "沒有耗掉這一輪的叫一次");
     assert_eq!(t.view()[S1].state, "count", "回到按「交接」之前的樣子");

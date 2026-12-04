@@ -230,7 +230,7 @@ fn 自動交接失敗_同一輪不重試_畫面請交接並寄一次信_人按�
     // 但人按「交接」可以再來，而且不寄信
     let man = ["s1".to_string()];
     let a = run(&mut t, &w, true, 3, &ok_quota(), &man);
-    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: false, pct5: None }]);
+    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: false, pct5: None, ctx_pct: None }]);
     assert_eq!(t.finish("s1", true, T0), None, "手動交接不寄信");
 }
 
@@ -249,7 +249,7 @@ fn 手動交接認對話編號_同名的兩個視窗只交接按的那一個() {
     let mut t = Tracker::default();
     let wins = [win("s1", "同名", 1), win("s2", "同名", 1)];
     let a = run(&mut t, &wins, false, 3, &Quota::Unknown, &["s2".to_string()]);
-    assert_eq!(a, vec![Act::Handover { sid: "s2".into(), name: "同名".into(), count: 1, auto: false, pct5: None }]);
+    assert_eq!(a, vec![Act::Handover { sid: "s2".into(), name: "同名".into(), count: 1, auto: false, pct5: None, ctx_pct: None }]);
     assert_eq!(t.view()["s1"].state, "count", "同名但沒被按的那個不動");
     // 拿名字當編號送進來也對不上任何視窗（不拿名字猜）
     let mut t = Tracker::default();
@@ -300,7 +300,7 @@ fn 只有每週窗且資料夠新_壓縮三次就自動交接_不寄讀不到的
     assert_eq!(why.as_deref(), Some("no_five_hour_window_weekly_only"));
     let mut t = Tracker::default();
     let a = run(&mut t, &[win("s1", "a", 3)], true, 3, &q, &[]);
-    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: true, pct5: None }], "{a:?}");
+    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: true, pct5: None, ctx_pct: None }], "{a:?}");
     assert!(!a.iter().any(|x| matches!(x, Act::Mail { .. })), "不能寄讀不到的信");
     // 門檻跟原本一樣：每週剩 20% 以上才自動交接，不夠就是額度不夠的提醒（不是讀不到）
     assert_eq!(judge(true, &Quota::WeeklyOnly { week: 20.0 }), Ok(None));
