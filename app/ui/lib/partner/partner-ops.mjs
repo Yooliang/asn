@@ -33,7 +33,7 @@ export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,60}$/
 export const OP_POLL_MS = 3000
 export const OP_GIVE_UP_MS = 3 * 60 * 1000   // 後台 2 分鐘沒被取走會自己標失敗；這裡多留一分鐘
 export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000   // 改名、切換模型遇到視窗忙碌，外掛會排隊等閒置（電腦端最多等 10 分鐘），處理中的上限放寬
-export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000   // 換班接手要等前任寫完交接檔（它依現況自己判斷怎麼交接，手上有子代理時可能要等一陣子；電腦端最久等 3 小時，#1908），處理中的上限要比它長
+export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000   // 換班接手要等前任寫完交接檔（請它讓手上的子代理做完收尾再寫交接，可能要等一陣子；電腦端最久等 3 小時，#1908），處理中的上限要比它長
 
 // 那台電腦自己回報的「不開放遠端開新視窗」原因句（launch_closed_reason）：逐字要與 src-tauri/src/bridge/launcher.rs 的 CLOSED_NO_* 相同（test 有對照）
 export const CLOSED_REASONS = Object.freeze({
