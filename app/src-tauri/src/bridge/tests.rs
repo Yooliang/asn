@@ -2876,8 +2876,7 @@ mod elevated_it;
 mod awaiting_it;
 mod rename_it;
 mod name_gate_it;
-mod name_map_it;
-mod name_tables_it;
+mod name_files_it;
 mod identity_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it;
 
 
@@ -3128,29 +3127,6 @@ mod slash_it {
         assert_eq!((r[0]["body"].as_str(), r[0]["to_node"].as_str(), r[0]["to_agent"].as_str(), r[0]["expects_reply"].as_bool()), (Some("已壓縮\n剩 40%"), Some("T"), Some(PERSON), Some(false)), "回信：只告知不等回、reply_to＝原信");
         assert!(control_file(&h, "sid-b").is_none());
         assert!(h.core.log.has("slash_command"), "寫了 log");
-    }
-
-    /// #2498 3b-3：名單上是 ASN 用的名字（T-戊），視窗現名是 T-乙。本人從手機寄 /指令給 T-戊，橋要靠 Core 給 PartnerOps 的對照快照找到那個視窗
-    #[tokio::test]
-    async fn 名單用_asn_用的名字_斜線指令找得到視窗_控制檔寫在它的對話編號() {
-        let mut h = rig(10_000).await;
-        // 下面查不到程序建立時間，夥伴目錄只剩對話編號可認這個視窗：要用目錄收的長度（8 字以上，真實的是 UUID）
-        const SID: &str = "sid-b-0001";
-        with_mod(&h, SID);
-        // 走正式的名單路徑：視窗現名換成不合規的 my partner，存檔裡記過它的舊名 T-戊，開關打開後 refresh_roster 自己算出對照
-        std::fs::write(h.sessions.path().join("5000.json"), json!({"pid": 5000, "sessionId": SID, "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100}).to_string()).unwrap();
-        h.core.test_seed_last_good("T-戊", SID);
-        h.core.set_show_effective(true);
-        // 這支要走「靠對話編號查舊名」那條路：查不到程序建立時間，就不算上一輪的同一個視窗
-        h.core.set_created(Arc::new(|_| None));
-        h.core.refresh_roster(T0 + 1).await;
-        assert_eq!(h.core.roster_names(), vec!["T-丙".to_string(), "T-戊".to_string()], "名單用 ASN 用的名字");
-        // 改成不合規的名字，收發室會對那個視窗講一次「名字不合規則」的通知（正式路徑本來就會），和這支要驗的指令無關：清掉再看
-        h.sink.said.lock().unwrap().clear();
-        h.fr.put(owner(1, "/compact", "T-戊"));
-        h.core.pull("test", T0).await;
-        assert!(until(|| control_file(&h, SID).is_some()).await, "T-戊 找得到現名 T-乙 的視窗，寫了控制檔：{:?}", h.said());
-        assert!(h.said().is_empty(), "指令不當文字投遞：{:?}", h.said());
     }
 
     /// #472：外掛寫狀態檔時橋剛好讀到寫到一半（空檔），不能當成外掛沒了；一直是壞檔才算

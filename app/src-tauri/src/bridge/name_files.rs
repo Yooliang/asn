@@ -1,8 +1,9 @@
 //! 視窗自己寄信用的「名字對照檔」（#2498 PR-3b-2）。
 //!
-//! 名單顯示開關（[`super::name_gate::display_effective`]）打開後，一個視窗的現名（raw）可能不是 ASN 用的名字（effective）。
-//! 視窗裡的 asn-cli 認出自己是誰時（`cli/caller.rs`）要用 ASN 用的名字當寄件人／收件人，才對得上橋內全用 effective 的各張表。
-//! 橋每輪重掃之後把「現名 ≠ ASN 用的名字」的視窗各寫一份 `<橋工作資料夾>/names/<程序編號>.json`，asn-cli 讀它。
+//! 一個視窗的現名（raw）可能和夥伴目錄記的顯示名（effective）不同。
+//! 視窗裡的 asn-cli 認出自己是誰時（`cli/caller.rs`）要用顯示名當寄件人／收件人。
+//! 橋每輪認完人之後把「目錄記的現名 ≠ 顯示名」的視窗各寫一份 `<橋工作資料夾>/names/<程序編號>.json`，asn-cli 讀它
+//! （目前目錄的現名與顯示名取自同一個來源，所以不會有檔；檔案格式與讀的一方留到 asn-cli 改認代號時處理）。
 //!
 //! 它是「名字的一個存放處」（副本，#2475 的規則）：
 //! - 只由橋經 [`sync`] 這一個函式寫（寫入口）、`cli/caller.rs` 經 [`read`] 讀（讀入口），別處不寫；
@@ -13,8 +14,8 @@
 //!   缺欄位（舊格式）、對不上或查不到都用現名；
 //! - 資料夾與檔案只給本機使用者讀寫（Unix 0700／0600；Windows 沿用使用者資料夾的權限）。
 use super::name_gate::same_name;
-use super::name_map::NameMap;
 use super::roster::Window;
+use crate::partner::directory::PartnerDirectory;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -69,19 +70,20 @@ fn body(e: &Entry) -> String {
     .to_string()
 }
 
-/// 這一輪的 Claude 視窗 ＋ 對照表 → 要寫的對照檔內容（現名與 ASN 用的名字相同的不寫）。
-/// `bridge` 是寫檔的橋；`created` 查視窗程序的啟動時間（查不到記 0）
-pub fn entries_for(windows: &[Window], map: &NameMap, bridge: Bridge, created: &dyn Fn(u32) -> Option<u64>) -> Vec<Entry> {
+/// 這一輪名單上的 Claude 視窗 ＋ 夥伴目錄 → 要寫的對照檔內容：目錄記的現名（`wire_name`）與顯示名（`display_of`）不同的才寫。
+/// 沒有代號（目錄還沒認到）或目錄沒有這一位的視窗不寫。`bridge` 是寫檔的橋；`created` 查視窗程序的啟動時間（查不到記 0）
+pub fn entries_for(windows: &[Window], directory: &PartnerDirectory, bridge: Bridge, created: &dyn Fn(u32) -> Option<u64>) -> Vec<Entry> {
     windows
         .iter()
         .filter(|w| w.engine == "claude")
         .filter_map(|w| {
-            let eff = map.effective_of_raw(&w.name);
-            (!same_name(&eff, &w.name)).then(|| Entry {
+            let id = w.id()?;
+            let (raw, shown) = (directory.wire_name(id)?.to_string(), directory.display_of(id)?.to_string());
+            (!same_name(&shown, &raw)).then(|| Entry {
                 pid: w.pid,
                 session_id: w.session_id.clone().unwrap_or_default(),
-                raw: w.name.clone(),
-                effective: eff,
+                raw,
+                effective: shown,
                 bridge_pid: bridge.pid,
                 bridge_started: bridge.started,
                 window_started: created(w.pid).unwrap_or(0),
@@ -423,16 +425,5 @@ mod tests {
         // names 是個檔案，資料夾建不起來
         std::fs::write(d.path().join(DIR), "x").unwrap();
         assert!(sync(d.path(), &[entry(5)]).is_err());
-    }
-
-    #[test]
-    fn 只有現名與asn用的名字不同的視窗才有檔() {
-        let mut m = NameMap::default();
-        m.replace(vec![("T-甲".into(), "my partner".into())]);
-        let ws = [Window::claude("my partner", None, "", 1, 0, Some("s1".into())), Window::claude("T-乙", None, "", 2, 0, None)];
-        let es = entries_for(&ws, &m, Bridge { pid: 77, started: 5 }, &|p| (p == 1).then_some(9));
-        assert_eq!(es, vec![Entry { pid: 1, session_id: "s1".into(), raw: "my partner".into(), effective: "T-甲".into(), bridge_pid: 77, bridge_started: 5, window_started: 9 }]);
-        // 視窗啟動時間查不到記 0
-        assert_eq!(entries_for(&ws, &m, Bridge { pid: 77, started: 5 }, &|_| None)[0].window_started, 0);
     }
 }

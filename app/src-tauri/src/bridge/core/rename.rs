@@ -136,12 +136,9 @@ impl Core {
         for ch in &changes {
             // #2498：新名字不合 ASN 的命名規則就當下講一次白話（不管這次改名照不照搬；搬不搬的行為是 3b 的事）
             match ch.verdict {
-                Verdict::Go => {
-                    let (old_key, new_key) = self.rename_keys(ch, &cur);
-                    self.apply_rename(&ch.old, &ch.new, ch.pid, &old_key, &new_key).await
-                }
+                Verdict::Go => self.apply_rename(&ch.old, &ch.new, ch.pid).await,
                 Verdict::Unsure => self.log.line(&format!("rename seen pid={} {} -> {}: process start time unknown, cannot prove it is the same window; copies left alone", ch.pid, ch.old, ch.new)),
-                Verdict::Collision | Verdict::Chained => self.rename_blocked(ch, &cur),
+                Verdict::Collision | Verdict::Chained => self.rename_blocked(ch),
             }
             self.note_bad_rename(ch.pid, &ch.new);
         }
@@ -154,34 +151,16 @@ impl Core {
             self.log.line(&format!("rename watch: window pid={} ({}) is not in this round's roster (session file unreadable, empty name, or it ended); copies left alone", g.pid, g.name));
         }
         self.rename_prev = next;
-        // #2498 H2：改名都對齊完了，再把還掛著現名的標題一次對齊成 ASN 用的名字（開關關著什麼都不做）
-        self.align_term_titles().await;
     }
 
-    /// 改名照做：出口對齊終端對照表。
+    /// 改名照做：出口對齊終端對照表（終端標題記的是視窗現名）。改名只動顯示用的副本，各張表以夥伴代號為鍵，不用搬。
     /// 注意：這裡沒有持任何鎖呼叫出口（出口自己會拿終端服務的鎖），出口放背景執行緒跑（它會下 wezterm 指令）
-    /// `old`／`new` 是視窗現名（終端對照表、偵測都用現名）；`old_key`／`new_key` 是 ASN 用的名字（名單顯示開著時；
-    /// 關著時就是現名）。ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）就不呼叫出口
-    async fn apply_rename(&mut self, old: &str, new: &str, pid: u32, old_key: &str, new_key: &str) {
-        // #2498 H2（B2）：終端標題一律記 ASN 用的名字（`old_key`／`new_key`，開關關著時就是現名，行為與以前相同）。
-        // ASN 用的名字沒變（例如現名合規→不合規、沿用同一個舊名）：標題本來就是對的，不呼叫
-        let result = if old_key == new_key {
-            Relabel::Same
-        } else {
-            let first = self.relabel_titles(old_key, new_key).await;
-            // 標題還沒對齊成 ASN 用的名字（打開名單顯示的第一輪、剛好同一輪改名）：舊的現名還掛在標題上，再用現名找一次
-            if first == Relabel::NoRows && old != old_key {
-                self.relabel_titles(old, new_key).await
-            } else {
-                first
-            }
-        };
+    async fn apply_rename(&mut self, old: &str, new: &str, pid: u32) {
+        let result = self.relabel_titles(old, new).await;
         let rows = result.rows();
         // 終端清單沒跟上（新名字被終端標題規則拒絕）：原因進 log 並講一次，不再只寫 stderr
-        self.note_relabel_result(pid, old_key, new_key, &result);
-        // 逐字比對：沒有舊名可沿用時 ASN 用的名字就是現名，全形半形空格互改也算改了
-        let kept = if old_key == new_key { ", name-keyed copies kept (the name ASN uses did not change)" } else { "" };
-        self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}{kept}"));
+        self.note_relabel_result(pid, old, new, &result);
+        self.log.line(&format!("rename detected pid={pid} {old} -> {new}: terminal rows updated={rows}"));
     }
 
     /// 呼叫終端對照表的出口（放背景執行緒，它會下 wezterm 指令）
@@ -191,44 +170,7 @@ impl Core {
         tokio::task::spawn_blocking(move || f(&o, &n)).await.unwrap_or(Relabel::NoRows)
     }
 
-    /// #2498 H2（D2）：標題對齊。終端對照表（sessions 與 parked 的夥伴列）標題上的名字，打開名單顯示之前存的是視窗現名；
-    /// 打開之後標題一律記 ASN 用的名字，所以每輪（接在改名對齊之後）把還掛著現名的標題換成 ASN 用的名字，
-    /// 之後每輪冪等：標題已經是 ASN 用的名字（或換算結果相同）就什麼都不做。
-    /// 開關關著＝ASN 用的名字就是現名，連對照表都不讀。parked 列的標題由出口只改存檔
-    pub(super) async fn align_term_titles(&mut self) {
-        if !self.show_effective {
-            return;
-        }
-        for title in (self.title_names)() {
-            let asn = self.effective_of_raw(&title);
-            if asn == title {
-                continue;
-            }
-            let result = self.relabel_titles(&title, &asn).await;
-            if let Relabel::Rejected(why) = &result {
-                // 標題規則比 ASN 的名字規則寬，合規名一定過；理論上才會走到這裡。不通知，同一位夥伴同一組只記一行 log；
-                // 認不出是哪位的照記 log、不記帳
-                let said = (title.clone(), asn.clone());
-                let key = self.window(self.partner_at(&asn).as_ref()).map(|w| self.key_of(w));
-                let again = key.is_some_and(|k| self.relabel_told.insert(k, said.clone()) == Some(said));
-                if !again {
-                    self.log.line(&format!("term titles not aligned: {} -> {}: {why}", super::roster_notice::show_name(&title), super::roster_notice::show_name(&asn)));
-                }
-            } else if let Relabel::Done { rows } = result {
-                self.log.line(&format!("term titles aligned to the name ASN uses: rows={rows}"));
-            }
-        }
-    }
-
-    /// 一次改名裡各張表用的名字（舊, 新）：名單顯示開著時是 `effective(現名, 最後合規名)`，關著時就是現名。
-    /// 舊名用上一輪記的最後合規名，新名用這一輪的（`Seen.good`）
-    fn rename_keys(&self, ch: &Change, cur: &[Seen]) -> (String, String) {
-        let prev_good = self.rename_prev.iter().find(|p| p.pid == ch.pid).and_then(|p| p.good.clone());
-        let cur_good = cur.iter().find(|c| c.pid == ch.pid).and_then(|c| c.good.clone());
-        (self.table_key(&ch.old, prev_good.as_deref()), self.table_key(&ch.new, cur_good.as_deref()))
-    }
-
-    fn rename_blocked(&mut self, ch: &Change, cur: &[Seen]) {
+    fn rename_blocked(&mut self, ch: &Change) {
         let key = self.told_key(ch.pid);
         if told_before(&mut self.rename_told, key, ch.pid, (ch.old.clone(), ch.new.clone())) {
             return;
@@ -240,9 +182,8 @@ impl Core {
         let holders: Vec<u32> = self.claude_roster.iter().filter(|w| w.name == ch.new).map(|w| w.pid).collect();
         if holders == [ch.pid] {
             self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table left alone, window told", ch.pid, ch.old, ch.new));
-            // 文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上的名字（ASN 用的名字）
-            let (old_shown, _) = self.rename_keys(ch, cur);
-            self.window_tells.push((ch.pid, blocked_text(&old_shown, &ch.new, ch.verdict)));
+            // 文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上還掛著的舊名
+            self.window_tells.push((ch.pid, blocked_text(&ch.old, &ch.new, ch.verdict)));
         } else {
             self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name; terminal table left alone", ch.pid, ch.old, ch.new, holders.len()));
             #[cfg(feature = "gui")]
@@ -272,11 +213,6 @@ pub(in crate::bridge) struct NameTables {
 impl Core {
     pub(in crate::bridge) fn set_relabel(&mut self, f: Arc<dyn Fn(&str, &str) -> Relabel + Send + Sync>) {
         self.relabel = f;
-    }
-
-    /// 換掉「終端對照表裡夥伴列標題上的名字」的來源（測試用；正式＝`launch::term::partner_title_names`）
-    pub(in crate::bridge) fn set_title_names(&mut self, f: Arc<dyn Fn() -> Vec<String> + Send + Sync>) {
-        self.title_names = f;
     }
 
     /// 在各張表裡都種一筆這位夥伴（測試用，驗改名後各表是搬、清還是不動）

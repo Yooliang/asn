@@ -156,10 +156,7 @@ pub fn start_shared(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, la
     let wake = Arc::new(Notify::new());
     let shutdown = Arc::new(Notify::new());
     let mut core = Core::new(cfg.clone(), relay.clone(), sink, &nonce, log.clone(), alive.clone(), crate::heartbeat::now_ms());
-    // 對照表換成 Manager 持有的那一份（要在接上 PartnerOps 之前，它才跟著讀同一份）
-    if let Some(n) = names {
-        core.share_names(n);
-    }
+    let _ = names;
     // 遠端開視窗：視窗名單（本機 session ＋ ASN 自己的視窗名）給「不重名」與「等它出現」用
     let launched_rx = launch_env.map(|env| {
         let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());

@@ -16,14 +16,6 @@ impl Core {
         if let Some(named) = self.window(by_id.as_ref()).map(|w| w.name.clone()) {
             m.to_agent = Some(named);
         }
-        // #2498 3b-2：舊版 asn-cli 或別台的信寫的收件人可能是視窗現名（raw）；名單上找不到、但對得回某個視窗的 ASN 用的名字，就當成寄給它
-        if let Some(to) = m.to_agent.clone().filter(|t| self.partner_at(t).is_none()) {
-            let eff = self.effective_of_raw(&to);
-            if eff != to && self.partner_at(&eff).is_some() {
-                self.log.line(&format!("id={} to={to} is a window's own name: treated as {eff}", m.id));
-                m.to_agent = Some(eff);
-            }
-        }
         if let Some(to) = m.to_agent.clone() {
             // 寄給 ASN 自己視窗的信：留給 ASN 自己的畫面收（不轉交、不 ack）
             if self.relay.active_names().contains(&to) {

@@ -74,7 +74,6 @@ use super::engines;
 use super::forward_gate;
 use super::known;
 use super::login_alert;
-use super::name_gate;
 use super::procscan;
 use super::read_settings;
 use super::wait_alert;
@@ -475,15 +474,8 @@ pub struct Core {
     pub engines: Option<Arc<EngineSet>>,
     /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
-    /// ASN 用的名字 ↔ 視窗現名的對照（#2498 3b-1）；只由 `replace_name_map` 寫，讀不到照原名
-    /// 同一份由 `Manager`（本機視窗清單）與 `PartnerOps` 共用（#2498 H4a），沒有副本
-    name_map: super::name_map::SharedNames,
-    /// 這個 `Core` 對 `name_map` 的世代（#2498 H4b）：換上共用表時領新的，比目前世代舊的寫入會被丟掉
-    name_gen: u64,
     /// 名字對照檔上一次寫失敗的原因（#2498 3b-2）；同一個原因只記一次 log，寫成功就清掉
     name_files_err: Option<String>,
-    /// 名單顯示開關（正式值固定來自 `name_gate::display_effective`，測試可注入）；關著時 `name_map` 是空的
-    show_effective: bool,
     corr: CorrLog,
     /// 夥伴目錄（#2479）：誰是誰、代號是什麼，只問它
     identity: identity::Identity,
@@ -650,8 +642,6 @@ pub struct Core {
     rename_told: HashMap<name_notice::ToldKey, (String, String)>,
     /// 夥伴改名後同步終端對照表的出口（正式＝launch::term::relabel_partner；測試換成會記錄的假函式）
     relabel: Arc<dyn Fn(&str, &str) -> crate::launch::term::Relabel + Send + Sync>,
-    /// #2498 H2：終端對照表裡夥伴列標題上的名字（標題對齊用；正式＝launch::term::partner_title_names；測試換成假的）
-    title_names: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     /// #2498：開著時被改成不合 ASN 命名規則的名字，已經講過的：哪位夥伴 → 原名；視窗不在了或名字改好才忘掉
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     /// #2498：終端清單沒跟上改名（被拒）、已經講過的：哪位夥伴 → （舊名, 新名）

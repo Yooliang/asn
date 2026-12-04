@@ -52,11 +52,7 @@ impl Core {
                         }
                         WorkerEvent::AuthFailed => self.on_worker_auth_failed().await,
                         WorkerEvent::DeliveryProblem { kind, recipient } => self.on_delivery_problem(kind, &recipient).await,
-                        // worker 回報的收件名是視窗現名（raw）：入口先對回 ASN 用的名字，之後全用後者（#2498 3b-1）
-                        WorkerEvent::Misrouted { id, expected, actual } => {
-                            let (expected, actual) = (self.effective_of_raw(&expected), self.effective_of_raw(&actual));
-                            self.on_misrouted(&id, &expected, &actual).await
-                        }
+                        WorkerEvent::Misrouted { id, expected, actual } => self.on_misrouted(&id, &expected, &actual).await,
                         WorkerEvent::Quota { resets_at, kind } => {
                             if self.cfg.respond.is_some() {
                                 // 自動回信模式不參與扣住：worker 自己回答，沒有「轉交中」可扣，照原本的等回覆逾時流程
@@ -69,11 +65,7 @@ impl Core {
                             self.quota_release("worker replied"); // 自動回信模式：worker 真的回答了＝額度恢復，下次用完再通知
                             self.quota_ep = None;
                             // 自動回信：worker 只扮一個視窗，名字以設定為準（不信模型寫的 from）
-                            // 否則 from 是視窗現名（raw）：對回 ASN 用的名字，pending、通知、額度桶都以後者為鍵
-                            let from = match self.cfg.respond.clone() {
-                                Some(me) => me,
-                                None => self.effective_of_raw(&from),
-                            };
+                            let from = self.cfg.respond.clone().unwrap_or(from);
                             self.on_reply(&from, &text, None).await
                         }
                     }

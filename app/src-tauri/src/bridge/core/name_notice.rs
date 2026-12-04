@@ -86,7 +86,7 @@ impl Core {
             let Some(id) = self.partner_of_pid(w.pid) else { continue };
             let good = self.prior_good(w.pid, created(w.pid), Some(sid));
             if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.identity.backend_knew(Some(&id))) {
-                held.push((self.effective_of_raw(&w.name), w.pid, id));
+                held.push((w.name.clone(), w.pid, id));
             }
         }
         held.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));

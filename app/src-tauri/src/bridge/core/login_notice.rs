@@ -30,15 +30,14 @@ impl Core {
         names
             .iter()
             .map(|n| {
-                // 終端標題上的名字可能是現名也可能是 ASN 用的名字：換成 ASN 用的名字再認人（和名單同名，上傳與記錄也用它）
-                let shown = self.effective_of_raw(n);
-                let matched = self.partners_at(None, &shown);
+                let shown = n.as_str();
+                let matched = self.partners_at(None, shown);
                 let mut same = matched.iter().filter_map(|id| self.window(Some(id))).filter(|w| w.engine == "claude");
                 let sid = match (same.next(), same.next()) {
                     (Some(w), None) => w.session_id.as_deref(),
                     _ => None,
                 };
-                LoginWin::new(&shown, sid).of(matched.first().cloned())
+                LoginWin::new(shown, sid).of(matched.first().cloned())
             })
             .collect()
     }
