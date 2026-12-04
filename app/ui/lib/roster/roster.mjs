@@ -18,14 +18,18 @@ export function modOf(m) {
   }
 }
 
-// 後台給的用量（a.usage，選填，#2708）→ 畫面用的 friend.usage。後台欄位 snake_case：compact、compact_limit、tokens{total,here,before,sub,cache_read}（before、sub 放 tokens 裡或 usage 頂層都收）、age_s（距今幾秒，後台算好；舊寫法 age_sec 也收）、device。
-// 舊後台沒有 a.usage、格式不對、或裡面什麼數字都沒有 → null（畫面走「無用量資料」）。帳號信箱不在這裡（畫面從既有帳號對照取）；內容用量百分比用名單的 contextPct。
+// 後台給的用量（a.usage，選填，#2708）→ 畫面用的 friend.usage。定案形狀全在 usage 頂層：{ here, before, total, cache_read, sub, compact, age_s, device }
+// （here＝本視窗新送出＋輸出，before＝其他視窗合計，total＝here+before，cache_read 與 sub 另列不進 total；沒有 tokens 子物件、不帶 compact_limit）。
+// 舊容錯照留：tokens{total,here,before,sub,cache_read} 子物件、舊寫法 age_sec；頂層優先。
+// 舊後台沒有 a.usage、格式不對、或裡面什麼數字都沒有 → null（畫面走「無用量資料」）。帳號信箱不在這裡（畫面從既有帳號對照取）；內容用量百分比用名單的 contextPct；自動交接次數（compactLimit）後台不帶，由畫面從本機設定補。
 const usageNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
+const firstNum = (...vs) => { for (const v of vs) { const n = usageNum(v); if (n !== null) return n } return null }
 export function usageOf(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const tk = raw.tokens && typeof raw.tokens === 'object' ? raw.tokens : null
-  const total = usageNum(tk?.total)
-  const tokens = total === null ? null : { total, here: usageNum(tk.here), before: usageNum(tk.before ?? raw.before), sub: usageNum(tk.sub ?? raw.sub), cacheRead: usageNum(tk.cache_read) }
+  const here = firstNum(raw.here, tk?.here), before = firstNum(raw.before, tk?.before)
+  const total = firstNum(raw.total, tk?.total) ?? (here !== null || before !== null ? (here ?? 0) + (before ?? 0) : null)
+  const tokens = total === null ? null : { total, here, before, sub: firstNum(raw.sub, tk?.sub), cacheRead: firstNum(raw.cache_read, tk?.cache_read) }
   const compact = usageNum(raw.compact)
   if (compact === null && !tokens) return null
   return {

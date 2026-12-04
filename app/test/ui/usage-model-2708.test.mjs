@@ -94,10 +94,19 @@ test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null�
   assert.equal(usageOf({ compact: -1 }), null, '負數當沒有')
   const members = [{ id: 'M1', name: '工作機', agents: [{ name: 'a', partner_id: P1, online: true, usage: { compact: 1 } }], offline_agents: [{ name: 'b', partner_id: P2, usage: { compact: 4, age_s: 9000 } }, { name: 'c', partner_id: P3 }] }]
   const fr = buildFriends(members, { selfNode: 'X', selfName: 'X' })
-  const by = n => fr.find(f => f.agent === n)
+  const by = n => fr[['a', 'b', 'c'].indexOf(n)]
   assert.equal(by('a').usage.compact, 1)
   assert.equal(by('b').usage.compact, 4, '離線夥伴的最後一份沒被清掉')
   assert.equal(by('c').usage, null)
+})
+
+test('roster：後台定案形狀（全在 usage 頂層）— here/before/total/cache_read/sub 讀頂層，頂層優先於舊 tokens 子物件', () => {
+  const u = usageOf({ here: 40, before: 60, total: 100, cache_read: 900, sub: 7, compact: 2, age_s: 12, device: '工作機' })
+  assert.deepEqual(u.tokens, { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 })
+  assert.equal(u.compact, 2); assert.equal(u.ageSec, 12); assert.equal(u.compactLimit, null, '後台不帶交接次數')
+  assert.equal(usageOf({ here: 40, before: 60, compact: 0 }).tokens.total, 100, '沒給 total 就是 here+before')
+  assert.deepEqual(usageOf({ here: 5, compact: 1, tokens: { total: 999, here: 1 } }).tokens, { total: 999, here: 5, before: null, sub: null, cacheRead: null }, '頂層的 here 蓋過舊子物件')
+  assert.equal(usageOf({ here: 'x', compact: 1 }).tokens, null)
 })
 
 test('重新計算的跑法：沒接上命令或沒有代號就在原處講白話；失敗與丟錯都回白話並把原文寫進 log', async () => {
