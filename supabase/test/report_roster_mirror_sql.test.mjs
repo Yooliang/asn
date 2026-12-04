@@ -36,7 +36,7 @@ test('靜態：交易內、有回復說明與回復檔、排在上一版之後',
   assert.ok(files.indexOf(MIG) > files.indexOf(PREV), '排在上一版函式之後')
   const sql = read(MIG)
   assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
-  assert.match(sql, /^-- 回復：supabase\/rollback\/20261130100000_report_roster_mirror_down\.sql/m)
+  assert.match(sql, /^-- 回復：supabase\/sql\/rollback\/20261130100000_report_roster_mirror_down\.sql/m)
   assert.ok(fs.existsSync(DOWN), 'down 檔存在')
 })
 

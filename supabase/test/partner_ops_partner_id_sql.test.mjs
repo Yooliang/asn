@@ -63,7 +63,7 @@ test('靜態：兩邊都在交易內；函式都是 security definer 加空 sear
       assert.ok(sql.includes(`grant execute on function ${s} to service_role;`), s)
     }
   }
-  assert.match(mig, /^-- 回復：supabase\/rollback\/20261130600000_partner_ops_partner_id_down\.sql/m)
+  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261130600000_partner_ops_partner_id_down\.sql/m)
 })
 
 let PGlite = await fastPGlite()

@@ -47,7 +47,7 @@ test('靜態：回復檔的四支函式逐字＝上一版；兩邊都在交易�
     }
     assert.doesNotMatch(sql.replace(/^--.*$/gm, ''), /(drop|create|alter|truncate) (table|column|index|policy|trigger)|delete from|insert into|grant [^;]*to (anon|authenticated|public)/i)
   }
-  assert.match(mig, /^-- 回復：supabase\/rollback\/20261130300000_inbox_partner_id_down\.sql$/m)
+  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261130300000_inbox_partner_id_down\.sql$/m)
 })
 
 let PGlite = await fastPGlite()

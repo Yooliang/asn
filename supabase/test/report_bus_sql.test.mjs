@@ -23,7 +23,7 @@ test('靜態：交易內、不刪資料、授權只給 service_role、有回復�
   assert.ok(files[files.length - 1] >= MIG, '本檔不會排在最新 migration 之後（2b 的包裝函式 migration 會排在它後面，所以不再要求它是最後一支）')
   const sql = read(MIG)
   assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
-  assert.match(sql, /^-- 回復：supabase\/rollback\/20261125100000_report_bus_down\.sql/m)
+  assert.match(sql, /^-- 回復：supabase\/sql\/rollback\/20261125100000_report_bus_down\.sql/m)
   assert.ok(fs.existsSync(DOWN), 'down 檔存在')
   const code = sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n')
   const outside = code.replace(/\$function\$[\s\S]*?\$function\$/g, 'BODY')

@@ -30,7 +30,7 @@ test('靜態：交易內、有回復說明與回復檔、只做登記 kind 與�
   assert.ok(files.indexOf(MIG) > files.indexOf(PREV), '排在上一版函式之後')
   const sql = read(MIG)
   assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
-  assert.match(sql, /^-- 回復：supabase\/rollback\/20261130000000_report_presence_mirror_down\.sql/m)
+  assert.match(sql, /^-- 回復：supabase\/sql\/rollback\/20261130000000_report_presence_mirror_down\.sql/m)
   assert.ok(fs.existsSync(DOWN), 'down 檔存在')
   const code = stripComments(sql)
   assert.deepEqual([...code.matchAll(/create or replace function ([\w.]+)\(/g)].map(m => m[1]), ['public.asn_relay_asn_presence_set'])

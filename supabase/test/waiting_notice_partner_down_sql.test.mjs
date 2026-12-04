@@ -29,7 +29,7 @@ test('靜態：簽章、security definer、search_path、權限與上一版相�
   assert.equal(files.filter(f => f.startsWith('20261130200000_')).length, 1, '版本號沒撞')
   const defines = files.filter(f => f < F && read(f).toLowerCase().includes(`create or replace function ${FN}(`))
   assert.equal(defines.at(-1), PREV, '本張之前最後一次定義這支函式的就是回復檔要換回的那一版')
-  assert.match(mig, /^-- 回復：supabase\/rollback\/20261130200000_waiting_notice_partner_down_down\.sql$/m)
+  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261130200000_waiting_notice_partner_down_down\.sql$/m)
   assert.doesNotMatch(mig, /drop function|create table|drop table|alter table|create policy|truncate|drop /i)
   assert.doesNotMatch(mig, /grant [^;]*to (anon|authenticated|public)/)
   for (const f of [mig, down]) {

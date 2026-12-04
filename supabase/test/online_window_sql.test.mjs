@@ -87,7 +87,7 @@ test('靜態：在交易內、不刪資料、不授權 anon／authenticated／pu
   assert.equal((code.match(/grant /gi) ?? []).length, 1, '只有 online_window 一條 grant')
   assert.doesNotMatch(code.slice(0, code.indexOf('revoke all on function relay.online_window')), /security definer/i, 'online_window 不是 security definer')
   assert.match(code, /create or replace function relay\.online_window\(\) returns interval\s+language sql immutable set search_path to ''/)
-  assert.match(sql, /^-- 回復：supabase\/rollback\/20261123120000_online_window_down\.sql/m)
+  assert.match(sql, /^-- 回復：supabase\/sql\/rollback\/20261123120000_online_window_down\.sql/m)
   assert.ok(fs.existsSync(DOWN), 'down 檔存在')
   assert.ok(files.includes(MIG))
 })

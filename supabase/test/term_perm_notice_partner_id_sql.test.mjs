@@ -71,7 +71,7 @@ test('靜態：兩邊都在交易內；函式都是 security definer 加空 sear
     }
   }
   assert.ok(mig.includes('revoke all on function relay.partner_name_on(text, text) from public, anon, authenticated;'))
-  assert.match(mig, /^-- 回復：supabase\/rollback\/20261130740000_term_perm_notice_partner_id_down\.sql/m)
+  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261130740000_term_perm_notice_partner_id_down\.sql/m)
 })
 
 let PGlite = await fastPGlite()
