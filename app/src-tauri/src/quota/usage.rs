@@ -441,6 +441,10 @@ impl FileTokens {
     pub fn total(&self) -> u64 {
         self.new_sent().saturating_add(self.output)
     }
+    /// 各欄取較大的（重算讀到的比存著的少，代表舊對話檔被清掉了一部分：不讓數字倒退）
+    pub fn max_with(&self, o: &FileTokens) -> FileTokens {
+        FileTokens { input: self.input.max(o.input), output: self.output.max(o.output), cache_creation: self.cache_creation.max(o.cache_creation), cache_read: self.cache_read.max(o.cache_read) }
+    }
     pub fn plus(&self, o: &FileTokens) -> FileTokens {
         FileTokens { input: self.input.saturating_add(o.input), output: self.output.saturating_add(o.output), cache_creation: self.cache_creation.saturating_add(o.cache_creation), cache_read: self.cache_read.saturating_add(o.cache_read) }
     }

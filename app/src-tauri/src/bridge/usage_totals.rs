@@ -57,6 +57,8 @@ pub struct UsageView {
     pub cache_read: u64,
     /// 資料多久沒確認過（相對秒數）
     pub age_s: u64,
+    /// 重新計算時有沿用舊值（舊對話檔已被清掉或讀到的比存的少）
+    pub kept_old: bool,
 }
 
 /// 回報名單每個視窗一列（`age_s` 是相對秒數，不傳電腦時鐘）
@@ -88,6 +90,10 @@ impl Book {
         }
     }
 
+    pub fn find(&self, who: &PartnerId, sid: &str) -> Option<&WindowUsage> {
+        self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)
+    }
+
     /// 只確認（檔案大小沒變）：資料不老化
     pub fn confirm(&mut self, who: &PartnerId, sid: &str, now_ms: u64) {
         if let Some(w) = self.windows.iter_mut().find(|w| w.partner_id == *who && w.session_id == sid) {
@@ -113,7 +119,7 @@ impl Book {
             cr = cr.saturating_add(t.cache_read);
             up = up.max(w.confirmed_at_ms);
         }
-        Some(UsageView { total: here.saturating_add(before), here, before, sub, cache_read: cr, age_s: now_ms.saturating_sub(up) / 1000 })
+        Some(UsageView { total: here.saturating_add(before), here, before, sub, cache_read: cr, age_s: now_ms.saturating_sub(up) / 1000, kept_old: false })
     }
 
     /// 回報名單用的一列（這個視窗還沒有帳就 None）
@@ -214,11 +220,29 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, fresh: bool
             sc.forget(&f);
         }
     }
-    let (main, sub) = read_window(sc, transcript)?;
+    let read = read_window(sc, transcript);
     let mut book = load(dir)?;
+    let old = book.find(who, sid).map(|w| (w.main, w.sub));
+    let (main, sub, kept) = match (read, old) {
+        // 重新計算讀不到（舊對話檔被清掉了）：原存值照舊，不存也不確認
+        (Err(_), Some(_)) if fresh => {
+            let mut v = book.view(who, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())?;
+            v.kept_old = true;
+            return Ok(v);
+        }
+        (Err(e), _) => return Err(e),
+        // 讀到的比存的少：各欄取較大，合計不准變小
+        (Ok((m, s)), Some((om, os))) => {
+            let (m2, s2) = (m.max_with(&om), s.max_with(&os));
+            (m2, s2, m2 != m || s2 != s)
+        }
+        (Ok((m, s)), None) => (m, s, false),
+    };
     book.put(who, sid, main, sub, now_ms);
     save(dir, &book)?;
-    book.view(who, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())
+    let mut v = book.view(who, sid, now_ms).ok_or_else(|| "用量紀錄存取失敗".to_string())?;
+    v.kept_old = kept;
+    Ok(v)
 }
 
 /// 「重新計算」：這個視窗的檔整份重讀，把自己那一筆換掉（不疊加）。只算本機
@@ -429,19 +453,50 @@ mod tests {
     }
 
     #[test]
-    fn 檔案變短就重來_重算不疊加_子代理檔一起加() {
+    fn 檔案變短從頭讀但不倒退_重算不疊加_子代理檔一起加() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("s1.jsonl");
         let p = pid('a');
         write_lines(&f, &[line("a", 100, 0, 0, 0), line("b", 100, 0, 0, 0)], true);
         assert_eq!(recalc(d.path(), &p, "s1", &f, 1).unwrap().total, 200);
         write_lines(&f, &[line("c", 5, 0, 0, 0)], true);
-        assert_eq!(refresh(d.path(), &p, "s1", &f, 2).unwrap().total, 5, "變短＝被換掉，從頭算");
+        let v = refresh(d.path(), &p, "s1", &f, 2).unwrap();
+        assert_eq!((v.total, v.kept_old), (200, true), "變短＝內容被清掉：從頭讀但合計不倒退");
         let sub = d.path().join("s1").join("subagents").join("agent-x.jsonl");
         write_lines(&sub, &[line("z", 40, 10, 0, 99)], true);
         let v = recalc(d.path(), &p, "s1", &f, 3).unwrap();
-        assert_eq!((v.total, v.sub, v.cache_read), (55, 50, 99));
-        assert_eq!(recalc(d.path(), &p, "s1", &f, 4).unwrap().total, 55, "再算一次不疊加");
+        assert_eq!((v.total, v.sub, v.cache_read), (250, 50, 99));
+        assert_eq!(recalc(d.path(), &p, "s1", &f, 4).unwrap().total, 250, "再算一次不疊加");
+    }
+
+    #[test]
+    fn 重新計算讀不到舊對話檔_沿用原存值_合計不變小_標_kept_old() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("s1.jsonl");
+        let p = pid('a');
+        write_lines(&f, &[line("a", 100, 10, 0, 0)], true);
+        assert_eq!(recalc(d.path(), &p, "s1", &f, 1).unwrap().total, 110);
+        // 對話檔被清掉：重算沿用舊值，不報錯
+        std::fs::remove_file(&f).unwrap();
+        let v = recalc(d.path(), &p, "s1", &f, 2).unwrap();
+        assert_eq!((v.total, v.kept_old), (110, true));
+        assert_eq!(current(d.path(), &p, "s1", 2).unwrap().total, 110);
+        // 檔案還在但內容被清掉一部分（讀到的比存的少）：各欄取較大，也標 kept_old
+        write_lines(&f, &[line("z", 5, 1, 0, 0)], true);
+        let v = recalc(d.path(), &p, "s1", &f, 3).unwrap();
+        assert_eq!((v.total, v.kept_old), (110, true));
+        // 讀到的更多：照新的算，不標
+        write_lines(&f, &[line("a", 100, 10, 0, 0), line("b", 50, 0, 0, 0)], true);
+        let v = recalc(d.path(), &p, "s1", &f, 4).unwrap();
+        assert_eq!((v.total, v.kept_old), (160, false));
+    }
+
+    #[test]
+    fn 巡檢找不到對話檔的視窗_不產生用量列_也不放_0() {
+        let d = tempfile::tempdir().unwrap();
+        let rows = refresh_all(d.path(), &[d.path().join("自訂的設定資料夾")], &[(pid('a'), "sess-none".to_string(), 1)], 1);
+        assert!(rows.is_empty());
+        assert!(load(d.path()).unwrap().windows.is_empty(), "帳裡也不留 0 的一筆");
     }
 
     #[test]
