@@ -350,7 +350,7 @@ test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或�
   tm.open()
   await new Promise(r => setTimeout(r, 5))
   await tm.wake('')
-  assert.equal(tm.view().wakeNote, TEXT.noCode)
+  assert.equal(tm.view().wakeNote, TEXT.noCodeWake)
   await tm.wake('西川')
   assert.equal(tm.view().wakeNote, TEXT.noPlace, '名字不是代號，不拿來找人')
   await tm.wake(PID(SELF, '不存在的'))
@@ -364,7 +364,7 @@ test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或�
   old.open()
   await new Promise(r => setTimeout(r, 5))
   const k = old.view().known[0]
-  assert.deepEqual([k.canWake, k.why], [false, TEXT.noCode])
+  assert.deepEqual([k.canWake, k.why], [false, TEXT.noCodeWake])
 })
 
 test('停止失敗：確認框只寫固定一句，不顯示錯誤內文，細節進 log', async () => {

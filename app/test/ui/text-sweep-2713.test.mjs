@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs'
 import { buildLocalNotices, runLocalConfirm, dismissNote, DISMISS_NOTE, DISMISS_NOTE_ONE } from '../../ui/lib/notice/notice-local.mjs'
 import { FILL_NOT_LISTED } from '../../ui/lib/partner/keyless-watch.mjs'
 import { BAD_REQUEST_TEXT, isBadRequest } from '../../ui/lib/notice/plain-errors.mjs'
-import { opErrorText, progressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
+import { opErrorText, progressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
+import { TEXT, createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { PID } from '../fake-relay.mjs'
 
 const rootUrl = new URL('../../', import.meta.url)
@@ -85,7 +86,21 @@ test('_2702_送出內容不合格_夥伴操作與帳號切換同一句_不接重
 test('_2702_帳號錯誤不顯示錯誤代碼與英文原文', () => {
   assert.doesNotMatch(acctErrorText(new Error('acct_switch HTTP 502 weird')), /502|錯誤代碼/)
   assert.doesNotMatch(acctErrorText(new Error('socket hang up')), /socket/)
-  assert.doesNotMatch(switchFailReason({ code: 'no_id' }), /編號/)
+  assert.doesNotMatch(switchFailReason({ code: 'no_id' }), /登記|代號|編號|名單|重新整理/)
+})
+
+test('_2702_手機帳號切換沒收到_只留 switchFailReason 一份句子', () => {
+  assert.doesNotMatch(read('ui/lib/mobile/mobile-acct.mjs'), /後台沒有收到這次切換/)
+  assert.match(read('ui/lib/mobile/mobile-acct.mjs'), /switchFailReason\(\{ code: 'no_id' \}\)/)
+})
+
+test('_2702_叫醒與曾經開過的舊版視窗_句子不叫人去關掉（視窗已經關了）', () => {
+  assert.equal(TEXT.noCodeWake, '這位是舊版開的，不能從這裡叫醒；請到那台電腦重新開一個')
+  assert.doesNotMatch(TEXT.noCodeWake, /關掉/); assert.match(TEXT.noCode, /關掉/)
+  const src = read('ui/lib/tasks/task-manager.mjs')
+  assert.equal([...src.matchAll(/TEXT\.noCodeWake/g)].length, 2, '叫醒與曾經開過兩處')
+  const none = createTaskManager({ api: {}, getFriends: () => [], getSelfNode: () => 'H', getOpsCtx: () => ({}), state: { ...initialState(), open: true } })
+  return none.wake('').then(() => assert.equal(none.state.wakeNote, TEXT.noCodeWake))
 })
 
 // 還原驗證：拿掉 progressView 裡 isNoPartnerTarget 那一行，組合後的畫面會多出「，再按一次就會重試」而紅
@@ -105,6 +120,22 @@ test('_2702_找不到夥伴視窗與找不到對象_走完 progressView 加 runB
   assert.ok(isNoPartnerTarget('找不到這位夥伴的視窗，可能已經關閉了。'))
 })
 
+// 還原驗證：把 OUTSIDE_CONFIG_HEAD 從 isNoPartnerTarget 拿掉，改名與移除被擋那兩句會多出「，再按一次就會重試」而紅
+test('_2702_另外設定的夥伴改名與移除被擋_走完 progressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
+  const rs = read('src-tauri/src/bridge/engines/acp_admin.rs')
+  const sentences = [...rs.matchAll(/const (?:RENAME|REMOVE)_OUTSIDE_CONFIG: &str = "(這位是另外設定的[^"]*)";/g)].map(m => m[1])
+  assert.equal(sentences.length, 2, `Rust 端兩句都找得到：${sentences}`)
+  assert.ok(sentences.every(s => s.startsWith(OUTSIDE_CONFIG_HEAD)), '與前端句首同字')
+  for (const [op, s] of [['rename', sentences.find(x => x.includes('改名'))], ['remove', sentences.find(x => x.includes('移除'))]]) {
+    assert.ok(s, op)
+    const v = progressView({ status: 'failed', detail: s }, { op })
+    assert.equal(v.noRetry, true, op)
+    const b = runBanner({ op, name: '小文', view: v })
+    assert.match(b.text, /請告訴管理者/, op)
+    assert.doesNotMatch(b.text, /再按一次就會重試|稍後再/, op)
+  }
+})
+
 test('_2702_群組的資料格式不對與夥伴操作同一句', () => {
   assert.match(read('ui/lib/rooms/groups.mjs'), /bad_request: BAD_REQUEST_TEXT/)
 })
@@ -119,7 +150,7 @@ const literals = line => [...stripComments(line).matchAll(/(['"`])((?:\\.|(?!\1)
 const UI_FILES = ['ui/lib/notice/notice-local.mjs', 'ui/lib/notice/plain-errors.mjs', 'ui/lib/partner/keyless-watch.mjs', 'ui/lib/partner/archive.mjs', 'ui/lib/account/acct-error.mjs', 'ui/lib/account/switch-result.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/partner/partner-ops.mjs', 'ui/lib/rooms/groups.mjs']
 const UI_ALLOW = {
   // v.log 陣列的內容只進 log、不上畫面（畫面句是同一行的 v.text）；測試 partner-ops.test 釘住「設定檔沒改改放 log」
-  'ui/lib/partner/partner-ops.mjs': ['設定檔沒改', '從名冊刪掉'],
+  'ui/lib/partner/partner-ops.mjs': ['設定檔沒改'],
 }
 // log 行不算；用字界 \blog\( 只擋 log( 本身，dialog( 這類名字結尾剛好是 log 的呼叫不會被誤放過
 const isLogLine = line => /console\.|\blog\(|\bwarn\(/.test(line)
@@ -132,12 +163,12 @@ test('_2702_全域守門_使用者可見的白話檔不含內部詞', () => {
   assert.deepEqual(hits, [])
 })
 
-const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs']
+const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs']
 const RS_ALLOW = {
   // 補設定的 fail(原因, 畫面句)：原因只進 log，畫面顯示的是 FILL_* 白話常數
   'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔'],
   // 改名搬檔案的 fail(說明, 原因)：說明只進 log（store.note），畫面回的是 RENAME_FAILED／RENAME_HALF；undo 標籤也只給 roll_back 寫 log。標籤用「=」整句比對，免得放過整個檔
-  'bridge/engines/acp_admin.rs': ['名冊寫不進去', '=名冊', '=接手名冊'],
+  'bridge/engines/acp_admin.rs': ['=名冊寫不進去', '=接手名冊寫不進去', '=名冊', '=接手名冊'],
 }
 const rsAllowed = (f, s) => (RS_ALLOW[f] ?? []).some(a => (a.startsWith('=') ? s === a.slice(1) : s.includes(a)))
 
@@ -146,6 +177,7 @@ const rsAllowed = (f, s) => (RS_ALLOW[f] ?? []).some(a => (a.startsWith('=') ? s
  * `#[cfg(test)] mod xxx;`（測試在別的檔）只略過那兩行；#[cfg(test)] 掛在函式、trait 方法上的不當成測試區塊，後面照掃。
  * 回傳與原檔同樣行數的陣列（被略過的行換成空字串），行號才對得上原檔
  */
+// 限制：braces() 不處理 raw string（r#"…"#）；字串裡有不成對的大括號時深度會算錯，目前被掃的檔案沒有這種寫法
 export function rustProductionLines(src) {
   const lines = src.split('\n'), out = []
   const braces = l => { const t = l.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/'(?:\\.|[^'\\])'/g, "''").replace(/\/\/.*$/, ''); return (t.match(/\{/g) ?? []).length - (t.match(/\}/g) ?? []).length }

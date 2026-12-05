@@ -4,7 +4,7 @@
 import { fetchRoster, normalizeQuotaState } from './account-roster.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
 import { nextReport, reportsDue } from '../core/report-reload.mjs'
-import { acctErrorText, hasHttpCode } from './acct-error.mjs'
+import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
 import { createSwitchTracker, switchRowKey } from './switch-result.mjs'
@@ -68,9 +68,9 @@ export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 export function createAccountsUi({ invoke, transport = null, reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a) }) {
   const api = makeAccountsApi(invoke)   // 指令名與參數形狀都在 lib/core/tauri.mjs 的出口（#2106 ⑫）
   // 別台帳號的錯誤：後台回的 HTTP 代碼（403、400 bad_request 等）一律走與手機同一份白話對照，原文只進 log；其他維持原樣
+  // 原文一律寫 log；畫面回 acctErrorText（中文原樣、英文與代碼換白話，socket hang up 這類也不原樣顯示）
   const remoteErr = e => {
-    if (!hasHttpCode(e)) return errText(e)
-    log('[帳號切換] 後台拒絕：', errText(e))
+    log('[帳號切換] 錯誤原文：', errText(e))
     return acctErrorText(e)
   }
   const s = reactive({

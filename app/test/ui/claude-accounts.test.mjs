@@ -107,6 +107,12 @@ test('遠端：對方沒同意、失敗、離線的訊息', async () => {
   const other = mk({ acct_remote_list: { accounts: [{ vendor: 'claude', email: 'w@x.test' }], asn_online: true }, acct_remote_request: new Error('請先登入') }).ui
   await other.remoteSelect('W'); await other.remoteSwitch('w@x.test')
   assert.equal(other.state.remote.msg, '請先登入', '其他錯誤照原樣顯示')
+  // 非 HTTP 的英文（socket hang up）也不原樣顯示，原文寫 log（拿掉 remoteErr 的 acctErrorText 會紅）
+  const sockLogs = []
+  const sock = mk({ acct_remote_list: { accounts: [{ vendor: 'claude', email: 'w@x.test' }], asn_online: true }, acct_remote_request: new Error('socket hang up') }, { log: (...a) => sockLogs.push(a.join(' ')) }).ui
+  await sock.remoteSelect('W'); await sock.remoteSwitch('w@x.test')
+  assert.doesNotMatch(sock.state.remote.msg, /socket|hang/); assert.match(sock.state.remote.msg, /[一-鿿]/)
+  assert.ok(sockLogs.some(l => l.includes('socket hang up')), '原文寫進 log')
   // #2713 複審：電腦版別台帳號的錯誤與手機同一份對照，400 bad_request 與其他代碼也不顯示英文原文（拿掉 hasHttpCode 改回只翻 403 會紅）
   for (const [raw, want] of [['acct_switch HTTP 400 bad_request', BAD_REQUEST_TEXT], ['acct_switch HTTP 409 busy', acctErrorText(new Error('acct_switch HTTP 409 busy'))], ['acct_switch HTTP 502 weird', acctErrorText(new Error('acct_switch HTTP 502 weird'))]]) {
     const bad = mk({ acct_remote_list: { accounts: [{ vendor: 'claude', email: 'w@x.test' }], asn_online: true }, acct_remote_request: new Error(raw) }, { log: () => {} }).ui

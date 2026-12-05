@@ -38,6 +38,7 @@ export const TEXT = {
   wake: '喚醒',
   noPlace: '還沒在名單上，稍後再試',
   noCode: '這個視窗是舊版開的，不能從這裡管理；請到那台電腦把它關掉，再重新開一個',
+  noCodeWake: '這位是舊版開的，不能從這裡叫醒；請到那台電腦重新開一個',   // 視窗已經關了（叫醒、曾經開過）：不能再叫人去「關掉」
   wakeFail: '叫醒失敗，請稍後再試',
   stopFail: '停止失敗，請稍後再試',
   view: '看畫面',
@@ -550,7 +551,7 @@ export function createTaskManager(deps) {
   async function wake(partnerId) {
     if (state.busy) return
     const f = findFriend(getFriends(), getSelfNode(), { partner_id: partnerId })
-    if (!f) { state.wakeNote = partnerId ? TEXT.noPlace : TEXT.noCode; return }
+    if (!f) { state.wakeNote = partnerId ? TEXT.noPlace : TEXT.noCodeWake; return }
     const it = menuItems(f, { ...getOpsCtx(), friends: getFriends() }).find(i => i.key === 'resume')
     if (!it?.ok) { state.wakeNote = it?.reason || TEXT.noPlace; return }
     state.busy = true
@@ -574,7 +575,7 @@ export function createTaskManager(deps) {
     const known = (Array.isArray(state.snapshot?.known) ? state.snapshot.known : []).filter(k => !running.has(k.name)).map(k => {
       const f = findFriend(c.friends, c.selfNode, k)   // 電腦端回的「曾經開過」沒帶代號時（舊版）找不到人：不能叫醒，畫面講白話
       const it = f ? menuItems(f, { ...(c.ops ?? {}), friends: c.friends, asn: c.asn }).find(i => i.key === 'resume') : null
-      return { name: k.name, partnerId: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it ? (it.ok ? '' : it.reason) : TEXT.noCode }
+      return { name: k.name, partnerId: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it ? (it.ok ? '' : it.reason) : TEXT.noCodeWake }
     })
     return {
       open: state.open, loading: state.loading, error: state.error, loaded: state.snapshot !== null,
