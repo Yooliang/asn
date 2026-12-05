@@ -342,7 +342,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-meter.is-pending{background:var(--usage-skel)}
 .usage-tokens>.usage-meter.is-pending{width:34px;height:9px;border-radius:5px}
 .usage-compact.is-hot .usage-ic{color:var(--usage-hot-fg)}
-.usage-compact.is-hot b{padding:0 7px;border:1px solid transparent;background:var(--usage-hot-bg);color:var(--usage-hot-fg)}   /* 膠囊內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px */
+.usage-compact.is-hot b{padding:0 7px;border:1px solid transparent;line-height:16px;background:var(--usage-hot-bg);color:var(--usage-hot-fg)}   /* 膠囊內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px */
 .usage-none{display:inline-flex;align-items:center;gap:var(--usage-in);color:var(--muted)}
 .usage-recalc{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);cursor:pointer}
 .usage-recalc:hover:not([aria-disabled="true"]){border-color:var(--accent)}

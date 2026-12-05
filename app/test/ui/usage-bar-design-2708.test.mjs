@@ -13,7 +13,7 @@ const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const MODERN = read('ui/themes/modern/modern.css'), LINE = read('ui/themes/line/line.css'), MOBILE = read('ui/themes/base/mobile.css')
 const MAIL = 'x@example.test'
-const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
+const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const F = (o = {}, u = U()) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', contextPct: 62, partnerId: 'p_' + 'a'.repeat(20), usage: u, ...o })
 const view = (f = F(), o = {}) => usageView(f, { account: { vendor: 'claude', email: MAIL }, ...o })
 
@@ -60,7 +60,7 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.match(base, /\.usage-recalc\{[^}]*flex:none[^}]*width:24px;height:24px/)
   assert.match(base, /\.usage-acct\{[^}]*flex:1 1 0;min-width:0/); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
   assert.doesNotMatch(base, /usage-bad-desk/)
-  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;/, '到上限的膠囊內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
+  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;line-height:16px;/, '膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;/, '到上限的膠囊內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
   assert.match(base, /\.usage-tokens>\.usage-meter\.is-pending\{width:34px;height:9px/, '計算中累積欄只放一小段灰膠囊，不是會伸展的灰條')
   assert.match(css, /\.m-body \.usage-bar\{[^}]*--usage-w-compact:34px;--usage-w-tokens:10ch/); assert.match(css, /\.m-body \.usage-ctx\{flex:1 1 0;width:auto;min-width:112px\}/)
   assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
@@ -108,14 +108,14 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、重新計算鈕、�
   assert.match(b, /\.usage-recalc\{[^}]*width:24px;height:24px/); assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
   assert.match(b, /\.usage-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
   assert.match(b, /\.usage-meter\.tone-mid\{background:var\(--usage-warn-trk\)\}/, '軌道跟著色階變淡')
-  assert.match(b, /\.usage-compact\.is-hot \.usage-ic\{color:var\(--usage-hot-fg\)\}/, '壓縮到上限圖示一起變色')
+  assert.match(b, /\.usage-compact\.is-hot \.usage-ic\{color:var\(--usage-hot-fg\)\}/, '到了自動交接那一輪，圖示一起變色')
   assert.match(b, /\.usage-dot\{[^}]*width:9px;height:9px[^}]*border:1\.5px solid var\(--panel\)/)
   assert.match(b, /\.usage-recalc\[aria-disabled="true"\]\{background:var\(--usage-btno-bg\)/, '變灰是灰底，不是變淡')
   assert.match(b, /\.usage-pop\{[^}]*width:230px[^}]*border-radius:var\(--usage-pop-r\)/); assert.match(b, /\.usage-pop::after\{/); assert.match(b, /\.usage-pop \.usage-row\{line-height:24px\}/)
   assert.doesNotMatch(b, /usage-bubble/, '另開的就地說明泡泡拿掉了，灰鈕說明改走共用的結果提示')
 })
 
-test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；不畫子代理；壓縮還沒到上限抽屜沒有「請交接」', () => {
+test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；不畫子代理；還沒到自動交接那一輪，抽屜沒有「請交接」', () => {
   const hot = view(F({ contextPct: 91 }, U({ compact: 3 }))), s = mountComponent(UsageSheet, { view: hot }), plain = mountComponent(UsageSheet, { view: view() })
   try {
     assert.ok(s.find('.usage-sheet-grip')); assert.doesNotMatch(s.find('.usage-sheet').textContent, /子代理/); assert.equal(plain.find('.usage-sheet-hot'), null); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
@@ -196,7 +196,7 @@ test('手機抽屜列距照設計稿：沒有 flex gap（gap 會讓每列多 8px
   try { assert.match(s.find('.usage-sheet-foot').textContent, /不含重複讀取/, '說明字用 usage-sheet-foot（設計稿的樣式）') } finally { s.unmount() }
 })
 
-test('手機抽屜：壓縮到交接上限才多一行「已壓縮 N 次，請交接」，緊貼在重新計算鈕上方、琥珀底一行；字與電腦停住提示同一句、不另寫字串', () => {
+test('手機抽屜：到了自動交接那一輪（已壓縮 N-1 次起）才多一行「已壓縮 N 次，請交接」，緊貼在重新計算鈕上方、琥珀底一行；字與電腦停住提示同一句、不另寫字串', () => {
   const kidsOf = v => { const m = mountComponent(UsageSheet, { view: v }); try { return [...m.find('.usage-sheet').children].map(e => `${e.className.split(' ').join('.')}:${e.textContent}`) } finally { m.unmount() } }
   const sentence = '已壓縮 3 次，請交接', hot = STATES.快滿
   const kids = kidsOf(hot), at = kids.findIndex(k => k === `usage-sheet-small.usage-sheet-hot:${sentence}`), btn = kids.findIndex(k => k.startsWith('usage-sheet-recalc'))
@@ -207,7 +207,7 @@ test('手機抽屜：壓縮到交接上限才多一行「已壓縮 N 次，請�
   const all = kidsOf(view(F({ contextPct: 91 }, U({ compact: 3, ageSec: 3 * 3600 })), { isLocal: false })).map(k => k.split(':')[0])
   const order = ['usage-sheet-small', 'usage-sheet-small.usage-sheet-hot', 'usage-sheet-small', 'usage-sheet-recalc']
   assert.deepEqual(all.slice(-4).map((k, i) => (i === 3 ? 'usage-sheet-recalc' : k)), order, `太舊→請交接→非本機說明→鈕：${all.join('｜')}`)
-  for (const [name, v] of Object.entries({ 還沒到上限: STATES.閒著, 次數未知: STATES.次數未知, 計算中: STATES.計算中 })) assert.doesNotMatch(kidsOf(v).join('｜'), /請交接/, `${name}沒有這一行`)
+  for (const [name, v] of Object.entries({ 還沒到那一輪: STATES.閒著, 次數未知: STATES.次數未知, 計算中: STATES.計算中 })) assert.doesNotMatch(kidsOf(v).join('｜'), /請交接/, `${name}沒有這一行`)
   assert.doesNotMatch(kidsOf(view(F({ engine: 'codex' }, null))).join('｜'), /請交接/, '沒有用量資料（Codex 等）沒有這一行')
   const M = MOBILE.replace(/\s+/g, ' ')
   assert.match(M, /\.usage-sheet-hot\{[^}]*background:var\(--usage-hot-bg\);color:var\(--usage-hot-fg\)/, '琥珀底，與條上的壓縮數字同色')
@@ -239,7 +239,7 @@ test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token、重�
 test('獨立對話視窗查帳號（usageAccountFromShare）：本機旗標 true 的 Claude 視窗蓋過快照＝帳號不明；旗標 false／缺就用快照；快照沒有這位夥伴走同一條規則不留空', async () => {
   const { usageAccountFromShare } = await import('../../ui/lib/usage/usage-account.mjs')
   const MAILA = { vendor: 'claude', email: MAIL }, UNK = { vendor: 'claude', email: '', unknown: true }
-  const share = { 'M1/p1': MAILA, 'M1/c1': { vendor: 'codex', email: 'c@example.test' } }
+  const share = { 'M1/p1': MAILA, 'M1/c1': { vendor: 'codex', email: 'c@example.test' } }, before = structuredClone(share)
   const fr = (usage, o = {}) => ({ id: 'M1/p1', node: 'M1', engine: 'claude', ...(usage === undefined ? {} : { usage }), ...o })
   assert.deepEqual(usageAccountFromShare(fr({ customConfig: true }), share), UNK, '快照有信箱、本機旗標 true：不能顯示該台使用中帳號（那是別的登入）')
   assert.deepEqual(usageAccountFromShare(fr({ customConfig: false }), share), MAILA); assert.deepEqual(usageAccountFromShare(fr({}), share), MAILA, '旗標缺（遠端視窗）')
@@ -249,7 +249,7 @@ test('獨立對話視窗查帳號（usageAccountFromShare）：本機旗標 true
   assert.deepEqual(usageAccountFromShare(fr({}, { id: 'M1/zz' }), undefined), UNK); assert.deepEqual(usageAccountFromShare(fr({}, { id: 'M1/zz', engine: 'gemini' }), null), { vendor: 'gemini', email: '', unknown: true })
   assert.deepEqual(usageAccountFromShare(fr({ customConfig: true }, { id: 'M1/c1', engine: 'codex' }), share), { vendor: 'codex', email: 'c@example.test' }, '旗標只對 Claude，Codex 照快照')
   assert.equal(usageAccountFromShare(null, share), null); assert.equal(usageAccountFromShare(undefined, share), null)
-  assert.deepEqual(share['M1/p1'], MAILA, '不改傳入的快照')
+  assert.deepEqual(share, before, '不改傳入的快照（跟呼叫前的深拷貝比，不是跟同一個物件比）')
 })
 
 test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊同一規則——該台該廠商使用中帳號恰好一個才給信箱，否則帳號不明（不看自訂資料夾旗標）', async () => {

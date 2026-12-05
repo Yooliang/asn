@@ -3,7 +3,7 @@
 //   { has, keptOld（本機重算沒讀到舊對話檔、沿用存值）, account: { vendor, email } | null, ctxPct, compact, compactLimit, tokens: { total, here, before, sub, cacheRead } | null,
 //     ageSec（後台算好的「距今幾秒」，不用這台電腦的時鐘）, device, calc: 'idle' | 'running' | 'failed', calcError }
 // 帳號信箱不由後台的用量帶：呼叫端從既有的帳號對照查出來，用 account 參數傳進來（沒有就不顯示，不寫死）。
-// 規則（議題 #2708，不在這裡改）：內容用量長條 70% 以下綠、70～89% 黃、90% 以上紅，數字照寫；壓縮次數到設定的自動交接次數換琥珀色底；
+// 規則（議題 #2708，不在這裡改）：內容用量長條 70% 以下綠、70～89% 黃、90% 以上紅，數字照寫；壓縮次數「到了自動交接的輪」換琥珀色底（輪數＝已壓縮次數＋1 ≥ 設定的 N，與自動交接同一個規則，見 compactRound）；
 // 累積 token 以「N 萬」顯示；超過暫定 30 分鐘沒更新只讓重新計算鈕變黃加小黃點；沒有用量資料（Codex、Gemini）不放空欄位、不放 0。
 
 import { fmtTokens as baseTokens } from '../account/usage.mjs'
@@ -12,6 +12,13 @@ import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.
 export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
 export const CTX_WARN_PCT = 70
 export const CTX_DANGER_PCT = 90
+
+/**
+ * 輪數＝已壓縮次數＋1：與 Rust 自動交接（bridge/compact.rs 的 round_of、compact/gauge.rs 的 call_ready）同一個規則——
+ * 有可信讀數時「輪數 ≥ N 而且用量 ≥ 90%」就叫交接，所以已壓縮 N-1 次就是「第 N 輪」，用量再滿就會交接；設定頁也寫「壓縮過 N-1 次」。
+ * Rust 與 JS 是兩個程式，沒辦法共用函式；test/ui/usage-model-2708.test.mjs 會讀 Rust 原始碼確認 round_of 仍是 count＋1，改了那邊這裡就紅。
+ */
+export const compactRound = count => count + 1
 
 // 畫面上的字（電腦與手機同一份）。條上只放圖示和數字，這些說明字只出現在停住提示（title）、明細浮層與手機抽屜
 export const USAGE_TEXT = Object.freeze({
@@ -106,7 +113,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const pct = pctOf(friend.contextPct ?? u.ctxPct)
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
   const n = countOf(u.compact), limit = countOf(u.compactLimit) ?? countOf(compactLimit)   // 後台不帶交接次數：用呼叫端從本機設定讀來的；都沒有就不亮琥珀
-  const hot = n !== null && limit !== null && limit > 0 && n >= limit
+  const hot = n !== null && limit !== null && limit > 0 && compactRound(n) >= limit   // 到了自動交接的輪（已壓縮 N-1 次起），不是等到壓縮 N 次
   // 次數不明（後台沒帶、本機也沒有）畫「—」，不能放 0：0 會讓人以為沒壓縮過
   const compact = n === null ? { n: null, limit, hot: false, text: '—', title: USAGE_TEXT.compactUnknown } : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
   const t = u.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null

@@ -20,7 +20,7 @@ if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete global
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const MAIL = 'x@example.test'
-const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
+const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const F = (o = {}, u = U()) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', contextPct: 62, partnerId: 'p_' + 'a'.repeat(20), usage: u, ...o })
 const view = (f = F(), o = {}) => usageView(f, { account: { vendor: 'claude', email: MAIL }, ...o })
 const barText = m => { const c = m.find('.usage-bar').cloneNode(true); c.querySelectorAll('.usage-pop,.usage-bubble,.usage-hover').forEach(e => e.remove()); return c.textContent.replace(/\s+/g, ' ').trim() }
@@ -44,9 +44,9 @@ test('電腦：非 Claude 的帳號用通用圖示；沒給帳號就沒有帳號
   try { assert.ok(a.find('.usage-acct .usage-ic-vendor')); assert.equal(a.find('.usage-ic-claude'), null); assert.equal(b.find('.usage-acct'), null) } finally { a.unmount(); b.unmount() }
 })
 
-test('長條顏色跟著百分比：黃、紅各一例；壓縮到上限的數字帶琥珀色標記，且條上沒有「請交接」', () => {
+test('長條顏色跟著百分比：黃、紅各一例；到了自動交接那一輪的數字帶琥珀色標記，且條上沒有「請交接」', () => {
   const y = mountComponent(UsageBar, { view: view(F({ contextPct: 75 })) })
-  const r = mountComponent(UsageBar, { view: view(F({ contextPct: 91 }, U({ compact: 3, compactLimit: 3 }))) })
+  const r = mountComponent(UsageBar, { view: view(F({ contextPct: 91 }, U({ compact: 3, compactLimit: 4 }))) })
   try {
     assert.equal(y.find('.usage-meter i').className, 'tone-mid')
     assert.equal(r.find('.usage-meter i').className, 'tone-high')
@@ -279,7 +279,7 @@ test('自動交接次數：後台不帶就用本機設定值補；本機也沒�
   assert.equal(usageView(F({}, noLimit), { compactLimit: 3 }).compact.hot, true)
   assert.equal(usageView(F({}, noLimit), { compactLimit: 5 }).compact.hot, false)
   assert.equal(usageView(F({}, noLimit)).compact.hot, false)
-  assert.equal(usageView(F({}, U({ compact: 3, compactLimit: 4 })), { compactLimit: 2 }).compact.hot, false, '後台有帶的以後台為準')
+  assert.equal(usageView(F({}, U({ compact: 3, compactLimit: 5 })), { compactLimit: 2 }).compact.hot, false, '後台有帶的以後台為準（用本機的 2 會亮，用後台的 5 不亮）')
 })
 
 test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新計算回的新數字立刻換上；資料有標 kept_old 也不畫備註', async () => {
@@ -290,9 +290,9 @@ test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新�
   try {
     await settle(m)
     assert.deepEqual(gets, [f.partnerId]); assert.match(m.find('.usage-tokens b').textContent, /200 萬/, "本機比後台大：用本機的合計")
-    assert.equal(m.find('.usage-pop .usage-kept-old'), null, '資料有標 kept_old 也不畫備註')
+    assert.ok(m.find('.usage-pop'), '明細浮層在'); assert.doesNotMatch(m.find('.usage-pop').textContent, /舊記錄|沿用|已不在/, '資料有標 kept_old 也不畫備註（斷言浮層文字，不是不存在的 class）')
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m)
-    assert.match(m.find('.usage-tokens b').textContent, /250 萬/); assert.equal(m.find('.usage-kept-old'), null)
+    assert.match(m.find('.usage-tokens b').textContent, /250 萬/); assert.doesNotMatch(m.find('.usage-pop').textContent, /舊記錄|沿用|已不在/)
   } finally { m.unmount() }
 })
 
@@ -338,6 +338,9 @@ test('帳號信箱：用既有帳號列表查那台電腦使用中的帳號；�
   assert.deepEqual(usageAccountOf({ node: 'M2', engine: 'claude' }, roster), UNKNOWN, '同一台兩個使用中＝不猜')
   assert.deepEqual(usageAccountOf({ node: 'M3', engine: 'claude' }, roster), UNKNOWN, '該台沒有使用中帳號')
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, null), UNKNOWN, '名冊讀不到')
+  const seenOnly = { vendor: 'claude', account: 'seen@example.test', plan: 'max', nodes: [], seen_node: 'M1', windows: [] }
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, { accounts: [seenOnly] }), UNKNOWN, '只被這台讀過（seen_node、nodes 空）不是使用中：不能顯示它的信箱')
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, { accounts: [seenOnly, ...roster.accounts] }), MAIL, '同台另有真正使用中的帳號：只看使用中那一個，不因多一個只被讀過的而變帳號不明')
   assert.deepEqual(usageAccountOf({ engine: 'claude' }, roster), UNKNOWN, '舊後台沒有節點資料')
   // 已知用了自訂設定資料夾（本機橋回報 true）：不猜
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: true }, roster), UNKNOWN)
