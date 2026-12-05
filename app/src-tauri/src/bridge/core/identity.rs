@@ -123,10 +123,12 @@ impl Core {
         // 名單上沒有可認鍵的視窗：這一輪暫不上報（記下視窗名與缺的鍵，同步前寫 log）
         let unkeyed: Vec<withheld::Withheld> =
             list.iter().zip(&seen).zip(&keyed).filter(|(_, keyed)| !**keyed).map(|((w, o), _)| withheld::Withheld { pid: w.pid, name: w.name.clone(), missing: withheld::missing_keys(o) }).collect();
-        let keyed_now: HashSet<(u32, String)> = list.iter().zip(&keyed).filter(|(_, keyed)| **keyed).map(|(w, _)| withheld::key_for(w.pid, &w.name)).collect();
+        // 沒有程序編號的視窗分不出是哪一個，不算進來（它們歸同一桶，桶消失時不寫「有鍵了」）
+        let keyed_now: HashSet<withheld::Mark> = list.iter().zip(&keyed).filter(|(w, keyed)| **keyed && w.pid != 0).map(|(w, _)| withheld::key_for(w.pid)).collect();
         let identity = &mut self.identity;
         identity.fleeting.clear();
         identity.withheld.now.clear();
+        identity.withheld.fresh = true;
         identity.withheld.keyed_now = keyed_now;
         let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen.clone(), now) else {
             list.iter_mut().for_each(|w| w.partner_id = None);
@@ -203,6 +205,16 @@ impl Core {
     pub(super) fn window(&self, to: Option<&PartnerId>) -> Option<&Window> {
         let to = to?;
         self.roster.iter().find(|w| w.partner_id.as_ref() == Some(to))
+    }
+
+    /// 測試用：照現在的名單再跑一輪認人與暫不上報的 log（不重讀 sessions 檔）
+    #[cfg(test)]
+    pub(in crate::bridge) fn test_round(&mut self) {
+        let mut list = std::mem::take(&mut self.roster);
+        let now = self.now;
+        self.bind_partners(&mut list, None, &[], now);
+        self.roster = list;
+        self.note_withheld();
     }
 
     /// 測試用：名單多塞一個視窗，和正式的名單一樣交給目錄發代號（直接改 `roster` 的視窗沒有代號，收信路徑認不到）

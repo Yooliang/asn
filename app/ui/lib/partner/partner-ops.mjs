@@ -257,7 +257,9 @@ function itemReason(key, friend, engine, offline, ctx) {
   return gateReason(key, friend, ctx) || unpairedReason(key, friend)
 }
 
-// 名單上有這個在線視窗、卻沒有夥伴代號（#2727：剛開不久，電腦還沒和後台對上號）：認人只認代號、不拿名字去送，所以現在不能從手機操作。
+// 畫面上有這個在線視窗、卻沒有夥伴代號（#2727：剛開不久，電腦還沒和後台對上號）：認人只認代號、不拿名字去送，所以現在不能從手機操作。
+// 真實名單（buildFriends）會把「在線、非程序條目、沒有合法代號」的列丟掉（只進 skipped），所以會走到這裡的只有：
+// 手機剛開窗的「啟動中」暫時列（pendingFriend），和沒帶 kind、名字是程序名樣子的舊程序名條目。主要的保護是電腦端退回這一句（NO_RETRY_HEADS）
 // 排在登入、電腦在線、開放遠端管理這些條件之後：那些條件擋住時先講那些
 function unpairedReason(key, friend) {
   return ONLINE_OPS.includes(key) && !friend.partnerId ? NOT_PAIRED_YET_TEXT : ''

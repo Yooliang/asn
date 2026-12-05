@@ -22,6 +22,9 @@ const KINDS = {
   term: { entryKind: 'term' },
   archived: { archived: true },
   pending: { pending: true },
+  // #2727：啟動中的暫時列、還沒有夥伴代號。其他情境一律固定帶 partnerId（見下），原本這一列也因此是「有代號」；
+  // 沒有代號的在線列現在會吃到 NOT_PAIRED_YET_TEXT（五個線上操作反灰），這一格把這個變化明講、鎖住
+  pendingNoCode: { pending: true, partnerId: undefined },
   person: { person: true },
   room: { room: true, agent: 'room:g1' },
   asn: { engine: 'asn' },
@@ -42,6 +45,8 @@ const closedWith = reason => ({ machines: machines({ P: { online: true, launcher
 const CLOSED_WHY_CTXS = { closedNoConsent: closedWith(CLOSED_REASONS.noConsent), closedNoProfile: closedWith(CLOSED_REASONS.noProfile), closedNoCwd: closedWith(CLOSED_REASONS.noCwd) }
 const FULL = ['claude', 'pi', 'gemini', 'grokLocal', 'processGrok', 'processGemini']
 
+// 每個情境固定帶一個夥伴代號（#2727 起，沒有代號的在線視窗會被反灰成「剛開不久」；這張表原本的格子都是有代號的夥伴，輸出不變）。
+// 唯一改變的是「啟動中且沒有代號」那一列：不能再算進舊格子，另開 pendingNoCode 專門的格子
 export function cases() {
   const out = []
   for (const [kind, extra] of Object.entries(KINDS)) {

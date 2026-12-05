@@ -11,13 +11,19 @@ import { briefWhy, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mj
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
+import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\Github\\asn'] }, online: true }] })
 const ctx = { machines: MACH, loaded: true, signedIn: true, asn: { H: [{ window_name: 'H-ASN' }] } }
 const W = (agent, extra = {}) => ({ id: fid('H', agent), node: 'H', partnerId: PID('H', agent), agent, nick: agent, status: 'online', engine: 'claude', kind: 'claude', device: '設備H', ...extra })
-// 剛開的視窗：後台沒有替它另發編號，手機的名單列沒有夥伴代號
-const FRESH = (extra = {}) => W('新視窗', { partnerId: undefined, ...extra })
+// 真實名單裡「沒有夥伴代號、卻列在畫面上」的只有兩種（buildFriends 會把在線、非程序條目、沒有合法代號的列丟掉，只進 skipped）：
+// 1. 手機剛按下開窗的「啟動中」暫時列（pendingFriend 產生，還沒有代號）；2. 沒帶 kind、名字是程序名樣子的舊程序名條目（以程序編號為鍵）。
+// FRESH 用第 1 種真的產生器；LEGACY 用真的名單資料丟進 buildFriends 得到第 2 種
+const FRESH = (extra = {}) => ({ ...pendingFriend({ node: 'H', device: '設備H', name: '新視窗', profileId: 'claude', mode: 'new', launchDisplay: 'foreground', t0: 1 }), ...extra })
+const MEMBERS = agents => [{ id: 'H', name: '設備H', agents }]
+const LEGACY = () => buildFriends(MEMBERS([{ name: 'codex #301（前景）', online: true, engine: 'claude' }]), { selfNode: 'P', selfName: '' })[0]
 
 function rustSentence() {
   const m = /const NOT_PAIRED_YET: &str = "([^"]+)";/.exec(srcModule('bridge/partner_ops/addressed.rs'))
@@ -33,6 +39,25 @@ test('#2727 畫面端的句子和 Rust 的 NOT_PAIRED_YET 逐字相同，也是�
 test('#2727 死路句：講得出怎麼辦（先在電腦上處理），不接重試、不叫人稍後再試、不叫人重新整理名單，沒有內部名詞', () => {
   assert.match(NOT_PAIRED_YET_TEXT, /請先在電腦上處理/)
   assert.doesNotMatch(NOT_PAIRED_YET_TEXT, /再按一次|稍後再|重新整理|p_[0-9a-f]|\.json|session|partner|目錄|[A-Za-z]{3,}/)
+})
+
+// 還原驗證：roster.mjs 的 buildFriends 改成「沒代號的在線視窗也列出來」→ 第一段變紅（那時真實名單才會出現沒代號的列）；
+// partner-ops.mjs 的 unpairedReason 拿掉 → 後兩段變紅
+test('#2727 真實名單資料：在線 claude、partner_id 為 null 的列進 buildFriends 會被丟掉（只進 skipped），所以反灰只涵蓋啟動中的列與沒帶 kind 的舊程序名條目', () => {
+  const skipped = []
+  const rows = buildFriends(MEMBERS([{ name: 'T-新', online: true, engine: 'claude', partner_id: null }]), { selfNode: 'P', selfName: '' }, skipped)
+  assert.deepEqual(rows, [], '沒有合法代號的在線視窗不列成好友')
+  assert.deepEqual(skipped, [{ node: 'H', name: 'T-新' }], '只記進 skipped（畫面寫「有 N 位還沒登記好」）')
+  // 真正會吃到那一句的：啟動中的暫時列
+  assert.ok(FRESH().pending && !FRESH().partnerId)
+  for (const i of menuItems(FRESH(), ctx).filter(i => ONLINE_OPS.includes(i.key))) assert.deepEqual([i.ok, i.reason], [false, NOT_PAIRED_YET_TEXT], i.key)
+  // 與沒帶 kind 的舊程序名條目（名單把它列成以程序編號為鍵的好友，沒有代號）
+  const legacy = LEGACY()
+  assert.ok(legacy && !legacy.partnerId && !legacy.entryKind, '前提：真的名單資料給出沒代號、沒 kind 的列')
+  for (const i of menuItems(legacy, ctx).filter(i => ONLINE_OPS.includes(i.key))) assert.deepEqual([i.ok, i.reason], [false, NOT_PAIRED_YET_TEXT], i.key)
+  // 有 kind＝process 的程序條目走自己的說明，不吃這一句
+  const proc = buildFriends(MEMBERS([{ name: 'codex #301（前景）', online: true, kind: 'process', engine: 'codex' }]), { selfNode: 'P', selfName: '' })[0]
+  assert.ok(menuItems(proc, ctx).every(i => i.reason !== NOT_PAIRED_YET_TEXT))
 })
 
 test('#2727 名單上的視窗沒有代號：五個線上操作全部反灰，原因就是那一句；有代號的視窗照常能用', () => {
