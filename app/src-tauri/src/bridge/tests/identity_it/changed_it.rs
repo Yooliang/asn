@@ -38,6 +38,7 @@ async fn _2727_同一視窗先沒鍵後有鍵_目錄把編號換掉_記一行() 
     core.refresh_roster(T0 + 20_000).await;
     assert!(changed_lines(&core).is_empty(), "前後都沒有鍵的每輪重發不記：{:?}", changed_lines(&core));
     let last_bare = code(&core);
+    assert_ne!(a, last_bare, "沒鍵時每輪都重發新號（不洗版那條才不是碰巧同號而恆真）");
     put_keyed_window(rig.sessions.path());
     core.refresh_roster(T0 + 30_000).await;
     let b = code(&core);
@@ -46,7 +47,7 @@ async fn _2727_同一視窗先沒鍵後有鍵_目錄把編號換掉_記一行() 
     let lines = changed_lines(&core);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].contains("window=\"T-新\"") && lines[0].contains(&format!("old={last_bare}")) && lines[0].contains(&format!("new={b}")), "{}", lines[0]);
-    assert!(lines[0].contains("keys_before=[]") && lines[0].contains("keys_now=[session]"), "{}", lines[0]);
+    assert!(lines[0].contains("keys_before=[none]") && lines[0].contains("keys_now=[session]"), "{}", lines[0]);
     assert!(!lines[0].contains("T-乙"), "沒換號的視窗不記");
     // 之後編號穩定：不再記
     core.refresh_roster(T0 + 40_000).await;
@@ -67,14 +68,32 @@ async fn _2727_開窗完成記目錄給的編號_是不是暫時的_鍵種類() 
     let lines: Vec<String> = core.log.recent().into_iter().filter(|l| l.contains("launch finished")).collect();
     assert_eq!(lines.len(), 1, "{lines:?}");
     let a = code(&core);
-    assert!(lines[0].contains("window=\"T-新\"") && lines[0].contains(&format!("directory_partner_id={a}")) && lines[0].contains("fleeting=true") && lines[0].contains("keys=[none]") && lines[0].contains("no id in launch result"), "{}", lines[0]);
+    assert!(lines[0].contains(&format!("window=\"T-新\" directory_partner_id={a} fleeting=true keys=[none] launch_result: no id in launch result")), "{}", lines[0]);
     put_keyed_window(rig.sessions.path());
     core.on_launched(ev(), T0 + 10_000).await;
     let lines: Vec<String> = core.log.recent().into_iter().filter(|l| l.contains("launch finished")).collect();
     assert_eq!(lines.len(), 2, "{lines:?}");
     let b = code(&core);
-    assert!(lines[1].contains(&format!("directory_partner_id={b}")) && lines[1].contains("fleeting=false") && lines[1].contains("keys=[session]"), "{}", lines[1]);
+    assert!(lines[1].contains(&format!("directory_partner_id={b} fleeting=false keys=[session] launch_result")), "{}", lines[1]);
     // 名單上沒有的視窗名：照記，編號寫 none
     core.on_launched(Launched { id: "launch-2".into(), requested_by: "PC1".into(), name: "T-不在".into(), first_message: None }, T0 + 20_000).await;
     assert_eq!(core.log.count("directory_partner_id=none"), 1);
+}
+
+/// 名單上同名兩位：只憑名字認不出是哪一位，log 寫筆數、不寫排前面那位的編號（零位寫 none、一位寫編號見上一支）。
+/// 還原驗證：把 `note_launched_id` 改回 `partner_at`（取排前面的）→ 這支變紅
+#[tokio::test]
+async fn _2727_開窗完成同名兩位_不挑一位寫編號() {
+    let rig = Rig::new(ok());
+    put_keyed_window(rig.sessions.path());
+    let other = json!({"pid": PID + 1, "sessionId": "sess-0003-cccc", "name": "T-新", "cwd": "D:/y", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1});
+    std::fs::write(rig.sessions.path().join(format!("{}.json", PID + 1)), other.to_string()).unwrap();
+    let mut core = rig.core(T0);
+    core.set_created(Arc::new(|_| None));
+    let ev = Launched { id: "launch-1".into(), requested_by: "PC1".into(), name: "T-新".into(), first_message: None };
+    core.on_launched(ev, T0).await;
+    let lines: Vec<String> = core.log.recent().into_iter().filter(|l| l.contains("launch finished")).collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("window=\"T-新\" directory_partner_id=ambiguous=2 (same name on roster)"), "{}", lines[0]);
+    assert!(!lines[0].contains("p_"), "同名時不寫任何一位的編號：{}", lines[0]);
 }

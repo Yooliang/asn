@@ -75,10 +75,10 @@ test('#2727 電腦退回這一句：進度＋手機狀態列的組合，任何�
   }
   assert.equal(isNoPartnerTarget(`  ${NOT_PAIRED_YET_TEXT}\n`), true, '前後空白也算（與其他死路句同一份句首辨認）')
   assert.equal(isNoPartnerTarget('電腦端回報失敗'), false)
-  // 反例取 Rust 原始碼裡「認不得這位夥伴」那句（不是剛開不久、也不是死路句），不手抄
+  // 反例取 Rust 原始碼裡「認不得這位夥伴」那句（不是剛開不久；也不在 NO_RETRY_HEADS 清單內，認不得走另一條），不手抄
   const unknown = /const UNKNOWN_PARTNER: &str = "([^"]+)";/.exec(srcModule('bridge/partner_ops/addressed.rs'))
   assert.ok(unknown, '找得到 Rust 常數 UNKNOWN_PARTNER')
-  assert.equal(isNoPartnerTarget(unknown[1]), false, '認不得這位夥伴那句不是「剛開不久」，不能被當成死路句')
+  assert.equal(isNoPartnerTarget(unknown[1]), false, '認不得這位夥伴那句不是「剛開不久」，不能被 isNoPartnerTarget 當成剛開不久那句')
 })
 
 test('#2727 pi 視窗沒有代號：pi 能做的線上操作反灰成同一句；pi 本來就不做的照原本的說明', () => {

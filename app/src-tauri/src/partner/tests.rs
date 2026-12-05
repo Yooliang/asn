@@ -65,7 +65,7 @@ fn _2479_主控台請求照代號認出程序() {
 }
 
 /// #2727：在線、沒有任何鍵的視窗才算「剛開、還沒對上號」。有穩定鍵（worker）的視窗算有鍵；離線的不算；有別把鍵的不算。
-/// 還原驗證：拿掉 `has_unpaired_online` 的「在線」條件 → 離線那段變紅；拿掉 `!working.contains` → worker 那段變紅
+/// 還原驗證：拿掉 `has_unpaired_online` 的「在線」條件 → 離線那段變紅；拿掉 `!working.contains` → worker 那段變紅；拿掉 `p.session.is_none()` 或 `p.terminal.is_none()` → 對應那段變紅
 #[cfg(desktop)]
 #[test]
 fn _2727_剛開沒鍵的在線視窗_穩定鍵算有鍵_離線不算() {
@@ -86,6 +86,14 @@ fn _2727_剛開沒鍵的在線視窗_穩定鍵算有鍵_離線不算() {
     add(&dir, &p(2), "有程序", "有程序");
     dir.state.write().unwrap().rows.get_mut(&p(2)).unwrap().partner.process = Some(ProcRef(5000, 70_000));
     assert!(!dir.has_unpaired_online(), "有程序鍵的在線視窗不算");
+    // 對話鍵、終端鍵各自也算有鍵（只剩它們時：拿掉對應條件就會紅）
+    dir.state.write().unwrap().rows.get_mut(&p(2)).unwrap().partner.process = None;
+    assert!(dir.has_unpaired_online(), "p2 的程序鍵拿掉：又回到沒鍵");
+    dir.state.write().unwrap().rows.get_mut(&p(2)).unwrap().partner.session = Some("session-0001".parse().unwrap());
+    assert!(!dir.has_unpaired_online(), "有對話鍵的在線視窗不算");
+    dir.state.write().unwrap().rows.get_mut(&p(2)).unwrap().partner.session = None;
+    dir.state.write().unwrap().rows.get_mut(&p(2)).unwrap().partner.terminal = Some(TermId("term-1".into()));
+    assert!(!dir.has_unpaired_online(), "有終端鍵的在線視窗不算");
 }
 
 #[test]

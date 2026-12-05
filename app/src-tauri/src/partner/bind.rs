@@ -181,24 +181,26 @@ pub fn has_usable_key(o: &Observation) -> bool {
     cleaned.has_key()
 }
 
-/// 這筆觀察（`usable` 之後）帶著哪幾把可認的鍵（給 log 看的英文名；沒有就是空字串）
+/// log 裡四把鍵的英文標籤（診斷 log 一律用這一份，bridge.log 才對照得起來）
+pub const KEY_SESSION: &str = "session";
+pub const KEY_PROCESS: &str = "process";
+pub const KEY_TERMINAL: &str = "terminal";
+pub const KEY_WORKER: &str = "worker_id";
+/// 一把都沒有時 log 寫的值
+pub const KEYS_NONE: &str = "none";
+
+/// 四把鍵（對話、程序、終端、固定編號）有哪幾把，寫成 log 用的字串；一把都沒有寫 `none`
+pub fn key_labels(session: bool, process: bool, terminal: bool, worker: bool) -> String {
+    let all = [(session, KEY_SESSION), (process, KEY_PROCESS), (terminal, KEY_TERMINAL), (worker, KEY_WORKER)];
+    let keys: Vec<&str> = all.into_iter().filter(|(on, _)| *on).map(|(_, label)| label).collect();
+    if keys.is_empty() { KEYS_NONE.to_string() } else { keys.join(",") }
+}
+
+/// 這筆觀察（`usable` 之後）帶著哪幾把可認的鍵（給 log 看的英文名；沒有就是 `none`）
 pub fn present_keys(o: &Observation) -> String {
     let mut cleaned = o.clone();
     usable(&mut cleaned);
-    let mut keys: Vec<&str> = Vec::new();
-    if cleaned.session.is_some() {
-        keys.push("session");
-    }
-    if cleaned.process.is_some() {
-        keys.push("process");
-    }
-    if cleaned.terminal.is_some() {
-        keys.push("terminal");
-    }
-    if cleaned.worker_id.is_some() {
-        keys.push("stable");
-    }
-    keys.join(",")
+    key_labels(cleaned.session.is_some(), cleaned.process.is_some(), cleaned.terminal.is_some(), cleaned.worker_id.is_some())
 }
 
 fn order_key(o: &Observation) -> OrderKey {

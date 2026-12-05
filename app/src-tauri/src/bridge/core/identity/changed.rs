@@ -1,7 +1,7 @@
 //! 診斷 log（#2727）：同一個視窗跨輪編號被換掉，與遠端開窗完成當下目錄給它的編號。只進 bridge.log，不上畫面、不上報、不拿來認人。
 //! 視窗用程序編號（沒有程序編號才用對話編號）辨認「同一個」；視窗名只當 log 欄位。
 use super::*;
-use crate::partner::bind::present_keys;
+use crate::partner::bind::{key_labels, present_keys, KEYS_NONE};
 
 /// 跨輪辨認同一個視窗的標記（不是名字）
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -32,7 +32,7 @@ impl ChangedLog {
             };
             let keys = present_keys(o);
             if let Some((old, old_keys)) = self.last.get(&mark) {
-                if old != id && !(old_keys.is_empty() && keys.is_empty()) {
+                if old != id && !(old_keys == KEYS_NONE && keys == KEYS_NONE) {
                     lines.push(format!("partner id changed for the same window between rounds: window={:?} old={old} new={id} keys_before=[{old_keys}] keys_now=[{keys}]", w.name));
                 }
             }
@@ -46,37 +46,22 @@ impl ChangedLog {
 impl Core {
     /// 遠端開窗完成、名單刷新之後：記目錄此刻給這個視窗的編號、是不是下一輪就換的、已有哪幾把鍵。
     /// launch 結果（`launch_result`）本來就不帶編號：手機的編號來自後台名冊，不是這個結果
-    pub(in crate::bridge::core) fn note_launched_id(&mut self, launched: &crate::bridge::launcher::Launched) {
+    pub(in crate::bridge::core) fn note_launched_id(&self, launched: &crate::bridge::launcher::Launched) {
         let shown = launched.name.clone();
-        let line = match self.partner_at(&shown) {
-            Some(id) => {
-                let mut keys = match self.identity.directory.get(&id) {
+        // 名單上恰好一位叫這個名字才寫編號；同名好幾位只憑名字認不出是哪一位，寫筆數、不挑一位
+        let line = match self.partners_at(None, &shown).as_slice() {
+            [id] => {
+                let keys = match self.identity.directory.get(id) {
                     Some(p) => {
-                        let mut k: Vec<&str> = Vec::new();
-                        if p.session.is_some() {
-                            k.push("session");
-                        }
-                        if p.process.is_some() {
-                            k.push("process");
-                        }
-                        if p.terminal.is_some() {
-                            k.push("terminal");
-                        }
-                        if let Some(e) = self.identity.directory.engine_of(&id) {
-                            if !self.identity.directory.worker_ids(&id, &e).is_empty() {
-                                k.push("stable");
-                            }
-                        }
-                        k.join(",")
+                        let worker = self.identity.directory.engine_of(id).is_some_and(|e| !self.identity.directory.worker_ids(id, &e).is_empty());
+                        key_labels(p.session.is_some(), p.process.is_some(), p.terminal.is_some(), worker)
                     }
-                    None => String::new(),
+                    None => KEYS_NONE.to_string(),
                 };
-                if keys.is_empty() {
-                    keys = "none".into();
-                }
-                format!("launch finished: window={shown:?} directory_partner_id={id}fleeting={} keys=[{keys}] launch_result: no id in launch result", self.identity.is_fleeting(&id))
+                format!("launch finished: window={shown:?} directory_partner_id={id} fleeting={} keys=[{keys}] launch_result: no id in launch result", self.identity.is_fleeting(id))
             }
-            None => format!("launch finished: window={shown:?} directory_partner_id=none (not on roster) launch_result: no id in launch result"),
+            [] => format!("launch finished: window={shown:?} directory_partner_id=none (not on roster) launch_result: no id in launch result"),
+            many => format!("launch finished: window={shown:?} directory_partner_id=ambiguous={} (same name on roster) launch_result: no id in launch result", many.len()),
         };
         self.log.line(&line);
     }

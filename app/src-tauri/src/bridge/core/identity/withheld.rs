@@ -3,6 +3,7 @@
 //! 後台就不會替沒帶代號的列自己另發一個。這裡只管記 log：哪個視窗、缺哪把鍵、連續第幾輪；後台答覆的代號目錄不認得時也記一行（只記、不採用）。
 use super::*;
 use crate::bridge::roster::valid_session_id;
+use crate::partner::bind::{KEY_PROCESS, KEY_SESSION, KEY_TERMINAL, KEY_WORKER};
 use serde_json::Value;
 
 /// 這一輪暫不上報的一個視窗
@@ -40,18 +41,18 @@ fn round_is_logged(n: u32) -> bool {
 pub(super) fn missing_keys(o: &Observation) -> String {
     let mut missing: Vec<&str> = Vec::new();
     match &o.session {
-        None => missing.push("session"),
+        None => missing.push(KEY_SESSION),
         Some(s) if !valid_session_id(&s.to_string()) => missing.push("session(invalid)"),
         Some(_) => {}
     }
     if o.process.is_none_or(|p| p.0 == 0) {
-        missing.push("process");
+        missing.push(KEY_PROCESS);
     }
     if o.terminal.as_ref().is_none_or(|t| t.0.is_empty()) {
-        missing.push("terminal");
+        missing.push(KEY_TERMINAL);
     }
     if o.worker_id.as_ref().is_none_or(|w| w.is_empty()) {
-        missing.push("worker_id");
+        missing.push(KEY_WORKER);
     }
     missing.join(",")
 }
