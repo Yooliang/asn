@@ -1,15 +1,11 @@
 {
-  "version": "0.3.2",
-  "notes": "- 新功能：對話視窗最底下那一條改成用量列，顯示使用的帳號、這位夥伴的內容用量、壓縮次數和累積用量；電腦版與手機版都有，手機可以在設定裡關掉\n- 修正：升級後手機名單只剩開著的夥伴、關掉的舊夥伴不見的問題；近 30 天內用過的離線夥伴會回到手機名單，可以再喚醒\n- 改善：名單旁的提示（舊的內建通道夥伴、暫時不在名單上的夥伴）收進「通知」分頁，每則都有能按的動作，也可以關掉；操作失敗的提示可以按 × 關掉\n- 改善：自動交接改成壓縮輪數到達設定、而且內容用量到 90% 才通知夥伴，每一輪只通知一次，重開 ASN 也不會重複通知或漏掉",
-  "pub_date": "2026-12-05T12:30:22.589Z",
+  "version": "0.3.3",
+  "notes": "- 新功能：用量列的累積數字可以從你想要的時間點重新起算：按累積那格看明細，按「重新起算」再按一次確認；電腦與手機看到同一個起算點，明細第一行會寫「自幾月幾日幾點起」\n- 改善：用量列整條只留圖示與數字，條上不再放按鈕；原本條尾的重新計算改名為「校準數字」，放進明細裡\n- 改善：剛開不久、還沒和後台對上號的視窗，手機選單的操作會反灰並說明原因（請先在電腦上處理）；另外加了記錄，用來找出手機關不掉新視窗的原因",
+  "pub_date": "2026-12-05T15:20:24.459Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjRzVlhFVk9JMndkekVWK0xRYnI2OGRKbkFvUmRYSzBFeTFLblZpZVRucTVxaFV2bERoYUhTRkg3bWNtbTZOZ0QrRVdTaUhoYmROZjRuUDJwclAwREFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDczODIyCWZpbGU6QVNOXzAuMy4yX3g2NC1zZXR1cC5leGUKUUoya0wxSEh3MFdxR0QzQXJZaDFHcm50UU1adWFya0ZtN1hsQVNDV0NiT0hkL2J1U3k0UjZDaG94NUZhL3BHME1sYTRGM0txbFpQNGQvUkcrU2c0QkE9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.2_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnoweGVoSjl3Z0hDVkdzMFRweUpuSFVGeVRpYVcxWkNqQU16UnYvVmVVZXhRdmpvckVMZWQrdHk3WUMyVHVMZm5tVmRKd25XdmdDMVFYcGZWM21neHdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDc0NDU0CWZpbGU6QVNOXzAuMy4yX2FtZDY0LkFwcEltYWdlClM0WkxTSkVGVGNxeUhETVlId00rUkR1OXZjYVkyY1BjdzZLT01Kbms4VGU0d0RST1dkY25PcXJObFZiNVQ0MHZyRlBRK202Z3AyaHh2c1FhbHl5SEFRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.2_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjVsU2lEZ3BCM2NYVmdYcnVETjdSQTNad0ZDNmt0bkFNMk5GTVUxQVdyMGlVSTZjZUF3enVDdTI2eVQrOUJZK1JQYTJGUHllcnkwT2MyVlhlNEJJRVFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg0MDI0CWZpbGU6QVNOXzAuMy4zX3g2NC1zZXR1cC5leGUKdUkxVFMzRWluNEdxSDR0MGZBZkdldnBmRml1Q3VtbE0xNUFWUytobzcwNjZjY2JpT2hkZkt1cDg0cmhBNXpRUExyUFd4M3g3elF4SldXZ3dMQksvRGc9PQo=",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.3_x64-setup.exe"
     }
   }
 }
