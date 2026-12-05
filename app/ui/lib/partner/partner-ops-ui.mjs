@@ -2,9 +2,11 @@
 // 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／buildOpRequest／opFormError／progressView／infoRows，這裡不另寫一套。
 // 純繁體中文；不顯示節點代號與夥伴 ID。node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
 import { AsnDialog } from '../core/dialog.mjs'
+import { showResult } from '../core/ui-kit.mjs'
 import { PARTNER_NAME_MAX, machinesByNode } from '../mobile/mobile-launch.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
-import { NO_RECORD_CODE, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, piModelChoices, progressView, selfPullPid } from './partner-ops.mjs'
+import { isBadRequest } from '../notice/plain-errors.mjs'
+import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, piModelChoices, progressView, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { clearRun, moveRun, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
@@ -40,7 +42,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
     console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))   // 原文進 log，畫面只講白話
     // 後台在送出時就回 no_session（這位夥伴沒有可接回的對話紀錄）：opErrorText 已寫成白話；#1907 狀態列不放按鈕，所以不再附「開新夥伴」
     const v = failView(opErrorText(e?.message))
-    if (String(e?.message ?? '').includes(NO_RECORD_CODE)) v.noRetry = true   // 沒有對話紀錄：再按一次也沒用，狀態列不接重試句
+    if (String(e?.message ?? '').includes(NO_RECORD_CODE) || isUnknownPartner(e?.message) || isNoPartnerTarget(e?.message) || isBadRequest(e?.message)) v.noRetry = true   // 沒有對話紀錄、認不得這位夥伴、送出的內容不合格：再按一次也沒用，不接重試句
     onUpdate(v); return v
   }
   if (!id) { const v = failView('送出失敗，請稍後再試'); onUpdate(v); return v }
@@ -69,15 +71,17 @@ export const makeOpRun = ({ onArchived = async () => {}, archive = runArchive } 
   if (!r.ok) console.info('[ASN] 封存失敗', op, r.text)
   await onArchived(r)
   const v = { phase: r.ok ? 'done' : 'failed', done: true, text: r.text }
+  if (!r.ok) v.noRetry = true // 與電腦同一種句子：夥伴名＋原因，不叫人再按一次（原因多半不是按一次就會好）
   h.onUpdate?.(v)
   return v
 }
 
-// 夥伴操作的「就地進度」（#1800、#1907）：送出後對話框收起，進度與結果只用一行字顯示在狀態列，不放任何按鈕；成功 4 秒、「已送出還沒確認」15 秒後自己消失，
-// 失敗留在原位，用白話說發生什麼、後面接「再按一次就會重試」，直到下一個操作（任何夥伴）把它蓋掉；狀態列只有一格。手機與電腦用同一份狀態形狀、同一份文字。
+// 夥伴操作的「就地進度」（#1800、#1907、#2704）：送出後對話框收起，進行中的進度用一行字顯示在狀態列，不放任何按鈕；成功 4 秒、「已送出還沒確認」15 秒後自己消失。
+// 失敗不留在狀態列：改走位置 D 的結果提示（showResult，可按 ×、依字數自己消失、滑鼠停上去暫停），白話說發生什麼、怎麼辦（再按也沒用的原因不接重試句）。
+// 狀態列只有一格。手機與電腦用同一份狀態形狀、同一份文字。failAt＝結果提示掛哪個位置（電腦 list／chat，手機不給）。
 // 滑鼠停在狀態列上、手指按著時：hold(id) 暫停倒數，release(id) 從剩下的時間繼續。
 // state＝{ runs }（電腦版傳 reactive 物件）；runs 的形狀與手機相同：{ [夥伴位址]: { op, name, view } }
-export function createOpRunner({ api, state, onDone = () => {}, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+export function createOpRunner({ api, state, onDone = () => {}, failAt = '', run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
   const reqs = new Map()     // 夥伴位址 → 上一次送出的內容（retry 用）
   const timers = new Map()
   const due = new Map()      // 夥伴位址 → { at: 預定消失的時間, held: 被暫停時剩下的毫秒 }
@@ -98,10 +102,16 @@ export function createOpRunner({ api, state, onDone = () => {}, run = runPartner
     const mine = (token.get(id) ?? 0) + 1
     token.set(id, mine)
     const name = friend.nick || friend.agent || ''
-    const put = view => { if (token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view }) }
+    const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view }) }
     put(progressView(null, { op }))
     const v = await run(api, friend, op, input, { onUpdate: put, cancelled: () => token.get(id) !== mine })
     if (token.get(id) !== mine || !v) return v
+    if (v.phase === 'failed') {   // 失敗：清掉狀態列、改用結果提示（位置 D）；蓋掉這一位的狀態列只是不再顯示，提示照出
+      if (current === id) state.runs = clearRun(state.runs, id)
+      const b = runBanner({ view: v })
+      showResult('fail', name ? `${name}：${b.text}` : b.text, { at: failAt })
+      return v
+    }
     const ms = runBanner({ view: v }).hideMs
     if (ms > 0 && current === id) arm(id, ms)
     if (v.phase === 'done') onDone({ op, view: v, friend, input })
@@ -214,8 +224,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
     }
     case 'restart': return { title, lead: `要重開「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
     case 'handover': if (engine === 'self_pull') return {
-      title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 agy 接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,
-      points: ['接進來後，在這個 agy 裡跑 asn-cli 就能用這個名字寄信、收信', '別人寄給它的信不會自動送進去，要它自己收；寄件人會收到「對方要自己收信，可能比較晚看到」', '關掉這個 agy 就不算了，下次開要再接一次'],
+      title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 Gemini 視窗接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,
+      points: ['接進來後，在這個 Gemini 視窗裡跑 asn-cli 就能用這個名字寄信、收信', '別人寄給它的信不會自動送進去，要它自己收；寄件人會收到「對方要自己收信，可能比較晚看到」', '關掉這個 Gemini 視窗就不算了，下次開要再接一次'],
     }
     if (engine === 'pi_adopt') return {
       title: '接手', lead: `要讓 ASN 接手${where}「${name}」這個 pi 的對話嗎？之後可以從名單收信、改名、切換模型。`, ok: '接手', auto: false, ack: PI_ADOPT_ACK, danger: true,
@@ -289,13 +299,13 @@ export const PartnerOpDialog = {
       if (props.selfNode && props.friend.node !== props.selfNode) { st.error = '只能在那台電腦的 ASN 上接進收發室'; return }
       const pid = selfPullPid(props.friend)
       const newName = String(form.newName ?? '').trim()
-      if (!pid) { st.error = '看不出這個 agy 是哪一個程序，請重新整理名單再試'; return }
+      if (!pid) { st.error = '看不出這是哪一個 Gemini 視窗，請關掉它重開後再接'; return }
       if (!newName) { st.error = '請給它一個名字'; return }
       st.error = ''; st.busy = true
       try {
         const r = await props.api.selfWindowRegister({ pid, name: newName, taken: props.taken.map(String) })
         st.phase = 'progress'
-        st.view = { phase: 'done', done: true, text: `已接進收發室，名字是「${r?.name ?? newName}」。在那個 agy 裡跑 asn-cli 就能寄信、收信。` }
+        st.view = { phase: 'done', done: true, text: `已接進收發室，名字是「${r?.name ?? newName}」。在那個 Gemini 視窗裡跑 asn-cli 就能寄信、收信。` }
         emit('done', { op: props.op, view: st.view })
       } catch (e) { st.error = String(e?.message ?? e) || '接不進來，請稍後再試' }
       st.busy = false

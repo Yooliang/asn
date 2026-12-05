@@ -2,7 +2,9 @@
 // 純邏輯：不碰 DOM、不碰 Tauri。按下去 → 那一列「切換中…」→ 結果出來 → 重讀帳號列表直到那一列真的變成「使用中」→ 那一列下方顯示一句話。
 // 成功＝綠色（約 6 秒後自己消失）；失敗＝紅色（留著到再按一次）；不跳框。原文（錯誤代碼、回應內容）只進 log。
 
-export const SWITCH_RESULT_OK_MS = 6000     // 成功那一句停留多久
+import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
+
+export const SWITCH_RESULT_OK_MS = 6000    // 成功那一句停留多久
 export const SWITCH_SYNC_MS = 30000         // 成功後等列表更新最多多久，期間那一列維持「切換中…」
 export const SWITCH_SYNC_POLL_MS = 3000     // 等列表更新時每隔多久重讀一次
 
@@ -16,7 +18,7 @@ export const SWITCH_RESULT_TEXT = Object.freeze({
 const CODE_REASON = Object.freeze({
   forbidden: '這個帳號沒有權限替那台切換，請確認兩邊登入的是同一個人。',
   not_found: '找不到那台電腦，它可能已經移除。',
-  bad_request: '資料格式不對，請重新整理名單後再試。',
+  bad_request: BAD_REQUEST_TEXT,
   bad_vendor: '這個服務還不能切換。',
   bad_email: '帳號的 email 格式不對。',
   asn_offline: '那台的 ASN 尚未開啟。',
@@ -38,7 +40,7 @@ export function switchFailReason(f) {
   const x = f ?? {}
   if (x.code === 'timeout') return '那台沒有回應，請稍後再試。'
   if (x.code === 'missing') return '查不到這次切換的結果，請稍後再試。'
-  if (x.code === 'no_id') return '後台沒有回指令編號，請稍後再試。'
+  if (x.code === 'no_id') return '後台沒有收到這次切換，請稍後再試。'
   if (x.status === 'denied') return '那台的使用者沒有同意。'
   if (x.status === 'failed') {
     const d = String(x.detail ?? '').trim().replace(/[。.]+$/, '')

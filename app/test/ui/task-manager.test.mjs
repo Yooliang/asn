@@ -146,7 +146,8 @@ test('認人只認夥伴代號：名字相同但代號不同的好友不會被�
   const noCode = row({ partner_id: undefined })
   const q = stopPlan(noCode, ctx([friend()]))
   assert.deepEqual([q.ok, q.reason], [false, TEXT.noCode])
-  assert.equal(TEXT.noCode, '這個視窗還沒登記好，暫時不能從這裡管理；稍後再試')
+  assert.equal(TEXT.noCode, '這個視窗是舊版開的，不能從這裡管理；請到那台電腦把它關掉，再重新開一個')
+  assert.doesNotMatch(TEXT.noCode, /登記|稍後/)
   assert.equal(stopRequest(noCode, ctx([friend()])), null)
   const v = viewRow(noCode, NOW, ctx([friend()]))
   assert.deepEqual([v.canStop, v.why], [false, TEXT.noCode])
@@ -349,7 +350,7 @@ test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或�
   tm.open()
   await new Promise(r => setTimeout(r, 5))
   await tm.wake('')
-  assert.equal(tm.view().wakeNote, TEXT.noCode)
+  assert.equal(tm.view().wakeNote, TEXT.noCodeWake)
   await tm.wake('西川')
   assert.equal(tm.view().wakeNote, TEXT.noPlace, '名字不是代號，不拿來找人')
   await tm.wake(PID(SELF, '不存在的'))
@@ -363,7 +364,13 @@ test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或�
   old.open()
   await new Promise(r => setTimeout(r, 5))
   const k = old.view().known[0]
-  assert.deepEqual([k.canWake, k.why], [false, TEXT.noCode])
+  assert.deepEqual([k.canWake, k.why], [false, TEXT.noCodeWake])
+  // 有代號但不在名單上：說還沒在名單上，不能說成「舊版開的」（還原驗證：把 k.partner_id 判斷拿掉會紅）
+  const unlisted = createTaskManager({ api: { taskManagerList: async () => ({ rows: [], known: [{ name: '不在名單', partner_id: PID(SELF, '不在名單'), engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {} })
+  unlisted.open()
+  await new Promise(r => setTimeout(r, 5))
+  const u = unlisted.view().known[0]
+  assert.deepEqual([u.canWake, u.why], [false, TEXT.noPlace])
 })
 
 test('停止失敗：確認框只寫固定一句，不顯示錯誤內文，細節進 log', async () => {

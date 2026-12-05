@@ -166,7 +166,7 @@ pub async fn self_window_register(pid: u32, name: String, taken: Vec<String>) ->
     crate::launch::blocking_timeout(move || {
         let name = name.trim().to_string();
         if !is_local_foreground_agy(pid) {
-            return Err("找不到這個 agy 視窗（可能已經關了，或不是這台電腦上開的）".to_string());
+            return Err("找不到這個 Gemini 視窗（可能已經關了，或不是這台電腦上開的）".to_string());
         }
         let Some(started_ms) = crate::heartbeat::process_started_ms(pid) else {
             return Err("查不到這個視窗的程序資訊，無法接進收發室".to_string());

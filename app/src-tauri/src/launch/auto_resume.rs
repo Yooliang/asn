@@ -47,7 +47,7 @@ const NOT_SEEN: &str = "視窗開了，但一直沒看到它上線，可能停�
 /// 原本是隱藏的視窗停在確認畫面：本人看不到、到不了它，所以接回失敗時把它顯示出來（和名單的「前台」同一條）
 const NOT_SEEN_SHOWN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面。它原本是隱藏的，已經把它的視窗顯示出來，請到它的視窗看一下";
 const NOT_SEEN_HIDDEN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面，而且它是隱藏的，沒能自動顯示。請在夥伴名單按它的「前台」；名單沒有它的話，請重開 ASN，或關掉它再手動喚醒";
-const NO_SESSION: &str = "沒有記到原本的對話編號，請手動喚醒";
+const NO_SESSION: &str = "沒有記到原本的對話，請手動喚醒";
 /// 名字不合規則、視窗又已經關了：接回維持拒絕，但要講使用者能做的事（#2498 Q1；與手機喚醒同一句）
 const BAD_NAME: &str = super::resume_name::CLOSED_NAME_RULE_TEXT;
 const NO_LOGIN: &str = "12 小時內沒有重新登入 Claude，沒有接回";

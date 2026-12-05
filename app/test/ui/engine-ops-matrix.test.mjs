@@ -48,7 +48,7 @@ test('現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換�
   const rs = srcModule('bridge/partner_ops.rs')
   assert.match(rs, /"close" => self\.close\(&target\)/)
   assert.match(rs, /"model" => self\.model\(op, target\)/)
-  assert.match(rs, /找不到這個夥伴的視窗/, 'find_target 認不到活著的視窗時的說明（它只認 Claude 的 sessions 檔）')
+  assert.match(rs, /找不到這位夥伴的視窗/, 'find_target 認不到活著的視窗時的說明（它只認 Claude 的 sessions 檔）')
   assert.match(rs, /_ => failed\(UNSUPPORTED\)/, 'ACP 工作者其餘動作回「這類夥伴不支援」')
   assert.match(rs, /return self\.rename_acp\(op, key, acp\)/, 'ACP 工作者的改名交給工作者管理入口')
   assert.match(rs, /acp\.set_model\(key, op\.model\.trim\(\)\)/, 'ACP 工作者的切換模型交給工作者比對可選清單')

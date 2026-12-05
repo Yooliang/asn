@@ -120,9 +120,11 @@ impl Core {
         // 名單上沒有可認鍵的視窗：這一輪暫不上報（記下視窗名與缺的鍵，同步前寫 log）
         let unkeyed: Vec<withheld::Withheld> =
             list.iter().zip(&seen).zip(&keyed).filter(|(_, keyed)| !**keyed).map(|((w, o), _)| withheld::Withheld { pid: w.pid, name: w.name.clone(), missing: withheld::missing_keys(o) }).collect();
+        let keyed_now: HashSet<(u32, String)> = list.iter().zip(&keyed).filter(|(_, keyed)| **keyed).map(|(w, _)| withheld::key_for(w.pid, &w.name)).collect();
         let identity = &mut self.identity;
         identity.fleeting.clear();
         identity.withheld.now.clear();
+        identity.withheld.keyed_now = keyed_now;
         let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen, now) else {
             list.iter_mut().for_each(|w| w.partner_id = None);
             identity.asn = None;

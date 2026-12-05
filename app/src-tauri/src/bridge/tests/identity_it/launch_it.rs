@@ -54,7 +54,7 @@ async fn _2727_剛開沒有鍵的視窗暫不上報_有鍵之後帶電腦發的�
     assert!(lines[0].contains("T-新") && lines[0].contains("missing_keys=session,process,terminal,worker_id") && lines[0].ends_with("round=1"), "{}", lines[0]);
     assert!(!lines[0].contains("T-乙"), "有鍵的視窗不記");
     core.refresh_roster(T0 + 10_000).await;
-    assert!(withheld_lines(&core)[1].ends_with("round=2"), "連續暫不上報的輪數往上加：{:?}", withheld_lines(&core));
+    assert_eq!(withheld_lines(&core).len(), 1, "連續缺鍵第 2 輪不再寫（節流，見下一支測試）：{:?}", withheld_lines(&core));
     assert_eq!(rig.posted().len(), 2, "第二輪還是只有有鍵的與 ASN");
 
     // 視窗拿到對話編號（有鍵了）：這一輪起帶電腦發的編號上報，不再記暫不上報
@@ -64,7 +64,7 @@ async fn _2727_剛開沒有鍵的視窗暫不上報_有鍵之後帶電腦發的�
     let fresh = code_of(&core, FRESH_PID).expect("有鍵了就有編號");
     let sent = posted_with_session(&rig, FRESH_SID).expect("有鍵的那一輪起上報");
     assert_eq!(sent["partner_id"], json!(fresh), "上報的就是電腦目錄發的那一個");
-    assert_eq!(withheld_lines(&core).len(), 2, "有鍵之後不再記暫不上報");
+    assert_eq!((withheld_lines(&core).len(), key_lines(&core).len()), (1, 1), "有鍵之後不再記暫不上報，只記一行「已有可認鍵」");
     // 之後每輪同一個編號（手機名單拿到的就是它）
     for step in 3..6 {
         core.refresh_roster(T0 + step * 10_000).await;
@@ -72,6 +72,44 @@ async fn _2727_剛開沒有鍵的視窗暫不上報_有鍵之後帶電腦發的�
         assert_eq!(posted_with_session(&rig, FRESH_SID).expect("每輪都報")["partner_id"], json!(fresh));
     }
     assert_eq!(code_of(&core, OLD_PID).as_deref(), Some(mine.as_str()), "原本有鍵的視窗不受影響");
+}
+
+fn key_lines(core: &Core) -> Vec<String> {
+    core.log.recent().into_iter().filter(|l| l.contains("has a usable key now")).collect()
+}
+
+// 還原驗證：note_withheld 的 round_is_logged 改成永遠 true（每輪都記）→ 第一段「25 輪只寫 2 行」變紅
+#[tokio::test]
+async fn _2727_連續缺鍵_25輪只寫2行_鍵出現與又消失的那一輪必寫() {
+    let rig = Rig::new(ok());
+    put_bare(rig.sessions.path(), FRESH_PID, "T-新");
+    let mut core = rig.core(T0);
+    core.set_created(Arc::new(|_| None));
+    for step in 0..25u64 {
+        core.refresh_roster(T0 + step * 10_000).await;
+    }
+    let lines = withheld_lines(&core);
+    assert_eq!(lines.len(), 2, "連續缺鍵 25 輪只寫第 1、21 輪：{lines:?}");
+    assert!(lines[0].ends_with("round=1") && lines[1].ends_with("round=21"), "{lines:?}");
+    assert!(key_lines(&core).is_empty());
+
+    // 鍵出現的那一輪：記「已有可認鍵」一行，之後不再記暫不上報
+    let keyed = json!({"pid": FRESH_PID, "sessionId": FRESH_SID, "name": "T-新", "cwd": "D:/x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1});
+    std::fs::write(rig.sessions.path().join(format!("{FRESH_PID}.json")), keyed.to_string()).unwrap();
+    core.refresh_roster(T0 + 25 * 10_000).await;
+    assert_eq!(key_lines(&core).len(), 1, "{:?}", key_lines(&core));
+    assert!(key_lines(&core)[0].contains("T-新") && key_lines(&core)[0].contains("after_rounds=25"), "{:?}", key_lines(&core));
+    core.refresh_roster(T0 + 26 * 10_000).await;
+    assert_eq!((withheld_lines(&core).len(), key_lines(&core).len()), (2, 1), "有鍵之後不再記");
+
+    // 又變成缺鍵的那一輪：算第 1 輪重新寫
+    put_bare(rig.sessions.path(), FRESH_PID, "T-新");
+    core.refresh_roster(T0 + 27 * 10_000).await;
+    let lines = withheld_lines(&core);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines[2].ends_with("round=1"), "{lines:?}");
+    core.refresh_roster(T0 + 28 * 10_000).await;
+    assert_eq!(withheld_lines(&core).len(), 3, "第 2 輪不寫");
 }
 
 #[tokio::test]

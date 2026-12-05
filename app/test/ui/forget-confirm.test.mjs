@@ -54,7 +54,7 @@ test('「重新認這台」：確認句寫明按下去會發生什麼；確認�
   assert.match(box.value.text, /清掉記住的指紋/)
   assert.match(box.value.text, /下次連上來會當成第一次/)
   assert.match(box.value.text, /剛重灌或換掉/)
-  assert.match(box.value.text, /沒動過它，不要按，並告訴管理的人/)
+  assert.match(box.value.text, /沒動過它，不要按，並告訴管理者/)
   assert.ok(box.value.text.includes('「工作機」'))
   assert.doesNotMatch(box.value.text, /aaaa|undefined|null/, '不寫指紋、不出現 undefined')
   c.no()

@@ -2,11 +2,11 @@
 // 視窗剛開不久、電腦還沒和後台對上號：名單上有這個視窗卻沒有夥伴代號時，手機不送操作（認人只認代號、不拿名字送），
 // 把「這個視窗剛開不久…請先在電腦上處理」寫在「⋯」選單最上方；電腦端收到認不得的代號、而且有剛開的視窗時，退回的也是這一句。
 // 句子取自 Rust 原始碼，不是測試自己造的字串。這是死路句：不接「再按一次就會重試」、不叫人稍後再試、不叫人重新整理名單。
-// 還原驗證：partner-ops.mjs 拿掉 menuItems 的「沒有代號」那一行 → 選單兩支變紅；拿掉 progressView 的 isNotPairedYet 那一行 → 狀態列兩支變紅；
+// 還原驗證：partner-ops.mjs 拿掉 menuItems 的「沒有代號」那一行 → 選單兩支變紅；把 NO_RETRY_HEADS 的 NOT_PAIRED_YET_TEXT 拿掉 → 狀態列兩支變紅；
 // Rust 或畫面端的句子改一個字 → 「逐字相同」變紅；partner-menu.mjs 的 briefWhy 把這句縮短 → 「不縮短」變紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MENU_KEYS, NOT_PAIRED_YET_TEXT, ONLINE_OPS, buildOpRequest, isNotPairedYet, menuItems, opFormError, progressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, NOT_PAIRED_YET_TEXT, ONLINE_OPS, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, progressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
 import { briefWhy, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
@@ -73,11 +73,11 @@ test('#2727 電腦退回這一句：進度＋手機狀態列的組合，任何�
     assert.doesNotMatch(b.text, /再按一次就會重試|稍後再|重新整理/, op)
     assert.equal(b.text, `沒有成功：${NOT_PAIRED_YET_TEXT}`, op)
   }
-  assert.equal(isNotPairedYet(`  ${NOT_PAIRED_YET_TEXT}\n`), true, '前後空白也算')
-  assert.equal(isNotPairedYet('這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試'), false)
+  assert.equal(isNoPartnerTarget(`  ${NOT_PAIRED_YET_TEXT}\n`), true, '前後空白也算（與其他死路句同一份句首辨認）')
+  assert.equal(isNoPartnerTarget('電腦端回報失敗'), false)
 })
 
 test('#2727 對照：一般失敗還是接「再按一次就會重試」，只有這句是死路', () => {
-  const b = runBanner({ op: 'close', view: progressView({ status: 'failed', detail: '這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試' }, { op: 'close' }) })
+  const b = runBanner({ op: 'close', view: progressView({ status: 'failed', detail: '電腦端沒做成這個操作' }, { op: 'close' }) })
   assert.match(b.text, /再按一次就會重試$/)
 })

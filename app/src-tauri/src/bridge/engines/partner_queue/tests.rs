@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 mod roster_read;
+mod fill_keyless;
 struct FakeEnv {
     allow: PathBuf,
     bin_ok: AtomicBool,
@@ -87,7 +88,7 @@ fn queue_line_model(profile: &str, name: &str, cwd: &Path, model: &str) -> Strin
     json!({ "profile": profile, "name": name, "cwd": cwd.to_string_lossy(), "model": model }).to_string()
 }
 
-/// 測試用驅動：start 可以先卡住（hold）、可以失敗（fail）；建驅動時把拿到的型號記下來
+/// 測試用驅動：start 可以先卡住（hold）、可以失敗（fail，像指令起不來：工作者變成不可用）；建驅動時把拿到的型號記下來
 struct ModelDriver {
     a: crate::bridge::engines::acp_worker::DriverArgs,
     alive: AtomicBool,
@@ -114,7 +115,7 @@ impl crate::bridge::engines::acp_worker::Driver for ModelDriver {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
             if self.fail {
-                return Err(crate::bridge::engines::acp_policy::WorkerError::new("crash", "測試：起不來"));
+                return Err(crate::bridge::engines::acp_policy::WorkerError { spawn_failed: true, ..crate::bridge::engines::acp_policy::WorkerError::new("crash", "測試：起不來") });
             }
             Ok(())
         })
@@ -355,7 +356,7 @@ fn 名冊改名_只換名字_模型資料夾建立時間原樣_其他筆不動_�
     assert_eq!(read_partners(&f), vec![row("小新", "grok", "C:/x", "k1"), row("小雙", "gemini", "C:/y", "k2")]);
     let at2 = read_at_map(&f);
     assert_eq!((at2["小新"], at2["小雙"]), (at["小格"], at["小雙"]), "建立時間保留");
-    assert_eq!(rename(&f, &key("k9"), "別的").unwrap_err(), "名冊裡沒有這一筆");
+    assert_eq!(rename(&f, &key("k9"), "別的").unwrap_err(), "夥伴記錄裡沒有這一筆");
     rename(&f, &key("k1"), "Big").unwrap();
     rename(&f, &key("k1"), "小格").unwrap();
     assert_eq!(read_partners(&f)[0].0, "小格", "照固定編號鍵找，現在叫什麼不影響");
@@ -505,8 +506,7 @@ async fn 重啟後依名冊建回_授權不成立的留在名冊不啟動並記_
 
 // ---- #2351：開夥伴開出的 Gemini 一律放行寫檔與執行指令，重開、換班接手後也一樣 ----
 
-use crate::bridge::engines::acp_worker::{Driver, DriverArgs, MakeDriver, TurnResult};
-use crate::bridge::engines::acp_policy::{Verdict, WorkerError};
+use crate::bridge::engines::{acp_policy::{Verdict, WorkerError}, acp_worker::{Driver, DriverArgs, MakeDriver, TurnResult}};
 
 /// 每次建驅動記一筆：這個驅動拿到的權限、放行旗標、agy 實際的命令列旗標、開場說明是否說唯讀
 #[derive(Clone, Debug)]
@@ -1399,8 +1399,8 @@ async fn _2479_c2_名冊讀不懂時不覆寫_工作者照跑_原因講出來() 
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{壞", "舊內容不能被洗掉");
     assert_eq!(eng.list().await.unwrap().len(), 1);
     let out = find_outcome(work.path(), "小格", 0);
-    assert!(matches!(&out, Some(Err(e)) if e.contains("沒能存進名冊") && e.contains("不會回來")), "{out:?}");
-    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("partner roster not saved") && l.contains("名冊讀不懂")).count(), 1);
+    assert!(matches!(&out, Some(Err(e)) if e.contains("沒能記住它") && e.contains("不會回來")), "{out:?}");
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("partner roster not saved") && l.contains("記錄讀不懂")).count(), 1);
     eng.stop();
 }
 
@@ -1500,7 +1500,7 @@ async fn _2479_c2_整批移除舊筆_手寫設定檔與模型紀錄原樣_舊筆
     assert!(!admin.has_worker("開的舊") && admin.info("開的舊").is_none());
     assert_eq!(admin.remove("開的舊").unwrap_err(), "找不到這個工作者");
     // 只寫在手寫設定檔的舊筆不算撞名：走到名冊檢查（手寫新不在名冊裡）
-    assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "設定檔裡的名字，請改設定檔");
+    assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "這位是另外設定的，請告訴管理者改名");
     eng.remove_keyless().unwrap();
     assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec!["手寫舊".to_string()] });
     assert!(read_partners(&work.path().join(PARTNERS_FILE)).is_empty());

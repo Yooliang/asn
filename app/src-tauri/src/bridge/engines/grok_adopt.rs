@@ -59,11 +59,11 @@ pub fn parse_utc_ms(s: &str) -> Option<u64> {
 /// 用 pid 在登記檔裡找出唯一的對話。
 /// session_exists＝這段對話的資料夾還在 `~/.grok/sessions` 底下；proc_started_ms＝這個 pid 的程序建立時間（查不到＝None）
 pub fn resolve(active_json: &str, pid: u32, session_exists: &dyn Fn(&str) -> bool, proc_started_ms: Option<u64>) -> Result<Found, String> {
-    let v: Value = serde_json::from_str(active_json.trim_start_matches('\u{feff}')).map_err(|_| "讀不懂 grok 的對話登記檔，無法確定是哪一段對話".to_string())?;
-    let list = v.as_array().or_else(|| v.get("sessions").and_then(Value::as_array)).ok_or("grok 的對話登記檔格式和預期不同，無法確定是哪一段對話")?;
+    let v: Value = serde_json::from_str(active_json.trim_start_matches('\u{feff}')).map_err(|_| "讀不懂 grok 使用中對話的清單，無法確定是哪一段對話".to_string())?;
+    let list = v.as_array().or_else(|| v.get("sessions").and_then(Value::as_array)).ok_or("grok 使用中對話的清單格式和預期不同，無法確定是哪一段對話")?;
     let mine: Vec<&Value> = list.iter().filter(|e| e.get("pid").and_then(Value::as_u64) == Some(pid as u64)).collect();
     if mine.is_empty() {
-        return Err("找不到這個 grok 正在用的對話（它沒有登記在 grok 的使用中對話裡，可能剛啟動或版本不同），所以不接手".into());
+        return Err("找不到這個 grok 正在用的對話（它不在 grok 的使用中對話裡，可能剛啟動或版本不同），所以不接手".into());
     }
     let mut ids: Vec<(&str, &str, &str)> = mine
         .iter()
@@ -76,15 +76,15 @@ pub fn resolve(active_json: &str, pid: u32, session_exists: &dyn Fn(&str) -> boo
     }
     let (sid, cwd, opened) = ids[0];
     if !valid_session_id(sid) {
-        return Err("grok 登記的對話編號格式不對，所以不接手".into());
+        return Err("grok 記下的對話識別碼格式不對，所以不接手".into());
     }
     if cwd.trim().is_empty() {
-        return Err("grok 沒有登記這段對話的工作資料夾，所以不接手".into());
+        return Err("grok 沒有記下這段對話的工作資料夾，所以不接手".into());
     }
     // 登記時間比程序的建立時間還早＝這是前一個用同一個 pid 的程序留下的過期登記
     if let (Some(started), Some(open)) = (proc_started_ms, parse_utc_ms(opened)) {
         if open + 5_000 < started {
-            return Err("grok 的對話登記比這個程序還早，是過期的登記（pid 被重用），所以不接手".into());
+            return Err("grok 記下的這段對話比這個程序還早，是前一個程序留下的過期記錄，所以不接手".into());
         }
     }
     if !session_exists(sid) {
@@ -109,7 +109,7 @@ pub fn session_dir_exists(grok_home: &Path, session_id: &str) -> bool {
 
 /// 讀登記檔（只讀這一個檔）
 pub fn read_active(grok_home: &Path) -> Result<String, String> {
-    std::fs::read_to_string(grok_home.join("active_sessions.json")).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "這台電腦找不到 grok 的使用中對話登記（~/.grok/active_sessions.json），所以不接手".to_string() } else { format!("讀不到 grok 的對話登記：{e}") })
+    std::fs::read_to_string(grok_home.join("active_sessions.json")).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "這台電腦找不到 grok 使用中對話的清單，所以不接手".to_string() } else { format!("讀不到 grok 使用中對話的清單：{e}") })
 }
 
 /// 專屬工作者的名字：grok-接手-<工作資料夾名>。只留字母數字中文與連字號，最長 40 字；suffix 非空時接在後面（同名但不同對話時用）

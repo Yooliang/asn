@@ -61,11 +61,17 @@ const DONE_TEXT = { true: '已封存，這位夥伴不會再出現在名單上�
 let localArchiver = null
 export const setLocalArchiver = fn => { localArchiver = typeof fn === 'function' ? fn : null }
 const NOT_FOUND = /HTTP 404 ?not_found/
+/** 封存失敗給人看的那一句：電腦與手機同一種，「夥伴名：原因」，不接「再按一次」。成功的句子不加名字 */
+export const archiveResultText = (friend, r) => {
+  if (r?.ok) return r.text
+  const name = String(friend?.nick || friend?.agent || '').trim()
+  return name ? `${name}：${r?.text ?? ''}` : String(r?.text ?? '')
+}
 // 送出一次封存／取消封存。回 { ok, text }；api 要有 partnerArchive（lib/core/tauri.mjs 的 transport）。後台舊版（404）會說要先更新
 // 後台說名單上沒有這位（not_found）：改在本機標記（封存進「已封存」、取消封存拿掉標記），往來記錄不動；成功就照常說已封存／已取消封存
 export async function runArchive(api, friend, archived, local = localArchiver) {
   if (typeof api?.partnerArchive !== 'function') return { ok: false, text: '這個版本還不能封存，請先更新' }
-  if (!friend?.partnerId) return { ok: false, text: '這位夥伴還沒登記好，暫時不能封存；稍後再試' }
+  if (!friend?.partnerId) return { ok: false, text: '這位夥伴還沒準備好，暫時不能封存' }
   try {
     const r = await api.partnerArchive(buildArchiveRequest(friend, archived))
     if (r && r.ok === false) { console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, JSON.stringify(r)); return { ok: false, text: '封存失敗，請稍後再試' } }

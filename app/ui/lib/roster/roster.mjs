@@ -89,10 +89,6 @@ export function piModelNote(a) {
 // 後台記的最後活動時間（E1～E3 #397：寄信、群組發言、橋回報的收信與忙碌）ISO 字串 → 毫秒；沒有或壞值＝null
 export const activeAtOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
 
-// 沒有夥伴代號、所以暫時不能對話的在線條目：畫面上講有幾位（電腦版名單底部、手機版頂端狀態列共用同一句）
-export const unnumberedText = n => `有 ${n} 位夥伴還沒登記好，暫時不在名單上`
-export const UNNUMBERED_TIP = '它們的視窗開著，但登記還沒完成，暫時不能對話；通常過一會兒就會出現在名單上'
-
 // 好友一律以「節點/夥伴代號」為鍵（lib/partner-id.mjs）；名字只拿來顯示。名單上沒有代號的條目沒辦法對話、也不能做需要代號的動作，
 // 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」。
 // 本機程式掃描出來的條目（kind＝process，使用者自己在終端機開的）本來就沒有代號，以「節點/proc:程序編號」為鍵，只顯示。

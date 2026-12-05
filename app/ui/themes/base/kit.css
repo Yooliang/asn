@@ -85,3 +85,11 @@
 /* ---- 訂閱已失效（#1646 F）：卡片頂端的紅色標籤與一句紅色說明；電腦、手機共用這一份 ---- */
 .asn-tag-fail{display:inline-block; padding:0 var(--sp-1); font-size:var(--fs-1); font-weight:600; line-height:1.6; color:var(--kit-fail); border:1px solid var(--kit-fail); border-radius:var(--radius-1)}
 .asn-note-fail{display:block; font-size:var(--fs-2); line-height:1.5; color:var(--kit-fail); overflow-wrap:anywhere}
+/* 通知分頁最上面的本機通知（lib/notice/notice-local.mjs）：每則一張卡，標題、說明、按鈕；電腦與手機共用，三種外觀都吃這幾個變數 */
+.ln-list{list-style:none; margin:0; padding:var(--sp-2) var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-2); min-width:0}
+.ln-row{display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-3); border:1px solid var(--line); border-radius:4px; background:var(--panel-soft); color:var(--fg); min-width:0}
+.ln-keyless{border-color:var(--kit-warn-line)}
+.ln-title{font-size:var(--fs-3); font-weight:700; color:var(--title-fg,var(--fg)); overflow-wrap:anywhere}
+.ln-line,.ln-sub{margin:0; font-size:var(--fs-2); line-height:1.55; overflow-wrap:anywhere}
+.ln-sub{color:var(--muted)}
+.ln-acts{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--sp-2); margin-top:var(--sp-1)}

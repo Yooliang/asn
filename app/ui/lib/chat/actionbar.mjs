@@ -15,7 +15,7 @@ import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
-import { runArchive } from '../partner/archive.mjs'
+import { archiveResultText, runArchive } from '../partner/archive.mjs'
 import { showResult } from '../core/ui-kit.mjs'
 import { WHY_MAX, briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 export { WHY_MAX, briefWhy }   // 反灰原因縮短搬到 partner-menu.mjs（#1559），這裡照舊轉出
@@ -414,7 +414,7 @@ export const ActionBar = {
     const opDlg = reactive({ open: false, item: null })   // 夥伴管理的對話框（第 2 格的喚醒、ACP／pi 的切換模型也用這個）
     // 夥伴操作的進度就地顯示在功能列上（#1800），不再用擋畫面的對話框
     const opRun = reactive({ runs: {} })
-    const opRunner = createOpRunner({ api: props.api, state: opRun })
+    const opRunner = createOpRunner({ api: props.api, state: opRun, failAt: 'chat' })
     const onOpRun = opRunner.onRun(() => props.friend)
     // #2177：只回報「這位夥伴」的那一格；換對象、進度消失都會回報 null（並帶著 friendId，收的一方不認別人的）
     if (props.opLine) {
@@ -522,7 +522,7 @@ export const ActionBar = {
       const op = key.slice(2)
       if (op === 'archive' || op === 'unarchive') {
         const r = await runArchive(props.api, props.friend, op === 'archive')
-        showResult(r.ok ? 'ok' : 'fail', r.text, { at: 'chat' })   // 對話視窗：放在訊息區下緣、輸入區上方
+        showResult(r.ok ? 'ok' : 'fail', archiveResultText(props.friend, r), { at: 'chat' })   // 對話視窗：放在訊息區下緣、輸入區上方
         return
       }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })

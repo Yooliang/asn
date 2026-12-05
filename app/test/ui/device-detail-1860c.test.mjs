@@ -99,7 +99,7 @@ test('電腦：正常的設備詳情沒有「忘記這台」也沒有「重新�
   const blocked = await render({ dev: 'W' }, st({ known: known([peer('W', { blocked: true })]) }))
   assert.ok(blocked.includes('重新認這台') && blocked.includes('dv-block'))
   assert.ok(blocked.includes('「工作機」的指紋和之前不一樣，已經擋下。'))
-  assert.ok(blocked.includes('只有你剛重灌或換掉它時才按「重新認這台」。如果你沒動過它，不要按，並告訴管理的人。'))
+  assert.ok(blocked.includes('只有你剛重灌或換掉它時才按「重新認這台」。如果你沒動過它，不要按，並告訴管理者。'))
   assert.ok(blocked.indexOf('dv-block') < blocked.indexOf('class="dv-tabs"'), '提示在詳情最上面（分頁之前）')
   assert.ok(!blocked.includes('忘記這台'), '不再叫「忘記這台」')
   // 沒有認得紀錄的設備（雲端、尚未連線過）也沒有這顆
@@ -121,7 +121,7 @@ test('電腦：按「重新認這台」先問，確認句寫明會發生什麼�
   c.askReaccept({ id: 'W', label: '工作機' })
   const t = box.value.text
   assert.ok(t.startsWith('重新認「工作機」？'))
-  for (const part of ['清掉記住的指紋', '下次連上來會當成第一次', '再通知你', '只有你剛重灌或換掉它時才按', '如果你沒動過它，不要按，並告訴管理的人']) assert.ok(t.includes(part), part)
+  for (const part of ['清掉記住的指紋', '下次連上來會當成第一次', '再通知你', '只有你剛重灌或換掉它時才按', '如果你沒動過它，不要按，並告訴管理者']) assert.ok(t.includes(part), part)
   assert.equal(box.value.title, '重新認這台設備？'); assert.equal(box.value.yes, '重新認')
   c.no(); assert.deepEqual(calls, [])
   c.askReaccept({ id: 'W', label: '工作機' }); c.yes(); assert.deepEqual(calls, ['W'])

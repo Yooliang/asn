@@ -324,6 +324,9 @@ struct RosterRetry {
 /// 名冊一筆：開新夥伴名冊是 (名字, profile, cwd, 固定編號鍵)，接手名冊是 (名字, 對話編號, cwd, 固定編號鍵)
 type RosterRow = (String, String, String, String);
 
+/// 補編號已成功寫入、但有夥伴這次沒能載入的白話（畫面靠句首認出這一種；原因寫進 log）
+const FILL_NOT_LISTED: &str = "已補齊設定，但這次沒能放回名單，請重新開啟 ASN。";
+
 impl AcpEngine {
     pub fn new(ctx: EngineCtx, make_driver: Option<MakeDriver>) -> AcpEngine {
         let env: Arc<dyn super::partner_queue::QueueEnv> = Arc::new(super::partner_queue::SystemQueueEnv { data_dir: ctx.data_dir.clone() });
@@ -368,11 +371,42 @@ impl AcpEngine {
         let (protocol, cwd) = (cfg.protocol.clone(), cfg.cwd.display().to_string());
         // 權限在 build_cfg 時就固定（Gemini 一律放行寫檔與執行指令），重開、換班接手、換模型都沿用同一份 cfg，不需另外重算
         let w = make_worker_with(&self.ctx, &self.approvals, &self.make_driver, Arc::new(cfg), store, pinned);
-        let slot = Slot::of(w.clone()).ok_or("這個工作者沒有固定編號鍵")?;
+        let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
         self.workers.lock().unwrap().push(slot);
         w.start();
         self.ctx.log(format!("acp: 動態啟動工作者 {name}（protocol={protocol} cwd={cwd}）"));
         Ok(replaced)
+    }
+
+    /// 補完固定編號後讓那幾位回到名單（#2702）：重讀設定檔，只載入「有編號、而且編號還沒在跑」的那幾位。
+    /// 已在跑的（同編號）一律不碰、不重建、不停止；沒有熱重載整份設定。載入失敗的記 log，回白話提示（檔案已補好，重開 ASN 會載入）
+    fn load_new_workers(&self, filled: &[(String, String)]) -> Result<(), String> {
+        use super::partner_queue as pq;
+        let conf = load_workers_config(&self.ctx.agents_file, &self.ctx.work_dir);
+        let mut failed = 0;
+        // 只載入「這次剛補上的編號」：原本就有編號卻起不來的（資料夾建不起來等）不在這裡重試，免得把剛補好的也報成失敗
+        for cfg in conf.workers.into_iter().filter(|c| filled.iter().any(|(_, id)| *id == c.worker_id)) {
+            // 認人只看固定編號鍵：已經在跑的（編號一樣）一律不碰、不重建、不停止
+            let running = cfg.key().is_some_and(|key| self.workers.lock().unwrap().iter().any(|s| s.key == key));
+            if running {
+                continue;
+            }
+            let name = cfg.name.clone();
+            match self.add_partner(cfg, false) {
+                Ok(Some(old)) => {
+                    // 同名但已關閉／起不來的舊的被換掉了：比照「開新夥伴」清掉名冊裡舊的那一列，免得重開後名冊與設定檔同名兩位互撞
+                    if let Err(e) = pq::forget(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &old) {
+                        self.ctx.log(format!("acp: 補編號換掉了同名的舊夥伴「{name}」，但名冊舊列沒能清掉：{e}"));
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    self.ctx.log(format!("acp: 補編號後沒能載入「{name}」：{e}"));
+                    failed += 1;
+                }
+            }
+        }
+        if failed > 0 { Err(FILL_NOT_LISTED.into()) } else { Ok(()) }
     }
 
     /// 重啟建回是倒著做的：把這一批（清單第 `from` 位起）排回名冊順序
@@ -420,7 +454,7 @@ impl AcpEngine {
                     if let Err(e) = pq::remember(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &req.name, &req.profile, &cwd, &worker_id, replaced.as_ref()) {
                         self.ctx.log(format!("acp: partner roster not saved, this worker will not survive a restart: {e}"));
                         // 手機等端看到的是白話；原因原文在上面那一行 log
-                        pq::record_failure(&self.ctx.work_dir, &req.name, &req.profile, "夥伴開起來了，但沒能存進名冊，重開 ASN 後它不會回來；重開後請再開一次。原因記在那台電腦的記錄裡");
+                        pq::record_failure(&self.ctx.work_dir, &req.name, &req.profile, "夥伴開起來了，但這台電腦沒能記住它，重開 ASN 後它不會回來；重開後請再開一次。原因記在那台電腦的記錄裡");
                     }
                     changed = true;
                 }
@@ -598,6 +632,19 @@ impl Engine for AcpEngine {
     fn remove_keyless(&self) -> Result<(), String> {
         let wd = &self.ctx.work_dir;
         super::acp_admin::remove_keyless(&wd.join(super::partner_queue::PARTNERS_FILE), &wd.join(ADOPTED_FILE))
+    }
+
+    fn fill_keyless(&self) -> Result<usize, String> {
+        let log = self.ctx.log.clone();
+        let filled = super::acp_admin::fill_keyless_config(&self.ctx.agents_file, &self.ctx.work_dir, &move |m| log(m))?;
+        if filled.is_empty() {
+            return Ok(0);
+        }
+        let loaded = self.load_new_workers(&filled);
+        // 送不出去＝接收端（橋）已經不在了，沒人需要被通知
+        let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+        loaded?;
+        Ok(filled.len())
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {

@@ -1,4 +1,5 @@
 // 冒煙探測「手機對話頁檢查」（probe.mchat）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
+import { opOnlyTables } from '../smoke-op-tables.mjs'
 import { CHAT_DOTS_JS, OK_END_JS, SHOWN_SEL_JS, SLEEP_JS, WAIT_M_CHATPANE_JS } from '../smoke-probe-js.mjs'
 
 export const mchatProbeSource = ({ mchat }) => `(async () => {
@@ -40,4 +41,6 @@ export default {
   key: 'mchat',
   kind: '手機對話頁檢查',
   source: probe => mchatProbeSource(probe),
+  // 點「喚醒」要看到進度：後台要回「還在處理」，否則送出馬上失敗，失敗只走結果提示（#2704）、狀態列不會有進度
+  table: scenario => (scenario.probe?.mchat?.wake ? opOnlyTables({ id: 'op-1', status: 'pending' }) : undefined),
 }
