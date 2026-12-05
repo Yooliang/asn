@@ -393,7 +393,7 @@ export const SettingsPanel = {
           <label class="chk"><input type="checkbox" :checked="st.bridge.autoResume" :disabled="st.bridge.busy" @change="act('bridge-auto-resume', $event.target.checked)" aria-label="電腦重開後自動接回夥伴" /><span>電腦重開後自動接回夥伴</span></label>
           <small>重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。</small>
           <label class="chk chk-num"><input type="checkbox" :checked="st.bridge.compactHandoff" :disabled="st.bridge.busy" @change="act('bridge-compact', $event.target.checked)" aria-label="壓縮自動交接" /><span>壓縮</span><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></label>
-          <small>Claude 視窗壓縮到這個次數時，額度夠就自動交給新視窗。取消勾選就只寄信提醒，不會自動交接。</small>
+          <small>用量到 90% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、額度又夠，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 90% 就交接。取消勾選就只寄信提醒，不會自動交接。</small>
           <template v-if="st.bridge.termServerSupported">
             <label class="chk"><input type="checkbox" :checked="st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" @change="act('bridge-term-server', $event.target.checked)" aria-label="夥伴共用同一個終端服務" /><span>夥伴共用同一個終端服務</span></label>
             <small>{{ termServerNote(st.bridge) }}</small>

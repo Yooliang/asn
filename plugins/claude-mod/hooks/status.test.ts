@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { safeToolName, buildStatus, createStatus, cronDetail, finalState, HEARTBEAT_MS, MAX_TASKS, questionDetail, statusPath, taskDetail, taskEntries, taskList, agentRun, agentsWithin, AGENT_LIST_MS } from './status'
+import { safeToolName, buildStatus, createStatus, cronDetail, finalState, HEARTBEAT_BUSY_MS, HEARTBEAT_MS, MAX_TASKS, questionDetail, statusPath, taskDetail, taskEntries, taskList, agentRun, agentsWithin, AGENT_LIST_MS } from './status'
 
 // 假引擎：env.get 給家目錄、fs.read 給 plugin.json、fs.write 收進 writes（可設成失敗）
 type StatusDoc0 = { waitingTool?: string; detail?: string }
@@ -435,6 +435,90 @@ test('心跳：狀態沒變、超過 5 分鐘才重寫 at，其餘欄位照舊',
   expect(writes[1].doc).toMatchObject({ state: 'waiting_user', detail: '等你回答', model: 'opus', at: now })
   await st.heartbeat(io)
   expect(writes.length).toBe(2)
+})
+
+// #2705 A：長回合中途用量從 60% 長到 91%，狀態檔以前一直停在開頭那個數字（心跳只換 at），橋看不到快滿了
+const usageOf = (percent: number) => ({ context: { tokens: percent * 10, window: 1000, percent } })
+function beatRig(start: number, percent: { v: number }, opt: { usageFails?: () => boolean } = {}) {
+  const t = { now: start }
+  const writes: { path: string; doc: Record<string, unknown> }[] = []
+  const io = {
+    home: async () => 'C:/Users/u',
+    sid: async () => SID,
+    read: async () => JSON.stringify({ version: '9.8.7' }),
+    write: async (p: string, text: string) => void writes.push({ path: p, doc: JSON.parse(text) }),
+    log: () => undefined,
+    root: '/root',
+    usage: async () => {
+      if (opt.usageFails?.()) throw new Error('usage 讀不到')
+      return usageOf(percent.v)
+    },
+  }
+  return { t, writes, io, st: createStatus(() => t.now) }
+}
+
+test('#2705 心跳：忙碌時每 30 秒重寫，上下文用量跟著重讀（長回合中途從 60% 漲到 91%）', async () => {
+  const percent = { v: 60 }
+  const r = beatRig(5_000_000, percent)
+  await r.st.write(r.io, 'busy', '')
+  expect(r.writes[0].doc).toMatchObject({ state: 'busy', context: { percent: 60 }, ctxAt: 5_000_000 })
+  // 忙碌的回合一直沒結束：用量在長
+  percent.v = 91
+  r.t.now += HEARTBEAT_BUSY_MS - 1
+  await r.st.heartbeat(r.io)
+  expect(r.writes.length).toBe(1)
+  r.t.now += 1
+  await r.st.heartbeat(r.io)
+  expect(r.writes.length).toBe(2)
+  expect(r.writes[1].doc).toMatchObject({ state: 'busy', at: r.t.now, context: { percent: 91 }, ctxAt: r.t.now })
+  // 再過 30 秒壓縮了，用量掉下來：狀態檔跟著掉，不會停在 91
+  percent.v = 20
+  r.t.now += HEARTBEAT_BUSY_MS
+  await r.st.heartbeat(r.io)
+  expect(r.writes[2].doc).toMatchObject({ context: { percent: 20 }, ctxAt: r.t.now })
+})
+
+test('#2705 心跳：不是忙碌時仍是每 5 分鐘，用量也在那時重讀', async () => {
+  const percent = { v: 40 }
+  const r = beatRig(7_000_000, percent)
+  await r.st.write(r.io, 'idle', '')
+  percent.v = 45
+  r.t.now += HEARTBEAT_BUSY_MS * 3
+  await r.st.heartbeat(r.io)
+  expect(r.writes.length).toBe(1)
+  r.t.now = 7_000_000 + HEARTBEAT_MS
+  await r.st.heartbeat(r.io)
+  expect(r.writes.length).toBe(2)
+  expect(r.writes[1].doc).toMatchObject({ state: 'idle', context: { percent: 45 }, ctxAt: r.t.now })
+})
+
+test('#2705 心跳：用量重讀不到就不寫那一欄，不拿上次的數字冒充現在的', async () => {
+  const percent = { v: 88 }
+  let fail = false
+  const r = beatRig(9_000_000, percent, { usageFails: () => fail })
+  await r.st.write(r.io, 'busy', '做事中')
+  expect(r.writes[0].doc.context).toMatchObject({ percent: 88 })
+  fail = true
+  r.t.now += HEARTBEAT_BUSY_MS
+  await r.st.heartbeat(r.io)
+  expect(r.writes.length).toBe(2)
+  expect(r.writes[1].doc).toMatchObject({ state: 'busy', detail: '做事中', at: r.t.now })
+  expect(r.writes[1].doc.context).toBeUndefined()
+  expect(r.writes[1].doc.ctxAt).toBeUndefined()
+})
+
+test('#2705 寫檔記的讀取時間是讀用量之前的時刻，不是之後（寧可早、不可晚）', async () => {
+  const percent = { v: 70 }
+  const r = beatRig(3_000_000, percent)
+  const slow = { ...r.io, usage: async () => { r.t.now += 7; return usageOf(70) } }
+  await r.st.write(slow, 'idle', '')
+  expect(r.writes[0].doc).toMatchObject({ at: 3_000_007, ctxAt: 3_000_000 })
+})
+
+test('#2705 沒有用量就沒有讀取時間；buildStatus 給了用量卻沒給時間，讀取時間用寫檔時間', () => {
+  expect(buildStatus({ sessionId: 'a', state: 'idle', turnId: 't', version: '1' }, 9)).not.toHaveProperty('ctxAt')
+  expect(buildStatus({ sessionId: 'a', state: 'idle', turnId: 't', version: '1' }, 9, { context: { used: 1, limit: 2, percent: 50 } })).toMatchObject({ ctxAt: 9 })
+  expect(buildStatus({ sessionId: 'a', state: 'idle', turnId: 't', version: '1' }, 9, { context: { used: 1, limit: 2, percent: 50 }, contextAt: 4 })).toMatchObject({ ctxAt: 4 })
 })
 
 test('心跳：還沒寫過狀態就不寫；寫入失敗不拋錯', async () => {

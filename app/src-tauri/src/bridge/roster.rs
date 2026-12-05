@@ -213,7 +213,7 @@ pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
         if !valid_sid(&sid) {
             continue;
         }
-        if let Some((status, detail, ctx)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
+        if let Some((status, detail, ctx, _)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms, context_pct_of) {
             w.status = Some(status);
             w.detail = detail;
             w.context_pct = ctx;
@@ -251,7 +251,9 @@ fn apply_screen_codes(windows: &mut [Window], dir: &Path, now_ms: u64) {
     }
 }
 
-fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Option<String>, Option<u8>)> {
+/// 回（名單狀態, 說明, 上下文用量 %, 那個用量的讀取時間 `ctxAt`）
+/// `pct_of`＝怎麼把狀態檔的用量讀成整數：名單顯示用 `context_pct_of`，壓縮自動交接的觸發用 `context_pct_for_call`
+fn read_mod_status(path: &Path, sid: &str, now_ms: u64, pct_of: fn(&Value) -> Option<u8>) -> Option<(String, Option<String>, Option<u8>, Option<u64>)> {
     if std::fs::metadata(path).ok()?.len() > MOD_STATUS_MAX_BYTES {
         return None;
     }
@@ -273,13 +275,40 @@ fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Optio
     let raw: String = v.get("detail").and_then(Value::as_str).unwrap_or("").chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let raw = raw.trim();
     let detail = if raw.is_empty() { default_detail.map(String::from) } else { Some(raw.chars().take(MOD_DETAIL_MAX_CHARS).collect()) };
-    Some((status.to_string(), detail, context_pct_of(&v)))
+    // 讀取時間不能比檔案的寫入時間晚（外掛是先讀用量、再寫檔）：晚的是壞資料，當沒有，免得一個亂填的未來時間讓舊用量永遠算新
+    let ctx_at = v.get("ctxAt").and_then(Value::as_u64).filter(|c| *c <= at);
+    Some((status.to_string(), detail, pct_of(&v), ctx_at))
 }
 
-/// 狀態檔 context.percent → 0～100 整數（小數四捨五入）；不是數字、負數、超過 100、NaN 一律當沒有
+/// 狀態檔的上下文用量（%）與「那個用量是什麼時候讀的」（毫秒，`ctxAt`）：壓縮自動交接用（`bridge/compact.rs`），
+/// 拿讀取時間對最近一筆壓縮標記判斷讀數是不是壓縮之後才讀的。
+/// 效期與名單用的是同一份判斷（`read_mod_status`）：沒有狀態檔、過期、已結束、沒有用量欄位都是 None。
+/// 沒有 `ctxAt` 的是舊版外掛：它的心跳只換 `at`、用量照舊，`at` 新不等於用量是新讀的，所以不信（回 None，當讀不到用量）；
+/// 新版外掛每次寫檔與心跳（忙碌時 30 秒）都重讀用量並記下 `ctxAt`。
+/// 用量超過 100 夾成 100（見 `context_pct_for_call`），名單顯示那條路不受影響
+pub fn read_mod_context(dir: &Path, sid: &str, now_ms: u64) -> Option<(u8, u64)> {
+    if !valid_sid(sid) {
+        return None;
+    }
+    let (_, _, ctx, ctx_at) = read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms, context_pct_for_call)?;
+    Some((ctx?, ctx_at?))
+}
+
+/// 狀態檔 context.percent 的原始數字（不是數字、NaN、無限大回 None）：取值只有這一處，兩個範圍判斷（`context_pct_of`、`context_pct_for_call`）各自套自己的規則
+fn context_percent_raw(v: &Value) -> Option<f64> {
+    v.get("context")?.get("percent")?.as_f64().filter(|p| p.is_finite())
+}
+
+/// 狀態檔 context.percent → 0～100 整數（小數四捨五入）；不是數字、負數、超過 100、NaN 一律當沒有（名單顯示用）
 pub fn context_pct_of(v: &Value) -> Option<u8> {
-    let p = v.get("context")?.get("percent")?.as_f64()?;
-    if p.is_finite() && (0.0..=100.0).contains(&p) { Some(p.round() as u8) } else { None }
+    context_percent_raw(v).filter(|p| (0.0..=100.0).contains(p)).map(|p| p.round() as u8)
+}
+
+/// 同上，但給「叫夥伴交接」的觸發判斷用：超過 100 的讀數（用量已經超出上限，例如算到 101、150）夾成 100，而不是當讀不到——
+/// 用量爆掉的視窗最該叫它交接，當成讀不到反而會退回「壓縮完才叫」、等到下一次壓縮才動。
+/// 不是數字、負數、NaN 照舊當沒有；名單顯示維持 `context_pct_of` 的樣子，不動
+pub fn context_pct_for_call(v: &Value) -> Option<u8> {
+    context_percent_raw(v).filter(|p| *p >= 0.0).map(|p| p.min(100.0).round() as u8)
 }
 
 /// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
@@ -721,3 +750,5 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ctx;

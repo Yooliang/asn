@@ -13,6 +13,23 @@ use crate::key_tables::SessionIdTable;
 /// 巡檢間隔（毫秒）。按「交接」鈕的請求不等這個間隔
 pub(crate) const TICK_MS: u64 = 30_000;
 
+/// 通知信裡壓縮次數的上限：後台只收 1～100（Edge 的 COUNT_MAX、資料庫函式的 p_count 都是 100），送更大的數字整封信會被退回
+pub(crate) const NOTICE_COUNT_MAX: u32 = 100;
+
+/// 寫存檔的函式（檔案路徑、內容）。正式程式用 `compact::write_body`；測試可以換掉，看寫檔那一刻有沒有持著 compact 鎖、在哪個執行緒
+pub(crate) type LedgerWriter = Arc<dyn Fn(&std::path::Path, &str) -> Result<(), String> + Send + Sync>;
+
+/// 鎖內取好、放鎖後才寫的一次存檔（見 `CompactState::prepare_flush`）
+/// 欄位與 `write_flush` 開到測試看得到（`pub(super)`），好直接餵「新的一版先到、舊的一版後到」驗證排隊與略過舊版的規則
+pub(super) struct Flush {
+    pub(super) file: PathBuf,
+    pub(super) snap: compact::Snapshot,
+    /// 寫檔排隊用：同一時間只有一個人在寫（暫存檔不會互相踩），裡面是已經寫進檔案的最新一版；
+    /// 輪到時發現自己這一版比已寫的舊，就不寫了（寫了會把新的蓋掉）
+    pub(super) io: Arc<Mutex<u64>>,
+    pub(super) writer: Option<LedgerWriter>,
+}
+
 #[derive(Default)]
 pub(crate) struct CompactState {
     tracker: Tracker,
@@ -22,6 +39,52 @@ pub(crate) struct CompactState {
     custom_why: SessionIdTable<String>,
     /// sid → 這一輪判成讀不到額度的原因代碼（#2409，只給 log 用）
     reasons: SessionIdTable<String>,
+    /// 「叫過哪一輪」的存檔位置（#2705，機器資料夾裡的 `compact-handoff.json`）；沒接上＝只記在記憶體（測試）
+    store: Option<PathBuf>,
+    /// 存不下來的那句話已經記過了：同一個毛病不用每輪都記
+    save_warned: bool,
+    /// 寫檔排隊鎖與已寫到哪一版（見 `Flush::io`）。換了一份紀錄（`set_compact_store_with`）就重新開始
+    io: Arc<Mutex<u64>>,
+    /// 換掉寫檔的函式（測試用）；沒換就是 `compact::write_body`
+    writer: Option<LedgerWriter>,
+    /// sid → （叫夥伴交接時它已壓縮幾次，作罷旗標）：只有本機發起的交接在等前任寫交接的期間才有（`run_handover` 登記、做完拿掉）。
+    /// 巡檢看到這個視窗的壓縮次數比那個數字多，就把旗標立起來，等待迴圈（`wait_for_handoff`）看到而且交接檔還沒出現就作罷
+    waiting: SessionIdTable<(u32, Arc<AtomicBool>)>,
+}
+
+impl CompactState {
+    /// 等前任寫交接的視窗又被壓縮了（壓縮次數比叫它的時候多）：把它的作罷旗標立起來。次數一樣或沒有登記的視窗不動
+    fn flag_recompressed(&self, wins: &[Win]) {
+        for w in wins {
+            if let Some((called_at, flag)) = self.waiting.get(&w.sid) {
+                if w.count > *called_at {
+                    flag.store(true, Ordering::SeqCst);
+                }
+            }
+        }
+    }
+
+    /// 紀錄有改過就在**鎖內**取好要存的內容（沒改過、沒接存檔位置回 None）。寫檔一定要放鎖之後再做（`PartnerOps::write_flush`／`flush_ledger`）：
+    /// Windows 上防毒軟體鎖著檔時，寫檔會卡好幾百毫秒、還重試好幾次，持著鎖做會擋住巡檢，在 async 函式裡做還會卡住 tokio 的工作執行緒
+    fn prepare_flush(&mut self, log: &BridgeLog) -> Option<Flush> {
+        let file = self.store.clone()?;
+        match self.tracker.ledger_snapshot() {
+            Ok(None) => None,
+            Ok(Some(snap)) => Some(Flush { file, snap, io: self.io.clone(), writer: self.writer.clone() }),
+            Err(e) => {
+                self.warn_save(log, &e);
+                None
+            }
+        }
+    }
+
+    /// 存不下來只記 log、不擋交接（紀錄留在記憶體，下一輪再存；只有重開 ASN 才會少了這幾筆）。同一個毛病只記一次，存成功了才重新計
+    fn warn_save(&mut self, log: &BridgeLog, e: &str) {
+        if !self.save_warned {
+            self.save_warned = true;
+            log.line(&format!("compact: 存不下「自動交接叫過哪一輪」的紀錄，重開 ASN 前先記在記憶體：{}", clean(e, 120)));
+        }
+    }
 }
 
 /// 本機發起用的環境：除了「允許其他設備」這一關回 true（本機自己不算別台設備），其餘全部轉給原本的環境；
@@ -128,6 +191,83 @@ impl PartnerOps {
             .or_else(|| directory.by_session(&sid.parse().ok()?))
     }
 
+    /// 接上「叫過哪一輪」的存檔（收發橋建好、接上 PartnerOps 時呼叫一次）：讀回上次存的紀錄，之後每次有改就存。
+    /// 沒有檔案是正常的；壞了就當沒有，把原因記進 log
+    pub(crate) fn set_compact_store(&self, file: PathBuf) {
+        let loaded = compact::Ledger::load(&file);
+        self.set_compact_store_with(file, loaded);
+    }
+
+    /// `set_compact_store` 的本體；讀回來的結果由呼叫端給（測試用它造出「暫時讀不到」）。
+    /// 暫時讀不到時，ledger 這個行程不會寫檔（見 `Ledger::save`），所以好檔不會被蓋掉
+    pub(super) fn set_compact_store_with(&self, file: PathBuf, (ledger, note): (compact::Ledger, Option<String>)) {
+        if let Some(note) = note {
+            self.log.line(&format!("compact: {note}"));
+        }
+        if ledger.len() > 0 {
+            self.log.line(&format!("compact: 讀回 {} 個對話的自動交接紀錄", ledger.len()));
+        }
+        let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+        st.tracker = Tracker::with_ledger(ledger);
+        st.store = Some(file);
+        st.io = Arc::new(Mutex::new(0));
+    }
+
+    /// 把一份存檔內容寫進檔案。**呼叫端不能持有 compact 鎖**：這裡會碰檔案系統，所以也只在 blocking 執行緒呼叫（async 的呼叫端走 `flush_ledger`）。
+    /// 先排隊（同一時間只有一個人在寫），輪到時發現已經有更新的一版寫過了就不寫；寫完才進鎖記結果
+    pub(super) fn write_flush(&self, f: Flush) {
+        let res = {
+            let mut written = f.io.lock().unwrap_or_else(|e| e.into_inner());
+            if f.snap.rev <= *written {
+                return;
+            }
+            let r = match &f.writer {
+                Some(w) => w(&f.file, &f.snap.body),
+                None => compact::write_body(&f.file, &f.snap.body),
+            };
+            if r.is_ok() {
+                *written = f.snap.rev;
+            }
+            r
+        };
+        let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+        match res {
+            Ok(()) => {
+                st.tracker.ledger_saved(f.snap.rev);
+                st.save_warned = false;
+            }
+            Err(e) => st.warn_save(&self.log, &e),
+        }
+    }
+
+    /// `write_flush` 的 async 版：寫檔放進 blocking 執行緒，不卡 tokio 的工作執行緒。沒有要存的（None）什麼都不做
+    async fn flush_ledger(self: &Arc<Self>, flush: Option<Flush>) {
+        let Some(f) = flush else { return };
+        let me = self.clone();
+        if let Err(e) = tokio::task::spawn_blocking(move || me.write_flush(f)).await {
+            self.log.line(&format!("compact: 寫存檔的背景工作出了意外，這一次沒存，下一輪再存：{}", clean(&e.to_string(), 120)));
+        }
+    }
+
+    /// 測試用：換掉寫存檔的函式，看寫檔那一刻有沒有持著 compact 鎖、在哪個執行緒
+    #[cfg(test)]
+    pub(crate) fn compact_set_writer(&self, w: LedgerWriter) {
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).writer = Some(w);
+    }
+
+    /// 測試用：把巡檢的限速歸零，讓測試連續巡檢好幾次（正式程式照舊每 `TICK_MS` 一次）
+    #[cfg(test)]
+    pub(crate) fn compact_rewind_throttle(&self) {
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = 0;
+    }
+
+    /// 測試用：狀態機現在記的各視窗狀態（不碰全程序共用的畫面快照，免得和別的測試互相干擾），以及還在等前任寫交接的視窗有幾個
+    #[cfg(test)]
+    pub(crate) fn compact_probe(&self) -> (SessionIdTable<compact::RowView>, usize) {
+        let st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+        (st.tracker.view(), st.waiting.len())
+    }
+
     /// 掃本機活著的互動式 Claude 視窗，各自數壓縮次數（讀不到對話紀錄的略過，畫面顯示「—」）
     pub(crate) fn compact_scan(&self) -> Vec<Win> {
         let os = self.env.os();
@@ -150,7 +290,9 @@ impl PartnerOps {
                 st.progress.insert(sid.to_string(), Progress::new(path));
             }
             let Some(pr) = st.progress.get_mut(sid) else { continue };
-            match pr.advance(since) {
+            let advanced = pr.advance(since);
+            let last_compact_ms = pr.last_ms;
+            match advanced {
                 Ok(count) => {
                     // 視窗是不是可能用自訂設定資料夾：ASN 讀不到別的程序在 Windows 上的環境變數，所以保守——任何來源看得到就當讀不到
                     let mut chain = vec![pid];
@@ -162,7 +304,10 @@ impl PartnerOps {
                         Some(w) => st.custom_why.insert(sid.to_string(), w),
                         None => st.custom_why.remove(sid),
                     };
-                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom })
+                    // 上下文用量：外掛狀態檔的 context.percent 與外掛讀那個用量的時間 ctxAt（效期與名單用的同一份判斷）；
+                    // 讀不到（沒有狀態檔、舊版外掛沒有 ctxAt、沒有用量欄位）就是 None：從來沒讀到過的退回壓縮完才叫，讀到過的先等（見 compact/gauge.rs）
+                    let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
+                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
@@ -175,6 +320,11 @@ impl PartnerOps {
 
     /// 巡檢一輪（內建收發室每個 tick 叫一次，這裡自己限速）：數次數、判斷、動手。`enabled`／`n` 是這台的設定
     pub(crate) async fn compact_tick(self: &Arc<Self>, enabled: bool, n: u32) {
+        self.compact_round(enabled, n, compact::quota_now).await
+    }
+
+    /// `compact_tick` 的本體；額度怎麼讀由呼叫端給（正式用 `compact::quota_now`，測試給固定值，不讀這台機器上真的額度）
+    pub(crate) async fn compact_round(self: &Arc<Self>, enabled: bool, n: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
         let manual = compact::take_manual();
         let now = self.env.now_ms();
         {
@@ -185,14 +335,18 @@ impl PartnerOps {
             st.last_ms = now;
         }
         let me = self.clone();
-        let acts = tokio::task::spawn_blocking(move || {
+        let patrol = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
-            // 額度只在有視窗到次數時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒
-            let (quota, quota_why) = if wins.iter().any(|w| w.count >= n) { compact::quota_now(now as i64) } else { (compact::Quota::Unknown, None) };
+            // 額度只在有視窗輪數到 N 時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒。
+            // 這是「可能要叫」的寬鬆條件（沒看用量、也沒看這一輪叫過沒有）：真正要不要叫由狀態機判斷
+            let near = |w: &Win| compact::round_of(w.count) >= n;
+            let (quota, quota_why) = if wins.iter().any(near) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
+            // 正在等前任寫交接的視窗：壓縮次數增加了就通知等待迴圈作罷（交接中的視窗狀態機不碰，所以這一步要在這裡做）
+            st.flag_recompressed(&wins);
             // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
             let prev = std::mem::take(&mut st.reasons);
-            for w in wins.iter().filter(|w| w.count >= n) {
+            for w in wins.iter().filter(|w| near(w)) {
                 let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
                 if let Some(r) = why {
                     // 額度資料沒有 5 小時窗、改只看每週：每個視窗記一次，讓人分得出走的是哪條路（只有代碼，不含帳號）
@@ -208,19 +362,35 @@ impl PartnerOps {
                     me.log.line(&format!("compact: 按了「交接」但找不到對話「{}」的視窗", clean(m, PARTNER_NAME_MAX)));
                 }
             }
-            let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual });
+            let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual, now });
             compact::publish_view(st.tracker.view());
+            // 叫的當下就存：交接做到一半 ASN 被關掉，重開後這一輪也算叫過。內容在鎖內取好，放鎖後才寫檔，寫完才把動作交出去
+            let flush = st.prepare_flush(&me.log);
+            drop(st);
+            if let Some(f) = flush {
+                me.write_flush(f);
+            }
             acts
         })
-        .await
-        .unwrap_or_default();
+        .await;
+        // 巡檢裡出了意外（panic）就吞掉、不往外傳：不讓一次意外把整個收發室的定時迴圈帶倒。不是靜默：原因寫進 log（只放 log、不上畫面）。
+        // 已知限制（根治另案）：意外若發生在 `step` 之前（掃描、讀額度），狀態機什麼都沒動，下一個 30 秒照常再巡；
+        // 若發生在 `step` 之後（`publish_view`、`prepare_flush`、`write_flush`），`step` 已經把視窗標成「交接中」、也記了叫過，
+        // 但回傳的動作清單跟著丟了，沒人會去呼叫 `finish`，那個視窗會卡在「交接中」；同一輪被取走的手動交接請求也跟著丟了
+        let acts = match patrol {
+            Ok(acts) => acts,
+            Err(e) => {
+                self.log.line(&format!("compact: 巡檢出了意外，這一輪的動作沒有執行：{}", clean(&e.to_string(), 160)));
+                return;
+            }
+        };
         for a in acts {
             match a {
-                Act::Handover { sid, name, count, auto, .. } => {
+                Act::Handover { sid, name, count, auto, ctx_pct, .. } => {
                     let me = self.clone();
                     // 這個名字只拿來寫 log 與往來記錄的顯示；要交接的是哪一位由對話編號向目錄查代號（`partner_of_session`）
                     let shown = DisplayName::new(&name);
-                    tokio::spawn(async move { me.run_handover(sid, shown, count, auto).await });
+                    tokio::spawn(async move { me.run_handover(sid, shown, count, auto, ctx_pct).await });
                 }
                 mail @ Act::Mail { .. } => self.send_compact_mail(&mail).await,
             }
@@ -228,11 +398,14 @@ impl PartnerOps {
     }
 
     /// 走現有的換班接手流程（寫交接檔 → 開新視窗 → 關舊視窗），做完回報給狀態機，自動交接再寄信
-    async fn run_handover(self: Arc<Self>, sid: String, shown: DisplayName, count: u32, auto: bool) {
+    pub(super) async fn run_handover(self: Arc<Self>, sid: String, shown: DisplayName, count: u32, auto: bool, ctx_pct: Option<u8>) {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
         let name = shown.to_string();
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id };
+        // 登記「叫它的時候已壓縮幾次」與作罷旗標：等它寫交接的期間巡檢發現壓縮次數增加，就立旗標讓等待迴圈作罷
+        let abandon = Arc::new(AtomicBool::new(false));
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.insert(sid.clone(), (count, abandon.clone()));
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {
@@ -242,15 +415,39 @@ impl PartnerOps {
         })
         .await
         .unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
+        // 不管怎麼結束，這個視窗都不再等了
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.remove(&sid);
+        // 作罷：前任寫交接時又被壓縮了、交接檔沒寫出來。不是失敗（不寄失敗信、舊視窗沒動），也不是完成；
+        // 「叫過這一輪」的紀錄留著，狀態放開，之後用量再到 90% 時照常再叫
+        if r.status == "abandoned" {
+            self.log.line(&format!("compact: 交接「{}」作罷（{}）", clean(&name, PARTNER_NAME_MAX), clean(&r.detail, 120)));
+            let flush = {
+                let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+                st.tracker.abandon(&sid);
+                compact::publish_view(st.tracker.view());
+                st.prepare_flush(&self.log)
+            };
+            self.flush_ledger(flush).await;
+            return;
+        }
         // 新視窗開了但一直沒看到（unconfirmed）時舊視窗已經關了，仍算交接完成
         let ok = r.status != "failed";
         self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, PARTNER_NAME_MAX), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
-        let next = {
+        let (next, flush) = {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
-            let next = st.tracker.finish(&sid, ok);
+            let next = st.tracker.finish(&sid, ok, self.env.now_ms());
             compact::publish_view(st.tracker.view());
-            next
+            let flush = st.prepare_flush(&self.log);
+            if !ok && auto {
+                // 每一輪只叫一次，所以失敗信每一輪最多一封（信由 `next` 帶出去）；這一行寫清楚之後怎麼走，查 log 的人不用推算
+                let round = st.tracker.last_called(&sid);
+                // log 不放視窗名原文，放對話編號（比照 resume_ops 的寫法）
+                self.log.line(&format!("compact: 自動交接 session={} 第 {round} 輪叫了沒成功：之後用量再到 90% 時再叫一次", clean(&sid, 80)));
+            }
+            (next, flush)
         };
+        // 先存完才寄信：信的 log 一出現就表示收尾存檔做完了
+        self.flush_ledger(flush).await;
         if let Some(mail) = next {
             self.send_compact_mail(&mail).await;
         }
@@ -258,11 +455,13 @@ impl PartnerOps {
 
     /// 寄通知信給本人（後台 compact_notice）。舊後台（404）、參數不合（400）、節點停用（403）、寄送失敗都只記 log，不擋交接
     async fn send_compact_mail(&self, act: &Act) {
-        let Act::Mail { sid, name, count, kind } = act else { return };
+        let Act::Mail { sid, name, count, kind, n } = act else { return };
         let (k, reason, pct) = compact::mail_fields(kind);
         // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
         let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
-        let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": count, "kind": k });
+        // `count` 是實際壓縮了幾次，`n` 是設定的「壓縮 N 次自動交接」：通知裡教人取消勾選時要講設定的那個（#2705）
+        // 後台（Edge 的 COUNT_MAX、資料庫函式的 p_count）只收 1～100，超過回 bad_request、信就丟掉；壓縮超過 100 次的視窗，信裡照樣寄、數字寫 100
+        let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": (*count).min(NOTICE_COUNT_MAX), "kind": k, "n": n });
         if let Some(r) = reason {
             body["reason"] = json!(r);
         }

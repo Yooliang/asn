@@ -1,30 +1,50 @@
-//! 視窗壓縮 N 次自動交接（#1852）：只放純邏輯（數壓縮次數、額度門檻、每個視窗只觸發一次的狀態機），不碰程序、不連網。
+//! 視窗壓縮自動交接（#1852、#2705）：只放純邏輯（數壓縮次數、算輪數、用量門檻、額度門檻、每一輪只叫一次的狀態機），不碰程序、不連網。
 //! 真正動手（交接、寄信）在 partner_ops/compact.rs；這裡的函式都用假資料就能測。
 //!
-//! 規則（擁有者 2026-11-20 點頭）：
+//! 規則（擁有者 2026-11-20 點頭，#2705 改成「快滿就叫」）：
 //! - 次數＝這個視窗的對話紀錄裡 `type: system`、`subtype: compact_boundary` 的筆數，只算「這次開視窗之後」（用那一筆的時間戳比開窗時間）。
 //!   交接重開的新視窗是新的 session、新的對話紀錄檔，次數自然從 0 算。
-//! - 到 N 次：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
-//! - 提醒只出現在工作管理員那一欄與通知信；之後額度恢復再自動交接。
-//! - 每個 session 最多自動交接一次；交接失敗不重試（改成只提醒）。手動交接不查額度。
+//! - 輪＝已壓縮次數＋1：開窗到第 1 次壓縮是第 1 輪，第 1 到第 2 次壓縮是第 2 輪，以此類推。
+//! - 觸發：輪數 ≥ N（設定的次數，2～10），而且這個視窗的上下文用量 ≥ 90%（`CONTEXT_CALL_PCT`，和畫面上紅色橫幅同一個數字）就叫夥伴交接。
+//!   N=2：第 1 輪到 90% 不叫；第 2 輪到 90% 就叫（這時只壓縮過 1 次、第 2 次壓縮還沒發生，細節還在，交接檔寫得出完整的）。
+//! - 每一輪只叫一次：叫了沒成功或沒接手、視窗忙到又被壓縮進下一輪，下一輪到 90% 再叫一次（存硬碟，`ledger.rs`，以輪數為鍵，重開 ASN 前後行為一致；叫的當下就記）。
+//! - 等前任寫交接的時候它又被壓縮了（壓縮次數比叫它的時候多）而且交接檔還沒出現：這一輪作罷（`Tracker::abandon`）——不算失敗、不寄信、舊視窗不動，
+//!   「叫過」的紀錄留著，狀態放開，下一輪到 90% 照常再叫。交接檔已經寫好的不受影響，照常交接。判斷在執行端（`partner_ops/compact.rs`）。
+//! - 讀不到用量的視窗（沒有狀態檔、舊版外掛沒有讀取時間、沒有用量欄位）：退回壓縮完才叫——已壓縮次數 ≥ N 時，每一輪叫一次。
+//!   讀到過的視窗偶爾一兩次讀不到（檔案寫到一半、剛好過期）不算：連續讀不到滿 10 分鐘才退回，那段時間這一輪先不叫，見 `gauge.rs`。
+//! - 壓縮剛發生後，狀態檔的用量可能還是壓縮前的舊值：外掛記的讀取時間（`ctxAt`）必須比最近一筆壓縮標記晚才算數，讀數太舊就這一輪先不叫。
+//! - 叫了之後：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
+//!   提醒不消耗該輪的「叫一次」，額度恢復後同一輪還能叫；提醒只出現在工作管理員那一欄與通知信（每一輪最多一封，寄過的輪數也存硬碟：
+//!   重開 ASN、視窗暫時不在名單上，同一輪都不會再寄第二封）。
+//!   提醒跟著條件走：條件不成立了（用量掉下來、進了下一輪）、或原因變了（設定改了），畫面上的提醒就跟著換掉或清掉，不會一直停著。
+//! - 自動交接叫了但沒成功：寄一封失敗信（每一輪最多一封；信裡不寫原因，只說之後用量再到 90% 時會再叫它交接一次）。手動交接不查額度，失敗了也不耗掉該輪的「叫一次」。
+use crate::bridge::alert_key::AlertKey;
 use crate::key_tables::SessionIdTable;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
+#[cfg(test)]
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
+
+mod gauge;
+mod ledger;
+use gauge::{call_ready, Gauge, Seen};
+pub use ledger::{write_body, Ledger, Snapshot, LEDGER_FILE};
 
 pub const N_MIN: u32 = 2;
 pub const N_MAX: u32 = 10;
 pub const N_DEFAULT: u32 = 3;
+/// 上下文用量到這個百分比（含）就叫夥伴交接。和畫面上紅色橫幅的門檻同一個數字（app/ui/lib/account/context-usage.mjs 的 CONTEXT_WARN_PCT），
+/// 守門測試會讀那個檔對照，兩邊不一致就紅
+pub const CONTEXT_CALL_PCT: u8 = 90;
 /// 5 小時與每週額度都要剩這麼多（%）以上才自動交接
 pub const QUOTA_MIN_PCT: f64 = 20.0;
 /// 額度讀數超過這麼久沒更新就當讀不到（毫秒）
 pub const QUOTA_STALE_MS: i64 = 30 * 60_000;
 /// 額度資料沒有 5 小時窗、只看每週時，log 記的原因代碼（#2409 第 2 步）
 pub const REASON_WEEKLY_ONLY: &str = "no_five_hour_window_weekly_only";
-/// 已交接過的 session 記多少個（記憶體內，防止名單閃一下又出現時重複觸發）
-const DONE_MAX: usize = 200;
 
 /// 設定值夾進 2～10；不是數字（缺欄位）回預設 3
 pub fn clamp_n(n: Option<i64>) -> u32 {
@@ -36,17 +56,22 @@ pub fn clamp_n(n: Option<i64>) -> u32 {
 
 // ---------- 數壓縮次數 ----------
 
-/// 一行對話紀錄是不是「開窗之後的壓縮標記」。時間戳讀不出來的不算（沒有證據證明是這次開窗之後）
+/// 一行對話紀錄是不是「開窗之後的壓縮標記」。時間戳讀不出來的不算（沒有證據證明是這次開窗之後）。正式程式走 `compact_line_ms`（要時間），這支給測試用
+#[cfg(test)]
 pub fn is_compact_line(line: &str, since_ms: u64) -> bool {
+    compact_line_ms(line, since_ms).is_some()
+}
+
+/// 開窗之後的壓縮標記那一行的時間（毫秒）；不是壓縮標記、時間戳讀不出來、在開窗之前都是 None
+fn compact_line_ms(line: &str, since_ms: u64) -> Option<u64> {
     if !line.contains("compact_boundary") {
-        return false;
+        return None;
     }
-    let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { return false };
+    let v = serde_json::from_str::<Value>(line.trim()).ok()?;
     if v.get("type").and_then(Value::as_str) != Some("system") || v.get("subtype").and_then(Value::as_str) != Some("compact_boundary") {
-        return false;
+        return None;
     }
-    let Some(ts) = v.get("timestamp").and_then(Value::as_str).and_then(ts_ms) else { return false };
-    ts >= since_ms
+    v.get("timestamp").and_then(Value::as_str).and_then(ts_ms).filter(|ts| *ts >= since_ms)
 }
 
 /// `2026-11-20T09:00:00.123Z` → 毫秒
@@ -68,11 +93,13 @@ pub struct Progress {
     pub path: PathBuf,
     pub offset: u64,
     pub count: u32,
+    /// 最近一筆壓縮標記的時間（毫秒）；還沒有是 0。用量讀數要比它新才算數（`gauge.rs`）
+    pub last_ms: u64,
 }
 
 impl Progress {
     pub fn new(path: PathBuf) -> Progress {
-        Progress { path, offset: 0, count: 0 }
+        Progress { path, offset: 0, count: 0, last_ms: 0 }
     }
 
     /// 讀新增的完整行並累計；檔案比上次短（被換掉了）就從頭數。只吃到最後一個換行，寫到一半的行下次再看
@@ -82,13 +109,17 @@ impl Progress {
         if len < self.offset {
             self.offset = 0;
             self.count = 0;
+            self.last_ms = 0;
         }
         f.seek(SeekFrom::Start(self.offset))?;
         let mut buf = Vec::new();
         f.take(len - self.offset).read_to_end(&mut buf)?;
         let Some(end) = buf.iter().rposition(|b| *b == b'\n') else { return Ok(self.count) };
         let text = String::from_utf8_lossy(&buf[..=end]);
-        self.count += text.lines().filter(|l| is_compact_line(l, since_ms)).count() as u32;
+        for ts in text.lines().filter_map(|l| compact_line_ms(l, since_ms)) {
+            self.count += 1;
+            self.last_ms = self.last_ms.max(ts);
+        }
         self.offset += (end + 1) as u64;
         Ok(self.count)
     }
@@ -192,7 +223,7 @@ pub enum Why {
     Unknown,
     /// 設定沒勾
     Off,
-    /// 自動交接做了但沒成功
+    /// 自動交接做了但沒成功（狀態用；寄信走 `MailKind::FailedRetry`）
     Failed,
 }
 
@@ -206,13 +237,25 @@ pub enum Phase {
     Done,
 }
 
+/// 外掛狀態檔給的上下文用量：用量（%）與那個用量是什麼時候讀的（毫秒，狀態檔的 `ctxAt`）
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ctx {
+    pub pct: u8,
+    pub at: u64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Win {
     pub sid: String,
     pub name: String,
+    /// 已壓縮次數（開窗之後）；輪數＝count＋1
     pub count: u32,
     /// 這個視窗可能用自訂的 CLAUDE_CONFIG_DIR（別的設定資料夾、可能別的帳號）：這台目前登入帳號的額度不能代表它，一律當讀不到
     pub custom_config: bool,
+    /// 上下文用量；讀不到（沒有狀態檔、過期、沒有用量欄位）是 None，退回壓縮完才叫
+    pub context: Option<Ctx>,
+    /// 最近一筆壓縮標記的時間（毫秒），沒壓縮過是 0：用量讀數要比它新才算數
+    pub last_compact_ms: u64,
 }
 
 /// 通知信的種類（對應後台 compact_notice 的 kind）
@@ -220,29 +263,42 @@ pub struct Win {
 pub enum MailKind {
     Auto { pct5: Option<u32> },
     Remind(Why),
+    /// 這一輪叫了、這次自動交接沒成功：之後用量再到 90% 時會再叫它交接一次（信裡不寫原因：後台不知道換班為什麼沒成功）
+    FailedRetry,
+}
+
+/// 輪＝已壓縮次數＋1
+pub fn round_of(count: u32) -> u32 {
+    count.saturating_add(1)
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
-    /// 開始交接（auto＝自動；false＝手動，不查額度、也不寄信）
-    Handover { sid: String, name: String, count: u32, auto: bool, pct5: Option<u32> },
-    Mail { sid: String, name: String, count: u32, kind: MailKind },
+    /// 開始交接（auto＝自動；false＝手動，不查額度、也不寄信）。`ctx_pct`＝觸發當下讀到的上下文用量（%），
+    /// 沒有可信的讀數（讀不到、退回壓縮完才叫、壓縮後還沒重讀）就是 None；請夥伴交接的文字用它與 `count` 說明現況
+    Handover { sid: String, name: String, count: u32, auto: bool, pct5: Option<u32>, ctx_pct: Option<u8> },
+    /// `n` 是設定的次數（「壓縮 N 次自動交接」），通知文字要用它，不是 `count`（實際壓了幾次）
+    Mail { sid: String, name: String, count: u32, kind: MailKind, n: u32 },
 }
 
 #[derive(Clone, Debug)]
 struct S {
     phase: Phase,
-    mailed: bool,
     count: u32,
     name: String,
     auto: bool,
     pct5: Option<u32>,
+    /// 最近一輪設定的次數，交接做完（`finish`）寄信時要帶
+    n: u32,
 }
 
 #[derive(Default, Debug)]
 pub struct Tracker {
     sess: SessionIdTable<S>,
-    done: Vec<String>,
+    /// 每個對話最後一次叫夥伴交接是在第幾輪、交接成功了沒有（存硬碟，見 ledger.rs）
+    ledger: Ledger,
+    /// 每個視窗這一輪看過的用量讀數（只在記憶體，見 gauge.rs）
+    seen: SessionIdTable<Seen>,
 }
 
 /// 這一輪的判斷輸入
@@ -253,13 +309,15 @@ pub struct Input<'a> {
     pub quota: &'a Quota,
     /// 本人在工作管理員按了「交接」的視窗的對話編號（`Win::sid`）：同名的兩個視窗只交接按的那一個
     pub manual: &'a [String],
+    /// 現在的時間（毫秒）：記叫的時間、清舊紀錄
+    pub now: u64,
 }
 
 fn pct(v: f64) -> u32 {
     v.floor().clamp(0.0, 100.0) as u32
 }
 
-/// 到 N 次時要自動交接還是只提醒（純判斷；額度不是 Known 一律不自動）
+/// 叫夥伴交接的時候，要自動交接還是只提醒（純判斷；額度不是 Known 一律不自動）
 pub fn judge(enabled: bool, quota: &Quota) -> Result<Option<u32>, Why> {
     if !enabled {
         return Err(Why::Off);
@@ -287,8 +345,36 @@ pub fn judge(enabled: bool, quota: &Quota) -> Result<Option<u32>, Why> {
 }
 
 impl Tracker {
-    fn is_done(&self, sid: &str) -> bool {
-        self.done.iter().any(|d| d == sid)
+    /// 重開 ASN 後接上硬碟讀回來的「叫過哪一輪」紀錄
+    pub fn with_ledger(ledger: Ledger) -> Tracker {
+        Tracker { ledger, ..Tracker::default() }
+    }
+
+    /// 紀錄有改過、還沒存檔（只有測試用；正式程式看 `ledger_snapshot`）
+    #[cfg(test)]
+    pub fn ledger_dirty(&self) -> bool {
+        self.ledger.is_dirty()
+    }
+
+    /// 取快照＋寫檔＋回報一氣呵成（只有測試用；正式程式鎖內取快照、鎖外寫，見 `PartnerOps::write_flush`）
+    #[cfg(test)]
+    pub fn save_ledger(&mut self, file: &Path) -> Result<(), String> {
+        self.ledger.save(file)
+    }
+
+    /// 鎖內取好要寫的存檔內容（寫檔放鎖外做，見 `Ledger::snapshot`）
+    pub fn ledger_snapshot(&self) -> Result<Option<Snapshot>, String> {
+        self.ledger.snapshot()
+    }
+
+    /// 那一版存檔寫好了（見 `Ledger::saved`）
+    pub fn ledger_saved(&mut self, rev: u64) {
+        self.ledger.saved(rev);
+    }
+
+    /// 這個對話最後一次叫夥伴交接是在第幾輪（沒有紀錄是 0）
+    pub fn last_called(&self, sid: &str) -> u32 {
+        AlertKey::of(None, Some(sid)).and_then(|k| self.ledger.get(&k)).map_or(0, |r| r.round)
     }
 
     pub fn step(&mut self, i: &Input) -> Vec<Act> {
@@ -296,15 +382,25 @@ impl Tracker {
         // 一輪最多自動交接 1 個視窗：同時開好幾個新視窗太吵，其餘達標的留到下一輪（維持原狀態，不標交接中）
         let mut auto_taken = false;
         let live: HashSet<&str> = i.wins.iter().map(|w| w.sid.as_str()).collect();
-        // 視窗不在了就忘掉（交接中的、做完的留著，免得名單閃一下又出現時重複觸發）
+        // 視窗不在了就忘掉（交接中的留著；做完的記在 `ledger`，免得名單閃一下又出現時重複觸發）
         self.sess.retain(|sid, s| live.contains(sid.as_str()) || s.phase == Phase::Handing);
+        self.seen.retain(|sid, _| live.contains(sid.as_str()));
+        let live_keys: HashSet<AlertKey> = i.wins.iter().filter_map(|w| AlertKey::of(None, Some(&w.sid))).collect();
+        self.ledger.prune(i.now, &live_keys);
         for w in i.wins {
-            if self.is_done(&w.sid) {
+            // 對話編號格式不對＝沒有鍵，沒辦法記「叫過哪一輪」，不自動交接（掃描那一關已經擋掉這種編號，這裡只是保險）
+            let Some(key) = AlertKey::of(None, Some(&w.sid)) else { continue };
+            // 輪數倒退＝這個視窗重新算過（新開窗、喚醒舊對話，壓縮次數從 0 重來）：叫過、寄過提醒信、已交接成功的紀錄全部作廢。
+            // 要放在「已交接成功就略過」之前：交接成功過的舊對話被喚醒後，不然會永遠被略過、再也不叫
+            let round = round_of(w.count);
+            self.ledger.forget_if_ahead(&key, round);
+            if self.ledger.get(&key).is_some_and(|r| r.done) {
                 continue;
             }
-            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, mailed: false, count: 0, name: w.name.clone(), auto: false, pct5: None });
+            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, count: 0, name: w.name.clone(), auto: false, pct5: None, n: i.n });
             s.count = w.count;
             s.name = w.name.clone();
+            s.n = i.n;
             if s.phase == Phase::Handing {
                 continue;
             }
@@ -312,14 +408,18 @@ impl Tracker {
             if i.manual.iter().any(|m| *m == w.sid) {
                 s.phase = Phase::Handing;
                 s.auto = false;
-                acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: false, pct5: None });
+                // 用量只在讀取時間比最近一次壓縮新時才說（壓縮前的舊值不能當現況）
+                let ctx_pct = w.context.filter(|c| c.at > w.last_compact_ms).map(|c| c.pct);
+                acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: false, pct5: None, ctx_pct });
                 continue;
             }
-            if w.count < i.n {
-                continue;
-            }
-            // 自動交接失敗過：不再自動重試，等人按「交接」
-            if s.phase == Phase::Remind(Why::Failed) {
+            // 這一輪還沒到時候（輪數不夠、用量還沒到 90%、讀數是壓縮前的舊值、剛讀不到），或這一輪已經叫過了：不叫，等下一輪。
+            // 之前的提醒（額度不夠、讀不到額度、設定沒勾）跟著條件一起清掉：用量掉下來、進了下一輪，畫面就不再停在「請交接」。
+            // 例外：以前叫過沒成功的（重開 ASN 前叫的也算），畫面上維持「請交接」
+            let gauge = self.seen.entry(w.sid.clone()).or_default().read(i.now, w.context, w.last_compact_ms);
+            let ctx_pct = if let Gauge::Pct(p) = gauge { Some(p) } else { None };
+            if !call_ready(gauge, w.count, i.n) || self.ledger.called(&key, round) {
+                s.phase = if self.ledger.get(&key).is_some_and(|r| r.round > 0) { Phase::Remind(Why::Failed) } else { Phase::Counting };
                 continue;
             }
             // 這個視窗可能用自訂設定資料夾：額度不能代表它，當讀不到
@@ -331,13 +431,16 @@ impl Tracker {
                     s.phase = Phase::Handing;
                     s.auto = true;
                     s.pct5 = pct5;
-                    acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: true, pct5 });
+                    // 叫的當下就記：交接做到一半 ASN 被關掉，重開後這一輪也算叫過
+                    self.ledger.mark_called(key, round, i.now);
+                    acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: true, pct5, ctx_pct });
                 }
                 Err(why) => {
                     s.phase = Phase::Remind(why.clone());
-                    if !s.mailed {
-                        s.mailed = true;
-                        acts.push(Act::Mail { sid: w.sid.clone(), name: w.name.clone(), count: w.count, kind: MailKind::Remind(why) });
+                    // 每一輪最多寄一封：寄過的輪數記在存檔裡，ASN 重開、視窗暫時不在名單上都不會再寄第二封
+                    if !self.ledger.mailed(&key, round) {
+                        self.ledger.mark_mailed(key, round, i.now);
+                        acts.push(Act::Mail { sid: w.sid.clone(), name: w.name.clone(), count: w.count, kind: MailKind::Remind(why), n: i.n });
                     }
                 }
             }
@@ -345,28 +448,46 @@ impl Tracker {
         acts
     }
 
-    /// 交接做完：成功→記成已交接（自動的寄「已自動交接」信）；失敗→改成只提醒（寄一次「請交接」信，手動的不寄）
-    pub fn finish(&mut self, sid: &str, ok: bool) -> Option<Act> {
+    /// 交接做完：
+    /// - 成功→記成已交接（自動的寄「已自動交接」信）；
+    /// - 自動失敗→寄「這次沒成功、之後用量再到 90% 時會再叫它交接一次」那一封（每一輪最多一封，因為每一輪只叫一次）；
+    ///   寄不寄信跟之前有沒有寄過額度提醒無關；
+    /// - 手動失敗→不耗掉該輪的「叫一次」，也不寄信，狀態回到按「交接」之前的樣子。
+    pub fn finish(&mut self, sid: &str, ok: bool, now: u64) -> Option<Act> {
         let s = self.sess.get_mut(sid)?;
         if s.phase != Phase::Handing {
             return None;
         }
-        let (name, count, auto, pct5) = (s.name.clone(), s.count, s.auto, s.pct5);
+        let (name, count, auto, pct5, n) = (s.name.clone(), s.count, s.auto, s.pct5, s.n);
+        let key = AlertKey::of(None, Some(sid));
         if ok {
             s.phase = Phase::Done;
             self.sess.remove(sid);
-            self.done.push(sid.to_string());
-            if self.done.len() > DONE_MAX {
-                self.done.remove(0);
+            if let Some(key) = key {
+                self.ledger.mark_done(key, round_of(count), now);
             }
-            return auto.then(|| Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::Auto { pct5 } });
+            return auto.then(|| Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::Auto { pct5 }, n });
+        }
+        if !auto {
+            let called = key.and_then(|k| self.ledger.get(&k)).is_some_and(|r| r.round > 0);
+            s.phase = if called { Phase::Remind(Why::Failed) } else { Phase::Counting };
+            return None;
         }
         s.phase = Phase::Remind(Why::Failed);
-        if auto && !s.mailed {
-            s.mailed = true;
-            return Some(Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::Remind(Why::Failed) });
+        Some(Act::Mail { sid: sid.to_string(), name, count, kind: MailKind::FailedRetry, n })
+    }
+
+    /// 交接作罷（#2705）：等前任寫交接的時候它又被壓縮了、交接檔還沒寫出來，這一次先不交接。
+    /// 不算失敗：不寄信、舊視窗沒動；「這一輪叫過了」的紀錄原樣留著（同一輪不會再叫），狀態放開——
+    /// 叫過的回到「請交接」（和手動失敗同一個樣子），沒叫過的（手動、沒有紀錄）回到只顯示次數。
+    /// 之後視窗進了下一輪、用量到 90%，照 `step` 的一般規則再叫一次
+    pub fn abandon(&mut self, sid: &str) {
+        let Some(s) = self.sess.get_mut(sid) else { return };
+        if s.phase != Phase::Handing {
+            return;
         }
-        None
+        let called = AlertKey::of(None, Some(sid)).and_then(|k| self.ledger.get(&k)).is_some_and(|r| r.round > 0);
+        s.phase = if called { Phase::Remind(Why::Failed) } else { Phase::Counting };
     }
 
     /// 畫面用：sid → （次數，狀態）
@@ -423,7 +544,9 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
         MailKind::Remind(Why::Quota { which, pct }) => ("remind_quota", Some(which), Some(*pct)),
         MailKind::Remind(Why::Unknown) => ("remind_unknown", None, None),
         MailKind::Remind(Why::Off) => ("remind_off", None, None),
+        // 舊橋寄的種類：新橋失敗改寄下面那一種（每一輪叫了沒成功寄一封），後台仍認得它
         MailKind::Remind(Why::Failed) => ("remind_failed", None, None),
+        MailKind::FailedRetry => ("remind_failed_retry", None, None),
     }
 }
 
@@ -442,3 +565,11 @@ pub fn notice_line(name: &str, kind: &str, notify: &str, reason: Option<&str>) -
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_abandon;
+#[cfg(test)]
+mod tests_ledger;
+#[cfg(test)]
+mod tests_retry;
+#[cfg(test)]
+mod tests_rounds;

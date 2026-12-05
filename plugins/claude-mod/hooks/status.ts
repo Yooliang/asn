@@ -19,6 +19,9 @@ export type StatusDoc = {
   // 以下三個是選填：拿得到才寫（見 PARTNER-OPS 第八節）
   model?: string
   context?: { used: number; limit: number; percent: number }
+  // 上面那個用量是什麼時候讀的（毫秒）：每次寫檔與心跳都重讀，所以和 at 幾乎同時。橋靠它判斷用量是不是壓縮之後才讀的；
+  // 沒有這一欄＝舊版外掛（心跳只換 at、用量照舊），橋不信它的新舊
+  ctxAt?: number
   control?: ControlResult
   // 背景工作列表（#539 之三）：只在 state 為 background 時寫；每筆只有代號、說明、類型，不存指令全文
   tasks?: TaskItem[]
@@ -185,7 +188,7 @@ export function statusPath(home: string, sessionId: string): string {
 export function buildStatus(
   p: { sessionId: string; state: WinState; detail?: string; turnId?: string; version?: string },
   now: number,
-  extra: { model?: string; context?: ContextUsage; control?: ControlResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
+  extra: { model?: string; context?: ContextUsage; contextAt?: number; control?: ControlResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
 ): StatusDoc {
   return {
     sessionId: p.sessionId,
@@ -195,7 +198,7 @@ export function buildStatus(
     turnId: p.turnId ?? '',
     plugin: `asn@${p.version || 'unknown'}`,
     ...(extra.model ? { model: extra.model } : {}),
-    ...(extra.context ? { context: extra.context } : {}),
+    ...(extra.context ? { context: extra.context, ctxAt: extra.contextAt ?? now } : {}),
     ...(extra.control ? { control: extra.control } : {}),
     ...(extra.prompt ? { prompt: extra.prompt } : {}),
     ...(extra.waitingTool ? { waitingTool: extra.waitingTool } : {}),
@@ -282,8 +285,17 @@ export type Io = {
 }
 
 // 狀態機＋寫檔。回傳的 promise 永不 reject；寫檔的任何錯誤只 log 一行。
-// 心跳：狀態沒變時也至少每 5 分鐘重寫一次（只更新 at，內容照舊），橋看到的 at 才不會過期
+// 心跳：狀態沒變時也定時重寫（其餘欄位照舊，但 at 與上下文用量換成現在重讀的），橋看到的 at 才不會過期。
+// 忙碌時一輪可以跑很久、用量一路長到壓縮，所以忙碌時縮短間隔：橋靠這個用量在快滿時叫夥伴交接，不能整輪都停在開頭那個數字
 export const HEARTBEAT_MS = 5 * 60 * 1000
+export const HEARTBEAT_BUSY_MS = 30 * 1000
+const beatMs = (doc: StatusDoc): number => (doc.state === 'busy' ? HEARTBEAT_BUSY_MS : HEARTBEAT_MS)
+
+/** 心跳重寫的內容：舊內容的用量與讀取時間先拿掉，重讀到就換新的，讀不到就不寫（和一般寫檔一樣，不留舊數字冒充新的） */
+export function beatDoc(doc: StatusDoc, at: number, context: ContextUsage | undefined, readAt: number): StatusDoc {
+  const kept = Object.fromEntries(Object.entries(doc).filter(([k]) => k !== 'context' && k !== 'ctxAt')) as StatusDoc
+  return { ...kept, at, ...(context ? { context, ctxAt: readAt } : {}) }
+}
 
 export function createStatus(clock: () => number = Date.now) {
   let version: string | undefined
@@ -293,7 +305,7 @@ export function createStatus(clock: () => number = Date.now) {
   let ended: string | undefined // 本輪 turn.complete 的 reason；undefined＝還沒結束
   let control: ControlResult | undefined // 最近一次控制檔結果；之後每次寫檔都保留，橋只認 id
   let last: { state: WinState; detail: string; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = { state: 'idle', detail: '' }
-  let kept: { path: string; doc: StatusDoc } | undefined // 最近一次實際寫出去的內容（心跳只換 at）
+  let kept: { path: string; doc: StatusDoc } | undefined // 最近一次實際寫出去的內容（心跳只換 at 與用量）
 
   // 寫檔排進同一條鏈，順序不亂
   const write = (io: Io, state: WinState, detail: string, tasks?: TaskItem[], prompt?: QuestionPrompt, waitingTool?: string): Promise<unknown> => {
@@ -310,8 +322,10 @@ export function createStatus(clock: () => number = Date.now) {
         }
         const sid = await io.sid()
         const model = await Promise.resolve().then(() => io.model?.()).then(m => (typeof m === 'string' ? m : ''), () => '')
+        // 讀取時間在讀之前記下：寧可記得比實際早一點（橋多等一次心跳），不能記得比實際晚（壓縮前的舊值被當成壓縮後的）
+        const readAt = clock()
         const context = await Promise.resolve().then(() => io.usage?.()).then(contextOf, () => undefined)
-        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, context, control, tasks, prompt, waitingTool })
+        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, context, contextAt: readAt, control, tasks, prompt, waitingTool })
         const path = statusPath(home, sid)
         await io.write(path, JSON.stringify(doc))
         kept = { path, doc }
@@ -347,15 +361,19 @@ export function createStatus(clock: () => number = Date.now) {
       const name = safeToolName(tool)
       return name ? write(io, last.state, last.detail, last.tasks, last.prompt, name) : chain
     },
-    // 狀態沒變也定時重寫：只把 at 換成現在，其餘欄位照上次寫出去的內容。還沒寫過或還沒到 5 分鐘就不動
+    // 狀態沒變也定時重寫：at 換成現在、上下文用量重讀一次（忙碌時每 30 秒，其餘每 5 分鐘），其餘欄位照上次寫出去的內容。
+    // 還沒寫過或還沒到時間就不動。用量重讀不到就不寫那一欄，不拿上次的數字冒充現在的
     heartbeat(io: Io): Promise<unknown> {
-      if (!kept || clock() - kept.doc.at < HEARTBEAT_MS) return chain
+      if (!kept || clock() - kept.doc.at < beatMs(kept.doc)) return chain
       chain = chain
         .then(async () => {
-          if (!kept || clock() - kept.doc.at < HEARTBEAT_MS) return
-          const doc = { ...kept.doc, at: clock() }
-          await io.write(kept.path, JSON.stringify(doc))
-          kept = { path: kept.path, doc }
+          const base = kept
+          if (!base || clock() - base.doc.at < beatMs(base.doc)) return
+          const readAt = clock()
+          const context = await Promise.resolve().then(() => io.usage?.()).then(contextOf, () => undefined)
+          const doc = beatDoc(base.doc, clock(), context, readAt)
+          await io.write(base.path, JSON.stringify(doc))
+          kept = { path: base.path, doc }
         })
         .catch((err: unknown) => {
           try {
