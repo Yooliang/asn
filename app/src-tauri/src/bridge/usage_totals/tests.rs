@@ -1,6 +1,13 @@
 //! `usage_totals.rs` 的單元測試（拆出來是為了守住單檔行數上限）。
 use super::*;
 
+/// `refresh_all` 會清掉「不在這一輪名單裡」的全域記錄與快取，會互相影響：碰它的測試一次只跑一個
+static ROUND_TEST: Mutex<()> = Mutex::new(());
+
+fn one_round() -> std::sync::MutexGuard<'static, ()> {
+    ROUND_TEST.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn pid(c: char) -> PartnerId {
     format!("p_{}", c.to_string().repeat(20)).parse().unwrap()
 }
@@ -166,6 +173,7 @@ fn 重新計算讀不到舊對話檔_沿用原存值_合計不變小_標_kept_ol
 
 #[test]
 fn 巡檢找不到對話檔的視窗_不產生用量列_也不放_0() {
+    let _round = one_round();
     let d = tempfile::tempdir().unwrap();
     let rows = refresh_all(d.path(), &[d.path().join("自訂的設定資料夾")], &[(pid('a'), "sess-none".to_string(), Some(1))], 1);
     assert!(rows.is_empty());
@@ -182,6 +190,7 @@ fn 讀不到對話檔回白話_不寫入帳() {
 
 #[test]
 fn 巡檢_每個視窗各更新一筆_讀不到的略過_壓縮次數帶出() {
+    let _round = one_round();
     let d = tempfile::tempdir().unwrap();
     let root = d.path().join("cfg");
     let (a, c) = (pid('a'), pid('c'));
@@ -282,6 +291,7 @@ fn 視窗結束後清掃描器快取_帳裡的舊筆留著() {
 
 #[test]
 fn 一輪只讀一次帳_存一次() {
+    let _round = one_round();
     let d = tempfile::tempdir().unwrap();
     let root = d.path().join("cfg");
     let (a, c) = (pid('a'), pid('c'));
@@ -332,6 +342,7 @@ async fn 背景一輪_panic_也會歸還旗標_下一輪仍能跑() {
 
 #[test]
 fn 名單空了_一輪只清不讀存檔() {
+    let _round = one_round();
     let d = tempfile::tempdir().unwrap();
     let rows = refresh_all(d.path(), &[], &[], 1);
     assert!(rows.is_empty());
@@ -340,6 +351,7 @@ fn 名單空了_一輪只清不讀存檔() {
 
 #[test]
 fn 名單空了_一輪就把記錄與快取清掉() {
+    let _round = one_round();
     // 用唯一的對話編號與檔案，不和別的測試共用的全域狀態互撞
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("empty-prune-sess.jsonl");
