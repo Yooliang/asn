@@ -537,7 +537,6 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-body .usage-recalc.is-stale .usage-ic{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
 .m-body .usage-recalc[aria-disabled="true"] .usage-ic{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg)}
 .m-body .usage-dot{top:7px;right:7px}
-.m-body .usage-bubble{bottom:calc(100% + 2px)}
 .usage-menu-item{min-height:44px;background:var(--usage-menu-bg);font-weight:700}
 .asn-look-usage-row{display:flex;align-items:center;gap:var(--sp-3);min-height:60px}
 .asn-look-usage-ic{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--panel-soft);color:var(--title-fg)}

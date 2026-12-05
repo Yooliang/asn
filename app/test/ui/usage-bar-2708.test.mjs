@@ -83,8 +83,8 @@ test('計算中：按鈕轉圈變灰（aria-disabled 並說明）、token 數字
     assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.match(m.find('.usage-recalc .usage-hover').textContent, /計算中…/)
     assert.equal(m.find('.usage-tokens b'), null); assert.ok(m.find('.usage-tokens .is-pending'))
     await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
-    assert.match(m.find('.usage-bubble').textContent, /計算中…/, '按了變灰的鈕，就地說明，不靜默')
-  } finally { m.unmount() }
+    assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '計算中…'], '按了變灰的鈕，用結果提示說明，不靜默')
+  } finally { m.unmount(); dismissResult() }
 })
 
 test('失敗：條上數字照舊、不放紅字（原因走結果提示，抽屜裡留同一句）', () => {
@@ -97,13 +97,13 @@ test('失敗：條上數字照舊、不放紅字（原因走結果提示，抽�
   } finally { m.unmount(); sh.unmount() }
 })
 
-test('非本機夥伴：重新計算鈕變灰，點了就地說明「要在這位夥伴所在的電腦上才能重新計算」，不發事件', async () => {
+test('非本機夥伴：重新計算鈕變灰，點了用結果提示說「要在這位夥伴所在的電腦上才能重新計算」，不發事件', async () => {
   const m = mountComponent(UsageBar, { view: view(F(), { isLocal: false }) })
   try {
     const b = m.find('.usage-recalc'); assert.ok(b.className.includes('is-blocked')); assert.equal(b.getAttribute('aria-disabled'), 'true')
     await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
-    assert.match(m.find('.usage-bubble').textContent, /要在這位夥伴所在的電腦上才能重新計算/)
-  } finally { m.unmount() }
+    assert.deepEqual([currentResult().kind, currentResult().text], ['fail', '要在這位夥伴所在的電腦上才能重新計算'], '用結果提示說明，不靜默')
+  } finally { m.unmount(); dismissResult() }
 })
 
 test('電腦：按重新計算發 recalc；停住在累積那格才有明細浮層（沒有子代理那一行）；條上按其他地方什麼都不發', async () => {
@@ -198,6 +198,8 @@ test('ChatPane：按重新計算走 usageApi.usageRecalc(夥伴代號)，算的�
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m)
     assert.deepEqual(calls, [f.partnerId])
     assert.ok(m.find('.usage-recalc.is-busy'), '計算中按鈕轉圈變灰'); assert.equal(m.find('.usage-tokens b'), null)
+    dismissResult(); await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m)
+    assert.equal(calls.length, 1, '計算中再按不會再算一次'); assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '計算中…'], '計算中按灰鈕：結果提示說「計算中…」'); dismissResult()
     release(); await settle(m)
     assert.equal(m.find('.usage-recalc.is-busy'), null); assert.ok(m.find('.usage-tokens b'))
   } finally { m.unmount() }
@@ -304,7 +306,8 @@ test('ChatPane：非本機夥伴不讀本機命令、用後台那份；重新計
     assert.equal(m.find('.usage-recalc').getAttribute('aria-disabled'), 'true')
     assert.match(m.find('.usage-recalc .usage-hover').textContent, /要在這位夥伴所在的電腦上才能重新計算/)
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m); assert.equal(called, 0)
-  } finally { m.unmount() }
+    assert.deepEqual([currentResult().kind, currentResult().text], ['fail', '要在這位夥伴所在的電腦上才能重新計算'], '非本機按灰鈕：結果提示說原因，不靜默')
+  } finally { m.unmount(); dismissResult() }
 })
 
 test('ChatPane：自動交接次數從本機設定（compactLimit）補，只對本機夥伴；沒給就不亮琥珀', async () => {

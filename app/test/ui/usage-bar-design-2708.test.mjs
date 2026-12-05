@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
 import { usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
+import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
@@ -111,7 +112,7 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、重新計算鈕、�
   assert.match(b, /\.usage-dot\{[^}]*width:9px;height:9px[^}]*border:1\.5px solid var\(--panel\)/)
   assert.match(b, /\.usage-recalc\[aria-disabled="true"\]\{background:var\(--usage-btno-bg\)/, '變灰是灰底，不是變淡')
   assert.match(b, /\.usage-pop\{[^}]*width:230px[^}]*border-radius:var\(--usage-pop-r\)/); assert.match(b, /\.usage-pop::after\{/); assert.match(b, /\.usage-pop \.usage-row\{line-height:24px\}/)
-  assert.match(b, /\.usage-bubble\{[^}]*border-radius:6px;background:var\(--usage-hover-bg\)/)
+  assert.doesNotMatch(b, /usage-bubble/, '另開的就地說明泡泡拿掉了，灰鈕說明改走共用的結果提示')
 })
 
 test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；壓縮到上限在抽屜不多那一行、不畫子代理', () => {
@@ -148,12 +149,37 @@ test('累積 token 數字貼著圖示（靠左），欄寬固定不變；手機�
   assert.doesNotMatch(M, /(^|[ }])\.m-form \.skin-opt:last-child/, '只動手機外觀頁，不碰別處共用規則')
 })
 
-test('灰鈕有說明：非本機「要在這位夥伴所在的電腦上才能重新計算」、計算中「計算中…」（電腦黑底提示框、手機就地提示）', async () => {
-  const remote = mountComponent(UsageBar, { view: STATES.非本機 }), run = mountComponent(UsageBar, { view: STATES.計算中 }), ph = mountComponent(UsageBar, { view: STATES.非本機, phone: true })
+test('灰鈕有說明：電腦停住出黑底提示框；手機按一下用結果提示說同一句（非本機「要在這位夥伴所在的電腦上才能重新計算」、計算中「計算中…」）', async () => {
+  const remote = mountComponent(UsageBar, { view: STATES.非本機 }), run = mountComponent(UsageBar, { view: STATES.計算中 })
   try {
     assert.equal(remote.find('.usage-recalc .usage-hover').textContent, '要在這位夥伴所在的電腦上才能重新計算'); assert.equal(run.find('.usage-recalc .usage-hover').textContent, '計算中…')
-    await ph.trigger(ph.find('.usage-recalc'), 'click'); assert.equal(ph.find('.usage-bubble').textContent, '要在這位夥伴所在的電腦上才能重新計算', '手機按一下就地說明')
-  } finally { remote.unmount(); run.unmount(); ph.unmount() }
+  } finally { remote.unmount(); run.unmount() }
+  for (const [name, kind, text] of [['非本機', 'fail', '要在這位夥伴所在的電腦上才能重新計算'], ['計算中', 'ok', '計算中…']]) {
+    dismissResult()
+    const ph = mountComponent(UsageBar, { view: STATES[name], phone: true })
+    try {
+      await ph.trigger(ph.find('.usage-recalc'), 'click')
+      assert.deepEqual([currentResult().kind, currentResult().text, currentResult().at], [kind, text, 'chat'], `${name}：按一下灰鈕就看得到說明（結果提示，位置同重新計算失敗：訊息區下緣）`)
+      assert.equal((ph.emitted('open') ?? []).length, 0, `${name}：按重新計算鈕不同時升起抽屜`); assert.equal((ph.emitted('recalc') ?? []).length, 0)
+      assert.equal(ph.find('.usage-bubble'), null, '不另開泡泡')
+      assert.equal(ph.find('.usage-recalc').getAttribute('aria-disabled'), 'true', '用 aria-disabled，不是 disabled：停用的按鈕收不到點擊就沒有說明')
+      assert.equal(ph.find('.usage-recalc').getAttribute('disabled'), null)
+    } finally { ph.unmount(); dismissResult() }
+  }
+  const ok = mountComponent(UsageBar, { view: STATES.閒著, phone: true })
+  try { dismissResult(); await ok.trigger(ok.find('.usage-recalc'), 'click'); assert.equal(currentResult().text, '', '能按的重新計算不出說明（照常發 recalc）'); assert.equal(ok.emitted('recalc').length, 1) } finally { ok.unmount() }
+})
+
+test('手機抽屜：非本機時重新計算鈕上方留同一句（鈕下方沒有）；本機與計算中沒有這一句；鈕高 44', () => {
+  const sentence = '要在這位夥伴所在的電腦上才能重新計算'
+  const kidsOf = v => { const m = mountComponent(UsageSheet, { view: v }); try { return [...m.find('.usage-sheet').children].map(e => `${e.className.split(' ')[0]}:${e.textContent}`) } finally { m.unmount() } }
+  for (const v of [STATES.非本機, view(F({}, U({ ageSec: 3 * 3600 })), { isLocal: false })]) {
+    const kids = kidsOf(v), at = kids.findIndex(k => k.startsWith('usage-sheet-small:') && k.endsWith(sentence)), btn = kids.findIndex(k => k.startsWith('usage-sheet-recalc:'))
+    assert.ok(at >= 0, kids.join('｜')); assert.equal(at, btn - 1, '那一句緊貼在重新計算鈕正上方'); assert.equal(kids.length - 1, btn, '鈕是最後一個，下面沒有再放一句')
+  }
+  for (const v of [STATES.閒著, STATES.計算中, STATES.資料太舊]) assert.doesNotMatch(kidsOf(v).join('｜'), new RegExp(sentence))
+  assert.match(kidsOf(STATES.計算中).join('｜'), /usage-sheet-small:計算中…/, '計算中那一句本來就在抽屜上方')
+  assert.match(MOBILE.replace(/\s+/g, ' '), /\.usage-sheet-recalc\{[^}]*min-height:44px/); assert.match(MOBILE.replace(/\s+/g, ' '), /\.m-body \.usage-recalc\{width:44px;height:44px/)
 })
 
 test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊同一規則——該台該廠商使用中帳號恰好一個才給信箱，否則帳號不明（不看自訂資料夾旗標）', async () => {

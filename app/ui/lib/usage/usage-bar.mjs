@@ -1,7 +1,9 @@
 // 用量列的畫面元件（#2708）：電腦（ChatPane 最底下那一條）與手機（同一條＋抽屜）共用，只換樣式（themes 的 .usage-*）。
 // 只顯示、只發事件：recalc（按重新計算）、open（手機按條上任一處）；資料來自 usage-model.mjs 的 usageView，不碰網路。
+// 按了變灰的重新計算鈕（計算中、不在這台電腦）：不發事件，用共用的結果提示（畫面規範位置 D、showResult）說原因，手機沒有停住提示、不能靜默。
 // 條上只放圖示和數字，說明字放在 title、電腦的明細浮層與手機抽屜。圖示是內嵌 SVG，顏色跟著文字色（currentColor）。
 import { USAGE_TEXT } from './usage-model.mjs'
+import { showResult } from '../core/ui-kit.mjs'
 
 const ICONS = {
   gauge: '<path d="M4.5 17a7.5 7.5 0 1 1 15 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 17l3.6-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -30,19 +32,15 @@ export const UsageBar = {
   },
   emits: ['recalc', 'open'],
   setup(props, { emit }) {
-    const { ref, onBeforeUnmount } = globalThis.Vue
-    const hint = ref('')   // 按了變灰的重新計算：就地講原因（手機沒有停住提示，不能靜默）
-    let timer = null
-    onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
     function onRecalc() {
       const r = props.view.recalc
       if (!r) return
-      if (r.disabled) { hint.value = r.title; if (timer) clearTimeout(timer); timer = setTimeout(() => { hint.value = '' }, 5000); return }
+      if (r.disabled) { if (r.hint) showResult(r.hint.kind, r.hint.text, { at: 'chat' }); return }   // 位置跟重新計算失敗的提示同一處：訊息區下緣、輸入區正上方，不蓋住按鈕
       emit('recalc')
     }
     const onTap = () => { if (props.phone) emit('open') }
     const uid = `usage-hover-${++tipSeq}`   // 停住提示的編號：元件用 aria-describedby 指向它，讀螢幕的人也聽得到
-    return { onRecalc, onTap, hint, vendorIcon, USAGE_TEXT, uid }
+    return { onRecalc, onTap, vendorIcon, USAGE_TEXT, uid }
   },
   template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
     <span class="usage-acct" v-if="!phone && view.account" :title="view.account.email"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></span>
@@ -65,7 +63,6 @@ export const UsageBar = {
         </span>
       </span>
       <button type="button" class="usage-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" :aria-label="USAGE_TEXT.recalc" :title="phone ? view.recalc.title : null" :aria-describedby="phone ? null : uid + '-recalc'" @click.stop="onRecalc"><usage-icon name="refresh"></usage-icon><i class="usage-dot" v-if="view.recalc.stale" aria-hidden="true"></i><span class="usage-hover is-end" :id="uid + '-recalc'" role="tooltip" v-if="!phone">{{ view.recalc.title }}</span></button>
-      <span class="usage-bubble" v-if="hint">{{ hint }}</span>
     </template>
   </div>`,
 }
@@ -93,8 +90,8 @@ export const UsageSheet = {
       </template>
       <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
       <p class="usage-sheet-small" v-if="view.stale">{{ view.stale.title.replace('，按一下重新計算', '') }}</p>
+      <p class="usage-sheet-small" v-if="view.recalc.blocked">{{ view.recalc.hint.text }}</p>
       <button type="button" class="usage-sheet-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" @click="onRecalc"><usage-icon name="refresh"></usage-icon>{{ USAGE_TEXT.recalc }}</button>
-      <p class="usage-sheet-small" v-if="view.recalc.disabled && !view.recalc.busy">{{ view.recalc.title }}</p>
     </template>
   </div>`,
 }

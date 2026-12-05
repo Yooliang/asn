@@ -368,4 +368,3 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-hover.is-end{left:auto;right:-6px;transform:none}
 .usage-hover.is-end::after{left:auto;right:13px;margin-left:0}
 .usage-item:hover>.usage-hover,.usage-item:focus-within>.usage-hover,.usage-recalc:hover>.usage-hover,.usage-recalc:focus-visible>.usage-hover{display:block}
-.usage-bubble{position:absolute;right:0;bottom:calc(100% + 6px);max-width:260px;padding:4px 9px;border-radius:6px;background:var(--usage-hover-bg);color:var(--usage-hover-fg);box-shadow:var(--shadow-pop);white-space:normal;z-index:5}

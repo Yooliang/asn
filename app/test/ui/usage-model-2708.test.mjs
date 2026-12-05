@@ -70,6 +70,14 @@ test('非本機的夥伴：重新計算鈕變灰並白話說明要到那台電�
   assert.equal(usageView(friend(), { isLocal: true }).recalc.disabled, false)
 })
 
+test('按灰鈕要說的那一句（recalc.hint）：計算中＝ok「計算中…」、不在這台＝fail「要在這位夥伴所在的電腦上才能重新計算」（太舊也只這一句）；能按就沒有', () => {
+  assert.deepEqual(usageView(friend(), { local: { running: true, error: '' } }).recalc.hint, { kind: 'ok', text: '計算中…' })
+  assert.deepEqual(usageView(friend(), { isLocal: false }).recalc.hint, { kind: 'fail', text: '要在這位夥伴所在的電腦上才能重新計算' })
+  const old = usageView(friend({}, usage({ ageSec: 7200 })), { isLocal: false }).recalc
+  assert.match(old.title, /資料是 2 小時前的.*要在這位夥伴所在的電腦上才能重新計算/); assert.equal(old.hint.text, USAGE_TEXT.recalcRemote, '停住提示可以帶太舊的說明，按一下的那句只講為什麼不能按')
+  assert.equal(usageView(friend()).recalc.hint, null); assert.equal(usageView(friend({}, usage({ ageSec: 7200 }))).recalc.hint, null)
+})
+
 test('沒有用量資料（舊後台、Codex、Gemini）：只有帳號與「無用量資料」，不放空欄位、不放 0', () => {
   for (const f of [friend({}, null), friend({ engine: 'codex' }), friend({ engine: 'gemini' }), friend({}, { ...usage(), has: false })]) {
     const v = usageView(f, { account: { vendor: 'codex', email: 'x@example.test' } })
