@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { CONTEXT_CALL_PCT, USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { runRecalc } from '../../ui/lib/usage/usage-recalc.mjs'
 import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/usage-pref.mjs'
 import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
@@ -30,8 +30,8 @@ test('累積 token 寫法：1,680,000＝「168 萬」、不足一萬照原數、
   assert.equal(fmtTokens(null), ''); assert.equal(fmtTokens(-5), ''); assert.equal(fmtTokens('x'), '')
 })
 
-test('琥珀色（hot）與自動交接同一個規則：輪數＝已壓縮次數＋1 ≥ N 就到了（已壓縮 N-1 次起）；邊界 N-2 不亮、N-1 亮、N 亮；提示講請交接；沒有數字就沒有這一項、不放 0', () => {
-  const at = (compact, N) => usageView(friend({}, usage({ compact, compactLimit: N }))).compact
+test('琥珀色（hot）與自動交接同一個規則：用量 91% 時，輪數＝已壓縮次數＋1 ≥ N 就到了（已壓縮 N-1 次起）；邊界 N-2 不亮、N-1 亮、N 亮；提示講請交接；沒有數字就沒有這一項、不放 0（用量條件與沒讀數的路徑見 usage-compact-hot-2728.test.mjs）', () => {
+  const at = (compact, N) => usageView(friend({ contextPct: 91 }, usage({ compact, compactLimit: N }))).compact
   for (const N of [2, 3, 4, 10]) {
     assert.equal(at(N - 2, N).hot, false, `N=${N}：已壓縮 N-2 次還沒到`)
     assert.equal(at(N - 1, N).hot, true, `N=${N}：已壓縮 N-1 次＝第 N 輪，用量再滿就交接，要亮（設定頁寫「壓縮過 N-1 次」）`)
@@ -42,7 +42,7 @@ test('琥珀色（hot）與自動交接同一個規則：輪數＝已壓縮次�
   const hot = at(3, 4)
   assert.equal(hot.hot, true); assert.equal(hot.title, '已壓縮 3 次，請交接'); assert.equal(hot.text, '3', '條上只有數字，沒有「請交接」')
   assert.equal(at(2, 4).title, '已壓縮 2 次', '還沒到的提示只講次數')
-  assert.equal(usageView(friend({}, usage({ compact: 5, compactLimit: null }))).compact.hot, false, '沒設上限不換色')
+  assert.equal(usageView(friend({ contextPct: 91 }, usage({ compact: 5, compactLimit: null }))).compact.hot, false, '沒設上限不換色（用量已 91% 也一樣）')
   const unk = usageView(friend({}, usage({ compact: null }))).compact
   assert.equal(unk.text, '—', '次數不明畫「—」，不放 0'); assert.equal(unk.hot, false); assert.equal(unk.n, null)
   assert.equal(usageView(friend({}, usage({ compact: undefined }))).compact.text, '—')
@@ -79,11 +79,16 @@ test('非本機的夥伴：校準數字鈕變灰並白話說明要到那台電�
   assert.equal(usageView(friend(), { isLocal: true }).recalc.disabled, false)
 })
 
-test('輪數規則與 Rust 自動交接一致（兩種語言沒辦法共用函式，讀 Rust 原始碼確認 round_of 仍是 count＋1、叫交接的條件仍是輪數 ≥ N）', () => {
+test('輪數規則與 Rust 自動交接一致（兩種語言沒辦法共用函式，讀 Rust 原始碼確認 round_of 仍是 count＋1、叫交接的條件仍是輪數 ≥ N 而且用量 ≥ 90；沒讀數只看次數；90 這個數字也相同）', () => {
   const rs = fs.readFileSync(new URL('../../src-tauri/src/bridge/compact.rs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(rs, /pub fn round_of\(count: u32\) -> u32 \{\n    count\.saturating_add\(1\)\n\}/, 'Rust 的輪數不是已壓縮次數＋1 了：usage-model.mjs 的 compactRound 與設定頁說明要一起改')
   const gauge = fs.readFileSync(new URL('../../src-tauri/src/bridge/compact/gauge.rs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  assert.match(gauge, /Gauge::Pct\(p\) => round_of\(count\) >= n && p >= CONTEXT_CALL_PCT/, 'Rust 叫交接的條件變了：用量列的琥珀色規則要一起改')
+  assert.match(gauge, /Gauge::Pct\(p\) => round_of\(count\) >= n && p >= CONTEXT_CALL_PCT/, 'Rust 叫交接的條件變了：用量列的琥珀色規則（usage-model.mjs 的 isCompactHot）要一起改')
+  assert.match(gauge, /Gauge::Missing => count >= n,/, 'Rust 沒讀數時的條件變了（已壓縮次數 ≥ N）：isCompactHot 沒讀數那一條要一起改')
+  assert.match(gauge, /Gauge::Stale => false,/, 'Rust 的「讀數太舊先不叫」變了：畫面端對不上這一條，要重新評估 isCompactHot')
+  const pct = rs.match(/pub const CONTEXT_CALL_PCT: u8 = (\d+);/)
+  assert.ok(pct, 'Rust 的 CONTEXT_CALL_PCT 找不到了')
+  assert.equal(CONTEXT_CALL_PCT, Number(pct[1]), `用量門檻不同：Rust 是 ${pct[1]}、畫面是 ${CONTEXT_CALL_PCT}，兩邊要一起改`)
 })
 
 test('按灰鈕要說的那一句（recalc.hint）：計算中＝ok「計算中…」、不在這台＝ok（一般提示色，不是出錯）「要在這位夥伴所在的電腦上才能校準」（太舊也只這一句）；能按就沒有', () => {

@@ -15,7 +15,8 @@ impl Core {
 
     /// 送名單時要帶的用量列（只留名單上的視窗）。節流：巡檢換了新一輪、或距上次帶出已 55 秒以上才帶，
     /// 其他時候回空（夥伴同步就不多這個欄位，後台沿用上次的值）。
-    /// 壓縮次數還不知道的視窗先不帶：後台收的是數字，不能拿 0 充數；巡檢數過一輪後就會帶
+    /// 壓縮次數還不知道的視窗先不帶：後台收的是數字，不能拿 0 充數；巡檢數過一輪後就會帶。
+    /// 每列另帶 `compact_limit`（設定的自動交接次數，沒開自動交接就不帶；#2728）。節流不動：改了次數，最晚下一個節流間隔到後台
     pub(super) fn usage_report_rows(&mut self, now: u64) -> Vec<serde_json::Value> {
         let generation = crate::bridge::usage_totals::published_gen();
         if !usage_send_due(generation, self.usage_sent_gen, now, self.usage_sent_at) {
@@ -24,8 +25,40 @@ impl Core {
         self.usage_sent_gen = generation;
         self.usage_sent_at = now;
         let live: Vec<String> = usage_targets(&self.reportable_windows()).into_iter().map(|t| t.1).collect();
-        crate::bridge::usage_totals::published_rows(now).into_iter().filter(|r| r.compact.is_some() && live.iter().any(|s| *s == r.session_id)).filter_map(|r| serde_json::to_value(r).ok()).collect()
+        let rows: Vec<serde_json::Value> = crate::bridge::usage_totals::published_rows(now).into_iter().filter(|r| r.compact.is_some() && live.iter().any(|s| *s == r.session_id)).filter_map(|r| serde_json::to_value(r).ok()).collect();
+        with_compact_limit(rows, self.compact_limit())
     }
+
+    /// 這台設定的自動交接次數（#2728）：沒開自動交接是 None。讀設定的方式與 compact_notice.rs 的巡檢一樣
+    /// （讀不到資料夾＝預設：開著、3 次），所以這裡帶出去的數字就是自動交接實際用的那個
+    fn compact_limit(&self) -> Option<u32> {
+        let (off, n) = match self.cfg.data_dir.as_ref().map(|d| crate::bridge::read_settings(d)) {
+            Some(s) => (s.compact_handoff_off, s.compact_handoff_n),
+            None => (false, crate::bridge::compact::N_DEFAULT),
+        };
+        compact_limit_of(off, n)
+    }
+}
+
+/// 設定 → 要帶的次數：沒開自動交接（`compact_handoff_off` 為真）是 None，不是 0
+fn compact_limit_of(handoff_off: bool, n: u32) -> Option<u32> {
+    (!handoff_off).then_some(n)
+}
+
+/// 每一列用量多帶 `compact_limit`＝自動交接設的次數（#2728）：手機與別台電腦上的夥伴，畫面要靠後台帶來的這個數字才知道「到了自動交接的輪沒有」。
+/// `limit` 是 None（沒開自動交接）就一列都不加這個欄位——不是帶 0，後台與畫面把「沒帶」當沒有；有值就夾進設定頁的範圍（`compact::clamp_n`，2～10）再帶，
+/// 送出去的一定在範圍內。列不是物件（理論上不會有）原樣放過、不 panic。原有欄位一個都不動。純函式，不碰檔案
+fn with_compact_limit(rows: Vec<serde_json::Value>, limit: Option<u32>) -> Vec<serde_json::Value> {
+    let Some(n) = limit else { return rows };
+    let n = crate::bridge::compact::clamp_n(Some(i64::from(n)));
+    rows.into_iter()
+        .map(|mut row| {
+            if let Some(obj) = row.as_object_mut() {
+                obj.insert("compact_limit".to_string(), serde_json::json!(n));
+            }
+            row
+        })
+        .collect()
 }
 
 /// 距上次帶出多久就再帶一次（毫秒）：比巡檢間隔（30 秒）稍短，後台的「資料太舊」判斷不會被節流拉長
@@ -94,5 +127,67 @@ mod tests {
         for need in ["spawn_round(", "refresh_all(", "*p = (now_ms, p.1 + 1, rows);", "LAST_MS.store(now_ms"] {
             assert!(body.contains(need), "usage_totals::tick 少了 {need}");
         }
+    }
+
+    /// 一列真的用量列（和橋實際帶出去的同一個型別、同一套欄位名）
+    fn row(sid: &str) -> serde_json::Value {
+        serde_json::to_value(crate::bridge::usage_totals::WindowRow { session_id: sid.into(), new_tokens: 10, output_tokens: 20, cache_read_tokens: 30, sub_tokens: 4, compact: Some(2), age_s: 5 }).unwrap()
+    }
+
+    #[test]
+    fn 開自動交接_每一列都帶_compact_limit_原有欄位不動() {
+        let rows = vec![row("sess-aaaa"), row("sess-bbbb")];
+        let out = with_compact_limit(rows.clone(), Some(4));
+        assert_eq!(out.len(), 2);
+        for (o, before) in out.iter().zip(rows.iter()) {
+            assert_eq!(o["compact_limit"], serde_json::json!(4), "每一列都帶設定的次數");
+            let mut rest = o.clone();
+            rest.as_object_mut().unwrap().remove("compact_limit");
+            assert_eq!(&rest, before, "除了多一個 compact_limit，其他欄位一個都沒動");
+        }
+        for key in ["session_id", "new_tokens", "output_tokens", "cache_read_tokens", "sub_tokens", "compact", "age_s"] {
+            assert!(out[0].get(key).is_some(), "原有欄位 {key} 還在");
+        }
+        assert_eq!(out[1]["session_id"], serde_json::json!("sess-bbbb"));
+        assert_eq!(out[0]["compact"], serde_json::json!(2), "壓縮次數是另一個欄位，不被 compact_limit 蓋掉");
+    }
+
+    #[test]
+    fn 沒開自動交接_整個欄位不帶_不是帶_0() {
+        let rows = vec![row("sess-aaaa"), row("sess-bbbb")];
+        assert_eq!(compact_limit_of(true, 5), None, "設定關掉：沒有次數");
+        assert_eq!(compact_limit_of(false, 5), Some(5), "設定開著：就是設定的次數");
+        let out = with_compact_limit(rows.clone(), compact_limit_of(true, 5));
+        assert_eq!(out, rows, "沒開就一個字都不改");
+        assert!(out.iter().all(|r| r.get("compact_limit").is_none()), "鍵不存在，連 null 與 0 都不放");
+    }
+
+    #[test]
+    fn 次數在範圍邊界照帶_範圍外夾進_2到10() {
+        use crate::bridge::compact::{N_MAX, N_MIN};
+        for (given, want) in [(N_MIN, N_MIN), (N_MAX, N_MAX), (3, 3), (0, N_MIN), (1, N_MIN), (N_MAX + 1, N_MAX), (u32::MAX, N_MAX)] {
+            let out = with_compact_limit(vec![row("sess-aaaa")], Some(given));
+            assert_eq!(out[0]["compact_limit"], serde_json::json!(want), "給 {given}：送出的要在 2～10 以內");
+        }
+    }
+
+    #[test]
+    fn 列不是物件或沒有列_不_panic_也不亂改() {
+        assert!(with_compact_limit(Vec::new(), Some(4)).is_empty(), "沒有列：還是沒有列");
+        let odd = vec![serde_json::Value::Null, serde_json::json!(7), serde_json::json!("x"), serde_json::json!([1, 2]), row("sess-aaaa")];
+        let out = with_compact_limit(odd.clone(), Some(4));
+        assert_eq!(out.len(), odd.len());
+        assert_eq!(&out[..4], &odd[..4], "不是物件的列原樣放過");
+        assert_eq!(out[4]["compact_limit"], serde_json::json!(4), "旁邊的物件列照帶");
+    }
+
+    /// 接線釘住（純函式測試看不到「整行呼叫被拿掉」或欄位名改錯）：用量列要把設定的次數帶進每一列，鍵名要和後台收的 `compact_limit` 一樣
+    #[test]
+    fn 守門_用量列帶_compact_limit() {
+        let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/usage_tick.rs")).replace("\r\n", "\n");
+        let body = src.split("fn usage_report_rows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+        assert!(body.contains("with_compact_limit(rows, self.compact_limit())"), "usage_report_rows 要把設定的自動交接次數帶進每一列");
+        assert!(src.contains(r#"obj.insert("compact_limit".to_string(), serde_json::json!(n))"#), "欄位名要是 compact_limit（後台 asn_relay_partner_usage_put 收的名字）");
+        assert!(src.contains("(!handoff_off).then_some(n)"), "沒開自動交接要不帶，不能改成帶 0");
     }
 }
