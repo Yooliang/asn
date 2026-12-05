@@ -11,16 +11,17 @@ import { deskMe } from './smoke-me.mjs'
 import { fid } from './smoke-codes.mjs'
 
 const TERM_FAKE_SCREEN_GUARD_JS = `if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };`
-const NO_AGAIN_GUARD_JS = `if (!again) return { ok: false, why: '狀態列沒有「重新看」按鈕' };`
+// 條上沒有任何按鈕（開發紀律四之二）：要結束打字或重新看，都用功能列的「終端」切換（關掉再打開）
+const NO_BAR_BUTTON_GUARD_JS = `if (vis('.chatpane .typing button').length) return { ok: false, why: '狀態列上不該有任何按鈕：' + vis('.chatpane .typing button').map(b => b.textContent.trim()).join('、') };`
+const TOGGLE_TERM_JS = `const toggleTerm = async () => { entry.click(); await sleep(400); };`
 const CONNECTING_NOTE_GUARD_JS = `if (!note || !note.textContent.includes('正在連到那台電腦')) return { ok: false, why: '送出後沒有疊「正在連到那台電腦」' };`
 const PLACEHOLDER_TERM_GUARD_JS = `if ((vis('.chatpane .compose-row textarea')[0] || {}).placeholder?.includes('會直接打進')) return { ok: false, why: '已結束時提示字還是打進終端' };`
 const WAIT_SNAP_GUARD_JS = `if (document.querySelector('.term-wait-snap')) return { ok: false, why: '等待時還在用純文字墊圖（.term-wait-snap），顏色會不見' };`
-const GO_LABEL_GUARD_JS = `if (goNow().trim() !== '傳送') return { ok: false, why: '已結束、還沒按「重新看」時輸入框要退回「傳送」：' + goNow() };`
+const GO_LABEL_GUARD_JS = `if (goNow().trim() !== '傳送') return { ok: false, why: '已結束、還沒用「終端」切換重新看時輸入框要退回「傳送」：' + goNow() };`
 const TABS_TWO_GUARD_JS = `if (tabs().length < 2) return { ok: false, why: '分頁不到兩個：' + tabs().length };`
-const LOST_AGAIN_GUARD_JS = `if (vis('.term-view-lost button').some(b => b.textContent.trim() === '再看一次')) return { ok: false, why: '終端區還有「再看一次」，和狀態列的「重新看」重複' };`
+const LOST_AGAIN_GUARD_JS = `if (vis('.term-view-lost button').some(b => b.textContent.trim() === '再看一次')) return { ok: false, why: '終端區還有「再看一次」（電腦版離開太久而結束時，重新看只用「終端」切換）' };`
 
 const TA_JS = `const ta = document.querySelector('.chatpane .compose-row textarea');`
-const AGAIN_JS = `const again = vis('.chatpane .typing button').find(b => b.textContent.trim() === '重新看');`
 const CORE_JS = `const core = globalThis.__TAURI__.core, orig = core.invoke;`
 const GONOW_JS = `const goNow = () => (vis('.chatpane .compose-row button[type=submit]')[0] || {}).textContent || '';`
 const NOTE_JS = `const note = await wait(() => document.querySelector('.term-wait-note'));`
@@ -184,18 +185,18 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     ${TYPE_LS_JS}
     await sleep(50);
     go.click();
-    if (!(await wait(() => document.querySelector('.typing')?.textContent.includes('打字：')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
+    if (!(await wait(() => document.querySelector('.typing')?.textContent.includes('遠端打字・')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
     ${SENT_JS}
     if (!(await wait(() => sent().length >= 2))) return { ok: false, why: '輸入框的字沒有送進終端：' + JSON.stringify(sent()) };
     if (sent()[0] !== 'ls' || sent()[1] !== String.fromCharCode(13)) return { ok: false, why: '送進終端的不是「整句＋Enter」：' + JSON.stringify(sent()) };
     if (ta.value !== '') return { ok: false, why: '送出後輸入框沒有清空：' + ta.value };
     if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '打字的終端畫面沒有出現假畫面的字' };
-    // 同時有語音提示：按麥克風（假的語音引擎已就緒、瀏覽器沒有麥克風，會留下一句提示）。打字中的警示與「結束打字」不能被語音提示蓋掉
+    // 同時有語音提示：按麥克風（假的語音引擎已就緒、瀏覽器沒有麥克風，會留下一句提示）。打字中的警示（優先級最高）不能被語音提示蓋掉
     const mic = document.querySelector('.chatpane .compose-row .tool.mic');
     if (!mic) return { ok: false, why: '找不到麥克風按鈕' };
     mic.click();
-    const extra = await wait(() => document.querySelector('.chatpane .typing .typing-extra'), 60);
-    if (!extra) return { ok: false, why: '按麥克風後狀態列沒有語音提示（要和打字中並列）：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
+    await sleep(500);
+    if (!(document.querySelector('.chatpane .typing')?.textContent || '').includes('遠端打字・')) return { ok: false, why: '按麥克風後，打字中的警示被語音提示蓋掉了：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
   }
   await sleep(400);
   const bar = document.querySelector('.chatpane .typing');
@@ -206,7 +207,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   if (!bar || !msgBox || !pane) return { ok: false, why: '找不到狀態列、訊息框或對話區' };
   // (a) 終端上方沒有「正在看／正在打字」那一條
   if (document.querySelector('.term-remote-bar') || document.querySelector('.term-remote-typing')) return { ok: false, why: '終端上方還有狀態那一條（term-remote-bar）' };
-  const above = [...view.querySelectorAll('p')].find(p => /正在看|正在「/.test(p.textContent));
+  const above = [...view.querySelectorAll('p')].find(p => /正在看|遠端打字/.test(p.textContent));
   if (above) return { ok: false, why: '終端區裡還有狀態文字：' + above.textContent.slice(0, 40) };
   // (b) 狀態列的文字（在視窗最下面，在訊息框的下方）
   const text = bar.textContent.trim();
@@ -214,11 +215,11 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   if (kind === 'watch' && (/只能看|正在看/.test(text) || bar.classList.contains('typing-info'))) return { ok: false, why: '只看畫面時不該再有藍色狀態列（#1865）：' + text.slice(0, 60) };
   if (/只能看/.test(document.body.textContent)) return { ok: false, why: '畫面上還有「只能看」（#1865）' };
   if (kind === 'typing') {
-    if (!/正在「.+」上「.+」打字/.test(text)) return { ok: false, why: '狀態列沒有打字中的文字：' + text.slice(0, 60) };
+    if (!/遠端打字・.+（.+）・含回答權限框/.test(text)) return { ok: false, why: '狀態列沒有打字中的文字：' + text.slice(0, 60) };
     if (!bar.classList.contains('typing-danger')) return { ok: false, why: '打字中的狀態列沒有醒目樣式（typing-danger）：' + bar.className };
     const cs = getComputedStyle(bar);
     if (cs.backgroundColor !== 'rgb(122, 13, 13)' || cs.color !== 'rgb(255, 255, 255)') return { ok: false, why: '打字中的狀態列不是深紅底白字：' + cs.backgroundColor + ' / ' + cs.color };
-    if (![...bar.querySelectorAll('button')].some(b => b.textContent.includes('結束打字'))) return { ok: false, why: '打字中的狀態列沒有「結束打字」' };
+    if (bar.querySelector('button')) return { ok: false, why: '打字中的狀態列上不該有按鈕（結束打字用功能列的「終端」切換）：' + bar.textContent.trim().slice(0, 60) };
   }
   // 窄視窗也不能把狀態文字截掉
   if (bar.scrollWidth > bar.clientWidth + 1) return { ok: false, why: '狀態列的文字被截掉：' + bar.scrollWidth + ' > ' + bar.clientWidth };
@@ -275,7 +276,7 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
     ${TYPE_LS_JS}
     await sleep(50);
     ta.closest('form').querySelector('button[type=submit]').click();
-    if (!(await wait(() => barOf().includes('打字：')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + barOf().slice(0, 60) };
+    if (!(await wait(() => barOf().includes('遠端打字・')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + barOf().slice(0, 60) };
   }
   const starts = calls('term_view_remote_start'), stops = calls('term_view_remote_stop');
   tabs()[1].click();
@@ -287,29 +288,29 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
   tabs()[0].click();
   if (kind === 'typeaway') {
     if (!(await wait(() => barOf().includes('已結束打字')))) return { ok: false, why: '切回來狀態列沒有「已結束打字」：' + barOf().slice(0, 60) };
-    ${AGAIN_JS}
-    ${NO_AGAIN_GUARD_JS}
+    ${NO_BAR_BUTTON_GUARD_JS}
     ${LOST_AGAIN_GUARD_JS}
     ${GONOW_JS}
     ${GO_LABEL_GUARD_JS}
     ${PLACEHOLDER_TERM_GUARD_JS}
     await sleep(800);
-    if (calls('term_view_remote_start') !== starts) return { ok: false, why: '切回來自動重新發起了（要等本人按「重新看」）：start 次數 ' + starts + ' → ' + calls('term_view_remote_start') };
-    if (barOf().includes('打字：') || vis('.term-remote-input').length) return { ok: false, why: '切回來還殘留打字：' + barOf().slice(0, 60) };
-    again.click();
-    if (!(await wait(() => calls('term_view_remote_start') === starts + 1))) return { ok: false, why: '按「重新看」沒有發起' };
-    if (!(await wait(() => goNow().trim() === '送出'))) return { ok: false, why: '按「重新看」後輸入框沒有回到「送出」：' + goNow() };
+    if (calls('term_view_remote_start') !== starts) return { ok: false, why: '切回來自動重新發起了（要等本人用「終端」切換）：start 次數 ' + starts + ' → ' + calls('term_view_remote_start') };
+    if (barOf().includes('遠端打字・') || vis('.term-remote-input').length) return { ok: false, why: '切回來還殘留打字：' + barOf().slice(0, 60) };
+    ${TOGGLE_TERM_JS}
+    await toggleTerm(); await toggleTerm();   // 關掉再打開＝重新看
+    if (!(await wait(() => calls('term_view_remote_start') === starts + 1))) return { ok: false, why: '用「終端」切換關掉再打開沒有重新發起' };
+    if (!(await wait(() => goNow().trim() === '送出'))) return { ok: false, why: '重新看之後輸入框沒有回到「送出」：' + goNow() };
   }
   if (kind === 'expired') {
     if (!(await wait(() => barOf().includes('已結束觀看（離開超過 5 分鐘）')))) return { ok: false, why: '切回來狀態列沒有「已結束觀看（離開超過 5 分鐘）」：' + barOf().slice(0, 60) };
-    ${AGAIN_JS}
-    ${NO_AGAIN_GUARD_JS}
+    ${NO_BAR_BUTTON_GUARD_JS}
     ${LOST_AGAIN_GUARD_JS}
     ${GONOW_JS}
     ${GO_LABEL_GUARD_JS}
     ${PLACEHOLDER_TERM_GUARD_JS}
-    again.click();
-    if (!(await wait(() => calls('term_view_remote_start') === starts + 1))) return { ok: false, why: '按「重新看」沒有重新發起' };
+    ${TOGGLE_TERM_JS}
+    await toggleTerm(); await toggleTerm();   // 關掉再打開＝重新看
+    if (!(await wait(() => calls('term_view_remote_start') === starts + 1))) return { ok: false, why: '用「終端」切換關掉再打開沒有重新發起' };
   }
   if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '切回來後終端不見了或沒有內容：' + rowsOf().slice(0, 40) };
   ${SC_JS}

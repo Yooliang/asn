@@ -17,8 +17,7 @@ export const WARN_BEFORE_MS = 60_000
 
 export const REMOTE_TEXT = {
   waiting: '等那台電腦回應……',
-  soon: '再 1 分鐘就會結束，要繼續看請結束後再按一次。',
-  stop: '結束',
+  soon: '1 分鐘後結束',
   again: '再看一次',
   failed: '沒有開始。',
 }
@@ -29,7 +28,7 @@ export const REMOTE_STATE_TEXT = {
   pendingTitle: '正在連到那台……',
   pendingHint: '連上後畫面就會出來。',
   endedHint: '要再看，請按「再看一次」。',
-  restartHint: '要再看，請按視窗最下面的「重新看」。',   // 電腦版離開太久而結束：按鈕在狀態列
+  restartHint: '要再看，請把上面的「終端」關掉再打開。',   // 電腦版離開太久而結束：沒有另外的鈕，用「終端」切換（關掉再打開就重新看）
 }
 
 /**
@@ -53,7 +52,7 @@ export function remoteBarState({ phase, soon, note, warn, main, danger }) {
   const base = (phase === 'starting' || phase === 'waiting') ? { text: main.waiting, level: 'ask' } : (main.active ? { text: main.active, level: danger ? 'danger' : 'info' } : null)
   // 正在看（只看畫面）不佔狀態列：看的是哪台哪位寫在輸入框的提示字（#1865）；快到期的提醒照舊出現
   if (!base) return soon ? { text: REMOTE_TEXT.soon, level: 'warn' } : null
-  return soon ? { text: `${base.text} ${REMOTE_TEXT.soon}`, level: base.level === 'danger' ? 'danger' : 'warn' } : base
+  return soon ? { text: `${base.text}・${REMOTE_TEXT.soon}`, level: base.level === 'danger' ? 'danger' : 'warn' } : base
 }
 
 /** 這位夥伴能不能從這台看：電腦版、別台電腦的、不是離線、那台在本人帳號底下而且這台能發起（avail＝電腦端回的 true／false／null） */

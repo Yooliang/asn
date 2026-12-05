@@ -236,7 +236,8 @@ export function useOpsRequests({
       await core.refreshRoster()
       showResult('ok', r.text)
     }
-    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), onDone: d => { void afterOpDone(d) } })
+    // 失敗：那位夥伴的對話正開著（底部那一條看得到）就留在那一條上；從名單長按叫出選單、對話沒開著時，仍跳結果提示（不會無聲失敗）
+    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => Boolean(f?.id) && f.id === chatFriend.value?.id, onDone: d => { void afterOpDone(d) } })
     async function afterOpDone({ op }) {
       if (op === 'archive' || op === 'unarchive') return
       await core.refreshRoster()   // 狀態與名字變了：重新拉名單；對話鍵是夥伴代號，改名不換鍵，進度、釘選與正在看的對話都不用搬

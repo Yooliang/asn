@@ -82,15 +82,16 @@ export const CHATPANE_TEMPLATE = `
                 <template v-else>
                   <div class="att" v-for="p in imgsOf(m)" :key="p.id">
                     <att-photo :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :title="photoTitle(p)" :big-text="picBig(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
-                    <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems" :off="picActs(p) === 'off'" :note="picNote(p)" :label="'照片：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
+                    <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems(p)" :off="picActs(p) === 'off'" :note="picNote(p)" :label="'照片：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
                   </div>
                 </template>
-                <template v-for="p in filesOf(m)" :key="p.id">
+                <div class="att" v-for="p in filesOf(m)" :key="p.id">
                   <button type="button" class="filecard" :class="{ gone: expired(p) }" :title="photoTitle(p)" :aria-label="'檔案：' + photoTitle(p) + (expired(p) ? '（已過期）' : '，點一下下載並另存')" :disabled="expired(p) || !photoApi" @click="openPhoto(p)">
                     <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6z" fill="#fff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M14.5 2.5V7H19" fill="none" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/></svg>
                     <span class="fc-text"><span class="fc-name">{{ p.name }}</span><span class="fc-sub">{{ expired(p) ? '已過期，檔案已刪除' : formatBytes(p.bytes) + '　點一下下載並另存' }}</span></span>
                   </button>
-                </template>
+                  <att-actions v-if="photoApi && fileItems(p).length" :items="fileItems(p)" :label="'檔案：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
+                </div>
               </div>
             </div>
           </div>
@@ -201,16 +202,9 @@ export const CHATPANE_TEMPLATE = `
     <button class="dp-fold-strip" type="button" v-if="collapsed" @click="$emit('toggle-dp')" :disabled="foldLocked" :aria-label="foldTip" :aria-expanded="false" :title="foldTip">{{ barArrow }}</button>
   </aside>
   </div>
-  <div class="typing" :class="barClass" role="status" @pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease">
-    <template v-if="remoteBar && remoteBar.level === 'danger'">{{ remoteBar.text }}<button v-if="remoteBar.stoppable" class="aero-btn" type="button" @click="stopTyping">{{ INPUT_TEXT.stop }}</button><span class="typing-extra" v-if="voiceNote"> {{ voiceNote }}</span><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="voiceNote">{{ voiceNote }}<span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="barFirst">{{ remoteBar.text }}<button v-if="remoteBar.restartable" class="aero-btn" type="button" @click="restartView">{{ GRACE_AGAIN_LABEL }}</button><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="photoMsg && savedHere">{{ photoMsg }}<button class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
-    <template v-else-if="opLine">{{ opLine.text }}</template>
-    <template v-else-if="remoteBar">{{ remoteBar.text }}</template>
-    <template v-else-if="jumpNote">{{ jumpNote }}</template>
-    <template v-else-if="photoMsg">{{ photoMsg }}<button v-if="savedHere" class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
-    <template v-else-if="showWaiting">✎ 已送出，等對方回信…</template>
+  <!-- 對話底部那一條（開發紀律四之二）：只有兩種內容，有訊息畫訊息（一行、字多了截斷、沒有按鈕），沒有就畫額度列。訊息的先後與時間由 createBarStatus 決定 -->
+  <div class="typing" :class="barLook.classes" role="status" @pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease">
+    <template v-if="barMsg"><span class="bar-text" :title="barMsg.title">{{ barMsg.text }}</span></template>
     <template v-else-if="usageShown"><usage-bar :view="usageV" :phone="phone" @since="usageSince" @recalc="usageRecalc" @open="$emit('usage-open')"></usage-bar></template>
   </div>
   <teleport to="body" :disabled="!callApi">

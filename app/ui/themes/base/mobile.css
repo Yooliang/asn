@@ -339,7 +339,6 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m-chat .composer .aero-btn{align-self:flex-end;min-width:68px;min-height:44px;border-radius:10px;font-size:16px}
 .m-chat .picker{grid-template-columns:repeat(6,1fr);left:8px;right:8px}
 .m-chat .picker button{height:44px;font-size:22px}
-.m-chat .typing{height:auto;min-height:22px}
 .m-body .photo-viewer .aero-btn{min-height:44px;padding:0 16px}
 .m-chat .filecard{min-height:44px}
 .m-chat .att-acts button{min-height:32px;padding:6px 10px}
@@ -524,9 +523,11 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-chat .spk{position:relative}
 .m-chat .spk::after{content:"";position:absolute;inset:-12px -10px}
 
-/* 對話底部用量列（#2708）手機版：單列、長條吃剩餘寬度、觸控目標至少 44；整條可按（升起抽屜）。條上不放鈕（#2731）：重新起算與校準數字都在抽屜裡 */
-.m-body .usage-strip{min-height:44px;padding:0 10px}
-.m-body .usage-bar{min-height:44px;gap:12px;cursor:pointer;font-size:12px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch}
+/* 對話底部用量列（#2708）手機版：單列、長條吃剩餘寬度；整條可按（升起抽屜），高度跟別的底部內容一樣是 --bar-h（擁有者要換內容時高度不變）。條上不放鈕（#2731）：重新起算與校準數字都在抽屜裡 */
+.m-body .usage-strip{padding:0 10px}
+.m-body .usage-bar{gap:12px;cursor:pointer;font-size:12px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch}
+/* 點擊範圍：視覺高度仍是 --bar-h（32px），上下各多 4px 可點（共 40px），手指才點得到；只加點擊範圍、不加視覺高度（畫面規範 4A-2F） */
+.m-body .usage-bar::before{content:"";position:absolute;inset:-4px 0}
 .m-body .usage-grow{display:none}
 .m-body .usage-ctx{flex:1 1 0;width:auto;min-width:112px}
 .m-body .usage-ctx .usage-meter{flex:1 1 auto;width:auto;min-width:40px}

@@ -131,18 +131,16 @@ test('#2177 手機：ChatPane 收到 opNote 就取代「上次接收訊息」，
 test('#2177 opLineNote：沒有進度回 null、有進度帶夥伴名、失敗接「再按一次就會重試」', () => {
   assert.equal(opLineNote(null), null)
   assert.equal(opLineNote({ name: '小文' }), null)
-  assert.deepEqual(opLineNote({ name: '小文', view: { phase: 'done', done: true, text: '已喚醒。' } }), { phase: 'done', done: true, text: '小文：已喚醒。' })
+  assert.deepEqual(opLineNote({ name: '小文', view: { phase: 'done', done: true, text: '已喚醒。' } }), { phase: 'done', done: true, text: '小文：已喚醒。', record: false, seq: 0 })
   assert.match(opLineNote({ name: '', view: { phase: 'failed', done: true, text: '沒有成功：x' } }).text, /^沒有成功：x，再按一次就會重試$/)
 })
-
 test('#2177 守門：手機與電腦只有一份畫面（chatpane 的 .typing）；獨立的進度列只剩終端分頁與名單頁在用', () => {
   const chat = jsSource('ui/lib/chat/chatpane.mjs'), html = read('ui/pages/m/m.html'), css = styleCss() + read('ui/themes/base/mobile.css')
-  assert.match(chat, /<template v-else-if="opLine">\{\{ opLine\.text \}\}<\/template>\s*\n\s*<template v-else-if="remoteBar">/, '進度之後才是純資訊的遠端狀態')
-  assert.ok(chat.indexOf('v-else-if="barFirst"') < chat.indexOf('v-else-if="opLine"') && chat.indexOf('v-else-if="voiceNote"') < chat.indexOf('v-else-if="opLine"'), '要動手的提示排在進度前面')
+  assert.match(chat, /<template v-if="barMsg"><span class="bar-text" :title="barMsg\.title">\{\{ barMsg\.text \}\}<\/span><\/template>\s*\n\s*<template v-else-if="usageShown">/, '條上只有兩種：訊息（先後由固定函式決定）、額度列')
   assert.match(chat, /@pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease"/, '用 pointer 事件')
   assert.doesNotMatch(chat, /@mouseenter="opHold"|@touchstart\.passive="opHold"/)
   assert.doesNotMatch(css.match(/\.typing\.typing-op\{[^}]*\}/)[0] + css.match(/\.typing-op\.is-failed\{[^}]*\}/)[0] + css.match(/\.typing-op\.is-done\{[^}]*\}/)[0], /#[0-9a-fA-F]{3,6}/, '亮色底色用既有的顏色變數')
-  assert.ok(chat.indexOf('v-else-if="opLine"') < chat.indexOf('v-else-if="usageShown"'), '進度排在用量列之前')
+  assert.ok(chat.indexOf('v-if="barMsg"') < chat.indexOf('v-else-if="usageShown"'), '訊息（含進度）排在用量列之前')
   assert.doesNotMatch(chat, /上次接收訊息是/, '「上次接收訊息」已由用量列取代（#2708）')
   assert.doesNotMatch(html, /m-ops-run/); assert.doesNotMatch(css, /m-ops-run/)
   assert.match(css, /\.typing\.typing-op\{[^}]*var\(--fs-2\)/, '樣式用變數')
@@ -158,32 +156,33 @@ const mountShell = async propsFn => { const m = mountComponent(Shell, propsFn); 
 const setBar = (m, s) => cp.setRemoteBar('view', s)
 const cls = m => lines(m)[0].className
 
-test('#2177 優先順序：危險提示最優先，進度字附在後面，不整個藏起來', async () => {
+test('#2177 優先順序（改由固定函式決定）：打字警示（90）蓋住進度（40）；條上一行字、沒有按鈕；警示撤回後進度還在', async () => {
   const m = await mountShell(V => V.reactive({ friend: friend('小文'), log: [], opNote: NOTE, noBar: true }))
   try {
     setBar(m, { level: 'danger', text: '正在別台打字', stoppable: true }); await settle(m)
     assert.equal(lines(m).length, 1)
-    assert.match(text(m), /^正在別台打字.*小文：已喚醒，視窗開好了。$/)
+    assert.equal(text(m), '正在別台打字', '只顯示最優先的那一則，不再把進度字接在後面')
     assert.match(cls(m), /typing-danger/); assert.doesNotMatch(cls(m), /typing-op/)
-    assert.ok(lines(m)[0].querySelector('button'), '停止鈕還在')
+    assert.equal(lines(m)[0].querySelector('button'), null, '沒有結束打字的鈕（要結束用「終端」切換）')
+    setBar(m, null); await settle(m)
+    assert.equal(text(m), NOTE.text, '警示沒了，被蓋住的進度露出來')
   } finally { m.unmount() }
 })
 
-test('#2177 優先順序：ask／warn 與帶按鈕的遠端提示排在進度前面（按鈕還在、只掛一組 class），進度字附在後面', async () => {
+test('#2177 優先順序：ask／warn 的遠端提示（60）蓋住進度（40），只掛一組 class、沒有按鈕（連 restartable 也沒有「重新看」）', async () => {
   const m = await mountShell(V => V.reactive({ friend: friend('小文'), log: [], opNote: NOTE, noBar: true }))
   try {
-    for (const bar of [{ level: 'ask', text: '對方要你回答' }, { level: 'warn', text: '連線不穩', restartable: true }, { level: 'info', text: '看著畫面', restartable: true }]) {
+    for (const bar of [{ level: 'ask', text: '對方要你回答' }, { level: 'warn', text: '連線不穩', restartable: true }]) {
       setBar(m, bar); await settle(m)
       assert.equal(lines(m).length, 1)
-      assert.ok(text(m).startsWith(bar.text), bar.level + '：提示在前')
-      assert.ok(text(m).endsWith(NOTE.text), bar.level + '：進度字附在後面')
+      assert.equal(text(m), bar.text, bar.level + '：只顯示提示')
       assert.match(cls(m), new RegExp('typing-' + bar.level)); assert.doesNotMatch(cls(m), /typing-op/, '不同時掛兩組')
-      assert.equal(!!lines(m)[0].querySelector('button'), !!bar.restartable, bar.level + '：按鈕照舊')
+      assert.equal(lines(m)[0].querySelector('button'), null, bar.level + '：條上沒有按鈕')
     }
   } finally { m.unmount() }
 })
 
-test('#2177 優先順序：只有純資訊的遠端狀態才讓位給進度；進度結束後資訊狀態回來', async () => {
+test('#2177 優先順序：只有純資訊的遠端狀態（30）才讓位給進度（40）；進度結束後資訊狀態回來', async () => {
   let props
   const m = await mountShell(V => (props = V.reactive({ friend: friend('小文'), log: [], opNote: NOTE, noBar: true })))
   try {
@@ -202,11 +201,15 @@ test('#2177 失敗訊息不會自動清掉；成功的在按住期間不消失�
     const m = await mount(V => basePane(V, friend('小文'), api(status)))
     try {
       await wake(m)
-      await until(m, () => currentResult().kind === 'fail', 8000)
-      assert.match(currentResult().text, /沒有成功.*再按一次就會重試/, '失敗走結果提示（#2704），不再留在最下面那條狀態列')
-      assert.doesNotMatch(text(m), /沒有成功/, '狀態列只留進行中的進度；失敗後恢復成「上次接收訊息」')
-      assert.deepEqual(ft.armed, [], '狀態列沒有排任何自動消失（提示自己的倒數在結果提示元件）')
+      await until(m, () => /沒有成功/.test(text(m)), 8000)
+      assert.match(text(m), /^小文：沒有成功.*再按一次就會重試/, '對話開著、底部那一條看得到：失敗那一行留在條上')
+      assert.match(cls(m), /is-failed/)
+      assert.equal(currentResult().text, '', '不再另外跳結果提示（同一件事只說一次）')
+      assert.deepEqual(ft.armed, [], '條上沒有排任何自動消失：留到下一個結果蓋掉')
       assert.equal(ft.pending.size, 0)
+      const rec = m.emitted('bar-record') ?? []
+      assert.equal(rec.length, 1, '失敗在那位夥伴的對話尾端留一行記錄')
+      assert.equal(rec[0][0].friendId, 'M1/小文'); assert.equal(rec[0][0].tone, 'fail'); assert.match(rec[0][0].text, /^小文：沒有成功/)
       dismissResult()
     } finally { m.unmount() }
     status.value = 'ok'

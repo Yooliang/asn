@@ -107,7 +107,8 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
   assert.match(css(LINE), /--usage-ok:#17803f;--usage-ok-trk:#d4ecdc;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a/)
   assert.match(css(MODERN), /--usage-rb:999px/); assert.match(css(LINE), /--usage-rb:999px/); assert.match(base, /--usage-rb:3px/)
   const b = base.replace(/\s+/g, ' ')
-  assert.match(b, /\.usage-strip\{[^}]*min-height:32px;padding:0 12px/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*min-height:32px/)
+  // 條高由 .typing 的 --bar-h 統一定（不再各寫 32px；見 bottom-bar-height.test.mjs），額度列只留左右內距，用量列撐滿整條
+  assert.match(b, /\.usage-strip\{padding:0 12px/); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*height:100%/)
   assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
   assert.match(b, /\.usage-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
   assert.match(b, /\.usage-meter\.tone-mid\{background:var\(--usage-warn-trk\)\}/, '軌道跟著色階變淡')

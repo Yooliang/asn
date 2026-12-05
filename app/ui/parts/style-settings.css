@@ -294,17 +294,15 @@
 /* 電腦版看別台終端：黑色畫面和下面的訊息框（.compose-main）左右對齊、四周留同樣的間距（--chat-gap）；狀態文字在最下面的狀態列 */
 .term-view.term-desk{padding:var(--chat-gap) var(--chat-gap) 0;border-bottom:0}
 .term-view.term-desk .term-view-screen{border-radius:3px;margin-bottom:var(--chat-gap)}
-/* 最下面的狀態列（.typing）放看／打字別台畫面的狀態：可以折行、顏色跟著等級；打字中最醒目 */
-.typing.typing-remote{height:auto;min-height:22px;white-space:normal;overflow:visible;font-size:13px;font-weight:600}
-.typing-remote .aero-btn{margin-left:8px}
-/* 夥伴操作的進度與結果（#2177）：取代「上次接收訊息」那一行，同一條、同一個位置；電腦與手機共用 */
-.typing.typing-op{height:auto;min-height:var(--sp-5);white-space:normal;overflow:visible;font-size:var(--fs-2);background:var(--panel-head);color:var(--title-fg);overflow-wrap:anywhere}
+/* 最下面的狀態列（.typing）放看／打字別台畫面的狀態：一行、放不下就「…」截尾、顏色跟著等級；打字中最醒目。條上沒有按鈕 */
+.typing.typing-remote{font-size:13px;font-weight:600}
+/* 夥伴操作的進度與結果（#2177）：取代「上次接收訊息」那一行，同一條、同一個位置；電腦與手機共用。跟其他訊息一樣一行、固定 --bar-h，放不下用「…」截尾（完整文字在 title，失敗另留記錄在對話尾端） */
+.typing.typing-op{font-size:var(--fs-2);background:var(--panel-head);color:var(--title-fg)}
 .typing-op.is-failed{background:var(--warn-bg);color:var(--close);font-weight:600}
 .typing-op.is-done{background:var(--panel-soft)}
 .typing-info{background:#e8f0fe;color:#1a3d7c}
 .typing-ask,.typing-warn{background:#fff4ce;color:#5c4400}
 .typing-danger{background:#7a0d0d;color:#fff;font-weight:700;border-top:2px solid #ffcc00}
-.typing-extra{margin-left:8px;font-weight:400}
 /* 強制色彩（高對比）：不靠底色分辨，邊框與文字色都用系統色。
    ASN 只有亮色外觀，這裡不寫跟著作業系統深色模式走的規則（#2189：會讓亮色視窗底部多一條暗色帶） */
 @media (forced-colors: active){

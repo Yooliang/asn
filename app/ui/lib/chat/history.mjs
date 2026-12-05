@@ -2,6 +2,7 @@
 // 聊天紀錄以後台為準：打開對話時向後台取「我和這位夥伴」90 天內的信，本機的 asn-chats.json 只當快取。
 // 合併只「補」本機沒有的信，不改、不刪本機已有的（含系統提示行）；補進來的信不算未讀、不跳提示（人是自己打開對話看的）。
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
+import { barRecordEntry } from '../status/bar-status.mjs'
 import { hasNudge, plain, stripNudge, stripReplyHead, unwrapShell } from './text.mjs'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -39,7 +40,7 @@ export function entriesOf(row, friendNick = '', from = '') {
     }
     out.push(e)
   }
-  if (nudge) out.push(row.dir === 'me' ? { k: 'sys', nudge: true, mine: true, rid, text: '你已傳送震動。', t: row.t } : { k: 'sys', nudge: true, rid, text: `${plain(friendNick)} 傳送了一個震動。`, t: row.t })
+  if (nudge) out.push(row.dir === 'me' ? barRecordEntry({ nudge: true, mine: true, rid, text: '你已傳送震動。', t: row.t }) : barRecordEntry({ nudge: true, rid, text: `${plain(friendNick)} 傳送了一個震動。`, t: row.t }))
   return out
 }
 

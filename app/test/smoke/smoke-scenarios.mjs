@@ -111,7 +111,7 @@ const BASE_SCENARIOS = [
   { name: 'list-term-view-line', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, dterm: true, skin: 'line' }, ready: '#app.win .chatpane .actionbar', probe: DTERM_PROBES.watch, shot: 'list-term-view-line.png' },
   { name: 'm-term-skin-modern', page: 'pages/m/m.html', state: { signedIn: true, mtermview: true, skin: 'modern' }, ready: '#app.m .m-term-switch', probe: MTERMVIEW_PROBES.statusLine, shot: 'm-term-view-modern-412.png' },
   { name: 'm-term-skin-line', page: 'pages/m/m.html', state: { signedIn: true, mtermview: true, skin: 'line' }, ready: '#app.m .m-term-switch', probe: MTERMVIEW_PROBES.statusLine, shot: 'm-term-view-line-412.png' },
-  // 切分頁再切回來：終端還在、有內容、不重新請求同意；離開超過 5 分鐘在到期當下結束（切回來看到「已結束＋重新看」）；打字中離開馬上結束打字
+  // 切分頁再切回來：終端還在、有內容、不重新請求同意；離開超過 5 分鐘在到期當下結束（切回來看到「已結束」，用「終端」切換關掉再打開才重新看）；打字中離開馬上結束打字
   { name: 'list-term-switchback', page: 'pages/list/list.html', state: { signedIn: true, dterm: true, dtermTabs: true }, ready: '#app.win .chatpane .actionbar', probe: DTERM_TAB_PROBES.switchback, shot: 'list-term-switchback-1100.png' },
   { name: 'list-term-expired', page: 'pages/list/list.html', state: { signedIn: true, dterm: true, dtermTabs: true }, ready: '#app.win .chatpane .actionbar', probe: DTERM_TAB_PROBES.expired, shot: 'list-term-expired-1100.png' },
   { name: 'list-term-typeaway', page: 'pages/list/list.html', state: { signedIn: true, dterm: true, dtermTabs: true }, ready: '#app.win .chatpane .actionbar', probe: DTERM_TAB_PROBES.typeaway, shot: 'list-term-typeaway-1100.png' },
