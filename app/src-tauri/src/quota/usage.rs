@@ -496,6 +496,12 @@ impl Scanner {
         self.files.len()
     }
 
+    /// 這個檔現在有沒有快取（測試用）
+    #[cfg(test)]
+    pub(crate) fn is_cached(&self, path: &Path) -> bool {
+        self.files.contains_key(path)
+    }
+
     /// 丟掉這個檔的快取（「重新計算」用：下一次整檔重讀）
     pub fn forget(&mut self, path: &Path) {
         self.files.remove(path);
