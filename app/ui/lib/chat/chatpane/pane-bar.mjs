@@ -29,11 +29,18 @@ export function usePaneBar({ props, emit }) {
  */
 export function useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting }) {
   const { watch } = globalThis.Vue
-  watch(() => (opLine.value ? [fid(), opLine.value.phase, opLine.value.text, opLine.value.record === true].join('\n') : ''), () => {
+  const recordedOps = new Set()   // 已經留過記錄的「夥伴＋第幾次送出」：換到別位夥伴再換回來，同一次的結果不重寫
+  watch(() => (opLine.value ? [fid(), opLine.value.phase, opLine.value.text, opLine.value.record === true, opLine.value.seq ?? 0].join('\n') : ''), () => {
     const n = opLine.value
     if (!n) { bar.withdraw('op'); return }
     const tone = n.phase === 'failed' ? 'fail' : n.phase === 'done' ? 'ok' : 'working'
-    say({ key: 'op', text: n.text, tone, priority: tone === 'fail' ? BAR_PRIORITY.failure : BAR_PRIORITY.progress, seconds: 0, record: n.record })
+    let record = n.record
+    if (record === true && n.seq > 0) {
+      const once = fid() + '\n' + n.seq
+      if (recordedOps.has(once)) record = false
+      else recordedOps.add(once)
+    }
+    say({ key: 'op', text: n.text, tone, priority: tone === 'fail' ? BAR_PRIORITY.failure : BAR_PRIORITY.progress, seconds: 0, record })
   }, { immediate: true })
   watch(() => (voiceNote.value ? fid() + '\n' + voiceNote.value : ''), () => {
     const text = voiceNote.value

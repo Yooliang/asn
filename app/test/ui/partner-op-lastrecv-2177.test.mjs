@@ -131,10 +131,9 @@ test('#2177 手機：ChatPane 收到 opNote 就取代「上次接收訊息」，
 test('#2177 opLineNote：沒有進度回 null、有進度帶夥伴名、失敗接「再按一次就會重試」', () => {
   assert.equal(opLineNote(null), null)
   assert.equal(opLineNote({ name: '小文' }), null)
-  assert.deepEqual(opLineNote({ name: '小文', view: { phase: 'done', done: true, text: '已喚醒。' } }), { phase: 'done', done: true, text: '小文：已喚醒。' })
+  assert.deepEqual(opLineNote({ name: '小文', view: { phase: 'done', done: true, text: '已喚醒。' } }), { phase: 'done', done: true, text: '小文：已喚醒。', record: false, seq: 0 })
   assert.match(opLineNote({ name: '', view: { phase: 'failed', done: true, text: '沒有成功：x' } }).text, /^沒有成功：x，再按一次就會重試$/)
 })
-
 test('#2177 守門：手機與電腦只有一份畫面（chatpane 的 .typing）；獨立的進度列只剩終端分頁與名單頁在用', () => {
   const chat = jsSource('ui/lib/chat/chatpane.mjs'), html = read('ui/pages/m/m.html'), css = styleCss() + read('ui/themes/base/mobile.css')
   assert.match(chat, /<template v-if="barMsg"><span class="bar-text" :title="barMsg\.title">\{\{ barMsg\.text \}\}<\/span><\/template>\s*\n\s*<template v-else-if="usageShown">/, '條上只有兩種：訊息（先後由固定函式決定）、額度列')
@@ -202,11 +201,15 @@ test('#2177 失敗訊息不會自動清掉；成功的在按住期間不消失�
     const m = await mount(V => basePane(V, friend('小文'), api(status)))
     try {
       await wake(m)
-      await until(m, () => currentResult().kind === 'fail', 8000)
-      assert.match(currentResult().text, /沒有成功.*再按一次就會重試/, '失敗走結果提示（#2704），不再留在最下面那條狀態列')
-      assert.doesNotMatch(text(m), /沒有成功/, '狀態列只留進行中的進度；失敗後恢復成「上次接收訊息」')
-      assert.deepEqual(ft.armed, [], '狀態列沒有排任何自動消失（提示自己的倒數在結果提示元件）')
+      await until(m, () => /沒有成功/.test(text(m)), 8000)
+      assert.match(text(m), /^小文：沒有成功.*再按一次就會重試/, '對話開著、底部那一條看得到：失敗那一行留在條上')
+      assert.match(cls(m), /is-failed/)
+      assert.equal(currentResult().text, '', '不再另外跳結果提示（同一件事只說一次）')
+      assert.deepEqual(ft.armed, [], '條上沒有排任何自動消失：留到下一個結果蓋掉')
       assert.equal(ft.pending.size, 0)
+      const rec = m.emitted('bar-record') ?? []
+      assert.equal(rec.length, 1, '失敗在那位夥伴的對話尾端留一行記錄')
+      assert.equal(rec[0][0].friendId, 'M1/小文'); assert.equal(rec[0][0].tone, 'fail'); assert.match(rec[0][0].text, /^小文：沒有成功/)
       dismissResult()
     } finally { m.unmount() }
     status.value = 'ok'

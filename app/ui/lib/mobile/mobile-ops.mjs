@@ -63,12 +63,18 @@ export function runBanner(run) {
   const text = v.phase === 'failed' && !v.noRetry ? `${String(v.text ?? '').trim().replace(/[。.]$/, '')}${FAIL_NEXT_STEP}` : v.text
   return { phase: v.phase, done: v.done === true, text, hideMs: hideAfterMs(v) }
 }
-// 對話最下面那條狀態列要顯示的夥伴操作進度或結果（#2177）：電腦與手機共用；跟原本的狀態列一樣「夥伴名：句子」。沒有進度回 null（那一行就回到「上次接收訊息」）
+// 要在對話尾端留記錄的夥伴操作：失敗一律留；成功只有「換班接手」留（交接結果之後還要查）。其他操作成功、進行中、還沒確認都不留。
+// 記錄的字就是狀態列的字：#1907 的規矩，交接檔位置等細節不放畫面（view.log 只進 ui.log），所以這裡也不會有路徑
+export const OP_RECORD_ON_DONE = ['handover']
+export const opWantsRecord = (op, phase) => phase === 'failed' || (phase === 'done' && OP_RECORD_ON_DONE.includes(op))
+
+// 對話最下面那條狀態列要顯示的夥伴操作進度或結果（#2177）：電腦與手機共用；跟原本的狀態列一樣「夥伴名：句子」。沒有進度回 null（那一行就回到額度列）。
+// record：要不要在對話尾端留一行記錄；seq：這是第幾次送出（同一次只留一次記錄，換對話再回來不重寫）
 export function opLineNote(run) {
   const b = runBanner(run)
   if (!b) return null
   const name = String(run?.name ?? '').trim()
-  return { phase: b.phase, done: b.done, text: name ? `${name}：${b.text}` : b.text }
+  return { phase: b.phase, done: b.done, text: name ? `${name}：${b.text}` : b.text, record: opWantsRecord(run?.op, b.phase), seq: Number(run?.seq) || 0 }
 }
 // 成功 4 秒後自己消失；「已送出、還沒確認」15 秒後消失（沒有按鈕可按，不能留到按）；失敗與進行中不消失。
 // 有 rows（詳情）的成功結果是給對話框看的，不在狀態列自動收
