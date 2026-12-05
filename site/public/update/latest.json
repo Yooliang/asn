@@ -1,15 +1,11 @@
 {
-  "version": "0.3.0",
-  "notes": "- 改善：這是整理過後重新出發的版本。畫面上看得到的部分大致沒有變，裡面把夥伴改成用固定的編號辨認，不再靠名字\n- 改善：夥伴改名不會再影響聊天記錄與釘選；從舊版升上來，舊的釘選和「最後聊天對象」要重新設定一次\n- 改善：還沒登記好的夥伴暫時不會出現在名單上，名單底部（手機在最上方）會寫「有幾位夥伴還沒登記好」\n- 修正：在群組裡點成員，會跳到一對一聊天的問題\n- 修正：很久沒開過的離線夥伴，按「喚醒」會被擋成「認不得這位夥伴」；現在可以喚醒了，夥伴名單還在整理時會請你稍後再試",
-  "pub_date": "2026-12-04T16:43:20.926Z",
+  "version": "0.3.1",
+  "notes": "- 改善：設定裡的帳號頁改成左右兩欄：左邊是額度圓環和剩餘百分比，右邊是這個帳號的各台設備，「切換」「使用中」的按鈕貼在每一列的右端；剩不到三成變橘色、不到一成變紅色，讀不到額度的帳號會顯示灰色虛線圈和原因\n- 改善：有 5 小時額度的帳號，圓環下方多一條 5 小時的橫條；帳號卡上方只留信箱、方案，「N 天前」移到負責回報額度的那台設備旁，滑過去（手機長按）會顯示額度回報時間",
+  "pub_date": "2026-12-05T02:43:57.771Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpOM2hkb3V6WkxobGZrdGh1QmF2b1pEaktxTFJMd3RkOUw5ZkJaWExsekhuMTNLUnpQMlNvZDEyUFd2RWIyaDR4UVRqNE5xekdncmhEZzYrS3gveVFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDAyNjAwCWZpbGU6QVNOXzAuMy4wX3g2NC1zZXR1cC5leGUKK2RXbE5OSkdCVXhBaDVucTFPdlFkOWZEU1VYdy8za29XTDVpM0FTUnFIZ0V1WForNUhUYjNTVXJsK0hNZXUzb2VzQUFJM2txdlN0M1dXZVNuMFd4RFE9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.0_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjduTTRHcHlSVHk3UldoaW5EaHlDZk1CRFlyZjRta1F1SXlla1lMVncvSkVwYU5HekFvNzNKdzhERmJ3V1pQdzZCMnFtSWl2KytObzZCb3l4clBrdncwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDAzMzIxCWZpbGU6QVNOXzAuMy4wX2FtZDY0LkFwcEltYWdlCmtvUThlMU5va09ORUMvRFRLbytxMWtqSDRTWG1jM1Q1RHJoSHI5UGd2VUpzWGlGejdRSUtYaEkrUUFvcHhLK3lvRW5oelZhRGZHOU5TcnN3SmNFc0F3PT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.0_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjB4czdKcGpGQ3Q1K3JHU3p2SXdBNkgySHRRWTcvVXUrSWhCSTBwajBiWVAza0s4cTVyMWNXUlVtYjZnS3RXdmhyczVRaW9BSW9VOVNpZWswTDhXTVE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDM4NjM3CWZpbGU6QVNOXzAuMy4xX3g2NC1zZXR1cC5leGUKb1BKR1M0NWVpUk5UZnBLWnVFZWxtTGpWK3ZvTldCNjBtTDd0bnZhak1CVVA5aXViNWtXK3JlelJyWi9JdDlpaSt3UWtQUEd1OXFuZDZkcXcwcFQwQVE9PQo=",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.1_x64-setup.exe"
     }
   }
 }
