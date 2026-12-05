@@ -60,6 +60,10 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     ({ BAR_PRIORITY } = await import('/lib/status/bar-status.mjs'));
   } catch (e) { return { ok: false, why: '載不到遠端狀態列的字：' + (e && e.message || e) } }
   const typingText = INPUT_TEXT.typing('30家用', 'asn西川');
+  // 遠端打字的固定頭尾：一行放不下時只截中間的「夥伴（機器）」，頭「遠端打字・」與尾「・含回答權限框」（快到期再接「・1 分鐘後結束」）不截
+  const HEAD = INPUT_TEXT.typingHead, TAIL = INPUT_TEXT.typingTail, SOON_TAIL = TAIL + '・' + INPUT_TEXT.soon;
+  const typingState = (machine, name, soon) => ({ text: INPUT_TEXT.typing(machine, name) + (soon ? '・' + INPUT_TEXT.soon : ''), level: 'danger', head: HEAD, tail: soon ? SOON_TAIL : TAIL });
+  const LONG_MACHINE = '辦公室三樓會議室旁邊那台很久沒重開的舊電腦'.repeat(5), LONG_NAME = 'asn西川很長很長的視窗名字'.repeat(4);
   const LONG_PATH = '已存到：C:\\\\Users\\\\asn西川\\\\Downloads\\\\ASN\\\\' + '十二月份各案場電費單彙整'.repeat(10) + '\\\\照片 2026-12-05 14.10.33.webp';
   const LONG_FAIL = 'asn西川：沒有成功。那台電腦上找不到這個視窗，可能已經關掉了；請到那台電腦確認視窗還在、名字沒有被改過，再試一次。如果還是不行，請把這一行說明給維護的人。';
   const remote = (state, o) => async () => { S.setRemoteBar('probe', { ...state, ...o }) };
@@ -78,10 +82,11 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     { name: '遠端：等回應', cls: 'typing-remote', set: remote({ text: REMOTE_TEXT.waiting, level: 'ask' }) },
     { name: '遠端：只看畫面快到期', cls: 'typing-remote', set: remote({ text: REMOTE_TEXT.soon, level: 'warn' }) },
     { name: '遠端：已結束', cls: 'typing-remote', set: remote({ text: '看畫面的時間到了，已經結束。', level: 'warn', restartable: true }) },
-    { name: '遠端打字', cls: 'typing-danger', set: remote({ text: typingText, level: 'danger' }) },
-    { name: '遠端打字（含快到期）', cls: 'typing-danger', set: remote({ text: typingText + '・' + INPUT_TEXT.soon, level: 'danger' }) },
-    { name: '遠端打字（機器名很長，字截掉）', cls: 'typing-danger', clipped: true, set: remote({ text: INPUT_TEXT.typing('辦公室三樓會議室旁邊那台很久沒重開的舊電腦'.repeat(5), 'asn西川很長很長的視窗名字'.repeat(4)) + '・' + INPUT_TEXT.soon, level: 'danger' }) },
-    { name: '遠端打字＋夥伴操作＋語音（只顯示最優先的打字警示）', cls: 'typing-danger', only: typingText, set: async () => { S.setRemoteBar('probe', { text: typingText, level: 'danger' }); S.onOpNote({ friendId: ID, b: { text: 'asn西川：已關閉', phase: 'done' } }); setVoice('麥克風沒有授權。請到 Windows「設定」開啟麥克風權限，再按一次麥克風。') } },
+    { name: '遠端打字', cls: 'typing-danger', fixed: { head: HEAD, tail: TAIL }, set: remote(typingState('30家用', 'asn西川', false)) },
+    { name: '遠端打字（含快到期）', cls: 'typing-danger', fixed: { head: HEAD, tail: SOON_TAIL }, set: remote(typingState('30家用', 'asn西川', true)) },
+    { name: '遠端打字（機器名很長，字截掉）', cls: 'typing-danger', clipped: true, fixed: { head: HEAD, tail: TAIL }, set: remote(typingState(LONG_MACHINE, LONG_NAME, false)) },
+    { name: '遠端打字（機器名很長＋快到期，字截掉）', cls: 'typing-danger', clipped: true, fixed: { head: HEAD, tail: SOON_TAIL }, set: remote(typingState(LONG_MACHINE, LONG_NAME, true)) },
+    { name: '遠端打字＋夥伴操作＋語音（只顯示最優先的打字警示）', cls: 'typing-danger', only: typingText, set: async () => { S.setRemoteBar('probe', typingState('30家用', 'asn西川', false)); S.onOpNote({ friendId: ID, b: { text: 'asn西川：已關閉', phase: 'done' } }); setVoice('麥克風沒有授權。請到 Windows「設定」開啟麥克風權限，再按一次麥克風。') } },
   ];
   const rows = [], bad = [];
   for (const v of variants) {
@@ -100,8 +105,18 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
       if (!t || !(t.scrollWidth > t.clientWidth)) fail('字很長時應該用「…」截尾（.bar-text 要放不下）');
     }
     if (v.only) {
-      const t = b.querySelector('.bar-text');
-      if (!t || t.textContent.trim() !== v.only) fail('同時有好幾則時只顯示最優先的那一則，實際是「' + (t && t.textContent.trim()) + '」');
+      const all = b.textContent.replace(/\\s+/g, ' ').trim();
+      if (all !== v.only) fail('同時有好幾則時只顯示最優先的那一則，實際是「' + all + '」');
+    }
+    // 固定頭尾：條上要分成「頭、中間 .bar-text、尾」三段，頭尾的字一個都不能少、不能被截、不能被擠出條外（被截的只能是中間）
+    if (v.fixed) {
+      const kids = [...b.children], bt = b.getBoundingClientRect(), cs = getComputedStyle(b);
+      const innerRight = bt.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+      if (kids.length !== 3 || kids[0].textContent !== v.fixed.head || kids[1].className !== 'bar-text' || kids[2].textContent !== v.fixed.tail) fail('應該分成「' + v.fixed.head + '」「中間」「' + v.fixed.tail + '」三段，實際是 ' + kids.length + ' 段：' + kids.map(k => '「' + k.textContent.slice(0, 12) + '」').join(''));
+      else for (const k of [kids[0], kids[2]]) {
+        const r = k.getBoundingClientRect();
+        if (k.scrollWidth > k.clientWidth + 1 || r.left < bt.left - 0.5 || r.right > innerRight + 0.5) fail('固定的「' + k.textContent + '」被截掉或擠出條外（右緣 ' + Math.round(r.right) + '，條內右緣 ' + Math.round(innerRight) + '）');
+      }
     }
     if (b.scrollWidth > b.clientWidth + 1) fail('內容橫向溢出（scrollWidth ' + b.scrollWidth + ' > ' + b.clientWidth + '）');
   }

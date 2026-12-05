@@ -115,7 +115,8 @@ export function usePaneTerm({ props, emit, bar, say }) {
       const key = 'remote:' + src
       if (!s) { if (remoteBar.value?.src === src) remoteBar.value = null; bar.withdraw(key); return }
       remoteBar.value = { src, restartable: s.restartable === true }
-      say({ key, text: s.text, tone: s.level, priority: s.level === 'danger' ? BAR_PRIORITY.remoteTyping : s.level === 'info' ? BAR_PRIORITY.remoteInfo : BAR_PRIORITY.remoteHint, seconds: 0, record: false })
+      // head／tail：一行放不下時不截的固定頭尾（遠端打字的「含回答權限框」是唯一的危險警告，不能被截掉），只截中間的名字與機器名
+      say({ key, text: s.text, head: s.head, tail: s.tail, tone: s.level, priority: s.level === 'danger' ? BAR_PRIORITY.remoteTyping : s.level === 'info' ? BAR_PRIORITY.remoteInfo : BAR_PRIORITY.remoteHint, seconds: 0, record: false })
     }
     const canRemoteInput = computed(() => remoteShown.value && Boolean(props.remoteInputApi))
     const typingShown = computed(() => remoteTyping.value && canRemoteInput.value)

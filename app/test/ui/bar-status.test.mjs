@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   BAR_LONG_CHARS, BAR_PRIORITY, BAR_PRIORITY_MAX, BAR_PRIORITY_MIN, BAR_SECONDS_DEFAULT, BAR_TONES,
-  barRecordEntry, barView, createBarStatus, isLongText, normalizePriority, normalizeSeconds, wantsRecord,
+  barRecordEntry, barTextParts, barView, createBarStatus, isLongText, normalizePriority, normalizeSeconds, wantsRecord,
 } from '../../ui/lib/status/bar-status.mjs'
 
 // 假時鐘：advance(ms) 依到期時間順序執行計時器
@@ -224,8 +224,7 @@ test('留記錄：失敗與一行放不下的長訊息留；短暫的成功、�
   assert.equal(wantsRecord({ tone: 'plain', text: '✎ 已送出，等對方回信…' }), false)
   assert.equal(wantsRecord({ tone: 'fail', text: long, record: false }), false, '呼叫端說不留就不留')
   assert.equal(wantsRecord({ tone: 'ok', text: '交接完成', record: true }), true, '呼叫端說要留（交接成功）')
-  assert.equal(wantsRecord({ tone: 'plain', text: '震動', recordOnly: true }), true)
-  assert.equal(wantsRecord({ tone: 'plain', text: '震動', recordOnly: true, record: false }), false)
+  assert.equal(wantsRecord({ tone: 'plain', text: long, record: false }), false, '長訊息也可以明說不留（跳轉類、遠端打字）')
   const { bar, records } = make()
   bar.setFriend('M1/p_aaa')
   bar.show({ key: 'photo', text: '這張照片超過 5 MB，沒有送出。', tone: 'fail', friendId: 'M1/p_aaa', priority: BAR_PRIORITY.failure })
@@ -236,12 +235,55 @@ test('留記錄：失敗與一行放不下的長訊息留；短暫的成功、�
   assert.deepEqual(records[0], { friendId: 'M1/p_aaa', text: '這張照片超過 5 MB，沒有送出。', tone: 'fail', key: 'photo' })
 })
 
-test('只留記錄、不上條：recordOnly 不進訊息列表也不倒數', () => {
-  const { bar, clock, records } = make()
-  assert.equal(bar.show({ text: '你已傳送震動。', recordOnly: true, friendId: 'M1/p_aaa' }), true)
-  assert.equal(bar.current(), null); assert.equal(bar.list().length, 0); assert.equal(clock.pending(), 0)
-  assert.deepEqual(records.map(r => r.text), ['你已傳送震動。'])
-  assert.equal(bar.show({ text: '短', recordOnly: true, record: false }), false, '呼叫端說不留就什麼都不做')
+test('跳轉類長提示不留記錄：長按編號的「開啟 GitHub 倉庫#編號」超過 30 字，呼叫端說 record:false 就不寫進對話；不說才會留', () => {
+  const tip = '開啟 GitHub GsEnergy/GsStack#1234'   // repo 名一長就超過一行的字數門檻（31 字）
+  assert.equal([...tip].length, 31); assert.equal(isLongText(tip), true)
+  const { bar, records } = make()
+  bar.show({ key: 'jump', text: tip, friendId: 'M1/p_aaa', record: false })
+  assert.deepEqual(records, [], '跳轉類一律不留記錄')
+  bar.show({ key: 'jump', text: tip, friendId: 'M1/p_aaa' })
+  assert.equal(records.length, 1, '沒說不留的長提示照規則會留（所以跳轉的呼叫端要帶 record:false）')
+})
+
+// ---------- 固定頭尾（一行放不下時只截中間） ----------
+test('固定頭尾：barTextParts 把整句拆成頭、中間、尾；頭尾對不上整句就整句當中間（不憑空出字）', () => {
+  const head = '遠端打字・', tail = '・含回答權限框'
+  const text = `${head}${NAME}（30家用）${tail}`
+  assert.deepEqual(barTextParts(text, head, tail), { head, mid: `${NAME}（30家用）`, tail })
+  assert.deepEqual(barTextParts(text + '・1 分鐘後結束', head, tail + '・1 分鐘後結束'), { head, mid: `${NAME}（30家用）`, tail: tail + '・1 分鐘後結束' })
+  assert.deepEqual(barTextParts('等那台電腦回應……・1 分鐘後結束', '', '・1 分鐘後結束'), { head: '', mid: '等那台電腦回應……', tail: '・1 分鐘後結束' }, '只有尾巴也行')
+  assert.deepEqual(barTextParts('一般訊息', undefined, undefined), { head: '', mid: '一般訊息', tail: '' }, '沒給頭尾＝整句是中間')
+  assert.deepEqual(barTextParts(text, '別的開頭', tail), { head: '', mid: text, tail: '' }, '頭對不上')
+  assert.deepEqual(barTextParts(text, head, '別的結尾'), { head: '', mid: text, tail: '' }, '尾對不上')
+  assert.deepEqual(barTextParts('短', '遠端打字・', '・含回答權限框'), { head: '', mid: '短', tail: '' }, '頭尾加起來比整句長')
+  assert.deepEqual(barTextParts(head + tail, head, tail), { head, mid: '', tail }, '中間是空的也行')
+})
+
+test('固定頭尾：show 帶 head、tail 時 current() 回三段，title 與 text 仍是整句；記錄、console 用整句；沒給時 head、tail 是空字串', () => {
+  const { bar, logs, records } = make()
+  const head = '遠端打字・', tail = '・含回答權限框・1 分鐘後結束'
+  const text = `${head}${NAME}（辦公室三樓會議室旁邊那台很久沒重開的舊電腦）${tail}`
+  bar.show({ key: 'remote:input', text, head, tail, tone: 'danger', priority: BAR_PRIORITY.remoteTyping, seconds: 0, record: false })
+  const c = bar.current()
+  assert.equal(c.head, head); assert.equal(c.tail, tail); assert.equal(c.mid, `${NAME}（辦公室三樓會議室旁邊那台很久沒重開的舊電腦）`)
+  assert.equal(c.text, text); assert.equal(c.title, text, '完整字電腦放 tooltip')
+  assert.equal(c.head + c.mid + c.tail, text, '三段接起來就是整句')
+  assert.ok(logs.some(l => l.includes(text)), '原文進 console')
+  assert.deepEqual(records, [])
+  bar.show({ key: 'jump', text: '找不到原訊息，可能在更早的紀錄。' })
+  const p = bar.current()
+  assert.equal(p.key, 'remote:input', '打字警示優先，不被一般訊息蓋掉')
+  bar.withdraw('remote:input')
+  const plain = bar.current()
+  assert.deepEqual([plain.head, plain.mid, plain.tail], ['', '找不到原訊息，可能在更早的紀錄。', ''])
+})
+
+test('固定頭尾對不上整句：整句照畫、不拆，並寫進 console 提醒呼叫端', () => {
+  const { bar, logs } = make()
+  bar.show({ key: 'x', text: '遠端打字・asn西川（30家用）', head: '別的開頭', tail: '別的結尾', seconds: 0 })
+  const c = bar.current()
+  assert.deepEqual([c.head, c.mid, c.tail], ['', '遠端打字・asn西川（30家用）', ''])
+  assert.ok(logs.some(l => l.includes('固定頭尾')))
 })
 
 test('沒有識別鍵的訊息不上條（寫進 console 提醒呼叫端），但失敗照樣留記錄', () => {

@@ -196,3 +196,104 @@ test('念出：手機念不出來的說明走同一個語音來源（失敗樣�
     assert.ok(m.find('.typing .usage-bar'), '來源撤回後回到額度列')
   } finally { m.unmount() }
 })
+
+// ---- 審查後補的行為：語音只寫進看得到的那位、跳轉不留記錄、事件中途換夥伴、遠端打字的固定頭尾 ----
+const MIC_FAIL = '麥克風沒有授權。請到 Windows「設定」開啟麥克風權限，再按一次麥克風。'
+// 電腦：每個開著的分頁都掛著一個 ChatPane（只是藏起來），傳進去的 props.voice 是整個程式共用的同一份；這裡掛兩個窗格共用同一個 voice
+const VOICE_API = { toggleMic: async () => {}, cancelMic: async () => {}, dismissInstall() {}, installStt: async () => {}, speak() {}, stopSpeak() {} }
+const Pair = { inheritAttrs: false, props: ['a', 'b'], render() { const h = globalThis.Vue.h; return h('div', [h(ChatPane, { ...this.a, onBarRecord: e => records.push(e) }), h(ChatPane, { ...this.b, onBarRecord: e => records.push(e) })]) } }
+
+test('語音失敗只寫進看得到的那個窗格：兩個窗格共用同一個 voice，只有 active 那位的對話多一筆記錄，不是每位夥伴各一筆', async () => {
+  let vs, a, b
+  records.length = 0
+  const m = mountComponent(Pair, V => {
+    vs = V.reactive({ note: '', install: { needed: false, busy: false, text: '' }, mic: { phase: 'idle' }, tts: { error: '', key: '', phase: 'idle' } })
+    const voice = { ...VOICE_API, state: vs }
+    a = V.reactive({ friend: F(), log: [], noBar: true, voice, active: true })
+    b = V.reactive({ friend: F({ id: 'M1/p2', partnerId: 'p_' + 'b'.repeat(20), nick: '小文' }), log: [], noBar: true, voice, active: false })
+    return { a, b }
+  })
+  const bars = () => m.findAll('.typing').map(x => x.textContent.replace(/\s+/g, ' ').trim())
+  try {
+    await settle(m)
+    vs.note = MIC_FAIL; await settle(m)
+    assert.deepEqual(records, [{ friendId: 'M1/p1', text: MIC_FAIL, tone: 'fail', key: 'voice' }], '只有看得到的那位（M1/p1）多一筆，沒有寫進 M1/p2')
+    assert.equal(bars()[0], MIC_FAIL, '看得到的窗格條上有失敗說明')
+    assert.notEqual(bars()[1], MIC_FAIL, '藏起來的窗格條上沒有')
+    // 換成 M1/p2 的分頁：同一句還掛在共用的 voice 上，條上照樣看得到，但那不是在 M1/p2 發生的事，不再補寫一筆
+    a.active = false; b.active = true; await settle(m)
+    assert.equal(bars()[1], MIC_FAIL, '換過來之後條上看得到')
+    assert.equal(records.length, 1, '同一句不會因為切分頁又寫進另一位的對話')
+    // 之後在 M1/p2 發生的新失敗，才寫進 M1/p2
+    vs.note = ''; await settle(m)
+    vs.note = '通話中，不能同時用語音輸入。'; await settle(m)
+    assert.deepEqual(records.slice(1), [{ friendId: 'M1/p2', text: '通話中，不能同時用語音輸入。', tone: 'fail', key: 'voice' }])
+  } finally { m.unmount() }
+})
+
+test('朗讀失敗（props.voice 的 tts.error）同樣只寫進看得到的窗格', async () => {
+  let vs, a
+  records.length = 0
+  const m = mountComponent(Pair, V => {
+    vs = V.reactive({ note: '', install: { needed: false, busy: false, text: '' }, mic: { phase: 'idle' }, tts: { error: '', key: '', phase: 'idle' } })
+    const voice = { ...VOICE_API, state: vs }
+    a = V.reactive({ friend: F(), log: [], noBar: true, voice, active: true })
+    return { a, b: V.reactive({ friend: F({ id: 'M1/p2', partnerId: 'p_' + 'b'.repeat(20), nick: '小文' }), log: [], noBar: true, voice, active: false }) }
+  })
+  try {
+    await settle(m)
+    vs.tts.error = '這支手機沒有可用的中文語音，念不出來。'; await settle(m)
+    assert.deepEqual(records.map(r => r.friendId), ['M1/p1'])
+  } finally { m.unmount() }
+})
+
+test('長按編號：開啟 GitHub 的提示在 repo 名長時超過 30 字，只上條、不寫進對話尾端（跳轉類不留記錄）', async () => {
+  const real = globalThis.setTimeout, held = []
+  globalThis.setTimeout = (f, ms, ...a) => (ms === 500 ? (held.push(f), 'press') : real(f, ms, ...a))
+  const m = await mountShell(V => V.reactive({ friend: F(), log: [], noBar: true }))
+  try {
+    const ref = document.createElement('span')
+    ref.className = 'msg-ref'; ref.setAttribute('data-ref', 'github'); ref.setAttribute('data-n', '1234'); ref.setAttribute('data-repo', 'GsEnergy/GsStack')
+    document.body.appendChild(ref)
+    cp.onRefDown({ target: ref, pointerType: 'touch', clientX: 0, clientY: 0 })
+    assert.equal(held.length, 1, '長按排了 0.5 秒的計時')
+    held[0](); await settle(m)
+    assert.equal(barText(m), '開啟 GitHub GsEnergy/GsStack#1234')
+    assert.equal([...barText(m)].length, 31, '31 個字，超過一行的字數門檻 30')
+    assert.deepEqual(records, [], '跳轉類提示不留記錄')
+  } finally { globalThis.setTimeout = real; m.unmount() }
+})
+
+test('手機：存檔進行中切到另一位夥伴，失敗與記錄落在當初那一位，不落到新那位（窗格跨夥伴重用）', async () => {
+  let rejectSave, props
+  const m = await mountShell(V => (props = V.reactive({ friend: F(), log: fileLog(), noBar: true, phone: true, photoApi: { save: () => new Promise((_, rej) => { rejectSave = rej }), reveal: async () => {} } })))
+  try {
+    await clickSave(m)
+    assert.equal(typeof rejectSave, 'function', '存檔進行中')
+    props.friend = F({ id: 'M1/p2', partnerId: 'p_' + 'b'.repeat(20), nick: '小文' }); await settle(m)
+    rejectSave(new Error('磁碟已滿，沒有存好')); await settle(m)
+    assert.equal(records.length, 1, '失敗留一筆記錄')
+    assert.equal(records[0].friendId, 'M1/p1', '記在當初存檔的那一位（asn西川），不是現在看著的小文'); assert.equal(records[0].tone, 'fail'); assert.match(records[0].text, /磁碟已滿/)
+    assert.ok(m.find('.typing .usage-bar'), '新那位的條上沒有那一位的失敗說明')
+  } finally { m.unmount() }
+})
+
+test('遠端打字的固定頭尾：條上分三段，名字或機器名再長也是中間那段被截，「遠端打字・」「・含回答權限框」「・1 分鐘後結束」不動；完整字放 tooltip；沒有按鈕', async () => {
+  const m = await mountShell(V => V.reactive({ friend: F(), log: [], noBar: true }))
+  try {
+    const head = '遠端打字・', tail = '・含回答權限框・1 分鐘後結束'
+    const text = `${head}${NAME}（辦公室三樓會議室旁邊那台很久沒重開的舊電腦）${tail}`
+    cp.setRemoteBar('input', { level: 'danger', text, head, tail }); await settle(m)
+    const b = bar(m), spans = [...b.children]
+    assert.deepEqual(spans.map(s => s.tagName), ['SPAN', 'SPAN', 'SPAN'])
+    assert.deepEqual(spans.map(s => s.textContent), [head, `${NAME}（辦公室三樓會議室旁邊那台很久沒重開的舊電腦）`, tail])
+    assert.ok(spans[1].classList.contains('bar-text'), '只有中間那段是會被截尾的 .bar-text')
+    assert.equal(spans.every(s => s.getAttribute('title') === text), true, '完整字放 tooltip')
+    assert.match(b.className, /typing-danger/); assert.equal(b.querySelector('button'), null)
+    // 沒有固定頭尾的訊息：只有 .bar-text 一段
+    cp.setRemoteBar('input', null); await settle(m)
+    cp.setRemoteBar('view', { level: 'warn', text: '看畫面的時間快到了' }); await settle(m)
+    assert.deepEqual([...bar(m).children].map(s => s.className), ['bar-text'])
+    assert.equal(barText(m), '看畫面的時間快到了')
+  } finally { m.unmount() }
+})

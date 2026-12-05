@@ -202,9 +202,10 @@ export const CHATPANE_TEMPLATE = `
     <button class="dp-fold-strip" type="button" v-if="collapsed" @click="$emit('toggle-dp')" :disabled="foldLocked" :aria-label="foldTip" :aria-expanded="false" :title="foldTip">{{ barArrow }}</button>
   </aside>
   </div>
-  <!-- 對話底部那一條（開發紀律四之二）：只有兩種內容，有訊息畫訊息（一行、字多了截斷、沒有按鈕），沒有就畫額度列。訊息的先後與時間由 createBarStatus 決定 -->
+  <!-- 對話底部那一條（開發紀律四之二）：只有兩種內容，有訊息畫訊息（一行、字多了截斷、沒有按鈕），沒有就畫額度列。訊息的先後與時間由 createBarStatus 決定。
+       訊息分三段：可選的固定頭、中間 .bar-text、可選的固定尾（遠端打字的「遠端打字・」「・含回答權限框」「・1 分鐘後結束」）；固定頭尾 flex:none（不縮不截、不新增 class），放不下時只有中間用「…」截尾 -->
   <div class="typing" :class="barLook.classes" role="status" @pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease">
-    <template v-if="barMsg"><span class="bar-text" :title="barMsg.title">{{ barMsg.text }}</span></template>
+    <template v-if="barMsg"><span v-if="barMsg.head" style="flex:none" :title="barMsg.title">{{ barMsg.head }}</span><span class="bar-text" :title="barMsg.title">{{ barMsg.mid }}</span><span v-if="barMsg.tail" style="flex:none" :title="barMsg.title">{{ barMsg.tail }}</span></template>
     <template v-else-if="usageShown"><usage-bar :view="usageV" :phone="phone" @since="usageSince" @recalc="usageRecalc" @open="$emit('usage-open')"></usage-bar></template>
   </div>
   <teleport to="body" :disabled="!callApi">

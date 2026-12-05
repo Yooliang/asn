@@ -61,8 +61,8 @@ test('模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 laun
   assert.doesNotMatch(jsSource('ui/pages/list/list.js'), /launchNewFromRun/)
   assert.doesNotMatch(read('ui/lib/chat/actionbar.mjs'), /<partner-op-strip [^>]*@launch-new/)
   // #2177：手機的進度改顯示在對話最下面那條狀態列（chat-pane 的 .typing），不再有獨立橫幅；那一行沒有按鈕
-  const typing = jsSource('ui/lib/chat/chatpane.mjs').match(/<div class="typing"[\s\S]*?<template v-if="barMsg"><span class="bar-text" :title="barMsg\.title">([^<]*)<\/span><\/template>/)?.[1] ?? ''
-  assert.ok(typing.includes('barMsg.text'))
+  const typing = jsSource('ui/lib/chat/chatpane.mjs').match(/<div class="typing"[\s\S]*?<template v-if="barMsg">(?:<span v-if="barMsg\.head"[^>]*>[^<]*<\/span>)?<span class="bar-text" :title="barMsg\.title">([^<]*)<\/span>/)?.[1] ?? ''
+  assert.ok(typing.includes('barMsg.mid'))
   assert.doesNotMatch(typing, /launchNewFromBanner|開新夥伴|<button/)
   assert.doesNotMatch(read('ui/pages/m/m.html'), /launchNewFromBanner/)
   assert.doesNotMatch(read('ui/pages/m/m.js'), /launchNewFromBanner/)

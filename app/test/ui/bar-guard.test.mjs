@@ -32,7 +32,8 @@ test('優先級只引用 BAR_PRIORITY 的名字：呼叫端不寫死數字，引
   for (const f of files) {
     if (rel(f) === FN) continue
     const src = code(f)
-    assert.doesNotMatch(src, /priority:\s*-?\d/, `${rel(f)}：優先級要引用 BAR_PRIORITY 的名字，不寫數字`)
+    // 這條是「防止無心」不是「防止刻意繞過」：擋 priority: 70、priority :70 這類直接寫數字；沒擋的繞過寫法見 PR 說明（例如先放進區域變數再傳、字串鍵 'priority'、算式）
+    assert.doesNotMatch(src, /\bpriority\s*:\s*-?\d/, `${rel(f)}：優先級要引用 BAR_PRIORITY 的名字，不寫數字`)
     for (const m of src.matchAll(/BAR_PRIORITY\.(\w+)/g)) named.add(m[1])
   }
   assert.ok(named.size > 0, '有來源在用優先級')

@@ -39,7 +39,7 @@ export const opProgressProbeSource = ({ mode, want }) => `(async () => {
     if (box.querySelector('button')) return { ok: false, why: '失敗訊息旁不放按鈕：' + tt };
     if (document.querySelector('.asn-toast.k-fail')) return { ok: false, why: '失敗已經留在狀態列，不該再跳一則結果提示：' + document.querySelector('.asn-toast.k-fail').textContent };
     if (blocker()) return { ok: false, why: '失敗時不該有擋畫面的框' };
-    await sleep(3500);   // 過一輪輪詢與一般訊息的 5 秒內：失敗不自己消失
+    await sleep(5500);   // 等過一般訊息自己消失的 5 秒（BAR_SECONDS_DEFAULT）還多一點：失敗不自己消失，要留到下一個結果蓋掉
     if (!document.querySelector(boxSel + '.is-failed')) return { ok: false, why: '失敗不該自己消失（要留到下一個結果蓋掉）' };
     return { ok: true, why: '' };
   }

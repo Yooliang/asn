@@ -17,17 +17,21 @@ export function usePaneBar({ props, emit }) {
   watch(() => props.friend?.id || '', id => { bar.setFriend(id) }, { immediate: true })
   watch(() => props.usageBar, () => { bar.refresh() })
   onBeforeUnmount(() => { off(); bar.dispose() })
-  const say = o => bar.show({ ...o, friendId: props.friend?.id || '' })
-  const barMsg = computed(() => { void tick.value; return bar.current() })
   const fid = () => props.friend?.id || ''
+  // 屬於哪位夥伴：預設是「現在這位」；事件開頭先抓好 owner（fid()）、說話時帶 friendId 的，就算中途切到別位夥伴（手機的窗格跨夥伴重用），
+  // 失敗與記錄也落在當初那一位的對話，不會落到新那位（bar.show 對別位夥伴只留記錄、不上這位的條）
+  const say = o => bar.show({ ...o, friendId: o.friendId ?? fid() })
+  const barMsg = computed(() => { void tick.value; return bar.current() })
   return { bar, say, barMsg, fid }
 }
 
 /**
  * 會自己變化的來源（夥伴操作進度、語音提示、等回信）：看它的字串簽名，變了就說一次、沒了就撤回。
  * 簽名裡帶夥伴代號，換夥伴時即使字一樣也會重新說（換夥伴時前一位的訊息已經被清掉）。
+ * visible＝這個窗格現在是不是正被人看著的那一個（電腦：分頁是目前的；手機：在對話分頁）。語音與朗讀的提示來自全域唯一的語音功能
+ * （電腦的 props.voice 是整個程式共用一份，每個開著的分頁都讀得到同一句），所以只有看得到的那個窗格才說、才留記錄，不然同一句失敗會寫進每一位夥伴的對話。
  */
-export function useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting }) {
+export function useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting, visible }) {
   const { watch } = globalThis.Vue
   const recordedOps = new Set()   // 已經留過記錄的「夥伴＋第幾次送出」：換到別位夥伴再換回來，同一次的結果不重寫
   watch(() => (opLine.value ? [fid(), opLine.value.phase, opLine.value.text, opLine.value.record === true, opLine.value.seq ?? 0].join('\n') : ''), () => {
@@ -42,10 +46,14 @@ export function useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting })
     }
     say({ key: 'op', text: n.text, tone, priority: tone === 'fail' ? BAR_PRIORITY.failure : BAR_PRIORITY.progress, seconds: 0, record })
   }, { immediate: true })
-  watch(() => (voiceNote.value ? fid() + '\n' + voiceNote.value : ''), () => {
+  // seen：這個窗格已經見過的語音提示。見過就不再留記錄——掛上時就已經在的、看不到時別的窗格說的、換成看得到時才輪到的，都不是在這個窗格發生的事
+  let seen = voiceNote.value
+  watch(() => ((visible.value ? '1' : '0') + '\n' + fid() + '\n' + voiceNote.value), () => {
     const text = voiceNote.value
-    if (!text) { bar.withdraw('voice'); return }
-    say({ key: 'voice', text, tone: voiceNoteTone(text), priority: BAR_PRIORITY.voice, seconds: 0 })
+    const fresh = text !== seen
+    seen = text
+    if (!visible.value || !text) { bar.withdraw('voice'); return }
+    say({ key: 'voice', text, tone: voiceNoteTone(text), priority: BAR_PRIORITY.voice, seconds: 0, record: fresh ? undefined : false })
   }, { immediate: true })
   watch(() => (showWaiting.value ? fid() : ''), on => {
     if (on) say({ key: 'waiting', text: '✎ 已送出，等對方回信…', priority: BAR_PRIORITY.other, seconds: 0, record: false })

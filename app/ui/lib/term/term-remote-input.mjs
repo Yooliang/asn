@@ -12,9 +12,14 @@ const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThi
 export const INPUT_LABEL = '打字'
 export const INPUT_TIP = '在那台電腦上這位夥伴的視窗打字（那台要開著「允許遠端在這台打字」；2 分鐘沒打字會自動結束）'
 
+// 遠端打字那一句拆成三段：固定頭＋「夥伴（機器）」＋固定尾。底部條一行放不下時只截中間，頭尾（尤其是「含回答權限框」這個危險警告）一個字都不截
+const BAR_HEAD = '遠端打字・', BAR_TAIL = '・含回答權限框'
+
 export const INPUT_TEXT = {
   waiting: '正在連到那台電腦……',
-  typing: (machine, name) => `遠端打字・${name}（${machine}）・含回答權限框`,
+  typingHead: BAR_HEAD,
+  typingTail: BAR_TAIL,
+  typing: (machine, name) => `${BAR_HEAD}${name}（${machine}）${BAR_TAIL}`,
   soon: '1 分鐘後結束',
   back: '只看畫面',
   waitReply: '正在連到那台電腦',
@@ -52,9 +57,9 @@ export const RemoteInput = {
   },
   emits: ['back', 'status', 'unsent', 'screen', 'phase', 'refused'],   // unsent：輸入框送來的那句沒送出去（多行按了取消、還沒開始就結束），交還給外層；screen：最新一幅的字與欄數（複製畫面文字、找登入網址用）
   setup(props, { emit }) {
-    // 掛上時 active 就是 false：不啟動，停在「已結束」的樣子（有再開一次、改回只能看），不會一直顯示等待（#1760）
+    // 掛上時 active 就是 false：不啟動，停在「已結束」的樣子（有「只看畫面」鈕改回只能看；要再打字用外層的「終端」切換關掉再打開），不會一直顯示等待（#1760）
     const host = ref(null), phase = ref(props.active ? 'starting' : 'ended'), note = ref(''), soon = ref(false), warn = ref(''), askPaste = ref(null)
-    const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: warn.value, main: { waiting: INPUT_TEXT.waiting, active: phase.value === 'typing' ? INPUT_TEXT.typing(props.machine || props.node, props.name) : '' }, danger: true }))
+    const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: warn.value, main: { waiting: INPUT_TEXT.waiting, active: phase.value === 'typing' ? INPUT_TEXT.typing(props.machine || props.node, props.name) : '', head: INPUT_TEXT.typingHead, tail: INPUT_TEXT.typingTail }, danger: true }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + phase.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value } : null) }, { immediate: true })
     let id = '', term = null, offFrame = null, offEnd = null, warnTimer = 0, alive = true
     // 收到畫面時 xterm 還沒建好：只留最新一幅（不排隊），建好立刻補畫（#1760）

@@ -136,7 +136,7 @@ test('#2177 opLineNote：沒有進度回 null、有進度帶夥伴名、失敗�
 })
 test('#2177 守門：手機與電腦只有一份畫面（chatpane 的 .typing）；獨立的進度列只剩終端分頁與名單頁在用', () => {
   const chat = jsSource('ui/lib/chat/chatpane.mjs'), html = read('ui/pages/m/m.html'), css = styleCss() + read('ui/themes/base/mobile.css')
-  assert.match(chat, /<template v-if="barMsg"><span class="bar-text" :title="barMsg\.title">\{\{ barMsg\.text \}\}<\/span><\/template>\s*\n\s*<template v-else-if="usageShown">/, '條上只有兩種：訊息（先後由固定函式決定）、額度列')
+  assert.match(chat, /<template v-if="barMsg"><span v-if="barMsg\.head" style="flex:none" :title="barMsg\.title">\{\{ barMsg\.head \}\}<\/span><span class="bar-text" :title="barMsg\.title">\{\{ barMsg\.mid \}\}<\/span><span v-if="barMsg\.tail" style="flex:none" :title="barMsg\.title">\{\{ barMsg\.tail \}\}<\/span><\/template>\s*\n\s*<template v-else-if="usageShown">/, '條上只有兩種：訊息（先後由固定函式決定；中間一段可截、固定頭尾不截）、額度列')
   assert.match(chat, /@pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease"/, '用 pointer 事件')
   assert.doesNotMatch(chat, /@mouseenter="opHold"|@touchstart\.passive="opHold"/)
   assert.doesNotMatch(css.match(/\.typing\.typing-op\{[^}]*\}/)[0] + css.match(/\.typing-op\.is-failed\{[^}]*\}/)[0] + css.match(/\.typing-op\.is-done\{[^}]*\}/)[0], /#[0-9a-fA-F]{3,6}/, '亮色底色用既有的顏色變數')

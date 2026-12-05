@@ -3,7 +3,7 @@
 // 不自己存「要不要顯示」、不自己決定誰蓋過誰、不自己排消失的計時（開發紀律四之二，擁有者 2026-12-06）。
 // 純邏輯：不碰畫面、不碰 Tauri，node 與瀏覽器都能跑；時鐘、計時器、留記錄的出口、用量列開關都由外面傳進來，測試用假的。
 //
-// 呼叫端只傳：訊息（一行字）、秒數、優先級（0～99 的整數），再加識別鍵、屬於哪位夥伴、樣式（只管顏色）、選項（留記錄、只留記錄不上條）。
+// 呼叫端只傳：訊息（一行字）、秒數、優先級（0～99 的整數），再加識別鍵、屬於哪位夥伴、樣式（只管顏色）、選項（留記錄、一行放不下時不截的固定頭尾）。
 // 內部只有一條規則：優先級大的先顯示；同優先級最新的先顯示；被蓋住的訊息，等上面那則撤回或到期後依同一規則接著顯示。
 // 沒有「依種類查順位表」：優先級的數字集中在 BAR_PRIORITY，來源只引用名字。
 import { toastDuration } from '../core/ui-kit.mjs'
@@ -63,13 +63,27 @@ export const isLongText = text => [...oneLine(text)].length > BAR_LONG_CHARS
 
 /**
  * 要不要留記錄：
- *   record === false → 不留（進行中、等待、遠端打字這類）；recordOnly → 一定留（只留記錄、不上條，例如震動）；
- *   record === true → 留；沒指定 → 失敗（樣式 fail）與一行放不下的長訊息留，其他短暫的不留。
+ *   record === false → 不留（進行中、等待、跳轉、遠端打字這類）；record === true → 留；
+ *   沒指定 → 失敗（樣式 fail）與一行放不下的長訊息留，其他短暫的不留。
  */
-export function wantsRecord({ tone = 'plain', text = '', record, recordOnly = false } = {}) {
+export function wantsRecord({ tone = 'plain', text = '', record } = {}) {
   if (record === false) return false
-  if (recordOnly === true || record === true) return true
+  if (record === true) return true
   return tone === 'fail' || isLongText(text)
+}
+
+/**
+ * 條上的字拆成「固定頭、中間、固定尾」三段：一行放不下時只截中間（用「…」），頭尾一個字都不截。
+ * 為什麼要有：遠端打字警示的整句是「遠端打字・名字（機器）・含回答權限框」，名字或機器名一長，從尾端截就會把最重要的
+ * 「含回答權限框」（全條唯一的危險警告）吃掉。呼叫端只傳整句 text 加選用的 head、tail 字串，拆法在這裡；
+ * text 沒有以 head 開頭、以 tail 結尾（或兩段加起來比整句還長）就整句當中間，不拆（不憑空出字）。
+ */
+export function barTextParts(text, head, tail) {
+  const squash = s => (typeof s === 'string' ? s.replace(/\s+/g, ' ') : '')
+  const h = squash(head), t = squash(tail)
+  if (!h && !t) return { head: '', mid: text, tail: '' }
+  if (h.length + t.length > text.length || !text.startsWith(h) || !text.endsWith(t)) return { head: '', mid: text, tail: '' }
+  return { head: h, mid: text.slice(h.length, text.length - t.length), tail: t }
 }
 
 /**
@@ -124,7 +138,7 @@ export function createBarStatus({
   usageOn = () => true,
   log = (...a) => console.info(...a),
 } = {}) {
-  const items = new Map()      // 識別鍵 → { key, text, tone, priority, friendId, seq, left（剩下幾毫秒；null＝不自己消失） }
+  const items = new Map()      // 識別鍵 → { key, text, head, mid, tail, tone, priority, friendId, seq, left（剩下幾毫秒；null＝不自己消失） }
   const subs = new Set()
   let seq = 0, here = '', holding = false   // here＝現在開著的是哪個對話（對話代號）
   let armed = null             // 正在倒數的那一則：{ key, due, handle }。只有「現在顯示的那一則」在倒數，被蓋住的先停著，免得看不到就倒完了
@@ -165,7 +179,8 @@ export function createBarStatus({
   }
 
   /**
-   * 顯示一則。opts：{ key, text, seconds, priority, friendId, tone, record, recordOnly }（欄位意義見檔頭；friendId＝屬於哪位夥伴的對話）。
+   * 顯示一則。opts：{ key, text, seconds, priority, friendId, tone, record, head, tail }（欄位意義見檔頭；friendId＝屬於哪位夥伴的對話；
+   * head、tail＝一行放不下時不截的固定頭尾，見 barTextParts）。
    * 文字空白＝撤回這個識別鍵。同一個識別鍵再顯示＝取代上一則（算最新）。回 true＝有上條或有留記錄
    */
   function show(opts = {}) {
@@ -182,13 +197,14 @@ export function createBarStatus({
     if (sec.fixed) log('[ASN] 對話底部：秒數要是 0 或正數，已改用預設', BAR_SECONDS_DEFAULT, '秒（原本是', String(opts.seconds), '）')
     const fid = typeof opts.friendId === 'string' ? opts.friendId : ''
     log('[ASN] 對話底部：', text)
-    const recorded = wantsRecord({ tone, text, record: opts.record, recordOnly: opts.recordOnly })
+    const recorded = wantsRecord({ tone, text, record: opts.record })
     if (recorded) record({ friendId: fid, text, tone, key })
-    if (opts.recordOnly === true) return recorded
     if (!key) { log('[ASN] 對話底部：沒有識別鍵，這則不上條（要上條請給 key）'); return recorded }
     if (fid && here && fid !== here) return recorded   // 屬於別位夥伴的對話：只在那邊顯示，這裡不留（記錄照留給那位夥伴）
     if (armed && armed.key === key) disarm()
-    items.set(key, { key, text, tone, priority: pr.value, friendId: fid, seq: ++seq, left: sec.ms })
+    const parts = barTextParts(text, opts.head, opts.tail)
+    if ((opts.head || opts.tail) && !parts.head && !parts.tail) log('[ASN] 對話底部：固定頭尾跟整句對不上，整句當一般文字', String(opts.head ?? ''), String(opts.tail ?? ''))
+    items.set(key, { key, text, head: parts.head, mid: parts.mid, tail: parts.tail, tone, priority: pr.value, friendId: fid, seq: ++seq, left: sec.ms })
     settle()
     emit()
     return true
@@ -222,10 +238,10 @@ export function createBarStatus({
   /** 用量列開關變了、或外面的狀態變了：重新對齊倒數並通知畫面 */
   function refresh() { settle(); emit() }
 
-  /** 現在該顯示哪一則；沒有就回 null（畫面畫額度列）。title＝完整文字（電腦放 title） */
+  /** 現在該顯示哪一則；沒有就回 null（畫面畫額度列）。title＝完整文字（電腦放 title）；head／mid／tail＝畫面上的三段（沒有固定頭尾時 head、tail 是空字串，mid＝整句） */
   function current() {
     const t = topItem()
-    return t ? { key: t.key, text: t.text, title: t.text, tone: t.tone, classes: [...BAR_TONES[t.tone]], priority: t.priority, friendId: t.friendId } : null
+    return t ? { key: t.key, text: t.text, head: t.head, mid: t.mid, tail: t.tail, title: t.text, tone: t.tone, classes: [...BAR_TONES[t.tone]], priority: t.priority, friendId: t.friendId } : null
   }
 
   /** 目前看得到的所有訊息，由先顯示的排到後面（測試與診斷用） */

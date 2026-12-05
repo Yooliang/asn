@@ -45,14 +45,20 @@ export function remoteStateView({ phase, note, restartInBar = false } = {}) {
  * 電腦版把狀態放在視窗最下面的狀態列（手機照舊在終端上方一條）：這裡算出狀態列要顯示的 { text, level }，沒有就回 null。
  * level：info（正在看）、ask（等對方回應）、warn（快到期、結束）、danger（正在打字、送不出去，要醒目）。
  * 優先順序：結束的說明 > 送不出去 > 目前狀態；快到期的提醒接在目前狀態後面。
+ * 固定頭尾：一行放不下時只截中間，這幾段不截（底部條的 head／tail 選項，見 bar-status.mjs 的 barTextParts）——
+ * main.head／main.tail 是目前狀態自己的固定段（遠端打字：頭「遠端打字・」、尾「・含回答權限框」）；快到期的「・1 分鐘後結束」永遠算尾巴的一部分。
+ * 沒有固定段的狀態不帶 head／tail 欄位。
  */
 export function remoteBarState({ phase, soon, note, warn, main, danger }) {
   if (phase === 'ended') return note ? { text: note, level: 'warn' } : null
   if (warn) return { text: warn, level: 'danger' }
-  const base = (phase === 'starting' || phase === 'waiting') ? { text: main.waiting, level: 'ask' } : (main.active ? { text: main.active, level: danger ? 'danger' : 'info' } : null)
+  const fixed = o => ({ ...(o.head ? { head: o.head } : {}), ...(o.tail ? { tail: o.tail } : {}) })
+  const base = (phase === 'starting' || phase === 'waiting') ? { text: main.waiting, level: 'ask' } : (main.active ? { text: main.active, level: danger ? 'danger' : 'info', ...fixed(main) } : null)
   // 正在看（只看畫面）不佔狀態列：看的是哪台哪位寫在輸入框的提示字（#1865）；快到期的提醒照舊出現
   if (!base) return soon ? { text: REMOTE_TEXT.soon, level: 'warn' } : null
-  return soon ? { text: `${base.text}・${REMOTE_TEXT.soon}`, level: base.level === 'danger' ? 'danger' : 'warn' } : base
+  if (!soon) return base
+  const tail = `${base.tail ?? ''}・${REMOTE_TEXT.soon}`
+  return { text: `${base.text}・${REMOTE_TEXT.soon}`, level: base.level === 'danger' ? 'danger' : 'warn', ...(base.head ? { head: base.head } : {}), tail }
 }
 
 /** 這位夥伴能不能從這台看：電腦版、別台電腦的、不是離線、那台在本人帳號底下而且這台能發起（avail＝電腦端回的 true／false／null） */
@@ -170,14 +176,14 @@ export const RemoteView = {
     active: { type: Boolean, default: true },
     barInline: { type: Boolean, default: true },  // true＝狀態文字在終端上方一條（手機）；false＝交給外層放到視窗最下面的狀態列（電腦版，用 status 事件傳）
     eventHub: { type: Object, required: true },   // 事件中心（#2038）：收畫面、收結束都走它
-    endedNote: { type: String, default: '' },     // 電腦版：一掛上就是「已結束」、寫這句、不發起（打字中離開分頁），等本人按「重新看」才發起
+    endedNote: { type: String, default: '' },     // 電腦版：一掛上就是「已結束」、寫這句、不發起（打字中離開分頁）；要再看，用外層的「終端」切換關掉再打開（條上沒有「重新看」鈕）
   },
   // cancel：本人取消了發起前的確認（手機，mobile-remote-view.mjs）。不顯示錯誤，交給外層切回訊息
   // started：發起成功（帶 Rust 回的資料，手機用來顯示那台的確認狀態）；ended：這次觀看結束或被收掉
   emits: ['cancel', 'status', 'started', 'ended', 'screen'],   // screen：最新一幅的字與欄數（#1512 B：複製畫面文字、找登入網址用）
   setup(props, { emit }) {
     const host = ref(null), phase = ref(props.endedNote ? 'ended' : 'starting'), note = ref(props.endedNote), soon = ref(false)
-    const expired = ref(Boolean(props.endedNote))   // 電腦版：離開分頁而結束（狀態列要有「重新看」）
+    const expired = ref(Boolean(props.endedNote))   // 電腦版：離開分頁而結束（終端那一格改寫「要再看，請把上面的『終端』關掉再打開」，條上沒有鈕）
     const stateView = computed(() => remoteStateView({ phase: phase.value, note: note.value, restartInBar: !props.barInline && expired.value }))
     const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: '', main: { waiting: REMOTE_TEXT.waiting, active: '' }, danger: false }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + expired.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value, restartable: expired.value } : null) }, { immediate: true })
