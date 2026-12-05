@@ -59,7 +59,7 @@ async fn _2702_補編號本身失敗_回白話原因_設定維持原樣() {
     let (eng, seen, _) = id_engine(work.path(), &env);
     std::fs::write(work.path().join("agents.json"), "{ 壞掉").unwrap();
     let err = eng.fill_keyless().unwrap_err();
-    assert!(err.starts_with("沒有補成功，原本的設定沒有被改動"), "{err}");
+    assert!(err.starts_with("設定檔的格式有問題"), "{err}");
     assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), "{ 壞掉");
     let _ = seen;
     eng.stop();
@@ -110,9 +110,9 @@ async fn _2702_補編號換掉同名的舊夥伴_名冊舊列一併清掉() {
     eng.stop();
 }
 
-// 同名而且還在名單上：不換、不動名冊，回「沒能放回名單」
+// 設定檔裡同名重複：重複的那筆載入器本來就不接受，不補、不動檔（「同名的夥伴正在跑／已關閉」的處理是另一件事，見跟進單 #2717）
 #[tokio::test]
-async fn _2702_補編號撞到同名且在名單上的_不換掉它() {
+async fn _2702_補編號遇到設定檔內同名重複_重複那筆不補_不動檔() {
     let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let env = env_for(cwd.path());
     let agents = json!({ "workers": [

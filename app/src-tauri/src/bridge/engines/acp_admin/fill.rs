@@ -1,7 +1,8 @@
 //! 使用者確認後替設定檔（agents.json）缺固定編號的夥伴補編號（#2702）。
 //! 載入時設定檔一個字都不改（#2479 不變）；只有使用者在畫面按了確認才走這裡，而且是改設定檔的唯一出口。
 //! 保留原檔格式的做法：不重寫整份 JSON（會洗掉縮排、單行陣列與換行），而是在原文裡只插入／替換那一筆的 worker_id，
-//! 其餘位元組逐字不動（含 BOM、CRLF）。改完讀回驗證，不對就用備份還原。
+//! 其餘位元組逐字不動（含 BOM、CRLF）。改完讀回驗證，不對就用「改前讀進記憶體的原始位元組」還原（備份檔只是給人手動救的後路）。
+//! 已知限制：原子寫入是「寫暫存檔再改名」，改名會丟掉原檔的權限與 Windows 自訂的存取權限（ACL）；備份與重寫後的主檔一律走 `SECRET_SETTINGS`（Unix 0600）。
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,13 @@ const FILL_FAILED: &str = "沒有補成功，原本的設定沒有被改動，�
 /// 補編號寫進去了但驗證不過、已還原
 const FILL_RESTORED: &str = "補設定時出了問題，已恢復成原本的樣子，請稍後再試。";
 /// 補編號後驗證不過又沒能還原
-const FILL_HALF: &str = "補編號沒有成功，而且設定沒能恢復原樣；請看這台電腦的記錄，裡面有備份的位置";
+const FILL_HALF: &str = "補設定做到一半出了問題，而且沒能完全恢復。請先關閉再重新開啟 ASN；還是不對的話請回報給管理者。";
+/// 設定檔本身壞了（不是 JSON、不是 UTF-8、含註解或尾逗號）：重試不會好，要講使用者能做的事（不出現檔名）
+const FILL_BAD_FORMAT: &str = "設定檔的格式有問題，ASN 不會去動它；請先修好格式，或把設定檔交給管理者處理。";
+/// 備份之後、寫入之前，設定檔被別人改過：放棄這次，不蓋掉對方的修改
+const FILL_CHANGED: &str = "設定檔剛剛被改動過，這次沒有寫入，請再按一次。";
+/// 備份檔名前綴後面接的時間戳位數（`{ms:016}`）；只有「前綴＋這麼多位數字」才算 ASN 自己的備份
+const FILL_BACKUP_STAMP_LEN: usize = 16;
 
 fn json_skip_ws(b: &[u8], mut i: usize) -> usize {
     while i < b.len() && matches!(b[i], b' ' | b'\t' | b'\r' | b'\n') {
@@ -165,15 +172,36 @@ fn backup_agents(file: &Path, text: &str) -> Result<PathBuf, String> {
     let dir = file.parent().unwrap_or(Path::new("."));
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     let bak = dir.join(format!("{FILL_BACKUP_PREFIX}{ms:016}"));
-    crate::settings::atomic::write(&bak, text.as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("備份寫不出來（{}）：{e}", bak.display()))?;
-    // 讀不了資料夾、或某一項讀不到＝當作沒有舊備份可清（只影響「只留幾份」的整理，不影響剛寫好的這份備份）
-    let mut old: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(FILL_BACKUP_PREFIX))).collect();
+    crate::settings::atomic::write(&bak, text.as_bytes(), crate::settings::atomic::SECRET_SETTINGS).map_err(|e| format!("備份寫不出來（{}）：{e}", bak.display()))?;
+    Ok(bak)
+}
+
+/// 是不是 ASN 自己留的備份檔名：前綴＋剛好 16 位數字。使用者自己取名的（例如 `agents.json.bak-我的備份`）一律不碰
+fn is_own_backup_name(candidate: &str) -> bool {
+    candidate.strip_prefix(FILL_BACKUP_PREFIX).is_some_and(|s| s.len() == FILL_BACKUP_STAMP_LEN && s.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// 只留最近幾份 ASN 自己的備份。讀不了資料夾、刪不掉都不影響補編號（只影響整理），但原因寫進 log
+fn prune_old_backups(dir: &Path, log: &dyn Fn(String)) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(it) => it,
+        Err(e) => return log(format!("acp: 清舊備份讀不了資料夾（{}）：{e}", dir.display())),
+    };
+    let mut old: Vec<PathBuf> = vec![];
+    for ent in entries {
+        match ent {
+            Ok(e) if e.file_name().to_str().is_some_and(is_own_backup_name) => old.push(e.path()),
+            Ok(_) => {}
+            Err(e) => log(format!("acp: 清舊備份時有一項讀不到（{}）：{e}", dir.display())),
+        }
+    }
     old.sort();
     let drop = old.len().saturating_sub(FILL_BACKUPS_KEEP);
     for p in &old[..drop] {
-        let _ = std::fs::remove_file(p); // 清舊備份失敗不影響補編號；留著而已
+        if let Err(e) = std::fs::remove_file(p) {
+            log(format!("acp: 清舊備份失敗（{}）：{e}", p.display()));
+        }
     }
-    Ok(bak)
 }
 
 /// 使用者確認後，替寫在設定檔（agents.json）、缺固定編號的內建通道夥伴補上固定編號；回補了哪幾位（名字, 新編號）（沒有缺的回空，不建備份、不動檔）。
@@ -181,7 +209,7 @@ fn backup_agents(file: &Path, text: &str) -> Result<PathBuf, String> {
 /// 流程：讀檔→產生新原文→改前備份→原子寫入→讀回驗證（解析結果必須剛好等於由原解析結果補上編號的預期）→不對就用備份還原。
 /// 給畫面的是白話；原因與檔案路徑一律交給 `log`
 pub fn fill_keyless_config(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String)) -> Result<Vec<(String, String)>, String> {
-    fill_with(agents_file, work_dir, log, &|p, bytes| crate::settings::atomic::write(p, bytes, crate::settings::atomic::SETTINGS), &backup_agents)
+    fill_with(agents_file, work_dir, log, &|p, bytes| crate::settings::atomic::write(p, bytes, crate::settings::atomic::SECRET_SETTINGS), &backup_agents)
 }
 
 type WriteFn<'a> = &'a dyn Fn(&Path, &[u8]) -> std::io::Result<()>;
@@ -198,11 +226,11 @@ fn fill_with(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String), write: W
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
         Err(e) => return fail(format!("讀不到：{e}"), FILL_FAILED),
     };
-    let Ok(text) = String::from_utf8(bytes.clone()) else { return fail("不是 UTF-8".into(), FILL_FAILED) };
+    let Ok(text) = String::from_utf8(bytes.clone()) else { return fail("不是 UTF-8".into(), FILL_BAD_FORMAT) };
     let body = text.trim_start_matches('\u{feff}');
     let parsed: Value = match serde_json::from_str(body) {
         Ok(v) => v,
-        Err(e) => return fail(format!("不是合法的 JSON：{e}"), FILL_FAILED),
+        Err(e) => return fail(format!("不是合法的 JSON：{e}"), FILL_BAD_FORMAT),
     };
     let bom = text.len() - body.len();
     let plan = match plan_fills(&parsed, work_dir, super::super::new_worker_id) {
@@ -229,7 +257,15 @@ fn fill_with(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String), write: W
         Ok(p) => p,
         Err(e) => return fail(e, FILL_FAILED),
     };
-    let restore = || crate::settings::atomic::write(agents_file, &bytes, crate::settings::atomic::SETTINGS);
+    // 讀檔到這裡之間設定檔若被別人改過，寫下去就會蓋掉對方的修改：再讀一次比對，不同就放棄（備份也拿掉，免得留一份沒用的）
+    if std::fs::read(agents_file).ok().as_deref() != Some(&bytes[..]) {
+        if let Err(e) = std::fs::remove_file(&bak) {
+            log(format!("acp: 放棄補編號後刪不掉剛留的備份（{}）：{e}", bak.display()));
+        }
+        return fail("備份之後、寫入之前設定檔被改過（沒有寫檔）".into(), FILL_CHANGED);
+    }
+    prune_old_backups(agents_file.parent().unwrap_or(Path::new(".")), log);
+    let restore = || crate::settings::atomic::write(agents_file, &bytes, crate::settings::atomic::SECRET_SETTINGS);
     let verdict = match write(agents_file, new_text.as_bytes()) {
         Err(e) => {
             // 原子寫入失敗時原檔通常沒被動過（Windows 檔被占用、改名重試用完）：內容還是原樣就不還原、不嚇使用者

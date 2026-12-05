@@ -107,11 +107,13 @@ fn _2702_掃描器_字串含括號_巢狀值_非物件項_重複鍵_轉義鍵名
   1, "字串", null, [ {"name":"陣列裡"} ],
   {"name":"括號","engine":"acp","command":"x","label":"}{ ]\" [ {","permissions":{"write":{"deep":[1,{"a":"}"}]}}},
   {"name":"重鍵","engine":"acp","command":"x","worker_id":"","worker_id":""},
-  {"name":"轉義","engine":"acp","command":"x","worker_id":""},
+  {"name":"轉義","engine":"acp","command":"x","worker@KEY@id":""},
   {"name":"非字串","engine":"acp","command":"x","worker_id":5},
   {"name":"空物件的前一筆","engine":"acp","command":"x"},
   {}
- ]}"#;
+ ]}"#
+        .replace("@KEY@", "\\u005f"); // 轉義的鍵名：JSON 的 _ 就是底線，解出來是 worker_id（原文不能直接寫底線）
+    let text = text.as_str();
     std::fs::write(&f, text).unwrap();
     let before: Value = serde_json::from_str(text).unwrap();
     let filled = fill_keyless_config(&f, d.path(), &quiet()).unwrap();
@@ -192,7 +194,7 @@ fn _2702_寫壞或寫失敗時還原_檔案與補前逐字相同_白話原因_lo
     let f = d.path().join("agents.json");
     std::fs::write(&f, "{壞").unwrap();
     let logs = Mutex::new(vec![]);
-    assert_eq!(fill_keyless_config(&f, d.path(), &|m| logs.lock().unwrap().push(m)).unwrap_err(), FILL_FAILED);
+    assert_eq!(fill_keyless_config(&f, d.path(), &|m| logs.lock().unwrap().push(m)).unwrap_err(), FILL_BAD_FORMAT);
     assert_eq!(std::fs::read_to_string(&f).unwrap(), "{壞");
     assert!(logs.lock().unwrap()[0].contains("不是合法的 JSON"));
     assert!(bak_files(d.path()).is_empty());
@@ -243,4 +245,91 @@ fn _2702_備份只留最近幾份() {
         std::thread::sleep(std::time::Duration::from_millis(3));
     }
     assert_eq!(bak_files(d.path()).len(), FILL_BACKUPS_KEEP);
+}
+
+// 還原驗證：把 prune_old_backups 的篩選改回只認前綴（拿掉 is_own_backup_name 的位數與數字檢查），使用者自取名的備份會被算進份數而紅
+#[test]
+fn _2702_清舊備份只認時間戳格式_使用者自取名的不碰() {
+    let d = tempfile::tempdir().unwrap();
+    let mine = d.path().join(format!("{FILL_BACKUP_PREFIX}我的備份"));
+    let short = d.path().join(format!("{FILL_BACKUP_PREFIX}123"));
+    std::fs::write(&mine, "我的").unwrap();
+    std::fs::write(&short, "短").unwrap();
+    for i in 1..=4u32 {
+        std::fs::write(d.path().join(format!("{FILL_BACKUP_PREFIX}{i:016}")), "舊").unwrap();
+    }
+    prune_old_backups(d.path(), &quiet());
+    assert!(mine.exists() && short.exists(), "不合規的名字一律不碰");
+    let mut left: Vec<String> = bak_files(d.path()).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).filter(|n| is_own_backup_name(n)).collect();
+    left.sort();
+    assert_eq!(left, (2..=4u32).map(|i| format!("{FILL_BACKUP_PREFIX}{i:016}")).collect::<Vec<_>>(), "合規的只剩最近 3 份");
+}
+
+// 還原驗證：把清舊備份裡的 log 拿掉（回到 let _ = / 吞錯），這支會紅
+#[test]
+fn _2702_清舊備份失敗與讀不了資料夾都寫進log() {
+    let d = tempfile::tempdir().unwrap();
+    // 名字合規但其實是資料夾：remove_file 一定失敗
+    for i in 1..=4u32 {
+        std::fs::create_dir(d.path().join(format!("{FILL_BACKUP_PREFIX}{i:016}"))).unwrap();
+    }
+    let logs = Mutex::new(vec![]);
+    prune_old_backups(d.path(), &|m| logs.lock().unwrap().push(m));
+    assert!(logs.lock().unwrap().iter().any(|m| m.contains("清舊備份失敗")), "{:?}", logs.lock().unwrap());
+    let logs = Mutex::new(vec![]);
+    prune_old_backups(&d.path().join("不存在"), &|m| logs.lock().unwrap().push(m));
+    assert!(logs.lock().unwrap().iter().any(|m| m.contains("讀不了資料夾")));
+}
+
+// 還原驗證：把寫入前的「再讀一次比對」拿掉，備份之後被改的檔會被蓋掉而紅
+#[test]
+fn _2702_備份後寫入前原檔被改過_放棄不蓋掉() {
+    let before = agents_text("\n");
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    std::fs::write(&f, &before).unwrap();
+    let theirs = r#"{"workers":[{"name":"別人剛改的","engine":"acp","command":"x"}]}"#;
+    let wrote = Mutex::new(false);
+    let logs = Mutex::new(vec![]);
+    let w = |p: &Path, b: &[u8]| {
+        *wrote.lock().unwrap() = true;
+        real_write(p, b)
+    };
+    // 備份做完的瞬間（讀檔之後、寫入之前）原檔被別人改掉
+    let bk = |p: &Path, t: &str| {
+        let r = backup_agents(p, t);
+        std::fs::write(p, theirs).unwrap();
+        r
+    };
+    let e = fill_with(&f, d.path(), &|m| logs.lock().unwrap().push(m), &w, &bk).unwrap_err();
+    assert_eq!(e, FILL_CHANGED);
+    assert!(!e.contains("agents") && !e.contains(".json"), "不出現檔名：{e}");
+    assert!(!*wrote.lock().unwrap(), "不准寫檔");
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), theirs, "對方的修改還在");
+    assert!(bak_files(d.path()).is_empty(), "放棄後不留沒用的備份");
+    assert!(logs.lock().unwrap()[0].contains("被改過"));
+}
+
+// 還原驗證：把壞檔的畫面字串改回 FILL_FAILED（「請稍後再試」），這支會紅
+#[test]
+fn _2702_設定檔格式壞了_回能做的事_不叫人稍後再試() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    for (label, content) in [("非 JSON", b"{\xe5\xa3\x9e".to_vec()), ("非 UTF-8", vec![0xff, 0xfe, 0x00]), ("含註解", b"{\"workers\":[] // x\n}".to_vec()), ("尾逗號", b"{\"workers\":[],}".to_vec())] {
+        std::fs::write(&f, &content).unwrap();
+        let e = fill_keyless_config(&f, d.path(), &quiet()).unwrap_err();
+        assert_eq!(e, FILL_BAD_FORMAT, "{label}");
+        assert!(!e.contains("稍後") && !e.contains("agents") && !e.contains(".json"), "{label}：{e}");
+        assert_eq!(std::fs::read(&f).unwrap(), content, "{label}：不動原檔");
+    }
+}
+
+// 還原驗證：把 FILL_HALF 改回舊句（「請看這台電腦的記錄」），這支會紅（還原也失敗很難造，改鎖句子內容）
+#[test]
+fn _2702_補設定做到一半的畫面句子_是使用者做得了的事() {
+    assert!(!FILL_HALF.is_empty());
+    for bad in ["記錄", "檔", "設定檔", "agents.json", "備份", "log"] {
+        assert!(!FILL_HALF.contains(bad), "{bad}：{FILL_HALF}");
+    }
+    assert!(FILL_HALF.contains("重新開啟 ASN") && FILL_HALF.contains("回報給管理者"), "{FILL_HALF}");
 }

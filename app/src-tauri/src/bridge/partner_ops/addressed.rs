@@ -7,7 +7,7 @@ use crate::partner::id::PartnerId;
 use crate::partner::record::Presence;
 use crate::partner::store::DiskState;
 
-pub(super) const UNKNOWN_PARTNER: &str = "這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試";
+pub(super) const UNKNOWN_PARTNER: &str = "這台電腦找不到這位夥伴，可能已經關閉很久了。如果它還在，稍後再操作一次。";
 pub(super) const PARTNER_GONE: &str = "這位夥伴的視窗目前沒有開著";
 /// 夥伴目錄的存檔還沒讀成（暫時讀不到、還沒讀）：目錄裡沒有任何列、也沒有任何對話對照，
 /// 「目錄沒有這一列」「這段對話沒記在別位名下」都不是真的。喚醒不放行，回這一句；存檔讀成之後再按一次就會好
@@ -15,6 +15,23 @@ pub(super) const DIRECTORY_NOT_READY: &str = "這台電腦還在整理夥伴名�
 /// 夥伴目錄的存檔是較新版本寫的（`DiskState::Locked`）：這次啟動不會再讀，再按多少次都不會好，所以不能回上面那句「請稍後再試」。
 /// 喚醒一樣不放行，改回這一句不可重試的；畫面端的 `DIRECTORY_TOO_NEW_TEXT` 與它逐字相同，測試會對照
 pub(super) const DIRECTORY_TOO_NEW: &str = "這台電腦的 ASN 版本比較舊，請先更新再喚醒";
+
+#[cfg(test)]
+mod plain_words {
+    use super::*;
+
+    // 還原驗證：把任一句改回「請重新整理名單／在手機上…」，這支會紅。這些句子會原樣上畫面（失敗詳情），不能叫人去做做不到的事
+    #[test]
+    fn _2702_找不到夥伴的句子是白話_不提名單與重新整理() {
+        for (label, s) in [("認不得", UNKNOWN_PARTNER), ("沒指明", super::super::NO_PARTNER_ID), ("沒視窗", super::super::NO_PARTNER_WINDOW)] {
+            assert!(!s.is_empty(), "{label}");
+            for bad in ["名單", "重新整理", "手機上", "partner", "id"] {
+                assert!(!s.contains(bad), "{label} 不該含「{bad}」：{s}");
+            }
+        }
+        assert!(UNKNOWN_PARTNER.contains("稍後再操作一次") && super::super::NO_PARTNER_WINDOW.contains("稍後再操作一次"));
+    }
+}
 
 /// 存檔還沒讀成時喚醒要回的那一句；讀成了回 None。`Locked` 與其他沒讀成的狀態分開回（前者不會自己好）
 pub(super) fn not_ready_reason(state: DiskState) -> Option<&'static str> {
