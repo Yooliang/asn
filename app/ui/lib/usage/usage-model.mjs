@@ -73,14 +73,17 @@ export { USAGE_RECALC_TEXT }
 /**
  * 本機夥伴的用量（Tauri 命令 usage_get／usage_recalc 回的 { total, here, before, sub, cache_read, age_s, kept_old }）蓋過後台同步來的數字。
  * 本機只看得到本機的視窗：夥伴換過電腦時，本機合計會比實際小。所以只蓋 here、sub、cache_read、距今秒數與 kept_old；
- * 合計取本機與後台較大的那個；後台已有 before 就用後台的，沒有才用本機的。
+ * before 取本機與後台較大的那個，合計＝here＋before（不小於本機自己的合計）。
  * 後台那份的壓縮次數、裝置名照留；本機沒有（null）就原樣用後台那份。後台也沒有、本機有時，補成一份只有 token 的用量。純函式，不改傳入的物件。
  */
 export function mergeLocalUsage(synced, local) {
   if (!local || typeof local !== 'object' || countOf(local.total) === null) return synced ?? null
   const base = synced && typeof synced === 'object' ? synced : { has: true, account: null, ctxPct: null, compact: null, compactLimit: null, device: '', calc: 'idle', calcError: '' }
   const st = base.tokens && typeof base.tokens === 'object' ? base.tokens : null
-  const tokens = { total: Math.max(local.total, countOf(st?.total) ?? 0), here: countOf(local.here), before: countOf(st?.before) ?? countOf(local.before), sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
+  // 本視窗以本機為準（比後台新）；之前的視窗取本機與後台較大者（夥伴換過電腦時後台才完整）；合計＝兩者相加，且不小於本機自己算的合計
+  const here = countOf(local.here)
+  const before = Math.max(countOf(local.before) ?? 0, countOf(st?.before) ?? 0)
+  const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
   return { ...base, has: true, tokens, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
 }
 
