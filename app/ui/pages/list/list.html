@@ -31,7 +31,7 @@
     </span>
   </header>
   <!-- 別台正在看這台（#597）：不能關，只能結束。放在 .shell 外面：.shell 是左右排的，放裡面會被撐成整條高（#1029） -->
-  <div class="viewed-bar" :class="{ 'viewed-bar-input': v.input }" v-for="v in beingViewed" :key="v.id" role="alert"><span v-if="v.input">⚠ 遠端打字・{{ v.who }} → {{ v.window }}・含權限框｜不是你請按結束</span><span v-else>遠端看畫面・{{ v.who }} → {{ v.window }}｜不是你請按結束</span><button class="aero-btn" type="button" @click="stopBeingViewed(v.id)">結束</button></div>
+  <div class="viewed-bar" :class="{ 'viewed-bar-input': v.input }" v-for="v in beingViewed" :key="v.id" role="alert"><span v-if="v.input">⚠ 遠端打字・{{ v.who }} → {{ v.window }}・含回答權限框｜不是你請按結束</span><span v-else>遠端看畫面・{{ v.who }} → {{ v.window }}｜不是你請按結束</span><button class="aero-btn" type="button" @click="stopBeingViewed(v.id)">結束</button></div>
   <div class="shell" :class="[{ merged: ui.mode === 'merged' }, paneOnly ? 'only-' + paneOnly : '']">
   <div class="pane list-pane">
     <div class="me">

@@ -82,15 +82,16 @@ export const CHATPANE_TEMPLATE = `
                 <template v-else>
                   <div class="att" v-for="p in imgsOf(m)" :key="p.id">
                     <att-photo :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :title="photoTitle(p)" :big-text="picBig(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
-                    <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems" :off="picActs(p) === 'off'" :note="picNote(p)" :label="'照片：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
+                    <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems(p)" :off="picActs(p) === 'off'" :note="picNote(p)" :label="'照片：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
                   </div>
                 </template>
-                <template v-for="p in filesOf(m)" :key="p.id">
+                <div class="att" v-for="p in filesOf(m)" :key="p.id">
                   <button type="button" class="filecard" :class="{ gone: expired(p) }" :title="photoTitle(p)" :aria-label="'檔案：' + photoTitle(p) + (expired(p) ? '（已過期）' : '，點一下下載並另存')" :disabled="expired(p) || !photoApi" @click="openPhoto(p)">
                     <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6z" fill="#fff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M14.5 2.5V7H19" fill="none" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/></svg>
                     <span class="fc-text"><span class="fc-name">{{ p.name }}</span><span class="fc-sub">{{ expired(p) ? '已過期，檔案已刪除' : formatBytes(p.bytes) + '　點一下下載並另存' }}</span></span>
                   </button>
-                </template>
+                  <att-actions v-if="photoApi && fileItems(p).length" :items="fileItems(p)" :label="'檔案：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
+                </div>
               </div>
             </div>
           </div>
@@ -205,11 +206,10 @@ export const CHATPANE_TEMPLATE = `
     <template v-if="remoteBar && remoteBar.level === 'danger'"><span class="bar-text">{{ remoteBar.text }}</span><button v-if="remoteBar.stoppable" class="aero-btn" type="button" @click="stopTyping">{{ INPUT_TEXT.stop }}</button><span class="typing-extra" v-if="voiceNote"> {{ voiceNote }}</span><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
     <template v-else-if="voiceNote"><span class="bar-text">{{ voiceNote }}</span><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
     <template v-else-if="barFirst"><span class="bar-text">{{ remoteBar.text }}</span><button v-if="remoteBar.restartable" class="aero-btn" type="button" @click="restartView">{{ GRACE_AGAIN_LABEL }}</button><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="photoMsg && savedHere"><span class="bar-text">{{ photoMsg }}</span><button class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
-    <template v-else-if="opLine">{{ opLine.text }}</template>
+    <template v-else-if="opLine"><span class="bar-text">{{ opLine.text }}</span></template>
     <template v-else-if="remoteBar"><span class="bar-text">{{ remoteBar.text }}</span></template>
     <template v-else-if="jumpNote"><span class="bar-text">{{ jumpNote }}</span></template>
-    <template v-else-if="photoMsg"><span class="bar-text">{{ photoMsg }}</span><button v-if="savedHere" class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
+    <template v-else-if="photoMsg"><span class="bar-text">{{ photoMsg }}</span></template>
     <template v-else-if="showWaiting"><span class="bar-text">✎ 已送出，等對方回信…</span></template>
     <template v-else-if="usageShown"><usage-bar :view="usageV" :phone="phone" @since="usageSince" @recalc="usageRecalc" @open="$emit('usage-open')"></usage-bar></template>
   </div>

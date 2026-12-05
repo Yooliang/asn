@@ -297,8 +297,8 @@
 /* 最下面的狀態列（.typing）放看／打字別台畫面的狀態：一行、放不下就「…」截尾（按鈕留在旁邊）、顏色跟著等級；打字中最醒目 */
 .typing.typing-remote{font-size:13px;font-weight:600}
 .typing-remote .aero-btn{margin-left:8px}
-/* 夥伴操作的進度與結果（#2177）：取代「上次接收訊息」那一行，同一條、同一個位置；電腦與手機共用。失敗原因不能截掉，所以只有這一種可以換行：最少 --bar-h，字多才變高 */
-.typing.typing-op{height:auto;min-height:var(--bar-h);padding-block:var(--sp-1);white-space:normal;overflow:visible;font-size:var(--fs-2);background:var(--panel-head);color:var(--title-fg);overflow-wrap:anywhere}
+/* 夥伴操作的進度與結果（#2177）：取代「上次接收訊息」那一行，同一條、同一個位置；電腦與手機共用。跟其他訊息一樣一行、固定 --bar-h，放不下用「…」截尾（完整文字在 title，失敗另留記錄在對話尾端） */
+.typing.typing-op{font-size:var(--fs-2);background:var(--panel-head);color:var(--title-fg)}
 .typing-op.is-failed{background:var(--warn-bg);color:var(--close);font-weight:600}
 .typing-op.is-done{background:var(--panel-soft)}
 .typing-info{background:#e8f0fe;color:#1a3d7c}

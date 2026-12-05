@@ -98,12 +98,17 @@ export function bigButtonText(p, fmt) {
  * 動作列的項目。#1912 的檔案卡沿用同一份。
  * 現在只有一種存法（電腦跳另存對話框、手機存進「下載/ASN」），兩顆行為一樣的鈕同時放會讓人以為有差別（領隊 #2299）：
  * 電腦只放「另存新檔」，手機放「儲存」「分享」。#1912 做出「直接存進預設資料夾」之後，再把「儲存」加回電腦。
+ * reveal＝這個附件正是最近存好的那一個：後面多一個「開啟資料夾」（原本放在對話底部那一條上，條上不放鈕，#2731）。
  */
-export function actionItems({ phone = false } = {}) {
-  return phone
+export const REVEAL_ITEM = Object.freeze({ key: 'reveal', label: '開啟資料夾' })
+export function actionItems({ phone = false, reveal = false } = {}) {
+  const base = phone
     ? [{ key: 'save', label: '儲存' }, { key: 'share', label: '分享' }]
     : [{ key: 'saveas', label: '另存新檔' }]
+  return reveal ? [...base, { ...REVEAL_ITEM }] : base
 }
+// 檔案卡本身就是「點了另存」，存好之後下面只多一個「開啟資料夾」
+export const revealOnlyItems = () => [{ ...REVEAL_ITEM }]
 
 export const SHARE_NO_SUPPORT = '這支手機不能直接分享照片，請改按「儲存」。'
 

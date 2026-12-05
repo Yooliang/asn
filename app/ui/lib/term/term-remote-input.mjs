@@ -14,7 +14,7 @@ export const INPUT_TIP = '在那台電腦上這位夥伴的視窗打字（那台
 
 export const INPUT_TEXT = {
   waiting: '正在連到那台電腦……',
-  typing: (machine, name) => `遠端打字・${name}（${machine}）・含權限框`,
+  typing: (machine, name) => `遠端打字・${name}（${machine}）・含回答權限框`,
   soon: '1 分鐘後結束',
   stop: '結束打字',
   back: '只看畫面',

@@ -26,9 +26,9 @@ const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r =>
 const MACHINE = '30家用', NAME = 'asn西川'   // 真實的機器名與夥伴名
 
 // ---- 文字 ----
-test('遠端打字那一句：「遠端打字・夥伴（機器）・含權限框」，舊的長句子不在了', () => {
+test('遠端打字那一句：「遠端打字・夥伴（機器）・含回答權限框」，舊的長句子不在了', () => {
   const t = INPUT_TEXT.typing(MACHINE, NAME)
-  assert.equal(t, '遠端打字・asn西川（30家用）・含權限框')
+  assert.equal(t, '遠端打字・asn西川（30家用）・含回答權限框')
   assert.doesNotMatch(t, /你打的字會直接送進那個視窗|正在「/)
 })
 
@@ -36,7 +36,7 @@ test('快到期：兩個常數都是「1 分鐘後結束」；接在目前狀態
   assert.equal(REMOTE_TEXT.soon, '1 分鐘後結束')
   assert.equal(INPUT_TEXT.soon, '1 分鐘後結束')
   const typing = remoteBarState({ phase: 'typing', soon: true, note: '', warn: '', main: { waiting: INPUT_TEXT.waiting, active: INPUT_TEXT.typing(MACHINE, NAME) }, danger: true })
-  assert.deepEqual(typing, { text: '遠端打字・asn西川（30家用）・含權限框・1 分鐘後結束', level: 'danger' })
+  assert.deepEqual(typing, { text: '遠端打字・asn西川（30家用）・含回答權限框・1 分鐘後結束', level: 'danger' })
   const waiting = remoteBarState({ phase: 'waiting', soon: true, note: '', warn: '', main: { waiting: REMOTE_TEXT.waiting, active: '' }, danger: false })
   assert.deepEqual(waiting, { text: '等那台電腦回應……・1 分鐘後結束', level: 'warn' })
 })
@@ -45,7 +45,7 @@ test('被看與被打字的紅條（視窗上方）：新句子，不再有舊�
   const html = read('pages/list/list.html')
   const bar = html.split('\n').find(l => l.includes('class="viewed-bar"'))
   assert.ok(bar, '找得到紅條那一行')
-  assert.ok(bar.includes('⚠ 遠端打字・{{ v.who }} → {{ v.window }}・含權限框｜不是你請按結束'), '打字的紅條')
+  assert.ok(bar.includes('⚠ 遠端打字・{{ v.who }} → {{ v.window }}・含回答權限框｜不是你請按結束'), '打字的紅條')
   assert.ok(bar.includes('遠端看畫面・{{ v.who }} → {{ v.window }}｜不是你請按結束'), '看畫面的紅條')
   assert.doesNotMatch(bar, /可以回答權限框|如果不是你|正在這台的夥伴|正在看夥伴/)
   assert.match(bar, /<button class="aero-btn" type="button" @click="stopBeingViewed\(v\.id\)">結束<\/button>/)
@@ -70,7 +70,7 @@ test('底部列的樣式：全部 css（含三套外觀與手機）裡沒有任�
   }
 })
 
-test('底部列的樣式：--bar-h 只在 :root 定義一次、是 32px；.typing 用它、操作進度最少用它；手機沒有另外的高度', () => {
+test('底部列的樣式：--bar-h 只在 :root 定義一次、是 32px；.typing 用它；操作進度跟其他訊息一樣一行、固定高度；手機沒有另外的高度', () => {
   const base = read('themes/base/style.css').replace(/\s+/g, ' ')
   assert.equal(base.match(/--bar-h:/g).length, 1, '只定義一次')
   assert.match(base, /:root\{--bar-h:32px\}/)
@@ -78,8 +78,9 @@ test('底部列的樣式：--bar-h 只在 :root 定義一次、是 32px；.typin
   const one = sel => { const r = all.filter(x => x.sel === sel); assert.equal(r.length, 1, `「${sel}」要剛好一條規則，找到 ${r.length}`); return r[0].body }
   const typing = one('.typing')
   assert.equal(decl(typing, 'height'), 'var(--bar-h)'); assert.equal(decl(typing, 'display'), 'flex'); assert.equal(decl(typing, 'align-items'), 'center')
-  assert.equal(decl(one('.typing.typing-op'), 'min-height'), 'var(--bar-h)', '操作進度最少一個條高，字多才變高')
-  assert.equal(decl(one('.typing.typing-op'), 'height'), 'auto')
+  const op = one('.typing.typing-op')
+  for (const p of ['height', 'min-height', 'max-height']) assert.equal(decl(op, p), undefined, `操作進度不另外定高度（${p}），一律吃 .typing 的 --bar-h`)
+  assert.doesNotMatch(op, /white-space\s*:\s*normal|overflow\s*:\s*visible|overflow-wrap/, '操作進度也是一行、放不下用「…」截尾，不折行')
   assert.equal(decl(one('.usage-strip'), 'height'), undefined, '用量列沿用 .typing 的高度，不另外定')
   assert.equal(decl(one('.usage-bar'), 'height'), '100%', '用量列撐滿整條（手機整條可按）')
   assert.deepEqual(all.filter(r => r.file === 'themes/base/mobile.css' && /height/.test(r.body)).map(r => r.sel), [], '手機不再另外定底部列的高度')
@@ -103,13 +104,12 @@ test('底部列的樣式：文字放不下用「…」截尾（.bar-text 可收�
 // ---- 範本：每一種一行的內容，文字包在 .bar-text 裡，按鈕在文字旁邊（不在裡面）；操作進度不包 ----
 const typingDiv = () => { const src = read('lib/chat/chatpane/template.mjs'); const i = src.indexOf('<div class="typing"'); return src.slice(i, src.indexOf('\n  </div>', i)).split('\n').slice(1) }
 
-test('範本：.typing 的每一種內容——文字在 .bar-text 裡、按鈕不在裡面；只有夥伴操作進度是直接的文字（可換行）', () => {
+test('範本：.typing 的每一種內容——文字（含夥伴操作進度）都在 .bar-text 裡、按鈕不在裡面', () => {
   const branches = typingDiv().map(l => l.trim()).filter(l => l.startsWith('<template v-'))
-  assert.equal(branches.length, 10, '十種內容（危險、語音、barFirst、存檔、操作進度、遠端、跳轉、照片、等回信、額度列）一種都沒少')
+  assert.equal(branches.length, 9, '九種內容（危險、語音、barFirst、操作進度、遠端、跳轉、照片、等回信、額度列）一種都沒少')
   for (const b of branches) {
     const inner = b.replace(/^<template [^>]*>/, '').replace(/<\/template>$/, '')
     if (b.includes('usageShown')) { assert.match(inner, /^<usage-bar /); continue }
-    if (b.includes('v-else-if="opLine"')) { assert.equal(inner, '{{ opLine.text }}', '操作進度是直接的文字（失敗原因不能截掉）'); continue }
     assert.match(inner, /^<span class="bar-text">[^<]*<\/span>/, `文字要包在 .bar-text：${b.slice(0, 60)}`)
     const textSpan = inner.match(/^<span class="bar-text">([^<]*)<\/span>/)[1]
     assert.doesNotMatch(textSpan, /button/, '按鈕不在 .bar-text 裡')
@@ -121,7 +121,7 @@ test('範本：.typing 的每一種內容——文字在 .bar-text 裡、按鈕�
 const F = (o = {}) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20), ...o })
 const mountPane = async propsFn => { const m = mountComponent(ChatPane, propsFn); await settle(m); return m }
 
-test('真的掛載：等回信的字在 .bar-text 裡；夥伴操作進度是直接的字、不含 .bar-text；兩種都只有一條 .typing', async () => {
+test('真的掛載：等回信與夥伴操作進度的字都在 .bar-text 裡；兩種都只有一條 .typing', async () => {
   let props
   const m = await mountPane(V => (props = V.reactive({ friend: F({ waiting: true }), log: [], noBar: true, opNote: null })))
   try {
@@ -131,7 +131,7 @@ test('真的掛載：等回信的字在 .bar-text 裡；夥伴操作進度是直
     await settle(m)
     const bar = m.find('.typing')
     assert.match(bar.className, /typing-op/)
-    assert.equal(bar.querySelector('.bar-text'), null)
+    assert.equal(bar.querySelector('.bar-text')?.textContent.trim(), `${NAME}：已關閉`)
     assert.equal(bar.textContent.trim(), `${NAME}：已關閉`)
   } finally { m.unmount() }
 })
