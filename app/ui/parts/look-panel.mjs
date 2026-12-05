@@ -100,7 +100,10 @@ export const AsnLookPanel = {
     <select class="set-sel" :value="values[o.key]" @change="$emit('pick', { key: o.key, value: $event.target.value })" :aria-label="o.label"><option v-for="x in optionsOf(o.key)" :key="x.value" :value="x.value">{{ x.label }}</option></select>
   </label>
   <div v-if="usageBar !== null && usageBar !== undefined" class="m-card m-form asn-look-usage">
-    <label class="m-check"><input type="checkbox" :checked="usageBar" @change="$emit('usage-bar', $event.target.checked)"> 對話底部顯示用量列</label>
-    <p class="m-fine">關掉後，從對話右上角「⋯」的「用量」查看</p>
+    <label class="m-check asn-look-usage-row">
+      <span class="asn-look-usage-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17a7.5 7.5 0 1 1 15 0"/><path d="M12 17l3.6-4.6"/></svg></span>
+      <span class="asn-look-usage-txt"><b>對話底部顯示用量列</b><span class="m-fine">關掉後從「⋯」→「用量」查看</span></span>
+      <input type="checkbox" :checked="usageBar" @change="$emit('usage-bar', $event.target.checked)">
+    </label>
   </div>`,
 }

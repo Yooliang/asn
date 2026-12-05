@@ -2,6 +2,7 @@
 // 畫面元件與整理規則在 lib/usage/；這裡只接線。電腦與手機同一份，手機另外把「按一下」交給外面升起抽屜（emit 'usage-open'）。
 import { mergeLocalUsage, usageView } from '../../usage/usage-model.mjs'
 import { runRecalc } from '../../usage/usage-recalc.mjs'
+import { showResult } from '../../core/ui-kit.mjs'
 
 export const USAGE_TICK_MS = 60_000   // 多久重看一次「資料太舊」（太舊的算法用後台給的距今秒數，這裡只是讓畫面跟著更新）
 
@@ -40,6 +41,7 @@ export function usePaneUsage({ props, isRoom, isNotice }) {
     const r = await runRecalc({ api, partnerId: props.friend?.partnerId || '' })
     if (r.ok && r.usage) localUsage.value = r.usage
     calcMap.value = { ...calcMap.value, [k]: { running: false, error: r.ok ? '' : r.error } }
+    if (!r.ok) showResult('fail', r.error, { at: 'chat' })   // 失敗走共用的結果提示（位置 D，6 秒起）；條上的數字照舊，手機抽屜裡另留同一句
     if (r.ok && !r.usage) await loadLocal()
   }
   return { usageV, usageShown, usageRecalc }

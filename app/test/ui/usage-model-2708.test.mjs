@@ -79,9 +79,9 @@ test('沒有用量資料（舊後台、Codex、Gemini）：只有帳號與「無
   assert.equal(usageView(friend({}, null)).account.email, '帳號不明', '沒有用量資料那列的帳號格一定在，沒給帳號就寫帳號不明，不寫死信箱')
 })
 
-test('明細列：合計、本視窗、之前的視窗、其中子代理、不含重複讀取；缺的欄位不放', () => {
+test('明細列：合計、本視窗、之前的視窗、含子代理（N 萬、含在合計裡）、不含重複讀取；缺的欄位不放', () => {
   const t = usageView(friend()).tokens
-  assert.deepEqual(t.rows.map(r => [r.label, r.value]), [['這位夥伴合計', '168 萬'], ['本視窗', '41 萬'], ['之前的視窗', '127 萬'], ['其中子代理', '90,000']])
+  assert.deepEqual(t.rows.map(r => [r.label, r.value]), [['這位夥伴合計', '168 萬'], ['本視窗', '41 萬'], ['之前的視窗', '127 萬'], ['含子代理', '9 萬']])
   assert.equal(t.cache, '不含重複讀取的 3,777 萬')
   assert.doesNotMatch(JSON.stringify(t), /\d+ ?倍/, '說明裡不寫死倍數')
   const only = usageView(friend({}, usage({ tokens: { total: 5000, here: null, before: null, sub: null, cacheRead: null } }))).tokens

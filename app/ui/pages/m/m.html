@@ -508,12 +508,13 @@
       <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="opsTitle">
         <h2 class="m-ops-h">{{ opsTitle }}</h2>
         <template v-if="ops.phase === 'menu'">
+          <!-- 關掉用量列後的「用量」：選單第一項（設計稿），錢幣圖示、列高 44 -->
+          <button v-if="usageMenuShown" type="button" class="m-ops-item usage-menu-item" @click="pickUsage"><usage-icon class="mi-ic" name="coin"></usage-icon><span class="m-opt-t">{{ USAGE_TEXT.sheetTitle }}</span></button>
           <button v-if="opsTargetId" type="button" class="m-ops-item" @click="pickPin"><line-icon class="mi-ic" name="pin"></line-icon><span class="m-opt-t">{{ opsPinLabel }}</span></button>
           <p class="m-ops-shared" v-for="n in opsView.notes" :key="n" role="note">{{ n }}</p>
           <button v-for="i in opsView.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickOp(i.key)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="m-opt-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
           <!-- 群組／邀請排在管理項目之後：喚醒、切換模型最常用，放最前面 -->
           <button v-for="g in groupItems" :key="g.key" type="button" class="m-ops-item" @click="pickGroup(g.key)"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span></button>
-          <button v-if="usageMenuShown" type="button" class="m-ops-item" @click="pickUsage"><usage-icon class="mi-ic" name="gauge"></usage-icon><span class="m-opt-t">{{ USAGE_TEXT.sheetTitle }}</span></button>
           <button type="button" class="m-btn m-ops-cancel" @click="back">取消</button>
         </template>
         <template v-else-if="ops.phase === 'rename'">

@@ -16,7 +16,7 @@ export const UsageIcon = {
   name: 'UsageIcon',
   props: { name: { type: String, default: 'info' } },
   setup(props) { return { svg: () => ICONS[props.name] ?? ICONS.info } },
-  template: '<svg class="usage-ic" :class="\'usage-ic-\' + name" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false" v-html="svg()"></svg>',
+  template: '<svg class="usage-ic" :class="\'usage-ic-\' + name" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false" v-html="svg()"></svg>',
 }
 let tipSeq = 0
 const vendorIcon = a => (a?.vendor === 'claude' ? 'claude' : 'vendor')
@@ -41,34 +41,32 @@ export const UsageBar = {
       emit('recalc')
     }
     const onTap = () => { if (props.phone) emit('open') }
-    const uid = `usage-tip-${++tipSeq}`   // 停住提示的編號：元件用 aria-describedby 指向它，讀螢幕的人也聽得到
+    const uid = `usage-hover-${++tipSeq}`   // 停住提示的編號：元件用 aria-describedby 指向它，讀螢幕的人也聽得到
     return { onRecalc, onTap, hint, vendorIcon, USAGE_TEXT, uid }
   },
-  template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '', view.failText ? 'has-fail' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
-    <span class="usage-acct" v-if="!phone && view.account && !view.failText" :title="view.account.email"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></span>
-    <span class="usage-bad usage-bad-desk" v-if="!phone && view.failText" :title="view.failText">{{ view.failText }}</span>
+  template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '', '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
+    <span class="usage-acct" v-if="!phone && view.account" :title="view.account.email"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></span>
     <span class="usage-grow" aria-hidden="true"></span>
     <span class="usage-none" v-if="view.mode === 'none'"><usage-icon name="info"></usage-icon>{{ view.none }}</span>
     <template v-else>
-      <span class="usage-item usage-ctx" v-if="view.ctx" :title="phone ? view.ctx.title : null" :aria-describedby="phone ? null : uid + '-ctx'"><usage-icon name="gauge"></usage-icon><span class="usage-meter" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctx.pct" :aria-label="view.ctx.title"><i :class="'tone-' + view.ctx.tone" :style="{ width: view.ctx.pct + '%' }"></i></span><b>{{ view.ctx.text }}</b><span class="usage-tip" :id="uid + '-ctx'" role="tooltip" v-if="!phone">{{ view.ctx.title }}</span></span>
+      <span class="usage-item usage-ctx" v-if="view.ctx" :title="phone ? view.ctx.title : null" :aria-describedby="phone ? null : uid + '-ctx'"><usage-icon name="gauge"></usage-icon><span class="usage-meter" :class="'tone-' + view.ctx.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctx.pct" :aria-label="view.ctx.title"><i :class="'tone-' + view.ctx.tone" :style="{ width: view.ctx.pct + '%' }"></i></span><b>{{ view.ctx.text }}</b><span class="usage-hover" :id="uid + '-ctx'" role="tooltip" v-if="!phone">{{ view.ctx.title }}</span></span>
       <span class="usage-item usage-ctx is-empty" v-else><usage-icon name="gauge"></usage-icon><span class="usage-meter is-pending" aria-hidden="true"></span><b class="usage-ph">—</b></span>
-      <span class="usage-item usage-compact" v-if="view.compact" :class="{ 'is-hot': view.compact.hot }" :title="phone ? view.compact.title : null" :aria-describedby="phone ? null : uid + '-compact'"><usage-icon name="compress"></usage-icon><b>{{ view.compact.text }}</b><span class="usage-tip" :id="uid + '-compact'" role="tooltip" v-if="!phone">{{ view.compact.title }}</span></span>
+      <span class="usage-item usage-compact" v-if="view.compact" :class="{ 'is-hot': view.compact.hot }" :title="phone ? view.compact.title : null" :aria-describedby="phone ? null : uid + '-compact'"><usage-icon name="compress"></usage-icon><b>{{ view.compact.text }}</b><span class="usage-hover" :id="uid + '-compact'" role="tooltip" v-if="!phone">{{ view.compact.title }}</span></span>
       <span class="usage-item usage-compact is-empty" v-else><usage-icon name="compress"></usage-icon><b class="usage-ph">—</b></span>
       <span class="usage-item usage-tokens" :title="phone ? (view.tokens?.title || '') : null" :tabindex="!phone && view.tokens ? 0 : null">
         <usage-icon name="coin"></usage-icon>
-        <b v-if="view.tokens && !view.failText">{{ view.tokens.text }}</b>
+        <b v-if="view.tokens">{{ view.tokens.text }}</b>
         <span class="usage-meter is-pending" v-else-if="view.calc === 'running'" aria-hidden="true"></span>
         <span class="usage-ph" v-else>—</span>
-        <span class="usage-pop" v-if="!phone && view.tokens && !view.failText" role="tooltip">
+        <span class="usage-pop" v-if="!phone && view.tokens" role="tooltip">
           <span class="usage-pop-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}</span>
-          <span class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub }"><span>{{ r.label }}</span><b>{{ r.value }}</b></span>
+          <span class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-incl': r.incl, 'is-total': r.key === 'total' }"><span>{{ r.label }}</span><b>{{ r.value }}</b></span>
           <span class="usage-pop-cache" v-if="view.tokens.cache">{{ view.tokens.cache }}</span>
           <span class="usage-pop-cache usage-kept-old" v-if="view.tokens.keptOld">{{ view.tokens.keptOld }}</span>
         </span>
       </span>
-      <button type="button" class="usage-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" :aria-label="USAGE_TEXT.recalc" :title="phone ? view.recalc.title : null" :aria-describedby="phone ? null : uid + '-recalc'" @click.stop="onRecalc"><usage-icon name="refresh"></usage-icon><i class="usage-dot" v-if="view.recalc.stale" aria-hidden="true"></i><span class="usage-tip is-end" :id="uid + '-recalc'" role="tooltip" v-if="!phone">{{ view.recalc.title }}</span></button>
+      <button type="button" class="usage-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" :aria-label="USAGE_TEXT.recalc" :title="phone ? view.recalc.title : null" :aria-describedby="phone ? null : uid + '-recalc'" @click.stop="onRecalc"><usage-icon name="refresh"></usage-icon><i class="usage-dot" v-if="view.recalc.stale" aria-hidden="true"></i><span class="usage-hover is-end" :id="uid + '-recalc'" role="tooltip" v-if="!phone">{{ view.recalc.title }}</span></button>
       <span class="usage-bubble" v-if="hint">{{ hint }}</span>
-      <span class="usage-bad usage-bad-phone" v-if="phone && view.failText" :title="view.failText">{{ view.failText }}</span>
     </template>
   </div>`,
 }
@@ -84,17 +82,19 @@ export const UsageSheet = {
     return { onRecalc, vendorIcon, USAGE_TEXT }
   },
   template: `<div class="usage-sheet">
+    <span class="usage-sheet-grip" aria-hidden="true"></span>
     <p class="usage-sheet-acct" v-if="view.account"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></p>
     <p class="usage-sheet-none" v-if="view.mode === 'none'"><usage-icon name="info"></usage-icon>{{ view.none }}</p>
     <template v-else>
       <h2 class="usage-sheet-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}</h2>
-      <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
-      <p class="usage-sheet-small" v-else-if="view.calc === 'running'">{{ USAGE_TEXT.recalcBusy }}</p>
-      <template v-else-if="view.tokens">
-        <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub }"><span>{{ r.label }}</span><b>{{ r.value }}</b></div>
+      <p class="usage-sheet-small" v-if="view.calc === 'running'">{{ USAGE_TEXT.recalcBusy }}</p>
+      <template v-if="view.tokens">
+        <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-incl': r.incl, 'is-total': r.key === 'total' }"><span>{{ r.label }}</span><b>{{ r.value }}</b></div>
         <p class="usage-sheet-small" v-if="view.tokens.cache">{{ view.tokens.cache }}</p>
         <p class="usage-sheet-small usage-kept-old" v-if="view.tokens.keptOld">{{ view.tokens.keptOld }}</p>
       </template>
+      <p class="usage-sheet-small usage-sheet-hot" v-if="view.compact && view.compact.hot">{{ view.compact.title }}</p>
+      <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
       <p class="usage-sheet-small" v-if="view.stale">{{ view.stale.title.replace('，按一下重新計算', '') }}</p>
       <button type="button" class="usage-sheet-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" @click="onRecalc"><usage-icon name="refresh"></usage-icon>{{ USAGE_TEXT.recalc }}</button>
       <p class="usage-sheet-small" v-if="view.recalc.disabled && !view.recalc.busy">{{ view.recalc.title }}</p>

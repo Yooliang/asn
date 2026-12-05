@@ -1,0 +1,139 @@
+// #2708 用量列（續）：欄寬固定、停住提示、設計稿色碼與尺寸、結果提示、手機設定與選單。與 usage-bar-2708.test.mjs 同一組假資料，另開一檔是因為單檔測試上限 500 行。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
+import { usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+import { styleCss } from '../helpers/ui-css.mjs'
+
+const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
+const MODERN = read('ui/themes/modern/modern.css'), LINE = read('ui/themes/line/line.css'), MOBILE = read('ui/themes/base/mobile.css')
+const MAIL = 'x@example.test'
+const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
+const F = (o = {}, u = U()) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', contextPct: 62, partnerId: 'p_' + 'a'.repeat(20), usage: u, ...o })
+const view = (f = F(), o = {}) => usageView(f, { account: { vendor: 'claude', email: MAIL }, ...o })
+
+// ---- 欄寬固定（#2708 擁有者：「他們的寬看看能不能固定一下」）：每欄固定寬度、列與列對齊、狀態改變不跳動 ----
+const cols = m => ['.usage-ctx', '.usage-compact', '.usage-tokens', '.usage-recalc'].map(sel => !!m.find(sel))
+const STATES = {
+  閒著: view(), 資料太舊: view(F({}, U({ ageSec: 7200 }))), 計算中: view(F(), { local: { running: true, error: '' } }),
+  快滿: view(F({ contextPct: 91 }, U({ compact: 3 }))), 失敗: view(F({}, U({ calc: 'failed', calcError: 'x' }))), 非本機: view(F(), { isLocal: false }),
+  次數未知: view(F({}, U({ compact: null, compactLimit: null }))), 百分比未知: view(F({ contextPct: null }, U({ ctxPct: null }))),
+}
+
+test('欄寬固定：各狀態（閒著、太舊、計算中、快滿、失敗、非本機、次數未知、百分比未知）四欄一個都不少，右側欄不被失敗文字擠掉', () => {
+  for (const phone of [false, true]) for (const [name, v] of Object.entries(STATES)) {
+    const m = mountComponent(UsageBar, { view: v, phone })
+    try { assert.deepEqual(cols(m), [true, true, true, true], `${phone ? '手機' : '電腦'}「${name}」每一欄都要在原位`) } finally { m.unmount() }
+  }
+})
+
+test('欄寬固定：沒資料的欄放「—」或淡色空槽佔位；計算中不顯示數字但欄位仍在', () => {
+  const unk = mountComponent(UsageBar, { view: STATES.百分比未知 }), run = mountComponent(UsageBar, { view: STATES.計算中 }), bad = mountComponent(UsageBar, { view: STATES.失敗 }), ck = mountComponent(UsageBar, { view: STATES.次數未知 })
+  try {
+    assert.equal(unk.find('.usage-ctx .usage-ph').textContent, '—'); assert.ok(unk.find('.usage-ctx .usage-meter.is-pending'), '條位置是淡色空條')
+    assert.equal(ck.find('.usage-compact b').textContent, '—')
+    assert.ok(run.find('.usage-tokens .usage-meter.is-pending'), '計算中 token 位置是淡色空槽'); assert.equal(run.find('.usage-tokens b'), null)
+  } finally { unk.unmount(); run.unmount(); bad.unmount(); ck.unmount() }
+})
+
+test('欄寬固定：失敗時右側各欄原位不動、數字保留，條上沒有紅字（電腦、手機同）', () => {
+  for (const phone of [false, true]) {
+    const bad = mountComponent(UsageBar, { view: STATES.失敗, phone }), ok = mountComponent(UsageBar, { view: STATES.閒著, phone })
+    try {
+      const names = m => [...m.find('.usage-bar').children].map(e => e.className.split(' ').slice(0, 2).join(' '))
+      assert.deepEqual(names(bad), names(ok), '失敗與閒著的欄一模一樣'); assert.equal(bad.find('.usage-bad'), null)
+      assert.equal(bad.find('.usage-tokens b').textContent, ok.find('.usage-tokens b').textContent)
+    } finally { bad.unmount(); ok.unmount() }
+  }
+})
+
+test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號欄彈性＋省略號、失敗原因佔帳號格、手機各欄固定寬（拿掉就紅）', () => {
+  const base = styleCss().replace(/\s+/g, ' '), css = MOBILE.replace(/\s+/g, ' ')
+  assert.match(base, /\.usage-bar\{--usage-ic:15px;--usage-in:5px;--usage-w-meter:96px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch;/)
+  assert.match(base, /\.usage-ctx\{width:calc\(/); assert.match(base, /\.usage-ctx b\{flex:none;width:var\(--usage-w-pct\);text-align:right\}/)
+  assert.match(base, /\.usage-compact\{width:calc\(/); assert.match(base, /\.usage-tokens\{width:calc\(/)
+  assert.match(base, /\.usage-recalc\{[^}]*flex:none[^}]*width:24px;height:24px/)
+  assert.match(base, /\.usage-acct\{[^}]*flex:1 1 0;min-width:0/); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
+  assert.doesNotMatch(base, /usage-bad-desk/)
+  assert.match(base, /\.usage-compact b\{[^}]*border:1px solid transparent/, '琥珀底的框從頭就占著，亮不亮寬度都一樣')
+  assert.match(base, /\.usage-tokens>\.usage-meter\.is-pending\{width:34px;height:9px/, '計算中累積欄只放一小段灰膠囊，不是會伸展的灰條')
+  assert.match(css, /\.m-body \.usage-bar\{[^}]*--usage-w-compact:34px;--usage-w-tokens:10ch/); assert.match(css, /\.m-body \.usage-ctx\{flex:1 1 0;width:auto;min-width:112px\}/)
+  assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
+})
+
+// ---- 設計稿畫法（#2708 擁有者質疑「畫面沒照設計稿」）----
+test('停住提示（電腦）：黑底圓角提示框，元件用 aria-describedby 指向它、不用原生 title；手機沒有提示框、保留 title', () => {
+  const d = mountComponent(UsageBar, { view: STATES.快滿 }), p = mountComponent(UsageBar, { view: STATES.快滿, phone: true })
+  try {
+    const c = d.find('.usage-compact'), tip = d.find('.usage-compact .usage-hover')
+    assert.equal(tip.getAttribute('role'), 'tooltip'); assert.equal(c.getAttribute('aria-describedby'), tip.getAttribute('id')); assert.equal(c.getAttribute('title'), null)
+    const rc = d.find('.usage-recalc'); assert.equal(rc.getAttribute('aria-describedby'), d.find('.usage-recalc .usage-hover').getAttribute('id')); assert.equal(rc.getAttribute('title'), null)
+    assert.equal(p.find('.usage-hover'), null); assert.equal(p.find('.usage-compact').getAttribute('title'), '已壓縮 3 次，請交接')
+    const base = styleCss().replace(/\s+/g, ' ')
+    assert.match(base, /\.usage-hover\{display:none;position:absolute;[^}]*border-radius:6px;background:var\(--usage-hover-bg\)/); assert.match(base, /--usage-hover-bg:#2b2f36/)
+    assert.match(base, /\.usage-hover::after\{[^}]*border-top-color:var\(--usage-hover-bg\)/, '箭頭朝下指向元件')
+    assert.match(base, /\.usage-item:hover>\.usage-hover,[^{]*focus-within>\.usage-hover[^{]*\{display:block\}/, '滑鼠停住或聚焦才出現')
+  } finally { d.unmount(); p.unmount() }
+})
+
+test('沒有用量資料那一列：電腦左邊一定有帳號那一格（查不到寫「帳號不明」，Codex 用終端機圖示）、右邊「無用量資料」', () => {
+  const codex = usageView(F({ engine: 'codex' }))   // 沒給帳號
+  assert.deepEqual(codex.account, { vendor: 'codex', email: '帳號不明', unknown: true })
+  const d = mountComponent(UsageBar, { view: codex })
+  try {
+    assert.ok(d.find('.usage-acct .usage-ic-vendor')); assert.equal(d.find('.usage-mail').textContent, '帳號不明'); assert.ok(d.find('.usage-none'))
+    const kids = [...d.find('.usage-bar').children].map(e => e.className.split(' ')[0]); assert.ok(kids.indexOf('usage-acct') < kids.indexOf('usage-none'))
+  } finally { d.unmount() }
+  assert.equal(usageView(F({ engine: 'codex' }), { account: { vendor: 'codex', email: MAIL } }).account.email, MAIL, '查得到就放信箱')
+})
+
+// ---- 設計稿色碼與尺寸（asn佩驗收差異表 #3、8、10～21、24、27、33）----
+test('設計稿色碼：三外觀的長條、琥珀膠囊、重新計算鈕、小黃點、Claude 圖示、條底色都用設計稿值（拿掉就紅）', () => {
+  const base = styleCss(), css = f => f.replace(/\s+/g, ' ')
+  assert.match(base, /--usage-claude:#b8532f/); assert.match(base, /--usage-dot:#d98c00/)
+  assert.match(base, /--usage-ok:#2f9a1a;--usage-ok-trk:#d3e8cc;--usage-warn:#d98c00;--usage-warn-trk:#f8e2b8;--usage-bad:#c9302b;--usage-bad-trk:#f2cdcb/)
+  assert.match(base, /--usage-hot-bg:#fbe8c6;--usage-hot-fg:#7a4d00/); assert.match(base, /--usage-bar-bg:linear-gradient\(#f6faff,#e2edf9\)/)
+  assert.match(base, /--usage-btn-bg:linear-gradient\(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb\);--usage-btn-bd:#7a9ec4/)
+  assert.match(base, /--usage-btnw-bd:#c98a12/)
+  assert.match(css(MODERN), /--usage-ok:#2f8a5c;--usage-ok-trk:#d9ece2;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a;[^}]*--usage-warn:#d79a1e;--usage-warn-trk:#f4e6c8;--usage-bad:#c4463d;--usage-bad-trk:#f1d6d3;--usage-hot-bg:#f6e9cf/)
+  assert.match(css(LINE), /--usage-ok:#17803f;--usage-ok-trk:#d4ecdc;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a/)
+  assert.match(css(MODERN), /--usage-rb:999px/); assert.match(css(LINE), /--usage-rb:999px/); assert.match(base, /--usage-rb:3px/)
+  const b = base.replace(/\s+/g, ' ')
+  assert.match(b, /\.usage-strip\{[^}]*min-height:32px;padding:0 12px/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*min-height:32px/)
+  assert.match(b, /\.usage-recalc\{[^}]*width:24px;height:24px/); assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
+  assert.match(b, /\.usage-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
+  assert.match(b, /\.usage-meter\.tone-mid\{background:var\(--usage-warn-trk\)\}/, '軌道跟著色階變淡')
+  assert.match(b, /\.usage-compact\.is-hot \.usage-ic\{color:var\(--usage-hot-fg\)\}/, '壓縮到上限圖示一起變色')
+  assert.match(b, /\.usage-dot\{[^}]*width:9px;height:9px[^}]*border:1\.5px solid var\(--panel\)/)
+  assert.match(b, /\.usage-recalc\[aria-disabled="true"\]\{background:var\(--usage-btno-bg\)/, '變灰是灰底，不是變淡')
+  assert.match(b, /\.usage-pop\{[^}]*width:230px[^}]*border-radius:var\(--usage-pop-r\)/); assert.match(b, /\.usage-pop::after\{/); assert.match(b, /\.usage-pop \.usage-row\{line-height:24px\}/)
+  assert.match(b, /\.usage-bubble\{[^}]*border-radius:6px;background:var\(--usage-hover-bg\)/)
+})
+
+test('燒橘 Claude 圖示、抽屜頂端把手、含子代理縮更深、壓縮到上限在抽屜多一行', () => {
+  const hot = view(F({ contextPct: 91 }, U({ compact: 3 }))), s = mountComponent(UsageSheet, { view: hot }), plain = mountComponent(UsageSheet, { view: view() })
+  try {
+    assert.ok(s.find('.usage-sheet-grip')); assert.equal(s.find('.usage-sheet-hot').textContent, '已壓縮 3 次，請交接'); assert.equal(plain.find('.usage-sheet-hot'), null, '沒到上限就沒有這一行')
+    assert.ok(s.find('.usage-sheet .usage-row.is-incl')); assert.equal(s.find('.usage-sheet .usage-row.is-incl span').textContent, '含子代理')
+    const M = MOBILE.replace(/\s+/g, ' ')
+    assert.match(M, /\.usage-sheet-grip\{[^}]*width:36px;height:4px/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
+    assert.match(M, /\.usage-sheet-recalc\{[^}]*background:var\(--usage-btn-bg\)/)
+    assert.match(M, /\.usage-menu-item\{min-height:44px\}/)
+  } finally { s.unmount(); plain.unmount() }
+})
+
+test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示；設定→外觀的開關列是卡片內一列（圖示＋標題說明＋勾選框），說明用設計稿短句', () => {
+  const html = read('ui/pages/m/m.html')
+  const menu = html.slice(html.indexOf(`v-if="ops.phase === 'menu'"`)), iUsage = menu.indexOf('usageMenuShown'), iPin = menu.indexOf('@click="pickPin"')
+  assert.ok(iUsage > 0 && iUsage < iPin, '用量在最上面'); assert.match(menu.slice(iUsage, iUsage + 300), /name="coin"/)
+  const m = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'stack', usageBar: true })
+  try {
+    assert.ok(m.find('.asn-look-usage .asn-look-usage-row .asn-look-usage-ic svg')); assert.match(m.find('.asn-look-usage-txt').textContent, /對話底部顯示用量列關掉後從「⋯」→「用量」查看/)
+    assert.ok(m.find('.asn-look-usage-row input[type=checkbox]'))
+    assert.match(MOBILE.replace(/\s+/g, ' '), /\.asn-look-usage-row\{[^}]*min-height:60px/); assert.match(MOBILE, /\.asn-look-usage-ic\{[^}]*width:30px;height:30px/)
+  } finally { m.unmount() }
+})

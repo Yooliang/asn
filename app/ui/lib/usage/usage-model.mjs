@@ -21,9 +21,9 @@ export const USAGE_TEXT = Object.freeze({
   total: '這位夥伴合計',
   here: '本視窗',
   before: '之前的視窗',
-  sub: '其中子代理',
+  sub: '含子代理',
   cache: n => `不含重複讀取的 ${n}`,
-  keptOld: '部分舊對話記錄已不在這台電腦，沿用先前算好的數字',
+  keptOld: '部分舊記錄已不在這台電腦，數字沿用先前結果',
   acctUnknown: '帳號不明',
   recalc: '重新計算',
   recalcBusy: '正在重新計算，請稍候',
@@ -55,6 +55,13 @@ export function ctxTone(pct) {
 export function fmtTokens(n) {
   if (countOf(n) === null) return ''
   return baseTokens(n).replace(/^(\d+)\.0 /, '$1 ').replace(/^(\d{4,})(\.\d)? /, (_, a, b = '') => `${withCommas(a)}${b} `)
+}
+
+/** 子代理那行的數字：一律寫「N 萬」跟其他行同單位（不足一萬照原數）；一位小數，整數不帶「.0」 */
+export function fmtWan(n) {
+  const v = countOf(n)
+  if (v === null) return ''
+  return v < 10000 ? withCommas(v) : `${withCommas(String(Math.round(v / 1000) / 10).replace(/\.0$/, ''))} 萬`
 }
 
 /** 距離上次更新多久，寫成「N 分鐘前」「N 小時前」「N 天前」 */
@@ -124,7 +131,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
       { key: 'total', label: USAGE_TEXT.total, value: fmtTokens(t.total) },
       ...(countOf(t.here) !== null ? [{ key: 'here', label: USAGE_TEXT.here, value: fmtTokens(t.here), sub: true }] : []),
       ...(countOf(t.before) !== null ? [{ key: 'before', label: USAGE_TEXT.before, value: fmtTokens(t.before), sub: true }] : []),
-      ...(countOf(t.sub) !== null ? [{ key: 'sub', label: USAGE_TEXT.sub, value: fmtTokens(t.sub), sub: true }] : []),
+      ...(countOf(t.sub) !== null ? [{ key: 'sub', label: USAGE_TEXT.sub, value: fmtWan(t.sub), sub: true, incl: true }] : []),   // 含在合計裡的一部分：縮更深、灰字，不是第三個加項
     ],
     cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(fmtTokens(t.cacheRead)) : '',
     keptOld: u.keptOld === true ? USAGE_TEXT.keptOld : '',

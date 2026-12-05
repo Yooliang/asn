@@ -8,6 +8,7 @@ import { usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
+import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
@@ -22,7 +23,7 @@ const MAIL = 'x@example.test'
 const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const F = (o = {}, u = U()) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', contextPct: 62, partnerId: 'p_' + 'a'.repeat(20), usage: u, ...o })
 const view = (f = F(), o = {}) => usageView(f, { account: { vendor: 'claude', email: MAIL }, ...o })
-const barText = m => { const c = m.find('.usage-bar').cloneNode(true); c.querySelectorAll('.usage-pop,.usage-bubble,.usage-tip').forEach(e => e.remove()); return c.textContent.replace(/\s+/g, ' ').trim() }
+const barText = m => { const c = m.find('.usage-bar').cloneNode(true); c.querySelectorAll('.usage-pop,.usage-bubble,.usage-hover').forEach(e => e.remove()); return c.textContent.replace(/\s+/g, ' ').trim() }
 
 test('電腦：條上只有圖示和數字、帳號信箱；沒有「內容」「壓縮」「累積」字樣、電腦名、N 分鐘前', () => {
   const m = mountComponent(UsageBar, { view: view(F({}, U({ ageSec: 7200 }))), phone: false })
@@ -50,7 +51,7 @@ test('長條顏色跟著百分比：黃、紅各一例；壓縮到上限的數�
     assert.equal(y.find('.usage-meter i').className, 'tone-mid')
     assert.equal(r.find('.usage-meter i').className, 'tone-high')
     assert.ok(r.find('.usage-compact.is-hot')); assert.equal(y.find('.usage-compact.is-hot'), null)
-    assert.equal(r.find('.usage-compact .usage-tip').textContent, '已壓縮 3 次，請交接'); assert.doesNotMatch(barText(r), /請交接/)
+    assert.equal(r.find('.usage-compact .usage-hover').textContent, '已壓縮 3 次，請交接'); assert.doesNotMatch(barText(r), /請交接/)
   } finally { y.unmount(); r.unmount() }
 })
 
@@ -69,7 +70,7 @@ test('資料太舊：只有重新計算鈕變黃加小黃點，停住（title）
   const fresh = mountComponent(UsageBar, { view: view() })
   try {
     assert.ok(old.find('.usage-recalc.is-stale .usage-dot'))
-    assert.match(old.find('.usage-recalc .usage-tip').textContent, /資料是 3 小時前的（工作機）/)
+    assert.match(old.find('.usage-recalc .usage-hover').textContent, /資料是 3 小時前的（工作機）/)
     assert.equal(fresh.find('.usage-dot'), null); assert.equal(fresh.find('.usage-recalc.is-stale'), null)
     assert.equal(old.findAll('.is-stale').length, 1, '只有按鈕變黃')
   } finally { old.unmount(); fresh.unmount() }
@@ -79,16 +80,21 @@ test('計算中：按鈕轉圈變灰（aria-disabled 並說明）、token 數字
   const m = mountComponent(UsageBar, { view: view(F(), { local: { running: true, error: '' } }) })
   try {
     const b = m.find('.usage-recalc')
-    assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.match(m.find('.usage-recalc .usage-tip').textContent, /正在重新計算/)
+    assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.match(m.find('.usage-recalc .usage-hover').textContent, /正在重新計算/)
     assert.equal(m.find('.usage-tokens b'), null); assert.ok(m.find('.usage-tokens .is-pending'))
     await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
     assert.match(m.find('.usage-bubble').textContent, /正在重新計算/, '按了變灰的鈕，就地說明，不靜默')
   } finally { m.unmount() }
 })
 
-test('失敗：原處白話原因取代數字（外層狀態列會通知）', () => {
+test('失敗：條上數字照舊、不放紅字（原因走結果提示，抽屜裡留同一句）', () => {
   const m = mountComponent(UsageBar, { view: view(F({}, U({ calc: 'failed', calcError: 'ENOENT x' }))) })
-  try { assert.equal(m.find('.usage-bad').textContent, '找不到這位夥伴的對話記錄'); assert.equal(m.find('.usage-tokens b'), null) } finally { m.unmount() }
+  const sh = mountComponent(UsageSheet, { view: view(F({}, U({ calc: 'failed', calcError: 'ENOENT x' }))) })
+  try {
+    assert.equal(m.find('.usage-bad'), null); assert.ok(m.find('.usage-tokens b'), '數字保留')
+    assert.equal(sh.find('.usage-sheet-bad').textContent, '找不到這位夥伴的對話記錄')
+    const kids = [...sh.find('.usage-sheet').children].map(e => e.className.split(' ')[0]); assert.ok(kids.indexOf('usage-sheet-bad') < kids.indexOf('usage-sheet-recalc'), '失敗那句在重新計算鈕上面')
+  } finally { m.unmount(); sh.unmount() }
 })
 
 test('非本機夥伴：重新計算鈕變灰，點了就地說明「要到那台電腦重新計算」，不發事件', async () => {
@@ -106,7 +112,8 @@ test('電腦：按重新計算發 recalc；停住在累積那格才有明細浮�
     await m.trigger(m.find('.usage-recalc'), 'click'); assert.equal(m.emitted('recalc').length, 1)
     await m.trigger(m.find('.usage-ctx'), 'click'); assert.equal((m.emitted('open') ?? []).length, 0, '電腦版按條上沒有抽屜')
     const pop = m.find('.usage-pop'); assert.ok(pop)
-    assert.deepEqual(m.findAll('.usage-pop .usage-row').map(r => r.querySelector('span').textContent), ['這位夥伴合計', '本視窗', '之前的視窗', '其中子代理'])
+    assert.deepEqual(m.findAll('.usage-pop .usage-row').map(r => r.querySelector('span').textContent), ['這位夥伴合計', '本視窗', '之前的視窗', '含子代理'])
+    assert.ok(m.find('.usage-pop .usage-row.is-incl'), '含子代理縮更深一層')
     assert.match(pop.textContent, /不含重複讀取的 3,777 萬/)
   } finally { m.unmount() }
 })
@@ -127,9 +134,9 @@ test('手機抽屜：最上面帳號信箱，接著累積 token 明細，最底�
   const m = mountComponent(UsageSheet, { view: view() })
   try {
     const kids = [...m.find('.usage-sheet').children].map(e => e.className.split(' ')[0])
-    assert.equal(kids[0], 'usage-sheet-acct'); assert.equal(kids[kids.length - 1], 'usage-sheet-recalc')
+    assert.equal(kids[0], 'usage-sheet-grip', '頂端拖曳把手'); assert.equal(kids[1], 'usage-sheet-acct'); assert.equal(kids[kids.length - 1], 'usage-sheet-recalc')
     assert.ok(m.find('.usage-sheet-acct').textContent.includes(MAIL))
-    assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '127 萬', '90,000'])
+    assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '127 萬', '9 萬'])
     assert.match(m.find('.usage-sheet-small').textContent, /不含重複讀取的 3,777 萬/)
     await m.trigger(m.find('.usage-sheet-recalc'), 'click'); assert.equal(m.emitted('recalc').length, 1)
   } finally { m.unmount() }
@@ -196,7 +203,7 @@ test('ChatPane：按重新計算走 usageApi.usageRecalc(夥伴代號)，算的�
   } finally { m.unmount() }
   const quiet = console.info; console.info = () => {}
   const n = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true, selfNode: 'M1' }))
-  try { await n.trigger(n.find('.usage-recalc'), 'click'); await settle(n); assert.equal(n.find('.usage-bad').textContent, '目前還不能重新計算') } finally { n.unmount(); console.info = quiet }
+  try { await n.trigger(n.find('.usage-recalc'), 'click'); await settle(n); assert.equal(n.find('.usage-bad'), null); assert.deepEqual([currentResult().kind, currentResult().text], ['fail', '目前還不能重新計算'], '失敗走結果提示'); dismissResult() } finally { n.unmount(); console.info = quiet }
 })
 
 test('ChatPane：帳號從 usageAccount 取，沒給就不顯示、不寫死', async () => {
@@ -226,10 +233,10 @@ const usageRules = css => css.split('\n').filter(l => /\.usage-|is-usage/.test(l
 test('樣式：三種外觀都有；用量列的規則不寫死色碼；手機觸控目標 44；重新計算鈕與列高', () => {
   const base = styleCss()
   assert.doesNotMatch(usageRules(base) + usageRules(MOBILE) + usageRules(LINE) + usageRules(MODERN), /#[0-9a-fA-F]{3,8}\b/, '顏色一律用主題變數')
-  assert.match(base, /\.usage-meter i\.tone-ok\{background:var\(--kit-ok\)\}/); assert.match(base, /tone-mid\{background:var\(--kit-warn\)\}/); assert.match(base, /tone-high\{background:var\(--kit-fail\)\}/)
-  assert.match(LINE, /data-skin="line"\] \.usage-meter i\.tone-ok/); assert.match(MODERN, /data-skin="modern"\] \.usage-meter i\.tone-ok/)
+  assert.match(base, /\.usage-meter i\.tone-ok\{background:var\(--usage-ok\)\}/); assert.match(base, /tone-mid\{background:var\(--usage-warn\)\}/); assert.match(base, /tone-high\{background:var\(--usage-bad\)\}/)
+  assert.match(LINE, /data-skin="line"\]\{[^}]*--usage-ok:#17803f/); assert.match(MODERN, /data-skin="modern"\]\{[^}]*--usage-ok:#2f8a5c/); assert.match(base, /--usage-ok:#2f9a1a/)
   assert.match(MOBILE, /\.m-body \.usage-recalc\{width:44px;height:44px/); assert.match(MOBILE, /\.m-body \.usage-bar\{min-height:44px/)
-  assert.match(base, /\.usage-recalc\.is-stale\{background:var\(--warn-bg\)/)
+  assert.match(base, /\.usage-recalc\.is-stale\{background:var\(--usage-btnw-bg\)/)
   assert.match(base, /\.usage-dot\{/)
   assert.match(base, /^\.usage-strip-off\{display:none\}/m)
 })
@@ -247,19 +254,17 @@ test('舊的「上次接收訊息」在最下面那一條拿掉了（用量列�
   assert.doesNotMatch(read('ui/lib/chat/chatpane/template.mjs'), /上次接收訊息是/)
 })
 
-test('手機失敗狀態：長條與百分比不跟失敗文字擠在同一行（has-fail 讓原因另起一行，百分比欄有固定寬）', () => {
+test('手機失敗狀態：條不變高、只有一列（沒有紅字那一行，原因走結果提示），各欄與其他狀態同位', () => {
   const m = mountComponent(UsageBar, { view: view(F({}, U({ calc: 'failed', calcError: 'ENOENT x' }))), phone: true })
-  const ok = mountComponent(UsageBar, { view: view(F()), phone: true })
   try {
-    assert.ok(m.find('.usage-bar').getAttribute('class').includes('has-fail')); assert.ok(m.find('.usage-ctx b').textContent.includes('62%'))
-    assert.ok(!ok.find('.usage-bar').getAttribute('class').includes('has-fail'))
+    assert.equal(m.find('.usage-bad'), null); assert.ok(!m.find('.usage-bar').getAttribute('class').includes('has-fail')); assert.ok(m.find('.usage-ctx b').textContent.includes('62%'))
     const css = MOBILE.replace(/\s+/g, ' ')
-    assert.match(css, /\.m-body \.usage-bar\.has-fail\{flex-wrap:wrap/); assert.match(css, /\.usage-bar\.has-fail \.usage-bad-phone\{[^}]*flex:1 0 100%/); assert.match(css, /\.m-body \.usage-ctx b\{flex:none;min-width:3ch/)
-  } finally { m.unmount(); ok.unmount() }
+    assert.doesNotMatch(css, /has-fail|usage-bad-phone/); assert.match(css, /\.m-body \.usage-ctx b\{flex:none;min-width:3ch/)
+  } finally { m.unmount() }
 })
 
 test('沿用舊數字（kept_old）：電腦浮層與手機抽屜都多一行白話小字；沒標就沒有', () => {
-  const KEPT = '部分舊對話記錄已不在這台電腦，沿用先前算好的數字'
+  const KEPT = '部分舊記錄已不在這台電腦，數字沿用先前結果'
   const v = view(F({}, U({ keptOld: true })))
   const d = mountComponent(UsageBar, { view: v }), s = mountComponent(UsageSheet, { view: v }), n = mountComponent(UsageBar, { view: view() })
   try {
@@ -284,7 +289,7 @@ test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新�
   try {
     await settle(m)
     assert.deepEqual(gets, [f.partnerId]); assert.match(m.find('.usage-tokens b').textContent, /200 萬/, "本機比後台大：用本機的合計")
-    assert.match(m.find('.usage-pop .usage-kept-old').textContent, /沿用先前算好的數字/)
+    assert.match(m.find('.usage-pop .usage-kept-old').textContent, /數字沿用先前結果/)
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m)
     assert.match(m.find('.usage-tokens b').textContent, /250 萬/); assert.equal(m.find('.usage-kept-old'), null)
   } finally { m.unmount() }
@@ -298,7 +303,7 @@ test('ChatPane：非本機夥伴不讀本機命令、用後台那份；重新計
     await settle(m)
     assert.equal(called, 0); assert.match(m.find('.usage-tokens b').textContent, /168 萬/)
     assert.equal(m.find('.usage-recalc').getAttribute('aria-disabled'), 'true')
-    assert.match(m.find('.usage-recalc .usage-tip').textContent, /這位夥伴在別台電腦，要到那台電腦重新計算/)
+    assert.match(m.find('.usage-recalc .usage-hover').textContent, /這位夥伴在別台電腦，要到那台電腦重新計算/)
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m); assert.equal(called, 0)
   } finally { m.unmount() }
 })
@@ -373,79 +378,4 @@ test('接線守門：兩個電腦畫面與手機都把帳號查詢接進對話�
   assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi"/)
   assert.match(read('ui/pages/m/m.html'), /:usage-account="usageAccount"/)
   assert.match(read('ui/lib/core/tauri.mjs'), /usage_get[\s\S]*usage_recalc/)
-})
-
-// ---- 欄寬固定（#2708 擁有者：「他們的寬看看能不能固定一下」）：每欄固定寬度、列與列對齊、狀態改變不跳動 ----
-const cols = m => ['.usage-ctx', '.usage-compact', '.usage-tokens', '.usage-recalc'].map(sel => !!m.find(sel))
-const STATES = {
-  閒著: view(), 資料太舊: view(F({}, U({ ageSec: 7200 }))), 計算中: view(F(), { local: { running: true, error: '' } }),
-  快滿: view(F({ contextPct: 91 }, U({ compact: 3 }))), 失敗: view(F({}, U({ calc: 'failed', calcError: 'x' }))), 非本機: view(F(), { isLocal: false }),
-  次數未知: view(F({}, U({ compact: null, compactLimit: null }))), 百分比未知: view(F({ contextPct: null }, U({ ctxPct: null }))),
-}
-
-test('欄寬固定：各狀態（閒著、太舊、計算中、快滿、失敗、非本機、次數未知、百分比未知）四欄一個都不少，右側欄不被失敗文字擠掉', () => {
-  for (const phone of [false, true]) for (const [name, v] of Object.entries(STATES)) {
-    const m = mountComponent(UsageBar, { view: v, phone })
-    try { assert.deepEqual(cols(m), [true, true, true, true], `${phone ? '手機' : '電腦'}「${name}」每一欄都要在原位`) } finally { m.unmount() }
-  }
-})
-
-test('欄寬固定：沒資料的欄放「—」或淡色空槽佔位；計算中不顯示數字但欄位仍在', () => {
-  const unk = mountComponent(UsageBar, { view: STATES.百分比未知 }), run = mountComponent(UsageBar, { view: STATES.計算中 }), bad = mountComponent(UsageBar, { view: STATES.失敗 }), ck = mountComponent(UsageBar, { view: STATES.次數未知 })
-  try {
-    assert.equal(unk.find('.usage-ctx .usage-ph').textContent, '—'); assert.ok(unk.find('.usage-ctx .usage-meter.is-pending'), '條位置是淡色空條')
-    assert.equal(ck.find('.usage-compact b').textContent, '—')
-    assert.ok(run.find('.usage-tokens .usage-meter.is-pending'), '計算中 token 位置是淡色空槽'); assert.equal(run.find('.usage-tokens b'), null)
-    assert.equal(bad.find('.usage-tokens .usage-ph').textContent, '—')
-  } finally { unk.unmount(); run.unmount(); bad.unmount(); ck.unmount() }
-})
-
-test('欄寬固定：電腦失敗時原本帳號那格改顯示紅字原因（單行、title 帶完整句），不是擠在右側欄裡；手機原因在條的下一行', () => {
-  const d = mountComponent(UsageBar, { view: STATES.失敗 }), p = mountComponent(UsageBar, { view: STATES.失敗, phone: true })
-  try {
-    assert.equal(d.find('.usage-bad-desk').textContent, '重新計算沒有成功，請稍後再試'); assert.equal(d.find('.usage-bad-desk').getAttribute('title'), '重新計算沒有成功，請稍後再試')
-    assert.equal(d.find('.usage-acct'), null, '失敗時帳號那格讓給原因'); assert.equal(d.find('.usage-tokens .usage-bad'), null)
-    assert.equal(p.find('.usage-bad-phone').textContent, '重新計算沒有成功，請稍後再試'); assert.equal(p.find('.usage-bad-desk'), null)
-    const kids = [...p.find('.usage-bar').children].map(e => e.className.split(' ')[0]); assert.equal(kids[kids.length - 1], 'usage-bad', '原因排在條的最後（CSS 另起一行）')
-  } finally { d.unmount(); p.unmount() }
-})
-
-test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號欄彈性＋省略號、失敗原因佔帳號格、手機各欄固定寬（拿掉就紅）', () => {
-  const base = styleCss().replace(/\s+/g, ' '), css = MOBILE.replace(/\s+/g, ' ')
-  assert.match(base, /\.usage-bar\{--usage-w-meter:96px;--usage-w-pct:4ch;--usage-w-compact:4ch;--usage-w-tokens:10ch;/)
-  assert.match(base, /\.usage-ctx\{width:calc\(/); assert.match(base, /\.usage-ctx b\{flex:none;width:var\(--usage-w-pct\);text-align:right\}/)
-  assert.match(base, /\.usage-compact\{width:calc\(/); assert.match(base, /\.usage-tokens\{width:calc\(/)
-  assert.match(base, /\.usage-recalc\{[^}]*flex:none[^}]*width:24px/)
-  assert.match(base, /\.usage-acct\{[^}]*flex:1 1 0;min-width:0/); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
-  assert.match(base, /\.usage-bad-desk\{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/)
-  assert.match(base, /\.usage-compact b\{[^}]*border:1px solid transparent/, '琥珀底的框從頭就占著，亮不亮寬度都一樣')
-  assert.doesNotMatch(base, /\.usage-meter\.is-pending\{width:56px/, '佔位不縮成另一種寬度')
-  assert.match(css, /\.m-body \.usage-bar\{[^}]*--usage-w-compact:3ch;--usage-w-tokens:10ch/); assert.match(css, /\.m-body \.usage-ctx\{flex:1 1 0;width:auto;min-width:112px\}/)
-  assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
-})
-
-// ---- 設計稿畫法（#2708 擁有者質疑「畫面沒照設計稿」）----
-test('停住提示（電腦）：黑底圓角提示框，元件用 aria-describedby 指向它、不用原生 title；手機沒有提示框、保留 title', () => {
-  const d = mountComponent(UsageBar, { view: STATES.快滿 }), p = mountComponent(UsageBar, { view: STATES.快滿, phone: true })
-  try {
-    const c = d.find('.usage-compact'), tip = d.find('.usage-compact .usage-tip')
-    assert.equal(tip.getAttribute('role'), 'tooltip'); assert.equal(c.getAttribute('aria-describedby'), tip.getAttribute('id')); assert.equal(c.getAttribute('title'), null)
-    const rc = d.find('.usage-recalc'); assert.equal(rc.getAttribute('aria-describedby'), d.find('.usage-recalc .usage-tip').getAttribute('id')); assert.equal(rc.getAttribute('title'), null)
-    assert.equal(p.find('.usage-tip'), null); assert.equal(p.find('.usage-compact').getAttribute('title'), '已壓縮 3 次，請交接')
-    const base = styleCss().replace(/\s+/g, ' ')
-    assert.match(base, /\.usage-tip\{display:none;position:absolute;[^}]*border-radius:var\(--radius-1\)[^}]*background:var\(--kit-toast-bg\)/)
-    assert.match(base, /\.usage-tip::after\{[^}]*border-top-color:var\(--kit-toast-bg\)/, '箭頭朝下指向元件')
-    assert.match(base, /\.usage-item:hover>\.usage-tip,[^{]*focus-within>\.usage-tip[^{]*\{display:block\}/, '滑鼠停住或聚焦才出現')
-  } finally { d.unmount(); p.unmount() }
-})
-
-test('沒有用量資料那一列：電腦左邊一定有帳號那一格（查不到寫「帳號不明」，Codex 用終端機圖示）、右邊「無用量資料」', () => {
-  const codex = usageView(F({ engine: 'codex' }))   // 沒給帳號
-  assert.deepEqual(codex.account, { vendor: 'codex', email: '帳號不明', unknown: true })
-  const d = mountComponent(UsageBar, { view: codex })
-  try {
-    assert.ok(d.find('.usage-acct .usage-ic-vendor')); assert.equal(d.find('.usage-mail').textContent, '帳號不明'); assert.ok(d.find('.usage-none'))
-    const kids = [...d.find('.usage-bar').children].map(e => e.className.split(' ')[0]); assert.ok(kids.indexOf('usage-acct') < kids.indexOf('usage-none'))
-  } finally { d.unmount() }
-  assert.equal(usageView(F({ engine: 'codex' }), { account: { vendor: 'codex', email: MAIL } }).account.email, MAIL, '查得到就放信箱')
 })

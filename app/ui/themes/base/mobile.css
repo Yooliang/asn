@@ -519,32 +519,38 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-chat .spk::after{content:"";position:absolute;inset:-12px -10px}
 
 /* 對話底部用量列（#2708）手機版：單列、長條吃剩餘寬度、觸控目標至少 44；整條可按（升起抽屜），重新計算鈕自己是一個 44 的觸控目標 */
-.m-body .usage-strip{min-height:44px;padding:0 var(--sp-3)}
-.m-body .usage-bar{min-height:44px;gap:var(--sp-3);cursor:pointer;--usage-w-pct:4ch;--usage-w-compact:3ch;--usage-w-tokens:10ch}
+.m-body .usage-strip{min-height:44px;padding:0 10px}
+.m-body .usage-bar{min-height:44px;gap:12px;cursor:pointer;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch}
 .m-body .usage-grow{display:none}
 .m-body .usage-ctx{flex:1 1 0;width:auto;min-width:112px}
 .m-body .usage-ctx .usage-meter{flex:1 1 auto;width:auto;min-width:40px}
 .m-body .usage-none{flex:1}
-.m-body .usage-bad{font-size:var(--fs-1);line-height:1.3}
-/* 失敗：原因另起一行放在條的下面，條那一行的欄位位置與其他狀態完全一樣 */
-.m-body .usage-bar.has-fail{flex-wrap:wrap;row-gap:0}
-.m-body .usage-bar.has-fail .usage-bad-phone{display:block;order:5;flex:1 0 100%;padding-bottom:var(--sp-2)}
-.m-body .usage-bar.has-fail .usage-recalc{order:4}
 .m-body .usage-ctx b{flex:none;min-width:3ch;width:var(--usage-w-pct);text-align:right}
-.m-body .usage-recalc{width:44px;height:44px;margin-right:calc(-1 * var(--sp-2));border:0;background:transparent}
-.m-body .usage-recalc .usage-ic{box-sizing:content-box;width:16px;height:16px;padding:7px;border:1px solid var(--line);border-radius:50%;background:var(--panel)}
-.m-body .usage-recalc.is-stale .usage-ic{background:var(--warn-bg);border-color:var(--warn-line)}
-.m-body .usage-dot{top:6px;right:6px}
+.m-body .usage-recalc{width:44px;height:44px;margin-right:-6px;border:0;background:transparent}
+.m-body .usage-recalc .usage-ic{box-sizing:content-box;width:16px;height:16px;padding:6px;border:1px solid var(--usage-btn-bd);border-radius:50%;background:var(--usage-btn-bg);color:var(--usage-btn-fg)}
+.m-body .usage-recalc.is-stale .usage-ic{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
+.m-body .usage-recalc[aria-disabled="true"] .usage-ic{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg)}
+.m-body .usage-dot{top:7px;right:7px}
 .m-body .usage-bubble{bottom:calc(100% + 2px)}
+.usage-menu-item{min-height:44px}
+.asn-look-usage-row{display:flex;align-items:center;gap:var(--sp-3);min-height:60px}
+.asn-look-usage-ic{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--panel-soft);color:var(--title-fg)}
+.asn-look-usage-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.asn-look-usage-txt b{font-size:14px;font-weight:700}
+.asn-look-usage-row input{order:3}
 .usage-sheet{display:flex;flex-direction:column;gap:var(--sp-2)}
+.usage-sheet-grip{display:block;width:36px;height:4px;margin:0 auto var(--sp-2);border-radius:2px;background:var(--line)}
 .usage-sheet-acct,.usage-sheet-none{display:flex;align-items:center;gap:var(--sp-2);margin:0;color:var(--muted);font-size:var(--fs-2);overflow-wrap:anywhere}
-.usage-sheet-acct .usage-ic-claude{color:var(--away)}
+.usage-sheet-acct .usage-ic-claude{color:var(--usage-claude)}
+.usage-sheet-acct .usage-ic-vendor{color:var(--fg)}
 .usage-sheet-h{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0 0;font-size:var(--fs-3)}
 .usage-sheet .usage-row{align-items:center;min-height:32px;font-size:var(--fs-3)}
+.usage-sheet .usage-row.is-incl{min-height:28px;font-size:var(--fs-2)}
 .usage-sheet .usage-ic{width:18px;height:18px}
 .usage-sheet-small{margin:0;color:var(--muted);font-size:var(--fs-2);line-height:1.5}
+.usage-sheet-hot{color:var(--usage-hot-fg)}
 .usage-sheet-bad{margin:0;color:var(--kit-fail);font-size:var(--fs-2);line-height:1.5}
-.usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--line);border-radius:8px;background:var(--panel-soft);color:var(--title-fg);font:inherit;font-size:var(--fs-3);cursor:pointer}
-.usage-sheet-recalc.is-stale{background:var(--warn-bg);border-color:var(--warn-line)}
-.usage-sheet-recalc[aria-disabled="true"]{opacity:.55;cursor:default}
+.usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:var(--fs-3);font-weight:600;cursor:pointer}
+.usage-sheet-recalc.is-stale{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
+.usage-sheet-recalc[aria-disabled="true"]{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg);cursor:default}
 .usage-sheet-recalc.is-busy .usage-ic{animation:asn-spin 1s linear infinite}
