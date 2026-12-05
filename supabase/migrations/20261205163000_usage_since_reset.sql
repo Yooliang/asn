@@ -26,6 +26,9 @@
 --   那一次寫入所帶的增量併進新的起算點、不計入；之後新增的用量照算。
 -- 部署順序：先本 migration、再 Edge relay、最後電腦版。舊版電腦／手機不認識新欄位，照舊略過 usage 多出來的欄位，不會壞。
 -- 回復：supabase/rollback/20261205163000_usage_since_reset_down.sql（兩支函式換回上一版、新函式刪掉、觸發器與觸發器函式刪掉、新增的三個欄位刪掉；只回復這一版）
+-- 回復只能走回復檔（supabase/rollback/20261205163000_usage_since_reset_down.sql）：usage_pruned 欄位不能單獨 drop——
+--   觸發器還在時欄位被刪，之後每次換視窗刪到有用量的對話都會失敗（觸發器要累加的欄位不見了），夥伴同步整輪回滾。
+--   一定要照回復檔的順序：先刪觸發器、再刪觸發器函式、最後才刪欄位。
 begin;
 
 alter table relay.partners
@@ -206,9 +209,12 @@ begin
                    and public.asn_user_owns_node(p_signed_user, p_node)) then
     return jsonb_build_object('ok', false, 'error', 'not_found');
   end if;
-  -- 夥伴要在目標節點上、同租戶
+  -- 夥伴要在目標節點上、同租戶。順便把這一列鎖住（for update）：下面算「全部」的查詢要等拿到鎖之後才開始，
+  -- 換視窗修剪（刪對話的觸發器會改這一列的 usage_pruned）若正好在中間提交，不會被後面的 usage_pruned = 0 洗掉；
+  -- 反過來修剪那邊要等這個交易做完才改。只鎖這一列、不拿對話的鎖，鎖的順序單純，不會與同步函式或用量寫入互相卡死
   perform 1 from relay.partners p
-    where p.partner_id = p_partner_id and p.node = p_node and p.tenant_id is not distinct from v_t;
+    where p.partner_id = p_partner_id and p.node = p_node and p.tenant_id is not distinct from v_t
+    for update;
   if not found then
     return jsonb_build_object('ok', false, 'error', 'not_found');
   end if;

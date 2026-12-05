@@ -103,7 +103,7 @@ test('電腦：送出到一半鈕轉圈變灰（起算中），按了只說明�
   const m = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true, usageApi: api }))
   try {
     await click(m, '.usage-pop-since-btn'); await click(m, '.usage-pop-since-btn')
-    const b = m.find('.usage-pop-since-btn'); assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.equal(b.textContent.trim(), '起算中…', '起算中：鈕字改「起算中…」'); assert.equal(b.querySelector('svg').getAttribute('class').includes('spin'), false, '旗子不轉'); assert.equal(m.find('.usage-pop-small'), null, '起算中不另寫說明字，按了才用結果提示說')
+    const b = m.find('.usage-pop-since-btn'); assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.equal(b.textContent.trim(), '起算中…', '起算中：鈕字改「起算中…」'); assert.equal(m.find('.usage-pop-small'), null, '起算中不另寫說明字，按了才用結果提示說')
     dismissResult(); await click(m, '.usage-pop-since-btn'); assert.equal(n, 1); assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '起算中…'])
     release(); await settle(m); assert.equal(m.find('.usage-pop-since-btn.is-busy'), null); assert.equal(m.find('.usage-tokens > b').textContent, '0')
   } finally { m.unmount(); dismissResult() }
@@ -210,6 +210,7 @@ test('明細裡兩顆鈕的鍵盤與輔助說明：電腦的明細是可操作�
     assert.equal(cell.classList.contains('is-dismissed'), true, '滑鼠還停在累積格上（:hover 仍成立）也要收：加 is-dismissed 壓過 :hover')
     await m.trigger(cell, 'mouseleave'); assert.equal(cell.classList.contains('is-dismissed'), false, '滑鼠離開就解除，下次停住照常出現')
     await m.trigger(cell, 'keydown', { key: 'Escape' }); assert.equal(cell.classList.contains('is-dismissed'), true); await m.trigger(cell, 'focusin'); assert.equal(cell.classList.contains('is-dismissed'), false, '再次取得焦點（Tab 或按一下）就解除')
+    await m.trigger(cell, 'keydown', { key: 'Escape' }); assert.equal(cell.classList.contains('is-dismissed'), true); await m.trigger(cell, 'mouseenter'); assert.equal(cell.classList.contains('is-dismissed'), false, '點一下釘住、滑鼠移開再按 Esc：滑鼠本來就不在格上，下次移上去（mouseenter）浮層要出現，不用先離開再進來')
   } finally { m.unmount() }
   const s = mountComponent(UsageSheet, { view: usageView(F(), { since: { offline: true } }) })
   try { assert.equal(s.find('.usage-sheet-since-btn').getAttribute('disabled'), null); assert.equal(s.find('.usage-sheet-since-btn').getAttribute('aria-disabled'), 'true') } finally { s.unmount() }

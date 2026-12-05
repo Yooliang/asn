@@ -85,6 +85,11 @@ test('靜態：用量寫入函式與上一版只差「起算點只降不升」�
   assert.match(nowJson, /'total', c\.usage_new \+ c\.usage_out \+ b\.v,/, '名單上的「全部」逐字不變，不含 usage_pruned')
   const since = squash(body(mig, SINCE))
   assert.match(since, /update relay\.partners set usage_since_at = v_at, usage_since_base = v_total, usage_pruned = 0 where partner_id = p_partner_id;/, '再按一次起算：修剪補回量歸 0')
+  // 競態：按下去（算「全部」再把 usage_pruned 歸 0）與修剪（刪對話的觸發器累加 usage_pruned）不能交錯，否則修剪的量被洗成 0。
+  // pglite 單連線量不到競態，只能鎖文字：範圍限定在按下去函式的本體（body 切出來的；squash 已去掉註解，所以註解裡提到 for update 不算）
+  assert.match(since, /perform 1 from relay\.partners p where p\.partner_id = p_partner_id and p\.node = p_node and p\.tenant_id is not distinct from v_t for update;/, '驗證夥伴存在的那一句要帶 for update（READ COMMITTED 下，後面算「全部」的查詢在拿到列鎖之後才取新的快照）')
+  assert.equal(since.split('for update').length - 1, 1, '函式本體只有這一個 for update（只鎖這一列）')
+  assert.ok(since.indexOf('for update') < since.indexOf('relay.partner_usage_json(') && since.indexOf('relay.partner_usage_json(') < since.indexOf('update relay.partners set usage_since_at'), '順序：先鎖夥伴那一列、再算「全部」、最後才寫起算點')
 })
 
 test('靜態：回復檔把兩支函式逐字換回上一版（權限一併原樣）、依序刪掉新函式、觸發器、觸發器函式與三個新欄位，不碰別的', () => {
@@ -638,4 +643,35 @@ test('實跑：回復檔——兩支函式回到上一版（資料庫裡的函�
   assert.equal(await hasTrigger(), 1)
   assert.equal((await since(db)).ok, true)
   assert.equal(await prunedOf(db, P(1)), 0)
+})
+
+test('實跑：回復檔在 usage_pruned > 0 的狀態下——乾淨還原（觸發器、觸發器函式、三個欄位都消失、函式本體回到上一版），回復之後刪有用量的對話與換視窗修剪照樣成功', { skip }, async () => {
+  const [db, prev] = [await boot(), await bootBase(f => f < F)]
+  await withPartner(db)
+  await oldSession(db, P(1), S(8)); await oldSession(db, P(1), S(7))
+  await put(db, [u(S(8)), u(S(7)), u(S(1))])
+  assert.equal((await since(db)).ok, true)
+  // 起算之後修剪掉一段有用量的舊對話：補回量大於 0。回復要在這個狀態下做（欄位裡有值、觸發器剛累加過）
+  await db.query(`delete from relay.partner_sessions where session_id = $1`, [S(8)])
+  assert.equal(await prunedOf(db, P(1)), 1200, '回復之前補回量大於 0')
+  const count = async (sql, args) => (await rows(db, sql, args))[0].c
+  assert.equal(await count(`select count(*)::int c from pg_trigger where tgname = 'partner_sessions_add_usage_pruned'`), 1, '回復之前觸發器在')
+  await db.exec(down)
+  assert.equal(await count(`select count(*)::int c from pg_trigger where tgname = 'partner_sessions_add_usage_pruned'`), 0, '觸發器刪掉了')
+  assert.equal(await count(`select count(*)::int c from pg_trigger t join pg_class c on c.oid = t.tgrelid where c.relname = 'partner_sessions' and not t.tgisinternal`), 0, '對話表上沒有留下任何觸發器')
+  assert.equal(await count(`select count(*)::int c from pg_proc where proname = 'partner_session_add_usage_pruned'`), 0, '觸發器函式刪掉了')
+  assert.equal(await count(`select count(*)::int c from information_schema.columns where table_schema = 'relay' and table_name = 'partners' and column_name in ('usage_since_at', 'usage_since_base', 'usage_pruned')`), 0, '三個新欄位（含有值的 usage_pruned）都刪掉了')
+  assert.equal(await count(`select count(*)::int c from pg_proc where proname = 'asn_relay_partner_usage_since'`), 0, '新函式刪掉了')
+  const src = db2 => rows(db2, `select proname, prosrc from pg_proc where proname in ('asn_relay_partner_usage_put', 'partner_usage_json') order by proname`)
+  assert.deepEqual(await src(db), await src(prev), '兩支函式本體與套用前逐字相同')
+  // 回復之後刪有用量的對話照樣成功（只刪欄位、觸發器還在的話，這裡會報 column "usage_pruned" does not exist）
+  await db.query(`delete from relay.partner_sessions where session_id = $1`, [S(7)])
+  assert.equal(await count(`select count(*)::int c from relay.partner_sessions where session_id = $1`, [S(7)]), 0, '真的刪掉了')
+  // 真實的同步函式換視窗修剪（relay 每次換視窗都走這條）：被刪的兩段都有用量，同步整輪沒有回滾
+  await manyOld(db, P(1), 50)
+  await switchWindow(db, S(2))
+  assert.equal(await sessionCount(db, P(1)), 50, '換視窗照常修剪回 50 筆')
+  assert.equal(await count(`select count(*)::int c from relay.partner_sessions where partner_id = $1 and session_id in ($2, $3)`, [P(1), OLD(1), OLD(2)]), 0, '被刪的正是最舊的兩段')
+  assert.equal(await count(`select count(*)::int c from relay.partners where current_session = $1`, [S(2)]), 1, '新視窗接上了')
+  assert.equal((await put(db, [u(S(2))])).written, 1, '回復後用量照常寫入')
 })

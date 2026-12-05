@@ -44,7 +44,7 @@ export const UsageBar = {
       if (!r || explainBlocked(r)) return
       emit('recalc')
     }
-    // 明細浮層靠累積那格的焦點留著（:focus-within），滑鼠停住（:hover）也會開；按 Esc 要真的收起來：放掉焦點，並加 is-dismissed 壓過 :hover
+    // 明細浮層靠累積那格的焦點留著（:focus-within），滑鼠停住（:hover）也會開；按 Esc 要真的收起來：放掉焦點，並加 is-dismissed 壓過 :hover（滑鼠移進來、離開、再次取得焦點都解除：點一下釘住、滑鼠移開再按 Esc 的情形，下次移上去就要出現）
     function onEsc(ev) { const root = ev.currentTarget; root.querySelector(':focus')?.blur?.(); root.blur?.(); dismissed.value = true }
     const onTap = () => { if (props.phone) emit('open') }
     const uid = `usage-hover-${++tipSeq}`   // 停住提示的編號：元件用 aria-describedby 指向它，讀螢幕的人也聽得到
@@ -59,7 +59,7 @@ export const UsageBar = {
       <span class="usage-item usage-ctx is-empty" v-else><usage-icon name="gauge"></usage-icon><span class="usage-meter is-pending" aria-hidden="true"></span><b class="usage-ph">—</b></span>
       <span class="usage-item usage-compact" v-if="view.compact" :tabindex="phone ? null : 0" :class="{ 'is-hot': view.compact.hot }" :title="phone ? view.compact.title : null" :aria-describedby="phone ? null : uid + '-compact'"><usage-icon name="compress"></usage-icon><b>{{ view.compact.text }}</b><span class="usage-hover" :id="uid + '-compact'" role="tooltip" v-if="!phone">{{ view.compact.title }}</span></span>
       <span class="usage-item usage-compact is-empty" v-else><usage-icon name="compress"></usage-icon><b class="usage-ph">—</b></span>
-      <span class="usage-item usage-tokens" :title="phone ? (view.stale ? view.stale.title : view.tokens?.title || '') : null" :tabindex="!phone && view.tokens ? 0 : null" :class="{ 'is-dismissed': dismissed }" @keydown.esc="onEsc" @mouseleave="dismissed = false" @focusin="dismissed = false">
+      <span class="usage-item usage-tokens" :title="phone ? (view.stale ? view.stale.title : view.tokens?.title || '') : null" :tabindex="!phone && view.tokens ? 0 : null" :class="{ 'is-dismissed': dismissed }" @keydown.esc="onEsc" @mouseenter="dismissed = false" @mouseleave="dismissed = false" @focusin="dismissed = false">
         <span class="usage-tok-ic"><usage-icon name="coin"></usage-icon><i class="usage-dot" v-if="view.stale" aria-hidden="true"></i></span>
         <b v-if="view.tokens">{{ view.tokens.text }}</b>
         <span class="usage-meter is-pending" v-else-if="view.calc === 'running'" aria-hidden="true"></span>
