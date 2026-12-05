@@ -11,6 +11,7 @@ import { QUOTA_NOTE } from '../account/account-quota.mjs'
 import { buildDeviceTree } from '../device/device-tree.mjs'
 import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
+import { switchFailReason } from '../account/switch-result.mjs'
 
 export const ACCT_TEXT = {
   button: '選項',
@@ -136,7 +137,7 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
   emit({ phase: 'sending', text: '送出中…', done: false })
   let sent
   try { sent = await transport.acctSwitch(node, email) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
-  if (!sent?.id) return emit({ phase: 'failed', text: '後台沒有回指令編號，請稍後再試。', done: true, fail: { code: 'no_id' } })
+  if (!sent?.id) return emit({ phase: 'failed', text: switchFailReason({ code: 'no_id' }), done: true, fail: { code: 'no_id' } })
   emit({ phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false })
   for (let i = 0; i < pollMax; i++) {
     await sleep(pollMs)

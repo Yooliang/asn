@@ -1,0 +1,128 @@
+//! #2702：使用者確認後替設定檔補編號，新夥伴回到名單。
+use super::*;
+
+// 還原驗證：把 fill_keyless 的 load_new_workers 呼叫拿掉，「補完新夥伴出現一次」會紅；把 load_new_workers 的「已在跑就略過」拿掉，現有夥伴會被重複建、驅動數變 3 而紅
+#[tokio::test]
+async fn _2702_補完編號後新夥伴回到名單一次_現有夥伴不重建_再按一次沒有新增() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let files = keyless_files(work.path(), cwd.path());
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    assert_eq!(seen.lock().unwrap().len(), 1, "前提：只有手寫新在跑");
+    assert_eq!(eng.keyless().config, vec!["手寫舊".to_string()], "前提：手寫舊缺編號");
+    assert_eq!(eng.fill_keyless().unwrap(), 1);
+    wait_for(|| seen.lock().unwrap().len() >= 2).await;
+    let mut names: Vec<String> = eng.list().await.unwrap().into_iter().map(|w| w.name).collect();
+    names.sort();
+    assert_eq!(names, vec!["手寫新".to_string(), "手寫舊".to_string()], "兩位各出現一次");
+    assert_eq!(eng.keyless(), KeylessList { removable: vec!["開的舊".to_string(), "接手舊".to_string()], config: vec![] }, "寫在設定檔的舊筆清單變空");
+    assert_eq!(eng.fill_keyless().unwrap(), 0, "再按一次沒有要補的");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(seen.lock().unwrap().len(), 2, "沒有重建任何夥伴");
+    let now = std::fs::read_to_string(work.path().join("agents.json")).unwrap();
+    assert!(now.contains("hand-key") && now != files[0].1);
+    eng.stop();
+}
+
+// 三種結果之 (b)：編號寫進去了、但那位這次載不起來 → 回「已補齊設定，但…沒能放回名單」，設定已補好、不是補編號失敗的那種字串
+// 還原驗證：把 load_new_workers 的 failed 計數拿掉（永遠回 Ok），這支會紅
+#[tokio::test]
+async fn _2702_補好編號但這次沒能放回名單_回專屬白話_設定已補好() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    // 缺編號的那一位，工作資料夾放在一個檔案底下 → 補完編號後載入時建不起資料夾
+    let blocker = work.path().join("blocker");
+    std::fs::write(&blocker, "x").unwrap();
+    let bad_cwd = blocker.join("sub").to_string_lossy().replace('\\', "/");
+    let agents = json!({ "workers": [
+        { "name": "好的", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "key-1" },
+        { "name": "壞的", "engine": "acp", "command": "x", "protocol": "acp", "cwd": bad_cwd },
+    ] }).to_string();
+    std::fs::write(work.path().join("agents.json"), &agents).unwrap();
+    let (eng, seen, logs) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    let err = eng.fill_keyless().unwrap_err();
+    assert!(err.starts_with("已補齊設定，但這次沒能放回名單"), "{err}");
+    assert!(!err.contains("沒有被改動"), "不是補編號失敗那種字串");
+    let now = std::fs::read_to_string(work.path().join("agents.json")).unwrap();
+    assert!(now != agents && eng.keyless().config.is_empty(), "設定已補好");
+    assert!(logs.lock().unwrap().iter().any(|l| l.contains("補編號後沒能載入")), "原因進 log");
+    eng.stop();
+}
+
+// 三種結果之 (c)：補編號本身失敗（設定讀不懂）→ 白話原因、設定一個字不動
+#[tokio::test]
+async fn _2702_補編號本身失敗_回白話原因_設定維持原樣() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    std::fs::write(work.path().join("agents.json"), "{ 壞掉").unwrap();
+    let err = eng.fill_keyless().unwrap_err();
+    assert!(err.starts_with("ASN 的設定有格式問題"), "{err}");
+    assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), "{ 壞掉");
+    let _ = seen;
+    eng.stop();
+}
+
+// 還原驗證：把 load_new_workers 的「只載入剛補的編號」過濾拿掉（改回所有有編號的），原本就有編號卻起不來的那位會再失敗一次，整個回「沒能放回名單」而紅
+#[tokio::test]
+async fn _2702_只載入剛補的_原本有編號卻起不來的不拖累這次() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let blocker = work.path().join("blocker");
+    std::fs::write(&blocker, "x").unwrap();
+    let bad_cwd = blocker.join("sub").to_string_lossy().replace('\\', "/");
+    let agents = json!({ "workers": [
+        { "name": "好的", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "key-1" },
+        { "name": "原本就起不來", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "key-2", "cwd": bad_cwd },
+        { "name": "新補的", "engine": "acp", "command": "x", "protocol": "acp" },
+    ] }).to_string();
+    std::fs::write(work.path().join("agents.json"), &agents).unwrap();
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    assert_eq!(eng.fill_keyless().unwrap(), 1, "補好 1 位、載入成功，不被原本起不來的那位拖成失敗");
+    wait_for(|| seen.lock().unwrap().iter().any(|(n, _)| n == "新補的")).await;
+    eng.stop();
+}
+
+// 還原驗證：把 load_new_workers 換掉舊夥伴後的 pq::forget 拿掉，名冊裡舊的那一列還在而紅
+#[tokio::test]
+async fn _2702_補編號換掉同名的舊夥伴_名冊舊列一併清掉() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let c = cwd.path().to_string_lossy().to_string();
+    std::fs::write(work.path().join("agents.json"), json!({ "workers": [{ "name": "同名", "engine": "acp", "command": "x", "protocol": "acp" }] }).to_string()).unwrap();
+    let roster = work.path().join(PARTNERS_FILE);
+    std::fs::write(&roster, json!({ "version": 1, "partners": [{ "name": "同名", "profile": "grok", "cwd": c, "worker_id": "old-key" }] }).to_string()).unwrap();
+    // 所有驅動都起不來：名冊裡那位變成「沒列出」，才會被同名的新編號換掉
+    let (eng, seen) = model_engine(work.path(), &env, Arc::new(AtomicBool::new(false)), true);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    for _ in 0..200 {
+        if eng.list().await.unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(read_partners(&roster).len(), 1, "前提：名冊有舊列");
+    assert_eq!(eng.fill_keyless().unwrap(), 1);
+    assert!(read_partners(&roster).iter().all(|p| p.3 != "old-key"), "名冊舊列要清掉：{:?}", read_partners(&roster));
+    eng.stop();
+}
+
+// 設定檔裡同名重複：重複的那筆載入器本來就不接受，不補、不動檔（「同名的夥伴正在跑／已關閉」的處理是另一件事，見跟進單 #2717）
+#[tokio::test]
+async fn _2702_補編號遇到設定檔內同名重複_重複那筆不補_不動檔() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let agents = json!({ "workers": [
+        { "name": "同名", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "keep-1" },
+        { "name": "同名", "engine": "acp", "command": "y", "protocol": "acp" },
+    ] }).to_string();
+    std::fs::write(work.path().join("agents.json"), &agents).unwrap();
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    assert_eq!(eng.fill_keyless().unwrap(), 0, "同名重複的那筆載入器本來就不接受，不補");
+    assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), agents);
+    eng.stop();
+}

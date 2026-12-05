@@ -230,9 +230,11 @@ export function useOpsRequests({
     // 非詳情的操作（含封存）與電腦版共用同一份 createOpRunner：連按只認最後一次、重試、自動消失都在那裡
     const opsRunState = { get runs() { return opsRuns.value }, set runs(v) { opsRuns.value = v } }
     // 封存／取消封存：記在帳號層（後台），立刻重新拉名單；結果用共用的結果提示說明
+    // 失敗不在這裡出提示：createOpRunner 會出一次（電腦手機同一份），這裡再出就變兩次
     const onArchived = async r => {
-      if (r.ok) await core.refreshRoster()
-      showResult(r.ok ? 'ok' : 'fail', r.text)
+      if (!r.ok) return
+      await core.refreshRoster()
+      showResult('ok', r.text)
     }
     const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), onDone: d => { void afterOpDone(d) } })
     async function afterOpDone({ op }) {

@@ -1,0 +1,186 @@
+// 「通知」分頁裡「本機自己產生」的通知列（位置 G）：不經後台、不算未讀信件，原因還在就一直列在最上面，原因消失就自己不見。
+// #2702：舊內建通道夥伴現在不會出現在名單上（等級 A，有按鈕：修好並重新載入／移除舊夥伴）
+// #2710：有幾位夥伴所在的電腦還沒更新、暫時不在名單上（等級 C，能關掉；關掉後同一批不再出現，有新的一位才再提醒）
+// 電腦與手機共用這一份；文字純繁體中文，不出現檔名與內部名詞。node 也要能載入（測試）：Vue 只在元件 setup 裡取用。
+import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
+import { getLocal, setLocal } from '../settings/local-prefs.mjs'
+
+/** 存「關掉的是哪一批」的本機設定鍵（電腦版與手機版各存各的） */
+export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
+export const KEYLESS_KIND = 'keyless'
+export const UNNUMBERED_KIND = 'unnumbered'
+
+export const FILL_ACTION = '修好並重新載入'
+export const FILL_BUSY = '修好中…'
+export const REMOVE_ACTION = '移除舊夥伴'
+export const REMOVE_BUSY = '移除中…'
+export const DISMISS_ACTION = '關掉'
+export const DISMISS_NOTE = '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，或這幾位修好後又壞了，才會再提醒。'
+export const DISMISS_NOTE_ONE = '關掉後，這一位不會再提醒；之後有別的夥伴也不在名單上，或這一位修好後又壞了，才會再提醒。'
+/** 單複數分開寫：只有 1 位時不能說「這幾位」 */
+export const dismissNote = n => (n === 1 ? DISMISS_NOTE_ONE : DISMISS_NOTE)
+const UNNUMBERED_NOTE = '這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請告訴管理者換成新版。'
+const UNNUMBERED_NOTE_ONE = '這一位現在不在名單上，也不能對話。可能是它所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請告訴管理者換成新版。'
+const KEYLESS_FAIL_LINE = '上次移除沒成功，可以再按一次。'
+const UNKNOWN_NODE = '另一台電腦'
+const SEP = '\u0002'
+
+const names = list => [...new Set(list)].join('、')
+// 名字夾在中文句子中間：英文、數字結尾或開頭的名字前後留一個空格（Gemini 夥伴），中文名字不留（甲夥伴）；多個名字看頭尾
+const CJK = /[一-鿿]/
+const padBefore = s => (s && !CJK.test(s[0]) ? ' ' : '')
+const padAfter = s => (s && !CJK.test(s[s.length - 1]) ? ' ' : '')
+export const nameInSentence = (s, { before = true, after = true } = {}) => `${before ? padBefore(s) : ''}${s}${after ? padAfter(s) : ''}`
+const sortedUnique = list => [...new Set(list)].sort()
+
+const unnumberedMembers = list => sortedUnique((Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object').map(x => `${String(x.node ?? '')}\u0001${String(x.name ?? '')}`))
+/** 一批沒有編號的夥伴的穩定鑰匙：所有 { node, name } 排序後接成一串；順序不同、重複出現都得到同一串。關掉時記的就是這串（＝當下的成員集合） */
+export function unnumberedBatchKey(list) { return unnumberedMembers(list).join(SEP) }
+const keylessBatchKey = (removable, config) => sortedUnique([...removable, ...config]).join(SEP)
+/** 現在的成員裡有沒有「不在已關集合內」的：有才再提醒；名單縮水（有人拿到編號、補好了）不算新的 */
+export const hasNewMember = (recorded, members) => { const old = new Set(String(recorded ?? '').split(SEP)); return members.some(m => !old.has(m)) }
+
+/** 讀「關掉的是哪一批」；storage 沒有、讀不出來、格式不對都當沒關掉過（不丟錯） */
+export function readDismissed(storage = undefined) {
+  const out = { [KEYLESS_KIND]: '', [UNNUMBERED_KIND]: '' }
+  try {
+    const raw = getLocal(DISMISSED_KEY, storage)   // 本機偏好的唯一出口（讀不到回 null、不丟錯）
+    const v = raw ? JSON.parse(raw) : null
+    if (v && typeof v === 'object') for (const k of Object.keys(out)) if (typeof v[k] === 'string') out[k] = v[k]
+  } catch { /* 讀不到：當沒關掉過 */ }
+  return out
+}
+/** 寫回去；寫不進去（私密視窗、被擋）就算了，只是下次開啟會再出現一次 */
+export function writeDismissed(dismissed, storage = undefined) {
+  setLocal(DISMISSED_KEY, JSON.stringify({ [KEYLESS_KIND]: dismissed?.[KEYLESS_KIND] ?? '', [UNNUMBERED_KIND]: dismissed?.[UNNUMBERED_KIND] ?? '' }), storage)   // 存不進去 setLocal 自己吞掉
+}
+
+/** 通知列的內容。keyless＝{ removable, config, removing, filling, failed }；unnumberedList＝[{ node, name }]；nodeNames＝節點 → 電腦名；dismissed＝readDismissed 的結果 */
+export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {} } = {}) {
+  const rows = []
+  const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])]
+  const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null   // 設定補好了、但還沒回到名單的那幾位：通知留著
+  const all = [...new Set([...removable, ...config, ...(stuck?.names ?? [])])]
+  if (all.length) {
+    const batch = keylessBatchKey(removable, [...config, ...(stuck?.names ?? [])])
+    if (hasNewMember(dismissed?.[KEYLESS_KIND], batch.split(SEP))) {
+      const lines = []
+      if (config.length) lines.push(`這台電腦上，${nameInSentence(names(config), { before: false })}${config.length > 1 ? `這 ${config.length} 位的` : '的'}設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定並重新載入，讓${config.length > 1 ? '它們' : '它'}回到名單。`)
+      if (stuck?.text) lines.push(`${lines.length ? '' : '這台電腦上，'}${names(stuck.names)}：${stuck.text.replace(/。$/, '')}。`)
+      if (removable.length) lines.push(`這台電腦上${lines.length ? '還有' : '有'} ${removable.length} 位舊的${nameInSentence(names(removable))}夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
+      if (keyless?.failed) lines.push(KEYLESS_FAIL_LINE)
+      const actions = []
+      if (config.length) actions.push({ id: 'fill', label: keyless?.filling ? FILL_BUSY : FILL_ACTION, disabled: keyless?.filling === true || keyless?.removing === true })
+      if (removable.length) actions.push({ id: 'remove', label: keyless?.removing ? REMOVE_BUSY : REMOVE_ACTION, disabled: keyless?.removing === true || keyless?.filling === true })
+      rows.push({
+        key: `local:${KEYLESS_KIND}`, kind: KEYLESS_KIND, level: 'A', batch,
+        title: `這台電腦上有 ${all.length} 位內建通道夥伴現在不會出現在名單上`,
+        lines, text: lines.join('\n'), note: dismissNote(all.length), actions, dismissible: true,
+      })
+    }
+  }
+  const un = (Array.isArray(unnumberedList) ? unnumberedList : []).filter(x => x && typeof x === 'object' && x.name)
+  if (un.length) {
+    const batch = unnumberedBatchKey(un)
+    if (hasNewMember(dismissed?.[UNNUMBERED_KIND], unnumberedMembers(un))) {
+      const byNode = new Map(), unknown = []
+      const label = n => (typeof nodeNames?.[n] === 'string' && nodeNames[n].trim() ? nodeNames[n].trim() : '')
+      for (const x of un) { const n = String(x.node ?? ''); if (label(n)) byNode.set(n, [...(byNode.get(n) ?? []), String(x.name)]); else unknown.push(String(x.name)) }
+      const nodes = [...byNode.keys()].sort()   // 排序：同一批不管名單順序怎麼變，寫出來的樣子都一樣
+      const lines = nodes.map(n => `在「${label(n)}」：${names(byNode.get(n))}`)
+      if (unknown.length) lines.push(`在${UNKNOWN_NODE}：${names(unknown.sort())}`)   // 查不到電腦名的合成一行
+      lines.push(unnumberedMembers(un).length === 1 ? UNNUMBERED_NOTE_ONE : UNNUMBERED_NOTE)
+      rows.push({
+        key: `local:${UNNUMBERED_KIND}`, kind: UNNUMBERED_KIND, level: 'C', batch,
+        title: `有 ${unnumberedMembers(un).length} 位夥伴暫時不在名單上`,   // 唯一人數：同一位重複出現不重複算，與下面的單複數同一個數字
+        lines, text: lines.join('\n'), note: dismissNote(unnumberedMembers(un).length), actions: [], dismissible: true,
+      })
+    }
+  }
+  return rows
+}
+
+/** 原因已經不在的那一種，把「關掉」的記錄清掉（之後又出現同一批，就是新的狀況，要再提醒）；回新物件。
+ *  還不知道（keyless、unnumberedList 給 null：狀態還沒讀到、名單還沒載入）的那一種不動，免得一開機就把記錄洗掉 */
+export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
+  const out = { ...readEmpty(), ...dismissed }
+  if (keyless && !(keyless.removable?.length || keyless.config?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''   // 補好但還沒放回名單（stuck）的那則還在，關掉的記錄不能清
+  else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.stuck?.names ?? [])])
+  if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
+  else if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = shrinkRecord(out[UNNUMBERED_KIND], unnumberedMembers(unnumberedList))
+  return out
+}
+/** 名單縮水（有人補好、拿到編號）時，把記錄收成「記錄 ∩ 現有成員」：修好又壞的同一位不會被當成舊成員而不再提醒 */
+const shrinkRecord = (recorded, members) => {
+  if (!recorded) return ''
+  const now = new Set(members)
+  return String(recorded).split(SEP).filter(m => now.has(m)).join(SEP)
+}
+const readEmpty = () => ({ [KEYLESS_KIND]: '', [UNNUMBERED_KIND]: '' })
+
+/** 按了動作之後的確認框內容（位置 B）：id＝fill／remove；回 { text, yes, danger }。寫明會動到哪幾位、做什麼、可不可以還原 */
+export function confirmOf(id, keyless) {
+  if (id === 'fill') {
+    const c = [...new Set(keyless?.config ?? [])]
+    return { danger: false, yes: FILL_ACTION, text: `要替這 ${c.length} 位（${names(c)}）修好並重新載入嗎？ASN 會先備份目前的設定，再替它們補齊設定並重新載入，讓它們回到名單。` }
+  }
+  const r = [...new Set(keyless?.removable ?? [])]
+  return { danger: true, yes: REMOVE_ACTION, text: `要移除 ${r.length} 位舊的夥伴（${names(r)}）嗎？它們已經不能用了，移除後要另外開新夥伴。` }
+}
+
+/** 使用者在確認框按了「確定」之後真正做的事：c＝{ id }；watch＝createKeylessWatch 的回傳；keyless＝它的 st；show(kind, text)＝結果提示。移除與補好各自的結果句都在這裡 */
+export async function runLocalConfirm(c, { watch, keyless, show }) {
+  if (!c) return
+  if (c.id === 'remove') {
+    const ran = await watch.remove()
+    if (ran === false) show('fail', '還有一件事在做，請稍後再試。')   // 忙著時 remove 回 false、failed 也是 false，不能當成功
+    else if (keyless.failed) show('fail', `${(keyless.removable?.length ?? 0) === 1 ? '這位舊夥伴' : '有些舊夥伴'}沒移除成功，可以再按一次「移除舊夥伴」。`)
+    else show('ok', '已移除舊夥伴，要用的話請另外開新夥伴。')
+    return
+  }
+  const r = await watch.fill()
+  show(r.ok ? 'ok' : 'fail', r.ok ? (r.count > 0 ? `已補好 ${r.count} 位，${r.count === 1 ? '它' : '它們'}回到名單了` : '已處理完，沒有需要補的') : r.text)
+}
+
+/** 「關掉」的狀態與持久化（電腦、手機各建一個）：st 是畫面讀的 reactive；dismiss(row) 記下這一批並存起來；prune(輸入) 原因消失就清記錄 */
+export function createLocalNoticeStore({ reactive = x => x, storage = undefined } = {}) {
+  const store = storage
+  const st = reactive(readDismissed(store))
+  const save = () => void writeDismissed(st, store)
+  return {
+    st,
+    dismiss(row) { if (row && row.kind in st) { st[row.kind] = row.batch; save() } },
+    prune(inputs) {
+      const next = pruneDismissed(st, inputs)
+      let changed = false
+      for (const k of Object.keys(next)) if (st[k] !== next[k]) { st[k] = next[k]; changed = true }
+      if (changed) save()
+    },
+  }
+}
+
+/** 通知分頁最上面的本機通知列（電腦與手機同一個元件）。confirm＝{ key, text, yes, danger } 目前要確認的那一則，沒有就不給 */
+export const AsnNoticeList = {
+  name: 'AsnNoticeList',
+  components: { AsnButton, AsnConfirm },
+  props: {
+    rows: { type: Array, default: () => [] },
+    confirm: { type: Object, default: null },
+  },
+  emits: ['action', 'dismiss', 'yes', 'no'],
+  setup() { return { DISMISS_ACTION } },
+  template: `<ul class="ln-list" v-if="rows.length" aria-label="需要處理的通知">
+    <li class="ln-row" v-for="r in rows" :key="r.key" :class="'ln-' + r.kind">
+      <asn-confirm v-if="confirm && confirm.key === r.key" :danger="confirm.danger" :text="confirm.text" :yes="confirm.yes" @yes="$emit('yes', r)" @no="$emit('no', r)"></asn-confirm>
+      <template v-else>
+        <div class="ln-title">{{ r.title }}</div>
+        <p class="ln-line" v-for="(l, i) in r.lines" :key="i">{{ l }}</p>
+        <p class="ln-sub" v-if="r.note">{{ r.note }}</p>
+        <div class="ln-acts">
+          <asn-button v-for="a in r.actions" :key="a.id" level="primary" :disabled="a.disabled" @click="$emit('action', r, a.id)">{{ a.label }}</asn-button>
+          <asn-button v-if="r.dismissible" level="secondary" :aria-label="DISMISS_ACTION + '：' + r.title" @click="$emit('dismiss', r)">{{ DISMISS_ACTION }}</asn-button>
+        </div>
+      </template>
+    </li>
+  </ul>`,
+}

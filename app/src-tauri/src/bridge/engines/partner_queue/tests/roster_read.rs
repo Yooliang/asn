@@ -27,11 +27,11 @@ fn 名冊檔不在是空名冊_讀不到才回錯() {
     assert_eq!(try_read_partners(&p), Ok(vec![]), "沒有名冊檔＝空名冊");
     assert_eq!(try_read_adopted(&a), Ok(vec![]));
     std::fs::write(&p, "{壞").unwrap();
-    assert!(try_read_partners(&p).unwrap_err().contains("名冊讀不懂"));
+    assert!(try_read_partners(&p).unwrap_err().contains("記錄讀不懂"));
     make_unreadable(&p);
     make_unreadable(&a);
-    assert!(try_read_partners(&p).unwrap_err().contains("名冊讀不到"));
-    assert!(try_read_adopted(&a).unwrap_err().contains("接手名冊讀不到"));
+    assert!(try_read_partners(&p).unwrap_err().contains("記錄讀不到"));
+    assert!(try_read_adopted(&a).unwrap_err().contains("接手夥伴記錄讀不到"));
     assert!(read_partners(&p).is_empty(), "沒有地方記 log 的呼叫端照舊拿到空清單");
 }
 
@@ -45,7 +45,7 @@ fn 從名冊刪掉一位_存檔讀不到要回錯_沒有名冊檔才算成功() 
     assert_eq!(read_partners(&f).into_iter().map(|p| p.3).collect::<Vec<_>>(), vec!["k2".to_string()], "只刪那一位");
     make_unreadable(&f);
     let e = forget(&f, &key("k2")).unwrap_err();
-    assert!(e.contains("名冊讀不到"), "讀不到不能回成功：{e}");
+    assert!(e.contains("記錄讀不到"), "讀不到不能回成功：{e}");
 }
 
 #[tokio::test]
@@ -73,7 +73,7 @@ async fn 開機時名冊讀不到_記一行_之後每輪再試_讀到了才建�
     let file = work.path().join(PARTNERS_FILE);
     make_unreadable(&file);
     let (eng, seen, logs) = id_engine(work.path(), &env);
-    let unreadable = || logs.lock().unwrap().iter().filter(|l| l.contains("「開新夥伴」名冊讀不到")).count();
+    let unreadable = || logs.lock().unwrap().iter().filter(|l| l.contains("「開新夥伴」記錄讀不到")).count();
     assert_eq!(unreadable(), 1, "開機時記一行：{:?}", logs.lock().unwrap());
     assert!(eng.list().await.unwrap().is_empty() && seen.lock().unwrap().is_empty());
     for _ in 0..3 {
@@ -104,7 +104,7 @@ async fn 開機時接手名冊讀不到_之後讀到了補建回來() {
     make_unreadable(&file);
     let (eng, seen, logs) = id_engine(work.path(), &env);
     wait_for(|| !seen.lock().unwrap().is_empty()).await;
-    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("接手名冊讀不到")).count(), 1, "{:?}", logs.lock().unwrap());
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("接手夥伴記錄讀不到")).count(), 1, "{:?}", logs.lock().unwrap());
     std::fs::remove_dir(&file).unwrap();
     std::fs::write(&file, json!({ "version": 1, "adopted": [{ "name": "接手甲", "session_id": "sess-grok1", "cwd": c, "worker_id": "adopted-key" }] }).to_string()).unwrap();
     eng.poll();
@@ -152,6 +152,31 @@ async fn 固定編號撞鍵時遠端管理講撞鍵_不是找不到() {
     assert_eq!(admin.stop(&shared).unwrap_err(), KEY_SHARED);
     assert_eq!(admin.rename(&shared, "新名字").unwrap_err(), KEY_SHARED);
     assert_eq!(admin.remove(&key("no-such-key")).unwrap_err(), NOT_FOUND, "真的沒有這一位還是原來的說法");
-    assert!(KEY_SHARED.contains("兩位工作者用同一個固定編號") && KEY_SHARED.contains("在電腦上處理"));
+    assert!(KEY_SHARED.contains("兩位工作者的設定重複了") && KEY_SHARED.contains("告訴管理者") && !KEY_SHARED.contains("編號"));
+    eng.stop();
+}
+
+/// 驗證用：移除做到一半失敗（程序已結束、工作者已從清單拿掉，最後一步記下的模型讀不到），再按一次移除會回什麼
+#[tokio::test]
+async fn _2702_移除半途失敗後重按_第二次回找不到這個工作者_是死路() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    std::fs::write(work.path().join(PARTNERS_FILE), partners_json(cwd.path(), &[("小格", "k-half")])).unwrap();
+    make_unreadable(&work.path().join(crate::bridge::engines::acp_models::MODELS_FILE));
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    let admin = eng.acp_admin().unwrap();
+    let k = key("k-half");
+    let mut first = admin.remove(&k).unwrap_err();
+    for _ in 0..100 {
+        if !first.contains("啟動") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        first = admin.remove(&k).unwrap_err();
+    }
+    assert!(first.starts_with("這位已經停掉了"), "前提：第一次是半途失敗：{first}");
+    assert!(!admin.has_worker(&k), "工作者已經從清單拿掉");
+    assert_eq!(admin.remove(&k).unwrap_err(), "找不到這個工作者", "第二次實際回的句子");
     eng.stop();
 }

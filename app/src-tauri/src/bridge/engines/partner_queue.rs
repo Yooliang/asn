@@ -145,7 +145,7 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
 /// 已開出的背景工作者名冊：[(名字, profile, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
 /// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
 pub fn try_read_partners(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
-    try_read_roster(file, "「開新夥伴」名冊", "partners", "profile")
+    try_read_roster(file, "「開新夥伴」記錄", "partners", "profile")
 }
 
 /// 「開新夥伴」名冊與接手名冊（acp_admin）共用的讀法：檔案是 `{ array_key: [ { name, second_key, cwd, worker_id }, … ] }`。
@@ -180,14 +180,14 @@ pub fn read_partners(file: &Path) -> Vec<(String, String, String, String)> {
 pub fn remember(file: &Path, name: &str, profile: &str, cwd: &str, worker_id: &str, replaced: Option<&WorkerKey>) -> Result<(), String> {
     let mut arr = match std::fs::read_to_string(file) {
         Ok(t) => {
-            let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
+            let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("夥伴記錄讀不懂：{e}"))?;
             match v.get_mut("partners").map(Value::take) {
                 Some(Value::Array(a)) => a,
-                _ => return Err("名冊格式不對".into()),
+                _ => return Err("夥伴記錄格式不對".into()),
             }
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
-        Err(e) => return Err(format!("名冊讀不到：{e}")),
+        Err(e) => return Err(format!("夥伴記錄讀不到：{e}")),
     };
     let key = WorkerKey::new(worker_id);
     arr.retain(|e| match WorkerKey::of_row(e) {
@@ -196,7 +196,7 @@ pub fn remember(file: &Path, name: &str, profile: &str, cwd: &str, worker_id: &s
     });
     arr.push(json!({ "name": name, "profile": profile, "cwd": cwd, "at": crate::heartbeat::now_ms(), "worker_id": worker_id }));
     // 夥伴名冊是長期資料（不是待送佇列），當機不能弄丟：設定類，會 fsync
-    crate::settings::atomic::write(file, json!({ "version": 1, "partners": arr }).to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))
+    crate::settings::atomic::write(file, json!({ "version": 1, "partners": arr }).to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("夥伴記錄寫不進去：{e}"))
 }
 
 /// 從名冊刪掉 `key` 那一位（遠端管理「移除」）。其餘各筆原樣保留（含建立時間）；名冊裡本來就沒有、或根本沒有名冊檔＝成功；
@@ -205,16 +205,16 @@ pub fn forget(file: &Path, key: &WorkerKey) -> Result<(), String> {
     let t = match std::fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(format!("名冊讀不到：{e}")),
+        Err(e) => return Err(format!("夥伴記錄讀不到：{e}")),
     };
-    let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
+    let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("夥伴記錄讀不懂：{e}"))?;
     let Some(arr) = v.get_mut("partners").and_then(Value::as_array_mut) else { return Ok(()) };
     let before = arr.len();
     arr.retain(|e| !key.is_row(e));
     if arr.len() == before {
         return Ok(());
     }
-    crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))
+    crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("夥伴記錄寫不進去：{e}"))
 }
 
 /// 把名冊裡缺固定編號鍵的舊筆整批刪掉（#2479），回刪掉的名字。只刪欄位齊、缺 `worker_id` 的筆（`read_partners` 讀得出、編號是空的那些），
@@ -223,10 +223,10 @@ pub fn forget_keyless(file: &Path) -> Result<Vec<String>, String> {
     let t = match std::fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(format!("名冊讀不到：{e}")),
+        Err(e) => return Err(format!("夥伴記錄讀不到：{e}")),
     };
-    let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
-    let arr = v.get_mut("partners").and_then(Value::as_array_mut).ok_or("名冊格式不對")?;
+    let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("夥伴記錄讀不懂：{e}"))?;
+    let arr = v.get_mut("partners").and_then(Value::as_array_mut).ok_or("夥伴記錄格式不對")?;
     let mut gone: Vec<String> = vec![];
     arr.retain(|e| {
         let g = |k: &str| e.get(k).and_then(Value::as_str).map(String::from).filter(|s| !s.is_empty());
@@ -239,19 +239,19 @@ pub fn forget_keyless(file: &Path) -> Result<Vec<String>, String> {
         }
     });
     if !gone.is_empty() {
-        crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))?;
+        crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("夥伴記錄寫不進去：{e}"))?;
     }
     Ok(gone)
 }
 
 /// 名冊裡 `key` 那一位改名（遠端管理「改名」）：只換名字，profile、工作資料夾、建立時間原樣保留。名冊裡沒有＝錯誤
 pub fn rename(file: &Path, key: &WorkerKey, to: &str) -> Result<(), String> {
-    let t = std::fs::read_to_string(file).map_err(|e| format!("名冊讀不到：{e}"))?;
-    let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("名冊讀不懂：{e}"))?;
-    let arr = v.get_mut("partners").and_then(Value::as_array_mut).ok_or("名冊裡沒有這一筆")?;
-    let e = arr.iter_mut().find(|e| key.is_row(e)).ok_or("名冊裡沒有這一筆")?;
+    let t = std::fs::read_to_string(file).map_err(|e| format!("夥伴記錄讀不到：{e}"))?;
+    let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("夥伴記錄讀不懂：{e}"))?;
+    let arr = v.get_mut("partners").and_then(Value::as_array_mut).ok_or("夥伴記錄裡沒有這一筆")?;
+    let e = arr.iter_mut().find(|e| key.is_row(e)).ok_or("夥伴記錄裡沒有這一筆")?;
     e["name"] = json!(to);
-    crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("名冊寫不進去：{e}"))
+    crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("夥伴記錄寫不進去：{e}"))
 }
 
 /// 名冊每筆的建立時間（毫秒；舊檔沒有就是 0），鍵是小寫名字

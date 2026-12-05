@@ -85,7 +85,7 @@
               <button class="m-me" type="button" aria-label="設定" @click="goTab('me')"><img class="m-pic" :class="'st-' + me.status" :src="meAv" alt="" width="44" height="44"></button>
               <div class="m-head-tx">
                 <div class="m-title">{{ myName }}</div>
-                <div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ conn === 'on' ? MY_STATUS[me.status] : CONN_LABEL[conn] }}<template v-if="conn === 'on' && me.nick">・{{ me.nick }}</template><template v-if="conn === 'on' && me.psm"> · {{ me.psm }}</template><template v-if="conn === 'on' && unnumbered > 0"> · {{ unnumberedText(unnumbered) }}</template></span></div>
+                <div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ conn === 'on' ? MY_STATUS[me.status] : CONN_LABEL[conn] }}<template v-if="conn === 'on' && me.nick">・{{ me.nick }}</template><template v-if="conn === 'on' && me.psm"> · {{ me.psm }}</template></span></div>
               </div>
               <div class="m-plus-wrap">
                 <button class="m-icon-btn" type="button" aria-label="新增" aria-haspopup="menu" :aria-expanded="plusOpen" @click="plusOpen = !plusOpen"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
@@ -248,9 +248,10 @@
             <header class="m-head m-chathead">
               <div class="m-head-tx"><div class="m-title">通知</div></div>
             </header>
+            <asn-notice-list :rows="localNotices" @dismiss="dismissLocalNotice"></asn-notice-list>
             <chat-pane v-if="noticeChat" :friend="noticeChat" :me="meForChat" :log="noticeLog" :friend-av="avOf(noticeChat)" :me-av="meAv"
               :no-bar="true" :dp-mode="fixedLook.dpMode" :bubble="fixedLook.bubble" :toolbar="fixedLook.toolbar" win-mode="merged" :hide-busy-warn="true" :active="false" :enter-sends="false" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder"></chat-pane>
-            <div class="m-scroll" v-else><div class="empty-list">還沒有通知。</div></div>
+            <div class="m-scroll" v-else-if="!localNotices.length"><div class="empty-list">還沒有通知。</div></div>
             <ul class="m-notice-go" v-if="noticeGos.length" aria-label="待處理的通知">
               <li v-for="r in noticeGos" :key="r.key"><span class="m-notice-go-tx">{{ r.title }}</span><button type="button" class="m-btn" @click="goNotice(r.go)">{{ r.go.label }}</button></li>
             </ul>

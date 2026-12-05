@@ -1,8 +1,9 @@
 // 帳號切換（列出別台帳號、送切換）的錯誤白話：手機與電腦共用同一份對照。純函式，不碰 DOM、不碰 Tauri。
+import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
 const CODE_TEXT = {
   forbidden: '沒有權限：只有登入同一個帳號的本人，才能替自己的電腦切換帳號。請確認這裡已登入，且與那台電腦是同一個帳號。',
   not_found: '找不到這台電腦（可能已經移除或換了帳號）。',
-  bad_request: '資料格式不對，請重新整理名單後再試。',
+  bad_request: BAD_REQUEST_TEXT,
   bad_vendor: '目前只支援切換 Claude 帳號。',
   bad_email: '帳號的 email 格式不對。',
   asn_offline: '那台電腦的 ASN 沒有在線，無法切換。',
@@ -20,10 +21,13 @@ export function acctErrorText(e) {
     if (CODE_TEXT[m[2]]) return CODE_TEXT[m[2]]
     if (m[1] === '404') return '後台還沒支援切換帳號，請等後台更新後再試。'
     if (m[1] === '401') return '尚未登入，請先到「我」分頁登入。'
-    return `操作失敗（錯誤代碼 ${m[1]}），請稍後再試。`
+    return '操作失敗，請稍後再試；還是不行請告訴管理者。'
   }
-  return raw
+  return /[一-鿿]/.test(raw) ? raw : '操作失敗，請稍後再試；還是不行請告訴管理者。'
 }
+
+// 錯誤是不是後台回的「HTTP 狀態碼＋代號」（電腦版別台帳號的錯誤用它決定要不要走手機同一份白話對照）
+export const hasHttpCode = e => /HTTP \d{3}/.test(typeof e === 'string' ? e : e?.message || '')
 
 // 是不是後台的「沒有權限」（HTTP 403）
 export const isForbidden = e => /HTTP 403/.test(typeof e === 'string' ? e : e?.message || '')

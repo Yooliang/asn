@@ -128,6 +128,7 @@ export const ITEM_NEEDS = build(
   group([], 'file.me.lastChat', 'file.me.navTab', 'file.me.navChat'),
   group([], 'file.me.pendingDeviceName', 'file.me.pendingDeviceNameBase'),
   group([], 'file.local.asnCloudNodes'),
+  group([], 'file.local.asnNoticeDismissedBatch'),
   group([], 'file.local.asnUpdateTestUrl'),
   group([], 'file.onboard.done'),
   group([], 'file.settings.old_names'),

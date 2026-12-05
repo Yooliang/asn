@@ -7,13 +7,14 @@ import { closedReasonOf } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
+import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 // Claude 視窗：在線的五項；離線的只有「喚醒」
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
 // ACP 工作者（Gemini 等收發室自己跑的背景工作者）：詳情、改名、切換模型、關閉（只停止本次執行，不改設定檔）、重開、換班接手、移除；喚醒電腦端會回「這類夥伴不支援」，所以反灰。
 // 切換模型（0.2 B4）：Grok 用原生切換不重開；Gemini（agy）帶同一段對話重開。移除（0.2 B3）：只移除「開新夥伴」與接手開出來的。
-// 改名（B5，#266）：同樣只改「開新夥伴」與接手開出來的，對話保留、短暫重開。名單分不出哪些寫在 agents.json，所以不在這裡擋，由電腦端回「設定檔裡的名字，請改設定檔」。
+// 改名（B5，#266）：同樣只改「開新夥伴」與接手開出來的，對話保留、短暫重開。名單分不出哪些寫在 agents.json，所以不在這裡擋，由電腦端回「這位是另外設定的，請告訴管理者改名」。
 // 舊版電腦端（改名是 0.1.107 起）會回「這類夥伴不支援」
 export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'remove']
 // 已停止（被「關閉」、名單上留著）的工作者：只能看詳情、重開、移除（改名也要先重開）
@@ -353,12 +354,13 @@ const CODE_TEXT = {
   no_session: '這位夥伴沒有可接回的對話紀錄，只能開新的夥伴',
   not_claude: REASON.notClaude,
   device_offline: REASON.deviceOffline,
-  bad_request: '送出的內容不合格',
+  bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
 }
 // Rust／後台的錯誤字串（例如「partner_op HTTP 409 busy」）→ 給人看的中文
 export function opErrorText(msg) {
   const m = String(msg ?? '')
+  if (isUnknownPartner(m)) return UNKNOWN_PARTNER_PLAIN
   if (/尚未登入/.test(m)) return REASON.needLogin
   if (/連線失敗|逾時|timed? ?out/i.test(m)) return '連不上 ASN，請檢查網路'
   const code = /HTTP (\d+) ?(\w*)/.exec(m)
@@ -407,6 +409,24 @@ export function agentsWaitText(n, waitedMs = 0) {
 export const NO_RECORD_TEXT = '找不到原本的對話紀錄，只能開新的夥伴'
 export const NO_RECORD_CODE = 'no_session'
 export const LAUNCH_NEW_ACTION = 'launch-new'
+// 這台電腦認不得這位夥伴（Rust 端 UNKNOWN_PARTNER 的原句，寫給開發者看，還叫人去做畫面上沒有的動作）：
+// 前端只辨認句首、不依賴整句逐字；畫面一律換成下面的白話，再按也沒用，不接「再按一次就會重試」（#2704）
+export const UNKNOWN_PARTNER_HEAD = '這台電腦找不到這位夥伴'   // 現在 Rust 端的句首（addressed.rs；測試對照）
+const UNKNOWN_PARTNER_HEAD_OLD = '這台電腦認不得這位夥伴'      // 舊版電腦端的句首：還沒更新的電腦照樣接得住
+export const UNKNOWN_PARTNER_PLAIN = 'ASN 找不到這位夥伴，可能已經關閉了。如果它還在，稍後再操作一次。'
+export const isUnknownPartner = detail => { const d = String(detail ?? ''); return d.includes(UNKNOWN_PARTNER_HEAD) || d.includes(UNKNOWN_PARTNER_HEAD_OLD) }
+// 電腦端另外兩句「找不到對象」（Rust 端 NO_PARTNER_WINDOW／NO_PARTNER_ID，句首與它們同字，測試對照）：句尾已經寫了該怎麼做，畫面不再接「再按一次就會重試」
+export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
+export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
+// 另外設定的夥伴（寫在電腦設定檔裡）不能由 ASN 改名、移除（Rust 端 acp_admin.rs 的兩句，句首同字，測試對照）：句尾已經寫了「請告訴管理者」，再按也沒用
+export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
+// 移除做到一半的三句（程序已停掉、工作者已從清單拿掉，再按只會得到「找不到這個工作者」）、設定重複那一句、記不下模型那一句：
+// 再按也沒用，句尾都叫人告訴管理者（Rust 端 acp_admin.rs／acp_worker.rs，句首同字，測試對照）
+export const REMOVE_HALF_HEAD = '這位已經停掉了'
+export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
+export const MODEL_NOT_SAVED_HEAD = '這位夥伴的設定不完整或和別位重複'
+const NO_RETRY_HEADS = [NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD]
+export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
@@ -453,11 +473,13 @@ export function progressView(row, { op = row?.op, sentAt = 0, now = Date.now() }
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
-      if (op === 'remove') { v.text = '已移除，工作資料夾的檔案留著'; v.log = ['移除內建通道工作者：程序已結束，也從名冊刪掉；工作資料夾的檔案留著'] }
+      if (op === 'remove') { v.text = '已移除，工作資料夾的檔案留著'; v.log = ['移除內建通道工作者：程序已結束，也從夥伴記錄刪掉；工作資料夾的檔案留著'] }
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
       return v
     }
     case 'failed':
+      if (isUnknownPartner(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }   // 任何動作：認不得／已不在，再按也沒用
+      if (isNoPartnerTarget(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, noRetry: true }   // 句尾自己說了怎麼做，不再接重試句
       // 喚醒找不到對話紀錄：一樣只寫原因（#1907：狀態列不放按鈕，要開新夥伴請從名單的「新增」）
       if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }   // 再按一次也沒用，狀態列不接「再按一次就會重試」
       if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }   // 對話屬於另一位：同樣再按也沒用

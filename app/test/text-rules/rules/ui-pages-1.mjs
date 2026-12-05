@@ -108,7 +108,6 @@ export default {
     { op: 'match', pat: /permissionDlgView\.held \? permissionDlgView\.denyLabel/, why: '守門：電腦的確認框只用文字節點、收掉提示時也收這個框、按鈕呼叫既有的回答命令', from: 'held-message.test.mjs:46', lf: true },
     { op: 'match', pat: /@click="answerPermission\(false\)"/, why: '守門：電腦的確認框只用文字節點、收掉提示時也收這個框、按鈕呼叫既有的回答命令', from: 'held-message.test.mjs:47', lf: true },
     { op: 'match', pat: /@click="answerPermission\(true\)"/, why: '守門：電腦的確認框只用文字節點、收掉提示時也收這個框、按鈕呼叫既有的回答命令', from: 'held-message.test.mjs:48', lf: true },
-    { op: 'match', pat: /<keyless-bar :removable="keyless\.removable" :config="keyless\.config" :removing="keyless\.removing" :failed="keyless\.failed" @remove="removeKeyless"><\/keyless-bar>/, why: '_2479_c2_只有電腦版掛橫幅_指令有登記且不帶參數', from: 'keyless-bar-2479.test.mjs:154', lf: true },
     { op: 'match', pat: /@click\.prevent="browsePartnerCwd"[^>]*aria-label="瀏覽資料夾"/, why: '空清單的提示字與接線：下拉旁有瀏覽鈕、空時顯示提示、Rust 指令都有註冊', from: 'launch-cwd.test.mjs:42' },
     { op: 'match', pat: /v-if="!partnerCwdChoices\.length"/, why: '空清單的提示字與接線：下拉旁有瀏覽鈕、空時顯示提示、Rust 指令都有註冊', from: 'launch-cwd.test.mjs:43' },
     { op: 'match', pat: /:title="skin === 'line' \? t\.label : null"/, why: '標題列：返回、人數、通話鍵只在 LINE；通話鍵走既有的 startCall，不新增通話邏輯', from: 'line-chat.test.mjs:99', msg: '其他外觀不多 title 屬性', lf: true },

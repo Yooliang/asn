@@ -25,7 +25,7 @@ test('電腦「重新認這台」：先問、取消不送、確認才送 known-f
     const block = m.find('.dv-block')
     assert.equal(!!block, true, '被擋下的提示在')
     assert.equal(block.getAttribute('role'), 'alert')
-    assert.equal(text(block.querySelector('p.pair-warn')), '「工作機」的指紋和之前不一樣，已經擋下。只有你剛重灌或換掉它時才按「重新認這台」。如果你沒動過它，不要按，並告訴管理的人。')
+    assert.equal(text(block.querySelector('p.pair-warn')), '「工作機」的指紋和之前不一樣，已經擋下。只有你剛重灌或換掉它時才按「重新認這台」。如果你沒動過它，不要按，並告訴管理者。')
     step('開始')
     await m.trigger(m.find('.dv-block button.dv-reaccept'), 'click'); await settle(m)
     step('按「重新認這台」')

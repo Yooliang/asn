@@ -28,6 +28,17 @@ export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   // 二、送出後擋畫面的框一定要收起來（不管進行中、成功或失敗）
   for (let i = 0; i < 30 && blocker(); i++) await sleep(100);
   if (blocker()) return { ok: false, why: '送出後還有擋住畫面的框（進度應該就地顯示）' };
+  if (want === 'failed') {
+    // #2704：失敗不留在狀態列，改走結果提示（.asn-toast.k-fail）：要有白話說明、沒有英文原文、沒有擋畫面的框，狀態列要被清掉（不再停在「正在…」）
+    let toast = null;
+    for (let i = 0; i < 80 && !toast; i++) { toast = [...document.querySelectorAll('.asn-toast.k-fail')].find(e => /沒有成功/.test(e.textContent)); if (!toast) await sleep(100) }
+    if (!toast) return { ok: false, why: '失敗應用結果提示用白話說明（.asn-toast 要有「沒有成功」）：' + (document.querySelector('.asn-toast')?.textContent ?? '（沒有提示）') };
+    const tt = (toast.querySelector('.asn-toast-text')?.textContent ?? '').trim();
+    if (/HTTP|partner_op|found|error/i.test(tt)) return { ok: false, why: '失敗訊息露出英文原文：' + tt };
+    if (document.querySelector(boxSel)) return { ok: false, why: '失敗後狀態列不該還留著進度或失敗字：' + document.querySelector(boxSel).textContent };
+    if (blocker()) return { ok: false, why: '失敗時不該有擋畫面的框' };
+    return { ok: true, why: '' };
+  }
   const box = await find(boxSel, '');
   if (!box) return { ok: false, why: '送出後畫面上沒有就地的進度' };
   // 位置與只有一行（#2177）：進度直接顯示在最下面那條狀態列，取代「上次接收訊息」；對話窗裡不能再多一條獨立的進度列
@@ -63,10 +74,6 @@ export const opProgressProbeSource = ({ mode, want }) => `(async () => {
     if (blocker()) return { ok: false, why: '成功時不該有擋畫面的框' };
     return { ok: true, why: '' };
   }
-  if (!/沒有成功/.test(t)) return { ok: false, why: '失敗應用白話說明：' + t };
-  if (/HTTP|partner_op|found|error/i.test(t)) return { ok: false, why: '失敗訊息露出英文原文：' + t };
-  if (btns().length) return { ok: false, why: '失敗時狀態列不放任何按鈕（#1907）：' + btns().join('、') }
-  if (blocker()) return { ok: false, why: '失敗時不該有擋畫面的框' };
   ${OK_CATCH_END_JS}`
 
 const STATUS = {
