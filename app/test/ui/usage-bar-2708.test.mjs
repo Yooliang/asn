@@ -298,12 +298,13 @@ test('舊記錄已不在這台電腦（kept_old）：資料留著，但浮層與
   } finally { d.unmount(); s.unmount(); n.unmount() }
 })
 
-test('自動交接次數：後台不帶就用本機設定值補；本機也沒有就不亮琥珀', () => {
+test('自動交接次數：後台不帶就用本機設定值補；本機也沒有就不亮琥珀（#2728：用量要到 90% 才亮，所以這幾例的夥伴用量放 91%）', () => {
   const noLimit = U({ compact: 3, compactLimit: null })
-  assert.equal(usageView(F({}, noLimit), { compactLimit: 3 }).compact.hot, true)
-  assert.equal(usageView(F({}, noLimit), { compactLimit: 5 }).compact.hot, false)
-  assert.equal(usageView(F({}, noLimit)).compact.hot, false)
-  assert.equal(usageView(F({}, U({ compact: 3, compactLimit: 5 })), { compactLimit: 2 }).compact.hot, false, '後台有帶的以後台為準（用本機的 2 會亮，用後台的 5 不亮）')
+  assert.equal(usageView(F({ contextPct: 91 }, noLimit), { compactLimit: 3 }).compact.hot, true)
+  assert.equal(usageView(F({ contextPct: 91 }, noLimit), { compactLimit: 5 }).compact.hot, false)
+  assert.equal(usageView(F({ contextPct: 91 }, noLimit)).compact.hot, false)
+  assert.equal(usageView(F({ contextPct: 91 }, U({ compact: 3, compactLimit: 5 })), { compactLimit: 2 }).compact.hot, false, '後台有帶的以後台為準（用本機的 2 會亮，用後台的 5 不亮）')
+  assert.equal(usageView(F({ contextPct: 62 }, noLimit), { compactLimit: 3 }).compact.hot, false, '同一組次數與設定，用量只有 62%：先前會亮，現在不亮（與自動交接同一個判斷）')
 })
 
 test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；校準數字回的新數字立刻換上；資料有標 kept_old 也不畫備註', async () => {
@@ -334,10 +335,11 @@ test('ChatPane：非本機夥伴不讀本機命令、用後台那份；「校準
   } finally { m.unmount(); dismissResult() }
 })
 
-test('ChatPane：自動交接次數從本機設定（compactLimit）補，只對本機夥伴；沒給就不亮琥珀', async () => {
-  const hot = u => mountPane(V => V.reactive({ friend: F({ node: 'M1' }, U({ compact: 3, compactLimit: null })), log: [], noBar: true, selfNode: 'M1', ...u }))
-  const a = await hot({ compactLimit: 3 }), b = await hot({}), c = await mountPane(V => V.reactive({ friend: F({ node: 'M2' }, U({ compact: 3, compactLimit: null })), log: [], noBar: true, selfNode: 'M1', compactLimit: 3 }))
-  try { assert.ok(a.find('.usage-compact.is-hot')); assert.equal(b.find('.usage-compact.is-hot'), null); assert.equal(c.find('.usage-compact.is-hot'), null, '別台電腦的設定不是這台的') } finally { a.unmount(); b.unmount(); c.unmount() }
+test('ChatPane：自動交接次數從本機設定（compactLimit）補，只對本機夥伴；沒給就不亮琥珀；用量低（#2728）也不亮', async () => {
+  const hot = u => mountPane(V => V.reactive({ friend: F({ node: 'M1', contextPct: 91 }, U({ compact: 3, compactLimit: null })), log: [], noBar: true, selfNode: 'M1', ...u }))
+  const a = await hot({ compactLimit: 3 }), b = await hot({}), c = await mountPane(V => V.reactive({ friend: F({ node: 'M2', contextPct: 91 }, U({ compact: 3, compactLimit: null })), log: [], noBar: true, selfNode: 'M1', compactLimit: 3 }))
+  const low = await mountPane(V => V.reactive({ friend: F({ node: 'M1', contextPct: 50 }, U({ compact: 3, compactLimit: null })), log: [], noBar: true, selfNode: 'M1', compactLimit: 3 }))
+  try { assert.ok(a.find('.usage-compact.is-hot')); assert.equal(b.find('.usage-compact.is-hot'), null); assert.equal(c.find('.usage-compact.is-hot'), null, '別台電腦的設定不是這台的'); assert.equal(low.find('.usage-compact.is-hot'), null, '輪數到了但用量只有 50%：不亮') } finally { a.unmount(); b.unmount(); c.unmount(); low.unmount() }
 })
 
 test('runRecalc：Tauri 丟的是字串也轉成白話並記原文；回新數字就帶 usage', async () => {

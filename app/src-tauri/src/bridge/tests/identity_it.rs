@@ -252,7 +252,8 @@ async fn 名單同步帶用量列_沒有就不多欄位() {
     set_published_for_test(T0, vec![row(SID), row("sess-other-0000")]);
     core.refresh_roster(T0 + 1).await;
     let u = last()["usage"].clone();
-    assert_eq!(u, json!([{"session_id": SID, "new_tokens": 11, "output_tokens": 22, "cache_read_tokens": 33, "sub_tokens": 4, "compact": 2, "age_s": 0}]));
+    // #2728：每列多帶設定的自動交接次數 compact_limit；這個測試沒給設定資料夾，等於預設（開著、3 次）
+    assert_eq!(u, json!([{"session_id": SID, "new_tokens": 11, "output_tokens": 22, "cache_read_tokens": 33, "sub_tokens": 4, "compact": 2, "age_s": 0, "compact_limit": crate::bridge::compact::N_DEFAULT}]));
     set_published_for_test(0, vec![]);
 }
 

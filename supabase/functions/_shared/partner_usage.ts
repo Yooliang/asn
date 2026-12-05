@@ -18,21 +18,31 @@ export interface PartnerUsageRow {
   compact: number;
   /** 電腦算出這份用量到現在過了幾秒（後台用自己的時鐘換成時間點，不信電腦的時鐘） */
   age_s: number;
+  /** 可選（#2728）：這位夥伴設定的自動交接次數（設定頁範圍內的整數）；沒開自動交接、舊版電腦端沒送、格式不合＝不帶這個鍵 */
+  compact_limit?: number | null;
 }
 
 export const USAGE_ROWS_MAX = 100;
 export const TOKENS_MAX = 1_000_000_000_000;
 export const COMPACT_MAX = 100_000;
 export const AGE_S_MAX = 604_800; // 7 天
+/** 自動交接次數的範圍：與設定頁一致（app/src-tauri/src/bridge/compact.rs 的 N_MIN、N_MAX）；資料庫 asn_relay_partner_usage_put 也是 2～10 */
+export const COMPACT_LIMIT_MIN = 2;
+export const COMPACT_LIMIT_MAX = 10;
 
 function num(v: unknown, max: number): number | null {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.floor(v) : null;
 }
 
+/** 自動交接次數：整數且在設定頁範圍內才收（不取整：5.5 不是 5）；缺、null、不是數字、小數、超出範圍都回 null＝當沒有 */
+function compactLimit(v: unknown): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= COMPACT_LIMIT_MIN && v <= COMPACT_LIMIT_MAX ? v : null;
+}
+
 /**
  * 整理 usage：不是陣列或超過 100 列＝整份不要（回 null，夥伴同步照常）；
  * 某一列壞（不是物件、對話編號格式不對、任何數字缺少／不是有限數字／超出上限）＝只丟那一列。
- * 只留白名單內的七個欄位。沒有任何好列＝回 null
+ * 只留白名單內的七個必填欄位與一個可選欄位 compact_limit（自動交接次數；不合格式只是這一欄當沒有，不丟那一列、其他用量照收）。沒有任何好列＝回 null
  */
 export function parsePartnerUsage(raw: unknown): PartnerUsageRow[] | null {
   if (!Array.isArray(raw) || raw.length > USAGE_ROWS_MAX) return null;
@@ -48,7 +58,8 @@ export function parsePartnerUsage(raw: unknown): PartnerUsageRow[] | null {
     const compact = num(o.compact, COMPACT_MAX);
     const age_s = num(o.age_s, AGE_S_MAX);
     if (new_tokens === null || output_tokens === null || cache_read_tokens === null || sub_tokens === null || compact === null || age_s === null) continue;
-    out.push({ session_id: o.session_id, new_tokens, output_tokens, cache_read_tokens, sub_tokens, compact, age_s });
+    const compact_limit = compactLimit(o.compact_limit);
+    out.push({ session_id: o.session_id, new_tokens, output_tokens, cache_read_tokens, sub_tokens, compact, age_s, ...(compact_limit === null ? {} : { compact_limit }) });
   }
   return out.length ? out : null;
 }

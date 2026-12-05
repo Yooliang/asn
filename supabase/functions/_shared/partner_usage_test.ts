@@ -39,6 +39,36 @@ Deno.test("parsePartnerUsage：白名單只留七個欄位；數字取整；壞�
   assertEquals(Object.keys(r![0]).sort(), ["age_s", "cache_read_tokens", "compact", "new_tokens", "output_tokens", "session_id", "sub_tokens"]);
 });
 
+// #2728 自動交接次數 compact_limit：可選欄位，範圍與設定頁一致（2～10 的整數）；不合格式只是這一欄當沒有，不丟那一列
+Deno.test("parsePartnerUsage：compact_limit 沒給＝不帶這個鍵；合格的原樣留下；邊界最小值 2、最大值 10 各一", () => {
+  const r = parsePartnerUsage([row(S1), row(S2, { compact_limit: 3 })])!;
+  assertEquals(r, [row(S1), row(S2, { compact_limit: 3 })]);
+  assertEquals("compact_limit" in r[0], false, "沒給就不帶鍵（與以前的列完全相同）");
+  assertEquals(r[1].compact_limit, 3);
+  for (const n of [2, 10]) assertEquals(parsePartnerUsage([row(S1, { compact_limit: n })])![0].compact_limit, n, `邊界 ${n}`);
+  for (const n of [4, 5, 6, 7, 8, 9]) assertEquals(parsePartnerUsage([row(S1, { compact_limit: n })])![0].compact_limit, n);
+  assertEquals(Object.keys(parsePartnerUsage([row(S1, { compact_limit: 5 })])![0]).sort(),
+    ["age_s", "cache_read_tokens", "compact", "compact_limit", "new_tokens", "output_tokens", "session_id", "sub_tokens"]);
+  // 5.0 在 JSON 與 JS 都是整數 5
+  assertEquals(parsePartnerUsage(JSON.parse(`[{"session_id":"${S1}","new_tokens":1,"output_tokens":2,"cache_read_tokens":3,"sub_tokens":4,"compact":5,"age_s":6,"compact_limit":5.0}]`))![0].compact_limit, 5);
+});
+
+Deno.test("parsePartnerUsage：compact_limit 不合格式（超出一格、小數、字串、負數、NaN、無限大、null、布林、物件、陣列）＝當沒有；那一列照收、其他用量照留、不帶這個鍵", () => {
+  const bad: unknown[] = [1, 11, 0, 100, -3, -2, 2.5, 9.99, 1.9999, 10.0001, "5", "", "abc", NaN, Infinity, -Infinity, null, undefined, true, false, {}, [], [5], { n: 5 }, 1e3, 5e-1];
+  const r = parsePartnerUsage([row(S1), ...bad.map((compact_limit) => row(S2, { compact_limit }))])!;
+  assertEquals(r.length, 1 + bad.length, "沒有任何一列因為 compact_limit 壞而被丟");
+  for (const x of r) {
+    assertEquals(x.new_tokens, 1000); assertEquals(x.output_tokens, 200); assertEquals(x.cache_read_tokens, 5000);
+    assertEquals(x.sub_tokens, 300); assertEquals(x.compact, 2); assertEquals(x.age_s, 30);
+    assertEquals("compact_limit" in x, false);
+  }
+  assertEquals(r, [row(S1), ...bad.map(() => row(S2))]);
+  // 只有 compact_limit 壞、沒有別的壞處：整份仍然是有用量（不是 null）
+  assertEquals(parsePartnerUsage([row(S1, { compact_limit: "x" })]), [row(S1)]);
+  // 別的欄位壞照舊丟那一列，不被 compact_limit 好就救回來
+  assertEquals(parsePartnerUsage([row(S1, { compact_limit: 3, new_tokens: -1 }), row(S2, { compact_limit: 3 })]), [row(S2, { compact_limit: 3 })]);
+});
+
 Deno.test("parsePartnerUsage：compact 缺欄位或 null＝當壞列丟掉，其他好列照收、不拖垮", () => {
   const { compact: _omit, ...noCompact } = row(S2);
   const r = parsePartnerUsage([row(S1), noCompact, row(S2, { compact: null }), row(S2, { compact: undefined })]);
@@ -69,6 +99,14 @@ Deno.test("handlePartnerSync：送了 usage，後台真的收到呼叫（節點�
   assertEquals(r, SYNC_OK);
   assertEquals(calls.map((c) => c[0]), ["asn_relay_partner_sync", "asn_relay_partner_usage_put"]);
   assertEquals(calls[1][1], { p_node: "T", p_rows: [row(S1)] });
+});
+
+Deno.test("handlePartnerSync：compact_limit 隨用量列原樣轉交資料庫函式（合格的帶著、不合格的那一欄拿掉但那一列照送）", async () => {
+  const { rpc, calls } = fakeRpc();
+  const r = await handlePartnerSync({ rpc }, { id: "T" }, { windows: WINDOWS, usage: [row(S1, { compact_limit: 3 }), row(S2, { compact_limit: 11 }), row("sess-0003-cccc", { compact_limit: "x" }), row("sess-0004-dddd")] });
+  assertEquals(r, SYNC_OK);
+  assertEquals(calls.map((c) => c[0]), ["asn_relay_partner_sync", "asn_relay_partner_usage_put"]);
+  assertEquals(calls[1][1], { p_node: "T", p_rows: [row(S1, { compact_limit: 3 }), row(S2), row("sess-0003-cccc"), row("sess-0004-dddd")] });
 });
 
 Deno.test("順序保證一：舊版電腦不送 usage ＝ 只打夥伴同步一次、回應與以前相同", async () => {
