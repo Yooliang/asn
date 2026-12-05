@@ -13,7 +13,7 @@ import { srcModule } from '../helpers/rs-module.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const asnRoot = path.join(here, '../..')
 
-const friend = { id: 'P/claude', node: 'P', agent: 'claude', nick: 'claude', status: 'idle', engine: 'claude', kind: 'claude' }
+const friend = { id: 'P/claude', partnerId: 'p_00000000000000000001', node: 'P', agent: 'claude', nick: 'claude', status: 'idle', engine: 'claude', kind: 'claude' }
 const ctxOf = extra => ({ machines: machinesByNode({ machines: [{ node: 'P', online: true, launcher: null, ...extra }] }), loaded: true, signedIn: true })
 const renameOf = ctx => menuItems(friend, ctx).find(i => i.key === 'rename')
 

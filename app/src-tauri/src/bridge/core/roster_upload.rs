@@ -200,6 +200,7 @@ impl Core {
             return;
         }
         self.note_sync_dups();
+        self.note_withheld();
         let own = self.asn_partner_id();
         #[cfg(all(feature = "gui", desktop))]
         let usage = self.usage_report_rows(now);
@@ -212,6 +213,8 @@ impl Core {
                 self.partner_warned = false;
                 self.note_partner_ok();
                 self.note_partner_dropped(roster::parse_dropped(&v));
+                // 後台給了目錄不認得的代號：只記 log（#2727），不採用
+                self.note_unknown_answer_codes(&v, &sent);
                 // 套用後台回覆前先核對代號
                 let answer = self.vet_partner_answer(roster::parse_partner_answer(&v), &sent);
                 self.apply_partner_answer(answer, now);
@@ -247,7 +250,7 @@ impl Core {
     /// 後台遇到同名或同一段對話的視窗會把這一批整個跳過（沒有回應訊號）。送出前先看這份名單有沒有，有就記一行：
     /// 寫進 bridge.log，桌面版另外寫進 ui.log（和畫面的記錄同一份）。每一組只記一次，重複消失後再出現才會再記
     pub(super) fn note_sync_dups(&mut self) {
-        let groups = roster::partner_sync_dups(&self.roster);
+        let groups = roster::partner_sync_dups(&self.reportable_windows());
         self.sync_dup_told.retain(|k| groups.iter().any(|g| &g.key == k));
         for g in groups {
             if !self.sync_dup_told.insert(g.key.clone()) {

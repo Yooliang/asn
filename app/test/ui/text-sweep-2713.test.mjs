@@ -183,7 +183,7 @@ test('_2702_全域守門_使用者可見的白話檔不含內部詞', () => {
   assert.deepEqual(hits, [])
 })
 
-const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs']
+const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs', 'bridge/core/identity/withheld.rs']
 const RS_ALLOW = {
   // 補設定的 fail(原因, 畫面句)：原因只進 log，畫面顯示的是 FILL_* 白話常數
   'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔'],

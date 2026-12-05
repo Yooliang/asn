@@ -8,6 +8,9 @@ use crate::partner::record::Presence;
 use crate::partner::store::DiskState;
 
 pub(super) const UNKNOWN_PARTNER: &str = "這台電腦找不到這位夥伴，可能已經關閉很久了。如果它還在，稍後再操作一次。";
+/// 視窗剛開不久、電腦還沒和後台對上號（#2727）：手機帶來的代號目錄認不得，而這台電腦上正好有在線、還認不出是哪一位的視窗。
+/// 手機端（`partner-ops.mjs` 的 `NOT_PAIRED_YET_TEXT`）逐字相同，測試會對照；這是死路句，後面不接重試、不叫人重新整理名單
+pub(super) const NOT_PAIRED_YET: &str = "這個視窗剛開不久，這台電腦還沒和後台對上號，暫時不能從手機操作，請先在電腦上處理";
 pub(super) const PARTNER_GONE: &str = "這位夥伴的視窗目前沒有開著";
 /// 夥伴目錄的存檔還沒讀成（暫時讀不到、還沒讀）：目錄裡沒有任何列、也沒有任何對話對照，
 /// 「目錄沒有這一列」「這段對話沒記在別位名下」都不是真的。喚醒不放行，回這一句；存檔讀成之後再按一次就會好
@@ -62,6 +65,15 @@ pub(super) fn unlisted_resume(directory: &PartnerDirectory, op: &Op) -> Result<O
     }
 }
 
+/// 目錄認不得的代號要回哪一句：格式對、而且這台電腦上有在線但還認不出是哪一位的視窗＝剛開不久還沒對上號；其餘是真的不認得
+fn unknown_reason(directory: &PartnerDirectory, partner_id: &str) -> &'static str {
+    if partner_id.parse::<PartnerId>().is_ok() && directory.has_unpaired_online() {
+        NOT_PAIRED_YET
+    } else {
+        UNKNOWN_PARTNER
+    }
+}
+
 /// 回要實際執行的那一筆
 pub(super) fn addressed(directory: &PartnerDirectory, op: &Op) -> Result<Op, &'static str> {
     if op.partner_id.is_empty() {
@@ -72,7 +84,7 @@ pub(super) fn addressed(directory: &PartnerDirectory, op: &Op) -> Result<Op, &'s
         // 目錄沒有這一列的離線夥伴：喚醒照指令帶的名字與對話放行（回到舊版的做法），其他動作照舊認不得；目錄還沒讀成時喚醒也不放行
         return match unlisted_resume(directory, op) {
             Ok(Some(_)) => Ok(op.clone()),
-            Ok(None) => Err(UNKNOWN_PARTNER),
+            Ok(None) => Err(unknown_reason(directory, &op.partner_id)),
             Err(why) => Err(why),
         };
     };
@@ -124,6 +136,34 @@ mod tests {
         }
         for action in ON_CLOSED {
             assert_eq!(addressed(&directory, &op(action, &first)).unwrap().name, "新名", "{action}");
+        }
+    }
+
+    /// #2727：手機帶來目錄認不得的代號，而這台電腦上正好有剛開、一把鍵都沒有的在線視窗＝回「剛開不久還沒對上號」；
+    /// 沒有這種視窗、或代號格式不對，仍是一般的「認不得」。句子逐字固定（手機端對照）
+    #[test]
+    fn _2727_認不得的代號_有剛開沒鍵的在線視窗才回還沒對上號() {
+        let token = DirectoryToken::for_test();
+        let directory = PartnerDirectory::new(&token);
+        let generation = directory.claim_generation(&token);
+        let work = tempfile::tempdir().unwrap();
+        directory.load(&token, generation, work.path(), 1);
+        let backend_code = "p_7c3a91e5d2b84f06a1d9";
+        // 只有有鍵的視窗：照舊認不得
+        directory.ingest(&token, generation, vec![seen("舊名", 1)], 10).unwrap();
+        assert!(!directory.has_unpaired_online());
+        assert_eq!(addressed(&directory, &op("close", backend_code)).unwrap_err(), UNKNOWN_PARTNER);
+        // 多了一個一把鍵都沒有的在線視窗（剛開不久）
+        let bare = Observation { name: SourceName::from("新視窗".to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: None, process: None, terminal: None, worker_id: None };
+        directory.ingest(&token, generation, vec![seen("舊名", 1), bare], 20).unwrap();
+        assert!(directory.has_unpaired_online());
+        for action in ["info", "close", "rename", "model", "handover", "restart", "remove"] {
+            assert_eq!(addressed(&directory, &op(action, backend_code)).unwrap_err(), NOT_PAIRED_YET, "{action}");
+        }
+        assert_eq!(addressed(&directory, &op("close", "亂寫")).unwrap_err(), UNKNOWN_PARTNER, "格式不對的代號不算剛開");
+        assert_eq!(NOT_PAIRED_YET, "這個視窗剛開不久，這台電腦還沒和後台對上號，暫時不能從手機操作，請先在電腦上處理");
+        for retry in ["再按一次", "稍後", "重新整理"] {
+            assert!(!NOT_PAIRED_YET.contains(retry), "死路句不接重試：{retry}");
         }
     }
 

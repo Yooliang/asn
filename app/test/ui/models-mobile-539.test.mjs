@@ -80,7 +80,7 @@ test('開新夥伴接線：第 2 頁有型號下拉（預設不指定），本�
   assert.match(read('src-tauri/src/launch/mod.rs'), /pub model: String,/)
 })
 
-const F = (over = {}) => ({ id: 'H/小文', node: 'H', agent: '小文', nick: '小文', status: 'idle', ...over })
+const F = (over = {}) => ({ id: 'H/小文', partnerId: 'p_00000000000000000006', node: 'H', agent: '小文', nick: '小文', status: 'idle', ...over })
 const OPS = { machines: { H: { online: true, launcher: {} } }, loaded: true, signedIn: true }
 
 test('手機「⋯」選單：喚醒、切換模型排最前面，其餘照原順序；不列前台／後台', () => {

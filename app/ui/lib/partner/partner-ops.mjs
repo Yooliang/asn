@@ -242,7 +242,7 @@ function itemReason(key, friend, engine, offline, ctx) {
     if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline   // 喚醒（#468）：關掉的 pi 用同一段對話重開
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
-    return gateReason(key, friend, ctx)
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend)
   }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
@@ -254,7 +254,16 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (key === 'restart') return REASON.restartOnlyAcp
   if (key === 'remove') return REASON.removeOnlyAcp
   if (offline) return `這個視窗已離線，要先喚醒才能「${label}」`
-  return gateReason(key, friend, ctx)
+  return gateReason(key, friend, ctx) || unpairedReason(key, friend)
+}
+
+// 畫面上有這個在線視窗、卻沒有夥伴代號（#2727：剛開不久，電腦還沒和後台對上號）：認人只認代號、不拿名字去送，所以現在不能從手機操作。
+// 真實名單（buildFriends）會把「在線、非程序條目、沒有合法代號」的列丟掉（只進 skipped），所以會走到這裡的只有：
+// 電腦版名單的「啟動中」暫時列（pendingFriend 只在電腦版「新增夥伴」對話框與名單用，手機名單沒有這種列），
+// 以及沒帶 kind、名字是程序名樣子、引擎是 claude 或 pi 的舊程序名條目（手機只有這一種）。手機的主要保護是電腦端退回這一句（NO_RETRY_HEADS）
+// 排在登入、電腦在線、開放遠端管理這些條件之後：那些條件擋住時先講那些
+function unpairedReason(key, friend) {
+  return ONLINE_OPS.includes(key) && !friend.partnerId ? NOT_PAIRED_YET_TEXT : ''
 }
 
 // 在線夥伴的共同條件：要登入、後台支援、電腦在線；詳情是唯讀，不需要那台電腦開放遠端管理，其餘要開放（launcher 不為空）
@@ -337,6 +346,11 @@ export const DIRECTORY_TOO_NEW_TEXT = '這台電腦的 ASN 版本比較舊，請
 export function isDirectoryTooNew(detail) {
   return String(detail ?? '').replace(/\s+/g, ' ').trim() === DIRECTORY_TOO_NEW_TEXT
 }
+
+// 視窗剛開不久、這台電腦還沒和後台對上號（#2727）：名單上有這個視窗卻沒有夥伴代號時，手機端不送出、直接把這句當反灰原因寫在「⋯」選單最上方；
+// 電腦端收到認不得的代號、而且這台電腦上有剛開還認不出是哪一位的視窗時，回報的也是這一句（與 src-tauri/src/bridge/partner_ops/addressed.rs 的 NOT_PAIRED_YET 逐字相同，測試會對照）。
+// 死路句：等到視窗對上號之後才會好，再按、稍後再試都沒用，所以後面不接重試句
+export const NOT_PAIRED_YET_TEXT = '這個視窗剛開不久，這台電腦還沒和後台對上號，暫時不能從手機操作，請先在電腦上處理'
 
 const CODE_TEXT = {
   unauthorized: REASON.needLogin,
@@ -425,7 +439,7 @@ export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
 export const REMOVE_HALF_HEAD = '這位已經停掉了'
 export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
 export const MODEL_NOT_SAVED_HEAD = '這位夥伴的設定不完整或和別位重複'
-const NO_RETRY_HEADS = [NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD]
+const NO_RETRY_HEADS = [NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD, NOT_PAIRED_YET_TEXT]   // 最後一句是 #2727 剛開不久（Rust 端 addressed.rs 的 NOT_PAIRED_YET，逐字相同，測試對照）；句首辨認，與其他死路句同一份判斷
 export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
@@ -479,7 +493,7 @@ export function progressView(row, { op = row?.op, sentAt = 0, now = Date.now() }
     }
     case 'failed':
       if (isUnknownPartner(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }   // 任何動作：認不得／已不在，再按也沒用
-      if (isNoPartnerTarget(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, noRetry: true }   // 句尾自己說了怎麼做，不再接重試句
+      if (isNoPartnerTarget(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, noRetry: true }   // 句尾自己說了怎麼做（含 #2727 剛開不久那句），不再接重試句
       // 喚醒找不到對話紀錄：一樣只寫原因（#1907：狀態列不放按鈕，要開新夥伴請從名單的「新增」）
       if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }   // 再按一次也沒用，狀態列不接「再按一次就會重試」
       if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }   // 對話屬於另一位：同樣再按也沒用

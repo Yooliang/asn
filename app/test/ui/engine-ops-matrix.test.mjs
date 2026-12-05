@@ -5,12 +5,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, menuItems, opFormError, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }, online: true }] })
 const ctx = { machines: MACH, loaded: true, signedIn: true, asn: {} }
-const P = (agent, engine, extra = {}) => ({ id: `H/${agent}`, node: 'H', agent, nick: agent, status: 'online', engine, kind: engine, device: '家用機', ...extra })
+const P = (agent, engine, extra = {}) => ({ id: `H/${agent}`, partnerId: 'p_00000000000000000002', node: 'H', agent, nick: agent, status: 'online', engine, kind: engine, device: '家用機', ...extra })
 const ok = (f, key) => menuItems(f, ctx).find(i => i.key === key)
 
 // 引擎 → { close, model, restart, handover }（現況）
@@ -86,7 +87,7 @@ test('pi 視窗的切換模型：離線反灰、送出內容把「提供者/模�
   assert.equal(opFormError(pi, 'model', { model: 'anthropic/claude-sonnet-5' }, ok(pi, 'model')), '')
   assert.equal(opFormError(pi, 'model', { model: 'claude-sonnet-5' }, ok(pi, 'model')), '')
   for (const bad of ['', 'a b', 'a/b/c', '/m', 'p/', 'x;calc', '../x']) assert.notEqual(opFormError(pi, 'model', { model: bad }, ok(pi, 'model')), '', bad)
-  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', name: '小丙', op: 'model', model: 'anthropic[claude-sonnet-5]' })
+  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', partner_id: pi.partnerId, op: 'model', model: 'anthropic[claude-sonnet-5]' })
   assert.equal(buildOpRequest(pi, 'model', { model: 'gpt-6' }).model, 'gpt-6')
   assert.ok(MODEL_RE.test(buildOpRequest(pi, 'model', { model: 'openai-codex/gpt-6.1' }).model), '後台的格式檢查收得下')
   assert.equal(buildOpRequest(P('小甲', 'claude'), 'model', { model: 'opus' }).model, 'opus', 'Claude 不變')
@@ -97,6 +98,18 @@ test('電腦端接線：model 動作遇到 pi 視窗走 pi_control（只在 desk
   assert.match(rs, /PI_ENGINE => self\.execute_pi_partner\(&recorded, &partner\),/, 'pi 照夥伴目錄記的引擎分流')
   assert.match(rs, /Some\(window\) => self\.execute_pi\(&Op \{ name: window\.name\.clone\(\), \.\.op\.clone\(\) \}, &window\),/, '交給 pi 那條路的是目錄那一位登記的視窗（連同它的對話編號，切換模型與改名照編號找）')
   assert.match(rs, /pi_control::set_model\(/)
+})
+
+// 還原驗證：partner-ops.mjs 的 buildOpRequest 拿掉「沒有代號就送條目名」那一支（一律只送 partner_id）→ 紅
+test('沒有夥伴代號時走名字那一支：本機程序條目（真名單資料）與沒代號的離線視窗只送條目名；有代號的只送代號', () => {
+  const proc = buildFriends([{ id: 'H', name: '家用機', agents: [{ name: 'codex #301（前景）', online: true, kind: 'process', engine: 'codex' }] }], { selfNode: 'P', selfName: '' })[0]
+  assert.ok(proc && !proc.partnerId, '前提：程序條目沒有代號')
+  assert.deepEqual(buildOpRequest(proc, 'info'), { node: 'H', op: 'info', name: 'codex #301（前景）' })
+  const off = P('小甲', 'claude', { partnerId: undefined, status: 'offline' })
+  assert.deepEqual(buildOpRequest(off, 'resume'), { node: 'H', op: 'resume', name: '小甲' })
+  const withId = buildOpRequest(P('小甲', 'claude'), 'close')
+  assert.deepEqual(withId, { node: 'H', op: 'close', partner_id: 'p_00000000000000000002' })
+  assert.ok(!('name' in withId), '有代號就不送名字')
 })
 
 test('ACP 背景工作者能「關閉」（停止本次執行）與「切換模型」（0.2 B4），Gemini／agy／本機 Grok 都是；模型代號先在畫面上檢查格式', () => {

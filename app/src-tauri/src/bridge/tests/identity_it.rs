@@ -75,7 +75,8 @@ async fn 沒有任何可認鍵的視窗_代號不回報給後台() {
     core.set_created(Arc::new(|_| None));
     core.refresh_roster(T0).await;
     assert!(id_of(&core).is_some(), "本機照樣有代號");
-    assert_eq!(rig.posted()[0], json!({"name": "T-乙", "engine": "claude"}));
+    // #2727：沒有可認鍵的視窗整列不放進夥伴同步（只拿掉代號仍上報，後台會替它另發一個），只剩 ASN 自己
+    assert_eq!(rig.posted().iter().map(|w| w["engine"].clone()).collect::<Vec<_>>(), vec![json!("asn")]);
     // 查得到程序建立時間就是有鍵：代號固定、回報帶著
     core.set_created(Arc::new(|pid| Some(u64::from(pid))));
     core.refresh_roster(T0 + 10_000).await;
@@ -232,6 +233,8 @@ mod rekey_it;
 mod keyed_it;
 mod bad_copy_it;
 mod vet_it;
+mod launch_it;
+mod changed_it;
 
 /// #2708：名單同步帶用量列（欄位 usage）；沒有這個視窗的用量就不多這個欄位。兩件事放同一支測試，因為公布的列是全域的、不能和別支並行
 #[cfg(all(feature = "gui", desktop))]

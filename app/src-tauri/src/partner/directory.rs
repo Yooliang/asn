@@ -225,6 +225,18 @@ impl PartnerDirectory {
         self.read().workers.iter().filter(|((e, _), owner)| e == engine && *owner == id).map(|((_, w), _)| w.clone()).collect()
     }
 
+    /// 現在有沒有在線的視窗一把可認的鍵都沒有（剛開不久，下一輪才認得出是哪一位，#2727）。
+    /// 遠端操作帶來的代號目錄認不得時，用它分辨「剛開的視窗還沒對上號」與「真的不認得」；只看目錄的列，不比名字
+    #[cfg(desktop)]
+    pub fn has_unpaired_online(&self) -> bool {
+        let state = self.read();
+        let working: std::collections::HashSet<&PartnerId> = state.workers.values().collect();
+        state.rows.values().any(|r| {
+            let p = &r.partner;
+            matches!(p.presence, super::record::Presence::Online) && p.session.is_none() && p.process.is_none() && p.terminal.is_none() && !working.contains(&p.id)
+        })
+    }
+
     /// 送進視窗用的現名（離線的夥伴回最後一次看到的）
     pub fn wire_name(&self, id: &PartnerId) -> Option<RawName> {
         self.read().rows.get(id).map(|r| r.raw.clone())

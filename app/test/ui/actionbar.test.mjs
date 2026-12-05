@@ -95,15 +95,23 @@ test('群組列表：未讀徽章垂直置中、不被拉長；大頭像與個�
   assert.ok(roomHue('團購群') >= 0 && roomHue('團購群') < 360)
 })
 
-test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', async () => {
+test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內（剛開不久那句例外）', async () => {
   const { managePanelItems } = await import('../../ui/lib/chat/actionbar.mjs')
-  const f = { id: 'H/a', node: 'H', agent: 'asn-2', window: 'w1', status: 'online' }
+  const f = { id: 'H/a', partnerId: 'p_00000000000000000003', node: 'H', agent: 'asn-2', window: 'w1', status: 'online' }
   const ctx = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: true } } }
   const inv = opsMenuItems(f)
   const it = managePanelItems(f, ctx, inv, { selfNode: 'H' })
   assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:close', 'p:handover', 'p:restart', 'p:remove', 'p:archive', 'invite'])   // #1557：納入管理搬到工作管理員
   assert.deepEqual(it.map(i => i.ok), [true, true, true, true, false, false, true, true], '在線：重開、移除不適用')
   for (const i of it) { assert.equal(Boolean(i.reason), !i.ok, i.key); assert.ok(i.reason.length <= 20, `${i.key}：${i.reason}`) }
+  // 無代號的在線視窗（#2727，保留這一個無代號案例）：「20 字內」規則的唯一例外是 NOT_PAIRED_YET_TEXT（它是使用者唯一的線索，不縮短）；其餘反灰仍然 20 字內
+  const { NOT_PAIRED_YET_TEXT } = await import('../../ui/lib/partner/partner-ops.mjs')
+  assert.ok(NOT_PAIRED_YET_TEXT.length > 20, '前提：這句本來就超過 20 字，才需要列為例外')
+  for (const i of managePanelItems({ ...f, partnerId: undefined }, ctx, inv, { selfNode: 'H' })) {
+    if (i.reason === NOT_PAIRED_YET_TEXT) continue   // 例外
+    assert.ok(i.reason.length <= 20, `${i.key}：${i.reason}`)
+  }
+  assert.ok(managePanelItems({ ...f, partnerId: undefined }, ctx, inv, { selfNode: 'H' }).some(i => i.reason === NOT_PAIRED_YET_TEXT), '無代號的視窗有例外那一句')
   const off = managePanelItems({ ...f, status: 'offline' }, ctx, inv, { selfNode: 'H' })
   assert.equal(off.some(i => i.key === 'p:resume'), false, '離線時喚醒在第 2 格，不在管理')
   assert.match(off.find(i => i.key === 'p:rename').reason, /已離線/)
