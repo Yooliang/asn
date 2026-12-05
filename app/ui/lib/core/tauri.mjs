@@ -73,6 +73,7 @@ export const transport = {
   partnerOps: ids => invoke('relay_partner_ops', { ids }),          // 查上面那些操作的進度 → { ops: [...] }
   readSync: body => invoke('relay_read_sync', { body }),            // 已讀多端同步：送出我這端的已讀位置、取回整個帳號的（要本人簽章；沒登入或舊後台就回錯，前端靜默）
   partnerArchive: body => invoke('relay_partner_archive', { body }),  // 封存／取消封存夥伴（記在帳號層，要本人簽章）→ { ok, archived }
+  partnerUsageSince: body => invoke('relay_partner_usage_since', { body }),  // 用量列「重新起算」（#2731，起算點記在後台、跟夥伴代號走，要本人簽章）body＝{ node, partner_id } → { ok, since_at, since_total }；失敗丟錯或回 { ok:false }
   authStatus: () => invoke('auth_status'),                           // → { signed_in, email }
   sentStatus: ids => invoke('relay_sent_status', { ids }).then(r => r?.status ?? []),
   avatar: node => invoke('relay_avatar', { node }),                 // 某台設備上傳的大頭貼（按需取）
@@ -545,6 +546,7 @@ export const makeMobileOpsApi = (call = invoke) => ({
   partnerOp: body => call('android_partner_op', { body }),
   partnerOps: ids => call('android_partner_ops', { ids }),
   partnerArchive: body => call('android_partner_archive', { body }),
+  partnerUsageSince: body => call('android_partner_usage_since', { body }),   // 用量列「重新起算」（#2731）：手機直接送後台，不經夥伴所在的電腦
 })
 export const mobileOpsApi = makeMobileOpsApi()
 // 手機的照片放大與收到的檔案：取回、存進 App 私有資料夾（再由外殼複製到「下載/ASN」）

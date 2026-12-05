@@ -97,6 +97,14 @@ pub async fn android_partner_archive(app: State<'_, App>, auth: State<'_, crate:
     r.partner_archive_signed(&body, token.as_deref()).await
 }
 
+/// 用量列的「重新起算」（起算點記在後台，不需要那台電腦在線）。要本人簽章；沒登入回錯，不打後台。回 { ok, since_at, since_total }
+#[tauri::command]
+pub async fn android_partner_usage_since(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, body: serde_json::Value) -> Result<serde_json::Value, String> {
+    let r = relay_of(&app)?;
+    let token = crate::account::signing_token(&auth).await;
+    r.partner_usage_since_signed(&body, token.as_deref()).await
+}
+
 /// 查管理操作的進度（最多 20 筆）。要本人簽章；沒登入回錯，不打後台。回 { ops: [...] }
 #[tauri::command]
 pub async fn android_partner_ops(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, ids: Vec<String>) -> Result<serde_json::Value, String> {

@@ -132,6 +132,16 @@ pub(super) async fn relay_partner_archive(app: State<'_, App>, auth: State<'_, a
     res
 }
 
+/// 電腦版名單用量列的「重新起算」：起算點記在後台（以夥伴為單位，換視窗不重算），要本人簽章；沒登入回錯，不打後台。回 { ok, since_at, since_total }
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn relay_partner_usage_since(app: State<'_, App>, auth: State<'_, auth::AuthState>, body: Value) -> Result<Value, String> {
+    let r = relay_of(&app)?;
+    let token = account::signing_token(&auth).await;
+    r.partner_usage_since_signed(&body, token.as_deref()).await
+}
+
 /// 查管理操作的進度（最多 20 筆）。要本人簽章；沒登入回錯，不打後台。回 { ops: [...] }
 #[cfg(feature = "gui")]
 #[cfg(desktop)]

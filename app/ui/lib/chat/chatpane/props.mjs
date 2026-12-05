@@ -41,7 +41,7 @@ export const CHATPANE_PROPS = {
     piModelsFor: { type: Function, default: null },   // 電腦版名單視窗：別台電腦的 pi 模型清單（給大按鈕「切換模型」用，和名單右鍵同一份）
     opNote: { type: Object, default: null },   // 手機：目前這位夥伴的操作進度或結果（runBanner 的結果）；進行中取代最下面那條「上次接收訊息」（#2177）。電腦版由功能列自己回報，不用給
     usageBar: { type: Boolean, default: true },   // 對話底部用量列（#2708）：手機的開關（設定→外觀）；關掉＝閒著時底部沒有那一條。電腦一律給 true
-    usageApi: { type: Object, default: null },     // 重新計算用：{ usageGet(夥伴代號), usageRecalc(夥伴代號) }（本機夥伴用 usageGet 的結果蓋過同步來的）；沒給就退回 agentApi，兩個都沒有時按下去在原處說明目前不能算
+    usageApi: { type: Object, default: null },     // 校準數字用：{ usageGet(夥伴代號), usageRecalc(夥伴代號) }（本機夥伴用 usageGet 的結果蓋過同步來的）；沒給就退回 agentApi，兩個都沒有時按下去在原處說明目前不能算。重新起算用 partnerUsageSince(body)：先找 usageApi、再找 agentApi（電腦是 transport、手機是抽屜接的那一組），都沒有就說要先更新
     compactLimit: { type: Number, default: null },    // 本機設定的「壓縮幾次自動交接」（只對本機夥伴用；後台不帶這個數字）；沒有就不亮琥珀
     usageAccount: { type: Function, default: null },   // 這位夥伴目前的帳號（收夥伴，回 { vendor, email } 或 null）：從既有帳號對照查；沒給或查不到就不顯示帳號，不寫死
 }

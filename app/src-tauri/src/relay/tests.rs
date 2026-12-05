@@ -909,7 +909,7 @@ fn 在線回報帶平台_只用後台認得的值() {
 }
 
 /// 本機假後端：每個連線回一個固定狀態碼，並記下請求（只連 127.0.0.1）
-fn fake_server(code: u16) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+pub(super) fn fake_server(code: u16) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
     fake_server_with(code, r#"{"ok":true}"#)
 }
 fn fake_server_with(code: u16, ok_body: &'static str) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {

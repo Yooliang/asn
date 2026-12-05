@@ -164,6 +164,6 @@
 :root[data-skin="modern"] .photo-viewer .pv-nav:hover:not(:disabled){background:#2f7a70;border-color:#2f7a70}
 :root[data-skin="modern"] .photo-viewer .pv-nav:disabled{opacity:.35}
 
-/* 對話底部用量列（#2708）：現代——長條用主色、重新計算鈕與抽屜按鈕做成圓形 */
+/* 對話底部用量列（#2708）：現代——長條用主色、重新起算鈕與抽屜按鈕做成圓形 */
 /* 用量列（#2708）modern 外觀的色碼與圓角，照設計稿 */
 :root[data-skin="modern"]{--usage-rb:999px;--usage-menu-bg:#d8ebe7;--usage-pop-r:10px;--usage-ok:#2f8a5c;--usage-ok-trk:#d9ece2;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a;--usage-btnw-fg:#5a3a00;--usage-warn:#d79a1e;--usage-warn-trk:#f4e6c8;--usage-bad:#c4463d;--usage-bad-trk:#f1d6d3;--usage-hot-bg:#f6e9cf;--usage-skel:#e1ded6;--usage-bar-bg:#f6f5f2;--usage-btn-bg:#ffffff;--usage-btn-bd:#c9c6be;--usage-btn-fg:#22252a;--usage-btno-bg:#efeeea;--usage-btno-bd:#dcd9d2;--usage-btno-fg:#767b82}

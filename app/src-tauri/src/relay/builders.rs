@@ -248,6 +248,18 @@ pub fn build_partner_archive_body(raw: &Value) -> Result<Value, String> {
     Ok(b)
 }
 
+/// 重新起算用量的內容（#2731）：只留 node 與夥伴代號，兩個都要有、格式與封存一樣嚴；其餘一律丟掉。
+/// 這個動作只認夥伴代號：沒帶、null、空字串一律回錯，不能退回用名字認人。格式不對在打後台之前就回錯
+pub fn build_partner_usage_since_body(raw: &Value) -> Result<Value, String> {
+    let o = raw.as_object().ok_or("重新起算的內容格式不對")?;
+    let node = o.get("node").and_then(Value::as_str).unwrap_or("");
+    if !crate::identity::valid_id(node) {
+        return Err(format!("電腦代號格式不對：{node}"));
+    }
+    let pid = partner_id_field(o)?.ok_or("夥伴編號格式不對")?;
+    Ok(json!({ "node": node, "partner_id": pid }))
+}
+
 /// 切換帳號用的設備代號檢查（與 acct_remote.rs、後台同一條規則：identity::valid_id）與 email 檢查
 pub(super) use crate::identity::valid_id as acct_node_ok;
 
