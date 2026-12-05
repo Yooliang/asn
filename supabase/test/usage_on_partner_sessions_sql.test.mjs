@@ -9,7 +9,6 @@ import { boot as bootBase, one, rows, sync, read, files, skip, PC, PC2, OTHER, P
 closeAtEnd()
 const F = '20261205100000_usage_on_partner_sessions.sql'
 const PREV_MIG = '20261204120000_roster_declared_partner_id.sql'
-const PREV_LIST = '20261204120000_roster_declared_partner_id.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const code = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n')
@@ -39,7 +38,7 @@ test('靜態：版本號不撞；只加可空欄位、不刪不轉；新函式�
 })
 
 test('靜態：名單函式與上一版只差 usage 那兩處；回復檔的名單函式逐字＝上一版、並刪掉兩支新函式', () => {
-  const prev = squash(body(read(PREV_LIST), 'public.asn_relay_list'))
+  const prev = squash(body(read(PREV_MIG), 'public.asn_relay_list'))
   assert.equal(squash(body(down, 'public.asn_relay_list')), prev)
   const now = squash(body(mig, 'public.asn_relay_list'))
   const back = now
