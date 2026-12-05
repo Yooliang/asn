@@ -84,7 +84,8 @@ export function mergeLocalUsage(synced, local) {
   const here = countOf(local.here)
   const before = Math.max(countOf(local.before) ?? 0, countOf(st?.before) ?? 0)
   const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
-  return { ...base, has: true, tokens, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
+  const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : null   // 本機視窗是否用自訂設定資料夾；缺或非布林＝不明
+  return { ...base, has: true, tokens, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
 }
 
 const nameOf = v => (typeof v === 'string' ? v.trim() : '')

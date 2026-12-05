@@ -339,6 +339,34 @@ test('帳號信箱：用既有帳號列表查那台電腦使用中的帳號；�
   assert.equal(v.account.email, '帳號不明'); assert.doesNotMatch(JSON.stringify(v), /example/)
 })
 
+test('帳號旗標：本機用量帶 customConfig（usage 上）；false 才查信箱，true、沒帶、遠端一律帳號不明；舊的 friend.customConfig 當後備', async () => {
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
+  const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M1', current: true }], windows: [] }] }
+  const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
+  const withFlag = flag => ({ node: 'M1', engine: 'claude', usage: mergeLocalUsage(U(), { total: 9, here: 9, before: 0, sub: 0, cache_read: 0, age_s: 1, kept_old: false, ...(flag === undefined ? {} : { custom_config: flag }) }) })
+  assert.deepEqual(usageAccountOf(withFlag(false), roster), { vendor: 'claude', email: 'x@example.test' }, '本機 false → 信箱')
+  assert.deepEqual(usageAccountOf(withFlag(true), roster), UNKNOWN, '本機 true → 不明')
+  assert.deepEqual(usageAccountOf(withFlag(undefined), roster), UNKNOWN, '本機沒帶 → 不明')
+  assert.deepEqual(usageAccountOf(withFlag(null), roster), UNKNOWN); assert.deepEqual(usageAccountOf(withFlag('false'), roster), UNKNOWN)
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', usage: U() }, roster), UNKNOWN, '遠端（後台的用量沒有旗標）→ 不明')
+  assert.equal(withFlag(false).usage.customConfig, false); assert.equal(withFlag(undefined).usage.customConfig, null)
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: false, usage: U() }, roster), { vendor: 'claude', email: 'x@example.test' }, '後備')
+  assert.deepEqual(usageAccountOf({ ...withFlag(true), customConfig: false }, roster), UNKNOWN, '用量上的 true 優先於後備')
+})
+
+test('ChatPane：帳號查詢拿到的是合併本機結果後的夥伴（本機 false 才有信箱）', async () => {
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M1', current: true }], windows: [] }] }
+  const run = async custom => {
+    const api = { usageGet: async () => ({ total: 2_000_000, here: 700_000, before: 1_300_000, sub: 0, cache_read: 0, age_s: 5, kept_old: false, custom_config: custom }), usageRecalc: async () => null }
+    const m = await mountPane(V => V.reactive({ friend: F({ node: 'M1' }), log: [], noBar: false, selfNode: 'M1', usageApi: api, usageAccount: f => usageAccountOf(f, roster) }))
+    try { await settle(m); return m.find('.usage-mail')?.textContent } finally { m.unmount() }
+  }
+  assert.equal(await run(false), 'x@example.test')
+  assert.equal(await run(true), '帳號不明')
+})
+
 test('接線守門：兩個電腦畫面與手機都把帳號查詢接進對話窗；電腦畫面接 usageApi 與本機交接次數', () => {
   assert.match(read('ui/pages/list/list.html'), /:usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit"/)
   assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi"/)

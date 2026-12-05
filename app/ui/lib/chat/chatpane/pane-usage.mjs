@@ -26,8 +26,8 @@ export function usePaneUsage({ props, isRoom, isNotice }) {
   watch(() => [props.friend?.partnerId, isLocal.value, props.usageApi], () => { localUsage.value = null; void loadLocal() })
   const usageV = computed(() => {
     void tick.value
-    const account = typeof props.usageAccount === 'function' ? props.usageAccount(props.friend) : null
     const friend = props.friend && isLocal.value ? { ...props.friend, usage: mergeLocalUsage(props.friend.usage, localUsage.value) } : props.friend
+    const account = typeof props.usageAccount === 'function' ? props.usageAccount(friend) : null   // 查帳號用合併後的夥伴（本機旗標在 usage.customConfig）
     return usageView(friend, { local: calcMap.value[keyOf()] ?? null, account, isLocal: isLocal.value, compactLimit: isLocal.value ? props.compactLimit : null })
   })
   // 用量列只給一對一的夥伴；群組與通知對話沒有。手機關掉開關（usageBar=false）就整條不顯示
