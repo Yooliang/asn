@@ -115,10 +115,10 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、重新計算鈕、�
   assert.doesNotMatch(b, /usage-bubble/, '另開的就地說明泡泡拿掉了，灰鈕說明改走共用的結果提示')
 })
 
-test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；壓縮到上限在抽屜不多那一行、不畫子代理', () => {
+test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；不畫子代理；壓縮還沒到上限抽屜沒有「請交接」', () => {
   const hot = view(F({ contextPct: 91 }, U({ compact: 3 }))), s = mountComponent(UsageSheet, { view: hot }), plain = mountComponent(UsageSheet, { view: view() })
   try {
-    assert.ok(s.find('.usage-sheet-grip')); assert.equal(s.find('.usage-sheet-hot'), null); assert.doesNotMatch(s.find('.usage-sheet').textContent, /請交接|子代理/)
+    assert.ok(s.find('.usage-sheet-grip')); assert.doesNotMatch(s.find('.usage-sheet').textContent, /子代理/); assert.equal(plain.find('.usage-sheet-hot'), null); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
     assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
     const M = MOBILE.replace(/\s+/g, ' ')
     assert.match(M, /\.usage-sheet-grip\{[^}]*width:36px;height:4px/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
@@ -154,7 +154,7 @@ test('灰鈕有說明：電腦停住出黑底提示框；手機按一下用結�
   try {
     assert.equal(remote.find('.usage-recalc .usage-hover').textContent, '要在這位夥伴所在的電腦上才能重新計算'); assert.equal(run.find('.usage-recalc .usage-hover').textContent, '計算中…')
   } finally { remote.unmount(); run.unmount() }
-  for (const [name, kind, text] of [['非本機', 'fail', '要在這位夥伴所在的電腦上才能重新計算'], ['計算中', 'ok', '計算中…']]) {
+  for (const [name, kind, text] of [['非本機', 'ok', '要在這位夥伴所在的電腦上才能重新計算'], ['計算中', 'ok', '計算中…']]) {
     dismissResult()
     const ph = mountComponent(UsageBar, { view: STATES[name], phone: true })
     try {
@@ -180,6 +180,24 @@ test('手機抽屜：非本機時重新計算鈕上方留同一句（鈕下方�
   for (const v of [STATES.閒著, STATES.計算中, STATES.資料太舊]) assert.doesNotMatch(kidsOf(v).join('｜'), new RegExp(sentence))
   assert.match(kidsOf(STATES.計算中).join('｜'), /usage-sheet-small:計算中…/, '計算中那一句本來就在抽屜上方')
   assert.match(MOBILE.replace(/\s+/g, ' '), /\.usage-sheet-recalc\{[^}]*min-height:44px/); assert.match(MOBILE.replace(/\s+/g, ' '), /\.m-body \.usage-recalc\{width:44px;height:44px/)
+})
+
+test('手機抽屜：壓縮到交接上限才多一行「已壓縮 N 次，請交接」，緊貼在重新計算鈕上方、琥珀底一行；字與電腦停住提示同一句、不另寫字串', () => {
+  const kidsOf = v => { const m = mountComponent(UsageSheet, { view: v }); try { return [...m.find('.usage-sheet').children].map(e => `${e.className.split(' ').join('.')}:${e.textContent}`) } finally { m.unmount() } }
+  const sentence = '已壓縮 3 次，請交接', hot = STATES.快滿
+  const kids = kidsOf(hot), at = kids.findIndex(k => k === `usage-sheet-small.usage-sheet-hot:${sentence}`), btn = kids.findIndex(k => k.startsWith('usage-sheet-recalc'))
+  assert.ok(at >= 0, kids.join('｜')); assert.equal(at, btn - 1, '緊貼在重新計算鈕正上方'); assert.equal(kids.length - 1, btn, '鈕下面沒有別的行'); assert.equal(kids.filter(k => k.includes('請交接')).length, 1, '只出現一次、一行')
+  const desk = mountComponent(UsageBar, { view: hot })
+  try { assert.equal(desk.find('.usage-compact .usage-hover').textContent, sentence, '電腦停住提示是同一句') } finally { desk.unmount() }
+  // 與資料太舊、非本機同時出現：太舊在上、請交接在中、非本機的說明最貼近鈕
+  const all = kidsOf(view(F({ contextPct: 91 }, U({ compact: 3, ageSec: 3 * 3600 })), { isLocal: false })).map(k => k.split(':')[0])
+  const order = ['usage-sheet-small', 'usage-sheet-small.usage-sheet-hot', 'usage-sheet-small', 'usage-sheet-recalc']
+  assert.deepEqual(all.slice(-4).map((k, i) => (i === 3 ? 'usage-sheet-recalc' : k)), order, `太舊→請交接→非本機說明→鈕：${all.join('｜')}`)
+  for (const [name, v] of Object.entries({ 還沒到上限: STATES.閒著, 次數未知: STATES.次數未知, 計算中: STATES.計算中 })) assert.doesNotMatch(kidsOf(v).join('｜'), /請交接/, `${name}沒有這一行`)
+  assert.doesNotMatch(kidsOf(view(F({ engine: 'codex' }, null))).join('｜'), /請交接/, '沒有用量資料（Codex 等）沒有這一行')
+  const M = MOBILE.replace(/\s+/g, ' ')
+  assert.match(M, /\.usage-sheet-hot\{[^}]*background:var\(--usage-hot-bg\);color:var\(--usage-hot-fg\)/, '琥珀底，與條上的壓縮數字同色')
+  assert.doesNotMatch(read('ui/lib/usage/usage-bar.mjs').replace(/\/\/[^\n]*/g, ''), /請交接/, '字串只放在 usage-model.mjs 一處，抽屜讀 view.compact.title')
 })
 
 test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token、重新計算鈕都能 Tab 到，提示框跟滑鼠停住同一份樣式、開在上方不蓋住按鈕與數字、焦點框沒被拿掉（拿掉就紅）', () => {

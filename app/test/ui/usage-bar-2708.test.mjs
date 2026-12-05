@@ -102,7 +102,7 @@ test('非本機夥伴：重新計算鈕變灰，點了用結果提示說「要�
   try {
     const b = m.find('.usage-recalc'); assert.ok(b.className.includes('is-blocked')); assert.equal(b.getAttribute('aria-disabled'), 'true')
     await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
-    assert.deepEqual([currentResult().kind, currentResult().text], ['fail', '要在這位夥伴所在的電腦上才能重新計算'], '用結果提示說明，不靜默')
+    assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '要在這位夥伴所在的電腦上才能重新計算'], '用結果提示說明（非本機是這版的限制，不是出錯，用一般提示色），不靜默')
   } finally { m.unmount(); dismissResult() }
 })
 
@@ -306,7 +306,7 @@ test('ChatPane：非本機夥伴不讀本機命令、用後台那份；重新計
     assert.equal(m.find('.usage-recalc').getAttribute('aria-disabled'), 'true')
     assert.match(m.find('.usage-recalc .usage-hover').textContent, /要在這位夥伴所在的電腦上才能重新計算/)
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m); assert.equal(called, 0)
-    assert.deepEqual([currentResult().kind, currentResult().text], ['fail', '要在這位夥伴所在的電腦上才能重新計算'], '非本機按灰鈕：結果提示說原因，不靜默')
+    assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '要在這位夥伴所在的電腦上才能重新計算'], '非本機按灰鈕：結果提示說原因（一般提示色，不是紅邊），不靜默')
   } finally { m.unmount(); dismissResult() }
 })
 

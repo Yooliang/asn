@@ -125,10 +125,10 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
     ],
     cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(fmtTokens(t.cacheRead)) : '',
   }
-  // hint＝按一下變灰的鈕要說的那一句（走結果提示；手機抽屜裡非本機也留同一句）：計算中是進度（ok）、不在這台是做不到（fail）
+  // hint＝按一下變灰的鈕要說的那一句（走結果提示；手機抽屜裡非本機也留同一句）：計算中是進度、不在這台是這一版的限制，都不是出錯，一律用一般提示色（ok）；紅邊（fail）只留給真的失敗
   let recalc
   if (calc === 'running') recalc = { disabled: true, busy: true, stale: false, blocked: false, title: USAGE_TEXT.recalcBusy, hint: { kind: 'ok', text: USAGE_TEXT.recalcBusy } }
-  else if (!isLocal) recalc = { disabled: true, busy: false, stale: stale !== null, blocked: true, title: (stale ? `${stale.title.replace('，按一下重新計算', '')}。` : '') + USAGE_TEXT.recalcRemote, hint: { kind: 'fail', text: USAGE_TEXT.recalcRemote } }
+  else if (!isLocal) recalc = { disabled: true, busy: false, stale: stale !== null, blocked: true, title: (stale ? `${stale.title.replace('，按一下重新計算', '')}。` : '') + USAGE_TEXT.recalcRemote, hint: { kind: 'ok', text: USAGE_TEXT.recalcRemote } }
   else recalc = { disabled: false, busy: false, stale: stale !== null, blocked: false, title: stale ? stale.title : USAGE_TEXT.recalcTip, hint: null }
   return { mode: 'data', account: acct, none: '', ctx, compact, tokens, calc, failText, recalc, stale }
 }

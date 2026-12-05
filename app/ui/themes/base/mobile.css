@@ -553,6 +553,7 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .usage-sheet .usage-row{align-items:center;min-height:24px;line-height:24px;font-size:12.5px}
 .usage-sheet .usage-ic{width:15px;height:15px}
 .usage-sheet-small{margin:0;color:var(--muted);font-size:11.5px;line-height:18px}
+.usage-sheet-hot{align-self:flex-start;max-width:100%;padding:0 var(--sp-2);border-radius:var(--usage-rb);background:var(--usage-hot-bg);color:var(--usage-hot-fg);font-weight:600}
 .usage-sheet-bad{margin:0;color:var(--kit-fail);font-size:11.5px;line-height:18px}
 .usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .usage-sheet-recalc.is-stale{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}

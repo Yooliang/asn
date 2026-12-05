@@ -68,6 +68,7 @@ export const UsageBar = {
 }
 
 // 手機的抽屜內容：最上面帳號信箱，接著累積 token 明細，最底全寬「重新計算」。外面那層浮層（m-ops）在 m.html
+// 手機沒有停住提示（按一下條就開抽屜），設計稿畫在條上的兩句說明改放抽屜、重新計算鈕上方各一行：資料太舊、壓縮到上限的「已壓縮 N 次，請交接」（字與電腦停住提示同一句，來自 view.compact.title，不另寫字串）、非本機的說明
 export const UsageSheet = {
   name: 'UsageSheet',
   components: { UsageIcon },
@@ -90,6 +91,7 @@ export const UsageSheet = {
       </template>
       <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
       <p class="usage-sheet-small" v-if="view.stale">{{ view.stale.title.replace('，按一下重新計算', '') }}</p>
+      <p class="usage-sheet-small usage-sheet-hot" v-if="view.compact && view.compact.hot">{{ view.compact.title }}</p>
       <p class="usage-sheet-small" v-if="view.recalc.blocked">{{ view.recalc.hint.text }}</p>
       <button type="button" class="usage-sheet-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" @click="onRecalc"><usage-icon name="refresh"></usage-icon>{{ USAGE_TEXT.recalc }}</button>
     </template>
