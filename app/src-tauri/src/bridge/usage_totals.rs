@@ -62,6 +62,10 @@ pub struct UsageView {
     pub age_s: u64,
     /// 重新計算時有沿用舊值（舊對話檔已被清掉或讀到的比存的少）
     pub kept_old: bool,
+    /// 這個視窗是不是用自訂設定資料夾（用量可能不在預設位置）：true／false 是橋掃描過的結果，
+    /// None＝還沒掃描過或不知道。只給本機畫面，**不上傳**（回報列 `WindowRow` 沒有這個欄位）；原因字串不外傳
+    #[serde(default)]
+    pub custom_config: Option<bool>,
 }
 
 /// 回報名單每個視窗一列（`age_s` 是相對秒數，不傳電腦時鐘）
@@ -125,7 +129,7 @@ impl Book {
             cr = cr.saturating_add(t.cache_read);
             up = up.max(w.confirmed_at_ms);
         }
-        Some(UsageView { total: here.saturating_add(before), here, before, sub, cache_read: cr, age_s: now_ms.saturating_sub(up) / 1000, kept_old: false })
+        Some(UsageView { total: here.saturating_add(before), here, before, sub, cache_read: cr, age_s: now_ms.saturating_sub(up) / 1000, kept_old: false, custom_config: None })
     }
 
     /// 回報名單用的一列（這個視窗還沒有帳就 None）
@@ -181,7 +185,25 @@ pub fn save(dir: &Path, book: &Book) -> Result<(), String> {
 /// 讀目前存著的數字（沒有這個視窗的帳就是 None，畫面當「還沒有用量資料」）。
 /// 讀不到帳也當沒有資料：`load` 已經把原因寫進 log，這裡不能拿 0 充數，也不必再報一次
 pub fn current(dir: &Path, who: &PartnerId, current_sid: &str, now_ms: u64) -> Option<UsageView> {
-    load(dir).ok().and_then(|b| b.view(who, current_sid, now_ms))
+    load(dir).ok().and_then(|b| b.view(who, current_sid, now_ms)).map(|v| with_custom(v, current_sid))
+}
+
+/// 橋最近一次掃描得到的「視窗是不是用自訂設定資料夾」（對話編號 → 布林）；整張表每輪換掉
+static CUSTOM: Mutex<Option<SessionIdTable<bool>>> = Mutex::new(None);
+
+/// 橋掃描完一輪後公布（只有布林，沒有原因字串）
+pub fn publish_custom(rows: impl IntoIterator<Item = (String, bool)>) {
+    *lock(&CUSTOM) = Some(rows.into_iter().collect());
+}
+
+/// 這個視窗掃描過且是自訂＝Some(true)、掃描過且不是＝Some(false)、沒掃描過＝None
+pub fn custom_of(sid: &str) -> Option<bool> {
+    lock(&CUSTOM).as_ref().and_then(|m| m.get(sid)).copied()
+}
+
+fn with_custom(mut v: UsageView, sid: &str) -> UsageView {
+    v.custom_config = custom_of(sid);
+    v
 }
 
 // ---------- 更新 ----------
@@ -306,13 +328,13 @@ impl Drop for RecalcGuard {
 /// 這個視窗已經在算就直接回白話說明（連按不會排隊重讀）
 pub fn recalc(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
     let Some(_busy) = RecalcGuard::try_begin(&recalc_key(dir, sid)) else { return Err("正在重新計算，請稍候".to_string()) };
-    update(dir, who, sid, transcript, true, now_ms)
+    update(dir, who, sid, transcript, true, now_ms).map(|v| with_custom(v, sid))
 }
 
 /// 定期更新（單一視窗）：接著上次的位置讀；檔案沒變也算確認過。正式的巡檢走 `refresh_all`，這支只有測試直接用
 #[cfg(test)]
 pub fn refresh(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    update(dir, who, sid, transcript, false, now_ms)
+    update(dir, who, sid, transcript, false, now_ms).map(|v| with_custom(v, sid))
 }
 
 // ---------- 橋每輪巡檢（#2708）----------
@@ -794,5 +816,31 @@ mod tests {
         let rows = refresh_all(d.path(), &[], &[], 1);
         assert!(rows.is_empty());
         assert!(!d.path().join(FILE_NAME).exists(), "空名單不讀也不寫存檔");
+    }
+
+    #[test]
+    fn 自訂設定資料夾旗標_本機畫面拿得到_沒掃描過是無_不隨回報上傳() {
+        let d = tempfile::tempdir().unwrap();
+        let p = pid('a');
+        let f = d.path().join("custom-sess-1.jsonl");
+        write_lines(&f, &[line("a", 1, 1, 0, 0)], true);
+        publish_custom([("custom-sess-1".to_string(), true), ("custom-sess-2".to_string(), false)]);
+        assert_eq!(recalc(d.path(), &p, "custom-sess-1", &f, 1).unwrap().custom_config, Some(true));
+        assert_eq!(current(d.path(), &p, "custom-sess-1", 2).unwrap().custom_config, Some(true));
+        assert_eq!(custom_of("custom-sess-2"), Some(false), "掃描過、不是自訂");
+        assert_eq!(custom_of("custom-sess-never"), None, "沒掃描過：不知道");
+        // 序列化：沒掃描過是 null，掃描過是布林；不出現任何字串原因
+        let j = serde_json::to_value(current(d.path(), &p, "custom-sess-1", 2).unwrap()).unwrap();
+        assert_eq!(j["custom_config"], serde_json::json!(true));
+        // 上傳用的回報列沒有這個旗標
+        let row = serde_json::to_value(Book::default().row(&p, "x", Some(0), 0).unwrap_or(WindowRow { session_id: "x".into(), new_tokens: 0, output_tokens: 0, cache_read_tokens: 0, sub_tokens: 0, compact: Some(0), age_s: 0 })).unwrap();
+        assert!(row.get("custom_config").is_none(), "不上傳旗標");
+    }
+
+    /// 接線釘住：橋每輪掃描完要把布林公布出來（行為測試看不到這一行被拿掉）
+    #[test]
+    fn 守門_掃描後公布自訂設定資料夾旗標() {
+        let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/partner_ops/compact.rs"));
+        assert!(src.contains("usage_totals::publish_custom(wins.iter()"), "compact_scan 要公布 publish_custom");
     }
 }

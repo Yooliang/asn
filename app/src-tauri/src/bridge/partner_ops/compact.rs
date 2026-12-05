@@ -170,6 +170,9 @@ impl PartnerOps {
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
         st.progress.retain(|k, _| live.contains(k.as_str()));
         st.custom_why.retain(|k, _| live.contains(k.as_str()));
+        // 只把「是不是自訂設定資料夾」的布林交給用量畫面（原因字串可能含路徑，不外傳）
+        #[cfg(all(feature = "gui", desktop))]
+        crate::bridge::usage_totals::publish_custom(wins.iter().map(|w| (w.sid.clone(), w.custom_config)));
         wins
     }
 

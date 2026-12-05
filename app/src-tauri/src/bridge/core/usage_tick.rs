@@ -14,7 +14,7 @@ impl Core {
     }
 
     /// 送名單時要帶的用量列（只留名單上的視窗）。節流：巡檢換了新一輪、或距上次帶出已 55 秒以上才帶，
-    /// 其他時候回空（名單請求就不多這個欄位，後台沿用上次的值）。
+    /// 其他時候回空（夥伴同步就不多這個欄位，後台沿用上次的值）。
     /// 壓縮次數還不知道的視窗先不帶：後台收的是數字，不能拿 0 充數；巡檢數過一輪後就會帶
     pub(super) fn usage_report_rows(&mut self, now: u64) -> Vec<serde_json::Value> {
         let generation = crate::bridge::usage_totals::published_gen();
@@ -31,7 +31,7 @@ impl Core {
 /// 距上次帶出多久就再帶一次（毫秒）：比巡檢間隔（30 秒）稍短，後台的「資料太舊」判斷不會被節流拉長
 pub(crate) const USAGE_SEND_EVERY_MS: u64 = 55_000;
 
-/// 這次名單請求要不要帶用量：巡檢有新一輪（版本不同）、或距上次帶出已滿間隔
+/// 這次夥伴同步要不要帶用量：巡檢有新一輪（版本不同）、或距上次帶出已滿間隔
 pub(crate) fn usage_send_due(generation: u64, sent_generation: u64, now: u64, sent_at: u64) -> bool {
     generation != sent_generation || now.saturating_sub(sent_at) >= USAGE_SEND_EVERY_MS
 }
