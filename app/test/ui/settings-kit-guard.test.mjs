@@ -42,9 +42,11 @@ assert.ok(replaceStart > detailPart.indexOf('<section class="m-dv-node"') && dev
 const peerPart = read('../../ui/parts/known-peers.mjs')   // 「被擋下的提示」「忘記確認框」（#1763 C7b-2a）：電腦版面那一段（AsnPeerBlocked 的 split 與 AsnForgetConfirm），按鈕一顆沒少，只是從 settings-panel 搬進元件
 const peerSplit = peerPart.slice(peerPart.indexOf('<div class="dv-block"'), peerPart.indexOf('<div class="m-dv-block"')) + peerPart.slice(peerPart.indexOf('export const AsnForgetConfirm'))
 assert.ok(peerSplit.includes('dv-reaccept') && peerSplit.includes('forget-cancel'), '前提：切得到被擋下與忘記確認框的電腦版面那一段')
+const accountCard = read('../../ui/parts/account-card.mjs')   // 「帳號卡」（#2698）：帳號頁每台設備那一列的「切換」「重新登入」兩顆鈕從 settings-panel 搬進共用元件（電腦與手機同一份標記）
+assert.ok(accountCard.includes('dv-relogin-btn') && accountCard.includes('asn-acct-devrow'), '前提：讀到的是帳號卡元件')
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
 const DEV_REMOVED = { count: 2, items: [{ key: 'R1', label: '可恢復', kind: 'restore' }, { key: 'R2', label: '只剩紀錄', kind: 'forget', peer: {} }] }
-const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」元件（電腦版面）
+const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」「帳號卡」元件（電腦版面）
 
 test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出現，全部走共用按鈕', () => {
   assert.ok(aboutSplit.includes('<asn-button') && aboutStack.includes('m-row-btn'), '前提：切得到「關於」元件的兩段（電腦、手機）')
@@ -80,7 +82,10 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   // 「被擋下的提示」「忘記確認框」搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：原本在 settings-panel 的 3 顆（重新認這台 1、確認框取消與確認 2）只是換地方算，門檻 57 不放寬
   const peerBtns = (peerSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
-  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns
+  // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算，門檻 57 不放寬
+  const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
+  assert.equal(cardBtns, 2, '帳號卡共 2 顆共用按鈕（切換、重新登入；搬家前後同數）')
+  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns + cardBtns
   // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
   // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
   assert.ok(inPanel + aboutBtns >= 57, `原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
@@ -110,10 +115,12 @@ test('#2105 設定頁專屬的按鈕尺寸覆寫都刪掉了：樣式表不再�
 })
 
 test('#2105 設備列的切換鈕（第八節）：固定尺寸 fixed、狀態用 current／busy／blocked，一般可切換不加狀態', () => {
-  const tag = panel.slice(panel.indexOf('<asn-button fixed'), panel.indexOf('>', panel.indexOf('<asn-button fixed') + 40))
+  // #2698：設備列搬進共用帳號卡元件（電腦與手機同一份標記），鈕的寫法與條件原樣搬過去（busyNow 改叫元件的 busy 屬性，殼把 busyNow 傳進來）
+  const tag = accountCard.slice(accountCard.indexOf('<asn-button fixed'), accountCard.indexOf('>', accountCard.indexOf('<asn-button fixed') + 40))
   assert.match(tag, /class="dv-devbtn"/)
   assert.match(tag, /:state="b\.look === 'switch' \? '' : b\.look"/)
-  assert.match(tag, /:disabled="b\.state !== 'switch' \|\| busyNow"/, '可不可以按的條件沒有改')
+  assert.match(tag, /:disabled="b\.state !== 'switch' \|\| busy"/, '可不可以按的條件沒有改')
+  assert.match(panel, /<asn-account-card[^>]*:busy="busyNow"/, '電腦殼把進行中的旗標傳進元件')
 })
 
 // ---------- 實際掛載 ----------
@@ -215,6 +222,8 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
 
 test('#2105 黃色只給「重新登入」：重新登入鈕是 relogin 狀態，其他按鈕不用', () => {
   // #1860：設備詳情沒有重新登入了，只剩帳號頁設備列那一顆（狀態直接用那一列的 relogin）
-  assert.equal((panel.match(/class="dv-devbtn dv-relogin-btn"/g) ?? []).length, 1)
-  assert.equal((panel.match(/state="relogin"/g) ?? []).length, 0, '不再有寫死 relogin 的第二顆')
+  assert.equal((accountCard.match(/class="dv-devbtn dv-relogin-btn"/g) ?? []).length, 1)   // #2698：搬進共用帳號卡元件
+  assert.equal((panel.match(/class="dv-devbtn dv-relogin-btn"/g) ?? []).length, 0, '殼裡不再自己畫')
+  assert.equal((accountCard.match(/state="relogin"/g) ?? []).length, 0, '不再有寫死 relogin 的第二顆（狀態直接用那一列的 relogin）')
+  assert.equal((panel.match(/state="relogin"/g) ?? []).length, 0)
 })

@@ -42,7 +42,6 @@ export const QUOTA_TEXT = {
   shareCancel: '取消',
   shareRevoke: '撤銷代碼',
   shareConfirmRevoke: '撤銷代碼',
-  shareOn: '開放查詢',
   shareAgainWarn: '舊代碼會立刻失效，用舊代碼的服務要換新的。',
   shareRevokeWarn: '撤銷後，用這組代碼的服務就查不到了。',
   codeTitle: '查詢代碼',

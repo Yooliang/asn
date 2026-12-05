@@ -179,40 +179,19 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m-dv-vi svg{width:22px;height:22px}
 .m-dv-vb{display:flex;flex-direction:column;gap:8px;padding:10px 12px}
 .m-dv-accts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-/* 帳號卡固定三行（#374）：第一行帳號＋右邊固定位置的「切換」／「使用中」；第二行方案；第三行額度條 */
-.m-dv-acct{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"mail act" "plan plan" "quota quota";align-items:center;column-gap:8px;row-gap:4px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
-.m-dv-acct>.m-dv-mail{grid-area:mail}
-.m-dv-act{grid-area:act;display:flex;align-items:center;justify-content:flex-end;min-width:60px}
-.m-dv-planrow{grid-area:plan;display:flex}
-.m-dv-acct>.m-dv-quota{grid-area:quota}
-.m-dv-bars{display:flex;flex-direction:column;gap:4px;margin:2px 0}
-.m-dv-bar{display:grid;grid-template-columns:3.4em minmax(40px,130px) 4.2em auto;align-items:center;gap:6px;font-size:var(--fs-1)}/* 額度條旁的「5 小時」「剩 N%」屬說明小字；--fs-2 會把兩側 em 欄撐寬、把 130px 的條擠窄（#1864） */
-.m-dv-bl{color:var(--muted)}
-.m-dv-track{height:8px;border-radius:4px;background:var(--panel-soft);border:1px solid var(--line);overflow:hidden}
-.m-dv-fill{display:block;height:100%;background:var(--online)}
-.m-dv-fill.low{background:var(--busy)}
-.m-dv-bp{font-variant-numeric:tabular-nums;white-space:nowrap}
-.m-dv-br{color:var(--muted);white-space:nowrap;font-size:var(--fs-1)}
-.m-dv-bar.done .m-dv-br{color:var(--fg)}
-.m-dv-qmeta{display:flex;flex-wrap:wrap;gap:0 8px;color:var(--muted);font-size:var(--fs-1)}
+/* 帳號卡（左欄額度圓環、右欄設備列）的版面在共用元件的樣式 parts/account-card.css（#2698，電腦與手機同一份）；這裡只留外面那層清單 */
 .m-dv-foot{margin:10px 0 0;text-align:center}
 /* 設備與帳號內頁上方的兩個分頁（#650）、設備列的一行 AI 狀態、帳號卡的「用在哪幾台」與「切換到…」 */
 .m-dv-seg{display:flex;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel-soft)}
 .m-dv-segbtn{flex:1;min-height:44px;padding:8px 6px;border:0;background:none;color:var(--muted);font:inherit;font-size:var(--fs-2);line-height:1.4;cursor:pointer}
 .m-dv-segbtn+.m-dv-segbtn{border-left:1px solid var(--line)}
 .m-dv-segbtn.on{background:var(--accent);color:#fff;font-weight:600}
-/* 帳號卡片的設備列（手機，#2111 ②）：一台一列，左邊設備名（原因在下方一行），右邊的鈕固定 100×40、同一欄靠右；狀態的畫法和電腦版同一套 */
-.m-dv-acct>.m-dv-devs{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px}
+/* 設備詳情頁「Claude 登入失效」那一列：一列、左邊名稱與原因、右邊鈕固定 100×40（帳號卡的設備列在 parts/account-card.css） */
 .m-dv-devrow{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
 .m-dv-logins{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .m-dv-loginrow{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-width:0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--sp-2);background:var(--panel)}
 .m-dv-devname{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;padding-top:2px}
 .m-dv-devn{font-size:var(--fs-2);overflow-wrap:anywhere}
-.m-dv-devread{margin-left:6px;white-space:nowrap}
-.m-dv-devres{display:block;font-size:var(--fs-2);line-height:1.4;margin:-2px 0 2px;overflow-wrap:anywhere}
-.m-dv-devres.ok{color:var(--ok,#1b7f3b)}
-.m-dv-devres.fail{color:var(--danger,#b3261e)}
-.m-dv-devres.waiting{color:var(--muted)}
 .m-dv-dev{flex:0 0 100px;box-sizing:border-box;width:100px;min-width:100px;max-width:100px;height:40px;min-height:40px;margin-left:auto;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;padding:0;border:1px solid #7a9ec4;border-radius:8px;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--fg);font-size:var(--fs-2)}
 .m-dv-dev.current,.m-dv-dev.current:disabled{background:#4b5058;border-color:#4b5058;color:#fff;opacity:1;font-weight:600}
 .m-dv-dev.busy,.m-dv-dev.busy:disabled{opacity:.55}
@@ -220,30 +199,10 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m-dv-dev.relogin:disabled{opacity:.55}
 .m-dv-devrow.lost{align-items:center;margin:0 -9px;padding:8px;border:1px solid var(--kit-relogin-line);border-radius:12px;background:color-mix(in srgb,var(--kit-relogin-bg) 22%,transparent)}
 .m-dv-curlost{margin:10px 0}
-/* 登入失效（#1960）：名單上方的提示、卡片頂端的標籤、設備列下方展開的確認與進度（和電腦版同一份文字） */
+/* 登入失效（#1960）：名單上方的提示、設備列下方展開的確認與進度（和電腦版同一份文字；卡片頂端的標籤在 parts/account-card.css） */
 .m-dv-lostnotes{list-style:none;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:8px;background:var(--panel-soft);color:var(--kit-warn);font-size:var(--fs-2)}
-.m-dv-lost{padding:2px 9px;border:1px solid var(--kit-warn-line);border-radius:4px;font-size:var(--fs-1);font-weight:600;color:var(--kit-warn)}
 .m-dv-devconfirm{margin:0 0 var(--sp-2)}
 .m-dv-dev.blocked,.m-dv-dev.blocked:disabled{background:transparent;border:1px dashed var(--muted);color:var(--muted);opacity:.8}
-.m-dv-acct.cur{background:var(--panel-soft)}
-.m-dv-mail{min-width:0;font-size:var(--fs-2);overflow-wrap:anywhere}
-.m-dv-side{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.m-dv-plan{padding:1px 8px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
-.m-dv-quota{flex:1 0 100%;font-size:var(--fs-2);line-height:1.5;color:var(--fg)}
-.m-dv-quota.stale{color:var(--muted)}
-.m-dv-quota.stale .m-dv-bars{opacity:.55}
-.m-dv-quota.quota-out{color:#b3261e;font-weight:600}
-.m-dv-cur{padding:2px 9px;border-radius:4px;font-size:var(--fs-1);font-weight:600;background:var(--accent);color:#fff}
-/* 使用中又登入失效（#1592）：同一格「使用中」（主色）與「登入失效」（紅）約 2 秒交替。兩個字疊在同一個格子，格寬取較寬的那個，交替不會推動旁邊；純 CSS，不靠計時器 */
-.m-dv-cur.failed{display:inline-grid;text-align:center;animation:m-dv-cur-bg 2s steps(1,end) infinite}
-.m-dv-cur.failed>span{grid-area:1/1}
-.m-dv-cur.failed>.m-dv-cur-a{animation:m-dv-cur-a 2s steps(1,end) infinite}
-.m-dv-cur.failed>.m-dv-cur-b{animation:m-dv-cur-b 2s steps(1,end) infinite}
-@keyframes m-dv-cur-bg{0%{background:var(--accent)}50%{background:#b3261e}}
-@keyframes m-dv-cur-a{0%{opacity:1}50%{opacity:0}}
-@keyframes m-dv-cur-b{0%{opacity:0}50%{opacity:1}}
-/* 減少動態：不交替，固定顯示「登入失效」（紅） */
-@media (prefers-reduced-motion:reduce){.m-dv-cur.failed{animation:none;background:#b3261e}.m-dv-cur.failed>.m-dv-cur-a{animation:none;opacity:0}.m-dv-cur.failed>.m-dv-cur-b{animation:none;opacity:1}}
 .m-dv-incomplete{padding:2px 9px;border:1px solid #a86f00;border-radius:4px;font-size:var(--fs-1);color:#a86f00}
 .m-dv-failed{padding:2px 9px;border:1px solid #b3261e;border-radius:4px;font-size:var(--fs-1);font-weight:600;background:#b3261e;color:#fff}
 .m-dv-why{display:block;font-size:var(--fs-1);color:#a86f00}

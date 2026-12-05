@@ -153,40 +153,21 @@
 .dv-vb{display:flex;flex-direction:column;gap:8px;padding:10px 12px}
 .dv-accts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .dv-acct{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
-.dv-acct.cur{background:var(--panel-soft)}
 .dv-mail{min-width:0;overflow-wrap:anywhere}
-.dv-who{min-width:0;overflow-wrap:anywhere}
-.dv-age{margin-left:2px;font-size:var(--fs-1);color:var(--muted)}
 .dv-side{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.dv-plan{padding:1px 7px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
-.dv-quota{flex:1 0 100%;font-size:var(--fs-2);line-height:1.5;color:var(--fg)}
-.dv-quota.stale{color:var(--muted)}
-.dv-quota.stale .dv-bars{opacity:.55}
-.dv-br{flex:none;color:var(--muted);white-space:nowrap}
-.dv-bar.done .dv-br{color:var(--fg)}
-.dv-old{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1)}
-.dv-quota.out{color:#b3261e;font-weight:600}
-.dv-bars{display:flex;flex-direction:column;gap:3px;margin:2px 0}
+/* 帳號頁的帳號卡（左欄額度圓環、右欄設備列）在共用元件的樣式 parts/account-card.css（#2698）；上面 dv-acct／dv-mail／dv-side 只剩設備詳情的 MiniMax 列在用 */
 /* 「我的帳號」（#374）：設備列表上面，按廠牌列出本人全部帳號 */
 .dv-my{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
 .dv-my-h{margin:0;font-size:var(--fs-3)}
 .dv-share{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;margin-left:auto}
 .dv-sharemsg{flex:1 1 100%;font-size:var(--fs-2);overflow-wrap:anywhere}
-/* 帳號卡片的設備列（#2111 ②）：一台一列，左邊設備名（原因在下方一行），右邊的鈕固定 92×28、同一欄靠右。
-   使用中＝深灰底白字；切換中＝淡色；不能切換＝虛線淡色。黃色只留給「重新登入」，這裡不用 */
-.dv-devs{flex:1 1 100%;display:flex;flex-direction:column;gap:6px;margin-top:4px;min-width:0}
-.dv-devrow{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
-.dv-devname{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
-.dv-devn{overflow-wrap:anywhere}
-.dv-devread{margin-left:6px;white-space:nowrap}
-.dv-devres{display:block;font-size:var(--fs-2);line-height:1.4;margin:-2px 0 2px;overflow-wrap:anywhere}
+/* 帳號卡設備列下方的切換結果（#2111 ③）：寫在那一列下面，電腦與手機同一份（卡片本身的排版在 parts/account-card.css） */
+.dv-devres{display:block;font-size:var(--fs-2);line-height:1.4;margin:2px 0 0;overflow-wrap:anywhere}
 .dv-devres.ok{color:#2e7d32}
 .dv-devres.fail{color:#b3261e}
 .dv-devres.waiting{color:var(--muted)}
-.dv-devwhy{font-size:var(--fs-1);color:var(--muted)}
-/* 登入失效（#1960）：名單上方的提示、卡片頂端的標籤、設備列下方展開的重新登入確認與進度 */
+/* 登入失效（#1960）：名單上方的提示、設備列下方展開的重新登入確認與進度 */
 .dv-lostnotes{list-style:none;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:4px;background:var(--panel-soft);color:var(--kit-warn);font-size:var(--fs-2)}
-.dv-lost{font-size:var(--fs-1);color:var(--kit-warn);border:1px solid var(--kit-warn-line);border-radius:4px;padding:0 var(--sp-1)}
 .dv-devconfirm{margin:0 0 var(--sp-2)}
 .dv-code{display:flex;flex-direction:column;gap:4px;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:6px}
 .dv-code code{word-break:break-all;user-select:all}
@@ -208,14 +189,6 @@
 .dv-vq details small{display:block}
 .dv-my-v .dv-accts{padding:8px 10px}
 .acct-quota.stale{opacity:.7}
-/* 窄的時候額度條這一行可以換行：條可以縮（保留最小寬度），重置時間放不下就換到下一行，卡片不會被撐出窗格 */
-.dv-bar{display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;min-width:0}
-.dv-bl{flex:none;width:3.6em;color:var(--muted)}
-.dv-track{flex:0 1 200px;min-width:40px;height:8px;border-radius:4px;background:var(--panel-soft);border:1px solid var(--line);overflow:hidden}
-.dv-fill{display:block;height:100%;background:var(--online)}
-.dv-fill.low{background:var(--busy)}
-.dv-bp{flex:none;min-width:4.5em;font-variant-numeric:tabular-nums}
-.dv-cur{padding:1px 8px;border-radius:4px;font-size:var(--fs-1);font-weight:600;background:var(--accent);color:#fff}
 .dv-incomplete{padding:1px 8px;border:1px solid #a86f00;border-radius:4px;font-size:var(--fs-1);color:#a86f00}
 .dv-why{display:block;font-size:var(--fs-1)}
 .dv-none{display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px dashed var(--line);border-radius:5px;color:var(--muted);font-size:var(--fs-2);font-style:italic}

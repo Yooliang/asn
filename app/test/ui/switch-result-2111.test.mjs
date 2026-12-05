@@ -219,7 +219,7 @@ const twoDevs = () => ['W', 'V'].map(k => ({ key: k, label: k === 'W' ? '工作�
 test('#2111 電腦畫面：結果句出現在被按的那一列正下方，別列沒有；成功綠、失敗紅、不是對話框', async () => {
   const kW = switchRowKey('claude', MAIL, 'W')
   const ok = await renderPanel({ [kW]: { phase: 'ok', text: '已切換，工作機 現在用這個帳號。', seq: 1 } }, twoDevs())
-  const iW = ok.indexOf('dv-devn">工作機'), iRes = ok.indexOf('dv-devres ok'), iV = ok.indexOf('dv-devn">備用機')
+  const iW = ok.indexOf('asn-acct-devlabel">工作機'), iRes = ok.indexOf('dv-devres ok'), iV = ok.indexOf('asn-acct-devlabel">備用機')   // #2698：設備列在共用帳號卡元件裡
   assert.ok(iW > -1 && iRes > iW && iRes < iV, '句子在工作機那列之後、備用機那列之前')
   assert.equal((ok.match(/dv-devres/g) ?? []).length, 1, '只有被按的那一列有')
   assert.match(ok, /<span class="dv-devres ok" role="status">已切換，工作機 現在用這個帳號。<\/span>/)
@@ -269,7 +269,10 @@ test('#2111 手機接線與樣板：結果句在被按那列之後、用共用�
   assert.ok(js.includes("/lib/account/switch-result.mjs'") && js.includes('createSwitchTracker({ state: acctRowSwitch'))
   assert.match(js, /reload: async \(\) => \{ await loadRoster\(\); await loadAcct\(b\.node, true\) \}/, '成功後重讀帳號列表與那台的回報')
   assert.ok(js.includes('switchBusyNode(acctRowSwitch'), '切換中的列由共用狀態決定')
-  assert.ok(css.includes('.m-dv-devres.ok') && css.includes('.m-dv-devres.fail') && desk.includes('.dv-devres.ok') && desk.includes('.dv-devres.fail'))
+  // #2698：結果句的樣式只剩一份 .dv-devres（共用帳號卡元件用同一個 class；手機頁本來就連了 style-settings.css），手機專用的 .m-dv-devres 拿掉了
+  assert.ok(desk.includes('.dv-devres.ok') && desk.includes('.dv-devres.fail') && !css.includes('.m-dv-devres'))
+  assert.match(html, /href="\.\.\/\.\.\/parts\/style-settings\.css"/, '手機頁連了 style-settings.css（.dv-devres 樣式在那裡）')
+  assert.ok(read('ui/parts/account-card.mjs').includes("['dv-devres', resultOf(b.node).phase]"), '帳號卡元件用 dv-devres 畫結果句')
   for (const f of ['ui/pages/m/m.html', 'ui/pages/m/m.js', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.js']) {
     const t = read(f)
     assert.ok(!t.includes('現在用這個帳號') && !t.includes('沒有切換成功'), `${f} 不自己寫結果句子，只引用 switch-result.mjs`)

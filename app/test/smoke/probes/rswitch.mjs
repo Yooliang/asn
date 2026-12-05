@@ -8,17 +8,15 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) =>
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
   const mobile = ${JSON.stringify(rswitch)} === 'mobile', mode = ${JSON.stringify(mode)}, mail = ${JSON.stringify(mail)}, label = ${JSON.stringify(label)}, open = ${JSON.stringify(open)};
-  const S = mobile
-    ? { card: '.m-dv-my .m-dv-acct', mail: '.m-dv-mail', row: '.m-dv-devrow', btn: '.m-dv-dev', res: '.m-dv-devres', cur: '.m-dv-cur' }
-    : { card: '.dv-my .dv-acct', mail: '.dv-mail', row: '.dv-devrow', btn: '.dv-devbtn', res: '.dv-devres', cur: '.dv-cur' };
+  // #2698：電腦與手機同一個帳號卡元件、同一份標記（結果句 .dv-devres 緊接在被按那一列 .asn-acct-dev 後面）；卡片頂端沒有「使用中」標籤了
+  const S = { card: (mobile ? '.m-dv-my' : '.dv-my') + ' .asn-acct', mail: '.asn-acct-mail', row: '.asn-acct-dev', btn: '.dv-devbtn', res: '.dv-devres' };
   ${openSettingRowJs('b', 'x')}
   const cardOf = () => [...document.querySelectorAll(S.card)].filter(vis).find(c => (c.querySelector(S.mail)?.textContent ?? '').includes(mail));
   let btn = null;
-  for (let i = 0; i < 80 && !btn; i++) { btn = [...(cardOf()?.querySelectorAll(S.btn + (S.btn === '.dv-devbtn' ? ':not(.st-current):not(.st-busy):not(.st-blocked)' : '.switch')) ?? [])].find(vis) || null; if (!btn) await sleep(100) }
+  for (let i = 0; i < 80 && !btn; i++) { btn = [...(cardOf()?.querySelectorAll(S.btn + ':not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin)') ?? [])].find(vis) || null; if (!btn) await sleep(100) }
   if (!btn) return { ok: false, why: '找不到 ' + mail + ' 那張卡上可按的「切換」鈕' };
-  const card = cardOf(), row = btn.closest(S.row), name = (row.querySelector(mobile ? '.m-dv-devn' : '.dv-devn')?.childNodes[0]?.textContent ?? '').trim();
-  const hadCur = !!card.querySelector(S.cur);
-  if (!mobile && hadCur) return { ok: false, why: '按之前這張卡頂端就有「使用中」，測不出同步' };   // 手機這張卡的帳號本來就在手機自己那一列用著，頂端本來就有
+  const card = cardOf(), row = btn.closest(S.row), name = (row.querySelector('.asn-acct-devlabel')?.textContent ?? '').trim();
+  if (card.querySelector('.asn-acct-head').textContent.includes('使用中')) return { ok: false, why: '卡片標頭不該有「使用中」標籤（#2698）' };
   const invoke = globalThis.__TAURI__.core.invoke;
   if (mode === 'ok') {
     // 假後台：切換成功後，帳號列表跟著變（帳號在那一台變成使用中）。換掉回應要等按下去之後，之前的畫面用原本的
@@ -65,11 +63,9 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) =>
   const bt = btn.textContent.trim();
   if (mode === 'ok') {
     if (bt !== '使用中') return { ok: false, why: '成功後那一列的鈕應為「使用中」，現在是「' + bt + '」' };
-    for (let i = 0; i < 20 && !card.querySelector(S.cur); i++) await sleep(100);
-    if (!mobile && !card.querySelector(S.cur)) return { ok: false, why: '成功後卡片頂端沒有「使用中」（和設備列不一致）' };
+    if (card.querySelector('.asn-acct-head').textContent.includes('使用中')) return { ok: false, why: '成功後卡片標頭冒出「使用中」標籤（#2698 拿掉了）' };
   } else {
     if (bt !== '切換' || btn.disabled) return { ok: false, why: '失敗後鈕應回到可按的「切換」，現在是「' + bt + '」' + (btn.disabled ? '（不能按）' : '') };
-    if (!!card.querySelector(S.cur) !== hadCur) return { ok: false, why: '失敗了，卡片頂端的「使用中」卻變了' };
     await sleep(7000);
     if (![...document.querySelectorAll(S.res)].some(vis)) return { ok: false, why: '失敗句不該自己消失（要留到再按一次）' };
   }
@@ -78,7 +74,7 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) =>
   ${CATCH_END_JS}`
 
 const base = { signedIn: true }
-const desk = (name, mode) => ({ name, page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', rswitch: 'desktop-' + mode }, ready: '#app.win .dv-my .dv-acct', probe: { rswitch: 'desktop', mode, mail: 'me@example.com' } })
+const desk = (name, mode) => ({ name, page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', rswitch: 'desktop-' + mode }, ready: '#app.win .dv-my .asn-acct', probe: { rswitch: 'desktop', mode, mail: 'me@example.com' } })
 const phone = (name, mode) => ({ name, page: 'pages/m/m.html', state: { ...base, mnoself: 'android', rswitch: 'mobile-' + mode }, ready: '#app.m .m-row-btn', probe: { rswitch: 'mobile', mode, mail: 'me@example.com', open: '帳號' } })
 
 export default {

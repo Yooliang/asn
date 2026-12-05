@@ -1,5 +1,16 @@
 // 文字規則表（ui-parts-shells）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
+  // 帳號卡共用元件（#2698）：電腦設定頁與手機帳號頁原本各寫一份的設備列按鈕與文字守門，搬到這一份之後路徑改成這裡（被搜的字沒動）
+  'app/ui/parts/account-card.mjs': [
+    { op: 'match', pat: /b\.look === 'switch'/, why: '#2111 電腦與手機一致：手機也走同一個設備列函式、同一份文字、同一個鈕樣式欄位，沒有自己的「離線」判斷', from: 'account-card-2111f.test.mjs:147', lf: true },
+    { op: 'match', pat: /\{\{ DEVICE_ROW_TEXT\[b\.state\] \}\}/, why: '#2111 電腦與手機一致：手機也走同一個設備列函式、同一份文字、同一個鈕樣式欄位，沒有自己的「離線」判斷', from: 'account-card-2111f.test.mjs:146', lf: true },
+    { op: 'match', pat: /\{\{ DEVICE_ROW_TEXT\[b\.state\] \}\}/, why: '#2111 電腦與手機用同一個判斷函式、同一份文字：同一份輸入電腦畫面與共用函式的結果一致', from: 'device-rows-2111.test.mjs:121', lf: true },
+    { op: 'match', pat: /\{\{ DEVICE_ROW_TEXT\[b\.state\] \}\}/, why: '#2111 電腦與手機用同一個判斷函式、同一份文字：同一份輸入電腦畫面與共用函式的結果一致', from: 'device-rows-2111.test.mjs:122', lf: true },
+    { op: 'match', pat: /\{\{ DEVICE_ROW_TEXT\[b\.state\] \}\}/, why: '接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走現有流程、設備列有狀態行', from: 'mobile-split-page.test.mjs:93', msg: '鈕上的字和電腦同一份常數', lf: true },
+    { op: 'match', pat: /class="dv-devbtn dv-relogin-btn" :state="b\.state" v-else-if="b\.state === 'relogin'"/, why: '接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', from: 'relogin-flow.test.mjs:138', msg: '#1860：設備詳情沒有重新登入了，入口只在帳號頁設備列', lf: true },
+    { op: 'match', pat: /<asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b\.state" v-else-if="b\.state === 'relogin'"/, why: '#2105 黃色只給「重新登入」：重新登入鈕是 relogin 狀態，其他按鈕不用', from: 'settings-kit-guard.test.mjs:228', lf: true },
+    { op: 'match', pat: /SUB_LAPSED_TEXT/, why: '#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', from: 'sub-expired-2111.test.mjs:82', lf: true },
+  ],
   'app/ui/parts/cloud-panel.mjs': [
     { op: 'match', pat: /components: \{ AsnButton, AsnActions \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:41', msg: '共用元件自己註冊按鈕與動作列', lf: true },
   ],
