@@ -362,22 +362,7 @@ impl Manager {
     pub async fn fill_keyless(&self) -> Result<usize, String> {
         let state = self.inner.lock().unwrap().running.as_ref().map(|r| r.keyless.clone());
         let Some(k) = state else { return Err("收發信功能目前沒有在運作，沒辦法補編號".into()) };
-        {
-            let mut f = k.fill.lock().unwrap();
-            if f.asked {
-                return Err("正在補編號，請稍候".into());
-            }
-            f.asked = true;
-            f.done = None;
-        }
-        for _ in 0..300 {
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            if let Some(r) = k.fill.lock().unwrap().done.take() {
-                return r;
-            }
-        }
-        k.fill.lock().unwrap().asked = false;
-        Err("補編號還沒有做完，請稍後再看名單".into())
+        k.ask_fill(300).await
     }
 
     fn try_start(&self) {

@@ -325,7 +325,7 @@ struct RosterRetry {
 type RosterRow = (String, String, String, String);
 
 /// 補編號已成功寫入、但有夥伴這次沒能載入的白話（畫面靠句首認出這一種；原因寫進 log）
-const FILL_NOT_LOADED: &str = "已補齊設定，但這次沒能把它們放回名單，重新開啟 ASN 後會再試一次";
+const FILL_NOT_LISTED: &str = "已補齊設定，但這次沒能放回名單，請重新開啟 ASN。";
 
 impl AcpEngine {
     pub fn new(ctx: EngineCtx, make_driver: Option<MakeDriver>) -> AcpEngine {
@@ -380,22 +380,33 @@ impl AcpEngine {
 
     /// 補完固定編號後讓那幾位回到名單（#2702）：重讀設定檔，只載入「有編號、而且編號還沒在跑」的那幾位。
     /// 已在跑的（同編號）一律不碰、不重建、不停止；沒有熱重載整份設定。載入失敗的記 log，回白話提示（檔案已補好，重開 ASN 會載入）
-    fn load_new_workers(&self) -> Result<(), String> {
+    fn load_new_workers(&self, filled: &[(String, String)]) -> Result<(), String> {
+        use super::partner_queue as pq;
         let conf = load_workers_config(&self.ctx.agents_file, &self.ctx.work_dir);
         let mut failed = 0;
-        for cfg in conf.workers.into_iter().filter(|c| !c.worker_id.is_empty()) {
+        // 只載入「這次剛補上的編號」：原本就有編號卻起不來的（資料夾建不起來等）不在這裡重試，免得把剛補好的也報成失敗
+        for cfg in conf.workers.into_iter().filter(|c| filled.iter().any(|(_, id)| *id == c.worker_id)) {
             // 認人只看固定編號鍵：已經在跑的（編號一樣）一律不碰、不重建、不停止
             let running = cfg.key().is_some_and(|key| self.workers.lock().unwrap().iter().any(|s| s.key == key));
             if running {
                 continue;
             }
             let name = cfg.name.clone();
-            if let Err(e) = self.add_partner(cfg, false) {
-                self.ctx.log(format!("acp: 補編號後沒能載入「{name}」：{e}"));
-                failed += 1;
+            match self.add_partner(cfg, false) {
+                Ok(Some(old)) => {
+                    // 同名但已關閉／起不來的舊的被換掉了：比照「開新夥伴」清掉名冊裡舊的那一列，免得重開後名冊與設定檔同名兩位互撞
+                    if let Err(e) = pq::forget(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &old) {
+                        self.ctx.log(format!("acp: 補編號換掉了同名的舊夥伴「{name}」，但名冊舊列沒能清掉：{e}"));
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    self.ctx.log(format!("acp: 補編號後沒能載入「{name}」：{e}"));
+                    failed += 1;
+                }
             }
         }
-        if failed > 0 { Err(FILL_NOT_LOADED.into()) } else { Ok(()) }
+        if failed > 0 { Err(FILL_NOT_LISTED.into()) } else { Ok(()) }
     }
 
     /// 重啟建回是倒著做的：把這一批（清單第 `from` 位起）排回名冊順序
@@ -625,14 +636,15 @@ impl Engine for AcpEngine {
 
     fn fill_keyless(&self) -> Result<usize, String> {
         let log = self.ctx.log.clone();
-        let names = super::acp_admin::fill_keyless_config(&self.ctx.agents_file, &move |m| log(m))?;
-        if names.is_empty() {
+        let filled = super::acp_admin::fill_keyless_config(&self.ctx.agents_file, &self.ctx.work_dir, &move |m| log(m))?;
+        if filled.is_empty() {
             return Ok(0);
         }
-        let loaded = self.load_new_workers();
+        let loaded = self.load_new_workers(&filled);
+        // 送不出去＝接收端（橋）已經不在了，沒人需要被通知
         let _ = self.ctx.events.send(EngineEvent::RosterChanged);
         loaded?;
-        Ok(names.len())
+        Ok(filled.len())
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {

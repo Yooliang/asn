@@ -23,7 +23,7 @@ fn eenv(extra: &[(&str, &str)]) -> Vec<(String, String)> {
     v
 }
 
-fn worker(name: &str, protocol: &str, extra: Value) -> Value {
+pub(super) fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
         "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
@@ -35,14 +35,14 @@ fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     w
 }
 
-struct EH {
-    core: Core,
+pub(super) struct EH {
+    pub(super) core: Core,
     fr: FakeRelay,
     work: tempfile::TempDir,
     home: tempfile::TempDir,
     sessions: tempfile::TempDir,
     sink: Arc<FakeSink>,
-    set: Arc<EngineSet>,
+    pub(super) set: Arc<EngineSet>,
     rx: UnboundedReceiver<EngineEvent>,
     notices: Arc<Mutex<Vec<Notice>>>,
     logs: Arc<Mutex<Vec<String>>>,
@@ -84,7 +84,7 @@ async fn boot(fr: &FakeRelay, work: &Path, home: &Path, sessions: &Path, sink: A
     (core, set, rx, notices, logs)
 }
 
-async fn eh(agents: Option<Value>, env: &[(&str, &str)], spec: &str, claude: &[(&str, &str)]) -> EH {
+pub(super) async fn eh(agents: Option<Value>, env: &[(&str, &str)], spec: &str, claude: &[(&str, &str)]) -> EH {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();

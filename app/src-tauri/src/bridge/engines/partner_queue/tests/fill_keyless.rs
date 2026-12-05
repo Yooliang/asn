@@ -43,7 +43,7 @@ async fn _2702_補好編號但這次沒能放回名單_回專屬白話_設定已
     let (eng, seen, logs) = id_engine(work.path(), &env);
     wait_for(|| !seen.lock().unwrap().is_empty()).await;
     let err = eng.fill_keyless().unwrap_err();
-    assert!(err.starts_with("已補齊設定，但這次沒能把它們放回名單"), "{err}");
+    assert!(err.starts_with("已補齊設定，但這次沒能放回名單"), "{err}");
     assert!(!err.contains("沒有被改動"), "不是補編號失敗那種字串");
     let now = std::fs::read_to_string(work.path().join("agents.json")).unwrap();
     assert!(now != agents && eng.keyless().config.is_empty(), "設定已補好");
@@ -59,8 +59,70 @@ async fn _2702_補編號本身失敗_回白話原因_設定維持原樣() {
     let (eng, seen, _) = id_engine(work.path(), &env);
     std::fs::write(work.path().join("agents.json"), "{ 壞掉").unwrap();
     let err = eng.fill_keyless().unwrap_err();
-    assert!(err.starts_with("補編號沒有成功，設定沒有被改動"), "{err}");
+    assert!(err.starts_with("沒有補成功，原本的設定沒有被改動"), "{err}");
     assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), "{ 壞掉");
     let _ = seen;
+    eng.stop();
+}
+
+// 還原驗證：把 load_new_workers 的「只載入剛補的編號」過濾拿掉（改回所有有編號的），原本就有編號卻起不來的那位會再失敗一次，整個回「沒能放回名單」而紅
+#[tokio::test]
+async fn _2702_只載入剛補的_原本有編號卻起不來的不拖累這次() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let blocker = work.path().join("blocker");
+    std::fs::write(&blocker, "x").unwrap();
+    let bad_cwd = blocker.join("sub").to_string_lossy().replace('\\', "/");
+    let agents = json!({ "workers": [
+        { "name": "好的", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "key-1" },
+        { "name": "原本就起不來", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "key-2", "cwd": bad_cwd },
+        { "name": "新補的", "engine": "acp", "command": "x", "protocol": "acp" },
+    ] }).to_string();
+    std::fs::write(work.path().join("agents.json"), &agents).unwrap();
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    assert_eq!(eng.fill_keyless().unwrap(), 1, "補好 1 位、載入成功，不被原本起不來的那位拖成失敗");
+    wait_for(|| seen.lock().unwrap().iter().any(|(n, _)| n == "新補的")).await;
+    eng.stop();
+}
+
+// 還原驗證：把 load_new_workers 換掉舊夥伴後的 pq::forget 拿掉，名冊裡舊的那一列還在而紅
+#[tokio::test]
+async fn _2702_補編號換掉同名的舊夥伴_名冊舊列一併清掉() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let c = cwd.path().to_string_lossy().to_string();
+    std::fs::write(work.path().join("agents.json"), json!({ "workers": [{ "name": "同名", "engine": "acp", "command": "x", "protocol": "acp" }] }).to_string()).unwrap();
+    let roster = work.path().join(PARTNERS_FILE);
+    std::fs::write(&roster, json!({ "version": 1, "partners": [{ "name": "同名", "profile": "grok", "cwd": c, "worker_id": "old-key" }] }).to_string()).unwrap();
+    // 所有驅動都起不來：名冊裡那位變成「沒列出」，才會被同名的新編號換掉
+    let (eng, seen) = model_engine(work.path(), &env, Arc::new(AtomicBool::new(false)), true);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    for _ in 0..200 {
+        if eng.list().await.unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(read_partners(&roster).len(), 1, "前提：名冊有舊列");
+    assert_eq!(eng.fill_keyless().unwrap(), 1);
+    assert!(read_partners(&roster).iter().all(|p| p.3 != "old-key"), "名冊舊列要清掉：{:?}", read_partners(&roster));
+    eng.stop();
+}
+
+// 同名而且還在名單上：不換、不動名冊，回「沒能放回名單」
+#[tokio::test]
+async fn _2702_補編號撞到同名且在名單上的_不換掉它() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let agents = json!({ "workers": [
+        { "name": "同名", "engine": "acp", "command": "x", "protocol": "acp", "worker_id": "keep-1" },
+        { "name": "同名", "engine": "acp", "command": "y", "protocol": "acp" },
+    ] }).to_string();
+    std::fs::write(work.path().join("agents.json"), &agents).unwrap();
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    assert_eq!(eng.fill_keyless().unwrap(), 0, "同名重複的那筆載入器本來就不接受，不補");
+    assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), agents);
     eng.stop();
 }

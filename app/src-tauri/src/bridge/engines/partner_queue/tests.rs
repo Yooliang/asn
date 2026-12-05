@@ -6,7 +6,8 @@ use crate::launch::profiles::Profile;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-mod roster_read; mod fill_keyless;
+mod roster_read;
+mod fill_keyless;
 struct FakeEnv {
     allow: PathBuf,
     bin_ok: AtomicBool,
@@ -87,7 +88,7 @@ fn queue_line_model(profile: &str, name: &str, cwd: &Path, model: &str) -> Strin
     json!({ "profile": profile, "name": name, "cwd": cwd.to_string_lossy(), "model": model }).to_string()
 }
 
-/// 測試用驅動：start 可以先卡住（hold）、可以失敗（fail）；建驅動時把拿到的型號記下來
+/// 測試用驅動：start 可以先卡住（hold）、可以失敗（fail，像指令起不來：工作者變成不可用）；建驅動時把拿到的型號記下來
 struct ModelDriver {
     a: crate::bridge::engines::acp_worker::DriverArgs,
     alive: AtomicBool,
@@ -114,7 +115,7 @@ impl crate::bridge::engines::acp_worker::Driver for ModelDriver {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
             if self.fail {
-                return Err(crate::bridge::engines::acp_policy::WorkerError::new("crash", "測試：起不來"));
+                return Err(crate::bridge::engines::acp_policy::WorkerError { spawn_failed: true, ..crate::bridge::engines::acp_policy::WorkerError::new("crash", "測試：起不來") });
             }
             Ok(())
         })
@@ -505,8 +506,7 @@ async fn 重啟後依名冊建回_授權不成立的留在名冊不啟動並記_
 
 // ---- #2351：開夥伴開出的 Gemini 一律放行寫檔與執行指令，重開、換班接手後也一樣 ----
 
-use crate::bridge::engines::acp_worker::{Driver, DriverArgs, MakeDriver, TurnResult};
-use crate::bridge::engines::acp_policy::{Verdict, WorkerError};
+use crate::bridge::engines::{acp_policy::{Verdict, WorkerError}, acp_worker::{Driver, DriverArgs, MakeDriver, TurnResult}};
 
 /// 每次建驅動記一筆：這個驅動拿到的權限、放行旗標、agy 實際的命令列旗標、開場說明是否說唯讀
 #[derive(Clone, Debug)]

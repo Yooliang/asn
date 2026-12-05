@@ -2,25 +2,31 @@ use super::*;
 use crate::bridge::engines::acp_admin::keyless_list;
 use std::sync::Mutex;
 
-/// 假設定檔：BOM、兩格縮排、單行陣列、一筆有編號、一筆沒寫、一筆空字串、一筆關著沒編號、一筆單行物件沒編號；`nl` 是換行
+/// 假設定檔（載入器接受的真實形狀）：BOM、兩格縮排、單行陣列、一筆有編號、一筆沒寫、一筆空字串、一筆關著沒編號、一筆單行物件沒編號；`nl` 是換行
 fn agents_text(nl: &str) -> String {
     let rows = [
         r#"    {
       "name": "有編號",
+      "engine": "acp",
+      "command": "x",
       "args": ["--a", "--b"],
       "worker_id": "0123456789abcdef0123"
     }"#,
         r#"    {
       "name": "沒寫",
+      "engine": "acp",
+      "command": "x",
       "args": ["--x"]
     }"#,
         r#"    {
       "name": "空的",
+      "engine": "acp",
+      "command": "x",
       "worker_id": "",
       "label": "中文 \"引號\""
     }"#,
         r#"    { "name": "關著", "enabled": false }"#,
-        r#"    {"name":"單行"}"#,
+        r#"    {"name":"單行","engine":"acp","command":"x"}"#,
     ];
     format!("\u{feff}{{{nl}  \"workers\": [{nl}{}{nl}  ],{nl}  \"note\": 1.50{nl}}}{nl}", rows.map(|r| r.replace("\r\n", "\n").replace('\n', nl)).join(&format!(",{nl}")))
 }
@@ -33,7 +39,11 @@ fn bak_files(d: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(d).unwrap().flatten().map(|e| e.path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(FILL_BACKUP_PREFIX)).collect()
 }
 
-// 還原驗證：把 needs_worker_id 的「已有編號就不補」拿掉，有編號那筆的編號會被換掉而紅；把補的位置改成重寫整份 JSON，逐字比對會紅
+fn real_write(p: &Path, b: &[u8]) -> std::io::Result<()> {
+    crate::settings::atomic::write(p, b, crate::settings::atomic::SETTINGS)
+}
+
+// 還原驗證：把 plan_fills 的「已有編號就不補」拿掉，有編號那筆的編號會被換掉而紅；把補的位置改成重寫整份 JSON，逐字比對會紅
 #[test]
 fn _2702_只補缺的_補前補後只多編號這個鍵_其餘逐字相同() {
     for nl in ["\n", "\r\n"] {
@@ -41,14 +51,15 @@ fn _2702_只補缺的_補前補後只多編號這個鍵_其餘逐字相同() {
         let f = d.path().join("agents.json");
         let before = agents_text(nl);
         std::fs::write(&f, &before).unwrap();
-        let names = fill_keyless_config(&f, &quiet()).unwrap();
-        assert_eq!(names, vec!["沒寫".to_string(), "空的".to_string(), "單行".to_string()], "關著的與已有編號的不補");
+        let filled = fill_keyless_config(&f, d.path(), &quiet()).unwrap();
+        assert_eq!(filled.iter().map(|n| n.0.clone()).collect::<Vec<_>>(), vec!["沒寫".to_string(), "空的".to_string(), "單行".to_string()], "關著的與已有編號的不補");
         let after = std::fs::read_to_string(&f).unwrap();
         let v: Value = serde_json::from_str(after.trim_start_matches('\u{feff}')).unwrap();
         let w = v["workers"].as_array().unwrap();
         assert_eq!(w[0]["worker_id"], "0123456789abcdef0123", "有編號的不動");
         assert!(w[3].get("worker_id").is_none(), "關著的不動");
         let ids: Vec<String> = [1, 2, 4].iter().map(|i| w[*i]["worker_id"].as_str().unwrap().to_string()).collect();
+        assert_eq!(ids, filled.iter().map(|n| n.1.clone()).collect::<Vec<_>>(), "回傳的編號就是寫進去的編號");
         assert!(ids.iter().all(|i| i.len() == 20 && i.chars().all(|c| c.is_ascii_hexdigit())), "{ids:?}");
         assert!(ids[0] != ids[1] && ids[1] != ids[2], "各筆編號不同");
         // 把新加的那幾處倒回去，必須和補前逐字相同（BOM、縮排、換行、單行陣列、數字寫法都在）
@@ -59,24 +70,83 @@ fn _2702_只補缺的_補前補後只多編號這個鍵_其餘逐字相同() {
     }
 }
 
+// 還原驗證：把 plan_fills 的 normalize_worker 判斷拿掉（回到只看有沒有編號），缺 command／engine 不對／名字不合規／同名重複的也會被補與計數而紅
+#[test]
+fn _2702_載入器不接受的條目不補_也不計數() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    let text = r#"{"workers":[
+  {"name":"缺指令","engine":"acp"},
+  {"name":"引擎不對","engine":"codex","command":"x"},
+  {"name":"-壞名","engine":"acp","command":"x"},
+  {"name":"甲","engine":"acp","command":"x"},
+  {"name":"甲","engine":"acp","command":"y"},
+  {"name":"乙","engine":"acp","command":"x"},
+  {"name":"丙","engine":"acp","command":"x","worker_id":"has-key"},
+  {"name":"丙","engine":"acp","command":"y"}
+]}"#;
+    std::fs::write(&f, text).unwrap();
+    let before: Value = serde_json::from_str(text).unwrap();
+    let filled = fill_keyless_config(&f, d.path(), &quiet()).unwrap();
+    assert_eq!(filled.iter().map(|n| n.0.as_str()).collect::<Vec<_>>(), vec!["甲", "乙"], "只補載入器會接受的、缺編號的；回傳數字就是 2");
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    for i in [0, 1, 2, 4, 6, 7] {
+        assert_eq!(after["workers"][i], before["workers"][i], "workers[{i}] 一個字都不動");
+    }
+    assert_eq!(after["workers"][3]["worker_id"], filled[0].1.as_str());
+    assert_eq!(after["workers"][5]["worker_id"], filled[1].1.as_str());
+}
+
+// 還原驗證：把掃描器的字串略過（json_skip_str）或巢狀深度計算改壞、或 members 取第一個而不是最後一個 worker_id，這支會紅（讀回與預期不一致、或補到錯的位置）
+#[test]
+fn _2702_掃描器_字串含括號_巢狀值_非物件項_重複鍵_轉義鍵名() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    let text = r#"{"note":{"workers":[{"name":"假的"}]},
+ "workers":[
+  1, "字串", null, [ {"name":"陣列裡"} ],
+  {"name":"括號","engine":"acp","command":"x","label":"}{ ]\" [ {","permissions":{"write":{"deep":[1,{"a":"}"}]}}},
+  {"name":"重鍵","engine":"acp","command":"x","worker_id":"","worker_id":""},
+  {"name":"轉義","engine":"acp","command":"x","worker_id":""},
+  {"name":"非字串","engine":"acp","command":"x","worker_id":5},
+  {"name":"空物件的前一筆","engine":"acp","command":"x"},
+  {}
+ ]}"#;
+    std::fs::write(&f, text).unwrap();
+    let before: Value = serde_json::from_str(text).unwrap();
+    let filled = fill_keyless_config(&f, d.path(), &quiet()).unwrap();
+    assert_eq!(filled.iter().map(|n| n.0.as_str()).collect::<Vec<_>>(), vec!["括號", "重鍵", "轉義", "非字串", "空物件的前一筆"]);
+    // 預期由補前解析的結果獨立算出：只有這五筆多了（或換了）worker_id，其餘（含第一個假的 workers、非物件項、空物件）逐筆相同
+    let mut want = before.clone();
+    for (i, (_, id)) in [4usize, 5, 6, 7, 8].into_iter().zip(&filled) {
+        want["workers"][i]["worker_id"] = Value::String(id.clone());
+    }
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(after, want);
+    // 改動只出現在那五筆裡：假的 workers 與開頭的非物件項原文逐字不動
+    let now = std::fs::read_to_string(&f).unwrap();
+    assert!(now.starts_with("{\"note\":{\"workers\":[{\"name\":\"假的\"}]},\n \"workers\":[\n  1, \"字串\", null, [ {\"name\":\"陣列裡\"} ],"), "{now}");
+    assert!(now.ends_with("  {}\n ]}"), "{now}");
+}
+
 // 還原驗證：沒有缺的時照樣備份，這支會紅
 #[test]
 fn _2702_備份是改前的內容_沒有缺的不建備份_重複按不再改檔() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("agents.json");
-    let full = r#"{"workers":[{"name":"甲","worker_id":"k1"}]}"#;
+    let full = r#"{"workers":[{"name":"甲","engine":"acp","command":"x","worker_id":"k1"}]}"#;
     std::fs::write(&f, full).unwrap();
-    assert!(fill_keyless_config(&f, &quiet()).unwrap().is_empty());
+    assert!(fill_keyless_config(&f, d.path(), &quiet()).unwrap().is_empty());
     assert!(bak_files(d.path()).is_empty(), "沒有缺的不建備份");
     assert_eq!(std::fs::read_to_string(&f).unwrap(), full);
     let before = agents_text("\n");
     std::fs::write(&f, &before).unwrap();
-    assert_eq!(fill_keyless_config(&f, &quiet()).unwrap().len(), 3);
+    assert_eq!(fill_keyless_config(&f, d.path(), &quiet()).unwrap().len(), 3);
     let baks = bak_files(d.path());
     assert_eq!(baks.len(), 1);
     assert_eq!(std::fs::read_to_string(&baks[0]).unwrap(), before, "備份是改前的原文");
     let after = std::fs::read_to_string(&f).unwrap();
-    assert!(fill_keyless_config(&f, &quiet()).unwrap().is_empty(), "第二次 0 筆");
+    assert!(fill_keyless_config(&f, d.path(), &quiet()).unwrap().is_empty(), "第二次 0 筆");
     assert_eq!(std::fs::read_to_string(&f).unwrap(), after, "檔案不再變");
     assert_eq!(bak_files(d.path()).len(), 1, "第二次不再備份");
     let none = d.path().join("acp-partners.json");
@@ -88,9 +158,17 @@ fn _2702_備份是改前的內容_沒有缺的不建備份_重複按不再改檔
 fn _2702_寫壞或寫失敗時還原_檔案與補前逐字相同_白話原因_log有原文() {
     let before = agents_text("\n");
     type W = Box<dyn Fn(&Path, &[u8]) -> std::io::Result<()>>;
-    let bad: [(&str, W, &str); 3] = [
+    let bad: [(&str, W, &str); 4] = [
         ("寫出壞 JSON", Box::new(|p, _| std::fs::write(p, "{壞")), FILL_RESTORED),
         ("寫出合法但內容不對", Box::new(|p, _| std::fs::write(p, r#"{"workers":[]}"#)), FILL_RESTORED),
+        ("編號插錯位置但仍是合法 JSON", Box::new(|p, b| {
+            // 把補上的編號在兩筆之間對調：JSON 合法、筆數一樣，只有「誰拿到哪個編號」不對
+            let mut v: Value = serde_json::from_str(String::from_utf8_lossy(b).trim_start_matches('\u{feff}')).unwrap();
+            let (a, c) = (v["workers"][1]["worker_id"].clone(), v["workers"][2]["worker_id"].clone());
+            v["workers"][1]["worker_id"] = c;
+            v["workers"][2]["worker_id"] = a;
+            std::fs::write(p, v.to_string())
+        }), FILL_RESTORED),
         ("寫到一半失敗", Box::new(|p, b| {
             std::fs::write(p, &b[..b.len() / 2])?;
             Err(std::io::Error::other("磁碟滿了"))
@@ -101,7 +179,7 @@ fn _2702_寫壞或寫失敗時還原_檔案與補前逐字相同_白話原因_lo
         let f = d.path().join("agents.json");
         std::fs::write(&f, &before).unwrap();
         let logs = Mutex::new(vec![]);
-        let e = fill_with(&f, &|m| logs.lock().unwrap().push(m), &*w).unwrap_err();
+        let e = fill_with(&f, d.path(), &|m| logs.lock().unwrap().push(m), &*w, &backup_agents).unwrap_err();
         assert_eq!(e, screen, "{label}");
         assert!(!e.contains("agents") && !e.contains(".json") && !e.contains(d.path().to_str().unwrap()), "畫面字串不含檔名：{e}");
         assert_eq!(std::fs::read_to_string(&f).unwrap(), before, "{label}：還原後與補前逐字相同");
@@ -114,10 +192,45 @@ fn _2702_寫壞或寫失敗時還原_檔案與補前逐字相同_白話原因_lo
     let f = d.path().join("agents.json");
     std::fs::write(&f, "{壞").unwrap();
     let logs = Mutex::new(vec![]);
-    assert_eq!(fill_keyless_config(&f, &|m| logs.lock().unwrap().push(m)).unwrap_err(), FILL_FAILED);
+    assert_eq!(fill_keyless_config(&f, d.path(), &|m| logs.lock().unwrap().push(m)).unwrap_err(), FILL_FAILED);
     assert_eq!(std::fs::read_to_string(&f).unwrap(), "{壞");
     assert!(logs.lock().unwrap()[0].contains("不是合法的 JSON"));
     assert!(bak_files(d.path()).is_empty());
+}
+
+// 還原驗證：把寫入失敗分支的「原檔沒動就直接回 FILL_FAILED」拿掉（一律走還原），這支會紅：原檔沒動卻被當成「已還原」、log 也多一行還原
+#[test]
+fn _2702_寫入失敗但原檔沒動_回補失敗不還原() {
+    let before = agents_text("\n");
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    std::fs::write(&f, &before).unwrap();
+    let logs = Mutex::new(vec![]);
+    let e = fill_with(&f, d.path(), &|m| logs.lock().unwrap().push(m), &|_, _| Err(std::io::Error::other("檔案被占用")), &backup_agents).unwrap_err();
+    assert_eq!(e, FILL_FAILED);
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), before);
+    let logs = logs.lock().unwrap();
+    assert!(logs.len() == 1 && logs[0].contains("檔案被占用") && !logs[0].contains("已用改前內容還原"), "{logs:?}");
+}
+
+// 還原驗證：把 fill_with 裡備份失敗就停的 `Err(e) => return fail(...)` 改成忽略錯誤，會寫檔而紅
+#[test]
+fn _2702_備份失敗就不改檔() {
+    let before = agents_text("\n");
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    std::fs::write(&f, &before).unwrap();
+    let wrote = Mutex::new(false);
+    let logs = Mutex::new(vec![]);
+    let w = |p: &Path, b: &[u8]| {
+        *wrote.lock().unwrap() = true;
+        real_write(p, b)
+    };
+    let e = fill_with(&f, d.path(), &|m| logs.lock().unwrap().push(m), &w, &|_, _| Err("備份寫不出來（測試）".to_string())).unwrap_err();
+    assert_eq!(e, FILL_FAILED);
+    assert!(!*wrote.lock().unwrap(), "備份失敗不准寫檔");
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), before);
+    assert!(logs.lock().unwrap()[0].contains("備份寫不出來"));
 }
 
 #[test]
@@ -125,8 +238,8 @@ fn _2702_備份只留最近幾份() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("agents.json");
     for _ in 0..6 {
-        std::fs::write(&f, r#"{"workers":[{"name":"甲"}]}"#).unwrap();
-        fill_keyless_config(&f, &quiet()).unwrap();
+        std::fs::write(&f, r#"{"workers":[{"name":"甲","engine":"acp","command":"x"}]}"#).unwrap();
+        fill_keyless_config(&f, d.path(), &quiet()).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(3));
     }
     assert_eq!(bak_files(d.path()).len(), FILL_BACKUPS_KEEP);
