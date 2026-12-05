@@ -60,7 +60,7 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.match(base, /\.usage-recalc\{[^}]*flex:none[^}]*width:24px;height:24px/)
   assert.match(base, /\.usage-acct\{[^}]*flex:1 1 0;min-width:0/); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
   assert.doesNotMatch(base, /usage-bad-desk/)
-  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;line-height:16px;/, '膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;/, '到上限的膠囊內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
+  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;line-height:16px;/, '到了自動交接那一輪的膠囊：內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
   assert.match(base, /\.usage-tokens>\.usage-meter\.is-pending\{width:34px;height:9px/, '計算中累積欄只放一小段灰膠囊，不是會伸展的灰條')
   assert.match(css, /\.m-body \.usage-bar\{[^}]*--usage-w-compact:34px;--usage-w-tokens:10ch/); assert.match(css, /\.m-body \.usage-ctx\{flex:1 1 0;width:auto;min-width:112px\}/)
   assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')

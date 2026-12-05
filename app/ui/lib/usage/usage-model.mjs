@@ -3,7 +3,7 @@
 //   { has, keptOld（本機重算沒讀到舊對話檔、沿用存值）, account: { vendor, email } | null, ctxPct, compact, compactLimit, tokens: { total, here, before, sub, cacheRead } | null,
 //     ageSec（後台算好的「距今幾秒」，不用這台電腦的時鐘）, device, calc: 'idle' | 'running' | 'failed', calcError }
 // 帳號信箱不由後台的用量帶：呼叫端從既有的帳號對照查出來，用 account 參數傳進來（沒有就不顯示，不寫死）。
-// 規則（議題 #2708，不在這裡改）：內容用量長條 70% 以下綠、70～89% 黃、90% 以上紅，數字照寫；壓縮次數「到了自動交接的輪」換琥珀色底（輪數＝已壓縮次數＋1 ≥ 設定的 N，與自動交接同一個規則，見 compactRound）；
+// 規則（議題 #2708，不在這裡改；唯獨壓縮次數的琥珀色已和議題字面不同：議題寫「到 N 次」，#2709 併入後改成「壓縮過 N-1 次起亮」，以 compactRound 為準）：內容用量長條 70% 以下綠、70～89% 黃、90% 以上紅，數字照寫；壓縮次數「到了自動交接的輪」換琥珀色底（輪數＝已壓縮次數＋1 ≥ 設定的 N，與自動交接同一個規則，見 compactRound）；
 // 累積 token 以「N 萬」顯示；超過暫定 30 分鐘沒更新只讓重新計算鈕變黃加小黃點；沒有用量資料（Codex、Gemini）不放空欄位、不放 0。
 
 import { fmtTokens as baseTokens } from '../account/usage.mjs'

@@ -324,7 +324,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-ctx{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-meter) + var(--usage-in) + var(--usage-w-pct))}
 .usage-ctx b{flex:none;width:var(--usage-w-pct);text-align:right}
 .usage-compact{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-compact))}
-.usage-compact b{flex:none;box-sizing:border-box;padding:0;border:0;border-radius:999px;line-height:18px;text-align:center}   /* 一般：數字貼圖示（設計稿 5px）；膠囊的內縮只在到上限時才有 */
+.usage-compact b{flex:none;box-sizing:border-box;padding:0;border:0;border-radius:999px;line-height:18px;text-align:center}   /* 一般：數字貼圖示（設計稿 5px）；膠囊的內縮只在到了自動交接那一輪（.is-hot）才有 */
 .usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens))}
 .usage-tokens>b,.usage-tokens>.usage-ph{flex:1 1 auto;min-width:0;text-align:left}
 .usage-item b{font-weight:600;color:var(--fg)}

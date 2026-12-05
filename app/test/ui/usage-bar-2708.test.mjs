@@ -271,6 +271,14 @@ test('舊記錄已不在這台電腦（kept_old）：資料留著，但浮層與
   try {
     for (const m of [d, s, n]) { assert.equal(m.find('.usage-kept-old'), null); assert.doesNotMatch(m.find('.usage-pop, .usage-sheet')?.textContent ?? '', /舊記錄|沿用/) }
     assert.equal(v.tokens.keptOld, undefined, '備註字從畫面資料拿掉')
+    // 鑑別力：標了 kept_old 與沒標的，浮層與抽屜整段畫面逐字一樣（有人把備註節點加回來，不管 class 與字怎麼寫都會紅）
+    const v0 = view(F({}, U({ keptOld: false })))
+    const [d0, s0] = [mountComponent(UsageBar, { view: v0 }), mountComponent(UsageSheet, { view: v0 })]
+    try {
+      const norm = el => el.container.innerHTML.replace(/usage-hover-\d+/g, 'usage-hover-N')   // 停住提示的序號每次掛載遞增，不算內容
+      assert.equal(norm(d), norm(d0), '電腦：有沒有標 kept_old 畫面一樣')
+      assert.equal(norm(s), norm(s0), '手機抽屜：有沒有標 kept_old 畫面一樣')
+    } finally { d0.unmount(); s0.unmount() }
   } finally { d.unmount(); s.unmount(); n.unmount() }
 })
 
