@@ -55,6 +55,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/engines/pi_control.rs", 1),  // pi-control 請求／結果佇列（給 pi 擴充讀；R 丙）
     ("bridge/forward_selftest.rs", 3),    // 自我測試產生的 sender-settings.json、recv-settings.json 兩個檔（給 claude --settings 讀的產生檔，R54；同一行兩處，以前只算一次）；第 3 處是 SELFTEST_FILE 常數的讀寫（#2232 B 常數追蹤新增，自我測試結果＝狀態）
     ("bridge/rooms.rs", 2),                // rooms-held.json（佇列）、rooms-cursor.json（游標，Node 橋共用格式）
+    ("bridge/usage_totals.rs", 1),         // usage-totals.json：夥伴累積 token 帳（丙組狀態；寫入走 atomic::write(STATE)，壞檔改名備份；#2708）
     // ---- #2232 B 擴大規則（檔名常數、File::open／fs::read／rename 等）新掃出的命中；逐一看過都是狀態／佇列／憑證／標記檔，沒有「設定類該走共用層卻沒走」的，所以沒有「待搬」項 ----
     ("bridge/core/outbox.rs", 1),         // OUTBOX_FILE reply-outbox.json：待重送的回信佇列（丙組）。實際計到的只有 1 處：load_with 裡「改名失敗」那句 log 訊息用到 OUTBOX_FILE，且緊鄰標記檔的 read_to_string；真正讀寫寄件匣的地方是用 file 變數（先 join(OUTBOX_FILE) 再傳），守門追不到（已知限制 7）
     ("bridge/core/upstream_retry.rs", 1), // RETRY_FILE retry-pending.json：上游重試佇列（丙組）

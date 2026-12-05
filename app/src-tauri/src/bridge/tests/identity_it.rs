@@ -234,3 +234,56 @@ mod keyed_it;
 mod bad_copy_it;
 mod vet_it;
 mod launch_it;
+
+/// #2708：名單同步帶用量列（欄位 usage）；沒有這個視窗的用量就不多這個欄位。兩件事放同一支測試，因為公布的列是全域的、不能和別支並行
+#[cfg(all(feature = "gui", desktop))]
+#[tokio::test]
+async fn 名單同步帶用量列_沒有就不多欄位() {
+    use crate::bridge::usage_totals::{set_published_for_test, WindowRow, PUBLISHED_TEST_LOCK};
+    let _only_one = PUBLISHED_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let row = |sid: &str| WindowRow { session_id: sid.into(), new_tokens: 11, output_tokens: 22, cache_read_tokens: 33, sub_tokens: 4, compact: Some(2), age_s: 0 };
+    let rig = Rig::new(ok());
+    let mut core = rig.core(T0);
+    set_published_for_test(T0, vec![row("sess-other-0000")]);
+    core.refresh_roster(T0).await;
+    let last = || rig.fr.st.lock().unwrap().partner_posts.last().cloned().expect("送過夥伴同步");
+    assert!(last().get("usage").is_none(), "不是名單上的視窗，不帶");
+    set_published_for_test(T0, vec![row(SID), row("sess-other-0000")]);
+    core.refresh_roster(T0 + 1).await;
+    let u = last()["usage"].clone();
+    assert_eq!(u, json!([{"session_id": SID, "new_tokens": 11, "output_tokens": 22, "cache_read_tokens": 33, "sub_tokens": 4, "compact": 2, "age_s": 0}]));
+    set_published_for_test(0, vec![]);
+}
+
+/// #2708：名單帶出用量要節流（同一輪巡檢的數字不重送，換新一輪或滿 55 秒才送），
+/// 而且用量變了不會讓本機監看多送一次名單（用量不進指紋）
+#[cfg(all(feature = "gui", desktop))]
+#[tokio::test]
+async fn 名單帶用量節流_且用量變了不多送名單() {
+    use crate::bridge::usage_totals::{set_published_for_test, WindowRow, PUBLISHED_TEST_LOCK};
+    let _only_one = PUBLISHED_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let row = |out: u64| WindowRow { session_id: SID.into(), new_tokens: 1, output_tokens: out, cache_read_tokens: 0, sub_tokens: 0, compact: Some(0), age_s: 0 };
+    let rig = Rig::new(ok());
+    let mut core = rig.core(T0);
+    let last = || rig.fr.st.lock().unwrap().partner_posts.last().cloned().expect("送過夥伴同步");
+    set_published_for_test(T0, vec![row(1)]);
+    core.refresh_roster(T0).await;
+    assert!(last().get("usage").is_some(), "第一次要帶");
+    core.refresh_roster(T0 + 1_000).await;
+    assert!(last().get("usage").is_none(), "同一輪、不到 55 秒：不重送");
+    set_published_for_test(T0 + 2_000, vec![row(2)]);
+    core.refresh_roster(T0 + 2_000).await;
+    assert_eq!(last()["usage"][0]["output_tokens"], 2, "巡檢換了新一輪：送新的");
+    core.refresh_roster(T0 + 2_000 + 56_000).await;
+    assert!(last().get("usage").is_some(), "滿 55 秒：再送一次");
+    // 只改用量內容：本機監看不會因此多送名單或夥伴同步
+    let counts = || {
+        let st = rig.fr.st.lock().unwrap();
+        (st.rosters.len(), st.partner_posts.len())
+    };
+    let before = counts();
+    set_published_for_test(T0 + 70_000, vec![row(99)]);
+    assert!(!core.watch_local(T0 + 70_000).await);
+    assert_eq!(counts(), before, "只改用量內容不會多送名單或夥伴同步");
+    set_published_for_test(0, vec![]);
+}

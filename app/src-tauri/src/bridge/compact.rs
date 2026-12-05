@@ -151,8 +151,9 @@ pub fn environ_has_custom_config(bytes: &[u8]) -> bool {
     bytes.split(|b| *b == 0).any(|kv| kv.strip_prefix(b"CLAUDE_CONFIG_DIR=").is_some_and(|v| !v.is_empty()))
 }
 
-/// 這個視窗是不是可能用自訂設定資料夾。ASN 讀不到別的程序在 Windows 上的環境變數，所以保守：任何一個來源看得到就算——
-/// ASN 自己的環境（ASN 開的視窗繼承它）、視窗與它外殼的命令列、Linux 上視窗自己的環境
+/// 這個視窗是不是可能用自訂設定資料夾：**看得到才算自訂，看不到就當一般設定**——任何一個來源看得到就算：
+/// ASN 自己的環境（ASN 開的視窗繼承它）、視窗與它外殼的命令列、Linux 上視窗自己的環境。
+/// ASN 讀不到別的程序在 Windows 上的環境變數，所以「視窗自己的環境偷偷設了」在 Windows 上看不到、會被當一般設定（殘留風險）
 pub fn window_custom_config(asn_env: bool, cmdlines: &[String], environ: Option<&[u8]>) -> bool {
     window_custom_reason(asn_env, cmdlines.iter().enumerate().map(|(i, c)| (i, c.as_str())), environ).is_some()
 }
@@ -526,6 +527,11 @@ pub fn take_manual() -> Vec<String> {
 
 pub fn publish_view(v: SessionIdTable<RowView>) {
     *VIEW.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
+}
+
+/// 這個視窗目前數到的壓縮次數；橋還沒數過回 None（不是 0：畫面要顯示「—」，不能寫成「壓縮 0」）
+pub fn count_of(sid: &str) -> Option<u32> {
+    VIEW.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(sid)).map(|r| r.count)
 }
 
 /// 工作管理員用：給一列 Claude 視窗（sessionId）取它的壓縮次數與狀態；還沒數過回 None（畫面顯示「—」）

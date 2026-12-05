@@ -30,6 +30,9 @@ pub mod procscan;
 pub mod roster;
 pub mod roster_health;
 pub mod slash;
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+pub mod usage_totals;
 pub mod rooms;
 pub mod worker;
 

@@ -85,6 +85,9 @@ import { useChats } from './use-chats.mjs'
 import { usePeersSettings } from './use-peers-settings.mjs'
 import { useAccountSwitch } from './use-account-switch.mjs'
 import { useOpsRequests } from './use-ops-requests.mjs'
+import { useUsageSheet } from './use-usage-sheet.mjs'
+import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
+import { UsageIcon, UsageSheet } from '../../lib/usage/usage-bar.mjs'
 
 const { createApp, reactive, ref, computed, watch } = Vue
 
@@ -128,7 +131,7 @@ const app = createApp({
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,
       loginOpenPage, loginAsk, loginNo, loginYes, loginClose, acctBackToList, acctShowBack, acctAskRemove,
       acctRemoveText, acctRemoveNow, acctRestore, acctDrag, acctMove, gripDown, gripMove, gripUp, gripKey,
-      startAcctSwitch, acctBackToPick, submitAcct, bindLate: bindLate3
+      startAcctSwitch, acctBackToPick, submitAcct, acctRoster, bindLate: bindLate3
     } = useAccountSwitch({
       groups, back, fourthPage, kp, loadKnown, reaccept, dn, vp, replaceFlow, openLoginPage, askBeforeLeave,
       lchData, lchCtx, loadLaunchers, openLaunch
@@ -149,6 +152,8 @@ const app = createApp({
       closeLaunch, reloginDrawer
     })
     bindLate1({ opsFriend, opsItems, openRowMenu, openOps, pickOp })
+    const usageAccount = f => usageAccountOf(f, acctRoster.value)   // 用量列的帳號信箱：查既有帳號列表，查不到走「帳號不明」
+    const { usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, recalcUsage, usageBar, setUsageBar, USAGE_TEXT } = useUsageSheet({ chatFriend, chatPaneEl })
     bindLate3({ pqDeviceName })
     // 名單第三行「最後一句話」：本機有記錄就用；沒有的（例如剛裝）向後台補一次往來（每位最多一次、依畫面順序、慢慢來、整個執行期有上限），補到的記錄存在本機當快取
     const lastOf = id => lastMap[id] ?? ''
@@ -318,7 +323,7 @@ const app = createApp({
       pq, PERMREQ_TEXT, permSegs, permOpts, permRisk, permTrunc, permHold, permPress, permHoldStart, permHoldKey, permReqTitle, permShownTitle, permHeld, HELD_HINT, decidePermReq, laterPermReq,
       tq, TERMREQ_TEXT, tqCountdown, decideTermReq, laterTermReq,
       peerBlockedLayout, caps, KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,
-      avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl, onPhotoViewer, headTerm, toggleHeadTerm, headWake, chatOffline, lineChat, offlineOpen, toggleOffline, closeOffline, chatLog, opsItems, opsRows, opsView, opsAcp, opsAcpNote, opsAcpReading, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, ops, opsText, opsTitle, opsModels, opsModelNote, opsIsPi, opsPiNote, opsPiChoices, opsBanner, openOps, pickOp, submitOp, retryInfo, OP_PROGRESS_TEXT, holdRun, releaseRun, setArchived, photoApi, emo, groupHeading, statusNote,
+      usageAccount, usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, recalcUsage, usageBar, setUsageBar, USAGE_TEXT, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl, onPhotoViewer, headTerm, toggleHeadTerm, headWake, chatOffline, lineChat, offlineOpen, toggleOffline, closeOffline, chatLog, opsItems, opsRows, opsView, opsAcp, opsAcpNote, opsAcpReading, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, ops, opsText, opsTitle, opsModels, opsModelNote, opsIsPi, opsPiNote, opsPiChoices, opsBanner, openOps, pickOp, submitOp, retryInfo, OP_PROGRESS_TEXT, holdRun, releaseRun, setArchived, photoApi, emo, groupHeading, statusNote,
       GUIDE_TEXT, guideNode, guideOn, guideReshow, guideRowList, guideHintView, setGuideHidden, guideAct, guideSite,
       setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctSwitchOn, acctCanSwitchTo, ACCT_TABS, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctLoginTargets, acctLoginPress, acctLoginLostOf, acctLoginNotices, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, openAcctDevice, gripDown, gripMove, gripUp, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, acctView, acctConfirm, ACCT_TEXT, acctTitle, acctHead, vendorIconSvg, acctKeys, openAcct, startAcctSwitch, acctBackToPick, submitAcct, PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
       PARTNER_NAME_MAX, lch, lchData, lchDevices, lchElig, lchFormErr, lchChoices, lchVendors, lchRow, lchAuto, lchPi, lchModel, reloadLchModels, pickLaunchVendor, PI_REMOTE_VERSION_NOTE, lchStep2, lchTitle, lchCanNext, nextLaunch, closeLaunch, openLaunch, pickLaunchDevice, submitLaunch, openLaunched,
@@ -336,6 +341,8 @@ app.component('pin-dot', PinDot)
 app.component('asn-notice-list', AsnNoticeList)   // 通知分頁最上面的本機通知（還沒更新的電腦上的夥伴）
 app.component('new-guide-card', NewGuideCard)
 app.component('group-sheet', GroupSheet)
+app.component('usage-sheet', UsageSheet)
+app.component('usage-icon', UsageIcon)
 app.component('onboard-card', OnboardCard)
 app.component('guide-doc', GuideDoc)
 app.component('line-icon', LineIcon)

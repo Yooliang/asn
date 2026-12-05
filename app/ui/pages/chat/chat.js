@@ -12,7 +12,8 @@ import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
 import { CALL_BEAT_MS } from '../../lib/call/call-beats.mjs'
-import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, photoApi, resizeFrom, shotApi, termViewApi, transport } from '../../lib/core/tauri.mjs'
+import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
+import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, photoApi, resizeFrom, shotApi, termViewApi, transport, usageApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'chat' })
@@ -59,6 +60,10 @@ const app = createApp({
       if (active) callTimer = setInterval(() => emit('asn:call', { id, active: true }), CALL_BEAT_MS)
     }
     const selfNode = computed(() => snap.value?.selfNode ?? '')
+    // 用量列（#2708）：帳號信箱與自動交接次數上限由名單視窗算好、跟名單快照一起送來（同一份名冊查詢 usageAccountOf），這裡不另讀名冊；
+    // 本機自訂資料夾旗標只在視窗內合併後的夥伴上、快照看不到，所以交給 usageAccountFromShare 先看旗標再看快照
+    const usageAccount = fr => usageAccountFromShare(fr, snap.value?.usageAccounts)
+    const compactLimit = computed(() => snap.value?.compactLimit ?? null)
     // 往上捲到頂載入更舊的信：請名單視窗的樞紐代跑，等它回報（它補進記錄的更新會先經 asn:log 到這裡）
     // opts.toSeq：群組訊息編號點了、往前補載到那一則（#1530）
     const loadOlder = (fid, opts) => new Promise(resolve => {
@@ -97,7 +102,7 @@ const app = createApp({
       cards,
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, transport, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, plain, ctl, RESIZE_DIRS, resizeFrom,
+      skin, termViewApi, eventHub, callState, f, roster, me, transport, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, plain, ctl, RESIZE_DIRS, resizeFrom,
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),
       attach,

@@ -60,6 +60,7 @@ export function useAccountSwitch({
     // 讀不到沿用上一次讀成功的，從沒成功過才是 null（畫面退回各台自己回報的）
     const acctRoster = ref(null)
     const loadRoster = async () => { acctRoster.value = await fetchRoster(acctTransport.acctRoster, undefined, acctRoster.value) }
+    void loadRoster()   // 對話底部用量列的帳號信箱也查這份列表（#2708），不能等開了帳號頁才讀
     setInterval(() => { if (fourthPage.value?.kind === 'acct' && document.visibilityState === 'visible') void loadRoster() }, ROSTER_POLL_MS)
     const acctMy = computed(() => acctRosterView(acctRoster.value, { friends: friends.value, nodeNames: nodeNames.value, selfNode: info.node }))
     const cloudMem = ref(loadCloudNodes())   // 本機記住「上次判成雲端」的節點，離線時標示才不會消失
@@ -441,7 +442,7 @@ export function useAccountSwitch({
     }
     const bindLate = v => { ({ pqDeviceName = pqDeviceName } = v) }
     return {
-      acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
+      acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, acctView, acctConfirm, openAcct, openAcctDevice,
       openAcctInfo, setAcctTab, acctCanSwitchTo, acctSwitchOn, acctDevRows, acctLoginLostOf,

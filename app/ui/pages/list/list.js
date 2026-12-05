@@ -44,10 +44,11 @@ import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../
 import { TERM_CLOSE_NOTE, entryLabel } from '../../lib/term/term-chat.mjs'
 import { ruleSegments as ruleSegs } from '../../lib/notice/perm-ask.mjs'
 import { HOLD_TIP } from '../../lib/partner/partner-notice.mjs'
+import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../../lib/term/term-panel.mjs'
 import {
   RESIZE_DIRS, cliLoginApi, ctl, emit, invoke, linkApi, photoApi, remoteInputApi, resizeFrom, shellApi,
-  shotApi, store, termViewApi, transport
+  shotApi, store, termViewApi, transport, usageApi
 } from '../../lib/core/tauri.mjs'
 import { RosterFailBar } from '../../lib/roster/roster-fail-bar.mjs'
 import { SysAlertBar } from '../../lib/notice/sys-alert-bar.mjs'
@@ -100,7 +101,7 @@ import {
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn,
   requestRemoteUpdate, retryPartnerSync, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
-  rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui
+  rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
 } from './core-roster.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, beingViewed, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
@@ -182,6 +183,21 @@ const app = createApp({
     }))
     // 設定「設備與帳號」最上面的「我的帳號」：後台讀不到時是 null，不顯示這一區
     const myAccounts = computed(() => rosterView(accounts.state.roster, { nodeLabel: rosterNodeLabel.value }))
+    // 對話底部用量列（#2708）：帳號信箱查既有帳號列表（還沒讀到就先讀一次）、自動交接次數讀本機設定（設定還沒讀到或關掉就不亮琥珀）
+    void accounts.refreshRoster()
+    const usageAccount = f => usageAccountOf(f, accounts.state.roster)
+    const compactLimit = computed(() => (bridge.shown && bridge.compactHandoff ? bridge.compactN : null))
+    // 獨立對話視窗沒有名冊：名冊或名單或交接次數一變，就把每位夥伴的帳號與次數上限放進名單快照送過去
+    // 注意：sync() 自己會重新指派 friends，所以這裡只在算出來的內容真的變了才送，否則 sync → friends 變 → 再 sync 會無限迴圈（CI 的名單頁端到端測試因此全逾時）
+    let usageShareKey = JSON.stringify(usageShare.value)
+    watch([friends, () => accounts.state.roster, compactLimit], () => {
+      const next = { accounts: Object.fromEntries(friends.value.map(f => [f.id, usageAccountOf(f, accounts.state.roster)]).filter(([, a]) => a)), compactLimit: compactLimit.value }
+      const key = JSON.stringify(next)
+      if (key === usageShareKey) return
+      usageShareKey = key
+      usageShare.value = next
+      sync()
+    })
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     void quotaReaders.load()
     // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
@@ -374,7 +390,7 @@ const app = createApp({
       reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, rosterFail, retryRoster, sysAlert, retrySysAlert, partnerSync, retryPartnerSync, localNotices, localConfirm, dismissLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
       contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
-      openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, sendTo: sendMsg, nudgeTo, sendAttachTo, loadOlder, photoApi, shotApi, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
+      openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, sendTo: sendMsg, nudgeTo, sendAttachTo, loadOlder, photoApi, shotApi, usageApi, usageAccount, compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
       chatTabMenu, chatTabMenuPanel, chatTabMenuPos, openChatTabMenu, closeChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, menuCloseIdle, hasIdleTabs, setPaneCall, menuTogglePin, isChatTabPinned,
       onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass,
       MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPinLabel, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPinLabel, openRoomMenu, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, collapsed,

@@ -60,10 +60,10 @@ test('#2177 電腦：進度中最下面只有一條狀態列，進度取代「�
   const m = await mount(V => basePane(V, friend('小文'), api(status)))
   try {
     assert.equal(lines(m).length, 1)
-    assert.match(text(m), /^上次接收訊息是 /, '沒操作時是原文')
+    assert.ok(m.find('.typing .usage-bar'), '沒操作時是用量列（#2708 取代「上次接收訊息」）')
     await wake(m)
     assert.equal(lines(m).length, 1, '還是只有一條')
-    assert.doesNotMatch(text(m), /上次接收訊息/, '進度取代了那一行')
+    assert.equal(m.find('.usage-bar'), null, '進度取代了用量列')
     assert.match(text(m), /^小文：/, '沿用原本的「夥伴名：進度句」')
     assert.ok(m.find('.typing.typing-op'))
     assert.equal(m.find('.op-strip-row'), null, '沒有獨立的進度列')
@@ -76,14 +76,14 @@ test('#2177 電腦：操作結束、結果顯示完後，那一行恢復成「�
   const ft = fakeTimers()
   const m = await mount(V => basePane(V, friend('小文'), api(status)))
   try {
-    const before = text(m)
+    assert.ok(m.find('.usage-bar'))
     await wake(m)
     await until(m, () => /已喚醒/.test(text(m)), 8000)
-    assert.doesNotMatch(text(m), /上次接收訊息/, '結果還在顯示，還是同一條')
+    assert.equal(m.find('.usage-bar'), null, '結果還在顯示，還是同一條')
     assert.equal(lines(m).length, 1)
     assert.deepEqual(ft.armed, [OP_DONE_HIDE_MS], '成功排了 4 秒後消失')
     ft.fire(); await settle(m)   // 「成功 4 秒後自己消失」的時間到
-    assert.equal(text(m), before, '恢復原文')
+    assert.ok(m.find('.typing .usage-bar'), '恢復成用量列')
     assert.equal(m.find('.typing.typing-op'), null)
   } finally { ft.restore(); m.unmount() }
 })
@@ -98,7 +98,7 @@ test('#2177 電腦：切換對象時不殘留（換到別位夥伴看到的是�
     props.friend = friend('小武', { lastAt: LAST_AT + 3600_000 })
     await settle(m)
     assert.equal(lines(m).length, 1)
-    assert.match(text(m), /^上次接收訊息是 /, '別位夥伴沒有進度，不殘留')
+    assert.ok(m.find('.typing .usage-bar'), '別位夥伴沒有進度，不殘留（回到用量列）')
     assert.doesNotMatch(text(m), /小文/)
     props.friend = friend('小文')
     await settle(m)
@@ -110,7 +110,7 @@ test('#2177 手機：ChatPane 收到 opNote 就取代「上次接收訊息」，
   let props
   const m = await mount(V => (props = V.reactive({ friend: friend('小文'), log: [], opNote: null, noBar: true })))
   try {
-    assert.match(text(m), /^上次接收訊息是 /)
+    assert.ok(m.find('.typing .usage-bar'))
     props.opNote = opLineNote({ name: '小文', view: { phase: 'working', done: false, text: '請前任寫交接中…（第 1 / 3 步）' } })
     await settle(m)
     assert.equal(lines(m).length, 1)
@@ -123,7 +123,7 @@ test('#2177 手機：ChatPane 收到 opNote 就取代「上次接收訊息」，
     assert.equal(m.emitted('op-hold').length, 2); assert.equal(m.emitted('op-release').length, 2)
     props.opNote = null
     await settle(m)
-    assert.match(text(m), /^上次接收訊息是 /, '進度結束就恢復')
+    assert.ok(m.find('.typing .usage-bar'), '進度結束就恢復成用量列')
     assert.equal(m.find('.typing.typing-op'), null)
   } finally { m.unmount() }
 })
@@ -142,7 +142,8 @@ test('#2177 守門：手機與電腦只有一份畫面（chatpane 的 .typing）
   assert.match(chat, /@pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease"/, '用 pointer 事件')
   assert.doesNotMatch(chat, /@mouseenter="opHold"|@touchstart\.passive="opHold"/)
   assert.doesNotMatch(css.match(/\.typing\.typing-op\{[^}]*\}/)[0] + css.match(/\.typing-op\.is-failed\{[^}]*\}/)[0] + css.match(/\.typing-op\.is-done\{[^}]*\}/)[0], /#[0-9a-fA-F]{3,6}/, '亮色底色用既有的顏色變數')
-  assert.ok(chat.indexOf('v-else-if="opLine"') < chat.indexOf('上次接收訊息是 {{'),'進度排在「上次接收訊息」之前')
+  assert.ok(chat.indexOf('v-else-if="opLine"') < chat.indexOf('v-else-if="usageShown"'), '進度排在用量列之前')
+  assert.doesNotMatch(chat, /上次接收訊息是/, '「上次接收訊息」已由用量列取代（#2708）')
   assert.doesNotMatch(html, /m-ops-run/); assert.doesNotMatch(css, /m-ops-run/)
   assert.match(css, /\.typing\.typing-op\{[^}]*var\(--fs-2\)/, '樣式用變數')
   assert.doesNotMatch(css.match(/\.typing\.typing-op\{[^}]*\}/)[0], /\d+px/, '不寫死 px')
@@ -221,7 +222,7 @@ test('#2177 失敗訊息不會自動清掉；成功的在按住期間不消失�
       await m2.trigger(lines(m2)[0], 'pointerleave')   // 放開：用剩下的時間重新倒數
       assert.equal(ft.pending.size, 1, '放開後重新倒數')
       ft.fire(); await settle(m2)
-      assert.match(text(m2), /^上次接收訊息是 /, '倒數到了恢復原文')
+      assert.ok(m2.find('.typing .usage-bar'), '倒數到了恢復成用量列')
     } finally { m2.unmount() }
   } finally { ft.restore(); console.info = quiet }
 })

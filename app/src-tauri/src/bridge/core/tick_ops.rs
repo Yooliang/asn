@@ -94,6 +94,9 @@ impl Core {
         self.mux_notice_tick(now).await;
         self.mux_resume_notice_tick(now).await;
         self.compact_handoff_tick().await;
+        #[cfg(feature = "gui")]
+        #[cfg(desktop)]
+        self.usage_tick(now);
         self.mux_blind_tick(now).await;
         self.archive_tick(now).await;
         self.ack_retry_tick(now).await;
