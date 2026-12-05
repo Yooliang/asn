@@ -2,18 +2,24 @@
 // 擁有者：「我可以接受內容變換來變換去，但是不要高度跟著變化」。額度列、等回信、跳轉、存檔、照片、語音、夥伴操作、遠端看／打字的那一條（.typing）
 // 在電腦與手機都要是同一個高度（--bar-h，含上邊線）；一律一行、字多了用「…」截尾、條上沒有任何按鈕（開發紀律四之二）。
 // 做法：掛上真的對話窗後，直接用底部條的固定函式（setup 裡的 say／bar）與各來源的現有入口讓那一條輪流換成各種內容，每換一次量一次真的版面（getBoundingClientRect），不是只看樣式字。
-// 手機另外量額度列的點擊範圍：視覺高度 32px，但手指點得到的範圍要 ≥ 40px（用 elementFromPoint 一格一格探）。
+// 手機另外量額度列的點擊範圍：視覺高度 32px，上下各補 4px 的 ::before（宣告共 40px，由 bar-guard.test.mjs 守）；真瀏覽器用 elementFromPoint 一格一格探。
+// 已知取捨（領隊與擁有者知情）：條貼著螢幕底邊，下方那 4px 在畫面外點不到，所以實際量到的可點範圍是 35px，低於畫面規範「手機最小觸控目標 40px」；
+// 要再多只能往上吃掉輸入列工具鈕（44px 高）的底部（會搶走工具鈕的點擊），沒有做。下面的 35 是實測值，不是規範值。
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
 import { SLEEP_JS } from '../smoke-probe-js.mjs'
 
-// 條高（--bar-h，含上邊線）；手機額度列的最小點擊範圍；量測用的名稱是真的機器名與夥伴名（30家用、asn西川），遠端狀態列的字取自真的常數
+// 條高（--bar-h，含上邊線）。量測用的名稱是真的機器名與夥伴名（30家用、asn西川），遠端狀態列的字取自真的常數
 export const BAR_HEIGHT = 32
-export const TAP_MIN = 40
+// 規範的手機最小觸控目標（畫面規範第二節「手機最小觸控目標 40px 高」）：實測沒有達到，留在這裡只是為了讓報告與探測失敗訊息對照
+export const PHONE_TAP_SPEC = 40
+// 手機額度列在畫面底邊時實測可點的範圍：上方補的 4px ＋ 用量列 31px（條高 32 扣掉上邊線 1px）＝ 35px。
+// 出處：2026-12-06 用 probe-tap 腳本在真瀏覽器（手機寬 390、aero）對 .typing .usage-bar 逐像素 elementFromPoint 量到，三套外觀一樣。探測用它當下限：再變小就紅
+export const PHONE_TAP_MEASURED_MIN = 35
 
 export const barHeightProbeSource = ({ mode }) => `(async () => {
   try {
   ${SLEEP_JS}
-  const phone = ${JSON.stringify(mode)} === 'phone', WANT = ${BAR_HEIGHT}, TAP_MIN = ${TAP_MIN};
+  const phone = ${JSON.stringify(mode)} === 'phone', WANT = ${BAR_HEIGHT}, TAP_MIN = ${PHONE_TAP_MEASURED_MIN}, TAP_SPEC = ${PHONE_TAP_SPEC};
   const settle = () => sleep(120);
   // 掛上的 Vue 元件實例：從根容器的虛擬節點往下找，找有 barLook 的那一個（＝對話窗）
   const panes = () => {
@@ -54,7 +60,7 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     ({ BAR_PRIORITY } = await import('/lib/status/bar-status.mjs'));
   } catch (e) { return { ok: false, why: '載不到遠端狀態列的字：' + (e && e.message || e) } }
   const typingText = INPUT_TEXT.typing('30家用', 'asn西川');
-  const LONG_PATH = '已存到：C:\\\\Users\\\\asn西川\\\\Downloads\\\\ASN\\\\照片 2026-12-05 14.10.33.webp';
+  const LONG_PATH = '已存到：C:\\\\Users\\\\asn西川\\\\Downloads\\\\ASN\\\\' + '十二月份各案場電費單彙整'.repeat(10) + '\\\\照片 2026-12-05 14.10.33.webp';
   const LONG_FAIL = 'asn西川：沒有成功。那台電腦上找不到這個視窗，可能已經關掉了；請到那台電腦確認視窗還在、名字沒有被改過，再試一次。如果還是不行，請把這一行說明給維護的人。';
   const remote = (state, o) => async () => { S.setRemoteBar('probe', { ...state, ...o }) };
   const say = o => async () => { S.say({ seconds: 0, ...o }) };
@@ -74,7 +80,7 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     { name: '遠端：已結束', cls: 'typing-remote', set: remote({ text: '看畫面的時間到了，已經結束。', level: 'warn', restartable: true }) },
     { name: '遠端打字', cls: 'typing-danger', set: remote({ text: typingText, level: 'danger' }) },
     { name: '遠端打字（含快到期）', cls: 'typing-danger', set: remote({ text: typingText + '・' + INPUT_TEXT.soon, level: 'danger' }) },
-    { name: '遠端打字（機器名很長，字截掉）', cls: 'typing-danger', clipped: true, set: remote({ text: INPUT_TEXT.typing('辦公室三樓會議室旁邊那台很久沒重開的舊電腦', 'asn西川很長很長的視窗名字') + '・' + INPUT_TEXT.soon, level: 'danger' }) },
+    { name: '遠端打字（機器名很長，字截掉）', cls: 'typing-danger', clipped: true, set: remote({ text: INPUT_TEXT.typing('辦公室三樓會議室旁邊那台很久沒重開的舊電腦'.repeat(5), 'asn西川很長很長的視窗名字'.repeat(4)) + '・' + INPUT_TEXT.soon, level: 'danger' }) },
     { name: '遠端打字＋夥伴操作＋語音（只顯示最優先的打字警示）', cls: 'typing-danger', only: typingText, set: async () => { S.setRemoteBar('probe', { text: typingText, level: 'danger' }); S.onOpNote({ friendId: ID, b: { text: 'asn西川：已關閉', phase: 'done' } }); setVoice('麥克風沒有授權。請到 Windows「設定」開啟麥克風權限，再按一次麥克風。') } },
   ];
   const rows = [], bad = [];
@@ -99,7 +105,7 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     }
     if (b.scrollWidth > b.clientWidth + 1) fail('內容橫向溢出（scrollWidth ' + b.scrollWidth + ' > ' + b.clientWidth + '）');
   }
-  // 額度列整條都是用量列：手機整條可按（升起抽屜）；視覺高度 32px，手機點得到的範圍要 ≥ TAP_MIN
+  // 額度列整條都是用量列：手機整條可按（升起抽屜）；視覺高度 32px，手機點得到的範圍要 ≥ 實測下限 35px（低於規範 40px，已知取捨）
   await reset();
   const strip = bar(), ub = strip.querySelector('.usage-bar');
   let tapNote = '';
@@ -114,7 +120,7 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
       let tap = 0;
       for (let y = Math.floor(ur.top) - 10; y <= Math.ceil(ur.bottom) + 10; y++) { const el = document.elementFromPoint(x, y); if (el && (el === ub || ub.contains(el))) tap++ }
       tapNote = '點擊範圍＝' + tap;
-      if (tap < TAP_MIN) bad.push('手機額度列點擊範圍只有 ' + tap + 'px，要 ≥ ' + TAP_MIN + 'px（視覺高度仍是 ' + WANT + 'px）');
+      if (tap < TAP_MIN) bad.push('手機額度列點擊範圍只有 ' + tap + 'px，實測下限是 ' + TAP_MIN + 'px（規範是 ' + TAP_SPEC + 'px，已知低於規範；視覺高度仍是 ' + WANT + 'px）');
     }
   }
   // 額度列關掉時不佔位

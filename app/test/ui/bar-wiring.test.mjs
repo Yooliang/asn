@@ -153,3 +153,46 @@ test('終端切換結束遠端打字與觀看（電腦：功能列的「終端�
   }
   delete globalThis.Terminal
 })
+
+// ---- 其餘來源：真的掛載後，各來源的真實文字確實經固定函式上條（跳轉、拍照、朗讀） ----
+test('跳轉：找不到原訊息時條上寫那一句（一般樣式）、沒傳秒數＝5 秒後切回額度列；短的一般訊息不留記錄', async () => {
+  const t = fakeFive()
+  const m = await mountShell(V => V.reactive({ friend: F(), log: [], noBar: true }))
+  try {
+    cp.jumpTo({ k: 'me', text: '收到', reply: { author: NAME, excerpt: '這句話已經不在記錄裡' } }, 0); await settle(m)
+    assert.equal(barText(m), '找不到原訊息，可能在更早的紀錄。')
+    assert.doesNotMatch(bar(m).className, /typing-op|typing-remote/, '一般訊息不掛特別的樣式')
+    assert.deepEqual(t.armed, [5000], '沒傳秒數＝5 秒')
+    t.fire(); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '5 秒後切回額度列')
+    assert.equal(records.length, 0, '短的一般訊息不留記錄')
+  } finally { t.restore(); m.unmount() }
+})
+
+test('拍照：沒拍到照片是失敗（紅邊）：條上寫白話說明、同時在對話尾端留記錄；沒有按鈕', async () => {
+  const t = fakeFive()
+  const m = await mountShell(V => V.reactive({ friend: F(), log: [], noBar: true, camera: true, phone: true }))
+  try {
+    cp.openCamera(); cp.cameraMissed(); await settle(m)
+    assert.match(barText(m), /^沒有拍到照片：可能取消了，或沒有允許 ASN 使用相機/)
+    assert.match(bar(m).className, /is-failed/)
+    assert.equal(bar(m).querySelector('button'), null)
+    assert.equal(records.length, 1, '失敗留記錄一次')
+    assert.equal(records[0].friendId, 'M1/p1'); assert.equal(records[0].tone, 'fail'); assert.equal(records[0].key, 'camera')
+    assert.equal(t.armed.length, 1); assert.ok(t.armed[0] >= 6000, '失敗用結果提示的秒數（6 秒起）')
+  } finally { t.restore(); m.unmount() }
+})
+
+test('念出：手機念不出來的說明走同一個語音來源（失敗樣式、留記錄）；說明清掉就撤回', async () => {
+  let spk
+  const m = await mountShell(V => { spk = V.reactive({ state: { tts: { key: '', phase: 'idle', error: '' } } }); return V.reactive({ friend: F(), log: [], noBar: true, speakApi: spk }) })
+  try {
+    assert.ok(m.find('.typing .usage-bar'))
+    spk.state.tts.error = '這支手機沒有可用的中文語音，念不出來。'; await settle(m)
+    assert.equal(barText(m), '這支手機沒有可用的中文語音，念不出來。')
+    assert.match(bar(m).className, /is-failed/)
+    assert.equal(records.length, 1); assert.equal(records[0].key, 'voice')
+    spk.state.tts.error = ''; await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '來源撤回後回到額度列')
+  } finally { m.unmount() }
+})

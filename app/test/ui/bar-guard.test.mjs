@@ -68,7 +68,7 @@ test('拿掉的三顆鈕（結束打字、重新看、再開一次）與它們�
   assert.doesNotMatch(css, /typing-extra|\.typing\s+(?:button|\.aero-btn)/, '樣式裡沒有條上按鈕的規則')
 })
 
-test('手機的點擊範圍：視覺高度 --bar-h 是 32px，額度列上下各補 4px，共 40px 以上', () => {
+test('手機的點擊範圍：視覺高度 --bar-h 是 32px，額度列上下各補 4px，宣告共 40px 以上（條貼著螢幕底邊時實際可點 35px，由冒煙測試 barHeight 量）', () => {
   const style = read('themes/base/style.css'), mobile = read('themes/base/mobile.css')
   const bar = Number(/:root\{--bar-h:(\d+)px\}/.exec(style)?.[1])
   assert.equal(bar, 32, '視覺高度 32px')
