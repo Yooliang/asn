@@ -365,6 +365,12 @@ test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或�
   await new Promise(r => setTimeout(r, 5))
   const k = old.view().known[0]
   assert.deepEqual([k.canWake, k.why], [false, TEXT.noCodeWake])
+  // 有代號但不在名單上：說還沒在名單上，不能說成「舊版開的」（還原驗證：把 k.partner_id 判斷拿掉會紅）
+  const unlisted = createTaskManager({ api: { taskManagerList: async () => ({ rows: [], known: [{ name: '不在名單', partner_id: PID(SELF, '不在名單'), engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {} })
+  unlisted.open()
+  await new Promise(r => setTimeout(r, 5))
+  const u = unlisted.view().known[0]
+  assert.deepEqual([u.canWake, u.why], [false, TEXT.noPlace])
 })
 
 test('停止失敗：確認框只寫固定一句，不顯示錯誤內文，細節進 log', async () => {

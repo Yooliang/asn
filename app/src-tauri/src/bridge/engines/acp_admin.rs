@@ -95,9 +95,10 @@ const RENAME_OUTSIDE_CONFIG: &str = "這位是另外設定的，請告訴管理�
 /// 移除被擋：同上
 const REMOVE_OUTSIDE_CONFIG: &str = "這位是另外設定的，不能從這裡移除，請告訴管理者處理";
 /// 移除做到一半失敗的三句畫面句（錯誤原文只進 log）。前端會把超過 80 字的換成「送出失敗，請稍後再試」，蓋掉「已結束程序」，所以都要在 80 字內
-const REMOVE_HALF_PARTNERS: &str = "已結束程序，但「開新夥伴」記錄沒刪掉，重啟 ASN 後它會回來";
-const REMOVE_HALF_ADOPTED: &str = "已結束程序，但接手夥伴記錄沒刪掉，重啟 ASN 後它會回來";
-const REMOVE_HALF_MODEL: &str = "已結束程序、刪掉夥伴記錄，但記下的模型沒刪掉";
+/// 工作者此時已從清單拿掉，再按一次只會得到「找不到這個工作者」，所以三句都不叫人重試；句首同前端 `REMOVE_HALF_HEAD`（測試對照）
+const REMOVE_HALF_PARTNERS: &str = "這位已經停掉了，但「開新夥伴」的記錄沒清乾淨，請告訴管理者處理";
+const REMOVE_HALF_ADOPTED: &str = "這位已經停掉了，但接手夥伴的記錄沒清乾淨，請告訴管理者處理";
+const REMOVE_HALF_MODEL: &str = "這位已經停掉了，但記下的模型沒清乾淨，請告訴管理者處理";
 
 /// 清單裡找不到「恰好一位」時要回的原因：是真的沒有，還是兩位以上共用同一個固定編號鍵
 fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
@@ -708,10 +709,10 @@ mod tests {
 
     // 還原驗證：把任一句改回內嵌錯誤原文的長句（加「（{e}）」長英文／路徑），或加到 80 字以上，這支會紅
     #[test]
-    fn _2702_移除做到一半的畫面句_白話_不超過_80_字_保留已結束程序() {
+    fn _2702_移除做到一半的畫面句_白話_不超過_80_字_說已停掉並叫人告訴管理者() {
         for m in [REMOVE_HALF_PARTNERS, REMOVE_HALF_ADOPTED, REMOVE_HALF_MODEL] {
             assert!(m.chars().count() <= 80, "超過 80 字會被前端換成「送出失敗」：{m}");
-            assert!(m.starts_with("已結束程序"), "{m}");
+            assert!(m.starts_with("這位已經停掉了") && m.contains("請告訴管理者"), "{m}");
             assert!(!m.replace("ASN", "").chars().any(|c| c.is_ascii_alphabetic() || c == '{' || c == '/' || c == '\\'), "不含英文原文與路徑：{m}");
         }
     }

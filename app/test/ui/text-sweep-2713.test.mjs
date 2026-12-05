@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { buildLocalNotices, runLocalConfirm, dismissNote, DISMISS_NOTE, DISMISS_NOTE_ONE } from '../../ui/lib/notice/notice-local.mjs'
 import { FILL_NOT_LISTED } from '../../ui/lib/partner/keyless-watch.mjs'
 import { BAD_REQUEST_TEXT, isBadRequest } from '../../ui/lib/notice/plain-errors.mjs'
-import { opErrorText, progressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
+import { opErrorText, progressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
@@ -133,6 +133,26 @@ test('_2702_另外設定的夥伴改名與移除被擋_走完 progressView 加 r
     const b = runBanner({ op, name: '小文', view: v })
     assert.match(b.text, /請告訴管理者/, op)
     assert.doesNotMatch(b.text, /再按一次就會重試|稍後再/, op)
+  }
+})
+
+// 還原驗證：把 REMOVE_HALF_HEAD／KEY_SHARED_HEAD／MODEL_NOT_SAVED_HEAD 從 NO_RETRY_HEADS 拿掉，這些句子會多出「，再按一次就會重試」而紅
+test('_2702_移除半途失敗與設定重複與記不下模型_走完 progressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
+  const admin = read('src-tauri/src/bridge/engines/acp_admin.rs')
+  const half = [...admin.matchAll(/const REMOVE_HALF_\w+: &str = "([^"]+)";/g)].map(m => m[1])
+  const shared = /pub const KEY_SHARED: &str = "([^"]+)";/.exec(admin)?.[1]
+  const model = /ok_or\("(這位夥伴的設定不完整[^"]+)"\)/.exec(read('src-tauri/src/bridge/engines/acp_worker.rs'))?.[1]
+  assert.equal(half.length, 3, `三句都找得到：${half}`)
+  assert.ok(half.every(s => s.startsWith(REMOVE_HALF_HEAD)), '與前端句首同字')
+  assert.ok(shared?.startsWith(KEY_SHARED_HEAD) && model?.startsWith(MODEL_NOT_SAVED_HEAD), `${shared}｜${model}`)
+  for (const s of [...half, shared, model]) {
+    assert.ok(s.length <= 80, s)
+    const v = progressView({ status: 'failed', detail: s }, { op: 'remove' })
+    assert.equal(v.noRetry, true, s)
+    const b = runBanner({ op: 'remove', name: '小文', view: v })
+    assert.match(b.text, /請告訴管理者/, s)
+    assert.doesNotMatch(b.text, /再按一次就會重試|稍後再|重新整理|重啟/, s)
+    assert.doesNotMatch(s, /\.json|編號|名冊|worker|partner|重新整理/, s)
   }
 })
 

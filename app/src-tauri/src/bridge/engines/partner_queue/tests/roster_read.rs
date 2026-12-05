@@ -155,3 +155,28 @@ async fn 固定編號撞鍵時遠端管理講撞鍵_不是找不到() {
     assert!(KEY_SHARED.contains("兩位工作者的設定重複了") && KEY_SHARED.contains("告訴管理者") && !KEY_SHARED.contains("編號"));
     eng.stop();
 }
+
+/// 驗證用：移除做到一半失敗（程序已結束、工作者已從清單拿掉，最後一步記下的模型讀不到），再按一次移除會回什麼
+#[tokio::test]
+async fn _2702_移除半途失敗後重按_第二次回找不到這個工作者_是死路() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    std::fs::write(work.path().join(PARTNERS_FILE), partners_json(cwd.path(), &[("小格", "k-half")])).unwrap();
+    make_unreadable(&work.path().join(crate::bridge::engines::acp_models::MODELS_FILE));
+    let (eng, seen, _) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    let admin = eng.acp_admin().unwrap();
+    let k = key("k-half");
+    let mut first = admin.remove(&k).unwrap_err();
+    for _ in 0..100 {
+        if !first.contains("啟動") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        first = admin.remove(&k).unwrap_err();
+    }
+    assert!(first.starts_with("這位已經停掉了"), "前提：第一次是半途失敗：{first}");
+    assert!(!admin.has_worker(&k), "工作者已經從清單拿掉");
+    assert_eq!(admin.remove(&k).unwrap_err(), "找不到這個工作者", "第二次實際回的句子");
+    eng.stop();
+}

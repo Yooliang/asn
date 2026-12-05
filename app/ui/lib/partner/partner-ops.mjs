@@ -420,7 +420,13 @@ export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
 export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
 // 另外設定的夥伴（寫在電腦設定檔裡）不能由 ASN 改名、移除（Rust 端 acp_admin.rs 的兩句，句首同字，測試對照）：句尾已經寫了「請告訴管理者」，再按也沒用
 export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
-export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return d.includes(NO_PARTNER_WINDOW_HEAD) || d.includes(NO_PARTNER_ID_HEAD) || d.includes(OUTSIDE_CONFIG_HEAD) }
+// 移除做到一半的三句（程序已停掉、工作者已從清單拿掉，再按只會得到「找不到這個工作者」）、設定重複那一句、記不下模型那一句：
+// 再按也沒用，句尾都叫人告訴管理者（Rust 端 acp_admin.rs／acp_worker.rs，句首同字，測試對照）
+export const REMOVE_HALF_HEAD = '這位已經停掉了'
+export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
+export const MODEL_NOT_SAVED_HEAD = '這位夥伴的設定不完整或和別位重複'
+const NO_RETRY_HEADS = [NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD]
+export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
