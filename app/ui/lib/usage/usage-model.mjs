@@ -102,7 +102,8 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const acct = account?.unknown === true ? { vendor: nameOf(account.vendor), email: USAGE_TEXT.acctUnknown, unknown: true }
     : account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
   const claude = !friend?.engine || friend.engine === 'claude'   // Codex、Gemini 等一律沒有用量資料
-  if (!u || u.has !== true || !claude) return { mode: 'none', account: acct, none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, calc: 'idle', recalc: null, stale: null }
+  // 沒有用量資料那一列也要有帳號那一格：放不出來就寫「帳號不明」（Codex 等用終端機圖示），右側的欄位位置才跟其他列一樣
+  if (!u || u.has !== true || !claude) return { mode: 'none', account: acct ?? (friend ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, calc: 'idle', recalc: null, stale: null }
 
   const pct = pctOf(friend.contextPct ?? u.ctxPct)
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }

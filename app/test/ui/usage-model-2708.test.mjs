@@ -76,7 +76,7 @@ test('沒有用量資料（舊後台、Codex、Gemini）：只有帳號與「無
     assert.equal(v.mode, 'none'); assert.equal(v.none, '無用量資料'); assert.equal(v.ctx, null); assert.equal(v.compact, null); assert.equal(v.tokens, null)
     assert.equal(v.account.email, 'x@example.test')
   }
-  assert.equal(usageView(friend({}, null)).account, null, '沒給帳號就不顯示，不寫死')
+  assert.equal(usageView(friend({}, null)).account.email, '帳號不明', '沒有用量資料那列的帳號格一定在，沒給帳號就寫帳號不明，不寫死信箱')
 })
 
 test('明細列：合計、本視窗、之前的視窗、其中子代理、不含重複讀取；缺的欄位不放', () => {

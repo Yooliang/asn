@@ -305,12 +305,22 @@ textarea,input{user-select:text;-webkit-user-select:text}
 /* 對話底部用量列（#2708）：閒著時佔用最下面那一條（.typing）；電腦與手機共用，手機的加大尺寸在 mobile.css。顏色一律用主題變數，三套外觀只換變數與少數覆寫（modern.css、line.css） */
 .usage-strip{height:auto;min-height:var(--sp-5);padding:0 14px;overflow:visible;white-space:nowrap;font-size:var(--fs-2);color:var(--fg);display:flex;align-items:center}
 .usage-strip-off{display:none}
-.usage-bar{position:relative;display:flex;align-items:center;gap:var(--sp-3);width:100%;min-width:0;min-height:var(--sp-5);white-space:nowrap}
+/* 各欄固定寬度（列與列對齊、狀態改變不跳動）：條 96px、百分比 4 個數字寬、壓縮次數 4 個數字寬、累積 token 10 個數字寬、重新計算鈕 24px；帳號欄吃剩下的寬度 */
+.usage-bar{--usage-w-meter:96px;--usage-w-pct:4ch;--usage-w-compact:4ch;--usage-w-tokens:10ch;position:relative;display:flex;align-items:center;gap:var(--sp-3);width:100%;min-width:0;min-height:var(--sp-5);white-space:nowrap;font-variant-numeric:tabular-nums}
 .usage-grow{flex:1 1 0;min-width:0}
-.usage-acct{display:inline-flex;align-items:center;gap:var(--sp-1);min-width:0;color:var(--fg)}
+.usage-acct{display:inline-flex;align-items:center;gap:var(--sp-1);flex:1 1 0;min-width:0;color:var(--fg)}
+.usage-acct~.usage-grow,.usage-bad-desk~.usage-grow{display:none}
 .usage-acct .usage-ic-claude{color:var(--away)}
 .usage-mail{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.usage-item{position:relative;display:inline-flex;align-items:center;gap:var(--sp-1);flex:none}
+.usage-item{position:relative;display:inline-flex;align-items:center;gap:var(--sp-1);flex:none;box-sizing:border-box}
+.usage-ctx{width:calc(14px + var(--sp-1) + var(--usage-w-meter) + var(--sp-1) + var(--usage-w-pct))}
+.usage-ctx b{flex:none;width:var(--usage-w-pct);text-align:right}
+.usage-compact{width:calc(14px + var(--sp-1) + var(--usage-w-compact))}
+.usage-compact b{flex:1 1 auto;box-sizing:border-box;min-width:0;padding:0 var(--sp-1);border:1px solid transparent;border-radius:999px;text-align:center}
+.usage-tokens{width:calc(14px + var(--sp-1) + var(--usage-w-tokens))}
+.usage-tokens>b,.usage-tokens>.usage-ph{flex:1 1 auto;min-width:0;text-align:right}
+.usage-ph{color:var(--muted);font-weight:400}
+.usage-item b.usage-ph{font-weight:400;color:var(--muted)}
 .usage-item b{flex:none;font-weight:600;color:var(--fg)}
 .usage-ic{flex:none;color:var(--muted)}
 .usage-meter{display:inline-block;flex:none;width:96px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
@@ -318,10 +328,13 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-meter i.tone-ok{background:var(--kit-ok)}
 .usage-meter i.tone-mid{background:var(--kit-warn)}
 .usage-meter i.tone-high{background:var(--kit-fail)}
-.usage-meter.is-pending{width:56px}
-.usage-compact.is-hot b{padding:0 var(--sp-2);border-radius:999px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--kit-warn)}
+.usage-meter.is-pending{opacity:.45}
+.usage-tokens>.usage-meter.is-pending{flex:1 1 auto;width:auto;margin-left:var(--sp-2)}
+.usage-compact.is-hot b{background:var(--warn-bg);border-color:var(--warn-line);color:var(--kit-warn)}
 .usage-none{display:inline-flex;align-items:center;gap:var(--sp-1);color:var(--muted)}
 .usage-bad{color:var(--kit-fail);white-space:normal}
+.usage-bad-desk{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.usage-bad-phone{display:none}
 .usage-recalc{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:22px;padding:0;border:1px solid var(--line);border-radius:var(--radius-1);background:var(--panel);color:var(--title-fg);cursor:pointer}
 .usage-recalc:hover:not([aria-disabled="true"]){border-color:var(--accent)}
 .usage-recalc.is-stale{background:var(--warn-bg);border-color:var(--warn-line)}
@@ -335,4 +348,10 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-row.is-sub{padding-left:var(--sp-3);color:var(--muted)}
 .usage-row.is-sub b{font-weight:400;color:var(--muted)}
 .usage-pop-cache{padding-top:var(--sp-1);border-top:1px solid var(--line);color:var(--muted)}
+/* 停住提示（電腦）：黑底圓角、箭頭朝下指著該元件；滑鼠停住或鍵盤聚焦才出現（設計稿的畫法，不用原生 title） */
+.usage-tip{display:none;position:absolute;left:50%;bottom:calc(100% + var(--sp-2));transform:translateX(-50%);padding:var(--sp-1) var(--sp-3);border-radius:var(--radius-1);background:var(--kit-toast-bg);color:var(--kit-toast-fg);box-shadow:var(--shadow-pop);font-weight:400;white-space:nowrap;z-index:6;pointer-events:none}
+.usage-tip::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--kit-toast-bg)}
+.usage-tip.is-end{left:auto;right:calc(-1 * var(--sp-1));transform:none}
+.usage-tip.is-end::after{left:auto;right:calc(var(--sp-3) - 1px);margin-left:0}
+.usage-item:hover>.usage-tip,.usage-item:focus-within>.usage-tip,.usage-recalc:hover>.usage-tip,.usage-recalc:focus-visible>.usage-tip{display:block}
 .usage-bubble{position:absolute;right:0;bottom:calc(100% + 6px);max-width:260px;padding:var(--sp-1) var(--sp-3);border-radius:var(--radius-1);background:var(--kit-toast-bg);color:var(--kit-toast-fg);box-shadow:var(--shadow-pop);white-space:normal;z-index:5}
