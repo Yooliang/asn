@@ -83,6 +83,7 @@ impl PartnerOps {
         let label = match r.status {
             "ok" => "成功",
             "unconfirmed" => "未確認",
+            "abandoned" => "作罷",
             _ => "失敗",
         };
         let body = format!("下令：{who}（{}）\n動作：{what}\n結果：{label}{}", if op.created_at.is_empty() { "時間不明".to_string() } else { clean(&op.created_at, 40) }, if r.detail.is_empty() { String::new() } else { format!("，{}", clean(&r.detail, 200)) });

@@ -9,16 +9,17 @@ fn iso(ms: u64) -> String {
 fn boundary(ms: u64) -> String {
     json!({ "type": "system", "subtype": "compact_boundary", "timestamp": iso(ms), "content": "Conversation compacted" }).to_string()
 }
+/// 讀不到用量的視窗（沒有狀態檔）：走「壓縮完才叫」，已壓縮次數 ≥ N 才觸發（用量與輪數的規則見 tests_rounds.rs）
 fn win(sid: &str, name: &str, count: u32) -> Win {
-    Win { sid: sid.into(), name: name.into(), count, custom_config: false }
+    Win { sid: sid.into(), name: name.into(), count, custom_config: false, context: None, last_compact_ms: 0 }
 }
 fn ok_quota() -> Quota {
     Quota::Known { five: 62.0, week: 55.0 }
 }
 fn run(t: &mut Tracker, wins: &[Win], enabled: bool, n: u32, q: &Quota, manual: &[String]) -> Vec<Act> {
-    t.step(&Input { wins, enabled, n, quota: q, manual })
+    t.step(&Input { wins, enabled, n, quota: q, manual, now: T0 })
 }
-fn handovers(a: &[Act]) -> usize {
+pub(super) fn handovers(a: &[Act]) -> usize {
     a.iter().filter(|x| matches!(x, Act::Handover { .. })).count()
 }
 
@@ -61,10 +62,12 @@ fn 對話紀錄檔只讀新增的部分_寫到一半的行下次再算() {
     assert_eq!(pr.advance(T0).unwrap(), 1, "沒換行的行先不算");
     writeln!(f).unwrap();
     assert_eq!(pr.advance(T0).unwrap(), 2);
+    assert_eq!(pr.last_ms, T0 + 20, "最近一筆壓縮標記的時間：用量讀數要比它新才算數");
     assert_eq!(pr.advance(T0).unwrap(), 2, "沒新增就不重複算");
     // 檔案被換成更短的：從頭數
     std::fs::write(&p, format!("{}\n", boundary(T0 + 30))).unwrap();
     assert_eq!(pr.advance(T0).unwrap(), 1);
+    assert_eq!(pr.last_ms, T0 + 30, "換檔重數，時間跟著重算");
 }
 
 #[test]
@@ -151,7 +154,7 @@ fn 守門_額度讀不到絕不自動交接_只提醒一次() {
     let w = [win("s1", "調查員", 4)];
     let a = run(&mut t, &w, true, 3, &Quota::Unknown, &[]);
     assert_eq!(handovers(&a), 0, "讀不到額度不能自動交接");
-    assert_eq!(a, vec![Act::Mail { sid: "s1".into(), name: "調查員".into(), count: 4, kind: MailKind::Remind(Why::Unknown) }]);
+    assert_eq!(a, vec![Act::Mail { sid: "s1".into(), name: "調查員".into(), count: 4, kind: MailKind::Remind(Why::Unknown), n: 3 }]);
     let a2 = run(&mut t, &w, true, 3, &Quota::Unknown, &[]);
     assert!(a2.is_empty(), "同一個視窗不重複寄信");
     assert_eq!(t.view()["s1"].state, "remind");
@@ -195,8 +198,8 @@ fn 守門_交接後不重複觸發_舊視窗閃回來和新視窗從零都不會
     // 交接進行中，下一輪舊視窗仍在、次數仍是 3：不能再觸發
     assert_eq!(handovers(&run(&mut t, &old, true, 3, &ok_quota(), &[])), 0, "交接中不重複觸發");
     // 交接成功：寄「已自動交接」信
-    let m = t.finish("old", true).unwrap();
-    assert!(matches!(m, Act::Mail { kind: MailKind::Auto { pct5: Some(62) }, .. }));
+    let m = t.finish("old", true, T0).unwrap();
+    assert!(matches!(m, Act::Mail { kind: MailKind::Auto { pct5: Some(62) }, n: 3, .. }), "信裡帶設定的次數，不是實際壓縮的次數：{m:?}");
     // 新視窗同名、新 session、次數 0：不觸發；名單閃一下舊視窗又出現：也不觸發
     let both = [win("old", "小悠", 3), win("new", "小悠", 0)];
     assert!(run(&mut t, &both, true, 3, &ok_quota(), &[]).is_empty(), "已交接過的 session 不再觸發；新視窗次數 0 不觸發");
@@ -215,19 +218,20 @@ fn 守門_狀態用_session_當鍵_同名新視窗不繼承舊視窗的請交接
 }
 
 #[test]
-fn 自動交接失敗不重試_改成只提醒並寄一次信() {
+fn 自動交接失敗_同一輪不重試_畫面請交接並寄一次信_人按交接隨時可以再來() {
+    // 失敗後下一輪什麼時候再叫見 tests_retry.rs；這裡只釘「失敗當下」與手動
     let mut t = Tracker::default();
     let w = [win("s1", "a", 3)];
     run(&mut t, &w, true, 3, &ok_quota(), &[]);
-    let m = t.finish("s1", false).unwrap();
-    assert!(matches!(m, Act::Mail { kind: MailKind::Remind(Why::Failed), .. }));
-    assert_eq!(handovers(&run(&mut t, &w, true, 3, &ok_quota(), &[])), 0, "失敗後不自動重試");
+    let m = t.finish("s1", false, T0).unwrap();
+    assert!(matches!(m, Act::Mail { kind: MailKind::FailedRetry, .. }), "{m:?}");
+    assert_eq!(handovers(&run(&mut t, &w, true, 3, &ok_quota(), &[])), 0, "同樣的次數、同一刻，不會馬上又試");
     assert_eq!(t.view()["s1"].state, "remind");
     // 但人按「交接」可以再來，而且不寄信
     let man = ["s1".to_string()];
     let a = run(&mut t, &w, true, 3, &ok_quota(), &man);
-    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: false, pct5: None }]);
-    assert_eq!(t.finish("s1", true), None, "手動交接不寄信");
+    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: false, pct5: None, ctx_pct: None }]);
+    assert_eq!(t.finish("s1", true, T0), None, "手動交接不寄信");
 }
 
 #[test]
@@ -245,7 +249,7 @@ fn 手動交接認對話編號_同名的兩個視窗只交接按的那一個() {
     let mut t = Tracker::default();
     let wins = [win("s1", "同名", 1), win("s2", "同名", 1)];
     let a = run(&mut t, &wins, false, 3, &Quota::Unknown, &["s2".to_string()]);
-    assert_eq!(a, vec![Act::Handover { sid: "s2".into(), name: "同名".into(), count: 1, auto: false, pct5: None }]);
+    assert_eq!(a, vec![Act::Handover { sid: "s2".into(), name: "同名".into(), count: 1, auto: false, pct5: None, ctx_pct: None }]);
     assert_eq!(t.view()["s1"].state, "count", "同名但沒被按的那個不動");
     // 拿名字當編號送進來也對不上任何視窗（不拿名字猜）
     let mut t = Tracker::default();
@@ -258,7 +262,8 @@ fn 信的欄位對得上後台() {
     assert_eq!(mail_fields(&MailKind::Remind(Why::Quota { which: "每週", pct: 8 })), ("remind_quota", Some("每週"), Some(8)));
     assert_eq!(mail_fields(&MailKind::Remind(Why::Unknown)).0, "remind_unknown");
     assert_eq!(mail_fields(&MailKind::Remind(Why::Off)).0, "remind_off");
-    assert_eq!(mail_fields(&MailKind::Remind(Why::Failed)).0, "remind_failed");
+    assert_eq!(mail_fields(&MailKind::Remind(Why::Failed)).0, "remind_failed", "舊橋寄的種類，後台仍認得");
+    assert_eq!(mail_fields(&MailKind::FailedRetry), ("remind_failed_retry", None, None));
 }
 
 #[test]
@@ -295,14 +300,14 @@ fn 只有每週窗且資料夠新_壓縮三次就自動交接_不寄讀不到的
     assert_eq!(why.as_deref(), Some("no_five_hour_window_weekly_only"));
     let mut t = Tracker::default();
     let a = run(&mut t, &[win("s1", "a", 3)], true, 3, &q, &[]);
-    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: true, pct5: None }], "{a:?}");
+    assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: true, pct5: None, ctx_pct: None }], "{a:?}");
     assert!(!a.iter().any(|x| matches!(x, Act::Mail { .. })), "不能寄讀不到的信");
     // 門檻跟原本一樣：每週剩 20% 以上才自動交接，不夠就是額度不夠的提醒（不是讀不到）
     assert_eq!(judge(true, &Quota::WeeklyOnly { week: 20.0 }), Ok(None));
     assert_eq!(judge(true, &Quota::WeeklyOnly { week: 19.9 }), Err(Why::Quota { which: "每週", pct: 19 }));
     assert_eq!(judge(false, &q), Err(Why::Off), "設定沒勾就只提醒");
     // 交接成功後寄「已自動交接」信，沒有 5 小時剩餘就不帶
-    assert!(matches!(t.finish("s1", true), Some(Act::Mail { kind: MailKind::Auto { pct5: None }, .. })));
+    assert!(matches!(t.finish("s1", true, T0), Some(Act::Mail { kind: MailKind::Auto { pct5: None }, .. })));
 }
 
 #[test]

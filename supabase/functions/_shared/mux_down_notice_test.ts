@@ -25,7 +25,7 @@ Deno.test("t1818 接回結果：不合格的回 null", () => {
   for (const b of bad) assertEquals(parseMuxResumeNotice(b), null);
 });
 
-import { parseCompactNotice } from "./mux_down_notice.ts";
+import { COMPACT_KINDS, parseCompactNotice } from "./mux_down_notice.ts";
 
 Deno.test("t1852 壓縮交接通知：合法的各種結果種類", () => {
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "auto", pct: 62 }), { window: "小悠", count: 3, kind: "auto", reason: null, pct: 62 });
@@ -47,6 +47,39 @@ Deno.test("t1852 壓縮交接通知：不合格的回 null", () => {
     { ...ok, pct: -1 }, { ...ok, pct: 101 }, { ...ok, pct: 50.5 }, { ...ok, pct: "8" },
     { ...ok, kind: "remind_quota" }, { ...ok, kind: "remind_quota", reason: "每月" }, { ...ok, reason: "5 小時" },
     { ...ok, extra: "x" }, { ...ok, body: "hi" },
+  ];
+  for (const b of bad) assertEquals(parseCompactNotice(b), null, JSON.stringify(b));
+});
+
+Deno.test("t2705 壓縮交接通知：n（設定的次數）放行，沒帶就沒有這個鍵；新的失敗種類只有一種 remind_failed_retry", () => {
+  // 新版電腦（橋）每封信都帶 n：打到舊 Edge 會因為多出的欄位被擋（400），所以 allowed 要有 n
+  assertEquals(parseCompactNotice({ window: "小悠", count: 16, kind: "auto", pct: 62, n: 2 }), { window: "小悠", count: 16, kind: "auto", reason: null, pct: 62, n: 2 });
+  assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed_retry", n: 3 }), { window: "小悠", count: 3, kind: "remind_failed_retry", reason: null, pct: null, n: 3 });
+  assertEquals(parseCompactNotice({ window: "小悠", count: 5, kind: "remind_failed_retry", n: 10 }), { window: "小悠", count: 5, kind: "remind_failed_retry", reason: null, pct: null, n: 10 });
+  assertEquals([...COMPACT_KINDS], ["auto", "remind_quota", "remind_unknown", "remind_off", "remind_failed", "remind_failed_retry"], "種類清單只有這六種：每一輪叫了沒成功只有 remind_failed_retry 一種信");
+  assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed" }), { window: "小悠", count: 3, kind: "remind_failed", reason: null, pct: null }, "舊版電腦不帶 n：輸出沒有 n 這個鍵");
+  assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed", n: null }), { window: "小悠", count: 3, kind: "remind_failed", reason: null, pct: null }, "null 當沒帶");
+  // 範圍由資料庫夾在 2～10；這裡只擋型別不對與離譜的值
+  assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "auto", n: 1 })?.n, 1);
+  assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "auto", n: 100 })?.n, 100);
+});
+
+Deno.test("t2705 relay/index.ts：compact_notice 有帶 n 才傳 p_n，節點仍取自金鑰，原本的 p_partner_id 照舊", () => {
+  const src = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url)).replace(/\r\n/g, "\n");
+  const line = src.split("\n").find((l) => l.includes('db.rpc("asn_relay_compact_notice"')) ?? "";
+  assertEquals(line.includes("p_node: me.id"), true);
+  assertEquals(line.includes("...(p.n !== undefined ? { p_n: p.n } : {})"), true, "新版電腦帶的 n 要轉給資料庫，不然信裡寫不出設定的次數");
+  assertEquals(line.includes("...(p.partner_id ? { p_partner_id: p.partner_id } : {})"), true);
+});
+
+Deno.test("t2705 壓縮交接通知：n 不合格的回 null；失敗種類的其他規則照舊", () => {
+  const ok = { window: "小悠", count: 3, kind: "remind_failed_retry" };
+  const bad: unknown[] = [
+    { ...ok, n: 0 }, { ...ok, n: 101 }, { ...ok, n: -3 }, { ...ok, n: 2.5 }, { ...ok, n: "3" }, { ...ok, n: true },
+    { ...ok, reason: "5 小時" }, { ...ok, kind: "remind_failed", reason: "每週" }, // 只有 remind_quota 才能帶原因
+    { ...ok, kind: "remind_failed_final" }, // 「試滿不再試」那一種已經沒有了
+    { ...ok, kind: ["remind_failed", "again"].join("_") }, // 「第 3 次還沒成功」那一種也沒有了：失敗信一輪一封、只有一種（用組字寫，免得整個 repo 查得到那個舊名字）
+    { ...ok, nn: 3 },
   ];
   for (const b of bad) assertEquals(parseCompactNotice(b), null, JSON.stringify(b));
 });

@@ -263,7 +263,7 @@ export default {
     { op: 'match', pat: /dv-set/, why: '接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', from: 'claude-accounts.test.mjs:164' },
     { op: 'match', pat: /<span>壓縮<\/span><input class="set-input num" type="number" min="2" max="10"/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:114', lf: true },
     { op: 'match', pat: /<span>次自動交接<\/span>/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:115', lf: true },
-    { op: 'match', pat: /Claude 視窗壓縮到這個次數時，額度夠就自動交給新視窗。取消勾選就只寄信提醒，不會自動交接。/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:116', lf: true },
+    { op: 'match', pat: /用量到 90% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、額度又夠，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 90% 就交接。取消勾選就只寄信提醒，不會自動交接。/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:116', lf: true },
     { op: 'match', pat: /act\('bridge-compact', \$event\.target\.checked\)/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:118', lf: true },
     { op: 'match', pat: /act\('bridge-compact-n', Number\(\$event\.target\.value\)\)/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:119', lf: true },
     { op: 'notMatch', pat: /act\('claude-mod-auto'/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:53', msg: '設定裡不能再有關掉 Claude 外掛自動安裝的開關' },

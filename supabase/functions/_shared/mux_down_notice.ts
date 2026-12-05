@@ -82,15 +82,19 @@ export async function handleMuxResumeNotice(
 
 // 壓縮次數到了的交接通知（20261120200000_compact_notice.sql，#1852）：只收視窗名（或夥伴編號）、壓縮次數、結果種類、額度原因與剩餘百分比。
 // 文字固定在資料庫函式；視窗名資料庫會再清一次，這裡先擋掉空白、過長與控制字元。
-export const COMPACT_KINDS = ["auto", "remind_quota", "remind_unknown", "remind_off", "remind_failed"] as const;
+// remind_failed_retry（20261204130000_compact_notice_n.sql，#2705）：每一輪叫了、這次自動交接沒成功就寄一封（電腦端每一輪只叫一次，之後用量再到 90% 時會再叫它交接一次，沒有次數上限；信裡不寫失敗原因，後台不知道原因）；remind_failed 留給舊版電腦。
+export const COMPACT_KINDS = ["auto", "remind_quota", "remind_unknown", "remind_off", "remind_failed", "remind_failed_retry"] as const;
 export type CompactKind = typeof COMPACT_KINDS[number];
-/** window：有帶 partner_id 時可以是 null（資料庫用那位夥伴目前的名字）；partner_id：選填，沒帶就沒有這個鍵 */
-export type CompactNotice = { window: string | null; count: number; kind: CompactKind; reason: string | null; pct: number | null; partner_id?: string };
+/**
+ * window：有帶 partner_id 時可以是 null（資料庫用那位夥伴目前的名字）；partner_id：選填，沒帶就沒有這個鍵。
+ * n：電腦設定的「壓縮 N 次自動交接」的 N，選填，沒帶（舊版電腦）就沒有這個鍵；信裡教人取消勾選時寫它，不是實際壓縮的次數（count）。範圍由資料庫夾在 2～10
+ */
+export type CompactNotice = { window: string | null; count: number; kind: CompactKind; reason: string | null; pct: number | null; partner_id?: string; n?: number };
 
 export function parseCompactNotice(body: unknown): CompactNotice | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
-  const allowed = new Set(["window", "count", "kind", "reason", "pct", "partner_id"]);
+  const allowed = new Set(["window", "count", "kind", "reason", "pct", "partner_id", "n"]);
   if (!Object.keys(b).every((k) => allowed.has(k))) return null;
   const partner = optionalPartnerId(b.partner_id);
   if (partner === false) return null;
@@ -105,5 +109,7 @@ export function parseCompactNotice(body: unknown): CompactNotice | null {
   if (kind === "remind_quota") {
     if (reason !== "5 小時" && reason !== "每週") return null;
   } else if (reason !== null) return null;
-  return { window, count: b.count, kind, reason: reason as string | null, pct: pct as number | null, ...(partner ? { partner_id: partner } : {}) };
+  const n = b.n ?? null;
+  if (n !== null && (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > COUNT_MAX)) return null;
+  return { window, count: b.count, kind, reason: reason as string | null, pct: pct as number | null, ...(partner ? { partner_id: partner } : {}), ...(n !== null ? { n: n as number } : {}) };
 }

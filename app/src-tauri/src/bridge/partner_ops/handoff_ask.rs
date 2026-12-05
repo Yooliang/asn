@@ -1,0 +1,47 @@
+//! 請夥伴去寫交接的那封信（#1908、#2705）。
+//!
+//! 本機所有叫夥伴交接的路（換班接手、本人在工作管理員按「交接」、壓縮自動交接）都走 `ask_handoff_text` 這一個函式，
+//! 句型完全一樣，差別只在填進去的值：誰通知、目前上下文用量、已壓縮幾次。沒有資料就寫「未知」，不整句略掉。
+//! 信的內容是放在信裡才有人照做，所以文字都放在這裡，由測試用全文比對鎖住。
+use std::path::Path;
+
+/// 誰通知夥伴去交接：壓縮自動交接是系統；本人按「交接」或換班是使用者
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Notifier {
+    System,
+    #[default]
+    User,
+}
+
+/// 信裡要說的現況。兩個數字沒有資料就是 None，信裡寫「未知」；後台送來的換班沒有這兩個數字，用預設（使用者、都未知）
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AskFacts {
+    pub who: Notifier,
+    /// 觸發當下讀到的上下文用量（%）
+    pub ctx_pct: Option<u8>,
+    /// 已經壓縮過幾次（不是輪數；輪數＝已壓縮次數＋1）
+    pub compactions: Option<u32>,
+}
+
+const UNKNOWN: &str = "未知";
+
+/// 第二段：交接要寫到什麼程度。只列事項標題會讓接手的人要回頭問，所以逐項要求細節
+pub(crate) const HANDOFF_DETAIL_RULES: &str = "交接要寫到接手的人不用回頭問你就能做：一、還沒做完的事，每一件寫清楚做到哪、卡在哪、下一步要做什麼、相關的檔案與指令、為什麼這樣做、已經試過不行的路；二、已經拍板的決定與原因；三、只存在這個視窗裡的排程（CronCreate 這類），寫明時間與內容，新視窗開好後第一件事就是把它們排回去。只列事項標題不夠。";
+
+/// 第三段：寫的時候又壓縮了就等下次
+pub(crate) const HANDOFF_WAIT_NEXT: &str = "若寫完發現你的壓縮次數增加了，那就等下次：已經壓縮了，再交接只會掉更多細節。";
+
+/// 請前任寫交接的信。`who`＝誰通知；`ctx_pct`＝目前上下文用量（%）、`compactions`＝已壓縮幾次，沒有資料給 None（信裡寫「未知」）；
+/// `path`＝交接檔的位置。第一段開頭三項與寫到哪、回覆什麼是固定句型，第二段起是交接要寫到什麼程度與寫完發現又壓縮了怎麼辦
+pub(crate) fn ask_handoff_text(who: Notifier, ctx_pct: Option<u8>, compactions: Option<u32>, path: &Path) -> String {
+    let who = match who {
+        Notifier::System => "系統",
+        Notifier::User => "使用者",
+    };
+    let pct = ctx_pct.map_or_else(|| UNKNOWN.to_string(), |p| format!("{p}%"));
+    let n = compactions.map_or_else(|| UNKNOWN.to_string(), |n| n.to_string());
+    format!(
+        "{who}通知該換手了，目前上下文為 {pct}，已壓縮 {n} 次，手上有子代理就讓它做完收尾，再寫交接。請把交接寫到 {}，寫完回覆『交接完成』。\n{HANDOFF_DETAIL_RULES}\n{HANDOFF_WAIT_NEXT}",
+        path.display()
+    )
+}

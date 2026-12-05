@@ -290,13 +290,18 @@ impl PartnerOps {
         // #1908：交接檔寫完之前不關舊視窗。請求送不進去、等不到、等的時候視窗被關了，都直接回報失敗，舊視窗原樣留著
         self.stage(op, "handoff");
         let _handing = handoff_wait::HandingGuard::new(&self.handing, &lock_key(&op.partner_id));
-        if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(&path)) {
+        if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, &path)) {
             self.log.line(&format!("partner_op handover: cannot ask {} to write handoff: {}", clean(&t.name, PARTNER_NAME_MAX), clean(&e, 120)));
             return failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）"));
         }
         match self.wait_for_handoff(op, &t, &path) {
             handoff_wait::HandoffWait::Written => {}
             handoff_wait::HandoffWait::WindowGone => return failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE)),
+            // 前任在寫交接時又被壓縮了、交接檔還沒出現：這一輪作罷，舊視窗原樣留著，不算失敗
+            handoff_wait::HandoffWait::Abandoned => {
+                self.log.line(&format!("partner_op handover: {} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", clean(&t.name, PARTNER_NAME_MAX), path.display()));
+                return abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System));
+            }
             handoff_wait::HandoffWait::TimedOut => {
                 self.log.line(&format!("partner_op handover: {} did not finish the handoff in time, old window left open (path {})", clean(&t.name, PARTNER_NAME_MAX), path.display()));
                 return failed(handoff_wait::fail_text("等了很久（最長 3 小時），交接還沒寫完"));

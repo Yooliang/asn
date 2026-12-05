@@ -538,7 +538,7 @@ async function handle(req: Request): Promise<Response> {
   if (action === "compact_notice" && req.method === "POST") {
     const p = parseCompactNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_compact_notice", { p_node: me.id, p_window: p.window, p_count: p.count, p_kind: p.kind, p_reason: p.reason, p_pct: p.pct, ...(p.partner_id ? { p_partner_id: p.partner_id } : {}) });
+    const { data, error } = await db.rpc("asn_relay_compact_notice", { p_node: me.id, p_window: p.window, p_count: p.count, p_kind: p.kind, p_reason: p.reason, p_pct: p.pct, ...(p.partner_id ? { p_partner_id: p.partner_id } : {}), ...(p.n !== undefined ? { p_n: p.n } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
