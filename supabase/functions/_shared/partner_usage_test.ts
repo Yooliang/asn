@@ -39,6 +39,14 @@ Deno.test("parsePartnerUsage：白名單只留七個欄位；數字取整；壞�
   assertEquals(Object.keys(r![0]).sort(), ["age_s", "cache_read_tokens", "compact", "new_tokens", "output_tokens", "session_id", "sub_tokens"]);
 });
 
+Deno.test("parsePartnerUsage：compact 缺欄位或 null＝當壞列丟掉，其他好列照收、不拖垮", () => {
+  const { compact: _omit, ...noCompact } = row(S2);
+  const r = parsePartnerUsage([row(S1), noCompact, row(S2, { compact: null }), row(S2, { compact: undefined })]);
+  assertEquals(r, [row(S1)]);
+  // 只有 compact 壞的列＝沒有任何好列＝沒有用量
+  assertEquals(parsePartnerUsage([noCompact, row(S2, { compact: null })]), null);
+});
+
 Deno.test("parsePartnerUsage：不是陣列、超過 100 列、沒有任何好列＝沒有用量（null）；剛好 100 列收", () => {
   for (const v of [undefined, null, "x", {}, 5, [], [5, null]]) assertEquals(parsePartnerUsage(v), null, JSON.stringify(v));
   assertEquals(parsePartnerUsage(Array.from({ length: 101 }, () => row())), null);

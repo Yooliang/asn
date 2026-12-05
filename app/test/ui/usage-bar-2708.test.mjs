@@ -319,22 +319,22 @@ test('runRecalc：Tauri 丟的是字串也轉成白話並記原文；回新數�
 })
 
 test('帳號信箱：用既有帳號列表查那台電腦使用中的帳號；查不到或不只一個走「帳號不明」；自訂設定資料夾的視窗不顯示', async () => {
-  const { usageAccountOf: realUsageAccountOf, lookupAccount: usageAccountOf, ACCOUNT_FLAG_AVAILABLE } = await import('../../ui/lib/usage/usage-account.mjs')
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
   const e = (account, nodes) => ({ vendor: 'claude', account, plan: 'max', nodes, windows: [] })
   const roster = { accounts: [e('x@example.test', [{ node: 'M1', current: true }]), e('y@example.test', [{ node: 'M2', current: true }]), e('z@example.test', [{ node: 'M2', current: true }])] }
-  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, roster), { vendor: 'claude', email: 'x@example.test' })
-  assert.deepEqual(usageAccountOf({ node: 'M2', engine: 'claude' }, roster), { vendor: 'claude', email: '', unknown: true }, '同一台兩個使用中＝不猜')
-  assert.equal(usageAccountOf({ node: 'M3', engine: 'claude' }, roster).unknown, true)
-  assert.equal(usageAccountOf({ node: 'M1', engine: 'claude' }, null).unknown, true, '列表讀不到')
-  assert.equal(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: true }, roster), null)
-  assert.equal(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), null)
-  // 旗標接上之前（橋沒有回報自訂設定資料夾）：不論查得到與否，一律「帳號不明」、不放信箱，避免顯示錯帳號
-  assert.equal(ACCOUNT_FLAG_AVAILABLE, false, '橋有旗標之前不准打開')
-  for (const f of [{ node: 'M1', engine: 'claude' }, { node: 'M1', engine: 'claude', customConfig: true }, { node: 'M2', engine: 'claude' }]) {
-    const r = realUsageAccountOf(f, roster)
-    assert.deepEqual(r, { vendor: 'claude', email: '', unknown: true }, JSON.stringify(f))
+  const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
+  // 橋回報了「沒有用自訂設定資料夾」（customConfig === false）才查帳號
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: false }, roster), { vendor: 'claude', email: 'x@example.test' })
+  assert.deepEqual(usageAccountOf({ node: 'M2', engine: 'claude', customConfig: false }, roster), UNKNOWN, '同一台兩個使用中＝不猜')
+  assert.deepEqual(usageAccountOf({ node: 'M3', engine: 'claude', customConfig: false }, roster), UNKNOWN)
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: false }, null), UNKNOWN, '列表讀不到')
+  // 橋回報用了自訂設定資料夾：不猜
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: true }, roster), UNKNOWN)
+  // 橋沒有回報這個欄位（目前就是這樣）：查得到也一律「帳號不明」、不放信箱，避免顯示錯帳號
+  for (const f of [{ node: 'M1', engine: 'claude' }, { node: 'M2', engine: 'claude' }, { node: 'M1', engine: 'claude', customConfig: null }, { node: 'M1', engine: 'claude', customConfig: 'false' }]) {
+    assert.deepEqual(usageAccountOf(f, roster), UNKNOWN, JSON.stringify(f))
   }
-  assert.equal(realUsageAccountOf({ node: 'M1', engine: 'codex' }, roster), null)
+  assert.equal(usageAccountOf({ node: 'M1', engine: 'codex', customConfig: false }, roster), null)
   const v = usageView(F(), { account: { vendor: 'claude', email: '', unknown: true } })
   assert.equal(v.account.email, '帳號不明'); assert.doesNotMatch(JSON.stringify(v), /example/)
 })

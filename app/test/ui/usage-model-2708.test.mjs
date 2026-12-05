@@ -2,7 +2,7 @@
 // 每條都是「拿掉實作就紅」：把門檻、判斷、轉換改壞，對應的測試會變紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STALE_MS, USAGE_TEXT, ageText, calcFailText, ctxTone, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, ctxTone, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { runRecalc } from '../../ui/lib/usage/usage-recalc.mjs'
 import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/usage-pref.mjs'
 import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
@@ -41,7 +41,7 @@ test('壓縮次數到設定的上限才換琥珀色（hot），並在提示講�
 })
 
 test('資料太舊：超過暫定 30 分鐘只讓重新計算鈕變黃並說明；剛好 30 分鐘不算；條上沒有電腦名', () => {
-  assert.equal(STALE_MS, 30 * 60 * 1000)
+  assert.equal(USAGE_STALE_MS, 30 * 60 * 1000)
   assert.equal(usageView(friend({}, usage({ ageSec: 1800 }))).stale, null, '剛好 30 分鐘不算舊')
   const v = usageView(friend({}, usage({ ageSec: 1801 })))
   assert.ok(v.stale); assert.equal(v.recalc.stale, true)

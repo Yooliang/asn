@@ -9,7 +9,7 @@
 import { fmtTokens as baseTokens } from '../account/usage.mjs'
 import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
 
-export const STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
+export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
 export const CTX_WARN_PCT = 70
 export const CTX_DANGER_PCT = 90
 
@@ -93,7 +93,7 @@ const nameOf = v => (typeof v === 'string' ? v.trim() : '')
  * account：{ vendor, email } 從既有帳號對照查到的目前帳號，查不到就不給。
  * isLocal：這位夥伴是不是在這台電腦上；重新計算只算夥伴所在那台，不在這台就變灰並說明。
  */
-export function usageView(friend, { staleMs = STALE_MS, local = null, account = null, isLocal = true, compactLimit = null } = {}) {
+export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, account = null, isLocal = true, compactLimit = null } = {}) {
   const u = friend?.usage && typeof friend.usage === 'object' ? friend.usage : null
   const acct = account?.unknown === true ? { vendor: nameOf(account.vendor), email: USAGE_TEXT.acctUnknown, unknown: true }
     : account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
