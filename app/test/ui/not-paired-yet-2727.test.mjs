@@ -19,7 +19,8 @@ const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ i
 const ctx = { machines: MACH, loaded: true, signedIn: true, asn: { H: [{ window_name: 'H-ASN' }] } }
 const W = (agent, extra = {}) => ({ id: fid('H', agent), node: 'H', partnerId: PID('H', agent), agent, nick: agent, status: 'online', engine: 'claude', kind: 'claude', device: '設備H', ...extra })
 // 真實名單裡「沒有夥伴代號、卻列在畫面上」的只有兩種（buildFriends 會把在線、非程序條目、沒有合法代號的列丟掉，只進 skipped）：
-// 1. 手機剛按下開窗的「啟動中」暫時列（pendingFriend 產生，還沒有代號）；2. 沒帶 kind、名字是程序名樣子的舊程序名條目（以程序編號為鍵）。
+// 1. 電腦版名單的「啟動中」暫時列（pendingFriend 產生，還沒有代號；只在電腦版名單，手機名單沒有這種列）；
+// 2. 沒帶 kind、名字是程序名樣子、引擎 claude 或 pi 的舊程序名條目（以程序編號為鍵；手機只有這一種）。手機的主要保護是電腦端退回句＋NO_RETRY_HEADS。
 // FRESH 用第 1 種真的產生器；LEGACY 用真的名單資料丟進 buildFriends 得到第 2 種
 const FRESH = (extra = {}) => ({ ...pendingFriend({ node: 'H', device: '設備H', name: '新視窗', profileId: 'claude', mode: 'new', launchDisplay: 'foreground', t0: 1 }), ...extra })
 const MEMBERS = agents => [{ id: 'H', name: '設備H', agents }]
@@ -48,7 +49,7 @@ test('#2727 真實名單資料：在線 claude、partner_id 為 null 的列進 b
   const rows = buildFriends(MEMBERS([{ name: 'T-新', online: true, engine: 'claude', partner_id: null }]), { selfNode: 'P', selfName: '' }, skipped)
   assert.deepEqual(rows, [], '沒有合法代號的在線視窗不列成好友')
   assert.deepEqual(skipped, [{ node: 'H', name: 'T-新' }], '只記進 skipped（畫面寫「有 N 位還沒登記好」）')
-  // 真正會吃到那一句的：啟動中的暫時列
+  // 真正會吃到那一句的：電腦版名單的啟動中暫時列（手機名單沒有）
   assert.ok(FRESH().pending && !FRESH().partnerId)
   for (const i of menuItems(FRESH(), ctx).filter(i => ONLINE_OPS.includes(i.key))) assert.deepEqual([i.ok, i.reason], [false, NOT_PAIRED_YET_TEXT], i.key)
   // 與沒帶 kind 的舊程序名條目（名單把它列成以程序編號為鍵的好友，沒有代號）
