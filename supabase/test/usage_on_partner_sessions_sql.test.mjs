@@ -8,6 +8,7 @@ import { boot as bootBase, one, rows, sync, read, files, skip, PC, PC2, OTHER, P
 
 closeAtEnd()
 const F = '20261205100000_usage_on_partner_sessions.sql'
+const PREV_MIG = '20261204120000_roster_declared_partner_id.sql'
 const PREV_LIST = '20261204120000_roster_declared_partner_id.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
@@ -21,7 +22,7 @@ const body = (sql, name) => {
 
 test('靜態：版本號不撞；只加可空欄位、不刪不轉；新函式權限與屬性照既有同類函式', () => {
   assert.equal(files.filter(f => f.startsWith('20261205100000_')).length, 1, '版本號沒撞')
-  assert.ok(files.at(-1) >= F, '本張須存在於 migrations')
+  assert.ok(files.indexOf(F) > files.indexOf(PREV_MIG), '本張須排在上一張 migration 之後')
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m) }
   const c = code(mig)
   assert.doesNotMatch(c, /drop |truncate|delete from|primary key|grant [^;]*to (anon|authenticated|public)/i)
@@ -104,6 +105,7 @@ test('實跑：整批先檢查（不是陣列、超過 100 列）；壞列只丟
     ['not_object', 5], ['not_object', null], ['bad_session', u('x')], ['bad_session', { ...u(S(1)), session_id: 7 }],
     ['bad_new', u(S(1), { new_tokens: -1 })], ['bad_new', u(S(1), { new_tokens: '5' })], ['bad_new', u(S(1), { new_tokens: 1e13 })],
     ['bad_output', u(S(1), { output_tokens: undefined })], ['bad_cache_read', u(S(1), { cache_read_tokens: null })], ['bad_sub', u(S(1), { sub_tokens: -5 })],
+    ['bad_compact', u(S(1), { compact: undefined })], ['bad_compact', u(S(1), { compact: null })],
     ['bad_compact', u(S(1), { compact: 100001 })], ['bad_age', u(S(1), { age_s: -1 })], ['bad_age', u(S(1), { age_s: 604801 })],
   ]
   const r = await put(db, [...bad.map(b => b[1]), u(S(1), { new_tokens: 77 })])
