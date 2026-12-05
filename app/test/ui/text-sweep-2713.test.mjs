@@ -136,7 +136,10 @@ const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridg
 const RS_ALLOW = {
   // 補設定的 fail(原因, 畫面句)：原因只進 log，畫面顯示的是 FILL_* 白話常數
   'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔'],
+  // 改名搬檔案的 fail(說明, 原因)：說明只進 log（store.note），畫面回的是 RENAME_FAILED／RENAME_HALF；undo 標籤也只給 roll_back 寫 log。標籤用「=」整句比對，免得放過整個檔
+  'bridge/engines/acp_admin.rs': ['名冊寫不進去', '=名冊', '=接手名冊'],
 }
+const rsAllowed = (f, s) => (RS_ALLOW[f] ?? []).some(a => (a.startsWith('=') ? s === a.slice(1) : s.includes(a)))
 
 /**
  * 只略過「#[cfg(test)] 緊接 mod 名字 { ... }」的內嵌測試區塊（逐行追蹤大括號深度，字串與字元字面值裡的括號不算）。
@@ -169,7 +172,7 @@ const rsViolations = (f, src) => {
   const hits = []
   for (const [i, line] of rustProductionLines(src).entries()) {
     if (/^\s*(\/\/|\*)/.test(line) || /\blog\(|eprintln|println|tracing::|warn!|info!|debug!|\.log\b|store\.note\(/.test(line)) continue   // store.note(…) 是寫進 ui／bridge log 的出口
-    for (const s of literals(line)) if (INTERNAL.test(s) && !(RS_ALLOW[f] ?? []).some(a => s.includes(a))) hits.push(`${f}:${i + 1} ${s}`)
+    for (const s of literals(line)) if (INTERNAL.test(s) && !rsAllowed(f, s)) hits.push(`${f}:${i + 1} ${s}`)
   }
   return hits
 }
