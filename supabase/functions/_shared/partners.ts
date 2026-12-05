@@ -8,6 +8,7 @@ import { signedUserId } from "./owner_sign.ts";
 
 import { PARTNER_NAME_MAX } from "./partner_name.ts";
 import { isReservedSender } from "./reserved_sender.ts";
+import { parsePartnerUsage, type PartnerUsageRow } from "./partner_usage.ts";
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
 export const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -36,8 +37,9 @@ export const DROPPED_NAME_MAX = 80;
  * 帶了 partner_id 但格式不對（不是 p_ 加 20 個小寫十六進位字元，型別不對也算）：這一列整列丟掉、記在 dropped，不當成沒帶；
  * 不記 released（那一列的名字與對話沒有問題）。沒帶（沒有、null、空字串）才是沒帶。
  * session／引擎／模型格式不對只當沒帶。保留的寄件名不收但不算 dropped（既有行為）
+ * 選填 usage（#2708 用量列，整理規則見 partner_usage.ts）：有好列才多一個 usage 鍵；沒帶、格式不對、全是壞列＝沒有這個鍵（與以前的回傳完全相同）
  */
-export function parsePartnerSync(b: unknown, nodeId: string | null = null): { windows: PartnerWindow[]; dropped: string[]; released: string[] } | null {
+export function parsePartnerSync(b: unknown, nodeId: string | null = null): { windows: PartnerWindow[]; dropped: string[]; released: string[]; usage?: PartnerUsageRow[] } | null {
   if (!b || typeof b !== "object") return null;
   const ws = (b as Record<string, unknown>).windows;
   if (!Array.isArray(ws) || ws.length > WINDOWS_MAX) return null;
@@ -70,7 +72,8 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
   }
   // 收下的條目裡也有的對話編號以收下的為準，不讓出
   const kept = new Set(out.map((w) => w.session_id));
-  return { windows: out, dropped, released: [...released].filter((s) => !kept.has(s)) };
+  const usage = parsePartnerUsage((b as Record<string, unknown>).usage);
+  return { windows: out, dropped, released: [...released].filter((s) => !kept.has(s)), ...(usage ? { usage } : {}) };
 }
 
 /** 資料庫回的 dropped（字串陣列）整理：非字串略過、最多 20 筆、每筆 80 字；沒有或格式不對＝空 */
@@ -118,7 +121,25 @@ export async function handlePartnerSync(
   const dropped = [...parsed.dropped, ...dbDropped(d)].slice(0, DROPPED_MAX);
   const partners = Array.isArray(d?.partners) ? d!.partners : [];
   const refused = dbRefused(d);
+  // #2708 用量列：主函式成功之後才附帶寫入。用量是附帶資料，後台沒有這支函式、回錯、丟例外都只記警告，不影響夥伴同步的回應
+  if (parsed.usage) await putUsageBestEffort(deps.rpc, me.id, parsed.usage);
   return { status: 200, body: { ok: true, partners, ...(dropped.length ? { dropped } : {}), ...(refused.length ? { refused } : {}) } };
+}
+
+/** 附帶寫入用量：任何失敗只記警告（不帶用量內容），絕不丟例外 */
+async function putUsageBestEffort(rpc: RpcFn, node: string, rows: PartnerUsageRow[]): Promise<void> {
+  try {
+    const { data, error } = await rpc("asn_relay_partner_usage_put", { p_node: node, p_rows: rows });
+    if (error) {
+      console.warn("夥伴用量寫入失敗（不影響夥伴同步）", rpcMissing(error) ? "後台還沒有這支函式" : error);
+      return;
+    }
+    const d = data as { error?: unknown; dropped?: unknown; dropped_reasons?: unknown } | null;
+    if (d?.error) console.warn("夥伴用量被後台拒收（不影響夥伴同步）", d.error);
+    else if (d?.dropped) console.warn("夥伴用量有幾列被後台丟掉", d.dropped, d.dropped_reasons);
+  } catch (e) {
+    console.warn("夥伴用量寫入發生例外（不影響夥伴同步）", e);
+  }
 }
 
 // ---- 第二期（#153）：指定接班、列出可被接班的夥伴。兩個動作都要本人簽章（x-asn-user）：節點金鑰 AI 視窗也拿得到，

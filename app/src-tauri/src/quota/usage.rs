@@ -299,20 +299,7 @@ impl Scanner {
         }
 
         // 去重：同一則訊息留 output 最大的一行
-        let mut best: HashMap<u64, &Rec> = HashMap::new();
-        let mut all: Vec<&Rec> = Vec::new();
-        for (p, _) in &found {
-            if let Some(e) = self.files.get(p) {
-                for r in &e.recs {
-                    if r.key == 0 {
-                        all.push(r);
-                    } else {
-                        best.entry(r.key).and_modify(|o| if r.output > o.output { *o = r }).or_insert(r);
-                    }
-                }
-            }
-        }
-        all.extend(best.into_values());
+        let all = dedup(found.iter().filter_map(|(p, _)| self.files.get(p)).flat_map(|e| e.recs.iter()));
 
         let h5_from = now_ms - 5 * 3600 * 1000;
         let mut periods: Vec<PeriodAcc> = vec![PeriodAcc::new("today", "今天"), PeriodAcc::new("week", "近 7 天"), PeriodAcc::new("month", "本月"), PeriodAcc::new("hours5", "近 5 小時")];
@@ -419,6 +406,105 @@ impl PeriodAcc {
         let tok = |t: &Totals| t.input + t.output + t.cache_write + t.cache_read;
         models.sort_by(|a, b| b.totals.cost_usd.partial_cmp(&a.totals.cost_usd).unwrap_or(std::cmp::Ordering::Equal).then(tok(&b.totals).cmp(&tok(&a.totals))).then(a.model.cmp(&b.model)));
         Period { key: self.key, label: self.label, totals: self.totals, models }
+    }
+}
+
+// ---------- 單一對話檔的 token 合計（#2708）----------
+/// 一個對話檔累計的四種用量。累積 token ＝ 新送出（input＋寫入快取）＋輸出；`cache_read` 不計入、單獨累計
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileTokens {
+    pub input: u64,
+    pub output: u64,
+    pub cache_creation: u64,
+    pub cache_read: u64,
+}
+
+impl FileTokens {
+    /// 新送出的內容：input＋寫入快取
+    pub fn new_sent(&self) -> u64 {
+        self.input.saturating_add(self.cache_creation)
+    }
+    /// 累積 token（不含重複讀取）
+    pub fn total(&self) -> u64 {
+        self.new_sent().saturating_add(self.output)
+    }
+    /// 各欄取較大的（重算讀到的比存著的少，代表舊對話檔被清掉了一部分：不讓數字倒退）
+    pub fn max_with(&self, o: &FileTokens) -> FileTokens {
+        FileTokens { input: self.input.max(o.input), output: self.output.max(o.output), cache_creation: self.cache_creation.max(o.cache_creation), cache_read: self.cache_read.max(o.cache_read) }
+    }
+    pub fn plus(&self, o: &FileTokens) -> FileTokens {
+        FileTokens { input: self.input.saturating_add(o.input), output: self.output.saturating_add(o.output), cache_creation: self.cache_creation.saturating_add(o.cache_creation), cache_read: self.cache_read.saturating_add(o.cache_read) }
+    }
+}
+
+/// 去重的唯一寫法：沒有訊息編號的（key＝0）每行都算；同一則訊息（同 key）只留 output 最大的那一行。
+/// `summarize`（全部檔案）與 `file_tokens`／`group_tokens`（單檔、一組檔）共用這一份
+fn dedup<'a>(recs: impl Iterator<Item = &'a Rec>) -> Vec<&'a Rec> {
+    let mut best: HashMap<u64, &Rec> = HashMap::new();
+    let mut all: Vec<&Rec> = Vec::new();
+    for r in recs {
+        if r.key == 0 {
+            all.push(r);
+        } else {
+            best.entry(r.key).and_modify(|o| if r.output > o.output { *o = r }).or_insert(r);
+        }
+    }
+    all.extend(best.into_values());
+    all
+}
+
+fn sum_recs<'a>(recs: impl Iterator<Item = &'a Rec>) -> FileTokens {
+    recs.fold(FileTokens::default(), |mut o, r| {
+        o.input += r.input;
+        o.output += r.output;
+        o.cache_creation += r.write_5m + r.write_1h;
+        o.cache_read += r.read;
+        o
+    })
+}
+
+impl Scanner {
+    /// 一個對話檔的用量合計：沿用 `refresh_file` 的增量讀（沒變不讀、只增長只讀新增、變短重來；沒寫完的最後一行不吃）
+    /// 與 `summarize` 同一套去重（同訊息編號＋requestId 留 output 最大的那行）。檔案不在回錯
+    pub fn file_tokens(&mut self, path: &Path) -> std::io::Result<FileTokens> {
+        let md = std::fs::metadata(path)?;
+        self.refresh_file(path, &md);
+        Ok(self.files.get(path).map(|e| sum_recs(dedup(e.recs.iter()).into_iter())).unwrap_or_default())
+    }
+
+    /// 同一個視窗的一組檔（主檔在前、子代理檔在後）一起算：各檔各自去重，再把「前面的檔已經算過的訊息」從後面的檔拿掉
+    /// （實測有同一則訊息同時出現在主檔與子代理檔、或兩個子代理檔，約佔 0.1%）。每個檔各回一份，讀不到的那個回錯
+    pub fn group_tokens(&mut self, paths: &[PathBuf]) -> Vec<std::io::Result<FileTokens>> {
+        let mut seen: std::collections::HashSet<u64> = Default::default();
+        let mut out = Vec::new();
+        for p in paths {
+            let res = std::fs::metadata(p).map(|md| {
+                self.refresh_file(p, &md);
+                let recs = dedup(self.files.get(p).into_iter().flat_map(|e| e.recs.iter()));
+                let fresh: Vec<&Rec> = recs.into_iter().filter(|r| r.key == 0 || !seen.contains(&r.key)).collect();
+                seen.extend(fresh.iter().filter(|r| r.key != 0).map(|r| r.key));
+                sum_recs(fresh.into_iter())
+            });
+            out.push(res);
+        }
+        out
+    }
+
+    /// 掃描器現在快取了幾個檔（測試用：看視窗結束後有沒有清掉）
+    #[cfg(test)]
+    pub(crate) fn cached_files(&self) -> usize {
+        self.files.len()
+    }
+
+    /// 這個檔現在有沒有快取（測試用）
+    #[cfg(test)]
+    pub(crate) fn is_cached(&self, path: &Path) -> bool {
+        self.files.contains_key(path)
+    }
+
+    /// 丟掉這個檔的快取（「重新計算」用：下一次整檔重讀）
+    pub fn forget(&mut self, path: &Path) {
+        self.files.remove(path);
     }
 }
 

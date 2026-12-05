@@ -38,6 +38,23 @@ export const reloginErrorText = e => (typeof e === 'string' ? e : e?.message || 
 export const USAGE_FAILED_TEXT = '暫時讀不到用量，稍後再試一次。'
 export const usageErrorText = _e => USAGE_FAILED_TEXT
 
+/** 用量列「重新計算」失敗（#2708）：畫面只給白話，原文由呼叫端寫進 ui.log。找不到記錄、逾時、電腦連不上各一句，其餘通用一句 */
+export const USAGE_RECALC_TEXT = Object.freeze({
+  failDefault: '重新計算沒有成功，請稍後再試',
+  failMissing: '找不到這位夥伴的對話記錄',
+  failTimeout: '算太久了，請稍後再試',
+  failOffline: '夥伴所在的電腦現在連不上',
+  failNoApi: '目前還不能重新計算',
+  failNoPartner: '這位夥伴還沒準備好，暫時不能重新計算；稍後再試',   // 沿用封存那邊的說法（archive 的「還沒準備好」）
+})
+export function usageRecalcErrorText(raw) {
+  const s = String(typeof raw === 'string' ? raw : raw?.message ?? raw ?? '')
+  if (/ENOENT|not found|找不到|no such file/i.test(s)) return USAGE_RECALC_TEXT.failMissing
+  if (/timeout|timed out|逾時|太久/i.test(s)) return USAGE_RECALC_TEXT.failTimeout
+  if (/offline|unreachable|離線|連不上|not connected/i.test(s)) return USAGE_RECALC_TEXT.failOffline
+  return USAGE_RECALC_TEXT.failDefault
+}
+
 /** 帳號卡各操作失敗：字串或 Error 都原文顯示（以前 claude-accounts.mjs 自己的 errText） */
 export const accountsErrorText = e => (typeof e === 'string' ? e : e?.message || String(e))
 

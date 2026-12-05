@@ -6,6 +6,7 @@
 import { AsnCore } from '../../lib/core/core.mjs'
 import { ATTRS_ANDROID, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
 import { getLocal } from '../../lib/settings/local-prefs.mjs'
+import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
@@ -131,6 +132,9 @@ export function setMemberJump(v) { memberJump = v }
 watch(lastChat, v => { if (memberJump && v !== memberJump.from && v !== memberJump.to) memberJump = null })
 export const me = reactive({ psm: '', status: 'online', nick: info.window_name })
 export const prefs = reactive({ ...DEFAULT_PREFS })
+// 對話底部顯示用量列（#2708）：預設開，只影響手機，只存在這支手機的本機偏好（不進 prefs，不跟帳號同步）
+export const usageBar = ref(readUsageBar())
+export const setUsageBar = on => { usageBar.value = on !== false; writeUsageBar(usageBar.value) }
 // 念出訊息（#2304）：對話裡的喇叭鈕與「收到新訊息自動念」。外殼（ReadAloud.kt）沒有、或這支手機沒有語音合成就沒有喇叭鈕
 export const speaker = bridge?.read ? createMobileSpeaker({ native: bridge.read, voice: () => prefs.voice?.tts_voice ?? '', reactive, log: m => console.info('[ASN]', m) }) : null
 export const speakApi = speaker

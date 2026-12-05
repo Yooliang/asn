@@ -195,6 +195,8 @@ export const asnMap = ref({})   // 節點 → 在線的 ASN 視窗（版本與�
 export const conn = ref('connecting')
 export const rosterReady = ref(false)   // 名單讀到過了（新手引導卡要等這個，免得名單還沒到就說這台沒有視窗）
 export const connWhy = ref('')   // conn 為 off 時的簡短原因（core.connReason）
+// 獨立對話視窗的用量列要用的兩樣東西（#2708）：每位夥伴的帳號信箱（名單視窗查名冊算好）與自動交接次數上限；跟著名單快照一起送，對話視窗不另讀名冊
+export const usageShare = ref({ accounts: {}, compactLimit: null })
 export const unnumberedList = ref(null)   // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]（名單還沒載入前是 null）：它們沒辦法對話，通知分頁列出是哪幾位、在哪台電腦
 export const sync = () => {
   const s = core.snapshot()
@@ -208,7 +210,7 @@ export const sync = () => {
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed } })   // 獨立對話視窗讀這份：已經是依外觀算好的有效值
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit })   // 獨立對話視窗讀這份：已經是依外觀算好的有效值
 }
 // 名單的活躍度（#347）：名單每次更新、再加每 30 秒（讓 8 小時門檻與離線去抖會自己到期）算一輪；狀態放在普通 Map，畫面靠 activityTick 重算
 let activityPrev = new Map()

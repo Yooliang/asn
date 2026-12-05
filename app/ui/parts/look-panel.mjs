@@ -84,8 +84,9 @@ export const AsnLookPanel = {
     skin: { type: String, default: '' },                       // 目前的外觀：電腦是 st.skin，手機是 prefs.skin
     values: { type: Object, default: () => ({}) },             // 各選單的現值：電腦是 st（frame、mode、dpMode、toolbar、bubble、tabDim、groupDim），手機是 prefs（沒有自訂選項時用不到）
     layout: { type: String, default: 'split' },                // split＝電腦、stack＝手機
+    usageBar: { type: Boolean, default: null },                // 「對話底部顯示用量列」開關（#2708）：只有手機給（true／false）；電腦不給＝不顯示這一項
   },
-  emits: ['skin', 'pick'],
+  emits: ['skin', 'pick', 'usage-bar'],
   setup(props) {
     const { computed } = globalThis.Vue
     const hasSkin = computed(() => props.items.some(i => i.key === 'skin'))
@@ -97,5 +98,12 @@ export const AsnLookPanel = {
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" :layout="layout" @pick="k => $emit('skin', k)"></asn-skin-picker>
   <label v-for="o in shown" :key="o.key" class="asn-look-opt is-split">{{ o.label }}
     <select class="set-sel" :value="values[o.key]" @change="$emit('pick', { key: o.key, value: $event.target.value })" :aria-label="o.label"><option v-for="x in optionsOf(o.key)" :key="x.value" :value="x.value">{{ x.label }}</option></select>
-  </label>`,
+  </label>
+  <div v-if="usageBar !== null && usageBar !== undefined" class="m-card m-form asn-look-usage">
+    <label class="m-check asn-look-usage-row">
+      <span class="asn-look-usage-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17a7.5 7.5 0 1 1 15 0"/><path d="M12 17l3.6-4.6"/></svg></span>
+      <span class="asn-look-usage-txt"><b>對話底部顯示用量列</b><span class="m-fine">關掉後從「⋯」→「用量」查看</span></span>
+      <input type="checkbox" :checked="usageBar" @change="$emit('usage-bar', $event.target.checked)">
+    </label>
+  </div>`,
 }
