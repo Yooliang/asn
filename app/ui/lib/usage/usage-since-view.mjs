@@ -40,10 +40,10 @@ export function sinceRows(t, pt, now, labels) {
 const BTN_BASE = { label: TEXT.label, disabled: false, busy: false, confirming: false, offline: false, hint: null, ask: '', offlineText: '' }
 /**
  * 「重新起算」鈕（在明細裡，電腦與手機同一套字）：閒著、確認中（琥珀色、字變「再按一次確認」，鈕下面一行 ask 說明，兩種）、
- * 起算中（轉圈變灰）、連不上（灰；鈕上面一行 offlineText 說原因）。按了變灰的鈕要說的那一句放 hint（走結果提示）
+ * 起算中（字改「起算中…」、變灰，旗子不轉）、連不上（灰；鈕上面一行 offlineText 說原因）。按了變灰的鈕要說的那一句放 hint（走結果提示）
  */
 export function sinceButton(pt, state, now) {
-  if (state.phase === 'busy') return { ...BTN_BASE, state: 'busy', disabled: true, busy: true, hint: { kind: 'ok', text: TEXT.busy } }
+  if (state.phase === 'busy') return { ...BTN_BASE, state: 'busy', label: TEXT.busy, disabled: true, busy: true, hint: { kind: 'ok', text: TEXT.busy } }
   if (state.phase === 'confirming') {
     const again = pt.set ? TEXT.confirmAgain(stampFull(pt.sinceAt, now)) : ''   // 已經按過、再按：說目前的起算點會被取代
     return { ...BTN_BASE, state: 'confirming', label: TEXT.confirm, confirming: true, ask: again || TEXT.confirmFirst }

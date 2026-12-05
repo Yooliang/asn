@@ -62,7 +62,8 @@ export const USAGE_SINCE_TEXT = Object.freeze({
   fail: '重新起算沒有成功，請稍後再試',
   offline: '現在連不上，連線後才能重新起算',
   failNoApi: '這個版本還不能重新起算，請先更新',
-  failNoPartner: '這位夥伴還沒準備好，暫時不能重新起算',
+  failNoPartner: '這位夥伴還沒準備好，暫時不能重新起算；稍後再試',
+  failNoLogin: '請先登入，才能重新起算',
   since: at => `自 ${at} 起`,
   all: '全部（含起算前）',
 })

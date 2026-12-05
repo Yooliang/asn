@@ -1,29 +1,63 @@
 -- #2731 用量列「重新起算」：擁有者按一下，用量列另外顯示「從這一刻起新增了多少」。
 -- 背景：用量列只有「全部」（目前視窗加之前各視窗的合計），用久了數字很大，看不出最近到底用了多少。
 -- 做法：記一個起算點（按下去的時間、按下去那一刻的「全部」），名單函式回報起算後的量。
---  1. relay.partners 只加兩個可空欄位（以夥伴為單位，換視窗不重算；不改主鍵、不刪欄、套用時不轉換、不改寫任何既有資料）：
---     usage_since_at（擁有者最後一次按「重新起算」的時間）、usage_since_base（按下去那一刻的「全部」）。從沒按過兩個都是空。
+--  1. relay.partners 只加三個可空欄位（以夥伴為單位，換視窗不重算；不改主鍵、不刪欄、套用時不轉換、不改寫任何既有資料）：
+--     usage_since_at（擁有者最後一次按「重新起算」的時間）、usage_since_base（按下去那一刻的「全部」）、
+--     usage_pruned（按下去之後，被修剪掉的舊對話原本佔「全部」的量；空值當 0）。從沒按過三個都是空。
 --  2. 新函式 asn_relay_partner_usage_since(p_actor, p_signed_user, p_node, p_partner_id)：照封存（asn_relay_partner_archive）的做法——
 --     簽章者必須擁有呼叫節點與目標夥伴所在節點、同租戶。夥伴要有用量（名單上有 usage）才能起算；沒有用量回 no_usage、不存起算點。
---     成功＝起算點取代舊的（再按一次重新開始）：since_at＝現在、base＝現在的「全部」，回 { ok: true, since_at, since_total: 0 }。
+--     成功＝起算點取代舊的（再按一次重新開始）：since_at＝現在、base＝現在的「全部」、usage_pruned 歸 0，回 { ok: true, since_at, since_total: 0 }。
 --     失敗一律回 { ok: false, error }：bad_request／forbidden／not_found／no_usage。
---  3. relay.partner_usage_json(partner_id)：原有八個欄位逐字照舊；多三個（一律出現，沒有值就是 null，不是缺欄位）：
---     first_at（該夥伴有用量的對話裡最早的開始時間）、since_at（起算時間）、since_total（起算後的量＝greatest(0, 全部 − 起算點)，永遠不小於 0；從沒按過就是 null）。
+--  3. relay.partner_usage_json(partner_id)：原有八個欄位逐字照舊（total＝名單上的「全部」，不變）；多三個（一律出現，沒有值就是 null，不是缺欄位）：
+--     first_at（該夥伴有用量的對話裡最早的開始時間）、since_at（起算時間）、
+--     since_total（起算後的量＝greatest(0, 全部 ＋ usage_pruned − 起算點)，永遠不小於 0；從沒按過就是 null）。
 --     asn_relay_list 本來就用這支函式組 usage，所以三個欄位自然帶出（在線與離線兩種列都有）；asn_relay_list 本張不動。
---  4. asn_relay_partner_usage_put(p_node, p_rows)：各電腦每輪都打的路徑，改動最小——其餘逐字照上一版（20261205100000），
---     只在「某一列真的寫進去」之後多一道：這位夥伴有起算點、而且新的「全部」（用 relay.partner_usage_json 的 total，與名單同一個算法）
---     比起算點小（舊對話被修剪、清掉），才把起算點降到新的「全部」（只降不升）；沒掉就一個 UPDATE 都不做。
+--  4. 修剪補回：夥伴換對話時 relay 會刪掉最舊的已結束對話（每位夥伴只留 50 筆；夥伴交接併對話時也會修剪），被刪掉的用量就不再算進「全部」。
+--     不補的話，起算後已累加的量 d 只要不小於被刪的量 P，「全部」沒掉到起算點以下，起算後的量就永久少 P。
+--     所以在 relay.partner_sessions 加 BEFORE DELETE 的逐列觸發器（函式 relay.partner_session_add_usage_pruned，security definer、不開放給任何角色）：
+--     被刪那列有用量（usage_at 不為空）、而且這位夥伴有起算點（usage_since_at 不為空）時，把它對「全部」的貢獻（新送出加輸出）累加到
+--     relay.partners.usage_pruned（用主鍵找那一列）；沒有起算點的夥伴一個 UPDATE 都不做。觸發器不攔任何刪除，也不重寫任何同步函式。
+--  5. asn_relay_partner_usage_put(p_node, p_rows)：各電腦每輪都打的路徑，改動最小——其餘逐字照上一版（20261205100000），
+--     只在「某一列真的寫進去」之後多一道：這位夥伴有起算點、而且新的「全部」加 usage_pruned（用 relay.partner_usage_json 的 total，與名單同一個算法）
+--     比起算點小（同一段對話的用量被往下校準，這是修剪補回之外真正往下掉的情形），才把起算點降到「全部」加 usage_pruned（只降不升）；沒掉就一個 UPDATE 都不做。
 --     不降的話，之後新增的用量要先把差額補回來才開始算，等於被吞掉一段；降的時候只改 relay.partners 那一列（用主鍵找）。
--- 已知限制：「全部」被清走變小時，起算後的量會一起縮（與 first_at 往後移一樣）；偵測到掉下去的那一次寫入所帶的增量併進新的起算點、不計入。
+-- 已知限制：被修剪掉的對話由 usage_pruned 補回，起算後的量不會因修剪少算（名單上的「全部」仍會因修剪變小，與以前一樣）。
+--   只有「同一段對話的用量被往下校準」這種真的往下掉，起算後的量才會一起縮：偵測到掉下去的那一次寫入把起算點降到新的「全部」加 usage_pruned，
+--   那一次寫入所帶的增量併進新的起算點、不計入；之後新增的用量照算。
 -- 部署順序：先本 migration、再 Edge relay、最後電腦版。舊版電腦／手機不認識新欄位，照舊略過 usage 多出來的欄位，不會壞。
--- 回復：supabase/rollback/20261205163000_usage_since_reset_down.sql（兩支函式換回上一版、新函式刪掉、新增的兩個欄位刪掉；只回復這一版）
+-- 回復：supabase/rollback/20261205163000_usage_since_reset_down.sql（兩支函式換回上一版、新函式刪掉、觸發器與觸發器函式刪掉、新增的三個欄位刪掉；只回復這一版）
 begin;
 
 alter table relay.partners
   add column if not exists usage_since_at timestamptz,
-  add column if not exists usage_since_base bigint;
+  add column if not exists usage_since_base bigint,
+  add column if not exists usage_pruned bigint;
 
--- asn_relay_partner_usage_put(text,jsonb)（原定義：20261205100000_usage_on_partner_sessions.sql）；寫入一列後多一道「起算點只降不升」
+-- #2731 修剪補回：relay.partner_sessions 的對話被刪掉時，把它對「全部」的貢獻記到夥伴的 usage_pruned（只在有起算點時）。
+-- 只有「有用量（usage_at 不為空）」的對話才算進「全部」（見 relay.partner_usage_json），所以只有這種列才補；沒有起算點的夥伴 where 不符合、不會有 UPDATE。
+-- 不吞錯：累加與刪除在同一個交易，累加失敗就整筆刪除一起失敗、下一輪同步重試，不會默默少算。
+create or replace function relay.partner_session_add_usage_pruned()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+begin
+  if old.usage_at is not null then
+    update relay.partners
+       set usage_pruned = coalesce(usage_pruned, 0) + coalesce(old.usage_new, 0) + coalesce(old.usage_out, 0)
+     where partner_id = old.partner_id and usage_since_at is not null;
+  end if;
+  return old;
+end;
+$function$;
+revoke all on function relay.partner_session_add_usage_pruned() from public, anon, authenticated;
+
+drop trigger if exists partner_sessions_add_usage_pruned on relay.partner_sessions;
+create trigger partner_sessions_add_usage_pruned before delete on relay.partner_sessions
+  for each row execute function relay.partner_session_add_usage_pruned();
+
+-- asn_relay_partner_usage_put(text,jsonb)（原定義：20261205100000_usage_on_partner_sessions.sql）；寫入一列後多一道「起算點只降不升」（比的是全部加 usage_pruned）
 create or replace function public.asn_relay_partner_usage_put(p_node text, p_rows jsonb)
  returns jsonb
  language plpgsql
@@ -85,15 +119,16 @@ begin
       get diagnostics v_n = row_count;
       if v_n > 0 then
         v_written := v_written + 1;
-        -- #2731 起算點只降不升：這位夥伴有起算點、而且新的「全部」比起算點小（舊對話被修剪、清掉）才降到新的「全部」；
-        -- 沒掉（或沒有起算點、或這段對話還沒有用量）一個 UPDATE 都不做。「全部」用 relay.partner_usage_json 的 total，與名單同一個算法；用主鍵找那一列
+        -- #2731 起算點只降不升：這位夥伴有起算點、而且新的「全部」加 usage_pruned 比起算點小（同一段對話的用量被往下校準）才降到「全部」加 usage_pruned；
+        -- 被修剪的舊對話已由 usage_pruned 補回，不會掉到這裡。沒掉（或沒有起算點、或這段對話還沒有用量）一個 UPDATE 都不做。
+        -- 「全部」用 relay.partner_usage_json 的 total，與名單同一個算法；用主鍵找那一列
         update relay.partners q
-           set usage_since_base = t.total
+           set usage_since_base = t.total + coalesce(q.usage_pruned, 0)
           from (select x.partner_id, (relay.partner_usage_json(x.partner_id) ->> 'total')::bigint as total
                   from relay.partner_sessions s2
                   join relay.partners x on x.partner_id = s2.partner_id
                  where s2.session_id = m->>'session_id' and x.node = p_node and x.usage_since_base is not null) t
-         where q.partner_id = t.partner_id and t.total < q.usage_since_base;
+         where q.partner_id = t.partner_id and t.total + coalesce(q.usage_pruned, 0) < q.usage_since_base;
       elsif exists (select 1 from relay.partner_sessions s join relay.partners p on p.partner_id = s.partner_id
                      where p.node = p_node and s.session_id = m->>'session_id') then
         v_same := v_same + 1;
@@ -114,7 +149,7 @@ $function$;
 revoke all on function public.asn_relay_partner_usage_put(text, jsonb) from public, anon, authenticated;
 grant execute on function public.asn_relay_partner_usage_put(text, jsonb) to service_role;
 
--- relay.partner_usage_json(text)（原定義：20261205100000_usage_on_partner_sessions.sql）；原有八個欄位逐字照舊，多 first_at、since_at、since_total
+-- relay.partner_usage_json(text)（原定義：20261205100000_usage_on_partner_sessions.sql）；原有八個欄位逐字照舊（total 不變），多 first_at、since_at、since_total
 create or replace function relay.partner_usage_json(p_partner text)
  returns jsonb
  language sql
@@ -134,7 +169,7 @@ as $function$
            'first_at', f.v,
            'since_at', p.usage_since_at,
            'since_total', case when p.usage_since_at is null then null
-                               else greatest(0, c.usage_new + c.usage_out + b.v - coalesce(p.usage_since_base, 0)) end)
+                               else greatest(0, c.usage_new + c.usage_out + b.v + coalesce(p.usage_pruned, 0) - coalesce(p.usage_since_base, 0)) end)
     from relay.partner_sessions c
     join relay.partners p on p.partner_id = c.partner_id and p.current_session = c.session_id
     left join relay.nodes nd on nd.id = c.usage_node
@@ -182,7 +217,8 @@ begin
   if v_total is null then
     return jsonb_build_object('ok', false, 'error', 'no_usage');
   end if;
-  update relay.partners set usage_since_at = v_at, usage_since_base = v_total where partner_id = p_partner_id;
+  -- 起算點取代舊的：被修剪的量一併歸 0（它只對「這個起算點之後」才有意義）
+  update relay.partners set usage_since_at = v_at, usage_since_base = v_total, usage_pruned = 0 where partner_id = p_partner_id;
   return jsonb_build_object('ok', true, 'since_at', v_at, 'since_total', 0);
 end;
 $function$;

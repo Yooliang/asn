@@ -552,5 +552,5 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .usage-sheet-foot{margin:6px 0 0;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;line-height:18px}   /* 設計稿的說明字：上方一條線、上下各 6 */
 .usage-sheet-hot{align-self:flex-start;max-width:100%;padding:0 var(--sp-2);border-radius:var(--usage-rb);background:var(--usage-hot-bg);color:var(--usage-hot-fg);font-weight:600}
 .usage-sheet-bad{margin:6px 0 0;color:var(--kit-fail);font-size:11.5px;line-height:18px}
-.usage-sheet-recalc{min-height:44px;margin-top:12px;font-size:13.5px}   /* 按鈕的共用規則在 style.css；手機只放大高與字 */
+.usage-sheet-since-btn{min-height:44px;margin-top:12px;font-size:13.5px}   /* 按鈕的共用規則在 style.css；手機只放大高與字 */
 .usage-sheet-calib{display:flex;flex-direction:row-reverse;align-items:center;gap:var(--sp-3);margin-top:var(--sp-3)}   /* 「校準數字」靠右、小一點；說明字在它左邊（資料多舊、不在這台的原因） */

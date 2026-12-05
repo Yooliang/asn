@@ -1,7 +1,9 @@
 -- 回復 20261205163000_usage_since_reset.sql（#2731 用量列「重新起算」）：只回復這一版，不碰別版。
 --  1. 兩支被重寫的函式（asn_relay_partner_usage_put、relay.partner_usage_json）換回 20261205100000_usage_on_partner_sessions.sql 的原文（權限一併原樣）。
 --  2. 新函式 asn_relay_partner_usage_since 刪掉。
---  3. relay.partners 新增的兩個欄位（usage_since_at、usage_since_base）刪掉：已存的起算點跟著消失（沒有別的資料依賴它們）。
+--  3. relay.partner_sessions 上的修剪補回觸發器與它的觸發器函式（relay.partner_session_add_usage_pruned）刪掉：先刪觸發器、再刪函式
+--     （順序不能反，函式還被觸發器用著會刪不掉），之後才刪欄位；回復之後刪對話不再有任何額外動作。
+--  4. relay.partners 新增的三個欄位（usage_since_at、usage_since_base、usage_pruned）刪掉：已存的起算點與修剪補回量跟著消失（沒有別的資料依賴它們）。
 -- asn_relay_list 本張沒動，這裡也不碰。用量欄位（relay.partner_sessions 的 usage_ 開頭欄位）與已存的用量保留。
 -- 回復後 Edge 的 partner_usage_since 動作找不到資料庫函式，會回錯、不影響其他功能；電腦版與手機版同時換回上一版即可。
 begin;
@@ -115,10 +117,13 @@ as $function$
 $function$;
 revoke all on function relay.partner_usage_json(text) from public, anon, authenticated;
 
--- 本張新增的函式與欄位
+-- 本張新增的函式、觸發器與欄位（順序：新函式 → 觸發器 → 觸發器函式 → 欄位）
 drop function if exists public.asn_relay_partner_usage_since(text, uuid, text, text);
+drop trigger if exists partner_sessions_add_usage_pruned on relay.partner_sessions;
+drop function if exists relay.partner_session_add_usage_pruned();
 alter table relay.partners
   drop column if exists usage_since_at,
-  drop column if exists usage_since_base;
+  drop column if exists usage_since_base,
+  drop column if exists usage_pruned;
 
 commit;

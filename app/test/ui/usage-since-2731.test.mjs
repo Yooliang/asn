@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { COUNT_CAP_TEXT, clockText, dayText, fmtCount, stampFull } from '../../ui/lib/usage/usage-format.mjs'
-import { SINCE_CONFIRM_MS, buildSinceBody, createSinceFlow, runSince, sinceErrorKind } from '../../ui/lib/usage/usage-since.mjs'
+import { SINCE_CONFIRM_MS, SINCE_MIN_GAP_MS, buildSinceBody, createSinceFlow, runSince, sinceErrorKind } from '../../ui/lib/usage/usage-since.mjs'
 import { USAGE_TEXT, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { USAGE_SINCE_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 import { usageOf } from '../../ui/lib/roster/roster.mjs'
@@ -89,7 +89,7 @@ test('重新起算鈕的畫面資料：閒著／確認中（兩種說明，電�
   const again = V(U({ sinceAt: at(2026, 12, 5, 9, 0), sinceTotal: 5 }), { since: { phase: 'confirming' } }).since.btn
   assert.equal(again.ask, '目前的起算點（12/5 09:00）會被取代；3 秒內沒按就取消')
   const idle = V(U()).since.btn; assert.deepEqual([idle.state, idle.label, idle.disabled, idle.hint, idle.ask, idle.offlineText], ['idle', '重新起算', false, null, '', ''])
-  const busy = V(U(), { since: { phase: 'busy' } }).since.btn; assert.deepEqual([busy.state, busy.disabled, busy.busy, busy.hint.text], ['busy', true, true, '起算中…'])
+  const busy = V(U(), { since: { phase: 'busy' } }).since.btn; assert.deepEqual([busy.state, busy.disabled, busy.busy, busy.hint.text, busy.label], ['busy', true, true, '起算中…', '起算中…'], '起算中：鈕字改「起算中…」')
   const off = V(U(), { since: { offline: true } }).since.btn; assert.deepEqual([off.state, off.disabled, off.offline, off.offlineText, off.hint], ['offline', true, true, '現在連不上，連線後才能重新起算', { kind: 'ok', text: '現在連不上，連線後才能重新起算' }])
   assert.equal(V(U(), { since: { phase: 'confirming', offline: true } }).since.btn.state, 'confirming', '確認中優先；連不上是按下去之後才會有的')
   assert.equal(V(U(), { since: { failText: '重新起算沒有成功，請稍後再試' } }).since.failText, '重新起算沒有成功，請稍後再試')
@@ -108,7 +108,7 @@ const fakeTimers = () => {
   const t = { list: [], set(fn, ms) { const h = { fn, ms, off: false }; t.list.push(h); return h }, clear(h) { h.off = true }, fire() { for (const h of t.list.splice(0)) if (!h.off) h.fn() } }
   return t
 }
-const mkFlow = (o = {}) => { const t = fakeTimers(), seen = []; const flow = createSinceFlow({ setTimer: t.set, clearTimer: t.clear, onChange: () => seen.push('c'), ...o }); return { t, flow, seen } }
+const mkFlow = (o = {}) => { const t = fakeTimers(), seen = []; const flow = createSinceFlow({ setTimer: t.set, clearTimer: t.clear, onChange: () => seen.push('c'), minGapMs: 0, ...o }); return { t, flow, seen } }   // 預設不擋連點（其他測試連按好幾下）；連點忽略有自己的測試
 
 test('狀態機：第一次按→確認中並開始計時（不送出）；再按一次才送出；3 秒沒按就恢復閒著、再按又是第一次', async () => {
   const { t, flow } = mkFlow(); let sent = 0; const send = async () => { sent++; return { ok: true } }
@@ -146,6 +146,16 @@ test('狀態機：銷毀（dispose）清掉計時器，之後不再通知畫面�
   const { flow: f2 } = mkFlow(); let release; await f2.press('Z', () => new Promise(r => { release = () => r({ ok: true }) })); const p = f2.press('Z', () => new Promise(r => { release = () => r({ ok: true }) })); f2.dispose(); release(); assert.deepEqual(await p, { ok: true })
 })
 
+test('狀態機：連點兩下（確認後 400 毫秒內再按）忽略，仍在確認中、3 秒計時不重來；過了才算「再按一次」', async () => {
+  let clock = 10_000; const { t, flow } = mkFlow({ minGapMs: SINCE_MIN_GAP_MS, now: () => clock }); let sent = 0; const send = async () => { sent++; return { ok: true } }
+  assert.equal(SINCE_MIN_GAP_MS, 400); assert.ok(SINCE_MIN_GAP_MS < SINCE_CONFIRM_MS)
+  assert.equal(await flow.press('A', send), null); assert.equal(flow.stateFor('A'), 'confirming')
+  clock += 150; assert.equal(await flow.press('A', send), null, '雙擊的第二下當沒按'); assert.equal(sent, 0, '沒有衝過確認直接送出'); assert.equal(flow.stateFor('A'), 'confirming', '仍在確認中'); assert.equal(t.list.length, 1); assert.equal(t.list[0].off, false, '計時器沒被重來')
+  clock += 249; assert.equal(await flow.press('A', send), null); assert.equal(sent, 0, '399 毫秒還算連點')
+  clock += 1; assert.deepEqual(await flow.press('A', send), { ok: true }); assert.equal(sent, 1, '滿 400 毫秒的再按才算確認')
+  clock += 10; await flow.press('B', send); clock += 10; await flow.press('B', send); assert.equal(sent, 1, '另一位夥伴也一樣要隔開'); clock += 500; await flow.press('B', send); assert.equal(sent, 2)
+})
+
 // ---- 送出與三種結果 ----
 const friend = { node: 'M1', partnerId: 'p_' + 'a'.repeat(20) }
 const quietRun = async (api, f = friend) => { const logs = []; const r = await runSince({ api, friend: f, now: () => NOW, log: (...a) => logs.push(a.join(' ')) }); return { r, logs } }
@@ -158,25 +168,27 @@ test('送出：body 只帶節點與夥伴代號；回 ok:true 算成功（用後
   const noAt = await quietRun({ partnerUsageSince: async () => ({ ok: true }) }); assert.equal(noAt.r.sinceAt, NOW); assert.equal(noAt.r.text, `已從 ${clockText(NOW)} 重新起算`)
 })
 
-test('結果：回 ok:false、舊後台 404、其他 HTTP 錯誤、尚未登入＝失敗（原文進記錄、畫面只說白話）；傳輸層丟出連線例外＝連不上', async () => {
+test('結果：回 ok:false、舊後台 404、其他 HTTP 錯誤、格式被擋下、沒看過的錯誤＝失敗；尚未登入＝失敗並說「請先登入」；只有「連線失敗」才是連不上（正向比對）；原文進記錄、畫面只說白話', async () => {
   const FAIL = '重新起算沒有成功，請稍後再試', OFF = '現在連不上，連線後才能重新起算'
   const a = await quietRun({ partnerUsageSince: async () => ({ ok: false, error: 'no_usage' }) })
   assert.deepEqual([a.r.ok, a.r.kind, a.r.text], [false, 'fail', FAIL]); assert.match(a.logs.join('|'), /no_usage/)
-  for (const raw of ['HTTP 404 not_found', 'HTTP 500 internal', 'HTTP 401 unauthorized', '尚未登入']) {
+  for (const raw of ['HTTP 404 not_found', 'HTTP 409 no_usage', 'HTTP 500 internal', 'HTTP 401 unauthorized', '夥伴代號格式不對', 'error sending request for url', 'timed out']) {
     const x = await quietRun({ partnerUsageSince: async () => { throw new Error(raw) } })
-    assert.deepEqual([x.r.ok, x.r.kind, x.r.text], [false, 'fail', FAIL], raw); assert.ok(x.logs.join('|').includes(raw), '原文進記錄'); assert.doesNotMatch(x.r.text, /HTTP|404|not_found/)
+    assert.deepEqual([x.r.ok, x.r.kind, x.r.text], [false, 'fail', FAIL], `${raw}：不是「連線失敗」就是失敗，不能判成連不上而讓鈕變灰`); assert.ok(x.logs.join('|').includes(raw), '原文進記錄'); assert.doesNotMatch(x.r.text, /HTTP|404|not_found/)
   }
-  for (const raw of ['連線失敗：dns error', 'error sending request for url', 'timed out']) {
+  const login = await quietRun({ partnerUsageSince: async () => { throw new Error('尚未登入，無法重新起算用量') } })
+  assert.deepEqual([login.r.ok, login.r.kind, login.r.text], [false, 'fail', '請先登入，才能重新起算'], '沒登入重試也沒用：說要先登入，不說「請稍後再試」'); assert.ok(login.logs.join('|').includes('尚未登入'))
+  for (const raw of ['連線失敗：dns error', 'partner_usage_since 連線失敗：error sending request', '連線失敗：讀回應中斷']) {
     const x = await quietRun({ partnerUsageSince: async () => { throw new Error(raw) } })
     assert.deepEqual([x.r.ok, x.r.kind, x.r.text], [false, 'offline', OFF], raw); assert.ok(x.logs.join('|').includes(raw))
   }
   const s = await quietRun({ partnerUsageSince: async () => { throw '連線失敗：字串' } }); assert.equal(s.r.kind, 'offline', 'Tauri 丟的可能是字串')
-  assert.equal(sinceErrorKind('HTTP 404 not_found'), 'fail'); assert.equal(sinceErrorKind('x'), 'offline')
+  assert.equal(sinceErrorKind('HTTP 404 not_found'), 'fail'); assert.equal(sinceErrorKind('x'), 'fail', '沒看過的錯誤當失敗'); assert.equal(sinceErrorKind(''), 'fail'); assert.equal(sinceErrorKind('partner_usage_since 連線失敗：x'), 'offline')
 })
 
 test('送出：舊的傳輸層沒有這個命令就說要先更新；夥伴沒有代號或節點就說還沒準備好；都記錄、不丟錯', async () => {
   const old = await quietRun({}); assert.deepEqual([old.r.ok, old.r.text], [false, '這個版本還不能重新起算，請先更新']); assert.ok(old.logs.length >= 1)
-  const nop = await quietRun({ partnerUsageSince: async () => ({ ok: true }) }, { node: 'M1', partnerId: '' }); assert.deepEqual([nop.r.ok, nop.r.text], [false, '這位夥伴還沒準備好，暫時不能重新起算'])
+  const nop = await quietRun({ partnerUsageSince: async () => ({ ok: true }) }, { node: 'M1', partnerId: '' }); assert.deepEqual([nop.r.ok, nop.r.text], [false, '這位夥伴還沒準備好，暫時不能重新起算；稍後再試'], '說了怎麼辦')
   const nonode = await quietRun({ partnerUsageSince: async () => ({ ok: true }) }, { partnerId: friend.partnerId }); assert.equal(nonode.r.ok, false)
 })
 

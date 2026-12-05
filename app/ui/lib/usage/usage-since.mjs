@@ -6,14 +6,15 @@ import { USAGE_SINCE_TEXT as TEXT } from '../notice/plain-errors.mjs'
 import { clockText } from './usage-format.mjs'
 
 export const SINCE_CONFIRM_MS = 3000 // 再按一次確認的等待時間；說明文字裡的「3 秒」要跟這個一致
+export const SINCE_MIN_GAP_MS = 400  // 進入確認後這麼短的時間內的再按忽略：連點兩下（雙擊）不能一路衝過確認直接送出
 
 /** 送給後台的內容：節點與夥伴代號來自名單（認人只送代號，不送名字） */
 export const buildSinceBody = friend => ({ node: friend?.node, partner_id: friend?.partnerId })
 
-const HTTP_REPLY = /HTTP \d{3}/       // 後台有回話（含舊版沒有這個動作的 404）：是失敗，不是連不上
-const NOT_SIGNED_IN = /尚未登入/      // 本人簽章要先登入：重試沒用，歸在失敗
-/** 傳輸層丟出的錯誤原文 → 'offline'（連不上）或 'fail'（失敗） */
-export const sinceErrorKind = raw => { const s = String(raw ?? ''); return HTTP_REPLY.test(s) || NOT_SIGNED_IN.test(s) ? 'fail' : 'offline' }
+const CONNECT_FAILED = /連線失敗/    // 傳輸層（Rust）只有真的連不上才用這個字（"<動作> 連線失敗：…"）；其餘一律當失敗——後台有回話（含 404、409）、格式被擋下、尚未登入，重試也不會變
+const NOT_SIGNED_IN = /尚未登入/      // 本人簽章要先登入：失敗，但白話要說「請先登入」
+/** 傳輸層丟出的錯誤原文 → 'offline'（連不上）或 'fail'（失敗）。正向比對「連線失敗」，不用排除法：沒看過的錯誤不會被誤判成連不上而讓鈕灰掉 */
+export const sinceErrorKind = raw => (CONNECT_FAILED.test(String(raw ?? '')) ? 'offline' : 'fail')
 
 const atOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
 const jsonOf = v => { try { return JSON.stringify(v) } catch { return String(v) } }
@@ -35,7 +36,7 @@ export async function runSince({ api, friend, now = Date.now, log = (...a) => co
     const raw = typeof e === 'string' ? e : e?.message ?? String(e)   // Tauri 丟的可能是字串
     log('[用量] 重新起算失敗：', raw)
     const kind = sinceErrorKind(raw)
-    return fail(kind, kind === 'offline' ? TEXT.offline : TEXT.fail)
+    return fail(kind, kind === 'offline' ? TEXT.offline : NOT_SIGNED_IN.test(raw) ? TEXT.failNoLogin : TEXT.fail)
   }
 }
 
@@ -43,20 +44,20 @@ const timers = { set: (fn, ms) => globalThis.setTimeout(fn, ms), clear: t => glo
 
 /**
  * 就地確認的狀態機。
- *   press(key, send)：第一次按（閒著）→ 進入確認並開始計時，回 null；確認中再按同一位 → 停計時、標成起算中、呼叫 send()，回 send 的結果；起算中再按 → 不重送，回 null。
+ *   press(key, send)：第一次按（閒著）→ 進入確認並開始計時，回 null；確認中再按同一位（超過 minGapMs 才算，連點兩下的第二下忽略）→ 停計時、標成起算中、呼叫 send()，回 send 的結果；起算中再按 → 不重送，回 null。
  *   stateFor(key)：'idle' | 'confirming' | 'busy'。確認狀態只屬於一位夥伴；起算中是各位各自的（換看別位不影響送出中的那一筆）。
  *   resetConfirm()：換夥伴、關抽屜時叫；dispose()：元件銷毀時叫，清計時器，之後的結果不再通知畫面。
  * onChange 每次狀態變了就叫一次（畫面用它重畫）。setTimer／clearTimer 可注入（測試用假計時器）。
  */
-export function createSinceFlow({ confirmMs = SINCE_CONFIRM_MS, setTimer = timers.set, clearTimer = timers.clear, onChange = () => {} } = {}) {
-  let confirmKey = '', timer = null, dead = false
+export function createSinceFlow({ confirmMs = SINCE_CONFIRM_MS, minGapMs = SINCE_MIN_GAP_MS, now = () => Date.now(), setTimer = timers.set, clearTimer = timers.clear, onChange = () => {} } = {}) {
+  let confirmKey = '', confirmAt = 0, timer = null, dead = false
   const busy = new Set()
   const notify = () => { if (!dead) onChange() }
   const stopTimer = () => { if (timer !== null) { clearTimer(timer); timer = null } }
   const stateFor = key => (key && busy.has(key) ? 'busy' : key && key === confirmKey ? 'confirming' : 'idle')
   function resetConfirm() { stopTimer(); if (confirmKey) { confirmKey = ''; notify() } }
   function beginConfirm(key) {
-    stopTimer(); confirmKey = key
+    stopTimer(); confirmKey = key; confirmAt = now()
     timer = setTimer(() => { timer = null; if (confirmKey === key) { confirmKey = ''; notify() } }, confirmMs)
     notify()
   }
@@ -65,6 +66,7 @@ export function createSinceFlow({ confirmMs = SINCE_CONFIRM_MS, setTimer = timer
     const st = stateFor(key)
     if (st === 'busy') return null
     if (st === 'idle') { beginConfirm(key); return null }
+    if (now() - confirmAt < minGapMs) return null   // 連點兩下：第二下當沒按，仍在確認中、計時不重來
     stopTimer(); confirmKey = ''; busy.add(key); notify()
     try { return await send() } catch (e) { console.warn('[ASN]', '[用量] 重新起算送出時出錯：', typeof e === 'string' ? e : e?.message ?? String(e)); return fail('fail', TEXT.fail) } finally { busy.delete(key); notify() }
   }

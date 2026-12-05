@@ -312,7 +312,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
   --usage-btno-bg:#eef1f5;--usage-btno-bd:#b9c4d0;--usage-btno-fg:#6f7d8c}
 .usage-strip{height:auto;min-height:32px;padding:0 12px;overflow:visible;white-space:nowrap;font-size:var(--fs-2);color:var(--fg);display:flex;align-items:center;background:var(--usage-bar-bg)}
 .usage-strip-off{display:none}
-/* 各欄固定寬度（列與列對齊、狀態改變不跳動）：條 96px、百分比 4 個數字寬、壓縮次數 34px、累積 token 10 個數字寬、重新起算鈕 24px；帳號欄吃剩下的寬度 */
+/* 各欄固定寬度（列與列對齊、狀態改變不跳動）：條 96px、百分比 4 個數字寬、壓縮次數 34px、累積 token 10 個數字寬；帳號欄吃剩下的寬度 */
 .usage-bar{--usage-ic:15px;--usage-in:5px;--usage-w-meter:96px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch;position:relative;display:flex;align-items:center;gap:14px;width:100%;min-width:0;min-height:32px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .usage-grow{flex:1 1 0;min-width:0}
 .usage-acct{display:inline-flex;align-items:center;gap:var(--usage-in);flex:1 1 0;min-width:0;color:var(--fg)}
@@ -350,6 +350,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-pop{display:none;position:absolute;right:0;bottom:calc(100% + 10px);width:230px;box-sizing:border-box;padding:10px 12px;flex-direction:column;gap:0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:var(--usage-pop-r);box-shadow:var(--shadow-pop);white-space:nowrap;z-index:5;font-size:12.5px}
 .usage-pop::after{content:"";position:absolute;bottom:-6px;right:calc((var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens)) / 2 - 5px);width:10px;height:10px;box-sizing:border-box;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
 .usage-tokens:hover .usage-pop,.usage-tokens:focus .usage-pop,.usage-tokens:focus-within .usage-pop{display:flex}
+.usage-tokens.is-dismissed .usage-pop{display:none}   /* 按 Esc 收起：寫在上一條之後、同樣的權重，滑鼠還停在累積格上也收；滑鼠離開或再次取得焦點時移掉 is-dismissed */
 .usage-pop-h{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-weight:700}
 .usage-pop .usage-row{line-height:24px}
 .usage-row{display:flex;justify-content:space-between;gap:var(--sp-4)}
@@ -359,19 +360,18 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-row-lab{display:inline-flex;align-items:center;gap:var(--usage-in);min-width:0}   /* 「自 … 起」前面的旗子與字排在同一行 */
 .usage-pop-cache{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;line-height:18px;white-space:normal}
 .usage-pop::before{content:"";position:absolute;left:0;right:0;top:100%;height:12px}   /* 浮層底部有「校準數字」鈕：滑鼠從累積那格移上浮層要跨過 10px 空隙，這條透明的橋讓浮層不會中途收起 */
-.usage-pop-calib{display:flex;align-items:flex-start;gap:var(--sp-2);margin-top:6px;padding-top:6px;border-top:1px solid var(--line);white-space:normal}   /* 說明行像 .usage-pop-cache 一樣可換行，不把浮層撐寬 */
+.usage-pop-calib{display:flex;flex-direction:row-reverse;align-items:flex-start;gap:var(--sp-2);margin-top:6px;padding-top:6px;border-top:1px solid var(--line);white-space:normal}   /* 說明行像 .usage-pop-cache 一樣可換行，不把浮層撐寬 */
 .usage-calib-aside{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;color:var(--muted);font-size:var(--fs-1);line-height:1.5;text-align:left;white-space:normal}
 .usage-pop-since{display:flex;flex-direction:column;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);white-space:normal}   /* 按「重新起算」的地方：失敗與連不上的一行在鈕上方，確認的說明在鈕下方 */
 .usage-pop-since>*+*{margin-top:6px}
 .usage-pop-small{color:var(--muted);font-size:11.5px;line-height:18px}
 .usage-pop-bad{color:var(--kit-fail);font-size:11.5px;line-height:18px}
-/* 明細裡的「重新起算」（電腦浮層與手機抽屜同一組：一般／確認中＝琥珀／起算中＝轉圈／連不上＝灰）；手機把高與字放大，見 mobile.css */
-.usage-pop-recalc,.usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;box-sizing:border-box;min-height:28px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
-.usage-pop-recalc:hover:not([aria-disabled="true"]){border-color:var(--accent)}
-.usage-pop-recalc.is-stale,.usage-sheet-recalc.is-stale{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
-.usage-pop-recalc[aria-disabled="true"],.usage-sheet-recalc[aria-disabled="true"]{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg);cursor:default}
-.usage-pop-recalc .usage-ic{color:inherit}
-.usage-pop-recalc.is-busy .usage-ic,.usage-sheet-recalc.is-busy .usage-ic{animation:asn-spin 1s linear infinite}
+/* 明細裡的「重新起算」（電腦浮層與手機抽屜同一組：一般／確認中＝琥珀／起算中、連不上＝灰）；手機把高與字放大，見 mobile.css */
+.usage-pop-since-btn,.usage-sheet-since-btn{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;box-sizing:border-box;min-height:28px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.usage-pop-since-btn:hover:not([aria-disabled="true"]){border-color:var(--accent)}
+.usage-pop-since-btn.is-stale,.usage-sheet-since-btn.is-stale{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
+.usage-pop-since-btn[aria-disabled="true"],.usage-sheet-since-btn[aria-disabled="true"]{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg);cursor:default}
+.usage-pop-since-btn .usage-ic{color:inherit}
 /* 停住提示（電腦）：黑底圓角、箭頭朝下指著該元件；滑鼠停住或鍵盤聚焦才出現（設計稿的畫法，不用原生 title） */
 .usage-hover{display:none;position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:4px 9px;border-radius:6px;background:var(--usage-hover-bg);color:var(--usage-hover-fg);font-size:11.5px;line-height:18px;font-weight:400;white-space:nowrap;z-index:6;pointer-events:none}
 .usage-hover::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--usage-hover-bg)}

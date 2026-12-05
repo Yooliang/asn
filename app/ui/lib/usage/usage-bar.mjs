@@ -36,17 +36,19 @@ export const UsageBar = {
   },
   emits: ['since', 'recalc', 'open'],
   setup(props, { emit }) {
+    const { ref } = globalThis.Vue
+    const dismissed = ref(false)   // 按過 Esc、滑鼠還停在累積格上：浮層先收著；滑鼠離開或再次取得焦點才解除
     function onSince() { const b = props.view.since?.btn; if (b && !explainBlocked(b)) emit('since') }
     function onRecalc() {
       const r = props.view.recalc
       if (!r || explainBlocked(r)) return
       emit('recalc')
     }
-    // 明細浮層靠累積那格的焦點留著（:focus-within）；按 Esc 把焦點放掉，浮層就收（滑鼠還停在上面時也收到下次再停住才出現）
-    function onEsc(ev) { const root = ev.currentTarget; root.querySelector(':focus')?.blur?.(); root.blur?.() }
+    // 明細浮層靠累積那格的焦點留著（:focus-within），滑鼠停住（:hover）也會開；按 Esc 要真的收起來：放掉焦點，並加 is-dismissed 壓過 :hover
+    function onEsc(ev) { const root = ev.currentTarget; root.querySelector(':focus')?.blur?.(); root.blur?.(); dismissed.value = true }
     const onTap = () => { if (props.phone) emit('open') }
     const uid = `usage-hover-${++tipSeq}`   // 停住提示的編號：元件用 aria-describedby 指向它，讀螢幕的人也聽得到
-    return { onSince, onRecalc, onEsc, onTap, vendorIcon, USAGE_TEXT, uid }
+    return { onSince, onRecalc, onEsc, dismissed, onTap, vendorIcon, USAGE_TEXT, uid }
   },
   template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
     <span class="usage-acct" v-if="!phone && view.account" :title="view.account.email"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></span>
@@ -57,7 +59,7 @@ export const UsageBar = {
       <span class="usage-item usage-ctx is-empty" v-else><usage-icon name="gauge"></usage-icon><span class="usage-meter is-pending" aria-hidden="true"></span><b class="usage-ph">—</b></span>
       <span class="usage-item usage-compact" v-if="view.compact" :tabindex="phone ? null : 0" :class="{ 'is-hot': view.compact.hot }" :title="phone ? view.compact.title : null" :aria-describedby="phone ? null : uid + '-compact'"><usage-icon name="compress"></usage-icon><b>{{ view.compact.text }}</b><span class="usage-hover" :id="uid + '-compact'" role="tooltip" v-if="!phone">{{ view.compact.title }}</span></span>
       <span class="usage-item usage-compact is-empty" v-else><usage-icon name="compress"></usage-icon><b class="usage-ph">—</b></span>
-      <span class="usage-item usage-tokens" :title="phone ? (view.stale ? view.stale.title : view.tokens?.title || '') : null" :tabindex="!phone && view.tokens ? 0 : null" @keydown.esc="onEsc">
+      <span class="usage-item usage-tokens" :title="phone ? (view.stale ? view.stale.title : view.tokens?.title || '') : null" :tabindex="!phone && view.tokens ? 0 : null" :class="{ 'is-dismissed': dismissed }" @keydown.esc="onEsc" @mouseleave="dismissed = false" @focusin="dismissed = false">
         <span class="usage-tok-ic"><usage-icon name="coin"></usage-icon><i class="usage-dot" v-if="view.stale" aria-hidden="true"></i></span>
         <b v-if="view.tokens">{{ view.tokens.text }}</b>
         <span class="usage-meter is-pending" v-else-if="view.calc === 'running'" aria-hidden="true"></span>
@@ -69,7 +71,7 @@ export const UsageBar = {
           <span class="usage-pop-since">
             <span class="usage-pop-bad" v-if="view.since.failText">{{ view.since.failText }}</span>
             <span class="usage-pop-small" v-if="view.since.btn.offline">{{ view.since.btn.offlineText }}</span>
-            <button type="button" class="usage-pop-recalc" :class="{ 'is-stale': view.since.btn.confirming, 'is-busy': view.since.btn.busy, 'is-blocked': view.since.btn.offline }" :aria-disabled="view.since.btn.disabled ? 'true' : 'false'" @click.stop="onSince"><usage-icon name="flag"></usage-icon>{{ view.since.btn.label }}</button>
+            <button type="button" class="usage-pop-since-btn" :class="{ 'is-stale': view.since.btn.confirming, 'is-busy': view.since.btn.busy, 'is-blocked': view.since.btn.offline }" :aria-disabled="view.since.btn.disabled ? 'true' : 'false'" @click.stop="onSince"><usage-icon name="flag"></usage-icon>{{ view.since.btn.label }}</button>
             <span class="usage-pop-small" v-if="view.since.btn.confirming">{{ view.since.btn.ask }}</span>
           </span>
           <span class="usage-pop-calib">
@@ -108,7 +110,7 @@ export const UsageSheet = {
       <p class="usage-sheet-small usage-sheet-hot" v-if="view.compact && view.compact.hot">{{ view.compact.title }}</p>
       <p class="usage-sheet-bad usage-sheet-since-bad" v-if="view.since.failText">{{ view.since.failText }}</p>
       <p class="usage-sheet-small usage-sheet-since-off" v-if="view.since.btn.offline">{{ view.since.btn.offlineText }}</p>
-      <button type="button" class="usage-sheet-recalc" :class="{ 'is-stale': view.since.btn.confirming, 'is-busy': view.since.btn.busy, 'is-blocked': view.since.btn.offline }" :aria-disabled="view.since.btn.disabled ? 'true' : 'false'" @click="onSince"><usage-icon name="flag"></usage-icon>{{ view.since.btn.label }}</button>
+      <button type="button" class="usage-sheet-since-btn" :class="{ 'is-stale': view.since.btn.confirming, 'is-busy': view.since.btn.busy, 'is-blocked': view.since.btn.offline }" :aria-disabled="view.since.btn.disabled ? 'true' : 'false'" @click="onSince"><usage-icon name="flag"></usage-icon>{{ view.since.btn.label }}</button>
       <p class="usage-sheet-small usage-sheet-since-ask" v-if="view.since.btn.confirming">{{ view.since.btn.ask }}</p>
       <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
       <div class="usage-sheet-calib">
