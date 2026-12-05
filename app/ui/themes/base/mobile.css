@@ -524,7 +524,7 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-chat .spk{position:relative}
 .m-chat .spk::after{content:"";position:absolute;inset:-12px -10px}
 
-/* 對話底部用量列（#2708）手機版：單列、長條吃剩餘寬度、觸控目標至少 44；整條可按（升起抽屜），重新計算鈕自己是一個 44 的觸控目標 */
+/* 對話底部用量列（#2708）手機版：單列、長條吃剩餘寬度、觸控目標至少 44；整條可按（升起抽屜）。條上不放鈕（#2731）：重新起算與校準數字都在抽屜裡 */
 .m-body .usage-strip{min-height:44px;padding:0 10px}
 .m-body .usage-bar{min-height:44px;gap:12px;cursor:pointer;font-size:12px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch}
 .m-body .usage-grow{display:none}
@@ -532,11 +532,6 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-body .usage-ctx .usage-meter{flex:1 1 auto;width:auto;min-width:40px}
 .m-body .usage-none{flex:1}
 .m-body .usage-ctx b{flex:none;min-width:3ch;width:var(--usage-w-pct);text-align:right}
-.m-body .usage-recalc{width:44px;height:44px;margin-right:-6px;border:0;background:transparent}
-.m-body .usage-recalc .usage-ic{box-sizing:content-box;width:16px;height:16px;padding:6px;border:1px solid var(--usage-btn-bd);border-radius:50%;background:var(--usage-btn-bg);color:var(--usage-btn-fg)}
-.m-body .usage-recalc.is-stale .usage-ic{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
-.m-body .usage-recalc[aria-disabled="true"] .usage-ic{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg)}
-.m-body .usage-dot{top:7px;right:7px}
 .usage-menu-item{min-height:44px;background:var(--usage-menu-bg);font-weight:700}
 .asn-look-usage-row{display:flex;align-items:center;gap:var(--sp-3);min-height:60px}
 .asn-look-usage-ic{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--panel-soft);color:var(--title-fg)}
@@ -546,7 +541,7 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .usage-sheet{display:flex;flex-direction:column}   /* 列距照設計稿：各元素自己的外距，不再用 gap（gap 讓每列多 8px） */
 .m-ops-panel.usage-panel{padding-top:10px;border-radius:18px 18px 0 0}
 .usage-sheet-grip{display:block;width:36px;height:4px;margin:0 auto 10px;border-radius:2px;background:var(--line)}
-/* 抽屜字級與列高照設計稿：內文 12.5、列高 24、說明 11.5、按鈕字 13.5；只有「重新計算」鈕保留 44 點觸控目標 */
+/* 抽屜字級與列高照設計稿：內文 12.5、列高 24、說明 11.5、按鈕字 13.5；只有「重新起算」鈕保留 44 點觸控目標 */
 .usage-sheet-acct,.usage-sheet-none{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-2);color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .usage-sheet-acct .usage-ic-claude{color:var(--usage-claude)}
 .usage-sheet-acct .usage-ic-vendor{color:var(--fg)}
@@ -557,7 +552,5 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .usage-sheet-foot{margin:6px 0 0;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;line-height:18px}   /* 設計稿的說明字：上方一條線、上下各 6 */
 .usage-sheet-hot{align-self:flex-start;max-width:100%;padding:0 var(--sp-2);border-radius:var(--usage-rb);background:var(--usage-hot-bg);color:var(--usage-hot-fg);font-weight:600}
 .usage-sheet-bad{margin:6px 0 0;color:var(--kit-fail);font-size:11.5px;line-height:18px}
-.usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;min-height:44px;margin-top:12px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
-.usage-sheet-recalc.is-stale{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
-.usage-sheet-recalc[aria-disabled="true"]{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg);cursor:default}
-.usage-sheet-recalc.is-busy .usage-ic{animation:asn-spin 1s linear infinite}
+.usage-sheet-recalc{min-height:44px;margin-top:12px;font-size:13.5px}   /* 按鈕的共用規則在 style.css；手機只放大高與字 */
+.usage-sheet-calib{display:flex;flex-direction:row-reverse;align-items:center;gap:var(--sp-3);margin-top:var(--sp-3)}   /* 「校準數字」靠右、小一點；說明字在它左邊（資料多舊、不在這台的原因） */

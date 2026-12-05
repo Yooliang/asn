@@ -49,12 +49,12 @@ test('琥珀色（hot）與自動交接同一個規則：輪數＝已壓縮次�
   assert.equal(usageView(friend({}, usage({ compact: 0 }))).compact.text, '0', '真的是 0 照寫 0')
 })
 
-test('資料太舊：超過暫定 30 分鐘只讓重新計算鈕變黃並說明；剛好 30 分鐘不算；條上沒有電腦名', () => {
+test('資料太舊：超過暫定 30 分鐘只在累積圖示加小黃點、明細裡校準數字旁寫資料多舊；剛好 30 分鐘不算；條上沒有電腦名', () => {
   assert.equal(USAGE_STALE_MS, 30 * 60 * 1000)
   assert.equal(usageView(friend({}, usage({ ageSec: 1800 }))).stale, null, '剛好 30 分鐘不算舊')
   const v = usageView(friend({}, usage({ ageSec: 1801 })))
-  assert.ok(v.stale); assert.equal(v.recalc.stale, true)
-  assert.match(v.recalc.title, /資料是 30 分鐘前的（工作機）/)
+  assert.ok(v.stale); assert.equal(v.recalc.stale, true, '小黃點與校準數字旁的說明跟著 stale')
+  assert.equal(v.stale.title, '資料是 30 分鐘前的（工作機），可在明細裡校準', '停住說的那句'); assert.deepEqual(v.recalc.notes, ['資料是 30 分鐘前的（工作機）'], '明細裡校準數字旁邊那一行（不含「可在明細裡校準」）'); assert.equal(v.recalc.disabled, false, '資料太舊不讓鈕變灰或變色')
   assert.equal(usageView(friend({}, usage({ ageSec: 3 * 3600 }))).stale.age, '3 小時前')
   assert.equal(usageView(friend({}, usage({ ageSec: null }))).stale, null, '沒給距今秒數不判舊')
   assert.equal(ageText(5 * 60_000), '5 分鐘前')
@@ -64,18 +64,18 @@ test('資料太舊：超過暫定 30 分鐘只讓重新計算鈕變黃並說明�
 test('計算中：按鈕變灰且說明、token 數字不顯示；失敗：原處白話原因、原文不上畫面', () => {
   const run = usageView(friend(), { local: { running: true, error: '' } })
   assert.equal(run.calc, 'running'); assert.equal(run.tokens, null); assert.equal(run.recalc.disabled, true)
-  assert.equal(run.recalc.title, USAGE_TEXT.recalcBusy)
+  assert.deepEqual(run.recalc.notes, [USAGE_TEXT.recalcBusy])
   assert.ok(run.ctx && run.compact, '其他兩項照常')
   const bk = usageView(friend({}, usage({ calc: 'failed', calcError: 'ENOENT: no such file C:\\x\\a.jsonl' })))
   assert.equal(bk.failText, '找不到這位夥伴的對話記錄'); assert.doesNotMatch(bk.failText, /ENOENT|jsonl/)
-  assert.equal(calcFailText('socket hang up'), '重新計算沒有成功，請稍後再試')
+  assert.equal(calcFailText('socket hang up'), '校準數字沒有成功，請稍後再試')
   assert.equal(calcFailText('request timed out'), '算太久了，請稍後再試')
   assert.equal(usageView(friend(), { local: { running: false, error: '自己的原因' } }).failText, '自己的原因')
 })
 
-test('非本機的夥伴：重新計算鈕變灰並白話說明要到那台電腦；本機可按', () => {
+test('非本機的夥伴：校準數字鈕變灰並白話說明要到那台電腦；本機可按', () => {
   const r = usageView(friend(), { isLocal: false }).recalc
-  assert.equal(r.disabled, true); assert.equal(r.blocked, true); assert.match(r.title, /要在這位夥伴所在的電腦上才能重新計算/)
+  assert.equal(r.disabled, true); assert.equal(r.blocked, true); assert.deepEqual(r.notes, ['要在這位夥伴所在的電腦上才能校準'])
   assert.equal(usageView(friend(), { isLocal: true }).recalc.disabled, false)
 })
 
@@ -86,11 +86,11 @@ test('輪數規則與 Rust 自動交接一致（兩種語言沒辦法共用函�
   assert.match(gauge, /Gauge::Pct\(p\) => round_of\(count\) >= n && p >= CONTEXT_CALL_PCT/, 'Rust 叫交接的條件變了：用量列的琥珀色規則要一起改')
 })
 
-test('按灰鈕要說的那一句（recalc.hint）：計算中＝ok「計算中…」、不在這台＝ok（一般提示色，不是出錯）「要在這位夥伴所在的電腦上才能重新計算」（太舊也只這一句）；能按就沒有', () => {
+test('按灰鈕要說的那一句（recalc.hint）：計算中＝ok「計算中…」、不在這台＝ok（一般提示色，不是出錯）「要在這位夥伴所在的電腦上才能校準」（太舊也只這一句）；能按就沒有', () => {
   assert.deepEqual(usageView(friend(), { local: { running: true, error: '' } }).recalc.hint, { kind: 'ok', text: '計算中…' })
-  assert.deepEqual(usageView(friend(), { isLocal: false }).recalc.hint, { kind: 'ok', text: '要在這位夥伴所在的電腦上才能重新計算' })
+  assert.deepEqual(usageView(friend(), { isLocal: false }).recalc.hint, { kind: 'ok', text: '要在這位夥伴所在的電腦上才能校準' })
   const old = usageView(friend({}, usage({ ageSec: 7200 })), { isLocal: false }).recalc
-  assert.match(old.title, /資料是 2 小時前的.*要在這位夥伴所在的電腦上才能重新計算/); assert.equal(old.hint.text, USAGE_TEXT.recalcRemote, '停住提示可以帶太舊的說明，按一下的那句只講為什麼不能按')
+  assert.deepEqual(old.notes, ['資料是 2 小時前的', '要在這位夥伴所在的電腦上才能校準'].map((t, i) => (i === 0 ? t + '（工作機）' : t)), '太舊在上、不在這台的原因在下'); assert.equal(old.hint.text, USAGE_TEXT.recalcRemote, '旁邊可以帶太舊的說明，按一下的那句只講為什麼不能按')
   assert.equal(usageView(friend()).recalc.hint, null); assert.equal(usageView(friend({}, usage({ ageSec: 7200 }))).recalc.hint, null)
 })
 
@@ -116,7 +116,7 @@ const P1 = 'p_' + '1'.repeat(20), P2 = 'p_' + '2'.repeat(20), P3 = 'p_' + '3'.re
 test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null；舊後台沒有＝null；離線也帶最後一份', () => {
   assert.equal(usageOf(undefined), null); assert.equal(usageOf('x'), null); assert.equal(usageOf({}), null); assert.equal(usageOf({ compact: 'a' }), null)
   const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' })
-  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '' })
+  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null })
   assert.equal(usageOf({ compact: 1, tokens: { total: 'x' } }).tokens, null)
   assert.equal(usageOf({ compact: -1 }), null, '負數當沒有')
   const members = [{ id: 'M1', name: '工作機', agents: [{ name: 'a', partner_id: P1, online: true, usage: { compact: 1 } }], offline_agents: [{ name: 'b', partner_id: P2, usage: { compact: 4, age_s: 9000 } }, { name: 'c', partner_id: P3 }] }]

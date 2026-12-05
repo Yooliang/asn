@@ -38,14 +38,33 @@ export const reloginErrorText = e => (typeof e === 'string' ? e : e?.message || 
 export const USAGE_FAILED_TEXT = '暫時讀不到用量，稍後再試一次。'
 export const usageErrorText = _e => USAGE_FAILED_TEXT
 
-/** 用量列「重新計算」失敗（#2708）：畫面只給白話，原文由呼叫端寫進 ui.log。找不到記錄、逾時、電腦連不上各一句，其餘通用一句 */
+/** 用量列「校準數字」（#2708 原名「重新計算」，#2731 改名）失敗：畫面只給白話，原文由呼叫端寫進 ui.log。找不到記錄、逾時、電腦連不上各一句，其餘通用一句 */
 export const USAGE_RECALC_TEXT = Object.freeze({
-  failDefault: '重新計算沒有成功，請稍後再試',
+  failDefault: '校準數字沒有成功，請稍後再試',
   failMissing: '找不到這位夥伴的對話記錄',
   failTimeout: '算太久了，請稍後再試',
   failOffline: '夥伴所在的電腦現在連不上',
-  failNoApi: '目前還不能重新計算',
-  failNoPartner: '這位夥伴還沒準備好，暫時不能重新計算；稍後再試',   // 沿用封存那邊的說法（archive 的「還沒準備好」）
+  failNoApi: '目前還不能校準數字',
+  failNoPartner: '這位夥伴還沒準備好，暫時不能校準數字；稍後再試',   // 沿用封存那邊的說法（archive 的「還沒準備好」）
+})
+
+/**
+ * 用量列「重新起算」（#2731）：按鈕、就地確認、成功、失敗、連不上各一句白話。原文由呼叫端寫進 ui.log，不上畫面。
+ * 就地確認的「3 秒」要和 usage-since.mjs 的 SINCE_CONFIRM_MS 一致（測試會對）。含時間的句子是函式，時間由呼叫端算好傳進來。
+ */
+export const USAGE_SINCE_TEXT = Object.freeze({
+  label: '重新起算',
+  confirm: '再按一次確認',
+  busy: '起算中…',
+  confirmFirst: '累積會從現在重新開始算，原來的總量仍在「全部」裡；3 秒內沒按就取消',
+  confirmAgain: at => `目前的起算點（${at}）會被取代；3 秒內沒按就取消`,
+  done: at => `已從 ${at} 重新起算`,
+  fail: '重新起算沒有成功，請稍後再試',
+  offline: '現在連不上，連線後才能重新起算',
+  failNoApi: '這個版本還不能重新起算，請先更新',
+  failNoPartner: '這位夥伴還沒準備好，暫時不能重新起算',
+  since: at => `自 ${at} 起`,
+  all: '全部（含起算前）',
 })
 export function usageRecalcErrorText(raw) {
   const s = String(typeof raw === 'string' ? raw : raw?.message ?? raw ?? '')

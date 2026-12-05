@@ -34,12 +34,13 @@ const ERROR_TEXT: Record<string, string> = {
   no_session: "這位夥伴沒有可接回的對話紀錄，只能開新的夥伴",
   not_claude: "這位夥伴用的引擎還不能喚醒",
   device_offline: "那台電腦的 ASN 沒有開著，叫不醒",
+  no_usage: "這位夥伴還沒有用量資料，沒辦法重新起算",
   bad_request: "資料格式不對",
   internal: "伺服器發生錯誤",
 };
 export const partnerOpErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
 const STATUS: Record<string, number> = {
-  unauthorized: 401, forbidden: 403, protected: 403, not_found: 404, no_launcher: 409, name_taken: 409, busy: 409, already_online: 409, no_session: 409, not_claude: 409, device_offline: 409, rate_limited: 429, internal: 500,
+  unauthorized: 401, forbidden: 403, protected: 403, not_found: 404, no_launcher: 409, name_taken: 409, busy: 409, already_online: 409, no_session: 409, not_claude: 409, device_offline: 409, no_usage: 409, rate_limited: 429, internal: 500,
 };
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: partnerOpErrorText(code) } });
 
@@ -140,10 +141,12 @@ export function sanitizeResult(v: Json): Json | null | { error: string } {
 
 // 節點金鑰的動作（relay）：
 //   partner_op／partner_ops：手機下令與查進度（要本人簽章，資料庫核對擁有關係）
+//   partner_archive／partner_usage_since：封存夥伴、重新起算用量（同樣要本人簽章）
 //   partner_op_pending／partner_op_result／partner_op_progress：電腦端內建收發室取走自己節點的待辦、回報結果與中途階段（只動得到自己節點的）
 export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: string }, action: string, params: Json, signedUser: string | null = null): Promise<Reply> {
   if (action === "partner_op") return await requestPartnerOp(deps, me.id, params, signedUser);
   if (action === "partner_archive") return await requestPartnerArchive(deps, me.id, params, signedUser);
+  if (action === "partner_usage_since") return await requestPartnerUsageSince(deps, me.id, params, signedUser);
   if (action === "partner_ops") return await listPartnerOps(deps, me.id, params?.ids, signedUser);
   if (action === "partner_op_pending") {
     const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id });
@@ -171,7 +174,27 @@ export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: stri
   }
   return { status: 404, body: { error: "not_found" } };
 }
-export const PARTNER_OP_ACTIONS = new Set(["partner_op", "partner_ops", "partner_archive", "partner_op_pending", "partner_op_result", "partner_op_progress"]);
+export const PARTNER_OP_ACTIONS = new Set(["partner_op", "partner_ops", "partner_archive", "partner_usage_since", "partner_op_pending", "partner_op_result", "partner_op_progress"]);
+
+// ---- 重新起算用量（#2731，見 migrations/20261205163000_usage_since_reset.sql）----
+// partner_usage_since：要本人簽章（沒簽章 401、不打資料庫），資料庫核對「呼叫節點與目標節點都是簽章者的」、夥伴在目標節點上、而且有用量資料。
+// 只認夥伴 ID（沒有名字退路）：node 與 partner_id 兩個都要有、格式要對；多餘的欄位一律丟掉。不敲門鈴（只是記一個起算點）。
+export type PartnerUsageSinceRequest = { node: string; partner_id: string };
+export function parsePartnerUsageSince(b: Json): PartnerUsageSinceRequest | { error: string } {
+  if (!b || typeof b !== "object" || Array.isArray(b)) return { error: "bad_request" };
+  const { node, partner_id } = b;
+  if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { error: "bad_request" };
+  if (typeof partner_id !== "string" || !PARTNER_ID_RE.test(partner_id)) return { error: "bad_request" };
+  return { node, partner_id };
+}
+export async function requestPartnerUsageSince(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null): Promise<Reply> {
+  if (!signedUser) return fail("unauthorized");
+  const req = parsePartnerUsageSince(raw);
+  if ("error" in req) return fail(req.error);
+  const r = await call(deps, "asn_relay_partner_usage_since", { p_actor: actor, p_signed_user: signedUser, p_node: req.node, p_partner_id: req.partner_id });
+  if (isReply(r)) return r;
+  return { status: 200, body: { ok: true, since_at: r.data?.since_at ?? null, since_total: r.data?.since_total ?? 0 } };
+}
 
 // ---- 封存夥伴（讓那一位從名單消失；記在帳號層，見 migrations/20261023010000_partner_archive.sql）----
 // partner_archive：要本人簽章（沒簽章 401、不打資料庫），資料庫核對「呼叫節點與目標節點都是簽章者的」。

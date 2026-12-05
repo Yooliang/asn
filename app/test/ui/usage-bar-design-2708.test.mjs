@@ -18,17 +18,20 @@ const F = (o = {}, u = U()) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a'
 const view = (f = F(), o = {}) => usageView(f, { account: { vendor: 'claude', email: MAIL }, ...o })
 
 // ---- 欄寬固定（#2708 擁有者：「他們的寬看看能不能固定一下」）：每欄固定寬度、列與列對齊、狀態改變不跳動 ----
-const cols = m => ['.usage-ctx', '.usage-compact', '.usage-tokens', '.usage-recalc'].map(sel => !!m.find(sel))
+const T0 = new Date(2026, 11, 5, 14, 10).getTime()   // 用本機時區的年月日時分組出來，測試在任何時區都一樣
+const cols = m => ['.usage-ctx', '.usage-compact', '.usage-tokens'].map(sel => !!m.find(sel))   // 條上一律三欄、沒有鈕（#2731：鈕都在明細裡）
 const STATES = {
   閒著: view(), 資料太舊: view(F({}, U({ ageSec: 7200 }))), 計算中: view(F(), { local: { running: true, error: '' } }),
   快滿: view(F({ contextPct: 91 }, U({ compact: 3 }))), 失敗: view(F({}, U({ calc: 'failed', calcError: 'x' }))), 非本機: view(F(), { isLocal: false }),
   次數未知: view(F({}, U({ compact: null, compactLimit: null }))), 百分比未知: view(F({ contextPct: null }, U({ ctxPct: null }))),
+  按過起算: view(F({}, U({ firstAt: T0, sinceAt: T0, sinceTotal: 120_000 })), { now: T0 }), 起算確認中: view(F(), { since: { phase: 'confirming' } }), 起算中: view(F(), { since: { phase: 'busy' } }),
+  起算連不上: view(F(), { since: { offline: true } }), 起算失敗: view(F(), { since: { failText: '重新起算沒有成功，請稍後再試' } }),
 }
 
-test('欄寬固定：各狀態（閒著、太舊、計算中、快滿、失敗、非本機、次數未知、百分比未知）四欄一個都不少，右側欄不被失敗文字擠掉', () => {
+test('欄寬固定：各狀態（閒著、太舊、計算中、快滿、失敗、非本機、次數未知、百分比未知）各欄一個都不少（電腦與手機都是三欄、條上沒有鈕），右側欄不被失敗文字擠掉', () => {
   for (const phone of [false, true]) for (const [name, v] of Object.entries(STATES)) {
     const m = mountComponent(UsageBar, { view: v, phone })
-    try { assert.deepEqual(cols(m), [true, true, true, true], `${phone ? '手機' : '電腦'}「${name}」每一欄都要在原位`) } finally { m.unmount() }
+    try { assert.deepEqual(cols(m), [true, true, true], `${phone ? '手機' : '電腦'}「${name}」每一欄都要在原位`); assert.equal(m.find('.usage-recalc'), null); assert.deepEqual(m.findAll('.usage-bar button').filter(b => !b.closest('.usage-pop')), [], `${name}：條上沒有任何鈕`) } finally { m.unmount() }
   }
 })
 
@@ -57,7 +60,7 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.match(base, /\.usage-bar\{--usage-ic:15px;--usage-in:5px;--usage-w-meter:96px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch;/)
   assert.match(base, /\.usage-ctx\{width:calc\(/); assert.match(base, /\.usage-ctx b\{flex:none;width:var\(--usage-w-pct\);text-align:right\}/)
   assert.match(base, /\.usage-compact\{width:calc\(/); assert.match(base, /\.usage-tokens\{width:calc\(/)
-  assert.match(base, /\.usage-recalc\{[^}]*flex:none[^}]*width:24px;height:24px/)
+  assert.doesNotMatch(base, /\.usage-recalc|\.usage-since-mark/, '條尾的鈕與起算小字的樣式整個拿掉（#2731 改版）'); assert.match(base, /\.usage-pop-recalc,\.usage-sheet-recalc\{[^}]*width:100%[^}]*min-height:28px/, '明細裡的「重新起算」整寬')
   assert.match(base, /\.usage-acct\{[^}]*flex:1 1 0;min-width:0/); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
   assert.doesNotMatch(base, /usage-bad-desk/)
   assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;line-height:16px;/, '到了自動交接那一輪的膠囊：內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
@@ -72,7 +75,7 @@ test('停住提示（電腦）：黑底圓角提示框，元件用 aria-describe
   try {
     const c = d.find('.usage-compact'), tip = d.find('.usage-compact .usage-hover')
     assert.equal(tip.getAttribute('role'), 'tooltip'); assert.equal(c.getAttribute('aria-describedby'), tip.getAttribute('id')); assert.equal(c.getAttribute('title'), null)
-    const rc = d.find('.usage-recalc'); assert.equal(rc.getAttribute('aria-describedby'), d.find('.usage-recalc .usage-hover').getAttribute('id')); assert.equal(rc.getAttribute('title'), null)
+    const rc = d.find('.usage-pop-recalc'); assert.equal(rc.getAttribute('title'), null); assert.equal(rc.querySelector('.usage-hover'), null, '明細裡的鈕不再掛停住提示框；說明是鈕旁邊的一行字')
     assert.equal(p.find('.usage-hover'), null); assert.equal(p.find('.usage-compact').getAttribute('title'), '已壓縮 3 次，請交接')
     const base = styleCss().replace(/\s+/g, ' ')
     assert.match(base, /\.usage-hover\{display:none;position:absolute;[^}]*border-radius:6px;background:var\(--usage-hover-bg\)/); assert.match(base, /--usage-hover-bg:#2b2f36/)
@@ -93,7 +96,7 @@ test('沒有用量資料那一列：電腦左邊一定有帳號那一格（查�
 })
 
 // ---- 設計稿色碼與尺寸（asn佩驗收差異表 #3、8、10～21、24、27、33）----
-test('設計稿色碼：三外觀的長條、琥珀膠囊、重新計算鈕、小黃點、Claude 圖示、條底色都用設計稿值（拿掉就紅）', () => {
+test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃點、Claude 圖示、條底色都用設計稿值（拿掉就紅）', () => {
   const base = styleCss(), css = f => f.replace(/\s+/g, ' ')
   assert.match(base, /--usage-claude:#b8532f/); assert.match(base, /--usage-dot:#d98c00/)
   assert.match(base, /--usage-ok:#2f9a1a;--usage-ok-trk:#d3e8cc;--usage-warn:#d98c00;--usage-warn-trk:#f8e2b8;--usage-bad:#c9302b;--usage-bad-trk:#f2cdcb/)
@@ -105,12 +108,12 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、重新計算鈕、�
   assert.match(css(MODERN), /--usage-rb:999px/); assert.match(css(LINE), /--usage-rb:999px/); assert.match(base, /--usage-rb:3px/)
   const b = base.replace(/\s+/g, ' ')
   assert.match(b, /\.usage-strip\{[^}]*min-height:32px;padding:0 12px/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*min-height:32px/)
-  assert.match(b, /\.usage-recalc\{[^}]*width:24px;height:24px/); assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
+  assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
   assert.match(b, /\.usage-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
   assert.match(b, /\.usage-meter\.tone-mid\{background:var\(--usage-warn-trk\)\}/, '軌道跟著色階變淡')
   assert.match(b, /\.usage-compact\.is-hot \.usage-ic\{color:var\(--usage-hot-fg\)\}/, '到了自動交接那一輪，圖示一起變色')
   assert.match(b, /\.usage-dot\{[^}]*width:9px;height:9px[^}]*border:1\.5px solid var\(--panel\)/)
-  assert.match(b, /\.usage-recalc\[aria-disabled="true"\]\{background:var\(--usage-btno-bg\)/, '變灰是灰底，不是變淡')
+  assert.match(b, /\.usage-pop-recalc\[aria-disabled="true"\],\.usage-sheet-recalc\[aria-disabled="true"\]\{background:var\(--usage-btno-bg\)/, '變灰是灰底，不是變淡')
   assert.match(b, /\.usage-pop\{[^}]*width:230px[^}]*border-radius:var\(--usage-pop-r\)/); assert.match(b, /\.usage-pop::after\{/); assert.match(b, /\.usage-pop \.usage-row\{line-height:24px\}/)
   assert.doesNotMatch(b, /usage-bubble/, '另開的就地說明泡泡拿掉了，灰鈕說明改走共用的結果提示')
 })
@@ -122,7 +125,7 @@ test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿
     assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
     const M = MOBILE.replace(/\s+/g, ' ')
     assert.match(M, /\.usage-sheet-grip\{[^}]*width:36px;height:4px/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
-    assert.match(M, /\.usage-sheet-recalc\{[^}]*background:var\(--usage-btn-bg\)/)
+    assert.match(styleCss().replace(/\s+/g, ' '), /\.usage-pop-recalc,\.usage-sheet-recalc\{[^}]*background:var\(--usage-btn-bg\)/, '抽屜的鈕與電腦明細裡的鈕同一組樣式（底色在共用檔，手機檔只放大高與字）')
     assert.match(M, /\.usage-menu-item\{min-height:44px;/)
     assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px[^}]*font-size:12\.5px/); assert.match(M, /\.usage-sheet-recalc\{[^}]*min-height:44px[^}]*font-size:13\.5px/, '只有重新計算鈕保留 44 觸控目標')
   } finally { s.unmount(); plain.unmount() }
@@ -149,37 +152,46 @@ test('累積 token 數字貼著圖示（靠左），欄寬固定不變；手機�
   assert.doesNotMatch(M, /(^|[ }])\.m-form \.skin-opt:last-child/, '只動手機外觀頁，不碰別處共用規則')
 })
 
-test('灰鈕有說明：電腦停住出黑底提示框；手機按一下用結果提示說同一句（非本機「要在這位夥伴所在的電腦上才能重新計算」、計算中「計算中…」）', async () => {
-  const remote = mountComponent(UsageBar, { view: STATES.非本機 }), run = mountComponent(UsageBar, { view: STATES.計算中 })
+test('灰鈕有說明：明細裡的「重新起算」（連不上、起算中）變灰；連不上時鈕上方留一行說明、點下去用結果提示說同一句；明細裡灰掉的「校準數字」也一樣（不在這台）', async () => {
+  const off = mountComponent(UsageBar, { view: STATES.起算連不上 }), run = mountComponent(UsageBar, { view: STATES.起算中 })
   try {
-    assert.equal(remote.find('.usage-recalc .usage-hover').textContent, '要在這位夥伴所在的電腦上才能重新計算'); assert.equal(run.find('.usage-recalc .usage-hover').textContent, '計算中…')
-  } finally { remote.unmount(); run.unmount() }
-  for (const [name, kind, text] of [['非本機', 'ok', '要在這位夥伴所在的電腦上才能重新計算'], ['計算中', 'ok', '計算中…']]) {
+    assert.equal(off.find('.usage-pop-since .usage-pop-small').textContent, '現在連不上，連線後才能重新起算'); assert.equal(off.find('.usage-pop-recalc').previousElementSibling, off.find('.usage-pop-small'), '說明緊貼在鈕上方')
+    assert.equal(run.find('.usage-pop-small'), null, '起算中不另寫說明字'); assert.ok(run.find('.usage-pop-recalc.is-busy'))
+  } finally { off.unmount(); run.unmount() }
+  for (const [name, text] of [['起算連不上', '現在連不上，連線後才能重新起算'], ['起算中', '起算中…']]) {
     dismissResult()
-    const ph = mountComponent(UsageBar, { view: STATES[name], phone: true })
+    const d = mountComponent(UsageBar, { view: STATES[name] })
     try {
-      await ph.trigger(ph.find('.usage-recalc'), 'click')
-      assert.deepEqual([currentResult().kind, currentResult().text, currentResult().at], [kind, text, 'chat'], `${name}：按一下灰鈕就看得到說明（結果提示，位置同重新計算失敗：訊息區下緣）`)
-      assert.equal((ph.emitted('open') ?? []).length, 0, `${name}：按重新計算鈕不同時升起抽屜`); assert.equal((ph.emitted('recalc') ?? []).length, 0)
-      assert.equal(ph.find('.usage-bubble'), null, '不另開泡泡')
-      assert.equal(ph.find('.usage-recalc').getAttribute('aria-disabled'), 'true', '用 aria-disabled，不是 disabled：停用的按鈕收不到點擊就沒有說明')
-      assert.equal(ph.find('.usage-recalc').getAttribute('disabled'), null)
-    } finally { ph.unmount(); dismissResult() }
+      const b = d.find('.usage-pop-recalc')
+      assert.equal(b.getAttribute('aria-disabled'), 'true', '用 aria-disabled，不是 disabled：停用的按鈕收不到點擊就沒有說明'); assert.equal(b.getAttribute('disabled'), null)
+      await d.trigger(b, 'click')
+      assert.deepEqual([currentResult().kind, currentResult().text, currentResult().at], ['ok', text, 'chat'], `${name}：按一下灰鈕就看得到說明（結果提示，位置同校準失敗：訊息區下緣）`)
+      assert.equal((d.emitted('since') ?? []).length, 0, `${name}：灰的鈕不發事件`); assert.equal(d.find('.usage-bubble'), null, '不另開泡泡')
+    } finally { d.unmount(); dismissResult() }
   }
-  const ok = mountComponent(UsageBar, { view: STATES.閒著, phone: true })
-  try { dismissResult(); await ok.trigger(ok.find('.usage-recalc'), 'click'); assert.equal(currentResult().text, '', '能按的重新計算不出說明（照常發 recalc）'); assert.equal(ok.emitted('recalc').length, 1) } finally { ok.unmount() }
+  const remote = mountComponent(UsageBar, { view: STATES.非本機 })
+  try {
+    assert.match(remote.find('.usage-pop-calib .usage-calib-aside').textContent, /要在這位夥伴所在的電腦上才能校準/)
+    assert.equal(remote.find('.usage-pop-recalc').getAttribute('aria-disabled'), 'false', '重新起算在別台電腦照樣能按')
+  } finally { remote.unmount() }
+  const ok = mountComponent(UsageBar, { view: STATES.閒著 })
+  try { dismissResult(); await ok.trigger(ok.find('.usage-pop-recalc'), 'click'); assert.equal(currentResult().text, '', '能按的鈕不出說明（照常發 since）'); assert.equal(ok.emitted('since').length, 1) } finally { ok.unmount() }
 })
 
-test('手機抽屜：非本機時重新計算鈕上方留同一句（鈕下方沒有）；本機與計算中沒有這一句；鈕高 44', () => {
-  const sentence = '要在這位夥伴所在的電腦上才能重新計算'
+test('手機抽屜：連不上時「重新起算」鈕上方留一行說明、失敗時鈕上方留紅字、就地確認時鈕下方一行說明；其他狀態都沒有；校準數字旁邊寫原因；鈕高 44', () => {
   const kidsOf = v => { const m = mountComponent(UsageSheet, { view: v }); try { return [...m.find('.usage-sheet').children].map(e => `${e.className.split(' ')[0]}:${e.textContent}`) } finally { m.unmount() } }
-  for (const v of [STATES.非本機, view(F({}, U({ ageSec: 3 * 3600 })), { isLocal: false })]) {
-    const kids = kidsOf(v), at = kids.findIndex(k => k.startsWith('usage-sheet-small:') && k.endsWith(sentence)), btn = kids.findIndex(k => k.startsWith('usage-sheet-recalc:'))
-    assert.ok(at >= 0, kids.join('｜')); assert.equal(at, btn - 1, '那一句緊貼在重新計算鈕正上方'); assert.equal(kids.length - 1, btn, '鈕是最後一個，下面沒有再放一句')
-  }
-  for (const v of [STATES.閒著, STATES.計算中, STATES.資料太舊]) assert.doesNotMatch(kidsOf(v).join('｜'), new RegExp(sentence))
+  const idx = (kids, p) => kids.findIndex(k => k.startsWith(p))
+  const off = kidsOf(STATES.起算連不上), offAt = idx(off, 'usage-sheet-small:現在連不上，連線後才能重新起算')
+  assert.ok(offAt >= 0, off.join('｜')); assert.equal(offAt, idx(off, 'usage-sheet-recalc:') - 1, '連不上那一句緊貼在重新起算鈕正上方')
+  const bad = kidsOf(STATES.起算失敗), badAt = idx(bad, 'usage-sheet-bad:重新起算沒有成功，請稍後再試')
+  assert.ok(badAt >= 0, bad.join('｜')); assert.equal(badAt, idx(bad, 'usage-sheet-recalc:') - 1, '失敗那一句緊貼在重新起算鈕正上方')
+  const ask = kidsOf(STATES.起算確認中), askBtn = idx(ask, 'usage-sheet-recalc:')
+  assert.equal(ask[askBtn], 'usage-sheet-recalc:再按一次確認'); assert.equal(ask[askBtn + 1], 'usage-sheet-small:累積會從現在重新開始算，原來的總量仍在「全部」裡；3 秒內沒按就取消', '說明在鈕下面一行')
+  for (const v of [STATES.閒著, STATES.計算中, STATES.資料太舊]) assert.doesNotMatch(kidsOf(v).join('｜'), /連線後才能重新起算|重新起算沒有成功|再按一次確認|3 秒內/)
   assert.match(kidsOf(STATES.計算中).join('｜'), /usage-sheet-small:計算中…/, '計算中那一句本來就在抽屜上方')
-  assert.match(MOBILE.replace(/\s+/g, ' '), /\.usage-sheet-recalc\{[^}]*min-height:44px/); assert.match(MOBILE.replace(/\s+/g, ' '), /\.m-body \.usage-recalc\{width:44px;height:44px/)
+  assert.match(MOBILE.replace(/\s+/g, ' '), /\.usage-sheet-recalc\{[^}]*min-height:44px/)
+  const m = mountComponent(UsageSheet, { view: view(F({}, U({ ageSec: 3 * 3600 })), { isLocal: false }) })
+  try { assert.deepEqual(m.findAll('.usage-sheet-calib .usage-calib-aside span').map(s => s.textContent), ['資料是 3 小時前的（工作機）', '要在這位夥伴所在的電腦上才能校準'], '太舊在上、不在這台的原因在下，都在「校準數字」旁邊') } finally { m.unmount() }
 })
 
 test('手機抽屜列距照設計稿：沒有 flex gap（gap 會讓每列多 8px）；把手下 10、帳號下 8、標題下 4、列高 24、說明字上方一條線且上下各 6、按鈕上 12、面板上內距 10 圓角 18', () => {
@@ -196,17 +208,16 @@ test('手機抽屜列距照設計稿：沒有 flex gap（gap 會讓每列多 8px
   try { assert.match(s.find('.usage-sheet-foot').textContent, /不含重複讀取/, '說明字用 usage-sheet-foot（設計稿的樣式）') } finally { s.unmount() }
 })
 
-test('手機抽屜：到了自動交接那一輪（已壓縮 N-1 次起）才多一行「已壓縮 N 次，請交接」，緊貼在重新計算鈕上方、琥珀底一行；字與電腦停住提示同一句、不另寫字串', () => {
+test('手機抽屜：到了自動交接那一輪（已壓縮 N-1 次起）才多一行「已壓縮 N 次，請交接」，緊貼在重新起算鈕上方、琥珀底一行；字與電腦停住提示同一句、不另寫字串', () => {
   const kidsOf = v => { const m = mountComponent(UsageSheet, { view: v }); try { return [...m.find('.usage-sheet').children].map(e => `${e.className.split(' ').join('.')}:${e.textContent}`) } finally { m.unmount() } }
   const sentence = '已壓縮 3 次，請交接', hot = STATES.快滿
   const kids = kidsOf(hot), at = kids.findIndex(k => k === `usage-sheet-small.usage-sheet-hot:${sentence}`), btn = kids.findIndex(k => k.startsWith('usage-sheet-recalc'))
-  assert.ok(at >= 0, kids.join('｜')); assert.equal(at, btn - 1, '緊貼在重新計算鈕正上方'); assert.equal(kids.length - 1, btn, '鈕下面沒有別的行'); assert.equal(kids.filter(k => k.includes('請交接')).length, 1, '只出現一次、一行')
+  assert.ok(at >= 0, kids.join('｜')); assert.equal(at, btn - 1, '緊貼在重新起算鈕正上方'); assert.ok(kids[kids.length - 1].startsWith('usage-sheet-calib'), '最底是校準數字'); assert.equal(kids.filter(k => k.includes('請交接')).length, 1, '只出現一次、一行')
   const desk = mountComponent(UsageBar, { view: hot })
   try { assert.equal(desk.find('.usage-compact .usage-hover').textContent, sentence, '電腦停住提示是同一句') } finally { desk.unmount() }
-  // 與資料太舊、非本機同時出現：太舊在上、請交接在中、非本機的說明最貼近鈕
+  // 與資料太舊、非本機同時出現：請交接仍緊貼在重新起算鈕上方；太舊與不在這台的說明都在最底「校準數字」旁邊
   const all = kidsOf(view(F({ contextPct: 91 }, U({ compact: 3, ageSec: 3 * 3600 })), { isLocal: false })).map(k => k.split(':')[0])
-  const order = ['usage-sheet-small', 'usage-sheet-small.usage-sheet-hot', 'usage-sheet-small', 'usage-sheet-recalc']
-  assert.deepEqual(all.slice(-4).map((k, i) => (i === 3 ? 'usage-sheet-recalc' : k)), order, `太舊→請交接→非本機說明→鈕：${all.join('｜')}`)
+  assert.deepEqual(all.slice(-3), ['usage-sheet-small.usage-sheet-hot', 'usage-sheet-recalc', 'usage-sheet-calib'], `請交接→重新起算→校準數字：${all.join('｜')}`)
   for (const [name, v] of Object.entries({ 還沒到那一輪: STATES.閒著, 次數未知: STATES.次數未知, 計算中: STATES.計算中 })) assert.doesNotMatch(kidsOf(v).join('｜'), /請交接/, `${name}沒有這一行`)
   assert.doesNotMatch(kidsOf(view(F({ engine: 'codex' }, null))).join('｜'), /請交接/, '沒有用量資料（Codex 等）沒有這一行')
   const M = MOBILE.replace(/\s+/g, ' ')
@@ -214,13 +225,13 @@ test('手機抽屜：到了自動交接那一輪（已壓縮 N-1 次起）才多
   assert.doesNotMatch(read('ui/lib/usage/usage-bar.mjs').replace(/\/\/[^\n]*/g, ''), /請交接/, '字串只放在 usage-model.mjs 一處，抽屜讀 view.compact.title')
 })
 
-test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token、重新計算鈕都能 Tab 到，提示框跟滑鼠停住同一份樣式、開在上方不蓋住按鈕與數字、焦點框沒被拿掉（拿掉就紅）', () => {
+test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token 都能 Tab 到（累積那格聚焦＝明細浮層釘住、裡面的鈕才按得到），提示框跟滑鼠停住同一份樣式、開在上方不蓋住數字、焦點框沒被拿掉（拿掉就紅）', () => {
   const d = mountComponent(UsageBar, { view: view() })
   try {
     for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens']) assert.equal(d.find(sel).getAttribute('tabindex'), '0', `${sel} 要能用 Tab 停上去`)
-    const rc = d.find('.usage-recalc'); assert.equal(rc.tagName, 'BUTTON', '原生按鈕本來就能 Tab'); assert.equal(rc.getAttribute('disabled'), null, '變灰用 aria-disabled，不用 disabled（停用的按鈕 Tab 不到、也收不到點擊）')
-    for (const sel of ['.usage-ctx', '.usage-compact', '.usage-recalc']) assert.ok(d.find(`${sel} .usage-hover`), `${sel} 的提示框存在`)
-    assert.ok(d.find('.usage-tokens .usage-pop'))
+    const rc = d.find('.usage-pop-recalc'); assert.equal(rc.tagName, 'BUTTON', '原生按鈕本來就能 Tab'); assert.equal(rc.getAttribute('disabled'), null, '變灰用 aria-disabled，不用 disabled（停用的按鈕 Tab 不到、也收不到點擊）')
+    for (const sel of ['.usage-ctx', '.usage-compact']) assert.ok(d.find(`${sel} .usage-hover`), `${sel} 的提示框存在`)
+    assert.ok(d.find('.usage-tokens .usage-pop')); assert.equal(d.find('.usage-pop').getAttribute('role'), 'dialog', '明細是可操作的小視窗，不是提示框')
   } finally { d.unmount() }
   const base = styleCss().replace(/\s+/g, ' ')
   // 每一條「停住就顯示」的選擇器，都要有同一個目標的聚焦版本（同一條規則裡），而且四個提示框的目標一個不少
@@ -228,9 +239,9 @@ test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token、重�
   const norm = sel => sel.replace(/:(hover|focus-within|focus-visible|focus)\b/g, '')
   const hoverBases = [], focusBases = []
   for (const group of shows) for (const sel of group.split(',').map(x => x.trim())) { (/:hover\b/.test(sel) ? hoverBases : /:focus/.test(sel) ? focusBases : []).push(norm(sel)) }
-  assert.deepEqual([...new Set(hoverBases)].sort(), ['.usage-item>.usage-hover', '.usage-recalc>.usage-hover', '.usage-tokens .usage-pop'], '停住會出現提示框的三處（內容用量與壓縮次數同一條 .usage-item、重新計算鈕、累積 token）')
+  assert.deepEqual([...new Set(hoverBases)].sort(), ['.usage-item>.usage-hover', '.usage-tokens .usage-pop'], '停住會出現提示框的兩處（內容用量與壓縮次數同一條 .usage-item、累積 token 的明細）；條尾沒有鈕，就沒有鈕的提示框')
   for (const b of new Set(hoverBases)) assert.ok(focusBases.includes(b), `${b}：滑鼠停住有的提示框，鍵盤聚焦也要有`)
-  assert.match(base, /\.usage-item:focus-within>\.usage-hover/); assert.match(base, /\.usage-recalc:focus-visible>\.usage-hover/); assert.match(base, /\.usage-tokens:focus-within \.usage-pop/)
+  assert.match(base, /\.usage-item:focus-within>\.usage-hover/); assert.match(base, /\.usage-tokens:focus-within \.usage-pop/, '累積那格有焦點（按一下條或 Tab 到）＝明細釘住，裡面的鈕才按得到'); assert.match(base, /\.usage-pop::before\{[^}]*height:12px/, '浮層與條中間的縫有一座橋，滑鼠從條走向鈕不會斷')
   // 提示框都開在元件上方，不蓋住條上的按鈕與數字；提示框自己不收滑鼠事件
   assert.match(base, /\.usage-hover\{display:none;position:absolute;[^}]*bottom:calc\(100% \+ 8px\)[^}]*pointer-events:none/); assert.match(base, /\.usage-pop\{display:none;position:absolute;[^}]*bottom:calc\(100% \+ 10px\)/)
   assert.doesNotMatch(base.split('}').filter(r => /\.usage-/.test(r)).join('}'), /outline:\s*(none|0)\b/, '條上的焦點框不能被拿掉，鍵盤的人要看得出停在哪')
@@ -286,11 +297,11 @@ test('名冊鑑別力：使用中（current）才算——同一台有只被讀�
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, notCur), UNKNOWN, 'current:false 不能被選上')
 })
 
-test('失敗後資料太舊的黃點與停住提示照舊保留（只有計算中才排除）', () => {
+test('失敗後資料太舊的黃點與說明照舊保留（只有計算中才排除）', () => {
   const failed = usageView(F({}, U({ ageSec: 3 * 3600, calc: 'failed', calcError: 'x' })), { account: { vendor: 'claude', email: MAIL } })
-  assert.ok(failed.stale && failed.recalc.stale, '失敗不能讓資料看起來像新的'); assert.match(failed.recalc.title, /資料是 3 小時前的/)
+  assert.ok(failed.stale && failed.recalc.stale, '失敗不能讓資料看起來像新的'); assert.match(failed.stale.title, /資料是 3 小時前的/)
   const m = mountComponent(UsageBar, { view: failed })
-  try { assert.ok(m.find('.usage-recalc.is-stale .usage-dot')); assert.match(m.find('.usage-recalc .usage-hover').textContent, /資料是 3 小時前的/) } finally { m.unmount() }
+  try { assert.ok(m.find('.usage-tokens .usage-tok-ic .usage-dot')); assert.match(m.find('.usage-pop-calib .usage-calib-aside').textContent, /資料是 3 小時前的/) } finally { m.unmount() }
   const run = usageView(F({}, U({ ageSec: 3 * 3600 })), { local: { running: true, error: '' } })
   assert.equal(run.stale, null, '計算中不顯示黃點')
 })
@@ -315,7 +326,7 @@ test('小項：壓縮膠囊貼著數字、帳號格上限 220、百分比與壓�
   assert.match(M, /\.m-body \.usage-bar\{[^}]*font-size:12px/)
   const d = mountComponent(UsageBar, { view: view() }), p = mountComponent(UsageBar, { view: view(), phone: true })
   try {
-    for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens', '.usage-recalc']) assert.ok(d.find(sel).getAttribute('tabindex') !== null || sel === '.usage-recalc', sel)
+    for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens']) assert.ok(d.find(sel).getAttribute('tabindex') !== null, sel)
     assert.equal(p.find('.usage-ctx').getAttribute('tabindex'), null)
     assert.doesNotMatch(read('ui/lib/usage/usage-bar.mjs'), /'is-none' : '',/)
   } finally { d.unmount(); p.unmount() }

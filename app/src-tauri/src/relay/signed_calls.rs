@@ -89,6 +89,13 @@ impl Relay {
         self.api_signed("partner_archive", Some(b), Some(t)).await
     }
 
+    /// 用量列「重新起算」（電腦與手機共用，起算點記在後台、以夥伴為單位）：要本人簽章；沒憑證在打後台之前就回錯。回 { ok, since_at, since_total }
+    pub async fn partner_usage_since_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {
+        let b = build_partner_usage_since_body(body)?;
+        let t = token.filter(|t| !t.is_empty()).ok_or("尚未登入，無法重新起算用量")?;
+        self.api_signed("partner_usage_since", Some(b), Some(t)).await
+    }
+
     /// 已讀多端同步（電腦與手機共用）：要本人簽章；沒憑證在打後台之前就回錯。送出 marks（可空，只取回），回 { ok, marks }
     pub async fn read_sync_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {
         let b = build_read_sync_body(body)?;
