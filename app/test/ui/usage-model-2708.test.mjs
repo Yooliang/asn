@@ -157,13 +157,13 @@ test('本機用量蓋過後台：數字、距今秒數、kept_old 用本機的�
   assert.equal(only.has, true); assert.equal(only.tokens.total, 9); assert.equal(only.keptOld, false)
 })
 
-test('夥伴換過電腦：本機只看得到本機視窗，合計取本機與後台較大的、before 用後台的、本機 null 不覆蓋', async () => {
+test('夥伴換過電腦：本機只看得到本機視窗，before 取本機與後台較大者、合計＝本視窗＋之前的視窗、本機 null 不覆蓋', async () => {
   const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
   // B 機跑過 3 個視窗共 300 萬，換到 A 機：本機只有 40 萬；後台是 340 萬
   const synced = usageOf({ compact: 1, here: 400_000, before: 3_000_000, total: 3_400_000, age_s: 9000, device: 'A 機' })
   const m = mergeLocalUsage(synced, { total: 400_000, here: 400_000, before: 0, sub: 5, cache_read: 9, age_s: 2, kept_old: true })
   assert.equal(m.tokens.total, 3_400_000, '合計不能被本機縮小')
-  assert.equal(m.tokens.before, 3_000_000, 'before 用後台的，不被本機的 0 蓋掉')
+  assert.equal(m.tokens.before, 3_000_000, 'before 取較大者，不被本機的 0 蓋掉')
   assert.equal(m.tokens.here, 400_000); assert.equal(m.ageSec, 2); assert.equal(m.keptOld, true)
   assert.equal(usageView(friend({}, m)).tokens.text, '340 萬')
   assert.equal(mergeLocalUsage(synced, { total: 3_900_000, here: 900_000, before: 3_000_000, sub: 0, cache_read: 0, age_s: 1, kept_old: false }).tokens.total, 3_900_000, '本機較大用本機')
