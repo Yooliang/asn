@@ -27,6 +27,57 @@ export const isChatKey = key => typeof key === 'string' && key.length > 0 && key
 /** 一筆本機存檔的好友是不是新格式（鍵與它自己的節點、代號對得上）；舊格式（鍵是節點/名字）回 false，讀檔時整筆丟掉 */
 export const isCurrentSavedFriend = f => Boolean(f) && typeof f.id === 'string' && (f.isNotice === true ? NOTICE_KEY_RE.test(f.id) : isPartnerId(f.partnerId) && f.id === friendId(f.node, f.partnerId))
 
+// ---------- 讀回本機存檔：舊格式搬成新格式（#2729） ----------
+
+/**
+ * 舊格式存檔的一筆好友（鍵是「節點/名字」）：帶有效夥伴代號就搬成新格式（鍵＝節點/代號），回搬好的那一筆；搬不動回 null。
+ * 通知對話與已併進別處的舊列（mergedInto）不搬：前者本來就有自己的鍵，後者是被併走的殘影，搬了會讓它重新冒出來。
+ */
+export const upgradedSavedFriend = f => {
+  if (!f || typeof f !== 'object' || f.isNotice === true || (typeof f.mergedInto === 'string' && f.mergedInto !== '')) return null
+  const id = friendId(f.node, f.partnerId)
+  return id ? { ...f, id } : null
+}
+
+// 兩份往來記錄合成一份：依訊息編號去重（沒有編號的照留）、依時間排
+const mergeLogs = (a, b) => {
+  const seen = new Set()
+  return [...a, ...b]
+    .filter(m => { const id = typeof m?.id === 'string' ? m.id : ''; if (!id) return true; if (seen.has(id)) return false; seen.add(id); return true })
+    .sort((x, y) => (Number(x?.t) || 0) - (Number(y?.t) || 0))
+}
+
+/**
+ * 讀回本機存檔 { friends, logs }：新格式照收；舊格式（鍵是「節點/名字」）的好友帶有效夥伴代號就搬成「節點/代號」，往來記錄一併改鍵；
+ * 沒有代號的才丟（沒有代號沒辦法對話）。同一位夥伴改過名、存檔裡留下新舊兩列時，搬完是同一個鍵：留最近有往來的那一列（一樣新就留新格式的），
+ * 往來記錄合併。回 { friends, logs（Map：對話鍵 → 記錄）, moved（搬成新格式的好友數）, dropped（丟掉的好友數）, droppedLogs（丟掉的往來記錄數） }。
+ */
+export function readSavedArchive(saved) {
+  const byId = new Map(), renamed = new Map()   // renamed：舊鍵 → 新鍵
+  let moved = 0, dropped = 0
+  const keep = (f, fromOld) => {   // 同一個鍵有兩列：留 lastAt 大的；一樣大就留新格式那一列
+    const had = byId.get(f.id), at = Number(f.lastAt) || 0
+    if (!had || at > had.at || (at === had.at && had.fromOld && !fromOld)) byId.set(f.id, { f, at, fromOld })
+  }
+  for (const f of Array.isArray(saved?.friends) ? saved.friends : []) {
+    if (isCurrentSavedFriend(f)) { keep(f, false); continue }
+    const up = upgradedSavedFriend(f)
+    if (!up) { dropped++; continue }
+    moved++
+    if (typeof f.id === 'string' && f.id) renamed.set(f.id, up.id)
+    keep(up, true)
+  }
+  const logs = new Map()
+  let droppedLogs = 0
+  for (const [key, l] of Object.entries(saved?.logs && typeof saved.logs === 'object' ? saved.logs : {})) {
+    if (!Array.isArray(l)) continue
+    const k = isChatKey(key) ? key : renamed.get(key)
+    if (!k) { droppedLogs++; continue }
+    logs.set(k, logs.has(k) ? mergeLogs(logs.get(k), l) : l)
+  }
+  return { friends: [...byId.values()].map(x => x.f), logs, moved, dropped, droppedLogs }
+}
+
 // ---------- 使用者打字的入口：名字 → 代號 ----------
 
 const sameTyped = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim() !== '' && a.trim() === b.trim()

@@ -1,6 +1,6 @@
 // 本機封存：後台名單已經沒有這位、只剩本機好友存檔（有往來記錄的舊好友，存檔裡帶夥伴代號，鍵是「節點/代號」，#2479）。
 // 封存時後台回 404 not_found → 改在本機標記：進「已封存」、往來記錄不動、重開還在、取消封存回原位、不再說「不用封存」。
-// 舊格式的存檔（鍵是節點/名字、沒有代號）一律不載入，所以不會有「沒有代號的舊好友」可封存。
+// 舊格式的存檔（鍵是節點/名字）：沒有代號的一律不載入，所以不會有「沒有代號的舊好友」可封存；帶代號的（#2729）搬成新格式後就是一般的舊好友，可以封存。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
@@ -125,5 +125,25 @@ test('舊格式的存檔（鍵是節點/名字、沒有代號）不載入：名�
   assert.ok(!c.logs.has('H/claude-07'))
   const r = await runArchive(notFound, { id: 'H/claude-07', node: 'H', agent: 'claude-07' }, true, (fr, a) => c.setLocalArchived(fr, a))
   assert.deepEqual([r.ok, r.text], [false, '這位夥伴還沒準備好，暫時不能封存'])
+  await c.stop()
+})
+
+test('舊格式的存檔但帶夥伴代號（#2729）：搬成新格式，是一般的舊好友——列在名單上、往來記錄還在，也能在本機封存', async () => {
+  const OLDKEY = 'H/claude-07'   // 舊格式的鍵：節點/名字；存檔裡的 partnerId 是 0.2.x 就有的
+  const store = memStore({
+    friends: [{ id: OLDKEY, node: 'H', agent: 'claude-07', nick: 'claude-07', partnerId: PID('H', 'claude-07'), known: true }],
+    logs: { [OLDKEY]: [{ k: 'them', text: '嗨', t: 5, id: 'a' }] },
+  })
+  const c = mk(store)
+  await c.start()
+  const f = c.snapshot().friends.find(x => x.id === OLD)
+  assert.ok(f, '搬得動的舊好友不再被丟掉')
+  assert.equal(f.id, OLD, '鍵改成節點/代號')
+  assert.ok(!c.logs.has(OLDKEY) && c.logOf(OLD).length === 1, '往來記錄改掛到新鍵')
+  const r = await runArchive(notFound, f, true, (fr, a) => c.setLocalArchived(fr, a))
+  assert.equal(r.ok, true)
+  await c.refreshRoster()
+  assert.deepEqual(names(archivedFriends(c.snapshot().friends)), ['claude-07'])
+  assert.deepEqual(names(activeFriends(c.snapshot().friends)), ['別位'])
   await c.stop()
 })

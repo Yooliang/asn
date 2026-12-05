@@ -111,9 +111,9 @@ export function piModelNote(a) {
 export const activeAtOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
 
 // 好友一律以「節點/夥伴代號」為鍵（lib/partner-id.mjs）；名字只拿來顯示。名單上沒有代號的條目沒辦法對話、也不能做需要代號的動作，
-// 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」。
+// 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」；離線的另外記進 skippedOffline（只留記錄，畫面不提示）。
 // 本機程式掃描出來的條目（kind＝process，使用者自己在終端機開的）本來就沒有代號，以「節點/proc:程序編號」為鍵，只顯示。
-export function buildFriends(members, { selfNode, selfName } = {}, skipped = []) {
+export function buildFriends(members, { selfNode, selfName } = {}, skipped = [], skippedOffline = []) {
   const out = []
   // 同一個夥伴 ID 只留一筆（改名後後台的離線成員還掛著舊名）：先掃一遍記下「有在線的夥伴 ID」，離線的同夥伴不列
   const livePids = new Set()
@@ -135,7 +135,7 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [])
       const pid = isPartnerId(a.partner_id) ? a.partner_id : ''
       const isOff = off || a.online === false
       const id = pid ? friendId(m.id, pid) : isProcEntry(a) || isProcessName(a.name) ? procFriendId(m.id, procPidOf(a.name)) : ''
-      if (!id) { if (!isOff) skipped.push({ node: m.id, name: a.name }); continue }   // 沒有代號：不列成好友（不拿名字當鍵）
+      if (!id) { (isOff ? skippedOffline : skipped).push({ node: m.id, name: a.name }); continue }   // 沒有代號：不列成好友（不拿名字當鍵）；在線與離線分開記，呼叫端各自留記錄（離線的不能無聲消失，#2729）
       if (seen.has(id)) continue
       if (pid && (isOff ? livePids.has(pid) : pidDone.has(pid))) continue
       if (pid && !isOff) pidDone.add(pid)
