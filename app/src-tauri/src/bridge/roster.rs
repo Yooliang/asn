@@ -619,6 +619,7 @@ pub fn mod_report_due(report: Option<Value>, last: Option<&(String, u64)>, now_m
 /// partner_sync 的請求內容（#109、#2479）：每個視窗的名字、代號（目錄還沒認出就不送）、session 編號（沒有就不送）、引擎。
 /// 節點由後端依金鑰決定，這裡不送。ASN 自己的視窗也列進去（引擎 asn、沒有 session），和 roster 一樣與同名的 Claude 視窗不重複。
 /// `asn_window`＝（視窗名, 代號）
+#[cfg_attr(not(test), allow(dead_code))] // 正式碼改走 partner_body_with_usage；舊簽名留給既有測試
 pub fn partner_body(windows: &[Window], asn_window: Option<(&str, Option<&PartnerId>)>) -> Value {
     partner_body_with_usage(windows, asn_window, &[])
 }

@@ -98,7 +98,8 @@ impl Book {
         self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)
     }
 
-    /// 只確認（檔案大小沒變）：資料不老化
+    /// 只確認（檔案大小沒變）：資料不老化。目前只有測試直接用（巡檢走 `put`，一樣會更新確認時間）
+    #[cfg(test)]
     pub fn confirm(&mut self, who: &PartnerId, sid: &str, now_ms: u64) {
         if let Some(w) = self.windows.iter_mut().find(|w| w.partner_id == *who && w.session_id == sid) {
             w.confirmed_at_ms = now_ms;
@@ -308,7 +309,8 @@ pub fn recalc(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms:
     update(dir, who, sid, transcript, true, now_ms)
 }
 
-/// 定期更新：接著上次的位置讀；檔案沒變也算確認過（`confirmed_at_ms` 歸零老化）
+/// 定期更新（單一視窗）：接著上次的位置讀；檔案沒變也算確認過。正式的巡檢走 `refresh_all`，這支只有測試直接用
+#[cfg(test)]
 pub fn refresh(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
     update(dir, who, sid, transcript, false, now_ms)
 }
@@ -350,6 +352,12 @@ fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], targets
             rows.extend(book.row(who, sid, *compact, now_ms));
         }
     }
+    prune(sc, targets, told, cached);
+    (rows, changed)
+}
+
+/// 不在 `targets` 裡的視窗：清掉「找不到」的記錄與掃描器裡的快取
+fn prune(sc: &mut Scanner, targets: &[Target], told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>) {
     told.retain(|s, _| targets.iter().any(|t| t.1 == *s));
     let gone: Vec<String> = cached.keys().filter(|s| !targets.iter().any(|t| t.1 == **s)).cloned().collect();
     for s in gone {
@@ -357,7 +365,6 @@ fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], targets
             sc.forget(&p);
         }
     }
-    (rows, changed)
 }
 
 /// 對每個視窗接著讀、存帳（一輪只讀一次帳、存一次），回回報名單用的列
@@ -365,8 +372,13 @@ pub fn refresh_all(dir: &Path, roots: &[PathBuf], targets: &[Target], now_ms: u6
     let _w = lock(&BOOK_LOCK);
     let mut g = lock(&SCANNER);
     let sc = g.get_or_insert_with(Scanner::default);
-    let Ok(mut book) = load(dir) else { return Vec::new() };
     let (mut told_g, mut cached_g) = (lock(&MISSING_TOLD), lock(&CACHED));
+    if targets.is_empty() {
+        // 一個視窗都沒有：只清記錄與快取，不必讀存檔
+        prune(sc, targets, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default));
+        return Vec::new();
+    }
+    let Ok(mut book) = load(dir) else { return Vec::new() };
     let mut newly = Vec::new();
     let (rows, changed) = refresh_targets(sc, &mut book, roots, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
     for sid in newly {
@@ -396,12 +408,28 @@ pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
         return;
     }
     LAST_MS.store(now_ms, SeqCst);
-    tokio::task::spawn_blocking(move || {
+    spawn_round(move || {
         let rows = refresh_all(&dir, &crate::usage::real_roots(), &targets, now_ms);
         let mut p = lock(&PUBLISHED);
         *p = (now_ms, p.1 + 1, rows);
-        RUNNING.store(false, SeqCst);
     });
+}
+
+/// 離開時（含背景工作 panic）把「正在跑」旗標還回去：不然一次 panic 之後巡檢永遠停住
+struct RunningGuard;
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// 在背景執行緒跑一輪（呼叫前 `RUNNING` 已設為 true）；不論正常結束或 panic 都會歸還旗標
+fn spawn_round(job: impl FnOnce() + Send + 'static) -> tokio::task::JoinHandle<()> {
+    tokio::task::spawn_blocking(move || {
+        let _running = RunningGuard;
+        job();
+    })
 }
 
 /// 公布的版本（巡檢每更新一輪加一）：送名單節流用
@@ -748,5 +776,23 @@ mod tests {
         let v = recalc(d.path(), &pid('a'), "s1", &f, 1).unwrap();
         assert_eq!(v.total, (10 + 1) + 5 + 7, "跨檔重複的 same 只算主檔那一次");
         assert_eq!(v.sub, 7);
+    }
+
+    #[tokio::test]
+    async fn 背景一輪_panic_也會歸還旗標_下一輪仍能跑() {
+        use std::sync::atomic::Ordering::SeqCst;
+        RUNNING.store(true, SeqCst);
+        let h = spawn_round(|| panic!("模擬巡檢當掉"));
+        assert!(h.await.is_err(), "工作確實 panic 了");
+        assert!(!RUNNING.load(SeqCst), "panic 後旗標要還回去");
+        assert!(tick_due(TICK_MS * 2, 0, RUNNING.load(SeqCst)), "下一輪可以開始");
+    }
+
+    #[test]
+    fn 名單空了_一輪只清不讀存檔() {
+        let d = tempfile::tempdir().unwrap();
+        let rows = refresh_all(d.path(), &[], &[], 1);
+        assert!(rows.is_empty());
+        assert!(!d.path().join(FILE_NAME).exists(), "空名單不讀也不寫存檔");
     }
 }

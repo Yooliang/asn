@@ -9,11 +9,8 @@ impl Core {
             return;
         }
         let Some(dir) = self.cfg.data_dir.clone() else { return };
-        let targets = usage_targets(&self.reportable_windows());
-        if targets.is_empty() {
-            return;
-        }
-        crate::bridge::usage_totals::tick(dir, targets, now);
+        // 名單上一個視窗都沒有也要呼叫：最後一個視窗關掉後，記錄與掃描器快取要靠這一輪清掉
+        crate::bridge::usage_totals::tick(dir, usage_targets(&self.reportable_windows()), now);
     }
 
     /// 送名單時要帶的用量列（只留名單上的視窗）。節流：巡檢換了新一輪、或距上次帶出已 55 秒以上才帶，
@@ -87,20 +84,20 @@ mod tests {
         assert_eq!(t[0].2, None);
     }
 
+    fn src_of_usage_tick() -> String {
+        let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/usage_tick.rs")).replace("'+BS+'r'+BS+'n", "'+BS+'n");
+        src.split("pub(super) fn usage_report_rows").next().unwrap().to_string()
+    }
+
     /// 接線釘住（行為測試看不到整行被拿掉）：橋每個 tick 要呼叫用量巡檢；巡檢本體要真的排背景工作並公布結果
     #[test]
     fn 守門_tick_接線與巡檢本體() {
-        let tick = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/tick_ops.rs")).replace("
-", "
-");
+        let tick = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/tick_ops.rs")).replace("\r\n", "\n");
         assert!(tick.contains("self.usage_tick(now);") && !tick.contains("// self.usage_tick"), "tick 要呼叫 usage_tick");
-        let totals = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/usage_totals.rs")).replace("
-", "
-");
-        let body = totals.split("pub fn tick(").nth(1).unwrap().split("
-}
-").next().unwrap();
-        for need in ["spawn_blocking", "refresh_all(", "*p = (now_ms, p.1 + 1, rows);", "LAST_MS.store(now_ms"] {
+        let totals = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/usage_totals.rs")).replace("\r\n", "\n");
+        let body = totals.split("pub fn tick(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(!src_of_usage_tick().contains("targets.is_empty()"), "名單空了也要呼叫 tick，讓最後一個視窗的記錄與快取被清掉");
+        for need in ["spawn_round(", "refresh_all(", "*p = (now_ms, p.1 + 1, rows);", "LAST_MS.store(now_ms"] {
             assert!(body.contains(need), "usage_totals::tick 少了 {need}");
         }
     }
