@@ -19,13 +19,18 @@ export const DISMISS_NOTE = '關掉後，這幾位不會再提醒；之後有別
 export const DISMISS_NOTE_ONE = '關掉後，這一位不會再提醒；之後有別的夥伴也不在名單上，或這一位修好後又壞了，才會再提醒。'
 /** 單複數分開寫：只有 1 位時不能說「這幾位」 */
 export const dismissNote = n => (n === 1 ? DISMISS_NOTE_ONE : DISMISS_NOTE)
-const UNNUMBERED_NOTE = '這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。'
-const UNNUMBERED_NOTE_ONE = '這一位現在不在名單上，也不能對話。可能是它所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。'
+const UNNUMBERED_NOTE = '這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請告訴管理者換成新版。'
+const UNNUMBERED_NOTE_ONE = '這一位現在不在名單上，也不能對話。可能是它所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請告訴管理者換成新版。'
 const KEYLESS_FAIL_LINE = '上次移除沒成功，可以再按一次。'
 const UNKNOWN_NODE = '另一台電腦'
 const SEP = '\u0002'
 
 const names = list => [...new Set(list)].join('、')
+// 名字夾在中文句子中間：英文、數字結尾或開頭的名字前後留一個空格（Gemini 夥伴），中文名字不留（甲夥伴）；多個名字看頭尾
+const CJK = /[一-鿿]/
+const padBefore = s => (s && !CJK.test(s[0]) ? ' ' : '')
+const padAfter = s => (s && !CJK.test(s[s.length - 1]) ? ' ' : '')
+export const nameInSentence = (s, { before = true, after = true } = {}) => `${before ? padBefore(s) : ''}${s}${after ? padAfter(s) : ''}`
 const sortedUnique = list => [...new Set(list)].sort()
 
 const unnumberedMembers = list => sortedUnique((Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object').map(x => `${String(x.node ?? '')}\u0001${String(x.name ?? '')}`))
@@ -60,9 +65,9 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
     const batch = keylessBatchKey(removable, [...config, ...(stuck?.names ?? [])])
     if (hasNewMember(dismissed?.[KEYLESS_KIND], batch.split(SEP))) {
       const lines = []
-      if (config.length) lines.push(`這台電腦上，${names(config)} ${config.length > 1 ? `這 ${config.length} 位的` : '的'}設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定並重新載入，讓${config.length > 1 ? '它們' : '它'}回到名單。`)
+      if (config.length) lines.push(`這台電腦上，${nameInSentence(names(config), { before: false })}${config.length > 1 ? `這 ${config.length} 位的` : '的'}設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定並重新載入，讓${config.length > 1 ? '它們' : '它'}回到名單。`)
       if (stuck?.text) lines.push(`${lines.length ? '' : '這台電腦上，'}${names(stuck.names)}：${stuck.text.replace(/。$/, '')}。`)
-      if (removable.length) lines.push(`這台電腦上${lines.length ? '還有' : '有'} ${removable.length} 位舊的 ${names(removable)} 夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
+      if (removable.length) lines.push(`這台電腦上${lines.length ? '還有' : '有'} ${removable.length} 位舊的${nameInSentence(names(removable))}夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
       if (keyless?.failed) lines.push(KEYLESS_FAIL_LINE)
       const actions = []
       if (config.length) actions.push({ id: 'fill', label: keyless?.filling ? FILL_BUSY : FILL_ACTION, disabled: keyless?.filling === true || keyless?.removing === true })
@@ -87,7 +92,7 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
       lines.push(unnumberedMembers(un).length === 1 ? UNNUMBERED_NOTE_ONE : UNNUMBERED_NOTE)
       rows.push({
         key: `local:${UNNUMBERED_KIND}`, kind: UNNUMBERED_KIND, level: 'C', batch,
-        title: `有 ${un.length} 位夥伴暫時不在名單上`,
+        title: `有 ${unnumberedMembers(un).length} 位夥伴暫時不在名單上`,   // 唯一人數：同一位重複出現不重複算，與下面的單複數同一個數字
         lines, text: lines.join('\n'), note: dismissNote(unnumberedMembers(un).length), actions: [], dismissible: true,
       })
     }

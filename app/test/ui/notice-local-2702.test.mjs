@@ -33,7 +33,7 @@ test('_2702_通知列_沒有編號的夥伴列出名字與電腦名_寫明影響
   assert.match(row.text, /不在名單上，也不能對話/, '影響')
   for (const need of ['一般電腦', '雲端代理', '管理者']) assert.ok(row.text.includes(need), `要寫出 ${need}`)
   assert.doesNotMatch(row.text, /更新後|回到名單|橋|Node|無頭/, '不保證更新後就會回來、不出現內部詞')
-  assert.ok(row.text.includes('這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。'), '逐字')
+  assert.ok(row.text.includes('這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請告訴管理者換成新版。'), '逐字')
   assert.match(row.text, /可能/, '原因是推測，不寫成事實（拿掉「可能」會紅）')
   assert.doesNotMatch(row.text, /原因是|處理不了/)
   assert.equal(row.note, '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，或這幾位修好後又壞了，才會再提醒。')
@@ -152,7 +152,7 @@ test('_2702_通知列_單數說法_只剩舊夥伴時第一行不以還有開頭
   assert.match(one.lines[0], /^這台電腦上，Gemini 的設定不完整/); assert.doesNotMatch(one.text, /這 1 位/)
   assert.match(one.text, /替它補齊設定並重新載入，讓它回到名單/)
   const old = buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0]
-  assert.match(old.lines[0], /^這台電腦上有 1 位舊的 甲 夥伴/); assert.doesNotMatch(old.lines[0], /^還有/)
+  assert.match(old.lines[0], /^這台電腦上有 1 位舊的甲夥伴/); assert.doesNotMatch(old.lines[0], /^還有/)
 })
 test('_2702_通知列_只有名冊舊筆時沒有補編號鈕_只有設定檔舊筆時沒有移除鈕', () => {
   assert.deepEqual(buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0].actions.map(a => a.id), ['remove'])

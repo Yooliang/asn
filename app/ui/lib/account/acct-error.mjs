@@ -26,5 +26,8 @@ export function acctErrorText(e) {
   return /[一-鿿]/.test(raw) ? raw : '操作失敗，請稍後再試；還是不行請告訴管理者。'
 }
 
+// 錯誤是不是後台回的「HTTP 狀態碼＋代號」（電腦版別台帳號的錯誤用它決定要不要走手機同一份白話對照）
+export const hasHttpCode = e => /HTTP \d{3}/.test(typeof e === 'string' ? e : e?.message || '')
+
 // 是不是後台的「沒有權限」（HTTP 403）
 export const isForbidden = e => /HTTP 403/.test(typeof e === 'string' ? e : e?.message || '')

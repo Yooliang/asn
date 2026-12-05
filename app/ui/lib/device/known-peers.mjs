@@ -30,9 +30,9 @@ export const TEXT = {
   reacceptYes: '重新認',
   reacceptNotice: label => {
     const who = nameOf(label)
-    return `${who}的指紋和之前不一樣，已經擋下。只有你剛重灌或換掉它時才按「重新認這台」。如果你沒動過它，不要按，並告訴管理的人。`
+    return `${who}的指紋和之前不一樣，已經擋下。只有你剛重灌或換掉它時才按「重新認這台」。如果你沒動過它，不要按，並告訴管理者。`
   },
-  reacceptConfirm: label => `重新認${nameOf(label)}？按下去會清掉記住的指紋，它下次連上來會當成第一次，並再通知你。只有你剛重灌或換掉它時才按；如果你沒動過它，不要按，並告訴管理的人。`,
+  reacceptConfirm: label => `重新認${nameOf(label)}？按下去會清掉記住的指紋，它下次連上來會當成第一次，並再通知你。只有你剛重灌或換掉它時才按；如果你沒動過它，不要按，並告訴管理者。`,
   blockedTag: '已擋下',
   firstSeen: t => `第一次見到：${t}`,
   fingerprint: '指紋',

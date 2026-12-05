@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { OTHER_VENDORS, SWITCH_NOTICE, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../../ui/lib/account/claude-accounts.mjs'
+import { BAD_REQUEST_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
+import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
@@ -105,6 +107,14 @@ test('遠端：對方沒同意、失敗、離線的訊息', async () => {
   const other = mk({ acct_remote_list: { accounts: [{ vendor: 'claude', email: 'w@x.test' }], asn_online: true }, acct_remote_request: new Error('請先登入') }).ui
   await other.remoteSelect('W'); await other.remoteSwitch('w@x.test')
   assert.equal(other.state.remote.msg, '請先登入', '其他錯誤照原樣顯示')
+  // #2713 複審：電腦版別台帳號的錯誤與手機同一份對照，400 bad_request 與其他代碼也不顯示英文原文（拿掉 hasHttpCode 改回只翻 403 會紅）
+  for (const [raw, want] of [['acct_switch HTTP 400 bad_request', BAD_REQUEST_TEXT], ['acct_switch HTTP 409 busy', acctErrorText(new Error('acct_switch HTTP 409 busy'))], ['acct_switch HTTP 502 weird', acctErrorText(new Error('acct_switch HTTP 502 weird'))]]) {
+    const bad = mk({ acct_remote_list: { accounts: [{ vendor: 'claude', email: 'w@x.test' }], asn_online: true }, acct_remote_request: new Error(raw) }, { log: () => {} }).ui
+    await bad.remoteSelect('W'); await bad.remoteSwitch('w@x.test')
+    assert.equal(bad.state.remote.msg, want, raw); assert.doesNotMatch(bad.state.remote.msg, /HTTP|bad_request|busy|weird/, raw)
+    const lst2 = mk({ acct_remote_list: new Error(raw) }, { log: () => {} }).ui
+    await lst2.remoteSelect('W'); assert.equal(lst2.state.remote.msg, want, `列出：${raw}`)
+  }
   assert.equal(remoteStatusText({ status: 'zzz' }), '')
   assert.ok(isFinalStatus('ok') && isFinalStatus('denied') && !isFinalStatus('taken'))
 })
