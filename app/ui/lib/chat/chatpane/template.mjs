@@ -202,15 +202,15 @@ export const CHATPANE_TEMPLATE = `
   </aside>
   </div>
   <div class="typing" :class="barClass" role="status" @pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease">
-    <template v-if="remoteBar && remoteBar.level === 'danger'">{{ remoteBar.text }}<button v-if="remoteBar.stoppable" class="aero-btn" type="button" @click="stopTyping">{{ INPUT_TEXT.stop }}</button><span class="typing-extra" v-if="voiceNote"> {{ voiceNote }}</span><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="voiceNote">{{ voiceNote }}<span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="barFirst">{{ remoteBar.text }}<button v-if="remoteBar.restartable" class="aero-btn" type="button" @click="restartView">{{ GRACE_AGAIN_LABEL }}</button><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="photoMsg && savedHere">{{ photoMsg }}<button class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
+    <template v-if="remoteBar && remoteBar.level === 'danger'"><span class="bar-text">{{ remoteBar.text }}</span><button v-if="remoteBar.stoppable" class="aero-btn" type="button" @click="stopTyping">{{ INPUT_TEXT.stop }}</button><span class="typing-extra" v-if="voiceNote"> {{ voiceNote }}</span><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
+    <template v-else-if="voiceNote"><span class="bar-text">{{ voiceNote }}</span><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
+    <template v-else-if="barFirst"><span class="bar-text">{{ remoteBar.text }}</span><button v-if="remoteBar.restartable" class="aero-btn" type="button" @click="restartView">{{ GRACE_AGAIN_LABEL }}</button><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
+    <template v-else-if="photoMsg && savedHere"><span class="bar-text">{{ photoMsg }}</span><button class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
     <template v-else-if="opLine">{{ opLine.text }}</template>
-    <template v-else-if="remoteBar">{{ remoteBar.text }}</template>
-    <template v-else-if="jumpNote">{{ jumpNote }}</template>
-    <template v-else-if="photoMsg">{{ photoMsg }}<button v-if="savedHere" class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
-    <template v-else-if="showWaiting">✎ 已送出，等對方回信…</template>
+    <template v-else-if="remoteBar"><span class="bar-text">{{ remoteBar.text }}</span></template>
+    <template v-else-if="jumpNote"><span class="bar-text">{{ jumpNote }}</span></template>
+    <template v-else-if="photoMsg"><span class="bar-text">{{ photoMsg }}</span><button v-if="savedHere" class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></template>
+    <template v-else-if="showWaiting"><span class="bar-text">✎ 已送出，等對方回信…</span></template>
     <template v-else-if="usageShown"><usage-bar :view="usageV" :phone="phone" @since="usageSince" @recalc="usageRecalc" @open="$emit('usage-open')"></usage-bar></template>
   </div>
   <teleport to="body" :disabled="!callApi">

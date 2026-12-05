@@ -146,7 +146,7 @@ test('電腦版狀態列：等待、正在看、打字（醒目）、快到期�
   assert.equal(remoteBarState({ phase: 'watching', soon: false, note: '', warn: '', main, danger: true }).level, 'danger')
   const soon = remoteBarState({ phase: 'watching', soon: true, note: '', warn: '', main, danger: false })
   assert.equal(soon.level, 'warn')
-  assert.ok(soon.text.startsWith('正在看 ') && soon.text.includes(REMOTE_TEXT.soon))
+  assert.equal(soon.text, `正在看・${REMOTE_TEXT.soon}`, '快到期的提醒用「・」接在目前狀態後面（不是空格）')
   // #1865：只看畫面時沒有狀態文字（active 空）→ 沒有藍條；快到期的提醒仍要出現
   const none = { waiting: '等', active: '' }
   assert.equal(remoteBarState({ phase: 'watching', soon: false, note: '', warn: '', main: none, danger: false }), null)

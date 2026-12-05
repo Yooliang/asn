@@ -6,7 +6,7 @@
   "dlg": {"classes": ["dlg","dlg-back","dlg-body","dlg-head","dlg-x","partner-dlg","partner-dlg-back","term-list-dlg"], "uses": 36},
   "m-banner": {"classes": ["m-banner","m-banner-act","m-banner-tx"], "uses": 12},
   "sys": {"classes": ["sys"], "uses": 8},
-  "typing": {"classes": ["lc-typing","term-remote-typing","typing","typing-ask","typing-danger","typing-extra","typing-info","typing-op","typing-remote","typing-warn"], "uses": 28},
+  "typing": {"classes": ["lc-typing","term-remote-typing","typing","typing-ask","typing-danger","typing-extra","typing-info","typing-op","typing-remote","typing-warn"], "uses": 27},
   "unread": {"classes": ["nt-unread","unread"], "uses": 24}
  },
  "native": {

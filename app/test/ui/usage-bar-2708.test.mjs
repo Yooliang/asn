@@ -252,7 +252,7 @@ test('樣式：三種外觀都有；用量列的規則不寫死色碼；手機�
   assert.doesNotMatch(usageRules(base) + usageRules(MOBILE) + usageRules(LINE) + usageRules(MODERN), /#[0-9a-fA-F]{3,8}\b/, '顏色一律用主題變數')
   assert.match(base, /\.usage-meter i\.tone-ok\{background:var\(--usage-ok\)\}/); assert.match(base, /tone-mid\{background:var\(--usage-warn\)\}/); assert.match(base, /tone-high\{background:var\(--usage-bad\)\}/)
   assert.match(LINE, /data-skin="line"\]\{[^}]*--usage-ok:#17803f/); assert.match(MODERN, /data-skin="modern"\]\{[^}]*--usage-ok:#2f8a5c/); assert.match(base, /--usage-ok:#2f9a1a/)
-  assert.doesNotMatch(MOBILE, /\.m-body \.usage-recalc|\.m-body \.usage-dot/, '手機條上不放鈕：條上鈕的規則拿掉了，小黃點跟著累積圖示、不用手機專屬的位置'); assert.match(MOBILE, /\.m-body \.usage-bar\{min-height:44px/)
+  assert.doesNotMatch(MOBILE, /\.m-body \.usage-recalc|\.m-body \.usage-dot/, '手機條上不放鈕：條上鈕的規則拿掉了，小黃點跟著累積圖示、不用手機專屬的位置'); assert.doesNotMatch(MOBILE, /\.m-body \.usage-(?:strip|bar)\{[^}]*min-height/, '手機用量列的高度不另外定（跟電腦一樣是 --bar-h，見 bottom-bar-height 測試）')
   assert.doesNotMatch(base + MOBILE, /\.usage-recalc/, '條尾的鈕樣式整個拿掉（鈕只在明細裡）')
   assert.match(base, /\.usage-pop-since-btn\.is-stale,\.usage-sheet-since-btn\.is-stale\{background:var\(--usage-btnw-bg\)/, '明細裡的重新起算：電腦浮層與手機抽屜同一組規則（確認時琥珀色）')
   assert.match(base, /\.usage-dot\{/)

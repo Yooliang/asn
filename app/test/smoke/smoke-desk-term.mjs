@@ -184,7 +184,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     ${TYPE_LS_JS}
     await sleep(50);
     go.click();
-    if (!(await wait(() => document.querySelector('.typing')?.textContent.includes('打字：')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
+    if (!(await wait(() => document.querySelector('.typing')?.textContent.includes('遠端打字・')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
     ${SENT_JS}
     if (!(await wait(() => sent().length >= 2))) return { ok: false, why: '輸入框的字沒有送進終端：' + JSON.stringify(sent()) };
     if (sent()[0] !== 'ls' || sent()[1] !== String.fromCharCode(13)) return { ok: false, why: '送進終端的不是「整句＋Enter」：' + JSON.stringify(sent()) };
@@ -206,7 +206,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   if (!bar || !msgBox || !pane) return { ok: false, why: '找不到狀態列、訊息框或對話區' };
   // (a) 終端上方沒有「正在看／正在打字」那一條
   if (document.querySelector('.term-remote-bar') || document.querySelector('.term-remote-typing')) return { ok: false, why: '終端上方還有狀態那一條（term-remote-bar）' };
-  const above = [...view.querySelectorAll('p')].find(p => /正在看|正在「/.test(p.textContent));
+  const above = [...view.querySelectorAll('p')].find(p => /正在看|遠端打字/.test(p.textContent));
   if (above) return { ok: false, why: '終端區裡還有狀態文字：' + above.textContent.slice(0, 40) };
   // (b) 狀態列的文字（在視窗最下面，在訊息框的下方）
   const text = bar.textContent.trim();
@@ -214,7 +214,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   if (kind === 'watch' && (/只能看|正在看/.test(text) || bar.classList.contains('typing-info'))) return { ok: false, why: '只看畫面時不該再有藍色狀態列（#1865）：' + text.slice(0, 60) };
   if (/只能看/.test(document.body.textContent)) return { ok: false, why: '畫面上還有「只能看」（#1865）' };
   if (kind === 'typing') {
-    if (!/正在「.+」上「.+」打字/.test(text)) return { ok: false, why: '狀態列沒有打字中的文字：' + text.slice(0, 60) };
+    if (!/遠端打字・.+（.+）・含權限框/.test(text)) return { ok: false, why: '狀態列沒有打字中的文字：' + text.slice(0, 60) };
     if (!bar.classList.contains('typing-danger')) return { ok: false, why: '打字中的狀態列沒有醒目樣式（typing-danger）：' + bar.className };
     const cs = getComputedStyle(bar);
     if (cs.backgroundColor !== 'rgb(122, 13, 13)' || cs.color !== 'rgb(255, 255, 255)') return { ok: false, why: '打字中的狀態列不是深紅底白字：' + cs.backgroundColor + ' / ' + cs.color };
@@ -275,7 +275,7 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
     ${TYPE_LS_JS}
     await sleep(50);
     ta.closest('form').querySelector('button[type=submit]').click();
-    if (!(await wait(() => barOf().includes('打字：')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + barOf().slice(0, 60) };
+    if (!(await wait(() => barOf().includes('遠端打字・')))) return { ok: false, why: '在輸入框按「送出」後狀態列沒出現打字中：' + barOf().slice(0, 60) };
   }
   const starts = calls('term_view_remote_start'), stops = calls('term_view_remote_stop');
   tabs()[1].click();
@@ -295,7 +295,7 @@ export const dtermTabProbeSource = ({ kind }) => `(async () => {
     ${PLACEHOLDER_TERM_GUARD_JS}
     await sleep(800);
     if (calls('term_view_remote_start') !== starts) return { ok: false, why: '切回來自動重新發起了（要等本人按「重新看」）：start 次數 ' + starts + ' → ' + calls('term_view_remote_start') };
-    if (barOf().includes('打字：') || vis('.term-remote-input').length) return { ok: false, why: '切回來還殘留打字：' + barOf().slice(0, 60) };
+    if (barOf().includes('遠端打字・') || vis('.term-remote-input').length) return { ok: false, why: '切回來還殘留打字：' + barOf().slice(0, 60) };
     again.click();
     if (!(await wait(() => calls('term_view_remote_start') === starts + 1))) return { ok: false, why: '按「重新看」沒有發起' };
     if (!(await wait(() => goNow().trim() === '送出'))) return { ok: false, why: '按「重新看」後輸入框沒有回到「送出」：' + goNow() };
